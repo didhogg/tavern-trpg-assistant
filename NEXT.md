@@ -12,7 +12,7 @@
 
 ## 下一步
 - 蓝图已按新做法改写（11-26，驾驶员批准）：五步 + 单元表，见 `docs/units/P6_人物.md` §2、§3。
-- **单元 1 外壳**：第 ① 步驾驶员看过（11-27 定头像长方形、队伍栏 / 敌人栏行内容，总账 U1-16～18）；第 ② 步规格写在 `docs/units/P6-U1_外壳.md` §6，**等驾驶员审批**（含 §6.10 三件要定的：后端多给三样只读数、NPC 栏行、短休长休位置）。
+- **单元 1 外壳**：第 ③ 步做完（`a36d629`，四个相关 e2e 两内核全过）；第 ④ 步复制对比只差一处 `system.identifier`（等驾驶员定查不查）；**下一步第 ⑤ 步真机走一遍**。执行记录在 `docs/units/P6-U1_外壳.md` §5。
 
 ## 已知（还没处理）
 - 试验里 Tidy5e 部分样式没完全加载（页头几行字看不清）；Foundry 未公开的 `templates/generic/frame-buttons.hbs` 用空模板代替。
@@ -21,6 +21,8 @@
 ## 等驾驶员定
 - 总账 §C：职业 Q3 / Q6 / Q7 / Q8 / Q9 / Q11；短休长休放哪。
 - 蓝图 §5：以前 agent 自己定了不做的 Tidy5e 功能（发到聊天、头像形状、设为灵感来源、侧栏分页设置）。
+- 作者完整建卡器相关代码（`ui/roster/BuildPage.vue`、roster store 的 createNative / stopNative、`people.levelNative`）现在没有入口了，要不要删。
+- 页头生命块「5 / 12」在宽屏会折行（单元 8 的生命块排版，本单元没动）。
 
 ## 工作区里不是 agent 的改动（别提交、别改）
 - 驾驶员自己改的 `RULE LIST.md`、`SELF CHECK.md`、`docs/任务总纲.md`、`tools/skills/5etools-homebrew-author/`、`tools/agent-gate/`。
