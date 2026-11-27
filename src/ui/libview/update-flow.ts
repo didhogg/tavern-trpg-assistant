@@ -5,7 +5,7 @@ import type { Services } from '../../core/services'
 import { OfficialUpdateBatchRequired, OfficialUpdateCurrent, type OfficialUpdateCheck } from '../../library/official-update'
 import type { CatalogRow } from '../../library/scoped'
 import { SOURCES, officialSourceOf } from '../../library/sources'
-import { useDownloadsStore } from '../../stores/downloads'
+import { brewProgressLabel, useDownloadsStore } from '../../stores/downloads'
 import { useLibNoticeStore } from '../../stores/libnotice'
 import { useUpdatesStore } from '../../stores/updates'
 import { askConfirm } from '../kit/confirm'
@@ -76,8 +76,7 @@ export async function updateRow(s: Services, row: CatalogRow, toast: Toast): Pro
   if (brew) {
     const label = `更新《${row.name}》`
     await dl.trackBrew(s.backend.library.tasks, brew.setId, `update:${brew.docIdLocal}`, label, async (report, signal) => {
-      report('下载新版并整理资料', null)
-      try { await s.backend.library.service.brewPull(brew.setId, [brew.docIdLocal], signal) } catch (e) {
+      try { await s.backend.library.service.brewPull(brew.setId, [brew.docIdLocal], signal, (stage, i, n) => report(brewProgressLabel(stage), n ? i / n : null)) } catch (e) {
         if ((e as { name?: unknown })?.name === 'BrewDependencyError') { await reportLibError(s, e, label, toast, () => void updateRow(s, row, toast)); return { reported: (e as Error).message } }
         return e instanceof Error ? e.message : String(e)
       }
@@ -108,8 +107,8 @@ export async function updateAll(s: Services, toast: Toast): Promise<void> {
   for (const check of [...store.available]) await updateWholeSet(s, check, null, toast)
   for (const b of [...store.brew]) {
     const label = `更新《${(b.filename ?? b.docIdLocal).replace(/\.json$/, '')}》`
-    await useDownloadsStore().trackBrew(s.backend.library.tasks, b.setId, `update:${b.docIdLocal}`, label, async (_report, signal) => {
-      try { await s.backend.library.service.brewPull(b.setId, [b.docIdLocal], signal); signal.throwIfAborted(); store.done(b.setId, b.docIdLocal); return null } catch (e) {
+    await useDownloadsStore().trackBrew(s.backend.library.tasks, b.setId, `update:${b.docIdLocal}`, label, async (report, signal) => {
+      try { await s.backend.library.service.brewPull(b.setId, [b.docIdLocal], signal, (stage, i, n) => report(brewProgressLabel(stage), n ? i / n : null)); signal.throwIfAborted(); store.done(b.setId, b.docIdLocal); return null } catch (e) {
         if ((e as { name?: unknown })?.name === 'BrewDependencyError') { await reportLibError(s, e, label, toast); return { reported: (e as Error).message } }
         return e instanceof Error ? e.message : String(e)
       }

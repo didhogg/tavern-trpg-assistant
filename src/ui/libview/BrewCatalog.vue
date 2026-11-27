@@ -5,7 +5,7 @@ import type { CatalogFile, CatalogPair } from '../../library/brew-pairing'
 import { getSource } from '../../library/sources'
 import { useAppStore } from '../../stores/app'
 import { useBrewCatalogStore } from '../../stores/brewcatalog'
-import { useDownloadsStore } from '../../stores/downloads'
+import { brewProgressLabel, useDownloadsStore } from '../../stores/downloads'
 import { useLibViewStore } from '../../stores/libview'
 import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
@@ -110,11 +110,10 @@ async function install(r: CatalogPair): Promise<void> {
   try {
     const [first] = filesOf(r)
     await dl.trackBrew(app.svc().backend.library.tasks, first.setId, `brew:${k}`, `自制包《${nameOf(r)}》`, async (report, signal) => {
-      const STAGE = { download: '下载文件（含依赖）', parse: '整理资料', publish: '放进书架' } as const
       // 中英一起：给这一行有的那种语言，后端按自制目录配上另一种语言一起装（core/paired-download.ts）。
       // 成败只看后端有没有抛错：没装上 / 中途断网 / 缺依赖都会抛（准备版本已作废，下了一半的东西不进书架）；
       // 作者在解析时报的零散提示不算失败（以前会把装好的包误判成失败）
-      const res = await app.svc().backend.library.downloads.brewUrl(first.setId, first.url, (side, st, i, n) => report(`${r.zh && r.en ? `${langOf(side === 'self' ? first.setId : pairOf(first.setId))} · ` : ''}${STAGE[st]}`, i / n), signal)
+      const res = await app.svc().backend.library.downloads.brewUrl(first.setId, first.url, (side, st, i, n) => report(`${r.zh && r.en ? `${langOf(side === 'self' ? first.setId : pairOf(first.setId))} · ` : ''}${brewProgressLabel(st)}`, n > 0 ? i / n : null), signal)
       signal.throwIfAborted()
       const wanted = res.added + res.failed.length
       const added = res.entries

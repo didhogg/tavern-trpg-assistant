@@ -79,4 +79,21 @@ describe('PrecomputeQueue', () => {
     expect(runs).toEqual(['en:start', 'en:stopped', 'en:start', 'en:done'])
     vi.useRealTimers()
   })
+  it('最后一个安装任务被取消时，撤掉它的全量换算并保留自制补算', async () => {
+    vi.useFakeTimers()
+    try {
+      const run = vi.fn(async () => null)
+      const q = new PrecomputeQueue(run, 1000)
+      q.trigger('en', 'full')
+      q.trigger('cn', 'changed')
+      q.cancelFull()
+      const done = q.settled()
+      await vi.advanceTimersByTimeAsync(1000)
+      await done
+      expect(run).toHaveBeenCalledTimes(1)
+      expect(run).toHaveBeenCalledWith('cn', 'changed', expect.any(AbortSignal))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

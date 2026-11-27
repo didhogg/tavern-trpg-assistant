@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import type { DownloadTasks, TaskState } from '../library/tasks'
+import type { BrewProgress } from '../library/service-brew'
 import type { InstallReport } from '../library/install'
 import { SOURCES } from '../library/sources'
 import { useToastStore } from './toast'
@@ -34,6 +35,9 @@ export interface DownloadItem {
   taskId: string
 }
 
+const brewLabels = { download: '下载文件（含依赖）', parse: '整理资料', publish: '放进书架', convert: '准备结算' }
+export const brewProgressLabel = (stage: Parameters<BrewProgress>[0]): string => brewLabels[stage]
+
 export type RingState = 'none' | 'running' | 'spin' | 'done'
 
 export function officialTaskLabel(set: string, names: readonly string[] = []): string {
@@ -58,7 +62,7 @@ export function itemsOf(tasks: TaskState[], names: Map<string, string>): Downloa
   }
   const out: DownloadItem[] = []
   for (const [key, t] of latest) {
-    if (t.kind === 'precompute' || (t.status !== 'running' && t.status !== 'failed')) continue
+    if (t.kind === 'precompute' || (t.status !== 'running' && t.status !== 'failed' && !(t.status === 'partial' && t.convertError))) continue
     const { stage, done, total } = t.progress
     const label = names.get(`task:${t.id}`) ?? (t.kind === 'official'
       ? officialTaskLabel(t.set, officialNames(t, names))
@@ -66,7 +70,7 @@ export function itemsOf(tasks: TaskState[], names: Map<string, string>): Downloa
     const phase = groupIndex(stage)
     const ratio = total > 0 ? Math.min(1, done / total) : null
     const pct = t.status === 'running' && ratio !== null ? (t.kind === 'brew' ? ratio : (phase + ratio) / STAGE_GROUPS.length) : null
-    out.push({ key, kind: t.kind, label, stage: t.kind === 'brew' && stage !== 'start' ? stage : STAGE_GROUPS[phase].label, status: t.status, error: t.error, pct, set: t.set, item: t.item ?? undefined, taskId: t.id })
+    out.push({ key, kind: t.kind, label, stage: t.kind === 'brew' && stage !== 'start' ? stage : STAGE_GROUPS[phase].label, status: t.status === 'running' ? 'running' : 'failed', error: t.convertError ?? t.error, pct, set: t.set, item: t.item ?? undefined, taskId: t.id })
   }
   return out
 }

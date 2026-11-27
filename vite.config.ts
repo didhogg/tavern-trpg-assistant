@@ -1,11 +1,25 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import { readFileSync } from 'node:fs'
+import { build as bundle } from 'esbuild'
+import { fileURLToPath } from 'node:url'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8')) as { version: string }
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), {
+    name: 'precompute-companion',
+    apply: 'build',
+    // 独立打包，避免仅增减搬运代码就改变结算内核文件指纹、使已有缓存失效。
+    async writeBundle(options) {
+      await bundle({
+        absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
+        entryPoints: { 'precompute-transfer': 'src/rules/kernel/precompute-transfer.ts', 'precompute-runner': 'src/core/precompute-runner.ts' },
+        bundle: true, splitting: true, minify: true, platform: 'browser', format: 'esm', target: 'es2022',
+        outdir: options.dir!, chunkNames: 'companion-[hash]',
+      })
+    },
+  }],
   define: { 'process.env.NODE_ENV': JSON.stringify('production'), __APP_VERSION__: JSON.stringify(pkg.version) },
   build: {
     // frame / frame-early 是作者小窗页面（vendor/<套>/frame.html）引用的两段胶水；kernel-frame 是结算小窗（vendor/foundry/frame.html）的接线。

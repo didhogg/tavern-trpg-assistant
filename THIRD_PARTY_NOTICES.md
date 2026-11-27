@@ -4,6 +4,7 @@
 
 | 组件 | 用途 | 许可 |
 |---|---|---|
+| @msgpack/msgpack | 本机结算助手分批传递同一份 IndexedDB 记录及二进制缓存 | ISC |
 | tsx | 开发期直接运行 TypeScript 构建脚本（`tools/data/`） | MIT |
 | Phosphor Icons（Regular） | 界面图标，以内联 SVG 路径写入 `src/ui/kit/icons.ts` | MIT |
 | Foundry dnd5e 6.1.0 | 2014 SRD 结构化字段的交叉校验与部分 uses/effects/activities；只取不带 24 的目录 | 系统代码 MIT；SRD 5.1 内容 CC BY 4.0 |

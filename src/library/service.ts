@@ -22,6 +22,7 @@ export class LibraryService extends LibraryServiceCore {
       db: this.opts.db, revisions: this.opts.revisions, operations: this.operations,
       openFrame: (codeSet, ctx) => this.gatedOpen(codeSet, ctx ?? {}),
       frame: (codeSet, view) => this.frame(codeSet, view),
+      afterDownload: this.opts.afterBrewDownload,
       ...(this.opts.onDataChanged ? { onDataChanged: this.opts.onDataChanged } : {}),
       ...(this.opts.onLog ? { onLog: this.opts.onLog } : {}),
       onPublished: (_view, previous) => { this.retire(previous) },
@@ -98,8 +99,8 @@ export class LibraryService extends LibraryServiceCore {
     return (await this.frame(this.brewSource(sourceId).codeSet, view)).call('brewCheckUpdates', docIdLocals)
   }
 
-  async brewPull(sourceId: string, docIdLocals: string[] | null = null, signal?: AbortSignal): Promise<WithErrors<BrewEntry[]> & { parse: BrewParseReport | null; view?: string }> {
-    return brewPull(this.brewContext(), sourceId, docIdLocals, signal)
+  async brewPull(sourceId: string, docIdLocals: string[] | null = null, signal?: AbortSignal, onProgress?: BrewProgress): Promise<WithErrors<BrewEntry[]> & { parse: BrewParseReport | null; view?: string }> {
+    return brewPull(this.brewContext(), sourceId, docIdLocals, signal, onProgress)
   }
 
   /** 中英配对覆盖率（P5 B-26 体检）。 */

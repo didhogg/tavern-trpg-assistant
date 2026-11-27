@@ -87,15 +87,20 @@ export class KernelPrecompute {
     return { kernelFingerprint: fingerprint, dataVersion: version, marker, needsUpdate: marker?.kernelFingerprint !== fingerprint || JSON.stringify(marker?.dataVersion) !== JSON.stringify(version) || marker?.complete !== true }
   }
 
+  async identity(codeSet: string, at?: LibraryView): Promise<{ revision: string; rule: string; fingerprint: string }> {
+    const view = at ?? await this.opts.revisions.published()
+    return { revision: view.id, rule: this.rule(), fingerprint: (await this.input(codeSet)).cacheKey ?? '' }
+  }
+
   /**
    * 一个下载任务里的换算段（full），或改自制 / 房规后的后台补换算（changed）。中途取消会保留已写缓存，下一次从没换的接着换。
    * changed：后台只补自制和带备选（房规、撞编号的包）的条目。受自制上下文影响的官方条目，等用到时按同一份资料换算；
    *   不清旧行、不写「完整」标记（那是完整换算的事）。
    * 两种都先算钥匙、只查「有没有这一行」（不解压）。换算失败的记成失败行，参与换算的资料变更后再试。
    */
-  async run({ codeSet = 'cn', signal, onProgress, limit, mode = 'full' }: { codeSet?: string; signal?: AbortSignal; onProgress?: (p: PrecomputeProgress) => void; /** 仅测试用：只换算前 N 条。 */ limit?: number; mode?: PrecomputeMode } = {}): Promise<PrecomputeReport> {
+  async run({ codeSet = 'cn', signal, onProgress, limit, sampleSet, mode = 'full', view: at }: { view?: LibraryView; codeSet?: string; signal?: AbortSignal; onProgress?: (p: PrecomputeProgress) => void; /** 仅测试用：只换算前 N 条。 */ limit?: number; sampleSet?: string; mode?: PrecomputeMode } = {}): Promise<PrecomputeReport> {
     const started = Date.now()
-    const view = await this.opts.revisions.published()
+    const view = at ?? await this.opts.revisions.published()
     const input = await this.input(codeSet)
     const fingerprint = input.cacheKey ?? ''
     const version = await this.opts.dataVersion(view)
@@ -106,6 +111,9 @@ export class KernelPrecompute {
     if (!own || (await view.officialState(own.id))?.status !== 'installed') return skip(`${own?.id ?? codeSet} 还没装好`)
     if (!en || (await view.officialState(en.id))?.status !== 'installed') return skip('英文官方数据还没装好，换算需要英文对照原件')
     const interrupted = (): PrecomputeReport => ({ ...skip('换算已取消'), cancelled: true })
+    if (signal?.aborted) return interrupted()
+
+    if (mode === 'full') await this.opts.service.warmEnglishPairs(own.id, view)
     if (signal?.aborted) return interrupted()
 
     // 官方资料仍按需开机；有自制包先确认实际载入的一组，再用这组的钥匙查换算缓存。
@@ -130,7 +138,7 @@ export class KernelPrecompute {
       if (prepared.brews.length) await kernel()
       if (signal?.aborted) return { ...interrupted(), kernelOpened: session !== null }
       const props = await this.importableProps(kernel, codeSet, view, fingerprint)
-      const candidates = await this.candidates(props, codeSet, view, noEnglish, signal, limit, mode)
+      const candidates = await this.candidates(props, codeSet, view, noEnglish, signal, limit, mode, sampleSet)
       total = candidates.length
       onProgress?.({ stage: 'convert', done: 0, total })
       const cache = new KernelCache(this.opts.db)
@@ -165,7 +173,7 @@ export class KernelPrecompute {
       if (mode === 'changed') return { ...base, skippedReason: null, total, done, converted, cached, failed, knownFailed, noEnglish, swept: 0, rawBytes, compressedBytes, ms: Date.now() - started, cancelled, complete, kernelOpened: session !== null, excludedBrews }
       // 只在完整跑完后清：中途取消时旧行可能还有人在用（下次接着换）
       const swept = complete && !limit ? await cache.sweep(scope) : 0
-      await this.opts.db.derived.put({ key: this.markerKey(codeSet), fingerprint, value: { kernelFingerprint: fingerprint, dataVersion: version, total, done, complete, at: Date.now() }, savedAt: Date.now() })
+      await this.opts.db.derived.put({ key: this.markerKey(codeSet), fingerprint, value: { kernelFingerprint: fingerprint, dataVersion: version, total, done, complete: complete && !limit, at: Date.now() }, savedAt: Date.now() })
       return { ...base, skippedReason: null, total, done, converted, cached, failed, knownFailed, noEnglish, swept, rawBytes, compressedBytes, ms: Date.now() - started, cancelled, complete, kernelOpened: session !== null, excludedBrews }
     } finally {
       (session as KernelSession | null)?.close()
@@ -206,15 +214,16 @@ export class KernelPrecompute {
   }
 
   /** 从已解析数据的类别 + 本战役可见条目里收集；类别由作者登记表确认，不写类别清单。 */
-  private async candidates(usable: Set<string>, codeSet: string, view: LibraryView, noEnglish: PrecomputeReport['noEnglish'], signal?: AbortSignal, limit?: number, mode: PrecomputeMode = 'full'): Promise<Candidate[]> {
+  private async candidates(usable: Set<string>, codeSet: string, view: LibraryView, noEnglish: PrecomputeReport['noEnglish'], signal?: AbortSignal, limit?: number, mode: PrecomputeMode = 'full', sampleSet?: string): Promise<Candidate[]> {
     if (signal?.aborted) return []
     const library = defaultCampaignLibrary(this.rule(), codeSet)
     const out: Candidate[] = []
     for (const prop of usable) {
       if (signal?.aborted) break
-      const rows = await this.opts.scoped.query(library, prop, { view }).catch(() => [])
+      const rows = await this.opts.scoped.query(library, prop, { view })
       for (const row of rows) {
         if (limit && out.length >= limit) break
+        if (sampleSet && row.ref.set !== sampleSet) continue
         // 后台补换算优先处理自制 / 房规，不扫官方全库。
         if (mode === 'changed' && getSource(row.ref.set).kind !== 'brew' && row.version.count === 0) continue
         const item = row.item as { name?: unknown } | null

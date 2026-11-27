@@ -25,6 +25,7 @@ import { ensureReadable, installedSource } from './service-read'
 import { relatedTablesFor, tablesFor } from './service-tables'
 import { PackEntries } from './pack-entries'
 import type { BrewPack } from './brew-packs'
+import type { BrewContext } from './service-brew'
 import { englishOf } from './service-english-entry'
 export type { DetailResult, English, EnglishCoverage, EnglishPairs, QueryRow, UnpairedReason } from './service-types'
 export interface FrameContext {
@@ -44,6 +45,7 @@ export interface LibraryServiceOptions {
   openFrame: (codeSet: string, ctx?: FrameContext) => Promise<AuthorFrame>
   /** 自制 / 房规变了之后接着换算（T2）；回调由后端接，库层不认识结算内核。 */
   onDataChanged?: (codeSet: string) => Promise<void>
+  afterBrewDownload?: BrewContext['afterDownload']
   /** 自制解析出错、作者报错写日志（P5 B-26）。 */
   onLog?: LogSink
   operations?: LibraryOperations

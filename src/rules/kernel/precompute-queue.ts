@@ -2,7 +2,7 @@
 // 同一批实际载入的自制内容使用同一份换算缓存；后台补换算只扫自制和带备选的条目。
 // P5.5：改完先等一会儿没有新改动再开始（quietMs），连着存几条只跑一次；跑的时候抢主线程，别和保存撞上。
 // - 还有下载任务在跑（hold）就继续等，装完再补算；运行时遇到新下载（interrupt）会暂停并保留已经写好的缓存。
-// - 官方全量换算由显式任务执行，启动与安装收尾不自动排队。
+// - 官方全量换算由主动安装或显式任务触发，启动不自动重跑。
 import type { PrecomputeMode } from './precompute'
 
 export interface PrecomputeQueueState {
@@ -47,6 +47,12 @@ export class PrecomputeQueue {
     if (!c) return
     if (this.pending.get(c.codeSet) !== 'full') this.pending.set(c.codeSet, c.mode)
     c.abort.abort()
+  }
+
+  /** 安装任务已取消，不再补它的全量换算；自制补算仍可继续。 */
+  cancelFull(): void {
+    for (const [codeSet, mode] of this.pending) if (mode === 'full') this.pending.delete(codeSet)
+    if (this.current?.mode === 'full') this.current.abort.abort()
   }
 
   state(): PrecomputeQueueState {

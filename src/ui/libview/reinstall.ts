@@ -4,7 +4,7 @@
 import type { Services } from '../../core/services'
 import type { CatalogRow } from '../../library/scoped'
 import { getSource } from '../../library/sources'
-import { officialTaskLabel, useDownloadsStore } from '../../stores/downloads'
+import { brewProgressLabel, officialTaskLabel, useDownloadsStore } from '../../stores/downloads'
 import { useLibViewStore } from '../../stores/libview'
 import { useModalStore } from '../../stores/modal'
 
@@ -54,9 +54,8 @@ export async function reinstall(s: Services, r: CatalogRow, after?: () => void):
   if (!isUrl(url)) return { error: '这个包是从本地文件导入的，没有下载地址；请到【我的库】重新导入原文件' }
   let error: string | null = null
   const task = await dl.trackBrew(s.backend.library.tasks, r.set, `reinstall:${url}`, `自制包《${r.name}》`, async (report, signal) => {
-    const STAGE = { download: '下载文件（含依赖）', parse: '整理资料', publish: '放进书架' } as const
     // 中英一起：另一种语言配上的包也重下；两边都没装上才算失败
-    const r2 = await s.backend.library.downloads.brewUrl(r.set, url, (side, st, i, n) => report(`${side === 'pair' ? '另一种语言 · ' : ''}${STAGE[st]}`, i / n), signal)
+    const r2 = await s.backend.library.downloads.brewUrl(r.set, url, (side, st, i, n) => report(`${side === 'pair' ? '另一种语言 · ' : ''}${brewProgressLabel(st)}`, n > 0 ? i / n : null), signal)
     signal.throwIfAborted()
     const self = r2.failed.find((f) => f.setId === r.set)
     if (self) {
