@@ -12,7 +12,7 @@
 
 ## 下一步
 - 蓝图已按新做法改写（11-26，驾驶员批准）：五步 + 单元表，见 `docs/units/P6_人物.md` §2、§3。
-- **单元 1 外壳**开工第 ① 步：从总账摘「通用 + U1」要求，录参考实录 → 交驾驶员看。
+- **单元 1 外壳** 第 ① 步已交（11-27）：要求清单 + 参考实录写在 `docs/units/P6-U1_外壳.md`，截图 `work/p6-ref/u1-shell/`（重录：`node tools/p6-ref/run.mjs u1-shell`）。等驾驶员看，再写第 ② 步规格。
 
 ## 已知（还没处理）
 - 试验里 Tidy5e 部分样式没完全加载（页头几行字看不清）；Foundry 未公开的 `templates/generic/frame-buttons.hbs` 用空模板代替。

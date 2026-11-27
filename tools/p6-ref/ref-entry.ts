@@ -36,15 +36,36 @@ export async function openReference(deps: any, ownerKey: string): Promise<{ sess
 /** 把一份完整人物数据（我们这边导出的）原样放进参考小窗，编号照旧，用 Tidy5e 新版角色卡打开。 */
 export async function loadAndOpen(win: any, source: Record<string, unknown>): Promise<string> {
   const actor = await win.Actor.create(json(win, source), json(win, { keepId: true }))
-  const sheetKey = Object.keys(win.CONFIG.Actor.sheetClasses.character).find((k) => k.endsWith('.Tidy5eCharacterSheetQuadrone'))
-  if (!sheetKey) throw Error('Tidy5e 新版角色卡没有登记上（模块没加载成功）')
-  // 不改人物数据（不写 flags.core.sheetClass）：直接用 Tidy5e 的角色卡类开，挂到 actor._sheet 上（Tidy5e 经 actor.sheet 回头找它）
-  const Sheet = win.CONFIG.Actor.sheetClasses.character[sheetKey].cls
-  const options = json(win, { position: { left: 8, top: 8, width: Math.min(1200, win.innerWidth - 16), height: win.innerHeight - 16 } })
-  options.document = actor
-  const sheet = actor._sheet = new Sheet(options)
-  await sheet.render(json(win, { force: true }))
+  await openSheet(win, actor.id)
   return actor.id
+}
+
+/** 在参考小窗里建人（例：dnd5e 自带的英雄、怪物资料包里的条目）。交回新人的编号。 */
+export async function createActors(win: any, docs: Record<string, unknown>[]): Promise<string[]> {
+  const made = await win.Actor.createDocuments(json(win, docs.map(({ _id, ...rest }) => rest)))
+  return made.map((a: any) => a.id)
+}
+
+/**
+ * 用 Tidy5e 新版卡打开一个人（角色 / NPC / 队伍 / 遭遇，各自登记在 dnd5e 的这一类名下，按类名尾巴 Tidy5e…Quadrone 找，不写死前缀）。
+ * 不改人物数据（不写 flags.core.sheetClass）：直接用 Tidy5e 的卡类开，挂到 actor._sheet 上（Tidy5e 经 actor.sheet 回头找它）。
+ * width 不给 = 尽量宽；给了 = 按这个宽度开（录窄屏）。
+ */
+export async function openSheet(win: any, actorId: string, width?: number): Promise<void> {
+  const actor = win.game.actors.get(actorId)
+  // 先关掉所有开着的人物卡（包括这个人自己的旧卡：不关的话旧的宽卡会盖在新卡上）
+  for (const open of Object.values(win.ui?.windows ?? {}) as any[]) if (open?.document) await open.close?.()
+  for (const open of [...(win.foundry?.applications?.instances?.values?.() ?? [])] as any[]) if (open?.document?.documentName === 'Actor') await open.close?.(json(win, { animate: false }))
+  const classes = win.CONFIG.Actor.sheetClasses[actor.type] ?? {}
+  const sheetKey = Object.keys(classes).find((k) => /\.Tidy5e\w*SheetQuadrone$/.test(k))
+  if (!sheetKey) throw Error(`Tidy5e 没有给「${actor.type}」这类登记新版卡`)
+  const w = width ?? Math.min(1200, win.innerWidth - 16)
+  const options = json(win, { position: { left: 8, top: 8, width: w, height: win.innerHeight - 16 } })
+  options.document = actor
+  const sheet = actor._sheet = new classes[sheetKey].cls(options)
+  await sheet.render(json(win, { force: true }))
+  // 卡自己可能记着上次的大小：再按要的宽度摆一次（Tidy5e 有最小宽度时以它为准，报告里看截图）
+  sheet.setPosition?.(json(win, { width: w, height: win.innerHeight - 16 }))
 }
 
 /** 小窗里现在开着的窗口（作者的旧式窗口 + 官方新式窗口），给步骤记录用。 */

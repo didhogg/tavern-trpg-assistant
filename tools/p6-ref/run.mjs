@@ -50,6 +50,14 @@ const ctx = {
   refEval: (fn, arg) => page.evaluate(([src, a]) => { const f = eval(src); return f(window.__p6ref.win, a) }, [String(fn), arg]),
   /** 参考小窗现在开着的窗口名（作者窗口 + 官方窗口）。 */
   refWindows: () => page.evaluate(() => window.__p6refMod.windowsOf(window.__p6ref.win)),
+  /** 调工具页面端（ref-entry.ts）导出的函数，第一个参数自动是参考小窗的 window。 */
+  refCall: (fn, ...args) => page.evaluate(([fn, args]) => window.__p6refMod[fn](window.__p6ref.win, ...args), [fn, args]),
+  /** 读插件自带的 dnd5e 资料包（vendor/foundry/packs/<名>.json，例 dnd5e.heroes、dnd5e.monsters）。 */
+  pack: (name) => page.evaluate(async (n) => (await fetch(`/vendor/foundry/packs/${n}.json`)).json(), name),
+  /** 一步做不成不中断：记一张「没录成：原因」的截图，接着录下一块。 */
+  async tryStep(side, what, fn) {
+    try { await fn() } catch (e) { await ctx.shot(side, `没录成：${what}（${String(e?.message ?? e).split('\n')[0].slice(0, 120)}）`) }
+  },
   /** 轮到哪边就只显示哪边：参考小窗和插件界面互相挡点击。 */
   showRef: (on) => page.evaluate((v) => {
     const s = document.getElementById('p6-ref-slot'); if (s) s.style.display = v ? '' : 'none'
@@ -75,35 +83,38 @@ try {
   }, pinia)
   await page.locator('.trpg-window nav').getByRole('button', { name: '人物', exact: true }).click(); await settle(page, 600)
 
-  // ① 起点人物（我们这边建）
-  const id = await scenario.start(ctx)
-  const startOurs = await exportOurs(id)
-  if (!startOurs) throw new Error(`我们这边找不到起点人物 ${id}`)
-  // ② 原样放进参考小窗，先比一次起点
+  // ① 起点人物（我们这边建；只录参考的场景没有 start）
+  const id = scenario.start ? await scenario.start(ctx) : null
+  const startOurs = id ? await exportOurs(id) : null
+  if (id && !startOurs) throw new Error(`我们这边找不到起点人物 ${id}`)
+  // ② 开参考小窗；有起点就原样放进去，先比一次起点
   await page.evaluate(async ([P, source]) => {
     const ps = eval(P); const be = ps._s.get('app').svc().backend; const owner = ps._s.get('campaign').owner.ownerKey
     const m = await import('/work/p6-ref/ref-entry.js')
     window.__p6refMod = m
     window.__p6ref = await m.openReference(be.people.deps.native.deps, owner)
-    await m.loadAndOpen(window.__p6ref.win, source)
-  }, [pinia, startOurs.source])
-  await ctx.showRef(false); await settle(page, 1500)
-  const startDiff = compareActors(await exportRef(id), startOurs)
-  // ③ 我们这边
-  clock = Date.now()
-  await scenario.ours(ctx, id)
-  const endOurs = await exportOurs(id)
+    if (source) await m.loadAndOpen(window.__p6ref.win, source)
+  }, [pinia, startOurs?.source ?? null])
+  const startDiff = startOurs ? compareActors(await exportRef(id), startOurs) : null
+  // ③ 我们这边（第 ① 步只录参考的场景没有）
+  let endOurs = null
+  if (scenario.ours) {
+    await ctx.showRef(false); await settle(page, 1500); clock = Date.now()
+    await scenario.ours(ctx, id)
+    endOurs = await exportOurs(id)
+  }
   // ④ 参考那边
   await ctx.showRef(true); await settle(page, 1500); clock = Date.now()
   await scenario.ref(ctx, id)
-  const endRef = await exportRef(id)
-  // ⑤ 比
-  const endDiff = compareActors(endRef, endOurs)
+  const endRef = id ? await exportRef(id) : null
+  // ⑤ 比（两边都做了才比）
+  const endDiff = endRef && endOurs ? compareActors(endRef, endOurs) : null
   await writeFile(join(out, 'diff.json'), JSON.stringify({ start: startDiff, end: endDiff }, null, 1))
   const stepTable = (side) => ['| 步 | 做了什么 | 用时 | 截图 |', '|---|---|---|---|', ...steps[side].map((s) => `| ${s.n} | ${s.what} | ${s.ms} 毫秒 | [${s.file}](${s.file}) |`)]
-  report.push('## 两边每一步', '', '### 我们这边', ...stepTable('ours'), '', '### 参考那边', ...stepTable('ref'), '')
-  report.push('## 起点核对（把我们的起点人物原样放进参考小窗后立刻比；应当一样，不一样说明比法有问题）', '', diffReport(startDiff, { limit: 10 }), '')
-  report.push('## 做完以后：差异表', '', diffReport(endDiff), '')
+  if (steps.ours.length) report.push('## 我们这边每一步', '', ...stepTable('ours'), '')
+  report.push('## 参考那边每一步', '', ...stepTable('ref'), '')
+  if (startDiff) report.push('## 起点核对（把我们的起点人物原样放进参考小窗后立刻比；应当一样，不一样说明比法有问题）', '', diffReport(startDiff, { limit: 10 }), '')
+  if (endDiff) report.push('## 做完以后：差异表', '', diffReport(endDiff), '')
 } catch (e) {
   report.push('## 没跑完', '', '```', String(e?.stack ?? e).slice(0, 1500), '```')
   await page.screenshot({ path: join(out, 'fail.png') }).catch(() => undefined)
