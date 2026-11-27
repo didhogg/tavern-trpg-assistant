@@ -22,16 +22,24 @@
 .pp-error .trpg-btn { margin-left: auto; }
 .pp-strip { display: flex; justify-content: space-between; padding: var(--sp-1) var(--sp-5); background: var(--bg-side); border-block: var(--border) solid var(--line); color: var(--text2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 .pp-strip small { margin-left: var(--sp-2); font-weight: var(--fw-regular); }
-.pp-strip span:last-child { width: 150px; text-align: center; margin-right: 96px; }
+.pp-strip__cols { display: flex; gap: var(--sp-3); margin-right: 48px; }
+.pp-strip__cols > span { text-align: center; } .pp-strip__cols > span:first-child { width: 150px; } .pp-strip__cols > span:last-child { width: 52px; }
+/* 敌人栏顶上的难度目标（官方遭遇难度） */
+.pp-diff { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin: 0 var(--sp-5) var(--sp-2); color: var(--text2); font-size: var(--fs-sm); }
+.pp-diff > b { color: var(--text); }
+.pp-diff__rating { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--bg-sunk); color: var(--text); font-weight: var(--fw-semibold); }
+.pp-diff__rating[data-rating='high'] { background: var(--danger-bg); color: var(--danger-text); }
+.pp-diff__lines { color: var(--text3); }
 .trpg-window[data-layout='narrow'] .pp-strip { padding-inline: var(--sp-4); }
-.trpg-window[data-layout='narrow'] .pp-strip span:last-child { display: none; }
+.trpg-window[data-layout='narrow'] .pp-strip__cols { display: none; }
 .pp-list { list-style: none; margin: 0; padding: 0; background: var(--surface); }
-.pp-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 150px auto; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-5); border-bottom: var(--border) solid var(--line); position: relative; }
+.pp-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) 150px 52px auto; min-height: 44px; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-5); border-bottom: var(--border) solid var(--line); position: relative; }
 .pp-row[data-selecting] { cursor: pointer; }
 .pp-row[data-selected] { background: var(--primary-tint); box-shadow: inset 3px 0 0 var(--accent); }
-.trpg-window[data-layout='narrow'] .pp-row { grid-template-columns: 44px minmax(0, 1fr) auto; padding: var(--sp-3) var(--sp-4); }
-.trpg-window[data-layout='narrow'] .pp-hp { grid-column: 2; grid-row: 2; align-items: flex-start; flex-direction: row; gap: var(--sp-3); }
-.pp-avatar { width: 44px; height: 44px; display: grid; place-items: center; overflow: hidden; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text2); }
+.trpg-window[data-layout='narrow'] .pp-row { grid-template-columns: 36px minmax(0, 1fr) auto; padding: var(--sp-3) var(--sp-4); }
+.trpg-window[data-layout='narrow'] .pp-hp { grid-column: 2; grid-row: 2; align-items: center; flex-direction: row; gap: var(--sp-3); }
+.trpg-window[data-layout='narrow'] .pp-ac { grid-column: 3; grid-row: 2; }
+.pp-avatar { width: 36px; height: 48px; align-self: start; display: grid; place-items: center; overflow: hidden; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text2); }
 .pp-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .pp-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pp-name { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-lg); }
@@ -46,6 +54,12 @@
 .pp-hp__none { color: var(--text3); }
 .pp-bar { display: flex; width: 100%; max-width: 150px; min-width: 80px; height: 6px; border-radius: var(--r-pill); overflow: hidden; background: var(--line); }
 .pp-bar > i { background: var(--success-text); } .pp-bar > i[data-low] { background: var(--accent); } .pp-bar > u { background: var(--accent-light, var(--accent)); }
+/* 列表药丸：状态 / 临时效果，只显示（改在详情页效果页） */
+.pp-pills { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: 2px; }
+.pp-pill { display: inline-flex; align-items: center; padding: 0 var(--sp-2); border: var(--border) solid var(--line-ctrl); border-radius: var(--r-pill); background: var(--bg-sunk); color: var(--text); font-size: var(--fs-xs); line-height: 1.6; }
+.pp-pill--more { color: var(--text2); cursor: help; }
+.pp-ac { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.pp-ac small { color: var(--text2); font-size: var(--fs-xs); } .pp-ac b { font-size: var(--fs-lg); }
 .pp-act { display: flex; align-items: center; gap: var(--sp-2); justify-content: flex-end; min-width: 36px; }
 .pp-skel { grid-column: 1 / -1; height: 44px; }
 .pp-empty { padding: var(--sp-8) var(--sp-5); text-align: center; color: var(--text2); display: flex; flex-direction: column; gap: var(--sp-2); align-items: center; }

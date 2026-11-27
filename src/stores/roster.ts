@@ -1,26 +1,25 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import type { EntryRef } from '../library/scopes'
-import type { LoadedActor, RosterRow } from '../rules/kernel/people'
+import type { LoadedActor, RosterCategory, RosterDifficulty, RosterRow } from '../rules/kernel/people'
 import { askConfirm } from '../ui/kit/confirm'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { useToastStore } from './toast'
 
-/** 人物分类（界面登记表：加一类 = 加一行；存在人物的「个人调整」里，字段 category）。 */
-export const CATEGORIES = [
+/** 人物分类的标签名（分类本身在后端 people-roster.ts ROSTER_CATEGORIES 登记；这里只给每类一个名字）。 */
+export const CATEGORIES: ReadonlyArray<{ id: RosterCategory; label: string }> = [
   { id: 'party', label: '队伍' },
   { id: 'npc', label: 'NPC' },
   { id: 'enemy', label: '敌人' },
-] as const
-export type CategoryId = (typeof CATEGORIES)[number]['id']
+]
+export type CategoryId = RosterCategory
 export type ListView = CategoryId | 'all' | 'trash'
 export type SortId = 'manual' | 'name'
 export const SORTS: Array<{ id: SortId; label: string }> = [{ id: 'manual', label: '手动' }, { id: 'name', label: '名字' }]
 
-const isCategory = (v: unknown): v is CategoryId => CATEGORIES.some((c) => c.id === v)
-/** 没有分类的人：玩家角色算队伍，其余（怪物 / NPC）算 NPC。只决定放在哪个标签，不改存档。 */
-export const categoryOf = (r: RosterRow): CategoryId => isCategory(r.adjustments.category) ? r.adjustments.category : r.type === 'character' || r.type === null ? 'party' : 'npc'
+/** 这个人在哪个标签：后端定好的（个人调整里的分类，没分类按默认），界面不再自己判断。 */
+export const categoryOf = (r: RosterRow): CategoryId => r.category
 export const isTrashed = (r: RosterRow): boolean => r.adjustments.trashed === true
 export const isPinned = (r: RosterRow): boolean => r.adjustments.pinned === true
 const tagsOf = (r: RosterRow): string[] => Array.isArray(r.adjustments.tags) ? r.adjustments.tags.map(String) : []
@@ -32,6 +31,8 @@ export const useRosterStore = defineStore('people', () => {
   const toast = useToastStore()
 
   const rows = shallowRef<RosterRow[]>([])
+  /** 敌人栏的难度目标（官方遭遇难度；敌人栏没人 = null）。 */
+  const difficulty = shallowRef<RosterDifficulty | null>(null)
   const loaded = shallowRef<Record<string, LoadedActor>>({})
   const loading = ref(false)
   const error = ref<string | null>(null)
@@ -58,7 +59,8 @@ export const useRosterStore = defineStore('people', () => {
         // 装人可能顺带写存档：经存档层，写完读回当前数据
         const results = await campaign.backendWrite((k) => backend().load(k))
         loaded.value = Object.fromEntries(results.map((r) => [r.id, r]))
-        rows.value = await backend().roster(key)
+        const got = await backend().roster(key)
+        rows.value = got.rows; difficulty.value = got.difficulty
         error.value = null
         loadedFor.value = stamp()
       } catch (e) {
@@ -78,7 +80,7 @@ export const useRosterStore = defineStore('people', () => {
   async function refresh(): Promise<void> {
     const key = ownerKey()
     if (!key) return
-    try { rows.value = await backend().roster(key); error.value = null } catch (e) { error.value = e instanceof Error ? e.message : String(e) }
+    try { const got = await backend().roster(key); rows.value = got.rows; difficulty.value = got.difficulty; error.value = null } catch (e) { error.value = e instanceof Error ? e.message : String(e) }
   }
 
   // ---- 显示：分类 / 搜索 / 排序只改显示 ----
@@ -214,7 +216,7 @@ export const useRosterStore = defineStore('people', () => {
   }
 
   return {
-    rows, loaded, loading, error, view, sort, query, selecting, selected, visible, counts, elsewhere, trash,
+    rows, difficulty, loaded, loading, error, view, sort, query, selecting, selected, visible, counts, elsewhere, trash,
     lastAdded, addFromTemplate, addBlank, createNative, stopNative, undoAdded, load, ensure, refresh, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge,
   }
 })

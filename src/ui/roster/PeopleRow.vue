@@ -1,18 +1,31 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { LoadedActor, RosterRow } from '../../rules/kernel/people'
-import { CATEGORIES, categoryOf, isPinned } from '../../stores/roster'
+import { CATEGORIES, categoryOf, isPinned, type ListView } from '../../stores/roster'
 import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 
-const props = defineProps<{ row: RosterRow; info?: LoadedActor; selecting: boolean; selected: boolean; trash: boolean; readOnly: boolean }>()
+const props = defineProps<{ row: RosterRow; view: ListView; info?: LoadedActor; selecting: boolean; selected: boolean; trash: boolean; readOnly: boolean }>()
 const emit = defineEmits<{ toggle: []; menu: [key: string]; retry: []; open: [] }>()
 
+/** 一行最多显示几颗药丸（多的写「+N」，鼠标移上去列全部）——显示规则，不是状态名单（单元 1 规格 §6.2）。 */
+const MAX_PILLS = 4
 /** 挑战等级的写法（官方数据里是小数）。 */
 const CR_TEXT: Record<number, string> = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' }
-const classes = computed(() => props.row.classes.map((c) => (c.levels ? `${c.name} ${c.levels} 级` : c.name)).join('、'))
-const facts = computed(() => [classes.value || (props.row.cr !== null ? `挑战 ${CR_TEXT[props.row.cr] ?? props.row.cr}` : ''), props.row.race ?? ''].filter(Boolean))
+
+/**
+ * 这一行写职业等级还是挑战等级（规格 §6.2，驾驶员 11-27 定）：敌人栏一律写挑战等级和经验；
+ * 别的栏按人物本身——有职业写职业等级，没有职业又有挑战等级（怪物模板加进来的）写挑战等级和经验。
+ */
+const asMonster = computed(() => props.row.cr !== null && (props.view === 'enemy' || categoryOf(props.row) === 'enemy' || !props.row.classes.length))
+const classes = computed(() => props.row.classes.map((c) => `${c.name}${c.levels ? ` ${c.levels} 级` : ''}${c.subclass ? `（${c.subclass}）` : ''}`).join('、'))
+const facts = computed(() => asMonster.value
+  ? [`挑战 ${CR_TEXT[props.row.cr ?? -1] ?? props.row.cr}`, props.row.xp !== null ? `经验 ${props.row.xp}` : '', props.row.kind.join(' ')].filter(Boolean)
+  : [classes.value, props.row.race ?? ''].filter(Boolean))
+const pills = computed(() => [...props.row.conditions, ...props.row.effects])
+const shownPills = computed(() => pills.value.slice(0, MAX_PILLS))
+const morePills = computed(() => pills.value.slice(MAX_PILLS))
 const hp = computed(() => props.row.hp && props.row.hp.value !== null && props.row.hp.max ? props.row.hp : null)
 const pct = computed(() => hp.value ? Math.max(0, Math.min(100, Math.round(((hp.value.value ?? 0) / (hp.value.max ?? 1)) * 100))) : 0)
 const tempPct = computed(() => hp.value?.temp && hp.value.max ? Math.min(100 - pct.value, Math.round((hp.value.temp / hp.value.max) * 100)) : 0)
@@ -47,10 +60,10 @@ function onRowClick(e: MouseEvent): void {
     </span>
     <div class="pp-main">
       <div class="pp-name"><b>{{ row.name }}</b><Icon v-if="isPinned(row)" name="push-pin-fill" :size="12" /></div>
-      <div v-if="facts.length" class="pp-facts"><span v-for="f in facts" :key="f">{{ f }}</span></div>
-      <div v-if="row.loaded && (row.ac !== null || row.passivePerception !== null)" class="pp-facts pp-facts--small">
-        <span v-if="row.ac !== null">AC {{ row.ac }}</span><span v-if="row.passivePerception !== null">被动察觉 {{ row.passivePerception }}</span>
-        <span v-if="row.conditions.length">{{ row.conditions.join('、') }}</span>
+      <div v-if="facts.length" class="pp-facts" data-testid="pp-facts"><span v-for="f in facts" :key="f">{{ f }}</span></div>
+      <div v-if="pills.length" class="pp-pills" data-testid="pp-pills">
+        <span v-for="(p, i) in shownPills" :key="`${i}-${p}`" class="pp-pill">{{ p }}</span>
+        <span v-if="morePills.length" class="pp-pill pp-pill--more" :title="morePills.join('、')">+{{ morePills.length }}</span>
       </div>
       <div v-if="missing.length || trouble" class="pp-tags">
         <span v-if="missing.length" class="pp-tag" :title="missing.join('、')"><Icon name="warning" :size="12" />{{ missing.length }} 项资料不可用</span>
@@ -65,6 +78,7 @@ function onRowClick(e: MouseEvent): void {
       </template>
       <span v-else class="pp-hp__none" aria-label="数值读不到">—</span>
     </div>
+    <div class="pp-ac" data-testid="pp-ac"><template v-if="row.loaded && row.ac !== null"><small>AC</small><b>{{ row.ac }}</b></template></div>
     <div class="pp-act" @click.stop>
       <Checkbox v-if="selecting" :model-value="selected" :label="`选择${row.name}`" @update:model-value="emit('toggle')" />
       <template v-else-if="trash">

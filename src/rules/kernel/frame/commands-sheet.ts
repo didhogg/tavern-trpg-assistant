@@ -166,12 +166,49 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       return { ...base, shown, view, traits, levels, breakdown, ms: w.done() }
     }),
 
-    /** 人物列表：全员（或指定的人）引擎算好的数值 + 物品类别 / 名字 / 等级 + 状态效果；摘哪些字段在宿主 people.roster。 */
-    roster: (ids?: string[]) => operate([], async () => [...g.game.actors].filter((a: any) => !ids || ids.includes(a.id)).map((a: any) => ({
-      id: a.id, name: a.name, img: a.img, type: a.type, system: live(a.system),
-      items: [...a.items].filter((i: any) => ['class', 'race', 'background'].includes(i.type)).map((i: any) => ({ id: i.id, type: i.type, name: i.name, levels: i.system?.levels ?? null })),
-      conditions: [...a.effects].filter((e: any) => e.active && e.statuses?.size).map((e: any) => e.name),
-    }))),
+    /**
+     * 人物列表：全员（或指定的人）引擎算好的数值 + 物品类别 / 名字 / 等级 + 列表药丸；摘哪些字段在宿主 people-roster.ts。
+     * 药丸 = 生效中的状态（带 statuses 的效果）+ 生效中的临时效果（官方 isTemporary：有持续时间的，例：祝福）；
+     * 名字标好来路（同人物页效果名的取法），主线过唯一显示出口。
+     */
+    roster: (ids?: string[]) => operate([], async () => {
+      // 体型 · 生物类型（怪物行用）：官方登记表的名字，按开机时记下的真实语言键取（同人物页的编号名字表 tableNames）
+      const sizes = tableNames('actorSizes', g.CONFIG.DND5E.actorSizes)
+      const types = tableNames('creatureTypes', g.CONFIG.DND5E.creatureTypes)
+      return [...g.game.actors].filter((a: any) => !ids || ids.includes(a.id)).map((a: any) => {
+      const on = [...a.allApplicableEffects()].filter((e: any) => e.active)
+      const named = (e: any) => nameText(String(e.name ?? ''), null) ?? fromEntry(e.name)
+      const kind = [sizes[a.system?.traits?.size], types[a.system?.details?.type?.value]].filter(Boolean)
+      return {
+        id: a.id, name: a.name, img: a.img, type: a.type, system: live(a.system),
+        items: [...a.items].filter((i: any) => ['class', 'subclass', 'race', 'background'].includes(i.type))
+          .map((i: any) => ({ id: i.id, type: i.type, name: i.name, levels: i.system?.levels ?? null, identifier: i.system?.identifier ?? null, classIdentifier: i.system?.classIdentifier ?? null })),
+        conditions: on.filter((e: any) => e.statuses?.size).map(named),
+        effects: on.filter((e: any) => !e.statuses?.size && e.isTemporary).map(named),
+        kind,
+      }
+      })
+    }),
+
+    /**
+     * 遭遇难度（敌人栏的难度目标）：照 dnd5e 官方遭遇的算法（EncounterData.getDifficulty）。
+     * 用这几位当队伍、那几位当遭遇，建两份不存的官方「队伍」「遭遇」人物交官方算；门槛线取官方同一张表（CONFIG.DND5E.ENCOUNTER_DIFFICULTY）。
+     */
+    difficulty: (partyIds: string[], enemyIds: string[]) => operate([], async () => {
+      const Actor = g.CONFIG.Actor.documentClass
+      const there = (ids: string[]) => ids.map((id) => g.game.actors.get(id)).filter(Boolean)
+      const party = new Actor({ name: 'party', type: 'group', system: { type: { value: 'party' }, members: there(partyIds).map((a: any) => ({ actor: a.id })) } })
+      const encounter = new Actor({ name: 'encounter', type: 'encounter', system: { members: there(enemyIds).map((a: any) => ({ uuid: a.uuid, quantity: { value: 1 } })) } })
+      const level: number = party.system.level
+      const size: number = party.system.creatures.length
+      const [low, moderate, high] = ((g.CONFIG.DND5E.ENCOUNTER_DIFFICULTY[level] ?? []) as number[]).map((t) => t * size)
+      const rating: string | null = await encounter.system.getDifficulty(party)
+      return {
+        rating, label: rating ? keyText(`DND5E.ENCOUNTER.Difficulty.${rating}`) : null,
+        xp: await encounter.system.getXPValue(), partyLevel: level, partySize: size,
+        thresholds: low ? { low, moderate, high } : null,
+      }
+    }),
 
     /** 统一改人物：一组改动按顺序走官方 update / 建删内嵌文档 / 状态开关。 */
     edit: (actorId: string, edits: SheetEdit[]) => operate([], async () => {

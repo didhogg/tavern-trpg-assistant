@@ -115,10 +115,6 @@ const editLevel = () => (npc.value
           <small v-if="english" class="ps-english" data-testid="ps-english">{{ english }}</small>
           <button class="ps-pin" type="button" :aria-pressed="pinned" :aria-label="pinned ? '取消置顶' : '置顶'" :disabled="ro" @click.stop="togglePin"><Icon :name="pinned ? 'star-fill' : 'star'" :size="16" /></button>
         </div>
-        <span class="ps-rests">
-          <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-short-rest" @click="person.rest('short')"><Icon name="hourglass" :size="13" />短休</button>
-          <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-long-rest" @click="person.rest('long')"><Icon name="moon" :size="13" />长休</button>
-        </span>
       </div>
       <div class="ps-units">
         <div v-if="!npc" class="ps-card ps-unit" data-testid="ps-unit-origins" @click="!ro && openOrigins()">
@@ -147,6 +143,12 @@ const editLevel = () => (npc.value
       </div>
     </div>
 
+    <!-- 右上：短休 / 长休 + 等级块（照 Tidy5e 页头右上，驾驶员 11-27 定；窄屏这一列整块排在等级位置） -->
+    <div class="ps-levelcol">
+    <span class="ps-rests">
+      <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-short-rest" @click="person.rest('short')"><Icon name="hourglass" :size="13" />短休</button>
+      <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-long-rest" @click="person.rest('long')"><Icon name="moon" :size="13" />长休</button>
+    </span>
     <div class="ps-card ps-level" data-testid="ps-level">
       <button class="ps-pen" type="button" :aria-label="npc ? '改挑战等级' : '改经验'" :disabled="ro" @click="editLevel"><Icon name="pencil-simple" :size="14" /></button>
       <div class="ps-level-nums">
@@ -170,6 +172,7 @@ const editLevel = () => (npc.value
         <span v-if="leg.res.length"><small>传奇抗性</small><i v-for="p in leg.res" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>
       </div>
       <div v-if="!npc" class="ps-level-foot"><button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-level-manage" @click="openOrigins()">等级管理</button></div>
+    </div>
     </div>
 </div>
 

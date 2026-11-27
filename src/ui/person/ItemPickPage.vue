@@ -2,7 +2,7 @@
 // 人物加物品（线框 u4-pick；驾驶员 11-23 批）：和「从模板加入」同一个两栏页——左边库里的物品（本战役能看到的，和库同一份），
 // 右边库里同一张资料卡；底栏 [加进背包 / 加这个职业 …]。选好后同一个弹窗里换成问答页（ask/ImportAsk.vue：作者「导入到人物」整路，
 // 特性 / 熟练 / 起始装备随条目一起来，作者要问的一题一题答），确认后一条可撤销的改动。
-import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, markRaw, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { addProp, type AddKind } from '../../rules/kernel/card-types'
 import { usePersonStore } from '../../stores/person'
 import { useUiStore } from '../../stores/ui'
@@ -10,7 +10,7 @@ import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 import ErrorBanner from '../libview/ErrorBanner.vue'
 import EntryPage from '../libview/EntryPage.vue'
-import { pickKey, usePickList, type PickKeep } from '../libview/usePickList'
+import { pickKey, useNarrowPick, usePickList, type PickKeep } from '../libview/usePickList'
 import ImportAsk from './ask/ImportAsk.vue'
 import type { EntryRef } from '../../library/scopes'
 
@@ -56,20 +56,8 @@ function add(): void {
   if (props.choose) { emit('chosen', cur.row.ref, String(cur.name)); return }
   asking.value = { ref: cur.row.ref, name: String(cur.name) }
 }
-/** 窄屏：点一条先进资料页（同一页里换，搜索词 / 筛选 / 选中 / 滚动位置都留着），资料页上才确认（驾驶员 11-25 评测：不跳过资料直接加）。 */
-const viewing = ref(false)
-const savedTop = ref(0)
-function tap(key: string): void {
-  picked.value = key
-  if (wide.value) return
-  savedTop.value = scrollEl.value?.scrollTop ?? 0
-  viewing.value = true
-}
-async function backToList(): Promise<void> {
-  viewing.value = false
-  await nextTick()
-  if (scrollEl.value) scrollEl.value.scrollTop = savedTop.value
-}
+/** 窄屏：点一条先进资料页，资料页上才确认（驾驶员 11-25 评测：不跳过资料直接加；和从库里加人同一份走法）。 */
+const { viewing, tap, backToList } = useNarrowPick(wide, picked, scrollEl)
 const CardPane = markRaw(EntryPage)
 </script>
 

@@ -123,6 +123,9 @@ try {
     await go(); await page.getByTestId('item-pick').waitFor()
     await page.getByTestId('ip-search').fill(query); await settle(page, 800)
     await page.getByTestId('ip-row').first().click(); await settle(page, 600); await page.getByTestId('ip-add').click()
+    // 加职业（11-25 起）先问「要到几级」：这条测试只加 1 级（选到几级、子职业由 p6-r-class-flow 测）
+    await page.getByTestId('import-ask').or(page.getByTestId('class-prep-level')).first().waitFor()
+    if (await page.getByTestId('class-prep-level').count()) { await page.getByTestId('prep-level-1').click(); await page.getByTestId('prep-level-next').click() }
     // 作者「导入到人物」问答：要做的选择一题一题答完再确认
     await page.getByTestId('import-ask').waitFor(); const steps = await answerImport(page); await settle(page, 1500)
     if (steps.some((x) => x.error || x.stuck)) console.log('问答', query, JSON.stringify(steps))

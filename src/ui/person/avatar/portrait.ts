@@ -3,7 +3,9 @@
 //         原图（上传的压缩后整张 / 链接本身）和截取方框放 flags.tavern-trpg.portrait，「重新截取」靠它，不用重新选图。
 //   作者系统的默认人像是内部路径（systems/…），界面当作「没有头像」。
 export const PORTRAIT_FLAG = 'flags.tavern-trpg.portrait'
-/** 截取方框：相对原图宽高的比例（0–1），方框在原图上是正方形。 */
+/** 头像是竖的长方形（照 Tidy5e，驾驶员 11-27 定，总账 U1-16）：宽 ÷ 高。截取框、默认框、截出来的图都按它。 */
+export const PORTRAIT_ASPECT = 3 / 4
+/** 截取框：相对原图宽高的比例（0–1），框在原图上是 PORTRAIT_ASPECT 的长方形（11-27 之前截的是正方形，照样能重新截取）。 */
 export interface CropRect { x: number; y: number; w: number; h: number }
 export interface PortraitSource extends CropRect { src: string }
 
@@ -75,20 +77,22 @@ export async function loadImage(src: string): Promise<LoadedImage> {
   }
 }
 
-/** 默认方框：居中、取短边的整块。 */
+/** 默认截取框：居中、按头像比例能放下的最大一块。 */
 export function centeredRect(width: number, height: number): CropRect {
-  const side = Math.min(width, height)
-  return { x: (width - side) / 2 / width, y: (height - side) / 2 / height, w: side / width, h: side / height }
+  const h = Math.min(height, width / PORTRAIT_ASPECT)
+  const w = h * PORTRAIT_ASPECT
+  return { x: (width - w) / 2 / width, y: (height - h) / 2 / height, w: w / width, h: h / height }
 }
 
-/** 按方框截出头像方图（512×512）；对方网站不让复制时交 null。 */
+/** 按截取框截出头像图（高最多 size 像素，宽按框的比例）；对方网站不让复制时交 null。 */
 export async function bakePortrait(img: LoadedImage, rect: CropRect, size = 512): Promise<string | null> {
   if (!img.bakeable) return null
   const c = document.createElement('canvas')
-  const sw = rect.w * img.width
-  const out = Math.max(1, Math.min(size, Math.round(sw)))
-  c.width = out; c.height = out
-  c.getContext('2d')!.drawImage(img.el, rect.x * img.width, rect.y * img.height, sw, rect.h * img.height, 0, 0, out, out)
+  const sw = rect.w * img.width; const sh = rect.h * img.height
+  const outH = Math.max(1, Math.min(size, Math.round(sh)))
+  const outW = Math.max(1, Math.round(outH * (sw / sh)))
+  c.width = outW; c.height = outH
+  c.getContext('2d')!.drawImage(img.el, rect.x * img.width, rect.y * img.height, sw, sh, 0, 0, outW, outH)
   try {
     const blob = await canvasBlob(c, 0.9)
     return blob ? toDataUrl(blob) : null

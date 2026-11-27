@@ -8,7 +8,6 @@ import MoreMenu from '../kit/MoreMenu.vue'
 import PeopleRow from './PeopleRow.vue'
 import PeopleSelectBar from './PeopleSelectBar.vue'
 import TemplatePage from './TemplatePage.vue'
-import BuildPage from './BuildPage.vue'
 import PersonPage from '../person/PersonPage.vue'
 import { usePersonStore } from '../../stores/person'
 
@@ -45,9 +44,9 @@ async function bulk(kind: 'move' | 'copy' | 'remove' | 'restore', category?: str
         : trash.value ? await store.purge(ids) : await store.trashed(ids, true)
   if (done) store.selected = []
 }
-/** [＋新建] 菜单：新建人物（作者完整建卡器，整页接管）、从模板加入。 */
+/** [＋新建] 菜单（单元 1 规格 §6.4）：直接新建空白人物、从库里加（怪物 / NPC，一次可加几只）。不用作者完整建卡器（总账 G21）。 */
 const off = computed(() => (readOnly.value ? { disabled: true, reason: '另一个窗口在改' } : {}))
-const NEW_ITEMS = computed(() => [{ key: 'blank', label: '直接新建（空白人物卡）', ...off.value }, { key: 'native', label: '分步建卡…', ...off.value }, { key: 'template', label: '从模板加入…', ...off.value }])
+const NEW_ITEMS = computed(() => [{ key: 'blank', label: '直接新建（空白人物卡）', ...off.value }, { key: 'template', label: '从库里加…', ...off.value }])
 /** 正在直接新建：点下去马上有反馈（这个战役第一次要先启动规则引擎，要一两秒），期间不能重复点。 */
 const creating = ref(false)
 async function onNew(key: string): Promise<void> {
@@ -62,11 +61,7 @@ async function onNew(key: string): Promise<void> {
     } finally { creating.value = false }
     return
   }
-  if (key === 'native') {
-    const category = CATEGORIES.some((c) => c.id === store.view) ? (store.view as CategoryId) : 'party'
-    modal.open({ key: 'roster-build', title: '分步建卡', component: markRaw(BuildPage), props: { category }, variant: 'dialog', width: 640, height: 600 })
-  }
-  if (key === 'template') modal.open({ key: 'roster-template', title: '从模板加入', component: markRaw(TemplatePage), variant: 'dialog', width: 920, height: 680, onLeave: () => void store.refresh() })
+  if (key === 'template') modal.open({ key: 'roster-template', title: '从库里加', component: markRaw(TemplatePage), variant: 'dialog', width: 920, height: 680, onLeave: () => void store.refresh() })
 }
 const headerMenu = computed(() => [trash.value ? { key: 'back', label: '回到人物列表' } : { key: 'trash', label: `回收站（${store.counts.trash}）` }])
 </script>
@@ -95,10 +90,21 @@ const headerMenu = computed(() => [trash.value ? { key: 'back', label: '回到�
     <ul v-if="first" class="pp-list" aria-busy="true"><li v-for="n in 3" :key="n" class="pp-row"><span class="trpg-skeleton pp-skel" /></li></ul>
     <div v-else-if="empty" class="pp-empty"><b>这个战役里还没有人物</b></div>
     <template v-else>
-      <div class="pp-strip"><span>{{ stripTitle }}<small>{{ store.visible.length }}</small></span><span>生命</span></div>
+      <p v-if="store.view === 'enemy' && !trash && store.difficulty" class="pp-diff" data-testid="pp-difficulty">
+        <b>难度目标</b>
+        <template v-if="!store.difficulty.partySize">队伍栏还没有人物，算不了难度</template>
+        <template v-else-if="!store.difficulty.thresholds">队伍里没有带等级的玩家角色，算不了难度</template>
+        <template v-else>
+          <span class="pp-diff__rating" :data-rating="store.difficulty.rating">{{ store.difficulty.label }}</span>
+          <span>对队伍 {{ store.difficulty.partySize }} 人（平均 {{ store.difficulty.partyLevel }} 级）</span>
+          <span>敌人总经验 {{ store.difficulty.xp }}</span>
+          <span class="pp-diff__lines">低 {{ store.difficulty.thresholds.low }} · 中等 {{ store.difficulty.thresholds.moderate }} · 高 {{ store.difficulty.thresholds.high }}</span>
+        </template>
+      </p>
+      <div class="pp-strip"><span>{{ stripTitle }}<small>{{ store.visible.length }}</small></span><span class="pp-strip__cols"><span>生命</span><span>AC</span></span></div>
       <ul v-if="store.visible.length" class="pp-list" data-testid="pp-list">
         <PeopleRow
-          v-for="r in store.visible" :key="r.id" :row="r" :info="store.loaded[r.id]" :selecting="store.selecting" :selected="store.selected.includes(r.id)" :trash="trash" :read-only="readOnly"
+          v-for="r in store.visible" :key="r.id" :row="r" :view="store.view" :info="store.loaded[r.id]" :selecting="store.selecting" :selected="store.selected.includes(r.id)" :trash="trash" :read-only="readOnly"
           @toggle="store.toggle(r.id)" @menu="(k) => onMenu(r.id, k)" @retry="store.load()" @open="person.open(r.id)" />
       </ul>
       <div v-else class="pp-empty">

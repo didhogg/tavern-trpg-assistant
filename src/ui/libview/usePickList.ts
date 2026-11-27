@@ -1,5 +1,5 @@
 // 从库里选一条的列表（从模板加入、人物加物品共用）：本战役能看到的某一类条目（和库同一份数据）+ 搜名字 + 当前选中 + 虚拟滚动。
-import { computed, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
 import type { CampaignLibrary, EntryRef } from '../../library/scopes'
 import type { ScopedRow } from '../../library/scoped'
 import { useAppStore } from '../../stores/app'
@@ -78,4 +78,25 @@ export function usePickList(propOf: (lib: CampaignLibrary) => string, scrollEl: 
   const visible = computed(() => shown.value.slice(range.value.start, range.value.end))
   const ref_ = computed<EntryRef | null>(() => current.value?.row.ref ?? null)
   return { rows, error, q, source, sources, picked, load, shown, current, range, visible, ref_, lib }
+}
+
+/**
+ * 统一两栏页的窄屏走法（总账 G6）：宽屏点一条 = 右边换成它的资料；窄屏点一条先进资料页（同一页里换，
+ * 搜索词 / 筛选 / 选中 / 滚动位置都留着），资料页上才确认；「回到列表」回原位。从库里加人、人物页加东西共用这一份。
+ */
+export function useNarrowPick(wide: Ref<boolean>, picked: Ref<string | null>, scrollEl: Ref<HTMLElement | null>) {
+  const viewing = ref(false)
+  let savedTop = 0
+  function tap(key: string): void {
+    picked.value = key
+    if (wide.value) return
+    savedTop = scrollEl.value?.scrollTop ?? 0
+    viewing.value = true
+  }
+  async function backToList(): Promise<void> {
+    viewing.value = false
+    await nextTick()
+    if (scrollEl.value) scrollEl.value.scrollTop = savedTop
+  }
+  return { viewing, tap, backToList }
 }

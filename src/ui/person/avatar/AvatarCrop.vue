@@ -4,22 +4,24 @@
 import { computed, onMounted, ref } from 'vue'
 import { usePersonStore } from '../../../stores/person'
 import { useModalStore } from '../../../stores/modal'
-import { PORTRAIT_FLAG, bakePortrait, centeredRect, loadImage, readImageFile, type CropRect, type LoadedImage } from './portrait'
+import { PORTRAIT_ASPECT, PORTRAIT_FLAG, bakePortrait, centeredRect, loadImage, readImageFile, type CropRect, type LoadedImage } from './portrait'
 
 const props = defineProps<{ file?: File; src?: string; rect?: CropRect }>()
 const person = usePersonStore()
 const modal = useModalStore()
 
 const STAGE = 300
-const FRAME = 220
+/** 截取框在屏幕上的高和宽（竖长方形，比例同头像）。 */
+const FRAME = 240
+const FRAME_W = Math.round(FRAME * PORTRAIT_ASPECT)
 const error = ref('')
 const busy = ref(false)
 const source = ref<string | null>(null)
 const img = ref<LoadedImage | null>(null)
-/** 方框中心（原图像素）与边长（原图像素）。 */
+/** 截取框中心（原图像素）与框的高（原图像素；宽 = 高 × 头像比例）。 */
 const cx = ref(0); const cy = ref(0); const side = ref(1)
 
-const maxSide = computed(() => (img.value ? Math.min(img.value.width, img.value.height) : 1))
+const maxSide = computed(() => (img.value ? Math.min(img.value.height, img.value.width / PORTRAIT_ASPECT) : 1))
 const zoom = computed({
   get: () => maxSide.value / side.value,
   set: (z: number) => { side.value = maxSide.value / Math.min(5, Math.max(1, z)); clamp() },
@@ -35,21 +37,21 @@ const imgStyle = computed(() => {
 function clamp(): void {
   const i = img.value
   if (!i) return
-  const h = side.value / 2
-  cx.value = Math.min(i.width - h, Math.max(h, cx.value))
-  cy.value = Math.min(i.height - h, Math.max(h, cy.value))
+  const hw = (side.value * PORTRAIT_ASPECT) / 2; const hh = side.value / 2
+  cx.value = Math.min(i.width - hw, Math.max(hw, cx.value))
+  cy.value = Math.min(i.height - hh, Math.max(hh, cy.value))
 }
 function place(rect: CropRect): void {
   const i = img.value!
-  side.value = Math.min(maxSide.value, Math.max(8, rect.w * i.width))
+  side.value = Math.min(maxSide.value, Math.max(8, rect.h * i.height))
   cx.value = (rect.x + rect.w / 2) * i.width
   cy.value = (rect.y + rect.h / 2) * i.height
   clamp()
 }
 const cropRect = (): CropRect => {
   const i = img.value!
-  const h = side.value / 2
-  return { x: (cx.value - h) / i.width, y: (cy.value - h) / i.height, w: side.value / i.width, h: side.value / i.height }
+  const w = side.value * PORTRAIT_ASPECT
+  return { x: (cx.value - w / 2) / i.width, y: (cy.value - side.value / 2) / i.height, w: w / i.width, h: side.value / i.height }
 }
 
 async function open(src: string, start?: CropRect): Promise<void> {
@@ -122,13 +124,13 @@ async function apply(): Promise<void> {
       :style="{ width: `${STAGE}px`, height: `${STAGE}px` }"
       tabindex="0"
       role="application"
-      aria-label="截取方框：拖动挪位置，滚轮或 + − 缩放，方向键微调"
+      aria-label="截取框：拖动挪位置，滚轮或 + − 缩放，方向键微调"
       :data-locked="!img.bakeable || undefined"
       @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"
       @wheel.prevent="wheel" @keydown="key"
     >
       <img :src="source!" alt="" draggable="false" :style="imgStyle">
-      <span class="av-frame" :style="{ width: `${FRAME}px`, height: `${FRAME}px` }" />
+      <span class="av-frame" :style="{ width: `${FRAME_W}px`, height: `${FRAME}px` }" />
     </div>
     <p v-else-if="busy" class="ps-drawer-note">正在读取图片…</p>
     <label v-if="img?.bakeable" class="av-zoom"><span>缩放</span>

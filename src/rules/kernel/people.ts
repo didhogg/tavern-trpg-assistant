@@ -18,6 +18,7 @@ import { baseName, nextNames } from './people-names'
 export { nextNames } from './people-names'
 import type { KernelRuntime } from './runtime'
 import type { KernelNativeBuild } from './native-build'
+import { readRoster, type Roster } from './people-roster'
 
 /**
  * 游戏中会变的状态（不是手改设定，不画金线）。登记表：加一种 = 加一行，按 dnd5e 6.1 数据路径匹配。
@@ -40,21 +41,8 @@ export type Glossary = Displayed<FrameGlossary> & { untranslated?: string[] }
 /** 装人结果：legacy = 旧格式人物（只有整份内容，不能按引用重建）。 */
 export interface LoadedActor { id: string; name: string; status: 'complete' | 'missing' | 'pending' | 'error' | 'legacy'; error?: string; missing?: Array<{ label: string; reason: string }> }
 
-/** 人物列表一行；loaded = false 时数值都是 null（没装进小窗：缺资料 / 旧格式 / 出错）。 */
-/** 小窗 roster 命令交回的一人。 */
-interface LiveRow { id: string; name: string; img: string | null; type: string; system: Record<string, unknown>; items: Array<{ id: string; type: string; name: string; levels: number | null }>; conditions: string[] }
-
-export interface RosterRow {
-  id: string; name: string; img: string | null; type: string | null; loaded: boolean
-  adjustments: Record<string, unknown>
-  classes: Array<{ name: string; levels: number | null }>; race: string | null; background: string | null
-  level: number | null; cr: number | null
-  hp: { value: number | null; max: number | null; temp: number | null } | null
-  ac: number | null; passivePerception: number | null; speed: number | null
-  conditions: string[]
-  /** 读档检查里这个人缺的条目（名字）；有就在行上标「N 项资料不可用」。 */
-  missing: string[]
-}
+export type { Roster, RosterCategory, RosterDifficulty, RosterRow } from './people-roster'
+export { ROSTER_CATEGORIES } from './people-roster'
 
 const get = (obj: unknown, path: string): unknown => path.split('.').reduce<unknown>((v, k) => isObject(v) ? (v as Record<string, unknown>)[k] : undefined, obj)
 const itemsById = (data: Record<string, unknown> | null): Map<string, Record<string, unknown>> =>
@@ -109,32 +97,9 @@ export class KernelPeople {
     })
   }
 
-  /**
-   * 人物列表一次读全员（每次现算，不另存）：存档里的名单与个人调整 + 小窗里官方算好的数 + 读档检查缺的资料。
-   * 字段路径照 dnd5e 6.1 数据模型（P6-0 §2.5 已核对）；职业 / 种族 / 背景的名字用存档引用上的【库】名字（中文战役是中文）。
-   */
-  async roster(ownerKey: string): Promise<RosterRow[]> {
-    const kernel = await this.deps.saves.read(ownerKey)
-    if (!kernel) return []
-    const out = await this.call(ownerKey, 'roster')
-    if (out.status !== 'complete') throw new Error(`读人物列表失败：${out.error ?? out.status}`)
-    const byId = new Map((out.result as LiveRow[]).map((r) => [r.id, r]))
-    const check = await this.deps.saves.check(ownerKey)
-    return kernel.actors.map((a): RosterRow => {
-      const live = byId.get(a.id)
-      const sys = (live?.system ?? {}) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any -- 引擎算好的数值，按 dnd5e 路径读
-      const label = (item?: LiveRow['items'][number]): string | null => item ? a.refs.find((r) => r.itemId === item.id)?.label ?? item.name : null
-      return {
-        id: a.id, name: live?.name ?? a.name, img: live?.img ?? null, type: live?.type ?? null, loaded: !!live, adjustments: a.adjustments,
-        classes: (live?.items ?? []).filter((i) => i.type === 'class').map((i) => ({ name: label(i) ?? i.name, levels: i.levels })),
-        race: label(live?.items.find((i) => i.type === 'race')), background: label(live?.items.find((i) => i.type === 'background')),
-        level: sys.details?.level ?? null, cr: sys.details?.cr ?? null,
-        hp: sys.attributes?.hp ? { value: sys.attributes.hp.value ?? null, max: sys.attributes.hp.max ?? null, temp: sys.attributes.hp.temp ?? null } : null,
-        ac: sys.attributes?.ac?.value ?? null, passivePerception: sys.skills?.prc?.passive ?? null, speed: sys.attributes?.movement?.speeds?.walk ?? null, // 引擎算好的步行速度（已计力竭 / 状态）；movement.walk 只是原始填写值
-        conditions: live?.conditions ?? [],
-        missing: check.missing.filter((m) => m.actorId === a.id).map((m) => m.ref.label ?? m.ref.hash),
-      }
-    })
+  /** 人物列表：全员 + 敌人栏难度目标（实现在 people-roster.ts）。 */
+  roster(ownerKey: string): Promise<Roster> {
+    return readRoster({ saves: this.deps.saves, call: (k, fn, ...args) => this.call(k, fn, ...args), runtime: this.deps.runtime }, ownerKey)
   }
 
   private async prepared(ownerKey: string): Promise<Array<{ source: Record<string, unknown>; system: Record<string, unknown>; name?: string }>> {

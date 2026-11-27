@@ -2,7 +2,7 @@
    宽屏：头像 | 身份 | 等级卡；事实表横跨身份 + 等级；头像下生命卡，右边战斗卡 + 属性卡。窄屏一块一块竖排。 */
 .ps-head { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5) var(--sp-5); background: var(--bg-side); border-bottom: var(--border) solid var(--line); }
 /* 上排：头像 | 身份（含事实行）| 等级卡 */
-.ps-top { display: grid; grid-template-columns: 112px minmax(0, 1fr) minmax(220px, 280px); grid-template-areas: 'portrait ident level'; align-items: start; gap: var(--sp-4); }
+.ps-top { display: grid; grid-template-columns: 96px minmax(0, 1fr) minmax(220px, 280px); grid-template-areas: 'portrait ident level'; align-items: start; gap: var(--sp-4); }
 /* 下排：生命 | 战斗 | 属性（按页面宽度换排法，见文件末尾） */
 .ps-mid { display: grid; grid-template-columns: minmax(220px, 272px) auto minmax(0, 1fr); grid-template-areas: 'vitals combat abilities'; align-items: stretch; gap: var(--sp-3); }
 .ps { container: pspage / inline-size; }
@@ -14,8 +14,8 @@
 .ps-pen--inline { position: static; width: 24px; height: 24px; box-shadow: none; border-color: transparent; background: none; }
 .ps-card-label { color: var(--text2); font-size: var(--fs-xs); }
 
-/* 头像：方框，右下角小图标 = 点了换 */
-.ps-portrait { grid-area: portrait; position: relative; width: 100%; aspect-ratio: 1; display: grid; place-items: center; padding: 0; overflow: hidden; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text2); cursor: pointer; }
+/* 头像：竖长方形（照 Tidy5e，驾驶员 11-27，比例同 avatar/portrait.ts PORTRAIT_ASPECT），右下角小图标 = 点了换 */
+.ps-portrait { grid-area: portrait; position: relative; width: 100%; aspect-ratio: 3 / 4; display: grid; place-items: center; padding: 0; overflow: hidden; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text2); cursor: pointer; }
 .ps-portrait img { width: 100%; height: 100%; object-fit: cover; }
 .ps-portrait-badge { position: absolute; right: 6px; bottom: 6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--surface); border: var(--border) solid var(--line); }
 
@@ -37,10 +37,11 @@
 .ps-pin { align-self: center; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--text3); cursor: pointer; }
 .ps-pin[aria-pressed='true'] { color: var(--accent); }
 .ps-english { color: var(--text2); font-size: var(--fs-md); }
-.ps-rests { display: inline-flex; gap: var(--sp-2); margin-left: auto; }
+.ps-levelcol { grid-area: level; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.ps-rests { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 
 /* 等级卡 */
-.ps-level { grid-area: level; display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
+.ps-level { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
 .ps-level-nums { display: flex; align-items: flex-end; gap: var(--sp-5); flex-wrap: wrap; }
 .ps-level-nums > div { display: flex; flex-direction: column; }
 .ps-level-nums small, .ps-box small, .ps-ability small, .ps-xp small { color: var(--text2); font-size: var(--fs-xs); }
@@ -109,9 +110,10 @@
   .ps-vitals > .ps-vital-rows { grid-area: rows; margin-top: 0; }
 }
 @container pspage (max-width: 640px) {
-  .ps-head { padding: var(--sp-4); }
-  .ps-top { grid-template-columns: 80px minmax(0, 1fr); grid-template-areas: 'portrait ident' 'level level'; gap: var(--sp-3); }
-  .ps-mid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'vitals' 'combat' 'abilities'; }
+  /* 窄屏（单元 1 规格 §6.6）：头像在左、右边名字 / 职业与出身 / 特征；下面 生命 → 短休长休与等级 → 战斗 → 属性 一块块往下排。
+     上下两排的盒子摊平成页头一张格子（display: contents），才能把生命排到等级前面（跑团中最常改的在上面） */
+  .ps-head { display: grid; grid-template-columns: 80px minmax(0, 1fr); grid-template-areas: 'portrait ident' 'vitals vitals' 'level level' 'combat combat' 'abilities abilities'; gap: var(--sp-3); padding: var(--sp-4); }
+  .ps-top, .ps-mid { display: contents; }
   .ps-vitals { display: flex; }
   .ps-abilities { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ps-name { font-size: var(--fs-2xl); }

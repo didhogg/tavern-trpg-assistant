@@ -45,7 +45,10 @@ try {
     // 经存档层写，和真实界面一致（直接调后端会让存档层内存里的当前数据过期，之后的写入用旧数据盖掉新加的人）
     const a = await camp.backendWrite((k) => be.people.build(k, { name: '盖尔', items }, { category: 'party', tags: ['学者'] }))
     const b = await camp.backendWrite((k) => be.people.build(k, { name: '地精 1', items }, { category: 'enemy' }))
-    return { a: a.built.status, b: b.built.status, n: b.kernel?.actors.length }
+    // 单元 1 列表药丸：给盖尔开一个状态（中毒）和一个有持续时间的效果（临时效果）
+    const gael = b.kernel?.actors.find((x) => x.name === '盖尔')?.id
+    const fx = gael ? await camp.backendWrite((k) => be.people.edit(k, gael, [{ kind: 'status', statusId: 'poisoned' }, { kind: 'effectCreate', data: { name: '测试祝福', duration: { rounds: 10 }, changes: [] } }])) : null
+    return { a: a.built.status, b: b.built.status, n: b.kernel?.actors.length, fx: fx?.status ?? fx?.result?.status ?? (fx ? 'ok' : 'no gael') }
   }, pinia)
   check('真实建卡两个人', made.a === 'complete' && made.b === 'complete' && made.n === 2, JSON.stringify(made))
 
@@ -58,12 +61,17 @@ try {
   const counts = await page.locator('.pp-tabs button').allTextContents()
   check('分类标签带人数：队伍 1 / NPC 0 / 敌人 1 / 全部 2', counts.join('|') === '队伍1|NPC0|敌人1|全部2', counts.join('|'))
   const rowText = await page.locator('.pp-row').first().innerText()
-  check('行上有官方算好的 AC、被动察觉、生命', /AC \d+/.test(rowText) && /被动察觉 \d+/.test(rowText) && /\d+\s*\/\s*\d+/.test(rowText), rowText.replace(/\s+/g, ' '))
+  check('行上有官方算好的 AC、生命（被动察觉不再显示：单元 1 规格 §6.2 只要重要摘要）', /AC\s*\d+/.test(rowText) && !/被动察觉/.test(rowText) && /\d+\s*\/\s*\d+/.test(rowText), rowText.replace(/\s+/g, ' '))
+  const pills = await page.locator('.pp-row').first().getByTestId('pp-pills').innerText().catch(() => '')
+  check('行上有状态 / 效果药丸：中毒、测试祝福', /中毒/.test(pills) && /测试祝福/.test(pills), pills.replace(/\s+/g, ' '))
   check('没有「—」（人物已装进结算小窗）', !(await page.locator('.pp-hp__none').count()))
   check('职业等级写成「X N 级」', /\S+ \d+ 级/.test(rowText), rowText.replace(/\s+/g, ' '))
 
   // ---- 分类 / 搜索 ----
   await tab('enemy').click(); check('敌人标签里只有地精 1', (await rowNames()).join() === '地精 1')
+  await settle(page, 300); await shot('01b-enemy')
+  const diff = await page.getByTestId('pp-difficulty').innerText().catch(() => '')
+  check('敌人栏顶上有难度目标（官方遭遇难度，对队伍 1 人）', /难度目标/.test(diff) && /对队伍 1 人/.test(diff) && /难度/.test(diff.replace('难度目标', '')), diff.replace(/\s+/g, ' '))
   await tab('all').click(); check('全部里 2 人', (await rowNames()).length === 2)
   await page.getByTestId('pp-search').fill('地精')
   check('搜「地精」只剩一人', (await rowNames()).join() === '地精 1')
