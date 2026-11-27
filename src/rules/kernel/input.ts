@@ -48,12 +48,10 @@ export async function kernelInput(opts: {
   world: { id: string; title: string }
   /** 战役资料集。日常小窗仍从资料集取默认显示语言。 */
   codeSet?: string
-  /** 完整建卡器的界面语言可以独立于资料语言。 */
+  /** 小窗界面语言（不给 = 按资料集的语言）。 */
   uiLanguage?: string
   fetchImpl?: typeof fetch
-  /** 建卡专用小窗：本机私人文件夹（vendor/private/modules/<编号>/，不进 git）里有的模块用它（完整版），没有的照旧用插件自带的。 */
-  privateModules?: boolean
-  /** 小窗给玩家看（建卡专用小窗）：带上 Foundry 核心样式表的登记，小窗启动时挂样式和插件主题。 */
+  /** 小窗给人看（开发工具 tools/p6-ref 参考实录用）：带上 Foundry 核心样式表的登记，小窗启动时挂样式。 */
   display?: boolean
 }): Promise<KernelInput> {
   const fetchImpl = opts.fetchImpl ?? fetch
@@ -63,23 +61,15 @@ export async function kernelInput(opts: {
   const manifest = await readJson<VendorManifest>(opts.pluginRoot, 'manifest.json', fetchImpl)
   const systemId = manifest.system.split(' ')[0]
   const system = await readJson<unknown>(opts.pluginRoot, `systems/${systemId}/system.json`, fetchImpl)
-  const moduleRoots: Record<string, string> = {}
-  const modules = await Promise.all(Object.keys(manifest.modules).map(async (id) => {
-    const root = `../private/modules/${id}/`
-    const own = opts.privateModules ? await fetchImpl(new URL(`vendor/foundry/${root}module.json`, opts.pluginRoot)) : null
-    if (own?.ok) { moduleRoots[id] = root; return own.json() as Promise<unknown> }
-    return readJson<unknown>(opts.pluginRoot, `modules/${id}/module.json`, fetchImpl)
-  }))
+  const modules = await Promise.all(Object.keys(manifest.modules).map((id) => readJson<unknown>(opts.pluginRoot, `modules/${id}/module.json`, fetchImpl)))
   // 小窗的界面语言：这套资料集的语言有语言包就登记进清单（官方客户端缺的键回退英文），没有就和以前一样是英文
   const uiLanguage = opts.uiLanguage ?? (opts.codeSet ? officialSourceOf(opts.codeSet).lang : 'en')
   const { language, packHash } = applyLangPack(uiLanguage, await readLangPacks(opts.pluginRoot, fetchImpl), system, modules)
   const allSettings = { ...KERNEL_MODE_SETTINGS, ...settings }
   const frame = await (await fetchImpl(new URL('dist/kernel-frame.js', opts.pluginRoot))).text()
-  // 换算缓存按小窗实际跑的模块版本算（私人完整版和自带公开版不混用缓存）
-  const versions = Object.fromEntries(modules.map((m) => [(m as { id: string }).id, (m as { version?: string }).version ?? '']))
-  const cacheKey = hashValue({ release: manifest.release, system: manifest.system, modules: Object.keys(moduleRoots).length ? versions : manifest.modules, settings: allSettings, rule: opts.rule, frame: sha256Hex(frame), lang: packHash })
+  // 换算缓存按小窗跑的模块版本算（和删私人完整版之前一样用清单上的版本，已有缓存照常命中）
+  const cacheKey = hashValue({ release: manifest.release, system: manifest.system, modules: manifest.modules, settings: allSettings, rule: opts.rule, frame: sha256Hex(frame), lang: packHash })
   return {
-    ...(Object.keys(moduleRoots).length ? { moduleRoots } : {}),
     ...(opts.display ? { display: { styles: manifest.styles ?? [] } } : {}),
     system, modules, release: manifest.release,
     world: opts.world,

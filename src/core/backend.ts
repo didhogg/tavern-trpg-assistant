@@ -43,7 +43,6 @@ import type { RuleRegistry } from '../rules/registry'
 import { KernelRuntime } from '../rules/kernel/runtime'
 import { KernelPeople } from '../rules/kernel/people'
 import { KernelImportFlow } from '../rules/kernel/import-flow'
-import { KernelNativeBuild } from '../rules/kernel/native-build'
 import type { KernelPrecompute, PrecomputeProgress } from '../rules/kernel/precompute'
 import { localAuthorFrame, makePrecompute } from './library-precompute'
 import { companionPrecompute } from '../rules/kernel/precompute-companion'
@@ -264,8 +263,6 @@ export function createBackend(opts: BackendOptions): Backend {
     return { rule: bound.rule, library: library as CampaignLibrary, title, usedActorIds: usedActorIds(bound) }
   }
   const kernel = new KernelRuntime({ pluginRoot, files, scoped, service, revisions, container, cache: { db, dataVersion }, campaignOf, hasKernel: async (ownerKey) => !!(kernelSave && await kernelSave.read(ownerKey)) })
-  // P6 第 2 段：建卡专用小窗（本机私人完整版作者建卡器），和日常小窗同一套战役输入
-  const native = new KernelNativeBuild({ pluginRoot, files, scoped, service, revisions, container, campaignOf })
   kernelSave = new KernelSaveService({
     db: opts.db, campaign: opts.campaign, rules: opts.rules, now: opts.now,
     checkRefs: scopedRefChecker(scoped),
@@ -390,7 +387,7 @@ export function createBackend(opts: BackendOptions): Backend {
   const houseExistingOf: Backend['houseExisting'] = (c, refs) => houseExisting({ houseNow: (cc, t) => custom.houseNow(cc, t), impact: entryChangeImpact }, c, refs)
   const types: Backend['cards']['types'] = (rule, codeSet) => cardTypes({ pluginRoot, files, scoped, db, revisions, container }, rule, codeSet)
   const cards: Backend['cards'] = { types, fields: (rule, type, codeSet) => cardFields({ types, fields: (cs, p) => custom.fields(cs, p), plan: (cs, p) => custom.formPlan(cs, p) }, rule, type, codeSet) }
-  const people = new KernelPeople({ runtime: kernel, saves: kernelSave, native })
+  const people = new KernelPeople({ runtime: kernel, saves: kernelSave })
   const importFlow = new KernelImportFlow({ runtime: kernel, people })
   return { library, texts: service.texts, kernel, kernelSave, people, importFlow, starter, transfer, removalImpact, entryChangeImpact, houseExisting: houseExistingOf, removalExecute, removalImpactMany, removalExecuteMany, removalSizes: removalSizesOf, reclaim, cards }
 }

@@ -1,10 +1,7 @@
-// P6 完整建卡器的草稿人：开一个空白人物交给作者完整建卡器（commands-native.ts nativeBuild）从头建。
-// 只开空人，不替作者建任何东西；建好的人整份交回，存档按 B′ 存数据（读档不再重跑作者流程）。
-// （之前这里还有「逐条导入向导」的 draftImport / draftReset / draftTake 和作者窗口桥，驾驶员 2026-11-21 定删掉，主线改用完整建卡器。）
+// P6-R 作者「导入到人物」整路（空白卡建人、加职业 / 升级、加条目）：作者问到的题经问答桥（author-ask.ts）一题一题交主线。
+// （作者完整建卡器和它的草稿人 draftStart / draftLoad 驾驶员 2026-11-27 定删掉：不用建卡器。）
 /* eslint-disable @typescript-eslint/no-explicit-any -- dnd5e 文档没有类型声明。 */
-import { BUILD_ACTOR_TYPE } from './actor-types'
 import type { ActorGetter, Operate } from './commands-items'
-import { reseedKernel } from './seed'
 import { startAuthorRun, type AskAnswer, type AuthorEvent, type AuthorRun } from './author-ask'
 import { removeOfficially } from './commands-add'
 import { keyText } from './system-text'
@@ -14,7 +11,6 @@ import { classKey, recordGrants } from './import-grants'
 import { changesSince, snapshot } from './import-summary'
 
 const g = globalThis as any
-const ActorClass = () => g.CONFIG.Actor.documentClass
 
 /** 进行中的一次作者导入（一个结算小窗同时只有一次：问答在一个弹窗里一题一题来）。 */
 let live: { run: AuthorRun<any>; actorId: string; entry: any; before: Set<string>; snap: ReturnType<typeof snapshot>; grant?: { cls: string; levels: number[] } } | null = null
@@ -50,18 +46,6 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
   }
 
   return {
-    /** 开一个草稿人（空白人物），交回编号和空白时的数据。 */
-    draftStart: (plan: { name: string; seed: string; id?: string }) => operate([], async () => {
-      reseedKernel(plan.seed)
-      const actor = await ActorClass().create({ ...(plan.id ? { _id: plan.id } : {}), name: plan.name, type: BUILD_ACTOR_TYPE }, { keepId: !!plan.id })
-      return { id: actor.id, data: actor.toObject() }
-    }),
-    /** P6-R：把一个已有人物的完整数据原样放进建卡小窗（保留编号），交作者建卡器接着改（有等级 = 作者的升级模式）。 */
-    draftLoad: (plan: { data: Record<string, unknown>; seed: string }) => operate([], async () => {
-      reseedKernel(plan.seed)
-      const actor = await ActorClass().create(structuredClone(plan.data), { keepId: true })
-      return { id: actor.id, data: actor.toObject() }
-    }),
     /**
      * P6-R 空白卡建人：作者「导入到人物」整路（作者文档：定制玩家角色首选直接导入到人物——职业等级、子职业特性、选项、物品、法术都带上）。
      * 作者问到还没回答的题就停在那里（问答桥 author-ask.ts），这条命令交回 pending + 题目；玩家答了用 importAnswer 接着跑。

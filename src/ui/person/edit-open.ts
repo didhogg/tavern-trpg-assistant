@@ -5,7 +5,6 @@ import { useModalStore } from '../../stores/modal'
 import FieldEditor from './FieldEditor.vue'
 import ItemPickPage from './ItemPickPage.vue'
 import ImportAsk from './ask/ImportAsk.vue'
-import LevelPage from './LevelPage.vue'
 import type { AddKind } from '../../rules/kernel/card-types'
 import type { PickKeep } from '../libview/usePickList'
 import { addProp } from '../../rules/kernel/card-types'
@@ -54,7 +53,3 @@ export function openImport(entryRef: unknown, name: string, title: string, level
   useModalStore().open({ key: 'person-import', title, component: markRaw(ImportAsk), props: { entryRef, name, closeOnBack: true, level }, variant: 'dialog', width: 760, height: 680 })
 }
 
-/** 用作者完整建卡器改这个人（升级 / 兼职 / 要做选择的成长；空白人物从头建）。 */
-export function openLevel(title = '用建卡器升级 / 调整'): void {
-  useModalStore().open({ key: 'person-level-native', title, component: markRaw(LevelPage), variant: 'dialog', width: 1100, height: 900 })
-}

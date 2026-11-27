@@ -13,11 +13,9 @@ export type { FieldEffect, FieldInfo, ShownField, ShownFieldInfo, SpecialTraits,
 import { executed } from './host'
 import { stopwatch } from '../../core/stopwatch'
 import { readFields, readLevelPreview, readShown, readSheet } from './people-sheet'
-import { actorData } from './rebuild'
 import { baseName, nextNames } from './people-names'
 export { nextNames } from './people-names'
 import type { KernelRuntime } from './runtime'
-import type { KernelNativeBuild } from './native-build'
 import { readRoster, type Roster } from './people-roster'
 
 /**
@@ -60,7 +58,7 @@ const withBase = (kernel: { bases?: Record<string, Record<string, unknown>> }, a
 
 export class KernelPeople {
   private readonly glossaries = new Map<string, Promise<Glossary>>()
-  constructor(private readonly deps: { runtime: KernelRuntime; saves: KernelSaveService; native?: KernelNativeBuild }) {}
+  constructor(private readonly deps: { runtime: KernelRuntime; saves: KernelSaveService }) {}
 
   private async rev(ownerKey: string): Promise<number> {
     const k = await this.deps.saves.read(ownerKey)
@@ -234,44 +232,6 @@ export class KernelPeople {
     }
     return { made, kernel: await this.enroll(ownerKey, ids, adjustments) }
   }
-  /**
-   * 加人：作者完整建卡器（P6 第 2 段）。建卡专用小窗里作者从头建好整个人（native-build.ts），
-   * 收进存档走和复制 B′ 人物同一条路：完整人物建回日常小窗 → 写进存档（完整数据进战役层 bases）。玩家取消 / 没建成 = 存档不变。
-   */
-  async buildNative(ownerKey: string, name: string, adjustments: Record<string, unknown> = {}, slot?: HTMLElement) {
-    if (!this.deps.native) throw new Error('这个插件没有接建卡专用小窗')
-    const built = await this.deps.native.run(ownerKey, name, slot)
-    if (built.status !== 'built') return { built, kernel: null }
-    const { id: _blank, ...blank } = kernelActorSchema.parse({ id: 'native', name, seed: built.seed })
-    const result = await this.deps.runtime.rebuild(ownerKey, { ...blank, base: built.data })
-    if (result.status !== 'complete' || !result.id) return { built: { status: 'error' as const, error: result.error ?? '建好的人物放不回结算小窗' }, kernel: null }
-    return { built, id: result.id, kernel: await this.enroll(ownerKey, [result.id], adjustments, [], { [result.id]: result.base ?? built.data }) }
-  }
-  /**
-   * 用作者完整建卡器改一个已有的人（P6-R：升级、兼职、带选择的成长；空白人物没等级 = 作者从头建）：
-   * 把这个人现在的完整数据放进建卡小窗交作者改，作者完成后整份换回日常小窗、写进存档 = 一条撤销；玩家取消 = 什么都不变。
-   */
-  async levelNative(ownerKey: string, actorId: string, slot?: HTMLElement) {
-    if (!this.deps.native) throw new Error('这个插件没有接建卡专用小窗')
-    const saved = await this.saved(ownerKey, actorId)
-    if (!saved) throw new Error(`存档里没有这个人物：${actorId}`)
-    const { session } = await this.deps.runtime.session(ownerKey)
-    const current = await actorData(session, actorId)
-    if (!current) throw new Error(`结算小窗里没有这个人物：${actorId}`)
-    const built = await this.deps.native.run(ownerKey, saved.name, slot, current)
-    if (built.status !== 'built') return { built, kernel: null }
-    const rev = await this.rev(ownerKey)
-    const empty = kernelActorSchema.shape.state.parse(undefined)
-    const back = async () => { await this.deps.runtime.restore(ownerKey, actorId, await this.saved(ownerKey, actorId)) }
-    const put = await this.deps.runtime.restore(ownerKey, actorId, { ...saved, doc: built.data, base: built.data, state: empty, off: [] })
-    if (put?.status !== 'complete') { await back(); return { built: { status: 'error' as const, error: put?.error ?? '改好的人物放不回结算小窗' }, kernel: null } }
-    try {
-      const [compact] = await this.deps.runtime.compact(ownerKey, [actorId])
-      return { built, kernel: (await this.deps.saves.replaceActor(ownerKey, compact, rev)).kernel }
-    } catch (error) { await back(); throw error }
-  }
-  /** 放弃正在进行的完整建卡（关掉建卡专用小窗）。 */
-  stopNative(ownerKey: string) { this.deps.native?.stop(ownerKey) }
   /** 复制一个人：同样的引用 / 选择 / 状态差别，换新种子重建（读档时编号不会和原来的人撞）；B′ 人物拷贝完整数据换新编号。 */
   async copy(ownerKey: string, actorId: string, given?: string) {
     const source = await this.saved(ownerKey, actorId)

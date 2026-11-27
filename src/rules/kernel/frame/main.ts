@@ -70,8 +70,7 @@ async function boot(input: KernelInput): Promise<unknown> {
   g.game.settings.storage.get('client').setItem('core.noCanvas', 'true')
   if (input.display) g.game.settings.storage.get('client').setItem('core.uiConfig', FOLLOW_SYSTEM_COLOR_SCHEME)
   await loadClassic(`systems/${data.system.id}/dnd5e.js`)
-  const usePrivateZh = !!input.moduleRoots?.plutonium && input.language === 'zh.core'
-  for (const m of data.modules) for (const path of m.esmodules ?? []) await loadKernelModule(new URL(path, location.href), usePrivateZh)
+  for (const m of data.modules) for (const path of m.esmodules ?? []) await loadKernelModule(new URL(path, location.href))
   // 登记表的原值（语言键）要在 dnd5e 的 i18nInit 翻译之前记下：名字表靠它分清名字和编号（registry-keys.ts）
   Hooks.once('init', captureRegistryKeys)
   Hooks.once('setup', () => {

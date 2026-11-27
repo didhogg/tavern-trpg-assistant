@@ -19,7 +19,6 @@ import { createSheetCommands } from './commands-sheet'
 import { createPreviewCommands } from './commands-preview'
 import { createFieldCommands } from './commands-fields'
 import { createImportCommands } from './commands-import'
-import { createNativeCommands } from './commands-native'
 import { settled } from './server'
 import { warmItems } from './commands-equipment'
 
@@ -163,8 +162,6 @@ const OPTIONS_COMMANDS = createOptionsCommands(operate)
 const EQUIPMENT_COMMANDS = createEquipmentCommands(operate)
 /** P6 建卡走作者整机（Plutonium「导入到人物」）。 */
 const IMPORT_COMMANDS = createImportCommands(operate, actor)
-/** P6 第 2 段：建卡专用小窗跑作者完整建卡器。 */
-const NATIVE_COMMANDS = createNativeCommands(operate)
 
 const NO_DIALOG = { configure: false }
 const CONVERT_TIMEOUT_MS = 15_000
@@ -174,7 +171,6 @@ export const KERNEL_COMMANDS = {
   /** 问答（导入到人物）开始后的后台预读：只读资料、不写文档，所以不经 operate（不记变更计划）。 */
   warmImport: () => warmItems(),
   ...IMPORT_COMMANDS,
-  ...NATIVE_COMMANDS,
   ...ITEM_COMMANDS,
   ...COMBAT_COMMANDS,
   ...MONSTER_COMMANDS,
