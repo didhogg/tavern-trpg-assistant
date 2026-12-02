@@ -13,6 +13,7 @@ import Icon from '../../kit/Icon.vue'
 import ItemPickPage from '../ItemPickPage.vue'
 import { libraryRow, subclassOf } from '../../libview/usePickList'
 import { classBuilds } from '../view-tabs'
+import { byLevel, flattenFeatures } from '../../libview/class-data'
 
 /** fixed = 只是说明（补选子职业「加到德鲁伊现在的 2 级」），不能回去改。 */
 export interface PrepChip { title: string; said: string; stage: 'level' | 'subclass'; fixed?: boolean }
@@ -67,6 +68,8 @@ function finish(sub: { ref: EntryRef; name: string } | null, asked: boolean): vo
 }
 /** 只列这个职业的子职业（库里这个职业条目的名字 + 来源对上：同名的 PHB / XPHB 职业各列各的）。 */
 const classItem = shallowRef<Record<string, unknown> | null>(null)
+const levelFeatures = computed(() => byLevel(flattenFeatures((classItem.value as { classFeatures?: unknown } | null)?.classFeatures)))
+const levelText = (n: number): string => levelFeatures.value.find((g) => g.level === n)?.features.map((f) => f.name).filter(Boolean).join('、') ?? ''
 const keep = (item: Record<string, unknown>): boolean => !!classItem.value && subclassOf(item, classItem.value)
 const who = computed(() => shownClass(plan.value?.classId ?? null) ?? props.name)
 const subBack = computed(() => (plan.value && !plan.value.classId && !plan.value.total ? '上一步' : props.backText))
@@ -85,7 +88,7 @@ function subclassBack(): void { if (subBack.value === '上一步') stage.value =
       <p class="ask-note">一次加到这一级。{{ plan?.subclassLevel ? `到 ${plan.subclassLevel} 级会接着选子职业。` : '' }}以后再升级用职业那一行的等级下拉。</p>
       <div class="ask-list ask-levels" role="radiogroup" aria-label="职业目标等级">
         <label v-for="n in levels" :key="n" class="ask-row ask-level" :data-on="n <= target || undefined" :data-testid="`prep-level-${n}`">
-          <input v-model="target" type="radio" :value="n" name="prep-level"><b>{{ n }} 级</b><span class="ask-note">{{ n === plan?.subclassLevel ? '这一级选子职业' : '' }}</span>
+          <input v-model="target" type="radio" :value="n" name="prep-level"><b>{{ n }} 级</b><span class="ask-note">{{ levelText(n) || '—' }}{{ n === plan?.subclassLevel ? '；这一级选子职业' : '' }}</span>
         </label>
       </div>
     </div>

@@ -137,7 +137,7 @@ try {
   await pick(() => dlg().getByTestId('ps-build-add-class').click(), '战士')
   check('⑪ 选职业：职业与出身框「战士 1」', /战士\s*1/.test(await page.getByTestId('ps-unit-classes').innerText()), await page.getByTestId('ps-unit-classes').innerText())
   await shot('07-identity-built')
-  await dlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: '2 级', exact: true }).click()
+  await dlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^2 级/ }).click()
   await page.getByTestId('import-ask').waitFor(); await answerImport(page); await settle(page, 1500)
   check('⑪ 等级下拉升一级：战士 2', /战士\s*2/.test(await page.getByTestId('ps-unit-classes').innerText()), await page.getByTestId('ps-unit-classes').innerText())
   await pick(async () => { await dlg().getByTestId('ps-build-race').getByRole('button', { name: /更多操作/ }).click(); await page.getByRole('menuitem', { name: /换种族/ }).click() }, '矮人')

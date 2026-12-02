@@ -32,15 +32,18 @@ const plain = (data: any): any => JSON.parse(JSON.stringify(data ?? null, (_k, v
 
 export interface AdvRow { item: any; key: string; adv: any; type: string; level: number }
 
-/** 人物身上有作者来源的每条成长（每一级一行）；和记下成长选择（captureChoices）同一个认法。 */
-export function advancementRows(actor: any): AdvRow[] {
+/**
+ * 人物身上有作者来源的每条成长（每一级一行）；和记下成长选择（captureChoices）同一个认法。
+ * allLevels = true 时连还没升到的级也返回（逐级细节显示 1～20 级用；取下 / 恢复仍只用当前等级）。
+ */
+export function advancementRows(actor: any, allLevels = false): AdvRow[] {
   const level = actor.system.details?.level ?? 1
   const rows: AdvRow[] = []
   for (const item of actor.items) {
     const key = flagsKey(item)
     if (!key) continue
     for (const adv of Object.values(item.advancement?.byId ?? {}) as any[]) {
-      for (const lv of (adv.levels ?? [])) if (lv <= level || lv === 0) rows.push({ item, key, adv, type: typeOf(adv), level: lv })
+      for (const lv of (adv.levels ?? [])) if (allLevels || lv <= level || lv === 0) rows.push({ item, key, adv, type: typeOf(adv), level: lv })
     }
   }
   return rows

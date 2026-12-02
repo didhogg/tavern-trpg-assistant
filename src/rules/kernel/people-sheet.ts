@@ -63,3 +63,13 @@ export async function readLevelPreview(ctx: { saved: (ownerKey: string, actorId:
   if (out.status !== 'complete') return out
   return { ...out, result: (await shownBy.show(out.result)).value }
 }
+
+/** 删除预览：官方真删一次，交回会少掉的物品 / 作者导入记录 / 生命 / 等级 / 子职业，随后按存档退回。 */
+export async function readRemovePreview(ctx: { saved: (ownerKey: string, actorId: string) => Promise<SavedLike | null>; call: Call; runtime: KernelRuntime; cancel: (ownerKey: string, ids: string[]) => Promise<void> }, ownerKey: string, actorId: string, itemId: string) {
+  const refs = ((await ctx.saved(ownerKey, actorId))?.refs ?? []).map((r) => ({ set: r.set, prop: r.prop, hash: r.hash }))
+  const shownBy = await ctx.runtime.displayFor(ownerKey, refs)
+  const out = await ctx.call(ownerKey, 'removePreview', actorId, itemId, shownBy.entries)
+  await ctx.cancel(ownerKey, [actorId])
+  if (out.status !== 'complete') return out
+  return { ...out, result: (await shownBy.show(out.result)).value }
+}

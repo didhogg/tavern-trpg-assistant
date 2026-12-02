@@ -33,7 +33,20 @@ export const characteristics = (s: PersonSheet): Array<{ path: string; label: st
 
 // ---- 构建（职业 · 子职业 · 种族 · 背景；照 dnd5e 官方 actor-classes 与 Tidy5e CharacterTraits）----
 /** 一个职业：等级、官方给的“可改到几级”（差几级）、子职业或“该选子职业了”（官方 needsSubclass）。 */
-export interface ClassBuild { id: string; name: string; source: string; levels: number; ref?: unknown; levelsMenu: Array<{ delta: number; disabled: boolean }>; subclass: { id: string; name: string; ref?: unknown } | null; needsSubclass: boolean }
+export interface ClassBuild {
+  id: string; name: string; source: string; levels: number; ref?: unknown; img?: string
+  levelsMenu: Array<{ delta: number; disabled: boolean }>
+  subclass: { id: string; name: string; source: string; img?: string; ref?: unknown } | null
+  needsSubclass: boolean
+  subclassLevel: number | null
+  subclassTitle: string
+  spellcasting: { ability: string; dc: number } | null
+  hitDice: { spent: number; max: number; denomination: string } | null
+  original: boolean
+  multiclass: Array<{ key: string; min: number }> | null
+}
+/** 对不上任何职业的子职业（Tidy5e orphanedSubclasses）：单独显示，不硬塞给第一个职业。 */
+export interface OrphanSubclass { id: string; name: string; source: string; img?: string; ref?: unknown; classIdentifier: string }
 /** 人物身上一件物品已过显示出口的名字 / 库条目（人物页统一取好的）。 */
 export const shownItemName = (s: PersonSheet, id: string): string | undefined => (s as any).shown?.items?.find?.((x: any) => x.id === id)?.name
 export const shownItemRef = (s: PersonSheet, id: string): unknown => (s as any).shown?.items?.find?.((x: any) => x.id === id)?.ref
@@ -41,18 +54,45 @@ export function classBuilds(s: PersonSheet): ClassBuild[] {
   const ic: Record<string, any> = s.view?.base?.itemContext ?? {}
   const subsShown = list<any>(s.view?.base?.itemCategories?.subclasses)
   const raw = (id: string): any => (s.items ?? []).find((i: any) => i.id === id)
+  const original = String(s.system?.details?.originalClass ?? '')
   return list<any>(s.view?.base?.itemCategories?.classes).map((c) => {
     const it = raw(c.id)
     const sub = (s.items ?? []).find((x: any) => x.type === 'subclass' && x.system?.classIdentifier === it?.system?.identifier)
     const subShown = sub ? subsShown.find((x) => x.id === sub.id) : null
+    const sc = it?.system?.spellcasting
+    const hd = it?.system?.hd
+    const req = it?.system?.multiclassing?.requirements
     return {
       id: String(c.id), name: String(c.name ?? ''), source: String(it?.flags?.plutonium?.source ?? it?.system?.source?.book ?? ''), levels: Number(it?.system?.levels ?? 0), ref: c.ref,
+      img: c.img ?? it?.img ?? undefined,
       levelsMenu: list<any>(ic[c.id]?.availableLevels).map((o) => ({ delta: Number(o.value ?? 0), disabled: !!o.disabled })),
       // 子职业名和别的条目同一个出口（人物页统一取好的名字）；官方子职业分组没给就不用它
-      subclass: sub ? { id: String(sub.id), name: String(subShown?.name ?? shownItemName(s, String(sub.id)) ?? sub.name ?? ''), ref: subShown?.ref ?? shownItemRef(s, String(sub.id)) } : null,
+      subclass: sub ? {
+        id: String(sub.id), name: String(subShown?.name ?? shownItemName(s, String(sub.id)) ?? sub.name ?? ''),
+        source: String(sub.flags?.plutonium?.source ?? sub.system?.source?.book ?? ''), img: sub.img ?? undefined,
+        ref: subShown?.ref ?? shownItemRef(s, String(sub.id)),
+      } : null,
       needsSubclass: !!ic[c.id]?.needsSubclass || !!parts(s).features?.classes?.find?.((x: any) => x.id === c.id)?.needsSubclass,
+      subclassLevel: ic[c.id]?.subclassLevel !== undefined && ic[c.id]?.subclassLevel !== null ? Number(ic[c.id].subclassLevel) : null,
+      subclassTitle: String(ic[c.id]?.subclassTitle ?? '子职业'),
+      spellcasting: sc?.ability ? { ability: String(sc.ability), dc: Number(sc.save ?? sc.dc ?? 0) } : null,
+      hitDice: hd ? { spent: Number(hd.spent ?? 0), max: Number(it?.system?.levels ?? 0), denomination: String(hd.denomination ?? '') } : null,
+      original: !!original && original === String(it?.id ?? ''),
+      multiclass: req && typeof req === 'object' ? Object.entries(req).filter(([, v]) => typeof v === 'number').map(([key, min]) => ({ key, min: Number(min) })) : null,
     }
   }).sort((a, b) => b.levels - a.levels)
+}
+
+/** 人物身上的子职业里，classIdentifier 对不上任何职业的那些（Tidy5e 同样单独列）。 */
+export function orphanedSubclasses(s: PersonSheet): OrphanSubclass[] {
+  const classes = new Set(list<any>(s.view?.base?.itemCategories?.classes).map((c: any) => {
+    const it = (s.items ?? []).find((i: any) => i.id === c.id)
+    return String(it?.system?.identifier ?? '')
+  }))
+  return list<any>(s.items).filter((i: any) => i.type === 'subclass' && !classes.has(String(i.system?.classIdentifier ?? ''))).map((i: any) => ({
+    id: String(i.id), name: String(shownItemName(s, String(i.id)) ?? i.name ?? ''), source: String(i.flags?.plutonium?.source ?? i.system?.source?.book ?? ''),
+    img: i.img ?? undefined, ref: shownItemRef(s, String(i.id)), classIdentifier: String(i.system?.classIdentifier ?? ''),
+  }))
 }
 /** 种族 / 背景这件条目在人物身上的编号（换、删要用）。 */
 export const originId = (s: PersonSheet, type: 'race' | 'background'): string | null => (s.items ?? []).find((i: any) => i.type === type)?.id ?? null

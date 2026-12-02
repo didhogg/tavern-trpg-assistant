@@ -213,6 +213,15 @@ export const usePersonStore = defineStore('person', () => {
       return out.status === 'complete' ? out.result as never : null
     } catch (e) { console.warn('[trpg-assistant] 降级预览没算出来', e); return null }
   }
+  /** 删除预览：会收回的官方成长 / 作者导入记录 / 生命 / 总等级 / 子职业；只算不存。 */
+  async function removePreview(itemId: string): Promise<{ item: { id: string; name: string; type: string }; removed: Array<{ id: string; type: string; name: string }>; removedGrants: Array<{ id: string; type: string; name: string }>; hp: { from: number; to: number }; level: { from: number; to: number }; subclassRemoved: { id: string; name: string } | null } | null> {
+    const key = ownerKey(); const who = id.value
+    if (!key || !who) return null
+    try {
+      const out = await serial(() => backend().removePreview(key, who, itemId))
+      return out.status === 'complete' ? out.result as never : null
+    } catch (e) { console.warn('[trpg-assistant] 删除预览没算出来', e); return null }
+  }
   /** 确认：留在小窗里的改动写进存档（一条撤销，提示条可撤）。 */
   const importConfirm = (label: string, changes: KernelChange[]) => write(label, (k) => app.svc().backend.importFlow.confirm(k, changes), true)
   /** 取消：这个人按存档退回（小窗里没确认的改动丢掉）。 */
@@ -280,5 +289,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, selectParts, loadLevels, prevId, nextId, row, readOnly, open, close, reload, edit, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, adjust, fields, traitChoices, specialTraits, filterIds, rest, level, levelPreview, setOff, previewHp, cancelHp, confirmHp, undo, undoTo, history }
+  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, selectParts, loadLevels, prevId, nextId, row, readOnly, open, close, reload, edit, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, specialTraits, filterIds, rest, level, levelPreview, setOff, previewHp, cancelHp, confirmHp, undo, undoTo, history }
 })

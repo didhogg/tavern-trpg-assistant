@@ -13,7 +13,7 @@ import { changesSince, snapshot } from './import-summary'
 const g = globalThis as any
 
 /** 进行中的一次作者导入（一个结算小窗同时只有一次：问答在一个弹窗里一题一题来）。 */
-let live: { run: AuthorRun<any>; actorId: string; entry: any; before: Set<string>; snap: ReturnType<typeof snapshot>; grant?: { cls: string; levels: number[] } } | null = null
+let live: { run: AuthorRun<any>; actorId: string; entry: any; before: Set<string>; snap: ReturnType<typeof snapshot>; grant?: { cls: string; levels: number[]; subclass?: boolean } } | null = null
 
 export function createImportCommands(operate: Operate, actor: ActorGetter) {
   /** 作者跑到哪：停在题上 = pending + 题目；跑完 = 补标记、列出加了什么；出错照常抛。 */
@@ -26,7 +26,9 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
     const summary = event.value
     // 按等级导入职业做完：记下这次加了哪些（降级 / 重选第 1 级时收回作者导入的，import-grants.ts）
     if (grant && typeof summary?.status === 'symbol' && summary.status.description === 'taskExitComplete') {
-      await recordGrants(a, grant.cls, grant.levels, a.items.filter((item: any) => !before.has(item.id)).map((item: any) => item.id))
+      const freshItems = a.items.filter((item: any) => !before.has(item.id))
+      const sub = grant.subclass ? freshItems.find((item: any) => item.type === 'subclass')?.system?.identifier ?? undefined : undefined
+      await recordGrants(a, grant.cls, grant.levels, freshItems.map((item: any) => item.id), sub)
     }
     // 作者导入时跟着条目来的物品（起始装备等）标记只有 页面 + 来源 + 编号：按作者自己的页面 → 类别登记补上类别（物品页 → item，
     // 和作者单独换算时写的一样），存档里「用了哪些库条目」、取名、删书提示才认得它；不是真页面（raceFeature 等）的不动
@@ -72,7 +74,7 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
       const run = startAuthorRun<any>(given, classRun ?? (() => importer.pImportEntry(entry, new api.importer.ImportOpts({ actor: a }))))
       const levels = how?.levels
       const clsName = row.prop === 'class' ? row.entry?.name : row.prop === 'subclass' ? row.entry?.className : null
-      live = { run, actorId, entry: row.entry, before, snap, ...(levels?.length && clsName ? { grant: { cls: classKey(String(clsName)), levels } } : {}) }
+      live = { run, actorId, entry: row.entry, before, snap, ...(levels?.length && clsName ? { grant: { cls: classKey(String(clsName)), levels, subclass: row.prop === 'subclass' } } : {}) }
       return settle(await run.next())
     }, [actorId]),
     /** 回答作者停着的那题，作者接着跑到下一题或跑完。 */

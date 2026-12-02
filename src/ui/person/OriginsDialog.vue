@@ -7,16 +7,21 @@ import type { EntryRef } from '../../library/scopes'
 import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
 import { useUiStore } from '../../stores/ui'
+import { useToastStore } from '../../stores/toast'
 import BuildRows from './BuildRows.vue'
 import OriginsDetail, { type OriginsView } from './OriginsDetail.vue'
 import { background, species } from './view'
 import { classBuilds, originId, type ClassBuild } from './view-tabs'
+import { libraryRow, subclassOf } from '../libview/usePickList'
+import { openPick } from './edit-open'
+import RemoveConfirm from './RemoveConfirm.vue'
 
 /** start：打开时选中哪一行（class:编号 / race / background），或直接进某个职业的改等级流程。 */
 const props = defineProps<{ start?: string; level?: { classId: string; delta: number } }>()
 const person = usePersonStore()
 const modal = useModalStore()
 const ui = useUiStore()
+const toast = useToastStore()
 const wide = computed(() => ui.layout === 'wide')
 const s = computed(() => person.sheet!)
 const cls = computed(() => classBuilds(s.value))
@@ -25,15 +30,15 @@ const cls = computed(() => classBuilds(s.value))
 function entryOf(key: string): OriginsView | null {
   if (key.startsWith('class:')) {
     const c = cls.value.find((x) => x.id === key.slice(6))
-    return c ? { kind: 'entry', key, itemId: c.id, name: c.name, ref: (c.ref ?? null) as EntryRef | null } : null
+    return c ? { kind: 'entry', key, itemId: c.id, itemType: 'class', name: c.name, ref: (c.ref ?? null) as EntryRef | null } : null
   }
   if (key.startsWith('sub:')) {
     const c = cls.value.find((x) => x.subclass?.id === key.slice(4))
-    return c?.subclass ? { kind: 'entry', key, itemId: c.subclass.id, name: c.subclass.name, ref: (c.subclass.ref ?? null) as EntryRef | null } : null
+    return c?.subclass ? { kind: 'entry', key, itemId: c.subclass.id, itemType: 'subclass', name: c.subclass.name, ref: (c.subclass.ref ?? null) as EntryRef | null, parent: { id: c.id, name: c.name, level: c.levels, ref: (c.ref ?? null) as EntryRef | null } } : null
   }
   if (key === 'race' || key === 'background') {
     const row = key === 'race' ? species(s.value) : background(s.value)
-    return row ? { kind: 'entry', key, itemId: originId(s.value, key), name: row.name, ref: (row.ref ?? null) as EntryRef | null, parts: true } : null
+    return row ? { kind: 'entry', key, itemId: originId(s.value, key), itemType: key, name: row.name, ref: (row.ref ?? null) as EntryRef | null } : null
   }
   if (key.startsWith('lvl:')) {
     const [, id, lv] = key.split(':')
@@ -52,10 +57,24 @@ const current = ref<OriginsView | null>(null)
 function show(v: OriginsView | null): void {
   if (!v) return
   if (wide.value) { current.value = v; return }
-  modal.push({ key: `origins-page:${v.key}`, title: v.kind === 'level' ? (v.redo ? `${v.name} ${v.to} 级 重新选` : `${v.name}改到 ${v.to} 级`) : v.kind === 'levels' ? `${v.name} ${v.level} 级` : v.name, component: markRaw(OriginsDetail), props: { view: v, page: true }, variant: 'dialog', width: 920, height: 720 })
+  modal.push({ key: `origins-page:${v.key}`, title: v.kind === 'level' ? (v.redo ? `${v.name} ${v.to} 级 重新选` : `${v.name}改到 ${v.to} 级`) : v.kind === 'levels' ? `${v.name} ${v.level} 级` : v.name, component: markRaw(OriginsDetail), props: { view: v, page: true, onPickSubclass: pickSubclass, onLevel: changeLevelById, onRemove: confirmRemove }, variant: 'dialog', width: 920, height: 720 })
 }
 function pick(key: string): void { show(entryOf(key)) }
 function changeLevel(c: ClassBuild, delta: number): void { show(levelView(c, delta)) }
+async function pickSubclass(classId: string): Promise<void> {
+  const c = cls.value.find((x) => x.id === classId)
+  if (!c) return
+  const row = c.ref ? await libraryRow(c.ref as EntryRef) : null
+  if (!row) { toast.error(`${c.name}在本战役库里没有资料，列不出它的${c.subclassTitle}`); return }
+  openPick('subclasses', c.subclass ? { id: c.subclass.id, name: c.subclass.name } : undefined, (item) => subclassOf(item, row.item as Record<string, unknown>), `为${c.name}（${c.levels} 级）选${c.subclassTitle}`)
+}
+function changeLevelById(classId: string, delta: number): void {
+  const c = cls.value.find((x) => x.id === classId)
+  if (c) changeLevel(c, delta)
+}
+function confirmRemove(itemId: string, name: string, type: string): void {
+  modal.open({ key: `remove:${itemId}`, title: `删除${name}`, component: markRaw(RemoveConfirm), props: { itemId, name, type }, variant: 'dialog', width: 520, height: 560 })
+}
 /** 回到这个职业 / 这一行的资料（升级做完、取消、降级做完）。 */
 function back(): void {
   const v = current.value
@@ -80,7 +99,7 @@ const selected = computed(() => (current.value?.kind === 'entry' || current.valu
   <div class="od-wrap" :data-wide="wide || undefined" data-testid="origins-dialog">
     <div class="od-list"><BuildRows :selected="selected" levels @pick="pick" @level="changeLevel" /></div>
     <div v-if="wide" class="od-side">
-      <OriginsDetail v-if="current" :key="current.key" :view="current" @back="back" @go="show" />
+      <OriginsDetail v-if="current" :key="current.key" :view="current" @back="back" @go="show" @pick-subclass="pickSubclass" @level="changeLevelById" @remove="confirmRemove" />
       <p v-else class="od-hint">先在左边选职业、种族或背景。</p>
     </div>
   </div>

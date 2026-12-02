@@ -5,7 +5,7 @@ import {
 } from 'reka-ui'
 import Icon from './Icon.vue'
 
-type Option = string | { value: string; label: string }
+type Option = string | { value: string; label: string; disabled?: boolean }
 
 const props = defineProps<{ options: Option[]; placeholder?: string; label: string; prefix?: string; disabled?: boolean }>()
 // 最外层 SelectRoot 不产生页面元素：外面给的属性（测试编号、样式类）转给真正画出来的按钮
@@ -24,7 +24,7 @@ const normalized = computed(() => props.options.map((o) => (typeof o === 'string
     <SelectPortal :to="portalTarget">
       <SelectContent class="trpg-select-content" position="popper" :side-offset="4" :collision-padding="8">
         <SelectViewport class="trpg-select-viewport">
-          <SelectItem v-for="option in normalized" :key="option.value" :value="option.value" class="trpg-select-item">
+          <SelectItem v-for="option in normalized" :key="option.value" :value="option.value" :disabled="option.disabled" class="trpg-select-item">
             <SelectItemText>{{ option.label }}</SelectItemText>
           </SelectItem>
         </SelectViewport>

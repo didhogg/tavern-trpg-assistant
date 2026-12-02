@@ -6,6 +6,7 @@
 import type { ActorGetter, Operate } from './commands-items'
 import { importEntry } from './importer'
 import { applyManager, actorLevel, cleanItem, Manager, markStandardDragDrop } from './commands-level'
+import { revokeGrants } from './import-grants'
 
 const g = globalThis as any
 
@@ -64,8 +65,18 @@ export function createAddCommands(operate: Operate, actor: ActorGetter) {
      */
     removeItem: (actorId: string, itemId: string) => operate([], async () => {
       const a = actor(actorId)
+      const item = a.items.get(itemId)
+      if (!item) throw Error(`人物身上没有这件：${itemId}`)
+      // 删之前先记下作者导入记录要按哪个职业 / 子职业认（删完 item 就不在了）
+      const itemType = item.type
+      const classIdentifier = String(item.system?.identifier ?? '')
+      const parentIdentifier = String(item.system?.classIdentifier ?? '')
+      const subIdentifier = String(item.system?.identifier ?? '')
       const step = await removeOfficially(a, itemId)
       if (step) return { kernelStatus: 'pending', reason: 'remove-step-not-complete', step, pending: { step } }
+      // 官方成长收不到的作者导入记录：职业收回这个职业的全部等级；子职业只收回它自己那次（GrantRow.sub）
+      if (itemType === 'class' && classIdentifier) await revokeGrants(a, classIdentifier, 0)
+      else if (itemType === 'subclass' && parentIdentifier) await revokeGrants(a, parentIdentifier, 0, false, Infinity, subIdentifier)
       return { ...actorLevel(a), removed: itemId }
     }, [actorId]),
   }

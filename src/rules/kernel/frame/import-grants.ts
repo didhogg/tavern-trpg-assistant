@@ -7,7 +7,7 @@
 import { plutoniumBuild } from './plutonium-build'
 
 const FLAG = 'tavern-trpg'
-export interface GrantRow { cls: string; levels: number[]; items: string[] }
+export interface GrantRow { cls: string; levels: number[]; items: string[]; /** 子职业自己的标识；没有 = 职业本体那一次导入。 */ sub?: string }
 
 /** 职业的标识（作者 UtilDocumentItem.getNameAsIdentifier，和作者写进职业物品 system.identifier 的同一个算法）。 */
 export const classKey = (englishName: string): string => plutoniumBuild!.UtilDocumentItem.getNameAsIdentifier(englishName)
@@ -15,19 +15,19 @@ export const classKey = (englishName: string): string => plutoniumBuild!.UtilDoc
 export const grantsOf = (a: any): GrantRow[] => (a.flags?.[FLAG]?.grants ?? []) as GrantRow[] // 插件标记不是注册过的模块，不能用 getFlag
 
 /** 这次导入加的物品记一行（职业 / 子职业物品本身不记：它们由官方成长和等级管）。 */
-export async function recordGrants(a: any, cls: string, levels: number[], itemIds: string[]): Promise<void> {
+export async function recordGrants(a: any, cls: string, levels: number[], itemIds: string[], sub?: string): Promise<void> {
   const items = itemIds.filter((id) => { const t = a.items.get(id)?.type; return t && t !== 'class' && t !== 'subclass' })
   if (!items.length || !levels.length) return
-  await a.update({ [`flags.${FLAG}.grants`]: [...grantsOf(a), { cls, levels: [...levels].sort((x, y) => x - y), items }] })
+  await a.update({ [`flags.${FLAG}.grants`]: [...grantsOf(a), { cls, levels: [...levels].sort((x, y) => x - y), items, ...(sub ? { sub } : {}) }] })
 }
 
 /**
  * 这个职业降到 keep 级（0 = 整个职业拿掉）：记录里全部等级都高于 keep 的那几行，物品还在的收回，记录删掉。交回收回的物品编号。
  * upTo = 只收回最高等级不超过它的行（重新选中间某一级：更高的几级等会儿按原选择升回，作者当时加的东西留着）。
  */
-export async function revokeGrants(a: any, cls: string, keep: number, dryRun = false, upTo = Infinity): Promise<string[]> {
+export async function revokeGrants(a: any, cls: string, keep: number, dryRun = false, upTo = Infinity, sub?: string): Promise<string[]> {
   const rows = grantsOf(a)
-  const gone = rows.filter((r) => r.cls === cls && Math.min(...r.levels) > keep && Math.max(...r.levels) <= upTo)
+  const gone = rows.filter((r) => r.cls === cls && (sub === undefined || r.sub === sub) && Math.min(...r.levels) > keep && Math.max(...r.levels) <= upTo)
   if (!gone.length) return []
   const ids = [...new Set(gone.flatMap((r) => r.items))].filter((id) => a.items.get(id))
   if (dryRun) return ids

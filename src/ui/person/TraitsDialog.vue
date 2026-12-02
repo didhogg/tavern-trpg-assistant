@@ -16,7 +16,7 @@ import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
 import { useTraitOptions, type SenseChoice } from './trait-options'
 import { alignment, creatureSubtype, named, species } from './view'
-import { openNewOwn, openPick } from './edit-open'
+import { openPick } from './edit-open'
 
 const person = usePersonStore()
 const ui = useUiStore()
@@ -193,7 +193,6 @@ function saveSpecial(): void { const v = (specialDraft.value ?? '').trim(); spec
         <p class="tr-state" data-testid="traits-type-state">当前：{{ typeState }}</p>
         <p v-if="!t.type.target" class="tr-line">
           <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" :disabled="ro" data-testid="traits-pick-race" @click="openPick('races')"><Icon name="books" :size="14" />从库里选种族</button>
-          <button type="button" class="trpg-btn trpg-btn--small" :disabled="ro" @click="openNewOwn('races')"><Icon name="pencil-simple" :size="14" />新建自制种族</button>
         </p>
         <small v-else-if="t.type.target.itemId" class="tr-note">改的是这张人物卡上种族那一件的类型，库里的原条目不变；换种族时跟着新种族走。</small>
       </section>

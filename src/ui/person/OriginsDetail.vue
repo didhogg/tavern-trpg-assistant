@@ -3,32 +3,73 @@
 //   资料：库里同一张资料卡（没有库条目的自定义条目只给「编辑」）。
 //   升级：作者「导入到人物」同一个职业、选到目标等级，作者要问的题一题一题在这里答，答完列出会加上什么再确认（一条撤销）。
 //   降级：官方退回成长（forLevelChange），先在这里确认。
-import { computed, markRaw, onMounted, ref, shallowRef } from 'vue'
+import { computed, markRaw, onMounted, ref, shallowRef, watch } from 'vue'
 import type { EntryRef } from '../../library/scopes'
 import { useLibViewStore } from '../../stores/libview'
 import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
 import EntryPage from '../libview/EntryPage.vue'
+import MoreMenu from '../kit/MoreMenu.vue'
+import { classBuilds } from './view-tabs'
 import ImportAsk from './ask/ImportAsk.vue'
 import LevelParts from './LevelParts.vue'
+import OriginsGrants from './OriginsGrants.vue'
+import OriginsSubclasses from './OriginsSubclasses.vue'
 import OriginsDetailSelf from './OriginsDetail.vue'
 import { openFields } from './edit-open'
 
 export type OriginsView =
-  | { kind: 'entry'; key: string; itemId: string | null; name: string; ref: EntryRef | null; /** 种族 / 背景：资料卡上方列出它带来的（可取下）。 */ parts?: boolean }
+  | { kind: 'entry'; key: string; itemId: string | null; itemType: 'class' | 'subclass' | 'race' | 'background'; name: string; ref: EntryRef | null; parent?: { id: string; name: string; level: number; ref: EntryRef | null } }
   /** 职业的某一级：这一级每条成长给了什么（itemIds = 职业和它的子职业）。 */
   /** 职业的某一级（class = 这个职业：可以重新选这一级，top = 它现在几级）。 */
   | { kind: 'levels'; key: string; itemIds: string[]; name: string; level: number; class?: { classId: string; ref: EntryRef | null; top: number; /** 第 1 级能重选（OriginsDialog 定）。 */ firstOk?: boolean } }
   /** 改等级：to > from 升级（作者问答），to < from 降级（先演练再确认）；redo = 重新选第 to 级（top = 职业现在几级，更高的几级按原选择升回）。 */
   | { kind: 'level'; key: string; classId: string; name: string; ref: EntryRef | null; from: number; to: number; redo?: { top: number } }
 
-const props = defineProps<{ view: OriginsView; page?: boolean }>()
-const emit = defineEmits<{ back: []; go: [view: OriginsView] }>()
+const props = defineProps<{ view: OriginsView; page?: boolean; onPickSubclass?: (classId: string) => void; onLevel?: (classId: string, delta: number) => void; onRemove?: (itemId: string, name: string, type: string) => void }>()
+const emit = defineEmits<{ back: []; go: [view: OriginsView]; pickSubclass: [classId: string]; level: [classId: string, delta: number]; remove: [itemId: string, name: string, type: string] }>()
+const requestPickSubclass = (classId: string): void => { if (props.onPickSubclass) props.onPickSubclass(classId); else emit('pickSubclass', classId) }
+const requestLevel = (classId: string, delta: number): void => { if (props.onLevel) props.onLevel(classId, delta); else emit('level', classId, delta) }
+const requestRemove = (itemId: string, name: string, type: string): void => { if (props.onRemove) props.onRemove(itemId, name, type); else emit('remove', itemId, name, type) }
+const moreItems = computed(() => {
+  const x = v.value
+  if (x.kind !== 'entry') return []
+  if (x.itemType === 'subclass' && x.parent) return [
+    { key: 'change', label: '换子职业…', disabled: person.readOnly },
+    ...(x.itemId ? [{ key: 'remove', label: '删除子职业…', danger: true, disabled: person.readOnly }] : []),
+  ]
+  if (x.itemId) return [{ key: 'remove', label: x.itemType === 'class' ? '删除这个职业…' : `删除${x.itemType === 'race' ? '种族' : '背景'}…`, danger: true, disabled: person.readOnly }]
+  return []
+})
+function onMore(key: string): void {
+  const x = v.value
+  if (x.kind !== 'entry') return
+  if (key === 'change' && x.parent) requestPickSubclass(x.parent.id)
+  else if (key === 'remove' && x.itemId) requestRemove(x.itemId, x.name, x.itemType)
+}
 const person = usePersonStore()
 const modal = useModalStore()
 const lib = useLibViewStore()
 const CardPane = markRaw(EntryPage)
 const v = computed(() => props.view)
+type Tab = 'overview' | 'info' | 'subclass' | 'growth'
+const tab = ref<Tab>('overview')
+const tabs = computed<Array<{ key: Tab; label: string }>>(() => {
+  if (v.value.kind !== 'entry') return []
+  if (v.value.itemType === 'class') return [{ key: 'overview', label: '概览' }, { key: 'info', label: '资料' }, { key: 'subclass', label: '子职业' }, { key: 'growth', label: '成长' }]
+  if (v.value.itemType === 'subclass') return [{ key: 'overview', label: '概览' }, { key: 'info', label: '资料' }, { key: 'growth', label: '成长' }]
+  return [{ key: 'overview', label: '概览' }, { key: 'info', label: '资料' }]
+})
+watch(() => v.value.key, () => { tab.value = 'overview' })
+const parentView = (): OriginsView | null => {
+  const x = v.value
+  return x.kind === 'entry' && x.parent ? { kind: 'entry', key: `class:${x.parent.id}`, itemId: x.parent.id, itemType: 'class', name: x.parent.name, ref: x.parent.ref } : null
+}
+const currentClass = computed(() => {
+  const x = v.value
+  return x.kind === 'entry' && x.itemType === 'class' && person.sheet ? classBuilds(person.sheet).find((c) => c.id === x.itemId) : null
+})
+const abilityLabel = (key: string): string => String((person.glossary?.tables?.abilities as Record<string, string> | undefined)?.[key] ?? key)
 /** 流程做完 / 返回：宽屏回到这一行的资料，窄屏退回列表。 */
 const leave = (): void => { if (props.page) modal.done(); else emit('back') }
 /** 去另一页（重新选）：宽屏换右边，窄屏在弹窗里翻一页。 */
@@ -69,12 +110,45 @@ async function down(): Promise<void> {
       <ImportAsk :key="v.key" :entry-ref="v.ref" :name="v.name" :level="v.to" :redo-level="{ classId: v.classId, level: v.to, top: v.redo.top }" embedded back-text="取消重新选" @back="leave" @done="leave" />
     </template>
     <template v-else-if="v.kind === 'entry'">
-      <h3 class="od-title" data-testid="origins-detail-title">{{ v.name }}</h3>
-      <template v-if="v.parts && v.itemId"><h4 class="od-sub">它带来的</h4><LevelParts :item-ids="[v.itemId]" :source="v.name" /><h4 class="od-sub">资料</h4></template>
-      <component :is="CardPane" v-if="v.ref && lib.campaignLib" :key="v.key" :entry-ref="v.ref" :page-key="`origins:${v.key}`" body-only />
-      <div v-else class="od-empty">
-        <p>{{ v.name }} 是自定义条目，库里没有它的资料。</p>
-        <button v-if="v.itemId" class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly" @click="openFields(v.name, { itemId: v.itemId, path: 'system' }, { width: 680, itemName: v.name })">编辑</button>
+      <h3 class="od-title" data-testid="origins-detail-title">
+        {{ v.name }}
+        <small v-if="currentClass" class="od-parent">{{ currentClass.levels }} 级{{ currentClass.spellcasting ? ` · ${abilityLabel(currentClass.spellcasting.ability)} DC ${currentClass.spellcasting.dc}` : '' }}</small>
+        <small v-if="v.parent" class="od-parent">属于 <button type="button" class="text-link" @click="go(parentView()!)">{{ v.parent.name }} {{ v.parent.level }} 级</button></small>
+      </h3>
+      <div class="od-top-actions">
+        <template v-if="v.itemType === 'class' && currentClass">
+          <button class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly" data-testid="origins-level-up" @click="requestLevel(currentClass.id, 1)">升级</button>
+          <button class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly || currentClass.levels <= 1" data-testid="origins-level-down" @click="requestLevel(currentClass.id, -1)">降级</button>
+        </template>
+        <MoreMenu v-if="moreItems.length" label="更多操作" :items="moreItems" @select="onMore" />
+      </div>
+      <nav class="od-tabs" role="tablist" aria-label="条目资料">
+        <button v-for="t in tabs" :key="t.key" type="button" role="tab" :aria-selected="tab === t.key" :data-testid="`origins-tab-${t.key}`" @click="tab = t.key">{{ t.label }}</button>
+      </nav>
+      <div v-if="tab === 'overview'" class="od-tabpane">
+        <h4 class="od-sub">它带来的</h4>
+        <OriginsGrants v-if="v.itemId" :item-ids="[v.itemId]" :source="v.name" />
+        <p v-else class="od-hint">这件条目还没有人物物品编号，先选进人物再看它带来的内容。</p>
+      </div>
+      <div v-else-if="tab === 'info'" class="od-tabpane">
+        <component :is="CardPane" v-if="v.ref && lib.campaignLib" :key="v.key" :entry-ref="v.ref" :page-key="`origins:${v.key}`" body-only />
+        <div v-else class="od-empty">
+          <p>{{ v.name }} 是自定义条目，库里没有它的资料。</p>
+          <button v-if="v.itemId" class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly" @click="openFields(v.name, { itemId: v.itemId, path: 'system' }, { width: 680, itemName: v.name })">编辑</button>
+        </div>
+      </div>
+      <div v-else-if="tab === 'growth'" class="od-tabpane">
+        <LevelParts v-if="v.itemId" :item-ids="[v.itemId]" :source="v.name" />
+      </div>
+      <div v-else class="od-tabpane od-subclass-pane">
+        <template v-if="currentClass">
+          <p v-if="currentClass.subclass" class="od-hint">当前{{ currentClass.subclassTitle }}：<strong>{{ currentClass.subclass.name }}</strong></p>
+          <p v-else-if="currentClass.needsSubclass" class="od-warn">⚠ 已经到门槛，还没有选{{ currentClass.subclassTitle }}。</p>
+          <p v-else class="od-hint">到 {{ currentClass.subclassLevel ?? '职业门槛' }} 级后可选{{ currentClass.subclassTitle }}。</p>
+          <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="person.readOnly" data-testid="origins-pick-subclass" @click="requestPickSubclass(currentClass.id)">{{ currentClass.subclass ? '换子职业…' : `选择${currentClass.subclassTitle}` }}</button>
+          <OriginsSubclasses v-if="v.ref" :class-ref="v.ref" :class-name="v.name" :subclass-title="currentClass.subclassTitle" :current="currentClass.subclass" />
+        </template>
+        <p v-else class="od-hint">先在左边选一个职业。</p>
       </div>
     </template>
     <template v-else-if="v.to > v.from && v.ref">

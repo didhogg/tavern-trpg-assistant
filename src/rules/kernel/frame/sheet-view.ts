@@ -15,6 +15,7 @@ import { actionSections } from './action-list'
 import { keyText } from './system-text'
 import { nameText, registryCodes } from './registry-keys'
 import { itemText } from './sheet-texts'
+import { subclassLevelOf } from './class-import'
 
 const g = globalThis as any
 
@@ -174,13 +175,14 @@ async function markNeedsSubclass(a: any, itemContext: Record<string, any> | unde
   for (const cls of [...a.items].filter((i: any) => i.type === 'class')) {
     const ctx = itemContext[cls.id]
     const f = cls.flags?.plutonium
-    if (!ctx || ctx.needsSubclass || subs.has(cls.system?.identifier) || !f?.source || !f?.hash) continue
+    if (!ctx || !f?.source || !f?.hash) continue
+    // 作者职业条目一次读出来：门槛、叫法、该选子职业都从这一份取（和 class-import.ts 的 classPlan 同一个来源）
     const entry = await g.DataLoader.pCacheAndGet(g.UrlUtil.PG_CLASSES, f.source, f.hash).catch(() => null)
-    // 作者加载器交出的 classFeatures 按等级分好（数组套数组，每个是带 level 的完整特性对象）
-    const levels = [entry?.classFeatures ?? []].flat(2).filter((x: any) => x?.gainSubclassFeature)
-      .map((x: any) => Number(x.level ?? g.DataUtil.class.unpackUidClassFeature(String(x.classFeature ?? ''))?.level))
-      .filter((n: number) => Number.isFinite(n))
-    if (levels.length && Number(cls.system?.levels ?? 0) >= Math.min(...levels)) ctx.needsSubclass = true
+    const level = subclassLevelOf(entry)
+    ctx.subclassLevel = level
+    const title = entry?.subclassTitle
+    ctx.subclassTitle = title ? fromEntry(String(title), asData(String(title))) : null
+    if (!ctx.needsSubclass && !subs.has(cls.system?.identifier) && level !== null && Number(cls.system?.levels ?? 0) >= level) ctx.needsSubclass = true
   }
 }
 

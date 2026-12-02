@@ -14,7 +14,9 @@ export const pickKey = (r: ScopedRow): string => `${r.ref.set}:${r.ref.prop}:${r
 /** propOf：按本战役的库定是哪一类（规则数据里写着）；没有就抛错说明。 */
 /** keep：只留哪些行（例：选子职业只留这个人职业的子职业；兼职不列已有的职业），不给 = 全部。 */
 export type PickKeep = (item: Record<string, unknown>, ref: EntryRef) => boolean
-export const sameRef = (a: EntryRef | null | undefined, b: EntryRef | null | undefined): boolean => !!a && !!b && a.set === b.set && a.prop === b.prop && a.hash === b.hash
+const decoded = (hash: string): string => { try { return decodeURIComponent(hash) } catch { return hash } }
+/** 条目编号：同一个编号可能一边是作者原始写法、一边是 URL 编码后的写法，比较时按解码后的值认。 */
+export const sameRef = (a: EntryRef | null | undefined, b: EntryRef | null | undefined): boolean => !!a && !!b && a.set === b.set && a.prop === b.prop && decoded(a.hash) === decoded(b.hash)
 
 /** 本战役库里的这一条（和选条目列表同一份）：选子职业要按这个职业在库里的名字 + 来源对上子职业（同一个包里写法一致）。 */
 export async function libraryRow(ref: EntryRef): Promise<ScopedRow | null> {

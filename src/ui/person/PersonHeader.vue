@@ -38,10 +38,8 @@ const abilityNames = computed(() => Object.fromEntries(Object.keys(g.value?.tabl
 const cls = computed(() => classBuilds(s.value))
 const sp = computed(() => species(s.value))
 const bg = computed(() => background(s.value))
-const spellDc = computed(() => {
-  const spell = sys.value.attributes.spell
-  return sys.value.attributes.spellcasting && spell?.dc ? `${named(g.value, 'abilities', sys.value.attributes.spellcasting)} DC ${spell.dc}` : ''
-})
+const castOf = (c: (typeof cls.value)[number]): string => c.spellcasting ? `${named(g.value, 'abilities', c.spellcasting.ability)} DC ${c.spellcasting.dc}` : ''
+const hideImg = (e: Event): void => { (e.target as HTMLImageElement).style.display = 'none' }
 /** 特征框：体型、生物类型、速度、感官、阵营（编辑在特征单元）。 */
 const traitLine = computed(() => [size(s.value, g.value), creatureType(s.value, g.value)].filter(Boolean))
 // 速度 / 感官：和特征单元同一份（后端特征读数的全部种类 + 库里的速度种类 / 感官条目名）；官方角色表侧栏只给最快的一种速度，不够用。
@@ -79,6 +77,7 @@ const death = computed(() => sys.value.attributes.death ?? { success: 0, failure
 const zero = computed(() => Number(sys.value.attributes.hp?.max) > 0 && Number(sys.value.attributes.hp?.value) === 0)
 const leg = computed(() => legendary(s.value))
 const xp = computed(() => sys.value.details?.xp ?? null)
+const canLevel = computed(() => !npc.value && !!xp.value && Number(xp.value.max) > 0 && Number(xp.value.value) >= Number(xp.value.max))
 
 const VITAL_TITLES = { hitDice: '生命骰', exhaustion: '力竭', death: '死亡豁免' } as const
 const openVital = (kind: keyof typeof VITAL_TITLES): void => modal.open({ key: `person-${kind}`, title: VITAL_TITLES[kind], component: markRaw(VitalDrawers), props: { kind }, variant: 'dialog', width: 480, height: 420 })
@@ -128,16 +127,29 @@ const editLevel = () => (npc.value
           <button class="ps-pen" type="button" aria-label="改职业与出身" :disabled="ro" data-testid="ps-origins-edit" @click.stop="openOrigins()"><Icon name="pencil-simple" :size="14" /></button>
           <small class="ps-card-label">职业与出身</small>
           <template v-if="cls.length || sp || bg">
-            <p v-if="cls.length" class="ps-unit-line" data-testid="ps-unit-classes">
-              <span v-for="c in cls" :key="c.id" class="ps-unit-item"><Term v-if="c.ref" :label="`查看${c.name}`" @open="openEntry(c.ref as never, c.name)">{{ c.name }}</Term><b v-else>{{ c.name }}</b><span class="ps-unit-num">{{ c.levels }}</span><template v-if="c.subclass"><span class="ps-unit-quiet">（</span><Term v-if="c.subclass.ref" :label="`查看${c.subclass.name}`" @open="openEntry(c.subclass.ref as never, c.subclass.name)">{{ c.subclass.name }}</Term><span v-else>{{ c.subclass.name }}</span><span class="ps-unit-quiet">）</span></template></span>
-              <span v-if="spellDc" class="ps-unit-item ps-unit-quiet">{{ spellDc }}</span>
+            <p v-if="!cls.length" class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-class-empty">职业 · 从库里选</p>
+            <p v-if="cls.length" class="ps-unit-classes" data-testid="ps-unit-classes">
+              <span v-for="c in cls" :key="c.id" class="ps-unit-classblock">
+                <span class="ps-unit-item">
+                  <img v-if="c.img" :src="c.img" :alt="c.name" class="ps-unit-img" @error="hideImg" />
+                  <Term v-if="c.ref" :label="`查看${c.name}`" @open="openEntry(c.ref as never, c.name)">{{ c.name }}</Term><b v-else>{{ c.name }}</b><span class="ps-unit-num">{{ c.levels }}</span>
+                  <span v-if="castOf(c)" class="ps-unit-quiet">{{ castOf(c) }}</span>
+                </span>
+                <span v-if="c.subclass" class="ps-unit-subline">
+                  <span class="ps-unit-quiet">↳</span>
+                  <Term v-if="c.subclass.ref" :label="`查看${c.subclass.name}`" @open="openEntry(c.subclass.ref as never, c.subclass.name)">{{ c.subclass.name }}</Term><span v-else>{{ c.subclass.name }}</span>
+                </span>
+                <span v-else-if="c.needsSubclass" class="ps-unit-subline ps-unit-warn">↳ ⚠ 选择{{ c.subclassTitle }}</span>
+                <span v-else-if="c.subclassLevel" class="ps-unit-subline ps-unit-quiet">↳ 到 {{ c.subclassLevel }} 级后可选{{ c.subclassTitle }}</span>
+              </span>
             </p>
+            <p v-if="!sp || !bg" class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origin-empty"><span v-if="!sp">种族 · 从库里选</span><span v-if="!bg">背景 · 从库里选</span></p>
             <p v-if="sp || bg" class="ps-unit-line" data-testid="ps-unit-origin">
               <span v-if="sp" class="ps-unit-item"><Term v-if="sp.ref" :label="`查看${sp.name}`" @open="openEntry(sp.ref as never, sp.name)">{{ sp.name }}</Term><span v-else>{{ sp.name }}</span></span>
               <span v-if="bg" class="ps-unit-item"><Term v-if="bg.ref" :label="`查看${bg.name}`" @open="openEntry(bg.ref as never, bg.name)">{{ bg.name }}</Term><span v-else>{{ bg.name }}</span></span>
             </p>
           </template>
-          <p v-else class="ps-unit-empty" data-testid="ps-unit-origins-empty">还没有职业、种族、背景</p>
+          <div v-else class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origins-empty"><span>职业 · 从库里选</span><span>种族 · 从库里选</span><span>背景 · 从库里选</span></div>
         </div>
         <div class="ps-card ps-unit" data-testid="ps-unit-traits" @click="!ro && openTraits()">
           <button class="ps-pen" type="button" aria-label="改特征" :disabled="ro" data-testid="ps-traits-edit" @click.stop="openTraits()"><Icon name="pencil-simple" :size="14" /></button>
@@ -170,6 +182,7 @@ const editLevel = () => (npc.value
         <small>经验 <b>{{ Number(xp.value).toLocaleString('zh-CN') }}</b> / {{ Number(xp.max).toLocaleString('zh-CN') }}</small>
         <span class="ps-meter" aria-hidden="true"><i :style="{ width: `${xp.pct ?? 0}%` }" /></span>
       </div>
+      <button v-if="canLevel" class="ps-level-ready" type="button" :disabled="ro" @click.stop="openOrigins()">⚠ 可以升级，去选等级</button>
       <div v-if="leg.act.length || leg.res.length" class="ps-leg">
         <span v-if="leg.act.length"><small>传奇动作</small><i v-for="p in leg.act" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>
         <span v-if="leg.res.length"><small>传奇抗性</small><i v-for="p in leg.res" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>

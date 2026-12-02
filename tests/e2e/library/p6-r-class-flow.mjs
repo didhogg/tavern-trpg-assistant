@@ -55,6 +55,11 @@ const pickRow = async (query, row) => {
   await page.getByTestId('ip-search').waitFor(); await page.getByTestId('ip-search').fill(query); await settle(page, 500)
   await page.getByTestId('ip-row').filter({ hasText: row }).first().click(); await settle(page, 500)
 }
+/** PHB 职业行：排除同名 XPHB 复刻（两者都含「PHB」字样，不能只按 PHB 搜索）。 */
+const pickClassRow = async (query, name) => {
+  await page.getByTestId('ip-search').waitFor(); await page.getByTestId('ip-search').fill(query); await settle(page, 500)
+  await page.getByTestId('ip-row').filter({ hasText: name }).filter({ hasText: 'PHB' }).filter({ hasNotText: 'XPHB' }).first().click(); await settle(page, 500)
+}
 try {
   await page.goto(url)
   await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`)
@@ -70,7 +75,7 @@ try {
   // ① 空白人物选德鲁伊：先问目标等级，选 2 级 → 同一流程选子职业（只列德鲁伊的）→ 作者问答不再问等级 → 一次确认
   await newBlank('林语')
   await openOrigins(); await dlg().getByTestId('ps-build-add-class').click()
-  await pickRow('德鲁伊', /^德鲁伊\s*PHB/)
+  await pickClassRow('德鲁伊', '德鲁伊')
   await page.getByTestId('ip-add').click()
   await page.getByTestId('class-prep-level').waitFor(); await shot('01-target-level')
   check('① 选了职业先问目标等级（写明几级选子职业）', /2 级会接着选子职业/.test(await page.getByTestId('class-prep-level').innerText()))
@@ -96,7 +101,7 @@ try {
   check('① 月亮结社 2 级特性进了人物', moonFeats >= 1, String(moonFeats))
 
   // ② 等级下拉升到 3 级：已有子职业，不问子职业、不问等级
-  await dlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: '3 级', exact: true }).click()
+  await dlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^3 级/ }).click()
   await page.getByTestId('import-ask').waitFor(); titles.length = 0
   await answer('05-lv3')
   check('② 升到 3 级：不问等级、不问子职业，德鲁伊 3 级、月亮结社还在', (await classes()) === 'druid:3' && /moon/.test(await subs()) && !titles.some((t) => /等级/.test(t) && /职业/.test(t)), `${await classes()} ${titles.join(' / ')}`)
@@ -104,8 +109,8 @@ try {
   // ③ 兼职：只列别的职业，从 1 级加，不问等级
   await openOrigins(); await dlg().getByTestId('ps-build-multiclass').click()
   await page.getByTestId('ip-search').waitFor(); await page.getByTestId('ip-search').fill('德鲁伊'); await settle(page, 500)
-  check('③ 兼职列表里没有已有的德鲁伊', !(await page.getByTestId('ip-row').filter({ hasText: /^德鲁伊\s*PHB/ }).count()))
-  await pickRow('战士', /^战士\s*PHB/)
+  check('③ 兼职列表里没有已有的德鲁伊', !(await page.getByTestId('ip-row').filter({ hasText: '德鲁伊' }).filter({ hasText: 'PHB' }).filter({ hasNotText: 'XPHB' }).count()))
+  await pickClassRow('战士', '战士')
   await page.getByTestId('ip-add').click()
   await page.getByTestId('import-ask').waitFor(); titles.length = 0; await shot('06-multiclass')
   await answer('06-fighter')
@@ -113,12 +118,18 @@ try {
   await openOrigins()
   check('③ 人物总等级 4', /总等级 4/.test(await dlg().getByTestId('ps-build-total').innerText()))
   await shot('07-two-classes')
+  // 删除预览：不确认，只看一眼（B3）；职业行 ⋯ → 删除这个职业…
+  await dlg().getByTestId('ps-build-class').first().locator('.trpg-more').click()
+  await page.getByRole('menuitem', { name: /删除这个职业/ }).click()
+  await page.getByTestId('remove-confirm').waitFor({ timeout: 30000 }); await settle(page, 500); await shot('07b-remove-preview')
+  check('③ 删除职业先出预览（有会收回的条目）', /会收回/.test(await page.getByTestId('remove-confirm').innerText()))
+  await page.getByRole('button', { name: '取消', exact: true }).click(); await settle(page, 300)
   await page.locator('.trpg-modal__close').click(); await settle(page, 400)
 
   // ④ 另一个空白人物：德鲁伊 2 级稍后再选 → 职业下面留「选子职业」→ 补选：只问作者的题，职业仍 2 级
   await newBlank('晚星')
   await openOrigins(); await dlg().getByTestId('ps-build-add-class').click()
-  await pickRow('德鲁伊', /^德鲁伊\s*PHB/); await page.getByTestId('ip-add').click()
+  await pickClassRow('德鲁伊', '德鲁伊'); await page.getByTestId('ip-add').click()
   await page.getByTestId('prep-level-2').click(); await page.getByTestId('prep-level-next').click()
   await page.getByTestId('ip-later').click()
   await page.getByTestId('import-ask').waitFor()
@@ -129,50 +140,23 @@ try {
   check('④ 职业下面紧贴「选子职业」', (await dlg().locator('[data-testid=ps-build-class] + [data-testid=ps-build-needs-sub]').count()) === 1)
   await dlg().getByTestId('ps-build-pick-sub').click()
   await page.getByTestId('ip-search').waitFor(); await settle(page, 600); await shot('09-pick-sub-later')
-  check('④ 补选页标题写明为德鲁伊几级选', await page.locator('.trpg-modal__title').filter({ hasText: /德鲁伊（2 级）选子职业/ }).isVisible())
+  check('④ 补选页标题写明为德鲁伊几级选', await page.locator('.trpg-modal__title').filter({ hasText: /德鲁伊（2 级）选/ }).isVisible())
   await pickRow('大地', /大地/); await page.getByTestId('ip-add').click()
   await page.getByTestId('import-ask').waitFor(); titles.length = 0
   await answer('10-land')
   check('④ 补选大地结社：没问等级，德鲁伊仍 2 级', (await classes()) === 'druid:2' && /land/.test(await subs()) && !titles.some((t) => /等级/.test(t)), `${await classes()} ${await subs()} ${titles.join(' / ')}`)
   await openOrigins(); await shot('11-land-built')
 
-  // ⑤ 新建自制种族：进库里同一个新建条目流程（不往人物上塞空白条目）→ 存好回到选种族页、搜索框是它 → 用这一条走作者导入
-  const itemsBefore = await S('s.items.length')
-  await dlg().getByTestId('ps-build-new-race').click()
-  await page.getByTestId('new-start').waitFor(); await shot('12-new-race-start')
-  check('⑤ 新建自制种族：进的是库的「新建条目：从哪开始」，人物上没多东西', (await S('s.items.length')) === itemsBefore)
-  // 详细表单 = 作者自己的「新种族」模板（作者构建器的默认内容，带正文）
-  await settle(page, 600); await shot('12b-start-options')
-  console.log('起点：' + (await page.getByTestId('start-option').allInnerTexts()).join(' | ').replace(/\s+/g, ' '))
-  await page.getByTestId('start-next').click()
-  const ed = page.locator('.trpg-modal__page:not(.is-under) [data-testid="editor"]')
-  await ed.locator('[data-testid="entry-form"]').first().waitFor(); await settle(page, 1500)
-  await ed.getByTestId('editor-main').locator('[data-field="name"] input').first().fill('雾林人'); await settle(page, 400)
-  await shot('13-new-race-editor')
-  await ed.getByTestId('editor-done').click()
-  await page.getByTestId('save-page').waitFor(); await page.getByTestId('save-go').click()
-  await page.getByTestId('ip-search').waitFor(); await shot('14-back-to-pick')
-  check('⑤ 存好回到选种族页，搜索框填着刚存的名字', (await page.getByTestId('ip-search').inputValue()) === '雾林人')
-  const t0 = Date.now()
-  await page.getByTestId('ip-row').filter({ hasText: '雾林人' }).first().waitFor({ timeout: 40000 }).catch(() => {})
-  const found = await page.getByTestId('ip-row').filter({ hasText: '雾林人' }).count()
-  check('⑤ 刚存的自制种族出现在列表里', found > 0, `${Date.now() - t0}ms`)
-  if (found) {
-    await page.getByTestId('ip-row').filter({ hasText: '雾林人' }).first().click(); await settle(page, 600)
-    await page.getByTestId('ip-add').click(); await page.getByTestId('import-ask').waitFor({ timeout: 30000 }).catch(() => {})
-    if (await page.getByTestId('import-ask').count()) await answer('15-own-race')
-    check('⑤ 用这一条：人物的种族是雾林人', (await S(`s.items.filter((i) => i.type === 'race').map((i) => i.name).join()`)).includes('雾林人'), await S(`s.items.filter((i) => i.type === 'race').map((i) => i.name).join()`))
-  }
-  await shot('16-own-race-done')
-  if (await page.locator('.trpg-modal__close').count()) { await page.locator('.trpg-modal__close').first().click(); await settle(page, 400) }
+  // ⑤ 人物页不再有「新建自制种族」（驾驶员 12-02：去【库】建）
+  check('⑤ 人物页没有新建自制种族按钮', (await page.getByTestId('ps-build-new-race').count()) === 0)
 
   // ⑥ 降级收回作者导入的：德鲁伊 2 → 3（作者给 2 环德鲁伊法术）→ 降回 2：预览列出它们，确认后收回
   const spells2 = () => S(`s.items.filter((i) => i.type === 'spell' && i.system.level === 2).length`)
-  await openOrigins(); await dlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: '3 级', exact: true }).click()
+  await openOrigins(); await dlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^3 级/ }).click()
   await page.getByTestId('import-ask').waitFor(); await answer('17-up3')
   const s2at3 = await spells2()
   check('⑥ 升到 3 级：作者加了 2 环法术', s2at3 > 0, String(s2at3))
-  await openOrigins(); await dlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: '2 级', exact: true }).click()
+  await openOrigins(); await dlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^2 级/ }).click()
   await dlg().getByTestId('origins-level-down-list').waitFor(); await settle(page, 500); await shot('18-down-preview')
   const downItems = await dlg().getByTestId('origins-level-down-list').locator('li').count()
   check('⑥ 降级预览列出作者在 3 级加的东西（含法术）', downItems >= s2at3, `${downItems} 条，2 环法术 ${s2at3}`)
@@ -185,7 +169,7 @@ try {
   await page.locator('.trpg-modal__close').first().click(); await settle(page, 400)
   await newBlank('一级')
   await openOrigins(); await dlg().getByTestId('ps-build-add-class').click()
-  await pickRow('战士', /^战士\s*PHB/); await page.getByTestId('ip-add').click()
+  await pickClassRow('战士', '战士'); await page.getByTestId('ip-add').click()
   await page.getByTestId('prep-level-next').click()
   await page.getByTestId('import-ask').waitFor(); await answer('19-fighter1')
   const itemsLv1 = await S('s.items.length')
@@ -196,6 +180,17 @@ try {
   for (let i = 0; i < 20 && (await classes()) !== 'fighter:1'; i++) await page.waitForTimeout(300)
   check('⑦ 重选第 1 级：还是战士 1 级、物品数不变（起始装备没有多一份）', (await classes()) === 'fighter:1' && (await S('s.items.length')) === itemsLv1, `${await classes()} 物品 ${itemsLv1} → ${await S('s.items.length')}`)
   await shot('21-redo1-done')
+  // ⑧ 删除职业：预览后确认，作者导入的起始装备一起收回（B4）
+  const itemsBeforeDelete = await S('s.items.length')
+  await openOrigins()
+  await dlg().getByTestId('ps-build-class').first().locator('.trpg-more').click()
+  await page.getByRole('menuitem', { name: /删除这个职业/ }).click()
+  await page.getByTestId('remove-confirm').waitFor({ timeout: 30000 }); await settle(page, 600)
+  await page.getByTestId('remove-confirm-ok').click()
+  for (let i = 0; i < 30 && (await classes()) !== ''; i++) await page.waitForTimeout(300)
+  await settle(page, 600)
+  check('⑧ 删除职业：职业没了，作者导入的装备也收回', (await classes()) === '' && (await S('s.items.length')) < itemsBeforeDelete, `${await classes()} 物品 ${itemsBeforeDelete} → ${await S('s.items.length')}`)
+  await shot('22-delete-class-done')
 } catch (e) {
   check(`流程跑完（${String(e.message ?? e).slice(0, 200)}）`, false)
   await shot('zz-failed').catch(() => {})

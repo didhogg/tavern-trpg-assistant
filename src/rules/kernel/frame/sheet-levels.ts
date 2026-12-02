@@ -2,7 +2,7 @@
 //   每条成长（职业 / 子职业 / 种族 / 背景身上，按级一行）：作者 / 官方给的标题，这一级给了哪些物品（授予的特性、法术…）、哪些键（熟练、语言…）。
 //   取下单项的写法 = { 来源, 成长编号, 等级, 那一项 }（frame/off.ts 同一个入口）；文字都标好来路交唯一显示出口。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象没有类型声明。 */
-import { fromAuthor, named, type FrameText } from '../shown'
+import { asData, fromAuthor, fromEntry, named, type FrameText } from '../shown'
 import type { KernelRefFlags } from '../../../core/saves/split'
 import { authorIdsOf } from './author-ids'
 import { advancementTitle } from './advancement-title'
@@ -14,8 +14,18 @@ const g = globalThis as any
 
 export interface LevelRow {
   /** 人物身上这件条目（职业 / 子职业 / 种族 / 背景）的编号，和取下记录里的作者来源。 */
-  itemId: string; ref: string
+  itemId: string; itemType: string; ref: string
   level: number; advancement: string; type: string; title: FrameText | null
+  /** 这一级已经升到（true）/ 还没到（false）；1～20 都返回，界面把没到的折起来。 */
+  gained: boolean
+  /** 官方这一级的摘要（去掉 HTML；查不到 / 为空就是 null）。 */
+  summary: FrameText | null
+  /** 生命值成长：[取平均 / 掷骰 / 最大 / 最小 / 自定义 / 不增加] 与数值。 */
+  hp: { value: number; mode: 'average' | 'roll' | 'max' | 'min' | 'custom' | 'none' } | null
+  /** 数值成长：如 狂暴次数 2 → 3。没有数值成长就是空数组。 */
+  scale: Array<{ label: FrameText | null; from: number | string | null; to: number | string }>
+  /** 官方这条成长在这一级是否已经配好。 */
+  complete: 'complete' | 'partial' | 'unconfigured'
   /** 这一级授予的人物物品（名字界面按人物页统一取好的显示）；part = 取下这一件时交的写法。 */
   items: Array<{ id: string; part: string }>
   /** 这一级记下的键（熟练、语言、抗性…）与名字；value = 记录里这一键的数（属性提升：力量 +2）；
@@ -35,17 +45,62 @@ function keyLabel(key: string): string {
   return label && label !== key ? label : g.CONFIG?.DND5E?.abilities?.[key]?.label ?? key
 }
 
+const htmlText = (value: unknown): string => String(value ?? '')
+  .replace(/<[^>]*>/g, ' ')
+  .replace(/&nbsp;/g, ' ')
+  .replace(/&amp;/g, '&')
+  .replace(/&lt;/g, '<')
+  .replace(/&gt;/g, '>')
+  .replace(/\s+/g, ' ')
+  .trim()
+
+type HpMode = 'average' | 'roll' | 'max' | 'min' | 'custom' | 'none'
+const hpMode = (raw: unknown): HpMode => {
+  if (raw === 'avg') return 'average'
+  if (raw === 'max') return 'max'
+  if (raw === 'min') return 'min'
+  if (typeof raw === 'number') return 'roll'
+  return raw == null ? 'none' : 'custom'
+}
+
+async function rowDetail(adv: any, level: number): Promise<Pick<LevelRow, 'summary' | 'hp' | 'scale' | 'complete'>> {
+  const type = adv.constructor?.typeName ?? adv.type
+  const summaryRaw = typeof adv.summaryForLevel === 'function' ? await adv.summaryForLevel(level) : ''
+  const summaryText = htmlText(summaryRaw)
+  const summary = summaryText ? fromEntry(summaryText, asData(summaryText)) : null
+  const complete = typeof adv.configuredForLevel === 'function' ? adv.configuredForLevel(level) ? 'complete' as const : 'unconfigured' as const : 'complete' as const
+  let hp: LevelRow['hp'] = null
+  if (type === 'HitPoints' && typeof adv.valueForLevel === 'function') {
+    const value = adv.valueForLevel(level)
+    if (value != null) hp = { value: Number(value), mode: hpMode(adv.value?.[level]) }
+  }
+  let scale: LevelRow['scale'] = []
+  if (type === 'ScaleValue' && typeof adv.valueForLevel === 'function') {
+    const to = adv.valueForLevel(level)?.display
+    if (to != null) {
+      const from = adv.valueForLevel(level - 1)?.display ?? null
+      scale = [{ label: advancementTitle(adv), from, to }]
+    }
+  }
+  return { summary, hp, scale, complete }
+}
+
 export async function sheetLevels(a: any): Promise<LevelRow[]> {
-  const rows = advancementRows(a).map((r) => ({ r, parts: appliedParts(r.adv, r.level) }))
+  const current = Number(a.system?.details?.level ?? 1)
+  const rows = advancementRows(a, true).map((r) => ({ r, parts: appliedParts(r.adv, r.level) }))
   // 熟练 / 语言这些键本来就有库条目编号：一次批量认（作者熟练选择器同一个入口），有且只有一个编号才配上
   const ids = await authorIdsOf(rows.flatMap((x) => x.parts.keys))
   const keyOf = (key: string) => {
     const label = keyLabel(key); const found = ids[key] ?? []
     return found.length ? { key, label: named(label, found, true), ...(found.length === 1 ? { author: found[0] } : {}) } : { key, label: text(label) }
   }
-  return rows.map(({ r, parts: { items, keys, amounts } }) => ({
-    itemId: r.item.id, ref: r.key, level: r.level, advancement: r.adv.id, type: r.type, title: advancementTitle(r.adv),
-    items: items.filter((x) => a.items.has(x.id)),
-    keys: [...keys.map(keyOf), ...amounts.map((x) => ({ key: x.key, label: text(keyLabel(x.key)), value: x.value }))],
+  return Promise.all(rows.map(async ({ r, parts: { items, keys, amounts } }) => {
+    const gained = r.level === 0 || r.level <= current
+    return {
+      itemId: r.item.id, itemType: String(r.item.type ?? ''), ref: r.key, level: r.level, advancement: r.adv.id, type: r.type, title: advancementTitle(r.adv),
+      gained, ...await rowDetail(r.adv, r.level),
+      items: items.filter((x) => a.items.has(x.id)),
+      keys: [...keys.map(keyOf), ...amounts.map((x) => ({ key: x.key, label: text(keyLabel(x.key)), value: x.value }))],
+    }
   }))
 }

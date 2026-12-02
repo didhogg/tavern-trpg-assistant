@@ -27,6 +27,16 @@ const WORDS: Record<AddKind, { what: string; verb: string; eg: string }> = {
   subclasses: { what: '子职业', verb: '选这个子职业', eg: '冠军' },
 }
 const words = computed(() => WORDS[props.kind])
+/** 职业行补生命骰、主属性（B3）：只读库条目自己的 system，不新增库字段。 */
+function rowMeta(item: Record<string, unknown> | null | undefined): string {
+  if (props.kind !== 'classes' || !item) return ''
+  const system = (item as { system?: { hd?: { denomination?: string }; primaryAbility?: { value?: unknown } } }).system
+  const hd = system?.hd?.denomination ? `生命骰 ${system.hd.denomination}` : ''
+  const raw = system?.primaryAbility?.value
+  const keys = Array.isArray(raw) ? raw : raw instanceof Set ? [...raw] : []
+  const names = keys.map((key) => String((person.glossary?.tables?.abilities as Record<string, string> | undefined)?.[String(key)] ?? key))
+  return [hd, names.length ? `主属性 ${names.join(' / ')}` : ''].filter(Boolean).join(' · ')
+}
 const person = usePersonStore()
 const ui = useUiStore()
 const scrollEl = ref<HTMLElement | null>(null)
@@ -76,11 +86,12 @@ const CardPane = markRaw(EntryPage)
         <div v-if="!shown.length" class="lib-state">
           <h3 v-if="waitingNew && q === query" data-testid="ip-waiting">刚存的「{{ query }}」正在整理进库，马上出现…</h3>
           <h3 v-else>{{ q.trim() ? `没找到「${q.trim()}」` : `库里开着的包里没有${words.what}` }}</h3>
+          <p class="tp-hint">库里没有？到【库】页新建，再回来选。</p>
           <button v-if="q || source !== 'all'" type="button" class="trpg-btn trpg-btn--small" @click="q = ''; source = 'all'">清空筛选</button>
         </div>
         <div v-else class="lib-list" role="group" :aria-label="`${words.what}搜索结果`" :style="{ paddingTop: `${range.padTop}px`, paddingBottom: `${range.padBottom}px` }">
           <button v-for="r in visible" :key="pickKey(r.row)" class="lib-list__row tp-row" type="button" :aria-pressed="pickKey(r.row) === picked" :data-picked="pickKey(r.row) === picked || undefined" data-testid="ip-row" @click="tap(pickKey(r.row))">
-            <span class="lib-name">{{ r.name }}</span><span class="lib-src lib-end">{{ r.row.source ?? '' }}</span>
+            <span class="lib-name">{{ r.name }}<small v-if="rowMeta(r.row.item as Record<string, unknown>)" class="tp-row-meta">{{ rowMeta(r.row.item as Record<string, unknown>) }}</small></span><span class="lib-src lib-end">{{ r.row.source ?? '' }}</span>
             <Icon v-if="!wide" name="caret-right" :size="14" class="tp-go" />
           </button>
         </div>

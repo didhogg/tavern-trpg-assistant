@@ -29,9 +29,12 @@ async function rawSubclass(entry: any): Promise<any> {
   return out
 }
 /** 作者算「几级能选子职业」的同一个式子（_pHandleClick_levelUpLegacy：职业特性里带 gainSubclassFeature 的最低等级）。 */
-function subclassLevelOf(cls: any): number | null {
-  const levels = (cls.classFeatures ?? []).filter((f: any) => f?.gainSubclassFeature && f.classFeature)
-    .map((f: any) => Number(g.DataUtil.class.unpackUidClassFeature(f.classFeature).level))
+export function subclassLevelOf(cls: any): number | null {
+  // 作者把 classFeatures 按「每级一组」套了数组；先摊平到单个特性对象（和旧 markNeedsSubclass 同一个读法）
+  const levels = [cls?.classFeatures ?? []].flat(2)
+    .filter((f: any) => f?.gainSubclassFeature)
+    .map((f: any) => Number(f.level ?? (f.classFeature ? g.DataUtil.class.unpackUidClassFeature(String(f.classFeature))?.level : NaN)))
+    .filter((n: number) => Number.isFinite(n))
   return levels.length ? Math.min(...levels) : null
 }
 /** 人物身上和这个职业对上的职业物品（作者自己的对法）。 */

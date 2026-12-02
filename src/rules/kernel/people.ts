@@ -13,7 +13,7 @@ import type { SheetRequest } from './person-views'
 export type { FieldEffect, FieldInfo, ShownField, ShownFieldInfo, SpecialTraits, TraitChoices } from './person-views'
 import { executed, type KernelSession } from './host'
 import { stopwatch } from '../../core/stopwatch'
-import { readFields, readLevelPreview, readShown, readSheet } from './people-sheet'
+import { readFields, readLevelPreview, readRemovePreview, readShown, readSheet } from './people-sheet'
 import { baseName, nextNames } from './people-names'
 export { nextNames } from './people-names'
 import type { KernelRuntime } from './runtime'
@@ -222,6 +222,8 @@ export class KernelPeople {
    * 只算不存，算完马上按存档退回。
    */
   levelPreview(ownerKey: string, actorId: string, classId: string, delta: number) { return readLevelPreview({ ...this.ctx(), cancel: (k, ids) => this.cancel(k, ids) }, ownerKey, actorId, classId, delta) }
+  /** 删除条目预览（职业 / 子职业 / 种族 / 背景）：只算不存，交回会收回的官方成长与作者导入记录。 */
+  removePreview(ownerKey: string, actorId: string, itemId: string) { return readRemovePreview({ ...this.ctx(), cancel: (k, ids) => this.cancel(k, ids) }, ownerKey, actorId, itemId) }
   /** 取消：小窗里这些人按存档退回。 */
   async cancel(ownerKey: string, ids: string[]) {
     for (const id of ids) await this.deps.runtime.restore(ownerKey, id, await this.saved(ownerKey, id))
