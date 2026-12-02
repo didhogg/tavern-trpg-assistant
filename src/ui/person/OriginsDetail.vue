@@ -26,9 +26,10 @@ export type OriginsView =
   /** 改等级：to > from 升级（作者问答），to < from 降级（先演练再确认）；redo = 重新选第 to 级（top = 职业现在几级，更高的几级按原选择升回）。 */
   | { kind: 'level'; key: string; classId: string; name: string; ref: EntryRef | null; from: number; to: number; redo?: { top: number } }
 
-const props = defineProps<{ view: OriginsView; page?: boolean; onPickSubclass?: (classId: string) => void; onLevel?: (classId: string, delta: number) => void; onRemove?: (itemId: string, name: string, type: string) => void }>()
-const emit = defineEmits<{ back: []; go: [view: OriginsView]; pickSubclass: [classId: string]; level: [classId: string, delta: number]; remove: [itemId: string, name: string, type: string] }>()
+const props = defineProps<{ view: OriginsView; page?: boolean; onPickSubclass?: (classId: string) => void; onChooseSubclass?: (classId: string, ref: EntryRef, name: string) => void; onLevel?: (classId: string, delta: number) => void; onRemove?: (itemId: string, name: string, type: string) => void }>()
+const emit = defineEmits<{ back: []; go: [view: OriginsView]; pickSubclass: [classId: string]; chooseSubclass: [classId: string, ref: EntryRef, name: string]; level: [classId: string, delta: number]; remove: [itemId: string, name: string, type: string] }>()
 const requestPickSubclass = (classId: string): void => { if (props.onPickSubclass) props.onPickSubclass(classId); else emit('pickSubclass', classId) }
+const requestChooseSubclass = (classId: string, ref: EntryRef, name: string): void => { if (props.onChooseSubclass) props.onChooseSubclass(classId, ref, name); else emit('chooseSubclass', classId, ref, name) }
 const requestLevel = (classId: string, delta: number): void => { if (props.onLevel) props.onLevel(classId, delta); else emit('level', classId, delta) }
 const requestRemove = (itemId: string, name: string, type: string): void => { if (props.onRemove) props.onRemove(itemId, name, type); else emit('remove', itemId, name, type) }
 const moreItems = computed(() => {
@@ -146,7 +147,7 @@ async function down(): Promise<void> {
           <p v-else-if="currentClass.needsSubclass" class="od-warn">⚠ 已经到门槛，还没有选{{ currentClass.subclassTitle }}。</p>
           <p v-else class="od-hint">到 {{ currentClass.subclassLevel ?? '职业门槛' }} 级后可选{{ currentClass.subclassTitle }}。</p>
           <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="person.readOnly" data-testid="origins-pick-subclass" @click="requestPickSubclass(currentClass.id)">{{ currentClass.subclass ? '换子职业…' : `选择${currentClass.subclassTitle}` }}</button>
-          <OriginsSubclasses v-if="v.ref" :class-ref="v.ref" :class-name="v.name" :subclass-title="currentClass.subclassTitle" :current="currentClass.subclass" />
+          <OriginsSubclasses v-if="v.ref" :class-ref="v.ref" :class-name="v.name" :subclass-title="currentClass.subclassTitle" :current="currentClass.subclass" @choose="(row) => requestChooseSubclass(currentClass!.id, row.ref, row.name)" />
         </template>
         <p v-else class="od-hint">先在左边选一个职业。</p>
       </div>

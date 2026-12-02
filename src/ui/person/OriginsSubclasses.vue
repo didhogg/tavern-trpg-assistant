@@ -10,10 +10,11 @@ import { libraryRow, subclassOf } from '../libview/usePickList'
 import { byLevel, flattenFeatures, type Feature } from '../libview/class-data'
 
 const props = defineProps<{ classRef: EntryRef; className: string; subclassTitle: string; current?: { id: string; name: string } | null }>()
+const emit = defineEmits<{ choose: [row: { ref: EntryRef; name: string }] }>()
 const app = useAppStore()
 const campaign = useCampaignStore()
 const person = usePersonStore()
-interface Row { id: string; name: string; source: string; item: Record<string, unknown> }
+interface Row { id: string; ref: EntryRef; name: string; source: string; item: Record<string, unknown> }
 const rows = ref<Row[] | null>(null)
 const error = ref<string | null>(null)
 const chosen = ref<string[]>([])
@@ -34,7 +35,7 @@ onMounted(async () => {
     const library = await app.svc().backend.kernelSave.libraryOf(key)
     const all = await app.svc().backend.library.scoped.query(library, 'subclass')
     rows.value = all.filter((r) => subclassOf(r.item as Record<string, unknown>, clsRow.item as Record<string, unknown>))
-      .map((r) => ({ id: `${r.ref.set}:${r.ref.hash}`, name: String((r.item as { name?: string }).name ?? ''), source: String(r.source ?? ''), item: r.item as Record<string, unknown> }))
+      .map((r) => ({ id: `${r.ref.set}:${r.ref.hash}`, ref: r.ref, name: String((r.item as { name?: string }).name ?? ''), source: String(r.source ?? ''), item: r.item as Record<string, unknown> }))
       .sort((a, b) => a.name.localeCompare(b.name, 'zh'))
     const now = rows.value.find((r) => r.name === props.current?.name)
     if (now) chosen.value = [now.id]
@@ -45,7 +46,7 @@ onMounted(async () => {
 
 <template>
   <div class="osc" data-testid="origins-subclasses">
-    <p class="od-hint">比较{{ subclassTitle }}（最多勾 3 个，按等级并排看）；选 / 换仍走作者导入。</p>
+    <p class="od-hint">比较{{ subclassTitle }}（最多勾 3 个，按等级并排看）；“选这个子职业”直接进换子职业预览，仍由作者导入。</p>
     <p v-if="loading" class="lp-none">正在读取子职业…</p>
     <p v-else-if="error" class="lp-none" role="alert">{{ error }}</p>
     <p v-else-if="!rows?.length" class="lp-none">库里没有这个职业的子职业。</p>
@@ -67,6 +68,14 @@ onMounted(async () => {
             </tr>
             <tr v-if="!levels.length"><th scope="row">正文</th><td v-for="r in selected" :key="r.id">{{ r.name }}</td></tr>
           </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">选这个</th>
+              <td v-for="r in selected" :key="`choose:${r.id}`">
+                <button class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly || current?.name === r.name" :data-testid="`origins-choose-subclass-${r.id}`" @click="emit('choose', { ref: r.ref, name: r.name })">{{ current?.name === r.name ? '当前' : '选这个子职业' }}</button>
+              </td>
+            </tr>
+          </tfoot>
         </table>
       </div>
       <p v-else class="lp-none">勾一个子职业开始比较。</p>

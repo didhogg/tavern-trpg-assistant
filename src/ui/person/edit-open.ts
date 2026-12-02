@@ -53,3 +53,16 @@ export function openImport(entryRef: unknown, name: string, title: string, level
   useModalStore().open({ key: 'person-import', title, component: markRaw(ImportAsk), props: { entryRef, name, closeOnBack: true, level }, variant: 'dialog', width: 760, height: 680 })
 }
 
+/** 已知要换成哪一条（子职业比较的“选这一个”）：直接进作者导入；旧条目走 ImportAsk 的替换预览。 */
+export function openImportReplace(entryRef: unknown, name: string, replace?: { id: string; name: string }, title?: string): void {
+  useModalStore().open({
+    key: `person-import-replace:${replace?.id ?? ''}:${name}`,
+    title: title ?? (replace ? `把「${replace.name}」换成「${name}」` : name),
+    component: markRaw(ImportAsk),
+    props: { entryRef, name, replace, closeOnBack: true },
+    variant: 'dialog',
+    width: 760,
+    height: 680,
+  })
+}
+

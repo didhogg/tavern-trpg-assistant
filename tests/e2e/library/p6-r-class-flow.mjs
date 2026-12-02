@@ -147,6 +147,18 @@ try {
   check('④ 补选大地结社：没问等级，德鲁伊仍 2 级', (await classes()) === 'druid:2' && /land/.test(await subs()) && !titles.some((t) => /等级/.test(t)), `${await classes()} ${await subs()} ${titles.join(' / ')}`)
   await openOrigins(); await shot('11-land-built')
 
+  // ④b 职业资料 → 子职业比较：勾另一个结社，点「选这个子职业」直接换；确认页先列旧结社会去掉什么
+  await dlg().getByTestId('origins-tab-subclass').click(); await dlg().getByTestId('origins-subclasses').waitFor()
+  await dlg().getByTestId('origins-subclasses').locator('.osc-pick').filter({ hasText: '月亮结社' }).locator('input').check()
+  await dlg().locator('[data-testid^="origins-choose-subclass-"]:not([disabled])').first().click()
+  await page.getByTestId('import-ask').waitFor()
+  await answer('11b-change-sub', { onReady: async () => {
+    await page.getByTestId('ask-replace').waitFor()
+    check('④b 换子职业确认页先列旧子职业会去掉什么', /会去掉|会一起删除/.test(await page.getByTestId('ask-replace').innerText()))
+    await shot('11b-change-preview')
+  } })
+  check('④b 子职业比较直接换成月亮结社', /moon/.test(await subs()), await subs())
+
   // ⑤ 人物页不再有「新建自制种族」（驾驶员 12-02：去【库】建）
   check('⑤ 人物页没有新建自制种族按钮', (await page.getByTestId('ps-build-new-race').count()) === 0)
 

@@ -114,7 +114,7 @@ function ne(e) {
 	};
 }
 // src/rules/kernel/frame/server.ts
-function S(e, t) {
+function re(e, t) {
 	let n = {};
 	for (let r of t) {
 		let t = r.split(".");
@@ -131,12 +131,12 @@ function S(e, t) {
 	}
 	return n;
 }
-var re = 0;
-async function ie(e = 2e3) {
+var ie = 0;
+async function ae(e = 2e3) {
 	let t = Date.now() + e, n = 0;
-	for (; n < 2 && Date.now() < t;) await new Promise((e) => setTimeout(e, 0)), n = re === 0 ? n + 1 : 0;
+	for (; n < 2 && Date.now() < t;) await new Promise((e) => setTimeout(e, 0)), n = ie === 0 ? n + 1 : 0;
 }
-function ae(e, t) {
+function oe(e, t) {
 	let n = globalThis, r = [], i = [], a = /* @__PURE__ */ new Map(), o = /* @__PURE__ */ new Map(), s = /* @__PURE__ */ new Map(), c = 0, l = (e) => {
 		for (let t of e) {
 			let e = /^kernel(\d{10})$/.exec(t);
@@ -159,7 +159,7 @@ function ae(e, t) {
 			let r = await d(n), i = e._id ? r.filter((t) => t._id === e._id) : r;
 			if (!t.index) return structuredClone(i);
 			if (!Array.isArray(t.indexFields)) throw Error("Official index request has no fields");
-			return i.map((e) => S(e, t.indexFields));
+			return i.map((e) => re(e, t.indexFields));
 		}
 		if (n && !a.has(n)) throw Error(`Original pack is read-only: ${n}`);
 		let i = t.parentUuid ?? null, o = n ? a.get(n) : s.get(e.type) ?? s.set(e.type, []).get(e.type);
@@ -207,8 +207,8 @@ function ae(e, t) {
 			args: o
 		});
 		let s = typeof r.at(-1) == "function" ? r.at(-1) : null, c = (e, t) => {
-			re++, e.then((e) => s(t(e)), (e) => s({ error: { message: e.message } })).finally(() => {
-				re--;
+			ie++, e.then((e) => s(t(e)), (e) => s({ error: { message: e.message } })).finally(() => {
+				ie--;
 			});
 		};
 		if (e === "template") return c(t.readText(r[0]), (e) => ({ html: e }));
@@ -260,17 +260,17 @@ function ae(e, t) {
 	};
 }
 // src/rules/kernel/frame/random.ts
-var oe = null, se = null;
-function ce(e, t) {
-	return se ? se(e, t) : t();
+var se = null, ce = null;
+function le(e, t) {
+	return ce ? ce(e, t) : t();
 }
-function le(e) {
+function ue(e) {
 	let t = 2166136261;
 	for (let n = 0; n < e.length; n++) t = Math.imul(t ^ e.charCodeAt(n), 16777619);
 	return t >>> 0;
 }
-function C(e) {
-	oe = e.crypto.getRandomValues.bind(e.crypto);
+function S(e) {
+	se = e.crypto.getRandomValues.bind(e.crypto);
 	let t = 0, n = () => {
 		t = t + 1831565813 >>> 0;
 		let e = t;
@@ -288,41 +288,41 @@ function C(e) {
 		},
 		configurable: !0,
 		writable: !0
-	}), se = async (e, n) => {
+	}), ce = async (e, n) => {
 		let r = t;
-		t = le(e);
+		t = ue(e);
 		try {
 			return await n();
 		} finally {
 			t = r;
 		}
 	}, (e) => {
-		t = le(e);
+		t = ue(e);
 	};
 }
-function ue() {
+function de() {
 	let e = /* @__PURE__ */ new Uint32Array(4);
-	return oe ? oe(e) : crypto.getRandomValues(e), Array.from(e, (e) => e.toString(16).padStart(8, "0")).join("");
+	return se ? se(e) : crypto.getRandomValues(e), Array.from(e, (e) => e.toString(16).padStart(8, "0")).join("");
 }
 // src/rules/kernel/frame/seed.ts
-var de = C(globalThis);
-function fe() {
-	return ue();
+var fe = S(globalThis);
+function pe() {
+	return de();
 }
-function w(e) {
-	de(e);
+function C(e) {
+	fe(e);
 }
-function pe(e, t) {
+function me(e, t) {
 	let n = t;
-	return `entry:${e}:${String(n?.source ?? "")}:${String(n?.name ?? "")}:${me(JSON.stringify(t))}`;
+	return `entry:${e}:${String(n?.source ?? "")}:${String(n?.name ?? "")}:${he(JSON.stringify(t))}`;
 }
-function me(e) {
+function he(e) {
 	let t = 2166136261;
 	for (let n = 0; n < e.length; n++) t = Math.imul(t ^ e.charCodeAt(n), 16777619);
 	return (t >>> 0).toString(16);
 }
 // src/rules/kernel/frame/writings.ts
-var he = [
+var ge = [
 	{
 		id: "midi-qol",
 		test: (e) => e.startsWith("flags.midi-qol."),
@@ -338,13 +338,13 @@ var he = [
 		test: (e) => e.startsWith("macro."),
 		reason: "宏写法：不执行任何 JS（蓝图决定 6）"
 	}
-], ge = {
+], _e = {
 	rule: "no-target",
 	reason: "目标路径既没有数据字段，人物身上也没有这个属性；原代码写进去也没有规则读取"
-}, _e = globalThis, T = /* @__PURE__ */ new WeakMap(), ve = !1, ye = (e) => e?.documentName === "Actor";
-function be(e, t, n) {
-	let r = String(t.effect?.uuid ?? ""), i = String(t.key ?? ""), a = T.get(e);
-	a || T.set(e, a = /* @__PURE__ */ new Map()), a.has(`${r}|${i}`) || a.set(`${r}|${i}`, {
+}, ve = globalThis, w = /* @__PURE__ */ new WeakMap(), ye = !1, be = (e) => e?.documentName === "Actor";
+function xe(e, t, n) {
+	let r = String(t.effect?.uuid ?? ""), i = String(t.key ?? ""), a = w.get(e);
+	a || w.set(e, a = /* @__PURE__ */ new Map()), a.has(`${r}|${i}`) || a.set(`${r}|${i}`, {
 		actor: e.id,
 		effect: r,
 		key: i,
@@ -354,41 +354,41 @@ function be(e, t, n) {
 		affects: i
 	});
 }
-function xe() {
-	if (ve) return;
-	let e = _e.CONFIG?.ActiveEffect?.documentClass, t = _e.CONFIG?.Actor?.documentClass;
+function Se() {
+	if (ye) return;
+	let e = ve.CONFIG?.ActiveEffect?.documentClass, t = ve.CONFIG?.Actor?.documentClass;
 	if (!e || !t) return;
-	ve = !0;
+	ye = !0;
 	let n = t.prototype.applyActiveEffects;
 	t.prototype.applyActiveEffects = function(e, ...t) {
-		return (e === "initial" || e === void 0) && T.set(this, /* @__PURE__ */ new Map()), n.call(this, e, ...t);
+		return (e === "initial" || e === void 0) && w.set(this, /* @__PURE__ */ new Map()), n.call(this, e, ...t);
 	};
 	let r = e.applyChange;
 	e.applyChange = function(e, t, ...n) {
-		let i = ye(e) && t?.effect ? he.find((e) => e.test(String(t.key ?? ""))) : void 0;
-		return i && be(e, t, {
+		let i = be(e) && t?.effect ? ge.find((e) => e.test(String(t.key ?? ""))) : void 0;
+		return i && xe(e, t, {
 			rule: i.id,
 			reason: i.reason
 		}), r.call(this, e, t, ...n);
 	};
 	let i = e._applyChangeUnguided;
 	e._applyChangeUnguided = function(e, t, ...n) {
-		return ye(e) && t?.effect && _e.foundry.utils.getProperty(e, t.key) === void 0 && !he.some((e) => e.test(String(t.key ?? ""))) && be(e, t, ge), i.call(this, e, t, ...n);
+		return be(e) && t?.effect && ve.foundry.utils.getProperty(e, t.key) === void 0 && !ge.some((e) => e.test(String(t.key ?? ""))) && xe(e, t, _e), i.call(this, e, t, ...n);
 	};
 }
-function Se(e) {
-	return xe(), T.has(e) || e.reset(), [...T.get(e)?.values() ?? []];
+function Ce(e) {
+	return Se(), w.has(e) || e.reset(), [...w.get(e)?.values() ?? []];
 }
 // src/rules/kernel/frame/commands-items.ts
-var E = globalThis;
-function Ce(e) {
+var T = globalThis;
+function we(e) {
 	return !e || e.max === void 0 || e.max === null || e.max === "" ? null : {
 		value: e.value ?? null,
 		max: e.max ?? null,
 		spent: e.spent ?? null
 	};
 }
-function we(e) {
+function Te(e) {
 	return {
 		id: e.id,
 		name: e.name,
@@ -396,16 +396,16 @@ function we(e) {
 		equipped: "equipped" in e.system ? e.system.equipped : null,
 		attuned: "attuned" in e.system ? e.system.attuned : null,
 		attunement: e.system.attunement ?? null,
-		uses: Ce(e.system.uses),
+		uses: we(e.system.uses),
 		activities: e.system.activities ? [...e.system.activities].map((e) => ({
 			id: e.id,
 			name: e.name,
 			type: e.type,
-			uses: Ce(e.uses)
+			uses: we(e.uses)
 		})) : []
 	};
 }
-function Te(e) {
+function Ee(e) {
 	let t = e.system.attributes?.ac, n = e.system.attributes?.attunement;
 	return {
 		ac: t ? {
@@ -419,7 +419,7 @@ function Te(e) {
 		} : null
 	};
 }
-function Ee(e) {
+function De(e) {
 	return e.map((e) => ({
 		formula: e.formula ?? null,
 		total: e.total ?? null,
@@ -429,25 +429,25 @@ function Ee(e) {
 		})) ?? []
 	}));
 }
-function De(e, t) {
+function Oe(e, t) {
 	let n = (e, n) => t(e).items.get(n, { strict: !0 });
 	return {
 		equip: (r, i, a) => e([], async () => {
 			let e = t(r), o = n(r, i);
 			return await o.update({ "system.equipped": !!a }), {
-				item: we(o),
-				actor: Te(e)
+				item: Te(o),
+				actor: Ee(e)
 			};
 		}, [r]),
 		attune: (r, i, a) => e([], async () => {
 			let e = t(r), o = n(r, i);
 			return await o.update({ "system.attuned": !!a }), {
-				item: we(o),
-				actor: Te(e)
+				item: Te(o),
+				actor: Ee(e)
 			};
 		}, [r]),
 		useItem: (t, r, i = [], a = null) => {
-			let o = [], s = E.ui?.notifications, c = s?.error;
+			let o = [], s = T.ui?.notifications, c = s?.error;
 			return s && c && (s.error = function(e, ...t) {
 				return o.push(String(e)), c.call(this, e, ...t);
 			}), e(i, async () => {
@@ -457,7 +457,7 @@ function De(e, t) {
 					i = await s.use({}, { configure: !1 }, { create: !1 });
 				} else i = await e.use({}, { configure: !1 }, { create: !1 });
 				return {
-					item: we(e),
+					item: Te(e),
 					activity: s ? {
 						id: s.id,
 						name: s.name,
@@ -491,17 +491,17 @@ function De(e, t) {
 					id: t.id,
 					name: t.name,
 					destroy: !0
-				})) : E.foundry.utils.isEmpty(n.updates) || (await t.update(n.updates), i.push({
+				})) : T.foundry.utils.isEmpty(n.updates) || (await t.update(n.updates), i.push({
 					id: t.id,
 					name: t.name,
 					updates: n.updates,
-					rolls: Ee(n.rolls ?? [])
+					rolls: De(n.rolls ?? [])
 				})));
 			}
 			return {
 				period: r,
 				items: i,
-				actor: Te(e)
+				actor: Ee(e)
 			};
 		}, [n]),
 		filterItems: (n, r) => e([], async () => {
@@ -509,9 +509,9 @@ function De(e, t) {
 			if (!e?._filterChildren) throw Error(`人物 ${n} 没有官方人物表单实例`);
 			return { ids: e._filterChildren("items", new Set(r)).map((e) => e.id) };
 		}),
-		splitStack: (r, i, a) => e([], async () => (await n(r, i).system.split(a), { actor: Te(t(r)) }), [r]),
+		splitStack: (r, i, a) => e([], async () => (await n(r, i).system.split(a), { actor: Ee(t(r)) }), [r]),
 		createScroll: (r, i, a) => e([], async () => {
-			let e = t(r), o = await E.CONFIG.Item.documentClass.createScrollFromSpell(n(r, i), {}, { dialog: !1 });
+			let e = t(r), o = await T.CONFIG.Item.documentClass.createScrollFromSpell(n(r, i), {}, { dialog: !1 });
 			if (!o) throw Error("官方没有生成卷轴");
 			let s = o.toObject ? o.toObject() : o;
 			return a && (s.name = a, s.flags = {
@@ -522,7 +522,7 @@ function De(e, t) {
 				}
 			}), {
 				created: (await e.createEmbeddedDocuments("Item", [s])).map((e) => e.id),
-				actor: Te(e)
+				actor: Ee(e)
 			};
 		}, [r]),
 		duplicateItem: (r, i, a) => e([], async () => ({
@@ -530,16 +530,16 @@ function De(e, t) {
 				name: a,
 				"flags.tavern-trpg.named": !0
 			}, { save: !0 }))?.id ?? null,
-			actor: Te(t(r))
+			actor: Ee(t(r))
 		}), [r]),
 		convertCurrency: (n) => e([], async () => {
 			let e = t(n);
-			return await E.dnd5e.applications.CurrencyManager.convertCurrency(e), { currency: e.system.currency };
+			return await T.dnd5e.applications.CurrencyManager.convertCurrency(e), { currency: e.system.currency };
 		}, [n])
 	};
 }
 // src/rules/kernel/frame/author-classes.ts
-var Oe = [
+var ke = [
 	"Config",
 	"ConfigConsts",
 	"VetoolsLinks",
@@ -561,22 +561,22 @@ var Oe = [
 	"DataConverterClass",
 	"SourceUtil",
 	"MiscUtil"
-], ke;
-function Ae() {
-	return ke ??= (async () => {
-		let e = await (await fetch(new URL("modules/plutonium/js/Bundle.js", document.baseURI))).text(), t = Object.getPrototypeOf(async () => void 0).constructor, n = await new t(`${e}\n;return { ${Oe.join(", ")} };`)();
+], Ae;
+function je() {
+	return Ae ??= (async () => {
+		let e = await (await fetch(new URL("modules/plutonium/js/Bundle.js", document.baseURI))).text(), t = Object.getPrototypeOf(async () => void 0).constructor, n = await new t(`${e}\n;return { ${ke.join(", ")} };`)();
 		return n.Config._CONFIG_TEMP = {
 			dataSources: { baseSiteUrl: new URL(".", document.baseURI).href },
 			misc: { rulesVersion: "classic" }
 		}, n.ConfigConsts.prePreInit({ implRegistryImportList: n.ImplementationRegistryImportList.get() }), n.Config._CONFIG = n.Config.api_getDefaults(), n.Config._CONFIG_PLAYER = n.Config._getDefaultPlayerConfig(), n.Vetools.prePreInit_preConfig(), n.VetoolsLinks.prePreInit_postConfig(), n.Vetools.prePreInit_postConfig(), n.UtilDamageTypes.init(), n.Dnd5eUtil.init(), n.Vetools.init(), n.SideDataInterfaces.init(), n;
 	})();
 }
-var D = globalThis, je;
-function Me() {
-	return je ??= (async () => {
-		let e = (await D.game.modules.get("plutonium")?.api?.importer?.pGetImporter?.({ prop: "item" }))?.constructor?._DataConverter;
+var E = globalThis, Me;
+function Ne() {
+	return Me ??= (async () => {
+		let e = (await E.game.modules.get("plutonium")?.api?.importer?.pGetImporter?.({ prop: "item" }))?.constructor?._DataConverter;
 		if (!e?._getWeaponIdKey) throw Error("作者物品转换类不可用（Plutonium 物品导入器）");
-		let t = D.Parser, n = (D.game?.settings?.get?.("dnd5e", "rulesVersion") === "modern" ? [
+		let t = E.Parser, n = (E.game?.settings?.get?.("dnd5e", "rulesVersion") === "modern" ? [
 			t.SRC_XPHB,
 			t.SRC_XDMG,
 			t.SRC_PHB,
@@ -586,12 +586,12 @@ function Me() {
 			t.SRC_DMG,
 			t.SRC_XPHB,
 			t.SRC_XDMG
-		]).map((e) => String(e).toLowerCase()), r = D.Renderer.get().baseUrl, [i, a] = await Promise.all([D.DataUtil.loadJSON(`${r}data/items-base.json`), D.DataUtil.loadJSON(`${r}data/items.json`)]), o = [...i?.baseitem ?? [], ...a?.item ?? []].filter((e) => n.includes(String(e.source).toLowerCase())).sort((e, t) => n.indexOf(String(e.source).toLowerCase()) - n.indexOf(String(t.source).toLowerCase())), s = /* @__PURE__ */ new Map();
+		]).map((e) => String(e).toLowerCase()), r = E.Renderer.get().baseUrl, [i, a] = await Promise.all([E.DataUtil.loadJSON(`${r}data/items-base.json`), E.DataUtil.loadJSON(`${r}data/items.json`)]), o = [...i?.baseitem ?? [], ...a?.item ?? []].filter((e) => n.includes(String(e.source).toLowerCase())).sort((e, t) => n.indexOf(String(e.source).toLowerCase()) - n.indexOf(String(t.source).toLowerCase())), s = /* @__PURE__ */ new Map();
 		for (let t of o) {
 			let n = String(t.name).toLowerCase(), r = {
 				propDroppable: "item",
 				source: String(t.source),
-				hash: D.UrlUtil.URL_TO_HASH_BUILDER[D.UrlUtil.PG_ITEMS](t)
+				hash: E.UrlUtil.URL_TO_HASH_BUILDER[E.UrlUtil.PG_ITEMS](t)
 			};
 			for (let t of /* @__PURE__ */ new Set([
 				e._getWeaponIdKey({ nameLower: n }),
@@ -603,8 +603,8 @@ function Me() {
 	})();
 }
 // src/rules/kernel/frame/commands-combat.ts
-var Ne = globalThis;
-function Pe(e) {
+var Pe = globalThis;
+function Fe(e) {
 	let t = e.system.spells;
 	return t ? Object.fromEntries(Object.entries(t).map(([e, t]) => [e, {
 		value: t.value ?? null,
@@ -613,7 +613,7 @@ function Pe(e) {
 		type: t.type ?? null
 	}])) : null;
 }
-function Fe(e) {
+function Ie(e) {
 	let t = e.concentration?.effects;
 	return {
 		effects: t ? [...t].map((e) => ({
@@ -624,7 +624,7 @@ function Fe(e) {
 		limit: e.system.attributes?.concentration?.limit ?? null
 	};
 }
-function Ie(e) {
+function Le(e) {
 	return {
 		statuses: e.statuses ? [...e.statuses] : [],
 		effects: e.effects.contents.map((e) => ({
@@ -635,7 +635,7 @@ function Ie(e) {
 		}))
 	};
 }
-function Le(e) {
+function Re(e) {
 	return {
 		id: e.id,
 		name: e.name,
@@ -653,7 +653,7 @@ function Le(e) {
 		}))
 	};
 }
-function Re(e) {
+function ze(e) {
 	return {
 		formula: e.formula ?? null,
 		total: e.total ?? null,
@@ -665,28 +665,28 @@ function Re(e) {
 		})) ?? []
 	};
 }
-function ze(e, t) {
-	let n = null, r = () => n ?? Ne.game.combat, i = () => {
+function Be(e, t) {
+	let n = null, r = () => n ?? Pe.game.combat, i = () => {
 		let e = r();
 		if (!e) throw Error("No active combat");
 		return e;
 	};
 	return {
 		combatStart: (t, r = []) => e(r, async () => {
-			let e = await Ne.CONFIG.Combat.documentClass.create({
+			let e = await Pe.CONFIG.Combat.documentClass.create({
 				name: "Kernel encounter",
 				combatants: t.map((e) => ({ actorId: e }))
 			});
-			return await e.rollInitiative(e.combatants.map((e) => e.id), { dialog: !1 }), await e.startCombat(), n = e, Le(e);
+			return await e.rollInitiative(e.combatants.map((e) => e.id), { dialog: !1 }), await e.startCombat(), n = e, Re(e);
 		}, t),
 		combatNext: (t = []) => e(t, async () => {
 			let e = i();
-			return await e.nextTurn(), Le(e);
+			return await e.nextTurn(), Re(e);
 		}),
 		combatEnd: () => e([], async () => {
 			let e = i();
 			await e.endCombat();
-			let t = Le(e);
+			let t = Re(e);
 			return n = null, t;
 		}),
 		cast: (n, r, i, a = [], o = {}) => e(a, async () => {
@@ -694,14 +694,14 @@ function ze(e, t) {
 			if (!s) throw Error(`Item has no activity: ${i}`);
 			let c = await s.use(o, { configure: !1 }, { create: !1 });
 			return {
-				item: we(a),
+				item: Te(a),
 				activity: {
 					id: s.id,
 					name: s.name,
 					type: s.type
 				},
-				slots: Pe(e),
-				concentration: Fe(e),
+				slots: Fe(e),
+				concentration: Ie(e),
 				effects: (c?.effects ?? []).map((e) => ({
 					id: e.id,
 					name: e.name,
@@ -716,29 +716,29 @@ function ze(e, t) {
 		}, [n]),
 		condition: (n, r, i = !0) => e([], async () => {
 			let e = t(n);
-			return await e.toggleStatusEffect(r, { active: i }), Ie(e);
+			return await e.toggleStatusEffect(r, { active: i }), Le(e);
 		}, [n]),
 		concentrationCheck: (n, r, i = []) => e(i, async () => {
 			let e = t(n);
 			if (!e.concentration?.effects?.size) return {
 				dc: null,
 				skipped: "not concentrating",
-				concentration: Fe(e)
+				concentration: Ie(e)
 			};
 			let i = e.getConcentrationDC(r), a = await e.rollConcentration({ target: i }, { configure: !1 }, { create: !1 }), o = a?.[0] ?? null, s = o ? o.total >= i : null;
 			return s === !1 && await e.endConcentration(), {
 				dc: i,
 				success: s,
-				rolls: (a ?? []).map(Re),
-				concentration: Fe(e)
+				rolls: (a ?? []).map(ze),
+				concentration: Ie(e)
 			};
 		}, [n]),
-		concentration: (n) => e([], async () => Fe(t(n)), [n])
+		concentration: (n) => e([], async () => Ie(t(n)), [n])
 	};
 }
 // src/rules/kernel/frame/plutonium-build.ts
-var Be = "13b1a03b99eab99f4b078e11075c7092c175a365d076d5319914f376c583e245", Ve = /* @__PURE__ */ "Charactermancer_FeatureOptionsSelect.Charactermancer_AdditionalFeatsSelect.StatGenUtilAdditionalFeats.DataPrimerFauxFeatureClassSubclassFeat.DataPrimerFauxFeatureClassSubclassOptionalfeature.UtilDataConverter.Config.Charactermancer_AvailableProficiencyManager.CharactermancerFeatureSubCompManagerProficiencyOtherBase.Charactermancer_ItemMasteries_Util.Charactermancer_Class_Util.Charactermancer_OtherProficiencySelect.Charactermancer_ExpertiseSelect.Charactermancer_ImmResVulnSelect.UtilAdvancementsEntry.UtilAdvancements.ComponentUiUtil.veE.EQUIPMENT_TYPE_EXPANDERS.UtilEntityItem.UtilApplications.InputUiUtil.EquipmentApp.ActorAbilityScoreIncrease.UtilEntityBackgroundFeature.UtilsEntityBackground.CompendiumCacheUtil.VET_SIZE_TO_ABV.SheetLevelUpButtonManager.DataPrimer.Charactermancer_Class_ProficiencyImportModeSelect.ConfigConsts.UtilDocumentItem".split("."), O = null;
-async function He(e) {
+var Ve = "13b1a03b99eab99f4b078e11075c7092c175a365d076d5319914f376c583e245", He = /* @__PURE__ */ "Charactermancer_FeatureOptionsSelect.Charactermancer_AdditionalFeatsSelect.StatGenUtilAdditionalFeats.DataPrimerFauxFeatureClassSubclassFeat.DataPrimerFauxFeatureClassSubclassOptionalfeature.UtilDataConverter.Config.Charactermancer_AvailableProficiencyManager.CharactermancerFeatureSubCompManagerProficiencyOtherBase.Charactermancer_ItemMasteries_Util.Charactermancer_Class_Util.Charactermancer_OtherProficiencySelect.Charactermancer_ExpertiseSelect.Charactermancer_ImmResVulnSelect.UtilAdvancementsEntry.UtilAdvancements.ComponentUiUtil.veE.EQUIPMENT_TYPE_EXPANDERS.UtilEntityItem.UtilApplications.InputUiUtil.EquipmentApp.ActorAbilityScoreIncrease.UtilEntityBackgroundFeature.UtilsEntityBackground.CompendiumCacheUtil.VET_SIZE_TO_ABV.SheetLevelUpButtonManager.DataPrimer.Charactermancer_Class_ProficiencyImportModeSelect.ConfigConsts.UtilDocumentItem".split("."), D = null;
+async function Ue(e) {
 	if (!e.pathname.endsWith("/modules/plutonium/js/Bundle.js")) {
 		await import(
 			/* @vite-ignore */
@@ -749,12 +749,12 @@ async function He(e) {
 	let t = await fetch(e);
 	if (!t.ok) throw Error(`读取 Plutonium 失败：${t.status}`);
 	let n = await t.text(), r = new URL(t.url || e.href);
-	g(n) === Be ? O = (await Ue(n, e, `\nexport const buildAdapter = { ${Ve.join(", ")} };\n`)).buildAdapter : await import(
+	g(n) === Ve ? D = (await We(n, e, `\nexport const buildAdapter = { ${He.join(", ")} };\n`)).buildAdapter : await import(
 		/* @vite-ignore */
 		r.href
 );
 }
-async function Ue(e, t, n = "") {
+async function We(e, t, n = "") {
 	let r = e.replace("import('../lib/ace.js')", `import(${JSON.stringify(new URL("../lib/ace.js", t).href)})`), i = URL.createObjectURL(new Blob([
 		r,
 		n,
@@ -770,27 +770,27 @@ async function Ue(e, t, n = "") {
 	}
 }
 // src/rules/kernel/frame/trait-origins.ts
-var We = "tavern-trpg-assistant", Ge = "automaticTraitOrigins";
-function Ke(e) {
-	return e.flags?.[We]?.[Ge] ?? {};
-}
+var Ge = "tavern-trpg-assistant", Ke = "automaticTraitOrigins";
 function qe(e) {
-	let t = e.flags?.[We];
-	t && Ge in t && (delete t[Ge], Object.keys(t).length || delete e.flags[We]);
+	return e.flags?.[Ge]?.[Ke] ?? {};
 }
-var Je = (e = []) => [...e].sort(), Ye = (e) => h({
+function Je(e) {
+	let t = e.flags?.[Ge];
+	t && Ke in t && (delete t[Ke], Object.keys(t).length || delete e.flags[Ge]);
+}
+var Ye = (e = []) => [...e].sort(), Xe = (e) => h({
 	type: e.type,
 	level: e.level ?? 0,
 	restriction: e.classRestriction || null,
 	name: e.name ?? "",
 	hint: e.hint ?? "",
 	mode: e.configuration?.mode ?? "default",
-	grants: Je(e.configuration?.grants),
+	grants: Ye(e.configuration?.grants),
 	allowReplacements: !!e.configuration?.allowReplacements,
-	choices: (e.configuration?.choices ?? []).map((e) => [e.count ?? 1, Je(e.pool)])
+	choices: (e.configuration?.choices ?? []).map((e) => [e.count ?? 1, Ye(e.pool)])
 });
-async function Xe(e) {
-	let t = O;
+async function Ze(e) {
+	let t = D;
 	if (!t) return e();
 	let n = t.UtilAdvancementsEntry, r = t.UtilAdvancements, i = n.getGenericAdvancements, a = r.getAdvancementsObject, o = /* @__PURE__ */ new WeakMap(), s = /* @__PURE__ */ new Map();
 	n.getGenericAdvancements = function(e, ...t) {
@@ -818,7 +818,7 @@ async function Xe(e) {
 			let t = o.get(n);
 			t ? s.set(e, {
 				origin: t,
-				signature: Ye(n)
+				signature: Xe(n)
 			}) : s.delete(e);
 		}
 		return t;
@@ -826,53 +826,53 @@ async function Xe(e) {
 	try {
 		let t = await e(), n = Object.fromEntries(Object.entries(t.system?.advancement ?? {}).flatMap(([e, t]) => {
 			let n = s.get(e);
-			return n && n.signature === Ye(t) ? [[e, n.origin]] : [];
+			return n && n.signature === Xe(t) ? [[e, n.origin]] : [];
 		}));
-		return qe(t), Object.keys(n).length && (t.flags ??= {}, t.flags[We] ??= {}, t.flags[We][Ge] = n), t;
+		return Je(t), Object.keys(n).length && (t.flags ??= {}, t.flags[Ge] ??= {}, t.flags[Ge][Ke] = n), t;
 	} finally {
 		n.getGenericAdvancements = i, r.getAdvancementsObject = a;
 	}
 }
 // src/rules/kernel/frame/importer.ts
-var Ze = globalThis, Qe = {
+var Qe = globalThis, $e = {
 	skillsChosenFvtt: [],
 	languagesChosenFvtt: [],
 	armorProficienciesChosenFvtt: [],
 	weaponProficienciesChosenFvtt: [],
 	toolProficienciesChosenFvtt: []
 };
-function $e() {
-	let e = Ze.foundry?.documents?.collections?.CompendiumCollection;
+function et() {
+	let e = Qe.foundry?.documents?.collections?.CompendiumCollection;
 	if (e?.prototype && !e.prototype.getDocuments.__seeded) for (let t of ["getDocuments", "getDocument"]) {
 		let n = e.prototype[t], r = function(...e) {
-			return ce(`pack:${this.collection}:${t}:${JSON.stringify(e)}`, () => n.apply(this, e));
+			return le(`pack:${this.collection}:${t}:${JSON.stringify(e)}`, () => n.apply(this, e));
 		};
 		r.__seeded = !0, e.prototype[t] = r;
 	}
 }
-var et = Promise.resolve();
-function k(e, t) {
-	let n = et.then(() => tt(e, t));
-	return et = n.then(() => void 0, () => void 0), n;
+var tt = Promise.resolve();
+function O(e, t) {
+	let n = tt.then(() => nt(e, t));
+	return tt = n.then(() => void 0, () => void 0), n;
 }
-async function tt(e, t) {
-	$e();
-	let n = Ze.game.modules.get("plutonium")?.api;
+async function nt(e, t) {
+	et();
+	let n = Qe.game.modules.get("plutonium")?.api;
 	if (!n?.importer) throw Error("Plutonium importer is not available");
 	let r = await n.importer.pGetImporter({ prop: e });
 	if (!r) throw Error(`No Plutonium importer for ${e}`);
 	let i = async () => {
-		let i = structuredClone(t), a = new n.importer.ImportOpts({ isTemp: !0 }), o = (e === "class" && r.pImportEntryClass ? await r.pImportEntryClass(i, a) : await r.pImportEntry(i, a, structuredClone(Qe)))?.imported?.[0]?.document ?? null;
+		let i = structuredClone(t), a = new n.importer.ImportOpts({ isTemp: !0 }), o = (e === "class" && r.pImportEntryClass ? await r.pImportEntryClass(i, a) : await r.pImportEntry(i, a, structuredClone($e)))?.imported?.[0]?.document ?? null;
 		if (!o) throw Error(`Plutonium import failed for ${t?.name ?? e}`);
 		return o.toObject ? o.toObject() : o;
 	};
-	return w(pe(e, t)), await i(), w(pe(e, t)), Xe(i);
-}
-async function nt(e) {
-	return (await rt(e)).map((e) => e.prop);
+	return C(me(e, t)), await i(), C(me(e, t)), Ze(i);
 }
 async function rt(e) {
-	let t = Ze.game.modules.get("plutonium")?.api;
+	return (await it(e)).map((e) => e.prop);
+}
+async function it(e) {
+	let t = Qe.game.modules.get("plutonium")?.api;
 	if (!t?.importer) throw Error("Plutonium importer is not available");
 	let n = [];
 	for (let r of e) try {
@@ -885,63 +885,63 @@ async function rt(e) {
 	return n;
 }
 // src/rules/kernel/frame/off.ts
-var it = globalThis, at = "trpgOffHidden000", ot = (e) => {
+var at = globalThis, ot = "trpgOffHidden000", st = (e) => {
 	let t = e?.flags?.plutonium;
 	return t?.propDroppable && t.source && t.hash ? `${t.propDroppable}|${t.source}|${t.hash}` : null;
-}, st = (e) => e.constructor?.typeName ?? e.type, A = (e) => JSON.parse(JSON.stringify(e ?? null, (e, t) => t instanceof Set ? [...t] : t));
-function ct(e, t = !1) {
+}, ct = (e) => e.constructor?.typeName ?? e.type, k = (e) => JSON.parse(JSON.stringify(e ?? null, (e, t) => t instanceof Set ? [...t] : t));
+function lt(e, t = !1) {
 	let n = e.system.details?.level ?? 1, r = [];
 	for (let i of e.items) {
-		let e = ot(i);
+		let e = st(i);
 		if (e) for (let a of Object.values(i.advancement?.byId ?? {})) for (let o of a.levels ?? []) (t || o <= n || o === 0) && r.push({
 			item: i,
 			key: e,
 			adv: a,
-			type: st(a),
+			type: ct(a),
 			level: o
 		});
 	}
 	return r;
 }
-var lt = () => it.foundry.data.fields, ut = (e) => e instanceof lt().ArrayField, dt = (e) => e instanceof lt().TypedObjectField;
-function ft(e, t) {
+var ut = () => at.foundry.data.fields, dt = (e) => e instanceof ut().ArrayField, ft = (e) => e instanceof ut().TypedObjectField;
+function pt(e, t) {
 	let n = e?.schema?.fields;
 	if (!n || !t || typeof t != "object") return null;
 	let r = [];
 	for (let [e, i] of Object.entries(n)) {
 		let n = t[e];
-		if (ut(i) && Array.isArray(n)) for (let t of n) typeof t == "string" && r.push([e, t]);
-		else if (dt(i) && n && typeof n == "object") for (let [t, i] of Object.entries(n)) r.push([e, t]), typeof i == "string" && r.push([e, i]);
+		if (dt(i) && Array.isArray(n)) for (let t of n) typeof t == "string" && r.push([e, t]);
+		else if (ft(i) && n && typeof n == "object") for (let [t, i] of Object.entries(n)) r.push([e, t]), typeof i == "string" && r.push([e, i]);
 	}
 	return r;
 }
-function pt(e, t, n) {
+function mt(e, t, n) {
 	let r = { ...t };
 	for (let [i, a] of Object.entries(e.schema.fields)) {
 		let e = t?.[i];
-		ut(a) && Array.isArray(e) ? r[i] = e.filter((e) => !(typeof e == "string" && n.has(e))) : dt(a) && e && typeof e == "object" && (r[i] = Object.fromEntries(Object.entries(e).filter(([e, t]) => !n.has(e) && !(typeof t == "string" && n.has(t)))));
+		dt(a) && Array.isArray(e) ? r[i] = e.filter((e) => !(typeof e == "string" && n.has(e))) : ft(a) && e && typeof e == "object" && (r[i] = Object.fromEntries(Object.entries(e).filter(([e, t]) => !n.has(e) && !(typeof t == "string" && n.has(t)))));
 	}
 	return r;
 }
-var mt = (e) => ({
+var ht = (e) => ({
 	value: e.constructor?.metadata?.dataModels?.value,
 	configuration: e.constructor?.metadata?.dataModels?.configuration
-}), ht = (e, t) => {
-	let n = mt(e).value;
+}), gt = (e, t) => {
+	let n = ht(e).value;
 	return !!n?.schema?.fields && !!t && typeof t == "object" && Object.keys(t).every((e) => e in n.schema.fields);
 };
-function gt(e, t) {
-	let n = mt(e), r = [...ft(n.value, A(e.value)) ?? [], ...ft(n.configuration, A(e.configuration)) ?? []].map(([, e]) => e), i = typeof e.storagePath == "function" ? e.storagePath(t) : null, a = i ? A(it.foundry.utils.getProperty(e, i)) : null, o = a && typeof a == "object" ? Object.values(a).filter((e) => typeof e == "string") : [];
+function _t(e, t) {
+	let n = ht(e), r = [...pt(n.value, k(e.value)) ?? [], ...pt(n.configuration, k(e.configuration)) ?? []].map(([, e]) => e), i = typeof e.storagePath == "function" ? e.storagePath(t) : null, a = i ? k(at.foundry.utils.getProperty(e, i)) : null, o = a && typeof a == "object" ? Object.values(a).filter((e) => typeof e == "string") : [];
 	return [.../* @__PURE__ */ new Set([...r, ...o])];
 }
-function _t(e, t) {
-	let n = typeof e.storagePath == "function" ? e.storagePath(t) : null, r = n ? A(it.foundry.utils.getProperty(e, n)) : null, i = mt(e).value, a = (ft(i, A(e.value)) ?? []).filter(([e]) => ut(i.schema.fields[e])).map(([, e]) => e), o = r && typeof r == "object" ? Object.entries(r).filter((e) => typeof e[1] == "string").map(([e, t]) => ({
+function vt(e, t) {
+	let n = typeof e.storagePath == "function" ? e.storagePath(t) : null, r = n ? k(at.foundry.utils.getProperty(e, n)) : null, i = ht(e).value, a = (pt(i, k(e.value)) ?? []).filter(([e]) => dt(i.schema.fields[e])).map(([, e]) => e), o = r && typeof r == "object" ? Object.entries(r).filter((e) => typeof e[1] == "string").map(([e, t]) => ({
 		id: e,
 		part: t
 	})) : [], s = [];
 	for (let [t, n] of Object.entries(i?.schema?.fields ?? {})) {
-		let r = A(e.value)?.[t];
-		if (dt(n) && r && typeof r == "object") for (let [e, t] of Object.entries(r)) typeof t == "number" && t && s.push({
+		let r = k(e.value)?.[t];
+		if (ft(n) && r && typeof r == "object") for (let [e, t] of Object.entries(r)) typeof t == "number" && t && s.push({
 			key: e,
 			value: t
 		});
@@ -952,20 +952,20 @@ function _t(e, t) {
 		amounts: s
 	};
 }
-function vt(e, t) {
+function yt(e, t) {
 	let n = [], r = (i, a) => {
 		for (let [o, s] of Object.entries(i ?? {})) {
 			let i = a ? `${a}.${o}` : o;
-			s instanceof lt().DocumentIdField && s.model?.documentName === "Item" && it.foundry.utils.getProperty(e._source.system, i) === t ? n.push(`system.${i}`) : s.fields && r(s.fields, i);
+			s instanceof ut().DocumentIdField && s.model?.documentName === "Item" && at.foundry.utils.getProperty(e._source.system, i) === t ? n.push(`system.${i}`) : s.fields && r(s.fields, i);
 		}
 	};
 	return r(e.system.schema?.fields, ""), n;
 }
-var yt = (e, t) => t.ref === e.key && t.advancement === e.adv.id && (t.level === void 0 || t.level === e.level), bt = (e) => e.advancement === void 0 && e.effect === void 0 && e.part !== void 0, xt = (e) => e.advancement === void 0 && e.effect === void 0 && e.part === void 0;
-function St(e, t, n) {
+var bt = (e, t) => t.ref === e.key && t.advancement === e.adv.id && (t.level === void 0 || t.level === e.level), xt = (e) => e.advancement === void 0 && e.effect === void 0 && e.part !== void 0, St = (e) => e.advancement === void 0 && e.effect === void 0 && e.part === void 0;
+function Ct(e, t, n) {
 	let r = [];
 	for (let i of n) {
-		let n = [...e.items].find((e) => ot(e) === i.ref);
+		let n = [...e.items].find((e) => st(e) === i.ref);
 		if (!n) {
 			r.push({
 				off: i,
@@ -980,7 +980,7 @@ function St(e, t, n) {
 			});
 			continue;
 		}
-		if (bt(i)) {
+		if (xt(i)) {
 			i.part.startsWith("system.") && n.system.schema?.getField?.(i.part.slice(7)) || r.push({
 				off: i,
 				reason: "这件条目的数据里没有这一项"
@@ -988,8 +988,8 @@ function St(e, t, n) {
 			continue;
 		}
 		if (i.advancement === void 0) continue;
-		let a = t.filter((e) => yt(e, i));
-		a.length ? i.part !== void 0 && !a.some((e) => gt(e.adv, e.level).includes(i.part)) && r.push({
+		let a = t.filter((e) => bt(e, i));
+		a.length ? i.part !== void 0 && !a.some((e) => _t(e.adv, e.level).includes(i.part)) && r.push({
 			off: i,
 			reason: "这条成长的记录里没有这一项"
 		}) : r.push({
@@ -999,22 +999,22 @@ function St(e, t, n) {
 	}
 	return r;
 }
-async function Ct(e, t) {
+async function wt(e, t) {
 	if (!t?.length) return {
 		applied: !1,
 		choices: {},
 		problems: []
 	};
-	let n = ct(e), r = St(e, n, t);
+	let n = lt(e), r = Ct(e, n, t);
 	if (r.length) return {
 		applied: !1,
 		choices: {},
 		problems: r
 	};
-	let i = new Set(t.filter(xt).map((e) => e.ref)), a = (e) => i.has(e.key) ? [{ ref: e.key }] : t.filter((t) => yt(e, t)), o = (e) => new Set(a(e).flatMap((e) => e.part === void 0 ? [] : [e.part])), s = (e) => a(e).some((e) => e.part === void 0), c = new Set(n.filter((e) => a(e).length).map((e) => e.adv.constructor)), l = n.filter((e) => c.has(e.adv.constructor)), u = [];
+	let i = new Set(t.filter(St).map((e) => e.ref)), a = (e) => i.has(e.key) ? [{ ref: e.key }] : t.filter((t) => bt(e, t)), o = (e) => new Set(a(e).flatMap((e) => e.part === void 0 ? [] : [e.part])), s = (e) => a(e).some((e) => e.part === void 0), c = new Set(n.filter((e) => a(e).length).map((e) => e.adv.constructor)), l = n.filter((e) => c.has(e.adv.constructor)), u = [];
 	for (let e of [...l].reverse()) u.unshift({
 		...e,
-		data: A(await e.adv.reverse(e.level))
+		data: k(await e.adv.reverse(e.level))
 	});
 	let d = {};
 	for (let e of u) {
@@ -1024,31 +1024,31 @@ async function Ct(e, t) {
 			level: e.level,
 			data: e.data
 		}), s(e)) continue;
-		let t = o(e), n = t.size > 0 && ht(e.adv, e.data);
-		if (await e.adv.restore(e.level, n ? pt(mt(e.adv).value, e.data, t) : e.data), !n) for (let n of t) await e.adv.reverse(e.level, {
+		let t = o(e), n = t.size > 0 && gt(e.adv, e.data);
+		if (await e.adv.restore(e.level, n ? mt(ht(e.adv).value, e.data, t) : e.data), !n) for (let n of t) await e.adv.reverse(e.level, {
 			key: n,
 			uuid: n
 		});
 	}
 	for (let e of u) {
 		if (s(e)) continue;
-		let t = mt(e.adv).value, n = await e.adv.automaticApplicationValue(e.level, { initial: !0 });
+		let t = ht(e.adv).value, n = await e.adv.automaticApplicationValue(e.level, { initial: !0 });
 		if (!t?.schema?.fields || !n || typeof n != "object") continue;
-		let r = new Set((ft(t, A(e.adv.value)) ?? []).map(([, e]) => e)), i = o(e), a = (ft(t, A(n)) ?? []).filter(([, e]) => !r.has(e) && !i.has(e));
+		let r = new Set((pt(t, k(e.adv.value)) ?? []).map(([, e]) => e)), i = o(e), a = (pt(t, k(n)) ?? []).filter(([, e]) => !r.has(e) && !i.has(e));
 		if (!a.length) continue;
 		let c = {};
 		for (let [e, t] of a) (c[e] ??= []).push(t);
 		await e.adv.apply(e.level, c);
 	}
-	for (let n of t.filter(bt)) [...e.items].find((e) => ot(e) === n.ref)?.updateSource({ [n.part]: null });
-	for (let n of t) n.effect !== void 0 && [...e.items].find((e) => ot(e) === n.ref)?.effects.get(n.effect)?.updateSource({ disabled: !0 });
-	let f = [...e.items].filter((e) => i.has(ot(e) ?? ""));
+	for (let n of t.filter(xt)) [...e.items].find((e) => st(e) === n.ref)?.updateSource({ [n.part]: null });
+	for (let n of t) n.effect !== void 0 && [...e.items].find((e) => st(e) === n.ref)?.effects.get(n.effect)?.updateSource({ disabled: !0 });
+	let f = [...e.items].filter((e) => i.has(st(e) ?? ""));
 	for (let t of f) {
-		for (let n of vt(e, t.id)) e.updateSource({ [n]: null });
+		for (let n of yt(e, t.id)) e.updateSource({ [n]: null });
 		for (let e of t.effects) e.updateSource({ disabled: !0 });
 	}
 	return f.length && await e.createEmbeddedDocuments("ActiveEffect", [{
-		_id: at,
+		_id: ot,
 		name: "TRPG 已取下",
 		type: "base",
 		transfer: !1,
@@ -1066,21 +1066,21 @@ async function Ct(e, t) {
 	};
 }
 // src/rules/kernel/frame/actor-state.ts
-async function wt(e, t, n) {
-	let r = await Ct(e, t);
+async function Tt(e, t, n) {
+	let r = await wt(e, t);
 	if (r.problems.length) return {
 		view: null,
 		choices: {},
 		problems: r.problems
 	};
 	let i = e.toObject();
-	return await Tt(e, n), {
+	return await Et(e, n), {
 		view: i,
 		choices: r.choices,
 		problems: []
 	};
 }
-async function Tt(e, t) {
+async function Et(e, t) {
 	if (t) {
 		t.actor && Object.keys(t.actor).length && await e.update(t.actor);
 		for (let [n, r] of Object.entries(t.items ?? {})) {
@@ -1103,8 +1103,8 @@ async function Tt(e, t) {
 	}
 }
 // src/rules/kernel/frame/commands-monsters.ts
-var Et = globalThis;
-function Dt(e) {
+var Dt = globalThis;
+function Ot(e) {
 	return Object.fromEntries(Object.entries(e.abilities ?? {}).map(([e, t]) => [e, {
 		value: t.value ?? null,
 		mod: t.mod ?? null,
@@ -1112,22 +1112,22 @@ function Dt(e) {
 		proficient: t.proficient ?? null
 	}]));
 }
-function Ot(e) {
+function kt(e) {
 	return Object.fromEntries(Object.entries(e.skills ?? {}).map(([e, t]) => [e, {
 		total: t.total ?? null,
 		passive: t.passive ?? null,
 		proficient: t.proficient ?? null
 	}]));
 }
-function kt(e) {
+function At(e) {
 	return e ? Array.isArray(e) ? e : typeof e[Symbol.iterator] == "function" ? [...e] : Object.values(e) : [];
 }
-function At(e) {
+function jt(e) {
 	return {
 		id: e.id ?? e._id ?? null,
 		name: e.name,
 		type: e.type,
-		activities: kt(e.system?.activities).map((e) => ({
+		activities: At(e.system?.activities).map((e) => ({
 			id: e.id ?? e._id,
 			type: e.type,
 			name: e.name
@@ -1138,7 +1138,7 @@ function At(e) {
 		} : null
 	};
 }
-function jt(e) {
+function Mt(e) {
 	let t = e.toObject ? e.toObject() : e, n = e.system ?? t.system ?? {}, r = e.items?.contents ?? e.items ?? t.items ?? [];
 	return {
 		name: e.name ?? t.name,
@@ -1148,8 +1148,8 @@ function jt(e) {
 			value: n.attributes.hp.value ?? null,
 			max: n.attributes.hp.max ?? null
 		} : null,
-		abilities: Dt(n),
-		skills: Ot(n),
+		abilities: Ot(n),
+		skills: kt(n),
 		cr: n.details?.cr ?? null,
 		legendary: {
 			actions: n.resources?.legact ? {
@@ -1161,28 +1161,28 @@ function jt(e) {
 				max: n.resources.legres.max ?? null
 			} : null
 		},
-		items: [...r].map(At),
+		items: [...r].map(jt),
 		validation: e.validationFailures ?? []
 	};
 }
-async function Mt(e) {
-	let t = await k("monster", e);
+async function Nt(e) {
+	let t = await O("monster", e);
 	return {
 		status: "complete",
 		entity: {
 			name: e.name,
 			source: e.source
 		},
-		...jt(t)
+		...Mt(t)
 	};
 }
-function Nt(e) {
+function Pt(e) {
 	return {
-		importMonster: (t) => e([], async () => Mt(t)),
+		importMonster: (t) => e([], async () => Nt(t)),
 		importMonsters: (t) => e([], async () => {
 			let e = [];
 			for (let n of t) try {
-				e.push(await Mt(n));
+				e.push(await Nt(n));
 			} catch (t) {
 				e.push({
 					status: "error",
@@ -1197,10 +1197,10 @@ function Nt(e) {
 		}),
 		rebuildMonster: (t) => e([], async () => {
 			let e;
-			e = t.data ? structuredClone(t.data) : await k("monster", t.entry), delete e._id;
+			e = t.data ? structuredClone(t.data) : await O("monster", t.entry), delete e._id;
 			for (let t of e.items ?? []) delete t._id;
 			for (let t of e.effects ?? []) delete t._id;
-			let n = Et.CONFIG.Actor.documentClass, r = t.id ? await n.create({
+			let n = Dt.CONFIG.Actor.documentClass, r = t.id ? await n.create({
 				...e,
 				_id: t.id,
 				name: t.name
@@ -1208,88 +1208,88 @@ function Nt(e) {
 				...e,
 				name: t.name
 			}), i = r.toObject();
-			return await Tt(r, t.state), {
+			return await Et(r, t.state), {
 				status: "complete",
 				id: r.id,
-				...jt(r),
+				...Mt(r),
 				data: r.toObject(),
 				base: i
 			};
 		}),
 		importMonsterData: (t) => e([], async () => ({
 			status: "complete",
-			data: await k("monster", t)
+			data: await O("monster", t)
 		})),
 		createActorFromData: (t) => e([], async () => {
 			let e = structuredClone(t);
 			delete e._id;
 			for (let t of e.items ?? []) delete t._id;
 			for (let t of e.effects ?? []) delete t._id;
-			let n = await Et.CONFIG.Actor.documentClass.create(e);
+			let n = await Dt.CONFIG.Actor.documentClass.create(e);
 			return {
 				status: "complete",
 				id: n.id,
-				...jt(n)
+				...Mt(n)
 			};
 		}),
 		importMonsterActor: (t) => e([], async () => {
-			let e = await k("monster", t);
+			let e = await O("monster", t);
 			delete e._id;
 			for (let t of e.items ?? []) delete t._id;
 			for (let t of e.effects ?? []) delete t._id;
-			let n = await Et.CONFIG.Actor.documentClass.create(e);
+			let n = await Dt.CONFIG.Actor.documentClass.create(e);
 			return {
 				status: "complete",
 				id: n.id,
-				...jt(n)
+				...Mt(n)
 			};
 		})
 	};
 }
 // src/rules/kernel/frame/system-text.ts
-var Pt = globalThis, Ft = null, It = /* @__PURE__ */ new Map(), Lt = (e) => e.trim().toLowerCase();
-function Rt() {
-	let e = Pt.game.i18n;
-	if (Ft === e) return;
-	Ft = e, It.clear();
+var Ft = globalThis, It = null, Lt = /* @__PURE__ */ new Map(), Rt = (e) => e.trim().toLowerCase();
+function zt() {
+	let e = Ft.game.i18n;
+	if (It === e) return;
+	It = e, Lt.clear();
 	let t = (e, n = []) => {
 		for (let [r, i] of Object.entries(e ?? {})) {
 			let e = [...n, r];
 			if (typeof i == "string") {
-				let t = Lt(i);
-				It.set(t, [...It.get(t) ?? [], e.join(".")]);
+				let t = Rt(i);
+				Lt.set(t, [...Lt.get(t) ?? [], e.join(".")]);
 			} else i && typeof i == "object" && t(i, e);
 		}
 	};
 	t(e.translations), t(e._fallback);
 }
-function j(t, n) {
-	Rt();
-	let r = Pt.game.i18n, i = (n ? [n] : [...new Set(It.get(Lt(t)) ?? [])]).filter((e) => r.has(e)), a = new Set(i.map((e) => r.localize(e)));
+function A(t, n) {
+	zt();
+	let r = Ft.game.i18n, i = (n ? [n] : [...new Set(Lt.get(Rt(t)) ?? [])]).filter((e) => r.has(e)), a = new Set(i.map((e) => r.localize(e)));
 	if (i.length && a.size === 1) return {
 		$t: "system",
 		key: i[0],
 		text: t
 	};
 	let s = t.split("、");
-	return s.length > 1 ? o(s.map((e) => j(e)), "、") : e(t, null);
+	return s.length > 1 ? o(s.map((e) => A(e)), "、") : e(t, null);
 }
-function zt(e) {
+function Bt(e) {
 	return {
 		$t: "system",
-		key: `TRPGAssistant.UpstreamText.${g(Lt(e)).slice(0, 24)}`,
+		key: `TRPGAssistant.UpstreamText.${g(Rt(e)).slice(0, 24)}`,
 		text: e
 	};
 }
-function Bt(e) {
-	let t = Pt.game.i18n;
+function Vt(e) {
+	let t = Ft.game.i18n;
 	return t.has(e) ? {
 		$t: "system",
 		key: e,
 		text: t.localize(e)
 	} : null;
 }
-function Vt(e, t) {
+function Ht(e, t) {
 	return e.reduceRight((e, n) => ({
 		$t: "system",
 		key: n,
@@ -1297,71 +1297,71 @@ function Vt(e, t) {
 		...e ? { fallback: e } : {}
 	}), null);
 }
-var Ht = "TRPGAssistant.UpstreamSource.", Ut = null, Wt = [];
-function Gt() {
-	let e = Pt.game.i18n;
-	if (Ut === e) return Wt;
-	Ut = e;
-	let t = Pt.foundry?.utils?.flattenObject?.(e.translations ?? {}) ?? {};
-	return Wt = Object.entries(t).filter(([e, t]) => e.startsWith(Ht) && typeof t == "string" && t.includes("{}")).map(([e, t]) => ({
+var Ut = "TRPGAssistant.UpstreamSource.", Wt = null, Gt = [];
+function Kt() {
+	let e = Ft.game.i18n;
+	if (Wt === e) return Gt;
+	Wt = e;
+	let t = Ft.foundry?.utils?.flattenObject?.(e.translations ?? {}) ?? {};
+	return Gt = Object.entries(t).filter(([e, t]) => e.startsWith(Ut) && typeof t == "string" && t.includes("{}")).map(([e, t]) => ({
 		key: `TRPGAssistant.UpstreamText.${e.slice(29)}`,
 		pattern: RegExp(`^${String(t).trim().split("{}").map((e) => e.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.+?)")}$`, "i")
-	})), Wt;
+	})), Gt;
 }
-function Kt(e) {
-	let t = e.trim(), n = zt(t);
-	if (Pt.game.i18n.has(n.key)) return n;
-	for (let e of Gt()) {
+function qt(e) {
+	let t = e.trim(), n = Bt(t);
+	if (Ft.game.i18n.has(n.key)) return n;
+	for (let e of Kt()) {
 		let n = e.pattern.exec(t);
-		if (n && Pt.game.i18n.has(e.key)) return {
+		if (n && Ft.game.i18n.has(e.key)) return {
 			$t: "system",
 			key: e.key,
 			text: t,
 			args: n.slice(1).map((e) => a(e))
 		};
 	}
-	return j(t);
+	return A(t);
 }
-var M = (e) => typeof e == "string" && e.trim() ? Kt(e) : null, N = globalThis, qt = (e) => e ? N.game.i18n.localize(e) : null, Jt = (e) => {
+var j = (e) => typeof e == "string" && e.trim() ? qt(e) : null, Jt = globalThis, Yt = (e) => e ? Jt.game.i18n.localize(e) : null, Xt = (e) => {
 	let t = [...new Set(e.filter((e) => !!e))];
 	return t.length ? t.join("、") : null;
 };
-function Yt(e) {
-	let t = N.CONFIG?.DND5E?.[e] ?? {}, n = (e) => qt(typeof e == "string" ? e : e?.label) ?? "";
+function Zt(e) {
+	let t = Jt.CONFIG?.DND5E?.[e] ?? {}, n = (e) => Yt(typeof e == "string" ? e : e?.label) ?? "";
 	return Object.fromEntries(Object.entries(t).map(([e, t]) => [e, n(t) || e]));
 }
-function Xt(e) {
-	return qt(e ? N.CONFIG?.DND5E?.traits?.[e]?.labels?.title : void 0);
-}
-function Zt(e) {
-	return e && e !== "default" ? qt(N.CONFIG?.DND5E?.traitModes?.[e]?.label) : null;
-}
 function Qt(e) {
-	let t = N.dnd5e?.documents?.Trait;
-	if (!e?.length || !t) return null;
-	let n = e.join(".");
-	return Object.keys(N.CONFIG?.DND5E?.traits ?? {}).find((e) => t.actorKeyPath(e) === n) ?? null;
+	return Yt(e ? Jt.CONFIG?.DND5E?.traits?.[e]?.labels?.title : void 0);
 }
 function $t(e) {
-	let t = Qt(e);
-	if (t) return Xt(t);
-	let n = e?.at(-1), r = Qt(e?.slice(0, -1));
-	return r && n && N.CONFIG.DND5E.traits[r][n] === !0 ? Zt(n) : null;
+	return e && e !== "default" ? Yt(Jt.CONFIG?.DND5E?.traitModes?.[e]?.label) : null;
 }
 function en(e) {
-	return Jt([...new Set([...e].map((e) => String(e).split(":")[0]).filter(Boolean))].map(Xt));
+	let t = Jt.dnd5e?.documents?.Trait;
+	if (!e?.length || !t) return null;
+	let n = e.join(".");
+	return Object.keys(Jt.CONFIG?.DND5E?.traits ?? {}).find((e) => t.actorKeyPath(e) === n) ?? null;
 }
-function tn(e, t = [], n = []) {
-	let r = e._subComps?.[0]?._getAllPossibleProps?.() ?? [];
-	return $t(e._propPathActorExistingProficiencies) || Zt(e._prop) || Jt(r.map((n) => $t(t.find((t) => t !== e && t._prop === n)?._propPathActorExistingProficiencies))) || en(n);
+function tn(e) {
+	let t = en(e);
+	if (t) return Qt(t);
+	let n = e?.at(-1), r = en(e?.slice(0, -1));
+	return r && n && Jt.CONFIG.DND5E.traits[r][n] === !0 ? $t(n) : null;
 }
 function nn(e) {
+	return Xt([...new Set([...e].map((e) => String(e).split(":")[0]).filter(Boolean))].map(Qt));
+}
+function rn(e, t = [], n = []) {
+	let r = e._subComps?.[0]?._getAllPossibleProps?.() ?? [];
+	return tn(e._propPathActorExistingProficiencies) || $t(e._prop) || Xt(r.map((n) => tn(t.find((t) => t !== e && t._prop === n)?._propPathActorExistingProficiencies))) || nn(n);
+}
+function an(e) {
 	let t = e.configuration ?? {};
-	return Zt(t.mode) || (t.type ? Xt(t.type) : en([...t.grants ?? [], ...[...t.choices ?? []].flatMap((e) => [...e?.pool ?? []])]));
+	return $t(t.mode) || (t.type ? Qt(t.type) : nn([...t.grants ?? [], ...[...t.choices ?? []].flatMap((e) => [...e?.pool ?? []])]));
 }
 // src/rules/kernel/frame/asi.ts
-var rn = globalThis;
-function an(e) {
+var on = globalThis;
+function sn(e) {
 	let t = e.configuration ?? {}, n = Number(t.points) || 0;
 	return {
 		points: n,
@@ -1370,18 +1370,18 @@ function an(e) {
 		locked: /* @__PURE__ */ new Set([...t.locked ?? []])
 	};
 }
-function on(e, t) {
-	let n = an(e), r = {}, i = 0;
+function cn(e, t) {
+	let n = sn(e), r = {}, i = 0;
 	for (let [e, a] of Object.entries(t ?? {})) if (a) {
-		if (!Number.isInteger(a) || a < 0 || a > n.cap || n.locked.has(e) || !(e in (rn.CONFIG?.DND5E?.abilities ?? {}))) return null;
+		if (!Number.isInteger(a) || a < 0 || a > n.cap || n.locked.has(e) || !(e in (on.CONFIG?.DND5E?.abilities ?? {}))) return null;
 		r[e] = a, i += a;
 	}
 	return i <= n.points ? r : null;
 }
-function sn(e, t) {
-	let n = an(e);
+function ln(e, t) {
+	let n = sn(e);
 	if (!n.points) return null;
-	let r = on(e, t?.chosen) ?? {}, i = n.points - Object.values(r).reduce((e, t) => e + t, 0), a = Yt("abilities");
+	let r = cn(e, t?.chosen) ?? {}, i = n.points - Object.values(r).reduce((e, t) => e + t, 0), a = Zt("abilities");
 	return {
 		kind: "asi",
 		points: n.points,
@@ -1391,7 +1391,7 @@ function sn(e, t) {
 			let t = r[e] ?? 0;
 			return {
 				key: e,
-				label: j(a[e]),
+				label: A(a[e]),
 				fixed: n.fixed[e] ?? 0,
 				chosen: t,
 				canAdd: !n.locked.has(e) && i > 0 && t < n.cap,
@@ -1400,14 +1400,14 @@ function sn(e, t) {
 		})
 	};
 }
-function cn(e, t) {
+function un(e, t) {
 	if (t.assignments && !t.chosen) return {
 		type: "asi",
 		assignments: t.assignments
 	};
-	let n = on(e, t.chosen);
+	let n = cn(e, t.chosen);
 	if (!n) return null;
-	let r = { ...an(e).fixed };
+	let r = { ...sn(e).fixed };
 	for (let [e, t] of Object.entries(n)) r[e] = (r[e] ?? 0) + t;
 	return {
 		type: "asi",
@@ -1415,14 +1415,14 @@ function cn(e, t) {
 	};
 }
 // src/rules/kernel/frame/actor-types.ts
-var ln = globalThis, un = "character";
-async function dn(e, t) {
-	let n = Object.keys(ln.game.system?.documentTypes?.Actor ?? {}), r = (e) => {
-		let t = ln.CONFIG?.Actor?.typeLabels?.[e] ?? `TYPES.Actor.${e}`;
-		return ln.game.i18n?.localize?.(t) ?? e;
-	}, i = await rt([e]), a = /* @__PURE__ */ new Set();
+var dn = globalThis, fn = "character";
+async function pn(e, t) {
+	let n = Object.keys(dn.game.system?.documentTypes?.Actor ?? {}), r = (e) => {
+		let t = dn.CONFIG?.Actor?.typeLabels?.[e] ?? `TYPES.Actor.${e}`;
+		return dn.game.i18n?.localize?.(t) ?? e;
+	}, i = await it([e]), a = /* @__PURE__ */ new Set();
 	if (i.some((e) => e.folderType === "Actor")) for (let n of t) {
-		let t = await k(e, n);
+		let t = await O(e, n);
 		typeof t?.type == "string" && a.add(t.type);
 	}
 	return {
@@ -1431,11 +1431,11 @@ async function dn(e, t) {
 			label: r(e)
 		})),
 		fromStore: [...a],
-		build: un
+		build: fn
 	};
 }
 // src/rules/kernel/frame/commands-restore.ts
-async function fn(e, t, n = []) {
+async function mn(e, t, n = []) {
 	for (let r of e.items) {
 		let e = r.flags?.plutonium;
 		if (!e?.propDroppable || !e.source || !e.hash) continue;
@@ -1449,8 +1449,8 @@ async function fn(e, t, n = []) {
 	}
 }
 // src/rules/kernel/frame/commands-choice.ts
-var pn = globalThis;
-async function mn(e) {
+var hn = globalThis;
+async function gn(e) {
 	let t = e.advancement, n = t.constructor?.typeName ?? t.type;
 	if (n === "Trait") {
 		let n = await t.automaticApplicationValue?.(e.level);
@@ -1467,7 +1467,7 @@ async function mn(e) {
 	}
 	if (n === "ItemChoice") return { selected: [] };
 }
-async function hn(e) {
+async function _n(e) {
 	let t = e.advancement, n = t.constructor?.typeName ?? t.type;
 	if (n === "HitPoints") return { [e.level]: "avg" };
 	if (n === "ItemGrant") {
@@ -1484,7 +1484,7 @@ async function hn(e) {
 		return { selected: (t.configuration?.pool ?? []).map((e) => e.uuid).slice(0, n) };
 	}
 	if (n === "Subclass") {
-		let e = pn.game.packs.get("dnd5e.subclasses");
+		let e = hn.game.packs.get("dnd5e.subclasses");
 		if (!e) return;
 		let n = (await e.getIndex({ fields: ["system.classIdentifier", "type"] })).contents?.find((e) => e.type === "subclass" && e.system?.classIdentifier === t.item?.system?.identifier);
 		return n ? `Compendium.${e.metadata.id}.Item.${n._id}` : void 0;
@@ -1506,7 +1506,7 @@ async function hn(e) {
 			assignments: Object.fromEntries(n)
 		};
 		let r = t.configuration?.points ?? 0, i = t.configuration?.cap || r, a = {}, o = r;
-		for (let n of Object.keys(e.actor?.system?.abilities ?? t.actor?.system?.abilities ?? pn.CONFIG?.DND5E?.abilities ?? {})) {
+		for (let n of Object.keys(e.actor?.system?.abilities ?? t.actor?.system?.abilities ?? hn.CONFIG?.DND5E?.abilities ?? {})) {
 			if (o <= 0) break;
 			if (t.canImprove?.(n) === !1) continue;
 			let e = Math.min(i, o);
@@ -1521,37 +1521,37 @@ async function hn(e) {
 	if (n === "ScaleValue") return {};
 }
 // src/rules/kernel/frame/commands-equipment.ts
-var P = globalThis, gn = (e) => P.DataUtil.proxy.getUid("item", e), _n = (e, t, n) => f(e, {
+var M = globalThis, vn = (e) => M.DataUtil.proxy.getUid("item", e), yn = (e, t, n) => f(e, {
 	propDroppable: "item",
 	source: t,
 	hash: n
-}), vn = (e) => {
+}), bn = (e) => {
 	let [t, n] = e.split("|");
-	return P.UrlUtil.URL_TO_HASH_BUILDER[P.UrlUtil.PG_ITEMS]({
+	return M.UrlUtil.URL_TO_HASH_BUILDER[M.UrlUtil.PG_ITEMS]({
 		name: t,
 		source: n
 	});
-}, yn = (e) => {
-	let t = P.UrlUtil.URL_TO_HASH_BUILDER[P.UrlUtil.PG_ITEMS](e);
+}, xn = (e) => {
+	let t = M.UrlUtil.URL_TO_HASH_BUILDER[M.UrlUtil.PG_ITEMS](e);
 	return {
-		uid: gn(e),
-		name: _n(e.name, e.source, t),
+		uid: vn(e),
+		name: yn(e.name, e.source, t),
 		source: e.source,
 		hash: t
 	};
-}, bn = (e) => P.Renderer.stripTags(e).toTitleCase(), xn = [
+}, Sn = (e) => M.Renderer.stripTags(e).toTitleCase(), Cn = [
 	"pCacheAndGetAllSite",
 	"pCacheAndGetAllPrerelease",
 	"pCacheAndGetAllBrew"
-], Sn = null;
-function Cn() {
-	if (Sn) return Sn;
-	let e = Promise.all(xn.map(async (e) => await P.DataLoader[e]("item") ?? [])).then((e) => e.flat());
-	return Sn = e, e.catch(() => {
-		Sn === e && (Sn = null);
+], wn = null;
+function Tn() {
+	if (wn) return wn;
+	let e = Promise.all(Cn.map(async (e) => await M.DataLoader[e]("item") ?? [])).then((e) => e.flat());
+	return wn = e, e.catch(() => {
+		wn === e && (wn = null);
 	}), e;
 }
-var wn = [
+var En = [
 	"class",
 	"subclass",
 	"classFeature",
@@ -1564,43 +1564,43 @@ var wn = [
 	"optionalfeature",
 	"item",
 	"spell"
-], Tn = async () => {
-	let e = await Cn(), t = O?.CompendiumCacheUtil, n = /* @__PURE__ */ new Map();
-	for (let e of wn) for (let r of t?.getAdditionalDataCompendiums?.({ entityType: e }) ?? []) n.set(r.collection, r);
+], Dn = async () => {
+	let e = await Tn(), t = D?.CompendiumCacheUtil, n = /* @__PURE__ */ new Map();
+	for (let e of En) for (let r of t?.getAdditionalDataCompendiums?.({ entityType: e }) ?? []) n.set(r.collection, r);
 	for (let e of n.values()) await new Promise((e) => setTimeout(e, 0)), await t.pGetCompendiumData(e, { isContent: !0 });
 	return e.length;
-}, En = (e) => {
-	let t = O?.EQUIPMENT_TYPE_EXPANDERS;
+}, On = (e) => {
+	let t = D?.EQUIPMENT_TYPE_EXPANDERS;
 	return t && Object.hasOwn(t, e) ? t[e] : null;
 };
-function Dn(t) {
-	let n = `TRPGAssistant.EquipmentType.${t}`, r = P.game.i18n.localize(n);
-	return r === n ? e(String(En(t)?.name ?? t), null) : j(r);
+function kn(t) {
+	let n = `TRPGAssistant.EquipmentType.${t}`, r = M.game.i18n.localize(n);
+	return r === n ? e(String(On(t)?.name ?? t), null) : A(r);
 }
-async function On(e) {
-	let t = En(e);
+async function An(e) {
+	let t = On(e);
 	if (!t) return [];
-	let n = (await Cn()).filter((e) => O.UtilEntityItem.isStartingEquipmentItem(e));
-	return t._getAvailableItems({ itemDatas: n }).sort((e, t) => String(e.name).localeCompare(String(t.name))).map(yn);
+	let n = (await Tn()).filter((e) => D.UtilEntityItem.isStartingEquipmentItem(e));
+	return t._getAvailableItems({ itemDatas: n }).sort((e, t) => String(e.name).localeCompare(String(t.name))).map(xn);
 }
-var kn = (e) => {
+var jn = (e) => {
 	let t = e?.startingEquipment;
 	return Array.isArray(t) ? t : Array.isArray(t?.defaultData) ? t.defaultData : [];
 };
-function An(e) {
+function Mn(e) {
 	let t = e?.startingEquipment?.goldAlternative;
 	if (!t) return null;
 	let n = /{@dice ([^|]+)/.exec(t);
 	return n ? n[1].replace(/×/g, "*") : Number.isNaN(Number(`${t}`.trim())) ? null : `${t}`.trim();
 }
-async function jn(e) {
+async function Nn(e) {
 	let t = async (e) => {
-		let [t, n] = e.split("|"), r = await P.DataLoader.pCacheAndGetHash(P.UrlUtil.PG_ITEMS, vn(e));
+		let [t, n] = e.split("|"), r = await M.DataLoader.pCacheAndGetHash(M.UrlUtil.PG_ITEMS, bn(e));
 		return {
 			uid: e,
-			name: _n(r?.name ?? t, r?.source ?? n, vn(e)),
+			name: yn(r?.name ?? t, r?.source ?? n, bn(e)),
 			source: r?.source ?? n,
-			hash: vn(e),
+			hash: bn(e),
 			found: !!r
 		};
 	};
@@ -1615,19 +1615,19 @@ async function jn(e) {
 		kind: "item",
 		quantity: e.quantity || 1,
 		...await t(e.item),
-		...e.displayName ? { displayName: c(bn(e.displayName)) } : {},
+		...e.displayName ? { displayName: c(Sn(e.displayName)) } : {},
 		...e.containsValue ? { cp: e.containsValue } : {}
 	};
 	let n = e.equipmentTypes ?? (e.equipmentType ? [e.equipmentType] : []);
 	if (n.length) {
-		if (!n.every(En)) return { unsupported: n.filter((e) => !En(e)).join("、") };
-		let t = /* @__PURE__ */ new Set(), r = (await Promise.all(n.map(On))).flat().filter((e) => !t.has(e.uid) && !!t.add(e.uid));
+		if (!n.every(On)) return { unsupported: n.filter((e) => !On(e)).join("、") };
+		let t = /* @__PURE__ */ new Set(), r = (await Promise.all(n.map(An))).flat().filter((e) => !t.has(e.uid) && !!t.add(e.uid));
 		return r.length ? {
 			raw: e,
 			kind: "category",
 			quantity: e.quantity || 1,
 			types: n,
-			typeNames: n.map(Dn),
+			typeNames: n.map(kn),
 			candidates: r
 		} : null;
 	}
@@ -1635,7 +1635,7 @@ async function jn(e) {
 		raw: e,
 		kind: "special",
 		quantity: e.quantity || 1,
-		text: c(bn(e.special)),
+		text: c(Sn(e.special)),
 		...e.containsValue ? { cp: e.containsValue } : {}
 	} : e.value ? {
 		raw: e,
@@ -1644,12 +1644,12 @@ async function jn(e) {
 		cp: e.value
 	} : { unsupported: JSON.stringify(e).slice(0, 120) };
 }
-async function Mn(e) {
-	let t = [], r = [], i = kn(e.entry);
+async function Pn(e) {
+	let t = [], r = [], i = jn(e.entry);
 	for (let o = 0; o < i.length; o++) {
 		let s = [];
 		for (let [t, l] of Object.entries(i[o])) {
-			let i = await Promise.all(l.map(jn));
+			let i = await Promise.all(l.map(Nn));
 			for (let t of i) t && "unsupported" in t && r.push(n("{0}：{1}", c(String(e.entry.name)), a(t.unsupported)));
 			let o = i.flatMap((e, t) => e && !("unsupported" in e) ? [{
 				...e,
@@ -1665,7 +1665,7 @@ async function Mn(e) {
 			choices: s
 		});
 	}
-	let o = An(e.entry);
+	let o = Mn(e.entry);
 	return {
 		refKey: e.refKey,
 		prop: e.prop,
@@ -1677,7 +1677,7 @@ async function Mn(e) {
 		goldCoin: o ? "gp" : null
 	};
 }
-function Nn(e, t, n = /* @__PURE__ */ new Set()) {
+function Fn(e, t, n = /* @__PURE__ */ new Set()) {
 	let r = [], i = 0;
 	if (t?.gold != null) return {
 		granted: r,
@@ -1697,17 +1697,17 @@ function Nn(e, t, n = /* @__PURE__ */ new Set()) {
 			...o ? { displayName: o } : {}
 		});
 	};
-	return kn(e.entry).forEach((e, r) => {
+	return jn(e.entry).forEach((e, r) => {
 		let o = Object.keys(e), s = t?.choice?.[String(r)] ?? (o.length === 1 ? o[0] : void 0);
 		s !== void 0 && Array.isArray(e[s]) && e[s].forEach((e, o) => {
 			if (typeof e == "string") return a(e, void 0, 1);
-			if (e.item) return e.containsValue && !n.has(e.item) && (i += e.containsValue), a(e.item, void 0, e.quantity || 1, e.displayName ? bn(e.displayName) : void 0);
+			if (e.item) return e.containsValue && !n.has(e.item) && (i += e.containsValue), a(e.item, void 0, e.quantity || 1, e.displayName ? Sn(e.displayName) : void 0);
 			if (e.equipmentType || e.equipmentTypes) for (let n = 0; n < (e.quantity || 1); n++) {
 				let e = t?.pick?.[`${r}.${s}.${o}.${n}`];
 				e && a(e, void 0, 1);
 			}
 			else {
-				if (e.special) return e.containsValue && (i += e.containsValue), a(void 0, bn(e.special), e.quantity || 1);
+				if (e.special) return e.containsValue && (i += e.containsValue), a(void 0, Sn(e.special), e.quantity || 1);
 				e.value && (i += e.value);
 			}
 		});
@@ -1716,17 +1716,17 @@ function Nn(e, t, n = /* @__PURE__ */ new Set()) {
 		cp: i
 	};
 }
-function Pn(e) {
-	let t = P.CONFIG.DND5E.currencies, n = t.cp?.conversion ?? 100, r = Object.entries(t).filter(([, e]) => e.conversion != null && e.conversion > 0).map(([e, t]) => ({
+function In(e) {
+	let t = M.CONFIG.DND5E.currencies, n = t.cp?.conversion ?? 100, r = Object.entries(t).filter(([, e]) => e.conversion != null && e.conversion > 0).map(([e, t]) => ({
 		coin: e,
 		mult: t.conversion / n
-	})).sort((e, t) => t.mult - e.mult), i = P.CurrencyUtil.doSimplifyCoins({ cp: e }, { currencyConversionTable: r });
+	})).sort((e, t) => t.mult - e.mult), i = M.CurrencyUtil.doSimplifyCoins({ cp: e }, { currencyConversionTable: r });
 	return Object.fromEntries(Object.keys(t).map((e) => [e, i[e] || 0]));
 }
-async function Fn(e, t, n = {}) {
+async function Ln(e, t, n = {}) {
 	let r = [], i = [], a = [], o = 0;
 	for (let s of e) {
-		let { granted: e, cp: c } = Nn(s, t[s.refKey], new Set(n[s.refKey] ?? []));
+		let { granted: e, cp: c } = Fn(s, t[s.refKey], new Set(n[s.refKey] ?? []));
 		o += c;
 		for (let t of e) {
 			let e;
@@ -1734,14 +1734,14 @@ async function Fn(e, t, n = {}) {
 				name: t.special,
 				source: t.source,
 				page: t.page,
-				type: P.Parser.ITM_TYP__OTHER,
+				type: M.Parser.ITM_TYP__OTHER,
 				rarity: "unknown"
 			};
-			else if (e = await P.DataLoader.pCacheAndGetHash(P.UrlUtil.PG_ITEMS, vn(t.uid)), !e) {
+			else if (e = await M.DataLoader.pCacheAndGetHash(M.UrlUtil.PG_ITEMS, bn(t.uid)), !e) {
 				a.push(t.uid);
 				continue;
 			}
-			let n = await k("item", e);
+			let n = await O("item", e);
 			n.system = {
 				...n.system,
 				quantity: t.quantity
@@ -1751,14 +1751,14 @@ async function Fn(e, t, n = {}) {
 	return {
 		equipment: r,
 		specials: i,
-		currency: o > 0 ? Pn(o) : null,
+		currency: o > 0 ? In(o) : null,
 		skipped: a
 	};
 }
-async function In(e, t, n = {}) {
+async function Rn(e, t, n = {}) {
 	let r = [], i = 0;
 	for (let o of e) {
-		let { granted: e, cp: s } = Nn(o, t[o.refKey], new Set(n[o.refKey] ?? []));
+		let { granted: e, cp: s } = Fn(o, t[o.refKey], new Set(n[o.refKey] ?? []));
 		i += s;
 		let l = [];
 		for (let t of e) {
@@ -1770,10 +1770,10 @@ async function In(e, t, n = {}) {
 				});
 				continue;
 			}
-			let e = await P.DataLoader.pCacheAndGetHash(P.UrlUtil.PG_ITEMS, vn(t.uid)), n = e ? P.UrlUtil.URL_TO_HASH_BUILDER[P.UrlUtil.PG_ITEMS](e) : void 0;
+			let e = await M.DataLoader.pCacheAndGetHash(M.UrlUtil.PG_ITEMS, bn(t.uid)), n = e ? M.UrlUtil.URL_TO_HASH_BUILDER[M.UrlUtil.PG_ITEMS](e) : void 0;
 			l.push(e ? {
 				uid: t.uid,
-				name: _n(e.name, e.source, n),
+				name: yn(e.name, e.source, n),
 				source: e.source,
 				hash: n,
 				quantity: t.quantity,
@@ -1792,25 +1792,25 @@ async function In(e, t, n = {}) {
 	}
 	return {
 		sections: r,
-		currency: i > 0 ? Pn(i) : null
+		currency: i > 0 ? In(i) : null
 	};
 }
-function Ln(e) {
+function zn(e) {
 	return {
 		startingEquipment: (t) => e([], async () => ({
-			sections: await Promise.all(t.map(Mn)),
-			coins: [...P.Parser?.COIN_ABVS ?? []]
+			sections: await Promise.all(t.map(Pn)),
+			coins: [...M.Parser?.COIN_ABVS ?? []]
 		})),
-		startingPreview: (t, n, r) => e([], async () => In(t, n, r))
+		startingPreview: (t, n, r) => e([], async () => Rn(t, n, r))
 	};
 }
 // src/rules/kernel/frame/author-ids.ts
-var Rn = globalThis, zn = /* @__PURE__ */ new Set([
+var Bn = globalThis, Vn = /* @__PURE__ */ new Set([
 	"skills",
 	"tool",
 	"saves"
 ]);
-function Bn(e, t) {
+function Hn(e, t) {
 	let n = document.createElement("div");
 	n.innerHTML = e;
 	let r = [...n.querySelectorAll("[data-vet-page][data-vet-hash]")];
@@ -1823,26 +1823,26 @@ function Bn(e, t) {
 		propDroppable: s
 	} : null;
 }
-async function Vn(e) {
+async function Un(e) {
 	let t = new Set(e);
 	if (!t.size) return {};
-	let n = O, r = Rn.dnd5e?.documents?.Trait;
+	let n = D, r = Bn.dnd5e?.documents?.Trait;
 	if (!n || !r) return {};
-	let i = n.Charactermancer_OtherProficiencySelect, a = await n.Charactermancer_AvailableProficiencyManager.pGetInstance(), o = new Rn.CONFIG.Actor.documentClass({
+	let i = n.Charactermancer_OtherProficiencySelect, a = await n.Charactermancer_AvailableProficiencyManager.pGetInstance(), o = new Bn.CONFIG.Actor.documentClass({
 		name: "Author ids",
-		type: un
+		type: fn
 	}), s = {};
 	for (let e of t) try {
 		let t = e.split(":")[0], n = r.changeKeyPath(e);
 		if (!n) continue;
-		let c = e.split(":").pop(), l = o.clone(Rn.foundry.utils.expandObject({ [n]: zn.has(t) ? 1 : [c] })), u = i.getExisting(i.getExistingFvttFromActor(l), { availableProficiencyManager: a }), d = Object.entries(u ?? {}).flatMap(([e, t]) => Object.entries(t ?? {}).filter(([e, t]) => e !== "other" && t).map(([t]) => ({
+		let c = e.split(":").pop(), l = o.clone(Bn.foundry.utils.expandObject({ [n]: Vn.has(t) ? 1 : [c] })), u = i.getExisting(i.getExistingFvttFromActor(l), { availableProficiencyManager: a }), d = Object.entries(u ?? {}).flatMap(([e, t]) => Object.entries(t ?? {}).filter(([e, t]) => e !== "other" && t).map(([t]) => ({
 			prop: e,
 			name: t
 		}))).flatMap((e) => {
 			let t = i._getRenderedStatic({
 				...e,
 				availableProficiencyManager: a
-			}), n = typeof t == "string" ? Bn(t, Rn.UrlUtil.PAGE_TO_PROPS ?? {}) : null;
+			}), n = typeof t == "string" ? Hn(t, Bn.UrlUtil.PAGE_TO_PROPS ?? {}) : null;
 			return n ? [n] : [];
 		});
 		d.length && (s[e] = d);
@@ -1852,28 +1852,28 @@ async function Vn(e) {
 	return s;
 }
 // src/rules/kernel/frame/proficiency-text.ts
-var Hn = globalThis;
-function Un(e, t, n) {
-	if (Hn.Renderer.generic.getMappedAnyProficiency({
+var Wn = globalThis;
+function Gn(e, t, n) {
+	if (Wn.Renderer.generic.getMappedAnyProficiency({
 		keyAny: n.name,
 		countRaw: 1
 	})) return l(n.name, 1);
 	let r = e.Charactermancer_OtherProficiencySelect._getRenderedStatic({
 		...n,
 		availableProficiencyManager: t
-	}), a = typeof r == "string" ? Bn(r, Hn.UrlUtil.PAGE_TO_PROPS) : null;
-	return a ? f(n.name, a, !0) : i(n.name, [n.name], j(n.name));
+	}), a = typeof r == "string" ? Hn(r, Wn.UrlUtil.PAGE_TO_PROPS) : null;
+	return a ? f(n.name, a, !0) : i(n.name, [n.name], A(n.name));
 }
-function Wn(e, t, n) {
-	let r = n.map((n) => Un(e, t, n));
+function Kn(e, t, n) {
+	let r = n.map((n) => Gn(e, t, n));
 	return r.map((e, t) => e.$t === "value" ? {
 		...e,
 		group: n.filter((e, i) => e.prop === n[t].prop && r[i].$t === "value").map((e) => e.name)
 	} : e);
 }
 // src/rules/kernel/frame/trait-plans.ts
-var F = globalThis;
-function Gn(e, t, n, r, i) {
+var N = globalThis;
+function qn(e, t, n, r, i) {
 	let a = e._state[t];
 	return {
 		label: r,
@@ -1886,12 +1886,12 @@ function Gn(e, t, n, r, i) {
 		}
 	};
 }
-var Kn = (e) => ({
+var Jn = (e) => ({
 	propDroppable: "item",
 	source: e.source,
-	hash: F.UrlUtil.URL_TO_HASH_BUILDER[F.UrlUtil.PG_ITEMS](e)
+	hash: N.UrlUtil.URL_TO_HASH_BUILDER[N.UrlUtil.PG_ITEMS](e)
 });
-function qn(e, t, n, r, i) {
+function Yn(e, t, n, r, i) {
 	return (n.choose ?? []).map((n, a) => {
 		if (n.fromFilter) {
 			let { propState: e } = t._getPropsChooseFromFilter({
@@ -1900,10 +1900,10 @@ function qn(e, t, n, r, i) {
 			}), r = t._modalFilterItemsFvtt.getEntitiesMatchingFilterExpression({ filterExpression: n.fromFilter });
 			return {
 				count: n.count,
-				options: r.filter((e) => !i || i.has(`${e.name}|${e.source}`.toLowerCase())).map((r) => Gn(t, e, {
+				options: r.filter((e) => !i || i.has(`${e.name}|${e.source}`.toLowerCase())).map((r) => qn(t, e, {
 					prop: n.prop,
-					name: F.DataUtil.generic.getUid(r)
-				}, r.name, f(r.name, Kn(r), !0)))
+					name: N.DataUtil.generic.getUid(r)
+				}, r.name, f(r.name, Jn(r), !0)))
 			};
 		}
 		let { propState: o } = t._getPropsChooseFrom({ ixChoose: a }), s = t._getChooseFromGroupMeta(n), c = e.ComponentUiUtil.getMetaWrpMultipleChoice(t, o, {
@@ -1912,26 +1912,26 @@ function qn(e, t, n, r, i) {
 			fnDisplay: () => ""
 		});
 		r.push(c.cleanup);
-		let l = s?.valueGroupsFlat ?? n.from, u = Wn(e, t._availableProficiencyManager, l);
+		let l = s?.valueGroupsFlat ?? n.from, u = Kn(e, t._availableProficiencyManager, l);
 		return {
 			count: n.count,
 			hints: s?.valueGroups?.map((e) => e.text).filter(Boolean),
-			options: c.rowMetas.map((e, n) => Gn(t, e.propIsActive, !0, l[n]?.name ?? String(n + 1), u[n]))
+			options: c.rowMetas.map((e, n) => qn(t, e.propIsActive, !0, l[n]?.name ?? String(n + 1), u[n]))
 		};
 	});
 }
-function Jn(e, t, n, r) {
+function Xn(e, t, n, r) {
 	t._stgGroup = e.veE(document.createElement("div"));
 	let i = [];
 	return t._render_renderPtChooseAnyProficient = ({ profSet: e, propProfSet: n, propIxProps: r, fnGetValues: a }) => {
-		let o = t._getProps(n, 0)[r], s = a().map((e) => Gn(t, o, e, e));
+		let o = t._getProps(n, 0)[r], s = a().map((e) => qn(t, o, e, e));
 		i.push({
 			count: Number(e[n] || 1),
 			options: s
 		});
 	}, t._hk_ixSet_renderPts(n), r.push(() => t._lastMeta.cleanup()), i;
 }
-function Yn(e, t) {
+function Zn(e, t) {
 	t.render(e.veE(document.createElement("div")));
 	let n = t._lastChoiceMeta.children.filter((e) => e.children);
 	if (n.some((e) => !e.children.every((e) => e.isChoosable))) return null;
@@ -1951,15 +1951,15 @@ function Yn(e, t) {
 		}))
 	}));
 }
-async function Xn(e, t, n, r) {
+async function Qn(e, t, n, r) {
 	let i = {}, a = await n._subComps[0].pGetFormData();
 	await e.Charactermancer_FeatureOptionsSelect.pDoApplyProficiencyFormDataToActorUpdate(t, i, { data: { [n._propFormDatas]: [a] } });
-	let o = F.dnd5e.documents.Trait, s = Object.keys(F.CONFIG.DND5E.traits).filter((e) => F.foundry.utils.hasProperty(i, o.actorKeyPath(e))), c = t.clone(i), l = /* @__PURE__ */ new Set(), u = [];
+	let o = N.dnd5e.documents.Trait, s = Object.keys(N.CONFIG.DND5E.traits).filter((e) => N.foundry.utils.hasProperty(i, o.actorKeyPath(e))), c = t.clone(i), l = /* @__PURE__ */ new Set(), u = [];
 	for (let e of s) {
-		let n = o.actorKeyPath(e), a = F.foundry.utils.getProperty(i, n)?.custom;
+		let n = o.actorKeyPath(e), a = N.foundry.utils.getProperty(i, n)?.custom;
 		a && u.push({
 			label: String(a),
-			text: j(String(a))
+			text: A(String(a))
 		});
 		let s = await o.actorValues(t, e), d = await o.actorValues(c, e);
 		for (let [e, t] of Object.entries(d)) t === r && s[e] !== r && l.add(e);
@@ -1969,15 +1969,15 @@ async function Xn(e, t, n, r) {
 		notes: u
 	};
 }
-async function Zn(e, t, n, r, a, o, s) {
-	let c = s ? 2 : 1, l = await Xn(e, t, n, c), u = [], d = [...l.notes], p = /* @__PURE__ */ new Map();
+async function $n(e, t, n, r, a, o, s) {
+	let c = s ? 2 : 1, l = await Qn(e, t, n, c), u = [], d = [...l.notes], p = /* @__PURE__ */ new Map();
 	for (let a of r) {
 		let r = /* @__PURE__ */ new Set();
 		for (let o of a.options) {
-			let s = o.text ?? i(o.label, a.options.map((e) => e.label), j(o.label));
+			let s = o.text ?? i(o.label, a.options.map((e) => e.label), A(o.label));
 			o.select();
 			try {
-				let i = [...(await Xn(e, t, n, c)).keys].filter((e) => !l.keys.has(e));
+				let i = [...(await Qn(e, t, n, c)).keys].filter((e) => !l.keys.has(e));
 				if (i.length === 1) {
 					let e = i[0];
 					r.add(e);
@@ -1996,7 +1996,7 @@ async function Zn(e, t, n, r, a, o, s) {
 			pool: [...r].sort()
 		}) : a.options.length && d.push(...a.options.filter((e) => e.label).map((e) => ({
 			label: e.label,
-			text: e.text ?? i(e.label, a.options.map((e) => e.label), j(e.label))
+			text: e.text ?? i(e.label, a.options.map((e) => e.label), A(e.label))
 		})));
 	}
 	return {
@@ -2010,11 +2010,11 @@ async function Zn(e, t, n, r, a, o, s) {
 		withheld: d
 	};
 }
-async function Qn(e, t, n, r, i) {
+async function er(e, t, n, r, i) {
 	let a = n._subComps[0];
 	if (a instanceof e.Charactermancer_ImmResVulnSelect) {
-		let r = Yn(e, a);
-		return r ? [await Zn(e, t, n, r, 0, !1, !1)] : [];
+		let r = Zn(e, a);
+		return r ? [await $n(e, t, n, r, 0, !1, !1)] : [];
 	}
 	let o = a instanceof e.Charactermancer_ExpertiseSelect;
 	if (!o && !(a instanceof e.Charactermancer_OtherProficiencySelect)) return [];
@@ -2025,8 +2025,8 @@ async function Qn(e, t, n, r, i) {
 		a._state.ixSet = t, !o && (r.all?.length || r.choose?.some((e) => e.fromFilter)) && await a.pNotRender();
 		let l = [];
 		try {
-			let d = o ? Jn(e, a, r, l) : qn(e, a, r, l, i);
-			c.push(await Zn(e, s, n, d, t, u, o));
+			let d = o ? Xn(e, a, r, l) : Yn(e, a, r, l, i);
+			c.push(await $n(e, s, n, d, t, u, o));
 		} finally {
 			for (let e of l) e();
 		}
@@ -2034,32 +2034,32 @@ async function Qn(e, t, n, r, i) {
 	return c;
 }
 // src/rules/kernel/frame/author-text.ts
-var $n = globalThis, er = ["Renderer"], tr = 8, nr = null;
-function rr() {
+var tr = globalThis, nr = ["Renderer"], rr = 8, ir = null;
+function ar() {
 	let e = /* @__PURE__ */ new Map(), t = /* @__PURE__ */ new WeakSet(), n = (r, i) => {
 		if (typeof r == "string") {
 			let t = e.get(r) ?? [];
 			t.push(i), e.set(r, t);
-		} else if (!(!r || typeof r != "object" && typeof r != "function" || t.has(r) || i.length > tr)) {
+		} else if (!(!r || typeof r != "object" && typeof r != "function" || t.has(r) || i.length > rr)) {
 			t.add(r);
 			for (let [e, t] of Object.entries(Object.getOwnPropertyDescriptors(r))) "value" in t && e !== "prototype" && n(t.value, [...i, e]);
 		}
 	};
-	for (let e of er) n($n[e], [e]);
+	for (let e of nr) n(tr[e], [e]);
 	return e;
 }
-function ir(e) {
+function or(e) {
 	if (!e) return null;
-	nr ??= rr();
-	let t = nr.get(e);
+	ir ??= ar();
+	let t = ir.get(e);
 	return t?.length === 1 ? t[0] : null;
 }
 // src/rules/kernel/frame/build-traits.ts
-var ar = globalThis, or = "P6Tr", sr = (e) => typeof e == "string" && /^P6Tr[0-9a-f]{12}$/.test(e), cr = (...e) => or + h(e).slice(0, 12);
-function lr(e, t) {
-	return ce(`build-traits:check:${e?._id}`, () => ur(e, t));
+var sr = globalThis, cr = "P6Tr", lr = (e) => typeof e == "string" && /^P6Tr[0-9a-f]{12}$/.test(e), ur = (...e) => cr + h(e).slice(0, 12);
+function dr(e, t) {
+	return le(`build-traits:check:${e?._id}`, () => fr(e, t));
 }
-async function ur(e, t) {
+async function fr(e, t) {
 	let { available: n } = await e.unfulfilledChoices(), r = new Set(n.filter((e) => e.type === "grant").flatMap((e) => [...e.choices.asSet()])), i = /* @__PURE__ */ new Set([...r, ...e.configuration.grants ?? []]), a = n.filter((e) => e.type === "choice").map((e) => e.choices.asSet()), o = t?.chosen ?? [];
 	if (!Array.isArray(o)) return null;
 	let s = /* @__PURE__ */ new Map(), c = (e, t) => a.some((n, r) => {
@@ -2070,9 +2070,9 @@ async function ur(e, t) {
 	}), l = o.filter((e) => !i.has(e));
 	return l.length !== new Set(l).size || !l.every((e) => c(e, /* @__PURE__ */ new Set())) ? null : { chosen: [...r, ...l.sort()] };
 }
-var dr = (e) => e.type === "Trait" && !e.configuration?.grants?.length && !e.configuration?.grants?.size && !e.configuration?.choices?.length;
-async function fr(e, t, n) {
-	let r = ar.dnd5e.documents.Trait, i = Object.values(e.system?.advancement ?? {}).filter((e) => e.type === "Trait" && !dr(e) && (e.level ?? 0) === t && (!e.classRestriction || e.classRestriction === (n ? "secondary" : "primary")));
+var pr = (e) => e.type === "Trait" && !e.configuration?.grants?.length && !e.configuration?.grants?.size && !e.configuration?.choices?.length;
+async function mr(e, t, n) {
+	let r = sr.dnd5e.documents.Trait, i = Object.values(e.system?.advancement ?? {}).filter((e) => e.type === "Trait" && !pr(e) && (e.level ?? 0) === t && (!e.classRestriction || e.classRestriction === (n ? "secondary" : "primary")));
 	return Promise.all(i.map(async (e) => ({
 		id: e._id,
 		mode: e.configuration?.mode ?? "default",
@@ -2086,7 +2086,7 @@ async function fr(e, t, n) {
 		}))
 	})));
 }
-function pr(e, t) {
+function hr(e, t) {
 	let n = [...t], r = [];
 	for (let i of e) {
 		let e = n.findIndex((e) => e.count === i.count && e.pool.size === i.pool.length && i.pool.every((t) => e.pool.has(t)));
@@ -2098,8 +2098,8 @@ function pr(e, t) {
 	}
 	return r;
 }
-async function mr(e, t, n, r, i) {
-	let a = e.clone(), o = new ar.CONFIG.Item.documentClass({
+async function gr(e, t, n, r, i) {
+	let a = e.clone(), o = new sr.CONFIG.Item.documentClass({
 		...t,
 		system: {
 			...t.system,
@@ -2108,135 +2108,135 @@ async function mr(e, t, n, r, i) {
 	}, { parent: a });
 	for (let e of o.advancement.byType.Trait ?? []) {
 		if (e.configuration.mode !== "default" || e.level !== i) continue;
-		let t = r.previous?.find((t) => t.id === e.id)?.data, n = r.picks?.find((t) => t.id === e.id)?.value, a = await ur(e, t ?? n);
+		let t = r.previous?.find((t) => t.id === e.id)?.data, n = r.picks?.find((t) => t.id === e.id)?.value, a = await fr(e, t ?? n);
 		a?.chosen.length && await e.apply(i, a);
 	}
 	return a;
 }
-var hr = (t) => e(t, ir(t)), gr = (e, t, n = []) => {
-	let r = tn(e, t, n);
-	return r ? j(r) : hr(String(e._title || e._subComps[0]?.modalTitle || e._prop));
-}, _r = (e) => [...new Map(e.map((e) => [JSON.stringify(e), e])).values()];
-function vr(e, t, n, r, i = {}) {
-	return ce(`build-traits:fill:${n}:${r}`, () => yr(e, t, n, r, i));
+var _r = (t) => e(t, or(t)), P = (e, t, n = []) => {
+	let r = rn(e, t, n);
+	return r ? A(r) : _r(String(e._title || e._subComps[0]?.modalTitle || e._prop));
+}, vr = (e) => [...new Map(e.map((e) => [JSON.stringify(e), e])).values()];
+function yr(e, t, n, r, i = {}) {
+	return le(`build-traits:fill:${n}:${r}`, () => br(e, t, n, r, i));
 }
-async function yr(e, t, r, i, a) {
+async function br(e, t, r, i, a) {
 	let { replay: s, picks: c, plans: l, actor: u, scope: d, expertise: f } = a;
 	if (!t.entry) return [];
-	let p = O;
+	let p = D;
 	if (!p) return [n("当前 Plutonium 版本缺少已验证的建卡接线")];
 	let m = +(t.prop === "class"), g = t.prop === "class" ? p.Charactermancer_Class_Util.getStandardProficiencies(i ? t.entry.multiclassing?.proficienciesGained ?? {} : {
 		proficiency: t.entry.proficiency,
 		...t.entry.startingProficiencies
-	}) : structuredClone(t.entry), _ = new ar.CONFIG.Actor.documentClass({
+	}) : structuredClone(t.entry), _ = new sr.CONFIG.Actor.documentClass({
 		name: "Trait preview",
-		type: un
+		type: fn
 	}), v = [{ entity: g }], y = await p.Charactermancer_AvailableProficiencyManager.pGetInstance(), b = new p.Charactermancer_FeatureOptionsSelect({
 		actor: _,
 		optionsSet: v,
 		level: m,
 		modalFilterSpells: {},
 		availableProficiencyManager: y
-	}), x = b._subCompManagers.filter((e) => e instanceof p.CharactermancerFeatureSubCompManagerProficiencyOtherBase), ee = await fr(e, m, i), te = Ke(t.data ?? e), ne = /* @__PURE__ */ new Set(), S = [], re = {};
+	}), x = b._subCompManagers.filter((e) => e instanceof p.CharactermancerFeatureSubCompManagerProficiencyOtherBase), ee = await mr(e, m, i), te = qe(t.data ?? e), ne = /* @__PURE__ */ new Set(), re = [], ie = {};
 	try {
 		for (let y of x) try {
 			if (await y._pInitSubComp({
 				ix: 0,
 				selectedLinkedEntityInfos: v
 			}), !y._subComps[0]) continue;
-			let b = u && y._subComps[0] instanceof p.Charactermancer_ExpertiseSelect, ie = b ? await mr(u, e, {
+			let b = u && y._subComps[0] instanceof p.Charactermancer_ExpertiseSelect, ae = b ? await gr(u, e, {
 				...Object.fromEntries(Object.entries(e.system?.advancement ?? {}).filter(([e]) => !ne.has(e))),
-				...re
-			}, a, m) : u, ae = await Qn(p, _, y, ie, d);
-			if (!ae.length) {
-				S.push(gr(y, x));
+				...ie
+			}, a, m) : u, oe = await er(p, _, y, ae, d);
+			if (!oe.length) {
+				re.push(P(y, x));
 				continue;
 			}
-			let oe = ae.map(({ index: e }) => cr(r, y._prop, m, i, "author-plan", e)), se = s ?? c?.map((e) => e.id), ce = oe.findIndex((e) => se?.includes(e)), le = ce < 0 ? 0 : ce, C = ae[le];
-			if (C.extended && s && ce < 0) continue;
-			let ue = ae.map((e, t) => ({
-				id: oe[t],
-				label: e.choices.length ? o(e.choices.map((e) => n(`{0} ×${e.count}`, en(e.pool) ? j(en(e.pool)) : gr(y, x))), " + ") : en(e.grants) ? j(en(e.grants)) : gr(y, x)
-			})), de = [...new Map(C.withheld.map((e) => [e.label, e])).values()].sort((e, t) => e.label.localeCompare(t.label));
-			de.length && S.push(n("{0}（暂时无法加到人物卡：{1}）", gr(y, x), o(de.map((e) => e.text ?? hr(e.label)), "、")));
-			let fe = h(g[y._prop] || g.entryData?.[y._prop]), w = ee.filter((e) => e.mode === C.mode), pe = w.filter(({ id: e }) => te[e]?.field === y._prop && te[e]?.input === fe), me = new Set(pe.flatMap((e) => e.grants)), he = pe.flatMap((e) => e.slots), ge = me.size === C.grants.length && C.grants.every((e) => me.has(e)) && he.length === C.choices.length && pr(C.choices, he)?.length === 0, _e = cr(r, y._prop, m, i, "origin"), T = he.length > 0 && !ge && !C.withheld.length && (!s || s.includes(C.extended ? oe[le] : _e)), ve = T ? w.filter((e) => !pe.includes(e)) : w, ye = new Set(ve.flatMap((e) => e.grants)), be = ve.flatMap((e) => e.slots), xe = C.grants.filter((e) => !ye.has(e)), Se = T ? C.choices : pr(C.choices, be);
-			if (T && C.choices.some((e) => be.some((t) => e.pool.some((e) => t.pool.has(e))))) {
-				S.push(n("{0}（与资料附带的进阶重叠，已保留原进阶）", gr(y, x)));
+			let se = oe.map(({ index: e }) => ur(r, y._prop, m, i, "author-plan", e)), ce = s ?? c?.map((e) => e.id), le = se.findIndex((e) => ce?.includes(e)), ue = le < 0 ? 0 : le, S = oe[ue];
+			if (S.extended && s && le < 0) continue;
+			let de = oe.map((e, t) => ({
+				id: se[t],
+				label: e.choices.length ? o(e.choices.map((e) => n(`{0} ×${e.count}`, nn(e.pool) ? A(nn(e.pool)) : P(y, x))), " + ") : nn(e.grants) ? A(nn(e.grants)) : P(y, x)
+			})), fe = [...new Map(S.withheld.map((e) => [e.label, e])).values()].sort((e, t) => e.label.localeCompare(t.label));
+			fe.length && re.push(n("{0}（暂时无法加到人物卡：{1}）", P(y, x), o(fe.map((e) => e.text ?? _r(e.label)), "、")));
+			let pe = h(g[y._prop] || g.entryData?.[y._prop]), C = ee.filter((e) => e.mode === S.mode), me = C.filter(({ id: e }) => te[e]?.field === y._prop && te[e]?.input === pe), he = new Set(me.flatMap((e) => e.grants)), ge = me.flatMap((e) => e.slots), _e = he.size === S.grants.length && S.grants.every((e) => he.has(e)) && ge.length === S.choices.length && hr(S.choices, ge)?.length === 0, ve = ur(r, y._prop, m, i, "origin"), w = ge.length > 0 && !_e && !S.withheld.length && (!s || s.includes(S.extended ? se[ue] : ve)), ye = w ? C.filter((e) => !me.includes(e)) : C, be = new Set(ye.flatMap((e) => e.grants)), xe = ye.flatMap((e) => e.slots), Se = S.grants.filter((e) => !be.has(e)), Ce = w ? S.choices : hr(S.choices, xe);
+			if (w && S.choices.some((e) => xe.some((t) => e.pool.some((e) => t.pool.has(e))))) {
+				re.push(n("{0}（与资料附带的进阶重叠，已保留原进阶）", P(y, x)));
 				continue;
 			}
-			if (!Se) {
-				S.push(gr(y, x));
+			if (!Ce) {
+				re.push(P(y, x));
 				continue;
 			}
-			if (!xe.length && !Se.length) {
-				for (let e of pe) l?.set(e.id, {
+			if (!Se.length && !Ce.length) {
+				for (let e of me) l?.set(e.id, {
 					choices: [],
-					names: C.names
+					names: S.names
 				});
 				continue;
 			}
-			if (T) for (let e of pe) ne.add(e.id);
-			let E = C.extended ? oe[le] : T ? _e : cr(r, y._prop, m, i);
-			if (l?.set(E, {
-				choices: ue.length > 1 ? ue : [],
-				names: C.names
-			}), re[E] = {
-				_id: E,
+			if (w) for (let e of me) ne.add(e.id);
+			let T = S.extended ? se[ue] : w ? ve : ur(r, y._prop, m, i);
+			if (l?.set(T, {
+				choices: de.length > 1 ? de : [],
+				names: S.names
+			}), ie[T] = {
+				_id: T,
 				type: "Trait",
 				level: m,
 				...t.prop === "class" ? { classRestriction: i ? "secondary" : "primary" } : {},
-				...T && C.hints.length ? { hint: C.hints.join("\n") } : {},
+				...w && S.hints.length ? { hint: S.hints.join("\n") } : {},
 				configuration: {
-					mode: C.mode,
-					grants: xe,
-					choices: Se,
+					mode: S.mode,
+					grants: Se,
+					choices: Ce,
 					allowReplacements: !1
 				},
 				value: {}
 			}, b && f) {
-				let t = new ar.CONFIG.Item.documentClass({
+				let t = new sr.CONFIG.Item.documentClass({
 					...e,
 					system: {
 						...e.system,
-						advancement: { [E]: re[E] }
+						advancement: { [T]: ie[T] }
 					}
-				}, { parent: ie });
-				f.set(E, t.advancement.byId[E]);
+				}, { parent: ae });
+				f.set(T, t.advancement.byId[T]);
 			}
 		} catch (e) {
-			console.warn("[trpg-assistant] 建卡进阶暂无法处理", r, y._prop, e), S.push(gr(y, x));
+			console.warn("[trpg-assistant] 建卡进阶暂无法处理", r, y._prop, e), re.push(P(y, x));
 		}
 	} finally {
 		b.unregisterSourceTracking();
 	}
 	if (e.system) {
-		let t = Object.fromEntries(Object.entries(e.system.advancement ?? {}).filter(([e, t]) => !ne.has(e) && !dr(t)));
+		let t = Object.fromEntries(Object.entries(e.system.advancement ?? {}).filter(([e, t]) => !ne.has(e) && !pr(t)));
 		e.system.advancement = {
 			...t,
-			...re
+			...ie
 		};
 	}
-	return _r(S);
+	return vr(re);
 }
 // src/rules/kernel/frame/import-grants.ts
-var br = "tavern-trpg", xr = (e) => O.UtilDocumentItem.getNameAsIdentifier(e), Sr = (e) => e.flags?.[br]?.grants ?? [];
-async function Cr(e, t, n, r, i) {
+var xr = "tavern-trpg", Sr = (e) => D.UtilDocumentItem.getNameAsIdentifier(e), Cr = (e) => e.flags?.[xr]?.grants ?? [];
+async function wr(e, t, n, r, i) {
 	let a = r.filter((t) => {
 		let n = e.items.get(t)?.type;
 		return n && n !== "class" && n !== "subclass";
 	});
-	a.length && n.length && await e.update({ [`flags.${br}.grants`]: [...Sr(e), {
+	a.length && n.length && await e.update({ [`flags.${xr}.grants`]: [...Cr(e), {
 		cls: t,
 		levels: [...n].sort((e, t) => e - t),
 		items: a,
 		...i ? { sub: i } : {}
 	}] });
 }
-async function wr(e, t, n, r = !1, i = Infinity, a) {
-	let o = Sr(e), s = o.filter((e) => e.cls === t && (a === void 0 || e.sub === a) && Math.min(...e.levels) > n && Math.max(...e.levels) <= i);
+async function F(e, t, n, r = !1, i = Infinity, a) {
+	let o = Cr(e), s = o.filter((e) => e.cls === t && (a === void 0 || e.sub === a) && Math.min(...e.levels) > n && Math.max(...e.levels) <= i);
 	if (!s.length) return [];
 	let c = [...new Set(s.flatMap((e) => e.items))].filter((t) => e.items.get(t));
-	return r || (c.length && await e.deleteEmbeddedDocuments("Item", c), await e.update({ [`flags.${br}.grants`]: o.filter((e) => !s.includes(e)) })), c;
+	return r || (c.length && await e.deleteEmbeddedDocuments("Item", c), await e.update({ [`flags.${xr}.grants`]: o.filter((e) => !s.includes(e)) })), c;
 }
 // src/rules/kernel/frame/commands-level.ts
 var I = globalThis;
@@ -2279,7 +2279,7 @@ function Dr(e) {
 		"ownership",
 		"_stats"
 	]) delete t[e];
-	return t.system && "container" in t.system && (t.system.container = null), qe(t), t;
+	return t.system && "container" in t.system && (t.system.container = null), Je(t), t;
 }
 function Or(e) {
 	let t = e?.toObject ? e.toObject() : structuredClone(e);
@@ -2297,7 +2297,7 @@ async function jr(e, t, { strict: n = !1, picks: r, blank: i = !1, expertise: a 
 	for (let o of e.steps) {
 		if (o.automatic || !o.flow) continue;
 		let e = o.flow.advancement, s = t?.find((t) => t.id === e.id && t.level === o.flow.level), c = r?.find((t) => t.id === e.id && (t.level ?? null) === (o.flow.level ?? null));
-		if (sr(e.id)) {
+		if (lr(e.id)) {
 			if (s?.error || n && !s) return {
 				finished: !1,
 				step: {
@@ -2305,7 +2305,7 @@ async function jr(e, t, { strict: n = !1, picks: r, blank: i = !1, expertise: a 
 					error: s?.error
 				}
 			};
-			let t = await lr(a?.get(e.id) ?? e, s?.data ?? c?.value);
+			let t = await dr(a?.get(e.id) ?? e, s?.data ?? c?.value);
 			if (!t) return {
 				finished: !1,
 				step: {
@@ -2329,7 +2329,7 @@ async function jr(e, t, { strict: n = !1, picks: r, blank: i = !1, expertise: a 
 		}
 		if (await o.flow.getAutomaticApplicationValue() !== !1) continue;
 		if (c) {
-			let t = c.value?.type === "asi" ? cn(e, c.value) : c.value;
+			let t = c.value?.type === "asi" ? un(e, c.value) : c.value;
 			if (!t) return {
 				finished: !1,
 				step: {
@@ -2344,7 +2344,7 @@ async function jr(e, t, { strict: n = !1, picks: r, blank: i = !1, expertise: a 
 			finished: !1,
 			step: Mr(o)
 		};
-		let l = (i ? await mn(o.flow) : void 0) ?? await hn(o.flow);
+		let l = (i ? await gn(o.flow) : void 0) ?? await _n(o.flow);
 		l !== void 0 && (o.flow.getAutomaticApplicationValue = async () => l);
 	}
 	let o = new Promise((t) => {
@@ -2357,7 +2357,7 @@ async function jr(e, t, { strict: n = !1, picks: r, blank: i = !1, expertise: a 
 	});
 	await e.render();
 	let s = await o;
-	return s && await ie(), s ? { finished: !0 } : {
+	return s && await ae(), s ? { finished: !0 } : {
 		finished: !1,
 		step: Mr(e.step)
 	};
@@ -2409,17 +2409,17 @@ function Pr(e) {
 	return Object.fromEntries(Object.entries(e.system?.abilities ?? {}).map(([e, t]) => [e, t.value]));
 }
 async function Fr(e, t, n, r = {}, { strict: i = !1, seed: a, id: o, picks: s, blank: c = !1, traitScope: l, onManager: u } = {}) {
-	a !== void 0 && w(a);
+	a !== void 0 && C(a);
 	let d = await I.CONFIG.Actor.documentClass.create({
 		...o ? { _id: o } : {},
 		name: e,
-		type: un,
+		type: fn,
 		system: { details: { level: 1 } }
 	}, { keepId: !!o }), f = l ? new Set(l) : void 0, p = Pr(d), m = [];
 	for (let e of t) {
 		let t = Dr(e?.data ?? e);
 		I.CONFIG.Item.dataModels[t.type]?.resetData?.(t.system);
-		let n = e?.refKey ?? kr(t), a = n ? r[n] : void 0, o = n && (!i || a?.some((e) => sr(e.id))), l = /* @__PURE__ */ new Map(), h = /* @__PURE__ */ new Map(), g = n ? s?.[n] : void 0, _ = o ? await vr(t, e, n, d.items.some((e) => e.type === "class"), {
+		let n = e?.refKey ?? kr(t), a = n ? r[n] : void 0, o = n && (!i || a?.some((e) => lr(e.id))), l = /* @__PURE__ */ new Map(), h = /* @__PURE__ */ new Map(), g = n ? s?.[n] : void 0, _ = o ? await yr(t, e, n, d.items.some((e) => e.type === "class"), {
 			actor: d,
 			plans: l,
 			scope: f,
@@ -2432,7 +2432,7 @@ async function Fr(e, t, n, r = {}, { strict: i = !1, seed: a, id: o, picks: s, b
 			refKey: n,
 			titles: _
 		});
-		let v = [...a ?? [], ...n ? s?.[n] ?? [] : []].find((e) => sr(e.id) && !(e.id in (t.system?.advancement ?? {})));
+		let v = [...a ?? [], ...n ? s?.[n] ?? [] : []].find((e) => lr(e.id) && !(e.id in (t.system?.advancement ?? {})));
 		if (v) return {
 			pending: !0,
 			step: {
@@ -2489,7 +2489,7 @@ function Ir(e, t) {
 			let e = t(n), s = e.items.get(r);
 			if (!s) throw Error(`人物身上没有这件职业（${r}）`);
 			let c = String(s.system?.identifier ?? ""), l = Number(s.system?.levels ?? 0) + i, u = Er(e, r, i, { automaticApplication: !0 }), d = await jr(u, a);
-			return d.finished ? (i < 0 && c && await wr(e, c, l, !1, o ?? Infinity), L(e)) : {
+			return d.finished ? (i < 0 && c && await F(e, c, l, !1, o ?? Infinity), L(e)) : {
 				kernelStatus: "pending",
 				reason: u.step ? "awaiting-choice" : "advancement-manager-not-complete",
 				step: d.step
@@ -2497,7 +2497,7 @@ function Ir(e, t) {
 		}, [n]),
 		captureChoices: (n) => e([], async () => {
 			let e = t(n).clone(), r = {};
-			for (let t of ct(e)) {
+			for (let t of lt(e)) {
 				let e = t.item.advancement.byId[t.adv.id];
 				try {
 					let n = await e.reverse(t.level);
@@ -2531,7 +2531,7 @@ function Ir(e, t) {
 				...e.id ? { _id: e.id } : {}
 			})), { keepId: !0 }), r = [];
 			for (let i = 0; i < n.length; i++) {
-				let a = await wt(n[i], t[i].off, t[i].state);
+				let a = await Tt(n[i], t[i].off, t[i].state);
 				if (a.problems.length) return await e.deleteDocuments(n.map((e) => e.id)), {
 					kernelStatus: "error",
 					problems: a.problems
@@ -2548,17 +2548,17 @@ function Ir(e, t) {
 			return r;
 		}),
 		buildCharacter: (t) => e([], async () => {
-			let e = t.seed ?? fe(), n = [];
+			let e = t.seed ?? pe(), n = [];
 			for (let e of t.items) n.push({
 				...e,
-				data: e.data ?? await k(e.prop, e.entry)
+				data: e.data ?? await O(e.prop, e.entry)
 			});
 			let r = [];
 			for (let e of t.equipment ?? []) r.push({
-				data: e.data ?? await k(e.prop, e.entry),
+				data: e.data ?? await O(e.prop, e.entry),
 				refKey: e.refKey
 			});
-			let i = t.starting ? await Fn(t.items.filter((e) => e.entry?.startingEquipment), t.starting, t.startingExcluded) : null, a = await Fr(t.name, n, [...r, ...i?.equipment ?? []], t.choices ?? {}, {
+			let i = t.starting ? await Ln(t.items.filter((e) => e.entry?.startingEquipment), t.starting, t.startingExcluded) : null, a = await Fr(t.name, n, [...r, ...i?.equipment ?? []], t.choices ?? {}, {
 				strict: !1,
 				seed: e,
 				picks: t.picks,
@@ -2583,7 +2583,7 @@ function Ir(e, t) {
 		buildSteps: (t) => e([], async () => {
 			let e = I.CONFIG.Actor.documentClass, n = new e({
 				name: "Build preview",
-				type: un,
+				type: fn,
 				system: { details: { level: 1 } }
 			}), r = await Nr(Tr().forNewItem(n, t));
 			return {
@@ -2591,21 +2591,21 @@ function Ir(e, t) {
 				steps: r
 			};
 		}),
-		importForBuild: (t, n) => e([], async () => k(t, n)),
-		importerProps: nt,
-		importerMeta: rt,
-		actorTypes: (t, n) => e([], async () => dn(t, n)),
+		importForBuild: (t, n) => e([], async () => O(t, n)),
+		importerProps: rt,
+		importerMeta: it,
+		actorTypes: (t, n) => e([], async () => pn(t, n)),
 		rebuildCharacter: (t) => e([], async () => {
 			let e = t.seed?.trim() || t.name;
-			w(e);
+			C(e);
 			let n = [];
 			for (let e of t.items) n.push({
 				...e,
-				data: e.data ?? await k(e.prop, e.entry)
+				data: e.data ?? await O(e.prop, e.entry)
 			});
 			let r = [];
 			for (let e of t.equipment) r.push({
-				data: e.data ?? await k(e.prop, e.entry),
+				data: e.data ?? await O(e.prop, e.entry),
 				refKey: e.refKey,
 				itemId: e.itemId
 			});
@@ -2620,8 +2620,8 @@ function Ir(e, t) {
 				step: i.step,
 				built: i.built
 			};
-			[...i.actor.items].filter((e) => e.type === "class").length > 1 && await fn(i.actor, t.choices, [...t.items, ...t.equipment]);
-			let a = i.actor.toObject(), o = await wt(i.actor, t.off, t.state);
+			[...i.actor.items].filter((e) => e.type === "class").length > 1 && await mn(i.actor, t.choices, [...t.items, ...t.equipment]);
+			let a = i.actor.toObject(), o = await Tt(i.actor, t.off, t.state);
 			return o.problems.length ? (await i.actor.delete(), {
 				kernelStatus: "error",
 				problems: o.problems
@@ -2660,7 +2660,7 @@ function Br(e, t) {
 			if (!i?._onDropSingleItem) throw Error(`人物 ${n} 没有官方人物表单实例`);
 			let a = [];
 			for (let t of r) {
-				let n = Or(Dr(t.data ? structuredClone(t.data) : await k(t.prop, t.entry))), r = new Set(e.items.map((e) => e.id)), o = Tr().forNewItem(e, n, { automaticApplication: !0 });
+				let n = Or(Dr(t.data ? structuredClone(t.data) : await O(t.prop, t.entry))), r = new Set(e.items.map((e) => e.id)), o = Tr().forNewItem(e, n, { automaticApplication: !0 });
 				if (o.steps.length) {
 					let e = await jr(o, t.choices, { strict: !1 });
 					if (!e.finished) return {
@@ -2691,7 +2691,7 @@ function Br(e, t) {
 				reason: "remove-step-not-complete",
 				step: l,
 				pending: { step: l }
-			} : (a === "class" && o ? await wr(e, o, 0) : a === "subclass" && s && await wr(e, s, 0, !1, Infinity, c), {
+			} : (a === "class" && o ? await F(e, o, 0) : a === "subclass" && s && await F(e, s, 0, !1, Infinity, c), {
 				...L(e),
 				removed: r
 			});
@@ -2711,7 +2711,7 @@ function Ur(e) {
 	return { createActorsBatch: (t) => e([], async () => {
 		let e = [];
 		for (let n of t) {
-			let t = n.data ?? await k(n.prop, n.entry);
+			let t = n.data ?? await O(n.prop, n.entry);
 			e.push(Hr(t, n.name));
 		}
 		return (await Vr.CONFIG.Actor.documentClass.createDocuments(e)).map((e) => ({
@@ -2762,7 +2762,7 @@ function Yr(e, t, n, r, i, a) {
 		i.extras.push({
 			id: `${t.refKey}|subclass|${r}`,
 			kind: "subclass",
-			title: o.subclassTitle ? c(String(o.subclassTitle)) : j(R.game.i18n.localize("DND5E.ADVANCEMENT.Subclass.Title")),
+			title: o.subclassTitle ? c(String(o.subclassTitle)) : A(R.game.i18n.localize("DND5E.ADVANCEMENT.Subclass.Title")),
 			count: 1,
 			candidates: s.map(({ key: e }) => ({ key: e }))
 		});
@@ -2859,8 +2859,8 @@ function Qr(e, t, n, r) {
 	});
 }
 async function $r(e, t, n, r) {
-	if (!O) throw Error("此版本 Plutonium 缺少建卡选择入口");
-	let i = O, a = t.feat ?? [], o = new Map(Object.values(t).flat().map((e) => [e.key, e])), s, c = () => s ??= i.Charactermancer_AdditionalFeatsSelect._pGetUserInput_pGetModalFilterFeats({ allData: { feat: a.map(({ entry: { prerequisite: e, ...t } }) => t) } }), l = [];
+	if (!D) throw Error("此版本 Plutonium 缺少建卡选择入口");
+	let i = D, a = t.feat ?? [], o = new Map(Object.values(t).flat().map((e) => [e.key, e])), s, c = () => s ??= i.Charactermancer_AdditionalFeatsSelect._pGetUserInput_pGetModalFilterFeats({ allData: { feat: a.map(({ entry: { prerequisite: e, ...t } }) => t) } }), l = [];
 	for (let s of e) {
 		let e = {
 			refKey: s.refKey,
@@ -2875,11 +2875,11 @@ async function $r(e, t, n, r) {
 }
 // src/rules/kernel/frame/advancement-title.ts
 function ei(e) {
-	let t = (e?.constructor?.typeName ?? e?.type) === "Trait" ? nn(e) : null, n = e?._source?.name || e?._source?.title, r = e?.name ?? e?.title;
-	return t ? j(t) : n ? c(String(n), zt(String(n))) : r ? j(String(r)) : null;
+	let t = (e?.constructor?.typeName ?? e?.type) === "Trait" ? an(e) : null, n = e?._source?.name || e?._source?.title, r = e?.name ?? e?.title;
+	return t ? A(t) : n ? c(String(n), Bt(String(n))) : r ? A(String(r)) : null;
 }
 // src/rules/kernel/frame/commands-options.ts
-var ti = (e, t = []) => Object.entries(e ?? {}).flatMap(([e, n]) => n?.children ? ti(n.children, [...t, j(String(n.label ?? e))]) : [{
+var ti = (e, t = []) => Object.entries(e ?? {}).flatMap(([e, n]) => n?.children ? ti(n.children, [...t, A(String(n.label ?? e))]) : [{
 	value: e,
 	label: String(n?.label ?? e),
 	path: t
@@ -2895,8 +2895,8 @@ var ti = (e, t = []) => Object.entries(e ?? {}).flatMap(([e, n]) => n?.children 
 		}
 		let o = i[0]?.value ?? [...a.values()][0]?.options[0]?.value, s = n.get(e.id), c = s?.choices.length ? s.choices : void 0;
 		if (!a.size && !c) return null;
-		let l = [...a.values()], u = await Vn([...i, ...l.flatMap((e) => e.options)].map((e) => e.value)), d = (e) => {
-			let t = s?.names.get(e.value) ?? (u[e.value] ? f(e.label, u[e.value], !0) : j(e.label)), n = t.$t === "name" ? t.ids : [];
+		let l = [...a.values()], u = await Un([...i, ...l.flatMap((e) => e.options)].map((e) => e.value)), d = (e) => {
+			let t = s?.names.get(e.value) ?? (u[e.value] ? f(e.label, u[e.value], !0) : A(e.label)), n = t.$t === "name" ? t.ids : [];
 			return {
 				...e,
 				label: t,
@@ -2914,7 +2914,7 @@ var ti = (e, t = []) => Object.entries(e ?? {}).flatMap(([e, n]) => n?.children 
 			...c ? { plans: c } : {}
 		};
 	},
-	AbilityScoreImprovement: async (e, t) => sn(e, t)
+	AbilityScoreImprovement: async (e, t) => ln(e, t)
 }, ri = /* @__PURE__ */ new Set([
 	"HitPoints",
 	"ScaleValue",
@@ -2929,7 +2929,7 @@ async function ii(t, n = [], r, i) {
 		if (!t) continue;
 		let c = t.constructor?.typeName ?? t.type, l = await s.flow.getAutomaticApplicationValue?.() !== !1, u = null, d = !1, f = n.find((e) => e.id === t.id && (e.level ?? null) === (s.flow.level ?? null))?.value;
 		ni[c] ? u = await ni[c](i.get(t.id) ?? t, f, r) : !l && !ri.has(c) && (d = !0);
-		let p = ei(t), m = c === "Trait" && t.hint ? o(String(t.hint).split("\n").map((t) => e(t, ir(t))), "\n") : void 0;
+		let p = ei(t), m = c === "Trait" && t.hint ? o(String(t.hint).split("\n").map((t) => e(t, or(t))), "\n") : void 0;
 		a.push({
 			id: t.id,
 			level: s.flow.level ?? null,
@@ -2948,7 +2948,7 @@ function ai(e) {
 		let e = [];
 		for (let n of t.items) e.push({
 			...n,
-			data: n.data ?? await k(n.prop, n.entry)
+			data: n.data ?? await O(n.prop, n.entry)
 		});
 		let n = [], r = await Fr("选项预览", e, [], t.choices ?? {}, {
 			strict: !1,
@@ -2977,7 +2977,7 @@ function ai(e) {
 					initial: r.initial,
 					auto: Pr(i),
 					cap: globalThis.CONFIG?.DND5E?.maxAbilityScore ?? null,
-					labels: Object.fromEntries(Object.entries(Yt("abilities")).map(([e, t]) => [e, j(t)]))
+					labels: Object.fromEntries(Object.entries(Zt("abilities")).map(([e, t]) => [e, A(t)]))
 				}
 			};
 		} finally {
@@ -3017,7 +3017,7 @@ function pi(e) {
 	return (n.byText.get(e) ?? []).filter((e) => t.has(e));
 }
 function z(e, t) {
-	return Vt([.../* @__PURE__ */ new Set([...t && oi.game.i18n.has(t) ? [t] : [], ...pi(e)])], e);
+	return Ht([.../* @__PURE__ */ new Set([...t && oi.game.i18n.has(t) ? [t] : [], ...pi(e)])], e);
 }
 function mi(e, t) {
 	let n = {};
@@ -3042,7 +3042,7 @@ function vi(e, t, n) {
 		});
 		else if (e && typeof e == "object") {
 			if (l.length && typeof e.name == "string") {
-				let a = String(_i.Renderer.stripTags(e.name)), s = a.replace(/\s*\([^()]*\)\s*$/, "").replace(/\s*[.?!]$/, ""), c = O?.UtilEntityBackgroundFeature?._getEntityAliases_name_noFeature?.({ name: a }) ?? null;
+				let a = String(_i.Renderer.stripTags(e.name)), s = a.replace(/\s*\([^()]*\)\s*$/, "").replace(/\s*[.?!]$/, ""), c = D?.UtilEntityBackgroundFeature?._getEntityAliases_name_noFeature?.({ name: a }) ?? null;
 				t.startsWith(`${o(a)}_`) ? r.push({
 					entry: n,
 					path: [...l, "name"]
@@ -3071,13 +3071,13 @@ function B(e, n) {
 			name: a(String(e.name ?? "")),
 			author: n
 		} : {
-			name: s ? c(e.name, t(e.name, n, z(String(e.name ?? ""), null) ?? Kt(String(e.name ?? "")))) : f(e.name, n),
+			name: s ? c(e.name, t(e.name, n, z(String(e.name ?? ""), null) ?? qt(String(e.name ?? "")))) : f(e.name, n),
 			author: n
 		};
 	}
 	if (l) return { name: a(String(e.name ?? "")) };
 	let u = typeof o?.hash == "string" ? vi(n, o.hash, String(e.name ?? "")) : null;
-	return u ? { name: c(e.name, void 0, u) } : { name: z(String(e.name ?? ""), null) ?? c(e.name, Kt(String(e.name ?? ""))) };
+	return u ? { name: c(e.name, void 0, u) } : { name: z(String(e.name ?? ""), null) ?? c(e.name, qt(String(e.name ?? ""))) };
 }
 // src/rules/kernel/frame/action-list.ts
 var yi = globalThis, bi = [
@@ -3130,7 +3130,7 @@ function ki(e) {
 	}
 	let n = (e) => {
 		let t = yi.CONFIG.DND5E.activityActivationTypes?.[e]?.label;
-		return j(t ? yi.game.i18n.localize(t) : e === "other" ? "Other" : e);
+		return A(t ? yi.game.i18n.localize(t) : e === "other" ? "Other" : e);
 	};
 	return [...t.entries()].filter(([, e]) => e.length).map(([e, t]) => ({
 		id: e,
@@ -3163,7 +3163,7 @@ function Pi(e) {
 	let t = [e?.classFeatures ?? []].flat(2).filter((e) => e?.gainSubclassFeature).map((e) => Number(e.level ?? (e.classFeature ? Ai.DataUtil.class.unpackUidClassFeature(String(e.classFeature))?.level : NaN))).filter((e) => Number.isFinite(e));
 	return t.length ? Math.min(...t) : null;
 }
-var Fi = (e, t) => O.Charactermancer_Class_Util.getExistingClassItems(e, t)?.[0] ?? null, Ii = (e, t) => e.items.find((e) => e.type === "subclass" && e.system?.classIdentifier === t.system?.identifier) ?? null, Li = (e) => e.items.filter((e) => e.type === "class").reduce((e, t) => e + Number(t.system?.levels ?? 0), 0);
+var Fi = (e, t) => D.Charactermancer_Class_Util.getExistingClassItems(e, t)?.[0] ?? null, Ii = (e, t) => e.items.find((e) => e.type === "subclass" && e.system?.classIdentifier === t.system?.identifier) ?? null, Li = (e) => e.items.filter((e) => e.type === "class").reduce((e, t) => e + Number(t.system?.levels ?? 0), 0);
 async function Ri(e, t) {
 	if (t.prop === "subclass") {
 		let n = await Mi({
@@ -3193,7 +3193,7 @@ async function Ri(e, t) {
 }
 async function zi(e, t, n, r, i) {
 	if (!n.levels?.length && !n.subclass) return null;
-	let a = O;
+	let a = D;
 	if (t.prop === "subclass") {
 		let o = await Ni(t.entry), s = await Mi({
 			name: o.className,
@@ -3218,7 +3218,7 @@ async function zi(e, t, n, r, i) {
 		if (r.errors?.length) throw Error(r.errors.join("；"));
 		if (o = r.cls, c = r.sc ?? null, l = r.filterValues, n.fresh) {
 			let t = Ii(e, s);
-			await wr(e, String(s.system?.identifier ?? ""), 0);
+			await F(e, String(s.system?.identifier ?? ""), 0);
 			for (let n of [s.id, t?.id].filter(Boolean)) if (e.items.get(n) && await zr(e, n)) throw Error("官方拿掉这个职业的步骤没走完，不能重选第 1 级");
 			s = null;
 		}
@@ -3299,7 +3299,7 @@ async function Ui(e) {
 		...Object.keys(e.system.tools ?? {}).filter((e) => t.tools?.[e])
 	]);
 	if (!r.size) return [];
-	let i = await Me(), a = [];
+	let i = await Ne(), a = [];
 	for (let e of r) {
 		let r = String(n.getBaseItem(t.weaponIds?.[e] ?? t.armorIds?.[e] ?? t.shieldIds?.[e] ?? t.tools?.[e]?.id ?? e, { indexOnly: !0 })?.name ?? ""), o = i.get(e);
 		r && /[A-Za-z]/.test(r) && o && a.push({
@@ -3326,7 +3326,7 @@ function Wi(e, t) {
 function Gi(e, t, n, r) {
 	if (typeof e == "string") {
 		if (e.includes(".") && !/\s/.test(e) || /^[A-Z][A-Za-z]{2,}$/.test(e)) {
-			let t = Bt(e);
+			let t = Vt(e);
 			if (t) return t;
 		}
 		return t.has(e) && !n.has(e) && /\p{L}/u.test(e) ? z(e, null) ?? c(e) : Wi(e, r) ?? e;
@@ -3369,7 +3369,7 @@ async function Ji(e, t) {
 // src/rules/kernel/frame/sheet-traits.ts
 var Yi = (e) => typeof e == "number" && Number.isFinite(e) ? e : Number(e) || 0, Xi = (e) => e.constructor?.typeName ?? e.type;
 function Zi(e) {
-	let t = e.system, n = e._source?.system ?? {}, r = e.type === "character" && t.details?.race && typeof t.details.race == "object" ? t.details.race : null, i = r ? ot(r) : null, a = r ? Object.values(r.advancement?.byId ?? {}).find((e) => Xi(e) === "Size") : null, o = (e, t, n, r) => Object.keys(e ?? {}).map((a) => {
+	let t = e.system, n = e._source?.system ?? {}, r = e.type === "character" && t.details?.race && typeof t.details.race == "object" ? t.details.race : null, i = r ? st(r) : null, a = r ? Object.values(r.advancement?.byId ?? {}).find((e) => Xi(e) === "Size") : null, o = (e, t, n, r) => Object.keys(e ?? {}).map((a) => {
 		let o = Yi(n?.[a]);
 		return {
 			key: a,
@@ -3394,7 +3394,7 @@ function Zi(e) {
 				ref: i,
 				advancement: a.id
 			} : null,
-			codes: { ...O?.VET_SIZE_TO_ABV ?? {} }
+			codes: { ...D?.VET_SIZE_TO_ABV ?? {} }
 		},
 		type: {
 			value: String(s.value ?? ""),
@@ -3423,7 +3423,7 @@ function Zi(e) {
 // src/rules/kernel/frame/sheet-levels.ts
 var Qi = globalThis;
 function $i(t) {
-	return typeof t != "string" || !t.trim() ? null : Bt(t) ?? z(t, null) ?? e(t, null);
+	return typeof t != "string" || !t.trim() ? null : Vt(t) ?? z(t, null) ?? e(t, null);
 }
 function ea(e) {
 	let t = Qi.dnd5e?.documents?.Trait, n = typeof t?.keyLabel == "function" ? t.keyLabel(e) : null;
@@ -3459,10 +3459,10 @@ async function ra(e, t) {
 	};
 }
 async function ia(e) {
-	let t = Number(e.system?.details?.level ?? 1), n = ct(e, !0).map((e) => ({
+	let t = Number(e.system?.details?.level ?? 1), n = lt(e, !0).map((e) => ({
 		r: e,
-		parts: _t(e.adv, e.level)
-	})), r = await Vn(n.flatMap((e) => e.parts.keys)), i = (e) => {
+		parts: vt(e.adv, e.level)
+	})), r = await Un(n.flatMap((e) => e.parts.keys)), i = (e) => {
 		let t = ea(e), n = r[e] ?? [];
 		return n.length ? {
 			key: e,
@@ -3575,7 +3575,7 @@ function ma(t, n, r) {
 				system: G(t.system),
 				statuses: [...t.statuses ?? []],
 				items: [...t.items].map((e) => ({
-					...we(e),
+					...Te(e),
 					img: e.img,
 					sort: e.sort,
 					flags: W(e.flags ?? {}),
@@ -3683,7 +3683,7 @@ function ma(t, n, r) {
 			}), o = i.system.level, s = i.system.creatures.length, [c, l, u] = (U.CONFIG.DND5E.ENCOUNTER_DIFFICULTY[o] ?? []).map((e) => e * s), d = await a.system.getDifficulty(i);
 			return {
 				rating: d,
-				label: d ? Bt(`DND5E.ENCOUNTER.Difficulty.${d}`) : null,
+				label: d ? Vt(`DND5E.ENCOUNTER.Difficulty.${d}`) : null,
 				xp: await a.system.getXPValue(),
 				partyLevel: o,
 				partySize: s,
@@ -3735,7 +3735,7 @@ function ma(t, n, r) {
 			for (let t = o.length; t > 0; t--) {
 				let n = o.slice(0, t).join("."), r = (n.startsWith("system.") ? a.system?.schema?.getField(n.slice(7)) : a.schema?.getField(n))?.label;
 				if (typeof r == "string" && r) return {
-					field: Bt(r) ?? z(r, null) ?? e(r, null),
+					field: Vt(r) ?? z(r, null) ?? e(r, null),
 					...i[1] ? { item: B(a, []).name } : {}
 				};
 			}
@@ -3760,7 +3760,7 @@ function ha(e, t) {
 				kernelStatus: "pending",
 				reason: "advancement-manager-not-complete"
 			};
-			i < 0 && u && await wr(e, u, d);
+			i < 0 && u && await F(e, u, d);
 			let f = new Set([...e.items].map((e) => e.id));
 			return {
 				removed: o.filter((e) => !f.has(e.id)),
@@ -3782,7 +3782,7 @@ function ha(e, t) {
 				type: e.type,
 				name: B(e, i).name,
 				system: e.system
-			})), l = Number(e.system.attributes?.hp?.max ?? 0), u = Number(e.system.details?.level ?? 0), d = String(a.system?.identifier ?? ""), f = String(a.system?.classIdentifier ?? ""), p = s === "class" && d ? await wr(e, d, 0, !0) : s === "subclass" && f ? await wr(e, f, 0, !0, Infinity, String(a.system?.identifier ?? "")) : [], m = await zr(e, r);
+			})), l = Number(e.system.attributes?.hp?.max ?? 0), u = Number(e.system.details?.level ?? 0), d = String(a.system?.identifier ?? ""), f = String(a.system?.classIdentifier ?? ""), p = s === "class" && d ? await F(e, d, 0, !0) : s === "subclass" && f ? await F(e, f, 0, !0, Infinity, String(a.system?.identifier ?? "")) : [], m = await zr(e, r);
 			if (m) return {
 				kernelStatus: "pending",
 				reason: "remove-step-not-complete",
@@ -3824,7 +3824,7 @@ function ha(e, t) {
 // src/rules/kernel/frame/commands-fields.ts
 var K = globalThis;
 function q(t) {
-	return typeof t != "string" || !t.trim() ? null : Bt(t) || (z(t, null) ?? e(t, null));
+	return typeof t != "string" || !t.trim() ? null : Vt(t) || (z(t, null) ?? e(t, null));
 }
 var ga = [
 	{
@@ -3996,7 +3996,7 @@ function Ca(e, t) {
 				"weapon",
 				"armor",
 				"tool"
-			].includes(t) ? await Me() : /* @__PURE__ */ new Map(), r = (e) => e.split(":").pop() ?? e, i = [], a = (e, t) => {
+			].includes(t) ? await Ne() : /* @__PURE__ */ new Map(), r = (e) => e.split(":").pop() ?? e, i = [], a = (e, t) => {
 				for (let [o, s] of Object.entries(e ?? {})) {
 					if (s?.wildcard) continue;
 					let e = String(s.label ?? o), c = n.get(r(o));
@@ -4035,27 +4035,27 @@ function Ca(e, t) {
 // src/rules/kernel/frame/author-ask-forms.ts
 var wa = globalThis;
 async function Ta(e, t) {
-	let n = O, r = [];
+	let n = D, r = [];
 	if (e instanceof n.Charactermancer_ImmResVulnSelect) return {
-		slots: Yn(n, e) ?? [],
+		slots: Zn(n, e) ?? [],
 		cleanup: r
 	};
 	let i = (e._available ?? [])[t];
 	return e._state.ixSet = t, e instanceof n.Charactermancer_ExpertiseSelect ? {
-		slots: Jn(n, e, i, r),
+		slots: Xn(n, e, i, r),
 		cleanup: r
 	} : ((i?.all?.length || i?.choose?.some((e) => e.fromFilter)) && await e.pNotRender(), {
-		slots: qn(n, e, i ?? {}, r),
+		slots: Yn(n, e, i ?? {}, r),
 		cleanup: r
 	});
 }
 var Ea = (e) => ({
-	title: e.hints?.length ? M(e.hints.join(" ")) : null,
+	title: e.hints?.length ? j(e.hints.join(" ")) : null,
 	count: e.count,
-	options: e.options.map((t) => ({ label: t.text ?? i(t.label, e.options.map((e) => e.label), j(t.label)) }))
+	options: e.options.map((t) => ({ label: t.text ?? i(t.label, e.options.map((e) => e.label), A(t.label)) }))
 }), Da = {
 	async read({ comp: e, opts: t }, r) {
-		let i = O.Charactermancer_ImmResVulnSelect && e instanceof O.Charactermancer_ImmResVulnSelect ? 1 : Math.max(1, (e._available ?? []).length), o = [];
+		let i = D.Charactermancer_ImmResVulnSelect && e instanceof D.Charactermancer_ImmResVulnSelect ? 1 : Math.max(1, (e._available ?? []).length), o = [];
 		for (let t = 0; t < i; t++) {
 			let { slots: r, cleanup: s } = await Ta(e, t);
 			try {
@@ -4069,7 +4069,7 @@ var Ea = (e) => ({
 		}
 		return {
 			kind: r,
-			title: M(e.modalTitle),
+			title: j(e.modalTitle),
 			note: null,
 			form: {
 				type: "choose",
@@ -4103,7 +4103,7 @@ var Ea = (e) => ({
 		let r = e.constructor, i = r._PROP_METAS.map((t) => {
 			let n = e._tables[t.prop];
 			return {
-				title: M(r._PROP_TO_FULL?.[t.prop]),
+				title: j(r._PROP_TO_FULL?.[t.prop]),
 				count: t.count || 1,
 				custom: !0,
 				options: (n?.rows ?? []).map((e) => ({ label: c(wa.Renderer.stripTags(String(e?.[1] ?? ""))) }))
@@ -4111,7 +4111,7 @@ var Ea = (e) => ({
 		});
 		return {
 			kind: n,
-			title: M(e.modalTitle),
+			title: j(e.modalTitle),
 			note: null,
 			form: {
 				type: "texts",
@@ -4139,7 +4139,7 @@ function ka(e) {
 		page: e.page
 	}) : c(t);
 }
-var Aa = (e) => j(Yt("abilities")[e] ?? e), ja = {
+var Aa = (e) => A(Zt("abilities")[e] ?? e), ja = {
 	read({ comp: e, opts: t }, r) {
 		let { count: i, required: o } = e._getOptionsNameAndCount(), s = e._optionsSet.map((e, t) => ({
 			label: ka(e),
@@ -4168,7 +4168,7 @@ var Aa = (e) => j(Yt("abilities")[e] ?? e), ja = {
 		return t.default || await ja.select(e, t), e.pGetFormData();
 	},
 	async select(e, t) {
-		let { count: n, required: r } = e._getOptionsNameAndCount(), i = O.ComponentUiUtil.getMetaWrpMultipleChoice(e, "ixsChosen", {
+		let { count: n, required: r } = e._getOptionsNameAndCount(), i = D.ComponentUiUtil.getMetaWrpMultipleChoice(e, "ixsChosen", {
 			values: e._optionsSet,
 			ixsRequired: r,
 			count: n,
@@ -4189,7 +4189,7 @@ var Aa = (e) => j(Yt("abilities")[e] ?? e), ja = {
 }, Ma = {
 	read({ comp: e, opts: t }, r) {
 		let i = e.constructor, s = e._ability.map((t, r) => {
-			let s = Object.keys(Yt("abilities")).filter((e) => t[e]).map((e) => n("{0} {1}", Aa(e), a(`${t[e] > 0 ? "+" : ""}${t[e]}`))), c = [];
+			let s = Object.keys(Zt("abilities")).filter((e) => t[e]).map((e) => n("{0} {1}", Aa(e), a(`${t[e] > 0 ? "+" : ""}${t[e]}`))), c = [];
 			if (t.choose?.from) c.push({
 				title: n("选 {0} 项，各 +{1}", a(String(t.choose.count || 1)), a(String(t.choose.amount || 1))),
 				count: t.choose.count || 1,
@@ -4210,7 +4210,7 @@ var Aa = (e) => j(Yt("abilities")[e] ?? e), ja = {
 		});
 		return {
 			kind: r,
-			title: M(e.modalTitle),
+			title: j(e.modalTitle),
 			note: null,
 			form: {
 				type: "choose",
@@ -4224,7 +4224,7 @@ var Aa = (e) => j(Yt("abilities")[e] ?? e), ja = {
 		if (t.default) return e.pGetFormData();
 		let n = t.set ?? 0, r = e._ability[n];
 		if (!r) throw Error("方案不在作者给的范围里");
-		if (e._state.ixSet = n, e.render(O.veE(document.createElement("div"))), r.choose?.from) {
+		if (e._state.ixSet = n, e.render(D.veE(document.createElement("div"))), r.choose?.from) {
 			let n = e._lastMeta?.rowMetas ?? [];
 			for (let r of t.picks?.[0] ?? []) {
 				if (!n[r]) throw Error("选项不在作者给的范围里");
@@ -4249,7 +4249,7 @@ var Aa = (e) => j(Yt("abilities")[e] ?? e), ja = {
 		}));
 		return {
 			kind: t,
-			title: M("Ability Score Improvement"),
+			title: j("Ability Score Improvement"),
 			note: null,
 			form: {
 				type: "asi",
@@ -4298,7 +4298,7 @@ var Ia = {
 		let r = Fa(e), i = Number(e._state.maxLearnedCantrips ?? 0) - Number(e._state.cntLearnedCantrips ?? 0);
 		return {
 			kind: n,
-			title: M(e.modalTitle),
+			title: j(e.modalTitle),
 			note: null,
 			form: {
 				type: "choose",
@@ -4328,7 +4328,7 @@ var Ia = {
 };
 // src/rules/kernel/frame/author-ask-equipment.ts
 async function La(e) {
-	let t = await jn(e);
+	let t = await Nn(e);
 	return t ? "unsupported" in t ? {
 		kind: "special",
 		quantity: 1,
@@ -4363,7 +4363,7 @@ var Ra = {
 		let i = e._compGold?.isAvailable ? e._compCurrency.rollableExpressionGold ?? null : null;
 		return {
 			kind: t,
-			title: M(e._compCurrency.rollableExpressionGold ? "Starting Equipment" : "Equipment"),
+			title: j(e._compCurrency.rollableExpressionGold ? "Starting Equipment" : "Equipment"),
 			note: null,
 			form: {
 				type: "equipment",
@@ -4398,7 +4398,7 @@ var Ra = {
 			}
 		};
 	}
-}, J = globalThis, za = () => O.veE(document.createElement("div"));
+}, J = globalThis, za = () => D.veE(document.createElement("div"));
 function Ba(e) {
 	return e.type === "choose" ? e.sets.length > 1 || e.sets.some((e) => e.groups.some((e) => e.count > 0 && e.options.length > 0)) : e.type !== "enum" || e.options.length > 1;
 }
@@ -4429,7 +4429,7 @@ function Wa(e) {
 			let r = await t(e), i = e._getSelectedLoadeds?.()?.[0] ?? e._optionsSet?.[0];
 			return {
 				kind: n,
-				title: i ? ka(i) : M(e.modalTitle),
+				title: i ? ka(i) : j(e.modalTitle),
 				note: null,
 				form: {
 					type: "parts",
@@ -4500,7 +4500,7 @@ function Ka(e, t) {
 				options: t.map((e) => ({ label: Pa(Ga(e.uid)) }))
 			},
 			apply: (n, r) => {
-				let { propBase: a } = n._getProps_chooseFrom({ groupUid: e }), o = O.ComponentUiUtil.getMetaWrpMultipleChoice(n, a, {
+				let { propBase: a } = n._getProps_chooseFrom({ groupUid: e }), o = D.ComponentUiUtil.getMetaWrpMultipleChoice(n, a, {
 					values: t.map((e) => e.uid),
 					count: i,
 					fnDisplay: () => ""
@@ -4516,7 +4516,7 @@ function Ka(e, t) {
 	let l = e._additionalSpellsFlat[t]?.meta?.ability?.choose ?? [];
 	return l.length && r.push({
 		group: {
-			title: M("Spellcasting Ability"),
+			title: j("Spellcasting Ability"),
 			count: 1,
 			options: l.map((e) => ({ label: Aa(e) }))
 		},
@@ -4537,7 +4537,7 @@ var qa = (e, t, r) => e > 1 ? typeof r == "string" && r ? c(r) : n("方案 {0}",
 		}));
 		return {
 			kind: n,
-			title: M(e.modalTitle),
+			title: j(e.modalTitle),
 			note: null,
 			form: {
 				type: "choose",
@@ -4556,14 +4556,14 @@ var qa = (e, t, r) => e > 1 ? typeof r == "string" && r ? c(r) : n("方案 {0}",
 }, Ya = {
 	read: ({ comp: e, opts: t }, n) => ({
 		kind: n,
-		title: M(e.modalTitle),
+		title: j(e.modalTitle),
 		note: null,
 		skippable: !t?.isUnskippable,
 		form: {
 			type: "enum",
 			options: e._sizes.map((e) => {
 				let t = J.Parser.sizeAbvToFull(e);
-				return { label: M(t) ?? a(t) };
+				return { label: j(t) ?? a(t) };
 			}),
 			selected: null
 		}
@@ -4601,7 +4601,7 @@ function Za(e, t) {
 var Qa = {
 	read: ({ comp: e, opts: t }, r) => {
 		let i = e._available.map((t, r) => {
-			let i = (O.StatGenUtilAdditionalFeats?.getUidsStatic?.(t) ?? []).map((e) => Xa(J.DataUtil.proxy.unpackUid("feat", e, "feat")));
+			let i = (D.StatGenUtilAdditionalFeats?.getUidsStatic?.(t) ?? []).map((e) => Xa(J.DataUtil.proxy.unpackUid("feat", e, "feat")));
 			return {
 				label: i.length ? n("固定：{0}", o(i, "、")) : qa(e._available.length, r),
 				groups: Za(e, r).map((e) => e.group)
@@ -4609,7 +4609,7 @@ var Qa = {
 		});
 		return {
 			kind: r,
-			title: M(e.modalTitle),
+			title: j(e.modalTitle),
 			note: null,
 			form: {
 				type: "choose",
@@ -4639,7 +4639,7 @@ var Qa = {
 }, $a = "Charactermancer_Background_Features.other", eo = "Charactermancer_Background_Features.manual", to = (e) => {
 	let t = e.constructor;
 	return [
-		O.UtilsEntityBackground?.isCustomBackground?.(e._background) ? null : t._MODE_DEFAULT,
+		D.UtilsEntityBackground?.isCustomBackground?.(e._background) ? null : t._MODE_DEFAULT,
 		t._MODE_OTHER_BACKGROUND,
 		t._MODE_MANUAL
 	].filter((e) => e != null);
@@ -4653,12 +4653,12 @@ var Qa = {
 			let r = to(e), i = r.indexOf(e._state.mode);
 			return {
 				kind: n,
-				title: M(e.modalTitle),
+				title: j(e.modalTitle),
 				note: null,
 				skippable: !t?.isUnskippable,
 				form: {
 					type: "enum",
-					options: r.map((t) => ({ label: M(e.constructor._MODE_TO_FULL[t]) ?? a(String(t)) })),
+					options: r.map((t) => ({ label: j(e.constructor._MODE_TO_FULL[t]) ?? a(String(t)) })),
 					selected: i >= 0 ? i : null
 				}
 			};
@@ -4681,7 +4681,7 @@ var Qa = {
 	[$a]: {
 		read: ({ comp: e }, t) => ({
 			kind: t,
-			title: M("Choose Background"),
+			title: j("Choose Background"),
 			note: null,
 			skippable: !1,
 			form: {
@@ -4743,8 +4743,8 @@ var Qa = {
 }, oo = Symbol("ask"), so = (e) => typeof e == "string" ? e.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "", co = {
 	read: ({ comp: e, opts: t }, n) => ({
 		kind: n,
-		title: M(e?.modalTitle ?? t?.title),
-		note: M(so(t?.htmlDescription)),
+		title: j(e?.modalTitle ?? t?.title),
+		note: j(so(t?.htmlDescription)),
 		form: { type: "unknown" },
 		skippable: !t?.isUnskippable,
 		raw: e ? {
@@ -4760,21 +4760,21 @@ var Qa = {
 }, lo = globalThis, uo = (e, t, n, r, i) => ({
 	kind: e,
 	title: t,
-	note: M(so(i ?? r?.htmlDescription)),
+	note: j(so(i ?? r?.htmlDescription)),
 	form: n,
 	skippable: !!r?.isSkippable || (r && "isUnskippable" in r ? !r.isUnskippable : !1)
 });
 function fo(e) {
 	let t = document.createElement("div");
-	return e.render(O.veE(t)), t;
+	return e.render(D.veE(t)), t;
 }
 var po = (e) => [...e.querySelectorAll("select")], mo = {
 	read: ({ comp: e, opts: t }, n) => {
 		let r = po(fo(e))[0];
-		return r ? uo(n, M(e.modalTitle), {
+		return r ? uo(n, j(e.modalTitle), {
 			type: "enum",
 			options: [...r.options].map((e) => ({
-				label: M(e.text) ?? a(e.text),
+				label: j(e.text) ?? a(e.text),
 				disabled: e.disabled
 			})),
 			selected: r.selectedIndex
@@ -4805,23 +4805,23 @@ var po = (e) => [...e.querySelectorAll("select")], mo = {
 		source: i.source,
 		hash: o,
 		page: t
-	}, !0) : M(s) ?? a(s);
+	}, !0) : j(s) ?? a(s);
 }, go = {
 	"*": co,
 	"InputUiUtil.pGetUserBoolean": {
-		read: ({ opts: e }, t) => uo(t, M(e.title), {
+		read: ({ opts: e }, t) => uo(t, j(e.title), {
 			type: "boolean",
-			yes: M(e.textYes ?? "Yes"),
-			no: M(e.textNo ?? "No")
+			yes: j(e.textYes ?? "Yes"),
+			no: j(e.textNo ?? "No")
 		}, e),
 		write: (e, t) => t.default ? !0 : !!t.value
 	},
 	"InputUiUtil.pGetUserEnum": {
-		read: ({ opts: e }, t) => uo(t, M(e.title), {
+		read: ({ opts: e }, t) => uo(t, j(e.title), {
 			type: "enum",
 			options: (e.values ?? []).map((t) => {
 				let n = e.fnDisplay ? e.fnDisplay(t) : t;
-				return { label: typeof n == "string" ? M(n) ?? a(n) : a(String(n)) };
+				return { label: typeof n == "string" ? j(n) ?? a(n) : a(String(n)) };
 			}),
 			selected: Number.isInteger(e.default) ? e.default : null
 		}, e),
@@ -4832,7 +4832,7 @@ var po = (e) => [...e.querySelectorAll("select")], mo = {
 		}
 	},
 	"InputUiUtil.pGetUserNumber": {
-		read: ({ opts: e }, t) => uo(t, M(e.title), {
+		read: ({ opts: e }, t) => uo(t, j(e.title), {
 			type: "number",
 			min: e.min ?? null,
 			max: e.max ?? null,
@@ -4845,7 +4845,7 @@ var po = (e) => [...e.querySelectorAll("select")], mo = {
 		}
 	},
 	"InputUiUtil.pGetUserString": {
-		read: ({ opts: e }, t) => uo(t, M(e.title), {
+		read: ({ opts: e }, t) => uo(t, j(e.title), {
 			type: "string",
 			value: String(e.default ?? "")
 		}, e),
@@ -4874,7 +4874,7 @@ var po = (e) => [...e.querySelectorAll("select")], mo = {
 				note: t.length ? o(t.map(ho), "、") : null,
 				disabled: !e._isSubclass && r < i
 			}));
-			return uo(r, M(e.modalTitle), {
+			return uo(r, j(e.modalTitle), {
 				type: "levels",
 				levels: s,
 				radio: e._isRadio,
@@ -4908,7 +4908,7 @@ var _o = () => globalThis.VeCt?.SYM_UI_SKIP, vo = [
 	"pGetUserGenericButton"
 ], yo = ["EquipmentApp", "ActorAbilityScoreIncrease"];
 function bo(e, t) {
-	let n = O;
+	let n = D;
 	if (!n?.UtilApplications || !n?.InputUiUtil) throw Error("此版本 Plutonium 缺少提问入口（UtilApplications / InputUiUtil）");
 	let r = 0, i = !1, a = null, o = [], s = null, c = (e) => {
 		if (s) {
@@ -5024,10 +5024,10 @@ function To(e) {
 }
 var Eo = (e, t) => xo.foundry?.utils?.getProperty?.(e, t) ?? t.split(".").reduce((e, t) => e?.[t], e);
 async function Do(e, t) {
-	let n = To(t), r = [], i = Yt("abilities"), a = Object.keys(n.abilities).filter((t) => n.abilities[t] !== e.abilities[t]);
+	let n = To(t), r = [], i = Zt("abilities"), a = Object.keys(n.abilities).filter((t) => n.abilities[t] !== e.abilities[t]);
 	a.length && r.push({
 		title: Co("属性值"),
-		text: o(a.map((t) => Co("{0} {1} → {2}", j(i[t] ?? t), So(e.abilities[t] ?? 0), So(n.abilities[t]))), "、")
+		text: o(a.map((t) => Co("{0} {1} → {2}", A(i[t] ?? t), So(e.abilities[t] ?? 0), So(n.abilities[t]))), "、")
 	}), n.hpMax !== e.hpMax && r.push({
 		title: Co("生命上限"),
 		text: Co("{0} → {1}", So(e.hpMax), So(n.hpMax))
@@ -5040,19 +5040,19 @@ async function Do(e, t) {
 			"weapon",
 			"armor",
 			"tool"
-		].includes(t) ? await Me() : null;
+		].includes(t) ? await Ne() : null;
 		r.push({
-			title: a ? j(xo.game.i18n.localize(a), a) : So(t),
+			title: a ? A(xo.game.i18n.localize(a), a) : So(t),
 			text: o(i.map((e) => {
 				let n = String(s?.keyLabel?.(e, { trait: t }) ?? e), r = c?.get(e);
 				return r ? f(n, r, !0) : $i(n) ?? So(n);
 			}), "、")
 		});
 	}
-	let c = Yt("currencies"), l = Object.keys(n.currency).filter((t) => n.currency[t] !== (e.currency[t] ?? 0));
+	let c = Zt("currencies"), l = Object.keys(n.currency).filter((t) => n.currency[t] !== (e.currency[t] ?? 0));
 	return l.length && r.push({
 		title: Co("钱币"),
-		text: o(l.map((t) => Co("{0} {1}", j(c[t] ?? t), So(`${n.currency[t] - (e.currency[t] ?? 0) > 0 ? "+" : ""}${n.currency[t] - (e.currency[t] ?? 0)}`))), "、")
+		text: o(l.map((t) => Co("{0} {1}", A(c[t] ?? t), So(`${n.currency[t] - (e.currency[t] ?? 0) > 0 ? "+" : ""}${n.currency[t] - (e.currency[t] ?? 0)}`))), "、")
 	}), r;
 }
 // src/rules/kernel/frame/commands-import.ts
@@ -5069,7 +5069,7 @@ function ko(e, t) {
 		let s = t(n), c = e.value;
 		if (a && typeof c?.status == "symbol" && c.status.description === "taskExitComplete") {
 			let e = s.items.filter((e) => !i.has(e.id)), t = a.subclass ? e.find((e) => e.type === "subclass")?.system?.identifier ?? void 0 : void 0;
-			await Cr(s, a.cls, a.levels, e.map((e) => e.id), t);
+			await wr(s, a.cls, a.levels, e.map((e) => e.id), t);
 		}
 		let l = () => s.items.filter((e) => !i.has(e.id)), u = l().flatMap((e) => {
 			let t = e.flags?.plutonium, n = t && !t.propDroppable && typeof t.page == "string" && t.page.endsWith(".html") ? Oo.UrlUtil?.PAGE_TO_PROPS?.[t.page]?.[0] : null;
@@ -5084,7 +5084,7 @@ function ko(e, t) {
 			name: e.name,
 			label: B(e, [r]).name,
 			type: e.type,
-			typeLabel: Bt(String(Oo.CONFIG.Item.typeLabels?.[e.type] ?? "")),
+			typeLabel: Vt(String(Oo.CONFIG.Item.typeLabels?.[e.type] ?? "")),
 			flags: { plutonium: e.flags?.plutonium ?? null }
 		}));
 		return {
@@ -5099,12 +5099,13 @@ function ko(e, t) {
 			if (Y) throw Error("上一次导入还没结束");
 			let e = t(r);
 			if (o) {
-				let t = await zr(e, o);
-				if (t) return {
+				let t = e.items.get(o), n = t?.type, r = String(t?.system?.classIdentifier ?? ""), i = String(t?.system?.identifier ?? ""), a = String(t?.system?.identifier ?? ""), s = await zr(e, o);
+				if (s) return {
 					kernelStatus: "pending",
 					reason: "remove-step-not-complete",
-					step: t
+					step: s
 				};
+				n === "subclass" && r ? await F(e, r, 0, !1, Infinity, i) : n === "class" && a && await F(e, a, 0);
 			}
 			let c = Oo.game.modules.get("plutonium")?.api, l = await c?.importer?.pGetImporter({ prop: i.prop });
 			if (!l) throw Error(`作者没有「${i.prop}」的导入器`);
@@ -5118,7 +5119,7 @@ function ko(e, t) {
 				before: u,
 				snap: d,
 				...h?.length && g ? { grant: {
-					cls: xr(String(g)),
+					cls: Sr(String(g)),
 					levels: h,
 					subclass: i.prop === "subclass"
 				} } : {}
@@ -5256,7 +5257,7 @@ function Q(e, t, n = [], r = {}) {
 async function Ro(e, t, n, { ui: r = !1 }) {
 	let i, a = [];
 	try {
-		({value: i, changes: a} = await No(() => Mo(e, () => r ? t() : Po(t)).then(async (e) => (await ie(), e))));
+		({value: i, changes: a} = await No(() => Mo(e, () => r ? t() : Po(t)).then(async (e) => (await ae(), e))));
 	} catch (e) {
 		return {
 			status: "error",
@@ -5265,7 +5266,7 @@ async function Ro(e, t, n, { ui: r = !1 }) {
 			changes: a
 		};
 	}
-	let o = n.flatMap((e) => Se(Z(e))), s = i.value;
+	let o = n.flatMap((e) => Ce(Z(e))), s = i.value;
 	return {
 		status: i.needs ? "missing" : i.input ? "pending" : s?.kernelStatus ?? (o.length ? "unsupported" : "complete"),
 		result: s ?? null,
@@ -5277,8 +5278,8 @@ async function Ro(e, t, n, { ui: r = !1 }) {
 		unsupported: o
 	};
 }
-var zo = De(Q, Z), Bo = ze(Q, Z), Vo = Nt(Q), Ho = Ir(Q, Z), Uo = Br(Q, Z), Wo = Ur(Q), Go = ma(Q, Z, Fo), Ko = ha(Q, Z), qo = Ca(Q, Z), Jo = ai(Q), Yo = Ln(Q), Xo = ko(Q, Z), Zo = { configure: !1 }, Qo = 15e3, $o = { create: !1 }, es = {
-	warmImport: () => Tn(),
+var zo = Oe(Q, Z), Bo = Be(Q, Z), Vo = Pt(Q), Ho = Ir(Q, Z), Uo = Br(Q, Z), Wo = Ur(Q), Go = ma(Q, Z, Fo), Ko = ha(Q, Z), qo = Ca(Q, Z), Jo = ai(Q), Yo = zn(Q), Xo = ko(Q, Z), Zo = { configure: !1 }, Qo = 15e3, $o = { create: !1 }, es = {
+	warmImport: () => Dn(),
 	...Xo,
 	...zo,
 	...Bo,
@@ -5327,9 +5328,9 @@ var zo = De(Q, Z), Bo = ze(Q, Z), Vo = Nt(Q), Ho = Ir(Q, Z), Uo = Br(Q, Z), Wo =
 		mode: e.mode,
 		value: e.value
 	}))])),
-	unsupported: () => X.game.actors.contents.flatMap((e) => Se(e)),
+	unsupported: () => X.game.actors.contents.flatMap((e) => Ce(e)),
 	convert: async (e, t, n = {}) => {
-		let r = await Ae(), i = {
+		let r = await je(), i = {
 			classFeature: r.DataConverterClassSubclassFeature,
 			subclassFeature: r.DataConverterClassSubclassFeature,
 			feat: r.DataConverterFeat,
@@ -5628,7 +5629,7 @@ var Os;
 async function ks(e) {
 	if (Os) throw Error("Kernel is already booted");
 	let t = [], { foundry: n, Hooks: r } = $;
-	w(e.seed ?? "kernel"), os(e.moduleRoots), $.release = new n.config.ReleaseData(e.release);
+	C(e.seed ?? "kernel"), os(e.moduleRoots), $.release = new n.config.ReleaseData(e.release);
 	let i = ne(e);
 	$.packages = {
 		System: new n.utils.Collection([[i.system.id, new n.packages.System(i.system)]]),
@@ -5639,7 +5640,7 @@ async function ks(e) {
 		forceNew: !0
 	});
 	Os = {
-		...ae(a, {
+		...oe(a, {
 			userId: e.userId,
 			worldTime: e.worldTime,
 			readPack: Ds,
@@ -5675,9 +5676,9 @@ async function ks(e) {
 	$.game = new s("game", i, a), $.game.issues._detectUsabilityIssues = () => {
 		t.push("omit usability warnings");
 	}, $.game.nue && ($.game.nue.initialize = () => void 0), $.game.settings.storage.get("client").setItem("core.noCanvas", "true"), e.display && $.game.settings.storage.get("client").setItem("core.uiConfig", fs), await Ns(`systems/${i.system.id}/dnd5e.js`);
-	for (let e of i.modules) for (let t of e.esmodules ?? []) await He(new URL(t, location.href));
+	for (let e of i.modules) for (let t of e.esmodules ?? []) await Ue(new URL(t, location.href));
 	r.once("init", ui), r.once("setup", () => {
-		$.CONFIG.DND5E?.calendar && ($.CONFIG.DND5E.calendar.application = null), xe();
+		$.CONFIG.DND5E?.calendar && ($.CONFIG.DND5E.calendar.application = null), Se();
 	}), await $.game.initialize(), e.display && await Cs(e.display, e.moduleRoots);
 	let c = Date.now() + 3e4;
 	for (; i.modules.some((e) => e.id === "plutonium") && typeof $.game.modules.get("plutonium")?.api != "object";) {

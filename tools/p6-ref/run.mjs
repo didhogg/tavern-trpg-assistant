@@ -92,7 +92,8 @@ try {
     const ps = eval(P); const be = ps._s.get('app').svc().backend; const owner = ps._s.get('campaign').owner.ownerKey
     const m = await import('/work/p6-ref/ref-entry.js')
     window.__p6refMod = m
-    window.__p6ref = await m.openReference(be.people.deps.native.deps, owner)
+    // 参考小窗要的是结算内核那组依赖（pluginRoot/files/service/revisions/campaignOf…）；people 的依赖只有 runtime/saves。
+    window.__p6ref = await m.openReference(be.kernel.deps, owner)
     if (source) await m.loadAndOpen(window.__p6ref.win, source)
   }, [pinia, startOurs?.source ?? null])
   const startDiff = startOurs ? compareActors(await exportRef(id), startOurs) : null

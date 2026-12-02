@@ -13,7 +13,7 @@ import OriginsDetail, { type OriginsView } from './OriginsDetail.vue'
 import { background, species } from './view'
 import { classBuilds, originId, type ClassBuild } from './view-tabs'
 import { libraryRow, subclassOf } from '../libview/usePickList'
-import { openPick } from './edit-open'
+import { openImportReplace, openPick } from './edit-open'
 import RemoveConfirm from './RemoveConfirm.vue'
 
 /** start：打开时选中哪一行（class:编号 / race / background），或直接进某个职业的改等级流程。 */
@@ -57,7 +57,7 @@ const current = ref<OriginsView | null>(null)
 function show(v: OriginsView | null): void {
   if (!v) return
   if (wide.value) { current.value = v; return }
-  modal.push({ key: `origins-page:${v.key}`, title: v.kind === 'level' ? (v.redo ? `${v.name} ${v.to} 级 重新选` : `${v.name}改到 ${v.to} 级`) : v.kind === 'levels' ? `${v.name} ${v.level} 级` : v.name, component: markRaw(OriginsDetail), props: { view: v, page: true, onPickSubclass: pickSubclass, onLevel: changeLevelById, onRemove: confirmRemove }, variant: 'dialog', width: 920, height: 720 })
+  modal.push({ key: `origins-page:${v.key}`, title: v.kind === 'level' ? (v.redo ? `${v.name} ${v.to} 级 重新选` : `${v.name}改到 ${v.to} 级`) : v.kind === 'levels' ? `${v.name} ${v.level} 级` : v.name, component: markRaw(OriginsDetail), props: { view: v, page: true, onPickSubclass: pickSubclass, onChooseSubclass: chooseSubclass, onLevel: changeLevelById, onRemove: confirmRemove }, variant: 'dialog', width: 920, height: 720 })
 }
 function pick(key: string): void { show(entryOf(key)) }
 function changeLevel(c: ClassBuild, delta: number): void { show(levelView(c, delta)) }
@@ -67,6 +67,12 @@ async function pickSubclass(classId: string): Promise<void> {
   const row = c.ref ? await libraryRow(c.ref as EntryRef) : null
   if (!row) { toast.error(`${c.name}在本战役库里没有资料，列不出它的${c.subclassTitle}`); return }
   openPick('subclasses', c.subclass ? { id: c.subclass.id, name: c.subclass.name } : undefined, (item) => subclassOf(item, row.item as Record<string, unknown>), `为${c.name}（${c.levels} 级）选${c.subclassTitle}`)
+}
+/** 子职业比较表里直接点了某一条：跳过选条目列表，直接进作者导入；旧子职业的收回预览由 ImportAsk 显示。 */
+function chooseSubclass(classId: string, ref: EntryRef, name: string): void {
+  const c = cls.value.find((x) => x.id === classId)
+  if (!c || c.subclass?.name === name) return
+  openImportReplace(ref, name, c.subclass ? { id: c.subclass.id, name: c.subclass.name } : undefined, `把${c.name}的${c.subclass?.name ?? '子职业'}换成${name}`)
 }
 function changeLevelById(classId: string, delta: number): void {
   const c = cls.value.find((x) => x.id === classId)
@@ -99,7 +105,7 @@ const selected = computed(() => (current.value?.kind === 'entry' || current.valu
   <div class="od-wrap" :data-wide="wide || undefined" data-testid="origins-dialog">
     <div class="od-list"><BuildRows :selected="selected" levels @pick="pick" @level="changeLevel" /></div>
     <div v-if="wide" class="od-side">
-      <OriginsDetail v-if="current" :key="current.key" :view="current" @back="back" @go="show" @pick-subclass="pickSubclass" @level="changeLevelById" @remove="confirmRemove" />
+      <OriginsDetail v-if="current" :key="current.key" :view="current" @back="back" @go="show" @pick-subclass="pickSubclass" @choose-subclass="chooseSubclass" @level="changeLevelById" @remove="confirmRemove" />
       <p v-else class="od-hint">先在左边选职业、种族或背景。</p>
     </div>
   </div>

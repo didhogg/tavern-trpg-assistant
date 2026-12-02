@@ -7,7 +7,7 @@ import { removeOfficially } from './commands-add'
 import { keyText } from './system-text'
 import { itemText } from './sheet-texts'
 import { classImportRun, classPlan, type ClassHow } from './class-import'
-import { classKey, recordGrants } from './import-grants'
+import { classKey, recordGrants, revokeGrants } from './import-grants'
 import { changesSince, snapshot } from './import-summary'
 
 const g = globalThis as any
@@ -59,8 +59,19 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
     importBegin: (actorId: string, row: { prop: string; entry: any }, given: AskAnswer[] = [], replaceItemId?: string, how?: ClassHow) => operate([], async () => {
       if (live) throw Error('上一次导入还没结束')
       const a = actor(actorId)
-      // 换种族 / 换背景：先官方拿掉旧的（退回它带来的成长），和导入算同一次改动
-      if (replaceItemId) { const left = await removeOfficially(a, replaceItemId); if (left) return { kernelStatus: 'pending', reason: 'remove-step-not-complete', step: left } }
+      // 换种族 / 背景 / 子职业：先官方拿掉旧的（退回它带来的成长），和导入算同一次改动。
+      // 子职业还要收回作者导入记录（B4）；不收回的话旧结社的法术 / 特性会留在人物上。
+      if (replaceItemId) {
+        const old = a.items.get(replaceItemId)
+        const oldType = old?.type
+        const oldClassIdentifier = String(old?.system?.classIdentifier ?? '')
+        const oldSubIdentifier = String(old?.system?.identifier ?? '')
+        const oldIdentifier = String(old?.system?.identifier ?? '')
+        const left = await removeOfficially(a, replaceItemId)
+        if (left) return { kernelStatus: 'pending', reason: 'remove-step-not-complete', step: left }
+        if (oldType === 'subclass' && oldClassIdentifier) await revokeGrants(a, oldClassIdentifier, 0, false, Infinity, oldSubIdentifier)
+        else if (oldType === 'class' && oldIdentifier) await revokeGrants(a, oldIdentifier, 0)
+      }
       const api = g.game.modules.get('plutonium')?.api
       const importer = await api?.importer?.pGetImporter({ prop: row.prop })
       if (!importer) throw Error(`作者没有「${row.prop}」的导入器`)

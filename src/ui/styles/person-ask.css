@@ -69,7 +69,9 @@
 .ask-feat { display: grid; grid-template-rows: auto minmax(160px, 280px) auto; gap: var(--sp-2); }
 .ask-feat-list { border: var(--border) solid var(--line); border-radius: var(--r-sm); }
 
-/* 答完：会加上什么 */
+/* 答完：换条目时先列会去掉什么，再列会加上什么 */
+.ask-removed { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-3); margin-bottom: var(--sp-3); border-bottom: var(--border) solid var(--line); }
+.ask-removed .ask-title { margin: 0; }
 .ask-added { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2) var(--sp-4); margin: 0; }
 .ask-added dt { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; }
 .ask-added dd { margin: 0; line-height: var(--lh-normal, 1.6); }

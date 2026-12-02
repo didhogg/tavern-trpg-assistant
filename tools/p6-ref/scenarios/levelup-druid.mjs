@@ -32,7 +32,7 @@ export async function ours({ page, settle, shot }) {
   await openOrigins(page, settle); await shot('ours', '打开「职业与出身」')
   await dlg(page).getByTestId('ps-build-level').first().click(); await settle(300)
   await shot('ours', '点德鲁伊的等级下拉')
-  await page.getByRole('option', { name: '2 级', exact: true }).click(); await settle(1200)
+  await page.getByRole('option', { name: /^2 级/ }).click(); await settle(1200)
   if (await page.getByTestId('ip-title').isVisible().catch(() => false)) {
     await shot('ours', '选 2 级 → 出现选子职业页')
     await pickRow(page, settle, '月', /月/); await shot('ours', '选中月亮结社')

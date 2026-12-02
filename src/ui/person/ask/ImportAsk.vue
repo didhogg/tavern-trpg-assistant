@@ -38,6 +38,30 @@ const prepChips = ref<PrepChip[]>([])
 const prepAt = shallowRef<PrepAt | null>(null)
 const prepBack = computed(() => prepChips.value.filter((c) => !c.fixed).at(-1) ?? null)
 function prepped(h: ImportHow, chips: PrepChip[]): void { how.value = h; prepChips.value = chips; void run() }
+
+// 换子职业 / 换种族 / 换背景：先按 B3 只算不存地演一遍旧条目会收回什么；和 ImportAsk 的“会加上”一起给玩家确认。
+// 旧条目的删除仍由后端 importBegin 的 replaceItemId 做（同一条撤销），这里只显示预览，不另写删除逻辑。
+type RemovePreview = NonNullable<Awaited<ReturnType<typeof person.removePreview>>>
+const replacePreview = shallowRef<RemovePreview | null>(null)
+const replacePreviewLoading = ref(false)
+const replacePreviewError = ref<string | null>(null)
+const removedRows = computed(() => {
+  const p = replacePreview.value
+  if (!p) return []
+  const seen = new Set<string>()
+  return [...p.removed, ...p.removedGrants].filter((it) => { if (seen.has(it.id)) return false; seen.add(it.id); return true })
+})
+async function loadReplacePreview(): Promise<void> {
+  if (!props.replace) return
+  replacePreviewLoading.value = true
+  replacePreviewError.value = null
+  try {
+    replacePreview.value = await person.removePreview(props.replace.id)
+    if (!replacePreview.value) replacePreviewError.value = '没算出旧条目会收回什么；确认后仍由作者导入收尾，可以撤销。'
+  } catch (e) {
+    replacePreviewError.value = e instanceof Error ? e.message : String(e)
+  } finally { replacePreviewLoading.value = false }
+}
 /** 回到目标等级 / 子职业那一步：作者那边的全部丢掉重来。 */
 async function reprep(chip: PrepChip): Promise<void> {
   if (busy.value) return
@@ -61,7 +85,7 @@ async function run(): Promise<void> {
   if (step.value?.status === 'ready' && !asked.value.length && !prepChips.value.length) await confirm()
 }
 // 重新选某一级一开始就定好了，直接跑；其余等 ClassPrep 交 ready（子组件先挂好、先交，这里不能再跑一遍，否则同一条写两次）
-onMounted(() => { if (props.redoLevel) void run() })
+onMounted(() => { if (props.replace) void loadReplacePreview(); if (props.redoLevel) void run() })
 
 const question = computed(() => (step.value?.status === 'question' ? step.value.question : null))
 function next(a: AskAnswer | null = pending.value): void {
@@ -87,6 +111,7 @@ async function back(): Promise<void> {
 }
 async function confirm(): Promise<void> {
   if (step.value?.status !== 'ready' || busy.value) return
+  if (props.replace && (replacePreviewLoading.value || (!replacePreview.value && !replacePreviewError.value))) return
   busy.value = true
   try {
     const ok = await person.importConfirm(props.replace ? `把${props.replace.name}换成${props.name}` : `加了${props.name}`, step.value.changes)
@@ -145,6 +170,17 @@ const formKind = computed(() => { const t = question.value?.form.type; return t 
         <component :is="formKind" :key="answers.length" :question="question" :busy="busy" :level="level" :data-testid="question.form.type === 'parts' ? 'ask-parts' : undefined" @answer="(a: AskAnswer | null) => (pending = a)" @submit="(a: AskAnswer) => next(a)" />
       </template>
       <div v-else-if="step.status === 'ready'" class="ask-ready" data-testid="ask-ready">
+        <section v-if="replace" class="ask-removed" data-testid="ask-replace">
+          <h3 class="ask-title">换掉{{ replace.name }}会去掉</h3>
+          <p v-if="replacePreviewLoading" class="ask-note">正在算旧条目会收回什么…</p>
+          <p v-else-if="replacePreviewError" class="ask-note" role="alert">{{ replacePreviewError }}</p>
+          <ul v-else-if="removedRows.length" class="od-removed">
+            <li v-for="it in removedRows" :key="it.id">{{ it.name }}</li>
+          </ul>
+          <p v-else class="ask-note">旧条目没有会单独收回的特性或物品。</p>
+          <p v-if="replacePreview?.subclassRemoved" class="ask-note">旧子职业「{{ replacePreview.subclassRemoved.name }}」会一起删除。</p>
+          <p v-if="replacePreview" class="ask-note">生命上限 {{ replacePreview.hp.from }} → {{ replacePreview.hp.to }}，总等级 {{ replacePreview.level.from }} → {{ replacePreview.level.to }}。</p>
+        </section>
         <h3 class="ask-title">{{ replace ? `换成${name}后会加上` : `加上${name}会带来` }}</h3>
         <dl class="ask-added" data-testid="ask-added">
           <template v-for="f in step.facts" :key="f.title"><dt>{{ f.title }}</dt><dd>{{ f.text }}</dd></template>
@@ -163,7 +199,7 @@ const formKind = computed(() => { const t = question.value?.form.type; return t 
       </template>
       <template v-else-if="step?.status === 'ready'">
         <button class="trpg-btn" type="button" :disabled="busy" @click="back">改一改</button>
-        <button class="trpg-btn trpg-btn--primary" type="button" :disabled="busy || person.readOnly" data-testid="ask-confirm" @click="confirm"><Icon name="check" :size="14" />{{ busy ? '正在写入…' : '确认加上' }}</button>
+        <button class="trpg-btn trpg-btn--primary" type="button" :disabled="busy || person.readOnly || (!!replace && (replacePreviewLoading || (!replacePreview && !replacePreviewError)))" data-testid="ask-confirm" @click="confirm"><Icon name="check" :size="14" />{{ busy ? '正在写入…' : replace ? '确认换上' : '确认加上' }}</button>
       </template>
       <template v-else-if="step?.status === 'error'">
         <button class="trpg-btn" type="button" data-testid="ask-open-entry" @click="openEntry(entryRef, name)">到库里打开这一条</button>
