@@ -54,6 +54,11 @@ try {
   await page.getByTestId('pp-row').filter({ hasText: '盖尔' }).first().click()
   await page.getByTestId('ps-head').waitFor(); await settle(page, 800)
   await shot('01-pc-head')
+  // 总账 U1-20：短休 / 长休在头像下面，宽屏左右并排
+  const pBox = await page.getByTestId('ps-portrait').boundingBox()
+  const sBox = await page.getByTestId('ps-short-rest').boundingBox()
+  const lBox = await page.getByTestId('ps-long-rest').boundingBox()
+  check('宽屏：短休 / 长休在头像下面、左右并排', !!pBox && !!sBox && !!lBox && sBox.y >= pBox.y + pBox.height - 2 && Math.abs(sBox.y - lBox.y) < 4 && sBox.x < lBox.x, JSON.stringify({ pBox, sBox, lBox }))
   const sub = await page.getByTestId('ps-unit-classes').innerText()
   check('点一行进整页详情，职业与出身框有职业等级（中文）', (await page.getByTestId('people-view').count()) === 0 && /野蛮人/.test(sub), sub)
   const abil = await page.getByTestId('ps-abilities').innerText()
@@ -172,6 +177,11 @@ try {
   await page.getByTestId('pp-tab-party').click(); await settle(page, 400)
   await page.getByTestId('pp-row').filter({ hasText: '盖尔' }).first().click(); await page.getByTestId('ps-head').waitFor(); await settle(page, 1200)
   await shot('10-narrow-head')
+  // 总账 U1-20：窄屏短休 / 长休在头像下面上下排
+  const npBox = await page.getByTestId('ps-portrait').boundingBox()
+  const nsBox = await page.getByTestId('ps-short-rest').boundingBox()
+  const nlBox = await page.getByTestId('ps-long-rest').boundingBox()
+  check('窄屏：短休 / 长休在头像下面、上下排', !!npBox && !!nsBox && !!nlBox && nsBox.y >= npBox.y + npBox.height - 2 && nlBox.y >= nsBox.y + nsBox.height - 2 && Math.abs(nsBox.x - nlBox.x) < 4, JSON.stringify({ npBox, nsBox, nlBox }))
   check('窄屏：侧栏默认收起', (await page.getByTestId('ps-side').count()) === 0)
   const box = await page.getByTestId('ps-abilities').boundingBox()
   const cols = await page.locator('.ps-ability').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size)

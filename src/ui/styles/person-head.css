@@ -14,8 +14,10 @@
 .ps-pen--inline { position: static; width: 24px; height: 24px; box-shadow: none; border-color: transparent; background: none; }
 .ps-card-label { color: var(--text2); font-size: var(--fs-xs); }
 
+/* 头像列：头像 + 下面短休 / 长休（驾驶员 12-02 定） */
+.ps-portrait-col { grid-area: portrait; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 /* 头像：竖长方形（照 Tidy5e，驾驶员 11-27，比例同 avatar/portrait.ts PORTRAIT_ASPECT），右下角小图标 = 点了换 */
-.ps-portrait { grid-area: portrait; position: relative; width: 100%; aspect-ratio: 3 / 4; display: grid; place-items: center; padding: 0; overflow: hidden; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text2); cursor: pointer; }
+.ps-portrait { position: relative; width: 100%; aspect-ratio: 3 / 4; display: grid; place-items: center; padding: 0; overflow: hidden; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text2); cursor: pointer; }
 .ps-portrait img { width: 100%; height: 100%; object-fit: cover; }
 .ps-portrait-badge { position: absolute; right: 6px; bottom: 6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--surface); border: var(--border) solid var(--line); }
 
@@ -38,7 +40,9 @@
 .ps-pin[aria-pressed='true'] { color: var(--accent); }
 .ps-english { color: var(--text2); font-size: var(--fs-md); }
 .ps-levelcol { grid-area: level; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-.ps-rests { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+/* 短休 / 长休：头像下面，宽屏左右排（图标在上、字在下，44×44 点击区）；窄屏上下排（见容器查询） */
+.ps-rests { display: flex; gap: var(--sp-1); }
+.ps-rests .trpg-btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 4px 2px; flex-direction: column; gap: 2px; font-size: var(--fs-xs); line-height: 1.1; }
 
 /* 等级卡 */
 .ps-level { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
@@ -110,10 +114,12 @@
   .ps-vitals > .ps-vital-rows { grid-area: rows; margin-top: 0; }
 }
 @container pspage (max-width: 640px) {
-  /* 窄屏（单元 1 规格 §6.6）：头像在左、右边名字 / 职业与出身 / 特征；下面 生命 → 短休长休与等级 → 战斗 → 属性 一块块往下排。
+  /* 窄屏（单元 1 规格 §6.6）：头像在左、右边名字 / 职业与出身 / 特征，短休 / 长休在头像下面竖排；下面 生命 → 等级 → 战斗 → 属性 一块块往下排。
      上下两排的盒子摊平成页头一张格子（display: contents），才能把生命排到等级前面（跑团中最常改的在上面） */
   .ps-head { display: grid; grid-template-columns: 80px minmax(0, 1fr); grid-template-areas: 'portrait ident' 'vitals vitals' 'level level' 'combat combat' 'abilities abilities'; gap: var(--sp-3); padding: var(--sp-4); }
   .ps-top, .ps-mid { display: contents; }
+  .ps-rests { flex-direction: column; }
+  .ps-rests .trpg-btn { flex-direction: row; min-height: var(--hit-touch); padding: 0 var(--sp-2); font-size: var(--fs-sm); gap: var(--sp-1); }
   .ps-vitals { display: flex; }
   .ps-abilities { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ps-name { font-size: var(--fs-2xl); }

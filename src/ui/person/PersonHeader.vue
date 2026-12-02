@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 人物详情页头（线框 p6-6，照 Tidy5e 角色表；P6-R）。两行：
-//   上：头像 | 三个单元框（驾驶员 11-25：名字 / 职业与出身 / 特征，各自右上 ✎，点框 = 打开这个单元的编辑弹窗；框里的下划线术语点了看资料）
-//       + 短休 长休 | 等级卡 ✎
+//   上：头像（下面放短休 / 长休）| 三个单元框（驾驶员 11-25：名字 / 职业与出身 / 特征，各自右上 ✎，点框 = 打开这个单元的编辑弹窗；框里的下划线术语点了看资料）
+//       | 等级卡 ✎
 //   下：生命卡 ✎ | 战斗卡（AC 先攻 专注）✎ | 属性卡 ✎（按页面宽度：三块并排 / 属性单独一排 / 竖排）。
 // 每张卡右上角 ✎ 固定，打开这一块的来源条目抽屉（通用编辑窗口，字段按官方定义生成）；数都取读数，界面不算数。
 import { computed, markRaw } from 'vue'
@@ -105,7 +105,14 @@ const editLevel = () => (npc.value
 <template>
   <section class="ps-head" data-testid="ps-head">
    <div class="ps-top">
-    <PortraitButton />
+    <div class="ps-portrait-col">
+      <PortraitButton />
+      <!-- 短休 / 长休放在头像下面（驾驶员 12-02 定）：宽屏左右排，窄屏上下排 -->
+      <span class="ps-rests">
+        <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-short-rest" @click="person.rest('short')"><Icon name="hourglass" :size="13" />短休</button>
+        <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-long-rest" @click="person.rest('long')"><Icon name="moon" :size="13" />长休</button>
+      </span>
+    </div>
 
     <div class="ps-ident">
       <div class="ps-name-row">
@@ -143,12 +150,8 @@ const editLevel = () => (npc.value
       </div>
     </div>
 
-    <!-- 右上：短休 / 长休 + 等级块（照 Tidy5e 页头右上，驾驶员 11-27 定；窄屏这一列整块排在等级位置） -->
+    <!-- 右上：等级块（短休 / 长休已移到头像下面，驾驶员 12-02 定；窄屏这一列整块排在等级位置） -->
     <div class="ps-levelcol">
-    <span class="ps-rests">
-      <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-short-rest" @click="person.rest('short')"><Icon name="hourglass" :size="13" />短休</button>
-      <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-long-rest" @click="person.rest('long')"><Icon name="moon" :size="13" />长休</button>
-    </span>
     <div class="ps-card ps-level" data-testid="ps-level">
       <button class="ps-pen" type="button" :aria-label="npc ? '改挑战等级' : '改经验'" :disabled="ro" @click="editLevel"><Icon name="pencil-simple" :size="14" /></button>
       <div class="ps-level-nums">

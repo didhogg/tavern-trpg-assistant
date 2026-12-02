@@ -33,9 +33,16 @@
 .trpg-window[data-layout='narrow'] .pp-strip { padding-inline: var(--sp-4); }
 .trpg-window[data-layout='narrow'] .pp-strip__cols { display: none; }
 .pp-list { list-style: none; margin: 0; padding: 0; background: var(--surface); }
-.pp-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) 150px 52px auto; min-height: 44px; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-5); border-bottom: var(--border) solid var(--line); position: relative; }
-.pp-row[data-selecting] { cursor: pointer; }
+.pp-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) 150px 52px auto; min-height: 44px; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-5); border-bottom: var(--border) solid var(--line); position: relative; cursor: pointer; box-shadow: inset 3px 0 0 transparent; transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+/* 行状态（单元 1 规格 §6.2 / 总账 U1-19）：悬停 = 浅茶色 + 左浅线；按下、多选勾选 = 浅黄 + 左金线。
+   触摸设备不保留“粘住”的悬停；键盘聚焦到行里的 ⋯ / 勾选框时，整行也给焦点底色。 */
+@media (hover: hover) {
+  .pp-row:hover:not([data-selected]) { background: var(--bg-hover); box-shadow: inset 3px 0 0 var(--line-ctrl); }
+}
+.pp-row:focus-within:not([data-selected]) { background: var(--bg-hover); }
+.pp-row:active:not([data-selected]) { background: var(--primary-tint); box-shadow: inset 3px 0 0 var(--accent); }
 .pp-row[data-selected] { background: var(--primary-tint); box-shadow: inset 3px 0 0 var(--accent); }
+@media (prefers-reduced-motion: reduce) { .pp-row { transition: none; } }
 .trpg-window[data-layout='narrow'] .pp-row { grid-template-columns: 36px minmax(0, 1fr) auto; padding: var(--sp-3) var(--sp-4); }
 .trpg-window[data-layout='narrow'] .pp-hp { grid-column: 2; grid-row: 2; align-items: center; flex-direction: row; gap: var(--sp-3); }
 .trpg-window[data-layout='narrow'] .pp-ac { grid-column: 3; grid-row: 2; }
