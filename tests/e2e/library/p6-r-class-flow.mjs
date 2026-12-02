@@ -148,7 +148,7 @@ try {
   await openOrigins(); await shot('11-land-built')
 
   // ④b 职业资料 → 子职业比较：勾另一个结社，点「选这个子职业」直接换；确认页先列旧结社会去掉什么
-  await dlg().getByTestId('origins-tab-subclass').click(); await dlg().getByTestId('origins-subclasses').waitFor()
+  await dlg().getByTestId('origins-tab-subclass').click(); await dlg().getByTestId('origins-subclasses').waitFor(); await shot('11a-subclass-compare')
   await dlg().getByTestId('origins-subclasses').locator('.osc-pick').filter({ hasText: '月亮结社' }).locator('input').check()
   await dlg().locator('[data-testid^="origins-choose-subclass-"]:not([disabled])').first().click()
   await page.getByTestId('import-ask').waitFor()
