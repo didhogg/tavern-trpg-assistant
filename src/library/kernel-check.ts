@@ -3,20 +3,25 @@ import type { KernelRefChecker } from '../core/saves/kernel'
 import type { KernelDataVersion, KernelOverride } from '../schemas/kernel'
 import type { BrewSetState } from './db'
 import type { ScopedLibrary } from './scoped'
-import type { CampaignLibrary } from './scopes'
+import { refKey, type CampaignLibrary } from './scopes'
 import type { LibraryService } from './service'
 import { SOURCES } from './sources'
 import type { LibraryRevisionStore, LibraryView } from './revision'
 
 export function scopedRefChecker(lib: ScopedLibrary): KernelRefChecker {
   return async (refs, library) => {
-    const results = await lib.fetch(library as CampaignLibrary, refs)
-    return results.map((result) => ({
-      ok: result.ok,
-      ref: result.ref,
-      reason: result.ok ? undefined : result.reason,
-      ...(result.ok ? { closed: result.closed, source: result.source } : {}),
-    }))
+    const unique = new Map(refs.map(ref => [refKey(ref), ref]))
+    const results = await lib.fetch(library as CampaignLibrary, [...unique.values()])
+    const byRef = new Map(results.map(result => [refKey(result.ref), result]))
+    return refs.map(ref => {
+      const result = byRef.get(refKey(ref))!
+      return {
+        ok: result.ok,
+        ref,
+        reason: result.ok ? undefined : result.reason,
+        ...(result.ok ? { closed: result.closed, source: result.source } : {}),
+      }
+    })
   }
 }
 

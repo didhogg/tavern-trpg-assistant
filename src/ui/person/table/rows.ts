@@ -87,7 +87,7 @@ export function shownName(s: PersonSheet, id: string): string {
     for (const sec of list<any>(part?.sections)) for (const it of list<any>(sec.items)) if (it.id === id) return String(it.name ?? '')
     for (const it of list<any>(part?.containers)) if (it.id === id) return String(it.name ?? '')
   }
-  return String((s.items ?? []).find((i: any) => i.id === id)?.name ?? '')
+  return String(s.shown?.items?.find((i: any) => i.id === id)?.name ?? (s.items ?? []).find((i: any) => i.id === id)?.name ?? '')
 }
 /** 一件物品在库里的条目引用（看资料用；没有 = 不是库里的东西）。 */
 export function shownRef(s: PersonSheet, id: string): unknown {
@@ -95,7 +95,7 @@ export function shownRef(s: PersonSheet, id: string): unknown {
     for (const sec of list<any>(part?.sections)) for (const it of list<any>(sec.items)) if (it.id === id && it.ref) return it.ref
     for (const it of list<any>(part?.containers)) if (it.id === id && it.ref) return it.ref
   }
-  return undefined
+  return s.shown?.items?.find((i: any) => i.id === id)?.ref
 }
 /** 置顶（Tidy5e SheetPins）：存在人物 flags.tavern-trpg.pins.<页>，物品编号的列表。 */
 export const PINS_PATH = 'flags.tavern-trpg.pins'

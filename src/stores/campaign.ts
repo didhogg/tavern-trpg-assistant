@@ -12,16 +12,19 @@ const PERSIST_DELAY = 500
 export const useCampaignStore = defineStore('campaign', () => {
   let services: Services | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
+  let pendingFlush: Promise<void> | undefined
 
   const owner = shallowRef<OwnerInfo | null>(null)
   const workspace = shallowRef<Workspace | null>(null)
   const readOnly = ref(false)
   const ready = ref(false)
+  const contextVersion = ref(0)
   const dirty = ref(false)
 
   const hasCampaign = computed(() => workspace.value !== null)
   const currentSave = shallowRef<SaveSlot | null>(null)
   let adoptSeq = 0
+  let ownerSeq = 0
 
   function svc(): Services {
     if (!services) throw new Error('存档服务尚未初始化')
@@ -72,9 +75,14 @@ export const useCampaignStore = defineStore('campaign', () => {
 
   /** 切换聊天后换成另一个归属的当前数据（先把未写入的改动写掉）。 */
   async function switchOwner(who: OwnerInfo | null): Promise<void> {
+    const seq = ++ownerSeq
+    if (owner.value?.ownerKey === who?.ownerKey) { owner.value = who; return }
     await flush()
+    const next = who && services ? await services.campaign.getWorkspace(who.ownerKey) : null
+    if (seq !== ownerSeq) return
     owner.value = who
-    adopt(who && services ? await services.campaign.getWorkspace(who.ownerKey) : null)
+    adopt(next)
+    contextVersion.value++
   }
 
   async function flush(): Promise<void> {
@@ -82,7 +90,10 @@ export const useCampaignStore = defineStore('campaign', () => {
       clearTimeout(timer)
       timer = undefined
     }
-    if (workspace.value && !readOnly.value) await svc().campaign.putWorkspace(workspace.value)
+    if (!workspace.value || readOnly.value) return
+    const pending = svc().campaign.putWorkspace(workspace.value)
+    pendingFlush = pending
+    try { await pending } finally { if (pendingFlush === pending) pendingFlush = undefined }
   }
 
   /** 修改游戏数据：先更新内存状态，再延迟写入存储。 */
@@ -100,6 +111,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     await flush()
     const result = await svc().campaign.startNewCampaign({ ...owner.value, ...input })
     adopt(result.workspace)
+    contextVersion.value++
     return result.save
   }
 
@@ -110,6 +122,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     await flush()
     const result = await run(svc())
     adopt(result.workspace)
+    contextVersion.value++
     return { save: result.save, finished: result.finished }
   }
 
@@ -139,6 +152,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     if (!owner.value) throw new TrpgError('E_NO_WORKSPACE', '请先在酒馆中打开一个聊天')
     await flush()
     adopt(await svc().campaign.loadSave(owner.value, saveId, opts))
+    contextVersion.value++
   }
 
   /** 只读地查看（预览启用或停用的结果）：先把未写入的改动写掉，保证看到的是最新数据。 */
@@ -157,11 +171,17 @@ export const useCampaignStore = defineStore('campaign', () => {
   async function backendWrite<T>(action: (ownerKey: string) => Promise<T>): Promise<T> {
     if (!owner.value) throw new TrpgError('E_NO_WORKSPACE', '请先在酒馆中打开一个聊天')
     const key = owner.value.ownerKey
-    await flush()
+    const version = contextVersion.value
+    if (timer !== undefined) await flush()
+    else if (pendingFlush) await pendingFlush
+    if (contextVersion.value !== version) throw new TrpgError('E_REVISION_CONFLICT', '战役已切换，请重试')
     try {
       return await action(key)
     } finally {
-      if (owner.value?.ownerKey === key) adopt(await svc().campaign.getWorkspace(key))
+      if (contextVersion.value === version) {
+        const current = await svc().campaign.getWorkspace(key)
+        if (contextVersion.value === version) adopt(current)
+      }
     }
   }
 
@@ -175,5 +195,5 @@ export const useCampaignStore = defineStore('campaign', () => {
     return result
   }
 
-  return { owner, workspace, readOnly, ready, dirty, hasCampaign, currentSave, mutate, backendWrite, inspect, init, switchOwner, refreshCurrentSave, flush, updateData, startNew, startWith, save, branch, load }
+  return { owner, workspace, contextVersion, readOnly, ready, dirty, hasCampaign, currentSave, mutate, backendWrite, inspect, init, switchOwner, refreshCurrentSave, flush, updateData, startNew, startWith, save, branch, load }
 })

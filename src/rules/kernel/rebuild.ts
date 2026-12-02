@@ -87,14 +87,14 @@ async function officialMapperFor(lib: ScopedLibrary, library: CampaignLibrary): 
 
 /** 取小窗里某个角色的完整源数据。 */
 export async function actorData(session: KernelSession, id: string): Promise<Record<string, unknown> | null> {
-  const actors = await session.call('preparedActors')
-  return actors.find((a) => a.source._id === id)?.source ?? null
+  const actors = await session.call('preparedActors', [id])
+  return actors[0]?.source ?? null
 }
 
 /** 取小窗里某个角色准备后的数值（角色卡实际显示的 system）。 */
 export async function actorPrepared(session: KernelSession, id: string): Promise<Record<string, unknown> | null> {
-  const actors = await session.call('preparedActors')
-  return actors.find((a) => a.source._id === id)?.system ?? null
+  const actors = await session.call('preparedActors', [id])
+  return actors[0]?.system ?? null
 }
 
 /** 引用 → 【库】取条目（中文战役取英文对照）→ 小窗导入/建卡/叠状态。 */
@@ -166,7 +166,11 @@ export async function compactActor(opts: {
   /** 按 B′ 存完整数据的人（splitActor stored）。 */
   stored?: boolean
 }): Promise<KernelActorCompact> {
-  const mapper = await refMapperFor(opts.lib, opts.library)
+  const hasSource = [opts.current, opts.base].some(data => {
+    const { flags, items } = data as { flags?: { plutonium?: unknown }; items?: Array<{ flags?: { plutonium?: unknown } }> }
+    return !!flags?.plutonium || (Array.isArray(items) && items.some(item => !!item?.flags?.plutonium))
+  })
+  const mapper = hasSource ? await refMapperFor(opts.lib, opts.library) : () => null
   const split = splitActor(
     { id: opts.actor.id, name: opts.actor.name, data: opts.current },
     { id: opts.actor.id, name: opts.actor.name, data: opts.base },

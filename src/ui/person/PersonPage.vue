@@ -38,8 +38,10 @@ const lib = useLibViewStore()
 onMounted(() => { if (!lib.campaignLib || !lib.bound) void lib.load(app.svc(), campaign.owner?.ownerKey ?? null) })
 
 const TABS = [
-  { id: 'action', label: '行动' }, { id: 'attr', label: '属性' }, { id: 'bag', label: '背包' }, { id: 'spell', label: '法术' },
-  { id: 'feat', label: '特性' }, { id: 'effect', label: '效果' }, { id: 'bio', label: '背景' }, { id: 'note', label: '日志' },
+  { id: 'action', label: '行动', parts: ['actions'] }, { id: 'attr', label: '属性', parts: ['features'] },
+  { id: 'bag', label: '背包', parts: ['inventory'] }, { id: 'spell', label: '法术', parts: ['spells'] },
+  { id: 'feat', label: '特性', parts: ['features'] }, { id: 'effect', label: '效果', parts: ['effects'] },
+  { id: 'bio', label: '背景', parts: ['biography'] }, { id: 'note', label: '日志', parts: [] },
 ] as const
 const tab = ref<(typeof TABS)[number]['id']>('action')
 const tabsEl = ref<HTMLElement | null>(null)
@@ -47,6 +49,7 @@ const bodyEl = ref<HTMLElement | null>(null)
 /** 点分页：换页后把页头滚上去，分页条吸顶、下面整屏是这一页（小窗里页头占满一屏时也看得到内容）。 */
 function pick(id: (typeof TABS)[number]['id']): void {
   tab.value = id
+  void person.selectParts([...(TABS.find(t => t.id === id)?.parts ?? [])])
   void nextTick(() => {
     const body = bodyEl.value; const tabs = tabsEl.value
     let sc = body?.parentElement ?? null
@@ -126,7 +129,9 @@ const missing = computed(() => person.row?.missing ?? [])
           </template>
         </aside>
         <section class="ps-tab" role="tabpanel" :data-testid="`ps-panel-${tab}`">
-          <ActionsTab v-if="tab === 'action'" />
+          <p v-if="person.partsError" class="pp-error" role="alert">{{ person.partsError }} <button type="button" class="trpg-btn trpg-btn--small" @click="pick(tab)">重试</button></p>
+          <p v-else-if="!person.partsReady" role="status">正在读取{{ TABS.find(t => t.id === tab)?.label }}…</p>
+          <ActionsTab v-else-if="tab === 'action'" />
           <AttributesTab v-else-if="tab === 'attr'" />
           <BagTab v-else-if="tab === 'bag'" />
           <SpellsTab v-else-if="tab === 'spell'" />

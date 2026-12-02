@@ -41,7 +41,7 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
 
   // 当前存档的名称与时间、战役名：存档切换、保存后重新读取
   const stopSave = watch(
-    () => [campaign.workspace?.currentSaveId, campaign.workspace?.savedHash, campaign.owner?.ownerKey],
+    [() => campaign.workspace?.currentSaveId, () => campaign.workspace?.savedHash, () => campaign.owner?.ownerKey],
     () => {
       void campaign.refreshCurrentSave().catch((error: unknown) => console.error('[trpg-assistant] 读取当前存档信息失败', error))
       void saves.refreshView().catch((error: unknown) => console.error('[trpg-assistant] 读取战役视图失败', error))
@@ -56,33 +56,34 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
   }
   window.addEventListener('pagehide', cancelPageDownloads)
   window.addEventListener('offline', offline)
-  // S5：进入有结算内核的战役后开小窗；切换聊天/读档时关旧开新；没有战役/未绑定不开。
+  // 只在切换战役、读档或窗口权限变更时重新准备人物，普通写入不会重跑。
   let kernelSeq = 0
+  let lastOwner: string | null = null
+  let lastVersion = campaign.contextVersion
   const reconcileKernel = (): void => {
     const ownerKey = campaign.owner?.ownerKey ?? null
-    const bound = !!campaign.workspace?.data?.kernel
+    const enabled = !!ownerKey && !!campaign.workspace?.data?.kernel && !campaign.readOnly
+    const replacing = ownerKey === lastOwner && campaign.contextVersion !== lastVersion
+    lastOwner = ownerKey
+    lastVersion = campaign.contextVersion
     const seq = ++kernelSeq
-    void (async () => {
-      const services = app.svc()
-      if (!ownerKey || !bound || campaign.readOnly) {
-        await services.backend.kernel.closeAllExcept(null)
-        return
-      }
-      await services.backend.kernel.enter(ownerKey)
+    const kernel = app.svc().backend.kernel
+    const transition = (async () => {
+      if (!enabled) { await kernel.closeAllExcept(null); return }
+      if (replacing) await kernel.close(ownerKey)
+      if (seq === kernelSeq) await kernel.closeAllExcept(ownerKey)
+    })()
+    roster.start(transition, enabled)
+    void transition.then(async () => {
+      if (enabled && seq === kernelSeq) await kernel.session(ownerKey)
+    }).catch((error: unknown) => {
       if (seq !== kernelSeq) return
-      await roster.load() // 把存档里的人装进结算小窗，人物页打开时已就绪
-    })().catch((error: unknown) => {
       console.error('[trpg-assistant] 结算内核启动失败', error)
       toast.error(`结算内核启动失败：${error instanceof Error ? error.message : String(error)}`)
     })
   }
-  // 首次启动后台预取书目与文件清单（缓存在就什么都不做；联网失败静默，下次启动再试）
   const stopPrefetch = scheduleCatalogPrefetch(app.svc().backend.library.prefetch)
-  reconcileKernel()
-  const stopKernel = watch(
-    () => [campaign.owner?.ownerKey ?? '', !!campaign.workspace?.data?.kernel, campaign.readOnly],
-    () => reconcileKernel(),
-  )
+  const stopKernel = watch([() => campaign.contextVersion, () => !!campaign.workspace?.data?.kernel, () => campaign.readOnly], reconcileKernel, { immediate: true })
   const stop = watch(
     () => campaign.readOnly,
     (readOnly) => {
@@ -106,6 +107,8 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     stopSave()
     stopDownloads()
     stopKernel()
+    kernelSeq++
+    roster.start(Promise.resolve(), false)
     stopPrefetch()
     off()
     if (campaign.owner) void app.svc().backend.kernel.closeAllExcept(null)

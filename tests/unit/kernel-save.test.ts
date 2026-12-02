@@ -245,7 +245,7 @@ describe('P3-3 存档内核段', () => {
     })
   })
 
-  it('写入时按战役拿结算小窗拆好的人物（compactActors / mapRef 收到 ownerKey）', async () => {
+  it('写入时按战役取已经拆好的人物，不再另取编号对照表', async () => {
     await withDb(async (db) => {
       const { campaign: service, clock } = await setup(db)
       await service.startNewCampaign(NEW)
@@ -264,7 +264,7 @@ describe('P3-3 存档内核段', () => {
         data: { system: { attributes: { hp: { value: 4 } } } } }
       const written = await kernel.apply(OWNER.ownerKey, [change], 0)
       expect(asked).toEqual([[OWNER.ownerKey, ['actor1']]])
-      expect(mapped).toEqual([OWNER.ownerKey])
+      expect(mapped).toEqual([])
       expect(hp(written.kernel)).toBe(4)
       expect(written.kernel.actors[0].adjustments).toEqual({ note: '玩家自己的备注' })
     })

@@ -1,6 +1,7 @@
 // 人物列表读数（people.roster 的实现，从 people.ts 拆出来守 400 行）：存档名单与个人调整 + 小窗里官方算好的数 + 读档检查缺的资料。
 // 单元 1（docs/units/P6-U1_外壳.md §6.2，驾驶员 11-27 批）：多带列表药丸（状态 + 临时效果）、怪物经验、敌人栏难度目标；
 // 每人归哪个标签在这里定一次（界面和难度都用它），界面只显示。
+import type { KernelActor } from '../../schemas/kernel'
 import type { KernelSaveService } from '../../core/saves/kernel'
 import type { Displayed, FrameText } from './shown'
 import type { KernelRuntime } from './runtime'
@@ -66,29 +67,37 @@ export async function readRoster(ctx: { saves: KernelSaveService; call: Call; ru
   const pills = (await display.show(lives.map((r) => ({ conditions: r.conditions, effects: r.effects, kind: r.kind })))).value as Array<Displayed<{ conditions: FrameText[]; effects: FrameText[]; kind: FrameText[] }>>
   const byId = new Map(lives.map((r, i) => [r.id, { live: r, pills: pills[i] }]))
   const check = await ctx.saves.check(ownerKey)
-  const rows = kernel.actors.map((a): RosterRow => {
-    const got = byId.get(a.id)
-    const live = got?.live
-    const sys = (live?.system ?? {}) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any -- 引擎算好的数值，按 dnd5e 路径读
-    const label = (item?: LiveRow['items'][number]): string | null => item ? a.refs.find((r) => r.itemId === item.id)?.label ?? item.name : null
-    const type = live?.type ?? null
-    return {
-      id: a.id, name: live?.name ?? a.name, img: live?.img ?? null, type, loaded: !!live, adjustments: a.adjustments,
-      category: categoryOf(a.adjustments, type),
-      classes: (live?.items ?? []).filter((i) => i.type === 'class').map((i) => ({
-        name: label(i) ?? i.name, levels: i.levels,
-        subclass: label(live?.items.find((s) => s.type === 'subclass' && !!s.classIdentifier && s.classIdentifier === i.identifier)),
-      })),
-      kind: (got?.pills.kind ?? []) as string[],
-      race: label(live?.items.find((i) => i.type === 'race')), background: label(live?.items.find((i) => i.type === 'background')),
-      level: sys.details?.level ?? null, cr: sys.details?.cr ?? null, xp: sys.details?.xp?.value ?? null,
-      hp: sys.attributes?.hp ? { value: sys.attributes.hp.value ?? null, max: sys.attributes.hp.max ?? null, temp: sys.attributes.hp.temp ?? null } : null,
-      ac: sys.attributes?.ac?.value ?? null, passivePerception: sys.skills?.prc?.passive ?? null, speed: sys.attributes?.movement?.speeds?.walk ?? null, // 引擎算好的步行速度（已计力竭 / 状态）
-      conditions: (got?.pills.conditions ?? []) as string[], effects: (got?.pills.effects ?? []) as string[],
-      missing: check.missing.filter((m) => m.actorId === a.id).map((m) => m.ref.label ?? m.ref.hash),
-    }
-  })
+  const rows = kernel.actors.map(a => rosterRow(a, byId.get(a.id), check.missing.filter(m => m.actorId === a.id).map(m => m.ref.label ?? m.ref.hash)))
   return { rows, difficulty: await readDifficulty(ctx, ownerKey, rows, display) }
+}
+
+type RosterData = { live: LiveRow; pills: Displayed<Pick<LiveRow, 'conditions' | 'effects' | 'kind'>> }
+
+/** 存档已有的名字、头像和分类可以先显示，派生数字等引擎准备好再补。 */
+export function savedRoster(actors: KernelActor[]): RosterRow[] {
+  return actors.map(actor => rosterRow(actor, undefined, []))
+}
+
+function rosterRow(a: KernelActor, got: RosterData | undefined, missing: string[]): RosterRow {
+  const live = got?.live
+  const sys = (live?.system ?? {}) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any -- 引擎算好的数值，按 dnd5e 路径读
+  const label = (item?: LiveRow['items'][number]): string | null => item ? a.refs.find((r) => r.itemId === item.id)?.label ?? item.name : null
+  const type = live?.type ?? (typeof a.doc?.type === 'string' ? a.doc.type : null)
+  return {
+    id: a.id, name: live?.name ?? a.name, img: live?.img ?? (typeof a.doc?.img === 'string' ? a.doc.img : null), type, loaded: !!live, adjustments: a.adjustments,
+    category: categoryOf(a.adjustments, type),
+    classes: (live?.items ?? []).filter((i) => i.type === 'class').map((i) => ({
+      name: label(i) ?? i.name, levels: i.levels,
+      subclass: label(live?.items.find((s) => s.type === 'subclass' && !!s.classIdentifier && s.classIdentifier === i.identifier)),
+    })),
+    kind: (got?.pills.kind ?? []) as string[],
+    race: label(live?.items.find((i) => i.type === 'race')), background: label(live?.items.find((i) => i.type === 'background')),
+    level: sys.details?.level ?? null, cr: sys.details?.cr ?? null, xp: sys.details?.xp?.value ?? null,
+    hp: sys.attributes?.hp ? { value: sys.attributes.hp.value ?? null, max: sys.attributes.hp.max ?? null, temp: sys.attributes.hp.temp ?? null } : null,
+    ac: sys.attributes?.ac?.value ?? null, passivePerception: sys.skills?.prc?.passive ?? null, speed: sys.attributes?.movement?.speeds?.walk ?? null, // 引擎算好的步行速度（已计力竭 / 状态）
+    conditions: (got?.pills.conditions ?? []) as string[], effects: (got?.pills.effects ?? []) as string[],
+    missing,
+  }
 }
 
 /** 敌人栏难度：队伍栏（没进回收站、装进小窗的人）当队伍，敌人栏当遭遇，交官方算；敌人栏没人 = null。 */

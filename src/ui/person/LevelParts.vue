@@ -47,6 +47,8 @@ const back = (o: OffRow): void => { void person.setOff(`补回${o.label ?? '这�
       </div>
       <p v-if="!r.items.length && !r.keys.length && !gone(r).length" class="lp-none">{{ r.type === 'HitPoints' ? '生命值按官方随等级算，不单项取下' : '这一条没有可单项取下的东西' }}</p>
     </section>
-    <p v-if="!rows.length" class="lp-none">这一级没有新的成长记录。</p>
+    <p v-if="person.levelsError" class="lp-none" role="alert">{{ person.levelsError }} <button type="button" class="trpg-btn trpg-btn--small" @click="person.loadLevels()">重试</button></p>
+    <p v-else-if="s.levels === undefined" class="lp-none" role="status">正在读取成长记录…</p>
+    <p v-else-if="!rows.length" class="lp-none">这一级没有新的成长记录。</p>
   </div>
 </template>

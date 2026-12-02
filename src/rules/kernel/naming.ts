@@ -34,6 +34,12 @@ export function namerOf(mapper: KernelRefMapper, rowsOf: (prop: string) => Promi
 }
 
 /** 本战役的起名器。 */
-export async function namerFor(scoped: ScopedLibrary, library: CampaignLibrary): Promise<Namer> {
-  return namerOf(await refMapperFor(scoped, library), (prop) => scoped.query(library, prop) as Promise<Row[]>)
+export function namerFor(scoped: ScopedLibrary, library: CampaignLibrary): Namer {
+  let pending: Promise<Namer> | undefined
+  return async (id) => {
+    pending ??= refMapperFor(scoped, library)
+      .then(mapper => namerOf(mapper, prop => scoped.query(library, prop) as Promise<Row[]>))
+      .catch((error: unknown) => { pending = undefined; throw error })
+    return (await pending)(id)
+  }
 }

@@ -187,10 +187,8 @@ export class KernelSaveService {
 
   /** 读当前战役的前检查：规则装没装、引用还在不在、版本/覆盖哪里变了；只报告，不改存档。 */
   async check(ownerKey: string): Promise<KernelCheck> {
-    const ws = await this.workspace(ownerKey)
-    const kernel = this.parse(ws.data.kernel)
-    if (!kernel) return this.unboundCheck()
-    return this.checkKernel(kernel, await this.libraryOf(ownerKey))
+    const { kernel, library } = await this.campaignView(ownerKey)
+    return kernel && library ? this.checkKernel(kernel, library) : this.unboundCheck()
   }
 
   /** 读档前检查存档槽：只看要读的那份存档，不动当前战役。 */
@@ -329,8 +327,8 @@ export class KernelSaveService {
     if (!kernelBefore) throw new TrpgError('E_NO_KERNEL', '这个战役还没有绑定结算内核')
     const ids = [...new Set(changes.map(actorIdOf).filter((id): id is string => !!id))]
     const compact = this.deps.compactActors && ids.length ? await this.deps.compactActors(ownerKey, ids) : []
-    // 事务里不能等别的异步（Dexie 会提前提交），对照表先在事务外取好
-    const mapper = await this.refMapper(ownerKey)
+    // 只有旧的按变更反推路径需要这份对照表；完整人物只查它实际带的作者编号。
+    const mapper = this.deps.compactActors ? null : await this.refMapper(ownerKey)
     const compactById = new Map(compact.map((actor) => [actor.id, actor]))
     const limit = this.deps.undoLimit ? await this.deps.undoLimit() : DEFAULT_UNDO_LIMIT
     return this.deps.db.transaction('rw', this.deps.db.workspaces, async () => {
@@ -358,7 +356,7 @@ export class KernelSaveService {
             ...old, ...clone(nextCompact),
             adjustments: old.adjustments, dice: old.dice, legacy: old.legacy, legacyState: old.legacyState,
           }
-        } else {
+        } else if (mapper) {
           nextActors[index] = applyActorChanges(nextActors[index], [change], mapper)
         }
       }

@@ -39,6 +39,13 @@ try {
     out.afterAdd = { saved: await inSave(), mem: mem(), dirty: camp.dirty }
     out.save1 = await camp.save()
     out.afterSave = { saved: await inSave(), mem: mem(), dirty: camp.dirty }
+    // 读回正在使用的同一个存档槽：存档编号没变，结算小窗里也应该退回已保存的名字。
+    const [actor] = (await be.kernelSave.read(owner)).actors
+    const changed = await camp.backendWrite(key => be.people.edit(key, actor.id, [{ kind: 'set', path: 'name', value: '尚未保存的名字' }]))
+    await camp.load(camp.workspace.currentSaveId, { skipAutoSave: true })
+    await people.ensure()
+    const afterLoad = await be.people.sheet(owner, actor.id)
+    out.sameSave = changed.outcome.status === 'complete' && afterLoad.status === 'complete' && afterLoad.result.name === actor.name
     await people.undoAdded()
     out.afterUndo = { saved: await inSave(), mem: mem(), dirty: camp.dirty }
     out.save2 = await camp.save()
@@ -47,6 +54,7 @@ try {
   }, pinia)
   check('加入后存档层内存里有这个人、标为有改动', r.added && r.afterAdd.saved === 1 && r.afterAdd.mem === 1 && r.afterAdd.dirty, JSON.stringify(r.afterAdd))
   check('点保存：真的保存了，人还在', r.save1 === true && r.afterSave.saved === 1 && r.afterSave.mem === 1 && !r.afterSave.dirty, JSON.stringify({ save1: r.save1, ...r.afterSave }))
+  check('读回同一个存档槽后，结算小窗显示保存时的名字', r.sameSave)
   check('撤销后存档层也跟着少一人、标为有改动', r.afterUndo.saved === 0 && r.afterUndo.mem === 0 && r.afterUndo.dirty, JSON.stringify(r.afterUndo))
   check('撤销后保存：保存成 0 人', r.save2 === true && r.afterSave2.saved === 0 && r.afterSave2.mem === 0, JSON.stringify({ save2: r.save2, ...r.afterSave2 }))
 } catch (e) {

@@ -9,14 +9,15 @@ import type { EntryRef } from '../../library/scopes'
 import { kernelActorSchema, type KernelActor, type KernelChange } from '../../schemas/kernel'
 import type { SheetEdit } from './frame/commands-sheet'
 import type { Displayed, FrameText } from './shown'
+import type { SheetRequest } from './person-views'
 export type { FieldEffect, FieldInfo, ShownField, ShownFieldInfo, SpecialTraits, TraitChoices } from './person-views'
-import { executed } from './host'
+import { executed, type KernelSession } from './host'
 import { stopwatch } from '../../core/stopwatch'
 import { readFields, readLevelPreview, readShown, readSheet } from './people-sheet'
 import { baseName, nextNames } from './people-names'
 export { nextNames } from './people-names'
 import type { KernelRuntime } from './runtime'
-import { readRoster, type Roster } from './people-roster'
+import { readRoster, savedRoster, type Roster } from './people-roster'
 
 /**
  * 游戏中会变的状态（不是手改设定，不画金线）。登记表：加一种 = 加一行，按 dnd5e 6.1 数据路径匹配。
@@ -57,7 +58,7 @@ const withBase = (kernel: { bases?: Record<string, Record<string, unknown>> }, a
 }
 
 export class KernelPeople {
-  private readonly glossaries = new Map<string, Promise<Glossary>>()
+  private readonly glossaries = new WeakMap<KernelSession, Promise<Glossary>>()
   constructor(private readonly deps: { runtime: KernelRuntime; saves: KernelSaveService }) {}
 
   private async rev(ownerKey: string): Promise<number> {
@@ -80,19 +81,39 @@ export class KernelPeople {
    * 进战役 / 读档后把存档里的人装进结算小窗（调现成的 rebuildMany：基准缓存全中就一次批量建）。
    * 已经在小窗里的不重建；旧格式人物（legacy）不能按引用重建，照实标出。每人交回：好了 / 缺资料（缺哪些、为什么）/ 出错。
    */
-  async load(ownerKey: string): Promise<LoadedActor[]> {
+  private readonly loading = new Map<string, Promise<LoadedActor[]>>()
+  load(ownerKey: string, ids?: string[]): Promise<LoadedActor[]> {
+    const pending = this.loading.get(ownerKey)
+    const read = () => this.loadActors(ownerKey, ids)
+    const next = pending ? pending.then(read, read) : read()
+    this.loading.set(ownerKey, next)
+    const clear = () => { if (this.loading.get(ownerKey) === next) this.loading.delete(ownerKey) }
+    void next.then(clear, clear)
+    return next
+  }
+
+  private async loadActors(ownerKey: string, ids?: string[]): Promise<LoadedActor[]> {
     const kernel = await this.deps.saves.read(ownerKey)
     if (!kernel) return []
-    const present = new Set((await this.prepared(ownerKey)).map((a) => String(a.source._id)))
-    const todo = kernel.actors.filter((a) => !present.has(a.id) && !a.legacy)
-    const results = todo.length ? await this.deps.runtime.rebuildMany(ownerKey, todo.map((a) => withBase(kernel, a))) : []
-    return kernel.actors.map((a): LoadedActor => {
+    const wanted = ids ? new Set(ids) : null
+    const actors = wanted ? kernel.actors.filter(a => wanted.has(a.id)) : kernel.actors
+    if (!actors.length) return []
+    const { session } = await this.deps.runtime.session(ownerKey)
+    const present = new Set(await session.call('presentActorIds'))
+    const todo = actors.filter(a => !present.has(a.id) && !a.legacy)
+    const results = todo.length ? await this.deps.runtime.rebuildMany(ownerKey, todo.map(a => withBase(kernel, a)), undefined, session) : []
+    const byId = new Map(todo.map((a, i) => [a.id, results[i]]))
+    return actors.map((a): LoadedActor => {
       if (present.has(a.id)) return { id: a.id, name: a.name, status: 'complete' }
       if (a.legacy) return { id: a.id, name: a.name, status: 'legacy' }
-      const r = results[todo.indexOf(a)]
+      const r = byId.get(a.id)!
       return { id: a.id, name: a.name, status: r.status, ...(r.error ? { error: r.error } : {}),
         ...(r.missing?.length ? { missing: r.missing.map((m) => ({ label: m.ref.label ?? m.ref.hash, reason: m.reason })) } : {}) }
     })
+  }
+
+  async rosterSnapshot(ownerKey: string) {
+    return savedRoster((await this.deps.saves.read(ownerKey))?.actors ?? [])
   }
 
   /** 人物列表：全员 + 敌人栏难度目标（实现在 people-roster.ts）。 */
@@ -100,15 +121,11 @@ export class KernelPeople {
     return readRoster({ saves: this.deps.saves, call: (k, fn, ...args) => this.call(k, fn, ...args), runtime: this.deps.runtime }, ownerKey)
   }
 
-  private async prepared(ownerKey: string): Promise<Array<{ source: Record<string, unknown>; system: Record<string, unknown>; name?: string }>> {
-    return this.call(ownerKey, 'preparedActors')
-  }
-
   /** 只读取数用的几样（people-sheet.ts 的实现拿它读存档、调小窗、过显示出口）。 */
   private ctx() { return { saved: (k: string, id: string) => this.saved(k, id), call: (k: string, fn: string, ...args: unknown[]) => this.call(k, fn, ...args), runtime: this.deps.runtime } }
   /** 读人物页：官方数值 + 官方显示数据（过唯一出口），实现在 people-sheet.ts。 */
-  sheet(ownerKey: string, actorId: string) {
-    return readSheet(this.ctx(), ownerKey, actorId)
+  sheet(ownerKey: string, actorId: string, request?: SheetRequest) {
+    return readSheet(this.ctx(), ownerKey, actorId, request)
   }
 
   /** 编辑窗口：一块字段的官方定义 + 改到它的效果 + 官方明细（people-sheet.ts readFields）。 */
@@ -126,8 +143,9 @@ export class KernelPeople {
   }
 
   /** 编号的显示名（伤害类型、语言、体型、技能、物品属性……整表 + 能开关的状态），过唯一出口；本战役只取一次。 */
-  glossary(ownerKey: string) {
-    let pending = this.glossaries.get(ownerKey)
+  async glossary(ownerKey: string): Promise<Glossary> {
+    const { session } = await this.deps.runtime.session(ownerKey)
+    let pending = this.glossaries.get(session)
     if (!pending) {
       pending = (async () => {
         const out = await this.call(ownerKey, 'glossary')
@@ -135,8 +153,8 @@ export class KernelPeople {
         const shown = await (await this.deps.runtime.displayFor(ownerKey, [])).show(out.result as FrameGlossary)
         return { ...shown.value, ...(shown.missed.length ? { untranslated: shown.missed } : {}) }
       })()
-      this.glossaries.set(ownerKey, pending)
-      pending.catch(() => this.glossaries.delete(ownerKey))
+      this.glossaries.set(session, pending)
+      pending.catch(() => this.glossaries.delete(session))
     }
     return pending
   }

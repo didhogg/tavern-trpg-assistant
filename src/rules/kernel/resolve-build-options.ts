@@ -101,7 +101,7 @@ export async function resolveBuildOptions(deps: {
   const shown = await display({ items: frameItems, abilities: out.result.abilities as FrameAbilities }, {
     translate: library.codeSet !== kernelDataSource().codeSet,
     pairs: await deps.pairsOf(rows),
-    namer: await namerFor(scoped, library),
+    namer: namerFor(scoped, library),
     author: deps.service.texts.reader(library.codeSet),
     requirementOf: key => prerequisites.get(key),
   })

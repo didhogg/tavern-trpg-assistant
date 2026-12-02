@@ -102,8 +102,9 @@ function status(): unknown {
 }
 
 /** 对答案用：各角色/怪物准备后的数据（源数据 + 系统准备结果 + 校验失败）。 */
-function preparedActors(): unknown {
-  return g.game.actors.contents.map((a: any) => ({ source: a.toObject(), system: a.system.toObject(false), name: a.name, validation: a.validationFailures }))
+function preparedActors(ids?: string[]): unknown {
+  const actors = ids ? ids.map(id => g.game.actors.get(id)).filter(Boolean) : g.game.actors.contents
+  return actors.map((a: any) => ({ source: a.toObject(), system: a.system.toObject(false), name: a.name, validation: a.validationFailures }))
 }
 
 const COMMANDS: Record<string, (...args: any[]) => unknown> = {
@@ -112,6 +113,7 @@ const COMMANDS: Record<string, (...args: any[]) => unknown> = {
   loadBrews,
   status,
   preparedActors,
+  presentActorIds: () => [...g.game.actors.keys()],
   /** 存档已用过的人物编号：开机后先登记，新发的编号从它们后面开始，不会和还没装回（或装不回）小窗的人撞（驾驶员 2026-11-23）。 */
   reserveActorIds: (ids: string[]) => { if (!kernel) throw Error('Kernel is not booted'); kernel.reserve(ids) },
   changes: () => kernel?.changes ?? [],

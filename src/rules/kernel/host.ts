@@ -79,7 +79,8 @@ type Commands = typeof KERNEL_COMMANDS & {
   loadBrews(brews: PreparedBrew[], itemMasteries: unknown[]): KernelBrewReport
   status(): unknown
   reserveActorIds(ids: string[]): void
-  preparedActors(): Array<{ source: Record<string, unknown>; system: Record<string, unknown> }>
+  presentActorIds(): string[]
+  preparedActors(ids?: string[]): Array<{ source: Record<string, unknown>; system: Record<string, unknown> }>
 }
 
 /**

@@ -82,8 +82,10 @@ export class KernelRuntime {
       const campaign = await this.deps.campaignOf(ownerKey)
       const started = performance.now()
       const view = await this.deps.revisions.published()
-      const prepared = await prepareKernelBrews(this.deps.service, view, campaign.library.codeSet)
-      const input = await kernelInput({ pluginRoot: this.deps.pluginRoot, rule: campaign.rule, codeSet: campaign.library.codeSet, world: { id: worldIdOf(ownerKey), title: campaign.title }, fetchImpl: this.deps.fetchImpl })
+      const [prepared, input] = await Promise.all([
+        prepareKernelBrews(this.deps.service, view, campaign.library.codeSet),
+        kernelInput({ pluginRoot: this.deps.pluginRoot, rule: campaign.rule, codeSet: campaign.library.codeSet, world: { id: worldIdOf(ownerKey), title: campaign.title }, fetchImpl: this.deps.fetchImpl }),
+      ])
       const { session, boot, report, brewFingerprint } = await openKernel({ ...this.deps, view, input, ...prepared, container: this.deps.container() })
       // 先登记存档用过的编号，再做任何建人：装回存档的人是另一路（load），可能还没做完或装不回（驾驶员 2026-11-23：刷新后第一次加人“存档里已经有这个人物”）
       if (campaign.usedActorIds?.length) await session.call('reserveActorIds', campaign.usedActorIds)
@@ -194,12 +196,14 @@ export class KernelRuntime {
       if (checked.error) return { status: 'invalid', error: checked.error }
       startingExcluded = checked.excluded
     }
-    const rows = await this.entries(ownerKey, [...plan.items, ...(plan.equipment ?? [])])
+    const refs = [...plan.items, ...(plan.equipment ?? [])]
+    const rows = refs.length ? await this.entries(ownerKey, refs) : { status: 'complete' as const, rows: [], noEnglish: [] }
     if (rows.status !== 'complete') return { status: rows.status, error: rows.error, detail: rows }
     const byKey = new Map(rows.rows.map((row) => [refKey(row.ref), row]))
     const items = plan.items.map((ref) => ({ prop: ref.prop, refKey: refKey(ref), entry: byKey.get(refKey(ref))!.entry }))
     const equipment = (plan.equipment ?? []).map((ref) => ({ prop: ref.prop, refKey: refKey(ref), entry: byKey.get(refKey(ref))!.entry }))
-    const result = await o.session.call('buildCharacter', { name: plan.name, items, equipment, choices: plan.choices ?? {}, picks: picksByKey(plan.items, plan.picks), blank: plan.blank, starting: plan.starting, startingExcluded, traitScope: await traitItemScope(this.deps.scoped, await this.library(ownerKey), o.view, rows.rows) })
+    const traitScope = rows.rows.length ? await traitItemScope(this.deps.scoped, await this.library(ownerKey), o.view, rows.rows) : undefined
+    const result = await o.session.call('buildCharacter', { name: plan.name, items, equipment, choices: plan.choices ?? {}, picks: picksByKey(plan.items, plan.picks), blank: plan.blank, starting: plan.starting, startingExcluded, traitScope })
     if (result.status !== 'complete' || !result.result?.id) return { status: result.status, error: result.error ?? result.result?.step?.error ?? `建卡状态：${result.status}`, detail: result }
     o.seeds.set(result.result.id, result.result.seed)
     const data = await actorData(o.session, result.result.id)
@@ -278,18 +282,26 @@ export class KernelRuntime {
     const opened = existing ? await existing : null
     const view = opened?.view ?? await this.deps.revisions.published()
     const fetched = await this.deps.scoped.fetch(lib, refs, view)
-    const rows = []
-    const noEnglish: EntryRef[] = []
-    for (let i = 0; i < refs.length; i++) {
-      const got = fetched[i]
+    const work = []
+    for (const [i, got] of fetched.entries()) {
       if (!got.ok) return { status: 'missing', error: `取不到 ${refs[i].hash}：${got.reason}`, rows: [], noEnglish: [] }
       const issue = opened?.brewIssue(got.ref, got.version.altId, got.source)
       if (issue) return { status: 'error', error: issue, rows: [], noEnglish: [] }
-      const k = await kernelEntryOf(this.deps.scoped, lib.codeSet, got.ref as EntryRef, got.item, got.version.altId, view)
-      if (k.noEnglish) noEnglish.push(refs[i])
-      // 显示名取库条目自己的名字（中文战役是中文）；交给结算小窗的是英文对照，建出来的人默认叫英文名
-      const shown = (got.item as { name?: unknown } | null)?.name
-      rows.push({ ref: refs[i], entry: k.entry, zh: k.entry === got.item ? null : got.item, name: typeof shown === 'string' && shown.trim() ? shown : null })
+      work.push({ got, ref: refs[i] })
+    }
+    const rows = []
+    const noEnglish: EntryRef[] = []
+    const batchSize = 8
+    for (let i = 0; i < work.length; i += batchSize) {
+      const ready = await Promise.all(work.slice(i, i + batchSize).map(async ({ got, ref }) => {
+        const translated = await kernelEntryOf(this.deps.scoped, lib.codeSet, got.ref as EntryRef, got.item, got.version.altId, view)
+        return { got, ref, translated }
+      }))
+      for (const { got, ref, translated } of ready) {
+        if (translated.noEnglish) noEnglish.push(ref)
+        const name = (got.item as { name?: unknown } | null)?.name
+        rows.push({ ref, entry: translated.entry, zh: translated.entry === got.item ? null : got.item, name: typeof name === 'string' && name.trim() ? name : null })
+      }
     }
     return { status: 'complete', rows, noEnglish }
   }
@@ -303,8 +315,9 @@ export class KernelRuntime {
    * 读档：人物重建基准全部命中时，一次 createDocuments 批量建（保留编号），再叠状态差别；
    * 某个没命中，只给这个人物重新换算（S2 保证编号一致）并把基准存回缓存。
    */
-  async rebuildMany(ownerKey: string, actors: RebuildInput[], library?: CampaignLibrary): Promise<RebuildResult[]> {
+  async rebuildMany(ownerKey: string, actors: RebuildInput[], library?: CampaignLibrary, session?: KernelSession): Promise<RebuildResult[]> {
     const o = await this.get(ownerKey)
+    if (session && o.session !== session) throw new Error('战役结算窗口已切换')
     const lib = library ?? await this.library(ownerKey)
     const version = o.cache ? await o.dataVersion() : null
     const results: RebuildResult[] = new Array(actors.length)
@@ -361,7 +374,7 @@ export class KernelRuntime {
       const rows = [...base, ...(groups.length ? await this.entries(ownerKey, groups).then((got) => got.status === 'complete' ? got.rows : []) : [])]
       const pairs = await o.pairsOf(rows)
       w.lap('pairs')
-      const ctx = { translate: library.codeSet !== kernelDataSource().codeSet, pairs, entries: rows, namer: await namerFor(this.deps.scoped, library), author: this.deps.service.texts.reader(library.codeSet) }
+      const ctx = { translate: library.codeSet !== kernelDataSource().codeSet, pairs, entries: rows, namer: namerFor(this.deps.scoped, library), author: this.deps.service.texts.reader(library.codeSet) }
       return { entries: rows.map((r) => r.entry), show: (value) => display(value, ctx) }
     })
   }

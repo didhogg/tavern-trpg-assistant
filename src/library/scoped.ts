@@ -283,17 +283,24 @@ export class ScopedLibrary {
     const view = await (viewArg ? Promise.resolve(viewArg) : this.lib.currentView())
     const ctx = await this.context(c, view)
     const out: FetchResult[] = []
+    const installed = new Map<string, boolean>()
+    const visible = new Map<string, Set<string> | null>()
     for (const ref of refs) {
       const set = SOURCES.find((s) => s.id === ref.set)
-      if (!set || !(await this.installed(set, view))) {
+      if (set && !installed.has(set.id)) installed.set(set.id, await this.installed(set, view))
+      if (!set || !installed.get(set.id)) {
         out.push({ ok: false, ref, reason: 'not-installed' })
         continue
       }
       const stored = await this.lib.storedItem(ref.set, ref.prop, ref.hash, view)
       if (!stored) { out.push({ ok: false, ref, reason: 'not-found' }); continue }
       if (set.kind === 'official') {
-        const allowed = await view.visibleSources(set.id)
-        if (allowed && stored.source && !allowed.some((src) => src.toLowerCase() === stored.source!.toLowerCase())) { out.push({ ok: false, ref, reason: 'not-found' }); continue }
+        if (!visible.has(set.id)) {
+          const sources = await view.visibleSources(set.id)
+          visible.set(set.id, sources && new Set(sources.map(source => source.toLowerCase())))
+        }
+        const allowed = visible.get(set.id)
+        if (allowed && stored.source && !allowed.has(stored.source.toLowerCase())) { out.push({ ok: false, ref, reason: 'not-found' }); continue }
       }
       const v = await this.viewFor(c, ref, stored.source, ctx.assigns, view)
       const { chosen, item } = this.version(refKey(ref), await this.alternativesOf(ref, ctx), ctx, c.choices)

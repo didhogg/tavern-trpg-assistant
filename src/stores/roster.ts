@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import type { EntryRef } from '../library/scopes'
 import type { LoadedActor, RosterCategory, RosterDifficulty, RosterRow } from '../rules/kernel/people'
+import { savedRoster } from '../rules/kernel/people-roster'
 import { askConfirm } from '../ui/kit/confirm'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
@@ -36,51 +37,130 @@ export const useRosterStore = defineStore('people', () => {
   const loaded = shallowRef<Record<string, LoadedActor>>({})
   const loading = ref(false)
   const error = ref<string | null>(null)
-  const loadedFor = ref<string | null>(null)
   const view = ref<ListView>('party')
   const sort = ref<SortId>('manual')
   const query = ref('')
   const selecting = ref(false)
   const selected = ref<string[]>([])
+  let scope = 0
+  let refreshSeq = 0
+  let listedWorkspace: typeof campaign.workspace | undefined
+  let ready: Promise<void> = Promise.resolve()
   let inflight: Promise<void> | null = null
+  let batch: Promise<LoadedActor[]> | null = null
+  let writing: Promise<unknown> | null = null
+  const foreground = new Set<Promise<unknown>>()
 
   const ownerKey = (): string | null => campaign.owner?.ownerKey ?? null
-  const stamp = (): string => `${ownerKey() ?? ''}|${campaign.workspace?.currentSaveId ?? ''}`
   const backend = () => app.svc().backend.people
+  const messageOf = (e: unknown): string => e instanceof Error ? e.message : String(e)
 
-  /** 装人进结算小窗 + 读列表（进战役 / 读档后调；同时只跑一次）。 */
+  function start(transition: Promise<void>, canLoad: boolean): void {
+    scope++
+    ready = transition
+    rows.value = []; loaded.value = {}; difficulty.value = null; error.value = null; loading.value = false
+    selected.value = []
+    inflight = null; batch = null; writing = null
+    foreground.clear()
+    listedWorkspace = undefined
+    if (canLoad) void load()
+  }
+
+  function accept(results: LoadedActor[]): void {
+    loaded.value = { ...loaded.value, ...Object.fromEntries(results.map(r => [r.id, r])) }
+  }
+
+  /** 先画存档名单，后台分批装载。点中的人物可以在两个批次之间优先进入小窗。 */
   function load(): Promise<void> {
     if (inflight) return inflight
     const key = ownerKey()
-    if (!key || !campaign.workspace?.data?.kernel) { rows.value = []; loaded.value = {}; loadedFor.value = null; return Promise.resolve() }
+    if (!key || !campaign.workspace?.data?.kernel) return Promise.resolve()
+    const current = scope
     loading.value = true
     inflight = (async () => {
       try {
-        // 装人可能顺带写存档：经存档层，写完读回当前数据
-        const results = await campaign.backendWrite((k) => backend().load(k))
-        loaded.value = Object.fromEntries(results.map((r) => [r.id, r]))
-        const got = await backend().roster(key)
-        rows.value = got.rows; difficulty.value = got.difficulty
-        error.value = null
-        loadedFor.value = stamp()
+        if (!rows.value.length) {
+          const snapshot = await backend().rosterSnapshot(key)
+          if (current !== scope) return
+          if (!rows.value.length) rows.value = snapshot
+        }
+        await ready
+        const snapshot = await backend().rosterSnapshot(key)
+        const batchSize = 4
+        for (let i = 0; i < snapshot.length && current === scope; i += batchSize) {
+          // 每批后让浏览器先处理输入，再读下一批。当前使用的人物由详情单独请求。
+          await new Promise<void>(resolve => setTimeout(resolve, 0))
+          while (current === scope && (writing || foreground.size)) {
+            await Promise.allSettled(writing ? [writing, ...foreground] : [...foreground])
+          }
+          if (current !== scope) return
+          const ids = snapshot.slice(i, i + batchSize).map(r => r.id).filter(id => loaded.value[id]?.status !== 'complete')
+          if (!ids.length) continue
+          const task = backend().load(key, ids)
+          batch = task
+          try {
+            const results = await task
+            if (current === scope) accept(results)
+          } finally {
+            if (batch === task) batch = null
+          }
+        }
+        if (current === scope) await refresh()
       } catch (e) {
-        error.value = e instanceof Error ? e.message : String(e)
+        if (current === scope) error.value = messageOf(e)
       } finally {
-        loading.value = false
-        inflight = null
+        if (current === scope) { loading.value = false; inflight = null }
       }
     })()
     return inflight
   }
-  /** 打开人物页时：没装过（或换了聊天 / 存档）就装，装过就只刷新列表。 */
+
   async function ensure(): Promise<void> {
-    if (loadedFor.value !== stamp()) return load()
+    if (inflight) return inflight
+    if (!rows.value.length) return load()
     await refresh()
   }
+
+  async function prioritize<T>(task: () => Promise<T>): Promise<T> {
+    const pending = task()
+    foreground.add(pending)
+    try { return await pending } finally { foreground.delete(pending) }
+  }
+
+  async function loadActor(id: string): Promise<void> {
+    const key = ownerKey()
+    const current = scope
+    await ready
+    if (!key || current !== scope) throw new Error('战役已切换，请重新打开人物')
+    if (loaded.value[id]?.status === 'complete') return
+    const results = await backend().load(key, [id])
+    if (current !== scope) throw new Error('战役已切换，请重新打开人物')
+    accept(results)
+    if (results[0]?.status !== 'complete') throw new Error(results[0]?.error ?? '人物资料尚未就绪')
+  }
+
   async function refresh(): Promise<void> {
     const key = ownerKey()
     if (!key) return
-    try { const got = await backend().roster(key); rows.value = got.rows; difficulty.value = got.difficulty; error.value = null } catch (e) { error.value = e instanceof Error ? e.message : String(e) }
+    const current = scope
+    const seq = ++refreshSeq
+    const workspace = campaign.workspace
+    try {
+      await ready
+      if (current !== scope) return
+      const got = await backend().roster(key)
+      if (current === scope && seq === refreshSeq) {
+        rows.value = got.rows; difficulty.value = got.difficulty; error.value = null
+        listedWorkspace = workspace
+      }
+    } catch (e) {
+      if (current === scope && seq === refreshSeq) error.value = messageOf(e)
+    }
+  }
+
+  async function backToList(): Promise<void> {
+    if (inflight) return inflight
+    if (listedWorkspace !== campaign.workspace) await refresh()
   }
 
   // ---- 显示：分类 / 搜索 / 排序只改显示 ----
@@ -120,21 +200,35 @@ export const useRosterStore = defineStore('people', () => {
   async function undoSteps(n: number): Promise<void> {
     const key = ownerKey()
     if (!key) return
-    try { await campaign.backendWrite(async (k) => { for (let i = 0; i < n; i++) await backend().undo(k) }) } catch (e) { toast.error(`撤销失败：${e instanceof Error ? e.message : String(e)}`) }
+    try { await write(async (k) => { for (let i = 0; i < n; i++) await backend().undo(k) }) } catch (e) { toast.error(`撤销失败：${e instanceof Error ? e.message : String(e)}`) }
     await refresh()
   }
-  async function run(message: string, steps: number, action: (key: string) => Promise<void>): Promise<boolean> {
+  async function write<T>(action: (key: string) => Promise<T>): Promise<T> {
+    const current = scope
+    const previous = writing
+    const pending = (async () => {
+      await ready
+      if (previous) await previous.catch(() => undefined)
+      if (batch) await batch
+      if (current !== scope) throw new Error('战役已切换，请重试')
+      return campaign.backendWrite(action)
+    })()
+    writing = pending
+    try { return await pending } finally { if (writing === pending) writing = null }
+  }
+
+  async function run(message: string, steps: number, action: (key: string) => Promise<void>, refreshList = true): Promise<boolean> {
     const key = ownerKey()
     if (!key) return false
     if (campaign.readOnly) { toast.error(readOnlyReason); return false }
     try {
-      await campaign.backendWrite(action)
+      await write(action)
     } catch (e) {
       toast.error(`${message}失败：${e instanceof Error ? e.message : String(e)}`)
       await refresh()
       return false
     }
-    await refresh()
+    if (refreshList) await refresh()
     toast.undoable(message, () => undoSteps(steps))
     return true
   }
@@ -174,12 +268,20 @@ export const useRosterStore = defineStore('people', () => {
   /** 空白人物（P6-R，照 DiceCloud）：一份默认的玩家角色，之后在详情页里填；返回新人物编号。 */
   async function addBlank(name: string, category: CategoryId): Promise<string | null> {
     let id: string | null = null
-    await run(`已新建 ${name}`, 1, async (k) => {
+    const current = scope
+    const ok = await run(`已新建 ${name}`, 1, async (k) => {
       const out = await backend().build(k, { name, items: [] }, { category })
       if (!out.kernel || !out.built.id) throw new Error(out.built.error ?? '空白人物没建出来')
+      if (current !== scope) return
       id = out.built.id
-    })
-    return id
+      const actor = out.kernel.actors.find(row => row.id === id)
+      if (actor) {
+        refreshSeq++
+        rows.value = [...rows.value.filter(row => row.id !== id), ...savedRoster([actor])]
+        accept([{ id, name: actor.name, status: 'complete' }])
+      }
+    }, false)
+    return ok ? id : null
   }
 
 
@@ -191,6 +293,6 @@ export const useRosterStore = defineStore('people', () => {
 
   return {
     rows, difficulty, loaded, loading, error, view, sort, query, selecting, selected, visible, counts, elsewhere, trash,
-    lastAdded, addFromTemplate, addBlank, undoAdded, load, ensure, refresh, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge,
+    lastAdded, addFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge,
   }
 })

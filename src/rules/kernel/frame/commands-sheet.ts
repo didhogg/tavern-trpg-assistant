@@ -1,3 +1,4 @@
+import type { SheetRequest } from '../person-views'
 // P6 B1：人物页用的读 / 改 / 掷 / 删人命令。只接 dnd5e / Foundry 官方入口，不写规则。
 // 能改哪些字段由文档自己的数据结构判断（schema.getField），不写字段名单；
 // 只挡住几处结构性的路径：文档编号、内嵌集合（物品 / 效果有自己的改法）、作者编号（引用靠它）。
@@ -124,8 +125,10 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
   return {
     /** 人物页读数：官方准备后的数值 + 物品 / 效果 + 生命与 AC 的官方分解；界面只显示，不算。 */
     /** entries = 这个人引用的英文条目（主线给，顺序与显示出口的条目一致），用来给怪物动作等定位。 */
-    sheet: (actorId: string, entries: unknown[] = []) => operate([], async () => {
+    sheet: (actorId: string, entries: unknown[] = [], request?: SheetRequest) => operate([], async () => {
       const a = actor(actorId)
+      if (request?.kind === 'levels') return { levels: await sheetLevels(a) }
+      if (request?.kind === 'parts') return { parts: (await sheetView(a, entries, request.parts, false)).parts }
       const apps = g.dnd5e?.applications?.actor ?? {}
       // 分段计时（写完重读人物里小窗这一段在真机上要半秒多）：各块各算多久，主线写进「人物读数用时」
       const w = stopwatch()
@@ -150,13 +153,13 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       }
       w.lap('names')
       // 官方角色表 / NPC 表自己的显示数据（sheet-view.ts），界面显示读这一份
-      const view = await sheetView(a, entries)
+      const view = await sheetView(a, entries, request?.parts)
       w.lap('view')
       // 特征单元：体型 / 类型 / 速度 / 感官 / 阵营的现在值、来源（种族 / 手改）和种族那份的取下写法
       const traits = sheetTraits(a)
       w.lap('traits')
       // 职业与出身单元：每条成长按级给了什么（逐级细节、按级取下 / 补回）；标题和键名标好来路，主线过显示出口
-      const levels = await sheetLevels(a)
+      const levels = request ? undefined : await sheetLevels(a)
       w.lap('levels')
       const breakdown = {
         hp: await configContext(apps.HitPointsConfig, a, ['classes', 'ability', 'effects', 'levels']),

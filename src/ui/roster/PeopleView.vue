@@ -17,7 +17,7 @@ const modal = useModalStore()
 const person = usePersonStore()
 onMounted(() => void store.ensure())
 // 从人物页回到列表：人物页里的改动（升级、改名……）不在后台刷列表（会和下一步改动抢小窗），回来时刷一次
-watch(() => person.id, (now, was) => { if (was && !now) void store.refresh() })
+watch(() => person.id, (now, was) => { if (was && !now) void store.backToList() })
 
 const tabs = computed(() => [...CATEGORIES.map((c) => ({ id: c.id as ListView, label: c.label })), { id: 'all' as ListView, label: '全部' }])
 const trash = computed(() => store.view === 'trash')

@@ -97,7 +97,7 @@ export async function startingOptions(d: Deps, starting?: Record<string, Startin
   const sent = d.rows.filter((r) => (r.entry as { startingEquipment?: unknown })?.startingEquipment).map((r) => ({ prop: r.ref.prop, refKey: refKey(r.ref), entry: r.entry }))
   const out = await d.call('startingEquipment', sent)
   if (out.status !== 'complete') return { status: out.status, error: out.error ?? `起始装备状态：${out.status}` }
-  const namer = await namerFor(d.scoped, d.library)
+  const namer = namerFor(d.scoped, d.library)
   const author = d.service.texts.reader(d.library.codeSet)
   const coins = (out.result.coins ?? []) as string[]
   const labels = await author.resolve(coins.map(key => ({ source: 'value', key, group: coins })))

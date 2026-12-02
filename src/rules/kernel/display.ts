@@ -68,8 +68,15 @@ export async function display<T>(value: T, ctx: DisplayContext): Promise<Display
   const pending = leaves.flatMap(l => { const query = queryOf(l); return query ? [{ leaf: l, ...query }] : [] })
   const got = pending.length ? await ctx.author.resolve(pending.map(row => row.query)) : []
   pending.forEach((row, i) => resolved.set(row.leaf, { text: got[i] ?? null, reason: row.reason }))
+  const named = new Map<string, ReturnType<Namer>>()
+  const lookup: Namer = (id) => {
+    const key = JSON.stringify([id.propDroppable, id.source, id.hash, id.page])
+    let hit = named.get(key)
+    if (!hit) { hit = ctx.namer(id); named.set(key, hit) }
+    return hit
+  }
   const names = leaves.filter((l): l is Extract<FrameText, { $t: 'name' }> => l.$t === 'name')
-  const nameGot = await Promise.all(names.map(l => Promise.all(l.ids.map(id => ctx.namer(id)))))
+  const nameGot = await Promise.all(names.map(l => Promise.all(l.ids.map(lookup))))
   names.forEach((l, i) => {
     const labels = new Set(nameGot[i].map(hit => hit?.label).filter(Boolean))
     const complete = nameGot[i].length > 0 && nameGot[i].every(hit => !!hit?.label)
@@ -82,6 +89,13 @@ export async function display<T>(value: T, ctx: DisplayContext): Promise<Display
     issues.push({ text, kind: l.$t, reason, path: paths.get(l) ?? '', ...('key' in l ? { key: l.key } : {}), ...(l.$t === 'name' ? { ids: l.ids } : {}) })
     return text
   }
+  const translated = new Map<string, string | null>()
+  const entryOf = (text: string): string | null => {
+    if (translated.has(text)) return translated.get(text) ?? null
+    const result = entryText(text, ctx.pairs)
+    translated.set(text, result)
+    return result
+  }
   const textOf = (l: FrameText): string => {
     const done = resolved.get(l)
     if (done?.text != null) {
@@ -91,7 +105,7 @@ export async function display<T>(value: T, ctx: DisplayContext): Promise<Display
     }
     switch (l.$t) {
       case 'library': case 'data': return l.text
-      case 'entry': return ctx.translate ? entryText(l.text, ctx.pairs) ?? (l.fallback ? textOf(l.fallback) : miss(l, 'entry-position-unresolved')) : l.text
+      case 'entry': return ctx.translate ? entryOf(l.text) ?? (l.fallback ? textOf(l.fallback) : miss(l, 'entry-position-unresolved')) : l.text
       case 'author': return ctx.translate ? miss(l, 'author-position-unresolved') : l.text
       case 'name': return l.fallback ? textOf(l.fallback) : ctx.translate && l.strict ? miss(l, done!.reason) : l.text
       case 'system': return ctx.translate ? (l.fallback ? textOf(l.fallback) : miss(l, 'language-key-missing')) : l.text
@@ -110,7 +124,7 @@ export async function display<T>(value: T, ctx: DisplayContext): Promise<Display
     const out: Record<string, unknown> = {}
     for (const [key, v] of Object.entries(src)) out[key] = key === 'author' || key === 'raw' ? v : await rebuild(v)
     if (isId(src.author)) {
-      const hit = await ctx.namer(src.author)
+      const hit = await lookup(src.author)
       if (hit) out.ref = hit.ref
     }
     return out

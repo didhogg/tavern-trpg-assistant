@@ -127,7 +127,15 @@ function sourcesFor(changes: Change[]): Record<string, any[]> {
 
 /** 一次结算操作：统一结果格式（状态、数值、来源、变更计划、缺什么、等什么、未支持、错误）。 */
 /** ui = 这条命令要让作者窗口显示给玩家（作者整机建卡）；其余命令一显示窗口就停下（蓝图 §3.4 兜底）。 */
-async function operate(points: number[], run: () => Promise<any>, actors: string[] = [], { ui = false }: { ui?: boolean } = {}): Promise<any> {
+// 这些命令会临时替换同一个小窗里的骰子、写入记录和渲染入口。后台装人和前台命令共享这条队列。
+let operations: Promise<unknown> = Promise.resolve()
+function operate(points: number[], run: () => Promise<any>, actors: string[] = [], opts: { ui?: boolean } = {}): Promise<any> {
+  const next = operations.then(() => execute(points, run, actors, opts))
+  operations = next.then(() => undefined, () => undefined)
+  return next
+}
+
+async function execute(points: number[], run: () => Promise<any>, actors: string[], { ui = false }: { ui?: boolean }): Promise<any> {
   let outcome: any; let changes: Change[] = []
   // 命令返回前等官方"发出去不等"的写入落地，免得它们漏出变更计划（server.ts settled）
   try { ({ value: outcome, changes } = await capture(() => withDice(points, () => (ui ? run() : guardRender(run))).then(async (v) => { await settled(); return v }))) }

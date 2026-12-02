@@ -67,6 +67,7 @@ const startClass = props.level ? cls.value.find((c) => c.id === props.level!.cla
 if (startClass && props.level) show(levelView(startClass, props.level.delta))
 else if (wide.value) current.value = entryOf(props.start ?? firstKey() ?? '')
 // 人物变了（加了职业、换了种族、删了一行）：选中的行不在了就换到第一行，名字跟着更新
+watch(() => person.sheet?.levels, levels => { if (levels === undefined) void person.loadLevels() }, { immediate: true })
 watch(() => person.sheet, () => {
   const v = current.value
   if (!wide.value || v?.kind === 'level') return

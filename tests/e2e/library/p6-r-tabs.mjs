@@ -56,10 +56,15 @@ try {
     await page.getByTestId('ps-head').waitFor(); await settle(page, 1200)
     await shot(`${who}-head`)
     check(`${who}：页头没有生的语言键`, !raw(await page.getByTestId('ps-head').innerText()))
+    const parts = () => page.evaluate(`Object.keys((${pinia})._s.get('person').sheet.view.parts)`)
+    const firstParts = await parts()
+    check(`${who}：首屏只准备需要的分页`, firstParts.includes('actions') && !firstParts.some(part => ['inventory', 'spells', 'effects', 'biography'].includes(part)), firstParts.join(', '))
+
     for (const [tab, id] of TABS) {
       await page.getByTestId(`ps-tab-${tab}`).click(); await page.getByTestId(id).waitFor(); await settle(page, 500)
       await toPanel(`ps-panel-${tab}`); await shot(`${who}-${tab}`)
       const t = await page.getByTestId(id).innerText()
+      if (tab === 'effect') check(`${who}：打开效果页才准备效果，同时保留已读的行动页`, (await parts()).includes('effects') && (await parts()).includes('actions'))
       check(`${who} · ${tab}：内容出来、没有生的语言键`, t.length > 0 && !raw(t), raw(t) ? t.match(/.{0,30}(DND5E\.|TYPES\.|EFFECT\.|undefined|\[object|NaN).{0,30}/)?.[0] : '')
     }
     await page.getByTestId('ps-back').click(); await settle(page, 800)

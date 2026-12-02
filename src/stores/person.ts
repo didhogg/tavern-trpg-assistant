@@ -18,6 +18,8 @@ export type PersonSheet = Record<string, any> & { system: any; view: { sheet: st
 /** 一次伤害 / 治疗的预览：小窗算好的前后对照，确认才写进存档。 */
 export interface HpPreview { from: number; to: number; max: number; changes: KernelChange[] }
 
+const CORE_PARTS = ['header', 'sidebar', 'details']
+const DEFAULT_PARTS = ['actions']
 const message = (e: unknown): string => e instanceof Error ? e.message : String(e)
 
 /**
@@ -35,6 +37,11 @@ export const usePersonStore = defineStore('person', () => {
   const glossary = shallowRef<Glossary | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
+  const partsError = ref<string | null>(null)
+  const levelsError = ref<string | null>(null)
+  const activeParts = shallowRef<string[]>(DEFAULT_PARTS)
+  const loadedParts = shallowRef(new Set<string>())
+  const partsReady = computed(() => activeParts.value.every(part => loadedParts.value.has(part)))
   let seq = 0
   /**
    * 这一页对后端的操作排成一队，一个做完再做下一个：预览后取消会让后端在结算小窗里把这个人删掉再按存档建回，
@@ -52,7 +59,7 @@ export const usePersonStore = defineStore('person', () => {
   const row = computed(() => roster.rows.find((r) => r.id === id.value) ?? null)
   const readOnly = computed(() => campaign.readOnly)
 
-  const reload = (): Promise<void> => serial(readNow)
+  const reload = (): Promise<void> => serial(() => roster.prioritize(readNow))
   async function readNow(): Promise<void> {
     const key = ownerKey()
     const who = id.value
@@ -60,11 +67,19 @@ export const usePersonStore = defineStore('person', () => {
     const n = ++seq
     loading.value = true
     error.value = null
+    partsError.value = null
+    levelsError.value = null
+    const parts = [...new Set([...CORE_PARTS, ...activeParts.value])]
     try {
-      const [got, names] = await Promise.all([backend().sheet(key, who), glossary.value ?? backend().glossary(key)])
+      await roster.loadActor(who)
+      if (n !== seq) return
+      const [got, names] = await Promise.all([backend().sheet(key, who, { kind: 'page', parts }), glossary.value ?? backend().glossary(key)])
       if (n !== seq) return
       glossary.value = names
-      if (got.status === 'complete') sheet.value = got.result as PersonSheet
+      if (got.status === 'complete') {
+        loadedParts.value = new Set(parts)
+        sheet.value = got.result as PersonSheet
+      }
       else { sheet.value = null; error.value = got.error ?? `读取人物失败（${got.status}）` }
     } catch (e) {
       if (n === seq) error.value = message(e)
@@ -73,10 +88,52 @@ export const usePersonStore = defineStore('person', () => {
     }
   }
 
-  function open(who: string): void { id.value = who; sheet.value = null; void reload() }
-  function close(): void { seq++; id.value = null; sheet.value = null; error.value = null }
-  // 换了聊天 / 读了别的存档：这个人可能不在了，详情页关掉回列表；名字表按战役重取
-  watch(() => `${campaign.owner?.ownerKey ?? ''}|${campaign.workspace?.currentSaveId ?? ''}`, (now, was) => { if (now !== was) { close(); glossary.value = null } })
+  function open(who: string): void {
+    seq++
+    id.value = who; sheet.value = null; loadedParts.value = new Set()
+    void reload()
+  }
+  function close(): void {
+    seq++; id.value = null; sheet.value = null; error.value = null; loading.value = false
+    activeParts.value = DEFAULT_PARTS
+    loadedParts.value = new Set()
+  }
+  watch(() => campaign.contextVersion, () => { close(); glossary.value = null })
+
+  function selectParts(parts: string[]): Promise<void> {
+    activeParts.value = parts
+    partsError.value = null
+    const selected = id.value
+    return serial(() => roster.prioritize(async () => {
+      const key = ownerKey(), who = id.value, n = seq
+      const missing = parts.filter(part => !loadedParts.value.has(part))
+      if (!key || !who || who !== selected || parts !== activeParts.value || !sheet.value || !missing.length) return
+      try {
+        const out = await backend().sheet(key, who, { kind: 'parts', parts: missing })
+        if (n !== seq || !sheet.value) return
+        if (out.status !== 'complete') throw new Error(out.error ?? '读取分页失败')
+        const view = { ...sheet.value.view, parts: { ...sheet.value.view.parts, ...out.result.parts } }
+        sheet.value = { ...sheet.value, view }
+        loadedParts.value = new Set([...loadedParts.value, ...missing])
+      } catch (e) {
+        if (n === seq && parts === activeParts.value) partsError.value = message(e)
+      }
+    }))
+  }
+
+  function loadLevels(): Promise<void> {
+    levelsError.value = null
+    return serial(async () => {
+      const key = ownerKey(), who = id.value, n = seq
+      if (!key || !who || !sheet.value || sheet.value.levels !== undefined) return
+      try {
+        const out = await backend().sheet(key, who, { kind: 'levels' })
+        if (n !== seq || !sheet.value) return
+        if (out.status !== 'complete') throw new Error(out.error ?? '读取成长记录失败')
+        sheet.value = { ...sheet.value, levels: out.result.levels }
+      } catch (e) { if (n === seq) levelsError.value = message(e) }
+    })
+  }
 
   /**
    * 写一步：经存档层写；成功提示条带撤销（撤销 = 存档退一步），失败写原因、不留半截改动（后端已按存档退回）。
@@ -219,5 +276,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { id, sheet, glossary, loading, error, prevId, nextId, row, readOnly, open, close, reload, edit, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, adjust, fields, traitChoices, specialTraits, filterIds, rest, level, levelPreview, setOff, previewHp, cancelHp, confirmHp, undo, undoTo, history }
+  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, selectParts, loadLevels, prevId, nextId, row, readOnly, open, close, reload, edit, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, adjust, fields, traitChoices, specialTraits, filterIds, rest, level, levelPreview, setOff, previewHp, cancelHp, confirmHp, undo, undoTo, history }
 })

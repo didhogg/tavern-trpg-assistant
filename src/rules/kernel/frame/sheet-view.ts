@@ -129,13 +129,16 @@ function mark(v: any, texts: Set<string>, codes: Set<string>, names: Names): any
 }
 
 /** 官方显示数据：base = 共用部分；parts[部分] = 这个部分多出来的；itemContext = 每件物品的显示数据。 */
-export async function sheetView(a: any, entries: unknown[]): Promise<{ sheet: string; base: unknown; parts: Record<string, unknown> }> {
+export async function sheetView(a: any, entries: unknown[], requested?: string[], includeBase = true): Promise<{ sheet: string; base: unknown; parts: Record<string, unknown> }> {
   const app = a.sheet
   const opt = (o: unknown): any => JSON.parse(JSON.stringify(o))
   const parts = Object.keys(app.constructor.PARTS ?? {})
   const base = await app._prepareContext(opt({ parts }))
+  const actions = !requested || requested.includes('actions')
+  const npcActions = actions && app instanceof g.dnd5e.applications.actor.NPCActorSheet
   const out: Record<string, unknown> = {}
   for (const part of parts) {
+    if (requested && !requested.includes(part) && !(npcActions && part === 'features')) continue
     const ctx = await app._preparePartContext(part, Object.assign({}, base), opt({}))
     out[part] = Object.fromEntries(Object.entries(ctx).filter(([k]) => !(k in base)))
   }
@@ -146,10 +149,10 @@ export async function sheetView(a: any, entries: unknown[]): Promise<{ sheet: st
   // 官方数据里那份人物原始数据（_source）和读数交出的原始数据重复，按“是同一个对象”去掉
   const skip = new Set<object>([a._source].filter(Boolean))
   // 行动页：照搬 Tidy5e 行动列表（frame/action-list.ts）
-  out.actions = await actionsOf(a, app, out)
-  await markNeedsSubclass(a, (base as any).itemContext)
+  if (actions) out.actions = await actionsOf(a, app, out)
+  if (includeBase) await markNeedsSubclass(a, base.itemContext)
   const names = [...itemNames(a, entries), ...await baseItemNames(a)]
-  return { sheet: app.constructor.name, base: mark(copy(base, entries, skip), texts, codes, names), parts: mark(copy(out, entries, skip), texts, codes, names) }
+  return { sheet: app.constructor.name, base: includeBase ? mark(copy(base, entries, skip), texts, codes, names) : null, parts: mark(copy(out, entries, skip), texts, codes, names) }
 }
 
 /**

@@ -26,6 +26,8 @@ export function authorIdFromHtml(html: string, pageToProps: Record<string, strin
 
 /** 每个 dnd5e 编号对应的全部作者编号；来源多解完整交回。 */
 export async function authorIdsOf(keys: Iterable<string>): Promise<Record<string, KernelRefFlags[]>> {
+  const unique = new Set(keys)
+  if (!unique.size) return {}
   const api = plutoniumBuild
   const trait = g.dnd5e?.documents?.Trait
   if (!api || !trait) return {}
@@ -33,7 +35,7 @@ export async function authorIdsOf(keys: Iterable<string>): Promise<Record<string
   const availableProficiencyManager = await api.Charactermancer_AvailableProficiencyManager.pGetInstance()
   const blank = new g.CONFIG.Actor.documentClass({ name: 'Author ids', type: BUILD_ACTOR_TYPE })
   const out: Record<string, KernelRefFlags[]> = {}
-  for (const key of new Set(keys)) {
+  for (const key of unique) {
     try {
       const type = key.split(':')[0]
       const path = trait.changeKeyPath(key)

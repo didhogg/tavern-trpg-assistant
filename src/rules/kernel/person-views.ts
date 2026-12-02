@@ -12,3 +12,6 @@ export interface FieldEffect { effect: string; itemId: string | null; name: Fram
 export interface FieldInfo { tree: FieldNode | null; effects: FieldEffect[]; attribution: string | null; derived: unknown; modes: Array<{ value: string; label: FrameText }>; durationUnits?: Array<{ value: string; label: FrameText }> }
 export type ShownField = Displayed<FieldNode>
 export type ShownFieldInfo = Displayed<FieldInfo>
+
+/** 可按页读取，未传请求时保留完整人物读数。 */
+export type SheetRequest = { kind: 'page' | 'parts'; parts: string[] } | { kind: 'levels' }
