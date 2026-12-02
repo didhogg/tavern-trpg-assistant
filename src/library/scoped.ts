@@ -8,7 +8,7 @@ import { ManageStore, type ChoiceLevel, type HouseRuleLink } from './manage'
 import type { DetailResult, English, EnglishPairs, LibraryService, QueryRow } from './service'
 import type { EditionInfo } from './runtime/frame/edit-commands'
 import {
-  autoAssignment, BUILTIN_SCOPES, entryUnit, membershipOf, openOnly, refKey, sourceUnit, viewOf,
+  autoAssignment, BUILTIN_SCOPES, entryUnit, excludedInCampaign, membershipOf, openOnly, refKey, sourceUnit, viewOf,
   type Assignment, type CampaignLibrary, type EntryRef, type EntrySelection, type Membership, type ScopeDef, type ViewReason,
 } from './scopes'
 import { SOURCES, getSource, officialSourceOf, type SourceEntry } from './sources'
@@ -28,8 +28,7 @@ import type { KernelOverride } from '../schemas/kernel'
 import { detailItem } from './scoped-detail'
 import { creaturesOfGroup } from './legendary-creatures'
 export interface VersionInfo extends Chosen {
-  /** 有几个备选（不含原件）。 */
-  count: number
+  count: number // 不含原件的备选数
 }
 export interface ScopedRow {
   ref: EntryRef
@@ -66,14 +65,16 @@ export interface ScopedDetail extends Omit<DetailResult, 'item' | 'english'> {
 export type FetchResult =
   | { ok: true; ref: EntryRef; source: string | null; item: unknown; version: VersionInfo; closed: boolean }
   | { ok: false; ref: EntryRef; reason: 'not-installed' | 'not-found' }
-interface Context {
+interface VersionContext {
   view: LibraryView
-  assigns: Map<string, Assignment>
   altMap: Map<string, AltRecord>
   levels: { rule: Record<string, string>; global: Record<string, string> }
   houseUnits: Set<string>
   houseByTarget: Map<string, HouseRuleLink[]>
   houseItems: Map<string, unknown>
+}
+interface Context extends VersionContext {
+  assigns: Map<string, Assignment>
   packs: Map<string, Map<string, BrewPack>>
 }
 export class ScopedLibrary {
@@ -86,21 +87,24 @@ export class ScopedLibrary {
     return SOURCES.filter((s) => s.codeSet === codeSet)
   }
   private async context(c: CampaignLibrary, view: LibraryView): Promise<Context> {
-    const assigns = await this.manage.assignments()
-    const altMap = await this.alts(c.codeSet, view)
-    const levels = { rule: await this.manage.choices(`rule:${c.rule}`), global: await this.manage.choices('global') }
-    const links = await this.manage.houseRules()
+    const [versions, assigns] = await Promise.all([this.versionContext(c, view), this.manage.assignments()])
+    const packs: Context['packs'] = new Map()
+    for (const set of this.setsOf(c.codeSet).filter((s) => s.kind === 'brew')) {
+      const rows = await new BrewPacks(this.lib).list(set.id, view).catch(() => [])
+      packs.set(set.id, new Map(rows.map((p) => [p.docIdLocal, p])))
+    }
+    return { ...versions, assigns, packs }
+  }
+  private async versionContext(c: CampaignLibrary, view: LibraryView): Promise<VersionContext> {
+    const [altMap, rule, global, links] = await Promise.all([
+      this.alts(c.codeSet, view), this.manage.choices(`rule:${c.rule}`), this.manage.choices('global'), this.manage.houseRules(),
+    ])
     const houseByTarget = new Map<string, HouseRuleLink[]>()
     for (const link of links) {
       const k = refKey(link.target)
       houseByTarget.set(k, [...(houseByTarget.get(k) ?? []), link])
     }
-    const packs = new Map<string, Map<string, BrewPack>>()
-    for (const set of this.setsOf(c.codeSet).filter((s) => s.kind === 'brew')) {
-      const rows = await new BrewPacks(this.lib).list(set.id, view).catch(() => [])
-      packs.set(set.id, new Map(rows.map((p) => [p.docIdLocal, p])))
-    }
-    return { view, assigns, altMap, levels, houseUnits: new Set(links.map((l) => refKey(l.house))), houseByTarget, houseItems: new Map(), packs }
+    return { view, altMap, levels: { rule, global }, houseUnits: new Set(links.map((l) => refKey(l.house))), houseByTarget, houseItems: new Map() }
   }
   private async installed(set: SourceEntry, view: LibraryView): Promise<boolean> {
     if (set.kind === 'brew') {
@@ -141,7 +145,7 @@ export class ScopedLibrary {
     return out
   }
 
-  private async alternativesOf(ref: EntryRef, ctx: Context): Promise<Alternative[]> {
+  private async alternativesOf(ref: EntryRef, ctx: VersionContext): Promise<Alternative[]> {
     const out = [...(ctx.altMap.get(refKey(ref))?.alts ?? [])]
     for (const link of ctx.houseByTarget.get(refKey(ref)) ?? []) {
       const key = refKey(link.house)
@@ -158,7 +162,7 @@ export class ScopedLibrary {
   }
 
   /** 生效版本：每层先看这一条单独选的，再看它的书 / 包整包选用的（P5.5 B8-4，versions.ts pickChoice）。 */
-  private version(key: string, alts: Alternative[], ctx: Context, campaign?: Record<string, string>): { chosen: VersionInfo; item: unknown | undefined } {
+  private version(key: string, alts: Alternative[], ctx: VersionContext, campaign?: Record<string, string>): { chosen: VersionInfo; item: unknown | undefined } {
     const source = ctx.altMap.get(key)?.source
     const chosen = chooseVersion(alts, { campaign: pickChoice(campaign, key, source, alts), rule: pickChoice(ctx.levels.rule, key, source, alts), global: pickChoice(ctx.levels.global, key, source, alts) })
     const alt = alts.find((a) => a.altId === chosen.altId)
@@ -251,7 +255,6 @@ export class ScopedLibrary {
     if (!set) return null
     return this.lib.english(set, ref.prop, ref.hash, { ...opts, ...(viewArg ? { view: viewArg } : {}) })
   }
-
   async englishPairs(codeSet: string, viewArg?: LibraryView): Promise<EnglishPairs> {
     return this.lib.englishPairs(officialSourceOf(codeSet).id, viewArg)
   }
@@ -278,20 +281,17 @@ export class ScopedLibrary {
       || !!chosen.missing)
     return { ...entry, ref, reason: v.reason, closed: !v.visible, version: chosen, alternatives, ...(pending ? { pending } : {}) }
   }
-
   async fetch(c: CampaignLibrary, refs: EntryRef[], viewArg?: LibraryView): Promise<FetchResult[]> {
-    const view = await (viewArg ? Promise.resolve(viewArg) : this.lib.currentView())
-    const ctx = await this.context(c, view)
+    if (!refs.length) return []
+    const view = (viewArg ?? await this.lib.currentView()).forReadBatch()
+    const ctx = await this.versionContext(c, view)
     const out: FetchResult[] = []
     const installed = new Map<string, boolean>()
     const visible = new Map<string, Set<string> | null>()
     for (const ref of refs) {
       const set = SOURCES.find((s) => s.id === ref.set)
       if (set && !installed.has(set.id)) installed.set(set.id, await this.installed(set, view))
-      if (!set || !installed.get(set.id)) {
-        out.push({ ok: false, ref, reason: 'not-installed' })
-        continue
-      }
+      if (!set || !installed.get(set.id)) { out.push({ ok: false, ref, reason: 'not-installed' }); continue }
       const stored = await this.lib.storedItem(ref.set, ref.prop, ref.hash, view)
       if (!stored) { out.push({ ok: false, ref, reason: 'not-found' }); continue }
       if (set.kind === 'official') {
@@ -302,13 +302,12 @@ export class ScopedLibrary {
         const allowed = visible.get(set.id)
         if (allowed && stored.source && !allowed.has(stored.source.toLowerCase())) { out.push({ ok: false, ref, reason: 'not-found' }); continue }
       }
-      const v = await this.viewFor(c, ref, stored.source, ctx.assigns, view)
       const { chosen, item } = this.version(refKey(ref), await this.alternativesOf(ref, ctx), ctx, c.choices)
-      out.push({ ok: true, ref, source: stored.source, item: item ?? stored.item, version: chosen, closed: !v.visible })
+      const closed = excludedInCampaign(c, { entry: entryUnit(ref), source: stored.source ? sourceUnit(stored.source) : null })
+      out.push({ ok: true, ref, source: stored.source, item: item ?? stored.item, version: chosen, closed })
     }
     return out
   }
-
   async search(c: CampaignLibrary, term: string, { expand = false, view: viewArg }: { expand?: boolean; view?: LibraryView } = {}): Promise<ScopedSearchHit[]> {
     const view = await (viewArg ? Promise.resolve(viewArg) : this.lib.currentView())
     const hits = await this.searchHits(c, term, view)

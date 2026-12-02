@@ -22,24 +22,39 @@ const uid = (): string => {
 export class LibraryView {
   private chainCache: Promise<RevisionRecord[]> | null = null
   private scopeCache = new Map<string, Promise<string[]>>()
+  private readonly reads?: Map<string, Promise<unknown>>
+  constructor(readonly store: LibraryRevisionStore, readonly revision: RevisionRecord, private readonly base?: LibraryView) {
+    if (base) this.reads = new Map()
+  }
 
-  constructor(readonly store: LibraryRevisionStore, readonly revision: RevisionRecord) {}
+  /** 同一批查询复用同一版库的资料。正在写的准备版本继续按原方式读取。 */
+  forReadBatch(): LibraryView {
+    return this.base || this.preparing ? this : new LibraryView(this.store, this.revision, this)
+  }
+  withoutReadBatch(): LibraryView { return this.base ?? this }
+  readOnce<T>(key: string, read: () => Promise<T>): Promise<T> {
+    if (!this.reads) return read()
+    const cached = this.reads.get(key) as Promise<T> | undefined
+    if (cached) return cached
+    const pending = read()
+    this.reads.set(key, pending)
+    return pending
+  }
 
   get id(): string { return this.revision.id }
   get parent(): string | null { return this.revision.parent }
   get legacy(): boolean { return !!this.revision.legacy }
   get preparing(): boolean { return this.revision.status === 'preparing' }
   get published(): boolean { return this.revision.status === 'published' || this.revision.status === 'superseded' }
-
   chain(): Promise<RevisionRecord[]> {
     this.chainCache ??= this.store.chain(this)
     return this.chainCache
   }
 
   commitOf(source: SourceEntry): Promise<string> { return this.store.commitOf(this, source) }
-  officialState(setId: string): Promise<OfficialSetState | null> { return this.store.officialState(this, setId) }
+  officialState(setId: string): Promise<OfficialSetState | null> { return this.readOnce(`official:${setId}`, () => this.store.officialState(this, setId)) }
   brewState(setId: string): Promise<BrewSetState | null> { return this.store.brewState(this, setId) }
-  visibleSources(setId: string): Promise<string[] | null> { return this.store.visibleSources(this, setId) }
+  async visibleSources(setId: string): Promise<string[] | null> { return (await this.officialState(setId))?.sources ?? null }
   installedBooks(setId: string): Promise<string[] | null> { return this.store.installedBooks(this, setId) }
   installedAdventures(setId: string): Promise<string[] | null> { return this.store.installedAdventures(this, setId) }
 
@@ -72,7 +87,7 @@ export class LibraryView {
   localRemove(codeSet: string, key: string): Promise<void> { return this.store.localRemove(this, codeSet, key) }
 
   filterIndex(path: string, text: string, codeSet?: string): Promise<string> { return this.store.filterIndex(this, path, text, codeSet) }
-    dataVersion(brews?: Record<string, BrewSetState>): Promise<KernelDataVersion> { return this.store.dataVersion(this, brews) }
+  dataVersion(brews?: Record<string, BrewSetState>): Promise<KernelDataVersion> { return this.store.dataVersion(this, brews) }
 }
 
 export class LibraryRevisionStore {

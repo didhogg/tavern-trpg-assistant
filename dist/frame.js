@@ -1,4 +1,4 @@
-import { d as e, n as t, x as n } from "./images-DNVcAmDw.js";
+import { S as e, f as t, n } from "./images-e3TIHIRk.js";
 import { s as r, t as i } from "./protocol-CoIo3UiI.js";
 // src/library/runtime/frame/author.ts
 var a = globalThis, o = null;
@@ -153,9 +153,9 @@ function _(e, t) {
 		}
 	};
 }
-function v(e, { tables: t = !0 } = {}) {
-	let r = a.Renderer.get(), i = n(), o = [], s = [], c = r._renderTable;
-	t && (r._renderTable = function(e, t, n, r) {
+function v(t, { tables: n = !0 } = {}) {
+	let r = a.Renderer.get(), i = e(), o = [], s = [], c = r._renderTable;
+	n && (r._renderTable = function(e, t, n, r) {
 		let a = s.push(JSON.parse(JSON.stringify(e))) - 1;
 		t[0] += `<div data-trpg-table="${i}:${a}">`, c.call(this, e, t, n, r), t[0] += "</div>";
 	});
@@ -172,14 +172,14 @@ function v(e, { tables: t = !0 } = {}) {
 						attributes: `data-trpg-link="${i}:${a}"`
 					};
 				},
-				fn: e
+				fn: t
 			}),
 			marker: i,
 			links: o,
 			tables: s
 		};
 	} finally {
-		t && (r._renderTable = c);
+		n && (r._renderTable = c);
 	}
 }
 async function ee(e, { tables: t = !0 } = {}) {
@@ -848,10 +848,10 @@ var qe = (e) => import(
 	/* @vite-ignore */
 	new URL(`js/${e}`, location.href).href
 );
-async function D(t) {
+async function D(e) {
 	await c();
 	let n = {}, r = await a.BrewUtil2.pGetBrew();
-	for (let i of t) n[i] = a.BrewUtil2.hasSourceJson(i) && e(r, i) ? {
+	for (let i of e) n[i] = a.BrewUtil2.hasSourceJson(i) && t(r, i) ? {
 		classic: null,
 		basis: "brew-meta"
 	} : a.BrewUtil2.hasSourceJson(i) || a.PrereleaseUtil.hasSourceJson(i) ? {
@@ -1428,12 +1428,12 @@ var Mt = {
 	object: "object",
 	vehicle: "vehicle"
 };
-async function Nt(e, n) {
+async function Nt(e, t) {
 	await c();
 	let r = Mt[e];
-	if (!r || !a.Renderer[r]?.getTokenUrl || !a.Renderer.generic.hasToken(n)) return null;
-	let i = a.Renderer[r].getTokenUrl(n);
-	return i ? /^https?:/.test(i) ? i : t(i) : null;
+	if (!r || !a.Renderer[r]?.getTokenUrl || !a.Renderer.generic.hasToken(t)) return null;
+	let i = a.Renderer[r].getTokenUrl(t);
+	return i ? /^https?:/.test(i) ? i : n(i) : null;
 }
 // src/library/runtime/frame/table-extract-commands.ts
 async function Pt() {

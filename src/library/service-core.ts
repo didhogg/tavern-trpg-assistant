@@ -89,6 +89,7 @@ export class LibraryServiceCore {
     return this.opts.openFrame(codeSet, ctx)
   }
   protected frame(codeSet: string, view?: LibraryView): Promise<AuthorFrame> {
+    view = view?.withoutReadBatch()
     const key = `${view?.id ?? 'legacy'}:${codeSet}`
     let p = this.frames.get(key)
     if (!p) {
@@ -208,7 +209,7 @@ export class LibraryServiceCore {
   }
   async storedItem(sourceId: string, prop: string, hash: string, viewArg?: LibraryView): Promise<{ item: unknown; source: string | null } | null> {
     const view = await this.view(viewArg)
-    const p = await this.parsed(sourceId, prop, view).catch(() => null)
+    const p = await view.readOnce(parsedKey(sourceId, prop), () => this.parsed(sourceId, prop, view)).catch(() => null)
     const i = p ? p.hashes.indexOf(hash) : -1
     return p && i >= 0 ? { item: p.items[i], source: p.sources[i] } : null
   }

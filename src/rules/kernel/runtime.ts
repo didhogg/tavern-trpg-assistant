@@ -276,11 +276,13 @@ export class KernelRuntime {
   }
 
   /** 引用 → 【库】条目（中文战役交英文对照，zh 带同一编号的中文条目给 locale.ts 换显示文字），建卡/加条目/批量建共用。 */
-  async entries(ownerKey: string, refs: EntryRef[]): Promise<{ status: 'complete'; rows: Array<{ ref: EntryRef; entry: unknown; zh: unknown | null; name: string | null }>; noEnglish: EntryRef[] } | { status: 'missing' | 'error'; error: string; rows: []; noEnglish: [] }> {
-    const lib = await this.library(ownerKey)
-    const existing = this.open.get(ownerKey)
-    const opened = existing ? await existing : null
-    const view = opened?.view ?? await this.deps.revisions.published()
+  async entries(ownerKey: string, refs: EntryRef[]) {
+    const [library, opened] = await Promise.all([this.library(ownerKey), this.open.get(ownerKey)])
+    return this.entriesAt(library, refs, opened)
+  }
+  private async entriesAt(lib: CampaignLibrary, refs: EntryRef[], opened?: Open): Promise<{ status: 'complete'; rows: Array<{ ref: EntryRef; entry: unknown; zh: unknown | null; name: string | null }>; noEnglish: EntryRef[] } | { status: 'missing' | 'error'; error: string; rows: []; noEnglish: [] }> {
+    if (!refs.length) return { status: 'complete', rows: [], noEnglish: [] }
+    const view = (opened?.view ?? await this.deps.revisions.published()).forReadBatch()
     const fetched = await this.deps.scoped.fetch(lib, refs, view)
     const work = []
     for (const [i, got] of fetched.entries()) {
@@ -318,8 +320,7 @@ export class KernelRuntime {
   async rebuildMany(ownerKey: string, actors: RebuildInput[], library?: CampaignLibrary, session?: KernelSession): Promise<RebuildResult[]> {
     const o = await this.get(ownerKey)
     if (session && o.session !== session) throw new Error('战役结算窗口已切换')
-    const lib = library ?? await this.library(ownerKey)
-    const version = o.cache ? await o.dataVersion() : null
+    const version = o.cache && actors.some(actor => !actor.base) ? await o.dataVersion() : null
     const results: RebuildResult[] = new Array(actors.length)
     const hits: Array<{ index: number; base: Record<string, unknown> }> = []
     const misses: number[] = []
@@ -345,6 +346,8 @@ export class KernelRuntime {
         })
       }
     }
+    if (!misses.length) return results
+    const lib = library ?? await this.library(ownerKey)
     for (const index of misses) {
       const actor = actors[index]
       const result = await rebuildActor({ lib: this.deps.scoped, session: o.session, library: lib, actor, view: o.view, brewIssue: o.brewIssue })
@@ -368,10 +371,10 @@ export class KernelRuntime {
     const [o, library] = await Promise.all([this.get(ownerKey), this.library(ownerKey)])
     // 同一个小窗 + 选书 + 条目只建一次（display-cache.ts）
     return this.displays.get(o, library, refs, async (w) => {
-      const base = refs.length ? await this.entries(ownerKey, refs).then((got) => got.status === 'complete' ? got.rows : []) : []
+      const base = (await this.entriesAt(library, refs, o)).rows
       w.lap('entries')
       const groups = await legendaryGroupRefs(this.deps.service, library.codeSet, o.view, base)
-      const rows = [...base, ...(groups.length ? await this.entries(ownerKey, groups).then((got) => got.status === 'complete' ? got.rows : []) : [])]
+      const rows = [...base, ...(await this.entriesAt(library, groups, o)).rows]
       const pairs = await o.pairsOf(rows)
       w.lap('pairs')
       const ctx = { translate: library.codeSet !== kernelDataSource().codeSet, pairs, entries: rows, namer: namerFor(this.deps.scoped, library), author: this.deps.service.texts.reader(library.codeSet) }

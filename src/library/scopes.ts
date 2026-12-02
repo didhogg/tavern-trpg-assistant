@@ -149,14 +149,17 @@ export function disabledEntries(c: Pick<CampaignLibrary, 'exclude'>): EntryRef[]
 
 export type ViewReason = 'excluded' | 'included' | 'global' | 'scope' | 'out-of-scope' | 'unclassified'
 
+export function excludedInCampaign(c: Pick<CampaignLibrary, 'exclude'>, units: { entry: string; source: string | null }): boolean {
+  return c.exclude.includes(units.entry) || (units.source !== null && c.exclude.includes(units.source))
+}
+
 /**
  * 在不在本战役：排除说了算 > 额外加入 > 全局通用 > 所选范围 > 范围外 / 未归类。
  * P5 B-32：已下载的来源默认开——范围外、未归类的 visible 也是 true（reason 照实写，界面可以提示"不在所选范围"），只有用户关掉的才看不见。
  */
 export function viewOf(c: CampaignLibrary, units: { entry: string; source: string | null }, m: Membership): { visible: boolean; reason: ViewReason } {
-  const hit = (list: string[]) => list.includes(units.entry) || (units.source !== null && list.includes(units.source))
-  if (hit(c.exclude)) return { visible: false, reason: 'excluded' }
-  if (hit(c.include)) return { visible: true, reason: 'included' }
+  if (excludedInCampaign(c, units)) return { visible: false, reason: 'excluded' }
+  if (c.include.includes(units.entry) || (units.source !== null && c.include.includes(units.source))) return { visible: true, reason: 'included' }
   if (!m.assignment) return { visible: true, reason: 'unclassified' }
   if (m.assignment.global) return { visible: true, reason: 'global' }
   if (m.assignment.scopes.some((s) => c.scopes.includes(s))) return { visible: true, reason: 'scope' }

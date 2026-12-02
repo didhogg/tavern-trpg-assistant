@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LibraryDatabase } from '../../../src/library/db'
 import { parsedKey } from '../../../src/library/install'
 import { LibraryService } from '../../../src/library/service'
@@ -6,6 +6,8 @@ import { LibraryRevisionStore } from '../../../src/library/revision'
 import { LibraryOperations } from '../../../src/library/operations'
 import { baseFingerprint, manageFingerprint } from '../../../src/library/cache'
 import { getSource } from '../../../src/library/sources'
+import { chooseSource, defaultCampaignLibrary, refKey } from '../../../src/library/scopes'
+import { ScopedLibrary } from '../../../src/library/scoped'
 import type { AuthorFrame } from '../../../src/library/runtime/host'
 
 // 假小窗：只回答这几条指令，用来测插件这边自己做的事（按来源分组、屏蔽标记、编号核对、英文配对计数）。
@@ -52,6 +54,56 @@ beforeEach(async () => {
   await db.derived.put({ key: 'audit:cn-official', fingerprint: 'x', value: { parse: { props: { spell: { count: 3, noHash: 0 } } } }, savedAt: 0 })
 })
 afterEach(async () => { await db.delete() })
+
+describe('同一版库的批量读取', () => {
+  it('同一套资料只查一次安装状态，同一类别只读一次，发布新版后另起一批', async () => {
+    const svc = new LibraryService({ db, revisions, openFrame: async () => { throw new Error('不该开小窗') } })
+    const installed = vi.spyOn(revisions, 'officialState')
+    const parsed = vi.spyOn(svc, 'parsed')
+    const read = (view: Awaited<ReturnType<typeof revisions.published>>) =>
+      Promise.all(spells.hashes.map(hash => svc.storedItem('cn-official', 'spell', hash, view)))
+
+    const old = (await revisions.published()).forReadBatch()
+    expect((await read(old)).map(row => row?.item)).toEqual(spells.items)
+    expect(installed).toHaveBeenCalledTimes(1)
+    expect(parsed).toHaveBeenCalledTimes(1)
+
+    const ops = new LibraryOperations({ db, revisions })
+    const next = await ops.begin({ kind: 'test', set: 'cn-official', codeSet: 'cn' })
+    const newer = { ...spells, items: spells.items.map(item => ({ n: item.n.toUpperCase() })) }
+    await next.target.derivedPut(parsedKey('cn-official', 'spell'), 'new', newer)
+    const current = (await ops.publish(next, {})).forReadBatch()
+    expect((await read(current)).map(row => row?.item)).toEqual(newer.items)
+    expect((await read(old)).map(row => row?.item)).toEqual(spells.items)
+    expect(parsed).toHaveBeenCalledTimes(2)
+  })
+
+  it('按编号直接读取房规和关闭标记，同时过滤未安装的资料，不启动作者小窗', async () => {
+    const openFrame = vi.fn(async () => { throw new Error('不该开小窗') })
+    const svc = new LibraryService({ db, revisions, openFrame })
+    const scoped = new ScopedLibrary(svc, db)
+    const prop = 'spell'
+    const [target, absent, another] = spells.hashes.map(hash => ({ set: 'cn-official', prop, hash }))
+    const house = { set: 'cn-brew', prop, hash: 'house_brew' }
+    const edited = { n: 'house' }
+    const ops = new LibraryOperations({ db, revisions })
+    const next = await ops.begin({ kind: 'test', set: 'cn-official', codeSet: 'cn' })
+    await next.target.derivedPut(parsedKey(house.set, prop), 'house', { items: [edited], hashes: [house.hash], sources: ['BREW'] })
+    const view = await ops.publish(next, { official: { 'cn-official': { commit: 'c', status: 'installed', sources: ['XPHB'], books: null, adventures: null } } })
+    await scoped.manage.linkHouseRule({ target, house })
+    const base = defaultCampaignLibrary('dnd5e2014', 'cn')
+    const campaign = { ...base, ...chooseSource(base, 'XPHB', false), choices: { [refKey(target)]: `house:${house.hash}` } }
+    const uninstalled = { ...target, set: 'en-official' }
+
+    expect(await scoped.fetch(campaign, [target, absent, another, uninstalled], view)).toEqual([
+      expect.objectContaining({ ok: true, ref: target, item: edited, closed: true }),
+      { ok: false, ref: absent, reason: 'not-found' },
+      expect.objectContaining({ ok: true, ref: another, item: spells.items[2], closed: true }),
+      { ok: false, ref: uninstalled, reason: 'not-installed' },
+    ])
+    expect(openFrame).not.toHaveBeenCalled()
+  })
+})
 
 describe('LibraryService.query', () => {
   it('公共 frameOf 默认绑定当前已发布版本，不再传 legacy 缓存键', async () => {

@@ -66,9 +66,13 @@ export function pairsSource(opts: { files: Pick<FileProvider, 'get' | 'cachedFil
     if (!live.length || zhSource.id === kernelDataSource().id) return entries
     const out = [...entries]
     paths ??= opts.files.cachedFileList(kernelDataSource(), opts.view).then((list) => Object.keys(list ?? {}).filter(isSidecar).sort())
-    for (const path of await paths) {
-      const file = await load(path)
-      if (file) for (const p of live) out.push(...sidecarPairsOf(file.en, file.zh, p))
+    const files = await paths
+    const batchSize = 6
+    for (let i = 0; i < files.length; i += batchSize) {
+      const batch = await Promise.all(files.slice(i, i + batchSize).map(load))
+      for (const file of batch) {
+        if (file) for (const p of live) out.push(...sidecarPairsOf(file.en, file.zh, p))
+      }
     }
     return out
   }

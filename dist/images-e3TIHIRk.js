@@ -274,12 +274,14 @@ function k(e) {
 	}
 	return t;
 }
-function A(e, t, n) {
-	let r = (e) => e.includes(t.entry) || t.source !== null && e.includes(t.source);
-	return r(e.exclude) ? {
+function A(e, t) {
+	return e.exclude.includes(t.entry) || t.source !== null && e.exclude.includes(t.source);
+}
+function j(e, t, n) {
+	return A(e, t) ? {
 		visible: !1,
 		reason: "excluded"
-	} : r(e.include) ? {
+	} : e.include.includes(t.entry) || t.source !== null && e.include.includes(t.source) ? {
 		visible: !0,
 		reason: "included"
 	} : n.assignment ? n.assignment.global ? {
@@ -296,32 +298,32 @@ function A(e, t, n) {
 		reason: "unclassified"
 	};
 }
-function j(e, t) {
-	return !t.length || t.some((t) => A(e, {
+function M(e, t) {
+	return !t.length || t.some((t) => j(e, {
 		entry: "",
 		source: y(t)
 	}, w(void 0, void 0, null)).visible);
 }
-function M(e, t, n) {
+function N(e, t, n) {
 	return e.filter((e) => {
 		let r = e.variant.kind === "collision" ? e.variant.docIdLocal : null;
 		if (!r) return !0;
 		let i = [...n.values()].find((e) => e.has(r))?.get(r);
-		return j(t, i?.sources ?? []);
+		return M(t, i?.sources ?? []);
 	});
 }
-var N = (e) => e.reason !== "out-of-scope" && e.reason !== "unclassified";
+var P = (e) => e.reason !== "out-of-scope" && e.reason !== "unclassified";
 // src/library/images.ts
-function P(e, t) {
+function F(e, t) {
 	return t ? typeof t == "string" ? e.map((e) => e + encodeURI(t.replace(/^\/+/, ""))) : t.type === "external" || t.url && !t.path ? t.url ? [t.url] : [] : t.path ? e.map((e) => e + encodeURI(t.path.replace(/^\/+/, ""))) : [] : [];
 }
-function F(e) {
+function I(e) {
 	return r(e).imageRoots ?? [];
 }
-function I(e, t) {
-	return P(F(e), t);
+function L(e, t) {
+	return F(I(e), t);
 }
-function L(e) {
+function R(e) {
 	return e.replace(/^\/?img\//, "");
 }
-export { a as A, n as C, r as D, u as E, o as O, t as S, d as T, y as _, D as a, p as b, k as c, S as d, w as f, _ as g, v as h, C as i, l as k, b as l, x as m, L as n, E as o, M as p, h as r, T as s, I as t, N as u, A as v, i as w, f as x, m as y };
+export { l as A, t as C, u as D, d as E, r as O, f as S, i as T, _, D as a, m as b, k as c, P as d, S as f, v as g, x as h, C as i, a as j, o as k, b as l, N as m, R as n, E as o, w as p, h as r, T as s, L as t, A as u, y as v, n as w, p as x, j as y };

@@ -26,11 +26,12 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
   try {
     const services = createServices()
     app.setServices(services)
-    await services.backend.library.ready
-    await requestPersistence(services.db)
-    await app.refreshBackup()
+    void requestPersistence(services.db).then(() => app.refreshBackup()).catch((error: unknown) => {
+      console.error('[trpg-assistant] 读取备份设置失败', error)
+      toast.error('读取备份设置失败')
+    })
     const owner = ownerFromHost(getContext())
-    await campaign.init(services, owner)
+    await Promise.all([services.backend.library.ready, campaign.init(services, owner)])
     dice.setOwner(owner?.ownerKey ?? null)
     app.booted = true
   } catch (error) {
@@ -73,14 +74,14 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
       if (replacing) await kernel.close(ownerKey)
       if (seq === kernelSeq) await kernel.closeAllExcept(ownerKey)
     })()
-    roster.start(transition, enabled)
-    void transition.then(async () => {
+    const warm = transition.then(async () => {
       if (enabled && seq === kernelSeq) await kernel.session(ownerKey)
     }).catch((error: unknown) => {
       if (seq !== kernelSeq) return
       console.error('[trpg-assistant] 结算内核启动失败', error)
       toast.error(`结算内核启动失败：${error instanceof Error ? error.message : String(error)}`)
     })
+    roster.start(transition, enabled, warm)
   }
   const stopPrefetch = scheduleCatalogPrefetch(app.svc().backend.library.prefetch)
   const stopKernel = watch([() => campaign.contextVersion, () => !!campaign.workspace?.data?.kernel, () => campaign.readOnly], reconcileKernel, { immediate: true })

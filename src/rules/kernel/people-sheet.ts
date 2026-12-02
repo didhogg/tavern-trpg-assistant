@@ -14,13 +14,17 @@ export async function readSheet(ctx: {
   saved: (ownerKey: string, actorId: string) => Promise<SavedLike | null>
   call: Call
   runtime: KernelRuntime
-}, ownerKey: string, actorId: string, request?: SheetRequest) {
+}, ownerKey: string, actorId: string, request?: SheetRequest, actorReady?: Promise<void>) {
   const w = stopwatch()
-  const savedActor = await ctx.saved(ownerKey, actorId)
-  w.lap('saved')
-  const refs = (savedActor?.refs ?? []).map((r) => ({ set: r.set, prop: r.prop, hash: r.hash }))
-  const shownBy = await ctx.runtime.displayFor(ownerKey, refs)
-  w.lap('display')
+  const display = ctx.saved(ownerKey, actorId).then(async savedActor => {
+    w.lap('saved')
+    const refs = (savedActor?.refs ?? []).map((r) => ({ set: r.set, prop: r.prop, hash: r.hash }))
+    const shownBy = await ctx.runtime.displayFor(ownerKey, refs)
+    w.lap('display')
+    return { savedActor, refs, shownBy }
+  })
+  const [{ savedActor, refs, shownBy }] = await Promise.all([display, actorReady])
+  w.lap('ready')
   const out = await ctx.call(ownerKey, 'sheet', actorId, shownBy.entries, request)
   w.lap('frame')
   if (out.status !== 'complete') return out

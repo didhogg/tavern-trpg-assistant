@@ -7,6 +7,7 @@ import { askConfirm } from '../ui/kit/confirm'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { useToastStore } from './toast'
+import { useUiStore } from './ui'
 
 /** 人物分类的标签名（分类本身在后端 people-roster.ts ROSTER_CATEGORIES 登记；这里只给每类一个名字）。 */
 export const CATEGORIES: ReadonlyArray<{ id: RosterCategory; label: string }> = [
@@ -30,6 +31,7 @@ export const useRosterStore = defineStore('people', () => {
   const app = useAppStore()
   const campaign = useCampaignStore()
   const toast = useToastStore()
+  const ui = useUiStore()
 
   const rows = shallowRef<RosterRow[]>([])
   /** 敌人栏的难度目标（官方遭遇难度；敌人栏没人 = null）。 */
@@ -46,6 +48,7 @@ export const useRosterStore = defineStore('people', () => {
   let refreshSeq = 0
   let listedWorkspace: typeof campaign.workspace | undefined
   let ready: Promise<void> = Promise.resolve()
+  let engine: Promise<void> = ready
   let inflight: Promise<void> | null = null
   let batch: Promise<LoadedActor[]> | null = null
   let writing: Promise<unknown> | null = null
@@ -55,15 +58,16 @@ export const useRosterStore = defineStore('people', () => {
   const backend = () => app.svc().backend.people
   const messageOf = (e: unknown): string => e instanceof Error ? e.message : String(e)
 
-  function start(transition: Promise<void>, canLoad: boolean): void {
+  function start(transition: Promise<void>, canLoad: boolean, warm = transition): void {
     scope++
     ready = transition
+    engine = warm
     rows.value = []; loaded.value = {}; difficulty.value = null; error.value = null; loading.value = false
     selected.value = []
     inflight = null; batch = null; writing = null
     foreground.clear()
     listedWorkspace = undefined
-    if (canLoad) void load()
+    if (canLoad && ui.windowOpen && ui.page === 'people') void load()
   }
 
   function accept(results: LoadedActor[]): void {
@@ -84,19 +88,19 @@ export const useRosterStore = defineStore('people', () => {
           if (current !== scope) return
           if (!rows.value.length) rows.value = snapshot
         }
-        await ready
+        await engine
+        if (current !== scope) return
         const snapshot = await backend().rosterSnapshot(key)
-        const batchSize = 4
-        for (let i = 0; i < snapshot.length && current === scope; i += batchSize) {
-          // 每批后让浏览器先处理输入，再读下一批。当前使用的人物由详情单独请求。
+        // 名单先出现，留一个短窗口让玩家选人。后台一次只装一人，前台最多等一个已经开始的装载。
+        if (snapshot.length) await new Promise<void>(resolve => setTimeout(resolve, 250))
+        for (const { id } of snapshot) {
           await new Promise<void>(resolve => setTimeout(resolve, 0))
           while (current === scope && (writing || foreground.size)) {
             await Promise.allSettled(writing ? [writing, ...foreground] : [...foreground])
           }
           if (current !== scope) return
-          const ids = snapshot.slice(i, i + batchSize).map(r => r.id).filter(id => loaded.value[id]?.status !== 'complete')
-          if (!ids.length) continue
-          const task = backend().load(key, ids)
+          if (loaded.value[id]?.status === 'complete') continue
+          const task = backend().load(key, [id])
           batch = task
           try {
             const results = await task
@@ -125,6 +129,12 @@ export const useRosterStore = defineStore('people', () => {
     const pending = task()
     foreground.add(pending)
     try { return await pending } finally { foreground.delete(pending) }
+  }
+
+  async function waitForContext(): Promise<void> {
+    const current = scope
+    await ready
+    if (current !== scope) throw new Error('战役已切换，请重试')
   }
 
   async function loadActor(id: string): Promise<void> {
@@ -293,6 +303,6 @@ export const useRosterStore = defineStore('people', () => {
 
   return {
     rows, difficulty, loaded, loading, error, view, sort, query, selecting, selected, visible, counts, elsewhere, trash,
-    lastAdded, addFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge,
+    lastAdded, addFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, waitForContext, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge,
   }
 })

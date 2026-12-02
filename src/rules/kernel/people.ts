@@ -124,8 +124,8 @@ export class KernelPeople {
   /** 只读取数用的几样（people-sheet.ts 的实现拿它读存档、调小窗、过显示出口）。 */
   private ctx() { return { saved: (k: string, id: string) => this.saved(k, id), call: (k: string, fn: string, ...args: unknown[]) => this.call(k, fn, ...args), runtime: this.deps.runtime } }
   /** 读人物页：官方数值 + 官方显示数据（过唯一出口），实现在 people-sheet.ts。 */
-  sheet(ownerKey: string, actorId: string, request?: SheetRequest) {
-    return readSheet(this.ctx(), ownerKey, actorId, request)
+  sheet(ownerKey: string, actorId: string, request?: SheetRequest, actorReady?: Promise<void>) {
+    return readSheet(this.ctx(), ownerKey, actorId, request, actorReady)
   }
 
   /** 编辑窗口：一块字段的官方定义 + 改到它的效果 + 官方明细（people-sheet.ts readFields）。 */

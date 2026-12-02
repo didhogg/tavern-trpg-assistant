@@ -41,6 +41,16 @@ async function readJson<T>(pluginRoot: URL, path: string, fetchImpl: typeof fetc
   return response.json() as Promise<T>
 }
 
+async function readManifests(pluginRoot: URL, fetchImpl: typeof fetch) {
+  const manifest = await readJson<VendorManifest>(pluginRoot, 'manifest.json', fetchImpl)
+  const [systemId] = manifest.system.split(' ')
+  const [system, modules] = await Promise.all([
+    readJson<unknown>(pluginRoot, `systems/${systemId}/system.json`, fetchImpl),
+    Promise.all(Object.keys(manifest.modules).map(id => readJson<unknown>(pluginRoot, `modules/${id}/module.json`, fetchImpl))),
+  ])
+  return { manifest, system, modules }
+}
+
 /** 一个战役一个世界：世界编号用战役的 ownerKey，人物由重建/建卡放进去，所以启动时世界是空的。 */
 export async function kernelInput(opts: {
   pluginRoot: URL
@@ -58,15 +68,15 @@ export async function kernelInput(opts: {
   const kernel = ruleKernel(opts.rule)
   if (!kernel) throw new Error(`结算内核还不支持这个规则：${opts.rule}`)
   const settings = kernel.settings
-  const manifest = await readJson<VendorManifest>(opts.pluginRoot, 'manifest.json', fetchImpl)
-  const systemId = manifest.system.split(' ')[0]
-  const system = await readJson<unknown>(opts.pluginRoot, `systems/${systemId}/system.json`, fetchImpl)
-  const modules = await Promise.all(Object.keys(manifest.modules).map((id) => readJson<unknown>(opts.pluginRoot, `modules/${id}/module.json`, fetchImpl)))
+  const [{ manifest, system, modules }, langs, frame] = await Promise.all([
+    readManifests(opts.pluginRoot, fetchImpl),
+    readLangPacks(opts.pluginRoot, fetchImpl),
+    fetchImpl(new URL('dist/kernel-frame.js', opts.pluginRoot)).then(response => response.text()),
+  ])
   // 小窗的界面语言：这套资料集的语言有语言包就登记进清单（官方客户端缺的键回退英文），没有就和以前一样是英文
   const uiLanguage = opts.uiLanguage ?? (opts.codeSet ? officialSourceOf(opts.codeSet).lang : 'en')
-  const { language, packHash } = applyLangPack(uiLanguage, await readLangPacks(opts.pluginRoot, fetchImpl), system, modules)
+  const { language, packHash } = applyLangPack(uiLanguage, langs, system, modules)
   const allSettings = { ...KERNEL_MODE_SETTINGS, ...settings }
-  const frame = await (await fetchImpl(new URL('dist/kernel-frame.js', opts.pluginRoot))).text()
   // 换算缓存按小窗跑的模块版本算（和删私人完整版之前一样用清单上的版本，已有缓存照常命中）
   const cacheKey = hashValue({ release: manifest.release, system: manifest.system, modules: manifest.modules, settings: allSettings, rule: opts.rule, frame: sha256Hex(frame), lang: packHash })
   return {

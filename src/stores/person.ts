@@ -71,9 +71,13 @@ export const usePersonStore = defineStore('person', () => {
     levelsError.value = null
     const parts = [...new Set([...CORE_PARTS, ...activeParts.value])]
     try {
-      await roster.loadActor(who)
+      await roster.waitForContext()
       if (n !== seq) return
-      const [got, names] = await Promise.all([backend().sheet(key, who, { kind: 'page', parts }), glossary.value ?? backend().glossary(key)])
+      const actorReady = roster.loadActor(who)
+      const [got, names] = await Promise.all([
+        backend().sheet(key, who, { kind: 'page', parts }, actorReady),
+        glossary.value ?? actorReady.then(() => backend().glossary(key)),
+      ])
       if (n !== seq) return
       glossary.value = names
       if (got.status === 'complete') {
