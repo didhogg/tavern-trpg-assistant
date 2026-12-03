@@ -11,6 +11,7 @@ import { itemForStateKey } from '../../../core/saves/state'
 import { sheetView } from './sheet-view'
 import { sheetTraits } from './sheet-traits'
 import { sheetLevels } from './sheet-levels'
+import { originIndex } from './origin-view'
 import { nameText, registryCaptured, statusKey, tableNames } from './registry-keys'
 import { keyText } from './system-text'
 
@@ -161,12 +162,16 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       // 职业与出身单元：每条成长按级给了什么（逐级细节、按级取下 / 补回）；标题和键名标好来路，主线过显示出口
       const levels = request ? undefined : await sheetLevels(a)
       w.lap('levels')
+      // 职业 / 子职业 / 种族 / 背景的身份关系（子职业属于哪个职业、等级、作者叫法、可升级档位）
+      const baseView = view.base as Record<string, any> | null
+      const origins = request?.kind === 'page' ? originIndex(a, baseView?.itemContext, baseView?.itemCategories, entries) : undefined
+      w.lap('origins')
       const breakdown = {
         hp: await configContext(apps.HitPointsConfig, a, ['classes', 'ability', 'effects', 'levels']),
         ac: await configContext(apps.ArmorClassConfig, a, ['calculations', 'formulaLabel']),
       }
       w.lap('breakdown')
-      return { ...base, shown, view, traits, levels, breakdown, ms: w.done() }
+      return { ...base, shown, view, traits, levels, origins, breakdown, ms: w.done() }
     }),
 
     /**

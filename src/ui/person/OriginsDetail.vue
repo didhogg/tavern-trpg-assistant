@@ -13,22 +13,23 @@ import MoreMenu from '../kit/MoreMenu.vue'
 import { classBuilds } from './view-tabs'
 import ImportAsk from './ask/ImportAsk.vue'
 import LevelParts from './LevelParts.vue'
-import OriginsGrants from './OriginsGrants.vue'
 import OriginsSubclasses from './OriginsSubclasses.vue'
 import OriginsDetailSelf from './OriginsDetail.vue'
 import { openFields } from './edit-open'
 
 export type OriginsView =
   | { kind: 'entry'; key: string; itemId: string | null; itemType: 'class' | 'subclass' | 'race' | 'background'; name: string; ref: EntryRef | null; parent?: { id: string; name: string; level: number; ref: EntryRef | null } }
-  /** 职业的某一级：这一级每条成长给了什么（itemIds = 职业和它的子职业）。 */
-  /** 职业的某一级（class = 这个职业：可以重新选这一级，top = 它现在几级）。 */
-  | { kind: 'levels'; key: string; itemIds: string[]; name: string; level: number; class?: { classId: string; ref: EntryRef | null; top: number; /** 第 1 级能重选（OriginsDialog 定）。 */ firstOk?: boolean } }
+  /** 子职业比较：独立页，只读；选一个仍回到换子职业预览。 */
+  | { kind: 'compare'; key: string; classId: string; name: string; ref: EntryRef | null; subclassTitle: string; current: { id: string; name: string } | null }
   /** 改等级：to > from 升级（作者问答），to < from 降级（先演练再确认）；redo = 重新选第 to 级（top = 职业现在几级，更高的几级按原选择升回）。 */
   | { kind: 'level'; key: string; classId: string; name: string; ref: EntryRef | null; from: number; to: number; redo?: { top: number } }
 
-const props = defineProps<{ view: OriginsView; page?: boolean; onPickSubclass?: (classId: string) => void; onChooseSubclass?: (classId: string, ref: EntryRef, name: string) => void; onLevel?: (classId: string, delta: number) => void; onRemove?: (itemId: string, name: string, type: string) => void }>()
-const emit = defineEmits<{ back: []; go: [view: OriginsView]; pickSubclass: [classId: string]; chooseSubclass: [classId: string, ref: EntryRef, name: string]; level: [classId: string, delta: number]; remove: [itemId: string, name: string, type: string] }>()
+const props = defineProps<{ view: OriginsView; page?: boolean; onPickSubclass?: (classId: string) => void; onChooseSubclass?: (classId: string, ref: EntryRef, name: string) => void; onCompare?: (classId: string) => void; onRedo?: (classId: string, level: number) => void; onLevel?: (classId: string, delta: number) => void; onRemove?: (itemId: string, name: string, type: string) => void }>()
+const emit = defineEmits<{ back: []; go: [view: OriginsView]; pickSubclass: [classId: string]; chooseSubclass: [classId: string, ref: EntryRef, name: string]; compare: [classId: string]; redo: [classId: string, level: number]; level: [classId: string, delta: number]; remove: [itemId: string, name: string, type: string] }>()
 const requestPickSubclass = (classId: string): void => { if (props.onPickSubclass) props.onPickSubclass(classId); else emit('pickSubclass', classId) }
+const requestCompare = (classId: string): void => { if (props.onCompare) props.onCompare(classId); else emit('compare', classId) }
+const requestRedo = (classId: string, level: number): void => { if (props.onRedo) props.onRedo(classId, level); else emit('redo', classId, level) }
+const redoGrowth = (level: number): void => { const x = v.value; if (x.kind === 'entry' && x.itemType === 'class' && x.itemId) requestRedo(x.itemId, level) }
 const requestChooseSubclass = (classId: string, ref: EntryRef, name: string): void => { if (props.onChooseSubclass) props.onChooseSubclass(classId, ref, name); else emit('chooseSubclass', classId, ref, name) }
 const requestLevel = (classId: string, delta: number): void => { if (props.onLevel) props.onLevel(classId, delta); else emit('level', classId, delta) }
 const requestRemove = (itemId: string, name: string, type: string): void => { if (props.onRemove) props.onRemove(itemId, name, type); else emit('remove', itemId, name, type) }
@@ -66,6 +67,14 @@ const parentView = (): OriginsView | null => {
   const x = v.value
   return x.kind === 'entry' && x.parent ? { kind: 'entry', key: `class:${x.parent.id}`, itemId: x.parent.id, itemType: 'class', name: x.parent.name, ref: x.parent.ref } : null
 }
+const compareBack = (): OriginsView | null => {
+  const x = v.value
+  return x.kind === 'compare' ? { kind: 'entry', key: `class:${x.classId}`, itemId: x.classId, itemType: 'class', name: x.name, ref: x.ref } : null
+}
+const chooseCompareRow = (row: { ref: EntryRef; name: string }): void => {
+  const x = v.value
+  if (x.kind === 'compare') requestChooseSubclass(x.classId, row.ref, row.name)
+}
 const currentClass = computed(() => {
   const x = v.value
   return x.kind === 'entry' && x.itemType === 'class' && person.sheet ? classBuilds(person.sheet).find((c) => c.id === x.itemId) : null
@@ -76,9 +85,8 @@ const leave = (): void => { if (props.page) modal.done(); else emit('back') }
 /** 去另一页（重新选）：宽屏换右边，窄屏在弹窗里翻一页。 */
 function go(next: OriginsView): void {
   if (!props.page) { emit('go', next); return }
-  modal.push({ key: `origins-page:${next.key}`, title: `${next.name} 重新选`, component: markRaw(OriginsDetailSelf), props: { view: next, page: true }, variant: 'dialog', width: 920, height: 720 })
+  modal.push({ key: `origins-page:${next.key}`, title: `${next.name} 重新选`, component: markRaw(OriginsDetailSelf), props: { view: next, page: true, onPickSubclass: props.onPickSubclass, onChooseSubclass: props.onChooseSubclass, onCompare: props.onCompare, onRedo: props.onRedo, onLevel: props.onLevel, onRemove: props.onRemove }, variant: 'dialog', width: 920, height: 720 })
 }
-const redo = (): void => { const x = v.value; if (x.kind === 'levels' && x.class) go({ kind: 'level', key: `redo:${x.class.classId}:${x.level}`, classId: x.class.classId, name: x.name, ref: x.class.ref, from: x.level, to: x.level, redo: { top: x.class.top } }) }
 // 降级：先在小窗里演练（官方真降一次再按存档退回），列出会收回什么
 const preview = shallowRef<Awaited<ReturnType<typeof person.levelPreview>>>(null)
 const previewing = ref(false)
@@ -97,14 +105,10 @@ async function down(): Promise<void> {
 
 <template>
   <div class="od" data-testid="origins-detail">
-    <template v-if="v.kind === 'levels'">
-      <h3 class="od-title" data-testid="origins-detail-title">
-{{ v.name }} {{ v.level }} 级
-        <button v-if="v.class" type="button" class="trpg-btn trpg-btn--small" :disabled="person.readOnly || !v.class.ref || (v.level < 2 && !v.class.firstOk)" data-testid="origins-redo" @click="redo">重新选这一级</button>
-      </h3>
-      <p v-if="v.class && v.level < 2 && !v.class.firstOk" class="lp-none" data-testid="origins-redo-why">{{ v.class.top > 1 ? `第 1 级在 2～${v.class.top} 级下面，要重选它先把${v.name}降到 1 级。` : '这是带着兼职的原始职业：重新导入会被当成兼职、熟练给法不同，不能单独重选第 1 级。' }}</p>
-      <p v-else-if="v.class && v.level === 1" class="od-hint">重选第 1 级会先拿掉这个职业（连同它当时加的起始装备、戏法等），再按作者问答重新加 1 级；子职业照旧带上。</p>
-      <LevelParts :item-ids="v.itemIds" :level="v.level" :source="`${v.name}-${v.level} 级`" />
+    <template v-if="v.kind === 'compare'">
+      <h3 class="od-title">比较{{ v.subclassTitle }}</h3>
+      <p class="od-parent"><button type="button" class="text-link" @click="go(compareBack()!)">{{ v.name }}</button> 的子职业；最多勾 3 个。</p>
+      <OriginsSubclasses v-if="v.ref" :class-ref="v.ref" :class-name="v.name" :subclass-title="v.subclassTitle" :current="v.current" @choose="chooseCompareRow" />
     </template>
     <template v-else-if="v.kind === 'level' && v.redo && v.ref">
       <p v-if="v.redo.top > v.to" class="od-hint" data-testid="origins-redo-note">只重选第 {{ v.to }} 级；第 {{ v.to + 1 }} 到 {{ v.redo.top }} 级按原来的选择原样升回。</p>
@@ -126,10 +130,24 @@ async function down(): Promise<void> {
       <nav class="od-tabs" role="tablist" aria-label="条目资料">
         <button v-for="t in tabs" :key="t.key" type="button" role="tab" :aria-selected="tab === t.key" :data-testid="`origins-tab-${t.key}`" @click="tab = t.key">{{ t.label }}</button>
       </nav>
-      <div v-if="tab === 'overview'" class="od-tabpane">
-        <h4 class="od-sub">它带来的</h4>
-        <OriginsGrants v-if="v.itemId" :item-ids="[v.itemId]" :source="v.name" />
-        <p v-else class="od-hint">这件条目还没有人物物品编号，先选进人物再看它带来的内容。</p>
+      <div v-if="tab === 'overview'" class="od-tabpane od-overview">
+        <dl class="od-facts" data-testid="origins-overview-facts">
+          <template v-if="currentClass">
+            <dt>等级</dt><dd>{{ currentClass.levels }} 级</dd>
+            <template v-if="currentClass.spellcasting"><dt>施法</dt><dd>{{ abilityLabel(currentClass.spellcasting.ability) }} DC {{ currentClass.spellcasting.dc }}</dd></template>
+            <template v-if="currentClass.hitDice?.denomination"><dt>生命骰</dt><dd>{{ currentClass.hitDice.spent }}/{{ currentClass.hitDice.max }} {{ currentClass.hitDice.denomination }}</dd></template>
+            <template v-if="currentClass.original"><dt>身份</dt><dd>原始职业</dd></template>
+            <template v-if="currentClass.subclass"><dt>当前{{ currentClass.subclassTitle }}</dt><dd>{{ currentClass.subclass.name }}</dd></template>
+          </template>
+          <template v-else-if="v.parent">
+            <dt>所属职业</dt><dd>{{ v.parent.name }} {{ v.parent.level }} 级</dd>
+          </template>
+        </dl>
+        <template v-if="v.itemType === 'race' || v.itemType === 'background'">
+          <h4 class="od-sub">它带来的</h4>
+          <LevelParts v-if="v.itemId" :item-ids="[v.itemId]" :source="v.name" include-zero level-label="来源" />
+        </template>
+        <p v-else class="od-hint">逐级实际选择和成长在“成长”里看；这里不重复铺一遍。</p>
       </div>
       <div v-else-if="tab === 'info'" class="od-tabpane">
         <component :is="CardPane" v-if="v.ref && lib.campaignLib" :key="v.key" :entry-ref="v.ref" :page-key="`origins:${v.key}`" body-only />
@@ -139,7 +157,7 @@ async function down(): Promise<void> {
         </div>
       </div>
       <div v-else-if="tab === 'growth'" class="od-tabpane">
-        <LevelParts v-if="v.itemId" :item-ids="[v.itemId]" :source="v.name" />
+        <LevelParts v-if="v.itemId" :item-ids="[v.itemId]" :class-id="v.itemType === 'class' ? v.itemId : undefined" :source="v.name" @redo="redoGrowth" />
       </div>
       <div v-else class="od-tabpane od-subclass-pane">
         <template v-if="currentClass">
@@ -147,7 +165,7 @@ async function down(): Promise<void> {
           <p v-else-if="currentClass.needsSubclass" class="od-warn">⚠ 已经到门槛，还没有选{{ currentClass.subclassTitle }}。</p>
           <p v-else class="od-hint">到 {{ currentClass.subclassLevel ?? '职业门槛' }} 级后可选{{ currentClass.subclassTitle }}。</p>
           <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="person.readOnly" data-testid="origins-pick-subclass" @click="requestPickSubclass(currentClass.id)">{{ currentClass.subclass ? '换子职业…' : `选择${currentClass.subclassTitle}` }}</button>
-          <OriginsSubclasses v-if="v.ref" :class-ref="v.ref" :class-name="v.name" :subclass-title="currentClass.subclassTitle" :current="currentClass.subclass" @choose="(row) => requestChooseSubclass(currentClass!.id, row.ref, row.name)" />
+          <button class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly || !v.ref" data-testid="origins-compare-subclasses" @click="requestCompare(currentClass.id)">比较子职业…</button>
         </template>
         <p v-else class="od-hint">先在左边选一个职业。</p>
       </div>

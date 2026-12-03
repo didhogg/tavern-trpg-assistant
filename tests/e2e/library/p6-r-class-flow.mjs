@@ -148,7 +148,7 @@ try {
   await openOrigins(); await shot('11-land-built')
 
   // ④b 职业资料 → 子职业比较：勾另一个结社，点「选这个子职业」直接换；确认页先列旧结社会去掉什么
-  await dlg().getByTestId('origins-tab-subclass').click(); await dlg().getByTestId('origins-subclasses').waitFor()
+  await dlg().getByTestId('origins-tab-subclass').click(); await dlg().getByTestId('origins-compare-subclasses').click(); await dlg().getByTestId('origins-subclasses').waitFor()
   await dlg().getByTestId('origins-subclasses').locator('.osc-pick').first().waitFor(); await shot('11a-subclass-compare')
   await dlg().getByTestId('origins-subclasses').locator('.osc-pick').filter({ hasText: '月亮结社' }).locator('input').check()
   await dlg().locator('[data-testid^="origins-choose-subclass-"]:not([disabled])').first().click()
@@ -186,9 +186,9 @@ try {
   await page.getByTestId('prep-level-next').click()
   await page.getByTestId('import-ask').waitFor(); await answer('19-fighter1')
   const itemsLv1 = await S('s.items.length')
-  await openOrigins(); await dlg().locator('[data-testid=ps-build-lvl][data-level="1"]').click(); await settle(page, 500)
-  check('⑦ 只有 1 级的战士：第 1 级可以重选', !(await dlg().getByTestId('origins-redo').isDisabled()))
-  await dlg().getByTestId('origins-redo').click(); await page.getByTestId('import-ask').waitFor(); await shot('20-redo1')
+  await openOrigins(); await dlg().getByTestId('origins-tab-growth').click(); await dlg().getByTestId('level-group-1').waitFor()
+  check('⑦ 只有 1 级的战士：第 1 级可以重选', !(await dlg().getByTestId('level-group-1').getByTestId('origins-redo-level').isDisabled()))
+  await dlg().getByTestId('level-group-1').getByTestId('origins-redo-level').click(); await page.getByTestId('import-ask').waitFor(); await shot('20-redo1')
   await answer('20-redo1')
   for (let i = 0; i < 20 && (await classes()) !== 'fighter:1'; i++) await page.waitForTimeout(300)
   check('⑦ 重选第 1 级：还是战士 1 级、物品数不变（起始装备没有多一份）', (await classes()) === 'fighter:1' && (await S('s.items.length')) === itemsLv1, `${await classes()} 物品 ${itemsLv1} → ${await S('s.items.length')}`)

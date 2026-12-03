@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// 职业与出身单元的行（照 Tidy5e ActorTraitClasses：职业行 + 紧贴的子职业行；Tidy5e 只有这一条列表，不另做全人物子职业块）。
+// 职业与出身单元的身份行（照 Tidy5e ActorTraitClasses：职业行 + 紧贴的子职业行；Tidy5e 只有这一条列表，不另做全人物子职业块）。
 //   职业行：图标、名字、等级下拉、每职业施法 / 生命骰、原始职业 ♛、⋯；子职业只跟所属职业。
-//   逐级行按 itemId 分 [职业] / [结社]，不把子职业内容混进职业行；对不上任何职业的子职业单独列在最后。
+//   左列不再显示逐级成长；成长只在右侧统一详情的“成长”里出现。
 // 点一行 = pick（职业与出身弹窗在右边显示这一行的资料）；改等级 = level（弹窗右边走升级问答或降级确认）。
-// 本组件只显示、只发事件；看资料、编辑、换、删照旧走统一入口（在当前弹窗里翻页）。界面只读官方显示数据。
+// 本组件只显示、只发事件；看资料、编辑、换、删照旧走统一入口（在当前弹窗里翻页）。界面只读后端读数。
 import { computed, markRaw } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import { useToastStore } from '../../stores/toast'
@@ -18,11 +18,10 @@ import type { EntryRef } from '../../library/scopes'
 import { openFields, openPick } from './edit-open'
 import RemoveConfirm from './RemoveConfirm.vue'
 import { background, species } from './view'
-import { classBuilds, originId, orphanedSubclasses, shownItemName, type ClassBuild } from './view-tabs'
-import type { LevelRowShown } from './LevelParts.vue'
+import { classBuilds, originId, orphanedSubclasses, type ClassBuild } from './view-tabs'
 
 /** 选中的那一行（职业与出身弹窗里高亮）：class:编号 / sub:编号 / lvl:职业编号:等级 / race / background。 */
-const props = defineProps<{ selected?: string | null; levels?: boolean }>()
+defineProps<{ selected?: string | null }>()
 const emit = defineEmits<{ pick: [key: string]; level: [c: ClassBuild, delta: number] }>()
 const person = usePersonStore()
 const toast = useToastStore()
@@ -49,25 +48,6 @@ const subCast = (c: ClassBuild): string => {
   const it = (s.value.items as Array<{ id: string; system?: { spellcasting?: { ability?: string; save?: number; dc?: number } } }> | undefined)?.find((i) => i.id === c.subclass?.id)
   const sc = it?.system?.spellcasting
   return sc?.ability ? `${labelOf('abilities', String(sc.ability))} DC ${Number(sc.save ?? sc.dc ?? 0)}` : ''
-}
-
-/** 每个职业（连子职业）各级得到了什么：一级一行，职业 / 子职业分开标来源；只列已升到的级，没到的在右栏。 */
-function levelLines(c: ClassBuild): Array<{ level: number; parts: Array<{ kind: 'class' | 'sub'; text: string }> }> {
-  if (!props.levels) return []
-  const ids = [c.id, c.subclass?.id].filter((x): x is string => !!x)
-  const rows = ((s.value.levels ?? []) as LevelRowShown[]).filter((r) => ids.includes(r.itemId) && r.level > 0 && r.level <= c.levels)
-  const levels = [...new Set(rows.map((r) => r.level))].sort((a, b) => a - b)
-  const textOf = (itemId: string, level: number): string => {
-    const found = rows.filter((r) => r.itemId === itemId && r.level === level)
-    return found.flatMap((r) => (r.items.length ? r.items.map((x) => shownItemName(s.value, x.id) ?? '') : [r.title ?? ''])).filter(Boolean).join('　')
-  }
-  return levels.map((level) => ({
-    level,
-    parts: [
-      { kind: 'class' as const, text: textOf(c.id, level) },
-      ...(c.subclass ? [{ kind: 'sub' as const, text: textOf(c.subclass.id, level) }] : []),
-    ].filter((x) => x.text),
-  }))
 }
 
 /**
@@ -163,7 +143,7 @@ function onOrphan(o: { id: string; name: string; ref?: unknown }, key: string): 
             <Term v-if="c.ref" :label="`查看${c.name}`" @open="view(c.ref, c.name)">{{ c.name }}</Term><b v-else>{{ c.name }}</b>
             <Icon v-if="c.original" name="crown" :size="13" class="ps-build-crown" title="原始职业" />
           </span>
-          <span class="ps-build-level" @click.stop><SelectField :key="c.levels" :model-value="String(c.levels)" :options="levelOptions(c)" :label="`${c.name}改到几级`" :disabled="ro" data-testid="ps-build-level" @update:model-value="(v) => pickLevel(c, v)" /></span>
+          <span class="ps-build-level" @click.stop><SelectField :model-value="String(c.levels)" :options="levelOptions(c)" :label="`${c.name}改到几级`" :disabled="ro" data-testid="ps-build-level" @update:model-value="(v) => pickLevel(c, v)" /></span>
           <small v-if="castOf(c)" class="ps-build-note ps-build-cast">{{ castOf(c) }}</small>
           <small v-if="hdOf(c)" class="ps-build-note ps-build-hd">{{ hdOf(c) }}</small>
         </span>
@@ -185,14 +165,6 @@ function onOrphan(o: { id: string; name: string; ref?: unknown }, key: string): 
           <button v-if="c.needsSubclass" class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="ro" data-testid="ps-build-pick-sub" @click.stop="pickSubclass(c)">选择{{ subLabel(c) }}</button>
           <small v-else class="ps-build-note">到 {{ c.subclassLevel }} 级后可选{{ subLabel(c) }}</small>
           <small v-if="c.needsSubclass" class="ps-build-note">⚠ 已经到门槛，还没选</small>
-        </span>
-        <span />
-      </div>
-      <div v-for="l in levelLines(c)" :key="`${c.id}:${l.level}`" class="ps-build-row ps-build-sub ps-build-lvl" data-testid="ps-build-lvl" :data-level="l.level" :data-picked="selected === `lvl:${c.id}:${l.level}` || undefined" @click="emit('pick', `lvl:${c.id}:${l.level}`)">
-        <span class="ps-build-label" />
-        <span class="ps-build-main">
-          <b class="ps-build-lvl-n">{{ l.level }} 级</b>
-          <span v-for="p in l.parts" :key="p.kind" class="ps-build-lvl-part"><span class="ps-build-src" :data-kind="p.kind">{{ p.kind === 'class' ? '职业' : subLabel(c) }}</span>{{ p.text }}</span>
         </span>
         <span />
       </div>

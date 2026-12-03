@@ -40,24 +40,17 @@ function entryOf(key: string): OriginsView | null {
     const row = key === 'race' ? species(s.value) : background(s.value)
     return row ? { kind: 'entry', key, itemId: originId(s.value, key), itemType: key, name: row.name, ref: (row.ref ?? null) as EntryRef | null } : null
   }
-  if (key.startsWith('lvl:')) {
-    const [, id, lv] = key.split(':')
-    const c = cls.value.find((x) => x.id === id)
-    // 第 1 级能不能重选：这个职业只有 1 级，而且它不是带着别的职业的原始职业（原始职业重新导入会被当成兼职，熟练给法不同）
-    const original = String(s.value.system.details?.originalClass ?? '')
-    const firstOk = !!c && c.levels === 1 && (cls.value.length === 1 || original !== c.id)
-    return c ? { kind: 'levels', key, itemIds: [c.id, c.subclass?.id].filter((x): x is string => !!x), name: c.name, level: Number(lv), class: { classId: c.id, ref: (c.ref ?? null) as EntryRef | null, top: c.levels, firstOk } } : null
-  }
   return null
 }
 const firstKey = (): string | null => (cls.value[0] ? `class:${cls.value[0].id}` : species(s.value) ? 'race' : background(s.value) ? 'background' : null)
 const levelView = (c: ClassBuild, delta: number): OriginsView => ({ kind: 'level', key: `level:${c.id}:${c.levels + delta}`, classId: c.id, name: c.name, ref: (c.ref ?? null) as EntryRef | null, from: c.levels, to: c.levels + delta })
+const redoLevelView = (c: ClassBuild, level: number): OriginsView => ({ kind: 'level', key: `redo:${c.id}:${level}`, classId: c.id, name: c.name, ref: (c.ref ?? null) as EntryRef | null, from: level, to: level, redo: { top: c.levels } })
 
 const current = ref<OriginsView | null>(null)
 function show(v: OriginsView | null): void {
   if (!v) return
   if (wide.value) { current.value = v; return }
-  modal.push({ key: `origins-page:${v.key}`, title: v.kind === 'level' ? (v.redo ? `${v.name} ${v.to} 级 重新选` : `${v.name}改到 ${v.to} 级`) : v.kind === 'levels' ? `${v.name} ${v.level} 级` : v.name, component: markRaw(OriginsDetail), props: { view: v, page: true, onPickSubclass: pickSubclass, onChooseSubclass: chooseSubclass, onLevel: changeLevelById, onRemove: confirmRemove }, variant: 'dialog', width: 920, height: 720 })
+  modal.push({ key: `origins-page:${v.key}`, title: v.kind === 'level' ? (v.redo ? `${v.name} ${v.to} 级 重新选` : `${v.name}改到 ${v.to} 级`) : v.name, component: markRaw(OriginsDetail), props: { view: v, page: true, onPickSubclass: pickSubclass, onChooseSubclass: chooseSubclass, onCompare: compareSubclass, onRedo: redoLevelById, onLevel: changeLevelById, onRemove: confirmRemove }, variant: 'dialog', width: 920, height: 720 })
 }
 function pick(key: string): void { show(entryOf(key)) }
 function changeLevel(c: ClassBuild, delta: number): void { show(levelView(c, delta)) }
@@ -74,9 +67,18 @@ function chooseSubclass(classId: string, ref: EntryRef, name: string): void {
   if (!c || c.subclass?.name === name) return
   openImportReplace(ref, name, c.subclass ? { id: c.subclass.id, name: c.subclass.name } : undefined, `把${c.name}的${c.subclass?.name ?? '子职业'}换成${name}`)
 }
+function compareSubclass(classId: string): void {
+  const c = cls.value.find((x) => x.id === classId)
+  if (!c?.ref) return
+  show({ kind: 'compare', key: `compare:${c.id}`, classId: c.id, name: c.name, ref: c.ref as EntryRef, subclassTitle: c.subclassTitle, current: c.subclass ? { id: c.subclass.id, name: c.subclass.name } : null })
+}
 function changeLevelById(classId: string, delta: number): void {
   const c = cls.value.find((x) => x.id === classId)
   if (c) changeLevel(c, delta)
+}
+function redoLevelById(classId: string, level: number): void {
+  const c = cls.value.find((x) => x.id === classId)
+  if (c) show(redoLevelView(c, level))
 }
 function confirmRemove(itemId: string, name: string, type: string): void {
   modal.open({ key: `remove:${itemId}`, title: `删除${name}`, component: markRaw(RemoveConfirm), props: { itemId, name, type }, variant: 'dialog', width: 520, height: 560 })
@@ -98,14 +100,14 @@ watch(() => person.sheet, () => {
   if (!wide.value || v?.kind === 'level') return
   current.value = (v && entryOf(v.key)) ?? entryOf(firstKey() ?? '')
 })
-const selected = computed(() => (current.value?.kind === 'entry' || current.value?.kind === 'levels' ? current.value.key : current.value?.kind === 'level' ? `class:${current.value.classId}` : null))
+const selected = computed(() => (current.value?.kind === 'entry' ? current.value.key : current.value?.kind === 'level' ? `class:${current.value.classId}` : current.value?.kind === 'compare' ? `class:${current.value.classId}` : null))
 </script>
 
 <template>
   <div class="od-wrap" :data-wide="wide || undefined" data-testid="origins-dialog">
-    <div class="od-list"><BuildRows :selected="selected" levels @pick="pick" @level="changeLevel" /></div>
+    <div class="od-list"><BuildRows :selected="selected" @pick="pick" @level="changeLevel" /></div>
     <div v-if="wide" class="od-side">
-      <OriginsDetail v-if="current" :key="current.key" :view="current" @back="back" @go="show" @pick-subclass="pickSubclass" @choose-subclass="chooseSubclass" @level="changeLevelById" @remove="confirmRemove" />
+      <OriginsDetail v-if="current" :key="current.key" :view="current" @back="back" @go="show" @pick-subclass="pickSubclass" @choose-subclass="chooseSubclass" @compare="compareSubclass" @redo="redoLevelById" @level="changeLevelById" @remove="confirmRemove" />
       <p v-else class="od-hint">先在左边选职业、种族或背景。</p>
     </div>
   </div>

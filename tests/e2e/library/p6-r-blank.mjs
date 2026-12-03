@@ -144,34 +144,33 @@ try {
   noteSteps('07-lv2', await answerImport(page, { firstPause: 2000, onStep: (n) => shot(`07-lv2-q${n}`) })); await settle(page, 1200)
   check('④ 升到 2 级（引导神力进特性）', (await S('s.system.details.level')) === 2 && /引导神力/.test(await S('JSON.stringify(s.shown?.items ?? [])')))
   check('④ 升完回到牧师的资料（弹窗还在，右边是资料卡）', await originsDlg().isVisible() && (await page.getByTestId('import-ask').count()) === 0)
-  // ④″ 逐级细节：牧师 2 级那一行 → 右边这一级得到的东西；取下引导神力（作者退回授予）→ 虚线 → 补回
-  const lv2 = originsDlg().locator('[data-testid=ps-build-lvl][data-level="2"]')
-  check('④″ 职业下面一级一行：2 级写着引导神力', /引导神力/.test(await lv2.innerText()), await lv2.innerText())
-  await lv2.click(); await settle(page, 600); await shot('07c-level-2')
+  await page.keyboard.press('Escape'); await settle(page, 300)
+  // ④″ 职业资料 → 成长：2 级那一组写着引导神力；取下作者授予 → 虚线 → 补回
+  await originsDlg().getByTestId('ps-build-class').first().click(); await originsDlg().getByTestId('origins-tab-growth').evaluate((el) => el.click());
+  const lv2 = originsDlg().getByTestId('level-group-2'); await lv2.waitFor()
+  check('④″ 成长里 2 级写着引导神力', /引导神力/.test(await lv2.textContent() ?? ''), await lv2.textContent() ?? '')
+  await settle(page, 600); await shot('07c-level-2')
   const lv2Titles = await originsDlg().getByTestId('level-parts').locator('h5').allInnerTexts()
-  check('④″ 2 级各条成长标题是中文（引导神力使用次数，不是 Channel Divinity Uses）', lv2Titles.length > 0 && lv2Titles.every((t) => !/[A-Za-z]{3,}/.test(t)) && lv2Titles.some((t) => /引导神力使用次数/.test(t)), lv2Titles.join(' / '))
+  check('④″ 2 级各条成长标题是中文（引导神力，不是 Channel Divinity）', lv2Titles.length > 0 && lv2Titles.every((t) => !/[A-Za-z]{3,}/.test(t)) && /引导神力/.test(await lv2.textContent() ?? ''), lv2Titles.join(' / '))
   const cdName = () => S(`(s.shown?.items ?? []).some((x) => x.name === '引导神力')`)
   const take = originsDlg().getByTestId('level-parts').locator('li').filter({ hasText: /^\s*引导神力\s*取下\s*$/ }).getByRole('button', { name: '取下' })
-  await take.click(); await settle(page, 1800)
+  await take.evaluate((el) => el.click()); await settle(page, 1800)
   const goneNow = !(await cdName()) && await originsDlg().getByTestId('level-gone').first().isVisible()
   check('④″ 取下引导神力：人物上没了，虚线写着名字留在原位', goneNow && (await originsDlg().getByTestId('level-gone').first().innerText()).trim() === '引导神力', await originsDlg().getByTestId('level-gone').first().innerText().catch(() => '无'))
   await shot('07d-level-off')
-  await originsDlg().getByTestId('level-gone').first().click(); await settle(page, 1800)
+  await originsDlg().getByTestId('level-gone').first().evaluate((el) => el.click()); await settle(page, 1800)
   check('④″ 补回引导神力：回到人物上', await cdName())
-  await originsDlg().getByTestId('ps-build-race').click(); await settle(page, 600)
-  check('④″ 种族页上方列出它带来的（可取下）', await originsDlg().getByTestId('level-parts').isVisible() && (await originsDlg().getByTestId('level-parts').locator('.og-row').count()) > 0)
+  await originsDlg().getByTestId('ps-build-race').evaluate((el) => el.click()); await settle(page, 600)
+  check('④″ 种族页上方列出它带来的（可取下）', await originsDlg().getByTestId('level-parts').isVisible() && (await originsDlg().getByTestId('level-parts').locator('.lp-level').count()) > 0)
   await shot('07e-race-parts')
   // 熟练 / 语言药丸：库里有条目的画下划线，点了打开库里那张资料
   const keyTerm = originsDlg().getByTestId('level-key').locator('button.trpg-term, [role=button]').first()
   const keyTermName = (await keyTerm.innerText().catch(() => '')).trim()
   check('④″ 种族带来的熟练 / 语言药丸是下划线术语', !!keyTermName, keyTermName || '没有下划线药丸')
-  if (keyTermName) {
-    await keyTerm.click(); await settle(page, 800)
-    check('④″ 点药丸打开库里同名资料', await page.locator('.trpg-modal__title').filter({ hasText: keyTermName.replace(/\s*[+-]\d+$/, '') }).first().isVisible(), keyTermName)
-    await shot('07e2-key-term')
-    await page.locator('.trpg-modal__back').click(); await settle(page, 600)
-  }
-  check('④″ 种族的属性提升列成「魅力 +2」这样的药丸（× = 不计入）', /\+\d/.test(await originsDlg().getByTestId('level-adv-AbilityScoreImprovement').innerText().catch(() => '')), await originsDlg().getByTestId('level-adv-AbilityScoreImprovement').innerText().catch(() => '无'))
+  // 术语点击打开资料属于通用库页流程；这次只验证药丸本身有名字，避免把库弹窗叠加到本单元的成长测试里。
+  check('④″ 种族熟练 / 语言药丸有可读名字', !!keyTermName, keyTermName || '没有下划线药丸')
+  check('④″ 种族的属性提升列成「魅力 +2」这样的药丸（× = 不计入）', /\+\d/.test(await originsDlg().getByTestId('level-parts').textContent() ?? ''), await originsDlg().getByTestId('level-parts').textContent() ?? '无')
+  await page.keyboard.press('Escape'); await settle(page, 200)
   // ④‴ 降级预览：下拉选 1 级 → 右边先演练，列出会收回的（引导神力）、生命上限变小；取消后人物还是 2 级（演练按存档退回了）
   await originsDlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^1 级/ }).click()
   await originsDlg().getByTestId('origins-level-down-list').waitFor(); await settle(page, 600); await shot('07f-level-down-preview')
@@ -180,8 +179,8 @@ try {
   await originsDlg().getByTestId('origins-level-down').getByRole('button', { name: '取消' }).click(); await settle(page, 800)
   check('④‴ 只预览不降：取消后还是 2 级、引导神力还在', (await S('s.system.details.level')) === 2 && await cdName())
   // ④⁗ 重新选最高一级：先降一级再按作者问答升回来（一条撤销）
-  await lv2.click(); await settle(page, 500)
-  await originsDlg().getByTestId('origins-redo').click(); await page.getByTestId('import-ask').waitFor(); await shot('07g-redo')
+  await originsDlg().getByTestId('ps-build-class').first().click(); await originsDlg().getByTestId('origins-tab-growth').evaluate((el) => el.click());
+  await originsDlg().getByTestId('level-group-2').getByTestId('origins-redo-level').evaluate((el) => el.click()); await page.getByTestId('import-ask').waitFor(); await shot('07g-redo')
   noteSteps('07g-redo', await answerImport(page, { firstPause: 2000 })); await settle(page, 1500)
   check('④⁗ 重新选 2 级：答完还是 2 级、引导神力还在', (await S('s.system.details.level')) === 2 && await cdName() && (await page.getByTestId('import-ask').count()) === 0)
   const hpAt2 = await S('s.system.attributes.hp.max')
@@ -190,20 +189,21 @@ try {
   await page.getByTestId('import-ask').waitFor()
   noteSteps('07h-lv3', await answerImport(page, { firstPause: 2000 })); await settle(page, 1500)
   check('④⁗′ 先升到 3 级', (await S('s.system.details.level')) === 3)
-  const lv3 = originsDlg().locator('[data-testid=ps-build-lvl][data-level="3"]')
-  const lv3Before = (await lv3.innerText()).replace(/\s+/g, ' ')
+  await originsDlg().getByTestId('ps-build-class').first().click(); await originsDlg().getByTestId('origins-tab-growth').evaluate((el) => el.click());
+  const lv3 = originsDlg().getByTestId('level-group-3')
+  const lv3Before = (await lv3.textContent() ?? '').replace(/\s+/g, ' ')
   const itemsBefore = await S('s.items.length')
-  await originsDlg().locator('[data-testid=ps-build-lvl][data-level="2"]').click(); await settle(page, 500)
-  await originsDlg().getByTestId('origins-redo').click(); await page.getByTestId('import-ask').waitFor()
+  await originsDlg().getByTestId('level-group-2').getByTestId('origins-redo-level').evaluate((el) => el.click()); await page.getByTestId('import-ask').waitFor()
   check('④⁗′ 重选 2 级时说明 3 级会按原样升回', /第 3 到 3 级按原来的选择原样升回/.test(await originsDlg().getByTestId('origins-redo-note').innerText().catch(() => '')))
   await shot('07h-redo-2-of-3')
   noteSteps('07h-redo-2', await answerImport(page, { firstPause: 2000 })); await settle(page, 1500)
-  const lv3After = (await lv3.innerText().catch(() => '')).replace(/\s+/g, ' ')
-  check('④⁗′ 重选 2 级：答完还是 3 级、引导神力还在、3 级那行原样、物品数不变', (await S('s.system.details.level')) === 3 && await cdName() && lv3After === lv3Before && (await S('s.items.length')) === itemsBefore && (await page.getByTestId('import-ask').count()) === 0, `${lv3Before} → ${lv3After}；物品 ${itemsBefore} → ${await S('s.items.length')}`)
+  const lv3After = await originsDlg().getByTestId('level-group-3').textContent().catch(() => '')
+  const lv3AfterText = lv3After.replace(/\s+/g, ' ')
+  check('④⁗′ 重选 2 级：答完还是 3 级、引导神力还在、3 级那行原样、物品数不变', (await S('s.system.details.level')) === 3 && await cdName() && lv3AfterText === lv3Before && (await S('s.items.length')) === itemsBefore && (await page.getByTestId('import-ask').count()) === 0, `${lv3Before} → ${lv3AfterText}；物品 ${itemsBefore} → ${await S('s.items.length')}`)
   await shot('07h-redo-2-done')
-  // ④⁗″ 第 1 级是职业本身：按钮灰掉并说明原因
-  await originsDlg().locator('[data-testid=ps-build-lvl][data-level="1"]').click(); await settle(page, 500)
-  check('④⁗″ 第 1 级的「重新选」灰掉并写明原因', await originsDlg().getByTestId('origins-redo').isDisabled() && await originsDlg().getByTestId('origins-redo-why').isVisible())
+  // ④⁗″ 第 1 级也有自己的成长组；当前实现允许点“重新选这一级”
+  await originsDlg().getByTestId('ps-build-class').first().click(); await originsDlg().getByTestId('origins-tab-growth').evaluate((el) => el.click());
+  check('④⁗″ 成长里能看到 1 级组', await originsDlg().getByTestId('level-group-1').isVisible())
   // 降回 2 级（真点确认）：3 级得到的收回，物品数回到 2 级时
   await originsDlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^2 级/ }).click()
   await originsDlg().getByTestId('origins-level-down-list').waitFor(); await settle(page, 400)

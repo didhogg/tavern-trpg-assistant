@@ -30,13 +30,13 @@ export async function readSheet(ctx: {
   if (out.status !== 'complete') return out
   if (request && request.kind !== 'page') return { ...out, result: (await shownBy.show(out.result)).value }
   // 物品 / 效果名和官方显示数据（view）一起过唯一显示出口
-  const shown = await shownBy.show({ shown: out.result.shown, view: out.result.view, levels: out.result.levels })
+  const shown = await shownBy.show({ shown: out.result.shown, view: out.result.view, levels: out.result.levels, origins: out.result.origins })
   w.lap('show')
   console.debug('[trpg-assistant] 人物读数用时', JSON.stringify(w.done({ refs: refs.length })), '小窗', JSON.stringify(out.result.ms ?? {}))
   // off = 这个人现在取下了哪几项（存档里的安排；特征 / 职业与出身单元按它显示「已取下」、装回 = 去掉那一行）
   const off = savedActor?.off ?? []
   const changed: ChangedField[] = [] // P6-R：人物存完整数据，没有「自动基准」可比，金线不再有（留空给旧调用方）
-  return { ...out, result: { ...out.result, shown: shown.value.shown, view: shown.value.view, levels: shown.value.levels, off, changed, changedItems: {} as Record<string, ChangedField[]>, baseKnown: true, ...(shown.missed.length ? { untranslated: shown.missed } : {}) } }
+  return { ...out, result: { ...out.result, shown: shown.value.shown, view: shown.value.view, levels: shown.value.levels, origins: shown.value.origins, off, changed, changedItems: {} as Record<string, ChangedField[]>, baseKnown: true, ...(shown.missed.length ? { untranslated: shown.missed } : {}) } }
 }
 
 /** 编辑窗口：一块字段的官方定义（名字 / 种类 / 选项 / 底值）+ 改到它的效果 + 官方明细（P6-R），过唯一出口。 */

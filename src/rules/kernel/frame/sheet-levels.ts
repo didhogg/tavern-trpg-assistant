@@ -55,6 +55,15 @@ const htmlText = (value: unknown): string => String(value ?? '')
   .trim()
 
 type HpMode = 'average' | 'roll' | 'max' | 'min' | 'custom' | 'none'
+/** 官方 ScaleValueTypeCR 的 display 是 HTML entity（&frac14; 等）；这里只把显示值转成普通文字，规则仍由官方给。 */
+const scaleText = (value: unknown): string | number | null => {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'number') return value
+  return String(value)
+    .replace(/&frac18;/g, '⅛').replace(/&frac14;/g, '¼').replace(/&frac12;/g, '½')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/<[^>]*>/g, '').trim()
+}
 const hpMode = (raw: unknown): HpMode => {
   if (raw === 'avg') return 'average'
   if (raw === 'max') return 'max'
@@ -76,9 +85,9 @@ async function rowDetail(adv: any, level: number): Promise<Pick<LevelRow, 'summa
   }
   let scale: LevelRow['scale'] = []
   if (type === 'ScaleValue' && typeof adv.valueForLevel === 'function') {
-    const to = adv.valueForLevel(level)?.display
+    const to = scaleText(adv.valueForLevel(level)?.display)
     if (to != null) {
-      const from = adv.valueForLevel(level - 1)?.display ?? null
+      const from = scaleText(adv.valueForLevel(level - 1)?.display)
       scale = [{ label: advancementTitle(adv), from, to }]
     }
   }

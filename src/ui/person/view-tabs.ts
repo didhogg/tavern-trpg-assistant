@@ -47,10 +47,41 @@ export interface ClassBuild {
 }
 /** 对不上任何职业的子职业（Tidy5e orphanedSubclasses）：单独显示，不硬塞给第一个职业。 */
 export interface OrphanSubclass { id: string; name: string; source: string; img?: string; ref?: unknown; classIdentifier: string }
+/** 后端 identity 读数（sheet.origins，已经过显示出口）：前端只按 id 组行，不再自己按 classIdentifier 配职业。 */
+export interface OriginRow {
+  key: string; kind: 'class' | 'subclass' | 'race' | 'background'; itemId: string; parentId: string | null
+  name: string; source: string; level: number; img?: string; original?: boolean; ref?: unknown
+  levelsMenu?: Array<{ delta: number; disabled: boolean }>
+  subclassTitle?: string | null; subclassLevel?: number | null; needsSubclass?: boolean
+  spellcasting?: { ability: string; dc: number } | null
+  hitDice?: { spent: number; max: number; denomination: string } | null
+  multiclass?: Array<{ key: string; min: number }> | null
+}
+const originRows = (s: PersonSheet): OriginRow[] => Array.isArray((s as any).origins) ? (s as any).origins as OriginRow[] : []
 /** 人物身上一件物品已过显示出口的名字 / 库条目（人物页统一取好的）。 */
 export const shownItemName = (s: PersonSheet, id: string): string | undefined => (s as any).shown?.items?.find?.((x: any) => x.id === id)?.name
 export const shownItemRef = (s: PersonSheet, id: string): unknown => (s as any).shown?.items?.find?.((x: any) => x.id === id)?.ref
 export function classBuilds(s: PersonSheet): ClassBuild[] {
+  const rows = originRows(s)
+  if (rows.length) {
+    const categoryRef = (id: string): unknown => [...list<any>(s.view?.base?.itemCategories?.classes), ...list<any>(s.view?.base?.itemCategories?.subclasses)]
+      .find((x: any) => x.id === id)?.ref
+    return rows.filter((r) => r.kind === 'class').map((r) => {
+      const sub = rows.find((x) => x.kind === 'subclass' && x.parentId === r.itemId)
+      return {
+        id: r.itemId, name: r.name, source: r.source, levels: r.level, ref: categoryRef(r.itemId) ?? r.ref, img: r.img,
+        levelsMenu: r.levelsMenu ?? [],
+        subclass: sub ? { id: sub.itemId, name: sub.name, source: sub.source, img: sub.img, ref: categoryRef(sub.itemId) ?? sub.ref } : null,
+        needsSubclass: !!r.needsSubclass,
+        subclassLevel: r.subclassLevel ?? null,
+        subclassTitle: r.subclassTitle ?? '子职业',
+        spellcasting: r.spellcasting ?? null,
+        hitDice: r.hitDice ?? null,
+        original: !!r.original,
+        multiclass: r.multiclass ?? null,
+      }
+    }).sort((a, b) => b.levels - a.levels)
+  }
   const ic: Record<string, any> = s.view?.base?.itemContext ?? {}
   const subsShown = list<any>(s.view?.base?.itemCategories?.subclasses)
   const raw = (id: string): any => (s.items ?? []).find((i: any) => i.id === id)
@@ -85,6 +116,13 @@ export function classBuilds(s: PersonSheet): ClassBuild[] {
 
 /** 人物身上的子职业里，classIdentifier 对不上任何职业的那些（Tidy5e 同样单独列）。 */
 export function orphanedSubclasses(s: PersonSheet): OrphanSubclass[] {
+  const rows = originRows(s)
+  if (rows.length) {
+    const ids = new Set(rows.filter((r) => r.kind === 'class').map((r) => r.itemId))
+    return rows.filter((r) => r.kind === 'subclass' && (!r.parentId || !ids.has(r.parentId))).map((r) => ({
+      id: r.itemId, name: r.name, source: r.source, img: r.img, ref: r.ref, classIdentifier: r.parentId ?? '',
+    }))
+  }
   const classes = new Set(list<any>(s.view?.base?.itemCategories?.classes).map((c: any) => {
     const it = (s.items ?? []).find((i: any) => i.id === c.id)
     return String(it?.system?.identifier ?? '')

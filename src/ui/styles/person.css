@@ -183,10 +183,6 @@
 .ps-build-img { width: 16px; height: 16px; object-fit: cover; border-radius: 3px; flex: none; }
 .ps-build-cast, .ps-build-hd { white-space: nowrap; }
 .ps-build-orphan { color: var(--text2); }
-.ps-build-lvl { align-items: start; }
-.ps-build-lvl-part { display: inline-flex; align-items: baseline; gap: var(--sp-1); min-width: 0; }
-.ps-build-src { flex: none; padding: 0 3px; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-xs); color: var(--text2); font-size: var(--fs-xs); line-height: 1.5; }
-.ps-build-src[data-kind='sub'] { border-color: var(--accent); color: var(--accent-text); }
 /* 职业与出身弹窗（驾驶员 11-25）：宽屏左边这些行、右边选中那一行的资料 / 改等级流程，和统一资料库页（.tp）同一种两栏；窄屏只有左边 */
 .ps-build-row[data-picked] { background: var(--bg-hover); box-shadow: inset 3px 0 0 var(--accent); }
 .od-wrap .ps-build { margin: 0; padding: 0; border-bottom: 0; }
@@ -201,6 +197,10 @@
 .od-title { margin: 0 0 var(--sp-2); font-family: var(--font-serif); font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
 .od-parent { display: block; margin-top: 2px; color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
 .od-top-actions { display: flex; gap: var(--sp-1); flex-wrap: wrap; margin: 0 0 var(--sp-2); }
+.od-overview { display: grid; gap: var(--sp-3); align-content: start; }
+.od-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2) var(--sp-4); margin: 0; }
+.od-facts dt { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; }
+.od-facts dd { margin: 0; font-size: var(--fs-sm); }
 .od-tabs { display: flex; gap: var(--sp-1); flex-wrap: wrap; padding-bottom: var(--sp-2); border-bottom: var(--border) solid var(--line); }
 .od-tabs button { padding: 0 var(--sp-3); min-height: 36px; border: var(--border) solid transparent; border-radius: var(--r-pill); background: none; color: var(--text2); font-size: var(--fs-sm); cursor: pointer; }
 .od-tabs button[aria-selected='true'] { border-color: var(--line-ctrl); background: var(--bg-hover); color: var(--text); }
@@ -271,25 +271,13 @@
   padding: 2px 8px; border-radius: var(--r-sm); background: var(--text); color: var(--surface); font-size: var(--fs-xs); line-height: 1.6; pointer-events: none; white-space: nowrap;
 }
 .tr-src-inline { color: var(--text3); font-size: var(--fs-xs); }
-/* 职业与出身：每个职业下面一级一行（写这一级得到的东西）；右边逐级细节（LevelParts） */
-.ps-build-lvl { min-height: 28px; font-size: var(--fs-xs); color: var(--text2); }
-.ps-build-lvl-n { flex: none; min-width: 3em; font-weight: var(--fw-semibold); color: var(--text); font-variant-numeric: tabular-nums; }
-.ps-build-lvl-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 职业与出身：左边只身份行；右边逐级成长（LevelParts） */
 .od-sub { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--fs-md); }
-.og { display: grid; gap: var(--sp-2); }
-.og-group { border-bottom: var(--border) dashed var(--line); padding-bottom: var(--sp-2); }
-.og-group > summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: pointer; }
-.og-group > summary small { color: var(--text2); font-weight: var(--fw-regular); }
-.og-list { display: grid; gap: 2px; }
-.og-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-2); min-height: 36px; font-size: var(--fs-sm); }
-.og-label { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-1); }
-.og-source { color: var(--text2); font-size: var(--fs-xs); white-space: nowrap; }
-.og-future, .og-warn { color: var(--text2); font-size: var(--fs-xs); }
-.og-warn { color: var(--danger-text); }
-.og-take { min-height: 32px; }
-@media (max-width: 1023px) { .od-wrap .ps-build-row, .od-wrap .og-row { min-height: 44px; } }
-@media (max-width: 640px) { .og-row { grid-template-columns: minmax(0, 1fr) auto; } .og-source { grid-column: 1 / -1; } }
+@media (max-width: 1023px) { .od-wrap .ps-build-row, .od-wrap .lp-item { min-height: 44px; } }
 .lp { display: grid; gap: var(--sp-3); }
+.lp-level { display: grid; gap: var(--sp-2); }
+.lp-level-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); border-bottom: var(--border) solid var(--line); padding-bottom: var(--sp-1); }
+.lp-level-head h4 { margin: 0; font-size: var(--fs-md); }
 .lp-adv { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-2); border-bottom: var(--border) dashed var(--line); }
 .lp-adv h5 { margin: 0; font-size: var(--fs-sm); display: flex; gap: var(--sp-2); align-items: baseline; }
 .lp-adv h5 small { color: var(--text2); font-weight: var(--fw-regular); }
