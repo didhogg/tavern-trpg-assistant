@@ -24,7 +24,7 @@ export type BuildAction = {
 }
 /** 选中的那一行（职业与出身弹窗里高亮）：class:编号 / sub:编号 / race / background。 */
 const props = withDefaults(defineProps<{ selected?: string | null; showActions?: boolean }>(), { showActions: true })
-const emit = defineEmits<{ pick: [key: string]; action: [action: BuildAction] }>()
+const emit = defineEmits<{ pick: [key: string]; level: [c: ClassBuild, delta: number]; action: [action: BuildAction] }>()
 const person = usePersonStore()
 const s = computed(() => person.sheet!)
 const ro = computed(() => person.readOnly)
@@ -49,6 +49,23 @@ const subCast = (c: ClassBuild): string => {
   return sc?.ability ? `${labelOf('abilities', String(sc.ability))} DC ${Number(sc.save ?? sc.dc ?? 0)}` : ''
 }
 
+/**
+ * 等级下拉：官方每一档都列（包括超过 20 的灰档）；写「N 级（+1 / -1）」，当前档写「（现在）」。
+ * 官方 availableLevels 的 value = 差几级；界面用当前等级 + value 算显示级。
+ */
+type LevelOption = { value: string; label: string; disabled?: boolean }
+const levelOptions = (c: ClassBuild): LevelOption[] => {
+  const menu = c.levelsMenu.length ? c.levelsMenu : [{ delta: 0, disabled: false }]
+  return menu.map((o) => {
+    const lv = c.levels + o.delta
+    const diff = o.delta ? `（${o.delta > 0 ? '+' : ''}${o.delta}）` : ''
+    const now = o.delta === 0 ? '（现在）' : ''
+    return { value: String(lv), label: `${lv} 级${diff}${now}${o.disabled ? ' · 总等级会超过 20' : ''}`, disabled: o.disabled }
+  }).sort((a, b) => Number(a.value) - Number(b.value))
+}
+function pickLevel(c: ClassBuild, v: string | undefined): void { const d = Number(v) - c.levels; if (d) emit('level', c, d) }
+/** 左列等级：用项目统一的菜单控件，选择后先收起菜单再换右栏。 */
+const levelMenu = (c: ClassBuild) => levelOptions(c).map((o) => ({ key: o.value, label: o.label, disabled: o.disabled }))
 /** 选 / 换子职业：只列这个职业的子职业（库里这个职业条目的名字 + 来源对上；同名 PHB / XPHB 各归各的）。 */
 function pickSubclass(c: ClassBuild): void {
   emit('action', { action: 'choose-subclass', kind: 'class', id: c.id, classId: c.id, name: c.name })
@@ -116,7 +133,7 @@ function onOrphan(o: { id: string; name: string; ref?: unknown }, key: string): 
             <Term v-if="c.ref" :label="`查看${c.name}`" @open="view(c.ref, c.name)">{{ c.name }}</Term><b v-else>{{ c.name }}</b>
             <Icon v-if="c.original" name="crown" :size="13" class="ps-build-crown" title="原始职业" />
           </span>
-          <span class="ps-build-level" data-testid="ps-build-level">{{ c.levels }} 级</span>
+          <span class="ps-build-level" data-testid="ps-build-level" @click.stop><MoreMenu :label="`${c.name}改到几级`" :text="`${c.levels} 级`" :items="levelMenu(c)" @select="(v) => pickLevel(c, v)" /></span>
           <small v-if="castOf(c)" class="ps-build-note ps-build-cast">{{ castOf(c) }}</small>
           <small v-if="hdOf(c)" class="ps-build-note ps-build-hd">{{ hdOf(c) }}</small>
         </span>

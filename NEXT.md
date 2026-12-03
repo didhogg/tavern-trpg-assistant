@@ -13,7 +13,7 @@
 ## 下一步
 - 蓝图已按新做法改写（11-26，驾驶员批准）：五步 + 单元表，见 `docs/units/P6_人物.md` §2、§3；单元表 12-02 已按合并后的编号更新。
 - **人物加载提速**：点中的人先装，首屏按编号合并读资料；引擎启动与备份检查并行。模拟酒馆实测见 `docs/units/P6-U1_外壳.md` §5。待用实际存档复测首次新建与刷新后立即打开复杂人物。
-- **单元 3 职业与出身**：规格见 `docs/units/P6-U3_职业与出身_二次改正.md`。二次改正自动侧完成：左列不再放等级下拉/逐级行；升级/降级、子职业选/换、比较、删除都在右栏统一壳；`sheet.levels` 同时返回后端 `originGrowth`。证据：`p6-r-class-flow` Chrome/WebKit ALL PASS；`p6-r-blank` Chrome ALL PASS（WebKit 仅 Doherty 1s 断言）；`p6-ref levelup-druid` 0 人物/数值差异。真机待验收。
+- **单元 3 职业与出身**：规格见 `docs/units/P6-U3_职业与出身_二次改正.md`。二次改正自动侧完成：左列不再放逐级行（等级下拉保留为快捷入口）；升级/降级、子职业选/换、比较、删除都在右栏统一壳；`sheet.levels` 同时返回后端 `originGrowth`。证据：`p6-r-class-flow` Chrome/WebKit ALL PASS；`p6-r-blank` Chrome ALL PASS（WebKit 仅 Doherty 1s 断言）；`p6-ref levelup-druid` 0 人物/数值差异。真机待验收。
 - **单元 1 外壳**：✔ 12-02 驾驶员验收（③④ `a36d629`、`0f2bbfe`、`8899b0f`；12-02 补列表行反馈、短休长休位置）。执行记录在 `docs/units/P6-U1_外壳.md` §5。
 
 ## 已知（还没处理）

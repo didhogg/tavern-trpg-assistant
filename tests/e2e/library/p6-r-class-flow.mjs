@@ -101,7 +101,7 @@ try {
   check('① 月亮结社 2 级特性进了人物', moonFeats >= 1, String(moonFeats))
 
   // ② 等级下拉升到 3 级：已有子职业，不问子职业、不问等级
-  await dlg().getByTestId('ps-build-class').first().click(); await dlg().getByTestId('origins-level-up').click()
+  await dlg().getByTestId('ps-build-class').first().click(); await dlg().getByTestId('ps-build-level').first().click(); await page.getByRole('menuitem', { name: /^3 级/ }).click()
   await page.getByTestId('import-ask').waitFor(); titles.length = 0
   await answer('05-lv3')
   check('② 升到 3 级：不问等级、不问子职业，德鲁伊 3 级、月亮结社还在', (await classes()) === 'druid:3' && /moon/.test(await subs()) && !titles.some((t) => /等级/.test(t) && /职业/.test(t)), `${await classes()} ${titles.join(' / ')}`)
