@@ -115,18 +115,23 @@ try {
   await attr.getByTestId('ps-save-prof-str').click(); await settle(page, 2200)
   check('属性页：豁免熟练开关', (await S('s.system.abilities.str.proficient')) === 1)
   const lv = () => S(`s.items.filter((i) => i.type === 'class').map((i) => i.system.levels)[0]`)
-  // 属性页的等级下拉 → 打开职业与出身弹窗，右边走升级问答（等级题已按下拉预选，要做的选择一题一题答完再确认）
+  // 属性页点职业行 → 职业与出身右栏，用升级按钮走作者问答；等级变化只在统一详情壳里做。
   const levelTo = async (n) => {
-    await attr.getByTestId('ps-build-level').first().click(); await settle(page, 300)
-    await page.getByRole('option', { name: `${n} 级`, exact: true }).scrollIntoViewIfNeeded(); await page.getByRole('option', { name: `${n} 级`, exact: true }).click()
-    await page.getByTestId('import-ask').waitFor(); await answerImport(page); await settle(page, 1500)
+    if (!await page.getByTestId('origins-dialog').isVisible()) { await page.getByTestId('ps-origins-edit').click(); await page.getByTestId('origins-dialog').waitFor() }
+    while ((await lv()) < n) {
+      await page.getByTestId('origins-dialog').getByTestId('origins-level-up').click()
+      await page.getByTestId('ip-later').waitFor({ timeout: 2000 }).catch(() => {})
+      if (await page.getByTestId('ip-later').count()) await page.getByTestId('ip-later').click()
+      await page.getByTestId('import-ask').waitFor(); await answerImport(page); await settle(page, 1200)
+    }
     await page.locator('.trpg-modal__close').click(); await settle(page, 500)
   }
   await levelTo(3)
-  check('属性页：等级下拉改到 3 级（问答）', (await lv()) === 3)
+  check('属性页：职业详情升级到 3 级（问答）', (await lv()) === 3)
   await levelTo(4)
-  check('属性页：等级下拉再选 4 级只升一级（4）', (await lv()) === 4)
-  await attr.getByTestId('ps-build-race').getByRole('button', { name: /更多操作/ }).click(); await settle(page, 300)
+  check('属性页：职业详情再升一级（4）', (await lv()) === 4)
+  await page.getByTestId('ps-origins-edit').click(); await page.getByTestId('origins-dialog').waitFor(); await settle(page, 300)
+  await page.getByTestId('origins-dialog').getByTestId('ps-build-race').getByRole('button', { name: /更多操作/ }).click(); await settle(page, 300)
   await page.getByRole('menuitem', { name: /换种族/ }).click(); await page.getByTestId('item-pick').waitFor()
   await page.getByTestId('ip-search').fill('矮人'); await settle(page, 800); await page.getByTestId('ip-row').first().click(); await settle(page, 600); await page.getByTestId('ip-add').click()
   await page.getByTestId('import-ask').waitFor(); await answerImport(page); await settle(page, 1500)
@@ -145,7 +150,7 @@ try {
   const str0 = await S('s.system.abilities.str.value')
   await page.getByTestId('ps-eff-add-temporary').click(); await page.getByTestId('ae-name').waitFor(); await settle(page, 800)
   await page.getByTestId('ae-name').fill('祝福术')
-  await page.getByTestId('ae-changes').getByRole('combobox').first().click(); await page.keyboard.type('力量'); await settle(page, 600); await page.getByRole('option').filter({ hasText: /属性值/ }).first().click(); await settle(page, 300)
+  await page.getByTestId('ae-changes').getByRole('combobox').first().click(); await page.keyboard.type('力量'); await settle(page, 600); await page.locator('.trpg-select-content [role=option]').filter({ hasText: /属性值/ }).first().click(); await settle(page, 300)
   await page.getByTestId('ae-value').fill('2'); await page.getByTestId('ae-save').click(); await settle(page, 2500)
   check('效果页：新建效果，力量 +2 生效', (await S('s.system.abilities.str.value')) === str0 + 2, `${str0} → ${await S('s.system.abilities.str.value')}`)
   const er = page.getByTestId('ps-eff-row').filter({ hasText: '祝福术' }).first()

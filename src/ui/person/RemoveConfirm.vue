@@ -5,7 +5,8 @@ import { onMounted, ref } from 'vue'
 import { useModalStore } from '../../stores/modal'
 import { usePersonStore } from '../../stores/person'
 
-const props = defineProps<{ itemId: string; name: string; type: string }>()
+const props = defineProps<{ itemId: string; name: string; type: string; embedded?: boolean }>()
+const emit = defineEmits<{ back: []; done: [] }>()
 const person = usePersonStore()
 const modal = useModalStore()
 type Preview = Awaited<ReturnType<typeof person.removePreview>>
@@ -15,8 +16,15 @@ onMounted(async () => {
   preview.value = await person.removePreview(props.itemId)
   loading.value = false
 })
+function cancel(): void {
+  if (props.embedded) emit('back')
+  else modal.done()
+}
 async function confirm(): Promise<void> {
-  if (await person.remove(`删除了${props.name}`, props.itemId)) modal.done()
+  if (await person.remove(`删除了${props.name}`, props.itemId)) {
+    if (props.embedded) emit('done')
+    else modal.done()
+  }
 }
 </script>
 
@@ -35,13 +43,13 @@ async function confirm(): Promise<void> {
       <p v-if="preview.subclassRemoved" class="od-warn">子职业「{{ preview.subclassRemoved.name }}」会一起删除。</p>
       <p class="od-hint">生命上限 {{ preview.hp.from }} → {{ preview.hp.to }}，总等级 {{ preview.level.from }} → {{ preview.level.to }}</p>
       <div class="od-actions">
-        <button class="trpg-btn" type="button" @click="modal.done()">取消</button>
+        <button class="trpg-btn" type="button" @click="cancel">取消</button>
         <button class="trpg-btn trpg-btn--danger" type="button" :disabled="person.readOnly" data-testid="remove-confirm-ok" @click="confirm">确认删除{{ name }}</button>
       </div>
     </template>
     <template v-else>
       <p class="od-warn">没算出删除预览；为避免删错，先不删除。</p>
-      <div class="od-actions"><button class="trpg-btn" type="button" @click="modal.done()">关闭</button></div>
+      <div class="od-actions"><button class="trpg-btn" type="button" @click="cancel">关闭</button></div>
     </template>
   </div>
 </template>

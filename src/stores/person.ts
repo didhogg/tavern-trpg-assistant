@@ -129,12 +129,12 @@ export const usePersonStore = defineStore('person', () => {
     levelsError.value = null
     return serial(async () => {
       const key = ownerKey(), who = id.value, n = seq
-      if (!key || !who || !sheet.value || sheet.value.levels !== undefined) return
+      if (!key || !who || !sheet.value || (sheet.value.levels !== undefined && sheet.value.originGrowth !== undefined)) return
       try {
         const out = await backend().sheet(key, who, { kind: 'levels' })
         if (n !== seq || !sheet.value) return
         if (out.status !== 'complete') throw new Error(out.error ?? '读取成长记录失败')
-        sheet.value = { ...sheet.value, levels: out.result.levels }
+        sheet.value = { ...sheet.value, levels: out.result.levels, originGrowth: out.result.originGrowth }
       } catch (e) { if (n === seq) levelsError.value = message(e) }
     })
   }

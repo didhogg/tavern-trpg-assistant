@@ -11,7 +11,7 @@ import { itemForStateKey } from '../../../core/saves/state'
 import { sheetView } from './sheet-view'
 import { sheetTraits } from './sheet-traits'
 import { sheetLevels } from './sheet-levels'
-import { originIndex } from './origin-view'
+import { originGrowth, originIndex } from './origin-view'
 import { nameText, registryCaptured, statusKey, tableNames } from './registry-keys'
 import { keyText } from './system-text'
 
@@ -128,7 +128,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
     /** entries = 这个人引用的英文条目（主线给，顺序与显示出口的条目一致），用来给怪物动作等定位。 */
     sheet: (actorId: string, entries: unknown[] = [], request?: SheetRequest) => operate([], async () => {
       const a = actor(actorId)
-      if (request?.kind === 'levels') return { levels: await sheetLevels(a) }
+      if (request?.kind === 'levels') { const levels = await sheetLevels(a); return { levels, originGrowth: originGrowth(a, levels, entries) } }
       if (request?.kind === 'parts') return { parts: (await sheetView(a, entries, request.parts, false)).parts }
       const apps = g.dnd5e?.applications?.actor ?? {}
       // 分段计时（写完重读人物里小窗这一段在真机上要半秒多）：各块各算多久，主线写进「人物读数用时」

@@ -4,6 +4,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方 / 作者文档对象没有类型声明。 */
 import type { KernelRefFlags } from '../../../core/saves/split'
 import { fromEntry, type FrameText } from '../shown'
+import type { LevelRow } from './sheet-levels'
 import { itemText } from './sheet-texts'
 
 export interface OriginRow {
@@ -102,4 +103,46 @@ export function originIndex(a: any, classContext: Record<string, any> | undefine
 function textOfRaw(v: unknown): FrameText {
   if (v && typeof v === 'object' && '$t' in v) return v as FrameText
   return fromEntry(String(v ?? ''))
+}
+
+
+/** 成长只读投影：从后端逐级记录里只留已获得、实际有内容的那几行；ScaleValue / 未来级不进入。 */
+export interface GrowthItem { id: string; label: FrameText; part: string; author?: KernelRefFlags }
+export interface GrowthKey { key: string; label: FrameText | null; value?: number; author?: KernelRefFlags }
+export interface OriginGrowthRow {
+  itemId: string; itemType: string; ref: string; level: number; advancement: string; type: string
+  title: FrameText | null
+  items: GrowthItem[]
+  keys: GrowthKey[]
+  hp: { value: number; mode: string } | null
+}
+export type OriginGrowth = Record<string, OriginGrowthRow[]>
+
+/**
+ * 把 sheetLevels 的全量 1～20 记录收成人物页要显示的成长：
+ * - 只留 gained；
+ * - 只留实际 items / keys / hp 的行（ScaleValue、空行不进）；
+ * - 物品名走 itemText（带作者编号，主线显示出口再配 ref）；
+ * - 不重算任何规则，不伪造作者导入的等级。
+ */
+export function originGrowth(a: any, levels: LevelRow[], entries: unknown[]): OriginGrowth {
+  const out: OriginGrowth = {}
+  for (const row of levels) {
+    if (!row.gained) continue
+    if (row.level < 0) continue
+    if (!row.items.length && !row.keys.length && !row.hp) continue
+    const items: GrowthItem[] = row.items.flatMap((it) => {
+      const item = a.items?.get?.(it.id)
+      if (!item) return []
+      const tx = itemText(item, entries)
+      return [{ id: it.id, label: tx.name, part: it.part, ...(tx.author ? { author: tx.author } : {}) }]
+    })
+    const keys: GrowthKey[] = row.keys.map((k) => ({ key: k.key, label: k.label, ...(k.value !== undefined ? { value: k.value } : {}), ...(k.author ? { author: k.author } : {}) }))
+    if (!items.length && !keys.length && !row.hp) continue
+    ;(out[row.itemId] ??= []).push({
+      itemId: row.itemId, itemType: row.itemType, ref: row.ref, level: row.level, advancement: row.advancement, type: row.type,
+      title: row.title, items, keys, hp: row.hp,
+    })
+  }
+  return out
 }

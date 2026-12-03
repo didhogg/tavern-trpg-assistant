@@ -14,6 +14,7 @@ import { classBuilds } from './view-tabs'
 import ImportAsk from './ask/ImportAsk.vue'
 import LevelParts from './LevelParts.vue'
 import OriginsSubclasses from './OriginsSubclasses.vue'
+import RemoveConfirm from './RemoveConfirm.vue'
 import OriginsDetailSelf from './OriginsDetail.vue'
 import { openFields } from './edit-open'
 
@@ -21,6 +22,12 @@ export type OriginsView =
   | { kind: 'entry'; key: string; itemId: string | null; itemType: 'class' | 'subclass' | 'race' | 'background'; name: string; ref: EntryRef | null; parent?: { id: string; name: string; level: number; ref: EntryRef | null } }
   /** 子职业比较：独立页，只读；选一个仍回到换子职业预览。 */
   | { kind: 'compare'; key: string; classId: string; name: string; ref: EntryRef | null; subclassTitle: string; current: { id: string; name: string } | null }
+  /** 选子职业：同一个右栏壳里的子职业列表；选中后进入作者导入。 */
+  | { kind: 'pick'; key: string; classId: string; name: string; level: number; ref: EntryRef; subclassTitle: string; current: { id: string; name: string } | null; back?: OriginsView }
+  /** 子职业作者导入：同一个右栏壳里的 ImportAsk（会去掉 / 会加上都在这里）。 */
+  | { kind: 'import'; key: string; name: string; ref: EntryRef; replace?: { id: string; name: string }; back?: OriginsView }
+  /** 删除：和详情同一个右栏壳，内嵌删除预览；back = 取消后回哪一页。 */
+  | { kind: 'remove'; key: string; itemId: string; name: string; type: string; back?: OriginsView }
   /** 改等级：to > from 升级（作者问答），to < from 降级（先演练再确认）；redo = 重新选第 to 级（top = 职业现在几级，更高的几级按原选择升回）。 */
   | { kind: 'level'; key: string; classId: string; name: string; ref: EntryRef | null; from: number; to: number; redo?: { top: number } }
 
@@ -75,6 +82,10 @@ const chooseCompareRow = (row: { ref: EntryRef; name: string }): void => {
   const x = v.value
   if (x.kind === 'compare') requestChooseSubclass(x.classId, row.ref, row.name)
 }
+const choosePickRow = (row: { ref: EntryRef; name: string }): void => {
+  const x = v.value
+  if (x.kind === 'pick') requestChooseSubclass(x.classId, row.ref, row.name)
+}
 const currentClass = computed(() => {
   const x = v.value
   return x.kind === 'entry' && x.itemType === 'class' && person.sheet ? classBuilds(person.sheet).find((c) => c.id === x.itemId) : null
@@ -105,7 +116,18 @@ async function down(): Promise<void> {
 
 <template>
   <div class="od" data-testid="origins-detail">
-    <template v-if="v.kind === 'compare'">
+    <template v-if="v.kind === 'pick'">
+      <h3 class="od-title" data-testid="origins-pick-title">为{{ v.name }}（{{ v.level }} 级）选{{ v.subclassTitle }}</h3>
+      <p class="od-parent"><button type="button" class="text-link" @click="go(v.back!)">{{ v.name }}</button> 的子职业；勾选后点「选这个子职业」，先看会去掉 / 会加上什么。</p>
+      <OriginsSubclasses v-if="v.ref" :class-ref="v.ref" :class-name="v.name" :subclass-title="v.subclassTitle" :current="v.current" @choose="choosePickRow" />
+    </template>
+    <template v-else-if="v.kind === 'import'">
+      <ImportAsk :entry-ref="v.ref" :name="v.name" :replace="v.replace" embedded back-text="取消更换" @back="leave" @done="leave" />
+    </template>
+    <template v-else-if="v.kind === 'remove'">
+      <RemoveConfirm :item-id="v.itemId" :name="v.name" :type="v.type" embedded @back="leave" @done="leave" />
+    </template>
+    <template v-else-if="v.kind === 'compare'">
       <h3 class="od-title">比较{{ v.subclassTitle }}</h3>
       <p class="od-parent"><button type="button" class="text-link" @click="go(compareBack()!)">{{ v.name }}</button> 的子职业；最多勾 3 个。</p>
       <OriginsSubclasses v-if="v.ref" :class-ref="v.ref" :class-name="v.name" :subclass-title="v.subclassTitle" :current="v.current" @choose="chooseCompareRow" />

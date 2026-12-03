@@ -81,7 +81,7 @@ function editTrait(key: string, label: string): void {
             <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-global-bonuses" @click="openFields('全局加值', { path: 'system.bonuses' }, { hint: '对所有攻击、检定、豁免、技能、法术 DC 生效的加值（官方「特殊特质」里的全局加值）。' })">全局加值</button>
           </span>
         </div>
-        <BuildRows v-if="!isNpc(s)" @pick="(key) => openOrigins({ start: key })" @level="(c, delta) => openOrigins({ level: { classId: c.id, delta } })" />
+        <BuildRows v-if="!isNpc(s)" :show-actions="false" @pick="(key) => openOrigins({ start: key })" @action="(a) => openOrigins({ start: a.kind === 'class' && a.id ? `class:${a.id}` : a.kind === 'subclass' && a.id ? `sub:${a.id}` : a.kind === 'race' ? 'race' : a.kind === 'background' ? 'background' : undefined })" />
         <dl class="ps-traits">
           <template v-for="t in traitRows" :key="t.key">
             <dt>{{ t.label }}</dt>

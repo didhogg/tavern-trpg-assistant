@@ -101,7 +101,7 @@ try {
   check('① 月亮结社 2 级特性进了人物', moonFeats >= 1, String(moonFeats))
 
   // ② 等级下拉升到 3 级：已有子职业，不问子职业、不问等级
-  await dlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^3 级/ }).click()
+  await dlg().getByTestId('ps-build-class').first().click(); await dlg().getByTestId('origins-level-up').click()
   await page.getByTestId('import-ask').waitFor(); titles.length = 0
   await answer('05-lv3')
   check('② 升到 3 级：不问等级、不问子职业，德鲁伊 3 级、月亮结社还在', (await classes()) === 'druid:3' && /moon/.test(await subs()) && !titles.some((t) => /等级/.test(t) && /职业/.test(t)), `${await classes()} ${titles.join(' / ')}`)
@@ -139,9 +139,10 @@ try {
   await openOrigins()
   check('④ 职业下面紧贴「选子职业」', (await dlg().locator('[data-testid=ps-build-class] + [data-testid=ps-build-needs-sub]').count()) === 1)
   await dlg().getByTestId('ps-build-pick-sub').click()
-  await page.getByTestId('ip-search').waitFor(); await settle(page, 600); await shot('09-pick-sub-later')
-  check('④ 补选页标题写明为德鲁伊几级选', await page.locator('.trpg-modal__title').filter({ hasText: /德鲁伊（2 级）选/ }).isVisible())
-  await pickRow('大地', /大地/); await page.getByTestId('ip-add').click()
+  await dlg().getByTestId('origins-subclasses').waitFor(); await settle(page, 600); await shot('09-pick-sub-later')
+  check('④ 补选页标题写明为德鲁伊几级选', /德鲁伊（2 级）选/.test(await dlg().getByTestId('origins-pick-title').innerText()))
+  await dlg().getByTestId('origins-subclasses').locator('.osc-pick').filter({ hasText: '大地' }).locator('input').check()
+  await dlg().locator('[data-testid^="origins-choose-subclass-"]:not([disabled])').first().click()
   await page.getByTestId('import-ask').waitFor(); titles.length = 0
   await answer('10-land')
   check('④ 补选大地结社：没问等级，德鲁伊仍 2 级', (await classes()) === 'druid:2' && /land/.test(await subs()) && !titles.some((t) => /等级/.test(t)), `${await classes()} ${await subs()} ${titles.join(' / ')}`)
@@ -165,11 +166,11 @@ try {
 
   // ⑥ 降级收回作者导入的：德鲁伊 2 → 3（作者给 2 环德鲁伊法术）→ 降回 2：预览列出它们，确认后收回
   const spells2 = () => S(`s.items.filter((i) => i.type === 'spell' && i.system.level === 2).length`)
-  await openOrigins(); await dlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^3 级/ }).click()
+  await openOrigins(); await dlg().getByTestId('origins-level-up').click()
   await page.getByTestId('import-ask').waitFor(); await answer('17-up3')
   const s2at3 = await spells2()
   check('⑥ 升到 3 级：作者加了 2 环法术', s2at3 > 0, String(s2at3))
-  await openOrigins(); await dlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^2 级/ }).click()
+  await openOrigins(); await dlg().getByTestId('ps-build-class').first().click(); await dlg().getByTestId('origins-level-down').click()
   await dlg().getByTestId('origins-level-down-list').waitFor(); await settle(page, 500); await shot('18-down-preview')
   const downItems = await dlg().getByTestId('origins-level-down-list').locator('li').count()
   check('⑥ 降级预览列出作者在 3 级加的东西（含法术）', downItems >= s2at3, `${downItems} 条，2 环法术 ${s2at3}`)

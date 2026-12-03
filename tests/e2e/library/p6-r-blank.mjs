@@ -139,12 +139,11 @@ try {
   await settle(page, 400); await shot('06b-origins-built')
 
   // ④ 升级（职业与出身弹窗：牧师那一行的等级下拉选 2 级 → 右边答升级题，等级题已预选 2 级）
-  await originsDlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^2 级/ }).click()
+  await originsDlg().getByTestId('ps-build-class').first().click(); await originsDlg().getByTestId('origins-level-up').click()
   await page.getByTestId('import-ask').waitFor(); await shot('07-lv2-start')
   noteSteps('07-lv2', await answerImport(page, { firstPause: 2000, onStep: (n) => shot(`07-lv2-q${n}`) })); await settle(page, 1200)
   check('④ 升到 2 级（引导神力进特性）', (await S('s.system.details.level')) === 2 && /引导神力/.test(await S('JSON.stringify(s.shown?.items ?? [])')))
   check('④ 升完回到牧师的资料（弹窗还在，右边是资料卡）', await originsDlg().isVisible() && (await page.getByTestId('import-ask').count()) === 0)
-  await page.keyboard.press('Escape'); await settle(page, 300)
   // ④″ 职业资料 → 成长：2 级那一组写着引导神力；取下作者授予 → 虚线 → 补回
   await originsDlg().getByTestId('ps-build-class').first().click(); await originsDlg().getByTestId('origins-tab-growth').evaluate((el) => el.click());
   const lv2 = originsDlg().getByTestId('level-group-2'); await lv2.waitFor()
@@ -170,9 +169,8 @@ try {
   // 术语点击打开资料属于通用库页流程；这次只验证药丸本身有名字，避免把库弹窗叠加到本单元的成长测试里。
   check('④″ 种族熟练 / 语言药丸有可读名字', !!keyTermName, keyTermName || '没有下划线药丸')
   check('④″ 种族的属性提升列成「魅力 +2」这样的药丸（× = 不计入）', /\+\d/.test(await originsDlg().getByTestId('level-parts').textContent() ?? ''), await originsDlg().getByTestId('level-parts').textContent() ?? '无')
-  await page.keyboard.press('Escape'); await settle(page, 200)
   // ④‴ 降级预览：下拉选 1 级 → 右边先演练，列出会收回的（引导神力）、生命上限变小；取消后人物还是 2 级（演练按存档退回了）
-  await originsDlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^1 级/ }).click()
+  await originsDlg().getByTestId('ps-build-class').first().click(); await originsDlg().getByTestId('origins-level-down').click()
   await originsDlg().getByTestId('origins-level-down-list').waitFor(); await settle(page, 600); await shot('07f-level-down-preview')
   const downList = await originsDlg().getByTestId('origins-level-down-list').innerText()
   check('④‴ 降级预览列出会收回引导神力', /引导神力/.test(downList), downList.replace(/\s+/g, ' '))
@@ -185,7 +183,7 @@ try {
   check('④⁗ 重新选 2 级：答完还是 2 级、引导神力还在', (await S('s.system.details.level')) === 2 && await cdName() && (await page.getByTestId('import-ask').count()) === 0)
   const hpAt2 = await S('s.system.attributes.hp.max')
   // ④⁗′ 重新选中间一级：先升到 3 级，再重选 2 级 → 只问 2 级，3 级按原来的选择原样升回（成长记录编号不变）
-  await originsDlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^3 级/ }).click()
+  await originsDlg().getByTestId('ps-build-class').first().click(); await originsDlg().getByTestId('origins-level-up').click()
   await page.getByTestId('import-ask').waitFor()
   noteSteps('07h-lv3', await answerImport(page, { firstPause: 2000 })); await settle(page, 1500)
   check('④⁗′ 先升到 3 级', (await S('s.system.details.level')) === 3)
@@ -197,6 +195,7 @@ try {
   check('④⁗′ 重选 2 级时说明 3 级会按原样升回', /第 3 到 3 级按原来的选择原样升回/.test(await originsDlg().getByTestId('origins-redo-note').innerText().catch(() => '')))
   await shot('07h-redo-2-of-3')
   noteSteps('07h-redo-2', await answerImport(page, { firstPause: 2000 })); await settle(page, 1500)
+  await originsDlg().getByTestId('ps-build-class').first().click(); await originsDlg().getByTestId('origins-tab-growth').evaluate((el) => el.click())
   const lv3After = await originsDlg().getByTestId('level-group-3').textContent().catch(() => '')
   const lv3AfterText = lv3After.replace(/\s+/g, ' ')
   check('④⁗′ 重选 2 级：答完还是 3 级、引导神力还在、3 级那行原样、物品数不变', (await S('s.system.details.level')) === 3 && await cdName() && lv3AfterText === lv3Before && (await S('s.items.length')) === itemsBefore && (await page.getByTestId('import-ask').count()) === 0, `${lv3Before} → ${lv3AfterText}；物品 ${itemsBefore} → ${await S('s.items.length')}`)
@@ -205,7 +204,7 @@ try {
   await originsDlg().getByTestId('ps-build-class').first().click(); await originsDlg().getByTestId('origins-tab-growth').evaluate((el) => el.click());
   check('④⁗″ 成长里能看到 1 级组', await originsDlg().getByTestId('level-group-1').isVisible())
   // 降回 2 级（真点确认）：3 级得到的收回，物品数回到 2 级时
-  await originsDlg().getByTestId('ps-build-level').first().click(); await page.getByRole('option', { name: /^2 级/ }).click()
+  await originsDlg().getByTestId('origins-level-down').click()
   await originsDlg().getByTestId('origins-level-down-list').waitFor(); await settle(page, 400)
   await shot('07i-down-3-2')
   await originsDlg().getByTestId('origins-level-down-ok').click()

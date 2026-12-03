@@ -14,7 +14,13 @@ export interface LevelRowShown {
   gained?: boolean; summary?: string | null; hp?: { value: number; mode: string } | null
   scale?: Array<{ label: string | null; from: number | string | null; to: number | string }>
   complete?: 'complete' | 'partial' | 'unconfigured'
-  items: Array<{ id: string; part: string }>; keys: Array<{ key: string; label: string | null; value?: number; ref?: unknown }>
+  items: Array<{ id: string; part: string; label?: string; ref?: unknown }>; keys: Array<{ key: string; label: string | null; value?: number; ref?: unknown }>
+}
+interface BackendGrowthRow {
+  itemId: string; itemType: string; ref: string; level: number; advancement: string; type: string; title: string | null
+  items: Array<{ id: string; label: string; part: string; ref?: unknown }>
+  keys: Array<{ key: string; label: string | null; value?: number; ref?: unknown }>
+  hp: { value: number; mode: string } | null
 }
 
 /** itemId = 职业或子职业；classId = 职业本体（只有职业成长可以按级重选）。 */
@@ -24,10 +30,20 @@ const person = usePersonStore()
 const ro = computed(() => person.readOnly)
 const s = computed(() => person.sheet!)
 const off = computed(() => (s.value.off ?? []) as OffRow[])
-const rows = computed(() => ((s.value.levels ?? []) as LevelRowShown[]).filter((r) => props.itemIds.includes(r.itemId)
-  && (r.level > 0 || (props.includeZero && r.level === 0))
-  && r.gained !== false
-  && (r.items.length > 0 || r.keys.length > 0 || !!r.hp)))
+const rows = computed<LevelRowShown[]>(() => {
+  const growth = s.value.originGrowth as Record<string, BackendGrowthRow[]> | undefined
+  if (growth && typeof growth === 'object') {
+    return props.itemIds.flatMap((id) => (growth[id] ?? [])).map((r) => ({
+      itemId: r.itemId, itemType: r.itemType, ref: r.ref, level: r.level, advancement: r.advancement, type: r.type, title: r.title,
+      gained: true, hp: r.hp, items: r.items, keys: r.keys,
+    }))
+  }
+  // 旧读数 / 测试存档没有 originGrowth 时的只读回退：仍旧只留已获得、实际有内容的那几行。
+  return ((s.value.levels ?? []) as LevelRowShown[]).filter((r) => props.itemIds.includes(r.itemId)
+    && (r.level > 0 || (props.includeZero && r.level === 0))
+    && r.gained !== false
+    && (r.items.length > 0 || r.keys.length > 0 || !!r.hp))
+})
 const grouped = computed(() => {
   const map = new Map<number, LevelRowShown[]>()
   for (const r of rows.value) map.set(r.level, [...(map.get(r.level) ?? []), r])
@@ -36,7 +52,9 @@ const grouped = computed(() => {
 const same = (a: OffRow, b: OffRow): boolean => a.ref === b.ref && (a.advancement ?? '') === (b.advancement ?? '') && (a.level ?? -1) === (b.level ?? -1) && (a.part ?? '') === (b.part ?? '')
 const rowOff = (r: LevelRowShown, part: string, label: string): OffRow => ({ ref: r.ref, advancement: r.advancement, level: r.level, part, label })
 const gone = (r: LevelRowShown) => off.value.filter((o) => o.ref === r.ref && o.advancement === r.advancement && o.level === r.level && o.part)
-const itemName = (id: string): string => shownItemName(s.value, id) ?? id
+const itemName = (it: { id: string; label?: string }): string => it.label ?? shownItemName(s.value, it.id) ?? it.id
+const itemRef = (it: { id: string; ref?: unknown }): unknown => it.ref ?? shownItemRef(s.value, it.id)
+const keyRef = (k: { ref?: unknown }): unknown => k.ref
 const chipText = (k: { key: string; label: string | null; value?: number }): string => `${k.label ?? k.key}${k.value ? ` ${k.value > 0 ? '+' : ''}${k.value}` : ''}`
 const take = (r: LevelRowShown, part: string, label: string): void => { void person.setOff(`取下${label}`, [...off.value, rowOff(r, part, label)]) }
 const back = (o: OffRow): void => { void person.setOff(`补回${o.label ?? '这一项'}`, off.value.filter((x) => !same(x, o))) }
@@ -55,12 +73,12 @@ const sourceLabel = (type?: string): string => type === 'subclass' ? '子职业'
         <h5><span class="lp-source">{{ sourceLabel(r.itemType) }}</span>{{ r.title ?? r.type }}</h5>
         <ul v-if="r.items.length" class="lp-items">
           <li v-for="it in r.items" :key="it.id" class="lp-item" :data-src="`来源：${source}`">
-            <Term v-if="shownItemRef(s, it.id)" :label="`查看${itemName(it.id)}`" @open="openEntry(shownItemRef(s, it.id) as never, itemName(it.id))">{{ itemName(it.id) }}</Term><span v-else>{{ itemName(it.id) }}</span>
-            <button type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" :disabled="ro" :data-testid="`level-take-${it.id}`" @click="take(r, it.part, itemName(it.id))">取下</button>
+            <Term v-if="itemRef(it)" :label="`查看${itemName(it) }`" @open="openEntry(itemRef(it) as never, itemName(it))">{{ itemName(it) }}</Term><span v-else>{{ itemName(it) }}</span>
+            <button type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" :disabled="ro" :data-testid="`level-take-${it.id}`" @click="take(r, it.part, itemName(it))">取下</button>
           </li>
         </ul>
         <div v-if="r.keys.length" class="tr-pills">
-          <span v-for="k in r.keys" :key="k.key" class="tr-chip" :data-src="`来源：${source}`" data-testid="level-key"><Term v-if="k.ref" :label="`查看${k.label ?? k.key}`" @open="openEntry(k.ref as never, k.label ?? k.key)">{{ chipText(k) }}</Term><template v-else>{{ chipText(k) }}</template><button type="button" class="tr-chip-x" :aria-label="`${k.value ? '不计入' : '取下'}${chipText(k)}`" :disabled="ro" @click="take(r, k.key, chipText(k))"><Icon name="x" :size="12" /></button></span>
+          <span v-for="k in r.keys" :key="k.key" class="tr-chip" :data-src="`来源：${source}`" data-testid="level-key"><Term v-if="keyRef(k)" :label="`查看${k.label ?? k.key}`" @open="openEntry(keyRef(k) as never, k.label ?? k.key)">{{ chipText(k) }}</Term><template v-else>{{ chipText(k) }}</template><button type="button" class="tr-chip-x" :aria-label="`${k.value ? '不计入' : '取下'}${chipText(k)}`" :disabled="ro" @click="take(r, k.key, chipText(k))"><Icon name="x" :size="12" /></button></span>
         </div>
         <div v-if="r.hp" class="lp-metrics">
           <span class="tr-chip">生命值 +{{ r.hp.value }}（{{ modeText(r.hp.mode) }}）</span>

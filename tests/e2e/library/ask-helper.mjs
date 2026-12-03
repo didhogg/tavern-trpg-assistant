@@ -75,7 +75,7 @@ export async function answerImport(page, { level, prefer = {}, onStep, onReady, 
         const radio = groups.nth(g).locator('input[type=radio]')
         if (await radio.count()) await radio.first().check()
         const sel = groups.nth(g).locator('.ask-equip-choice').first().locator('button[role=combobox]')
-        for (let i = 0; i < await sel.count(); i++) { await sel.nth(i).click(); await page.getByRole('option').first().click() }
+        for (let i = 0; i < await sel.count(); i++) { await sel.nth(i).click(); await page.locator('.trpg-select-content [role=option]').first().click() }
       }
     } else if (await page.locator('.ask-asi').count()) { did = 'asi str+2'; await page.getByTestId('ask-asi-str').click(); await page.getByTestId('ask-asi-str').click() }
     else if (await page.locator('.ask-group').count()) {

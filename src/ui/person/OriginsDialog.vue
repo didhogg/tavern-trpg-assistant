@@ -12,9 +12,9 @@ import BuildRows from './BuildRows.vue'
 import OriginsDetail, { type OriginsView } from './OriginsDetail.vue'
 import { background, species } from './view'
 import { classBuilds, originId, type ClassBuild } from './view-tabs'
-import { libraryRow, subclassOf } from '../libview/usePickList'
-import { openImportReplace, openPick } from './edit-open'
-import RemoveConfirm from './RemoveConfirm.vue'
+import { sameRef } from '../libview/usePickList'
+import { openFields, openPick } from './edit-open'
+import type { BuildAction } from './BuildRows.vue'
 
 /** start：打开时选中哪一行（class:编号 / race / background），或直接进某个职业的改等级流程。 */
 const props = defineProps<{ start?: string; level?: { classId: string; delta: number } }>()
@@ -47,25 +47,29 @@ const levelView = (c: ClassBuild, delta: number): OriginsView => ({ kind: 'level
 const redoLevelView = (c: ClassBuild, level: number): OriginsView => ({ kind: 'level', key: `redo:${c.id}:${level}`, classId: c.id, name: c.name, ref: (c.ref ?? null) as EntryRef | null, from: level, to: level, redo: { top: c.levels } })
 
 const current = ref<OriginsView | null>(null)
+const listSeq = ref(0)
 function show(v: OriginsView | null): void {
   if (!v) return
+  listSeq.value++
   if (wide.value) { current.value = v; return }
-  modal.push({ key: `origins-page:${v.key}`, title: v.kind === 'level' ? (v.redo ? `${v.name} ${v.to} 级 重新选` : `${v.name}改到 ${v.to} 级`) : v.name, component: markRaw(OriginsDetail), props: { view: v, page: true, onPickSubclass: pickSubclass, onChooseSubclass: chooseSubclass, onCompare: compareSubclass, onRedo: redoLevelById, onLevel: changeLevelById, onRemove: confirmRemove }, variant: 'dialog', width: 920, height: 720 })
+  const page = { key: `origins-page:${v.key}`, title: v.kind === 'level' ? (v.redo ? `${v.name} ${v.to} 级 重新选` : `${v.name}改到 ${v.to} 级`) : v.name, component: markRaw(OriginsDetail), props: { view: v, page: true, onPickSubclass: pickSubclass, onChooseSubclass: chooseSubclass, onCompare: compareSubclass, onRedo: redoLevelById, onLevel: changeLevelById, onRemove: confirmRemove }, variant: 'dialog' as const, width: 920, height: 720 }
+  // 子职业作者导入代替选子职业那一页，返回仍回职业详情，不再多一层「选子职业」。
+  if (v.kind === 'import' && modal.depth > 1) modal.replace(page)
+  else modal.push(page)
 }
 function pick(key: string): void { show(entryOf(key)) }
 function changeLevel(c: ClassBuild, delta: number): void { show(levelView(c, delta)) }
-async function pickSubclass(classId: string): Promise<void> {
+function pickSubclass(classId: string): void {
   const c = cls.value.find((x) => x.id === classId)
   if (!c) return
-  const row = c.ref ? await libraryRow(c.ref as EntryRef) : null
-  if (!row) { toast.error(`${c.name}在本战役库里没有资料，列不出它的${c.subclassTitle}`); return }
-  openPick('subclasses', c.subclass ? { id: c.subclass.id, name: c.subclass.name } : undefined, (item) => subclassOf(item, row.item as Record<string, unknown>), `为${c.name}（${c.levels} 级）选${c.subclassTitle}`)
+  if (!c.ref) { toast.error(`${c.name}在本战役库里没有资料，列不出它的${c.subclassTitle}`); return }
+  show({ kind: 'pick', key: `pick:${c.id}`, classId: c.id, name: c.name, level: c.levels, ref: c.ref as EntryRef, subclassTitle: c.subclassTitle, current: c.subclass ? { id: c.subclass.id, name: c.subclass.name } : null, back: entryOf(`class:${c.id}`) ?? current.value ?? undefined })
 }
 /** 子职业比较表里直接点了某一条：跳过选条目列表，直接进作者导入；旧子职业的收回预览由 ImportAsk 显示。 */
 function chooseSubclass(classId: string, ref: EntryRef, name: string): void {
   const c = cls.value.find((x) => x.id === classId)
   if (!c || c.subclass?.name === name) return
-  openImportReplace(ref, name, c.subclass ? { id: c.subclass.id, name: c.subclass.name } : undefined, `把${c.name}的${c.subclass?.name ?? '子职业'}换成${name}`)
+  show({ kind: 'import', key: `import:${c.id}:${ref.hash}`, name, ref, replace: c.subclass ? { id: c.subclass.id, name: c.subclass.name } : undefined, back: entryOf(`class:${c.id}`) ?? current.value ?? undefined })
 }
 function compareSubclass(classId: string): void {
   const c = cls.value.find((x) => x.id === classId)
@@ -81,12 +85,15 @@ function redoLevelById(classId: string, level: number): void {
   if (c) show(redoLevelView(c, level))
 }
 function confirmRemove(itemId: string, name: string, type: string): void {
-  modal.open({ key: `remove:${itemId}`, title: `删除${name}`, component: markRaw(RemoveConfirm), props: { itemId, name, type }, variant: 'dialog', width: 520, height: 560 })
+  const back = current.value && current.value.kind !== 'remove' ? current.value : undefined
+  show({ kind: 'remove', key: `remove:${itemId}`, itemId, name, type, back })
 }
 /** 回到这个职业 / 这一行的资料（升级做完、取消、降级做完）。 */
 function back(): void {
   const v = current.value
-  current.value = v?.kind === 'level' ? entryOf(`class:${v.classId}`) ?? entryOf(firstKey() ?? '') : v
+  if (!v) return
+  listSeq.value++
+  current.value = v.kind === 'level' ? entryOf(`class:${v.classId}`) ?? entryOf(firstKey() ?? '') : v.kind === 'pick' || v.kind === 'import' || v.kind === 'remove' ? (v.back ?? entryOf(firstKey() ?? '')) : v
 }
 
 // 打开时：指定的改等级流程 > 指定的行 > 第一行（宽屏右边不空着）
@@ -97,15 +104,35 @@ else if (wide.value) current.value = entryOf(props.start ?? firstKey() ?? '')
 watch(() => person.sheet?.levels, levels => { if (levels === undefined) void person.loadLevels() }, { immediate: true })
 watch(() => person.sheet, () => {
   const v = current.value
-  if (!wide.value || v?.kind === 'level') return
+  if (!wide.value || v?.kind === 'level' || v?.kind === 'pick' || v?.kind === 'import' || v?.kind === 'remove' || v?.kind === 'compare') return
   current.value = (v && entryOf(v.key)) ?? entryOf(firstKey() ?? '')
 })
-const selected = computed(() => (current.value?.kind === 'entry' ? current.value.key : current.value?.kind === 'level' ? `class:${current.value.classId}` : current.value?.kind === 'compare' ? `class:${current.value.classId}` : null))
+/** 左列只发动作，所有入口在这里落到同一套右栏流程。 */
+function onBuildAction(a: BuildAction): void {
+  if (a.action === 'view') { show(entryOf(a.kind === 'class' && a.id ? `class:${a.id}` : a.kind === 'subclass' && a.id ? `sub:${a.id}` : a.kind === 'race' ? 'race' : a.kind === 'background' ? 'background' : '')); return }
+  if (a.action === 'edit' && a.id) { openFields(a.name ?? '', { itemId: a.id, path: 'system' }, { width: 680, itemName: a.name }); return }
+  if (a.action === 'remove' && a.id) { confirmRemove(a.id, a.name ?? '', a.type ?? a.kind ?? 'item'); return }
+  if (a.action === 'original' && a.id) { const c = cls.value.find((x) => x.id === a.id); if (c) void person.edit(`把${c.name}设为原始职业`, [{ kind: 'set', path: 'system.details.originalClass', value: c.id }]); return }
+  if (a.action === 'choose-subclass' || a.action === 'change-subclass') { if (a.classId ?? a.id) pickSubclass(a.classId ?? a.id!); return }
+  if (a.action === 'change-origin' && a.id) { openPick(a.kind === 'race' ? 'races' : 'backgrounds', { id: a.id, name: a.name ?? '' }); return }
+  if (a.action === 'multiclass') { openPick('classes', undefined, (_item, ref) => !cls.value.some((c) => sameRef(c.ref as EntryRef, ref)), '兼职：加一个新职业（从 1 级开始）'); return }
+  if (a.action === 'add-class') { openPick('classes'); return }
+  if (a.action === 'add-race') { openPick('races'); return }
+  if (a.action === 'add-background') { openPick('backgrounds') }
+}
+const selected = computed(() => {
+  const v = current.value
+  if (!v) return null
+  if (v.kind === 'entry') return v.key
+  if (v.kind === 'remove') return null
+  if (v.kind === 'import') return v.back?.kind === 'entry' ? v.back.key : null
+  return `class:${v.classId}`
+})
 </script>
 
 <template>
   <div class="od-wrap" :data-wide="wide || undefined" data-testid="origins-dialog">
-    <div class="od-list"><BuildRows :selected="selected" @pick="pick" @level="changeLevel" /></div>
+    <div class="od-list"><BuildRows :key="listSeq" :selected="selected" @pick="pick" @level="changeLevel" @action="onBuildAction" /></div>
     <div v-if="wide" class="od-side">
       <OriginsDetail v-if="current" :key="current.key" :view="current" @back="back" @go="show" @pick-subclass="pickSubclass" @choose-subclass="chooseSubclass" @compare="compareSubclass" @redo="redoLevelById" @level="changeLevelById" @remove="confirmRemove" />
       <p v-else class="od-hint">先在左边选职业、种族或背景。</p>
