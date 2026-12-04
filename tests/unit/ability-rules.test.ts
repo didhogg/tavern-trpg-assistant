@@ -16,6 +16,10 @@ describe('属性值规则登记表 = 作者 statgen', () => {
     expect(Object.fromEntries(rows)).toEqual(ABILITY_RULES.pointBuy.costs)
     expect(Number(author.match(/pb_budget: (\d+)/)?.[1])).toBe(ABILITY_RULES.pointBuy.budget)
   })
+  it('4d6 登记 = 作者默认公式和组数', () => {
+    expect(author.match(/rolled_formula: "([^"]+)"/)?.[1]).toBe(ABILITY_RULES.rolled.formula)
+    expect(Number(author.match(/rolled_rollCount: (\d+)/)?.[1])).toBe(ABILITY_RULES.rolled.groups)
+  })
 })
 
 describe('checkAbilities', () => {
@@ -41,5 +45,10 @@ describe('checkAbilities', () => {
   it('手填：整数、0 到上限', () => {
     expect(checkAbilities({ method: 'manual', base: { str: 21, dex: 1.5, con: -1, int: 20 } }, KEYS, 20).problems)
       .toEqual([{ key: 'dex', code: 'not-integer' }, { key: 'str', code: 'out-of-range' }, { key: 'con', code: 'out-of-range' }])
+  })
+  it('4d6：3–18、六项齐全；同分允许', () => {
+    const ok = checkAbilities({ method: 'rolled', base: { str: 15, dex: 15, con: 12, int: 9, wis: 14, cha: 18 } }, KEYS, 20)
+    expect(ok).toMatchObject({ ok: true, complete: true })
+    expect(checkAbilities({ method: 'rolled', base: { str: 2, dex: 19 } }, KEYS, 20).problems).toEqual([{ key: 'str', code: 'out-of-range' }, { key: 'dex', code: 'out-of-range' }])
   })
 })

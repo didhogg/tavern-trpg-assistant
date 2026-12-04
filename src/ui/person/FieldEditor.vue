@@ -23,6 +23,8 @@ const props = defineProps<{
   names?: Record<string, string>
   /** 编辑一件物品时它现在的名字（照 Tidy5e 物品表顶上的名字栏，可改）。 */
   itemName?: string
+  /** 不在高级页出现的字段（例：属性值由属性弹窗的原始值负责）。 */
+  omitPaths?: string[]
 }>()
 const person = usePersonStore()
 const modal = useModalStore()
@@ -32,6 +34,13 @@ const busy = ref(false)
 const draft = reactive<Record<string, unknown>>({})
 provide('pfDraft', draft)
 const original = new Map<string, unknown>()
+const omit = new Set(props.omitPaths ?? [])
+function prune(n: ShownField): ShownField | null {
+  if (omit.has(n.path)) return null
+  if (!n.children) return n
+  n.children = n.children.map(prune).filter((x): x is ShownField => !!x)
+  return n.children.length ? n : null
+}
 const kinds = new Map<string, ShownField>()
 /** 暂存的效果操作：停用 / 重新启用 / 删除（手动的）。 */
 const ops = reactive<Record<string, 'disable' | 'enable' | 'delete'>>({})
@@ -53,6 +62,7 @@ function collect(n: ShownField): void {
 }
 onMounted(async () => {
   info.value = await person.fields(props.target)
+  if (info.value?.tree) info.value = { ...info.value, tree: prune(info.value.tree) }
   if (info.value?.tree) collect(info.value.tree)
   loading.value = false
 })

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Glossary, ShownFieldInfo, SpecialTraits, TraitChoices } from '../rules/kernel/people'
+import type { ShownAttributePanel } from '../rules/kernel/person-views'
 import type { EntryRef } from '../library/scopes'
 import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
 import type { OffRow } from '../rules/kernel/frame/off'
@@ -39,6 +40,14 @@ export const usePersonStore = defineStore('person', () => {
   const error = ref<string | null>(null)
   const partsError = ref<string | null>(null)
   const levelsError = ref<string | null>(null)
+  const attrPanel = shallowRef<ShownAttributePanel | null>(null)
+  const attrLoading = ref(false)
+  const attrError = ref<string | null>(null)
+  /** 会话内重做：撤销时记住刚撤掉的那一步，重做 = 按同一动作再写一次；不落存档、刷新后清空。 */
+  const redoAction = shallowRef<null | (() => Promise<boolean>)>(null)
+  const canRedo = computed(() => !!redoAction.value)
+  let attrSeq = 0
+  let lastWrite: null | { label: string; replay: () => Promise<boolean> } = null
   const activeParts = shallowRef<string[]>(DEFAULT_PARTS)
   const loadedParts = shallowRef(new Set<string>())
   const partsReady = computed(() => activeParts.value.every(part => loadedParts.value.has(part)))
@@ -94,11 +103,11 @@ export const usePersonStore = defineStore('person', () => {
 
   function open(who: string): void {
     seq++
-    id.value = who; sheet.value = null; loadedParts.value = new Set()
+    id.value = who; sheet.value = null; loadedParts.value = new Set(); attrPanel.value = null; attrError.value = null; attrSeq++; redoAction.value = null; lastWrite = null
     void reload()
   }
   function close(): void {
-    seq++; id.value = null; sheet.value = null; error.value = null; loading.value = false
+    seq++; id.value = null; sheet.value = null; error.value = null; loading.value = false; attrPanel.value = null; attrError.value = null; attrSeq++; redoAction.value = null; lastWrite = null
     activeParts.value = DEFAULT_PARTS
     loadedParts.value = new Set()
   }
@@ -160,6 +169,8 @@ export const usePersonStore = defineStore('person', () => {
     const refreshed = reload().then(() => { console.debug('[trpg-assistant] 写完重读用时', label, Math.round(performance.now() - tr)) })
     if (!soon) await refreshed
     else void refreshed.catch((e: unknown) => toast.error(`${label}已保存，但人物页没刷新出来：${message(e)}`))
+    lastWrite = { label, replay: () => write(label, action, soon) }
+    redoAction.value = null
     toast.undoable(label, () => undo())
     return true
   }
@@ -248,10 +259,22 @@ export const usePersonStore = defineStore('person', () => {
   const confirmHp = (label: string, p: HpPreview) => write(label, (k) => backend().confirm(k, p.changes))
 
   async function undo(): Promise<void> {
-    try { await serial(() => campaign.backendWrite((k) => backend().undo(k))) } catch (e) { toast.error(`撤销失败：${message(e)}`) }
+    const redo = lastWrite
+    lastWrite = null
+    try { await serial(() => campaign.backendWrite((k) => backend().undo(k))) } catch (e) { lastWrite = redo; toast.error(`撤销失败：${message(e)}`); return }
+    redoAction.value = redo?.replay ?? null
     await afterUndo()
   }
+  /** 会话内重做：把刚撤销的动作按同一入口再写一次（会重新进撤销栈）。 */
+  async function redo(): Promise<void> {
+    const run = redoAction.value
+    if (!run) return
+    redoAction.value = null
+    await run()
+    if (attrPanel.value) await loadAttributePanel()
+  }
   async function undoTo(revision: number): Promise<void> {
+    lastWrite = null; redoAction.value = null
     try { await serial(() => campaign.backendWrite((k) => backend().undoTo(k, revision))) } catch (e) { toast.error(`撤销失败：${message(e)}`) }
     await afterUndo()
   }
@@ -260,9 +283,29 @@ export const usePersonStore = defineStore('person', () => {
     await roster.refresh()
     if (id.value && !roster.rows.some((r) => r.id === id.value)) { close(); return }
     await reload()
+    if (attrPanel.value) await loadAttributePanel()
   }
   const history = async () => { const key = ownerKey(); return key ? serial(() => backend().history(key)) : [] }
   /** 编辑窗口：一块字段的官方定义 + 改到它的效果（P6-R）；读不出来交回 null 并提示原因。 */
+  /** 属性值面板：六属性账本（只读）；打开面板 / 每次写完后重读。 */
+  async function loadAttributePanel(): Promise<void> {
+    const key = ownerKey(); const who = id.value; const n = ++attrSeq
+    if (!key || !who) return
+    attrLoading.value = true; attrError.value = null
+    try {
+      const out = await serial(() => backend().attributePanel(key, who)) as { status: string; error?: string; result?: ShownAttributePanel }
+      if (n !== attrSeq) return
+      if (out.status !== 'complete' || !out.result) throw new Error(out.error ?? '读取属性账本失败')
+      attrPanel.value = out.result
+    } catch (e) { if (n === attrSeq) attrError.value = message(e) }
+    finally { if (n === attrSeq) attrLoading.value = false }
+  }
+
+  /** 单项原始值：后端按当前固定进阶反算底值；一条撤销。 */
+  const setAbilityOriginal = (label: string, key: string, value: number) => write(label, (k) => backend().setAbilityOriginal(k, id.value!, key, value))
+  /** 属性生成：六项原始值一次写；一条撤销。 */
+  const applyAbilityOriginals = (label: string, values: Record<string, number>) => write(label, (k) => backend().applyAbilityOriginals(k, id.value!, values))
+
   /** 官方筛选：哪些物品通过这组筛选条件（只读）；读不出 = null（界面就不筛）。 */
   async function filterIds(filters: string[]): Promise<Set<string> | null> {
     const key = ownerKey(); const who = id.value
@@ -289,5 +332,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, selectParts, loadLevels, prevId, nextId, row, readOnly, open, close, reload, edit, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, specialTraits, filterIds, rest, level, levelPreview, setOff, previewHp, cancelHp, confirmHp, undo, undoTo, history }
+  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, prevId, nextId, row, readOnly, open, close, reload, edit, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, specialTraits, filterIds, rest, level, levelPreview, setOff, previewHp, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history }
 })

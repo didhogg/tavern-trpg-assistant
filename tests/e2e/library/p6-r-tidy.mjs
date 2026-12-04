@@ -99,8 +99,10 @@ try {
   // —— 页头 ——
   await page.getByTestId('ps-name-edit').click(); await page.getByTestId('ps-name-input').fill('艾琳·晨光'); await page.getByTestId('ps-name-input').press('Enter'); await settle(page, 2200)
   check('页头：名字原地改', (await S('s.name')) === '艾琳·晨光')
-  const str = page.getByTestId('ps-ability-str').locator('input'); await str.fill('15'); await str.press('Enter'); await settle(page, 2200)
-  check('页头：属性值原地输入', (await S('s.system.abilities.str.value')) === 15)
+  await page.getByTestId('ps-ability-gear-str').click(); await page.getByTestId('ability-dialog').waitFor(); await settle(page, 500)
+  const str = page.getByTestId('ability-original'); await str.fill('13'); await str.press('Enter'); await settle(page, 2200)
+  check('页头：属性弹窗改原始值（龙裔 +2 → 底值 15）', (await S('s.system.abilities.str.value')) === 15)
+  await page.locator('.trpg-modal__close').click(); await settle(page, 500)
   await page.getByRole('button', { name: '力竭 2 级' }).click(); await settle(page, 2200)
   check('页头：力竭点到 2 级', (await S('s.system.attributes.exhaustion')) === 2)
   await page.getByRole('button', { name: '失败 1' }).click(); await settle(page, 2200)

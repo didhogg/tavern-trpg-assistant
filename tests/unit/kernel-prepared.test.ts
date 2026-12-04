@@ -35,5 +35,7 @@ describe('存档兼容：取下安排', () => {
     expect(kernelActorSchema.parse({ id: 'a', name: 'x' }).off).toEqual([])
     const rows = [{ ref: 'race|PHB|elf_phb', advancement: 't1', level: 0, part: 'skills:prc' }, { ref: 'feat|PHB|alert_phb' }]
     expect(kernelActorSchema.parse({ id: 'a', name: 'x', off: rows }).off).toEqual(rows)
+    const change = [{ ref: 'item|PHB|belt_phb', effect: 'e1', change: 0, label: '力量 +1' }]
+    expect(kernelActorSchema.parse({ id: 'a', name: 'x', off: change }).off).toEqual(change)
   })
 })

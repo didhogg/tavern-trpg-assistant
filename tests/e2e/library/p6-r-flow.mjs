@@ -22,8 +22,9 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.
 const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` })
 const pinia = `(() => { const h = document.querySelector('#trpg-assistant-root'); return [...h.shadowRoot.children].map((c) => c.__vue_app__).find(Boolean).config.globalProperties.$pinia })()`
 // 属性卡：上半（调整值）点开设置，下半是属性值原地输入（照 Tidy5e AbilityScore）
-const str = () => page.getByTestId('ps-ability-str').locator('input').inputValue()
-const openStr = () => page.getByTestId('ps-ability-str').locator('.ps-ability-cfg').click()
+const str = () => page.getByTestId('ps-ability-str').locator('.ps-ability-score').innerText()
+const openStr = async () => { await page.getByTestId('ps-ability-gear-str').click(); await page.getByTestId('ability-dialog').waitFor(); await settle(page, 400) }
+const closeAbility = async () => { await page.locator('.trpg-modal__close').click(); await settle(page, 500) }
 const saveEditor = async () => { await page.getByTestId('pf-save').click(); await page.getByTestId('field-editor').waitFor({ state: 'detached' }); await settle(page, 1200) }
 const undo = async () => { await page.getByTestId('ps-undo').click(); await settle(page, 1500) }
 try {
@@ -46,19 +47,20 @@ try {
   const str0 = await str()
 
   // ② 编辑窗口改一个数（力量底值），保存：数变了，别的都在
-  await openStr(); await page.getByTestId('field-editor').waitFor(); await settle(page, 800)
+  await openStr()
   await shot('01-editor-str')
-  const input = page.locator('[data-path="system.abilities.str.value"] input')
-  await input.fill('15')
-  await saveEditor()
+  const input = page.getByTestId('ability-original')
+  await input.fill('15'); await input.press('Enter'); await settle(page, 1800)
+  await closeAbility()
   check('② 编辑窗口改力量 → 15，页头跟着变', (await str()) === '15', `${str0} → ${await str()}`)
   check('② 改完人物还在（名字、属性、生命都在）', /新人物/.test(await page.getByTestId('ps-unit-name').innerText()) && (await page.locator('.ps-ability').count()) === 6 && (await page.getByTestId('ps-hp').count()) === 1)
 
   // ③ 撤销：数回去，卡还读得出来；再撤销到加人之前，人从列表里消失（这是对的），再点回来是正常的人
   await undo()
   check('③ 撤销：力量回到原值、卡照常显示', (await str()) === str0 && (await page.getByTestId('ps-head').count()) === 1, await str())
-  await openStr(); await page.getByTestId('field-editor').waitFor(); await settle(page, 800)
-  await page.locator('[data-path="system.abilities.str.value"] input').fill('14'); await saveEditor()
+  await openStr()
+  await page.getByTestId('ability-original').fill('14'); await page.getByTestId('ability-original').press('Enter'); await settle(page, 1800)
+  await closeAbility()
   await page.getByTestId('ps-back').click(); await settle(page, 800)
   await page.getByTestId('pp-row').filter({ hasText: '新人物' }).first().click(); await page.getByTestId('ps-head').waitFor(); await settle(page, 1200)
   check('③ 回列表再点进来：力量还是 14（存进去了）', (await str()) === '14')

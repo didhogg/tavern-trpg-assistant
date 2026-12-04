@@ -66,7 +66,9 @@ try {
   // ② 改名 + 属性值（页头原地填）
   await page.getByTestId('ps-name-edit').click(); await page.getByTestId('ps-name-input').fill('艾莉娅'); await page.getByTestId('ps-name-input').press('Enter'); await settle(page, 1500)
   for (const [k, v] of [['str', 8], ['dex', 14], ['con', 13], ['int', 10], ['wis', 15], ['cha', 12]]) {
-    const ipt = page.getByTestId(`ps-ability-${k}`).locator('input'); await ipt.click(); await ipt.fill(String(v)); await ipt.press('Enter'); await settle(page, 1200)
+    await page.getByTestId(`ps-ability-gear-${k}`).click(); await page.getByTestId('ability-dialog').waitFor(); await settle(page, 300)
+    const ipt = page.getByTestId('ability-original'); await ipt.fill(String(v)); await ipt.press('Enter'); await settle(page, 1200)
+    await page.locator('.trpg-modal__close').click(); await settle(page, 300)
   }
   check('② 改名、属性值写进人物', (await S('s.name')) === '艾莉娅' && (await S('s.system.abilities.wis.value')) === 15, JSON.stringify(await S('Object.fromEntries(Object.entries(s.system.abilities).map(([k, v]) => [k, v.value]))')))
 

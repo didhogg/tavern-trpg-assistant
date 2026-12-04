@@ -9,6 +9,7 @@ import { keyText } from './system-text'
 import { nameText } from './registry-keys'
 import { itemText } from './sheet-texts'
 import type { FrameText } from '../shown'
+import type { FieldEffect } from '../person-views'
 
 const g = globalThis as any
 
@@ -33,7 +34,7 @@ export interface FieldNode {
 }
 
 /** 官方字段名 / 说明：语言键或已翻好的字；都过显示出口。 */
-function text(v: unknown): FrameText | null {
+export function fieldText(v: unknown): FrameText | null {
   if (typeof v !== 'string' || !v.trim()) return null
   const own = keyText(v)
   if (own) return own
@@ -61,7 +62,7 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: () => Array<[string | number
 ]
 const registered = (path: string): Array<{ value: string; label: FrameText }> | undefined => {
   const hit = FIELD_OPTIONS.find((r) => r.path.test(path))
-  return hit?.options().map(([value, label]) => ({ value: String(value), label: (typeof label === 'string' ? text(label) : null) ?? asData(String(value)) }))
+  return hit?.options().map(([value, label]) => ({ value: String(value), label: (typeof label === 'string' ? fieldText(label) : null) ?? asData(String(value)) }))
 }
 
 /** 官方选项表 → [值, 名字]；函数、数组、对象（名字串或 { label }）都认。 */
@@ -72,7 +73,7 @@ function choicesOf(field: any): Array<{ value: string; label: FrameText }> | und
   const rows: Array<[string, unknown]> = Array.isArray(raw) ? raw.map((x) => [String(x), x]) : Object.entries(raw)
   return rows.map(([value, v]) => {
     const name = typeof v === 'string' ? v : (v as any)?.label ?? (v as any)?.name ?? value
-    return { value, label: text(name) ?? asData(value) }
+    return { value, label: fieldText(name) ?? asData(value) }
   })
 }
 
@@ -95,7 +96,7 @@ function kindOf(field: any): FieldKind | null {
 /** 一个字段（含子字段）摆成节点；值取存的底值。depth 防无穷。 */
 function node(field: any, path: string, source: any, depth: number, doc: any): FieldNode | null {
   const F = g.foundry.data.fields
-  const base = { path, label: text(field.label), hint: text(field.hint) }
+  const base = { path, label: fieldText(field.label), hint: fieldText(field.hint) }
   if (field instanceof F.SchemaField && !(field instanceof F.EmbeddedDataField && !field.fields)) {
     if (depth > 4) return null
     const children = Object.entries(field.fields ?? {}).map(([k, f]) => node(f, `${path}.${k}`, source?.[k], depth + 1, doc)).filter((x): x is FieldNode => !!x)
@@ -133,6 +134,25 @@ function fieldLabel(doc: any, path: string): string | null {
   return null
 }
 
+/** 改到某一人物字段的全部效果（FieldEditor 和属性面板共用；按 key 精确 / 前缀匹配）。 */
+export function fieldEffects(a: any, path: string): FieldEffect[] {
+  const TYPES: Record<string, { label: string }> = g.CONFIG.ActiveEffect.documentClass.CHANGE_TYPES ?? {}
+  const typeOf = (c: any): string => typeof c.type === 'string' ? c.type : (Object.entries(g.CONST.ACTIVE_EFFECT_MODES ?? {}).find(([, v]) => v === c.mode)?.[0] ?? '').toLowerCase()
+  const typeLabel = (t: string): FrameText | null => fieldText(String(TYPES[t]?.label ?? t))
+  return [...(a.allApplicableEffects?.() ?? [])].flatMap((e: any) => [...(e.system?.changes ?? e.changes ?? [])]
+    .map((c: any, changeIndex: number) => ({ c, changeIndex }))
+    .filter(({ c }) => c.key === path || c.key.startsWith(`${path}.`) || path.startsWith(`${c.key}.`))
+    .map(({ c, changeIndex }) => {
+      const origin = e.parent && e.parent !== a ? itemText(e.parent, []).name : null
+      const type = typeOf(c)
+      return {
+        effect: e.id, itemId: e.parent && e.parent !== a ? e.parent.id : null, name: fieldText(e.name), origin,
+        active: !e.disabled && !e.isSuppressed, disabled: !!e.disabled, manual: !!e.flags?.['tavern-trpg']?.manual,
+        key: c.key, keyLabel: fieldText(fieldLabel(a, c.key)), mode: type ? typeLabel(type) : null, modeCode: type, value: c.value, changeIndex,
+      }
+    }))
+}
+
 export function createFieldCommands(operate: Operate, actor: ActorGetter) {
   return {
     /** 一块字段的编辑信息（见文件头）。path 以 system. / name / img 开头；itemId 给了就是这件物品上的字段。 */
@@ -147,27 +167,15 @@ export function createFieldCommands(operate: Operate, actor: ActorGetter) {
       const tree = node(field, path, source, 0, doc)
       // 改到这一块的效果（人物身上生效的全部效果；物品上的字段不看效果）
       // Foundry 14：改动在 system.changes，写 type 字符串；改法清单与名字取官方 ActiveEffect.CHANGE_TYPES（核心 + 登记的，带语言键）
-      const TYPES: Record<string, { label: string }> = g.CONFIG.ActiveEffect.documentClass.CHANGE_TYPES ?? {}
-      const typeOf = (c: any): string => typeof c.type === 'string' ? c.type : (Object.entries(g.CONST.ACTIVE_EFFECT_MODES ?? {}).find(([, v]) => v === c.mode)?.[0] ?? '').toLowerCase()
-      const typeLabel = (t: string): FrameText | null => text(String(TYPES[t]?.label ?? t))
-      const effects = target.itemId ? [] : [...(a.allApplicableEffects?.() ?? [])].flatMap((e: any) => [...(e.system?.changes ?? e.changes ?? [])]
-        .filter((c: any) => c.key === path || c.key.startsWith(`${path}.`) || path.startsWith(`${c.key}.`))
-        .map((c: any) => {
-          const origin = e.parent && e.parent !== a ? itemText(e.parent, []).name : null
-          const type = typeOf(c)
-          return {
-            effect: e.id, itemId: e.parent && e.parent !== a ? e.parent.id : null, name: text(e.name), origin,
-            active: !e.disabled && !e.isSuppressed, disabled: !!e.disabled, manual: !!e.flags?.['tavern-trpg']?.manual,
-            key: c.key, keyLabel: text(fieldLabel(a, c.key)), mode: type ? typeLabel(type) : null, modeCode: type, value: c.value,
-          }
-        }))
+      const effects = target.itemId ? [] : fieldEffects(a, path)
       // 明细 = 官方不存、算出来的字段（AC 的护甲 / 盾牌 / 加值 / 掩护……，见 derived 节点）+ 上面的效果；
       // dnd5e 的 getAttributionData 会开官方窗口，小窗里当成等输入，不用
       // 效果的改法（官方常量 + 官方语言键），给“添加效果”选
       // 效果改法（给“添加条目 / 效果页”选）：官方 ActiveEffect.CHANGE_TYPES
-      const modes = Object.entries(TYPES).map(([value, t]) => ({ value, label: text(String(t.label ?? value)) ?? asData(value) }))
+      const TYPES: Record<string, { label: string }> = g.CONFIG.ActiveEffect.documentClass.CHANGE_TYPES ?? {}
+      const modes = Object.entries(TYPES).map(([value, t]) => ({ value, label: fieldText(String(t.label ?? value)) ?? asData(value) }))
       // 效果持续的单位（照 Foundry 14 自己的效果表 ActiveEffectConfig：CONST.ACTIVE_EFFECT_DURATION_UNITS，名字 = EFFECT.DURATION.UNITS.<单位>）
-      const durationUnits = [...(g.CONST.ACTIVE_EFFECT_DURATION_UNITS ?? [])].map((value: string) => ({ value, label: text(`EFFECT.DURATION.UNITS.${value}`) ?? asData(value) }))
+      const durationUnits = [...(g.CONST.ACTIVE_EFFECT_DURATION_UNITS ?? [])].map((value: string) => ({ value, label: fieldText(`EFFECT.DURATION.UNITS.${value}`) ?? asData(value) }))
       return { tree, effects, attribution: null, derived: null, modes, durationUnits }
     }),
 
@@ -183,10 +191,10 @@ export function createFieldCommands(operate: Operate, actor: ActorGetter) {
         const value = g.foundry.utils.getProperty(data, key)
         if (cfg.deprecated && !value) continue
         const type = cfg.type === Boolean ? 'boolean' : cfg.type === Number ? 'number' : 'string'
-        const choices = cfg.choices ? Object.entries<any>(cfg.choices).map(([v, l]) => ({ value: v, label: text(String(typeof l === 'string' ? l : l?.label ?? v)) })) : null
+        const choices = cfg.choices ? Object.entries<any>(cfg.choices).map(([v, l]) => ({ value: v, label: fieldText(String(typeof l === 'string' ? l : l?.label ?? v)) })) : null
         const section = String(cfg.section ?? '')
-        if (!sections.has(section)) sections.set(section, { label: text(section), fields: [] })
-        sections.get(section)!.fields.push({ key, path: `flags.dnd5e.${key}`, name: text(String(cfg.name ?? key)), hint: text(String(cfg.hint ?? '')), type, choices, value: value ?? null })
+        if (!sections.has(section)) sections.set(section, { label: fieldText(section), fields: [] })
+        sections.get(section)!.fields.push({ key, path: `flags.dnd5e.${key}`, name: fieldText(String(cfg.name ?? key)), hint: fieldText(String(cfg.hint ?? '')), type, choices, value: value ?? null })
       }
       return { sections: [...sections.values()] }
     }),
@@ -206,15 +214,15 @@ export function createFieldCommands(operate: Operate, actor: ActorGetter) {
           if (c?.wildcard) continue
           const label = String(c.label ?? key)
           const id = ids.get(leaf(key))
-          rows.push({ key, label: id && /[A-Za-z]/.test(label) ? named(label, id, true) : text(label), depth, selectable: c.selectable !== false })
+          rows.push({ key, label: id && /[A-Za-z]/.test(label) ? named(label, id, true) : fieldText(label), depth, selectable: c.selectable !== false })
           if (c.children) walk(c.children, depth + 1)
         }
       }
       walk(await T.choices(trait), 0)
       const damage = ['dr', 'di', 'dv', 'dm'].includes(trait)
-      const bypasses = damage ? Object.entries<any>(g.CONFIG.DND5E.itemProperties ?? {}).filter(([, p]) => p.isPhysical).map(([key, p]) => ({ key, label: text(String(p.label ?? key)) })) : []
-      const communication = trait === 'languages' ? Object.entries<any>(g.CONFIG.DND5E.communicationTypes ?? {}).map(([key, p]) => ({ key, label: text(String(p.label ?? key)) })) : []
-      return { trait, path: T.actorKeyPath(trait), label: text(T.traitLabel(trait)), rows, bypasses, communication }
+      const bypasses = damage ? Object.entries<any>(g.CONFIG.DND5E.itemProperties ?? {}).filter(([, p]) => p.isPhysical).map(([key, p]) => ({ key, label: fieldText(String(p.label ?? key)) })) : []
+      const communication = trait === 'languages' ? Object.entries<any>(g.CONFIG.DND5E.communicationTypes ?? {}).map(([key, p]) => ({ key, label: fieldText(String(p.label ?? key)) })) : []
+      return { trait, path: T.actorKeyPath(trait), label: fieldText(T.traitLabel(trait)), rows, bypasses, communication }
     }),
   }
 }

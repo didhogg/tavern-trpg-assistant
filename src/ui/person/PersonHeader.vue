@@ -15,13 +15,12 @@ import HpBlock from './HpBlock.vue'
 import VitalDrawers from './VitalDrawers.vue'
 import PortraitButton from './avatar/PortraitButton.vue'
 import { openFields } from './edit-open'
-import { openName, openOrigins, openTraits } from './unit-open'
+import { openAbility, openAttributes, openName, openOrigins, openTraits } from './unit-open'
 import { useTraitOptions } from './trait-options'
 import type { SheetTraits } from '../../rules/kernel/frame/sheet-traits'
 import { classBuilds } from './view-tabs'
 import { useRaceFamily } from './race-family'
 import { alignment, background, creatureType, crText, deathShown, exhaustionPips, isNpc, legendary, named, senses, showExperience, signed, size, species, speeds } from './view'
-import NumIn from './table/NumIn.vue'
 
 const person = usePersonStore()
 const modal = useModalStore()
@@ -33,7 +32,6 @@ const npc = computed(() => isNpc(s.value))
 const ro = computed(() => person.readOnly)
 const english = computed(() => String(person.row?.adjustments.englishName ?? ''))
 const pinned = computed(() => !!person.row?.adjustments.pinned)
-const abilityNames = computed(() => Object.fromEntries(Object.keys(g.value?.tables.abilities ?? {}).map((k) => [k, named(g.value, 'abilities', k)])))
 
 /** 职业与出身框：职业（等级）、施法 DC、种族、背景；名字和库条目都取人物页统一取好的。 */
 const cls = computed(() => classBuilds(s.value))
@@ -92,14 +90,13 @@ const exPips = computed(() => exhaustionPips(s.value))
 const exMax = computed(() => exPips.value.length || 6)
 const setExhaustion = (n: number): void => { const cur = Number(sys.value.attributes.exhaustion ?? 0); const v = cur === n ? n - 1 : n; void person.edit(`力竭设为 ${v} 级`, [{ kind: 'set', path: 'system.attributes.exhaustion', value: Math.max(0, v) }]) }
 const setDeath = (which: 'success' | 'failure', n: number): void => { const cur = Number(death.value[which] ?? 0); const v = cur === n ? n - 1 : n; void person.edit(`死亡豁免${which === 'success' ? '成功' : '失败'}设为 ${v}`, [{ kind: 'set', path: `system.attributes.death.${which}`, value: v }]) }
-const setScore = (k: string, v: number): void => { void person.edit(`${named(g.value, 'abilities', k)}设为 ${v}`, [{ kind: 'set', path: `system.abilities.${k}.value`, value: v }]) }
 
 const editHp = () => openFields('最大生命', { path: 'system.attributes.hp' }, { hint: '当前生命、临时生命在卡上点数字直接改；这里管最大生命怎么来的。', total: { label: '最大生命', value: String(sys.value.attributes.hp?.max ?? '') }, addKey: 'system.attributes.hp.bonuses.overall' })
 const editAc = () => openFields('护甲等级', { path: 'system.attributes.ac' }, { total: { label: 'AC', value: String(sys.value.attributes.ac?.value ?? '') }, addKey: 'system.attributes.ac.bonus' })
 const editInit = () => openFields('先攻', { path: 'system.attributes.init' }, { total: { label: '先攻', value: signed(sys.value.attributes.init?.total) }, addKey: 'system.attributes.init.bonus' })
 const editConc = () => openFields('专注', { path: 'system.attributes.concentration' }, { total: { label: '专注豁免', value: signed(sys.value.attributes.concentration?.save) }, addKey: 'system.attributes.concentration.bonuses.save' })
-const editAbility = (k: string) => openFields(named(g.value, 'abilities', k), { path: `system.abilities.${k}` }, { total: { label: named(g.value, 'abilities', k), value: String(sys.value.abilities[k]?.value ?? '') }, addKey: `system.abilities.${k}.value` })
-const editAbilities = () => openFields('属性值', { path: 'system.abilities' }, { hint: '每个属性的底值、豁免熟练与加值；种族、专长、物品带来的加成在「效果」里。', names: abilityNames.value, width: 620 })
+const editAbility = (k: string, label: string) => openAbility(k, label)
+const editAbilities = () => openAttributes()
 const editLevel = () => (npc.value
   ? openFields('挑战等级与经验', { path: 'system.details.cr' })
   : openFields('经验', { path: 'system.details.xp' }, { total: { label: '等级', value: String(sys.value.details.level ?? '') } }))
@@ -240,8 +237,9 @@ const editLevel = () => (npc.value
       <div class="ps-card ps-abilities" data-testid="ps-abilities">
         <button class="ps-pen" type="button" aria-label="改属性值" :disabled="ro" data-testid="ps-abilities-edit" @click="editAbilities"><Icon name="pencil-simple" :size="14" /></button>
         <div v-for="a in abilities" :key="a.key" class="ps-ability" :data-testid="`ps-ability-${a.key}`">
-          <button class="ps-ability-cfg" type="button" :title="`${a.label}设置（加值、豁免熟练）`" @click="editAbility(a.key)"><small>{{ a.label }}</small><b>{{ signed(a.mod) }}</b></button>
-          <NumIn class="ps-ability-score" :value="Number(a.value ?? 0)" :max="99" :label="`${a.label}属性值`" :disabled="ro" @set="(v) => setScore(a.key, v)" />
+          <button class="ps-ability-gear" type="button" :aria-label="`编辑${a.label}`" :disabled="ro" :data-testid="`ps-ability-gear-${a.key}`" @click.stop="editAbility(a.key, a.label)"><Icon name="gear" :size="14" /></button>
+          <div class="ps-ability-cfg"><small>{{ a.label }}</small><b>{{ signed(a.mod) }}</b></div>
+          <span class="ps-ability-score" :aria-label="`${a.label}属性值`">{{ a.value }}</span>
           <em :data-prof="a.proficient || undefined" :title="a.proficient ? '豁免熟练' : undefined">豁免 {{ signed(a.save) }}</em>
         </div>
       </div>

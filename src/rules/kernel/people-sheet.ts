@@ -5,7 +5,7 @@ import { stopwatch } from '../../core/stopwatch'
 import type { KernelRuntime } from './runtime'
 
 import type { ChangedField } from './people'
-import type { FieldInfo, SheetRequest } from './person-views'
+import type { FieldInfo, SheetRequest, ShownAttributePanel } from './person-views'
 
 interface SavedLike { refs?: Array<{ set: string; prop: string; hash: string }>; off?: unknown[] }
 type Call = (ownerKey: string, fn: string, ...args: unknown[]) => Promise<any> // eslint-disable-line @typescript-eslint/no-explicit-any -- 小窗命令结果原样交回
@@ -37,6 +37,16 @@ export async function readSheet(ctx: {
   const off = savedActor?.off ?? []
   const changed: ChangedField[] = [] // P6-R：人物存完整数据，没有「自动基准」可比，金线不再有（留空给旧调用方）
   return { ...out, result: { ...out.result, shown: shown.value.shown, view: shown.value.view, levels: shown.value.levels, origins: shown.value.origins, off, changed, changedItems: {} as Record<string, ChangedField[]>, baseKnown: true, ...(shown.missed.length ? { untranslated: shown.missed } : {}) } }
+}
+
+/** 属性值面板：六属性账本一次读；off 从存档带进小窗，已取下的 advancement 才能显示成可恢复行。 */
+export async function readAttributePanel(ctx: { saved: (ownerKey: string, actorId: string) => Promise<SavedLike | null>; call: Call; runtime: KernelRuntime }, ownerKey: string, actorId: string): Promise<{ status: string; result?: ShownAttributePanel } & Record<string, unknown>> {
+  const savedActor = await ctx.saved(ownerKey, actorId)
+  const refs = (savedActor?.refs ?? []).map((r) => ({ set: r.set, prop: r.prop, hash: r.hash }))
+  const shownBy = await ctx.runtime.displayFor(ownerKey, refs)
+  const out = await ctx.call(ownerKey, 'attributePanel', actorId, shownBy.entries, savedActor?.off ?? [])
+  if (out.status !== 'complete') return out
+  return { ...out, result: (await shownBy.show(out.result)).value as ShownAttributePanel }
 }
 
 /** 编辑窗口：一块字段的官方定义（名字 / 种类 / 选项 / 底值）+ 改到它的效果 + 官方明细（P6-R），过唯一出口。 */

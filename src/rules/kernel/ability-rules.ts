@@ -5,10 +5,11 @@
 
 export const ABILITY_RULES = {
   standardArray: [15, 14, 13, 12, 10, 8] as number[],
+  rolled: { formula: '4d6dl1', groups: 6, dropLowest: 1, min: 3, max: 18 },
   pointBuy: { budget: 27, costs: { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 } as Record<number, number> },
 }
 
-export type AbilityMethod = 'standardArray' | 'pointBuy' | 'manual'
+export type AbilityMethod = 'standardArray' | 'pointBuy' | 'manual' | 'rolled'
 /** 每项属性的基础值；null / 没写 = 还没放（人物保持官方初值）。 */
 export type AbilityBase = Record<string, number | null | undefined>
 export interface AbilityPlan { method: AbilityMethod; base: AbilityBase }
@@ -42,6 +43,10 @@ export function checkAbilities(plan: AbilityPlan, keys: string[], cap: number): 
   const valid = set.filter((k) => Number.isInteger(value(k)))
   if (plan.method === 'manual') {
     for (const k of valid) if (value(k) < 0 || value(k) > cap) problems.push({ key: k, code: 'out-of-range' })
+    return { ok: !problems.length, complete, problems }
+  }
+  if (plan.method === 'rolled') {
+    for (const k of valid) if (value(k) < ABILITY_RULES.rolled.min || value(k) > ABILITY_RULES.rolled.max) problems.push({ key: k, code: 'out-of-range' })
     return { ok: !problems.length, complete, problems }
   }
   if (plan.method === 'standardArray') {

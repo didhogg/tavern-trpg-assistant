@@ -18,7 +18,7 @@ const g = globalThis as any
  *   + 成长编号 / 等级（可选 part = 记录里的一项），或 part = 条目自身数据的字段路径（system.…），或效果编号。
  * 只写来源 = 整件取下。
  */
-export interface OffRow { ref: string; advancement?: string; level?: number; part?: string; effect?: string; label?: string }
+export interface OffRow { ref: string; advancement?: string; level?: number; part?: string; effect?: string; change?: number; label?: string }
 
 /** 整件取下时挡住条目使用的作者「隐藏」：控制效果用固定编号，读档、撤销重算时是同一个，不会多出一份。 */
 export const OFF_CONTROLLER_ID = 'trpgOffHidden000'
@@ -134,7 +134,12 @@ function check(actor: any, rows: AdvRow[], off: OffRow[]): OffResult['problems']
   for (const o of off) {
     const item = [...actor.items].find((i: any) => flagsKey(i) === o.ref)
     if (!item) { problems.push({ off: o, reason: '人物身上没有这件作者条目' }); continue }
-    if (o.effect !== undefined) { if (!item.effects.has(o.effect)) problems.push({ off: o, reason: '这件条目上没有这个效果' }); continue }
+    if (o.effect !== undefined) {
+      const fx = item.effects.get(o.effect)
+      if (!fx) problems.push({ off: o, reason: '这件条目上没有这个效果' })
+      else if (o.change !== undefined && !(Array.isArray(fx.system?.changes ?? fx.changes) && o.change < (fx.system?.changes ?? fx.changes).length)) problems.push({ off: o, reason: '这条效果里没有这个改动' })
+      continue
+    }
     if (isItemField(o)) { if (!o.part!.startsWith('system.') || !item.system.schema?.getField?.(o.part!.slice(7))) problems.push({ off: o, reason: '这件条目的数据里没有这一项' }); continue }
     if (o.advancement === undefined) continue
     const hit = rows.filter((r) => matches(r, o))
@@ -186,8 +191,17 @@ export async function applyOff(actor: any, off: OffRow[] | undefined): Promise<O
 
   // 条目自身数据（作者从条目读的速度、感官、类型…）：视图里这一项不给
   for (const o of off.filter(isItemField)) [...actor.items].find((i: any) => flagsKey(i) === o.ref)?.updateSource({ [o.part!]: null })
-  // 效果：作者的「停用」
-  for (const o of off) if (o.effect !== undefined) [...actor.items].find((i: any) => flagsKey(i) === o.ref)?.effects.get(o.effect)?.updateSource({ disabled: true })
+  // 效果：没有 change = 作者的「停用」；有 change = 只移除这一条改动，不整条停用
+  for (const o of off) if (o.effect !== undefined) {
+    const item = [...actor.items].find((i: any) => flagsKey(i) === o.ref)
+    const fx = item?.effects.get(o.effect)
+    if (!fx) continue
+    if (o.change === undefined) { await fx.updateSource({ disabled: true }); continue }
+    const key = fx.system?.changes !== undefined ? 'system.changes' : 'changes'
+    const changes = plain((key === 'system.changes' ? fx.system.changes : fx.changes) ?? [])
+    changes.splice(o.change, 1)
+    await fx.updateSource({ [key]: changes })
+  }
   // 整件：作者指向它的字段不指它 + 效果停用 + 作者隐藏
   const hidden = [...actor.items].filter((i: any) => whole.has(flagsKey(i) ?? ''))
   for (const item of hidden) {

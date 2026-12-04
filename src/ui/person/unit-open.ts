@@ -5,6 +5,9 @@ import { useModalStore } from '../../stores/modal'
 import NameDialog from './NameDialog.vue'
 import OriginsDialog from './OriginsDialog.vue'
 import TraitsDialog from './TraitsDialog.vue'
+import AttributesPanel from './AttributesPanel.vue'
+import AbilityDialog from './AbilityDialog.vue'
+import AttributeHistory from './AttributeHistory.vue'
 
 export function openName(): void {
   useModalStore().open({ key: 'person-name', title: '名字', component: markRaw(NameDialog), variant: 'dialog', width: 440, height: 260 })
@@ -18,4 +21,14 @@ export function openTraits(): void {
 /** 职业与出身：start = 打开时选中哪一行（class:编号 / sub:编号 / race / background）；level = 直接进某个职业的改等级流程。 */
 export function openOrigins(opts: { start?: string; level?: { classId: string; delta: number } } = {}): void {
   useModalStore().open({ key: 'person-origins', title: '职业与出身', component: markRaw(OriginsDialog), props: opts, variant: 'dialog', width: 920, height: 720 })
+}
+
+/** 整体属性面板：六属性账本 + 属性生成。 */
+export function openAttributes(): void {
+  useModalStore().open({ key: 'person-attributes', title: '属性', component: markRaw(AttributesPanel), header: markRaw(AttributeHistory), variant: 'dialog', width: 920, height: 720 })
+}
+
+/** 单项属性弹窗：页头卡片右上角齿轮打开；只编辑这一个属性。 */
+export function openAbility(key: string, name?: string): void {
+  useModalStore().open({ key: `person-ability:${key}`, title: name ?? '属性', component: markRaw(AbilityDialog), header: markRaw(AttributeHistory), props: { abilityKey: key, abilityName: name }, variant: 'dialog', width: 560, height: 720 })
 }

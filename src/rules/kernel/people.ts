@@ -13,7 +13,7 @@ import type { SheetRequest } from './person-views'
 export type { FieldEffect, FieldInfo, ShownField, ShownFieldInfo, SpecialTraits, TraitChoices } from './person-views'
 import { executed, type KernelSession } from './host'
 import { stopwatch } from '../../core/stopwatch'
-import { readFields, readLevelPreview, readRemovePreview, readShown, readSheet } from './people-sheet'
+import { readAttributePanel, readFields, readLevelPreview, readRemovePreview, readShown, readSheet } from './people-sheet'
 import { baseName, nextNames } from './people-names'
 export { nextNames } from './people-names'
 import type { KernelRuntime } from './runtime'
@@ -131,6 +131,21 @@ export class KernelPeople {
   /** 编辑窗口：一块字段的官方定义 + 改到它的效果 + 官方明细（people-sheet.ts readFields）。 */
   fields(ownerKey: string, actorId: string, target: { itemId?: string; path: string }) {
     return readFields(this.ctx(), ownerKey, actorId, target)
+  }
+
+  /** 属性值面板：六属性账本（只读）。 */
+  attributePanel(ownerKey: string, actorId: string) {
+    return readAttributePanel(this.ctx(), ownerKey, actorId)
+  }
+
+  /** 改一项“原始值”：后端按当前生效 advancement 反算底值，一条撤销。 */
+  setAbilityOriginal(ownerKey: string, actorId: string, key: string, value: number) {
+    return this.act(ownerKey, actorId, 'setAbilityOriginal', actorId, key, value)
+  }
+
+  /** 属性生成：六项原始值一次写，一条撤销。 */
+  applyAbilityOriginals(ownerKey: string, actorId: string, values: Record<string, number>) {
+    return this.act(ownerKey, actorId, 'applyAbilityOriginals', actorId, values)
   }
 
   /** 只读的小窗取数并过唯一出口（特质选项 traitChoices、特殊特质 specialTraits……）：不写存档；没取成 = null。 */
