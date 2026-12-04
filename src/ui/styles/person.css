@@ -162,6 +162,9 @@
 .ps-build-name { flex: 1 1 auto; min-width: 0; font-weight: var(--fw-semibold); }
 .ps-build-turn { color: var(--text3); }
 .ps-build-sub { min-height: 32px; }
+/* 种族：基础条目在上，选中的亚种折在下面；两边都是术语。 */
+.ps-build-race { min-width: 0; display: grid; gap: 0; align-content: start; }
+.ps-build-race-sub { display: flex; align-items: baseline; gap: var(--sp-1); padding-left: var(--sp-4); }
 .ps-build-note { color: var(--text2); font-size: var(--fs-xs); }
 /* 空着的职业 / 种族 / 背景：「从库里选」「新建自制」两个按钮并排一行（Tidy5e 同一处是并排的两个按钮），窄了才换行 */
 .ps-build-adds { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }

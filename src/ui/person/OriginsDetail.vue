@@ -10,7 +10,10 @@ import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
 import EntryPage from '../libview/EntryPage.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
+import Term from '../kit/Term.vue'
+import { openEntry } from '../libview/open'
 import { classBuilds } from './view-tabs'
+import { useRaceFamily } from './race-family'
 import ImportAsk from './ask/ImportAsk.vue'
 import LevelParts from './LevelParts.vue'
 import OriginsSubclasses from './OriginsSubclasses.vue'
@@ -71,6 +74,8 @@ const modal = useModalStore()
 const lib = useLibViewStore()
 const CardPane = markRaw(EntryPage)
 const v = computed(() => props.view)
+const raceFamily = useRaceFamily(computed(() => v.value.kind === 'entry' && v.value.itemType === 'race' ? v.value.ref : null))
+const raceBase = computed(() => raceFamily.value?.base ?? null)
 type Tab = 'overview' | 'info' | 'subclass' | 'growth'
 const tab = ref<Tab>('overview')
 const tabs = computed<Array<{ key: Tab; label: string }>>(() => {
@@ -153,6 +158,10 @@ async function down(): Promise<void> {
         <span v-if="currentClass" class="od-role" :data-original="currentClass.original || undefined">{{ currentClass.original ? '主职' : '兼职' }}</span>
         <small v-if="v.parent" class="od-parent">属于 <button type="button" class="text-link" @click="go(parentView()!)">{{ v.parent.name }} {{ v.parent.level }} 级</button></small>
       </h3>
+      <p v-if="raceBase" class="od-parent" data-testid="origins-race-base">
+        基础种族：<Term v-if="raceBase.ref" :label="`查看${raceBase.name}`" @open="openEntry(raceBase.ref, raceBase.name)">{{ raceBase.name }}</Term>
+        <span v-else>{{ raceBase.name }}</span>
+      </p>
       <div class="od-top-actions">
         <template v-if="v.itemType === 'class' && currentClass">
           <button class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly" data-testid="origins-level-up" @click="requestLevel(currentClass.id, 1)">升级</button>

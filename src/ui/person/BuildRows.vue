@@ -11,6 +11,7 @@ import MoreMenu from '../kit/MoreMenu.vue'
 import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
 import { background, species } from './view'
+import { useRaceFamily } from './race-family'
 import { classBuilds, originId, orphanedSubclasses, type ClassBuild } from './view-tabs'
 
 /** 左列只发身份/操作事件：不直接开删除弹窗，也不直接开资料库页；由 OriginsDialog 统一接。 */
@@ -34,6 +35,9 @@ const origins = computed(() => [
   { key: 'race' as const, kind: 'races' as const, label: '种族', row: species(s.value), id: originId(s.value, 'race') },
   { key: 'background' as const, kind: 'backgrounds' as const, label: '背景', row: background(s.value), id: originId(s.value, 'background') },
 ])
+/** 种族选中亚种时，左列把它折在基础种族下面；基础 / 亚种两个名字都能点开各自资料。 */
+const raceFamily = useRaceFamily(computed(() => origins.value.find((o) => o.key === 'race')?.row?.ref ?? null))
+const raceBase = computed(() => raceFamily.value?.base ?? null)
 const view = (ref: unknown, name: string): void => { if (ref) openEntry(ref as never, name) }
 /** 条目的图不在本战役包里（或路径失效）时不要留破图 + alt 文字，名字已经旁边显示。 */
 const hideImg = (e: Event): void => { (e.target as HTMLImageElement).style.display = 'none' }
@@ -168,7 +172,18 @@ function onOrphan(o: { id: string; name: string; ref?: unknown }, key: string): 
     <div v-for="o in origins" :key="o.key" class="ps-build-row" :data-testid="`ps-build-${o.key}`" :data-picked="selected === o.key || undefined" @click="o.row && emit('pick', o.key)">
       <span class="ps-build-label">{{ o.label }}</span>
       <span class="ps-build-main">
-        <template v-if="o.row"><Term v-if="o.row.ref" :label="`查看${o.row.name}`" @open="view(o.row!.ref, o.row!.name)">{{ o.row.name }}</Term><span v-else>{{ o.row.name }}</span></template>
+        <template v-if="o.row">
+          <span v-if="o.key === 'race' && raceBase" class="ps-build-race" data-testid="ps-build-race-base">
+            <Term v-if="raceBase.ref" :label="`查看${raceBase.name}`" @open="view(raceBase.ref, raceBase.name)">{{ raceBase.name }}</Term>
+            <span v-else>{{ raceBase.name }}</span>
+            <span class="ps-build-race-sub" data-testid="ps-build-race-sub">
+              <Icon name="arrow-elbow-down-right" :size="12" class="ps-build-turn" />
+              <Term v-if="o.row.ref" :label="`查看${o.row.name}`" @open="view(o.row.ref, o.row.name)">{{ o.row.name }}</Term>
+              <span v-else>{{ o.row.name }}</span>
+            </span>
+          </span>
+          <template v-else><Term v-if="o.row.ref" :label="`查看${o.row.name}`" @open="view(o.row!.ref, o.row!.name)">{{ o.row.name }}</Term><span v-else>{{ o.row.name }}</span></template>
+        </template>
         <template v-else>
           <span class="ps-build-adds">
             <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="ro" :data-testid="`ps-build-pick-${o.key}`" @click="emit('action', { action: o.key === 'race' ? 'add-race' : 'add-background' })"><Icon name="books" :size="14" />从库里选</button>

@@ -2,7 +2,7 @@
 // 人物加物品（线框 u4-pick；驾驶员 11-23 批）：和「从模板加入」同一个两栏页——左边库里的物品（本战役能看到的，和库同一份），
 // 右边库里同一张资料卡；底栏 [加进背包 / 加这个职业 …]。选好后同一个弹窗里换成问答页（ask/ImportAsk.vue：作者「导入到人物」整路，
 // 特性 / 熟练 / 起始装备随条目一起来，作者要问的一题一题答），确认后一条可撤销的改动。
-import { computed, markRaw, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, markRaw, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { addProp, type AddKind } from '../../rules/kernel/card-types'
 import { usePersonStore } from '../../stores/person'
 import { useUiStore } from '../../stores/ui'
@@ -12,6 +12,8 @@ import ErrorBanner from '../libview/ErrorBanner.vue'
 import EntryPage from '../libview/EntryPage.vue'
 import { pickKey, useNarrowPick, usePickList, type PickKeep } from '../libview/usePickList'
 import ImportAsk from './ask/ImportAsk.vue'
+import RacePickRows from './RacePickRows.vue'
+import { raceKeyOf, raceParentOf } from './race-family'
 import type { EntryRef } from '../../library/scopes'
 
 /**
@@ -46,6 +48,16 @@ const { rows, error, q, source, sources, picked, load, shown, current, range, vi
   if (!prop) throw new Error(`这个规则没有${WORDS[props.kind].what}类条目`)
   return prop
 }, scrollEl, WORDS[props.kind].what, props.keep)
+/** 族头不是可选项；自动选到基础条目时，改选当前显示的第一个亚种。 */
+watch(shown, () => {
+  if (props.kind !== 'races' || !current.value || !rows.value) return
+  const id = raceKeyOf(current.value.row.item)
+  if (!id) return
+  const baseSource = String((current.value.row.item as { source?: unknown } | null)?.source ?? '')
+  const children = rows.value.filter((r) => (source.value === 'all' || r.row.source === source.value) && raceParentOf(r.row.item) === id && shown.value.some((x) => pickKey(x.row) === pickKey(r.row)))
+  const child = children.find((r) => r.row.source === baseSource) ?? children[0]
+  if (child) picked.value = pickKey(child.row)
+}, { immediate: true, flush: 'post' })
 if (props.query) q.value = props.query
 /** 刚在库里新建的自制条目：库在后台整理好之前列表里还没有它，隔一会儿重读，最多等 30 秒。 */
 const waitingNew = ref(!!props.query)
@@ -89,6 +101,7 @@ const CardPane = markRaw(EntryPage)
           <p class="tp-hint">库里没有？到【库】页新建，再回来选。</p>
           <button v-if="q || source !== 'all'" type="button" class="trpg-btn trpg-btn--small" @click="q = ''; source = 'all'">清空筛选</button>
         </div>
+        <RacePickRows v-else-if="kind === 'races'" :rows="shown" :all="rows" :picked="picked" :query="q" :source="source" :wide="wide" @pick="tap" />
         <div v-else class="lib-list" role="group" :aria-label="`${words.what}搜索结果`" :style="{ paddingTop: `${range.padTop}px`, paddingBottom: `${range.padBottom}px` }">
           <button v-for="r in visible" :key="pickKey(r.row)" class="lib-list__row tp-row" type="button" :aria-pressed="pickKey(r.row) === picked" :data-picked="pickKey(r.row) === picked || undefined" data-testid="ip-row" @click="tap(pickKey(r.row))">
             <span class="lib-name">{{ r.name }}<small v-if="rowMeta(r.row.item as Record<string, unknown>)" class="tp-row-meta">{{ rowMeta(r.row.item as Record<string, unknown>) }}</small></span><span class="lib-src lib-end">{{ r.row.source ?? '' }}</span>

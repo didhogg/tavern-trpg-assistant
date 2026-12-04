@@ -72,7 +72,7 @@ try {
 
   // ③ 种族 / 背景 / 职业 / 子职业（作者整路：特性、熟练、装备一起来）
   await page.getByTestId('ps-origins-edit').click(); await originsDlg().waitFor(); await settle(page, 500); await shot('02b-origins-empty')
-  await fromLibrary(() => inOrigins('ps-build-pick-race'), '半精灵', /^半精灵\s*PHB/, '03-race', { prefer: { '技能熟练': ['洞悉', '察觉'] } })
+  await fromLibrary(() => inOrigins('ps-build-pick-race'), '半精灵', /半精灵.*亚种/, '03-race', { prefer: { '技能熟练': ['洞悉', '察觉'] } })
   check('③ 种族：半精灵 + 种族特性', /半精灵/.test(await page.getByTestId('ps-unit-origin').innerText()) && (await S(`s.items.filter((i) => i.type === 'feat').length`)) >= 4)
   await fromLibrary(() => inOrigins('ps-build-pick-background'), '侍僧', /^侍僧/, '04-bg')
   check('③ 背景：侍僧 + 信仰庇护', /侍僧/.test(await page.getByTestId('ps-unit-origin').innerText()) && /庇护/.test(await S('JSON.stringify(s.shown?.items ?? [])')))

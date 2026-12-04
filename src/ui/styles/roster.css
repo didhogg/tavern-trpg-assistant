@@ -84,6 +84,13 @@
 .tp-card { min-height: 0; overflow: auto; }
 .tp-row[data-picked] { background: var(--primary-tint); box-shadow: inset 3px 0 0 var(--accent); }
 .tp-row-meta { display: block; margin-top: 2px; color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
+/* 选种族：基础条目当族头，亚种缩进；父条目不是另一条可选记录。 */
+.tp-family { font-weight: var(--fw-semibold); }
+.tp-family-caret { flex: none; color: var(--text2); }
+.tp-family-count { color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-regular); white-space: nowrap; }
+.tp-race-child { padding-left: calc(var(--sp-4) + 20px); }
+.tp-race-rule { flex: none; color: var(--text3); font-size: var(--fs-sm); }
+.tp-race-role { flex: none; padding: 1px 6px; border: var(--border) solid var(--line); border-radius: var(--r-pill); color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); }
 .tp-bar { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: var(--bg-side); border-top: var(--border) solid var(--line-ctrl); }
 .tp-title { margin: 0; padding: var(--sp-3) var(--sp-3) 0; font-weight: var(--fw-semibold); }
 .tp-hint { color: var(--text2); font-size: var(--fs-sm); }

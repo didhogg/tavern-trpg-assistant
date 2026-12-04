@@ -30,6 +30,11 @@
 .ps-units { align-self: stretch; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-3); }
 .ps-unit > .ps-card-label { display: block; margin-bottom: 2px; }
 .ps-unit-line { margin: 0; display: flex; flex-wrap: wrap; gap: 0 var(--sp-4); font-size: var(--fs-sm); line-height: 1.6; color: var(--text); }
+/* 种族：基础条目在上，选中的亚种在下一行；两个名字都是术语，各自可点。 */
+.ps-unit-origin { display: grid; gap: 0; min-width: 0; }
+.ps-unit-race { display: grid; gap: 0; align-content: start; }
+.ps-unit-racebase { min-width: 0; }
+.ps-unit-race-sub { padding-left: var(--sp-4); }
 .ps-unit-classes { margin: 0; display: grid; gap: 2px; font-size: var(--fs-sm); line-height: 1.6; color: var(--text); }
 .ps-unit-classblock { min-width: 0; display: grid; gap: 0; }
 .ps-unit-subline { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-1); padding-left: var(--sp-4); font-size: var(--fs-sm); }

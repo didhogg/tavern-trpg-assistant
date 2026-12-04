@@ -19,6 +19,7 @@ import { openName, openOrigins, openTraits } from './unit-open'
 import { useTraitOptions } from './trait-options'
 import type { SheetTraits } from '../../rules/kernel/frame/sheet-traits'
 import { classBuilds } from './view-tabs'
+import { useRaceFamily } from './race-family'
 import { alignment, background, creatureType, crText, deathShown, exhaustionPips, isNpc, legendary, named, senses, showExperience, signed, size, species, speeds } from './view'
 import NumIn from './table/NumIn.vue'
 
@@ -38,6 +39,9 @@ const abilityNames = computed(() => Object.fromEntries(Object.keys(g.value?.tabl
 const cls = computed(() => classBuilds(s.value))
 const sp = computed(() => species(s.value))
 const bg = computed(() => background(s.value))
+/** 种族若选了亚种，基础种族单独一颗术语；读不到父条目时只显示选中的那一条。 */
+const raceFamily = useRaceFamily(computed(() => sp.value?.ref ?? null))
+const raceBase = computed(() => raceFamily.value?.base ?? null)
 const castOf = (c: (typeof cls.value)[number]): string => c.spellcasting ? `${named(g.value, 'abilities', c.spellcasting.ability)} DC ${c.spellcasting.dc}` : ''
 const hideImg = (e: Event): void => { (e.target as HTMLImageElement).style.display = 'none' }
 /** 特征框：体型、生物类型、速度、感官、阵营（编辑在特征单元）。 */
@@ -144,10 +148,23 @@ const editLevel = () => (npc.value
               </span>
             </p>
             <p v-if="!sp || !bg" class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origin-empty"><span v-if="!sp">种族未设置</span><span v-if="!bg">背景未设置</span></p>
-            <p v-if="sp || bg" class="ps-unit-line" data-testid="ps-unit-origin">
-              <span v-if="sp" class="ps-unit-item"><Term v-if="sp.ref" :label="`查看${sp.name}`" @open="openEntry(sp.ref as never, sp.name)">{{ sp.name }}</Term><span v-else>{{ sp.name }}</span></span>
-              <span v-if="bg" class="ps-unit-item"><Term v-if="bg.ref" :label="`查看${bg.name}`" @open="openEntry(bg.ref as never, bg.name)">{{ bg.name }}</Term><span v-else>{{ bg.name }}</span></span>
-            </p>
+            <div v-if="sp || bg" class="ps-unit-origin" data-testid="ps-unit-origin">
+              <p v-if="sp" class="ps-unit-line ps-unit-race" data-testid="ps-unit-race">
+                <span class="ps-unit-racebase">
+                  <Term v-if="raceBase" :label="`查看${raceBase.name}`" @open="openEntry(raceBase.ref as never, raceBase.name)">{{ raceBase.name }}</Term>
+                  <Term v-else-if="sp.ref" :label="`查看${sp.name}`" @open="openEntry(sp.ref as never, sp.name)">{{ sp.name }}</Term>
+                  <span v-else>{{ sp.name }}</span>
+                </span>
+                <span v-if="raceBase" class="ps-unit-subline ps-unit-race-sub" data-testid="ps-unit-race-sub">
+                  <span class="ps-unit-quiet" aria-hidden="true">↳</span>
+                  <Term v-if="sp.ref" :label="`查看${sp.name}`" @open="openEntry(sp.ref as never, sp.name)">{{ sp.name }}</Term>
+                  <span v-else>{{ sp.name }}</span>
+                </span>
+              </p>
+              <p v-if="bg" class="ps-unit-line" data-testid="ps-unit-background">
+                <span class="ps-unit-item"><Term v-if="bg.ref" :label="`查看${bg.name}`" @open="openEntry(bg.ref as never, bg.name)">{{ bg.name }}</Term><span v-else>{{ bg.name }}</span></span>
+              </p>
+            </div>
           </template>
           <div v-else class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origins-empty"><span>职业未设置</span><span>种族未设置</span><span>背景未设置</span></div>
         </div>
