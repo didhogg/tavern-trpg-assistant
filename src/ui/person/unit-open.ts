@@ -8,6 +8,7 @@ import TraitsDialog from './TraitsDialog.vue'
 import AttributesPanel from './AttributesPanel.vue'
 import AbilityDialog from './AbilityDialog.vue'
 import AttributeHistory from './AttributeHistory.vue'
+import ManualAdjustDialog from './ManualAdjustDialog.vue'
 
 export function openName(): void {
   useModalStore().open({ key: 'person-name', title: '名字', component: markRaw(NameDialog), variant: 'dialog', width: 440, height: 260 })
@@ -31,4 +32,9 @@ export function openAttributes(): void {
 /** 单项属性弹窗：页头卡片右上角齿轮打开；只编辑这一个属性。 */
 export function openAbility(key: string, name?: string): void {
   useModalStore().open({ key: `person-ability:${key}`, title: name ?? '属性', component: markRaw(AbilityDialog), header: markRaw(AttributeHistory), props: { abilityKey: key, abilityName: name }, variant: 'dialog', width: 560, height: 720 })
+}
+
+/** 一个属性的手动调整项目管理（新增 / 修改 / 删除 / 停用启用）。 */
+export function openManualAdjustments(key: string, name?: string): void {
+  useModalStore().open({ key: `person-manual:${key}`, title: `${name ?? '属性'} · 手动调整`, component: markRaw(ManualAdjustDialog), header: markRaw(AttributeHistory), props: { abilityKey: key, abilityName: name }, variant: 'dialog', width: 560, height: 640 })
 }

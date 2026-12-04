@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// 单项属性弹窗（页头卡片右上角齿轮打开）：原始值 / 固定加成 / 手动加成 / 覆盖 / 高级选项。
-// 每个小操作立即写入 + 撤销；顶部只给“完成”。固定加成逐条 × / ↺，和整体面板同一条记录。
+// 单项属性弹窗（页头卡片右上角齿轮打开）：原始值 / 固有调整 / 手动加成 / 覆盖 / 高级选项。
+// 每个小操作立即写入 + 撤销；顶部只给“完成”。固有调整逐条 × / ↺，和整体面板同一条记录。
 import { computed, onMounted, ref, watch } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
@@ -8,6 +8,7 @@ import type { ShownAttributePanel } from '../../rules/kernel/person-views'
 import Icon from '../kit/Icon.vue'
 import { AUTO_COLUMNS, COLUMN_LABEL, signed, sourceText, sourceTitle, takeOne, restoreOne, valueText } from './attribute-actions'
 import { openFields } from './edit-open'
+import { openManualAdjustments } from './unit-open'
 
 type Row = ShownAttributePanel['abilities'][number]
 type Adj = Row['columns'][keyof Row['columns']][number]
@@ -69,6 +70,7 @@ async function saveEdit(a: Adj): Promise<void> {
   editing.value = null
 }
 function removeManual(a: Adj): void { void run(() => person.edit(`删除手动加成 ${a.effectName ?? ''}`.trim(), [{ kind: 'effectDelete', effectId: a.effectId! }])) }
+function toggleManual(a: Adj): void { void run(() => person.edit(`${a.takenDown ? '启用' : '停用'}手动加成 ${a.effectName ?? ''}`.trim(), [{ kind: 'effect', effectId: a.effectId!, itemId: a.sourceItemId ?? undefined, path: 'disabled', value: !a.takenDown }])) }
 async function setOverride(): Promise<void> {
   const n = Number(overrideDraft.value)
   if (!Number.isInteger(n) || n < 0) return
@@ -79,8 +81,18 @@ async function setOverride(): Promise<void> {
   ]))
 }
 function clearOverride(): void { const o = override.value; if (o?.effectId) void run(() => person.edit(`清除${title.value}覆盖`, [{ kind: 'effectDelete', effectId: o.effectId! }])) }
+function manageManual(): void { openManualAdjustments(props.abilityKey, title.value) }
 function advanced(): void {
-  openFields(`${title.value}高级选项`, { path: `system.abilities.${props.abilityKey}` }, { width: 560, omitPaths: [`system.abilities.${props.abilityKey}.value`] })
+  openFields(`${title.value}高级选项`, { path: `system.abilities.${props.abilityKey}` }, {
+    width: 560,
+    omitPaths: [`system.abilities.${props.abilityKey}.value`],
+    summary: [
+      { label: '调整值', value: signed(row.value?.mod ?? 0) },
+      { label: '豁免', value: signed(row.value?.save ?? 0) },
+      { label: '豁免熟练', value: row.value?.saveProf ? '熟练' : '不熟练' },
+      { label: '最大属性值', value: String(row.value?.cap ?? 20) },
+    ],
+  })
 }
 </script>
 
@@ -91,13 +103,13 @@ function advanced(): void {
     <template v-else-if="row">
       <div class="ad-summary">
         <span>原始 <b>{{ row.original }}</b></span><span class="ad-op">+</span>
-        <span>固定进阶 <b>{{ row.advancementTotal }}</b></span><span class="ad-op">=</span>
+        <span>固有调整 <b>{{ row.advancementTotal }}</b></span><span class="ad-op">=</span>
         <span>底值 <b>{{ row.storedBase }}</b></span>
         <span class="ad-gap" />
         <span>最终 <b>{{ row.final }}</b></span>
         <span class="ad-quiet">调整值 {{ signed(row.mod) }} · 豁免 {{ signed(row.save) }}</span>
       </div>
-      <p class="ad-hint">改“原始值”时后端按当前固定进阶反算底值；物品 / 效果 / 手动加成已算进最终值。</p>
+      <p class="ad-hint">改“原始值”时后端按当前固有调整反算底值；物品 / 效果 / 手动加成已算进最终值。</p>
 
       <section class="ad-card">
         <h4>原始值</h4>
@@ -108,7 +120,42 @@ function advanced(): void {
       </section>
 
       <section class="ad-card">
-        <h4>固定加成<small>空的类别也保留；× 取下这一条，↺ 恢复自动</small></h4>
+        <h4>手动覆盖<small>锁最终值；清除后手动加成恢复生效</small></h4>
+        <div class="ad-inline">
+          <input v-model="overrideDraft" class="trpg-input ad-num" type="number" min="0" step="1" :disabled="person.readOnly || busy" aria-label="手动覆盖值" data-testid="ability-override">
+          <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="person.readOnly || busy" @click="setOverride">{{ override ? '改覆盖' : '设置覆盖' }}</button>
+          <button v-if="override" class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly || busy" @click="clearOverride">清除覆盖</button>
+        </div>
+      </section>
+
+      <section class="ad-card">
+        <h4><span>手动加成</span><span class="ad-card-h4-actions"><button class="ad-card-gear" type="button" aria-label="管理手动加成" :disabled="person.readOnly" data-testid="ability-manual-manage" @click="manageManual"><Icon name="gear" :size="14" /></button><small>和整体面板 / 手动调整项目同一批</small></span></h4>
+        <div v-for="a in manual" :key="a.id" class="ad-manual-row" :class="{ 'ad-manual-row--off': a.takenDown }">
+          <template v-if="editing?.id === a.id">
+            <input v-model="editing.name" class="trpg-input" aria-label="手动加成说明" placeholder="说明">
+            <input v-model="editing.value" class="trpg-input ad-num" type="number" step="1" aria-label="手动加成数值">
+            <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="busy" @click="saveEdit(a)">保存</button>
+            <button class="trpg-btn trpg-btn--small" type="button" @click="editing = null">取消</button>
+          </template>
+          <template v-else>
+            <span class="ad-chip-src">{{ a.effectName ?? '手动加成' }}</span>
+            <b>{{ a.takenDown ? '（已停用）' : signed(a.value) }}</b>
+            <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="person.readOnly || busy" @click="toggleManual(a)">{{ a.takenDown ? '启用' : '停用' }}</button>
+            <button class="ad-chip-btn" type="button" aria-label="改手动加成" :disabled="person.readOnly || busy" @click="startEdit(a)"><Icon name="pencil-simple" :size="12" /></button>
+            <button class="ad-chip-btn" type="button" aria-label="删手动加成" :disabled="person.readOnly || busy" @click="removeManual(a)"><Icon name="x" :size="12" /></button>
+          </template>
+        </div>
+        <div v-if="adding" class="ad-manual-row">
+          <input v-model="adding.name" class="trpg-input" aria-label="手动加成说明" placeholder="说明（如：主持人奖励）">
+          <input v-model="adding.value" class="trpg-input ad-num" type="number" step="1" aria-label="手动加成数值" placeholder="+1">
+          <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="busy" @click="addManual">加上</button>
+          <button class="trpg-btn trpg-btn--small" type="button" @click="adding = null">取消</button>
+        </div>
+        <button v-else class="trpg-btn trpg-btn--small ad-add" type="button" :disabled="person.readOnly" data-testid="ability-manual-add" @click="startManual"><Icon name="plus" :size="13" />添加手动加成</button>
+      </section>
+
+      <section class="ad-card">
+        <h4>固有调整<small>空的类别也保留；× 取下这一条，↺ 恢复自动</small></h4>
         <div v-for="col in AUTO_COLUMNS" :key="col" class="ad-fixed-row" :data-testid="`ability-fixed-${col}`">
           <span class="ad-fixed-name">{{ COLUMN_LABEL[col] }}</span>
           <div class="ad-fixed-list">
@@ -124,43 +171,15 @@ function advanced(): void {
       </section>
 
       <section class="ad-card">
-        <h4>手动加成</h4>
-        <div v-for="a in manual" :key="a.id" class="ad-manual-row">
-          <template v-if="editing?.id === a.id">
-            <input v-model="editing.name" class="trpg-input" aria-label="手动加成说明" placeholder="说明">
-            <input v-model="editing.value" class="trpg-input ad-num" type="number" step="1" aria-label="手动加成数值">
-            <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="busy" @click="saveEdit(a)">保存</button>
-            <button class="trpg-btn trpg-btn--small" type="button" @click="editing = null">取消</button>
-          </template>
-          <template v-else>
-            <span class="ad-chip-src">{{ a.effectName ?? '手动加成' }}</span>
-            <b>{{ signed(a.value) }}</b>
-            <button class="ad-chip-btn" type="button" aria-label="改手动加成" :disabled="person.readOnly || busy" @click="startEdit(a)"><Icon name="pencil-simple" :size="12" /></button>
-            <button class="ad-chip-btn" type="button" aria-label="删手动加成" :disabled="person.readOnly || busy" @click="removeManual(a)"><Icon name="x" :size="12" /></button>
-          </template>
+        <h4>高级选项<small>后端统一读数</small></h4>
+        <div class="ad-adv-values">
+          <span>调整值 <b>{{ signed(row.mod) }}</b></span>
+          <span>豁免 <b>{{ signed(row.save) }}</b></span>
+          <span>豁免熟练 <b>{{ row.saveProf ? '熟练' : '不熟练' }}</b></span>
+          <span>最大属性值 <b>{{ row.cap }}</b></span>
         </div>
-        <div v-if="adding" class="ad-manual-row">
-          <input v-model="adding.name" class="trpg-input" aria-label="手动加成说明" placeholder="说明（如：主持人奖励）">
-          <input v-model="adding.value" class="trpg-input ad-num" type="number" step="1" aria-label="手动加成数值" placeholder="+1">
-          <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="busy" @click="addManual">加上</button>
-          <button class="trpg-btn trpg-btn--small" type="button" @click="adding = null">取消</button>
-        </div>
-        <button v-else class="trpg-btn trpg-btn--small ad-add" type="button" :disabled="person.readOnly" data-testid="ability-manual-add" @click="startManual"><Icon name="plus" :size="13" />添加手动加成</button>
-      </section>
-
-      <section class="ad-card">
-        <h4>手动覆盖<small>锁最终值；清除后手动加成恢复生效</small></h4>
-        <div class="ad-inline">
-          <input v-model="overrideDraft" class="trpg-input ad-num" type="number" min="0" step="1" :disabled="person.readOnly || busy" aria-label="手动覆盖值" data-testid="ability-override">
-          <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="person.readOnly || busy" @click="setOverride">{{ override ? '改覆盖' : '设置覆盖' }}</button>
-          <button v-if="override" class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly || busy" @click="clearOverride">清除覆盖</button>
-        </div>
-      </section>
-
-      <section class="ad-card">
-        <h4>高级选项</h4>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly" data-testid="ability-advanced" @click="advanced">打开官方字段…</button>
-        <p class="ad-hint">最大属性值、豁免熟练、攻击 / 检定 / 豁免加值；原始值只在本页改。</p>
+        <p class="ad-hint">上面是后端统一算出的当前值；下面是官方底值 / 额外加值，原始值只在本页改。</p>
       </section>
     </template>
     <div class="ad-foot"><span /><button class="trpg-btn" type="button" @click="modal.done()">完成</button></div>

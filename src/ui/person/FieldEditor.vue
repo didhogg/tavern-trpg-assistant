@@ -25,6 +25,8 @@ const props = defineProps<{
   itemName?: string
   /** 不在高级页出现的字段（例：属性值由属性弹窗的原始值负责）。 */
   omitPaths?: string[]
+  /** 后端统一算出的当前值（只读，放在最上面，避免和官方底值混淆）。 */
+  summary?: Array<{ label: string; value: string }>
 }>()
 const person = usePersonStore()
 const modal = useModalStore()
@@ -139,6 +141,10 @@ async function save(): Promise<void> {
     <template v-else-if="info?.tree">
       <div class="pf-body">
         <p v-if="hint" class="pf-intro">{{ hint }}</p>
+        <div v-if="summary?.length" class="pf-summary" data-testid="pf-summary">
+          <span v-for="s in summary" :key="s.label"><small>{{ s.label }}</small><b>{{ s.value }}</b></span>
+        </div>
+        <p v-if="summary?.length" class="pf-summary-note">上面是后端统一算出的当前值；下面官方字段里是底值 / 额外加值，改它们会参与重算。</p>
         <label v-if="itemName !== undefined" class="pf-name"><span>名字</span><input v-model="nameDraft" class="trpg-input" maxlength="120" :disabled="person.readOnly" data-testid="pf-item-name"></label>
         <div v-if="total" class="pf-total" data-testid="pf-total">
           <span>{{ total.label }}</span><b>{{ total.value }}</b>

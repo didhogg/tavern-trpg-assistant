@@ -69,6 +69,13 @@ export async function takeColumn(panel: ShownAttributePanel, col: AttributeColum
 }
 
 /** 整列恢复：整张表这一列所有已取下的调整一次恢复。 */
+export function setManualEnabled(panel: ShownAttributePanel, col: AttributeColumnKey, enabled: boolean): Promise<boolean> {
+  const person = usePersonStore()
+  const rows = panel.abilities.flatMap((row) => row.columns[col]).filter((a) => a.effectId)
+  if (!rows.length) return Promise.resolve(false)
+  return person.edit(enabled ? '全部启用' : '全部停用', rows.map((a) => ({ kind: 'effect' as const, effectId: a.effectId!, itemId: a.sourceItemId ?? undefined, path: 'disabled', value: !enabled })))
+}
+
 export async function restoreColumn(panel: ShownAttributePanel, col: AttributeColumnKey): Promise<boolean> {
   const person = usePersonStore()
   const all = panel.abilities.flatMap((row) => row.columns[col].filter((a) => a.takenDown).map((a) => a))
