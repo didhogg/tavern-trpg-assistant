@@ -140,7 +140,7 @@ try {
   await dlg().getByTestId('ps-build-class').first().click(); await dlg().getByTestId('origins-level-up').click()
   await page.getByTestId('import-ask').waitFor(); await answerImport(page); await settle(page, 1500)
   check('⑪ 等级下拉升一级：战士 2', /战士\s*2/.test(await page.getByTestId('ps-unit-classes').innerText()), await page.getByTestId('ps-unit-classes').innerText())
-  await pick(async () => { await dlg().getByTestId('ps-build-race').getByRole('button', { name: /更多操作/ }).click(); await page.getByRole('menuitem', { name: /换种族/ }).click() }, '矮人')
+  await pick(async () => { await dlg().getByTestId('ps-build-race').getByRole('button', { name: /更多操作/ }).click(); await page.getByRole('menuitem', { name: /更换该种族/ }).click() }, '矮人')
   const facts = await page.getByTestId('ps-unit-origin').innerText()
   check('⑪ 换种族：矮人进来、精灵没了', /矮人/.test(facts) && !/精灵/.test(facts), facts.replace(/\s+/g, ' '))
   await shot('08-race-changed')

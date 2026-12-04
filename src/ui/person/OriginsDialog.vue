@@ -52,7 +52,7 @@ function show(v: OriginsView | null): void {
   if (!v) return
   listSeq.value++
   if (wide.value) { current.value = v; return }
-  const page = { key: `origins-page:${v.key}`, title: v.kind === 'level' ? (v.redo ? `${v.name} ${v.to} 级 重新选` : `${v.name}改到 ${v.to} 级`) : v.name, component: markRaw(OriginsDetail), props: { view: v, page: true, onPickSubclass: pickSubclass, onChooseSubclass: chooseSubclass, onCompare: compareSubclass, onRedo: redoLevelById, onLevel: changeLevelById, onRemove: confirmRemove }, variant: 'dialog' as const, width: 920, height: 720 }
+  const page = { key: `origins-page:${v.key}`, title: v.kind === 'level' ? (v.redo ? `${v.name} ${v.to} 级 重新选` : `${v.name}改到 ${v.to} 级`) : v.name, component: markRaw(OriginsDetail), props: { view: v, page: true, onPickSubclass: pickSubclass, onChooseSubclass: chooseSubclass, onCompare: compareSubclass, onRedo: redoLevelById, onLevel: changeLevelById, onRemove: confirmRemove, onChange: changeOrigin, onPrimary: setPrimary }, variant: 'dialog' as const, width: 920, height: 720 }
   // 子职业作者导入代替选子职业那一页，返回仍回职业详情，不再多一层「选子职业」。
   if (v.kind === 'import' && modal.depth > 1) modal.replace(page)
   else modal.push(page)
@@ -107,13 +107,24 @@ watch(() => person.sheet, () => {
   if (!wide.value || v?.kind === 'level' || v?.kind === 'pick' || v?.kind === 'import' || v?.kind === 'remove' || v?.kind === 'compare') return
   current.value = (v && entryOf(v.key)) ?? entryOf(firstKey() ?? '')
 })
+function changeOrigin(kind: 'class' | 'subclass' | 'race' | 'background', id: string, name: string): void {
+  if (kind === 'class') { openPick('classes', { id, name }); return }
+  if (kind === 'race') { openPick('races', { id, name }); return }
+  if (kind === 'background') { openPick('backgrounds', { id, name }); return }
+}
+function setPrimary(classId: string): void {
+  const c = cls.value.find((x) => x.id === classId)
+  if (c) void person.edit(`把${c.name}设为主职业`, [{ kind: 'set', path: 'system.details.originalClass', value: c.id }])
+}
 /** 左列只发动作，所有入口在这里落到同一套右栏流程。 */
 function onBuildAction(a: BuildAction): void {
   if (a.action === 'view') { show(entryOf(a.kind === 'class' && a.id ? `class:${a.id}` : a.kind === 'subclass' && a.id ? `sub:${a.id}` : a.kind === 'race' ? 'race' : a.kind === 'background' ? 'background' : '')); return }
   if (a.action === 'edit' && a.id) { openFields(a.name ?? '', { itemId: a.id, path: 'system' }, { width: 680, itemName: a.name }); return }
+  if (a.action === 'change-class' && a.id) { openPick('classes', { id: a.id, name: a.name ?? '' }); return }
+  if (a.action === 'primary-class' && a.id) { const c = cls.value.find((x) => x.id === a.id); if (c) void person.edit(`把${c.name}设为主职业`, [{ kind: 'set', path: 'system.details.originalClass', value: c.id }]); return }
   if (a.action === 'remove' && a.id) { confirmRemove(a.id, a.name ?? '', a.type ?? a.kind ?? 'item'); return }
   if (a.action === 'original' && a.id) { const c = cls.value.find((x) => x.id === a.id); if (c) void person.edit(`把${c.name}设为原始职业`, [{ kind: 'set', path: 'system.details.originalClass', value: c.id }]); return }
-  if (a.action === 'choose-subclass' || a.action === 'change-subclass') { if (a.classId ?? a.id) pickSubclass(a.classId ?? a.id!); return }
+  if (a.action === 'choose-subclass' || a.action === 'change-subclass') { if (a.kind === 'orphan') { openPick('subclasses'); return } if (a.classId ?? a.id) pickSubclass(a.classId ?? a.id!); return }
   if (a.action === 'change-origin' && a.id) { openPick(a.kind === 'race' ? 'races' : 'backgrounds', { id: a.id, name: a.name ?? '' }); return }
   if (a.action === 'multiclass') { openPick('classes', undefined, (_item, ref) => !cls.value.some((c) => sameRef(c.ref as EntryRef, ref)), '兼职：加一个新职业（从 1 级开始）'); return }
   if (a.action === 'add-class') { openPick('classes'); return }
@@ -134,7 +145,7 @@ const selected = computed(() => {
   <div class="od-wrap" :data-wide="wide || undefined" data-testid="origins-dialog">
     <div class="od-list"><BuildRows :key="listSeq" :selected="selected" @pick="pick" @level="changeLevel" @action="onBuildAction" /></div>
     <div v-if="wide" class="od-side">
-      <OriginsDetail v-if="current" :key="current.key" :view="current" @back="back" @go="show" @pick-subclass="pickSubclass" @choose-subclass="chooseSubclass" @compare="compareSubclass" @redo="redoLevelById" @level="changeLevelById" @remove="confirmRemove" />
+      <OriginsDetail v-if="current" :key="current.key" :view="current" @back="back" @go="show" @pick-subclass="pickSubclass" @choose-subclass="chooseSubclass" @compare="compareSubclass" @redo="redoLevelById" @level="changeLevelById" @remove="confirmRemove" @change="changeOrigin" @primary="setPrimary" />
       <p v-else class="od-hint">先在左边选职业、种族或背景。</p>
     </div>
   </div>

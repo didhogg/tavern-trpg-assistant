@@ -31,29 +31,39 @@ export type OriginsView =
   /** 改等级：to > from 升级（作者问答），to < from 降级（先演练再确认）；redo = 重新选第 to 级（top = 职业现在几级，更高的几级按原选择升回）。 */
   | { kind: 'level'; key: string; classId: string; name: string; ref: EntryRef | null; from: number; to: number; redo?: { top: number } }
 
-const props = defineProps<{ view: OriginsView; page?: boolean; onPickSubclass?: (classId: string) => void; onChooseSubclass?: (classId: string, ref: EntryRef, name: string) => void; onCompare?: (classId: string) => void; onRedo?: (classId: string, level: number) => void; onLevel?: (classId: string, delta: number) => void; onRemove?: (itemId: string, name: string, type: string) => void }>()
-const emit = defineEmits<{ back: []; go: [view: OriginsView]; pickSubclass: [classId: string]; chooseSubclass: [classId: string, ref: EntryRef, name: string]; compare: [classId: string]; redo: [classId: string, level: number]; level: [classId: string, delta: number]; remove: [itemId: string, name: string, type: string] }>()
+const props = defineProps<{ view: OriginsView; page?: boolean; onPickSubclass?: (classId: string) => void; onChooseSubclass?: (classId: string, ref: EntryRef, name: string) => void; onCompare?: (classId: string) => void; onRedo?: (classId: string, level: number) => void; onLevel?: (classId: string, delta: number) => void; onRemove?: (itemId: string, name: string, type: string) => void; onChange?: (kind: 'class' | 'subclass' | 'race' | 'background', id: string, name: string) => void; onPrimary?: (classId: string) => void }>()
+const emit = defineEmits<{ back: []; go: [view: OriginsView]; pickSubclass: [classId: string]; chooseSubclass: [classId: string, ref: EntryRef, name: string]; compare: [classId: string]; redo: [classId: string, level: number]; level: [classId: string, delta: number]; remove: [itemId: string, name: string, type: string]; change: [kind: 'class' | 'subclass' | 'race' | 'background', id: string, name: string]; primary: [classId: string] }>()
 const requestPickSubclass = (classId: string): void => { if (props.onPickSubclass) props.onPickSubclass(classId); else emit('pickSubclass', classId) }
-const requestCompare = (classId: string): void => { if (props.onCompare) props.onCompare(classId); else emit('compare', classId) }
 const requestRedo = (classId: string, level: number): void => { if (props.onRedo) props.onRedo(classId, level); else emit('redo', classId, level) }
 const redoGrowth = (level: number): void => { const x = v.value; if (x.kind === 'entry' && x.itemType === 'class' && x.itemId) requestRedo(x.itemId, level) }
 const requestChooseSubclass = (classId: string, ref: EntryRef, name: string): void => { if (props.onChooseSubclass) props.onChooseSubclass(classId, ref, name); else emit('chooseSubclass', classId, ref, name) }
 const requestLevel = (classId: string, delta: number): void => { if (props.onLevel) props.onLevel(classId, delta); else emit('level', classId, delta) }
 const requestRemove = (itemId: string, name: string, type: string): void => { if (props.onRemove) props.onRemove(itemId, name, type); else emit('remove', itemId, name, type) }
+const requestChange = (kind: 'class' | 'subclass' | 'race' | 'background', id: string, name: string): void => { if (props.onChange) props.onChange(kind, id, name); else emit('change', kind, id, name) }
+const requestPrimary = (classId: string): void => { if (props.onPrimary) props.onPrimary(classId); else emit('primary', classId) }
 const moreItems = computed(() => {
   const x = v.value
   if (x.kind !== 'entry') return []
-  if (x.itemType === 'subclass' && x.parent) return [
-    { key: 'change', label: '换子职业…', disabled: person.readOnly },
-    ...(x.itemId ? [{ key: 'remove', label: '删除子职业…', danger: true, disabled: person.readOnly }] : []),
+  if (x.itemType === 'class') return [
+    { key: 'change', label: '更换该职业…', disabled: person.readOnly },
+    ...(currentClass.value && !currentClass.value.original ? [{ key: 'primary', label: '设置为主职业', disabled: person.readOnly }] : []),
+    { key: 'remove', label: '删除该职业…', danger: true, disabled: person.readOnly },
   ]
-  if (x.itemId) return [{ key: 'remove', label: x.itemType === 'class' ? '删除这个职业…' : `删除${x.itemType === 'race' ? '种族' : '背景'}…`, danger: true, disabled: person.readOnly }]
-  return []
+  const title = x.itemType === 'subclass' ? '子职业' : x.itemType === 'race' ? '种族' : '背景'
+  return [
+    { key: 'change', label: `更换该${title}…`, disabled: person.readOnly },
+    { key: 'remove', label: `删除该${title}…`, danger: true, disabled: person.readOnly },
+  ]
 })
 function onMore(key: string): void {
   const x = v.value
   if (x.kind !== 'entry') return
-  if (key === 'change' && x.parent) requestPickSubclass(x.parent.id)
+  if (key === 'change') {
+    if (x.itemType === 'subclass' && x.parent) requestPickSubclass(x.parent.id)
+    else if (x.itemId) requestChange(x.itemType, x.itemId, x.name)
+    return
+  }
+  if (key === 'primary' && x.itemId) requestPrimary(x.itemId)
   else if (key === 'remove' && x.itemId) requestRemove(x.itemId, x.name, x.itemType)
 }
 const person = usePersonStore()
@@ -65,7 +75,7 @@ type Tab = 'overview' | 'info' | 'subclass' | 'growth'
 const tab = ref<Tab>('overview')
 const tabs = computed<Array<{ key: Tab; label: string }>>(() => {
   if (v.value.kind !== 'entry') return []
-  if (v.value.itemType === 'class') return [{ key: 'overview', label: '概览' }, { key: 'info', label: '资料' }, { key: 'subclass', label: '子职业' }, { key: 'growth', label: '成长' }]
+  if (v.value.itemType === 'class') return [{ key: 'overview', label: '概览' }, { key: 'info', label: '资料' }, { key: 'growth', label: '成长' }]
   if (v.value.itemType === 'subclass') return [{ key: 'overview', label: '概览' }, { key: 'info', label: '资料' }, { key: 'growth', label: '成长' }]
   return [{ key: 'overview', label: '概览' }, { key: 'info', label: '资料' }]
 })
@@ -140,6 +150,7 @@ async function down(): Promise<void> {
       <h3 class="od-title" data-testid="origins-detail-title">
         {{ v.name }}
         <small v-if="currentClass" class="od-parent">{{ currentClass.levels }} 级{{ currentClass.spellcasting ? ` · ${abilityLabel(currentClass.spellcasting.ability)} DC ${currentClass.spellcasting.dc}` : '' }}</small>
+        <span v-if="currentClass" class="od-role" :data-original="currentClass.original || undefined">{{ currentClass.original ? '主职' : '兼职' }}</span>
         <small v-if="v.parent" class="od-parent">属于 <button type="button" class="text-link" @click="go(parentView()!)">{{ v.parent.name }} {{ v.parent.level }} 级</button></small>
       </h3>
       <div class="od-top-actions">
@@ -182,16 +193,6 @@ async function down(): Promise<void> {
       </div>
       <div v-else-if="tab === 'growth'" class="od-tabpane">
         <LevelParts v-if="v.itemId" :item-ids="[v.itemId]" :class-id="v.itemType === 'class' ? v.itemId : undefined" :source="v.name" @redo="redoGrowth" />
-      </div>
-      <div v-else class="od-tabpane od-subclass-pane">
-        <template v-if="currentClass">
-          <p v-if="currentClass.subclass" class="od-hint">当前{{ currentClass.subclassTitle }}：<strong>{{ currentClass.subclass.name }}</strong></p>
-          <p v-else-if="currentClass.needsSubclass" class="od-warn">⚠ 已经到门槛，还没有选{{ currentClass.subclassTitle }}。</p>
-          <p v-else class="od-hint">到 {{ currentClass.subclassLevel ?? '职业门槛' }} 级后可选{{ currentClass.subclassTitle }}。</p>
-          <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="person.readOnly" data-testid="origins-pick-subclass" @click="requestPickSubclass(currentClass.id)">{{ currentClass.subclass ? '换子职业…' : `选择${currentClass.subclassTitle}` }}</button>
-          <button class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly || !v.ref" data-testid="origins-compare-subclasses" @click="requestCompare(currentClass.id)">比较子职业…</button>
-        </template>
-        <p v-else class="od-hint">先在左边选一个职业。</p>
       </div>
     </template>
     <template v-else-if="v.to > v.from && v.ref">

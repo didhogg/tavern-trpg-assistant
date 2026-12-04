@@ -15,7 +15,7 @@ import { classBuilds, originId, orphanedSubclasses, type ClassBuild } from './vi
 
 /** 左列只发身份/操作事件：不直接开删除弹窗，也不直接开资料库页；由 OriginsDialog 统一接。 */
 export type BuildAction = {
-  action: 'view' | 'edit' | 'lib' | 'remove' | 'original' | 'change-subclass' | 'choose-subclass' | 'change-origin' | 'add-class' | 'add-race' | 'add-background' | 'multiclass'
+  action: 'view' | 'edit' | 'lib' | 'remove' | 'original' | 'change-class' | 'primary-class' | 'change-subclass' | 'choose-subclass' | 'change-origin' | 'add-class' | 'add-race' | 'add-background' | 'multiclass'
   kind?: 'class' | 'subclass' | 'race' | 'background' | 'orphan'
   id?: string
   name?: string
@@ -75,41 +75,29 @@ function multiclass(): void {
   emit('action', { action: 'multiclass' })
 }
 const total = computed(() => cls.value.reduce((n, c) => n + c.levels, 0))
-/** 编辑分两种（驾驶员 11-25 评测：分清改的是哪里）：改这张人物卡上的这一件 / 到库里打开原条目。 */
-const editItems = (ref: unknown) => [
-  { key: 'edit', label: '改这张人物卡上的', disabled: ro.value },
-  { key: 'lib', label: '到库里编辑原条目', disabled: !ref },
-]
 const classMenu = (c: ClassBuild) => [
-  { key: 'view', label: '看资料', disabled: !c.ref },
-  ...editItems(c.ref),
-  ...(!c.original && cls.value.length > 1 ? [{ key: 'original', label: '设为原始职业', disabled: ro.value }] : []),
-  { key: 'remove', label: `删除这个职业（退回 ${c.levels} 级）`, danger: true, disabled: ro.value },
+  { key: 'change', label: '更换该职业…', disabled: ro.value },
+  ...(!c.original && cls.value.length > 1 ? [{ key: 'primary', label: '设置为主职业', disabled: ro.value }] : []),
+  { key: 'remove', label: '删除该职业…', danger: true, disabled: ro.value },
 ]
 function onClass(c: ClassBuild, key: string): void {
-  if (key === 'view' || key === 'lib') { view(c.ref, c.name); return }
-  emit('action', { action: key as BuildAction['action'], kind: 'class', id: c.id, name: c.name, type: 'class' })
+  emit('action', { action: key === 'change' ? 'change-class' : key === 'primary' ? 'primary-class' : key as BuildAction['action'], kind: 'class', id: c.id, name: c.name, type: 'class' })
 }
 function onSub(c: ClassBuild, key: string): void {
   if (!c.subclass) return
-  if (key === 'view' || key === 'lib') { view(c.subclass.ref, c.subclass.name); return }
-  emit('action', { action: key as BuildAction['action'], kind: 'subclass', id: c.subclass.id, name: c.subclass.name, type: 'subclass', classId: c.id })
+  emit('action', { action: key === 'change' ? 'change-subclass' : key as BuildAction['action'], kind: 'subclass', id: c.subclass.id, name: c.subclass.name, type: 'subclass', classId: c.id })
 }
 type Origin = (typeof origins.value)[number]
 const originMenu = (o: Origin) => [
-  { key: 'view', label: '看资料', disabled: !o.row?.ref },
-  ...editItems(o.row?.ref).map((x) => (x.key === 'edit' ? { ...x, disabled: x.disabled || !o.id } : x)),
-  { key: 'change', label: `换${o.label}…`, disabled: ro.value },
-  { key: 'remove', label: `删除${o.label}`, danger: true, disabled: ro.value || !o.id },
+  { key: 'change', label: `更换该${o.label}…`, disabled: ro.value || !o.id },
+  { key: 'remove', label: `删除该${o.label}`, danger: true, disabled: ro.value || !o.id },
 ]
 function onOrigin(o: Origin, key: string): void {
-  if (key === 'view' || key === 'lib') { view(o.row?.ref, o.row?.name ?? ''); return }
   if (!o.id) return
   emit('action', { action: key === 'change' ? 'change-origin' : key as BuildAction['action'], kind: o.key as 'race' | 'background', id: o.id, name: `${o.label}${o.row?.name ?? ''}`, type: o.key })
 }
 function onOrphan(o: { id: string; name: string; ref?: unknown }, key: string): void {
-  if (key === 'view' || key === 'lib') { view(o.ref, o.name); return }
-  emit('action', { action: key as BuildAction['action'], kind: 'orphan', id: o.id, name: o.name, type: 'subclass' })
+  emit('action', { action: key === 'change' ? 'change-subclass' : key as BuildAction['action'], kind: 'orphan', id: o.id, name: o.name, type: 'subclass' })
 }
 </script>
 
@@ -129,6 +117,7 @@ function onOrphan(o: { id: string; name: string; ref?: unknown }, key: string): 
         <span class="ps-build-label">{{ i ? '' : '职业' }}</span>
         <span class="ps-build-main">
           <span class="ps-build-name">
+            <span class="ps-build-role" :data-original="c.original || undefined">{{ c.original ? '主职' : '兼职' }}</span>
             <img v-if="c.img" :src="c.img" :alt="c.name" class="ps-build-img" @error="hideImg" />
             <Term v-if="c.ref" :label="`查看${c.name}`" @open="view(c.ref, c.name)">{{ c.name }}</Term><b v-else>{{ c.name }}</b>
             <Icon v-if="c.original" name="crown" :size="13" class="ps-build-crown" title="原始职业" />
@@ -147,7 +136,7 @@ function onOrphan(o: { id: string; name: string; ref?: unknown }, key: string): 
           <small v-if="c.subclass.source" class="ps-build-note">{{ c.subclass.source }}</small>
           <small v-if="subCast(c)" class="ps-build-note ps-build-cast">{{ subCast(c) }}</small>
         </span>
-        <span v-if="props.showActions" @click.stop><MoreMenu :label="c.subclass.name" :items="[{ key: 'view', label: '看资料', disabled: !c.subclass.ref }, ...editItems(c.subclass.ref), { key: 'change', label: '换子职业…', disabled: ro }, { key: 'remove', label: '删除子职业', danger: true, disabled: ro }]" @select="onSub(c, $event)" /></span>
+        <span v-if="props.showActions" @click.stop><MoreMenu :label="c.subclass.name" :items="[{ key: 'change', label: '更换该子职业…', disabled: ro }, { key: 'remove', label: '删除该子职业…', danger: true, disabled: ro }]" @select="onSub(c, $event)" /></span>
       </div>
       <div v-else-if="c.needsSubclass || c.subclassLevel" class="ps-build-row ps-build-sub" data-testid="ps-build-needs-sub">
         <span class="ps-build-label" />
@@ -174,7 +163,7 @@ function onOrphan(o: { id: string; name: string; ref?: unknown }, key: string): 
         <img v-if="o.img" :src="o.img" :alt="o.name" class="ps-build-img" @error="hideImg" />
         <span>{{ o.name }}</span><small class="ps-build-note">对不上任何职业</small>
       </span>
-      <span v-if="props.showActions" @click.stop><MoreMenu :label="o.name" :items="[{ key: 'view', label: '看资料', disabled: !o.ref }, ...editItems(o.ref), { key: 'remove', label: '删除子职业', danger: true, disabled: ro }]" @select="onOrphan(o, $event)" /></span>
+      <span v-if="props.showActions" @click.stop><MoreMenu :label="o.name" :items="[{ key: 'change', label: '更换该子职业…', disabled: ro }, { key: 'remove', label: '删除该子职业…', danger: true, disabled: ro }]" @select="onOrphan(o, $event)" /></span>
     </div>
     <div v-for="o in origins" :key="o.key" class="ps-build-row" :data-testid="`ps-build-${o.key}`" :data-picked="selected === o.key || undefined" @click="o.row && emit('pick', o.key)">
       <span class="ps-build-label">{{ o.label }}</span>

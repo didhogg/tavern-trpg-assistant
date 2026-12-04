@@ -132,7 +132,7 @@ try {
   check('属性页：职业详情再升一级（4）', (await lv()) === 4)
   await page.getByTestId('ps-origins-edit').click(); await page.getByTestId('origins-dialog').waitFor(); await settle(page, 300)
   await page.getByTestId('origins-dialog').getByTestId('ps-build-race').getByRole('button', { name: /更多操作/ }).click(); await settle(page, 300)
-  await page.getByRole('menuitem', { name: /换种族/ }).click(); await page.getByTestId('item-pick').waitFor()
+  await page.getByRole('menuitem', { name: /更换该种族/ }).click(); await page.getByTestId('item-pick').waitFor()
   await page.getByTestId('ip-search').fill('矮人'); await settle(page, 800); await page.getByTestId('ip-row').first().click(); await settle(page, 600); await page.getByTestId('ip-add').click()
   await page.getByTestId('import-ask').waitFor(); await answerImport(page); await settle(page, 1500)
   const traits = await attr.locator('.ps-traits').innerText()

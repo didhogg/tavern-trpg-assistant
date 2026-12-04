@@ -100,6 +100,8 @@ try {
   await dlg().getByTestId('ps-build-subclass').first().click(); await dlg().getByTestId('origins-overview-facts').waitFor(); await settle(page, 400); await shot('04b-subclass-overview')
   const subFacts = await dlg().getByTestId('origins-overview-facts').innerText()
   check('① 子职业概览只显示所属职业 / 所属等级 / 自身施法', /所属职业/.test(subFacts) && /所属等级/.test(subFacts) && !/来源/.test(subFacts) && !/已获得/.test(subFacts) && !/施法/.test(subFacts), subFacts.replace(/\s+/g, ' '))
+  check('① 职业详情不再有子职业 tab', (await dlg().getByTestId('origins-tab-subclass').count()) === 0)
+  check('① 职业行标出主职 / 兼职', /主职/.test(await dlg().getByTestId('ps-build').innerText()))
   await dlg().getByTestId('ps-build-class').first().click(); await settle(page, 300)
   const moonFeats = await S(`s.items.filter((i) => i.type === 'feat' && /wild shape|combat wild|circle forms|战斗野性|结社形态/i.test(i.name + ' ' + (i.flags?.plutonium?.hash ?? ''))).length`)
   check('① 月亮结社 2 级特性进了人物', moonFeats >= 1, String(moonFeats))
@@ -121,10 +123,11 @@ try {
   check('③ 兼职战士 1 级、德鲁伊仍 3 级、没问等级', (await classes()) === 'druid:3,fighter:1' && !titles.some((t) => /等级/.test(t) && /职业/.test(t)), `${await classes()} ${titles.join(' / ')}`)
   await openOrigins()
   check('③ 人物总等级 4', /总等级 4/.test(await dlg().getByTestId('ps-build-total').innerText()))
+  check('③ 两个职业分别标出主职 / 兼职', /主职/.test(await dlg().getByTestId('ps-build').innerText()) && /兼职/.test(await dlg().getByTestId('ps-build').innerText()))
   await shot('07-two-classes')
-  // 删除预览：不确认，只看一眼（B3）；职业行 ⋯ → 删除这个职业…
+  // 删除预览：不确认，只看一眼（B3）；职业行 ⋯ → 删除该职业…
   await dlg().getByTestId('ps-build-class').first().locator('.trpg-more').click()
-  await page.getByRole('menuitem', { name: /删除这个职业/ }).click()
+  await page.getByRole('menuitem', { name: /删除该职业/ }).click()
   await page.getByTestId('remove-confirm').waitFor({ timeout: 30000 }); await settle(page, 500); await shot('07b-remove-preview')
   check('③ 删除职业先出预览（有会收回的条目）', /会收回/.test(await page.getByTestId('remove-confirm').innerText()))
   await page.getByRole('button', { name: '取消', exact: true }).click(); await settle(page, 300)
@@ -153,7 +156,7 @@ try {
   await openOrigins(); await shot('11-land-built')
 
   // ④b 职业资料 → 子职业比较：勾另一个结社，点「选这个子职业」直接换；确认页先列旧结社会去掉什么
-  await dlg().getByTestId('origins-tab-subclass').click(); await dlg().getByTestId('origins-compare-subclasses').click(); await dlg().getByTestId('origins-subclasses').waitFor()
+  await dlg().getByTestId('ps-build-subclass').first().locator('.trpg-more').click(); await page.getByRole('menuitem', { name: /更换该子职业/ }).click(); await dlg().getByTestId('origins-subclasses').waitFor()
   await dlg().getByTestId('origins-subclasses').locator('.osc-pick').first().waitFor(); await shot('11a-subclass-compare')
   await dlg().getByTestId('origins-subclasses').locator('.osc-pick').filter({ hasText: '月亮结社' }).locator('input').check()
   await dlg().locator('[data-testid^="origins-choose-subclass-"]:not([disabled])').first().click()
@@ -202,7 +205,7 @@ try {
   const itemsBeforeDelete = await S('s.items.length')
   await openOrigins()
   await dlg().getByTestId('ps-build-class').first().locator('.trpg-more').click()
-  await page.getByRole('menuitem', { name: /删除这个职业/ }).click()
+  await page.getByRole('menuitem', { name: /删除该职业/ }).click()
   await page.getByTestId('remove-confirm').waitFor({ timeout: 30000 }); await settle(page, 600)
   await page.getByTestId('remove-confirm-ok').click()
   for (let i = 0; i < 30 && (await classes()) !== ''; i++) await page.waitForTimeout(300)

@@ -294,3 +294,5 @@
 .od-title .trpg-btn { margin-left: var(--sp-2); vertical-align: middle; }
 .tr-effect { justify-content: space-between; }
 .tr-quiet { color: var(--text2); font-size: var(--fs-xs); flex: 1 1 auto; }
+.ps-build-role, .od-role { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-xs); color: var(--text2); font-size: var(--fs-xs); font-weight: var(--fw-regular); line-height: 1; }
+.ps-build-role[data-original='true'], .od-role[data-original='true'] { border-color: var(--accent); color: var(--accent-text); }
