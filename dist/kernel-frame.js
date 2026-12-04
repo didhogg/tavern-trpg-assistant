@@ -3536,7 +3536,7 @@ function da(e, t, n, r) {
 			level: Number(n ? a?.system?.levels ?? 0 : t.system?.levels ?? 0),
 			...t.img ? { img: String(t.img) } : {},
 			...c(t.id) ? { ref: c(t.id) } : {},
-			...n ? {} : {
+			...n ? { spellcasting: ua(t) } : {
 				original: String(e.system?.details?.originalClass ?? "") === String(t.id),
 				levelsMenu: sa(i[t.id]),
 				subclassTitle: o?.subclassTitle ? fa(o.subclassTitle) : null,

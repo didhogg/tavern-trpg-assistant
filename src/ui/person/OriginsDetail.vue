@@ -19,7 +19,7 @@ import OriginsDetailSelf from './OriginsDetail.vue'
 import { openFields } from './edit-open'
 
 export type OriginsView =
-  | { kind: 'entry'; key: string; itemId: string | null; itemType: 'class' | 'subclass' | 'race' | 'background'; name: string; ref: EntryRef | null; parent?: { id: string; name: string; level: number; ref: EntryRef | null } }
+  | { kind: 'entry'; key: string; itemId: string | null; itemType: 'class' | 'subclass' | 'race' | 'background'; name: string; ref: EntryRef | null; parent?: { id: string; name: string; level: number; ref: EntryRef | null }; spellcasting?: { ability: string; dc: number } | null }
   /** 子职业比较：独立页，只读；选一个仍回到换子职业预览。 */
   | { kind: 'compare'; key: string; classId: string; name: string; ref: EntryRef | null; subclassTitle: string; current: { id: string; name: string } | null }
   /** 选子职业：同一个右栏壳里的子职业列表；选中后进入作者导入。 */
@@ -161,15 +161,17 @@ async function down(): Promise<void> {
             <template v-if="currentClass.original"><dt>身份</dt><dd>原始职业</dd></template>
             <template v-if="currentClass.subclass"><dt>当前{{ currentClass.subclassTitle }}</dt><dd>{{ currentClass.subclass.name }}</dd></template>
           </template>
-          <template v-else-if="v.parent">
-            <dt>所属职业</dt><dd>{{ v.parent.name }} {{ v.parent.level }} 级</dd>
+          <template v-else-if="v.itemType === 'subclass'">
+            <dt>所属职业</dt><dd>{{ v.parent?.name ?? '未归属职业' }}</dd>
+            <dt>所属等级</dt><dd>{{ v.parent?.level ?? 0 }} 级</dd>
+            <template v-if="v.spellcasting"><dt>施法</dt><dd>{{ abilityLabel(v.spellcasting.ability) }} DC {{ v.spellcasting.dc }}</dd></template>
           </template>
         </dl>
         <template v-if="v.itemType === 'race' || v.itemType === 'background'">
           <h4 class="od-sub">它带来的</h4>
           <LevelParts v-if="v.itemId" :item-ids="[v.itemId]" :source="v.name" include-zero level-label="来源" />
         </template>
-        <p v-else class="od-hint">逐级实际选择和成长在“成长”里看；这里不重复铺一遍。</p>
+        <p v-else-if="v.itemType === 'class'" class="od-hint">逐级实际选择和成长在“成长”里看；这里不重复铺一遍。</p>
       </div>
       <div v-else-if="tab === 'info'" class="od-tabpane">
         <component :is="CardPane" v-if="v.ref && lib.campaignLib" :key="v.key" :entry-ref="v.ref" :page-key="`origins:${v.key}`" body-only />

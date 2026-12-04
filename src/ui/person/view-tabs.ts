@@ -36,7 +36,7 @@ export const characteristics = (s: PersonSheet): Array<{ path: string; label: st
 export interface ClassBuild {
   id: string; name: string; source: string; levels: number; ref?: unknown; img?: string
   levelsMenu: Array<{ delta: number; disabled: boolean }>
-  subclass: { id: string; name: string; source: string; img?: string; ref?: unknown } | null
+  subclass: { id: string; name: string; source: string; img?: string; ref?: unknown; spellcasting?: { ability: string; dc: number } | null } | null
   needsSubclass: boolean
   subclassLevel: number | null
   subclassTitle: string
@@ -71,7 +71,7 @@ export function classBuilds(s: PersonSheet): ClassBuild[] {
       return {
         id: r.itemId, name: r.name, source: r.source, levels: r.level, ref: categoryRef(r.itemId) ?? r.ref, img: r.img,
         levelsMenu: r.levelsMenu ?? [],
-        subclass: sub ? { id: sub.itemId, name: sub.name, source: sub.source, img: sub.img, ref: categoryRef(sub.itemId) ?? sub.ref } : null,
+        subclass: sub ? { id: sub.itemId, name: sub.name, source: sub.source, img: sub.img, ref: categoryRef(sub.itemId) ?? sub.ref, spellcasting: sub.spellcasting ?? null } : null,
         needsSubclass: !!r.needsSubclass,
         subclassLevel: r.subclassLevel ?? null,
         subclassTitle: r.subclassTitle ?? '子职业',
@@ -102,6 +102,7 @@ export function classBuilds(s: PersonSheet): ClassBuild[] {
         id: String(sub.id), name: String(subShown?.name ?? shownItemName(s, String(sub.id)) ?? sub.name ?? ''),
         source: String(sub.flags?.plutonium?.source ?? sub.system?.source?.book ?? ''), img: sub.img ?? undefined,
         ref: subShown?.ref ?? shownItemRef(s, String(sub.id)),
+        spellcasting: sub.system?.spellcasting?.ability ? { ability: String(sub.system.spellcasting.ability), dc: Number(sub.system.spellcasting.save ?? sub.system.spellcasting.dc ?? 0) } : null,
       } : null,
       needsSubclass: !!ic[c.id]?.needsSubclass || !!parts(s).features?.classes?.find?.((x: any) => x.id === c.id)?.needsSubclass,
       subclassLevel: ic[c.id]?.subclassLevel !== undefined && ic[c.id]?.subclassLevel !== null ? Number(ic[c.id].subclassLevel) : null,

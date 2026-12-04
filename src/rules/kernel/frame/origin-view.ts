@@ -78,7 +78,7 @@ export function originIndex(a: any, classContext: Record<string, any> | undefine
         spellcasting: spellcastingOf(item),
         hitDice: hitDiceOf(item),
         multiclass: multiclassOf(item),
-      } : {}),
+      } : { spellcasting: spellcastingOf(item) }),
     }
     rows.push(row)
   }

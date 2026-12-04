@@ -68664,7 +68664,8 @@ function W8(e) {
 					name: r.name,
 					source: r.source,
 					img: r.img,
-					ref: n(r.itemId) ?? r.ref
+					ref: n(r.itemId) ?? r.ref,
+					spellcasting: r.spellcasting ?? null
 				} : null,
 				needsSubclass: !!e.needsSubclass,
 				subclassLevel: e.subclassLevel ?? null,
@@ -68695,7 +68696,11 @@ function W8(e) {
 				name: String(c?.name ?? H8(e, String(s.id)) ?? s.name ?? ""),
 				source: String(s.flags?.plutonium?.source ?? s.system?.source?.book ?? ""),
 				img: s.img ?? void 0,
-				ref: c?.ref ?? U8(e, String(s.id))
+				ref: c?.ref ?? U8(e, String(s.id)),
+				spellcasting: s.system?.spellcasting?.ability ? {
+					ability: String(s.system.spellcasting.ability),
+					dc: Number(s.system.spellcasting.save ?? s.system.spellcasting.dc ?? 0)
+				} : null
 			} : null,
 			needsSubclass: !!n[t.id]?.needsSubclass || !!R8(e).features?.classes?.find?.((e) => e.id === t.id)?.needsSubclass,
 			subclassLevel: n[t.id]?.subclassLevel !== void 0 && n[t.id]?.subclassLevel !== null ? Number(n[t.id].subclassLevel) : null,
@@ -70691,13 +70696,19 @@ var Uwe = { class: "pf-body" }, Wwe = { class: "pf-fields" }, Gwe = { class: "pf
 				w.value.hitDice?.denomination ? (H(), U(V, { key: 1 }, [t[12] ||= G("dt", null, "生命骰", -1), G("dd", null, N(w.value.hitDice.spent) + "/" + N(w.value.hitDice.max) + " " + N(w.value.hitDice.denomination), 1)], 64)) : J("", !0),
 				w.value.original ? (H(), U(V, { key: 2 }, [t[13] ||= G("dt", null, "身份", -1), t[14] ||= G("dd", null, "原始职业", -1)], 64)) : J("", !0),
 				w.value.subclass ? (H(), U(V, { key: 3 }, [G("dt", null, "当前" + N(w.value.subclassTitle), 1), G("dd", null, N(w.value.subclass.name), 1)], 64)) : J("", !0)
-			], 64)) : _.value.parent ? (H(), U(V, { key: 1 }, [t[16] ||= G("dt", null, "所属职业", -1), G("dd", null, N(_.value.parent.name) + " " + N(_.value.parent.level) + " 级", 1)], 64)) : J("", !0)]), _.value.itemType === "race" || _.value.itemType === "background" ? (H(), U(V, { key: 0 }, [t[17] ||= G("h4", { class: "od-sub" }, "它带来的", -1), _.value.itemId ? (H(), W(Z8, {
+			], 64)) : _.value.itemType === "subclass" ? (H(), U(V, { key: 1 }, [
+				t[17] ||= G("dt", null, "所属职业", -1),
+				G("dd", null, N(_.value.parent?.name ?? "未归属职业"), 1),
+				t[18] ||= G("dt", null, "所属等级", -1),
+				G("dd", null, N(_.value.parent?.level ?? 0) + " 级", 1),
+				_.value.spellcasting ? (H(), U(V, { key: 0 }, [t[16] ||= G("dt", null, "施法", -1), G("dd", null, N(T(_.value.spellcasting.ability)) + " DC " + N(_.value.spellcasting.dc), 1)], 64)) : J("", !0)
+			], 64)) : J("", !0)]), _.value.itemType === "race" || _.value.itemType === "background" ? (H(), U(V, { key: 0 }, [t[19] ||= G("h4", { class: "od-sub" }, "它带来的", -1), _.value.itemId ? (H(), W(Z8, {
 				key: 0,
 				"item-ids": [_.value.itemId],
 				source: _.value.name,
 				"include-zero": "",
 				"level-label": "来源"
-			}, null, 8, ["item-ids", "source"])) : J("", !0)], 64)) : (H(), U("p", KEe, "逐级实际选择和成长在“成长”里看；这里不重复铺一遍。"))])) : v.value === "info" ? (H(), U("div", qEe, [_.value.ref && I(h).campaignLib ? (H(), W(So(I(g)), {
+			}, null, 8, ["item-ids", "source"])) : J("", !0)], 64)) : _.value.itemType === "class" ? (H(), U("p", KEe, "逐级实际选择和成长在“成长”里看；这里不重复铺一遍。")) : J("", !0)])) : v.value === "info" ? (H(), U("div", qEe, [_.value.ref && I(h).campaignLib ? (H(), W(So(I(g)), {
 				key: _.value.key,
 				"entry-ref": _.value.ref,
 				"page-key": `origins:${_.value.key}`,

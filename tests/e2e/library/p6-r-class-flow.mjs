@@ -97,6 +97,10 @@ try {
   await openOrigins(); await shot('04-druid-built')
   check('① 子职业紧贴在德鲁伊下面', (await dlg().locator('[data-testid=ps-build-class] + [data-testid=ps-build-subclass]').count()) === 1)
   check('① 显示人物总等级', /总等级 2/.test(await dlg().getByTestId('ps-build-total').innerText()))
+  await dlg().getByTestId('ps-build-subclass').first().click(); await dlg().getByTestId('origins-overview-facts').waitFor(); await settle(page, 400); await shot('04b-subclass-overview')
+  const subFacts = await dlg().getByTestId('origins-overview-facts').innerText()
+  check('① 子职业概览只显示所属职业 / 所属等级 / 自身施法', /所属职业/.test(subFacts) && /所属等级/.test(subFacts) && !/来源/.test(subFacts) && !/已获得/.test(subFacts) && !/施法/.test(subFacts), subFacts.replace(/\s+/g, ' '))
+  await dlg().getByTestId('ps-build-class').first().click(); await settle(page, 300)
   const moonFeats = await S(`s.items.filter((i) => i.type === 'feat' && /wild shape|combat wild|circle forms|战斗野性|结社形态/i.test(i.name + ' ' + (i.flags?.plutonium?.hash ?? ''))).length`)
   check('① 月亮结社 2 级特性进了人物', moonFeats >= 1, String(moonFeats))
 
