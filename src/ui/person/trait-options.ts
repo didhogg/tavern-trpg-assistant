@@ -29,7 +29,7 @@ function firstList(s: Shape | undefined, depth = 0): Shape | undefined {
   return undefined
 }
 
-export function useTraitOptions() {
+export function useTraitOptions(opts: { subtypes?: boolean } = {}) {
   const app = useAppStore()
   const campaign = useCampaignStore()
   const options = shallowRef<TraitOptions | null>(null)
@@ -45,7 +45,7 @@ export function useTraitOptions() {
         raceProp ? svc.library.custom.fields(library.codeSet, raceProp) : null,
         monsterProp ? svc.library.custom.fields(library.codeSet, monsterProp) : null,
         senseProp ? svc.library.scoped.query(library, senseProp) : [],
-        raceProp ? svc.library.scoped.query(library, raceProp) : [],
+        opts.subtypes && raceProp ? svc.library.scoped.query(library, raceProp) : [],
       ])
       const field = (name: string) => race?.fields.find((f) => f.name === name)?.shape as Shape | undefined
       // 速度：种族格式里「速度」那一组的「从哪几种里选」= 作者列的速度种类

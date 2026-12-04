@@ -68939,17 +68939,16 @@ var W8 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, ICe = 
 	setup(e, { emit: t }) {
 		let n = e, r = t, i = p8(), a = uA(), o = /* @__PURE__ */ F([]), s = /* @__PURE__ */ F([]), c = /* @__PURE__ */ Nr(null), l = /* @__PURE__ */ Nr(null), u = /* @__PURE__ */ F(!1), d = /* @__PURE__ */ F(!1), f = !1, p = /* @__PURE__ */ Nr(n.redoLevel ? { redo: n.redoLevel } : null), m = /* @__PURE__ */ F([]), h = /* @__PURE__ */ Nr(null), g = Y(() => m.value.filter((e) => !e.fixed).at(-1) ?? null);
 		function _(e, t) {
-			p.value = e, m.value = t, w();
+			p.value = e, m.value = t, T();
 		}
 		let v = /* @__PURE__ */ Nr(null), y = /* @__PURE__ */ F(!1), b = /* @__PURE__ */ F(null), x = Y(() => {
 			let e = v.value;
 			if (!e) return [];
 			let t = /* @__PURE__ */ new Set();
 			return [...e.removed, ...e.removedGrants].filter((e) => !t.has(e.id) && (t.add(e.id), !0));
-		});
-		async function S() {
-			if (n.replace) {
-				y.value = !0, b.value = null;
+		}), S = null;
+		function C() {
+			return n.replace ? S || (y.value = !0, b.value = null, S = (async () => {
 				try {
 					v.value = await i.removePreview(n.replace.id), v.value || (b.value = "没算出旧条目会收回什么；确认后仍由作者导入收尾，可以撤销。");
 				} catch (e) {
@@ -68957,20 +68956,21 @@ var W8 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, ICe = 
 				} finally {
 					y.value = !1;
 				}
-			}
+			})(), S) : Promise.resolve();
 		}
-		async function C(e) {
+		async function w(e) {
 			u.value || (f &&= (await i.importCancel(), !1), s.value = [], o.value = [], c.value = null, h.value = {
 				stage: e.stage,
 				target: Math.max(1, ...p.value?.levels ?? [1])
 			}, p.value = null);
 		}
-		async function w() {
+		async function T() {
 			u.value = !0;
 			let e = setTimeout(() => {
 				d.value = !0;
 			}, 400);
 			try {
+				n.replace && await C();
 				let e = await i.importStep(n.entryRef, o.value, n.replace?.id, p.value ?? {});
 				c.value = e ?? {
 					status: "error",
@@ -68980,27 +68980,27 @@ var W8 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, ICe = 
 			} finally {
 				clearTimeout(e), u.value = !1, d.value = !1;
 			}
-			c.value?.status === "ready" && !s.value.length && !m.value.length && await k();
+			c.value?.status !== "ready" || s.value.length || m.value.length || n.replace || await A();
 		}
 		lo(() => {
-			n.replace && S(), n.redoLevel && w();
+			n.replace && C(), n.redoLevel && T();
 		});
-		let T = Y(() => c.value?.status === "question" ? c.value.question : null);
-		function E(e = l.value) {
-			e && T.value && !u.value && (s.value = [...s.value, {
-				question: T.value,
+		let E = Y(() => c.value?.status === "question" ? c.value.question : null);
+		function D(e = l.value) {
+			e && E.value && !u.value && (s.value = [...s.value, {
+				question: E.value,
 				answer: e
-			}], o.value = [...o.value, e], w());
+			}], o.value = [...o.value, e], T());
 		}
-		async function D(e) {
-			u.value || (f &&= (await i.importCancel(), !1), s.value = s.value.slice(0, e), o.value = o.value.slice(0, e), await w());
-		}
-		async function O() {
-			if (s.value.length) return D(s.value.length - 1);
-			if (g.value) return C(g.value);
-			f &&= (await i.importCancel(), !1), n.closeOnBack ? a.done() : r("back");
+		async function O(e) {
+			u.value || (f &&= (await i.importCancel(), !1), s.value = s.value.slice(0, e), o.value = o.value.slice(0, e), await T());
 		}
 		async function k() {
+			if (s.value.length) return O(s.value.length - 1);
+			if (g.value) return w(g.value);
+			f &&= (await i.importCancel(), !1), n.closeOnBack ? a.done() : r("back");
+		}
+		async function A() {
 			if (!(c.value?.status !== "ready" || u.value) && (!n.replace || !y.value && (v.value || b.value))) {
 				u.value = !0;
 				try {
@@ -69013,7 +69013,7 @@ var W8 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, ICe = 
 		po(() => {
 			f && i.importCancel();
 		});
-		function A(e, t) {
+		function ee(e, t) {
 			if (t.skip) return "跳过";
 			if (t.default) return "按默认";
 			let n = e.form;
@@ -69026,7 +69026,7 @@ var W8 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, ICe = 
 				case "choose": return (t.picks ?? []).flatMap((e, r) => e.map((e) => String(n.sets[t.set ?? 0]?.groups[r]?.options[e]?.label ?? ""))).join("、");
 				case "texts": return [...(t.picks ?? []).flatMap((e, t) => e.map((e) => String(n.groups[t]?.options[e]?.label ?? ""))), ...(t.texts ?? []).flat()].map((e) => e.length > 12 ? `${e.slice(0, 12)}…` : e).join("；");
 				case "equipment": return t.gold == null ? `方案 ${(t.choice ?? []).map((e) => String.fromCharCode(97 + e)).join(" ")}` : `起始金币 ${t.gold}`;
-				case "parts": return n.parts.map((e, n) => A({
+				case "parts": return n.parts.map((e, n) => ee({
 					...e,
 					index: n
 				}, t.parts?.[n] ?? {})).filter(Boolean).join("；");
@@ -69034,7 +69034,7 @@ var W8 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, ICe = 
 				default: return "";
 			}
 		}
-		let ee = Y(() => {
+		let te = Y(() => {
 			if (c.value?.status !== "ready") return [];
 			let e = /* @__PURE__ */ new Map();
 			for (let t of c.value.added) e.set(t.typeLabel, [...e.get(t.typeLabel) ?? [], t.name]);
@@ -69042,8 +69042,8 @@ var W8 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, ICe = 
 				label: e,
 				names: t
 			}));
-		}), te = Y(() => {
-			let e = T.value?.form.type;
+		}), j = Y(() => {
+			let e = E.value?.form.type;
 			return e === "equipment" ? F8 : e === "asi" ? P8 : e === "parts" ? jCe : I8;
 		});
 		return (t, n) => p.value ? (H(), U("div", {
@@ -69058,7 +69058,7 @@ var W8 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, ICe = 
 					type: "button",
 					disabled: u.value,
 					"data-testid": "ask-back",
-					onClick: O
+					onClick: k
 				}, [K(Q, {
 					name: "caret-left",
 					size: 14
@@ -69073,24 +69073,24 @@ var W8 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, ICe = 
 				type: "button",
 				disabled: u.value || e.fixed,
 				title: "回到这一步重选",
-				onClick: (t) => C(e)
+				onClick: (t) => w(e)
 			}, [G("span", null, P(e.title), 1), G("b", null, P(e.said), 1)], 8, ewe)]))), 128)), (H(!0), U(V, null, B(s.value, (e, t) => (H(), U("li", { key: t }, [G("button", {
 				type: "button",
 				disabled: u.value,
 				title: "回到这一题重答",
-				onClick: (e) => D(t)
-			}, [G("span", null, P(e.question.title), 1), G("b", null, P(A(e.question, e.answer)), 1)], 8, twe)]))), 128))])) : J("", !0),
-			G("div", nwe, [c.value ? T.value ? (H(), U(V, { key: 1 }, [
-				G("h3", iwe, P(T.value.title ?? "请选择"), 1),
-				T.value.note ? (H(), U("p", awe, P(T.value.note), 1)) : J("", !0),
-				(H(), W(So(te.value), {
+				onClick: (e) => O(t)
+			}, [G("span", null, P(e.question.title), 1), G("b", null, P(ee(e.question, e.answer)), 1)], 8, twe)]))), 128))])) : J("", !0),
+			G("div", nwe, [c.value ? E.value ? (H(), U(V, { key: 1 }, [
+				G("h3", iwe, P(E.value.title ?? "请选择"), 1),
+				E.value.note ? (H(), U("p", awe, P(E.value.note), 1)) : J("", !0),
+				(H(), W(So(j.value), {
 					key: o.value.length,
-					question: T.value,
+					question: E.value,
 					busy: u.value,
 					level: e.level,
-					"data-testid": T.value.form.type === "parts" ? "ask-parts" : void 0,
+					"data-testid": E.value.form.type === "parts" ? "ask-parts" : void 0,
 					onAnswer: n[0] ||= (e) => l.value = e,
-					onSubmit: n[1] ||= (e) => E(e)
+					onSubmit: n[1] ||= (e) => D(e)
 				}, null, 40, [
 					"question",
 					"busy",
@@ -69105,40 +69105,40 @@ var W8 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, ICe = 
 					v.value ? (H(), U("p", mwe, "生命上限 " + P(v.value.hp.from) + " → " + P(v.value.hp.to) + "，总等级 " + P(v.value.level.from) + " → " + P(v.value.level.to) + "。", 1)) : J("", !0)
 				])) : J("", !0),
 				G("h3", hwe, P(e.replace ? `换成${e.name}后会加上` : `加上${e.name}会带来`), 1),
-				G("dl", gwe, [(H(!0), U(V, null, B(c.value.facts, (e) => (H(), U(V, { key: e.title }, [G("dt", null, P(e.title), 1), G("dd", null, P(e.text), 1)], 64))), 128)), (H(!0), U(V, null, B(ee.value, (e) => (H(), U(V, { key: e.label }, [G("dt", null, P(e.label), 1), G("dd", null, P(e.names.join("、")), 1)], 64))), 128))])
+				G("dl", gwe, [(H(!0), U(V, null, B(c.value.facts, (e) => (H(), U(V, { key: e.title }, [G("dt", null, P(e.title), 1), G("dd", null, P(e.text), 1)], 64))), 128)), (H(!0), U(V, null, B(te.value, (e) => (H(), U(V, { key: e.label }, [G("dt", null, P(e.label), 1), G("dd", null, P(e.names.join("、")), 1)], 64))), 128))])
 			])) : (H(), U("p", _we, [K(Q, {
 				name: "warning",
 				size: 16
-			}), q(P(c.value.status === "error" ? c.value.error : "") + P(c.value.status === "error" && /作者导入失败/.test(c.value.error) ? "。常见原因是这一条缺作者导入要用的内容（如正文），可以到库里打开这一条补全再用。" : ""), 1)])) : (H(), U("div", rwe, [...n[5] ||= [
+			}), q(P(c.value.status === "error" ? c.value.error : "") + P(c.value.status === "error" ? "。这次没有确认写入，可以重试。" : ""), 1)])) : (H(), U("div", rwe, [...n[5] ||= [
 				G("i", null, null, -1),
 				G("i", { style: { width: "70%" } }, null, -1),
 				G("i", { style: { width: "50%" } }, null, -1)
 			]])), d.value ? (H(), U("p", vwe, "作者正在准备下一步…")) : J("", !0)]),
-			G("footer", ywe, [n[6] ||= G("span", { class: "pf-gap" }, null, -1), T.value ? (H(), U(V, { key: 0 }, [T.value.skippable ? (H(), U("button", {
+			G("footer", ywe, [n[6] ||= G("span", { class: "pf-gap" }, null, -1), E.value ? (H(), U(V, { key: 0 }, [E.value.skippable ? (H(), U("button", {
 				key: 0,
 				class: "trpg-btn",
 				type: "button",
 				disabled: u.value,
 				"data-testid": "ask-skip",
-				onClick: n[2] ||= (e) => E({ skip: !0 })
-			}, "跳过", 8, bwe)) : J("", !0), T.value.form.type === "boolean" ? J("", !0) : (H(), U("button", {
+				onClick: n[2] ||= (e) => D({ skip: !0 })
+			}, "跳过", 8, bwe)) : J("", !0), E.value.form.type === "boolean" ? J("", !0) : (H(), U("button", {
 				key: 1,
 				class: "trpg-btn trpg-btn--primary",
 				type: "button",
 				disabled: u.value || !l.value,
 				"data-testid": "ask-next",
-				onClick: n[3] ||= (e) => E()
+				onClick: n[3] ||= (e) => D()
 			}, "下一步", 8, xwe))], 64)) : c.value?.status === "ready" ? (H(), U(V, { key: 1 }, [G("button", {
 				class: "trpg-btn",
 				type: "button",
 				disabled: u.value,
-				onClick: O
+				onClick: k
 			}, "改一改", 8, Swe), G("button", {
 				class: "trpg-btn trpg-btn--primary",
 				type: "button",
 				disabled: u.value || I(i).readOnly || !!e.replace && (y.value || !v.value && !b.value),
 				"data-testid": "ask-confirm",
-				onClick: k
+				onClick: A
 			}, [K(Q, {
 				name: "check",
 				size: 14
@@ -69151,7 +69151,7 @@ var W8 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, ICe = 
 				class: "trpg-btn",
 				type: "button",
 				disabled: u.value,
-				onClick: w
+				onClick: T
 			}, "重试", 8, wwe)], 64)) : J("", !0)])
 		], 8, JCe)) : (H(), W(qCe, {
 			key: 0,
@@ -69161,7 +69161,7 @@ var W8 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, ICe = 
 			at: h.value,
 			"back-text": e.backText ?? (e.closeOnBack ? "关掉" : "换一个"),
 			onReady: _,
-			onBack: O
+			onBack: k
 		}, null, 8, [
 			"entry-ref",
 			"name",
@@ -71019,32 +71019,32 @@ function e5(e, t = 0) {
 		if (e.of) return e5(e.of, t + 1);
 	}
 }
-function t5() {
-	let e = Lk(), t = Rk(), n = /* @__PURE__ */ Nr(null), r = /* @__PURE__ */ Nr(null);
-	async function i() {
+function t5(e = {}) {
+	let t = Lk(), n = Rk(), r = /* @__PURE__ */ Nr(null), i = /* @__PURE__ */ Nr(null);
+	async function a() {
 		try {
-			let r = t.owner?.ownerKey;
-			if (!r) throw Error("还没有当前战役");
-			let i = e.svc().backend, a = await i.kernelSave.libraryOf(r), o = jO(a.rule, "races"), s = AO(a.rule), c = MO(a.rule), [l, u, d, f] = await Promise.all([
-				o ? i.library.custom.fields(a.codeSet, o) : null,
-				s ? i.library.custom.fields(a.codeSet, s) : null,
-				c ? i.library.scoped.query(a, c) : [],
-				o ? i.library.scoped.query(a, o) : []
-			]), p = (e) => l?.fields.find((t) => t.name === e)?.shape, m = ((p("speed")?.ref ? l?.defs[p("speed").ref] : p("speed"))?.branches?.map((e) => e.shape).find((e) => e.props?.some((e) => e.name === "choose")))?.props?.find((e) => e.name === "choose")?.shape.props?.find((e) => e.name === "from")?.shape, h = u?.fields.find((e) => e.name === "alignment")?.shape, g = e5(h?.of?.ref ? u?.defs[h.of.ref] : h), _ = /* @__PURE__ */ new Map();
-			for (let e of f) {
+			let i = n.owner?.ownerKey;
+			if (!i) throw Error("还没有当前战役");
+			let a = t.svc().backend, o = await a.kernelSave.libraryOf(i), s = jO(o.rule, "races"), c = AO(o.rule), l = MO(o.rule), [u, d, f, p] = await Promise.all([
+				s ? a.library.custom.fields(o.codeSet, s) : null,
+				c ? a.library.custom.fields(o.codeSet, c) : null,
+				l ? a.library.scoped.query(o, l) : [],
+				e.subtypes && s ? a.library.scoped.query(o, s) : []
+			]), m = (e) => u?.fields.find((t) => t.name === e)?.shape, h = ((m("speed")?.ref ? u?.defs[m("speed").ref] : m("speed"))?.branches?.map((e) => e.shape).find((e) => e.props?.some((e) => e.name === "choose")))?.props?.find((e) => e.name === "choose")?.shape.props?.find((e) => e.name === "from")?.shape, g = d?.fields.find((e) => e.name === "alignment")?.shape, _ = e5(g?.of?.ref ? d?.defs[g.of.ref] : g), v = /* @__PURE__ */ new Map();
+			for (let e of p) {
 				let t = e.item, n = [t?.creatureTypeTags, t?.type?.tags];
-				for (let e of n) if (Array.isArray(e)) for (let t of e) typeof t == "string" && t.trim() && _.set(t, t);
+				for (let e of n) if (Array.isArray(e)) for (let t of e) typeof t == "string" && t.trim() && v.set(t, t);
 			}
-			n.value = {
-				sizes: $8(p("size")),
-				types: $8(e5(p("creatureTypes"))),
-				subtypes: [..._].map(([e, t]) => ({
+			r.value = {
+				sizes: $8(m("size")),
+				types: $8(e5(m("creatureTypes"))),
+				subtypes: [...v].map(([e, t]) => ({
 					value: e,
 					label: t
 				})).sort((e, t) => e.label.localeCompare(t.label, "zh")),
-				speeds: $8(m),
-				align: Object.fromEntries($8(g).map((e) => [e.value, e.label])),
-				senses: d.map((e) => {
+				speeds: $8(h),
+				align: Object.fromEntries($8(_).map((e) => [e.value, e.label])),
+				senses: f.map((e) => {
 					let t = e.item;
 					return {
 						name: String(t.name ?? ""),
@@ -71055,12 +71055,12 @@ function t5() {
 				}).sort((e, t) => e.name.localeCompare(t.name, "zh"))
 			};
 		} catch (e) {
-			console.error("[trpg-assistant] 特征选项没读出来", e), r.value = e instanceof Error ? e.message : String(e);
+			console.error("[trpg-assistant] 特征选项没读出来", e), i.value = e instanceof Error ? e.message : String(e);
 		}
 	}
-	return i(), {
-		options: n,
-		error: r
+	return a(), {
+		options: r,
+		error: i
 	};
 }
 // src/ui/person/TraitsDialog.vue?vue&type=script&setup=true&lang.ts
@@ -71207,7 +71207,7 @@ var pDe = ["data-narrow"], mDe = {
 }, n5 = "__special_sense__", OOe = /* @__PURE__ */ z({
 	__name: "TraitsDialog",
 	setup(e) {
-		let t = p8(), n = lA(), r = Y(() => t.readOnly), { options: i, error: a } = t5(), o = Y(() => t.sheet?.traits), s = Y(() => t.sheet?.off ?? []), c = Y(() => t.glossary), l = Y(() => n.layout !== "wide"), u = Y(() => t.sheet ? v8(t.sheet) : null), d = Y(() => `来源：种族-${u.value?.name ?? o.value?.species?.name ?? ""}`), f = (e) => _8(c.value, "movementUnits", e) || e, p = (e, t) => e.ref === t.ref && (e.part ?? "") === (t.part ?? "") && (e.advancement ?? "") === (t.advancement ?? ""), m = (e) => !!e && s.value.some((t) => p(t, e)), h = (e, n, r) => {
+		let t = p8(), n = lA(), r = Y(() => t.readOnly), { options: i, error: a } = t5({ subtypes: !0 }), o = Y(() => t.sheet?.traits), s = Y(() => t.sheet?.off ?? []), c = Y(() => t.glossary), l = Y(() => n.layout !== "wide"), u = Y(() => t.sheet ? v8(t.sheet) : null), d = Y(() => `来源：种族-${u.value?.name ?? o.value?.species?.name ?? ""}`), f = (e) => _8(c.value, "movementUnits", e) || e, p = (e, t) => e.ref === t.ref && (e.part ?? "") === (t.part ?? "") && (e.advancement ?? "") === (t.advancement ?? ""), m = (e) => !!e && s.value.some((t) => p(t, e)), h = (e, n, r) => {
 			t.edit(e, [{
 				kind: "set",
 				path: n,
@@ -72194,8 +72194,7 @@ var kOe = ["data-step"], AOe = ["disabled", "aria-label"], jOe = ["aria-label", 
 					name: u.value ? "star-fill" : "star",
 					size: 16
 				}, null, 8, ["name"])], 8, WOe)
-			])]), G("div", GOe, [s.value ? J("", !0) : (H(), U("div", {
-				key: 0,
+			])]), G("div", GOe, [G("div", {
 				class: "ps-card ps-unit",
 				"data-testid": "ps-unit-origins",
 				onClick: n[7] ||= (e) => !c.value && I(a5)()
@@ -72213,7 +72212,7 @@ var kOe = ["data-step"], AOe = ["disabled", "aria-label"], jOe = ["aria-label", 
 				})], 8, KOe),
 				n[19] ||= G("small", { class: "ps-card-label" }, "职业与出身", -1),
 				f.value.length || p.value || m.value ? (H(), U(V, { key: 0 }, [
-					f.value.length ? J("", !0) : (H(), U("p", qOe, "职业 · 从库里选")),
+					f.value.length ? J("", !0) : (H(), U("p", qOe, "职业未设置")),
 					f.value.length ? (H(), U("p", JOe, [(H(!0), U(V, null, B(f.value, (e) => (H(), U("span", {
 						key: e.id,
 						class: "ps-unit-classblock"
@@ -72243,7 +72242,7 @@ var kOe = ["data-step"], AOe = ["disabled", "aria-label"], jOe = ["aria-label", 
 						default: L(() => [q(P(e.subclass.name), 1)]),
 						_: 2
 					}, 1032, ["label", "onOpen"])) : (H(), U("span", tke, P(e.subclass.name), 1))])) : e.needsSubclass ? (H(), U("span", nke, "↳ ⚠ 选择" + P(e.subclassTitle), 1)) : e.subclassLevel ? (H(), U("span", rke, "↳ 到 " + P(e.subclassLevel) + " 级后可选" + P(e.subclassTitle), 1)) : J("", !0)]))), 128))])) : J("", !0),
-					!p.value || !m.value ? (H(), U("p", ike, [p.value ? J("", !0) : (H(), U("span", ake, "种族 · 从库里选")), m.value ? J("", !0) : (H(), U("span", oke, "背景 · 从库里选"))])) : J("", !0),
+					!p.value || !m.value ? (H(), U("p", ike, [p.value ? J("", !0) : (H(), U("span", ake, "种族未设置")), m.value ? J("", !0) : (H(), U("span", oke, "背景未设置"))])) : J("", !0),
 					p.value || m.value ? (H(), U("p", ske, [p.value ? (H(), U("span", cke, [p.value.ref ? (H(), W(PF, {
 						key: 0,
 						label: `查看${p.value.name}`,
@@ -72260,11 +72259,11 @@ var kOe = ["data-step"], AOe = ["disabled", "aria-label"], jOe = ["aria-label", 
 						_: 1
 					}, 8, ["label"])) : (H(), U("span", dke, P(m.value.name), 1))])) : J("", !0)])) : J("", !0)
 				], 64)) : (H(), U("div", fke, [...n[18] ||= [
-					G("span", null, "职业 · 从库里选", -1),
-					G("span", null, "种族 · 从库里选", -1),
-					G("span", null, "背景 · 从库里选", -1)
+					G("span", null, "职业未设置", -1),
+					G("span", null, "种族未设置", -1),
+					G("span", null, "背景未设置", -1)
 				]]))
-			])), G("div", {
+			]), G("div", {
 				class: "ps-card ps-unit",
 				"data-testid": "ps-unit-traits",
 				onClick: n[9] ||= (e) => !c.value && I(i5)()

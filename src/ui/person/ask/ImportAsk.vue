@@ -51,16 +51,21 @@ const removedRows = computed(() => {
   const seen = new Set<string>()
   return [...p.removed, ...p.removedGrants].filter((it) => { if (seen.has(it.id)) return false; seen.add(it.id); return true })
 })
-async function loadReplacePreview(): Promise<void> {
-  if (!props.replace) return
+let replacePreviewLoad: Promise<void> | null = null
+function loadReplacePreview(): Promise<void> {
+  if (!props.replace) return Promise.resolve()
+  if (replacePreviewLoad) return replacePreviewLoad
   replacePreviewLoading.value = true
   replacePreviewError.value = null
-  try {
-    replacePreview.value = await person.removePreview(props.replace.id)
-    if (!replacePreview.value) replacePreviewError.value = '没算出旧条目会收回什么；确认后仍由作者导入收尾，可以撤销。'
-  } catch (e) {
-    replacePreviewError.value = e instanceof Error ? e.message : String(e)
-  } finally { replacePreviewLoading.value = false }
+  replacePreviewLoad = (async () => {
+    try {
+      replacePreview.value = await person.removePreview(props.replace!.id)
+      if (!replacePreview.value) replacePreviewError.value = '没算出旧条目会收回什么；确认后仍由作者导入收尾，可以撤销。'
+    } catch (e) {
+      replacePreviewError.value = e instanceof Error ? e.message : String(e)
+    } finally { replacePreviewLoading.value = false }
+  })()
+  return replacePreviewLoad
 }
 /** 回到目标等级 / 子职业那一步：作者那边的全部丢掉重来。 */
 async function reprep(chip: PrepChip): Promise<void> {
@@ -75,14 +80,17 @@ async function run(): Promise<void> {
   busy.value = true
   const timer = setTimeout(() => { slow.value = true }, 400)
   try {
+    // 换条目：先让删除预览把小窗里的人物按存档恢复完，再开始作者导入。
+    // 反向并发会让导入握着恢复前的 actor，答完题后给新条目挂成长时找不到集合里的编号。
+    if (props.replace) await loadReplacePreview()
     const out = await person.importStep(props.entryRef, answers.value, props.replace?.id, how.value ?? {})
     step.value = out ?? { status: 'error', error: '没有当前人物', ms: 0 }
     staged = out?.status === 'ready' || out?.status === 'question'
     pending.value = null
   } finally { clearTimeout(timer); busy.value = false; slow.value = false }
   // 作者一题都没问（加一瓶药水、没有选项的专长）：不多一步确认，直接写入（和把物品拖上表一样）
-  // 职业 / 子职业（先定了等级或子职业）照样列出会加上什么再确认
-  if (step.value?.status === 'ready' && !asked.value.length && !prepChips.value.length) await confirm()
+  // 换种族 / 背景 / 职业（replace）永远先给玩家看会去掉和会加上什么；职业 / 子职业先定等级时也一样。
+  if (step.value?.status === 'ready' && !asked.value.length && !prepChips.value.length && !props.replace) await confirm()
 }
 // 重新选某一级一开始就定好了，直接跑；其余等 ClassPrep 交 ready（子组件先挂好、先交，这里不能再跑一遍，否则同一条写两次）
 onMounted(() => { if (props.replace) void loadReplacePreview(); if (props.redoLevel) void run() })
@@ -187,7 +195,7 @@ const formKind = computed(() => { const t = question.value?.form.type; return t 
           <template v-for="grp in groups" :key="grp.label"><dt>{{ grp.label }}</dt><dd>{{ grp.names.join('、') }}</dd></template>
         </dl>
       </div>
-      <p v-else class="pp-error" role="alert" data-testid="ask-error"><Icon name="warning" :size="16" />{{ step.status === 'error' ? step.error : '' }}{{ step.status === 'error' && /作者导入失败/.test(step.error) ? '。常见原因是这一条缺作者导入要用的内容（如正文），可以到库里打开这一条补全再用。' : '' }}</p>
+      <p v-else class="pp-error" role="alert" data-testid="ask-error"><Icon name="warning" :size="16" />{{ step.status === 'error' ? step.error : '' }}{{ step.status === 'error' ? '。这次没有确认写入，可以重试。' : '' }}</p>
       <p v-if="slow" class="ask-slow" role="status">作者正在准备下一步…</p>
     </div>
 

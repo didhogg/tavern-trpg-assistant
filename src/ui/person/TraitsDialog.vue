@@ -22,7 +22,7 @@ import { openPick } from './edit-open'
 const person = usePersonStore()
 const ui = useUiStore()
 const ro = computed(() => person.readOnly)
-const { options, error } = useTraitOptions()
+const { options, error } = useTraitOptions({ subtypes: true })
 const t = computed(() => person.sheet?.traits as SheetTraits | undefined)
 const off = computed(() => (person.sheet?.off ?? []) as OffRow[])
 const g = computed(() => person.glossary)

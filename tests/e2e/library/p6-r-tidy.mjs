@@ -49,6 +49,10 @@ try {
   const row = (text) => page.getByTestId('ps-row').filter({ hasText: text }).first()
   await page.locator('.trpg-window nav').getByRole('button', { name: '人物', exact: true }).click()
   await page.waitForSelector('[data-testid=pp-row]'); await settle(page, 600)
+  await page.getByTestId('pp-row').filter({ hasText: '成年黑龙' }).first().click()
+  await page.getByTestId('ps-head').waitFor(); await settle(page, 900)
+  check('怪物模板也有职业与出身框，没有项目时写未设置', await page.getByTestId('ps-unit-origins').isVisible() && /职业未设置/.test(await page.getByTestId('ps-unit-origins').innerText()))
+  await page.getByTestId('ps-back').click(); await settle(page, 500)
   await page.getByTestId('pp-row').filter({ hasText: '艾琳' }).first().click()
   await page.getByTestId('ps-head').waitFor(); await settle(page, 1200)
 
@@ -137,6 +141,7 @@ try {
   await page.getByTestId('import-ask').waitFor(); await answerImport(page); await settle(page, 1500)
   const traits = await attr.locator('.ps-traits').innerText()
   check('属性页：换成矮人，武器熟练按作者编号显示中文', /手斧/.test(traits) && !/Handaxe|Warhammer/.test(traits), traits.replace(/\s+/g, ' '))
+  await page.locator('.trpg-modal__close').last().click(); await settle(page, 500)
   await attr.getByRole('button', { name: '改语言' }).click(); await page.getByTestId('trait-page').waitFor(); await settle(page, 1500)
   await page.getByTestId('trait-page').locator('.pf-tree li').filter({ hasText: /^精灵语$/ }).locator('label').click(); await page.getByTestId('trait-save').click(); await settle(page, 2500)
   check('属性页：语言勾选加精灵语', (await S('s.system.traits.languages.value')).includes('elvish'))

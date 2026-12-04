@@ -123,11 +123,11 @@ const editLevel = () => (npc.value
         </div>
       </div>
       <div class="ps-units">
-        <div v-if="!npc" class="ps-card ps-unit" data-testid="ps-unit-origins" @click="!ro && openOrigins()">
+        <div class="ps-card ps-unit" data-testid="ps-unit-origins" @click="!ro && openOrigins()">
           <button class="ps-pen" type="button" aria-label="改职业与出身" :disabled="ro" data-testid="ps-origins-edit" @click.stop="openOrigins()"><Icon name="pencil-simple" :size="14" /></button>
           <small class="ps-card-label">职业与出身</small>
           <template v-if="cls.length || sp || bg">
-            <p v-if="!cls.length" class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-class-empty">职业 · 从库里选</p>
+            <p v-if="!cls.length" class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-class-empty">职业未设置</p>
             <p v-if="cls.length" class="ps-unit-classes" data-testid="ps-unit-classes">
               <span v-for="c in cls" :key="c.id" class="ps-unit-classblock">
                 <span class="ps-unit-item">
@@ -143,13 +143,13 @@ const editLevel = () => (npc.value
                 <span v-else-if="c.subclassLevel" class="ps-unit-subline ps-unit-quiet">↳ 到 {{ c.subclassLevel }} 级后可选{{ c.subclassTitle }}</span>
               </span>
             </p>
-            <p v-if="!sp || !bg" class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origin-empty"><span v-if="!sp">种族 · 从库里选</span><span v-if="!bg">背景 · 从库里选</span></p>
+            <p v-if="!sp || !bg" class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origin-empty"><span v-if="!sp">种族未设置</span><span v-if="!bg">背景未设置</span></p>
             <p v-if="sp || bg" class="ps-unit-line" data-testid="ps-unit-origin">
               <span v-if="sp" class="ps-unit-item"><Term v-if="sp.ref" :label="`查看${sp.name}`" @open="openEntry(sp.ref as never, sp.name)">{{ sp.name }}</Term><span v-else>{{ sp.name }}</span></span>
               <span v-if="bg" class="ps-unit-item"><Term v-if="bg.ref" :label="`查看${bg.name}`" @open="openEntry(bg.ref as never, bg.name)">{{ bg.name }}</Term><span v-else>{{ bg.name }}</span></span>
             </p>
           </template>
-          <div v-else class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origins-empty"><span>职业 · 从库里选</span><span>种族 · 从库里选</span><span>背景 · 从库里选</span></div>
+          <div v-else class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origins-empty"><span>职业未设置</span><span>种族未设置</span><span>背景未设置</span></div>
         </div>
         <div class="ps-card ps-unit" data-testid="ps-unit-traits" @click="!ro && openTraits()">
           <button class="ps-pen" type="button" aria-label="改特征" :disabled="ro" data-testid="ps-traits-edit" @click.stop="openTraits()"><Icon name="pencil-simple" :size="14" /></button>
