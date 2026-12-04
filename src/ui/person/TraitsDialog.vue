@@ -9,6 +9,7 @@ import type { SheetTraits, TraitRow } from '../../rules/kernel/frame/sheet-trait
 import type { OffRow } from '../../rules/kernel/frame/off'
 import { usePersonStore } from '../../stores/person'
 import { useUiStore } from '../../stores/ui'
+import HoverTip from '../kit/HoverTip.vue'
 import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 import Switch from '../kit/Switch.vue'
@@ -53,6 +54,12 @@ const sizeState = computed(() => {
 
 // —— 生物类型：玩家角色改种族上的类型，怪物改自己的；子类型显示出口给的文字（没改就不写）——
 const subtypeShown = computed(() => (person.sheet ? creatureSubtype(person.sheet) : '') || t.value?.type.subtype || '')
+/** 子类型选项：后端种族数据里的 creatureTypeTags；当前值不在列表里时保留它，避免旧人物一打开就被清掉。 */
+const subtypeChoices = computed(() => {
+  const list = options.value?.subtypes ?? []
+  const current = subtypeShown.value
+  return current && !list.some((c) => c.value === current) ? [{ value: current, label: current }, ...list] : list
+})
 const typeLabel = computed(() => options.value?.types.find((c) => c.value === t.value?.type.value)?.label ?? t.value?.type.value ?? '')
 const typeState = computed(() => {
   if (!t.value?.type.target) return '还没有种族，类型跟着种族走'
@@ -88,34 +95,52 @@ const gone = (group: Group) => off.value.filter((x) => x.part?.startsWith(group 
 /** 显示哪几种：库里有的种类（速度 = 库里的速度种类；感官 = 人物上的感官种类），dnd5e 自己算的别的数（跳跃距离）不列。 */
 const listed = (group: Group, key: string): boolean => (group === 'movement' ? !!options.value?.speeds.some((c) => c.value === key) : !!t.value?.senses.keys.includes(key))
 const shownRows = (group: Group) => (t.value?.[group].rows ?? []).filter((r) => (r.value || r.own) && listed(group, r.key))
-// 添加一项：速度从库里的速度种类里选，感官从库里的感官条目里选；选好填数，［添加］加上、［取消］作罢（失焦不提交）；数不对留着输入写原因
-const adding = ref<{ group: Group; key: string | null; sense?: SenseChoice; value: string; why?: string } | null>(null)
+// 添加一项：速度从库里的速度种类里选，感官从库里的感官条目里选；选好填数，［添加］加上、［取消］作罢（失焦不提交）；数不对留着输入写原因。
+// 特殊感官也从同一个「添加」入口进：选了它以后在同一个表单里写文字，不另外放一个输入框。
+const SPECIAL_SENSE = '__special_sense__'
+const adding = ref<{ group: Group; key: string | null; sense?: SenseChoice; value: string; why?: string; special?: boolean } | null>(null)
 const speedChoices = computed(() => (options.value?.speeds ?? []).filter((c) => t.value?.movement.keys.includes(c.value) && !shownRows('movement').some((r) => r.key === c.value)))
-/** 感官候选：人物上已有的那种不再列；同名的（不同书各有一条）在后面写来源书分开。 */
+/** 感官候选：人物上已有的那种不再列；同名的（不同书各有一条）在后面写来源书分开；最后永远保留「特殊感官」。 */
 const senseChoices = computed(() => {
   const all = options.value?.senses ?? []
   const have = new Set(shownRows('senses').map((r) => r.key))
-  return all.map((s, i) => ({ s, i })).filter(({ s }) => !have.has(s.english.toLowerCase()))
-    .map(({ s, i }) => ({ value: String(i), label: all.filter((x) => x.name === s.name).length > 1 && s.source ? `${s.name}（${s.source}）` : s.name }))
+  return [
+    ...all.map((s, i) => ({ s, i })).filter(({ s }) => !have.has(s.english.toLowerCase()))
+      .map(({ s, i }) => ({ value: String(i), label: all.filter((x) => x.name === s.name).length > 1 && s.source ? `${s.name}（${s.source}）` : s.name })),
+    { value: SPECIAL_SENSE, label: '特殊感官' },
+  ]
 })
+/** 人物上已有的特殊感官：后端只给一段文字，按作者写法的分号拆成药丸显示。 */
+const specialSenses = computed(() => String(t.value?.senses.special ?? '').split(/[；;]/).map((s) => s.trim()).filter(Boolean))
 function startAdd(group: Group, v: string | undefined): void {
   if (v === undefined) return
   if (group === 'movement') adding.value = { group, key: v, value: '' }
+  else if (v === SPECIAL_SENSE) adding.value = { group, key: null, special: true, value: '' }
   else { const sense = options.value?.senses[Number(v)]; if (sense) adding.value = { group, key: sense.english.toLowerCase(), sense, value: '' } }
 }
 /** 选的感官人物上没有这一种（自制包里的）：只能记成特殊感官的文字，不参与结算。 */
-const addingTextOnly = computed(() => adding.value?.group === 'senses' && !!adding.value.key && !t.value?.senses.keys.includes(adding.value.key))
+const addingTextOnly = computed(() => adding.value?.group === 'senses' && !adding.value.special && !!adding.value.key && !t.value?.senses.keys.includes(adding.value.key))
 function confirmAdd(): void {
   const a = adding.value
-  if (!a || !a.key) return
+  if (!a) return
   const raw = String(a.value ?? '').trim() // 数字框 v-model 交的可能是数
+  if (a.special) {
+    if (!raw) { a.why = '写一点特殊感官'; return }
+    adding.value = null
+    edit('加了特殊感官', 'system.attributes.senses.special', [...specialSenses.value, raw].join('；'))
+    return
+  }
+  if (!a.key) return
   const n = Number(raw)
   if (raw === '' || !Number.isFinite(n) || n <= 0 || Math.round(n) !== n) { a.why = '填一个大于 0 的整数'; return }
   adding.value = null
   if (a.group === 'movement' || t.value?.senses.keys.includes(a.key)) { setValue(a.group, a.key, String(n)); return }
   // 自制包里的感官人物上没有这一种：写进特殊感官（作者 dnd5e 的写法）
-  const special = [t.value?.senses.special, `${a.sense?.name ?? a.key} ${n}`].filter(Boolean).join('；')
+  const special = [...specialSenses.value, `${a.sense?.name ?? a.key} ${n}`].join('；')
   edit(`加了感官${a.sense?.name ?? ''}`, 'system.attributes.senses.special', special)
+}
+function removeSpecialSense(text: string): void {
+  edit('去掉了特殊感官', 'system.attributes.senses.special', specialSenses.value.filter((s) => s !== text).join('；'))
 }
 
 // —— 物品 / 专长效果改到速度、感官的（编辑窗口同一份读数 person.fields：名字、来源、改哪项、加多少）：开关 = 作者的「停用」——
@@ -165,9 +190,6 @@ const alignState = computed(() => (!alignNow.value ? '未设置' : isOwnAlign.va
 function pickAlign(text: string): void { if (text !== alignNow.value) edit(`阵营改为${text}`, 'system.details.alignment', text) }
 function clearAlign(): void { if (alignNow.value) edit('清空了阵营', 'system.details.alignment', '') }
 function saveOwn(): void { const v = ownText.value.trim(); writing.value = false; if (v && v !== alignNow.value) edit(`阵营改为${v}`, 'system.details.alignment', v) }
-// 特殊感官：改了才出现［保存］［取消］，回车保存、Esc 取消（不在失焦时偷偷保存）
-const specialDraft = ref<string | null>(null)
-function saveSpecial(): void { const v = (specialDraft.value ?? '').trim(); specialDraft.value = null; if (v !== (t.value?.senses.special ?? '')) edit('改了特殊感官', 'system.attributes.senses.special', v) }
 </script>
 
 <template>
@@ -188,7 +210,7 @@ function saveSpecial(): void { const v = (specialDraft.value ?? '').trim(); spec
         <h4>生物类型</h4>
         <div class="tr-row">
           <span class="tr-src-wrap" :data-src="t.type.target?.itemId ? fromSpecies : undefined"><SelectField :model-value="t.type.value" :options="options.types" label="生物类型" :disabled="ro || !t.type.target" data-testid="traits-type-select" @update:model-value="(v) => v && setType('value', v)" /></span>
-          <label class="tr-sub">子类型 <input class="trpg-input" :value="subtypeShown" :disabled="ro || !t.type.target" maxlength="60" data-testid="traits-subtype" @change="setType('subtype', ($event.target as HTMLInputElement).value.trim())"></label>
+          <label class="tr-sub">子类型 <SelectField :model-value="subtypeShown" :options="subtypeChoices" placeholder="选择子类型" label="子类型" :disabled="ro || !t.type.target || !subtypeChoices.length" data-testid="traits-subtype" @update:model-value="(v) => v !== undefined && setType('subtype', v)" /></label>
         </div>
         <p class="tr-state" data-testid="traits-type-state">当前：{{ typeState }}</p>
         <p v-if="!t.type.target" class="tr-line">
@@ -199,17 +221,17 @@ function saveSpecial(): void { const v = (specialDraft.value ?? '').trim(); spec
 
       <section class="tr-sec" data-testid="traits-movement">
         <h4>速度<small>{{ unit(t.movement.units) }}</small></h4>
-        <div v-for="r in shownRows('movement')" :key="r.key" class="tr-line tr-item" :data-species="!r.own && !!r.species || undefined" :data-src="srcOf(r)" :data-testid="`traits-speed-${r.key}`">
+        <div v-for="r in shownRows('movement')" :key="r.key" class="tr-line tr-item" :data-species="!r.own && !!r.species || undefined" :data-testid="`traits-speed-${r.key}`">
+          <HoverTip :text="srcOf(r)"><button type="button" class="tr-src-btn" :aria-label="`查看${nameOf('movement', r.key)}来源`" :data-testid="`traits-speed-source-${r.key}`"><Icon name="question" :size="11" /></button></HoverTip>
           <span class="tr-name">{{ nameOf('movement', r.key) }}</span>
           <input class="trpg-input tr-num" type="number" min="0" step="5" :value="r.value" :disabled="ro" :aria-label="`${nameOf('movement', r.key)}（${unit(t.movement.units)}）`" @change="setValue('movement', r.key, ($event.target as HTMLInputElement).value)">
-          <small v-if="narrow" class="tr-src-inline">{{ srcOf(r) }}</small>
           <button type="button" class="trpg-icon-btn tr-x" :aria-label="r.own ? `去掉手改的${nameOf('movement', r.key)}` : `取下${nameOf('movement', r.key)}`" :disabled="ro || (!r.own && !r.off)" @click="drop('movement', r)"><Icon name="x" :size="14" /></button>
         </div>
         <div v-for="x in gone('movement')" :key="x.key" class="tr-line tr-gone" :data-testid="`traits-speed-gone-${x.key}`">
           <s>{{ nameOf('movement', x.key) }}</s><small>{{ fromSpecies }}，已取下</small>
           <button type="button" class="trpg-btn trpg-btn--small" :disabled="ro" @click="putBack(nameOf('movement', x.key), x.row)">补回</button>
         </div>
-        <div v-for="e in effects.movement" :key="e.effect + e.key" class="tr-line tr-item tr-effect" :data-src="`来源：${effectName(e)}`" data-testid="traits-effect"><span class="tr-name">{{ effectName(e) }}</span><span class="tr-quiet">{{ effectText('movement', e) }}</span><small v-if="e.effect in pendingOn" class="tr-quiet" role="status">正在写入…</small><Switch :model-value="effectOn(e)" :label="`${effectName(e)}的效果`" :disabled="ro" @update:model-value="(on: boolean) => void toggleEffect(e, on)" /></div>
+        <div v-for="e in effects.movement" :key="e.effect + e.key" class="tr-line tr-item tr-effect" data-testid="traits-effect"><HoverTip :text="`来源：${effectName(e)}`"><button type="button" class="tr-src-btn" :aria-label="`查看${effectName(e)}来源`"><Icon name="question" :size="11" /></button></HoverTip><span class="tr-name">{{ effectName(e) }}</span><span class="tr-quiet">{{ effectText('movement', e) }}</span><small v-if="e.effect in pendingOn" class="tr-quiet" role="status">正在写入…</small><Switch :model-value="effectOn(e)" :label="`${effectName(e)}的效果`" :disabled="ro" @update:model-value="(on: boolean) => void toggleEffect(e, on)" /></div>
         <label v-if="shownRows('movement').some((r) => r.key === 'fly')" class="tr-check"><input type="checkbox" :checked="t.movement.hover" :disabled="ro" @change="edit(($event.target as HTMLInputElement).checked ? '能悬浮' : '不能悬浮', 'system.attributes.movement.hover', ($event.target as HTMLInputElement).checked)">能悬浮</label>
         <div v-if="adding?.group === 'movement'" class="tr-line tr-adding">
           <span class="tr-name">{{ nameOf('movement', adding.key!) }}</span>
@@ -231,8 +253,19 @@ function saveSpecial(): void { const v = (specialDraft.value ?? '').trim(); spec
             <button type="button" class="tr-chip-x" :aria-label="r.own ? `去掉手改的${nameOf('senses', r.key)}` : `取下${nameOf('senses', r.key)}`" :disabled="ro || (!r.own && !r.off)" @click="drop('senses', r)"><Icon name="x" :size="12" /></button>
           </span>
           <button v-for="x in gone('senses')" :key="x.key" type="button" class="tr-chip tr-chip--gone" :data-src="`${fromSpecies}，已取下，点了补回`" :disabled="ro" :data-testid="`traits-sense-gone-${x.key}`" @click="putBack(nameOf('senses', x.key), x.row)">{{ nameOf('senses', x.key) }}<Icon name="arrow-counter-clockwise" :size="12" /></button>
+          <span v-for="(text, i) in specialSenses" :key="`special-${i}`" class="tr-chip" data-src="来源：手动填的" data-testid="traits-special-sense">
+            <span>{{ text }}</span>
+            <button type="button" class="tr-chip-x" :aria-label="`去掉特殊感官${text}`" :disabled="ro" @click="removeSpecialSense(text)"><Icon name="x" :size="12" /></button>
+          </span>
         </div>
-        <div v-if="adding?.group === 'senses'" class="tr-line tr-adding">
+        <div v-if="adding?.group === 'senses' && adding.special" class="tr-line tr-adding">
+          <span class="tr-name">特殊感官</span>
+          <input v-model="adding.value" class="trpg-input" maxlength="200" placeholder="写一段特殊感官，例如：能感知魔法" aria-label="特殊感官内容" :aria-invalid="!!adding.why || undefined" data-autofocus data-testid="traits-add-special" @keydown.enter.prevent="confirmAdd" @keydown.esc.stop.prevent="adding = null">
+          <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" data-testid="traits-add-ok" @click="confirmAdd">添加</button>
+          <button type="button" class="trpg-btn trpg-btn--small" @click="adding = null">取消</button>
+          <small v-if="adding.why" class="tr-err" role="alert">{{ adding.why }}</small>
+        </div>
+        <div v-else-if="adding?.group === 'senses'" class="tr-line tr-adding">
           <Term v-if="adding.sense" :label="`查看${adding.sense.name}`" @open="openEntry(adding.sense.ref, adding.sense.name)">{{ adding.sense.name }}</Term>
           <small v-if="adding.sense?.source" class="tr-quiet">{{ adding.sense.source }}</small>
           <input v-model="adding.value" class="trpg-input tr-num" type="number" min="0" step="5" placeholder="60" :aria-label="`${adding.sense?.name ?? ''}距离`" :aria-invalid="!!adding.why || undefined" data-autofocus data-testid="traits-add-value" @keydown.enter.prevent="confirmAdd" @keydown.esc.stop.prevent="adding = null">
@@ -242,13 +275,9 @@ function saveSpecial(): void { const v = (specialDraft.value ?? '').trim(); spec
           <small v-if="adding.why" class="tr-err" role="alert">{{ adding.why }}</small>
           <small v-if="addingTextOnly" class="tr-note tr-wide-note">规则引擎没有这一种感官：只记成「特殊感官」里的文字，给人看，不参与结算。</small>
         </div>
-        <SelectField v-else-if="senseChoices.length" :model-value="undefined" :options="senseChoices" placeholder="＋ 添加" label="添加感官" :disabled="ro" data-testid="traits-add-sense" @update:model-value="(v) => startAdd('senses', v)" />
-        <div v-for="e in effects.senses" :key="e.effect + e.key" class="tr-line tr-item tr-effect" :data-src="`来源：${effectName(e)}`" data-testid="traits-effect"><span class="tr-name">{{ effectName(e) }}</span><span class="tr-quiet">{{ effectText('senses', e) }}</span><small v-if="e.effect in pendingOn" class="tr-quiet" role="status">正在写入…</small><Switch :model-value="effectOn(e)" :label="`${effectName(e)}的效果`" :disabled="ro" @update:model-value="(on: boolean) => void toggleEffect(e, on)" /></div>
-        <div class="tr-line">
-          <label class="tr-sub tr-wide">特殊感官 <input class="trpg-input" :value="specialDraft ?? t.senses.special" :disabled="ro" maxlength="200" data-testid="traits-special" @input="specialDraft = ($event.target as HTMLInputElement).value" @keydown.enter.prevent="saveSpecial" @keydown.esc.stop.prevent="specialDraft = null"></label>
-          <template v-if="specialDraft !== null"><button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" @click="saveSpecial">保存</button><button type="button" class="trpg-btn trpg-btn--small" @click="specialDraft = null">取消</button></template>
-        </div>
-        <small class="tr-note">特殊感官只记文字给人看，不参与结算。</small>
+        <SelectField v-else-if="!adding && senseChoices.length" :model-value="undefined" :options="senseChoices" placeholder="＋ 添加" label="添加感官" :disabled="ro" data-testid="traits-add-sense" @update:model-value="(v) => startAdd('senses', v)" />
+        <small class="tr-note">特殊感官从「添加」里选；只记文字给人看，不参与结算。</small>
+        <div v-for="e in effects.senses" :key="e.effect + e.key" class="tr-line tr-item tr-effect" data-testid="traits-effect"><HoverTip :text="`来源：${effectName(e)}`"><button type="button" class="tr-src-btn" :aria-label="`查看${effectName(e)}来源`"><Icon name="question" :size="11" /></button></HoverTip><span class="tr-name">{{ effectName(e) }}</span><span class="tr-quiet">{{ effectText('senses', e) }}</span><small v-if="e.effect in pendingOn" class="tr-quiet" role="status">正在写入…</small><Switch :model-value="effectOn(e)" :label="`${effectName(e)}的效果`" :disabled="ro" @update:model-value="(on: boolean) => void toggleEffect(e, on)" /></div>
       </section>
 
       <section class="tr-sec" data-testid="traits-alignment">

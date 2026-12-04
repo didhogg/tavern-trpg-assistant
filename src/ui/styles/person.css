@@ -238,7 +238,7 @@
 .tr-item { position: relative; padding: 2px var(--sp-2); border-radius: var(--r-sm); }
 .tr-name { min-width: 3.5em; font-size: var(--fs-sm); }
 .tr-num { width: 5.5em; }
-.tr-sub { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--text2); font-size: var(--fs-sm); }
+.tr-sub { display: inline-flex; align-items: center; flex-wrap: nowrap; white-space: nowrap; gap: var(--sp-2); color: var(--text2); font-size: var(--fs-sm); }
 .tr-sub .trpg-input { width: 10em; }
 .tr-wide .trpg-input { width: auto; flex: 1 1 14em; }
 .tr-wide { display: flex; }
@@ -256,6 +256,8 @@
 .tr-chip-num::-webkit-inner-spin-button, .tr-chip-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .tr-chip-x { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text2); cursor: pointer; }
 .tr-chip-x:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
+.tr-src-btn { display: inline-grid; place-items: center; width: 18px; height: 18px; min-width: 18px; padding: 0; border: var(--border) solid var(--line-ctrl); border-radius: 50%; background: var(--surface); color: var(--text2); cursor: pointer; }
+.tr-src-btn:hover, .tr-src-btn:focus-visible { border-color: var(--accent); color: var(--text); background: var(--bg-hover); }
 .tr-chip--gone { border-style: dashed; color: var(--text2); background: none; padding-right: var(--sp-2); cursor: pointer; }
 .tr-chip--gone:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
 /* 种族给的：一点古铜记号（不只靠颜色：还有悬停 / 窄屏的来源字） */
