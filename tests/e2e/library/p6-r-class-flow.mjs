@@ -124,6 +124,10 @@ try {
   await openOrigins()
   check('③ 人物总等级 4', /总等级 4/.test(await dlg().getByTestId('ps-build-total').innerText()))
   check('③ 两个职业分别标出主职 / 兼职', /主职/.test(await dlg().getByTestId('ps-build').innerText()) && /兼职/.test(await dlg().getByTestId('ps-build').innerText()))
+  const fighterRow = dlg().getByTestId('ps-build-class').filter({ hasText: '战士' })
+  await fighterRow.locator('.trpg-more').click(); await page.getByRole('menuitem', { name: '设置为主职业' }).click(); await settle(page, 1400)
+  check('③ 兼职设置为主职业后，原主职自动变兼职', /主职/.test(await fighterRow.innerText()) && /兼职/.test(await dlg().getByTestId('ps-build-class').filter({ hasText: '德鲁伊' }).innerText()))
+  await dlg().getByTestId('ps-build-class').filter({ hasText: '德鲁伊' }).locator('.trpg-more').click(); await page.getByRole('menuitem', { name: '设置为主职业' }).click(); await settle(page, 1400)
   await shot('07-two-classes')
   // 删除预览：不确认，只看一眼（B3）；职业行 ⋯ → 删除该职业…
   await dlg().getByTestId('ps-build-class').first().locator('.trpg-more').click()
