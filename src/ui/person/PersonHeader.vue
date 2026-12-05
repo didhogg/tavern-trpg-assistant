@@ -13,6 +13,7 @@ import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
 import HpBlock from './HpBlock.vue'
 import VitalDrawers from './VitalDrawers.vue'
+import TempHpDialog from './TempHpDialog.vue'
 import PortraitButton from './avatar/PortraitButton.vue'
 import { openFields, openPick } from './edit-open'
 import { openAbility, openAttributes, openExperience, openName, openOrigins, openTraits } from './unit-open'
@@ -71,6 +72,7 @@ function quickLevel(): void {
 
 const VITAL_TITLES = { hitDice: '生命骰', exhaustion: '力竭', death: '死亡豁免' } as const
 const openVital = (kind: keyof typeof VITAL_TITLES): void => modal.open({ key: `person-${kind}`, title: VITAL_TITLES[kind], component: markRaw(VitalDrawers), props: { kind }, variant: 'dialog', width: 480, height: 420 })
+const openTemp = (): void => modal.open({ key: 'person-temp-hp', title: '临时值', component: markRaw(TempHpDialog), variant: 'dialog', width: 420, height: 280 })
 const toggleInspiration = () => person.edit(sys.value.attributes.inspiration ? '取消灵感' : '获得灵感', [{ kind: 'set', path: 'system.attributes.inspiration', value: !sys.value.attributes.inspiration }])
 const togglePin = () => person.row && roster.pin([person.row.id], !pinned.value)
 // 力竭（Tidy5e ActorExhaustionBar：逐级点）与死亡豁免（DeathSavesOverlay：逐格点）直接在页头改
@@ -79,7 +81,7 @@ const exMax = computed(() => exPips.value.length || 6)
 const setExhaustion = (n: number): void => { const cur = Number(sys.value.attributes.exhaustion ?? 0); const v = cur === n ? n - 1 : n; void person.edit(`力竭设为 ${v} 级`, [{ kind: 'set', path: 'system.attributes.exhaustion', value: Math.max(0, v) }]) }
 const setDeath = (which: 'success' | 'failure', n: number): void => { const cur = Number(death.value[which] ?? 0); const v = cur === n ? n - 1 : n; void person.edit(`死亡豁免${which === 'success' ? '成功' : '失败'}设为 ${v}`, [{ kind: 'set', path: `system.attributes.death.${which}`, value: v }]) }
 
-const editHp = () => openFields('最大生命', { path: 'system.attributes.hp' }, { hint: '当前生命、临时生命在卡上点数字直接改；这里管最大生命怎么来的。', total: { label: '最大生命', value: String(sys.value.attributes.hp?.max ?? '') }, addKey: 'system.attributes.hp.bonuses.overall' })
+const editHp = () => openFields('最大生命', { path: 'system.attributes.hp' }, { hint: '当前生命在卡上点数字直接改，临时生命、临时上限用卡上的「临时值」；这里管最大生命怎么来的。', total: { label: '最大生命', value: String(sys.value.attributes.hp?.max ?? '') }, addKey: 'system.attributes.hp.bonuses.overall', composition: 'hp', foldBase: '高级', omitPaths: ['system.attributes.hp.value', 'system.attributes.hp.temp', 'system.attributes.hp.tempmax'] })
 const editAc = () => openFields('护甲等级', { path: 'system.attributes.ac' }, { total: { label: 'AC', value: String(sys.value.attributes.ac?.value ?? '') }, addKey: 'system.attributes.ac.bonus' })
 const editInit = () => openFields('先攻', { path: 'system.attributes.init' }, { total: { label: '先攻', value: signed(sys.value.attributes.init?.total) }, addKey: 'system.attributes.init.bonus' })
 const editConc = () => openFields('专注', { path: 'system.attributes.concentration' }, { total: { label: '专注豁免', value: signed(sys.value.attributes.concentration?.save) }, addKey: 'system.attributes.concentration.bonuses.save' })
@@ -99,6 +101,7 @@ const editLevel = () => (npc.value
       <span class="ps-rests">
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-short-rest" @click="person.rest('short')"><Icon name="hourglass" :size="13" />短休</button>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-long-rest" @click="person.rest('long')"><Icon name="moon" :size="13" />长休</button>
+        <button v-if="hd && hd.max" class="trpg-btn trpg-btn--small ps-hd-btn" type="button" data-testid="ps-hd" @click="openVital('hitDice')"><span>生命骰</span><b>{{ hd.value }}/{{ hd.max }}</b></button>
       </span>
     </div>
 
@@ -225,7 +228,7 @@ const editLevel = () => (npc.value
       <small class="ps-card-label">生命值</small>
       <HpBlock />
       <div class="ps-vital-rows">
-        <button v-if="hd && hd.max" class="ps-vital-row" type="button" data-testid="ps-hd" @click="openVital('hitDice')"><span>生命骰</span><b>{{ hd.value }}/{{ hd.max }}</b></button>
+        <button class="ps-vital-row ps-temp-btn" type="button" :disabled="ro" :data-set="Number(sys.attributes.hp?.temp ?? 0) || Number(sys.attributes.hp?.tempmax ?? 0) || undefined" data-testid="ps-temp-btn" @click="openTemp"><span>临时值</span><b v-if="Number(sys.attributes.hp?.temp ?? 0)">+{{ sys.attributes.hp.temp }}</b><b v-if="Number(sys.attributes.hp?.tempmax ?? 0)">上限 {{ signed(sys.attributes.hp.tempmax) }}</b></button>
         <div class="ps-vital-row ps-vital-row--pips" data-testid="ps-exh">
           <button class="ps-vital-name" type="button" title="力竭每一级的效果" @click="openVital('exhaustion')">力竭</button>
           <span class="ps-pips" role="group" aria-label="力竭等级"><button v-for="n in exMax" :key="n" type="button" class="ps-pip ps-pip--sq" :data-on="n <= Number(sys.attributes.exhaustion ?? 0) || undefined" :aria-label="`力竭 ${n} 级`" :disabled="ro" @click="setExhaustion(n)" /></span>

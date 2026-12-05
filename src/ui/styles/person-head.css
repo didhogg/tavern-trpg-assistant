@@ -84,24 +84,43 @@
 .ps-dot[data-on] { background: var(--primary); }
 
 
-/* 生命卡：当前生命最大（von Restorff），点它原地改；下面三行（生命骰 / 力竭 / 死亡豁免）点开抽屉 */
-.ps-vitals { grid-area: vitals; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
-.ps-hp-line { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; }
-.ps-hp-now { font-size: 2.25rem; font-weight: var(--fw-semibold); line-height: 1.1; min-width: 44px; padding: 0 var(--sp-1); border: var(--border) solid transparent; border-radius: var(--r-sm); background: none; color: var(--text); cursor: text; font-variant-numeric: tabular-nums; }
-.ps-hp-now:hover:not(:disabled) { border-color: var(--line-ctrl); }
-.ps-hp-input { width: 96px; font-size: 1.5rem; padding: 0 var(--sp-2); border: var(--border) solid var(--accent); border-radius: var(--r-sm); background: var(--surface); color: var(--text); }
-.ps-hp-input--temp { width: 64px; font-size: var(--fs-md); }
+/* 生命卡（驾驶员 12-05）：一套换行结构，任何宽度都不重叠、不贴边。
+   标签在左上角（和职业与出身 / 特征同一种）；血量块（数字 + 标记 + 血量条）和一排小按钮（临时值 / 力竭 / 死亡豁免）谁放不下谁整行换到下面。
+   当前生命是红色（点一下数字原地变成浅色框，大小不变），临时值是金黄色（项目色板的 --accent，字用 --on-accent 才看得清）。 */
+.ps-vitals { grid-area: vitals; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: var(--sp-2) var(--sp-5); min-width: 0; padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.ps-vitals > .ps-card-label { flex: 1 0 100%; margin: 0; }
+.ps-vitals > .ps-hp { flex: 1 1 15rem; min-width: 0; }
+.ps-hp { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ps-hp-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
+.ps-hp-now, .ps-hp-input { box-sizing: content-box; margin: 0; padding: 0 var(--sp-1); border: var(--border) solid transparent; border-radius: var(--r-sm); background: none; color: var(--danger-text); font: inherit; font-size: 2.25rem; font-weight: var(--fw-semibold); line-height: 1.1; font-variant-numeric: tabular-nums; text-align: left; }
+.ps-hp-now { min-width: 1ch; cursor: text; }
+.ps-hp-now:hover:not(:disabled), .ps-hp-input { border-color: var(--line-ctrl); }
+.ps-hp-input { height: 1.1em; background: var(--surface); outline: none; }  /* WebKit 的输入框不吃 line-height，高度写死成和数字按钮一样 */
+/* 浅色框不变：不再叠全局那圈金色焦点环（框本身就是正在编辑的标记） */
+.ps-hp-input:focus-visible { box-shadow: none; border-radius: var(--r-sm); }
 .ps-hp-max { color: var(--text2); font-size: var(--fs-lg); }
-.ps-hp-temp { padding: 2px var(--sp-2); border: var(--border) solid var(--accent); border-radius: var(--r-pill); background: var(--bg-sunk); color: var(--accent-text); font-size: var(--fs-sm); cursor: pointer; }
-.ps-hp-temp[data-empty] { border-style: dashed; border-color: var(--line-ctrl); background: none; color: var(--text2); }
-.ps-hp-hint { margin: 0; color: var(--text2); font-size: var(--fs-sm); }
-.ps-hp-bar i { display: block; height: 100%; background: var(--success-text); border-radius: inherit; }
-.ps-vital-rows { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); margin-top: auto; }
+.ps-hp-tag { padding: 1px var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 1.5; white-space: nowrap; }
+.ps-hp-tag[data-kind='temp'] { background: var(--accent); color: var(--on-accent); }
+.ps-hp-tag[data-kind='tempmax'] { border: var(--border) solid var(--accent); color: var(--text); }
+.ps-hp-bar { position: relative; display: flex; height: 10px; border-radius: var(--r-pill); background: var(--bg-sunk); overflow: hidden; }
+.ps-hp-bar i { display: block; flex: none; height: 100%; }
+.ps-hp-cur, .ps-hp-tmp { position: relative; z-index: 1; }
+.ps-hp-cur { background: var(--danger-text); }
+.ps-hp-tmp { background: var(--accent); }
+.ps-hp-cut { position: absolute; top: 0; right: 0; bottom: 0; z-index: 0; background: repeating-linear-gradient(135deg, var(--line-ctrl) 0 3px, transparent 3px 6px); }
+.ps-vital-rows { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; margin: 0; }
 .ps-vital-row { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 0 var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text); font-size: var(--fs-sm); cursor: pointer; }
 .ps-vital-row:hover { border-color: var(--line-ctrl); background: var(--bg-hover); }
 .ps-vital-row span { white-space: nowrap; color: var(--text2); font-size: var(--fs-xs); }
 .ps-vital-row b { font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; text-align: right; }
 .ps-vital-row[data-alert] { border-color: var(--danger-line); color: var(--danger-text); }
+/* 临时值：设了值就整颗金黄（和血量条上的黄段、数字旁的标记同色） */
+.ps-temp-btn[data-set] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.ps-temp-btn[data-set] span { color: var(--on-accent); }
+/* 生命骰按钮：短休 / 长休下面第三颗；窄屏左列只有 80px，字拆成两行 */
+.ps-rests .ps-hd-btn { gap: var(--sp-1); flex-wrap: wrap; line-height: 1.2; }
+.ps-rests .ps-hd-btn span { color: var(--text2); font-size: var(--fs-xs); }
+.ps-rests .ps-hd-btn b { font-variant-numeric: tabular-nums; }
 .ps-death-count { font-weight: var(--fw-regular); }
 
 /* 战斗卡 + 属性卡：同一种格子（标签小字在上、数字大），高度跟生命卡对齐；战斗格顶上一道古铜线 */
@@ -124,21 +143,12 @@
 @container pspage (max-width: 980px) {
   .ps-mid { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'vitals vitals' 'combat abilities'; }
   .ps-head { gap: var(--sp-3); padding-top: var(--sp-3); padding-bottom: var(--sp-4); }
-  .ps-vitals { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'label hp rows'; align-items: center; column-gap: var(--sp-4); row-gap: 0; padding: var(--sp-2) var(--sp-4); }
-  .ps-vitals > .ps-card-label { grid-area: label; }
-  .ps-vitals .ps-hp-now { font-size: 1.75rem; }
-  /* 当前 / 上限 / 临时 / 临时上限排一行，不换行（之前「± 上限」掉到第二行） */
-  .ps-vitals .ps-hp-line { flex-wrap: nowrap; gap: var(--sp-1); }
-  .ps-vitals .ps-hp-temp { white-space: nowrap; padding: 1px var(--sp-2); font-size: var(--fs-xs); }
-  .ps-vitals > .ps-hp { grid-area: hp; }
-  .ps-vitals > .ps-vital-rows { grid-area: rows; margin-top: 0; }
 }
 @container pspage (max-width: 640px) {
   /* 窄屏（单元 1 规格 §6.6）：头像在左、右边名字 / 职业与出身 / 特征，短休 / 长休在头像下面竖排；下面 生命 → 等级 → 战斗 → 属性 一块块往下排。
      上下两排的盒子摊平成页头一张格子（display: contents），才能把生命排到等级前面（跑团中最常改的在上面） */
   .ps-head { display: grid; grid-template-columns: 80px minmax(0, 1fr); grid-template-areas: 'portrait ident' 'vitals vitals' 'level level' 'combat combat' 'abilities abilities'; gap: var(--sp-3); padding: var(--sp-4); }
   .ps-top, .ps-mid { display: contents; }
-  .ps-vitals { display: flex; }
   .ps-abilities { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ps-name { font-size: var(--fs-2xl); }
 }

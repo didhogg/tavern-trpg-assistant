@@ -9,6 +9,7 @@ import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
 import Icon from '../kit/Icon.vue'
 import FieldTree from './FieldTree.vue'
+import HpComposition from './HpComposition.vue'
 
 const props = defineProps<{
   target: { itemId?: string; path: string }
@@ -27,6 +28,10 @@ const props = defineProps<{
   omitPaths?: string[]
   /** 后端统一算出的当前值（只读，放在最上面，避免和官方底值混淆）。 */
   summary?: Array<{ label: string; value: string }>
+  /** 最大生命：「组成」用后端整理好的生命组成（HpComposition），不列官方算出来的字段。 */
+  composition?: 'hp'
+  /** 「底值」折进一个叫这个名字的折叠区（默认收起）。 */
+  foldBase?: string
 }>()
 const person = usePersonStore()
 const modal = useModalStore()
@@ -49,7 +54,8 @@ const ops = reactive<Record<string, 'disable' | 'enable' | 'delete'>>({})
 const added = ref<Array<{ value: string; note: string }>>([])
 const nameDraft = ref(props.itemName ?? '')
 const nameChanged = computed(() => props.itemName !== undefined && nameDraft.value.trim() !== '' && nameDraft.value.trim() !== props.itemName)
-const adding = ref<{ value: string; note: string } | null>(null)
+const adding = ref<{ value: number | string; note: string } | null>(null)
+const addable = computed(() => !!adding.value && Number.isFinite(Number(adding.value.value)) && Number(adding.value.value) !== 0)
 
 const htmlToText = (html: string): string => html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim()
 const textToHtml = (text: string): string => text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')}</p>`).join('')
@@ -91,8 +97,8 @@ function remove(e: FieldEffect): void { ops[e.effect] = e.manual ? 'delete' : 'd
 function restore(e: FieldEffect): void { if (e.disabled) ops[e.effect] = 'enable'; else delete ops[e.effect] }
 function restoreAll(): void { for (const e of effects.value) if (!e.manual && stateOf(e) === 'off') restore(e) }
 function confirmAdd(): void {
-  if (!adding.value || !adding.value.value.trim()) return
-  added.value.push({ value: adding.value.value.trim(), note: adding.value.note.trim() })
+  if (!adding.value || !addable.value) return
+  added.value.push({ value: String(Number(adding.value.value)), note: adding.value.note.trim() })
   adding.value = null
 }
 
@@ -149,13 +155,14 @@ async function save(): Promise<void> {
         <div v-if="total" class="pf-total" data-testid="pf-total">
           <span>{{ total.label }}</span><b>{{ total.value }}</b>
         </div>
-        <section v-if="parts.length" class="pf-card" data-testid="pf-parts">
+        <HpComposition v-if="composition === 'hp'" />
+        <section v-else-if="parts.length" class="pf-card" data-testid="pf-parts">
           <h4>组成<small>官方算出来的，改下面的条目和底值就会变</small></h4>
           <div v-for="p in parts" :key="p.label" class="pf-entry"><span>{{ p.label }}</span><b>{{ p.value }}</b><em class="pf-src">算出</em></div>
         </section>
 
         <section v-if="activeRows.length || addKey || added.length" class="pf-card" data-testid="pf-effects">
-          <h4>条目</h4>
+          <h4>调整值</h4>
           <div v-for="e in activeRows" :key="`${e.effect}:${e.key}`" class="pf-entry" :data-manual="e.manual || undefined">
             <span>{{ e.name }}<small v-if="e.keyLabel"> · {{ e.keyLabel }}</small></span>
             <b>{{ e.modeCode === 'add' ? signed(e.value) : `${e.mode} ${e.value}` }}</b>
@@ -168,10 +175,10 @@ async function save(): Promise<void> {
           </div>
           <div v-if="adding" class="pf-add-row">
             <input v-model="adding.note" class="trpg-input" placeholder="说明（如：主持人奖励）" aria-label="条目说明">
-            <input v-model="adding.value" class="trpg-input pf-num" placeholder="+1" aria-label="加多少" data-testid="pf-add-value" @keydown.enter.prevent="confirmAdd">
-            <button class="trpg-btn trpg-btn--small" type="button" @click="confirmAdd">加上</button>
+            <input v-model="adding.value" class="trpg-input pf-num" type="number" step="1" aria-label="加多少（可为负）" data-testid="pf-add-value" @keydown.enter.prevent="confirmAdd">
+            <button class="trpg-btn trpg-btn--small" type="button" :disabled="!addable" @click="confirmAdd">加上</button>
           </div>
-          <button v-else-if="addKey" class="trpg-btn trpg-btn--small pf-add" type="button" :disabled="person.readOnly" data-testid="pf-add" @click="adding = { value: '', note: '' }"><Icon name="plus" :size="14" />添加条目</button>
+          <button v-else-if="addKey" class="trpg-btn trpg-btn--small pf-add" type="button" :disabled="person.readOnly" data-testid="pf-add" @click="adding = { value: 0, note: '' }"><Icon name="plus" :size="14" />添加条目</button>
         </section>
 
         <section v-if="removedRows.length" class="pf-card pf-removed" data-testid="pf-removed">
@@ -182,7 +189,14 @@ async function save(): Promise<void> {
           </div>
         </section>
 
-        <section v-if="kinds.size" class="pf-card pf-base">
+        <details v-if="kinds.size && foldBase" class="pf-fold" data-testid="pf-fold">
+          <summary><Icon name="caret-right" :size="12" />{{ foldBase }}</summary>
+          <section class="pf-card pf-base">
+            <h4>底值</h4>
+            <FieldTree :node="info.tree" :read-only="person.readOnly" :names="names" />
+          </section>
+        </details>
+        <section v-else-if="kinds.size" class="pf-card pf-base">
           <h4>底值</h4>
           <FieldTree :node="info.tree" :read-only="person.readOnly" :names="names" />
         </section>

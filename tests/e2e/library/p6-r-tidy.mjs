@@ -107,7 +107,7 @@ try {
   check('页头：力竭点到 2 级', (await S('s.system.attributes.exhaustion')) === 2)
   await page.getByRole('button', { name: '失败 1' }).click(); await settle(page, 2200)
   check('页头：死亡豁免失败 1 格', (await S('s.system.attributes.death.failure')) === 1)
-  await page.getByTestId('ps-hp-tempmax').click(); await page.getByTestId('ps-hp-tempmax-input').fill('-3'); await page.getByTestId('ps-hp-tempmax-input').press('Enter'); await settle(page, 2200)
+  await page.getByTestId('ps-temp-btn').click(); await page.getByTestId('ps-temp-dialog').waitFor(); await page.getByTestId('ps-tempmax-input').fill('-3'); await page.getByTestId('ps-temp-save').click(); await settle(page, 2200)
   check('页头：临时生命上限 −3', (await S('s.system.attributes.hp.tempmax')) === -3)
   await shot('head')
 

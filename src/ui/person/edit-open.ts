@@ -15,7 +15,7 @@ import { openStart } from '../libview/edit-flow'
 import { packTitle } from '../libview/mine'
 import { useLibViewStore } from '../../stores/libview'
 
-export interface FieldsOpts { itemName?: string; hint?: string; total?: { label: string; value: string }; addKey?: string; names?: Record<string, string>; omitPaths?: string[]; summary?: Array<{ label: string; value: string }>; width?: number }
+export interface FieldsOpts { itemName?: string; hint?: string; total?: { label: string; value: string }; addKey?: string; names?: Record<string, string>; omitPaths?: string[]; /** 最大生命：用后端整理好的生命组成代替「官方算出来的字段」。 */ composition?: 'hp'; /** 把「底值」折进一个叫这个名字的折叠区（默认收起）。 */ foldBase?: string; summary?: Array<{ label: string; value: string }>; width?: number }
 export function openFields(title: string, target: { itemId?: string; path: string }, opts: FieldsOpts = {}): void {
   const { width = 560, ...rest } = opts
   useModalStore().open({ key: `person-fields:${target.itemId ?? ''}:${target.path}`, title, component: markRaw(FieldEditor), props: { target, title, ...rest }, variant: 'dialog', width, height: 760 })

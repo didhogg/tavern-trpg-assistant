@@ -69,22 +69,20 @@ try {
   const facts = `${await page.getByTestId('ps-unit-origin').innerText()} | ${await page.getByTestId('ps-unit-traits').innerText()}`
   check('页头单元：种族、背景（中文）在职业与出身框，体型、速度在特征框', han(facts) && /尺/.test(facts) && !/DND5E\./.test(facts) && !/[A-Za-z]{4,}/.test(facts), facts.replace(/\s+/g, ' '))
 
-  // ---- 生命原地改 ----
+  // ---- 生命原地改（12-05 起：直接改成新数字，没有增减写法和预览）----
   const hp0 = await hpNow()
-  await page.getByTestId('ps-hp-now').click(); await page.getByTestId('ps-hp-input').fill('-3'); await settle(page, 1200)
-  const hint = await page.getByTestId('ps-hp-hint').innerText()
-  check('输入 −3：预览「生命 a → a−3」', hint.includes(`${hp0} → ${hp0 - 3}`), hint)
-  await shot('02-hp-preview')
-  await page.getByTestId('ps-hp-input').press('Enter'); await settle(page, 1500)
-  check('Enter 生效：生命少 3', (await hpNow()) === hp0 - 3)
-  await page.getByTestId('ps-hp-now').click(); await page.getByTestId('ps-hp-input').fill('+2'); await settle(page, 1200); await page.getByTestId('ps-hp-input').press('Enter'); await settle(page, 1500)
-  check('+2 治疗', (await hpNow()) === hp0 - 1)
-  await page.getByTestId('ps-hp-now').click(); await page.getByTestId('ps-hp-input').fill('=5'); await page.getByTestId('ps-hp-input').press('Enter'); await settle(page, 1500)
-  check('=5 直接设', (await hpNow()) === 5)
-  await page.getByTestId('ps-hp-now').click(); await page.getByTestId('ps-hp-input').fill('-1'); await settle(page, 1200); await page.getByTestId('ps-hp-input').press('Escape'); await settle(page, 800)
+  const typeHp = async (value, key = 'Enter') => { await page.getByTestId('ps-hp-now').click(); await page.getByTestId('ps-hp-input').fill(String(value)); await page.getByTestId('ps-hp-input').press(key); await settle(page, 1500) }
+  await typeHp(hp0 - 3)
+  check('直接敲新数字 + Enter：生命少 3', (await hpNow()) === hp0 - 3)
+  await shot('02-hp-edited')
+  await typeHp(hp0 - 1)
+  check('敲更大的数字就是回血', (await hpNow()) === hp0 - 1)
+  await typeHp(5)
+  check('敲 5：生命就是 5', (await hpNow()) === 5)
+  await typeHp(1, 'Escape')
   check('Esc 还原，不改', (await hpNow()) === 5)
-  await page.getByTestId('ps-hp-temp').click(); await page.locator('.ps-hp-input--temp').fill('4'); await page.locator('.ps-hp-input--temp').press('Enter'); await settle(page, 1500)
-  check('临时生命 4', /\+4 临时/.test(await page.getByTestId('ps-hp-temp').innerText()))
+  await page.getByTestId('ps-temp-btn').click(); await page.getByTestId('ps-temp-dialog').waitFor(); await page.getByTestId('ps-temp-input').fill('4'); await page.getByTestId('ps-temp-save').click(); await settle(page, 1500)
+  check('临时值弹窗：临时生命 4', /\+4 临时/.test(await page.getByTestId('ps-hp-temp').innerText()))
 
   // ---- 三个抽屉 ----
   const hdBefore = await page.getByTestId('ps-hd').innerText()

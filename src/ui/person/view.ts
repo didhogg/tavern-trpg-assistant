@@ -19,6 +19,8 @@ export function classes(s: PersonSheet): Array<{ id: string; name: string; level
   const levels = new Map<string, number | null>((s.items ?? []).filter((i: any) => i.type === 'class').map((i: any) => [i.id, i.system?.levels ?? null]))
   return list<any>(s.view?.base?.itemCategories?.classes).map((c) => ({ id: c.id, name: String(c.name ?? ''), levels: levels.get(c.id) ?? null }))
 }
+/** 生命骰面名：官方职业物品里已经是「d8」，人物 / 怪物层有的是数字 8；统一成「d8」，不再重复拼 d（生命骰弹窗曾显示「dd8」）。 */
+export const dieName = (v: unknown): string => { const t = String(v ?? '').trim(); return !t ? '' : /^d/i.test(t) ? t.toLowerCase() : `d${t}` }
 /** 种族 / 背景（玩家角色）：带库条目引用，点了看库里的资料卡。 */
 export const species = (s: PersonSheet): { name: string; ref?: any } | null => parts(s).details?.species ?? null
 export const background = (s: PersonSheet): { name: string; ref?: any } | null => parts(s).details?.background ?? null

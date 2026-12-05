@@ -9,7 +9,7 @@ import Stepper from '../kit/Stepper.vue'
 import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
 import { resolveTagOnce } from '../libview/useTags'
-import { deathShown, exhaustionPips } from './view'
+import { deathShown, dieName, exhaustionPips } from './view'
 
 const props = defineProps<{ kind: 'hitDice' | 'exhaustion' | 'death' }>()
 const person = usePersonStore()
@@ -25,10 +25,10 @@ const hdRows = computed(() => {
   const classes = (s.value.items ?? []).filter((i: any) => i.type === 'class' && i.system?.hd)
   if (classes.length) {
     const names = new Map((s.value.shown?.items ?? []).map((i: any) => [i.id, String(i.name)]))
-    return classes.map((c: any) => ({ key: c.id, title: `${names.get(c.id) ?? c.name}  d${c.system.hd.denomination}`, value: c.system.hd.value, max: c.system.hd.max, spent: c.system.hd.spent ?? 0, itemId: c.id }))
+    return classes.map((c: any) => ({ key: c.id, title: `${names.get(c.id) ?? c.name} ${dieName(c.system.hd.denomination)}`, value: c.system.hd.value, max: c.system.hd.max, spent: c.system.hd.spent ?? 0, itemId: c.id }))
   }
   const hd = s.value.system.attributes.hd
-  return hd ? [{ key: 'actor', title: `d${hd.denomination ?? ''}`, value: hd.value, max: hd.max, spent: hd.spent ?? 0, itemId: null as string | null }] : []
+  return hd ? [{ key: 'actor', title: dieName(hd.denomination), value: hd.value, max: hd.max, spent: hd.spent ?? 0, itemId: null as string | null }] : []
 })
 function setSpent(row: { itemId: string | null; spent: number }, spent: number): void {
   const label = `生命骰已用设为 ${spent}`

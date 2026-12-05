@@ -1,110 +1,71 @@
 <script setup lang="ts">
-// 生命区（线框 p6-13）：当前生命点了原地改（−7 伤害 / +5 治疗 / =12 直接设），停顿后小窗先算预览，Enter 生效、Esc 还原；
-// 临时生命原地改；「/ 最大」只显示（改它属于来源条目抽屉，E 批）。伤害先扣临时生命、治疗不超上限，都由结算内核算。
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
-import { usePersonStore, type HpPreview } from '../../stores/person'
+// 生命区（驾驶员 12-05）：当前生命点一下，数字原地变成输入框（浅色框、大小不变），直接敲新数字；回车或点框外 = 写入，Esc = 还原。
+// 不飘提示、不填加减值；数字只能到官方算好的实际上限（超过的收成上限，防止存下 99 后上限一抬血量凭空涨满）。
+// 伤害 / 治疗的计算（先扣临时生命、抗性免疫易伤、专注）是骰盘接线阶段的事，不在这里。
+// 临时生命 / 临时上限在页头生命卡的「临时值」弹窗里改；这里只显示：数字旁的标记和血量条上的黄段。
+import { computed, nextTick, ref } from 'vue'
+import { usePersonStore } from '../../stores/person'
+import { signed } from './view'
 
 const person = usePersonStore()
 const hp = computed(() => person.sheet?.system.attributes.hp ?? null)
-/** 官方算好的实际上限（上限 + 临时上限）与百分比（Tidy5e 生命条同样用它们）。 */
+/** 官方算好的实际上限（上限 + 临时上限）。 */
 const effMax = computed(() => Number(hp.value?.effectiveMax ?? hp.value?.max ?? 0))
-const pct = computed(() => Number(hp.value?.pct ?? 0))
+const value = computed(() => Number(hp.value?.value ?? 0))
+const temp = computed(() => Number(hp.value?.temp ?? 0))
+const tempmax = computed(() => Number(hp.value?.tempmax ?? 0))
+// 血量条（只是显示比例，不涉及规则）：总长取「上限 / 实际上限 / 当前 + 临时」里最大的，条不会骗人；
+// 红 = 当前生命，黄 = 临时生命，斜纹 = 被临时上限压掉的那一段（贴在条尾）。
+const span = computed(() => Math.max(Number(hp.value?.max ?? 0), effMax.value, value.value + temp.value, 1))
+const share = (n: number): string => `${Math.min(100, Math.max(0, (n / span.value) * 100))}%`
+const cut = computed(() => Math.max(0, Number(hp.value?.max ?? 0) - effMax.value))
+const barLabel = computed(() => `生命 ${value.value} / ${effMax.value}${temp.value ? `，临时 ${temp.value}` : ''}${tempmax.value ? `，临时上限 ${signed(tempmax.value)}` : ''}`)
 
-type Parsed = { kind: 'damage' | 'heal' | 'set'; n: number }
-/** 输入宽松认（Postel）：全角数字、各种减号、前后空格。 */
-function parse(raw: string): Parsed | null {
-  const t = raw.normalize('NFKC').replace(/[−‐-―－]/g, '-').replace(/\s+/g, '')
-  const m = /^([-+=]?)(\d+)$/.exec(t)
-  if (!m) return null
-  const n = Number(m[2])
-  return m[1] === '-' ? { kind: 'damage', n } : m[1] === '+' ? { kind: 'heal', n } : { kind: 'set', n }
-}
-
-const editing = ref<'value' | 'temp' | 'tempmax' | null>(null)
+const editing = ref(false)
 const text = ref('')
 const composing = ref(false)
-const preview = ref<HpPreview | null>(null)
-const previewSet = ref<number | null>(null)
 const busy = ref(false)
 const input = ref<HTMLInputElement | null>(null)
-let timer: ReturnType<typeof setTimeout> | undefined
+const digits = (raw: string): string => raw.normalize('NFKC').replace(/\D/g, '').slice(0, 5)
 
-async function start(which: 'value' | 'temp' | 'tempmax'): Promise<void> {
+async function start(): Promise<void> {
   if (person.readOnly || !hp.value) return
-  editing.value = which
-  text.value = which === 'temp' ? String(hp.value.temp ?? 0) : which === 'tempmax' ? String(hp.value.tempmax ?? 0) : ''
+  text.value = String(value.value)
+  editing.value = true
   await nextTick()
   input.value?.focus()
   input.value?.select()
 }
-async function dropPreview(): Promise<void> {
-  if (preview.value) { preview.value = null; await person.cancelHp() }
-}
-function onInput(): void {
-  if (editing.value !== 'value' || composing.value) return
-  if (timer) clearTimeout(timer)
-  previewSet.value = null
-  timer = setTimeout(() => void refresh(), 300)
-}
-async function refresh(): Promise<void> {
-  const p = parse(text.value)
-  await dropPreview()
-  if (!p) return
-  if (p.kind === 'set') { previewSet.value = p.n; return }
-  preview.value = await person.previewHp(p.kind === 'damage' ? p.n : -p.n)
-}
+function onInput(): void { if (!composing.value) text.value = digits(text.value) }
+/** 回车 / 点框外：写入新数字（超过实际上限收成上限；没改或没填不写）。 */
 async function commit(): Promise<void> {
-  if (composing.value || busy.value || !editing.value) return
+  if (!editing.value || composing.value || busy.value) return
+  editing.value = false
+  const raw = digits(text.value)
+  if (!raw) return
+  const n = Math.min(Number(raw), effMax.value)
+  if (n === value.value) return
   busy.value = true
-  try {
-    if (editing.value === 'tempmax') {
-      // 临时生命上限（Tidy5e 临时生命浮层第二格）：可正可负，直接设
-      const n = Number(text.value.normalize('NFKC').replace(/[−‐-―－]/g, '-').trim())
-      if (Number.isFinite(n) && Math.trunc(n) !== Number(hp.value?.tempmax ?? 0)) await person.edit(`临时生命上限设为 ${Math.trunc(n)}`, [{ kind: 'set', path: 'system.attributes.hp.tempmax', value: Math.trunc(n) }])
-    } else if (editing.value === 'temp') {
-      const p = parse(text.value)
-      if (p) await person.edit(`临时生命设为 ${p.n}`, [{ kind: 'set', path: 'system.attributes.hp.temp', value: p.n }])
-    } else {
-      if (timer) clearTimeout(timer)
-      const p = parse(text.value)
-      if (p?.kind === 'set') { await dropPreview(); await person.edit(`生命设为 ${p.n}`, [{ kind: 'set', path: 'system.attributes.hp.value', value: p.n }]) }
-      else if (p) {
-        if (!preview.value) await refresh()
-        if (preview.value) { const pv = preview.value; preview.value = null; await person.confirmHp(`生命 ${pv.from} → ${pv.to}`, pv) }
-      }
-    }
-  } finally { busy.value = false; editing.value = null; text.value = '' }
+  try { await person.edit(`生命设为 ${n}`, [{ kind: 'set', path: 'system.attributes.hp.value', value: n }]) } finally { busy.value = false }
 }
-async function cancel(): Promise<void> {
-  if (timer) clearTimeout(timer)
-  await dropPreview()
-  previewSet.value = null
-  editing.value = null
-  text.value = ''
-}
-onBeforeUnmount(() => { if (timer) clearTimeout(timer); void dropPreview() })
-const hint = computed(() => preview.value ? `生命 ${preview.value.from} → ${preview.value.to} / ${preview.value.max}`
-  : previewSet.value !== null && hp.value ? `生命 ${hp.value.value} → ${previewSet.value} / ${hp.value.max}` : '输入 −7 扣血、+5 回血、=12 直接设；Enter 生效，Esc 还原')
+const cancel = (): void => { editing.value = false }
 </script>
 
 <template>
   <div v-if="hp" class="ps-hp" data-testid="ps-hp">
     <div class="ps-hp-line">
       <input
-v-if="editing === 'value'" ref="input" v-model="text" class="ps-hp-input" inputmode="text" aria-label="改当前生命" data-testid="ps-hp-input"
-        @input="onInput" @compositionstart="composing = true" @compositionend="composing = false; onInput()" @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="cancel">
-      <button v-else class="ps-hp-now" type="button" :disabled="person.readOnly" data-testid="ps-hp-now" @click="start('value')">{{ hp.value }}</button>
-      <span class="ps-hp-max" :title="hp.tempmax ? `上限 ${hp.max}，临时 ${hp.tempmax > 0 ? '+' : ''}${hp.tempmax}` : undefined">/ {{ effMax }}</span>
-      <input
-v-if="editing === 'temp'" ref="input" v-model="text" class="ps-hp-input ps-hp-input--temp" inputmode="numeric" aria-label="改临时生命"
-        @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="cancel">
-      <button v-else class="ps-hp-temp" type="button" :disabled="person.readOnly" :data-empty="!hp.temp || undefined" data-testid="ps-hp-temp" @click="start('temp')">{{ hp.temp ? `+${hp.temp} 临时` : '+ 临时' }}</button>
-      <input
-v-if="editing === 'tempmax'" ref="input" v-model="text" class="ps-hp-input ps-hp-input--temp" inputmode="numeric" aria-label="改临时生命上限" data-testid="ps-hp-tempmax-input"
-        @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="cancel">
-      <button v-else class="ps-hp-temp" type="button" :disabled="person.readOnly" :data-empty="!hp.tempmax || undefined" title="临时生命上限（可正可负）" data-testid="ps-hp-tempmax" @click="start('tempmax')">{{ hp.tempmax ? `上限 ${hp.tempmax > 0 ? '+' : ''}${hp.tempmax}` : '± 上限' }}</button>
+v-if="editing" ref="input" v-model="text" class="ps-hp-input" inputmode="numeric" autocomplete="off" aria-label="改当前生命" data-testid="ps-hp-input" :style="{ width: `${Math.max(text.length, 1)}ch` }"
+        @input="onInput" @compositionstart="composing = true" @compositionend="composing = false; onInput()" @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit">
+      <button v-else class="ps-hp-now" type="button" aria-label="当前生命，点一下直接改" :disabled="person.readOnly" data-testid="ps-hp-now" @click="start">{{ value }}</button>
+      <span class="ps-hp-max">/ {{ effMax }}</span>
+      <span v-if="temp" class="ps-hp-tag" data-kind="temp" data-testid="ps-hp-temp">+{{ temp }} 临时</span>
+      <span v-if="tempmax" class="ps-hp-tag" data-kind="tempmax" data-testid="ps-hp-tempmax">上限 {{ signed(tempmax) }}</span>
     </div>
-    <div class="ps-hp-bar" aria-hidden="true"><i :style="{ width: `${pct}%` }" /></div>
-    <p v-if="editing === 'value'" class="ps-hp-hint" aria-live="polite" data-testid="ps-hp-hint">{{ hint }}</p>
+    <div class="ps-hp-bar" role="img" :aria-label="barLabel" data-testid="ps-hp-bar">
+      <i class="ps-hp-cur" :style="{ width: share(value) }" />
+      <i v-if="temp" class="ps-hp-tmp" :style="{ width: share(temp) }" />
+      <i v-if="cut" class="ps-hp-cut" :style="{ width: share(cut) }" />
+    </div>
   </div>
 </template>
