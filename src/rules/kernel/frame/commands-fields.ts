@@ -7,7 +7,7 @@ import { asData, fromAuthor, plugin } from '../shown'
 import { keyText } from './system-text'
 import { nameText } from './registry-keys'
 import { itemText } from './sheet-texts'
-import type { FrameText } from '../shown'
+import { isFrameText, type FrameText } from '../shown'
 import type { FieldEffect } from '../person-views'
 
 const g = globalThis as any
@@ -53,7 +53,7 @@ export function fieldText(v: unknown): FrameText | null {
  * 官方字段定义里没带选项、由 dnd5e 官方设置窗口另给选项的字段（登记，照 module/applications/actor/config/*.mjs 与 api/base-config-sheet.mjs）。
  * 选项都取官方配置表 / 语言键，不手写名字。
  */
-const FIELD_OPTIONS: Array<{ path: RegExp; options: () => Array<[string | number, unknown]> }> = [
+const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string) => Array<[string | number, unknown]> }> = [
   // base-config-sheet：advantageModeOptions
   { path: /\.roll\.mode$/, options: () => [[-1, 'DND5E.Disadvantage'], [0, 'DND5E.Normal'], [1, 'DND5E.Advantage']] },
   // ability-config：豁免只有不熟练 / 熟练两档
@@ -62,7 +62,8 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: () => Array<[string | number
   { path: /^system\.(skills|tools)\.[^.]+\.value$/, options: () => Object.entries(g.CONFIG.DND5E.proficiencyLevels).map(([v, l]) => [Number(v), l]) },
   { path: /^system\.(skills|tools)\.[^.]+\.ability$|^system\.attributes\.spellcasting$/, options: () => Object.entries(g.CONFIG.DND5E.abilities).map(([v, a]: [string, any]) => [v, a.label]) },
   // initiative-config / concentration-config：可选“默认”
-  { path: /^system\.attributes\.(init|concentration)\.ability$/, options: () => [['', 'DND5E.Default'], ...Object.entries(g.CONFIG.DND5E.abilities).map(([v, a]: [string, any]) => [v, a.label] as [string, unknown])] },
+  // 「默认」写明默认用的是哪个属性（官方 CONFIG.DND5E.defaultAbilities：先攻 / 专注各一个）
+  { path: /^system\.attributes\.(init|concentration)\.ability$/, options: (path) => [['', defaultAbilityLabel(path)], ...Object.entries(g.CONFIG.DND5E.abilities).map(([v, a]: [string, any]) => [v, a.label] as [string, unknown])] },
   // armor-class-config：formulaOptions
   { path: /^system\.attributes\.ac\.calcs?$/, options: () => Object.entries(g.CONFIG.DND5E.armorClasses).map(([v, a]: [string, any]) => [v, a.label]) },
   // movement-senses / languages-config：单位
@@ -90,7 +91,13 @@ const CHIP_STATES: Record<string, (doc: any, selected: string[]) => NonNullable<
 const ADJUST_FIELDS: Array<{ path: RegExp; label?: string }> = [
   { path: /^system\.skills\.[^.]+\.roll\.bonus$/, label: '技能检定调整值' },
   { path: /^system\.skills\.[^.]+\.bonuses\.passive$/, label: '被动调整值' },
+  { path: /^system\.skills\.[^.]+\.value$/, label: '技能熟练等级' },
   { path: /^system\.rolls\.ability\.(check|skill)\.bonus$/ },
+  // 属性窗口（驾驶员 12-06）：检定 / 豁免 / 攻击各自的调整值，熟练等级那一项管的是豁免
+  { path: /^system\.abilities\.[^.]+\.check\.roll\.bonus$/, label: '检定调整值' },
+  { path: /^system\.abilities\.[^.]+\.save\.roll\.bonus$/, label: '豁免调整值' },
+  { path: /^system\.abilities\.[^.]+\.attack\.roll\.bonus$/, label: '攻击调整值' },
+  { path: /^system\.abilities\.[^.]+\.proficient$/, label: '豁免熟练等级' },
 ]
 /** 结构数组字段（官方 ArrayField 里套 SchemaField）：只登记过的路径才摆成「一行一条」，别处原样不动。 */
 const RECORD_PATHS = [/^system\.attributes\.ac\.formulas$/]
@@ -99,9 +106,16 @@ function triChoices(path: string, key: string): Array<{ value: string; label: Fr
   const prefix = `DND5E.ARMORCLASS.FIELDS.${path.replace(/^system\./, '')}.element.${key}`
   return [{ value: 'any', label: plugin('不限') }, { value: 'true', label: keyText(`${prefix}.required`) ?? asData('true') }, { value: 'false', label: keyText(`${prefix}.excluded`) ?? asData('false') }]
 }
+/** 「默认（敏捷）」：默认选项的名字带上官方默认用的属性（先攻 = initiative，专注 = concentration）。 */
+function defaultAbilityLabel(path: string): unknown {
+  const kind = path.includes('.concentration.') ? 'concentration' : 'initiative'
+  const key = g.CONFIG.DND5E.defaultAbilities?.[kind]
+  const name = fieldText(g.CONFIG.DND5E.abilities?.[key]?.label)
+  return name ? plugin('默认（{0}）', name) : 'DND5E.Default'
+}
 const registered = (path: string): Array<{ value: string; label: FrameText }> | undefined => {
   const hit = FIELD_OPTIONS.find((r) => r.path.test(path))
-  return hit?.options().map(([value, label]) => ({ value: String(value), label: (typeof label === 'string' ? fieldText(label) : null) ?? asData(String(value)) }))
+  return hit?.options(path).map(([value, label]) => ({ value: String(value), label: (typeof label === 'string' ? fieldText(label) : isFrameText(label) ? label : null) ?? asData(String(value)) }))
 }
 
 /** 官方选项表 → [值, 名字]；函数、数组、对象（名字串或 { label }）都认。 */
@@ -167,8 +181,8 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
   else if (kind === 'select') out.choices = choicesOf(field)
   if (kind === 'multi' && !extra) out.choices = choicesOf(field.element)
   if (kind === 'multi' && CHIP_STATES[path] && Array.isArray(out.value)) out.chipStates = CHIP_STATES[path](doc, out.value as string[])
-  const adjust = kind === 'formula' ? ADJUST_FIELDS.find((r) => r.path.test(path)) : undefined
-  if (adjust) { out.stepper = true; if (adjust.label) out.label = plugin(adjust.label) }
+  const adjust = ADJUST_FIELDS.find((r) => r.path.test(path))
+  if (adjust) { if (kind === 'formula') out.stepper = true; if (adjust.label) out.label = plugin(adjust.label) }
   if (kind === 'number') Object.assign(out, { min: field.min, max: field.max, step: field.step, integer: !!field.integer, nullable: !!field.nullable })
   return out
 }

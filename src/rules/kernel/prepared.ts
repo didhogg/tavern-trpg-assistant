@@ -16,7 +16,7 @@ interface Entry { base: ActorData; view: ActorData | null; choices: OffChoices; 
  */
 export type AutoValues = Record<string, { v?: unknown }>
 /** 登记的字段前缀：加一类 = 加一行（技能最先用；工具、豁免以后同一条路）。 */
-export const AUTO_TRACKED: readonly string[] = ['system.skills']
+export const AUTO_TRACKED: readonly string[] = ['system.skills', 'system.abilities', 'system.attributes.concentration']
 const FLAG = 'tavern-trpg'
 const KEY = 'autoValues'
 export const isTracked = (path: string): boolean => AUTO_TRACKED.some((p) => path === p || path.startsWith(`${p}.`))

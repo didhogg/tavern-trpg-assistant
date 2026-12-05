@@ -383,8 +383,11 @@
 .ps-skill-ops { display: inline-flex; justify-content: flex-end; align-items: center; }
 .ps-skill-undo { color: var(--primary); }
 .ps-skill-undo-slot { display: inline-block; width: 20px; height: 20px; }
-.sk-pop { display: grid; gap: var(--sp-1); min-width: 180px; padding: var(--sp-2) var(--sp-3); }
-.sk-pop-title { margin: 0; font-size: var(--fs-xs); color: var(--text2); }
+.sk-pop { display: grid; gap: 2px; min-width: 150px; padding: var(--sp-1); }
+.sk-opt { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0 var(--sp-3) 0 var(--sp-2); border: 0; border-radius: var(--r-xs); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sk-opt:hover { background: var(--bg-hover); }
+.sk-opt[aria-pressed='true'] { color: var(--primary); font-weight: var(--fw-semibold); }
+.sk-opt-gap { display: inline-block; width: 14px; }
 .sk-pop-sep { margin: var(--sp-1) 0; border: 0; border-top: var(--border) solid var(--line); }
 /* 侧栏（compact）只有 260px 宽：数值列收窄，☆ ⚙ 悬停时盖在被动值上，↺ 占最右一小格 */
 .sk[data-compact] { --sk-cols: 22px 46px minmax(0, 1fr) 32px 32px 20px; }

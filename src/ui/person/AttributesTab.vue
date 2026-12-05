@@ -12,6 +12,7 @@ import SkillsCard from './SkillsCard.vue'
 import BuildRows from './BuildRows.vue'
 import { openOrigins, openTraitPage, openTraits } from './unit-open'
 import { openFields } from './edit-open'
+import { ABILITY_SECTIONS } from './field-sections'
 import TraitRows from './TraitRows.vue'
 import type { Displayed } from '../../rules/kernel/shown'
 import type { SheetTraits } from '../../rules/kernel/frame/sheet-traits'
@@ -58,13 +59,13 @@ function editTrait(key: string, title: string, body: boolean): void {
           <li v-for="v in saves" :key="v.key">
             <button class="ps-prof ps-prof-btn" type="button" :data-level="v.proficient" :disabled="ro" :aria-label="`${v.label}豁免${v.proficient ? '熟练（点了取消）' : '不熟练（点了设为熟练）'}`" :data-testid="`ps-save-prof-${v.key}`" @click="toggleSave(v.key, v.label, v.proficient)">{{ v.proficient ? '●' : '○' }}</button>
             <span class="ps-save-name">{{ v.label }}</span><b>{{ signed(v.save) }}</b>
-            <button class="ps-skill-icon" type="button" :aria-label="`${v.label}设置`" :disabled="ro" @click="openFields(v.label, { path: `system.abilities.${v.key}` })"><Icon name="gear" :size="12" /></button>
+            <button class="ps-skill-icon" type="button" :aria-label="`${v.label}设置`" :disabled="ro" @click="openFields(v.label, { path: `system.abilities.${v.key}` }, { sections: ABILITY_SECTIONS, autoHeader: true })"><Icon name="gear" :size="12" /></button>
           </li>
           <li v-if="concentration !== undefined && concentration !== null" class="ps-saves-wide">
             <button v-if="concEffects.length" class="ps-conc-on" type="button" :disabled="ro" title="专注中（点了打断专注）" data-testid="ps-attr-conc-break" @click="breakConc"><Icon name="sparkle" :size="12" /></button>
             <span v-else class="ps-prof" />
             <span class="ps-save-name">专注</span><b>{{ signed(concentration) }}</b>
-            <button class="ps-skill-icon" type="button" aria-label="专注设置" :disabled="ro" @click="openFields('专注', { path: 'system.attributes.concentration' })"><Icon name="gear" :size="12" /></button>
+            <button class="ps-skill-icon" type="button" aria-label="专注设置" :disabled="ro" @click="openFields('专注', { path: 'system.attributes.concentration' }, { autoHeader: true })"><Icon name="gear" :size="12" /></button>
           </li>
         </ul>
       </section>

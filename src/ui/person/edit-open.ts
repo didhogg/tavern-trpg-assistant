@@ -5,6 +5,7 @@ import { useModalStore } from '../../stores/modal'
 import FieldEditor from './FieldEditor.vue'
 import CombatDialog from './CombatDialog.vue'
 import SkillDialog from './SkillDialog.vue'
+import FieldsHeader from './FieldsHeader.vue'
 import SkillTableDialog from './SkillTableDialog.vue'
 import ItemPickPage from './ItemPickPage.vue'
 import ImportAsk from './ask/ImportAsk.vue'
@@ -18,15 +19,15 @@ import { openStart } from '../libview/edit-flow'
 import { packTitle } from '../libview/mine'
 import { useLibViewStore } from '../../stores/libview'
 
-export interface FieldsOpts { itemName?: string; hint?: string; total?: { label: string; value: string }; addKey?: string; names?: Record<string, string>; omitPaths?: string[]; /** 用后端整理好的组成代替「官方算出来的字段」：hp = 最大生命，ac / init / concentration = 战斗卡三项。 */ composition?: 'hp' | 'ac' | 'init' | 'concentration'; /** 把「底值」折进一个叫这个名字的折叠区（默认收起）。 */ foldBase?: string; summary?: Array<{ label: string; value: string }>; width?: number }
+export interface FieldsOpts { itemName?: string; hint?: string; total?: { label: string; value: string }; addKey?: string; names?: Record<string, string>; omitPaths?: string[]; /** 用后端整理好的组成代替「官方算出来的字段」：hp = 最大生命，ac / init / concentration = 战斗卡三项。 */ composition?: 'hp' | 'ac' | 'init' | 'concentration'; /** 把「底值」折进一个叫这个名字的折叠区（默认收起）。 */ foldBase?: string; summary?: Array<{ label: string; value: string }>; width?: number; /** 按这个分栏摆（field-sections.ts）。 */ sections?: Array<{ title?: string; paths?: string[]; slot?: string }>; /** 标题栏右侧放 撤销 / 重做 / 用回自动。 */ autoHeader?: boolean }
 export function openFields(title: string, target: { itemId?: string; path: string }, opts: FieldsOpts = {}): void {
-  const { width = 560, ...rest } = opts
-  useModalStore().open({ key: `person-fields:${target.itemId ?? ''}:${target.path}`, title, component: markRaw(FieldEditor), props: { target, title, ...rest }, variant: 'dialog', width, height: 760 })
+  const { width = 560, autoHeader, ...rest } = opts
+  useModalStore().open({ key: `person-fields:${target.itemId ?? ''}:${target.path}`, title, component: markRaw(FieldEditor), props: { target, title, ...rest }, ...(autoHeader ? { header: markRaw(FieldsHeader) } : {}), variant: 'dialog', width, height: 760 })
 }
 
 /** 单个技能的设置窗口（熟练与属性 · 调整值 · 掷骰范围与优势 · 全局调整值 · 被动调整值）。 */
 export function openSkill(key: string, label: string): void {
-  useModalStore().open({ key: `person-skill:${key}`, title: `${label}设置`, component: markRaw(SkillDialog), props: { skillKey: key, label }, variant: 'dialog', width: 560, height: 760 })
+  useModalStore().open({ key: `person-skill:${key}`, title: `${label}设置`, component: markRaw(SkillDialog), props: { skillKey: key, label }, header: markRaw(FieldsHeader), variant: 'dialog', width: 560, height: 760 })
 }
 /** 技能一览表：一行一个技能，一次保存。 */
 export function openSkillTable(): void {

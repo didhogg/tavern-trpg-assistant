@@ -2,7 +2,7 @@
 // 模块的调整值抽屉（线框 p6-13b / u5-slots；P6-R 照 DiceCloud：每个数看来源、改底值）。字段全按 dnd5e 官方字段定义生成：
 //   总数卡（调用方给显示的数）→ 组成（官方算出来的部分，只读）→ 调整值（改到这一块的效果：值 · 来源 · ×）+ 添加调整值（手动效果）
 //   → 已移除的自动调整值（停用的效果，↺ 重新分配）→ 底值（官方存的字段）。全部先暂存，[保存] 一次写进人物 = 一条可撤销改动。
-import { computed, onMounted, provide, reactive, ref, shallowReactive } from 'vue'
+import { computed, onMounted, provide, reactive, ref, shallowReactive, watch } from 'vue'
 import type { FieldEffect, ShownField, ShownFieldInfo } from '../../rules/kernel/people'
 import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
 import { usePersonStore } from '../../stores/person'
@@ -78,12 +78,19 @@ function collect(n: ShownField): void {
   original.set(n.path, JSON.stringify(v))
   draft[n.path] = v
 }
-onMounted(async () => {
+/** 读这一块的字段（打开时读一次；之后人物被写过——保存、撤销重做、用回自动——再读一次，暂存的改动作废）。 */
+async function load(): Promise<void> {
+  kinds.clear(); original.clear()
+  for (const k of Object.keys(draft)) delete draft[k]
+  for (const k of Object.keys(ops)) delete ops[k]
+  added.value = []
   info.value = await person.fields(props.target)
   if (info.value?.tree) info.value = { ...info.value, tree: prune(info.value.tree) }
   if (info.value?.tree) collect(info.value.tree)
   loading.value = false
-})
+}
+onMounted(load)
+watch(() => person.sheet, () => { if (!loading.value && !busy.value) void load() })
 
 /** 组成：官方算出来、不存的数（有值的才列）。 */
 const parts = computed(() => {
@@ -98,7 +105,12 @@ const parts = computed(() => {
   if (info.value?.tree) walk(info.value.tree)
   return out
 })
-const matches = (n: ShownField, suffix: string): boolean => n.path === suffix || n.path.endsWith(`.${suffix}`)
+/** 后端记的「自动给的原样」（手改过的字段；sheet.autoValues）。分栏标题旁的 ↺ 用它：这一栏里有字段在账里就出现。 */
+const autoPaths = computed(() => Object.keys((person.sheet?.autoValues ?? {}) as Record<string, unknown>))
+const sectionAuto = (i: number): string[] => (sectionNodes.value[i]?.children ?? []).map((n) => n.path).filter((p) => autoPaths.value.includes(p))
+const revertSection = (i: number, title?: string): void => { void person.revert(`${props.title}${title ? `的${title}` : ''}用回自动`, sectionAuto(i)) }
+/** 字段路径 = 基准路径 + 「.」+ 给的相对路径（整段相等，不是「结尾一样」：不然 max 会把 attack.roll.max 也认进来）。 */
+const matches = (n: ShownField, suffix: string, base: string = props.target.path): boolean => n.path === `${base}.${suffix}`
 /** 分栏：每栏的字段节点（只摆能改的，按给的顺序）。 */
 const sectionNodes = computed<Array<ShownField | null>>(() => {
   void loading.value
@@ -114,10 +126,10 @@ const tableRows = computed(() => {
   return [...groups].sort((a, b) => rank(a) - rank(b)).map((grp) => ({
     key: grp.path.split('.').pop() ?? grp.path,
     name: props.names?.[grp.path.split('.').pop() ?? ''] ?? String(grp.label ?? grp.path),
-    cells: (props.table ?? []).map((sx) => ({ suffix: sx, node: ((): ShownField | null => { const hit = grp.children?.flatMap((c) => (c.children ? c.children : [c])).find((n) => matches(n, sx) && !n.derived); return hit ? ({ path: `cell-${hit.path}`, label: null, hint: null, children: [hit] } as ShownField) : null })() })),
+    cells: (props.table ?? []).map((sx) => ({ suffix: sx, node: ((): ShownField | null => { const hit = grp.children?.flatMap((c) => (c.children ? c.children : [c])).find((n) => matches(n, sx, grp.path) && !n.derived); return hit ? ({ path: `cell-${hit.path}`, label: null, hint: null, children: [hit] } as ShownField) : null })() })),
   }))
 })
-const tableHeads = computed(() => (props.table ?? []).map((sx) => String([...kinds.values()].find((n) => matches(n, sx))?.label ?? sx)))
+const tableHeads = computed(() => (props.table ?? []).map((sx) => String([...kinds.values()].find((n) => n.path.endsWith(`.${sx}`))?.label ?? sx)))
 const effects = computed(() => (info.value?.effects ?? []) as unknown as FieldEffect[])
 const stateOf = (e: FieldEffect): 'on' | 'off' | 'gone' => ops[e.effect] === 'delete' ? 'gone' : ops[e.effect] === 'disable' ? 'off' : ops[e.effect] === 'enable' ? 'on' : e.disabled ? 'off' : 'on'
 const activeRows = computed(() => effects.value.filter((e) => stateOf(e) === 'on'))
@@ -238,7 +250,10 @@ defineExpose({ buildEdits, pending })
         <div v-else-if="sections" class="pf-sections" data-testid="pf-sections">
           <template v-for="(sec, i) in sections" :key="i">
             <section v-if="sec.slot" class="pf-sec" :data-slot="sec.slot"><h4 v-if="sec.title" class="pf-sec-title">{{ sec.title }}</h4><slot :name="sec.slot" /></section>
-            <section v-else-if="sectionNodes[i]?.children?.length" class="pf-sec" :data-sec="i"><h4 v-if="sec.title" class="pf-sec-title">{{ sec.title }}</h4><FieldTree :node="sectionNodes[i]!" :read-only="person.readOnly" /></section>
+            <section v-else-if="sectionNodes[i]?.children?.length" class="pf-sec" :data-sec="i">
+              <h4 v-if="sec.title || sectionAuto(i).length" class="pf-sec-title"><span>{{ sec.title }}</span><button v-if="sectionAuto(i).length" class="trpg-icon-btn pf-sec-revert" type="button" :disabled="person.readOnly" :aria-label="`${sec.title ?? '这一项'}用回自动`" title="这一栏用回自动" :data-testid="`pf-sec-revert-${i}`" @click="revertSection(i, sec.title)"><Icon name="arrow-counter-clockwise" :size="14" /></button></h4>
+              <FieldTree :node="sectionNodes[i]!" :read-only="person.readOnly" />
+            </section>
           </template>
         </div>
         <details v-else-if="kinds.size && foldBase" class="pf-fold" data-testid="pf-fold">

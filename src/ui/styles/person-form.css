@@ -184,7 +184,11 @@
 .pf-sec { display: grid; gap: var(--sp-2); padding-block: var(--sp-3); }
 .pf-sec + .pf-sec { border-top: var(--border) solid var(--line); }
 .pf-sections > .pf-sec:first-child { padding-top: 0; }
-.pf-sec-title { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); }
+.pf-sec-title { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); }
+.pf-sec-revert { width: 24px; height: 24px; color: var(--primary); }
+/* 窗口标题栏右侧：用回自动 · 撤销 · 重做 */
+.fh { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; margin-right: var(--sp-1); }
+.fh-revert { color: var(--primary); }
 .pf-sec .pf--embedded .pf-body { padding: 0; }
 .pf-sec .pf-sections > .pf-sec { padding-block: 0; }
 /* 一览表（技能一览）：一行一个技能 */

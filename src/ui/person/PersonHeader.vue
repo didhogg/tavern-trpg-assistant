@@ -101,7 +101,7 @@ const setDeath = (which: 'success' | 'failure', n: number): void => { const cur 
 
 const editHp = () => openFields('最大生命', { path: 'system.attributes.hp' }, { hint: '当前生命在卡上点数字直接改，临时生命、临时上限用卡上的「临时值」；这里管最大生命怎么来的。', total: { label: '最大生命', value: String(sys.value.attributes.hp?.max ?? '') }, addKey: 'system.attributes.hp.bonuses.overall', composition: 'hp', foldBase: '高级', omitPaths: ['system.attributes.hp.value', 'system.attributes.hp.temp', 'system.attributes.hp.tempmax'] })
 /** 战斗格三项各自的小齿轮 = 只开这一项；右上小铅笔 = 三项一起改。参数共用 combat-parts。 */
-const openPart = (key: 'ac' | 'init' | 'concentration'): void => { const p = combatParts(sys.value).find((x) => x.key === key); if (p) openFields(p.title, p.target, p.opts) }
+const openPart = (key: 'ac' | 'init' | 'concentration'): void => { const p = combatParts(sys.value).find((x) => x.key === key); if (p) openFields(p.title, p.target, key === 'concentration' ? { ...p.opts, autoHeader: true } : p.opts) }
 const editAc = () => openPart('ac')
 const editInit = () => openPart('init')
 const editConc = () => openPart('concentration')

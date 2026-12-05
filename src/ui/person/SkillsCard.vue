@@ -6,7 +6,6 @@ import { computed, inject, ref } from 'vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { usePersonStore } from '../../stores/person'
 import Icon from '../kit/Icon.vue'
-import Checkbox from '../kit/Checkbox.vue'
 import SkillList from './SkillList.vue'
 import { openSkillTable } from './edit-open'
 import { named, skills } from './view'
@@ -17,16 +16,18 @@ const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 const ro = computed(() => person.readOnly)
 const all = computed(() => (person.sheet ? skills(person.sheet) : []))
 const query = ref('')
-const picked = ref<string[]>([])
-const onlyProf = ref(false)
+/** 筛选：点一下就生效，三类互斥——全部 / 只看熟练项 / 某个属性（不持久记忆）。 */
+const mode = ref<string>('all')
+const open = ref(false)
 const abilities = computed(() => Object.keys(person.glossary?.tables.abilities ?? {}).map((key) => ({ key, label: named(person.glossary, 'abilities', key) })))
-const count = computed(() => picked.value.length + Number(onlyProf.value))
+const options = computed(() => [{ key: 'all', label: '全部' }, { key: 'prof', label: '只看熟练项' }, ...abilities.value])
+const modeLabel = computed(() => options.value.find((o) => o.key === mode.value)?.label ?? '')
 const shown = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return all.value.filter((k) => (!picked.value.length || picked.value.includes(k.baseAbility)) && (!onlyProf.value || k.proficient > 0) && (!q || k.label.toLowerCase().includes(q)))
+  return all.value.filter((k) => (mode.value === 'all' || (mode.value === 'prof' ? k.proficient > 0 : k.baseAbility === mode.value)) && (!q || k.label.toLowerCase().includes(q)))
 })
-const toggle = (key: string): void => { picked.value = picked.value.includes(key) ? picked.value.filter((x) => x !== key) : [...picked.value, key] }
-const clear = (): void => { picked.value = []; onlyProf.value = false; query.value = '' }
+const choose = (key: string): void => { mode.value = key; open.value = false }
+const clear = (): void => { mode.value = 'all'; query.value = '' }
 
 const auto = computed(() => (person.sheet?.autoValues ?? {}) as Record<string, { v?: unknown }>)
 const autoPaths = computed(() => Object.keys(auto.value).filter((p) => p.startsWith('system.skills.')))
@@ -38,15 +39,14 @@ const revertAll = (): void => { void person.revert('全部技能用回自动', a
   <section class="sk" :class="{ 'ps-card': !props.compact }" :data-compact="props.compact || undefined" :data-testid="testid">
     <header class="sk-head">
       <h3>技能</h3>
-      <PopoverRoot>
-        <PopoverTrigger class="sk-filter" :data-on="count || undefined" aria-label="筛选技能" title="筛选技能" data-testid="sk-filter"><Icon name="caret-down" :size="12" /><b v-if="count">{{ count }}</b></PopoverTrigger>
+      <PopoverRoot v-model:open="open">
+        <PopoverTrigger class="sk-filter" :data-on="mode !== 'all' || undefined" :aria-label="`筛选技能（现在：${modeLabel}）`" :title="`筛选技能（现在：${modeLabel}）`" data-testid="sk-filter"><Icon name="caret-down" :size="12" /><b v-if="mode !== 'all'">{{ modeLabel }}</b></PopoverTrigger>
         <PopoverPortal :to="portalTarget">
           <PopoverContent class="trpg-popover sk-pop" align="start" :side-offset="6" :collision-padding="8" data-testid="sk-pop" @open-auto-focus.prevent>
-            <p class="sk-pop-title">按属性</p>
-            <Checkbox v-for="a in abilities" :key="a.key" :model-value="picked.includes(a.key)" :data-testid="`sk-ab-${a.key}`" @update:model-value="toggle(a.key)">{{ a.label }}</Checkbox>
-            <hr class="sk-pop-sep">
-            <Checkbox v-model="onlyProf" data-testid="sk-only-prof">只看有熟练的</Checkbox>
-            <button v-if="count" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="sk-clear" @click="picked = []; onlyProf = false">清除筛选</button>
+            <template v-for="(o, i) in options" :key="o.key">
+              <button class="sk-opt" type="button" :aria-pressed="mode === o.key" :data-testid="`sk-opt-${o.key}`" @click="choose(o.key)"><Icon v-if="mode === o.key" name="check" :size="14" /><span v-else class="sk-opt-gap" />{{ o.label }}</button>
+              <hr v-if="i === 1" class="sk-pop-sep" aria-hidden="true">
+            </template>
           </PopoverContent>
         </PopoverPortal>
       </PopoverRoot>

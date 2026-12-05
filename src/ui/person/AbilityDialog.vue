@@ -8,6 +8,7 @@ import type { ShownAttributePanel } from '../../rules/kernel/person-views'
 import Icon from '../kit/Icon.vue'
 import { AUTO_COLUMNS, COLUMN_LABEL, signed, sourceText, sourceTitle, takeOne, restoreOne, valueText } from './attribute-actions'
 import { openFields } from './edit-open'
+import { ABILITY_SECTIONS } from './field-sections'
 import { openManualAdjustments } from './unit-open'
 
 type Row = ShownAttributePanel['abilities'][number]
@@ -85,6 +86,8 @@ function manageManual(): void { openManualAdjustments(props.abilityKey, title.va
 function advanced(): void {
   openFields(`${title.value}高级选项`, { path: `system.abilities.${props.abilityKey}` }, {
     width: 560,
+    sections: ABILITY_SECTIONS,
+    autoHeader: true,
     omitPaths: [`system.abilities.${props.abilityKey}.value`],
     summary: [
       { label: '调整值', value: signed(row.value?.mod ?? 0) },
