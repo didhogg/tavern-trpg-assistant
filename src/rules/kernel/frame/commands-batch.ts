@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象没有类型声明。 */
 import type { Operate } from './commands-items'
 import { importEntry } from './importer'
+import { CREATURE_TYPE_SOURCE, creatureTypeValues } from './creature-type'
 
 const g = globalThis as any
 
@@ -10,6 +11,12 @@ function actorData(raw: any, name?: string): any {
   delete data._id
   for (const item of data.items ?? []) delete item._id
   for (const effect of data.effects ?? []) delete effect._id
+  const type = data.system?.details?.type
+  if (type && typeof type === 'object') {
+    const flags = data.flags ??= {}
+    const own = flags['tavern-trpg'] ??= {}
+    own[CREATURE_TYPE_SOURCE] = creatureTypeValues(type)
+  }
   if (name) data.name = name
   return data
 }

@@ -40,6 +40,18 @@ async function race(search, match, answerOptions = {}) {
   if (await origins.isVisible()) await close()
 }
 
+async function addMimic() {
+  await page.getByRole('button', { name: '新建', exact: true }).click()
+  await page.getByRole('menuitem', { name: '从库里加…' }).click()
+  await page.getByTestId('tp-search').fill('拟身怪')
+  await page.getByTestId('tp-row').filter({ has: page.locator('.lib-name', { hasText: /^拟身怪$/ }) }).first().click()
+  await page.getByTestId('tp-add').click()
+  await page.getByTestId('tp-added').waitFor()
+  await close()
+  await page.getByTestId('pp-row').getByRole('button', { name: /^拟身怪(?:\s+\d+)?$/ }).click()
+  await openTraits()
+}
+
 try {
   page.on('pageerror', err => console.error(err.message))
   page.on('console', msg => { if (msg.type() === 'error' && /特征/.test(msg.text())) console.error(msg.text()) })
@@ -72,6 +84,10 @@ try {
   const shots = `${process.cwd()}/work/p6-ui/shots-creature-type-${engine}`
   await mkdir(shots, { recursive: true })
   await traits.getByTestId('traits-type').screenshot({ path: `${shots}/01-手动切换.png` })
+  await traits.getByTestId('traits-type-reset').click()
+  await state.getByText(/类人（人类）/).waitFor()
+  assert.equal((await data()).target.itemId, human.target.itemId)
+  assert.equal((await data()).subtype, human.subtype)
   await close()
 
   await page.getByTestId('ps-origins-edit').click()
@@ -86,7 +102,56 @@ try {
   assert.ok(dwarf.includes('矮人') && !dwarf.includes('人马'), JSON.stringify(dwarf))
   await page.keyboard.press('Escape')
   await traits.getByTestId('traits-type').screenshot({ path: `${shots}/02-换种族.png` })
-  console.log('PASS 更改生物类型刷新子类型选项，手改只写当前种族，替换种族后读取新值')
+  await close()
+  await page.getByTestId('ps-back').click()
+  await page.getByTestId('pp-tab-npc').click()
+  await addMimic()
+  const imported = await data()
+  assert.match(await state.innerText(), /怪兽（变形生物）/)
+  assert.match(await page.getByTestId('ps-unit-traits').innerText(), /变形生物/)
+  await close()
+
+  // 旧存档可能带 @ 标签，也没有原值记录。重新走实际写入及读数路径。
+  await page.evaluate(async p => {
+    const person = eval(p)._s.get('person')
+    await person.edit('测试旧存档的模板类型', [
+      { kind: 'set', path: 'flags.tavern-trpg.creatureTypeSource', remove: true },
+      { kind: 'set', path: 'system.details.type.subtype', value: '@shapechanger' },
+    ])
+  }, pinia)
+  await openTraits()
+  assert.equal((await data()).subtype, '@shapechanger')
+  assert.match(await state.innerText(), /怪兽（变形生物）/)
+  await traits.getByTestId('traits-type-select').click()
+  await page.getByRole('option', { name: /邪魔|魔族/ }).first().click()
+  await page.waitForFunction(p => eval(p)._s.get('person').sheet?.traits?.type?.value === 'fiend', pinia)
+  await subtype.click()
+  const fiendOptions = await page.getByRole('option').allInnerTexts()
+  assert.ok(fiendOptions.some(name => /恶魔|魔鬼/.test(name)) && !fiendOptions.includes('人类'), JSON.stringify(fiendOptions))
+  await page.getByRole('option', { name: '自定义…', exact: true }).click()
+  await traits.getByTestId('traits-subtype-custom').fill('测试子类型')
+  await traits.getByRole('button', { name: '应用', exact: true }).click()
+  await state.getByText(/测试子类型/).waitFor()
+  await subtype.click()
+  await page.getByRole('option', { name: '无子类型', exact: true }).click()
+  await page.waitForFunction(p => eval(p)._s.get('person').sheet?.traits?.type?.subtype === '', pinia)
+  await traits.getByTestId('traits-type').screenshot({ path: `${shots}/03-模板用回原值.png` })
+  await traits.getByTestId('traits-type-reset').click()
+  await state.getByText(/怪兽（变形生物）/).waitFor()
+  assert.equal((await data()).value, imported.value)
+  assert.equal((await data()).subtype, imported.subtype)
+  await close()
+
+  // 直接从另外两个名单导入同一模板，也走同一个特征抽屉。
+  for (const tab of ['party', 'enemy']) {
+    await page.getByTestId('ps-back').click()
+    await page.getByTestId(`pp-tab-${tab}`).click()
+    await addMimic()
+    assert.match(await state.innerText(), /怪兽（变形生物）/)
+    assert.equal(await subtype.isEnabled(), true)
+    await close()
+  }
+  console.log('PASS 子类型中文、父类型筛选、手填与清空、种族和旧模板恢复、三个名单入口')
 } finally {
   await ctx.close()
   server.close()

@@ -16,15 +16,17 @@ import SelectField from '../kit/SelectField.vue'
 import Switch from '../kit/Switch.vue'
 import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
-import { subtypeKey, useTraitOptions, type SenseChoice } from './trait-options'
-import { alignment, creatureSubtype, named, species } from './view'
+import { useTraitOptions, type SenseChoice } from './trait-options'
+import { splitSubtypes, subtypeKey } from '../../rules/kernel/creature-subtype'
+import type { Displayed } from '../../rules/kernel/shown'
+import { alignment, named, species } from './view'
 import { openPick } from './edit-open'
 
 const person = usePersonStore()
 const ui = useUiStore()
 const ro = computed(() => person.readOnly)
 const { options, error } = useTraitOptions({ subtypes: true })
-const t = computed(() => person.sheet?.traits as SheetTraits | undefined)
+const t = computed(() => person.sheet?.traits as Displayed<SheetTraits> | undefined)
 const off = computed(() => (person.sheet?.off ?? []) as OffRow[])
 const g = computed(() => person.glossary)
 const narrow = computed(() => ui.layout !== 'wide')
@@ -53,39 +55,70 @@ const sizeState = computed(() => {
   return `${sizeLabel(sizeNow.value)} · 手动填的`
 })
 
-// —— 生物类型：玩家角色改种族上的类型，怪物改自己的；子类型显示出口给的文字（没改就不写）——
-const subtypeShown = computed(() => t.value?.type.subtype
-  ? (person.sheet ? creatureSubtype(person.sheet) : '') || t.value.type.subtype : '')
+// —— 同一个特征编辑器，来源决定保存到人物还是人物携带的种族条目。——
+const NONE_SUBTYPE = '__no_subtype__'
+const CUSTOM_SUBTYPE = '__custom_subtype__'
+const creature = computed(() => t.value?.type)
+const subtypeShown = computed(() => creature.value?.subtypeLabel ?? '')
 const choicesForType = (type: string) => options.value?.subtypes[type] ?? []
-const compatible = (value: string, type: string): boolean =>
-  value.split(';').every(tag => choicesForType(type).some(c => subtypeKey(c.value) === subtypeKey(tag)))
-/** 旧值、自制值仍能查看。只有主动换生物类型时才检查旧值是否还适用。 */
+const compatible = (value: string, type: string): boolean => splitSubtypes(value).every(tag =>
+  choicesForType(type).some(c => [c.value, c.label].some(v => subtypeKey(v) === subtypeKey(tag))))
 const subtypeChoices = computed(() => {
-  const list = choicesForType(t.value?.type.value ?? '')
-  const current = subtypeShown.value
-  return current && !list.some((c) => c.value === current) ? [{ value: current, label: current }, ...list] : list
+  const raw = creature.value?.subtype ?? ''
+  const label = subtypeShown.value || raw
+  const list = choicesForType(creature.value?.value ?? '').filter(c => !raw || subtypeKey(c.label) !== subtypeKey(label))
+  return [{ value: NONE_SUBTYPE, label: '无子类型' }, ...(raw ? [{ value: raw, label }] : []), ...list, { value: CUSTOM_SUBTYPE, label: '自定义…' }]
 })
-const typeLabel = computed(() => options.value?.types.find((c) => c.value === t.value?.type.value)?.label ?? t.value?.type.value ?? '')
+const labelForType = (type: { value: string; custom: string; subtypeLabel: string }, separator?: string): string => {
+  const label = options.value?.types.find(c => c.value === type.value)?.label || type.custom || type.value || '未设置'
+  if (!type.subtypeLabel) return label
+  return separator ? [label, type.subtypeLabel].join(separator) : `${label}（${type.subtypeLabel}）`
+}
 const typeState = computed(() => {
-  if (!t.value?.type.target) return '还没有种族，类型跟着种族走'
-  const what = [typeLabel.value || '未定', subtypeShown.value].filter(Boolean).join('（') + (subtypeShown.value ? '）' : '')
-  return t.value.type.target.itemId ? `${what} · 种族-${sp.value?.name ?? ''}上的` : what
+  const type = creature.value
+  if (!type?.target) return '还没有种族，类型跟着种族走'
+  return type.target.itemId ? `${labelForType(type)} · 种族-${sp.value?.name ?? ''}上的` : labelForType(type)
+})
+const originalType = computed(() => {
+  const type = creature.value
+  const original = type?.original
+  if (!type?.target || !original) return null
+  return (type.value !== original.value || type.subtype !== original.subtype || type.custom !== original.custom || (type.swarm ?? '') !== (original.swarm ?? '')) ? original : null
 })
 const typeBusy = ref(false)
-async function setType(field: 'value' | 'subtype', v: string): Promise<void> {
-  const type = t.value?.type
-  const target = type?.target
-  if (!target || typeBusy.value || ro.value || v === type[field] || (field === 'subtype' && v === subtypeShown.value)) return
-  const label = field === 'value' ? `生物类型改为${options.value?.types.find((c) => c.value === v)?.label ?? v}` : '改了生物子类型'
-  const change = (key: string, value: string): SheetEdit => {
+const customSubtype = ref<string | null>(null)
+async function writeType(label: string, values: Partial<Pick<SheetTraits['type'], 'value' | 'subtype' | 'custom' | 'swarm'>>): Promise<boolean> {
+  const target = creature.value?.target
+  if (!target || typeBusy.value || ro.value) return false
+  const edits = Object.entries(values).map(([key, value]): SheetEdit => {
     const path = `${target.path}.${key}`
     return target.itemId ? { kind: 'item', itemId: target.itemId, path, value } : { kind: 'set', path, value }
-  }
-  const edits = [change(field, v)]
-  if (field === 'value' && subtypeShown.value && !compatible(subtypeShown.value, v)) edits.push(change('subtype', ''))
+  })
   typeBusy.value = true
-  try { await person.edit(label, edits) }
+  try { return await person.edit(label, edits) }
   finally { typeBusy.value = false }
+}
+async function pickType(value: string): Promise<void> {
+  const type = creature.value
+  if (!type || type.value === value) return
+  customSubtype.value = null
+  const label = options.value?.types.find(c => c.value === value)?.label ?? value
+  await writeType(`生物类型改为${label}`, { value, custom: '', ...(compatible(type.subtype, value) ? {} : { subtype: '' }) })
+}
+function pickSubtype(value: string): void {
+  if (value === CUSTOM_SUBTYPE) { customSubtype.value = subtypeShown.value; return }
+  customSubtype.value = null
+  void writeType('改了生物子类型', { subtype: value === NONE_SUBTYPE ? '' : value })
+}
+async function saveSubtype(): Promise<void> {
+  const value = customSubtype.value?.trim()
+  if (value && await writeType('改了生物子类型', { subtype: value })) customSubtype.value = null
+}
+function restoreType(): void {
+  if (!originalType.value) return
+  const { value, subtype, custom, swarm } = originalType.value
+  customSubtype.value = null
+  void writeType('用回原来的生物类型', { value, subtype, custom, ...(swarm === undefined ? {} : { swarm }) })
 }
 
 // —— 速度 / 感官：一行（或一颗药丸）一种；种族给的取下 / 补回，手改的去掉 ——
@@ -223,9 +256,19 @@ function saveOwn(): void { const v = ownText.value.trim(); writing.value = false
       <section class="tr-sec" data-testid="traits-type">
         <h4>生物类型</h4>
         <div class="tr-row">
-          <span class="tr-src-wrap" :data-src="t.type.target?.itemId ? fromSpecies : undefined"><SelectField :model-value="t.type.value" :options="options.types" label="生物类型" :disabled="ro || typeBusy || !t.type.target" data-testid="traits-type-select" @update:model-value="(v) => v && setType('value', v)" /></span>
-          <label class="tr-sub">子类型 <SelectField :model-value="subtypeShown || undefined" :options="subtypeChoices" :placeholder="t.type.target && !subtypeChoices.length ? '无可选子类型' : '选择子类型'" label="子类型" :disabled="ro || typeBusy || !t.type.target || !subtypeChoices.length" data-testid="traits-subtype" @update:model-value="(v) => v !== undefined && setType('subtype', v)" /></label>
+          <span class="tr-src-wrap" :data-src="t.type.target?.itemId ? fromSpecies : undefined"><SelectField :model-value="t.type.value" :options="options.types" label="生物类型" :disabled="ro || typeBusy || !t.type.target" data-testid="traits-type-select" @update:model-value="(v) => v && pickType(v)" /></span>
+          <label class="tr-sub">子类型 <SelectField :model-value="t.type.subtype || NONE_SUBTYPE" :options="subtypeChoices" label="子类型" :disabled="ro || typeBusy || !t.type.target" data-testid="traits-subtype" @update:model-value="(v) => v && pickSubtype(v)" /></label>
         </div>
+        <form v-if="customSubtype !== null" class="tr-row" @submit.prevent="saveSubtype">
+          <input v-model="customSubtype" class="trpg-input" aria-label="自定义子类型" data-testid="traits-subtype-custom" :disabled="ro || typeBusy">
+          <button type="submit" class="trpg-btn trpg-btn--small" :disabled="ro || typeBusy || !customSubtype.trim()">应用</button>
+          <button type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" @click="customSubtype = null">取消</button>
+        </form>
+        <p v-if="originalType" class="tr-line">
+          <button type="button" class="trpg-btn trpg-btn--small" :disabled="ro || typeBusy" data-testid="traits-type-reset" @click="restoreType">
+            <Icon name="arrow-counter-clockwise" :size="13" />用回{{ t.type.target?.itemId ? '种族' : '模板' }}给的（{{ labelForType(originalType, ' · ') }}）
+          </button>
+        </p>
         <p class="tr-state" data-testid="traits-type-state">当前：{{ typeState }}</p>
         <p v-if="!t.type.target" class="tr-line">
           <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" :disabled="ro" data-testid="traits-pick-race" @click="openPick('races')"><Icon name="books" :size="14" />从库里选种族</button>

@@ -23,16 +23,14 @@ export function classes(s: PersonSheet): Array<{ id: string; name: string; level
 export const species = (s: PersonSheet): { name: string; ref?: any } | null => parts(s).details?.species ?? null
 export const background = (s: PersonSheet): { name: string; ref?: any } | null => parts(s).details?.background ?? null
 
-/** 生物类型：玩家角色用官方的“类型 / 亚类”；怪物用名字表 + 亚类原文。 */
+/** 页头和特征共用同一份显示读数，保留旧人物页没有细分读数时的写法。 */
 export function creatureType(s: PersonSheet, g: Glossary | null): string {
   const ct = parts(s).details?.creatureType
-  if (ct?.title) return [ct.title, ct.subtitle].filter(Boolean).join('（') + (ct.subtitle ? '）' : '')
-  const t = s.view?.base?.system?.details?.type ?? s.system.details?.type
-  const name = named(g, 'creatureTypes', t?.value)
-  return t?.subtype ? `${name}（${t.subtype}）` : name
+  const t = s.traits?.type ?? s.view?.base?.system?.details?.type ?? s.system.details?.type
+  const name = ct?.title || (t?.value && t.value !== 'custom' ? named(g, 'creatureTypes', t.value) : t?.custom) || ''
+  const subtype = t?.subtypeLabel ?? ct?.subtitle ?? t?.subtype
+  return subtype ? `${name}（${subtype}）` : name
 }
-/** 生物子类型的显示文字（官方显示数据，已过唯一出口：作者导入时写的种族英文名会是中文）。 */
-export const creatureSubtype = (s: PersonSheet): string => String(parts(s).details?.creatureType?.subtitle ?? '')
 export const alignment = (s: PersonSheet): string => String(s.view?.base?.system?.details?.alignment ?? s.system.details?.alignment ?? '')
 export const size = (s: PersonSheet, g: Glossary | null): string => named(g, 'actorSizes', s.system.traits?.size)
 

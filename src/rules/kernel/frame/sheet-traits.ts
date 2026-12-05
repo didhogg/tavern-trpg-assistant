@@ -6,6 +6,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象没有类型声明。 */
 import { flagsKey, type OffRow } from './off'
 import { plutoniumBuild } from './plutonium-build'
+import { creatureTypeValues, originalCreatureType, type CreatureTypeValues } from './creature-type'
+import { subtypeText } from '../creature-subtype'
+import type { FrameText } from '../shown'
 
 /** 一项速度 / 感官：现在的值、人物自己存的值（手改的）、种族条目给的值；种族给的那份可取下（off）。 */
 export interface TraitRow { key: string; value: number; own: number; species: number; off: OffRow | null }
@@ -15,7 +18,7 @@ export interface SheetTraits {
   species: { id: string; name: string } | null
   size: { value: string; species: string | null; off: OffRow | null; codes: Record<string, string> }
   /** 类型改在哪：玩家角色改种族条目上的类型（itemId），怪物改自己的。 */
-  type: { value: string; subtype: string; custom: string; target: { itemId?: string; path: string } | null }
+  type: CreatureTypeValues & { subtypeLabel: FrameText; original: (CreatureTypeValues & { subtypeLabel: FrameText }) | null; target: { itemId?: string; path: string } | null }
   /** keys = 人物上这一类有哪些种类（dnd5e 的键；库里速度 / 感官的写法和它一致：作者 Plutonium 原话 these keys match those of dnd5e's）。 */
   movement: { units: string; hover: boolean; keys: string[]; rows: TraitRow[] }
   senses: { units: string; special: string; keys: string[]; rows: TraitRow[] }
@@ -25,7 +28,7 @@ export interface SheetTraits {
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0)
 const typeName = (adv: any): string => adv.constructor?.typeName ?? adv.type
 
-export function sheetTraits(a: any): SheetTraits {
+export function sheetTraits(a: any, entries: unknown[] = []): SheetTraits {
   const sys = a.system
   const src = a._source?.system ?? {}
   const race = a.type === 'character' && sys.details?.race && typeof sys.details.race === 'object' ? sys.details.race : null
@@ -36,7 +39,8 @@ export function sheetTraits(a: any): SheetTraits {
       const fromSpecies = num(species?.[key])
       return { key, value: num(now?.[key]), own: num(own?.[key]), species: fromSpecies, off: ref && fromSpecies ? { ref, part: `${part}.${key}` } : null }
     }).filter((r) => r.value || r.own || r.species)
-  const type = race ? race.system?.type ?? {} : sys.details?.type ?? {}
+  const type = creatureTypeValues(race ? race.system?.type : sys.details?.type)
+  const original = race || a.type !== 'character' ? originalCreatureType(race ?? a, entries, !!race) : null
   return {
     species: race ? { id: race.id, name: race.name } : null,
     size: {
@@ -47,7 +51,8 @@ export function sheetTraits(a: any): SheetTraits {
       codes: { ...(plutoniumBuild?.VET_SIZE_TO_ABV ?? {}) },
     },
     type: {
-      value: String(type.value ?? ''), subtype: String(type.subtype ?? ''), custom: String(type.custom ?? ''),
+      ...type, subtypeLabel: subtypeText(type.subtype),
+      original: original && { ...original, subtypeLabel: subtypeText(original.subtype) },
       target: race ? { itemId: race.id, path: 'system.type' } : a.type === 'character' ? null : { path: 'system.details.type' },
     },
     movement: {
