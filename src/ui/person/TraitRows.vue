@@ -18,8 +18,10 @@ const props = defineProps<{
 const emit = defineEmits<{ edit: [row: Displayed<SheetTraitLine>] }>()
 const info = ref<string | null>(null)
 type Value = Displayed<SheetTraitValue> & { ref?: unknown }
-const active = (row: Displayed<SheetTraitLine>): Value[] => row.values.filter((value) => !value.takenDown) as Value[]
-const all = (row: Displayed<SheetTraitLine>): Value[] => row.values as Value[]
+// 已停用的效果项只在抽屉里露出（方便再打开），页头和属性页不当成有这一项
+const live = (row: Displayed<SheetTraitLine>): Value[] => row.values.filter((value) => !value.effect?.disabled) as Value[]
+const active = (row: Displayed<SheetTraitLine>): Value[] => live(row).filter((value) => !value.takenDown)
+const all = (row: Displayed<SheetTraitLine>): Value[] => live(row)
 const shown = (row: Displayed<SheetTraitLine>): Value[] => (props.variant === 'head' ? active(row).slice(0, 4) : all(row).slice(0, 99))
 const more = (row: Displayed<SheetTraitLine>): number => Math.max(0, active(row).length - 4)
 const textOf = (value: Value): string => [value.label, value.text].filter(Boolean).join(' ')

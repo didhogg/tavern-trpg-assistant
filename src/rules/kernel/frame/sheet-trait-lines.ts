@@ -99,23 +99,54 @@ function dmText(a: any, formula: string): { text: FrameText; detail?: FrameText 
   catch { total = 0 }
   return { text: asData(signed(total)), detail: formulaText(formula) }
 }
-function effectValue(a: any, trait: string, raw: string): { source: FrameText; off?: OffRow } | null {
-  const path = String(T()?.actorKeyPath?.(trait) ?? `system.traits.${trait}`)
+/** 一条效果改动改到了这一类的哪几项（官方 actorKeyPath 下的四种写法：整组列表 / 单项 .value / 伤害修正 amount / 交流方式 communication）。 */
+function changeRaws(path: string, c: any): string[] {
+  const key = String(c?.key ?? '')
+  if (key === `${path}.value`) return String(c.value ?? '').split(/[;；,]/).map((x: string) => x.trim()).filter(Boolean)
+  const rest = key.startsWith(`${path}.`) ? key.slice(path.length + 1) : ''
+  const hit = /^(?:amount\.([^.]+)|communication\.([^.]+)\.value|([^.]+)\.value)$/.exec(rest)
+  return hit ? [hit[1] ?? hit[2] ?? hit[3]] : []
+}
+const effectChanges = (e: any): any[] => e.system?.changes ?? e.changes ?? []
+const traitPath = (trait: string): string => String(T()?.actorKeyPath?.(trait) ?? `system.traits.${trait}`)
+const effectSource = (e: any, itemParent: any): FrameText => (itemParent ? itemText(itemParent, []).name : fromLibrary(String(e.name ?? '效果')))
+const effectHandle = (e: any, itemParent: any, disabled: boolean): NonNullable<SheetTraitValue['effect']> => ({ id: String(e.id), ...(itemParent ? { itemId: String(itemParent.id) } : {}), disabled })
+
+function effectValue(a: any, trait: string, raw: string): { source: FrameText; off?: OffRow; effect: NonNullable<SheetTraitValue['effect']> } | null {
+  const path = traitPath(trait)
   for (const e of a.allApplicableEffects?.() ?? []) {
     if (e.disabled || e.isSuppressed) continue
-    const changes = e.system?.changes ?? e.changes ?? []
-    for (const [index, c] of changes.entries()) {
-      const key = String(c?.key ?? '')
-      if (key === `${path}.value` || key === `${path}.${raw}.value` || key === `${path}.amount.${raw}` || key === `${path}.communication.${raw}.value`) {
-        if (key.endsWith('.value') && !String(c.value ?? '').split(/[;；,]/).map((x: string) => x.trim()).includes(raw)) continue
-        const itemParent = e.parent?.documentName === 'Item' ? e.parent : null
-        const name = itemParent ? itemText(itemParent, []).name : fromLibrary(String(e.name ?? '效果'))
-        const ref = itemParent ? flagsKey(itemParent) : null
-        return { source: name, ...(ref ? { off: { ref, effect: e.id, change: index } } : {}) }
-      }
+    for (const [index, c] of effectChanges(e).entries()) {
+      if (!changeRaws(path, c).includes(raw)) continue
+      const itemParent = e.parent?.documentName === 'Item' ? e.parent : null
+      const ref = itemParent ? flagsKey(itemParent) : null
+      return { source: effectSource(e, itemParent), effect: effectHandle(e, itemParent, false), ...(ref ? { off: { ref, effect: e.id, change: index } } : {}) }
     }
   }
   return null
+}
+
+/** 已被玩家停用的效果里改到这一类的项：不在人物上生效，只在抽屉里露出，方便再打开。取下记录管着的（整件取下、单条取下）不算。 */
+function stoppedEffectValues(a: any, trait: string, off: OffRow[], baseIds?: Map<string, KernelRefFlags>): SheetTraitValue[] {
+  const path = traitPath(trait)
+  const out: SheetTraitValue[] = []
+  for (const e of a.allApplicableEffects?.() ?? []) {
+    if (!e.disabled || e.isSuppressed || e.flags?.trpg?.offController) continue
+    const itemParent = e.parent?.documentName === 'Item' ? e.parent : null
+    const ref = itemParent ? flagsKey(itemParent) : null
+    if (ref && off.some((o) => o.ref === ref && (o.effect === e.id || (o.advancement === undefined && o.part === undefined && o.effect === undefined)))) continue
+    for (const c of effectChanges(e)) {
+      for (const raw of changeRaws(path, c)) {
+        const amount = trait === 'dm' || String(c.key).includes('.communication.')
+        out.push({
+          id: `${trait}:${raw}:fx:${e.id}`, label: trait === 'languages' && String(c.key).includes('.communication.') ? txt(CONFIG().communicationTypes?.[raw]?.label ?? raw) : valueLabel(trait, raw, baseIds),
+          ...(amount ? { text: asData(String(c.value ?? '')) } : {}),
+          source: effectSource(e, itemParent), automatic: true, manual: false, effect: effectHandle(e, itemParent, true), takenDown: false,
+        })
+      }
+    }
+  }
+  return out
 }
 function bodySource(a: any, base: Omit<SheetTraits, 'rows'>, entries: unknown[], automatic: boolean, fallback = '手动'): FrameText {
   if (automatic && base.species) return sourceOfItem(a, base.species.id, entries) ?? plugin(fallback)
@@ -223,7 +254,7 @@ function traitLine(trait: string, a: any, entries: unknown[], levels: LevelRow[]
     const baseRef = baseIds?.get(rawKey)
     if (trait === 'dm' && formula) {
       const total = dmText(a, formula)
-      values.push({ id: `${trait}:${rawKey}`, label, ...total, source: hit ? sourceOfLevel(a, hit.level, entries) ?? plugin('成长') : effect?.source ?? (npc ? plugin('模板') : plugin('手动')), automatic: auto || !!effect || npc, manual: !auto && !effect && !npc, ...(target ? { off: target } : effect?.off ? { off: effect.off } : {}), takenDown: false })
+      values.push({ id: `${trait}:${rawKey}`, label, ...total, source: hit ? sourceOfLevel(a, hit.level, entries) ?? plugin('成长') : effect?.source ?? (npc ? plugin('模板') : plugin('手动')), automatic: auto || !!effect || npc, manual: !auto && !effect && !npc, ...(target ? { off: target } : effect?.off ? { off: effect.off } : effect ? { effect: effect.effect } : {}), takenDown: false })
       return
     }
     if (trait === 'languages' && rawKey === 'communication') return
@@ -232,7 +263,7 @@ function traitLine(trait: string, a: any, entries: unknown[], levels: LevelRow[]
       ...(trait === 'dr' || trait === 'di' || trait === 'dv' ? { detail: bypassText(trait, rawKey, data) } : {}),
       ...(hit?.key.author ? { author: hit.key.author } : baseRef ? { author: baseRef } : {}),
       source: hit ? sourceOfLevel(a, hit.level, entries) ?? plugin('成长') : effect?.source ?? (npc ? plugin('模板') : plugin('手动')),
-      automatic: auto || !!effect || npc, manual: !auto && !effect && !npc, ...(target ? { off: target } : effect?.off ? { off: effect.off } : {}), takenDown: false,
+      automatic: auto || !!effect || npc, manual: !auto && !effect && !npc, ...(target ? { off: target } : effect?.off ? { off: effect.off } : effect ? { effect: effect.effect } : {}), takenDown: false,
     })
   }
   if (trait === 'tool') {
@@ -249,11 +280,12 @@ function traitLine(trait: string, a: any, entries: unknown[], levels: LevelRow[]
     for (const [key, value] of Object.entries(data?.communication ?? {})) {
       const comm = value as any
       if (!comm?.value) continue
+      const fx = effectValue(a, trait, key)
       const label = txt(CONFIG().communicationTypes?.[key]?.label ?? key)
       const units = txt(CONFIG().movementUnits?.[comm.units]?.label ?? comm.units ?? '')
       values.push({
         id: `languages:communication:${key}`, label, text: plugin('{0} {1}', asData(String(comm.value)), units),
-        source: effectValue(a, trait, key)?.source ?? plugin('手动'), automatic: !!effectValue(a, trait, key), manual: !effectValue(a, trait, key),
+        source: fx?.source ?? plugin('手动'), automatic: !!fx, manual: !fx, ...(fx?.off ? { off: fx.off } : fx ? { effect: fx.effect } : {}),
         takenDown: false,
       })
     }
@@ -268,7 +300,8 @@ function traitLine(trait: string, a: any, entries: unknown[], levels: LevelRow[]
       source: level ? sourceOfLevel(a, level, entries) ?? plugin('已取下') : plugin('已取下'), automatic: !!level, manual: !level, off: item, takenDown: true,
     })
   }
-  const empty = !values.some((v) => !v.takenDown)
+  values.push(...stoppedEffectValues(a, trait, off, baseIds))
+  const empty = !values.some((v) => !v.takenDown && !v.effect?.disabled)
   const group = DAMAGE.has(trait) || trait === 'ci' ? 'defense' : 'proficiency'
   return { key: trait as SheetTraitLine['key'], title: traitTitle(trait), group, edit: 'trait', values, empty }
 }

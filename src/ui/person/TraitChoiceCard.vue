@@ -3,7 +3,9 @@
 // 只发事件，不改数据；选中状态和写入都由 TraitPage + person store。
 import type { Displayed } from '../../rules/kernel/shown'
 import type { TraitChoiceGroup, TraitChoiceRow } from '../../rules/kernel/person-views'
+import { ref } from 'vue'
 import Checkbox from '../kit/Checkbox.vue'
+import Icon from '../kit/Icon.vue'
 
 const props = defineProps<{
   trait: string
@@ -24,6 +26,12 @@ const merged = (): Displayed<TraitChoiceRow> | null => {
   return String(row.label) === String(props.group.label) ? row : null
 }
 const gone = (): Displayed<TraitChoiceRow> | null => props.group.row?.takenDown ? props.group.row : merged()?.takenDown ? merged() : null
+// 折叠：有子项的类别才折叠。整类已选、有已选项、有已取下项的默认展开，其余收起；搜索时一律展开（只露出匹配项）。状态只留在这个窗口里，不写进存档。
+const expandable = (): boolean => !props.group.flat && !merged() && props.group.rows.length > 1
+const open = ref(props.group.chosen || props.group.rows.some((row) => row.chosen || row.covered || row.takenDown))
+const isOpen = (): boolean => !expandable() || open.value || !!props.query.trim()
+const total = (): number => props.group.rows.filter((row) => row.selectable).length
+const picked = (): number => props.group.rows.filter((row) => row.selectable && (row.chosen || row.covered)).length
 const rows = (): Displayed<TraitChoiceRow>[] => {
   const q = props.query.trim().toLowerCase()
   if (!q || String(props.group.label).toLowerCase().includes(q)) return props.group.rows
@@ -46,9 +54,10 @@ const rows = (): Displayed<TraitChoiceRow>[] => {
       </Checkbox>
       <span v-else>{{ group.label }}</span>
       <small v-if="group.covered" class="pf-quiet">已含在上一类</small>
+      <button v-if="expandable()" type="button" class="pf-group-toggle" :aria-expanded="isOpen()" :aria-label="`${isOpen() ? '收起' : '展开'}${group.label}`" :data-testid="`trait-toggle-${group.key}`" @click="open = !open">{{ picked() ? `已选 ${picked()}/${total()}` : `共 ${total()} 项` }}<Icon name="caret-right" :size="12" /></button>
       <small v-if="(group.row?.automatic || merged()?.automatic) && (group.row?.source || merged()?.source)" class="pf-src">● {{ group.row?.source || merged()?.source }}</small>
     </div>
-    <ul v-if="(!group.flat || group.rows.length > 1) && !merged()" class="pf-tree">
+    <ul v-if="(!group.flat || group.rows.length > 1) && !merged() && isOpen()" class="pf-tree">
       <li v-for="row in rows()" :key="row.key" :data-depth="row.depth" :data-covered="row.covered || undefined">
         <span v-if="row.takenDown" class="pf-gone">
           <s>{{ row.label }}</s>

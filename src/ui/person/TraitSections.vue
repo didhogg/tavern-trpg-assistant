@@ -9,6 +9,7 @@ import type { SheetTraitLine, SheetTraitValue } from '../../rules/kernel/frame/s
 import { sameGrantTarget } from '../../rules/kernel/frame/off'
 import { usePersonStore } from '../../stores/person'
 import Icon from '../kit/Icon.vue'
+import Switch from '../kit/Switch.vue'
 import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
 
@@ -40,6 +41,16 @@ async function remove(row: Displayed<SheetTraitLine>, value: Value): Promise<voi
   busy.value = true
   try { await person.traitRemove(`删除${row.title}的${value.label}`, row.key, value.id) } finally { busy.value = false }
 }
+// 值来自效果又没有取下目标（人物直属效果等）：开关 = 这条效果启用 / 停用，沿用速度、感官那一套写法；点下去马上翻，写完人物读数一更新就清掉
+const pendingOn = ref<Record<string, boolean>>({})
+const effectOn = (value: Value): boolean => pendingOn.value[value.id] ?? !value.effect?.disabled
+async function toggleEffect(value: Value, on: boolean): Promise<void> {
+  const fx = value.effect
+  if (!fx || busy.value || person.readOnly) return
+  pendingOn.value = { ...pendingOn.value, [value.id]: on }
+  busy.value = true
+  try { await person.edit(`${on ? '启用' : '停用'}${value.source ?? value.label}的效果`, [{ kind: 'effect', effectId: fx.id, ...(fx.itemId ? { itemId: fx.itemId } : {}), path: 'disabled', value: !on }]) } finally { busy.value = false; pendingOn.value = {} }
+}
 async function toggle(value: Value): Promise<void> {
   if (!value.off || busy.value || person.readOnly) return
   const off = (person.sheet?.off ?? []) as OffRow[]
@@ -58,7 +69,7 @@ async function toggle(value: Value): Promise<void> {
       <span class="tr-name">{{ row.title }}</span>
       <span class="tr-pills tr-trait-values">
         <span v-if="!values(row).length" class="tr-quiet">（没有）</span>
-        <span v-for="value in values(row)" :key="value.id" class="tr-chip tr-trait-chip" :class="{ 'tr-chip--gone': value.takenDown }" :data-species="value.automatic && !value.takenDown || undefined">
+        <span v-for="value in values(row)" :key="value.id" class="tr-chip tr-trait-chip" :class="{ 'tr-chip--gone': value.takenDown || value.effect?.disabled }" :data-species="value.automatic && !value.takenDown || undefined">
           <span class="tr-trait-label">
             <s v-if="value.takenDown"><Term v-if="value.ref" :label="`查看${value.label}`" @open="value.ref && openEntry(value.ref as never, String(value.label))">{{ value.label }}</Term><span v-else>{{ value.label }}</span></s>
             <template v-else>
@@ -68,6 +79,8 @@ async function toggle(value: Value): Promise<void> {
             </template>
           </span>
           <small v-if="from(value)" class="tr-trait-src">{{ from(value) }}</small>
+          <small v-if="value.effect?.disabled" class="tr-trait-src">已停用</small>
+          <Switch v-if="value.effect" :model-value="effectOn(value)" :label="`${row.title}：${value.source ?? value.label}的效果`" :disabled="person.readOnly || busy" :data-testid="`traits-effect-${value.id}`" @update:model-value="(on: boolean) => void toggleEffect(value, on)" />
           <button v-if="value.off || value.manual" type="button" class="tr-chip-x" :aria-label="`${value.takenDown ? '补回' : value.off ? '取下' : '删除'}${value.label}`" :disabled="person.readOnly || busy" @click="value.off ? toggle(value) : remove(row, value)"><Icon :name="value.takenDown ? 'arrow-counter-clockwise' : 'x'" :size="12" /></button>
           <small v-if="value.detail" class="tr-trait-detail">{{ value.detail }}</small>
         </span>

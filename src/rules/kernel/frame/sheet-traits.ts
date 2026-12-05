@@ -35,6 +35,8 @@ export interface SheetTraitValue {
   manual: boolean
   /** 取下这一项交回后端的目标；没有可取下写法 = 不能取下。 */
   off?: OffRow
+  /** 值来自一条效果、又没有取下目标时（人物直属效果，或没有作者编号的物品效果）：靠这条效果的启用 / 停用开关管。disabled = 已停用，只在抽屉里露出，方便再打开。 */
+  effect?: { id: string; itemId?: string; disabled: boolean }
   /** 现在处于已取下状态（人物上没有这一项）。 */
   takenDown: boolean
 }
