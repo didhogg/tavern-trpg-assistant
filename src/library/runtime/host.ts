@@ -1,4 +1,5 @@
 // 插件这一侧：开一个隐藏小窗让作者程序原样运行，并回答小窗的要求（D2-P2 B1 设计 §7 A）。
+import { plainData } from '../../core/plain'
 import type { CommandName, COMMANDS } from './frame/commands'
 import { CHANNEL, FRAME_PARAM, LOCAL_SNAPSHOT_PREFIX, isFrameMessage, type FrameCall, type FrameMessage, type FrameReady, type FrameRequest, type FrameResponse } from './protocol'
 
@@ -119,7 +120,7 @@ export async function startAuthorFrame({ codeSet, pluginRoot, container, handler
     if (closed) { reject(new Error(`作者小窗 ${codeSet} 已关闭`)); return }
     const id = nextCall++
     calls.set(id, { resolve, reject })
-    frame.contentWindow?.postMessage({ channel: CHANNEL, type: 'call', id, fn, args } satisfies FrameCall, url.origin)
+    frame.contentWindow?.postMessage({ channel: CHANNEL, type: 'call', id, fn, args: plainData(args) } satisfies FrameCall, url.origin)
   })) as AuthorFrame['call']
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {

@@ -67,11 +67,11 @@ try {
 
   // ④ 来源条目：AC 添加条目 +2（手动效果）→ AC +2；撤销回去
   const ac0 = Number(await page.getByTestId('ps-ac').locator('b').innerText())
-  await page.getByTestId('ps-ac').click(); await page.getByTestId('field-editor').waitFor(); await settle(page, 800)
+  await page.getByTestId('ps-ac-gear').click(); await page.getByTestId('field-editor').waitFor(); await settle(page, 800)
   await page.getByTestId('pf-add').click(); await page.getByTestId('pf-add-value').fill('2'); await page.getByTestId('pf-add-value').press('Enter')
   await shot('02-editor-ac-add'); await saveEditor()
   check('④ AC 添加条目 +2 → AC 多 2', Number(await page.getByTestId('ps-ac').locator('b').innerText()) === ac0 + 2, `${ac0} → ${await page.getByTestId('ps-ac').locator('b').innerText()}`)
-  await page.getByTestId('ps-ac').click(); await page.getByTestId('field-editor').waitFor(); await settle(page, 800)
+  await page.getByTestId('ps-ac-gear').click(); await page.getByTestId('field-editor').waitFor(); await settle(page, 800)
   check('④ 再打开 AC：条目里有「手动 +2」', /手动[\s\S]*\+2|\+2[\s\S]*手动/.test(await page.getByTestId('pf-effects').innerText()))
   await shot('03-editor-ac-entries')
   await page.locator('.trpg-modal__close').click(); await settle(page, 500)

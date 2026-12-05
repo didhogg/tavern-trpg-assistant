@@ -5,6 +5,7 @@ import { useModalStore } from '../../stores/modal'
 import { openUnit } from './modal-unit'
 import NameDialog from './NameDialog.vue'
 import ExperienceDialog from './ExperienceDialog.vue'
+import AwardDialog from './AwardDialog.vue'
 import OriginsDialog from './OriginsDialog.vue'
 import TraitsDialog from './TraitsDialog.vue'
 import TraitPage from './TraitPage.vue'
@@ -20,6 +21,11 @@ export function openName(): void {
 /** 页头快捷入口和模块铅笔使用同一份表单。 */
 export function openExperience(name: string, quick = false): void {
   openUnit({ key: 'person-experience', title: quick ? `加经验 · ${name}` : '等级与经验', component: markRaw(ExperienceDialog), variant: 'dialog', width: 440, height: 350 })
+}
+
+/** 获取经验：击败这个怪物，把经验发给队伍里勾选的人。 */
+export function openAward(name: string): void {
+  useModalStore().open({ key: 'person-award', title: `获取经验 · ${name}`, component: markRaw(AwardDialog), variant: 'dialog', width: 480, height: 560 })
 }
 
 /** 特征：14 类总览；focus = 从属性页齿轮进来时滚到身体项的那一节。 */

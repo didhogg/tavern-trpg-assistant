@@ -197,6 +197,12 @@ export const usePersonStore = defineStore('person', () => {
     if (!who) return Promise.resolve(false)
     return write(`已加 ${amount.toLocaleString('zh-CN')} XP`, (k) => backend().act(k, who, 'awardExperience', who, amount))
   }
+  /** 经验一次发给勾选的几个人（官方发放；平分或每人各得），存档一条撤销；发给的是别人，这个人物页只是重读。 */
+  function awardExperienceTo(ids: string[], amount: number, each: boolean): Promise<boolean> {
+    if (!id.value || !ids.length) return Promise.resolve(false)
+    const n = amount.toLocaleString('zh-CN')
+    return write(each ? `已发放每人 ${n} XP（${ids.length} 人）` : `已发放 ${n} XP，平分给 ${ids.length} 人`, (k) => backend().awardExperience(k, ids, amount, each))
+  }
   /** 短休 / 长休（官方休息，不弹官方窗口；需要掷骰的部分等 P7）。 */
   const rest = (type: 'short' | 'long') => write(type === 'short' ? '短休' : '长休', (k) => backend().act(k, id.value!, 'rest', id.value!, type, [], {}))
   /** 某个职业改几级（官方 forLevelChange，和官方 / Tidy5e 等级下拉同一条路）；要玩家做选择的成长会报“没有完成”。 */
@@ -389,5 +395,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, awardExperience, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, hpAfter, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
+  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, hpAfter, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
 })

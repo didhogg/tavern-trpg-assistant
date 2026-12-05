@@ -154,6 +154,8 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       const base = {
         id: a.id, name: a.name, img: a.img, type: a.type, maxLevel: g.CONFIG.DND5E.maxLevel,
         ...(a.system.isNPC ? { challengeRatings: challengeRatings() } : {}),
+        // 战役按经验升级吗（官方设置 levelingMode，官方角色表同一句取法）：怪物页「获取经验」按它显示
+        levelingXp: g.game.settings.get('dnd5e', 'levelingMode') !== 'noxp',
         flags: plain(a.flags ?? {}),
         system: live(a.system),
         statuses: [...(a.statuses ?? [])],
@@ -277,6 +279,22 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       await g.dnd5e.applications.Award.awardXP(amount, [a])
       return { value: a.system.details.xp.value }
     }, [actorId]),
+
+    /**
+     * 发给选中的几个人：官方 Award.awardXP 一次发完（平分 = 每人各得总数 ÷ 人数取整；each = 每人各得这个数）。
+     * 只发给玩家角色类型；没选人、数不对、平分后每人不足 1 点都报错、不写；存档层记成一步。
+     */
+    awardExperienceTo: (actorIds: string[], amount: number, each: boolean) => operate([], async () => {
+      const targets = [...new Set(actorIds)].map((id) => actor(id))
+      if (!targets.length) throw Error('请至少选一个接收经验的人物')
+      const skipped = targets.filter((a) => !a.system.isCharacter).map((a) => a.name)
+      if (skipped.length) throw Error(`只有玩家角色类型能记经验：${skipped.join('、')}`)
+      if (!Number.isSafeInteger(amount) || amount <= 0) throw Error('请输入有效的正整数经验值')
+      if (!each && Math.floor(amount / targets.length) < 1) throw Error(`${amount} XP 平分给 ${targets.length} 人，每人不足 1 点`)
+      const before = targets.map((a) => Number(a.system.details.xp.value ?? 0))
+      await g.dnd5e.applications.Award.awardXP(amount, targets, { each })
+      return targets.map((a, i) => ({ id: a.id, name: a.name, gained: Number(a.system.details.xp.value) - before[i], value: Number(a.system.details.xp.value) }))
+    }, actorIds),
 
     /** 检定登记表里的掷骰（属性 / 工具 / 死亡豁免 / 生命骰 / 战斗外先攻）；点数由调用方给。 */
     check: (actorId: string, kind: string, key?: string, points: number[] = []) => operate(points, async () => {

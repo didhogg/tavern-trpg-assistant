@@ -31,6 +31,8 @@ export interface FieldNode {
   numeric?: boolean
   /** 三态（不限 / 是 / 否）：官方存 null / true / false，界面按单选给，写回时换回去。 */
   tri?: boolean
+  /** 多选里「现在实际在起作用」的那一项（引擎算出来的值，只读）：例，AC 选了「已装备护甲」和「无甲」两条，引擎每次取算得最高、且条件符合的那条。 */
+  inForce?: string
   /** records（一行一条的结构数组，例：自定义 AC 公式）：每条里的字段（path 只是条内的键）和新建一条的初始值。 */
   fields?: FieldNode[]
   blank?: unknown
@@ -64,6 +66,8 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: () => Array<[string | number
   // movement-senses / languages-config：单位
   { path: /^system\.attributes\.(movement|senses)\.units$/, options: () => Object.entries(g.CONFIG.DND5E.movementUnits).map(([v, a]: [string, any]) => [v, a.label]) },
 ]
+/** 多选字段里「哪一项正在起作用」读的是哪个算出来的字段（官方 prepareArmorClass 把当次采用的公式编号写进 ac.calc）。 */
+const IN_FORCE_PATHS: Record<string, string> = { 'system.attributes.ac.calcs': 'system.attributes.ac.calc' }
 /** 结构数组字段（官方 ArrayField 里套 SchemaField）：只登记过的路径才摆成「一行一条」，别处原样不动。 */
 const RECORD_PATHS = [/^system\.attributes\.ac\.formulas$/]
 /** 三态字段的选项：不限 / 必须 / 不能，名字取官方语言键（<字段所在的语言前缀>.<键>.required / .excluded）。 */
@@ -138,6 +142,7 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
   if (extra) { out.choices = extra; if (field instanceof F.NumberField) out.numeric = true }
   else if (kind === 'select') out.choices = choicesOf(field)
   if (kind === 'multi' && !extra) out.choices = choicesOf(field.element)
+  if (kind === 'multi' && IN_FORCE_PATHS[path]) { const live = getProp(doc, IN_FORCE_PATHS[path]); if (typeof live === 'string' && live) out.inForce = live }
   if (kind === 'number') Object.assign(out, { min: field.min, max: field.max, step: field.step, integer: !!field.integer, nullable: !!field.nullable })
   return out
 }

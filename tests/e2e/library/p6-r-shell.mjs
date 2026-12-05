@@ -69,7 +69,7 @@ try {
   check('AC 格底下写当前公式名', /\S/.test(await text(page.getByTestId('ps-ac-note'))), await text(page.getByTestId('ps-combat')))
 
   // ---- AC 抽屉 ----
-  const openDrawer = async (tid) => { await page.getByTestId(tid).click(); await page.getByTestId('field-editor').waitFor(); await settle(page, 700) }
+  const openDrawer = async (tid) => { await page.getByTestId(`${tid}-gear`).click(); await page.getByTestId('field-editor').waitFor(); await settle(page, 700) }
   const save = async () => { await page.getByTestId('pf-save').click(); await page.getByTestId('field-editor').waitFor({ state: 'detached' }); await settle(page, 1400) }
   const rowsText = async () => (await page.getByTestId('pf-stat-row').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '))
   await openDrawer('ps-ac')

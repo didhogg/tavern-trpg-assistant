@@ -184,6 +184,15 @@ export class KernelPeople {
     return { outcome, kernel }
   }
 
+  /** 经验一次发给几个人（一条撤销）：小窗官方发放经验；没成功按存档把这几个人退回。 */
+  async awardExperience(ownerKey: string, actorIds: string[], amount: number, each: boolean) {
+    const outcome = await this.call(ownerKey, 'awardExperienceTo', actorIds, amount, each)
+    const changes = (outcome.changes ?? []) as KernelChange[]
+    if (!executed(outcome.status)) { if (changes.length) await this.cancel(ownerKey, actorIds); return { outcome, kernel: null } }
+    const kernel = changes.length ? (await this.deps.saves.apply(ownerKey, changes, await this.rev(ownerKey))).kernel : null
+    return { outcome, kernel }
+  }
+
   /** 从库里给人物加条目（物品等；驾驶员 11-23 批）：结算内核的加条目，成功就写进存档成一条可撤销的改动；没成功按存档退回。 */
   async add(ownerKey: string, actorId: string, refs: EntryRef[]) {
     const added = await this.deps.runtime.addToActor(ownerKey, actorId, refs)

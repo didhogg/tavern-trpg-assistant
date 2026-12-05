@@ -33,6 +33,8 @@ const props = defineProps<{
   composition?: 'hp' | 'ac' | 'init' | 'concentration'
   /** 「底值」折进一个叫这个名字的折叠区（默认收起）。 */
   foldBase?: string
+  /** 内嵌（战斗格三项合并窗口）：不画底栏、不自己保存，改动由外面用 buildEdits 取走一次写。 */
+  embedded?: boolean
 }>()
 const person = usePersonStore()
 const modal = useModalStore()
@@ -119,33 +121,39 @@ function valueOf(path: string): { ok: boolean; value?: unknown } {
 }
 const changedPaths = computed(() => [...kinds.keys()].filter((p) => JSON.stringify(draft[p]) !== original.get(p)))
 const pending = computed(() => changedPaths.value.length + Object.keys(ops).length + added.value.length + (nameChanged.value ? 1 : 0))
+/** 暂存的改动整理成这个人物上的一批编辑（保存时交给 person.edit；内嵌时由外面合并）。 */
+function buildEdits(): SheetEdit[] {
+  const edits: SheetEdit[] = []
+  if (nameChanged.value && props.target.itemId) edits.push({ kind: 'item', itemId: props.target.itemId, path: 'name', value: nameDraft.value.trim() }, { kind: 'item', itemId: props.target.itemId, path: 'flags.tavern-trpg.named', value: true })
+  for (const path of changedPaths.value) {
+    const got = valueOf(path)
+    if (got.ok) edits.push(props.target.itemId ? { kind: 'item', itemId: props.target.itemId, path, value: got.value } : { kind: 'set', path, value: got.value })
+  }
+  for (const [effectId, op] of Object.entries(ops)) {
+    const e = effects.value.find((x) => x.effect === effectId)
+    if (!e) continue
+    const at = e.itemId ? { itemId: e.itemId } : {}
+    edits.push(op === 'delete' ? { kind: 'effectDelete', effectId, ...at } : { kind: 'effect', effectId, ...at, path: 'disabled', value: op === 'disable' })
+  }
+  for (const a of added.value) {
+    edits.push({ kind: 'effectCreate', data: { name: a.note || '手动', system: { changes: [{ key: props.addKey!, type: 'add', value: a.value }] }, flags: { 'tavern-trpg': { manual: true } } } })
+  }
+  return edits
+}
 async function save(): Promise<void> {
   if (busy.value) return
   if (!pending.value) { modal.done(); return }
   busy.value = true
   try {
-    const edits: SheetEdit[] = []
-    if (nameChanged.value && props.target.itemId) edits.push({ kind: 'item', itemId: props.target.itemId, path: 'name', value: nameDraft.value.trim() }, { kind: 'item', itemId: props.target.itemId, path: 'flags.tavern-trpg.named', value: true })
-    for (const path of changedPaths.value) {
-      const got = valueOf(path)
-      if (got.ok) edits.push(props.target.itemId ? { kind: 'item', itemId: props.target.itemId, path, value: got.value } : { kind: 'set', path, value: got.value })
-    }
-    for (const [effectId, op] of Object.entries(ops)) {
-      const e = effects.value.find((x) => x.effect === effectId)
-      if (!e) continue
-      const at = e.itemId ? { itemId: e.itemId } : {}
-      edits.push(op === 'delete' ? { kind: 'effectDelete', effectId, ...at } : { kind: 'effect', effectId, ...at, path: 'disabled', value: op === 'disable' })
-    }
-    for (const a of added.value) {
-      edits.push({ kind: 'effectCreate', data: { name: a.note || '手动', system: { changes: [{ key: props.addKey!, type: 'add', value: a.value }] }, flags: { 'tavern-trpg': { manual: true } } } })
-    }
+    const edits = buildEdits()
     if (!edits.length || await person.edit(`改了${props.title}`, edits)) modal.done()
   } finally { busy.value = false }
 }
+defineExpose({ buildEdits, pending })
 </script>
 
 <template>
-  <form class="pf" data-testid="field-editor" @submit.prevent="save">
+  <form class="pf" :class="{ 'pf--embedded': embedded }" :data-testid="embedded ? 'field-editor-part' : 'field-editor'" @submit.prevent="save">
     <div v-if="loading" class="pf-body"><div class="lib-skel" aria-busy="true"><i /><i style="width:80%" /><i style="width:60%" /></div></div>
     <template v-else-if="info?.tree">
       <div class="pf-body">
@@ -205,7 +213,7 @@ async function save(): Promise<void> {
           <FieldTree :node="info.tree" :read-only="person.readOnly" :names="names" :fold-hints="!!composition" />
         </section>
       </div>
-      <div class="pf-foot">
+      <div v-if="!embedded" class="pf-foot">
         <button v-if="removedRows.length" class="trpg-btn" type="button" :disabled="person.readOnly" @click="restoreAll">全部重新分配</button>
         <span class="pf-gap" />
         <small v-if="pending" class="pf-count">改了 {{ pending }} 处</small>

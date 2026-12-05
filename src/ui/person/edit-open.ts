@@ -3,6 +3,7 @@
 import { markRaw } from 'vue'
 import { useModalStore } from '../../stores/modal'
 import FieldEditor from './FieldEditor.vue'
+import CombatDialog from './CombatDialog.vue'
 import ItemPickPage from './ItemPickPage.vue'
 import ImportAsk from './ask/ImportAsk.vue'
 import type { AddKind } from '../../rules/kernel/card-types'
@@ -19,6 +20,11 @@ export interface FieldsOpts { itemName?: string; hint?: string; total?: { label:
 export function openFields(title: string, target: { itemId?: string; path: string }, opts: FieldsOpts = {}): void {
   const { width = 560, ...rest } = opts
   useModalStore().open({ key: `person-fields:${target.itemId ?? ''}:${target.path}`, title, component: markRaw(FieldEditor), props: { target, title, ...rest }, variant: 'dialog', width, height: 760 })
+}
+
+/** 战斗格右上小铅笔：护甲等级 · 先攻 · 专注三项在同一个窗口里改，一次保存。 */
+export function openCombat(): void {
+  useModalStore().open({ key: 'person-combat', title: '护甲等级 · 先攻 · 专注', component: markRaw(CombatDialog), variant: 'dialog', width: 600, height: 780 })
 }
 
 /** 从库里给人物加东西（物品 / 法术 / 专长），和「从模板加入」同一个两栏页。 */

@@ -15,8 +15,9 @@ import HpBlock from './HpBlock.vue'
 import VitalDrawers from './VitalDrawers.vue'
 import TempHpDialog from './TempHpDialog.vue'
 import PortraitButton from './avatar/PortraitButton.vue'
-import { openFields, openPick } from './edit-open'
-import { openAbility, openAttributes, openExperience, openName, openOrigins } from './unit-open'
+import { openCombat, openFields, openPick } from './edit-open'
+import { combatParts } from './combat-parts'
+import { openAbility, openAttributes, openAward, openExperience, openName, openOrigins } from './unit-open'
 import { openChallenge, openLevelChange, openLevelDialog } from './level-open'
 import type { ShownStatBreakdown } from '../../rules/kernel/person-views'
 import HeaderTraits from './HeaderTraits.vue'
@@ -35,7 +36,12 @@ const roster = useRosterStore()
 const s = computed(() => person.sheet!)
 const g = computed(() => person.glossary)
 const sys = computed(() => s.value.system)
+/** 这个人的类型有没有挑战等级这一项（怪物类型有，玩家角色类型没有）。 */
 const npc = computed(() => isNpc(s.value))
+/** 等级位显示哪张卡跟着栏走：队伍 = 总等级卡，NPC / 敌人 = 挑战等级卡（只是显示，类型对不上的字段写「没有」，数据不动）；怪物类型放进队伍没有总等级可显示，仍按它自己的挑战等级卡。 */
+const crView = computed(() => !props.party || npc.value)
+/** 击败经验能发给队伍：怪物类型、有经验值、战役按经验升级。 */
+const canAward = computed(() => npc.value && Number.isFinite(Number(sys.value.details?.xp?.value)) && s.value.levelingXp !== false)
 const ro = computed(() => person.readOnly)
 const english = computed(() => String(person.row?.adjustments.englishName ?? ''))
 const pinned = computed(() => !!person.row?.adjustments.pinned)
@@ -80,9 +86,11 @@ const setExhaustion = (n: number): void => { const cur = Number(sys.value.attrib
 const setDeath = (which: 'success' | 'failure', n: number): void => { const cur = Number(death.value[which] ?? 0); const v = cur === n ? n - 1 : n; void person.edit(`死亡豁免${which === 'success' ? '成功' : '失败'}设为 ${v}`, [{ kind: 'set', path: `system.attributes.death.${which}`, value: v }]) }
 
 const editHp = () => openFields('最大生命', { path: 'system.attributes.hp' }, { hint: '当前生命在卡上点数字直接改，临时生命、临时上限用卡上的「临时值」；这里管最大生命怎么来的。', total: { label: '最大生命', value: String(sys.value.attributes.hp?.max ?? '') }, addKey: 'system.attributes.hp.bonuses.overall', composition: 'hp', foldBase: '高级', omitPaths: ['system.attributes.hp.value', 'system.attributes.hp.temp', 'system.attributes.hp.tempmax'] })
-const editAc = () => openFields('护甲等级', { path: 'system.attributes.ac' }, { total: { label: 'AC', value: String(sys.value.attributes.ac?.value ?? '') }, addKey: 'system.attributes.ac.bonus', composition: 'ac', foldBase: '公式与底值' })
-const editInit = () => openFields('先攻', { path: 'system.attributes.init' }, { total: { label: '先攻', value: signed(sys.value.attributes.init?.total) }, addKey: 'system.attributes.init.bonus', composition: 'init' })
-const editConc = () => openFields('专注', { path: 'system.attributes.concentration' }, { total: { label: '专注豁免', value: signed(sys.value.attributes.concentration?.save) }, addKey: 'system.attributes.concentration.bonuses.save', composition: 'concentration' })
+/** 战斗格三项各自的小齿轮 = 只开这一项；右上小铅笔 = 三项一起改。参数共用 combat-parts。 */
+const openPart = (key: 'ac' | 'init' | 'concentration'): void => { const p = combatParts(sys.value).find((x) => x.key === key); if (p) openFields(p.title, p.target, p.opts) }
+const editAc = () => openPart('ac')
+const editInit = () => openPart('init')
+const editConc = () => openPart('concentration')
 /** 战斗格底下的一行小字（后端的组成读数）：AC 当前公式、先攻 / 专注用哪项属性。 */
 const bk = computed(() => (s.value.breakdown ?? {}) as Record<'ac' | 'init' | 'concentration', ShownStatBreakdown | null | undefined>)
 const acNote = computed(() => (bk.value.ac?.override ? '' : String(bk.value.ac?.formula ?? '')))
@@ -191,12 +199,12 @@ const editLevel = () => (npc.value
     <!-- 右边一列：等级块 + 特征框（12-05 驾驶员定：特征在职业与出身右边、等级下面、生命上面；短休 / 长休在头像下面）。窄屏这一列整块排在等级位置 -->
     <div class="ps-levelcol">
     <div class="ps-card ps-level" data-testid="ps-level">
-      <button class="ps-pen" type="button" :aria-label="npc ? '改挑战等级' : '编辑等级与经验'" @click="editLevel"><Icon name="pencil-simple" :size="14" /></button>
+      <button v-if="!crView || npc" class="ps-pen" type="button" :aria-label="npc ? '改挑战等级' : '编辑等级与经验'" @click="editLevel"><Icon name="pencil-simple" :size="14" /></button>
       <div class="ps-level-nums">
-        <template v-if="npc">
-          <div><small>挑战等级</small><b>{{ crText(sys.details.cr) }}</b></div>
+        <template v-if="crView">
+          <div><small>挑战等级</small><b>{{ npc ? crText(sys.details.cr) : '—' }}</b></div>
           <div><small>熟练加值</small><b>{{ sys.attributes.prof == null ? '—' : signed(sys.attributes.prof) }}</b></div>
-          <div><small>击败经验</small><b class="ps-num-md">{{ xp?.value == null ? '—' : Number(xp.value).toLocaleString('zh-CN') }}</b></div>
+          <div v-if="npc"><small>击败经验</small><b class="ps-num-md">{{ xp?.value == null ? '—' : Number(xp.value).toLocaleString('zh-CN') }}</b></div>
         </template>
         <template v-else>
           <div><small>总等级</small><b>{{ level.level || '—' }}</b></div>
@@ -204,14 +212,19 @@ const editLevel = () => (npc.value
           <button class="ps-insp" type="button" :aria-pressed="!!sys.attributes.inspiration" :disabled="ro" data-testid="ps-insp" @click="toggleInspiration"><Icon :name="sys.attributes.inspiration ? 'star-fill' : 'star'" :size="14" />灵感</button>
         </template>
       </div>
-      <div v-if="level.showXp" class="ps-xp">
+      <small v-if="crView && !npc" class="ps-unit-quiet" data-testid="ps-no-cr">玩家角色类型没有挑战等级这一项</small>
+      <div v-if="canAward" class="ps-xp-line">
+        <small class="ps-unit-quiet">击败后发给队伍</small>
+        <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-award-xp" @click="openAward(s.name)"><Icon name="plus" :size="12" />获取经验</button>
+      </div>
+      <div v-if="!crView && level.showXp" class="ps-xp">
         <div class="ps-xp-line">
           <small>经验 <b>{{ Number(xp.value).toLocaleString('zh-CN') }}</b><template v-if="level.nextXp !== null"> / {{ level.nextXp.toLocaleString('zh-CN') }}</template> XP</small>
           <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-add-xp" @click="openExperience(s.name, true)"><Icon name="plus" :size="12" />加经验</button>
         </div>
         <span v-if="level.nextXp !== null" class="ps-meter" aria-hidden="true"><i :style="{ width: `${xp.pct ?? 0}%` }" /></span>
       </div>
-      <template v-if="!npc">
+      <template v-if="!crView">
         <div v-if="!cls.length" class="ps-xp-line">
           <small>职业未设置</small>
           <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" @click="openPick('classes', undefined, undefined, '选择起始职业')">选择起始职业</button>
@@ -251,10 +264,10 @@ const editLevel = () => (npc.value
     </div>
 
       <div class="ps-card ps-combat" data-testid="ps-combat">
-        <button class="ps-pen" type="button" aria-label="改护甲等级" :disabled="ro" @click="editAc"><Icon name="pencil-simple" :size="14" /></button>
-        <button class="ps-box" type="button" data-testid="ps-ac" @click="editAc"><small>AC</small><b>{{ sys.attributes.ac?.value }}</b><i v-if="acNote" class="ps-box-note" data-testid="ps-ac-note">{{ acNote }}</i></button>
-        <button class="ps-box" type="button" data-testid="ps-init" @click="editInit"><small>先攻</small><b>{{ signed(sys.attributes.init?.total) }}</b><i v-if="ofNote('init')" class="ps-box-note" data-testid="ps-init-note">{{ ofNote('init') }}</i></button>
-        <button v-if="sys.attributes.concentration" class="ps-box" type="button" data-testid="ps-conc" @click="editConc"><small>专注</small><b>{{ signed(sys.attributes.concentration?.save) }}</b><i v-if="ofNote('concentration')" class="ps-box-note" data-testid="ps-conc-note">{{ ofNote('concentration') }}</i></button>
+        <button class="ps-pen" type="button" aria-label="一起改护甲等级、先攻、专注" :disabled="ro" data-testid="ps-combat-edit" @click="openCombat"><Icon name="pencil-simple" :size="14" /></button>
+        <div class="ps-box" data-testid="ps-ac"><button class="ps-ability-gear" type="button" aria-label="编辑护甲等级" :disabled="ro" data-testid="ps-ac-gear" @click="editAc"><Icon name="gear" :size="14" /></button><small>AC</small><b>{{ sys.attributes.ac?.value }}</b><i v-if="acNote" class="ps-box-note" data-testid="ps-ac-note">{{ acNote }}</i></div>
+        <div class="ps-box" data-testid="ps-init"><button class="ps-ability-gear" type="button" aria-label="编辑先攻" :disabled="ro" data-testid="ps-init-gear" @click="editInit"><Icon name="gear" :size="14" /></button><small>先攻</small><b>{{ signed(sys.attributes.init?.total) }}</b><i v-if="ofNote('init')" class="ps-box-note" data-testid="ps-init-note">{{ ofNote('init') }}</i></div>
+        <div v-if="sys.attributes.concentration" class="ps-box" data-testid="ps-conc"><button class="ps-ability-gear" type="button" aria-label="编辑专注" :disabled="ro" data-testid="ps-conc-gear" @click="editConc"><Icon name="gear" :size="14" /></button><small>专注</small><b>{{ signed(sys.attributes.concentration?.save) }}</b><i v-if="ofNote('concentration')" class="ps-box-note" data-testid="ps-conc-note">{{ ofNote('concentration') }}</i></div>
         <div v-if="leg.act.length || leg.res.length" class="ps-leg">
           <span v-if="leg.act.length"><small>传奇动作</small><i v-for="p in leg.act" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>
           <span v-if="leg.res.length"><small>传奇抗性</small><i v-for="p in leg.res" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>

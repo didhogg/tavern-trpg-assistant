@@ -42,8 +42,8 @@ export const senses = (s: PersonSheet): Labeled[] => list<Labeled>(parts(s).side
 export const skills = (s: PersonSheet): Array<{ key: string; label: string; total: number; passive: number; proficient: number; hover: string; baseAbility: string }> =>
   list<any>(parts(s).details?.skills ?? parts(s).sidebar?.skills)
 
-/** 死亡豁免：玩家角色一直显示；怪物按官方规则（重要 NPC 且 0 血）才显示。 */
-export const deathShown = (s: PersonSheet): boolean => !!parts(s).sidebar?.death || parts(s).header?.showDeathSaves === true
+/** 死亡豁免：官方数据里有这一项（玩家角色和怪物类型都有）就显示，三种视图一样；不再按官方「重要 NPC 且 0 血」才露出。 */
+export const deathShown = (s: PersonSheet): boolean => !!s.system?.attributes?.death || !!parts(s).sidebar?.death || parts(s).header?.showDeathSaves === true
 /** 力竭的级数圆点（官方给的，决定最多几级）；怪物没有时为空。 */
 export const exhaustionPips = (s: PersonSheet): Pip[] => [...list<Pip>(parts(s).sidebar?.exhaustion?.left), ...list<Pip>(parts(s).sidebar?.exhaustion?.right)]
 /** 怪物的传奇动作 / 传奇抗性圆点。 */
