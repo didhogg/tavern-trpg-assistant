@@ -153,15 +153,10 @@ const editLevel = () => (npc.value
           </template>
           <div v-else class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origins-empty"><span>职业未设置</span><span>种族未设置</span><span>背景未设置</span></div>
         </div>
-        <div class="ps-card ps-unit" data-testid="ps-unit-traits" @click="!ro && openTraits()">
-          <button class="ps-pen" type="button" aria-label="改特征" :disabled="ro" data-testid="ps-traits-edit" @click.stop="openTraits()"><Icon name="pencil-simple" :size="14" /></button>
-          <small class="ps-card-label">特征</small>
-          <TraitRows v-if="traits" :rows="traits.rows" variant="head" :refs="senseRefs" />
-        </div>
       </div>
     </div>
 
-    <!-- 右上：等级块（短休 / 长休已移到头像下面，驾驶员 12-02 定；窄屏这一列整块排在等级位置） -->
+    <!-- 右边一列：等级块 + 特征框（12-05 驾驶员定：特征在职业与出身右边、等级下面、生命上面；短休 / 长休在头像下面）。窄屏这一列整块排在等级位置 -->
     <div class="ps-levelcol">
     <div class="ps-card ps-level" data-testid="ps-level">
       <button class="ps-pen" type="button" :aria-label="npc ? '改挑战等级' : '编辑等级与经验'" @click="editLevel"><Icon name="pencil-simple" :size="14" /></button>
@@ -196,6 +191,11 @@ const editLevel = () => (npc.value
           <button v-if="canLevel" class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="ro" @click="quickLevel()">升级</button>
         </div>
       </template>
+    </div>
+    <div class="ps-card ps-unit" data-testid="ps-unit-traits" @click="!ro && openTraits()">
+      <button class="ps-pen" type="button" aria-label="改特征" :disabled="ro" data-testid="ps-traits-edit" @click.stop="openTraits()"><Icon name="pencil-simple" :size="14" /></button>
+      <small class="ps-card-label">特征</small>
+      <TraitRows v-if="traits" :rows="traits.rows" variant="head" :refs="senseRefs" />
     </div>
     </div>
 </div>

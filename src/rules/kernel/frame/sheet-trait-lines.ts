@@ -10,6 +10,7 @@ import type { LevelRow } from './sheet-levels'
 import type { SheetTraitLine, SheetTraitValue, SheetTraits } from './sheet-traits'
 import { nameText, tableNames } from './registry-keys'
 import { keyText } from './system-text'
+import { alignmentText } from './alignment-text'
 
 const g = globalThis as any
 const T = (): any => g.dnd5e?.documents?.Trait
@@ -234,7 +235,7 @@ function sensesLine(base: Omit<SheetTraits, 'rows'>, a: any, entries: unknown[],
 function alignmentLine(base: Omit<SheetTraits, 'rows'>): SheetTraitLine {
   return {
     key: 'alignment', title: bodyTitle('alignment'), group: 'body', edit: 'body', empty: !base.alignment,
-    values: base.alignment ? [{ id: 'alignment', label: fromLibrary(base.alignment), source: plugin('手动'), automatic: false, manual: true, takenDown: false }] : [],
+    values: base.alignment ? [{ id: 'alignment', label: alignmentText(base.alignment), source: plugin('手动'), automatic: false, manual: true, takenDown: false }] : [],
   }
 }
 

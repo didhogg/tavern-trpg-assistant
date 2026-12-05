@@ -3,13 +3,13 @@
  "packs": {
   "zh": {
    "name": "中文",
-   "hash": "8eee897828c26d247ec4e63f16573d921a5965817a7394162f68225eedcdc280",
+   "hash": "efd2e88e29c6a18c6647718dc60b461725011f8d4380260e56cc26869ea8063d",
    "files": [
     {
      "package": "system",
      "id": "dnd5e",
      "path": "lang/zh.json",
-     "sha256": "33c460abfa003ee3d7864dafff14698663f25fe9ea61fb82b03a9f459e82119e"
+     "sha256": "a8b360b5e66bfe1f398e940d10a74546c76c5dc9aee52bf5805499ec4c9b1147"
     },
     {
      "package": "module",

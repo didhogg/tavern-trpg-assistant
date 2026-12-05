@@ -32,6 +32,7 @@ const openPerson = async (name) => {
 const openTraits = async () => { await page.getByTestId('ps-traits-edit').click(); await dialog().waitFor(); await settle(page, 700) }
 const closeModal = async () => { if (await page.locator('.trpg-modal').count()) { await page.locator('.trpg-modal__close').last().click(); await settle(page, 300) } }
 const openTrait = async (name) => { await page.getByRole('button', { name: `改${name}` }).click(); await traitPage().waitFor(); await settle(page, 600) }
+const rect = async (loc) => { const b = await loc.boundingBox(); return b && { ...b, bottom: b.y + b.height, right: b.x + b.width } }
 const text = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ')
 
 try {
@@ -59,6 +60,11 @@ try {
   const head = await text(page.getByTestId('ps-unit-traits'))
   check('页头：护甲训练、武器熟练、语言都露出来', /护甲训练/.test(head) && /武器熟练/.test(head) && /语言/.test(head), head)
   check('页头：体型和生物类型分两行', /体型/.test(head) && /生物类型/.test(head), head)
+  const [o, tr, lv, vit, rs, rl] = await Promise.all([rect(page.getByTestId('ps-unit-origins')), rect(page.getByTestId('ps-unit-traits')), rect(page.getByTestId('ps-level')), rect(page.locator('.ps-vitals')), rect(page.getByTestId('ps-short-rest')), rect(page.getByTestId('ps-long-rest'))])
+  check('排版：特征框在职业与出身右边', tr.x >= o.right - 1, JSON.stringify({ o, tr }))
+  check('排版：特征框在等级卡下面、生命卡上面', tr.y >= lv.bottom - 1 && tr.bottom <= vit.y + 1, JSON.stringify({ lv, tr, vit }))
+  check('排版：特征框和职业与出身底边对齐，和生命卡之间不留大空档', Math.abs(tr.bottom - o.bottom) <= 3 && vit.y - tr.bottom <= 20, JSON.stringify({ o: o.bottom, tr: tr.bottom, vit: vit.y }))
+  check('排版：短休长休上下排、左边对齐', rl.y > rs.y && Math.abs(rl.x - rs.x) <= 2 && rs.height >= 40, JSON.stringify({ rs, rl }))
   await shot('00-head')
   await page.getByTestId('ps-tab-attr').click(); await page.getByTestId('ps-attr').waitFor(); await settle(page, 500)
   const card = await text(page.getByTestId('ps-attr-traits'))
@@ -79,6 +85,8 @@ try {
 
   await page.getByTestId('traits-edit-dr').click(); await traitPage().waitFor(); await settle(page, 600)
   check('抽屉「选择」进同一窗口的伤害抗性子页', await page.getByTestId('trait-group-dr').isVisible())
+  const drText = await text(traitPage())
+  check('伤害抗性分组名已有中文「特殊类型」，不再是 Unique Types', /特殊类型/.test(drText) && !/Unique Types/.test(drText), drText.slice(0, 300))
   await page.getByTestId('trait-group-dr').getByRole('checkbox', { name: '火焰' }).check()
   await page.getByTestId('trait-group-dr').getByRole('checkbox', { name: '挥砍' }).check(); await settle(page, 300)
   check('伤害抗性：勾了物理伤害才出现例外条件', await page.getByTestId('trait-bypasses').isVisible())
@@ -162,10 +170,13 @@ try {
   const mimic = await text(page.getByTestId('ps-unit-traits'))
   check('拟身怪页头：伤害免疫 强酸', /伤害免疫/.test(mimic) && /强酸/.test(mimic), mimic)
   check('拟身怪页头：状态免疫 倒地', /状态免疫/.test(mimic) && /倒地/.test(mimic), mimic)
+  check('拟身怪页头：阵营走作者阵营表，不再是英文 Neutral', /阵营 中立/.test(mimic) && !/Neutral/.test(mimic), mimic)
   await shot('04-mimic-head')
 
   await page.setViewportSize({ width: 430, height: 900 }); await settle(page, 700)
   check('窄屏：页头特征仍显示', await page.getByTestId('ps-unit-traits').isVisible())
+  const [nlv, ntr] = await Promise.all([rect(page.getByTestId('ps-level')), rect(page.getByTestId('ps-unit-traits'))])
+  check('窄屏：特征框接在等级卡下面，同宽同左边', ntr.y >= nlv.bottom - 1 && Math.abs(ntr.x - nlv.x) <= 2 && Math.abs(ntr.width - nlv.width) <= 2, JSON.stringify({ nlv, ntr }))
   await shot('05-mimic-narrow')
   const relevant = errors.filter((error) => !/gendata-nav-adventure-book-index/.test(error))
   check('没有页面报错', relevant.length === 0, relevant.join(' | '))

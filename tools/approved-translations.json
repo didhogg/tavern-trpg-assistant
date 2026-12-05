@@ -299,5 +299,12 @@
     "text": "Channel Divinity Uses",
     "translation": "引导神力使用次数",
     "approval": "驾驶员 2026-11-25 批零星成长标题：功能名取大译名表，后缀取 dnd5e 中文包（使用次数 / 挑战等级 / 骰数 / 骰面 / 伤害 / 半径 / 授予物品）"
+  },
+  {
+    "lang": "zh",
+    "package": "dnd5e",
+    "text": "Unique Types",
+    "translation": "特殊类型",
+    "approval": "驾驶员 2026-12-05 批准：dnd5e 中文包缺 DND5E.DAMAGE.Resistance.UniqueCategory（伤害抗性勾选页的分组名）"
   }
 ]

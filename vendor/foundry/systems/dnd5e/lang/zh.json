@@ -1334,6 +1334,7 @@
  "DND5E.DAMAGE.PhysicalBypass.Hint": "这些武器属性将无视物理伤害抗性。",
  "DND5E.DAMAGE.PhysicalBypass.Label": "无视物理",
  "DND5E.DAMAGE.Resistance.Falling": "坠落",
+ "DND5E.DAMAGE.Resistance.UniqueCategory": "特殊类型",
  "DND5E.DAMAGE.Scaling.Half": "每隔一级",
  "DND5E.DAMAGE.Scaling.HalfCantrip": "半戏法递增",
  "DND5E.DAMAGE.Scaling.None": "不递增",

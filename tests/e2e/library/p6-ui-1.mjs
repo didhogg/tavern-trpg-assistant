@@ -54,11 +54,11 @@ try {
   await page.getByTestId('pp-row').filter({ hasText: '盖尔' }).first().click()
   await page.getByTestId('ps-head').waitFor(); await settle(page, 800)
   await shot('01-pc-head')
-  // 总账 U1-20：短休 / 长休在头像下面，宽屏左右并排
+  // 总账 U1-20：短休 / 长休在头像下面；12-05 驾驶员调整：各宽度一致上下排（原来宽屏左右并排）
   const pBox = await page.getByTestId('ps-portrait').boundingBox()
   const sBox = await page.getByTestId('ps-short-rest').boundingBox()
   const lBox = await page.getByTestId('ps-long-rest').boundingBox()
-  check('宽屏：短休 / 长休在头像下面、左右并排', !!pBox && !!sBox && !!lBox && sBox.y >= pBox.y + pBox.height - 2 && Math.abs(sBox.y - lBox.y) < 4 && sBox.x < lBox.x, JSON.stringify({ pBox, sBox, lBox }))
+  check('宽屏：短休 / 长休在头像下面、上下排', !!pBox && !!sBox && !!lBox && sBox.y >= pBox.y + pBox.height - 2 && lBox.y >= sBox.y + sBox.height - 2 && Math.abs(sBox.x - lBox.x) < 4, JSON.stringify({ pBox, sBox, lBox }))
   const sub = await page.getByTestId('ps-unit-classes').innerText()
   check('点一行进整页详情，职业与出身框有职业等级（中文）', (await page.getByTestId('people-view').count()) === 0 && /野蛮人/.test(sub), sub)
   const abil = await page.getByTestId('ps-abilities').innerText()
@@ -164,7 +164,8 @@ try {
   await page.getByTestId('ps-next').click(); await page.getByTestId('ps-head').waitFor(); await settle(page, 1500); await shot('09-monster-head')
   const lvl = await page.getByTestId('ps-level').innerText()
   const msub = await page.getByTestId('ps-unit-traits').innerText()
-  check('怪物页头：挑战等级 + 传奇动作圆点，没有灵感', /挑战等级/.test(lvl) && /传奇动作/.test(lvl) && (await page.getByTestId('ps-insp').count()) === 0, lvl.replace(/\s+/g, ' '))
+  const combat = await page.getByTestId('ps-combat').innerText() // 传奇动作圆点早就在战斗卡里（旧断言还读等级卡）
+  check('怪物页头：挑战等级 + 传奇动作圆点，没有灵感', /挑战等级/.test(lvl) && /传奇动作/.test(combat) && (await page.getByTestId('ps-insp').count()) === 0, lvl.replace(/\s+/g, ' '))
   check('怪物特征框：体型、类型、速度、阵营都是中文', han(msub) && !/[A-Za-z]{4,}/.test(msub), msub)
   await page.getByRole('button', { name: '放在哪个分类' }).click(); await page.getByRole('menuitem', { name: 'NPC' }).click(); await settle(page, 1500)
   check('分类 ▾ 移到 NPC', /NPC/.test(await page.getByRole('button', { name: '放在哪个分类' }).innerText()))

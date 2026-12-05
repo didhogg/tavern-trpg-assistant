@@ -10,7 +10,7 @@
   {
    "package": "system:dnd5e",
    "total": 4108,
-   "translated": 3984,
+   "translated": 3985,
    "fromCommunity": 3965,
    "conflicts": 2,
    "groupsWithCategory": 67,
@@ -11998,6 +11998,14 @@
   }
  ],
  "approvedOverrides": [
+  {
+   "lang": "zh",
+   "package": "dnd5e",
+   "text": "Unique Types",
+   "translation": "特殊类型",
+   "approval": "驾驶员 2026-12-05 批准：dnd5e 中文包缺 DND5E.DAMAGE.Resistance.UniqueCategory（伤害抗性勾选页的分组名）",
+   "key": "DND5E.DAMAGE.Resistance.UniqueCategory"
+  },
   {
    "lang": "zh",
    "package": "plutonium",

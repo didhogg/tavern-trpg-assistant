@@ -1,8 +1,8 @@
 /* P6-R 人物详情页头（线框 p6-6，照 Tidy5e 角色表）：只用色板变量。
    宽屏：头像 | 身份 | 等级卡；事实表横跨身份 + 等级；头像下生命卡，右边战斗卡 + 属性卡。窄屏一块一块竖排。 */
-.ps-head { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5) var(--sp-5); background: var(--bg-side); border-bottom: var(--border) solid var(--line); }
+.ps-head { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4) var(--sp-4); background: var(--bg-side); border-bottom: var(--border) solid var(--line); }
 /* 上排：头像 | 身份（含事实行）| 等级卡 */
-.ps-top { display: grid; grid-template-columns: 96px minmax(0, 1fr) minmax(220px, 280px); grid-template-areas: 'portrait ident level'; align-items: start; gap: var(--sp-4); }
+.ps-top { display: grid; grid-template-columns: 96px minmax(0, 1fr) clamp(240px, 36%, 400px); grid-template-areas: 'portrait ident level'; align-items: stretch; gap: var(--sp-3); }
 /* 下排：生命 | 战斗 | 属性（按页面宽度换排法，见文件末尾） */
 .ps-mid { display: grid; grid-template-columns: minmax(220px, 272px) auto minmax(0, 1fr); grid-template-areas: 'vitals combat abilities'; align-items: stretch; gap: var(--sp-3); }
 .ps { container: pspage / inline-size; }
@@ -15,7 +15,7 @@
 .ps-card-label { color: var(--text2); font-size: var(--fs-xs); }
 
 /* 头像列：头像 + 下面短休 / 长休（驾驶员 12-02 定） */
-.ps-portrait-col { grid-area: portrait; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.ps-portrait-col { grid-area: portrait; align-self: start; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 /* 头像：竖长方形（照 Tidy5e，驾驶员 11-27，比例同 avatar/portrait.ts PORTRAIT_ASPECT），右下角小图标 = 点了换 */
 .ps-portrait { position: relative; width: 100%; aspect-ratio: 3 / 4; display: grid; place-items: center; padding: 0; overflow: hidden; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text2); cursor: pointer; }
 .ps-portrait img { width: 100%; height: 100%; object-fit: cover; }
@@ -27,7 +27,7 @@
 .ps-unit { padding: var(--sp-2) var(--sp-3); cursor: pointer; transition: border-color var(--dur-fast) var(--ease-std); }
 .ps-unit:hover { border-color: var(--line-ctrl); }
 .ps-unit--name { flex: 1 1 16rem; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sp-2); padding-right: var(--sp-5); }
-.ps-units { align-self: stretch; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-3); }
+.ps-units { align-self: stretch; flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-3); }
 .ps-unit > .ps-card-label { display: block; margin-bottom: 2px; }
 .ps-unit-line { margin: 0; display: flex; flex-wrap: wrap; gap: 0 var(--sp-4); font-size: var(--fs-sm); line-height: 1.6; color: var(--text); }
 /* 种族：基础条目在上，选中的亚种在下一行；两个名字都是术语，各自可点。 */
@@ -51,10 +51,12 @@
 .ps-pin { align-self: center; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--text3); cursor: pointer; }
 .ps-pin[aria-pressed='true'] { color: var(--accent); }
 .ps-english { color: var(--text2); font-size: var(--fs-md); }
-.ps-levelcol { grid-area: level; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-/* 短休 / 长休：头像下面，宽屏左右排（图标在上、字在下，44×44 点击区）；窄屏上下排（见容器查询） */
-.ps-rests { display: flex; gap: var(--sp-1); }
-.ps-rests .trpg-btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 4px 2px; flex-direction: column; gap: 2px; font-size: var(--fs-xs); line-height: 1.1; }
+.ps-levelcol { grid-area: level; display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+/* 特征框撑满等级卡下面剩下的高度，和左边身份列底边对齐，不留空档 */
+.ps-levelcol > .ps-unit { flex: 1 1 auto; }
+/* 短休 / 长休：头像下面上下排（图标 + 字一行，44 高点击区），各宽度一致（12-05 调整） */
+.ps-rests { display: flex; flex-direction: column; gap: var(--sp-1); }
+.ps-rests .trpg-btn { flex-direction: row; justify-content: center; min-width: 0; min-height: var(--hit-touch); padding: 0 var(--sp-2); font-size: var(--fs-sm); gap: var(--sp-1); }
 
 /* 等级卡 */
 .ps-level { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
@@ -132,8 +134,6 @@
      上下两排的盒子摊平成页头一张格子（display: contents），才能把生命排到等级前面（跑团中最常改的在上面） */
   .ps-head { display: grid; grid-template-columns: 80px minmax(0, 1fr); grid-template-areas: 'portrait ident' 'vitals vitals' 'level level' 'combat combat' 'abilities abilities'; gap: var(--sp-3); padding: var(--sp-4); }
   .ps-top, .ps-mid { display: contents; }
-  .ps-rests { flex-direction: column; }
-  .ps-rests .trpg-btn { flex-direction: row; min-height: var(--hit-touch); padding: 0 var(--sp-2); font-size: var(--fs-sm); gap: var(--sp-1); }
   .ps-vitals { display: flex; }
   .ps-abilities { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ps-name { font-size: var(--fs-2xl); }
