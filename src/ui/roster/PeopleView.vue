@@ -104,7 +104,7 @@ const headerMenu = computed(() => [trash.value ? { key: 'back', label: '回到�
       <div class="pp-strip"><span>{{ stripTitle }}<small>{{ store.visible.length }}</small></span><span class="pp-strip__cols"><span>生命</span><span>AC</span></span></div>
       <ul v-if="store.visible.length" class="pp-list" data-testid="pp-list">
         <PeopleRow
-          v-for="r in store.visible" :key="r.id" :row="r" :view="store.view" :info="store.loaded[r.id]" :selecting="store.selecting" :selected="store.selected.includes(r.id)" :trash="trash" :read-only="readOnly"
+          v-for="r in store.visible" :key="r.id" :row="r" :info="store.loaded[r.id]" :selecting="store.selecting" :selected="store.selected.includes(r.id)" :trash="trash" :read-only="readOnly"
           @toggle="store.toggle(r.id)" @menu="(k) => onMenu(r.id, k)" @retry="store.load()" @open="person.open(r.id)" />
       </ul>
       <div v-else class="pp-empty">

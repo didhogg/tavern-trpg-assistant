@@ -35,6 +35,20 @@
 .pf-control > .trpg-input { width: 100%; }
 .pf-xp-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); }
 .pf-xp-input > span { color: var(--text2); font-size: var(--fs-sm); }
+.pf--embedded { height: auto; }
+.pf--embedded .pf-body { padding: var(--sp-3) 0 0; overflow: visible; }
+.pf--embedded .pf-foot { padding: var(--sp-3) 0 0; border: 0; background: transparent; }
+.ld { display: grid; gap: var(--sp-4); }
+.ld-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-4); font-size: var(--fs-sm); color: var(--text2); }
+.ld-summary b { color: var(--text); font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+.ld-section { border-top: var(--border) solid var(--line); padding-top: var(--sp-3); }
+.ld-section h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-md); }
+.ld-classes { margin: 0; padding: 0; list-style: none; }
+.ld-class { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 44px; padding-block: var(--sp-1); border-bottom: var(--border) solid var(--line); }
+.ld-class > div { display: grid; min-width: 0; }
+.ld-class > button { flex: none; }
+.ld-class small { color: var(--text2); }
+.ld-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 .pf-num { max-width: 120px; font-variant-numeric: tabular-nums; }
 .pf-text { width: 100%; min-height: 96px; resize: vertical; line-height: var(--lh-body); }
 .pf-chips, .pf-tags { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); align-items: center; }

@@ -36,11 +36,12 @@ try {
   await nav().click()
   const actorId = await start({ page, pinia, settle: ms => page.waitForTimeout(ms) })
   await xpIs(0)
-  await level.getByRole('button', { name: '改经验', exact: true }).click()
+  await level.getByRole('button', { name: '编辑等级与经验', exact: true }).click()
   await dialog.getByRole('button', { name: '更正经验', exact: true }).click()
   await input.fill('280')
   await submit.click()
   await xpIs(280)
+  await page.locator('.trpg-modal__close').last().click()
   await dialog.waitFor({ state: 'hidden' })
 
   await level.getByTestId('ps-add-xp').click()
@@ -70,7 +71,7 @@ try {
   await xpIs(280)
   assert.equal(await level.getByRole('button', { name: '升级', exact: true }).count(), 0)
 
-  await level.getByRole('button', { name: '改经验', exact: true }).click()
+  await level.getByRole('button', { name: '编辑等级与经验', exact: true }).click()
   await input.fill('50')
   await submit.click()
   await xpIs(330)

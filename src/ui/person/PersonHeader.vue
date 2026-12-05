@@ -14,13 +14,14 @@ import { openEntry } from '../libview/open'
 import HpBlock from './HpBlock.vue'
 import VitalDrawers from './VitalDrawers.vue'
 import PortraitButton from './avatar/PortraitButton.vue'
-import { openFields } from './edit-open'
+import { openFields, openPick } from './edit-open'
 import { openAbility, openAttributes, openExperience, openName, openOrigins, openTraits } from './unit-open'
+import { openChallenge, openLevelChange, openLevelDialog } from './level-open'
 import { useTraitOptions } from './trait-options'
 import type { SheetTraits } from '../../rules/kernel/frame/sheet-traits'
 import { classBuilds } from './view-tabs'
 import { useRaceFamily } from './race-family'
-import { alignment, background, creatureType, crText, deathShown, exhaustionPips, isNpc, legendary, named, senses, showExperience, signed, size, species, speeds } from './view'
+import { alignment, background, creatureType, crText, deathShown, exhaustionPips, isNpc, legendary, levelStatus, named, senses, signed, size, species, speeds } from './view'
 
 const person = usePersonStore()
 const modal = useModalStore()
@@ -78,10 +79,15 @@ const death = computed(() => sys.value.attributes.death ?? { success: 0, failure
 // 0 血提醒只在设过最大生命时（空白人物最大生命还是 0，不算倒地）
 const zero = computed(() => Number(sys.value.attributes.hp?.max) > 0 && Number(sys.value.attributes.hp?.value) === 0)
 const leg = computed(() => legendary(s.value))
-const xp = computed(() => sys.value.details?.xp ?? null)
-const showXp = computed(() => !npc.value && showExperience(s.value) && !!xp.value)
-const nextXp = computed(() => Number.isFinite(xp.value?.max) && xp.value.max > 0 ? Number(xp.value.max) : null)
-const canLevel = computed(() => showXp.value && nextXp.value !== null && xp.value.value >= nextXp.value)
+const level = computed(() => levelStatus(s.value))
+const xp = computed(() => level.value.xp)
+const remaining = computed(() => level.value.nextXp === null ? null : level.value.nextXp - Number(xp.value?.value ?? 0))
+const canLevel = computed(() => level.value.ready && cls.value.some(c => c.ref && c.levelsMenu.some(o => o.delta === 1 && !o.disabled)))
+function quickLevel(): void {
+  if (!canLevel.value || ro.value) return
+  if (cls.value.length === 1) openLevelChange(cls.value[0], 1)
+  else openLevelDialog(s.value.name, true)
+}
 
 const VITAL_TITLES = { hitDice: '生命骰', exhaustion: '力竭', death: '死亡豁免' } as const
 const openVital = (kind: keyof typeof VITAL_TITLES): void => modal.open({ key: `person-${kind}`, title: VITAL_TITLES[kind], component: markRaw(VitalDrawers), props: { kind }, variant: 'dialog', width: 480, height: 420 })
@@ -100,8 +106,8 @@ const editConc = () => openFields('专注', { path: 'system.attributes.concentra
 const editAbility = (k: string, label: string) => openAbility(k, label)
 const editAbilities = () => openAttributes()
 const editLevel = () => (npc.value
-  ? openFields('挑战等级与经验', { path: 'system.details.cr' })
-  : openExperience(s.value.name))
+  ? openChallenge(s.value.name)
+  : openLevelDialog(s.value.name))
 </script>
 
 <template>
@@ -181,32 +187,38 @@ const editLevel = () => (npc.value
     <!-- 右上：等级块（短休 / 长休已移到头像下面，驾驶员 12-02 定；窄屏这一列整块排在等级位置） -->
     <div class="ps-levelcol">
     <div class="ps-card ps-level" data-testid="ps-level">
-      <button class="ps-pen" type="button" :aria-label="npc ? '改挑战等级' : '改经验'" :disabled="ro" @click="editLevel"><Icon name="pencil-simple" :size="14" /></button>
+      <button class="ps-pen" type="button" :aria-label="npc ? '改挑战等级' : '编辑等级与经验'" @click="editLevel"><Icon name="pencil-simple" :size="14" /></button>
       <div class="ps-level-nums">
         <template v-if="npc">
           <div><small>挑战等级</small><b>{{ crText(sys.details.cr) }}</b></div>
-          <div><small>熟练加值</small><b>{{ signed(sys.attributes.prof) }}</b></div>
-          <div v-if="xp?.value"><small>经验</small><b class="ps-num-md">{{ Number(xp.value).toLocaleString('zh-CN') }}</b></div>
+          <div><small>熟练加值</small><b>{{ sys.attributes.prof == null ? '—' : signed(sys.attributes.prof) }}</b></div>
+          <div><small>击败经验</small><b class="ps-num-md">{{ xp?.value == null ? '—' : Number(xp.value).toLocaleString('zh-CN') }}</b></div>
         </template>
         <template v-else>
-          <div><small>等级</small><b>{{ sys.details.level }}</b></div>
+          <div><small>总等级</small><b>{{ level.level || '—' }}</b></div>
           <div><small>熟练加值</small><b>{{ signed(sys.attributes.prof) }}</b></div>
           <button class="ps-insp" type="button" :aria-pressed="!!sys.attributes.inspiration" :disabled="ro" data-testid="ps-insp" @click="toggleInspiration"><Icon :name="sys.attributes.inspiration ? 'star-fill' : 'star'" :size="14" />灵感</button>
         </template>
       </div>
-      <div v-if="showXp" class="ps-xp">
+      <div v-if="level.showXp" class="ps-xp">
         <div class="ps-xp-line">
-          <small>经验 <b>{{ Number(xp.value).toLocaleString('zh-CN') }}</b><template v-if="nextXp !== null"> / {{ nextXp.toLocaleString('zh-CN') }}</template></small>
+          <small>经验 <b>{{ Number(xp.value).toLocaleString('zh-CN') }}</b><template v-if="level.nextXp !== null"> / {{ level.nextXp.toLocaleString('zh-CN') }}</template> XP</small>
           <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-add-xp" @click="openExperience(s.name, true)"><Icon name="plus" :size="12" />加经验</button>
         </div>
-        <span class="ps-meter" aria-hidden="true"><i :style="{ width: `${xp.pct ?? 0}%` }" /></span>
+        <span v-if="level.nextXp !== null" class="ps-meter" aria-hidden="true"><i :style="{ width: `${xp.pct ?? 0}%` }" /></span>
       </div>
-      <button v-if="canLevel" class="ps-level-ready" type="button" :disabled="ro" @click.stop="openOrigins()">升级</button>
-      <div v-if="leg.act.length || leg.res.length" class="ps-leg">
-        <span v-if="leg.act.length"><small>传奇动作</small><i v-for="p in leg.act" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>
-        <span v-if="leg.res.length"><small>传奇抗性</small><i v-for="p in leg.res" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>
-      </div>
-      <div v-if="!npc" class="ps-level-foot"><button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-level-manage" @click="openOrigins()">等级管理</button></div>
+      <template v-if="!npc">
+        <div v-if="!cls.length" class="ps-xp-line">
+          <small>职业未设置</small>
+          <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" @click="openPick('classes', undefined, undefined, '选择起始职业')">选择起始职业</button>
+        </div>
+        <small v-else-if="level.capped" class="ps-unit-quiet">已满级</small>
+        <small v-else-if="!level.showXp" class="ps-unit-quiet">里程碑升级</small>
+        <div v-else-if="remaining !== null" class="ps-xp-line">
+          <small class="ps-unit-quiet">{{ level.ready ? '已达到升级门槛' : `距 ${level.level + 1} 级还差 ${remaining.toLocaleString('zh-CN')} XP` }}</small>
+          <button v-if="canLevel" class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="ro" @click="quickLevel()">升级</button>
+        </div>
+      </template>
     </div>
     </div>
 </div>
@@ -238,6 +250,10 @@ const editLevel = () => (npc.value
         <button class="ps-box" type="button" data-testid="ps-ac" @click="editAc"><small>AC</small><b>{{ sys.attributes.ac?.value }}</b></button>
         <button class="ps-box" type="button" data-testid="ps-init" @click="editInit"><small>先攻</small><b>{{ signed(sys.attributes.init?.total) }}</b></button>
         <button v-if="sys.attributes.spellcasting" class="ps-box" type="button" data-testid="ps-conc" @click="editConc"><small>专注</small><b>{{ signed(sys.attributes.concentration?.save) }}</b></button>
+        <div v-if="leg.act.length || leg.res.length" class="ps-leg">
+          <span v-if="leg.act.length"><small>传奇动作</small><i v-for="p in leg.act" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>
+          <span v-if="leg.res.length"><small>传奇抗性</small><i v-for="p in leg.res" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>
+        </div>
       </div>
       <div class="ps-card ps-abilities" data-testid="ps-abilities">
         <button class="ps-pen" type="button" aria-label="改属性值" :disabled="ro" data-testid="ps-abilities-edit" @click="editAbilities"><Icon name="pencil-simple" :size="14" /></button>

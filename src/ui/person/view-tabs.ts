@@ -45,6 +45,15 @@ export interface ClassBuild {
   original: boolean
   multiclass: Array<{ key: string; min: number }> | null
 }
+/** 官方等级菜单的差值换成目标级，职业和等级抽屉共用。 */
+export function classLevelOptions(c: ClassBuild) {
+  const options = c.levelsMenu.length ? c.levelsMenu : [{ delta: 0, disabled: false }]
+  return options.map(({ delta, disabled }) => {
+    const value = c.levels + delta
+    const suffix = delta ? `（${delta > 0 ? '+' : ''}${delta}）` : '（现在）'
+    return { value: String(value), label: `${value} 级${suffix}${disabled ? ' · 超过总等级上限' : ''}`, disabled }
+  }).sort((a, b) => Number(a.value) - Number(b.value))
+}
 /** 对不上任何职业的子职业（Tidy5e orphanedSubclasses）：单独显示，不硬塞给第一个职业。 */
 export interface OrphanSubclass { id: string; name: string; source: string; img?: string; ref?: unknown; classIdentifier: string }
 /** 后端 identity 读数（sheet.origins，已经过显示出口）：前端只按 id 组行，不再自己按 classIdentifier 配职业。 */

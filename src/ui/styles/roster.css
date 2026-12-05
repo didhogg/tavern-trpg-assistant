@@ -51,6 +51,9 @@
 .pp-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pp-name { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-lg); }
 .pp-name b { font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-name-open { min-width: 0; max-width: 100%; display: flex; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.pp-name-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pp-rank { flex: none; padding: 1px var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); font-size: var(--fs-xs); font-weight: var(--fw-semibold); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pp-name svg { color: var(--accent-text); flex: none; }
 .pp-facts { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); color: var(--text2); font-size: var(--fs-sm); }
 .pp-facts--small { font-size: var(--fs-xs); }

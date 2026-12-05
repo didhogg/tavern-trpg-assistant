@@ -4,6 +4,7 @@ import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
 import { showExperience } from './view'
 
+const props = defineProps<{ embedded?: boolean }>()
 const person = usePersonStore()
 const modal = useModalStore()
 const showXp = computed(() => !!person.sheet && showExperience(person.sheet))
@@ -37,19 +38,20 @@ async function save(): Promise<void> {
     const done = correcting.value
       ? await person.edit(`经验更正为 ${format(total.value)} XP`, [{ kind: 'set', path: 'system.details.xp.value', value: total.value }])
       : await person.awardExperience(amount.value)
-    if (done) modal.done()
+    if (done && !props.embedded) modal.done()
+    else if (done) draft.value = correcting.value ? String(current.value) : ''
   } finally { busy.value = false }
 }
 </script>
 
 <template>
-  <form class="pf" data-testid="experience-dialog" @submit.prevent="save">
+  <form class="pf" :class="{ 'pf--embedded': embedded }" data-testid="experience-dialog" @submit.prevent="save">
     <div class="pf-body">
       <div class="pf-row">
         <label class="pf-label" for="person-xp-value">{{ correcting ? '更正后的总经验' : '本次获得' }}</label>
         <div class="pf-control pf-xp-input">
           <input id="person-xp-value" ref="input" v-model="draft" inputmode="numeric" class="trpg-input"
-                 aria-describedby="person-xp-preview" :disabled="person.readOnly || busy" data-autofocus data-testid="experience-input">
+                 aria-describedby="person-xp-preview" :disabled="person.readOnly || busy" :data-autofocus="!embedded || undefined" data-testid="experience-input">
           <span>XP</span>
         </div>
       </div>
@@ -70,7 +72,7 @@ async function save(): Promise<void> {
         {{ correcting ? '加经验' : '更正经验' }}
       </button>
       <span class="pf-gap" />
-      <button class="trpg-btn" type="button" :disabled="busy" @click="modal.done()">取消</button>
+      <button v-if="!embedded" class="trpg-btn" type="button" :disabled="busy" @click="modal.done()">取消</button>
       <button class="trpg-btn trpg-btn--primary" type="submit" :disabled="!valid || busy || person.readOnly" data-testid="experience-submit">
         {{ busy ? '正在保存…' : submitLabel }}
       </button>

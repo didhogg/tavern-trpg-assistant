@@ -49,13 +49,20 @@ export const exhaustionPips = (s: PersonSheet): Pip[] => [...list<Pip>(parts(s).
 /** 怪物的传奇动作 / 传奇抗性圆点。 */
 export const legendary = (s: PersonSheet): { act: Pip[]; res: Pip[] } => ({ act: list<Pip>(parts(s).header?.legact), res: list<Pip>(parts(s).header?.legres) })
 export const showExperience = (s: PersonSheet): boolean => parts(s).header?.showExperience === true
+export function levelStatus(s: PersonSheet) {
+  const level = Number(s.system.details?.level ?? 0)
+  const xp = s.system.details?.xp
+  const showXp = !isNpc(s) && showExperience(s) && !!xp
+  const capped = typeof s.maxLevel === 'number' && level >= s.maxLevel
+  const nextXp = !capped && Number.isFinite(xp?.max) && xp.max > 0 ? Number(xp.max) : null
+  return { level, xp, showXp, capped, nextXp, ready: showXp && level > 0 && nextXp !== null && xp.value >= nextXp }
+}
 
 /** 挑战等级的写法（1/8、1/4、1/2）：只是数字排版。 */
 export function crText(cr: unknown): string {
-  const n = Number(cr)
-  if (!Number.isFinite(n)) return ''
+  if (typeof cr !== 'number' || !Number.isFinite(cr)) return '—'
   const frac: Record<number, string> = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' }
-  return frac[n] ?? String(n)
+  return frac[cr] ?? String(cr)
 }
 export const signed = (n: unknown): string => { const v = Number(n); return Number.isFinite(v) ? (v >= 0 ? `+${v}` : `−${Math.abs(v)}`) : '' }
 

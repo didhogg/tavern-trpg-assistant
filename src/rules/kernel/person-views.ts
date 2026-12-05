@@ -2,6 +2,8 @@
 import type { Displayed, FrameText } from './shown'
 import type { FieldNode } from './frame/commands-fields'
 
+export interface ChallengePreview { xp: number | null; proficiency: number | null }
+
 /** 特殊特质页：官方 characterFlags 按分组。 */
 export interface SpecialTraits { sections: Array<{ label: string; fields: Array<{ key: string; path: string; name: string; hint: string; type: 'boolean' | 'number' | 'string'; choices: Array<{ value: string; label: string }> | null; value: unknown }> }> }
 /** 特质勾选页的选项（官方 Trait.choices 摊平，depth = 层级）。 */

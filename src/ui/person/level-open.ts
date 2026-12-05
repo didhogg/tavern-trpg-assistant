@@ -1,0 +1,39 @@
+import { markRaw } from 'vue'
+import type { EntryRef } from '../../library/scopes'
+import { useModalStore } from '../../stores/modal'
+import ChallengeDialog from './ChallengeDialog.vue'
+import ClassGrowth from './ClassGrowth.vue'
+import LevelDialog from './LevelDialog.vue'
+import OriginsDetail, { type OriginsView } from './OriginsDetail.vue'
+import type { ClassBuild } from './view-tabs'
+
+export function classLevelView(c: ClassBuild, delta: number, redo?: number): OriginsView {
+  const to = redo ?? c.levels + delta
+  return {
+    kind: 'level', key: `${redo === undefined ? 'level' : 'redo'}:${c.id}:${to}`, classId: c.id, name: c.name,
+    ref: (c.ref ?? null) as EntryRef | null, from: redo ?? c.levels, to,
+    ...(redo === undefined ? {} : { redo: { top: c.levels } }),
+  }
+}
+
+export function openLevelChange(c: ClassBuild, delta: number, redo?: number): void {
+  if (redo !== undefined ? !c.ref : !delta || !c.levelsMenu.some(o => o.delta === delta && !o.disabled) || (delta > 0 && !c.ref)) return
+  const view = classLevelView(c, delta, redo)
+  useModalStore().open({
+    key: view.key, title: redo === undefined ? `${c.name} · 改等级` : `${c.name} · 重新选第 ${redo} 级`,
+    component: markRaw(OriginsDetail), props: { view, page: true }, width: 760, height: 680, variant: 'dialog',
+  })
+}
+
+export function openLevelDialog(name: string, chooseUpgrade = false): void {
+  useModalStore().open({
+    key: 'person-level', title: `${chooseUpgrade ? '升级' : '等级与经验'} · ${name}`,
+    component: markRaw(LevelDialog), props: { chooseUpgrade }, width: 560, height: 620, variant: 'dialog',
+  })
+}
+export function openChallenge(name: string): void {
+  useModalStore().open({ key: 'person-challenge', title: `挑战等级 · ${name}`, component: markRaw(ChallengeDialog), width: 460, height: 300, variant: 'dialog' })
+}
+export function openClassGrowth(): void {
+  useModalStore().open({ key: 'person-growth', title: '已获成长', component: markRaw(ClassGrowth), width: 680, height: 620, variant: 'dialog' })
+}

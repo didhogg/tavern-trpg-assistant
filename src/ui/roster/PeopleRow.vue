@@ -1,27 +1,23 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { LoadedActor, RosterRow } from '../../rules/kernel/people'
-import { CATEGORIES, categoryOf, isPinned, type ListView } from '../../stores/roster'
+import { CATEGORIES, categoryOf, isPinned } from '../../stores/roster'
 import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
+import { crText } from '../person/view'
 
-const props = defineProps<{ row: RosterRow; view: ListView; info?: LoadedActor; selecting: boolean; selected: boolean; trash: boolean; readOnly: boolean }>()
+const props = defineProps<{ row: RosterRow; info?: LoadedActor; selecting: boolean; selected: boolean; trash: boolean; readOnly: boolean }>()
 const emit = defineEmits<{ toggle: []; menu: [key: string]; retry: []; open: [] }>()
 
 /** 一行最多显示几颗药丸（多的写「+N」，鼠标移上去列全部）——显示规则，不是状态名单（单元 1 规格 §6.2）。 */
 const MAX_PILLS = 4
-/** 挑战等级的写法（官方数据里是小数）。 */
-const CR_TEXT: Record<number, string> = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' }
-
-/**
- * 这一行写职业等级还是挑战等级（规格 §6.2，驾驶员 11-27 定）：敌人栏一律写挑战等级和经验；
- * 别的栏按人物本身——有职业写职业等级，没有职业又有挑战等级（怪物模板加进来的）写挑战等级和经验。
- */
-const asMonster = computed(() => props.row.cr !== null && (props.view === 'enemy' || categoryOf(props.row) === 'enemy' || !props.row.classes.length))
+/** 名单分类与人物类型决定显示哪个读数。保留 CR 0，缺值显示横线。 */
+const usesCr = computed(() => props.row.type === 'npc' || ['npc', 'enemy'].includes(categoryOf(props.row)))
+const rank = computed(() => usesCr.value ? `CR ${crText(props.row.cr)}` : props.row.level ? `${props.row.level} 级` : '等级 —')
 const classes = computed(() => props.row.classes.map((c) => `${c.name}${c.levels ? ` ${c.levels} 级` : ''}${c.subclass ? `（${c.subclass}）` : ''}`).join('、'))
-const facts = computed(() => asMonster.value
-  ? [`挑战 ${CR_TEXT[props.row.cr ?? -1] ?? props.row.cr}`, props.row.xp !== null ? `经验 ${props.row.xp}` : '', props.row.kind.join(' ')].filter(Boolean)
+const facts = computed(() => usesCr.value
+  ? [props.row.kind.join(' · '), props.row.cr !== null && props.row.xp !== null ? `经验 ${props.row.xp}` : '', classes.value].filter(Boolean)
   : [classes.value, props.row.race ?? ''].filter(Boolean))
 const pills = computed(() => [...props.row.conditions, ...props.row.effects])
 const shownPills = computed(() => pills.value.slice(0, MAX_PILLS))
@@ -59,7 +55,12 @@ function onRowClick(e: MouseEvent): void {
       <Icon v-else :name="row.type === 'character' || row.type === null ? 'user' : 'skull'" :size="22" />
     </span>
     <div class="pp-main">
-      <div class="pp-name"><b>{{ row.name }}</b><Icon v-if="isPinned(row)" name="push-pin-fill" :size="12" /></div>
+      <div class="pp-name">
+        <button v-if="!selecting && !trash" class="pp-name-open" type="button" @click.stop="emit('open')"><b>{{ row.name }}</b></button>
+        <b v-else>{{ row.name }}</b>
+        <span class="pp-rank" data-testid="pp-rank" :aria-label="usesCr ? `挑战等级 ${crText(row.cr)}` : `总等级 ${row.level || '未设置'}`">{{ rank }}</span>
+        <Icon v-if="isPinned(row)" name="push-pin-fill" :size="12" />
+      </div>
       <div v-if="facts.length" class="pp-facts" data-testid="pp-facts"><span v-for="f in facts" :key="f">{{ f }}</span></div>
       <div v-if="pills.length" class="pp-pills" data-testid="pp-pills">
         <span v-for="(p, i) in shownPills" :key="`${i}-${p}`" class="pp-pill">{{ p }}</span>

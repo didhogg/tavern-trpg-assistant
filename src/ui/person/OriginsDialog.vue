@@ -14,6 +14,7 @@ import { background, species } from './view'
 import { classBuilds, originId, type ClassBuild } from './view-tabs'
 import { sameRef } from '../libview/usePickList'
 import { openFields, openPick } from './edit-open'
+import { classLevelView } from './level-open'
 import type { BuildAction } from './BuildRows.vue'
 
 /** start：打开时选中哪一行（class:编号 / race / background），或直接进某个职业的改等级流程。 */
@@ -43,8 +44,6 @@ function entryOf(key: string): OriginsView | null {
   return null
 }
 const firstKey = (): string | null => (cls.value[0] ? `class:${cls.value[0].id}` : species(s.value) ? 'race' : background(s.value) ? 'background' : null)
-const levelView = (c: ClassBuild, delta: number): OriginsView => ({ kind: 'level', key: `level:${c.id}:${c.levels + delta}`, classId: c.id, name: c.name, ref: (c.ref ?? null) as EntryRef | null, from: c.levels, to: c.levels + delta })
-const redoLevelView = (c: ClassBuild, level: number): OriginsView => ({ kind: 'level', key: `redo:${c.id}:${level}`, classId: c.id, name: c.name, ref: (c.ref ?? null) as EntryRef | null, from: level, to: level, redo: { top: c.levels } })
 
 const current = ref<OriginsView | null>(null)
 const listSeq = ref(0)
@@ -58,7 +57,7 @@ function show(v: OriginsView | null): void {
   else modal.push(page)
 }
 function pick(key: string): void { show(entryOf(key)) }
-function changeLevel(c: ClassBuild, delta: number): void { show(levelView(c, delta)) }
+function changeLevel(c: ClassBuild, delta: number): void { show(classLevelView(c, delta)) }
 function pickSubclass(classId: string): void {
   const c = cls.value.find((x) => x.id === classId)
   if (!c) return
@@ -82,7 +81,7 @@ function changeLevelById(classId: string, delta: number): void {
 }
 function redoLevelById(classId: string, level: number): void {
   const c = cls.value.find((x) => x.id === classId)
-  if (c) show(redoLevelView(c, level))
+  if (c) show(classLevelView(c, 0, level))
 }
 function confirmRemove(itemId: string, name: string, type: string): void {
   const back = current.value && current.value.kind !== 'remove' ? current.value : undefined
@@ -98,7 +97,7 @@ function back(): void {
 
 // 打开时：指定的改等级流程 > 指定的行 > 第一行（宽屏右边不空着）
 const startClass = props.level ? cls.value.find((c) => c.id === props.level!.classId) : undefined
-if (startClass && props.level) show(levelView(startClass, props.level.delta))
+if (startClass && props.level) show(classLevelView(startClass, props.level.delta))
 else if (wide.value) current.value = entryOf(props.start ?? firstKey() ?? '')
 // 人物变了（加了职业、换了种族、删了一行）：选中的行不在了就换到第一行，名字跟着更新
 watch(() => person.sheet?.levels, levels => { if (levels === undefined) void person.loadLevels() }, { immediate: true })

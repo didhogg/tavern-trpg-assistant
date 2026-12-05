@@ -12,7 +12,7 @@ import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
 import { background, species } from './view'
 import { useRaceFamily } from './race-family'
-import { classBuilds, originId, orphanedSubclasses, type ClassBuild } from './view-tabs'
+import { classBuilds, classLevelOptions, originId, orphanedSubclasses, type ClassBuild } from './view-tabs'
 
 /** 左列只发身份/操作事件：不直接开删除弹窗，也不直接开资料库页；由 OriginsDialog 统一接。 */
 export type BuildAction = {
@@ -57,19 +57,9 @@ const subCast = (c: ClassBuild): string => {
  * 等级下拉：官方每一档都列（包括超过 20 的灰档）；写「N 级（+1 / -1）」，当前档写「（现在）」。
  * 官方 availableLevels 的 value = 差几级；界面用当前等级 + value 算显示级。
  */
-type LevelOption = { value: string; label: string; disabled?: boolean }
-const levelOptions = (c: ClassBuild): LevelOption[] => {
-  const menu = c.levelsMenu.length ? c.levelsMenu : [{ delta: 0, disabled: false }]
-  return menu.map((o) => {
-    const lv = c.levels + o.delta
-    const diff = o.delta ? `（${o.delta > 0 ? '+' : ''}${o.delta}）` : ''
-    const now = o.delta === 0 ? '（现在）' : ''
-    return { value: String(lv), label: `${lv} 级${diff}${now}${o.disabled ? ' · 总等级会超过 20' : ''}`, disabled: o.disabled }
-  }).sort((a, b) => Number(a.value) - Number(b.value))
-}
 function pickLevel(c: ClassBuild, v: string | undefined): void { const d = Number(v) - c.levels; if (d) emit('level', c, d) }
 /** 左列等级：用项目统一的菜单控件，选择后先收起菜单再换右栏。 */
-const levelMenu = (c: ClassBuild) => levelOptions(c).map((o) => ({ key: o.value, label: o.label, disabled: o.disabled }))
+const levelMenu = (c: ClassBuild) => classLevelOptions(c).map((o) => ({ key: o.value, label: o.label, disabled: o.disabled }))
 /** 选 / 换子职业：只列这个职业的子职业（库里这个职业条目的名字 + 来源对上；同名 PHB / XPHB 各归各的）。 */
 function pickSubclass(c: ClassBuild): void {
   emit('action', { action: 'choose-subclass', kind: 'class', id: c.id, classId: c.id, name: c.name })

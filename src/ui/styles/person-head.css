@@ -69,11 +69,9 @@
 .ps-xp-line { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); flex-wrap: wrap; }
 .trpg-window[data-layout='narrow'] .ps-xp-line button { min-height: var(--hit-touch); }
 .ps-xp b { color: var(--text); font-size: var(--fs-lg); }
-.ps-level-ready { min-height: 32px; padding: 0 var(--sp-2); border: var(--border) solid var(--accent); border-radius: var(--r-pill); background: var(--bg-hover); color: var(--accent-text); font-size: var(--fs-xs); cursor: pointer; }
 .ps-meter, .ps-hp-bar { display: block; height: 6px; border-radius: var(--r-pill); background: var(--bg-sunk); overflow: hidden; }
 .ps-meter i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
-.ps-level-foot { display: flex; justify-content: flex-end; }
-.ps-leg { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+.ps-leg { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
 .ps-leg span { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .ps-leg small { color: var(--text2); font-size: var(--fs-xs); margin-right: var(--sp-1); }
 .ps-dot { width: 10px; height: 10px; border-radius: 50%; border: var(--border) solid var(--primary); }
@@ -102,6 +100,7 @@
 
 /* 战斗卡 + 属性卡：同一种格子（标签小字在上、数字大），高度跟生命卡对齐；战斗格顶上一道古铜线 */
 .ps-combat { grid-area: combat; display: flex; gap: var(--sp-2); padding: var(--sp-2); }
+.ps-combat:has(> .ps-leg) { flex-wrap: wrap; }
 .ps-box { min-width: 64px; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-top: 3px solid var(--accent); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text); cursor: pointer; }
 .ps-box small, .ps-ability small { color: var(--text2); font-size: var(--fs-xs); }
 .ps-box b { font-size: var(--fs-3xl); font-weight: var(--fw-semibold); line-height: 1.1; font-variant-numeric: tabular-nums; }

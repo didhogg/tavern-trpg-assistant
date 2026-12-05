@@ -1,4 +1,4 @@
-import type { SheetRequest } from '../person-views'
+import type { ChallengePreview, SheetRequest } from '../person-views'
 // P6 B1：人物页用的读 / 改 / 掷 / 删人命令。只接 dnd5e / Foundry 官方入口，不写规则。
 // 能改哪些字段由文档自己的数据结构判断（schema.getField），不写字段名单；
 // 只挡住几处结构性的路径：文档编号、内嵌集合（物品 / 效果有自己的改法）、作者编号（引用靠它）。
@@ -22,6 +22,12 @@ import { stopwatch } from '../../../core/stopwatch'
 const g = globalThis as any
 const NO_DIALOG = { configure: false }
 const NO_MESSAGE = { create: false }
+/** 官方 CR 表的整数档，外加官方格式化入口标为分数的档。 */
+const challengeRatings = (): number[] => {
+  const fractional = Array.from({ length: 7 }, (_, i) => (i + 1) / 8)
+    .filter(n => g.dnd5e.utils.formatCR(n, { narrow: false }).includes('/'))
+  return [0, ...fractional, ...Object.keys(g.CONFIG.DND5E.CR_EXP_LEVELS).map(Number).filter(n => n > 0)]
+}
 
 /**
  * 改动一条：set = 设成 value；remove = 删掉这个键（基准里没有的字段回到"没有"）。
@@ -142,7 +148,8 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       // 分段计时（写完重读人物里小窗这一段在真机上要半秒多）：各块各算多久，主线写进「人物读数用时」
       const w = stopwatch()
       const base = {
-        id: a.id, name: a.name, img: a.img, type: a.type,
+        id: a.id, name: a.name, img: a.img, type: a.type, maxLevel: g.CONFIG.DND5E.maxLevel,
+        ...(a.system.isNPC ? { challengeRatings: challengeRatings() } : {}),
         flags: plain(a.flags ?? {}),
         system: live(a.system),
         statuses: [...(a.statuses ?? [])],
@@ -241,6 +248,16 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       }
       return { edits: edits.length }
     }, [actorId]),
+
+    /** 用独立人物副本预览，保留职业、巢穴与效果参与的官方计算。 */
+    previewChallenge: (actorId: string, cr: number | null) => operate([], async (): Promise<ChallengePreview> => {
+      const a = actor(actorId)
+      if (!a.system.isNPC || (cr !== null && !challengeRatings().includes(cr))) throw Error('挑战等级不在可选范围内')
+      const data = a.toObject()
+      data.system.details.cr = cr
+      const copy = new a.constructor(data)
+      return { xp: copy.system.details.xp.value ?? null, proficiency: copy.system.attributes.prof ?? null }
+    }),
 
     /** 只发给当前角色，使用官方发放经验入口，由存档层记录为一步。 */
     awardExperience: (actorId: string, amount: number) => operate([], async () => {

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Glossary, ShownFieldInfo, SpecialTraits, TraitChoices } from '../rules/kernel/people'
-import type { ShownAttributePanel } from '../rules/kernel/person-views'
+import type { ChallengePreview, ShownAttributePanel } from '../rules/kernel/person-views'
 import type { EntryRef } from '../library/scopes'
 import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
 import type { OffRow } from '../rules/kernel/frame/off'
@@ -328,6 +328,10 @@ export const usePersonStore = defineStore('person', () => {
     const key = ownerKey()
     return key ? serial(() => backend().shown<TraitChoices>(key, 'traitChoices', trait)) : null
   }
+  async function previewChallenge(cr: number | null): Promise<ChallengePreview | null> {
+    const key = ownerKey(), who = id.value
+    return key && who ? serial(() => backend().shown<ChallengePreview>(key, 'previewChallenge', who, cr)) : null
+  }
   async function fields(target: { itemId?: string; path: string }): Promise<ShownFieldInfo | null> {
     const key = ownerKey()
     if (!key || !id.value) return null
@@ -337,5 +341,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, prevId, nextId, row, readOnly, open, close, reload, edit, awardExperience, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, specialTraits, filterIds, rest, level, levelPreview, setOff, previewHp, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history }
+  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, prevId, nextId, row, readOnly, open, close, reload, edit, awardExperience, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history }
 })
