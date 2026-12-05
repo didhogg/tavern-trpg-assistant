@@ -6,10 +6,12 @@ import { usePersonStore } from '../../stores/person'
 import Icon from '../kit/Icon.vue'
 
 defineOptions({ inheritAttrs: false })
-const props = defineProps<{ target?: { path: string }; skillKey?: string; title?: string; label?: string }>()
+const props = defineProps<{ target?: { path: string }; skillKey?: string; title?: string; label?: string; sections?: Array<{ paths?: string[] }> }>()
 const person = usePersonStore()
 const prefix = computed(() => props.target?.path ?? (props.skillKey ? `system.skills.${props.skillKey}` : ''))
-const paths = computed(() => Object.keys((person.sheet?.autoValues ?? {}) as Record<string, unknown>).filter((p) => prefix.value && (p === prefix.value || p.startsWith(`${prefix.value}.`))))
+/** 窗口只摆了几个分组（如豁免卡的小齿轮只有「豁免组」）时，「用回自动」只管摆出来的这些字段。 */
+const shown = computed(() => (props.sections ?? []).flatMap((s) => s.paths ?? []).map((x) => `${prefix.value}.${x}`))
+const paths = computed(() => Object.keys((person.sheet?.autoValues ?? {}) as Record<string, unknown>).filter((p) => prefix.value && (p === prefix.value || p.startsWith(`${prefix.value}.`)) && (!props.sections || shown.value.includes(p))))
 const name = computed(() => props.title ?? props.label ?? '这一项')
 </script>
 

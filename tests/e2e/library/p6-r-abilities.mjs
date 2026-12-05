@@ -45,19 +45,40 @@ try {
   const saves = page.getByTestId('ps-attr-saves')
   const dex = () => S('s.system.abilities.dex')
   const dlg = () => page.getByTestId('field-editor')
-  const openDex = async () => { await saves.getByLabel('敏捷设置').click(); await dlg().waitFor(); await settle(page, 1000) }
+  const closeAll = async () => { for (let i = 0; i < 4 && (await page.locator('.trpg-modal').count()); i++) { await page.keyboard.press('Escape'); await settle(page, 400) } }
+  const openSave = async () => { await closeAll(); await saves.getByLabel('敏捷设置').click(); await dlg().waitFor(); await settle(page, 1000) }
+  // 完整的四组窗口 = 页头属性卡的齿轮 → 高级选项；豁免卡的小齿轮只摆「豁免组」。
+  const openDex = async () => { await closeAll(); await page.getByTestId('ps-ability-gear-dex').click(); await page.getByTestId('ability-dialog').waitFor(); await settle(page, 900); await page.getByTestId('ability-advanced').click(); await dlg().waitFor(); await settle(page, 1000) }
   const labelsOf = (i) => dlg().locator(`.pf-sec[data-sec="${i}"] .pf-label`).allInnerTexts().then((a) => a.map((x) => x.trim()))
   const closeDlg = async () => { await page.getByRole('button', { name: '取消' }).last().click(); await settle(page, 500) }
 
-  // ---- 分栏、改名 ----
+  // ---- 豁免卡小齿轮：只摆「豁免组」，数据和完整窗口是同一批官方字段 ----
+  await openSave()
+  const st = (await dlg().locator('.pf-sec-title').allInnerTexts()).map((x) => x.trim())
+  check('豁免卡小齿轮：只有「豁免组」一栏，没有属性组 / 检定组 / 攻击组', JSON.stringify(st) === JSON.stringify(['豁免组']), JSON.stringify(st))
+  check('豁免组里的字段：豁免熟练等级 + 豁免调整值 + 掷骰最小 / 最大 / 优势', JSON.stringify(await labelsOf(0)) === JSON.stringify(['豁免熟练等级', '豁免调整值', '豁免掷骰最小值', '豁免掷骰最大值', '豁免优势模式']), JSON.stringify(await labelsOf(0)))
+  const stext = await text(dlg())
+  check('窗口里没有检定 / 攻击 / 属性值的字样', !/检定调整值|攻击调整值|最大属性值/.test(stext), stext.slice(0, 200))
+  await shot('00-豁免小齿轮')
+  const sv = dlg().locator('#pf-system-abilities-dex-save-roll-bonus')
+  await sv.locator('xpath=following-sibling::span//button').first().click(); await settle(page, 200)
+  await page.getByRole('button', { name: '保存' }).last().click(); await settle(page, 2200)
+  check('在小齿轮窗口改「豁免调整值」保存：写进官方数据（与完整窗口同一字段）', (await dex()).save.roll.bonus === '1', JSON.stringify((await dex()).save.roll))
+  await openSave()
+  check('改过后小齿轮窗口的标题栏出现「用回自动」，点了回到自动', (await page.getByTestId('fields-revert-all').count()) === 1)
+  await page.getByTestId('fields-revert-all').click(); await settle(page, 2200)
+  check('用回自动：豁免调整值回空', !(await dex()).save.roll.bonus && (await page.getByTestId('fields-revert-all').count()) === 0)
+  await closeDlg()
+
+  // ---- 分栏、改名（完整窗口） ----
   await openDex()
   const titles = await dlg().locator('.pf-sec-title').allInnerTexts()
   check('四个组按顺序：属性组 · 检定组 · 豁免组 · 攻击组', JSON.stringify(titles.map((x) => x.trim())) === JSON.stringify(['属性组', '检定组', '豁免组', '攻击组']), JSON.stringify(titles))
-  check('属性组：属性值、最大属性值', JSON.stringify(await labelsOf(0)) === JSON.stringify(['属性值', '最大属性值']), JSON.stringify(await labelsOf(0)))
+  check('属性组：最大属性值（属性值由原始值负责）', JSON.stringify(await labelsOf(0)) === JSON.stringify(['最大属性值']), JSON.stringify(await labelsOf(0)))
   check('检定组：检定调整值 + 掷骰最小 / 最大 / 优势', JSON.stringify(await labelsOf(1)) === JSON.stringify(['检定调整值', '检定掷骰最小值', '检定掷骰最大值', '检定优势模式']), JSON.stringify(await labelsOf(1)))
   check('豁免组：豁免熟练等级 + 豁免调整值 + 掷骰最小 / 最大 / 优势', JSON.stringify(await labelsOf(2)) === JSON.stringify(['豁免熟练等级', '豁免调整值', '豁免掷骰最小值', '豁免掷骰最大值', '豁免优势模式']), JSON.stringify(await labelsOf(2)))
   check('攻击组：攻击调整值 + 掷骰最小 / 最大 / 优势', JSON.stringify(await labelsOf(3)) === JSON.stringify(['攻击调整值', '攻击掷骰最小值', '攻击掷骰最大值', '攻击优势模式']), JSON.stringify(await labelsOf(3)))
-  const dtext = await text(dlg())
+  const dtext = await text(dlg().locator('.pf-sections'))
   check('没有旧叫法「…加值」，也没有「底值」大框', !/(检定|豁免|攻击)加值/.test(dtext) && !/底值/.test(dtext), dtext.slice(0, 200))
   const border = await dlg().locator('.pf-sec + .pf-sec').first().evaluate((e) => getComputedStyle(e).borderTopWidth)
   check('组与组之间有淡色细线', parseFloat(border) > 0, border)
@@ -98,15 +119,11 @@ try {
   await closeDlg()
 
   // ---- 页头属性卡的齿轮 → 高级选项：同一个窗口 ----
-  await page.getByTestId('ps-ability-gear-dex').click(); await page.getByTestId('ability-dialog').waitFor(); await settle(page, 900)
-  await page.getByTestId('ability-advanced').click(); await dlg().waitFor(); await settle(page, 1000)
+  await openDex()
   const t2 = (await dlg().locator('.pf-sec-title').allInnerTexts()).map((x) => x.trim())
   check('页头属性卡的「打开官方字段」也是分组窗口（属性值不在这里，由原始值负责）', JSON.stringify(t2) === JSON.stringify(['属性组', '检定组', '豁免组', '攻击组']) && JSON.stringify(await labelsOf(0)) === JSON.stringify(['最大属性值']), JSON.stringify(t2))
   check('同样有标题栏撤销 / 重做', (await page.getByTestId('fields-undo').count()) === 1)
-  await page.keyboard.press('Escape'); await settle(page, 400)
-  await page.getByRole('button', { name: /关闭|完成/ }).first().click().catch(() => {}); await settle(page, 400)
-  if (await page.locator('.trpg-modal').count()) await page.keyboard.press('Escape')
-  await settle(page, 400)
+  await closeAll()
 
   // ---- 专注 ----
   await saves.getByLabel('专注设置').click(); await dlg().waitFor(); await settle(page, 1000)

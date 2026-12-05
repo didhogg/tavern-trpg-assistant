@@ -69489,19 +69489,20 @@ var sTe = { class: "pf-body" }, cTe = ["data-part"], lTe = { class: "cd-title" }
 		target: {},
 		skillKey: {},
 		title: {},
-		label: {}
+		label: {},
+		sections: {}
 	},
 	setup(e) {
-		let t = e, n = C6(), r = Y(() => t.target?.path ?? (t.skillKey ? `system.skills.${t.skillKey}` : "")), i = Y(() => Object.keys(n.sheet?.autoValues ?? {}).filter((e) => r.value && (e === r.value || e.startsWith(`${r.value}.`)))), a = Y(() => t.title ?? t.label ?? "这一项");
+		let t = e, n = C6(), r = Y(() => t.target?.path ?? (t.skillKey ? `system.skills.${t.skillKey}` : "")), i = Y(() => (t.sections ?? []).flatMap((e) => e.paths ?? []).map((e) => `${r.value}.${e}`)), a = Y(() => Object.keys(n.sheet?.autoValues ?? {}).filter((e) => r.value && (e === r.value || e.startsWith(`${r.value}.`)) && (!t.sections || i.value.includes(e)))), o = Y(() => t.title ?? t.label ?? "这一项");
 		return (e, t) => (H(), U("span", xTe, [
-			i.value.length ? (H(), U("button", {
+			a.value.length ? (H(), U("button", {
 				key: 0,
 				class: "trpg-btn trpg-btn--small trpg-btn--quiet fh-revert",
 				type: "button",
 				disabled: F(n).readOnly,
 				title: "这一块手改过的全部回到自动给的原样",
 				"data-testid": "fields-revert-all",
-				onClick: t[0] ||= (e) => F(n).revert(`${a.value}用回自动`, i.value)
+				onClick: t[0] ||= (e) => F(n).revert(`${o.value}用回自动`, a.value)
 			}, [K(Q, {
 				name: "arrow-counter-clockwise",
 				size: 14
@@ -76110,32 +76111,32 @@ var KPe = [
 			"attack.roll.mode"
 		]
 	}
-], tIe = {
+], tIe = q8.filter((e) => e.title === "豁免组"), nIe = {
 	class: "ability-dialog",
 	"data-testid": "ability-dialog"
-}, nIe = {
+}, rIe = {
 	key: 0,
 	class: "lib-skel",
 	"aria-busy": "true"
-}, rIe = {
+}, iIe = {
 	key: 1,
 	class: "ps-drawer-note",
 	role: "alert"
-}, iIe = { class: "ad-summary" }, aIe = { class: "ad-quiet" }, oIe = { class: "ad-card" }, sIe = { class: "ad-inline" }, cIe = ["disabled", "onKeydown"], lIe = { class: "ad-quiet" }, uIe = { class: "ad-card" }, dIe = { class: "ad-inline" }, fIe = ["disabled"], pIe = ["disabled"], mIe = ["disabled"], hIe = { class: "ad-card" }, gIe = { class: "ad-card-h4-actions" }, _Ie = ["disabled"], vIe = ["disabled", "onClick"], yIe = { class: "ad-chip-src" }, bIe = ["disabled", "onClick"], xIe = ["disabled", "onClick"], SIe = ["disabled", "onClick"], CIe = {
+}, aIe = { class: "ad-summary" }, oIe = { class: "ad-quiet" }, sIe = { class: "ad-card" }, cIe = { class: "ad-inline" }, lIe = ["disabled", "onKeydown"], uIe = { class: "ad-quiet" }, dIe = { class: "ad-card" }, fIe = { class: "ad-inline" }, pIe = ["disabled"], mIe = ["disabled"], hIe = ["disabled"], gIe = { class: "ad-card" }, _Ie = { class: "ad-card-h4-actions" }, vIe = ["disabled"], yIe = ["disabled", "onClick"], bIe = { class: "ad-chip-src" }, xIe = ["disabled", "onClick"], SIe = ["disabled", "onClick"], CIe = ["disabled", "onClick"], wIe = {
 	key: 0,
 	class: "ad-manual-row"
-}, wIe = ["disabled"], TIe = ["disabled"], EIe = { class: "ad-card" }, DIe = ["data-testid"], OIe = { class: "ad-fixed-name" }, kIe = { class: "ad-fixed-list" }, AIe = {
+}, TIe = ["disabled"], EIe = ["disabled"], DIe = { class: "ad-card" }, OIe = ["data-testid"], kIe = { class: "ad-fixed-name" }, AIe = { class: "ad-fixed-list" }, jIe = {
 	key: 0,
 	class: "ad-empty"
-}, jIe = ["data-testid"], MIe = ["title"], NIe = [
+}, MIe = ["data-testid"], NIe = ["title"], PIe = [
 	"aria-label",
 	"disabled",
 	"onClick"
-], PIe = [
+], FIe = [
 	"aria-label",
 	"disabled",
 	"onClick"
-], FIe = { class: "ad-card" }, IIe = { class: "ad-adv-values" }, LIe = ["disabled"], RIe = { class: "ad-foot" }, zIe = /* @__PURE__ */ z({
+], IIe = { class: "ad-card" }, LIe = { class: "ad-adv-values" }, RIe = ["disabled"], zIe = { class: "ad-foot" }, BIe = /* @__PURE__ */ z({
 	__name: "AbilityDialog",
 	props: {
 		abilityKey: {},
@@ -76296,16 +76297,16 @@ var KPe = [
 				]
 			});
 		}
-		return (e, t) => (H(), U("div", tIe, [F(n).attrLoading && !i.value ? (H(), U("div", nIe, [...t[10] ||= [
+		return (e, t) => (H(), U("div", nIe, [F(n).attrLoading && !i.value ? (H(), U("div", rIe, [...t[10] ||= [
 			G("i", null, null, -1),
 			G("i", { style: { width: "80%" } }, null, -1),
 			G("i", { style: { width: "60%" } }, null, -1)
-		]])) : F(n).attrError ? (H(), U("p", rIe, [q(M(F(n).attrError) + " ", 1), G("button", {
+		]])) : F(n).attrError ? (H(), U("p", iIe, [q(M(F(n).attrError) + " ", 1), G("button", {
 			class: "trpg-btn trpg-btn--small",
 			type: "button",
 			onClick: t[0] ||= (e) => F(n).loadAttributePanel()
 		}, "重试")])) : i.value ? (H(), U(V, { key: 2 }, [
-			G("div", iIe, [
+			G("div", aIe, [
 				G("span", null, [t[11] ||= q("原始 ", -1), G("b", null, M(i.value.original), 1)]),
 				t[15] ||= G("span", { class: "ad-op" }, "+", -1),
 				G("span", null, [t[12] ||= q("固有调整 ", -1), G("b", null, M(i.value.advancementTotal), 1)]),
@@ -76313,10 +76314,10 @@ var KPe = [
 				G("span", null, [t[13] ||= q("底值 ", -1), G("b", null, M(i.value.storedBase), 1)]),
 				t[17] ||= G("span", { class: "ad-gap" }, null, -1),
 				G("span", null, [t[14] ||= q("最终 ", -1), G("b", null, M(i.value.final), 1)]),
-				G("span", aIe, "调整值 " + M(F(L8)(i.value.mod)) + " · 豁免 " + M(F(L8)(i.value.save)), 1)
+				G("span", oIe, "调整值 " + M(F(L8)(i.value.mod)) + " · 豁免 " + M(F(L8)(i.value.save)), 1)
 			]),
 			t[30] ||= G("p", { class: "ad-hint" }, "改“原始值”时后端按当前固有调整反算底值；物品 / 效果 / 手动加成已算进最终值。", -1),
-			G("section", oIe, [t[18] ||= G("h4", null, "原始值", -1), G("div", sIe, [L(G("input", {
+			G("section", sIe, [t[18] ||= G("h4", null, "原始值", -1), G("div", cIe, [L(G("input", {
 				"onUpdate:modelValue": t[1] ||= (e) => s.value = e,
 				class: "trpg-input ad-num",
 				type: "number",
@@ -76327,8 +76328,8 @@ var KPe = [
 				"data-testid": "ability-original",
 				onKeydown: Qu(X(m, ["prevent"]), ["enter"]),
 				onBlur: m
-			}, null, 40, cIe), [[Iu, s.value]]), G("span", lIe, "0–" + M(i.value.cap) + " 的整数", 1)])]),
-			G("section", uIe, [t[19] ||= G("h4", null, [q("手动覆盖"), G("small", null, "锁最终值；清除后手动加成恢复生效")], -1), G("div", dIe, [
+			}, null, 40, lIe), [[Iu, s.value]]), G("span", uIe, "0–" + M(i.value.cap) + " 的整数", 1)])]),
+			G("section", dIe, [t[19] ||= G("h4", null, [q("手动覆盖"), G("small", null, "锁最终值；清除后手动加成恢复生效")], -1), G("div", fIe, [
 				L(G("input", {
 					"onUpdate:modelValue": t[2] ||= (e) => u.value = e,
 					class: "trpg-input ad-num",
@@ -76338,23 +76339,23 @@ var KPe = [
 					disabled: F(n).readOnly || o.value,
 					"aria-label": "手动覆盖值",
 					"data-testid": "ability-override"
-				}, null, 8, fIe), [[Iu, u.value]]),
+				}, null, 8, pIe), [[Iu, u.value]]),
 				G("button", {
 					class: "trpg-btn trpg-btn--small trpg-btn--primary",
 					type: "button",
 					disabled: F(n).readOnly || o.value,
 					onClick: C
-				}, M(f.value ? "改覆盖" : "设置覆盖"), 9, pIe),
+				}, M(f.value ? "改覆盖" : "设置覆盖"), 9, mIe),
 				f.value ? (H(), U("button", {
 					key: 0,
 					class: "trpg-btn trpg-btn--small",
 					type: "button",
 					disabled: F(n).readOnly || o.value,
 					onClick: w
-				}, "清除覆盖", 8, mIe)) : J("", !0)
+				}, "清除覆盖", 8, hIe)) : J("", !0)
 			])]),
-			G("section", hIe, [
-				G("h4", null, [t[21] ||= G("span", null, "手动加成", -1), G("span", gIe, [G("button", {
+			G("section", gIe, [
+				G("h4", null, [t[21] ||= G("span", null, "手动加成", -1), G("span", _Ie, [G("button", {
 					class: "ad-card-gear",
 					type: "button",
 					"aria-label": "管理手动加成",
@@ -76364,7 +76365,7 @@ var KPe = [
 				}, [K(Q, {
 					name: "gear",
 					size: 14
-				})], 8, _Ie), t[20] ||= G("small", null, "和整体面板 / 手动调整项目同一批", -1)])]),
+				})], 8, vIe), t[20] ||= G("small", null, "和整体面板 / 手动调整项目同一批", -1)])]),
 				(H(!0), U(V, null, B(d.value, (e) => (H(), U("div", {
 					key: e.id,
 					class: Gt(["ad-manual-row", { "ad-manual-row--off": e.takenDown }])
@@ -76387,21 +76388,21 @@ var KPe = [
 						type: "button",
 						disabled: o.value,
 						onClick: (t) => b(e)
-					}, "保存", 8, vIe),
+					}, "保存", 8, yIe),
 					G("button", {
 						class: "trpg-btn trpg-btn--small",
 						type: "button",
 						onClick: t[5] ||= (e) => l.value = null
 					}, "取消")
 				], 64)) : (H(), U(V, { key: 1 }, [
-					G("span", yIe, M(e.effectName ?? "手动加成"), 1),
+					G("span", bIe, M(e.effectName ?? "手动加成"), 1),
 					G("b", null, M(e.takenDown ? "（已停用）" : F(L8)(e.value)), 1),
 					G("button", {
 						class: "trpg-btn trpg-btn--small trpg-btn--quiet",
 						type: "button",
 						disabled: F(n).readOnly || o.value,
 						onClick: (t) => S(e)
-					}, M(e.takenDown ? "启用" : "停用"), 9, bIe),
+					}, M(e.takenDown ? "启用" : "停用"), 9, xIe),
 					G("button", {
 						class: "ad-chip-btn",
 						type: "button",
@@ -76411,7 +76412,7 @@ var KPe = [
 					}, [K(Q, {
 						name: "pencil-simple",
 						size: 12
-					})], 8, xIe),
+					})], 8, SIe),
 					G("button", {
 						class: "ad-chip-btn",
 						type: "button",
@@ -76421,9 +76422,9 @@ var KPe = [
 					}, [K(Q, {
 						name: "x",
 						size: 12
-					})], 8, SIe)
+					})], 8, CIe)
 				], 64))], 2))), 128)),
-				c.value ? (H(), U("div", CIe, [
+				c.value ? (H(), U("div", wIe, [
 					L(G("input", {
 						"onUpdate:modelValue": t[6] ||= (e) => c.value.name = e,
 						class: "trpg-input",
@@ -76443,7 +76444,7 @@ var KPe = [
 						type: "button",
 						disabled: o.value,
 						onClick: v
-					}, "加上", 8, wIe),
+					}, "加上", 8, TIe),
 					G("button", {
 						class: "trpg-btn trpg-btn--small",
 						type: "button",
@@ -76459,13 +76460,13 @@ var KPe = [
 				}, [K(Q, {
 					name: "plus",
 					size: 13
-				}), t[22] ||= q("添加手动加成", -1)], 8, TIe))
+				}), t[22] ||= q("添加手动加成", -1)], 8, EIe))
 			]),
-			G("section", EIe, [t[23] ||= G("h4", null, [q("固有调整"), G("small", null, "空的类别也保留；× 取下这一条，↺ 恢复自动")], -1), (H(!0), U(V, null, B(F(I8), (e) => (H(), U("div", {
+			G("section", DIe, [t[23] ||= G("h4", null, [q("固有调整"), G("small", null, "空的类别也保留；× 取下这一条，↺ 恢复自动")], -1), (H(!0), U(V, null, B(F(I8), (e) => (H(), U("div", {
 				key: e,
 				class: "ad-fixed-row",
 				"data-testid": `ability-fixed-${e}`
-			}, [G("span", OIe, M(F(F8)[e]), 1), G("div", kIe, [i.value.columns[e].length ? J("", !0) : (H(), U("span", AIe, "—")), (H(!0), U(V, null, B(i.value.columns[e], (e) => (H(), U("span", {
+			}, [G("span", kIe, M(F(F8)[e]), 1), G("div", AIe, [i.value.columns[e].length ? J("", !0) : (H(), U("span", jIe, "—")), (H(!0), U(V, null, B(i.value.columns[e], (e) => (H(), U("span", {
 				key: e.id,
 				class: Gt(["ad-chip", { "ad-chip--gone": e.takenDown }]),
 				"data-testid": `ability-adjust-${e.id}`
@@ -76473,7 +76474,7 @@ var KPe = [
 				G("span", {
 					class: "ad-chip-src",
 					title: F(B8)(e)
-				}, M(F(z8)(e)), 9, MIe),
+				}, M(F(z8)(e)), 9, NIe),
 				G("b", null, M(F(R8)(e)), 1),
 				e.takenDown ? (H(), U("button", {
 					key: 1,
@@ -76486,7 +76487,7 @@ var KPe = [
 				}, [K(Q, {
 					name: "arrow-counter-clockwise",
 					size: 12
-				})], 8, PIe)) : (H(), U("button", {
+				})], 8, FIe)) : (H(), U("button", {
 					key: 0,
 					class: "ad-chip-btn",
 					type: "button",
@@ -76496,11 +76497,11 @@ var KPe = [
 				}, [K(Q, {
 					name: "x",
 					size: 12
-				})], 8, NIe))
-			], 10, jIe))), 128))])], 8, DIe))), 128))]),
-			G("section", FIe, [
+				})], 8, PIe))
+			], 10, MIe))), 128))])], 8, OIe))), 128))]),
+			G("section", IIe, [
 				t[28] ||= G("h4", null, [q("高级选项"), G("small", null, "后端统一读数")], -1),
-				G("div", IIe, [
+				G("div", LIe, [
 					G("span", null, [t[24] ||= q("调整值 ", -1), G("b", null, M(F(L8)(i.value.mod)), 1)]),
 					G("span", null, [t[25] ||= q("豁免 ", -1), G("b", null, M(F(L8)(i.value.save)), 1)]),
 					G("span", null, [t[26] ||= q("豁免熟练 ", -1), G("b", null, M(i.value.saveProf ? "熟练" : "不熟练"), 1)]),
@@ -76512,23 +76513,23 @@ var KPe = [
 					disabled: F(n).readOnly,
 					"data-testid": "ability-advanced",
 					onClick: E
-				}, "打开官方字段…", 8, LIe),
+				}, "打开官方字段…", 8, RIe),
 				t[29] ||= G("p", { class: "ad-hint" }, "上面是后端统一算出的当前值；下面是官方底值 / 额外加值，原始值只在本页改。", -1)
 			])
-		], 64)) : J("", !0), G("div", RIe, [t[31] ||= G("span", null, null, -1), G("button", {
+		], 64)) : J("", !0), G("div", zIe, [t[31] ||= G("span", null, null, -1), G("button", {
 			class: "trpg-btn",
 			type: "button",
 			onClick: t[9] ||= (e) => F(r).done()
 		}, "完成")])]));
 	}
-}), BIe = {
+}), VIe = {
 	class: "attr-history",
 	"data-testid": "attribute-history"
-}, VIe = ["disabled"], HIe = ["disabled"], J8 = /* @__PURE__ */ z({
+}, HIe = ["disabled"], UIe = ["disabled"], J8 = /* @__PURE__ */ z({
 	__name: "AttributeHistory",
 	setup(e) {
 		let t = C6(), n = Y(() => t.readOnly);
-		return (e, r) => (H(), U("span", BIe, [G("button", {
+		return (e, r) => (H(), U("span", VIe, [G("button", {
 			class: "trpg-icon-btn",
 			type: "button",
 			"aria-label": "撤销",
@@ -76539,7 +76540,7 @@ var KPe = [
 		}, [K(Q, {
 			name: "arrow-counter-clockwise",
 			size: 16
-		})], 8, VIe), G("button", {
+		})], 8, HIe), G("button", {
 			class: "trpg-icon-btn",
 			type: "button",
 			"aria-label": "重做",
@@ -76550,29 +76551,29 @@ var KPe = [
 		}, [K(Q, {
 			name: "arrow-clockwise",
 			size: 16
-		})], 8, HIe)]));
+		})], 8, UIe)]));
 	}
-}), UIe = {
+}), WIe = {
 	class: "manual-dialog",
 	"data-testid": "manual-adjust-dialog"
-}, WIe = {
+}, GIe = {
 	key: 0,
 	class: "ps-drawer-note"
-}, GIe = {
+}, KIe = {
 	key: 1,
 	class: "ps-drawer-note",
 	role: "alert"
-}, KIe = { class: "md-head" }, qIe = ["disabled"], JIe = ["disabled"], YIe = { class: "md-list" }, XIe = ["data-testid"], ZIe = ["disabled", "onClick"], QIe = { class: "md-name" }, $Ie = { class: "md-value" }, eLe = [
+}, qIe = { class: "md-head" }, JIe = ["disabled"], YIe = ["disabled"], XIe = { class: "md-list" }, ZIe = ["data-testid"], QIe = ["disabled", "onClick"], $Ie = { class: "md-name" }, eLe = { class: "md-value" }, tLe = [
 	"disabled",
 	"data-testid",
 	"onClick"
-], tLe = ["disabled", "onClick"], nLe = ["disabled", "onClick"], rLe = {
+], nLe = ["disabled", "onClick"], rLe = ["disabled", "onClick"], iLe = {
 	key: 0,
 	class: "ps-drawer-note"
-}, iLe = {
+}, aLe = {
 	key: 0,
 	class: "md-add"
-}, aLe = ["disabled"], oLe = ["disabled"], sLe = { class: "md-foot" }, cLe = /* @__PURE__ */ z({
+}, oLe = ["disabled"], sLe = ["disabled"], cLe = { class: "md-foot" }, lLe = /* @__PURE__ */ z({
 	__name: "ManualAdjustDialog",
 	props: {
 		abilityKey: {},
@@ -76662,12 +76663,12 @@ var KPe = [
 				value: !e
 			}))));
 		}
-		return (e, t) => (H(), U("div", UIe, [F(n).attrLoading && !i.value ? (H(), U("p", WIe, "正在读取…")) : F(n).attrError ? (H(), U("p", GIe, [q(M(F(n).attrError) + " ", 1), G("button", {
+		return (e, t) => (H(), U("div", WIe, [F(n).attrLoading && !i.value ? (H(), U("p", GIe, "正在读取…")) : F(n).attrError ? (H(), U("p", KIe, [q(M(F(n).attrError) + " ", 1), G("button", {
 			class: "trpg-btn trpg-btn--small",
 			type: "button",
 			onClick: t[0] ||= (e) => F(n).loadAttributePanel()
 		}, "重试")])) : i.value ? (H(), U(V, { key: 2 }, [
-			G("div", KIe, [
+			G("div", qIe, [
 				G("b", null, M(a.value) + " · 手动调整", 1),
 				G("span", null, "最终 " + M(i.value.final) + " · 调整值 " + M(F(L8)(i.value.mod)), 1),
 				t[10] ||= G("span", { class: "md-gap" }, null, -1),
@@ -76676,15 +76677,15 @@ var KPe = [
 					type: "button",
 					disabled: s.value || F(n).readOnly || !o.value.some((e) => !e.takenDown),
 					onClick: t[1] ||= (e) => v(!1)
-				}, "全部停用", 8, qIe),
+				}, "全部停用", 8, JIe),
 				G("button", {
 					class: "trpg-btn trpg-btn--small",
 					type: "button",
 					disabled: s.value || F(n).readOnly || !o.value.some((e) => e.takenDown),
 					onClick: t[2] ||= (e) => v(!0)
-				}, "全部启用", 8, JIe)
+				}, "全部启用", 8, YIe)
 			]),
-			G("div", YIe, [(H(!0), U(V, null, B(o.value, (e) => (H(), U("div", {
+			G("div", XIe, [(H(!0), U(V, null, B(o.value, (e) => (H(), U("div", {
 				key: e.id,
 				class: Gt(["md-row", { "md-row--off": e.takenDown }]),
 				"data-testid": `manual-adjust-${e.id}`
@@ -76707,22 +76708,22 @@ var KPe = [
 					type: "button",
 					disabled: s.value,
 					onClick: (t) => h(e)
-				}, "保存", 8, ZIe),
+				}, "保存", 8, QIe),
 				G("button", {
 					class: "trpg-btn trpg-btn--small",
 					type: "button",
 					onClick: t[5] ||= (e) => l.value = null
 				}, "取消")
 			], 64)) : (H(), U(V, { key: 1 }, [
-				G("span", QIe, M(e.effectName ?? "手动加成"), 1),
-				G("b", $Ie, M(e.takenDown ? "（已停用）" : F(R8)(e)), 1),
+				G("span", $Ie, M(e.effectName ?? "手动加成"), 1),
+				G("b", eLe, M(e.takenDown ? "（已停用）" : F(R8)(e)), 1),
 				G("button", {
 					class: "trpg-btn trpg-btn--small",
 					type: "button",
 					disabled: s.value || F(n).readOnly,
 					"data-testid": `manual-toggle-${e.id}`,
 					onClick: (t) => _(e)
-				}, M(e.takenDown ? "启用" : "停用"), 9, eLe),
+				}, M(e.takenDown ? "启用" : "停用"), 9, tLe),
 				G("button", {
 					class: "trpg-icon-btn",
 					type: "button",
@@ -76732,7 +76733,7 @@ var KPe = [
 				}, [K(Q, {
 					name: "pencil-simple",
 					size: 13
-				})], 8, tLe),
+				})], 8, nLe),
 				G("button", {
 					class: "trpg-icon-btn",
 					type: "button",
@@ -76742,9 +76743,9 @@ var KPe = [
 				}, [K(Q, {
 					name: "x",
 					size: 13
-				})], 8, nLe)
-			], 64))], 10, XIe))), 128)), o.value.length ? J("", !0) : (H(), U("p", rLe, "还没有手动加成。"))]),
-			c.value ? (H(), U("div", iLe, [
+				})], 8, rLe)
+			], 64))], 10, ZIe))), 128)), o.value.length ? J("", !0) : (H(), U("p", iLe, "还没有手动加成。"))]),
+			c.value ? (H(), U("div", aLe, [
 				L(G("input", {
 					"onUpdate:modelValue": t[6] ||= (e) => c.value.name = e,
 					class: "trpg-input",
@@ -76764,7 +76765,7 @@ var KPe = [
 					type: "button",
 					disabled: s.value,
 					onClick: p
-				}, "加上", 8, aLe),
+				}, "加上", 8, oLe),
 				G("button", {
 					class: "trpg-btn trpg-btn--small",
 					type: "button",
@@ -76780,8 +76781,8 @@ var KPe = [
 			}, [K(Q, {
 				name: "plus",
 				size: 13
-			}), t[11] ||= q("添加手动加成", -1)], 8, oLe))
-		], 64)) : J("", !0), G("div", sLe, [t[12] ||= G("span", null, null, -1), G("button", {
+			}), t[11] ||= q("添加手动加成", -1)], 8, sLe))
+		], 64)) : J("", !0), G("div", cLe, [t[12] ||= G("span", null, null, -1), G("button", {
 			class: "trpg-btn",
 			type: "button",
 			onClick: t[9] ||= (e) => F(r).done()
@@ -76799,7 +76800,7 @@ function Y8() {
 		height: 260
 	});
 }
-function lLe(e, t = !1) {
+function uLe(e, t = !1) {
 	l8({
 		key: "person-experience",
 		title: t ? `加经验 · ${e}` : "等级与经验",
@@ -76809,7 +76810,7 @@ function lLe(e, t = !1) {
 		height: 350
 	});
 }
-function uLe(e) {
+function dLe(e) {
 	Xk().open({
 		key: "person-award",
 		title: `获取经验 · ${e}`,
@@ -76852,7 +76853,7 @@ function Q8(e = {}) {
 		height: 720
 	});
 }
-function dLe() {
+function fLe() {
 	Xk().open({
 		key: "person-attributes",
 		title: "属性",
@@ -76867,7 +76868,7 @@ function $8(e, t) {
 	Xk().open({
 		key: `person-ability:${e}`,
 		title: t ?? "属性",
-		component: Ir(zIe),
+		component: Ir(BIe),
 		header: Ir(J8),
 		props: {
 			abilityKey: e,
@@ -76882,7 +76883,7 @@ function e5(e, t) {
 	Xk().open({
 		key: `person-manual:${e}`,
 		title: `${t ?? "属性"} · 手动调整`,
-		component: Ir(cLe),
+		component: Ir(lLe),
 		header: Ir(J8),
 		props: {
 			abilityKey: e,
@@ -76894,34 +76895,34 @@ function e5(e, t) {
 	});
 }
 // src/ui/person/TraitRows.vue?vue&type=script&setup=true&lang.ts
-var fLe = {
+var pLe = {
 	key: 0,
 	class: "ps-trait-rows",
 	"data-testid": "ps-trait-rows"
-}, pLe = ["data-testid", "data-key"], mLe = { class: "ps-trait-title" }, hLe = { class: "ps-trait-values" }, gLe = { key: 1 }, _Le = [
+}, mLe = ["data-testid", "data-key"], hLe = { class: "ps-trait-title" }, gLe = { class: "ps-trait-values" }, _Le = { key: 1 }, vLe = [
 	"aria-label",
 	"aria-expanded",
 	"onClick"
-], vLe = {
+], yLe = {
 	key: 0,
 	class: "ps-trait-more"
-}, yLe = {
+}, bLe = {
 	key: 1,
 	class: "ps-traits",
 	"data-testid": "ps-trait-card"
-}, bLe = {
+}, xLe = {
 	key: 0,
 	class: "ps-trait-empty"
-}, xLe = {
+}, SLe = {
 	key: 1,
 	class: "ps-trait-gone"
-}, SLe = {
+}, CLe = {
 	key: 2,
 	class: "ps-trait-values"
-}, CLe = { key: 0 }, wLe = { key: 1 }, TLe = { key: 1 }, ELe = {
+}, wLe = { key: 0 }, TLe = { key: 1 }, ELe = { key: 1 }, DLe = {
 	key: 2,
 	class: "ps-trait-detail"
-}, DLe = ["aria-label", "onClick"], t5 = /* @__PURE__ */ z({
+}, OLe = ["aria-label", "onClick"], t5 = /* @__PURE__ */ z({
 	__name: "TraitRows",
 	props: {
 		rows: {},
@@ -76934,14 +76935,14 @@ var fLe = {
 		let n = e, r = t, i = /* @__PURE__ */ N(null), a = (e) => e.values.filter((e) => !e.effect?.disabled), o = (e) => a(e).filter((e) => !e.takenDown), s = (e) => a(e), c = (e) => n.variant === "head" ? o(e).slice(0, 4) : s(e).slice(0, 99), l = (e) => Math.max(0, o(e).length - 4), u = (e) => [e.label, e.text].filter(Boolean).join(" "), d = (e) => s(e).filter((e) => !!e.detail), f = (e) => e.ref ?? n.refs?.[e.id], p = (e) => {
 			f(e) && L3(f(e), String(e.label));
 		}, m = Y(() => n.rows.filter((e) => o(e).length));
-		return (t, n) => e.variant === "head" ? (H(), U("div", fLe, [(H(!0), U(V, null, B(m.value, (e) => (H(), U("div", {
+		return (t, n) => e.variant === "head" ? (H(), U("div", pLe, [(H(!0), U(V, null, B(m.value, (e) => (H(), U("div", {
 			key: e.key,
 			class: "ps-trait-row",
 			"data-testid": e.key === "senses" ? "ps-unit-senses" : `ps-trait-${e.key}`,
 			"data-key": e.key
 		}, [
-			G("span", mLe, M(e.title), 1),
-			G("span", hLe, [(H(!0), U(V, null, B(c(e), (e) => (H(), U("span", {
+			G("span", hLe, M(e.title), 1),
+			G("span", gLe, [(H(!0), U(V, null, B(c(e), (e) => (H(), U("span", {
 				key: e.id,
 				class: "ps-trait-value"
 			}, [
@@ -76952,7 +76953,7 @@ var fLe = {
 				}, {
 					default: I(() => [q(M(e.label), 1)]),
 					_: 2
-				}, 1032, ["label", "onOpen"])) : (H(), U("span", gLe, M(e.label), 1)),
+				}, 1032, ["label", "onOpen"])) : (H(), U("span", _Le, M(e.label), 1)),
 				e.text ? (H(), U(V, { key: 2 }, [q(M(e.text), 1)], 64)) : J("", !0),
 				e.detail ? (H(), U("button", {
 					key: 3,
@@ -76961,30 +76962,30 @@ var fLe = {
 					"aria-label": `${e.label}的例外条件`,
 					"aria-expanded": i.value === e.id,
 					onClick: X((t) => i.value = i.value === e.id ? null : e.id, ["stop"])
-				}, "ⓘ", 8, _Le)) : J("", !0)
-			]))), 128)), l(e) ? (H(), U("span", vLe, "共 " + M(o(e).length) + " 项", 1)) : J("", !0)]),
+				}, "ⓘ", 8, vLe)) : J("", !0)
+			]))), 128)), l(e) ? (H(), U("span", yLe, "共 " + M(o(e).length) + " 项", 1)) : J("", !0)]),
 			(H(!0), U(V, null, B(d(e).filter((e) => i.value === e.id), (e) => (H(), U("small", {
 				key: `d-${e.id}`,
 				class: "ps-trait-detail"
 			}, M(e.detail), 1))), 128))
-		], 8, pLe))), 128))])) : (H(), U("dl", yLe, [(H(!0), U(V, null, B(e.rows, (t) => (H(), U(V, { key: t.key }, [G("dt", null, M(t.title), 1), G("dd", null, [s(t).length ? !o(t).length && s(t).every((e) => e.takenDown) ? (H(), U("span", xLe, [G("s", null, M(s(t).map(u).join("、")), 1)])) : (H(), U("span", SLe, [(H(!0), U(V, null, B(c(t), (e) => (H(), U("span", {
+		], 8, mLe))), 128))])) : (H(), U("dl", bLe, [(H(!0), U(V, null, B(e.rows, (t) => (H(), U(V, { key: t.key }, [G("dt", null, M(t.title), 1), G("dd", null, [s(t).length ? !o(t).length && s(t).every((e) => e.takenDown) ? (H(), U("span", SLe, [G("s", null, M(s(t).map(u).join("、")), 1)])) : (H(), U("span", CLe, [(H(!0), U(V, null, B(c(t), (e) => (H(), U("span", {
 			key: e.id,
 			class: Gt(["ps-trait-value", { "ps-trait-value--off": e.takenDown }])
-		}, [e.takenDown ? (H(), U("s", CLe, [f(e) ? (H(), W(PP, {
+		}, [e.takenDown ? (H(), U("s", wLe, [f(e) ? (H(), W(PP, {
 			key: 0,
 			label: `查看${e.label}`,
 			onOpen: (t) => p(e)
 		}, {
 			default: I(() => [q(M(e.label), 1)]),
 			_: 2
-		}, 1032, ["label", "onOpen"])) : (H(), U("span", wLe, M(e.label), 1))])) : (H(), U(V, { key: 1 }, [f(e) ? (H(), W(PP, {
+		}, 1032, ["label", "onOpen"])) : (H(), U("span", TLe, M(e.label), 1))])) : (H(), U(V, { key: 1 }, [f(e) ? (H(), W(PP, {
 			key: 0,
 			label: `查看${e.label}`,
 			onOpen: (t) => p(e)
 		}, {
 			default: I(() => [q(M(e.label), 1)]),
 			_: 2
-		}, 1032, ["label", "onOpen"])) : (H(), U("span", TLe, M(e.label), 1)), e.text ? (H(), U(V, { key: 2 }, [q(M(e.text), 1)], 64)) : J("", !0)], 64)), e.detail ? (H(), U("small", ELe, M(e.detail), 1)) : J("", !0)], 2))), 128))])) : (H(), U("span", bLe, "—")), e.editable ? (H(), U("button", {
+		}, 1032, ["label", "onOpen"])) : (H(), U("span", ELe, M(e.label), 1)), e.text ? (H(), U(V, { key: 2 }, [q(M(e.text), 1)], 64)) : J("", !0)], 64)), e.detail ? (H(), U("small", DLe, M(e.detail), 1)) : J("", !0)], 2))), 128))])) : (H(), U("span", xLe, "—")), e.editable ? (H(), U("button", {
 			key: 3,
 			class: "ps-skill-icon",
 			type: "button",
@@ -76993,9 +76994,9 @@ var fLe = {
 		}, [K(Q, {
 			name: "gear",
 			size: 12
-		})], 8, DLe)) : J("", !0)])], 64))), 128))]));
+		})], 8, OLe)) : J("", !0)])], 64))), 128))]));
 	}
-}), OLe = ["disabled"], n5 = /* @__PURE__ */ z({
+}), kLe = ["disabled"], n5 = /* @__PURE__ */ z({
 	__name: "HeaderTraits",
 	setup(e) {
 		let t = C6(), n = Y(() => t.readOnly), r = Y(() => t.sheet?.traits), { options: i } = w8(), a = Y(() => Object.fromEntries((i.value?.senses ?? []).map((e) => [`senses:${e.english.toLowerCase()}`, e.ref])));
@@ -77014,7 +77015,7 @@ var fLe = {
 			}, [K(Q, {
 				name: "pencil-simple",
 				size: 14
-			})], 8, OLe),
+			})], 8, kLe),
 			t[2] ||= G("small", { class: "ps-card-label" }, "特征", -1),
 			r.value ? (H(), W(t5, {
 				key: 0,
@@ -77024,38 +77025,38 @@ var fLe = {
 			}, null, 8, ["rows", "refs"])) : J("", !0)
 		]));
 	}
-}), kLe = {
+}), ALe = {
 	class: "ps-add-conditions",
 	"data-testid": "ps-add-conditions"
-}, ALe = { class: "ps-conds" }, jLe = [
+}, jLe = { class: "ps-conds" }, MLe = [
 	"disabled",
 	"data-testid",
 	"onClick"
-], MLe = { key: 0 }, NLe = { key: 0 }, PLe = { class: "ps-add-conditions-foot" }, FLe = /* @__PURE__ */ z({
+], NLe = { key: 0 }, PLe = { key: 0 }, FLe = { class: "ps-add-conditions-foot" }, ILe = /* @__PURE__ */ z({
 	__name: "AddConditionPage",
 	props: {
 		options: {},
 		answer: { type: Function }
 	},
 	setup(e) {
-		return (t, n) => (H(), U("div", kLe, [
-			G("div", ALe, [(H(!0), U(V, null, B(e.options, (t) => (H(), U("button", {
+		return (t, n) => (H(), U("div", ALe, [
+			G("div", jLe, [(H(!0), U(V, null, B(e.options, (t) => (H(), U("button", {
 				key: t.id,
 				class: "ps-cond",
 				type: "button",
 				disabled: t.applied,
 				"data-testid": `ps-add-condition-${t.id}`,
 				onClick: (n) => e.answer(t.id)
-			}, [q(M(t.name), 1), t.applied ? (H(), U("small", MLe, "已生效")) : J("", !0)], 8, jLe))), 128))]),
-			e.options.length ? J("", !0) : (H(), U("p", NLe, "暂无可添加的状态。")),
-			G("div", PLe, [G("button", {
+			}, [q(M(t.name), 1), t.applied ? (H(), U("small", NLe, "已生效")) : J("", !0)], 8, MLe))), 128))]),
+			e.options.length ? J("", !0) : (H(), U("p", PLe, "暂无可添加的状态。")),
+			G("div", FLe, [G("button", {
 				class: "trpg-btn",
 				type: "button",
 				onClick: n[0] ||= (t) => e.answer(null)
 			}, "取消")])
 		]));
 	}
-}), ILe = { class: "ps-shell-rail" }, LLe = ["data-left", "data-right"], RLe = ["aria-label"], r5 = /* @__PURE__ */ z({
+}), LLe = { class: "ps-shell-rail" }, RLe = ["data-left", "data-right"], zLe = ["aria-label"], r5 = /* @__PURE__ */ z({
 	__name: "ShellRail",
 	props: { label: {} },
 	setup(e) {
@@ -77071,7 +77072,7 @@ var fLe = {
 			let n = t.value;
 			n && e.shiftKey && !e.deltaX && (e.deltaY > 0 ? i.value : r.value) && (e.preventDefault(), n.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? n.clientWidth : 1));
 		}
-		return (a, c) => (H(), U("div", ILe, [
+		return (a, c) => (H(), U("div", LLe, [
 			G("b", null, M(e.label), 1),
 			G("div", {
 				class: "ps-shell-overflow",
@@ -77090,20 +77091,20 @@ var fLe = {
 				ref_key: "content",
 				ref: n,
 				class: "ps-shell-track-content"
-			}, [Ao(a.$slots, "default")], 512)], 40, RLe)], 8, LLe),
+			}, [Ao(a.$slots, "default")], 512)], 40, zLe)], 8, RLe),
 			Ao(a.$slots, "end")
 		]));
 	}
-}), zLe = [
+}), BLe = [
 	"aria-label",
 	"title",
 	"aria-busy",
 	"data-compact",
 	"data-testid"
-], BLe = {
+], VLe = {
 	key: 0,
 	class: "ps-slot-label"
-}, VLe = [
+}, HLe = [
 	"data-on",
 	"data-extra",
 	"aria-label",
@@ -77111,7 +77112,7 @@ var fLe = {
 	"aria-disabled",
 	"disabled",
 	"onClick"
-], HLe = { key: 1 }, i5 = /* @__PURE__ */ z({
+], ULe = { key: 1 }, i5 = /* @__PURE__ */ z({
 	__name: "SpellSlotPips",
 	props: {
 		pool: {},
@@ -77145,7 +77146,7 @@ var fLe = {
 			"data-compact": e.compact || void 0,
 			"data-testid": `ps-slot-${e.pool.key}`
 		}, [
-			e.compact ? (H(), U("span", BLe, M(a.value), 1)) : J("", !0),
+			e.compact ? (H(), U("span", VLe, M(a.value), 1)) : J("", !0),
 			(H(!0), U(V, null, B(i.value, (t) => (H(), U("button", {
 				key: t,
 				type: "button",
@@ -77157,21 +77158,21 @@ var fLe = {
 				"aria-disabled": r.value || void 0,
 				disabled: F(n).readOnly,
 				onClick: (e) => l(t)
-			}, null, 8, VLe))), 128)),
-			e.compact ? J("", !0) : (H(), U("small", HLe, M(e.pool.value) + " / " + M(e.pool.max), 1))
-		], 8, zLe));
+			}, null, 8, HLe))), 128)),
+			e.compact ? J("", !0) : (H(), U("small", ULe, M(e.pool.value) + " / " + M(e.pool.max), 1))
+		], 8, BLe));
 	}
-}), ULe = { class: "ps-shell-rows" }, WLe = {
+}), WLe = { class: "ps-shell-rows" }, GLe = {
 	key: 0,
 	class: "ps-shell-empty"
-}, GLe = ["data-kind", "data-testid"], KLe = ["title"], qLe = { key: 1 }, JLe = { key: 2 }, YLe = [
+}, KLe = ["data-kind", "data-testid"], qLe = ["title"], JLe = { key: 1 }, YLe = { key: 2 }, XLe = [
 	"aria-label",
 	"aria-disabled",
 	"onClick"
-], XLe = ["disabled", "aria-disabled"], ZLe = {
+], ZLe = ["disabled", "aria-disabled"], QLe = {
 	key: 0,
 	class: "ps-shell-empty"
-}, QLe = /* @__PURE__ */ z({
+}, $Le = /* @__PURE__ */ z({
 	__name: "PersonShellRows",
 	setup(e) {
 		let t = C6(), n = Y(() => t.sheet?.shellRows?.effects ?? []), r = Y(() => t.sheet?.shellRows?.slots ?? []), i = /* @__PURE__ */ N(!1), a = /* @__PURE__ */ N(!1), o = (e) => `${e.itemId ?? ""}:${e.id}`, s = {
@@ -77201,7 +77202,7 @@ var fLe = {
 				let n = await Zk({
 					key: "person-add-condition",
 					title: "添加状态",
-					component: Ir(FLe),
+					component: Ir(ILe),
 					props: (e) => ({
 						options: r,
 						answer: e
@@ -77246,7 +77247,7 @@ var fLe = {
 				a.value = !1;
 			}
 		}
-		return (e, d) => (H(), U("div", ULe, [K(r5, {
+		return (e, d) => (H(), U("div", WLe, [K(r5, {
 			label: "状态",
 			"data-testid": "ps-shell-status"
 		}, {
@@ -77263,8 +77264,8 @@ var fLe = {
 			}, [K(Q, {
 				name: "plus",
 				size: 16
-			})], 8, XLe))]),
-			default: I(() => [n.value.length ? J("", !0) : (H(), U("span", WLe, "无")), (H(!0), U(V, null, B(n.value, (e) => (H(), U("span", {
+			})], 8, ZLe))]),
+			default: I(() => [n.value.length ? J("", !0) : (H(), U("span", GLe, "无")), (H(!0), U(V, null, B(n.value, (e) => (H(), U("span", {
 				key: o(e),
 				class: "ps-shell-effect",
 				"data-kind": e.kind,
@@ -77275,9 +77276,9 @@ var fLe = {
 					name: "sparkle",
 					size: 13
 				})) : J("", !0),
-				G("span", { title: e.source || void 0 }, M(c(e)), 9, KLe),
-				e.duration ? (H(), U("small", qLe, M(e.duration), 1)) : J("", !0),
-				!e.removable && e.source ? (H(), U("small", JLe, M(e.source), 1)) : J("", !0),
+				G("span", { title: e.source || void 0 }, M(c(e)), 9, qLe),
+				e.duration ? (H(), U("small", JLe, M(e.duration), 1)) : J("", !0),
+				!e.removable && e.source ? (H(), U("small", YLe, M(e.source), 1)) : J("", !0),
 				e.removable && !F(t).readOnly ? (H(), U("button", {
 					key: 3,
 					class: "trpg-icon-btn",
@@ -77288,14 +77289,14 @@ var fLe = {
 				}, [K(Q, {
 					name: "x",
 					size: 13
-				})], 8, YLe)) : J("", !0)
-			], 8, GLe))), 128))]),
+				})], 8, XLe)) : J("", !0)
+			], 8, KLe))), 128))]),
 			_: 1
 		}), K(r5, {
 			label: "法术位",
 			"data-testid": "ps-shell-slots"
 		}, {
-			default: I(() => [r.value.length ? J("", !0) : (H(), U("span", ZLe, "无")), (H(!0), U(V, null, B(r.value, (e) => (H(), W(i5, {
+			default: I(() => [r.value.length ? J("", !0) : (H(), U("span", QLe, "无")), (H(!0), U(V, null, B(r.value, (e) => (H(), W(i5, {
 				key: e.key,
 				pool: e,
 				compact: ""
@@ -77303,170 +77304,170 @@ var fLe = {
 			_: 1
 		})]));
 	}
-}), $Le = ["data-fold"], eRe = { class: "ps-top" }, tRe = { class: "ps-portrait-col" }, nRe = { class: "ps-rests" }, rRe = ["disabled"], iRe = ["disabled"], aRe = ["aria-pressed", "disabled"], oRe = { class: "ps-ident" }, sRe = { class: "ps-name-row" }, cRe = ["disabled"], lRe = {
+}), eRe = ["data-fold"], tRe = { class: "ps-top" }, nRe = { class: "ps-portrait-col" }, rRe = { class: "ps-rests" }, iRe = ["disabled"], aRe = ["disabled"], oRe = ["aria-pressed", "disabled"], sRe = { class: "ps-ident" }, cRe = { class: "ps-name-row" }, lRe = ["disabled"], uRe = {
 	class: "ps-name",
 	"data-testid": "ps-name"
-}, uRe = {
+}, dRe = {
 	key: 0,
 	class: "ps-english",
 	"data-testid": "ps-english"
-}, dRe = [
+}, fRe = [
 	"aria-pressed",
 	"aria-label",
 	"disabled"
-], fRe = { class: "ps-units" }, pRe = ["disabled"], mRe = {
+], pRe = { class: "ps-units" }, mRe = ["disabled"], hRe = {
 	key: 0,
 	class: "ps-card-label"
-}, hRe = ["aria-expanded"], gRe = {
+}, gRe = ["aria-expanded"], _Re = {
 	key: 0,
 	class: "ps-unit-row",
 	"data-testid": "ps-unit-class-empty"
-}, _Re = {
+}, vRe = {
 	key: 1,
 	class: "ps-unit-classes",
 	"data-testid": "ps-unit-classes"
-}, vRe = {
+}, yRe = {
 	class: "ps-unit-row",
 	"data-testid": "ps-unit-class-row"
-}, yRe = ["data-original"], bRe = { class: "ps-unit-body" }, xRe = { class: "ps-unit-item" }, SRe = ["src", "alt"], CRe = { key: 2 }, wRe = { class: "ps-unit-num" }, TRe = {
+}, bRe = ["data-original"], xRe = { class: "ps-unit-body" }, SRe = { class: "ps-unit-item" }, CRe = ["src", "alt"], wRe = { key: 2 }, TRe = { class: "ps-unit-num" }, ERe = {
 	key: 0,
 	class: "ps-unit-quiet ps-unit-cast"
-}, ERe = {
+}, DRe = {
 	key: 0,
 	class: "ps-unit-row ps-unit-subrow",
 	"data-testid": "ps-unit-subclass"
-}, DRe = { class: "ps-unit-body ps-unit-subline" }, ORe = { key: 1 }, kRe = {
+}, ORe = { class: "ps-unit-body ps-unit-subline" }, kRe = { key: 1 }, ARe = {
 	key: 1,
 	class: "ps-unit-row ps-unit-subrow"
-}, ARe = { class: "ps-unit-body ps-unit-subline ps-unit-warn" }, jRe = {
+}, jRe = { class: "ps-unit-body ps-unit-subline ps-unit-warn" }, MRe = {
 	key: 2,
 	class: "ps-unit-row ps-unit-subrow"
-}, MRe = { class: "ps-unit-body ps-unit-subline ps-unit-quiet" }, NRe = {
+}, NRe = { class: "ps-unit-body ps-unit-subline ps-unit-quiet" }, PRe = {
 	key: 2,
 	class: "ps-unit-origin-empty",
 	"data-testid": "ps-unit-origin-empty"
-}, PRe = {
+}, FRe = {
 	key: 0,
 	class: "ps-unit-row"
-}, FRe = {
+}, IRe = {
 	key: 1,
 	class: "ps-unit-row"
-}, IRe = {
+}, LRe = {
 	key: 3,
 	class: "ps-unit-origin",
 	"data-testid": "ps-unit-origin"
-}, LRe = {
+}, RRe = {
 	key: 0,
 	class: "ps-unit-race",
 	"data-testid": "ps-unit-race"
-}, RRe = { class: "ps-unit-row" }, zRe = { class: "ps-unit-body ps-unit-racebase" }, BRe = { key: 2 }, VRe = {
+}, zRe = { class: "ps-unit-row" }, BRe = { class: "ps-unit-body ps-unit-racebase" }, VRe = { key: 2 }, HRe = {
 	key: 0,
 	class: "ps-unit-row ps-unit-subrow",
 	"data-testid": "ps-unit-race-sub"
-}, HRe = { class: "ps-unit-body ps-unit-subline" }, URe = { key: 1 }, WRe = {
+}, URe = { class: "ps-unit-body ps-unit-subline" }, WRe = { key: 1 }, GRe = {
 	key: 1,
 	class: "ps-unit-row",
 	"data-testid": "ps-unit-background"
-}, GRe = { class: "ps-unit-body" }, KRe = { class: "ps-unit-item" }, qRe = { key: 1 }, JRe = {
+}, KRe = { class: "ps-unit-body" }, qRe = { class: "ps-unit-item" }, JRe = { key: 1 }, YRe = {
 	key: 1,
 	class: "ps-unit-empty ps-unit-placeholder",
 	"data-testid": "ps-unit-origins-empty"
-}, YRe = { class: "ps-levelcol" }, XRe = {
+}, XRe = { class: "ps-levelcol" }, ZRe = {
 	class: "ps-card ps-level",
 	"data-testid": "ps-level"
-}, ZRe = ["aria-label", "disabled"], QRe = { class: "ps-level-top" }, $Re = {
+}, QRe = ["aria-label", "disabled"], $Re = { class: "ps-level-top" }, eze = {
 	class: "ps-level-switch",
 	role: "group",
 	"aria-label": "显示哪张面板"
-}, eze = ["aria-pressed"], tze = ["aria-pressed"], nze = { class: "ps-level-nums" }, rze = { "data-testid": "ps-cr-value" }, ize = { class: "ps-num-md" }, aze = { "data-testid": "ps-note-level" }, oze = {
+}, tze = ["aria-pressed"], nze = ["aria-pressed"], rze = { class: "ps-level-nums" }, ize = { "data-testid": "ps-cr-value" }, aze = { class: "ps-num-md" }, oze = { "data-testid": "ps-note-level" }, sze = {
 	key: 0,
 	class: "ps-unit-quiet",
 	"data-testid": "ps-prof-note"
-}, sze = {
+}, cze = {
 	key: 1,
 	class: "ps-unit-quiet",
 	"data-testid": "ps-cr-unset"
-}, cze = {
+}, lze = {
 	key: 2,
 	class: "ps-unit-quiet",
 	"data-testid": "ps-level-unset"
-}, lze = {
+}, uze = {
 	key: 3,
 	class: "ps-xp-line"
-}, uze = ["disabled"], dze = {
+}, dze = ["disabled"], fze = {
 	key: 4,
 	class: "ps-xp"
-}, fze = { class: "ps-xp-line" }, pze = ["disabled"], mze = {
+}, pze = { class: "ps-xp-line" }, mze = ["disabled"], hze = {
 	key: 0,
 	class: "ps-meter",
 	"aria-hidden": "true"
-}, hze = {
+}, gze = {
 	key: 0,
 	class: "ps-xp-line"
-}, gze = ["disabled"], _ze = {
+}, _ze = ["disabled"], vze = {
 	key: 1,
 	class: "ps-unit-quiet"
-}, vze = {
+}, yze = {
 	key: 2,
 	class: "ps-unit-quiet"
-}, yze = {
+}, bze = {
 	key: 3,
 	class: "ps-xp-line"
-}, bze = { class: "ps-unit-quiet" }, xze = ["disabled"], Sze = { class: "ps-mid" }, Cze = { class: "ps-card ps-vitals" }, wze = ["disabled"], Tze = { class: "ps-vital-rows" }, Eze = ["disabled", "data-set"], Dze = { key: 0 }, Oze = { key: 1 }, kze = {
+}, xze = { class: "ps-unit-quiet" }, Sze = ["disabled"], Cze = { class: "ps-mid" }, wze = { class: "ps-card ps-vitals" }, Tze = ["disabled"], Eze = { class: "ps-vital-rows" }, Dze = ["disabled", "data-set"], Oze = { key: 0 }, kze = { key: 1 }, Aze = {
 	class: "ps-vital-row ps-vital-row--pips",
 	"data-testid": "ps-exh"
-}, Aze = {
+}, jze = {
 	class: "ps-pips",
 	role: "group",
 	"aria-label": "力竭等级"
-}, jze = [
+}, Mze = [
 	"data-on",
 	"aria-label",
 	"disabled",
 	"onClick"
-], Mze = ["data-alert"], Nze = ["aria-label"], Pze = [
+], Nze = ["data-alert"], Pze = ["aria-label"], Fze = [
 	"data-kind",
 	"data-on",
 	"aria-label",
 	"disabled",
 	"onClick"
-], Fze = {
+], Ize = {
 	class: "ps-card ps-combat",
 	"data-testid": "ps-combat"
-}, Ize = ["disabled"], Lze = {
+}, Lze = ["disabled"], Rze = {
 	class: "ps-box",
 	"data-testid": "ps-ac"
-}, Rze = ["disabled"], zze = {
+}, zze = ["disabled"], Bze = {
 	key: 0,
 	class: "ps-box-note",
 	"data-testid": "ps-ac-note"
-}, Bze = {
+}, Vze = {
 	class: "ps-box",
 	"data-testid": "ps-init"
-}, Vze = ["disabled"], Hze = {
+}, Hze = ["disabled"], Uze = {
 	key: 0,
 	class: "ps-box-note",
 	"data-testid": "ps-init-note"
-}, Uze = {
+}, Wze = {
 	key: 0,
 	class: "ps-box",
 	"data-testid": "ps-conc"
-}, Wze = ["disabled"], Gze = {
+}, Gze = ["disabled"], Kze = {
 	key: 0,
 	class: "ps-box-note",
 	"data-testid": "ps-conc-note"
-}, Kze = {
+}, qze = {
 	key: 1,
 	class: "ps-leg"
-}, qze = { key: 0 }, Jze = ["data-on", "title"], Yze = { key: 1 }, Xze = ["data-on", "title"], Zze = {
+}, Jze = { key: 0 }, Yze = ["data-on", "title"], Xze = { key: 1 }, Zze = ["data-on", "title"], Qze = {
 	class: "ps-card ps-abilities",
 	"data-testid": "ps-abilities"
-}, Qze = ["disabled"], $ze = ["data-testid"], eBe = [
+}, $ze = ["disabled"], eBe = ["data-testid"], tBe = [
 	"aria-label",
 	"disabled",
 	"data-testid",
 	"onClick"
-], tBe = { class: "ps-ability-cfg" }, nBe = ["aria-label"], rBe = ["data-prof", "title"], iBe = /* @__PURE__ */ z({
+], nBe = { class: "ps-ability-cfg" }, rBe = ["aria-label"], iBe = ["data-prof", "title"], aBe = /* @__PURE__ */ z({
 	__name: "PersonHeader",
 	props: { party: { type: Boolean } },
 	setup(e) {
@@ -77549,7 +77550,7 @@ var fLe = {
 				...t.opts,
 				autoHeader: !0
 			} : t.opts);
-		}, ve = () => _e("ac"), ye = () => _e("init"), be = () => _e("concentration"), xe = Y(() => s.value.breakdown ?? {}), Se = Y(() => xe.value.ac?.override ? "" : String(xe.value.ac?.formula ?? "")), Ce = (e) => String(xe.value[e]?.rows[0]?.of ?? ""), we = (e, t) => $8(e, t), Te = () => dLe(), Ee = () => {
+		}, ve = () => _e("ac"), ye = () => _e("init"), be = () => _e("concentration"), xe = Y(() => s.value.breakdown ?? {}), Se = Y(() => xe.value.ac?.override ? "" : String(xe.value.ac?.formula ?? "")), Ce = (e) => String(xe.value[e]?.rows[0]?.of ?? ""), we = (e, t) => $8(e, t), Te = () => fLe(), Ee = () => {
 			n.value && !r.value ? r.value = !0 : v.value || Q8();
 		}, De = () => p.value ? dMe(s.value.name) : u.value ? fMe(s.value.name) : b8(s.value.name);
 		return (e, t) => (H(), U("section", {
@@ -77557,8 +77558,8 @@ var fLe = {
 			"data-fold": n.value || void 0,
 			"data-testid": "ps-head"
 		}, [
-			G("div", eRe, [
-				G("div", tRe, [K(ECe), G("span", nRe, [
+			G("div", tRe, [
+				G("div", nRe, [K(ECe), G("span", rRe, [
 					G("button", {
 						class: "trpg-btn trpg-btn--small",
 						type: "button",
@@ -77568,7 +77569,7 @@ var fLe = {
 					}, [K(Q, {
 						name: "hourglass",
 						size: 13
-					}), t[20] ||= q("短休", -1)], 8, rRe),
+					}), t[20] ||= q("短休", -1)], 8, iRe),
 					G("button", {
 						class: "trpg-btn trpg-btn--small",
 						type: "button",
@@ -77578,7 +77579,7 @@ var fLe = {
 					}, [K(Q, {
 						name: "moon",
 						size: 13
-					}), t[21] ||= q("长休", -1)], 8, iRe),
+					}), t[21] ||= q("长休", -1)], 8, aRe),
 					k.value ? (H(), U("button", {
 						key: 0,
 						class: "trpg-btn trpg-btn--small ps-insp-btn",
@@ -77590,7 +77591,7 @@ var fLe = {
 					}, [K(Q, {
 						name: l.value.attributes.inspiration ? "star-fill" : "star",
 						size: 13
-					}, null, 8, ["name"]), t[22] ||= q("灵感", -1)], 8, aRe)) : J("", !0),
+					}, null, 8, ["name"]), t[22] ||= q("灵感", -1)], 8, oRe)) : J("", !0),
 					A.value && A.value.max ? (H(), U("button", {
 						key: 1,
 						class: "trpg-btn trpg-btn--small ps-hd-btn",
@@ -77599,7 +77600,7 @@ var fLe = {
 						onClick: t[2] ||= (e) => ce("hitDice")
 					}, [t[23] ||= G("span", null, "生命骰", -1), G("b", null, M(A.value.value) + "/" + M(A.value.max), 1)])) : J("", !0)
 				])]),
-				G("div", oRe, [G("div", sRe, [G("div", {
+				G("div", sRe, [G("div", cRe, [G("div", {
 					class: "ps-card ps-unit ps-unit--name",
 					"data-testid": "ps-unit-name",
 					onClick: t[4] ||= (e) => !v.value && F(Y8)()
@@ -77614,9 +77615,9 @@ var fLe = {
 					}, [K(Q, {
 						name: "pencil-simple",
 						size: 14
-					})], 8, cRe),
-					G("h2", lRe, M(s.value.name), 1),
-					y.value ? (H(), U("small", uRe, M(y.value), 1)) : J("", !0),
+					})], 8, lRe),
+					G("h2", uRe, M(s.value.name), 1),
+					y.value ? (H(), U("small", dRe, M(y.value), 1)) : J("", !0),
 					G("button", {
 						class: "ps-pin",
 						type: "button",
@@ -77627,8 +77628,8 @@ var fLe = {
 					}, [K(Q, {
 						name: b.value ? "star-fill" : "star",
 						size: 16
-					}, null, 8, ["name"])], 8, dRe)
-				])]), G("div", fRe, [G("div", {
+					}, null, 8, ["name"])], 8, fRe)
+				])]), G("div", pRe, [G("div", {
 					class: "ps-card ps-unit ps-origin-card",
 					"data-testid": "ps-unit-origins",
 					onClick: Ee
@@ -77643,7 +77644,7 @@ var fLe = {
 					}, [K(Q, {
 						name: "pencil-simple",
 						size: 14
-					})], 8, pRe),
+					})], 8, mRe),
 					n.value ? (H(), U("button", {
 						key: 1,
 						type: "button",
@@ -77654,23 +77655,23 @@ var fLe = {
 					}, [K(Q, {
 						name: r.value ? "caret-down" : "caret-right",
 						size: 13
-					}, null, 8, ["name"]), t[24] ||= q("职业与出身 ", -1)], 8, hRe)) : (H(), U("small", mRe, "职业与出身")),
+					}, null, 8, ["name"]), t[24] ||= q("职业与出身 ", -1)], 8, gRe)) : (H(), U("small", hRe, "职业与出身")),
 					L(G("div", null, [x.value.length || S.value || C.value ? (H(), U(V, { key: 0 }, [
-						x.value.length ? J("", !0) : (H(), U("div", gRe, [...t[25] ||= [G("span", { class: "ps-build-role ps-unit-tag" }, "职业", -1), G("span", { class: "ps-unit-body ps-unit-empty ps-unit-placeholder" }, [G("span", null, "职业未设置")], -1)]])),
-						x.value.length ? (H(), U("div", _Re, [(H(!0), U(V, null, B(x.value, (e) => (H(), U("div", {
+						x.value.length ? J("", !0) : (H(), U("div", _Re, [...t[25] ||= [G("span", { class: "ps-build-role ps-unit-tag" }, "职业", -1), G("span", { class: "ps-unit-body ps-unit-empty ps-unit-placeholder" }, [G("span", null, "职业未设置")], -1)]])),
+						x.value.length ? (H(), U("div", vRe, [(H(!0), U(V, null, B(x.value, (e) => (H(), U("div", {
 							key: e.id,
 							class: "ps-unit-classblock"
-						}, [G("div", vRe, [G("span", {
+						}, [G("div", yRe, [G("span", {
 							class: "ps-build-role ps-unit-tag",
 							"data-original": e.original || void 0
-						}, M(e.original ? "主职" : "兼职"), 9, yRe), G("span", bRe, [G("span", xRe, [
+						}, M(e.original ? "主职" : "兼职"), 9, bRe), G("span", xRe, [G("span", SRe, [
 							e.img ? (H(), U("img", {
 								key: 0,
 								src: e.img,
 								alt: e.name,
 								class: "ps-unit-img",
 								onError: D
-							}, null, 40, SRe)) : J("", !0),
+							}, null, 40, CRe)) : J("", !0),
 							e.ref ? (H(), W(PP, {
 								key: 1,
 								label: `查看${e.name}`,
@@ -77678,12 +77679,12 @@ var fLe = {
 							}, {
 								default: I(() => [q(M(e.name), 1)]),
 								_: 2
-							}, 1032, ["label", "onOpen"])) : (H(), U("b", CRe, M(e.name), 1)),
-							G("span", wRe, M(e.levels), 1)
-						]), E(e) ? (H(), U("span", TRe, M(E(e)), 1)) : J("", !0)])]), e.subclass ? (H(), U("div", ERe, [t[28] ||= G("span", {
+							}, 1032, ["label", "onOpen"])) : (H(), U("b", wRe, M(e.name), 1)),
+							G("span", TRe, M(e.levels), 1)
+						]), E(e) ? (H(), U("span", ERe, M(E(e)), 1)) : J("", !0)])]), e.subclass ? (H(), U("div", DRe, [t[28] ||= G("span", {
 							class: "ps-unit-tag",
 							"aria-hidden": "true"
-						}, null, -1), G("span", DRe, [
+						}, null, -1), G("span", ORe, [
 							t[26] ||= G("span", {
 								class: "ps-unit-quiet",
 								"aria-hidden": "true"
@@ -77696,16 +77697,16 @@ var fLe = {
 							}, {
 								default: I(() => [q(M(e.subclass.name), 1)]),
 								_: 2
-							}, 1032, ["label", "onOpen"])) : (H(), U("span", ORe, M(e.subclass.name), 1))
-						])])) : e.needsSubclass ? (H(), U("div", kRe, [t[29] ||= G("span", {
+							}, 1032, ["label", "onOpen"])) : (H(), U("span", kRe, M(e.subclass.name), 1))
+						])])) : e.needsSubclass ? (H(), U("div", ARe, [t[29] ||= G("span", {
 							class: "ps-unit-tag",
 							"aria-hidden": "true"
-						}, null, -1), G("span", ARe, "↳ ⚠ 选择" + M(e.subclassTitle), 1)])) : e.subclassLevel ? (H(), U("div", jRe, [t[30] ||= G("span", {
+						}, null, -1), G("span", jRe, "↳ ⚠ 选择" + M(e.subclassTitle), 1)])) : e.subclassLevel ? (H(), U("div", MRe, [t[30] ||= G("span", {
 							class: "ps-unit-tag",
 							"aria-hidden": "true"
-						}, null, -1), G("span", MRe, "↳ 到 " + M(e.subclassLevel) + " 级后可选" + M(e.subclassTitle), 1)])) : J("", !0)]))), 128))])) : J("", !0),
-						!S.value || !C.value ? (H(), U("div", NRe, [S.value ? J("", !0) : (H(), U("div", PRe, [...t[31] ||= [G("span", { class: "ps-build-role ps-unit-tag" }, "种族", -1), G("span", { class: "ps-unit-body ps-unit-empty ps-unit-placeholder" }, [G("span", null, "种族未设置")], -1)]])), C.value ? J("", !0) : (H(), U("div", FRe, [...t[32] ||= [G("span", { class: "ps-build-role ps-unit-tag" }, "背景", -1), G("span", { class: "ps-unit-body ps-unit-empty ps-unit-placeholder" }, [G("span", null, "背景未设置")], -1)]]))])) : J("", !0),
-						S.value || C.value ? (H(), U("div", IRe, [S.value ? (H(), U("div", LRe, [G("div", RRe, [t[33] ||= G("span", { class: "ps-build-role ps-unit-tag" }, "种族", -1), G("span", zRe, [T.value ? (H(), W(PP, {
+						}, null, -1), G("span", NRe, "↳ 到 " + M(e.subclassLevel) + " 级后可选" + M(e.subclassTitle), 1)])) : J("", !0)]))), 128))])) : J("", !0),
+						!S.value || !C.value ? (H(), U("div", PRe, [S.value ? J("", !0) : (H(), U("div", FRe, [...t[31] ||= [G("span", { class: "ps-build-role ps-unit-tag" }, "种族", -1), G("span", { class: "ps-unit-body ps-unit-empty ps-unit-placeholder" }, [G("span", null, "种族未设置")], -1)]])), C.value ? J("", !0) : (H(), U("div", IRe, [...t[32] ||= [G("span", { class: "ps-build-role ps-unit-tag" }, "背景", -1), G("span", { class: "ps-unit-body ps-unit-empty ps-unit-placeholder" }, [G("span", null, "背景未设置")], -1)]]))])) : J("", !0),
+						S.value || C.value ? (H(), U("div", LRe, [S.value ? (H(), U("div", RRe, [G("div", zRe, [t[33] ||= G("span", { class: "ps-build-role ps-unit-tag" }, "种族", -1), G("span", BRe, [T.value ? (H(), W(PP, {
 							key: 0,
 							label: `查看${T.value.name}`,
 							onOpen: t[7] ||= (e) => F(L3)(T.value.ref, T.value.name)
@@ -77719,10 +77720,10 @@ var fLe = {
 						}, {
 							default: I(() => [q(M(S.value.name), 1)]),
 							_: 1
-						}, 8, ["label"])) : (H(), U("span", BRe, M(S.value.name), 1))])]), T.value ? (H(), U("div", VRe, [t[36] ||= G("span", {
+						}, 8, ["label"])) : (H(), U("span", VRe, M(S.value.name), 1))])]), T.value ? (H(), U("div", HRe, [t[36] ||= G("span", {
 							class: "ps-unit-tag",
 							"aria-hidden": "true"
-						}, null, -1), G("span", HRe, [
+						}, null, -1), G("span", URe, [
 							t[34] ||= G("span", {
 								class: "ps-unit-quiet",
 								"aria-hidden": "true"
@@ -77735,22 +77736,22 @@ var fLe = {
 							}, {
 								default: I(() => [q(M(S.value.name), 1)]),
 								_: 1
-							}, 8, ["label"])) : (H(), U("span", URe, M(S.value.name), 1))
-						])])) : J("", !0)])) : J("", !0), C.value ? (H(), U("div", WRe, [t[37] ||= G("span", { class: "ps-build-role ps-unit-tag" }, "背景", -1), G("span", GRe, [G("span", KRe, [C.value.ref ? (H(), W(PP, {
+							}, 8, ["label"])) : (H(), U("span", WRe, M(S.value.name), 1))
+						])])) : J("", !0)])) : J("", !0), C.value ? (H(), U("div", GRe, [t[37] ||= G("span", { class: "ps-build-role ps-unit-tag" }, "背景", -1), G("span", KRe, [G("span", qRe, [C.value.ref ? (H(), W(PP, {
 							key: 0,
 							label: `查看${C.value.name}`,
 							onOpen: t[10] ||= (e) => F(L3)(C.value.ref, C.value.name)
 						}, {
 							default: I(() => [q(M(C.value.name), 1)]),
 							_: 1
-						}, 8, ["label"])) : (H(), U("span", qRe, M(C.value.name), 1))])])])) : J("", !0)])) : J("", !0)
-					], 64)) : (H(), U("div", JRe, [...t[38] ||= [
+						}, 8, ["label"])) : (H(), U("span", JRe, M(C.value.name), 1))])])])) : J("", !0)])) : J("", !0)
+					], 64)) : (H(), U("div", YRe, [...t[38] ||= [
 						G("span", null, "职业未设置", -1),
 						G("span", null, "种族未设置", -1),
 						G("span", null, "背景未设置", -1)
 					]]))], 512), [[Vl, !n.value || r.value]])
 				]), n.value ? (H(), W(n5, { key: 0 })) : J("", !0)])]),
-				G("div", YRe, [G("div", XRe, [
+				G("div", XRe, [G("div", ZRe, [
 					G("button", {
 						class: "ps-pen",
 						type: "button",
@@ -77761,36 +77762,36 @@ var fLe = {
 					}, [K(Q, {
 						name: "pencil-simple",
 						size: 14
-					})], 8, ZRe),
-					G("div", QRe, [G("span", $Re, [G("button", {
+					})], 8, QRe),
+					G("div", $Re, [G("span", eze, [G("button", {
 						type: "button",
 						"aria-pressed": !p.value,
 						"data-testid": "ps-view-level",
 						onClick: t[11] ||= (e) => d.value = "level"
-					}, "等级视图", 8, eze), G("button", {
+					}, "等级视图", 8, tze), G("button", {
 						type: "button",
 						"aria-pressed": p.value,
 						"data-testid": "ps-view-cr",
 						onClick: t[12] ||= (e) => d.value = "cr"
-					}, "挑战视图", 8, tze)])]),
-					G("div", nze, [p.value ? (H(), U(V, { key: 0 }, [
-						G("div", null, [t[39] ||= G("small", null, "挑战等级", -1), G("b", rze, M(F(l6)(m.value)), 1)]),
+					}, "挑战视图", 8, nze)])]),
+					G("div", rze, [p.value ? (H(), U(V, { key: 0 }, [
+						G("div", null, [t[39] ||= G("small", null, "挑战等级", -1), G("b", ize, M(F(l6)(m.value)), 1)]),
 						G("div", null, [t[40] ||= G("small", null, "熟练加值", -1), G("b", null, M(l.value.attributes.prof == null ? "—" : F(u6)(l.value.attributes.prof)), 1)]),
-						G("div", null, [t[41] ||= G("small", null, "击败经验", -1), G("b", ize, M(h.value === null ? "—" : h.value.toLocaleString("zh-CN")), 1)])
-					], 64)) : u.value ? (H(), U(V, { key: 1 }, [G("div", null, [t[42] ||= G("small", null, "总等级", -1), G("b", aze, M(F(s6)(s.value) ?? "—"), 1)]), G("div", null, [t[43] ||= G("small", null, "熟练加值", -1), G("b", null, M(l.value.attributes.prof == null ? "—" : F(u6)(l.value.attributes.prof)), 1)])], 64)) : (H(), U(V, { key: 2 }, [G("div", null, [t[44] ||= G("small", null, "总等级", -1), G("b", null, M(ne.value.level || "—"), 1)]), G("div", null, [t[45] ||= G("small", null, "熟练加值", -1), G("b", null, M(F(u6)(l.value.attributes.prof)), 1)])], 64))]),
-					g.value ? (H(), U("small", oze, M(g.value), 1)) : J("", !0),
-					p.value && m.value === null ? (H(), U("small", sze, "还没填挑战等级，点右上角铅笔填写")) : !p.value && u.value && F(s6)(s.value) === null ? (H(), U("small", cze, "还没填总等级，点右上角铅笔填写")) : J("", !0),
-					p.value && _.value ? (H(), U("div", lze, [t[47] ||= G("small", { class: "ps-unit-quiet" }, "击败后发给队伍", -1), G("button", {
+						G("div", null, [t[41] ||= G("small", null, "击败经验", -1), G("b", aze, M(h.value === null ? "—" : h.value.toLocaleString("zh-CN")), 1)])
+					], 64)) : u.value ? (H(), U(V, { key: 1 }, [G("div", null, [t[42] ||= G("small", null, "总等级", -1), G("b", oze, M(F(s6)(s.value) ?? "—"), 1)]), G("div", null, [t[43] ||= G("small", null, "熟练加值", -1), G("b", null, M(l.value.attributes.prof == null ? "—" : F(u6)(l.value.attributes.prof)), 1)])], 64)) : (H(), U(V, { key: 2 }, [G("div", null, [t[44] ||= G("small", null, "总等级", -1), G("b", null, M(ne.value.level || "—"), 1)]), G("div", null, [t[45] ||= G("small", null, "熟练加值", -1), G("b", null, M(F(u6)(l.value.attributes.prof)), 1)])], 64))]),
+					g.value ? (H(), U("small", sze, M(g.value), 1)) : J("", !0),
+					p.value && m.value === null ? (H(), U("small", cze, "还没填挑战等级，点右上角铅笔填写")) : !p.value && u.value && F(s6)(s.value) === null ? (H(), U("small", lze, "还没填总等级，点右上角铅笔填写")) : J("", !0),
+					p.value && _.value ? (H(), U("div", uze, [t[47] ||= G("small", { class: "ps-unit-quiet" }, "击败后发给队伍", -1), G("button", {
 						class: "trpg-btn trpg-btn--small",
 						type: "button",
 						disabled: v.value,
 						"data-testid": "ps-award-xp",
-						onClick: t[13] ||= (e) => F(uLe)(s.value.name)
+						onClick: t[13] ||= (e) => F(dLe)(s.value.name)
 					}, [K(Q, {
 						name: "plus",
 						size: 12
-					}), t[46] ||= q("获取经验", -1)], 8, uze)])) : J("", !0),
-					!p.value && !u.value && ne.value.showXp ? (H(), U("div", dze, [G("div", fze, [G("small", null, [
+					}), t[46] ||= q("获取经验", -1)], 8, dze)])) : J("", !0),
+					!p.value && !u.value && ne.value.showXp ? (H(), U("div", fze, [G("div", pze, [G("small", null, [
 						t[48] ||= q("经验 ", -1),
 						G("b", null, M(Number(re.value.value).toLocaleString("zh-CN")), 1),
 						ne.value.nextXp === null ? J("", !0) : (H(), U(V, { key: 0 }, [q(" / " + M(ne.value.nextXp.toLocaleString("zh-CN")), 1)], 64)),
@@ -77800,27 +77801,27 @@ var fLe = {
 						type: "button",
 						disabled: v.value,
 						"data-testid": "ps-add-xp",
-						onClick: t[14] ||= (e) => F(lLe)(s.value.name, !0)
+						onClick: t[14] ||= (e) => F(uLe)(s.value.name, !0)
 					}, [K(Q, {
 						name: "plus",
 						size: 12
-					}), t[50] ||= q("加经验", -1)], 8, pze)]), ne.value.nextXp === null ? J("", !0) : (H(), U("span", mze, [G("i", { style: Bt({ width: `${re.value.pct ?? 0}%` }) }, null, 4)]))])) : J("", !0),
-					!p.value && !u.value ? (H(), U(V, { key: 5 }, [x.value.length ? ne.value.capped ? (H(), U("small", _ze, "已满级")) : ne.value.showXp ? ie.value === null ? J("", !0) : (H(), U("div", yze, [G("small", bze, M(ne.value.ready ? "已达到升级门槛" : `距 ${ne.value.level + 1} 级还差 ${ie.value.toLocaleString("zh-CN")} XP`), 1), ae.value ? (H(), U("button", {
+					}), t[50] ||= q("加经验", -1)], 8, mze)]), ne.value.nextXp === null ? J("", !0) : (H(), U("span", hze, [G("i", { style: Bt({ width: `${re.value.pct ?? 0}%` }) }, null, 4)]))])) : J("", !0),
+					!p.value && !u.value ? (H(), U(V, { key: 5 }, [x.value.length ? ne.value.capped ? (H(), U("small", vze, "已满级")) : ne.value.showXp ? ie.value === null ? J("", !0) : (H(), U("div", bze, [G("small", xze, M(ne.value.ready ? "已达到升级门槛" : `距 ${ne.value.level + 1} 级还差 ${ie.value.toLocaleString("zh-CN")} XP`), 1), ae.value ? (H(), U("button", {
 						key: 0,
 						class: "trpg-btn trpg-btn--small trpg-btn--primary",
 						type: "button",
 						disabled: v.value,
 						onClick: t[16] ||= (e) => oe()
-					}, "升级", 8, xze)) : J("", !0)])) : (H(), U("small", vze, "里程碑升级")) : (H(), U("div", hze, [t[51] ||= G("small", null, "职业未设置", -1), G("button", {
+					}, "升级", 8, Sze)) : J("", !0)])) : (H(), U("small", yze, "里程碑升级")) : (H(), U("div", gze, [t[51] ||= G("small", null, "职业未设置", -1), G("button", {
 						class: "trpg-btn trpg-btn--small",
 						type: "button",
 						disabled: v.value,
 						onClick: t[15] ||= (e) => F(c8)("classes", void 0, void 0, "选择起始职业")
-					}, "选择起始职业", 8, gze)]))], 64)) : J("", !0)
+					}, "选择起始职业", 8, _ze)]))], 64)) : J("", !0)
 				]), n.value ? J("", !0) : (H(), W(n5, { key: 0 }))])
 			]),
-			G("div", Sze, [
-				G("div", Cze, [
+			G("div", Cze, [
+				G("div", wze, [
 					G("button", {
 						class: "ps-pen",
 						type: "button",
@@ -77831,10 +77832,10 @@ var fLe = {
 					}, [K(Q, {
 						name: "pencil-simple",
 						size: 14
-					})], 8, wze),
+					})], 8, Tze),
 					t[53] ||= G("small", { class: "ps-card-label" }, "生命值", -1),
 					K(SSe),
-					G("div", Tze, [
+					G("div", Eze, [
 						G("button", {
 							class: "ps-vital-row ps-temp-btn",
 							type: "button",
@@ -77844,17 +77845,17 @@ var fLe = {
 							onClick: le
 						}, [
 							t[52] ||= G("span", null, "临时值", -1),
-							Number(l.value.attributes.hp?.temp ?? 0) ? (H(), U("b", Dze, "+" + M(l.value.attributes.hp.temp), 1)) : J("", !0),
-							Number(l.value.attributes.hp?.tempmax ?? 0) ? (H(), U("b", Oze, "上限 " + M(F(u6)(l.value.attributes.hp.tempmax)), 1)) : J("", !0)
-						], 8, Eze),
-						G("div", kze, [
+							Number(l.value.attributes.hp?.temp ?? 0) ? (H(), U("b", Oze, "+" + M(l.value.attributes.hp.temp), 1)) : J("", !0),
+							Number(l.value.attributes.hp?.tempmax ?? 0) ? (H(), U("b", kze, "上限 " + M(F(u6)(l.value.attributes.hp.tempmax)), 1)) : J("", !0)
+						], 8, Dze),
+						G("div", Aze, [
 							G("button", {
 								class: "ps-vital-name",
 								type: "button",
 								title: "力竭每一级的效果",
 								onClick: t[17] ||= (e) => ce("exhaustion")
 							}, "力竭"),
-							G("span", Aze, [(H(!0), U(V, null, B(pe.value, (e) => (H(), U("button", {
+							G("span", jze, [(H(!0), U(V, null, B(pe.value, (e) => (H(), U("button", {
 								key: e,
 								type: "button",
 								class: "ps-pip ps-pip--sq",
@@ -77862,7 +77863,7 @@ var fLe = {
 								"aria-label": `力竭 ${e} 级`,
 								disabled: v.value,
 								onClick: (t) => me(e)
-							}, null, 8, jze))), 128))]),
+							}, null, 8, Mze))), 128))]),
 							G("b", null, M(l.value.attributes.exhaustion ?? 0), 1)
 						]),
 						F(t6)(s.value) ? (H(), U("div", {
@@ -77889,10 +77890,10 @@ var fLe = {
 							"aria-label": `${e === "success" ? "成功" : "失败"} ${t}`,
 							disabled: v.value,
 							onClick: (n) => he(e, t)
-						}, null, 8, Pze)), 64))], 8, Nze)), 64))], 8, Mze)) : J("", !0)
+						}, null, 8, Fze)), 64))], 8, Pze)), 64))], 8, Nze)) : J("", !0)
 					])
 				]),
-				G("div", Fze, [
+				G("div", Ize, [
 					G("button", {
 						class: "ps-pen",
 						type: "button",
@@ -77903,8 +77904,8 @@ var fLe = {
 					}, [K(Q, {
 						name: "pencil-simple",
 						size: 14
-					})], 8, Ize),
-					G("div", Lze, [
+					})], 8, Lze),
+					G("div", Rze, [
 						G("button", {
 							class: "ps-ability-gear",
 							type: "button",
@@ -77915,12 +77916,12 @@ var fLe = {
 						}, [K(Q, {
 							name: "gear",
 							size: 14
-						})], 8, Rze),
+						})], 8, zze),
 						t[54] ||= G("small", null, "AC", -1),
 						G("b", null, M(l.value.attributes.ac?.value), 1),
-						Se.value ? (H(), U("i", zze, M(Se.value), 1)) : J("", !0)
+						Se.value ? (H(), U("i", Bze, M(Se.value), 1)) : J("", !0)
 					]),
-					G("div", Bze, [
+					G("div", Vze, [
 						G("button", {
 							class: "ps-ability-gear",
 							type: "button",
@@ -77931,12 +77932,12 @@ var fLe = {
 						}, [K(Q, {
 							name: "gear",
 							size: 14
-						})], 8, Vze),
+						})], 8, Hze),
 						t[55] ||= G("small", null, "先攻", -1),
 						G("b", null, M(F(u6)(l.value.attributes.init?.total)), 1),
-						Ce("init") ? (H(), U("i", Hze, M(Ce("init")), 1)) : J("", !0)
+						Ce("init") ? (H(), U("i", Uze, M(Ce("init")), 1)) : J("", !0)
 					]),
-					l.value.attributes.concentration ? (H(), U("div", Uze, [
+					l.value.attributes.concentration ? (H(), U("div", Wze, [
 						G("button", {
 							class: "ps-ability-gear",
 							type: "button",
@@ -77947,24 +77948,24 @@ var fLe = {
 						}, [K(Q, {
 							name: "gear",
 							size: 14
-						})], 8, Wze),
+						})], 8, Gze),
 						t[56] ||= G("small", null, "专注", -1),
 						G("b", null, M(F(u6)(l.value.attributes.concentration?.save)), 1),
-						Ce("concentration") ? (H(), U("i", Gze, M(Ce("concentration")), 1)) : J("", !0)
+						Ce("concentration") ? (H(), U("i", Kze, M(Ce("concentration")), 1)) : J("", !0)
 					])) : J("", !0),
-					te.value.act.length || te.value.res.length ? (H(), U("div", Kze, [te.value.act.length ? (H(), U("span", qze, [t[57] ||= G("small", null, "传奇动作", -1), (H(!0), U(V, null, B(te.value.act, (e) => (H(), U("i", {
+					te.value.act.length || te.value.res.length ? (H(), U("div", qze, [te.value.act.length ? (H(), U("span", Jze, [t[57] ||= G("small", null, "传奇动作", -1), (H(!0), U(V, null, B(te.value.act, (e) => (H(), U("i", {
 						key: e.n,
 						class: "ps-dot",
 						"data-on": e.filled || void 0,
 						title: e.label
-					}, null, 8, Jze))), 128))])) : J("", !0), te.value.res.length ? (H(), U("span", Yze, [t[58] ||= G("small", null, "传奇抗性", -1), (H(!0), U(V, null, B(te.value.res, (e) => (H(), U("i", {
+					}, null, 8, Yze))), 128))])) : J("", !0), te.value.res.length ? (H(), U("span", Xze, [t[58] ||= G("small", null, "传奇抗性", -1), (H(!0), U(V, null, B(te.value.res, (e) => (H(), U("i", {
 						key: e.n,
 						class: "ps-dot",
 						"data-on": e.filled || void 0,
 						title: e.label
-					}, null, 8, Xze))), 128))])) : J("", !0)])) : J("", !0)
+					}, null, 8, Zze))), 128))])) : J("", !0)])) : J("", !0)
 				]),
-				G("div", Zze, [G("button", {
+				G("div", Qze, [G("button", {
 					class: "ps-pen",
 					type: "button",
 					"aria-label": "改属性值",
@@ -77974,7 +77975,7 @@ var fLe = {
 				}, [K(Q, {
 					name: "pencil-simple",
 					size: 14
-				})], 8, Qze), (H(!0), U(V, null, B(O.value, (e) => (H(), U("div", {
+				})], 8, $ze), (H(!0), U(V, null, B(O.value, (e) => (H(), U("div", {
 					key: e.key,
 					class: "ps-ability",
 					"data-testid": `ps-ability-${e.key}`
@@ -77989,34 +77990,34 @@ var fLe = {
 					}, [K(Q, {
 						name: "gear",
 						size: 14
-					})], 8, eBe),
-					G("div", tBe, [G("small", null, M(e.label), 1), G("b", null, M(F(u6)(e.mod)), 1)]),
+					})], 8, tBe),
+					G("div", nBe, [G("small", null, M(e.label), 1), G("b", null, M(F(u6)(e.mod)), 1)]),
 					G("span", {
 						class: "ps-ability-score",
 						"aria-label": `${e.label}属性值`
-					}, M(e.value), 9, nBe),
+					}, M(e.value), 9, rBe),
 					G("em", {
 						"data-prof": e.proficient || void 0,
 						title: e.proficient ? "豁免熟练" : void 0
-					}, "豁免 " + M(F(u6)(e.save)), 9, rBe)
-				], 8, $ze))), 128))])
+					}, "豁免 " + M(F(u6)(e.save)), 9, iBe)
+				], 8, eBe))), 128))])
 			]),
-			K(QLe)
-		], 8, $Le));
+			K($Le)
+		], 8, eRe));
 	}
-}), aBe = {
+}), oBe = {
 	class: "ps-drawer ps-history",
 	"data-testid": "ps-drawer-history"
-}, oBe = { class: "ps-drawer-row" }, sBe = {
+}, sBe = { class: "ps-drawer-row" }, cBe = {
 	key: 0,
 	class: "ps-drawer-note"
-}, cBe = {
+}, lBe = {
 	key: 1,
 	class: "ps-drawer-note"
-}, lBe = {
+}, uBe = {
 	key: 2,
 	class: "ps-history-list"
-}, uBe = { class: "ps-history-head" }, dBe = ["disabled", "onClick"], fBe = { key: 0 }, pBe = { key: 0 }, mBe = /* @__PURE__ */ z({
+}, dBe = { class: "ps-history-head" }, fBe = ["disabled", "onClick"], pBe = { key: 0 }, mBe = { key: 0 }, hBe = /* @__PURE__ */ z({
 	__name: "HistoryDrawer",
 	setup(e) {
 		let t = {
@@ -78060,29 +78061,29 @@ var fLe = {
 				confirmLabel: `撤销 ${e.steps} 条`
 			}) && (await r.undoTo(e.revision), i.done());
 		}
-		return (e, t) => (H(), U("div", aBe, [G("div", oBe, [t[1] ||= G("span", { class: "ps-drawer-label" }, "只看这个人物", -1), K(_P, {
+		return (e, t) => (H(), U("div", oBe, [G("div", sBe, [t[1] ||= G("span", { class: "ps-drawer-label" }, "只看这个人物", -1), K(_P, {
 			modelValue: o.value,
 			"onUpdate:modelValue": t[0] ||= (e) => o.value = e,
 			label: "只看这个人物"
-		}, null, 8, ["modelValue"])]), a.value === null ? (H(), U("p", sBe, "正在读取…")) : s.value.length ? (H(), U("ol", lBe, [(H(!0), U(V, null, B(s.value, (e) => (H(), U("li", {
+		}, null, 8, ["modelValue"])]), a.value === null ? (H(), U("p", cBe, "正在读取…")) : s.value.length ? (H(), U("ol", uBe, [(H(!0), U(V, null, B(s.value, (e) => (H(), U("li", {
 			key: e.revision,
 			class: "ps-history-row"
-		}, [G("div", uBe, [G("time", null, M(u(e.at)), 1), G("button", {
+		}, [G("div", dBe, [G("time", null, M(u(e.at)), 1), G("button", {
 			class: "trpg-btn trpg-btn--small trpg-btn--quiet",
 			type: "button",
 			disabled: F(r).readOnly,
 			onClick: (t) => d(e)
-		}, "撤销到这里", 8, dBe)]), (H(!0), U(V, null, B(e.actors, (e) => (H(), U("div", {
+		}, "撤销到这里", 8, fBe)]), (H(!0), U(V, null, B(e.actors, (e) => (H(), U("div", {
 			key: e.id,
 			class: "ps-history-actor"
 		}, [
 			G("b", null, M(e.name), 1),
 			t[2] ||= q(),
 			G("span", null, M(n[e.kind] ?? e.kind), 1),
-			e.fields.length ? (H(), U("ul", fBe, [(H(!0), U(V, null, B(e.fields.slice(0, 6), (e, t) => (H(), U("li", { key: t }, M(c(e)) + "：" + M(l(e.from, e)) + " → " + M(l(e.to, e)), 1))), 128)), e.fields.length > 6 ? (H(), U("li", pBe, "还有 " + M(e.fields.length - 6) + " 处", 1)) : J("", !0)])) : J("", !0)
-		]))), 128))]))), 128))])) : (H(), U("p", cBe, "还没有改动记录。"))]));
+			e.fields.length ? (H(), U("ul", pBe, [(H(!0), U(V, null, B(e.fields.slice(0, 6), (e, t) => (H(), U("li", { key: t }, M(c(e)) + "：" + M(l(e.from, e)) + " → " + M(l(e.to, e)), 1))), 128)), e.fields.length > 6 ? (H(), U("li", mBe, "还有 " + M(e.fields.length - 6) + " 处", 1)) : J("", !0)])) : J("", !0)
+		]))), 128))]))), 128))])) : (H(), U("p", lBe, "还没有改动记录。"))]));
 	}
-}), hBe = ["data-testid"], gBe = ["data-key", "data-fav"], _Be = [
+}), gBe = ["data-testid"], _Be = ["data-key", "data-fav"], vBe = [
 	"data-level",
 	"disabled",
 	"title",
@@ -78090,22 +78091,22 @@ var fLe = {
 	"data-testid",
 	"onClick",
 	"onContextmenu"
-], vBe = { class: "ps-skill-ab" }, yBe = { class: "ps-skill-name" }, bBe = ["data-testid"], xBe = { class: "ps-skill-ops" }, SBe = { class: "ps-skill-aux" }, CBe = [
+], yBe = { class: "ps-skill-ab" }, bBe = { class: "ps-skill-name" }, xBe = ["data-testid"], SBe = { class: "ps-skill-ops" }, CBe = { class: "ps-skill-aux" }, wBe = [
 	"data-on",
 	"aria-label",
 	"disabled",
 	"onClick"
-], wBe = [
+], TBe = [
 	"aria-label",
 	"disabled",
 	"onClick"
-], TBe = [
+], EBe = [
 	"disabled",
 	"aria-label",
 	"title",
 	"data-testid",
 	"onClick"
-], EBe = {
+], DBe = {
 	key: 1,
 	class: "ps-skill-undo-slot",
 	"aria-hidden": "true"
@@ -78193,8 +78194,8 @@ var fLe = {
 				"data-testid": `ps-prof-${t.key}`,
 				onClick: (e) => u(t, !0),
 				onContextmenu: X((e) => u(t, !1), ["prevent"])
-			}, M(c(t.proficient)), 41, _Be),
-			G("span", vBe, [K(mP, {
+			}, M(c(t.proficient)), 41, vBe),
+			G("span", yBe, [K(mP, {
 				label: `${t.label}的关联属性`,
 				text: F(X3)(F(i).glossary, "abilities", t.baseAbility),
 				items: d.value.map((e) => ({
@@ -78209,10 +78210,10 @@ var fLe = {
 				"items",
 				"onSelect"
 			])]),
-			G("span", yBe, M(t.label), 1),
+			G("span", bBe, M(t.label), 1),
 			G("b", null, M(F(u6)(t.total)), 1),
-			G("small", { "data-testid": `ps-passive-${t.key}` }, M(e.passive ? t.passive : ""), 9, bBe),
-			G("span", xBe, [G("span", SBe, [G("button", {
+			G("small", { "data-testid": `ps-passive-${t.key}` }, M(e.passive ? t.passive : ""), 9, xBe),
+			G("span", SBe, [G("span", CBe, [G("button", {
 				class: "ps-skill-icon",
 				type: "button",
 				"data-on": h(t.key) || void 0,
@@ -78222,7 +78223,7 @@ var fLe = {
 			}, [K(Q, {
 				name: h(t.key) ? "star-fill" : "star",
 				size: 12
-			}, null, 8, ["name"])], 8, CBe), G("button", {
+			}, null, 8, ["name"])], 8, wBe), G("button", {
 				class: "ps-skill-icon",
 				type: "button",
 				"aria-label": `${t.label}设置`,
@@ -78231,7 +78232,7 @@ var fLe = {
 			}, [K(Q, {
 				name: "gear",
 				size: 12
-			})], 8, wBe)]), y.value.has(t.key) ? (H(), U("button", {
+			})], 8, TBe)]), y.value.has(t.key) ? (H(), U("button", {
 				key: 0,
 				class: "ps-skill-icon ps-skill-undo",
 				type: "button",
@@ -78243,24 +78244,24 @@ var fLe = {
 			}, [K(Q, {
 				name: "arrow-counter-clockwise",
 				size: 13
-			})], 8, TBe)) : (H(), U("span", EBe))])
-		], 8, gBe))), 128))], 8, hBe));
+			})], 8, EBe)) : (H(), U("span", DBe))])
+		], 8, _Be))), 128))], 8, gBe));
 	}
-}), DBe = ["data-compact", "data-testid"], OBe = { class: "sk-head" }, kBe = { key: 0 }, ABe = [
+}), OBe = ["data-compact", "data-testid"], kBe = { class: "sk-head" }, ABe = { key: 0 }, jBe = [
 	"aria-pressed",
 	"data-testid",
 	"onClick"
-], jBe = {
+], MBe = {
 	key: 1,
 	class: "sk-opt-gap"
-}, MBe = {
+}, NBe = {
 	key: 0,
 	class: "sk-pop-sep",
 	"aria-hidden": "true"
-}, NBe = { class: "sk-search" }, PBe = ["disabled"], FBe = ["disabled"], IBe = ["disabled"], LBe = {
+}, PBe = { class: "sk-search" }, FBe = ["disabled"], IBe = ["disabled"], LBe = ["disabled"], RBe = {
 	key: 0,
 	class: "ps-drawer-note"
-}, RBe = {
+}, zBe = {
 	key: 1,
 	class: "ps-drawer-note",
 	"data-testid": "sk-empty"
@@ -78301,7 +78302,7 @@ var fLe = {
 			class: Gt(["sk", { "ps-card": !t.compact }]),
 			"data-compact": t.compact || void 0,
 			"data-testid": e.testid
-		}, [G("header", OBe, [
+		}, [G("header", kBe, [
 			l[6] ||= G("h3", null, "技能", -1),
 			K(F(vN), {
 				open: c.value,
@@ -78317,7 +78318,7 @@ var fLe = {
 					default: I(() => [K(Q, {
 						name: "caret-down",
 						size: 12
-					}), s.value === "all" ? J("", !0) : (H(), U("b", kBe, M(d.value), 1))]),
+					}), s.value === "all" ? J("", !0) : (H(), U("b", ABe, M(d.value), 1))]),
 					_: 1
 				}, 8, [
 					"data-on",
@@ -78342,14 +78343,14 @@ var fLe = {
 							key: 0,
 							name: "check",
 							size: 14
-						})) : (H(), U("span", jBe)), q(M(e.label), 1)], 8, ABe), t === 1 ? (H(), U("hr", MBe)) : J("", !0)], 64))), 128))]),
+						})) : (H(), U("span", MBe)), q(M(e.label), 1)], 8, jBe), t === 1 ? (H(), U("hr", NBe)) : J("", !0)], 64))), 128))]),
 						_: 1
 					})]),
 					_: 1
 				}, 8, ["to"])]),
 				_: 1
 			}, 8, ["open"]),
-			G("span", NBe, [
+			G("span", PBe, [
 				K(Q, {
 					name: "magnifying-glass",
 					size: 14
@@ -78386,7 +78387,7 @@ var fLe = {
 			}, [K(Q, {
 				name: "arrow-counter-clockwise",
 				size: 16
-			})], 8, PBe)) : J("", !0),
+			})], 8, FBe)) : J("", !0),
 			t.compact ? (H(), U("button", {
 				key: 1,
 				class: "trpg-icon-btn",
@@ -78398,7 +78399,7 @@ var fLe = {
 			}, [K(Q, {
 				name: "pencil-simple",
 				size: 14
-			})], 8, FBe)) : (H(), U("button", {
+			})], 8, IBe)) : (H(), U("button", {
 				key: 2,
 				class: "ps-pen",
 				type: "button",
@@ -78409,7 +78410,7 @@ var fLe = {
 			}, [K(Q, {
 				name: "pencil-simple",
 				size: 14
-			})], 8, IBe))
+			})], 8, LBe))
 		]), a.value.length ? (H(), U(V, { key: 1 }, [l[9] ||= G("div", {
 			class: "sk-cols",
 			"aria-hidden": "true"
@@ -78431,13 +78432,13 @@ var fLe = {
 			"rows",
 			"testid",
 			"auto"
-		])) : (H(), U("p", RBe, [l[8] ||= q("没有符合的技能。", -1), G("button", {
+		])) : (H(), U("p", zBe, [l[8] ||= q("没有符合的技能。", -1), G("button", {
 			class: "trpg-btn trpg-btn--small trpg-btn--quiet",
 			type: "button",
 			onClick: m
-		}, "清除筛选")]))], 64)) : (H(), U("p", LBe, "没有列出的技能。"))], 10, DBe));
+		}, "清除筛选")]))], 64)) : (H(), U("p", RBe, "没有列出的技能。"))], 10, OBe));
 	}
-}), zBe = ["data-step"], BBe = ["disabled", "aria-label"], VBe = ["aria-label", "disabled"], HBe = ["disabled", "aria-label"], s5 = /* @__PURE__ */ z({
+}), BBe = ["data-step"], VBe = ["disabled", "aria-label"], HBe = ["aria-label", "disabled"], UBe = ["disabled", "aria-label"], s5 = /* @__PURE__ */ z({
 	__name: "NumIn",
 	props: {
 		value: {},
@@ -78481,7 +78482,7 @@ var fLe = {
 			}, [K(Q, {
 				name: "minus",
 				size: 12
-			})], 8, BBe)) : J("", !0),
+			})], 8, VBe)) : J("", !0),
 			L(G("input", {
 				"onUpdate:modelValue": n[1] ||= (e) => i.value = e,
 				class: "ps-num-in",
@@ -78493,7 +78494,7 @@ var fLe = {
 				onFocus: n[3] ||= (e) => e.target.select(),
 				onKeydown: [n[4] ||= Qu(X((e) => e.target.blur(), ["prevent"]), ["enter"]), n[5] ||= Qu((t) => i.value = String(e.value), ["esc"])],
 				onBlur: o
-			}, null, 40, VBe), [[Iu, i.value]]),
+			}, null, 40, HBe), [[Iu, i.value]]),
 			e.step ? (H(), U("button", {
 				key: 1,
 				class: "ps-num-btn",
@@ -78504,36 +78505,36 @@ var fLe = {
 			}, [K(Q, {
 				name: "plus",
 				size: 12
-			})], 8, HBe)) : J("", !0)
-		], 8, zBe));
+			})], 8, UBe)) : J("", !0)
+		], 8, BBe));
 	}
-}), UBe = {
+}), WBe = {
 	key: 0,
 	class: "ps-drawer-note"
-}, WBe = {
+}, GBe = {
 	key: 1,
 	class: "ps-favs",
 	"data-testid": "ps-favs"
-}, GBe = ["data-type", "data-off"], KBe = { class: "ps-fav-main" }, qBe = { class: "ps-fav-name" }, JBe = {
+}, KBe = ["data-type", "data-off"], qBe = { class: "ps-fav-main" }, JBe = { class: "ps-fav-name" }, YBe = {
 	key: 0,
 	class: "dt-qty"
-}, YBe = { key: 0 }, XBe = { class: "ps-fav-val" }, ZBe = {
+}, XBe = { key: 0 }, ZBe = { class: "ps-fav-val" }, QBe = {
 	key: 0,
 	class: "ps-uses"
-}, QBe = {
+}, $Be = {
 	key: 1,
 	class: "ps-mod"
-}, $Be = {
+}, eVe = {
 	key: 0,
 	class: "ps-fav-passive"
-}, eVe = {
+}, tVe = {
 	key: 2,
 	class: "ps-stack"
-}, tVe = { key: 3 }, nVe = [
+}, nVe = { key: 3 }, rVe = [
 	"aria-label",
 	"disabled",
 	"onClick"
-], rVe = /* @__PURE__ */ z({
+], iVe = /* @__PURE__ */ z({
 	__name: "FavoritesList",
 	setup(e) {
 		let t = C6(), n = Y(() => t.readOnly), r = Y(() => t.sheet?.view?.parts?.sidebar?.favorites ?? []), i = (e) => String(e ?? "").replace(/&bull;/g, "·").replace(/<[^>]+>/g, "").trim();
@@ -78577,14 +78578,14 @@ var fLe = {
 				value: n
 			}]);
 		}
-		return (e, t) => r.value.length ? (H(), U("ul", WBe, [(H(!0), U(V, null, B(r.value, (e) => (H(), U("li", {
+		return (e, t) => r.value.length ? (H(), U("ul", GBe, [(H(!0), U(V, null, B(r.value, (e) => (H(), U("li", {
 			key: e.id,
 			class: "ps-fav",
 			"data-type": e.type,
 			"data-off": e.toggle && !e.toggle.value || void 0
 		}, [
-			G("span", KBe, [G("b", qBe, [q(M(i(e.title)), 1), e.quantity ? (H(), U("small", JBe, "×" + M(e.quantity), 1)) : J("", !0)]), i(e.subtitle) ? (H(), U("small", YBe, M(i(e.subtitle)), 1)) : J("", !0)]),
-			G("span", XBe, [e.uses?.max ? (H(), U("span", ZBe, [K(s5, {
+			G("span", qBe, [G("b", JBe, [q(M(i(e.title)), 1), e.quantity ? (H(), U("small", YBe, "×" + M(e.quantity), 1)) : J("", !0)]), i(e.subtitle) ? (H(), U("small", XBe, M(i(e.subtitle)), 1)) : J("", !0)]),
+			G("span", ZBe, [e.uses?.max ? (H(), U("span", QBe, [K(s5, {
 				value: Number(e.uses.value ?? 0),
 				max: Number(e.uses.max),
 				label: `${i(e.title)}剩余`,
@@ -78596,7 +78597,7 @@ var fLe = {
 				"label",
 				"disabled",
 				"onSet"
-			]), G("small", null, "/ " + M(e.uses.max), 1)])) : e.modifier !== void 0 && e.modifier !== null && e.modifier !== "" ? (H(), U("b", QBe, [q(M(typeof e.modifier == "number" ? F(u6)(e.modifier) : e.modifier), 1), e.passive ? (H(), U("small", $Be, "(" + M(e.passive) + ")", 1)) : J("", !0)])) : e.save?.dc ? (H(), U("span", eVe, [G("small", null, M(e.save.ability), 1), G("b", null, M(e.save.dc), 1)])) : e.value !== void 0 && e.value !== null && e.value !== "" ? (H(), U("b", tVe, M(e.value), 1)) : J("", !0), e.toggle?.applicable ? (H(), W(_P, {
+			]), G("small", null, "/ " + M(e.uses.max), 1)])) : e.modifier !== void 0 && e.modifier !== null && e.modifier !== "" ? (H(), U("b", $Be, [q(M(typeof e.modifier == "number" ? F(u6)(e.modifier) : e.modifier), 1), e.passive ? (H(), U("small", eVe, "(" + M(e.passive) + ")", 1)) : J("", !0)])) : e.save?.dc ? (H(), U("span", tVe, [G("small", null, M(e.save.ability), 1), G("b", null, M(e.save.dc), 1)])) : e.value !== void 0 && e.value !== null && e.value !== "" ? (H(), U("b", nVe, M(e.value), 1)) : J("", !0), e.toggle?.applicable ? (H(), W(_P, {
 				key: 4,
 				"model-value": !!e.toggle.value,
 				label: `${i(e.title)}开关`,
@@ -78617,8 +78618,8 @@ var fLe = {
 			}, [K(Q, {
 				name: "x",
 				size: 12
-			})], 8, nVe)
-		], 8, GBe))), 128))])) : (H(), U("p", UBe, "还没有收藏。物品、法术、特性在各页 ⋯ 里「收藏到侧栏」；技能、工具在属性页悬停点 ★。"));
+			})], 8, rVe)
+		], 8, KBe))), 128))])) : (H(), U("p", WBe, "还没有收藏。物品、法术、特性在各页 ⋯ 里「收藏到侧栏」；技能、工具在属性页悬停点 ★。"));
 	}
 });
 // src/ui/person/bag-actions.ts
@@ -78638,40 +78639,40 @@ function c5() {
 	};
 }
 // src/ui/person/table/Cell.vue?vue&type=script&setup=true&lang.ts
-var iVe = {
+var aVe = {
 	key: 0,
 	class: "ps-dim"
-}, aVe = ["data-cooldown", "title"], oVe = {
+}, oVe = ["data-cooldown", "title"], sVe = {
 	key: 2,
 	class: "ps-uses"
-}, sVe = {
+}, cVe = {
 	key: 3,
 	class: "ps-dim"
-}, cVe = {
+}, lVe = {
 	key: 0,
 	class: "ps-mod"
-}, lVe = {
+}, uVe = {
 	key: 1,
 	class: "ps-stack"
-}, uVe = {
+}, dVe = {
 	key: 2,
 	class: "ps-dim"
-}, dVe = ["title"], fVe = { key: 0 }, pVe = {
+}, fVe = ["title"], pVe = { key: 0 }, mVe = {
 	key: 1,
 	class: "ps-dim"
-}, mVe = ["title"], hVe = { class: "ps-cap-bar" }, gVe = {
+}, hVe = ["title"], gVe = { class: "ps-cap-bar" }, _Ve = {
 	key: 1,
 	class: "ps-dim"
-}, _Ve = {
+}, vVe = {
 	key: 0,
 	class: "ps-comps"
-}, vVe = ["data-special"], yVe = {
+}, yVe = ["data-special"], bVe = {
 	key: 1,
 	class: "ps-dim"
-}, bVe = ["title"], xVe = {
+}, xVe = ["title"], SVe = {
 	key: 14,
 	class: "ps-dim"
-}, SVe = /* @__PURE__ */ z({
+}, CVe = /* @__PURE__ */ z({
 	__name: "Cell",
 	props: {
 		col: {},
@@ -78719,12 +78720,12 @@ var iVe = {
 				special: !!e.tag
 			}));
 		}), v = Y(() => o.value.school ? X3(i.value, "spellSchools", o.value.school) : "");
-		return (t, n) => e.col === "uses" || e.col === "charges" ? (H(), U(V, { key: 0 }, [l.value ? (H(), U("span", iVe, "?")) : u.value && "recharge" in u.value ? (H(), U("span", {
+		return (t, n) => e.col === "uses" || e.col === "charges" ? (H(), U(V, { key: 0 }, [l.value ? (H(), U("span", aVe, "?")) : u.value && "recharge" in u.value ? (H(), U("span", {
 			key: 1,
 			class: "ps-recharge",
 			"data-cooldown": u.value.cooldown || void 0,
 			title: u.value.cooldown ? "在充能中（掷充能骰在后续版本）" : "已充能"
-		}, M(u.value.recharge || "充能"), 9, aVe)) : u.value && "max" in u.value ? (H(), U("span", oVe, [K(s5, {
+		}, M(u.value.recharge || "充能"), 9, oVe)) : u.value && "max" in u.value ? (H(), U("span", sVe, [K(s5, {
 			value: u.value.value,
 			max: u.value.max,
 			label: `${e.row.name}剩余次数`,
@@ -78735,11 +78736,11 @@ var iVe = {
 			"max",
 			"label",
 			"disabled"
-		]), G("small", null, "/ " + M(u.value.max), 1)])) : (H(), U("span", sVe, "—"))], 64)) : e.col === "roll" ? (H(), U(V, { key: 1 }, [d.value?.hit ? (H(), U("b", cVe, M(d.value.hit), 1)) : d.value ? (H(), U("span", lVe, [G("small", null, M(d.value.ability), 1), G("b", null, M(d.value.dc), 1)])) : (H(), U("span", uVe, "—"))], 64)) : e.col === "formula" ? (H(), U(V, { key: 2 }, [f.value.length ? (H(), U("span", {
+		]), G("small", null, "/ " + M(u.value.max), 1)])) : (H(), U("span", cVe, "—"))], 64)) : e.col === "roll" ? (H(), U(V, { key: 1 }, [d.value?.hit ? (H(), U("b", lVe, M(d.value.hit), 1)) : d.value ? (H(), U("span", uVe, [G("small", null, M(d.value.ability), 1), G("b", null, M(d.value.dc), 1)])) : (H(), U("span", dVe, "—"))], 64)) : e.col === "formula" ? (H(), U(V, { key: 2 }, [f.value.length ? (H(), U("span", {
 			key: 0,
 			class: "ps-formula",
 			title: f.value.join("、")
-		}, [q(M(f.value.slice(0, 2).join(" · ")), 1), f.value.length > 2 ? (H(), U("small", fVe, " +" + M(f.value.length - 2), 1)) : J("", !0)], 8, dVe)) : (H(), U("span", pVe, "—"))], 64)) : e.col === "range" ? (H(), U("span", {
+		}, [q(M(f.value.slice(0, 2).join(" · ")), 1), f.value.length > 2 ? (H(), U("small", pVe, " +" + M(f.value.length - 2), 1)) : J("", !0)], 8, fVe)) : (H(), U("span", mVe, "—"))], 64)) : e.col === "range" ? (H(), U("span", {
 			key: 3,
 			class: Gt({ "ps-dim": !p.value })
 		}, M(p.value || "—"), 3)) : e.col === "target" ? (H(), U("span", {
@@ -78775,18 +78776,18 @@ var iVe = {
 			key: 0,
 			class: "ps-cap",
 			title: `${g.value.value} / ${g.value.max} ${g.value.units}`
-		}, [G("span", hVe, [G("i", { style: Bt({ width: `${g.value.pct}%` }) }, null, 4)]), G("small", null, M(g.value.value) + " / " + M(g.value.max), 1)], 8, mVe)) : (H(), U("span", gVe, "—"))], 64)) : e.col === "components" ? (H(), U(V, { key: 12 }, [_.value.length ? (H(), U("span", _Ve, [(H(!0), U(V, null, B(_.value, (e) => (H(), U("span", {
+		}, [G("span", gVe, [G("i", { style: Bt({ width: `${g.value.pct}%` }) }, null, 4)]), G("small", null, M(g.value.value) + " / " + M(g.value.max), 1)], 8, hVe)) : (H(), U("span", _Ve, "—"))], 64)) : e.col === "components" ? (H(), U(V, { key: 12 }, [_.value.length ? (H(), U("span", vVe, [(H(!0), U(V, null, B(_.value, (e) => (H(), U("span", {
 			key: e.abbr,
 			class: "ps-comp",
 			"data-special": e.special || void 0
-		}, M(e.abbr), 9, vVe))), 128))])) : (H(), U("span", yVe, "—"))], 64)) : e.col === "school" ? (H(), U("span", {
+		}, M(e.abbr), 9, yVe))), 128))])) : (H(), U("span", bVe, "—"))], 64)) : e.col === "school" ? (H(), U("span", {
 			key: 13,
 			class: "ps-school",
 			title: v.value
-		}, M(v.value ? v.value.slice(0, 2) : "—"), 9, bVe)) : (H(), U("span", xVe, "—"));
+		}, M(v.value ? v.value.slice(0, 2) : "—"), 9, xVe)) : (H(), U("span", SVe, "—"));
 	}
 }), l5 = (e) => Array.isArray(e) ? e : e && typeof e == "object" ? Object.values(e) : [], u5 = (e) => e.view?.parts ?? {};
-function CVe(e, t) {
+function wVe(e, t) {
 	let n = u5(e)[t]?.listControls;
 	if (!n) return null;
 	let r = (e) => l5(e).map((e) => ({
@@ -78800,7 +78801,7 @@ function CVe(e, t) {
 		filters: r(n.filters)
 	};
 }
-function wVe(e, t, n) {
+function TVe(e, t, n) {
 	let r = u5(e)[t] ?? {}, i = e.view?.base?.itemContext ?? {}, a = new Map((e.items ?? []).map((e) => [e.id, e])), o = l5(r.sections), s = /* @__PURE__ */ new Map();
 	for (let e of o) for (let t of l5(e.items)) s.set(t.id, t);
 	for (let e of l5(r.containers)) s.set(e.id, e);
@@ -78830,7 +78831,7 @@ function wVe(e, t, n) {
 	return f.length ? f.sort((e, t) => Number(e.order ?? 0) - Number(t.order ?? 0)).map((e) => u(e, l.filter((t) => i[t]?.groups?.[d] === e.groups[d]).map(c))).filter((e) => e.rows.length) : o.map((e) => u(e, l5(e.items).map((e) => c(String(e.id))))).filter((e) => e.rows.length || e.usesSlots);
 }
 var d5 = (e) => String(e?.flags?.["tavern-trpg"]?.section ?? "").trim();
-function TVe(e) {
+function EVe(e) {
 	let t = /* @__PURE__ */ new Map(), n = (e) => d5(e.item), r = e.map((e) => ({
 		...e,
 		rows: e.rows.filter((e) => {
@@ -78849,7 +78850,7 @@ function TVe(e) {
 	}));
 	return [...r.filter((e) => e.rows.length || e.usesSlots), ...i];
 }
-function EVe(e, t, n, r = null) {
+function DVe(e, t, n, r = null) {
 	let i = t.trim().toLowerCase(), a = (e) => (!i || e.name.toLowerCase().includes(i)) && (!r || r.has(e.id)) || e.children.some(a), o = (e) => n === "a" ? [...e].sort((e, t) => e.name.localeCompare(t.name, "zh-Hans-CN")) : e;
 	return e.map((e) => ({
 		...e,
@@ -78866,21 +78867,21 @@ function f5(e, t) {
 	}
 	return String(e.shown?.items?.find((e) => e.id === t)?.name ?? (e.items ?? []).find((e) => e.id === t)?.name ?? "");
 }
-function DVe(e, t) {
+function OVe(e, t) {
 	for (let n of Object.values(u5(e))) {
 		for (let e of l5(n?.sections)) for (let n of l5(e.items)) if (n.id === t && n.ref) return n.ref;
 		for (let e of l5(n?.containers)) if (e.id === t && e.ref) return e.ref;
 	}
 	return e.shown?.items?.find((e) => e.id === t)?.ref;
 }
-var p5 = "flags.tavern-trpg.pins", m5 = (e, t) => l5(e.flags?.["tavern-trpg"]?.pins?.[t]).map(String), OVe = ["data-testid"], kVe = { class: "ps-pin-name" }, AVe = {
+var p5 = "flags.tavern-trpg.pins", m5 = (e, t) => l5(e.flags?.["tavern-trpg"]?.pins?.[t]).map(String), kVe = ["data-testid"], AVe = { class: "ps-pin-name" }, jVe = {
 	key: 0,
 	class: "ps-uses"
-}, jVe = [
+}, MVe = [
 	"aria-label",
 	"disabled",
 	"onClick"
-], MVe = /* @__PURE__ */ z({
+], NVe = /* @__PURE__ */ z({
 	__name: "PinStrip",
 	props: { tab: {} },
 	setup(e) {
@@ -78922,8 +78923,8 @@ var p5 = "flags.tavern-trpg.pins", m5 = (e, t) => l5(e.flags?.["tavern-trpg"]?.p
 				size: 13,
 				class: "ps-pin-icon"
 			}),
-			G("b", kVe, M(e.name), 1),
-			e.uses ? (H(), U("span", AVe, [K(s5, {
+			G("b", AVe, M(e.name), 1),
+			e.uses ? (H(), U("span", jVe, [K(s5, {
 				value: e.uses.value,
 				max: e.uses.max,
 				label: `${e.name}剩余次数`,
@@ -78957,8 +78958,8 @@ var p5 = "flags.tavern-trpg.pins", m5 = (e, t) => l5(e.flags?.["tavern-trpg"]?.p
 			}, [K(Q, {
 				name: "x",
 				size: 12
-			})], 8, jVe)
-		]))), 128))], 8, OVe)) : J("", !0);
+			})], 8, MVe)
+		]))), 128))], 8, kVe)) : J("", !0);
 	}
 }), h5 = {
 	charges: {
@@ -79092,14 +79093,14 @@ var p5 = "flags.tavern-trpg.pins", m5 = (e, t) => l5(e.flags?.["tavern-trpg"]?.p
 		duration: [200, 200]
 	}) }
 };
-function NVe(e, t) {
+function PVe(e, t) {
 	let n = t && _5[e][t] || _5[e].default, r = Object.keys(n);
 	return {
 		sorted: [...r].sort((e, t) => n[e].order - n[t].order),
 		dropOrder: [...r].sort((e, t) => n[e].priority - n[t].priority)
 	};
 }
-function PVe(e, t, n, r) {
+function FVe(e, t, n, r) {
 	let i = n.sorted.reduce((e, t) => e + h5[t].rem, 0) + 15 + r, a = e / t, o = /* @__PURE__ */ new Set();
 	for (let e of n.dropOrder) {
 		if (i <= a) break;
@@ -79107,7 +79108,7 @@ function PVe(e, t, n, r) {
 	}
 	return o;
 }
-var FVe = {
+var IVe = {
 	action: ["menu"],
 	feature: ["menu"],
 	inventory: [
@@ -79117,7 +79118,7 @@ var FVe = {
 	],
 	spell: ["prepare", "menu"],
 	effect: ["menu"]
-}, IVe = { class: "pf-body" }, LVe = { class: "pf-intro" }, RVe = { class: "pf-name" }, zVe = { class: "pf-intro" }, BVe = { class: "pf-foot" }, VVe = /* @__PURE__ */ z({
+}, LVe = { class: "pf-body" }, RVe = { class: "pf-intro" }, zVe = { class: "pf-name" }, BVe = { class: "pf-intro" }, VVe = { class: "pf-foot" }, HVe = /* @__PURE__ */ z({
 	__name: "SplitPage",
 	props: {
 		itemId: {},
@@ -79133,9 +79134,9 @@ var FVe = {
 			class: "pf",
 			"data-testid": "split-page",
 			onSubmit: X(a, ["prevent"])
-		}, [G("div", IVe, [
-			G("p", LVe, "现在一共 " + M(e.quantity) + " 个。拆出来的放成新的一堆，原来这堆留下其余的。", 1),
-			G("div", RVe, [n[2] ||= G("span", null, "拆出几个", -1), G("span", null, [K(s5, {
+		}, [G("div", LVe, [
+			G("p", RVe, "现在一共 " + M(e.quantity) + " 个。拆出来的放成新的一堆，原来这堆留下其余的。", 1),
+			G("div", zVe, [n[2] ||= G("span", null, "拆出几个", -1), G("span", null, [K(s5, {
 				value: i.value,
 				min: 1,
 				max: e.quantity - 1,
@@ -79143,8 +79144,8 @@ var FVe = {
 				label: "拆出几个",
 				onSet: n[0] ||= (e) => i.value = e
 			}, null, 8, ["value", "max"])])]),
-			G("p", zVe, "拆完：原来这堆 " + M(e.quantity - i.value) + " 个 · 新的一堆 " + M(i.value) + " 个", 1)
-		]), G("div", BVe, [
+			G("p", BVe, "拆完：原来这堆 " + M(e.quantity - i.value) + " 个 · 新的一堆 " + M(i.value) + " 个", 1)
+		]), G("div", VVe, [
 			n[3] ||= G("span", { class: "pf-gap" }, null, -1),
 			G("button", {
 				class: "trpg-btn",
@@ -79159,7 +79160,7 @@ var FVe = {
 		])], 32));
 	}
 }), v5 = (e) => `.Item.${e}`;
-function HVe() {
+function UVe() {
 	let e = C6(), t = Xk(), n = (t) => (e.sheet?.view?.parts?.actions?.sections ?? []).some((e) => (e.items ?? []).some((e) => e.id === t.id)), r = () => e.sheet?.system.favorites ?? [], i = (e) => r().some((t) => t.id === v5(e.id)), a = (t, n, r, i) => e.edit(t, [{
 		kind: "item",
 		itemId: n.id,
@@ -79287,7 +79288,7 @@ function HVe() {
 			case "split": return Number(c.quantity) === 2 ? e.splitStack(`把${o.name}拆出 1 个`, o.id, 1) : t.open({
 				key: `person-split:${o.id}`,
 				title: `拆分「${o.name}」`,
-				component: Ir(VVe),
+				component: Ir(HVe),
 				props: {
 					itemId: o.id,
 					name: o.name,
@@ -79325,43 +79326,36 @@ function HVe() {
 	};
 }
 // src/ui/person/table/DocTable.vue?vue&type=script&setup=true&lang.ts
-var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { class: "dt-head" }, KVe = [
+var WVe = ["data-testid"], GVe = ["data-collapsed", "data-testid"], KVe = { class: "dt-head" }, qVe = [
 	"aria-expanded",
 	"aria-label",
 	"onClick"
-], qVe = {
+], JVe = {
 	class: "dt-cols",
 	"aria-hidden": "true"
-}, JVe = [
+}, YVe = [
 	"disabled",
 	"aria-label",
 	"onClick"
-], YVe = {
+], XVe = {
 	key: 0,
 	class: "dt-rows"
-}, XVe = [
+}, ZVe = [
 	"data-open",
 	"data-depth",
 	"data-id"
-], ZVe = { class: "dt-main" }, QVe = [
+], QVe = { class: "dt-main" }, $Ve = [
 	"aria-expanded",
 	"aria-label",
 	"onClick"
-], $Ve = {
+], eHe = {
 	key: 2,
 	class: "dt-initial",
 	"aria-hidden": "true"
-}, eHe = { class: "dt-name" }, tHe = ["aria-expanded", "onClick"], nHe = {
+}, tHe = { class: "dt-name" }, nHe = ["aria-expanded", "onClick"], rHe = {
 	key: 0,
 	class: "dt-qty"
-}, rHe = { key: 0 }, iHe = ["data-col"], aHe = { class: "dt-acts" }, oHe = [
-	"data-on",
-	"aria-pressed",
-	"aria-label",
-	"title",
-	"disabled",
-	"onClick"
-], sHe = [
+}, iHe = { key: 0 }, aHe = ["data-col"], oHe = { class: "dt-acts" }, sHe = [
 	"data-on",
 	"aria-pressed",
 	"aria-label",
@@ -79375,24 +79369,31 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 	"title",
 	"disabled",
 	"onClick"
-], lHe = {
+], lHe = [
+	"data-on",
+	"aria-pressed",
+	"aria-label",
+	"title",
+	"disabled",
+	"onClick"
+], uHe = {
 	key: 1,
 	class: "dt-act-gap",
 	"aria-hidden": "true"
-}, uHe = {
+}, dHe = {
 	key: 0,
 	class: "dt-detail"
-}, dHe = {
+}, fHe = {
 	key: 1,
 	class: "dt-desc"
-}, fHe = {
+}, pHe = {
 	key: 2,
 	class: "ps-drawer-note"
-}, pHe = {
+}, mHe = {
 	key: 3,
 	class: "dt-activities",
 	"aria-label": "活动"
-}, mHe = { key: 0 }, hHe = { key: 1 }, gHe = { key: 2 }, _He = { key: 3 }, vHe = { key: 4 }, y5 = /* @__PURE__ */ z({
+}, hHe = { key: 0 }, gHe = { key: 1 }, _He = { key: 2 }, vHe = { key: 3 }, yHe = { key: 4 }, y5 = /* @__PURE__ */ z({
 	__name: "DocTable",
 	props: {
 		domain: {},
@@ -79410,7 +79411,7 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 	},
 	emits: ["create", "section"],
 	setup(e, { emit: t }) {
-		let n = e, r = t, i = C6(), a = HVe(), o = Y(() => i.readOnly), s = /* @__PURE__ */ N(null), c = /* @__PURE__ */ N(800), l = null;
+		let n = e, r = t, i = C6(), a = UVe(), o = Y(() => i.readOnly), s = /* @__PURE__ */ N(null), c = /* @__PURE__ */ N(800), l = null;
 		mo(() => {
 			s.value && (l = new ResizeObserver((e) => {
 				c.value = e[0].contentRect.width;
@@ -79423,11 +79424,11 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 		let m = (e, t) => {
 			let n = new Set(e);
 			return n.has(t) ? n.delete(t) : n.add(t), n;
-		}, h = Y(() => FVe[n.domain]), g = (e, t) => {
+		}, h = Y(() => IVe[n.domain]), g = (e, t) => {
 			let n = e.item?.system ?? {};
 			return t === "equip" ? "equipped" in n : t === "attune" ? !!n.attunement && n.identified !== !1 : t === "prepare" && !!e.ctx?.preparation?.applicable;
 		}, _ = (e) => {
-			let t = NVe(n.domain, e.type), r = 2.5 + h.value.filter((t) => t !== "menu" && e.rows.some((e) => g(e, t))).length * 1.9 + (e.usesSlots ? e.pips.length * 1.15 + 6 : 0), i = PVe(c.value, u.value, t, r);
+			let t = PVe(n.domain, e.type), r = 2.5 + h.value.filter((t) => t !== "menu" && e.rows.some((e) => g(e, t))).length * 1.9 + (e.usesSlots ? e.pips.length * 1.15 + 6 : 0), i = FVe(c.value, u.value, t, r);
 			return t.sorted.filter((e) => !i.has(e));
 		}, v = (e) => {
 			let t = [], n = (e, r) => {
@@ -79447,7 +79448,7 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 			ref: s,
 			class: "dt",
 			"data-testid": e.testid
-		}, [e.tab ? (H(), W(MVe, {
+		}, [e.tab ? (H(), W(NVe, {
 			key: 0,
 			tab: e.tab
 		}, null, 8, ["tab"])) : J("", !0), (H(!0), U(V, null, B(e.groups, (n) => (H(), U("section", {
@@ -79455,7 +79456,7 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 			class: "dt-grp",
 			"data-collapsed": d.value.has(n.key) || void 0,
 			"data-testid": `${e.testid}-${n.key}`
-		}, [G("header", GVe, [
+		}, [G("header", KVe, [
 			G("button", {
 				class: "dt-fold",
 				type: "button",
@@ -79469,9 +79470,9 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 				}),
 				G("b", null, M(n.label), 1),
 				G("small", null, M(n.rows.length), 1)
-			], 8, KVe),
+			], 8, qVe),
 			Ao(t.$slots, "group", { group: n }),
-			G("span", qVe, [(H(!0), U(V, null, B(_(n), (e) => (H(), U("span", {
+			G("span", JVe, [(H(!0), U(V, null, B(_(n), (e) => (H(), U("span", {
 				key: e,
 				style: Bt({ width: x(e) })
 			}, M(F(h5)[e].label), 5))), 128)), G("span", {
@@ -79487,15 +79488,15 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 			}, [K(Q, {
 				name: "plus",
 				size: 14
-			})], 8, JVe)) : J("", !0)], 4)])
-		]), d.value.has(n.key) ? J("", !0) : (H(), U("ul", YVe, [(H(!0), U(V, null, B(v(n), (t) => (H(), U("li", {
+			})], 8, YVe)) : J("", !0)], 4)])
+		]), d.value.has(n.key) ? J("", !0) : (H(), U("ul", XVe, [(H(!0), U(V, null, B(v(n), (t) => (H(), U("li", {
 			key: t.id,
 			class: "dt-row",
 			"data-open": f.value.has(t.id) || void 0,
 			"data-depth": t.depth || void 0,
 			"data-testid": "ps-row",
 			"data-id": t.id
-		}, [G("div", ZVe, [
+		}, [G("div", QVe, [
 			t.depth ? (H(), U("span", {
 				key: 0,
 				class: "dt-indent",
@@ -79515,23 +79516,23 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 			}, [K(Q, {
 				name: "caret-right",
 				size: 12
-			})], 8, QVe)) : (H(), U("span", $Ve, M(t.name.slice(0, 1)), 1)),
-			G("div", eHe, [G("button", {
+			})], 8, $Ve)) : (H(), U("span", eHe, M(t.name.slice(0, 1)), 1)),
+			G("div", tHe, [G("button", {
 				type: "button",
 				class: "dt-title",
 				"aria-expanded": f.value.has(t.id),
 				onClick: (e) => f.value = m(f.value, t.id)
-			}, [q(M(t.name), 1), Number(t.item?.system?.quantity) > 1 ? (H(), U("small", nHe, "×" + M(t.item.system.quantity), 1)) : J("", !0)], 8, tHe), t.subtitle ? (H(), U("small", rHe, M(t.subtitle), 1)) : J("", !0)]),
+			}, [q(M(t.name), 1), Number(t.item?.system?.quantity) > 1 ? (H(), U("small", rHe, "×" + M(t.item.system.quantity), 1)) : J("", !0)], 8, nHe), t.subtitle ? (H(), U("small", iHe, M(t.subtitle), 1)) : J("", !0)]),
 			(H(!0), U(V, null, B(_(n), (e) => (H(), U("span", {
 				key: e,
 				class: "dt-cell",
 				style: Bt({ width: x(e) }),
 				"data-col": e
-			}, [K(SVe, {
+			}, [K(CVe, {
 				col: e,
 				row: t
-			}, null, 8, ["col", "row"])], 12, iHe))), 128)),
-			G("span", aHe, [(H(!0), U(V, null, B(h.value, (e) => (H(), U(V, { key: e }, [e !== "menu" && g(t, e) ? (H(), U(V, { key: 0 }, [e === "equip" ? (H(), U("button", {
+			}, null, 8, ["col", "row"])], 12, aHe))), 128)),
+			G("span", oHe, [(H(!0), U(V, null, B(h.value, (e) => (H(), U(V, { key: e }, [e !== "menu" && g(t, e) ? (H(), U(V, { key: 0 }, [e === "equip" ? (H(), U("button", {
 				key: 0,
 				class: "dt-act",
 				type: "button",
@@ -79544,7 +79545,7 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 			}, [K(Q, {
 				name: "hand-fist",
 				size: 15
-			})], 8, oHe)) : e === "attune" ? (H(), U("button", {
+			})], 8, sHe)) : e === "attune" ? (H(), U("button", {
 				key: 1,
 				class: "dt-act",
 				type: "button",
@@ -79557,7 +79558,7 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 			}, [K(Q, {
 				name: "sun",
 				size: 15
-			})], 8, sHe)) : e === "prepare" ? (H(), U("button", {
+			})], 8, cHe)) : e === "prepare" ? (H(), U("button", {
 				key: 2,
 				class: "dt-act",
 				type: "button",
@@ -79570,7 +79571,7 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 			}, [K(Q, {
 				name: "book-open-text",
 				size: 15
-			})], 8, cHe)) : J("", !0)], 64)) : e === "menu" ? J("", !0) : (H(), U("span", lHe))], 64))), 128)), K(mP, {
+			})], 8, lHe)) : J("", !0)], 64)) : e === "menu" ? J("", !0) : (H(), U("span", uHe))], 64))), 128)), K(mP, {
 				label: t.name,
 				items: F(a).entries(t, {
 					open: f.value.has(t.id),
@@ -79582,36 +79583,36 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 				"items",
 				"onSelect"
 			])])
-		]), f.value.has(t.id) ? (H(), U("div", uHe, [t.ref ? (H(), W(y3, {
+		]), f.value.has(t.id) ? (H(), U("div", dHe, [t.ref ? (H(), W(y3, {
 			key: 0,
 			"entry-ref": t.ref,
 			"body-only": ""
-		}, null, 8, ["entry-ref"])) : b(t.item?.system?.description?.value) ? (H(), U("p", dHe, M(b(t.item.system.description.value)), 1)) : (H(), U("p", fHe, "这一项没有说明文字。")), Array.isArray(t.ctx?.activities) && t.ctx.activities.length ? (H(), U("ul", pHe, [(H(!0), U(V, null, B(t.ctx.activities, (e, t) => (H(), U("li", { key: t }, [
+		}, null, 8, ["entry-ref"])) : b(t.item?.system?.description?.value) ? (H(), U("p", fHe, M(b(t.item.system.description.value)), 1)) : (H(), U("p", pHe, "这一项没有说明文字。")), Array.isArray(t.ctx?.activities) && t.ctx.activities.length ? (H(), U("ul", mHe, [(H(!0), U(V, null, B(t.ctx.activities, (e, t) => (H(), U("li", { key: t }, [
 			G("b", null, M(e.name), 1),
-			e.labels?.activation ? (H(), U("span", mHe, M(e.labels.activation), 1)) : J("", !0),
-			e.labels?.toHit ? (H(), U("span", hHe, "命中 " + M(e.labels.toHit), 1)) : J("", !0),
-			e.labels?.save ? (H(), U("span", gHe, M(e.labels.save), 1)) : J("", !0),
-			e.labels?.range ? (H(), U("span", _He, M(e.labels.range), 1)) : J("", !0),
-			e.labels?.target ? (H(), U("span", vHe, M(e.labels.target), 1)) : J("", !0)
-		]))), 128))])) : J("", !0)])) : J("", !0)], 8, XVe))), 128))]))], 8, WVe))), 128))], 8, UVe));
+			e.labels?.activation ? (H(), U("span", hHe, M(e.labels.activation), 1)) : J("", !0),
+			e.labels?.toHit ? (H(), U("span", gHe, "命中 " + M(e.labels.toHit), 1)) : J("", !0),
+			e.labels?.save ? (H(), U("span", _He, M(e.labels.save), 1)) : J("", !0),
+			e.labels?.range ? (H(), U("span", vHe, M(e.labels.range), 1)) : J("", !0),
+			e.labels?.target ? (H(), U("span", yHe, M(e.labels.target), 1)) : J("", !0)
+		]))), 128))])) : J("", !0)])) : J("", !0)], 8, ZVe))), 128))]))], 8, GVe))), 128))], 8, WVe));
 	}
-}), yHe = ["data-testid"], bHe = { class: "dt-search" }, xHe = [
+}), bHe = ["data-testid"], xHe = { class: "dt-search" }, SHe = [
 	"placeholder",
 	"aria-label",
 	"data-testid"
-], SHe = ["aria-label", "data-testid"], CHe = [
+], CHe = ["aria-label", "data-testid"], wHe = [
 	"aria-expanded",
 	"data-on",
 	"data-testid"
-], wHe = {
+], THe = {
 	key: 0,
 	class: "dt-filter-count"
-}, THe = {
+}, EHe = {
 	key: 3,
 	class: "dt-filters",
 	role: "group",
 	"aria-label": "筛选（点一下只看这类，再点排除这类）"
-}, EHe = [
+}, DHe = [
 	"data-state",
 	"aria-pressed",
 	"title",
@@ -79671,7 +79672,7 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 			class: "dt-bar",
 			"data-testid": `${e.testid}-bar`
 		}, [
-			G("span", bHe, [
+			G("span", xHe, [
 				K(Q, {
 					name: "magnifying-glass",
 					size: 14
@@ -79683,7 +79684,7 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 					placeholder: e.placeholder,
 					"aria-label": e.placeholder,
 					"data-testid": `${e.testid}-search`
-				}, null, 8, xHe), [[Iu, n.value]]),
+				}, null, 8, SHe), [[Iu, n.value]]),
 				n.value ? (H(), U("button", {
 					key: 0,
 					class: "trpg-icon-btn",
@@ -79718,7 +79719,7 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 			}, [K(Q, {
 				name: a.value ? "arrows-in-line-vertical" : "arrows-out-line-vertical",
 				size: 14
-			}, null, 8, ["name"]), q(M(a.value ? "全部收起" : "全部展开"), 1)], 8, SHe),
+			}, null, 8, ["name"]), q(M(a.value ? "全部收起" : "全部展开"), 1)], 8, CHe),
 			e.controls?.filters.length ? (H(), U("button", {
 				key: 2,
 				class: "trpg-btn trpg-btn--small trpg-btn--quiet",
@@ -79733,11 +79734,11 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 					size: 14
 				}),
 				u[7] ||= q("筛选", -1),
-				o.value.length ? (H(), U("b", wHe, M(o.value.length), 1)) : J("", !0)
-			], 8, CHe)) : J("", !0),
+				o.value.length ? (H(), U("b", THe, M(o.value.length), 1)) : J("", !0)
+			], 8, wHe)) : J("", !0),
 			u[8] ||= G("span", { class: "dt-bar-gap" }, null, -1),
 			Ao(t.$slots, "default"),
-			e.controls?.filters.length && (s.value || o.value.length) ? (H(), U("div", THe, [(H(!0), U(V, null, B(e.controls.filters, (t) => (H(), U("button", {
+			e.controls?.filters.length && (s.value || o.value.length) ? (H(), U("div", EHe, [(H(!0), U(V, null, B(e.controls.filters, (t) => (H(), U("button", {
 				key: t.key,
 				class: "dt-filter",
 				type: "button",
@@ -79750,18 +79751,18 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 				key: 0,
 				name: "x",
 				size: 11
-			})) : J("", !0), q(M(t.label), 1)], 8, EHe))), 128)), o.value.length ? (H(), U("button", {
+			})) : J("", !0), q(M(t.label), 1)], 8, DHe))), 128)), o.value.length ? (H(), U("button", {
 				key: 0,
 				class: "trpg-btn trpg-btn--small trpg-btn--quiet",
 				type: "button",
 				onClick: u[6] ||= (e) => o.value = []
 			}, "清除筛选")) : J("", !0)])) : J("", !0)
-		], 8, yHe));
+		], 8, bHe));
 	}
-}), DHe = { class: "pf-body" }, OHe = { class: "pf-name" }, kHe = { id: "ps-section-list" }, AHe = ["value"], jHe = {
+}), OHe = { class: "pf-body" }, kHe = { class: "pf-name" }, AHe = { id: "ps-section-list" }, jHe = ["value"], MHe = {
 	key: 0,
 	class: "pf-chips"
-}, MHe = ["aria-pressed", "onClick"], NHe = { class: "pf-foot" }, PHe = ["disabled"], FHe = /* @__PURE__ */ z({
+}, NHe = ["aria-pressed", "onClick"], PHe = { class: "pf-foot" }, FHe = ["disabled"], IHe = /* @__PURE__ */ z({
 	__name: "SectionPage",
 	props: {
 		itemId: {},
@@ -79784,9 +79785,9 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 			class: "pf",
 			"data-testid": "section-page",
 			onSubmit: n[3] ||= X((e) => o(i.value), ["prevent"])
-		}, [G("div", DHe, [
+		}, [G("div", OHe, [
 			n[5] ||= G("p", { class: "pf-intro" }, "分组只影响这一页怎么排，不改规则。", -1),
-			G("label", OHe, [n[4] ||= G("span", null, "分组名", -1), L(G("input", {
+			G("label", kHe, [n[4] ||= G("span", null, "分组名", -1), L(G("input", {
 				"onUpdate:modelValue": n[0] ||= (e) => i.value = e,
 				class: "trpg-input",
 				list: "ps-section-list",
@@ -79794,18 +79795,18 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 				placeholder: "例如：常用、战斗前准备",
 				"data-testid": "section-name"
 			}, null, 512), [[Iu, i.value]])]),
-			G("datalist", kHe, [(H(!0), U(V, null, B(a.value, (e) => (H(), U("option", {
+			G("datalist", AHe, [(H(!0), U(V, null, B(a.value, (e) => (H(), U("option", {
 				key: e,
 				value: e
-			}, null, 8, AHe))), 128))]),
-			a.value.length ? (H(), U("div", jHe, [(H(!0), U(V, null, B(a.value, (e) => (H(), U("button", {
+			}, null, 8, jHe))), 128))]),
+			a.value.length ? (H(), U("div", MHe, [(H(!0), U(V, null, B(a.value, (e) => (H(), U("button", {
 				key: e,
 				class: "trpg-btn trpg-btn--small pf-chip",
 				type: "button",
 				"aria-pressed": i.value === e,
 				onClick: (t) => i.value = e
-			}, M(e), 9, MHe))), 128))])) : J("", !0)
-		]), G("div", NHe, [
+			}, M(e), 9, NHe))), 128))])) : J("", !0)
+		]), G("div", PHe, [
 			e.current ? (H(), U("button", {
 				key: 0,
 				class: "trpg-btn",
@@ -79822,7 +79823,7 @@ var UVe = ["data-testid"], WVe = ["data-collapsed", "data-testid"], GVe = { clas
 				class: "trpg-btn trpg-btn--primary",
 				type: "submit",
 				disabled: !i.value.trim()
-			}, "移过去", 8, PHe)
+			}, "移过去", 8, FHe)
 		])], 32));
 	}
 });
@@ -79832,12 +79833,12 @@ function x5(e) {
 	R([s, () => t.sheet], async ([e]) => {
 		c.value = e.length ? await t.filterIds(e) : null;
 	}, { deep: !0 });
-	let l = Y(() => t.sheet ? CVe(t.sheet, e) : null), u = Y(() => t.sheet ? EVe(TVe(wVe(t.sheet, e, a.value || void 0)), r.value, i.value || l.value?.sorting[0]?.key || "", c.value) : []), d = Y(() => u.value.reduce((e, t) => e + t.rows.length, 0));
+	let l = Y(() => t.sheet ? wVe(t.sheet, e) : null), u = Y(() => t.sheet ? DVe(EVe(TVe(t.sheet, e, a.value || void 0)), r.value, i.value || l.value?.sorting[0]?.key || "", c.value) : []), d = Y(() => u.value.reduce((e, t) => e + t.rows.length, 0));
 	function f(e) {
 		n.open({
 			key: `person-section:${e.id}`,
 			title: `「${e.name}」放进哪个分组`,
-			component: Ir(FHe),
+			component: Ir(IHe),
 			props: {
 				itemId: e.id,
 				name: e.name,
@@ -79870,17 +79871,17 @@ function x5(e) {
 	};
 }
 // src/ui/person/ActionsTab.vue?vue&type=script&setup=true&lang.ts
-var IHe = {
+var LHe = {
 	class: "ps-actions",
 	"data-testid": "ps-actions"
-}, LHe = {
+}, RHe = {
 	key: 0,
 	class: "ps-drawer-note"
-}, RHe = /* @__PURE__ */ z({
+}, zHe = /* @__PURE__ */ z({
 	__name: "ActionsTab",
 	setup(e) {
 		let t = x5("actions"), n = Y(() => [...t.groups.value.filter((e) => e.key !== "passive"), ...t.groups.value.filter((e) => e.key === "passive")]);
-		return (e, r) => (H(), U("div", IHe, [
+		return (e, r) => (H(), U("div", LHe, [
 			K(b5, {
 				query: F(t).query.value,
 				"onUpdate:query": r[0] ||= (e) => F(t).query.value = e,
@@ -79903,7 +79904,7 @@ var IHe = {
 				"filters",
 				"controls"
 			]),
-			n.value.length ? J("", !0) : (H(), U("p", LHe, M(F(t).query.value ? "没有符合的行动。" : "还没有行动。武器、法术、特性带来的动作会出现在这里。"), 1)),
+			n.value.length ? J("", !0) : (H(), U("p", RHe, M(F(t).query.value ? "没有符合的行动。" : "还没有行动。武器、法术、特性带来的动作会出现在这里。"), 1)),
 			K(y5, {
 				domain: "action",
 				tab: "action",
@@ -79918,27 +79919,27 @@ var IHe = {
 			])
 		]));
 	}
-}), zHe = {
+}), BHe = {
 	key: 0,
-	class: "pf-body"
-}, BHe = {
-	key: 1,
 	class: "pf-body"
 }, VHe = {
+	key: 1,
+	class: "pf-body"
+}, HHe = {
 	class: "pf-fields",
 	style: { padding: "var(--sp-2) var(--sp-3) var(--sp-3)" }
-}, HHe = ["data-kind"], UHe = { class: "pf-label" }, WHe = {
+}, UHe = ["data-kind"], WHe = { class: "pf-label" }, GHe = {
 	key: 0,
 	class: "pf-hint"
-}, GHe = { class: "pf-control" }, KHe = [
+}, KHe = { class: "pf-control" }, qHe = [
 	"onUpdate:modelValue",
 	"aria-label",
 	"disabled"
-], qHe = [
+], JHe = [
 	"onUpdate:modelValue",
 	"aria-label",
 	"disabled"
-], JHe = { class: "pf-foot" }, YHe = ["disabled"], XHe = /* @__PURE__ */ z({
+], YHe = { class: "pf-foot" }, XHe = ["disabled"], ZHe = /* @__PURE__ */ z({
 	__name: "SpecialTraitsPage",
 	setup(e) {
 		let t = C6(), n = Xk(), r = /* @__PURE__ */ N(null), i = /* @__PURE__ */ Er({}), a = {}, o = /* @__PURE__ */ N(!1);
@@ -79986,14 +79987,14 @@ var IHe = {
 			class: "pf",
 			"data-testid": "special-traits",
 			onSubmit: X(s, ["prevent"])
-		}, [r.value ? (H(), U("div", BHe, [(H(!0), U(V, null, B(r.value.sections, (e) => (H(), U("section", {
+		}, [r.value ? (H(), U("div", VHe, [(H(!0), U(V, null, B(r.value.sections, (e) => (H(), U("section", {
 			key: e.label,
 			class: "pf-card"
-		}, [G("h4", null, M(e.label), 1), G("div", VHe, [(H(!0), U(V, null, B(e.fields, (e) => (H(), U("div", {
+		}, [G("h4", null, M(e.label), 1), G("div", HHe, [(H(!0), U(V, null, B(e.fields, (e) => (H(), U("div", {
 			key: e.key,
 			class: "pf-row",
 			"data-kind": e.type
-		}, [G("span", UHe, [q(M(e.name), 1), e.hint ? (H(), U("small", WHe, M(e.hint), 1)) : J("", !0)]), G("div", GHe, [e.type === "boolean" ? (H(), W(_P, {
+		}, [G("span", WHe, [q(M(e.name), 1), e.hint ? (H(), U("small", GHe, M(e.hint), 1)) : J("", !0)]), G("div", KHe, [e.type === "boolean" ? (H(), W(_P, {
 			key: 0,
 			modelValue: i[e.path],
 			"onUpdate:modelValue": (t) => i[e.path] = t,
@@ -80027,20 +80028,20 @@ var IHe = {
 			inputmode: "numeric",
 			"aria-label": e.name,
 			disabled: F(t).readOnly
-		}, null, 8, KHe)), [[Iu, i[e.path]]]) : L((H(), U("input", {
+		}, null, 8, qHe)), [[Iu, i[e.path]]]) : L((H(), U("input", {
 			key: 3,
 			"onUpdate:modelValue": (t) => i[e.path] = t,
 			class: "trpg-input",
 			"aria-label": e.name,
 			disabled: F(t).readOnly
-		}, null, 8, qHe)), [[Iu, i[e.path]]])])], 8, HHe))), 128))])]))), 128))])) : (H(), U("div", zHe, [...a[1] ||= [G("div", {
+		}, null, 8, JHe)), [[Iu, i[e.path]]])])], 8, UHe))), 128))])]))), 128))])) : (H(), U("div", BHe, [...a[1] ||= [G("div", {
 			class: "lib-skel",
 			"aria-busy": "true"
 		}, [
 			G("i"),
 			G("i", { style: { width: "80%" } }),
 			G("i", { style: { width: "60%" } })
-		], -1)]])), G("div", JHe, [
+		], -1)]])), G("div", YHe, [
 			a[2] ||= G("span", { class: "pf-gap" }, null, -1),
 			G("button", {
 				class: "trpg-btn",
@@ -80052,41 +80053,41 @@ var IHe = {
 				type: "submit",
 				disabled: F(t).readOnly || o.value || !r.value,
 				"data-testid": "special-save"
-			}, "保存", 8, YHe)
+			}, "保存", 8, XHe)
 		])], 32));
 	}
-}), ZHe = {
+}), QHe = {
 	class: "ps-attr",
 	"data-testid": "ps-attr"
-}, QHe = { class: "ps-attr-col" }, $He = {
+}, $He = { class: "ps-attr-col" }, eUe = {
 	class: "ps-card",
 	"data-testid": "ps-attr-tools"
-}, eUe = ["disabled"], tUe = {
+}, tUe = ["disabled"], nUe = {
 	key: 0,
 	class: "ps-drawer-note"
-}, nUe = { class: "ps-attr-col" }, rUe = {
+}, rUe = { class: "ps-attr-col" }, iUe = {
 	class: "ps-card",
 	"data-testid": "ps-attr-saves"
-}, iUe = { class: "ps-saves" }, aUe = [
+}, aUe = { class: "ps-saves" }, oUe = [
 	"data-level",
 	"disabled",
 	"aria-label",
 	"data-testid",
 	"onClick"
-], oUe = { class: "ps-save-name" }, sUe = [
+], sUe = { class: "ps-save-name" }, cUe = [
 	"aria-label",
 	"disabled",
 	"onClick"
-], cUe = {
+], lUe = {
 	key: 0,
 	class: "ps-saves-wide"
-}, lUe = ["disabled"], uUe = {
+}, uUe = ["disabled"], dUe = {
 	key: 1,
 	class: "ps-prof"
-}, dUe = ["disabled"], fUe = {
+}, fUe = ["disabled"], pUe = {
 	class: "ps-card",
 	"data-testid": "ps-attr-traits"
-}, pUe = { class: "ps-card-head" }, mUe = { class: "ps-card-head-acts" }, hUe = ["disabled"], gUe = ["disabled"], _Ue = /* @__PURE__ */ z({
+}, mUe = { class: "ps-card-head" }, hUe = { class: "ps-card-head-acts" }, gUe = ["disabled"], _Ue = ["disabled"], vUe = /* @__PURE__ */ z({
 	__name: "AttributesTab",
 	setup(e) {
 		let t = C6(), n = Xk(), r = Y(() => t.sheet), i = Y(() => t.glossary), a = Y(() => t.readOnly), o = Y(() => d6(r.value)), s = Y(() => r.value.traits?.rows ?? []), c = Y(() => Object.keys(i.value?.tables.abilities ?? {}).filter((e) => r.value.system.abilities?.[e]).map((e) => {
@@ -80112,10 +80113,10 @@ var IHe = {
 		function p(e, t, n) {
 			n ? X8({ focus: e }) : Z8(e, t);
 		}
-		return (e, t) => (H(), U("div", ZHe, [G("div", QHe, [K(o5, {
+		return (e, t) => (H(), U("div", QHe, [G("div", $He, [K(o5, {
 			testid: "ps-attr-skills",
 			"list-testid": "ps-attr-skills-list"
-		}), G("section", $He, [
+		}), G("section", eUe, [
 			G("button", {
 				class: "ps-pen",
 				type: "button",
@@ -80126,16 +80127,16 @@ var IHe = {
 			}, [K(Q, {
 				name: "gear",
 				size: 14
-			})], 8, eUe),
+			})], 8, tUe),
 			t[8] ||= G("h3", null, "工具熟练", -1),
-			o.value.length ? J("", !0) : (H(), U("p", tUe, "没有工具熟练。")),
+			o.value.length ? J("", !0) : (H(), U("p", nUe, "没有工具熟练。")),
 			o.value.length ? (H(), W(a5, {
 				key: 1,
 				rows: o.value,
 				passive: !1,
 				kind: "tools"
 			}, null, 8, ["rows"])) : J("", !0)
-		])]), G("div", nUe, [G("section", rUe, [t[10] ||= G("h3", null, "豁免", -1), G("ul", iUe, [(H(!0), U(V, null, B(c.value, (e) => (H(), U("li", { key: e.key }, [
+		])]), G("div", rUe, [G("section", iUe, [t[10] ||= G("h3", null, "豁免", -1), G("ul", aUe, [(H(!0), U(V, null, B(c.value, (e) => (H(), U("li", { key: e.key }, [
 			G("button", {
 				class: "ps-prof ps-prof-btn",
 				type: "button",
@@ -80144,23 +80145,23 @@ var IHe = {
 				"aria-label": `${e.label}豁免${e.proficient ? "熟练（点了取消）" : "不熟练（点了设为熟练）"}`,
 				"data-testid": `ps-save-prof-${e.key}`,
 				onClick: (t) => d(e.key, e.label, e.proficient)
-			}, M(e.proficient ? "●" : "○"), 9, aUe),
-			G("span", oUe, M(e.label), 1),
+			}, M(e.proficient ? "●" : "○"), 9, oUe),
+			G("span", sUe, M(e.label), 1),
 			G("b", null, M(F(u6)(e.save)), 1),
 			G("button", {
 				class: "ps-skill-icon",
 				type: "button",
 				"aria-label": `${e.label}设置`,
 				disabled: a.value,
-				onClick: (t) => F(a8)(e.label, { path: `system.abilities.${e.key}` }, {
-					sections: F(q8),
+				onClick: (t) => F(a8)(`${e.label}豁免`, { path: `system.abilities.${e.key}` }, {
+					sections: F(tIe),
 					autoHeader: !0
 				})
 			}, [K(Q, {
 				name: "gear",
 				size: 12
-			})], 8, sUe)
-		]))), 128)), l.value !== void 0 && l.value !== null ? (H(), U("li", cUe, [
+			})], 8, cUe)
+		]))), 128)), l.value !== void 0 && l.value !== null ? (H(), U("li", lUe, [
 			u.value.length ? (H(), U("button", {
 				key: 0,
 				class: "ps-conc-on",
@@ -80172,7 +80173,7 @@ var IHe = {
 			}, [K(Q, {
 				name: "sparkle",
 				size: 12
-			})], 8, lUe)) : (H(), U("span", uUe)),
+			})], 8, uUe)) : (H(), U("span", dUe)),
 			t[9] ||= G("span", { class: "ps-save-name" }, "专注", -1),
 			G("b", null, M(F(u6)(l.value)), 1),
 			G("button", {
@@ -80184,9 +80185,9 @@ var IHe = {
 			}, [K(Q, {
 				name: "gear",
 				size: 12
-			})], 8, dUe)
-		])) : J("", !0)])]), G("section", fUe, [
-			G("div", pUe, [t[12] ||= G("h3", null, "特质", -1), G("span", mUe, [G("button", {
+			})], 8, fUe)
+		])) : J("", !0)])]), G("section", pUe, [
+			G("div", mUe, [t[12] ||= G("h3", null, "特质", -1), G("span", hUe, [G("button", {
 				class: "trpg-btn trpg-btn--small trpg-btn--quiet",
 				type: "button",
 				disabled: a.value,
@@ -80194,7 +80195,7 @@ var IHe = {
 				onClick: t[2] ||= (e) => F(n).open({
 					key: "person-special-traits",
 					title: "特殊特质",
-					component: Ir(XHe),
+					component: Ir(ZHe),
 					variant: "dialog",
 					width: 620,
 					height: 720
@@ -80202,13 +80203,13 @@ var IHe = {
 			}, [K(Q, {
 				name: "sparkle",
 				size: 13
-			}), t[11] ||= q("特殊特质", -1)], 8, hUe), G("button", {
+			}), t[11] ||= q("特殊特质", -1)], 8, gUe), G("button", {
 				class: "trpg-btn trpg-btn--small trpg-btn--quiet",
 				type: "button",
 				disabled: a.value,
 				"data-testid": "ps-global-bonuses",
 				onClick: t[3] ||= (e) => F(a8)("全局加值", { path: "system.bonuses" }, { hint: "对所有攻击、检定、豁免、技能、法术 DC 生效的加值（官方「特殊特质」里的全局加值）。" })
-			}, "全局加值", 8, gUe)])]),
+			}, "全局加值", 8, _Ue)])]),
 			F(Y3)(r.value) ? J("", !0) : (H(), W(d8, {
 				key: 0,
 				"show-actions": !1,
@@ -80227,20 +80228,20 @@ var IHe = {
 			}, null, 8, ["rows"])
 		])])]));
 	}
-}), vUe = {
+}), yUe = {
 	class: "ps-bag",
 	"data-testid": "ps-bag"
-}, yUe = ["disabled"], bUe = ["data-level"], xUe = ["aria-valuenow", "aria-valuemax"], SUe = ["disabled"], CUe = {
+}, bUe = ["disabled"], xUe = ["data-level"], SUe = ["aria-valuenow", "aria-valuemax"], CUe = ["disabled"], wUe = {
 	key: 1,
 	class: "ps-drawer-note"
-}, wUe = {
+}, TUe = {
 	class: "dt-foot ps-bag-foot",
 	"data-testid": "ps-bag-foot"
-}, TUe = {
+}, EUe = {
 	class: "ps-coins",
 	role: "group",
 	"aria-label": "钱币"
-}, EUe = ["data-coin"], DUe = ["disabled"], OUe = ["data-over"], kUe = ["disabled"], AUe = /* @__PURE__ */ z({
+}, DUe = ["data-coin"], OUe = ["disabled"], kUe = ["data-over"], AUe = ["disabled"], jUe = /* @__PURE__ */ z({
 	__name: "BagTab",
 	setup(e) {
 		let t = C6(), n = x5("inventory"), r = Y(() => t.readOnly), i = Y(() => t.sheet?.system.attributes?.encumbrance ?? null), a = Y(() => i.value && Number(i.value.max) ? Math.min(100, Math.round(Number(i.value.value) / Number(i.value.max) * 100)) : 0), o = Y(() => {
@@ -80262,7 +80263,7 @@ var IHe = {
 		}))), d = (e) => {
 			e.type && n.create(e.type, e.label);
 		}, f = (e) => n.create(e, u.value.find((t) => t.key === e)?.label ?? "物品");
-		return (e, p) => (H(), U("div", vUe, [
+		return (e, p) => (H(), U("div", yUe, [
 			K(b5, {
 				query: F(n).query.value,
 				"onUpdate:query": p[1] ||= (e) => F(n).query.value = e,
@@ -80287,7 +80288,7 @@ var IHe = {
 				}, [K(Q, {
 					name: "plus",
 					size: 14
-				}), p[9] ||= q("从库里加物品", -1)], 8, yUe)]),
+				}), p[9] ||= q("从库里加物品", -1)], 8, bUe)]),
 				_: 1
 			}, 8, [
 				"query",
@@ -80313,7 +80314,7 @@ var IHe = {
 					"aria-valuenow": Number(i.value.value),
 					"aria-valuemax": Number(i.value.max),
 					"aria-label": "负重"
-				}, [G("i", { style: Bt({ width: `${a.value}%` }) }, null, 4)], 8, xUe),
+				}, [G("i", { style: Bt({ width: `${a.value}%` }) }, null, 4)], 8, SUe),
 				G("b", null, M(Math.round(Number(i.value.value) * 100) / 100) + " / " + M(i.value.max) + " " + M(o.value), 1),
 				G("button", {
 					class: "trpg-icon-btn",
@@ -80324,9 +80325,9 @@ var IHe = {
 				}, [K(Q, {
 					name: "gear",
 					size: 14
-				})], 8, SUe)
-			], 8, bUe)) : J("", !0),
-			F(n).groups.value.length ? J("", !0) : (H(), U("p", CUe, M(F(n).query.value ? "没有符合的物品。" : "背包是空的。从库里加，或页底「新建物品」。"), 1)),
+				})], 8, CUe)
+			], 8, xUe)) : J("", !0),
+			F(n).groups.value.length ? J("", !0) : (H(), U("p", wUe, M(F(n).query.value ? "没有符合的物品。" : "背包是空的。从库里加，或页底「新建物品」。"), 1)),
 			K(y5, {
 				domain: "inventory",
 				tab: "bag",
@@ -80341,8 +80342,8 @@ var IHe = {
 				"expand",
 				"onSection"
 			]),
-			G("footer", wUe, [
-				G("span", TUe, [(H(!0), U(V, null, B(c.value, (e) => (H(), U("label", {
+			G("footer", TUe, [
+				G("span", EUe, [(H(!0), U(V, null, B(c.value, (e) => (H(), U("label", {
 					key: e.key,
 					class: "ps-coin",
 					"data-coin": e.key
@@ -80356,7 +80357,7 @@ var IHe = {
 					"label",
 					"disabled",
 					"onSet"
-				])], 8, EUe))), 128)), G("button", {
+				])], 8, DUe))), 128)), G("button", {
 					class: "trpg-icon-btn",
 					type: "button",
 					"aria-label": "钱币换算成最少枚数",
@@ -80367,7 +80368,7 @@ var IHe = {
 				}, [K(Q, {
 					name: "coins",
 					size: 15
-				})], 8, DUe)]),
+				})], 8, OUe)]),
 				s.value && s.value.max ? (H(), U("span", {
 					key: 0,
 					class: "ps-attune-count",
@@ -80388,8 +80389,8 @@ var IHe = {
 					}, [K(Q, {
 						name: "gear",
 						size: 13
-					})], 8, kUe)
-				], 8, OUe)) : J("", !0),
+					})], 8, AUe)
+				], 8, kUe)) : J("", !0),
 				p[10] ||= G("span", { class: "dt-bar-gap" }, null, -1),
 				K(mP, {
 					label: "新建物品",
@@ -80404,26 +80405,26 @@ var IHe = {
 			])
 		]));
 	}
-}), jUe = {
+}), MUe = {
 	class: "ps-spells",
 	"data-testid": "ps-spells"
-}, MUe = {
+}, NUe = {
 	key: 0,
 	class: "ps-casting"
-}, NUe = ["disabled"], PUe = { class: "ps-casting-title" }, FUe = ["disabled", "onClick"], IUe = {
+}, PUe = ["disabled"], FUe = { class: "ps-casting-title" }, IUe = ["disabled", "onClick"], LUe = {
 	key: 1,
 	class: "ps-tag"
-}, LUe = { key: 0 }, RUe = ["disabled"], zUe = {
+}, RUe = { key: 0 }, zUe = ["disabled"], BUe = {
 	key: 1,
 	class: "ps-drawer-note"
-}, BUe = [
+}, VUe = [
 	"aria-label",
 	"disabled",
 	"onClick"
-], VUe = {
+], HUe = {
 	class: "dt-foot",
 	"data-testid": "ps-spells-foot"
-}, HUe = ["disabled"], UUe = ["disabled"], WUe = /* @__PURE__ */ z({
+}, UUe = ["disabled"], WUe = ["disabled"], GUe = /* @__PURE__ */ z({
 	__name: "SpellsTab",
 	setup(e) {
 		let t = C6(), n = x5("spells"), r = Y(() => t.readOnly), i = Y(() => (t.sheet?.view?.parts?.spells?.spellcasting ?? []).map((e) => ({
@@ -80449,8 +80450,8 @@ var IHe = {
 				effectId: String(e._id ?? e.id)
 			})));
 		};
-		return (e, t) => (H(), U("div", jUe, [
-			i.value.length ? (H(), U("div", MUe, [(H(!0), U(V, null, B(i.value, (e) => (H(), U("div", {
+		return (e, t) => (H(), U("div", MUe, [
+			i.value.length ? (H(), U("div", NUe, [(H(!0), U(V, null, B(i.value, (e) => (H(), U("div", {
 				key: e.label,
 				class: "ps-card ps-casting-card",
 				"data-testid": "ps-casting"
@@ -80464,23 +80465,23 @@ var IHe = {
 				}, [K(Q, {
 					name: "pencil-simple",
 					size: 14
-				})], 8, NUe),
-				G("b", PUe, M(e.label), 1),
+				})], 8, PUe),
+				G("b", FUe, M(e.label), 1),
 				G("span", null, [
 					t[8] ||= G("small", null, "施法属性", -1),
 					q(M(e.abilityName) + " ", 1),
-					e.primary ? (H(), U("em", IUe, "主施法")) : (H(), U("button", {
+					e.primary ? (H(), U("em", LUe, "主施法")) : (H(), U("button", {
 						key: 0,
 						class: "ps-link-btn",
 						type: "button",
 						disabled: r.value,
 						"data-testid": "ps-casting-primary",
 						onClick: (t) => u(e.ability, e.abilityName)
-					}, "设为主施法属性", 8, FUe))
+					}, "设为主施法属性", 8, IUe))
 				]),
 				G("span", null, [t[9] ||= G("small", null, "法术攻击", -1), q(M(a(e.attack)), 1)]),
 				G("span", null, [t[10] ||= G("small", null, "豁免 DC", -1), q(M(e.save), 1)]),
-				e.prepared ? (H(), U("span", LUe, [t[11] ||= G("small", null, "已准备", -1), q(M(e.prepared), 1)])) : J("", !0)
+				e.prepared ? (H(), U("span", RUe, [t[11] ||= G("small", null, "已准备", -1), q(M(e.prepared), 1)])) : J("", !0)
 			]))), 128))])) : J("", !0),
 			K(b5, {
 				query: F(n).query.value,
@@ -80506,7 +80507,7 @@ var IHe = {
 				}, [K(Q, {
 					name: "plus",
 					size: 14
-				}), t[12] ||= q("从库里加法术", -1)], 8, RUe)]),
+				}), t[12] ||= q("从库里加法术", -1)], 8, zUe)]),
 				_: 1
 			}, 8, [
 				"query",
@@ -80516,7 +80517,7 @@ var IHe = {
 				"filters",
 				"controls"
 			]),
-			F(n).groups.value.length ? J("", !0) : (H(), U("p", zUe, M(F(n).query.value ? "没有符合的法术。" : "还没有法术。点「从库里加法术」或页底「新建法术」。"), 1)),
+			F(n).groups.value.length ? J("", !0) : (H(), U("p", BUe, M(F(n).query.value ? "没有符合的法术。" : "还没有法术。点「从库里加法术」或页底「新建法术」。"), 1)),
 			K(y5, {
 				domain: "spell",
 				tab: "spell",
@@ -80540,14 +80541,14 @@ var IHe = {
 				}, [K(Q, {
 					name: "gear",
 					size: 13
-				})], 8, BUe)) : J("", !0)]),
+				})], 8, VUe)) : J("", !0)]),
 				_: 1
 			}, 8, [
 				"groups",
 				"expand",
 				"onSection"
 			]),
-			G("footer", VUe, [
+			G("footer", HUe, [
 				s.value ? (H(), U("button", {
 					key: 0,
 					class: "trpg-btn trpg-btn--small dt-conc",
@@ -80559,7 +80560,7 @@ var IHe = {
 				}, [K(Q, {
 					name: "sparkle",
 					size: 14
-				}), t[13] ||= q("专注中 · 打断", -1)], 8, HUe)) : J("", !0),
+				}), t[13] ||= q("专注中 · 打断", -1)], 8, UUe)) : J("", !0),
 				t[15] ||= G("span", { class: "dt-bar-gap" }, null, -1),
 				G("button", {
 					class: "trpg-btn trpg-btn--small",
@@ -80573,21 +80574,21 @@ var IHe = {
 				}, [K(Q, {
 					name: "plus",
 					size: 14
-				}), t[14] ||= q("新建法术", -1)], 8, UUe)
+				}), t[14] ||= q("新建法术", -1)], 8, WUe)
 			])
 		]));
 	}
-}), GUe = {
+}), KUe = {
 	class: "ps-features",
 	"data-testid": "ps-features"
-}, KUe = ["disabled"], qUe = {
+}, qUe = ["disabled"], JUe = {
 	key: 0,
 	class: "ps-drawer-note"
-}, JUe = { class: "dt-foot" }, YUe = ["disabled"], XUe = /* @__PURE__ */ z({
+}, YUe = { class: "dt-foot" }, XUe = ["disabled"], ZUe = /* @__PURE__ */ z({
 	__name: "FeaturesTab",
 	setup(e) {
 		let t = C6(), n = x5("features"), r = Y(() => t.readOnly);
-		return (e, t) => (H(), U("div", GUe, [
+		return (e, t) => (H(), U("div", KUe, [
 			K(b5, {
 				query: F(n).query.value,
 				"onUpdate:query": t[1] ||= (e) => F(n).query.value = e,
@@ -80612,7 +80613,7 @@ var IHe = {
 				}, [K(Q, {
 					name: "plus",
 					size: 14
-				}), t[8] ||= q("从库里加专长 / 特性", -1)], 8, KUe)]),
+				}), t[8] ||= q("从库里加专长 / 特性", -1)], 8, qUe)]),
 				_: 1
 			}, 8, [
 				"query",
@@ -80622,7 +80623,7 @@ var IHe = {
 				"filters",
 				"controls"
 			]),
-			F(n).groups.value.length ? J("", !0) : (H(), U("p", qUe, M(F(n).query.value ? "没有符合的特性。" : "还没有特性。建卡、升级，或从库里加专长后出现在这里。"), 1)),
+			F(n).groups.value.length ? J("", !0) : (H(), U("p", JUe, M(F(n).query.value ? "没有符合的特性。" : "还没有特性。建卡、升级，或从库里加专长后出现在这里。"), 1)),
 			K(y5, {
 				domain: "feature",
 				tab: "feat",
@@ -80637,7 +80638,7 @@ var IHe = {
 				"expand",
 				"onSection"
 			]),
-			G("footer", JUe, [t[10] ||= G("span", { class: "dt-bar-gap" }, null, -1), G("button", {
+			G("footer", YUe, [t[10] ||= G("span", { class: "dt-bar-gap" }, null, -1), G("button", {
 				class: "trpg-btn trpg-btn--small",
 				type: "button",
 				disabled: r.value,
@@ -80646,16 +80647,16 @@ var IHe = {
 			}, [K(Q, {
 				name: "plus",
 				size: 14
-			}), t[9] ||= q("新建特性", -1)], 8, YUe)])
+			}), t[9] ||= q("新建特性", -1)], 8, XUe)])
 		]));
 	}
-}), ZUe = {
+}), QUe = {
 	class: "trpg-combo__count",
 	role: "status"
-}, QUe = {
+}, $Ue = {
 	key: 0,
 	class: "trpg-row__meta"
-}, $Ue = {
+}, eWe = {
 	key: 0,
 	class: "trpg-badge"
 }, S5 = 200, C5 = /* @__PURE__ */ z({
@@ -80716,7 +80717,7 @@ var IHe = {
 					"side-offset": 4,
 					"collision-padding": 8
 				}, {
-					default: I(() => [G("div", ZUe, [q("共 " + M(a.value.length) + " 条", 1), a.value.length > S5 ? (H(), U(V, { key: 0 }, [q("，只显示前 " + M(S5) + " 条，继续输入可缩小范围")], 64)) : J("", !0)]), K(F(hle), {
+					default: I(() => [G("div", QUe, [q("共 " + M(a.value.length) + " 条", 1), a.value.length > S5 ? (H(), U(V, { key: 0 }, [q("，只显示前 " + M(S5) + " 条，继续输入可缩小范围")], 64)) : J("", !0)]), K(F(hle), {
 						class: "trpg-select-viewport",
 						onMousedown: l[1] ||= X(() => {}, ["prevent"])
 					}, {
@@ -80728,7 +80729,7 @@ var IHe = {
 							value: e.value,
 							class: "trpg-select-item"
 						}, {
-							default: I(() => [G("span", null, [q(M(e.label), 1), e.en ? (H(), U("span", QUe, " · " + M(e.en), 1)) : J("", !0)]), e.badge ? (H(), U("span", $Ue, M(e.badge), 1)) : J("", !0)]),
+							default: I(() => [G("span", null, [q(M(e.label), 1), e.en ? (H(), U("span", $Ue, " · " + M(e.en), 1)) : J("", !0)]), e.badge ? (H(), U("span", eWe, M(e.badge), 1)) : J("", !0)]),
 							_: 2
 						}, 1032, ["value"]))), 128))]),
 						_: 1
@@ -80740,26 +80741,26 @@ var IHe = {
 			_: 1
 		}, 8, ["modelValue", "disabled"]));
 	}
-}), eWe = {
+}), tWe = {
 	key: 0,
-	class: "pf-body"
-}, tWe = {
-	key: 1,
 	class: "pf-body"
 }, nWe = {
+	key: 1,
+	class: "pf-body"
+}, rWe = {
 	key: 0,
 	class: "pf-intro"
-}, rWe = { class: "pf-card" }, iWe = {
+}, iWe = { class: "pf-card" }, aWe = {
 	class: "pf-fields",
 	style: { padding: "var(--sp-3)" }
-}, aWe = { class: "pf-row" }, oWe = { class: "pf-control" }, sWe = { class: "pf-row" }, cWe = { class: "pf-control pf-dur" }, lWe = { class: "pf-row" }, uWe = { class: "pf-control" }, dWe = {
+}, oWe = { class: "pf-row" }, sWe = { class: "pf-control" }, cWe = { class: "pf-row" }, lWe = { class: "pf-control pf-dur" }, uWe = { class: "pf-row" }, dWe = { class: "pf-control" }, fWe = {
 	class: "pf-card",
 	"data-testid": "ae-changes"
-}, fWe = ["onUpdate:modelValue", "data-testid"], pWe = [
+}, pWe = ["onUpdate:modelValue", "data-testid"], mWe = [
 	"aria-label",
 	"disabled",
 	"onClick"
-], mWe = { class: "pf-foot" }, hWe = ["disabled"], gWe = /* @__PURE__ */ z({
+], hWe = { class: "pf-foot" }, gWe = ["disabled"], _We = /* @__PURE__ */ z({
 	__name: "EffectPage",
 	props: {
 		effectId: {},
@@ -80863,23 +80864,23 @@ var IHe = {
 			class: "pf",
 			"data-testid": "effect-page",
 			onSubmit: X(p, ["prevent"])
-		}, [i.value ? (H(), U("div", tWe, [
-			e.effectId ? J("", !0) : (H(), U("p", nWe, "给这个人加一条效果，比如法术带来的加值、主持人的临时奖励。改的是哪一项、怎么改，都用官方的写法。")),
-			G("section", rWe, [G("div", iWe, [
-				G("div", aWe, [a[7] ||= G("label", {
+		}, [i.value ? (H(), U("div", nWe, [
+			e.effectId ? J("", !0) : (H(), U("p", rWe, "给这个人加一条效果，比如法术带来的加值、主持人的临时奖励。改的是哪一项、怎么改，都用官方的写法。")),
+			G("section", iWe, [G("div", aWe, [
+				G("div", oWe, [a[7] ||= G("label", {
 					class: "pf-label",
 					for: "ae-name"
-				}, "名字", -1), G("div", oWe, [L(G("input", {
+				}, "名字", -1), G("div", sWe, [L(G("input", {
 					id: "ae-name",
 					"onUpdate:modelValue": a[0] ||= (e) => o.name = e,
 					class: "trpg-input",
 					placeholder: "如：祝福术",
 					"data-testid": "ae-name"
 				}, null, 512), [[Iu, o.name]])])]),
-				G("div", sWe, [a[8] ||= G("label", {
+				G("div", cWe, [a[8] ||= G("label", {
 					class: "pf-label",
 					for: "ae-rounds"
-				}, [q("持续备注"), G("small", { class: "pf-hint" }, "仅供查阅，可手动停用或移除")], -1), G("div", cWe, [L(G("input", {
+				}, [q("持续备注"), G("small", { class: "pf-hint" }, "仅供查阅，可手动停用或移除")], -1), G("div", lWe, [L(G("input", {
 					id: "ae-rounds",
 					"onUpdate:modelValue": a[1] ||= (e) => o.rounds = e,
 					class: "trpg-input pf-num",
@@ -80893,13 +80894,13 @@ var IHe = {
 					label: "持续单位",
 					options: u.value
 				}, null, 8, ["modelValue", "options"])) : J("", !0)])]),
-				G("div", lWe, [a[9] ||= G("span", { class: "pf-label" }, "停用", -1), G("div", uWe, [K(_P, {
+				G("div", uWe, [a[9] ||= G("span", { class: "pf-label" }, "停用", -1), G("div", dWe, [K(_P, {
 					modelValue: o.disabled,
 					"onUpdate:modelValue": a[3] ||= (e) => o.disabled = e,
 					label: "停用这条效果"
 				}, null, 8, ["modelValue"])])])
 			])]),
-			G("section", dWe, [
+			G("section", fWe, [
 				a[11] ||= G("h4", null, [q("改动"), G("small", null, "一条效果可以同时改好几项")], -1),
 				(H(!0), U(V, null, B(o.changes, (e, t) => (H(), U("div", {
 					key: t,
@@ -80932,7 +80933,7 @@ var IHe = {
 						placeholder: "1 或 1d4",
 						"aria-label": "改多少",
 						"data-testid": t ? void 0 : "ae-value"
-					}, null, 8, fWe), [[Iu, e.value]]),
+					}, null, 8, pWe), [[Iu, e.value]]),
 					G("button", {
 						class: "trpg-icon-btn pf-x",
 						type: "button",
@@ -80942,7 +80943,7 @@ var IHe = {
 					}, [K(Q, {
 						name: "x",
 						size: 14
-					})], 8, pWe)
+					})], 8, mWe)
 				]))), 128)),
 				G("button", {
 					class: "trpg-btn trpg-btn--small pf-add",
@@ -80957,14 +80958,14 @@ var IHe = {
 					size: 14
 				}), a[10] ||= q("再加一条改动", -1)])
 			])
-		])) : (H(), U("div", eWe, [...a[6] ||= [G("div", {
+		])) : (H(), U("div", tWe, [...a[6] ||= [G("div", {
 			class: "lib-skel",
 			"aria-busy": "true"
 		}, [
 			G("i"),
 			G("i", { style: { width: "80%" } }),
 			G("i", { style: { width: "60%" } })
-		], -1)]])), G("div", mWe, [
+		], -1)]])), G("div", hWe, [
 			a[12] ||= G("span", { class: "pf-gap" }, null, -1),
 			G("button", {
 				class: "trpg-btn",
@@ -80976,56 +80977,56 @@ var IHe = {
 				type: "submit",
 				disabled: !f.value || s.value || F(n).readOnly,
 				"data-testid": "ae-save"
-			}, M(e.effectId ? "保存" : "加上"), 9, hWe)
+			}, M(e.effectId ? "保存" : "加上"), 9, gWe)
 		])], 32));
 	}
-}), _We = {
+}), vWe = {
 	class: "ps-effects",
 	"data-testid": "ps-effects"
-}, vWe = {
+}, yWe = {
 	class: "dt-grp",
 	"data-testid": "ps-conds-card"
-}, yWe = {
+}, bWe = {
 	class: "ps-conds",
 	"data-testid": "ps-conds"
-}, bWe = ["data-on"], xWe = [
+}, xWe = ["data-on"], SWe = [
 	"aria-pressed",
 	"disabled",
 	"data-testid",
 	"onClick"
-], SWe = {
+], CWe = {
 	class: "dt",
 	"data-testid": "ps-effect-tables"
-}, CWe = ["data-testid"], wWe = { class: "dt-head" }, TWe = { class: "dt-fold" }, EWe = {
+}, wWe = ["data-testid"], TWe = { class: "dt-head" }, EWe = { class: "dt-fold" }, DWe = {
 	class: "dt-cols",
 	"aria-hidden": "true"
-}, DWe = {
+}, OWe = {
 	class: "dt-acts-col",
 	style: { width: "5rem" }
-}, OWe = [
+}, kWe = [
 	"disabled",
 	"aria-label",
 	"data-testid",
 	"onClick"
-], kWe = {
+], AWe = {
 	key: 0,
 	class: "ps-grp-info"
-}, AWe = {
+}, jWe = {
 	key: 1,
 	class: "dt-rows"
-}, jWe = { class: "dt-main" }, MWe = {
+}, MWe = { class: "dt-main" }, NWe = {
 	class: "dt-initial",
 	"aria-hidden": "true"
-}, NWe = { class: "dt-name" }, PWe = ["onClick"], FWe = {
+}, PWe = { class: "dt-name" }, FWe = ["onClick"], IWe = {
 	class: "dt-cell dt-opt-1",
 	style: { width: "8rem" }
-}, IWe = {
+}, LWe = {
 	class: "dt-acts",
 	style: {
 		width: "5rem",
 		"justify-content": "flex-end"
 	}
-}, LWe = ["disabled", "onClick"], RWe = /* @__PURE__ */ z({
+}, RWe = ["disabled", "onClick"], zWe = /* @__PURE__ */ z({
 	__name: "EffectsTab",
 	setup(e) {
 		let t = C6(), n = Xk(), r = Y(() => t.readOnly), i = Y(() => t.sheet ? EEe(t.sheet) : []), a = Y(() => t.sheet ? TEe(t.sheet) : []), o = (e) => (t.sheet?.effects ?? []).find((t) => t.id === e.id) ?? {}, s = (e) => (o(e).statuses ?? []).includes("concentrating"), c = (e) => e.parentId ? { itemId: e.parentId } : {}, l = (e) => {
@@ -81057,7 +81058,7 @@ var IHe = {
 		}, p = (e) => e.parentId ? `.Item.${e.parentId}.ActiveEffect.${e.id}` : `.ActiveEffect.${e.id}`, m = Y(() => t.sheet?.system.favorites ?? []), h = (e) => m.value.some((t) => t.id === p(e)), g = (e, t) => n.open({
 			key: `person-effect:${String(t.effectId ?? "new")}`,
 			title: e,
-			component: Ir(gWe),
+			component: Ir(_We),
 			props: t,
 			variant: "dialog",
 			width: 640,
@@ -81101,7 +81102,7 @@ var IHe = {
 		function v(e, n) {
 			let r = o(e);
 			if (n === "source" && e.parentId) {
-				let n = DVe(t.sheet, e.parentId), r = f5(t.sheet, e.parentId);
+				let n = OVe(t.sheet, e.parentId), r = f5(t.sheet, e.parentId);
 				n ? L3(n, r) : a8(r, {
 					itemId: e.parentId,
 					path: "system"
@@ -81145,7 +81146,7 @@ var IHe = {
 			}]);
 		}
 		let y = (e, t) => g(`新建${t}`, { preset: e === "temporary" ? { rounds: 1 } : e === "inactive" ? { disabled: !0 } : {} });
-		return (e, t) => (H(), U("div", _We, [G("section", vWe, [t[0] ||= G("header", { class: "dt-head" }, [G("span", { class: "dt-fold" }, [G("b", null, "状态"), G("small", null, "点一下开 / 关")])], -1), G("div", yWe, [(H(!0), U(V, null, B(i.value, (e) => (H(), U(V, { key: e.id }, [e.level === null ? (H(), U("button", {
+		return (e, t) => (H(), U("div", vWe, [G("section", yWe, [t[0] ||= G("header", { class: "dt-head" }, [G("span", { class: "dt-fold" }, [G("b", null, "状态"), G("small", null, "点一下开 / 关")])], -1), G("div", bWe, [(H(!0), U(V, null, B(i.value, (e) => (H(), U(V, { key: e.id }, [e.level === null ? (H(), U("button", {
 			key: 1,
 			type: "button",
 			class: "ps-cond",
@@ -81153,7 +81154,7 @@ var IHe = {
 			disabled: r.value,
 			"data-testid": `ps-cond-${e.id}`,
 			onClick: (t) => l(e)
-		}, M(e.name), 9, xWe)) : (H(), U("span", {
+		}, M(e.name), 9, SWe)) : (H(), U("span", {
 			key: 0,
 			class: "ps-cond ps-cond--level",
 			"data-on": e.on || void 0
@@ -81169,12 +81170,12 @@ var IHe = {
 			"value",
 			"label",
 			"disabled"
-		])], 8, bWe))], 64))), 128))])]), G("div", SWe, [(H(!0), U(V, null, B(a.value, (e) => (H(), U("section", {
+		])], 8, xWe))], 64))), 128))])]), G("div", CWe, [(H(!0), U(V, null, B(a.value, (e) => (H(), U("section", {
 			key: e.key,
 			class: "dt-grp",
 			"data-testid": `ps-eff-${e.key}`
 		}, [
-			G("header", wWe, [G("span", TWe, [G("b", null, M(e.label), 1), G("small", null, M(e.rows.length), 1)]), G("span", EWe, [
+			G("header", TWe, [G("span", EWe, [G("b", null, M(e.label), 1), G("small", null, M(e.rows.length), 1)]), G("span", DWe, [
 				t[1] ||= G("span", {
 					class: "dt-opt-1",
 					style: { width: "8rem" }
@@ -81183,7 +81184,7 @@ var IHe = {
 					class: "dt-opt-2",
 					style: { width: "6rem" }
 				}, "持续备注", -1),
-				G("span", DWe, [G("button", {
+				G("span", OWe, [G("button", {
 					class: "dt-add",
 					type: "button",
 					disabled: r.value,
@@ -81193,26 +81194,26 @@ var IHe = {
 				}, [K(Q, {
 					name: "plus",
 					size: 14
-				})], 8, OWe)])
+				})], 8, kWe)])
 			])]),
-			e.info && !e.rows.length ? (H(), U("p", kWe, M(e.info), 1)) : J("", !0),
-			e.rows.length ? (H(), U("ul", AWe, [(H(!0), U(V, null, B(e.rows, (e) => (H(), U("li", {
+			e.info && !e.rows.length ? (H(), U("p", AWe, M(e.info), 1)) : J("", !0),
+			e.rows.length ? (H(), U("ul", jWe, [(H(!0), U(V, null, B(e.rows, (e) => (H(), U("li", {
 				key: e.id,
 				class: "dt-row",
 				"data-testid": "ps-eff-row"
-			}, [G("div", jWe, [
-				G("span", MWe, M(e.name.slice(0, 1)), 1),
-				G("div", NWe, [G("button", {
+			}, [G("div", MWe, [
+				G("span", NWe, M(e.name.slice(0, 1)), 1),
+				G("div", PWe, [G("button", {
 					type: "button",
 					class: "dt-title",
 					onClick: (t) => v(e, "edit")
-				}, M(e.name), 9, PWe)]),
-				G("span", FWe, M(e.source || "手动"), 1),
+				}, M(e.name), 9, FWe)]),
+				G("span", IWe, M(e.source || "手动"), 1),
 				G("span", {
 					class: Gt(["dt-cell dt-opt-2", { "ps-dim": !e.duration }]),
 					style: { width: "6rem" }
 				}, M(e.duration || "—"), 3),
-				G("span", IWe, [s(e) ? (H(), U("button", {
+				G("span", LWe, [s(e) ? (H(), U("button", {
 					key: 0,
 					class: "dt-act",
 					type: "button",
@@ -81224,7 +81225,7 @@ var IHe = {
 				}, [K(Q, {
 					name: "sparkle",
 					size: 15
-				})], 8, LWe)) : (H(), W(_P, {
+				})], 8, RWe)) : (H(), W(_P, {
 					key: 1,
 					"model-value": !e.disabled,
 					label: `${e.name}生效`,
@@ -81245,9 +81246,9 @@ var IHe = {
 					"onSelect"
 				])])
 			])]))), 128))])) : J("", !0)
-		], 8, CWe))), 128))])]));
+		], 8, wWe))), 128))])]));
 	}
-}), zWe = ["data-editing", "data-testid"], BWe = { class: "ps-grp-head" }, VWe = ["aria-label", "title"], HWe = ["aria-label", "disabled"], UWe = ["placeholder"], WWe = ["placeholder"], GWe = { class: "ps-text-actions" }, KWe = {
+}), BWe = ["data-editing", "data-testid"], VWe = { class: "ps-grp-head" }, HWe = ["aria-label", "title"], UWe = ["aria-label", "disabled"], WWe = ["placeholder"], GWe = ["placeholder"], KWe = { class: "ps-text-actions" }, qWe = {
 	key: 1,
 	class: "ps-text-body"
 }, w5 = /* @__PURE__ */ z({
@@ -81283,7 +81284,7 @@ var IHe = {
 			class: "ps-text-card",
 			"data-editing": a.value || void 0,
 			"data-testid": e.testid
-		}, [G("header", BWe, [
+		}, [G("header", VWe, [
 			G("b", null, M(e.title), 1),
 			e.text && !e.single ? (H(), U("button", {
 				key: 0,
@@ -81295,7 +81296,7 @@ var IHe = {
 			}, [K(Q, {
 				name: u.value ? "check" : "copy",
 				size: 14
-			}, null, 8, ["name"])], 8, VWe)) : J("", !0),
+			}, null, 8, ["name"])], 8, HWe)) : J("", !0),
 			G("button", {
 				class: "trpg-icon-btn",
 				type: "button",
@@ -81305,7 +81306,7 @@ var IHe = {
 			}, [K(Q, {
 				name: "pencil-simple",
 				size: 14
-			})], 8, HWe)
+			})], 8, UWe)
 		]), a.value ? (H(), U("form", {
 			key: 0,
 			class: "ps-text-edit",
@@ -81318,7 +81319,7 @@ var IHe = {
 			class: "trpg-input",
 			placeholder: e.placeholder,
 			onKeydown: n[3] ||= Qu(X((e) => a.value = !1, ["prevent"]), ["esc"])
-		}, null, 40, WWe)), [[Iu, o.value]]) : L((H(), U("textarea", {
+		}, null, 40, GWe)), [[Iu, o.value]]) : L((H(), U("textarea", {
 			key: 0,
 			ref_key: "box",
 			ref: s,
@@ -81327,36 +81328,36 @@ var IHe = {
 			rows: "5",
 			placeholder: e.placeholder,
 			onKeydown: n[1] ||= Qu(X((e) => a.value = !1, ["prevent"]), ["esc"])
-		}, null, 40, UWe)), [[Iu, o.value]]), G("div", GWe, [G("button", {
+		}, null, 40, WWe)), [[Iu, o.value]]), G("div", KWe, [G("button", {
 			class: "trpg-btn trpg-btn--small",
 			type: "button",
 			onClick: n[4] ||= (e) => a.value = !1
 		}, "取消"), n[5] ||= G("button", {
 			class: "trpg-btn trpg-btn--small trpg-btn--primary",
 			type: "submit"
-		}, "保存", -1)])], 32)) : (H(), U("div", KWe, [Ao(t.$slots, "default", {}, () => [q(M(e.text), 1)])]))], 8, zWe));
+		}, "保存", -1)])], 32)) : (H(), U("div", qWe, [Ao(t.$slots, "default", {}, () => [q(M(e.text), 1)])]))], 8, BWe));
 	}
-}), qWe = {
+}), JWe = {
 	class: "ps-bio",
 	"data-testid": "ps-bio"
-}, JWe = { class: "ps-bio-main" }, YWe = {
+}, YWe = { class: "ps-bio-main" }, XWe = {
 	key: 0,
 	class: "ps-drawer-note"
-}, XWe = {
+}, ZWe = {
 	key: 0,
 	class: "ps-bio-empty"
-}, ZWe = [
+}, QWe = [
 	"disabled",
 	"data-testid",
 	"onClick"
-], QWe = { class: "ps-text-card ps-bio-traits" }, $We = { class: "ps-bio-trait-grid" }, eGe = {
+], $We = { class: "ps-text-card ps-bio-traits" }, eGe = { class: "ps-bio-trait-grid" }, tGe = {
 	key: 0,
 	class: "ps-bio-empty ps-bio-traits-add"
-}, tGe = [
+}, nGe = [
 	"disabled",
 	"data-testid",
 	"onClick"
-], nGe = /* @__PURE__ */ z({
+], rGe = /* @__PURE__ */ z({
 	__name: "BioTab",
 	setup(e) {
 		let t = C6(), n = Y(() => t.sheet?.system.details ?? {}), r = (e) => e.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\n{3,}/g, "\n\n").trim(), i = (e) => e.split(/\n{2,}/).map((e) => e.trim()).filter(Boolean).map((e) => `<p>${e.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>`).join(""), a = Y(() => [
@@ -81413,7 +81414,7 @@ var IHe = {
 			path: e.path,
 			text: e.value
 		}))), p = /* @__PURE__ */ N(/* @__PURE__ */ new Set()), m = Y(() => f.value.filter((e) => e.text || p.value.has(e.key))), h = Y(() => f.value.filter((e) => !e.text && !p.value.has(e.key)));
-		return (e, n) => (H(), U("div", qWe, [G("div", JWe, [(H(!0), U(V, null, B(s.value, (e) => (H(), W(w5, {
+		return (e, n) => (H(), U("div", JWe, [G("div", YWe, [(H(!0), U(V, null, B(s.value, (e) => (H(), W(w5, {
 			key: e.key,
 			ref_for: !0,
 			ref: (t) => l.value[e.key] = t,
@@ -81423,7 +81424,7 @@ var IHe = {
 			testid: `ps-bio-${e.key}`,
 			onSave: (t) => d(e, t)
 		}, {
-			default: I(() => [(H(!0), U(V, null, B(e.text.split(/\n{2,}/), (e, t) => (H(), U("p", { key: t }, M(e), 1))), 128)), e.text ? J("", !0) : (H(), U("p", YWe, "还没写。"))]),
+			default: I(() => [(H(!0), U(V, null, B(e.text.split(/\n{2,}/), (e, t) => (H(), U("p", { key: t }, M(e), 1))), 128)), e.text ? J("", !0) : (H(), U("p", XWe, "还没写。"))]),
 			_: 2
 		}, 1032, [
 			"title",
@@ -81431,16 +81432,16 @@ var IHe = {
 			"read-only",
 			"testid",
 			"onSave"
-		]))), 128)), c.value.length ? (H(), U("p", XWe, [n[0] ||= q("还没写的：", -1), (H(!0), U(V, null, B(c.value, (e) => (H(), U("button", {
+		]))), 128)), c.value.length ? (H(), U("p", ZWe, [n[0] ||= q("还没写的：", -1), (H(!0), U(V, null, B(c.value, (e) => (H(), U("button", {
 			key: e.key,
 			type: "button",
 			class: "ps-add-chip",
 			disabled: F(t).readOnly,
 			"data-testid": `ps-bio-add-${e.key}`,
 			onClick: (t) => u(e)
-		}, "＋ " + M(e.title), 9, ZWe))), 128))])) : J("", !0)]), G("section", QWe, [
+		}, "＋ " + M(e.title), 9, QWe))), 128))])) : J("", !0)]), G("section", $We, [
 			n[1] ||= G("header", { class: "ps-grp-head" }, [G("b", null, "特征")], -1),
-			G("div", $We, [(H(!0), U(V, null, B(m.value, (e) => (H(), W(w5, {
+			G("div", eGe, [(H(!0), U(V, null, B(m.value, (e) => (H(), W(w5, {
 				key: e.key,
 				class: "ps-bio-trait",
 				title: e.title,
@@ -81461,29 +81462,29 @@ var IHe = {
 				"read-only",
 				"onSave"
 			]))), 128))]),
-			h.value.length ? (H(), U("p", eGe, [(H(!0), U(V, null, B(h.value, (e) => (H(), U("button", {
+			h.value.length ? (H(), U("p", tGe, [(H(!0), U(V, null, B(h.value, (e) => (H(), U("button", {
 				key: e.key,
 				type: "button",
 				class: "ps-add-chip",
 				disabled: F(t).readOnly,
 				"data-testid": `ps-bio-trait-add-${e.key}`,
 				onClick: (t) => p.value = /* @__PURE__ */ new Set([...p.value, e.key])
-			}, "＋ " + M(e.title), 9, tGe))), 128))])) : J("", !0)
+			}, "＋ " + M(e.title), 9, nGe))), 128))])) : J("", !0)
 		])]));
 	}
-}), rGe = {
+}), iGe = {
 	class: "ps-notes",
 	"data-testid": "ps-notes"
-}, iGe = { class: "ps-grp ps-notes-list" }, aGe = { class: "ps-grp-head" }, oGe = ["disabled"], sGe = {
+}, aGe = { class: "ps-grp ps-notes-list" }, oGe = { class: "ps-grp-head" }, sGe = ["disabled"], cGe = {
 	key: 0,
 	class: "ps-drawer-note ps-notes-empty"
-}, cGe = { class: "ps-rows" }, lGe = ["data-open"], uGe = { class: "ps-row-main" }, dGe = { class: "ps-note-n" }, fGe = ["onClick"], pGe = { class: "ps-row-title ps-row-title--static" }, mGe = { class: "ps-grp-menu-col" }, hGe = {
+}, lGe = { class: "ps-rows" }, uGe = ["data-open"], dGe = { class: "ps-row-main" }, fGe = { class: "ps-note-n" }, pGe = ["onClick"], mGe = { class: "ps-row-title ps-row-title--static" }, hGe = { class: "ps-grp-menu-col" }, gGe = {
 	key: 0,
 	class: "ps-notes-page"
-}, gGe = {
+}, _Ge = {
 	key: 0,
 	class: "ps-drawer-note"
-}, _Ge = { class: "ps-notes-nav" }, vGe = ["disabled"], yGe = ["disabled"], bGe = /* @__PURE__ */ z({
+}, vGe = { class: "ps-notes-nav" }, yGe = ["disabled"], bGe = ["disabled"], xGe = /* @__PURE__ */ z({
 	__name: "NotesTab",
 	setup(e) {
 		let t = C6(), n = Y(() => Array.isArray(t.row?.adjustments.journal) ? t.row.adjustments.journal : []), r = /* @__PURE__ */ N(null);
@@ -81512,8 +81513,8 @@ var IHe = {
 		function u(e, t) {
 			t === "remove" && s(`删除了日志「${e.title}」`, n.value.filter((t) => t.id !== e.id));
 		}
-		return (e, s) => (H(), U("div", rGe, [G("section", iGe, [
-			G("header", aGe, [
+		return (e, s) => (H(), U("div", iGe, [G("section", aGe, [
+			G("header", oGe, [
 				s[4] ||= G("b", null, "日志页", -1),
 				G("small", null, M(n.value.length), 1),
 				s[5] ||= G("span", { class: "tp-gap" }, null, -1),
@@ -81527,21 +81528,21 @@ var IHe = {
 				}, [K(Q, {
 					name: "plus",
 					size: 16
-				})], 8, oGe)
+				})], 8, sGe)
 			]),
-			n.value.length ? J("", !0) : (H(), U("p", sGe, "还没有日志。点 ＋ 记下这次跑团发生了什么。")),
-			G("ul", cGe, [(H(!0), U(V, null, B(n.value, (e, i) => (H(), U("li", {
+			n.value.length ? J("", !0) : (H(), U("p", cGe, "还没有日志。点 ＋ 记下这次跑团发生了什么。")),
+			G("ul", lGe, [(H(!0), U(V, null, B(n.value, (e, i) => (H(), U("li", {
 				key: e.id,
 				class: "ps-row",
 				"data-open": e.id === r.value || void 0
-			}, [G("div", uGe, [
-				G("span", dGe, M(n.value.length - i), 1),
+			}, [G("div", dGe, [
+				G("span", fGe, M(n.value.length - i), 1),
 				G("button", {
 					class: "ps-row-name ps-note-pick",
 					type: "button",
 					onClick: (t) => r.value = e.id
-				}, [G("b", pGe, M(e.title), 1), G("small", null, M(o(e.date)), 1)], 8, fGe),
-				G("span", mGe, [K(mP, {
+				}, [G("b", mGe, M(e.title), 1), G("small", null, M(o(e.date)), 1)], 8, pGe),
+				G("span", hGe, [K(mP, {
 					label: `${e.title}的更多操作`,
 					items: [{
 						key: "remove",
@@ -81555,8 +81556,8 @@ var IHe = {
 					"items",
 					"onSelect"
 				])])
-			])], 8, lGe))), 128))])
-		]), a.value ? (H(), U("div", hGe, [
+			])], 8, uGe))), 128))])
+		]), a.value ? (H(), U("div", gGe, [
 			(H(), W(w5, {
 				key: `t-${a.value.id}`,
 				title: "标题",
@@ -81577,10 +81578,10 @@ var IHe = {
 				testid: "ps-note-body",
 				onSave: s[1] ||= (e) => l({ text: e })
 			}, {
-				default: I(() => [(H(!0), U(V, null, B(a.value.text.split(/\n{2,}/), (e, t) => (H(), U("p", { key: t }, M(e), 1))), 128)), a.value.text ? J("", !0) : (H(), U("p", gGe, "还没写。点 ✎ 开始写。"))]),
+				default: I(() => [(H(!0), U(V, null, B(a.value.text.split(/\n{2,}/), (e, t) => (H(), U("p", { key: t }, M(e), 1))), 128)), a.value.text ? J("", !0) : (H(), U("p", _Ge, "还没写。点 ✎ 开始写。"))]),
 				_: 1
 			}, 8, ["text", "read-only"])),
-			G("div", _Ge, [G("button", {
+			G("div", vGe, [G("button", {
 				class: "trpg-btn trpg-btn--small",
 				type: "button",
 				disabled: i.value >= n.value.length - 1,
@@ -81588,7 +81589,7 @@ var IHe = {
 			}, [K(Q, {
 				name: "caret-left",
 				size: 12
-			}), s[6] ||= q("上一页", -1)], 8, vGe), G("button", {
+			}), s[6] ||= q("上一页", -1)], 8, yGe), G("button", {
 				class: "trpg-btn trpg-btn--small",
 				type: "button",
 				disabled: i.value <= 0,
@@ -81596,43 +81597,43 @@ var IHe = {
 			}, [s[7] ||= q("下一页", -1), K(Q, {
 				name: "caret-right",
 				size: 12
-			})], 8, yGe)])
+			})], 8, bGe)])
 		])) : J("", !0)]));
 	}
-}), xGe = ["data-party"], SGe = { class: "ps-bar-name" }, CGe = { class: "ps-bar-tools" }, wGe = ["disabled"], TGe = ["disabled"], EGe = ["disabled"], DGe = {
+}), SGe = ["data-party"], CGe = { class: "ps-bar-name" }, wGe = { class: "ps-bar-tools" }, TGe = ["disabled"], EGe = ["disabled"], DGe = ["disabled"], OGe = {
 	key: 0,
 	class: "pp-error",
 	role: "alert"
-}, OGe = {
+}, kGe = {
 	key: 1,
 	class: "pp-note",
 	"data-testid": "ps-missing"
-}, kGe = {
+}, AGe = {
 	key: 2,
 	class: "ps-skeleton",
 	"aria-busy": "true",
 	"data-testid": "ps-loading"
-}, AGe = ["aria-pressed", "aria-label"], jGe = [
+}, jGe = ["aria-pressed", "aria-label"], MGe = [
 	"aria-selected",
 	"data-testid",
 	"onClick"
-], MGe = ["data-side"], NGe = {
+], NGe = ["data-side"], PGe = {
 	key: 0,
 	class: "ps-side",
 	"data-testid": "ps-side"
-}, PGe = {
+}, FGe = {
 	key: 0,
 	class: "sk",
 	"data-compact": "",
 	"data-testid": "ps-side-tools"
-}, FGe = ["data-testid"], IGe = {
+}, IGe = ["data-testid"], LGe = {
 	key: 0,
 	class: "pp-error",
 	role: "alert"
-}, LGe = {
+}, RGe = {
 	key: 1,
 	role: "status"
-}, RGe = /* @__PURE__ */ z({
+}, zGe = /* @__PURE__ */ z({
 	__name: "PersonPage",
 	setup(e) {
 		let t = C6(), n = iA(), r = Xk(), i = Yk(), a = Sk(), o = Ck(), s = lA();
@@ -81736,7 +81737,7 @@ var IHe = {
 		let T = () => r.open({
 			key: "person-history",
 			title: "改动记录",
-			component: Ir(mBe),
+			component: Ir(hBe),
 			variant: "dialog",
 			width: 560,
 			height: 600
@@ -81765,9 +81766,9 @@ var IHe = {
 					name: "caret-left",
 					size: 14
 				}), n[8] ||= q("人物", -1)]),
-				G("b", SGe, M(b.value), 1),
+				G("b", CGe, M(b.value), 1),
 				K(pSe),
-				G("span", CGe, [
+				G("span", wGe, [
 					G("button", {
 						class: "trpg-icon-btn ps-bar-undo",
 						type: "button",
@@ -81779,7 +81780,7 @@ var IHe = {
 					}, [K(Q, {
 						name: "caret-down",
 						size: 18
-					})], 8, wGe),
+					})], 8, TGe),
 					G("button", {
 						class: "trpg-icon-btn ps-bar-undo",
 						type: "button",
@@ -81791,7 +81792,7 @@ var IHe = {
 					}, [K(Q, {
 						name: "arrow-counter-clockwise",
 						size: 18
-					})], 8, TGe),
+					})], 8, EGe),
 					G("button", {
 						class: "trpg-icon-btn ps-bar-undo",
 						type: "button",
@@ -81803,7 +81804,7 @@ var IHe = {
 					}, [K(Q, {
 						name: "arrow-clockwise",
 						size: 18
-					})], 8, EGe),
+					})], 8, DGe),
 					G("button", {
 						class: "trpg-btn trpg-btn--small trpg-btn--quiet",
 						type: "button",
@@ -81817,7 +81818,7 @@ var IHe = {
 					}, null, 8, ["items"])
 				])
 			], 512),
-			F(t).error ? (H(), U("p", DGe, [
+			F(t).error ? (H(), U("p", OGe, [
 				K(Q, {
 					name: "warning",
 					size: 16
@@ -81828,12 +81829,12 @@ var IHe = {
 					type: "button",
 					onClick: n[4] ||= (e) => F(t).reload()
 				}, "重试")
-			])) : O.value.length ? (H(), U("p", OGe, [K(Q, {
+			])) : O.value.length ? (H(), U("p", kGe, [K(Q, {
 				name: "warning",
 				size: 16
 			}), q("缺 " + M(O.value.length) + " 项资料：" + M(O.value.join("、")) + "；其余照常。", 1)])) : J("", !0),
 			F(t).sheet ? (H(), U(V, { key: 3 }, [
-				(H(), W(iBe, {
+				(H(), W(aBe, {
 					key: F(t).id ?? void 0,
 					party: S.value
 				}, null, 8, ["party"])),
@@ -81852,20 +81853,20 @@ var IHe = {
 				}, [K(Q, {
 					name: y.value ? "caret-left" : "caret-right",
 					size: 14
-				}, null, 8, ["name"])], 8, AGe), (H(), U(V, null, B(c, (e) => G("button", {
+				}, null, 8, ["name"])], 8, jGe), (H(), U(V, null, B(c, (e) => G("button", {
 					key: e.id,
 					type: "button",
 					role: "tab",
 					"aria-selected": l.value === e.id,
 					"data-testid": `ps-tab-${e.id}`,
 					onClick: (t) => v(e.id)
-				}, M(e.label), 9, jGe)), 64))], 512),
+				}, M(e.label), 9, MGe)), 64))], 512),
 				G("div", {
 					ref_key: "bodyEl",
 					ref: d,
 					class: "ps-body",
 					"data-side": y.value || void 0
-				}, [y.value ? (H(), U("aside", NGe, [K(yA, {
+				}, [y.value ? (H(), U("aside", PGe, [K(yA, {
 					modelValue: D.value,
 					"onUpdate:modelValue": n[6] ||= (e) => D.value = e,
 					label: "侧栏",
@@ -81880,69 +81881,69 @@ var IHe = {
 					compact: "",
 					testid: "ps-side-skills-card",
 					"list-testid": "ps-side-skills"
-				}), E.value.length ? (H(), U("section", PGe, [n[9] ||= G("header", { class: "sk-head" }, [G("h3", null, "工具熟练")], -1), K(a5, {
+				}), E.value.length ? (H(), U("section", FGe, [n[9] ||= G("header", { class: "sk-head" }, [G("h3", null, "工具熟练")], -1), K(a5, {
 					rows: E.value,
 					passive: !1,
 					kind: "tools"
-				}, null, 8, ["rows"])])) : J("", !0)], 64)) : (H(), W(rVe, { key: 1 }))])) : J("", !0), G("section", {
+				}, null, 8, ["rows"])])) : J("", !0)], 64)) : (H(), W(iVe, { key: 1 }))])) : J("", !0), G("section", {
 					class: "ps-tab",
 					role: "tabpanel",
 					"data-testid": `ps-panel-${l.value}`
-				}, [F(t).partsError ? (H(), U("p", IGe, [q(M(F(t).partsError) + " ", 1), G("button", {
+				}, [F(t).partsError ? (H(), U("p", LGe, [q(M(F(t).partsError) + " ", 1), G("button", {
 					type: "button",
 					class: "trpg-btn trpg-btn--small",
 					onClick: n[7] ||= (e) => v(l.value)
-				}, "重试")])) : F(t).partsReady ? l.value === "action" ? (H(), W(RHe, { key: 2 })) : l.value === "attr" ? (H(), W(_Ue, { key: 3 })) : l.value === "bag" ? (H(), W(AUe, { key: 4 })) : l.value === "spell" ? (H(), W(WUe, { key: 5 })) : l.value === "feat" ? (H(), W(XUe, { key: 6 })) : l.value === "effect" ? (H(), W(RWe, { key: 7 })) : l.value === "bio" ? (H(), W(nGe, { key: 8 })) : l.value === "note" ? (H(), W(bGe, { key: 9 })) : J("", !0) : (H(), U("p", LGe, "正在读取" + M(c.find((e) => e.id === l.value)?.label) + "…", 1))], 8, FGe)], 8, MGe)
-			], 64)) : (H(), U("div", kGe, M(F(t).error ? "" : "正在读取人物…"), 1))
-		], 12, xGe));
+				}, "重试")])) : F(t).partsReady ? l.value === "action" ? (H(), W(zHe, { key: 2 })) : l.value === "attr" ? (H(), W(vUe, { key: 3 })) : l.value === "bag" ? (H(), W(jUe, { key: 4 })) : l.value === "spell" ? (H(), W(GUe, { key: 5 })) : l.value === "feat" ? (H(), W(ZUe, { key: 6 })) : l.value === "effect" ? (H(), W(zWe, { key: 7 })) : l.value === "bio" ? (H(), W(rGe, { key: 8 })) : l.value === "note" ? (H(), W(xGe, { key: 9 })) : J("", !0) : (H(), U("p", RGe, "正在读取" + M(c.find((e) => e.id === l.value)?.label) + "…", 1))], 8, IGe)], 8, NGe)
+			], 64)) : (H(), U("div", AGe, M(F(t).error ? "" : "正在读取人物…"), 1))
+		], 12, SGe));
 	}
-}), zGe = {
+}), BGe = {
 	key: 1,
 	class: "pp",
 	"data-testid": "people-view"
-}, BGe = { class: "pp-top" }, VGe = {
+}, VGe = { class: "pp-top" }, HGe = {
 	key: 0,
 	class: "pp-title"
-}, HGe = {
+}, UGe = {
 	key: 1,
 	class: "pp-tabs",
 	role: "group",
 	"aria-label": "人物分类"
-}, UGe = [
+}, WGe = [
 	"aria-pressed",
 	"data-testid",
 	"onClick"
-], WGe = { class: "pp-tools" }, GGe = ["aria-pressed"], KGe = {
+], GGe = { class: "pp-tools" }, KGe = ["aria-pressed"], qGe = {
 	key: 0,
 	class: "pp-busy",
 	role: "status",
 	"data-testid": "pp-creating"
-}, qGe = { class: "pp-search" }, JGe = {
+}, JGe = { class: "pp-search" }, YGe = {
 	key: 0,
 	class: "pp-error",
 	role: "alert"
-}, YGe = {
+}, XGe = {
 	key: 1,
 	class: "pp-note"
-}, XGe = {
+}, ZGe = {
 	key: 2,
 	class: "pp-list",
 	"aria-busy": "true"
-}, ZGe = {
+}, QGe = {
 	key: 3,
 	class: "pp-empty"
-}, QGe = {
+}, $Ge = {
 	key: 0,
 	class: "pp-diff",
 	"data-testid": "pp-difficulty"
-}, $Ge = ["data-rating"], eKe = { class: "pp-diff__lines" }, tKe = { class: "pp-strip" }, nKe = {
+}, eKe = ["data-rating"], tKe = { class: "pp-diff__lines" }, nKe = { class: "pp-strip" }, rKe = {
 	key: 1,
 	class: "pp-list",
 	"data-testid": "pp-list"
-}, rKe = {
+}, iKe = {
 	key: 2,
 	class: "pp-empty"
-}, iKe = { key: 0 }, aKe = { key: 1 }, oKe = /* @__PURE__ */ z({
+}, aKe = { key: 0 }, oKe = { key: 1 }, sKe = /* @__PURE__ */ z({
 	__name: "PeopleView",
 	setup(e) {
 		let t = iA(), n = Ck(), r = Xk(), i = C6();
@@ -82003,21 +82004,21 @@ var IHe = {
 			key: "trash",
 			label: `回收站（${t.counts.trash}）`
 		}]);
-		return (e, n) => F(i).id ? (H(), W(RGe, { key: 0 })) : (H(), U("div", zGe, [
-			G("div", BGe, [o.value ? (H(), U("div", VGe, [G("button", {
+		return (e, n) => F(i).id ? (H(), W(zGe, { key: 0 })) : (H(), U("div", BGe, [
+			G("div", VGe, [o.value ? (H(), U("div", HGe, [G("button", {
 				class: "trpg-btn trpg-btn--small trpg-btn--quiet",
 				type: "button",
 				onClick: n[0] ||= (e) => F(t).setView("party")
 			}, [K(Q, {
 				name: "caret-left",
 				size: 14
-			}), n[13] ||= q("人物", -1)]), n[14] ||= G("b", null, "回收站", -1)])) : (H(), U("div", HGe, [(H(!0), U(V, null, B(a.value, (e) => (H(), U("button", {
+			}), n[13] ||= q("人物", -1)]), n[14] ||= G("b", null, "回收站", -1)])) : (H(), U("div", UGe, [(H(!0), U(V, null, B(a.value, (e) => (H(), U("button", {
 				key: e.id,
 				type: "button",
 				"aria-pressed": F(t).view === e.id,
 				"data-testid": `pp-tab-${e.id}`,
 				onClick: (n) => F(t).setView(e.id)
-			}, [q(M(e.label), 1), G("small", null, M(F(t).counts[e.id]), 1)], 8, UGe))), 128))])), G("div", WGe, [
+			}, [q(M(e.label), 1), G("small", null, M(F(t).counts[e.id]), 1)], 8, WGe))), 128))])), G("div", GGe, [
 				K(mP, {
 					label: "排序",
 					text: u.value,
@@ -82033,8 +82034,8 @@ var IHe = {
 					"data-testid": "pp-select",
 					"aria-pressed": F(t).selecting,
 					onClick: n[2] ||= (e) => F(t).toggleSelecting()
-				}, M(F(t).selecting ? "完成" : "选择"), 9, GGe),
-				g.value ? (H(), U("span", KGe, "正在新建…")) : J("", !0),
+				}, M(F(t).selecting ? "完成" : "选择"), 9, KGe),
+				g.value ? (H(), U("span", qGe, "正在新建…")) : J("", !0),
 				o.value ? J("", !0) : (H(), W(mP, {
 					key: 1,
 					label: "新建",
@@ -82049,7 +82050,7 @@ var IHe = {
 					onSelect: n[3] ||= (e) => F(t).setView(e === "back" ? "party" : "trash")
 				}, null, 8, ["items"])
 			])]),
-			G("label", qGe, [K(Q, {
+			G("label", JGe, [K(Q, {
 				name: "magnifying-glass",
 				size: 16
 			}), L(G("input", {
@@ -82060,7 +82061,7 @@ var IHe = {
 				"aria-label": "搜人物",
 				"data-testid": "pp-search"
 			}, null, 512), [[Iu, F(t).query]])]),
-			F(t).error ? (H(), U("p", JGe, [
+			F(t).error ? (H(), U("p", YGe, [
 				K(Q, {
 					name: "warning",
 					size: 16
@@ -82072,25 +82073,25 @@ var IHe = {
 					onClick: n[5] ||= (e) => F(t).load()
 				}, "重试")
 			])) : J("", !0),
-			s.value ? (H(), U("p", YGe, [K(Q, {
+			s.value ? (H(), U("p", XGe, [K(Q, {
 				name: "lock",
 				size: 14
 			}), n[15] ||= q("另一个窗口正在使用助手，这里只能查看，增删改都先停用。", -1)])) : J("", !0),
-			c.value ? (H(), U("ul", XGe, [(H(), U(V, null, B(3, (e) => G("li", {
+			c.value ? (H(), U("ul", ZGe, [(H(), U(V, null, B(3, (e) => G("li", {
 				key: e,
 				class: "pp-row"
-			}, [...n[16] ||= [G("span", { class: "trpg-skeleton pp-skel" }, null, -1)]])), 64))])) : d.value ? (H(), U("div", ZGe, [...n[17] ||= [G("b", null, "这个战役里还没有人物", -1)]])) : (H(), U(V, { key: 4 }, [
-				F(t).view === "enemy" && !o.value && F(t).difficulty ? (H(), U("p", QGe, [n[18] ||= G("b", null, "难度目标", -1), F(t).difficulty.partySize ? F(t).difficulty.thresholds ? (H(), U(V, { key: 2 }, [
+			}, [...n[16] ||= [G("span", { class: "trpg-skeleton pp-skel" }, null, -1)]])), 64))])) : d.value ? (H(), U("div", QGe, [...n[17] ||= [G("b", null, "这个战役里还没有人物", -1)]])) : (H(), U(V, { key: 4 }, [
+				F(t).view === "enemy" && !o.value && F(t).difficulty ? (H(), U("p", $Ge, [n[18] ||= G("b", null, "难度目标", -1), F(t).difficulty.partySize ? F(t).difficulty.thresholds ? (H(), U(V, { key: 2 }, [
 					G("span", {
 						class: "pp-diff__rating",
 						"data-rating": F(t).difficulty.rating
-					}, M(F(t).difficulty.label), 9, $Ge),
+					}, M(F(t).difficulty.label), 9, eKe),
 					G("span", null, "对队伍 " + M(F(t).difficulty.partySize) + " 人（平均 " + M(F(t).difficulty.partyLevel) + " 级）", 1),
 					G("span", null, "敌人总经验 " + M(F(t).difficulty.xp), 1),
-					G("span", eKe, "低 " + M(F(t).difficulty.thresholds.low) + " · 中等 " + M(F(t).difficulty.thresholds.moderate) + " · 高 " + M(F(t).difficulty.thresholds.high), 1)
+					G("span", tKe, "低 " + M(F(t).difficulty.thresholds.low) + " · 中等 " + M(F(t).difficulty.thresholds.moderate) + " · 高 " + M(F(t).difficulty.thresholds.high), 1)
 				], 64)) : (H(), U(V, { key: 1 }, [q("队伍里没有带等级的玩家角色，算不了难度")], 64)) : (H(), U(V, { key: 0 }, [q("队伍栏还没有人物，算不了难度")], 64))])) : J("", !0),
-				G("div", tKe, [G("span", null, [q(M(l.value), 1), G("small", null, M(F(t).visible.length), 1)]), n[19] ||= G("span", { class: "pp-strip__cols" }, [G("span", null, "生命"), G("span", null, "AC")], -1)]),
-				F(t).visible.length ? (H(), U("ul", nKe, [(H(!0), U(V, null, B(F(t).visible, (e) => (H(), W(Fxe, {
+				G("div", nKe, [G("span", null, [q(M(l.value), 1), G("small", null, M(F(t).visible.length), 1)]), n[19] ||= G("span", { class: "pp-strip__cols" }, [G("span", null, "生命"), G("span", null, "AC")], -1)]),
+				F(t).visible.length ? (H(), U("ul", rKe, [(H(!0), U(V, null, B(F(t).visible, (e) => (H(), W(Fxe, {
 					key: e.id,
 					row: e,
 					info: F(t).loaded[e.id],
@@ -82112,11 +82113,11 @@ var IHe = {
 					"onToggle",
 					"onMenu",
 					"onOpen"
-				]))), 128))])) : (H(), U("div", rKe, [G("b", null, M(F(t).query ? "没有找到" : o.value ? "回收站是空的" : `${l.value}里还没有人物`), 1), F(t).elsewhere ? (H(), U("p", iKe, [q("在「" + M(F(t).elsewhere.label) + "」里有 " + M(F(t).elsewhere.n) + " 个。", 1), G("button", {
+				]))), 128))])) : (H(), U("div", iKe, [G("b", null, M(F(t).query ? "没有找到" : o.value ? "回收站是空的" : `${l.value}里还没有人物`), 1), F(t).elsewhere ? (H(), U("p", aKe, [q("在「" + M(F(t).elsewhere.label) + "」里有 " + M(F(t).elsewhere.n) + " 个。", 1), G("button", {
 					class: "trpg-btn trpg-btn--small",
 					type: "button",
 					onClick: n[7] ||= (e) => F(t).setView(F(t).elsewhere.id)
-				}, "去看")])) : F(t).query ? (H(), U("p", aKe, "换个关键词，或点「全部」一起找。")) : J("", !0)]))
+				}, "去看")])) : F(t).query ? (H(), U("p", oKe, "换个关键词，或点「全部」一起找。")) : J("", !0)]))
 			], 64)),
 			F(t).selecting ? (H(), W(Uxe, {
 				key: 5,
@@ -82137,7 +82138,7 @@ var IHe = {
 			])) : J("", !0)
 		]));
 	}
-}), sKe = {
+}), cKe = {
 	class: "trpg-hero__art",
 	viewBox: "0 0 960 168",
 	preserveAspectRatio: "xMaxYMax slice",
@@ -82145,9 +82146,9 @@ var IHe = {
 }, T5 = /* @__PURE__ */ z({
 	__name: "HeroArt",
 	setup(e) {
-		return (e, t) => (H(), U("svg", sKe, [...t[0] ||= [Ec("<path class=\"far\" d=\"M0 120L90 70L170 110L260 60L350 105L430 75L520 112L610 68L700 108L790 62L880 100L960 78V168H0Z\"></path><circle class=\"moon\" cx=\"905\" cy=\"36\" r=\"12\"></circle><path class=\"mid\" d=\"M0 140L110 100L200 128L300 96L400 130L500 104L600 134L720 100L820 128L960 104V168H0Z\"></path><g class=\"castle\"><rect x=\"660\" y=\"112\" width=\"190\" height=\"40\"></rect><rect x=\"720\" y=\"64\" width=\"60\" height=\"76\"></rect><rect x=\"690\" y=\"84\" width=\"26\" height=\"56\"></rect><rect x=\"784\" y=\"78\" width=\"30\" height=\"62\"></rect><path d=\"M720 64L750 34L780 64Z\"></path><path d=\"M690 84L703 60L716 84Z\"></path><path d=\"M784 78L799 50L814 78Z\"></path></g><g class=\"lit\"><rect x=\"746\" y=\"86\" width=\"8\" height=\"12\" rx=\"1\"></rect><rect x=\"698\" y=\"102\" width=\"6\" height=\"9\" rx=\"1\"></rect><rect x=\"796\" y=\"96\" width=\"6\" height=\"9\" rx=\"1\"></rect></g><path class=\"near\" d=\"M0 150L120 132L260 148L420 130L580 150L760 134L960 150V168H0Z\"></path>", 6)]]));
+		return (e, t) => (H(), U("svg", cKe, [...t[0] ||= [Ec("<path class=\"far\" d=\"M0 120L90 70L170 110L260 60L350 105L430 75L520 112L610 68L700 108L790 62L880 100L960 78V168H0Z\"></path><circle class=\"moon\" cx=\"905\" cy=\"36\" r=\"12\"></circle><path class=\"mid\" d=\"M0 140L110 100L200 128L300 96L400 130L500 104L600 134L720 100L820 128L960 104V168H0Z\"></path><g class=\"castle\"><rect x=\"660\" y=\"112\" width=\"190\" height=\"40\"></rect><rect x=\"720\" y=\"64\" width=\"60\" height=\"76\"></rect><rect x=\"690\" y=\"84\" width=\"26\" height=\"56\"></rect><rect x=\"784\" y=\"78\" width=\"30\" height=\"62\"></rect><path d=\"M720 64L750 34L780 64Z\"></path><path d=\"M690 84L703 60L716 84Z\"></path><path d=\"M784 78L799 50L814 78Z\"></path></g><g class=\"lit\"><rect x=\"746\" y=\"86\" width=\"8\" height=\"12\" rx=\"1\"></rect><rect x=\"698\" y=\"102\" width=\"6\" height=\"9\" rx=\"1\"></rect><rect x=\"796\" y=\"96\" width=\"6\" height=\"9\" rx=\"1\"></rect></g><path class=\"near\" d=\"M0 150L120 132L260 148L420 130L580 150L760 134L960 150V168H0Z\"></path>", 6)]]));
 	}
-}), cKe = ["maxlength"], lKe = { class: "trpg-confirm__actions" }, uKe = ["disabled"], dKe = /* @__PURE__ */ z({
+}), lKe = ["maxlength"], uKe = { class: "trpg-confirm__actions" }, dKe = ["disabled"], fKe = /* @__PURE__ */ z({
 	__name: "BranchPopover",
 	props: {
 		defaultName: {},
@@ -82202,9 +82203,9 @@ var IHe = {
 							maxlength: F(40),
 							autocomplete: "off",
 							onKeydown: n[1] ||= Qu(X((e) => a.value = !1, ["stop", "prevent"]), ["esc"])
-						}, null, 40, cKe), [[Iu, o.value]]),
+						}, null, 40, lKe), [[Iu, o.value]]),
 						n[6] ||= G("span", { class: "trpg-field__hint" }, "从现在这一刻开一条新时间线：原存档保持上次保存的样子，当前未保存的改动会进入新分支。", -1),
-						G("div", lKe, [G("button", {
+						G("div", uKe, [G("button", {
 							class: "trpg-btn",
 							type: "button",
 							onClick: n[2] ||= (e) => a.value = !1
@@ -82212,7 +82213,7 @@ var IHe = {
 							class: "trpg-btn trpg-btn--primary",
 							type: "submit",
 							disabled: !o.value.trim()
-						}, "创建并切换", 8, uKe)])
+						}, "创建并切换", 8, dKe)])
 					], 32)]),
 					_: 1
 				})]),
@@ -82221,17 +82222,17 @@ var IHe = {
 			_: 1
 		}, 8, ["open"]));
 	}
-}), fKe = ["data-current", "data-testid"], pKe = { class: "trpg-saves__main" }, mKe = { class: "trpg-saves__top" }, hKe = ["maxlength", "onKeydown"], gKe = { key: 1 }, _Ke = {
+}), pKe = ["data-current", "data-testid"], mKe = { class: "trpg-saves__main" }, hKe = { class: "trpg-saves__top" }, gKe = ["maxlength", "onKeydown"], _Ke = { key: 1 }, vKe = {
 	key: 2,
 	class: "trpg-badge",
 	"data-tone": "primary"
-}, vKe = { class: "trpg-saves__meta" }, yKe = {
+}, yKe = { class: "trpg-saves__meta" }, bKe = {
 	key: 0,
 	class: "trpg-saves__meta"
-}, bKe = {
+}, xKe = {
 	key: 1,
 	class: "trpg-saves__noteedit"
-}, xKe = ["maxlength"], SKe = { class: "trpg-saves__noteactions" }, CKe = { class: "trpg-saves__end" }, wKe = ["disabled"], TKe = /* @__PURE__ */ z({
+}, SKe = ["maxlength"], CKe = { class: "trpg-saves__noteactions" }, wKe = { class: "trpg-saves__end" }, TKe = ["disabled"], EKe = /* @__PURE__ */ z({
 	__name: "SaveRow",
 	props: {
 		id: {},
@@ -82306,8 +82307,8 @@ var IHe = {
 		return (t, n) => (H(), U("li", {
 			"data-current": e.current,
 			"data-testid": `save-${e.name}`
-		}, [G("div", pKe, [
-			G("div", mKe, [i.value ? (H(), U(V, { key: 0 }, [L(G("input", {
+		}, [G("div", mKe, [
+			G("div", hKe, [i.value ? (H(), U(V, { key: 0 }, [L(G("input", {
 				ref_key: "nameInput",
 				ref: c,
 				"onUpdate:modelValue": n[0] ||= (e) => a.value = e,
@@ -82316,7 +82317,7 @@ var IHe = {
 				"aria-label": "存档名",
 				onKeydown: [Qu(X(h, ["prevent"]), ["enter"]), n[1] ||= Qu(X((e) => i.value = !1, ["stop", "prevent"]), ["esc"])],
 				onBlur: m
-			}, null, 40, hKe), [[Iu, a.value]]), i.value ? (H(), U("span", {
+			}, null, 40, gKe), [[Iu, a.value]]), i.value ? (H(), U("span", {
 				key: 0,
 				class: "trpg-saves__renamebtns",
 				onClick: n[5] ||= X(() => {}, ["prevent", "stop"])
@@ -82340,17 +82341,17 @@ var IHe = {
 			}, [K(Q, {
 				name: "x",
 				size: 16
-			})], 32)])) : J("", !0)], 64)) : (H(), U("b", gKe, M(l.value), 1)), e.current ? (H(), U("span", _Ke, "当前")) : J("", !0)]),
-			G("div", vKe, M(u.value), 1),
-			e.note && !o.value ? (H(), U("div", yKe, M(e.note.split("\n")[0]), 1)) : J("", !0),
-			o.value ? (H(), U("div", bKe, [L(G("textarea", {
+			})], 32)])) : J("", !0)], 64)) : (H(), U("b", _Ke, M(l.value), 1)), e.current ? (H(), U("span", vKe, "当前")) : J("", !0)]),
+			G("div", yKe, M(u.value), 1),
+			e.note && !o.value ? (H(), U("div", bKe, M(e.note.split("\n")[0]), 1)) : J("", !0),
+			o.value ? (H(), U("div", xKe, [L(G("textarea", {
 				"onUpdate:modelValue": n[6] ||= (e) => s.value = e,
 				class: "trpg-input",
 				maxlength: F(200),
 				"aria-label": "备注",
 				rows: "2",
 				onKeydown: n[7] ||= Qu(X((e) => o.value = !1, ["stop", "prevent"]), ["esc"])
-			}, null, 40, xKe), [[Iu, s.value]]), G("div", SKe, [G("button", {
+			}, null, 40, SKe), [[Iu, s.value]]), G("div", CKe, [G("button", {
 				class: "trpg-btn trpg-btn--small",
 				type: "button",
 				onClick: n[8] ||= (e) => o.value = !1
@@ -82359,25 +82360,25 @@ var IHe = {
 				type: "button",
 				onClick: g
 			}, "保存")])])) : J("", !0)
-		]), G("div", CKe, [e.current ? J("", !0) : (H(), U("button", {
+		]), G("div", wKe, [e.current ? J("", !0) : (H(), U("button", {
 			key: 0,
 			class: "trpg-btn trpg-btn--small",
 			type: "button",
 			disabled: e.readOnly,
 			onClick: n[9] ||= (e) => r("load")
-		}, "读取", 8, wKe)), K(mP, {
+		}, "读取", 8, TKe)), K(mP, {
 			label: l.value,
 			items: d.value,
 			onSelect: p
-		}, null, 8, ["label", "items"])])], 8, fKe));
+		}, null, 8, ["label", "items"])])], 8, pKe));
 	}
-}), EKe = ["open", "data-testid"], DKe = {
+}), DKe = ["open", "data-testid"], OKe = {
 	class: "trpg-camp__chev",
 	"aria-hidden": "true"
-}, OKe = { class: "trpg-camp__name" }, kKe = {
+}, kKe = { class: "trpg-camp__name" }, AKe = {
 	key: 0,
 	class: "trpg-saves__renamerow"
-}, AKe = ["maxlength", "onKeydown"], jKe = { key: 1 }, MKe = { class: "trpg-saves" }, E5 = /* @__PURE__ */ z({
+}, jKe = ["maxlength", "onKeydown"], MKe = { key: 1 }, NKe = { class: "trpg-saves" }, E5 = /* @__PURE__ */ z({
 	__name: "CampaignCard",
 	props: {
 		name: {},
@@ -82424,7 +82425,7 @@ var IHe = {
 			open: e.open,
 			"data-testid": `camp-${e.name}`
 		}, [G("summary", null, [
-			G("span", DKe, [K(Q, {
+			G("span", OKe, [K(Q, {
 				class: "trpg-camp__chev-open",
 				name: "caret-down",
 				size: 16
@@ -82433,7 +82434,7 @@ var IHe = {
 				name: "caret-right",
 				size: 16
 			})]),
-			G("span", OKe, [s.value ? (H(), U("span", kKe, [L(G("input", {
+			G("span", kKe, [s.value ? (H(), U("span", AKe, [L(G("input", {
 				ref_key: "input",
 				ref: l,
 				"onUpdate:modelValue": n[0] ||= (e) => c.value = e,
@@ -82443,7 +82444,7 @@ var IHe = {
 				onClick: n[1] ||= X(() => {}, ["prevent", "stop"]),
 				onKeydown: [Qu(X(p, ["prevent"]), ["enter"]), n[2] ||= Qu(X((e) => s.value = !1, ["stop", "prevent"]), ["esc"])],
 				onBlur: f
-			}, null, 40, AKe), [[Iu, c.value]]), s.value ? (H(), U("span", {
+			}, null, 40, jKe), [[Iu, c.value]]), s.value ? (H(), U("span", {
 				key: 0,
 				class: "trpg-saves__renamebtns",
 				onClick: n[6] ||= X(() => {}, ["prevent", "stop"])
@@ -82467,7 +82468,7 @@ var IHe = {
 			}, [K(Q, {
 				name: "x",
 				size: 16
-			})], 32)])) : J("", !0)])) : (H(), U("span", jKe, M(e.name), 1)), G("small", null, M(o.value), 1)]),
+			})], 32)])) : J("", !0)])) : (H(), U("span", MKe, M(e.name), 1)), G("small", null, M(o.value), 1)]),
 			G("span", { onClick: n[7] ||= X(() => {}, ["prevent", "stop"]) }, [K(mP, {
 				label: e.name,
 				items: [{
@@ -82478,7 +82479,7 @@ var IHe = {
 				}],
 				onSelect: d
 			}, null, 8, ["label", "items"])])
-		]), G("ul", MKe, [(H(!0), U(V, null, B(a.value, (t) => (H(), W(TKe, {
+		]), G("ul", NKe, [(H(!0), U(V, null, B(a.value, (t) => (H(), W(EKe, {
 			id: t.id,
 			key: t.id,
 			name: t.name,
@@ -82509,7 +82510,7 @@ var IHe = {
 			"onNote",
 			"onExport",
 			"onRemove"
-		]))), 128))])], 8, EKe));
+		]))), 128))])], 8, DKe));
 	}
 }), D5 = Uint8Array, O5 = Uint16Array, k5 = Int32Array, A5 = new D5([
 	0,
@@ -82606,7 +82607,7 @@ var IHe = {
 	};
 }, P5 = N5(A5, 2), F5 = P5.b, I5 = P5.r;
 F5[28] = 258, I5[258] = 28;
-for (var L5 = N5(j5, 0), NKe = L5.b, R5 = L5.r, z5 = new O5(32768), B5 = 0; B5 < 32768; ++B5) {
+for (var L5 = N5(j5, 0), PKe = L5.b, R5 = L5.r, z5 = new O5(32768), B5 = 0; B5 < 32768; ++B5) {
 	var V5 = (B5 & 43690) >> 1 | (B5 & 21845) << 1;
 	V5 = (V5 & 52428) >> 2 | (V5 & 13107) << 2, V5 = (V5 & 61680) >> 4 | (V5 & 3855) << 4, z5[B5] = ((V5 & 65280) >> 8 | (V5 & 255) << 8) >> 1;
 }
@@ -82626,7 +82627,7 @@ for (var B5 = 144; B5 < 256; ++B5) U5[B5] = 9;
 for (var B5 = 256; B5 < 280; ++B5) U5[B5] = 7;
 for (var B5 = 280; B5 < 288; ++B5) U5[B5] = 8;
 for (var W5 = new D5(32), B5 = 0; B5 < 32; ++B5) W5[B5] = 5;
-var PKe = /*#__PURE__*/ H5(U5, 9, 0), FKe = /*#__PURE__*/ H5(U5, 9, 1), IKe = /*#__PURE__*/ H5(W5, 5, 0), LKe = /*#__PURE__*/ H5(W5, 5, 1), G5 = function(e) {
+var FKe = /*#__PURE__*/ H5(U5, 9, 0), IKe = /*#__PURE__*/ H5(U5, 9, 1), LKe = /*#__PURE__*/ H5(W5, 5, 0), RKe = /*#__PURE__*/ H5(W5, 5, 1), G5 = function(e) {
 	for (var t = e[0], n = 1; n < e.length; ++n) e[n] > t && (t = e[n]);
 	return t;
 }, K5 = function(e, t, n) {
@@ -82639,7 +82640,7 @@ var PKe = /*#__PURE__*/ H5(U5, 9, 0), FKe = /*#__PURE__*/ H5(U5, 9, 1), IKe = /*
 	return (e + 7) / 8 | 0;
 }, Y5 = function(e, t, n) {
 	return (t == null || t < 0) && (t = 0), (n == null || n > e.length) && (n = e.length), new D5(e.subarray(t, n));
-}, RKe = [
+}, zKe = [
 	"unexpected EOF",
 	"invalid block type",
 	"invalid length/literal",
@@ -82655,10 +82656,10 @@ var PKe = /*#__PURE__*/ H5(U5, 9, 0), FKe = /*#__PURE__*/ H5(U5, 9, 1), IKe = /*
 	"stream finishing",
 	"invalid zip data"
 ], X5 = function(e, t, n) {
-	var r = Error(t || RKe[e]);
+	var r = Error(t || zKe[e]);
 	if (r.code = e, Error.captureStackTrace && Error.captureStackTrace(r, X5), !n) throw r;
 	return r;
-}, zKe = function(e, t, n, r) {
+}, BKe = function(e, t, n, r) {
 	var i = e.length, a = r ? r.length : 0;
 	if (!i || t.f && !t.l) return n || new D5(0);
 	var o = !n, s = o || t.i != 2, c = t.i;
@@ -82683,7 +82684,7 @@ var PKe = /*#__PURE__*/ H5(U5, 9, 0), FKe = /*#__PURE__*/ H5(U5, 9, 1), IKe = /*
 				s && l(f + b), n.set(e.subarray(y, x), f), t.b = f += b, t.p = d = x * 8, t.f = u;
 				continue;
 			}
-			if (v == 1) p = FKe, m = LKe, h = 9, g = 5;
+			if (v == 1) p = IKe, m = RKe, h = 9, g = 5;
 			else if (v == 2) {
 				var S = K5(e, d, 31) + 257, C = K5(e, d + 10, 15) + 4, w = S + K5(e, d + 5, 31) + 1;
 				d += 14;
@@ -82726,7 +82727,7 @@ var PKe = /*#__PURE__*/ H5(U5, 9, 0), FKe = /*#__PURE__*/ H5(U5, 9, 1), IKe = /*
 				}
 				var ue = m[q5(e, d) & ae], de = ue >> 4;
 				ue || X5(3), d += ue & 15;
-				var re = NKe[de];
+				var re = PKe[de];
 				if (de > 3) {
 					var le = j5[de];
 					re += q5(e, d) & (1 << le) - 1, d += le;
@@ -82863,7 +82864,7 @@ var PKe = /*#__PURE__*/ H5(U5, 9, 0), FKe = /*#__PURE__*/ H5(U5, 9, 1), IKe = /*
 			var ce = se[w] & 31;
 			Z5(t, u, ie[ce]), u += E[ce], ce > 15 && (Z5(t, u, se[w] >> 5 & 127), u += se[w] >> 12);
 		}
-	} else ee = PKe, te = U5, ne = IKe, re = W5;
+	} else ee = FKe, te = U5, ne = LKe, re = W5;
 	for (var w = 0; w < s; ++w) {
 		var le = r[w];
 		if (le > 255) {
@@ -82874,7 +82875,7 @@ var PKe = /*#__PURE__*/ H5(U5, 9, 0), FKe = /*#__PURE__*/ H5(U5, 9, 1), IKe = /*
 		} else Q5(t, u, ee[le]), u += te[le];
 	}
 	return Q5(t, u, ee[256]), u + te[256];
-}, BKe = /*#__PURE__*/ new k5([
+}, VKe = /*#__PURE__*/ new k5([
 	65540,
 	131080,
 	131088,
@@ -82884,11 +82885,11 @@ var PKe = /*#__PURE__*/ H5(U5, 9, 0), FKe = /*#__PURE__*/ H5(U5, 9, 1), IKe = /*
 	1048832,
 	2114560,
 	2117632
-]), a7 = /*#__PURE__*/ new D5(0), VKe = function(e, t, n, r, i, a) {
+]), a7 = /*#__PURE__*/ new D5(0), HKe = function(e, t, n, r, i, a) {
 	var o = a.z || e.length, s = new D5(r + o + 5 * (1 + Math.ceil(o / 7e3)) + i), c = s.subarray(r, s.length - i), l = a.l, u = (a.r || 0) & 7;
 	if (t) {
 		u && (c[0] = a.r >> 3);
-		for (var d = BKe[t - 1], f = d >> 13, p = d & 8191, m = (1 << n) - 1, h = a.p || new O5(32768), g = a.h || new O5(m + 1), _ = Math.ceil(n / 3), v = 2 * _, y = function(t) {
+		for (var d = VKe[t - 1], f = d >> 13, p = d & 8191, m = (1 << n) - 1, h = a.p || new O5(32768), g = a.h || new O5(m + 1), _ = Math.ceil(n / 3), v = 2 * _, y = function(t) {
 			return (e[t] ^ e[t + 1] << _ ^ e[t + 2] << v) & m;
 		}, b = new k5(25e3), x = new O5(288), S = new O5(32), C = 0, w = 0, T = a.i || 0, E = 0, D = a.w || 0, O = 0; T + 2 < o; ++T) {
 			var k = y(T), A = T & 32767, j = g[k];
@@ -82930,29 +82931,29 @@ var PKe = /*#__PURE__*/ H5(U5, 9, 0), FKe = /*#__PURE__*/ H5(U5, 9, 1), IKe = /*
 		a.i = o;
 	}
 	return Y5(s, 0, r + J5(u) + i);
-}, HKe = /*#__PURE__*/ (function() {
+}, UKe = /*#__PURE__*/ (function() {
 	for (var e = /* @__PURE__ */ new Int32Array(256), t = 0; t < 256; ++t) {
 		for (var n = t, r = 9; --r;) n = (n & 1 && -306674912) ^ n >>> 1;
 		e[t] = n;
 	}
 	return e;
-})(), UKe = function() {
+})(), WKe = function() {
 	var e = -1;
 	return {
 		p: function(t) {
-			for (var n = e, r = 0; r < t.length; ++r) n = HKe[n & 255 ^ t[r]] ^ n >>> 8;
+			for (var n = e, r = 0; r < t.length; ++r) n = UKe[n & 255 ^ t[r]] ^ n >>> 8;
 			e = n;
 		},
 		d: function() {
 			return ~e;
 		}
 	};
-}, WKe = function(e, t, n, r, i) {
+}, GKe = function(e, t, n, r, i) {
 	if (!i && (i = { l: 1 }, t.dictionary)) {
 		var a = t.dictionary.subarray(-32768), o = new D5(a.length + e.length);
 		o.set(a), o.set(e, a.length), e = o, i.w = a.length;
 	}
-	return VKe(e, t.level == null ? 6 : t.level, t.mem == null ? i.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(e.length))) * 1.5) : 20 : 12 + t.mem, n, r, i);
+	return HKe(e, t.level == null ? 6 : t.level, t.mem == null ? i.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(e.length))) * 1.5) : 20 : 12 + t.mem, n, r, i);
 }, o7 = function(e, t) {
 	var n = {};
 	for (var r in e) n[r] = e[r];
@@ -82967,11 +82968,11 @@ var PKe = /*#__PURE__*/ H5(U5, 9, 0), FKe = /*#__PURE__*/ H5(U5, 9, 1), IKe = /*
 }, u7 = function(e, t, n) {
 	for (; n; ++t) e[t] = n, n >>>= 8;
 };
-function GKe(e, t) {
-	return WKe(e, t || {}, 0, 0);
-}
 function KKe(e, t) {
-	return zKe(e, { i: 2 }, t && t.out, t && t.dictionary);
+	return GKe(e, t || {}, 0, 0);
+}
+function qKe(e, t) {
+	return BKe(e, { i: 2 }, t && t.out, t && t.dictionary);
 }
 var d7 = function(e, t, n, r) {
 	for (var i in e) {
@@ -82982,7 +82983,7 @@ var d7 = function(e, t, n, r) {
 try {
 	p7.decode(a7, { stream: !0 });
 } catch {}
-var qKe = function(e) {
+var JKe = function(e) {
 	for (var t = "", n = 0;;) {
 		var r = e[n++], i = (r > 127) + (r > 223) + (r > 239);
 		if (n + i > e.length) return {
@@ -83016,13 +83017,13 @@ function h7(e, t) {
 		return n;
 	}
 	if (p7) return p7.decode(e);
-	var i = qKe(e), a = i.s, n = i.r;
+	var i = JKe(e), a = i.s, n = i.r;
 	return n.length && X5(8), a;
 }
-var JKe = function(e, t) {
+var YKe = function(e, t) {
 	return t + 30 + s7(e, t + 26) + s7(e, t + 28);
-}, YKe = function(e, t, n) {
-	var r = s7(e, t + 28), i = s7(e, t + 30), a = h7(e.subarray(t + 46, t + 46 + r), !(s7(e, t + 8) & 2048)), o = t + 46 + r, s = XKe(e, o, i, n, c7(e, t + 20), c7(e, t + 24), c7(e, t + 42)), c = s[0], l = s[1], u = s[2];
+}, XKe = function(e, t, n) {
+	var r = s7(e, t + 28), i = s7(e, t + 30), a = h7(e.subarray(t + 46, t + 46 + r), !(s7(e, t + 8) & 2048)), o = t + 46 + r, s = ZKe(e, o, i, n, c7(e, t + 20), c7(e, t + 24), c7(e, t + 42)), c = s[0], l = s[1], u = s[2];
 	return [
 		s7(e, t + 10),
 		c,
@@ -83031,7 +83032,7 @@ var JKe = function(e, t) {
 		o + i + s7(e, t + 32),
 		u
 	];
-}, XKe = function(e, t, n, r, i, a, o) {
+}, ZKe = function(e, t, n, r, i, a, o) {
 	var s = i == 4294967295, c = a == 4294967295, l = o == 4294967295, u = t + n, d = s + c + l;
 	if (r && d) {
 		for (; t + 4 < u; t += 4 + s7(e, t + 2)) if (s7(e, t) == 1) return [
@@ -83064,10 +83065,10 @@ var JKe = function(e, t) {
 		u7(e, t, +m), u7(e, t + 2, g), e.set(h, t + 4), t += 4 + g;
 	}
 	return u && (e.set(s, t), t += u), t;
-}, ZKe = function(e, t, n, r, i) {
+}, QKe = function(e, t, n, r, i) {
 	u7(e, t, 101010256), u7(e, t + 8, n), u7(e, t + 10, n), u7(e, t + 12, r), u7(e, t + 16, i);
 };
-function QKe(e, t) {
+function $Ke(e, t) {
 	t ||= {};
 	var n = {}, r = [];
 	d7(e, "", n, t);
@@ -83075,7 +83076,7 @@ function QKe(e, t) {
 	for (var o in n) {
 		var s = n[o], c = s[0], l = s[1], u = l.level == 0 ? 0 : 8, d = m7(o), f = d.length, p = l.comment, m = p && m7(p), h = m && m.length, g = g7(l.extra);
 		f > 65535 && X5(11);
-		var _ = u ? GKe(c, l) : c, v = _.length, y = UKe();
+		var _ = u ? KKe(c, l) : c, v = _.length, y = WKe();
 		y.p(c), r.push(o7(l, {
 			size: c.length,
 			crc: y.d(),
@@ -83093,9 +83094,9 @@ function QKe(e, t) {
 		var w = 30 + d.f.length + g7(d.extra);
 		b.set(d.c, d.o + w), _7(b, i, d, d.f, d.u, d.c.length, d.o, d.m), i += 16 + w + (d.m ? d.m.length : 0);
 	}
-	return ZKe(b, i, r.length, S, x), b;
+	return QKe(b, i, r.length, S, x), b;
 }
-function $Ke(e, t) {
+function eqe(e, t) {
 	for (var n = {}, r = e.length - 22; c7(e, r) != 101010256; --r) (!r || e.length - r > 65558) && X5(13);
 	var i = s7(e, r + 8);
 	if (!i) return {};
@@ -83105,17 +83106,17 @@ function $Ke(e, t) {
 		o = c7(e, s) == 101075792, o && (i = c7(e, s + 32), a = c7(e, s + 48));
 	}
 	for (var c = t && t.filter, l = 0; l < i; ++l) {
-		var u = YKe(e, a, o), d = u[0], f = u[1], p = u[2], m = u[3], h = u[4], g = u[5], _ = JKe(e, g);
+		var u = XKe(e, a, o), d = u[0], f = u[1], p = u[2], m = u[3], h = u[4], g = u[5], _ = YKe(e, g);
 		a = h, (!c || c({
 			name: m,
 			size: f,
 			originalSize: p,
 			compression: d
-		})) && (d ? d == 8 ? n[m] = KKe(e.subarray(_, _ + f), { out: new D5(p) }) : X5(14, "unknown compression type " + d) : n[m] = Y5(e, _, _ + f));
+		})) && (d ? d == 8 ? n[m] = qKe(e.subarray(_, _ + f), { out: new D5(p) }) : X5(14, "unknown compression type " + d) : n[m] = Y5(e, _, _ + f));
 	}
 	return n;
 }
-var eqe = [
+var tqe = [
 	{
 		mime: "image/png",
 		test: (e) => e.length >= 8 && e[0] === 137 && e[1] === 80 && e[2] === 78 && e[3] === 71
@@ -83134,29 +83135,29 @@ var eqe = [
 	}
 ];
 function v7(e) {
-	return eqe.find((t) => t.test(e))?.mime;
+	return tqe.find((t) => t.test(e))?.mime;
 }
-function tqe(e, t) {
+function nqe(e, t) {
 	if (t.length > 10485760) throw new K_("E_BAD_CONTENT", `文件内容损坏：图片「${e}」过大`);
 	let n = v7(t);
 	if (!n) throw new K_("E_BAD_CONTENT", `文件内容损坏：图片「${e}」不合法`);
 	return n;
 }
 // src/core/files/zip.ts
-function nqe(e) {
+function rqe(e) {
 	try {
-		return $Ke(e);
+		return eqe(e);
 	} catch {
 		throw new K_("E_NOT_ZIP", "无法识别：这不是 TRPG 跑团助手的文件");
 	}
 }
-function rqe(e) {
+function iqe(e) {
 	let t = {};
 	for (let n of Object.keys(e).sort()) {
 		let r = e[n];
 		t[n] = typeof r == "string" ? m7(r) : r;
 	}
-	return QKe(t, {
+	return $Ke(t, {
 		level: 6,
 		mtime: new Date(1980, 0, 1, 0, 0, 0)
 	});
@@ -83170,7 +83171,7 @@ function y7(e, t) {
 	}
 }
 // src/core/transfer/saveFile.ts
-var iqe = w_({
+var aqe = w_({
 	format: O_(["trpg-save", "trpg-backup"]),
 	formatVersion: v_().int().positive(),
 	appVersion: m_(),
@@ -83206,8 +83207,8 @@ function S7(e, t, n, r) {
 	}
 	return i;
 }
-function aqe(e) {
-	let t = nqe(e), n = t["trpg-manifest.json"];
+function oqe(e) {
+	let t = rqe(e), n = t["trpg-manifest.json"];
 	if (!n) throw new K_("E_NO_MANIFEST", "无法识别：缺少说明文件，可能不是本扩展导出的文件");
 	let r;
 	try {
@@ -83220,7 +83221,7 @@ function aqe(e) {
 	if (i.format !== "trpg-save" && i.format !== "trpg-backup") throw new K_("E_UNKNOWN_FORMAT", "无法识别：未知的文件类型");
 	if (typeof i.formatVersion != "number" || i.formatVersion > 4) throw new K_("E_NEWER_FORMAT", "这个文件由更新版本的扩展创建，请先更新扩展");
 	if (i.formatVersion < 3) throw new K_("E_OLD_DATA", "这是旧版扩展导出的存档（旧扩展包格式），新版不再读取");
-	let a = iqe.safeParse(r);
+	let a = aqe.safeParse(r);
 	if (!a.success) throw b7(`说明文件的 ${x7(a.error.issues[0])} 不合法`);
 	let o = S7(t, "saves/", "save", ore), s = S7(t, "workspaces/", "workspace", rre), c, l = y7(t, "settings.json");
 	if (l !== void 0) {
@@ -83234,7 +83235,7 @@ function aqe(e) {
 		if (!/^[a-f0-9]{64}$/.test(n)) throw b7(`图片「${n}」的文件名不是哈希`);
 		let r = t[e];
 		if (Oe(r) !== n) throw b7(`图片「${n.slice(0, 12)}」的哈希不一致`);
-		tqe(n, r), u.set(n, r);
+		nqe(n, r), u.set(n, r);
 	}
 	let d = {};
 	for (let e of Object.keys(t).filter((e) => e.startsWith("library/") && !e.endsWith("/"))) d[e.slice(8)] = h7(t[e]);
@@ -83249,7 +83250,7 @@ function aqe(e) {
 	};
 }
 // src/core/transfer/importer.ts
-function oqe(e, t) {
+function sqe(e, t) {
 	return e.saves.map((e) => t(e.ruleId) ? {
 		save: e,
 		selectable: !0
@@ -83259,7 +83260,7 @@ function oqe(e, t) {
 		reason: "规则未安装"
 	});
 }
-function sqe(e, t) {
+function cqe(e, t) {
 	if (!t.has(e)) return e;
 	let n = `${e}（导入）`;
 	if (!t.has(n)) return n;
@@ -83268,7 +83269,7 @@ function sqe(e, t) {
 		if (!t.has(r)) return r;
 	}
 }
-async function cqe(e, t, n) {
+async function lqe(e, t, n) {
 	let { db: r, campaign: i } = e, o = e.uuid ?? a, s = t.saves.filter((t) => e.hasRule(t.ruleId)), c = new Set(n.selectedIds), l = 0, u = t.manifest.dependencies ?? [], d = t.type === "backup" && e.library && Object.keys(t.libraryFiles).length ? await e.library.importFiles(t.libraryFiles) : null, f = (e.checkRefs ? await e.checkRefs(u) : []).filter((e) => !e.ok).map((e) => ({
 		ref: e.ref,
 		reason: e.reason ?? "missing"
@@ -83296,7 +83297,7 @@ async function cqe(e, t, n) {
 					ownerKey: n.owner.ownerKey,
 					ownerLabel: n.owner.ownerLabel,
 					kind: "manual",
-					name: sqe(t.name, a),
+					name: cqe(t.name, a),
 					createdAt: s,
 					updatedAt: s
 				}), l++;
@@ -83336,17 +83337,17 @@ async function cqe(e, t, n) {
 	});
 }
 // src/ui/imports/SavePreview.vue?vue&type=script&setup=true&lang.ts
-var lqe = {
+var uqe = {
 	class: "page-stack",
 	"data-testid": "import-save"
-}, uqe = { class: "trpg-import__ok" }, dqe = {
+}, dqe = { class: "trpg-import__ok" }, fqe = {
 	key: 0,
 	class: "trpg-field"
-}, fqe = { class: "trpg-field__hint" }, pqe = { class: "trpg-list" }, mqe = { class: "trpg-row__title" }, hqe = { class: "trpg-row__meta" }, gqe = { class: "trpg-field__hint" }, _qe = { class: "trpg-confirm__actions" }, vqe = ["disabled"], yqe = /* @__PURE__ */ z({
+}, pqe = { class: "trpg-field__hint" }, mqe = { class: "trpg-list" }, hqe = { class: "trpg-row__title" }, gqe = { class: "trpg-row__meta" }, _qe = { class: "trpg-field__hint" }, vqe = { class: "trpg-confirm__actions" }, yqe = ["disabled"], bqe = /* @__PURE__ */ z({
 	__name: "SavePreview",
 	props: { rec: {} },
 	setup(e) {
-		let t = e, n = Sk(), r = Ck(), i = Xk(), a = aA(), o = Hk(), s = Y(() => oqe(t.rec, (e) => n.svc().rules.has(e))), c = /* @__PURE__ */ N(s.value.filter((e) => e.selectable).map((e) => e.save.id)), l = /* @__PURE__ */ N("merge"), u = /* @__PURE__ */ N(!1), d = Y(() => t.rec.type === "backup"), f = (e) => n.svc().rules.get(e)?.nameShort ?? e, p = Y(() => d.value && l.value === "overwrite" ? s.value.filter((e) => e.selectable).length : c.value.length), m = Y(() => d.value ? `完整备份 · ${t.rec.saves.length} 个存档` : `存档文件 · ${t.rec.saves.length} 个存档`);
+		let t = e, n = Sk(), r = Ck(), i = Xk(), a = aA(), o = Hk(), s = Y(() => sqe(t.rec, (e) => n.svc().rules.has(e))), c = /* @__PURE__ */ N(s.value.filter((e) => e.selectable).map((e) => e.save.id)), l = /* @__PURE__ */ N("merge"), u = /* @__PURE__ */ N(!1), d = Y(() => t.rec.type === "backup"), f = (e) => n.svc().rules.get(e)?.nameShort ?? e, p = Y(() => d.value && l.value === "overwrite" ? s.value.filter((e) => e.selectable).length : c.value.length), m = Y(() => d.value ? `完整备份 · ${t.rec.saves.length} 个存档` : `存档文件 · ${t.rec.saves.length} 个存档`);
 		function h(e, t) {
 			c.value = t ? [...c.value, e] : c.value.filter((t) => t !== e);
 		}
@@ -83361,7 +83362,7 @@ var lqe = {
 			})) {
 				u.value = !0;
 				try {
-					let i = n.svc(), o = await cqe({
+					let i = n.svc(), o = await lqe({
 						db: i.db,
 						campaign: i.campaign,
 						now: i.now,
@@ -83373,7 +83374,7 @@ var lqe = {
 						selectedIds: c.value,
 						mode: d.value ? l.value : void 0
 					});
-					await r.switchOwner(e), await a.refresh(), Lqe(o);
+					await r.switchOwner(e), await a.refresh(), Rqe(o);
 				} catch (e) {
 					console.error("[trpg-assistant] 导入存档失败", e), o.error(`导入失败：${bz(e)}`);
 				} finally {
@@ -83381,9 +83382,9 @@ var lqe = {
 				}
 			}
 		}
-		return (e, t) => (H(), U("div", lqe, [
-			G("p", uqe, "✓ 已识别：" + M(m.value), 1),
-			d.value ? (H(), U("div", dqe, [K(yA, {
+		return (e, t) => (H(), U("div", uqe, [
+			G("p", dqe, "✓ 已识别：" + M(m.value), 1),
+			d.value ? (H(), U("div", fqe, [K(yA, {
 				modelValue: l.value,
 				"onUpdate:modelValue": t[0] ||= (e) => l.value = e,
 				label: "恢复方式",
@@ -83394,8 +83395,8 @@ var lqe = {
 					value: "overwrite",
 					label: "覆盖"
 				}]
-			}, null, 8, ["modelValue"]), G("span", fqe, M(l.value === "merge" ? "只添加尚不存在的存档与当前数据。" : "先写自动存档，再用备份替换全部存档、当前数据与设置。"), 1)])) : J("", !0),
-			G("ul", pqe, [(H(!0), U(V, null, B(s.value, (e) => (H(), U("li", {
+			}, null, 8, ["modelValue"]), G("span", pqe, M(l.value === "merge" ? "只添加尚不存在的存档与当前数据。" : "先写自动存档，再用备份替换全部存档、当前数据与设置。"), 1)])) : J("", !0),
+			G("ul", mqe, [(H(!0), U(V, null, B(s.value, (e) => (H(), U("li", {
 				key: e.save.id,
 				class: "trpg-row"
 			}, [K(JI, {
@@ -83404,16 +83405,16 @@ var lqe = {
 				disabled: !e.selectable || d.value && l.value === "overwrite",
 				"onUpdate:modelValue": (t) => h(e.save.id, t)
 			}, {
-				default: I(() => [G("span", mqe, M(e.save.name), 1)]),
+				default: I(() => [G("span", hqe, M(e.save.name), 1)]),
 				_: 2
 			}, 1032, [
 				"model-value",
 				"label",
 				"disabled",
 				"onUpdate:modelValue"
-			]), G("span", hqe, [q(M(f(e.save.ruleId)) + " · " + M(F(gz)(e.save.updatedAt)), 1), e.reason ? (H(), U(V, { key: 0 }, [q(" · " + M(e.reason) + "（不可选）", 1)], 64)) : J("", !0)])]))), 128))]),
-			G("p", gqe, "导入为「" + M(F(r).owner?.ownerLabel ?? "当前角色卡") + "」的存档；重名时名称后加\"（导入）\"。", 1),
-			G("div", _qe, [G("button", {
+			]), G("span", gqe, [q(M(f(e.save.ruleId)) + " · " + M(F(gz)(e.save.updatedAt)), 1), e.reason ? (H(), U(V, { key: 0 }, [q(" · " + M(e.reason) + "（不可选）", 1)], 64)) : J("", !0)])]))), 128))]),
+			G("p", _qe, "导入为「" + M(F(r).owner?.ownerLabel ?? "当前角色卡") + "」的存档；重名时名称后加\"（导入）\"。", 1),
+			G("div", vqe, [G("button", {
 				class: "trpg-btn",
 				type: "button",
 				onClick: t[1] ||= (e) => F(i).close(!0)
@@ -83422,28 +83423,28 @@ var lqe = {
 				type: "button",
 				disabled: u.value || p.value === 0,
 				onClick: g
-			}, M(d.value && l.value === "overwrite" ? "覆盖并恢复" : `导入 ${p.value} 个`), 11, vqe)])
+			}, M(d.value && l.value === "overwrite" ? "覆盖并恢复" : `导入 ${p.value} 个`), 11, yqe)])
 		]));
 	}
-}), bqe = { class: "page-stack" }, xqe = {
+}), xqe = { class: "page-stack" }, Sqe = {
 	class: "trpg-row__meta",
 	"data-testid": "import-filename"
-}, Sqe = {
+}, Cqe = {
 	key: 0,
 	class: "page-stack",
 	role: "alert"
-}, Cqe = { class: "trpg-field__error" }, wqe = { class: "trpg-confirm__actions" }, Tqe = {
+}, wqe = { class: "trpg-field__error" }, Tqe = { class: "trpg-confirm__actions" }, Eqe = {
 	key: 1,
 	class: "page-intro",
 	role: "status"
-}, Eqe = /* @__PURE__ */ z({
+}, Dqe = /* @__PURE__ */ z({
 	__name: "ImportPage",
 	props: { file: {} },
 	setup(e) {
 		let t = e, n = Xk(), r = /* @__PURE__ */ P(null), i = /* @__PURE__ */ N(""), a = /* @__PURE__ */ N(null);
 		mo(async () => {
 			try {
-				r.value = aqe(new Uint8Array(await t.file.arrayBuffer()));
+				r.value = oqe(new Uint8Array(await t.file.arrayBuffer()));
 			} catch (e) {
 				e instanceof K_ || console.error("[trpg-assistant] 识别文件失败", e), i.value = bz(e);
 			}
@@ -83452,7 +83453,7 @@ var lqe = {
 			let t = e.target, n = t.files?.[0];
 			t.value = "", n && C7(n);
 		}
-		return (e, s) => (H(), U("div", bqe, [G("p", xqe, M(t.file.name), 1), i.value ? (H(), U("div", Sqe, [G("p", Cqe, "⚠ " + M(i.value), 1), G("div", wqe, [
+		return (e, s) => (H(), U("div", xqe, [G("p", Sqe, M(t.file.name), 1), i.value ? (H(), U("div", Cqe, [G("p", wqe, "⚠ " + M(i.value), 1), G("div", Tqe, [
 			G("button", {
 				class: "trpg-btn",
 				type: "button",
@@ -83473,27 +83474,27 @@ var lqe = {
 				"aria-hidden": "true",
 				onChange: o
 			}, null, 544)
-		])])) : r.value ? (H(), W(yqe, {
+		])])) : r.value ? (H(), W(bqe, {
 			key: 2,
 			rec: r.value
-		}, null, 8, ["rec"])) : (H(), U("p", Tqe, "正在识别…"))]));
+		}, null, 8, ["rec"])) : (H(), U("p", Eqe, "正在识别…"))]));
 	}
-}), Dqe = {
+}), Oqe = {
 	class: "page-stack",
 	"data-testid": "import-result"
-}, Oqe = { class: "trpg-import__ok" }, kqe = {
+}, kqe = { class: "trpg-import__ok" }, Aqe = {
 	key: 0,
 	class: "trpg-checks"
-}, Aqe = { class: "trpg-checks" }, jqe = { key: 0 }, Mqe = {
+}, jqe = { class: "trpg-checks" }, Mqe = { key: 0 }, Nqe = {
 	key: 1,
 	"data-testid": "import-missing"
-}, Nqe = { key: 2 }, Pqe = { class: "trpg-field__hint" }, Fqe = { class: "trpg-confirm__actions" }, Iqe = /* @__PURE__ */ z({
+}, Pqe = { key: 2 }, Fqe = { class: "trpg-field__hint" }, Iqe = { class: "trpg-confirm__actions" }, Lqe = /* @__PURE__ */ z({
 	__name: "ImportResultPage",
 	props: { result: {} },
 	setup(e) {
 		let t = Xk();
-		return (n, r) => (H(), U("div", Dqe, [
-			G("p", Oqe, [
+		return (n, r) => (H(), U("div", Oqe, [
+			G("p", kqe, [
 				K(Q, {
 					name: "check-circle",
 					size: 16
@@ -83501,7 +83502,7 @@ var lqe = {
 				q(" 导入 " + M(e.result.imported) + " 个存档", 1),
 				e.result.skipped ? (H(), U(V, { key: 0 }, [q(" · 跳过 " + M(e.result.skipped) + " 个", 1)], 64)) : J("", !0)
 			]),
-			e.result.library ? (H(), U("div", kqe, [G("div", null, [
+			e.result.library ? (H(), U("div", Aqe, [G("div", null, [
 				r[1] ||= G("b", null, "资料库恢复", -1),
 				G("span", null, "自制包 " + M(e.result.library.brews) + " · 范围 " + M(e.result.library.scopes) + " · 房规 " + M(e.result.library.houseRules), 1),
 				(H(!0), U(V, null, B(e.result.library.errors, (e) => (H(), U("span", {
@@ -83512,12 +83513,12 @@ var lqe = {
 					size: 12
 				}), q(M(e), 1)]))), 128))
 			])])) : J("", !0),
-			G("div", Aqe, [e.result.dependenciesUnchecked ? (H(), U("div", jqe, [...r[2] ||= [G("b", null, "依赖未核对", -1), G("span", { class: "trpg-field__hint" }, "这些存档用到的资料有没有装好，这次没有核对；读取时会再检查。", -1)]])) : e.result.missing.length ? (H(), U("div", Mqe, [
+			G("div", jqe, [e.result.dependenciesUnchecked ? (H(), U("div", Mqe, [...r[2] ||= [G("b", null, "依赖未核对", -1), G("span", { class: "trpg-field__hint" }, "这些存档用到的资料有没有装好，这次没有核对；读取时会再检查。", -1)]])) : e.result.missing.length ? (H(), U("div", Nqe, [
 				G("b", null, "缺少 " + M(e.result.missing.length) + " 项资料", 1),
 				(H(!0), U(V, null, B(e.result.missing.slice(0, 8), (e, t) => (H(), U("span", { key: t }, M(e.ref.hash) + "（" + M(e.reason) + "）", 1))), 128)),
 				r[3] ||= G("span", { class: "trpg-field__hint" }, "仍可读取和导出；用到它们的结算会暂停，数据不会丢。", -1)
-			])) : (H(), U("div", Nqe, [r[4] ||= G("b", null, "依赖齐全", -1), G("span", Pqe, "共 " + M(e.result.dependencies) + " 项依赖，都能找到。", 1)]))]),
-			G("div", Fqe, [G("button", {
+			])) : (H(), U("div", Pqe, [r[4] ||= G("b", null, "依赖齐全", -1), G("span", Fqe, "共 " + M(e.result.dependencies) + " 项依赖，都能找到。", 1)]))]),
+			G("div", Iqe, [G("button", {
 				class: "trpg-btn trpg-btn--primary",
 				type: "button",
 				"data-autofocus": "",
@@ -83531,16 +83532,16 @@ function C7(e) {
 	Xk().open({
 		key: "import",
 		title: "导入文件",
-		component: Ir(Eqe),
+		component: Ir(Dqe),
 		props: { file: e },
 		variant: "dialog"
 	});
 }
-function Lqe(e) {
+function Rqe(e) {
 	Xk().open({
 		key: "import-result",
 		title: "导入结果",
-		component: Ir(Iqe),
+		component: Ir(Lqe),
 		props: { result: e },
 		variant: "dialog"
 	});
@@ -83556,14 +83557,14 @@ function w7(e, t = /* @__PURE__ */ new Set()) {
 	return t;
 }
 // src/core/transfer/exporter.ts
-function Rqe(e) {
+function zqe(e) {
 	let t = new Date(e);
 	return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
 }
-function zqe(e) {
+function Bqe(e) {
 	return e.replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "") || "存档";
 }
-function Bqe(e, t) {
+function Vqe(e, t) {
 	let n = /* @__PURE__ */ new Map(), r = (e, t) => {
 		let r = `${e.set}|${e.prop}|${e.hash}`;
 		n.has(r) || n.set(r, {
@@ -83580,7 +83581,7 @@ function Bqe(e, t) {
 	for (let e of t) i(e.data.kernel);
 	return [...n.values()].sort((e, t) => `${e.set}|${e.prop}|${e.hash}`.localeCompare(`${t.set}|${t.prop}|${t.hash}`));
 }
-function Vqe(e) {
+function Hqe(e) {
 	return e.flatMap((e) => {
 		let t = e.snapshot.kernel;
 		return t ? [{
@@ -83599,7 +83600,7 @@ async function T7(e, t) {
 	}
 	return (await e.saves.toArray()).filter((e) => e.deletedAt === void 0);
 }
-async function Hqe(e, t) {
+async function Uqe(e, t) {
 	let n = (await T7(e.db, t)).reduce((e, t) => e + JSON.stringify(t).length, 0), r = 0;
 	if (t.type === "backup" && e.library) {
 		let t = await e.library.exportFiles();
@@ -83611,7 +83612,7 @@ async function Hqe(e, t) {
 		totalBytes: n + r
 	};
 }
-async function Uqe(e, t) {
+async function Wqe(e, t) {
 	let n = await T7(e.db, t), r = {};
 	for (let e of n) r[`saves/${e.id}.json`] = JSON.stringify(e);
 	let i = [];
@@ -83634,22 +83635,22 @@ async function Uqe(e, t) {
 		appVersion: e.appVersion,
 		exportedAt: new Date(e.now()).toISOString(),
 		ruleIds: [...new Set(n.map((e) => e.ruleId))],
-		dependencies: Bqe(n, i),
-		kernelVersions: Vqe(n)
+		dependencies: Vqe(n, i),
+		kernelVersions: Hqe(n)
 	});
-	let o = Rqe(e.now()), s = t.type === "backup" ? `TRPG备份_${o}.trpgsave` : `${zqe(n[0].name)}_${o}.trpgsave`;
+	let o = zqe(e.now()), s = t.type === "backup" ? `TRPG备份_${o}.trpgsave` : `${Bqe(n[0].name)}_${o}.trpgsave`;
 	return {
-		bytes: rqe(r),
+		bytes: iqe(r),
 		filename: s
 	};
 }
 // src/ui/download.ts
-function Wqe(e, t) {
+function Gqe(e, t) {
 	let n = new Blob([e], { type: "application/octet-stream" }), r = URL.createObjectURL(n), i = document.createElement("a");
 	i.href = r, i.download = t, document.body.appendChild(i), i.click(), i.remove(), setTimeout(() => URL.revokeObjectURL(r), 1e4);
 }
 // src/ui/saves/ExportPage.vue?vue&type=script&setup=true&lang.ts
-var Gqe = { class: "page-stack" }, Kqe = { class: "trpg-field" }, qqe = { class: "trpg-field__hint" }, Jqe = { class: "trpg-confirm__actions" }, Yqe = ["disabled"], Xqe = /* @__PURE__ */ z({
+var Kqe = { class: "page-stack" }, qqe = { class: "trpg-field" }, Jqe = { class: "trpg-field__hint" }, Yqe = { class: "trpg-confirm__actions" }, Xqe = ["disabled"], Zqe = /* @__PURE__ */ z({
 	__name: "ExportPage",
 	props: { saveId: {} },
 	setup(e) {
@@ -83664,7 +83665,7 @@ var Gqe = { class: "page-stack" }, Kqe = { class: "trpg-field" }, qqe = { class:
 		}), p = Y(() => vz(l.value?.saveBytes ?? 0)), m = Y(() => new Date(n.svc().now()).toISOString().slice(0, 10)), h = Y(() => s.value === "backup" ? `TRPG备份_${m.value}.trpgsave` : `${c.value.replace(/\s+/g, "_")}_${m.value}.trpgsave`);
 		async function g() {
 			try {
-				s.value === "save" && (c.value = (await n.svc().campaign.getSave(o.value))?.name ?? "存档"), l.value = await Hqe(f(), d.value);
+				s.value === "save" && (c.value = (await n.svc().campaign.getSave(o.value))?.name ?? "存档"), l.value = await Uqe(f(), d.value);
 			} catch (e) {
 				console.error("[trpg-assistant] 估算导出大小失败", e), l.value = null;
 			}
@@ -83673,16 +83674,16 @@ var Gqe = { class: "page-stack" }, Kqe = { class: "trpg-field" }, qqe = { class:
 		async function _() {
 			u.value = !0;
 			try {
-				let { bytes: e, filename: t } = await Uqe(f(), d.value);
-				Wqe(e, t), s.value === "backup" && (await ure(n.svc().db, n.svc().now()), await n.refreshBackup()), a.success(`已导出「${t}」`), i.close(!0);
+				let { bytes: e, filename: t } = await Wqe(f(), d.value);
+				Gqe(e, t), s.value === "backup" && (await ure(n.svc().db, n.svc().now()), await n.refreshBackup()), a.success(`已导出「${t}」`), i.close(!0);
 			} catch (e) {
 				console.error("[trpg-assistant] 导出失败", e), a.error(`导出失败：${bz(e)}`);
 			} finally {
 				u.value = !1;
 			}
 		}
-		return (e, t) => (H(), U("div", Gqe, [
-			G("div", Kqe, [t[2] ||= G("span", { class: "trpg-field__label" }, "范围", -1), K(yA, {
+		return (e, t) => (H(), U("div", Kqe, [
+			G("div", qqe, [t[2] ||= G("span", { class: "trpg-field__label" }, "范围", -1), K(yA, {
 				modelValue: s.value,
 				"onUpdate:modelValue": t[0] ||= (e) => s.value = e,
 				label: "导出范围",
@@ -83694,8 +83695,8 @@ var Gqe = { class: "page-stack" }, Kqe = { class: "trpg-field" }, qqe = { class:
 					label: "全部（完整备份）"
 				}]
 			}, null, 8, ["modelValue", "options"])]),
-			G("p", qqe, "文件名 " + M(h.value) + " · 约 " + M(p.value), 1),
-			G("div", Jqe, [G("button", {
+			G("p", Jqe, "文件名 " + M(h.value) + " · 约 " + M(p.value), 1),
+			G("div", Yqe, [G("button", {
 				class: "trpg-btn",
 				type: "button",
 				onClick: t[1] ||= (e) => F(i).close(!0)
@@ -83704,7 +83705,7 @@ var Gqe = { class: "page-stack" }, Kqe = { class: "trpg-field" }, qqe = { class:
 				type: "button",
 				disabled: u.value || s.value === "save" && !o.value,
 				onClick: _
-			}, M(u.value ? "打包中…" : "导出"), 9, Yqe)])
+			}, M(u.value ? "打包中…" : "导出"), 9, Xqe)])
 		]));
 	}
 });
@@ -83713,7 +83714,7 @@ function E7(e) {
 	Xk().open({
 		key: "export",
 		title: "导出",
-		component: Ir(Xqe),
+		component: Ir(Zqe),
 		props: { saveId: e },
 		variant: "dialog"
 	});
@@ -83722,23 +83723,23 @@ async function D7(e) {
 	C7(e);
 }
 // src/ui/saves/SaveFolds.vue?vue&type=script&setup=true&lang.ts
-var Zqe = {
+var Qqe = {
 	key: 0,
 	class: "trpg-fold",
 	"data-testid": "fold-auto"
-}, Qqe = { class: "trpg-saves" }, $qe = { class: "trpg-saves__main" }, eJe = { class: "trpg-saves__top" }, tJe = { class: "trpg-saves__meta" }, nJe = { class: "trpg-saves__end" }, rJe = ["disabled", "onClick"], iJe = {
+}, $qe = { class: "trpg-saves" }, eJe = { class: "trpg-saves__main" }, tJe = { class: "trpg-saves__top" }, nJe = { class: "trpg-saves__meta" }, rJe = { class: "trpg-saves__end" }, iJe = ["disabled", "onClick"], aJe = {
 	key: 1,
 	class: "trpg-fold",
 	"data-testid": "fold-deleted"
-}, aJe = { class: "trpg-saves" }, oJe = { class: "trpg-saves__main" }, sJe = { class: "trpg-saves__top" }, cJe = { class: "trpg-saves__meta" }, lJe = { class: "trpg-saves__end" }, uJe = ["disabled", "onClick"], dJe = ["disabled", "onClick"], fJe = { class: "trpg-fold__actions" }, pJe = ["disabled"], mJe = {
+}, oJe = { class: "trpg-saves" }, sJe = { class: "trpg-saves__main" }, cJe = { class: "trpg-saves__top" }, lJe = { class: "trpg-saves__meta" }, uJe = { class: "trpg-saves__end" }, dJe = ["disabled", "onClick"], fJe = ["disabled", "onClick"], pJe = { class: "trpg-fold__actions" }, mJe = ["disabled"], hJe = {
 	key: 2,
 	class: "trpg-fold",
 	"data-testid": "fold-others"
-}, hJe = { class: "trpg-saves" }, gJe = { class: "trpg-saves__main" }, _Je = { class: "trpg-saves__top" }, vJe = { class: "trpg-badge" }, yJe = { class: "trpg-saves__meta" }, bJe = { class: "trpg-saves__end" }, xJe = [
+}, gJe = { class: "trpg-saves" }, _Je = { class: "trpg-saves__main" }, vJe = { class: "trpg-saves__top" }, yJe = { class: "trpg-badge" }, bJe = { class: "trpg-saves__meta" }, xJe = { class: "trpg-saves__end" }, SJe = [
 	"disabled",
 	"title",
 	"onClick"
-], O7 = /* @__PURE__ */ z({
+], CJe = /* @__PURE__ */ z({
 	__name: "SaveFolds",
 	props: {
 		autos: {},
@@ -83758,7 +83759,7 @@ var Zqe = {
 	setup(e, { emit: t }) {
 		let n = t;
 		return (t, r) => (H(), U(V, null, [
-			e.autos.length ? (H(), U("details", Zqe, [G("summary", null, [
+			e.autos.length ? (H(), U("details", Qqe, [G("summary", null, [
 				K(Q, {
 					class: "trpg-fold__chev-open",
 					name: "caret-down",
@@ -83771,12 +83772,12 @@ var Zqe = {
 				}),
 				r[1] ||= q("自动存档", -1),
 				G("small", null, M(e.autos.length), 1)
-			]), G("ul", Qqe, [(H(!0), U(V, null, B(e.autos, (t) => (H(), U("li", { key: t.id }, [G("div", $qe, [G("div", eJe, [G("b", null, M(t.autoReason), 1)]), G("div", tJe, [q(M(F(gz)(t.createdAt)) + " · 自动", 1), F(yz)(t) ? (H(), U(V, { key: 0 }, [q(" · " + M(F(yz)(t)), 1)], 64)) : J("", !0)])]), G("div", nJe, [G("button", {
+			]), G("ul", $qe, [(H(!0), U(V, null, B(e.autos, (t) => (H(), U("li", { key: t.id }, [G("div", eJe, [G("div", tJe, [G("b", null, M(t.autoReason), 1)]), G("div", nJe, [q(M(F(gz)(t.createdAt)) + " · 自动", 1), F(yz)(t) ? (H(), U(V, { key: 0 }, [q(" · " + M(F(yz)(t)), 1)], 64)) : J("", !0)])]), G("div", rJe, [G("button", {
 				class: "trpg-btn trpg-btn--small",
 				type: "button",
 				disabled: e.readOnly,
 				onClick: (e) => n("load", t)
-			}, "读取", 8, rJe), K(mP, {
+			}, "读取", 8, iJe), K(mP, {
 				label: `自动存档 ${F(gz)(t.createdAt)}`,
 				items: [{
 					key: "manual",
@@ -83784,7 +83785,7 @@ var Zqe = {
 				}],
 				onSelect: (e) => n("auto-as-manual", t)
 			}, null, 8, ["label", "onSelect"])])]))), 128))])])) : J("", !0),
-			e.deleted.length ? (H(), U("details", iJe, [
+			e.deleted.length ? (H(), U("details", aJe, [
 				G("summary", null, [
 					K(Q, {
 						class: "trpg-fold__chev-open",
@@ -83799,25 +83800,25 @@ var Zqe = {
 					r[2] ||= q("最近删除", -1),
 					G("small", null, M(e.deleted.length), 1)
 				]),
-				G("ul", aJe, [(H(!0), U(V, null, B(e.deleted, (t) => (H(), U("li", { key: t.id }, [G("div", oJe, [G("div", sJe, [G("b", null, M(t.name), 1)]), G("div", cJe, "删除于 " + M(F(gz)(t.deletedAt ?? 0)) + " · " + M(t.ownerLabel), 1)]), G("div", lJe, [G("button", {
+				G("ul", oJe, [(H(!0), U(V, null, B(e.deleted, (t) => (H(), U("li", { key: t.id }, [G("div", sJe, [G("div", cJe, [G("b", null, M(t.name), 1)]), G("div", lJe, "删除于 " + M(F(gz)(t.deletedAt ?? 0)) + " · " + M(t.ownerLabel), 1)]), G("div", uJe, [G("button", {
 					class: "trpg-btn trpg-btn--small trpg-btn--primary",
 					type: "button",
 					disabled: e.readOnly,
 					onClick: (e) => n("restore", t)
-				}, "恢复", 8, uJe), G("button", {
+				}, "恢复", 8, dJe), G("button", {
 					class: "trpg-btn trpg-btn--small trpg-btn--danger",
 					type: "button",
 					disabled: e.readOnly,
 					onClick: (e) => n("purge", t)
-				}, "彻底删除", 8, dJe)])]))), 128))]),
-				G("div", fJe, [G("button", {
+				}, "彻底删除", 8, fJe)])]))), 128))]),
+				G("div", pJe, [G("button", {
 					class: "trpg-btn trpg-btn--small",
 					type: "button",
 					disabled: e.readOnly,
 					onClick: r[0] ||= (e) => n("purge-all")
-				}, "清空最近删除", 8, pJe)])
+				}, "清空最近删除", 8, mJe)])
 			])) : J("", !0),
-			e.others.length ? (H(), U("details", mJe, [G("summary", null, [
+			e.others.length ? (H(), U("details", hJe, [G("summary", null, [
 				K(Q, {
 					class: "trpg-fold__chev-open",
 					name: "caret-down",
@@ -83830,28 +83831,28 @@ var Zqe = {
 				}),
 				r[3] ||= q("其他规则", -1),
 				G("small", null, M(e.others.length), 1)
-			]), G("ul", hJe, [(H(!0), U(V, null, B(e.others, (t) => (H(), U("li", { key: t.id }, [G("div", gJe, [G("div", _Je, [G("b", null, M(t.name), 1), G("span", vJe, M(e.ruleName(t.ruleId)), 1)]), G("div", yJe, M(t.ownerLabel) + " · " + M(F(gz)(t.updatedAt)), 1)]), G("div", bJe, [G("button", {
+			]), G("ul", gJe, [(H(!0), U(V, null, B(e.others, (t) => (H(), U("li", { key: t.id }, [G("div", _Je, [G("div", vJe, [G("b", null, M(t.name), 1), G("span", yJe, M(e.ruleName(t.ruleId)), 1)]), G("div", bJe, M(t.ownerLabel) + " · " + M(F(gz)(t.updatedAt)), 1)]), G("div", xJe, [G("button", {
 				class: "trpg-btn trpg-btn--small",
 				type: "button",
 				disabled: e.readOnly || !e.ruleInstalled(t.ruleId),
 				title: e.ruleInstalled(t.ruleId) ? void 0 : "规则未安装",
 				onClick: (e) => n("load", t)
-			}, M(e.ruleInstalled(t.ruleId) ? "切换规则并读取" : "规则未安装"), 9, xJe)])]))), 128))])])) : J("", !0)
+			}, M(e.ruleInstalled(t.ruleId) ? "切换规则并读取" : "规则未安装"), 9, SJe)])]))), 128))])])) : J("", !0)
 		], 64));
 	}
-}), SJe = ["data-dragging"], CJe = {
+}), wJe = ["data-dragging"], TJe = {
 	key: 0,
 	class: "trpg-drawer__current",
 	"data-testid": "drawer-current"
-}, wJe = { class: "trpg-drawer__title" }, TJe = {
+}, EJe = { class: "trpg-drawer__title" }, DJe = {
 	key: 0,
 	class: "trpg-badge",
 	"data-tone": "warn",
 	style: { "margin-left": "8px" }
-}, EJe = { class: "trpg-drawer__buttons" }, DJe = ["disabled"], OJe = { class: "trpg-drawer__body" }, kJe = { class: "trpg-group" }, AJe = {
+}, OJe = { class: "trpg-drawer__buttons" }, kJe = ["disabled"], AJe = { class: "trpg-drawer__body" }, jJe = { class: "trpg-group" }, MJe = {
 	key: 0,
 	class: "trpg-group trpg-group--first"
-}, jJe = { class: "trpg-drawer__bottom" }, MJe = ["disabled"], NJe = ["disabled"], PJe = /* @__PURE__ */ z({
+}, O7 = { class: "trpg-drawer__bottom" }, NJe = ["disabled"], PJe = ["disabled"], FJe = /* @__PURE__ */ z({
 	__name: "SaveDrawerPage",
 	setup(e) {
 		let t = Sk(), n = Ck(), r = aA(), i = Hk(), a = /* @__PURE__ */ N(null), o = /* @__PURE__ */ N(!1);
@@ -83917,9 +83918,9 @@ var Zqe = {
 			onDragleave: i[13] ||= X((e) => o.value = !1, ["self"]),
 			onDrop: X(b, ["prevent"])
 		}, [
-			F(n).hasCampaign ? (H(), U("section", CJe, [
-				G("div", null, [G("span", wJe, "当前存档：" + M(s.value?.name ?? ""), 1), F(n).dirty ? (H(), U("span", TJe, "● 有未保存到存档的改动")) : J("", !0)]),
-				G("div", EJe, [
+			F(n).hasCampaign ? (H(), U("section", TJe, [
+				G("div", null, [G("span", EJe, "当前存档：" + M(s.value?.name ?? ""), 1), F(n).dirty ? (H(), U("span", DJe, "● 有未保存到存档的改动")) : J("", !0)]),
+				G("div", OJe, [
 					G("button", {
 						class: "trpg-btn trpg-btn--primary",
 						type: "button",
@@ -83929,8 +83930,8 @@ var Zqe = {
 					}, [K(Q, {
 						name: "floppy-disk",
 						size: 16
-					}), q(M(F(n).dirty ? "保存存档" : "已是最新"), 1)], 8, DJe),
-					K(dKe, {
+					}), q(M(F(n).dirty ? "保存存档" : "已是最新"), 1)], 8, kJe),
+					K(fKe, {
 						"default-name": `${s.value?.name ?? "存档"} 分支`,
 						disabled: F(n).readOnly,
 						onCreate: g
@@ -83948,7 +83949,7 @@ var Zqe = {
 					"data-testid": "backup-reminder"
 				}, M(F(t).reminder.text), 3)) : J("", !0)
 			])) : J("", !0),
-			G("div", OJe, [F(n).hasCampaign ? (H(), U(V, { key: 0 }, [
+			G("div", AJe, [F(n).hasCampaign ? (H(), U(V, { key: 0 }, [
 				i[14] ||= G("h3", { class: "trpg-group trpg-group--first" }, "当前战役", -1),
 				c.value?.root ? (H(), W(E5, {
 					key: 0,
@@ -83974,7 +83975,7 @@ var Zqe = {
 					"read-only",
 					"onLoad"
 				])) : J("", !0),
-				p.value.length ? (H(), U(V, { key: 1 }, [G("h3", kJe, "其他战役（" + M(p.value.length) + "）", 1), (H(!0), U(V, null, B(p.value, (e) => (H(), W(E5, {
+				p.value.length ? (H(), U(V, { key: 1 }, [G("h3", jJe, "其他战役（" + M(p.value.length) + "）", 1), (H(!0), U(V, null, B(p.value, (e) => (H(), W(E5, {
 					key: e.root.id,
 					name: e.root.name,
 					"updated-at": e.updatedAt,
@@ -83999,7 +84000,7 @@ var Zqe = {
 					"onRenameCampaign",
 					"onRemove"
 				]))), 128))], 64)) : J("", !0)
-			], 64)) : (H(), U(V, { key: 1 }, [m.value.length ? (H(), U("h3", AJe, "战役（" + M(m.value.length) + "）", 1)) : J("", !0), (H(!0), U(V, null, B(m.value, (e, t) => (H(), W(E5, {
+			], 64)) : (H(), U(V, { key: 1 }, [m.value.length ? (H(), U("h3", MJe, "战役（" + M(m.value.length) + "）", 1)) : J("", !0), (H(!0), U(V, null, B(m.value, (e, t) => (H(), W(E5, {
 				key: e.c.root.id,
 				name: e.c.root.name,
 				"updated-at": e.c.updatedAt,
@@ -84025,7 +84026,7 @@ var Zqe = {
 				"onLoad",
 				"onRenameCampaign",
 				"onRemove"
-			]))), 128))], 64)), K(O7, {
+			]))), 128))], 64)), K(CJe, {
 				autos: F(r).autos,
 				deleted: F(r).deleted,
 				others: F(r).otherRules,
@@ -84044,7 +84045,7 @@ var Zqe = {
 				"read-only",
 				"onLoad"
 			])]),
-			G("footer", jJe, [
+			G("footer", O7, [
 				F(n).hasCampaign ? (H(), U("button", {
 					key: 0,
 					class: "trpg-btn",
@@ -84055,7 +84056,7 @@ var Zqe = {
 				}, [K(Q, {
 					name: "plus",
 					size: 16
-				}), i[15] ||= q("新建战役", -1)], 8, MJe)) : J("", !0),
+				}), i[15] ||= q("新建战役", -1)], 8, NJe)) : J("", !0),
 				G("button", {
 					class: "trpg-btn",
 					type: "button",
@@ -84065,7 +84066,7 @@ var Zqe = {
 				}, [K(Q, {
 					name: "upload-simple",
 					size: 16
-				}), i[16] ||= q("导入存档", -1)], 8, NJe),
+				}), i[16] ||= q("导入存档", -1)], 8, PJe),
 				G("input", {
 					ref_key: "picker",
 					ref: a,
@@ -84077,38 +84078,38 @@ var Zqe = {
 					onChange: x
 				}, null, 544)
 			])
-		], 40, SJe));
+		], 40, wJe));
 	}
-}), FJe = {
+}), IJe = {
 	class: "trpg-drawer",
 	"data-testid": "load-confirm"
-}, IJe = { class: "trpg-drawer__body" }, LJe = {
+}, LJe = { class: "trpg-drawer__body" }, RJe = {
 	key: 0,
 	class: "trpg-loading",
 	role: "status"
-}, RJe = { class: "trpg-checks" }, zJe = { "data-testid": "load-lead" }, BJe = { key: 0 }, VJe = {
+}, zJe = { class: "trpg-checks" }, BJe = { "data-testid": "load-lead" }, VJe = { key: 0 }, HJe = {
 	key: 1,
 	"data-kind": "block",
 	"data-testid": "load-blocked"
-}, HJe = {
+}, UJe = {
 	key: 2,
 	"data-testid": "load-dirty"
-}, UJe = { class: "trpg-field__hint" }, WJe = { key: 3 }, GJe = { key: 4 }, KJe = {
+}, WJe = { class: "trpg-field__hint" }, GJe = { key: 3 }, KJe = { key: 4 }, qJe = {
 	key: 5,
 	"data-testid": "load-download"
-}, qJe = { class: "lib-src" }, JJe = {
+}, JJe = { class: "lib-src" }, YJe = {
 	key: 6,
 	"data-testid": "load-closed"
-}, YJe = { class: "lib-src" }, XJe = {
+}, XJe = { class: "lib-src" }, ZJe = {
 	key: 7,
 	"data-testid": "load-missing"
-}, ZJe = {
+}, QJe = {
 	key: 0,
 	class: "trpg-field__hint"
-}, QJe = {
+}, $Je = {
 	key: 8,
 	"data-testid": "load-changed"
-}, $Je = { class: "trpg-drawer__bottom trpg-drawer__bottom--confirm" }, eYe = ["disabled"], tYe = /* @__PURE__ */ z({
+}, eYe = { class: "trpg-drawer__bottom trpg-drawer__bottom--confirm" }, tYe = ["disabled"], nYe = /* @__PURE__ */ z({
 	__name: "LoadConfirmPage",
 	props: { save: {} },
 	setup(e) {
@@ -84156,11 +84157,11 @@ var Zqe = {
 				}
 			}
 		}
-		return (t, n) => (H(), U("div", FJe, [G("div", IJe, [!c.value && !l.value ? (H(), U("p", LJe, [...n[3] ||= [G("span", {
+		return (t, n) => (H(), U("div", IJe, [G("div", LJe, [!c.value && !l.value ? (H(), U("p", RJe, [...n[3] ||= [G("span", {
 			class: "trpg-spinner",
 			"aria-hidden": "true"
-		}, null, -1), q("正在检查这个存档…", -1)]])) : J("", !0), G("div", RJe, [
-			G("div", zJe, [
+		}, null, -1), q("正在检查这个存档…", -1)]])) : J("", !0), G("div", zJe, [
+			G("div", BJe, [
 				G("b", null, "读取「" + M(e.save.name) + "」", 1),
 				G("span", null, "当前战役会换成这个存档的样子。" + M(f.value ? "读取前不会自动备份当前内容。" : "读取前，当前内容会先自动存一份，随时能找回。"), 1),
 				K(JI, {
@@ -84173,7 +84174,7 @@ var Zqe = {
 				}, 8, ["model-value"]),
 				n[5] ||= G("span", { class: "trpg-field__hint" }, "勾上后会记住，以后读取都不再自动备份；当前未保存的内容读取后无法找回。", -1)
 			]),
-			l.value ? (H(), U("div", BJe, [
+			l.value ? (H(), U("div", VJe, [
 				G("b", null, [K(Q, {
 					name: "warning",
 					size: 16
@@ -84181,7 +84182,7 @@ var Zqe = {
 				G("span", null, M(l.value), 1),
 				n[7] ||= G("span", { class: "trpg-field__hint" }, "仍可尝试读取；读取失败时当前战役不会被改动。", -1)
 			])) : J("", !0),
-			v.value ? (H(), U("div", VJe, [
+			v.value ? (H(), U("div", HJe, [
 				G("b", null, [K(Q, {
 					name: "warning",
 					size: 16
@@ -84189,7 +84190,7 @@ var Zqe = {
 				G("span", null, "这个存档属于「" + M(m(e.save.ruleId)) + "」，这台设备还没有这套规则。", 1),
 				n[9] ||= G("span", { class: "trpg-field__hint" }, "存档原文件保持不动，装好这套规则后再来读取。你仍然可以导出它。", -1)
 			])) : J("", !0),
-			g.value ? (H(), U("div", HJe, [
+			g.value ? (H(), U("div", UJe, [
 				n[11] ||= G("b", null, "当前有未保存的改动", -1),
 				K(JI, {
 					"model-value": d.value,
@@ -84205,11 +84206,11 @@ var Zqe = {
 					default: I(() => [...n[10] ||= [q("不保存，直接读取", -1)]]),
 					_: 1
 				}, 8, ["model-value"]),
-				G("span", UJe, M(f.value ? "没有自动备份：选「不保存」会丢掉当前未保存的改动。" : "无论选哪个，当前内容都会先自动存一份。"), 1)
+				G("span", WJe, M(f.value ? "没有自动备份：选「不保存」会丢掉当前未保存的改动。" : "无论选哪个，当前内容都会先自动存一份。"), 1)
 			])) : J("", !0),
-			h.value && !v.value ? (H(), U("div", WJe, [n[12] ||= G("b", null, "这个存档属于其他规则", -1), G("span", null, "「" + M(e.save.name) + "」使用 " + M(m(e.save.ruleId)) + "。读取后，整个助手会切换为该规则的界面与资料；当前的「" + M(F(r).currentSave?.name ?? "存档") + "」会先写入自动存档。", 1)])) : J("", !0),
-			_.value ? (H(), U("div", GJe, [G("b", null, "这个存档属于其他角色卡「" + M(e.save.ownerLabel) + "」", 1), G("span", null, "读取时会复制成这张卡的新存档「" + M(e.save.name) + "（来自 " + M(e.save.ownerLabel) + "）」，成为一个独立战役。", 1)])) : J("", !0),
-			S.value?.download.length ? (H(), U("div", KJe, [
+			h.value && !v.value ? (H(), U("div", GJe, [n[12] ||= G("b", null, "这个存档属于其他规则", -1), G("span", null, "「" + M(e.save.name) + "」使用 " + M(m(e.save.ruleId)) + "。读取后，整个助手会切换为该规则的界面与资料；当前的「" + M(F(r).currentSave?.name ?? "存档") + "」会先写入自动存档。", 1)])) : J("", !0),
+			_.value ? (H(), U("div", KJe, [G("b", null, "这个存档属于其他角色卡「" + M(e.save.ownerLabel) + "」", 1), G("span", null, "读取时会复制成这张卡的新存档「" + M(e.save.name) + "（来自 " + M(e.save.ownerLabel) + "）」，成为一个独立战役。", 1)])) : J("", !0),
+			S.value?.download.length ? (H(), U("div", qJe, [
 				n[13] ||= G("b", null, "缺少数据包 —— 为防止存档数据损坏，建议下载下面的包", -1),
 				n[14] ||= G("span", { class: "trpg-field__hint" }, "读取后在后台下载，进度见【库】标志；自制包的依赖会按作者程序一起装。", -1),
 				(H(!0), U(V, null, B(S.value.download, (e) => (H(), W(JI, {
@@ -84218,7 +84219,7 @@ var Zqe = {
 					disabled: e.kind === "brew" && !e.sources?.length,
 					"onUpdate:modelValue": (t) => b.value[C(e)] = t
 				}, {
-					default: I(() => [q(M(T(e)), 1), G("span", qJe, "（" + M(e.refs) + " 项用到" + M(e.labels.length ? `：${e.labels.slice(0, 2).join("、")}` : "") + "）", 1)]),
+					default: I(() => [q(M(T(e)), 1), G("span", JJe, "（" + M(e.refs) + " 项用到" + M(e.labels.length ? `：${e.labels.slice(0, 2).join("、")}` : "") + "）", 1)]),
 					_: 2
 				}, 1032, [
 					"model-value",
@@ -84226,7 +84227,7 @@ var Zqe = {
 					"onUpdate:modelValue"
 				]))), 128))
 			])) : J("", !0),
-			S.value?.closed.length ? (H(), U("div", JJe, [
+			S.value?.closed.length ? (H(), U("div", YJe, [
 				n[15] ||= G("b", null, "包在，但本战役关着", -1),
 				n[16] ||= G("span", { class: "trpg-field__hint" }, "勾选后在本战役里开启；不勾就保持关着，存档里的引用照常能看。", -1),
 				(H(!0), U(V, null, B(S.value.closed, (e) => (H(), W(JI, {
@@ -84234,18 +84235,18 @@ var Zqe = {
 					"model-value": !!x.value[e.source],
 					"onUpdate:modelValue": (t) => x.value[e.source] = t
 				}, {
-					default: I(() => [q(M(e.source), 1), G("span", YJe, "（" + M(e.refs) + " 项用到：" + M(e.labels.slice(0, 2).join("、")) + "）", 1)]),
+					default: I(() => [q(M(e.source), 1), G("span", XJe, "（" + M(e.refs) + " 项用到：" + M(e.labels.slice(0, 2).join("、")) + "）", 1)]),
 					_: 2
 				}, 1032, ["model-value", "onUpdate:modelValue"]))), 128))
 			])) : J("", !0),
-			c.value?.missing.length ? (H(), U("div", XJe, [
+			c.value?.missing.length ? (H(), U("div", ZJe, [
 				G("b", null, "缺少 " + M(c.value.missing.length) + " 项资料", 1),
 				(H(!0), U(V, null, B(c.value.missing.slice(0, 8), (e, t) => (H(), U("span", { key: t }, M(e.actorName) + " · " + M(e.ref.label ?? e.ref.hash) + "（" + M(E[e.reason] ?? e.reason) + "）", 1))), 128)),
-				c.value.missing.length > 8 ? (H(), U("span", ZJe, "另有 " + M(c.value.missing.length - 8) + " 项…", 1)) : J("", !0),
+				c.value.missing.length > 8 ? (H(), U("span", QJe, "另有 " + M(c.value.missing.length - 8) + " 项…", 1)) : J("", !0),
 				n[17] ||= G("span", { class: "trpg-field__hint" }, "仍可读取和导出；用到它们的结算会暂停，数据不会丢。", -1)
 			])) : J("", !0),
-			y.value ? (H(), U("div", QJe, [...n[18] ||= [G("span", { class: "trpg-field__hint" }, "有条目的资料版本变了，已使用新版；存档里的改动（数量、等级等）不受影响。", -1)]])) : J("", !0)
-		])]), G("footer", $Je, [G("button", {
+			y.value ? (H(), U("div", $Je, [...n[18] ||= [G("span", { class: "trpg-field__hint" }, "有条目的资料版本变了，已使用新版；存档里的改动（数量、等级等）不受影响。", -1)]])) : J("", !0)
+		])]), G("footer", eYe, [G("button", {
 			class: "trpg-btn",
 			type: "button",
 			onClick: n[2] ||= (e) => F(a).pop()
@@ -84256,7 +84257,7 @@ var Zqe = {
 			"data-autofocus": "",
 			disabled: u.value || v.value || !c.value && !l.value,
 			onClick: O
-		}, M(u.value ? "正在读取…" : "读取"), 9, eYe)])]));
+		}, M(u.value ? "正在读取…" : "读取"), 9, tYe)])]));
 	}
 }), k7 = G_[0], A7 = () => ({
 	step: 1,
@@ -84273,7 +84274,7 @@ var Zqe = {
 	estimating: !1,
 	netTried: !1
 }), j7 = /* @__PURE__ */ Er(A7()), M7 = /* @__PURE__ */ P(null), N7 = /* @__PURE__ */ P(null), P7 = /* @__PURE__ */ P(null);
-function nYe() {
+function rYe() {
 	Object.assign(j7, A7()), M7.value = null, N7.value = null, P7.value = null;
 }
 var F7 = (e) => Object.values(j7.picked).filter((t) => t.kind === e), I7 = 1048576;
@@ -84309,7 +84310,7 @@ function R7(e) {
 		text: "正在计算下载文件大小…"
 	};
 }
-function rYe() {
+function iYe() {
 	let e = [R7("data"), R7("adv")].filter((e) => e.kind !== "none");
 	if (!e.length) return {
 		kind: "none",
@@ -84333,12 +84334,12 @@ function rYe() {
 	};
 }
 // src/ui/wizard/data.ts
-var z7 = 0, B7 = 0, V7 = (e) => `${e.set}:${e.kind}:${e.id ?? `src:${e.source}`}`, iYe = (e) => i(e.set).kind === "official";
-function aYe(e) {
+var z7 = 0, B7 = 0, V7 = (e) => `${e.set}:${e.kind}:${e.id ?? `src:${e.source}`}`, aYe = (e) => i(e.set).kind === "official";
+function oYe(e) {
 	let t = j7.q.trim().toLowerCase();
-	return [...e.books, ...e.adventures].filter((e) => iYe(e) && (j7.filter === "all" || (j7.filter === "none" ? SI(e) === null : SI(e) === j7.filter)) && (!t || `${e.name} ${e.altName ?? ""} ${e.abv}`.toLowerCase().includes(t)));
+	return [...e.books, ...e.adventures].filter((e) => aYe(e) && (j7.filter === "all" || (j7.filter === "none" ? SI(e) === null : SI(e) === j7.filter)) && (!t || `${e.name} ${e.altName ?? ""} ${e.abv}`.toLowerCase().includes(t)));
 }
-var H7 = (e) => e.downloaded || !!j7.picked[V7(e)], U7 = (e) => !e.downloaded && (e.kind === "book" || e.id !== null && !!P7.value?.sets[e.set]?.adventures), oYe = (e) => e.kind === "adventure" && !e.downloaded ? P7.value?.sets[e.set]?.reason ?? null : null;
+var H7 = (e) => e.downloaded || !!j7.picked[V7(e)], U7 = (e) => !e.downloaded && (e.kind === "book" || e.id !== null && !!P7.value?.sets[e.set]?.adventures), sYe = (e) => e.kind === "adventure" && !e.downloaded ? P7.value?.sets[e.set]?.reason ?? null : null;
 function W7(e, t, n) {
 	let r = V7(e);
 	t ? n[r] = {
@@ -84357,12 +84358,12 @@ async function G7(e) {
 	for (let e of t.drop) for (let t of Object.values(n)) t.kind === "adventure" && t.set === e.set && t.id === e.id && delete n[t.key];
 	j7.picked = n;
 }
-async function sYe(e, t, n) {
+async function cYe(e, t, n) {
 	if (!U7(t)) return;
 	let r = { ...j7.picked };
 	W7(t, n, r), j7.picked = r, t.kind !== "adventure" && await G7(e), Y7(e);
 }
-async function cYe(e, t, n) {
+async function lYe(e, t, n) {
 	let r = { ...j7.picked };
 	for (let e of t.filter((e) => !e.downloaded && e.kind !== "adventure")) W7(e, n, r);
 	j7.picked = r, await G7(e);
@@ -84423,7 +84424,7 @@ async function Y7(e) {
 	}
 }
 // src/ui/wizard/StepData.vue?vue&type=script&setup=true&lang.ts
-var lYe = {
+var uYe = {
 	key: 0,
 	class: "trpg-empty",
 	"data-testid": "wizard-blocked",
@@ -84431,27 +84432,27 @@ var lYe = {
 		border: "2px solid var(--danger-line)",
 		"margin-bottom": "12px"
 	}
-}, uYe = { style: { color: "var(--danger-text)" } }, dYe = { class: "trpg-field trpg-field--grow" }, fYe = {
+}, dYe = { style: { color: "var(--danger-text)" } }, fYe = { class: "trpg-field trpg-field--grow" }, pYe = {
 	key: 0,
 	class: "trpg-loading",
 	role: "status",
 	"data-testid": "wizard-loading"
-}, pYe = {
+}, mYe = {
 	key: 1,
 	class: "trpg-hint",
 	"data-testid": "wizard-nobooks"
-}, mYe = { class: "trpg-wizard__filters" }, hYe = {
+}, hYe = { class: "trpg-wizard__filters" }, gYe = {
 	key: 0,
 	class: "trpg-hint",
 	"data-testid": "wizard-filter-empty"
-}, gYe = {
+}, _Ye = {
 	key: 1,
 	class: "trpg-shelf",
 	"data-testid": "wizard-shelf"
-}, _Ye = ["open"], vYe = { class: "trpg-shelf__sum" }, yYe = ["title", "data-kind"], bYe = { class: "trpg-term" }, xYe = {
+}, vYe = ["open"], yYe = { class: "trpg-shelf__sum" }, bYe = ["title", "data-kind"], xYe = { class: "trpg-term" }, SYe = {
 	class: "trpg-wizard__picked",
 	"data-testid": "wizard-picked"
-}, SYe = "当前拉取不到书目，请之后再去库里添加", CYe = /* @__PURE__ */ z({
+}, CYe = "当前拉取不到书目，请之后再去库里添加", wYe = /* @__PURE__ */ z({
 	__name: "StepData",
 	setup(e) {
 		let t = Sk(), n = Y(() => M7.value), r = Y(() => !!n.value && (n.value.catalogUnavailable || !n.value.shelf.some((e) => e.books.length || e.adventures.length))), i = [
@@ -84473,8 +84474,8 @@ var lYe = {
 			}
 		], a = Y(() => (n.value?.shelf ?? []).map((e) => ({
 			g: e,
-			rows: aYe(e)
-		})).filter((e) => e.rows.length)), o = Y(() => rYe()), s = Y(() => F7("book").length + F7("adventure").length);
+			rows: oYe(e)
+		})).filter((e) => e.rows.length)), o = Y(() => iYe()), s = Y(() => F7("book").length + F7("adventure").length);
 		function c(e) {
 			return e.kind === "adventure" ? ["冒险", e.shelf?.level ? `等级 ${e.shelf.level.start}–${e.shelf.level.end}` : ""].filter(Boolean).join(" · ") : [
 				"书",
@@ -84482,10 +84483,10 @@ var lYe = {
 				e.shelf?.published?.slice(0, 4) ?? ""
 			].filter(Boolean).join(" · ");
 		}
-		let l = (e) => e.downloaded ? "已下载，这场战役里默认可用" : U7(e) ? void 0 : oYe(e) ?? void 0, u = (e) => e.filter((e) => !e.downloaded && H7(e)).length, d = (e) => e.filter((e) => !e.downloaded).length;
+		let l = (e) => e.downloaded ? "已下载，这场战役里默认可用" : U7(e) ? void 0 : sYe(e) ?? void 0, u = (e) => e.filter((e) => !e.downloaded && H7(e)).length, d = (e) => e.filter((e) => !e.downloaded).length;
 		return (e, f) => (H(), U(V, null, [
 			f[5] ||= G("h3", { class: "trpg-wizard__title" }, "选择资料", -1),
-			n.value?.blockingError ? (H(), U("div", lYe, [G("b", uYe, [K(Q, {
+			n.value?.blockingError ? (H(), U("div", uYe, [G("b", dYe, [K(Q, {
 				name: "warning",
 				size: 16
 			}), q(" " + M(n.value.blockingError), 1)]), G("button", {
@@ -84497,10 +84498,10 @@ var lYe = {
 				class: "trpg-hint",
 				"data-testid": "wizard-size-hint"
 			}, "勾选的书和冒险会在战役创建完成后，在后台【库】里下载。为了自动化结算，会在下载的同时解析数据，可能需要一定时间。", -1),
-			G("div", dYe, [F(j7).loading && !n.value ? (H(), U("div", fYe, [F(j7).showLoading ? (H(), U(V, { key: 0 }, [f[3] ||= G("span", {
+			G("div", fYe, [F(j7).loading && !n.value ? (H(), U("div", pYe, [F(j7).showLoading ? (H(), U(V, { key: 0 }, [f[3] ||= G("span", {
 				class: "trpg-spinner",
 				"aria-hidden": "true"
-			}, null, -1), f[4] ||= q("正在读取中…", -1)], 64)) : J("", !0)])) : r.value ? (H(), U("p", pYe, M(SYe))) : n.value ? (H(), U(V, { key: 2 }, [G("div", mYe, [K(yA, {
+			}, null, -1), f[4] ||= q("正在读取中…", -1)], 64)) : J("", !0)])) : r.value ? (H(), U("p", mYe, M(CYe))) : n.value ? (H(), U(V, { key: 2 }, [G("div", hYe, [K(yA, {
 				modelValue: F(j7).filter,
 				"onUpdate:modelValue": f[1] ||= (e) => F(j7).filter = e,
 				options: i,
@@ -84512,11 +84513,11 @@ var lYe = {
 				type: "search",
 				placeholder: "搜索书名 / 冒险名",
 				"aria-label": "搜索书名 / 冒险名"
-			}, null, 512), [[Iu, F(j7).q]])]), a.value.length ? (H(), U("div", gYe, [(H(!0), U(V, null, B(a.value, (e, n) => (H(), U("details", {
+			}, null, 512), [[Iu, F(j7).q]])]), a.value.length ? (H(), U("div", _Ye, [(H(!0), U(V, null, B(a.value, (e, n) => (H(), U("details", {
 				key: e.g.group,
 				class: "trpg-shelf__group",
 				open: !!F(j7).q || e.g.group === "core" || n === 0 && !a.value.some((e) => e.g.group === "core")
-			}, [G("summary", vYe, [
+			}, [G("summary", yYe, [
 				K(Q, {
 					class: "trpg-shelf__chev-open",
 					name: "caret-down",
@@ -84533,7 +84534,7 @@ var lYe = {
 					selected: u(e.rows),
 					total: d(e.rows),
 					label: e.g.name,
-					onChange: (n) => F(cYe)(F(t).svc(), e.rows, n)
+					onChange: (n) => F(lYe)(F(t).svc(), e.rows, n)
 				}, null, 8, [
 					"selected",
 					"total",
@@ -84551,9 +84552,9 @@ var lYe = {
 				dl: e.downloaded,
 				disabled: !F(U7)(e),
 				label: e.name,
-				"onUpdate:modelValue": (n) => F(sYe)(F(t).svc(), e, n)
+				"onUpdate:modelValue": (n) => F(cYe)(F(t).svc(), e, n)
 			}, {
-				default: I(() => [G("span", bYe, M(e.name), 1)]),
+				default: I(() => [G("span", xYe, M(e.name), 1)]),
 				_: 2
 			}, 1032, [
 				"model-value",
@@ -84561,30 +84562,30 @@ var lYe = {
 				"disabled",
 				"label",
 				"onUpdate:modelValue"
-			]), G("small", null, M(c(e)), 1)], 8, yYe))), 128))], 8, _Ye))), 128))])) : (H(), U("p", hYe, M(F(j7).q ? "没有符合的。" : "这个标签下没有书。"), 1))], 64)) : J("", !0)]),
-			G("p", xYe, "已选 " + M(s.value) + " 项 · " + M(o.value.text), 1)
+			]), G("small", null, M(c(e)), 1)], 8, bYe))), 128))], 8, vYe))), 128))])) : (H(), U("p", gYe, M(F(j7).q ? "没有符合的。" : "这个标签下没有书。"), 1))], 64)) : J("", !0)]),
+			G("p", SYe, "已选 " + M(s.value) + " 项 · " + M(o.value.text), 1)
 		], 64));
 	}
-}), wYe = {
+}), TYe = {
 	class: "trpg-field",
 	style: { margin: "0" }
-}, TYe = ["aria-invalid"], EYe = {
+}, EYe = ["aria-invalid"], DYe = {
 	key: 0,
 	class: "trpg-field__err",
 	role: "alert"
-}, DYe = {
+}, OYe = {
 	key: 1,
 	class: "trpg-field__hint"
-}, OYe = {
+}, kYe = {
 	class: "trpg-field",
 	style: { margin: "0" }
-}, kYe = ["maxlength"], AYe = {
+}, AYe = ["maxlength"], jYe = {
 	class: "trpg-summary",
 	"data-testid": "wizard-summary"
-}, jYe = {
+}, MYe = {
 	key: 0,
 	class: "trpg-field__hint"
-}, MYe = /* @__PURE__ */ z({
+}, NYe = /* @__PURE__ */ z({
 	__name: "StepName",
 	emits: ["submit"],
 	setup(e, { emit: t }) {
@@ -84604,7 +84605,7 @@ var lYe = {
 				class: "trpg-wizard__title",
 				style: { margin: "0" }
 			}, "给这场战役起个名字", -1),
-			G("div", wYe, [
+			G("div", TYe, [
 				t[4] ||= G("label", {
 					class: "trpg-field__label",
 					for: "trpg-wizard-name"
@@ -84620,10 +84621,10 @@ var lYe = {
 					autocomplete: "off",
 					"data-testid": "wizard-name",
 					onInput: t[1] ||= (e) => F(j7).nameEdited = !0
-				}, null, 40, TYe), [[Iu, F(j7).name]]),
-				u.value ? (H(), U("span", EYe, "⚠ " + M(l.value ? "请输入战役名称" : `名称最多 ${F(40)} 个字`), 1)) : (H(), U("span", DYe, "1–" + M(F(40)) + " 字，之后可以在存档里改名", 1))
+				}, null, 40, EYe), [[Iu, F(j7).name]]),
+				u.value ? (H(), U("span", DYe, "⚠ " + M(l.value ? "请输入战役名称" : `名称最多 ${F(40)} 个字`), 1)) : (H(), U("span", OYe, "1–" + M(F(40)) + " 字，之后可以在存档里改名", 1))
 			]),
-			G("div", OYe, [t[5] ||= G("label", {
+			G("div", kYe, [t[5] ||= G("label", {
 				class: "trpg-field__label",
 				for: "trpg-wizard-note"
 			}, "备注（可空）", -1), L(G("textarea", {
@@ -84634,33 +84635,33 @@ var lYe = {
 				style: { "min-height": "56px" },
 				maxlength: F(200),
 				placeholder: "比如：周五晚的跑团"
-			}, null, 8, kYe), [[Iu, F(j7).note]])]),
-			G("div", AYe, [
+			}, null, 8, AYe), [[Iu, F(j7).note]])]),
+			G("div", jYe, [
 				G("b", null, "将建立战役：" + M(F(j7).name.trim() || "（未命名）"), 1),
 				G("span", null, M(p.value), 1),
 				G("span", null, "资料：" + M(m.value ? `选中 ${m.value} 本（${d.value.text}）` : "这次不下载新的书") + " · 冒险：" + M(h.value ? `选中 ${h.value} 本（${f.value.text}）` : "未选择"), 1),
-				g.value ? (H(), U("span", jYe, "当前战役「" + M(g.value) + "」会先自动存档。", 1)) : J("", !0)
+				g.value ? (H(), U("span", MYe, "当前战役「" + M(g.value) + "」会先自动存档。", 1)) : J("", !0)
 			])
 		], 32));
 	}
-}), NYe = { class: "page-stack" }, PYe = {
+}), PYe = { class: "page-stack" }, FYe = {
 	class: "trpg-rulecards",
 	role: "radiogroup",
 	"aria-label": "规则"
-}, FYe = [
+}, IYe = [
 	"aria-checked",
 	"aria-disabled",
 	"tabindex",
 	"data-status",
 	"onClick",
 	"onKeydown"
-], IYe = {
+], LYe = {
 	class: "trpg-rulecard__mark",
 	"aria-hidden": "true"
-}, LYe = { class: "trpg-rulecard__body" }, RYe = { class: "trpg-term" }, zYe = { class: "trpg-field__hint" }, BYe = {
+}, RYe = { class: "trpg-rulecard__body" }, zYe = { class: "trpg-term" }, BYe = { class: "trpg-field__hint" }, VYe = {
 	key: 0,
 	class: "trpg-badge"
-}, VYe = /* @__PURE__ */ z({
+}, HYe = /* @__PURE__ */ z({
 	__name: "StepRule",
 	setup(e) {
 		let t = Sk(), n = Y(() => ek(t.svc().rules));
@@ -84669,7 +84670,7 @@ var lYe = {
 			let n = e.versions.find((e) => e.status === "installed");
 			n && J7(t.svc(), n.id, n.versionLabel);
 		}
-		return (e, t) => (H(), U("div", NYe, [t[0] ||= G("h3", { class: "trpg-wizard__title" }, "选择这场战役用的规则", -1), G("div", PYe, [(H(!0), U(V, null, B(n.value, (e) => (H(), U("div", {
+		return (e, t) => (H(), U("div", PYe, [t[0] ||= G("h3", { class: "trpg-wizard__title" }, "选择这场战役用的规则", -1), G("div", FYe, [(H(!0), U(V, null, B(n.value, (e) => (H(), U("div", {
 			key: e.family,
 			class: "trpg-rulecard",
 			role: "radio",
@@ -84680,37 +84681,37 @@ var lYe = {
 			"data-testid": "rule-card",
 			onClick: (t) => r(e),
 			onKeydown: [Qu(X((t) => r(e), ["prevent"]), ["enter"]), Qu(X((t) => r(e), ["prevent"]), ["space"])]
-		}, [G("span", IYe, [K(Q, {
+		}, [G("span", LYe, [K(Q, {
 			name: F(j7).family === e.family ? "check-circle" : "info",
 			size: 20
-		}, null, 8, ["name"])]), G("span", LYe, [
-			G("span", RYe, M(e.name), 1),
-			G("span", zYe, "版本：" + M(e.versions.map((e) => e.versionLabel).join(" / ")) + "，下一步选", 1),
-			e.ready ? J("", !0) : (H(), U("span", BYe, "即将推出"))
-		])], 40, FYe))), 128))])]));
+		}, null, 8, ["name"])]), G("span", RYe, [
+			G("span", zYe, M(e.name), 1),
+			G("span", BYe, "版本：" + M(e.versions.map((e) => e.versionLabel).join(" / ")) + "，下一步选", 1),
+			e.ready ? J("", !0) : (H(), U("span", VYe, "即将推出"))
+		])], 40, IYe))), 128))])]));
 	}
-}), HYe = { class: "page-stack" }, UYe = {
+}), UYe = { class: "page-stack" }, WYe = {
 	class: "trpg-rulecards",
 	role: "radiogroup",
 	"aria-label": "规则版本"
-}, WYe = [
+}, GYe = [
 	"aria-checked",
 	"aria-disabled",
 	"tabindex",
 	"data-status",
 	"onClick",
 	"onKeydown"
-], GYe = {
+], KYe = {
 	class: "trpg-rulecard__mark",
 	"aria-hidden": "true"
-}, KYe = { class: "trpg-rulecard__body" }, qYe = { class: "trpg-term" }, JYe = { class: "trpg-field__hint" }, YYe = { class: "trpg-field__hint" }, XYe = /* @__PURE__ */ z({
+}, qYe = { class: "trpg-rulecard__body" }, JYe = { class: "trpg-term" }, YYe = { class: "trpg-field__hint" }, XYe = { class: "trpg-field__hint" }, ZYe = /* @__PURE__ */ z({
 	__name: "StepVersion",
 	setup(e) {
 		let t = Sk(), n = Y(() => ek(t.svc().rules).find((e) => e.family === j7.family)?.versions ?? []);
 		function r(e) {
 			e.status === "installed" && J7(t.svc(), e.id, e.versionLabel);
 		}
-		return (e, t) => (H(), U("div", HYe, [t[1] ||= G("h3", { class: "trpg-wizard__title" }, "选择规则版本", -1), G("div", UYe, [(H(!0), U(V, null, B(n.value, (e) => (H(), U("div", {
+		return (e, t) => (H(), U("div", UYe, [t[1] ||= G("h3", { class: "trpg-wizard__title" }, "选择规则版本", -1), G("div", WYe, [(H(!0), U(V, null, B(n.value, (e) => (H(), U("div", {
 			key: e.id,
 			class: "trpg-rulecard",
 			role: "radio",
@@ -84721,29 +84722,29 @@ var lYe = {
 			"data-testid": "version-card",
 			onClick: (t) => r(e),
 			onKeydown: [Qu(X((t) => r(e), ["prevent"]), ["enter"]), Qu(X((t) => r(e), ["prevent"]), ["space"])]
-		}, [G("span", GYe, [K(Q, {
+		}, [G("span", KYe, [K(Q, {
 			name: F(j7).ruleId === e.id ? "check-circle" : "info",
 			size: 20
-		}, null, 8, ["name"])]), G("span", KYe, [
-			G("span", qYe, M(e.name), 1),
-			G("span", JYe, M(e.description), 1),
-			e.status === "installed" ? J("", !0) : (H(), U(V, { key: 0 }, [t[0] ||= G("span", { class: "trpg-badge" }, "结算规则还没接入", -1), G("span", YYe, "暂时不能用它建战役；这一版的资料可以在下一步切到「" + M(e.versionLabel) + "」勾选下载。", 1)], 64))
-		])], 40, WYe))), 128))])]));
+		}, null, 8, ["name"])]), G("span", qYe, [
+			G("span", JYe, M(e.name), 1),
+			G("span", YYe, M(e.description), 1),
+			e.status === "installed" ? J("", !0) : (H(), U(V, { key: 0 }, [t[0] ||= G("span", { class: "trpg-badge" }, "结算规则还没接入", -1), G("span", XYe, "暂时不能用它建战役；这一版的资料可以在下一步切到「" + M(e.versionLabel) + "」勾选下载。", 1)], 64))
+		])], 40, GYe))), 128))])]));
 	}
-}), ZYe = {
+}), QYe = {
 	class: "trpg-wizard",
 	"data-testid": "wizard"
-}, QYe = {
+}, $Ye = {
 	class: "trpg-steps",
 	"aria-label": "步骤"
-}, $Ye = ["data-state"], eXe = [
+}, eXe = ["data-state"], tXe = [
 	"aria-current",
 	"disabled",
 	"onClick"
-], tXe = { class: "trpg-steps__n" }, nXe = {
+], nXe = { class: "trpg-steps__n" }, rXe = {
 	class: "trpg-steps__compact",
 	"aria-hidden": "true"
-}, rXe = { class: "trpg-wizard__body" }, iXe = { class: "trpg-wizard__foot" }, aXe = ["disabled"], oXe = ["disabled"], sXe = /* @__PURE__ */ z({
+}, iXe = { class: "trpg-wizard__body" }, aXe = { class: "trpg-wizard__foot" }, oXe = ["disabled"], sXe = ["disabled"], cXe = /* @__PURE__ */ z({
 	__name: "WizardPage",
 	setup(e) {
 		let t = Sk(), n = Ck(), r = Jk(), a = Xk(), o = Hk(), s = Yk(), c = /* @__PURE__ */ N(!1), l = [
@@ -84809,8 +84810,8 @@ var lYe = {
 				}
 			}
 		}
-		return (e, t) => (H(), U("div", ZYe, [
-			G("ol", QYe, [(H(), U(V, null, B(l, (e) => G("li", {
+		return (e, t) => (H(), U("div", QYe, [
+			G("ol", $Ye, [(H(), U(V, null, B(l, (e) => G("li", {
 				key: e.n,
 				"data-state": e.n === F(j7).step ? "current" : e.n < F(j7).step ? "done" : "todo"
 			}, [G("button", {
@@ -84818,29 +84819,29 @@ var lYe = {
 				"aria-current": e.n === F(j7).step ? "step" : void 0,
 				disabled: e.n >= F(j7).step,
 				onClick: (t) => h(e.n)
-			}, [G("span", tXe, [e.n < F(j7).step ? (H(), W(Q, {
+			}, [G("span", nXe, [e.n < F(j7).step ? (H(), W(Q, {
 				key: 0,
 				name: "check",
 				size: 12
-			})) : (H(), U(V, { key: 1 }, [q(M(e.n), 1)], 64))]), G("span", null, M(e.label), 1)], 8, eXe)], 8, $Ye)), 64))]),
-			G("p", nXe, M(F(j7).step) + "/" + M(l.length) + " · " + M(m.value), 1),
-			G("div", rXe, [F(j7).step === 1 ? (H(), W(VYe, { key: 0 })) : F(j7).step === 2 ? (H(), W(XYe, { key: 1 })) : F(j7).step === 3 ? (H(), W(CYe, { key: 2 })) : (H(), W(MYe, {
+			})) : (H(), U(V, { key: 1 }, [q(M(e.n), 1)], 64))]), G("span", null, M(e.label), 1)], 8, tXe)], 8, eXe)), 64))]),
+			G("p", rXe, M(F(j7).step) + "/" + M(l.length) + " · " + M(m.value), 1),
+			G("div", iXe, [F(j7).step === 1 ? (H(), W(HYe, { key: 0 })) : F(j7).step === 2 ? (H(), W(ZYe, { key: 1 })) : F(j7).step === 3 ? (H(), W(wYe, { key: 2 })) : (H(), W(NYe, {
 				key: 3,
 				onSubmit: v
 			}))]),
-			G("footer", iXe, [F(j7).step > 1 ? (H(), U("button", {
+			G("footer", aXe, [F(j7).step > 1 ? (H(), U("button", {
 				key: 0,
 				class: "trpg-btn",
 				type: "button",
 				disabled: c.value,
 				onClick: _
-			}, "上一步", 8, aXe)) : J("", !0), G("button", {
+			}, "上一步", 8, oXe)) : J("", !0), G("button", {
 				class: "trpg-btn trpg-btn--primary",
 				type: "button",
 				disabled: !p.value,
 				"data-testid": "wizard-next",
 				onClick: g
-			}, M(F(j7).step === 4 ? c.value ? "正在准备…" : "开始冒险" : "下一步"), 9, oXe)])
+			}, M(F(j7).step === 4 ? c.value ? "正在准备…" : "开始冒险" : "下一步"), 9, sXe)])
 		]));
 	}
 });
@@ -84849,15 +84850,15 @@ function X7() {
 	Xk().openApp({
 		key: "saves",
 		title: "存档",
-		component: Ir(PJe),
+		component: Ir(FJe),
 		variant: "drawer"
 	});
 }
 function Z7() {
-	nYe(), Xk().openApp({
+	rYe(), Xk().openApp({
 		key: "wizard",
 		title: "开始新冒险",
-		component: Ir(sXe),
+		component: Ir(cXe),
 		variant: "dialog"
 	});
 }
@@ -84874,22 +84875,22 @@ function $7(e) {
 	Ck().readOnly || Xk().push({
 		key: `load:${e.id}`,
 		title: `读取「${e.name}」`,
-		component: Ir(tYe),
+		component: Ir(nYe),
 		props: { save: e }
 	});
 }
 // src/ui/home/HomeCampaign.vue?vue&type=script&setup=true&lang.ts
-var cXe = { class: "page-stack" }, lXe = {
+var lXe = { class: "page-stack" }, uXe = {
 	class: "trpg-banner",
 	"aria-label": "当前战役"
-}, uXe = {
+}, dXe = {
 	class: "trpg-banner__title",
 	"data-testid": "banner-title"
-}, dXe = { class: "trpg-banner__line" }, fXe = ["data-dirty"], pXe = { class: "trpg-banner__foot" }, mXe = ["disabled"], hXe = { class: "trpg-empty" }, gXe = /* @__PURE__ */ z({
+}, fXe = { class: "trpg-banner__line" }, pXe = ["data-dirty"], mXe = { class: "trpg-banner__foot" }, hXe = ["disabled"], gXe = { class: "trpg-empty" }, _Xe = /* @__PURE__ */ z({
 	__name: "HomeCampaign",
 	setup(e) {
 		let t = Sk(), n = Ck(), r = aA(), i = Yk(), a = Y(() => n.workspace ? t.svc().rules.get(n.workspace.ruleId) : void 0), o = Y(() => r.view?.name ?? n.currentSave?.name ?? "战役"), s = Y(() => n.currentSave?.name ?? "存档"), c = Y(() => n.dirty ? "● 有未保存到存档的改动" : n.currentSave ? `存档已保存 ${_z(n.currentSave.updatedAt)}` : "");
-		return (e, t) => (H(), U("div", cXe, [G("section", lXe, [
+		return (e, t) => (H(), U("div", lXe, [G("section", uXe, [
 			K(T5),
 			G("button", {
 				class: "trpg-banner__main",
@@ -84897,16 +84898,16 @@ var cXe = { class: "page-stack" }, lXe = {
 				"data-testid": "banner",
 				"aria-label": "打开存档",
 				onClick: t[0] ||= (...e) => F(X7) && F(X7)(...e)
-			}, [G("span", uXe, M(o.value), 1), G("span", dXe, [
+			}, [G("span", dXe, M(o.value), 1), G("span", fXe, [
 				G("span", null, M(s.value), 1),
 				G("span", null, M(a.value?.name), 1),
 				G("span", {
 					class: "trpg-banner__state",
 					"data-testid": "banner-state",
 					"data-dirty": F(n).dirty
-				}, M(c.value), 9, fXe)
+				}, M(c.value), 9, pXe)
 			])]),
-			G("div", pXe, [G("button", {
+			G("div", mXe, [G("button", {
 				class: "trpg-banner__new",
 				type: "button",
 				"data-testid": "banner-new",
@@ -84915,7 +84916,7 @@ var cXe = { class: "page-stack" }, lXe = {
 			}, [K(Q, {
 				name: "plus",
 				size: 14
-			}), t[4] ||= q("创建新战役", -1)], 8, mXe), G("button", {
+			}), t[4] ||= q("创建新战役", -1)], 8, hXe), G("button", {
 				class: "trpg-banner__go",
 				type: "button",
 				tabindex: "-1",
@@ -84925,7 +84926,7 @@ var cXe = { class: "page-stack" }, lXe = {
 				name: "caret-right",
 				size: 14
 			})])])
-		]), G("div", null, [t[8] ||= G("h2", { class: "trpg-group trpg-group--first" }, "最近记录", -1), G("div", hXe, [t[7] ||= G("span", null, "还没有记录。点击右下角的骰子圆球，随时可以掷骰。", -1), G("button", {
+		]), G("div", null, [t[8] ||= G("h2", { class: "trpg-group trpg-group--first" }, "最近记录", -1), G("div", gXe, [t[7] ||= G("span", null, "还没有记录。点击右下角的骰子圆球，随时可以掷骰。", -1), G("button", {
 			class: "trpg-link trpg-link--hl",
 			type: "button",
 			"data-testid": "dice-hint",
@@ -84935,27 +84936,27 @@ var cXe = { class: "page-stack" }, lXe = {
 			size: 16
 		}), t[6] ||= q("掷一次骰子试试", -1)])])])]));
 	}
-}), _Xe = { class: "page-stack" }, vXe = ["disabled"], yXe = { class: "trpg-hero__sub" }, bXe = {
+}), vXe = { class: "page-stack" }, yXe = ["disabled"], bXe = { class: "trpg-hero__sub" }, xXe = {
 	class: "trpg-hero__go",
 	"aria-hidden": "true"
-}, xXe = {
+}, SXe = {
 	key: 0,
 	class: "trpg-field__hint",
 	"data-testid": "readonly-note"
-}, SXe = {
+}, CXe = {
 	class: "trpg-linkcard__icon",
 	"aria-hidden": "true"
-}, CXe = { class: "trpg-linkcard__go" }, wXe = {
+}, wXe = { class: "trpg-linkcard__go" }, TXe = {
 	key: 1,
 	class: "trpg-hero trpg-hero--idle",
 	"data-testid": "no-chat"
-}, TXe = /* @__PURE__ */ z({
+}, EXe = /* @__PURE__ */ z({
 	__name: "HomeEmpty",
 	setup(e) {
 		let t = Ck(), n = Sk(), r = aA(), i = /* @__PURE__ */ N(0);
 		return mo(async () => {
 			i.value = await r.count(), await n.refreshBackup();
-		}), (e, n) => (H(), U("div", _Xe, [F(t).owner ? (H(), U(V, { key: 0 }, [
+		}), (e, n) => (H(), U("div", vXe, [F(t).owner ? (H(), U(V, { key: 0 }, [
 			G("button", {
 				class: Gt(["trpg-hero", { "trpg-hero--off": F(t).readOnly }]),
 				type: "button",
@@ -84965,13 +84966,13 @@ var cXe = { class: "page-stack" }, lXe = {
 			}, [
 				K(T5),
 				n[3] ||= G("span", { class: "trpg-hero__title" }, "开始一场新的冒险", -1),
-				G("span", yXe, "为「" + M(F(t).owner.ownerLabel) + "」建立一个战役：选规则、资料与冒险，再起个名字。", 1),
-				G("span", bXe, [n[2] ||= q("开始新冒险", -1), K(Q, {
+				G("span", bXe, "为「" + M(F(t).owner.ownerLabel) + "」建立一个战役：选规则、资料与冒险，再起个名字。", 1),
+				G("span", xXe, [n[2] ||= q("开始新冒险", -1), K(Q, {
 					name: "caret-right",
 					size: 14
 				})])
-			], 10, vXe),
-			F(t).readOnly ? (H(), U("p", xXe, "另一个窗口正在使用这份数据，这里只能查看。")) : J("", !0),
+			], 10, yXe),
+			F(t).readOnly ? (H(), U("p", SXe, "另一个窗口正在使用这份数据，这里只能查看。")) : J("", !0),
 			i.value > 0 ? (H(), U("button", {
 				key: 1,
 				class: "trpg-linkcard",
@@ -84979,42 +84980,42 @@ var cXe = { class: "page-stack" }, lXe = {
 				"data-testid": "load-existing",
 				onClick: n[1] ||= (...e) => F(X7) && F(X7)(...e)
 			}, [
-				G("span", SXe, [K(Q, {
+				G("span", CXe, [K(Q, {
 					name: "arrow-counter-clockwise",
 					size: 20
 				})]),
 				n[4] ||= G("span", { class: "trpg-linkcard__text" }, [G("b", null, "读取已有存档"), G("small", null, "接着玩以前的战役")], -1),
-				G("span", CXe, [q(M(i.value) + " 个存档", 1), K(Q, {
+				G("span", wXe, [q(M(i.value) + " 个存档", 1), K(Q, {
 					name: "caret-right",
 					size: 14
 				})])
 			])) : J("", !0)
-		], 64)) : (H(), U("div", wXe, [...n[5] ||= [G("span", { class: "trpg-hero__title" }, "请先在酒馆中打开一个聊天", -1), G("span", { class: "trpg-hero__sub" }, "打开任意聊天后，这里会出现「开始一场新的冒险」。", -1)]]))]));
+		], 64)) : (H(), U("div", TXe, [...n[5] ||= [G("span", { class: "trpg-hero__title" }, "请先在酒馆中打开一个聊天", -1), G("span", { class: "trpg-hero__sub" }, "打开任意聊天后，这里会出现「开始一场新的冒险」。", -1)]]))]));
 	}
-}), EXe = {
+}), DXe = {
 	key: 0,
 	class: "trpg-field__error",
 	role: "alert"
-}, DXe = {
+}, OXe = {
 	key: 1,
 	class: "page-stack",
 	"aria-busy": "true"
-}, OXe = /* @__PURE__ */ z({
+}, kXe = /* @__PURE__ */ z({
 	__name: "HomeView",
 	setup(e) {
 		let t = Sk(), n = Ck();
-		return (e, r) => F(t).bootError ? (H(), U("p", EXe, "无法打开本机存储：" + M(F(t).bootError), 1)) : !F(t).booted || !F(n).ready ? (H(), U("div", DXe, [...r[0] ||= [G("div", {
+		return (e, r) => F(t).bootError ? (H(), U("p", DXe, "无法打开本机存储：" + M(F(t).bootError), 1)) : !F(t).booted || !F(n).ready ? (H(), U("div", OXe, [...r[0] ||= [G("div", {
 			class: "trpg-skeleton",
 			style: { height: "140px" }
 		}, null, -1), G("div", {
 			class: "trpg-skeleton",
 			style: { width: "40%" }
-		}, null, -1)]])) : F(n).hasCampaign ? (H(), W(gXe, { key: 3 })) : (H(), W(TXe, { key: 2 }));
+		}, null, -1)]])) : F(n).hasCampaign ? (H(), W(_Xe, { key: 3 })) : (H(), W(EXe, { key: 2 }));
 	}
-}), kXe = {
+}), AXe = {
 	class: "trpg-settings",
 	"data-testid": "backup-settings"
-}, AXe = ["data-testid"], jXe = { class: "trpg-field__hint" }, MXe = /* @__PURE__ */ z({
+}, jXe = ["data-testid"], MXe = { class: "trpg-field__hint" }, NXe = /* @__PURE__ */ z({
 	__name: "BackupSettings",
 	setup(e) {
 		let t = Sk(), n = Hk(), r = Y(() => t.settings ?? B_.parse({})), i = B_.parse({}), a = [
@@ -85063,7 +85064,7 @@ var cXe = { class: "page-stack" }, lXe = {
 		function l(e, t) {
 			o(e.key, t ? i[e.key] : 0);
 		}
-		return (e, t) => (H(), U("div", kXe, [(H(), U(V, null, B(a, (e) => G("div", {
+		return (e, t) => (H(), U("div", AXe, [(H(), U(V, null, B(a, (e) => G("div", {
 			key: e.key,
 			class: "trpg-settings__row",
 			"data-testid": `setting-${e.key}`
@@ -85095,51 +85096,51 @@ var cXe = { class: "page-stack" }, lXe = {
 				"label",
 				"onUpdate:modelValue"
 			])) : J("", !0)], 2),
-			G("span", jXe, M(e.hint), 1)
-		], 8, AXe)), 64))]));
+			G("span", MXe, M(e.hint), 1)
+		], 8, jXe)), 64))]));
 	}
-}), NXe = { "data-testid": "lib-settings" }, PXe = {
+}), PXe = { "data-testid": "lib-settings" }, FXe = {
 	class: "lib-top",
 	style: {
 		"padding-left": "0",
 		"padding-right": "0"
 	}
-}, FXe = {
+}, IXe = {
 	key: 0,
 	class: "trpg-settings",
 	"data-testid": "lib-prefs"
-}, IXe = { class: "trpg-settings__row" }, LXe = { class: "trpg-settings__row" }, RXe = { class: "trpg-settings__row" }, zXe = { class: "trpg-settings__row" }, BXe = { class: "trpg-settings__row" }, VXe = {
+}, LXe = { class: "trpg-settings__row" }, RXe = { class: "trpg-settings__row" }, zXe = { class: "trpg-settings__row" }, BXe = { class: "trpg-settings__row" }, VXe = { class: "trpg-settings__row" }, HXe = {
 	key: 1,
 	class: "lib-pad",
 	"data-testid": "lib-edits"
-}, HXe = {
+}, UXe = {
 	key: 2,
 	class: "lib-pad",
 	"data-testid": "lib-logs"
-}, UXe = {
+}, WXe = {
 	key: 0,
 	class: "lib-skel",
 	"aria-busy": "true"
-}, WXe = {
+}, GXe = {
 	key: 1,
 	class: "lib-state"
-}, GXe = { class: "lib-muted" }, KXe = {
+}, KXe = { class: "lib-muted" }, qXe = {
 	key: 0,
 	class: "lib-sumline"
-}, qXe = { style: {
+}, JXe = { style: {
 	display: "flex",
 	gap: "var(--sp-2)",
 	"flex-wrap": "wrap"
-} }, JXe = {
+} }, YXe = {
 	key: 1,
 	class: "lib-muted"
-}, YXe = ["data-tone"], XXe = { class: "lib-end lib-muted" }, ZXe = { class: "lib-fold__body" }, QXe = {
+}, XXe = ["data-tone"], ZXe = { class: "lib-end lib-muted" }, QXe = { class: "lib-fold__body" }, $Xe = {
 	class: "lib-sec",
 	style: { "padding-bottom": "0" }
-}, $Xe = {
+}, eZe = {
 	key: 2,
 	class: "lib-muted"
-}, eZe = { class: "trpg-badge" }, tZe = { class: "lib-end lib-src" }, nZe = { class: "lib-fold__body" }, rZe = /* @__PURE__ */ z({
+}, tZe = { class: "trpg-badge" }, nZe = { class: "lib-end lib-src" }, rZe = { class: "lib-fold__body" }, iZe = /* @__PURE__ */ z({
 	__name: "LibSettings",
 	setup(e) {
 		let t = Sk(), n = Hk(), r = /* @__PURE__ */ N("prefs"), i = Y(() => t.settings?.library);
@@ -85187,7 +85188,7 @@ var cXe = { class: "page-stack" }, lXe = {
 		function v(e) {
 			e && (r.value = e, e === "logs" && d());
 		}
-		return (e, t) => (H(), U("div", NXe, [G("div", PXe, [K(yA, {
+		return (e, t) => (H(), U("div", PXe, [G("div", FXe, [K(yA, {
 			"model-value": r.value,
 			label: "库设置分区",
 			options: [
@@ -85205,8 +85206,8 @@ var cXe = { class: "page-stack" }, lXe = {
 				}
 			],
 			"onUpdate:modelValue": v
-		}, null, 8, ["model-value"])]), r.value === "prefs" && i.value ? (H(), U("div", FXe, [
-			G("div", IXe, [
+		}, null, 8, ["model-value"])]), r.value === "prefs" && i.value ? (H(), U("div", IXe, [
+			G("div", LXe, [
 				t[5] ||= G("b", null, "分类方式", -1),
 				K(yA, {
 					"model-value": i.value.groupBy,
@@ -85222,7 +85223,7 @@ var cXe = { class: "page-stack" }, lXe = {
 				}, null, 8, ["model-value"]),
 				t[6] ||= G("span", { class: "trpg-field__hint" }, "书架里的书怎么分组", -1)
 			]),
-			G("div", LXe, [
+			G("div", RXe, [
 				t[7] ||= G("b", null, "编辑 / 覆盖默认作用于", -1),
 				K(yA, {
 					"model-value": i.value.overrideLevel,
@@ -85245,7 +85246,7 @@ var cXe = { class: "page-stack" }, lXe = {
 				}, null, 8, ["model-value"]),
 				t[8] ||= G("span", { class: "trpg-field__hint" }, "新做的编辑和覆盖默认生效在哪一层；本战役 = 这个战役的所有存档和分支", -1)
 			]),
-			G("div", RXe, [
+			G("div", zXe, [
 				t[9] ||= G("b", null, "导入时总是不预览", -1),
 				K(_P, {
 					"model-value": i.value.skipImportPreview,
@@ -85254,7 +85255,7 @@ var cXe = { class: "page-stack" }, lXe = {
 				}, null, 8, ["model-value"]),
 				t[10] ||= G("span", { class: "trpg-field__hint" }, "开着：选好文件直接导入，不再显示检查结果", -1)
 			]),
-			G("div", zXe, [
+			G("div", BXe, [
 				t[11] ||= G("b", null, "下载时不提示依赖", -1),
 				K(_P, {
 					"model-value": i.value.skipDependencyPrompt,
@@ -85263,7 +85264,7 @@ var cXe = { class: "page-stack" }, lXe = {
 				}, null, 8, ["model-value"]),
 				t[12] ||= G("span", { class: "trpg-field__hint" }, "开着：下载自制包前不再列出会一起下载的依赖包（依赖仍会自动一起装）", -1)
 			]),
-			G("div", BXe, [
+			G("div", VXe, [
 				t[13] ||= G("b", null, "删除时总是不提示", -1),
 				K(_P, {
 					"model-value": i.value.skipRemovePrompt,
@@ -85273,22 +85274,22 @@ var cXe = { class: "page-stack" }, lXe = {
 				t[14] ||= G("span", { class: "trpg-field__hint" }, "开着：删除或卸载前不再显示\"会影响谁\"。建议保持关闭", -1)
 			]),
 			t[15] ||= G("p", { class: "trpg-hint" }, "读取存档不会改变这里的任何设置。", -1)
-		])) : r.value === "edits" ? (H(), U("div", VXe, [K(E3, { scope: { kind: "all" } })])) : r.value === "logs" ? (H(), U("div", HXe, [l.value ? (H(), U("div", UXe, [...t[16] ||= [G("i", null, null, -1), G("i", { style: { width: "70%" } }, null, -1)]])) : u.value ? (H(), U("div", WXe, [
+		])) : r.value === "edits" ? (H(), U("div", HXe, [K(E3, { scope: { kind: "all" } })])) : r.value === "logs" ? (H(), U("div", UXe, [l.value ? (H(), U("div", WXe, [...t[16] ||= [G("i", null, null, -1), G("i", { style: { width: "70%" } }, null, -1)]])) : u.value ? (H(), U("div", GXe, [
 			t[17] ||= G("h3", null, "日志读不出来", -1),
-			G("p", GXe, M(u.value), 1),
+			G("p", KXe, M(u.value), 1),
 			G("button", {
 				class: "trpg-btn trpg-btn--primary",
 				type: "button",
 				onClick: d
 			}, "重试")
 		])) : (H(), U(V, { key: 2 }, [
-			o.value ? (H(), U("div", KXe, [
+			o.value ? (H(), U("div", qXe, [
 				G("span", null, [t[18] ||= q("ok ", -1), G("b", null, M(o.value.summary.ok), 1)]),
 				G("span", null, [t[19] ||= q("info ", -1), G("b", null, M(o.value.summary.info), 1)]),
 				G("span", null, [t[20] ||= q("warn ", -1), G("b", null, M(o.value.summary.warn), 1)]),
 				G("span", null, [t[21] ||= q("error ", -1), G("b", null, M(o.value.summary.error), 1)])
 			])) : J("", !0),
-			G("div", qXe, [
+			G("div", JXe, [
 				G("button", {
 					class: "trpg-btn trpg-btn--small",
 					type: "button",
@@ -85314,7 +85315,7 @@ var cXe = { class: "page-stack" }, lXe = {
 					size: 14
 				}), t[24] ||= q("重新读取", -1)])
 			]),
-			o.value && !o.value.summary.warn && !o.value.summary.error ? (H(), U("p", JXe, "一切正常。")) : J("", !0),
+			o.value && !o.value.summary.warn && !o.value.summary.error ? (H(), U("p", YXe, "一切正常。")) : J("", !0),
 			(H(!0), U(V, null, B(p.value, (e, t) => (H(), U("details", {
 				key: `h${t}`,
 				class: "lib-fold"
@@ -85322,20 +85323,20 @@ var cXe = { class: "page-stack" }, lXe = {
 				G("span", {
 					class: "trpg-badge",
 					"data-tone": e.level === "error" ? void 0 : e.level === "warn" ? "warn" : e.level === "ok" ? "success" : void 0
-				}, M(e.level), 9, YXe),
+				}, M(e.level), 9, XXe),
 				G("b", null, M(e.title), 1),
-				G("span", XXe, M(e.count) + " 条", 1)
-			]), G("pre", ZXe, M(e.stale ? "旧数据的报告，仅供参考\n" : "") + M(g(e.details)), 1)]))), 128)),
-			G("div", QXe, "后端日志（最近 " + M(s.value.length) + " / 共 " + M(c.value) + " 条）", 1),
-			s.value.length ? J("", !0) : (H(), U("p", $Xe, "还没有日志。")),
+				G("span", ZXe, M(e.count) + " 条", 1)
+			]), G("pre", QXe, M(e.stale ? "旧数据的报告，仅供参考\n" : "") + M(g(e.details)), 1)]))), 128)),
+			G("div", $Xe, "后端日志（最近 " + M(s.value.length) + " / 共 " + M(c.value) + " 条）", 1),
+			s.value.length ? J("", !0) : (H(), U("p", eZe, "还没有日志。")),
 			(H(!0), U(V, null, B(s.value, (e) => (H(), U("details", {
 				key: e.id,
 				class: "lib-fold"
 			}, [G("summary", null, [
-				G("span", eZe, M(e.level), 1),
+				G("span", tZe, M(e.level), 1),
 				G("b", null, M(e.message), 1),
-				G("span", tZe, M(_(e.at)) + " · " + M(e.source), 1)
-			]), G("pre", nZe, M(e.kind) + M(e.detail ? `\n${g(e.detail)}` : ""), 1)]))), 128))
+				G("span", nZe, M(_(e.at)) + " · " + M(e.source), 1)
+			]), G("pre", rZe, M(e.kind) + M(e.detail ? `\n${g(e.detail)}` : ""), 1)]))), 128))
 		], 64))])) : J("", !0)]));
 	}
 }), e9 = /* @__PURE__ */ Er({});
@@ -85356,7 +85357,7 @@ async function n9(e, t, n) {
 		console.error(`[trpg-assistant] 探针 ${e} 出错`, n), t9(e, t, "error", n instanceof Error ? n.message : String(n));
 	}
 }
-function iZe(e) {
+function aZe(e) {
 	return {
 		generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
 		env: e,
@@ -85365,7 +85366,7 @@ function iZe(e) {
 }
 // src/probes/envProbe.ts
 var r9 = "env", i9 = "宿主与设备环境";
-function aZe() {
+function oZe() {
 	let e = document.createElement("div");
 	e.style.cssText = "position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top)", document.body.appendChild(e);
 	let t = getComputedStyle(e).paddingTop;
@@ -85395,7 +85396,7 @@ async function a9(e) {
 			dpr: window.devicePixelRatio
 		},
 		coarsePointer: window.matchMedia("(pointer: coarse)").matches,
-		safeAreaTop: aZe(),
+		safeAreaTop: oZe(),
 		contextKeys: Object.keys(e).sort(),
 		libsKeys: Object.keys(window.SillyTavern?.libs ?? {}).sort(),
 		hasSetExtensionPrompt: typeof e.setExtensionPrompt == "function",
@@ -85404,7 +85405,7 @@ async function a9(e) {
 		tauri: t
 	};
 }
-function oZe(e) {
+function sZe(e) {
 	let t = () => n9(r9, i9, async () => {
 		let t = await a9(e), n = t.tauri;
 		t9(r9, i9, "info", n.present ? "检测到 TauriTavern 宿主" : "未检测到 TauriTavern（普通 SillyTavern）", t);
@@ -85421,7 +85422,7 @@ function oZe(e) {
 	};
 }
 // src/probes/backendChain.ts
-async function sZe(e, t, n, r, i, a) {
+async function cZe(e, t, n, r, i, a) {
 	let o = `${n.codeSet}-official`, s = await e.parsed(o, r);
 	for (let e = 0; e < s.items.length; e++) {
 		let c = s.items[e], l = s.hashes[e];
@@ -85439,8 +85440,8 @@ async function sZe(e, t, n, r, i, a) {
 	}
 	throw Error(`【库】里找不到带英文对照的 ${i} ${r}（先装中英官方）`);
 }
-async function cZe(e, t, n) {
-	let r = (r, i, a) => sZe(e, t, n, r, i, a);
+async function lZe(e, t, n) {
+	let r = (r, i, a) => cZe(e, t, n, r, i, a);
 	return {
 		build: [
 			await r("race", "PHB", (e) => !!e.size && !String(e.name).includes("(")),
@@ -85500,7 +85501,7 @@ async function m9(e, t, n, r = () => !0, i) {
 function h9(e) {
 	return (e?.system)?.attributes?.hp?.value;
 }
-async function lZe() {
+async function uZe() {
 	let e = p9(), { library: t, kernel: n, kernelSave: r } = e.backend, i = [], a = S(f9, "cn");
 	await n.close(d9.ownerKey), await e.db.workspaces.clear(), await e.db.saves.clear(), await m9(i, "新战役并绑定结算内核", async () => (await e.campaign.startNewCampaign({
 		...d9,
@@ -85516,7 +85517,7 @@ async function lZe() {
 		revision: 0,
 		undo: []
 	}))));
-	let o = await m9(i, "从【库】挑真实条目", () => cZe(t.service, t.scoped, a), () => !0, (e) => [
+	let o = await m9(i, "从【库】挑真实条目", () => lZe(t.service, t.scoped, a), () => !0, (e) => [
 		...e.build,
 		...e.equipment,
 		e.monster
@@ -85648,7 +85649,7 @@ async function lZe() {
 		rebuilt: h
 	});
 }
-async function uZe() {
+async function dZe() {
 	let { tasks: e } = p9().backend.library, t = {};
 	for (let n of ["cn-official", "en-official"]) {
 		let r = performance.now(), i = e.startOfficial(n), a = setInterval(() => {
@@ -85666,11 +85667,11 @@ async function uZe() {
 	}
 	t9(l9, u9, "pass", `中英官方都装好：${Object.entries(t).map(([e, t]) => `${e} ${t.seconds} 秒`).join("，")}`, t);
 }
-async function dZe() {
+async function fZe() {
 	let e = await Ky(), t = (e) => e === null ? "未知" : `${Math.round(e / 1048576)}MB`;
 	t9(l9, u9, "info", `存储：已用 ${t(e.usage)} / 可用上限 ${t(e.quota)}；持久存储 ${e.persisted === null ? "未知" : e.persisted ? "已授予" : "未授予"}`, e);
 }
-function fZe() {
+function pZe() {
 	return {
 		id: l9,
 		title: u9,
@@ -85678,15 +85679,15 @@ function fZe() {
 		actions: [
 			{
 				label: "①装中英官方",
-				run: () => n9(l9, u9, uZe)
+				run: () => n9(l9, u9, dZe)
 			},
 			{
 				label: "②全线验证（断网时即断网验证）",
-				run: () => n9(l9, u9, lZe)
+				run: () => n9(l9, u9, uZe)
 			},
 			{
 				label: "③存储空间",
-				run: () => n9(l9, u9, dZe)
+				run: () => n9(l9, u9, fZe)
 			}
 		]
 	};
@@ -85702,7 +85703,7 @@ var g9 = "events", _9 = "聊天事件", v9 = [
 	["GENERATION_STARTED", "generation_started"],
 	["GENERATION_ENDED", "generation_ended"]
 ];
-function pZe(e) {
+function mZe(e) {
 	let t = {}, n = [], r = () => {
 		let e = v9.map(([e]) => e).filter((e) => !t[e]);
 		t9(g9, _9, "info", e.length ? `尚未观察到：${e.join("、")}` : "全部事件都已观察到", {
@@ -85732,7 +85733,7 @@ function pZe(e) {
 }
 // src/probes/identityProbe.ts
 var y9 = "identity", b9 = "角色卡 / 群组 / 聊天标识";
-function mZe(e) {
+function hZe(e) {
 	let t = e.characterId === void 0 ? void 0 : e.characters?.[Number(e.characterId)];
 	return {
 		characterId: e.characterId ?? null,
@@ -85745,9 +85746,9 @@ function mZe(e) {
 		user: e.name1 ?? null
 	};
 }
-function hZe(e) {
+function gZe(e) {
 	let t = [], n = () => {
-		let n = mZe(e), r = JSON.stringify([
+		let n = hZe(e), r = JSON.stringify([
 			n.characterId,
 			n.groupId,
 			n.chatId
@@ -85775,7 +85776,7 @@ function hZe(e) {
 }
 // src/probes/libraryProbe.ts
 var x9 = "library-b3", S9 = "【库】真机验证（B3）", C9 = () => c9().backend.library;
-function gZe() {
+function _Ze() {
 	return {
 		id: x9,
 		title: S9,
@@ -85859,7 +85860,7 @@ function D9(e, t) {
 	let n = e.indexOf(t);
 	if (!(n < 0)) return e.slice(Math.max(0, n - 6), n + t.length + 12);
 }
-function _Ze(e, t) {
+function vZe(e, t) {
 	let n = e?.chat;
 	if (Array.isArray(n)) for (let e = 0; e < n.length; e++) {
 		let r = n[e];
@@ -85878,18 +85879,18 @@ function O9(e) {
 		inject: t.includes(T9),
 		commentSnippet: D9(t, w9),
 		injectSnippet: D9(t, T9),
-		injectAt: _Ze(e, T9)
+		injectAt: vZe(e, T9)
 	};
 }
 // src/probes/llmLogAudit.ts
-function vZe(e) {
+function yZe(e) {
 	if (e && typeof e == "object") {
 		let t = e;
 		return t.id ?? t.key ?? t.logId ?? t.name;
 	}
 	return e;
 }
-async function yZe() {
+async function bZe() {
 	let e = (await Je())?.api?.dev?.llmApiLogs;
 	if (!e?.index || !e.getRaw) return {
 		status: "info",
@@ -85910,7 +85911,7 @@ async function yZe() {
 		summary: "请求日志为空（可能未开启记录，或还没有发过请求）",
 		detail: a
 	};
-	let o = O9(await e.getRaw(vZe(r)));
+	let o = O9(await e.getRaw(yZe(r)));
 	return a.scan = o, a.markers = [w9, T9], {
 		status: "info",
 		summary: `最近一次请求原文：${o.comment ? `含注释标记${o.commentIntact ? "（符号完整）" : "（符号被改）"}` : "无注释标记"}；${o.inject ? "含注入标记" : "无注入标记"}`,
@@ -85919,14 +85920,14 @@ async function yZe() {
 }
 // src/probes/promptProbes.ts
 var k9 = "comment", A9 = "注释是否进入发给 AI 的请求", j9 = "inject", M9 = "提示词注入是否生效", N9 = "input", P9 = "写入与读取输入框", F9 = "tavern-trpg-assistant_probe", I9 = 1, L9 = 0;
-function bZe(e) {
+function xZe(e) {
 	return e?.dryRun === !0;
 }
-function xZe(e) {
+function SZe(e) {
 	let t = !1, n = !1, r = "", i = [], a = {}, o = (e) => (t) => {
 		i.push({
 			event: e,
-			dryRun: bZe(t),
+			dryRun: xZe(t),
 			...O9(t)
 		});
 	}, s = () => {
@@ -85984,7 +85985,7 @@ function xZe(e) {
 	u.actions.push({
 		label: "从 TauriTavern 请求日志核对",
 		run: () => n9(k9, A9, async () => {
-			let e = await yZe();
+			let e = await bZe();
 			t9(k9, A9, e.status, e.summary, {
 				runType: r,
 				audit: e.detail,
@@ -86040,10 +86041,10 @@ function xZe(e) {
 	];
 }
 // src/probes/storageProbe.ts
-var R9 = "storage", z9 = "本地存储与持久性", SZe = `${We}-m0`, CZe = 4194304;
-function wZe() {
+var R9 = "storage", z9 = "本地存储与持久性", CZe = `${We}-m0`, wZe = 4194304;
+function TZe() {
 	return new Promise((e, t) => {
-		let n = indexedDB.open(SZe, 1);
+		let n = indexedDB.open(CZe, 1);
 		n.onupgradeneeded = () => n.result.createObjectStore("kv"), n.onsuccess = () => e(n.result), n.onerror = () => t(n.error);
 	});
 }
@@ -86053,16 +86054,16 @@ function B9(e, t, n) {
 		a.onsuccess = () => r(a.result), a.onerror = () => i(a.error);
 	});
 }
-function TZe(e) {
+function EZe(e) {
 	let t = () => n9(R9, z9, async () => {
-		let t = await wZe(), n = await B9(t, "readonly", (e) => e.get("boot")), r = (/* @__PURE__ */ new Date()).toISOString(), i = {
+		let t = await TZe(), n = await B9(t, "readonly", (e) => e.get("boot")), r = (/* @__PURE__ */ new Date()).toISOString(), i = {
 			count: (n?.count ?? 0) + 1,
 			firstAt: n?.firstAt ?? r,
 			lastAt: r
 		};
 		await B9(t, "readwrite", (e) => e.put(i, "boot"));
 		let a = !!await B9(t, "readonly", (e) => e.get("blob"));
-		a || await B9(t, "readwrite", (e) => e.put(new Uint8Array(CZe), "blob"));
+		a || await B9(t, "readwrite", (e) => e.put(new Uint8Array(wZe), "blob"));
 		let o = await B9(t, "readonly", (e) => e.get("blob"));
 		t.close();
 		let s = await navigator.storage?.persisted?.() ?? null, c = await navigator.storage?.estimate?.() ?? null, l = e.extensionSettings[We] ??= {}, u = Number(l.probeBootCount ?? 0);
@@ -86097,7 +86098,7 @@ function TZe(e) {
 	};
 }
 // src/probes/tauriProbe.ts
-var V9 = "tauri", H9 = "TauriTavern 扩展接口", U9 = `${We}-m0`, EZe = "/scripts/tauritavern/layout-kit.js", DZe = [
+var V9 = "tauri", H9 = "TauriTavern 扩展接口", U9 = `${We}-m0`, DZe = "/scripts/tauritavern/layout-kit.js", OZe = [
 	"current",
 	"getCurrent",
 	"active",
@@ -86125,7 +86126,7 @@ async function G9(e, t) {
 		};
 	}
 }
-function OZe(e) {
+function kZe(e) {
 	if (Array.isArray(e)) {
 		let t = e[0];
 		return {
@@ -86146,10 +86147,10 @@ function K9(e) {
 	let t = e;
 	return t.ok ? {
 		ok: !0,
-		shape: OZe(t.value)
+		shape: kZe(t.value)
 	} : t;
 }
-async function kZe(e) {
+async function AZe(e) {
 	if (typeof e.searchMessages == "function" || e.store) return {
 		handle: e,
 		via: "api.chat 本身"
@@ -86162,7 +86163,7 @@ async function kZe(e) {
 			via: "api.chat.current.handle()"
 		};
 	}
-	for (let t of DZe) {
+	for (let t of OZe) {
 		let n = e[t];
 		if (typeof n == "function") {
 			let r = await G9(`api.chat.${t}()`, () => n.call(e)), i = r.value;
@@ -86180,7 +86181,7 @@ async function kZe(e) {
 		via: null
 	};
 }
-function AZe() {
+function jZe() {
 	let e = () => n9(V9, H9, async () => {
 		if (!window.__TAURITAVERN__) {
 			t9(V9, H9, "info", "不是 TauriTavern，跳过（扩展将使用酒馆通用能力）");
@@ -86189,9 +86190,9 @@ function AZe() {
 		let e = (await Je())?.api ?? {}, t = e.chat ?? {}, n = { apiShape: W9(e, 3) };
 		n.layoutKitExports = await G9("layout-kit 导入", () => import(
 			/* @vite-ignore */
-			EZe
+			DZe
 ).then((e) => Object.keys(e)));
-		let { handle: r, via: i } = await kZe(t);
+		let { handle: r, via: i } = await AZe(t);
 		if (n.handleVia = i, r) {
 			let e = r;
 			n.handleShape = W9(r, 2), e.searchMessages && (n.searchMessages = K9(await G9("searchMessages", () => e.searchMessages({
@@ -86243,20 +86244,20 @@ function AZe() {
 	};
 }
 // src/probes/index.ts
-function jZe(e) {
+function MZe(e) {
 	return [
-		gZe(),
-		fZe(),
-		oZe(e),
-		...xZe(e),
-		TZe(e),
-		hZe(e),
-		pZe(e),
-		AZe()
+		_Ze(),
+		pZe(),
+		sZe(e),
+		...SZe(e),
+		EZe(e),
+		gZe(e),
+		mZe(e),
+		jZe()
 	];
 }
 // src/ui/views/LabModalPage.vue?vue&type=script&setup=true&lang.ts
-var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z({
+var NZe = ["data-testid"], PZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z({
 	__name: "LabModalPage",
 	props: { level: {} },
 	setup(e) {
@@ -86288,7 +86289,7 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 				}),
 				n[1] ||= q("前进一页。", -1)
 			]),
-			G("ul", NZe, [(H(), U(V, null, B(30, (e) => G("li", {
+			G("ul", PZe, [(H(), U(V, null, B(30, (e) => G("li", {
 				key: e,
 				class: "trpg-row"
 			}, [G("span", null, "演示行 " + M(e), 1)])), 64))]),
@@ -86297,18 +86298,18 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 				type: "button",
 				onClick: i
 			}, "弹窗内确认")
-		], 8, MZe));
+		], 8, NZe));
 	}
-}), PZe = { class: "probe" }, FZe = { class: "lab" }, IZe = { class: "lab__row" }, LZe = {
+}), FZe = { class: "probe" }, IZe = { class: "lab" }, LZe = { class: "lab__row" }, RZe = {
 	class: "probe__hint",
 	"data-testid": "select-model"
-}, RZe = { class: "lab__row" }, zZe = { class: "lab__row" }, BZe = {
+}, zZe = { class: "lab__row" }, BZe = { class: "lab__row" }, VZe = {
 	class: "probe__hint",
 	"data-testid": "combo-model"
-}, VZe = { class: "probe__actions" }, HZe = { class: "lab__row" }, UZe = { class: "trpg-row" }, WZe = { class: "trpg-row__main" }, GZe = { "data-testid": "switch-state" }, KZe = {
+}, HZe = { class: "probe__actions" }, UZe = { class: "lab__row" }, WZe = { class: "trpg-row" }, GZe = { class: "trpg-row__main" }, KZe = { "data-testid": "switch-state" }, qZe = {
 	class: "probe__hint",
 	"data-testid": "menu-pick"
-}, qZe = { class: "probe__actions" }, JZe = { class: "probe__head" }, YZe = { class: "probe__title" }, XZe = ["data-status"], ZZe = { class: "probe__hint" }, QZe = { class: "probe__actions" }, $Ze = ["onClick"], eQe = ["onClick"], tQe = /* @__PURE__ */ z({
+}, JZe = { class: "probe__actions" }, YZe = { class: "probe__head" }, XZe = { class: "probe__title" }, ZZe = ["data-status"], QZe = { class: "probe__hint" }, $Ze = { class: "probe__actions" }, eQe = ["onClick"], tQe = ["onClick"], nQe = /* @__PURE__ */ z({
 	__name: "UiLab",
 	setup(e) {
 		let t = [
@@ -86363,10 +86364,10 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 		function g(e, t, n) {
 			t9(e, t, n, n === "pass" ? "人工确认：通过" : "人工确认：不通过");
 		}
-		return (e, f) => (H(), U("section", PZe, [
+		return (e, f) => (H(), U("section", FZe, [
 			f[15] ||= G("h3", { class: "probe__title" }, "界面实测（需要你目测后点结果）", -1),
-			G("div", FZe, [
-				G("div", IZe, [
+			G("div", IZe, [
+				G("div", LZe, [
 					K(bP, {
 						modelValue: n.value,
 						"onUpdate:modelValue": f[0] ||= (e) => n.value = e,
@@ -86385,7 +86386,7 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 						],
 						placeholder: "下拉测试：选择环阶"
 					}, null, 8, ["modelValue"]),
-					G("p", LZe, "下拉当前值：" + M(n.value || "未选") + " / " + M(r.value || "未选"), 1),
+					G("p", RZe, "下拉当前值：" + M(n.value || "未选") + " / " + M(r.value || "未选"), 1),
 					K(bP, {
 						modelValue: r.value,
 						"onUpdate:modelValue": f[1] ||= (e) => r.value = e,
@@ -86398,7 +86399,7 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 						placeholder: "下拉测试：选择颜色"
 					}, null, 8, ["modelValue"])
 				]),
-				G("div", RZe, [
+				G("div", zZe, [
 					K(yA, {
 						modelValue: i.value,
 						"onUpdate:modelValue": f[2] ||= (e) => i.value = e,
@@ -86433,7 +86434,7 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 						placeholder: "输入测试：中文 / English"
 					}, null, 512), [[Iu, o.value]])
 				]),
-				G("div", zZe, [
+				G("div", BZe, [
 					K(C5, {
 						modelValue: c.value,
 						"onUpdate:modelValue": f[5] ||= (e) => c.value = e,
@@ -86441,17 +86442,17 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 						label: "可搜索下拉演示",
 						placeholder: "搜索 300 条法术"
 					}, null, 8, ["modelValue", "options"]),
-					G("p", BZe, "可搜索下拉当前值：" + M(c.value || "未选"), 1),
-					G("div", VZe, [(H(!0), U(V, null, B(u.value, (e) => (H(), W(M6, {
+					G("p", VZe, "可搜索下拉当前值：" + M(c.value || "未选"), 1),
+					G("div", HZe, [(H(!0), U(V, null, B(u.value, (e) => (H(), W(M6, {
 						key: e,
 						label: e,
 						owner: "盖尔",
 						onRemove: (t) => u.value = u.value.filter((t) => t !== e)
 					}, null, 8, ["label", "onRemove"]))), 128))])
 				]),
-				G("div", HZe, [
-					G("div", UZe, [
-						G("span", WZe, [f[12] ||= q("开关演示：", -1), G("span", GZe, M(s.value ? "开" : "关"), 1)]),
+				G("div", UZe, [
+					G("div", WZe, [
+						G("span", GZe, [f[12] ||= q("开关演示：", -1), G("span", KZe, M(s.value ? "开" : "关"), 1)]),
 						K(_P, {
 							modelValue: s.value,
 							"onUpdate:modelValue": f[6] ||= (e) => s.value = e,
@@ -86479,12 +86480,12 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 							onSelect: f[7] ||= (e) => d.value = e
 						})
 					]),
-					G("p", KZe, "菜单选择：" + M(d.value || "无"), 1),
+					G("p", qZe, "菜单选择：" + M(d.value || "无"), 1),
 					G("p", null, [f[14] ||= q("下划线术语：", -1), K(PP, { onOpen: m }, {
 						default: I(() => [...f[13] ||= [q("点我打开演示弹窗", -1)]]),
 						_: 1
 					})]),
-					G("div", qZe, [
+					G("div", JZe, [
 						G("button", {
 							class: "trpg-btn",
 							type: "button",
@@ -86514,33 +86515,33 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 				key: e.id,
 				class: "probe"
 			}, [
-				G("div", JZe, [G("h4", YZe, M(e.title), 1), G("span", {
+				G("div", YZe, [G("h4", XZe, M(e.title), 1), G("span", {
 					class: "trpg-badge",
 					"data-status": F(e9)[e.id]?.status ?? "idle"
-				}, M(F(e9)[e.id]?.status ?? "待测"), 9, XZe)]),
-				G("p", ZZe, M(e.how), 1),
-				G("div", QZe, [G("button", {
+				}, M(F(e9)[e.id]?.status ?? "待测"), 9, ZZe)]),
+				G("p", QZe, M(e.how), 1),
+				G("div", $Ze, [G("button", {
 					class: "trpg-btn",
 					type: "button",
 					onClick: (t) => g(e.id, e.title, "pass")
-				}, "通过", 8, $Ze), G("button", {
+				}, "通过", 8, eQe), G("button", {
 					class: "trpg-btn",
 					type: "button",
 					onClick: (t) => g(e.id, e.title, "fail")
-				}, "不通过", 8, eQe)])
+				}, "不通过", 8, tQe)])
 			])), 64))
 		]));
 	}
-}), nQe = { class: "probe__head" }, rQe = { class: "probe__title" }, iQe = ["data-status"], aQe = { class: "probe__hint" }, oQe = {
+}), rQe = { class: "probe__head" }, iQe = { class: "probe__title" }, aQe = ["data-status"], oQe = { class: "probe__hint" }, sQe = {
 	key: 0,
 	class: "probe__summary"
-}, sQe = { class: "probe__actions" }, cQe = ["onClick"], lQe = { key: 1 }, uQe = { class: "report-bar" }, dQe = { role: "status" }, fQe = /* @__PURE__ */ z({
+}, cQe = { class: "probe__actions" }, lQe = ["onClick"], uQe = { key: 1 }, dQe = { class: "report-bar" }, fQe = { role: "status" }, pQe = /* @__PURE__ */ z({
 	__name: "ProbeList",
 	props: { ctx: {} },
 	setup(e) {
-		let t = e.ctx, n = jZe(t), r = /* @__PURE__ */ N("");
+		let t = e.ctx, n = MZe(t), r = /* @__PURE__ */ N("");
 		async function i() {
-			return JSON.stringify(iZe(await a9(t)), null, 2);
+			return JSON.stringify(aZe(await a9(t)), null, 2);
 		}
 		async function a() {
 			let e = await i();
@@ -86560,22 +86561,22 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 				key: e.id,
 				class: "probe"
 			}, [
-				G("div", nQe, [G("h3", rQe, M(e.title), 1), G("span", {
+				G("div", rQe, [G("h3", iQe, M(e.title), 1), G("span", {
 					class: "trpg-badge",
 					"data-status": F(e9)[e.id]?.status ?? "idle"
-				}, M(F(e9)[e.id]?.status ?? "待测"), 9, iQe)]),
-				G("p", aQe, M(e.hint), 1),
-				F(e9)[e.id] ? (H(), U("p", oQe, M(F(e9)[e.id].summary), 1)) : J("", !0),
-				G("div", sQe, [(H(!0), U(V, null, B(e.actions, (e) => (H(), U("button", {
+				}, M(F(e9)[e.id]?.status ?? "待测"), 9, aQe)]),
+				G("p", oQe, M(e.hint), 1),
+				F(e9)[e.id] ? (H(), U("p", sQe, M(F(e9)[e.id].summary), 1)) : J("", !0),
+				G("div", cQe, [(H(!0), U(V, null, B(e.actions, (e) => (H(), U("button", {
 					key: e.label,
 					class: "trpg-btn",
 					type: "button",
 					onClick: (t) => e.run()
-				}, M(e.label), 9, cQe))), 128))]),
-				F(e9)[e.id]?.detail === void 0 ? J("", !0) : (H(), U("details", lQe, [t[2] ||= G("summary", null, "详情", -1), G("pre", null, M(JSON.stringify(F(e9)[e.id].detail, null, 2)), 1)]))
+				}, M(e.label), 9, lQe))), 128))]),
+				F(e9)[e.id]?.detail === void 0 ? J("", !0) : (H(), U("details", uQe, [t[2] ||= G("summary", null, "详情", -1), G("pre", null, M(JSON.stringify(F(e9)[e.id].detail, null, 2)), 1)]))
 			]))), 128)),
-			K(tQe),
-			G("div", uQe, [
+			K(nQe),
+			G("div", dQe, [
 				G("button", {
 					class: "trpg-btn trpg-btn--primary",
 					type: "button",
@@ -86586,22 +86587,22 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 					type: "button",
 					onClick: t[1] ||= (e) => o()
 				}, "保存报告到扩展设置"),
-				G("span", dQe, M(r.value), 1)
+				G("span", fQe, M(r.value), 1)
 			])
 		]));
 	}
-}), pQe = {
+}), mQe = {
 	key: 0,
 	class: "trpg-menu",
 	"data-testid": "settings-menu"
-}, mQe = ["data-testid", "onClick"], hQe = { key: 1 }, gQe = { class: "trpg-pagehead" }, _Qe = {
+}, hQe = ["data-testid", "onClick"], gQe = { key: 1 }, _Qe = { class: "trpg-pagehead" }, vQe = {
 	key: 2,
 	class: "trpg-diag",
 	"data-testid": "diagnostics"
-}, vQe = {
+}, yQe = {
 	key: 3,
 	class: "trpg-about page-stack"
-}, yQe = { class: "trpg-group trpg-group--first" }, bQe = /* @__PURE__ */ z({
+}, bQe = { class: "trpg-group trpg-group--first" }, xQe = /* @__PURE__ */ z({
 	__name: "SettingsView",
 	setup(e) {
 		let t = Ji("stCtx"), n = /* @__PURE__ */ N(null), r = Sk();
@@ -86633,7 +86634,7 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 			diag: "诊断",
 			about: "关于"
 		};
-		return (e, r) => n.value === null ? (H(), U("div", pQe, [(H(), U(V, null, B(i, (e) => G("button", {
+		return (e, r) => n.value === null ? (H(), U("div", mQe, [(H(), U(V, null, B(i, (e) => G("button", {
 			key: e.id,
 			class: "trpg-menu__row",
 			type: "button",
@@ -86646,7 +86647,7 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 				name: "caret-right",
 				size: 16
 			})])
-		], 8, mQe)), 64))])) : (H(), U("div", hQe, [
+		], 8, hQe)), 64))])) : (H(), U("div", gQe, [
 			G("button", {
 				class: "trpg-back",
 				type: "button",
@@ -86656,18 +86657,18 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 				name: "caret-left",
 				size: 16
 			}), r[1] ||= q("设置", -1)]),
-			G("h2", gQe, M(a[n.value]), 1),
-			n.value === "backup" ? (H(), W(MXe, { key: 0 })) : n.value === "library" ? (H(), W(rZe, { key: 1 })) : n.value === "diag" ? (H(), U("div", _Qe, [F(t) ? (H(), W(fQe, {
+			G("h2", _Qe, M(a[n.value]), 1),
+			n.value === "backup" ? (H(), W(NXe, { key: 0 })) : n.value === "library" ? (H(), W(iZe, { key: 1 })) : n.value === "diag" ? (H(), U("div", vQe, [F(t) ? (H(), W(pQe, {
 				key: 0,
 				ctx: F(t)
-			}, null, 8, ["ctx"])) : J("", !0)])) : (H(), U("div", vQe, [
-				G("h3", yQe, "TRPG 跑团助手 " + M(F(tk)), 1),
+			}, null, 8, ["ctx"])) : J("", !0)])) : (H(), U("div", yQe, [
+				G("h3", bQe, "TRPG 跑团助手 " + M(F(tk)), 1),
 				r[2] ||= G("p", { class: "page-intro" }, "代码以 AGPL-3.0 许可发布，源码在 GitHub：didhogg/tavern-trpg-assistant。", -1),
 				r[3] ||= G("p", { class: "page-intro" }, "界面图标：Phosphor Icons（MIT）。规则数据的来源与许可见各条目的出处标注与随包附带的数据声明。", -1)
 			]))
 		]));
 	}
-}), xQe = { class: "trpg-head__chips" }, SQe = { class: "trpg-chip__camp" }, CQe = { class: "trpg-chip__save" }, wQe = /* @__PURE__ */ z({
+}), SQe = { class: "trpg-head__chips" }, CQe = { class: "trpg-chip__camp" }, wQe = { class: "trpg-chip__save" }, TQe = /* @__PURE__ */ z({
 	__name: "HeaderChips",
 	props: { layout: {} },
 	setup(e) {
@@ -86682,7 +86683,7 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 			e === "saves" ? X7() : o.windowOpen = !1;
 		}
 		let f = () => a.info("另一个窗口正在使用这份数据，这里只能查看");
-		return (e, n) => (H(), U("div", xQe, [s.value ? (H(), U(V, { key: 0 }, [
+		return (e, n) => (H(), U("div", SQe, [s.value ? (H(), U(V, { key: 0 }, [
 			t.layout === "narrow" ? J("", !0) : (H(), U("button", {
 				key: 0,
 				class: "trpg-pill trpg-chip",
@@ -86691,8 +86692,8 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 				"aria-haspopup": "dialog",
 				onClick: n[0] ||= (...e) => F(X7) && F(X7)(...e)
 			}, [
-				G("span", SQe, M(l.value), 1),
-				G("span", CQe, "/ " + M(u.value), 1),
+				G("span", CQe, M(l.value), 1),
+				G("span", wQe, "/ " + M(u.value), 1),
 				K(Q, {
 					name: "caret-down",
 					size: 14
@@ -86719,21 +86720,21 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 			onSelect: d
 		}, null, 8, ["items"])) : J("", !0)]));
 	}
-}), TQe = ["data-state"], EQe = [
+}), EQe = ["data-state"], DQe = [
 	"width",
 	"height",
 	"viewBox"
-], DQe = [
+], OQe = [
 	"cx",
 	"cy",
 	"r"
-], OQe = [
+], kQe = [
 	"cx",
 	"cy",
 	"r",
 	"stroke-dasharray",
 	"transform"
-], kQe = {
+], AQe = {
 	key: 0,
 	class: "trpg-ring__badge"
 }, J9 = /* @__PURE__ */ z({
@@ -86764,7 +86765,7 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 			r: n.value,
 			fill: "none",
 			"stroke-width": "3"
-		}, null, 8, DQe), G("circle", {
+		}, null, 8, OQe), G("circle", {
 			"data-part": "arc",
 			cx: i.value,
 			cy: i.value,
@@ -86774,17 +86775,17 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 			"stroke-linecap": "round",
 			"stroke-dasharray": a.value,
 			transform: e.state === "spin" ? void 0 : `rotate(-90 ${i.value} ${i.value})`
-		}, null, 8, OQe)], 8, EQe)), o.value ? (H(), U("span", kQe, M(o.value), 1)) : J("", !0)], 12, TQe));
+		}, null, 8, kQe)], 8, DQe)), o.value ? (H(), U("span", AQe, M(o.value), 1)) : J("", !0)], 12, EQe));
 	}
-}), AQe = [
+}), jQe = [
 	"aria-label",
 	"aria-expanded",
 	"aria-current"
-], jQe = ["data-state"], MQe = { class: "trpg-libmark__icon" }, NQe = {
+], MQe = ["data-state"], NQe = { class: "trpg-libmark__icon" }, PQe = {
 	key: 0,
 	class: "trpg-count",
 	"aria-hidden": "true"
-}, PQe = { key: 2 }, FQe = { class: "trpg-pop__ring" }, IQe = { class: "trpg-pop__main" }, LQe = { class: "trpg-pop__acts" }, RQe = [
+}, FQe = { key: 2 }, IQe = { class: "trpg-pop__ring" }, LQe = { class: "trpg-pop__main" }, RQe = { class: "trpg-pop__acts" }, zQe = [
 	"disabled",
 	"aria-label",
 	"onClick"
@@ -86902,7 +86903,7 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 			class: "trpg-libmark",
 			"data-testid": "lib-ring",
 			"data-state": F(r).ring
-		}, [G("span", MQe, [
+		}, [G("span", NQe, [
 			K(J9, {
 				state: F(r).ring,
 				pct: F(r).pct
@@ -86911,8 +86912,8 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 				name: "books",
 				size: 16
 			}),
-			F(r).count ? (H(), U("b", NQe, M(F(r).count), 1)) : J("", !0)
-		])], 8, jQe)), e.labeled ? (H(), U("span", PQe, "库")) : J("", !0)], 42, AQe), (H(), W(ma, { to: F(o) ?? "body" }, [s.value && F(r).count ? (H(), U("div", {
+			F(r).count ? (H(), U("b", PQe, M(F(r).count), 1)) : J("", !0)
+		])], 8, MQe)), e.labeled ? (H(), U("span", FQe, "库")) : J("", !0)], 42, jQe), (H(), W(ma, { to: F(o) ?? "body" }, [s.value && F(r).count ? (H(), U("div", {
 			key: 0,
 			ref_key: "pop",
 			ref: l,
@@ -86933,13 +86934,13 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 			"data-status": "running",
 			"data-testid": "lib-pop-row"
 		}, [
-			G("span", FQe, [K(J9, {
+			G("span", IQe, [K(J9, {
 				state: e.pct === null ? "spin" : "running",
 				pct: e.pct ?? 0,
 				size: 26
 			}, null, 8, ["state", "pct"])]),
-			G("span", IQe, [G("b", null, M(e.label), 1), G("small", null, M(C.value.has(e.taskId) ? "正在取消…" : [e.stage, E(e)].filter(Boolean).join(" · ")), 1)]),
-			G("span", LQe, [G("button", {
+			G("span", LQe, [G("b", null, M(e.label), 1), G("small", null, M(C.value.has(e.taskId) ? "正在取消…" : [e.stage, E(e)].filter(Boolean).join(" · ")), 1)]),
+			G("span", RQe, [G("button", {
 				class: "trpg-icon-btn",
 				type: "button",
 				disabled: C.value.has(e.taskId),
@@ -86949,7 +86950,7 @@ var MZe = ["data-testid"], NZe = { class: "trpg-list" }, q9 = /* @__PURE__ */ z(
 			}, [K(Q, {
 				name: "x",
 				size: 14
-			})], 8, RQe)])
+			})], 8, zQe)])
 		]))), 128))], 36)) : J("", !0)], 8, ["to"]))], 64));
 	}
 }), X9 = "trpg-assistant:window";
@@ -86962,7 +86963,7 @@ function Z9(e, t, n) {
 		y: Math.min(Math.max(e.y, 0), Math.max(0, n - i))
 	};
 }
-function zQe(e, t) {
+function BQe(e, t) {
 	let n = Math.min(960, e - 32), r = Math.min(640, t - 32);
 	return Z9({
 		w: n,
@@ -86971,7 +86972,7 @@ function zQe(e, t) {
 		y: Math.round((t - r) / 2)
 	}, e, t);
 }
-function BQe(e, t) {
+function VQe(e, t) {
 	try {
 		let n = localStorage.getItem(X9);
 		if (n) {
@@ -86986,7 +86987,7 @@ function BQe(e, t) {
 	} catch (e) {
 		console.warn("[trpg-assistant] 读取窗口位置失败", e);
 	}
-	return zQe(e, t);
+	return BQe(e, t);
 }
 function Q9(e) {
 	try {
@@ -86996,36 +86997,36 @@ function Q9(e) {
 	}
 }
 // src/ui/shell/MainWindow.vue?vue&type=script&setup=true&lang.ts
-var VQe = ["data-layout", "data-fullscreen"], HQe = { class: "trpg-shell" }, UQe = {
+var HQe = ["data-layout", "data-fullscreen"], UQe = { class: "trpg-shell" }, WQe = {
 	key: 0,
 	class: "trpg-side",
 	"aria-label": "主导航"
-}, WQe = { class: "trpg-brandmark" }, GQe = {
+}, GQe = { class: "trpg-brandmark" }, KQe = {
 	key: 0,
 	class: "trpg-side__name"
-}, KQe = { class: "trpg-side__list" }, qQe = [
+}, qQe = { class: "trpg-side__list" }, JQe = [
 	"title",
 	"aria-label",
 	"aria-pressed"
-], JQe = { key: 0 }, YQe = {
+], YQe = { key: 0 }, XQe = {
 	key: 1,
 	"aria-hidden": "true"
-}, XQe = [
+}, ZQe = [
 	"aria-current",
 	"title",
 	"onClick"
-], ZQe = { key: 0 }, QQe = { class: "trpg-side__list trpg-side__bottom" }, $Qe = [
+], QQe = { key: 0 }, $Qe = { class: "trpg-side__list trpg-side__bottom" }, e$e = [
 	"aria-current",
 	"title",
 	"onClick"
-], e$e = { key: 0 }, t$e = { class: "trpg-main" }, n$e = { class: "trpg-head__title" }, r$e = { class: "trpg-body" }, i$e = ["inert", "data-flush"], a$e = {
+], t$e = { key: 0 }, n$e = { class: "trpg-main" }, r$e = { class: "trpg-head__title" }, i$e = { class: "trpg-body" }, a$e = ["inert", "data-flush"], o$e = {
 	key: 0,
 	class: "trpg-tabs",
 	"aria-label": "主导航"
-}, o$e = ["aria-pressed"], s$e = {
+}, s$e = ["aria-pressed"], c$e = {
 	key: 0,
 	"aria-hidden": "true"
-}, c$e = ["aria-current", "onClick"], l$e = /* @__PURE__ */ z({
+}, l$e = ["aria-current", "onClick"], u$e = /* @__PURE__ */ z({
 	__name: "MainWindow",
 	setup(e) {
 		let t = Yk(), n = Xk(), r = Ck(), i = Y(() => [
@@ -87057,11 +87058,11 @@ var VQe = ["data-layout", "data-fullscreen"], HQe = { class: "trpg-shell" }, UQe
 				bottom: !0
 			}
 		]), a = {
-			home: OXe,
-			people: oKe,
-			settings: bQe,
+			home: kXe,
+			people: sKe,
+			settings: xQe,
 			library: uxe
-		}, o = /* @__PURE__ */ N(window.innerWidth), s = /* @__PURE__ */ N(window.innerHeight), c = /* @__PURE__ */ N(BQe(o.value, s.value)), l = /* @__PURE__ */ N(null), u = /* @__PURE__ */ N(c.value.w), d = Y(() => o.value <= 480), f = Y(() => u.value >= 720 ? "wide" : u.value > 480 ? "mid" : "narrow"), p = Y(() => d.value ? {} : {
+		}, o = /* @__PURE__ */ N(window.innerWidth), s = /* @__PURE__ */ N(window.innerHeight), c = /* @__PURE__ */ N(VQe(o.value, s.value)), l = /* @__PURE__ */ N(null), u = /* @__PURE__ */ N(c.value.w), d = Y(() => o.value <= 480), f = Y(() => u.value >= 720 ? "wide" : u.value > 480 ? "mid" : "narrow"), p = Y(() => d.value ? {} : {
 			left: `${c.value.x}px`,
 			top: `${c.value.y}px`,
 			width: `${c.value.w}px`,
@@ -87145,16 +87146,16 @@ var VQe = ["data-layout", "data-fullscreen"], HQe = { class: "trpg-shell" }, UQe
 			role: "dialog",
 			"aria-label": "TRPG 跑团助手",
 			onKeydown: T
-		}, [G("div", HQe, [f.value === "narrow" ? J("", !0) : (H(), U("nav", UQe, [
+		}, [G("div", UQe, [f.value === "narrow" ? J("", !0) : (H(), U("nav", WQe, [
 			G("div", {
 				class: "trpg-side__brand",
 				title: "拖动窗口",
 				onPointerdown: S
-			}, [G("span", WQe, [K(Q, {
+			}, [G("span", GQe, [K(Q, {
 				name: "dice-five",
 				size: 18
-			})]), f.value === "wide" ? (H(), U("span", GQe, "TRPG 跑团助手")) : J("", !0)], 32),
-			G("ul", KQe, [(H(!0), U(V, null, B(g.value, (e) => (H(), U("li", { key: e.id }, [e.id === "dice" ? (H(), U("button", {
+			})]), f.value === "wide" ? (H(), U("span", KQe, "TRPG 跑团助手")) : J("", !0)], 32),
+			G("ul", qQe, [(H(!0), U(V, null, B(g.value, (e) => (H(), U("li", { key: e.id }, [e.id === "dice" ? (H(), U("button", {
 				key: 0,
 				class: "trpg-nav trpg-nav-dice",
 				type: "button",
@@ -87169,9 +87170,9 @@ var VQe = ["data-layout", "data-fullscreen"], HQe = { class: "trpg-shell" }, UQe
 					name: e.icon,
 					size: 20
 				}, null, 8, ["name"]),
-				f.value === "wide" ? (H(), U("span", JQe, M(e.label), 1)) : J("", !0),
-				F(t).diceOpen ? (H(), U("i", YQe)) : J("", !0)
-			], 40, qQe)) : (H(), U("button", {
+				f.value === "wide" ? (H(), U("span", YQe, M(e.label), 1)) : J("", !0),
+				F(t).diceOpen ? (H(), U("i", XQe)) : J("", !0)
+			], 40, JQe)) : (H(), U("button", {
 				key: 1,
 				class: "trpg-nav",
 				type: "button",
@@ -87181,8 +87182,8 @@ var VQe = ["data-layout", "data-fullscreen"], HQe = { class: "trpg-shell" }, UQe
 			}, [K(Q, {
 				name: e.icon,
 				size: 20
-			}, null, 8, ["name"]), f.value === "wide" ? (H(), U("span", ZQe, M(e.label), 1)) : J("", !0)], 8, XQe))]))), 128))]),
-			G("ul", QQe, [(H(!0), U(V, null, B(_.value, (e) => (H(), U("li", { key: e.id }, [e.id === "library" ? (H(), W(Y9, {
+			}, null, 8, ["name"]), f.value === "wide" ? (H(), U("span", QQe, M(e.label), 1)) : J("", !0)], 8, ZQe))]))), 128))]),
+			G("ul", $Qe, [(H(!0), U(V, null, B(_.value, (e) => (H(), U("li", { key: e.id }, [e.id === "library" ? (H(), W(Y9, {
 				key: 0,
 				variant: "side",
 				labeled: f.value === "wide"
@@ -87196,15 +87197,15 @@ var VQe = ["data-layout", "data-fullscreen"], HQe = { class: "trpg-shell" }, UQe
 			}, [K(Q, {
 				name: e.icon,
 				size: 20
-			}, null, 8, ["name"]), f.value === "wide" ? (H(), U("span", e$e, M(e.label), 1)) : J("", !0)], 8, $Qe))]))), 128))])
-		])), G("div", t$e, [
+			}, null, 8, ["name"]), f.value === "wide" ? (H(), U("span", t$e, M(e.label), 1)) : J("", !0)], 8, e$e))]))), 128))])
+		])), G("div", n$e, [
 			G("header", {
 				class: "trpg-head",
 				title: "拖动窗口",
 				onPointerdown: S
 			}, [
-				G("h1", n$e, M(m.value), 1),
-				K(wQe, { layout: f.value }, null, 8, ["layout"]),
+				G("h1", r$e, M(m.value), 1),
+				K(TQe, { layout: f.value }, null, 8, ["layout"]),
 				f.value === "narrow" ? J("", !0) : (H(), U("button", {
 					key: 0,
 					class: "trpg-icon-btn",
@@ -87216,13 +87217,13 @@ var VQe = ["data-layout", "data-fullscreen"], HQe = { class: "trpg-shell" }, UQe
 					size: 18
 				})]))
 			], 32),
-			G("div", r$e, [G("main", {
+			G("div", i$e, [G("main", {
 				class: "trpg-content",
 				inert: h.value,
 				"data-flush": F(t).page === "settings" || F(t).page === "library" || F(t).page === "people" ? "true" : void 0,
 				tabindex: "-1"
-			}, [(H(), W(Eo(a[F(t).page])))], 8, i$e), K(Ooe, { onDrag: S })]),
-			f.value === "narrow" ? (H(), U("nav", a$e, [(H(!0), U(V, null, B(i.value, (e) => (H(), U(V, { key: e.id }, [e.id === "library" ? (H(), W(Y9, {
+			}, [(H(), W(Eo(a[F(t).page])))], 8, a$e), K(Ooe, { onDrag: S })]),
+			f.value === "narrow" ? (H(), U("nav", o$e, [(H(!0), U(V, null, B(i.value, (e) => (H(), U(V, { key: e.id }, [e.id === "library" ? (H(), W(Y9, {
 				key: 0,
 				variant: "tab",
 				labeled: !0
@@ -87240,8 +87241,8 @@ var VQe = ["data-layout", "data-fullscreen"], HQe = { class: "trpg-shell" }, UQe
 					size: 22
 				}, null, 8, ["name"]),
 				G("span", null, M(e.label), 1),
-				F(t).diceOpen ? (H(), U("i", s$e)) : J("", !0)
-			], 40, o$e)) : (H(), U("button", {
+				F(t).diceOpen ? (H(), U("i", c$e)) : J("", !0)
+			], 40, s$e)) : (H(), U("button", {
 				key: 2,
 				class: "trpg-tab",
 				type: "button",
@@ -87250,15 +87251,15 @@ var VQe = ["data-layout", "data-fullscreen"], HQe = { class: "trpg-shell" }, UQe
 			}, [K(Q, {
 				name: e.icon,
 				size: 22
-			}, null, 8, ["name"]), G("span", null, M(e.label), 1)], 8, c$e))], 64))), 128))])) : J("", !0)
+			}, null, 8, ["name"]), G("span", null, M(e.label), 1)], 8, l$e))], 64))), 128))])) : J("", !0)
 		])]), d.value ? J("", !0) : (H(), U("div", {
 			key: 0,
 			class: "trpg-resize",
 			"aria-hidden": "true",
 			onPointerdown: C
-		}, null, 32))], 44, VQe));
+		}, null, 32))], 44, HQe));
 	}
-}), u$e = { class: "trpg-root" }, d$e = /* @__PURE__ */ z({
+}), d$e = { class: "trpg-root" }, f$e = /* @__PURE__ */ z({
 	__name: "App",
 	props: {
 		ctx: {},
@@ -87268,16 +87269,16 @@ var VQe = ["data-layout", "data-fullscreen"], HQe = { class: "trpg-shell" }, UQe
 		let t = e;
 		qi("portalTarget", t.portalTarget), qi("stCtx", t.ctx);
 		let n = Yk();
-		return (e, t) => (H(), U("div", u$e, [
+		return (e, t) => (H(), U("div", d$e, [
 			K(Soe),
-			F(n).windowOpen ? (H(), W(l$e, { key: 0 })) : J("", !0),
+			F(n).windowOpen ? (H(), W(u$e, { key: 0 })) : J("", !0),
 			K(boe),
 			K(Fae, { "library-open": F(n).windowOpen && F(n).page === "library" }, null, 8, ["library-open"]),
 			K(Nae)
 		]));
 	}
-}), f$e = ".lib-author-block .ve-hidden,.lib-author-block .ve-print__hidden{display:none!important}.lib-author-block .ve-text-center{text-align:center}.lib-author-block .ve-text-right{text-align:right}.lib-author-block .ve-text-left{text-align:left}.lib-author-block .ve-bold,.lib-author-block .bold{font-weight:var(--fw-semibold)}.lib-author-block .ve-italic{font-style:italic}.lib-author-block .ve-muted{color:var(--text2)}.lib-author-block .small-caps,.lib-author-block .ve-small-caps{font-variant:small-caps}.lib-author-block .no-wrap,.lib-author-block .ve-no-wrap{white-space:nowrap}.lib-author-block .ve-flex{display:flex}.lib-author-block .ve-flex-col{flex-direction:column;display:flex}.lib-author-block .ve-flex-v-center{align-items:center;display:flex}.lib-author-block .ve-flex-vh-center{justify-content:center;align-items:center;display:flex}.lib-author-block .ve-split,.lib-author-block .ve-split-v-center{justify-content:space-between;align-items:center;gap:var(--sp-2);display:flex}.lib-author-block .ve-grow,.lib-author-block .ve-flex-1{flex:1 1 0;min-width:0}.lib-author-block .ve-flex-2{flex:2 1 0;min-width:0}.lib-author-block .ve-pl-2{padding-left:.5rem}.lib-author-block .ve-pr-2{padding-right:.5rem}.lib-author-block .ve-pb-2{padding-bottom:.5rem}.lib-author-block .ve-min-w-25{min-width:25%}.lib-author-block .ve-br-1p{border-right:var(--border) solid var(--line)}.lib-author-block .ve-mt-1{margin-top:.25rem}.lib-author-block .ve-mt-4{margin-top:1.5rem}.lib-author-block .ve-mb-1{margin-bottom:.25rem}.lib-author-block .ve-mb-1p{margin-bottom:1px}.lib-author-block .ve-mb-2{margin-bottom:.5rem}.lib-author-block .ve-overflow-x-auto{overflow-x:auto}.trpg-window[data-layout=narrow] .lib-author-block .ve-rd-plaintext__wrp-root{flex-direction:column}.trpg-window[data-layout=narrow] .lib-author-block .ve-rd-plaintext__wrp-root>.ve-br-1p{padding-right:0;padding-bottom:var(--sp-2);border-right:0;border-bottom:var(--border) solid var(--line)}.trpg-window[data-layout=narrow] .lib-author-block .ve-rd-plaintext__wrp-root>.ve-pl-2{padding-left:0;padding-top:var(--sp-2)}.lib-author-block .ve-w-100,.lib-author-block .w100{width:100%}.lib-author-block .ve-table-layout-fixed{table-layout:fixed}.lib-author-block .ve-col-1{width:8.3333%}.lib-author-block .ve-col-2{width:16.6667%}.lib-author-block .ve-col-2-3{width:19.1667%}.lib-author-block .ve-col-3{width:25%}.lib-author-block .ve-col-4{width:33.3333%}.lib-author-block .ve-col-5{width:41.6667%}.lib-author-block .ve-col-5-5{width:45.8333%}.lib-author-block .ve-col-6{width:50%}.lib-author-block .ve-col-10{width:83.3333%}.lib-author-block .ve-col-11{width:91.6667%}.lib-author-block .ve-col-12{width:100%}.lib-entity table{border-collapse:collapse;width:100%}.lib-entity th,.lib-entity td{padding:2px var(--sp-1);vertical-align:top;text-align:left;border:0}.lib-entity .ve-stats__sect-header-inner{margin-top:var(--sp-3);border-bottom:var(--border) solid var(--primary-tint-line);color:var(--primary-text);font-weight:var(--fw-semibold);font-variant:small-caps;padding-bottom:2px;display:block}.lib-entity .ve-stats__sect-row-inner{padding-top:var(--sp-2)}.lib-entity .ve-tbl-border{background:var(--primary-tint-line);height:2px;padding:0}.lib-entity .ve-tbl-divider{background:var(--line);height:1px;padding:0}.lib-entity [class*=ve-stats__disp-as-score]{background:var(--bg-sunk);text-align:center}.lib-entity [class*=ve-stats__disp-as-bonus]{background:var(--primary-tint);text-align:center}.lib-entity [class*=stats-tbl-ability-scores__lbl]{text-align:center;color:var(--text2);font-size:var(--fs-xs)}.lib-author-block .ve-rd__h--1{font-size:var(--fs-lg);font-weight:var(--fw-bold)}.lib-author-block .ve-rd__h--2{font-weight:var(--fw-bold)}.lib-author-block .ve-rd__h--3{font-weight:var(--fw-bold);font-style:italic}.lib-author-block ul.ve-rd__list-hang-notitle{padding:0;list-style:none}.lib-author-block .ve-rd__wrp-embedded-data{border:var(--border) solid var(--line);border-radius:var(--r-sm);margin:var(--sp-2) 0}.lib-author-block .ve-rd__b-inset{border:var(--border) solid var(--line);border-radius:var(--r-sm);padding:var(--sp-2) var(--sp-3);margin:var(--sp-2) 0;background:var(--bg-sunk)}.lib-author-block .ve-rd__quote{font-style:italic}", p$e = "*,:before,:after{box-sizing:border-box}button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}:where(h1,h2,h3,h4,p,ul,ol,dl,dd){margin:0;padding:0}:where(ul,ol){list-style:none}:focus-visible{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--focus);border-radius:var(--r-sm);outline:none}.trpg-sr-only{clip:rect(0 0 0 0);white-space:nowrap;border:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}.trpg-icon{vertical-align:-.2em;flex:none;display:inline-block}@media (prefers-reduced-motion:reduce){*,:before,:after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}", m$e = ".trpg-dice{z-index:30;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-lg);width:360px;max-height:calc(100dvh - 16px);box-shadow:var(--shadow-3);flex-direction:column;display:flex;position:fixed;overflow:hidden}.trpg-dice[data-narrow=true]{max-height:calc(100dvh - 76px - env(safe-area-inset-bottom))}.trpg-dice__head{background:var(--side);min-height:44px;color:var(--side-ink);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;flex:none;align-items:center;gap:8px;padding:0 6px 0 14px;display:flex}.trpg-dice__title{font-family:var(--font-serif);flex:1;font-size:16px}.trpg-dice__body{gap:14px;padding:14px 12px;display:grid;overflow-y:auto}.trpg-dice__lbl{color:var(--text2);justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;font-size:12.5px;display:flex}.trpg-dice__row{align-items:center;gap:8px;display:flex}.trpg-dice__formula{min-height:44px;font-family:var(--font-serif);letter-spacing:.02em;font-size:20px}.trpg-dice__formula[aria-invalid=true]{border-color:var(--danger-line)}.trpg-dice__err{min-height:18px;margin-top:4px}.trpg-dice__faces{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;display:grid}.trpg-dice__face{min-width:0;position:relative}.trpg-dice__die{border:1px solid var(--line);background:var(--surface);width:100%;min-height:58px;color:var(--text);border-radius:8px;align-content:center;justify-items:center;gap:2px;padding:4px 0 3px;font-size:12px;display:grid;position:relative}.trpg-dice__die:hover{border-color:var(--primary)}.trpg-dice__die[data-n]:not([data-n=\"0\"]){border-color:var(--primary);background:var(--bg-side)}.trpg-dice__die .trpg-die{width:28px;height:28px}.trpg-dice__cnt{background:var(--primary);min-width:20px;height:20px;color:var(--on-primary);font-variant-numeric:tabular-nums;border-radius:10px;padding:0 5px;font-size:12px;line-height:20px;position:absolute;top:-6px;right:-4px}.trpg-dice__minus{border:1px solid var(--line);background:var(--surface);width:22px;height:22px;color:var(--text);border-radius:50%;padding:0;font-size:14px;line-height:18px;position:absolute;top:-8px;left:-6px}.trpg-dice__minus:after{content:\"\";position:absolute;inset:-10px}.trpg-die polygon,.trpg-die .trpg-die__body{fill:var(--surface);stroke:var(--text2);stroke-width:3px;stroke-linejoin:round}.trpg-die .trpg-die__facet{fill:none;stroke:var(--line);stroke-width:2px;stroke-linejoin:round}.trpg-die text{fill:var(--text);font-family:var(--font-serif);font-weight:600}.trpg-dice__die .trpg-die polygon,.trpg-dice__die .trpg-die .trpg-die__body{fill:none}.trpg-dice__die[data-n]:not([data-n=\"0\"]) .trpg-die polygon,.trpg-dice__die[data-n]:not([data-n=\"0\"]) .trpg-die .trpg-die__body{stroke:var(--primary)}.trpg-dice__adjust{flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px 16px;display:flex}.trpg-dice__step{align-items:center;gap:4px;display:inline-flex}.trpg-dice__step button{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);width:40px;height:40px;color:var(--text);font-size:18px}.trpg-dice__step output{text-align:center;font-variant-numeric:tabular-nums;min-width:2.6em;font-weight:600}.trpg-dice__small{color:var(--text2);font-size:12px}.trpg-dice__step .trpg-dice__small{margin-right:4px}.trpg-dice .trpg-seg button{min-height:40px}.trpg-seg.is-off{opacity:.45}.trpg-seg.is-off button{cursor:not-allowed}.trpg-dice__roll{width:100%;min-height:54px;font-family:var(--font-serif);letter-spacing:.3em;text-indent:.3em;font-size:19px}.trpg-dice__result{border:1px solid var(--line);background:var(--surface);border-radius:10px;justify-items:center;gap:8px;padding:14px 12px 12px;display:grid}.trpg-dice__hero{width:124px;height:124px}.trpg-dice__hero .trpg-die{width:100%;height:100%;overflow:visible}.trpg-dice__hero.is-rolling .trpg-die{animation:.46s ease-in-out trpg-tumble}.trpg-dice__hero.is-nat20 .trpg-die polygon,.trpg-dice__hero.is-nat20 .trpg-die .trpg-die__body{stroke:var(--accent);stroke-width:5px;fill:color-mix(in srgb, var(--accent) 22%, var(--surface))}.trpg-dice__hero.is-nat1 .trpg-die polygon,.trpg-dice__hero.is-nat1 .trpg-die .trpg-die__body{stroke:var(--danger-line);stroke-width:5px;fill:color-mix(in srgb, var(--danger-line) 18%, var(--surface))}.trpg-dice__line{min-height:22px;color:var(--text2);text-align:center;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.trpg-dice__minis{flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;min-height:36px;display:flex}.trpg-dice__mini{width:38px;height:38px}.trpg-dice__mini.is-dim{opacity:.35}.trpg-dice__mini .trpg-die{width:100%;height:100%}.trpg-dice__const{background:var(--bg-side);border:1px solid var(--line);font-variant-numeric:tabular-nums;border-radius:15px;place-items:center;min-width:38px;height:30px;padding:0 8px;font-weight:600;display:inline-grid}.trpg-dice__send{grid-template-columns:1.5fr 1fr;gap:8px;width:100%;display:grid}.trpg-dice__send .trpg-input{grid-column:1/-1}.trpg-dice__send .trpg-btn{min-height:44px}.trpg-dice__recent{border:1px solid var(--line);width:100%;min-height:44px;color:var(--text2);text-align:left;background:0 0;border-radius:8px;justify-content:space-between;align-items:center;gap:8px;padding:0 10px;display:flex}.trpg-dice__recent b{color:var(--text);font-family:var(--font-serif);font-size:16px}.trpg-dice__list{max-height:180px;margin:4px 0 0;padding:0;list-style:none;overflow-y:auto}.trpg-dice__list button{border:0;border-bottom:1px solid var(--line);text-align:left;background:0 0;align-items:baseline;gap:10px;width:100%;min-height:44px;padding:4px 10px;display:flex}.trpg-dice__list button:hover{background:var(--bg-side)}.trpg-dice__list b{min-width:2em;font-family:var(--font-serif);font-size:17px}.trpg-dice__list span{overflow-wrap:anywhere;min-width:0;color:var(--text2);flex:1;font-size:13px}.trpg-dice__list time{color:var(--text2);font-size:12px}.trpg-dice__clear{justify-content:flex-end;display:flex}@keyframes trpg-tumble{0%{transform:rotate(0)scale(1)}45%{transform:rotate(200deg)scale(.88)}to{transform:rotate(360deg)scale(1)}}.trpg-dice__shell{flex:1;min-height:0;display:flex}.trpg-dice__main{flex-direction:column;flex:1;min-width:0;min-height:0;display:flex}.trpg-dice__main>.trpg-dice__body{overflow-y:auto}.trpg-dice[data-narrow=true] .trpg-dice__shell{flex-direction:column}.trpg-rp{background:var(--surface);flex-direction:column;flex:1;min-height:0;display:flex}.trpg-rp__body{flex:1;align-content:start;gap:8px;min-height:0;padding:8px 14px;display:grid;overflow-y:auto}.trpg-rp .trpg-seg{width:fit-content;max-width:100%}.trpg-rp .trpg-seg button{min-height:32px;padding:2px 12px}.trpg-rp__sec{border-bottom:1px dotted color-mix(in srgb, var(--line) 60%, transparent);gap:6px;padding-bottom:8px;display:grid}.trpg-rp__sec:last-child{border-bottom:0}.trpg-rp__sec h4{color:var(--text2);margin:0;font-size:12px;font-weight:600}.trpg-rp__title{font:700 17px/1.3 var(--font-serif);margin:0}.trpg-rp__pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;display:grid}.trpg-rp__rows{gap:0;margin:0;padding:0;list-style:none;display:grid}.trpg-rp__row{border-bottom:1px dotted color-mix(in srgb, var(--line) 60%, transparent);align-items:center;gap:8px;min-height:30px;font-size:14px;display:flex}.trpg-rp__row:last-child{border-bottom:0}.trpg-rp__row>span{flex:1;min-width:0}.trpg-rp__row b{font-variant-numeric:tabular-nums}.trpg-rp__row.is-off{opacity:.4;text-decoration:line-through}.trpg-rp__hint{color:var(--text2);font-size:12px;font-weight:400}.trpg-rp__warn{background:color-mix(in srgb, var(--accent) 16%, var(--surface));border-radius:8px;margin:0;padding:6px 10px;font-size:13px}.trpg-rp__addrow{gap:4px;display:flex}.trpg-rp__form{grid-template-columns:1fr 1fr auto;align-items:center;gap:6px;display:grid}.trpg-rp__form .trpg-field__error{grid-column:1/-1}.trpg-rp__passive{color:var(--text2);align-items:center;gap:8px;font-size:13px;display:flex}.trpg-rp__dc{flex-wrap:wrap;align-items:center;gap:8px;display:flex}.trpg-input.trpg-rp__dcnum{text-align:center;width:72px;min-height:44px;font:700 22px var(--font-serif);flex:none}.trpg-rp__round{border:1px solid var(--line);background:var(--surface);border-radius:50%;place-items:center;width:34px;height:34px;padding:0;display:inline-grid}.trpg-rp__chips{flex-wrap:wrap;gap:6px;width:100%;display:flex}.trpg-rp__chip{border:1px solid var(--line);background:var(--surface);font-variant-numeric:tabular-nums;border-radius:8px;width:40px;height:34px;padding:0}.trpg-rp__chip[aria-pressed=true]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}.trpg-rp__contest{gap:8px;display:grid}.trpg-rp__final{margin:0;font-size:14px;font-weight:600}.trpg-rp__final .trpg-rp__hint{margin-top:2px;display:block}.trpg-rp__foot{padding:10px 14px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--surface);flex:none;gap:8px;display:grid}.trpg-rp__formula{margin:0;font:700 15px ui-monospace,SF Mono,Menlo,monospace}.trpg-rp__result{border:1px dashed var(--line);border-radius:10px;align-items:center;gap:14px;height:104px;padding:0 14px;display:flex;overflow:hidden}.trpg-rp__total{border:2px solid var(--line-ctrl);min-width:64px;height:64px;font:700 28px var(--font-serif);border-radius:14px;place-items:center;padding:0 6px;display:inline-grid}.trpg-rp__verdict{gap:2px;min-width:0;display:grid}.trpg-rp__verdict span{font:700 15px var(--font-serif)}.trpg-rp__verdict .is-pass,.trpg-rp__verdict .is-win{color:var(--primary)}.trpg-rp__verdict .is-fail,.trpg-rp__verdict .is-lose{color:var(--danger-line)}.trpg-rp__verdict small{color:var(--text2);overflow-wrap:anywhere;font-size:12.5px}.trpg-rp__roll{width:100%;min-height:46px;font:700 17px var(--font-serif);letter-spacing:.2em}.trpg-rp input[type=checkbox]{appearance:none;border:1.5px solid var(--line);background:var(--surface);cursor:pointer;border-radius:6px;flex:none;width:22px;height:22px;margin:0;position:relative}.trpg-rp input[type=checkbox]:checked{background:var(--primary);border-color:var(--primary)}.trpg-rp input[type=checkbox]:checked:after{content:\"\";border:solid var(--on-primary);border-width:0 2px 2px 0;width:6px;height:11px;position:absolute;top:2px;left:6px;transform:rotate(45deg)}.trpg-rp__act{align-items:center;gap:12px;display:flex}.trpg-rp__act .trpg-rp__formula{overflow-wrap:anywhere;flex:1;min-width:0}.trpg-rp__act .trpg-rp__roll{flex:none;width:auto;min-width:140px;padding:0 22px}.trpg-rp__result{height:92px}.trpg-rp__sec h4{color:var(--text);font-size:13px}.trpg-rp__body{padding-bottom:20px}.trpg-input.trpg-rp__dcnum{appearance:textfield;box-shadow:none}.trpg-rp__dcnum::-webkit-inner-spin-button{appearance:none;margin:0}.trpg-rp__dcnum::-webkit-outer-spin-button{appearance:none;margin:0}.trpg-rp__roll{letter-spacing:.08em}.trpg-rp__result.is-empty{height:44px}.trpg-rp__dcline{color:var(--text2);margin:0;font-size:12.5px}", h$e = ".lib-stack{gap:var(--sp-3);align-content:start;display:grid}.lib-file{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);padding:var(--sp-3) var(--sp-4);gap:var(--sp-2);display:grid}.lib-file__top{align-items:center;gap:var(--sp-3);flex-wrap:wrap;display:flex}.lib-kv{gap:4px var(--sp-4);color:var(--text2);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.lib-kv b{color:var(--text);font-weight:var(--fw-semibold)}.lib-pack{gap:2px;min-width:0;display:grid}.lib-pack__cats{color:var(--text2);font-size:var(--fs-sm)}.lib-drafts{align-items:center;gap:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-md);background:var(--bg-sunk);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.lib-drafts>span:not(.lib-end){flex:160px;min-width:0}.lib-pending{color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-regular);align-items:center;gap:4px;display:inline-flex}.lib-pending .trpg-icon{animation:1.2s linear infinite lib-spin}@keyframes lib-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.lib-pending .trpg-icon{animation:none}}.lib-form{gap:var(--sp-3);align-content:start;display:grid}.lib-form .trpg-field{margin-bottom:0}.lib-ebar{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border-top:var(--border) solid var(--line);background:var(--surface);flex-wrap:wrap;flex:none;display:flex}.lib-dialog{flex-direction:column;flex:1;min-height:0;display:flex}.lib-dialog__body{gap:var(--sp-3);flex:1;align-content:start;min-height:0;display:grid;overflow:auto}.lib-dialog__body .trpg-field{margin-bottom:0}.lib-locked{background:var(--bg-sunk);color:var(--text3);justify-content:space-between;align-items:center;display:flex}.lib-langs{gap:4px;display:inline-flex}.lib-form__sec{font-size:var(--fs-xs);color:var(--text2);font-weight:var(--fw-semibold);padding-bottom:var(--sp-1)}.lib-types{gap:var(--sp-1);display:grid}.lib-tgroup{gap:var(--sp-2);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);flex-wrap:wrap;align-items:baseline;padding:6px 0;display:flex}.lib-tgroup>b{min-width:96px;color:var(--text2);font-weight:var(--fw-semibold)}.lib-tgroup__items{gap:4px var(--sp-3);flex-wrap:wrap;flex:1;min-width:0;display:flex}.lib-choice{gap:var(--sp-2);display:grid}.lib-choice>label{gap:2px var(--sp-2);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);cursor:pointer;grid-template-columns:20px 1fr;display:grid}.lib-choice>label[data-on=true]{box-shadow:inset 0 0 0 2px var(--primary)}.lib-choice>label>span:last-child{color:var(--text2);font-size:var(--fs-sm);grid-column:2}.lib-choice__radio{accent-color:var(--primary);margin:3px 0 0}.lib-etop{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);color:var(--text2);flex-wrap:wrap;flex:none;display:flex}.lib-two{gap:var(--sp-3);min-height:0;padding:var(--sp-3) var(--sp-4);flex:1;grid-template-columns:1fr 1fr;display:grid}.lib-two>div{gap:var(--sp-2);flex-direction:column;min-height:0;display:flex}.lib-lines{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);min-height:0;padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);align-content:start;gap:var(--sp-2);flex:1;display:grid;overflow:auto}.lib-convert__in{resize:none;min-height:160px;font:13px/1.6 var(--font-sans);padding:var(--sp-2) var(--sp-3);flex:1}.lib-jsonwrap{min-height:0;padding:var(--sp-3) var(--sp-4) 0;flex-direction:column;flex:1;display:flex}.lib-cmhost{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);flex-direction:column;flex:1;min-height:160px;display:flex;overflow:hidden}.lib-cmhost .cm-editor{flex:1;min-height:0;font:12px/1.6 ui-monospace,Menlo,monospace}.lib-cmhost .cm-editor.cm-focused{outline:none}.lib-cmhost .cm-scroller{overflow:auto}.lib-cmhost .cm-gutters{background:var(--bg-sunk);border-right:var(--border) solid var(--line);color:var(--text3)}.lib-cmhost .cm-tooltip{font-family:var(--font-sans)}.lib-cm__err{padding:var(--sp-2) var(--sp-4) 0;flex:none;gap:6px;display:grid}.trpg-window[data-layout=narrow] .lib-two{grid-template-columns:1fr}.lib-two:has(>div:only-child){grid-template-columns:1fr}.lib-pills--wrap{flex-wrap:wrap;padding-inline:0;overflow:visible}.trpg-modal[data-variant=sheet] .trpg-modal__card:has(.trpg-modal__page:not(.is-under) .lib-editor){width:94%;height:92%}.lib-editor{min-height:0}.lib-split{flex:1;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:0;display:grid}.lib-split>.lib-pane+.lib-pane{border-left:var(--border) solid var(--line)}.lib-vsplit{flex-direction:column;flex:1;min-height:0;display:flex}.lib-vsplit>.lib-pane{flex:1;min-height:0}.lib-vsplit>.lib-pane__head{overflow-x:auto}.lib-pane{flex-direction:column;min-width:0;min-height:0;display:flex}.lib-pane--side{background:var(--bg-sunk)}.lib-pane__head{align-items:center;gap:var(--sp-2);min-height:44px;padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);flex:none;display:flex}.lib-pane__head .trpg-seg button{white-space:nowrap;min-height:30px;padding-inline:var(--sp-3)}.lib-pane__head>.lib-faint{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.lib-pane__body{min-height:0;padding:var(--sp-3) var(--sp-4) var(--sp-5);flex-direction:column;flex:1;display:flex;overflow:auto}.lib-tform{gap:var(--sp-3);align-content:start;display:grid}.lib-tfield{gap:4px;min-width:0;display:grid}.lib-tfield>label{font-size:var(--fs-sm);font-weight:var(--fw-semibold);align-items:center;gap:6px;display:flex}.lib-tfield>label small{color:var(--danger-text)}.lib-lname{align-items:center;gap:4px;display:inline-flex}.lib-lname[data-en]{font-family:ui-monospace,Menlo,monospace;font-weight:var(--fw-regular)}.lib-tip{color:var(--text3);cursor:help;display:inline-flex}.lib-mark{background:var(--warn-bg);color:var(--warn-text);font:500 11px/16px var(--font-sans);white-space:nowrap;box-shadow:inset 0 0 0 1px var(--accent);border-radius:999px;padding:1px 8px}.lib-tfield[data-diff=true]>.trpg-input,.lib-tfield[data-diff=true]>.trpg-select-trigger,.lib-tfield[data-diff=true]>.lib-inline .trpg-select-trigger{border-color:var(--accent);box-shadow:0 0 0 3px var(--warn-bg)}.lib-fsec{margin-top:var(--sp-2);border-bottom:var(--border) solid var(--line);color:var(--text2);font-size:12px;font-weight:var(--fw-semibold);padding-bottom:4px}.lib-more{align-items:center;gap:var(--sp-2);padding:var(--sp-2) 0;border:0;border-top:var(--border) dashed var(--line);color:var(--text2);font-size:var(--fs-sm);text-align:left;cursor:pointer;background:0 0;display:flex}.lib-tojson{width:fit-content;padding:6px var(--sp-3);border-radius:var(--r-sm);background:var(--bg-sunk);color:var(--text2);font-size:var(--fs-sm);cursor:pointer;border:0;align-items:center;gap:6px;display:inline-flex}.lib-pane--side .lib-tojson{background:var(--surface)}.lib-inline{gap:var(--sp-2);flex-wrap:wrap;align-items:center;min-width:0;display:flex}.lib-inline>.trpg-input{flex:120px;width:auto;min-width:0}.lib-inline>.trpg-select-trigger{flex:140px;width:auto}.lib-rep{gap:var(--sp-2);display:grid}.lib-rep__row{gap:var(--sp-2);padding:var(--sp-2);border-radius:var(--r-sm);background:var(--bg-sunk);align-items:flex-start;display:flex}.lib-pane--side .lib-rep__row{background:var(--surface)}.lib-rep__row>b{padding-top:7px;font-size:12px}.lib-rep__body{gap:var(--sp-2);flex:1;min-width:0;display:grid}.lib-grp{gap:var(--sp-2);padding-left:var(--sp-2);border-left:2px solid var(--line);display:grid}.lib-rep__body>.lib-grp{border-left:0;padding-left:0}.lib-checks{gap:var(--sp-2) var(--sp-4);flex-wrap:wrap;align-items:center;padding-top:4px;display:flex}.lib-num{width:96px}.lib-para{resize:vertical;width:100%;min-height:64px;font:inherit;padding:var(--sp-2) var(--sp-3);line-height:1.6}.lib-mono{font-family:ui-monospace,Menlo,monospace}.lib-seg--small button{min-height:26px;padding:0 var(--sp-3);font-size:12px}.lib-fillopt{padding:var(--sp-3);border-radius:var(--r-md);border:var(--border) solid var(--line);background:var(--surface);cursor:pointer;gap:6px;display:grid}.lib-fillopt[data-on=true]{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}.lib-diff{font-size:var(--fs-sm);gap:6px;margin:0;padding:0;list-style:none;display:grid}.lib-diff li{gap:var(--sp-2);padding:6px var(--sp-3);border-radius:var(--r-sm);background:var(--bg-sunk);grid-template-columns:minmax(80px,128px) 1fr;display:grid}.lib-diff code{font:12px var(--font-sans);font-weight:var(--fw-semibold)}.lib-diff s{color:var(--text3)}.lib-pane__body>.lib-cmhost{min-height:280px}.lib-list__row--edit{align-items:center;gap:var(--sp-2);padding-block:0;display:flex}.lib-list__open{align-items:center;gap:var(--sp-2);min-width:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:inherit;background:0 0;border:0;flex:1;padding:0;display:flex}.lib-pane__head>.trpg-seg{flex:none}.lib-notes{background:var(--bg-sunk);width:fit-content;color:var(--text2);cursor:pointer;border:0;border-radius:999px;align-items:center;gap:6px;padding:4px 10px;font-size:12px;display:inline-flex}.lib-sum{gap:var(--sp-2);max-height:45%;padding:var(--sp-3) var(--sp-4);border-top:var(--border) solid var(--line);background:var(--surface);flex:none;display:grid;overflow:auto}.lib-sum__row{align-items:center;gap:var(--sp-3);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.lib-sum__row>.trpg-select-trigger{width:auto;min-width:200px}.lib-sum__choice{font-size:var(--fs-sm);gap:4px;display:grid}.lib-crow{gap:var(--sp-2);padding:7px var(--sp-2);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);grid-template-columns:minmax(64px,96px) minmax(0,1fr) auto;align-items:start;display:grid}.lib-crow>b{font-weight:var(--fw-semibold);color:var(--text2);padding-top:2px;font-size:12px}.lib-crow[data-diff=true]{background:var(--warn-bg);border-radius:var(--r-sm)}.lib-crow small{color:var(--warn-text);font-size:11px;display:block}.lib-edits{margin:0;padding:0;list-style:none;display:grid}.lib-erow{gap:var(--sp-2);padding:var(--sp-2) 0;border-bottom:var(--border) solid var(--line);display:grid}.lib-erow[data-off=true]{opacity:.65}.lib-erow__top{align-items:center;gap:var(--sp-2);flex-wrap:wrap;display:flex}.lib-erow__name{font-weight:var(--fw-semibold)}.lib-erow__meta{color:var(--text2);flex:200px;min-width:0;font-size:12px}.lib-erow__top .trpg-select-trigger{width:auto;min-width:120px}.lib-erow__body{gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);background:var(--bg-sunk);margin-left:26px;display:grid}.lib-housenote{color:var(--text);align-items:center;gap:4px;display:inline-flex}.lib-erow__top>.trpg-check,[data-testid=overrides]>.lib-filter>.trpg-check{flex:none;width:auto;margin:0}.lib-erow__top>.lib-end{flex:100%;justify-content:flex-end}.lib-erow__top>.lib-end .trpg-select-trigger{flex:0 200px;width:auto}.lib-block{gap:4px;display:grid}.lib-block__bar{flex-wrap:wrap;gap:2px;display:flex}.lib-block__bar .trpg-btn{min-height:28px}.lib-pick{gap:var(--sp-1);display:grid}.lib-pick>.trpg-btn,.lib-subs{justify-self:start}.lib-numrow{gap:var(--sp-2) var(--sp-3);flex-wrap:wrap;display:flex}.lib-numrow>.lib-tfield{width:7.5em}.lib-row1{display:contents}.lib-grp--row{align-items:flex-end;gap:var(--sp-2) var(--sp-3);flex-wrap:wrap;display:flex}.lib-grp--row>.lib-tfield{flex:8em}.lib-img{gap:var(--sp-1);display:grid}.lib-img__thumb{object-fit:contain;border-radius:var(--r-sm);border:var(--border) solid var(--line);background:var(--bg-sunk);max-width:160px;max-height:120px}.lib-fhint{margin:calc(-1 * var(--sp-2)) 0 0;font-size:12px}.lib-children{gap:var(--sp-2);margin-top:var(--sp-4);display:grid}.lib-children__grp{gap:var(--sp-1);display:grid}.lib-children__items{gap:var(--sp-2);flex-wrap:wrap;align-items:center;display:flex}.lib-typehint{margin-top:var(--sp-3);gap:2px;font-size:12px;display:grid}.lib-typehint p{margin:0}.lib-editgrid{gap:var(--sp-2);min-width:0;display:grid}.lib-editgrid__scroll{border:var(--border) solid var(--line);border-radius:var(--r-sm);overflow-x:auto}.lib-editgrid table{border-collapse:collapse;width:100%}.lib-editgrid td,.lib-editgrid th{border:var(--border) solid var(--line);text-align:start;min-width:84px;padding:3px}.lib-editgrid th{background:var(--bg-sunk)}.lib-editgrid td .trpg-input,.lib-editgrid th .trpg-input{width:100%;min-width:0}.lib-editgrid th .trpg-input{font-weight:var(--fw-semibold)}.lib-editgrid td .trpg-btn,.lib-editgrid th .trpg-btn{white-space:normal}.lib-editgrid .lib-editgrid__actions{text-align:center;width:1%;min-width:0}.lib-edittext{gap:var(--sp-2);min-width:0;display:grid}.lib-edittext__item{gap:var(--sp-1);grid-template-columns:minmax(0,1fr) auto;align-items:start;display:grid}.lib-edittext__add{justify-self:start}.lib-attached{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:var(--border) solid var(--line)}", g$e = ".trpg-btn{min-height:var(--hit);padding:0 var(--sp-4);justify-content:center;align-items:center;gap:var(--sp-2);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);color:var(--text);font-weight:var(--fw-medium);white-space:nowrap;transition:background var(--dur-fast) var(--ease-std), border-color var(--dur-fast) var(--ease-std), transform var(--dur-press) var(--ease-out);display:inline-flex}.trpg-btn:hover:not(:disabled){background:var(--bg-hover)}.trpg-btn:active:not(:disabled){transform:translateY(1px)}.trpg-btn--primary{background:var(--primary);color:var(--on-primary);font-weight:var(--fw-semibold);border-color:#0000}.trpg-btn--primary:hover:not(:disabled){background:var(--primary-hover)}.trpg-btn--primary:active:not(:disabled){background:var(--primary-pressed)}.trpg-btn--danger{color:var(--danger-text);border:2px solid var(--danger-line);background:var(--surface)}.trpg-btn--quiet{background:0 0;border-color:#0000}.trpg-btn--small{min-height:28px;padding:0 var(--sp-3);font-size:var(--fs-sm)}.trpg-btn:disabled{background:var(--disabled-bg);border-color:var(--line);color:var(--disabled-text);cursor:not-allowed}.trpg-btn--primary:disabled{background:var(--line);color:var(--text2)}.trpg-window[data-layout=narrow] .trpg-btn:not(.trpg-btn--small){min-height:var(--hit-touch)}.trpg-icon-btn{width:var(--hit);height:var(--hit);min-width:var(--hit);border-radius:var(--r-sm);color:var(--text2);transition:background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);background:0 0;border:0;place-items:center;padding:0;display:inline-grid}.trpg-icon-btn:hover{background:var(--bg-hover);color:var(--text)}.trpg-window[data-layout=narrow] .trpg-icon-btn{width:var(--hit-touch);height:var(--hit-touch)}.trpg-pill{align-items:center;gap:var(--sp-1);min-height:30px;padding:0 var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-pill);background:var(--surface);font-size:var(--fs-sm);display:inline-flex}.trpg-badge,.trpg-tag{padding:1px var(--sp-2);border-radius:var(--r-xs);background:var(--bg-side);color:var(--text2);font-size:var(--fs-xs);white-space:nowrap;border:0;align-items:center;gap:4px;line-height:1.6;display:inline-flex}.trpg-badge[data-tone=primary]{background:var(--primary-tint);color:var(--primary-text);box-shadow:inset 0 0 0 1px var(--primary-tint-line)}.trpg-badge[data-tone=warn]{background:var(--warn-bg);color:var(--warn-text);box-shadow:inset 0 0 0 1px var(--accent)}.trpg-badge[data-tone=success]{background:var(--success-bg);color:var(--success-text)}.trpg-badge[data-off=true]{color:var(--text3);box-shadow:inset 0 0 0 1px var(--line);background:0 0;text-decoration:line-through}.trpg-badge[data-status=pass]{color:var(--success-text)}.trpg-badge[data-status=fail],.trpg-badge[data-status=error]{color:var(--danger-text)}button.trpg-badge{cursor:pointer;border:0}.trpg-link{color:var(--primary-text);font:inherit;text-underline-offset:3px;background:0 0;border:0;padding:0;text-decoration:underline}.trpg-link--hl{align-items:center;gap:var(--sp-2);min-height:var(--hit);padding:0 var(--sp-3);border-radius:var(--r-sm);background:var(--primary-tint);font-weight:var(--fw-semibold);transition:background var(--dur-fast) var(--ease-std);text-decoration:none;display:inline-flex}.trpg-link--hl:hover{background:var(--primary-tint-line)}.trpg-term{color:inherit;font-family:var(--font-serif);font-weight:var(--fw-semibold);text-align:left;-webkit-text-decoration:underline dotted;text-decoration:underline dotted;-webkit-text-decoration-color:var(--text3);text-decoration-color:var(--text3);text-underline-offset:4px;background:0 0;border:0;padding:0;display:inline}.trpg-hint{margin:0 0 var(--sp-3);font-size:var(--fs-sm);color:var(--text2);line-height:var(--lh-body)}.trpg-group{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text2)}.trpg-group--first{margin-top:0}.trpg-empty{gap:var(--sp-2);padding:var(--sp-4);border:var(--border) dashed var(--line-ctrl);border-radius:var(--r-md);background:var(--bg-sunk);color:var(--text2);justify-items:start;display:grid}.trpg-loading{gap:var(--sp-3);padding:32px var(--sp-3);color:var(--text2);justify-content:center;align-items:center;display:flex}.trpg-spinner{border:3px solid var(--line);border-top-color:var(--primary);width:22px;height:22px;animation:trpg-spin var(--dur-spin) linear infinite;border-radius:50%;flex:none;display:inline-block}.trpg-skeleton{border-radius:var(--r-xs);background:linear-gradient(90deg, var(--bg-side), var(--line), var(--bg-side));opacity:.7;height:14px}.trpg-list{margin:0;padding:0;list-style:none}.trpg-row{align-items:center;gap:var(--sp-3);min-height:52px;padding:6px var(--sp-1);border-bottom:var(--border) solid var(--line);display:flex}.trpg-row__main{flex:1;min-width:0}.trpg-row__title{font-weight:var(--fw-semibold);overflow-wrap:anywhere}.trpg-row__meta{color:var(--text2);font-size:var(--fs-sm)}.trpg-row__end{align-items:center;gap:var(--sp-2);flex:none;display:flex}.trpg-field{gap:var(--sp-1);margin-bottom:var(--sp-4);display:grid}.trpg-field__label{font-weight:var(--fw-semibold)}.trpg-field__hint{font-size:var(--fs-xs);color:var(--text2)}.trpg-field__err{font-size:var(--fs-xs);font-weight:var(--fw-semibold);color:var(--danger-text);align-items:center;gap:4px;display:inline-flex}.trpg-input{width:100%;min-height:var(--hit);padding:0 var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);color:var(--text);transition:border-color var(--dur-fast) var(--ease-std);display:block}textarea.trpg-input{min-height:72px;padding:var(--sp-2) var(--sp-3);resize:vertical}.trpg-input:hover:not(:disabled){border-color:var(--text2)}.trpg-input[aria-invalid=true]{border:2px solid var(--danger-line)}.trpg-input:disabled{background:var(--disabled-bg);color:var(--disabled-text)}.trpg-check{align-items:center;gap:var(--sp-2);min-height:var(--hit);cursor:pointer;display:inline-flex;position:relative}.trpg-check input{opacity:0;width:100%;height:100%;cursor:inherit;margin:0;position:absolute;inset:0}.trpg-check__box{border:var(--border-strong) solid var(--line-ctrl);border-radius:var(--r-xs);background:var(--surface);color:#0000;width:18px;height:18px;transition:background var(--dur-fast) var(--ease-std), border-color var(--dur-fast) var(--ease-std);flex:none;place-items:center;display:grid}.trpg-check[data-on=true] .trpg-check__box{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.trpg-check[data-mixed=true] .trpg-check__box{background:var(--primary);border-color:var(--primary)}.trpg-check[data-mixed=true] .trpg-check__box:after{content:\"\";background:var(--on-primary);border-radius:2px;width:8px;height:8px}.trpg-check[data-dl=true] .trpg-check__box{background:var(--text3);border-color:var(--text3);color:var(--surface)}.trpg-check[data-dl=true]{color:var(--text2)}.trpg-check[data-disabled=true] .trpg-check__box{opacity:.35}.trpg-groupcheck{min-width:var(--hit);min-height:var(--hit);cursor:pointer;background:0 0;border:0;flex:none;place-items:center;padding:0;display:inline-grid}.trpg-groupcheck__box{border:var(--border-strong) solid var(--line-ctrl);border-radius:var(--r-xs);background:var(--surface);width:18px;height:18px;color:var(--on-primary);font-weight:var(--fw-semibold);transition:background var(--dur-fast) var(--ease-std), border-color var(--dur-fast) var(--ease-std);place-items:center;line-height:1;display:grid}.trpg-groupcheck[aria-checked=true] .trpg-groupcheck__box,.trpg-groupcheck[aria-checked=mixed] .trpg-groupcheck__box{background:var(--primary);border-color:var(--primary)}.trpg-groupcheck:disabled{opacity:.4;cursor:not-allowed}.trpg-groupcheck:focus-visible{outline:2px solid var(--focus);outline-offset:1px}.trpg-check[data-disabled=true]{cursor:not-allowed}.trpg-check[data-disabled=true]:not([data-dl=true]){opacity:.75}.trpg-check input:focus-visible~.trpg-check__box{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--focus)}.trpg-dl{margin-left:var(--sp-2);padding:0 var(--sp-2);border-radius:var(--r-xs);background:var(--bg-side);color:var(--text2);font-size:var(--fs-xs);align-items:center;gap:3px;display:inline-flex}.trpg-switch-wrap{color:var(--text2);min-height:var(--hit-touch);align-items:center;gap:6px;display:inline-flex}.trpg-switch{border-radius:var(--r-pill);background:var(--line-ctrl);width:40px;height:22px;transition:background var(--dur-fast) var(--ease-std);border:0;flex:none;padding:0;position:relative}.trpg-switch:before{content:\"\";background:var(--surface);width:16px;height:16px;box-shadow:var(--shadow-1);transition:transform var(--dur-fast) var(--ease-out);border-radius:50%;position:absolute;top:3px;left:3px}.trpg-switch[data-on=true]{background:var(--primary)}.trpg-switch[data-on=true]:before{transform:translate(18px)}.trpg-switch:disabled{opacity:.55;cursor:not-allowed}.trpg-stepper{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);align-items:stretch;display:inline-flex;overflow:hidden}.trpg-stepper__btn{min-width:36px;min-height:36px;padding:0 var(--sp-2);color:var(--text);background:0 0;border:0;place-items:center;display:grid}.trpg-stepper__btn:hover:not(:disabled){background:var(--bg-hover)}.trpg-stepper__btn:disabled{color:var(--disabled-text);cursor:not-allowed}.trpg-stepper__val{min-width:72px;font-weight:var(--fw-semibold);border-inline:var(--border) solid var(--line);place-items:center;display:grid}.trpg-ctrl{align-items:center;gap:var(--sp-3);display:inline-flex}.trpg-ctrl--off .trpg-stepper{opacity:.5;background:var(--disabled-bg)}.trpg-seg{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);display:inline-flex;overflow:hidden}.trpg-seg button{min-height:34px;padding:2px var(--sp-4);color:var(--text);background:0 0;border:0}.trpg-seg button+button{border-left:var(--border) solid var(--line-ctrl)}.trpg-seg button:hover:not(:disabled):not([aria-pressed=true]){background:var(--bg-hover)}.trpg-seg button[aria-pressed=true]{background:var(--primary);color:var(--on-primary);font-weight:var(--fw-semibold)}.trpg-seg button:disabled{opacity:.4;cursor:not-allowed}.trpg-select-trigger{justify-content:space-between;align-items:center;gap:var(--sp-2);width:100%;min-height:var(--hit);padding:0 var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);color:var(--text);display:inline-flex}.trpg-select-content,.trpg-dropdown,.trpg-popover{z-index:100003;background:var(--surface);color:var(--text);border:var(--border) solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-2)}.trpg-select-content{min-width:var(--reka-select-trigger-width,160px);max-height:min(320px, var(--reka-select-content-available-height));overflow:hidden}.trpg-select-viewport{max-height:inherit;padding:var(--sp-1);overflow-y:auto}.trpg-select-item,.trpg-dropdown__item{justify-content:space-between;align-items:center;gap:var(--sp-3);min-height:40px;padding:4px var(--sp-3);border-radius:var(--r-xs);cursor:pointer;color:var(--text);display:flex}.trpg-dropdown{padding:var(--sp-1);min-width:168px;max-height:min(var(--reka-dropdown-menu-content-available-height,340px), 340px);overscroll-behavior:contain;overflow-y:auto}.trpg-select-item[data-highlighted],.trpg-dropdown__item[data-highlighted]{background:var(--bg-hover);outline:none}.trpg-select-item[data-state=checked]{font-weight:var(--fw-semibold);color:var(--primary-text)}.trpg-dropdown__item--danger{color:var(--danger-text)}.trpg-dropdown__item[data-disabled]{opacity:.5;cursor:not-allowed}.trpg-dropdown__reason{font-size:var(--fs-xs);color:var(--text2)}.trpg-popover{width:min(320px,92vw);padding:var(--sp-3)}.trpg-combo__anchor{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);align-items:center;display:flex}.trpg-combo__input{min-width:0;min-height:var(--hit);padding:4px var(--sp-3);color:var(--text);background:0 0;border:0;flex:1}.trpg-combo__input:focus-visible{box-shadow:none}.trpg-combo__anchor:focus-within{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--focus)}.trpg-combo__content{width:var(--reka-combobox-trigger-width);min-width:260px;max-height:min(320px, var(--reka-combobox-content-available-height,320px));flex-direction:column;display:flex}.trpg-combo__content .trpg-select-viewport{flex:1;min-height:0;max-height:none}.trpg-combo__count{padding:6px var(--sp-3);border-bottom:var(--border) solid var(--line);color:var(--text2);font-size:var(--fs-sm)}.trpg-combo__empty{padding:var(--sp-3);color:var(--text2)}.trpg-tip{max-width:100%;display:inline-flex;position:relative}.trpg-tip.is-inline{display:inline}.trpg-tip__bubble{z-index:100004;max-width:260px;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-md);background:var(--hero-bg);color:var(--hero-ink);font-size:var(--fs-sm);text-align:left;white-space:pre-line;pointer-events:none;box-shadow:var(--shadow-2);animation:trpg-fade var(--dur-base) var(--ease-out);gap:1px;line-height:1.5;display:grid;position:fixed}.trpg-modal-root{display:contents}.trpg-modal{z-index:var(--z-modal);padding:var(--sp-5);background:color-mix(in srgb, var(--text) 46%, transparent);animation:trpg-fade var(--dur-base) var(--ease-out);justify-content:center;align-items:center;display:flex;position:absolute;inset:0}.trpg-modal__card{background:var(--surface);border-radius:var(--r-lg);width:min(640px,100%);height:min(600px,100%);min-height:0;max-height:100%;box-shadow:var(--shadow-3);animation:trpg-rise var(--dur-slow) var(--ease-out);flex-direction:column;display:flex;overflow:hidden}.trpg-modal[data-variant=drawer]{justify-content:flex-end;padding:0}.trpg-modal[data-variant=drawer] .trpg-modal__card{border-radius:var(--r-lg) 0 0 var(--r-lg);width:min(440px,100%);height:100%;animation:trpg-slide var(--dur-slow) var(--ease-out)}.trpg-modal[data-variant=confirm] .trpg-modal__card{width:min(440px,100%);height:auto}.trpg-modal[data-variant=dialog] .trpg-modal__card[data-sized]{width:min(var(--trpg-drawer-width), 100%);height:min(var(--trpg-dlg-h,600px), 100%)}.trpg-modal[data-variant=drawer] .trpg-modal__card[data-sized]{width:min(var(--trpg-drawer-width), 100%)}@keyframes trpg-rise{0%{opacity:0;transform:translateY(10px)scale(.985)}}@keyframes trpg-slide{0%{opacity:0;transform:translate(32px)}}@keyframes trpg-sheet{0%{opacity:0;transform:translateY(100%)}}.trpg-modal__head{align-items:center;gap:var(--sp-3);min-height:52px;padding:var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-5);border-bottom:var(--border) solid var(--line);flex:none;display:flex}.trpg-modal__title{min-width:0;font-size:var(--fs-xl);font-weight:var(--fw-semibold);text-overflow:ellipsis;white-space:nowrap;flex:1;overflow:hidden}.trpg-modal__back{max-width:40%;min-height:var(--hit);margin-left:calc(-1 * var(--sp-3));padding:0 var(--sp-2);border-radius:var(--r-sm);color:var(--primary-text);font-weight:var(--fw-semibold);white-space:nowrap;background:0 0;border:0;align-items:center;gap:2px;display:inline-flex}.trpg-modal__back span{text-overflow:ellipsis;overflow:hidden}.trpg-modal__back:hover{background:var(--bg-hover)}.trpg-sheet-grip{background:var(--line-ctrl);opacity:.5;border-radius:3px;width:44px;height:5px;margin:8px auto 0;display:none}.trpg-modal__pages{flex:1;min-height:0;position:relative}.trpg-modal[data-variant=confirm] .trpg-modal__pages{flex-direction:column;flex:0 auto;display:flex}.trpg-modal__page{min-height:0;padding:var(--sp-4) var(--sp-5) var(--sp-5);transition:opacity var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std), visibility 0s;flex-direction:column;display:flex;position:absolute;inset:0;overflow:auto}.trpg-modal[data-variant=confirm] .trpg-modal__page{flex:0 auto;position:relative;overflow:hidden}.trpg-modal__page.is-under{opacity:0;visibility:hidden;transition:opacity var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std), visibility 0s var(--dur-fast);transform:translate(-24px)}.trpg-page-enter-from,.trpg-page-leave-to{opacity:0;transform:translate(24px)}.trpg-page-enter-active,.trpg-page-leave-active{transition:opacity var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std)}.trpg-modal[data-variant=confirm] .trpg-page-leave-active{position:absolute;inset:0}.trpg-window[data-layout=narrow] .trpg-modal{background:var(--surface);align-items:stretch;padding:0}.trpg-window[data-layout=narrow] .trpg-modal__card{border-radius:0;width:100%;height:100%}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=drawer]{background:color-mix(in srgb, var(--text) 46%, transparent);align-items:flex-end}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=drawer] .trpg-modal__card{border-radius:14px 14px 0 0;height:88%;animation-name:trpg-sheet}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=drawer] .trpg-sheet-grip{display:block}.trpg-window[data-layout=mid] .trpg-modal[data-variant=drawer] .trpg-modal__card{width:min(440px,100%)}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=confirm]{background:color-mix(in srgb, var(--text) 46%, transparent);align-items:flex-end}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=confirm] .trpg-modal__card{border-radius:14px 14px 0 0;height:auto;animation-name:trpg-sheet}.trpg-confirm{gap:var(--sp-3);flex-direction:column;min-height:0;max-height:100%;display:flex}.trpg-modal[data-variant=sheet] .trpg-confirm{height:100%;padding:var(--sp-4) var(--sp-5) var(--sp-5)}.trpg-confirm__message{flex:none}.trpg-confirm__scroll{gap:var(--sp-3);min-height:0;padding-right:var(--sp-1);overscroll-behavior:contain;flex:0 auto;align-content:start;display:grid;overflow:auto}.trpg-confirm__section{gap:var(--sp-1);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);display:grid}.trpg-confirm__section[data-tone=must]{border-color:var(--danger-line);background:var(--danger-bg)}.trpg-confirm__section[data-tone=must] .trpg-confirm__h{color:var(--danger-text)}.trpg-confirm__h{font-size:var(--fs-sm);font-weight:var(--fw-semibold);margin:0}.trpg-confirm__h small{margin-left:var(--sp-2);color:var(--text3);font-weight:400}.trpg-confirm__details{padding-left:var(--sp-5);color:var(--text2);overflow-wrap:anywhere;list-style:outside}.trpg-confirm__actions{justify-content:flex-end;gap:var(--sp-2);margin-top:var(--sp-1);padding-top:var(--sp-2);border-top:var(--border) solid var(--line);flex:none;display:flex}.trpg-confirm__actions--stack{flex-wrap:wrap}.trpg-window[data-layout=narrow] .trpg-confirm__actions{flex-direction:column-reverse}.trpg-window[data-layout=narrow] .trpg-confirm__actions .trpg-btn{width:100%}.trpg-warn{color:var(--warn-text)}.page-stack{gap:var(--sp-4);align-content:start;display:grid}.page-intro{color:var(--text2)}.trpg-info__line{margin:0}.trpg-modal[data-variant=sheet] .trpg-modal__card{width:68%;min-width:min(480px,100%);height:70%;min-height:min(520px,100%)}.trpg-modal{cursor:grab}.trpg-modal__card{cursor:auto}.trpg-modal[data-variant=sheet] .trpg-modal__page{padding:0;overflow:hidden}.trpg-modal[data-variant=sheet] .trpg-modal__title{font-family:var(--font-serif)}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=sheet]{background:color-mix(in srgb, var(--text) 46%, transparent);align-items:flex-end}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=sheet] .trpg-modal__card{border-radius:14px 14px 0 0;height:88%;animation-name:trpg-sheet}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=sheet] .trpg-sheet-grip{display:block}", _$e = ".lib-page{flex-direction:column;height:100%;min-height:0;display:flex}.lib-top{align-items:center;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);flex-wrap:wrap;flex:none;display:flex}.trpg-window[data-layout=narrow] .lib-top{padding:var(--sp-2) var(--sp-3);gap:var(--sp-2)}.lib-end{align-items:center;gap:var(--sp-2);flex:none;margin-left:auto;display:flex}.lib-scroll{min-height:0;padding:0 var(--sp-4) var(--sp-8,72px);flex:1;overflow:auto}.trpg-window[data-layout=narrow] .lib-scroll{padding:0 var(--sp-3) 72px}.lib-sec{align-items:center;gap:var(--sp-2);padding:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text2);display:flex}.lib-muted{color:var(--text2)}.lib-faint{color:var(--text3)}.lib-src{color:var(--text3);font-size:var(--fs-xs);font-weight:var(--fw-regular);font-family:var(--font-sans)}.lib-name{text-overflow:ellipsis;white-space:nowrap;min-width:0;font-family:var(--font-serif);font-weight:var(--fw-semibold);text-align:left;color:inherit;font-size:inherit;background:0 0;border:0;flex:1;padding:0;overflow:hidden}.lib-name:hover{text-underline-offset:4px;-webkit-text-decoration:underline dotted;text-decoration:underline dotted}.trpg-shelf__row[data-off=true] .lib-name{color:var(--text2);font-weight:var(--fw-regular)}.lib-alt-name{margin-left:var(--sp-2);color:var(--text3);font-family:var(--font-sans,inherit);font-weight:var(--fw-regular);font-size:var(--fs-sm)}.lib-rowmeta{color:var(--text2);font-size:var(--fs-xs);white-space:nowrap}.trpg-window[data-layout=narrow] .lib-rowmeta{display:none}.trpg-shelf+.lib-sec{margin-top:var(--sp-2)}.lib-shelfbox{flex:none;min-height:0;overflow:hidden}.lib-banner{align-items:center;gap:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-md);background:var(--primary-tint);color:var(--primary-text);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.lib-banner>span:first-of-type:not(.trpg-spinner),.lib-banner>.trpg-spinner+span{overflow-wrap:anywhere;flex:140px;min-width:0}.lib-banner>.trpg-spinner{flex:none}.lib-banner--warn{background:var(--surface);color:var(--text);box-shadow:inset 0 0 0 2px var(--danger-line)}.lib-mbody{flex-direction:column;height:100%;min-height:0;display:flex}.lib-mscroll{--lib-row-h:44px;flex:1;min-height:0;overflow:auto}.trpg-window[data-layout=narrow] .lib-mscroll{--lib-row-h:48px}.lib-filter{align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4) var(--sp-2);flex-wrap:wrap;flex:none;display:flex}.lib-filter .trpg-input{flex:160px;min-width:140px}.lib-pills{gap:var(--sp-2);padding:0 var(--sp-4) var(--sp-2);flex:none;display:flex;overflow-x:auto}.lib-pills .trpg-pill{background:var(--surface);cursor:pointer;flex:none}.lib-pills .trpg-pill[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:var(--fw-semibold)}.lib-pills .trpg-pill small{font-size:var(--fs-xs);opacity:.8;margin-left:4px}.lib-list{border-top:var(--border) solid var(--line);align-content:start;display:grid}.lib-list__row{align-items:center;gap:var(--sp-3);min-height:44px;padding:4px var(--sp-4);border:0;border-bottom:var(--border) solid var(--line);background:var(--surface);text-align:left;color:var(--text);font:inherit;cursor:pointer;width:100%;display:flex}.lib-list__row:hover{background:var(--bg-hover)}.lib-list__row .lib-name{font-weight:var(--fw-semibold)}.lib-list__row[data-off=true] .lib-name{color:var(--text3)}.lib-count{padding:var(--sp-2) var(--sp-4);color:var(--text2);font-size:var(--fs-xs);gap:var(--sp-3);flex:none;align-items:center;display:flex}.lib-state{gap:var(--sp-2);padding:var(--sp-6) var(--sp-5);justify-items:start;display:grid}.lib-state h3{font-size:var(--fs-lg);font-weight:var(--fw-semibold);margin:0}.lib-skel{gap:var(--sp-2);padding:var(--sp-4);display:grid}.lib-skel i{background:linear-gradient(90deg, var(--bg-side), var(--line), var(--bg-side));opacity:.7;border-radius:4px;height:14px;display:block}.lib-dtools{align-items:center;gap:var(--sp-3);padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);background:var(--bg-sunk);flex-wrap:wrap;flex:none;display:flex}.lib-entrytabs{flex-direction:column;flex:1;min-height:0;display:flex}.lib-entrytabs__list{flex:none;padding-block-start:var(--sp-2)}.lib-entrytabs__list [data-state=active]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.lib-entrytabs>[hidden]{display:none}.lib-class-table tr>:first-child{background:var(--bg-sunk);position:sticky;left:0}.lib-class-table td{white-space:normal}.lib-class-picker{margin-block-end:var(--sp-3)}.lib-dbody{padding:var(--sp-4) var(--sp-5) var(--sp-6);gap:var(--sp-3);line-height:var(--lh-body);align-content:start;display:grid}.trpg-window[data-layout=narrow] .lib-dbody{padding:var(--sp-4) var(--sp-4) var(--sp-6)}.lib-dbody p{margin:0}.lib-dbody h3{margin:var(--sp-2) 0 0;font-size:var(--fs-md);font-weight:var(--fw-semibold)}.lib-srcline{color:var(--text3);font-size:var(--fs-xs)}.lib-sumline{gap:2px var(--sp-4);color:var(--text2);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.lib-sumline b{color:var(--text);font-weight:var(--fw-semibold)}.lib-block{gap:var(--sp-1);padding:var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--bg-sunk);display:grid}.lib-rtable{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}.lib-rtable th,.lib-rtable td{border:var(--border) solid var(--line);text-align:left;vertical-align:top;padding:6px 10px}.lib-rtable th{background:var(--bg-sunk);white-space:nowrap}.lib-tablewrap{overflow:auto}.lib-list-ul{gap:var(--sp-1);margin:0;padding-left:1.4em;display:grid}.lib-quote{padding-left:var(--sp-3);border-left:3px solid var(--line-ctrl);color:var(--text2);margin:0}.lib-inset{padding:var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--bg-sunk);gap:var(--sp-2);display:grid}.lib-dice{color:var(--primary-text);font:inherit;line-height:inherit;text-underline-offset:3px;white-space:nowrap;cursor:pointer;background:0 0;border:0;padding:0;text-decoration:underline;text-decoration-thickness:1px;display:inline}.lib-dice:hover{text-decoration-thickness:2px}.lib-fold{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--bg-sunk)}.lib-fold>summary{align-items:center;gap:var(--sp-2);min-height:40px;padding:0 var(--sp-3);cursor:pointer;list-style:none;display:flex}.lib-fold__body{padding:0 var(--sp-3) var(--sp-3);font-size:var(--fs-sm);overflow:auto}.lib-headsw{flex:none;align-items:center;gap:6px;display:inline-flex}.lib-sortbar{align-items:center;gap:var(--sp-2);padding:0 var(--sp-4) var(--sp-2);font-size:var(--fs-sm);color:var(--text2);flex-wrap:wrap;display:flex}.lib-table{border-collapse:separate;border-spacing:0;width:100%;font-size:var(--fs-sm)}.lib-table th{z-index:2;text-align:left;white-space:nowrap;font-weight:var(--fw-semibold);color:var(--text2);background:var(--bg-sunk);border-bottom:var(--border) solid var(--line);padding:0 10px;position:sticky;top:0}.lib-th{min-height:36px;color:var(--text);font:inherit;font-weight:var(--fw-semibold);cursor:pointer;background:0 0;border:0;align-items:center;gap:2px;padding:0;display:inline-flex}.lib-table td{white-space:nowrap;border-bottom:var(--border) solid var(--line);background:var(--surface);padding:8px 10px}.lib-table tbody tr{cursor:pointer}.lib-table tbody tr:hover td{background:var(--bg-hover)}.lib-table td.lib-name{font-weight:var(--fw-semibold);text-overflow:ellipsis;max-width:220px;overflow:hidden}.lib-table tr[data-off=true] td{color:var(--text3)}.lib-table th:first-child,.lib-table td:first-child{z-index:1;position:sticky;left:0}.lib-table th:first-child{z-index:3}.trpg-window[data-layout=narrow] .lib-table td{padding:12px 10px}.lib-sortable{opacity:.35}.lib-fold--bar{margin:0 var(--sp-4) var(--sp-2)}.lib-fold--bar>summary small{color:var(--text2);font-weight:var(--fw-regular)}.lib-fold--bar .lib-fold__body{gap:var(--sp-2);max-height:220px;display:grid}.lib-dlcard{gap:var(--sp-2);margin-top:var(--sp-3);padding:var(--sp-4);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);display:grid}.lib-dlcard__top{align-items:center;gap:var(--sp-3);flex-wrap:wrap;display:flex}.lib-title{font-size:var(--fs-lg);font-weight:var(--fw-semibold)}.lib-rbar{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);background:var(--bg-sunk);flex:none;display:flex}.lib-read{flex:1;grid-template-columns:1fr;min-height:0;display:grid}.lib-read[data-toc=true]{grid-template-columns:200px 1fr}.trpg-window[data-layout=narrow] .lib-read[data-toc=true]{grid-template-columns:1fr}.trpg-window[data-layout=narrow] .lib-read[data-toc=true] main{display:none}.lib-read>aside{border-right:var(--border) solid var(--line);background:var(--bg-sunk);overflow:auto}.lib-toc{align-content:start;display:grid}.lib-toc summary{padding:var(--sp-2) var(--sp-3);font-weight:var(--fw-semibold);cursor:pointer}.lib-toc details>button{width:100%}.lib-toc .lib-toc__section[data-depth=true]{padding-inline-start:var(--sp-5)}.lib-toc__chapter{align-items:center;gap:var(--sp-1);width:100%;min-width:0;min-height:40px;padding:0 var(--sp-3);color:var(--text);font:inherit;font-weight:var(--fw-semibold);text-align:left;cursor:pointer;background:0 0;border:0;border-left:3px solid #0000;display:flex}.lib-toc__chapter span{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.lib-toc__chapter:hover{background:var(--bg-hover)}.lib-toc__chapter[aria-current=true]{border-left-color:var(--primary);background:var(--primary-tint)}.lib-toc__sections{grid-template-rows:1fr;display:grid}.lib-toc__inner{min-height:0;display:grid;overflow:hidden}.lib-toc-drop-enter-active,.lib-toc-drop-leave-active{transition:grid-template-rows var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out)}.lib-toc-drop-enter-from,.lib-toc-drop-leave-to{opacity:0;grid-template-rows:0fr}.lib-toc__caret{transition:transform var(--dur-base) var(--ease-out);flex:none}.lib-toc__chapter[aria-expanded=true] .lib-toc__caret{transform:rotate(90deg)}@media (prefers-reduced-motion:reduce){.lib-toc-drop-enter-active,.lib-toc-drop-leave-active,.lib-toc__caret{transition:none}}[data-reader-current]{background:var(--primary-tint)}.lib-author-block{overflow-wrap:anywhere;min-width:0;display:flow-root}.lib-author-block table{border-collapse:collapse;width:100%}.lib-author-block table.ve-rd__table th,.lib-author-block table.ve-rd__table td{border:var(--border) solid var(--line);padding:var(--sp-2)}.lib-roll-outcome{margin-block:var(--sp-2)}.lib-toc button{min-height:40px;padding:0 var(--sp-3);text-align:left;color:var(--text);font:inherit;cursor:pointer;background:0 0;border:0;border-left:3px solid #0000;align-items:center;display:flex}.lib-toc button[aria-current=true]{border-left-color:var(--primary);background:var(--primary-tint);font-weight:var(--fw-semibold)}.lib-sec-block{gap:var(--sp-3);display:grid}.lib-stat{display:grid}.lib-stat>div{gap:var(--sp-3);border-bottom:1px dotted var(--line);font-size:var(--fs-sm);grid-template-columns:72px 1fr;padding:5px 0;display:grid}.lib-stat>div>span:first-child{color:var(--text2)}.lib-abil{gap:var(--sp-2);text-align:center;padding:var(--sp-2) 0;grid-template-columns:repeat(6,1fr);display:grid}.trpg-window[data-layout=narrow] .lib-abil{grid-template-columns:repeat(3,1fr)}.lib-abil>div{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);font-size:var(--fs-sm);padding:4px 2px}.lib-abil small{color:var(--text2);font-size:var(--fs-xs);display:block}.lib-rtable tr[data-hit=true] td{background:var(--primary-tint);font-weight:var(--fw-semibold)}.lib-rolltable{gap:var(--sp-2);display:grid}.lib-numbox{align-items:center;gap:var(--sp-2);display:inline-flex}.lib-versions{gap:var(--sp-2);display:grid}.lib-alt-row{justify-content:space-between;align-items:center;gap:var(--sp-3);min-height:36px;display:flex}.lib-versions__head{align-items:center;gap:var(--sp-3);flex-wrap:wrap;display:flex}.lib-alt-pick{width:100%;padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer;justify-content:flex-start;min-height:44px}.lib-alt-pick[data-on=true]{border-color:var(--primary);background:var(--primary-tint)}.lib-alt-pick:focus-visible{outline:2px solid var(--focus,var(--primary));outline-offset:2px}.lib-alt-pick__dot{border:2px solid var(--line-ctrl);background:0 0;border-radius:50%;flex:none;width:14px;height:14px}.lib-alt-pick[data-on=true] .lib-alt-pick__dot{border-color:var(--primary);background:radial-gradient(circle, var(--primary) 45%, transparent 50%)}.lib-alt-pick__name{overflow-wrap:anywhere;min-width:0}.lib-variants{gap:var(--sp-1) var(--sp-3);flex-wrap:wrap;display:flex}.lib-table tbody tr:not(.lib-spacer){height:var(--lib-row-h,44px)}.lib-table tr.lib-spacer,.lib-table tr.lib-spacer td{cursor:default;background:0 0;border:0;padding:0}.lib-list__row{height:var(--lib-row-h,44px);box-sizing:border-box}.lib-table td{box-sizing:border-box;text-overflow:ellipsis;overflow:hidden}.lib-pad{padding:var(--sp-4) var(--sp-5) 72px;gap:var(--sp-3);align-content:start;display:grid}.trpg-window[data-layout=narrow] .lib-pad{padding:var(--sp-4) var(--sp-4) 72px}.lib-pad .trpg-check,.lib-fold__body .trpg-check{border-bottom:var(--border) solid var(--line);align-items:center;width:100%;min-height:40px;display:flex}.lib-img{margin:var(--sp-2) 0;gap:var(--sp-1);display:grid}.lib-img__open{align-items:center;gap:var(--sp-2);color:inherit;font:inherit;cursor:pointer;background:0 0;border:0;justify-self:start;padding:2px 0;display:inline-flex}.lib-img__open .lib-img__label{text-underline-offset:4px;font-family:var(--font-serif);font-weight:var(--fw-semibold);-webkit-text-decoration:underline dotted;text-decoration:underline dotted}.lib-img__pic{border-radius:var(--r-md);max-width:100%;height:auto;display:block}.lib-img__err{align-items:center;gap:var(--sp-2);margin:0;display:flex}.lib-gallery{gap:var(--sp-3);grid-template-columns:repeat(auto-fill,minmax(160px,1fr));display:grid}.lib-hr{border:0;border-top:var(--border) solid var(--line);margin:var(--sp-3) 0}.lib-bar{background:var(--line);vertical-align:middle;border-radius:3px;flex:none;width:96px;height:6px;display:inline-block;position:relative;overflow:hidden}.lib-bar>i{background:var(--primary);transition:width var(--dur-base) var(--ease-std);border-radius:3px;position:absolute;top:0;bottom:0;left:0}.lib-bar[data-indet=true]>i{width:36%;animation:1.2s ease-in-out infinite alternate lib-bar-slide}@keyframes lib-bar-slide{0%{left:0}to{left:64%}}.lib-dling{align-items:center;gap:var(--sp-2);display:inline-flex}.lib-banner>.lib-bar{margin-left:auto}@media (prefers-reduced-motion:reduce){.lib-bar[data-indet=true]>i{animation:none;left:32%}}.trpg-shelf__row{content-visibility:auto;contain-intrinsic-size:auto 48px}.lib-ability{text-align:center;font-weight:var(--fw-semibold);margin:var(--sp-2) 0}.lib-embedded{margin:var(--sp-3) 0;border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);overflow:hidden}.lib-embedded__head{align-items:center;gap:var(--sp-2);padding:var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-1);background:var(--primary-tint);border-bottom:var(--border) solid var(--line);font-family:var(--font-serif);display:flex}.lib-embedded__head small{font-family:var(--font-sans,inherit);margin-left:auto}.lib-embedded[data-fluff=true] .lib-embedded__head{background:var(--bg)}.lib-embedded>div,.lib-embedded__body{padding:var(--sp-2) var(--sp-3)}.lib-embedded .lib-embedded__body{padding:0}.lib-embedded h4{margin:var(--sp-2) 0 var(--sp-1);font-size:var(--fs-md,1rem)}.lib-inline{display:inline}.lib-filter--top{z-index:3;padding:var(--sp-3) 0 var(--sp-2);background:var(--bg);position:sticky;top:0}.lib-dlsec{gap:var(--sp-2);min-width:0;margin-top:var(--sp-4);padding:var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);display:grid}.lib-dlsec__head{align-items:center;gap:var(--sp-2) var(--sp-3);flex-wrap:wrap;min-width:0;display:flex}.lib-dlsec__head .lib-title{flex:1 0 auto}.lib-dlsec__tools{gap:var(--sp-2);flex-wrap:wrap;flex:280px;justify-content:flex-end;align-items:center;min-width:0;display:flex}.lib-dlsec__tools .trpg-input{flex:auto;min-width:0;max-width:320px}.trpg-window[data-layout=wide] .lib-dlsec__tools{flex-wrap:nowrap}.lib-dlsec__tools .trpg-btn{white-space:nowrap;flex:none}.lib-dlsec__bar{align-items:center;gap:var(--sp-2);flex-wrap:wrap;display:flex}.lib-dlsec__bar .lib-banner{flex:100%}.lib-dlsec__list{min-width:0}.lib-dlsec__empty{padding:var(--sp-2) 0;margin:0}.lib-dlgrp{border-top:var(--border) solid var(--line);min-width:0}.lib-dlgrp:first-child{border-top:0}.lib-dlgrp__sum{align-items:center;gap:var(--sp-2);min-height:var(--hit);display:flex}.lib-dlgrp__btn{align-items:center;gap:var(--sp-1);min-height:var(--hit);color:var(--text);font:inherit;font-weight:var(--fw-semibold);text-align:left;cursor:pointer;background:0 0;border:0;flex:1;padding:0;display:inline-flex}.lib-dlgrp__btn small{margin-left:var(--sp-2);color:var(--text3);font-weight:var(--fw-regular)}.lib-dlgrp__rows{min-width:0;margin:0 0 var(--sp-2)}.lib-dlgrp__rows .trpg-row{gap:var(--sp-2)}.lib-dlgrp__rows .trpg-row[data-selected=true]{background:var(--primary-tint)}.lib-selbar{z-index:2;align-items:center;gap:var(--sp-2);min-width:0;padding:var(--sp-2) var(--sp-3);margin:0 calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3));border-top:var(--border) solid var(--line);background:var(--surface);box-shadow:0 -4px 10px color-mix(in srgb, var(--text) 8%, transparent);border-radius:0 0 var(--r-md) var(--r-md);flex-wrap:wrap;display:flex;position:sticky;bottom:0}.lib-selbar .lib-end{justify-content:flex-end;gap:var(--sp-2);flex-wrap:wrap;flex:auto;min-width:0;display:inline-flex}.lib-selbar>.lib-muted{min-width:0}.lib-selbar{padding-right:calc(var(--sp-3) + 64px)}.lib-scroll:has(.lib-selbar){padding-bottom:0}.lib-scroll:has(.lib-selbar) .lib-dlsec{padding-bottom:var(--sp-3)}.trpg-window[data-layout=narrow] .lib-dlsec__head .lib-title{flex:100%}.trpg-window[data-layout=narrow] .lib-dlsec__tools{flex:100%;justify-content:flex-start}.trpg-window[data-layout=narrow] .lib-dlsec__tools .trpg-input{flex:100%;max-width:none}.trpg-window[data-layout=narrow] .lib-dlsec__tools .trpg-btn{flex:0 auto}.trpg-window[data-layout=narrow] .lib-selbar .lib-end{flex:100%;justify-content:flex-start}.trpg-window[data-layout=narrow] .lib-selbar .lib-end .trpg-btn{flex:120px}.trpg-window[data-layout=narrow] .lib-scroll:has(.lib-selbar){padding-bottom:0}.lib-langsw{border:var(--border) solid var(--line);border-radius:var(--r-pill);background:var(--surface);box-shadow:inset 0 1px 3px color-mix(in srgb, var(--text) 12%, transparent);flex:none;padding:2px;display:inline-flex}.lib-langsw__btn{min-width:44px;min-height:28px;padding:0 var(--sp-3);border-radius:var(--r-pill);color:var(--text2);font:inherit;font-size:var(--fs-sm);font-weight:var(--fw-semibold);cursor:pointer;transition:background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);background:0 0;border:0}.lib-langsw__btn:hover:not(:disabled):not([aria-pressed=true]){background:var(--bg-hover);color:var(--text)}.lib-langsw__btn[aria-pressed=true]{background:var(--primary);color:var(--on-primary);cursor:default}.lib-langsw__btn:disabled{opacity:.4;cursor:not-allowed}.lib-langsw__btn:focus-visible{outline:2px solid var(--focus,var(--primary));outline-offset:1px}.lib-deadlink{-webkit-text-decoration:underline dashed var(--text3);text-decoration:underline dashed var(--text3);text-underline-offset:3px;cursor:help;color:var(--text2)}.lib-deadlink__q{color:var(--text3);margin-left:1px;font-size:.7em}.lib-author-table table{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}.lib-author-table th,.lib-author-table td{border:var(--border) solid var(--line);text-align:left;vertical-align:top;padding:6px 10px}.lib-author-table th{background:var(--bg-sunk)}.lib-author-table caption{color:var(--text2);font-size:var(--fs-sm);text-align:left;padding-bottom:var(--sp-1)}.lib-author-table tr[data-hit=true] td{background:var(--primary-tint);font-weight:var(--fw-semibold)}.lib-rolltable__bar{margin-bottom:var(--sp-1);justify-content:flex-end;display:flex}.trpg-shelf__row .trpg-check.lib-rowpick{flex:none}.lib-errdetail{padding:var(--sp-3);border-radius:var(--r-sm);background:var(--bg-sunk);font-size:var(--fs-xs);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;max-height:50vh;margin:0;overflow:auto}.lib-draftlist{margin:calc(-1 * var(--sp-2)) 0 var(--sp-3);padding:var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);gap:2px;display:grid}.lib-draftlist__row{align-items:center;gap:var(--sp-2);min-height:40px;display:flex}.lib-draftlist__name{text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;overflow:hidden}.lib-draftlist__foot{padding-top:var(--sp-1);border-top:var(--border) solid var(--line);justify-content:flex-end;display:flex}", v$e = ".trpg-hero,.trpg-banner{gap:var(--sp-1);width:100%;min-height:168px;padding:var(--sp-6);border-radius:var(--r-lg);background:var(--hero-bg);color:var(--hero-ink);text-align:left;box-shadow:var(--shadow-2);transition:box-shadow var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);border:0;align-content:end;display:grid;position:relative;overflow:hidden}button.trpg-hero:hover:not(:disabled){box-shadow:var(--shadow-3);transform:translateY(-1px)}button.trpg-hero:active:not(:disabled){transform:none}.trpg-window[data-layout=narrow] .trpg-hero,.trpg-window[data-layout=narrow] .trpg-banner{min-height:140px;padding:var(--sp-5) var(--sp-4)}.trpg-hero--idle{background:var(--bg-side);color:var(--text);box-shadow:none}.trpg-hero--idle .trpg-hero__sub{color:var(--text2)}.trpg-hero--off{opacity:.55;cursor:not-allowed;box-shadow:none}.trpg-hero__art{pointer-events:none;width:100%;height:100%;position:absolute;inset:0}.trpg-hero__art .far{fill:color-mix(in srgb, var(--hero-ink) 9%, var(--hero-bg))}.trpg-hero__art .mid{fill:color-mix(in srgb, var(--hero-ink) 14%, var(--hero-bg))}.trpg-hero__art .near{fill:color-mix(in srgb, var(--hero-ink) 20%, var(--hero-bg))}.trpg-hero__art .castle{fill:color-mix(in srgb, var(--hero-ink) 28%, var(--hero-bg))}.trpg-hero__art .lit,.trpg-hero__art .moon{fill:var(--accent)}.trpg-hero__art .moon{opacity:.85}.trpg-hero__title,.trpg-hero__sub,.trpg-hero__go,.trpg-banner__title,.trpg-banner__line,.trpg-banner__go{position:relative}.trpg-hero__title,.trpg-banner__title{font-size:var(--fs-3xl);font-weight:var(--fw-bold);line-height:var(--lh-tight);overflow-wrap:anywhere}.trpg-window[data-layout=narrow] .trpg-hero__title,.trpg-window[data-layout=narrow] .trpg-banner__title{font-size:var(--fs-2xl)}.trpg-hero__sub{color:var(--hero-ink2);max-width:30em}.trpg-hero__go{margin-top:var(--sp-3);justify-self:start;align-items:center;gap:var(--sp-2);padding:7px var(--sp-4);border-radius:var(--r-sm);background:var(--primary-hover);color:var(--on-primary);font-weight:var(--fw-semibold);display:inline-flex}.trpg-banner{align-content:space-between;gap:var(--sp-3)}.trpg-banner__main{gap:var(--sp-1);color:inherit;text-align:left;background:0 0;border:0;padding:0;display:grid;position:relative}.trpg-banner__main:focus-visible{box-shadow:0 0 0 2px var(--hero-bg), 0 0 0 4px var(--accent)}.trpg-banner__foot{justify-content:space-between;align-items:center;gap:var(--sp-3);display:flex;position:relative}.trpg-banner__new{align-items:center;gap:var(--sp-2);min-height:var(--hit);padding:0 var(--sp-4);border-radius:var(--r-sm);background:var(--primary-hover);color:var(--on-primary);font-weight:var(--fw-semibold);transition:background var(--dur-fast) var(--ease-std);border:0;display:inline-flex}.trpg-banner__new:hover:not(:disabled){background:var(--primary)}.trpg-banner__new:disabled{background:var(--line);color:var(--text2);cursor:not-allowed}.trpg-banner__line{gap:var(--sp-1) var(--sp-4);color:var(--hero-ink2);flex-wrap:wrap;display:flex}.trpg-banner__state[data-dirty=true]{color:var(--accent);font-weight:var(--fw-semibold)}.trpg-banner__go{font-size:var(--fs-sm);color:var(--hero-ink2);background:0 0;border:0;align-items:center;gap:2px;padding:0;display:inline-flex}.trpg-linkcard{gap:var(--sp-3);width:100%;min-height:var(--hit-touch);padding:var(--sp-3) var(--sp-4);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--text);text-align:left;box-shadow:var(--shadow-1);transition:border-color var(--dur-fast) var(--ease-std), background var(--dur-fast) var(--ease-std);grid-template-columns:auto 1fr auto;align-items:center;display:grid}.trpg-linkcard:hover{background:var(--bg-hover);border-color:var(--line-ctrl)}.trpg-linkcard__icon{border-radius:var(--r-sm);background:var(--primary-tint);width:36px;height:36px;color:var(--primary-text);place-items:center;display:grid}.trpg-linkcard__text{display:grid}.trpg-linkcard__text b{font-weight:var(--fw-semibold)}.trpg-linkcard__text small{color:var(--text2);font-size:var(--fs-xs)}.trpg-linkcard__go{color:var(--text2);font-size:var(--fs-sm);white-space:nowrap;align-items:center;gap:2px;display:inline-flex}.trpg-modal[data-variant=dialog] .trpg-modal__page:has(.trpg-wizard){overflow:hidden}.trpg-wizard{flex-direction:column;flex:1;min-height:0;display:flex}.trpg-steps{margin:0 0 var(--sp-4);gap:var(--sp-2);grid-template-columns:repeat(4,1fr);display:grid}.trpg-steps li{border-bottom:3px solid var(--line);color:var(--text2);align-items:center;display:flex}.trpg-steps li[data-state=done]{border-color:var(--primary-tint-line);color:var(--text)}.trpg-steps li[data-state=current]{border-color:var(--primary);color:var(--text);font-weight:var(--fw-semibold)}.trpg-steps button{align-items:center;gap:var(--sp-2);width:100%;min-height:var(--hit);padding:var(--sp-1) 0;color:inherit;text-align:left;font-weight:inherit;background:0 0;border:0;display:flex}.trpg-steps button:disabled{cursor:default}.trpg-steps li[data-state=done] button:not(:disabled):hover .trpg-steps__n{background:var(--primary-tint-line)}.trpg-steps__n{border:var(--border-strong) solid currentColor;width:22px;height:22px;font-size:var(--fs-xs);border-radius:50%;flex:none;place-items:center;display:grid}.trpg-steps li[data-state=current] .trpg-steps__n{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.trpg-steps li[data-state=done] .trpg-steps__n{background:var(--primary-tint);border-color:var(--primary-tint-line);color:var(--primary-text)}.trpg-steps__compact{margin:0 0 var(--sp-2);font-weight:var(--fw-semibold);display:none}.trpg-window[data-layout=narrow] .trpg-steps{display:none}.trpg-window[data-layout=narrow] .trpg-steps__compact{display:block}.trpg-wizard__title{margin:0 0 var(--sp-3);font-size:var(--fs-xl);font-weight:var(--fw-semibold)}.trpg-wizard__filters{align-items:center;gap:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-3);flex-wrap:wrap;display:flex}.trpg-wizard__filters .trpg-input{flex:160px;min-width:0}.trpg-wizard__picked{margin:var(--sp-3) 0 0;font-weight:var(--fw-semibold);flex:none}.trpg-wizard__body{flex-direction:column;flex:1;min-height:0;display:flex;overflow:auto}.trpg-wizard__foot{justify-content:flex-end;gap:var(--sp-3);padding-top:var(--sp-4);margin-top:var(--sp-3);border-top:var(--border) solid var(--line);flex:none;display:flex}.trpg-window[data-layout=narrow] .trpg-wizard__foot{flex-direction:column-reverse}.trpg-window[data-layout=narrow] .trpg-wizard__foot .trpg-btn{width:100%}.trpg-rulecard{gap:var(--sp-3);padding:var(--sp-4);border:2px solid var(--primary);border-radius:var(--r-md);background:var(--primary-tint);cursor:pointer;display:flex}.trpg-rulecard[aria-disabled=true]{border-color:var(--line);background:var(--surface);opacity:.6;cursor:default}.trpg-rulecard__mark{color:var(--primary-text);line-height:1.5}.trpg-rulecard__body{gap:var(--sp-1);justify-items:start;display:grid}.trpg-field--grow{flex-direction:column;flex:1;min-height:0;margin-bottom:0;display:flex}.trpg-shelf{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-md);background:var(--surface);flex:1;align-content:start;min-height:180px;overflow:auto}.trpg-shelf__group{border-bottom:var(--border) solid var(--line)}.trpg-shelf__group:last-child{border-bottom:0}.trpg-shelf__sum{align-items:center;gap:var(--sp-2);min-height:var(--hit);padding:var(--sp-1) var(--sp-3);font-weight:var(--fw-semibold);background:var(--bg-sunk);cursor:pointer;list-style:none;display:flex}.trpg-shelf__sum::-webkit-details-marker{display:none}.trpg-shelf__group:not([open]) .trpg-shelf__chev-open,.trpg-shelf__group[open] .trpg-shelf__chev-closed{display:none}.trpg-shelf__sum small{font-weight:var(--fw-regular);color:var(--text2);margin-left:auto}.trpg-shelf__row{align-items:center;gap:var(--sp-3);min-height:40px;padding:0 var(--sp-3);border-top:var(--border) solid var(--line);transition:background var(--dur-fast) var(--ease-std);display:flex}.trpg-shelf__row:hover{background:var(--bg-hover)}.trpg-shelf__row small{color:var(--text2);white-space:nowrap;margin-left:auto}.trpg-shelf__row .trpg-check{flex:1;min-width:0}.trpg-summary{gap:var(--sp-1);margin-top:var(--sp-4);padding:var(--sp-3) var(--sp-4);border-radius:var(--r-md);background:var(--bg-sunk);border:var(--border) solid var(--line);display:grid}.trpg-summary b{font-size:var(--fs-lg);font-weight:var(--fw-semibold);overflow-wrap:anywhere}.trpg-drawer{gap:var(--sp-3);flex-direction:column;flex:1;min-height:0;display:flex;position:relative}.trpg-drawer__current{gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);border:var(--border) solid var(--primary-tint-line);border-radius:var(--r-md);background:var(--primary-tint);display:grid}.trpg-drawer__title{font-weight:var(--fw-semibold);font-size:var(--fs-lg);overflow-wrap:anywhere}.trpg-drawer__buttons{gap:var(--sp-2);flex-wrap:wrap;align-items:center;display:flex}.trpg-drawer__body{gap:var(--sp-2);flex:1;align-content:start;min-height:0;display:grid;overflow:auto}.trpg-drawer__bottom{gap:var(--sp-2);padding-top:var(--sp-3);border-top:var(--border) solid var(--line);flex:none;display:flex}.trpg-drawer__bottom--confirm{justify-content:flex-end}.trpg-window[data-layout=narrow] .trpg-drawer__bottom--confirm{flex-direction:column-reverse}.trpg-window[data-layout=narrow] .trpg-drawer__bottom--confirm .trpg-btn{width:100%}.trpg-drawer[data-dragging=true]:after{content:\"松开以导入\";z-index:5;border:2px dashed var(--primary);border-radius:var(--r-md);background:color-mix(in srgb, var(--bg) 88%, transparent);color:var(--primary-text);font-weight:var(--fw-semibold);place-items:center;display:grid;position:absolute;inset:0}.trpg-camp{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);box-shadow:var(--shadow-1)}.trpg-camp>summary{gap:var(--sp-2);padding:var(--sp-3);cursor:pointer;grid-template-columns:auto 1fr auto;align-items:center;list-style:none;display:grid}.trpg-camp>summary::-webkit-details-marker{display:none}.trpg-camp:not([open]) .trpg-camp__chev-open,.trpg-camp[open] .trpg-camp__chev-closed{display:none}.trpg-camp__name{font-weight:var(--fw-semibold);font-size:var(--fs-lg);overflow-wrap:anywhere;min-width:0;display:grid}.trpg-camp__name small{font-weight:var(--fw-regular);font-size:var(--fs-xs);color:var(--text2)}.trpg-saves{padding:0 var(--sp-2) var(--sp-2);gap:4px;margin:0;list-style:none;display:grid}.trpg-saves li{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);border:2px solid #0000;display:flex}.trpg-saves li[data-current=true]{border-color:var(--primary);background:var(--primary-tint)}.trpg-saves__main{flex:1;min-width:0;display:grid}.trpg-saves__top{gap:var(--sp-2);flex-wrap:wrap;align-items:center;display:flex}.trpg-saves__top b{font-weight:var(--fw-semibold);overflow-wrap:anywhere}.trpg-saves__meta{font-size:var(--fs-xs);color:var(--text2);overflow-wrap:anywhere}.trpg-saves__end{align-items:center;gap:var(--sp-1);flex:none;display:flex}.trpg-saves__rename{flex:1;min-width:0;min-height:32px}.trpg-saves__renamerow{align-items:center;gap:var(--sp-1);min-width:0;display:flex}.trpg-saves__renamebtns{flex:none;gap:2px;display:inline-flex}.trpg-saves__noteedit{gap:var(--sp-2);margin-top:var(--sp-1);display:grid}.trpg-saves__noteactions{justify-content:flex-end;gap:var(--sp-2);display:flex}.trpg-fold{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface)}.trpg-fold>summary{align-items:center;gap:var(--sp-2);min-height:var(--hit);padding:var(--sp-1) var(--sp-3);font-weight:var(--fw-semibold);cursor:pointer;list-style:none;display:flex}.trpg-fold>summary::-webkit-details-marker{display:none}.trpg-fold:not([open]) .trpg-fold__chev-open,.trpg-fold[open] .trpg-fold__chev-closed{display:none}.trpg-fold>summary small{font-weight:var(--fw-regular);color:var(--text2);margin-left:auto}.trpg-fold__actions{gap:var(--sp-2);padding:var(--sp-1) var(--sp-3) var(--sp-3);flex-wrap:wrap;display:flex}.trpg-checks{gap:var(--sp-2);display:grid}.trpg-checks>div{gap:var(--sp-1);padding:var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);display:grid}.trpg-checks>div[data-kind=block]{border:2px solid var(--danger-line)}.trpg-checks b{gap:var(--sp-2);font-weight:var(--fw-semibold);align-items:center;display:flex}.trpg-checks .trpg-check{min-height:32px}.trpg-menu{display:grid}.trpg-menu__row{gap:2px var(--sp-3);width:100%;min-height:60px;padding:var(--sp-3) var(--sp-5);border:0;border-bottom:var(--border) solid var(--line);color:var(--text);text-align:left;transition:background var(--dur-fast) var(--ease-std);background:0 0;border-radius:0;grid-template-columns:1fr auto;align-items:center;display:grid}.trpg-window[data-layout=narrow] .trpg-menu__row{min-height:68px;padding:var(--sp-3) var(--sp-4)}.trpg-menu__row:last-child{border-bottom:0}.trpg-menu__row:hover{background:var(--bg-hover)}.trpg-menu__row b{font-weight:var(--fw-semibold)}.trpg-menu__row small{color:var(--text2);grid-column:1}.trpg-menu__row>span{color:var(--text2);grid-area:1/2/span 2;display:grid}.trpg-back{min-height:var(--hit-touch);padding:0 var(--sp-5);color:var(--primary-text);font-weight:var(--fw-semibold);background:0 0;border:0;align-items:center;gap:2px;display:inline-flex}.trpg-pagehead{padding:0 var(--sp-5) var(--sp-2);font-size:var(--fs-xl);font-weight:var(--fw-semibold)}.trpg-settings{display:grid}.trpg-settings__row{gap:4px var(--sp-4);padding:var(--sp-4) var(--sp-5);border-bottom:var(--border) solid var(--line);grid-template-columns:1fr auto;align-items:center;display:grid}.trpg-settings__row:last-child{border-bottom:0}.trpg-settings__row .trpg-field__hint{grid-column:1}.trpg-window[data-layout=narrow] .trpg-settings__row{padding:var(--sp-4);grid-template-columns:1fr}.trpg-window[data-layout=narrow] .trpg-settings__row>.trpg-stepper,.trpg-window[data-layout=narrow] .trpg-settings__row>.trpg-ctrl{justify-self:start}.trpg-diag,.trpg-about{padding:0 var(--sp-5)}.trpg-window[data-layout=narrow] .trpg-diag,.trpg-window[data-layout=narrow] .trpg-about{padding:0 var(--sp-4)}.probe{padding:var(--sp-3) 0;border-bottom:var(--border) solid var(--line)}.probe__head{justify-content:space-between;align-items:center;gap:var(--sp-2);display:flex}.probe__title{font-size:var(--fs-lg);font-weight:var(--fw-semibold)}.probe__hint{margin:var(--sp-1) 0;color:var(--text2);font-size:var(--fs-sm)}.probe__summary{margin:var(--sp-1) 0}.probe__actions{gap:var(--sp-2);margin-top:var(--sp-2);flex-wrap:wrap;display:flex}.probe pre{max-height:200px;margin:var(--sp-2) 0 0;padding:var(--sp-2);background:var(--surface);border:var(--border) solid var(--line);border-radius:var(--r-sm);font-size:var(--fs-xs);white-space:pre-wrap;word-break:break-all;overflow:auto}.probe summary{cursor:pointer;color:var(--text2);font-size:var(--fs-sm)}.report-bar{gap:var(--sp-2);padding:var(--sp-3) 0;flex-wrap:wrap;align-items:center;display:flex}.trpg-import__ok{color:var(--success-text);font-weight:var(--fw-semibold)}", y$e = ".pp{flex-direction:column;min-height:100%;display:flex}.pp-top{justify-content:space-between;align-items:center;gap:var(--sp-3);padding:var(--sp-4) var(--sp-5) var(--sp-2);flex-wrap:wrap;display:flex}.trpg-window[data-layout=narrow] .pp-top{padding:var(--sp-3) var(--sp-4) var(--sp-2)}.pp-tabs{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--bg-sunk);display:inline-flex;overflow:hidden}.pp-tabs button{min-height:34px;padding:0 var(--sp-4);color:var(--text);align-items:center;gap:var(--sp-1);background:0 0;border:0;display:inline-flex}.pp-tabs button+button{border-left:var(--border) solid var(--line-ctrl)}.pp-tabs button small{color:var(--text2);font-size:var(--fs-xs)}.pp-tabs button:hover:not([aria-pressed=true]){background:var(--bg-hover)}.pp-tabs button[aria-pressed=true]{background:var(--primary);color:var(--on-primary);font-weight:var(--fw-semibold)}.pp-tabs button[aria-pressed=true] small{color:inherit;opacity:.85}.trpg-window[data-layout=narrow] .pp-tabs{width:100%}.trpg-window[data-layout=narrow] .pp-tabs button{padding:0 var(--sp-2);min-height:var(--hit-touch);flex:1;justify-content:center}.pp-title{align-items:center;gap:var(--sp-2);font-size:var(--fs-lg);display:flex}.pp-tools{align-items:center;gap:var(--sp-2);margin-left:auto;display:flex}.pp-search{align-items:center;gap:var(--sp-2);margin:0 var(--sp-5) var(--sp-3);color:var(--text2);display:flex;position:relative}.trpg-window[data-layout=narrow] .pp-search{margin:0 var(--sp-4) var(--sp-3)}.pp-search svg{left:var(--sp-3);pointer-events:none;position:absolute}.pp-search .trpg-input{padding-left:34px}.pp-error,.pp-note{align-items:center;gap:var(--sp-2);margin:0 var(--sp-5) var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);background:var(--warn-bg);color:var(--text);font-size:var(--fs-sm);display:flex}.pp-error{border:var(--border) solid var(--danger-line);color:var(--danger-text);background:var(--danger-bg)}.pp-error .trpg-btn{margin-left:auto}.pp-strip{padding:var(--sp-1) var(--sp-5);background:var(--bg-side);border-block:var(--border) solid var(--line);color:var(--text2);font-size:var(--fs-sm);font-weight:var(--fw-semibold);justify-content:space-between;display:flex}.pp-strip small{margin-left:var(--sp-2);font-weight:var(--fw-regular)}.pp-strip__cols{gap:var(--sp-3);margin-right:48px;display:flex}.pp-strip__cols>span{text-align:center}.pp-strip__cols>span:first-child{width:150px}.pp-strip__cols>span:last-child{width:52px}.pp-diff{align-items:baseline;gap:var(--sp-1) var(--sp-3);margin:0 var(--sp-5) var(--sp-2);color:var(--text2);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.pp-diff>b{color:var(--text)}.pp-diff__rating{padding:0 var(--sp-2);border-radius:var(--r-pill);background:var(--bg-sunk);color:var(--text);font-weight:var(--fw-semibold)}.pp-diff__rating[data-rating=high]{background:var(--danger-bg);color:var(--danger-text)}.pp-diff__lines{color:var(--text3)}.trpg-window[data-layout=narrow] .pp-strip{padding-inline:var(--sp-4)}.trpg-window[data-layout=narrow] .pp-strip__cols{display:none}.pp-list{background:var(--surface);margin:0;padding:0;list-style:none}.pp-row{align-items:center;gap:var(--sp-3);min-height:44px;padding:var(--sp-3) var(--sp-5);border-bottom:var(--border) solid var(--line);cursor:pointer;transition:background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);grid-template-columns:36px minmax(0,1fr) 150px 52px auto;display:grid;position:relative;box-shadow:inset 3px 0 #0000}@media (hover:hover){.pp-row:hover:not([data-selected]){background:var(--bg-hover);box-shadow:inset 3px 0 0 var(--line-ctrl)}}.pp-row:focus-within:not([data-selected]){background:var(--bg-hover)}.pp-row:active:not([data-selected]),.pp-row[data-selected]{background:var(--primary-tint);box-shadow:inset 3px 0 0 var(--accent)}@media (prefers-reduced-motion:reduce){.pp-row{transition:none}}.trpg-window[data-layout=narrow] .pp-row{padding:var(--sp-3) var(--sp-4);grid-template-columns:36px minmax(0,1fr) auto}.trpg-window[data-layout=narrow] .pp-hp{align-items:center;gap:var(--sp-3);flex-direction:row;grid-area:2/2}.trpg-window[data-layout=narrow] .pp-ac{grid-area:2/3}.pp-avatar{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);width:36px;height:48px;color:var(--text2);align-self:start;place-items:center;display:grid;overflow:hidden}.pp-avatar img{object-fit:cover;width:100%;height:100%}.pp-main{flex-direction:column;gap:2px;min-width:0;display:flex}.pp-name{align-items:center;gap:var(--sp-1);font-size:var(--fs-lg);display:flex}.pp-name b{font-weight:var(--fw-semibold);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.pp-name-open{min-width:0;max-width:100%;color:var(--text);font:inherit;cursor:pointer;background:0 0;border:0;padding:0;display:flex}.pp-name-open:hover{text-underline-offset:3px;text-decoration:underline}.pp-rank{padding:1px var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);font-size:var(--fs-xs);font-weight:var(--fw-semibold);white-space:nowrap;font-variant-numeric:tabular-nums;flex:none}.pp-name svg{color:var(--accent-text);flex:none}.pp-facts{gap:0 var(--sp-3);color:var(--text2);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.pp-facts--small{font-size:var(--fs-xs)}.pp-tags{align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin-top:2px;display:flex}.pp-tag{align-items:center;gap:var(--sp-1);padding:0 var(--sp-2);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-xs);background:var(--warn-bg);color:var(--text);font-size:var(--fs-xs);display:inline-flex}.pp-hp{flex-direction:column;align-items:center;gap:4px;display:flex}.pp-hp__num{font-size:var(--fs-md)}.pp-hp__num b{font-size:var(--fs-lg)}.pp-hp__num em{color:var(--accent-text);font-style:normal}.pp-hp__none{color:var(--text3)}.pp-bar{border-radius:var(--r-pill);background:var(--line);width:100%;min-width:80px;max-width:150px;height:6px;display:flex;overflow:hidden}.pp-bar>i{background:var(--success-text)}.pp-bar>i[data-low]{background:var(--accent)}.pp-bar>u{background:var(--accent-light,var(--accent))}.pp-pills{gap:var(--sp-1);flex-wrap:wrap;margin-top:2px;display:flex}.pp-pill{padding:0 var(--sp-2);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-pill);background:var(--bg-sunk);color:var(--text);font-size:var(--fs-xs);align-items:center;line-height:1.6;display:inline-flex}.pp-pill--more{color:var(--text2);cursor:help}.pp-ac{flex-direction:column;align-items:center;line-height:1.1;display:flex}.pp-ac small{color:var(--text2);font-size:var(--fs-xs)}.pp-ac b{font-size:var(--fs-lg)}.pp-act{align-items:center;gap:var(--sp-2);justify-content:flex-end;min-width:36px;display:flex}.pp-skel{grid-column:1/-1;height:44px}.pp-empty{padding:var(--sp-8) var(--sp-5);text-align:center;color:var(--text2);gap:var(--sp-2);flex-direction:column;align-items:center;display:flex}.pp-empty b{color:var(--text);font-size:var(--fs-lg)}.pp-selbar{align-items:center;gap:var(--sp-2);padding:var(--sp-3) 84px var(--sp-3) var(--sp-5);background:var(--bg-side);border-top:var(--border) solid var(--line-ctrl);z-index:2;margin-top:auto;display:flex;position:sticky;bottom:0}.pp-selbar__gap{flex:1}.pp-selbar__n{font-weight:var(--fw-semibold);margin-right:var(--sp-2)}.trpg-window[data-layout=narrow] .pp-selbar{padding:var(--sp-2) 76px var(--sp-2) var(--sp-3);flex-wrap:wrap}.tp{grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(240px,5fr) 7fr;height:100%;min-height:0;display:grid}.trpg-window[data-layout=narrow] .tp,.trpg-window[data-layout=mid] .tp{grid-template-columns:1fr}.tp-list{border-right:var(--border) solid var(--line);flex-direction:column;min-height:0;display:flex}.tp-search{gap:var(--sp-2);display:grid}.tp-search .trpg-select-trigger{width:100%;min-width:0}.tp-card{min-height:0;overflow:auto}.tp-row[data-picked]{background:var(--primary-tint);box-shadow:inset 3px 0 0 var(--accent)}.tp-row-meta{color:var(--text2);font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-regular);margin-top:2px;display:block}.tp-family{font-weight:var(--fw-semibold)}.tp-family-caret{color:var(--text2);flex:none}.tp-family-count{color:var(--text2);font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-regular);white-space:nowrap}.tp-race-child{padding-left:calc(var(--sp-4) + 20px)}.tp-race-rule{color:var(--text3);font-size:var(--fs-sm);flex:none}.tp-race-role{border:var(--border) solid var(--line);border-radius:var(--r-pill);color:var(--text2);font-family:var(--font-sans);font-size:var(--fs-xs);flex:none;padding:1px 6px}.tp-bar{align-items:center;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);background:var(--bg-side);border-top:var(--border) solid var(--line-ctrl);flex-wrap:wrap;grid-column:1/-1;display:flex}.tp-title{padding:var(--sp-3) var(--sp-3) 0;font-weight:var(--fw-semibold);margin:0}.tp-hint{color:var(--text2);font-size:var(--fs-sm)}.tp-go{margin-left:var(--sp-1);color:var(--text3);flex:none}.tp-back{margin:var(--sp-2) var(--sp-3) 0}.tp-gap{flex:1}.tp-lbl{color:var(--text2);font-size:var(--fs-sm)}.tp-added{align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);display:inline-flex}.bp{flex-direction:column;height:100%;min-height:0;display:flex}.bp-form{gap:var(--sp-3);padding:var(--sp-3) var(--sp-5);flex-direction:column;flex:1;display:flex}.bp-first-step{padding:var(--sp-2) 0;border-bottom:var(--border) solid var(--line)}.bp-first-step span{border-radius:var(--r-pill);background:var(--primary);color:var(--on-primary);padding:var(--sp-1) var(--sp-3);display:inline-flex}.bp-name{gap:var(--sp-2);flex-direction:column;display:flex}.bp-lbl{color:var(--text2)}.bp-form .trpg-seg{align-self:flex-start}.bp-error{color:var(--danger-text);font-size:var(--fs-sm)}.bp-first-footer{padding-top:var(--sp-3);justify-content:flex-end;margin-top:auto;display:flex}.bp-slot{background:var(--surface);flex:1;min-height:0;position:relative}.bp-hint{color:var(--text2);place-items:center;margin:0;display:grid;position:absolute;inset:0}.trpg-modal__page:has(.bp){padding:0;overflow:hidden}.trpg-modal:has(.bp) .trpg-page-leave-active{pointer-events:none}.trpg-window:not([data-layout=narrow]) .trpg-modal:has(.bp) .trpg-modal__card{width:min(880px,100%);height:min(680px,100%)}.pp-busy{align-items:center;gap:var(--sp-2);color:var(--text2);font-size:var(--fs-sm);display:inline-flex}.pp-busy:before{content:\"\";border:2px solid var(--line-ctrl);border-top-color:var(--accent);border-radius:50%;width:10px;height:10px;animation:.8s linear infinite ask-spin}@media (prefers-reduced-motion:reduce){.pp-busy:before{animation:none}}.tp-gate{white-space:normal;text-overflow:clip;overflow-wrap:anywhere;color:var(--text2);font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-regular);margin-top:2px;display:block;overflow:visible}.tp-gate[data-blocked]{color:var(--danger-text)}.tp-gate-mode{align-items:center;gap:var(--sp-1);margin-bottom:var(--sp-2);font-size:var(--fs-sm);color:var(--text2);flex-wrap:wrap;display:flex}.tp-gate-mode>span{margin-right:var(--sp-1)}.tp-gate-mode [role=radio][aria-checked=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.tp-gate-why{color:var(--danger-text);font-size:var(--fs-xs)}", b$e = ".ps{flex-direction:column;min-height:100%;display:flex}.ps-bar{align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-5);border-bottom:var(--border) solid var(--line);background:var(--surface);z-index:2;flex-wrap:wrap;display:flex;position:sticky;top:0}.ps-bar-name{font-size:var(--fs-lg);font-weight:var(--fw-semibold);text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.ps-bar-tools{align-items:center;gap:var(--sp-1);margin-left:auto;display:inline-flex}.ps-bar-undo{width:36px;height:36px}@media (pointer:coarse){.ps-bar-undo{width:44px;height:44px}}.trpg-dropdown.ps-switch{min-width:220px;max-height:calc(5 * 40px + var(--sp-2))}.ps-switch-count{margin-left:var(--sp-1);color:var(--text3);font-size:var(--fs-xs)}.ps-switch-name{align-items:baseline;gap:var(--sp-2);text-overflow:ellipsis;white-space:nowrap;min-width:0;display:flex;overflow:hidden}.ps-switch-name small{color:var(--text3);font-size:var(--fs-xs)}.ps-switch [data-current]{font-weight:var(--fw-semibold)}.trpg-window[data-layout=narrow] .ps-bar{padding:var(--sp-2) var(--sp-4)}.trpg-window[data-layout=narrow] .ps-bar [data-testid=ps-history]{display:none}.ps-skeleton{margin:var(--sp-5);padding:var(--sp-6) var(--sp-5);border:var(--border) dashed var(--line);border-radius:var(--r-sm);color:var(--text2)}.ps-tabs{border-bottom:var(--border) solid var(--line);background:var(--surface);top:var(--ps-bar-h,49px);z-index:1;align-items:stretch;gap:0;display:flex;position:sticky;overflow-x:auto}.ps-tabs button{min-height:40px;padding:0 var(--sp-4);color:var(--text);cursor:pointer;background:0 0;border:0;border-bottom:2px solid #0000;flex:none}.ps-tabs button[aria-selected=true]{border-bottom-color:var(--primary);font-weight:var(--fw-semibold)}.ps-side-toggle{color:var(--text2)}.ps-body{min-height:max(0px, calc(var(--ps-view-h,0px) - var(--ps-bar-h,0px) - 41px));flex:1;grid-template-columns:minmax(0,1fr);display:grid}.ps-body[data-side]{grid-template-columns:260px minmax(0,1fr)}.trpg-window[data-layout=narrow] .ps-body[data-side]{grid-template-columns:minmax(0,1fr)}.ps-side{padding:var(--sp-4);border-right:var(--border) solid var(--line);background:var(--bg-side)}.ps-side h3{margin:0 0 var(--sp-2);font-size:var(--fs-md)}.ps-skills{margin:0;padding:0;list-style:none}.ps-skills li b{text-align:right}.ps-skills li{grid-template-columns:var(--sk-cols,22px 52px minmax(0, 1fr) 40px 40px 66px);align-items:center;gap:var(--sp-1);border-bottom:var(--border) solid var(--line);min-height:30px;font-size:var(--fs-sm);display:grid}.ps-skills small,.ps-skill-ab{color:var(--text2);text-align:right}.ps-skill-ab{text-align:left}.ps-prof{color:var(--text2)}.ps-prof[data-level=\"1\"],.ps-prof[data-level=\"2\"]{color:var(--primary)}.ps-tab{padding:var(--sp-5);min-width:0;container:pstab/inline-size}.ps-drawer{gap:var(--sp-3);padding:var(--sp-4) var(--sp-5);flex-direction:column;display:flex}.ps-drawer-row{justify-content:space-between;align-items:center;gap:var(--sp-3);flex-wrap:wrap;display:flex}.ps-drawer-label{color:var(--text)}.ps-drawer-num{width:96px}.ps-drawer-note{color:var(--text2);font-size:var(--fs-sm);margin:0}.ps-drawer-note--warn{color:var(--danger-text)}.ps-drawer-actions{justify-content:flex-end;gap:var(--sp-2);display:flex}.ps-field{gap:var(--sp-1);flex-direction:column;display:flex}.ps-field span{color:var(--text2);font-size:var(--fs-sm)}.ps-pips{gap:var(--sp-2);display:inline-flex}.ps-pip{border:var(--border) solid var(--line-ctrl);background:var(--surface);width:36px;height:36px;color:var(--text2);cursor:pointer;border-radius:50%}.ps-pip[data-on]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.ps-pip[data-on][data-kind=failure]{background:var(--danger-text);border-color:var(--danger-text)}.av-crop{align-items:center;gap:var(--sp-3);flex-direction:column;display:flex}.av-stage{border-radius:var(--r-sm);background:var(--bg-sunk);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;max-width:100%;position:relative;overflow:hidden}.av-stage:active{cursor:grabbing}.av-stage[data-locked]{cursor:default}.av-stage:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.av-stage img{pointer-events:none;max-width:none;position:absolute}.av-frame{pointer-events:none;border:2px solid #fff;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 9999px #00000080}.av-zoom{align-self:stretch;align-items:center;gap:var(--sp-2);color:var(--text2);font-size:var(--fs-sm);display:flex}.av-zoom input{accent-color:var(--accent);flex:1}.av-crop .ps-drawer-actions{align-self:stretch}.av-big{place-items:center;display:grid}.av-big img{object-fit:contain;max-width:100%;max-height:70vh}.ps-portrait[data-over]{outline:2px dashed var(--accent);outline-offset:2px}.ps-history-list{margin:0;padding:0;list-style:none}.ps-history-row{padding:var(--sp-3) 0;border-bottom:var(--border) solid var(--line)}.ps-history-head{color:var(--text2);font-size:var(--fs-sm);justify-content:space-between;align-items:center;display:flex}.ps-history-actor span{color:var(--text2);font-size:var(--fs-sm)}.ps-history-actor ul{margin:var(--sp-1) 0 0;padding-left:var(--sp-5);color:var(--text);font-size:var(--fs-sm)}.ps-death-count{margin-left:var(--sp-2)}.ps-actions-bar{align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-4);flex-wrap:wrap;display:flex}.ps-actions-search{flex:200px;max-width:320px}.ps-act-table{border-collapse:collapse;width:100%;margin-bottom:var(--sp-5);font-size:var(--fs-sm)}.ps-act-table thead th{text-align:left;font-size:var(--fs-xs);font-weight:var(--fw-semibold);color:var(--text2);padding:var(--sp-1) var(--sp-2);border-bottom:var(--border) solid var(--line);white-space:nowrap}.ps-act-table thead th:first-child{font-size:var(--fs-md);color:var(--text);padding-left:0}.ps-act-table td,.ps-act-table tbody th{padding:var(--sp-2);border-bottom:var(--border) solid var(--line);vertical-align:middle;text-align:left;font-weight:400}.ps-act-table tbody th{padding-left:0}.ps-act-table td{white-space:nowrap;color:var(--text)}.ps-act-name{color:var(--text);font:inherit;font-weight:var(--fw-semibold);text-align:left;cursor:pointer;-webkit-line-clamp:2;background:0 0;border:0;-webkit-box-orient:vertical;padding:0;display:-webkit-box;overflow:hidden}.ps-act-name:hover{text-decoration:underline}.ps-act-row[data-open] .ps-act-name{color:var(--primary)}.ps-act-sub{color:var(--text2);display:none}.ps-box{padding:1px var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-variant-numeric:tabular-nums;display:inline-block}.ps-act-detail td{white-space:normal;padding:var(--sp-3) 0 var(--sp-4);background:var(--bg-side)}.trpg-window[data-layout=narrow] .ps-act-table th:nth-child(4),.trpg-window[data-layout=narrow] .ps-act-effect{display:none}.trpg-window[data-layout=narrow] .ps-act-sub{display:block}.trpg-window[data-layout=narrow] .ps-act-table tbody th{width:auto}.ps-attr{gap:var(--sp-5);grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;display:grid}@container pstab (width<=640px){.ps-attr{grid-template-columns:minmax(0,1fr)}}.ps-attr-col{gap:var(--sp-5);min-width:0;display:grid}.ps-card h3{margin:0 0 var(--sp-2);font-size:var(--fs-md);padding-bottom:var(--sp-1);border-bottom:var(--border) solid var(--line)}.ps-saves{column-gap:var(--sp-4);grid-template-columns:repeat(2,minmax(0,1fr));margin:0;padding:0;list-style:none;display:grid}.ps-saves li{align-items:center;gap:var(--sp-1);border-bottom:var(--border) solid var(--line);min-height:30px;font-size:var(--fs-sm);grid-template-columns:22px minmax(0,1fr) auto 22px;display:grid}.ps-saves-wide{grid-column:1/-1}.ps-traits{gap:var(--sp-2) var(--sp-4);font-size:var(--fs-sm);grid-template-columns:max-content minmax(0,1fr);margin:0;display:grid}.ps-traits dt{color:var(--text2)}.ps-traits dd{justify-content:space-between;align-items:flex-start;gap:var(--sp-2);margin:0;display:flex}.ps-traits dd .ps-skill-icon{opacity:.55;flex:none}.ps-traits dd:hover .ps-skill-icon{opacity:1}.ps-act-table{table-layout:fixed}.ps-act-table thead th:nth-child(2){width:112px}.ps-act-table thead th:nth-child(3){width:20%}.ps-act-table thead th:nth-child(4){width:30%}.ps-act-table td:last-child{white-space:normal}.trpg-window[data-layout=narrow] .ps-act-table thead th:nth-child(2){width:24%}.trpg-window[data-layout=narrow] .ps-act-table thead th:nth-child(3){width:34%}.ps-box{white-space:nowrap;margin:1px var(--sp-1) 1px 0}.ps-pills{padding:0 0 var(--sp-3);flex-wrap:wrap;overflow:visible}.ps-act-rec{color:var(--text2);font-size:var(--fs-xs);display:block}.ps-enc-bar{border-radius:var(--r-pill);background:var(--line);flex:auto;max-width:320px;height:8px;overflow:hidden}.ps-enc-bar i{background:var(--primary);height:100%;display:block}.ps-enc-bar[data-over] i{background:var(--danger-text)}.ps-bag-table thead th:nth-child(2){width:104px}.ps-bag-table thead th:nth-child(3){width:116px}.ps-bag-tags{gap:2px var(--sp-2);color:var(--text2);font-size:var(--fs-xs);flex-wrap:wrap;margin-top:2px;display:flex}.ps-tag{padding:0 var(--sp-1);border:var(--border) solid var(--line);border-radius:var(--r-xs)}.ps-tag--on{background:var(--text);color:var(--surface);border-color:var(--text)}.ps-tag--gold{border-color:var(--accent)}.ps-bag-row[data-depth] th{padding-left:var(--sp-5)}.ps-bag-act{text-align:right;white-space:nowrap}.ps-bag-act>*{vertical-align:middle}.ps-bag-foot{color:var(--text2);font-size:var(--fs-sm);text-align:right}.ps-bag-uses{align-items:center;gap:var(--sp-2);margin-top:var(--sp-1);font-size:var(--fs-xs);color:var(--text2);display:inline-flex}.ps-act-table .trpg-stepper__btn{min-width:26px;min-height:28px;padding:0}.ps-act-table .trpg-stepper__val{min-width:2.6em;padding:0 var(--sp-1);font-size:var(--fs-sm)}.ps-side .trpg-seg{width:100%;margin-bottom:var(--sp-3)}.ps-side .trpg-seg button{flex:1}.ps-side-head{align-items:center;gap:var(--sp-1);padding-bottom:var(--sp-1);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);grid-template-columns:minmax(0,1fr) 3em 2.6em 28px;display:grid}.ps-side-head small{color:var(--text2);font-size:var(--fs-xs);text-align:right}.ps-favs{gap:var(--sp-1);margin:0;padding:0;list-style:none;display:grid}.ps-favs li{align-items:center;gap:var(--sp-2);border-bottom:var(--border) solid var(--line);min-height:36px;font-size:var(--fs-sm);display:flex}.ps-fav-name{text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;overflow:hidden}.ps-attr .ps-card{padding:var(--sp-3) var(--sp-4)}@container pstab (width<=420px){.ps-bag-table thead th:nth-child(2){width:96px}.ps-bag-table thead th:nth-child(3){width:112px}.ps-bag-act .trpg-btn{padding:0 var(--sp-2)}}.ps-prof-btn{width:22px;height:22px;font:inherit;cursor:pointer;background:0 0;border:0;border-radius:50%;padding:0;line-height:1}.ps-prof-btn:hover:not(:disabled){background:var(--bg-hover)}.ps-prof-btn:disabled{cursor:default}.ps-skill-ab .trpg-btn{min-height:24px;color:var(--text2);font-size:var(--fs-xs);background:0 0;border-color:#0000;gap:0;padding:0 2px}.ps-skill-ab .trpg-btn:hover{border-color:var(--line-ctrl);color:var(--text)}.ps-skill-ab .trpg-btn svg{opacity:.6;width:10px;height:10px}.ps-skill-aux{opacity:0;transition:opacity var(--dur-fast) var(--ease-std);gap:0;display:inline-flex}.ps-skills li:hover .ps-skill-aux,.ps-skill-aux:focus-within{opacity:1}.ps-skill-icon{border-radius:var(--r-xs);width:20px;height:20px;color:var(--text3);cursor:pointer;background:0 0;border:0;place-items:center;padding:0;display:inline-grid}.ps-skill-icon:hover:not(:disabled){color:var(--text);background:var(--surface)}.ps-skill-icon[data-on]{color:var(--accent)}.ps-skills li:has(.ps-skill-icon[data-on]) .ps-skill-aux{opacity:1}@media (hover:none){.ps-skill-aux{opacity:1}}.ps-saves li .ps-skill-icon{opacity:0}.ps-saves li:hover .ps-skill-icon,.ps-saves li .ps-skill-icon:focus-visible{opacity:1}@media (hover:none){.ps-saves li .ps-skill-icon{opacity:1}}.ps-conc-on{background:var(--primary);width:22px;height:22px;color:var(--on-primary);cursor:pointer;border:0;border-radius:50%;place-items:center;padding:0;display:inline-grid}.ps-card-head{justify-content:space-between;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-2);border-bottom:var(--border) solid var(--line);display:flex}.ps-card-head h3{border-bottom:0;margin:0}.ps-trait-add{gap:var(--sp-1) var(--sp-2);margin-top:var(--sp-3);flex-wrap:wrap;display:flex}.ps-build{margin:0 0 var(--sp-3);padding-bottom:var(--sp-2);border-bottom:var(--border) solid var(--line);display:grid}.ps-build-row{align-items:center;gap:var(--sp-2);min-height:38px;font-size:var(--fs-sm);grid-template-columns:3.2em minmax(0,1fr) 32px;display:grid}.ps-build-row+.ps-build-row:not(.ps-build-sub){border-top:var(--border) dashed var(--line)}.ps-build-label{color:var(--text2);font-size:var(--fs-xs)}.ps-build-main{align-items:center;gap:var(--sp-1) var(--sp-2);flex-wrap:wrap;min-width:0;display:flex}.ps-build-name{min-width:0;font-weight:var(--fw-semibold);flex:auto}.ps-build-turn{color:var(--text3)}.ps-build-sub{min-height:32px}.ps-build-race{align-content:start;gap:0;min-width:0;display:grid}.ps-build-race-sub{align-items:baseline;gap:var(--sp-1);padding-left:var(--sp-4);display:flex}.ps-build-note{color:var(--text2);font-size:var(--fs-xs)}.ps-build-adds{gap:var(--sp-2);flex-wrap:wrap;display:inline-flex}.ps-favs .ps-fav{align-items:center;gap:var(--sp-2);border-bottom:var(--border) solid var(--line);min-height:40px;font-size:var(--fs-sm);grid-template-columns:minmax(0,1fr) auto 24px;padding:2px 0;display:grid}.ps-fav[data-off] .ps-fav-main{opacity:.6}.ps-fav-main{flex-direction:column;min-width:0;display:flex}.ps-fav-main .ps-fav-name{font-weight:var(--fw-medium);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.ps-fav-main>small{color:var(--text2);font-size:var(--fs-xs);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.ps-fav-val{align-items:center;gap:var(--sp-2);font-variant-numeric:tabular-nums;display:inline-flex}.ps-fav-passive{color:var(--text3);font-weight:var(--fw-regular);font-size:var(--fs-xs);margin-left:2px}.ps-fav-x{opacity:.5}.ps-fav:hover .ps-fav-x{opacity:1}.ps-tab{padding-bottom:72px}.ps-card-head-acts{gap:var(--sp-1);display:inline-flex}.ps-build-crown{margin-left:var(--sp-1);color:var(--accent);vertical-align:-2px}.ps-build-img{object-fit:cover;border-radius:3px;flex:none;width:16px;height:16px}.ps-build-cast,.ps-build-hd{white-space:nowrap}.ps-build-orphan{color:var(--text2)}.ps-build-row[data-picked]{background:var(--bg-hover);box-shadow:inset 3px 0 0 var(--accent)}.od-wrap .ps-build{border-bottom:0;margin:0;padding:0}.od-wrap .ps-build-row{padding:0 var(--sp-2);cursor:pointer}.od-wrap .ps-build-row:hover:not([data-picked]){background:var(--bg-hover)}.od-wrap{height:100%;min-height:0}.od-wrap[data-wide]{margin:calc(-1 * var(--sp-4)) calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5));grid-template-columns:minmax(280px,5fr) 7fr;display:grid}.od-list{min-height:0;overflow:auto}.od-wrap[data-wide] .od-list{padding:var(--sp-3) var(--sp-3) var(--sp-4) var(--sp-4);border-right:var(--border) solid var(--line)}.od-side{min-height:0;padding:var(--sp-3) var(--sp-4) var(--sp-4);flex-direction:column;display:flex;overflow:auto}:is(.od-side>.od,.trpg-modal__page>.od:has(>:is(.ask,.tp))){flex-direction:column;flex:auto;min-height:0;display:flex}.od>:is(.ask,.tp){flex:1 1 0;height:auto}.od-title{margin:0 0 var(--sp-2);font-family:var(--font-serif);font-size:var(--fs-xl);font-weight:var(--fw-semibold)}.od-parent{color:var(--text2);font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-regular);margin-top:2px;display:block}.od-top-actions{gap:var(--sp-1);margin:0 0 var(--sp-2);flex-wrap:wrap;display:flex}.od-overview{gap:var(--sp-3);align-content:start;display:grid}.od-facts{gap:var(--sp-2) var(--sp-4);grid-template-columns:auto minmax(0,1fr);margin:0;display:grid}.od-facts dt{color:var(--text2);font-size:var(--fs-sm);white-space:nowrap}.od-facts dd{font-size:var(--fs-sm);margin:0}.od-tabs{gap:var(--sp-1);padding-bottom:var(--sp-2);border-bottom:var(--border) solid var(--line);flex-wrap:wrap;display:flex}.od-tabs button{padding:0 var(--sp-3);border:var(--border) solid transparent;border-radius:var(--r-pill);min-height:36px;color:var(--text2);font-size:var(--fs-sm);cursor:pointer;background:0 0}.od-tabs button[aria-selected=true]{border-color:var(--line-ctrl);background:var(--bg-hover);color:var(--text)}.od-tabpane{min-height:0;padding-top:var(--sp-3)}.od-warn{color:var(--danger-text);font-size:var(--fs-sm)}.od-subclass-pane{gap:var(--sp-2);align-content:start;display:grid}.osc{gap:var(--sp-2);display:grid}.osc-picks{gap:var(--sp-1) var(--sp-3);flex-wrap:wrap;display:flex}.osc-pick{align-items:center;gap:var(--sp-1);font-size:var(--fs-sm);display:inline-flex}.osc-pick small{color:var(--text2);font-size:var(--fs-xs)}.osc-table-wrap{border:var(--border) solid var(--line);border-radius:var(--r-sm);max-height:46vh;overflow:auto}.osc-table{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}.osc-table th,.osc-table td{padding:var(--sp-1) var(--sp-2);border-bottom:var(--border) solid var(--line);text-align:left;vertical-align:top}.osc-table thead th{background:var(--bg-hover);z-index:1;position:sticky;top:0}.osc-table thead small{color:var(--text2);font-size:var(--fs-xs);display:block}.osc-table tfoot th,.osc-table tfoot td{background:var(--bg-side);box-shadow:0 -1px 0 var(--line);position:sticky;bottom:0}.osc-table tfoot .trpg-btn{min-height:32px}.od-hint,.od-empty p{color:var(--text2);font-size:var(--fs-sm);margin:0}.od-empty{gap:var(--sp-2);justify-items:start;display:grid}.od-confirm{gap:var(--sp-3);align-content:start;display:grid}.od-confirm h3{font-size:var(--fs-lg);margin:0}.od-confirm p{color:var(--text2);margin:0}.od-actions{justify-content:flex-end;gap:var(--sp-2);display:flex}.tr{gap:var(--sp-4);align-content:start;display:grid}.tr-sec{gap:var(--sp-2);padding-bottom:var(--sp-3);border-bottom:var(--border) solid var(--line);display:grid}.tr-sec:last-child{border-bottom:0}.tr-sec h4{font-size:var(--fs-md);align-items:baseline;gap:var(--sp-2);margin:0;display:flex}.tr-sec h4 small{color:var(--text2);font-weight:var(--fw-regular);font-size:var(--fs-xs)}.tr-pills{gap:var(--sp-2);flex-wrap:wrap;align-items:center;display:flex}.tr-pill{min-height:32px;padding:0 var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-pill);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-sm);cursor:pointer}.tr-pill:hover:not(:disabled){border-color:var(--accent)}.tr-pill[aria-checked=true]{border-color:var(--primary);background:var(--primary);color:var(--on-primary,#fff)}.tr-grid{gap:var(--sp-2);grid-template-columns:repeat(3,minmax(0,1fr));max-width:26rem;display:grid}.tr-row,.tr-line{align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin:0;display:flex}.tr-item{padding:2px var(--sp-2);border-radius:var(--r-sm);position:relative}.tr-name{min-width:3.5em;font-size:var(--fs-sm)}.tr-num{width:5.5em}.tr-sub{white-space:nowrap;align-items:center;gap:var(--sp-2);color:var(--text2);font-size:var(--fs-sm);flex-wrap:nowrap;display:inline-flex}.tr-sub .trpg-input{width:10em}.tr-wide .trpg-input{flex:14em;width:auto}.tr-wide{display:flex}.tr-own{width:10em}.tr-check{align-items:center;gap:var(--sp-1);font-size:var(--fs-sm);display:inline-flex}.tr-note{color:var(--text2);font-size:var(--fs-xs);margin:0}.tr-state{color:var(--text2);font-size:var(--fs-sm);margin:0}.tr-err{color:var(--danger,#a33);font-size:var(--fs-xs)}.tr-wide-note{flex-basis:100%}.tr-gone{color:var(--text2);font-size:var(--fs-sm)}.tr-gone small{color:var(--text3)}.tr-chip{min-height:32px;padding:0 4px 0 var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-pill);background:var(--surface);font-size:var(--fs-sm);align-items:center;gap:4px;display:inline-flex;position:relative}.tr-chip-num{border:0;border-bottom:var(--border) solid var(--line);width:3.6em;color:var(--text);font:inherit;text-align:right;appearance:textfield;background:0 0;padding:2px 4px}.tr-chip-num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}.tr-chip-num::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.tr-chip-x{width:24px;height:24px;color:var(--text2);cursor:pointer;background:0 0;border:0;border-radius:50%;place-items:center;padding:0;display:grid}.tr-chip-x:hover:not(:disabled){background:var(--bg-hover);color:var(--text)}.tr-src-btn{border:var(--border) solid var(--line-ctrl);background:var(--surface);width:18px;min-width:18px;height:18px;color:var(--text2);cursor:pointer;border-radius:50%;place-items:center;padding:0;display:inline-grid}.tr-src-btn:hover,.tr-src-btn:focus-visible{border-color:var(--accent);color:var(--text);background:var(--bg-hover)}.tr-chip--gone{color:var(--text2);padding-right:var(--sp-2);cursor:pointer;background:0 0;border-style:dashed}.tr-chip--gone:hover:not(:disabled){border-color:var(--accent);color:var(--text)}.tr-pill[data-species]:after,.tr-item[data-species]:before,.tr-chip[data-species]:before{content:\"\";background:var(--accent);border-radius:50%;width:6px;height:6px}.tr-pill[data-species]{align-items:center;gap:6px;display:inline-flex}.tr-item[data-species]:before,.tr-chip[data-species]:before{flex:none}.tr [data-src]{position:relative}.tr:not([data-narrow]) [data-src]:hover:before{content:none}.tr:not([data-narrow]) [data-src]:hover:after,.tr:not([data-narrow]) [data-src]:focus-within:after{content:attr(data-src);z-index:2;border-radius:var(--r-sm);background:var(--text);width:max-content;max-width:18rem;height:auto;color:var(--surface);font-size:var(--fs-xs);pointer-events:none;white-space:nowrap;padding:2px 8px;line-height:1.6;position:absolute;bottom:calc(100% + 4px);left:0}.tr-src-inline{color:var(--text3);font-size:var(--fs-xs)}.od-sub{margin:var(--sp-3) 0 var(--sp-2);font-size:var(--fs-md)}@media (width<=1023px){.od-wrap .ps-build-row,.od-wrap .lp-item{min-height:44px}}.lp{gap:var(--sp-3);display:grid}.lp-level{gap:var(--sp-2);display:grid}.lp-level-head{justify-content:space-between;align-items:center;gap:var(--sp-2);border-bottom:var(--border) solid var(--line);padding-bottom:var(--sp-1);display:flex}.lp-level-head h4{font-size:var(--fs-md);margin:0}.lp-tools{justify-content:flex-end;display:flex}.lp-level-toggle{align-items:center;gap:var(--sp-2);min-height:36px;color:var(--text);cursor:pointer;text-align:left;background:0 0;border:0;padding:0;display:inline-flex}.lp-level-toggle small{color:var(--text3);font-size:var(--fs-xs)}.lp-level-toggle svg{color:var(--text2);transition:transform var(--dur-fast) var(--ease-std)}.lp-level[data-open=true] .lp-level-toggle svg{transform:rotate(90deg)}.lp-level[data-open=false] .lp-level-head{border-bottom-color:#0000}@media (pointer:coarse){.lp-level-toggle{min-height:44px}}.lp-adv{gap:var(--sp-2);padding-bottom:var(--sp-2);border-bottom:var(--border) dashed var(--line);display:grid}.lp-adv h5{font-size:var(--fs-sm);gap:var(--sp-2);align-items:baseline;margin:0;display:flex}.lp-adv h5 small{color:var(--text2);font-weight:var(--fw-regular)}.lp-source{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-xs);color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-regular);flex:none;padding:0 3px}.lp-metrics{align-items:center;gap:var(--sp-1);flex-wrap:wrap;display:flex}.lp-warn{color:var(--danger-text)}.lp-items{gap:2px;margin:0;padding:0;list-style:none;display:grid}.lp-item{justify-content:space-between;align-items:center;gap:var(--sp-2);min-height:32px;padding:0 var(--sp-2);border-radius:var(--r-sm);font-size:var(--fs-sm);display:flex;position:relative}.lp-item:hover{background:var(--bg-hover)}.lp-none{color:var(--text2);font-size:var(--fs-xs);margin:0}.lp [data-src]{position:relative}.lp [data-src]:hover:after{content:attr(data-src);z-index:2;border-radius:var(--r-sm);background:var(--text);width:max-content;color:var(--surface);font-size:var(--fs-xs);pointer-events:none;white-space:nowrap;padding:2px 8px;line-height:1.6;position:absolute;bottom:calc(100% + 4px);left:0}.od-removed{font-size:var(--fs-sm);gap:2px;margin:0;padding-left:1.2em;display:grid}.od-title .trpg-btn{margin-left:var(--sp-2);vertical-align:middle}.tr-effect{justify-content:space-between}.tr-quiet{color:var(--text2);font-size:var(--fs-xs);flex:auto}.ps-build-role,.od-role{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-xs);height:18px;color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-regular);align-items:center;padding:0 5px;line-height:1;display:inline-flex}.ps-build-role[data-original=true],.od-role[data-original=true]{border-color:var(--accent);color:var(--accent-text)}.grants{gap:var(--sp-3);display:grid}.grant-group{min-width:0}.grant-group summary{cursor:pointer;padding-bottom:var(--sp-1);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);font-weight:var(--fw-semibold)}.grant-group summary small{color:var(--text2);font-weight:var(--fw-regular);margin-inline-start:var(--sp-2)}.grant-group ul{margin:0;padding:0;list-style:none}.grant-row{gap:var(--sp-2);padding:1px var(--sp-2);border:var(--border) solid transparent;border-radius:var(--r-sm);font-size:var(--fs-sm);justify-content:space-between;align-items:flex-start;margin-top:2px;display:flex}.grant-row--off{border-style:dashed;border-color:var(--line-ctrl);color:var(--text2)}.grant-copy{overflow-wrap:anywhere;align-self:center;min-width:0}.grant-row>button{flex:none}.grant-summary{-webkit-line-clamp:2;margin:var(--sp-1) 0 0;color:var(--text2);font-size:var(--fs-xs);-webkit-box-orient:vertical;line-height:1.5;display:-webkit-box;overflow:hidden}.ps-trait-values{gap:0 var(--sp-2);flex-wrap:wrap;align-items:baseline;min-width:0;display:flex}.ps-trait-value{overflow-wrap:anywhere;flex-wrap:wrap;align-items:baseline;gap:2px;min-width:0;display:inline-flex}.ps-trait-value--off{color:var(--text2)}.ps-trait-value--off s{-webkit-text-decoration:line-through dashed var(--line-ctrl);text-decoration:line-through dashed var(--line-ctrl)}.ps-trait-gone{color:var(--text2)}.ps-trait-gone s{-webkit-text-decoration:line-through dashed var(--line-ctrl);text-decoration:line-through dashed var(--line-ctrl)}.ps-trait-empty{color:var(--text3)}.ps-trait-detail{width:100%;color:var(--text2);font-size:var(--fs-xs);line-height:1.45;display:block}.ps-traits dd{flex-wrap:wrap}.ps-traits dd .ps-trait-values{flex:auto}.tr-trait-row{padding-block:var(--sp-2);align-items:flex-start}.tr-sec .tr-trait-row+.tr-trait-row{border-top:var(--border) solid var(--line)}.tr-trait-head{flex:0 0 10em}.tr-trait-titleline{align-items:center;gap:0 var(--sp-1);flex-wrap:wrap;min-height:32px;display:inline-flex}.tr-act{width:28px;height:28px;color:var(--text2);cursor:pointer;background:0 0;border:0;border-radius:50%;place-items:center;padding:0;display:grid}.tr-act:hover:not(:disabled){background:var(--bg-hover);color:var(--text)}@media (pointer:coarse){.tr-act{width:40px;height:40px}}.tr-trait-values{flex:16rem;align-content:center;min-width:0;min-height:32px}.tr-trait-chip{border-radius:var(--r-lg);flex-wrap:wrap;max-width:100%;padding-block:2px}.tr-trait-label{overflow-wrap:anywhere;min-width:0}.tr-trait-src{text-overflow:ellipsis;white-space:nowrap;max-width:14em;color:var(--text3);font-size:var(--fs-xs);flex:0 auto;line-height:1.3;overflow:hidden}.tr-trait-detail{color:var(--text2);font-size:var(--fs-xs);flex-basis:100%;line-height:1.35}.tr-group-title{margin:var(--sp-2) 0 0;font-size:var(--fs-md)}.sk{--sk-cols:22px 52px minmax(0, 1fr) 40px 40px 66px;min-width:0}.sk-head{align-items:center;gap:var(--sp-1) var(--sp-2);padding-bottom:var(--sp-1);border-bottom:var(--border) solid var(--line);flex-wrap:wrap;display:flex}.sk .sk-head h3{font-size:var(--fs-md);border:0;margin:0;padding:0}.sk-head-gap{flex:1 1 0}.sk:not([data-compact]) .sk-head{padding-right:18px}.sk-filter{min-height:26px;padding:0 var(--sp-1);border:var(--border) solid transparent;border-radius:var(--r-xs);color:var(--text2);cursor:pointer;background:0 0;align-items:center;gap:2px;display:inline-flex}.sk-filter:hover,.sk-filter[data-state=open]{border-color:var(--line-ctrl);color:var(--text)}.sk-filter[data-on]{color:var(--primary)}.sk-filter b{font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.sk-search{align-items:center;gap:var(--sp-1);min-width:7em;max-width:14em;color:var(--text2);flex:9em;display:inline-flex}.sk-search .trpg-input{min-height:28px;padding:0 var(--sp-2);font-size:var(--fs-sm)}.sk[data-compact] .sk-search{flex:100%;order:5;max-width:none}.sk-revert{color:var(--text2)}.sk-revert:hover:not(:disabled){color:var(--text)}.sk-cols{grid-template-columns:var(--sk-cols);gap:var(--sp-1);padding-block:var(--sp-1);color:var(--text2);font-size:var(--fs-xs);border-bottom:var(--border) solid var(--line);display:grid}.sk-cols span:nth-child(n+4){text-align:right}.sk[data-compact] .ps-skills li{min-height:26px}.ps-skill-ops{justify-content:flex-end;align-items:center;display:inline-flex}.ps-skill-undo{color:var(--primary)}.ps-skill-undo-slot{width:20px;height:20px;display:inline-block}.sk-pop{min-width:150px;padding:var(--sp-1);gap:2px;display:grid}.sk-opt{align-items:center;gap:var(--sp-2);min-height:36px;padding:0 var(--sp-3) 0 var(--sp-2);border-radius:var(--r-xs);color:var(--text);font:inherit;text-align:left;cursor:pointer;background:0 0;border:0;display:flex}.sk-opt:hover{background:var(--bg-hover)}.sk-opt[aria-pressed=true]{color:var(--primary);font-weight:var(--fw-semibold)}.sk-opt-gap{width:14px;display:inline-block}.sk-pop-sep{margin:var(--sp-1) 0;border:0;border-top:var(--border) solid var(--line)}.sk[data-compact]{--sk-cols:22px 46px minmax(0, 1fr) 32px 32px 20px}.sk[data-compact] .ps-skill-ops{position:relative}.sk[data-compact] .ps-skill-aux{padding-left:var(--sp-1);background:var(--bg-side);position:absolute;top:50%;right:22px;transform:translateY(-50%)}.sk[data-compact] .ps-skills li:has(.ps-skill-icon[data-on]) .ps-skill-aux{opacity:0}.sk[data-compact] .ps-skills li:hover .ps-skill-aux,.sk[data-compact] .ps-skill-aux:focus-within{opacity:1}.sk[data-compact] .ps-skills li[data-fav] .ps-skill-name{color:var(--accent)}", x$e = ".ps-head{gap:var(--sp-3);padding:var(--sp-3) var(--sp-4) var(--sp-4);background:var(--bg-side);border-bottom:var(--border) solid var(--line);flex-direction:column;display:flex}.ps-top{align-items:start;gap:var(--sp-3);grid-template-columns:96px minmax(0,1fr) clamp(240px,36%,400px);grid-template-areas:\"portrait ident level\";display:grid}.ps-mid{align-items:start;gap:var(--sp-3);grid-template-columns:minmax(220px,272px) auto minmax(0,1fr);grid-template-areas:\"vitals combat abilities\";display:grid}.ps{container:pspage/inline-size}.ps :is(.ps-top,.ps-mid){align-items:stretch}.ps :is(.ps-units,.ps-levelcol>.ps-unit){flex:auto}.ps-head[data-fold] .ps-units{grid-template-columns:minmax(0,1fr);align-content:start}.ps-head[data-fold] .ps-levelcol>.ps-level{flex-direction:column;flex:auto;justify-content:flex-start;display:flex}.ps-head[data-fold] .ps-levelcol>.ps-level>.ps-level-nums{margin-top:auto}.ps-head[data-fold] .ps-levelcol>.ps-level>:last-child{margin-bottom:auto}.ps-unit-disclose{align-items:center;gap:var(--sp-2);width:100%;min-height:26px;color:var(--text);text-align:left;font:inherit;font-size:var(--fs-sm);cursor:pointer;background:0 0;border:0;padding:0;display:flex}.ps-unit-disclose:hover{color:var(--primary-text)}@media (pointer:coarse){.ps-unit-disclose{min-height:var(--hit-touch)}}.ps-card{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);position:relative}.ps-pen{z-index:1;border:var(--border) solid var(--line-ctrl);background:var(--surface);width:28px;height:28px;color:var(--text2);cursor:pointer;box-shadow:var(--shadow-1);border-radius:50%;place-items:center;padding:0;display:grid;position:absolute;top:-10px;right:-10px}.ps-pen:hover:not(:disabled){color:var(--text);border-color:var(--accent)}.ps-pen--inline{width:24px;height:24px;box-shadow:none;background:0 0;border-color:#0000;position:static}.ps-card-label{color:var(--text2);font-size:var(--fs-xs)}.ps-portrait-col{align-self:start;gap:var(--sp-2);flex-direction:column;grid-area:portrait;min-width:0;display:flex}.ps-portrait{aspect-ratio:3/4;border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);width:100%;color:var(--text2);cursor:pointer;place-items:center;padding:0;display:grid;position:relative;overflow:hidden}.ps-portrait img{object-fit:cover;width:100%;height:100%}.ps-portrait-badge{background:var(--surface);border:var(--border) solid var(--line);border-radius:50%;place-items:center;width:22px;height:22px;display:grid;position:absolute;bottom:6px;right:6px}.ps-name-row{align-self:stretch;align-items:center;gap:var(--sp-2) var(--sp-3);flex-wrap:wrap;display:flex}.ps-unit{padding:var(--sp-2) var(--sp-3);cursor:pointer;transition:border-color var(--dur-fast) var(--ease-std)}.ps-unit:hover{border-color:var(--line-ctrl)}.ps-unit--name{align-items:baseline;gap:0 var(--sp-2);min-width:0;padding-right:var(--sp-5);flex-wrap:wrap;flex:16rem;display:flex}.ps-units{align-self:stretch;gap:var(--sp-3);grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));display:grid}.ps-unit>.ps-card-label{margin-bottom:2px;display:block}.ps-unit-row{align-items:baseline;gap:0 var(--sp-2);font-size:var(--fs-sm);color:var(--text);grid-template-columns:2.6rem minmax(0,1fr);line-height:1.7;display:grid}.ps-unit-tag{place-self:center start}.ps-unit-body{align-items:baseline;gap:0 var(--sp-3);flex-wrap:wrap;min-width:0;display:flex}.ps-unit-cast{font-size:var(--fs-xs);margin-left:auto}.ps-unit-origin{gap:2px;min-width:0;display:grid}.ps-unit-classes+.ps-unit-origin,.ps-unit-classes+.ps-unit-origin-empty,.ps-unit-row+.ps-unit-origin,.ps-unit-origin-empty+.ps-unit-origin{margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:var(--border) solid var(--line)}.ps-unit-origin-empty{margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:var(--border) solid var(--line);gap:2px;display:grid}.ps-unit-race{align-content:start;gap:0;display:grid}.ps-unit-classes{gap:var(--sp-1);min-width:0;display:grid}.ps-unit-classblock{gap:0;min-width:0;display:grid}.ps-unit-subline{gap:0 var(--sp-1);font-size:var(--fs-sm)}.ps-unit-img{object-fit:cover;vertical-align:-3px;border-radius:3px;width:16px;height:16px}.ps-unit-warn{color:var(--danger-text)}.ps-unit-item{white-space:nowrap;align-items:baseline;gap:4px;display:inline-flex}.ps-unit-num{font-variant-numeric:tabular-nums}.ps-unit-quiet,.ps-unit-empty{color:var(--text2)}.ps-unit-empty{font-size:var(--fs-sm);margin:0}.ps-unit-placeholder{gap:2px;display:grid}.ps-unit-placeholder>span,.ps-unit-placeholder>p{-webkit-text-decoration:underline dashed var(--line-ctrl);text-decoration:underline dashed var(--line-ctrl);text-underline-offset:3px}.ps-ident{align-items:flex-start;gap:var(--sp-2);flex-direction:column;grid-area:ident;min-width:0;display:flex}.ps-name{font-family:var(--font-serif);font-size:var(--fs-3xl);font-weight:var(--fw-semibold);line-height:var(--lh-tight);color:var(--text);margin:0}.ps-pin{width:28px;height:28px;color:var(--text3);cursor:pointer;background:0 0;border:0;align-self:center;place-items:center;padding:0;display:grid}.ps-pin[aria-pressed=true]{color:var(--accent)}.ps-english{color:var(--text2);font-size:var(--fs-md)}.ps-levelcol{gap:var(--sp-3);flex-direction:column;grid-area:level;min-width:0;display:flex}.ps-rests{gap:var(--sp-1);flex-direction:column;display:flex}.ps-rests .trpg-btn{min-width:0;min-height:var(--hit-touch);padding:0 var(--sp-2);font-size:var(--fs-sm);justify-content:center;gap:var(--sp-1);flex-direction:row}.ps-level{gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);display:grid}.ps-level-nums{align-items:flex-end;gap:var(--sp-5);flex-wrap:wrap;display:flex}.ps-level-nums>div{flex-direction:column;display:flex}.ps-level-nums small,.ps-box small,.ps-ability small,.ps-xp small{color:var(--text2);font-size:var(--fs-xs)}.ps-level-nums b{font-size:var(--fs-3xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;line-height:1.1}.ps-level-nums b.ps-num-md{font-size:var(--fs-xl)}.ps-xp{gap:var(--sp-1);display:grid}.ps-xp-line{justify-content:space-between;align-items:center;gap:var(--sp-1) var(--sp-2);flex-wrap:wrap;display:flex}.trpg-window[data-layout=narrow] .ps-xp-line button{min-height:var(--hit-touch)}.ps-xp b{color:var(--text);font-size:var(--fs-lg)}.ps-meter,.ps-hp-bar{border-radius:var(--r-pill);background:var(--bg-sunk);height:6px;display:block;overflow:hidden}.ps-meter i{background:var(--accent);border-radius:inherit;height:100%;display:block}.ps-leg{gap:var(--sp-2) var(--sp-4);flex-wrap:wrap;flex:1 0 100%;display:flex}.ps-leg span{align-items:center;gap:var(--sp-1);display:inline-flex}.ps-leg small{color:var(--text2);font-size:var(--fs-xs);margin-right:var(--sp-1)}.ps-dot{border:var(--border) solid var(--primary);border-radius:50%;width:10px;height:10px}.ps-dot[data-on]{background:var(--primary)}.ps-vitals{align-content:flex-start;align-items:flex-end;gap:var(--sp-2) var(--sp-5);min-width:0;padding:var(--sp-3) var(--sp-4) var(--sp-4);flex-wrap:wrap;grid-area:vitals;display:flex}.ps-vitals>.ps-card-label{flex:1 0 100%;margin:0}.ps-vitals>.ps-hp{flex:15rem;min-width:0}.ps-hp{gap:var(--sp-2);flex-direction:column;display:flex}.ps-hp-line{align-items:baseline;gap:var(--sp-1) var(--sp-2);flex-wrap:wrap;display:flex}.ps-hp-now,.ps-hp-input{box-sizing:content-box;padding:0 var(--sp-1);border:var(--border) solid transparent;border-radius:var(--r-sm);color:var(--text);font:inherit;font-size:var(--fs-3xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;text-align:left;background:0 0;margin:0;line-height:1.1}.ps-hp-now{cursor:text;min-width:1ch}.ps-hp-now:hover:not(:disabled),.ps-hp-input{border-color:var(--line-ctrl)}.ps-hp-input{background:var(--surface);outline:none;height:1.1em}.ps-hp-input:focus-visible{box-shadow:none;border-radius:var(--r-sm)}.ps-hp-max{color:var(--text2);font-size:var(--fs-lg)}.ps-hp-tag{padding:1px var(--sp-2);border-radius:var(--r-pill);font-size:var(--fs-xs);white-space:nowrap;line-height:1.5}.ps-hp-tag[data-kind=temp]{background:var(--accent);color:var(--on-accent)}.ps-hp-tag[data-kind=tempmax]{border:var(--border) solid var(--accent);color:var(--text)}.ps-hp-bar{border-radius:var(--r-pill);background:var(--bg-sunk);height:10px;display:flex;position:relative;overflow:hidden}.ps-hp-bar i{flex:none;height:100%;display:block}.ps-hp-cur,.ps-hp-tmp{z-index:1;position:relative}.ps-hp-cur{background:var(--primary)}.ps-hp-tmp{background:var(--accent)}.ps-hp-cut{z-index:0;background:repeating-linear-gradient(135deg, var(--line-ctrl) 0 3px, transparent 3px 6px);position:absolute;top:0;bottom:0;right:0}.ps-vital-rows{align-items:center;gap:var(--sp-2);flex-wrap:wrap;flex:0 auto;min-width:0;margin:0;display:flex}.ps-vital-row{align-items:center;gap:var(--sp-2);min-height:32px;padding:0 var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);color:var(--text);font-size:var(--fs-sm);cursor:pointer;display:inline-flex}.ps-vital-row:hover{border-color:var(--line-ctrl);background:var(--bg-hover)}.ps-vital-row span{white-space:nowrap;color:var(--text2);font-size:var(--fs-xs)}.ps-vital-row b{font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;text-align:right}.ps-vital-row[data-alert]{border-color:var(--danger-line);color:var(--danger-text)}.ps-temp-btn[data-set]{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}.ps-temp-btn[data-set] span{color:var(--on-accent)}.ps-rests .ps-hd-btn{gap:var(--sp-1);flex-wrap:wrap;line-height:1.2}.ps-rests .ps-hd-btn span{color:var(--text2);font-size:var(--fs-xs)}.ps-rests .ps-hd-btn b{font-variant-numeric:tabular-nums}.ps-death-count{font-weight:var(--fw-regular)}.ps-combat{gap:var(--sp-2);padding:var(--sp-2);grid-area:combat;display:flex}.ps-combat:has(>.ps-leg){flex-wrap:wrap}.ps-box{justify-content:center;align-items:center;gap:var(--sp-1);min-width:64px;padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-top:3px solid var(--accent);border-radius:var(--r-sm);background:var(--bg-sunk);color:var(--text);flex-direction:column;flex:1 1 0;display:flex;position:relative}.ps-box small,.ps-ability small{color:var(--text2);font-size:var(--fs-xs)}.ps-box b{font-size:var(--fs-3xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;line-height:1.1}.ps-box-note{white-space:normal;min-width:0;max-width:100%;color:var(--text2);font-size:var(--fs-xs);text-align:center;overflow-wrap:anywhere;font-style:normal;line-height:var(--lh-ui)}.ps-abilities{gap:var(--sp-2);min-width:0;padding:var(--sp-2);grid-area:abilities;grid-template-columns:repeat(6,minmax(0,1fr));display:grid}.ps-ability{min-width:0;padding:var(--sp-2) var(--sp-1);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--text);cursor:pointer;flex-direction:column;justify-content:center;align-items:center;gap:2px;display:flex}.ps-ability b{font-size:var(--fs-2xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;line-height:1.15}.ps-ability span{color:var(--text2);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}.ps-ability em{border-top:var(--border) solid var(--line);color:var(--text2);font-style:normal;font-size:var(--fs-xs);white-space:nowrap;font-variant-numeric:tabular-nums;justify-content:center;align-self:stretch;align-items:center;gap:4px;margin-top:2px;padding-top:4px;display:flex}.ps-ability em[data-prof]{color:var(--primary)}.ps-ability em[data-prof]:before{content:\"\";background:currentColor;border-radius:50%;width:6px;height:6px}@container pspage (width<=980px){.ps-mid{grid-template-columns:auto minmax(0,1fr);grid-template-areas:\"vitals vitals\"\"combat abilities\"}.ps-head{gap:var(--sp-3);padding-top:var(--sp-3);padding-bottom:var(--sp-4)}}@container pspage (width<=640px){.ps-head{gap:var(--sp-3);padding:var(--sp-4);grid-template-columns:80px minmax(0,1fr);grid-template-areas:\"portrait ident\"\"vitals vitals\"\"level level\"\"combat combat\"\"abilities abilities\";display:grid}.ps-top,.ps-mid{display:contents}.ps-abilities{grid-template-columns:repeat(3,minmax(0,1fr))}.ps-name{font-size:var(--fs-2xl)}}.ps-ability{cursor:default}.ps-ability-cfg{color:inherit;font:inherit;cursor:default;background:0 0;border:0;flex-direction:column;align-items:center;gap:2px;padding:0;display:flex}.ps-ability-cfg b{font-size:var(--fs-2xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;line-height:1.15}.ps-ability-score .ps-num-in{width:2.6em;color:var(--text2);font-size:var(--fs-sm)}.ps-vital-row--pips{cursor:default}.ps-vital-row--pips:hover{border-color:var(--line);background:0 0}.ps-vital-name{color:var(--text2);font:inherit;font-size:var(--fs-xs);white-space:nowrap;cursor:pointer;-webkit-text-decoration:underline dotted var(--line-ctrl);text-decoration:underline dotted var(--line-ctrl);text-underline-offset:3px;background:0 0;border:0;padding:0}.ps-vital-name:hover{color:var(--text)}.ps-vital-row .ps-pips{gap:3px}.ps-vital-row .ps-pips small{color:var(--text3);font-size:10px}.ps-vital-row .ps-pip{width:12px;height:12px;padding:0}.ps-vital-row .ps-pip--sq{border-radius:3px}.ps-vital-row .ps-pip:hover:not(:disabled){border-color:var(--primary)}.ps-trait-rows{font-size:var(--fs-sm);gap:2px;min-width:0;line-height:1.55;display:grid}.ps-trait-row{gap:0 var(--sp-3);grid-template-columns:max-content minmax(0,1fr);align-items:baseline;min-width:0;display:grid}.ps-trait-title{color:var(--text2);white-space:nowrap}.ps-trait-row>.ps-trait-values{gap:0 var(--sp-2);flex-wrap:wrap;min-width:0;max-height:3.2em;display:flex;overflow:hidden}.ps-trait-row .ps-trait-value{overflow-wrap:anywhere;flex-wrap:wrap;align-items:baseline;gap:2px;min-width:0;display:inline-flex}.ps-trait-row .ps-trait-detail{grid-column:2}.ps-trait-info{width:22px;height:22px;color:var(--text2);cursor:help;font-size:var(--fs-xs);background:0 0;border:0;border-radius:50%;place-items:center;padding:0;display:inline-grid}.ps-trait-info:hover{background:var(--bg-hover);color:var(--text)}.ps-trait-more{color:var(--text2);font-size:var(--fs-xs)}.ps-shell-rows{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);grid-column:1/-1;gap:1px;min-width:0;display:grid}.ps-shell-rail{align-items:center;gap:var(--sp-2);min-width:0;padding-inline:var(--sp-2);font-size:var(--fs-sm);grid-template-columns:3em minmax(0,1fr) auto;display:grid}.ps-shell-rail+.ps-shell-rail{border-top:var(--border) solid var(--line)}.ps-shell-rail>b{color:var(--text2);font-weight:var(--fw-semibold)}.ps-shell-overflow{min-width:0;position:relative}.ps-shell-overflow:before,.ps-shell-overflow:after{content:\"\";z-index:1;pointer-events:none;opacity:0;width:12px;position:absolute;inset-block:0 4px}.ps-shell-overflow:before{background:linear-gradient(to right, var(--surface), transparent);inset-inline-start:0}.ps-shell-overflow:after{background:linear-gradient(to left, var(--surface), transparent);inset-inline-end:0}.ps-shell-overflow[data-left]:before,.ps-shell-overflow[data-right]:after{opacity:1}.ps-shell-track{scrollbar-width:thin;overscroll-behavior-x:contain;overflow-x:auto}.ps-shell-track-content{align-items:center;gap:var(--sp-2);white-space:nowrap;width:max-content;min-height:35px;padding-inline:2px;display:flex}.ps-shell-empty,.ps-shell-effect small{color:var(--text2)}.ps-shell-effect{align-items:center;gap:var(--sp-1);padding-inline:var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-pill);background:var(--bg-sunk);min-height:26px;display:inline-flex}.ps-shell-effect[data-kind=effect],.ps-shell-effect[data-kind=concentration]{border-color:var(--accent)}.ps-shell-effect .trpg-icon-btn{width:24px;height:26px}.ps-shell-add{border:var(--border) solid var(--line);border-radius:var(--r-pill);width:28px;height:28px}.ps-pips.ps-slot-pips{flex:none;gap:0}.ps-slot-pips[data-compact]+.ps-slot-pips{border-inline-start:var(--border) solid var(--line);padding-inline-start:var(--sp-2)}.ps-slot-label,.ps-slot-pips>small{margin-inline:var(--sp-1);color:var(--text2)}.ps-slot-dot{cursor:pointer;border-radius:var(--r-sm);background:0 0;border:0;place-items:center;width:22px;height:26px;padding:0;display:inline-grid}.ps-slot-dot:before{content:\"\";border:var(--border) solid var(--primary);border-radius:var(--r-pill);width:11px;height:11px}.ps-slot-dot:disabled{cursor:default}.ps-slot-dot[data-on]:before{background:var(--primary)}.ps-slot-dot[data-extra]:before{outline:var(--border) solid var(--accent);outline-offset:2px}.ps-add-conditions{padding:var(--sp-3)}.ps-add-conditions .ps-cond{min-height:var(--hit-touch)}.ps-add-conditions .ps-cond small{margin-inline-start:var(--sp-1)}.ps-add-conditions-foot{margin-top:var(--sp-3);justify-content:end;display:flex}@media (pointer:coarse){.ps-shell-effect .trpg-icon-btn,.ps-shell-add,.ps-slot-dot{width:var(--hit-touch);min-height:var(--hit-touch)}}.ps-box .ps-ability-gear{top:0;right:0}.ps-level-top{justify-content:flex-end;margin-right:18px;display:flex}.ps-level-switch{white-space:nowrap;border:var(--border) solid var(--line-ctrl);border-radius:var(--r-pill);flex-direction:row;flex:none;display:inline-flex;overflow:hidden}.ps-level-switch button{min-height:26px;padding:0 var(--sp-2);background:var(--surface);color:var(--text2);font:inherit;font-size:var(--fs-xs);cursor:pointer;border:0}.ps-level-switch button[aria-pressed=true]{background:var(--primary);color:var(--on-primary)}.ps-level-switch button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}@media (pointer:coarse){.ps-level-switch button{min-height:var(--hit-touch)}}.ps-rests .ps-insp-btn[aria-pressed=true]{border-color:var(--accent);color:var(--accent-text);background:var(--bg-sunk)}", S$e = ".pf{flex-direction:column;height:100%;min-height:0;display:flex}.pf-body{overscroll-behavior:contain;min-height:0;padding:var(--sp-4) var(--sp-5);gap:var(--sp-4);flex:auto;grid-auto-rows:max-content;align-content:start;display:grid;overflow:auto}.trpg-modal__page:has(>.pf){padding:0;overflow:hidden}.pf-intro{color:var(--text2);font-size:var(--fs-sm);line-height:var(--lh-body);margin:0}.pf-total{align-items:baseline;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);border:var(--border) solid var(--line);border-top:3px solid var(--accent);border-radius:var(--r-sm);background:var(--bg-sunk);flex-wrap:wrap;display:flex}.pf-total span{color:var(--text2);font-size:var(--fs-sm)}.pf-total b{font-size:var(--fs-2xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums}.pf-total small{color:var(--text2);font-size:var(--fs-sm)}.pf-card{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);overflow:hidden}.pf-card>h4{justify-content:space-between;align-items:baseline;gap:var(--sp-3);padding:var(--sp-2) var(--sp-3);background:var(--bg-side);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);font-weight:var(--fw-semibold);margin:0;display:flex}.pf-card>h4 small{color:var(--text2);font-weight:var(--fw-regular);font-size:var(--fs-xs)}.pf-entry{align-items:center;gap:var(--sp-3);min-height:44px;padding:0 var(--sp-2) 0 var(--sp-3);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);grid-template-columns:minmax(0,1fr) auto auto 28px;display:grid}.pf-entry:last-of-type{border-bottom:0}.pf-entry[data-warn]>span small{color:var(--danger-text)}.pf-entry[data-ignored]{color:var(--text2);text-decoration:line-through}.pf-entry--plain{padding-right:var(--sp-3);grid-template-columns:minmax(0,1fr) auto}.pf-entry>span{text-overflow:ellipsis;min-width:0;overflow:hidden}.pf-entry>span small{color:var(--text2)}.pf-entry>b{font-variant-numeric:tabular-nums;font-weight:var(--fw-semibold)}.pf-entry[data-manual]>span{text-decoration:underline;-webkit-text-decoration-color:var(--accent);text-decoration-color:var(--accent);text-underline-offset:4px}.pf-src{padding:1px var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-pill);color:var(--text2);font-size:var(--fs-xs);white-space:nowrap;text-overflow:ellipsis;max-width:12em;font-style:normal;overflow:hidden}.pf-src[data-kind=manual]{border-color:var(--accent);color:var(--accent-text)}.pf-x{width:28px;height:28px}.pf-removed .pf-entry{color:var(--text2);grid-template-columns:minmax(0,1fr) auto auto auto}.pf-add{margin:var(--sp-2) var(--sp-3)}.pf-add-row{gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-top:var(--border) solid var(--line);grid-template-columns:minmax(0,1fr) 120px auto;display:grid}.pf-base>.pf-fields{padding:var(--sp-2) var(--sp-3) var(--sp-3)}.pf-fields{gap:var(--sp-2);display:grid}.pf-row{align-items:center;gap:var(--sp-3);grid-template-columns:minmax(0,11em) minmax(0,1fr);min-height:40px;display:grid}.pf-row[data-kind=html],.pf-row[data-kind=multi],.pf-row[data-kind=tags]{align-items:start}.pf-label{font-size:var(--fs-sm);color:var(--text);gap:2px;display:grid}.pf-hint{color:var(--text2);font-size:var(--fs-xs);line-height:var(--lh-ui)}.pf-control{min-width:0}.pf-control>.trpg-input{width:100%}.pf-xp-input{align-items:center;gap:var(--sp-2);grid-template-columns:minmax(0,1fr) auto;display:grid}.pf-xp-input>span{color:var(--text2);font-size:var(--fs-sm)}.pf--embedded{height:auto}.pf--embedded .pf-body{padding:var(--sp-3) 0 0;overflow:visible}.pf--embedded .pf-foot{padding:var(--sp-3) 0 0;background:0 0;border:0}.ld{gap:var(--sp-4);display:grid}.ld-summary{align-items:baseline;gap:var(--sp-2) var(--sp-4);font-size:var(--fs-sm);color:var(--text2);flex-wrap:wrap;display:flex}.ld-summary b{color:var(--text);font-size:var(--fs-lg);font-variant-numeric:tabular-nums}.ld-section{border-top:var(--border) solid var(--line);padding-top:var(--sp-3)}.ld-section h3{margin:0 0 var(--sp-2);font-size:var(--fs-md)}.ld-classes{margin:0;padding:0;list-style:none}.ld-class{justify-content:space-between;align-items:center;gap:var(--sp-3);min-height:44px;padding-block:var(--sp-1);border-bottom:var(--border) solid var(--line);display:flex}.ld-class>div{min-width:0;display:grid}.ld-class>button{flex:none}.ld-class small{color:var(--text2)}.ld-actions{gap:var(--sp-2);margin-top:var(--sp-3);flex-wrap:wrap;display:flex}.pf-num{font-variant-numeric:tabular-nums;max-width:120px}.pf-text{resize:vertical;width:100%;min-height:96px;line-height:var(--lh-body)}.pf-chips,.pf-tags{gap:var(--sp-1) var(--sp-2);flex-wrap:wrap;align-items:center;display:flex}.pf-chip{cursor:pointer;background:var(--surface)}.pf-chip[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.pf-tag-input{flex:140px;min-width:120px}.pf-group{border-top:var(--border) solid var(--line)}.pf-group[data-plain]{border-top:0}.pf-group>.pf-fields{padding:0 0 var(--sp-3)}.pf-group[data-plain]>.pf-fields{padding:0}.pf-group>.pf-fields>.pf-group[data-plain]{margin-top:var(--sp-1)}.pf-group-title{align-items:center;gap:var(--sp-2);cursor:pointer;min-height:40px;font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text);margin:0;list-style:none;display:flex}.pf-group-title::-webkit-details-marker{display:none}.pf-group-title:hover{color:var(--primary-text)}.pf-group-title svg{color:var(--text2);transition:transform var(--dur-fast) var(--ease-std)}.pf-group[open]>.pf-group-title svg{transform:rotate(90deg)}.pf-group[data-depth=\"1\"]>.pf-group-title,.pf-group[data-depth=\"2\"]>.pf-group-title{font-weight:var(--fw-regular);color:var(--text2)}.pf-foot{align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-5);border-top:var(--border) solid var(--line);background:var(--surface);flex:none;display:flex}.pf-gap{flex:1}.pf-count{color:var(--text2);font-size:var(--fs-xs)}.trpg-window[data-layout=narrow] .pf-row{gap:var(--sp-1);grid-template-columns:minmax(0,1fr)}.trpg-window[data-layout=narrow] .pf-body,.trpg-window[data-layout=narrow] .pf-foot{padding:var(--sp-3)}.pf-id-actions{gap:var(--sp-2);padding:var(--sp-2) var(--sp-3) 0;flex-wrap:wrap;display:flex}.pf-id-actions .pf-add{margin:0}.pf-id-note{padding:var(--sp-2) var(--sp-3) var(--sp-3);font-size:var(--fs-xs)}.pf-base>.pf-fields>.pf-group:first-child{border-top:0}.pf-formula{max-width:280px}.pf-name{align-items:center;gap:var(--sp-3);font-size:var(--fs-sm);grid-template-columns:minmax(0,11em) minmax(0,1fr);display:grid}.pf-change{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-bottom:var(--border) solid var(--line);grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 6em 28px;display:grid}.trpg-window[data-layout=narrow] .pf-change{grid-template-columns:minmax(0,1fr) 28px}.pf-tree{padding:var(--sp-2) 0;max-height:none;margin:0;list-style:none;display:grid}.pf-tree li{align-items:center;gap:var(--sp-2);min-height:32px;padding-right:var(--sp-3);font-size:var(--fs-sm);display:flex}.pf-tree li[data-cat]{min-height:28px;margin-top:var(--sp-1);color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-semibold)}.pf-tree-label{min-width:0}.pf-dur{align-items:center;gap:var(--sp-2);display:flex}.pf-dur .trpg-select-trigger{width:8em}.pf-card.pf-group{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);overflow:hidden}.pf-group-head{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);background:var(--bg-side);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);font-weight:var(--fw-semibold);flex-wrap:wrap;margin:0;display:flex}.pf-group-head .pf-quiet{font-weight:var(--fw-regular)}.pf-group-toggle{align-items:center;gap:var(--sp-1);min-height:44px;padding:0 var(--sp-2);color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-regular);cursor:pointer;background:0 0;border:0;margin-left:auto;display:inline-flex}.pf-group-toggle:hover{color:var(--text)}.pf-group-toggle svg{transition:transform var(--dur-fast) var(--ease-std)}.pf-group-toggle[aria-expanded=true] svg{transform:rotate(90deg)}.pf-tree li[data-depth=\"1\"]{padding-left:var(--sp-4)}.pf-tree li[data-depth=\"2\"]{padding-left:calc(var(--sp-4) * 2)}.pf-tree li[data-covered]{opacity:.65}.pf-gone{align-items:center;gap:var(--sp-2);color:var(--text2);font-size:var(--fs-sm);flex-wrap:wrap;display:inline-flex}.pf-gone s{-webkit-text-decoration:line-through dashed var(--line-ctrl);text-decoration:line-through dashed var(--line-ctrl)}.pf-quiet{color:var(--text2);font-size:var(--fs-xs)}.pf-err{color:var(--danger-text);font-size:var(--fs-sm);margin:0}.pf-search{align-items:center;gap:var(--sp-2);color:var(--text2);font-size:var(--fs-sm);display:flex}.pf-search .trpg-input{flex:12em}.pf-diff{color:var(--text2);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.pf-foot .trpg-btn--quiet[data-testid=trait-reset]{color:var(--text2)}.pf-formula{width:12em;max-width:14em}.pf-entry .trpg-select-trigger{min-width:8em}.pf-bypass{gap:var(--sp-2);padding:var(--sp-3);border-top:var(--border) solid var(--line);background:var(--bg-side);display:grid}.pf-bypass h5{align-items:baseline;gap:var(--sp-2);font-size:var(--fs-sm);font-weight:var(--fw-semibold);margin:0;display:flex}.pf-bypass h5 small{color:var(--text2);font-weight:var(--fw-regular);font-size:var(--fs-xs)}.pf-fold>summary{align-items:center;gap:var(--sp-2);cursor:pointer;min-height:40px;color:var(--text2);font-size:var(--fs-sm);font-weight:var(--fw-semibold);list-style:none;display:flex}.pf-fold>summary::-webkit-details-marker{display:none}.pf-fold>summary svg{transition:transform var(--dur-fast) var(--ease-std)}.pf-fold[open]>summary svg{transform:rotate(90deg)}.ps-adj{gap:var(--sp-3)}.ps-adj-row{gap:var(--sp-1);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-left:3px solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);display:grid}.ps-adj-row[data-kind=hp]{border-left-color:var(--danger-text)}.ps-adj-row[data-kind=temp],.ps-adj-row[data-kind=tempmax]{border-left-color:var(--accent)}.ps-adj-head{align-items:baseline;gap:var(--sp-2);font-size:var(--fs-sm);display:flex}.ps-adj-head small{color:var(--text2);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.ps-adj-ctrl{gap:var(--sp-2);grid-template-columns:auto minmax(0,1fr) auto;align-items:center;display:grid}.ps-adj-ops{gap:2px;display:inline-flex}.ps-adj-op{min-width:36px}.ps-adj-op[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.ps-adj-input{font-variant-numeric:tabular-nums}.ps-adj-preview{min-height:1.5em;color:var(--text2);font-size:var(--fs-sm);font-variant-numeric:tabular-nums;margin:0;line-height:1.5}.ps-adj-preview[data-bad]{color:var(--danger-text)}.pf-hintfold{margin-left:var(--sp-1);display:inline-block}.pf-hintfold>summary{cursor:pointer;color:var(--text2);align-items:center;list-style:none;display:inline-flex}.pf-hintfold>summary::-webkit-details-marker{display:none}.pf-hintfold[open]{margin-left:0;display:block}.pf-row[data-kind=records]{grid-template-columns:minmax(0,1fr)}.pf-records{gap:var(--sp-2);display:grid}.pf-record{gap:var(--sp-2) var(--sp-3);padding:var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);grid-template-columns:repeat(2,minmax(0,1fr));padding-right:40px;display:grid;position:relative}.pf-record-field{min-width:0;font-size:var(--fs-sm);gap:2px;display:grid}.pf-record-field>label{color:var(--text2);font-size:var(--fs-xs)}.pf-record>.pf-x{top:var(--sp-2);right:var(--sp-2);position:absolute}.pf-total-row{border-top:var(--border) solid var(--line);font-weight:var(--fw-semibold)}.pf-records>.pf-add{justify-self:start;margin:0}.pf-total-row small{margin-left:var(--sp-2);font-weight:var(--fw-normal,400);color:var(--text2)}.aw-head{justify-content:space-between;align-items:center;gap:var(--sp-2);padding-top:var(--sp-2);display:flex}.aw-list{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--line);gap:1px;margin:0;padding:0;list-style:none;display:grid;overflow:hidden}.aw-row{justify-content:space-between;align-items:center;gap:var(--sp-2);padding:0 var(--sp-3);background:var(--surface);min-width:0;display:flex}.aw-row[data-disabled]{color:var(--text2)}.aw-name{overflow-wrap:anywhere}.aw-meta{color:var(--text2);font-size:var(--fs-xs);text-align:end}.pf-chip-live{font-size:var(--fs-xs);opacity:.85;margin-inline-start:var(--sp-1)}.cd-part{gap:var(--sp-1);display:grid}.cd-part+.cd-part{padding-top:var(--sp-4);border-top:var(--border) solid var(--line)}.cd-title{font-size:var(--fs-md);font-weight:var(--fw-semibold);color:var(--text);margin:0}.pf-chip[data-state=unfit],.pf-chip[data-state=lower]{opacity:.72}.pf-adjust{max-width:160px;display:block;position:relative}.pf-adjust-in{font-variant-numeric:tabular-nums;padding-right:34px}.pf-adjust-in:focus-visible,.pf-adjust-in:focus{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:0}.pf-adjust-in::placeholder{color:var(--text3)}.pf-adjust-step{border-radius:var(--r-xs);background:var(--bg-side);width:22px;display:grid;position:absolute;top:50%;right:6px;overflow:hidden;transform:translateY(-50%)}.pf-adjust-step button{width:22px;height:14px;color:var(--text);cursor:pointer;background:0 0;border:0;place-items:center;padding:0;display:grid}.pf-adjust-step button:hover:not(:disabled){background:var(--line)}.pf-adjust-step button:disabled{color:var(--disabled-text);cursor:default}.pf-sections{display:grid}.pf-sec{gap:var(--sp-2);padding-block:var(--sp-3);display:grid}.pf-sec+.pf-sec{border-top:var(--border) solid var(--line)}.pf-sections>.pf-sec:first-child{padding-top:0}.pf-sec-title{min-height:24px;font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text);justify-content:space-between;align-items:center;margin:0;display:flex}.pf-sec-revert{width:24px;height:24px;color:var(--primary)}.fh{align-items:center;gap:var(--sp-1);margin-left:auto;margin-right:var(--sp-1);display:inline-flex}.fh-revert{color:var(--primary)}.pf-sec .pf--embedded .pf-body{padding:0}.pf-sec .pf-sections>.pf-sec{padding-block:0}.pf-table{display:grid}.pf-table-row{grid-template-columns:5em repeat(var(--pf-cols,4), minmax(0, 1fr));gap:var(--sp-2);padding-block:var(--sp-1);border-bottom:var(--border) solid var(--line);align-items:center;display:grid}.pf-table-head{z-index:1;background:var(--surface);color:var(--text2);font-size:var(--fs-xs);position:sticky;top:0}.pf-table-name{font-size:var(--fs-sm)}.pf-table-cell .pf-row{min-height:0;display:block}.pf-table-cell .pf-label{display:none}.pf-table-cell .pf-fields{gap:0}.pf-table-cell .trpg-select-trigger{width:100%}.sk-sum{align-items:baseline;gap:var(--sp-1) var(--sp-2);padding-bottom:var(--sp-3);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);color:var(--text2);flex-wrap:wrap;margin:0;display:flex}.sk-sum b{margin-left:var(--sp-1);color:var(--text);font-size:var(--fs-md);font-variant-numeric:tabular-nums}.sk-sum-plus{color:var(--text3)}", C$e = ".ps-tables{gap:var(--sp-4);display:grid}.ps-grp{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);overflow:hidden}.ps-grp-head{align-items:center;gap:var(--sp-2);min-height:38px;padding:0 var(--sp-2) 0 var(--sp-3);background:var(--bg-side);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);display:flex}.ps-grp-head>b{font-weight:var(--fw-semibold);white-space:nowrap}.ps-grp-head>small{color:var(--text3);font-size:var(--fs-xs)}.ps-grp-cols{color:var(--text2);font-size:var(--fs-xs);align-items:center;margin-left:auto;display:flex}.ps-grp-cols>span{text-align:center;flex:none}.ps-grp-menu-col{flex:none;justify-content:center;width:36px;display:flex}.ps-rows{margin:0;padding:0;list-style:none}.ps-row{border-bottom:var(--border) solid var(--line)}.ps-row:last-child{border-bottom:0}.ps-row-main{align-items:center;gap:var(--sp-2);min-height:48px;padding:var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);display:flex}.ps-row[data-open] .ps-row-main{background:var(--bg-sunk)}.ps-row-name{flex-direction:column;flex:auto;gap:1px;min-width:120px;display:flex}.ps-row-title{color:var(--text);font:inherit;font-weight:var(--fw-semibold);font-size:var(--fs-md);text-align:left;cursor:pointer;text-overflow:ellipsis;-webkit-line-clamp:2;background:0 0;border:0;-webkit-box-orient:vertical;padding:0;display:-webkit-box;overflow:hidden}.ps-row-title:hover{text-decoration:underline;-webkit-text-decoration-color:var(--accent);text-decoration-color:var(--accent);text-underline-offset:3px}.ps-row-name>small{color:var(--text2);font-size:var(--fs-xs);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.ps-cell{font-size:var(--fs-sm);font-variant-numeric:tabular-nums;text-align:center;flex-wrap:wrap;flex:none;justify-content:center;align-items:center;gap:2px;display:flex}.ps-row-detail{padding:var(--sp-3) var(--sp-4) var(--sp-4);background:var(--bg-sunk);border-top:var(--border) solid var(--line)}.ps-pips{align-items:center;gap:4px;display:inline-flex}.ps .ps-spells .ps-slot-pips{gap:4px}.ps .ps-spells .ps-slot-dot,.ps .ps-spells .ps-slot-dot:before{width:14px;height:14px;min-height:0}.ps-toolbar{align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);flex-wrap:wrap;display:flex}.ps-toolbar .ps-actions-search{flex:200px;max-width:360px}.ps-toolbar .tp-gap{flex:1}.ps-mark{border:var(--border) solid var(--line-ctrl);background:var(--surface);width:22px;height:22px;color:var(--text3);font-size:var(--fs-xs);cursor:pointer;border-radius:50%;flex:none;place-items:center;padding:0;display:inline-grid}.ps-mark[data-on]{border-color:var(--primary);background:var(--primary);color:var(--on-primary)}.ps-mark:disabled{cursor:default;opacity:.7}.ps-toolbar--end{margin-top:var(--sp-4);justify-content:flex-end}.ps-grp-info{padding:var(--sp-2) var(--sp-3);color:var(--text2);font-size:var(--fs-xs);border-bottom:var(--border) solid var(--line);margin:0}.ps-row-title--static{cursor:default}.ps-row-title--static:hover{text-decoration:none}.ps-conds{gap:var(--sp-2);padding:var(--sp-3);flex-wrap:wrap;display:flex}.ps-cond{align-items:center;gap:var(--sp-2);min-height:32px;padding:0 var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-pill);background:var(--surface);color:var(--text);font-size:var(--fs-sm);cursor:pointer;display:inline-flex}.ps-cond[aria-pressed=true],.ps-cond--level[data-on]{background:var(--text);border-color:var(--text);color:var(--surface)}.ps-cond--level{cursor:default;padding-right:4px}.ps-cond--level .trpg-stepper{background:var(--surface)}.ps-cond--level .trpg-stepper__btn{min-width:26px;min-height:26px}.ps-cond--level .trpg-stepper__val{min-width:2em;color:var(--text)}.ps-casting,.ps-classes{gap:var(--sp-3);margin-bottom:var(--sp-4);flex-wrap:wrap;display:flex}.ps-casting-card,.ps-class-card{align-items:center;gap:var(--sp-2) var(--sp-5);padding:var(--sp-3) var(--sp-4);flex-wrap:wrap;display:flex}.ps-casting-card>span,.ps-class-card>span{font-size:var(--fs-lg);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;flex-direction:column;display:flex}.ps-casting-card small,.ps-class-card small{color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-regular)}.ps-casting-title{font-size:var(--fs-md)}.ps-box-sm{padding:1px var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);white-space:nowrap;font-size:var(--fs-sm);display:inline-block}.ps-text-card{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);overflow:hidden}.ps-text-card[data-editing]{border-color:var(--accent)}.ps-text-pen{margin-left:auto}.ps-text-body{padding:var(--sp-3) var(--sp-4);line-height:var(--lh-body);font-size:var(--fs-md)}.ps-text-body p{margin:0 0 var(--sp-2)}.ps-text-body p:last-child{margin-bottom:0}.ps-text-edit{gap:var(--sp-2);padding:var(--sp-3);display:grid}.ps-text-edit textarea{resize:vertical;width:100%;min-height:120px;line-height:var(--lh-body)}.ps-text-actions{justify-content:flex-end;gap:var(--sp-2);display:flex}.ps-bio{gap:var(--sp-4);grid-template-columns:minmax(0,1fr) minmax(200px,280px);align-items:start;display:grid}.ps-bio-main{gap:var(--sp-3);display:grid}.ps-bio-empty{color:var(--text2);font-size:var(--fs-sm);align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin:0;display:flex}.ps-add-chip{min-height:28px;padding:0 var(--sp-3);border:var(--border) dashed var(--line-ctrl);border-radius:var(--r-pill);color:var(--text2);cursor:pointer;background:0 0}.ps-add-chip:hover:not(:disabled){color:var(--text);border-color:var(--accent)}.ps-bio-trait-grid{display:grid}.ps-bio-trait{border:0;border-bottom:var(--border) solid var(--line);border-radius:0}.ps-bio-trait:last-child{border-bottom:0}.ps-bio-trait .ps-grp-head{min-height:30px;color:var(--text2);background:0 0;border-bottom:0}.ps-bio-trait .ps-grp-head b{font-weight:var(--fw-regular);font-size:var(--fs-xs)}.ps-bio-trait .ps-text-body{padding-top:0}.ps-notes{gap:var(--sp-4);grid-template-columns:minmax(220px,300px) minmax(0,1fr);align-items:start;display:grid}.ps-notes-empty{padding:var(--sp-3);margin:0}.ps-note-n{border:var(--border) solid var(--line);border-radius:var(--r-sm);width:24px;height:24px;color:var(--text2);font-size:var(--fs-xs);flex:none;place-items:center;display:grid}.ps-note-pick{text-align:left;cursor:pointer;color:var(--text);background:0 0;border:0;padding:0}.ps-notes-page{gap:var(--sp-3);display:grid}.ps-notes-nav{justify-content:flex-end;gap:var(--sp-2);display:flex}.ps-initial{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);width:28px;height:28px;color:var(--text2);font-size:var(--fs-sm);flex:none;place-items:center;display:grid}.ps-narrow-only{color:var(--text2);font-size:var(--fs-xs);display:none}.ps-pips small{white-space:nowrap;color:var(--text2);font-size:var(--fs-xs)}@container pstab (width<=640px){[data-wide]{display:none}.ps-narrow-only{display:block}.ps-bio,.ps-notes{grid-template-columns:minmax(0,1fr)}}@container pstab (width<=420px){.ps-initial{display:none}.ps-row-main{gap:4px}.ps-row-name{min-width:72px}.ps-grp-cols>span:not(.ps-grp-menu-col){display:none}.ps-row-main{padding-left:var(--sp-2)}}.ps-indent{color:var(--text3);text-align:right;flex:none;padding-right:4px;display:inline-block}.ps-enc{align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-4);padding:var(--sp-3) var(--sp-4);font-size:var(--fs-sm);display:flex}.ps-cell .trpg-stepper__btn{min-width:26px;min-height:28px;padding:0}.ps-cell .trpg-stepper__val{min-width:2.4em;padding:0 var(--sp-1);font-size:var(--fs-sm)}.ps-bio-traits-add{padding:var(--sp-2) var(--sp-3) var(--sp-3)}", w$e = ".dt{gap:var(--sp-3);display:grid;container:dt/inline-size}.dt-grp{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);overflow:hidden}.dt-head{align-items:center;gap:var(--sp-2);min-height:36px;padding:0 var(--sp-2) 0 var(--sp-1);background:var(--bg-side);border-bottom:var(--border) solid var(--line);box-shadow:inset 0 2px 0 var(--primary-tint-line,var(--line));font-size:var(--fs-sm);display:flex}.dt-grp[data-collapsed] .dt-head{border-bottom:0}.dt-fold{align-items:center;gap:var(--sp-2);min-height:32px;padding:0 var(--sp-2);color:var(--text);font:inherit;cursor:pointer;border-radius:var(--r-xs);background:0 0;border:0;display:inline-flex}.dt-fold:hover{background:var(--bg-hover)}.dt-fold svg{color:var(--text3);transition:transform var(--dur-fast) var(--ease-std);transform:rotate(90deg)}.dt-grp[data-collapsed] .dt-fold svg{transform:none}.dt-fold b{font-weight:var(--fw-semibold);white-space:nowrap}.dt-fold small{color:var(--text3);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.dt-cols{color:var(--text2);font-size:var(--fs-xs);align-items:center;margin-left:auto;display:flex}.dt-cols>span{text-align:center;flex:none}.dt-acts-col{justify-content:flex-end;display:flex}.dt-add{border:var(--border) solid transparent;border-radius:var(--r-xs);width:28px;height:28px;color:var(--text2);cursor:pointer;background:0 0;place-items:center;display:inline-grid}.dt-add:hover:not(:disabled){border-color:var(--line-ctrl);color:var(--primary-text);background:var(--surface)}.dt-rows{margin:0;padding:0;list-style:none}.dt-row+.dt-row{border-top:var(--border) solid var(--line)}.dt-row[data-depth]{background:var(--bg-sunk)}.dt-main{align-items:center;gap:var(--sp-2);min-height:44px;padding:2px var(--sp-1) 2px var(--sp-3);display:flex}.dt-main:hover{background:var(--bg-hover)}.dt-row[data-open]>.dt-main{background:var(--bg-sunk)}.dt-indent{color:var(--text3);flex:none;justify-content:flex-end;display:inline-flex}.dt-initial,.dt-box{border:var(--border) solid var(--line);border-radius:var(--r-xs);background:var(--bg-sunk);width:26px;height:26px;color:var(--text2);font-size:var(--fs-xs);flex:none;place-items:center;display:grid}.dt-box{cursor:pointer;padding:0}.dt-box svg{transition:transform var(--dur-fast) var(--ease-std)}.dt-box[aria-expanded=true] svg{transform:rotate(90deg)}.dt-name{flex-direction:column;flex:auto;gap:1px;min-width:0;display:flex}.dt-title{color:var(--text);font:inherit;font-size:var(--fs-md);font-weight:var(--fw-medium);text-align:left;cursor:pointer;text-overflow:ellipsis;white-space:nowrap;background:0 0;border:0;padding:0;overflow:hidden}.dt-title:hover{color:var(--primary-text)}.dt-qty{margin-left:var(--sp-1);color:var(--text2);font-weight:var(--fw-regular);font-size:var(--fs-xs)}.dt-name>small{color:var(--text2);font-size:var(--fs-xs);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.dt-cell{font-size:var(--fs-sm);font-variant-numeric:tabular-nums;text-align:center;flex:none;justify-content:center;align-items:center;gap:2px;min-width:0;display:flex}.dt-acts{flex:none;align-items:center;gap:0;display:flex}.dt-act,.dt-act-gap{flex:none;width:1.9rem;height:28px}.dt-act{border-radius:var(--r-xs);color:var(--text3);cursor:pointer;background:0 0;border:0;place-items:center;padding:0;display:inline-grid}.dt-act:hover:not(:disabled){color:var(--text);background:var(--surface)}.dt-act[data-on]{color:var(--primary)}.dt-act--danger:hover:not(:disabled){color:var(--danger-text)}.dt-act:disabled{cursor:default;opacity:.55}.dt-detail{padding:var(--sp-3) var(--sp-4) var(--sp-4) calc(var(--sp-3) + 34px);background:var(--bg-sunk);border-top:var(--border) solid var(--line);font-size:var(--fs-sm);line-height:var(--lh-body)}.dt-desc{white-space:pre-line;margin:0}.dt-activities{margin:var(--sp-3) 0 0;gap:var(--sp-1);padding:0;list-style:none;display:grid}.dt-activities li{gap:var(--sp-1) var(--sp-3);padding:var(--sp-1) var(--sp-2);border-left:2px solid var(--primary-tint-line,var(--line));flex-wrap:wrap;align-items:baseline;display:flex}.dt-activities span{color:var(--text2);font-size:var(--fs-xs)}.ps-dim{color:var(--text3)}.ps-mod{font-weight:var(--fw-semibold)}.ps-stack{flex-direction:column;line-height:1.1;display:flex}.ps-stack small{color:var(--accent-text);font-size:10px}.ps-formula{text-overflow:ellipsis;white-space:nowrap;max-width:100%;display:inline-block;overflow:hidden}.ps-uses{align-items:baseline;gap:2px;display:inline-flex}.ps-uses small{color:var(--text2);font-size:var(--fs-xs)}.ps-recharge{padding:0 var(--sp-1);border-radius:var(--r-xs);color:var(--text2);font-size:var(--fs-xs)}.ps-recharge[data-cooldown]{color:var(--warn-text);background:var(--warn-bg)}.ps-cap{width:100%;padding:0 var(--sp-1);flex-direction:column;align-items:stretch;gap:2px;display:inline-flex}.ps-cap small{color:var(--text2);font-size:10px}.ps-cap-bar,.ps-enc-bar{border-radius:var(--r-pill);background:var(--bg-sunk);border:var(--border) solid var(--line);height:5px;display:block;overflow:hidden}.ps-cap-bar i,.ps-enc-bar i{background:var(--primary);height:100%;display:block}.ps-comps{gap:2px;display:inline-flex}.ps-comp{border:var(--border) solid var(--line);border-radius:var(--r-xs);min-width:16px;color:var(--text2);padding:0 2px;font-size:10px}.ps-comp[data-special]{border-color:var(--accent);color:var(--accent-text)}.ps-school{font-size:var(--fs-xs);color:var(--text2)}.ps-num{align-items:center;gap:0;display:inline-flex}.ps-num-in{border:var(--border) solid transparent;border-radius:var(--r-xs);width:3.2em;min-height:26px;color:var(--text);font:inherit;font-size:var(--fs-sm);font-variant-numeric:tabular-nums;text-align:center;background:0 0;padding:0 2px}.ps-num-in:hover:not(:disabled){border-color:var(--line-ctrl);background:var(--surface)}.ps-num-in:focus{border-color:var(--focus,var(--primary));background:var(--surface);outline:none}.ps-num[data-step] .ps-num-in{width:2.6em}.ps-num-btn{border-radius:var(--r-xs);width:20px;height:22px;color:var(--text3);cursor:pointer;opacity:0;transition:opacity var(--dur-fast) var(--ease-std);background:0 0;border:0;place-items:center;padding:0;display:inline-grid}.dt-main:hover .ps-num-btn,.ps-num:focus-within .ps-num-btn{opacity:1}.ps-num-btn:hover:not(:disabled){color:var(--text);background:var(--surface)}.ps-num-btn:disabled{cursor:default;opacity:0!important}@media (hover:none){.ps-num-btn{opacity:1}}.dt-bar{align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);flex-wrap:wrap;display:flex}.dt-search{flex:200px;align-items:center;max-width:340px;display:inline-flex;position:relative}.dt-search>svg{color:var(--text3);pointer-events:none;position:absolute;left:10px}.dt-search>.trpg-input{width:100%;padding-left:30px;padding-right:28px}.dt-search>.trpg-icon-btn{position:absolute;right:2px}.dt-bar-gap{flex:1}.dt-foot{align-items:center;gap:var(--sp-2) var(--sp-4);margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-side);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.dt-conc{color:var(--primary-text);border-color:var(--primary-tint-line,var(--line-ctrl))}.ps-coins{gap:var(--sp-1) var(--sp-3);flex-wrap:wrap;display:inline-flex}.ps-coin{align-items:center;gap:2px;display:inline-flex}.ps-coin small{color:var(--text2);font-size:var(--fs-xs)}.ps-coin .ps-num-in{border-color:var(--line);background:var(--surface);width:4.2em}.ps-attune-count{align-items:center;gap:var(--sp-1);color:var(--text2);display:inline-flex}.ps-attune-count[data-over]{color:var(--danger-text)}.ps-enc{align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-sm);display:flex}.ps-enc>svg{color:var(--text2);flex:none}.ps-enc-bar{flex:auto;height:7px}.ps-enc[data-level=over] .ps-enc-bar i{background:var(--danger-text)}.ps-enc b{font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;white-space:nowrap}.ps-link-btn{margin-left:var(--sp-2);color:var(--primary-text);font:inherit;font-size:var(--fs-xs);font-weight:var(--fw-regular);cursor:pointer;text-underline-offset:3px;background:0 0;border:0;padding:0;text-decoration:underline}.ps-tag{margin-left:var(--sp-2);padding:0 var(--sp-1);border:var(--border) solid var(--line);border-radius:var(--r-xs);color:var(--text2);font-size:10px;font-style:normal;font-weight:var(--fw-regular)}@container dt (width<=520px){.dt-initial{display:none}.dt-main{padding-left:var(--sp-2)}.dt-detail{padding-left:var(--sp-3)}}.dt-filters{align-items:center;gap:var(--sp-1) var(--sp-2);flex-wrap:wrap;flex-basis:100%;display:flex}.dt-filter{min-height:26px;padding:0 var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-pill);background:var(--surface);color:var(--text2);font-size:var(--fs-xs);cursor:pointer;align-items:center;gap:2px;display:inline-flex}.dt-filter:hover{border-color:var(--line-ctrl);color:var(--text)}.dt-filter[data-state=on]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.dt-filter[data-state=off]{border-color:var(--danger-line,var(--line-ctrl));color:var(--danger-text);text-decoration:line-through}.ps-pins-strip{gap:var(--sp-2);flex-wrap:wrap;display:flex}.ps-pin-card{align-items:center;gap:var(--sp-2);min-height:36px;padding:0 var(--sp-1) 0 var(--sp-3);border:var(--border) solid var(--line);border-left:3px solid var(--accent);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-sm);display:inline-flex}.ps-pin-icon{color:var(--accent)}.ps-pin-name{font-weight:var(--fw-medium);white-space:nowrap}@container dt (width<=600px){.dt-opt-1{display:none}}@container dt (width<=440px){.dt-opt-2{display:none}}.dt-filter-count{border-radius:var(--r-pill);background:var(--primary);min-width:18px;height:18px;color:var(--on-primary);place-items:center;margin-left:2px;padding:0 4px;font-size:11px;display:inline-grid}", T$e = ".ask{flex-direction:column;height:100%;min-height:0;display:flex}.ask>*{flex:none}.ask>.ask-body{flex:1 1 0}.ask-head{align-items:center;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);border-bottom:var(--border) solid var(--line);background:var(--surface);display:flex}.ask-what{font-family:var(--font-serif);font-size:var(--fs-lg);font-weight:var(--fw-semibold)}.ask-count{color:var(--text2);font-size:var(--fs-xs);margin-left:auto}.ask-done{gap:var(--sp-1) var(--sp-2);padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);background:var(--bg-side);flex-wrap:wrap;max-height:96px;margin:0;list-style:none;display:flex;overflow-y:auto}.ask-done button{align-items:baseline;gap:var(--sp-1);max-width:100%;padding:2px var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-pill);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-xs);cursor:pointer;display:inline-flex}.ask-done button:hover:not(:disabled){border-color:var(--accent)}.ask-done span{color:var(--text2);white-space:nowrap}.ask-done b{font-weight:var(--fw-semibold);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.ask-body{min-height:0;padding:var(--sp-4) var(--sp-5);gap:var(--sp-3);flex-direction:column;display:flex;overflow-y:auto}.ask-title{font-size:var(--fs-xl);font-weight:var(--fw-semibold);margin:0}.ask-note,.ask-slow{color:var(--text2);font-size:var(--fs-sm);margin:0}.ask-slow:before{content:\"\";width:10px;height:10px;margin-right:var(--sp-2);border:2px solid var(--line-ctrl);border-top-color:var(--accent);vertical-align:-1px;border-radius:50%;animation:.8s linear infinite ask-spin;display:inline-block}@keyframes ask-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.ask-slow:before{animation:none}}.ask-foot{align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);border-top:var(--border) solid var(--line-ctrl);background:var(--bg-side);display:flex}.ask[aria-busy] .ask-form{opacity:.6;transition:opacity .15s}.ask-form{gap:var(--sp-3);flex-direction:column;display:flex}.ask-yesno{gap:var(--sp-2);flex-wrap:wrap;display:flex}.ask-yesno .trpg-btn{min-width:120px;min-height:40px}.ask-list{flex-direction:column;gap:2px;display:flex}.ask-row{align-items:baseline;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border:var(--border) solid transparent;border-radius:var(--r-sm);cursor:pointer;display:flex}.ask-row:hover{background:var(--bg-hover)}.ask-row[data-on]{border-color:var(--line-ctrl);background:var(--surface)}.ask-row[data-off]{color:var(--text3);cursor:default}.ask-row input{accent-color:var(--primary)}.ask-level b{font-variant-numeric:tabular-nums;flex:none;min-width:3.5em}.ask-level .ask-note{flex:1}.ask-num{width:8em}.ask-fixed{color:var(--text2);font-size:var(--fs-sm);margin:0}.ask-group{gap:var(--sp-2);flex-direction:column;display:flex}.ask-group-head{align-items:baseline;gap:var(--sp-3);display:flex}.ask-group-head b{font-size:var(--fs-sm)}.ask-group-head small{color:var(--accent-text);font-size:var(--fs-xs)}.ask-group-head small[data-done]{color:var(--success-text)}.ask-chips{gap:var(--sp-1) var(--sp-3);grid-template-columns:repeat(auto-fill,minmax(140px,1fr));display:grid}.ask-chips[data-wide]{grid-template-columns:minmax(0,1fr)}.ask-own{gap:var(--sp-2);display:grid}.ask-equip .ask-group{padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface)}.ask-equip-choices{flex-direction:column;gap:2px;display:flex}.ask-equip-choice{align-items:baseline;gap:var(--sp-2);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);cursor:pointer;display:flex}.ask-equip-choice[data-on]{background:var(--bg-sunk)}.ask-letter{color:var(--text2);font-weight:var(--fw-regular);flex:none}.ask-equip-items{align-items:baseline;gap:var(--sp-1) 0;flex-wrap:wrap;display:flex}.ask-equip-item:not(:last-of-type):after{content:\"、\";color:var(--text3)}.ask-equip-pick{min-width:180px}.ask-gold{gap:var(--sp-2);flex-direction:column;display:flex}.ask-gold label{align-items:center;gap:var(--sp-2);display:flex}.ask-asi-grid{gap:2px;max-width:420px;display:grid}.ask-asi-row{align-items:center;gap:var(--sp-2);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);grid-template-columns:4em 3em auto 4em;display:grid}.ask-asi-row[data-up]{background:var(--bg-sunk)}.ask-asi-now,.ask-asi-to{font-variant-numeric:tabular-nums;color:var(--text2)}.ask-asi-row[data-up] .ask-asi-to{color:var(--text);font-weight:var(--fw-semibold)}.ask-asi-ctl{align-items:center;gap:var(--sp-1);display:inline-flex}.ask-asi-ctl i{text-align:center;font-variant-numeric:tabular-nums;min-width:2em;font-style:normal}.ask-note[data-done]{color:var(--success-text)}.ask-feat{gap:var(--sp-2);grid-template-rows:auto minmax(160px,280px) auto;display:grid}.ask-feat-list{border:var(--border) solid var(--line);border-radius:var(--r-sm)}.ask-removed{gap:var(--sp-2);padding-bottom:var(--sp-3);margin-bottom:var(--sp-3);border-bottom:var(--border) solid var(--line);display:grid}.ask-removed .ask-title{margin:0}.ask-added{gap:var(--sp-2) var(--sp-4);grid-template-columns:auto minmax(0,1fr);margin:0;display:grid}.ask-added dt{color:var(--text2);font-size:var(--fs-sm);white-space:nowrap}.ask-added dd{line-height:var(--lh-normal,1.6);margin:0}.ask-parts{gap:var(--sp-4);display:grid}.ask-part+.ask-part{border-top:var(--border) solid var(--line);padding-top:var(--sp-3)}.ask-part-title{align-items:baseline;gap:var(--sp-2);margin:0 0 var(--sp-2);font-size:var(--fs-md);display:flex}.ask-part-said{color:var(--text2);font-weight:400}.ask-find{margin-bottom:var(--sp-2);max-width:320px}.ask-gold>.trpg-btn{align-self:flex-start}", E$e = ".ps-ability{padding-top:calc(var(--sp-2) + 10px);position:relative}.ps-ability-cfg{color:inherit;font:inherit;cursor:default;background:0 0;border:0;flex-direction:column;align-items:center;gap:2px;padding:0;display:flex}.ps-ability-cfg b{font-size:var(--fs-2xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;line-height:1.15}.ps-ability-score{color:var(--text2);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}.ps-ability-gear{border-radius:var(--r-sm);width:32px;height:32px;color:var(--text3);cursor:pointer;background:0 0;border:1px solid #0000;justify-content:center;align-items:center;display:inline-flex;position:absolute;top:2px;right:2px}.ps-ability-gear:hover,.ps-ability-gear:active{color:var(--text)}.ps-ability-gear:focus-visible{outline:2px solid var(--focus);outline-offset:1px}.ps-ability-gear:before{content:\"\";position:absolute;inset:-6px}.ps-ability-gear:disabled{opacity:.45;cursor:default}.attr-history{align-items:center;gap:2px;display:inline-flex}.attr-history .trpg-icon-btn{width:32px;height:32px}.attr-panel{gap:var(--sp-3);flex-direction:column;height:100%;min-height:0;display:flex}.attr-tabs{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);align-self:flex-start;gap:2px;padding:2px;display:inline-flex}.attr-tabs button{min-height:34px;padding:0 var(--sp-3);border-radius:var(--r-xs);color:var(--text2);font:inherit;font-size:var(--fs-sm);cursor:pointer;background:0 0;border:0}.attr-tabs button[aria-selected=true]{background:var(--surface);color:var(--text);box-shadow:var(--shadow-1);font-weight:var(--fw-semibold)}.attr-foot,.ag-foot,.ad-foot{align-items:center;gap:var(--sp-2);padding-top:var(--sp-3);flex:none;display:flex}.attr-foot>span,.ag-gap{flex:1}.al{gap:var(--sp-2);flex-direction:column;flex:1;min-height:0;display:flex}.al-note{color:var(--text2);font-size:var(--fs-sm);line-height:var(--lh-body);margin:0}.al-scroll{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);flex:1;min-height:0;overflow:auto}.al-table{border-collapse:separate;border-spacing:0;width:100%;min-width:max-content;font-size:var(--fs-sm)}.al-table th,.al-table td{padding:var(--sp-2) var(--sp-2);border-bottom:var(--border) solid var(--line);text-align:left;vertical-align:top}.al-table thead th{z-index:3;background:var(--bg-side);color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-medium);white-space:nowrap;position:sticky;top:0}.al-table thead th.al-col{display:table-cell}.al-table tbody th,.al-table tbody td{background:var(--surface)}.al-ability{z-index:2;min-width:88px;font-weight:var(--fw-semibold);white-space:nowrap;position:sticky;left:0;background:var(--surface)!important}.al-table thead .al-ability{z-index:4;background:var(--bg-side)!important}.al-col{min-width:122px}.al-col>span{align-items:center;gap:2px;display:inline-flex}.al-final{z-index:2;min-width:62px;position:sticky;right:44px;background:var(--bg-sunk)!important;text-align:right!important}.al-table thead .al-final{z-index:4;background:var(--bg-side)!important}.al-final b{font-size:var(--fs-lg);font-variant-numeric:tabular-nums;display:block}.al-final small{color:var(--text2);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.al-act{z-index:2;width:44px;min-width:44px;position:sticky;right:0;background:var(--surface)!important;text-align:center!important}.al-table thead .al-act{z-index:4;background:var(--bg-side)!important}.al-cell{flex-direction:column;gap:3px;display:flex}.al-empty{color:var(--text3)}.al-chip{border:var(--border) solid var(--line);border-radius:var(--r-xs);background:var(--bg-sunk);min-height:24px;color:var(--text);align-items:center;gap:3px;padding:1px 2px 1px 5px;line-height:1.35;display:inline-flex}.al-chip-src{text-overflow:ellipsis;white-space:nowrap;max-width:8em;color:var(--text2);font-size:var(--fs-xs);overflow:hidden}.al-chip b{font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;white-space:nowrap}.al-chip-btn{border-radius:var(--r-xs);width:20px;height:20px;color:var(--text3);cursor:pointer;background:0 0;border:0;justify-content:center;align-items:center;display:inline-flex}.al-chip-btn:hover{background:var(--bg-hover);color:var(--text)}.al-chip-btn:focus-visible{outline:2px solid var(--focus);outline-offset:0}.al-chip--gone{color:var(--text3);border-style:dashed}.al-chip--gone .al-chip-src,.al-chip--gone b{text-decoration:line-through}.al-table .ps-drawer-note{padding:var(--sp-4)}.al-override{width:100%;min-width:58px;padding:2px var(--sp-1);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}.al-override--off{opacity:.45;text-decoration:line-through}.al-cell-pen{border:1px solid var(--line);border-radius:var(--r-xs);background:var(--surface);width:22px;height:22px;color:var(--text2);cursor:pointer;justify-content:center;align-self:flex-start;align-items:center;display:inline-flex}.al-cell-pen:hover{border-color:var(--line-ctrl);color:var(--text)}.al-cards{gap:var(--sp-3);flex-direction:column;min-height:0;display:flex;overflow:auto}.al-card{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);overflow:hidden}.al-card-head{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);background:var(--bg-side);display:flex}.al-card-head b{font-size:var(--fs-lg)}.al-card-head span{color:var(--text2);font-size:var(--fs-sm)}.al-card-head em{color:var(--text2);font-variant-numeric:tabular-nums;margin-left:auto;font-style:normal}.al-card-head .trpg-icon-btn{width:32px;height:32px}.al-card-row{gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-top:var(--border) solid var(--line);grid-template-columns:64px minmax(0,1fr);display:grid}.al-card-label{color:var(--text2);font-size:var(--fs-xs)}.al-card .al-cell{flex-flow:wrap}.al-card .al-chip{flex-wrap:wrap}.ability-dialog{gap:var(--sp-3);flex-direction:column;height:100%;min-height:0;padding-right:2px;display:flex;overflow:auto}.ad-summary{align-items:baseline;gap:var(--sp-2);padding:var(--sp-3);border:var(--border) solid var(--line);border-left:3px solid var(--accent);border-radius:var(--r-sm);background:var(--bg-sunk);color:var(--text2);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.ad-summary b{color:var(--text);font-size:var(--fs-xl);font-variant-numeric:tabular-nums}.ad-op{color:var(--text3)}.ad-gap{flex:1}.ad-quiet{color:var(--text2);font-size:var(--fs-xs)}.ad-hint{color:var(--text2);font-size:var(--fs-xs);line-height:var(--lh-body);margin:0}.ad-card{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);padding:var(--sp-3);gap:var(--sp-2);display:grid}.ad-card h4{justify-content:space-between;align-items:baseline;gap:var(--sp-2);font-size:var(--fs-sm);font-weight:var(--fw-semibold);margin:0;display:flex}.ad-card h4 small{color:var(--text2);font-weight:var(--fw-regular);font-size:var(--fs-xs)}.ad-card-h4-actions{align-items:center;gap:var(--sp-2);margin-left:auto;display:inline-flex}.ad-inline{align-items:center;gap:var(--sp-2);flex-wrap:wrap;display:flex}.ad-num{font-variant-numeric:tabular-nums;width:88px}.ad-fixed-row{gap:var(--sp-2);padding:var(--sp-1) 0;border-top:1px solid var(--line);grid-template-columns:42px minmax(0,1fr);align-items:start;display:grid}.ad-fixed-row:first-of-type{border-top:0}.ad-fixed-name{color:var(--text2);font-size:var(--fs-xs);line-height:24px}.ad-fixed-list{flex-wrap:wrap;gap:4px;display:flex}.ad-empty{color:var(--text3);line-height:24px}.ad-chip{border:var(--border) solid var(--line);border-radius:var(--r-xs);background:var(--bg-sunk);align-items:center;gap:3px;min-height:24px;padding:1px 2px 1px 5px;display:inline-flex}.ad-chip-src{text-overflow:ellipsis;white-space:nowrap;max-width:10em;color:var(--text2);font-size:var(--fs-xs);overflow:hidden}.ad-chip b{font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums}.ad-chip-btn{border-radius:var(--r-xs);width:20px;height:20px;color:var(--text3);cursor:pointer;background:0 0;border:0;justify-content:center;align-items:center;display:inline-flex}.ad-chip-btn:hover{background:var(--bg-hover);color:var(--text)}.ad-chip--gone{color:var(--text3);border-style:dashed}.ad-chip--gone .ad-chip-src,.ad-chip--gone b{text-decoration:line-through}.ad-manual-row{align-items:center;gap:var(--sp-2);flex-wrap:wrap;min-height:32px;display:flex}.ad-manual-row .trpg-input{flex:120px}.ad-manual-row .ad-num{flex:0 0 88px}.ad-add{justify-self:start}.ad-foot{z-index:2;border-top:var(--border) solid var(--line);padding:var(--sp-2) 0 var(--sp-1);background:var(--surface);margin-top:auto;position:sticky;bottom:0}.manual-dialog{gap:var(--sp-3);flex-direction:column;height:100%;min-height:0;display:flex;overflow:auto}.md-head{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.md-head b{font-size:var(--fs-lg)}.md-head span{color:var(--text2)}.md-gap{flex:1}.md-list{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);flex-direction:column;display:flex}.md-row{align-items:center;gap:var(--sp-2);min-height:44px;padding:var(--sp-1) var(--sp-3);border-top:1px solid var(--line);display:flex}.md-row:first-child{border-top:0}.md-row--off{color:var(--text3);background:var(--bg-sunk)}.md-name{text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;overflow:hidden}.md-value{font-variant-numeric:tabular-nums}.md-num{width:90px}.md-add{align-items:center;gap:var(--sp-2);flex-wrap:wrap;display:flex}.md-add .trpg-input{flex:120px}.md-add .md-num{flex:0 0 90px}.md-add-btn{justify-self:start}.md-foot{align-items:center;gap:var(--sp-2);padding-top:var(--sp-3);border-top:var(--border) solid var(--line);margin-top:auto;display:flex}.ag{gap:var(--sp-3);flex-direction:column;flex:1;min-height:0;padding-right:2px;display:flex;overflow:auto}.ag-methods{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);flex-wrap:wrap;flex:none;align-self:flex-start;gap:2px;padding:2px;display:flex}.ag-method{min-height:34px;padding:0 var(--sp-3);border-radius:var(--r-xs);color:var(--text2);font:inherit;font-size:var(--fs-sm);cursor:pointer;background:0 0;border:0}.ag-method[aria-selected=true]{background:var(--surface);color:var(--text);box-shadow:var(--shadow-1);font-weight:var(--fw-semibold)}.ag-help{color:var(--text2);font-size:var(--fs-sm);flex:none;margin:0}.ag-table{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);flex:none;overflow:hidden}.ag-row{gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-top:1px solid var(--line);font-size:var(--fs-sm);grid-template-columns:72px 78px 78px minmax(130px,1fr) 100px;align-items:center;display:grid}.ag-row:first-child{border-top:0}.ag-head{background:var(--bg-side);color:var(--text2);font-size:var(--fs-xs)}.ag-input{align-items:center;gap:var(--sp-2);flex-wrap:wrap;display:flex}.ag-num{font-variant-numeric:tabular-nums;width:96px}.ag-stepper{align-items:center;gap:2px;display:inline-flex}.ag-stepper button{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-xs);background:var(--surface);width:32px;height:32px;color:var(--text);cursor:pointer;justify-content:center;align-items:center;display:inline-flex}.ag-stepper button:disabled{opacity:.4;cursor:default}.ag-stepper b{text-align:center;font-variant-numeric:tabular-nums;min-width:28px}.ag-final{font-variant-numeric:tabular-nums;font-weight:var(--fw-semibold)}.ag-final em{color:var(--danger-text);font-size:10px;font-style:normal;font-weight:var(--fw-regular);display:block}.ag-err{color:var(--danger-text);font-size:var(--fs-xs)}.ag-pool{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);font-size:var(--fs-sm);flex-wrap:wrap;flex:none;display:flex}.ag-warn{color:var(--danger-text)}.ag-array-val{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-xs);text-align:center;font-variant-numeric:tabular-nums;min-width:30px;padding:2px 6px}.ag-array-val.ag-used{color:var(--text3);border-color:var(--line);background:var(--bg-sunk);text-decoration:line-through}.ag-groups{align-items:flex-start}.ag-group{padding:2px var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-xs);background:var(--surface);font-variant-numeric:tabular-nums}.ag-group[data-used]{color:var(--text3);border-color:var(--line);background:var(--bg-sunk);text-decoration:line-through}.ag-preview{color:var(--text2);font-size:var(--fs-xs);line-height:var(--lh-body);flex:none}.ag-foot{z-index:2;background:var(--surface);padding:var(--sp-2) 0 var(--sp-1);border-top:var(--border) solid var(--line);margin-top:auto;position:sticky;bottom:0}@media (width<=640px){.ag-row{grid-template-columns:64px 1fr}.ag-head,.ag-row>span:nth-child(2),.ag-row>span:nth-child(3){display:none}.ag-input,.ag-final{grid-column:2}.al-card-head .trpg-icon-btn,.ps-ability-gear{width:44px;height:44px}}.pf-summary{gap:var(--sp-2) var(--sp-4);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-left:3px solid var(--accent);border-radius:var(--r-sm);background:var(--bg-sunk);flex-wrap:wrap;display:flex}.pf-summary span{align-items:baseline;gap:4px;display:inline-flex}.pf-summary small{color:var(--text2);font-size:var(--fs-xs)}.pf-summary b{font-variant-numeric:tabular-nums}.pf-summary-note{color:var(--text2);font-size:var(--fs-xs);margin:0}.ad-card-gear{border:1px solid var(--line);border-radius:var(--r-xs);background:var(--surface);width:24px;height:24px;color:var(--text2);cursor:pointer;justify-content:center;align-items:center;display:inline-flex}.ad-card-gear:hover{border-color:var(--line-ctrl);color:var(--text)}.ad-manual-row--off{opacity:.65}.ad-adv-values{gap:var(--sp-2) var(--sp-4);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.ad-adv-values span{color:var(--text2);align-items:baseline;gap:4px;display:inline-flex}.ad-adv-values b{color:var(--text);font-variant-numeric:tabular-nums}", D$e = ".trpg-root{z-index:100000;width:0;height:0;position:fixed;top:0;left:0}.trpg-ball{background:var(--primary);width:48px;height:48px;color:var(--on-primary);box-shadow:var(--shadow-2);cursor:grab;touch-action:none;transition:background var(--dur-fast) var(--ease-std);border:0;border-radius:50%;place-items:center;padding:0;display:grid;position:fixed}.trpg-ball:hover{background:var(--primary-hover)}.trpg-ball:active{background:var(--primary-pressed)}.trpg-window{background:var(--bg);border:var(--border) solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-3);color:var(--text);display:flex;position:fixed;overflow:hidden}.trpg-window[data-fullscreen=true]{border:0;border-radius:0;height:100dvh;inset:0}.trpg-shell{flex:1;min-width:0;min-height:0;display:flex}.trpg-window[data-layout=narrow] .trpg-shell{padding-top:env(safe-area-inset-top);background:var(--surface)}.trpg-side{z-index:5;width:var(--side-w);padding-bottom:var(--sp-2);background:var(--side);color:var(--side-ink);border-right:var(--border) solid var(--side-line);flex-direction:column;flex:none;display:flex;position:relative}.trpg-window[data-layout=mid] .trpg-side{width:56px}.trpg-side__brand{height:var(--head-h);align-items:center;gap:var(--sp-2);padding:0 var(--sp-4);font-weight:var(--fw-semibold);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;flex:none;display:flex}.trpg-window[data-layout=mid] .trpg-side__brand{justify-content:center;padding:0}.trpg-brandmark{border-radius:var(--r-sm);background:var(--primary-hover);width:28px;height:28px;color:var(--on-primary);flex:none;place-items:center;display:grid}.trpg-side__list{padding:var(--sp-2);gap:2px;margin:0;display:grid}.trpg-side__list li{position:relative}.trpg-side__bottom{margin-top:auto}.trpg-nav{width:100%;min-height:var(--hit-touch);align-items:center;gap:var(--sp-3);padding:0 var(--sp-3);border-radius:var(--r-sm);color:var(--side-ink2);text-align:left;transition:background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);background:0 0;border:0;display:flex}.trpg-window[data-layout=mid] .trpg-nav{justify-content:center;padding:0}.trpg-nav:hover{background:var(--side-hover);color:var(--side-ink)}.trpg-nav:active{background:var(--side-active)}.trpg-nav[aria-current=page]{background:var(--side-active);color:var(--side-ink);font-weight:var(--fw-semibold);box-shadow:inset 3px 0 0 var(--primary-hover)}.trpg-side :focus-visible,.trpg-tabs :focus-visible{box-shadow:0 0 0 2px var(--side), 0 0 0 4px var(--side-ink2)}.trpg-main{background:var(--bg);flex-direction:column;flex:1;min-width:0;min-height:0;display:flex}.trpg-head{height:var(--head-h);align-items:center;gap:var(--sp-3);padding:0 var(--sp-3) 0 var(--sp-5);background:var(--head-bg);color:var(--head-ink);border-bottom:var(--border) solid var(--head-line);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;flex:none;display:flex}.trpg-window[data-fullscreen=true] .trpg-head{cursor:default}.trpg-window[data-layout=narrow] .trpg-head{padding:0 var(--sp-2) 0 var(--sp-4)}.trpg-head__title{min-width:0;font-size:var(--fs-xl);font-weight:var(--fw-semibold);text-overflow:ellipsis;white-space:nowrap;flex:1;overflow:hidden}.trpg-head__chips{align-items:center;gap:var(--sp-2);min-width:0;display:flex}.trpg-chip{cursor:pointer;max-width:260px}.trpg-chip__camp{font-weight:var(--fw-semibold);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.trpg-chip__save{color:var(--head-ink2);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.trpg-head .trpg-pill,.trpg-head .trpg-chip{color:var(--head-ink);border-color:var(--head-line);background:0 0}.trpg-head .trpg-icon-btn{color:var(--head-ink)}.trpg-head .trpg-icon-btn:hover{background:var(--head-hover);color:var(--head-ink)}.trpg-body{flex:1;min-height:0;display:flex;position:relative}.trpg-content{min-width:0;padding:var(--sp-4) var(--sp-5);outline:none;flex:1;overflow:auto}.trpg-window[data-layout=narrow] .trpg-content{padding:var(--sp-3) var(--sp-4)}.trpg-content[data-flush=true],.trpg-window[data-layout=narrow] .trpg-content[data-flush=true]{padding:0}.trpg-nav-dice{position:relative}.trpg-nav-dice[aria-pressed=true]{background:var(--side-active);color:var(--side-ink)}.trpg-nav-dice i{inset-inline-end:var(--sp-2);border-radius:var(--r-pill);background:var(--accent);width:6px;height:6px;position:absolute;top:50%;transform:translateY(-50%)}.trpg-tab.trpg-nav-dice i{top:var(--sp-2);inset-inline-end:23%;transform:none}.trpg-tabs{background:var(--side);height:56px;color:var(--side-ink2);padding-bottom:env(safe-area-inset-bottom);box-sizing:content-box;flex:none;display:flex}.trpg-tab{min-width:0;color:inherit;font-size:var(--fs-xs);background:0 0;border:0;flex-direction:column;flex:1;justify-content:center;align-items:center;gap:2px;display:flex;position:relative}.trpg-tab[aria-current=page]{color:var(--side-ink);box-shadow:inset 0 3px 0 var(--primary-hover)}.trpg-resize{z-index:30;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg, transparent 50%, var(--line-ctrl) 50%, var(--line-ctrl) 58%, transparent 58%, transparent 70%, var(--line-ctrl) 70%, var(--line-ctrl) 78%, transparent 78%);opacity:.6;width:22px;height:22px;position:absolute;bottom:0;right:0}.trpg-libmark{flex:none;width:30px;height:30px;display:inline-flex;position:relative}.trpg-libmark__icon{place-items:center;width:30px;height:30px;display:inline-grid;position:relative}.trpg-libmark__icon>.trpg-ring{position:absolute;inset:0}.trpg-count{border-radius:var(--r-pill);background:var(--accent);min-width:16px;height:16px;color:var(--side);font-size:10px;line-height:16px;font-weight:var(--fw-semibold);text-align:center;box-sizing:border-box;pointer-events:none;padding:0 4px;position:absolute;bottom:-3px;right:-5px}.trpg-ring{flex:none;place-items:center;display:inline-grid;position:relative}.trpg-ring svg{display:block}.trpg-ring [data-part=track]{stroke:var(--line-ctrl)}.trpg-ring [data-part=arc]{stroke:var(--primary);transition:stroke-dasharray var(--dur-ring) var(--ease-std)}.trpg-ring[data-state=spin] svg{animation:trpg-spin var(--dur-spin) linear infinite}.trpg-ring__badge{background:var(--accent);min-width:14px;height:14px;color:var(--on-accent);font-size:10px;font-weight:var(--fw-bold);border-radius:50%;place-items:center;line-height:1;display:grid;position:absolute;top:-4px;right:-4px}.trpg-side .trpg-ring [data-part=track],.trpg-tabs .trpg-ring [data-part=track]{stroke:var(--side-hover)}.trpg-side .trpg-ring [data-part=arc],.trpg-tabs .trpg-ring [data-part=arc]{stroke:var(--accent)}.trpg-pop{z-index:100003;overflow-wrap:anywhere;width:min(320px,100vw - 16px);max-height:min(60vh,420px);padding:var(--sp-2) var(--sp-3) var(--sp-3);gap:var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--text);box-shadow:var(--shadow-3);animation:trpg-fade var(--dur-fast) var(--ease-out);text-align:left;font-weight:var(--fw-regular);display:grid;position:fixed;overflow:auto}.trpg-pop h3{font-size:var(--fs-sm);color:var(--text2);font-weight:var(--fw-semibold);margin:0}.trpg-pop__row{gap:var(--sp-2);padding-top:var(--sp-2);border-top:var(--border) solid var(--line);grid-template-columns:26px minmax(0,1fr) auto;align-items:center;display:grid}.trpg-pop__row:first-of-type{border-top:0;padding-top:0}.trpg-pop__ring{width:26px;height:26px;display:inline-flex}.trpg-pop__main{min-width:0;display:grid}.trpg-pop__main b{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.trpg-pop__main small{color:var(--text2);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.trpg-pop__row[data-status=failed] .trpg-pop__main small{color:var(--danger-text);white-space:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden}.trpg-pop__acts{gap:var(--sp-1);align-items:center;display:inline-flex}.trpg-pop__foot{justify-content:flex-end;display:flex}@keyframes trpg-fade{0%{opacity:0}}@keyframes trpg-spin{to{transform:rotate(360deg)}}.trpg-toasts{left:0;right:0;top:var(--trpg-host-top,48px);z-index:var(--z-toast);justify-items:center;gap:var(--sp-2);padding:0 var(--sp-3);pointer-events:none;display:grid;position:fixed}.trpg-toast{pointer-events:auto;align-items:center;gap:var(--sp-3);max-width:min(92vw,520px);padding:var(--sp-2) var(--sp-4);border-radius:var(--r-md);background:var(--hero-bg);color:var(--hero-ink);box-shadow:var(--shadow-2);cursor:pointer;display:flex}.trpg-toast[data-kind=error]{background:var(--surface);color:var(--text);box-shadow:var(--shadow-2), inset 0 0 0 2px var(--danger-line)}.trpg-toast[data-kind=error] .trpg-icon{color:var(--danger-text)}.trpg-toast[data-kind=success] .trpg-icon{color:var(--accent)}.trpg-toasts__banners,.trpg-toasts__list{justify-items:center;gap:var(--sp-2);display:grid}.trpg-toasts__banners{max-height:60vh;padding:var(--sp-1);overflow:auto}.trpg-toast--banner{cursor:default;width:min(92vw,520px)}.trpg-toast--more{justify-self:center;gap:var(--sp-1);padding:2px var(--sp-3);font:inherit;font-size:var(--fs-xs);border:0}.trpg-toast__text{overflow-wrap:anywhere;flex:1;min-width:0}.trpg-toast small{color:var(--hero-ink2);white-space:nowrap}.trpg-toast[data-kind=error] small{color:var(--text2)}.trpg-toast__btn{color:var(--accent);font-weight:var(--fw-semibold);min-height:32px;padding:0 var(--sp-2);background:0 0;border:0}.trpg-toast[data-kind=error] .trpg-toast__btn{color:var(--primary-text)}.trpg-toast-enter-active{animation:trpg-drop var(--dur-base) var(--ease-out)}.trpg-toast-leave-active{transition:opacity var(--dur-fast) var(--ease-in), transform var(--dur-fast) var(--ease-in)}.trpg-toast-leave-to{opacity:0;transform:translateY(-6px)}@keyframes trpg-drop{0%{opacity:0;transform:translateY(-8px)}}", $9 = "trpg-assistant-root";
-function O$e(e) {
+}), p$e = ".lib-author-block .ve-hidden,.lib-author-block .ve-print__hidden{display:none!important}.lib-author-block .ve-text-center{text-align:center}.lib-author-block .ve-text-right{text-align:right}.lib-author-block .ve-text-left{text-align:left}.lib-author-block .ve-bold,.lib-author-block .bold{font-weight:var(--fw-semibold)}.lib-author-block .ve-italic{font-style:italic}.lib-author-block .ve-muted{color:var(--text2)}.lib-author-block .small-caps,.lib-author-block .ve-small-caps{font-variant:small-caps}.lib-author-block .no-wrap,.lib-author-block .ve-no-wrap{white-space:nowrap}.lib-author-block .ve-flex{display:flex}.lib-author-block .ve-flex-col{flex-direction:column;display:flex}.lib-author-block .ve-flex-v-center{align-items:center;display:flex}.lib-author-block .ve-flex-vh-center{justify-content:center;align-items:center;display:flex}.lib-author-block .ve-split,.lib-author-block .ve-split-v-center{justify-content:space-between;align-items:center;gap:var(--sp-2);display:flex}.lib-author-block .ve-grow,.lib-author-block .ve-flex-1{flex:1 1 0;min-width:0}.lib-author-block .ve-flex-2{flex:2 1 0;min-width:0}.lib-author-block .ve-pl-2{padding-left:.5rem}.lib-author-block .ve-pr-2{padding-right:.5rem}.lib-author-block .ve-pb-2{padding-bottom:.5rem}.lib-author-block .ve-min-w-25{min-width:25%}.lib-author-block .ve-br-1p{border-right:var(--border) solid var(--line)}.lib-author-block .ve-mt-1{margin-top:.25rem}.lib-author-block .ve-mt-4{margin-top:1.5rem}.lib-author-block .ve-mb-1{margin-bottom:.25rem}.lib-author-block .ve-mb-1p{margin-bottom:1px}.lib-author-block .ve-mb-2{margin-bottom:.5rem}.lib-author-block .ve-overflow-x-auto{overflow-x:auto}.trpg-window[data-layout=narrow] .lib-author-block .ve-rd-plaintext__wrp-root{flex-direction:column}.trpg-window[data-layout=narrow] .lib-author-block .ve-rd-plaintext__wrp-root>.ve-br-1p{padding-right:0;padding-bottom:var(--sp-2);border-right:0;border-bottom:var(--border) solid var(--line)}.trpg-window[data-layout=narrow] .lib-author-block .ve-rd-plaintext__wrp-root>.ve-pl-2{padding-left:0;padding-top:var(--sp-2)}.lib-author-block .ve-w-100,.lib-author-block .w100{width:100%}.lib-author-block .ve-table-layout-fixed{table-layout:fixed}.lib-author-block .ve-col-1{width:8.3333%}.lib-author-block .ve-col-2{width:16.6667%}.lib-author-block .ve-col-2-3{width:19.1667%}.lib-author-block .ve-col-3{width:25%}.lib-author-block .ve-col-4{width:33.3333%}.lib-author-block .ve-col-5{width:41.6667%}.lib-author-block .ve-col-5-5{width:45.8333%}.lib-author-block .ve-col-6{width:50%}.lib-author-block .ve-col-10{width:83.3333%}.lib-author-block .ve-col-11{width:91.6667%}.lib-author-block .ve-col-12{width:100%}.lib-entity table{border-collapse:collapse;width:100%}.lib-entity th,.lib-entity td{padding:2px var(--sp-1);vertical-align:top;text-align:left;border:0}.lib-entity .ve-stats__sect-header-inner{margin-top:var(--sp-3);border-bottom:var(--border) solid var(--primary-tint-line);color:var(--primary-text);font-weight:var(--fw-semibold);font-variant:small-caps;padding-bottom:2px;display:block}.lib-entity .ve-stats__sect-row-inner{padding-top:var(--sp-2)}.lib-entity .ve-tbl-border{background:var(--primary-tint-line);height:2px;padding:0}.lib-entity .ve-tbl-divider{background:var(--line);height:1px;padding:0}.lib-entity [class*=ve-stats__disp-as-score]{background:var(--bg-sunk);text-align:center}.lib-entity [class*=ve-stats__disp-as-bonus]{background:var(--primary-tint);text-align:center}.lib-entity [class*=stats-tbl-ability-scores__lbl]{text-align:center;color:var(--text2);font-size:var(--fs-xs)}.lib-author-block .ve-rd__h--1{font-size:var(--fs-lg);font-weight:var(--fw-bold)}.lib-author-block .ve-rd__h--2{font-weight:var(--fw-bold)}.lib-author-block .ve-rd__h--3{font-weight:var(--fw-bold);font-style:italic}.lib-author-block ul.ve-rd__list-hang-notitle{padding:0;list-style:none}.lib-author-block .ve-rd__wrp-embedded-data{border:var(--border) solid var(--line);border-radius:var(--r-sm);margin:var(--sp-2) 0}.lib-author-block .ve-rd__b-inset{border:var(--border) solid var(--line);border-radius:var(--r-sm);padding:var(--sp-2) var(--sp-3);margin:var(--sp-2) 0;background:var(--bg-sunk)}.lib-author-block .ve-rd__quote{font-style:italic}", m$e = "*,:before,:after{box-sizing:border-box}button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}:where(h1,h2,h3,h4,p,ul,ol,dl,dd){margin:0;padding:0}:where(ul,ol){list-style:none}:focus-visible{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--focus);border-radius:var(--r-sm);outline:none}.trpg-sr-only{clip:rect(0 0 0 0);white-space:nowrap;border:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}.trpg-icon{vertical-align:-.2em;flex:none;display:inline-block}@media (prefers-reduced-motion:reduce){*,:before,:after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}", h$e = ".trpg-dice{z-index:30;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-lg);width:360px;max-height:calc(100dvh - 16px);box-shadow:var(--shadow-3);flex-direction:column;display:flex;position:fixed;overflow:hidden}.trpg-dice[data-narrow=true]{max-height:calc(100dvh - 76px - env(safe-area-inset-bottom))}.trpg-dice__head{background:var(--side);min-height:44px;color:var(--side-ink);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;flex:none;align-items:center;gap:8px;padding:0 6px 0 14px;display:flex}.trpg-dice__title{font-family:var(--font-serif);flex:1;font-size:16px}.trpg-dice__body{gap:14px;padding:14px 12px;display:grid;overflow-y:auto}.trpg-dice__lbl{color:var(--text2);justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;font-size:12.5px;display:flex}.trpg-dice__row{align-items:center;gap:8px;display:flex}.trpg-dice__formula{min-height:44px;font-family:var(--font-serif);letter-spacing:.02em;font-size:20px}.trpg-dice__formula[aria-invalid=true]{border-color:var(--danger-line)}.trpg-dice__err{min-height:18px;margin-top:4px}.trpg-dice__faces{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;display:grid}.trpg-dice__face{min-width:0;position:relative}.trpg-dice__die{border:1px solid var(--line);background:var(--surface);width:100%;min-height:58px;color:var(--text);border-radius:8px;align-content:center;justify-items:center;gap:2px;padding:4px 0 3px;font-size:12px;display:grid;position:relative}.trpg-dice__die:hover{border-color:var(--primary)}.trpg-dice__die[data-n]:not([data-n=\"0\"]){border-color:var(--primary);background:var(--bg-side)}.trpg-dice__die .trpg-die{width:28px;height:28px}.trpg-dice__cnt{background:var(--primary);min-width:20px;height:20px;color:var(--on-primary);font-variant-numeric:tabular-nums;border-radius:10px;padding:0 5px;font-size:12px;line-height:20px;position:absolute;top:-6px;right:-4px}.trpg-dice__minus{border:1px solid var(--line);background:var(--surface);width:22px;height:22px;color:var(--text);border-radius:50%;padding:0;font-size:14px;line-height:18px;position:absolute;top:-8px;left:-6px}.trpg-dice__minus:after{content:\"\";position:absolute;inset:-10px}.trpg-die polygon,.trpg-die .trpg-die__body{fill:var(--surface);stroke:var(--text2);stroke-width:3px;stroke-linejoin:round}.trpg-die .trpg-die__facet{fill:none;stroke:var(--line);stroke-width:2px;stroke-linejoin:round}.trpg-die text{fill:var(--text);font-family:var(--font-serif);font-weight:600}.trpg-dice__die .trpg-die polygon,.trpg-dice__die .trpg-die .trpg-die__body{fill:none}.trpg-dice__die[data-n]:not([data-n=\"0\"]) .trpg-die polygon,.trpg-dice__die[data-n]:not([data-n=\"0\"]) .trpg-die .trpg-die__body{stroke:var(--primary)}.trpg-dice__adjust{flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px 16px;display:flex}.trpg-dice__step{align-items:center;gap:4px;display:inline-flex}.trpg-dice__step button{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);width:40px;height:40px;color:var(--text);font-size:18px}.trpg-dice__step output{text-align:center;font-variant-numeric:tabular-nums;min-width:2.6em;font-weight:600}.trpg-dice__small{color:var(--text2);font-size:12px}.trpg-dice__step .trpg-dice__small{margin-right:4px}.trpg-dice .trpg-seg button{min-height:40px}.trpg-seg.is-off{opacity:.45}.trpg-seg.is-off button{cursor:not-allowed}.trpg-dice__roll{width:100%;min-height:54px;font-family:var(--font-serif);letter-spacing:.3em;text-indent:.3em;font-size:19px}.trpg-dice__result{border:1px solid var(--line);background:var(--surface);border-radius:10px;justify-items:center;gap:8px;padding:14px 12px 12px;display:grid}.trpg-dice__hero{width:124px;height:124px}.trpg-dice__hero .trpg-die{width:100%;height:100%;overflow:visible}.trpg-dice__hero.is-rolling .trpg-die{animation:.46s ease-in-out trpg-tumble}.trpg-dice__hero.is-nat20 .trpg-die polygon,.trpg-dice__hero.is-nat20 .trpg-die .trpg-die__body{stroke:var(--accent);stroke-width:5px;fill:color-mix(in srgb, var(--accent) 22%, var(--surface))}.trpg-dice__hero.is-nat1 .trpg-die polygon,.trpg-dice__hero.is-nat1 .trpg-die .trpg-die__body{stroke:var(--danger-line);stroke-width:5px;fill:color-mix(in srgb, var(--danger-line) 18%, var(--surface))}.trpg-dice__line{min-height:22px;color:var(--text2);text-align:center;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.trpg-dice__minis{flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;min-height:36px;display:flex}.trpg-dice__mini{width:38px;height:38px}.trpg-dice__mini.is-dim{opacity:.35}.trpg-dice__mini .trpg-die{width:100%;height:100%}.trpg-dice__const{background:var(--bg-side);border:1px solid var(--line);font-variant-numeric:tabular-nums;border-radius:15px;place-items:center;min-width:38px;height:30px;padding:0 8px;font-weight:600;display:inline-grid}.trpg-dice__send{grid-template-columns:1.5fr 1fr;gap:8px;width:100%;display:grid}.trpg-dice__send .trpg-input{grid-column:1/-1}.trpg-dice__send .trpg-btn{min-height:44px}.trpg-dice__recent{border:1px solid var(--line);width:100%;min-height:44px;color:var(--text2);text-align:left;background:0 0;border-radius:8px;justify-content:space-between;align-items:center;gap:8px;padding:0 10px;display:flex}.trpg-dice__recent b{color:var(--text);font-family:var(--font-serif);font-size:16px}.trpg-dice__list{max-height:180px;margin:4px 0 0;padding:0;list-style:none;overflow-y:auto}.trpg-dice__list button{border:0;border-bottom:1px solid var(--line);text-align:left;background:0 0;align-items:baseline;gap:10px;width:100%;min-height:44px;padding:4px 10px;display:flex}.trpg-dice__list button:hover{background:var(--bg-side)}.trpg-dice__list b{min-width:2em;font-family:var(--font-serif);font-size:17px}.trpg-dice__list span{overflow-wrap:anywhere;min-width:0;color:var(--text2);flex:1;font-size:13px}.trpg-dice__list time{color:var(--text2);font-size:12px}.trpg-dice__clear{justify-content:flex-end;display:flex}@keyframes trpg-tumble{0%{transform:rotate(0)scale(1)}45%{transform:rotate(200deg)scale(.88)}to{transform:rotate(360deg)scale(1)}}.trpg-dice__shell{flex:1;min-height:0;display:flex}.trpg-dice__main{flex-direction:column;flex:1;min-width:0;min-height:0;display:flex}.trpg-dice__main>.trpg-dice__body{overflow-y:auto}.trpg-dice[data-narrow=true] .trpg-dice__shell{flex-direction:column}.trpg-rp{background:var(--surface);flex-direction:column;flex:1;min-height:0;display:flex}.trpg-rp__body{flex:1;align-content:start;gap:8px;min-height:0;padding:8px 14px;display:grid;overflow-y:auto}.trpg-rp .trpg-seg{width:fit-content;max-width:100%}.trpg-rp .trpg-seg button{min-height:32px;padding:2px 12px}.trpg-rp__sec{border-bottom:1px dotted color-mix(in srgb, var(--line) 60%, transparent);gap:6px;padding-bottom:8px;display:grid}.trpg-rp__sec:last-child{border-bottom:0}.trpg-rp__sec h4{color:var(--text2);margin:0;font-size:12px;font-weight:600}.trpg-rp__title{font:700 17px/1.3 var(--font-serif);margin:0}.trpg-rp__pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;display:grid}.trpg-rp__rows{gap:0;margin:0;padding:0;list-style:none;display:grid}.trpg-rp__row{border-bottom:1px dotted color-mix(in srgb, var(--line) 60%, transparent);align-items:center;gap:8px;min-height:30px;font-size:14px;display:flex}.trpg-rp__row:last-child{border-bottom:0}.trpg-rp__row>span{flex:1;min-width:0}.trpg-rp__row b{font-variant-numeric:tabular-nums}.trpg-rp__row.is-off{opacity:.4;text-decoration:line-through}.trpg-rp__hint{color:var(--text2);font-size:12px;font-weight:400}.trpg-rp__warn{background:color-mix(in srgb, var(--accent) 16%, var(--surface));border-radius:8px;margin:0;padding:6px 10px;font-size:13px}.trpg-rp__addrow{gap:4px;display:flex}.trpg-rp__form{grid-template-columns:1fr 1fr auto;align-items:center;gap:6px;display:grid}.trpg-rp__form .trpg-field__error{grid-column:1/-1}.trpg-rp__passive{color:var(--text2);align-items:center;gap:8px;font-size:13px;display:flex}.trpg-rp__dc{flex-wrap:wrap;align-items:center;gap:8px;display:flex}.trpg-input.trpg-rp__dcnum{text-align:center;width:72px;min-height:44px;font:700 22px var(--font-serif);flex:none}.trpg-rp__round{border:1px solid var(--line);background:var(--surface);border-radius:50%;place-items:center;width:34px;height:34px;padding:0;display:inline-grid}.trpg-rp__chips{flex-wrap:wrap;gap:6px;width:100%;display:flex}.trpg-rp__chip{border:1px solid var(--line);background:var(--surface);font-variant-numeric:tabular-nums;border-radius:8px;width:40px;height:34px;padding:0}.trpg-rp__chip[aria-pressed=true]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}.trpg-rp__contest{gap:8px;display:grid}.trpg-rp__final{margin:0;font-size:14px;font-weight:600}.trpg-rp__final .trpg-rp__hint{margin-top:2px;display:block}.trpg-rp__foot{padding:10px 14px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--surface);flex:none;gap:8px;display:grid}.trpg-rp__formula{margin:0;font:700 15px ui-monospace,SF Mono,Menlo,monospace}.trpg-rp__result{border:1px dashed var(--line);border-radius:10px;align-items:center;gap:14px;height:104px;padding:0 14px;display:flex;overflow:hidden}.trpg-rp__total{border:2px solid var(--line-ctrl);min-width:64px;height:64px;font:700 28px var(--font-serif);border-radius:14px;place-items:center;padding:0 6px;display:inline-grid}.trpg-rp__verdict{gap:2px;min-width:0;display:grid}.trpg-rp__verdict span{font:700 15px var(--font-serif)}.trpg-rp__verdict .is-pass,.trpg-rp__verdict .is-win{color:var(--primary)}.trpg-rp__verdict .is-fail,.trpg-rp__verdict .is-lose{color:var(--danger-line)}.trpg-rp__verdict small{color:var(--text2);overflow-wrap:anywhere;font-size:12.5px}.trpg-rp__roll{width:100%;min-height:46px;font:700 17px var(--font-serif);letter-spacing:.2em}.trpg-rp input[type=checkbox]{appearance:none;border:1.5px solid var(--line);background:var(--surface);cursor:pointer;border-radius:6px;flex:none;width:22px;height:22px;margin:0;position:relative}.trpg-rp input[type=checkbox]:checked{background:var(--primary);border-color:var(--primary)}.trpg-rp input[type=checkbox]:checked:after{content:\"\";border:solid var(--on-primary);border-width:0 2px 2px 0;width:6px;height:11px;position:absolute;top:2px;left:6px;transform:rotate(45deg)}.trpg-rp__act{align-items:center;gap:12px;display:flex}.trpg-rp__act .trpg-rp__formula{overflow-wrap:anywhere;flex:1;min-width:0}.trpg-rp__act .trpg-rp__roll{flex:none;width:auto;min-width:140px;padding:0 22px}.trpg-rp__result{height:92px}.trpg-rp__sec h4{color:var(--text);font-size:13px}.trpg-rp__body{padding-bottom:20px}.trpg-input.trpg-rp__dcnum{appearance:textfield;box-shadow:none}.trpg-rp__dcnum::-webkit-inner-spin-button{appearance:none;margin:0}.trpg-rp__dcnum::-webkit-outer-spin-button{appearance:none;margin:0}.trpg-rp__roll{letter-spacing:.08em}.trpg-rp__result.is-empty{height:44px}.trpg-rp__dcline{color:var(--text2);margin:0;font-size:12.5px}", g$e = ".lib-stack{gap:var(--sp-3);align-content:start;display:grid}.lib-file{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);padding:var(--sp-3) var(--sp-4);gap:var(--sp-2);display:grid}.lib-file__top{align-items:center;gap:var(--sp-3);flex-wrap:wrap;display:flex}.lib-kv{gap:4px var(--sp-4);color:var(--text2);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.lib-kv b{color:var(--text);font-weight:var(--fw-semibold)}.lib-pack{gap:2px;min-width:0;display:grid}.lib-pack__cats{color:var(--text2);font-size:var(--fs-sm)}.lib-drafts{align-items:center;gap:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-md);background:var(--bg-sunk);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.lib-drafts>span:not(.lib-end){flex:160px;min-width:0}.lib-pending{color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-regular);align-items:center;gap:4px;display:inline-flex}.lib-pending .trpg-icon{animation:1.2s linear infinite lib-spin}@keyframes lib-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.lib-pending .trpg-icon{animation:none}}.lib-form{gap:var(--sp-3);align-content:start;display:grid}.lib-form .trpg-field{margin-bottom:0}.lib-ebar{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border-top:var(--border) solid var(--line);background:var(--surface);flex-wrap:wrap;flex:none;display:flex}.lib-dialog{flex-direction:column;flex:1;min-height:0;display:flex}.lib-dialog__body{gap:var(--sp-3);flex:1;align-content:start;min-height:0;display:grid;overflow:auto}.lib-dialog__body .trpg-field{margin-bottom:0}.lib-locked{background:var(--bg-sunk);color:var(--text3);justify-content:space-between;align-items:center;display:flex}.lib-langs{gap:4px;display:inline-flex}.lib-form__sec{font-size:var(--fs-xs);color:var(--text2);font-weight:var(--fw-semibold);padding-bottom:var(--sp-1)}.lib-types{gap:var(--sp-1);display:grid}.lib-tgroup{gap:var(--sp-2);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);flex-wrap:wrap;align-items:baseline;padding:6px 0;display:flex}.lib-tgroup>b{min-width:96px;color:var(--text2);font-weight:var(--fw-semibold)}.lib-tgroup__items{gap:4px var(--sp-3);flex-wrap:wrap;flex:1;min-width:0;display:flex}.lib-choice{gap:var(--sp-2);display:grid}.lib-choice>label{gap:2px var(--sp-2);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);cursor:pointer;grid-template-columns:20px 1fr;display:grid}.lib-choice>label[data-on=true]{box-shadow:inset 0 0 0 2px var(--primary)}.lib-choice>label>span:last-child{color:var(--text2);font-size:var(--fs-sm);grid-column:2}.lib-choice__radio{accent-color:var(--primary);margin:3px 0 0}.lib-etop{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);color:var(--text2);flex-wrap:wrap;flex:none;display:flex}.lib-two{gap:var(--sp-3);min-height:0;padding:var(--sp-3) var(--sp-4);flex:1;grid-template-columns:1fr 1fr;display:grid}.lib-two>div{gap:var(--sp-2);flex-direction:column;min-height:0;display:flex}.lib-lines{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);min-height:0;padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);align-content:start;gap:var(--sp-2);flex:1;display:grid;overflow:auto}.lib-convert__in{resize:none;min-height:160px;font:13px/1.6 var(--font-sans);padding:var(--sp-2) var(--sp-3);flex:1}.lib-jsonwrap{min-height:0;padding:var(--sp-3) var(--sp-4) 0;flex-direction:column;flex:1;display:flex}.lib-cmhost{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);flex-direction:column;flex:1;min-height:160px;display:flex;overflow:hidden}.lib-cmhost .cm-editor{flex:1;min-height:0;font:12px/1.6 ui-monospace,Menlo,monospace}.lib-cmhost .cm-editor.cm-focused{outline:none}.lib-cmhost .cm-scroller{overflow:auto}.lib-cmhost .cm-gutters{background:var(--bg-sunk);border-right:var(--border) solid var(--line);color:var(--text3)}.lib-cmhost .cm-tooltip{font-family:var(--font-sans)}.lib-cm__err{padding:var(--sp-2) var(--sp-4) 0;flex:none;gap:6px;display:grid}.trpg-window[data-layout=narrow] .lib-two{grid-template-columns:1fr}.lib-two:has(>div:only-child){grid-template-columns:1fr}.lib-pills--wrap{flex-wrap:wrap;padding-inline:0;overflow:visible}.trpg-modal[data-variant=sheet] .trpg-modal__card:has(.trpg-modal__page:not(.is-under) .lib-editor){width:94%;height:92%}.lib-editor{min-height:0}.lib-split{flex:1;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:0;display:grid}.lib-split>.lib-pane+.lib-pane{border-left:var(--border) solid var(--line)}.lib-vsplit{flex-direction:column;flex:1;min-height:0;display:flex}.lib-vsplit>.lib-pane{flex:1;min-height:0}.lib-vsplit>.lib-pane__head{overflow-x:auto}.lib-pane{flex-direction:column;min-width:0;min-height:0;display:flex}.lib-pane--side{background:var(--bg-sunk)}.lib-pane__head{align-items:center;gap:var(--sp-2);min-height:44px;padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);flex:none;display:flex}.lib-pane__head .trpg-seg button{white-space:nowrap;min-height:30px;padding-inline:var(--sp-3)}.lib-pane__head>.lib-faint{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.lib-pane__body{min-height:0;padding:var(--sp-3) var(--sp-4) var(--sp-5);flex-direction:column;flex:1;display:flex;overflow:auto}.lib-tform{gap:var(--sp-3);align-content:start;display:grid}.lib-tfield{gap:4px;min-width:0;display:grid}.lib-tfield>label{font-size:var(--fs-sm);font-weight:var(--fw-semibold);align-items:center;gap:6px;display:flex}.lib-tfield>label small{color:var(--danger-text)}.lib-lname{align-items:center;gap:4px;display:inline-flex}.lib-lname[data-en]{font-family:ui-monospace,Menlo,monospace;font-weight:var(--fw-regular)}.lib-tip{color:var(--text3);cursor:help;display:inline-flex}.lib-mark{background:var(--warn-bg);color:var(--warn-text);font:500 11px/16px var(--font-sans);white-space:nowrap;box-shadow:inset 0 0 0 1px var(--accent);border-radius:999px;padding:1px 8px}.lib-tfield[data-diff=true]>.trpg-input,.lib-tfield[data-diff=true]>.trpg-select-trigger,.lib-tfield[data-diff=true]>.lib-inline .trpg-select-trigger{border-color:var(--accent);box-shadow:0 0 0 3px var(--warn-bg)}.lib-fsec{margin-top:var(--sp-2);border-bottom:var(--border) solid var(--line);color:var(--text2);font-size:12px;font-weight:var(--fw-semibold);padding-bottom:4px}.lib-more{align-items:center;gap:var(--sp-2);padding:var(--sp-2) 0;border:0;border-top:var(--border) dashed var(--line);color:var(--text2);font-size:var(--fs-sm);text-align:left;cursor:pointer;background:0 0;display:flex}.lib-tojson{width:fit-content;padding:6px var(--sp-3);border-radius:var(--r-sm);background:var(--bg-sunk);color:var(--text2);font-size:var(--fs-sm);cursor:pointer;border:0;align-items:center;gap:6px;display:inline-flex}.lib-pane--side .lib-tojson{background:var(--surface)}.lib-inline{gap:var(--sp-2);flex-wrap:wrap;align-items:center;min-width:0;display:flex}.lib-inline>.trpg-input{flex:120px;width:auto;min-width:0}.lib-inline>.trpg-select-trigger{flex:140px;width:auto}.lib-rep{gap:var(--sp-2);display:grid}.lib-rep__row{gap:var(--sp-2);padding:var(--sp-2);border-radius:var(--r-sm);background:var(--bg-sunk);align-items:flex-start;display:flex}.lib-pane--side .lib-rep__row{background:var(--surface)}.lib-rep__row>b{padding-top:7px;font-size:12px}.lib-rep__body{gap:var(--sp-2);flex:1;min-width:0;display:grid}.lib-grp{gap:var(--sp-2);padding-left:var(--sp-2);border-left:2px solid var(--line);display:grid}.lib-rep__body>.lib-grp{border-left:0;padding-left:0}.lib-checks{gap:var(--sp-2) var(--sp-4);flex-wrap:wrap;align-items:center;padding-top:4px;display:flex}.lib-num{width:96px}.lib-para{resize:vertical;width:100%;min-height:64px;font:inherit;padding:var(--sp-2) var(--sp-3);line-height:1.6}.lib-mono{font-family:ui-monospace,Menlo,monospace}.lib-seg--small button{min-height:26px;padding:0 var(--sp-3);font-size:12px}.lib-fillopt{padding:var(--sp-3);border-radius:var(--r-md);border:var(--border) solid var(--line);background:var(--surface);cursor:pointer;gap:6px;display:grid}.lib-fillopt[data-on=true]{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}.lib-diff{font-size:var(--fs-sm);gap:6px;margin:0;padding:0;list-style:none;display:grid}.lib-diff li{gap:var(--sp-2);padding:6px var(--sp-3);border-radius:var(--r-sm);background:var(--bg-sunk);grid-template-columns:minmax(80px,128px) 1fr;display:grid}.lib-diff code{font:12px var(--font-sans);font-weight:var(--fw-semibold)}.lib-diff s{color:var(--text3)}.lib-pane__body>.lib-cmhost{min-height:280px}.lib-list__row--edit{align-items:center;gap:var(--sp-2);padding-block:0;display:flex}.lib-list__open{align-items:center;gap:var(--sp-2);min-width:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:inherit;background:0 0;border:0;flex:1;padding:0;display:flex}.lib-pane__head>.trpg-seg{flex:none}.lib-notes{background:var(--bg-sunk);width:fit-content;color:var(--text2);cursor:pointer;border:0;border-radius:999px;align-items:center;gap:6px;padding:4px 10px;font-size:12px;display:inline-flex}.lib-sum{gap:var(--sp-2);max-height:45%;padding:var(--sp-3) var(--sp-4);border-top:var(--border) solid var(--line);background:var(--surface);flex:none;display:grid;overflow:auto}.lib-sum__row{align-items:center;gap:var(--sp-3);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.lib-sum__row>.trpg-select-trigger{width:auto;min-width:200px}.lib-sum__choice{font-size:var(--fs-sm);gap:4px;display:grid}.lib-crow{gap:var(--sp-2);padding:7px var(--sp-2);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);grid-template-columns:minmax(64px,96px) minmax(0,1fr) auto;align-items:start;display:grid}.lib-crow>b{font-weight:var(--fw-semibold);color:var(--text2);padding-top:2px;font-size:12px}.lib-crow[data-diff=true]{background:var(--warn-bg);border-radius:var(--r-sm)}.lib-crow small{color:var(--warn-text);font-size:11px;display:block}.lib-edits{margin:0;padding:0;list-style:none;display:grid}.lib-erow{gap:var(--sp-2);padding:var(--sp-2) 0;border-bottom:var(--border) solid var(--line);display:grid}.lib-erow[data-off=true]{opacity:.65}.lib-erow__top{align-items:center;gap:var(--sp-2);flex-wrap:wrap;display:flex}.lib-erow__name{font-weight:var(--fw-semibold)}.lib-erow__meta{color:var(--text2);flex:200px;min-width:0;font-size:12px}.lib-erow__top .trpg-select-trigger{width:auto;min-width:120px}.lib-erow__body{gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);background:var(--bg-sunk);margin-left:26px;display:grid}.lib-housenote{color:var(--text);align-items:center;gap:4px;display:inline-flex}.lib-erow__top>.trpg-check,[data-testid=overrides]>.lib-filter>.trpg-check{flex:none;width:auto;margin:0}.lib-erow__top>.lib-end{flex:100%;justify-content:flex-end}.lib-erow__top>.lib-end .trpg-select-trigger{flex:0 200px;width:auto}.lib-block{gap:4px;display:grid}.lib-block__bar{flex-wrap:wrap;gap:2px;display:flex}.lib-block__bar .trpg-btn{min-height:28px}.lib-pick{gap:var(--sp-1);display:grid}.lib-pick>.trpg-btn,.lib-subs{justify-self:start}.lib-numrow{gap:var(--sp-2) var(--sp-3);flex-wrap:wrap;display:flex}.lib-numrow>.lib-tfield{width:7.5em}.lib-row1{display:contents}.lib-grp--row{align-items:flex-end;gap:var(--sp-2) var(--sp-3);flex-wrap:wrap;display:flex}.lib-grp--row>.lib-tfield{flex:8em}.lib-img{gap:var(--sp-1);display:grid}.lib-img__thumb{object-fit:contain;border-radius:var(--r-sm);border:var(--border) solid var(--line);background:var(--bg-sunk);max-width:160px;max-height:120px}.lib-fhint{margin:calc(-1 * var(--sp-2)) 0 0;font-size:12px}.lib-children{gap:var(--sp-2);margin-top:var(--sp-4);display:grid}.lib-children__grp{gap:var(--sp-1);display:grid}.lib-children__items{gap:var(--sp-2);flex-wrap:wrap;align-items:center;display:flex}.lib-typehint{margin-top:var(--sp-3);gap:2px;font-size:12px;display:grid}.lib-typehint p{margin:0}.lib-editgrid{gap:var(--sp-2);min-width:0;display:grid}.lib-editgrid__scroll{border:var(--border) solid var(--line);border-radius:var(--r-sm);overflow-x:auto}.lib-editgrid table{border-collapse:collapse;width:100%}.lib-editgrid td,.lib-editgrid th{border:var(--border) solid var(--line);text-align:start;min-width:84px;padding:3px}.lib-editgrid th{background:var(--bg-sunk)}.lib-editgrid td .trpg-input,.lib-editgrid th .trpg-input{width:100%;min-width:0}.lib-editgrid th .trpg-input{font-weight:var(--fw-semibold)}.lib-editgrid td .trpg-btn,.lib-editgrid th .trpg-btn{white-space:normal}.lib-editgrid .lib-editgrid__actions{text-align:center;width:1%;min-width:0}.lib-edittext{gap:var(--sp-2);min-width:0;display:grid}.lib-edittext__item{gap:var(--sp-1);grid-template-columns:minmax(0,1fr) auto;align-items:start;display:grid}.lib-edittext__add{justify-self:start}.lib-attached{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:var(--border) solid var(--line)}", _$e = ".trpg-btn{min-height:var(--hit);padding:0 var(--sp-4);justify-content:center;align-items:center;gap:var(--sp-2);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);color:var(--text);font-weight:var(--fw-medium);white-space:nowrap;transition:background var(--dur-fast) var(--ease-std), border-color var(--dur-fast) var(--ease-std), transform var(--dur-press) var(--ease-out);display:inline-flex}.trpg-btn:hover:not(:disabled){background:var(--bg-hover)}.trpg-btn:active:not(:disabled){transform:translateY(1px)}.trpg-btn--primary{background:var(--primary);color:var(--on-primary);font-weight:var(--fw-semibold);border-color:#0000}.trpg-btn--primary:hover:not(:disabled){background:var(--primary-hover)}.trpg-btn--primary:active:not(:disabled){background:var(--primary-pressed)}.trpg-btn--danger{color:var(--danger-text);border:2px solid var(--danger-line);background:var(--surface)}.trpg-btn--quiet{background:0 0;border-color:#0000}.trpg-btn--small{min-height:28px;padding:0 var(--sp-3);font-size:var(--fs-sm)}.trpg-btn:disabled{background:var(--disabled-bg);border-color:var(--line);color:var(--disabled-text);cursor:not-allowed}.trpg-btn--primary:disabled{background:var(--line);color:var(--text2)}.trpg-window[data-layout=narrow] .trpg-btn:not(.trpg-btn--small){min-height:var(--hit-touch)}.trpg-icon-btn{width:var(--hit);height:var(--hit);min-width:var(--hit);border-radius:var(--r-sm);color:var(--text2);transition:background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);background:0 0;border:0;place-items:center;padding:0;display:inline-grid}.trpg-icon-btn:hover{background:var(--bg-hover);color:var(--text)}.trpg-window[data-layout=narrow] .trpg-icon-btn{width:var(--hit-touch);height:var(--hit-touch)}.trpg-pill{align-items:center;gap:var(--sp-1);min-height:30px;padding:0 var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-pill);background:var(--surface);font-size:var(--fs-sm);display:inline-flex}.trpg-badge,.trpg-tag{padding:1px var(--sp-2);border-radius:var(--r-xs);background:var(--bg-side);color:var(--text2);font-size:var(--fs-xs);white-space:nowrap;border:0;align-items:center;gap:4px;line-height:1.6;display:inline-flex}.trpg-badge[data-tone=primary]{background:var(--primary-tint);color:var(--primary-text);box-shadow:inset 0 0 0 1px var(--primary-tint-line)}.trpg-badge[data-tone=warn]{background:var(--warn-bg);color:var(--warn-text);box-shadow:inset 0 0 0 1px var(--accent)}.trpg-badge[data-tone=success]{background:var(--success-bg);color:var(--success-text)}.trpg-badge[data-off=true]{color:var(--text3);box-shadow:inset 0 0 0 1px var(--line);background:0 0;text-decoration:line-through}.trpg-badge[data-status=pass]{color:var(--success-text)}.trpg-badge[data-status=fail],.trpg-badge[data-status=error]{color:var(--danger-text)}button.trpg-badge{cursor:pointer;border:0}.trpg-link{color:var(--primary-text);font:inherit;text-underline-offset:3px;background:0 0;border:0;padding:0;text-decoration:underline}.trpg-link--hl{align-items:center;gap:var(--sp-2);min-height:var(--hit);padding:0 var(--sp-3);border-radius:var(--r-sm);background:var(--primary-tint);font-weight:var(--fw-semibold);transition:background var(--dur-fast) var(--ease-std);text-decoration:none;display:inline-flex}.trpg-link--hl:hover{background:var(--primary-tint-line)}.trpg-term{color:inherit;font-family:var(--font-serif);font-weight:var(--fw-semibold);text-align:left;-webkit-text-decoration:underline dotted;text-decoration:underline dotted;-webkit-text-decoration-color:var(--text3);text-decoration-color:var(--text3);text-underline-offset:4px;background:0 0;border:0;padding:0;display:inline}.trpg-hint{margin:0 0 var(--sp-3);font-size:var(--fs-sm);color:var(--text2);line-height:var(--lh-body)}.trpg-group{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text2)}.trpg-group--first{margin-top:0}.trpg-empty{gap:var(--sp-2);padding:var(--sp-4);border:var(--border) dashed var(--line-ctrl);border-radius:var(--r-md);background:var(--bg-sunk);color:var(--text2);justify-items:start;display:grid}.trpg-loading{gap:var(--sp-3);padding:32px var(--sp-3);color:var(--text2);justify-content:center;align-items:center;display:flex}.trpg-spinner{border:3px solid var(--line);border-top-color:var(--primary);width:22px;height:22px;animation:trpg-spin var(--dur-spin) linear infinite;border-radius:50%;flex:none;display:inline-block}.trpg-skeleton{border-radius:var(--r-xs);background:linear-gradient(90deg, var(--bg-side), var(--line), var(--bg-side));opacity:.7;height:14px}.trpg-list{margin:0;padding:0;list-style:none}.trpg-row{align-items:center;gap:var(--sp-3);min-height:52px;padding:6px var(--sp-1);border-bottom:var(--border) solid var(--line);display:flex}.trpg-row__main{flex:1;min-width:0}.trpg-row__title{font-weight:var(--fw-semibold);overflow-wrap:anywhere}.trpg-row__meta{color:var(--text2);font-size:var(--fs-sm)}.trpg-row__end{align-items:center;gap:var(--sp-2);flex:none;display:flex}.trpg-field{gap:var(--sp-1);margin-bottom:var(--sp-4);display:grid}.trpg-field__label{font-weight:var(--fw-semibold)}.trpg-field__hint{font-size:var(--fs-xs);color:var(--text2)}.trpg-field__err{font-size:var(--fs-xs);font-weight:var(--fw-semibold);color:var(--danger-text);align-items:center;gap:4px;display:inline-flex}.trpg-input{width:100%;min-height:var(--hit);padding:0 var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);color:var(--text);transition:border-color var(--dur-fast) var(--ease-std);display:block}textarea.trpg-input{min-height:72px;padding:var(--sp-2) var(--sp-3);resize:vertical}.trpg-input:hover:not(:disabled){border-color:var(--text2)}.trpg-input[aria-invalid=true]{border:2px solid var(--danger-line)}.trpg-input:disabled{background:var(--disabled-bg);color:var(--disabled-text)}.trpg-check{align-items:center;gap:var(--sp-2);min-height:var(--hit);cursor:pointer;display:inline-flex;position:relative}.trpg-check input{opacity:0;width:100%;height:100%;cursor:inherit;margin:0;position:absolute;inset:0}.trpg-check__box{border:var(--border-strong) solid var(--line-ctrl);border-radius:var(--r-xs);background:var(--surface);color:#0000;width:18px;height:18px;transition:background var(--dur-fast) var(--ease-std), border-color var(--dur-fast) var(--ease-std);flex:none;place-items:center;display:grid}.trpg-check[data-on=true] .trpg-check__box{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.trpg-check[data-mixed=true] .trpg-check__box{background:var(--primary);border-color:var(--primary)}.trpg-check[data-mixed=true] .trpg-check__box:after{content:\"\";background:var(--on-primary);border-radius:2px;width:8px;height:8px}.trpg-check[data-dl=true] .trpg-check__box{background:var(--text3);border-color:var(--text3);color:var(--surface)}.trpg-check[data-dl=true]{color:var(--text2)}.trpg-check[data-disabled=true] .trpg-check__box{opacity:.35}.trpg-groupcheck{min-width:var(--hit);min-height:var(--hit);cursor:pointer;background:0 0;border:0;flex:none;place-items:center;padding:0;display:inline-grid}.trpg-groupcheck__box{border:var(--border-strong) solid var(--line-ctrl);border-radius:var(--r-xs);background:var(--surface);width:18px;height:18px;color:var(--on-primary);font-weight:var(--fw-semibold);transition:background var(--dur-fast) var(--ease-std), border-color var(--dur-fast) var(--ease-std);place-items:center;line-height:1;display:grid}.trpg-groupcheck[aria-checked=true] .trpg-groupcheck__box,.trpg-groupcheck[aria-checked=mixed] .trpg-groupcheck__box{background:var(--primary);border-color:var(--primary)}.trpg-groupcheck:disabled{opacity:.4;cursor:not-allowed}.trpg-groupcheck:focus-visible{outline:2px solid var(--focus);outline-offset:1px}.trpg-check[data-disabled=true]{cursor:not-allowed}.trpg-check[data-disabled=true]:not([data-dl=true]){opacity:.75}.trpg-check input:focus-visible~.trpg-check__box{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--focus)}.trpg-dl{margin-left:var(--sp-2);padding:0 var(--sp-2);border-radius:var(--r-xs);background:var(--bg-side);color:var(--text2);font-size:var(--fs-xs);align-items:center;gap:3px;display:inline-flex}.trpg-switch-wrap{color:var(--text2);min-height:var(--hit-touch);align-items:center;gap:6px;display:inline-flex}.trpg-switch{border-radius:var(--r-pill);background:var(--line-ctrl);width:40px;height:22px;transition:background var(--dur-fast) var(--ease-std);border:0;flex:none;padding:0;position:relative}.trpg-switch:before{content:\"\";background:var(--surface);width:16px;height:16px;box-shadow:var(--shadow-1);transition:transform var(--dur-fast) var(--ease-out);border-radius:50%;position:absolute;top:3px;left:3px}.trpg-switch[data-on=true]{background:var(--primary)}.trpg-switch[data-on=true]:before{transform:translate(18px)}.trpg-switch:disabled{opacity:.55;cursor:not-allowed}.trpg-stepper{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);align-items:stretch;display:inline-flex;overflow:hidden}.trpg-stepper__btn{min-width:36px;min-height:36px;padding:0 var(--sp-2);color:var(--text);background:0 0;border:0;place-items:center;display:grid}.trpg-stepper__btn:hover:not(:disabled){background:var(--bg-hover)}.trpg-stepper__btn:disabled{color:var(--disabled-text);cursor:not-allowed}.trpg-stepper__val{min-width:72px;font-weight:var(--fw-semibold);border-inline:var(--border) solid var(--line);place-items:center;display:grid}.trpg-ctrl{align-items:center;gap:var(--sp-3);display:inline-flex}.trpg-ctrl--off .trpg-stepper{opacity:.5;background:var(--disabled-bg)}.trpg-seg{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);display:inline-flex;overflow:hidden}.trpg-seg button{min-height:34px;padding:2px var(--sp-4);color:var(--text);background:0 0;border:0}.trpg-seg button+button{border-left:var(--border) solid var(--line-ctrl)}.trpg-seg button:hover:not(:disabled):not([aria-pressed=true]){background:var(--bg-hover)}.trpg-seg button[aria-pressed=true]{background:var(--primary);color:var(--on-primary);font-weight:var(--fw-semibold)}.trpg-seg button:disabled{opacity:.4;cursor:not-allowed}.trpg-select-trigger{justify-content:space-between;align-items:center;gap:var(--sp-2);width:100%;min-height:var(--hit);padding:0 var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);color:var(--text);display:inline-flex}.trpg-select-content,.trpg-dropdown,.trpg-popover{z-index:100003;background:var(--surface);color:var(--text);border:var(--border) solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-2)}.trpg-select-content{min-width:var(--reka-select-trigger-width,160px);max-height:min(320px, var(--reka-select-content-available-height));overflow:hidden}.trpg-select-viewport{max-height:inherit;padding:var(--sp-1);overflow-y:auto}.trpg-select-item,.trpg-dropdown__item{justify-content:space-between;align-items:center;gap:var(--sp-3);min-height:40px;padding:4px var(--sp-3);border-radius:var(--r-xs);cursor:pointer;color:var(--text);display:flex}.trpg-dropdown{padding:var(--sp-1);min-width:168px;max-height:min(var(--reka-dropdown-menu-content-available-height,340px), 340px);overscroll-behavior:contain;overflow-y:auto}.trpg-select-item[data-highlighted],.trpg-dropdown__item[data-highlighted]{background:var(--bg-hover);outline:none}.trpg-select-item[data-state=checked]{font-weight:var(--fw-semibold);color:var(--primary-text)}.trpg-dropdown__item--danger{color:var(--danger-text)}.trpg-dropdown__item[data-disabled]{opacity:.5;cursor:not-allowed}.trpg-dropdown__reason{font-size:var(--fs-xs);color:var(--text2)}.trpg-popover{width:min(320px,92vw);padding:var(--sp-3)}.trpg-combo__anchor{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);align-items:center;display:flex}.trpg-combo__input{min-width:0;min-height:var(--hit);padding:4px var(--sp-3);color:var(--text);background:0 0;border:0;flex:1}.trpg-combo__input:focus-visible{box-shadow:none}.trpg-combo__anchor:focus-within{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--focus)}.trpg-combo__content{width:var(--reka-combobox-trigger-width);min-width:260px;max-height:min(320px, var(--reka-combobox-content-available-height,320px));flex-direction:column;display:flex}.trpg-combo__content .trpg-select-viewport{flex:1;min-height:0;max-height:none}.trpg-combo__count{padding:6px var(--sp-3);border-bottom:var(--border) solid var(--line);color:var(--text2);font-size:var(--fs-sm)}.trpg-combo__empty{padding:var(--sp-3);color:var(--text2)}.trpg-tip{max-width:100%;display:inline-flex;position:relative}.trpg-tip.is-inline{display:inline}.trpg-tip__bubble{z-index:100004;max-width:260px;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-md);background:var(--hero-bg);color:var(--hero-ink);font-size:var(--fs-sm);text-align:left;white-space:pre-line;pointer-events:none;box-shadow:var(--shadow-2);animation:trpg-fade var(--dur-base) var(--ease-out);gap:1px;line-height:1.5;display:grid;position:fixed}.trpg-modal-root{display:contents}.trpg-modal{z-index:var(--z-modal);padding:var(--sp-5);background:color-mix(in srgb, var(--text) 46%, transparent);animation:trpg-fade var(--dur-base) var(--ease-out);justify-content:center;align-items:center;display:flex;position:absolute;inset:0}.trpg-modal__card{background:var(--surface);border-radius:var(--r-lg);width:min(640px,100%);height:min(600px,100%);min-height:0;max-height:100%;box-shadow:var(--shadow-3);animation:trpg-rise var(--dur-slow) var(--ease-out);flex-direction:column;display:flex;overflow:hidden}.trpg-modal[data-variant=drawer]{justify-content:flex-end;padding:0}.trpg-modal[data-variant=drawer] .trpg-modal__card{border-radius:var(--r-lg) 0 0 var(--r-lg);width:min(440px,100%);height:100%;animation:trpg-slide var(--dur-slow) var(--ease-out)}.trpg-modal[data-variant=confirm] .trpg-modal__card{width:min(440px,100%);height:auto}.trpg-modal[data-variant=dialog] .trpg-modal__card[data-sized]{width:min(var(--trpg-drawer-width), 100%);height:min(var(--trpg-dlg-h,600px), 100%)}.trpg-modal[data-variant=drawer] .trpg-modal__card[data-sized]{width:min(var(--trpg-drawer-width), 100%)}@keyframes trpg-rise{0%{opacity:0;transform:translateY(10px)scale(.985)}}@keyframes trpg-slide{0%{opacity:0;transform:translate(32px)}}@keyframes trpg-sheet{0%{opacity:0;transform:translateY(100%)}}.trpg-modal__head{align-items:center;gap:var(--sp-3);min-height:52px;padding:var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-5);border-bottom:var(--border) solid var(--line);flex:none;display:flex}.trpg-modal__title{min-width:0;font-size:var(--fs-xl);font-weight:var(--fw-semibold);text-overflow:ellipsis;white-space:nowrap;flex:1;overflow:hidden}.trpg-modal__back{max-width:40%;min-height:var(--hit);margin-left:calc(-1 * var(--sp-3));padding:0 var(--sp-2);border-radius:var(--r-sm);color:var(--primary-text);font-weight:var(--fw-semibold);white-space:nowrap;background:0 0;border:0;align-items:center;gap:2px;display:inline-flex}.trpg-modal__back span{text-overflow:ellipsis;overflow:hidden}.trpg-modal__back:hover{background:var(--bg-hover)}.trpg-sheet-grip{background:var(--line-ctrl);opacity:.5;border-radius:3px;width:44px;height:5px;margin:8px auto 0;display:none}.trpg-modal__pages{flex:1;min-height:0;position:relative}.trpg-modal[data-variant=confirm] .trpg-modal__pages{flex-direction:column;flex:0 auto;display:flex}.trpg-modal__page{min-height:0;padding:var(--sp-4) var(--sp-5) var(--sp-5);transition:opacity var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std), visibility 0s;flex-direction:column;display:flex;position:absolute;inset:0;overflow:auto}.trpg-modal[data-variant=confirm] .trpg-modal__page{flex:0 auto;position:relative;overflow:hidden}.trpg-modal__page.is-under{opacity:0;visibility:hidden;transition:opacity var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std), visibility 0s var(--dur-fast);transform:translate(-24px)}.trpg-page-enter-from,.trpg-page-leave-to{opacity:0;transform:translate(24px)}.trpg-page-enter-active,.trpg-page-leave-active{transition:opacity var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std)}.trpg-modal[data-variant=confirm] .trpg-page-leave-active{position:absolute;inset:0}.trpg-window[data-layout=narrow] .trpg-modal{background:var(--surface);align-items:stretch;padding:0}.trpg-window[data-layout=narrow] .trpg-modal__card{border-radius:0;width:100%;height:100%}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=drawer]{background:color-mix(in srgb, var(--text) 46%, transparent);align-items:flex-end}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=drawer] .trpg-modal__card{border-radius:14px 14px 0 0;height:88%;animation-name:trpg-sheet}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=drawer] .trpg-sheet-grip{display:block}.trpg-window[data-layout=mid] .trpg-modal[data-variant=drawer] .trpg-modal__card{width:min(440px,100%)}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=confirm]{background:color-mix(in srgb, var(--text) 46%, transparent);align-items:flex-end}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=confirm] .trpg-modal__card{border-radius:14px 14px 0 0;height:auto;animation-name:trpg-sheet}.trpg-confirm{gap:var(--sp-3);flex-direction:column;min-height:0;max-height:100%;display:flex}.trpg-modal[data-variant=sheet] .trpg-confirm{height:100%;padding:var(--sp-4) var(--sp-5) var(--sp-5)}.trpg-confirm__message{flex:none}.trpg-confirm__scroll{gap:var(--sp-3);min-height:0;padding-right:var(--sp-1);overscroll-behavior:contain;flex:0 auto;align-content:start;display:grid;overflow:auto}.trpg-confirm__section{gap:var(--sp-1);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);display:grid}.trpg-confirm__section[data-tone=must]{border-color:var(--danger-line);background:var(--danger-bg)}.trpg-confirm__section[data-tone=must] .trpg-confirm__h{color:var(--danger-text)}.trpg-confirm__h{font-size:var(--fs-sm);font-weight:var(--fw-semibold);margin:0}.trpg-confirm__h small{margin-left:var(--sp-2);color:var(--text3);font-weight:400}.trpg-confirm__details{padding-left:var(--sp-5);color:var(--text2);overflow-wrap:anywhere;list-style:outside}.trpg-confirm__actions{justify-content:flex-end;gap:var(--sp-2);margin-top:var(--sp-1);padding-top:var(--sp-2);border-top:var(--border) solid var(--line);flex:none;display:flex}.trpg-confirm__actions--stack{flex-wrap:wrap}.trpg-window[data-layout=narrow] .trpg-confirm__actions{flex-direction:column-reverse}.trpg-window[data-layout=narrow] .trpg-confirm__actions .trpg-btn{width:100%}.trpg-warn{color:var(--warn-text)}.page-stack{gap:var(--sp-4);align-content:start;display:grid}.page-intro{color:var(--text2)}.trpg-info__line{margin:0}.trpg-modal[data-variant=sheet] .trpg-modal__card{width:68%;min-width:min(480px,100%);height:70%;min-height:min(520px,100%)}.trpg-modal{cursor:grab}.trpg-modal__card{cursor:auto}.trpg-modal[data-variant=sheet] .trpg-modal__page{padding:0;overflow:hidden}.trpg-modal[data-variant=sheet] .trpg-modal__title{font-family:var(--font-serif)}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=sheet]{background:color-mix(in srgb, var(--text) 46%, transparent);align-items:flex-end}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=sheet] .trpg-modal__card{border-radius:14px 14px 0 0;height:88%;animation-name:trpg-sheet}.trpg-window[data-layout=narrow] .trpg-modal[data-variant=sheet] .trpg-sheet-grip{display:block}", v$e = ".lib-page{flex-direction:column;height:100%;min-height:0;display:flex}.lib-top{align-items:center;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);flex-wrap:wrap;flex:none;display:flex}.trpg-window[data-layout=narrow] .lib-top{padding:var(--sp-2) var(--sp-3);gap:var(--sp-2)}.lib-end{align-items:center;gap:var(--sp-2);flex:none;margin-left:auto;display:flex}.lib-scroll{min-height:0;padding:0 var(--sp-4) var(--sp-8,72px);flex:1;overflow:auto}.trpg-window[data-layout=narrow] .lib-scroll{padding:0 var(--sp-3) 72px}.lib-sec{align-items:center;gap:var(--sp-2);padding:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text2);display:flex}.lib-muted{color:var(--text2)}.lib-faint{color:var(--text3)}.lib-src{color:var(--text3);font-size:var(--fs-xs);font-weight:var(--fw-regular);font-family:var(--font-sans)}.lib-name{text-overflow:ellipsis;white-space:nowrap;min-width:0;font-family:var(--font-serif);font-weight:var(--fw-semibold);text-align:left;color:inherit;font-size:inherit;background:0 0;border:0;flex:1;padding:0;overflow:hidden}.lib-name:hover{text-underline-offset:4px;-webkit-text-decoration:underline dotted;text-decoration:underline dotted}.trpg-shelf__row[data-off=true] .lib-name{color:var(--text2);font-weight:var(--fw-regular)}.lib-alt-name{margin-left:var(--sp-2);color:var(--text3);font-family:var(--font-sans,inherit);font-weight:var(--fw-regular);font-size:var(--fs-sm)}.lib-rowmeta{color:var(--text2);font-size:var(--fs-xs);white-space:nowrap}.trpg-window[data-layout=narrow] .lib-rowmeta{display:none}.trpg-shelf+.lib-sec{margin-top:var(--sp-2)}.lib-shelfbox{flex:none;min-height:0;overflow:hidden}.lib-banner{align-items:center;gap:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-md);background:var(--primary-tint);color:var(--primary-text);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.lib-banner>span:first-of-type:not(.trpg-spinner),.lib-banner>.trpg-spinner+span{overflow-wrap:anywhere;flex:140px;min-width:0}.lib-banner>.trpg-spinner{flex:none}.lib-banner--warn{background:var(--surface);color:var(--text);box-shadow:inset 0 0 0 2px var(--danger-line)}.lib-mbody{flex-direction:column;height:100%;min-height:0;display:flex}.lib-mscroll{--lib-row-h:44px;flex:1;min-height:0;overflow:auto}.trpg-window[data-layout=narrow] .lib-mscroll{--lib-row-h:48px}.lib-filter{align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4) var(--sp-2);flex-wrap:wrap;flex:none;display:flex}.lib-filter .trpg-input{flex:160px;min-width:140px}.lib-pills{gap:var(--sp-2);padding:0 var(--sp-4) var(--sp-2);flex:none;display:flex;overflow-x:auto}.lib-pills .trpg-pill{background:var(--surface);cursor:pointer;flex:none}.lib-pills .trpg-pill[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:var(--fw-semibold)}.lib-pills .trpg-pill small{font-size:var(--fs-xs);opacity:.8;margin-left:4px}.lib-list{border-top:var(--border) solid var(--line);align-content:start;display:grid}.lib-list__row{align-items:center;gap:var(--sp-3);min-height:44px;padding:4px var(--sp-4);border:0;border-bottom:var(--border) solid var(--line);background:var(--surface);text-align:left;color:var(--text);font:inherit;cursor:pointer;width:100%;display:flex}.lib-list__row:hover{background:var(--bg-hover)}.lib-list__row .lib-name{font-weight:var(--fw-semibold)}.lib-list__row[data-off=true] .lib-name{color:var(--text3)}.lib-count{padding:var(--sp-2) var(--sp-4);color:var(--text2);font-size:var(--fs-xs);gap:var(--sp-3);flex:none;align-items:center;display:flex}.lib-state{gap:var(--sp-2);padding:var(--sp-6) var(--sp-5);justify-items:start;display:grid}.lib-state h3{font-size:var(--fs-lg);font-weight:var(--fw-semibold);margin:0}.lib-skel{gap:var(--sp-2);padding:var(--sp-4);display:grid}.lib-skel i{background:linear-gradient(90deg, var(--bg-side), var(--line), var(--bg-side));opacity:.7;border-radius:4px;height:14px;display:block}.lib-dtools{align-items:center;gap:var(--sp-3);padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);background:var(--bg-sunk);flex-wrap:wrap;flex:none;display:flex}.lib-entrytabs{flex-direction:column;flex:1;min-height:0;display:flex}.lib-entrytabs__list{flex:none;padding-block-start:var(--sp-2)}.lib-entrytabs__list [data-state=active]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.lib-entrytabs>[hidden]{display:none}.lib-class-table tr>:first-child{background:var(--bg-sunk);position:sticky;left:0}.lib-class-table td{white-space:normal}.lib-class-picker{margin-block-end:var(--sp-3)}.lib-dbody{padding:var(--sp-4) var(--sp-5) var(--sp-6);gap:var(--sp-3);line-height:var(--lh-body);align-content:start;display:grid}.trpg-window[data-layout=narrow] .lib-dbody{padding:var(--sp-4) var(--sp-4) var(--sp-6)}.lib-dbody p{margin:0}.lib-dbody h3{margin:var(--sp-2) 0 0;font-size:var(--fs-md);font-weight:var(--fw-semibold)}.lib-srcline{color:var(--text3);font-size:var(--fs-xs)}.lib-sumline{gap:2px var(--sp-4);color:var(--text2);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.lib-sumline b{color:var(--text);font-weight:var(--fw-semibold)}.lib-block{gap:var(--sp-1);padding:var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--bg-sunk);display:grid}.lib-rtable{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}.lib-rtable th,.lib-rtable td{border:var(--border) solid var(--line);text-align:left;vertical-align:top;padding:6px 10px}.lib-rtable th{background:var(--bg-sunk);white-space:nowrap}.lib-tablewrap{overflow:auto}.lib-list-ul{gap:var(--sp-1);margin:0;padding-left:1.4em;display:grid}.lib-quote{padding-left:var(--sp-3);border-left:3px solid var(--line-ctrl);color:var(--text2);margin:0}.lib-inset{padding:var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--bg-sunk);gap:var(--sp-2);display:grid}.lib-dice{color:var(--primary-text);font:inherit;line-height:inherit;text-underline-offset:3px;white-space:nowrap;cursor:pointer;background:0 0;border:0;padding:0;text-decoration:underline;text-decoration-thickness:1px;display:inline}.lib-dice:hover{text-decoration-thickness:2px}.lib-fold{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--bg-sunk)}.lib-fold>summary{align-items:center;gap:var(--sp-2);min-height:40px;padding:0 var(--sp-3);cursor:pointer;list-style:none;display:flex}.lib-fold__body{padding:0 var(--sp-3) var(--sp-3);font-size:var(--fs-sm);overflow:auto}.lib-headsw{flex:none;align-items:center;gap:6px;display:inline-flex}.lib-sortbar{align-items:center;gap:var(--sp-2);padding:0 var(--sp-4) var(--sp-2);font-size:var(--fs-sm);color:var(--text2);flex-wrap:wrap;display:flex}.lib-table{border-collapse:separate;border-spacing:0;width:100%;font-size:var(--fs-sm)}.lib-table th{z-index:2;text-align:left;white-space:nowrap;font-weight:var(--fw-semibold);color:var(--text2);background:var(--bg-sunk);border-bottom:var(--border) solid var(--line);padding:0 10px;position:sticky;top:0}.lib-th{min-height:36px;color:var(--text);font:inherit;font-weight:var(--fw-semibold);cursor:pointer;background:0 0;border:0;align-items:center;gap:2px;padding:0;display:inline-flex}.lib-table td{white-space:nowrap;border-bottom:var(--border) solid var(--line);background:var(--surface);padding:8px 10px}.lib-table tbody tr{cursor:pointer}.lib-table tbody tr:hover td{background:var(--bg-hover)}.lib-table td.lib-name{font-weight:var(--fw-semibold);text-overflow:ellipsis;max-width:220px;overflow:hidden}.lib-table tr[data-off=true] td{color:var(--text3)}.lib-table th:first-child,.lib-table td:first-child{z-index:1;position:sticky;left:0}.lib-table th:first-child{z-index:3}.trpg-window[data-layout=narrow] .lib-table td{padding:12px 10px}.lib-sortable{opacity:.35}.lib-fold--bar{margin:0 var(--sp-4) var(--sp-2)}.lib-fold--bar>summary small{color:var(--text2);font-weight:var(--fw-regular)}.lib-fold--bar .lib-fold__body{gap:var(--sp-2);max-height:220px;display:grid}.lib-dlcard{gap:var(--sp-2);margin-top:var(--sp-3);padding:var(--sp-4);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);display:grid}.lib-dlcard__top{align-items:center;gap:var(--sp-3);flex-wrap:wrap;display:flex}.lib-title{font-size:var(--fs-lg);font-weight:var(--fw-semibold)}.lib-rbar{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);background:var(--bg-sunk);flex:none;display:flex}.lib-read{flex:1;grid-template-columns:1fr;min-height:0;display:grid}.lib-read[data-toc=true]{grid-template-columns:200px 1fr}.trpg-window[data-layout=narrow] .lib-read[data-toc=true]{grid-template-columns:1fr}.trpg-window[data-layout=narrow] .lib-read[data-toc=true] main{display:none}.lib-read>aside{border-right:var(--border) solid var(--line);background:var(--bg-sunk);overflow:auto}.lib-toc{align-content:start;display:grid}.lib-toc summary{padding:var(--sp-2) var(--sp-3);font-weight:var(--fw-semibold);cursor:pointer}.lib-toc details>button{width:100%}.lib-toc .lib-toc__section[data-depth=true]{padding-inline-start:var(--sp-5)}.lib-toc__chapter{align-items:center;gap:var(--sp-1);width:100%;min-width:0;min-height:40px;padding:0 var(--sp-3);color:var(--text);font:inherit;font-weight:var(--fw-semibold);text-align:left;cursor:pointer;background:0 0;border:0;border-left:3px solid #0000;display:flex}.lib-toc__chapter span{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.lib-toc__chapter:hover{background:var(--bg-hover)}.lib-toc__chapter[aria-current=true]{border-left-color:var(--primary);background:var(--primary-tint)}.lib-toc__sections{grid-template-rows:1fr;display:grid}.lib-toc__inner{min-height:0;display:grid;overflow:hidden}.lib-toc-drop-enter-active,.lib-toc-drop-leave-active{transition:grid-template-rows var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out)}.lib-toc-drop-enter-from,.lib-toc-drop-leave-to{opacity:0;grid-template-rows:0fr}.lib-toc__caret{transition:transform var(--dur-base) var(--ease-out);flex:none}.lib-toc__chapter[aria-expanded=true] .lib-toc__caret{transform:rotate(90deg)}@media (prefers-reduced-motion:reduce){.lib-toc-drop-enter-active,.lib-toc-drop-leave-active,.lib-toc__caret{transition:none}}[data-reader-current]{background:var(--primary-tint)}.lib-author-block{overflow-wrap:anywhere;min-width:0;display:flow-root}.lib-author-block table{border-collapse:collapse;width:100%}.lib-author-block table.ve-rd__table th,.lib-author-block table.ve-rd__table td{border:var(--border) solid var(--line);padding:var(--sp-2)}.lib-roll-outcome{margin-block:var(--sp-2)}.lib-toc button{min-height:40px;padding:0 var(--sp-3);text-align:left;color:var(--text);font:inherit;cursor:pointer;background:0 0;border:0;border-left:3px solid #0000;align-items:center;display:flex}.lib-toc button[aria-current=true]{border-left-color:var(--primary);background:var(--primary-tint);font-weight:var(--fw-semibold)}.lib-sec-block{gap:var(--sp-3);display:grid}.lib-stat{display:grid}.lib-stat>div{gap:var(--sp-3);border-bottom:1px dotted var(--line);font-size:var(--fs-sm);grid-template-columns:72px 1fr;padding:5px 0;display:grid}.lib-stat>div>span:first-child{color:var(--text2)}.lib-abil{gap:var(--sp-2);text-align:center;padding:var(--sp-2) 0;grid-template-columns:repeat(6,1fr);display:grid}.trpg-window[data-layout=narrow] .lib-abil{grid-template-columns:repeat(3,1fr)}.lib-abil>div{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);font-size:var(--fs-sm);padding:4px 2px}.lib-abil small{color:var(--text2);font-size:var(--fs-xs);display:block}.lib-rtable tr[data-hit=true] td{background:var(--primary-tint);font-weight:var(--fw-semibold)}.lib-rolltable{gap:var(--sp-2);display:grid}.lib-numbox{align-items:center;gap:var(--sp-2);display:inline-flex}.lib-versions{gap:var(--sp-2);display:grid}.lib-alt-row{justify-content:space-between;align-items:center;gap:var(--sp-3);min-height:36px;display:flex}.lib-versions__head{align-items:center;gap:var(--sp-3);flex-wrap:wrap;display:flex}.lib-alt-pick{width:100%;padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer;justify-content:flex-start;min-height:44px}.lib-alt-pick[data-on=true]{border-color:var(--primary);background:var(--primary-tint)}.lib-alt-pick:focus-visible{outline:2px solid var(--focus,var(--primary));outline-offset:2px}.lib-alt-pick__dot{border:2px solid var(--line-ctrl);background:0 0;border-radius:50%;flex:none;width:14px;height:14px}.lib-alt-pick[data-on=true] .lib-alt-pick__dot{border-color:var(--primary);background:radial-gradient(circle, var(--primary) 45%, transparent 50%)}.lib-alt-pick__name{overflow-wrap:anywhere;min-width:0}.lib-variants{gap:var(--sp-1) var(--sp-3);flex-wrap:wrap;display:flex}.lib-table tbody tr:not(.lib-spacer){height:var(--lib-row-h,44px)}.lib-table tr.lib-spacer,.lib-table tr.lib-spacer td{cursor:default;background:0 0;border:0;padding:0}.lib-list__row{height:var(--lib-row-h,44px);box-sizing:border-box}.lib-table td{box-sizing:border-box;text-overflow:ellipsis;overflow:hidden}.lib-pad{padding:var(--sp-4) var(--sp-5) 72px;gap:var(--sp-3);align-content:start;display:grid}.trpg-window[data-layout=narrow] .lib-pad{padding:var(--sp-4) var(--sp-4) 72px}.lib-pad .trpg-check,.lib-fold__body .trpg-check{border-bottom:var(--border) solid var(--line);align-items:center;width:100%;min-height:40px;display:flex}.lib-img{margin:var(--sp-2) 0;gap:var(--sp-1);display:grid}.lib-img__open{align-items:center;gap:var(--sp-2);color:inherit;font:inherit;cursor:pointer;background:0 0;border:0;justify-self:start;padding:2px 0;display:inline-flex}.lib-img__open .lib-img__label{text-underline-offset:4px;font-family:var(--font-serif);font-weight:var(--fw-semibold);-webkit-text-decoration:underline dotted;text-decoration:underline dotted}.lib-img__pic{border-radius:var(--r-md);max-width:100%;height:auto;display:block}.lib-img__err{align-items:center;gap:var(--sp-2);margin:0;display:flex}.lib-gallery{gap:var(--sp-3);grid-template-columns:repeat(auto-fill,minmax(160px,1fr));display:grid}.lib-hr{border:0;border-top:var(--border) solid var(--line);margin:var(--sp-3) 0}.lib-bar{background:var(--line);vertical-align:middle;border-radius:3px;flex:none;width:96px;height:6px;display:inline-block;position:relative;overflow:hidden}.lib-bar>i{background:var(--primary);transition:width var(--dur-base) var(--ease-std);border-radius:3px;position:absolute;top:0;bottom:0;left:0}.lib-bar[data-indet=true]>i{width:36%;animation:1.2s ease-in-out infinite alternate lib-bar-slide}@keyframes lib-bar-slide{0%{left:0}to{left:64%}}.lib-dling{align-items:center;gap:var(--sp-2);display:inline-flex}.lib-banner>.lib-bar{margin-left:auto}@media (prefers-reduced-motion:reduce){.lib-bar[data-indet=true]>i{animation:none;left:32%}}.trpg-shelf__row{content-visibility:auto;contain-intrinsic-size:auto 48px}.lib-ability{text-align:center;font-weight:var(--fw-semibold);margin:var(--sp-2) 0}.lib-embedded{margin:var(--sp-3) 0;border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);overflow:hidden}.lib-embedded__head{align-items:center;gap:var(--sp-2);padding:var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-1);background:var(--primary-tint);border-bottom:var(--border) solid var(--line);font-family:var(--font-serif);display:flex}.lib-embedded__head small{font-family:var(--font-sans,inherit);margin-left:auto}.lib-embedded[data-fluff=true] .lib-embedded__head{background:var(--bg)}.lib-embedded>div,.lib-embedded__body{padding:var(--sp-2) var(--sp-3)}.lib-embedded .lib-embedded__body{padding:0}.lib-embedded h4{margin:var(--sp-2) 0 var(--sp-1);font-size:var(--fs-md,1rem)}.lib-inline{display:inline}.lib-filter--top{z-index:3;padding:var(--sp-3) 0 var(--sp-2);background:var(--bg);position:sticky;top:0}.lib-dlsec{gap:var(--sp-2);min-width:0;margin-top:var(--sp-4);padding:var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);display:grid}.lib-dlsec__head{align-items:center;gap:var(--sp-2) var(--sp-3);flex-wrap:wrap;min-width:0;display:flex}.lib-dlsec__head .lib-title{flex:1 0 auto}.lib-dlsec__tools{gap:var(--sp-2);flex-wrap:wrap;flex:280px;justify-content:flex-end;align-items:center;min-width:0;display:flex}.lib-dlsec__tools .trpg-input{flex:auto;min-width:0;max-width:320px}.trpg-window[data-layout=wide] .lib-dlsec__tools{flex-wrap:nowrap}.lib-dlsec__tools .trpg-btn{white-space:nowrap;flex:none}.lib-dlsec__bar{align-items:center;gap:var(--sp-2);flex-wrap:wrap;display:flex}.lib-dlsec__bar .lib-banner{flex:100%}.lib-dlsec__list{min-width:0}.lib-dlsec__empty{padding:var(--sp-2) 0;margin:0}.lib-dlgrp{border-top:var(--border) solid var(--line);min-width:0}.lib-dlgrp:first-child{border-top:0}.lib-dlgrp__sum{align-items:center;gap:var(--sp-2);min-height:var(--hit);display:flex}.lib-dlgrp__btn{align-items:center;gap:var(--sp-1);min-height:var(--hit);color:var(--text);font:inherit;font-weight:var(--fw-semibold);text-align:left;cursor:pointer;background:0 0;border:0;flex:1;padding:0;display:inline-flex}.lib-dlgrp__btn small{margin-left:var(--sp-2);color:var(--text3);font-weight:var(--fw-regular)}.lib-dlgrp__rows{min-width:0;margin:0 0 var(--sp-2)}.lib-dlgrp__rows .trpg-row{gap:var(--sp-2)}.lib-dlgrp__rows .trpg-row[data-selected=true]{background:var(--primary-tint)}.lib-selbar{z-index:2;align-items:center;gap:var(--sp-2);min-width:0;padding:var(--sp-2) var(--sp-3);margin:0 calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3));border-top:var(--border) solid var(--line);background:var(--surface);box-shadow:0 -4px 10px color-mix(in srgb, var(--text) 8%, transparent);border-radius:0 0 var(--r-md) var(--r-md);flex-wrap:wrap;display:flex;position:sticky;bottom:0}.lib-selbar .lib-end{justify-content:flex-end;gap:var(--sp-2);flex-wrap:wrap;flex:auto;min-width:0;display:inline-flex}.lib-selbar>.lib-muted{min-width:0}.lib-selbar{padding-right:calc(var(--sp-3) + 64px)}.lib-scroll:has(.lib-selbar){padding-bottom:0}.lib-scroll:has(.lib-selbar) .lib-dlsec{padding-bottom:var(--sp-3)}.trpg-window[data-layout=narrow] .lib-dlsec__head .lib-title{flex:100%}.trpg-window[data-layout=narrow] .lib-dlsec__tools{flex:100%;justify-content:flex-start}.trpg-window[data-layout=narrow] .lib-dlsec__tools .trpg-input{flex:100%;max-width:none}.trpg-window[data-layout=narrow] .lib-dlsec__tools .trpg-btn{flex:0 auto}.trpg-window[data-layout=narrow] .lib-selbar .lib-end{flex:100%;justify-content:flex-start}.trpg-window[data-layout=narrow] .lib-selbar .lib-end .trpg-btn{flex:120px}.trpg-window[data-layout=narrow] .lib-scroll:has(.lib-selbar){padding-bottom:0}.lib-langsw{border:var(--border) solid var(--line);border-radius:var(--r-pill);background:var(--surface);box-shadow:inset 0 1px 3px color-mix(in srgb, var(--text) 12%, transparent);flex:none;padding:2px;display:inline-flex}.lib-langsw__btn{min-width:44px;min-height:28px;padding:0 var(--sp-3);border-radius:var(--r-pill);color:var(--text2);font:inherit;font-size:var(--fs-sm);font-weight:var(--fw-semibold);cursor:pointer;transition:background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);background:0 0;border:0}.lib-langsw__btn:hover:not(:disabled):not([aria-pressed=true]){background:var(--bg-hover);color:var(--text)}.lib-langsw__btn[aria-pressed=true]{background:var(--primary);color:var(--on-primary);cursor:default}.lib-langsw__btn:disabled{opacity:.4;cursor:not-allowed}.lib-langsw__btn:focus-visible{outline:2px solid var(--focus,var(--primary));outline-offset:1px}.lib-deadlink{-webkit-text-decoration:underline dashed var(--text3);text-decoration:underline dashed var(--text3);text-underline-offset:3px;cursor:help;color:var(--text2)}.lib-deadlink__q{color:var(--text3);margin-left:1px;font-size:.7em}.lib-author-table table{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}.lib-author-table th,.lib-author-table td{border:var(--border) solid var(--line);text-align:left;vertical-align:top;padding:6px 10px}.lib-author-table th{background:var(--bg-sunk)}.lib-author-table caption{color:var(--text2);font-size:var(--fs-sm);text-align:left;padding-bottom:var(--sp-1)}.lib-author-table tr[data-hit=true] td{background:var(--primary-tint);font-weight:var(--fw-semibold)}.lib-rolltable__bar{margin-bottom:var(--sp-1);justify-content:flex-end;display:flex}.trpg-shelf__row .trpg-check.lib-rowpick{flex:none}.lib-errdetail{padding:var(--sp-3);border-radius:var(--r-sm);background:var(--bg-sunk);font-size:var(--fs-xs);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;max-height:50vh;margin:0;overflow:auto}.lib-draftlist{margin:calc(-1 * var(--sp-2)) 0 var(--sp-3);padding:var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);gap:2px;display:grid}.lib-draftlist__row{align-items:center;gap:var(--sp-2);min-height:40px;display:flex}.lib-draftlist__name{text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;overflow:hidden}.lib-draftlist__foot{padding-top:var(--sp-1);border-top:var(--border) solid var(--line);justify-content:flex-end;display:flex}", y$e = ".trpg-hero,.trpg-banner{gap:var(--sp-1);width:100%;min-height:168px;padding:var(--sp-6);border-radius:var(--r-lg);background:var(--hero-bg);color:var(--hero-ink);text-align:left;box-shadow:var(--shadow-2);transition:box-shadow var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);border:0;align-content:end;display:grid;position:relative;overflow:hidden}button.trpg-hero:hover:not(:disabled){box-shadow:var(--shadow-3);transform:translateY(-1px)}button.trpg-hero:active:not(:disabled){transform:none}.trpg-window[data-layout=narrow] .trpg-hero,.trpg-window[data-layout=narrow] .trpg-banner{min-height:140px;padding:var(--sp-5) var(--sp-4)}.trpg-hero--idle{background:var(--bg-side);color:var(--text);box-shadow:none}.trpg-hero--idle .trpg-hero__sub{color:var(--text2)}.trpg-hero--off{opacity:.55;cursor:not-allowed;box-shadow:none}.trpg-hero__art{pointer-events:none;width:100%;height:100%;position:absolute;inset:0}.trpg-hero__art .far{fill:color-mix(in srgb, var(--hero-ink) 9%, var(--hero-bg))}.trpg-hero__art .mid{fill:color-mix(in srgb, var(--hero-ink) 14%, var(--hero-bg))}.trpg-hero__art .near{fill:color-mix(in srgb, var(--hero-ink) 20%, var(--hero-bg))}.trpg-hero__art .castle{fill:color-mix(in srgb, var(--hero-ink) 28%, var(--hero-bg))}.trpg-hero__art .lit,.trpg-hero__art .moon{fill:var(--accent)}.trpg-hero__art .moon{opacity:.85}.trpg-hero__title,.trpg-hero__sub,.trpg-hero__go,.trpg-banner__title,.trpg-banner__line,.trpg-banner__go{position:relative}.trpg-hero__title,.trpg-banner__title{font-size:var(--fs-3xl);font-weight:var(--fw-bold);line-height:var(--lh-tight);overflow-wrap:anywhere}.trpg-window[data-layout=narrow] .trpg-hero__title,.trpg-window[data-layout=narrow] .trpg-banner__title{font-size:var(--fs-2xl)}.trpg-hero__sub{color:var(--hero-ink2);max-width:30em}.trpg-hero__go{margin-top:var(--sp-3);justify-self:start;align-items:center;gap:var(--sp-2);padding:7px var(--sp-4);border-radius:var(--r-sm);background:var(--primary-hover);color:var(--on-primary);font-weight:var(--fw-semibold);display:inline-flex}.trpg-banner{align-content:space-between;gap:var(--sp-3)}.trpg-banner__main{gap:var(--sp-1);color:inherit;text-align:left;background:0 0;border:0;padding:0;display:grid;position:relative}.trpg-banner__main:focus-visible{box-shadow:0 0 0 2px var(--hero-bg), 0 0 0 4px var(--accent)}.trpg-banner__foot{justify-content:space-between;align-items:center;gap:var(--sp-3);display:flex;position:relative}.trpg-banner__new{align-items:center;gap:var(--sp-2);min-height:var(--hit);padding:0 var(--sp-4);border-radius:var(--r-sm);background:var(--primary-hover);color:var(--on-primary);font-weight:var(--fw-semibold);transition:background var(--dur-fast) var(--ease-std);border:0;display:inline-flex}.trpg-banner__new:hover:not(:disabled){background:var(--primary)}.trpg-banner__new:disabled{background:var(--line);color:var(--text2);cursor:not-allowed}.trpg-banner__line{gap:var(--sp-1) var(--sp-4);color:var(--hero-ink2);flex-wrap:wrap;display:flex}.trpg-banner__state[data-dirty=true]{color:var(--accent);font-weight:var(--fw-semibold)}.trpg-banner__go{font-size:var(--fs-sm);color:var(--hero-ink2);background:0 0;border:0;align-items:center;gap:2px;padding:0;display:inline-flex}.trpg-linkcard{gap:var(--sp-3);width:100%;min-height:var(--hit-touch);padding:var(--sp-3) var(--sp-4);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--text);text-align:left;box-shadow:var(--shadow-1);transition:border-color var(--dur-fast) var(--ease-std), background var(--dur-fast) var(--ease-std);grid-template-columns:auto 1fr auto;align-items:center;display:grid}.trpg-linkcard:hover{background:var(--bg-hover);border-color:var(--line-ctrl)}.trpg-linkcard__icon{border-radius:var(--r-sm);background:var(--primary-tint);width:36px;height:36px;color:var(--primary-text);place-items:center;display:grid}.trpg-linkcard__text{display:grid}.trpg-linkcard__text b{font-weight:var(--fw-semibold)}.trpg-linkcard__text small{color:var(--text2);font-size:var(--fs-xs)}.trpg-linkcard__go{color:var(--text2);font-size:var(--fs-sm);white-space:nowrap;align-items:center;gap:2px;display:inline-flex}.trpg-modal[data-variant=dialog] .trpg-modal__page:has(.trpg-wizard){overflow:hidden}.trpg-wizard{flex-direction:column;flex:1;min-height:0;display:flex}.trpg-steps{margin:0 0 var(--sp-4);gap:var(--sp-2);grid-template-columns:repeat(4,1fr);display:grid}.trpg-steps li{border-bottom:3px solid var(--line);color:var(--text2);align-items:center;display:flex}.trpg-steps li[data-state=done]{border-color:var(--primary-tint-line);color:var(--text)}.trpg-steps li[data-state=current]{border-color:var(--primary);color:var(--text);font-weight:var(--fw-semibold)}.trpg-steps button{align-items:center;gap:var(--sp-2);width:100%;min-height:var(--hit);padding:var(--sp-1) 0;color:inherit;text-align:left;font-weight:inherit;background:0 0;border:0;display:flex}.trpg-steps button:disabled{cursor:default}.trpg-steps li[data-state=done] button:not(:disabled):hover .trpg-steps__n{background:var(--primary-tint-line)}.trpg-steps__n{border:var(--border-strong) solid currentColor;width:22px;height:22px;font-size:var(--fs-xs);border-radius:50%;flex:none;place-items:center;display:grid}.trpg-steps li[data-state=current] .trpg-steps__n{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.trpg-steps li[data-state=done] .trpg-steps__n{background:var(--primary-tint);border-color:var(--primary-tint-line);color:var(--primary-text)}.trpg-steps__compact{margin:0 0 var(--sp-2);font-weight:var(--fw-semibold);display:none}.trpg-window[data-layout=narrow] .trpg-steps{display:none}.trpg-window[data-layout=narrow] .trpg-steps__compact{display:block}.trpg-wizard__title{margin:0 0 var(--sp-3);font-size:var(--fs-xl);font-weight:var(--fw-semibold)}.trpg-wizard__filters{align-items:center;gap:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-3);flex-wrap:wrap;display:flex}.trpg-wizard__filters .trpg-input{flex:160px;min-width:0}.trpg-wizard__picked{margin:var(--sp-3) 0 0;font-weight:var(--fw-semibold);flex:none}.trpg-wizard__body{flex-direction:column;flex:1;min-height:0;display:flex;overflow:auto}.trpg-wizard__foot{justify-content:flex-end;gap:var(--sp-3);padding-top:var(--sp-4);margin-top:var(--sp-3);border-top:var(--border) solid var(--line);flex:none;display:flex}.trpg-window[data-layout=narrow] .trpg-wizard__foot{flex-direction:column-reverse}.trpg-window[data-layout=narrow] .trpg-wizard__foot .trpg-btn{width:100%}.trpg-rulecard{gap:var(--sp-3);padding:var(--sp-4);border:2px solid var(--primary);border-radius:var(--r-md);background:var(--primary-tint);cursor:pointer;display:flex}.trpg-rulecard[aria-disabled=true]{border-color:var(--line);background:var(--surface);opacity:.6;cursor:default}.trpg-rulecard__mark{color:var(--primary-text);line-height:1.5}.trpg-rulecard__body{gap:var(--sp-1);justify-items:start;display:grid}.trpg-field--grow{flex-direction:column;flex:1;min-height:0;margin-bottom:0;display:flex}.trpg-shelf{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-md);background:var(--surface);flex:1;align-content:start;min-height:180px;overflow:auto}.trpg-shelf__group{border-bottom:var(--border) solid var(--line)}.trpg-shelf__group:last-child{border-bottom:0}.trpg-shelf__sum{align-items:center;gap:var(--sp-2);min-height:var(--hit);padding:var(--sp-1) var(--sp-3);font-weight:var(--fw-semibold);background:var(--bg-sunk);cursor:pointer;list-style:none;display:flex}.trpg-shelf__sum::-webkit-details-marker{display:none}.trpg-shelf__group:not([open]) .trpg-shelf__chev-open,.trpg-shelf__group[open] .trpg-shelf__chev-closed{display:none}.trpg-shelf__sum small{font-weight:var(--fw-regular);color:var(--text2);margin-left:auto}.trpg-shelf__row{align-items:center;gap:var(--sp-3);min-height:40px;padding:0 var(--sp-3);border-top:var(--border) solid var(--line);transition:background var(--dur-fast) var(--ease-std);display:flex}.trpg-shelf__row:hover{background:var(--bg-hover)}.trpg-shelf__row small{color:var(--text2);white-space:nowrap;margin-left:auto}.trpg-shelf__row .trpg-check{flex:1;min-width:0}.trpg-summary{gap:var(--sp-1);margin-top:var(--sp-4);padding:var(--sp-3) var(--sp-4);border-radius:var(--r-md);background:var(--bg-sunk);border:var(--border) solid var(--line);display:grid}.trpg-summary b{font-size:var(--fs-lg);font-weight:var(--fw-semibold);overflow-wrap:anywhere}.trpg-drawer{gap:var(--sp-3);flex-direction:column;flex:1;min-height:0;display:flex;position:relative}.trpg-drawer__current{gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);border:var(--border) solid var(--primary-tint-line);border-radius:var(--r-md);background:var(--primary-tint);display:grid}.trpg-drawer__title{font-weight:var(--fw-semibold);font-size:var(--fs-lg);overflow-wrap:anywhere}.trpg-drawer__buttons{gap:var(--sp-2);flex-wrap:wrap;align-items:center;display:flex}.trpg-drawer__body{gap:var(--sp-2);flex:1;align-content:start;min-height:0;display:grid;overflow:auto}.trpg-drawer__bottom{gap:var(--sp-2);padding-top:var(--sp-3);border-top:var(--border) solid var(--line);flex:none;display:flex}.trpg-drawer__bottom--confirm{justify-content:flex-end}.trpg-window[data-layout=narrow] .trpg-drawer__bottom--confirm{flex-direction:column-reverse}.trpg-window[data-layout=narrow] .trpg-drawer__bottom--confirm .trpg-btn{width:100%}.trpg-drawer[data-dragging=true]:after{content:\"松开以导入\";z-index:5;border:2px dashed var(--primary);border-radius:var(--r-md);background:color-mix(in srgb, var(--bg) 88%, transparent);color:var(--primary-text);font-weight:var(--fw-semibold);place-items:center;display:grid;position:absolute;inset:0}.trpg-camp{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);box-shadow:var(--shadow-1)}.trpg-camp>summary{gap:var(--sp-2);padding:var(--sp-3);cursor:pointer;grid-template-columns:auto 1fr auto;align-items:center;list-style:none;display:grid}.trpg-camp>summary::-webkit-details-marker{display:none}.trpg-camp:not([open]) .trpg-camp__chev-open,.trpg-camp[open] .trpg-camp__chev-closed{display:none}.trpg-camp__name{font-weight:var(--fw-semibold);font-size:var(--fs-lg);overflow-wrap:anywhere;min-width:0;display:grid}.trpg-camp__name small{font-weight:var(--fw-regular);font-size:var(--fs-xs);color:var(--text2)}.trpg-saves{padding:0 var(--sp-2) var(--sp-2);gap:4px;margin:0;list-style:none;display:grid}.trpg-saves li{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);border:2px solid #0000;display:flex}.trpg-saves li[data-current=true]{border-color:var(--primary);background:var(--primary-tint)}.trpg-saves__main{flex:1;min-width:0;display:grid}.trpg-saves__top{gap:var(--sp-2);flex-wrap:wrap;align-items:center;display:flex}.trpg-saves__top b{font-weight:var(--fw-semibold);overflow-wrap:anywhere}.trpg-saves__meta{font-size:var(--fs-xs);color:var(--text2);overflow-wrap:anywhere}.trpg-saves__end{align-items:center;gap:var(--sp-1);flex:none;display:flex}.trpg-saves__rename{flex:1;min-width:0;min-height:32px}.trpg-saves__renamerow{align-items:center;gap:var(--sp-1);min-width:0;display:flex}.trpg-saves__renamebtns{flex:none;gap:2px;display:inline-flex}.trpg-saves__noteedit{gap:var(--sp-2);margin-top:var(--sp-1);display:grid}.trpg-saves__noteactions{justify-content:flex-end;gap:var(--sp-2);display:flex}.trpg-fold{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface)}.trpg-fold>summary{align-items:center;gap:var(--sp-2);min-height:var(--hit);padding:var(--sp-1) var(--sp-3);font-weight:var(--fw-semibold);cursor:pointer;list-style:none;display:flex}.trpg-fold>summary::-webkit-details-marker{display:none}.trpg-fold:not([open]) .trpg-fold__chev-open,.trpg-fold[open] .trpg-fold__chev-closed{display:none}.trpg-fold>summary small{font-weight:var(--fw-regular);color:var(--text2);margin-left:auto}.trpg-fold__actions{gap:var(--sp-2);padding:var(--sp-1) var(--sp-3) var(--sp-3);flex-wrap:wrap;display:flex}.trpg-checks{gap:var(--sp-2);display:grid}.trpg-checks>div{gap:var(--sp-1);padding:var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);display:grid}.trpg-checks>div[data-kind=block]{border:2px solid var(--danger-line)}.trpg-checks b{gap:var(--sp-2);font-weight:var(--fw-semibold);align-items:center;display:flex}.trpg-checks .trpg-check{min-height:32px}.trpg-menu{display:grid}.trpg-menu__row{gap:2px var(--sp-3);width:100%;min-height:60px;padding:var(--sp-3) var(--sp-5);border:0;border-bottom:var(--border) solid var(--line);color:var(--text);text-align:left;transition:background var(--dur-fast) var(--ease-std);background:0 0;border-radius:0;grid-template-columns:1fr auto;align-items:center;display:grid}.trpg-window[data-layout=narrow] .trpg-menu__row{min-height:68px;padding:var(--sp-3) var(--sp-4)}.trpg-menu__row:last-child{border-bottom:0}.trpg-menu__row:hover{background:var(--bg-hover)}.trpg-menu__row b{font-weight:var(--fw-semibold)}.trpg-menu__row small{color:var(--text2);grid-column:1}.trpg-menu__row>span{color:var(--text2);grid-area:1/2/span 2;display:grid}.trpg-back{min-height:var(--hit-touch);padding:0 var(--sp-5);color:var(--primary-text);font-weight:var(--fw-semibold);background:0 0;border:0;align-items:center;gap:2px;display:inline-flex}.trpg-pagehead{padding:0 var(--sp-5) var(--sp-2);font-size:var(--fs-xl);font-weight:var(--fw-semibold)}.trpg-settings{display:grid}.trpg-settings__row{gap:4px var(--sp-4);padding:var(--sp-4) var(--sp-5);border-bottom:var(--border) solid var(--line);grid-template-columns:1fr auto;align-items:center;display:grid}.trpg-settings__row:last-child{border-bottom:0}.trpg-settings__row .trpg-field__hint{grid-column:1}.trpg-window[data-layout=narrow] .trpg-settings__row{padding:var(--sp-4);grid-template-columns:1fr}.trpg-window[data-layout=narrow] .trpg-settings__row>.trpg-stepper,.trpg-window[data-layout=narrow] .trpg-settings__row>.trpg-ctrl{justify-self:start}.trpg-diag,.trpg-about{padding:0 var(--sp-5)}.trpg-window[data-layout=narrow] .trpg-diag,.trpg-window[data-layout=narrow] .trpg-about{padding:0 var(--sp-4)}.probe{padding:var(--sp-3) 0;border-bottom:var(--border) solid var(--line)}.probe__head{justify-content:space-between;align-items:center;gap:var(--sp-2);display:flex}.probe__title{font-size:var(--fs-lg);font-weight:var(--fw-semibold)}.probe__hint{margin:var(--sp-1) 0;color:var(--text2);font-size:var(--fs-sm)}.probe__summary{margin:var(--sp-1) 0}.probe__actions{gap:var(--sp-2);margin-top:var(--sp-2);flex-wrap:wrap;display:flex}.probe pre{max-height:200px;margin:var(--sp-2) 0 0;padding:var(--sp-2);background:var(--surface);border:var(--border) solid var(--line);border-radius:var(--r-sm);font-size:var(--fs-xs);white-space:pre-wrap;word-break:break-all;overflow:auto}.probe summary{cursor:pointer;color:var(--text2);font-size:var(--fs-sm)}.report-bar{gap:var(--sp-2);padding:var(--sp-3) 0;flex-wrap:wrap;align-items:center;display:flex}.trpg-import__ok{color:var(--success-text);font-weight:var(--fw-semibold)}", b$e = ".pp{flex-direction:column;min-height:100%;display:flex}.pp-top{justify-content:space-between;align-items:center;gap:var(--sp-3);padding:var(--sp-4) var(--sp-5) var(--sp-2);flex-wrap:wrap;display:flex}.trpg-window[data-layout=narrow] .pp-top{padding:var(--sp-3) var(--sp-4) var(--sp-2)}.pp-tabs{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--bg-sunk);display:inline-flex;overflow:hidden}.pp-tabs button{min-height:34px;padding:0 var(--sp-4);color:var(--text);align-items:center;gap:var(--sp-1);background:0 0;border:0;display:inline-flex}.pp-tabs button+button{border-left:var(--border) solid var(--line-ctrl)}.pp-tabs button small{color:var(--text2);font-size:var(--fs-xs)}.pp-tabs button:hover:not([aria-pressed=true]){background:var(--bg-hover)}.pp-tabs button[aria-pressed=true]{background:var(--primary);color:var(--on-primary);font-weight:var(--fw-semibold)}.pp-tabs button[aria-pressed=true] small{color:inherit;opacity:.85}.trpg-window[data-layout=narrow] .pp-tabs{width:100%}.trpg-window[data-layout=narrow] .pp-tabs button{padding:0 var(--sp-2);min-height:var(--hit-touch);flex:1;justify-content:center}.pp-title{align-items:center;gap:var(--sp-2);font-size:var(--fs-lg);display:flex}.pp-tools{align-items:center;gap:var(--sp-2);margin-left:auto;display:flex}.pp-search{align-items:center;gap:var(--sp-2);margin:0 var(--sp-5) var(--sp-3);color:var(--text2);display:flex;position:relative}.trpg-window[data-layout=narrow] .pp-search{margin:0 var(--sp-4) var(--sp-3)}.pp-search svg{left:var(--sp-3);pointer-events:none;position:absolute}.pp-search .trpg-input{padding-left:34px}.pp-error,.pp-note{align-items:center;gap:var(--sp-2);margin:0 var(--sp-5) var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);background:var(--warn-bg);color:var(--text);font-size:var(--fs-sm);display:flex}.pp-error{border:var(--border) solid var(--danger-line);color:var(--danger-text);background:var(--danger-bg)}.pp-error .trpg-btn{margin-left:auto}.pp-strip{padding:var(--sp-1) var(--sp-5);background:var(--bg-side);border-block:var(--border) solid var(--line);color:var(--text2);font-size:var(--fs-sm);font-weight:var(--fw-semibold);justify-content:space-between;display:flex}.pp-strip small{margin-left:var(--sp-2);font-weight:var(--fw-regular)}.pp-strip__cols{gap:var(--sp-3);margin-right:48px;display:flex}.pp-strip__cols>span{text-align:center}.pp-strip__cols>span:first-child{width:150px}.pp-strip__cols>span:last-child{width:52px}.pp-diff{align-items:baseline;gap:var(--sp-1) var(--sp-3);margin:0 var(--sp-5) var(--sp-2);color:var(--text2);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.pp-diff>b{color:var(--text)}.pp-diff__rating{padding:0 var(--sp-2);border-radius:var(--r-pill);background:var(--bg-sunk);color:var(--text);font-weight:var(--fw-semibold)}.pp-diff__rating[data-rating=high]{background:var(--danger-bg);color:var(--danger-text)}.pp-diff__lines{color:var(--text3)}.trpg-window[data-layout=narrow] .pp-strip{padding-inline:var(--sp-4)}.trpg-window[data-layout=narrow] .pp-strip__cols{display:none}.pp-list{background:var(--surface);margin:0;padding:0;list-style:none}.pp-row{align-items:center;gap:var(--sp-3);min-height:44px;padding:var(--sp-3) var(--sp-5);border-bottom:var(--border) solid var(--line);cursor:pointer;transition:background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);grid-template-columns:36px minmax(0,1fr) 150px 52px auto;display:grid;position:relative;box-shadow:inset 3px 0 #0000}@media (hover:hover){.pp-row:hover:not([data-selected]){background:var(--bg-hover);box-shadow:inset 3px 0 0 var(--line-ctrl)}}.pp-row:focus-within:not([data-selected]){background:var(--bg-hover)}.pp-row:active:not([data-selected]),.pp-row[data-selected]{background:var(--primary-tint);box-shadow:inset 3px 0 0 var(--accent)}@media (prefers-reduced-motion:reduce){.pp-row{transition:none}}.trpg-window[data-layout=narrow] .pp-row{padding:var(--sp-3) var(--sp-4);grid-template-columns:36px minmax(0,1fr) auto}.trpg-window[data-layout=narrow] .pp-hp{align-items:center;gap:var(--sp-3);flex-direction:row;grid-area:2/2}.trpg-window[data-layout=narrow] .pp-ac{grid-area:2/3}.pp-avatar{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);width:36px;height:48px;color:var(--text2);align-self:start;place-items:center;display:grid;overflow:hidden}.pp-avatar img{object-fit:cover;width:100%;height:100%}.pp-main{flex-direction:column;gap:2px;min-width:0;display:flex}.pp-name{align-items:center;gap:var(--sp-1);font-size:var(--fs-lg);display:flex}.pp-name b{font-weight:var(--fw-semibold);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.pp-name-open{min-width:0;max-width:100%;color:var(--text);font:inherit;cursor:pointer;background:0 0;border:0;padding:0;display:flex}.pp-name-open:hover{text-underline-offset:3px;text-decoration:underline}.pp-rank{padding:1px var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);font-size:var(--fs-xs);font-weight:var(--fw-semibold);white-space:nowrap;font-variant-numeric:tabular-nums;flex:none}.pp-name svg{color:var(--accent-text);flex:none}.pp-facts{gap:0 var(--sp-3);color:var(--text2);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.pp-facts--small{font-size:var(--fs-xs)}.pp-tags{align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin-top:2px;display:flex}.pp-tag{align-items:center;gap:var(--sp-1);padding:0 var(--sp-2);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-xs);background:var(--warn-bg);color:var(--text);font-size:var(--fs-xs);display:inline-flex}.pp-hp{flex-direction:column;align-items:center;gap:4px;display:flex}.pp-hp__num{font-size:var(--fs-md)}.pp-hp__num b{font-size:var(--fs-lg)}.pp-hp__num em{color:var(--accent-text);font-style:normal}.pp-hp__none{color:var(--text3)}.pp-bar{border-radius:var(--r-pill);background:var(--line);width:100%;min-width:80px;max-width:150px;height:6px;display:flex;overflow:hidden}.pp-bar>i{background:var(--success-text)}.pp-bar>i[data-low]{background:var(--accent)}.pp-bar>u{background:var(--accent-light,var(--accent))}.pp-pills{gap:var(--sp-1);flex-wrap:wrap;margin-top:2px;display:flex}.pp-pill{padding:0 var(--sp-2);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-pill);background:var(--bg-sunk);color:var(--text);font-size:var(--fs-xs);align-items:center;line-height:1.6;display:inline-flex}.pp-pill--more{color:var(--text2);cursor:help}.pp-ac{flex-direction:column;align-items:center;line-height:1.1;display:flex}.pp-ac small{color:var(--text2);font-size:var(--fs-xs)}.pp-ac b{font-size:var(--fs-lg)}.pp-act{align-items:center;gap:var(--sp-2);justify-content:flex-end;min-width:36px;display:flex}.pp-skel{grid-column:1/-1;height:44px}.pp-empty{padding:var(--sp-8) var(--sp-5);text-align:center;color:var(--text2);gap:var(--sp-2);flex-direction:column;align-items:center;display:flex}.pp-empty b{color:var(--text);font-size:var(--fs-lg)}.pp-selbar{align-items:center;gap:var(--sp-2);padding:var(--sp-3) 84px var(--sp-3) var(--sp-5);background:var(--bg-side);border-top:var(--border) solid var(--line-ctrl);z-index:2;margin-top:auto;display:flex;position:sticky;bottom:0}.pp-selbar__gap{flex:1}.pp-selbar__n{font-weight:var(--fw-semibold);margin-right:var(--sp-2)}.trpg-window[data-layout=narrow] .pp-selbar{padding:var(--sp-2) 76px var(--sp-2) var(--sp-3);flex-wrap:wrap}.tp{grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(240px,5fr) 7fr;height:100%;min-height:0;display:grid}.trpg-window[data-layout=narrow] .tp,.trpg-window[data-layout=mid] .tp{grid-template-columns:1fr}.tp-list{border-right:var(--border) solid var(--line);flex-direction:column;min-height:0;display:flex}.tp-search{gap:var(--sp-2);display:grid}.tp-search .trpg-select-trigger{width:100%;min-width:0}.tp-card{min-height:0;overflow:auto}.tp-row[data-picked]{background:var(--primary-tint);box-shadow:inset 3px 0 0 var(--accent)}.tp-row-meta{color:var(--text2);font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-regular);margin-top:2px;display:block}.tp-family{font-weight:var(--fw-semibold)}.tp-family-caret{color:var(--text2);flex:none}.tp-family-count{color:var(--text2);font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-regular);white-space:nowrap}.tp-race-child{padding-left:calc(var(--sp-4) + 20px)}.tp-race-rule{color:var(--text3);font-size:var(--fs-sm);flex:none}.tp-race-role{border:var(--border) solid var(--line);border-radius:var(--r-pill);color:var(--text2);font-family:var(--font-sans);font-size:var(--fs-xs);flex:none;padding:1px 6px}.tp-bar{align-items:center;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);background:var(--bg-side);border-top:var(--border) solid var(--line-ctrl);flex-wrap:wrap;grid-column:1/-1;display:flex}.tp-title{padding:var(--sp-3) var(--sp-3) 0;font-weight:var(--fw-semibold);margin:0}.tp-hint{color:var(--text2);font-size:var(--fs-sm)}.tp-go{margin-left:var(--sp-1);color:var(--text3);flex:none}.tp-back{margin:var(--sp-2) var(--sp-3) 0}.tp-gap{flex:1}.tp-lbl{color:var(--text2);font-size:var(--fs-sm)}.tp-added{align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);display:inline-flex}.bp{flex-direction:column;height:100%;min-height:0;display:flex}.bp-form{gap:var(--sp-3);padding:var(--sp-3) var(--sp-5);flex-direction:column;flex:1;display:flex}.bp-first-step{padding:var(--sp-2) 0;border-bottom:var(--border) solid var(--line)}.bp-first-step span{border-radius:var(--r-pill);background:var(--primary);color:var(--on-primary);padding:var(--sp-1) var(--sp-3);display:inline-flex}.bp-name{gap:var(--sp-2);flex-direction:column;display:flex}.bp-lbl{color:var(--text2)}.bp-form .trpg-seg{align-self:flex-start}.bp-error{color:var(--danger-text);font-size:var(--fs-sm)}.bp-first-footer{padding-top:var(--sp-3);justify-content:flex-end;margin-top:auto;display:flex}.bp-slot{background:var(--surface);flex:1;min-height:0;position:relative}.bp-hint{color:var(--text2);place-items:center;margin:0;display:grid;position:absolute;inset:0}.trpg-modal__page:has(.bp){padding:0;overflow:hidden}.trpg-modal:has(.bp) .trpg-page-leave-active{pointer-events:none}.trpg-window:not([data-layout=narrow]) .trpg-modal:has(.bp) .trpg-modal__card{width:min(880px,100%);height:min(680px,100%)}.pp-busy{align-items:center;gap:var(--sp-2);color:var(--text2);font-size:var(--fs-sm);display:inline-flex}.pp-busy:before{content:\"\";border:2px solid var(--line-ctrl);border-top-color:var(--accent);border-radius:50%;width:10px;height:10px;animation:.8s linear infinite ask-spin}@media (prefers-reduced-motion:reduce){.pp-busy:before{animation:none}}.tp-gate{white-space:normal;text-overflow:clip;overflow-wrap:anywhere;color:var(--text2);font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-regular);margin-top:2px;display:block;overflow:visible}.tp-gate[data-blocked]{color:var(--danger-text)}.tp-gate-mode{align-items:center;gap:var(--sp-1);margin-bottom:var(--sp-2);font-size:var(--fs-sm);color:var(--text2);flex-wrap:wrap;display:flex}.tp-gate-mode>span{margin-right:var(--sp-1)}.tp-gate-mode [role=radio][aria-checked=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.tp-gate-why{color:var(--danger-text);font-size:var(--fs-xs)}", x$e = ".ps{flex-direction:column;min-height:100%;display:flex}.ps-bar{align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-5);border-bottom:var(--border) solid var(--line);background:var(--surface);z-index:2;flex-wrap:wrap;display:flex;position:sticky;top:0}.ps-bar-name{font-size:var(--fs-lg);font-weight:var(--fw-semibold);text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.ps-bar-tools{align-items:center;gap:var(--sp-1);margin-left:auto;display:inline-flex}.ps-bar-undo{width:36px;height:36px}@media (pointer:coarse){.ps-bar-undo{width:44px;height:44px}}.trpg-dropdown.ps-switch{min-width:220px;max-height:calc(5 * 40px + var(--sp-2))}.ps-switch-count{margin-left:var(--sp-1);color:var(--text3);font-size:var(--fs-xs)}.ps-switch-name{align-items:baseline;gap:var(--sp-2);text-overflow:ellipsis;white-space:nowrap;min-width:0;display:flex;overflow:hidden}.ps-switch-name small{color:var(--text3);font-size:var(--fs-xs)}.ps-switch [data-current]{font-weight:var(--fw-semibold)}.trpg-window[data-layout=narrow] .ps-bar{padding:var(--sp-2) var(--sp-4)}.trpg-window[data-layout=narrow] .ps-bar [data-testid=ps-history]{display:none}.ps-skeleton{margin:var(--sp-5);padding:var(--sp-6) var(--sp-5);border:var(--border) dashed var(--line);border-radius:var(--r-sm);color:var(--text2)}.ps-tabs{border-bottom:var(--border) solid var(--line);background:var(--surface);top:var(--ps-bar-h,49px);z-index:1;align-items:stretch;gap:0;display:flex;position:sticky;overflow-x:auto}.ps-tabs button{min-height:40px;padding:0 var(--sp-4);color:var(--text);cursor:pointer;background:0 0;border:0;border-bottom:2px solid #0000;flex:none}.ps-tabs button[aria-selected=true]{border-bottom-color:var(--primary);font-weight:var(--fw-semibold)}.ps-side-toggle{color:var(--text2)}.ps-body{min-height:max(0px, calc(var(--ps-view-h,0px) - var(--ps-bar-h,0px) - 41px));flex:1;grid-template-columns:minmax(0,1fr);display:grid}.ps-body[data-side]{grid-template-columns:260px minmax(0,1fr)}.trpg-window[data-layout=narrow] .ps-body[data-side]{grid-template-columns:minmax(0,1fr)}.ps-side{padding:var(--sp-4);border-right:var(--border) solid var(--line);background:var(--bg-side)}.ps-side h3{margin:0 0 var(--sp-2);font-size:var(--fs-md)}.ps-skills{margin:0;padding:0;list-style:none}.ps-skills li b{text-align:right}.ps-skills li{grid-template-columns:var(--sk-cols,22px 52px minmax(0, 1fr) 40px 40px 66px);align-items:center;gap:var(--sp-1);border-bottom:var(--border) solid var(--line);min-height:30px;font-size:var(--fs-sm);display:grid}.ps-skills small,.ps-skill-ab{color:var(--text2);text-align:right}.ps-skill-ab{text-align:left}.ps-prof{color:var(--text2)}.ps-prof[data-level=\"1\"],.ps-prof[data-level=\"2\"]{color:var(--primary)}.ps-tab{padding:var(--sp-5);min-width:0;container:pstab/inline-size}.ps-drawer{gap:var(--sp-3);padding:var(--sp-4) var(--sp-5);flex-direction:column;display:flex}.ps-drawer-row{justify-content:space-between;align-items:center;gap:var(--sp-3);flex-wrap:wrap;display:flex}.ps-drawer-label{color:var(--text)}.ps-drawer-num{width:96px}.ps-drawer-note{color:var(--text2);font-size:var(--fs-sm);margin:0}.ps-drawer-note--warn{color:var(--danger-text)}.ps-drawer-actions{justify-content:flex-end;gap:var(--sp-2);display:flex}.ps-field{gap:var(--sp-1);flex-direction:column;display:flex}.ps-field span{color:var(--text2);font-size:var(--fs-sm)}.ps-pips{gap:var(--sp-2);display:inline-flex}.ps-pip{border:var(--border) solid var(--line-ctrl);background:var(--surface);width:36px;height:36px;color:var(--text2);cursor:pointer;border-radius:50%}.ps-pip[data-on]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.ps-pip[data-on][data-kind=failure]{background:var(--danger-text);border-color:var(--danger-text)}.av-crop{align-items:center;gap:var(--sp-3);flex-direction:column;display:flex}.av-stage{border-radius:var(--r-sm);background:var(--bg-sunk);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;max-width:100%;position:relative;overflow:hidden}.av-stage:active{cursor:grabbing}.av-stage[data-locked]{cursor:default}.av-stage:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.av-stage img{pointer-events:none;max-width:none;position:absolute}.av-frame{pointer-events:none;border:2px solid #fff;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 9999px #00000080}.av-zoom{align-self:stretch;align-items:center;gap:var(--sp-2);color:var(--text2);font-size:var(--fs-sm);display:flex}.av-zoom input{accent-color:var(--accent);flex:1}.av-crop .ps-drawer-actions{align-self:stretch}.av-big{place-items:center;display:grid}.av-big img{object-fit:contain;max-width:100%;max-height:70vh}.ps-portrait[data-over]{outline:2px dashed var(--accent);outline-offset:2px}.ps-history-list{margin:0;padding:0;list-style:none}.ps-history-row{padding:var(--sp-3) 0;border-bottom:var(--border) solid var(--line)}.ps-history-head{color:var(--text2);font-size:var(--fs-sm);justify-content:space-between;align-items:center;display:flex}.ps-history-actor span{color:var(--text2);font-size:var(--fs-sm)}.ps-history-actor ul{margin:var(--sp-1) 0 0;padding-left:var(--sp-5);color:var(--text);font-size:var(--fs-sm)}.ps-death-count{margin-left:var(--sp-2)}.ps-actions-bar{align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-4);flex-wrap:wrap;display:flex}.ps-actions-search{flex:200px;max-width:320px}.ps-act-table{border-collapse:collapse;width:100%;margin-bottom:var(--sp-5);font-size:var(--fs-sm)}.ps-act-table thead th{text-align:left;font-size:var(--fs-xs);font-weight:var(--fw-semibold);color:var(--text2);padding:var(--sp-1) var(--sp-2);border-bottom:var(--border) solid var(--line);white-space:nowrap}.ps-act-table thead th:first-child{font-size:var(--fs-md);color:var(--text);padding-left:0}.ps-act-table td,.ps-act-table tbody th{padding:var(--sp-2);border-bottom:var(--border) solid var(--line);vertical-align:middle;text-align:left;font-weight:400}.ps-act-table tbody th{padding-left:0}.ps-act-table td{white-space:nowrap;color:var(--text)}.ps-act-name{color:var(--text);font:inherit;font-weight:var(--fw-semibold);text-align:left;cursor:pointer;-webkit-line-clamp:2;background:0 0;border:0;-webkit-box-orient:vertical;padding:0;display:-webkit-box;overflow:hidden}.ps-act-name:hover{text-decoration:underline}.ps-act-row[data-open] .ps-act-name{color:var(--primary)}.ps-act-sub{color:var(--text2);display:none}.ps-box{padding:1px var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-variant-numeric:tabular-nums;display:inline-block}.ps-act-detail td{white-space:normal;padding:var(--sp-3) 0 var(--sp-4);background:var(--bg-side)}.trpg-window[data-layout=narrow] .ps-act-table th:nth-child(4),.trpg-window[data-layout=narrow] .ps-act-effect{display:none}.trpg-window[data-layout=narrow] .ps-act-sub{display:block}.trpg-window[data-layout=narrow] .ps-act-table tbody th{width:auto}.ps-attr{gap:var(--sp-5);grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;display:grid}@container pstab (width<=640px){.ps-attr{grid-template-columns:minmax(0,1fr)}}.ps-attr-col{gap:var(--sp-5);min-width:0;display:grid}.ps-card h3{margin:0 0 var(--sp-2);font-size:var(--fs-md);padding-bottom:var(--sp-1);border-bottom:var(--border) solid var(--line)}.ps-saves{column-gap:var(--sp-4);grid-template-columns:repeat(2,minmax(0,1fr));margin:0;padding:0;list-style:none;display:grid}.ps-saves li{align-items:center;gap:var(--sp-1);border-bottom:var(--border) solid var(--line);min-height:30px;font-size:var(--fs-sm);grid-template-columns:22px minmax(0,1fr) auto 22px;display:grid}.ps-saves-wide{grid-column:1/-1}.ps-traits{gap:var(--sp-2) var(--sp-4);font-size:var(--fs-sm);grid-template-columns:max-content minmax(0,1fr);margin:0;display:grid}.ps-traits dt{color:var(--text2)}.ps-traits dd{justify-content:space-between;align-items:flex-start;gap:var(--sp-2);margin:0;display:flex}.ps-traits dd .ps-skill-icon{opacity:.55;flex:none}.ps-traits dd:hover .ps-skill-icon{opacity:1}.ps-act-table{table-layout:fixed}.ps-act-table thead th:nth-child(2){width:112px}.ps-act-table thead th:nth-child(3){width:20%}.ps-act-table thead th:nth-child(4){width:30%}.ps-act-table td:last-child{white-space:normal}.trpg-window[data-layout=narrow] .ps-act-table thead th:nth-child(2){width:24%}.trpg-window[data-layout=narrow] .ps-act-table thead th:nth-child(3){width:34%}.ps-box{white-space:nowrap;margin:1px var(--sp-1) 1px 0}.ps-pills{padding:0 0 var(--sp-3);flex-wrap:wrap;overflow:visible}.ps-act-rec{color:var(--text2);font-size:var(--fs-xs);display:block}.ps-enc-bar{border-radius:var(--r-pill);background:var(--line);flex:auto;max-width:320px;height:8px;overflow:hidden}.ps-enc-bar i{background:var(--primary);height:100%;display:block}.ps-enc-bar[data-over] i{background:var(--danger-text)}.ps-bag-table thead th:nth-child(2){width:104px}.ps-bag-table thead th:nth-child(3){width:116px}.ps-bag-tags{gap:2px var(--sp-2);color:var(--text2);font-size:var(--fs-xs);flex-wrap:wrap;margin-top:2px;display:flex}.ps-tag{padding:0 var(--sp-1);border:var(--border) solid var(--line);border-radius:var(--r-xs)}.ps-tag--on{background:var(--text);color:var(--surface);border-color:var(--text)}.ps-tag--gold{border-color:var(--accent)}.ps-bag-row[data-depth] th{padding-left:var(--sp-5)}.ps-bag-act{text-align:right;white-space:nowrap}.ps-bag-act>*{vertical-align:middle}.ps-bag-foot{color:var(--text2);font-size:var(--fs-sm);text-align:right}.ps-bag-uses{align-items:center;gap:var(--sp-2);margin-top:var(--sp-1);font-size:var(--fs-xs);color:var(--text2);display:inline-flex}.ps-act-table .trpg-stepper__btn{min-width:26px;min-height:28px;padding:0}.ps-act-table .trpg-stepper__val{min-width:2.6em;padding:0 var(--sp-1);font-size:var(--fs-sm)}.ps-side .trpg-seg{width:100%;margin-bottom:var(--sp-3)}.ps-side .trpg-seg button{flex:1}.ps-side-head{align-items:center;gap:var(--sp-1);padding-bottom:var(--sp-1);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);grid-template-columns:minmax(0,1fr) 3em 2.6em 28px;display:grid}.ps-side-head small{color:var(--text2);font-size:var(--fs-xs);text-align:right}.ps-favs{gap:var(--sp-1);margin:0;padding:0;list-style:none;display:grid}.ps-favs li{align-items:center;gap:var(--sp-2);border-bottom:var(--border) solid var(--line);min-height:36px;font-size:var(--fs-sm);display:flex}.ps-fav-name{text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;overflow:hidden}.ps-attr .ps-card{padding:var(--sp-3) var(--sp-4)}@container pstab (width<=420px){.ps-bag-table thead th:nth-child(2){width:96px}.ps-bag-table thead th:nth-child(3){width:112px}.ps-bag-act .trpg-btn{padding:0 var(--sp-2)}}.ps-prof-btn{width:22px;height:22px;font:inherit;cursor:pointer;background:0 0;border:0;border-radius:50%;padding:0;line-height:1}.ps-prof-btn:hover:not(:disabled){background:var(--bg-hover)}.ps-prof-btn:disabled{cursor:default}.ps-skill-ab .trpg-btn{min-height:24px;color:var(--text2);font-size:var(--fs-xs);background:0 0;border-color:#0000;gap:0;padding:0 2px}.ps-skill-ab .trpg-btn:hover{border-color:var(--line-ctrl);color:var(--text)}.ps-skill-ab .trpg-btn svg{opacity:.6;width:10px;height:10px}.ps-skill-aux{opacity:0;transition:opacity var(--dur-fast) var(--ease-std);gap:0;display:inline-flex}.ps-skills li:hover .ps-skill-aux,.ps-skill-aux:focus-within{opacity:1}.ps-skill-icon{border-radius:var(--r-xs);width:20px;height:20px;color:var(--text3);cursor:pointer;background:0 0;border:0;place-items:center;padding:0;display:inline-grid}.ps-skill-icon:hover:not(:disabled){color:var(--text);background:var(--surface)}.ps-skill-icon[data-on]{color:var(--accent)}.ps-skills li:has(.ps-skill-icon[data-on]) .ps-skill-aux{opacity:1}@media (hover:none){.ps-skill-aux{opacity:1}}.ps-saves li .ps-skill-icon{opacity:0}.ps-saves li:hover .ps-skill-icon,.ps-saves li .ps-skill-icon:focus-visible{opacity:1}@media (hover:none){.ps-saves li .ps-skill-icon{opacity:1}}.ps-conc-on{background:var(--primary);width:22px;height:22px;color:var(--on-primary);cursor:pointer;border:0;border-radius:50%;place-items:center;padding:0;display:inline-grid}.ps-card-head{justify-content:space-between;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-2);border-bottom:var(--border) solid var(--line);display:flex}.ps-card-head h3{border-bottom:0;margin:0}.ps-trait-add{gap:var(--sp-1) var(--sp-2);margin-top:var(--sp-3);flex-wrap:wrap;display:flex}.ps-build{margin:0 0 var(--sp-3);padding-bottom:var(--sp-2);border-bottom:var(--border) solid var(--line);display:grid}.ps-build-row{align-items:center;gap:var(--sp-2);min-height:38px;font-size:var(--fs-sm);grid-template-columns:3.2em minmax(0,1fr) 32px;display:grid}.ps-build-row+.ps-build-row:not(.ps-build-sub){border-top:var(--border) dashed var(--line)}.ps-build-label{color:var(--text2);font-size:var(--fs-xs)}.ps-build-main{align-items:center;gap:var(--sp-1) var(--sp-2);flex-wrap:wrap;min-width:0;display:flex}.ps-build-name{min-width:0;font-weight:var(--fw-semibold);flex:auto}.ps-build-turn{color:var(--text3)}.ps-build-sub{min-height:32px}.ps-build-race{align-content:start;gap:0;min-width:0;display:grid}.ps-build-race-sub{align-items:baseline;gap:var(--sp-1);padding-left:var(--sp-4);display:flex}.ps-build-note{color:var(--text2);font-size:var(--fs-xs)}.ps-build-adds{gap:var(--sp-2);flex-wrap:wrap;display:inline-flex}.ps-favs .ps-fav{align-items:center;gap:var(--sp-2);border-bottom:var(--border) solid var(--line);min-height:40px;font-size:var(--fs-sm);grid-template-columns:minmax(0,1fr) auto 24px;padding:2px 0;display:grid}.ps-fav[data-off] .ps-fav-main{opacity:.6}.ps-fav-main{flex-direction:column;min-width:0;display:flex}.ps-fav-main .ps-fav-name{font-weight:var(--fw-medium);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.ps-fav-main>small{color:var(--text2);font-size:var(--fs-xs);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.ps-fav-val{align-items:center;gap:var(--sp-2);font-variant-numeric:tabular-nums;display:inline-flex}.ps-fav-passive{color:var(--text3);font-weight:var(--fw-regular);font-size:var(--fs-xs);margin-left:2px}.ps-fav-x{opacity:.5}.ps-fav:hover .ps-fav-x{opacity:1}.ps-tab{padding-bottom:72px}.ps-card-head-acts{gap:var(--sp-1);display:inline-flex}.ps-build-crown{margin-left:var(--sp-1);color:var(--accent);vertical-align:-2px}.ps-build-img{object-fit:cover;border-radius:3px;flex:none;width:16px;height:16px}.ps-build-cast,.ps-build-hd{white-space:nowrap}.ps-build-orphan{color:var(--text2)}.ps-build-row[data-picked]{background:var(--bg-hover);box-shadow:inset 3px 0 0 var(--accent)}.od-wrap .ps-build{border-bottom:0;margin:0;padding:0}.od-wrap .ps-build-row{padding:0 var(--sp-2);cursor:pointer}.od-wrap .ps-build-row:hover:not([data-picked]){background:var(--bg-hover)}.od-wrap{height:100%;min-height:0}.od-wrap[data-wide]{margin:calc(-1 * var(--sp-4)) calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5));grid-template-columns:minmax(280px,5fr) 7fr;display:grid}.od-list{min-height:0;overflow:auto}.od-wrap[data-wide] .od-list{padding:var(--sp-3) var(--sp-3) var(--sp-4) var(--sp-4);border-right:var(--border) solid var(--line)}.od-side{min-height:0;padding:var(--sp-3) var(--sp-4) var(--sp-4);flex-direction:column;display:flex;overflow:auto}:is(.od-side>.od,.trpg-modal__page>.od:has(>:is(.ask,.tp))){flex-direction:column;flex:auto;min-height:0;display:flex}.od>:is(.ask,.tp){flex:1 1 0;height:auto}.od-title{margin:0 0 var(--sp-2);font-family:var(--font-serif);font-size:var(--fs-xl);font-weight:var(--fw-semibold)}.od-parent{color:var(--text2);font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-regular);margin-top:2px;display:block}.od-top-actions{gap:var(--sp-1);margin:0 0 var(--sp-2);flex-wrap:wrap;display:flex}.od-overview{gap:var(--sp-3);align-content:start;display:grid}.od-facts{gap:var(--sp-2) var(--sp-4);grid-template-columns:auto minmax(0,1fr);margin:0;display:grid}.od-facts dt{color:var(--text2);font-size:var(--fs-sm);white-space:nowrap}.od-facts dd{font-size:var(--fs-sm);margin:0}.od-tabs{gap:var(--sp-1);padding-bottom:var(--sp-2);border-bottom:var(--border) solid var(--line);flex-wrap:wrap;display:flex}.od-tabs button{padding:0 var(--sp-3);border:var(--border) solid transparent;border-radius:var(--r-pill);min-height:36px;color:var(--text2);font-size:var(--fs-sm);cursor:pointer;background:0 0}.od-tabs button[aria-selected=true]{border-color:var(--line-ctrl);background:var(--bg-hover);color:var(--text)}.od-tabpane{min-height:0;padding-top:var(--sp-3)}.od-warn{color:var(--danger-text);font-size:var(--fs-sm)}.od-subclass-pane{gap:var(--sp-2);align-content:start;display:grid}.osc{gap:var(--sp-2);display:grid}.osc-picks{gap:var(--sp-1) var(--sp-3);flex-wrap:wrap;display:flex}.osc-pick{align-items:center;gap:var(--sp-1);font-size:var(--fs-sm);display:inline-flex}.osc-pick small{color:var(--text2);font-size:var(--fs-xs)}.osc-table-wrap{border:var(--border) solid var(--line);border-radius:var(--r-sm);max-height:46vh;overflow:auto}.osc-table{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}.osc-table th,.osc-table td{padding:var(--sp-1) var(--sp-2);border-bottom:var(--border) solid var(--line);text-align:left;vertical-align:top}.osc-table thead th{background:var(--bg-hover);z-index:1;position:sticky;top:0}.osc-table thead small{color:var(--text2);font-size:var(--fs-xs);display:block}.osc-table tfoot th,.osc-table tfoot td{background:var(--bg-side);box-shadow:0 -1px 0 var(--line);position:sticky;bottom:0}.osc-table tfoot .trpg-btn{min-height:32px}.od-hint,.od-empty p{color:var(--text2);font-size:var(--fs-sm);margin:0}.od-empty{gap:var(--sp-2);justify-items:start;display:grid}.od-confirm{gap:var(--sp-3);align-content:start;display:grid}.od-confirm h3{font-size:var(--fs-lg);margin:0}.od-confirm p{color:var(--text2);margin:0}.od-actions{justify-content:flex-end;gap:var(--sp-2);display:flex}.tr{gap:var(--sp-4);align-content:start;display:grid}.tr-sec{gap:var(--sp-2);padding-bottom:var(--sp-3);border-bottom:var(--border) solid var(--line);display:grid}.tr-sec:last-child{border-bottom:0}.tr-sec h4{font-size:var(--fs-md);align-items:baseline;gap:var(--sp-2);margin:0;display:flex}.tr-sec h4 small{color:var(--text2);font-weight:var(--fw-regular);font-size:var(--fs-xs)}.tr-pills{gap:var(--sp-2);flex-wrap:wrap;align-items:center;display:flex}.tr-pill{min-height:32px;padding:0 var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-pill);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-sm);cursor:pointer}.tr-pill:hover:not(:disabled){border-color:var(--accent)}.tr-pill[aria-checked=true]{border-color:var(--primary);background:var(--primary);color:var(--on-primary,#fff)}.tr-grid{gap:var(--sp-2);grid-template-columns:repeat(3,minmax(0,1fr));max-width:26rem;display:grid}.tr-row,.tr-line{align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin:0;display:flex}.tr-item{padding:2px var(--sp-2);border-radius:var(--r-sm);position:relative}.tr-name{min-width:3.5em;font-size:var(--fs-sm)}.tr-num{width:5.5em}.tr-sub{white-space:nowrap;align-items:center;gap:var(--sp-2);color:var(--text2);font-size:var(--fs-sm);flex-wrap:nowrap;display:inline-flex}.tr-sub .trpg-input{width:10em}.tr-wide .trpg-input{flex:14em;width:auto}.tr-wide{display:flex}.tr-own{width:10em}.tr-check{align-items:center;gap:var(--sp-1);font-size:var(--fs-sm);display:inline-flex}.tr-note{color:var(--text2);font-size:var(--fs-xs);margin:0}.tr-state{color:var(--text2);font-size:var(--fs-sm);margin:0}.tr-err{color:var(--danger,#a33);font-size:var(--fs-xs)}.tr-wide-note{flex-basis:100%}.tr-gone{color:var(--text2);font-size:var(--fs-sm)}.tr-gone small{color:var(--text3)}.tr-chip{min-height:32px;padding:0 4px 0 var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-pill);background:var(--surface);font-size:var(--fs-sm);align-items:center;gap:4px;display:inline-flex;position:relative}.tr-chip-num{border:0;border-bottom:var(--border) solid var(--line);width:3.6em;color:var(--text);font:inherit;text-align:right;appearance:textfield;background:0 0;padding:2px 4px}.tr-chip-num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}.tr-chip-num::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.tr-chip-x{width:24px;height:24px;color:var(--text2);cursor:pointer;background:0 0;border:0;border-radius:50%;place-items:center;padding:0;display:grid}.tr-chip-x:hover:not(:disabled){background:var(--bg-hover);color:var(--text)}.tr-src-btn{border:var(--border) solid var(--line-ctrl);background:var(--surface);width:18px;min-width:18px;height:18px;color:var(--text2);cursor:pointer;border-radius:50%;place-items:center;padding:0;display:inline-grid}.tr-src-btn:hover,.tr-src-btn:focus-visible{border-color:var(--accent);color:var(--text);background:var(--bg-hover)}.tr-chip--gone{color:var(--text2);padding-right:var(--sp-2);cursor:pointer;background:0 0;border-style:dashed}.tr-chip--gone:hover:not(:disabled){border-color:var(--accent);color:var(--text)}.tr-pill[data-species]:after,.tr-item[data-species]:before,.tr-chip[data-species]:before{content:\"\";background:var(--accent);border-radius:50%;width:6px;height:6px}.tr-pill[data-species]{align-items:center;gap:6px;display:inline-flex}.tr-item[data-species]:before,.tr-chip[data-species]:before{flex:none}.tr [data-src]{position:relative}.tr:not([data-narrow]) [data-src]:hover:before{content:none}.tr:not([data-narrow]) [data-src]:hover:after,.tr:not([data-narrow]) [data-src]:focus-within:after{content:attr(data-src);z-index:2;border-radius:var(--r-sm);background:var(--text);width:max-content;max-width:18rem;height:auto;color:var(--surface);font-size:var(--fs-xs);pointer-events:none;white-space:nowrap;padding:2px 8px;line-height:1.6;position:absolute;bottom:calc(100% + 4px);left:0}.tr-src-inline{color:var(--text3);font-size:var(--fs-xs)}.od-sub{margin:var(--sp-3) 0 var(--sp-2);font-size:var(--fs-md)}@media (width<=1023px){.od-wrap .ps-build-row,.od-wrap .lp-item{min-height:44px}}.lp{gap:var(--sp-3);display:grid}.lp-level{gap:var(--sp-2);display:grid}.lp-level-head{justify-content:space-between;align-items:center;gap:var(--sp-2);border-bottom:var(--border) solid var(--line);padding-bottom:var(--sp-1);display:flex}.lp-level-head h4{font-size:var(--fs-md);margin:0}.lp-tools{justify-content:flex-end;display:flex}.lp-level-toggle{align-items:center;gap:var(--sp-2);min-height:36px;color:var(--text);cursor:pointer;text-align:left;background:0 0;border:0;padding:0;display:inline-flex}.lp-level-toggle small{color:var(--text3);font-size:var(--fs-xs)}.lp-level-toggle svg{color:var(--text2);transition:transform var(--dur-fast) var(--ease-std)}.lp-level[data-open=true] .lp-level-toggle svg{transform:rotate(90deg)}.lp-level[data-open=false] .lp-level-head{border-bottom-color:#0000}@media (pointer:coarse){.lp-level-toggle{min-height:44px}}.lp-adv{gap:var(--sp-2);padding-bottom:var(--sp-2);border-bottom:var(--border) dashed var(--line);display:grid}.lp-adv h5{font-size:var(--fs-sm);gap:var(--sp-2);align-items:baseline;margin:0;display:flex}.lp-adv h5 small{color:var(--text2);font-weight:var(--fw-regular)}.lp-source{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-xs);color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-regular);flex:none;padding:0 3px}.lp-metrics{align-items:center;gap:var(--sp-1);flex-wrap:wrap;display:flex}.lp-warn{color:var(--danger-text)}.lp-items{gap:2px;margin:0;padding:0;list-style:none;display:grid}.lp-item{justify-content:space-between;align-items:center;gap:var(--sp-2);min-height:32px;padding:0 var(--sp-2);border-radius:var(--r-sm);font-size:var(--fs-sm);display:flex;position:relative}.lp-item:hover{background:var(--bg-hover)}.lp-none{color:var(--text2);font-size:var(--fs-xs);margin:0}.lp [data-src]{position:relative}.lp [data-src]:hover:after{content:attr(data-src);z-index:2;border-radius:var(--r-sm);background:var(--text);width:max-content;color:var(--surface);font-size:var(--fs-xs);pointer-events:none;white-space:nowrap;padding:2px 8px;line-height:1.6;position:absolute;bottom:calc(100% + 4px);left:0}.od-removed{font-size:var(--fs-sm);gap:2px;margin:0;padding-left:1.2em;display:grid}.od-title .trpg-btn{margin-left:var(--sp-2);vertical-align:middle}.tr-effect{justify-content:space-between}.tr-quiet{color:var(--text2);font-size:var(--fs-xs);flex:auto}.ps-build-role,.od-role{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-xs);height:18px;color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-regular);align-items:center;padding:0 5px;line-height:1;display:inline-flex}.ps-build-role[data-original=true],.od-role[data-original=true]{border-color:var(--accent);color:var(--accent-text)}.grants{gap:var(--sp-3);display:grid}.grant-group{min-width:0}.grant-group summary{cursor:pointer;padding-bottom:var(--sp-1);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);font-weight:var(--fw-semibold)}.grant-group summary small{color:var(--text2);font-weight:var(--fw-regular);margin-inline-start:var(--sp-2)}.grant-group ul{margin:0;padding:0;list-style:none}.grant-row{gap:var(--sp-2);padding:1px var(--sp-2);border:var(--border) solid transparent;border-radius:var(--r-sm);font-size:var(--fs-sm);justify-content:space-between;align-items:flex-start;margin-top:2px;display:flex}.grant-row--off{border-style:dashed;border-color:var(--line-ctrl);color:var(--text2)}.grant-copy{overflow-wrap:anywhere;align-self:center;min-width:0}.grant-row>button{flex:none}.grant-summary{-webkit-line-clamp:2;margin:var(--sp-1) 0 0;color:var(--text2);font-size:var(--fs-xs);-webkit-box-orient:vertical;line-height:1.5;display:-webkit-box;overflow:hidden}.ps-trait-values{gap:0 var(--sp-2);flex-wrap:wrap;align-items:baseline;min-width:0;display:flex}.ps-trait-value{overflow-wrap:anywhere;flex-wrap:wrap;align-items:baseline;gap:2px;min-width:0;display:inline-flex}.ps-trait-value--off{color:var(--text2)}.ps-trait-value--off s{-webkit-text-decoration:line-through dashed var(--line-ctrl);text-decoration:line-through dashed var(--line-ctrl)}.ps-trait-gone{color:var(--text2)}.ps-trait-gone s{-webkit-text-decoration:line-through dashed var(--line-ctrl);text-decoration:line-through dashed var(--line-ctrl)}.ps-trait-empty{color:var(--text3)}.ps-trait-detail{width:100%;color:var(--text2);font-size:var(--fs-xs);line-height:1.45;display:block}.ps-traits dd{flex-wrap:wrap}.ps-traits dd .ps-trait-values{flex:auto}.tr-trait-row{padding-block:var(--sp-2);align-items:flex-start}.tr-sec .tr-trait-row+.tr-trait-row{border-top:var(--border) solid var(--line)}.tr-trait-head{flex:0 0 10em}.tr-trait-titleline{align-items:center;gap:0 var(--sp-1);flex-wrap:wrap;min-height:32px;display:inline-flex}.tr-act{width:28px;height:28px;color:var(--text2);cursor:pointer;background:0 0;border:0;border-radius:50%;place-items:center;padding:0;display:grid}.tr-act:hover:not(:disabled){background:var(--bg-hover);color:var(--text)}@media (pointer:coarse){.tr-act{width:40px;height:40px}}.tr-trait-values{flex:16rem;align-content:center;min-width:0;min-height:32px}.tr-trait-chip{border-radius:var(--r-lg);flex-wrap:wrap;max-width:100%;padding-block:2px}.tr-trait-label{overflow-wrap:anywhere;min-width:0}.tr-trait-src{text-overflow:ellipsis;white-space:nowrap;max-width:14em;color:var(--text3);font-size:var(--fs-xs);flex:0 auto;line-height:1.3;overflow:hidden}.tr-trait-detail{color:var(--text2);font-size:var(--fs-xs);flex-basis:100%;line-height:1.35}.tr-group-title{margin:var(--sp-2) 0 0;font-size:var(--fs-md)}.sk{--sk-cols:22px 52px minmax(0, 1fr) 40px 40px 66px;min-width:0}.sk-head{align-items:center;gap:var(--sp-1) var(--sp-2);padding-bottom:var(--sp-1);border-bottom:var(--border) solid var(--line);flex-wrap:wrap;display:flex}.sk .sk-head h3{font-size:var(--fs-md);border:0;margin:0;padding:0}.sk-head-gap{flex:1 1 0}.sk:not([data-compact]) .sk-head{padding-right:18px}.sk-filter{min-height:26px;padding:0 var(--sp-1);border:var(--border) solid transparent;border-radius:var(--r-xs);color:var(--text2);cursor:pointer;background:0 0;align-items:center;gap:2px;display:inline-flex}.sk-filter:hover,.sk-filter[data-state=open]{border-color:var(--line-ctrl);color:var(--text)}.sk-filter[data-on]{color:var(--primary)}.sk-filter b{font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.sk-search{align-items:center;gap:var(--sp-1);min-width:7em;max-width:14em;color:var(--text2);flex:9em;display:inline-flex}.sk-search .trpg-input{min-height:28px;padding:0 var(--sp-2);font-size:var(--fs-sm)}.sk[data-compact] .sk-search{flex:100%;order:5;max-width:none}.sk-revert{color:var(--text2)}.sk-revert:hover:not(:disabled){color:var(--text)}.sk-cols{grid-template-columns:var(--sk-cols);gap:var(--sp-1);padding-block:var(--sp-1);color:var(--text2);font-size:var(--fs-xs);border-bottom:var(--border) solid var(--line);display:grid}.sk-cols span:nth-child(n+4){text-align:right}.sk[data-compact] .ps-skills li{min-height:26px}.ps-skill-ops{justify-content:flex-end;align-items:center;display:inline-flex}.ps-skill-undo{color:var(--primary)}.ps-skill-undo-slot{width:20px;height:20px;display:inline-block}.sk-pop{min-width:150px;padding:var(--sp-1);gap:2px;display:grid}.sk-opt{align-items:center;gap:var(--sp-2);min-height:36px;padding:0 var(--sp-3) 0 var(--sp-2);border-radius:var(--r-xs);color:var(--text);font:inherit;text-align:left;cursor:pointer;background:0 0;border:0;display:flex}.sk-opt:hover{background:var(--bg-hover)}.sk-opt[aria-pressed=true]{color:var(--primary);font-weight:var(--fw-semibold)}.sk-opt-gap{width:14px;display:inline-block}.sk-pop-sep{margin:var(--sp-1) 0;border:0;border-top:var(--border) solid var(--line)}.sk[data-compact]{--sk-cols:22px 46px minmax(0, 1fr) 32px 32px 20px}.sk[data-compact] .ps-skill-ops{position:relative}.sk[data-compact] .ps-skill-aux{padding-left:var(--sp-1);background:var(--bg-side);position:absolute;top:50%;right:22px;transform:translateY(-50%)}.sk[data-compact] .ps-skills li:has(.ps-skill-icon[data-on]) .ps-skill-aux{opacity:0}.sk[data-compact] .ps-skills li:hover .ps-skill-aux,.sk[data-compact] .ps-skill-aux:focus-within{opacity:1}.sk[data-compact] .ps-skills li[data-fav] .ps-skill-name{color:var(--accent)}", S$e = ".ps-head{gap:var(--sp-3);padding:var(--sp-3) var(--sp-4) var(--sp-4);background:var(--bg-side);border-bottom:var(--border) solid var(--line);flex-direction:column;display:flex}.ps-top{align-items:start;gap:var(--sp-3);grid-template-columns:96px minmax(0,1fr) clamp(240px,36%,400px);grid-template-areas:\"portrait ident level\";display:grid}.ps-mid{align-items:start;gap:var(--sp-3);grid-template-columns:minmax(220px,272px) auto minmax(0,1fr);grid-template-areas:\"vitals combat abilities\";display:grid}.ps{container:pspage/inline-size}.ps :is(.ps-top,.ps-mid){align-items:stretch}.ps :is(.ps-units,.ps-levelcol>.ps-unit){flex:auto}.ps-head[data-fold] .ps-units{grid-template-columns:minmax(0,1fr);align-content:start}.ps-head[data-fold] .ps-levelcol>.ps-level{flex-direction:column;flex:auto;justify-content:flex-start;display:flex}.ps-head[data-fold] .ps-levelcol>.ps-level>.ps-level-nums{margin-top:auto}.ps-head[data-fold] .ps-levelcol>.ps-level>:last-child{margin-bottom:auto}.ps-unit-disclose{align-items:center;gap:var(--sp-2);width:100%;min-height:26px;color:var(--text);text-align:left;font:inherit;font-size:var(--fs-sm);cursor:pointer;background:0 0;border:0;padding:0;display:flex}.ps-unit-disclose:hover{color:var(--primary-text)}@media (pointer:coarse){.ps-unit-disclose{min-height:var(--hit-touch)}}.ps-card{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);position:relative}.ps-pen{z-index:1;border:var(--border) solid var(--line-ctrl);background:var(--surface);width:28px;height:28px;color:var(--text2);cursor:pointer;box-shadow:var(--shadow-1);border-radius:50%;place-items:center;padding:0;display:grid;position:absolute;top:-10px;right:-10px}.ps-pen:hover:not(:disabled){color:var(--text);border-color:var(--accent)}.ps-pen--inline{width:24px;height:24px;box-shadow:none;background:0 0;border-color:#0000;position:static}.ps-card-label{color:var(--text2);font-size:var(--fs-xs)}.ps-portrait-col{align-self:start;gap:var(--sp-2);flex-direction:column;grid-area:portrait;min-width:0;display:flex}.ps-portrait{aspect-ratio:3/4;border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);width:100%;color:var(--text2);cursor:pointer;place-items:center;padding:0;display:grid;position:relative;overflow:hidden}.ps-portrait img{object-fit:cover;width:100%;height:100%}.ps-portrait-badge{background:var(--surface);border:var(--border) solid var(--line);border-radius:50%;place-items:center;width:22px;height:22px;display:grid;position:absolute;bottom:6px;right:6px}.ps-name-row{align-self:stretch;align-items:center;gap:var(--sp-2) var(--sp-3);flex-wrap:wrap;display:flex}.ps-unit{padding:var(--sp-2) var(--sp-3);cursor:pointer;transition:border-color var(--dur-fast) var(--ease-std)}.ps-unit:hover{border-color:var(--line-ctrl)}.ps-unit--name{align-items:baseline;gap:0 var(--sp-2);min-width:0;padding-right:var(--sp-5);flex-wrap:wrap;flex:16rem;display:flex}.ps-units{align-self:stretch;gap:var(--sp-3);grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));display:grid}.ps-unit>.ps-card-label{margin-bottom:2px;display:block}.ps-unit-row{align-items:baseline;gap:0 var(--sp-2);font-size:var(--fs-sm);color:var(--text);grid-template-columns:2.6rem minmax(0,1fr);line-height:1.7;display:grid}.ps-unit-tag{place-self:center start}.ps-unit-body{align-items:baseline;gap:0 var(--sp-3);flex-wrap:wrap;min-width:0;display:flex}.ps-unit-cast{font-size:var(--fs-xs);margin-left:auto}.ps-unit-origin{gap:2px;min-width:0;display:grid}.ps-unit-classes+.ps-unit-origin,.ps-unit-classes+.ps-unit-origin-empty,.ps-unit-row+.ps-unit-origin,.ps-unit-origin-empty+.ps-unit-origin{margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:var(--border) solid var(--line)}.ps-unit-origin-empty{margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:var(--border) solid var(--line);gap:2px;display:grid}.ps-unit-race{align-content:start;gap:0;display:grid}.ps-unit-classes{gap:var(--sp-1);min-width:0;display:grid}.ps-unit-classblock{gap:0;min-width:0;display:grid}.ps-unit-subline{gap:0 var(--sp-1);font-size:var(--fs-sm)}.ps-unit-img{object-fit:cover;vertical-align:-3px;border-radius:3px;width:16px;height:16px}.ps-unit-warn{color:var(--danger-text)}.ps-unit-item{white-space:nowrap;align-items:baseline;gap:4px;display:inline-flex}.ps-unit-num{font-variant-numeric:tabular-nums}.ps-unit-quiet,.ps-unit-empty{color:var(--text2)}.ps-unit-empty{font-size:var(--fs-sm);margin:0}.ps-unit-placeholder{gap:2px;display:grid}.ps-unit-placeholder>span,.ps-unit-placeholder>p{-webkit-text-decoration:underline dashed var(--line-ctrl);text-decoration:underline dashed var(--line-ctrl);text-underline-offset:3px}.ps-ident{align-items:flex-start;gap:var(--sp-2);flex-direction:column;grid-area:ident;min-width:0;display:flex}.ps-name{font-family:var(--font-serif);font-size:var(--fs-3xl);font-weight:var(--fw-semibold);line-height:var(--lh-tight);color:var(--text);margin:0}.ps-pin{width:28px;height:28px;color:var(--text3);cursor:pointer;background:0 0;border:0;align-self:center;place-items:center;padding:0;display:grid}.ps-pin[aria-pressed=true]{color:var(--accent)}.ps-english{color:var(--text2);font-size:var(--fs-md)}.ps-levelcol{gap:var(--sp-3);flex-direction:column;grid-area:level;min-width:0;display:flex}.ps-rests{gap:var(--sp-1);flex-direction:column;display:flex}.ps-rests .trpg-btn{min-width:0;min-height:var(--hit-touch);padding:0 var(--sp-2);font-size:var(--fs-sm);justify-content:center;gap:var(--sp-1);flex-direction:row}.ps-level{gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);display:grid}.ps-level-nums{align-items:flex-end;gap:var(--sp-5);flex-wrap:wrap;display:flex}.ps-level-nums>div{flex-direction:column;display:flex}.ps-level-nums small,.ps-box small,.ps-ability small,.ps-xp small{color:var(--text2);font-size:var(--fs-xs)}.ps-level-nums b{font-size:var(--fs-3xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;line-height:1.1}.ps-level-nums b.ps-num-md{font-size:var(--fs-xl)}.ps-xp{gap:var(--sp-1);display:grid}.ps-xp-line{justify-content:space-between;align-items:center;gap:var(--sp-1) var(--sp-2);flex-wrap:wrap;display:flex}.trpg-window[data-layout=narrow] .ps-xp-line button{min-height:var(--hit-touch)}.ps-xp b{color:var(--text);font-size:var(--fs-lg)}.ps-meter,.ps-hp-bar{border-radius:var(--r-pill);background:var(--bg-sunk);height:6px;display:block;overflow:hidden}.ps-meter i{background:var(--accent);border-radius:inherit;height:100%;display:block}.ps-leg{gap:var(--sp-2) var(--sp-4);flex-wrap:wrap;flex:1 0 100%;display:flex}.ps-leg span{align-items:center;gap:var(--sp-1);display:inline-flex}.ps-leg small{color:var(--text2);font-size:var(--fs-xs);margin-right:var(--sp-1)}.ps-dot{border:var(--border) solid var(--primary);border-radius:50%;width:10px;height:10px}.ps-dot[data-on]{background:var(--primary)}.ps-vitals{align-content:flex-start;align-items:flex-end;gap:var(--sp-2) var(--sp-5);min-width:0;padding:var(--sp-3) var(--sp-4) var(--sp-4);flex-wrap:wrap;grid-area:vitals;display:flex}.ps-vitals>.ps-card-label{flex:1 0 100%;margin:0}.ps-vitals>.ps-hp{flex:15rem;min-width:0}.ps-hp{gap:var(--sp-2);flex-direction:column;display:flex}.ps-hp-line{align-items:baseline;gap:var(--sp-1) var(--sp-2);flex-wrap:wrap;display:flex}.ps-hp-now,.ps-hp-input{box-sizing:content-box;padding:0 var(--sp-1);border:var(--border) solid transparent;border-radius:var(--r-sm);color:var(--text);font:inherit;font-size:var(--fs-3xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;text-align:left;background:0 0;margin:0;line-height:1.1}.ps-hp-now{cursor:text;min-width:1ch}.ps-hp-now:hover:not(:disabled),.ps-hp-input{border-color:var(--line-ctrl)}.ps-hp-input{background:var(--surface);outline:none;height:1.1em}.ps-hp-input:focus-visible{box-shadow:none;border-radius:var(--r-sm)}.ps-hp-max{color:var(--text2);font-size:var(--fs-lg)}.ps-hp-tag{padding:1px var(--sp-2);border-radius:var(--r-pill);font-size:var(--fs-xs);white-space:nowrap;line-height:1.5}.ps-hp-tag[data-kind=temp]{background:var(--accent);color:var(--on-accent)}.ps-hp-tag[data-kind=tempmax]{border:var(--border) solid var(--accent);color:var(--text)}.ps-hp-bar{border-radius:var(--r-pill);background:var(--bg-sunk);height:10px;display:flex;position:relative;overflow:hidden}.ps-hp-bar i{flex:none;height:100%;display:block}.ps-hp-cur,.ps-hp-tmp{z-index:1;position:relative}.ps-hp-cur{background:var(--primary)}.ps-hp-tmp{background:var(--accent)}.ps-hp-cut{z-index:0;background:repeating-linear-gradient(135deg, var(--line-ctrl) 0 3px, transparent 3px 6px);position:absolute;top:0;bottom:0;right:0}.ps-vital-rows{align-items:center;gap:var(--sp-2);flex-wrap:wrap;flex:0 auto;min-width:0;margin:0;display:flex}.ps-vital-row{align-items:center;gap:var(--sp-2);min-height:32px;padding:0 var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);color:var(--text);font-size:var(--fs-sm);cursor:pointer;display:inline-flex}.ps-vital-row:hover{border-color:var(--line-ctrl);background:var(--bg-hover)}.ps-vital-row span{white-space:nowrap;color:var(--text2);font-size:var(--fs-xs)}.ps-vital-row b{font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;text-align:right}.ps-vital-row[data-alert]{border-color:var(--danger-line);color:var(--danger-text)}.ps-temp-btn[data-set]{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}.ps-temp-btn[data-set] span{color:var(--on-accent)}.ps-rests .ps-hd-btn{gap:var(--sp-1);flex-wrap:wrap;line-height:1.2}.ps-rests .ps-hd-btn span{color:var(--text2);font-size:var(--fs-xs)}.ps-rests .ps-hd-btn b{font-variant-numeric:tabular-nums}.ps-death-count{font-weight:var(--fw-regular)}.ps-combat{gap:var(--sp-2);padding:var(--sp-2);grid-area:combat;display:flex}.ps-combat:has(>.ps-leg){flex-wrap:wrap}.ps-box{justify-content:center;align-items:center;gap:var(--sp-1);min-width:64px;padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-top:3px solid var(--accent);border-radius:var(--r-sm);background:var(--bg-sunk);color:var(--text);flex-direction:column;flex:1 1 0;display:flex;position:relative}.ps-box small,.ps-ability small{color:var(--text2);font-size:var(--fs-xs)}.ps-box b{font-size:var(--fs-3xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;line-height:1.1}.ps-box-note{white-space:normal;min-width:0;max-width:100%;color:var(--text2);font-size:var(--fs-xs);text-align:center;overflow-wrap:anywhere;font-style:normal;line-height:var(--lh-ui)}.ps-abilities{gap:var(--sp-2);min-width:0;padding:var(--sp-2);grid-area:abilities;grid-template-columns:repeat(6,minmax(0,1fr));display:grid}.ps-ability{min-width:0;padding:var(--sp-2) var(--sp-1);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--text);cursor:pointer;flex-direction:column;justify-content:center;align-items:center;gap:2px;display:flex}.ps-ability b{font-size:var(--fs-2xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;line-height:1.15}.ps-ability span{color:var(--text2);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}.ps-ability em{border-top:var(--border) solid var(--line);color:var(--text2);font-style:normal;font-size:var(--fs-xs);white-space:nowrap;font-variant-numeric:tabular-nums;justify-content:center;align-self:stretch;align-items:center;gap:4px;margin-top:2px;padding-top:4px;display:flex}.ps-ability em[data-prof]{color:var(--primary)}.ps-ability em[data-prof]:before{content:\"\";background:currentColor;border-radius:50%;width:6px;height:6px}@container pspage (width<=980px){.ps-mid{grid-template-columns:auto minmax(0,1fr);grid-template-areas:\"vitals vitals\"\"combat abilities\"}.ps-head{gap:var(--sp-3);padding-top:var(--sp-3);padding-bottom:var(--sp-4)}}@container pspage (width<=640px){.ps-head{gap:var(--sp-3);padding:var(--sp-4);grid-template-columns:80px minmax(0,1fr);grid-template-areas:\"portrait ident\"\"vitals vitals\"\"level level\"\"combat combat\"\"abilities abilities\";display:grid}.ps-top,.ps-mid{display:contents}.ps-abilities{grid-template-columns:repeat(3,minmax(0,1fr))}.ps-name{font-size:var(--fs-2xl)}}.ps-ability{cursor:default}.ps-ability-cfg{color:inherit;font:inherit;cursor:default;background:0 0;border:0;flex-direction:column;align-items:center;gap:2px;padding:0;display:flex}.ps-ability-cfg b{font-size:var(--fs-2xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;line-height:1.15}.ps-ability-score .ps-num-in{width:2.6em;color:var(--text2);font-size:var(--fs-sm)}.ps-vital-row--pips{cursor:default}.ps-vital-row--pips:hover{border-color:var(--line);background:0 0}.ps-vital-name{color:var(--text2);font:inherit;font-size:var(--fs-xs);white-space:nowrap;cursor:pointer;-webkit-text-decoration:underline dotted var(--line-ctrl);text-decoration:underline dotted var(--line-ctrl);text-underline-offset:3px;background:0 0;border:0;padding:0}.ps-vital-name:hover{color:var(--text)}.ps-vital-row .ps-pips{gap:3px}.ps-vital-row .ps-pips small{color:var(--text3);font-size:10px}.ps-vital-row .ps-pip{width:12px;height:12px;padding:0}.ps-vital-row .ps-pip--sq{border-radius:3px}.ps-vital-row .ps-pip:hover:not(:disabled){border-color:var(--primary)}.ps-trait-rows{font-size:var(--fs-sm);gap:2px;min-width:0;line-height:1.55;display:grid}.ps-trait-row{gap:0 var(--sp-3);grid-template-columns:max-content minmax(0,1fr);align-items:baseline;min-width:0;display:grid}.ps-trait-title{color:var(--text2);white-space:nowrap}.ps-trait-row>.ps-trait-values{gap:0 var(--sp-2);flex-wrap:wrap;min-width:0;max-height:3.2em;display:flex;overflow:hidden}.ps-trait-row .ps-trait-value{overflow-wrap:anywhere;flex-wrap:wrap;align-items:baseline;gap:2px;min-width:0;display:inline-flex}.ps-trait-row .ps-trait-detail{grid-column:2}.ps-trait-info{width:22px;height:22px;color:var(--text2);cursor:help;font-size:var(--fs-xs);background:0 0;border:0;border-radius:50%;place-items:center;padding:0;display:inline-grid}.ps-trait-info:hover{background:var(--bg-hover);color:var(--text)}.ps-trait-more{color:var(--text2);font-size:var(--fs-xs)}.ps-shell-rows{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);grid-column:1/-1;gap:1px;min-width:0;display:grid}.ps-shell-rail{align-items:center;gap:var(--sp-2);min-width:0;padding-inline:var(--sp-2);font-size:var(--fs-sm);grid-template-columns:3em minmax(0,1fr) auto;display:grid}.ps-shell-rail+.ps-shell-rail{border-top:var(--border) solid var(--line)}.ps-shell-rail>b{color:var(--text2);font-weight:var(--fw-semibold)}.ps-shell-overflow{min-width:0;position:relative}.ps-shell-overflow:before,.ps-shell-overflow:after{content:\"\";z-index:1;pointer-events:none;opacity:0;width:12px;position:absolute;inset-block:0 4px}.ps-shell-overflow:before{background:linear-gradient(to right, var(--surface), transparent);inset-inline-start:0}.ps-shell-overflow:after{background:linear-gradient(to left, var(--surface), transparent);inset-inline-end:0}.ps-shell-overflow[data-left]:before,.ps-shell-overflow[data-right]:after{opacity:1}.ps-shell-track{scrollbar-width:thin;overscroll-behavior-x:contain;overflow-x:auto}.ps-shell-track-content{align-items:center;gap:var(--sp-2);white-space:nowrap;width:max-content;min-height:35px;padding-inline:2px;display:flex}.ps-shell-empty,.ps-shell-effect small{color:var(--text2)}.ps-shell-effect{align-items:center;gap:var(--sp-1);padding-inline:var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-pill);background:var(--bg-sunk);min-height:26px;display:inline-flex}.ps-shell-effect[data-kind=effect],.ps-shell-effect[data-kind=concentration]{border-color:var(--accent)}.ps-shell-effect .trpg-icon-btn{width:24px;height:26px}.ps-shell-add{border:var(--border) solid var(--line);border-radius:var(--r-pill);width:28px;height:28px}.ps-pips.ps-slot-pips{flex:none;gap:0}.ps-slot-pips[data-compact]+.ps-slot-pips{border-inline-start:var(--border) solid var(--line);padding-inline-start:var(--sp-2)}.ps-slot-label,.ps-slot-pips>small{margin-inline:var(--sp-1);color:var(--text2)}.ps-slot-dot{cursor:pointer;border-radius:var(--r-sm);background:0 0;border:0;place-items:center;width:22px;height:26px;padding:0;display:inline-grid}.ps-slot-dot:before{content:\"\";border:var(--border) solid var(--primary);border-radius:var(--r-pill);width:11px;height:11px}.ps-slot-dot:disabled{cursor:default}.ps-slot-dot[data-on]:before{background:var(--primary)}.ps-slot-dot[data-extra]:before{outline:var(--border) solid var(--accent);outline-offset:2px}.ps-add-conditions{padding:var(--sp-3)}.ps-add-conditions .ps-cond{min-height:var(--hit-touch)}.ps-add-conditions .ps-cond small{margin-inline-start:var(--sp-1)}.ps-add-conditions-foot{margin-top:var(--sp-3);justify-content:end;display:flex}@media (pointer:coarse){.ps-shell-effect .trpg-icon-btn,.ps-shell-add,.ps-slot-dot{width:var(--hit-touch);min-height:var(--hit-touch)}}.ps-box .ps-ability-gear{top:0;right:0}.ps-level-top{justify-content:flex-end;margin-right:18px;display:flex}.ps-level-switch{white-space:nowrap;border:var(--border) solid var(--line-ctrl);border-radius:var(--r-pill);flex-direction:row;flex:none;display:inline-flex;overflow:hidden}.ps-level-switch button{min-height:26px;padding:0 var(--sp-2);background:var(--surface);color:var(--text2);font:inherit;font-size:var(--fs-xs);cursor:pointer;border:0}.ps-level-switch button[aria-pressed=true]{background:var(--primary);color:var(--on-primary)}.ps-level-switch button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}@media (pointer:coarse){.ps-level-switch button{min-height:var(--hit-touch)}}.ps-rests .ps-insp-btn[aria-pressed=true]{border-color:var(--accent);color:var(--accent-text);background:var(--bg-sunk)}", C$e = ".pf{flex-direction:column;height:100%;min-height:0;display:flex}.pf-body{overscroll-behavior:contain;min-height:0;padding:var(--sp-4) var(--sp-5);gap:var(--sp-4);flex:auto;grid-auto-rows:max-content;align-content:start;display:grid;overflow:auto}.trpg-modal__page:has(>.pf){padding:0;overflow:hidden}.pf-intro{color:var(--text2);font-size:var(--fs-sm);line-height:var(--lh-body);margin:0}.pf-total{align-items:baseline;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);border:var(--border) solid var(--line);border-top:3px solid var(--accent);border-radius:var(--r-sm);background:var(--bg-sunk);flex-wrap:wrap;display:flex}.pf-total span{color:var(--text2);font-size:var(--fs-sm)}.pf-total b{font-size:var(--fs-2xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums}.pf-total small{color:var(--text2);font-size:var(--fs-sm)}.pf-card{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);overflow:hidden}.pf-card>h4{justify-content:space-between;align-items:baseline;gap:var(--sp-3);padding:var(--sp-2) var(--sp-3);background:var(--bg-side);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);font-weight:var(--fw-semibold);margin:0;display:flex}.pf-card>h4 small{color:var(--text2);font-weight:var(--fw-regular);font-size:var(--fs-xs)}.pf-entry{align-items:center;gap:var(--sp-3);min-height:44px;padding:0 var(--sp-2) 0 var(--sp-3);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);grid-template-columns:minmax(0,1fr) auto auto 28px;display:grid}.pf-entry:last-of-type{border-bottom:0}.pf-entry[data-warn]>span small{color:var(--danger-text)}.pf-entry[data-ignored]{color:var(--text2);text-decoration:line-through}.pf-entry--plain{padding-right:var(--sp-3);grid-template-columns:minmax(0,1fr) auto}.pf-entry>span{text-overflow:ellipsis;min-width:0;overflow:hidden}.pf-entry>span small{color:var(--text2)}.pf-entry>b{font-variant-numeric:tabular-nums;font-weight:var(--fw-semibold)}.pf-entry[data-manual]>span{text-decoration:underline;-webkit-text-decoration-color:var(--accent);text-decoration-color:var(--accent);text-underline-offset:4px}.pf-src{padding:1px var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-pill);color:var(--text2);font-size:var(--fs-xs);white-space:nowrap;text-overflow:ellipsis;max-width:12em;font-style:normal;overflow:hidden}.pf-src[data-kind=manual]{border-color:var(--accent);color:var(--accent-text)}.pf-x{width:28px;height:28px}.pf-removed .pf-entry{color:var(--text2);grid-template-columns:minmax(0,1fr) auto auto auto}.pf-add{margin:var(--sp-2) var(--sp-3)}.pf-add-row{gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-top:var(--border) solid var(--line);grid-template-columns:minmax(0,1fr) 120px auto;display:grid}.pf-base>.pf-fields{padding:var(--sp-2) var(--sp-3) var(--sp-3)}.pf-fields{gap:var(--sp-2);display:grid}.pf-row{align-items:center;gap:var(--sp-3);grid-template-columns:minmax(0,11em) minmax(0,1fr);min-height:40px;display:grid}.pf-row[data-kind=html],.pf-row[data-kind=multi],.pf-row[data-kind=tags]{align-items:start}.pf-label{font-size:var(--fs-sm);color:var(--text);gap:2px;display:grid}.pf-hint{color:var(--text2);font-size:var(--fs-xs);line-height:var(--lh-ui)}.pf-control{min-width:0}.pf-control>.trpg-input{width:100%}.pf-xp-input{align-items:center;gap:var(--sp-2);grid-template-columns:minmax(0,1fr) auto;display:grid}.pf-xp-input>span{color:var(--text2);font-size:var(--fs-sm)}.pf--embedded{height:auto}.pf--embedded .pf-body{padding:var(--sp-3) 0 0;overflow:visible}.pf--embedded .pf-foot{padding:var(--sp-3) 0 0;background:0 0;border:0}.ld{gap:var(--sp-4);display:grid}.ld-summary{align-items:baseline;gap:var(--sp-2) var(--sp-4);font-size:var(--fs-sm);color:var(--text2);flex-wrap:wrap;display:flex}.ld-summary b{color:var(--text);font-size:var(--fs-lg);font-variant-numeric:tabular-nums}.ld-section{border-top:var(--border) solid var(--line);padding-top:var(--sp-3)}.ld-section h3{margin:0 0 var(--sp-2);font-size:var(--fs-md)}.ld-classes{margin:0;padding:0;list-style:none}.ld-class{justify-content:space-between;align-items:center;gap:var(--sp-3);min-height:44px;padding-block:var(--sp-1);border-bottom:var(--border) solid var(--line);display:flex}.ld-class>div{min-width:0;display:grid}.ld-class>button{flex:none}.ld-class small{color:var(--text2)}.ld-actions{gap:var(--sp-2);margin-top:var(--sp-3);flex-wrap:wrap;display:flex}.pf-num{font-variant-numeric:tabular-nums;max-width:120px}.pf-text{resize:vertical;width:100%;min-height:96px;line-height:var(--lh-body)}.pf-chips,.pf-tags{gap:var(--sp-1) var(--sp-2);flex-wrap:wrap;align-items:center;display:flex}.pf-chip{cursor:pointer;background:var(--surface)}.pf-chip[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.pf-tag-input{flex:140px;min-width:120px}.pf-group{border-top:var(--border) solid var(--line)}.pf-group[data-plain]{border-top:0}.pf-group>.pf-fields{padding:0 0 var(--sp-3)}.pf-group[data-plain]>.pf-fields{padding:0}.pf-group>.pf-fields>.pf-group[data-plain]{margin-top:var(--sp-1)}.pf-group-title{align-items:center;gap:var(--sp-2);cursor:pointer;min-height:40px;font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text);margin:0;list-style:none;display:flex}.pf-group-title::-webkit-details-marker{display:none}.pf-group-title:hover{color:var(--primary-text)}.pf-group-title svg{color:var(--text2);transition:transform var(--dur-fast) var(--ease-std)}.pf-group[open]>.pf-group-title svg{transform:rotate(90deg)}.pf-group[data-depth=\"1\"]>.pf-group-title,.pf-group[data-depth=\"2\"]>.pf-group-title{font-weight:var(--fw-regular);color:var(--text2)}.pf-foot{align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-5);border-top:var(--border) solid var(--line);background:var(--surface);flex:none;display:flex}.pf-gap{flex:1}.pf-count{color:var(--text2);font-size:var(--fs-xs)}.trpg-window[data-layout=narrow] .pf-row{gap:var(--sp-1);grid-template-columns:minmax(0,1fr)}.trpg-window[data-layout=narrow] .pf-body,.trpg-window[data-layout=narrow] .pf-foot{padding:var(--sp-3)}.pf-id-actions{gap:var(--sp-2);padding:var(--sp-2) var(--sp-3) 0;flex-wrap:wrap;display:flex}.pf-id-actions .pf-add{margin:0}.pf-id-note{padding:var(--sp-2) var(--sp-3) var(--sp-3);font-size:var(--fs-xs)}.pf-base>.pf-fields>.pf-group:first-child{border-top:0}.pf-formula{max-width:280px}.pf-name{align-items:center;gap:var(--sp-3);font-size:var(--fs-sm);grid-template-columns:minmax(0,11em) minmax(0,1fr);display:grid}.pf-change{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-bottom:var(--border) solid var(--line);grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 6em 28px;display:grid}.trpg-window[data-layout=narrow] .pf-change{grid-template-columns:minmax(0,1fr) 28px}.pf-tree{padding:var(--sp-2) 0;max-height:none;margin:0;list-style:none;display:grid}.pf-tree li{align-items:center;gap:var(--sp-2);min-height:32px;padding-right:var(--sp-3);font-size:var(--fs-sm);display:flex}.pf-tree li[data-cat]{min-height:28px;margin-top:var(--sp-1);color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-semibold)}.pf-tree-label{min-width:0}.pf-dur{align-items:center;gap:var(--sp-2);display:flex}.pf-dur .trpg-select-trigger{width:8em}.pf-card.pf-group{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);overflow:hidden}.pf-group-head{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);background:var(--bg-side);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);font-weight:var(--fw-semibold);flex-wrap:wrap;margin:0;display:flex}.pf-group-head .pf-quiet{font-weight:var(--fw-regular)}.pf-group-toggle{align-items:center;gap:var(--sp-1);min-height:44px;padding:0 var(--sp-2);color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-regular);cursor:pointer;background:0 0;border:0;margin-left:auto;display:inline-flex}.pf-group-toggle:hover{color:var(--text)}.pf-group-toggle svg{transition:transform var(--dur-fast) var(--ease-std)}.pf-group-toggle[aria-expanded=true] svg{transform:rotate(90deg)}.pf-tree li[data-depth=\"1\"]{padding-left:var(--sp-4)}.pf-tree li[data-depth=\"2\"]{padding-left:calc(var(--sp-4) * 2)}.pf-tree li[data-covered]{opacity:.65}.pf-gone{align-items:center;gap:var(--sp-2);color:var(--text2);font-size:var(--fs-sm);flex-wrap:wrap;display:inline-flex}.pf-gone s{-webkit-text-decoration:line-through dashed var(--line-ctrl);text-decoration:line-through dashed var(--line-ctrl)}.pf-quiet{color:var(--text2);font-size:var(--fs-xs)}.pf-err{color:var(--danger-text);font-size:var(--fs-sm);margin:0}.pf-search{align-items:center;gap:var(--sp-2);color:var(--text2);font-size:var(--fs-sm);display:flex}.pf-search .trpg-input{flex:12em}.pf-diff{color:var(--text2);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.pf-foot .trpg-btn--quiet[data-testid=trait-reset]{color:var(--text2)}.pf-formula{width:12em;max-width:14em}.pf-entry .trpg-select-trigger{min-width:8em}.pf-bypass{gap:var(--sp-2);padding:var(--sp-3);border-top:var(--border) solid var(--line);background:var(--bg-side);display:grid}.pf-bypass h5{align-items:baseline;gap:var(--sp-2);font-size:var(--fs-sm);font-weight:var(--fw-semibold);margin:0;display:flex}.pf-bypass h5 small{color:var(--text2);font-weight:var(--fw-regular);font-size:var(--fs-xs)}.pf-fold>summary{align-items:center;gap:var(--sp-2);cursor:pointer;min-height:40px;color:var(--text2);font-size:var(--fs-sm);font-weight:var(--fw-semibold);list-style:none;display:flex}.pf-fold>summary::-webkit-details-marker{display:none}.pf-fold>summary svg{transition:transform var(--dur-fast) var(--ease-std)}.pf-fold[open]>summary svg{transform:rotate(90deg)}.ps-adj{gap:var(--sp-3)}.ps-adj-row{gap:var(--sp-1);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-left:3px solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);display:grid}.ps-adj-row[data-kind=hp]{border-left-color:var(--danger-text)}.ps-adj-row[data-kind=temp],.ps-adj-row[data-kind=tempmax]{border-left-color:var(--accent)}.ps-adj-head{align-items:baseline;gap:var(--sp-2);font-size:var(--fs-sm);display:flex}.ps-adj-head small{color:var(--text2);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.ps-adj-ctrl{gap:var(--sp-2);grid-template-columns:auto minmax(0,1fr) auto;align-items:center;display:grid}.ps-adj-ops{gap:2px;display:inline-flex}.ps-adj-op{min-width:36px}.ps-adj-op[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.ps-adj-input{font-variant-numeric:tabular-nums}.ps-adj-preview{min-height:1.5em;color:var(--text2);font-size:var(--fs-sm);font-variant-numeric:tabular-nums;margin:0;line-height:1.5}.ps-adj-preview[data-bad]{color:var(--danger-text)}.pf-hintfold{margin-left:var(--sp-1);display:inline-block}.pf-hintfold>summary{cursor:pointer;color:var(--text2);align-items:center;list-style:none;display:inline-flex}.pf-hintfold>summary::-webkit-details-marker{display:none}.pf-hintfold[open]{margin-left:0;display:block}.pf-row[data-kind=records]{grid-template-columns:minmax(0,1fr)}.pf-records{gap:var(--sp-2);display:grid}.pf-record{gap:var(--sp-2) var(--sp-3);padding:var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);grid-template-columns:repeat(2,minmax(0,1fr));padding-right:40px;display:grid;position:relative}.pf-record-field{min-width:0;font-size:var(--fs-sm);gap:2px;display:grid}.pf-record-field>label{color:var(--text2);font-size:var(--fs-xs)}.pf-record>.pf-x{top:var(--sp-2);right:var(--sp-2);position:absolute}.pf-total-row{border-top:var(--border) solid var(--line);font-weight:var(--fw-semibold)}.pf-records>.pf-add{justify-self:start;margin:0}.pf-total-row small{margin-left:var(--sp-2);font-weight:var(--fw-normal,400);color:var(--text2)}.aw-head{justify-content:space-between;align-items:center;gap:var(--sp-2);padding-top:var(--sp-2);display:flex}.aw-list{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--line);gap:1px;margin:0;padding:0;list-style:none;display:grid;overflow:hidden}.aw-row{justify-content:space-between;align-items:center;gap:var(--sp-2);padding:0 var(--sp-3);background:var(--surface);min-width:0;display:flex}.aw-row[data-disabled]{color:var(--text2)}.aw-name{overflow-wrap:anywhere}.aw-meta{color:var(--text2);font-size:var(--fs-xs);text-align:end}.pf-chip-live{font-size:var(--fs-xs);opacity:.85;margin-inline-start:var(--sp-1)}.cd-part{gap:var(--sp-1);display:grid}.cd-part+.cd-part{padding-top:var(--sp-4);border-top:var(--border) solid var(--line)}.cd-title{font-size:var(--fs-md);font-weight:var(--fw-semibold);color:var(--text);margin:0}.pf-chip[data-state=unfit],.pf-chip[data-state=lower]{opacity:.72}.pf-adjust{max-width:160px;display:block;position:relative}.pf-adjust-in{font-variant-numeric:tabular-nums;padding-right:34px}.pf-adjust-in:focus-visible,.pf-adjust-in:focus{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:0}.pf-adjust-in::placeholder{color:var(--text3)}.pf-adjust-step{border-radius:var(--r-xs);background:var(--bg-side);width:22px;display:grid;position:absolute;top:50%;right:6px;overflow:hidden;transform:translateY(-50%)}.pf-adjust-step button{width:22px;height:14px;color:var(--text);cursor:pointer;background:0 0;border:0;place-items:center;padding:0;display:grid}.pf-adjust-step button:hover:not(:disabled){background:var(--line)}.pf-adjust-step button:disabled{color:var(--disabled-text);cursor:default}.pf-sections{display:grid}.pf-sec{gap:var(--sp-2);padding-block:var(--sp-3);display:grid}.pf-sec+.pf-sec{border-top:var(--border) solid var(--line)}.pf-sections>.pf-sec:first-child{padding-top:0}.pf-sec-title{min-height:24px;font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text);justify-content:space-between;align-items:center;margin:0;display:flex}.pf-sec-revert{width:24px;height:24px;color:var(--primary)}.fh{align-items:center;gap:var(--sp-1);margin-left:auto;margin-right:var(--sp-1);display:inline-flex}.fh-revert{color:var(--primary)}.pf-sec .pf--embedded .pf-body{padding:0}.pf-sec .pf-sections>.pf-sec{padding-block:0}.pf-table{display:grid}.pf-table-row{grid-template-columns:5em repeat(var(--pf-cols,4), minmax(0, 1fr));gap:var(--sp-2);padding-block:var(--sp-1);border-bottom:var(--border) solid var(--line);align-items:center;display:grid}.pf-table-head{z-index:1;background:var(--surface);color:var(--text2);font-size:var(--fs-xs);position:sticky;top:0}.pf-table-name{font-size:var(--fs-sm)}.pf-table-cell .pf-row{min-height:0;display:block}.pf-table-cell .pf-label{display:none}.pf-table-cell .pf-fields{gap:0}.pf-table-cell .trpg-select-trigger{width:100%}.sk-sum{align-items:baseline;gap:var(--sp-1) var(--sp-2);padding-bottom:var(--sp-3);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);color:var(--text2);flex-wrap:wrap;margin:0;display:flex}.sk-sum b{margin-left:var(--sp-1);color:var(--text);font-size:var(--fs-md);font-variant-numeric:tabular-nums}.sk-sum-plus{color:var(--text3)}", w$e = ".ps-tables{gap:var(--sp-4);display:grid}.ps-grp{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);overflow:hidden}.ps-grp-head{align-items:center;gap:var(--sp-2);min-height:38px;padding:0 var(--sp-2) 0 var(--sp-3);background:var(--bg-side);border-bottom:var(--border) solid var(--line);font-size:var(--fs-sm);display:flex}.ps-grp-head>b{font-weight:var(--fw-semibold);white-space:nowrap}.ps-grp-head>small{color:var(--text3);font-size:var(--fs-xs)}.ps-grp-cols{color:var(--text2);font-size:var(--fs-xs);align-items:center;margin-left:auto;display:flex}.ps-grp-cols>span{text-align:center;flex:none}.ps-grp-menu-col{flex:none;justify-content:center;width:36px;display:flex}.ps-rows{margin:0;padding:0;list-style:none}.ps-row{border-bottom:var(--border) solid var(--line)}.ps-row:last-child{border-bottom:0}.ps-row-main{align-items:center;gap:var(--sp-2);min-height:48px;padding:var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);display:flex}.ps-row[data-open] .ps-row-main{background:var(--bg-sunk)}.ps-row-name{flex-direction:column;flex:auto;gap:1px;min-width:120px;display:flex}.ps-row-title{color:var(--text);font:inherit;font-weight:var(--fw-semibold);font-size:var(--fs-md);text-align:left;cursor:pointer;text-overflow:ellipsis;-webkit-line-clamp:2;background:0 0;border:0;-webkit-box-orient:vertical;padding:0;display:-webkit-box;overflow:hidden}.ps-row-title:hover{text-decoration:underline;-webkit-text-decoration-color:var(--accent);text-decoration-color:var(--accent);text-underline-offset:3px}.ps-row-name>small{color:var(--text2);font-size:var(--fs-xs);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.ps-cell{font-size:var(--fs-sm);font-variant-numeric:tabular-nums;text-align:center;flex-wrap:wrap;flex:none;justify-content:center;align-items:center;gap:2px;display:flex}.ps-row-detail{padding:var(--sp-3) var(--sp-4) var(--sp-4);background:var(--bg-sunk);border-top:var(--border) solid var(--line)}.ps-pips{align-items:center;gap:4px;display:inline-flex}.ps .ps-spells .ps-slot-pips{gap:4px}.ps .ps-spells .ps-slot-dot,.ps .ps-spells .ps-slot-dot:before{width:14px;height:14px;min-height:0}.ps-toolbar{align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);flex-wrap:wrap;display:flex}.ps-toolbar .ps-actions-search{flex:200px;max-width:360px}.ps-toolbar .tp-gap{flex:1}.ps-mark{border:var(--border) solid var(--line-ctrl);background:var(--surface);width:22px;height:22px;color:var(--text3);font-size:var(--fs-xs);cursor:pointer;border-radius:50%;flex:none;place-items:center;padding:0;display:inline-grid}.ps-mark[data-on]{border-color:var(--primary);background:var(--primary);color:var(--on-primary)}.ps-mark:disabled{cursor:default;opacity:.7}.ps-toolbar--end{margin-top:var(--sp-4);justify-content:flex-end}.ps-grp-info{padding:var(--sp-2) var(--sp-3);color:var(--text2);font-size:var(--fs-xs);border-bottom:var(--border) solid var(--line);margin:0}.ps-row-title--static{cursor:default}.ps-row-title--static:hover{text-decoration:none}.ps-conds{gap:var(--sp-2);padding:var(--sp-3);flex-wrap:wrap;display:flex}.ps-cond{align-items:center;gap:var(--sp-2);min-height:32px;padding:0 var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-pill);background:var(--surface);color:var(--text);font-size:var(--fs-sm);cursor:pointer;display:inline-flex}.ps-cond[aria-pressed=true],.ps-cond--level[data-on]{background:var(--text);border-color:var(--text);color:var(--surface)}.ps-cond--level{cursor:default;padding-right:4px}.ps-cond--level .trpg-stepper{background:var(--surface)}.ps-cond--level .trpg-stepper__btn{min-width:26px;min-height:26px}.ps-cond--level .trpg-stepper__val{min-width:2em;color:var(--text)}.ps-casting,.ps-classes{gap:var(--sp-3);margin-bottom:var(--sp-4);flex-wrap:wrap;display:flex}.ps-casting-card,.ps-class-card{align-items:center;gap:var(--sp-2) var(--sp-5);padding:var(--sp-3) var(--sp-4);flex-wrap:wrap;display:flex}.ps-casting-card>span,.ps-class-card>span{font-size:var(--fs-lg);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;flex-direction:column;display:flex}.ps-casting-card small,.ps-class-card small{color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-regular)}.ps-casting-title{font-size:var(--fs-md)}.ps-box-sm{padding:1px var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);white-space:nowrap;font-size:var(--fs-sm);display:inline-block}.ps-text-card{border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);overflow:hidden}.ps-text-card[data-editing]{border-color:var(--accent)}.ps-text-pen{margin-left:auto}.ps-text-body{padding:var(--sp-3) var(--sp-4);line-height:var(--lh-body);font-size:var(--fs-md)}.ps-text-body p{margin:0 0 var(--sp-2)}.ps-text-body p:last-child{margin-bottom:0}.ps-text-edit{gap:var(--sp-2);padding:var(--sp-3);display:grid}.ps-text-edit textarea{resize:vertical;width:100%;min-height:120px;line-height:var(--lh-body)}.ps-text-actions{justify-content:flex-end;gap:var(--sp-2);display:flex}.ps-bio{gap:var(--sp-4);grid-template-columns:minmax(0,1fr) minmax(200px,280px);align-items:start;display:grid}.ps-bio-main{gap:var(--sp-3);display:grid}.ps-bio-empty{color:var(--text2);font-size:var(--fs-sm);align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin:0;display:flex}.ps-add-chip{min-height:28px;padding:0 var(--sp-3);border:var(--border) dashed var(--line-ctrl);border-radius:var(--r-pill);color:var(--text2);cursor:pointer;background:0 0}.ps-add-chip:hover:not(:disabled){color:var(--text);border-color:var(--accent)}.ps-bio-trait-grid{display:grid}.ps-bio-trait{border:0;border-bottom:var(--border) solid var(--line);border-radius:0}.ps-bio-trait:last-child{border-bottom:0}.ps-bio-trait .ps-grp-head{min-height:30px;color:var(--text2);background:0 0;border-bottom:0}.ps-bio-trait .ps-grp-head b{font-weight:var(--fw-regular);font-size:var(--fs-xs)}.ps-bio-trait .ps-text-body{padding-top:0}.ps-notes{gap:var(--sp-4);grid-template-columns:minmax(220px,300px) minmax(0,1fr);align-items:start;display:grid}.ps-notes-empty{padding:var(--sp-3);margin:0}.ps-note-n{border:var(--border) solid var(--line);border-radius:var(--r-sm);width:24px;height:24px;color:var(--text2);font-size:var(--fs-xs);flex:none;place-items:center;display:grid}.ps-note-pick{text-align:left;cursor:pointer;color:var(--text);background:0 0;border:0;padding:0}.ps-notes-page{gap:var(--sp-3);display:grid}.ps-notes-nav{justify-content:flex-end;gap:var(--sp-2);display:flex}.ps-initial{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);width:28px;height:28px;color:var(--text2);font-size:var(--fs-sm);flex:none;place-items:center;display:grid}.ps-narrow-only{color:var(--text2);font-size:var(--fs-xs);display:none}.ps-pips small{white-space:nowrap;color:var(--text2);font-size:var(--fs-xs)}@container pstab (width<=640px){[data-wide]{display:none}.ps-narrow-only{display:block}.ps-bio,.ps-notes{grid-template-columns:minmax(0,1fr)}}@container pstab (width<=420px){.ps-initial{display:none}.ps-row-main{gap:4px}.ps-row-name{min-width:72px}.ps-grp-cols>span:not(.ps-grp-menu-col){display:none}.ps-row-main{padding-left:var(--sp-2)}}.ps-indent{color:var(--text3);text-align:right;flex:none;padding-right:4px;display:inline-block}.ps-enc{align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-4);padding:var(--sp-3) var(--sp-4);font-size:var(--fs-sm);display:flex}.ps-cell .trpg-stepper__btn{min-width:26px;min-height:28px;padding:0}.ps-cell .trpg-stepper__val{min-width:2.4em;padding:0 var(--sp-1);font-size:var(--fs-sm)}.ps-bio-traits-add{padding:var(--sp-2) var(--sp-3) var(--sp-3)}", T$e = ".dt{gap:var(--sp-3);display:grid;container:dt/inline-size}.dt-grp{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);overflow:hidden}.dt-head{align-items:center;gap:var(--sp-2);min-height:36px;padding:0 var(--sp-2) 0 var(--sp-1);background:var(--bg-side);border-bottom:var(--border) solid var(--line);box-shadow:inset 0 2px 0 var(--primary-tint-line,var(--line));font-size:var(--fs-sm);display:flex}.dt-grp[data-collapsed] .dt-head{border-bottom:0}.dt-fold{align-items:center;gap:var(--sp-2);min-height:32px;padding:0 var(--sp-2);color:var(--text);font:inherit;cursor:pointer;border-radius:var(--r-xs);background:0 0;border:0;display:inline-flex}.dt-fold:hover{background:var(--bg-hover)}.dt-fold svg{color:var(--text3);transition:transform var(--dur-fast) var(--ease-std);transform:rotate(90deg)}.dt-grp[data-collapsed] .dt-fold svg{transform:none}.dt-fold b{font-weight:var(--fw-semibold);white-space:nowrap}.dt-fold small{color:var(--text3);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.dt-cols{color:var(--text2);font-size:var(--fs-xs);align-items:center;margin-left:auto;display:flex}.dt-cols>span{text-align:center;flex:none}.dt-acts-col{justify-content:flex-end;display:flex}.dt-add{border:var(--border) solid transparent;border-radius:var(--r-xs);width:28px;height:28px;color:var(--text2);cursor:pointer;background:0 0;place-items:center;display:inline-grid}.dt-add:hover:not(:disabled){border-color:var(--line-ctrl);color:var(--primary-text);background:var(--surface)}.dt-rows{margin:0;padding:0;list-style:none}.dt-row+.dt-row{border-top:var(--border) solid var(--line)}.dt-row[data-depth]{background:var(--bg-sunk)}.dt-main{align-items:center;gap:var(--sp-2);min-height:44px;padding:2px var(--sp-1) 2px var(--sp-3);display:flex}.dt-main:hover{background:var(--bg-hover)}.dt-row[data-open]>.dt-main{background:var(--bg-sunk)}.dt-indent{color:var(--text3);flex:none;justify-content:flex-end;display:inline-flex}.dt-initial,.dt-box{border:var(--border) solid var(--line);border-radius:var(--r-xs);background:var(--bg-sunk);width:26px;height:26px;color:var(--text2);font-size:var(--fs-xs);flex:none;place-items:center;display:grid}.dt-box{cursor:pointer;padding:0}.dt-box svg{transition:transform var(--dur-fast) var(--ease-std)}.dt-box[aria-expanded=true] svg{transform:rotate(90deg)}.dt-name{flex-direction:column;flex:auto;gap:1px;min-width:0;display:flex}.dt-title{color:var(--text);font:inherit;font-size:var(--fs-md);font-weight:var(--fw-medium);text-align:left;cursor:pointer;text-overflow:ellipsis;white-space:nowrap;background:0 0;border:0;padding:0;overflow:hidden}.dt-title:hover{color:var(--primary-text)}.dt-qty{margin-left:var(--sp-1);color:var(--text2);font-weight:var(--fw-regular);font-size:var(--fs-xs)}.dt-name>small{color:var(--text2);font-size:var(--fs-xs);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.dt-cell{font-size:var(--fs-sm);font-variant-numeric:tabular-nums;text-align:center;flex:none;justify-content:center;align-items:center;gap:2px;min-width:0;display:flex}.dt-acts{flex:none;align-items:center;gap:0;display:flex}.dt-act,.dt-act-gap{flex:none;width:1.9rem;height:28px}.dt-act{border-radius:var(--r-xs);color:var(--text3);cursor:pointer;background:0 0;border:0;place-items:center;padding:0;display:inline-grid}.dt-act:hover:not(:disabled){color:var(--text);background:var(--surface)}.dt-act[data-on]{color:var(--primary)}.dt-act--danger:hover:not(:disabled){color:var(--danger-text)}.dt-act:disabled{cursor:default;opacity:.55}.dt-detail{padding:var(--sp-3) var(--sp-4) var(--sp-4) calc(var(--sp-3) + 34px);background:var(--bg-sunk);border-top:var(--border) solid var(--line);font-size:var(--fs-sm);line-height:var(--lh-body)}.dt-desc{white-space:pre-line;margin:0}.dt-activities{margin:var(--sp-3) 0 0;gap:var(--sp-1);padding:0;list-style:none;display:grid}.dt-activities li{gap:var(--sp-1) var(--sp-3);padding:var(--sp-1) var(--sp-2);border-left:2px solid var(--primary-tint-line,var(--line));flex-wrap:wrap;align-items:baseline;display:flex}.dt-activities span{color:var(--text2);font-size:var(--fs-xs)}.ps-dim{color:var(--text3)}.ps-mod{font-weight:var(--fw-semibold)}.ps-stack{flex-direction:column;line-height:1.1;display:flex}.ps-stack small{color:var(--accent-text);font-size:10px}.ps-formula{text-overflow:ellipsis;white-space:nowrap;max-width:100%;display:inline-block;overflow:hidden}.ps-uses{align-items:baseline;gap:2px;display:inline-flex}.ps-uses small{color:var(--text2);font-size:var(--fs-xs)}.ps-recharge{padding:0 var(--sp-1);border-radius:var(--r-xs);color:var(--text2);font-size:var(--fs-xs)}.ps-recharge[data-cooldown]{color:var(--warn-text);background:var(--warn-bg)}.ps-cap{width:100%;padding:0 var(--sp-1);flex-direction:column;align-items:stretch;gap:2px;display:inline-flex}.ps-cap small{color:var(--text2);font-size:10px}.ps-cap-bar,.ps-enc-bar{border-radius:var(--r-pill);background:var(--bg-sunk);border:var(--border) solid var(--line);height:5px;display:block;overflow:hidden}.ps-cap-bar i,.ps-enc-bar i{background:var(--primary);height:100%;display:block}.ps-comps{gap:2px;display:inline-flex}.ps-comp{border:var(--border) solid var(--line);border-radius:var(--r-xs);min-width:16px;color:var(--text2);padding:0 2px;font-size:10px}.ps-comp[data-special]{border-color:var(--accent);color:var(--accent-text)}.ps-school{font-size:var(--fs-xs);color:var(--text2)}.ps-num{align-items:center;gap:0;display:inline-flex}.ps-num-in{border:var(--border) solid transparent;border-radius:var(--r-xs);width:3.2em;min-height:26px;color:var(--text);font:inherit;font-size:var(--fs-sm);font-variant-numeric:tabular-nums;text-align:center;background:0 0;padding:0 2px}.ps-num-in:hover:not(:disabled){border-color:var(--line-ctrl);background:var(--surface)}.ps-num-in:focus{border-color:var(--focus,var(--primary));background:var(--surface);outline:none}.ps-num[data-step] .ps-num-in{width:2.6em}.ps-num-btn{border-radius:var(--r-xs);width:20px;height:22px;color:var(--text3);cursor:pointer;opacity:0;transition:opacity var(--dur-fast) var(--ease-std);background:0 0;border:0;place-items:center;padding:0;display:inline-grid}.dt-main:hover .ps-num-btn,.ps-num:focus-within .ps-num-btn{opacity:1}.ps-num-btn:hover:not(:disabled){color:var(--text);background:var(--surface)}.ps-num-btn:disabled{cursor:default;opacity:0!important}@media (hover:none){.ps-num-btn{opacity:1}}.dt-bar{align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);flex-wrap:wrap;display:flex}.dt-search{flex:200px;align-items:center;max-width:340px;display:inline-flex;position:relative}.dt-search>svg{color:var(--text3);pointer-events:none;position:absolute;left:10px}.dt-search>.trpg-input{width:100%;padding-left:30px;padding-right:28px}.dt-search>.trpg-icon-btn{position:absolute;right:2px}.dt-bar-gap{flex:1}.dt-foot{align-items:center;gap:var(--sp-2) var(--sp-4);margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-side);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.dt-conc{color:var(--primary-text);border-color:var(--primary-tint-line,var(--line-ctrl))}.ps-coins{gap:var(--sp-1) var(--sp-3);flex-wrap:wrap;display:inline-flex}.ps-coin{align-items:center;gap:2px;display:inline-flex}.ps-coin small{color:var(--text2);font-size:var(--fs-xs)}.ps-coin .ps-num-in{border-color:var(--line);background:var(--surface);width:4.2em}.ps-attune-count{align-items:center;gap:var(--sp-1);color:var(--text2);display:inline-flex}.ps-attune-count[data-over]{color:var(--danger-text)}.ps-enc{align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-sm);display:flex}.ps-enc>svg{color:var(--text2);flex:none}.ps-enc-bar{flex:auto;height:7px}.ps-enc[data-level=over] .ps-enc-bar i{background:var(--danger-text)}.ps-enc b{font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;white-space:nowrap}.ps-link-btn{margin-left:var(--sp-2);color:var(--primary-text);font:inherit;font-size:var(--fs-xs);font-weight:var(--fw-regular);cursor:pointer;text-underline-offset:3px;background:0 0;border:0;padding:0;text-decoration:underline}.ps-tag{margin-left:var(--sp-2);padding:0 var(--sp-1);border:var(--border) solid var(--line);border-radius:var(--r-xs);color:var(--text2);font-size:10px;font-style:normal;font-weight:var(--fw-regular)}@container dt (width<=520px){.dt-initial{display:none}.dt-main{padding-left:var(--sp-2)}.dt-detail{padding-left:var(--sp-3)}}.dt-filters{align-items:center;gap:var(--sp-1) var(--sp-2);flex-wrap:wrap;flex-basis:100%;display:flex}.dt-filter{min-height:26px;padding:0 var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-pill);background:var(--surface);color:var(--text2);font-size:var(--fs-xs);cursor:pointer;align-items:center;gap:2px;display:inline-flex}.dt-filter:hover{border-color:var(--line-ctrl);color:var(--text)}.dt-filter[data-state=on]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.dt-filter[data-state=off]{border-color:var(--danger-line,var(--line-ctrl));color:var(--danger-text);text-decoration:line-through}.ps-pins-strip{gap:var(--sp-2);flex-wrap:wrap;display:flex}.ps-pin-card{align-items:center;gap:var(--sp-2);min-height:36px;padding:0 var(--sp-1) 0 var(--sp-3);border:var(--border) solid var(--line);border-left:3px solid var(--accent);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-sm);display:inline-flex}.ps-pin-icon{color:var(--accent)}.ps-pin-name{font-weight:var(--fw-medium);white-space:nowrap}@container dt (width<=600px){.dt-opt-1{display:none}}@container dt (width<=440px){.dt-opt-2{display:none}}.dt-filter-count{border-radius:var(--r-pill);background:var(--primary);min-width:18px;height:18px;color:var(--on-primary);place-items:center;margin-left:2px;padding:0 4px;font-size:11px;display:inline-grid}", E$e = ".ask{flex-direction:column;height:100%;min-height:0;display:flex}.ask>*{flex:none}.ask>.ask-body{flex:1 1 0}.ask-head{align-items:center;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);border-bottom:var(--border) solid var(--line);background:var(--surface);display:flex}.ask-what{font-family:var(--font-serif);font-size:var(--fs-lg);font-weight:var(--fw-semibold)}.ask-count{color:var(--text2);font-size:var(--fs-xs);margin-left:auto}.ask-done{gap:var(--sp-1) var(--sp-2);padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);background:var(--bg-side);flex-wrap:wrap;max-height:96px;margin:0;list-style:none;display:flex;overflow-y:auto}.ask-done button{align-items:baseline;gap:var(--sp-1);max-width:100%;padding:2px var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-pill);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-xs);cursor:pointer;display:inline-flex}.ask-done button:hover:not(:disabled){border-color:var(--accent)}.ask-done span{color:var(--text2);white-space:nowrap}.ask-done b{font-weight:var(--fw-semibold);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.ask-body{min-height:0;padding:var(--sp-4) var(--sp-5);gap:var(--sp-3);flex-direction:column;display:flex;overflow-y:auto}.ask-title{font-size:var(--fs-xl);font-weight:var(--fw-semibold);margin:0}.ask-note,.ask-slow{color:var(--text2);font-size:var(--fs-sm);margin:0}.ask-slow:before{content:\"\";width:10px;height:10px;margin-right:var(--sp-2);border:2px solid var(--line-ctrl);border-top-color:var(--accent);vertical-align:-1px;border-radius:50%;animation:.8s linear infinite ask-spin;display:inline-block}@keyframes ask-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.ask-slow:before{animation:none}}.ask-foot{align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);border-top:var(--border) solid var(--line-ctrl);background:var(--bg-side);display:flex}.ask[aria-busy] .ask-form{opacity:.6;transition:opacity .15s}.ask-form{gap:var(--sp-3);flex-direction:column;display:flex}.ask-yesno{gap:var(--sp-2);flex-wrap:wrap;display:flex}.ask-yesno .trpg-btn{min-width:120px;min-height:40px}.ask-list{flex-direction:column;gap:2px;display:flex}.ask-row{align-items:baseline;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border:var(--border) solid transparent;border-radius:var(--r-sm);cursor:pointer;display:flex}.ask-row:hover{background:var(--bg-hover)}.ask-row[data-on]{border-color:var(--line-ctrl);background:var(--surface)}.ask-row[data-off]{color:var(--text3);cursor:default}.ask-row input{accent-color:var(--primary)}.ask-level b{font-variant-numeric:tabular-nums;flex:none;min-width:3.5em}.ask-level .ask-note{flex:1}.ask-num{width:8em}.ask-fixed{color:var(--text2);font-size:var(--fs-sm);margin:0}.ask-group{gap:var(--sp-2);flex-direction:column;display:flex}.ask-group-head{align-items:baseline;gap:var(--sp-3);display:flex}.ask-group-head b{font-size:var(--fs-sm)}.ask-group-head small{color:var(--accent-text);font-size:var(--fs-xs)}.ask-group-head small[data-done]{color:var(--success-text)}.ask-chips{gap:var(--sp-1) var(--sp-3);grid-template-columns:repeat(auto-fill,minmax(140px,1fr));display:grid}.ask-chips[data-wide]{grid-template-columns:minmax(0,1fr)}.ask-own{gap:var(--sp-2);display:grid}.ask-equip .ask-group{padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface)}.ask-equip-choices{flex-direction:column;gap:2px;display:flex}.ask-equip-choice{align-items:baseline;gap:var(--sp-2);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);cursor:pointer;display:flex}.ask-equip-choice[data-on]{background:var(--bg-sunk)}.ask-letter{color:var(--text2);font-weight:var(--fw-regular);flex:none}.ask-equip-items{align-items:baseline;gap:var(--sp-1) 0;flex-wrap:wrap;display:flex}.ask-equip-item:not(:last-of-type):after{content:\"、\";color:var(--text3)}.ask-equip-pick{min-width:180px}.ask-gold{gap:var(--sp-2);flex-direction:column;display:flex}.ask-gold label{align-items:center;gap:var(--sp-2);display:flex}.ask-asi-grid{gap:2px;max-width:420px;display:grid}.ask-asi-row{align-items:center;gap:var(--sp-2);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);grid-template-columns:4em 3em auto 4em;display:grid}.ask-asi-row[data-up]{background:var(--bg-sunk)}.ask-asi-now,.ask-asi-to{font-variant-numeric:tabular-nums;color:var(--text2)}.ask-asi-row[data-up] .ask-asi-to{color:var(--text);font-weight:var(--fw-semibold)}.ask-asi-ctl{align-items:center;gap:var(--sp-1);display:inline-flex}.ask-asi-ctl i{text-align:center;font-variant-numeric:tabular-nums;min-width:2em;font-style:normal}.ask-note[data-done]{color:var(--success-text)}.ask-feat{gap:var(--sp-2);grid-template-rows:auto minmax(160px,280px) auto;display:grid}.ask-feat-list{border:var(--border) solid var(--line);border-radius:var(--r-sm)}.ask-removed{gap:var(--sp-2);padding-bottom:var(--sp-3);margin-bottom:var(--sp-3);border-bottom:var(--border) solid var(--line);display:grid}.ask-removed .ask-title{margin:0}.ask-added{gap:var(--sp-2) var(--sp-4);grid-template-columns:auto minmax(0,1fr);margin:0;display:grid}.ask-added dt{color:var(--text2);font-size:var(--fs-sm);white-space:nowrap}.ask-added dd{line-height:var(--lh-normal,1.6);margin:0}.ask-parts{gap:var(--sp-4);display:grid}.ask-part+.ask-part{border-top:var(--border) solid var(--line);padding-top:var(--sp-3)}.ask-part-title{align-items:baseline;gap:var(--sp-2);margin:0 0 var(--sp-2);font-size:var(--fs-md);display:flex}.ask-part-said{color:var(--text2);font-weight:400}.ask-find{margin-bottom:var(--sp-2);max-width:320px}.ask-gold>.trpg-btn{align-self:flex-start}", D$e = ".ps-ability{padding-top:calc(var(--sp-2) + 10px);position:relative}.ps-ability-cfg{color:inherit;font:inherit;cursor:default;background:0 0;border:0;flex-direction:column;align-items:center;gap:2px;padding:0;display:flex}.ps-ability-cfg b{font-size:var(--fs-2xl);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;line-height:1.15}.ps-ability-score{color:var(--text2);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}.ps-ability-gear{border-radius:var(--r-sm);width:32px;height:32px;color:var(--text3);cursor:pointer;background:0 0;border:1px solid #0000;justify-content:center;align-items:center;display:inline-flex;position:absolute;top:2px;right:2px}.ps-ability-gear:hover,.ps-ability-gear:active{color:var(--text)}.ps-ability-gear:focus-visible{outline:2px solid var(--focus);outline-offset:1px}.ps-ability-gear:before{content:\"\";position:absolute;inset:-6px}.ps-ability-gear:disabled{opacity:.45;cursor:default}.attr-history{align-items:center;gap:2px;display:inline-flex}.attr-history .trpg-icon-btn{width:32px;height:32px}.attr-panel{gap:var(--sp-3);flex-direction:column;height:100%;min-height:0;display:flex}.attr-tabs{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);align-self:flex-start;gap:2px;padding:2px;display:inline-flex}.attr-tabs button{min-height:34px;padding:0 var(--sp-3);border-radius:var(--r-xs);color:var(--text2);font:inherit;font-size:var(--fs-sm);cursor:pointer;background:0 0;border:0}.attr-tabs button[aria-selected=true]{background:var(--surface);color:var(--text);box-shadow:var(--shadow-1);font-weight:var(--fw-semibold)}.attr-foot,.ag-foot,.ad-foot{align-items:center;gap:var(--sp-2);padding-top:var(--sp-3);flex:none;display:flex}.attr-foot>span,.ag-gap{flex:1}.al{gap:var(--sp-2);flex-direction:column;flex:1;min-height:0;display:flex}.al-note{color:var(--text2);font-size:var(--fs-sm);line-height:var(--lh-body);margin:0}.al-scroll{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);flex:1;min-height:0;overflow:auto}.al-table{border-collapse:separate;border-spacing:0;width:100%;min-width:max-content;font-size:var(--fs-sm)}.al-table th,.al-table td{padding:var(--sp-2) var(--sp-2);border-bottom:var(--border) solid var(--line);text-align:left;vertical-align:top}.al-table thead th{z-index:3;background:var(--bg-side);color:var(--text2);font-size:var(--fs-xs);font-weight:var(--fw-medium);white-space:nowrap;position:sticky;top:0}.al-table thead th.al-col{display:table-cell}.al-table tbody th,.al-table tbody td{background:var(--surface)}.al-ability{z-index:2;min-width:88px;font-weight:var(--fw-semibold);white-space:nowrap;position:sticky;left:0;background:var(--surface)!important}.al-table thead .al-ability{z-index:4;background:var(--bg-side)!important}.al-col{min-width:122px}.al-col>span{align-items:center;gap:2px;display:inline-flex}.al-final{z-index:2;min-width:62px;position:sticky;right:44px;background:var(--bg-sunk)!important;text-align:right!important}.al-table thead .al-final{z-index:4;background:var(--bg-side)!important}.al-final b{font-size:var(--fs-lg);font-variant-numeric:tabular-nums;display:block}.al-final small{color:var(--text2);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.al-act{z-index:2;width:44px;min-width:44px;position:sticky;right:0;background:var(--surface)!important;text-align:center!important}.al-table thead .al-act{z-index:4;background:var(--bg-side)!important}.al-cell{flex-direction:column;gap:3px;display:flex}.al-empty{color:var(--text3)}.al-chip{border:var(--border) solid var(--line);border-radius:var(--r-xs);background:var(--bg-sunk);min-height:24px;color:var(--text);align-items:center;gap:3px;padding:1px 2px 1px 5px;line-height:1.35;display:inline-flex}.al-chip-src{text-overflow:ellipsis;white-space:nowrap;max-width:8em;color:var(--text2);font-size:var(--fs-xs);overflow:hidden}.al-chip b{font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;white-space:nowrap}.al-chip-btn{border-radius:var(--r-xs);width:20px;height:20px;color:var(--text3);cursor:pointer;background:0 0;border:0;justify-content:center;align-items:center;display:inline-flex}.al-chip-btn:hover{background:var(--bg-hover);color:var(--text)}.al-chip-btn:focus-visible{outline:2px solid var(--focus);outline-offset:0}.al-chip--gone{color:var(--text3);border-style:dashed}.al-chip--gone .al-chip-src,.al-chip--gone b{text-decoration:line-through}.al-table .ps-drawer-note{padding:var(--sp-4)}.al-override{width:100%;min-width:58px;padding:2px var(--sp-1);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}.al-override--off{opacity:.45;text-decoration:line-through}.al-cell-pen{border:1px solid var(--line);border-radius:var(--r-xs);background:var(--surface);width:22px;height:22px;color:var(--text2);cursor:pointer;justify-content:center;align-self:flex-start;align-items:center;display:inline-flex}.al-cell-pen:hover{border-color:var(--line-ctrl);color:var(--text)}.al-cards{gap:var(--sp-3);flex-direction:column;min-height:0;display:flex;overflow:auto}.al-card{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);overflow:hidden}.al-card-head{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);background:var(--bg-side);display:flex}.al-card-head b{font-size:var(--fs-lg)}.al-card-head span{color:var(--text2);font-size:var(--fs-sm)}.al-card-head em{color:var(--text2);font-variant-numeric:tabular-nums;margin-left:auto;font-style:normal}.al-card-head .trpg-icon-btn{width:32px;height:32px}.al-card-row{gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-top:var(--border) solid var(--line);grid-template-columns:64px minmax(0,1fr);display:grid}.al-card-label{color:var(--text2);font-size:var(--fs-xs)}.al-card .al-cell{flex-flow:wrap}.al-card .al-chip{flex-wrap:wrap}.ability-dialog{gap:var(--sp-3);flex-direction:column;height:100%;min-height:0;padding-right:2px;display:flex;overflow:auto}.ad-summary{align-items:baseline;gap:var(--sp-2);padding:var(--sp-3);border:var(--border) solid var(--line);border-left:3px solid var(--accent);border-radius:var(--r-sm);background:var(--bg-sunk);color:var(--text2);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.ad-summary b{color:var(--text);font-size:var(--fs-xl);font-variant-numeric:tabular-nums}.ad-op{color:var(--text3)}.ad-gap{flex:1}.ad-quiet{color:var(--text2);font-size:var(--fs-xs)}.ad-hint{color:var(--text2);font-size:var(--fs-xs);line-height:var(--lh-body);margin:0}.ad-card{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);padding:var(--sp-3);gap:var(--sp-2);display:grid}.ad-card h4{justify-content:space-between;align-items:baseline;gap:var(--sp-2);font-size:var(--fs-sm);font-weight:var(--fw-semibold);margin:0;display:flex}.ad-card h4 small{color:var(--text2);font-weight:var(--fw-regular);font-size:var(--fs-xs)}.ad-card-h4-actions{align-items:center;gap:var(--sp-2);margin-left:auto;display:inline-flex}.ad-inline{align-items:center;gap:var(--sp-2);flex-wrap:wrap;display:flex}.ad-num{font-variant-numeric:tabular-nums;width:88px}.ad-fixed-row{gap:var(--sp-2);padding:var(--sp-1) 0;border-top:1px solid var(--line);grid-template-columns:42px minmax(0,1fr);align-items:start;display:grid}.ad-fixed-row:first-of-type{border-top:0}.ad-fixed-name{color:var(--text2);font-size:var(--fs-xs);line-height:24px}.ad-fixed-list{flex-wrap:wrap;gap:4px;display:flex}.ad-empty{color:var(--text3);line-height:24px}.ad-chip{border:var(--border) solid var(--line);border-radius:var(--r-xs);background:var(--bg-sunk);align-items:center;gap:3px;min-height:24px;padding:1px 2px 1px 5px;display:inline-flex}.ad-chip-src{text-overflow:ellipsis;white-space:nowrap;max-width:10em;color:var(--text2);font-size:var(--fs-xs);overflow:hidden}.ad-chip b{font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums}.ad-chip-btn{border-radius:var(--r-xs);width:20px;height:20px;color:var(--text3);cursor:pointer;background:0 0;border:0;justify-content:center;align-items:center;display:inline-flex}.ad-chip-btn:hover{background:var(--bg-hover);color:var(--text)}.ad-chip--gone{color:var(--text3);border-style:dashed}.ad-chip--gone .ad-chip-src,.ad-chip--gone b{text-decoration:line-through}.ad-manual-row{align-items:center;gap:var(--sp-2);flex-wrap:wrap;min-height:32px;display:flex}.ad-manual-row .trpg-input{flex:120px}.ad-manual-row .ad-num{flex:0 0 88px}.ad-add{justify-self:start}.ad-foot{z-index:2;border-top:var(--border) solid var(--line);padding:var(--sp-2) 0 var(--sp-1);background:var(--surface);margin-top:auto;position:sticky;bottom:0}.manual-dialog{gap:var(--sp-3);flex-direction:column;height:100%;min-height:0;display:flex;overflow:auto}.md-head{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.md-head b{font-size:var(--fs-lg)}.md-head span{color:var(--text2)}.md-gap{flex:1}.md-list{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);flex-direction:column;display:flex}.md-row{align-items:center;gap:var(--sp-2);min-height:44px;padding:var(--sp-1) var(--sp-3);border-top:1px solid var(--line);display:flex}.md-row:first-child{border-top:0}.md-row--off{color:var(--text3);background:var(--bg-sunk)}.md-name{text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;overflow:hidden}.md-value{font-variant-numeric:tabular-nums}.md-num{width:90px}.md-add{align-items:center;gap:var(--sp-2);flex-wrap:wrap;display:flex}.md-add .trpg-input{flex:120px}.md-add .md-num{flex:0 0 90px}.md-add-btn{justify-self:start}.md-foot{align-items:center;gap:var(--sp-2);padding-top:var(--sp-3);border-top:var(--border) solid var(--line);margin-top:auto;display:flex}.ag{gap:var(--sp-3);flex-direction:column;flex:1;min-height:0;padding-right:2px;display:flex;overflow:auto}.ag-methods{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);flex-wrap:wrap;flex:none;align-self:flex-start;gap:2px;padding:2px;display:flex}.ag-method{min-height:34px;padding:0 var(--sp-3);border-radius:var(--r-xs);color:var(--text2);font:inherit;font-size:var(--fs-sm);cursor:pointer;background:0 0;border:0}.ag-method[aria-selected=true]{background:var(--surface);color:var(--text);box-shadow:var(--shadow-1);font-weight:var(--fw-semibold)}.ag-help{color:var(--text2);font-size:var(--fs-sm);flex:none;margin:0}.ag-table{border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--surface);flex:none;overflow:hidden}.ag-row{gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-top:1px solid var(--line);font-size:var(--fs-sm);grid-template-columns:72px 78px 78px minmax(130px,1fr) 100px;align-items:center;display:grid}.ag-row:first-child{border-top:0}.ag-head{background:var(--bg-side);color:var(--text2);font-size:var(--fs-xs)}.ag-input{align-items:center;gap:var(--sp-2);flex-wrap:wrap;display:flex}.ag-num{font-variant-numeric:tabular-nums;width:96px}.ag-stepper{align-items:center;gap:2px;display:inline-flex}.ag-stepper button{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-xs);background:var(--surface);width:32px;height:32px;color:var(--text);cursor:pointer;justify-content:center;align-items:center;display:inline-flex}.ag-stepper button:disabled{opacity:.4;cursor:default}.ag-stepper b{text-align:center;font-variant-numeric:tabular-nums;min-width:28px}.ag-final{font-variant-numeric:tabular-nums;font-weight:var(--fw-semibold)}.ag-final em{color:var(--danger-text);font-size:10px;font-style:normal;font-weight:var(--fw-regular);display:block}.ag-err{color:var(--danger-text);font-size:var(--fs-xs)}.ag-pool{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);font-size:var(--fs-sm);flex-wrap:wrap;flex:none;display:flex}.ag-warn{color:var(--danger-text)}.ag-array-val{border:var(--border) solid var(--line-ctrl);border-radius:var(--r-xs);text-align:center;font-variant-numeric:tabular-nums;min-width:30px;padding:2px 6px}.ag-array-val.ag-used{color:var(--text3);border-color:var(--line);background:var(--bg-sunk);text-decoration:line-through}.ag-groups{align-items:flex-start}.ag-group{padding:2px var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-xs);background:var(--surface);font-variant-numeric:tabular-nums}.ag-group[data-used]{color:var(--text3);border-color:var(--line);background:var(--bg-sunk);text-decoration:line-through}.ag-preview{color:var(--text2);font-size:var(--fs-xs);line-height:var(--lh-body);flex:none}.ag-foot{z-index:2;background:var(--surface);padding:var(--sp-2) 0 var(--sp-1);border-top:var(--border) solid var(--line);margin-top:auto;position:sticky;bottom:0}@media (width<=640px){.ag-row{grid-template-columns:64px 1fr}.ag-head,.ag-row>span:nth-child(2),.ag-row>span:nth-child(3){display:none}.ag-input,.ag-final{grid-column:2}.al-card-head .trpg-icon-btn,.ps-ability-gear{width:44px;height:44px}}.pf-summary{gap:var(--sp-2) var(--sp-4);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-left:3px solid var(--accent);border-radius:var(--r-sm);background:var(--bg-sunk);flex-wrap:wrap;display:flex}.pf-summary span{align-items:baseline;gap:4px;display:inline-flex}.pf-summary small{color:var(--text2);font-size:var(--fs-xs)}.pf-summary b{font-variant-numeric:tabular-nums}.pf-summary-note{color:var(--text2);font-size:var(--fs-xs);margin:0}.ad-card-gear{border:1px solid var(--line);border-radius:var(--r-xs);background:var(--surface);width:24px;height:24px;color:var(--text2);cursor:pointer;justify-content:center;align-items:center;display:inline-flex}.ad-card-gear:hover{border-color:var(--line-ctrl);color:var(--text)}.ad-manual-row--off{opacity:.65}.ad-adv-values{gap:var(--sp-2) var(--sp-4);padding:var(--sp-2) var(--sp-3);border:var(--border) solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunk);font-size:var(--fs-sm);flex-wrap:wrap;display:flex}.ad-adv-values span{color:var(--text2);align-items:baseline;gap:4px;display:inline-flex}.ad-adv-values b{color:var(--text);font-variant-numeric:tabular-nums}", O$e = ".trpg-root{z-index:100000;width:0;height:0;position:fixed;top:0;left:0}.trpg-ball{background:var(--primary);width:48px;height:48px;color:var(--on-primary);box-shadow:var(--shadow-2);cursor:grab;touch-action:none;transition:background var(--dur-fast) var(--ease-std);border:0;border-radius:50%;place-items:center;padding:0;display:grid;position:fixed}.trpg-ball:hover{background:var(--primary-hover)}.trpg-ball:active{background:var(--primary-pressed)}.trpg-window{background:var(--bg);border:var(--border) solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-3);color:var(--text);display:flex;position:fixed;overflow:hidden}.trpg-window[data-fullscreen=true]{border:0;border-radius:0;height:100dvh;inset:0}.trpg-shell{flex:1;min-width:0;min-height:0;display:flex}.trpg-window[data-layout=narrow] .trpg-shell{padding-top:env(safe-area-inset-top);background:var(--surface)}.trpg-side{z-index:5;width:var(--side-w);padding-bottom:var(--sp-2);background:var(--side);color:var(--side-ink);border-right:var(--border) solid var(--side-line);flex-direction:column;flex:none;display:flex;position:relative}.trpg-window[data-layout=mid] .trpg-side{width:56px}.trpg-side__brand{height:var(--head-h);align-items:center;gap:var(--sp-2);padding:0 var(--sp-4);font-weight:var(--fw-semibold);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;flex:none;display:flex}.trpg-window[data-layout=mid] .trpg-side__brand{justify-content:center;padding:0}.trpg-brandmark{border-radius:var(--r-sm);background:var(--primary-hover);width:28px;height:28px;color:var(--on-primary);flex:none;place-items:center;display:grid}.trpg-side__list{padding:var(--sp-2);gap:2px;margin:0;display:grid}.trpg-side__list li{position:relative}.trpg-side__bottom{margin-top:auto}.trpg-nav{width:100%;min-height:var(--hit-touch);align-items:center;gap:var(--sp-3);padding:0 var(--sp-3);border-radius:var(--r-sm);color:var(--side-ink2);text-align:left;transition:background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);background:0 0;border:0;display:flex}.trpg-window[data-layout=mid] .trpg-nav{justify-content:center;padding:0}.trpg-nav:hover{background:var(--side-hover);color:var(--side-ink)}.trpg-nav:active{background:var(--side-active)}.trpg-nav[aria-current=page]{background:var(--side-active);color:var(--side-ink);font-weight:var(--fw-semibold);box-shadow:inset 3px 0 0 var(--primary-hover)}.trpg-side :focus-visible,.trpg-tabs :focus-visible{box-shadow:0 0 0 2px var(--side), 0 0 0 4px var(--side-ink2)}.trpg-main{background:var(--bg);flex-direction:column;flex:1;min-width:0;min-height:0;display:flex}.trpg-head{height:var(--head-h);align-items:center;gap:var(--sp-3);padding:0 var(--sp-3) 0 var(--sp-5);background:var(--head-bg);color:var(--head-ink);border-bottom:var(--border) solid var(--head-line);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;flex:none;display:flex}.trpg-window[data-fullscreen=true] .trpg-head{cursor:default}.trpg-window[data-layout=narrow] .trpg-head{padding:0 var(--sp-2) 0 var(--sp-4)}.trpg-head__title{min-width:0;font-size:var(--fs-xl);font-weight:var(--fw-semibold);text-overflow:ellipsis;white-space:nowrap;flex:1;overflow:hidden}.trpg-head__chips{align-items:center;gap:var(--sp-2);min-width:0;display:flex}.trpg-chip{cursor:pointer;max-width:260px}.trpg-chip__camp{font-weight:var(--fw-semibold);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.trpg-chip__save{color:var(--head-ink2);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.trpg-head .trpg-pill,.trpg-head .trpg-chip{color:var(--head-ink);border-color:var(--head-line);background:0 0}.trpg-head .trpg-icon-btn{color:var(--head-ink)}.trpg-head .trpg-icon-btn:hover{background:var(--head-hover);color:var(--head-ink)}.trpg-body{flex:1;min-height:0;display:flex;position:relative}.trpg-content{min-width:0;padding:var(--sp-4) var(--sp-5);outline:none;flex:1;overflow:auto}.trpg-window[data-layout=narrow] .trpg-content{padding:var(--sp-3) var(--sp-4)}.trpg-content[data-flush=true],.trpg-window[data-layout=narrow] .trpg-content[data-flush=true]{padding:0}.trpg-nav-dice{position:relative}.trpg-nav-dice[aria-pressed=true]{background:var(--side-active);color:var(--side-ink)}.trpg-nav-dice i{inset-inline-end:var(--sp-2);border-radius:var(--r-pill);background:var(--accent);width:6px;height:6px;position:absolute;top:50%;transform:translateY(-50%)}.trpg-tab.trpg-nav-dice i{top:var(--sp-2);inset-inline-end:23%;transform:none}.trpg-tabs{background:var(--side);height:56px;color:var(--side-ink2);padding-bottom:env(safe-area-inset-bottom);box-sizing:content-box;flex:none;display:flex}.trpg-tab{min-width:0;color:inherit;font-size:var(--fs-xs);background:0 0;border:0;flex-direction:column;flex:1;justify-content:center;align-items:center;gap:2px;display:flex;position:relative}.trpg-tab[aria-current=page]{color:var(--side-ink);box-shadow:inset 0 3px 0 var(--primary-hover)}.trpg-resize{z-index:30;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg, transparent 50%, var(--line-ctrl) 50%, var(--line-ctrl) 58%, transparent 58%, transparent 70%, var(--line-ctrl) 70%, var(--line-ctrl) 78%, transparent 78%);opacity:.6;width:22px;height:22px;position:absolute;bottom:0;right:0}.trpg-libmark{flex:none;width:30px;height:30px;display:inline-flex;position:relative}.trpg-libmark__icon{place-items:center;width:30px;height:30px;display:inline-grid;position:relative}.trpg-libmark__icon>.trpg-ring{position:absolute;inset:0}.trpg-count{border-radius:var(--r-pill);background:var(--accent);min-width:16px;height:16px;color:var(--side);font-size:10px;line-height:16px;font-weight:var(--fw-semibold);text-align:center;box-sizing:border-box;pointer-events:none;padding:0 4px;position:absolute;bottom:-3px;right:-5px}.trpg-ring{flex:none;place-items:center;display:inline-grid;position:relative}.trpg-ring svg{display:block}.trpg-ring [data-part=track]{stroke:var(--line-ctrl)}.trpg-ring [data-part=arc]{stroke:var(--primary);transition:stroke-dasharray var(--dur-ring) var(--ease-std)}.trpg-ring[data-state=spin] svg{animation:trpg-spin var(--dur-spin) linear infinite}.trpg-ring__badge{background:var(--accent);min-width:14px;height:14px;color:var(--on-accent);font-size:10px;font-weight:var(--fw-bold);border-radius:50%;place-items:center;line-height:1;display:grid;position:absolute;top:-4px;right:-4px}.trpg-side .trpg-ring [data-part=track],.trpg-tabs .trpg-ring [data-part=track]{stroke:var(--side-hover)}.trpg-side .trpg-ring [data-part=arc],.trpg-tabs .trpg-ring [data-part=arc]{stroke:var(--accent)}.trpg-pop{z-index:100003;overflow-wrap:anywhere;width:min(320px,100vw - 16px);max-height:min(60vh,420px);padding:var(--sp-2) var(--sp-3) var(--sp-3);gap:var(--sp-2);border:var(--border) solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--text);box-shadow:var(--shadow-3);animation:trpg-fade var(--dur-fast) var(--ease-out);text-align:left;font-weight:var(--fw-regular);display:grid;position:fixed;overflow:auto}.trpg-pop h3{font-size:var(--fs-sm);color:var(--text2);font-weight:var(--fw-semibold);margin:0}.trpg-pop__row{gap:var(--sp-2);padding-top:var(--sp-2);border-top:var(--border) solid var(--line);grid-template-columns:26px minmax(0,1fr) auto;align-items:center;display:grid}.trpg-pop__row:first-of-type{border-top:0;padding-top:0}.trpg-pop__ring{width:26px;height:26px;display:inline-flex}.trpg-pop__main{min-width:0;display:grid}.trpg-pop__main b{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.trpg-pop__main small{color:var(--text2);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.trpg-pop__row[data-status=failed] .trpg-pop__main small{color:var(--danger-text);white-space:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden}.trpg-pop__acts{gap:var(--sp-1);align-items:center;display:inline-flex}.trpg-pop__foot{justify-content:flex-end;display:flex}@keyframes trpg-fade{0%{opacity:0}}@keyframes trpg-spin{to{transform:rotate(360deg)}}.trpg-toasts{left:0;right:0;top:var(--trpg-host-top,48px);z-index:var(--z-toast);justify-items:center;gap:var(--sp-2);padding:0 var(--sp-3);pointer-events:none;display:grid;position:fixed}.trpg-toast{pointer-events:auto;align-items:center;gap:var(--sp-3);max-width:min(92vw,520px);padding:var(--sp-2) var(--sp-4);border-radius:var(--r-md);background:var(--hero-bg);color:var(--hero-ink);box-shadow:var(--shadow-2);cursor:pointer;display:flex}.trpg-toast[data-kind=error]{background:var(--surface);color:var(--text);box-shadow:var(--shadow-2), inset 0 0 0 2px var(--danger-line)}.trpg-toast[data-kind=error] .trpg-icon{color:var(--danger-text)}.trpg-toast[data-kind=success] .trpg-icon{color:var(--accent)}.trpg-toasts__banners,.trpg-toasts__list{justify-items:center;gap:var(--sp-2);display:grid}.trpg-toasts__banners{max-height:60vh;padding:var(--sp-1);overflow:auto}.trpg-toast--banner{cursor:default;width:min(92vw,520px)}.trpg-toast--more{justify-self:center;gap:var(--sp-1);padding:2px var(--sp-3);font:inherit;font-size:var(--fs-xs);border:0}.trpg-toast__text{overflow-wrap:anywhere;flex:1;min-width:0}.trpg-toast small{color:var(--hero-ink2);white-space:nowrap}.trpg-toast[data-kind=error] small{color:var(--text2)}.trpg-toast__btn{color:var(--accent);font-weight:var(--fw-semibold);min-height:32px;padding:0 var(--sp-2);background:0 0;border:0}.trpg-toast[data-kind=error] .trpg-toast__btn{color:var(--primary-text)}.trpg-toast-enter-active{animation:trpg-drop var(--dur-base) var(--ease-out)}.trpg-toast-leave-active{transition:opacity var(--dur-fast) var(--ease-in), transform var(--dur-fast) var(--ease-in)}.trpg-toast-leave-to{opacity:0;transform:translateY(-6px)}@keyframes trpg-drop{0%{opacity:0;transform:translateY(-8px)}}", $9 = "trpg-assistant-root";
+function k$e(e) {
 	if (document.getElementById($9)) return null;
 	let t = document.createElement("div");
 	t.id = $9;
@@ -87285,12 +87286,11 @@ function O$e(e) {
 	r.textContent = [
 		ge,
 		fe,
-		p$e,
-		D$e,
-		g$e,
-		v$e,
+		m$e,
+		O$e,
 		_$e,
 		y$e,
+		v$e,
 		b$e,
 		x$e,
 		S$e,
@@ -87298,27 +87298,28 @@ function O$e(e) {
 		w$e,
 		T$e,
 		E$e,
-		h$e,
-		f$e,
-		m$e
+		D$e,
+		g$e,
+		p$e,
+		h$e
 	].join("\n");
 	let i = document.createElement("div");
 	i.className = "trpg-portal";
 	let a = document.createElement("div");
 	n.append(r, a, i), document.body.appendChild(t);
 	let o = Aie();
-	return od(d$e, {
+	return od(f$e, {
 		ctx: e,
 		portalTarget: i
 	}).use(o).mount(a), o;
 }
 // src/main.ts
-async function k$e() {
+async function A$e() {
 	if (window.__trpgAssistantBooted) return;
 	window.__trpgAssistantBooted = !0, await qe();
-	let e = Ge(), t = O$e(e);
+	let e = Ge(), t = k$e(e);
 	t && await fae(e, t);
 }
-k$e().catch((e) => {
+A$e().catch((e) => {
 	window.__trpgAssistantBooted = !1, console.error("[trpg-assistant] 启动失败", e);
 });
