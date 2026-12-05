@@ -7,7 +7,7 @@ const model = defineModel<boolean>({ default: false })
 </script>
 
 <template>
-  <label class="trpg-check" :data-on="model" :data-dl="dl ? 'true' : undefined" :data-disabled="disabled">
+  <label class="trpg-check" :data-on="model" :data-mixed="indeterminate && !model ? 'true' : undefined" :data-dl="dl ? 'true' : undefined" :data-disabled="disabled">
     <input v-model="model" type="checkbox" :disabled="disabled" :indeterminate="indeterminate" :aria-label="label" />
     <i class="trpg-check__box" aria-hidden="true"><Icon v-if="model" name="check" :size="12" /></i>
     <span class="trpg-check__text"><slot /></span>

@@ -4,7 +4,7 @@
 //   Save 时把这一类新的取下安排一起交给后端（一条撤销）。自动项取消 = 记取下；已取下 ↺ = 补回；手动项 = 勾选 / 取消。
 import { computed, onMounted, reactive, ref } from 'vue'
 import type { Displayed } from '../../rules/kernel/shown'
-import type { TraitChoiceGroup, TraitChoiceRow, TraitChoices, TraitState } from '../../rules/kernel/person-views'
+import type { TraitChoices, TraitState } from '../../rules/kernel/person-views'
 import type { OffRow } from '../../rules/kernel/frame/off'
 import { sameGrantTarget } from '../../rules/kernel/frame/off'
 import { usePersonStore } from '../../stores/person'
@@ -12,6 +12,7 @@ import { useModalStore } from '../../stores/modal'
 import Checkbox from '../kit/Checkbox.vue'
 import SelectField from '../kit/SelectField.vue'
 import TraitChoiceCard from './TraitChoiceCard.vue'
+import { buildIndex, isOn } from './trait-select'
 
 const props = defineProps<{ trait: string }>()
 const person = usePersonStore()
@@ -26,7 +27,7 @@ const query = ref('')
 const busy = ref(false)
 const error = ref('')
 let initialOff: OffRow[] = []
-let initialChosen = new Set<string>()
+const original = ref(new Set<string>())
 let initialCustom = ''
 let initialBypasses = new Set<string>()
 let initialComm: Record<string, { value: number | null; units: string }> = {}
@@ -52,7 +53,7 @@ async function load(): Promise<void> {
   for (const key of Object.keys(amounts)) delete amounts[key]
   for (const [key, value] of Object.entries(got.state.amounts)) amounts[key] = value
   initialOff = [...(person.sheet?.off ?? []) as OffRow[]]
-  initialChosen = new Set(got.state.chosen)
+  original.value = new Set(got.state.chosen)
   initialCustom = got.state.custom
   initialBypasses = new Set(got.state.bypasses)
   initialComm = Object.fromEntries(Object.entries(comm).map(([key, value]) => [key, { ...value }]))
@@ -64,9 +65,11 @@ onMounted(load)
 const allRows = computed(() => info.value?.rows ?? [])
 const selectedCount = computed(() => allRows.value.filter((row) => row.selectable).length)
 const showSearch = computed(() => selectedCount.value > 12)
+// 勾选状态的层级索引（后端给每项的 parent）：整组三态、整类覆盖子项都按它算
+const idx = computed(() => buildIndex(allRows.value.map((row) => ({ key: row.key, selectable: row.selectable, ...(row.parent ? { parent: row.parent } : {}) }))))
 const hasPhysical = computed(() => isDm.value
   ? Object.keys(amounts).some((key) => allRows.value.find((row) => row.key === key || row.key.split(':').at(-1) === key)?.physical)
-  : [...chosen.value].some((key) => key.endsWith(':ALL') || allRows.value.find((row) => row.key === key)?.physical))
+  : allRows.value.some((row) => row.physical && isOn(idx.value, chosen.value, row.key)))
 const showBypass = computed(() => DAMAGE.has(props.trait) && hasPhysical.value && !!info.value?.bypasses.length)
 const amountRows = computed(() => Object.entries(amounts).map(([key, value]) => {
   const row = info.value?.rows.find((item) => item.key === key || item.key.split(':').at(-1) === key)
@@ -74,28 +77,15 @@ const amountRows = computed(() => Object.entries(amounts).map(([key, value]) => 
   return { key, label: view?.label ?? row?.label ?? key, formula: value, total: view?.total ?? null }
 }))
 const amountChoices = computed(() => (info.value?.rows ?? []).filter((row) => row.selectable && row.depth === 0 && !(row.key in amounts) && !((row.key.split(':').at(-1) ?? row.key) in amounts)).map((row) => ({ value: row.key, label: String(row.label) })))
-const added = computed(() => [...chosen.value].filter((key) => !initialChosen.has(key)).length)
-const removed = computed(() => [...initialChosen].filter((key) => !chosen.value.has(key)).length)
-const dirty = computed(() => !sameSet(chosen.value, initialChosen) || custom.value !== initialCustom || !sameSet(bypasses.value, initialBypasses) || !sameObj(comm, initialComm) || !sameObj(amounts, initialAmounts))
+// 加 / 减的项数按最底层每一项算（整类和逐项是同一件事，不会因为存法不同多算）
+const leafKeys = computed(() => allRows.value.filter((row) => row.selectable && !allRows.value.some((other) => other.parent === row.key) && row.key !== idx.value.allKey).map((row) => row.key))
+const added = computed(() => leafKeys.value.filter((key) => isOn(idx.value, chosen.value, key) && !isOn(idx.value, original.value, key)).length)
+const removed = computed(() => leafKeys.value.filter((key) => !isOn(idx.value, chosen.value, key) && isOn(idx.value, original.value, key)).length)
+const dirty = computed(() => added.value > 0 || removed.value > 0 || (!!idx.value.allKey && chosen.value.has(idx.value.allKey) !== original.value.has(idx.value.allKey)) || custom.value !== initialCustom || !sameSet(bypasses.value, initialBypasses) || !sameObj(comm, initialComm) || !sameObj(amounts, initialAmounts))
 const offForTrait = computed(() => initialOff.filter((row) => !row.effect && !!row.part && row.part.startsWith(`${props.trait}:`)))
 const manualCount = computed(() => allRows.value.filter((row) => row.chosen && !row.automatic).length)
 const canReset = computed(() => offForTrait.value.length + manualCount.value > 0)
 
-function toggleRow(row: Displayed<TraitChoiceRow>, on: boolean): void {
-  if (on) chosen.value.add(row.key)
-  else chosen.value.delete(row.key)
-}
-function toggleGroup(group: Displayed<TraitChoiceGroup>, on: boolean): void {
-  if (on) chosen.value.add(group.key)
-  else chosen.value.delete(group.key)
-}
-function restore(row: Displayed<TraitChoiceRow>): void {
-  chosen.value.add(row.key)
-}
-function toggleMerged(group: Displayed<TraitChoiceGroup>, row: Displayed<TraitChoiceRow>, on: boolean): void {
-  if (on) { chosen.value.add(group.key); chosen.value.delete(row.key) }
-  else { chosen.value.delete(group.key); chosen.value.delete(row.key) }
-}
 function addAmount(key: string | undefined): void {
   if (key && !(key in amounts)) amounts[key] = ''
 }
@@ -108,7 +98,7 @@ function targetOff(reset = false): OffRow[] {
   for (const row of allRows.value) {
     if (!row.automatic || !row.off) continue
     const at = next.findIndex((old) => sameGrantTarget(old, row.off!))
-    const active = chosen.value.has(row.key)
+    const active = isOn(idx.value, chosen.value, row.key)
     if (row.takenDown) { if (active && at >= 0) next.splice(at, 1) }
     else if (row.chosen && !active && at < 0) next.push({ ...row.off, label: String(row.label) })
   }
@@ -161,7 +151,7 @@ async function save(reset = false): Promise<void> {
       </template>
 
       <template v-else>
-        <TraitChoiceCard v-for="group in info.groups" :key="group.key" :trait="props.trait" :group="group" :read-only="person.readOnly" :query="query" @toggle-group="toggleGroup" @toggle-row="toggleRow" @restore="restore" @toggle-merged="toggleMerged">
+        <TraitChoiceCard v-for="group in info.groups" :key="group.key" :trait="props.trait" :group="group" :idx="idx" :chosen="chosen" :original="original" :read-only="person.readOnly" :query="query" @update:chosen="(next: Set<string>) => (chosen = next)">
           <template v-if="group.flat && group.key === '__flat__' && showBypass" #after>
             <div class="pf-bypass" data-testid="trait-bypasses">
               <h5>例外条件<small>下列武器属性可无视这条物理伤害抗性</small></h5>

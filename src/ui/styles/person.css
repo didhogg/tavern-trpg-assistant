@@ -328,8 +328,16 @@
 .ps-traits dd { flex-wrap: wrap; }
 .ps-traits dd .ps-trait-values { flex: 1 1 auto; }
 /* 特征抽屉：熟练 / 防御 */
-.tr-trait-row { align-items: flex-start; padding-block: var(--sp-1); }
-.tr-trait-values { flex: 1 1 16rem; min-width: 0; }
+.tr-trait-row { align-items: flex-start; padding-block: var(--sp-2); }
+/* 熟练 / 防御里每一类之间用淡色细线隔开（12-05 驾驶员定） */
+.tr-sec .tr-trait-row + .tr-trait-row { border-top: var(--border) solid var(--line); }
+/* 左边一列：标题 + 齿轮一行，↺ 在标题下面（有手动改动才出现） */
+.tr-trait-head { flex: 0 0 8em; display: grid; gap: 2px; justify-items: start; }
+.tr-trait-titleline { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 32px; }
+.tr-act { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text2); cursor: pointer; }
+.tr-act:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
+@media (pointer: coarse) { .tr-act { width: 40px; height: 40px; } }
+.tr-trait-values { flex: 1 1 16rem; min-width: 0; min-height: 32px; align-content: center; }
 .tr-trait-chip { flex-wrap: wrap; max-width: 100%; border-radius: var(--r-lg); padding-block: 2px; }
 .tr-trait-label { min-width: 0; overflow-wrap: anywhere; }
 /* 来源跟在名字后面同一行（放不下才折行）；例外句 / 公式说明才独占一行 */

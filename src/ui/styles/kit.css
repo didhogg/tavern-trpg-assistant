@@ -53,6 +53,9 @@ textarea.trpg-input { min-height: 72px; padding: var(--sp-2) var(--sp-3); resize
 .trpg-check input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: inherit; }
 .trpg-check__box { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border: var(--border-strong) solid var(--line-ctrl); border-radius: var(--r-xs); background: var(--surface); color: transparent; transition: background var(--dur-fast) var(--ease-std), border-color var(--dur-fast) var(--ease-std); }
 .trpg-check[data-on='true'] .trpg-check__box { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+/* 三态里的「部分」：同样的填色方框，中间一个小方块（indeterminate） */
+.trpg-check[data-mixed='true'] .trpg-check__box { background: var(--primary); border-color: var(--primary); }
+.trpg-check[data-mixed='true'] .trpg-check__box::after { content: ''; width: 8px; height: 8px; border-radius: 2px; background: var(--on-primary); }
 .trpg-check[data-dl='true'] .trpg-check__box { background: var(--text3); border-color: var(--text3); color: var(--surface); }
 .trpg-check[data-dl='true'] { color: var(--text2); }
 .trpg-check[data-disabled='true'] { cursor: not-allowed; } .trpg-check[data-disabled='true'] .trpg-check__box { opacity: 0.35; } /* 不能勾的行（已装等）一眼看得出来 */

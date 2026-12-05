@@ -8,6 +8,7 @@ import type { TraitState } from '../../rules/kernel/person-views'
 import type { SheetTraitLine, SheetTraitValue } from '../../rules/kernel/frame/sheet-traits'
 import { sameGrantTarget } from '../../rules/kernel/frame/off'
 import { usePersonStore } from '../../stores/person'
+import HoverTip from '../kit/HoverTip.vue'
 import Icon from '../kit/Icon.vue'
 import Switch from '../kit/Switch.vue'
 import Term from '../kit/Term.vue'
@@ -26,7 +27,6 @@ const values = (row: Displayed<SheetTraitLine>): Value[] => row.values as Value[
 // 自动项前面的圆点由样式（.tr-chip[data-species]）画，这里只写来源文字
 const from = (value: Value): string => value.source ? String(value.source) : value.manual ? '手动' : ''
 const canReset = (row: Displayed<SheetTraitLine>): boolean => values(row).some((value) => value.takenDown || value.manual)
-const resetCount = (row: Displayed<SheetTraitLine>): number => values(row).filter((value) => value.takenDown || value.manual).length
 async function reset(row: Displayed<SheetTraitLine>): Promise<void> {
   if (busy.value || person.readOnly) return
   const info = await person.traitChoices(row.key)
@@ -67,7 +67,14 @@ async function toggle(value: Value): Promise<void> {
   <section v-for="group in groups" :key="group.id" class="tr-sec" :data-testid="`traits-${group.id}`">
     <h4>{{ group.label }}</h4>
     <div v-for="row in group.rows" :key="row.key" class="tr-line tr-trait-row" :data-testid="`traits-row-${row.key}`">
-      <span class="tr-name">{{ row.title }}</span>
+      <!-- 标题 + 齿轮（调整这一类）在左边一列；有手动改动才出现 ↺（改回自动），放在标题下面 -->
+      <span class="tr-trait-head">
+        <span class="tr-trait-titleline">
+          <span class="tr-name">{{ row.title }}</span>
+          <HoverTip :text="`调整${row.title}`"><button type="button" class="tr-act" :aria-label="`调整${row.title}`" :disabled="person.readOnly" :data-testid="`traits-edit-${row.key}`" @click="emit('open', row)"><Icon name="gear" :size="14" /></button></HoverTip>
+        </span>
+        <HoverTip v-if="canReset(row)" text="改回自动"><button type="button" class="tr-act" aria-label="改回自动" :disabled="person.readOnly || busy" :data-testid="`traits-reset-${row.key}`" @click="reset(row)"><Icon name="arrow-counter-clockwise" :size="14" /></button></HoverTip>
+      </span>
       <span class="tr-pills tr-trait-values">
         <span v-if="!values(row).length" class="tr-quiet">（没有）</span>
         <span v-for="value in values(row)" :key="value.id" class="tr-chip tr-trait-chip" :class="{ 'tr-chip--gone': value.takenDown || value.effect?.disabled }" :data-species="value.automatic && !value.takenDown || undefined">
@@ -86,8 +93,6 @@ async function toggle(value: Value): Promise<void> {
           <small v-if="value.detail" class="tr-trait-detail">{{ value.detail }}</small>
         </span>
       </span>
-      <button v-if="canReset(row)" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" :disabled="person.readOnly || busy" :data-testid="`traits-reset-${row.key}`" @click="reset(row)">↺ 改回自动（{{ resetCount(row) }}）</button>
-      <button type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" :disabled="person.readOnly" :data-testid="`traits-edit-${row.key}`" @click="emit('open', row)">选择 ›</button>
     </div>
   </section>
 </template>

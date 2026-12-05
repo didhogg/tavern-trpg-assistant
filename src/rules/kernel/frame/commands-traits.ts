@@ -97,7 +97,7 @@ function rowOf(a: any, trait: string, key: string, node: any, depth: number, cho
   const automatic = !!hit || !!directOff
   const baseRef = baseIds.get(leafOf(key))
   return {
-    key, label: baseRef ? named(String(node?.label ?? key), baseRef, true) : frame(node?.label ?? key), depth, selectable: node?.selectable !== false,
+    key, label: baseRef ? named(String(node?.label ?? key), baseRef, true) : frame(node?.label ?? key), depth, ...(parents.get(key)?.[0] ? { parent: parents.get(key)![0] } : {}), selectable: node?.selectable !== false,
     chosen: chosen.has(key), covered, takenDown, automatic,
     ...(CONFIG().damageTypes?.[leafOf(key)]?.isPhysical ? { physical: true } : {}),
     ...(hit ? { source: sourceOf(a, hit.level), ...(hit.key.author ? { author: hit.key.author } : baseRef ? { author: baseRef } : {}), ...(target ? { off: target } : {}) } : directOff ? { source: plugin('已取下'), off: directOff } : baseRef ? { author: baseRef } : {}),
@@ -138,6 +138,9 @@ function normalize(trait: string, state: TraitState, keys: string[], parents: Ma
   for (const key of [...normalized]) if (ancestors(parents, key).some((parent) => normalized.has(parent))) normalized.delete(key)
   return { chosen: [...normalized], leaves: [...new Set([...normalized].map(leafOf))] }
 }
+/** Foundry 的 update 是「合并」：映射（工具熟练 / 伤害修正 / 交流方式）里去掉的键只从对象里删掉没用，要写成 `-=键` 才真正删。 */
+const removals = (basePath: string, before: Record<string, unknown> | undefined, keep: (key: string) => boolean): Record<string, null> =>
+  Object.fromEntries(Object.keys(before ?? {}).filter((key) => !keep(key)).map((key) => [`${basePath}.-=${key}`, null]))
 function validateFormula(formula: string): void {
   if (!formula.trim()) return
   if (typeof g.Roll?.validate === 'function' && !g.Roll.validate(formula)) throw Error(`伤害修正公式不正确：${formula}`)
@@ -235,6 +238,10 @@ export function createTraitCommands(operate: Operate, actor: ActorGetter) {
         else next.value = array(raw?.value).filter((x) => x !== key)
       }
       await a.update({ [path]: next })
+      // 映射里的一项（工具熟练 / 伤害修正 / 交流方式）：合并不会删，另写一条 -= 删除
+      const gone = rest.startsWith('communication:') ? { [`${path}.communication.-=${rest.slice('communication:'.length)}`]: null }
+        : rest.startsWith('custom:') ? {} : trait === 'tool' ? { [`${path}.-=${leafOf(rest)}`]: null } : trait === 'dm' ? { [`${path}.amount.-=${leafOf(rest)}`]: null } : {}
+      if (Object.keys(gone).length) await a.update(gone)
       return { trait, id }
     }),
 
@@ -243,15 +250,21 @@ export function createTraitCommands(operate: Operate, actor: ActorGetter) {
       const a = actor(actorId)
       if (!CONFIG().traits?.[trait]) throw Error(`官方没有这种特质：${trait}`)
       const { all, parents } = await choiceTree(trait)
-      const { leaves } = normalize(trait, state, all, parents)
+      const { chosen, leaves } = normalize(trait, state, all, parents)
       const { raw } = rawData(a, String(T().actorKeyPath(trait)))
       const next = JSON.parse(JSON.stringify(raw ?? {}))
       if (trait === 'tool') {
+        // 工具熟练在人物上是「每件工具一条」的映射：选了整类（艺匠工具、游戏组……）就展开成这一类下面每一件，不存类别键
+        const isParent = (key: string): boolean => all.some((x) => (parents.get(x) ?? []).includes(key))
+        const tools = [...new Set(chosen.flatMap((key) => {
+          const below = all.filter((x) => !isParent(x) && ancestors(parents, x).includes(key))
+          return below.length ? below.map(leafOf) : [leafOf(key)]
+        }))]
         const current = JSON.parse(JSON.stringify(g.foundry.utils.getProperty(a._source, 'system.tools') ?? {}))
-        for (const key of Object.keys(current)) if (!leaves.includes(key)) delete current[key]
-        for (const key of leaves) current[key] = { ...(current[key] ?? {}), value: Number(current[key]?.value) || 1 }
-        await a.update({ system: { tools: current } })
-        return { trait, count: leaves.length }
+        const patch: Record<string, unknown> = removals('system.tools', current, (key) => tools.includes(key))
+        for (const key of tools) patch[`system.tools.${key}`] = { ...(current[key] ?? {}), value: Number(current[key]?.value) || 1 }
+        await a.update(patch)
+        return { trait, count: tools.length }
       }
       if (trait === 'dm') {
         const amounts: Record<string, string> = {}
@@ -268,7 +281,8 @@ export function createTraitCommands(operate: Operate, actor: ActorGetter) {
         })
         next.amount = amounts
         next.bypasses = bypasses
-        await a.update({ [String(T().actorKeyPath(trait))]: next })
+        const dmPath = String(T().actorKeyPath(trait))
+        await a.update({ [dmPath]: next, ...removals(`${dmPath}.amount`, raw?.amount, (key) => key in amounts) })
         return { trait, count: Object.keys(amounts).length }
       }
       next.value = leaves
@@ -291,7 +305,8 @@ export function createTraitCommands(operate: Operate, actor: ActorGetter) {
         }
         next.communication = communication
       }
-      await a.update({ [String(T().actorKeyPath(trait))]: next })
+      const path = String(T().actorKeyPath(trait))
+      await a.update({ [path]: next, ...(trait === 'languages' ? removals(`${path}.communication`, raw?.communication, (key) => key in (next.communication ?? {})) : {}) })
       return { trait, count: leaves.length }
     }),
   }

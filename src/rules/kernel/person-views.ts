@@ -13,6 +13,8 @@ export interface TraitChoiceRow {
   key: string
   label: FrameText
   depth: number
+  /** 上一层类别的选项键（官方选项树的父节点）；顶层没有。勾选页的整组三态靠它找层级，不按缩进猜。 */
+  parent?: string
   selectable: boolean
   chosen: boolean
   covered: boolean
