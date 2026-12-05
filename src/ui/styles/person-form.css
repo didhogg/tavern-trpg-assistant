@@ -88,3 +88,24 @@
 .pf-tree li[data-cat] { min-height: 28px; margin-top: var(--sp-1); color: var(--text2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
 .pf-tree-label { min-width: 0; }
 .pf-dur { display: flex; align-items: center; gap: var(--sp-2); } .pf-dur .trpg-select-trigger { width: 8em; }
+/* 特征：一类一张卡（2026-12-05） */
+.pf-group { border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; }
+.pf-group-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin: 0; padding: var(--sp-2) var(--sp-3); background: var(--bg-side); border-bottom: var(--border) solid var(--line); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.pf-group-head .pf-quiet { font-weight: var(--fw-regular); }
+.pf-tree li[data-depth='1'] { padding-left: var(--sp-4); }
+.pf-tree li[data-depth='2'] { padding-left: calc(var(--sp-4) * 2); }
+.pf-tree li[data-covered] { opacity: .65; }
+.pf-gone { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); color: var(--text2); font-size: var(--fs-sm); }
+.pf-gone s { text-decoration: line-through dashed var(--line-ctrl); }
+.pf-quiet { color: var(--text2); font-size: var(--fs-xs); }
+.pf-err { margin: 0; color: var(--danger-text); font-size: var(--fs-sm); }
+.pf-search { display: flex; align-items: center; gap: var(--sp-2); color: var(--text2); font-size: var(--fs-sm); }
+.pf-search .trpg-input { flex: 1 1 12em; }
+.pf-diff { color: var(--text2); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.pf-foot .trpg-btn--quiet[data-testid='trait-reset'] { color: var(--text2); }
+.pf-formula { width: 12em; max-width: 14em; }
+.pf-entry .trpg-select-trigger { min-width: 8em; }
+/* 伤害抗性卡内的例外条件（不再放到页尾） */
+.pf-bypass { display: grid; gap: var(--sp-2); padding: var(--sp-3); border-top: var(--border) solid var(--line); background: var(--bg-side); }
+.pf-bypass h5 { display: flex; align-items: baseline; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.pf-bypass h5 small { color: var(--text2); font-weight: var(--fw-regular); font-size: var(--fs-xs); }

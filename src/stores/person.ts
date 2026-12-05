@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Glossary, ShownFieldInfo, SpecialTraits, TraitChoices } from '../rules/kernel/people'
+import type { TraitState } from '../rules/kernel/person-views'
+import type { Displayed } from '../rules/kernel/shown'
 import type { ChallengePreview, ShownAttributePanel } from '../rules/kernel/person-views'
 import type { EntryRef } from '../library/scopes'
 import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
@@ -323,11 +325,21 @@ export const usePersonStore = defineStore('person', () => {
     const key = ownerKey(); const who = id.value
     return key && who ? serial(() => backend().shown<SpecialTraits>(key, 'specialTraits', who)) : null
   }
-  /** 特质勾选页的官方选项（只读）。 */
-  async function traitChoices(trait: string) {
-    const key = ownerKey()
-    return key ? serial(() => backend().shown<TraitChoices>(key, 'traitChoices', trait)) : null
+  /** 特质勾选页的官方选项与当前值（只读；off = 人物现在的取下安排，用来显示已取下的自动项）。 */
+  async function traitChoices(trait: string): Promise<Displayed<TraitChoices> | null> {
+    const key = ownerKey(); const who = id.value
+    return key && who ? serial(async () => await backend().shown<TraitChoices>(key, 'traitChoices', who, trait, (sheet.value?.off ?? []) as OffRow[]) as Displayed<TraitChoices> | null) : null
   }
+  /** 特质勾选页保存：一次写人物字段 + 这一类新的取下安排（一条撤销）。 */
+  const traitSave = (label: string, trait: string, state: TraitState, off: OffRow[]) => write(label, async (k) => {
+    const r = await backend().traitSave(k, id.value!, trait, state, off)
+    return { outcome: r.ok ? { status: 'complete' } : { status: 'error', error: r.error ?? r.problems?.[0]?.reason } }
+  })
+  /** 总览里删掉手动加的一项（自动项仍走 setOff）。 */
+  const traitRemove = (label: string, trait: string, valueId: string) => write(label, async (k) => {
+    const r = await backend().traitRemove(k, id.value!, trait, valueId)
+    return { outcome: r.ok ? { status: 'complete' } : { status: 'error', error: r.error } }
+  })
   async function previewChallenge(cr: number | null): Promise<ChallengePreview | null> {
     const key = ownerKey(), who = id.value
     return key && who ? serial(() => backend().shown<ChallengePreview>(key, 'previewChallenge', who, cr)) : null
@@ -341,5 +353,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, prevId, nextId, row, readOnly, open, close, reload, edit, awardExperience, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history }
+  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, prevId, nextId, row, readOnly, open, close, reload, edit, awardExperience, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history }
 })

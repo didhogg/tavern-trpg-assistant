@@ -43,7 +43,7 @@ export async function readSheet(ctx: {
   })
   const [{ off, base, refs, shownBy }] = await Promise.all([display, actorReady])
   w.lap('ready')
-  const grants = request?.kind === 'levels' && off.length ? { off, base } : undefined
+  const grants = off.length ? { off, ...(request?.kind === 'levels' ? { base } : {}) } : undefined
   const out = await ctx.call(ownerKey, 'sheet', actorId, shownBy.entries, request, grants)
   w.lap('frame')
   if (out.status !== 'complete') return out

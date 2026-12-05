@@ -3,7 +3,7 @@
 // （取下 / 装回是单独一次写入，统一保存会半写——设置窗口不混两种生效方式）。
 //   选项：全部从本战役【库】取（trait-options.ts）；来源和种族那份的取下写法：后端读数 sheet.traits / sheet.off。
 //   种族给的项：悬停小注释「来源：种族-半精灵」，× = 取下（虚线留在原位，点它补回）；手改的项：× = 去掉手改（种族的值回来）。
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import type { ShownFieldInfo } from '../../rules/kernel/person-views'
 import type { SheetTraits, TraitRow } from '../../rules/kernel/frame/sheet-traits'
 import type { OffRow } from '../../rules/kernel/frame/off'
@@ -21,7 +21,10 @@ import { splitSubtypes, subtypeKey } from '../../rules/kernel/creature-subtype'
 import type { Displayed } from '../../rules/kernel/shown'
 import { alignment, named, species } from './view'
 import { openPick } from './edit-open'
+import { openTraitPage } from './unit-open'
+import TraitSections from './TraitSections.vue'
 
+const props = defineProps<{ focus?: string }>()
 const person = usePersonStore()
 const ui = useUiStore()
 const ro = computed(() => person.readOnly)
@@ -30,6 +33,12 @@ const t = computed(() => person.sheet?.traits as Displayed<SheetTraits> | undefi
 const off = computed(() => (person.sheet?.off ?? []) as OffRow[])
 const g = computed(() => person.glossary)
 const narrow = computed(() => ui.layout !== 'wide')
+const sectionRefs = ref<Record<string, HTMLElement | null>>({})
+const setSection = (key: string, el: unknown): void => { sectionRefs.value[key] = (el as HTMLElement | null) ?? null }
+watch([() => props.focus, t, options], async () => {
+  await nextTick()
+  if (props.focus) sectionRefs.value[props.focus]?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+})
 const sp = computed(() => (person.sheet ? species(person.sheet) : null))
 const fromSpecies = computed(() => `来源：种族-${sp.value?.name ?? t.value?.species?.name ?? ''}`)
 const unit = (u: string): string => named(g.value, 'movementUnits', u) || u
@@ -243,7 +252,8 @@ function saveOwn(): void { const v = ownText.value.trim(); writing.value = false
   <div class="tr" :data-narrow="narrow || undefined" data-testid="traits-dialog">
     <p v-if="error" class="tr-note" role="alert">库里的选项没读出来：{{ error }}</p>
     <template v-if="t && options">
-      <section class="tr-sec" data-testid="traits-size">
+      <h4 class="tr-group-title">身体</h4>
+      <section :ref="(el) => setSection('size', el)" class="tr-sec" data-testid="traits-size">
         <h4>体型</h4>
         <div class="tr-pills" role="radiogroup" aria-label="体型">
           <button v-for="c in sizes" :key="c.value" type="button" class="tr-pill" role="radio" :aria-checked="c.value === sizeNow" :data-species="c.value === sizeSpecies || undefined" :data-src="c.value === sizeSpecies ? fromSpecies : undefined" :disabled="ro" @click="pickSize(c.value)">{{ c.label }}</button>
@@ -253,7 +263,7 @@ function saveOwn(): void { const v = ownText.value.trim(); writing.value = false
         <p class="tr-state" data-testid="traits-size-state">当前：{{ sizeState }}</p>
       </section>
 
-      <section class="tr-sec" data-testid="traits-type">
+      <section :ref="(el) => setSection('type', el)" class="tr-sec" data-testid="traits-type">
         <h4>生物类型</h4>
         <div class="tr-row">
           <span class="tr-src-wrap" :data-src="t.type.target?.itemId ? fromSpecies : undefined"><SelectField :model-value="t.type.value" :options="options.types" label="生物类型" :disabled="ro || typeBusy || !t.type.target" data-testid="traits-type-select" @update:model-value="(v) => v && pickType(v)" /></span>
@@ -276,7 +286,7 @@ function saveOwn(): void { const v = ownText.value.trim(); writing.value = false
         <small v-else-if="t.type.target.itemId" class="tr-note">改的是这张人物卡上种族那一件的类型，库里的原条目不变；换种族时跟着新种族走。</small>
       </section>
 
-      <section class="tr-sec" data-testid="traits-movement">
+      <section :ref="(el) => setSection('movement', el)" class="tr-sec" data-testid="traits-movement">
         <h4>速度<small>{{ unit(t.movement.units) }}</small></h4>
         <div v-for="r in shownRows('movement')" :key="r.key" class="tr-line tr-item" :data-species="!r.own && !!r.species || undefined" :data-testid="`traits-speed-${r.key}`">
           <HoverTip :text="srcOf(r)"><button type="button" class="tr-src-btn" :aria-label="`查看${nameOf('movement', r.key)}来源`" :data-testid="`traits-speed-source-${r.key}`"><Icon name="question" :size="11" /></button></HoverTip>
@@ -301,7 +311,7 @@ function saveOwn(): void { const v = ownText.value.trim(); writing.value = false
         <SelectField v-else-if="speedChoices.length" :model-value="undefined" :options="speedChoices" placeholder="＋ 添加一项" label="添加速度" :disabled="ro" data-testid="traits-add-speed" @update:model-value="(v) => startAdd('movement', v)" />
       </section>
 
-      <section class="tr-sec" data-testid="traits-senses">
+      <section :ref="(el) => setSection('senses', el)" class="tr-sec" data-testid="traits-senses">
         <h4>感官<small>{{ unit(t.senses.units) }}</small></h4>
         <div class="tr-pills">
           <span v-for="r in shownRows('senses')" :key="r.key" class="tr-chip" :data-species="!r.own && !!r.species || undefined" :data-src="srcOf(r)" :data-testid="`traits-sense-${r.key}`">
@@ -337,7 +347,7 @@ function saveOwn(): void { const v = ownText.value.trim(); writing.value = false
         <div v-for="e in effects.senses" :key="e.effect + e.key" class="tr-line tr-item tr-effect" data-testid="traits-effect"><HoverTip :text="`来源：${effectName(e)}`"><button type="button" class="tr-src-btn" :aria-label="`查看${effectName(e)}来源`"><Icon name="question" :size="11" /></button></HoverTip><span class="tr-name">{{ effectName(e) }}</span><span class="tr-quiet">{{ effectText('senses', e) }}</span><small v-if="e.effect in pendingOn" class="tr-quiet" role="status">正在写入…</small><Switch :model-value="effectOn(e)" :label="`${effectName(e)}的效果`" :disabled="ro" @update:model-value="(on: boolean) => void toggleEffect(e, on)" /></div>
       </section>
 
-      <section class="tr-sec" data-testid="traits-alignment">
+      <section :ref="(el) => setSection('alignment', el)" class="tr-sec" data-testid="traits-alignment">
         <h4>阵营<small data-testid="traits-align-state">当前：{{ alignState }}</small></h4>
         <div class="tr-grid" role="radiogroup" aria-label="阵营">
           <template v-for="(line, i) in grid" :key="i"><button v-for="text in line" :key="text" type="button" class="tr-pill" role="radio" :aria-checked="text === alignNow" :disabled="ro" @click="pickAlign(text)">{{ text }}</button></template>
@@ -353,6 +363,7 @@ function saveOwn(): void { const v = ownText.value.trim(); writing.value = false
           <button v-if="alignNow && !writing" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" :disabled="ro" data-testid="traits-align-clear" @click="clearAlign">清空</button>
         </div>
       </section>
+      <TraitSections v-if="t.rows" :rows="t.rows" @open="(row) => openTraitPage(row.key, String(row.title))" />
     </template>
     <div v-else-if="!error" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /><i style="width:60%" /></div>
   </div>

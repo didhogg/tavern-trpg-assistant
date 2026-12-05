@@ -6,6 +6,7 @@ import NameDialog from './NameDialog.vue'
 import ExperienceDialog from './ExperienceDialog.vue'
 import OriginsDialog from './OriginsDialog.vue'
 import TraitsDialog from './TraitsDialog.vue'
+import TraitPage from './TraitPage.vue'
 import AttributesPanel from './AttributesPanel.vue'
 import AbilityDialog from './AbilityDialog.vue'
 import AttributeHistory from './AttributeHistory.vue'
@@ -20,9 +21,14 @@ export function openExperience(name: string, quick = false): void {
   useModalStore().open({ key: 'person-experience', title: quick ? `加经验 · ${name}` : '等级与经验', component: markRaw(ExperienceDialog), variant: 'dialog', width: 440, height: 350 })
 }
 
-/** 特征：体型 / 生物类型 / 速度 / 感官 / 阵营（选项从库里取，点了就生效）。 */
-export function openTraits(): void {
-  useModalStore().open({ key: 'person-traits', title: '特征', component: markRaw(TraitsDialog), variant: 'dialog', width: 560, height: 720 })
+/** 特征：14 类总览；focus = 从属性页齿轮进来时滚到身体项的那一节。 */
+export function openTraits(opts: { focus?: string } = {}): void {
+  useModalStore().open({ key: 'person-traits', title: '特征', component: markRaw(TraitsDialog), props: opts, variant: 'dialog', width: 560, height: 720 })
+}
+
+/** 某一类特质的勾选子页（与抽屉里「选择 ›」同一个入口）。 */
+export function openTraitPage(trait: string, title?: string): void {
+  useModalStore().open({ key: `person-trait:${trait}`, title: title ?? '特质', component: markRaw(TraitPage), props: { trait }, variant: 'dialog', width: 560, height: 720 })
 }
 
 /** 职业与出身：start = 打开时选中哪一行（class:编号 / sub:编号 / race / background）；level = 直接进某个职业的改等级流程。 */

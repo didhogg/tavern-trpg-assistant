@@ -13,6 +13,7 @@ import { sheetTraits } from './sheet-traits'
 import { sheetLevels } from './sheet-levels'
 import { originGrowth, originIndex } from './origin-view'
 import { originGrants } from './origin-grants'
+import { baseItemIds } from './author-classes'
 import type { OffRow } from './off'
 import { nameText, registryCaptured, statusKey, tableNames } from './registry-keys'
 import { keyText } from './system-text'
@@ -171,12 +172,13 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       // 官方角色表 / NPC 表自己的显示数据（sheet-view.ts），界面显示读这一份
       const view = await sheetView(a, entries, request?.parts)
       w.lap('view')
-      // 特征单元：体型 / 类型 / 速度 / 感官 / 阵营的现在值、来源（种族 / 手改）和种族那份的取下写法
-      const traits = sheetTraits(a, entries)
-      w.lap('traits')
       // 职业与出身单元：每条成长按级给了什么（逐级细节、按级取下 / 补回）；标题和键名标好来路，主线过显示出口
-      const levels = request ? undefined : await sheetLevels(a)
+      const growth = await sheetLevels(a)
       w.lap('levels')
+      // 特征单元：体型 / 类型 / 速度 / 感官 / 阵营 + 九类特质；来源与取下目标复用成长记录，页头 / 属性页 / 抽屉同一份
+      const baseIds = await baseItemIds().catch((e: unknown) => { console.warn('[trpg-assistant] 基础物品编号没读出来，特质名先按官方原文显示', e); return new Map<string, never>() })
+      const traits = sheetTraits(a, entries, growth, grants?.off ?? [], baseIds)
+      w.lap('traits')
       // 职业 / 子职业 / 种族 / 背景的身份关系（子职业属于哪个职业、等级、作者叫法、可升级档位）
       const baseView = view.base as Record<string, any> | null
       const origins = request?.kind === 'page' ? originIndex(a, baseView?.itemContext, baseView?.itemCategories, entries) : undefined
@@ -186,7 +188,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
         ac: await configContext(apps.ArmorClassConfig, a, ['calculations', 'formulaLabel']),
       }
       w.lap('breakdown')
-      return { ...base, shown, view, traits, levels, origins, breakdown, ms: w.done() }
+      return { ...base, shown, view, traits, levels: undefined, origins, breakdown, ms: w.done() }
     }),
 
     /**

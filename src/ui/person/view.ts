@@ -67,8 +67,3 @@ export const signed = (n: unknown): string => { const v = Number(n); return Numb
 // ---- 属性页 ----
 /** 工具熟练：和技能同样的官方列表。 */
 export const tools = (s: PersonSheet): ReturnType<typeof skills> => list<any>(parts(s).details?.tools ?? parts(s).sidebar?.tools)
-/** 特质：官方整理好的各组（抗性 / 免疫 / 语言 / 武器护甲熟练……），组名查名字表。 */
-export function traits(s: PersonSheet, g: Glossary | null): Array<{ key: string; label: string; items: string[] }> {
-  const t: Record<string, any> = parts(s).details?.traits ?? parts(s).sidebar?.traits ?? {}
-  return Object.entries(t).map(([key, rows]) => ({ key, label: named(g, 'traits', key), items: list<any>(rows).map((r) => [r.label, r.value].filter((x) => x !== undefined && x !== null && x !== '').join(' ')) })).filter((x) => x.items.length)
-}

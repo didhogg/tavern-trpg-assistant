@@ -18,6 +18,7 @@ import { createEquipmentCommands } from './commands-equipment'
 import { createSheetCommands } from './commands-sheet'
 import { createPreviewCommands } from './commands-preview'
 import { createFieldCommands } from './commands-fields'
+import { createTraitCommands } from './commands-traits'
 import { createAttributeCommands } from './attribute-panel'
 import { createImportCommands } from './commands-import'
 import { settled } from './server'
@@ -166,6 +167,8 @@ const SHEET_COMMANDS = createSheetCommands(operate, actor, rollSummary)
 const PREVIEW_COMMANDS = createPreviewCommands(operate, actor)
 /** P6-R：编辑窗口字段（官方字段定义）。 */
 const FIELD_COMMANDS = createFieldCommands(operate, actor)
+/** P6 特征单元：统一特质勾选页的读数与写入。 */
+const TRAIT_COMMANDS = createTraitCommands(operate, actor)
 /** P6 属性值面板：只读账本 + 原始值写回。 */
 const ATTRIBUTE_COMMANDS = createAttributeCommands(operate, actor)
 /** P6 建卡选项：每件条目要玩家选的事（官方进阶算候选）。 */
@@ -191,6 +194,7 @@ export const KERNEL_COMMANDS = {
   ...SHEET_COMMANDS,
   ...PREVIEW_COMMANDS,
   ...FIELD_COMMANDS,
+  ...TRAIT_COMMANDS,
   ...ATTRIBUTE_COMMANDS,
   ...OPTIONS_COMMANDS,
   ...EQUIPMENT_COMMANDS,

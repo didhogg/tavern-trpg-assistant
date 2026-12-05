@@ -153,3 +153,13 @@
 .ps-vital-row .ps-pip { width: 12px; height: 12px; padding: 0; }
 .ps-vital-row .ps-pip--sq { border-radius: 3px; }
 .ps-vital-row .ps-pip:hover:not(:disabled) { border-color: var(--primary); }
+/* 页头特征框：统一行（标题在左、值在右；长内容两行内） */
+.ps-trait-rows { display: grid; gap: 2px; font-size: var(--fs-sm); line-height: 1.55; min-width: 0; }
+.ps-trait-row { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--sp-3); align-items: baseline; min-width: 0; }
+.ps-trait-title { color: var(--text2); white-space: nowrap; }
+.ps-trait-row > .ps-trait-values { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); min-width: 0; max-height: 3.2em; overflow: hidden; }
+.ps-trait-row .ps-trait-value { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.ps-trait-row .ps-trait-detail { grid-column: 2; }
+.ps-trait-info { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text2); cursor: help; font-size: var(--fs-xs); }
+.ps-trait-info:hover { background: var(--bg-hover); color: var(--text); }
+.ps-trait-more { color: var(--text2); font-size: var(--fs-xs); }

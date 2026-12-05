@@ -19,9 +19,11 @@ import { openAbility, openAttributes, openExperience, openName, openOrigins, ope
 import { openChallenge, openLevelChange, openLevelDialog } from './level-open'
 import { useTraitOptions } from './trait-options'
 import type { SheetTraits } from '../../rules/kernel/frame/sheet-traits'
+import type { Displayed } from '../../rules/kernel/shown'
+import TraitRows from './TraitRows.vue'
 import { classBuilds } from './view-tabs'
 import { useRaceFamily } from './race-family'
-import { alignment, background, creatureType, crText, deathShown, exhaustionPips, isNpc, legendary, levelStatus, named, senses, signed, size, species, speeds } from './view'
+import { background, crText, deathShown, exhaustionPips, isNpc, legendary, levelStatus, named, signed, species } from './view'
 
 const person = usePersonStore()
 const modal = useModalStore()
@@ -43,33 +45,11 @@ const raceFamily = useRaceFamily(computed(() => sp.value?.ref ?? null))
 const raceBase = computed(() => raceFamily.value?.base ?? null)
 const castOf = (c: (typeof cls.value)[number]): string => c.spellcasting ? `${named(g.value, 'abilities', c.spellcasting.ability)} DC ${c.spellcasting.dc}` : ''
 const hideImg = (e: Event): void => { (e.target as HTMLImageElement).style.display = 'none' }
-/** 特征框：体型、生物类型、速度、感官、阵营（编辑在特征单元）。 */
-const traitLine = computed(() => [size(s.value, g.value), creatureType(s.value, g.value)].filter(Boolean))
-// 速度 / 感官：和特征单元同一份（后端特征读数的全部种类 + 库里的速度种类 / 感官条目名）；官方角色表侧栏只给最快的一种速度，不够用。
-// 库选项还没读到时先用官方显示数据（一会儿就换）
+/** 特征框：14 类统一行（页头只画有值的；抽屉 / 属性页共用同一份读数）。 */
+const traits = computed(() => s.value.traits as Displayed<SheetTraits> | undefined)
 const { options: topts } = useTraitOptions()
-const traits = computed(() => s.value.traits as SheetTraits | undefined)
-const unitOf = (u: string | undefined): string => (u && named(g.value, 'movementUnits', u)) || '尺'
-const speedParts = computed(() => {
-  const tr = traits.value; const o = topts.value
-  if (!tr || !o) return speeds(s.value).filter((x) => x.value).map((x) => `${x.label} ${x.value} 尺`)
-  return tr.movement.rows.filter((r) => r.value).flatMap((r) => { const c = o.speeds.find((x) => x.value === r.key); return c ? [`${c.label} ${r.value} ${unitOf(tr.movement.units)}`] : [] })
-})
-/** 感官：库里有这条感官的名字画下划线（点了看资料），后面是距离。 */
-const senseParts = computed<Array<{ text: string; name?: string; ref?: unknown }>>(() => {
-  const tr = traits.value; const o = topts.value
-  const shown = senses(s.value)
-  if (!tr || !o) return shown.filter((x) => x.value !== null && x.value !== undefined && x.value !== '').map((x) => ({ text: `${x.label} ${x.value}${typeof x.value === 'number' && x.key !== 'passivePerception' ? ' 尺' : ''}` }))
-  return [
-    ...tr.senses.rows.filter((r) => r.value).map((r) => {
-      const lib = o.senses.find((x) => x.english.toLowerCase() === r.key)
-      const name = lib?.name ?? shown.find((x) => x.key === r.key)?.label ?? r.key
-      return { name, ref: lib?.ref, text: `${r.value} ${unitOf(tr.senses.units)}` }
-    }),
-    ...(tr.senses.special ? [{ text: tr.senses.special }] : []),
-  ]
-})
-const align = computed(() => alignment(s.value))
+/** 感官的名字在库里是条目：给这几行配上可点开的资料编号；其余行没有就不配。 */
+const senseRefs = computed<Record<string, unknown>>(() => Object.fromEntries((topts.value?.senses ?? []).map((sense) => [`senses:${sense.english.toLowerCase()}`, sense.ref])))
 const abilities = computed(() => Object.keys(g.value?.tables.abilities ?? {}).filter((k) => sys.value.abilities?.[k]).map((k) => {
   const a = sys.value.abilities[k]
   return { key: k, label: named(g.value, 'abilities', k), mod: a.mod, value: a.value, save: a.save?.value ?? a.save, proficient: !!a.proficient }
@@ -176,10 +156,7 @@ const editLevel = () => (npc.value
         <div class="ps-card ps-unit" data-testid="ps-unit-traits" @click="!ro && openTraits()">
           <button class="ps-pen" type="button" aria-label="改特征" :disabled="ro" data-testid="ps-traits-edit" @click.stop="openTraits()"><Icon name="pencil-simple" :size="14" /></button>
           <small class="ps-card-label">特征</small>
-          <p v-if="traitLine.length" class="ps-unit-line"><span v-for="t in traitLine" :key="t" class="ps-unit-item">{{ t }}</span></p>
-          <p v-if="speedParts.length" class="ps-unit-line"><span v-for="t in speedParts" :key="t" class="ps-unit-item">{{ t }}</span></p>
-          <p v-if="senseParts.length" class="ps-unit-line" data-testid="ps-unit-senses"><span v-for="t in senseParts" :key="(t.name ?? '') + t.text" class="ps-unit-item"><Term v-if="t.ref" :label="`查看${t.name}`" @open="openEntry(t.ref as never, t.name!)">{{ t.name }}</Term><template v-else-if="t.name">{{ t.name }}</template>{{ t.text }}</span></p>
-          <p v-if="align" class="ps-unit-line"><span class="ps-unit-item">{{ align }}</span></p>
+          <TraitRows v-if="traits" :rows="traits.rows" variant="head" :refs="senseRefs" />
         </div>
       </div>
     </div>

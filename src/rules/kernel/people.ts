@@ -9,7 +9,7 @@ import type { EntryRef } from '../../library/scopes'
 import { kernelActorSchema, type KernelActor, type KernelChange } from '../../schemas/kernel'
 import type { SheetEdit } from './frame/commands-sheet'
 import type { Displayed, FrameText } from './shown'
-import type { SheetRequest } from './person-views'
+import type { SheetRequest, TraitState } from './person-views'
 export type { FieldEffect, FieldInfo, ShownField, ShownFieldInfo, SpecialTraits, TraitChoices } from './person-views'
 import { executed, type KernelSession } from './host'
 import { stopwatch } from '../../core/stopwatch'
@@ -317,6 +317,56 @@ export class KernelPeople {
       await back()
       throw error
     }
+  }
+
+  /**
+   * 特征勾选页保存：off = 这一类新的取下安排（由界面按「自动项取消 / 补回」算好）；state = 最终选中 / 自定义 / 例外 / 交流 / 修正。
+   * 先按新安排从完整基准准备人物，再在小窗里写特质字段，最后把整份人物 + 新安排一次写进存档（一条撤销）。
+   * 不新增存档格式；取下记录仍是 off.ts 的写法。
+   */
+  async traitSave(ownerKey: string, actorId: string, trait: string, state: TraitState, off?: KernelActor['off']) {
+    const saved = await this.saved(ownerKey, actorId)
+    if (!saved) throw new Error(`存档里没有这个人物：${actorId}`)
+    const nextOff = off ?? saved.off ?? []
+    const rev = await this.rev(ownerKey)
+    const back = async () => { await this.deps.runtime.restore(ownerKey, actorId, await this.saved(ownerKey, actorId)) }
+    const tried = await this.deps.runtime.restore(ownerKey, actorId, { ...saved, off: nextOff })
+    if (tried?.status !== 'complete') {
+      await back()
+      const problems = ((tried?.detail as { result?: { problems?: unknown[] } } | undefined)?.result?.problems ?? []) as Array<{ off: unknown; reason: string }>
+      return { ok: false as const, error: tried?.error ?? '特征保存没有完成', problems, kernel: null }
+    }
+    const applied = await this.call(ownerKey, 'traitApply', actorId, trait, state)
+    if (applied.status !== 'complete') {
+      await back()
+      return { ok: false as const, error: applied.error ?? `特征保存没有完成：${applied.status}`, problems: [], kernel: null }
+    }
+    try {
+      const [compact] = await this.deps.runtime.compact(ownerKey, [actorId])
+      const kernel = (await this.deps.saves.setOff(ownerKey, compact, nextOff, rev)).kernel
+      return { ok: true as const, problems: [], kernel, ms: 0 }
+    } catch (error) {
+      await back()
+      throw error
+    }
+  }
+
+  /** 总览里删掉手动加的一项（自动项取下仍走 setOff）：小窗改字段，整份人物一次写存档。 */
+  async traitRemove(ownerKey: string, actorId: string, trait: string, id: string) {
+    const saved = await this.saved(ownerKey, actorId)
+    if (!saved) throw new Error(`存档里没有这个人物：${actorId}`)
+    const off = saved.off ?? []
+    const rev = await this.rev(ownerKey)
+    const back = async () => { await this.deps.runtime.restore(ownerKey, actorId, await this.saved(ownerKey, actorId)) }
+    const tried = await this.deps.runtime.restore(ownerKey, actorId, { ...saved, off })
+    if (tried?.status !== 'complete') { await back(); return { ok: false as const, error: tried?.error ?? '删除特征没有完成', kernel: null } }
+    const applied = await this.call(ownerKey, 'traitRemove', actorId, trait, id)
+    if (applied.status !== 'complete') { await back(); return { ok: false as const, error: applied.error ?? `删除特征没有完成：${applied.status}`, kernel: null } }
+    try {
+      const [compact] = await this.deps.runtime.compact(ownerKey, [actorId])
+      const kernel = (await this.deps.saves.setOff(ownerKey, compact, off, rev)).kernel
+      return { ok: true as const, kernel }
+    } catch (error) { await back(); throw error }
   }
 
   /** 列表信息（分类、标签、置顶、回收站、排序）：改人物的个人调整，可撤销。 */
