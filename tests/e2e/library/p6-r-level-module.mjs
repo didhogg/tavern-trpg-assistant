@@ -81,7 +81,25 @@ try {
   await drawer.getByTestId('level-class-row').filter({ hasText: '德鲁伊' }).getByRole('button', { name: '升到 2 级' }).click()
   await upload('月亮', /月亮结社.*PHB/)()
   await page.getByTestId('import-ask').waitFor()
-  const upgradeAnswers = await answerImport(page)
+  if (engineName === 'webkit') await page.setViewportSize({ width: 414, height: 640 })
+  const upgradeAnswers = await answerImport(page, {
+    onStep: async (step) => {
+      if (step !== 1) return
+      const geometry = await page.getByTestId('import-ask').evaluate(ask => {
+        const body = ask.querySelector('.ask-body')
+        const title = ask.querySelector('.ask-title').getBoundingClientRect()
+        const firstOption = body.querySelector('.ask-row').getBoundingClientRect()
+        const footer = ask.querySelector('.ask-foot').getBoundingClientRect()
+        const viewport = body.getBoundingClientRect()
+        return { titleTop: title.top, firstOptionBottom: firstOption.bottom, footerTop: footer.top, visibleTop: viewport.top, visibleBottom: viewport.bottom }
+      })
+      await shot('06-升级问答', page.locator('.trpg-modal').last())
+      assert.ok(geometry.titleTop >= geometry.visibleTop && geometry.firstOptionBottom <= geometry.visibleBottom,
+        `升级题与选项应有可见空间 ${JSON.stringify(geometry)}`)
+      assert.ok(geometry.visibleBottom <= geometry.footerTop + 1, '底栏应在问答内容下方')
+    },
+  })
+  if (engineName === 'webkit') await page.setViewportSize({ width: 1440, height: 1000 })
   assert.ok(upgradeAnswers.some(step => step.done), JSON.stringify(upgradeAnswers))
   await waitForLevel(3)
   assert.equal((await data()).xp, xpBeforeUpgrade)

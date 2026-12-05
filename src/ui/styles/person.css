@@ -195,7 +195,10 @@
 .od-list { min-height: 0; overflow: auto; }
 .od-wrap[data-wide] .od-list { padding: var(--sp-3) var(--sp-3) var(--sp-4) var(--sp-4); border-right: var(--border) solid var(--line); }
 .od-side { min-height: 0; display: flex; flex-direction: column; overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-4); }
-.od-side > .od { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* 右栏和独立详情都把剩余高度交给问答或子职业选择器，内部只滚内容。 */
+.od-side > .od,
+.trpg-modal__page > .od:has(> :is(.ask, .tp)) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.od > :is(.ask, .tp) { flex: 1 1 0; height: auto; }
 .od-title { margin: 0 0 var(--sp-2); font-family: var(--font-serif); font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
 .od-parent { display: block; margin-top: 2px; color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
 .od-top-actions { display: flex; gap: var(--sp-1); flex-wrap: wrap; margin: 0 0 var(--sp-2); }
