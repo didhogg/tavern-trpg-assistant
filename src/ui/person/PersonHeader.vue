@@ -28,7 +28,7 @@ import { classBuilds } from './view-tabs'
 import { useRaceFamily } from './race-family'
 import { background, crText, deathShown, exhaustionPips, isNpc, legendary, levelStatus, named, signed, species } from './view'
 
-defineProps<{ compact: boolean }>()
+const props = defineProps<{ compact: boolean; party: boolean }>()
 const showOrigins = ref(false)
 const showTraits = ref(false)
 const person = usePersonStore()
@@ -46,7 +46,7 @@ const pinned = computed(() => !!person.row?.adjustments.pinned)
 const cls = computed(() => classBuilds(s.value))
 const sp = computed(() => species(s.value))
 const bg = computed(() => background(s.value))
-const emptyMonsterOrigins = computed(() => npc.value && !cls.value.length && !sp.value && !bg.value)
+const emptyMonsterOrigins = computed(() => !props.party && npc.value && !cls.value.length && !sp.value && !bg.value)
 /** 种族若选了亚种，基础种族单独一颗术语；读不到父条目时只显示选中的那一条。 */
 const raceFamily = useRaceFamily(computed(() => sp.value?.ref ?? null))
 const raceBase = computed(() => raceFamily.value?.base ?? null)

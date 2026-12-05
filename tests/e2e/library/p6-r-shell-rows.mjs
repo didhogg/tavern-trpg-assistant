@@ -51,7 +51,7 @@ try {
       const view = root.querySelector('.trpg-content')
       const person = root.querySelector('.ps')
       return Math.abs(box.width - w) <= 1 && Math.abs(box.height - h) <= 1
-        && person?.style.getPropertyValue('--ps-view-h') === `${view.clientHeight}px`
+        && (person?.hasAttribute('data-party') || person?.style.getPropertyValue('--ps-view-h') === `${view.clientHeight}px`)
     }, [width, height])
   }
 
@@ -77,6 +77,7 @@ try {
   await page.getByRole('button', { name: '新建', exact: true }).click()
   await page.getByRole('menuitem', { name: '直接新建（空白人物卡）' }).click()
   await head.waitFor()
+  assert.equal(await jump.count(), 0)
   assert.match(await status.innerText(), /状态\s*无/)
   assert.match(await slots.innerText(), /法术位\s*无/)
 
@@ -144,15 +145,8 @@ try {
   await spellTab.getByTestId('ps-slot-spell1').getByRole('button', { name: /剩 2 \/ 4/ }).first().waitFor()
   assert.equal(await spellTab.getByTestId('ps-slot-spell1').locator('[data-on]').count(), 2)
   const focus = () => page.evaluate(() => document.querySelector('#trpg-assistant-root').shadowRoot.activeElement?.getAttribute('data-testid'))
-  await page.locator('.trpg-content').evaluate(el => { el.scrollTop = 0 })
-  await jump.click()
-  assert.equal(await focus(), 'ps-tab-spell')
   assert.equal(await tabs.getByRole('tab', { name: '法术', exact: true }).getAttribute('aria-selected'), 'true')
-  assert(Math.abs((await tabs.boundingBox()).y - ((await bar.boundingBox()).y + (await bar.boundingBox()).height)) <= 1)
-  const jumpBox = await jump.boundingBox()
-  assert(jumpBox.x < (await bar.getByTestId('ps-undo').boundingBox()).x)
-  assert(await jump.locator('svg').count())
-  await shot('04-跳到当前分页')
+  assert.equal((await spellTab.getByTestId('ps-slot-spell1').getByRole('button').first().boundingBox()).width, 14)
 
   await page.getByTestId('ps-tab-effect').click()
   await page.getByTestId('ps-conds').waitFor()
@@ -174,14 +168,36 @@ try {
   await status.getByTestId('ps-shell-effect-concentration').waitFor({ state: 'hidden' })
 
   const scrollTop = () => page.locator('.trpg-content').evaluate(el => { el.scrollTop = 0 })
+  const checkPartyLayout = async (narrow = false) => {
+    assert.equal(await jump.count(), 0)
+    assert.equal(await head.locator('[data-testid^="ps-reveal-"]').count(), 0)
+    assert.equal(await head.getAttribute('data-compact'), null)
+    assert(await head.getByTestId('ps-unit-origins-empty').isVisible())
+    assert(await head.getByTestId('ps-trait-rows').isVisible())
+    const layout = await head.evaluate(el => {
+      const rect = selector => el.querySelector(selector).getBoundingClientRect().toJSON()
+      return {
+        top: getComputedStyle(el.querySelector('.ps-top')).display,
+        mid: getComputedStyle(el.querySelector('.ps-mid')).alignItems,
+        avatar: rect('.ps-portrait-col'), rest: rect('.ps-rests'), origins: rect('.ps-origin-card'),
+        vitals: rect('.ps-vitals'), level: rect('.ps-level'), abilities: rect('.ps-abilities'), rows: rect('.ps-shell-rows'),
+        tabs: el.nextElementSibling.getBoundingClientRect().toJSON(),
+      }
+    })
+    assert.equal(layout.mid, 'stretch')
+    assert.equal(layout.top, narrow ? 'contents' : 'grid')
+    assert(layout.rest.y >= layout.avatar.y)
+    assert(layout.rows.y >= layout.abilities.bottom && layout.tabs.y >= layout.rows.bottom, JSON.stringify(layout))
+    assert(Math.abs(layout.rows.x - layout.vitals.x) <= 1, JSON.stringify(layout))
+    if (narrow) assert(layout.vitals.y >= layout.origins.bottom && layout.level.y >= layout.vitals.bottom, JSON.stringify(layout))
+    else assert(layout.origins.x >= layout.avatar.right && layout.level.x >= layout.origins.right, JSON.stringify(layout))
+  }
   await scrollTop()
+  await checkPartyLayout()
   await shot('02-默认窗口')
-  const viewport = await page.locator('.trpg-content').boundingBox()
-  const tabsDefault = await tabs.boundingBox()
-  assert(tabsDefault.y + tabsDefault.height <= viewport.y + viewport.height, JSON.stringify({ viewport, tabsDefault }))
   await changeSize(300, 140)
-  await page.waitForFunction(() => !document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('.ps-head').hasAttribute('data-compact'))
   await scrollTop()
+  await checkPartyLayout()
   await shot('01-宽屏')
   await changeSize(-690, -140)
   await win.and(page.locator('[data-layout=mid]')).waitFor()
@@ -195,6 +211,9 @@ try {
   await page.setViewportSize({ width: 390, height: 800 })
   await page.waitForFunction(() => document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('.trpg-window').dataset.layout === 'narrow')
   assert.deepEqual(await order(), ['首页', '人物', '骰盘', '库', '设置'])
+  await scrollTop()
+  await checkPartyLayout(true)
+  await shot('10-队伍-窄屏原布局')
   await dice.click()
   await tray.waitFor()
   await page.waitForFunction(() => {
@@ -215,8 +234,6 @@ try {
   assert(overflow.left > 0 && overflow.widths[0] > overflow.widths[1] && new Set(overflow.tops).size === 1)
   await status.scrollIntoViewIfNeeded()
   await shot('05-窄屏快捷行')
-  await jump.click()
-  assert.equal(await focus(), 'ps-tab-effect')
 
   await bar.getByTestId('ps-back').click()
   await page.getByTestId('pp-tab-npc').click()
@@ -282,13 +299,28 @@ try {
   assert(npcDefaultTabs.y + npcDefaultTabs.height <= npcDefaultViewport.y + npcDefaultViewport.height, JSON.stringify({ npcDefaultViewport, npcDefaultTabs }))
   await moveMonster('敌人', 'enemy')
   await checkMonsterLayout()
+  await page.getByTestId('ps-tab-spell').click()
+  await scrollTop()
+  await jump.click()
+  assert.equal(await focus(), 'ps-tab-spell')
+  assert(Math.abs((await tabs.boundingBox()).y - ((await bar.boundingBox()).y + (await bar.boundingBox()).height)) <= 1)
+  assert((await jump.boundingBox()).x < (await bar.getByTestId('ps-undo').boundingBox()).x)
+  assert(await jump.locator('svg').count())
+  await shot('04-跳到当前分页')
+  await page.getByTestId('ps-tab-action').click()
+  await scrollTop()
   await resizeTo(1260, 800)
   await checkMonsterLayout()
   await shot('08-敌人-宽屏')
   await moveMonster('队伍', 'party')
-  await checkMonsterLayout()
   await resizeTo(960, 640)
-  await checkMonsterLayout()
+  await scrollTop()
+  await checkPartyLayout()
+  assert.match(await head.getByTestId('ps-level').innerText(), /挑战等级/)
+  assert.match(await head.getByTestId('ps-hd').innerText(), /9\/9/)
+  await head.getByTestId('ps-hd').click()
+  await modal.getByRole('button', { name: '关闭' }).click()
+  await scrollTop()
   await shot('09-队伍-怪物卡')
   console.log(`p6-r-shell-rows ${engineName} PASS`)
 } finally {

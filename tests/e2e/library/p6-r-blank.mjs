@@ -61,7 +61,6 @@ try {
   await page.getByRole('button', { name: '新建' }).click(); await settle(page, 250)
   await page.getByRole('menuitem', { name: '直接新建（空白人物卡）' }).click()
   await page.getByTestId('ps-head').waitFor(); await settle(page, 800); await shot('01-blank')
-  if (await page.getByTestId('ps-reveal-origins').isVisible()) await page.getByTestId('ps-reveal-origins').click()
   check('① 直接新建：进了空白人物卡（等级 0，职业与出身框写着还没有）', (await S('s.system.details.level')) === 0 && await page.getByTestId('ps-unit-origins-empty').isVisible())
 
   // ② 改名 + 属性值（页头原地填）
@@ -117,7 +116,6 @@ try {
   check('③′ 速度：从库里的速度种类加「飞行 30」', (await S('s.system.attributes.movement.speeds.fly')) === 30)
   await shot('04d-traits-done')
   await page.locator('.trpg-modal__close').click(); await settle(page, 400)
-  if (await page.getByTestId('ps-reveal-traits').isVisible()) await page.getByTestId('ps-reveal-traits').click()
   const headTraits = await page.getByTestId('ps-unit-traits').innerText()
   check('③′ 页头特征框跟着变（守序善良、飞行）', /守序善良/.test(headTraits) && /飞行/.test(headTraits), headTraits.replace(/\s+/g, ' '))
   await page.getByTestId('ps-unit-senses').getByRole('button', { name: '查看黑暗视觉' }).click(); await settle(page, 800)

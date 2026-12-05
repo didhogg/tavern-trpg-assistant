@@ -7,6 +7,10 @@
 .ps-mid { display: grid; grid-template-columns: minmax(220px, 272px) auto minmax(0, 1fr); grid-template-areas: 'vitals combat abilities'; align-items: start; gap: var(--sp-3); }
 .ps { container: pspage / inline-size; }
 
+/* 队伍详情沿用原来的行对齐和两张资料卡的高度。 */
+.ps[data-party] :is(.ps-top, .ps-mid) { align-items: stretch; }
+.ps[data-party] :is(.ps-units, .ps-levelcol > .ps-unit) { flex: 1 1 auto; }
+
 /* 卡：浅底、细边、右上角 ✎ 固定（Fitts：点击区 ≥ 32） */
 .ps-card { position: relative; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
 .ps-pen { position: absolute; top: -10px; right: -10px; z-index: 1; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: var(--border) solid var(--line-ctrl); border-radius: 50%; background: var(--surface); color: var(--text2); cursor: pointer; box-shadow: var(--shadow-1); }
@@ -269,7 +273,7 @@
   .ps-head[data-compact] .ps-rests .trpg-btn, .ps-unit-disclose, .ps-empty-origins { min-height: var(--hit-touch); }
 }
 
-.ps-shell-rows { min-width: 0; display: grid; gap: 1px; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.ps-shell-rows { grid-column: 1 / -1; min-width: 0; display: grid; gap: 1px; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
 .ps-shell-rail { min-width: 0; display: grid; grid-template-columns: 3em minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); padding-inline: var(--sp-2); font-size: var(--fs-sm); }
 .ps-shell-rail + .ps-shell-rail { border-top: var(--border) solid var(--line); }
 .ps-shell-rail > b { color: var(--text2); font-weight: var(--fw-semibold); }

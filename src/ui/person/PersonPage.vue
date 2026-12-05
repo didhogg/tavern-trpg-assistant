@@ -81,7 +81,8 @@ function jumpToTabs(focus = false): void {
     tabs.scrollLeft += rect.left < edge.left ? rect.left - edge.left : Math.max(0, rect.right - edge.right)
     target.focus({ preventScroll: true })
   }
-  const top = sc.scrollTop + body.getBoundingClientRect().top - sc.getBoundingClientRect().top - barHeight.value - tabs.offsetHeight
+  const stickyTop = parseFloat(getComputedStyle(tabs).top) || 0
+  const top = sc.scrollTop + body.getBoundingClientRect().top - sc.getBoundingClientRect().top - stickyTop - tabs.offsetHeight
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   if (Math.abs(top - sc.scrollTop) > 2) sc.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' })
 }
@@ -96,6 +97,7 @@ watch(() => ui.layout, (l) => { if (l === 'narrow') sideOpen.value = false })
 
 const name = computed(() => person.sheet?.name ?? person.row?.name ?? '')
 const category = computed(() => (person.row ? categoryOf(person.row) : null))
+const party = computed(() => category.value === 'party')
 const moreItems = computed(() => [
   { key: 'copy', label: '复制一份', disabled: person.readOnly },
   ...CATEGORIES.filter((c) => c.id !== category.value).map((c) => ({ key: `move:${c.id}`, label: `移到${c.label}`, disabled: person.readOnly })),
@@ -117,13 +119,14 @@ const missing = computed(() => person.row?.missing ?? [])
 </script>
 
 <template>
-  <div class="ps" data-testid="person-page" :style="{ '--ps-bar-h': `${barHeight}px`, '--ps-view-h': `${viewHeight}px` }">
+  <div class="ps" data-testid="person-page" :data-party="party || undefined"
+    :style="party ? undefined : { '--ps-bar-h': `${barHeight}px`, '--ps-view-h': `${viewHeight}px` }">
     <div ref="barEl" class="ps-bar" data-testid="ps-bar">
       <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-back" @click="person.close()"><Icon name="caret-left" :size="14" />人物</button>
       <b class="ps-bar-name">{{ name }}</b>
       <PersonSwitcher />
       <span class="ps-bar-tools">
-        <button
+        <button v-if="!party"
           class="trpg-icon-btn ps-bar-undo" type="button" aria-label="跳到人物分页" title="跳到人物分页" :disabled="!person.sheet"
           data-testid="ps-jump-tabs" @click="jumpToTabs(true)"><Icon name="caret-down" :size="18" /></button>
         <button class="trpg-icon-btn ps-bar-undo" type="button" aria-label="撤销" title="撤销" :disabled="person.readOnly" data-testid="ps-undo" @click="person.undo()"><Icon name="arrow-counter-clockwise" :size="18" /></button>
@@ -141,7 +144,7 @@ const missing = computed(() => person.row?.missing ?? [])
 
     <div v-if="!person.sheet" class="ps-skeleton" aria-busy="true" data-testid="ps-loading">{{ person.error ? '' : '正在读取人物…' }}</div>
     <template v-else>
-      <PersonHeader :key="person.id ?? undefined" :compact="compact" />
+      <PersonHeader :key="person.id ?? undefined" :compact="!party && compact" :party="party" />
       <div ref="tabsEl" class="ps-tabs" role="tablist" aria-label="人物分页">
         <button class="ps-side-toggle" type="button" :aria-pressed="sideOpen" :aria-label="sideOpen ? '收起侧栏' : '打开侧栏'" @click="sideOpen = !sideOpen"><Icon :name="sideOpen ? 'caret-left' : 'caret-right'" :size="14" /></button>
         <button v-for="t in TABS" :key="t.id" type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}</button>
