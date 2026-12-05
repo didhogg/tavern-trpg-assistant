@@ -7,6 +7,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { ShownFieldInfo } from '../../rules/kernel/person-views'
 import type { SheetTraits, TraitRow } from '../../rules/kernel/frame/sheet-traits'
 import type { OffRow } from '../../rules/kernel/frame/off'
+import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
 import { usePersonStore } from '../../stores/person'
 import { useUiStore } from '../../stores/ui'
 import HoverTip from '../kit/HoverTip.vue'
@@ -15,7 +16,7 @@ import SelectField from '../kit/SelectField.vue'
 import Switch from '../kit/Switch.vue'
 import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
-import { useTraitOptions, type SenseChoice } from './trait-options'
+import { subtypeKey, useTraitOptions, type SenseChoice } from './trait-options'
 import { alignment, creatureSubtype, named, species } from './view'
 import { openPick } from './edit-open'
 
@@ -53,10 +54,14 @@ const sizeState = computed(() => {
 })
 
 // —— 生物类型：玩家角色改种族上的类型，怪物改自己的；子类型显示出口给的文字（没改就不写）——
-const subtypeShown = computed(() => (person.sheet ? creatureSubtype(person.sheet) : '') || t.value?.type.subtype || '')
-/** 子类型选项：后端种族数据里的 creatureTypeTags；当前值不在列表里时保留它，避免旧人物一打开就被清掉。 */
+const subtypeShown = computed(() => t.value?.type.subtype
+  ? (person.sheet ? creatureSubtype(person.sheet) : '') || t.value.type.subtype : '')
+const choicesForType = (type: string) => options.value?.subtypes[type] ?? []
+const compatible = (value: string, type: string): boolean =>
+  value.split(';').every(tag => choicesForType(type).some(c => subtypeKey(c.value) === subtypeKey(tag)))
+/** 旧值、自制值仍能查看。只有主动换生物类型时才检查旧值是否还适用。 */
 const subtypeChoices = computed(() => {
-  const list = options.value?.subtypes ?? []
+  const list = choicesForType(t.value?.type.value ?? '')
   const current = subtypeShown.value
   return current && !list.some((c) => c.value === current) ? [{ value: current, label: current }, ...list] : list
 })
@@ -66,12 +71,21 @@ const typeState = computed(() => {
   const what = [typeLabel.value || '未定', subtypeShown.value].filter(Boolean).join('（') + (subtypeShown.value ? '）' : '')
   return t.value.type.target.itemId ? `${what} · 种族-${sp.value?.name ?? ''}上的` : what
 })
-function setType(field: 'value' | 'subtype', v: string): void {
-  const target = t.value?.type.target
-  if (!target || v === t.value?.type[field] || (field === 'subtype' && v === subtypeShown.value)) return
+const typeBusy = ref(false)
+async function setType(field: 'value' | 'subtype', v: string): Promise<void> {
+  const type = t.value?.type
+  const target = type?.target
+  if (!target || typeBusy.value || ro.value || v === type[field] || (field === 'subtype' && v === subtypeShown.value)) return
   const label = field === 'value' ? `生物类型改为${options.value?.types.find((c) => c.value === v)?.label ?? v}` : '改了生物子类型'
-  if (target.itemId) void person.edit(label, [{ kind: 'item', itemId: target.itemId, path: `${target.path}.${field}`, value: v }])
-  else edit(label, `${target.path}.${field}`, v)
+  const change = (key: string, value: string): SheetEdit => {
+    const path = `${target.path}.${key}`
+    return target.itemId ? { kind: 'item', itemId: target.itemId, path, value } : { kind: 'set', path, value }
+  }
+  const edits = [change(field, v)]
+  if (field === 'value' && subtypeShown.value && !compatible(subtypeShown.value, v)) edits.push(change('subtype', ''))
+  typeBusy.value = true
+  try { await person.edit(label, edits) }
+  finally { typeBusy.value = false }
 }
 
 // —— 速度 / 感官：一行（或一颗药丸）一种；种族给的取下 / 补回，手改的去掉 ——
@@ -209,8 +223,8 @@ function saveOwn(): void { const v = ownText.value.trim(); writing.value = false
       <section class="tr-sec" data-testid="traits-type">
         <h4>生物类型</h4>
         <div class="tr-row">
-          <span class="tr-src-wrap" :data-src="t.type.target?.itemId ? fromSpecies : undefined"><SelectField :model-value="t.type.value" :options="options.types" label="生物类型" :disabled="ro || !t.type.target" data-testid="traits-type-select" @update:model-value="(v) => v && setType('value', v)" /></span>
-          <label class="tr-sub">子类型 <SelectField :model-value="subtypeShown" :options="subtypeChoices" placeholder="选择子类型" label="子类型" :disabled="ro || !t.type.target || !subtypeChoices.length" data-testid="traits-subtype" @update:model-value="(v) => v !== undefined && setType('subtype', v)" /></label>
+          <span class="tr-src-wrap" :data-src="t.type.target?.itemId ? fromSpecies : undefined"><SelectField :model-value="t.type.value" :options="options.types" label="生物类型" :disabled="ro || typeBusy || !t.type.target" data-testid="traits-type-select" @update:model-value="(v) => v && setType('value', v)" /></span>
+          <label class="tr-sub">子类型 <SelectField :model-value="subtypeShown || undefined" :options="subtypeChoices" :placeholder="t.type.target && !subtypeChoices.length ? '无可选子类型' : '选择子类型'" label="子类型" :disabled="ro || typeBusy || !t.type.target || !subtypeChoices.length" data-testid="traits-subtype" @update:model-value="(v) => v !== undefined && setType('subtype', v)" /></label>
         </div>
         <p class="tr-state" data-testid="traits-type-state">当前：{{ typeState }}</p>
         <p v-if="!t.type.target" class="tr-line">

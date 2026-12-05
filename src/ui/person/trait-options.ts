@@ -1,7 +1,7 @@
 // 特征单元的选项（驾驶员 11-25：全部条目数据从用户库里开着的全局数据包取，没有例外）。
 //   体型 / 生物类型 / 速度种类 / 阵营：本战役资料集的作者格式表（库编辑器下拉用的同一份，backend.library.custom.fields），
 //     中文名是格式表经公共取字出口给的（作者中文版的对照）；
-//   生物子类型：本战役【库】里的种族条目自带的 creatureTypeTags；只列后端真有的，不在前端写名单；
+//   生物子类型：依照作者导入规则从本战役种族的类型、标签及族名生成候选，按生物类型分组；
 //   感官：本战役【库】里开着的包的感官条目（和资料库页同一个查询 scoped.query），条目名就是显示名，点了看资料。
 // 只取数，不改人物；写进人物的换算由后端读数给（sheet.traits）。
 import { shallowRef } from 'vue'
@@ -13,7 +13,34 @@ import { useCampaignStore } from '../../stores/campaign'
 export interface Choice { value: string; label: string }
 /** 一条库里的感官：key = 人物上对应的感官种类（作者：5etools 感官名和 dnd5e 感官键一致），对不上 = null（写进特殊感官）。 */
 export interface SenseChoice { name: string; english: string; ref: EntryRef; /** 来源书（同名的感官按它分开）。 */ source: string }
-export interface TraitOptions { sizes: Choice[]; types: Choice[]; subtypes: Choice[]; speeds: Choice[]; align: Record<string, string>; senses: SenseChoice[] }
+export interface TraitOptions { sizes: Choice[]; types: Choice[]; subtypes: Record<string, Choice[]>; speeds: Choice[]; align: Record<string, string>; senses: SenseChoice[] }
+
+// 同一个类型在库中的中文正文值可能比界面译名多「生物」（如「类人生物」与「类人」）。
+const typeKey = (value: string): string => value.trim().toLowerCase().replace(/生物$/u, '')
+export const subtypeKey = (value: string): string => value.trim().toLowerCase()
+
+/** Plutonium _getRaceType 有标签就用标签，否则用父族名或种族名。没有声明类型的种族按官方默认 humanoid。 */
+function subtypesByType(rows: Array<{ item: unknown }>, types: Choice[]): Record<string, Choice[]> {
+  type Race = { creatureTypes?: Array<string | { choose?: string[] }>; creatureTypeTags?: string[]; _baseName?: string; name?: string }
+  const codes = new Map(types.flatMap(c => [[typeKey(c.value), c.value], [typeKey(c.label), c.value]]))
+  const groups = new Map<string, Map<string, Choice>>()
+  for (const { item } of rows) {
+    if (!item || typeof item !== 'object') continue
+    const race = item as Race
+    const raw = Array.isArray(race.creatureTypes) ? race.creatureTypes : []
+    const possible = raw.flatMap(v => typeof v === 'string' ? [v] : Array.isArray(v?.choose) ? v.choose : [])
+    const buckets = new Set((raw.length ? possible : ['humanoid']).map(v => codes.get(typeKey(v))).filter((v): v is string => !!v))
+    const tags = Array.isArray(race.creatureTypeTags) ? race.creatureTypeTags.filter(v => typeof v === 'string' && v.trim()) : []
+    const values = tags.length ? tags : [race._baseName || race.name || '']
+    for (const type of buckets) {
+      const group = groups.get(type) ?? new Map<string, Choice>()
+      groups.set(type, group)
+      for (const value of values) if (value.trim()) group.set(subtypeKey(value), { value, label: value })
+    }
+  }
+  return Object.fromEntries([...groups].map(([type, group]) =>
+    [type, [...group.values()].sort((a, b) => a.label.localeCompare(b.label, 'zh'))]))
+}
 
 type Shape = { c?: string; enum?: unknown[]; suggest?: unknown[]; labels?: Record<string, string>; of?: Shape; branches?: Array<{ shape: Shape }>; props?: Array<{ name: string; shape: Shape }>; ref?: string }
 const choices = (s: Shape | undefined): Choice[] => {
@@ -55,21 +82,11 @@ export function useTraitOptions(opts: { subtypes?: boolean } = {}) {
       // 阵营：怪物格式里阵营一项的代号（守序 / 中立 / 混乱 / 善良 / 邪恶 / 无阵营 …）
       const alignField = monster?.fields.find((f) => f.name === 'alignment')?.shape as Shape | undefined
       const alignShape = firstList(alignField?.of?.ref ? monster?.defs[alignField.of.ref] as Shape : alignField)
-      // 生物子类型：从本战役库里种族条目的作者字段取。不同版本写法可能放在 creatureTypeTags 或 type.tags；
-      // 只收集后端原文里真有的字符串，不写死任何子类型。
-      const subtypeMap = new Map<string, string>()
-      for (const row of raceRows as Array<{ item?: unknown }>) {
-        const item = row.item as { creatureTypeTags?: unknown; type?: { tags?: unknown } } | undefined
-        const lists = [item?.creatureTypeTags, item?.type?.tags]
-        for (const list of lists) {
-          if (!Array.isArray(list)) continue
-          for (const value of list) if (typeof value === 'string' && value.trim()) subtypeMap.set(value, value)
-        }
-      }
+      const types = choices(firstList(field('creatureTypes')))
       options.value = {
         sizes: choices(field('size')),
-        types: choices(firstList(field('creatureTypes'))),
-        subtypes: [...subtypeMap].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, 'zh')),
+        types,
+        subtypes: subtypesByType(raceRows, types),
         speeds: choices(speedFrom),
         align: Object.fromEntries(choices(alignShape).map((c) => [c.value, c.label])),
         senses: (senseRows as Array<{ item: unknown; ref: EntryRef; source?: string | null }>).map((row) => {
