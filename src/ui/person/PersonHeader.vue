@@ -208,6 +208,12 @@ const editLevel = () => (crView.value ? openChallenge(s.value.name) : npc.value 
     <div class="ps-levelcol">
     <div class="ps-card ps-level" data-testid="ps-level">
       <button class="ps-pen" type="button" :aria-label="crView ? '改挑战等级' : npc ? '改总等级' : '编辑等级与经验'" :disabled="ro" data-testid="ps-level-edit" @click="editLevel"><Icon name="pencil-simple" :size="14" /></button>
+      <div class="ps-level-top">
+        <span class="ps-level-switch" role="group" aria-label="显示哪张面板">
+          <button type="button" :aria-pressed="!crView" data-testid="ps-view-level" @click="choice = 'level'">等级视图</button>
+          <button type="button" :aria-pressed="crView" data-testid="ps-view-cr" @click="choice = 'cr'">挑战视图</button>
+        </span>
+      </div>
       <div class="ps-level-nums">
         <template v-if="crView">
           <div><small>挑战等级</small><b data-testid="ps-cr-value">{{ crText(crValue) }}</b></div>
@@ -222,10 +228,6 @@ const editLevel = () => (crView.value ? openChallenge(s.value.name) : npc.value 
           <div><small>总等级</small><b>{{ level.level || '—' }}</b></div>
           <div><small>熟练加值</small><b>{{ signed(sys.attributes.prof) }}</b></div>
         </template>
-        <span class="ps-level-switch" role="group" aria-label="显示哪张面板">
-          <button type="button" :aria-pressed="!crView" data-testid="ps-view-level" @click="choice = 'level'">等级</button>
-          <button type="button" :aria-pressed="crView" data-testid="ps-view-cr" @click="choice = 'cr'">挑战等级</button>
-        </span>
       </div>
       <small v-if="crView && crValue === null" class="ps-unit-quiet" data-testid="ps-cr-unset">还没填挑战等级，点右上角铅笔填写</small>
       <small v-else-if="!crView && npc && noteLevelOf(s) === null" class="ps-unit-quiet" data-testid="ps-level-unset">还没填总等级，点右上角铅笔填写</small>

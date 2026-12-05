@@ -12,7 +12,9 @@
 .ps :is(.ps-units, .ps-levelcol > .ps-unit) { flex: 1 1 auto; }
 /* NPC / 敌人：职业与出身（默认折叠）+ 特征叠在左列，右边等级卡拉伸到与左列等高。 */
 .ps-head[data-fold] .ps-units { grid-template-columns: minmax(0, 1fr); align-content: start; }
-.ps-head[data-fold] .ps-levelcol > .ps-level { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
+.ps-head[data-fold] .ps-levelcol > .ps-level { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-start; }
+.ps-head[data-fold] .ps-levelcol > .ps-level > .ps-level-nums { margin-top: auto; }
+.ps-head[data-fold] .ps-levelcol > .ps-level > :last-child { margin-bottom: auto; }
 .ps-unit-disclose { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 26px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .ps-unit-disclose:hover { color: var(--primary-text); }
 @media (pointer: coarse) { .ps-unit-disclose { min-height: var(--hit-touch); } }
@@ -221,7 +223,8 @@
 .ps-box .ps-ability-gear { top: 0; right: 0; }
 
 /* 等级位里的两个面板按钮（等级 / 挑战等级），顶替原来灵感按钮的位置：小号分段，选中的一颗实色 */
-.ps-level-switch { margin-left: auto; align-self: center; flex: none; display: inline-flex; flex-direction: row; white-space: nowrap; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-pill); overflow: hidden; }
+.ps-level-top { display: flex; justify-content: flex-end; margin-right: 18px; }
+.ps-level-switch { flex: none; display: inline-flex; flex-direction: row; white-space: nowrap; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-pill); overflow: hidden; }
 .ps-level-switch button { min-height: 26px; padding: 0 var(--sp-2); border: 0; background: var(--surface); color: var(--text2); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
 .ps-level-switch button[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); }
 .ps-level-switch button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }

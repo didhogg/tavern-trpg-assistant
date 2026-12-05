@@ -75,7 +75,7 @@ try {
   check('队伍里的玩家角色：默认等级面板（总等级、灵感）', /总等级/.test(await text(level())) && (await page.getByTestId('ps-insp').count()) === 1, await text(level()))
   const restOrder = await page.locator('.ps-rests > button').allInnerTexts()
   check('头像下按钮顺序：短休 · 长休 · 灵感 · 生命骰', restOrder.length === 4 && /短休/.test(restOrder[0]) && /长休/.test(restOrder[1]) && /灵感/.test(restOrder[2]) && /生命骰/.test(restOrder[3]), JSON.stringify(restOrder))
-  check('等级卡里不再有灵感按钮，面板按钮在原灵感的位置（数字行末尾）', (await page.locator('.ps-level-nums .ps-level-switch').count()) === 1 && (await page.locator('.ps-level [data-testid=ps-insp]').count()) === 0)
+  check('等级卡里不再有灵感按钮，面板按钮在卡片右上角（数字行上面）', (await page.locator('.ps-level-top .ps-level-switch').count()) === 1 && (await page.locator('.ps-level [data-testid=ps-insp]').count()) === 0)
   check('两个面板按钮都在', (await page.getByTestId('ps-view-level').count()) === 1 && (await page.getByTestId('ps-view-cr').count()) === 1)
   const before = await sysKeep()
   await moveTo('特征全测', 'enemy')
