@@ -23,7 +23,8 @@ const groups = computed(() => [
   { id: 'defense', label: '防御', rows: props.rows.filter((row) => row.group === 'defense') },
 ].filter((group) => group.rows.length))
 const values = (row: Displayed<SheetTraitLine>): Value[] => row.values as Value[]
-const from = (value: Value): string => value.source ? `${value.automatic ? '● ' : ''}${value.source}` : value.manual ? '手动' : ''
+// 自动项前面的圆点由样式（.tr-chip[data-species]）画，这里只写来源文字
+const from = (value: Value): string => value.source ? String(value.source) : value.manual ? '手动' : ''
 const canReset = (row: Displayed<SheetTraitLine>): boolean => values(row).some((value) => value.takenDown || value.manual)
 const resetCount = (row: Displayed<SheetTraitLine>): number => values(row).filter((value) => value.takenDown || value.manual).length
 async function reset(row: Displayed<SheetTraitLine>): Promise<void> {
