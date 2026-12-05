@@ -242,6 +242,16 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       return { edits: edits.length }
     }, [actorId]),
 
+    /** 只发给当前角色，使用官方发放经验入口，由存档层记录为一步。 */
+    awardExperience: (actorId: string, amount: number) => operate([], async () => {
+      const a = actor(actorId)
+      const current = a.system.details?.xp?.value
+      if (!a.system.isCharacter || !Number.isSafeInteger(current) || !Number.isSafeInteger(amount) || amount <= 0
+        || !Number.isSafeInteger(current + amount)) throw Error('请输入有效的正整数经验值')
+      await g.dnd5e.applications.Award.awardXP(amount, [a])
+      return { value: a.system.details.xp.value }
+    }, [actorId]),
+
     /** 检定登记表里的掷骰（属性 / 工具 / 死亡豁免 / 生命骰 / 战斗外先攻）；点数由调用方给。 */
     check: (actorId: string, kind: string, key?: string, points: number[] = []) => operate(points, async () => {
       const run = CHECKS[kind]

@@ -15,7 +15,7 @@ import HpBlock from './HpBlock.vue'
 import VitalDrawers from './VitalDrawers.vue'
 import PortraitButton from './avatar/PortraitButton.vue'
 import { openFields } from './edit-open'
-import { openAbility, openAttributes, openName, openOrigins, openTraits } from './unit-open'
+import { openAbility, openAttributes, openExperience, openName, openOrigins, openTraits } from './unit-open'
 import { useTraitOptions } from './trait-options'
 import type { SheetTraits } from '../../rules/kernel/frame/sheet-traits'
 import { classBuilds } from './view-tabs'
@@ -79,7 +79,9 @@ const death = computed(() => sys.value.attributes.death ?? { success: 0, failure
 const zero = computed(() => Number(sys.value.attributes.hp?.max) > 0 && Number(sys.value.attributes.hp?.value) === 0)
 const leg = computed(() => legendary(s.value))
 const xp = computed(() => sys.value.details?.xp ?? null)
-const canLevel = computed(() => !npc.value && !!xp.value && Number(xp.value.max) > 0 && Number(xp.value.value) >= Number(xp.value.max))
+const showXp = computed(() => !npc.value && showExperience(s.value) && !!xp.value)
+const nextXp = computed(() => Number.isFinite(xp.value?.max) && xp.value.max > 0 ? Number(xp.value.max) : null)
+const canLevel = computed(() => showXp.value && nextXp.value !== null && xp.value.value >= nextXp.value)
 
 const VITAL_TITLES = { hitDice: '生命骰', exhaustion: '力竭', death: '死亡豁免' } as const
 const openVital = (kind: keyof typeof VITAL_TITLES): void => modal.open({ key: `person-${kind}`, title: VITAL_TITLES[kind], component: markRaw(VitalDrawers), props: { kind }, variant: 'dialog', width: 480, height: 420 })
@@ -99,7 +101,7 @@ const editAbility = (k: string, label: string) => openAbility(k, label)
 const editAbilities = () => openAttributes()
 const editLevel = () => (npc.value
   ? openFields('挑战等级与经验', { path: 'system.details.cr' })
-  : openFields('经验', { path: 'system.details.xp' }, { total: { label: '等级', value: String(sys.value.details.level ?? '') } }))
+  : openExperience(s.value.name))
 </script>
 
 <template>
@@ -192,11 +194,14 @@ const editLevel = () => (npc.value
           <button class="ps-insp" type="button" :aria-pressed="!!sys.attributes.inspiration" :disabled="ro" data-testid="ps-insp" @click="toggleInspiration"><Icon :name="sys.attributes.inspiration ? 'star-fill' : 'star'" :size="14" />灵感</button>
         </template>
       </div>
-      <div v-if="!npc && showExperience(s) && xp" class="ps-xp">
-        <small>经验 <b>{{ Number(xp.value).toLocaleString('zh-CN') }}</b> / {{ Number(xp.max).toLocaleString('zh-CN') }}</small>
+      <div v-if="showXp" class="ps-xp">
+        <div class="ps-xp-line">
+          <small>经验 <b>{{ Number(xp.value).toLocaleString('zh-CN') }}</b><template v-if="nextXp !== null"> / {{ nextXp.toLocaleString('zh-CN') }}</template></small>
+          <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-add-xp" @click="openExperience(s.name, true)"><Icon name="plus" :size="12" />加经验</button>
+        </div>
         <span class="ps-meter" aria-hidden="true"><i :style="{ width: `${xp.pct ?? 0}%` }" /></span>
       </div>
-      <button v-if="canLevel" class="ps-level-ready" type="button" :disabled="ro" @click.stop="openOrigins()">⚠ 可以升级，去选等级</button>
+      <button v-if="canLevel" class="ps-level-ready" type="button" :disabled="ro" @click.stop="openOrigins()">升级</button>
       <div v-if="leg.act.length || leg.res.length" class="ps-leg">
         <span v-if="leg.act.length"><small>传奇动作</small><i v-for="p in leg.act" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>
         <span v-if="leg.res.length"><small>传奇抗性</small><i v-for="p in leg.res" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>

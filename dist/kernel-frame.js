@@ -3841,6 +3841,11 @@ function Ca(e, n, r) {
 			else throw Error(`不认识的改动：${t.kind}`);
 			return { edits: r.length };
 		}, [t]),
+		awardExperience: (t, r) => e([], async () => {
+			let e = n(t), i = e.system.details?.xp?.value;
+			if (!e.system.isCharacter || !Number.isSafeInteger(i) || !Number.isSafeInteger(r) || r <= 0 || !Number.isSafeInteger(i + r)) throw Error("请输入有效的正整数经验值");
+			return await H.dnd5e.applications.Award.awardXP(r, [e]), { value: e.system.details.xp.value };
+		}, [t]),
 		check: (t, i, a, o = []) => e(o, async () => {
 			let e = Sa[i];
 			if (!e) throw Error(`没有这种检定：${i}`);

@@ -3,6 +3,7 @@
 import { markRaw } from 'vue'
 import { useModalStore } from '../../stores/modal'
 import NameDialog from './NameDialog.vue'
+import ExperienceDialog from './ExperienceDialog.vue'
 import OriginsDialog from './OriginsDialog.vue'
 import TraitsDialog from './TraitsDialog.vue'
 import AttributesPanel from './AttributesPanel.vue'
@@ -12,6 +13,11 @@ import ManualAdjustDialog from './ManualAdjustDialog.vue'
 
 export function openName(): void {
   useModalStore().open({ key: 'person-name', title: '名字', component: markRaw(NameDialog), variant: 'dialog', width: 440, height: 260 })
+}
+
+/** 页头快捷入口和模块铅笔使用同一份表单。 */
+export function openExperience(name: string, quick = false): void {
+  useModalStore().open({ key: 'person-experience', title: quick ? `加经验 · ${name}` : '等级与经验', component: markRaw(ExperienceDialog), variant: 'dialog', width: 440, height: 350 })
 }
 
 /** 特征：体型 / 生物类型 / 速度 / 感官 / 阵营（选项从库里取，点了就生效）。 */

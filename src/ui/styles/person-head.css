@@ -66,6 +66,8 @@
 .ps-insp { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 32px; padding: 0 var(--sp-3); border: var(--border) solid var(--line-ctrl); border-radius: var(--r-pill); background: var(--surface); color: var(--text2); cursor: pointer; }
 .ps-insp[aria-pressed='true'] { border-color: var(--accent); color: var(--accent-text); background: var(--bg-sunk); }
 .ps-xp { display: grid; gap: var(--sp-1); }
+.ps-xp-line { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); flex-wrap: wrap; }
+.trpg-window[data-layout='narrow'] .ps-xp-line button { min-height: var(--hit-touch); }
 .ps-xp b { color: var(--text); font-size: var(--fs-lg); }
 .ps-level-ready { min-height: 32px; padding: 0 var(--sp-2); border: var(--border) solid var(--accent); border-radius: var(--r-pill); background: var(--bg-hover); color: var(--accent-text); font-size: var(--fs-xs); cursor: pointer; }
 .ps-meter, .ps-hp-bar { display: block; height: 6px; border-radius: var(--r-pill); background: var(--bg-sunk); overflow: hidden; }

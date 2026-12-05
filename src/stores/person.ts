@@ -176,6 +176,11 @@ export const usePersonStore = defineStore('person', () => {
   }
 
   const edit = (label: string, edits: SheetEdit[]) => write(label, (k) => backend().edit(k, id.value!, edits))
+  function awardExperience(amount: number): Promise<boolean> {
+    const who = id.value
+    if (!who) return Promise.resolve(false)
+    return write(`已加 ${amount.toLocaleString('zh-CN')} XP`, (k) => backend().act(k, who, 'awardExperience', who, amount))
+  }
   /** 短休 / 长休（官方休息，不弹官方窗口；需要掷骰的部分等 P7）。 */
   const rest = (type: 'short' | 'long') => write(type === 'short' ? '短休' : '长休', (k) => backend().act(k, id.value!, 'rest', id.value!, type, [], {}))
   /** 某个职业改几级（官方 forLevelChange，和官方 / Tidy5e 等级下拉同一条路）；要玩家做选择的成长会报“没有完成”。 */
@@ -332,5 +337,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, prevId, nextId, row, readOnly, open, close, reload, edit, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, specialTraits, filterIds, rest, level, levelPreview, setOff, previewHp, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history }
+  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, prevId, nextId, row, readOnly, open, close, reload, edit, awardExperience, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, specialTraits, filterIds, rest, level, levelPreview, setOff, previewHp, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history }
 })
