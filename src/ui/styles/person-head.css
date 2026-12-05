@@ -86,13 +86,13 @@
 
 /* 生命卡（驾驶员 12-05）：一套换行结构，任何宽度都不重叠、不贴边。
    标签在左上角（和职业与出身 / 特征同一种）；血量块（数字 + 标记 + 血量条）和一排小按钮（临时值 / 力竭 / 死亡豁免）谁放不下谁整行换到下面。
-   当前生命是红色（点一下数字原地变成浅色框，大小不变），临时值是金黄色（项目色板的 --accent，字用 --on-accent 才看得清）。 */
-.ps-vitals { grid-area: vitals; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: var(--sp-2) var(--sp-5); min-width: 0; padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+   当前生命数字是正文黑色、和等级卡的数字同字号，血量条是按钮同款暗红（--primary）（点一下数字原地变成浅色框，大小不变），临时值是金黄色（项目色板的 --accent，字用 --on-accent 才看得清）。 */
+.ps-vitals { grid-area: vitals; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-end; gap: var(--sp-2) var(--sp-5); min-width: 0; padding: var(--sp-3) var(--sp-4) var(--sp-4); }  /* flex-end：血量条的底边和右边一排按钮的框底对齐 */
 .ps-vitals > .ps-card-label { flex: 1 0 100%; margin: 0; }
 .ps-vitals > .ps-hp { flex: 1 1 15rem; min-width: 0; }
 .ps-hp { display: flex; flex-direction: column; gap: var(--sp-2); }
 .ps-hp-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
-.ps-hp-now, .ps-hp-input { box-sizing: content-box; margin: 0; padding: 0 var(--sp-1); border: var(--border) solid transparent; border-radius: var(--r-sm); background: none; color: var(--danger-text); font: inherit; font-size: 2.25rem; font-weight: var(--fw-semibold); line-height: 1.1; font-variant-numeric: tabular-nums; text-align: left; }
+.ps-hp-now, .ps-hp-input { box-sizing: content-box; margin: 0; padding: 0 var(--sp-1); border: var(--border) solid transparent; border-radius: var(--r-sm); background: none; color: var(--text); font: inherit; font-size: var(--fs-3xl); font-weight: var(--fw-semibold); line-height: 1.1; font-variant-numeric: tabular-nums; text-align: left; }
 .ps-hp-now { min-width: 1ch; cursor: text; }
 .ps-hp-now:hover:not(:disabled), .ps-hp-input { border-color: var(--line-ctrl); }
 .ps-hp-input { height: 1.1em; background: var(--surface); outline: none; }  /* WebKit 的输入框不吃 line-height，高度写死成和数字按钮一样 */
@@ -105,7 +105,7 @@
 .ps-hp-bar { position: relative; display: flex; height: 10px; border-radius: var(--r-pill); background: var(--bg-sunk); overflow: hidden; }
 .ps-hp-bar i { display: block; flex: none; height: 100%; }
 .ps-hp-cur, .ps-hp-tmp { position: relative; z-index: 1; }
-.ps-hp-cur { background: var(--danger-text); }
+.ps-hp-cur { background: var(--primary); }
 .ps-hp-tmp { background: var(--accent); }
 .ps-hp-cut { position: absolute; top: 0; right: 0; bottom: 0; z-index: 0; background: repeating-linear-gradient(135deg, var(--line-ctrl) 0 3px, transparent 3px 6px); }
 .ps-vital-rows { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; margin: 0; }

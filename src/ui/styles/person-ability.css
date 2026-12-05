@@ -6,7 +6,7 @@
 .ps-ability-cfg b { font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: 1.15; font-variant-numeric: tabular-nums; }
 .ps-ability-score { color: var(--text2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .ps-ability-gear { position: absolute; top: 2px; right: 2px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--text3); cursor: pointer; }
-.ps-ability-gear:hover { border-color: var(--line-ctrl); background: var(--bg-hover); color: var(--text); }
+.ps-ability-gear:hover, .ps-ability-gear:active { color: var(--text); }  /* 悬停 / 按下不加底色、不加框：不挡属性名 */
 .ps-ability-gear:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .ps-ability-gear::before { content: ''; position: absolute; inset: -6px; }
 .ps-ability-gear:disabled { opacity: .45; cursor: default; }
