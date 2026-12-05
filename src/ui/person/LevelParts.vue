@@ -8,6 +8,7 @@ import Icon from '../kit/Icon.vue'
 import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
 import { shownItemName, shownItemRef } from './view-tabs'
+import { useGrowthFold } from './growth-fold'
 
 export interface LevelRowShown {
   itemId: string; itemType?: string; ref: string; level: number; advancement: string; type: string; title: string | null
@@ -49,6 +50,9 @@ const grouped = computed(() => {
   for (const r of rows.value) map.set(r.level, [...(map.get(r.level) ?? []), r])
   return [...map.entries()].sort(([a], [b]) => a - b).map(([level, rows]) => ({ level, rows }))
 })
+const fold = useGrowthFold()
+const everyOpen = computed(() => grouped.value.length > 0 && grouped.value.every((g) => fold.isOpen(g.level)))
+const countOf = (g: { rows: LevelRowShown[] }): number => g.rows.reduce((n, r) => n + r.items.length + r.keys.length + (r.hp ? 1 : 0), 0)
 const same = (a: OffRow, b: OffRow): boolean => a.ref === b.ref && (a.advancement ?? '') === (b.advancement ?? '') && (a.level ?? -1) === (b.level ?? -1) && (a.part ?? '') === (b.part ?? '')
 const rowOff = (r: LevelRowShown, part: string, label: string): OffRow => ({ ref: r.ref, advancement: r.advancement, level: r.level, part, label })
 const gone = (r: LevelRowShown) => off.value.filter((o) => o.ref === r.ref && o.advancement === r.advancement && o.level === r.level && o.part)
@@ -64,12 +68,17 @@ const sourceLabel = (type?: string): string => type === 'subclass' ? '子职业'
 
 <template>
   <div class="lp" data-testid="level-parts">
-    <section v-for="g in grouped" :key="g.level" class="lp-level" :data-testid="`level-group-${g.level}`">
+    <div v-if="grouped.length" class="lp-tools">
+      <button type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" data-testid="growth-toggle-all" :aria-label="everyOpen ? '全部收起' : '全部展开'" @click="fold.setAll(!everyOpen)"><Icon :name="everyOpen ? 'arrows-in-line-vertical' : 'arrows-out-line-vertical'" :size="14" />{{ everyOpen ? '全部收起' : '全部展开' }}</button>
+    </div>
+    <section v-for="g in grouped" :key="g.level" class="lp-level" :data-testid="`level-group-${g.level}`" :data-open="fold.isOpen(g.level)">
       <header class="lp-level-head">
-        <h4>{{ g.level || levelLabel || '来源' }}{{ g.level ? ' 级' : '' }}</h4>
+        <button type="button" class="lp-level-toggle" :aria-expanded="fold.isOpen(g.level)" :aria-label="`${fold.isOpen(g.level) ? '收起' : '展开'}${g.level ? `${g.level} 级` : (levelLabel || '来源')}`" :data-testid="`level-toggle-${g.level}`" @click="fold.toggle(g.level)">
+          <Icon name="caret-right" :size="12" /><h4>{{ g.level || levelLabel || '来源' }}{{ g.level ? ' 级' : '' }}</h4><small>{{ countOf(g) }} 项</small>
+        </button>
         <button v-if="classId && !ro" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" data-testid="origins-redo-level" @click="emit('redo', g.level)">重新选这一级</button>
       </header>
-      <section v-for="r in g.rows" :key="`${r.advancement}:${r.level}`" class="lp-adv" :data-testid="`level-adv-${r.type}`">
+      <section v-for="r in fold.isOpen(g.level) ? g.rows : []" :key="`${r.advancement}:${r.level}`" class="lp-adv" :data-testid="`level-adv-${r.type}`">
         <h5><span class="lp-source">{{ sourceLabel(r.itemType) }}</span>{{ r.title ?? r.type }}</h5>
         <ul v-if="r.items.length" class="lp-items">
           <li v-for="it in r.items" :key="it.id" class="lp-item" :data-src="`来源：${source}`">

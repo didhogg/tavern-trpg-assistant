@@ -3,6 +3,14 @@
 .ps-bar { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-3) var(--sp-5); border-bottom: var(--border) solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 2; }
 .ps-bar-name { font-size: var(--fs-lg); font-weight: var(--fw-semibold); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-bar-tools { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; }
+.ps-bar-undo { width: 36px; height: 36px; }
+@media (pointer: coarse) { .ps-bar-undo { width: 44px; height: 44px; } }
+/* 人物切换列表：一次看 5 个（每行 40px），再往下滑；当前这位打勾 */
+.trpg-dropdown.ps-switch { min-width: 220px; max-height: calc(5 * 40px + var(--sp-2)); }
+.ps-switch-count { margin-left: var(--sp-1); color: var(--text3); font-size: var(--fs-xs); }
+.ps-switch-name { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-switch-name small { color: var(--text3); font-size: var(--fs-xs); }
+.ps-switch [data-current] { font-weight: var(--fw-semibold); }
 .trpg-window[data-layout='narrow'] .ps-bar { padding: var(--sp-2) var(--sp-4); }
 .trpg-window[data-layout='narrow'] .ps-bar [data-testid='ps-history'] { display: none; }
 
@@ -285,6 +293,14 @@
 .lp-level { display: grid; gap: var(--sp-2); }
 .lp-level-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); border-bottom: var(--border) solid var(--line); padding-bottom: var(--sp-1); }
 .lp-level-head h4 { margin: 0; font-size: var(--fs-md); }
+/* 成长每一级可折叠（驾驶员 12-05 定）：整行标题是开关，右边是「重新选这一级」；工具条放「全部展开 / 全部收起」 */
+.lp-tools { display: flex; justify-content: flex-end; }
+.lp-level-toggle { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; text-align: left; }
+.lp-level-toggle small { color: var(--text3); font-size: var(--fs-xs); }
+.lp-level-toggle svg { color: var(--text2); transition: transform var(--dur-fast) var(--ease-std); }
+.lp-level[data-open='true'] .lp-level-toggle svg { transform: rotate(90deg); }
+.lp-level[data-open='false'] .lp-level-head { border-bottom-color: transparent; }
+@media (pointer: coarse) { .lp-level-toggle { min-height: 44px; } }
 .lp-adv { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-2); border-bottom: var(--border) dashed var(--line); }
 .lp-adv h5 { margin: 0; font-size: var(--fs-sm); display: flex; gap: var(--sp-2); align-items: baseline; }
 .lp-adv h5 small { color: var(--text2); font-weight: var(--fw-regular); }
@@ -331,9 +347,9 @@
 .tr-trait-row { align-items: flex-start; padding-block: var(--sp-2); }
 /* 熟练 / 防御里每一类之间用淡色细线隔开（12-05 驾驶员定） */
 .tr-sec .tr-trait-row + .tr-trait-row { border-top: var(--border) solid var(--line); }
-/* 左边一列：标题 + 齿轮一行，↺ 在标题下面（有手动改动才出现） */
-.tr-trait-head { flex: 0 0 8em; display: grid; gap: 2px; justify-items: start; }
-.tr-trait-titleline { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 32px; }
+/* 左边一列：标题 + 齿轮 + ↺ 一行（↺ 有手动改动才出现；标题很长时 ↺ 换到下一行） */
+.tr-trait-head { flex: 0 0 10em; }
+.tr-trait-titleline { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 var(--sp-1); min-height: 32px; }
 .tr-act { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text2); cursor: pointer; }
 .tr-act:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
 @media (pointer: coarse) { .tr-act { width: 40px; height: 40px; } }

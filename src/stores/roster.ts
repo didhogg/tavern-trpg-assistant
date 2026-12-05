@@ -186,6 +186,8 @@ export const useRosterStore = defineStore('people', () => {
     const base = sort.value === 'name' ? [...list].sort((a, b) => a.name.localeCompare(b.name, 'zh')) : list
     return [...base.filter(isPinned), ...base.filter((r) => !isPinned(r))]
   }
+  /** 某一类里的所有人物（不受搜索影响），排法和列表一样（置顶在前，再按手动 / 名字）：详情页顶栏的人物切换列表用。 */
+  const peersOf = (category: CategoryId): RosterRow[] => ordered(live.value.filter((r) => categoryOf(r) === category))
   const visible = computed<RosterRow[]>(() => {
     const q = query.value.trim().toLowerCase()
     if (view.value === 'trash') return ordered(trash.value.filter((r) => matches(r, q)))
@@ -302,7 +304,7 @@ export const useRosterStore = defineStore('people', () => {
   }
 
   return {
-    rows, difficulty, loaded, loading, error, view, sort, query, selecting, selected, visible, counts, elsewhere, trash,
+    rows, difficulty, loaded, loading, error, view, sort, query, selecting, selected, visible, peersOf, counts, elsewhere, trash,
     lastAdded, addFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, waitForContext, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge,
   }
 })

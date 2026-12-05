@@ -45,11 +45,23 @@ export const usePersonStore = defineStore('person', () => {
   const attrPanel = shallowRef<ShownAttributePanel | null>(null)
   const attrLoading = ref(false)
   const attrError = ref<string | null>(null)
-  /** 会话内重做：撤销时记住刚撤掉的那一步，重做 = 按同一动作再写一次；不落存档、刷新后清空。 */
-  const redoAction = shallowRef<null | (() => Promise<boolean>)>(null)
-  const canRedo = computed(() => !!redoAction.value)
+  /**
+   * 撤销 / 重做栈（只在打开这个人物期间；不落存档、刷新后清空）：每一次成功的写入进撤销栈（顺序 = 存档撤销栈的尾部），
+   * 撤销时那一步从撤销栈挪到重做栈，重做 = 按同一动作再写一次（会重新进撤销栈、不清重做栈）；做了新的改动就清空重做栈。
+   * 撤销掉的步不留在存档里，所以「最终的改动」才在改动记录里。
+   */
+  interface Step { label: string; replay: () => Promise<boolean> }
+  const undoSteps = shallowRef<Step[]>([])
+  const redoSteps = shallowRef<Step[]>([])
+  const canRedo = computed(() => redoSteps.value.length > 0)
+  /** 弹窗里的撤销 / 重做只管「这次进入弹窗之后」的操作，最多 10 步（每次进入弹窗重新记）；弹窗关掉后这些步仍在上面的栈里，页头 ↺ ↪ 接着用。 */
+  const SESSION_MAX = 10
+  const session = shallowRef<{ undoBase: number; redoBase: number } | null>(null)
+  const beginSession = (): void => { session.value = { undoBase: undoSteps.value.length, redoBase: redoSteps.value.length } }
+  const sessionUndoCount = computed(() => session.value ? Math.max(0, undoSteps.value.length - session.value.undoBase) : 0)
+  const sessionRedoCount = computed(() => session.value ? Math.max(0, redoSteps.value.length - session.value.redoBase) : 0)
+  let replaying = false
   let attrSeq = 0
-  let lastWrite: null | { label: string; replay: () => Promise<boolean> } = null
   const activeParts = shallowRef<string[]>(DEFAULT_PARTS)
   const loadedParts = shallowRef(new Set<string>())
   const partsReady = computed(() => activeParts.value.every(part => loadedParts.value.has(part)))
@@ -63,10 +75,6 @@ export const usePersonStore = defineStore('person', () => {
 
   const backend = () => app.svc().backend.people
   const ownerKey = (): string | null => campaign.owner?.ownerKey ?? null
-  /** 上一位 / 下一位 = 当前列表（分类与搜索结果）里的顺序。 */
-  const order = computed(() => roster.visible.map((r) => r.id))
-  const prevId = computed(() => { const i = id.value ? order.value.indexOf(id.value) : -1; return i > 0 ? order.value[i - 1] : null })
-  const nextId = computed(() => { const i = id.value ? order.value.indexOf(id.value) : -1; return i >= 0 && i < order.value.length - 1 ? order.value[i + 1] : null })
   const row = computed(() => roster.rows.find((r) => r.id === id.value) ?? null)
   const readOnly = computed(() => campaign.readOnly)
 
@@ -105,11 +113,11 @@ export const usePersonStore = defineStore('person', () => {
 
   function open(who: string): void {
     seq++
-    id.value = who; sheet.value = null; loadedParts.value = new Set(); attrPanel.value = null; attrError.value = null; attrSeq++; redoAction.value = null; lastWrite = null
+    id.value = who; sheet.value = null; loadedParts.value = new Set(); attrPanel.value = null; attrError.value = null; attrSeq++; undoSteps.value = []; redoSteps.value = []; session.value = null
     void reload()
   }
   function close(): void {
-    seq++; id.value = null; sheet.value = null; error.value = null; loading.value = false; attrPanel.value = null; attrError.value = null; attrSeq++; redoAction.value = null; lastWrite = null
+    seq++; id.value = null; sheet.value = null; error.value = null; loading.value = false; attrPanel.value = null; attrError.value = null; attrSeq++; undoSteps.value = []; redoSteps.value = []; session.value = null
     activeParts.value = DEFAULT_PARTS
     loadedParts.value = new Set()
   }
@@ -171,8 +179,9 @@ export const usePersonStore = defineStore('person', () => {
     const refreshed = reload().then(() => { console.debug('[trpg-assistant] 写完重读用时', label, Math.round(performance.now() - tr)) })
     if (!soon) await refreshed
     else void refreshed.catch((e: unknown) => toast.error(`${label}已保存，但人物页没刷新出来：${message(e)}`))
-    lastWrite = { label, replay: () => write(label, action, soon) }
-    redoAction.value = null
+    undoSteps.value = [...undoSteps.value, { label, replay: () => write(label, action, soon) }]
+    if (!replaying) { redoSteps.value = []; if (session.value) session.value = { ...session.value, redoBase: 0 } }
+    if (session.value) session.value = { ...session.value, undoBase: Math.max(session.value.undoBase, undoSteps.value.length - SESSION_MAX) }
     toast.undoable(label, () => undo())
     return true
   }
@@ -266,22 +275,24 @@ export const usePersonStore = defineStore('person', () => {
   const confirmHp = (label: string, p: HpPreview) => write(label, (k) => backend().confirm(k, p.changes))
 
   async function undo(): Promise<void> {
-    const redo = lastWrite
-    lastWrite = null
-    try { await serial(() => campaign.backendWrite((k) => backend().undo(k))) } catch (e) { lastWrite = redo; toast.error(`撤销失败：${message(e)}`); return }
-    redoAction.value = redo?.replay ?? null
+    const step = undoSteps.value.at(-1) ?? null
+    try { await serial(() => campaign.backendWrite((k) => backend().undo(k))) } catch (e) { toast.error(`撤销失败：${message(e)}`); return }
+    if (step) { undoSteps.value = undoSteps.value.slice(0, -1); redoSteps.value = [...redoSteps.value, step] }
     await afterUndo()
   }
-  /** 会话内重做：把刚撤销的动作按同一入口再写一次（会重新进撤销栈）。 */
+  /** 重做：把最近撤销的那一步按同一入口再写一次（会重新进撤销栈，不清掉后面还能重做的步）。 */
   async function redo(): Promise<void> {
-    const run = redoAction.value
-    if (!run) return
-    redoAction.value = null
-    await run()
+    const step = redoSteps.value.at(-1)
+    if (!step) return
+    redoSteps.value = redoSteps.value.slice(0, -1)
+    replaying = true
+    let ok: boolean
+    try { ok = await step.replay() } finally { replaying = false }
+    if (!ok) redoSteps.value = [...redoSteps.value, step]
     if (attrPanel.value) await loadAttributePanel()
   }
   async function undoTo(revision: number): Promise<void> {
-    lastWrite = null; redoAction.value = null
+    undoSteps.value = []; redoSteps.value = []
     try { await serial(() => campaign.backendWrite((k) => backend().undoTo(k, revision))) } catch (e) { toast.error(`撤销失败：${message(e)}`) }
     await afterUndo()
   }
@@ -353,5 +364,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, prevId, nextId, row, readOnly, open, close, reload, edit, awardExperience, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history }
+  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, awardExperience, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
 })

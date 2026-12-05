@@ -146,7 +146,8 @@ function onKeydown(event: KeyboardEvent): void {
             <Icon name="caret-left" :size="16" /><span>{{ backLabel }}</span>
           </button>
           <h2 :id="titleId" class="trpg-modal__title">{{ modal.top?.title }}</h2>
-          <component :is="modal.top.header" v-if="modal.top?.header" v-bind="modal.top.props" />
+          <!-- 标题栏右侧：这一页自带的附加内容；没有就用栈底页的（弹窗里翻进来的页也能撤销 / 重做） -->
+          <component :is="modal.top?.header ?? modal.stack[0]?.header" v-if="modal.top?.header ?? modal.stack[0]?.header" v-bind="modal.top?.header ? modal.top.props : undefined" />
           <button class="trpg-icon-btn trpg-modal__close" type="button" aria-label="关闭" @click="modal.requestClose()">
             <Icon name="x" :size="18" />
           </button>

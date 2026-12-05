@@ -85,7 +85,7 @@ try {
   check('属性页没有生的语言键', !raw(attr))
 
   // ---- 怪物 ----
-  await page.getByTestId('ps-next').click(); await page.getByTestId('ps-head').waitFor(); await settle(page, 1500)
+  await page.getByTestId('ps-switch').click(); await page.locator('[data-testid="ps-switch-list"] [role="menuitem"]:not([data-current])').first().click(); await page.getByTestId('ps-head').waitFor(); await settle(page, 1500)
   await page.getByTestId('ps-tab-action').click(); await page.getByTestId('ps-actions').waitFor(); await settle(page, 500)
   await toPanel('ps-panel-action'); await shot('04-monster-actions')
   const mact = await page.getByTestId('ps-actions').innerText()

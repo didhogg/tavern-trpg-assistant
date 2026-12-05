@@ -67,13 +67,13 @@ async function toggle(value: Value): Promise<void> {
   <section v-for="group in groups" :key="group.id" class="tr-sec" :data-testid="`traits-${group.id}`">
     <h4>{{ group.label }}</h4>
     <div v-for="row in group.rows" :key="row.key" class="tr-line tr-trait-row" :data-testid="`traits-row-${row.key}`">
-      <!-- 标题 + 齿轮（调整这一类）在左边一列；有手动改动才出现 ↺（改回自动），放在标题下面 -->
+      <!-- 左边一列：标题 + 齿轮（调整这一类）+ ↺（改回自动，有手动改动才出现，紧挨在齿轮右边） -->
       <span class="tr-trait-head">
         <span class="tr-trait-titleline">
           <span class="tr-name">{{ row.title }}</span>
           <HoverTip :text="`调整${row.title}`"><button type="button" class="tr-act" :aria-label="`调整${row.title}`" :disabled="person.readOnly" :data-testid="`traits-edit-${row.key}`" @click="emit('open', row)"><Icon name="gear" :size="14" /></button></HoverTip>
+          <HoverTip v-if="canReset(row)" text="改回自动"><button type="button" class="tr-act" aria-label="改回自动" :disabled="person.readOnly || busy" :data-testid="`traits-reset-${row.key}`" @click="reset(row)"><Icon name="arrow-counter-clockwise" :size="14" /></button></HoverTip>
         </span>
-        <HoverTip v-if="canReset(row)" text="改回自动"><button type="button" class="tr-act" aria-label="改回自动" :disabled="person.readOnly || busy" :data-testid="`traits-reset-${row.key}`" @click="reset(row)"><Icon name="arrow-counter-clockwise" :size="14" /></button></HoverTip>
       </span>
       <span class="tr-pills tr-trait-values">
         <span v-if="!values(row).length" class="tr-quiet">（没有）</span>

@@ -12,6 +12,7 @@ import { CATEGORIES, categoryOf, useRosterStore, type CategoryId } from '../../s
 import Icon from '../kit/Icon.vue'
 import Segmented from '../kit/Segmented.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
+import PersonSwitcher from './PersonSwitcher.vue'
 import PersonHeader from './PersonHeader.vue'
 import HistoryDrawer from './HistoryDrawer.vue'
 import SkillList from './SkillList.vue'
@@ -66,13 +67,11 @@ watch(() => ui.layout, (l) => { if (l === 'narrow') sideOpen.value = false })
 
 const name = computed(() => person.sheet?.name ?? person.row?.name ?? '')
 const category = computed(() => (person.row ? categoryOf(person.row) : null))
-const categoryItems = computed(() => CATEGORIES.map((c) => ({ key: c.id, label: c.label, disabled: c.id === category.value })))
 const moreItems = computed(() => [
   { key: 'copy', label: '复制一份', disabled: person.readOnly },
   ...CATEGORIES.filter((c) => c.id !== category.value).map((c) => ({ key: `move:${c.id}`, label: `移到${c.label}`, disabled: person.readOnly })),
   { key: 'trash', label: '删除（进回收站）', danger: true, disabled: person.readOnly },
 ])
-async function onCategory(key: string): Promise<void> { if (person.id) await roster.move([person.id], key as CategoryId) }
 async function onMore(key: string): Promise<void> {
   const who = person.id
   if (!who) return
@@ -93,11 +92,10 @@ const missing = computed(() => person.row?.missing ?? [])
     <div class="ps-bar" data-testid="ps-bar">
       <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-back" @click="person.close()"><Icon name="caret-left" :size="14" />人物</button>
       <b class="ps-bar-name">{{ name }}</b>
-      <MoreMenu v-if="category" label="放在哪个分类" :items="categoryItems" :text="CATEGORIES.find((c) => c.id === category)?.label" @select="onCategory" />
+      <PersonSwitcher />
       <span class="ps-bar-tools">
-        <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="!person.prevId" aria-label="上一位" data-testid="ps-prev" @click="person.prevId && person.open(person.prevId)"><Icon name="caret-left" :size="16" /></button>
-        <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="!person.nextId" aria-label="下一位" data-testid="ps-next" @click="person.nextId && person.open(person.nextId)"><Icon name="caret-right" :size="16" /></button>
-        <button class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly" data-testid="ps-undo" @click="person.undo()"><Icon name="arrow-counter-clockwise" :size="14" />撤销</button>
+        <button class="trpg-icon-btn ps-bar-undo" type="button" aria-label="撤销" title="撤销" :disabled="person.readOnly" data-testid="ps-undo" @click="person.undo()"><Icon name="arrow-counter-clockwise" :size="18" /></button>
+        <button class="trpg-icon-btn ps-bar-undo" type="button" aria-label="重做" title="重做" :disabled="person.readOnly || !person.canRedo" data-testid="ps-redo" @click="person.redo()"><Icon name="arrow-clockwise" :size="18" /></button>
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-history" @click="openHistory">改动记录</button>
         <MoreMenu label="更多操作" :items="moreItems" @select="onMore" />
       </span>

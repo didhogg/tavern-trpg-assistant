@@ -1,6 +1,6 @@
 // P6 单元 1 人物详情外壳（真实插件界面 + 真实库 + 真实结算小窗）：人物列表点一行进来 → 页头（中文名字 / 属性 / 技能）
 // → 生命原地改（−3 预览后 Enter、+2、=5、临时 4）→ 生命骰 / 力竭 / 死亡豁免抽屉 → 身份抽屉（英文名）
-// → 撤销 → 改动记录（中文字段名）→ 头像（菜单 / 上传 / 截取 / 重新截取 / 链接 / 移除）→ 下一位（怪物：挑战等级、传奇动作圆点、中文阵营）→ ⋯ 移到 NPC → ‹ 人物 回列表 → 窄屏 390。
+// → 撤销 → 改动记录（中文字段名）→ 头像（菜单 / 上传 / 截取 / 重新截取 / 链接 / 移除）→ 顶栏人物切换（怪物：挑战等级、传奇动作圆点、中文阵营）→ ⋯ 移到 NPC → ‹ 人物 回列表 → 窄屏 390。
 // 截图 work/p6-ui/shots-1-*/；界面验收只由驾驶员给。用法：ENGINE=chrome|webkit node tests/e2e/library/p6-ui-1.mjs
 import { rm, mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
@@ -160,15 +160,15 @@ try {
   await page.getByTestId('ps-portrait').click(); await page.getByTestId('avatar-remove').click(); await settle(page, 1200)
   check('移除头像：回到默认人像', (await page.getByTestId('ps-portrait').locator('img').count()) === 0)
 
-  // ---- 下一位：怪物 ----
-  await page.getByTestId('ps-next').click(); await page.getByTestId('ps-head').waitFor(); await settle(page, 1500); await shot('09-monster-head')
+  // ---- 顶栏人物切换：怪物 ----
+  await page.getByTestId('ps-switch').click(); await page.locator('[data-testid="ps-switch-list"] [role="menuitem"]:not([data-current])').first().click(); await page.getByTestId('ps-head').waitFor(); await settle(page, 1500); await shot('09-monster-head')
   const lvl = await page.getByTestId('ps-level').innerText()
   const msub = await page.getByTestId('ps-unit-traits').innerText()
   const combat = await page.getByTestId('ps-combat').innerText() // 传奇动作圆点早就在战斗卡里（旧断言还读等级卡）
   check('怪物页头：挑战等级 + 传奇动作圆点，没有灵感', /挑战等级/.test(lvl) && /传奇动作/.test(combat) && (await page.getByTestId('ps-insp').count()) === 0, lvl.replace(/\s+/g, ' '))
   check('怪物特征框：体型、类型、速度、阵营都是中文', han(msub) && !/[A-Za-z]{4,}/.test(msub), msub)
-  await page.getByRole('button', { name: '放在哪个分类' }).click(); await page.getByRole('menuitem', { name: 'NPC' }).click(); await settle(page, 1500)
-  check('分类 ▾ 移到 NPC', /NPC/.test(await page.getByRole('button', { name: '放在哪个分类' }).innerText()))
+  await page.getByRole('button', { name: '更多操作 的更多操作' }).click(); await page.getByRole('menuitem', { name: '移到NPC' }).click(); await settle(page, 1500)
+  check('⋯ 更多 ▸ 移到 NPC：顶栏人物切换按钮显示 NPC', /NPC/.test(await page.getByTestId('ps-switch').innerText()))
   await page.getByTestId('ps-back').click(); await page.getByTestId('people-view').waitFor(); await settle(page, 600)
   check('‹ 人物 回到列表', (await page.getByTestId('person-page').count()) === 0)
 
