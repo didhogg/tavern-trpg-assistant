@@ -6,6 +6,7 @@ import { flagsKey, sameGrantTarget, type OffRow } from './off'
 import { tableNames } from './registry-keys'
 import { sheetLevels, type LevelRow } from './sheet-levels'
 import { itemText } from './sheet-texts'
+import { keyChain } from './system-text'
 
 export type GrantGroup = 'abilities' | 'proficiencies' | 'equipment' | 'features' | 'spells' | 'other'
 export interface OriginGrant {
@@ -14,6 +15,7 @@ export interface OriginGrant {
   type: string
   level: number
   label: FrameText
+  title?: FrameText
   summary?: FrameText
   author?: KernelRefFlags
   linkToOrigin?: boolean
@@ -30,9 +32,12 @@ const ITEM_GROUP: Partial<Record<string, GrantGroup>> = {
 const KEY_GROUP: Partial<Record<string, GrantGroup>> = { skills: 'proficiencies', languages: 'proficiencies' }
 const GRANT_TYPES = new Set(['ItemGrant', 'ItemChoice'])
 const origin = (type: string): boolean => type === 'race' || type === 'background'
+const sizeTitle = keyChain(['DND5E.ADVANCEMENT.Size.Title'], '体型')!
+const hpTitle = keyChain(['DND5E.HitPoints'], '生命值')!
+const creatureTitle = keyChain(['DND5E.CreatureType'], '生物类型')!
 const traitFields = [
-  { data: 'movement', values: 'speeds', names: 'movementTypes', units: 'movementUnits' },
-  { data: 'senses', values: 'ranges', names: 'senses', units: 'movementUnits' },
+  { data: 'movement', values: 'speeds', names: 'movementTypes', units: 'movementUnits', title: keyChain(['DND5E.Speed'], '速度')! },
+  { data: 'senses', values: 'ranges', names: 'senses', units: 'movementUnits', title: keyChain(['DND5E.Senses'], '感官')! },
 ] as const
 
 export function groupForItem(item: any): GrantGroup | null {
@@ -94,7 +99,9 @@ function rowsOf(a: any, levels: LevelRow[], entries: unknown[]): OriginGrants {
   const out: OriginGrants = {}
   const append = (itemId: string, row: OriginGrant): void => {
     const rows = out[itemId] ??= []
-    if (!rows.some((r) => r.id === row.id)) rows.push(row)
+    if (rows.some((r) => r.id === row.id)) return
+    if (row.group === 'other') row.title ??= plugin('成长项目')
+    rows.push(row)
   }
   for (const row of levels) {
     if (!row.gained || !origin(row.itemType)) continue
@@ -110,6 +117,7 @@ function rowsOf(a: any, levels: LevelRow[], entries: unknown[]): OriginGrants {
         const named = itemText(item, entries)
         append(itemId, {
           id: `item:${grantedId}`, group, type, level, label: named.name,
+          ...(group === 'other' ? { title: row.title ?? plugin('授予条目') } : {}),
           ...(named.author ? { author: named.author } : {}),
           ...(group === 'features' ? { summary: featureSummary(item, named.name, entries) } : {}),
           ...(group === 'features' && !named.author && named.name.$t === 'entry' && named.name.at ? { linkToOrigin: true } : {}),
@@ -124,21 +132,23 @@ function rowsOf(a: any, levels: LevelRow[], entries: unknown[]): OriginGrants {
       const label = key.label ?? asData(key.key)
       append(itemId, {
         id: `${id}:${key.key}`, group, type, level,
+        ...(group === 'other' && row.title ? { title: row.title } : {}),
         label: key.value === undefined ? label : plugin('{0} {1}', label, asData(`${key.value > 0 ? '+' : ''}${key.value}`)),
         ...(key.author ? { author: key.author } : {}), target: target(key.key),
       })
     }
-    if (row.hp) append(itemId, { id, group: 'other', type, level, label: row.summary ?? plugin('生命值 +{0}', asData(String(row.hp.value))) })
+    if (row.hp) append(itemId, { id, group: 'other', type, level, title: row.title ?? hpTitle, label: asData(`${row.hp.value > 0 ? '+' : ''}${row.hp.value}`) })
     else if (row.scale.length) {
       for (const [index, scale] of row.scale.entries()) {
         append(itemId, {
           id: `${id}:${index}`, group: 'other', type, level,
-          label: plugin('{0} {1}', scale.label ?? row.title ?? asData(type), asData(String(scale.to))),
+          title: scale.label ?? row.title ?? undefined, label: asData(String(scale.to)),
         })
       }
     } else if (!row.keys.length && row.complete !== 'unconfigured' && row.summary) {
       append(itemId, {
         id, group: 'other', type, level, label: row.summary,
+        title: type === 'Size' ? sizeTitle : row.title ?? undefined,
         ...(type === 'Size' ? { target: target() } : {}),
       })
     }
@@ -151,6 +161,7 @@ function rowsOf(a: any, levels: LevelRow[], entries: unknown[]): OriginGrants {
     if (creatureType) {
       append(item.id, {
         id: 'creatureType', group: 'other', type: 'CreatureType', level: 0,
+        title: creatureTitle,
         label: tableNames('creatureTypes', config.creatureTypes)[creatureType] ?? asData(creatureType),
       })
     }
@@ -165,9 +176,12 @@ function rowsOf(a: any, levels: LevelRow[], entries: unknown[]): OriginGrants {
         // 种族速度也能存为作者的公式字符串（例如 "30"），按记录显示。
         if ((typeof value !== 'number' && typeof value !== 'string') || !String(value).trim() || Number(value) <= 0) continue
         const part = `system.${field.data}.${field.values}.${key}`
+        // 登记表把步行默认写成「速度」。概览已有「速度」标题，内容用同语言包的「步行」。
+        const name = field.data === 'movement' && key === 'walk' ? keyChain(['DND5E.MOVEMENT.Type.Walk'], '步行')! : names[key] ?? asData(key)
         append(item.id, {
           id: part, group: 'other', type: field.data, level: 0,
-          label: plugin('{0} {1} {2}', names[key] ?? asData(key), asData(String(value)), unit),
+          title: field.title,
+          label: plugin('{0} {1} {2}', name, asData(String(value)), unit),
           ...(ref && item.system.schema?.getField?.(part.slice(7)) ? { target: { ref, part } } : {}),
         })
       }

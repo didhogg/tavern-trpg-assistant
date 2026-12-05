@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { originGrants } from '../../../src/rules/kernel/frame/origin-grants'
 import { sameGrantTarget } from '../../../src/rules/kernel/frame/off'
 import { asData } from '../../../src/rules/kernel/shown'
@@ -30,10 +30,12 @@ describe('origin grants', () => {
     const { source: result } = await originGrants({ items }, [
       row('ItemGrant', { items: list.map(it => ({ id: it.id, part: `uuid-${it.id}` })) }),
       row('ItemGrant', { advancement: 'duplicate', items: [{ id: 'selected', part: 'uuid-selected' }] }),
-      row('Trait', { keys }),
+      row('Trait', { title: asData('抗性'), keys }),
       row('AbilityScoreImprovement', { keys: [{ key: 'ability', label: asData('Ability'), value: 1 }] }),
       row('Size', { summary: asData('Size') }),
       row('HitPoints', { hp: { mode: 'average', value: 3 } }),
+      row('ScaleValue', { scale: [{ label: asData('使用次数'), from: 1, to: 2 }] }),
+      row('ModifyItem', { title: asData('改动物品'), summary: asData('物品改动内容') }),
       row('Trait', { gained: false, advancement: 'future', keys }),
     ], [])
     const ids = (group: string) => result.filter(r => r.group === group).map(r => r.id)
@@ -42,7 +44,9 @@ describe('origin grants', () => {
     expect(ids('spells')).toEqual(['item:spell'])
     expect(ids('proficiencies')).toEqual(['Trait:0:skills:abc', 'Trait:0:languages:known:abc'])
     expect(ids('abilities')).toEqual(['AbilityScoreImprovement:0:ability'])
-    expect(ids('other')).toEqual(['item:unclassified', 'Trait:0:dr:abc', 'Size:0', 'HitPoints:0'])
+    const other = result.filter(r => r.group === 'other')
+    expect(other.map(r => r.id)).toEqual(['item:unclassified', 'Trait:0:dr:abc', 'Size:0', 'HitPoints:0', 'ScaleValue:0:0', 'ModifyItem:0'])
+    expect(other.map(r => r.title)).toMatchObject(['授予条目', '抗性', '体型', '生命值', '使用次数', '改动物品'].map(text => ({ text })))
     expect(result.find(r => r.type === 'HitPoints')?.target).toBeUndefined()
     expect(result.find(r => r.id === 'item:selected')?.target?.part).toBe('uuid-selected')
   })
@@ -50,5 +54,16 @@ describe('origin grants', () => {
   it('recognises size records written without a level and keeps unrelated targets separate', () => {
     expect(sameGrantTarget({ ref: source, advancement: 'size' }, { ref: source, advancement: 'size', level: 0 })).toBe(true)
     expect(sameGrantTarget({ ref: source, advancement: 'size' }, { ref: source, advancement: 'size', part: 'choice' })).toBe(false)
+  })
+
+  it('titles each speed and sense read from the registered fields', async () => {
+    vi.stubGlobal('CONFIG', { DND5E: { movementTypes: { walk: 'movement' }, senses: { darkvision: 'sense' } } })
+    try {
+      const items = [{ type: 'race', id: 'race', system: { movement: { units: 'ft', speeds: { walk: '30' } }, senses: { units: 'ft', ranges: { darkvision: 60 } } } }]
+      const { race } = await originGrants({ items, system: {} }, [], [])
+      expect(race.map(r => r.title)).toMatchObject([{ text: '速度' }, { text: '感官' }])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

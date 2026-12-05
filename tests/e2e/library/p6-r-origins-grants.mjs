@@ -79,6 +79,13 @@ try {
   assert.match(await group('abilities').innerText(), /力量 \+1[\s\S]*敏捷 \+1/)
   assert.match(await group('proficiencies').innerText(), /驯兽[\s\S]*通用语[\s\S]*精灵语/)
   assert.match(await group('other').innerText(), /中型[\s\S]*30/)
+  assert.equal(await group('other').getByTestId('origin-grant-title').count(), await group('other').locator('li').count())
+  for (const [type, title] of [['Size', '体型'], ['CreatureType', '生物类型'], ['movement', '速度']]) {
+    assert.equal(await group('other').locator(`[data-grant-type="${type}"]`).getByTestId('origin-grant-title').innerText(), title)
+  }
+  assert.match(await group('other').locator('[data-grant-type="movement"]').innerText(), /速度\s*步行 30 尺/)
+  await group('other').locator('[data-grant-type="movement"]').scrollIntoViewIfNeeded()
+  await screenshot('04-其他项目标题')
   assert.deepEqual(await group('features').locator('li').evaluateAll(rows => rows.map(row => row.querySelector('.grant-copy').firstElementChild.textContent.trim())), [featName])
   const featSummary = await raceFeat.getByTestId('origin-grant-summary').innerText()
   assert.match(featSummary, /[\u3400-\u9fff]{2}/)
@@ -120,6 +127,7 @@ try {
   const speed = group('other').locator('li').filter({ hasText: /30/ })
   await speed.getByTestId('origin-grant-take').click()
   await speed.getByTestId('origin-grant-restore').waitFor()
+  assert.equal(await speed.getByTestId('origin-grant-title').innerText(), '速度')
   assert.ok((await person()).off.some((row) => row.part === 'system.movement.speeds.walk'))
   await speed.getByTestId('origin-grant-restore').click()
   await speed.getByTestId('origin-grant-take').waitFor()

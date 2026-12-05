@@ -62,6 +62,7 @@ async function toggle(row: ShownGrant): Promise<void> {
         <li v-for="row in group.rows" :key="row.id" class="grant-row" :class="{ 'grant-row--off': row.takenDown }"
             :data-grant-id="row.id" :data-grant-type="row.type" :title="from(row)">
           <div class="grant-copy">
+            <template v-if="row.title"><strong data-testid="origin-grant-title">{{ row.title }}</strong>{{ ' ' }}</template>
             <Term v-if="entryOf(row)" :label="`查看${row.label}的资料`" @open="open(row)">{{ row.label }}</Term>
             <span v-else>{{ row.label }}</span>
             <p v-if="row.summary" class="grant-summary" data-testid="origin-grant-summary">{{ row.summary }}</p>
