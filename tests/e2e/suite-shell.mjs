@@ -17,12 +17,12 @@ async function layoutTests(page, label, { width, height }) {
   if (narrow) {
     check(`[${label}] 窄屏窗口铺满视口`, Math.round(box.width) === width && Math.round(box.height) === height, JSON.stringify(box))
     check(`[${label}] 窄屏底部标签栏 56px，标题栏 48px`, Math.round((await page.locator('.trpg-tabs').boundingBox()).height) === 56 && Math.round((await page.locator('.trpg-head').boundingBox()).height) === 48)
-    check(`[${label}] 窄屏三个标签：首页、库、设置`, (await page.locator('.trpg-tab').count()) === 3)
+    check(`[${label}] 窄屏四个标签：首页、骰盘、库、设置`, (await page.locator('.trpg-tab').count()) === 4)
     const tabs = await page.locator('.trpg-tab').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))
     check(`[${label}] 标签按钮触控高度 ≥44px`, tabs.every((h) => h >= 44), JSON.stringify(tabs))
   } else {
     check(`[${label}] 宽屏默认窗口 960×640`, Math.round(box.width) === 960 && Math.round(box.height) === 640, JSON.stringify(box))
-    check(`[${label}] 宽屏侧栏 200px，三个入口：首页、库、设置`, Math.round((await page.locator('.trpg-side').boundingBox()).width) === 200 && (await page.locator('.trpg-nav').count()) === 3)
+    check(`[${label}] 宽屏侧栏 200px，四个入口：首页、骰盘、库、设置`, Math.round((await page.locator('.trpg-side').boundingBox()).width) === 200 && (await page.locator('.trpg-nav').count()) === 4)
     const navs = await page.locator('.trpg-nav').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))
     check(`[${label}] 侧栏按钮触控高度 ≥44px`, navs.every((h) => h >= 44), JSON.stringify(navs))
     // 缩放到中宽
@@ -122,8 +122,14 @@ async function modalTests(page, label, { width }) {
     stayed = stayed && (await activeInsideModal(page))
   }
   check(`[${label}] Tab 键循环不会跑出弹窗`, stayed)
-  const shellInert = await page.locator('.trpg-shell').evaluate((el) => el.hasAttribute('inert'))
-  check(`[${label}] 弹窗打开时背景不可操作（inert）`, shellInert)
+  const contentInert = await page.locator('.trpg-content').evaluate(el => el.inert)
+  check(`[${label}] 弹窗冻结内容区并保留骰盘入口`, contentInert && await page.getByTestId('nav-dice').isEnabled())
+  await page.getByTestId('nav-dice').click()
+  const tray = page.locator('.trpg-dice')
+  await tray.getByRole('textbox', { name: '骰式' }).fill('1d6')
+  await page.keyboard.press('Escape')
+  await tray.waitFor({ state: 'hidden' })
+  check(`[${label}] 收起骰盘后原编辑弹窗仍打开`, await page.getByTestId('lab-page-1').isVisible())
 
   // Esc 逐页返回，再关闭，焦点回到术语
   await page.getByRole('button', { name: '同一个弹窗里' }).click()
@@ -142,7 +148,9 @@ async function modalTests(page, label, { width }) {
     const scrim = await page.locator('.trpg-modal').boundingBox()
     await page.mouse.click(scrim.x + 6, scrim.y + 6)
     await settle(page)
-    check(`[${label}] 点遮罩关闭弹窗，背后页面不受影响`, (await modalCount(page)) === 0 && (await page.getByTestId('diagnostics').isVisible()))
+    check(`[${label}] 点遮罩保留当前弹窗`, (await modalCount(page)) === 1 && (await page.getByTestId('lab-page-1').isVisible()))
+    await page.locator('.trpg-modal__close').click()
+    await page.locator('.trpg-modal').waitFor({ state: 'hidden' })
   }
 
   // 页面上直接触发的确认：小确认窗；取消后提示条
@@ -241,7 +249,7 @@ async function toastTests(page, label) {
   check(`[${label}] 点「撤销」执行撤销动作`, await page.getByText('已撤销').isVisible())
 }
 
-/** 设计系统在位（Gate 4 选定的配色 A）、库标签的提示条、提示条在宿主层（窗口之外的顶部）。 */
+/** 设计系统在位（Gate 4 选定的配色 A）、库标签和骰盘导航。 */
 async function designTests(page, label, { width, scheme }) {
   const narrow = width <= 480
   const css = (sel, prop) => page.locator(sel).first().evaluate((el, p) => getComputedStyle(el)[p], prop)
@@ -249,16 +257,10 @@ async function designTests(page, label, { width, scheme }) {
   check(`[${label}] 内容区底色是设计系统的米色（${dark ? '深色暖灰' : '浅羊皮纸色'}）`, (await css('.trpg-main', 'backgroundColor')) === (dark ? 'rgb(48, 42, 36)' : 'rgb(255, 249, 240)'), await css('.trpg-main', 'backgroundColor'))
   if (!narrow) check(`[${label}] 侧栏是暖深灰（浅色为炭灰）`, (await css('.trpg-side', 'backgroundColor')) === (dark ? 'rgb(38, 34, 30)' : 'rgb(48, 52, 46)'), await css('.trpg-side', 'backgroundColor'))
   else check(`[${label}] 底部标签栏是暖深灰（浅色为炭灰）`, (await css('.trpg-tabs', 'backgroundColor')) === (dark ? 'rgb(38, 34, 30)' : 'rgb(48, 52, 46)'), await css('.trpg-tabs', 'backgroundColor'))
-  check(`[${label}] 骰盘按钮是主色（浅色陶土红、深色番茄红）`, (await css('.trpg-dice-btn', 'backgroundColor')) === (dark ? 'rgb(209, 52, 21)' : 'rgb(138, 53, 41)'), await css('.trpg-dice-btn', 'backgroundColor'))
+  const dice = page.getByTestId('nav-dice')
+  check(`[${label}] 骰盘是主导航开关`, (await dice.getAttribute('aria-pressed')) === 'false' && (await dice.getAttribute('aria-current')) === null && !await page.locator('.trpg-dice-btn').count())
   const lib = page.getByTestId('nav-library')
-  await lib.click()
-  const toast = page.getByText('资料库页面将在后续版本开放')
-  await toast.waitFor()
-  const box = await page.locator('.trpg-toast').first().boundingBox()
-  check(`[${label}] 点库标签：宿主层提示条「资料库页面将在后续版本开放」，在窗口外的顶部（y≈48）`, !!box && Math.abs(box.y - 48) <= 8, JSON.stringify(box))
-  await page.locator('.trpg-toast').first().click()
-  await settle(page, 400)
-  check(`[${label}] 点击提示条即消失`, (await page.locator('.trpg-toast').count()) === 0)
+  check(`[${label}] 库仍是独立的主导航入口`, await lib.isVisible() && !(await lib.getAttribute('aria-pressed')))
   check(`[${label}] 没有下载时库标签没有小环`, (await page.getByTestId('lib-ring').count()) === 0)
 }
 

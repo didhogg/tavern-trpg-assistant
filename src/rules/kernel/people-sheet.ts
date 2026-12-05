@@ -49,12 +49,12 @@ export async function readSheet(ctx: {
   if (out.status !== 'complete') return out
   if (request && request.kind !== 'page') return { ...out, result: (await shownBy.show(out.result)).value }
   // 物品 / 效果名和官方显示数据（view）一起过唯一显示出口
-  const shown = await shownBy.show({ shown: out.result.shown, view: out.result.view, traits: out.result.traits, levels: out.result.levels, origins: out.result.origins, breakdown: out.result.breakdown })
+  const shown = await shownBy.show({ shown: out.result.shown, view: out.result.view, traits: out.result.traits, levels: out.result.levels, origins: out.result.origins, breakdown: out.result.breakdown, shellRows: out.result.shellRows })
   w.lap('show')
   console.debug('[trpg-assistant] 人物读数用时', JSON.stringify(w.done({ refs: refs.length })), '小窗', JSON.stringify(out.result.ms ?? {}))
   // off = 这个人现在取下了哪几项（存档里的安排；特征 / 职业与出身单元按它显示「已取下」、装回 = 去掉那一行）
   const changed: ChangedField[] = [] // P6-R：人物存完整数据，没有「自动基准」可比，金线不再有（留空给旧调用方）
-  return { ...out, result: { ...out.result, shown: shown.value.shown, view: shown.value.view, traits: shown.value.traits, levels: shown.value.levels, origins: shown.value.origins, breakdown: shown.value.breakdown, off, changed, changedItems: {} as Record<string, ChangedField[]>, baseKnown: true, ...(shown.missed.length ? { untranslated: shown.missed } : {}) } }
+  return { ...out, result: { ...out.result, shown: shown.value.shown, view: shown.value.view, traits: shown.value.traits, levels: shown.value.levels, origins: shown.value.origins, breakdown: shown.value.breakdown, shellRows: shown.value.shellRows, off, changed, changedItems: {} as Record<string, ChangedField[]>, baseKnown: true, ...(shown.missed.length ? { untranslated: shown.missed } : {}) } }
 }
 
 /** 属性值面板：六属性账本一次读；off 从存档带进小窗，已取下的 advancement 才能显示成可恢复行。 */

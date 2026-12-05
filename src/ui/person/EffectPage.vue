@@ -78,7 +78,7 @@ async function save(): Promise<void> {
       <section class="pf-card">
         <div class="pf-fields" style="padding: var(--sp-3)">
           <div class="pf-row"><label class="pf-label" for="ae-name">名字</label><div class="pf-control"><input id="ae-name" v-model="form.name" class="trpg-input" placeholder="如：祝福术" data-testid="ae-name"></div></div>
-          <div class="pf-row"><label class="pf-label" for="ae-rounds">持续<small class="pf-hint">不填 = 一直有效</small></label><div class="pf-control pf-dur"><input id="ae-rounds" v-model="form.rounds" class="trpg-input pf-num" type="number" min="1" data-testid="ae-dur"><SelectField v-if="units.length" v-model="form.units" label="持续单位" :options="units" /></div></div>
+          <div class="pf-row"><label class="pf-label" for="ae-rounds">持续备注<small class="pf-hint">仅供查阅，可手动停用或移除</small></label><div class="pf-control pf-dur"><input id="ae-rounds" v-model="form.rounds" class="trpg-input pf-num" type="number" min="1" data-testid="ae-dur"><SelectField v-if="units.length" v-model="form.units" label="持续单位" :options="units" /></div></div>
           <div class="pf-row"><span class="pf-label">停用</span><div class="pf-control"><Switch v-model="form.disabled" label="停用这条效果" /></div></div>
         </div>
       </section>

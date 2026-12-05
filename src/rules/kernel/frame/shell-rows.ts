@@ -1,0 +1,88 @@
+// 只读人物现行效果和引擎已算好的法术位，名字交公共显示出口。
+/* eslint-disable @typescript-eslint/no-explicit-any -- Foundry 文档对象无类型声明 */
+import { asData, fromEntry, joined, plugin, type FrameText } from '../shown'
+import { nameText } from './registry-keys'
+import { itemText } from './sheet-texts'
+import { keyText } from './system-text'
+
+const g = globalThis as any
+type EffectKind = 'status' | 'effect' | 'concentration'
+export interface ShellEffect {
+  id: string
+  itemId: string | null
+  kind: EffectKind
+  name: FrameText
+  source: FrameText | null
+  duration: FrameText | null
+  statusId: string | null
+  removable: boolean
+}
+export interface SpellSlot {
+  key: string
+  label: FrameText
+  level: number | null
+  pact: boolean
+  max: number
+  value: number
+}
+
+export function effectName(effect: any): FrameText {
+  return nameText(String(effect.name ?? ''), null) ?? fromEntry(effect.name)
+}
+
+/** 持续是原始记录，界面不用引擎计算出的剩余时长。 */
+export function effectDurationNote(effect: any): FrameText | null {
+  const { value, units } = effect._source?.duration ?? {}
+  if (!Number.isFinite(value) || value <= 0 || !units) return null
+  return joined([asData(String(value)), keyText(`EFFECT.DURATION.UNITS.${units}`) ?? asData(units)], ' ')
+}
+
+export function manualCondition(id: string): boolean {
+  const entry = g.CONFIG.DND5E.conditionTypes?.[id]
+  return !!entry && !entry.pseudo && !g.dnd5e.dataModels.activeEffect.ConditionData?.hasLevels(id)
+    && id !== 'exhaustion'
+}
+
+export function activeEffects(effects: any[]): Array<{ effect: any; kind: EffectKind }> {
+  return effects.flatMap<{ effect: any; kind: EffectKind }>((effect) => {
+    if (!effect.active || effect.isConcealed) return []
+    if (effect.statuses?.has(g.CONFIG.specialStatusEffects.CONCENTRATING)) return [{ effect, kind: 'concentration' as const }]
+    if (effect.statuses?.size) return [{ effect, kind: 'status' as const }]
+    return effect.isTemporary ? [{ effect, kind: 'effect' as const }] : []
+  })
+}
+
+export function shellEffects(actor: any, effects: any[], entries: unknown[]): ShellEffect[] {
+  return activeEffects(effects).flatMap(({ effect, kind }) => {
+    const statuses = [...(effect.statuses ?? [])]
+    if (kind === 'status' && statuses.length === 1 && statuses[0] === 'exhaustion') return []
+    const item = effect.parent?.documentName === 'Item' ? effect.parent : null
+    const own = effect.parent === actor || item?.parent === actor
+    const id = statuses.length === 1 ? statuses[0] : undefined
+    const registeredId = id && g.CONFIG.statusEffects[id]?._id
+    const statusId = kind === 'status' && own && !item && id && manualCondition(id)
+      && (effect.id === registeredId || effect.id === g.dnd5e.utils.staticID(`dnd5e${id}`)) ? id as string : null
+    const concItem = kind === 'concentration' ? effect.getFlag('dnd5e', 'item') : null
+    const spell = concItem?.id ? actor.items.get(concItem.id) ?? concItem.data : null
+    return [{
+      id: effect.id, itemId: item?.id ?? null, kind, statusId,
+      name: spell?.name ? itemText(spell, entries).name : kind === 'concentration' && !concItem ? plugin('专注') : effectName(effect),
+      source: item ? itemText(item, entries).name : null,
+      duration: effectDurationNote(effect),
+      removable: kind === 'status' ? !!statusId : own,
+    }]
+  })
+}
+
+export function spellSlots(actor: any): SpellSlot[] {
+  return Object.entries<any>(actor.system.spells ?? {}).flatMap(([key, slot]) => {
+    const max = Number(slot?.override ?? slot?.max ?? 0)
+    const value = Number(slot?.value ?? 0)
+    if (!slot?.type || !slot.label || (max <= 0 && value <= 0)) return []
+    const level = Number(slot.level)
+    return [{
+      key, label: nameText(slot.label, null) ?? asData(slot.label),
+      level: level > 0 ? level : null, pact: slot.type === 'pact', max, value,
+    }]
+  }).sort((a, b) => Number(a.pact) - Number(b.pact) || (a.level ?? 0) - (b.level ?? 0))
+}

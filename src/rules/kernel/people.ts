@@ -34,7 +34,7 @@ export const PLAY_STATE: RegExp[] = [
 export interface ChangedField { path: string; kind: 'state' | 'setting' }
 
 /** 小窗交回的编号名字（未过出口）；Glossary = 过了唯一显示出口的成品：tables[登记表名][编号] = 名字，statuses = 能开关的状态。 */
-interface FrameGlossary { tables: Record<string, Record<string, FrameText>>; statuses: Array<{ id: string; name: FrameText; img: string | null }> }
+interface FrameGlossary { tables: Record<string, Record<string, FrameText>>; statuses: Array<{ id: string; name: FrameText; img: string | null; manualCondition: boolean }> }
 export type Glossary = Displayed<FrameGlossary> & { untranslated?: string[] }
 
 /** 装人结果：legacy = 旧格式人物（只有整份内容，不能按引用重建）。 */

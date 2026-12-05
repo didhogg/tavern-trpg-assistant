@@ -21,9 +21,6 @@
 
 /* 组头右侧的小东西（法术位圆点等） */
 .ps-pips { display: inline-flex; align-items: center; gap: 4px; }
-.ps-pipbtn { width: 14px; height: 14px; padding: 0; border-radius: 50%; border: var(--border) solid var(--primary); background: none; cursor: pointer; }
-.ps-pipbtn[data-on] { background: var(--primary); }
-.ps-pipbtn:disabled { cursor: default; }
 .ps-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); }
 .ps-toolbar .ps-actions-search { flex: 1 1 200px; max-width: 360px; }
 .ps-toolbar .tp-gap { flex: 1; }

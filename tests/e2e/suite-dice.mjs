@@ -14,7 +14,7 @@ export async function diceSuite(page, label, { width, height }) {
   const narrow = width <= 480
   await gotoPage(page, '首页')
   const tray = page.locator('.trpg-dice')
-  const toggle = page.locator('.trpg-dice-btn') // 骰盘里的主按钮也叫「掷骰」，这里只取悬浮球
+  const toggle = page.getByTestId('nav-dice')
   const winBefore = await page.locator('.trpg-window').boundingBox()
   await toggle.click()
   await tray.waitFor()

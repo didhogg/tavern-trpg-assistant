@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // P6 单元 1 人物详情外壳（线框 p6-6，驾驶员 2026-11-23 批准）：应用条 · 页头 · 分页条 · 左侧栏（技能）；分页内容从 A 批起逐页接上。
 // 从人物列表点一行进来（整页，列表和详情不并排）；‹ 人物 回到列表。
-import { computed, markRaw, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
 import { useUiStore } from '../../stores/ui'
@@ -47,20 +47,49 @@ const TABS = [
 const tab = ref<(typeof TABS)[number]['id']>('action')
 const tabsEl = ref<HTMLElement | null>(null)
 const bodyEl = ref<HTMLElement | null>(null)
-/** 点分页：换页后把页头滚上去，分页条吸顶、下面整屏是这一页（小窗里页头占满一屏时也看得到内容）。 */
+const barEl = ref<HTMLElement | null>(null)
+const scroller = ref<HTMLElement | null>(null)
+const compact = ref(false)
+const barHeight = ref(0)
+const viewHeight = ref(0)
+let observer: ResizeObserver | undefined
+
+onMounted(() => {
+  scroller.value = barEl.value?.closest<HTMLElement>('.trpg-content') ?? null
+  const update = (): void => {
+    barHeight.value = barEl.value?.offsetHeight ?? 0
+    const height = scroller.value?.clientHeight ?? 0
+    viewHeight.value = height
+    compact.value = !!scroller.value && (scroller.value.clientWidth <= 800 || height <= 660)
+  }
+  observer = new ResizeObserver(update)
+  if (barEl.value) observer.observe(barEl.value)
+  if (scroller.value) observer.observe(scroller.value)
+  update()
+})
+onBeforeUnmount(() => observer?.disconnect())
+
+function jumpToTabs(focus = false): void {
+  const body = bodyEl.value
+  const tabs = tabsEl.value
+  const sc = scroller.value
+  if (!body || !tabs || !sc) return
+  const target = tabs.querySelector<HTMLElement>('[aria-selected="true"]')
+  if (focus && target) {
+    const edge = tabs.getBoundingClientRect()
+    const rect = target.getBoundingClientRect()
+    tabs.scrollLeft += rect.left < edge.left ? rect.left - edge.left : Math.max(0, rect.right - edge.right)
+    target.focus({ preventScroll: true })
+  }
+  const top = sc.scrollTop + body.getBoundingClientRect().top - sc.getBoundingClientRect().top - barHeight.value - tabs.offsetHeight
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (Math.abs(top - sc.scrollTop) > 2) sc.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' })
+}
+
 function pick(id: (typeof TABS)[number]['id']): void {
   tab.value = id
   void person.selectParts([...(TABS.find(t => t.id === id)?.parts ?? [])])
-  void nextTick(() => {
-    const body = bodyEl.value; const tabs = tabsEl.value
-    let sc = body?.parentElement ?? null
-    while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement
-    if (!body || !tabs || !sc) return
-    const stuck = (parseFloat(getComputedStyle(tabs).top) || 0) + tabs.offsetHeight // 分页条吸住后的下沿
-    const top = sc.scrollTop + body.getBoundingClientRect().top - sc.getBoundingClientRect().top - stuck
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (Math.abs(top - sc.scrollTop) > 2) sc.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' })
-  })
+  void nextTick(() => jumpToTabs())
 }
 const sideOpen = ref(ui.layout !== 'narrow')
 watch(() => ui.layout, (l) => { if (l === 'narrow') sideOpen.value = false })
@@ -88,12 +117,15 @@ const missing = computed(() => person.row?.missing ?? [])
 </script>
 
 <template>
-  <div class="ps" data-testid="person-page">
-    <div class="ps-bar" data-testid="ps-bar">
+  <div class="ps" data-testid="person-page" :style="{ '--ps-bar-h': `${barHeight}px`, '--ps-view-h': `${viewHeight}px` }">
+    <div ref="barEl" class="ps-bar" data-testid="ps-bar">
       <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-back" @click="person.close()"><Icon name="caret-left" :size="14" />人物</button>
       <b class="ps-bar-name">{{ name }}</b>
       <PersonSwitcher />
       <span class="ps-bar-tools">
+        <button
+          class="trpg-icon-btn ps-bar-undo" type="button" aria-label="跳到人物分页" title="跳到人物分页" :disabled="!person.sheet"
+          data-testid="ps-jump-tabs" @click="jumpToTabs(true)"><Icon name="caret-down" :size="18" /></button>
         <button class="trpg-icon-btn ps-bar-undo" type="button" aria-label="撤销" title="撤销" :disabled="person.readOnly" data-testid="ps-undo" @click="person.undo()"><Icon name="arrow-counter-clockwise" :size="18" /></button>
         <button class="trpg-icon-btn ps-bar-undo" type="button" aria-label="重做" title="重做" :disabled="person.readOnly || !person.canRedo" data-testid="ps-redo" @click="person.redo()"><Icon name="arrow-clockwise" :size="18" /></button>
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-history" @click="openHistory">改动记录</button>
@@ -109,7 +141,7 @@ const missing = computed(() => person.row?.missing ?? [])
 
     <div v-if="!person.sheet" class="ps-skeleton" aria-busy="true" data-testid="ps-loading">{{ person.error ? '' : '正在读取人物…' }}</div>
     <template v-else>
-      <PersonHeader />
+      <PersonHeader :key="person.id ?? undefined" :compact="compact" />
       <div ref="tabsEl" class="ps-tabs" role="tablist" aria-label="人物分页">
         <button class="ps-side-toggle" type="button" :aria-pressed="sideOpen" :aria-label="sideOpen ? '收起侧栏' : '打开侧栏'" @click="sideOpen = !sideOpen"><Icon :name="sideOpen ? 'caret-left' : 'caret-right'" :size="14" /></button>
         <button v-for="t in TABS" :key="t.id" type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}</button>

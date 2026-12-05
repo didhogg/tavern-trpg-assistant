@@ -4,7 +4,7 @@
 //       | 等级卡 ✎
 //   下：生命卡 ✎ | 战斗卡（AC 先攻 专注）✎ | 属性卡 ✎（按页面宽度：三块并排 / 属性单独一排 / 竖排）。
 // 每张卡右上角 ✎ 固定，打开这一块的调整值抽屉（通用编辑窗口，字段按官方定义生成）；数都取读数，界面不算数。
-import { computed, markRaw } from 'vue'
+import { computed, markRaw, ref } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
 import { useRosterStore } from '../../stores/roster'
@@ -23,10 +23,14 @@ import type { SheetTraits } from '../../rules/kernel/frame/sheet-traits'
 import type { Displayed } from '../../rules/kernel/shown'
 import type { ShownStatBreakdown } from '../../rules/kernel/person-views'
 import TraitRows from './TraitRows.vue'
+import PersonShellRows from './PersonShellRows.vue'
 import { classBuilds } from './view-tabs'
 import { useRaceFamily } from './race-family'
 import { background, crText, deathShown, exhaustionPips, isNpc, legendary, levelStatus, named, signed, species } from './view'
 
+defineProps<{ compact: boolean }>()
+const showOrigins = ref(false)
+const showTraits = ref(false)
 const person = usePersonStore()
 const modal = useModalStore()
 const roster = useRosterStore()
@@ -42,6 +46,7 @@ const pinned = computed(() => !!person.row?.adjustments.pinned)
 const cls = computed(() => classBuilds(s.value))
 const sp = computed(() => species(s.value))
 const bg = computed(() => background(s.value))
+const emptyMonsterOrigins = computed(() => npc.value && !cls.value.length && !sp.value && !bg.value)
 /** 种族若选了亚种，基础种族单独一颗术语；读不到父条目时只显示选中的那一条。 */
 const raceFamily = useRaceFamily(computed(() => sp.value?.ref ?? null))
 const raceBase = computed(() => raceFamily.value?.base ?? null)
@@ -98,7 +103,7 @@ const editLevel = () => (npc.value
 </script>
 
 <template>
-  <section class="ps-head" data-testid="ps-head">
+  <section class="ps-head" :data-compact="compact || undefined" :data-empty-origins="emptyMonsterOrigins || undefined" data-testid="ps-head">
    <div class="ps-top">
     <div class="ps-portrait-col">
       <PortraitButton />
@@ -116,13 +121,19 @@ const editLevel = () => (npc.value
           <button class="ps-pen" type="button" aria-label="改名字" :disabled="ro" data-testid="ps-name-edit" @click.stop="openName()"><Icon name="pencil-simple" :size="14" /></button>
           <h2 class="ps-name" data-testid="ps-name">{{ s.name }}</h2>
           <small v-if="english" class="ps-english" data-testid="ps-english">{{ english }}</small>
+          <button v-if="emptyMonsterOrigins && !ro" class="ps-empty-origins" type="button" aria-label="改职业与出身"
+            data-testid="ps-origins-edit" @click.stop="openOrigins()">职业与出身</button>
           <button class="ps-pin" type="button" :aria-pressed="pinned" :aria-label="pinned ? '取消置顶' : '置顶'" :disabled="ro" @click.stop="togglePin"><Icon :name="pinned ? 'star-fill' : 'star'" :size="16" /></button>
         </div>
       </div>
-      <div class="ps-units">
-        <div class="ps-card ps-unit" data-testid="ps-unit-origins" @click="!ro && openOrigins()">
+      <div v-if="!emptyMonsterOrigins" class="ps-units">
+        <div class="ps-card ps-unit ps-origin-card" data-testid="ps-unit-origins" @click="!ro && (!compact || showOrigins) && openOrigins()">
           <button class="ps-pen" type="button" aria-label="改职业与出身" :disabled="ro" data-testid="ps-origins-edit" @click.stop="openOrigins()"><Icon name="pencil-simple" :size="14" /></button>
-          <small class="ps-card-label">职业与出身</small>
+          <small v-if="!compact" class="ps-card-label">职业与出身</small>
+          <button v-else type="button" class="ps-unit-disclose" :aria-expanded="showOrigins" data-testid="ps-reveal-origins" @click.stop="showOrigins = !showOrigins">
+            <Icon :name="showOrigins ? 'caret-down' : 'caret-right'" :size="13" />职业与出身
+          </button>
+          <div v-show="!compact || showOrigins">
           <template v-if="cls.length || sp || bg">
             <!-- 每行前面一个小标签说明身份：主职 / 兼职 / 种族 / 背景；子职业和种族变体缩进在父行下面（标签样式同职业与出身弹窗） -->
             <div v-if="!cls.length" class="ps-unit-row" data-testid="ps-unit-class-empty"><span class="ps-build-role ps-unit-tag">职业</span><span class="ps-unit-body ps-unit-empty ps-unit-placeholder"><span>职业未设置</span></span></div>
@@ -179,6 +190,7 @@ const editLevel = () => (npc.value
             </div>
           </template>
           <div v-else class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origins-empty"><span>职业未设置</span><span>种族未设置</span><span>背景未设置</span></div>
+          </div>
         </div>
       </div>
     </div>
@@ -219,10 +231,13 @@ const editLevel = () => (npc.value
         </div>
       </template>
     </div>
-    <div class="ps-card ps-unit" data-testid="ps-unit-traits" @click="!ro && openTraits()">
+    <div class="ps-card ps-unit ps-traits-card" data-testid="ps-unit-traits" @click="!ro && (!compact || showTraits) && openTraits()">
       <button class="ps-pen" type="button" aria-label="改特征" :disabled="ro" data-testid="ps-traits-edit" @click.stop="openTraits()"><Icon name="pencil-simple" :size="14" /></button>
-      <small class="ps-card-label">特征</small>
-      <TraitRows v-if="traits" :rows="traits.rows" variant="head" :refs="senseRefs" />
+      <small v-if="!compact" class="ps-card-label">特征</small>
+      <button v-else type="button" class="ps-unit-disclose" :aria-expanded="showTraits" data-testid="ps-reveal-traits" @click.stop="showTraits = !showTraits">
+        <Icon :name="showTraits ? 'caret-down' : 'caret-right'" :size="13" />特征
+      </button>
+      <TraitRows v-if="traits" v-show="!compact || showTraits" :rows="traits.rows" variant="head" :refs="senseRefs" />
     </div>
     </div>
 </div>
@@ -269,5 +284,6 @@ const editLevel = () => (npc.value
         </div>
       </div>
    </div>
+   <PersonShellRows />
   </section>
 </template>

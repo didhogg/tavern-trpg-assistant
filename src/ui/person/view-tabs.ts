@@ -6,19 +6,16 @@ import type { PersonSheet } from '../../stores/person'
 const parts = (s: PersonSheet): Record<string, any> => s.view?.parts ?? {}
 const list = <T>(v: unknown): T[] => Array.isArray(v) ? v as T[] : v && typeof v === 'object' ? Object.values(v) as T[] : []
 
-// ---- 法术 ----
-/** 法术位：某一环现在剩几个（读数）。 */
-export const slotValue = (s: PersonSheet, slot: string): number => Number(s.system.spells?.[slot]?.value ?? 0)
-
 // ---- 效果 ----
 export interface EffectRow { id: string; parentId: string | null; name: string; source: string; duration: string; disabled: boolean; toggleable: boolean }
-/** 效果分组（官方 effects 部分）；持续只在官方 showDuration 时显示（官方表同样按它决定显示不显示）。 */
+/** 效果沿用官方分组，持续备注只显示保存时填的值。 */
 export function effectGroups(s: PersonSheet): Array<{ key: string; label: string; info: string; rows: EffectRow[] }> {
+  const durationNotes = new Map(list<any>(s.shown?.effects).map(e => [`${e.itemId ?? ''}:${e.id}`, e.durationNote]))
   return Object.entries(parts(s).effects?.effects ?? {}).filter(([, c]: [string, any]) => !c.hidden).map(([key, c]: [string, any]) => ({
     key, label: String(c.label ?? ''), info: String(c.info ?? ''),
     rows: list<any>(c.effects).map((e) => ({
       id: String(e.id), parentId: e.parentId ?? null, name: String(e.name ?? ''), source: String(e.source?.name ?? e.source ?? ''),
-      duration: e.showDuration === false ? '' : String(e.duration?.label ?? e.duration?.remaining ?? ''), disabled: !!e.disabled, toggleable: e.toggleable !== false,
+      duration: String(durationNotes.get(`${e.parentId ?? ''}:${e.id}`) ?? ''), disabled: !!e.disabled, toggleable: e.toggleable !== false,
     })),
   }))
 }

@@ -102,7 +102,7 @@ watch(
       // 从下拉菜单里选了项再换页时，菜单关闭的瞬间会把焦点带走（焦点陷阱 + 元素被移除）：关完后若焦点不在弹窗里，再放回来
       setTimeout(() => {
         const active = deepActive()
-        if (rootEl.value && (!active || !active.closest('.trpg-modal'))) focusInto()
+        if (rootEl.value && (!active || !active.closest('.trpg-modal, .trpg-dice'))) focusInto()
       }, 200)
     }
   },

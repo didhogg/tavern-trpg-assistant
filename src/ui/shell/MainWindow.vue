@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useCampaignStore } from '../../stores/campaign'
 import { useModalStore } from '../../stores/modal'
 import { PAGE_TITLES, useUiStore, type PageId } from '../../stores/ui'
@@ -18,12 +18,13 @@ import { useDrag, type Point } from './useDrag'
 const ui = useUiStore()
 const modal = useModalStore()
 const campaign = useCampaignStore()
-type NavItem = { id: PageId | 'library'; label: string; icon: string; bottom?: boolean }
+type NavItem = { id: PageId | 'dice'; label: string; icon: string; bottom?: boolean }
 // 库标签：进度环 + 库页面（P5）
 // 人物页只在战役绑了结算内核时出现（决定 2026-10-29：没有战役就没有人物）
 const NAV = computed<NavItem[]>(() => [
   { id: 'home', label: '首页', icon: 'house' },
   ...(campaign.workspace?.data?.kernel ? [{ id: 'people' as const, label: '人物', icon: 'users-three' }] : []),
+  { id: 'dice', label: '骰盘', icon: 'dice-five' },
   { id: 'library', label: '库', icon: 'books', bottom: true },
   { id: 'settings', label: '设置', icon: 'gear', bottom: true },
 ])
@@ -43,6 +44,30 @@ const title = computed(() => PAGE_TITLES[ui.page])
 const modalShown = computed(() => modal.visible)
 const topNav = computed(() => NAV.value.filter((n) => !n.bottom))
 const bottomNav = computed(() => NAV.value.filter((n) => n.bottom))
+
+let diceReturn: HTMLElement | null = null
+function rememberDiceFocus(event: Event): void {
+  if (ui.diceOpen) return
+  const root = (event.currentTarget as HTMLElement).getRootNode() as ShadowRoot
+  const active = root.activeElement
+  diceReturn = active instanceof HTMLElement && active.closest('.trpg-modal') ? active : event.currentTarget as HTMLElement
+}
+function toggleDice(event: Event): void {
+  if (!ui.diceOpen && !diceReturn) rememberDiceFocus(event)
+  ui.diceOpen = !ui.diceOpen
+}
+watch(() => ui.diceOpen, async (open) => {
+  const root = winEl.value?.getRootNode() as ShadowRoot | undefined
+  const wasInTray = root?.activeElement?.closest('.trpg-dice')
+  const previous = diceReturn
+  if (!open) diceReturn = null
+  await nextTick()
+  if (open && diceReturn) root?.querySelector<HTMLElement>('.trpg-dice__formula')?.focus({ preventScroll: true })
+  else if (!open && (wasInTray || previous?.closest('.trpg-modal'))) {
+    const target = previous?.isConnected ? previous : root?.querySelector<HTMLElement>('[data-testid="nav-dice"]')
+    target?.focus({ preventScroll: true })
+  }
+})
 
 const pos = computed<Point>({
   get: () => ({ x: rect.value.x, y: rect.value.y }),
@@ -125,7 +150,10 @@ onBeforeUnmount(() => {
         </div>
         <ul class="trpg-side__list">
           <li v-for="n in topNav" :key="n.id">
-            <button class="trpg-nav" type="button" :aria-current="ui.page === n.id ? 'page' : undefined" :title="n.label" @click="ui.go(n.id as PageId)">
+            <button v-if="n.id === 'dice'" class="trpg-nav trpg-nav-dice" type="button" :title="n.label" :aria-label="n.label" :aria-pressed="ui.diceOpen" data-testid="nav-dice" @pointerdown="rememberDiceFocus" @click="toggleDice">
+              <Icon :name="n.icon" :size="20" /><span v-if="layout === 'wide'">{{ n.label }}</span><i v-if="ui.diceOpen" aria-hidden="true" />
+            </button>
+            <button v-else class="trpg-nav" type="button" :aria-current="ui.page === n.id ? 'page' : undefined" :title="n.label" @click="ui.go(n.id as PageId)">
               <Icon :name="n.icon" :size="20" /><span v-if="layout === 'wide'">{{ n.label }}</span>
             </button>
           </li>
@@ -151,14 +179,14 @@ onBeforeUnmount(() => {
           <main class="trpg-content" :inert="modalShown" :data-flush="ui.page === 'settings' || ui.page === 'library' || ui.page === 'people' ? 'true' : undefined" tabindex="-1">
             <component :is="VIEWS[ui.page]" />
           </main>
-          <button class="trpg-dice-btn" type="button" :inert="modalShown" aria-label="掷骰" :aria-pressed="ui.diceOpen" @click="ui.diceOpen = !ui.diceOpen">
-            <Icon name="dice-five" :size="28" />
-          </button>
           <ModalHost @drag="startDrag" />
         </div>
         <nav v-if="layout === 'narrow'" class="trpg-tabs" aria-label="主导航">
           <template v-for="n in NAV" :key="n.id">
             <LibraryNav v-if="n.id === 'library'" variant="tab" :labeled="true" />
+            <button v-else-if="n.id === 'dice'" class="trpg-tab trpg-nav-dice" type="button" :aria-pressed="ui.diceOpen" data-testid="nav-dice" @pointerdown="rememberDiceFocus" @click="toggleDice">
+              <Icon :name="n.icon" :size="22" /><span>{{ n.label }}</span><i v-if="ui.diceOpen" aria-hidden="true" />
+            </button>
             <button v-else class="trpg-tab" type="button" :aria-current="ui.page === n.id ? 'page' : undefined" @click="ui.go(n.id as PageId)">
               <Icon :name="n.icon" :size="22" /><span>{{ n.label }}</span>
             </button>

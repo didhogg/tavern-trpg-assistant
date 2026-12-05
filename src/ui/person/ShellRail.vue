@@ -1,0 +1,43 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+
+defineProps<{ label: string }>()
+const track = ref<HTMLElement | null>(null)
+const content = ref<HTMLElement | null>(null)
+const left = ref(false)
+const right = ref(false)
+let observer: ResizeObserver | undefined
+
+function sync(): void {
+  const el = track.value
+  if (!el) return
+  left.value = el.scrollLeft > 1
+  right.value = el.scrollWidth - el.clientWidth - el.scrollLeft > 1
+}
+onMounted(() => {
+  observer = new ResizeObserver(sync)
+  if (track.value) observer.observe(track.value)
+  if (content.value) observer.observe(content.value)
+  sync()
+})
+onBeforeUnmount(() => observer?.disconnect())
+
+function onWheel(event: WheelEvent): void {
+  const el = track.value
+  if (!el || !event.shiftKey || event.deltaX || !(event.deltaY > 0 ? right.value : left.value)) return
+  event.preventDefault()
+  el.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientWidth : 1)
+}
+</script>
+
+<template>
+  <div class="ps-shell-rail">
+    <b>{{ label }}</b>
+    <div class="ps-shell-overflow" :data-left="left || undefined" :data-right="right || undefined">
+      <div ref="track" class="ps-shell-track" role="group" :aria-label="label" tabindex="0" @scroll="sync" @wheel="onWheel">
+        <div ref="content" class="ps-shell-track-content"><slot /></div>
+      </div>
+    </div>
+    <slot name="end" />
+  </div>
+</template>

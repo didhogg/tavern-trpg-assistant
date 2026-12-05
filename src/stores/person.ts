@@ -187,7 +187,11 @@ export const usePersonStore = defineStore('person', () => {
     return true
   }
 
-  const edit = (label: string, edits: SheetEdit[]) => write(label, (k) => backend().edit(k, id.value!, edits))
+  function edit(label: string, edits: SheetEdit[]): Promise<boolean> {
+    const actorId = id.value
+    if (!actorId) return Promise.resolve(false)
+    return write(label, (owner) => backend().edit(owner, actorId, edits))
+  }
   function awardExperience(amount: number): Promise<boolean> {
     const who = id.value
     if (!who) return Promise.resolve(false)

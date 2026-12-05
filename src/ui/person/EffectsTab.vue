@@ -57,7 +57,7 @@ function onMenu(e: EffectRow, key: string): void {
     const next = isFav(e) ? favs.value.filter((f) => f.id !== favId(e)) : [...favs.value, { type: 'effect', id: favId(e), sort: (favs.value.length + 1) * 100000 }]
     void person.edit(isFav(e) ? `取消收藏${e.name}` : `收藏了${e.name}`, [{ kind: 'set', path: 'system.favorites', value: next }])
   }
-  else if (key === 'dup') void person.edit(`复制了效果「${e.name}」`, [{ kind: 'effectCreate', ...at(e), data: { name: `${e.name}（副本）`, img: r.img, system: { changes: r.changes ?? [] }, disabled: !!r.disabled, duration: r.duration ?? {}, statuses: (r.statuses ?? []).filter((x: string) => x !== 'concentrating'), flags: { 'tavern-trpg': { manual: true } } } }])
+  else if (key === 'dup') void person.edit(`复制了效果「${e.name}」`, [{ kind: 'effectCreate', ...at(e), data: { name: `${e.name}（副本）`, img: r.img, system: { changes: r.changes ?? [] }, disabled: !!r.disabled, duration: r.durationSource ?? {}, statuses: (r.statuses ?? []).filter((x: string) => x !== 'concentrating'), flags: { 'tavern-trpg': { manual: true } } } }])
   else if (key === 'remove') void person.edit(`删除了效果「${e.name}」`, [{ kind: 'effectDelete', effectId: e.id, ...at(e) }])
 }
 /** 组头「＋」（Tidy5e EffectActionsColumnHeader = 官方按组建效果：临时 = 持续 1 轮，停用 = 先停着）。 */
@@ -82,7 +82,7 @@ const createIn = (key: string, label: string): void => openEffect(`新建${label
       <section v-for="grp in groups" :key="grp.key" class="dt-grp" :data-testid="`ps-eff-${grp.key}`">
         <header class="dt-head">
           <span class="dt-fold"><b>{{ grp.label }}</b><small>{{ grp.rows.length }}</small></span>
-          <span class="dt-cols" aria-hidden="true"><span class="dt-opt-1" style="width: 8rem">来源</span><span class="dt-opt-2" style="width: 6rem">持续</span><span class="dt-acts-col" style="width: 5rem">
+          <span class="dt-cols" aria-hidden="true"><span class="dt-opt-1" style="width: 8rem">来源</span><span class="dt-opt-2" style="width: 6rem">持续备注</span><span class="dt-acts-col" style="width: 5rem">
             <button class="dt-add" type="button" :disabled="ro" :aria-label="`新建${grp.label}`" :data-testid="`ps-eff-add-${grp.key}`" @click="createIn(grp.key, grp.label)"><Icon name="plus" :size="14" /></button>
           </span></span>
         </header>

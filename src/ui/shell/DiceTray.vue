@@ -21,7 +21,12 @@ const narrow = computed(() => vw.value <= 480)
 const pos = ref<Point>(loadPoint('trpg-assistant:dice', { x: Math.max(8, window.innerWidth - 384), y: Math.max(8, window.innerHeight - 700) }))
 const recentOpen = ref(false)
 
-const bottomGap = () => (narrow.value ? 64 : 0) // 窄屏避开底部标签栏
+function bottomGap(): number {
+  if (!narrow.value) return 0
+  const root = el.value?.getRootNode() as ShadowRoot | undefined
+  const tabs = root?.querySelector('.trpg-tabs')?.getBoundingClientRect()
+  return tabs ? Math.max(64, vh.value - tabs.top + 8) : 64
+}
 const size = () => ({ w: el.value?.offsetWidth ?? 360, h: el.value?.offsetHeight ?? 480 })
 function fit(): void {
   vw.value = window.innerWidth
@@ -99,7 +104,7 @@ const openRecord = (rec: typeof dice.history[number]): void => dice.loadRecord(r
 </script>
 
 <template>
-  <aside v-if="ui.diceOpen" ref="el" class="trpg-dice" :style="style" :data-narrow="narrow" role="dialog" aria-label="掷骰" aria-modal="false">
+  <aside v-if="ui.diceOpen" ref="el" class="trpg-dice" :style="style" :data-narrow="narrow" role="dialog" aria-label="掷骰" aria-modal="false" @keydown.esc.capture.stop.prevent="ui.diceOpen = false">
     <header class="trpg-dice__head" @pointerdown="drag.onPointerDown">
       <Icon name="dice-five" :size="20" />
       <span class="trpg-dice__title">掷骰</span>

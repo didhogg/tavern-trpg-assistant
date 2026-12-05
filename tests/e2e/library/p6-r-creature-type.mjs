@@ -36,8 +36,10 @@ async function race(search, match, answerOptions = {}) {
   await page.getByTestId('ip-add').click()
   const steps = await answerImport(page, answerOptions)
   assert.ok(steps.some(step => step.done), JSON.stringify(steps))
-  await page.getByTestId('ps-unit-race').getByText(new RegExp(search)).first().waitFor()
   if (await origins.isVisible()) await close()
+  const reveal = page.getByTestId('ps-reveal-origins')
+  if (await reveal.isVisible() && await reveal.getAttribute('aria-expanded') === 'false') await reveal.click()
+  await page.getByTestId('ps-unit-race').getByText(new RegExp(search)).first().waitFor()
 }
 
 async function addMimic() {
@@ -108,8 +110,10 @@ try {
   await addMimic()
   const imported = await data()
   assert.match(await state.innerText(), /怪兽（变形生物）/)
-  assert.match(await page.getByTestId('ps-unit-traits').innerText(), /变形生物/)
   await close()
+  const reveal = page.getByTestId('ps-reveal-traits')
+  if (await reveal.isVisible()) await reveal.click()
+  assert.match(await page.getByTestId('ps-unit-traits').innerText(), /变形生物/)
 
   // 旧存档可能带 @ 标签，也没有原值记录。重新走实际写入及读数路径。
   await page.evaluate(async p => {

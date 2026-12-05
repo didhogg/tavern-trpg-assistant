@@ -7,7 +7,9 @@ import { usePersonStore } from '../../stores/person'
 import Icon from '../kit/Icon.vue'
 import { openFields, openPick } from './edit-open'
 import { named } from './view'
-import { slotValue } from './view-tabs'
+import SpellSlotPips from './SpellSlotPips.vue'
+import type { SpellSlot } from '../../rules/kernel/frame/shell-rows'
+import type { Displayed } from '../../rules/kernel/shown'
 import DocTable from './table/DocTable.vue'
 import TableBar from './table/TableBar.vue'
 import { useTable } from './table/use-table'
@@ -26,13 +28,7 @@ const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`)
 const concEffects = computed(() => ((person.sheet?.effects ?? []) as any[]).filter((e) => (e.statuses ?? []).includes('concentrating') && !e.disabled))
 const concentrating = computed(() => concEffects.value.length > 0)
 
-/** 点第 n 个圆点：剩 n 个；点的正好是最后一个亮着的 = 用掉它（剩 n−1）——和 Tidy5e SpellSlotTracker 一样。 */
-function setSlot(g: DocGroup, n: number): void {
-  if (!g.slot || !person.sheet) return
-  const now = slotValue(person.sheet, g.slot)
-  const next = now === n ? n - 1 : n
-  void person.edit(`${g.label}法术位剩 ${next}`, [{ kind: 'set', path: `system.spells.${g.slot}.value`, value: next }])
-}
+const slots = computed(() => new Map(((person.sheet?.shellRows?.slots ?? []) as Displayed<SpellSlot>[]).map(slot => [slot.key, slot])))
 const editSlots = (g: DocGroup): void => openFields(`${g.label}法术位`, { path: `system.spells.${g.slot}` }, { hint: '剩余格数在组头圆点上点；这里改上限（覆盖值，不填 = 按职业等级表）。' })
 const setPrimary = (ability: string, label: string): void => { void person.edit(`${label}设为主施法属性`, [{ kind: 'set', path: 'system.attributes.spellcasting', value: ability }]) }
 const createIn = (g: DocGroup): void => t.create('spell', `${g.label}法术`, { level: Number(g.dataset?.level ?? 0), method: String(g.dataset?.method ?? 'spell') })
@@ -61,10 +57,7 @@ const breakConc = (): void => { void person.edit('打断专注', concEffects.val
     <p v-if="!t.groups.value.length" class="ps-drawer-note">{{ t.query.value ? '没有符合的法术。' : '还没有法术。点「从库里加法术」或页底「新建法术」。' }}</p>
     <DocTable domain="spell" tab="spell" :groups="t.groups.value" :expand="t.expand.value" creatable testid="ps-spell" @create="createIn" @section="t.section">
       <template #group="{ group }">
-        <span v-if="group.pips.length" class="ps-pips" role="group" :aria-label="`${group.label}法术位`">
-          <button v-for="p in group.pips" :key="p.n" type="button" class="ps-pipbtn" :data-on="p.filled || undefined" :aria-label="`剩 ${p.n} 个`" :disabled="ro" @click="setSlot(group, p.n)" />
-          <small>{{ slotValue(person.sheet!, group.slot!) }} / {{ group.pips.length }}</small>
-        </span>
+        <SpellSlotPips v-if="group.slot && slots.has(group.slot)" :pool="slots.get(group.slot)!" />
         <button v-if="group.usesSlots" class="trpg-icon-btn" type="button" :aria-label="`改${group.label}法术位`" :disabled="ro" @click="editSlots(group)"><Icon name="gear" :size="13" /></button>
       </template>
     </DocTable>

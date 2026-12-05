@@ -5,10 +5,11 @@ import type { ChallengePreview, SheetRequest } from '../person-views'
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象没有类型声明。 */
 
 import { itemState, type ActorGetter, type Operate } from './commands-items'
-import { fromAuthor, fromEntry } from '../shown'
+import { fromAuthor } from '../shown'
 import { itemText } from './sheet-texts'
 import { itemForStateKey } from '../../../core/saves/state'
 import { sheetView } from './sheet-view'
+import { activeEffects, effectDurationNote, effectName, manualCondition, shellEffects, spellSlots } from './shell-rows'
 import { sheetTraits } from './sheet-traits'
 import { sheetLevels } from './sheet-levels'
 import { originGrowth, originIndex } from './origin-view'
@@ -149,6 +150,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       const apps = g.dnd5e?.applications?.actor ?? {}
       // 分段计时（写完重读人物里小窗这一段在真机上要半秒多）：各块各算多久，主线写进「人物读数用时」
       const w = stopwatch()
+      const effects = [...a.allApplicableEffects()]
       const base = {
         id: a.id, name: a.name, img: a.img, type: a.type, maxLevel: g.CONFIG.DND5E.maxLevel,
         ...(a.system.isNPC ? { challengeRatings: challengeRatings() } : {}),
@@ -156,7 +158,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
         system: live(a.system),
         statuses: [...(a.statuses ?? [])],
         items: [...a.items].map((i: any) => ({ ...itemState(i), img: i.img, sort: i.sort, flags: plain(i.flags ?? {}), system: live(i.system), labels: plain(i.labels ?? {}) })),
-        effects: [...a.allApplicableEffects()].map((e: any) => ({
+        effects: effects.map((e: any) => ({
           id: e.id, name: e.name, img: e.img, disabled: e.disabled, suppressed: e.isSuppressed ?? false,
           origin: e.origin ?? null, from: e.parent?.documentName === 'Item' ? { itemId: e.parent.id, name: e.parent.name } : null,
           statuses: [...(e.statuses ?? [])], duration: plain(e.duration), durationSource: plain(e._source?.duration ?? null), changes: plain(e.system?.changes ?? e.changes ?? []),
@@ -167,7 +169,10 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       const shown = {
         items: [...a.items].map((i: any) => ({ id: i.id, ...itemText(i, entries) })),
         // 效果名：状态这类登记过的名字按名字键取；其余（物品自带的效果）按条目原文位置
-        effects: [...a.allApplicableEffects()].map((e: any) => ({ id: e.id, name: nameText(String(e.name ?? ''), null) ?? fromEntry(e.name) })),
+        effects: effects.map((e: any) => ({
+          id: e.id, itemId: e.parent?.documentName === 'Item' ? e.parent.id : null,
+          name: effectName(e), durationNote: effectDurationNote(e),
+        })),
       }
       w.lap('names')
       // 官方角色表 / NPC 表自己的显示数据（sheet-view.ts），界面显示读这一份
@@ -191,7 +196,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
         concentration: concentrationBreakdown(a),
       }
       w.lap('breakdown')
-      return { ...base, shown, view, traits, levels: undefined, origins, breakdown, ms: w.done() }
+      return { ...base, shown, view, traits, levels: undefined, origins, breakdown, shellRows: { effects: shellEffects(a, effects, entries), slots: spellSlots(a) }, ms: w.done() }
     }),
 
     /**
@@ -204,15 +209,14 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       const sizes = tableNames('actorSizes', g.CONFIG.DND5E.actorSizes)
       const types = tableNames('creatureTypes', g.CONFIG.DND5E.creatureTypes)
       return [...g.game.actors].filter((a: any) => !ids || ids.includes(a.id)).map((a: any) => {
-      const on = [...a.allApplicableEffects()].filter((e: any) => e.active)
-      const named = (e: any) => nameText(String(e.name ?? ''), null) ?? fromEntry(e.name)
+      const on = activeEffects([...a.allApplicableEffects()])
       const kind = [sizes[a.system?.traits?.size], types[a.system?.details?.type?.value]].filter(Boolean)
       return {
         id: a.id, name: a.name, img: a.img, type: a.type, system: live(a.system),
         items: [...a.items].filter((i: any) => ['class', 'subclass', 'race', 'background'].includes(i.type))
           .map((i: any) => ({ id: i.id, type: i.type, name: i.name, levels: i.system?.levels ?? null, identifier: i.system?.identifier ?? null, classIdentifier: i.system?.classIdentifier ?? null })),
-        conditions: on.filter((e: any) => e.statuses?.size).map(named),
-        effects: on.filter((e: any) => !e.statuses?.size && e.isTemporary).map(named),
+        conditions: on.filter(({ kind }) => kind !== 'effect').map(({ effect }) => effectName(effect)),
+        effects: on.filter(({ kind }) => kind === 'effect').map(({ effect }) => effectName(effect)),
         kind,
       }
       })
@@ -290,7 +294,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       const tables = Object.fromEntries(Object.entries(g.CONFIG.DND5E ?? {}).map(([name, t]) => [name, tableNames(name, t)]).filter(([, rows]) => Object.keys(rows as object).length))
       // 状态清单按运行时最终的列表（dnd5e 开机后才把自己的状态加进去）；名字找不到语言键的照样列出、记为没翻到，不悄悄丢掉
       const statuses = (g.CONFIG.statusEffects ?? []).flatMap((s: any) => typeof s?.name === 'string'
-        ? [{ id: s.id, name: nameText(s.name, statusKey(s.id)) ?? fromAuthor(s.name, null), img: s.img ?? null }] : [])
+        ? [{ id: s.id, name: nameText(s.name, statusKey(s.id)) ?? fromAuthor(s.name, null), img: s.img ?? null, manualCondition: manualCondition(s.id) }] : [])
       return { tables, statuses }
     }),
 

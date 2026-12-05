@@ -42,18 +42,17 @@
 .trpg-head .trpg-icon-btn { color: var(--head-ink); }
 .trpg-head .trpg-icon-btn:hover { background: var(--head-hover); color: var(--head-ink); }
 .trpg-body { position: relative; flex: 1; min-height: 0; display: flex; }
-.trpg-content { flex: 1; min-width: 0; overflow: auto; padding: var(--sp-4) var(--sp-5) 88px; outline: none; }
-.trpg-window[data-layout='narrow'] .trpg-content { padding: var(--sp-3) var(--sp-4) 88px; }
+.trpg-content { flex: 1; min-width: 0; overflow: auto; padding: var(--sp-4) var(--sp-5); outline: none; }
+.trpg-window[data-layout='narrow'] .trpg-content { padding: var(--sp-3) var(--sp-4); }
 .trpg-content[data-flush='true'] { padding: 0; }
 .trpg-window[data-layout='narrow'] .trpg-content[data-flush='true'] { padding: 0; }
-.trpg-dice-btn { position: absolute; right: var(--sp-5); bottom: var(--sp-5); z-index: 6; width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 0; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; box-shadow: var(--shadow-2); transition: transform var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-std); }
-.trpg-window[data-layout='narrow'] .trpg-dice-btn { right: var(--sp-4); bottom: var(--sp-4); }
-.trpg-dice-btn:hover { background: var(--primary-hover); transform: translateY(-1px); }
-.trpg-dice-btn:active { background: var(--primary-pressed); transform: none; }
-.trpg-dice-btn[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--primary), var(--shadow-2); }
+.trpg-nav-dice { position: relative; }
+.trpg-nav-dice[aria-pressed='true'] { background: var(--side-active); color: var(--side-ink); }
+.trpg-nav-dice i { position: absolute; inset-inline-end: var(--sp-2); top: 50%; transform: translateY(-50%); width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent); }
+.trpg-tab.trpg-nav-dice i { top: var(--sp-2); inset-inline-end: 23%; transform: none; }
 
 .trpg-tabs { flex: none; display: flex; height: 56px; background: var(--side); color: var(--side-ink2); padding-bottom: env(safe-area-inset-bottom); box-sizing: content-box; }
-.trpg-tab { position: relative; flex: 1; min-width: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; background: transparent; color: inherit; font-size: var(--fs-xs); }
+.trpg-tab { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; background: transparent; color: inherit; font-size: var(--fs-xs); }
 .trpg-tab[aria-current='page'] { color: var(--side-ink); box-shadow: inset 0 3px 0 var(--primary-hover); }
 .trpg-resize { position: absolute; right: 0; bottom: 0; z-index: 30; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, var(--line-ctrl) 50%, var(--line-ctrl) 58%, transparent 58%, transparent 70%, var(--line-ctrl) 70%, var(--line-ctrl) 78%, transparent 78%); opacity: 0.6; }
 
