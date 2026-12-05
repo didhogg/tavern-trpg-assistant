@@ -2,12 +2,14 @@
 // 显示文字过唯一出口：物品 / 特性 / 效果名换成本战役语言，带作者编号的配上库条目（ref）；怪物动作等由小窗按作者编号在条目里定位。
 // 分段计时（写完重读整张人物是每次改动后等得最久的一段）：读存档 / 显示出口 / 小窗读数 / 过显示出口，写 console.debug。
 import { stopwatch } from '../../core/stopwatch'
+import { refKey, refsOf } from '../../core/saves/split'
 import type { KernelRuntime } from './runtime'
 
 import type { ChangedField } from './people'
 import type { FieldInfo, SheetRequest, ShownAttributePanel } from './person-views'
+import type { OffRow } from './frame/off'
 
-interface SavedLike { refs?: Array<{ set: string; prop: string; hash: string }>; off?: unknown[] }
+interface SavedLike { refs?: Array<{ set: string; prop: string; hash: string }>; off?: OffRow[]; base?: Record<string, unknown> }
 type Call = (ownerKey: string, fn: string, ...args: unknown[]) => Promise<any> // eslint-disable-line @typescript-eslint/no-explicit-any -- 小窗命令结果原样交回
 
 export async function readSheet(ctx: {
@@ -19,13 +21,30 @@ export async function readSheet(ctx: {
   const display = ctx.saved(ownerKey, actorId).then(async savedActor => {
     w.lap('saved')
     const refs = (savedActor?.refs ?? []).map((r) => ({ set: r.set, prop: r.prop, hash: r.hash }))
+    const off = savedActor?.off ?? []
+    let base = request?.kind === 'levels' && off.length ? savedActor?.base : undefined
+    if (request?.kind === 'levels' && off.length && !base) {
+      await actorReady
+      base = await ctx.runtime.actorBaseline(ownerKey, actorId) ?? undefined
+    }
+    // 整件授予物品取下后，现行引用已不含它。用基准补齐资料，避免摘要在取下时退回原文。
+    if (base && off.some((row) => row.advancement)) {
+      const seen = new Set(refs.map(refKey))
+      for (const ref of refsOf(base, await ctx.runtime.mapRef(ownerKey), true)) {
+        const key = refKey(ref)
+        if (seen.has(key)) continue
+        seen.add(key)
+        refs.push({ set: ref.set, prop: ref.prop, hash: ref.hash })
+      }
+    }
     const shownBy = await ctx.runtime.displayFor(ownerKey, refs)
     w.lap('display')
-    return { savedActor, refs, shownBy }
+    return { off, base, refs, shownBy }
   })
-  const [{ savedActor, refs, shownBy }] = await Promise.all([display, actorReady])
+  const [{ off, base, refs, shownBy }] = await Promise.all([display, actorReady])
   w.lap('ready')
-  const out = await ctx.call(ownerKey, 'sheet', actorId, shownBy.entries, request)
+  const grants = request?.kind === 'levels' && off.length ? { off, base } : undefined
+  const out = await ctx.call(ownerKey, 'sheet', actorId, shownBy.entries, request, grants)
   w.lap('frame')
   if (out.status !== 'complete') return out
   if (request && request.kind !== 'page') return { ...out, result: (await shownBy.show(out.result)).value }
@@ -34,7 +53,6 @@ export async function readSheet(ctx: {
   w.lap('show')
   console.debug('[trpg-assistant] 人物读数用时', JSON.stringify(w.done({ refs: refs.length })), '小窗', JSON.stringify(out.result.ms ?? {}))
   // off = 这个人现在取下了哪几项（存档里的安排；特征 / 职业与出身单元按它显示「已取下」、装回 = 去掉那一行）
-  const off = savedActor?.off ?? []
   const changed: ChangedField[] = [] // P6-R：人物存完整数据，没有「自动基准」可比，金线不再有（留空给旧调用方）
   return { ...out, result: { ...out.result, shown: shown.value.shown, view: shown.value.view, levels: shown.value.levels, origins: shown.value.origins, off, changed, changedItems: {} as Record<string, ChangedField[]>, baseKnown: true, ...(shown.missed.length ? { untranslated: shown.missed } : {}) } }
 }

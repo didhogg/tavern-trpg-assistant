@@ -16,6 +16,7 @@ import { classBuilds } from './view-tabs'
 import { useRaceFamily } from './race-family'
 import ImportAsk from './ask/ImportAsk.vue'
 import LevelParts from './LevelParts.vue'
+import OriginsGrants from './OriginsGrants.vue'
 import OriginsSubclasses from './OriginsSubclasses.vue'
 import RemoveConfirm from './RemoveConfirm.vue'
 import OriginsDetailSelf from './OriginsDetail.vue'
@@ -173,7 +174,7 @@ async function down(): Promise<void> {
         <button v-for="t in tabs" :key="t.key" type="button" role="tab" :aria-selected="tab === t.key" :data-testid="`origins-tab-${t.key}`" @click="tab = t.key">{{ t.label }}</button>
       </nav>
       <div v-if="tab === 'overview'" class="od-tabpane od-overview">
-        <dl class="od-facts" data-testid="origins-overview-facts">
+        <dl v-if="currentClass || v.itemType === 'subclass'" class="od-facts" data-testid="origins-overview-facts">
           <template v-if="currentClass">
             <dt>等级</dt><dd>{{ currentClass.levels }} 级</dd>
             <template v-if="currentClass.spellcasting"><dt>施法</dt><dd>{{ abilityLabel(currentClass.spellcasting.ability) }} DC {{ currentClass.spellcasting.dc }}</dd></template>
@@ -189,7 +190,7 @@ async function down(): Promise<void> {
         </dl>
         <template v-if="v.itemType === 'race' || v.itemType === 'background'">
           <h4 class="od-sub">它带来的</h4>
-          <LevelParts v-if="v.itemId" :item-ids="[v.itemId]" :source="v.name" include-zero level-label="来源" />
+          <OriginsGrants v-if="v.itemId" :key="v.itemId" :item-id="v.itemId" :source="v.name" :origin-ref="v.ref" />
         </template>
         <p v-else-if="v.itemType === 'class'" class="od-hint">逐级实际选择和成长在“成长”里看；这里不重复铺一遍。</p>
       </div>

@@ -390,6 +390,9 @@ export class KernelRuntime {
     return refMapperFor(this.deps.scoped, await this.library(ownerKey))
   }
 
+  /** 旧式引用人物的完整基准，用于显示已取下的项目。 */
+  async actorBaseline(ownerKey: string, actorId: string) { return (await this.get(ownerKey)).bases.base(actorId) }
+
   /** 把小窗里的人物拆回存档要的引用 / 选择 / 状态差别（内核存档写入前调用；runtime-open.ts）。 */
   async compact(ownerKey: string, ids: string[]): Promise<KernelActorCompact[]> {
     return compactActors(await this.get(ownerKey), this.deps.scoped, await this.library(ownerKey), ids)

@@ -175,15 +175,15 @@ try {
   await originsDlg().getByTestId('level-gone').first().evaluate((el) => el.click()); await settle(page, 1800)
   check('④″ 补回引导神力：回到人物上', await cdName())
   await originsDlg().getByTestId('ps-build-race').evaluate((el) => el.click()); await settle(page, 600)
-  check('④″ 种族页上方列出它带来的（可取下）', await originsDlg().getByTestId('level-parts').isVisible() && (await originsDlg().getByTestId('level-parts').locator('.lp-level').count()) > 0)
+  const raceGrants = originsDlg().getByTestId('origins-grants')
+  await raceGrants.getByTestId('origin-grant-take').first().waitFor()
+  check('④″ 种族概览列出它带来的项目与取下操作', await raceGrants.isVisible())
   await shot('07e-race-parts')
-  // 熟练 / 语言药丸：库里有条目的画下划线，点了打开库里那张资料
-  const keyTerm = originsDlg().getByTestId('level-key').locator('button.trpg-term, [role=button]').first()
-  const keyTermName = (await keyTerm.innerText().catch(() => '')).trim()
-  check('④″ 种族带来的熟练 / 语言药丸是下划线术语', !!keyTermName, keyTermName || '没有下划线药丸')
-  // 术语点击打开资料属于通用库页流程；这次只验证药丸本身有名字，避免把库弹窗叠加到本单元的成长测试里。
-  check('④″ 种族熟练 / 语言药丸有可读名字', !!keyTermName, keyTermName || '没有下划线药丸')
-  check('④″ 种族的属性提升列成「魅力 +2」这样的药丸（× = 不计入）', /\+\d/.test(await originsDlg().getByTestId('level-parts').textContent() ?? ''), await originsDlg().getByTestId('level-parts').textContent() ?? '无')
+  const keyTerm = raceGrants.getByTestId('origin-grant-proficiencies').locator('button.trpg-term').first()
+  const keyTermName = (await keyTerm.innerText()).trim()
+  check('④″ 种族带来的熟练 / 语言有可读的下划线术语', !!keyTermName, keyTermName)
+  const abilityGrants = raceGrants.getByTestId('origin-grant-abilities')
+  check('④″ 种族属性提升有具体数值和取下操作', /魅力 \+2/.test(await abilityGrants.innerText()) && await abilityGrants.getByTestId('origin-grant-take').first().isVisible(), await abilityGrants.innerText())
   // ④‴ 降级预览：下拉选 1 级 → 右边先演练，列出会收回的（引导神力）、生命上限变小；取消后人物还是 2 级（演练按存档退回了）
   await originsDlg().getByTestId('ps-build-class').first().click(); await originsDlg().getByTestId('origins-level-down').click()
   await originsDlg().getByTestId('origins-level-down-list').waitFor(); await settle(page, 600); await shot('07f-level-down-preview')

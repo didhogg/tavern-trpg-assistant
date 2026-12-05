@@ -12,6 +12,8 @@ import { sheetView } from './sheet-view'
 import { sheetTraits } from './sheet-traits'
 import { sheetLevels } from './sheet-levels'
 import { originGrowth, originIndex } from './origin-view'
+import { originGrants } from './origin-grants'
+import type { OffRow } from './off'
 import { nameText, registryCaptured, statusKey, tableNames } from './registry-keys'
 import { keyText } from './system-text'
 
@@ -126,9 +128,15 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
   return {
     /** 人物页读数：官方准备后的数值 + 物品 / 效果 + 生命与 AC 的官方分解；界面只显示，不算。 */
     /** entries = 这个人引用的英文条目（主线给，顺序与显示出口的条目一致），用来给怪物动作等定位。 */
-    sheet: (actorId: string, entries: unknown[] = [], request?: SheetRequest) => operate([], async () => {
+    sheet: (actorId: string, entries: unknown[] = [], request?: SheetRequest, grants?: { off: OffRow[]; base?: Record<string, unknown> }) => operate([], async () => {
       const a = actor(actorId)
-      if (request?.kind === 'levels') { const levels = await sheetLevels(a); return { levels, originGrowth: originGrowth(a, levels, entries) } }
+      if (request?.kind === 'levels') {
+        const levels = await sheetLevels(a)
+        return {
+          levels, originGrowth: originGrowth(a, levels, entries),
+          originGrants: await originGrants(a, levels, entries, grants?.off, grants?.base),
+        }
+      }
       if (request?.kind === 'parts') return { parts: (await sheetView(a, entries, request.parts, false)).parts }
       const apps = g.dnd5e?.applications?.actor ?? {}
       // 分段计时（写完重读人物里小窗这一段在真机上要半秒多）：各块各算多久，主线写进「人物读数用时」

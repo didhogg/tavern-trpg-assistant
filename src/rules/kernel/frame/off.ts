@@ -20,6 +20,11 @@ const g = globalThis as any
  */
 export interface OffRow { ref: string; advancement?: string; level?: number; part?: string; effect?: string; change?: number; label?: string }
 
+export function sameGrantTarget(a: OffRow, b: OffRow): boolean {
+  return a.ref === b.ref && a.advancement === b.advancement && a.part === b.part && a.effect === b.effect
+    && a.change === b.change && (a.level === b.level || a.level === undefined || b.level === undefined)
+}
+
 /** 整件取下时挡住条目使用的作者「隐藏」：控制效果用固定编号，读档、撤销重算时是同一个，不会多出一份。 */
 export const OFF_CONTROLLER_ID = 'trpgOffHidden000'
 

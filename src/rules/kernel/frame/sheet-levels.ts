@@ -6,7 +6,7 @@ import { asData, fromAuthor, fromEntry, named, type FrameText } from '../shown'
 import type { KernelRefFlags } from '../../../core/saves/split'
 import { authorIdsOf } from './author-ids'
 import { advancementTitle } from './advancement-title'
-import { advancementRows, appliedParts } from './off'
+import { advancementRows, appliedParts, type AdvRow } from './off'
 import { nameText } from './registry-keys'
 import { keyText } from './system-text'
 
@@ -94,9 +94,10 @@ async function rowDetail(adv: any, level: number): Promise<Pick<LevelRow, 'summa
   return { summary, hp, scale, complete }
 }
 
-export async function sheetLevels(a: any): Promise<LevelRow[]> {
+export async function sheetLevels(a: any, keep?: (row: AdvRow) => boolean): Promise<LevelRow[]> {
   const current = Number(a.system?.details?.level ?? 1)
-  const rows = advancementRows(a, true).map((r) => ({ r, parts: appliedParts(r.adv, r.level) }))
+  const all = advancementRows(a, true)
+  const rows = (keep ? all.filter(keep) : all).map((r) => ({ r, parts: appliedParts(r.adv, r.level) }))
   // 熟练 / 语言这些键本来就有库条目编号：一次批量认（作者熟练选择器同一个入口），有且只有一个编号才配上
   const ids = await authorIdsOf(rows.flatMap((x) => x.parts.keys))
   const keyOf = (key: string) => {

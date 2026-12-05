@@ -45,7 +45,7 @@ const stripCollections = (data: Record<string, unknown>): Record<string, unknown
 }
 
 /** stored = 这个人按 B′ 存完整数据（读档不按引用重建）：引用只作来源记录，对不上【库】的跳过，不当错误。 */
-function refsOf(data: Record<string, unknown>, mapRef: KernelRefMapper, stored = false): KernelRef[] {
+export function refsOf(data: Record<string, unknown>, mapRef: KernelRefMapper, stored = false): KernelRef[] {
   const actorFlags = isObject(data.flags) && isObject(data.flags.plutonium) ? data.flags.plutonium as KernelRefFlags : null
   if (actorFlags?.source && actorFlags?.hash && (actorFlags.page === 'bestiary.html' || actorFlags.propDroppable === 'creature' || data.type !== 'character')) {
     const ref = mapRef({ ...actorFlags, propDroppable: 'creature' })
