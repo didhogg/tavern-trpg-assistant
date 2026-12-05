@@ -58,6 +58,15 @@ export function levelStatus(s: PersonSheet) {
   return { level, xp, showXp, capped, nextXp, ready: showXp && level > 0 && nextXp !== null && xp.value >= nextXp }
 }
 
+/** 插件记在人物 flags 里的那一半（玩家角色类型没有挑战等级、怪物类型没有总等级，官方数据模型没有这个字段；见 commands-sheet TRACKED）。 */
+const trackedNumber = (s: PersonSheet, key: 'challengeRating' | 'totalLevel'): number | null => { const v = s.flags?.['tavern-trpg']?.[key]; return typeof v === 'number' && Number.isFinite(v) ? v : null }
+/** 这个人的挑战等级：怪物类型取官方字段，玩家角色类型取插件记的；没填 = null。 */
+export const challengeOf = (s: PersonSheet): number | null => isNpc(s) ? (typeof s.system.details?.cr === 'number' ? s.system.details.cr : null) : trackedNumber(s, 'challengeRating')
+/** 怪物类型的总等级（插件记的备注）；没填 = null。 */
+export const noteLevelOf = (s: PersonSheet): number | null => trackedNumber(s, 'totalLevel')
+/** 击败能得的经验（后端给：怪物取官方，玩家角色记了挑战等级就查官方表）。 */
+export const rewardOf = (s: PersonSheet): number | null => typeof s.rewardXp === 'number' ? s.rewardXp : null
+
 /** 挑战等级的写法（1/8、1/4、1/2）：只是数字排版。 */
 export function crText(cr: unknown): string {
   if (typeof cr !== 'number' || !Number.isFinite(cr)) return '—'

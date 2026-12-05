@@ -3,6 +3,7 @@ import type { EntryRef } from '../../library/scopes'
 import { useModalStore } from '../../stores/modal'
 import { openUnit } from './modal-unit'
 import ChallengeDialog from './ChallengeDialog.vue'
+import TotalLevelDialog from './TotalLevelDialog.vue'
 import ClassGrowth from './ClassGrowth.vue'
 import LevelDialog from './LevelDialog.vue'
 import OriginsDetail, { type OriginsView } from './OriginsDetail.vue'
@@ -34,6 +35,10 @@ export function openLevelDialog(name: string, chooseUpgrade = false): void {
 }
 export function openChallenge(name: string): void {
   openUnit({ key: 'person-challenge', title: `挑战等级 · ${name}`, component: markRaw(ChallengeDialog), width: 460, height: 300, variant: 'dialog' })
+}
+/** 怪物类型的总等级（官方没有这个字段，值记在人物上）。 */
+export function openTotalLevel(name: string): void {
+  openUnit({ key: 'person-total-level', title: `总等级 · ${name}`, component: markRaw(TotalLevelDialog), width: 460, height: 300, variant: 'dialog' })
 }
 export function openClassGrowth(): void {
   useModalStore().open({ key: 'person-growth', title: '已获成长', component: markRaw(ClassGrowth), width: 680, height: 620, variant: 'dialog' })

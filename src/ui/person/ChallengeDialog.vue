@@ -4,12 +4,13 @@ import type { ChallengePreview } from '../../rules/kernel/person-views'
 import { useModalStore } from '../../stores/modal'
 import { usePersonStore } from '../../stores/person'
 import SelectField from '../kit/SelectField.vue'
-import { crText, signed } from './view'
+import { challengeOf, crText, isNpc, rewardOf, signed } from './view'
 
 const person = usePersonStore()
 const modal = useModalStore()
 const sheet = computed(() => person.sheet!)
-const current = computed<number | null>(() => sheet.value.system.details.cr ?? null)
+const npc = computed(() => isNpc(sheet.value))
+const current = computed<number | null>(() => challengeOf(sheet.value))
 const unset = 'unset'
 const selected = ref(current.value === null ? unset : String(current.value))
 const next = computed(() => selected.value === unset ? null : Number(selected.value))
@@ -24,7 +25,7 @@ const loading = ref(false)
 const saving = ref(false)
 const error = ref(false)
 const shown = computed(() => changed.value ? preview.value : {
-  xp: sheet.value.system.details.xp?.value ?? null, proficiency: sheet.value.system.attributes.prof ?? null,
+  xp: rewardOf(sheet.value), proficiency: sheet.value.system.attributes.prof ?? null,
 })
 watch(selected, async (_selected, _old, onCleanup) => {
   let stale = false
@@ -46,7 +47,9 @@ async function save(): Promise<void> {
   saving.value = true
   try {
     const value = next.value
-    if (await person.edit(value === null ? '清除挑战等级' : `挑战等级改为 ${crText(value)}`, [{ kind: 'set', path: 'system.details.cr', value }])) modal.done()
+    // 怪物类型写官方字段；玩家角色类型官方没有，写人物上的记录（清空 = 删掉这条记录）
+    const edit = npc.value ? { kind: 'set' as const, path: 'system.details.cr', value } : value === null ? { kind: 'set' as const, path: 'flags.tavern-trpg.challengeRating', remove: true } : { kind: 'set' as const, path: 'flags.tavern-trpg.challengeRating', value }
+    if (await person.edit(value === null ? '清除挑战等级' : `挑战等级改为 ${crText(value)}`, [edit])) modal.done()
   } finally { saving.value = false }
 }
 </script>
@@ -58,6 +61,7 @@ async function save(): Promise<void> {
         <span class="pf-label">挑战等级</span>
         <SelectField v-model="selected" label="挑战等级" :options="choices" :disabled="person.readOnly || saving" data-testid="challenge-select" />
       </div>
+      <p v-if="!npc" class="pf-intro" data-testid="challenge-note">玩家角色类型官方没有挑战等级：这个数记在人物上，用来查击败经验，不改它的等级、熟练加值和其他数据。</p>
       <p v-if="loading" class="pf-intro" role="status">正在计算经验和熟练加值…</p>
       <p v-else-if="error" class="pf-intro" role="alert">预览读取失败。请重新选择挑战等级。</p>
       <div v-else-if="shown" class="ld-summary" role="status" data-testid="challenge-preview">

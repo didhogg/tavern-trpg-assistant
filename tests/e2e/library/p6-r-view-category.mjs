@@ -1,7 +1,7 @@
 // P6 视图跟着栏走 + AC 选定的公式 + 获取经验（驾驶员 12-05）：
-// ① 玩家角色移到 NPC / 敌人栏，等级位换成挑战等级卡（没有这一项写「—」，数据不动），移回队伍又是总等级卡；
+// ① 等级位两张面板（等级 / 挑战等级），右上角按钮切换，两张都能写（官方没有的那一半记在人物上，官方数据不动）；默认跟着栏走；
 // ② 「选定的公式」点选项保存不再 DataCloneError，写进 ac.calcs，「生效中」标在引擎当次采用的那一项；
-// ③ 怪物挑战等级卡有「获取经验」：弹窗列出队伍全部人物勾选，平分 / 每人各得由官方发放，一条撤销。
+// ③ 挑战等级面板有「获取经验」（有击败经验就有）：弹窗列出队伍全部人物勾选，平分 / 每人各得由官方发放，一条撤销。
 import { mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
 import { buildAll, E2E_PORT, engines, freshFromBase } from './chain-common.mjs'
@@ -69,22 +69,38 @@ try {
   }
   const roster = () => page.evaluate(`${store('people')}.rows.map((r) => ({ name: r.name, xp: r.xp, type: r.type }))`)
 
-  // ---- ① 视图跟着栏走 ----
-  check('队伍里的玩家角色：总等级卡（有灵感）', /总等级/.test(await text(level())) && (await page.getByTestId('ps-insp').count()) === 1, await text(level()))
-  const snapshot = async () => page.evaluate(`JSON.stringify(${store('person')}.sheet.system.details)`)
-  const before = await snapshot()
+  // ---- ① 等级位两张面板：等级 / 挑战等级，右上角按钮切换，两张都能写 ----
+  const sysKeep = () => page.evaluate(`JSON.stringify((() => { const s = ${store('person')}.sheet.system; return [s.details, s.attributes.prof, s.attributes.hp.max] })())`)
+  const flagOf = (k) => S(`(s.flags['tavern-trpg'] ?? {}).${k} ?? null`)
+  check('队伍里的玩家角色：默认等级面板（总等级、灵感）', /总等级/.test(await text(level())) && (await page.getByTestId('ps-insp').count()) === 1, await text(level()))
+  const restOrder = await page.locator('.ps-rests > button').allInnerTexts()
+  check('头像下按钮顺序：短休 · 长休 · 灵感 · 生命骰', restOrder.length === 4 && /短休/.test(restOrder[0]) && /长休/.test(restOrder[1]) && /灵感/.test(restOrder[2]) && /生命骰/.test(restOrder[3]), JSON.stringify(restOrder))
+  check('等级卡里不再有灵感按钮，面板按钮在原灵感的位置（数字行末尾）', (await page.locator('.ps-level-nums .ps-level-switch').count()) === 1 && (await page.locator('.ps-level [data-testid=ps-insp]').count()) === 0)
+  check('两个面板按钮都在', (await page.getByTestId('ps-view-level').count()) === 1 && (await page.getByTestId('ps-view-cr').count()) === 1)
+  const before = await sysKeep()
   await moveTo('特征全测', 'enemy')
-  const crCard = await text(level())
-  check('移到敌人栏：等级位换成挑战等级卡', /挑战等级/.test(crCard) && !/总等级/.test(crCard) && (await page.getByTestId('ps-insp').count()) === 0, crCard)
-  check('挑战等级写「—」并说明这一类型没有这一项', /挑战等级\s*—/.test(crCard) && (await page.getByTestId('ps-no-cr').count()) === 1, crCard)
-  check('没有「获取经验」按钮、没有经验条', (await page.getByTestId('ps-award-xp').count()) === 0 && (await page.getByTestId('ps-add-xp').count()) === 0)
-  check('移栏不动数据（details 一字不差）', (await snapshot()) === before)
+  check('移到敌人栏：默认显示挑战等级面板', /挑战等级/.test(await text(level())) && (await page.getByTestId('ps-view-cr').getAttribute('aria-pressed')) === 'true', await text(level()))
+  check('挑战等级还没填：写「—」并提示点铅笔填（不是「没有这一项」）', (await page.getByTestId('ps-cr-value').innerText()) === '—' && (await page.getByTestId('ps-cr-unset').count()) === 1 && !/没有/.test(await text(level())), await text(level()))
+  await page.getByTestId('ps-view-level').click(); await settle(page, 200)
+  check('点「等级」按钮：显示这个人的总等级和灵感，数据都在', /总等级/.test(await text(level())) && (await page.getByTestId('ps-insp').count()) === 1, await text(level()))
+  await page.getByTestId('ps-view-cr').click(); await settle(page, 200)
   await shot('01-玩家角色在敌人栏')
+  // 玩家角色也能填挑战等级：写进人物记录，击败经验查官方表，其余数据不动
+  await page.getByTestId('ps-level-edit').click(); await page.getByTestId('challenge-dialog').waitFor(); await settle(page, 500)
+  check('玩家角色填挑战等级的窗口里说明记在人物上', (await page.getByTestId('challenge-note').count()) === 1)
+  await page.getByTestId('challenge-select').click(); await page.getByRole('option', { name: '2', exact: true }).click(); await settle(page, 700)
+  check('预览击败经验 450', /450/.test(await text(page.getByTestId('challenge-preview'))), await text(page.getByTestId('challenge-preview')))
+  await page.getByTestId('challenge-save').click(); await page.getByTestId('challenge-dialog').waitFor({ state: 'detached' }); await settle(page, 1500)
+  check('挑战等级写进人物记录（官方数据不动）', (await flagOf('challengeRating')) === 2 && (await sysKeep()) === before, `${await flagOf('challengeRating')}`)
+  check('卡上显示挑战等级 2、击败经验 450', (await page.getByTestId('ps-cr-value').innerText()) === '2' && /450/.test(await text(level())), await text(level()))
+  check('有了击败经验就有「获取经验」按钮', (await page.getByTestId('ps-award-xp').count()) === 1)
   await moveTo('特征全测', 'npc')
-  check('移到 NPC 栏同样是挑战等级卡', /挑战等级/.test(await text(level())) && !/总等级/.test(await text(level())))
+  check('移到 NPC 栏仍是挑战等级面板、值还在', (await page.getByTestId('ps-cr-value').innerText()) === '2')
   await moveTo('特征全测', 'party')
-  check('移回队伍：又是总等级卡', /总等级/.test(await text(level())) && (await page.getByTestId('ps-insp').count()) === 1)
-  check('来回移动后数据仍一字不差', (await snapshot()) === before)
+  check('移回队伍：默认等级面板', /总等级/.test(await text(level())) && (await page.getByTestId('ps-insp').count()) === 1)
+  await page.getByTestId('ps-view-cr').click(); await settle(page, 200)
+  check('队伍里点「挑战等级」：之前填的 2 还在', (await page.getByTestId('ps-cr-value').innerText()) === '2')
+  check('来回移动后官方数据仍一字不差', (await sysKeep()) === before)
 
   // ---- ② 选定的公式点选项保存 ----
   const calcs = () => S('[...s.system.attributes.ac.calcs].sort()')
@@ -106,6 +122,8 @@ try {
   check('重新打开：「生效中」在法师护甲上', marked2.length === 1 && marked2[0] === '法师护甲', JSON.stringify(marked2))
   await page.locator('[data-path="system.attributes.ac.calcs"]').evaluate((el) => { for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(p).overflowY)) { p.scrollTop = p.scrollHeight; break } }); await settle(page, 300)
   await shot('02-选定的公式生效中')
+  const idle = await page.locator('[data-path="system.attributes.ac.calcs"] [data-testid=pf-chip-idle]').allInnerTexts()
+  check('选了但现在用不上的公式写明原因（没穿护甲时「已装备护甲」不适用）', idle.some((t) => /现在不适用/.test(t)), JSON.stringify(idle))
   await page.keyboard.press('Escape'); await settle(page, 400)
   if (await page.getByTestId('field-editor').count()) await page.getByRole('button', { name: '取消' }).click()
 
@@ -160,6 +178,17 @@ try {
   await shot('05-清空勾选')
   const monsterRow = (await page.getByTestId('award-row').allInnerTexts()).filter((t) => /不记经验/.test(t))
   check('怪物类型的队伍成员灰着写明不记经验（有就检查）', monsterRow.length === 0 || monsterRow.every((t) => /不记经验/.test(t)))
+  // ---- ③⁺ 怪物类型也能填总等级（记在人物上） ----
+  await page.getByRole('button', { name: '取消' }).click().catch(() => {}); await settle(page, 500)
+  const monsterKeep = await sysKeep()
+  await page.getByTestId('ps-view-level').click(); await settle(page, 200)
+  check('怪物点「等级」：显示总等级「—」和提示（官方没有这一项，不是不显示）', /总等级/.test(await text(level())) && (await page.getByTestId('ps-level-unset').count()) === 1, await text(level()))
+  await page.getByTestId('ps-level-edit').click(); await page.getByTestId('total-level-dialog').waitFor(); await settle(page, 400)
+  await page.getByTestId('total-level-input').fill('5')
+  await page.getByTestId('total-level-save').click(); await page.getByTestId('total-level-dialog').waitFor({ state: 'detached' }); await settle(page, 1500)
+  check('怪物总等级记为 5，官方数据不动', (await page.getByTestId('ps-note-level').innerText()) === '5' && (await sysKeep()) === monsterKeep, await text(level()))
+  await page.getByTestId('ps-view-cr').click(); await settle(page, 200)
+
   // ---- ④ 战斗格：小齿轮单开一项，铅笔三项一起改；死亡豁免三种视图都有 ----
   await page.getByRole('button', { name: '取消' }).click().catch(() => {})
   await settle(page, 500)

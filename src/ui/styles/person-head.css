@@ -77,8 +77,6 @@
 .ps-level-nums small, .ps-box small, .ps-ability small, .ps-xp small { color: var(--text2); font-size: var(--fs-xs); }
 .ps-level-nums b { font-size: var(--fs-3xl); font-weight: var(--fw-semibold); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ps-level-nums b.ps-num-md { font-size: var(--fs-xl); }
-.ps-insp { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 32px; padding: 0 var(--sp-3); border: var(--border) solid var(--line-ctrl); border-radius: var(--r-pill); background: var(--surface); color: var(--text2); cursor: pointer; }
-.ps-insp[aria-pressed='true'] { border-color: var(--accent); color: var(--accent-text); background: var(--bg-sunk); }
 .ps-xp { display: grid; gap: var(--sp-1); }
 .ps-xp-line { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); flex-wrap: wrap; }
 .trpg-window[data-layout='narrow'] .ps-xp-line button { min-height: var(--hit-touch); }
@@ -221,3 +219,12 @@
 
 /* 战斗格三格的小齿轮同属性格：右上角，悬停不加底色 */
 .ps-box .ps-ability-gear { top: 0; right: 0; }
+
+/* 等级位里的两个面板按钮（等级 / 挑战等级），顶替原来灵感按钮的位置：小号分段，选中的一颗实色 */
+.ps-level-switch { margin-left: auto; align-self: center; flex: none; display: inline-flex; flex-direction: row; white-space: nowrap; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-pill); overflow: hidden; }
+.ps-level-switch button { min-height: 26px; padding: 0 var(--sp-2); border: 0; background: var(--surface); color: var(--text2); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.ps-level-switch button[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); }
+.ps-level-switch button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (pointer: coarse) { .ps-level-switch button { min-height: var(--hit-touch); } }
+/* 灵感：头像下面短休 / 长休之后、生命骰之前；点亮时金边（同原来的灵感按钮） */
+.ps-rests .ps-insp-btn[aria-pressed='true'] { border-color: var(--accent); color: var(--accent-text); background: var(--bg-sunk); }

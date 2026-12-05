@@ -18,13 +18,13 @@ import PortraitButton from './avatar/PortraitButton.vue'
 import { openCombat, openFields, openPick } from './edit-open'
 import { combatParts } from './combat-parts'
 import { openAbility, openAttributes, openAward, openExperience, openName, openOrigins } from './unit-open'
-import { openChallenge, openLevelChange, openLevelDialog } from './level-open'
+import { openChallenge, openLevelChange, openLevelDialog, openTotalLevel } from './level-open'
 import type { ShownStatBreakdown } from '../../rules/kernel/person-views'
 import HeaderTraits from './HeaderTraits.vue'
 import PersonShellRows from './PersonShellRows.vue'
 import { classBuilds } from './view-tabs'
 import { useRaceFamily } from './race-family'
-import { background, crText, deathShown, exhaustionPips, isNpc, legendary, levelStatus, named, signed, species } from './view'
+import { background, challengeOf, crText, deathShown, exhaustionPips, isNpc, noteLevelOf, rewardOf, legendary, levelStatus, named, signed, species } from './view'
 
 const props = defineProps<{ party: boolean }>()
 // NPC / 敌人：「职业与出身」默认折叠（可展开），特征挪到它下面；队伍保持原样。展开状态只在这一页，不进存档。
@@ -38,10 +38,17 @@ const g = computed(() => person.glossary)
 const sys = computed(() => s.value.system)
 /** 这个人的类型有没有挑战等级这一项（怪物类型有，玩家角色类型没有）。 */
 const npc = computed(() => isNpc(s.value))
-/** 等级位显示哪张卡跟着栏走：队伍 = 总等级卡，NPC / 敌人 = 挑战等级卡（只是显示，类型对不上的字段写「没有」，数据不动）；怪物类型放进队伍没有总等级可显示，仍按它自己的挑战等级卡。 */
-const crView = computed(() => !props.party || npc.value)
-/** 击败经验能发给队伍：怪物类型、有经验值、战役按经验升级。 */
-const canAward = computed(() => npc.value && Number.isFinite(Number(sys.value.details?.xp?.value)) && s.value.levelingXp !== false)
+/**
+ * 等级位有两张面板：等级 / 挑战等级，右上角两个按钮自己切；两张都能写（官方没有的那一半，值记在人物 flags 里，见 commands-sheet TRACKED）。
+ * 没点过按钮时默认跟着栏走：队伍 = 等级，NPC / 敌人 = 挑战等级；怪物类型放进队伍默认看挑战等级。点过就按点的。
+ */
+const choice = ref<'level' | 'cr' | null>(null)
+const levelView = computed<'level' | 'cr'>(() => choice.value ?? (props.party && !npc.value ? 'level' : 'cr'))
+const crView = computed(() => levelView.value === 'cr')
+const crValue = computed(() => challengeOf(s.value))
+const rewardXp = computed(() => rewardOf(s.value))
+/** 击败经验能发给队伍：有经验值、战役按经验升级。 */
+const canAward = computed(() => rewardXp.value !== null && s.value.levelingXp !== false)
 const ro = computed(() => person.readOnly)
 const english = computed(() => String(person.row?.adjustments.englishName ?? ''))
 const pinned = computed(() => !!person.row?.adjustments.pinned)
@@ -59,6 +66,8 @@ const abilities = computed(() => Object.keys(g.value?.tables.abilities ?? {}).fi
   const a = sys.value.abilities[k]
   return { key: k, label: named(g.value, 'abilities', k), mod: a.mod, value: a.value, save: a.save?.value ?? a.save, proficient: !!a.proficient }
 }))
+/** 灵感只有玩家角色类型的数据里有；有就在头像下面显示，和切到哪张等级面板无关。 */
+const hasInspiration = computed(() => typeof sys.value.attributes?.inspiration === 'boolean')
 const hd = computed(() => sys.value.attributes.hd ?? null)
 const death = computed(() => sys.value.attributes.death ?? { success: 0, failure: 0 })
 // 0 血提醒只在设过最大生命时（空白人物最大生命还是 0，不算倒地）
@@ -99,9 +108,7 @@ const editAbility = (k: string, label: string) => openAbility(k, label)
 const editAbilities = () => openAttributes()
 /** 折叠着点卡片 = 展开；展开后（或队伍里）点卡片 = 打开编辑。 */
 const clickOrigins = (): void => { if (fold.value && !showOrigins.value) showOrigins.value = true; else if (!ro.value) openOrigins() }
-const editLevel = () => (npc.value
-  ? openChallenge(s.value.name)
-  : openLevelDialog(s.value.name))
+const editLevel = () => (crView.value ? openChallenge(s.value.name) : npc.value ? openTotalLevel(s.value.name) : openLevelDialog(s.value.name))
 </script>
 
 <template>
@@ -113,6 +120,7 @@ const editLevel = () => (npc.value
       <span class="ps-rests">
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-short-rest" @click="person.rest('short')"><Icon name="hourglass" :size="13" />短休</button>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-long-rest" @click="person.rest('long')"><Icon name="moon" :size="13" />长休</button>
+        <button v-if="hasInspiration" class="trpg-btn trpg-btn--small ps-insp-btn" type="button" :aria-pressed="!!sys.attributes.inspiration" :disabled="ro" data-testid="ps-insp" @click="toggleInspiration"><Icon :name="sys.attributes.inspiration ? 'star-fill' : 'star'" :size="13" />灵感</button>
         <button v-if="hd && hd.max" class="trpg-btn trpg-btn--small ps-hd-btn" type="button" data-testid="ps-hd" @click="openVital('hitDice')"><span>生命骰</span><b>{{ hd.value }}/{{ hd.max }}</b></button>
       </span>
     </div>
@@ -199,32 +207,40 @@ const editLevel = () => (npc.value
     <!-- 右边一列：等级块 + 特征框（12-05 驾驶员定：特征在职业与出身右边、等级下面、生命上面；短休 / 长休在头像下面）。窄屏这一列整块排在等级位置 -->
     <div class="ps-levelcol">
     <div class="ps-card ps-level" data-testid="ps-level">
-      <button v-if="!crView || npc" class="ps-pen" type="button" :aria-label="npc ? '改挑战等级' : '编辑等级与经验'" @click="editLevel"><Icon name="pencil-simple" :size="14" /></button>
+      <button class="ps-pen" type="button" :aria-label="crView ? '改挑战等级' : npc ? '改总等级' : '编辑等级与经验'" :disabled="ro" data-testid="ps-level-edit" @click="editLevel"><Icon name="pencil-simple" :size="14" /></button>
       <div class="ps-level-nums">
         <template v-if="crView">
-          <div><small>挑战等级</small><b>{{ npc ? crText(sys.details.cr) : '—' }}</b></div>
+          <div><small>挑战等级</small><b data-testid="ps-cr-value">{{ crText(crValue) }}</b></div>
           <div><small>熟练加值</small><b>{{ sys.attributes.prof == null ? '—' : signed(sys.attributes.prof) }}</b></div>
-          <div v-if="npc"><small>击败经验</small><b class="ps-num-md">{{ xp?.value == null ? '—' : Number(xp.value).toLocaleString('zh-CN') }}</b></div>
+          <div><small>击败经验</small><b class="ps-num-md">{{ rewardXp === null ? '—' : rewardXp.toLocaleString('zh-CN') }}</b></div>
+        </template>
+        <template v-else-if="npc">
+          <div><small>总等级</small><b data-testid="ps-note-level">{{ noteLevelOf(s) ?? '—' }}</b></div>
+          <div><small>熟练加值</small><b>{{ sys.attributes.prof == null ? '—' : signed(sys.attributes.prof) }}</b></div>
         </template>
         <template v-else>
           <div><small>总等级</small><b>{{ level.level || '—' }}</b></div>
           <div><small>熟练加值</small><b>{{ signed(sys.attributes.prof) }}</b></div>
-          <button class="ps-insp" type="button" :aria-pressed="!!sys.attributes.inspiration" :disabled="ro" data-testid="ps-insp" @click="toggleInspiration"><Icon :name="sys.attributes.inspiration ? 'star-fill' : 'star'" :size="14" />灵感</button>
         </template>
+        <span class="ps-level-switch" role="group" aria-label="显示哪张面板">
+          <button type="button" :aria-pressed="!crView" data-testid="ps-view-level" @click="choice = 'level'">等级</button>
+          <button type="button" :aria-pressed="crView" data-testid="ps-view-cr" @click="choice = 'cr'">挑战等级</button>
+        </span>
       </div>
-      <small v-if="crView && !npc" class="ps-unit-quiet" data-testid="ps-no-cr">玩家角色类型没有挑战等级这一项</small>
-      <div v-if="canAward" class="ps-xp-line">
+      <small v-if="crView && crValue === null" class="ps-unit-quiet" data-testid="ps-cr-unset">还没填挑战等级，点右上角铅笔填写</small>
+      <small v-else-if="!crView && npc && noteLevelOf(s) === null" class="ps-unit-quiet" data-testid="ps-level-unset">还没填总等级，点右上角铅笔填写</small>
+      <div v-if="crView && canAward" class="ps-xp-line">
         <small class="ps-unit-quiet">击败后发给队伍</small>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-award-xp" @click="openAward(s.name)"><Icon name="plus" :size="12" />获取经验</button>
       </div>
-      <div v-if="!crView && level.showXp" class="ps-xp">
+      <div v-if="!crView && !npc && level.showXp" class="ps-xp">
         <div class="ps-xp-line">
           <small>经验 <b>{{ Number(xp.value).toLocaleString('zh-CN') }}</b><template v-if="level.nextXp !== null"> / {{ level.nextXp.toLocaleString('zh-CN') }}</template> XP</small>
           <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-add-xp" @click="openExperience(s.name, true)"><Icon name="plus" :size="12" />加经验</button>
         </div>
         <span v-if="level.nextXp !== null" class="ps-meter" aria-hidden="true"><i :style="{ width: `${xp.pct ?? 0}%` }" /></span>
       </div>
-      <template v-if="!crView">
+      <template v-if="!crView && !npc">
         <div v-if="!cls.length" class="ps-xp-line">
           <small>职业未设置</small>
           <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" @click="openPick('classes', undefined, undefined, '选择起始职业')">选择起始职业</button>

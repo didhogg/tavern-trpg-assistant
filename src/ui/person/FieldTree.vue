@@ -58,7 +58,7 @@ const id = (path: string): string => `pf-${path.replace(/[^\w]/g, '-')}`
           <SelectField v-else-if="n.kind === 'select'" :model-value="selIn(n, draft[n.path])" :label="String(n.label ?? '')" :options="options(n)" :disabled="readOnly" @update:model-value="draft[n.path] = selOut($event)" />
           <RecordsField v-else-if="n.kind === 'records'" :node="n" :read-only="readOnly" />
           <div v-else-if="n.kind === 'multi'" class="pf-chips" role="group" :aria-label="String(n.label ?? '')">
-            <button v-for="o in options(n)" :key="o.value" type="button" class="trpg-pill pf-chip" :aria-pressed="asList(draft[n.path]).includes(o.value)" :disabled="readOnly" @click="toggle(n.path, o.value)">{{ o.label }}<small v-if="n.inForce === o.value" class="pf-chip-live" data-testid="pf-chip-live">生效中</small></button>
+            <button v-for="o in options(n)" :key="o.value" type="button" class="trpg-pill pf-chip" :data-state="n.chipStates?.[o.value]" :aria-pressed="asList(draft[n.path]).includes(o.value)" :disabled="readOnly" @click="toggle(n.path, o.value)">{{ o.label }}<small v-if="n.chipStates?.[o.value]" class="pf-chip-live" :data-testid="n.chipStates[o.value] === 'live' ? 'pf-chip-live' : 'pf-chip-idle'">{{ { live: '生效中', unfit: '现在不适用', lower: '没采用（算得更低）' }[n.chipStates[o.value]] }}</small></button>
           </div>
           <div v-else-if="n.kind === 'tags'" class="pf-tags">
             <TagPill v-for="v in asList(draft[n.path])" :key="v" :label="v" @remove="removeTag(n.path, v)" />

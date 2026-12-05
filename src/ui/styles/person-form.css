@@ -168,3 +168,4 @@
 .cd-part { display: grid; gap: var(--sp-1); }
 .cd-part + .cd-part { padding-top: var(--sp-4); border-top: var(--border) solid var(--line); }
 .cd-title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
+.pf-chip[data-state='unfit'], .pf-chip[data-state='lower'] { opacity: .72; }

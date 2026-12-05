@@ -34,6 +34,19 @@ const challengeRatings = (): number[] => {
 }
 
 /**
+ * 人物自己没有的那一半（玩家角色类型没有挑战等级、怪物类型没有总等级）：官方数据模型没有这个字段，插件把值存在人物自己的 flags 里（和 creatureTypeSource 同一处），
+ * 经验、熟练加值仍由官方算：玩家角色记了挑战等级就用官方 getCRExp 查击败经验，熟练加值照人物自己的等级。
+ */
+const TRACKED = { challengeRating: 'challengeRating', totalLevel: 'totalLevel' } as const
+const tracked = (a: any, key: keyof typeof TRACKED): number | null => { const v = a.flags?.['tavern-trpg']?.[TRACKED[key]]; return typeof v === 'number' && Number.isFinite(v) ? v : null }
+/** 击败这个人能得多少经验：怪物类型取官方算好的；玩家角色类型记了挑战等级才有（官方 getCRExp）。 */
+const rewardXp = (a: any): number | null => {
+  if (a.system.isNPC) return Number.isFinite(a.system.details?.xp?.value) ? a.system.details.xp.value : null
+  const cr = tracked(a, 'challengeRating')
+  return cr === null ? null : a.getCRExp(cr)
+}
+
+/**
  * 改动一条：set = 设成 value；remove = 删掉这个键（基准里没有的字段回到"没有"）。
  * 效果的三种改法共用一个定位：带 itemId = 那件物品里的效果（专长、装备自带的），不带 = 人物直属效果。
  */
@@ -153,7 +166,8 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       const effects = [...a.allApplicableEffects()]
       const base = {
         id: a.id, name: a.name, img: a.img, type: a.type, maxLevel: g.CONFIG.DND5E.maxLevel,
-        ...(a.system.isNPC ? { challengeRatings: challengeRatings() } : {}),
+        challengeRatings: challengeRatings(),
+        rewardXp: rewardXp(a),
         // 战役按经验升级吗（官方设置 levelingMode，官方角色表同一句取法）：怪物页「获取经验」按它显示
         levelingXp: g.game.settings.get('dnd5e', 'levelingMode') !== 'noxp',
         flags: plain(a.flags ?? {}),
@@ -263,7 +277,8 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
     /** 用独立人物副本预览，保留职业、巢穴与效果参与的官方计算。 */
     previewChallenge: (actorId: string, cr: number | null) => operate([], async (): Promise<ChallengePreview> => {
       const a = actor(actorId)
-      if (!a.system.isNPC || (cr !== null && !challengeRatings().includes(cr))) throw Error('挑战等级不在可选范围内')
+      if (cr !== null && !challengeRatings().includes(cr)) throw Error('挑战等级不在可选范围内')
+      if (!a.system.isNPC) return { xp: cr === null ? null : a.getCRExp(cr), proficiency: a.system.attributes.prof ?? null }
       const data = a.toObject()
       data.system.details.cr = cr
       const copy = new a.constructor(data)
