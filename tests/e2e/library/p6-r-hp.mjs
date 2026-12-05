@@ -192,7 +192,7 @@ try {
   check('最大生命弹窗：卡片标题是「调整值」，不再是「条目」', /调整值/.test(await text(page.getByTestId('pf-effects'))) && !/^条目/.test(await text(page.getByTestId('pf-effects'))))
   check('最大生命弹窗：当前 HP / 临时 HP / 临时最大生命不重复出现', !/当前 HP|临时 HP|临时最大生命/.test(feText))
   check('最大生命弹窗：底值收在「高级」里，默认收起', await page.getByTestId('pf-fold').isVisible() && !(await page.getByTestId('pf-fold').evaluate((el) => el.open)))
-  await page.getByTestId('pf-fold').locator('summary').click(); await settle(page, 400)
+  await page.getByTestId('pf-fold').locator(':scope > summary').click(); await settle(page, 400)
   const groups = await fe.locator('.pf-fold .pf-group[data-plain]').evaluateAll((els) => els.map((el) => getComputedStyle(el).borderLeftWidth))
   check('高级里：每级加值、全局加值不再被套进切边的盒子', groups.every((x) => x === '0px'), JSON.stringify(groups))
   await shot('06-maxhp-drawer')

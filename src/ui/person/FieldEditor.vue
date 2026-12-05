@@ -10,6 +10,7 @@ import { useModalStore } from '../../stores/modal'
 import Icon from '../kit/Icon.vue'
 import FieldTree from './FieldTree.vue'
 import HpComposition from './HpComposition.vue'
+import StatComposition from './StatComposition.vue'
 
 const props = defineProps<{
   target: { itemId?: string; path: string }
@@ -28,8 +29,8 @@ const props = defineProps<{
   omitPaths?: string[]
   /** 后端统一算出的当前值（只读，放在最上面，避免和官方底值混淆）。 */
   summary?: Array<{ label: string; value: string }>
-  /** 最大生命：「组成」用后端整理好的生命组成（HpComposition），不列官方算出来的字段。 */
-  composition?: 'hp'
+  /** 「组成」用后端整理好的读数（hp = 最大生命，ac / init / concentration = 战斗卡三项），不列官方算出来的字段；说明句也收进 ⓘ。 */
+  composition?: 'hp' | 'ac' | 'init' | 'concentration'
   /** 「底值」折进一个叫这个名字的折叠区（默认收起）。 */
   foldBase?: string
 }>()
@@ -64,7 +65,7 @@ function collect(n: ShownField): void {
   if (n.children) { n.children.forEach(collect); return }
   if (n.derived) return
   kinds.set(n.path, n)
-  const v = n.kind === 'html' ? htmlToText(String(n.value ?? '')) : n.kind === 'select' ? String(n.value ?? '') : n.kind === 'number' ? (n.value ?? '') : n.kind === 'multi' || n.kind === 'tags' ? [...((n.value as unknown[]) ?? [])].map(String) : n.value ?? (n.kind === 'boolean' ? false : '')
+  const v = n.kind === 'html' ? htmlToText(String(n.value ?? '')) : n.kind === 'select' ? String(n.value ?? '') : n.kind === 'number' ? (n.value ?? '') : n.kind === 'multi' || n.kind === 'tags' ? [...((n.value as unknown[]) ?? [])].map(String) : n.kind === 'records' ? ((n.value as Array<Record<string, unknown>>) ?? []).map((r) => ({ ...r })) : n.value ?? (n.kind === 'boolean' ? false : '')
   original.set(n.path, JSON.stringify(v))
   draft[n.path] = v
 }
@@ -112,6 +113,8 @@ function valueOf(path: string): { ok: boolean; value?: unknown } {
   }
   if (n.kind === 'select') return { ok: true, value: n.numeric ? Number(v) : v === '' && n.value === null ? null : v }
   if (n.kind === 'html') return { ok: true, value: textToHtml(String(v ?? '')) }
+  // 响应式代理不能跨小窗传（DataCloneError）：转成普通数据再交
+  if (n.kind === 'records') return { ok: true, value: Array.isArray(v) ? JSON.parse(JSON.stringify(v)) : [] }
   return { ok: true, value: v }
 }
 const changedPaths = computed(() => [...kinds.keys()].filter((p) => JSON.stringify(draft[p]) !== original.get(p)))
@@ -156,6 +159,7 @@ async function save(): Promise<void> {
           <span>{{ total.label }}</span><b>{{ total.value }}</b>
         </div>
         <HpComposition v-if="composition === 'hp'" />
+        <StatComposition v-else-if="composition" :kind="composition" />
         <section v-else-if="parts.length" class="pf-card" data-testid="pf-parts">
           <h4>组成<small>官方算出来的，改下面的调整值和底值就会变</small></h4>
           <div v-for="p in parts" :key="p.label" class="pf-entry"><span>{{ p.label }}</span><b>{{ p.value }}</b><em class="pf-src">算出</em></div>
@@ -193,12 +197,12 @@ async function save(): Promise<void> {
           <summary><Icon name="caret-right" :size="12" />{{ foldBase }}</summary>
           <section class="pf-card pf-base">
             <h4>底值</h4>
-            <FieldTree :node="info.tree" :read-only="person.readOnly" :names="names" />
+            <FieldTree :node="info.tree" :read-only="person.readOnly" :names="names" :fold-hints="!!composition" />
           </section>
         </details>
         <section v-else-if="kinds.size" class="pf-card pf-base">
           <h4>底值</h4>
-          <FieldTree :node="info.tree" :read-only="person.readOnly" :names="names" />
+          <FieldTree :node="info.tree" :read-only="person.readOnly" :names="names" :fold-hints="!!composition" />
         </section>
       </div>
       <div class="pf-foot">

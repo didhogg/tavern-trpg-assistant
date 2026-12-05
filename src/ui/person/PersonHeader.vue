@@ -21,6 +21,7 @@ import { openChallenge, openLevelChange, openLevelDialog } from './level-open'
 import { useTraitOptions } from './trait-options'
 import type { SheetTraits } from '../../rules/kernel/frame/sheet-traits'
 import type { Displayed } from '../../rules/kernel/shown'
+import type { ShownStatBreakdown } from '../../rules/kernel/person-views'
 import TraitRows from './TraitRows.vue'
 import { classBuilds } from './view-tabs'
 import { useRaceFamily } from './race-family'
@@ -82,9 +83,13 @@ const setExhaustion = (n: number): void => { const cur = Number(sys.value.attrib
 const setDeath = (which: 'success' | 'failure', n: number): void => { const cur = Number(death.value[which] ?? 0); const v = cur === n ? n - 1 : n; void person.edit(`死亡豁免${which === 'success' ? '成功' : '失败'}设为 ${v}`, [{ kind: 'set', path: `system.attributes.death.${which}`, value: v }]) }
 
 const editHp = () => openFields('最大生命', { path: 'system.attributes.hp' }, { hint: '当前生命在卡上点数字直接改，临时生命、临时上限用卡上的「临时值」；这里管最大生命怎么来的。', total: { label: '最大生命', value: String(sys.value.attributes.hp?.max ?? '') }, addKey: 'system.attributes.hp.bonuses.overall', composition: 'hp', foldBase: '高级', omitPaths: ['system.attributes.hp.value', 'system.attributes.hp.temp', 'system.attributes.hp.tempmax'] })
-const editAc = () => openFields('护甲等级', { path: 'system.attributes.ac' }, { total: { label: 'AC', value: String(sys.value.attributes.ac?.value ?? '') }, addKey: 'system.attributes.ac.bonus' })
-const editInit = () => openFields('先攻', { path: 'system.attributes.init' }, { total: { label: '先攻', value: signed(sys.value.attributes.init?.total) }, addKey: 'system.attributes.init.bonus' })
-const editConc = () => openFields('专注', { path: 'system.attributes.concentration' }, { total: { label: '专注豁免', value: signed(sys.value.attributes.concentration?.save) }, addKey: 'system.attributes.concentration.bonuses.save' })
+const editAc = () => openFields('护甲等级', { path: 'system.attributes.ac' }, { total: { label: 'AC', value: String(sys.value.attributes.ac?.value ?? '') }, addKey: 'system.attributes.ac.bonus', composition: 'ac', foldBase: '公式与底值' })
+const editInit = () => openFields('先攻', { path: 'system.attributes.init' }, { total: { label: '先攻', value: signed(sys.value.attributes.init?.total) }, addKey: 'system.attributes.init.bonus', composition: 'init' })
+const editConc = () => openFields('专注', { path: 'system.attributes.concentration' }, { total: { label: '专注豁免', value: signed(sys.value.attributes.concentration?.save) }, addKey: 'system.attributes.concentration.bonuses.save', composition: 'concentration' })
+/** 战斗格底下的一行小字（后端的组成读数）：AC 当前公式、先攻 / 专注用哪项属性。 */
+const bk = computed(() => (s.value.breakdown ?? {}) as Record<'ac' | 'init' | 'concentration', ShownStatBreakdown | null | undefined>)
+const acNote = computed(() => (bk.value.ac?.override ? '' : String(bk.value.ac?.formula ?? '')))
+const ofNote = (k: 'init' | 'concentration'): string => { const r = bk.value[k]?.rows[0]; return r ? `${r.of ?? ''}${k === 'concentration' ? r.label : ''}` : '' }
 const editAbility = (k: string, label: string) => openAbility(k, label)
 const editAbilities = () => openAttributes()
 const editLevel = () => (npc.value
@@ -246,9 +251,9 @@ const editLevel = () => (npc.value
 
       <div class="ps-card ps-combat" data-testid="ps-combat">
         <button class="ps-pen" type="button" aria-label="改护甲等级" :disabled="ro" @click="editAc"><Icon name="pencil-simple" :size="14" /></button>
-        <button class="ps-box" type="button" data-testid="ps-ac" @click="editAc"><small>AC</small><b>{{ sys.attributes.ac?.value }}</b></button>
-        <button class="ps-box" type="button" data-testid="ps-init" @click="editInit"><small>先攻</small><b>{{ signed(sys.attributes.init?.total) }}</b></button>
-        <button v-if="sys.attributes.spellcasting" class="ps-box" type="button" data-testid="ps-conc" @click="editConc"><small>专注</small><b>{{ signed(sys.attributes.concentration?.save) }}</b></button>
+        <button class="ps-box" type="button" data-testid="ps-ac" @click="editAc"><small>AC</small><b>{{ sys.attributes.ac?.value }}</b><i v-if="acNote" class="ps-box-note" data-testid="ps-ac-note">{{ acNote }}</i></button>
+        <button class="ps-box" type="button" data-testid="ps-init" @click="editInit"><small>先攻</small><b>{{ signed(sys.attributes.init?.total) }}</b><i v-if="ofNote('init')" class="ps-box-note" data-testid="ps-init-note">{{ ofNote('init') }}</i></button>
+        <button v-if="sys.attributes.concentration" class="ps-box" type="button" data-testid="ps-conc" @click="editConc"><small>专注</small><b>{{ signed(sys.attributes.concentration?.save) }}</b><i v-if="ofNote('concentration')" class="ps-box-note" data-testid="ps-conc-note">{{ ofNote('concentration') }}</i></button>
         <div v-if="leg.act.length || leg.res.length" class="ps-leg">
           <span v-if="leg.act.length"><small>传奇动作</small><i v-for="p in leg.act" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>
           <span v-if="leg.res.length"><small>传奇抗性</small><i v-for="p in leg.res" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>

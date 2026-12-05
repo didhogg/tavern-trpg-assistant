@@ -14,6 +14,7 @@ import { sheetLevels } from './sheet-levels'
 import { originGrowth, originIndex } from './origin-view'
 import { originGrants } from './origin-grants'
 import { hitPointBreakdown } from './hp-breakdown'
+import { armorClassBreakdown, concentrationBreakdown, initiativeBreakdown } from './shell-breakdown'
 import { baseItemIds } from './author-classes'
 import type { OffRow } from './off'
 import { nameText, registryCaptured, statusKey, tableNames } from './registry-keys'
@@ -115,10 +116,6 @@ async function rawConfig(Cls: any, a: any): Promise<Record<string, any> | null> 
   const base = await app._prepareContext({ parts: [] })
   return app._preparePartContext(Object.keys(Cls.PARTS ?? {})[0] ?? 'config', base, {})
 }
-async function configContext(Cls: any, a: any, keys: string[]): Promise<Record<string, unknown> | null> {
-  const ctx = await rawConfig(Cls, a)
-  return ctx ? Object.fromEntries(keys.filter((k) => k in ctx).map((k) => [k, plain(ctx[k])])) : null
-}
 
 /** 掷骰登记表：一种检定一行，都是官方 roll* 入口；加一种 = 加一行。 */
 const CHECKS: Record<string, (a: any, key?: string) => Promise<any[] | null>> = {
@@ -189,7 +186,9 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       w.lap('origins')
       const breakdown = {
         hp: hitPointBreakdown(a, await rawConfig(apps.HitPointsConfig, a), entries),
-        ac: await configContext(apps.ArmorClassConfig, a, ['calculations', 'formulaLabel']),
+        ac: armorClassBreakdown(a, entries),
+        init: initiativeBreakdown(a),
+        concentration: concentrationBreakdown(a),
       }
       w.lap('breakdown')
       return { ...base, shown, view, traits, levels: undefined, origins, breakdown, ms: w.done() }

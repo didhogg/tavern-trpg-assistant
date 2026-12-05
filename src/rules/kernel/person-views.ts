@@ -153,6 +153,15 @@ export interface HitPointBreakdown {
 }
 export type ShownHitPointBreakdown = Displayed<HitPointBreakdown>
 
+/** 战斗卡三项的组成里的一行：label = 这一项叫什么，of = 属于哪项属性（可无），n = 对合计的贡献，value = 显示的写法（公式型加值是文字）。 */
+export interface BreakdownRow { id: string; label: FrameText; of: FrameText | null; value: string; n: number }
+/**
+ * AC / 先攻 / 专注的组成（frame/shell-breakdown.ts）：rows 的 n 加起来 = total（引擎自己的合计）。
+ * formula = AC 现在用的公式名；override = AC 被「覆盖值」顶掉（只有一行）；limit = 专注上限（同时专注几个）。
+ */
+export interface StatBreakdown { total: number; formula: FrameText | null; override: boolean; rows: BreakdownRow[]; limit?: number }
+export type ShownStatBreakdown = Displayed<StatBreakdown>
+
 /** 可按页读取，未传请求时保留完整人物读数。 */
 export type SheetRequest = { kind: 'page' | 'parts'; parts: string[] } | { kind: 'levels' }
 

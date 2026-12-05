@@ -8,9 +8,10 @@ import SelectField from '../kit/SelectField.vue'
 import Switch from '../kit/Switch.vue'
 import TagPill from '../kit/TagPill.vue'
 import Icon from '../kit/Icon.vue'
+import RecordsField from './RecordsField.vue'
 
 defineOptions({ name: 'FieldTree' })
-const props = defineProps<{ node: ShownField; depth?: number; readOnly?: boolean; names?: Record<string, string> }>()
+const props = defineProps<{ node: ShownField; depth?: number; readOnly?: boolean; names?: Record<string, string>; foldHints?: boolean }>()
 /** 编辑窗口的暂存值（FieldEditor 提供，各层共用同一份）。 */
 const draft = inject<Record<string, unknown>>('pfDraft', {})
 /** 官方没给名字的分组（每个属性、每个技能）：按路径最后一段查调用方给的名字表。 */
@@ -19,7 +20,11 @@ const groupName = (n: ShownField): string | null => (n.label ? String(n.label) :
 const hasEditable = (n: ShownField): boolean => n.children ? n.children.some(hasEditable) : !n.derived
 const leaves = computed(() => (props.node.children ?? []).filter((c) => !c.children && !c.derived))
 const groups = computed(() => (props.node.children ?? []).filter((c) => c.children && hasEditable(c)))
-const options = (n: ShownField) => (n.choices ?? []).map((c) => ({ value: String(c.value), label: String(c.label) }))
+// 选项里有「空值」（先攻 / 专注的「默认」）：下拉控件把空字符串当成没选、显示「请选择」，所以界面里换成一个占位值，存取时换回去
+const EMPTY = '__empty__'
+const options = (n: ShownField) => (n.choices ?? []).map((c) => ({ value: String(c.value) === '' ? EMPTY : String(c.value), label: String(c.label) }))
+const selIn = (n: ShownField, v: unknown): string => (String(v ?? '') === '' && (n.choices ?? []).some((c) => String(c.value) === '') ? EMPTY : String(v ?? ''))
+const selOut = (v: unknown): string => (v === EMPTY ? '' : String(v ?? ''))
 // 选项少、名字短：分段按钮一眼看完；否则下拉
 /** 有名字的分组默认收起（点组名展开）；整个窗口只有这一组时直接展开。属性值 = 六项一行一个、点开再展开（线框 p6-13b）。 */
 const openByDefault = computed(() => !(props.depth ?? 0) && groups.value.length === 1 && !leaves.value.length)
@@ -45,12 +50,13 @@ const id = (path: string): string => `pf-${path.replace(/[^\w]/g, '-')}`
   <div class="pf-fields">
     <template v-for="n in leaves" :key="n.path">
       <div class="pf-row" :data-kind="n.kind" :data-path="n.path">
-        <label class="pf-label" :for="id(n.path)">{{ n.label ?? n.path.split('.').pop() }}<small v-if="n.hint" class="pf-hint">{{ n.hint }}</small></label>
+        <label class="pf-label" :for="id(n.path)">{{ n.label ?? n.path.split('.').pop() }}<small v-if="n.hint && !foldHints" class="pf-hint">{{ n.hint }}</small><details v-else-if="n.hint" class="pf-hintfold"><summary aria-label="说明" title="说明"><Icon name="info" :size="13" /></summary><small class="pf-hint" data-testid="pf-hint">{{ n.hint }}</small></details></label>
         <div class="pf-control">
           <input v-if="n.kind === 'number'" :id="id(n.path)" v-model="draft[n.path]" class="trpg-input pf-num" type="number" :min="n.min" :max="n.max" :step="n.step ?? (n.integer ? 1 : 'any')" :placeholder="n.nullable ? '不填' : ''" :disabled="readOnly">
           <Switch v-else-if="n.kind === 'boolean'" :id="id(n.path)" v-model="(draft[n.path] as boolean)" :label="String(n.label ?? '')" :disabled="readOnly" />
-          <Segmented v-else-if="n.kind === 'select' && segmented(n)" v-model="(draft[n.path] as string)" :label="String(n.label ?? '')" :options="options(n)" />
-          <SelectField v-else-if="n.kind === 'select'" v-model="(draft[n.path] as string)" :label="String(n.label ?? '')" :options="options(n)" :disabled="readOnly" />
+          <Segmented v-else-if="n.kind === 'select' && segmented(n)" :model-value="selIn(n, draft[n.path])" :label="String(n.label ?? '')" :options="options(n)" @update:model-value="draft[n.path] = selOut($event)" />
+          <SelectField v-else-if="n.kind === 'select'" :model-value="selIn(n, draft[n.path])" :label="String(n.label ?? '')" :options="options(n)" :disabled="readOnly" @update:model-value="draft[n.path] = selOut($event)" />
+          <RecordsField v-else-if="n.kind === 'records'" :node="n" :read-only="readOnly" />
           <div v-else-if="n.kind === 'multi'" class="pf-chips" role="group" :aria-label="String(n.label ?? '')">
             <button v-for="o in options(n)" :key="o.value" type="button" class="trpg-pill pf-chip" :aria-pressed="asList(draft[n.path]).includes(o.value)" :disabled="readOnly" @click="toggle(n.path, o.value)">{{ o.label }}</button>
           </div>
@@ -66,10 +72,10 @@ const id = (path: string): string => `pf-${path.replace(/[^\w]/g, '-')}`
     <template v-for="grp in groups" :key="grp.path">
       <details v-if="groupName(grp)" class="pf-group" :open="openByDefault" :data-depth="depth ?? 0" :data-path="grp.path">
         <summary class="pf-group-title"><Icon name="caret-right" :size="12" />{{ groupName(grp) }}</summary>
-        <FieldTree :node="grp" :depth="(depth ?? 0) + 1" :read-only="readOnly" :names="names" />
+        <FieldTree :node="grp" :depth="(depth ?? 0) + 1" :read-only="readOnly" :names="names" :fold-hints="foldHints" />
       </details>
       <section v-else class="pf-group" data-plain :data-depth="depth ?? 0">
-        <FieldTree :node="grp" :depth="(depth ?? 0) + 1" :read-only="readOnly" :names="names" />
+        <FieldTree :node="grp" :depth="(depth ?? 0) + 1" :read-only="readOnly" :names="names" :fold-hints="foldHints" />
       </section>
     </template>
   </div>

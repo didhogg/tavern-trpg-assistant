@@ -3,7 +3,7 @@
 //   选项（官方选项表，官方设置窗口另给的按登记表）、范围、当前底值（存的值）；官方算出来不存的字段只读、给算好的值（明细）；另给：改到这一块的效果（谁改的、怎么改、改多少）。
 /* eslint-disable @typescript-eslint/no-explicit-any -- Foundry / dnd5e 字段定义与文档没有类型声明。 */
 import type { ActorGetter, Operate } from './commands-items'
-import { asData, fromAuthor } from '../shown'
+import { asData, fromAuthor, plugin } from '../shown'
 import { keyText } from './system-text'
 import { nameText } from './registry-keys'
 import { itemText } from './sheet-texts'
@@ -12,7 +12,7 @@ import type { FieldEffect } from '../person-views'
 
 const g = globalThis as any
 
-export type FieldKind = 'number' | 'boolean' | 'select' | 'multi' | 'tags' | 'text' | 'formula' | 'html'
+export type FieldKind = 'number' | 'boolean' | 'select' | 'multi' | 'tags' | 'text' | 'formula' | 'html' | 'records'
 export interface FieldNode {
   path: string
   label: FrameText | null
@@ -29,6 +29,11 @@ export interface FieldNode {
   derived?: boolean
   /** 单选但存的是数（豁免熟练、优势模式……）：选完按数写回。 */
   numeric?: boolean
+  /** 三态（不限 / 是 / 否）：官方存 null / true / false，界面按单选给，写回时换回去。 */
+  tri?: boolean
+  /** records（一行一条的结构数组，例：自定义 AC 公式）：每条里的字段（path 只是条内的键）和新建一条的初始值。 */
+  fields?: FieldNode[]
+  blank?: unknown
   children?: FieldNode[]
 }
 
@@ -59,6 +64,13 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: () => Array<[string | number
   // movement-senses / languages-config：单位
   { path: /^system\.attributes\.(movement|senses)\.units$/, options: () => Object.entries(g.CONFIG.DND5E.movementUnits).map(([v, a]: [string, any]) => [v, a.label]) },
 ]
+/** 结构数组字段（官方 ArrayField 里套 SchemaField）：只登记过的路径才摆成「一行一条」，别处原样不动。 */
+const RECORD_PATHS = [/^system\.attributes\.ac\.formulas$/]
+/** 三态字段的选项：不限 / 必须 / 不能，名字取官方语言键（<字段所在的语言前缀>.<键>.required / .excluded）。 */
+function triChoices(path: string, key: string): Array<{ value: string; label: FrameText }> {
+  const prefix = `DND5E.ARMORCLASS.FIELDS.${path.replace(/^system\./, '')}.element.${key}`
+  return [{ value: 'any', label: plugin('不限') }, { value: 'true', label: keyText(`${prefix}.required`) ?? asData('true') }, { value: 'false', label: keyText(`${prefix}.excluded`) ?? asData('false') }]
+}
 const registered = (path: string): Array<{ value: string; label: FrameText }> | undefined => {
   const hit = FIELD_OPTIONS.find((r) => r.path.test(path))
   return hit?.options().map(([value, label]) => ({ value: String(value), label: (typeof label === 'string' ? fieldText(label) : null) ?? asData(String(value)) }))
@@ -107,6 +119,15 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
     const children = Object.keys(source).map((k) => node(field.model, `${path}.${k}`, source[k], depth + 1, doc)).filter((x): x is FieldNode => !!x)
     return children.length ? { ...base, children } : null
   }
+  if (RECORD_PATHS.some((r) => r.test(path)) && field instanceof F.ArrayField && field.element instanceof F.SchemaField) {
+    const fields = Object.entries<any>(field.element.fields).map(([k, f]): FieldNode | null => {
+      const tri = f instanceof F.BooleanField && !!f.nullable
+      const kind = tri ? 'select' : kindOf(f)
+      if (!kind) return null
+      return { path: k, label: fieldText(f.label), hint: fieldText(f.hint), kind, ...(tri ? { tri: true, choices: triChoices(path, k) } : {}) }
+    }).filter((x): x is FieldNode => !!x)
+    return { ...base, kind: 'records', fields, blank: field.element.getInitialValue?.() ?? {}, value: (Array.isArray(source) ? source : []).map((r: any) => ({ ...r })) }
+  }
   const extra = registered(path)
   const kind = extra && field instanceof F.SetField ? 'multi' : extra && (field instanceof F.StringField || field instanceof F.NumberField) ? 'select' : kindOf(field)
   if (!kind) return null
@@ -116,7 +137,7 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
   const out: FieldNode = { ...base, kind, value: value instanceof Set ? [...value] : value ?? null, ...(derived ? { derived: true } : {}) }
   if (extra) { out.choices = extra; if (field instanceof F.NumberField) out.numeric = true }
   else if (kind === 'select') out.choices = choicesOf(field)
-  if (kind === 'multi') out.choices = choicesOf(field.element)
+  if (kind === 'multi' && !extra) out.choices = choicesOf(field.element)
   if (kind === 'number') Object.assign(out, { min: field.min, max: field.max, step: field.step, integer: !!field.integer, nullable: !!field.nullable })
   return out
 }

@@ -139,3 +139,18 @@
 .ps-adj-input { font-variant-numeric: tabular-nums; }
 .ps-adj-preview { margin: 0; min-height: 1.5em; color: var(--text2); font-size: var(--fs-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .ps-adj-preview[data-bad] { color: var(--danger-text); }
+
+/* 说明句收进 ⓘ（点开才看）；一行一条的结构数组字段（自定义 AC 公式） */
+.pf-hintfold { display: inline-block; margin-left: var(--sp-1); }
+.pf-hintfold > summary { display: inline-flex; align-items: center; cursor: pointer; color: var(--text2); list-style: none; }
+.pf-hintfold > summary::-webkit-details-marker { display: none; }
+.pf-hintfold[open] { display: block; margin-left: 0; }
+.pf-row[data-kind='records'] { grid-template-columns: minmax(0, 1fr); }
+.pf-records { display: grid; gap: var(--sp-2); }
+.pf-record { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-3); padding: var(--sp-3); padding-right: 40px; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.pf-record-field { display: grid; gap: 2px; min-width: 0; font-size: var(--fs-sm); }
+.pf-record-field > label { color: var(--text2); font-size: var(--fs-xs); }
+.pf-record > .pf-x { position: absolute; top: var(--sp-2); right: var(--sp-2); }
+.pf-total-row { border-top: var(--border) solid var(--line); font-weight: var(--fw-semibold); }
+.pf-records > .pf-add { justify-self: start; margin: 0; }
+.pf-total-row small { margin-left: var(--sp-2); font-weight: var(--fw-normal, 400); color: var(--text2); }
