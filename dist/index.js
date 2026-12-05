@@ -76194,10 +76194,7 @@ var DFe = {
 			},
 			addKey: "system.attributes.concentration.bonuses.save",
 			composition: "concentration"
-		}), fe = Y(() => i.value.breakdown ?? {}), pe = Y(() => fe.value.ac?.override ? "" : String(fe.value.ac?.formula ?? "")), me = (e) => {
-			let t = fe.value[e]?.rows[0];
-			return t ? `${t.of ?? ""}${e === "concentration" ? t.label : ""}` : "";
-		}, he = (e, t) => r5(e, t), ge = () => EFe(), _e = () => s.value ? OAe(i.value.name) : T8(i.value.name);
+		}), fe = Y(() => i.value.breakdown ?? {}), pe = Y(() => fe.value.ac?.override ? "" : String(fe.value.ac?.formula ?? "")), me = (e) => String(fe.value[e]?.rows[0]?.of ?? ""), he = (e, t) => r5(e, t), ge = () => EFe(), _e = () => s.value ? OAe(i.value.name) : T8(i.value.name);
 		return (e, n) => (H(), U("section", UFe, [G("div", WFe, [
 			G("div", GFe, [K(eCe), G("span", KFe, [
 				G("button", {

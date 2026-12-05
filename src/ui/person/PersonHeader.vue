@@ -89,7 +89,7 @@ const editConc = () => openFields('专注', { path: 'system.attributes.concentra
 /** 战斗格底下的一行小字（后端的组成读数）：AC 当前公式、先攻 / 专注用哪项属性。 */
 const bk = computed(() => (s.value.breakdown ?? {}) as Record<'ac' | 'init' | 'concentration', ShownStatBreakdown | null | undefined>)
 const acNote = computed(() => (bk.value.ac?.override ? '' : String(bk.value.ac?.formula ?? '')))
-const ofNote = (k: 'init' | 'concentration'): string => { const r = bk.value[k]?.rows[0]; return r ? `${r.of ?? ''}${k === 'concentration' ? r.label : ''}` : '' }
+const ofNote = (k: 'init' | 'concentration'): string => String(bk.value[k]?.rows[0]?.of ?? '')
 const editAbility = (k: string, label: string) => openAbility(k, label)
 const editAbilities = () => openAttributes()
 const editLevel = () => (npc.value
