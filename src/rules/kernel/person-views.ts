@@ -6,8 +6,25 @@ import type { KernelRefFlags } from '../../core/saves/split'
 
 export interface ChallengePreview { xp: number | null; proficiency: number | null }
 
-/** 特殊特质页：官方 characterFlags 按分组。 */
-export interface SpecialTraits { sections: Array<{ label: string; fields: Array<{ key: string; path: string; name: string; hint: string; type: 'boolean' | 'number' | 'string'; choices: Array<{ value: string; label: string }> | null; value: unknown }> }> }
+/**
+ * 特殊特质页（官方 characterFlags + 全局加值）：sections 按 group 分栏（flags = 特性 / 种族特质……，bonuses = 全局调整值）；
+ * 每项的 granted = 现在生效的、带来这一项的效果（种族 / 专长 / 职业等，名字 + 来自哪件东西）；active = 现在生效的项（摘要行用）。
+ */
+export interface SpecialTraitField {
+  key: string; path: string; name: string; hint: string
+  type: 'boolean' | 'number' | 'string' | 'formula'
+  choices: Array<{ value: string; label: string }> | null
+  value: unknown
+  /** 官方给的默认值提示（重击阈值 20、近战重击伤害骰 0）。 */
+  placeholder: number | string | null
+  granted: Array<{ name: string | null; origin: string | null }>
+  /** 公式字段做成「不填 + 步进」。 */
+  stepper?: boolean
+}
+export interface SpecialTraits {
+  sections: Array<{ group: 'flags' | 'bonuses'; label: string; fields: SpecialTraitField[] }>
+  active: Array<{ key: string; name: string; value: unknown; by: Array<{ name: string | null; origin: string | null }> }>
+}
 /** 特质勾选页的一项：官方选项 + 现在是否选中 / 被整类覆盖 / 自动来源 / 取下目标。 */
 export interface TraitChoiceRow {
   key: string

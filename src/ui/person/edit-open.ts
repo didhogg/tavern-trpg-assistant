@@ -7,6 +7,7 @@ import CombatDialog from './CombatDialog.vue'
 import SkillDialog from './SkillDialog.vue'
 import FieldsHeader from './FieldsHeader.vue'
 import SkillTableDialog from './SkillTableDialog.vue'
+import SpecialTraitsPage from './SpecialTraitsPage.vue'
 import ItemPickPage from './ItemPickPage.vue'
 import ImportAsk from './ask/ImportAsk.vue'
 import type { AddKind } from '../../rules/kernel/card-types'
@@ -25,6 +26,10 @@ export function openFields(title: string, target: { itemId?: string; path: strin
   useModalStore().open({ key: `person-fields:${target.itemId ?? ''}:${target.path}`, title, component: markRaw(FieldEditor), props: { target, title, ...rest }, ...(autoHeader ? { header: markRaw(FieldsHeader) } : {}), variant: 'dialog', width, height: 760 })
 }
 
+/** 特殊特质窗口：only = flags 只开「特性 / 种族特质」，bonuses 只开「全局调整值」，不给 = 三栏全开。同一批官方字段。 */
+export function openSpecialTraits(only?: 'flags' | 'bonuses'): void {
+  useModalStore().open({ key: `person-special-traits:${only ?? 'all'}`, title: only === 'bonuses' ? '全局调整值' : '特殊特质', component: markRaw(SpecialTraitsPage), props: { only }, header: markRaw(FieldsHeader), variant: 'dialog', width: 620, height: 720 })
+}
 /** 单个技能的设置窗口（熟练与属性 · 调整值 · 掷骰范围与优势 · 全局调整值 · 被动调整值）。 */
 export function openSkill(key: string, label: string): void {
   useModalStore().open({ key: `person-skill:${key}`, title: `${label}设置`, component: markRaw(SkillDialog), props: { skillKey: key, label }, header: markRaw(FieldsHeader), variant: 'dialog', width: 560, height: 760 })

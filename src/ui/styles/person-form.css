@@ -204,3 +204,15 @@
 .sk-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); margin: 0; padding-bottom: var(--sp-3); border-bottom: var(--border) solid var(--line); font-size: var(--fs-sm); color: var(--text2); }
 .sk-sum b { margin-left: var(--sp-1); color: var(--text); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
 .sk-sum-plus { color: var(--text3); }
+
+/* 特殊特质窗口（驾驶员 12-06）：名字和开关一行，说明在下面通栏；种族 / 专长带来的项写一行来源 */
+.st-list { display: grid; padding: var(--sp-1) var(--sp-3) var(--sp-3); }
+.st-row { display: grid; gap: 2px; padding: var(--sp-2) 0; }
+.st-row + .st-row { border-top: var(--border) solid var(--line); }
+.st-main { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 32px; }
+.st-name { font-size: var(--fs-sm); color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.st-control { flex: none; display: inline-flex; align-items: center; }
+.st-control .trpg-input { width: 9em; }
+.st-hint { color: var(--text2); font-size: var(--fs-xs); line-height: var(--lh-ui); }
+.st-grant { color: var(--accent); font-size: var(--fs-xs); }
+.st-row[data-granted] .st-name { font-weight: 600; }

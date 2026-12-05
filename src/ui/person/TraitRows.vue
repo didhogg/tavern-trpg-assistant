@@ -65,5 +65,6 @@ const headRows = computed(() => props.rows.filter((row) => active(row).length))
         <button v-if="editable" class="ps-skill-icon" type="button" :aria-label="`改${row.title}`" @click="emit('edit', row)"><Icon name="gear" :size="12" /></button>
       </dd>
     </template>
+    <slot name="tail" />
   </dl>
 </template>

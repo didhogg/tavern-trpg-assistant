@@ -88,11 +88,18 @@ const CHIP_STATES: Record<string, (doc: any, selected: string[]) => NonNullable<
  * 「调整值」类公式字段（驾驶员 12-06）：输入框用「不填 + 步进」的样子；有 label 的换成「…调整值」的叫法（官方汉化叫「…加值」）。
  * 登记：加一类 = 加一行，名字不在别处写。公式照样能敲（官方这些字段本来就是公式）。
  */
-const ADJUST_FIELDS: Array<{ path: RegExp; label?: string }> = [
+const ROLL_KIND: Record<string, string> = { msak: '近战法术攻击', mwak: '近战武器攻击', rsak: '远程法术攻击', rwak: '远程武器攻击' }
+const ABILITY_ROLL: Record<string, string> = { check: '属性检定', save: '属性豁免', skill: '技能检定', tool: '工具检定' }
+const ADJUST_FIELDS: Array<{ path: RegExp; label?: string | ((m: RegExpMatchArray) => string) }> = [
   { path: /^system\.skills\.[^.]+\.roll\.bonus$/, label: '技能检定调整值' },
   { path: /^system\.skills\.[^.]+\.bonuses\.passive$/, label: '被动调整值' },
   { path: /^system\.skills\.[^.]+\.value$/, label: '技能熟练等级' },
-  { path: /^system\.rolls\.ability\.(check|skill)\.bonus$/ },
+  // 全局加值（官方特殊特质页里的「全局加值」栏：bonuses.spell.dc + rolls 下所有 bonus）：官方汉化叫「…加值」，统一叫「…调整值」
+  { path: /^system\.rolls\.ability\.(check|save|skill|tool)\.bonus$/, label: (m) => `全局${ABILITY_ROLL[m[1]!]}调整值` },
+  { path: /^system\.rolls\.attack\.bonus$/, label: '全局攻击调整值' },
+  { path: /^system\.rolls\.attack\.(msak|mwak|rsak|rwak)\.bonus$/, label: (m) => `${ROLL_KIND[m[1]!]}调整值` },
+  { path: /^system\.rolls\.damage\.(msak|mwak|rsak|rwak)\.bonus$/, label: (m) => `${ROLL_KIND[m[1]!]}伤害调整值` },
+  { path: /^system\.bonuses\.spell\.dc$/, label: '全局法术DC调整值' },
   // 属性窗口（驾驶员 12-06）：检定 / 豁免 / 攻击各自的调整值，熟练等级那一项管的是豁免
   { path: /^system\.abilities\.[^.]+\.check\.roll\.bonus$/, label: '检定调整值' },
   { path: /^system\.abilities\.[^.]+\.save\.roll\.bonus$/, label: '豁免调整值' },
@@ -182,7 +189,7 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
   if (kind === 'multi' && !extra) out.choices = choicesOf(field.element)
   if (kind === 'multi' && CHIP_STATES[path] && Array.isArray(out.value)) out.chipStates = CHIP_STATES[path](doc, out.value as string[])
   const adjust = ADJUST_FIELDS.find((r) => r.path.test(path))
-  if (adjust) { if (kind === 'formula') out.stepper = true; if (adjust.label) out.label = plugin(adjust.label) }
+  if (adjust) { if (kind === 'formula') out.stepper = true; if (adjust.label) out.label = plugin(typeof adjust.label === 'function' ? adjust.label(path.match(adjust.path)!) : adjust.label) }
   if (kind === 'number') Object.assign(out, { min: field.min, max: field.max, step: field.step, integer: !!field.integer, nullable: !!field.nullable })
   return out
 }
@@ -245,23 +252,45 @@ export function createFieldCommands(operate: Operate, actor: ActorGetter) {
     }),
 
     /**
-     * 特殊特质（照官方 _prepareSpecialTraitsContext：CONFIG.DND5E.characterFlags 逐项，按 section 分组；已弃用的项只有用着才列）：
-     * 每项 名字 · 说明 · 类型（开关 / 数字 / 文字，官方 type）· 可选项（有就给）· 现值（人物 flags.dnd5e.<项>）。文字过唯一出口。
+     * 特殊特质页（照官方 _prepareSpecialTraitsContext，Tidy5e 同）：三栏，分组 group 标明哪栏——
+     *   flags   = CONFIG.DND5E.characterFlags 逐项，按 section 分组（已弃用的项只有用着才列）；每项 名字 · 说明 · 类型 · 可选项 · 默认值提示（官方 placeholder）· 现值（存的值）· 带来这项的效果（种族 / 专长 / 职业等）。
+     *   bonuses = 全局加值：官方 addBonus 的走法（bonuses 下全部字段 + rolls 下所有叫 bonus 的字段），名字过登记表统一叫「…调整值」。
+     * active = 现在生效的项（含效果带来的，Tidy5e _getSpecialTraits 的做法）：给特质卡的「特殊特质」摘要行。文字过唯一出口。
      */
     specialTraits: (actorId: string) => operate([], async () => {
       const a = actor(actorId)
       const data = a._source?.flags?.dnd5e ?? {}
-      const sections = new Map<string, { label: FrameText | null; fields: any[] }>()
+      const live = a.flags?.dnd5e ?? {}
+      const sections = new Map<string, { group: 'flags' | 'bonuses'; label: FrameText | null; fields: any[] }>()
+      const active: any[] = []
       for (const [key, cfg] of Object.entries<any>(g.CONFIG.DND5E.characterFlags ?? {})) {
         const value = g.foundry.utils.getProperty(data, key)
-        if (cfg.deprecated && !value) continue
+        const effective = g.foundry.utils.getProperty(live, key)
+        if (cfg.deprecated && !value && !effective) continue
         const type = cfg.type === Boolean ? 'boolean' : cfg.type === Number ? 'number' : 'string'
         const choices = cfg.choices ? Object.entries<any>(cfg.choices).map(([v, l]) => ({ value: v, label: fieldText(String(typeof l === 'string' ? l : l?.label ?? v)) })) : null
         const section = String(cfg.section ?? '')
-        if (!sections.has(section)) sections.set(section, { label: fieldText(section), fields: [] })
-        sections.get(section)!.fields.push({ key, path: `flags.dnd5e.${key}`, name: fieldText(String(cfg.name ?? key)), hint: fieldText(String(cfg.hint ?? '')), type, choices, value: value ?? null })
+        if (!sections.has(section)) sections.set(section, { group: 'flags', label: fieldText(section), fields: [] })
+        const granted = fieldEffects(a, `flags.dnd5e.${key}`).filter((e) => e.active).map((e) => ({ name: e.name, origin: e.origin }))
+        const name = fieldText(String(cfg.name ?? key))
+        sections.get(section)!.fields.push({ key, path: `flags.dnd5e.${key}`, name, hint: fieldText(String(cfg.hint ?? '')), type, choices, value: value ?? null, placeholder: cfg.placeholder ?? null, granted })
+        if (effective !== undefined && effective !== null && effective !== '' && effective !== false) active.push({ key, name, value: type === 'boolean' ? null : effective, by: granted })
       }
-      return { sections: [...sections.values()] }
+      // 全局加值：官方 addBonus（bonuses 全部；rolls 只收叫 bonus 的）
+      const F = g.foundry.data.fields
+      const globals: any[] = []
+      const addBonus = (field: any, path: string, checkName: boolean): void => {
+        if (field instanceof F.SchemaField) { Object.entries<any>(field.fields).forEach(([k, f]) => addBonus(f, `${path}.${k}`, checkName)); return }
+        if (checkName && !path.endsWith('.bonus')) return
+        const n = node(field, path, getProp(a._source, path), 0, a)
+        if (n?.kind) globals.push({ key: path, path, name: n.label, hint: n.hint, type: n.kind === 'formula' ? 'formula' : n.kind === 'number' ? 'number' : 'string', choices: null, value: n.value ?? null, placeholder: null, granted: fieldEffects(a, path).filter((e) => e.active).map((e) => ({ name: e.name, origin: e.origin })), stepper: !!n.stepper })
+      }
+      const schema = a.system?.schema?.fields ?? {}
+      if (schema.bonuses) addBonus(schema.bonuses, 'system.bonuses', false)
+      if (schema.rolls) addBonus(schema.rolls, 'system.rolls', true)
+      const out = [...sections.values()]
+      if (globals.length) out.push({ group: 'bonuses', label: plugin('全局调整值'), fields: globals })
+      return { sections: out, active }
     }),
 
   }

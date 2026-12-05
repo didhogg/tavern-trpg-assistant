@@ -2,24 +2,26 @@
 // 属性页（照 Tidy5e tabs/CharacterAttributesTab.svelte）：左 技能卡 + 工具卡（SkillList：熟练圈 · 属性 · ★ ⚙）；
 // 右 豁免卡（SavingThrowsCard：每项熟练开关 · ⚙ 属性设置；专注豁免行 + 专注中）+ 特质卡（CharacterTraits：职业 / 子职业 / 种族 / 背景 · 特质各组 · 全局加值）。
 // 数全取官方显示数据；写入经人物 store；点名字掷骰 = P7。
-import { computed, markRaw } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { usePersonStore } from '../../stores/person'
-import { useModalStore } from '../../stores/modal'
-import SpecialTraitsPage from './SpecialTraitsPage.vue'
 import Icon from '../kit/Icon.vue'
 import SkillList from './SkillList.vue'
 import SkillsCard from './SkillsCard.vue'
 import BuildRows from './BuildRows.vue'
 import { openOrigins, openTraitPage, openTraits } from './unit-open'
-import { openFields } from './edit-open'
+import { openFields, openSpecialTraits } from './edit-open'
 import { SAVE_SECTIONS } from './field-sections'
 import TraitRows from './TraitRows.vue'
+import type { SpecialTraits } from '../../rules/kernel/people'
 import type { Displayed } from '../../rules/kernel/shown'
 import type { SheetTraits } from '../../rules/kernel/frame/sheet-traits'
 import { isNpc, named, signed, tools } from './view'
 
 const person = usePersonStore()
-const modal = useModalStore()
+/** 特质卡的「特殊特质」摘要行：现在生效的项（含种族 / 专长带来的），后端给；人物一变就重读，慢回来的旧结果丢掉。 */
+const special = ref<SpecialTraits | null>(null)
+let specialRound = 0
+watch(() => person.sheet, async () => { const round = ++specialRound; const r = await person.specialTraits(); if (round === specialRound) special.value = r }, { immediate: true })
 const s = computed(() => person.sheet!)
 const g = computed(() => person.glossary)
 const ro = computed(() => person.readOnly)
@@ -73,12 +75,22 @@ function editTrait(key: string, title: string, body: boolean): void {
         <div class="ps-card-head">
           <h3>特质</h3>
           <span class="ps-card-head-acts">
-            <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-special-traits" @click="modal.open({ key: 'person-special-traits', title: '特殊特质', component: markRaw(SpecialTraitsPage), variant: 'dialog', width: 620, height: 720 })"><Icon name="sparkle" :size="13" />特殊特质</button>
-            <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-global-bonuses" @click="openFields('全局加值', { path: 'system.bonuses' }, { hint: '对所有攻击、检定、豁免、技能、法术 DC 生效的加值（官方「特殊特质」里的全局加值）。' })">全局加值</button>
+            <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-special-traits" @click="openSpecialTraits('flags')"><Icon name="sparkle" :size="13" />特殊特质</button>
+            <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-global-bonuses" @click="openSpecialTraits('bonuses')">全局调整值</button>
           </span>
         </div>
         <BuildRows v-if="!isNpc(s)" :show-actions="false" @pick="(key) => openOrigins({ start: key })" @level="(c, delta) => openOrigins({ level: { classId: c.id, delta } })" @action="(a) => openOrigins({ start: a.kind === 'class' && a.id ? `class:${a.id}` : a.kind === 'subclass' && a.id ? `sub:${a.id}` : a.kind === 'race' ? 'race' : a.kind === 'background' ? 'background' : undefined })" />
-        <TraitRows :rows="traitLines" variant="card" editable @edit="(row) => editTrait(row.key, String(row.title), row.edit === 'body')" />
+        <TraitRows :rows="traitLines" variant="card" editable @edit="(row) => editTrait(row.key, String(row.title), row.edit === 'body')">
+          <template #tail>
+            <dt>特殊特质</dt>
+            <dd data-testid="ps-special-line">
+              <span v-if="!special" class="ps-trait-empty">…</span>
+              <span v-else-if="!special.active.length" class="ps-trait-empty">—</span>
+              <span v-else class="ps-trait-values"><span v-for="a in special.active" :key="a.key" class="ps-trait-value" :data-key="a.key">{{ a.value === null || a.value === undefined ? a.name : `${a.name} ${a.value}` }}</span></span>
+              <button class="ps-skill-icon" type="button" aria-label="改特殊特质" :disabled="ro" data-testid="ps-special-edit" @click="openSpecialTraits('flags')"><Icon name="pencil-simple" :size="12" /></button>
+            </dd>
+          </template>
+        </TraitRows>
       </section>
     </div>
   </div>

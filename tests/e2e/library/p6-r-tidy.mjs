@@ -160,7 +160,7 @@ try {
   await page.getByTestId('trait-page').locator('.pf-tree li').filter({ hasText: /^精灵语$/ }).locator('label').click(); await page.getByTestId('trait-save').click(); await settle(page, 2500)
   check('属性页：语言勾选加精灵语', (await S('s.system.traits.languages.value')).includes('elvish'))
   await attr.getByTestId('ps-special-traits').click(); await page.getByTestId('special-traits').waitFor(); await settle(page, 1500)
-  await page.getByTestId('special-traits').locator('.pf-row').filter({ hasText: /万事通/ }).getByRole('switch').click(); await page.getByTestId('special-save').click(); await settle(page, 2500)
+  await page.getByTestId('special-traits').locator('.st-row').filter({ hasText: /万事通/ }).getByRole('switch').click(); await page.getByTestId('special-save').click(); await settle(page, 2500)
   check('属性页：特殊特质 万事通', (await S('s.flags?.dnd5e?.jackOfAllTrades')) === true)
   await page.getByTestId('ps-attr').evaluate((e) => e.scrollIntoView({ block: 'start' })); await shot('attr')
 
