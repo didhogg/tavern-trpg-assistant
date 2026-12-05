@@ -3,7 +3,7 @@
 //   上：头像（下面放短休 / 长休）| 三个单元框（驾驶员 11-25：名字 / 职业与出身 / 特征，各自右上 ✎，点框 = 打开这个单元的编辑弹窗；框里的下划线术语点了看资料）
 //       | 等级卡 ✎
 //   下：生命卡 ✎ | 战斗卡（AC 先攻 专注）✎ | 属性卡 ✎（按页面宽度：三块并排 / 属性单独一排 / 竖排）。
-// 每张卡右上角 ✎ 固定，打开这一块的来源条目抽屉（通用编辑窗口，字段按官方定义生成）；数都取读数，界面不算数。
+// 每张卡右上角 ✎ 固定，打开这一块的调整值抽屉（通用编辑窗口，字段按官方定义生成）；数都取读数，界面不算数。
 import { computed, markRaw } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
@@ -72,7 +72,7 @@ function quickLevel(): void {
 
 const VITAL_TITLES = { hitDice: '生命骰', exhaustion: '力竭', death: '死亡豁免' } as const
 const openVital = (kind: keyof typeof VITAL_TITLES): void => modal.open({ key: `person-${kind}`, title: VITAL_TITLES[kind], component: markRaw(VitalDrawers), props: { kind }, variant: 'dialog', width: 480, height: 420 })
-const openTemp = (): void => modal.open({ key: 'person-temp-hp', title: '临时值', component: markRaw(TempHpDialog), variant: 'dialog', width: 420, height: 280 })
+const openTemp = (): void => modal.open({ key: 'person-temp-hp', title: '临时值', component: markRaw(TempHpDialog), variant: 'dialog', width: 540, height: 500 })
 const toggleInspiration = () => person.edit(sys.value.attributes.inspiration ? '取消灵感' : '获得灵感', [{ kind: 'set', path: 'system.attributes.inspiration', value: !sys.value.attributes.inspiration }])
 const togglePin = () => person.row && roster.pin([person.row.id], !pinned.value)
 // 力竭（Tidy5e ActorExhaustionBar：逐级点）与死亡豁免（DeathSavesOverlay：逐格点）直接在页头改

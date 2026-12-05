@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// 模块的来源条目抽屉（线框 p6-13b / u5-slots；P6-R 照 DiceCloud：每个数看来源、改底值）。字段全按 dnd5e 官方字段定义生成：
-//   总数卡（调用方给显示的数）→ 组成（官方算出来的部分，只读）→ 条目（改到这一块的效果：值 · 来源 · ×）+ 添加条目（手动效果）
-//   → 已移除的自动条目（停用的效果，↺ 重新分配）→ 底值（官方存的字段）。全部先暂存，[保存] 一次写进人物 = 一条可撤销改动。
+// 模块的调整值抽屉（线框 p6-13b / u5-slots；P6-R 照 DiceCloud：每个数看来源、改底值）。字段全按 dnd5e 官方字段定义生成：
+//   总数卡（调用方给显示的数）→ 组成（官方算出来的部分，只读）→ 调整值（改到这一块的效果：值 · 来源 · ×）+ 添加调整值（手动效果）
+//   → 已移除的自动调整值（停用的效果，↺ 重新分配）→ 底值（官方存的字段）。全部先暂存，[保存] 一次写进人物 = 一条可撤销改动。
 import { computed, onMounted, provide, reactive, ref } from 'vue'
 import type { FieldEffect, ShownField, ShownFieldInfo } from '../../rules/kernel/people'
 import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
@@ -18,7 +18,7 @@ const props = defineProps<{
   hint?: string
   /** 总数卡：显示的名字和数（调用方已在页面上显示的那个数）。 */
   total?: { label: string; value: string }
-  /** “添加条目”加到哪个字段上（数或公式）；不给就不能加条目。 */
+  /** “添加调整值”加到哪个字段上（数或公式）；不给就不能加调整值。 */
   addKey?: string
   /** 官方没给名字的分组按路径最后一段取名（属性、技能名表）。 */
   names?: Record<string, string>
@@ -157,7 +157,7 @@ async function save(): Promise<void> {
         </div>
         <HpComposition v-if="composition === 'hp'" />
         <section v-else-if="parts.length" class="pf-card" data-testid="pf-parts">
-          <h4>组成<small>官方算出来的，改下面的条目和底值就会变</small></h4>
+          <h4>组成<small>官方算出来的，改下面的调整值和底值就会变</small></h4>
           <div v-for="p in parts" :key="p.label" class="pf-entry"><span>{{ p.label }}</span><b>{{ p.value }}</b><em class="pf-src">算出</em></div>
         </section>
 
@@ -174,15 +174,15 @@ async function save(): Promise<void> {
             <button class="trpg-icon-btn pf-x" type="button" aria-label="去掉这一条" @click="added.splice(i, 1)"><Icon name="x" :size="14" /></button>
           </div>
           <div v-if="adding" class="pf-add-row">
-            <input v-model="adding.note" class="trpg-input" placeholder="说明（如：主持人奖励）" aria-label="条目说明">
+            <input v-model="adding.note" class="trpg-input" placeholder="说明（如：主持人奖励）" aria-label="调整值说明">
             <input v-model="adding.value" class="trpg-input pf-num" type="number" step="1" aria-label="加多少（可为负）" data-testid="pf-add-value" @keydown.enter.prevent="confirmAdd">
             <button class="trpg-btn trpg-btn--small" type="button" :disabled="!addable" @click="confirmAdd">加上</button>
           </div>
-          <button v-else-if="addKey" class="trpg-btn trpg-btn--small pf-add" type="button" :disabled="person.readOnly" data-testid="pf-add" @click="adding = { value: 0, note: '' }"><Icon name="plus" :size="14" />添加条目</button>
+          <button v-else-if="addKey" class="trpg-btn trpg-btn--small pf-add" type="button" :disabled="person.readOnly" data-testid="pf-add" @click="adding = { value: 0, note: '' }"><Icon name="plus" :size="14" />添加调整值</button>
         </section>
 
         <section v-if="removedRows.length" class="pf-card pf-removed" data-testid="pf-removed">
-          <h4>已移除的自动条目<small>点「重新分配」放回去</small></h4>
+          <h4>已移除的自动调整值<small>点「重新分配」放回去</small></h4>
           <div v-for="e in removedRows" :key="`${e.effect}:${e.key}`" class="pf-entry">
             <span><s>{{ e.name }}</s></span><b>{{ signed(e.value) }}</b><em class="pf-src">{{ e.origin ?? '效果' }}</em>
             <button class="trpg-btn trpg-btn--small" type="button" :disabled="person.readOnly" @click="restore(e)"><Icon name="arrow-counter-clockwise" :size="12" />重新分配</button>

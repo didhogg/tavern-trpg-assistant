@@ -106,6 +106,12 @@ try {
     await people.edit(owner, id, [{ kind: 'effectCreate', data: { name: '主持人奖励', system: { changes: [{ key: 'system.attributes.hp.bonuses.overall', type: 'add', value: '4' }] }, flags: { 'tavern-trpg': { manual: true } } } }])
     const withEffect = await sheet()
     out.effect = { rows: withEffect.breakdown.hp.effects.overall, max: withEffect.system.attributes.hp.max }
+    // 覆盖上限（hp.max 非空）：引擎直接用它，职业 / 体质 / 加值都不参与；组成读数要说出来
+    await people.edit(owner, id, [{ kind: 'set', path: 'system.attributes.hp.bonuses.level', value: '' }, { kind: 'set', path: 'system.attributes.hp.bonuses.overall', value: '' }])
+    out.beforeOverride = (await sheet()).breakdown.hp
+    await people.edit(owner, id, [{ kind: 'set', path: 'system.attributes.hp.max', value: 20 }])
+    const over = await sheet()
+    out.override = { bk: over.breakdown.hp, max: over.system.attributes.hp.max }
     return out
   })
   const han = (v) => /[\u4e00-\u9fff]/.test(typeof v === 'string' ? v : JSON.stringify(v ?? ''))
@@ -118,6 +124,10 @@ try {
     负调整值_不单列: r.negCon.ability === null && r.negCon.classes[0].total < r.bk.classes[0].total,
     正调整值_单列: r.posCon.ability?.mod === 3 && han(r.posCon.ability?.name),
     效果条目_有名字有值且最大生命跟着变: r.effect.rows.length === 1 && han(r.effect.rows[0].name) && r.effect.rows[0].value === '4' && r.effect.rows[0].origin === null && r.effect.max === r.bonus.max + 4,
+    组成_每个职业的合计加起来就是最大生命: r.bk.classes.reduce((n, c) => n + c.adjusted, 0) === r.bk.max && r.bk.overridden === null,
+    组成_记了几级生命: r.bk.classes.every((c) => c.recorded === c.levels && c.levels >= 1),
+    组成_体质为正时合计含体质: r.posCon.classes.reduce((n, c) => n + c.adjusted, 0) === r.posCon.max && r.posCon.classes[0].adjusted === r.posCon.classes[0].total + r.posCon.mod * r.posCon.classes[0].recorded,
+    覆盖上限_说出来: r.beforeOverride.overridden === null && r.override.bk.overridden === 20 && r.override.max === 20,
     加值底值: r.bonus.bk.bonuses.level === '2' && r.bonus.bk.bonuses.overall === '3',
     纯数字_没有明细: r.numeric.outcome.status === 'complete' && r.numeric.outcome.result.rows === null && r.start.value - r.numeric.hp.value === 4,
     带类型无抗性_原样且没有说明: r.typedPlain.outcome.result.rows?.[0]?.from === 5 && r.typedPlain.outcome.result.rows[0].to === 5 && r.typedPlain.outcome.result.rows[0].notes.length === 0 && lost(r.start.value, r.typedPlain.hp.value) === 5,

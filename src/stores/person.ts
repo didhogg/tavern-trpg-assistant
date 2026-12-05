@@ -271,6 +271,20 @@ export const usePersonStore = defineStore('person', () => {
     if (!tried.changes.length || !after || typeof after.value !== 'number' || !before) { await serial(() => backend().cancel(key, [who])); return null }
     return { from: before.value, to: after.value, max: after.max ?? before.max, changes: tried.changes }
   }
+  /**
+   * 加减血量的结果预览（只算不写，算完马上把小窗退回）：amount 正 = 扣血（官方先扣临时生命），负 = 加血（不超实际上限）。
+   * 交回算完的生命 / 临时生命 / 实际上限，弹窗据此给「应用前」的预览；真正写入由弹窗点「应用」时一次 edit 写。
+   */
+  async function hpAfter(amount: number): Promise<{ value: number; temp: number; max: number } | null> {
+    const key = ownerKey()
+    if (!key || !id.value) return null
+    const who = id.value
+    const tried = await serial(() => backend().attempt(key, who, 'damage', who, amount, [], {}))
+    const after = (tried.outcome as { result?: { hp?: { value?: number; temp?: number; max?: number; effectiveMax?: number } } }).result?.hp
+    await serial(() => backend().cancel(key, [who]))
+    if (!after || typeof after.value !== 'number') return null
+    return { value: after.value, temp: Number(after.temp ?? 0), max: Number(after.effectiveMax ?? after.max ?? 0) }
+  }
   const cancelHp = async (): Promise<void> => { const key = ownerKey(); const who = id.value; if (key && who) await serial(() => backend().cancel(key, [who])) }
   const confirmHp = (label: string, p: HpPreview) => write(label, (k) => backend().confirm(k, p.changes))
 
@@ -364,5 +378,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, awardExperience, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
+  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, awardExperience, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, hpAfter, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
 })

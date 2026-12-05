@@ -136,6 +136,43 @@ try {
   }
   await page.setViewportSize({ width: 1480, height: 1040 }); await settle(page, 700)
 
+  // ---- 加减弹窗：数字 / 骰式，先预览，点「应用」才写入 ----
+  const diceStore = (js) => page.evaluate(`(() => { const d = ${pinia}._s.get('dice'); return (${js}) })()`)
+  const openAdj = async () => { await page.getByTestId('ps-temp-btn').click(); await page.getByTestId('ps-temp-dialog').waitFor(); await settle(page, 400) }
+  const prev = (k) => text(page.getByTestId(`ps-adj-${k}-preview`))
+  const T0 = await S('s.system.attributes.hp.temp'); const H0 = await hpValue()
+  await openAdj(); await shot('08-adjust-dialog')
+  check('弹窗三行：生命 / 临时生命 / 临时上限，每行有 ＋ － 两个开关和一个输入框', await page.getByTestId('ps-adj-hp').isVisible() && await page.getByTestId('ps-adj-temp').isVisible() && await page.getByTestId('ps-adj-tempmax').isVisible() && await page.getByTestId('ps-adj-hp-add').isVisible() && await page.getByTestId('ps-adj-hp-sub').isVisible())
+  check('没动时：显示「现在 …」，「应用」灰着', /现在/.test(await prev('hp')) && await page.getByTestId('ps-temp-save').isDisabled())
+  await page.getByTestId('ps-adj-hp-sub').click(); await page.getByTestId('ps-adj-hp-input').fill('2'); await settle(page, 1200)
+  check('生命 － 2：预览先扣临时生命（临时 ' + T0 + ' → ' + (T0 - 2) + '），生命不变', new RegExp(`临时生命 ${T0} → ${T0 - 2}`).test(await prev('hp')) && new RegExp(`生命 ${H0} → ${H0}`).test(await prev('hp')), await prev('hp'))
+  check('预览时人物数据没有变（没点应用就没写）', (await hpValue()) === H0 && (await S('s.system.attributes.hp.temp')) === T0)
+  await page.getByRole('button', { name: '取消' }).click(); await settle(page, 500)
+  check('取消关掉：什么都没写', (await hpValue()) === H0 && (await S('s.system.attributes.hp.temp')) === T0)
+  await openAdj(); await page.getByTestId('ps-adj-hp-sub').click(); await page.getByTestId('ps-adj-hp-input').fill('2'); await settle(page, 1200)
+  await page.getByTestId('ps-temp-save').click(); await page.getByTestId('ps-temp-dialog').waitFor({ state: 'detached' }); await settle(page, 1400)
+  check('应用：先扣了临时生命，生命没动', (await S('s.system.attributes.hp.temp')) === T0 - 2 && (await hpValue()) === H0)
+  // 骰式：含骰子的先掷，掷出什么写在预览里
+  await diceStore('d.setPoints([4])')
+  await openAdj()
+  await page.getByTestId('ps-adj-temp-add').click(); await page.getByTestId('ps-temp-input').fill('1d4+2'); await settle(page, 1200)
+  check('含骰子的骰式：预览写「按 Enter 或点掷」，「应用」灰着', /含骰子/.test(await prev('temp')) && await page.getByTestId('ps-temp-save').isDisabled() && await page.getByTestId('ps-adj-temp-roll').isEnabled(), await prev('temp'))
+  await page.getByTestId('ps-temp-input').press('Enter'); await settle(page, 1200)
+  check('Enter 掷骰：骰点 4，预览写出 [4] + 2 = 6 和之后的临时生命', /\[4\]/.test(await prev('temp')) && /= 6/.test(await prev('temp')) && new RegExp(`临时生命 ${T0 - 2} → ${T0 + 4}`).test(await prev('temp')), await prev('temp'))
+  check('掷完才能应用', await page.getByTestId('ps-temp-save').isEnabled() && (await S('s.system.attributes.hp.temp')) === T0 - 2)
+  await page.getByTestId('ps-adj-tempmax-sub').click(); await page.getByTestId('ps-tempmax-input').fill('abc'); await settle(page, 1200)
+  check('写错的骰式：红字提示「不认识这个写法」，「应用」灰着', /不认识这个写法/.test(await prev('tempmax')) && await page.getByTestId('ps-temp-save').isDisabled(), await prev('tempmax'))
+  await page.getByTestId('ps-tempmax-input').fill('10/3'); await settle(page, 1200)
+  check('小数向下取整：10/3 → 3，预览写明取整', /取整 3/.test(await prev('tempmax')), await prev('tempmax'))
+  await shot('09-adjust-preview')
+  await page.getByTestId('ps-adj-tempmax-sub').click(); await settle(page, 400)
+  check('再点同一个开关：回到「设为」，框里是现在的数字', (await page.getByTestId('ps-tempmax-input').inputValue()) === String(await S('s.system.attributes.hp.tempmax')))
+  await page.getByTestId('ps-temp-save').click(); await page.getByTestId('ps-temp-dialog').waitFor({ state: 'detached' }); await settle(page, 1400)
+  check('应用：临时生命加了 6（骰点 4 + 2），一条撤销', (await S('s.system.attributes.hp.temp')) === T0 + 4)
+  await page.getByTestId('ps-undo').click(); await settle(page, 1500)
+  check('一次撤销：回到应用前', (await S('s.system.attributes.hp.temp')) === T0 - 2)
+  await diceStore('d.setPoints(null)')
+
   // ---- 生命骰弹窗：不再有 dd8 ----
   await page.getByTestId('ps-hd').click(); await page.getByTestId('ps-drawer-hitDice').waitFor(); await settle(page, 400)
   const hdText = await text(page.getByTestId('ps-drawer-hitDice'))

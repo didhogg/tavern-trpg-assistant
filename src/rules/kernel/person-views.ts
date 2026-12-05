@@ -134,7 +134,8 @@ export interface HitPointEffect { name: FrameText; value: string; origin: FrameT
  */
 export interface HitPointBreakdown {
   levels: number
-  classes: Array<{ id: string; name: FrameText; total: number }>
+  /** total = 官方窗口里显示的合计；adjusted = 引擎真正相加的（含体质调整值，每级至少 1）；recorded = 记了生命的级数，levels = 职业等级（recorded 少于 levels = 有几级没记生命，按 0 算）。 */
+  classes: Array<{ id: string; name: FrameText; total: number; adjusted: number; recorded: number; levels: number }>
   ability: { name: FrameText; mod: number } | null
   bonuses: { level: string; overall: string }
   effects: { max: HitPointEffect[]; level: HitPointEffect[]; overall: HitPointEffect[] }
@@ -145,6 +146,10 @@ export interface HitPointBreakdown {
   /** 官方浴血线（百分比，50 = 剩一半以下）。它是状态线，不是最大生命的组成。 */
   bloodiedPct: number
   isNPC: boolean
+  /** 玩家角色设了覆盖上限时是那个数（职业、体质、加值都不参与），没设为 null。 */
+  overridden: number | null
+  /** 引擎用的体质调整值（可为负）。 */
+  mod: number
 }
 export type ShownHitPointBreakdown = Displayed<HitPointBreakdown>
 

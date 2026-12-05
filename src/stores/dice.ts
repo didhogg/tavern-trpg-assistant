@@ -223,6 +223,11 @@ export const useDiceStore = defineStore('dice', () => {
     return backend.roll(formula, points ?? undefined)
   }
 
+  /** 只看这条骰式要不要骰子：不给骰点，不随机。不含骰子（数字、算式）= complete 直接有结果；含骰子 = missing；读不了 = unsupported / error。 */
+  async function peekFormula(formula: string): Promise<DiceRollResult> {
+    return backend.roll(formula, [])
+  }
+
   function loadRecord(rec: RollRecord): void {
     text.value = rec.formula
     mode.value = rec.mode
@@ -255,6 +260,6 @@ export const useDiceStore = defineStore('dice', () => {
 
   return {
     text, mode, note, history, last, lastResult, fillState, copied, error, builder, canMode, canRoll, pending,
-    setOwner, setPoints, setBackend, addOne, removeOne, step, clear, setText, setMode, setNote, roll, rollFormula, loadRecord, clearHistory, fill, copy, commentOf,
+    setOwner, setPoints, setBackend, addOne, removeOne, step, clear, setText, setMode, setNote, roll, rollFormula, peekFormula, loadRecord, clearHistory, fill, copy, commentOf,
   }
 })

@@ -19,11 +19,19 @@ export function hitPointBreakdown(a: any, ctx: Record<string, any> | null, entri
   if (!ctx) return null
   const source = a.system?._source?.attributes?.hp ?? {}
   const data = ctx.data ?? {}
+  const g = globalThis as any
+  const mod = Number(a.system?.abilities?.[g.CONFIG?.DND5E?.defaultAbilities?.hitPoints ?? 'con']?.mod ?? 0)
   return {
     levels: Number(ctx.levels ?? 0),
     classes: (ctx.classes ?? []).map((c: any) => {
       const item = a.items.get(c.id)
-      return { id: String(c.id), name: item ? itemText(item, entries).name : asData(String(c.name ?? '')), total: Number(c.total ?? 0) }
+      // 引擎真正相加的是各职业「已记录生命的那几级」的合计（体质调整值逐级加在这些级上，每级至少 1）：没记录的级数引擎按 0 算
+      const adv = item?.advancement?.byType?.HitPoints?.[0]
+      const levels = Number(item?.system?.levels ?? 0)
+      return {
+        id: String(c.id), name: item ? itemText(item, entries).name : asData(String(c.name ?? '')), total: Number(c.total ?? 0),
+        levels, recorded: adv ? Object.keys(adv.value ?? {}).length : 0, adjusted: adv ? Number(adv.getAdjustedTotal(mod)) : Number(c.total ?? 0),
+      }
     }),
     ability: ctx.ability ? { name: asData(String(ctx.ability.name ?? '')), mod: Number(ctx.ability.mod ?? 0) } : null,
     bonuses: { level: String(source.bonuses?.level ?? ''), overall: String(source.bonuses?.overall ?? '') },
@@ -34,5 +42,8 @@ export function hitPointBreakdown(a: any, ctx: Record<string, any> | null, entri
     effectiveMax: Number(data.effectiveMax ?? data.max ?? 0),
     bloodiedPct: Number(data.bloodied ?? 0),
     isNPC: !!a.system?.isNPC,
+    // 玩家角色设了「覆盖上限」（官方 hp.max 非空）：引擎直接用它，职业、体质、加值全部不参与
+    overridden: !a.system?.isNPC && source.max !== null && source.max !== undefined ? Number(source.max) : null,
+    mod,
   }
 }

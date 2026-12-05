@@ -4281,15 +4281,18 @@ var Do = (e, t, n) => (t ?? []).map((t) => {
 });
 function Oo(e, t, n) {
 	if (!t) return null;
-	let r = e.system?._source?.attributes?.hp ?? {}, i = t.data ?? {};
+	let r = e.system?._source?.attributes?.hp ?? {}, i = t.data ?? {}, a = globalThis, o = Number(e.system?.abilities?.[a.CONFIG?.DND5E?.defaultAbilities?.hitPoints ?? "con"]?.mod ?? 0);
 	return {
 		levels: Number(t.levels ?? 0),
 		classes: (t.classes ?? []).map((t) => {
-			let r = e.items.get(t.id);
+			let r = e.items.get(t.id), i = r?.advancement?.byType?.HitPoints?.[0], a = Number(r?.system?.levels ?? 0);
 			return {
 				id: String(t.id),
 				name: r ? F(r, n).name : m(String(t.name ?? "")),
-				total: Number(t.total ?? 0)
+				total: Number(t.total ?? 0),
+				levels: a,
+				recorded: i ? Object.keys(i.value ?? {}).length : 0,
+				adjusted: Number(i ? i.getAdjustedTotal(o) : t.total ?? 0)
 			};
 		}),
 		ability: t.ability ? {
@@ -4310,7 +4313,9 @@ function Oo(e, t, n) {
 		max: Number(i.max ?? 0),
 		effectiveMax: Number(i.effectiveMax ?? i.max ?? 0),
 		bloodiedPct: Number(i.bloodied ?? 0),
-		isNPC: !!e.system?.isNPC
+		isNPC: !!e.system?.isNPC,
+		overridden: !e.system?.isNPC && r.max !== null && r.max !== void 0 ? Number(r.max) : null,
+		mod: o
 	};
 }
 // src/rules/kernel/frame/commands-sheet.ts
@@ -6244,22 +6249,24 @@ function Nc(e, t) {
 			pending: { question: e.question },
 			question: e.question
 		};
-		let { actorId: n, entry: r, before: i, grant: a, snap: o } = Y;
+		let { actorId: n, entry: r, before: i, grant: a, snap: o, original: s } = Y;
 		if (Y = null, "error" in e) throw e.error;
-		let s = t(n), c = e.value;
-		if (a && typeof c?.status == "symbol" && c.status.description === "taskExitComplete") {
-			let e = s.items.filter((e) => !i.has(e.id)), t = a.subclass ? e.find((e) => e.type === "subclass")?.system?.identifier ?? void 0 : void 0;
-			await hr(s, a.cls, a.levels, e.map((e) => e.id), t);
+		let c = t(n);
+		s && c.items.get(s) && String(c.system?.details?.originalClass ?? "") !== s && await c.update({ "system.details.originalClass": s });
+		let l = e.value;
+		if (a && typeof l?.status == "symbol" && l.status.description === "taskExitComplete") {
+			let e = c.items.filter((e) => !i.has(e.id)), t = a.subclass ? e.find((e) => e.type === "subclass")?.system?.identifier ?? void 0 : void 0;
+			await hr(c, a.cls, a.levels, e.map((e) => e.id), t);
 		}
-		let l = () => s.items.filter((e) => !i.has(e.id)), u = l().flatMap((e) => {
+		let u = () => c.items.filter((e) => !i.has(e.id)), d = u().flatMap((e) => {
 			let t = e.flags?.plutonium, n = t && !t.propDroppable && typeof t.page == "string" && t.page.endsWith(".html") ? Mc.UrlUtil?.PAGE_TO_PROPS?.[t.page]?.[0] : null;
 			return n ? [{
 				_id: e.id,
 				"flags.plutonium.propDroppable": n
 			}] : [];
 		});
-		u.length && await s.updateEmbeddedDocuments("Item", u);
-		let d = l().map((e) => ({
+		d.length && await c.updateEmbeddedDocuments("Item", d);
+		let f = u().map((e) => ({
 			_id: e.id,
 			name: e.name,
 			label: F(e, [r]).name,
@@ -6268,9 +6275,9 @@ function Nc(e, t) {
 			flags: { plutonium: e.flags?.plutonium ?? null }
 		}));
 		return {
-			exit: typeof c?.status == "symbol" ? c.status.description ?? null : null,
-			added: d,
-			facts: await jc(o, s)
+			exit: typeof l?.status == "symbol" ? l.status.description ?? null : null,
+			added: f,
+			facts: await jc(o, c)
 		};
 	}
 	return {
@@ -6295,6 +6302,7 @@ function Nc(e, t) {
 			return Y = {
 				run: m,
 				actorId: r,
+				original: String(e.system?.details?.originalClass ?? ""),
 				entry: i.entry,
 				before: u,
 				snap: d,

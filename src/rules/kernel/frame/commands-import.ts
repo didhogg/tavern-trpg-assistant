@@ -13,16 +13,20 @@ import { changesSince, snapshot } from './import-summary'
 const g = globalThis as any
 
 /** 进行中的一次作者导入（一个结算小窗同时只有一次：问答在一个弹窗里一题一题来）。 */
-let live: { run: AuthorRun<any>; actorId: string; entry: any; before: Set<string>; snap: ReturnType<typeof snapshot>; grant?: { cls: string; levels: number[]; subclass?: boolean } } | null = null
+let live: { run: AuthorRun<any>; actorId: string; /** 导入开始前人物的原始职业（主职）编号。 */ original: string; entry: any; before: Set<string>; snap: ReturnType<typeof snapshot>; grant?: { cls: string; levels: number[]; subclass?: boolean } } | null = null
 
 export function createImportCommands(operate: Operate, actor: ActorGetter) {
   /** 作者跑到哪：停在题上 = pending + 题目；跑完 = 补标记、列出加了什么；出错照常抛。 */
   async function settle(event: AuthorEvent<any>): Promise<any> {
     if ('question' in event) return { kernelStatus: 'pending', pending: { question: event.question }, question: event.question }
-    const { actorId, entry, before, grant, snap } = live!
+    const { actorId, entry, before, grant, snap, original } = live!
     live = null
     if ('error' in event) throw event.error
     const a = actor(actorId)
+    // 作者的职业导入在「不含第 1 级」时（升级一个已有职业）一律当主职给熟练，并把 details.originalClass 改成正在升级的这个职业（Plutonium
+    // _pImportEntryClass_pGetProficiencyImportMode：没有第 1 级就直接 MODE_PRIMARY，外部给的模式只在含第 1 级时才认）。
+    // 实测：德鲁伊先加、魔契师兼职后升到 3 级，魔契师就成了主职。导入不该改已有的原始职业：它还在就改回去。
+    if (original && a.items.get(original) && String(a.system?.details?.originalClass ?? '') !== original) await a.update({ 'system.details.originalClass': original })
     const summary = event.value
     // 按等级导入职业做完：记下这次加了哪些（降级 / 重选第 1 级时收回作者导入的，import-grants.ts）
     if (grant && typeof summary?.status === 'symbol' && summary.status.description === 'taskExitComplete') {
@@ -85,7 +89,7 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
       const run = startAuthorRun<any>(given, classRun ?? (() => importer.pImportEntry(entry, new api.importer.ImportOpts({ actor: a }))))
       const levels = how?.levels
       const clsName = row.prop === 'class' ? row.entry?.name : row.prop === 'subclass' ? row.entry?.className : null
-      live = { run, actorId, entry: row.entry, before, snap, ...(levels?.length && clsName ? { grant: { cls: classKey(String(clsName)), levels, subclass: row.prop === 'subclass' } } : {}) }
+      live = { run, actorId, original: String(a.system?.details?.originalClass ?? ''), entry: row.entry, before, snap, ...(levels?.length && clsName ? { grant: { cls: classKey(String(clsName)), levels, subclass: row.prop === 'subclass' } } : {}) }
       return settle(await run.next())
     }, [actorId]),
     /** 回答作者停着的那题，作者接着跑到下一题或跑完。 */
