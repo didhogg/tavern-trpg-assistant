@@ -3,7 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象没有类型声明。 */
 import type { ActorGetter, Operate } from './commands-items'
 import { applyManager, Manager } from './commands-level'
-import { removeOfficially } from './commands-add'
+import { removeWithSubclass } from './commands-add'
 import { itemText } from './sheet-texts'
 import { revokeGrants } from './import-grants'
 
@@ -46,7 +46,7 @@ export function createPreviewCommands(operate: Operate, actor: ActorGetter) {
         : itemType === 'subclass' && subclassIdentifier
           ? await revokeGrants(a, subclassIdentifier, 0, true, Infinity, String(item.system?.identifier ?? ''))
           : []
-      const step = await removeOfficially(a, itemId)
+      const step = await removeWithSubclass(a, itemId)
       if (step) return { kernelStatus: 'pending', reason: 'remove-step-not-complete', step }
       // 官方删职业时可能连子职业一起删；先按 classIdentifier 找出删前挂着、删后不在的那一件
       const leftIds = new Set([...a.items].map((i: any) => i.id))

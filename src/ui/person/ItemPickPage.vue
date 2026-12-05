@@ -15,13 +15,15 @@ import ImportAsk from './ask/ImportAsk.vue'
 import RacePickRows from './RacePickRows.vue'
 import { raceKeyOf, raceParentOf } from './race-family'
 import type { EntryRef } from '../../library/scopes'
+import type { MulticlassGate } from '../../rules/kernel/person-views'
+import { GATE_MODES, gateText, useGateMode } from './multiclass-gate'
 
 /**
  * choose：只选一条交回（职业流程里选子职业）——主按钮发 chosen，不进问答；later = 另给一个「稍后再选」按钮的字。
  * title：列表上方一句说明（如「为德鲁伊（2 级）选子职业」）。
  */
-const props = withDefaults(defineProps<{ kind?: AddKind; replace?: { id: string; name: string }; keep?: PickKeep; choose?: boolean; later?: string; title?: string; backText?: string; query?: string }>(),
-  { kind: 'items', replace: undefined, keep: undefined, choose: false, later: undefined, title: undefined, backText: undefined, query: undefined })
+const props = withDefaults(defineProps<{ kind?: AddKind; replace?: { id: string; name: string }; keep?: PickKeep; choose?: boolean; later?: string; title?: string; backText?: string; query?: string; gate?: boolean }>(),
+  { kind: 'items', replace: undefined, keep: undefined, choose: false, gate: false, later: undefined, title: undefined, backText: undefined, query: undefined })
 const emit = defineEmits<{ chosen: [ref: EntryRef, name: string]; later: []; back: [] }>()
 const WORDS: Record<AddKind, { what: string; verb: string; eg: string }> = {
   items: { what: '物品', verb: '加进背包', eg: '治疗药水' }, spells: { what: '法术', verb: '加进法术书', eg: '火焰箭' }, feats: { what: '专长', verb: '加给这个人', eg: '警觉' },
@@ -70,6 +72,18 @@ if (props.query) {
   onBeforeUnmount(() => clearInterval(timer))
 }
 
+// 兼职门槛：候选职业各自对照人物现在的属性（后端算，只读）；三档记在本机——严格 = 不满足的不能选，提示 = 写差在哪仍可选，不检查 = 不看
+const { mode: gateMode, set: setGateMode } = useGateMode()
+const gates = shallowRef(new Map<string, MulticlassGate | null>())
+watch(() => (props.gate ? rows.value : null), async (list) => {
+  if (!list) return
+  const got = await person.multiclassGate(list.map((r) => r.row.ref))
+  gates.value = new Map(list.map((r, i) => [pickKey(r.row), got[i] ?? null]))
+}, { immediate: true })
+const gateOf = (key: string): MulticlassGate | null => (props.gate && gateMode.value !== 'off' ? gates.value.get(key) ?? null : null)
+const gateWhy = (key: string): string => { const gt = gateOf(key); return gt && !gt.ok ? gateText(gt, person.sheet, person.glossary) : '' }
+const blocked = (key: string | null): boolean => !!key && gateMode.value === 'strict' && gateOf(key)?.ok === false
+
 /** 选好了：同一个弹窗里换成问答页（作者「导入到人物」整路：特性、熟练、装备随条目一起来，要选的一题一题问）。 */
 const asking = shallowRef<{ ref: EntryRef; name: string } | null>(null)
 function add(): void {
@@ -88,6 +102,10 @@ const CardPane = markRaw(EntryPage)
   <div v-else class="tp" :data-viewing="viewing || undefined" data-testid="item-pick">
     <div v-show="wide || !viewing" class="tp-list">
       <p v-if="title" class="tp-title" data-testid="ip-title">{{ title }}</p>
+      <div v-if="gate" class="tp-gate-mode" role="radiogroup" aria-label="兼职要求怎么管" data-testid="ip-gate-mode">
+        <span>兼职要求</span>
+        <button v-for="m in GATE_MODES" :key="m.value" type="button" class="trpg-btn trpg-btn--small" role="radio" :aria-checked="gateMode === m.value" :title="m.tip" :data-testid="`ip-gate-${m.value}`" @click="setGateMode(m.value)">{{ m.label }}</button>
+      </div>
       <div class="lib-filter tp-search">
         <input v-model="q" class="trpg-input" type="search" :placeholder="`搜中英文名（如 ${words.eg}）`" :aria-label="`搜${words.what}的中英文名`" data-autofocus data-testid="ip-search" />
         <SelectField v-if="sources.length > 2" v-model="source" :options="sources" label="按来源筛选" data-testid="ip-source" />
@@ -104,7 +122,7 @@ const CardPane = markRaw(EntryPage)
         <RacePickRows v-else-if="kind === 'races'" :rows="shown" :all="rows" :picked="picked" :query="q" :source="source" :wide="wide" @pick="tap" />
         <div v-else class="lib-list" role="group" :aria-label="`${words.what}搜索结果`" :style="{ paddingTop: `${range.padTop}px`, paddingBottom: `${range.padBottom}px` }">
           <button v-for="r in visible" :key="pickKey(r.row)" class="lib-list__row tp-row" type="button" :aria-pressed="pickKey(r.row) === picked" :data-picked="pickKey(r.row) === picked || undefined" data-testid="ip-row" @click="tap(pickKey(r.row))">
-            <span class="lib-name">{{ r.name }}<small v-if="rowMeta(r.row.item as Record<string, unknown>)" class="tp-row-meta">{{ rowMeta(r.row.item as Record<string, unknown>) }}</small></span><span class="lib-src lib-end">{{ r.row.source ?? '' }}</span>
+            <span class="lib-name">{{ r.name }}<small v-if="rowMeta(r.row.item as Record<string, unknown>)" class="tp-row-meta">{{ rowMeta(r.row.item as Record<string, unknown>) }}</small><small v-if="gateWhy(pickKey(r.row))" class="tp-gate" :data-blocked="blocked(pickKey(r.row)) || undefined" data-testid="ip-gate">{{ blocked(pickKey(r.row)) ? '✖ 不满足兼职要求：' : '⚠ 兼职要求：' }}{{ gateWhy(pickKey(r.row)) }}</small></span><span class="lib-src lib-end">{{ r.row.source ?? '' }}</span>
             <Icon v-if="!wide" name="caret-right" :size="14" class="tp-go" />
           </button>
         </div>
@@ -119,8 +137,9 @@ const CardPane = markRaw(EntryPage)
       <button v-if="backText" class="trpg-btn" type="button" data-testid="ip-back" @click="emit('back')"><Icon name="caret-left" :size="14" />{{ backText }}</button>
       <span v-if="current && (wide || viewing)" class="tp-added">{{ current.name }}</span>
       <span class="tp-gap" />
+      <small v-if="picked && blocked(picked)" class="tp-gate-why" data-testid="ip-gate-why">{{ gateWhy(picked) }}；严格档不能选</small>
       <button v-if="later" class="trpg-btn" type="button" data-testid="ip-later" @click="emit('later')">{{ later }}</button>
-      <button v-if="wide || viewing" class="trpg-btn trpg-btn--primary" type="button" :disabled="!ref_ || person.readOnly" data-testid="ip-add" @click="add"><Icon :name="choose ? 'check' : 'plus'" :size="14" />{{ words.verb }}</button>
+      <button v-if="wide || viewing" class="trpg-btn trpg-btn--primary" type="button" :disabled="!ref_ || person.readOnly || blocked(picked)" data-testid="ip-add" @click="add"><Icon :name="choose ? 'check' : 'plus'" :size="14" />{{ words.verb }}</button>
     </div>
   </div>
 </template>

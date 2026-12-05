@@ -3,6 +3,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { Glossary, ShownFieldInfo, SpecialTraits, TraitChoices } from '../rules/kernel/people'
 import type { TraitState } from '../rules/kernel/person-views'
 import type { Displayed } from '../rules/kernel/shown'
+import type { MulticlassGate } from '../rules/kernel/person-views'
 import type { ChallengePreview, ShownAttributePanel } from '../rules/kernel/person-views'
 import type { EntryRef } from '../library/scopes'
 import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
@@ -231,6 +232,12 @@ export const usePersonStore = defineStore('person', () => {
     if (!key || !who) return { error: '没有当前人物' }
     try { return await serial(() => app.svc().backend.importFlow.plan(key, who, JSON.parse(JSON.stringify(ref)) as EntryRef)) } catch (e) { return { error: message(e) } }
   }
+  /** 兼职候选职业的门槛对照（只读）：和 refs 一一对应，读不出的那行是 null。 */
+  async function multiclassGate(refs: EntryRef[]): Promise<Array<MulticlassGate | null>> {
+    const key = ownerKey(); const who = id.value
+    if (!key || !who || !refs.length) return refs.map(() => null)
+    try { return await serial(() => app.svc().backend.importFlow.gate(key, who, JSON.parse(JSON.stringify(refs)) as EntryRef[])) } catch { return refs.map(() => null) }
+  }
   /** 降级预览：会收回的物品（已过显示出口）、生命上限 / 总等级前后；只算不存（后端算完按存档退回），没算成 = null。 */
   async function levelPreview(classId: string, delta: number): Promise<{ removed: Array<{ id: string; type: string; name: string }>; hp: { from: number; to: number }; level: { from: number; to: number } } | null> {
     const key = ownerKey(); const who = id.value
@@ -378,5 +385,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, awardExperience, importStep, importPlan, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, hpAfter, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
+  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, awardExperience, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, hpAfter, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
 })

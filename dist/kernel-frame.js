@@ -261,15 +261,15 @@ function pe(e, t) {
 }
 // src/rules/kernel/frame/random.ts
 var me = null, he = null;
-function S(e, t) {
+function ge(e, t) {
 	return he ? he(e, t) : t();
 }
-function ge(e) {
+function _e(e) {
 	let t = 2166136261;
 	for (let n = 0; n < e.length; n++) t = Math.imul(t ^ e.charCodeAt(n), 16777619);
 	return t >>> 0;
 }
-function _e(e) {
+function ve(e) {
 	me = e.crypto.getRandomValues.bind(e.crypto);
 	let t = 0, n = () => {
 		t = t + 1831565813 >>> 0;
@@ -290,39 +290,39 @@ function _e(e) {
 		writable: !0
 	}), he = async (e, n) => {
 		let r = t;
-		t = ge(e);
+		t = _e(e);
 		try {
 			return await n();
 		} finally {
 			t = r;
 		}
 	}, (e) => {
-		t = ge(e);
+		t = _e(e);
 	};
 }
-function ve() {
+function ye() {
 	let e = /* @__PURE__ */ new Uint32Array(4);
 	return me ? me(e) : crypto.getRandomValues(e), Array.from(e, (e) => e.toString(16).padStart(8, "0")).join("");
 }
 // src/rules/kernel/frame/seed.ts
-var ye = _e(globalThis);
-function be() {
-	return ve();
+var be = ve(globalThis);
+function xe() {
+	return ye();
 }
-function xe(e) {
-	ye(e);
+function Se(e) {
+	be(e);
 }
-function Se(e, t) {
+function Ce(e, t) {
 	let n = t;
-	return `entry:${e}:${String(n?.source ?? "")}:${String(n?.name ?? "")}:${Ce(JSON.stringify(t))}`;
+	return `entry:${e}:${String(n?.source ?? "")}:${String(n?.name ?? "")}:${we(JSON.stringify(t))}`;
 }
-function Ce(e) {
+function we(e) {
 	let t = 2166136261;
 	for (let n = 0; n < e.length; n++) t = Math.imul(t ^ e.charCodeAt(n), 16777619);
 	return (t >>> 0).toString(16);
 }
 // src/rules/kernel/frame/writings.ts
-var we = [
+var Te = [
 	{
 		id: "midi-qol",
 		test: (e) => e.startsWith("flags.midi-qol."),
@@ -338,13 +338,13 @@ var we = [
 		test: (e) => e.startsWith("macro."),
 		reason: "宏写法：不执行任何 JS（蓝图决定 6）"
 	}
-], Te = {
+], Ee = {
 	rule: "no-target",
 	reason: "目标路径既没有数据字段，人物身上也没有这个属性；原代码写进去也没有规则读取"
-}, C = globalThis, Ee = /* @__PURE__ */ new WeakMap(), De = !1, Oe = (e) => e?.documentName === "Actor";
-function ke(e, t, n) {
-	let r = String(t.effect?.uuid ?? ""), i = String(t.key ?? ""), a = Ee.get(e);
-	a || Ee.set(e, a = /* @__PURE__ */ new Map()), a.has(`${r}|${i}`) || a.set(`${r}|${i}`, {
+}, S = globalThis, De = /* @__PURE__ */ new WeakMap(), Oe = !1, ke = (e) => e?.documentName === "Actor";
+function Ae(e, t, n) {
+	let r = String(t.effect?.uuid ?? ""), i = String(t.key ?? ""), a = De.get(e);
+	a || De.set(e, a = /* @__PURE__ */ new Map()), a.has(`${r}|${i}`) || a.set(`${r}|${i}`, {
 		actor: e.id,
 		effect: r,
 		key: i,
@@ -354,41 +354,41 @@ function ke(e, t, n) {
 		affects: i
 	});
 }
-function Ae() {
-	if (De) return;
-	let e = C.CONFIG?.ActiveEffect?.documentClass, t = C.CONFIG?.Actor?.documentClass;
+function je() {
+	if (Oe) return;
+	let e = S.CONFIG?.ActiveEffect?.documentClass, t = S.CONFIG?.Actor?.documentClass;
 	if (!e || !t) return;
-	De = !0;
+	Oe = !0;
 	let n = t.prototype.applyActiveEffects;
 	t.prototype.applyActiveEffects = function(e, ...t) {
-		return (e === "initial" || e === void 0) && Ee.set(this, /* @__PURE__ */ new Map()), n.call(this, e, ...t);
+		return (e === "initial" || e === void 0) && De.set(this, /* @__PURE__ */ new Map()), n.call(this, e, ...t);
 	};
 	let r = e.applyChange;
 	e.applyChange = function(e, t, ...n) {
-		let i = Oe(e) && t?.effect ? we.find((e) => e.test(String(t.key ?? ""))) : void 0;
-		return i && ke(e, t, {
+		let i = ke(e) && t?.effect ? Te.find((e) => e.test(String(t.key ?? ""))) : void 0;
+		return i && Ae(e, t, {
 			rule: i.id,
 			reason: i.reason
 		}), r.call(this, e, t, ...n);
 	};
 	let i = e._applyChangeUnguided;
 	e._applyChangeUnguided = function(e, t, ...n) {
-		return Oe(e) && t?.effect && C.foundry.utils.getProperty(e, t.key) === void 0 && !we.some((e) => e.test(String(t.key ?? ""))) && ke(e, t, Te), i.call(this, e, t, ...n);
+		return ke(e) && t?.effect && S.foundry.utils.getProperty(e, t.key) === void 0 && !Te.some((e) => e.test(String(t.key ?? ""))) && Ae(e, t, Ee), i.call(this, e, t, ...n);
 	};
 }
-function je(e) {
-	return Ae(), Ee.has(e) || e.reset(), [...Ee.get(e)?.values() ?? []];
+function Me(e) {
+	return je(), De.has(e) || e.reset(), [...De.get(e)?.values() ?? []];
 }
 // src/rules/kernel/frame/commands-items.ts
-var Me = globalThis;
-function Ne(e) {
+var Ne = globalThis;
+function Pe(e) {
 	return !e || e.max === void 0 || e.max === null || e.max === "" ? null : {
 		value: e.value ?? null,
 		max: e.max ?? null,
 		spent: e.spent ?? null
 	};
 }
-function Pe(e) {
+function Fe(e) {
 	return {
 		id: e.id,
 		name: e.name,
@@ -396,16 +396,16 @@ function Pe(e) {
 		equipped: "equipped" in e.system ? e.system.equipped : null,
 		attuned: "attuned" in e.system ? e.system.attuned : null,
 		attunement: e.system.attunement ?? null,
-		uses: Ne(e.system.uses),
+		uses: Pe(e.system.uses),
 		activities: e.system.activities ? [...e.system.activities].map((e) => ({
 			id: e.id,
 			name: e.name,
 			type: e.type,
-			uses: Ne(e.uses)
+			uses: Pe(e.uses)
 		})) : []
 	};
 }
-function Fe(e) {
+function Ie(e) {
 	let t = e.system.attributes?.ac, n = e.system.attributes?.attunement;
 	return {
 		ac: t ? {
@@ -419,7 +419,7 @@ function Fe(e) {
 		} : null
 	};
 }
-function Ie(e) {
+function Le(e) {
 	return e.map((e) => ({
 		formula: e.formula ?? null,
 		total: e.total ?? null,
@@ -429,25 +429,25 @@ function Ie(e) {
 		})) ?? []
 	}));
 }
-function Le(e, t) {
+function Re(e, t) {
 	let n = (e, n) => t(e).items.get(n, { strict: !0 });
 	return {
 		equip: (r, i, a) => e([], async () => {
 			let e = t(r), o = n(r, i);
 			return await o.update({ "system.equipped": !!a }), {
-				item: Pe(o),
-				actor: Fe(e)
+				item: Fe(o),
+				actor: Ie(e)
 			};
 		}, [r]),
 		attune: (r, i, a) => e([], async () => {
 			let e = t(r), o = n(r, i);
 			return await o.update({ "system.attuned": !!a }), {
-				item: Pe(o),
-				actor: Fe(e)
+				item: Fe(o),
+				actor: Ie(e)
 			};
 		}, [r]),
 		useItem: (t, r, i = [], a = null) => {
-			let o = [], s = Me.ui?.notifications, c = s?.error;
+			let o = [], s = Ne.ui?.notifications, c = s?.error;
 			return s && c && (s.error = function(e, ...t) {
 				return o.push(String(e)), c.call(this, e, ...t);
 			}), e(i, async () => {
@@ -457,7 +457,7 @@ function Le(e, t) {
 					i = await s.use({}, { configure: !1 }, { create: !1 });
 				} else i = await e.use({}, { configure: !1 }, { create: !1 });
 				return {
-					item: Pe(e),
+					item: Fe(e),
 					activity: s ? {
 						id: s.id,
 						name: s.name,
@@ -491,17 +491,17 @@ function Le(e, t) {
 					id: t.id,
 					name: t.name,
 					destroy: !0
-				})) : Me.foundry.utils.isEmpty(n.updates) || (await t.update(n.updates), i.push({
+				})) : Ne.foundry.utils.isEmpty(n.updates) || (await t.update(n.updates), i.push({
 					id: t.id,
 					name: t.name,
 					updates: n.updates,
-					rolls: Ie(n.rolls ?? [])
+					rolls: Le(n.rolls ?? [])
 				})));
 			}
 			return {
 				period: r,
 				items: i,
-				actor: Fe(e)
+				actor: Ie(e)
 			};
 		}, [n]),
 		filterItems: (n, r) => e([], async () => {
@@ -509,9 +509,9 @@ function Le(e, t) {
 			if (!e?._filterChildren) throw Error(`人物 ${n} 没有官方人物表单实例`);
 			return { ids: e._filterChildren("items", new Set(r)).map((e) => e.id) };
 		}),
-		splitStack: (r, i, a) => e([], async () => (await n(r, i).system.split(a), { actor: Fe(t(r)) }), [r]),
+		splitStack: (r, i, a) => e([], async () => (await n(r, i).system.split(a), { actor: Ie(t(r)) }), [r]),
 		createScroll: (r, i, a) => e([], async () => {
-			let e = t(r), o = await Me.CONFIG.Item.documentClass.createScrollFromSpell(n(r, i), {}, { dialog: !1 });
+			let e = t(r), o = await Ne.CONFIG.Item.documentClass.createScrollFromSpell(n(r, i), {}, { dialog: !1 });
 			if (!o) throw Error("官方没有生成卷轴");
 			let s = o.toObject ? o.toObject() : o;
 			return a && (s.name = a, s.flags = {
@@ -522,7 +522,7 @@ function Le(e, t) {
 				}
 			}), {
 				created: (await e.createEmbeddedDocuments("Item", [s])).map((e) => e.id),
-				actor: Fe(e)
+				actor: Ie(e)
 			};
 		}, [r]),
 		duplicateItem: (r, i, a) => e([], async () => ({
@@ -530,16 +530,16 @@ function Le(e, t) {
 				name: a,
 				"flags.tavern-trpg.named": !0
 			}, { save: !0 }))?.id ?? null,
-			actor: Fe(t(r))
+			actor: Ie(t(r))
 		}), [r]),
 		convertCurrency: (n) => e([], async () => {
 			let e = t(n);
-			return await Me.dnd5e.applications.CurrencyManager.convertCurrency(e), { currency: e.system.currency };
+			return await Ne.dnd5e.applications.CurrencyManager.convertCurrency(e), { currency: e.system.currency };
 		}, [n])
 	};
 }
 // src/rules/kernel/frame/author-classes.ts
-var Re = [
+var ze = [
 	"Config",
 	"ConfigConsts",
 	"VetoolsLinks",
@@ -561,22 +561,22 @@ var Re = [
 	"DataConverterClass",
 	"SourceUtil",
 	"MiscUtil"
-], ze;
-function Be() {
-	return ze ??= (async () => {
-		let e = await (await fetch(new URL("modules/plutonium/js/Bundle.js", document.baseURI))).text(), t = Object.getPrototypeOf(async () => void 0).constructor, n = await new t(`${e}\n;return { ${Re.join(", ")} };`)();
+], Be;
+function Ve() {
+	return Be ??= (async () => {
+		let e = await (await fetch(new URL("modules/plutonium/js/Bundle.js", document.baseURI))).text(), t = Object.getPrototypeOf(async () => void 0).constructor, n = await new t(`${e}\n;return { ${ze.join(", ")} };`)();
 		return n.Config._CONFIG_TEMP = {
 			dataSources: { baseSiteUrl: new URL(".", document.baseURI).href },
 			misc: { rulesVersion: "classic" }
 		}, n.ConfigConsts.prePreInit({ implRegistryImportList: n.ImplementationRegistryImportList.get() }), n.Config._CONFIG = n.Config.api_getDefaults(), n.Config._CONFIG_PLAYER = n.Config._getDefaultPlayerConfig(), n.Vetools.prePreInit_preConfig(), n.VetoolsLinks.prePreInit_postConfig(), n.Vetools.prePreInit_postConfig(), n.UtilDamageTypes.init(), n.Dnd5eUtil.init(), n.Vetools.init(), n.SideDataInterfaces.init(), n;
 	})();
 }
-var Ve = globalThis, He;
-function Ue() {
-	return He ??= (async () => {
-		let e = (await Ve.game.modules.get("plutonium")?.api?.importer?.pGetImporter?.({ prop: "item" }))?.constructor?._DataConverter;
+var He = globalThis, Ue;
+function We() {
+	return Ue ??= (async () => {
+		let e = (await He.game.modules.get("plutonium")?.api?.importer?.pGetImporter?.({ prop: "item" }))?.constructor?._DataConverter;
 		if (!e?._getWeaponIdKey) throw Error("作者物品转换类不可用（Plutonium 物品导入器）");
-		let t = Ve.Parser, n = (Ve.game?.settings?.get?.("dnd5e", "rulesVersion") === "modern" ? [
+		let t = He.Parser, n = (He.game?.settings?.get?.("dnd5e", "rulesVersion") === "modern" ? [
 			t.SRC_XPHB,
 			t.SRC_XDMG,
 			t.SRC_PHB,
@@ -586,12 +586,12 @@ function Ue() {
 			t.SRC_DMG,
 			t.SRC_XPHB,
 			t.SRC_XDMG
-		]).map((e) => String(e).toLowerCase()), r = Ve.Renderer.get().baseUrl, [i, a] = await Promise.all([Ve.DataUtil.loadJSON(`${r}data/items-base.json`), Ve.DataUtil.loadJSON(`${r}data/items.json`)]), o = [...i?.baseitem ?? [], ...a?.item ?? []].filter((e) => n.includes(String(e.source).toLowerCase())).sort((e, t) => n.indexOf(String(e.source).toLowerCase()) - n.indexOf(String(t.source).toLowerCase())), s = /* @__PURE__ */ new Map();
+		]).map((e) => String(e).toLowerCase()), r = He.Renderer.get().baseUrl, [i, a] = await Promise.all([He.DataUtil.loadJSON(`${r}data/items-base.json`), He.DataUtil.loadJSON(`${r}data/items.json`)]), o = [...i?.baseitem ?? [], ...a?.item ?? []].filter((e) => n.includes(String(e.source).toLowerCase())).sort((e, t) => n.indexOf(String(e.source).toLowerCase()) - n.indexOf(String(t.source).toLowerCase())), s = /* @__PURE__ */ new Map();
 		for (let t of o) {
 			let n = String(t.name).toLowerCase(), r = {
 				propDroppable: "item",
 				source: String(t.source),
-				hash: Ve.UrlUtil.URL_TO_HASH_BUILDER[Ve.UrlUtil.PG_ITEMS](t)
+				hash: He.UrlUtil.URL_TO_HASH_BUILDER[He.UrlUtil.PG_ITEMS](t)
 			};
 			for (let t of /* @__PURE__ */ new Set([
 				e._getWeaponIdKey({ nameLower: n }),
@@ -603,8 +603,8 @@ function Ue() {
 	})();
 }
 // src/rules/kernel/frame/commands-combat.ts
-var We = globalThis;
-function Ge(e) {
+var Ge = globalThis;
+function Ke(e) {
 	let t = e.system.spells;
 	return t ? Object.fromEntries(Object.entries(t).map(([e, t]) => [e, {
 		value: t.value ?? null,
@@ -613,7 +613,7 @@ function Ge(e) {
 		type: t.type ?? null
 	}])) : null;
 }
-function Ke(e) {
+function qe(e) {
 	let t = e.concentration?.effects;
 	return {
 		effects: t ? [...t].map((e) => ({
@@ -624,7 +624,7 @@ function Ke(e) {
 		limit: e.system.attributes?.concentration?.limit ?? null
 	};
 }
-function qe(e) {
+function Je(e) {
 	return {
 		statuses: e.statuses ? [...e.statuses] : [],
 		effects: e.effects.contents.map((e) => ({
@@ -635,7 +635,7 @@ function qe(e) {
 		}))
 	};
 }
-function Je(e) {
+function Ye(e) {
 	return {
 		id: e.id,
 		name: e.name,
@@ -653,7 +653,7 @@ function Je(e) {
 		}))
 	};
 }
-function Ye(e) {
+function Xe(e) {
 	return {
 		formula: e.formula ?? null,
 		total: e.total ?? null,
@@ -665,28 +665,28 @@ function Ye(e) {
 		})) ?? []
 	};
 }
-function Xe(e, t) {
-	let n = null, r = () => n ?? We.game.combat, i = () => {
+function Ze(e, t) {
+	let n = null, r = () => n ?? Ge.game.combat, i = () => {
 		let e = r();
 		if (!e) throw Error("No active combat");
 		return e;
 	};
 	return {
 		combatStart: (t, r = []) => e(r, async () => {
-			let e = await We.CONFIG.Combat.documentClass.create({
+			let e = await Ge.CONFIG.Combat.documentClass.create({
 				name: "Kernel encounter",
 				combatants: t.map((e) => ({ actorId: e }))
 			});
-			return await e.rollInitiative(e.combatants.map((e) => e.id), { dialog: !1 }), await e.startCombat(), n = e, Je(e);
+			return await e.rollInitiative(e.combatants.map((e) => e.id), { dialog: !1 }), await e.startCombat(), n = e, Ye(e);
 		}, t),
 		combatNext: (t = []) => e(t, async () => {
 			let e = i();
-			return await e.nextTurn(), Je(e);
+			return await e.nextTurn(), Ye(e);
 		}),
 		combatEnd: () => e([], async () => {
 			let e = i();
 			await e.endCombat();
-			let t = Je(e);
+			let t = Ye(e);
 			return n = null, t;
 		}),
 		cast: (n, r, i, a = [], o = {}) => e(a, async () => {
@@ -694,14 +694,14 @@ function Xe(e, t) {
 			if (!s) throw Error(`Item has no activity: ${i}`);
 			let c = await s.use(o, { configure: !1 }, { create: !1 });
 			return {
-				item: Pe(a),
+				item: Fe(a),
 				activity: {
 					id: s.id,
 					name: s.name,
 					type: s.type
 				},
-				slots: Ge(e),
-				concentration: Ke(e),
+				slots: Ke(e),
+				concentration: qe(e),
 				effects: (c?.effects ?? []).map((e) => ({
 					id: e.id,
 					name: e.name,
@@ -716,29 +716,29 @@ function Xe(e, t) {
 		}, [n]),
 		condition: (n, r, i = !0) => e([], async () => {
 			let e = t(n);
-			return await e.toggleStatusEffect(r, { active: i }), qe(e);
+			return await e.toggleStatusEffect(r, { active: i }), Je(e);
 		}, [n]),
 		concentrationCheck: (n, r, i = []) => e(i, async () => {
 			let e = t(n);
 			if (!e.concentration?.effects?.size) return {
 				dc: null,
 				skipped: "not concentrating",
-				concentration: Ke(e)
+				concentration: qe(e)
 			};
 			let i = e.getConcentrationDC(r), a = await e.rollConcentration({ target: i }, { configure: !1 }, { create: !1 }), o = a?.[0] ?? null, s = o ? o.total >= i : null;
 			return s === !1 && await e.endConcentration(), {
 				dc: i,
 				success: s,
-				rolls: (a ?? []).map(Ye),
-				concentration: Ke(e)
+				rolls: (a ?? []).map(Xe),
+				concentration: qe(e)
 			};
 		}, [n]),
-		concentration: (n) => e([], async () => Ke(t(n)), [n])
+		concentration: (n) => e([], async () => qe(t(n)), [n])
 	};
 }
 // src/rules/kernel/frame/plutonium-build.ts
-var Ze = "13b1a03b99eab99f4b078e11075c7092c175a365d076d5319914f376c583e245", Qe = /* @__PURE__ */ "Charactermancer_FeatureOptionsSelect.Charactermancer_AdditionalFeatsSelect.StatGenUtilAdditionalFeats.DataPrimerFauxFeatureClassSubclassFeat.DataPrimerFauxFeatureClassSubclassOptionalfeature.UtilDataConverter.Config.Charactermancer_AvailableProficiencyManager.CharactermancerFeatureSubCompManagerProficiencyOtherBase.Charactermancer_ItemMasteries_Util.Charactermancer_Class_Util.Charactermancer_OtherProficiencySelect.Charactermancer_ExpertiseSelect.Charactermancer_ImmResVulnSelect.UtilAdvancementsEntry.UtilAdvancements.ComponentUiUtil.veE.EQUIPMENT_TYPE_EXPANDERS.UtilEntityItem.UtilApplications.InputUiUtil.EquipmentApp.ActorAbilityScoreIncrease.UtilEntityBackgroundFeature.UtilsEntityBackground.CompendiumCacheUtil.VET_SIZE_TO_ABV.DataConverterRace.SheetLevelUpButtonManager.DataPrimer.Charactermancer_Class_ProficiencyImportModeSelect.ConfigConsts.UtilDocumentItem".split("."), w = null;
-async function $e(e) {
+var Qe = "13b1a03b99eab99f4b078e11075c7092c175a365d076d5319914f376c583e245", $e = /* @__PURE__ */ "Charactermancer_FeatureOptionsSelect.Charactermancer_AdditionalFeatsSelect.StatGenUtilAdditionalFeats.DataPrimerFauxFeatureClassSubclassFeat.DataPrimerFauxFeatureClassSubclassOptionalfeature.UtilDataConverter.Config.Charactermancer_AvailableProficiencyManager.CharactermancerFeatureSubCompManagerProficiencyOtherBase.Charactermancer_ItemMasteries_Util.Charactermancer_Class_Util.Charactermancer_OtherProficiencySelect.Charactermancer_ExpertiseSelect.Charactermancer_ImmResVulnSelect.UtilAdvancementsEntry.UtilAdvancements.ComponentUiUtil.veE.EQUIPMENT_TYPE_EXPANDERS.UtilEntityItem.UtilApplications.InputUiUtil.EquipmentApp.ActorAbilityScoreIncrease.UtilEntityBackgroundFeature.UtilsEntityBackground.CompendiumCacheUtil.VET_SIZE_TO_ABV.DataConverterRace.SheetLevelUpButtonManager.DataPrimer.Charactermancer_Class_ProficiencyImportModeSelect.ConfigConsts.UtilDocumentItem".split("."), C = null;
+async function et(e) {
 	if (!e.pathname.endsWith("/modules/plutonium/js/Bundle.js")) {
 		await import(
 			/* @vite-ignore */
@@ -749,12 +749,12 @@ async function $e(e) {
 	let t = await fetch(e);
 	if (!t.ok) throw Error(`读取 Plutonium 失败：${t.status}`);
 	let n = await t.text(), r = new URL(t.url || e.href);
-	ne(n) === Ze ? w = (await et(n, e, `\nexport const buildAdapter = { ${Qe.join(", ")} };\n`)).buildAdapter : await import(
+	ne(n) === Qe ? C = (await tt(n, e, `\nexport const buildAdapter = { ${$e.join(", ")} };\n`)).buildAdapter : await import(
 		/* @vite-ignore */
 		r.href
 );
 }
-async function et(e, t, n = "") {
+async function tt(e, t, n = "") {
 	let r = e.replace("import('../lib/ace.js')", `import(${JSON.stringify(new URL("../lib/ace.js", t).href)})`), i = URL.createObjectURL(new Blob([
 		r,
 		n,
@@ -770,27 +770,27 @@ async function et(e, t, n = "") {
 	}
 }
 // src/rules/kernel/frame/trait-origins.ts
-var tt = "tavern-trpg-assistant", nt = "automaticTraitOrigins";
-function rt(e) {
-	return e.flags?.[tt]?.[nt] ?? {};
-}
+var nt = "tavern-trpg-assistant", rt = "automaticTraitOrigins";
 function it(e) {
-	let t = e.flags?.[tt];
-	t && nt in t && (delete t[nt], Object.keys(t).length || delete e.flags[tt]);
+	return e.flags?.[nt]?.[rt] ?? {};
 }
-var at = (e = []) => [...e].sort(), ot = (e) => te({
+function at(e) {
+	let t = e.flags?.[nt];
+	t && rt in t && (delete t[rt], Object.keys(t).length || delete e.flags[nt]);
+}
+var ot = (e = []) => [...e].sort(), st = (e) => te({
 	type: e.type,
 	level: e.level ?? 0,
 	restriction: e.classRestriction || null,
 	name: e.name ?? "",
 	hint: e.hint ?? "",
 	mode: e.configuration?.mode ?? "default",
-	grants: at(e.configuration?.grants),
+	grants: ot(e.configuration?.grants),
 	allowReplacements: !!e.configuration?.allowReplacements,
-	choices: (e.configuration?.choices ?? []).map((e) => [e.count ?? 1, at(e.pool)])
+	choices: (e.configuration?.choices ?? []).map((e) => [e.count ?? 1, ot(e.pool)])
 });
-async function st(e) {
-	let t = w;
+async function ct(e) {
+	let t = C;
 	if (!t) return e();
 	let n = t.UtilAdvancementsEntry, r = t.UtilAdvancements, i = n.getGenericAdvancements, a = r.getAdvancementsObject, o = /* @__PURE__ */ new WeakMap(), s = /* @__PURE__ */ new Map();
 	n.getGenericAdvancements = function(e, ...t) {
@@ -818,7 +818,7 @@ async function st(e) {
 			let t = o.get(n);
 			t ? s.set(e, {
 				origin: t,
-				signature: ot(n)
+				signature: st(n)
 			}) : s.delete(e);
 		}
 		return t;
@@ -826,53 +826,53 @@ async function st(e) {
 	try {
 		let t = await e(), n = Object.fromEntries(Object.entries(t.system?.advancement ?? {}).flatMap(([e, t]) => {
 			let n = s.get(e);
-			return n && n.signature === ot(t) ? [[e, n.origin]] : [];
+			return n && n.signature === st(t) ? [[e, n.origin]] : [];
 		}));
-		return it(t), Object.keys(n).length && (t.flags ??= {}, t.flags[tt] ??= {}, t.flags[tt][nt] = n), t;
+		return at(t), Object.keys(n).length && (t.flags ??= {}, t.flags[nt] ??= {}, t.flags[nt][rt] = n), t;
 	} finally {
 		n.getGenericAdvancements = i, r.getAdvancementsObject = a;
 	}
 }
 // src/rules/kernel/frame/importer.ts
-var ct = globalThis, lt = {
+var lt = globalThis, ut = {
 	skillsChosenFvtt: [],
 	languagesChosenFvtt: [],
 	armorProficienciesChosenFvtt: [],
 	weaponProficienciesChosenFvtt: [],
 	toolProficienciesChosenFvtt: []
 };
-function ut() {
-	let e = ct.foundry?.documents?.collections?.CompendiumCollection;
+function dt() {
+	let e = lt.foundry?.documents?.collections?.CompendiumCollection;
 	if (e?.prototype && !e.prototype.getDocuments.__seeded) for (let t of ["getDocuments", "getDocument"]) {
 		let n = e.prototype[t], r = function(...e) {
-			return S(`pack:${this.collection}:${t}:${JSON.stringify(e)}`, () => n.apply(this, e));
+			return ge(`pack:${this.collection}:${t}:${JSON.stringify(e)}`, () => n.apply(this, e));
 		};
 		r.__seeded = !0, e.prototype[t] = r;
 	}
 }
-var dt = Promise.resolve();
-function T(e, t) {
-	let n = dt.then(() => ft(e, t));
-	return dt = n.then(() => void 0, () => void 0), n;
+var ft = Promise.resolve();
+function w(e, t) {
+	let n = ft.then(() => pt(e, t));
+	return ft = n.then(() => void 0, () => void 0), n;
 }
-async function ft(e, t) {
-	ut();
-	let n = ct.game.modules.get("plutonium")?.api;
+async function pt(e, t) {
+	dt();
+	let n = lt.game.modules.get("plutonium")?.api;
 	if (!n?.importer) throw Error("Plutonium importer is not available");
 	let r = await n.importer.pGetImporter({ prop: e });
 	if (!r) throw Error(`No Plutonium importer for ${e}`);
 	let i = async () => {
-		let i = structuredClone(t), a = new n.importer.ImportOpts({ isTemp: !0 }), o = (e === "class" && r.pImportEntryClass ? await r.pImportEntryClass(i, a) : await r.pImportEntry(i, a, structuredClone(lt)))?.imported?.[0]?.document ?? null;
+		let i = structuredClone(t), a = new n.importer.ImportOpts({ isTemp: !0 }), o = (e === "class" && r.pImportEntryClass ? await r.pImportEntryClass(i, a) : await r.pImportEntry(i, a, structuredClone(ut)))?.imported?.[0]?.document ?? null;
 		if (!o) throw Error(`Plutonium import failed for ${t?.name ?? e}`);
 		return o.toObject ? o.toObject() : o;
 	};
-	return xe(Se(e, t)), await i(), xe(Se(e, t)), st(i);
-}
-async function pt(e) {
-	return (await mt(e)).map((e) => e.prop);
+	return Se(Ce(e, t)), await i(), Se(Ce(e, t)), ct(i);
 }
 async function mt(e) {
-	let t = ct.game.modules.get("plutonium")?.api;
+	return (await ht(e)).map((e) => e.prop);
+}
+async function ht(e) {
+	let t = lt.game.modules.get("plutonium")?.api;
 	if (!t?.importer) throw Error("Plutonium importer is not available");
 	let n = [];
 	for (let r of e) try {
@@ -885,7 +885,7 @@ async function mt(e) {
 	return n;
 }
 // src/rules/kernel/frame/actor-state.ts
-async function ht(e, t, n) {
+async function gt(e, t, n) {
 	let r = await y(e, t);
 	if (r.problems.length) return {
 		view: null,
@@ -893,13 +893,13 @@ async function ht(e, t, n) {
 		problems: r.problems
 	};
 	let i = e.toObject();
-	return await gt(e, n), {
+	return await _t(e, n), {
 		view: i,
 		choices: r.choices,
 		problems: []
 	};
 }
-async function gt(e, t) {
+async function _t(e, t) {
 	if (t) {
 		t.actor && Object.keys(t.actor).length && await e.update(t.actor);
 		for (let [n, r] of Object.entries(t.items ?? {})) {
@@ -922,8 +922,8 @@ async function gt(e, t) {
 	}
 }
 // src/rules/kernel/frame/commands-monsters.ts
-var _t = globalThis;
-function vt(e) {
+var vt = globalThis;
+function yt(e) {
 	return Object.fromEntries(Object.entries(e.abilities ?? {}).map(([e, t]) => [e, {
 		value: t.value ?? null,
 		mod: t.mod ?? null,
@@ -931,22 +931,22 @@ function vt(e) {
 		proficient: t.proficient ?? null
 	}]));
 }
-function yt(e) {
+function bt(e) {
 	return Object.fromEntries(Object.entries(e.skills ?? {}).map(([e, t]) => [e, {
 		total: t.total ?? null,
 		passive: t.passive ?? null,
 		proficient: t.proficient ?? null
 	}]));
 }
-function bt(e) {
+function xt(e) {
 	return e ? Array.isArray(e) ? e : typeof e[Symbol.iterator] == "function" ? [...e] : Object.values(e) : [];
 }
-function xt(e) {
+function St(e) {
 	return {
 		id: e.id ?? e._id ?? null,
 		name: e.name,
 		type: e.type,
-		activities: bt(e.system?.activities).map((e) => ({
+		activities: xt(e.system?.activities).map((e) => ({
 			id: e.id ?? e._id,
 			type: e.type,
 			name: e.name
@@ -957,7 +957,7 @@ function xt(e) {
 		} : null
 	};
 }
-function St(e) {
+function Ct(e) {
 	let t = e.toObject ? e.toObject() : e, n = e.system ?? t.system ?? {}, r = e.items?.contents ?? e.items ?? t.items ?? [];
 	return {
 		name: e.name ?? t.name,
@@ -967,8 +967,8 @@ function St(e) {
 			value: n.attributes.hp.value ?? null,
 			max: n.attributes.hp.max ?? null
 		} : null,
-		abilities: vt(n),
-		skills: yt(n),
+		abilities: yt(n),
+		skills: bt(n),
 		cr: n.details?.cr ?? null,
 		legendary: {
 			actions: n.resources?.legact ? {
@@ -980,28 +980,28 @@ function St(e) {
 				max: n.resources.legres.max ?? null
 			} : null
 		},
-		items: [...r].map(xt),
+		items: [...r].map(St),
 		validation: e.validationFailures ?? []
 	};
 }
-async function Ct(e) {
-	let t = await T("monster", e);
+async function wt(e) {
+	let t = await w("monster", e);
 	return {
 		status: "complete",
 		entity: {
 			name: e.name,
 			source: e.source
 		},
-		...St(t)
+		...Ct(t)
 	};
 }
-function wt(e) {
+function Tt(e) {
 	return {
-		importMonster: (t) => e([], async () => Ct(t)),
+		importMonster: (t) => e([], async () => wt(t)),
 		importMonsters: (t) => e([], async () => {
 			let e = [];
 			for (let n of t) try {
-				e.push(await Ct(n));
+				e.push(await wt(n));
 			} catch (t) {
 				e.push({
 					status: "error",
@@ -1016,10 +1016,10 @@ function wt(e) {
 		}),
 		rebuildMonster: (t) => e([], async () => {
 			let e;
-			e = t.data ? structuredClone(t.data) : await T("monster", t.entry), delete e._id;
+			e = t.data ? structuredClone(t.data) : await w("monster", t.entry), delete e._id;
 			for (let t of e.items ?? []) delete t._id;
 			for (let t of e.effects ?? []) delete t._id;
-			let n = _t.CONFIG.Actor.documentClass, r = t.id ? await n.create({
+			let n = vt.CONFIG.Actor.documentClass, r = t.id ? await n.create({
 				...e,
 				_id: t.id,
 				name: t.name
@@ -1027,88 +1027,88 @@ function wt(e) {
 				...e,
 				name: t.name
 			}), i = r.toObject();
-			return await gt(r, t.state), {
+			return await _t(r, t.state), {
 				status: "complete",
 				id: r.id,
-				...St(r),
+				...Ct(r),
 				data: r.toObject(),
 				base: i
 			};
 		}),
 		importMonsterData: (t) => e([], async () => ({
 			status: "complete",
-			data: await T("monster", t)
+			data: await w("monster", t)
 		})),
 		createActorFromData: (t) => e([], async () => {
 			let e = structuredClone(t);
 			delete e._id;
 			for (let t of e.items ?? []) delete t._id;
 			for (let t of e.effects ?? []) delete t._id;
-			let n = await _t.CONFIG.Actor.documentClass.create(e);
+			let n = await vt.CONFIG.Actor.documentClass.create(e);
 			return {
 				status: "complete",
 				id: n.id,
-				...St(n)
+				...Ct(n)
 			};
 		}),
 		importMonsterActor: (t) => e([], async () => {
-			let e = await T("monster", t);
+			let e = await w("monster", t);
 			delete e._id;
 			for (let t of e.items ?? []) delete t._id;
 			for (let t of e.effects ?? []) delete t._id;
-			let n = await _t.CONFIG.Actor.documentClass.create(e);
+			let n = await vt.CONFIG.Actor.documentClass.create(e);
 			return {
 				status: "complete",
 				id: n.id,
-				...St(n)
+				...Ct(n)
 			};
 		})
 	};
 }
 // src/rules/kernel/frame/system-text.ts
-var Tt = globalThis, Et = null, Dt = /* @__PURE__ */ new Map(), Ot = (e) => e.trim().toLowerCase();
-function kt() {
-	let e = Tt.game.i18n;
-	if (Et === e) return;
-	Et = e, Dt.clear();
+var Et = globalThis, Dt = null, Ot = /* @__PURE__ */ new Map(), kt = (e) => e.trim().toLowerCase();
+function At() {
+	let e = Et.game.i18n;
+	if (Dt === e) return;
+	Dt = e, Ot.clear();
 	let t = (e, n = []) => {
 		for (let [r, i] of Object.entries(e ?? {})) {
 			let e = [...n, r];
 			if (typeof i == "string") {
-				let t = Ot(i);
-				Dt.set(t, [...Dt.get(t) ?? [], e.join(".")]);
+				let t = kt(i);
+				Ot.set(t, [...Ot.get(t) ?? [], e.join(".")]);
 			} else i && typeof i == "object" && t(i, e);
 		}
 	};
 	t(e.translations), t(e._fallback);
 }
-function E(e, t) {
-	kt();
-	let n = Tt.game.i18n, r = (t ? [t] : [...new Set(Dt.get(Ot(e)) ?? [])]).filter((e) => n.has(e)), i = new Set(r.map((e) => n.localize(e)));
+function T(e, t) {
+	At();
+	let n = Et.game.i18n, r = (t ? [t] : [...new Set(Ot.get(kt(e)) ?? [])]).filter((e) => n.has(e)), i = new Set(r.map((e) => n.localize(e)));
 	if (r.length && i.size === 1) return {
 		$t: "system",
 		key: r[0],
 		text: e
 	};
 	let a = e.split("、");
-	return a.length > 1 ? b(a.map((e) => E(e)), "、") : d(e, null);
+	return a.length > 1 ? b(a.map((e) => T(e)), "、") : d(e, null);
 }
-function At(e) {
+function jt(e) {
 	return {
 		$t: "system",
-		key: `TRPGAssistant.UpstreamText.${ne(Ot(e)).slice(0, 24)}`,
+		key: `TRPGAssistant.UpstreamText.${ne(kt(e)).slice(0, 24)}`,
 		text: e
 	};
 }
-function D(e) {
-	let t = Tt.game.i18n;
+function E(e) {
+	let t = Et.game.i18n;
 	return t.has(e) ? {
 		$t: "system",
 		key: e,
 		text: t.localize(e)
 	} : null;
 }
-function jt(e, t) {
+function Mt(e, t) {
 	return e.reduceRight((e, n) => ({
 		$t: "system",
 		key: n,
@@ -1116,71 +1116,71 @@ function jt(e, t) {
 		...e ? { fallback: e } : {}
 	}), null);
 }
-var Mt = "TRPGAssistant.UpstreamSource.", Nt = null, Pt = [];
-function Ft() {
-	let e = Tt.game.i18n;
-	if (Nt === e) return Pt;
-	Nt = e;
-	let t = Tt.foundry?.utils?.flattenObject?.(e.translations ?? {}) ?? {};
-	return Pt = Object.entries(t).filter(([e, t]) => e.startsWith(Mt) && typeof t == "string" && t.includes("{}")).map(([e, t]) => ({
+var Nt = "TRPGAssistant.UpstreamSource.", Pt = null, Ft = [];
+function It() {
+	let e = Et.game.i18n;
+	if (Pt === e) return Ft;
+	Pt = e;
+	let t = Et.foundry?.utils?.flattenObject?.(e.translations ?? {}) ?? {};
+	return Ft = Object.entries(t).filter(([e, t]) => e.startsWith(Nt) && typeof t == "string" && t.includes("{}")).map(([e, t]) => ({
 		key: `TRPGAssistant.UpstreamText.${e.slice(29)}`,
 		pattern: RegExp(`^${String(t).trim().split("{}").map((e) => e.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.+?)")}$`, "i")
-	})), Pt;
+	})), Ft;
 }
-function It(e) {
-	let t = e.trim(), n = At(t);
-	if (Tt.game.i18n.has(n.key)) return n;
-	for (let e of Ft()) {
+function Lt(e) {
+	let t = e.trim(), n = jt(t);
+	if (Et.game.i18n.has(n.key)) return n;
+	for (let e of It()) {
 		let n = e.pattern.exec(t);
-		if (n && Tt.game.i18n.has(e.key)) return {
+		if (n && Et.game.i18n.has(e.key)) return {
 			$t: "system",
 			key: e.key,
 			text: t,
 			args: n.slice(1).map((e) => m(e))
 		};
 	}
-	return E(t);
+	return T(t);
 }
-var O = (e) => typeof e == "string" && e.trim() ? It(e) : null, Lt = globalThis, Rt = (e) => e ? Lt.game.i18n.localize(e) : null, zt = (e) => {
+var D = (e) => typeof e == "string" && e.trim() ? Lt(e) : null, Rt = globalThis, zt = (e) => e ? Rt.game.i18n.localize(e) : null, Bt = (e) => {
 	let t = [...new Set(e.filter((e) => !!e))];
 	return t.length ? t.join("、") : null;
 };
-function Bt(e) {
-	let t = Lt.CONFIG?.DND5E?.[e] ?? {}, n = (e) => Rt(typeof e == "string" ? e : e?.label) ?? "";
+function Vt(e) {
+	let t = Rt.CONFIG?.DND5E?.[e] ?? {}, n = (e) => zt(typeof e == "string" ? e : e?.label) ?? "";
 	return Object.fromEntries(Object.entries(t).map(([e, t]) => [e, n(t) || e]));
 }
-function Vt(e) {
-	return Rt(e ? Lt.CONFIG?.DND5E?.traits?.[e]?.labels?.title : void 0);
-}
 function Ht(e) {
-	return e && e !== "default" ? Rt(Lt.CONFIG?.DND5E?.traitModes?.[e]?.label) : null;
+	return zt(e ? Rt.CONFIG?.DND5E?.traits?.[e]?.labels?.title : void 0);
 }
 function Ut(e) {
-	let t = Lt.dnd5e?.documents?.Trait;
-	if (!e?.length || !t) return null;
-	let n = e.join(".");
-	return Object.keys(Lt.CONFIG?.DND5E?.traits ?? {}).find((e) => t.actorKeyPath(e) === n) ?? null;
+	return e && e !== "default" ? zt(Rt.CONFIG?.DND5E?.traitModes?.[e]?.label) : null;
 }
 function Wt(e) {
-	let t = Ut(e);
-	if (t) return Vt(t);
-	let n = e?.at(-1), r = Ut(e?.slice(0, -1));
-	return r && n && Lt.CONFIG.DND5E.traits[r][n] === !0 ? Ht(n) : null;
+	let t = Rt.dnd5e?.documents?.Trait;
+	if (!e?.length || !t) return null;
+	let n = e.join(".");
+	return Object.keys(Rt.CONFIG?.DND5E?.traits ?? {}).find((e) => t.actorKeyPath(e) === n) ?? null;
 }
 function Gt(e) {
-	return zt([...new Set([...e].map((e) => String(e).split(":")[0]).filter(Boolean))].map(Vt));
+	let t = Wt(e);
+	if (t) return Ht(t);
+	let n = e?.at(-1), r = Wt(e?.slice(0, -1));
+	return r && n && Rt.CONFIG.DND5E.traits[r][n] === !0 ? Ut(n) : null;
 }
-function Kt(e, t = [], n = []) {
+function Kt(e) {
+	return Bt([...new Set([...e].map((e) => String(e).split(":")[0]).filter(Boolean))].map(Ht));
+}
+function qt(e, t = [], n = []) {
 	let r = e._subComps?.[0]?._getAllPossibleProps?.() ?? [];
-	return Wt(e._propPathActorExistingProficiencies) || Ht(e._prop) || zt(r.map((n) => Wt(t.find((t) => t !== e && t._prop === n)?._propPathActorExistingProficiencies))) || Gt(n);
+	return Gt(e._propPathActorExistingProficiencies) || Ut(e._prop) || Bt(r.map((n) => Gt(t.find((t) => t !== e && t._prop === n)?._propPathActorExistingProficiencies))) || Kt(n);
 }
-function qt(e) {
+function Jt(e) {
 	let t = e.configuration ?? {};
-	return Ht(t.mode) || (t.type ? Vt(t.type) : Gt([...t.grants ?? [], ...[...t.choices ?? []].flatMap((e) => [...e?.pool ?? []])]));
+	return Ut(t.mode) || (t.type ? Ht(t.type) : Kt([...t.grants ?? [], ...[...t.choices ?? []].flatMap((e) => [...e?.pool ?? []])]));
 }
 // src/rules/kernel/frame/asi.ts
-var Jt = globalThis;
-function Yt(e) {
+var Yt = globalThis;
+function Xt(e) {
 	let t = e.configuration ?? {}, n = Number(t.points) || 0;
 	return {
 		points: n,
@@ -1189,18 +1189,18 @@ function Yt(e) {
 		locked: /* @__PURE__ */ new Set([...t.locked ?? []])
 	};
 }
-function Xt(e, t) {
-	let n = Yt(e), r = {}, i = 0;
+function Zt(e, t) {
+	let n = Xt(e), r = {}, i = 0;
 	for (let [e, a] of Object.entries(t ?? {})) if (a) {
-		if (!Number.isInteger(a) || a < 0 || a > n.cap || n.locked.has(e) || !(e in (Jt.CONFIG?.DND5E?.abilities ?? {}))) return null;
+		if (!Number.isInteger(a) || a < 0 || a > n.cap || n.locked.has(e) || !(e in (Yt.CONFIG?.DND5E?.abilities ?? {}))) return null;
 		r[e] = a, i += a;
 	}
 	return i <= n.points ? r : null;
 }
-function Zt(e, t) {
-	let n = Yt(e);
+function Qt(e, t) {
+	let n = Xt(e);
 	if (!n.points) return null;
-	let r = Xt(e, t?.chosen) ?? {}, i = n.points - Object.values(r).reduce((e, t) => e + t, 0), a = Bt("abilities");
+	let r = Zt(e, t?.chosen) ?? {}, i = n.points - Object.values(r).reduce((e, t) => e + t, 0), a = Vt("abilities");
 	return {
 		kind: "asi",
 		points: n.points,
@@ -1210,7 +1210,7 @@ function Zt(e, t) {
 			let t = r[e] ?? 0;
 			return {
 				key: e,
-				label: E(a[e]),
+				label: T(a[e]),
 				fixed: n.fixed[e] ?? 0,
 				chosen: t,
 				canAdd: !n.locked.has(e) && i > 0 && t < n.cap,
@@ -1219,14 +1219,14 @@ function Zt(e, t) {
 		})
 	};
 }
-function Qt(e, t) {
+function $t(e, t) {
 	if (t.assignments && !t.chosen) return {
 		type: "asi",
 		assignments: t.assignments
 	};
-	let n = Xt(e, t.chosen);
+	let n = Zt(e, t.chosen);
 	if (!n) return null;
-	let r = { ...Yt(e).fixed };
+	let r = { ...Xt(e).fixed };
 	for (let [e, t] of Object.entries(n)) r[e] = (r[e] ?? 0) + t;
 	return {
 		type: "asi",
@@ -1234,14 +1234,14 @@ function Qt(e, t) {
 	};
 }
 // src/rules/kernel/frame/actor-types.ts
-var $t = globalThis, en = "character";
-async function tn(e, t) {
-	let n = Object.keys($t.game.system?.documentTypes?.Actor ?? {}), r = (e) => {
-		let t = $t.CONFIG?.Actor?.typeLabels?.[e] ?? `TYPES.Actor.${e}`;
-		return $t.game.i18n?.localize?.(t) ?? e;
-	}, i = await mt([e]), a = /* @__PURE__ */ new Set();
+var en = globalThis, tn = "character";
+async function nn(e, t) {
+	let n = Object.keys(en.game.system?.documentTypes?.Actor ?? {}), r = (e) => {
+		let t = en.CONFIG?.Actor?.typeLabels?.[e] ?? `TYPES.Actor.${e}`;
+		return en.game.i18n?.localize?.(t) ?? e;
+	}, i = await ht([e]), a = /* @__PURE__ */ new Set();
 	if (i.some((e) => e.folderType === "Actor")) for (let n of t) {
-		let t = await T(e, n);
+		let t = await w(e, n);
 		typeof t?.type == "string" && a.add(t.type);
 	}
 	return {
@@ -1250,11 +1250,11 @@ async function tn(e, t) {
 			label: r(e)
 		})),
 		fromStore: [...a],
-		build: en
+		build: tn
 	};
 }
 // src/rules/kernel/frame/commands-restore.ts
-async function nn(e, t, n = []) {
+async function rn(e, t, n = []) {
 	for (let r of e.items) {
 		let e = r.flags?.plutonium;
 		if (!e?.propDroppable || !e.source || !e.hash) continue;
@@ -1268,8 +1268,8 @@ async function nn(e, t, n = []) {
 	}
 }
 // src/rules/kernel/frame/commands-choice.ts
-var rn = globalThis;
-async function an(e) {
+var an = globalThis;
+async function on(e) {
 	let t = e.advancement, n = t.constructor?.typeName ?? t.type;
 	if (n === "Trait") {
 		let n = await t.automaticApplicationValue?.(e.level);
@@ -1286,7 +1286,7 @@ async function an(e) {
 	}
 	if (n === "ItemChoice") return { selected: [] };
 }
-async function on(e) {
+async function sn(e) {
 	let t = e.advancement, n = t.constructor?.typeName ?? t.type;
 	if (n === "HitPoints") return { [e.level]: "avg" };
 	if (n === "ItemGrant") {
@@ -1303,7 +1303,7 @@ async function on(e) {
 		return { selected: (t.configuration?.pool ?? []).map((e) => e.uuid).slice(0, n) };
 	}
 	if (n === "Subclass") {
-		let e = rn.game.packs.get("dnd5e.subclasses");
+		let e = an.game.packs.get("dnd5e.subclasses");
 		if (!e) return;
 		let n = (await e.getIndex({ fields: ["system.classIdentifier", "type"] })).contents?.find((e) => e.type === "subclass" && e.system?.classIdentifier === t.item?.system?.identifier);
 		return n ? `Compendium.${e.metadata.id}.Item.${n._id}` : void 0;
@@ -1325,7 +1325,7 @@ async function on(e) {
 			assignments: Object.fromEntries(n)
 		};
 		let r = t.configuration?.points ?? 0, i = t.configuration?.cap || r, a = {}, o = r;
-		for (let n of Object.keys(e.actor?.system?.abilities ?? t.actor?.system?.abilities ?? rn.CONFIG?.DND5E?.abilities ?? {})) {
+		for (let n of Object.keys(e.actor?.system?.abilities ?? t.actor?.system?.abilities ?? an.CONFIG?.DND5E?.abilities ?? {})) {
 			if (o <= 0) break;
 			if (t.canImprove?.(n) === !1) continue;
 			let e = Math.min(i, o);
@@ -1340,37 +1340,37 @@ async function on(e) {
 	if (n === "ScaleValue") return {};
 }
 // src/rules/kernel/frame/commands-equipment.ts
-var k = globalThis, sn = (e) => k.DataUtil.proxy.getUid("item", e), cn = (e, t, n) => o(e, {
+var O = globalThis, cn = (e) => O.DataUtil.proxy.getUid("item", e), ln = (e, t, n) => o(e, {
 	propDroppable: "item",
 	source: t,
 	hash: n
-}), ln = (e) => {
+}), un = (e) => {
 	let [t, n] = e.split("|");
-	return k.UrlUtil.URL_TO_HASH_BUILDER[k.UrlUtil.PG_ITEMS]({
+	return O.UrlUtil.URL_TO_HASH_BUILDER[O.UrlUtil.PG_ITEMS]({
 		name: t,
 		source: n
 	});
-}, un = (e) => {
-	let t = k.UrlUtil.URL_TO_HASH_BUILDER[k.UrlUtil.PG_ITEMS](e);
+}, dn = (e) => {
+	let t = O.UrlUtil.URL_TO_HASH_BUILDER[O.UrlUtil.PG_ITEMS](e);
 	return {
-		uid: sn(e),
-		name: cn(e.name, e.source, t),
+		uid: cn(e),
+		name: ln(e.name, e.source, t),
 		source: e.source,
 		hash: t
 	};
-}, dn = (e) => k.Renderer.stripTags(e).toTitleCase(), fn = [
+}, fn = (e) => O.Renderer.stripTags(e).toTitleCase(), pn = [
 	"pCacheAndGetAllSite",
 	"pCacheAndGetAllPrerelease",
 	"pCacheAndGetAllBrew"
-], pn = null;
-function mn() {
-	if (pn) return pn;
-	let e = Promise.all(fn.map(async (e) => await k.DataLoader[e]("item") ?? [])).then((e) => e.flat());
-	return pn = e, e.catch(() => {
-		pn === e && (pn = null);
+], mn = null;
+function hn() {
+	if (mn) return mn;
+	let e = Promise.all(pn.map(async (e) => await O.DataLoader[e]("item") ?? [])).then((e) => e.flat());
+	return mn = e, e.catch(() => {
+		mn === e && (mn = null);
 	}), e;
 }
-var hn = [
+var gn = [
 	"class",
 	"subclass",
 	"classFeature",
@@ -1383,43 +1383,43 @@ var hn = [
 	"optionalfeature",
 	"item",
 	"spell"
-], gn = async () => {
-	let e = await mn(), t = w?.CompendiumCacheUtil, n = /* @__PURE__ */ new Map();
-	for (let e of hn) for (let r of t?.getAdditionalDataCompendiums?.({ entityType: e }) ?? []) n.set(r.collection, r);
+], _n = async () => {
+	let e = await hn(), t = C?.CompendiumCacheUtil, n = /* @__PURE__ */ new Map();
+	for (let e of gn) for (let r of t?.getAdditionalDataCompendiums?.({ entityType: e }) ?? []) n.set(r.collection, r);
 	for (let e of n.values()) await new Promise((e) => setTimeout(e, 0)), await t.pGetCompendiumData(e, { isContent: !0 });
 	return e.length;
-}, _n = (e) => {
-	let t = w?.EQUIPMENT_TYPE_EXPANDERS;
+}, vn = (e) => {
+	let t = C?.EQUIPMENT_TYPE_EXPANDERS;
 	return t && Object.hasOwn(t, e) ? t[e] : null;
 };
-function vn(e) {
-	let t = `TRPGAssistant.EquipmentType.${e}`, n = k.game.i18n.localize(t);
-	return n === t ? d(String(_n(e)?.name ?? e), null) : E(n);
+function yn(e) {
+	let t = `TRPGAssistant.EquipmentType.${e}`, n = O.game.i18n.localize(t);
+	return n === t ? d(String(vn(e)?.name ?? e), null) : T(n);
 }
-async function yn(e) {
-	let t = _n(e);
+async function bn(e) {
+	let t = vn(e);
 	if (!t) return [];
-	let n = (await mn()).filter((e) => w.UtilEntityItem.isStartingEquipmentItem(e));
-	return t._getAvailableItems({ itemDatas: n }).sort((e, t) => String(e.name).localeCompare(String(t.name))).map(un);
+	let n = (await hn()).filter((e) => C.UtilEntityItem.isStartingEquipmentItem(e));
+	return t._getAvailableItems({ itemDatas: n }).sort((e, t) => String(e.name).localeCompare(String(t.name))).map(dn);
 }
-var bn = (e) => {
+var xn = (e) => {
 	let t = e?.startingEquipment;
 	return Array.isArray(t) ? t : Array.isArray(t?.defaultData) ? t.defaultData : [];
 };
-function xn(e) {
+function Sn(e) {
 	let t = e?.startingEquipment?.goldAlternative;
 	if (!t) return null;
 	let n = /{@dice ([^|]+)/.exec(t);
 	return n ? n[1].replace(/×/g, "*") : Number.isNaN(Number(`${t}`.trim())) ? null : `${t}`.trim();
 }
-async function Sn(e) {
+async function Cn(e) {
 	let t = async (e) => {
-		let [t, n] = e.split("|"), r = await k.DataLoader.pCacheAndGetHash(k.UrlUtil.PG_ITEMS, ln(e));
+		let [t, n] = e.split("|"), r = await O.DataLoader.pCacheAndGetHash(O.UrlUtil.PG_ITEMS, un(e));
 		return {
 			uid: e,
-			name: cn(r?.name ?? t, r?.source ?? n, ln(e)),
+			name: ln(r?.name ?? t, r?.source ?? n, un(e)),
 			source: r?.source ?? n,
-			hash: ln(e),
+			hash: un(e),
 			found: !!r
 		};
 	};
@@ -1434,19 +1434,19 @@ async function Sn(e) {
 		kind: "item",
 		quantity: e.quantity || 1,
 		...await t(e.item),
-		...e.displayName ? { displayName: u(dn(e.displayName)) } : {},
+		...e.displayName ? { displayName: u(fn(e.displayName)) } : {},
 		...e.containsValue ? { cp: e.containsValue } : {}
 	};
 	let n = e.equipmentTypes ?? (e.equipmentType ? [e.equipmentType] : []);
 	if (n.length) {
-		if (!n.every(_n)) return { unsupported: n.filter((e) => !_n(e)).join("、") };
-		let t = /* @__PURE__ */ new Set(), r = (await Promise.all(n.map(yn))).flat().filter((e) => !t.has(e.uid) && !!t.add(e.uid));
+		if (!n.every(vn)) return { unsupported: n.filter((e) => !vn(e)).join("、") };
+		let t = /* @__PURE__ */ new Set(), r = (await Promise.all(n.map(bn))).flat().filter((e) => !t.has(e.uid) && !!t.add(e.uid));
 		return r.length ? {
 			raw: e,
 			kind: "category",
 			quantity: e.quantity || 1,
 			types: n,
-			typeNames: n.map(vn),
+			typeNames: n.map(yn),
 			candidates: r
 		} : null;
 	}
@@ -1454,7 +1454,7 @@ async function Sn(e) {
 		raw: e,
 		kind: "special",
 		quantity: e.quantity || 1,
-		text: u(dn(e.special)),
+		text: u(fn(e.special)),
 		...e.containsValue ? { cp: e.containsValue } : {}
 	} : e.value ? {
 		raw: e,
@@ -1463,12 +1463,12 @@ async function Sn(e) {
 		cp: e.value
 	} : { unsupported: JSON.stringify(e).slice(0, 120) };
 }
-async function Cn(e) {
-	let t = [], n = [], i = bn(e.entry);
+async function wn(e) {
+	let t = [], n = [], i = xn(e.entry);
 	for (let a = 0; a < i.length; a++) {
 		let o = [];
 		for (let [t, s] of Object.entries(i[a])) {
-			let i = await Promise.all(s.map(Sn));
+			let i = await Promise.all(s.map(Cn));
 			for (let t of i) t && "unsupported" in t && n.push(r("{0}：{1}", u(String(e.entry.name)), m(t.unsupported)));
 			let a = i.flatMap((e, t) => e && !("unsupported" in e) ? [{
 				...e,
@@ -1484,7 +1484,7 @@ async function Cn(e) {
 			choices: o
 		});
 	}
-	let a = xn(e.entry);
+	let a = Sn(e.entry);
 	return {
 		refKey: e.refKey,
 		prop: e.prop,
@@ -1496,7 +1496,7 @@ async function Cn(e) {
 		goldCoin: a ? "gp" : null
 	};
 }
-function wn(e, t, n = /* @__PURE__ */ new Set()) {
+function Tn(e, t, n = /* @__PURE__ */ new Set()) {
 	let r = [], i = 0;
 	if (t?.gold != null) return {
 		granted: r,
@@ -1516,17 +1516,17 @@ function wn(e, t, n = /* @__PURE__ */ new Set()) {
 			...o ? { displayName: o } : {}
 		});
 	};
-	return bn(e.entry).forEach((e, r) => {
+	return xn(e.entry).forEach((e, r) => {
 		let o = Object.keys(e), s = t?.choice?.[String(r)] ?? (o.length === 1 ? o[0] : void 0);
 		s !== void 0 && Array.isArray(e[s]) && e[s].forEach((e, o) => {
 			if (typeof e == "string") return a(e, void 0, 1);
-			if (e.item) return e.containsValue && !n.has(e.item) && (i += e.containsValue), a(e.item, void 0, e.quantity || 1, e.displayName ? dn(e.displayName) : void 0);
+			if (e.item) return e.containsValue && !n.has(e.item) && (i += e.containsValue), a(e.item, void 0, e.quantity || 1, e.displayName ? fn(e.displayName) : void 0);
 			if (e.equipmentType || e.equipmentTypes) for (let n = 0; n < (e.quantity || 1); n++) {
 				let e = t?.pick?.[`${r}.${s}.${o}.${n}`];
 				e && a(e, void 0, 1);
 			}
 			else {
-				if (e.special) return e.containsValue && (i += e.containsValue), a(void 0, dn(e.special), e.quantity || 1);
+				if (e.special) return e.containsValue && (i += e.containsValue), a(void 0, fn(e.special), e.quantity || 1);
 				e.value && (i += e.value);
 			}
 		});
@@ -1535,17 +1535,17 @@ function wn(e, t, n = /* @__PURE__ */ new Set()) {
 		cp: i
 	};
 }
-function Tn(e) {
-	let t = k.CONFIG.DND5E.currencies, n = t.cp?.conversion ?? 100, r = Object.entries(t).filter(([, e]) => e.conversion != null && e.conversion > 0).map(([e, t]) => ({
+function En(e) {
+	let t = O.CONFIG.DND5E.currencies, n = t.cp?.conversion ?? 100, r = Object.entries(t).filter(([, e]) => e.conversion != null && e.conversion > 0).map(([e, t]) => ({
 		coin: e,
 		mult: t.conversion / n
-	})).sort((e, t) => t.mult - e.mult), i = k.CurrencyUtil.doSimplifyCoins({ cp: e }, { currencyConversionTable: r });
+	})).sort((e, t) => t.mult - e.mult), i = O.CurrencyUtil.doSimplifyCoins({ cp: e }, { currencyConversionTable: r });
 	return Object.fromEntries(Object.keys(t).map((e) => [e, i[e] || 0]));
 }
-async function En(e, t, n = {}) {
+async function Dn(e, t, n = {}) {
 	let r = [], i = [], a = [], o = 0;
 	for (let s of e) {
-		let { granted: e, cp: c } = wn(s, t[s.refKey], new Set(n[s.refKey] ?? []));
+		let { granted: e, cp: c } = Tn(s, t[s.refKey], new Set(n[s.refKey] ?? []));
 		o += c;
 		for (let t of e) {
 			let e;
@@ -1553,14 +1553,14 @@ async function En(e, t, n = {}) {
 				name: t.special,
 				source: t.source,
 				page: t.page,
-				type: k.Parser.ITM_TYP__OTHER,
+				type: O.Parser.ITM_TYP__OTHER,
 				rarity: "unknown"
 			};
-			else if (e = await k.DataLoader.pCacheAndGetHash(k.UrlUtil.PG_ITEMS, ln(t.uid)), !e) {
+			else if (e = await O.DataLoader.pCacheAndGetHash(O.UrlUtil.PG_ITEMS, un(t.uid)), !e) {
 				a.push(t.uid);
 				continue;
 			}
-			let n = await T("item", e);
+			let n = await w("item", e);
 			n.system = {
 				...n.system,
 				quantity: t.quantity
@@ -1570,14 +1570,14 @@ async function En(e, t, n = {}) {
 	return {
 		equipment: r,
 		specials: i,
-		currency: o > 0 ? Tn(o) : null,
+		currency: o > 0 ? En(o) : null,
 		skipped: a
 	};
 }
-async function Dn(e, t, n = {}) {
+async function On(e, t, n = {}) {
 	let r = [], i = 0;
 	for (let a of e) {
-		let { granted: e, cp: o } = wn(a, t[a.refKey], new Set(n[a.refKey] ?? []));
+		let { granted: e, cp: o } = Tn(a, t[a.refKey], new Set(n[a.refKey] ?? []));
 		i += o;
 		let s = [];
 		for (let t of e) {
@@ -1589,10 +1589,10 @@ async function Dn(e, t, n = {}) {
 				});
 				continue;
 			}
-			let e = await k.DataLoader.pCacheAndGetHash(k.UrlUtil.PG_ITEMS, ln(t.uid)), n = e ? k.UrlUtil.URL_TO_HASH_BUILDER[k.UrlUtil.PG_ITEMS](e) : void 0;
+			let e = await O.DataLoader.pCacheAndGetHash(O.UrlUtil.PG_ITEMS, un(t.uid)), n = e ? O.UrlUtil.URL_TO_HASH_BUILDER[O.UrlUtil.PG_ITEMS](e) : void 0;
 			s.push(e ? {
 				uid: t.uid,
-				name: cn(e.name, e.source, n),
+				name: ln(e.name, e.source, n),
 				source: e.source,
 				hash: n,
 				quantity: t.quantity,
@@ -1611,25 +1611,25 @@ async function Dn(e, t, n = {}) {
 	}
 	return {
 		sections: r,
-		currency: i > 0 ? Tn(i) : null
+		currency: i > 0 ? En(i) : null
 	};
 }
-function On(e) {
+function kn(e) {
 	return {
 		startingEquipment: (t) => e([], async () => ({
-			sections: await Promise.all(t.map(Cn)),
-			coins: [...k.Parser?.COIN_ABVS ?? []]
+			sections: await Promise.all(t.map(wn)),
+			coins: [...O.Parser?.COIN_ABVS ?? []]
 		})),
-		startingPreview: (t, n, r) => e([], async () => Dn(t, n, r))
+		startingPreview: (t, n, r) => e([], async () => On(t, n, r))
 	};
 }
 // src/rules/kernel/frame/author-ids.ts
-var kn = globalThis, An = /* @__PURE__ */ new Set([
+var An = globalThis, jn = /* @__PURE__ */ new Set([
 	"skills",
 	"tool",
 	"saves"
 ]);
-function jn(e, t) {
+function Mn(e, t) {
 	let n = document.createElement("div");
 	n.innerHTML = e;
 	let r = [...n.querySelectorAll("[data-vet-page][data-vet-hash]")];
@@ -1642,26 +1642,26 @@ function jn(e, t) {
 		propDroppable: s
 	} : null;
 }
-async function Mn(e) {
+async function Nn(e) {
 	let t = new Set(e);
 	if (!t.size) return {};
-	let n = w, r = kn.dnd5e?.documents?.Trait;
+	let n = C, r = An.dnd5e?.documents?.Trait;
 	if (!n || !r) return {};
-	let i = n.Charactermancer_OtherProficiencySelect, a = await n.Charactermancer_AvailableProficiencyManager.pGetInstance(), o = new kn.CONFIG.Actor.documentClass({
+	let i = n.Charactermancer_OtherProficiencySelect, a = await n.Charactermancer_AvailableProficiencyManager.pGetInstance(), o = new An.CONFIG.Actor.documentClass({
 		name: "Author ids",
-		type: en
+		type: tn
 	}), s = {};
 	for (let e of t) try {
 		let t = e.split(":")[0], n = r.changeKeyPath(e);
 		if (!n) continue;
-		let c = e.split(":").pop(), l = o.clone(kn.foundry.utils.expandObject({ [n]: An.has(t) ? 1 : [c] })), u = i.getExisting(i.getExistingFvttFromActor(l), { availableProficiencyManager: a }), d = Object.entries(u ?? {}).flatMap(([e, t]) => Object.entries(t ?? {}).filter(([e, t]) => e !== "other" && t).map(([t]) => ({
+		let c = e.split(":").pop(), l = o.clone(An.foundry.utils.expandObject({ [n]: jn.has(t) ? 1 : [c] })), u = i.getExisting(i.getExistingFvttFromActor(l), { availableProficiencyManager: a }), d = Object.entries(u ?? {}).flatMap(([e, t]) => Object.entries(t ?? {}).filter(([e, t]) => e !== "other" && t).map(([t]) => ({
 			prop: e,
 			name: t
 		}))).flatMap((e) => {
 			let t = i._getRenderedStatic({
 				...e,
 				availableProficiencyManager: a
-			}), n = typeof t == "string" ? jn(t, kn.UrlUtil.PAGE_TO_PROPS ?? {}) : null;
+			}), n = typeof t == "string" ? Mn(t, An.UrlUtil.PAGE_TO_PROPS ?? {}) : null;
 			return n ? [n] : [];
 		});
 		d.length && (s[e] = d);
@@ -1671,28 +1671,28 @@ async function Mn(e) {
 	return s;
 }
 // src/rules/kernel/frame/proficiency-text.ts
-var Nn = globalThis;
-function Pn(t, n, r) {
-	if (Nn.Renderer.generic.getMappedAnyProficiency({
+var Pn = globalThis;
+function Fn(t, n, r) {
+	if (Pn.Renderer.generic.getMappedAnyProficiency({
 		keyAny: r.name,
 		countRaw: 1
 	})) return e(r.name, 1);
 	let a = t.Charactermancer_OtherProficiencySelect._getRenderedStatic({
 		...r,
 		availableProficiencyManager: n
-	}), s = typeof a == "string" ? jn(a, Nn.UrlUtil.PAGE_TO_PROPS) : null;
-	return s ? o(r.name, s, !0) : i(r.name, [r.name], E(r.name));
+	}), s = typeof a == "string" ? Mn(a, Pn.UrlUtil.PAGE_TO_PROPS) : null;
+	return s ? o(r.name, s, !0) : i(r.name, [r.name], T(r.name));
 }
-function Fn(e, t, n) {
-	let r = n.map((n) => Pn(e, t, n));
+function In(e, t, n) {
+	let r = n.map((n) => Fn(e, t, n));
 	return r.map((e, t) => e.$t === "value" ? {
 		...e,
 		group: n.filter((e, i) => e.prop === n[t].prop && r[i].$t === "value").map((e) => e.name)
 	} : e);
 }
 // src/rules/kernel/frame/trait-plans.ts
-var In = globalThis;
-function Ln(e, t, n, r, i) {
+var Ln = globalThis;
+function Rn(e, t, n, r, i) {
 	let a = e._state[t];
 	return {
 		label: r,
@@ -1705,12 +1705,12 @@ function Ln(e, t, n, r, i) {
 		}
 	};
 }
-var Rn = (e) => ({
+var zn = (e) => ({
 	propDroppable: "item",
 	source: e.source,
-	hash: In.UrlUtil.URL_TO_HASH_BUILDER[In.UrlUtil.PG_ITEMS](e)
+	hash: Ln.UrlUtil.URL_TO_HASH_BUILDER[Ln.UrlUtil.PG_ITEMS](e)
 });
-function zn(e, t, n, r, i) {
+function Bn(e, t, n, r, i) {
 	return (n.choose ?? []).map((n, a) => {
 		if (n.fromFilter) {
 			let { propState: e } = t._getPropsChooseFromFilter({
@@ -1719,10 +1719,10 @@ function zn(e, t, n, r, i) {
 			}), r = t._modalFilterItemsFvtt.getEntitiesMatchingFilterExpression({ filterExpression: n.fromFilter });
 			return {
 				count: n.count,
-				options: r.filter((e) => !i || i.has(`${e.name}|${e.source}`.toLowerCase())).map((r) => Ln(t, e, {
+				options: r.filter((e) => !i || i.has(`${e.name}|${e.source}`.toLowerCase())).map((r) => Rn(t, e, {
 					prop: n.prop,
-					name: In.DataUtil.generic.getUid(r)
-				}, r.name, o(r.name, Rn(r), !0)))
+					name: Ln.DataUtil.generic.getUid(r)
+				}, r.name, o(r.name, zn(r), !0)))
 			};
 		}
 		let { propState: s } = t._getPropsChooseFrom({ ixChoose: a }), c = t._getChooseFromGroupMeta(n), l = e.ComponentUiUtil.getMetaWrpMultipleChoice(t, s, {
@@ -1731,26 +1731,26 @@ function zn(e, t, n, r, i) {
 			fnDisplay: () => ""
 		});
 		r.push(l.cleanup);
-		let u = c?.valueGroupsFlat ?? n.from, d = Fn(e, t._availableProficiencyManager, u);
+		let u = c?.valueGroupsFlat ?? n.from, d = In(e, t._availableProficiencyManager, u);
 		return {
 			count: n.count,
 			hints: c?.valueGroups?.map((e) => e.text).filter(Boolean),
-			options: l.rowMetas.map((e, n) => Ln(t, e.propIsActive, !0, u[n]?.name ?? String(n + 1), d[n]))
+			options: l.rowMetas.map((e, n) => Rn(t, e.propIsActive, !0, u[n]?.name ?? String(n + 1), d[n]))
 		};
 	});
 }
-function Bn(e, t, n, r) {
+function Vn(e, t, n, r) {
 	t._stgGroup = e.veE(document.createElement("div"));
 	let i = [];
 	return t._render_renderPtChooseAnyProficient = ({ profSet: e, propProfSet: n, propIxProps: r, fnGetValues: a }) => {
-		let o = t._getProps(n, 0)[r], s = a().map((e) => Ln(t, o, e, e));
+		let o = t._getProps(n, 0)[r], s = a().map((e) => Rn(t, o, e, e));
 		i.push({
 			count: Number(e[n] || 1),
 			options: s
 		});
 	}, t._hk_ixSet_renderPts(n), r.push(() => t._lastMeta.cleanup()), i;
 }
-function Vn(e, t) {
+function Hn(e, t) {
 	t.render(e.veE(document.createElement("div")));
 	let n = t._lastChoiceMeta.children.filter((e) => e.children);
 	if (n.some((e) => !e.children.every((e) => e.isChoosable))) return null;
@@ -1770,15 +1770,15 @@ function Vn(e, t) {
 		}))
 	}));
 }
-async function Hn(e, t, n, r) {
+async function Un(e, t, n, r) {
 	let i = {}, a = await n._subComps[0].pGetFormData();
 	await e.Charactermancer_FeatureOptionsSelect.pDoApplyProficiencyFormDataToActorUpdate(t, i, { data: { [n._propFormDatas]: [a] } });
-	let o = In.dnd5e.documents.Trait, s = Object.keys(In.CONFIG.DND5E.traits).filter((e) => In.foundry.utils.hasProperty(i, o.actorKeyPath(e))), c = t.clone(i), l = /* @__PURE__ */ new Set(), u = [];
+	let o = Ln.dnd5e.documents.Trait, s = Object.keys(Ln.CONFIG.DND5E.traits).filter((e) => Ln.foundry.utils.hasProperty(i, o.actorKeyPath(e))), c = t.clone(i), l = /* @__PURE__ */ new Set(), u = [];
 	for (let e of s) {
-		let n = o.actorKeyPath(e), a = In.foundry.utils.getProperty(i, n)?.custom;
+		let n = o.actorKeyPath(e), a = Ln.foundry.utils.getProperty(i, n)?.custom;
 		a && u.push({
 			label: String(a),
-			text: E(String(a))
+			text: T(String(a))
 		});
 		let s = await o.actorValues(t, e), d = await o.actorValues(c, e);
 		for (let [e, t] of Object.entries(d)) t === r && s[e] !== r && l.add(e);
@@ -1788,15 +1788,15 @@ async function Hn(e, t, n, r) {
 		notes: u
 	};
 }
-async function Un(e, t, n, r, a, s, c) {
-	let l = c ? 2 : 1, u = await Hn(e, t, n, l), d = [], f = [...u.notes], p = /* @__PURE__ */ new Map();
+async function Wn(e, t, n, r, a, s, c) {
+	let l = c ? 2 : 1, u = await Un(e, t, n, l), d = [], f = [...u.notes], p = /* @__PURE__ */ new Map();
 	for (let a of r) {
 		let r = /* @__PURE__ */ new Set();
 		for (let s of a.options) {
-			let c = s.text ?? i(s.label, a.options.map((e) => e.label), E(s.label));
+			let c = s.text ?? i(s.label, a.options.map((e) => e.label), T(s.label));
 			s.select();
 			try {
-				let i = [...(await Hn(e, t, n, l)).keys].filter((e) => !u.keys.has(e));
+				let i = [...(await Un(e, t, n, l)).keys].filter((e) => !u.keys.has(e));
 				if (i.length === 1) {
 					let e = i[0];
 					r.add(e);
@@ -1815,7 +1815,7 @@ async function Un(e, t, n, r, a, s, c) {
 			pool: [...r].sort()
 		}) : a.options.length && f.push(...a.options.filter((e) => e.label).map((e) => ({
 			label: e.label,
-			text: e.text ?? i(e.label, a.options.map((e) => e.label), E(e.label))
+			text: e.text ?? i(e.label, a.options.map((e) => e.label), T(e.label))
 		})));
 	}
 	return {
@@ -1829,11 +1829,11 @@ async function Un(e, t, n, r, a, s, c) {
 		withheld: f
 	};
 }
-async function Wn(e, t, n, r, i) {
+async function Gn(e, t, n, r, i) {
 	let a = n._subComps[0];
 	if (a instanceof e.Charactermancer_ImmResVulnSelect) {
-		let r = Vn(e, a);
-		return r ? [await Un(e, t, n, r, 0, !1, !1)] : [];
+		let r = Hn(e, a);
+		return r ? [await Wn(e, t, n, r, 0, !1, !1)] : [];
 	}
 	let o = a instanceof e.Charactermancer_ExpertiseSelect;
 	if (!o && !(a instanceof e.Charactermancer_OtherProficiencySelect)) return [];
@@ -1844,8 +1844,8 @@ async function Wn(e, t, n, r, i) {
 		a._state.ixSet = t, !o && (r.all?.length || r.choose?.some((e) => e.fromFilter)) && await a.pNotRender();
 		let l = [];
 		try {
-			let d = o ? Bn(e, a, r, l) : zn(e, a, r, l, i);
-			c.push(await Un(e, s, n, d, t, u, o));
+			let d = o ? Vn(e, a, r, l) : Bn(e, a, r, l, i);
+			c.push(await Wn(e, s, n, d, t, u, o));
 		} finally {
 			for (let e of l) e();
 		}
@@ -1853,32 +1853,32 @@ async function Wn(e, t, n, r, i) {
 	return c;
 }
 // src/rules/kernel/frame/author-text.ts
-var Gn = globalThis, Kn = ["Renderer"], qn = 8, Jn = null;
-function Yn() {
+var Kn = globalThis, qn = ["Renderer"], Jn = 8, Yn = null;
+function Xn() {
 	let e = /* @__PURE__ */ new Map(), t = /* @__PURE__ */ new WeakSet(), n = (r, i) => {
 		if (typeof r == "string") {
 			let t = e.get(r) ?? [];
 			t.push(i), e.set(r, t);
-		} else if (!(!r || typeof r != "object" && typeof r != "function" || t.has(r) || i.length > qn)) {
+		} else if (!(!r || typeof r != "object" && typeof r != "function" || t.has(r) || i.length > Jn)) {
 			t.add(r);
 			for (let [e, t] of Object.entries(Object.getOwnPropertyDescriptors(r))) "value" in t && e !== "prototype" && n(t.value, [...i, e]);
 		}
 	};
-	for (let e of Kn) n(Gn[e], [e]);
+	for (let e of qn) n(Kn[e], [e]);
 	return e;
 }
-function Xn(e) {
+function Zn(e) {
 	if (!e) return null;
-	Jn ??= Yn();
-	let t = Jn.get(e);
+	Yn ??= Xn();
+	let t = Yn.get(e);
 	return t?.length === 1 ? t[0] : null;
 }
 // src/rules/kernel/frame/build-traits.ts
-var Zn = globalThis, Qn = "P6Tr", $n = (e) => typeof e == "string" && /^P6Tr[0-9a-f]{12}$/.test(e), er = (...e) => Qn + te(e).slice(0, 12);
-function tr(e, t) {
-	return S(`build-traits:check:${e?._id}`, () => nr(e, t));
+var Qn = globalThis, $n = "P6Tr", er = (e) => typeof e == "string" && /^P6Tr[0-9a-f]{12}$/.test(e), tr = (...e) => $n + te(e).slice(0, 12);
+function nr(e, t) {
+	return ge(`build-traits:check:${e?._id}`, () => rr(e, t));
 }
-async function nr(e, t) {
+async function rr(e, t) {
 	let { available: n } = await e.unfulfilledChoices(), r = new Set(n.filter((e) => e.type === "grant").flatMap((e) => [...e.choices.asSet()])), i = /* @__PURE__ */ new Set([...r, ...e.configuration.grants ?? []]), a = n.filter((e) => e.type === "choice").map((e) => e.choices.asSet()), o = t?.chosen ?? [];
 	if (!Array.isArray(o)) return null;
 	let s = /* @__PURE__ */ new Map(), c = (e, t) => a.some((n, r) => {
@@ -1889,9 +1889,9 @@ async function nr(e, t) {
 	}), l = o.filter((e) => !i.has(e));
 	return l.length !== new Set(l).size || !l.every((e) => c(e, /* @__PURE__ */ new Set())) ? null : { chosen: [...r, ...l.sort()] };
 }
-var rr = (e) => e.type === "Trait" && !e.configuration?.grants?.length && !e.configuration?.grants?.size && !e.configuration?.choices?.length;
-async function ir(e, t, n) {
-	let r = Zn.dnd5e.documents.Trait, i = Object.values(e.system?.advancement ?? {}).filter((e) => e.type === "Trait" && !rr(e) && (e.level ?? 0) === t && (!e.classRestriction || e.classRestriction === (n ? "secondary" : "primary")));
+var ir = (e) => e.type === "Trait" && !e.configuration?.grants?.length && !e.configuration?.grants?.size && !e.configuration?.choices?.length;
+async function ar(e, t, n) {
+	let r = Qn.dnd5e.documents.Trait, i = Object.values(e.system?.advancement ?? {}).filter((e) => e.type === "Trait" && !ir(e) && (e.level ?? 0) === t && (!e.classRestriction || e.classRestriction === (n ? "secondary" : "primary")));
 	return Promise.all(i.map(async (e) => ({
 		id: e._id,
 		mode: e.configuration?.mode ?? "default",
@@ -1905,7 +1905,7 @@ async function ir(e, t, n) {
 		}))
 	})));
 }
-function ar(e, t) {
+function or(e, t) {
 	let n = [...t], r = [];
 	for (let i of e) {
 		let e = n.findIndex((e) => e.count === i.count && e.pool.size === i.pool.length && i.pool.every((t) => e.pool.has(t)));
@@ -1917,8 +1917,8 @@ function ar(e, t) {
 	}
 	return r;
 }
-async function or(e, t, n, r, i) {
-	let a = e.clone(), o = new Zn.CONFIG.Item.documentClass({
+async function sr(e, t, n, r, i) {
+	let a = e.clone(), o = new Qn.CONFIG.Item.documentClass({
 		...t,
 		system: {
 			...t.system,
@@ -1927,140 +1927,140 @@ async function or(e, t, n, r, i) {
 	}, { parent: a });
 	for (let e of o.advancement.byType.Trait ?? []) {
 		if (e.configuration.mode !== "default" || e.level !== i) continue;
-		let t = r.previous?.find((t) => t.id === e.id)?.data, n = r.picks?.find((t) => t.id === e.id)?.value, a = await nr(e, t ?? n);
+		let t = r.previous?.find((t) => t.id === e.id)?.data, n = r.picks?.find((t) => t.id === e.id)?.value, a = await rr(e, t ?? n);
 		a?.chosen.length && await e.apply(i, a);
 	}
 	return a;
 }
-var sr = (e) => d(e, Xn(e)), cr = (e, t, n = []) => {
-	let r = Kt(e, t, n);
-	return r ? E(r) : sr(String(e._title || e._subComps[0]?.modalTitle || e._prop));
-}, lr = (e) => [...new Map(e.map((e) => [JSON.stringify(e), e])).values()];
-function ur(e, t, n, r, i = {}) {
-	return S(`build-traits:fill:${n}:${r}`, () => dr(e, t, n, r, i));
+var cr = (e) => d(e, Zn(e)), lr = (e, t, n = []) => {
+	let r = qt(e, t, n);
+	return r ? T(r) : cr(String(e._title || e._subComps[0]?.modalTitle || e._prop));
+}, ur = (e) => [...new Map(e.map((e) => [JSON.stringify(e), e])).values()];
+function dr(e, t, n, r, i = {}) {
+	return ge(`build-traits:fill:${n}:${r}`, () => fr(e, t, n, r, i));
 }
-async function dr(e, t, n, i, a) {
+async function fr(e, t, n, i, a) {
 	let { replay: o, picks: s, plans: c, actor: l, scope: u, expertise: d } = a;
 	if (!t.entry) return [];
-	let f = w;
+	let f = C;
 	if (!f) return [r("当前 Plutonium 版本缺少已验证的建卡接线")];
 	let p = +(t.prop === "class"), m = t.prop === "class" ? f.Charactermancer_Class_Util.getStandardProficiencies(i ? t.entry.multiclassing?.proficienciesGained ?? {} : {
 		proficiency: t.entry.proficiency,
 		...t.entry.startingProficiencies
-	}) : structuredClone(t.entry), h = new Zn.CONFIG.Actor.documentClass({
+	}) : structuredClone(t.entry), h = new Qn.CONFIG.Actor.documentClass({
 		name: "Trait preview",
-		type: en
+		type: tn
 	}), g = [{ entity: m }], _ = await f.Charactermancer_AvailableProficiencyManager.pGetInstance(), v = new f.Charactermancer_FeatureOptionsSelect({
 		actor: h,
 		optionsSet: g,
 		level: p,
 		modalFilterSpells: {},
 		availableProficiencyManager: _
-	}), y = v._subCompManagers.filter((e) => e instanceof f.CharactermancerFeatureSubCompManagerProficiencyOtherBase), ee = await ir(e, p, i), ne = rt(t.data ?? e), re = /* @__PURE__ */ new Set(), ie = [], ae = {};
+	}), y = v._subCompManagers.filter((e) => e instanceof f.CharactermancerFeatureSubCompManagerProficiencyOtherBase), ee = await ar(e, p, i), ne = it(t.data ?? e), re = /* @__PURE__ */ new Set(), ie = [], ae = {};
 	try {
 		for (let _ of y) try {
 			if (await _._pInitSubComp({
 				ix: 0,
 				selectedLinkedEntityInfos: g
 			}), !_._subComps[0]) continue;
-			let v = l && _._subComps[0] instanceof f.Charactermancer_ExpertiseSelect, oe = v ? await or(l, e, {
+			let v = l && _._subComps[0] instanceof f.Charactermancer_ExpertiseSelect, oe = v ? await sr(l, e, {
 				...Object.fromEntries(Object.entries(e.system?.advancement ?? {}).filter(([e]) => !re.has(e))),
 				...ae
-			}, a, p) : l, se = await Wn(f, h, _, oe, u);
+			}, a, p) : l, se = await Gn(f, h, _, oe, u);
 			if (!se.length) {
-				ie.push(cr(_, y));
+				ie.push(lr(_, y));
 				continue;
 			}
-			let ce = se.map(({ index: e }) => er(n, _._prop, p, i, "author-plan", e)), le = o ?? s?.map((e) => e.id), ue = ce.findIndex((e) => le?.includes(e)), de = ue < 0 ? 0 : ue, x = se[de];
+			let ce = se.map(({ index: e }) => tr(n, _._prop, p, i, "author-plan", e)), le = o ?? s?.map((e) => e.id), ue = ce.findIndex((e) => le?.includes(e)), de = ue < 0 ? 0 : ue, x = se[de];
 			if (x.extended && o && ue < 0) continue;
 			let fe = se.map((e, t) => ({
 				id: ce[t],
-				label: e.choices.length ? b(e.choices.map((e) => r(`{0} ×${e.count}`, Gt(e.pool) ? E(Gt(e.pool)) : cr(_, y))), " + ") : Gt(e.grants) ? E(Gt(e.grants)) : cr(_, y)
+				label: e.choices.length ? b(e.choices.map((e) => r(`{0} ×${e.count}`, Kt(e.pool) ? T(Kt(e.pool)) : lr(_, y))), " + ") : Kt(e.grants) ? T(Kt(e.grants)) : lr(_, y)
 			})), pe = [...new Map(x.withheld.map((e) => [e.label, e])).values()].sort((e, t) => e.label.localeCompare(t.label));
-			pe.length && ie.push(r("{0}（暂时无法加到人物卡：{1}）", cr(_, y), b(pe.map((e) => e.text ?? sr(e.label)), "、")));
-			let me = te(m[_._prop] || m.entryData?.[_._prop]), he = ee.filter((e) => e.mode === x.mode), S = he.filter(({ id: e }) => ne[e]?.field === _._prop && ne[e]?.input === me), ge = new Set(S.flatMap((e) => e.grants)), _e = S.flatMap((e) => e.slots), ve = ge.size === x.grants.length && x.grants.every((e) => ge.has(e)) && _e.length === x.choices.length && ar(x.choices, _e)?.length === 0, ye = er(n, _._prop, p, i, "origin"), be = _e.length > 0 && !ve && !x.withheld.length && (!o || o.includes(x.extended ? ce[de] : ye)), xe = be ? he.filter((e) => !S.includes(e)) : he, Se = new Set(xe.flatMap((e) => e.grants)), Ce = xe.flatMap((e) => e.slots), we = x.grants.filter((e) => !Se.has(e)), Te = be ? x.choices : ar(x.choices, Ce);
-			if (be && x.choices.some((e) => Ce.some((t) => e.pool.some((e) => t.pool.has(e))))) {
-				ie.push(r("{0}（与资料附带的进阶重叠，已保留原进阶）", cr(_, y)));
+			pe.length && ie.push(r("{0}（暂时无法加到人物卡：{1}）", lr(_, y), b(pe.map((e) => e.text ?? cr(e.label)), "、")));
+			let me = te(m[_._prop] || m.entryData?.[_._prop]), he = ee.filter((e) => e.mode === x.mode), ge = he.filter(({ id: e }) => ne[e]?.field === _._prop && ne[e]?.input === me), _e = new Set(ge.flatMap((e) => e.grants)), ve = ge.flatMap((e) => e.slots), ye = _e.size === x.grants.length && x.grants.every((e) => _e.has(e)) && ve.length === x.choices.length && or(x.choices, ve)?.length === 0, be = tr(n, _._prop, p, i, "origin"), xe = ve.length > 0 && !ye && !x.withheld.length && (!o || o.includes(x.extended ? ce[de] : be)), Se = xe ? he.filter((e) => !ge.includes(e)) : he, Ce = new Set(Se.flatMap((e) => e.grants)), we = Se.flatMap((e) => e.slots), Te = x.grants.filter((e) => !Ce.has(e)), Ee = xe ? x.choices : or(x.choices, we);
+			if (xe && x.choices.some((e) => we.some((t) => e.pool.some((e) => t.pool.has(e))))) {
+				ie.push(r("{0}（与资料附带的进阶重叠，已保留原进阶）", lr(_, y)));
 				continue;
 			}
-			if (!Te) {
-				ie.push(cr(_, y));
+			if (!Ee) {
+				ie.push(lr(_, y));
 				continue;
 			}
-			if (!we.length && !Te.length) {
-				for (let e of S) c?.set(e.id, {
+			if (!Te.length && !Ee.length) {
+				for (let e of ge) c?.set(e.id, {
 					choices: [],
 					names: x.names
 				});
 				continue;
 			}
-			if (be) for (let e of S) re.add(e.id);
-			let C = x.extended ? ce[de] : be ? ye : er(n, _._prop, p, i);
-			if (c?.set(C, {
+			if (xe) for (let e of ge) re.add(e.id);
+			let S = x.extended ? ce[de] : xe ? be : tr(n, _._prop, p, i);
+			if (c?.set(S, {
 				choices: fe.length > 1 ? fe : [],
 				names: x.names
-			}), ae[C] = {
-				_id: C,
+			}), ae[S] = {
+				_id: S,
 				type: "Trait",
 				level: p,
 				...t.prop === "class" ? { classRestriction: i ? "secondary" : "primary" } : {},
-				...be && x.hints.length ? { hint: x.hints.join("\n") } : {},
+				...xe && x.hints.length ? { hint: x.hints.join("\n") } : {},
 				configuration: {
 					mode: x.mode,
-					grants: we,
-					choices: Te,
+					grants: Te,
+					choices: Ee,
 					allowReplacements: !1
 				},
 				value: {}
 			}, v && d) {
-				let t = new Zn.CONFIG.Item.documentClass({
+				let t = new Qn.CONFIG.Item.documentClass({
 					...e,
 					system: {
 						...e.system,
-						advancement: { [C]: ae[C] }
+						advancement: { [S]: ae[S] }
 					}
 				}, { parent: oe });
-				d.set(C, t.advancement.byId[C]);
+				d.set(S, t.advancement.byId[S]);
 			}
 		} catch (e) {
-			console.warn("[trpg-assistant] 建卡进阶暂无法处理", n, _._prop, e), ie.push(cr(_, y));
+			console.warn("[trpg-assistant] 建卡进阶暂无法处理", n, _._prop, e), ie.push(lr(_, y));
 		}
 	} finally {
 		v.unregisterSourceTracking();
 	}
 	if (e.system) {
-		let t = Object.fromEntries(Object.entries(e.system.advancement ?? {}).filter(([e, t]) => !re.has(e) && !rr(t)));
+		let t = Object.fromEntries(Object.entries(e.system.advancement ?? {}).filter(([e, t]) => !re.has(e) && !ir(t)));
 		e.system.advancement = {
 			...t,
 			...ae
 		};
 	}
-	return lr(ie);
+	return ur(ie);
 }
 // src/rules/kernel/frame/import-grants.ts
-var fr = "tavern-trpg", pr = (e) => w.UtilDocumentItem.getNameAsIdentifier(e), mr = (e) => e.flags?.[fr]?.grants ?? [];
-async function hr(e, t, n, r, i) {
+var pr = "tavern-trpg", mr = (e) => C.UtilDocumentItem.getNameAsIdentifier(e), hr = (e) => e.flags?.[pr]?.grants ?? [];
+async function gr(e, t, n, r, i) {
 	let a = r.filter((t) => {
 		let n = e.items.get(t)?.type;
 		return n && n !== "class" && n !== "subclass";
 	});
-	a.length && n.length && await e.update({ [`flags.${fr}.grants`]: [...mr(e), {
+	a.length && n.length && await e.update({ [`flags.${pr}.grants`]: [...hr(e), {
 		cls: t,
 		levels: [...n].sort((e, t) => e - t),
 		items: a,
 		...i ? { sub: i } : {}
 	}] });
 }
-async function A(e, t, n, r = !1, i = Infinity, a) {
-	let o = mr(e), s = o.filter((e) => e.cls === t && (a === void 0 || e.sub === a) && Math.min(...e.levels) > n && Math.max(...e.levels) <= i);
+async function k(e, t, n, r = !1, i = Infinity, a) {
+	let o = hr(e), s = o.filter((e) => e.cls === t && (a === void 0 || e.sub === a) && Math.min(...e.levels) > n && Math.max(...e.levels) <= i);
 	if (!s.length) return [];
 	let c = [...new Set(s.flatMap((e) => e.items))].filter((t) => e.items.get(t));
-	return r || (c.length && await e.deleteEmbeddedDocuments("Item", c), await e.update({ [`flags.${fr}.grants`]: o.filter((e) => !s.includes(e)) })), c;
+	return r || (c.length && await e.deleteEmbeddedDocuments("Item", c), await e.update({ [`flags.${pr}.grants`]: o.filter((e) => !s.includes(e)) })), c;
 }
 // src/rules/kernel/frame/commands-level.ts
-var gr = globalThis;
+var A = globalThis;
 function _r() {
-	let e = gr.dnd5e?.applications?.advancement?.AdvancementManager;
+	let e = A.dnd5e?.applications?.advancement?.AdvancementManager;
 	if (!e) throw Error("dnd5e AdvancementManager is not available");
 	return e;
 }
@@ -2098,7 +2098,7 @@ function yr(e) {
 		"ownership",
 		"_stats"
 	]) delete t[e];
-	return t.system && "container" in t.system && (t.system.container = null), it(t), t;
+	return t.system && "container" in t.system && (t.system.container = null), at(t), t;
 }
 function br(e) {
 	let t = e?.toObject ? e.toObject() : structuredClone(e);
@@ -2116,7 +2116,7 @@ async function Cr(e, t, { strict: n = !1, picks: r, blank: i = !1, expertise: a 
 	for (let o of e.steps) {
 		if (o.automatic || !o.flow) continue;
 		let e = o.flow.advancement, s = t?.find((t) => t.id === e.id && t.level === o.flow.level), c = r?.find((t) => t.id === e.id && (t.level ?? null) === (o.flow.level ?? null));
-		if ($n(e.id)) {
+		if (er(e.id)) {
 			if (s?.error || n && !s) return {
 				finished: !1,
 				step: {
@@ -2124,7 +2124,7 @@ async function Cr(e, t, { strict: n = !1, picks: r, blank: i = !1, expertise: a 
 					error: s?.error
 				}
 			};
-			let t = await tr(a?.get(e.id) ?? e, s?.data ?? c?.value);
+			let t = await nr(a?.get(e.id) ?? e, s?.data ?? c?.value);
 			if (!t) return {
 				finished: !1,
 				step: {
@@ -2148,7 +2148,7 @@ async function Cr(e, t, { strict: n = !1, picks: r, blank: i = !1, expertise: a 
 		}
 		if (await o.flow.getAutomaticApplicationValue() !== !1) continue;
 		if (c) {
-			let t = c.value?.type === "asi" ? Qt(e, c.value) : c.value;
+			let t = c.value?.type === "asi" ? $t(e, c.value) : c.value;
 			if (!t) return {
 				finished: !1,
 				step: {
@@ -2163,15 +2163,15 @@ async function Cr(e, t, { strict: n = !1, picks: r, blank: i = !1, expertise: a 
 			finished: !1,
 			step: wr(o)
 		};
-		let l = (i ? await an(o.flow) : void 0) ?? await on(o.flow);
+		let l = (i ? await on(o.flow) : void 0) ?? await sn(o.flow);
 		l !== void 0 && (o.flow.getAutomaticApplicationValue = async () => l);
 	}
 	let o = new Promise((t) => {
-		let n = gr.Hooks.on("dnd5e.advancementManagerComplete", (r) => {
-			r === e && (gr.Hooks.off(n), t(!0));
+		let n = A.Hooks.on("dnd5e.advancementManagerComplete", (r) => {
+			r === e && (A.Hooks.off(n), t(!0));
 		});
 		setTimeout(() => {
-			gr.Hooks.off(n), t(!1);
+			A.Hooks.off(n), t(!1);
 		}, 3e3);
 	});
 	await e.render();
@@ -2228,17 +2228,17 @@ function Er(e) {
 	return Object.fromEntries(Object.entries(e.system?.abilities ?? {}).map(([e, t]) => [e, t.value]));
 }
 async function Dr(e, t, n, r = {}, { strict: i = !1, seed: a, id: o, picks: s, blank: c = !1, traitScope: l, onManager: u } = {}) {
-	a !== void 0 && xe(a);
-	let d = await gr.CONFIG.Actor.documentClass.create({
+	a !== void 0 && Se(a);
+	let d = await A.CONFIG.Actor.documentClass.create({
 		...o ? { _id: o } : {},
 		name: e,
-		type: en,
+		type: tn,
 		system: { details: { level: 1 } }
 	}, { keepId: !!o }), f = l ? new Set(l) : void 0, p = Er(d), m = [];
 	for (let e of t) {
 		let t = yr(e?.data ?? e);
-		gr.CONFIG.Item.dataModels[t.type]?.resetData?.(t.system);
-		let n = e?.refKey ?? xr(t), a = n ? r[n] : void 0, o = n && (!i || a?.some((e) => $n(e.id))), l = /* @__PURE__ */ new Map(), h = /* @__PURE__ */ new Map(), g = n ? s?.[n] : void 0, _ = o ? await ur(t, e, n, d.items.some((e) => e.type === "class"), {
+		A.CONFIG.Item.dataModels[t.type]?.resetData?.(t.system);
+		let n = e?.refKey ?? xr(t), a = n ? r[n] : void 0, o = n && (!i || a?.some((e) => er(e.id))), l = /* @__PURE__ */ new Map(), h = /* @__PURE__ */ new Map(), g = n ? s?.[n] : void 0, _ = o ? await dr(t, e, n, d.items.some((e) => e.type === "class"), {
 			actor: d,
 			plans: l,
 			scope: f,
@@ -2251,7 +2251,7 @@ async function Dr(e, t, n, r = {}, { strict: i = !1, seed: a, id: o, picks: s, b
 			refKey: n,
 			titles: _
 		});
-		let v = [...a ?? [], ...n ? s?.[n] ?? [] : []].find((e) => $n(e.id) && !(e.id in (t.system?.advancement ?? {})));
+		let v = [...a ?? [], ...n ? s?.[n] ?? [] : []].find((e) => er(e.id) && !(e.id in (t.system?.advancement ?? {})));
 		if (v) return {
 			pending: !0,
 			step: {
@@ -2308,7 +2308,7 @@ function Or(e, t) {
 			let e = t(n), s = e.items.get(r);
 			if (!s) throw Error(`人物身上没有这件职业（${r}）`);
 			let c = String(s.system?.identifier ?? ""), l = Number(s.system?.levels ?? 0) + i, u = vr(e, r, i, { automaticApplication: !0 }), d = await Cr(u, a);
-			return d.finished ? (i < 0 && c && await A(e, c, l, !1, o ?? Infinity), j(e)) : {
+			return d.finished ? (i < 0 && c && await k(e, c, l, !1, o ?? Infinity), j(e)) : {
 				kernelStatus: "pending",
 				reason: u.step ? "awaiting-choice" : "advancement-manager-not-complete",
 				step: d.step
@@ -2345,12 +2345,12 @@ function Or(e, t) {
 			}), j(e);
 		}, [n]),
 		createActorsFromBase: (t) => e([], async () => {
-			let e = gr.CONFIG.Actor.documentClass, n = await e.createDocuments(t.map((e) => ({
+			let e = A.CONFIG.Actor.documentClass, n = await e.createDocuments(t.map((e) => ({
 				...structuredClone(e.base),
 				...e.id ? { _id: e.id } : {}
 			})), { keepId: !0 }), r = [];
 			for (let i = 0; i < n.length; i++) {
-				let a = await ht(n[i], t[i].off, t[i].state);
+				let a = await gt(n[i], t[i].off, t[i].state);
 				if (a.problems.length) return await e.deleteDocuments(n.map((e) => e.id)), {
 					kernelStatus: "error",
 					problems: a.problems
@@ -2367,17 +2367,17 @@ function Or(e, t) {
 			return r;
 		}),
 		buildCharacter: (t) => e([], async () => {
-			let e = t.seed ?? be(), n = [];
+			let e = t.seed ?? xe(), n = [];
 			for (let e of t.items) n.push({
 				...e,
-				data: e.data ?? await T(e.prop, e.entry)
+				data: e.data ?? await w(e.prop, e.entry)
 			});
 			let r = [];
 			for (let e of t.equipment ?? []) r.push({
-				data: e.data ?? await T(e.prop, e.entry),
+				data: e.data ?? await w(e.prop, e.entry),
 				refKey: e.refKey
 			});
-			let i = t.starting ? await En(t.items.filter((e) => e.entry?.startingEquipment), t.starting, t.startingExcluded) : null, a = await Dr(t.name, n, [...r, ...i?.equipment ?? []], t.choices ?? {}, {
+			let i = t.starting ? await Dn(t.items.filter((e) => e.entry?.startingEquipment), t.starting, t.startingExcluded) : null, a = await Dr(t.name, n, [...r, ...i?.equipment ?? []], t.choices ?? {}, {
 				strict: !1,
 				seed: e,
 				picks: t.picks,
@@ -2400,9 +2400,9 @@ function Or(e, t) {
 			});
 		}),
 		buildSteps: (t) => e([], async () => {
-			let e = gr.CONFIG.Actor.documentClass, n = new e({
+			let e = A.CONFIG.Actor.documentClass, n = new e({
 				name: "Build preview",
-				type: en,
+				type: tn,
 				system: { details: { level: 1 } }
 			}), r = await Tr(_r().forNewItem(n, t));
 			return {
@@ -2410,21 +2410,21 @@ function Or(e, t) {
 				steps: r
 			};
 		}),
-		importForBuild: (t, n) => e([], async () => T(t, n)),
-		importerProps: pt,
-		importerMeta: mt,
-		actorTypes: (t, n) => e([], async () => tn(t, n)),
+		importForBuild: (t, n) => e([], async () => w(t, n)),
+		importerProps: mt,
+		importerMeta: ht,
+		actorTypes: (t, n) => e([], async () => nn(t, n)),
 		rebuildCharacter: (t) => e([], async () => {
 			let e = t.seed?.trim() || t.name;
-			xe(e);
+			Se(e);
 			let n = [];
 			for (let e of t.items) n.push({
 				...e,
-				data: e.data ?? await T(e.prop, e.entry)
+				data: e.data ?? await w(e.prop, e.entry)
 			});
 			let r = [];
 			for (let e of t.equipment) r.push({
-				data: e.data ?? await T(e.prop, e.entry),
+				data: e.data ?? await w(e.prop, e.entry),
 				refKey: e.refKey,
 				itemId: e.itemId
 			});
@@ -2439,8 +2439,8 @@ function Or(e, t) {
 				step: i.step,
 				built: i.built
 			};
-			[...i.actor.items].filter((e) => e.type === "class").length > 1 && await nn(i.actor, t.choices, [...t.items, ...t.equipment]);
-			let a = i.actor.toObject(), o = await ht(i.actor, t.off, t.state);
+			[...i.actor.items].filter((e) => e.type === "class").length > 1 && await rn(i.actor, t.choices, [...t.items, ...t.equipment]);
+			let a = i.actor.toObject(), o = await gt(i.actor, t.off, t.state);
 			return o.problems.length ? (await i.actor.delete(), {
 				kernelStatus: "error",
 				problems: o.problems
@@ -2456,13 +2456,27 @@ function Or(e, t) {
 		})
 	};
 }
+// src/rules/kernel/frame/origin-guard.ts
+function kr(e) {
+	let t = (t) => e.items.filter((e) => e.type === t).length;
+	return {
+		race: t("race"),
+		background: t("background"),
+		raceId: String(e.system?.details?.race ?? ""),
+		backgroundId: String(e.system?.details?.background ?? "")
+	};
+}
+function Ar(e, t, n) {
+	let r = kr(e);
+	if (t.race > 0 && r.race === 0 || t.background > 0 && r.background === 0 || t.raceId && !r.raceId && t.race > 0 || t.backgroundId && !r.backgroundId && t.background > 0) throw Error(`${n}会让这个人物的种族 / 背景丢失，已取消，人物没有改动`);
+}
 // src/rules/kernel/frame/commands-add.ts
-var kr = globalThis;
-function Ar(e) {
+var jr = globalThis;
+function Mr(e) {
 	let t = e?.flags?.plutonium;
 	return t?.propDroppable && t.source && t.hash ? `${t.propDroppable}|${t.source}|${t.hash}` : null;
 }
-async function jr(e, t) {
+async function Nr(e, t) {
 	let n = e.items.get(t);
 	if (!n) throw Error(`人物身上没有这件：${t}`);
 	let r = _r().forDeletedItem(e, t, { automaticApplication: !0 });
@@ -2472,14 +2486,25 @@ async function jr(e, t) {
 	}
 	return await n.delete(), null;
 }
-function Mr(e, t) {
+async function Pr(e, t) {
+	let n = e.items.get(t);
+	if (n?.type === "class") {
+		let t = e.items.find((e) => e.type === "subclass" && e.system?.classIdentifier === n.system?.identifier);
+		if (t) {
+			let n = await Nr(e, t.id);
+			if (n) return n;
+		}
+	}
+	return Nr(e, t);
+}
+function Fr(e, t) {
 	return {
 		addToActor: (n, r) => e([], async () => {
 			let e = t(n), i = e.sheet;
 			if (!i?._onDropSingleItem) throw Error(`人物 ${n} 没有官方人物表单实例`);
 			let a = [];
 			for (let t of r) {
-				let n = br(yr(t.data ? structuredClone(t.data) : await T(t.prop, t.entry))), r = new Set(e.items.map((e) => e.id)), o = _r().forNewItem(e, n, { automaticApplication: !0 });
+				let n = br(yr(t.data ? structuredClone(t.data) : await w(t.prop, t.entry))), r = new Set(e.items.map((e) => e.id)), o = _r().forNewItem(e, n, { automaticApplication: !0 });
 				if (o.steps.length) {
 					let e = await Cr(o, t.choices, { strict: !1 });
 					if (!e.finished) return {
@@ -2489,12 +2514,12 @@ function Mr(e, t) {
 						pending: { step: e.step }
 					};
 				} else {
-					let t = await i._onDropSingleItem({ target: kr.document.createElement("div") }, n);
+					let t = await i._onDropSingleItem({ target: jr.document.createElement("div") }, n);
 					if (t === !1 || t === void 0) continue;
 					let r = await e.createEmbeddedDocuments("Item", [t], { keepId: !0 });
 					a.push(...r.map((e) => e.toObject()));
 				}
-				for (let t of e.items) !r.has(t.id) && Ar(t) && a.push(t.toObject());
+				for (let t of e.items) !r.has(t.id) && Mr(t) && a.push(t.toObject());
 			}
 			return {
 				...j(e),
@@ -2504,13 +2529,13 @@ function Mr(e, t) {
 		removeItem: (n, r) => e([], async () => {
 			let e = t(n), i = e.items.get(r);
 			if (!i) throw Error(`人物身上没有这件：${r}`);
-			let a = i.type, o = String(i.system?.identifier ?? ""), s = String(i.system?.classIdentifier ?? ""), c = String(i.system?.identifier ?? ""), l = await jr(e, r);
-			return l ? {
+			let a = i.type, o = String(i.system?.identifier ?? ""), s = String(i.system?.classIdentifier ?? ""), c = String(i.system?.identifier ?? ""), l = kr(e), u = await Pr(e, r);
+			return u ? {
 				kernelStatus: "pending",
 				reason: "remove-step-not-complete",
-				step: l,
-				pending: { step: l }
-			} : (a === "class" && o ? await A(e, o, 0) : a === "subclass" && s && await A(e, s, 0, !1, Infinity, c), {
+				step: u,
+				pending: { step: u }
+			} : (a === "class" && o ? await k(e, o, 0) : a === "subclass" && s && await k(e, s, 0, !1, Infinity, c), (a === "class" || a === "subclass") && Ar(e, l, "删除这个职业"), {
 				...j(e),
 				removed: r
 			});
@@ -2518,8 +2543,8 @@ function Mr(e, t) {
 	};
 }
 // src/rules/kernel/frame/creature-type.ts
-var Nr = globalThis, Pr = "creatureTypeSource";
-function Fr(e) {
+var Ir = globalThis, Lr = "creatureTypeSource";
+function Rr(e) {
 	return {
 		value: String(e?.value ?? ""),
 		subtype: String(e?.subtype ?? ""),
@@ -2527,32 +2552,32 @@ function Fr(e) {
 		...e && typeof e == "object" && "swarm" in e ? { swarm: String(e.swarm ?? "") } : {}
 	};
 }
-function Ir(e, t, n) {
-	let r = e.flags?.["tavern-trpg"]?.[Pr];
-	if (r && typeof r.value == "string") return Fr(r);
+function zr(e, t, n) {
+	let r = e.flags?.["tavern-trpg"]?.[Lr];
+	if (r && typeof r.value == "string") return Rr(r);
 	let i = e.flags?.plutonium;
 	if (!i?.hash || !i.source) return null;
-	let a = n ? Nr.UrlUtil.PG_RACES : Nr.UrlUtil.PG_BESTIARY, o = Nr.UrlUtil.URL_TO_HASH_BUILDER[a], s = t.find((e) => e?.name && e.source === i.source && o?.(e) === i.hash);
+	let a = n ? Ir.UrlUtil.PG_RACES : Ir.UrlUtil.PG_BESTIARY, o = Ir.UrlUtil.URL_TO_HASH_BUILDER[a], s = t.find((e) => e?.name && e.source === i.source && o?.(e) === i.hash);
 	if (!s) return null;
 	if (n) {
-		let e = w?.DataConverterRace?._getRaceType(s, {});
-		return e ? Fr(e) : null;
+		let e = C?.DataConverterRace?._getRaceType(s, {});
+		return e ? Rr(e) : null;
 	}
 	if (s.type == null) return null;
-	let c = Nr.Parser.monTypeToFullObj(s.type), l = c.types[0];
-	return c.types.length === 1 && l in Nr.CONFIG.DND5E.creatureTypes ? Fr({
+	let c = Ir.Parser.monTypeToFullObj(s.type), l = c.types[0];
+	return c.types.length === 1 && l in Ir.CONFIG.DND5E.creatureTypes ? Rr({
 		value: l,
 		subtype: c.tags.join(", ").toTitleCase(),
-		swarm: w?.VET_SIZE_TO_ABV?.[c.swarmSize]
-	}) : Fr({
+		swarm: C?.VET_SIZE_TO_ABV?.[c.swarmSize]
+	}) : Rr({
 		value: "",
 		custom: c.asText,
 		swarm: ""
 	});
 }
 // src/rules/kernel/frame/commands-batch.ts
-var Lr = globalThis;
-function Rr(e, t) {
+var Br = globalThis;
+function Vr(e, t) {
 	let n = structuredClone(e);
 	delete n._id;
 	for (let e of n.items ?? []) delete e._id;
@@ -2560,18 +2585,18 @@ function Rr(e, t) {
 	let r = n.system?.details?.type;
 	if (r && typeof r == "object") {
 		let e = n.flags ??= {}, t = e["tavern-trpg"] ??= {};
-		t[Pr] = Fr(r);
+		t[Lr] = Rr(r);
 	}
 	return t && (n.name = t), n;
 }
-function zr(e) {
+function Hr(e) {
 	return { createActorsBatch: (t) => e([], async () => {
 		let e = [];
 		for (let n of t) {
-			let t = n.data ?? await T(n.prop, n.entry);
-			e.push(Rr(t, n.name));
+			let t = n.data ?? await w(n.prop, n.entry);
+			e.push(Vr(t, n.name));
 		}
-		return (await Lr.CONFIG.Actor.documentClass.createDocuments(e)).map((e) => ({
+		return (await Br.CONFIG.Actor.documentClass.createDocuments(e)).map((e) => ({
 			id: e.id,
 			name: e.name,
 			type: e.type,
@@ -2580,7 +2605,7 @@ function zr(e) {
 	}) };
 }
 // src/rules/kernel/frame/build-extras.ts
-var M = globalThis, Br = (e) => (t) => M.UrlUtil.URL_TO_HASH_BUILDER[e](t), Vr = (e, t) => new Map(e.map((e) => [t(e.entry), e])), Hr = [{
+var M = globalThis, Ur = (e) => (t) => M.UrlUtil.URL_TO_HASH_BUILDER[e](t), Wr = (e, t) => new Map(e.map((e) => [t(e.entry), e])), Gr = [{
 	field: "featProgression",
 	kind: "feat",
 	primer: "DataPrimerFauxFeatureClassSubclassFeat"
@@ -2589,7 +2614,7 @@ var M = globalThis, Br = (e) => (t) => M.UrlUtil.URL_TO_HASH_BUILDER[e](t), Vr =
 	kind: "optionalfeature",
 	primer: "DataPrimerFauxFeatureClassSubclassOptionalfeature"
 }];
-function Ur(e, t) {
+function Kr(e, t) {
 	let n = "dataSources", r = "isGmUseBlocklist", i = e.Config.get(n, r);
 	e.Config.setTemp(n, r, !1, { isSkipPermissionCheck: !0 });
 	try {
@@ -2598,7 +2623,7 @@ function Ur(e, t) {
 		e.Config.setTemp(n, r, i, { isSkipPermissionCheck: !0 });
 	}
 }
-function Wr(e, t) {
+function qr(e, t) {
 	let n = t === "classFeature" ? M.DataUtil.class.unpackUidClassFeature : M.DataUtil.class.unpackUidSubclassFeature;
 	return (e[`${t}s`] ?? []).flat(Infinity).map((e) => {
 		let r = e?.[t] ?? e;
@@ -2609,9 +2634,9 @@ function Wr(e, t) {
 		} : e;
 	});
 }
-function Gr(e, t, n, r, i, a) {
+function Jr(e, t, n, r, i, a) {
 	let o = structuredClone(t.entry);
-	if (o.classFeatures = Wr(o, "classFeature"), o.subclasses = [], e.Charactermancer_Class_Util.getAllFeatures(o).find((e) => e.gainSubclassFeature)?.level === r) {
+	if (o.classFeatures = qr(o, "classFeature"), o.subclasses = [], e.Charactermancer_Class_Util.getAllFeatures(o).find((e) => e.gainSubclassFeature)?.level === r) {
 		let e = new Set([o, a].filter(Boolean).map((e) => M.UrlUtil.URL_TO_HASH_BUILDER.class(e))), s = (n.subclass ?? []).filter((t) => [t.entry, t.local].filter(Boolean).some((t) => e.has(M.UrlUtil.URL_TO_HASH_BUILDER.class({
 			name: t.className,
 			source: t.classSource
@@ -2619,17 +2644,17 @@ function Gr(e, t, n, r, i, a) {
 		i.extras.push({
 			id: `${t.refKey}|subclass|${r}`,
 			kind: "subclass",
-			title: o.subclassTitle ? u(String(o.subclassTitle)) : E(M.game.i18n.localize("DND5E.ADVANCEMENT.Subclass.Title")),
+			title: o.subclassTitle ? u(String(o.subclassTitle)) : T(M.game.i18n.localize("DND5E.ADVANCEMENT.Subclass.Title")),
 			count: 1,
 			candidates: s.map(({ key: e }) => ({ key: e }))
 		});
 	}
 }
-function Kr(e, t, n, i, a) {
+function Yr(e, t, n, i, a) {
 	let o = t.entry;
-	for (let { field: s, kind: c, primer: l } of Hr) {
+	for (let { field: s, kind: c, primer: l } of Gr) {
 		if (!o[s]?.length) continue;
-		let d = new e[l](), f = Br(c), p = Vr(n[c] ?? [], f), m = d._addFauxFeatureFeatures_getFauxFeature, h = 0;
+		let d = new e[l](), f = Ur(c), p = Wr(n[c] ?? [], f), m = d._addFauxFeatureFeatures_getFauxFeature, h = 0;
 		d._addFauxFeatureFeatures_getFauxFeature = function(...e) {
 			let n = m.apply(this, e);
 			return n.level === i && e[5] > 0 && (e[6].length ? a.blocked.push(r("{0}：这组包含固定选项，暂时无法在这里应用", u(String(n.name)))) : a.extras.push({
@@ -2647,25 +2672,25 @@ function Kr(e, t, n, i, a) {
 			...structuredClone(o),
 			subclasses: []
 		};
-		if (t.prop === "class" && (g.classFeatures = Wr(g, "classFeature")), t.prop === "subclass") {
-			g.subclassFeatures = Wr(g, "subclassFeature");
+		if (t.prop === "class" && (g.classFeatures = qr(g, "classFeature")), t.prop === "subclass") {
+			g.subclassFeatures = qr(g, "subclassFeature");
 			let t = {
 				name: g.className,
 				source: g.classSource,
 				subclasses: [g]
 			};
-			Ur(e, () => d.addFauxFeatureFeatures([t], [...p.values()].map(({ entry: e }) => e)));
-		} else t.prop === "class" && Ur(e, () => d.addFauxFeatureFeatures([g], [...p.values()].map(({ entry: e }) => e)));
+			Kr(e, () => d.addFauxFeatureFeatures([t], [...p.values()].map(({ entry: e }) => e)));
+		} else t.prop === "class" && Kr(e, () => d.addFauxFeatureFeatures([g], [...p.values()].map(({ entry: e }) => e)));
 	}
 }
-async function qr(e, t, n, i, a) {
+async function Xr(e, t, n, i, a) {
 	let o = t.entry.feats;
 	if (e.StatGenUtilAdditionalFeats.isNoChoice(o)) return;
 	if (o.length !== 1) {
 		a.blocked.push(r("专长有多套备选方案，建卡暂时无法在方案间切换"));
 		return;
 	}
-	let s = await i(), c = Vr(n, Br("feat")), l = new e.Charactermancer_AdditionalFeatsSelect({
+	let s = await i(), c = Wr(n, Ur("feat")), l = new e.Charactermancer_AdditionalFeatsSelect({
 		available: o,
 		modalFilterFeats: s,
 		modalFilterSpells: {},
@@ -2687,7 +2712,7 @@ async function qr(e, t, n, i, a) {
 			title: u,
 			count: e,
 			candidates: o.flatMap((e) => {
-				let t = c.get(Br("feat")(e));
+				let t = c.get(Ur("feat")(e));
 				return t ? [{ key: t.key }] : [];
 			})
 		});
@@ -2699,7 +2724,7 @@ async function qr(e, t, n, i, a) {
 		featSet: o[0]
 	});
 }
-function Jr(e, t, n, r) {
+function Zr(e, t, n, r) {
 	t.candidates = t.candidates.filter((t) => {
 		let i = r.get(t.key)?.entry, a = i?.prerequisite;
 		if (!Array.isArray(a) || !a.length) return !0;
@@ -2715,45 +2740,45 @@ function Jr(e, t, n, r) {
 		return t.needsCheck = !0, !0;
 	});
 }
-async function Yr(e, t, n, r) {
-	if (!w) throw Error("此版本 Plutonium 缺少建卡选择入口");
-	let i = w, a = t.feat ?? [], o = new Map(Object.values(t).flat().map((e) => [e.key, e])), s, c = () => s ??= i.Charactermancer_AdditionalFeatsSelect._pGetUserInput_pGetModalFilterFeats({ allData: { feat: a.map(({ entry: { prerequisite: e, ...t } }) => t) } }), l = [];
+async function Qr(e, t, n, r) {
+	if (!C) throw Error("此版本 Plutonium 缺少建卡选择入口");
+	let i = C, a = t.feat ?? [], o = new Map(Object.values(t).flat().map((e) => [e.key, e])), s, c = () => s ??= i.Charactermancer_AdditionalFeatsSelect._pGetUserInput_pGetModalFilterFeats({ allData: { feat: a.map(({ entry: { prerequisite: e, ...t } }) => t) } }), l = [];
 	for (let s of e) {
 		let e = {
 			refKey: s.refKey,
 			extras: [],
 			blocked: []
 		};
-		s.prop === "class" && Gr(i, s, t, 1, e, r[s.refKey]), (s.prop === "class" || s.prop === "subclass") && Kr(i, s, t, 1, e), s.entry.feats?.length && await qr(i, s, a, c, e);
-		for (let t of e.extras) Jr(i, t, n, o);
+		s.prop === "class" && Jr(i, s, t, 1, e, r[s.refKey]), (s.prop === "class" || s.prop === "subclass") && Yr(i, s, t, 1, e), s.entry.feats?.length && await Xr(i, s, a, c, e);
+		for (let t of e.extras) Zr(i, t, n, o);
 		l.push(e);
 	}
 	return l;
 }
 // src/rules/kernel/frame/advancement-title.ts
-function Xr(e) {
-	let t = (e?.constructor?.typeName ?? e?.type) === "Trait" ? qt(e) : null, n = e?._source?.name || e?._source?.title, r = e?.name ?? e?.title;
-	return t ? E(t) : n ? u(String(n), At(String(n))) : r ? E(String(r)) : null;
+function $r(e) {
+	let t = (e?.constructor?.typeName ?? e?.type) === "Trait" ? Jt(e) : null, n = e?._source?.name || e?._source?.title, r = e?.name ?? e?.title;
+	return t ? T(t) : n ? u(String(n), jt(String(n))) : r ? T(String(r)) : null;
 }
 // src/rules/kernel/frame/commands-options.ts
-var Zr = (e, t = []) => Object.entries(e ?? {}).flatMap(([e, n]) => n?.children ? Zr(n.children, [...t, E(String(n.label ?? e))]) : [{
+var ei = (e, t = []) => Object.entries(e ?? {}).flatMap(([e, n]) => n?.children ? ei(n.children, [...t, T(String(n.label ?? e))]) : [{
 	value: e,
 	label: String(n?.label ?? e),
 	path: t
-}]), Qr = {
+}]), ti = {
 	Trait: async (e, t, n) => {
-		let { available: r } = await e.unfulfilledChoices(), i = r.filter((e) => e.type === "grant").flatMap((e) => Zr(e.choices)), a = /* @__PURE__ */ new Map();
+		let { available: r } = await e.unfulfilledChoices(), i = r.filter((e) => e.type === "grant").flatMap((e) => ei(e.choices)), a = /* @__PURE__ */ new Map();
 		for (let e of r.filter((e) => e.type === "choice")) {
 			let t = a.get(e.choiceIdx) ?? {
 				count: 0,
-				options: Zr(e.choices)
+				options: ei(e.choices)
 			};
 			t.count++, a.set(e.choiceIdx, t);
 		}
 		let s = i[0]?.value ?? [...a.values()][0]?.options[0]?.value, c = n.get(e.id), l = c?.choices.length ? c.choices : void 0;
 		if (!a.size && !l) return null;
-		let u = [...a.values()], d = await Mn([...i, ...u.flatMap((e) => e.options)].map((e) => e.value)), f = (e) => {
-			let t = c?.names.get(e.value) ?? (d[e.value] ? o(e.label, d[e.value], !0) : E(e.label)), n = t.$t === "name" ? t.ids : [];
+		let u = [...a.values()], d = await Nn([...i, ...u.flatMap((e) => e.options)].map((e) => e.value)), f = (e) => {
+			let t = c?.names.get(e.value) ?? (d[e.value] ? o(e.label, d[e.value], !0) : T(e.label)), n = t.$t === "name" ? t.ids : [];
 			return {
 				...e,
 				label: t,
@@ -2771,22 +2796,22 @@ var Zr = (e, t = []) => Object.entries(e ?? {}).flatMap(([e, n]) => n?.children 
 			...l ? { plans: l } : {}
 		};
 	},
-	AbilityScoreImprovement: async (e, t) => Zt(e, t)
-}, $r = /* @__PURE__ */ new Set([
+	AbilityScoreImprovement: async (e, t) => Qt(e, t)
+}, ni = /* @__PURE__ */ new Set([
 	"HitPoints",
 	"ScaleValue",
 	"Size",
 	"ItemGrant",
 	"Subclass"
 ]);
-async function ei(e, t = [], n, r) {
+async function ri(e, t = [], n, r) {
 	let i = [];
 	for (let a of e.steps) {
 		let e = a.flow?.advancement;
 		if (!e) continue;
 		let o = e.constructor?.typeName ?? e.type, s = await a.flow.getAutomaticApplicationValue?.() !== !1, c = null, l = !1, u = t.find((t) => t.id === e.id && (t.level ?? null) === (a.flow.level ?? null))?.value;
-		Qr[o] ? c = await Qr[o](r.get(e.id) ?? e, u, n) : !s && !$r.has(o) && (l = !0);
-		let f = Xr(e), p = o === "Trait" && e.hint ? b(String(e.hint).split("\n").map((e) => d(e, Xn(e))), "\n") : void 0;
+		ti[o] ? c = await ti[o](r.get(e.id) ?? e, u, n) : !s && !ni.has(o) && (l = !0);
+		let f = $r(e), p = o === "Trait" && e.hint ? b(String(e.hint).split("\n").map((e) => d(e, Zn(e))), "\n") : void 0;
 		i.push({
 			id: e.id,
 			level: a.flow.level ?? null,
@@ -2800,12 +2825,12 @@ async function ei(e, t = [], n, r) {
 	}
 	return i;
 }
-function ti(e) {
+function ii(e) {
 	return { buildOptions: (t) => e([], async () => {
 		let e = [];
 		for (let n of t.items) e.push({
 			...n,
-			data: n.data ?? await T(n.prop, n.entry)
+			data: n.data ?? await w(n.prop, n.entry)
 		});
 		let n = [], r = await Dr("选项预览", e, [], t.choices ?? {}, {
 			strict: !1,
@@ -2815,13 +2840,13 @@ function ti(e) {
 			onManager: async ({ manager: e, key: t, unsupported: r, picks: i, traitPlans: a, expertise: o }) => {
 				n.push({
 					refKey: t,
-					steps: await ei(e, i, a, o),
+					steps: await ri(e, i, a, o),
 					unsupported: r
 				});
 			}
 		}), i = r.actor ?? r.created;
 		try {
-			let e = t.extraPools && Object.keys(t.extraPools).length ? await Yr(t.items, t.extraPools, i, t.local ?? {}) : [], a = new Map(n.map((e) => [e.refKey, e]));
+			let e = t.extraPools && Object.keys(t.extraPools).length ? await Qr(t.items, t.extraPools, i, t.local ?? {}) : [], a = new Map(n.map((e) => [e.refKey, e]));
 			return {
 				items: e.length ? e.map((e) => ({
 					steps: [],
@@ -2834,7 +2859,7 @@ function ti(e) {
 					initial: r.initial,
 					auto: Er(i),
 					cap: globalThis.CONFIG?.DND5E?.maxAbilityScore ?? null,
-					labels: Object.fromEntries(Object.entries(Bt("abilities")).map(([e, t]) => [e, E(t)]))
+					labels: Object.fromEntries(Object.entries(Vt("abilities")).map(([e, t]) => [e, T(t)]))
 				}
 			};
 		} finally {
@@ -2843,30 +2868,30 @@ function ti(e) {
 	}) };
 }
 // src/rules/kernel/frame/registry-keys.ts
-var ni = globalThis, ri = null, ii = (e) => typeof e?.label == "string" ? e.label : typeof e?.name == "string" ? e.name : typeof e?.labels?.title == "string" ? e.labels.title : null;
-function ai(e, t = []) {
+var ai = globalThis, oi = null, si = (e) => typeof e?.label == "string" ? e.label : typeof e?.name == "string" ? e.name : typeof e?.labels?.title == "string" ? e.labels.title : null;
+function ci(e, t = []) {
 	if (!e || typeof e != "object" || Array.isArray(e)) return t;
-	for (let [n, r] of Object.entries(e)) t.push([n, r]), r?.children && ai(r.children, t);
+	for (let [n, r] of Object.entries(e)) t.push([n, r]), r?.children && ci(r.children, t);
 	return t;
 }
-function oi() {
-	let e = (e) => typeof e == "string" ? e : ii(e);
-	ri = {
-		tables: Object.fromEntries(Object.entries(ni.CONFIG.DND5E ?? {}).map(([t, n]) => [t, Object.fromEntries(ai(n).flatMap(([t, n]) => {
+function li() {
+	let e = (e) => typeof e == "string" ? e : si(e);
+	oi = {
+		tables: Object.fromEntries(Object.entries(ai.CONFIG.DND5E ?? {}).map(([t, n]) => [t, Object.fromEntries(ci(n).flatMap(([t, n]) => {
 			let r = e(n);
 			return r ? [[t, r]] : [];
 		}))])),
-		statuses: Object.fromEntries((ni.CONFIG.statusEffects ?? []).filter((e) => typeof e?.name == "string").map((e) => [e.id, e.name]))
+		statuses: Object.fromEntries((ai.CONFIG.statusEffects ?? []).filter((e) => typeof e?.name == "string").map((e) => [e.id, e.name]))
 	};
 }
-var si = () => ri !== null, ci = null;
-function li(e) {
-	let t = ni.game.i18n, n = ci;
+var ui = () => oi !== null, di = null;
+function fi(e) {
+	let t = ai.game.i18n, n = di;
 	if (!n || n.i18n !== t) {
 		let e = /* @__PURE__ */ new Map(), r = (t, n) => {
 			for (let [i, a] of Object.entries(t ?? {})) typeof a == "string" ? e.set(a, [...e.get(a) ?? [], [...n, i].join(".")]) : a && typeof a == "object" && r(a, [...n, i]);
 		};
-		r(t.translations, []), r(t._fallback, []), n = ci = {
+		r(t.translations, []), r(t._fallback, []), n = di = {
 			i18n: t,
 			byText: e
 		};
@@ -2874,32 +2899,32 @@ function li(e) {
 	return (n.byText.get(e) ?? []).filter((e) => t.has(e));
 }
 function N(e, t) {
-	return jt([.../* @__PURE__ */ new Set([...t && ni.game.i18n.has(t) ? [t] : [], ...li(e)])], e);
+	return Mt([.../* @__PURE__ */ new Set([...t && ai.game.i18n.has(t) ? [t] : [], ...fi(e)])], e);
 }
 function P(e, t) {
 	let n = {};
-	for (let [r, i] of ai(t)) {
-		let t = ri?.tables[e]?.[r] ?? null, a = t && ni.game.i18n.has(t) ? t : null, o = typeof i == "string" ? i : ii(i);
+	for (let [r, i] of ci(t)) {
+		let t = oi?.tables[e]?.[r] ?? null, a = t && ai.game.i18n.has(t) ? t : null, o = typeof i == "string" ? i : si(i);
 		if (!o || !a && typeof i == "string") continue;
-		let s = N(a ? ni.game.i18n.localize(a) : o, a);
+		let s = N(a ? ai.game.i18n.localize(a) : o, a);
 		s && (n[r] = s);
 	}
 	return n;
 }
-function ui() {
-	return ri ? /* @__PURE__ */ new Set([...Object.values(ri.tables).flatMap((e) => Object.keys(e)), ...Object.keys(ri.statuses)]) : /* @__PURE__ */ new Set();
+function pi() {
+	return oi ? /* @__PURE__ */ new Set([...Object.values(oi.tables).flatMap((e) => Object.keys(e)), ...Object.keys(oi.statuses)]) : /* @__PURE__ */ new Set();
 }
-var di = (e) => ri?.statuses[e] ?? null, fi = globalThis;
-function pi(e, t, n) {
-	let r = [], i = [], a = [], o = (e) => String(fi.UrlUtil.encodeForHash(e)), s = n.replace(/\s*\.\.\.$/, "").trim().toLowerCase(), c = (e, n, l, u = !1) => {
+var mi = (e) => oi?.statuses[e] ?? null, hi = globalThis;
+function gi(e, t, n) {
+	let r = [], i = [], a = [], o = (e) => String(hi.UrlUtil.encodeForHash(e)), s = n.replace(/\s*\.\.\.$/, "").trim().toLowerCase(), c = (e, n, l, u = !1) => {
 		if (Array.isArray(e)) e.forEach((e, t) => c(e, n, [...l, t], u));
-		else if (typeof e == "string") u && s.length >= 8 && String(fi.Renderer.stripTags(e)).trim().toLowerCase().startsWith(s) && a.push({
+		else if (typeof e == "string") u && s.length >= 8 && String(hi.Renderer.stripTags(e)).trim().toLowerCase().startsWith(s) && a.push({
 			entry: n,
 			path: l
 		});
 		else if (e && typeof e == "object") {
 			if (l.length && typeof e.name == "string") {
-				let a = String(fi.Renderer.stripTags(e.name)), s = a.replace(/\s*\([^()]*\)\s*$/, "").replace(/\s*[.?!]$/, ""), c = w?.UtilEntityBackgroundFeature?._getEntityAliases_name_noFeature?.({ name: a }) ?? null;
+				let a = String(hi.Renderer.stripTags(e.name)), s = a.replace(/\s*\([^()]*\)\s*$/, "").replace(/\s*[.?!]$/, ""), c = C?.UtilEntityBackgroundFeature?._getEntityAliases_name_noFeature?.({ name: a }) ?? null;
 				t.startsWith(`${o(a)}_`) ? r.push({
 					entry: n,
 					path: [...l, "name"]
@@ -2914,7 +2939,7 @@ function pi(e, t, n) {
 	return e.forEach((e, t) => c(e, t, [])), r.length ? r.length === 1 ? r[0] : null : i.length ? i.length === 1 ? i[0] : null : a.length === 1 ? a[0] : null;
 }
 function F(e, t) {
-	let n = e.flags?.plutonium, r = n && !n.propDroppable && typeof n.page == "string" && n.page.endsWith(".html") ? fi.UrlUtil?.PAGE_TO_PROPS?.[n.page]?.[0] : null, i = r ? {
+	let n = e.flags?.plutonium, r = n && !n.propDroppable && typeof n.page == "string" && n.page.endsWith(".html") ? hi.UrlUtil?.PAGE_TO_PROPS?.[n.page]?.[0] : null, i = r ? {
 		...n,
 		propDroppable: r
 	} : n, a = !!i?.propDroppable && typeof i.page == "string" && i.page.endsWith(".html") && !i.isDirectImport, s = e.flags?.["tavern-trpg"]?.named === !0;
@@ -2928,16 +2953,16 @@ function F(e, t) {
 			name: m(String(e.name ?? "")),
 			author: t
 		} : {
-			name: a ? u(e.name, ee(e.name, t, N(String(e.name ?? ""), null) ?? It(String(e.name ?? "")))) : o(e.name, t),
+			name: a ? u(e.name, ee(e.name, t, N(String(e.name ?? ""), null) ?? Lt(String(e.name ?? "")))) : o(e.name, t),
 			author: t
 		};
 	}
 	if (s) return { name: m(String(e.name ?? "")) };
-	let c = typeof i?.hash == "string" ? pi(t, i.hash, String(e.name ?? "")) : null;
-	return c ? { name: u(e.name, void 0, c) } : { name: N(String(e.name ?? ""), null) ?? u(e.name, It(String(e.name ?? ""))) };
+	let c = typeof i?.hash == "string" ? gi(t, i.hash, String(e.name ?? "")) : null;
+	return c ? { name: u(e.name, void 0, c) } : { name: N(String(e.name ?? ""), null) ?? u(e.name, Lt(String(e.name ?? ""))) };
 }
 // src/rules/kernel/frame/action-list.ts
-var mi = globalThis, hi = [
+var _i = globalThis, vi = [
 	"action",
 	"bonus",
 	"reaction",
@@ -2946,48 +2971,48 @@ var mi = globalThis, hi = [
 	"lair",
 	"crew",
 	"special"
-], gi = (e) => e.system.activities?.contents?.[0]?.activation?.type, _i = (e) => !!e && ![
+], yi = (e) => e.system.activities?.contents?.[0]?.activation?.type, bi = (e) => !!e && ![
 	"minute",
 	"hour",
 	"day",
 	"none"
-].includes(e), vi = (e) => !!(e.system.hasLimitedUses && e.system.uses?.recovery?.length), yi = (e) => String(e.system.method ?? e.system.preparation?.mode ?? ""), bi = () => mi.CONFIG.DND5E.spellPreparationStates ?? {};
-function xi(e) {
+].includes(e), xi = (e) => !!(e.system.hasLimitedUses && e.system.uses?.recovery?.length), Si = (e) => String(e.system.method ?? e.system.preparation?.mode ?? ""), Ci = () => _i.CONFIG.DND5E.spellPreparationStates ?? {};
+function wi(e) {
 	if (!(e.system.level > 0)) return !1;
 	let t = e.system.prepared;
-	return e.system.canPrepare && t === bi().prepared?.value || e.system.canPrepare && t === bi().always?.value || yi(e) === "atwill" && !vi(e) || yi(e) === "innate" && !vi(e) || vi(e) && e.system.uses?.value > 0 || !!e.system.linkedActivity?.item;
+	return e.system.canPrepare && t === Ci().prepared?.value || e.system.canPrepare && t === Ci().always?.value || Si(e) === "atwill" && !xi(e) || Si(e) === "innate" && !xi(e) || xi(e) && e.system.uses?.value > 0 || !!e.system.linkedActivity?.item;
 }
-function Si(e) {
+function Ti(e) {
 	let t = e.system.activities;
 	return !!(t?.getByType?.("attack")?.[0] ?? t?.getByType?.("damage")?.[0] ?? t?.getByType?.("save")?.[0])?.damage?.parts?.length;
 }
-function Ci(e) {
+function Ei(e) {
 	let t = e.flags?.["tavern-trpg"]?.actionList;
 	if (t === !0 || t === !1) return t;
 	switch (e.type) {
 		case "weapon": return !!e.system.equipped;
-		case "equipment": return !!e.system.equipped && _i(gi(e));
-		case "consumable": return _i(gi(e));
+		case "equipment": return !!e.system.equipped && bi(yi(e));
+		case "consumable": return bi(yi(e));
 		case "spell": {
 			let t = e.system.linkedActivity?.item, n = !!t && (t.system.attunement !== "required" || t.system.attuned), r = e.system.level === 0;
-			if (!r && !(xi(e) || n) || t && r && !n) return !1;
-			let i = gi(e), a = e.system.duration ?? {};
-			return i === "reaction" || i === "bonus" || Si(e) || a.units === "minute" && Number(a.value) === 1 || a.units === "round" && Number(a.value) === 1 || !!e.effects?.size;
+			if (!r && !(wi(e) || n) || t && r && !n) return !1;
+			let i = yi(e), a = e.system.duration ?? {};
+			return i === "reaction" || i === "bonus" || Ti(e) || a.units === "minute" && Number(a.value) === 1 || a.units === "round" && Number(a.value) === 1 || !!e.effects?.size;
 		}
-		case "feat": return !!gi(e);
+		case "feat": return !!yi(e);
 		default: return !1;
 	}
 }
-function wi(e) {
-	let t = new Map(hi.map((e) => [e, []]));
+function Di(e) {
+	let t = new Map(vi.map((e) => [e, []]));
 	for (let n of e.items) {
-		if (!Ci(n)) continue;
-		let e = gi(n), r = e && hi.includes(e) ? e : "other";
+		if (!Ei(n)) continue;
+		let e = yi(n), r = e && vi.includes(e) ? e : "other";
 		t.set(r, [...t.get(r) ?? [], n]);
 	}
 	let n = (e) => {
-		let t = mi.CONFIG.DND5E.activityActivationTypes?.[e]?.label;
-		return E(t ? mi.game.i18n.localize(t) : e === "other" ? "Other" : e);
+		let t = _i.CONFIG.DND5E.activityActivationTypes?.[e]?.label;
+		return T(t ? _i.game.i18n.localize(t) : e === "other" ? "Other" : e);
 	};
 	return [...t.entries()].filter(([, e]) => e.length).map(([e, t]) => ({
 		id: e,
@@ -2996,17 +3021,17 @@ function wi(e) {
 	}));
 }
 // src/rules/kernel/frame/class-import.ts
-var Ti = globalThis, Ei = (e, t) => Array.from({ length: Math.max(0, t - e + 1) }, (t, n) => e + n);
-async function Di(e) {
-	let t = Ti.UrlUtil, n = await Ti.DataLoader.pCacheAndGet("raw_class", e.source, t.URL_TO_HASH_BUILDER[t.PG_CLASSES]({
+var Oi = globalThis, ki = (e, t) => Array.from({ length: Math.max(0, t - e + 1) }, (t, n) => e + n);
+async function Ai(e) {
+	let t = Oi.UrlUtil, n = await Oi.DataLoader.pCacheAndGet("raw_class", e.source, t.URL_TO_HASH_BUILDER[t.PG_CLASSES]({
 		name: e.name,
 		source: e.source
 	}), { isCopy: !0 });
 	if (!n) throw Error(`作者资料里找不到职业「${e.name}」（${e.source}）`);
 	return n;
 }
-async function Oi(e) {
-	let t = await Ti.DataLoader.pCacheAndGet("raw_subclass", e.source, Ti.UrlUtil.URL_TO_HASH_BUILDER.subclass({
+async function ji(e) {
+	let t = await Oi.DataLoader.pCacheAndGet("raw_subclass", e.source, Oi.UrlUtil.URL_TO_HASH_BUILDER.subclass({
 		name: e.name,
 		shortName: e.shortName,
 		source: e.source,
@@ -3016,43 +3041,43 @@ async function Oi(e) {
 	if (!t) throw Error(`作者资料里找不到子职业「${e.name}」（${e.source}）`);
 	return t;
 }
-function ki(e) {
-	let t = [e?.classFeatures ?? []].flat(2).filter((e) => e?.gainSubclassFeature).map((e) => Number(e.level ?? (e.classFeature ? Ti.DataUtil.class.unpackUidClassFeature(String(e.classFeature))?.level : NaN))).filter((e) => Number.isFinite(e));
+function Mi(e) {
+	let t = [e?.classFeatures ?? []].flat(2).filter((e) => e?.gainSubclassFeature).map((e) => Number(e.level ?? (e.classFeature ? Oi.DataUtil.class.unpackUidClassFeature(String(e.classFeature))?.level : NaN))).filter((e) => Number.isFinite(e));
 	return t.length ? Math.min(...t) : null;
 }
-var Ai = (e, t) => w.Charactermancer_Class_Util.getExistingClassItems(e, t)?.[0] ?? null, ji = (e, t) => e.items.find((e) => e.type === "subclass" && e.system?.classIdentifier === t.system?.identifier) ?? null, Mi = (e) => e.items.filter((e) => e.type === "class").reduce((e, t) => e + Number(t.system?.levels ?? 0), 0);
-async function Ni(e, t) {
+var Ni = (e, t) => C.Charactermancer_Class_Util.getExistingClassItems(e, t)?.[0] ?? null, Pi = (e, t) => e.items.find((e) => e.type === "subclass" && e.system?.classIdentifier === t.system?.identifier) ?? null, Fi = (e) => e.items.filter((e) => e.type === "class").reduce((e, t) => e + Number(t.system?.levels ?? 0), 0);
+async function Ii(e, t) {
 	if (t.prop === "subclass") {
-		let n = await Di({
+		let n = await Ai({
 			name: t.entry.className,
 			source: t.entry.classSource
-		}), r = Ai(e, n);
+		}), r = Ni(e, n);
 		return {
 			kind: "subclass",
 			classId: r?.id ?? null,
 			classLevel: Number(r?.system?.levels ?? 0),
-			total: Mi(e),
+			total: Fi(e),
 			className: n.name,
 			classSource: n.source
 		};
 	}
-	let n = await Di(t.entry), r = Ai(e, n), i = r ? ji(e, r) : null;
+	let n = await Ai(t.entry), r = Ni(e, n), i = r ? Pi(e, r) : null;
 	return {
 		kind: "class",
 		classId: r?.id ?? null,
 		classLevel: Number(r?.system?.levels ?? 0),
 		hasSubclass: !!i,
-		total: Mi(e),
-		subclassLevel: ki(n),
+		total: Fi(e),
+		subclassLevel: Mi(n),
 		className: n.name,
 		classSource: n.source
 	};
 }
-async function Pi(e, t, n, r, i) {
+async function Li(e, t, n, r, i) {
 	if (!n.levels?.length && !n.subclass) return null;
-	let a = w;
+	let a = C;
 	if (t.prop === "subclass") {
-		let o = await Oi(t.entry), s = await Di({
+		let o = await ji(t.entry), s = await Ai({
 			name: o.className,
 			source: o.classSource
 		});
@@ -3066,7 +3091,7 @@ async function Pi(e, t, n, r, i) {
 			levels: n.levels
 		}));
 	}
-	let o = await Di(t.entry), s = Ai(e, o), c = null, l;
+	let o = await Ai(t.entry), s = Ni(e, o), c = null, l;
 	if (s) {
 		let t = a.Charactermancer_Class_Util.getClassSubclassItemTuples({
 			classItems: [s],
@@ -3074,19 +3099,19 @@ async function Pi(e, t, n, r, i) {
 		})[0], r = await a.SheetLevelUpButtonManager._pGetAvailableClassSubclass(t);
 		if (r.errors?.length) throw Error(r.errors.join("；"));
 		if (o = r.cls, c = r.sc ?? null, l = r.filterValues, n.fresh) {
-			let t = ji(e, s);
-			await A(e, String(s.system?.identifier ?? ""), 0);
-			for (let n of [s.id, t?.id].filter(Boolean)) if (e.items.get(n) && await jr(e, n)) throw Error("官方拿掉这个职业的步骤没走完，不能重选第 1 级");
+			let t = Pi(e, s);
+			await k(e, String(s.system?.identifier ?? ""), 0);
+			for (let n of [s.id, t?.id].filter(Boolean)) if (e.items.get(n) && await Nr(e, n)) throw Error("官方拿掉这个职业的步骤没走完，不能重选第 1 级");
 			s = null;
 		}
 	} else l = await r.constructor.pGetDefaultFilterValues();
-	!c && n.subclass && (c = await Oi(n.subclass.entry)), o = structuredClone(o), delete o.subclasses;
+	!c && n.subclass && (c = await ji(n.subclass.entry)), o = structuredClone(o), delete o.subclasses;
 	let u = (await a.DataPrimer.pGetPrimedJson({
 		class: [o],
 		subclass: [c].filter(Boolean)
 	})).class[0];
-	!s && Mi(e) > 0 && (u._foundryStartingProficiencyMode = a.Charactermancer_Class_ProficiencyImportModeSelect.MODE_MULTICLASS);
-	let d = n.levels ?? (s ? Ei(Number(s.system.levels) + 1, Number(s.system.levels) + 1) : [1]);
+	!s && Fi(e) > 0 && (u._foundryStartingProficiencyMode = a.Charactermancer_Class_ProficiencyImportModeSelect.MODE_MULTICLASS);
+	let d = n.levels ?? (s ? ki(Number(s.system.levels) + 1, Number(s.system.levels) + 1) : [1]);
 	return () => r.pImportEntryClass(u, new i({
 		actor: e,
 		levels: d,
@@ -3094,19 +3119,19 @@ async function Pi(e, t, n, r, i) {
 	}));
 }
 // src/rules/kernel/frame/sheet-view.ts
-var I = globalThis, Fi = (e) => !!e && e.constructor === I.foundry.data.fields.StringField;
-function Ii(e, t, n) {
+var I = globalThis, Ri = (e) => !!e && e.constructor === I.foundry.data.fields.StringField;
+function zi(e, t, n) {
 	if (e == null || !t) return n;
-	if (typeof e == "string") return Fi(t) && e.trim() && n.add(e), n;
+	if (typeof e == "string") return Ri(t) && e.trim() && n.add(e), n;
 	if (typeof e != "object") return n;
 	let r = t.element ?? (t.model instanceof I.foundry.data.fields.DataField ? t.model : null), i = t.fields;
 	for (let [t, a] of Object.entries(e)) {
 		let e = i ? i[t] : r;
-		e && Ii(a, e, n);
+		e && zi(a, e, n);
 	}
 	return n;
 }
-function Li(e, t, n, r = /* @__PURE__ */ new Set(), i = 0) {
+function Bi(e, t, n, r = /* @__PURE__ */ new Set(), i = 0) {
 	if (typeof e == "function") return;
 	if (typeof e != "object" || !e) return e;
 	if (i > 10 || r.has(e) || e === I.CONFIG || e === I.CONFIG?.DND5E || e === I.game || n.has(e)) return;
@@ -3116,7 +3141,7 @@ function Li(e, t, n, r = /* @__PURE__ */ new Set(), i = 0) {
 			documentName: e.documentName,
 			id: e.id ?? null
 		};
-		let a = e.labels ? Li(e.labels, t, n, r, i + 1) : void 0;
+		let a = e.labels ? Bi(e.labels, t, n, r, i + 1) : void 0;
 		return {
 			documentName: "Item",
 			id: e.id,
@@ -3127,13 +3152,13 @@ function Li(e, t, n, r = /* @__PURE__ */ new Set(), i = 0) {
 	if (!(e instanceof a.data.fields.DataField || e instanceof a.applications.api.ApplicationV2)) {
 		r.add(e);
 		try {
-			if (e instanceof Set) return [...e].map((e) => Li(e, t, n, r, i + 1));
-			if (e instanceof Map) return Object.fromEntries([...Map.prototype.entries.call(e)].map(([e, a]) => [e, Li(a, t, n, r, i + 1)]));
-			if (Array.isArray(e)) return e.map((e) => Li(e, t, n, r, i + 1));
+			if (e instanceof Set) return [...e].map((e) => Bi(e, t, n, r, i + 1));
+			if (e instanceof Map) return Object.fromEntries([...Map.prototype.entries.call(e)].map(([e, a]) => [e, Bi(a, t, n, r, i + 1)]));
+			if (Array.isArray(e)) return e.map((e) => Bi(e, t, n, r, i + 1));
 			let a = {};
 			for (let o of Object.keys(e)) {
 				if (o.startsWith("_")) continue;
-				let s = Li(e[o], t, n, r, i + 1);
+				let s = Bi(e[o], t, n, r, i + 1);
 				s !== void 0 && (a[o] = s);
 			}
 			return a;
@@ -3142,21 +3167,21 @@ function Li(e, t, n, r = /* @__PURE__ */ new Set(), i = 0) {
 		}
 	}
 }
-function Ri(e, t) {
+function Vi(e, t) {
 	let n = /* @__PURE__ */ new Set();
 	return [...e.items].map((e) => String(e.name ?? "")).filter((e) => e.length >= 3 && /[A-Za-z]/.test(e) && !n.has(e) && n.add(e)).sort((e, t) => t.length - e.length).map((n) => ({
 		re: RegExp(`(?<![A-Za-z])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z])`),
 		text: F([...e.items].find((e) => e.name === n), t).name
 	}));
 }
-async function zi(e) {
+async function Hi(e) {
 	let t = I.CONFIG.DND5E, n = I.dnd5e.documents.Trait, r = /* @__PURE__ */ new Set([
 		...[...e.system.traits?.weaponProf?.value ?? []].filter((e) => t.weaponIds?.[e]),
 		...[...e.system.traits?.armorProf?.value ?? []].filter((e) => t.armorIds?.[e] || t.shieldIds?.[e]),
 		...Object.keys(e.system.tools ?? {}).filter((e) => t.tools?.[e])
 	]);
 	if (!r.size) return [];
-	let i = await Ue(), a = [];
+	let i = await We(), a = [];
 	for (let e of r) {
 		let r = String(n.getBaseItem(t.weaponIds?.[e] ?? t.armorIds?.[e] ?? t.shieldIds?.[e] ?? t.tools?.[e]?.id ?? e, { indexOnly: !0 })?.name ?? ""), s = i.get(e);
 		r && /[A-Za-z]/.test(r) && s && a.push({
@@ -3166,12 +3191,12 @@ async function zi(e) {
 	}
 	return a;
 }
-function Bi(e, t) {
+function Ui(e, t) {
 	if (!/[A-Za-z]/.test(e)) return null;
 	for (let { re: n, text: r } of t) {
 		let i = n.exec(e);
 		if (!i) continue;
-		let a = e.slice(0, i.index), o = e.slice(i.index + i[0].length), s = (e) => e ? [Bi(e, t) ?? m(e)] : [];
+		let a = e.slice(0, i.index), o = e.slice(i.index + i[0].length), s = (e) => e ? [Ui(e, t) ?? m(e)] : [];
 		return b([
 			...s(a),
 			r,
@@ -3180,77 +3205,77 @@ function Bi(e, t) {
 	}
 	return null;
 }
-function Vi(e, t, n, r) {
+function Wi(e, t, n, r) {
 	if (typeof e == "string") {
 		if (e.includes(".") && !/\s/.test(e) || /^[A-Z][A-Za-z]{2,}$/.test(e)) {
-			let t = D(e);
+			let t = E(e);
 			if (t) return t;
 		}
-		return t.has(e) && !n.has(e) && /\p{L}/u.test(e) ? N(e, null) ?? u(e) : Bi(e, r) ?? e;
+		return t.has(e) && !n.has(e) && /\p{L}/u.test(e) ? N(e, null) ?? u(e) : Ui(e, r) ?? e;
 	}
-	return !e || typeof e != "object" || typeof e.$t == "string" ? e : Array.isArray(e) ? e.map((e) => Vi(e, t, n, r)) : Object.fromEntries(Object.entries(e).map(([e, i]) => [e, e === "author" ? i : Vi(i, t, n, r)]));
+	return !e || typeof e != "object" || typeof e.$t == "string" ? e : Array.isArray(e) ? e.map((e) => Wi(e, t, n, r)) : Object.fromEntries(Object.entries(e).map(([e, i]) => [e, e === "author" ? i : Wi(i, t, n, r)]));
 }
-async function Hi(e, t, n, r = !0) {
+async function Gi(e, t, n, r = !0) {
 	let i = e.sheet, a = (e) => JSON.parse(JSON.stringify(e)), o = Object.keys(i.constructor.PARTS ?? {}), s = await i._prepareContext(a({ parts: o })), c = !n || n.includes("actions"), l = c && i instanceof I.dnd5e.applications.actor.NPCActorSheet, u = {};
 	for (let e of o) {
 		if (n && !n.includes(e) && !(l && e === "features")) continue;
 		let t = await i._preparePartContext(e, Object.assign({}, s), a({}));
 		u[e] = Object.fromEntries(Object.entries(t).filter(([e]) => !(e in s)));
 	}
-	let d = Ii(e.toObject().system, e.system.schema, /* @__PURE__ */ new Set());
-	for (let t of e.items) Ii(t.toObject().system, t.system.schema, d);
-	let f = ui(), p = new Set([e._source].filter(Boolean));
-	c && (u.actions = await Ui(e, i, u)), r && await Wi(e, s.itemContext);
-	let m = [...Ri(e, t), ...await zi(e)];
+	let d = zi(e.toObject().system, e.system.schema, /* @__PURE__ */ new Set());
+	for (let t of e.items) zi(t.toObject().system, t.system.schema, d);
+	let f = pi(), p = new Set([e._source].filter(Boolean));
+	c && (u.actions = await Ki(e, i, u)), r && await qi(e, s.itemContext);
+	let m = [...Vi(e, t), ...await Hi(e)];
 	return {
 		sheet: i.constructor.name,
-		base: r ? Vi(Li(s, t, p), d, f, m) : null,
-		parts: Vi(Li(u, t, p), d, f, m)
+		base: r ? Wi(Bi(s, t, p), d, f, m) : null,
+		parts: Wi(Bi(u, t, p), d, f, m)
 	};
 }
-async function Ui(e, t, n) {
-	return t instanceof I.dnd5e.applications.actor.NPCActorSheet ? { sections: n.features?.sections ?? [] } : { sections: wi(e) };
+async function Ki(e, t, n) {
+	return t instanceof I.dnd5e.applications.actor.NPCActorSheet ? { sections: n.features?.sections ?? [] } : { sections: Di(e) };
 }
-async function Wi(e, t) {
+async function qi(e, t) {
 	if (!t) return;
 	let n = new Set([...e.items].filter((e) => e.type === "subclass").map((e) => e.system?.classIdentifier));
 	for (let r of [...e.items].filter((e) => e.type === "class")) {
 		let e = t[r.id], i = r.flags?.plutonium;
 		if (!e || !i?.source || !i?.hash) continue;
-		let a = await I.DataLoader.pCacheAndGet(I.UrlUtil.PG_CLASSES, i.source, i.hash).catch(() => null), o = ki(a);
+		let a = await I.DataLoader.pCacheAndGet(I.UrlUtil.PG_CLASSES, i.source, i.hash).catch(() => null), o = Mi(a);
 		e.subclassLevel = o;
 		let s = a?.subclassTitle;
 		e.subclassTitle = s ? u(String(s), m(String(s))) : null, !e.needsSubclass && !n.has(r.system?.identifier) && o !== null && Number(r.system?.levels ?? 0) >= o && (e.needsSubclass = !0);
 	}
 }
 // src/rules/kernel/frame/alignment-text.ts
-var Gi = globalThis, Ki = ["Parser", "_ALIGNMENT_ABV_TO_FULL"], qi = (e) => typeof e.toTitleCase == "function" ? e.toTitleCase() : e, Ji = null;
-function Yi() {
-	if (Ji) return Ji;
-	Ji = /* @__PURE__ */ new Map();
-	let e = Object.keys(Gi.Parser?._ALIGNMENT_ABV_TO_FULL ?? {});
+var Ji = globalThis, Yi = ["Parser", "_ALIGNMENT_ABV_TO_FULL"], Xi = (e) => typeof e.toTitleCase == "function" ? e.toTitleCase() : e, Zi = null;
+function Qi() {
+	if (Zi) return Zi;
+	Zi = /* @__PURE__ */ new Map();
+	let e = Object.keys(Ji.Parser?._ALIGNMENT_ABV_TO_FULL ?? {});
 	for (let t = 1; t < 1 << e.length; t++) {
 		let n = e.filter((e, n) => t & 1 << n);
 		if (!(n.length > 2)) try {
-			let e = qi(String(Gi.Parser.alignmentListToFull(n)));
-			Ji.has(e) || Ji.set(e, n);
+			let e = Xi(String(Ji.Parser.alignmentListToFull(n)));
+			Zi.has(e) || Zi.set(e, n);
 		} catch {}
 	}
-	return Ji;
+	return Zi;
 }
-function Xi() {
-	let e = Gi.CONFIG?.DND5E?.alignments ?? {};
-	return new Set(Object.values(e).map((e) => String(Gi.game?.i18n?.localize?.(String(e)) ?? e)));
+function $i() {
+	let e = Ji.CONFIG?.DND5E?.alignments ?? {};
+	return new Set(Object.values(e).map((e) => String(Ji.game?.i18n?.localize?.(String(e)) ?? e)));
 }
-function Zi(e) {
-	if (!e || Xi().has(e)) return a(e);
-	let t = Yi().get(e);
+function ea(e) {
+	if (!e || $i().has(e)) return a(e);
+	let t = Qi().get(e);
 	if (!t) return a(e);
-	let n = t.map((e) => d(qi(String(Gi.Parser.alignmentAbvToFull(e))), [...Ki, e]));
+	let n = t.map((e) => d(Xi(String(Ji.Parser.alignmentAbvToFull(e))), [...Yi, e]));
 	return n.length === 1 ? n[0] : b(n, " ");
 }
 // src/rules/kernel/frame/sheet-trait-lines.ts
-var Qi = globalThis, $i = () => Qi.dnd5e?.documents?.Trait, L = () => Qi.CONFIG?.DND5E ?? {}, ea = [
+var ta = globalThis, na = () => ta.dnd5e?.documents?.Trait, L = () => ta.CONFIG?.DND5E ?? {}, ra = [
 	"armor",
 	"weapon",
 	"tool",
@@ -3260,12 +3285,12 @@ var Qi = globalThis, $i = () => Qi.dnd5e?.documents?.Trait, L = () => Qi.CONFIG?
 	"dv",
 	"dm",
 	"ci"
-], ta = /* @__PURE__ */ new Set([
+], ia = /* @__PURE__ */ new Set([
 	"dr",
 	"di",
 	"dv",
 	"dm"
-]), na = {
+]), aa = {
 	size: "DND5E.Size",
 	type: "DND5E.CreatureType",
 	movement: "DND5E.Speed",
@@ -3273,37 +3298,37 @@ var Qi = globalThis, $i = () => Qi.dnd5e?.documents?.Trait, L = () => Qi.CONFIG?
 	alignment: "DND5E.Alignment"
 }, R = (e) => {
 	let t = typeof e == "string" ? e : String(e ?? "");
-	return D(t) ?? N(t, null) ?? d(t, null);
-}, ra = (e) => typeof e == "string" ? R(e) : e, ia = (e) => Array.isArray(e) ? e.map(String) : e instanceof Set ? [...e].map(String) : e == null || e === "" ? [] : [String(e)], aa = (e, t) => Qi.foundry.utils.getProperty(e.system, t.replace(/^system\./, "")), oa = (e) => Number.isFinite(e) ? e >= 0 ? `+${e}` : `−${Math.abs(e)}` : "", sa = (e, t) => !!t && e.some((e) => l(e, t)), ca = (e, t) => t.includes(":") ? t : `${e}:${t}`;
-function la(e, t) {
-	let n = ca(e, t);
-	return String($i()?.keyLabel?.(n, { trait: e }) ?? t);
+	return E(t) ?? N(t, null) ?? d(t, null);
+}, oa = (e) => typeof e == "string" ? R(e) : e, sa = (e) => Array.isArray(e) ? e.map(String) : e instanceof Set ? [...e].map(String) : e == null || e === "" ? [] : [String(e)], ca = (e, t) => ta.foundry.utils.getProperty(e.system, t.replace(/^system\./, "")), la = (e) => Number.isFinite(e) ? e >= 0 ? `+${e}` : `−${Math.abs(e)}` : "", ua = (e, t) => !!t && e.some((e) => l(e, t)), da = (e, t) => t.includes(":") ? t : `${e}:${t}`;
+function fa(e, t) {
+	let n = da(e, t);
+	return String(na()?.keyLabel?.(n, { trait: e }) ?? t);
 }
-function ua(e) {
-	return P("traits", L().traits ?? {})[e] ?? R($i()?.traitLabel?.(e) ?? e);
+function pa(e) {
+	return P("traits", L().traits ?? {})[e] ?? R(na()?.traitLabel?.(e) ?? e);
 }
-function da(e) {
-	return D(na[e]) ?? R(e);
+function ma(e) {
+	return E(aa[e]) ?? R(e);
 }
-function fa(e) {
-	return D(`TYPES.Item.${e}`) ?? R(e);
+function ha(e) {
+	return E(`TYPES.Item.${e}`) ?? R(e);
 }
-function pa(e, t, n) {
+function ga(e, t, n) {
 	let i = e.items?.get?.(t);
-	return i ? r("{0}-{1}", fa(String(i.type ?? "")), F(i, n).name) : null;
+	return i ? r("{0}-{1}", ha(String(i.type ?? "")), F(i, n).name) : null;
 }
-function ma(e, t, n) {
-	return pa(e, t.itemId, n) ?? (t.itemType ? fa(t.itemType) : null);
+function _a(e, t, n) {
+	return ga(e, t.itemId, n) ?? (t.itemType ? ha(t.itemType) : null);
 }
-function ha(e, t, n) {
-	let r = ca(t, n), i = [];
+function va(e, t, n) {
+	let r = da(t, n), i = [];
 	for (let a of e) if (a.gained) for (let e of a.keys) (e.key === r || e.key === n || e.key.startsWith(`${t}:`) && e.key.split(":").at(-1) === n) && i.push({
 		level: a,
 		key: e
 	});
 	return i;
 }
-function ga(e, t) {
+function ya(e, t) {
 	return {
 		ref: e.ref,
 		advancement: e.advancement,
@@ -3311,64 +3336,64 @@ function ga(e, t) {
 		part: t
 	};
 }
-function _a(e, t) {
+function ba(e, t) {
 	return e.find((e) => e.gained && e.ref === t.ref && e.advancement === t.advancement && (t.level === void 0 || e.level === t.level)) ?? null;
 }
-function va(e, t, n) {
+function xa(e, t, n) {
 	let r = n?.get(t);
-	return r ? o(la(e, t), r, !0) : R(la(e, t));
+	return r ? o(fa(e, t), r, !0) : R(fa(e, t));
 }
-function ya(e) {
+function Sa(e) {
 	return String(e?.custom ?? "").split(/[;；]/).map((e) => e.trim()).filter(Boolean);
 }
-function ba(e, t, n) {
+function Ca(e, t, n) {
 	if (![
 		"dr",
 		"di",
 		"dv"
 	].includes(e)) return;
-	let r = ia(n?.bypasses);
+	let r = sa(n?.bypasses);
 	if (!r.length || !L().damageTypes?.[t]?.isPhysical) return;
-	let i = r.map((e) => String(L().itemProperties?.[e]?.label ?? e)), o = Qi.game?.i18n?.getListFormatter?.({ type: "unit" })?.format(i) ?? i.join("、"), s = la(e, t), c = Qi.game?.i18n?.format?.("DND5E.DAMAGE.PhysicalBypass.Description", {
+	let i = r.map((e) => String(L().itemProperties?.[e]?.label ?? e)), o = ta.game?.i18n?.getListFormatter?.({ type: "unit" })?.format(i) ?? i.join("、"), s = fa(e, t), c = ta.game?.i18n?.format?.("DND5E.DAMAGE.PhysicalBypass.Description", {
 		damageTypes: s,
 		bypassTypes: o
 	});
 	return c ? a(c) : void 0;
 }
-function xa(e) {
+function wa(e) {
 	if (!/^[+-]?\d+(?:\.\d+)?$/.test(e.trim())) return r("公式：{0}", m(e));
 }
-function Sa(e, t) {
+function Ta(e, t) {
 	let n;
 	try {
-		n = Number(Qi.dnd5e?.utils?.simplifyBonus?.(t, e.getRollData?.({ deterministic: !0 }) ?? {})) || 0;
+		n = Number(ta.dnd5e?.utils?.simplifyBonus?.(t, e.getRollData?.({ deterministic: !0 }) ?? {})) || 0;
 	} catch {
 		n = 0;
 	}
 	return {
-		text: m(oa(n)),
-		detail: xa(t)
+		text: m(la(n)),
+		detail: wa(t)
 	};
 }
-function Ca(e, t) {
+function Ea(e, t) {
 	let n = String(t?.key ?? "");
 	if (n === `${e}.value`) return String(t.value ?? "").split(/[;；,]/).map((e) => e.trim()).filter(Boolean);
 	let r = n.startsWith(`${e}.`) ? n.slice(e.length + 1) : "", i = /^(?:amount\.([^.]+)|communication\.([^.]+)\.value|([^.]+)\.value)$/.exec(r);
 	return i ? [i[1] ?? i[2] ?? i[3]] : [];
 }
-var wa = (e) => e.system?.changes ?? e.changes ?? [], Ta = (e) => String($i()?.actorKeyPath?.(e) ?? `system.traits.${e}`), Ea = (e, t) => t ? F(t, []).name : a(String(e.name ?? "效果")), Da = (e, t, n) => ({
+var Da = (e) => e.system?.changes ?? e.changes ?? [], Oa = (e) => String(na()?.actorKeyPath?.(e) ?? `system.traits.${e}`), ka = (e, t) => t ? F(t, []).name : a(String(e.name ?? "效果")), Aa = (e, t, n) => ({
 	id: String(e.id),
 	...t ? { itemId: String(t.id) } : {},
 	disabled: n
 });
-function Oa(e, t, n) {
-	let r = Ta(t);
-	for (let t of e.allApplicableEffects?.() ?? []) if (!(t.disabled || t.isSuppressed)) for (let [e, i] of wa(t).entries()) {
-		if (!Ca(r, i).includes(n)) continue;
+function ja(e, t, n) {
+	let r = Oa(t);
+	for (let t of e.allApplicableEffects?.() ?? []) if (!(t.disabled || t.isSuppressed)) for (let [e, i] of Da(t).entries()) {
+		if (!Ea(r, i).includes(n)) continue;
 		let a = t.parent?.documentName === "Item" ? t.parent : null, o = a ? c(a) : null;
 		return {
-			source: Ea(t, a),
-			effect: Da(t, a, !1),
+			source: ka(t, a),
+			effect: Aa(t, a, !1),
 			...o ? { off: {
 				ref: o,
 				effect: t.id,
@@ -3378,46 +3403,46 @@ function Oa(e, t, n) {
 	}
 	return null;
 }
-function ka(e, t, n, r) {
-	let i = Ta(t), a = [];
+function Ma(e, t, n, r) {
+	let i = Oa(t), a = [];
 	for (let o of e.allApplicableEffects?.() ?? []) {
 		if (!o.disabled || o.isSuppressed || o.flags?.trpg?.offController) continue;
 		let e = o.parent?.documentName === "Item" ? o.parent : null, s = e ? c(e) : null;
-		if (!(s && n.some((e) => e.ref === s && (e.effect === o.id || e.advancement === void 0 && e.part === void 0 && e.effect === void 0)))) for (let n of wa(o)) for (let s of Ca(i, n)) {
+		if (!(s && n.some((e) => e.ref === s && (e.effect === o.id || e.advancement === void 0 && e.part === void 0 && e.effect === void 0)))) for (let n of Da(o)) for (let s of Ea(i, n)) {
 			let i = t === "dm" || String(n.key).includes(".communication.");
 			a.push({
 				id: `${t}:${s}:fx:${o.id}`,
-				label: t === "languages" && String(n.key).includes(".communication.") ? R(L().communicationTypes?.[s]?.label ?? s) : va(t, s, r),
+				label: t === "languages" && String(n.key).includes(".communication.") ? R(L().communicationTypes?.[s]?.label ?? s) : xa(t, s, r),
 				...i ? { text: m(String(n.value ?? "")) } : {},
-				source: Ea(o, e),
+				source: ka(o, e),
 				automatic: !0,
 				manual: !1,
-				effect: Da(o, e, !0),
+				effect: Aa(o, e, !0),
 				takenDown: !1
 			});
 		}
 	}
 	return a;
 }
-function Aa(e, t, n, i, a = "手动") {
-	return i && t.species ? pa(e, t.species.id, n) ?? r(a) : r(a);
+function Na(e, t, n, i, a = "手动") {
+	return i && t.species ? ga(e, t.species.id, n) ?? r(a) : r(a);
 }
-function ja(e, t, n, r) {
-	let i = t.type !== "character", o = e.size.species ? P("actorSizes", L().actorSizes ?? {})[e.size.species] : null, s = e.size.value ? P("actorSizes", L().actorSizes ?? {})[e.size.value] ?? R(e.size.value) : null, c = !!s, u = c && !sa(r, e.size.off ?? void 0) && (i || !!e.size.species && e.size.value === e.size.species), d = [];
+function Pa(e, t, n, r) {
+	let i = t.type !== "character", o = e.size.species ? P("actorSizes", L().actorSizes ?? {})[e.size.species] : null, s = e.size.value ? P("actorSizes", L().actorSizes ?? {})[e.size.value] ?? R(e.size.value) : null, c = !!s, u = c && !ua(r, e.size.off ?? void 0) && (i || !!e.size.species && e.size.value === e.size.species), d = [];
 	if (s && d.push({
 		id: "size",
-		label: ra(s),
-		source: Aa(t, e, n, u, u && !e.size.species ? "模板" : "手动"),
+		label: oa(s),
+		source: Na(t, e, n, u, u && !e.size.species ? "模板" : "手动"),
 		automatic: u,
 		manual: !u,
 		...e.size.off ? { off: e.size.off } : {},
 		takenDown: !1
-	}), e.size.off && sa(r, e.size.off)) {
+	}), e.size.off && ua(r, e.size.off)) {
 		let i = o ?? a(String(r.find((t) => l(t, e.size.off))?.label ?? "体型"));
 		d.push({
 			id: "size:off",
-			label: ra(i),
-			source: Aa(t, e, n, !0),
+			label: oa(i),
+			source: Na(t, e, n, !0),
 			automatic: !0,
 			manual: !1,
 			off: e.size.off,
@@ -3426,18 +3451,18 @@ function ja(e, t, n, r) {
 	}
 	return {
 		key: "size",
-		title: da("size"),
+		title: ma("size"),
 		group: "body",
 		edit: "body",
 		values: d,
 		empty: !c
 	};
 }
-function Ma(e, t, n) {
+function Fa(e, t, n) {
 	let i = t.type !== "character", a = e.type;
 	if (!a?.value && !a?.custom) return {
 		key: "type",
-		title: da("type"),
+		title: ma("type"),
 		group: "body",
 		edit: "body",
 		values: [],
@@ -3446,30 +3471,30 @@ function Ma(e, t, n) {
 	let o = a.value && a.value !== "custom" ? R(L().creatureTypes?.[a.value]?.label ?? a.value) : R(a.custom || a.value), s = a.subtypeLabel ? r("{0}（{1}）", o, a.subtypeLabel) : o, c = a.original, l = i || !!c && c.value === a.value && c.subtype === a.subtype && c.custom === a.custom && (c.swarm ?? "") === (a.swarm ?? "");
 	return {
 		key: "type",
-		title: da("type"),
+		title: ma("type"),
 		group: "body",
 		edit: "body",
 		empty: !1,
 		values: [{
 			id: "type",
 			label: s,
-			source: Aa(t, e, n, l, l ? "模板" : "手动"),
+			source: Na(t, e, n, l, l ? "模板" : "手动"),
 			automatic: l,
 			manual: !l,
 			takenDown: !1
 		}]
 	};
 }
-function Na(e, t, n, i) {
-	let o = t.type !== "character", s = D("DND5E.MOVEMENT.Unit") ?? R(L().movementUnits?.[e.movement.units]?.label ?? e.movement.units), c = [];
+function Ia(e, t, n, i) {
+	let o = t.type !== "character", s = E("DND5E.MOVEMENT.Unit") ?? R(L().movementUnits?.[e.movement.units]?.label ?? e.movement.units), c = [];
 	for (let i of e.movement.rows) {
 		if (!i.value && !i.own || L().movementTypes?.[i.key]?.hidden) continue;
-		let a = o || !!i.species && !i.own, l = i.key === "walk" ? D("DND5E.MOVEMENT.Type.Walk") ?? R(L().movementTypes?.walk?.label ?? i.key) : R(L().movementTypes?.[i.key]?.label ?? i.key);
+		let a = o || !!i.species && !i.own, l = i.key === "walk" ? E("DND5E.MOVEMENT.Type.Walk") ?? R(L().movementTypes?.walk?.label ?? i.key) : R(L().movementTypes?.[i.key]?.label ?? i.key);
 		c.push({
 			id: `movement:${i.key}`,
 			label: l,
 			text: r("{0} {1}", m(String(i.value)), s),
-			source: o ? r("模板") : a ? Aa(t, e, n, !0) : i.own ? r("手动") : r("物品或效果"),
+			source: o ? r("模板") : a ? Na(t, e, n, !0) : i.own ? r("手动") : r("物品或效果"),
 			automatic: a,
 			manual: !o && !!i.own,
 			...i.off ? { off: i.off } : {},
@@ -3482,7 +3507,7 @@ function Na(e, t, n, i) {
 		c.some((e) => e.id === `movement:${i}`) || c.push({
 			id: `movement:${i}:off`,
 			label: r.label ? a(r.label) : R(L().movementTypes?.[i]?.label ?? i),
-			source: Aa(t, e, n, !0),
+			source: Na(t, e, n, !0),
 			automatic: !0,
 			manual: !1,
 			off: r,
@@ -3491,14 +3516,14 @@ function Na(e, t, n, i) {
 	}
 	return {
 		key: "movement",
-		title: da("movement"),
+		title: ma("movement"),
 		group: "body",
 		edit: "body",
 		values: c,
 		empty: !c.some((e) => !e.takenDown)
 	};
 }
-function Pa(e, t, n, i) {
+function La(e, t, n, i) {
 	let o = t.type !== "character", s = R(L().movementUnits?.[e.senses.units]?.label ?? e.senses.units), c = [];
 	for (let i of e.senses.rows) {
 		if (!i.value && !i.own) continue;
@@ -3507,7 +3532,7 @@ function Pa(e, t, n, i) {
 			id: `senses:${i.key}`,
 			label: R(L().senses?.[i.key]?.label ?? i.key),
 			text: r("{0} {1}", m(String(i.value)), s),
-			source: o ? r("模板") : a ? Aa(t, e, n, !0) : i.own ? r("手动") : r("物品或效果"),
+			source: o ? r("模板") : a ? Na(t, e, n, !0) : i.own ? r("手动") : r("物品或效果"),
 			automatic: a,
 			manual: !o && !!i.own,
 			...i.off ? { off: i.off } : {},
@@ -3528,7 +3553,7 @@ function Pa(e, t, n, i) {
 		c.some((e) => e.id === `senses:${i}`) || c.push({
 			id: `senses:${i}:off`,
 			label: r.label ? a(r.label) : R(L().senses?.[i]?.label ?? i),
-			source: Aa(t, e, n, !0),
+			source: Na(t, e, n, !0),
 			automatic: !0,
 			manual: !1,
 			off: r,
@@ -3537,23 +3562,23 @@ function Pa(e, t, n, i) {
 	}
 	return {
 		key: "senses",
-		title: da("senses"),
+		title: ma("senses"),
 		group: "body",
 		edit: "body",
 		values: c,
 		empty: !c.some((e) => !e.takenDown)
 	};
 }
-function Fa(e) {
+function Ra(e) {
 	return {
 		key: "alignment",
-		title: da("alignment"),
+		title: ma("alignment"),
 		group: "body",
 		edit: "body",
 		empty: !e.alignment,
 		values: e.alignment ? [{
 			id: "alignment",
-			label: Zi(e.alignment),
+			label: ea(e.alignment),
 			source: r("手动"),
 			automatic: !1,
 			manual: !0,
@@ -3561,17 +3586,17 @@ function Fa(e) {
 		}] : []
 	};
 }
-function Ia(e, t, n, i, o, s) {
-	let c = t.type !== "character", l = aa(t, String($i()?.actorKeyPath?.(e) ?? `system.traits.${e}`)) ?? {}, u = [], d = (a, d) => {
+function za(e, t, n, i, o, s) {
+	let c = t.type !== "character", l = ca(t, String(na()?.actorKeyPath?.(e) ?? `system.traits.${e}`)) ?? {}, u = [], d = (a, d) => {
 		if (u.some((t) => t.id === `${e}:${a}`)) return;
-		let f = ha(i, e, a), p = f.find((e) => !sa(o, ga(e.level, e.key.key))) ?? f[0], m = p ? ga(p.level, p.key.key) : void 0, h = !!p, g = Oa(t, e, a), _ = va(e, a, s), v = s?.get(a);
+		let f = va(i, e, a), p = f.find((e) => !ua(o, ya(e.level, e.key.key))) ?? f[0], m = p ? ya(p.level, p.key.key) : void 0, h = !!p, g = ja(t, e, a), _ = xa(e, a, s), v = s?.get(a);
 		if (e === "dm" && d) {
-			let i = Sa(t, d);
+			let i = Ta(t, d);
 			u.push({
 				id: `${e}:${a}`,
 				label: _,
 				...i,
-				source: p ? ma(t, p.level, n) ?? r("成长") : g?.source ?? r(c ? "模板" : "手动"),
+				source: p ? _a(t, p.level, n) ?? r("成长") : g?.source ?? r(c ? "模板" : "手动"),
 				automatic: h || !!g || c,
 				manual: !h && !g && !c,
 				...m ? { off: m } : g?.off ? { off: g.off } : g ? { effect: g.effect } : {},
@@ -3580,9 +3605,9 @@ function Ia(e, t, n, i, o, s) {
 		} else (e !== "languages" || a !== "communication") && u.push({
 			id: `${e}:${a}`,
 			label: _,
-			...e === "dr" || e === "di" || e === "dv" ? { detail: ba(e, a, l) } : {},
+			...e === "dr" || e === "di" || e === "dv" ? { detail: Ca(e, a, l) } : {},
 			...p?.key.author ? { author: p.key.author } : v ? { author: v } : {},
-			source: p ? ma(t, p.level, n) ?? r("成长") : g?.source ?? r(c ? "模板" : "手动"),
+			source: p ? _a(t, p.level, n) ?? r("成长") : g?.source ?? r(c ? "模板" : "手动"),
 			automatic: h || !!g || c,
 			manual: !h && !g && !c,
 			...m ? { off: m } : g?.off ? { off: g.off } : g ? { effect: g.effect } : {},
@@ -3591,8 +3616,8 @@ function Ia(e, t, n, i, o, s) {
 	};
 	if (e === "tool") for (let e of Object.keys(l ?? {})) d(e);
 	else if (e === "dm") for (let [e, t] of Object.entries(l?.amount ?? {})) d(e, String(t ?? ""));
-	else for (let e of ia(l?.value)) d(e);
-	for (let t of ya(l)) u.push({
+	else for (let e of sa(l?.value)) d(e);
+	for (let t of Sa(l)) u.push({
 		id: `${e}:custom:${t}`,
 		label: a(t),
 		source: r("手动"),
@@ -3603,7 +3628,7 @@ function Ia(e, t, n, i, o, s) {
 	if (e === "languages") for (let [n, i] of Object.entries(l?.communication ?? {})) {
 		let a = i;
 		if (!a?.value) continue;
-		let o = Oa(t, e, n), s = R(L().communicationTypes?.[n]?.label ?? n), c = R(L().movementUnits?.[a.units]?.label ?? a.units ?? "");
+		let o = ja(t, e, n), s = R(L().communicationTypes?.[n]?.label ?? n), c = R(L().movementUnits?.[a.units]?.label ?? a.units ?? "");
 		u.push({
 			id: `languages:communication:${n}`,
 			label: s,
@@ -3619,54 +3644,54 @@ function Ia(e, t, n, i, o, s) {
 		if (c.effect || !c.part?.startsWith(`${e}:`)) continue;
 		let o = c.part.split(":").at(-1) ?? c.part;
 		if (u.some((t) => t.id === `${e}:${o}`)) continue;
-		let l = _a(i, c);
+		let l = ba(i, c);
 		u.push({
 			id: `${e}:${c.part}:off`,
-			label: c.label ? a(c.label) : va(e, o, s),
-			source: l ? ma(t, l, n) ?? r("已取下") : r("已取下"),
+			label: c.label ? a(c.label) : xa(e, o, s),
+			source: l ? _a(t, l, n) ?? r("已取下") : r("已取下"),
 			automatic: !!l,
 			manual: !l,
 			off: c,
 			takenDown: !0
 		});
 	}
-	u.push(...ka(t, e, o, s));
-	let f = !u.some((e) => !e.takenDown && !e.effect?.disabled), p = ta.has(e) || e === "ci" ? "defense" : "proficiency";
+	u.push(...Ma(t, e, o, s));
+	let f = !u.some((e) => !e.takenDown && !e.effect?.disabled), p = ia.has(e) || e === "ci" ? "defense" : "proficiency";
 	return {
 		key: e,
-		title: ua(e),
+		title: pa(e),
 		group: p,
 		edit: "trait",
 		values: u,
 		empty: f
 	};
 }
-function La(e, t, n, r, i, a) {
+function Ba(e, t, n, r, i, a) {
 	return [
-		ja(e, t, n, i),
-		Ma(e, t, n),
-		Na(e, t, n, i),
 		Pa(e, t, n, i),
-		Fa(e),
-		...ea.map((e) => Ia(e, t, n, r, i, a))
+		Fa(e, t, n),
+		Ia(e, t, n, i),
+		La(e, t, n, i),
+		Ra(e),
+		...ra.map((e) => za(e, t, n, r, i, a))
 	];
 }
 // src/rules/kernel/frame/sheet-traits.ts
-var Ra = (e) => typeof e == "number" && Number.isFinite(e) ? e : Number(e) || 0, za = (e) => e.constructor?.typeName ?? e.type;
-function Ba(e, t = [], n = [], r = [], i) {
-	let a = e.system, o = e._source?.system ?? {}, s = e.type === "character" && a.details?.race && typeof a.details.race == "object" ? a.details.race : null, l = s ? c(s) : null, u = s ? Object.values(s.advancement?.byId ?? {}).find((e) => za(e) === "Size") : null, d = (e, t, n, r) => Object.keys(e ?? {}).map((i) => {
-		let a = Ra(n?.[i]);
+var Va = (e) => typeof e == "number" && Number.isFinite(e) ? e : Number(e) || 0, Ha = (e) => e.constructor?.typeName ?? e.type;
+function Ua(e, t = [], n = [], r = [], i) {
+	let a = e.system, o = e._source?.system ?? {}, s = e.type === "character" && a.details?.race && typeof a.details.race == "object" ? a.details.race : null, l = s ? c(s) : null, u = s ? Object.values(s.advancement?.byId ?? {}).find((e) => Ha(e) === "Size") : null, d = (e, t, n, r) => Object.keys(e ?? {}).map((i) => {
+		let a = Va(n?.[i]);
 		return {
 			key: i,
-			value: Ra(e?.[i]),
-			own: Ra(t?.[i]),
+			value: Va(e?.[i]),
+			own: Va(t?.[i]),
 			species: a,
 			off: l && a ? {
 				ref: l,
 				part: `${r}.${i}`
 			} : null
 		};
-	}).filter((e) => e.value || e.own || e.species), f = Fr(s ? s.system?.type : a.details?.type), p = s || e.type !== "character" ? Ir(s ?? e, t, !!s) : null, m = {
+	}).filter((e) => e.value || e.own || e.species), f = Rr(s ? s.system?.type : a.details?.type), p = s || e.type !== "character" ? zr(s ?? e, t, !!s) : null, m = {
 		species: s ? {
 			id: s.id,
 			name: s.name
@@ -3678,7 +3703,7 @@ function Ba(e, t = [], n = [], r = [], i) {
 				ref: l,
 				advancement: u.id
 			} : null,
-			codes: { ...w?.VET_SIZE_TO_ABV ?? {} }
+			codes: { ...C?.VET_SIZE_TO_ABV ?? {} }
 		},
 		type: {
 			...f,
@@ -3708,35 +3733,35 @@ function Ba(e, t = [], n = [], r = [], i) {
 	};
 	return {
 		...m,
-		rows: La(m, e, t, n, r, i)
+		rows: Ba(m, e, t, n, r, i)
 	};
 }
 // src/rules/kernel/frame/sheet-levels.ts
-var Va = globalThis;
-function Ha(e) {
-	return typeof e != "string" || !e.trim() ? null : D(e) ?? N(e, null) ?? d(e, null);
+var Wa = globalThis;
+function Ga(e) {
+	return typeof e != "string" || !e.trim() ? null : E(e) ?? N(e, null) ?? d(e, null);
 }
-function Ua(e) {
-	let t = Va.dnd5e?.documents?.Trait, n = typeof t?.keyLabel == "function" ? t.keyLabel(e) : null;
-	return n && n !== e ? n : Va.CONFIG?.DND5E?.abilities?.[e]?.label ?? e;
+function Ka(e) {
+	let t = Wa.dnd5e?.documents?.Trait, n = typeof t?.keyLabel == "function" ? t.keyLabel(e) : null;
+	return n && n !== e ? n : Wa.CONFIG?.DND5E?.abilities?.[e]?.label ?? e;
 }
-var Wa = (e) => String(e ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim(), Ga = (e) => e == null ? null : typeof e == "number" ? e : String(e).replace(/&frac18;/g, "⅛").replace(/&frac14;/g, "¼").replace(/&frac12;/g, "½").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^>]*>/g, "").trim(), Ka = (e) => e === "avg" ? "average" : e === "max" ? "max" : e === "min" ? "min" : typeof e == "number" ? "roll" : e == null ? "none" : "custom";
-async function qa(e, t) {
-	let n = e.constructor?.typeName ?? e.type, r = Wa(typeof e.summaryForLevel == "function" ? await e.summaryForLevel(t) : ""), i = r ? u(r, m(r)) : null, a = typeof e.configuredForLevel == "function" ? e.configuredForLevel(t) ? "complete" : "unconfigured" : "complete", o = null;
+var qa = (e) => String(e ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim(), Ja = (e) => e == null ? null : typeof e == "number" ? e : String(e).replace(/&frac18;/g, "⅛").replace(/&frac14;/g, "¼").replace(/&frac12;/g, "½").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^>]*>/g, "").trim(), Ya = (e) => e === "avg" ? "average" : e === "max" ? "max" : e === "min" ? "min" : typeof e == "number" ? "roll" : e == null ? "none" : "custom";
+async function Xa(e, t) {
+	let n = e.constructor?.typeName ?? e.type, r = qa(typeof e.summaryForLevel == "function" ? await e.summaryForLevel(t) : ""), i = r ? u(r, m(r)) : null, a = typeof e.configuredForLevel == "function" ? e.configuredForLevel(t) ? "complete" : "unconfigured" : "complete", o = null;
 	if (n === "HitPoints" && typeof e.valueForLevel == "function") {
 		let n = e.valueForLevel(t);
 		n != null && (o = {
 			value: Number(n),
-			mode: Ka(e.value?.[t])
+			mode: Ya(e.value?.[t])
 		});
 	}
 	let s = [];
 	if (n === "ScaleValue" && typeof e.valueForLevel == "function") {
-		let n = Ga(e.valueForLevel(t)?.display);
+		let n = Ja(e.valueForLevel(t)?.display);
 		if (n != null) {
-			let r = Ga(e.valueForLevel(t - 1)?.display);
+			let r = Ja(e.valueForLevel(t - 1)?.display);
 			s = [{
-				label: Xr(e),
+				label: $r(e),
 				from: r,
 				to: n
 			}];
@@ -3749,19 +3774,19 @@ async function qa(e, t) {
 		complete: a
 	};
 }
-async function Ja(e, t) {
+async function Za(e, t) {
 	let n = Number(e.system?.details?.level ?? 1), r = s(e, !0), i = (t ? r.filter(t) : r).map((e) => ({
 		r: e,
 		parts: p(e.adv, e.level)
-	})), a = await Mn(i.flatMap((e) => e.parts.keys)), c = (e) => {
-		let t = Ua(e), n = a[e] ?? [];
+	})), a = await Nn(i.flatMap((e) => e.parts.keys)), c = (e) => {
+		let t = Ka(e), n = a[e] ?? [];
 		return n.length ? {
 			key: e,
 			label: o(t, n, !0),
 			...n.length === 1 ? { author: n[0] } : {}
 		} : {
 			key: e,
-			label: Ha(t)
+			label: Ga(t)
 		};
 	};
 	return Promise.all(i.map(async ({ r: t, parts: { items: r, keys: i, amounts: a } }) => {
@@ -3773,29 +3798,29 @@ async function Ja(e, t) {
 			level: t.level,
 			advancement: t.adv.id,
 			type: t.type,
-			title: Xr(t.adv),
+			title: $r(t.adv),
 			gained: o,
-			...await qa(t.adv, t.level),
+			...await Xa(t.adv, t.level),
 			items: r.filter((t) => e.items.has(t.id)),
 			keys: [...i.map(c), ...a.map((e) => ({
 				key: e.key,
-				label: Ha(Ua(e.key)),
+				label: Ga(Ka(e.key)),
 				value: e.value
 			}))]
 		};
 	}));
 }
 // src/rules/kernel/frame/origin-view.ts
-var Ya = (e) => String(e?.flags?.plutonium?.source ?? e?.system?.source?.book ?? ""), Xa = (e) => (e?.availableLevels ?? []).map((e) => ({
+var Qa = (e) => String(e?.flags?.plutonium?.source ?? e?.system?.source?.book ?? ""), $a = (e) => (e?.availableLevels ?? []).map((e) => ({
 	delta: Number(e.value ?? 0),
 	disabled: !!e.disabled
-})), Za = (e) => {
+})), eo = (e) => {
 	let t = e?.system?.multiclassing?.requirements;
 	return t && typeof t == "object" ? Object.entries(t).filter(([, e]) => typeof e == "number").map(([e, t]) => ({
 		key: e,
 		min: Number(t)
 	})) : null;
-}, Qa = (e) => {
+}, to = (e) => {
 	let t = e?.system?.hd;
 	if (!t) return null;
 	let n = Number(t.spent ?? 0), r = Number(t.max ?? e?.system?.levels ?? 0);
@@ -3805,14 +3830,14 @@ var Ya = (e) => String(e?.flags?.plutonium?.source ?? e?.system?.source?.book ??
 		max: r,
 		denomination: String(t.denomination ?? "")
 	};
-}, $a = (e) => {
+}, no = (e) => {
 	let t = e?.system?.spellcasting;
 	return t?.ability ? {
 		ability: String(t.ability),
 		dc: Number(t.save ?? t.dc ?? 0)
 	} : null;
 };
-function eo(e, t, n, r) {
+function ro(e, t, n, r) {
 	let i = t ?? {}, a = [...e.items].filter((e) => e.type === "class"), o = [...e.items].filter((e) => e.type === "subclass"), s = (e) => a.find((t) => t.system?.identifier === e.system?.classIdentifier) ?? null, c = (e) => [
 		...n?.classes ?? [],
 		...n?.subclasses ?? [],
@@ -3826,19 +3851,19 @@ function eo(e, t, n, r) {
 			itemId: String(t.id),
 			parentId: a ? String(a.id) : null,
 			name: u.name,
-			source: Ya(t),
+			source: Qa(t),
 			level: Number(n ? a?.system?.levels ?? 0 : t.system?.levels ?? 0),
 			...t.img ? { img: String(t.img) } : {},
 			...c(t.id) ? { ref: c(t.id) } : {},
-			...n ? { spellcasting: $a(t) } : {
+			...n ? { spellcasting: no(t) } : {
 				original: String(e.system?.details?.originalClass ?? "") === String(t.id),
-				levelsMenu: Xa(i[t.id]),
-				subclassTitle: o?.subclassTitle ? to(o.subclassTitle) : null,
+				levelsMenu: $a(i[t.id]),
+				subclassTitle: o?.subclassTitle ? io(o.subclassTitle) : null,
 				subclassLevel: o?.subclassLevel !== void 0 && o?.subclassLevel !== null ? Number(o.subclassLevel) : null,
 				needsSubclass: !!o?.needsSubclass,
-				spellcasting: $a(t),
-				hitDice: Qa(t),
-				multiclass: Za(t)
+				spellcasting: no(t),
+				hitDice: to(t),
+				multiclass: eo(t)
 			}
 		};
 		l.push(d);
@@ -3851,7 +3876,7 @@ function eo(e, t, n, r) {
 			itemId: String(t.id),
 			parentId: null,
 			name: e.name,
-			source: Ya(t),
+			source: Qa(t),
 			level: 0,
 			...t.img ? { img: String(t.img) } : {},
 			...c(t.id) ? { ref: c(t.id) } : {}
@@ -3859,10 +3884,10 @@ function eo(e, t, n, r) {
 	}
 	return l;
 }
-function to(e) {
+function io(e) {
 	return e && typeof e == "object" && "$t" in e ? e : u(String(e ?? ""));
 }
-function no(e, t, n) {
+function ao(e, t, n) {
 	let r = {};
 	for (let i of t) {
 		if (!i.gained || i.level < 0 || !i.items.length && !i.keys.length && !i.hp) continue;
@@ -3898,7 +3923,7 @@ function no(e, t, n) {
 	return r;
 }
 // src/rules/kernel/frame/origin-grants.ts
-var ro = {
+var oo = {
 	weapon: "equipment",
 	equipment: "equipment",
 	tool: "equipment",
@@ -3907,79 +3932,79 @@ var ro = {
 	loot: "equipment",
 	feat: "features",
 	spell: "spells"
-}, io = {
+}, so = {
 	skills: "proficiencies",
 	languages: "proficiencies"
-}, ao = /* @__PURE__ */ new Set(["ItemGrant", "ItemChoice"]), oo = (e) => e === "race" || e === "background", so = jt(["DND5E.ADVANCEMENT.Size.Title"], "体型"), co = jt(["DND5E.HitPoints"], "生命值"), lo = jt(["DND5E.CreatureType"], "生物类型"), uo = [{
+}, co = /* @__PURE__ */ new Set(["ItemGrant", "ItemChoice"]), lo = (e) => e === "race" || e === "background", uo = Mt(["DND5E.ADVANCEMENT.Size.Title"], "体型"), fo = Mt(["DND5E.HitPoints"], "生命值"), po = Mt(["DND5E.CreatureType"], "生物类型"), mo = [{
 	data: "movement",
 	values: "speeds",
 	names: "movementTypes",
 	units: "movementUnits",
-	title: jt(["DND5E.Speed"], "速度")
+	title: Mt(["DND5E.Speed"], "速度")
 }, {
 	data: "senses",
 	values: "ranges",
 	names: "senses",
 	units: "movementUnits",
-	title: jt(["DND5E.Senses"], "感官")
+	title: Mt(["DND5E.Senses"], "感官")
 }];
-function fo(e) {
-	let t = ro[e.type] ?? "other";
+function ho(e) {
+	let t = oo[e.type] ?? "other";
 	if (t === "features" && e.system?.type?.value === "race" && e.flags?.plutonium?.page === "raceFeature") {
 		let t = e.system.activities;
 		if (!(t?.size ?? Object.keys(t ?? {}).length) && !e.effects?.size && !Object.keys(e.advancement?.byId ?? {}).length) return null;
 	}
 	return t;
 }
-function po(e, t, n) {
-	typeof e == "string" ? n(e, t) : Array.isArray(e) ? e.forEach((e, r) => po(e, {
+function go(e, t, n) {
+	typeof e == "string" ? n(e, t) : Array.isArray(e) ? e.forEach((e, r) => go(e, {
 		...t,
 		path: [...t.path, r]
-	}, n)) : e && typeof e == "object" && "entries" in e && po(e.entries, {
+	}, n)) : e && typeof e == "object" && "entries" in e && go(e.entries, {
 		...t,
 		path: [...t.path, "entries"]
 	}, n);
 }
-var mo = globalThis;
-function ho(e, t, n) {
+var _o = globalThis;
+function vo(e, t, n) {
 	let r = e.system?.description?.value;
 	if (typeof r != "string" || !r.trim()) return;
 	let i = document.createElement("template");
 	i.innerHTML = r;
 	let a = i.content;
 	a.querySelectorAll("script, style, .ve-rd__h").forEach((e) => e.remove());
-	let o = (e) => String(mo.Renderer?.stripTags(e) ?? e).replace(/\s+/g, " ").trim(), s = a.querySelectorAll(".ve-rd__b p, .ve-rd__b li"), c = (s.length ? [...s] : [...a.querySelectorAll("p, li")]).map((e) => o(e.textContent ?? "")).filter(Boolean), l = c.filter((e) => e.length >= 44), d = l.length ? l : c, f = d[0] ?? o(a.textContent ?? "");
+	let o = (e) => String(_o.Renderer?.stripTags(e) ?? e).replace(/\s+/g, " ").trim(), s = a.querySelectorAll(".ve-rd__b p, .ve-rd__b li"), c = (s.length ? [...s] : [...a.querySelectorAll("p, li")]).map((e) => o(e.textContent ?? "")).filter(Boolean), l = c.filter((e) => e.length >= 44), d = l.length ? l : c, f = d[0] ?? o(a.textContent ?? "");
 	if (!f) return;
-	let p = e.flags?.plutonium, h = mo.UrlUtil?.URL_TO_HASH_BUILDER?.[p?.propDroppable], g = t.$t === "entry" && t.at ? [{
+	let p = e.flags?.plutonium, h = _o.UrlUtil?.URL_TO_HASH_BUILDER?.[p?.propDroppable], g = t.$t === "entry" && t.at ? [{
 		entry: t.at.entry,
 		path: t.at.path.slice(0, -1)
 	}] : n.flatMap((e, t) => h && e?.name && (!e.__prop || e.__prop === p.propDroppable) && h(e) === p.hash ? [{
 		entry: t,
 		path: []
 	}] : []), _ = new Map(d.map((e) => [e, []]));
-	for (let e of g) po(e.path.reduce((e, t) => e && typeof e == "object" ? e[t] : void 0, n[e.entry]), e, (e, t) => {
+	for (let e of g) go(e.path.reduce((e, t) => e && typeof e == "object" ? e[t] : void 0, n[e.entry]), e, (e, t) => {
 		_.get(o(e))?.push(t);
 	});
 	for (let [e, t] of _) if (t.length === 1) return u(e, m(e), t[0]);
 	return u(f, m(f));
 }
-function go(e, t, n) {
+function yo(e, t, n) {
 	let i = {}, a = (e, t) => {
 		let n = i[e] ??= [];
 		n.some((e) => e.id === t.id) || (t.group === "other" && (t.title ??= r("成长项目")), n.push(t));
 	};
 	for (let i of t) {
-		if (!i.gained || !oo(i.itemType)) continue;
+		if (!i.gained || !lo(i.itemType)) continue;
 		let { ref: t, advancement: o, level: s, type: c, itemId: l } = i, u = `${o}:${s}`, d = (e) => ({
 			ref: t,
 			advancement: o,
 			level: s,
 			...e ? { part: e } : {}
 		});
-		if (ao.has(c)) for (let { id: t, part: o } of i.items) {
+		if (co.has(c)) for (let { id: t, part: o } of i.items) {
 			let u = e.items.get(t);
 			if (!u) continue;
-			let f = fo(u);
+			let f = ho(u);
 			if (!f) continue;
 			let p = F(u, n);
 			a(l, {
@@ -3990,14 +4015,14 @@ function go(e, t, n) {
 				label: p.name,
 				...f === "other" ? { title: i.title ?? r("授予条目") } : {},
 				...p.author ? { author: p.author } : {},
-				...f === "features" ? { summary: ho(u, p.name, n) } : {},
+				...f === "features" ? { summary: vo(u, p.name, n) } : {},
 				...f === "features" && !p.author && p.name.$t === "entry" && p.name.at ? { linkToOrigin: !0 } : {},
 				...o ? { target: d(o) } : {}
 			});
 		}
 		else {
 			for (let e of i.keys) {
-				let t = c === "AbilityScoreImprovement" ? "abilities" : c === "Trait" ? io[e.key.split(":", 1)[0]] ?? "other" : "other", n = e.label ?? m(e.key);
+				let t = c === "AbilityScoreImprovement" ? "abilities" : c === "Trait" ? so[e.key.split(":", 1)[0]] ?? "other" : "other", n = e.label ?? m(e.key);
 				a(l, {
 					id: `${u}:${e.key}`,
 					group: t,
@@ -4014,7 +4039,7 @@ function go(e, t, n) {
 				group: "other",
 				type: c,
 				level: s,
-				title: i.title ?? co,
+				title: i.title ?? fo,
 				label: m(`${i.hp.value > 0 ? "+" : ""}${i.hp.value}`)
 			});
 			else if (i.scale.length) for (let [e, t] of i.scale.entries()) a(l, {
@@ -4031,28 +4056,28 @@ function go(e, t, n) {
 				type: c,
 				level: s,
 				label: i.summary,
-				title: c === "Size" ? so : i.title ?? void 0,
+				title: c === "Size" ? uo : i.title ?? void 0,
 				...c === "Size" ? { target: d() } : {}
 			});
 		}
 	}
 	for (let t of e.items) {
 		if (t.type !== "race") continue;
-		let n = c(t), i = mo.CONFIG.DND5E, o = t.system?.type?.value;
+		let n = c(t), i = _o.CONFIG.DND5E, o = t.system?.type?.value;
 		o && a(t.id, {
 			id: "creatureType",
 			group: "other",
 			type: "CreatureType",
 			level: 0,
-			title: lo,
+			title: po,
 			label: P("creatureTypes", i.creatureTypes)[o] ?? m(o)
 		});
-		for (let o of uo) {
+		for (let o of mo) {
 			let s = t.system?.[o.data], c = P(o.names, i[o.names]), l = s?.units || e.system.attributes?.[o.data]?.units || "", u = P(o.units, i[o.units])[l] ?? m(l);
 			for (let e of Object.keys(i[o.names])) {
 				let i = s?.[o.values]?.[e];
 				if (typeof i != "number" && typeof i != "string" || !String(i).trim() || Number(i) <= 0) continue;
-				let l = `system.${o.data}.${o.values}.${e}`, d = o.data === "movement" && e === "walk" ? jt(["DND5E.MOVEMENT.Type.Walk"], "步行") : c[e] ?? m(e);
+				let l = `system.${o.data}.${o.values}.${e}`, d = o.data === "movement" && e === "walk" ? Mt(["DND5E.MOVEMENT.Type.Walk"], "步行") : c[e] ?? m(e);
 				a(t.id, {
 					id: l,
 					group: "other",
@@ -4070,11 +4095,11 @@ function go(e, t, n) {
 	}
 	return i;
 }
-async function _o(e, t, n, r = [], i) {
-	let a = go(e, t, n), o = new Set([...e.items].filter((e) => oo(e.type)).map(c)), s = r.filter((e) => o.has(e.ref) && (e.advancement || e.part));
+async function bo(e, t, n, r = [], i) {
+	let a = yo(e, t, n), o = new Set([...e.items].filter((e) => lo(e.type)).map(c)), s = r.filter((e) => o.has(e.ref) && (e.advancement || e.part));
 	if (i && s.length) {
-		let t = new e.constructor(structuredClone(i)), r = await Ja(t, (e) => oo(e.item.type));
-		for (let [e, i] of Object.entries(go(t, r, n))) {
+		let t = new e.constructor(structuredClone(i)), r = await Za(t, (e) => lo(e.item.type));
+		for (let [e, i] of Object.entries(yo(t, r, n))) {
 			let t = new Map((a[e] ?? []).map((e) => [e.id, e]));
 			a[e] = [...i.flatMap((e) => {
 				let n = t.get(e.id);
@@ -4093,9 +4118,9 @@ async function _o(e, t, n, r = [], i) {
 // src/rules/kernel/frame/commands-fields.ts
 var z = globalThis;
 function B(e) {
-	return typeof e != "string" || !e.trim() ? null : D(e) || (N(e, null) ?? d(e, null));
+	return typeof e != "string" || !e.trim() ? null : E(e) || (N(e, null) ?? d(e, null));
 }
-var vo = [
+var xo = [
 	{
 		path: /\.roll\.mode$/,
 		options: () => [
@@ -4128,29 +4153,29 @@ var vo = [
 		path: /^system\.attributes\.(movement|senses)\.units$/,
 		options: () => Object.entries(z.CONFIG.DND5E.movementUnits).map(([e, t]) => [e, t.label])
 	}
-], yo = (e) => vo.find((t) => t.path.test(e))?.options().map(([e, t]) => ({
+], So = (e) => xo.find((t) => t.path.test(e))?.options().map(([e, t]) => ({
 	value: String(e),
 	label: (typeof t == "string" ? B(t) : null) ?? m(String(e))
 }));
-function bo(e) {
+function Co(e) {
 	let t = e?.choices;
 	if (typeof t == "function" && (t = t()), t) return (Array.isArray(t) ? t.map((e) => [String(e), e]) : Object.entries(t)).map(([e, t]) => ({
 		value: e,
 		label: B(typeof t == "string" ? t : t?.label ?? t?.name ?? e) ?? m(e)
 	}));
 }
-function xo(e) {
+function wo(e) {
 	let t = z.foundry.data.fields, n = z.dnd5e?.dataModels?.fields ?? {};
 	if (e instanceof t.BooleanField) return "boolean";
 	if (e instanceof t.NumberField) return "number";
 	if (e instanceof t.HTMLField) return "html";
 	if (e instanceof t.SetField || e instanceof t.ArrayField) {
 		let n = e.element;
-		return n instanceof t.StringField ? bo(n) ? "multi" : "tags" : null;
+		return n instanceof t.StringField ? Co(n) ? "multi" : "tags" : null;
 	}
-	return n.FormulaField && e instanceof n.FormulaField ? "formula" : e instanceof t.StringField ? bo(e) ? "select" : "text" : null;
+	return n.FormulaField && e instanceof n.FormulaField ? "formula" : e instanceof t.StringField ? Co(e) ? "select" : "text" : null;
 }
-function So(e, t, n, r, i) {
+function To(e, t, n, r, i) {
 	let a = z.foundry.data.fields, o = {
 		path: t,
 		label: B(e.label),
@@ -4158,7 +4183,7 @@ function So(e, t, n, r, i) {
 	};
 	if (e instanceof a.SchemaField && !(e instanceof a.EmbeddedDataField && !e.fields)) {
 		if (r > 4) return null;
-		let a = Object.entries(e.fields ?? {}).map(([e, a]) => So(a, `${t}.${e}`, n?.[e], r + 1, i)).filter((e) => !!e);
+		let a = Object.entries(e.fields ?? {}).map(([e, a]) => To(a, `${t}.${e}`, n?.[e], r + 1, i)).filter((e) => !!e);
 		return a.length ? {
 			...o,
 			children: a
@@ -4166,21 +4191,21 @@ function So(e, t, n, r, i) {
 	}
 	if (e.model instanceof a.DataField && e instanceof a.ObjectField && n && typeof n == "object") {
 		if (r > 4) return null;
-		let a = Object.keys(n).map((a) => So(e.model, `${t}.${a}`, n[a], r + 1, i)).filter((e) => !!e);
+		let a = Object.keys(n).map((a) => To(e.model, `${t}.${a}`, n[a], r + 1, i)).filter((e) => !!e);
 		return a.length ? {
 			...o,
 			children: a
 		} : null;
 	}
-	let s = yo(t), c = s && e instanceof a.SetField ? "multi" : s && (e instanceof a.StringField || e instanceof a.NumberField) ? "select" : xo(e);
+	let s = So(t), c = s && e instanceof a.SetField ? "multi" : s && (e instanceof a.StringField || e instanceof a.NumberField) ? "select" : wo(e);
 	if (!c) return null;
-	let l = e.options?.persisted === !1, u = l ? Co(i, t) : n, d = {
+	let l = e.options?.persisted === !1, u = l ? Eo(i, t) : n, d = {
 		...o,
 		kind: c,
 		value: u instanceof Set ? [...u] : u ?? null,
 		...l ? { derived: !0 } : {}
 	};
-	return s ? (d.choices = s, e instanceof a.NumberField && (d.numeric = !0)) : c === "select" && (d.choices = bo(e)), c === "multi" && (d.choices = bo(e.element)), c === "number" && Object.assign(d, {
+	return s ? (d.choices = s, e instanceof a.NumberField && (d.numeric = !0)) : c === "select" && (d.choices = Co(e)), c === "multi" && (d.choices = Co(e.element)), c === "number" && Object.assign(d, {
 		min: e.min,
 		max: e.max,
 		step: e.step,
@@ -4188,8 +4213,8 @@ function So(e, t, n, r, i) {
 		nullable: !!e.nullable
 	}), d;
 }
-var Co = (e, t) => t.split(".").reduce((e, t) => e?.[t], e);
-function wo(e, t) {
+var Eo = (e, t) => t.split(".").reduce((e, t) => e?.[t], e);
+function Do(e, t) {
 	let n = t.split(".");
 	for (let t = n.length; t > 0; t--) {
 		let r = n.slice(0, t).join("."), i = (r.startsWith("system.") ? e.system?.schema?.getField(r.slice(7)) : e.schema?.getField(r))?.label;
@@ -4197,7 +4222,7 @@ function wo(e, t) {
 	}
 	return null;
 }
-function To(e, t) {
+function Oo(e, t) {
 	let n = z.CONFIG.ActiveEffect.documentClass.CHANGE_TYPES ?? {}, r = (e) => typeof e.type == "string" ? e.type : (Object.entries(z.CONST.ACTIVE_EFFECT_MODES ?? {}).find(([, t]) => t === e.mode)?.[0] ?? "").toLowerCase(), i = (e) => B(String(n[e]?.label ?? e));
 	return [...e.allApplicableEffects?.() ?? []].flatMap((n) => [...n.system?.changes ?? n.changes ?? []].map((e, t) => ({
 		c: e,
@@ -4213,7 +4238,7 @@ function To(e, t) {
 			disabled: !!n.disabled,
 			manual: !!n.flags?.["tavern-trpg"]?.manual,
 			key: t.key,
-			keyLabel: B(wo(e, t.key)),
+			keyLabel: B(Do(e, t.key)),
 			mode: s ? i(s) : null,
 			modeCode: s,
 			value: t.value,
@@ -4221,14 +4246,14 @@ function To(e, t) {
 		};
 	}));
 }
-function Eo(e, t) {
+function ko(e, t) {
 	return {
 		fieldInfo: (n, r) => e([], async () => {
 			let e = t(n), i = r.itemId ? e.items.get(r.itemId) : e;
 			if (!i) throw Error(`没有这件物品：${r.itemId}`);
 			let { path: a } = r, o = a === "system" ? i.system?.schema : a.startsWith("system.") ? i.system?.schema?.getField(a.slice(7)) : i.schema?.getField(a);
 			if (!o) throw Error(`官方没有这个字段：${a}`);
-			let s = So(o, a, Co(i._source, a), 0, i), c = r.itemId ? [] : To(e, a), l = z.CONFIG.ActiveEffect.documentClass.CHANGE_TYPES ?? {};
+			let s = To(o, a, Eo(i._source, a), 0, i), c = r.itemId ? [] : Oo(e, a), l = z.CONFIG.ActiveEffect.documentClass.CHANGE_TYPES ?? {};
 			return {
 				tree: s,
 				effects: c,
@@ -4271,7 +4296,7 @@ function Eo(e, t) {
 	};
 }
 // src/rules/kernel/frame/hp-breakdown.ts
-var Do = (e, t, n) => (t ?? []).map((t) => {
+var Ao = (e, t, n) => (t ?? []).map((t) => {
 	let r = t.document?.parent;
 	return {
 		name: B(String(t.document?.name ?? t.label ?? "")) ?? m(String(t.label ?? "")),
@@ -4279,7 +4304,7 @@ var Do = (e, t, n) => (t ?? []).map((t) => {
 		origin: r && r !== e && r.documentName === "Item" ? F(r, n).name : null
 	};
 });
-function Oo(e, t, n) {
+function jo(e, t, n) {
 	if (!t) return null;
 	let r = e.system?._source?.attributes?.hp ?? {}, i = t.data ?? {}, a = globalThis, o = Number(e.system?.abilities?.[a.CONFIG?.DND5E?.defaultAbilities?.hitPoints ?? "con"]?.mod ?? 0);
 	return {
@@ -4304,9 +4329,9 @@ function Oo(e, t, n) {
 			overall: String(r.bonuses?.overall ?? "")
 		},
 		effects: {
-			max: Do(e, t.effects?.max, n),
-			level: Do(e, t.effects?.bonuses, n),
-			overall: Do(e, t.effects?.overall, n)
+			max: Ao(e, t.effects?.max, n),
+			level: Ao(e, t.effects?.bonuses, n),
+			overall: Ao(e, t.effects?.overall, n)
 		},
 		base: r.max ?? null,
 		tempmax: Number(r.tempmax ?? 0),
@@ -4319,11 +4344,11 @@ function Oo(e, t, n) {
 	};
 }
 // src/rules/kernel/frame/commands-sheet.ts
-var V = globalThis, ko = { configure: !1 }, Ao = { create: !1 }, jo = () => [
+var V = globalThis, Mo = { configure: !1 }, No = { create: !1 }, Po = () => [
 	0,
 	...Array.from({ length: 7 }, (e, t) => (t + 1) / 8).filter((e) => V.dnd5e.utils.formatCR(e, { narrow: !1 }).includes("/")),
 	...Object.keys(V.CONFIG.DND5E.CR_EXP_LEVELS).map(Number).filter((e) => e > 0)
-], Mo = [
+], Fo = [
 	/^_id$/,
 	/^_stats(\.|$)/,
 	/^type$/,
@@ -4332,35 +4357,35 @@ var V = globalThis, ko = { configure: !1 }, Ao = { create: !1 }, jo = () => [
 	/^flags\.plutonium(\.|$)/,
 	/^system\.advancement(\.|$)/
 ];
-function No(e, t) {
-	return !t || Mo.some((e) => e.test(t)) ? !1 : t.startsWith("flags.") ? t.split(".").length >= 3 : t.startsWith("system.") ? !!e.system?.schema?.getField?.(t.slice(7)) : !!e.schema?.getField?.(t);
+function Io(e, t) {
+	return !t || Fo.some((e) => e.test(t)) ? !1 : t.startsWith("flags.") ? t.split(".").length >= 3 : t.startsWith("system.") ? !!e.system?.schema?.getField?.(t.slice(7)) : !!e.schema?.getField?.(t);
 }
-function Po(e, t, n, r) {
-	if (!No(e, t)) throw Error(`不能改这个字段：${t}`);
+function Lo(e, t, n, r) {
+	if (!Io(e, t)) throw Error(`不能改这个字段：${t}`);
 	if (!r) return { [t]: n };
 	let i = t.lastIndexOf(".");
 	return { [`${t.slice(0, i)}.-=${t.slice(i + 1)}`]: null };
 }
-var Fo = (e, t) => t ? e.items.get(t, { strict: !0 }) : e, Io = (e) => JSON.parse(JSON.stringify(e ?? null, (e, t) => e === "document" || e === "anchor" || e === "fields" || e === "field" || e === "parent" ? void 0 : t));
-function Lo(e) {
+var Ro = (e, t) => t ? e.items.get(t, { strict: !0 }) : e, zo = (e) => JSON.parse(JSON.stringify(e ?? null, (e, t) => e === "document" || e === "anchor" || e === "fields" || e === "field" || e === "parent" ? void 0 : t));
+function Bo(e) {
 	let t = /* @__PURE__ */ new Set([Object.prototype, V.foundry.abstract.DataModel.prototype]), n = [];
 	for (let r = Object.getPrototypeOf(e); r && !t.has(r); r = Object.getPrototypeOf(r)) for (let [e, t] of Object.entries(Object.getOwnPropertyDescriptors(r))) t.get && !n.some(([t]) => t === e) && n.push([e, t.get]);
 	return n;
 }
-function Ro(e, t = 0, n = /* @__PURE__ */ new WeakSet()) {
+function Vo(e, t = 0, n = /* @__PURE__ */ new WeakSet()) {
 	if (typeof e == "function") return;
 	if (typeof e != "object" || !e) return e;
 	if (t > 12 || n.has(e) || e instanceof V.foundry.abstract.Document) return;
-	if (n.add(e), e instanceof Set) return [...e].map((e) => Ro(e, t + 1, n));
-	if (e instanceof Map) return Object.fromEntries([...Map.prototype.entries.call(e)].map(([e, r]) => [e, Ro(r, t + 1, n)]));
-	if (Array.isArray(e)) return e.map((e) => Ro(e, t + 1, n));
+	if (n.add(e), e instanceof Set) return [...e].map((e) => Vo(e, t + 1, n));
+	if (e instanceof Map) return Object.fromEntries([...Map.prototype.entries.call(e)].map(([e, r]) => [e, Vo(r, t + 1, n)]));
+	if (Array.isArray(e)) return e.map((e) => Vo(e, t + 1, n));
 	let r = {};
 	for (let i of Object.keys(e)) {
 		if (i === "parent" || i.startsWith("_")) continue;
-		let a = Ro(e[i], t + 1, n);
+		let a = Vo(e[i], t + 1, n);
 		a !== void 0 && (r[i] = a);
 	}
-	for (let [i, a] of Lo(e)) {
+	for (let [i, a] of Bo(e)) {
 		if (i in r || i === "parent" || i.startsWith("_")) continue;
 		let o;
 		try {
@@ -4368,60 +4393,60 @@ function Ro(e, t = 0, n = /* @__PURE__ */ new WeakSet()) {
 		} catch {
 			o = void 0;
 		}
-		let s = Ro(o, t + 1, n);
+		let s = Vo(o, t + 1, n);
 		s !== void 0 && (r[i] = s);
 	}
 	return r;
 }
-async function zo(e, t) {
+async function Ho(e, t) {
 	if (!e) return null;
 	let n = new e({ document: t }), r = await n._prepareContext({ parts: [] });
 	return n._preparePartContext(Object.keys(e.PARTS ?? {})[0] ?? "config", r, {});
 }
-async function Bo(e, t, n) {
-	let r = await zo(e, t);
-	return r ? Object.fromEntries(n.filter((e) => e in r).map((e) => [e, Io(r[e])])) : null;
+async function Uo(e, t, n) {
+	let r = await Ho(e, t);
+	return r ? Object.fromEntries(n.filter((e) => e in r).map((e) => [e, zo(r[e])])) : null;
 }
-var Vo = {
-	ability: (e, t) => e.rollAbilityCheck({ ability: t }, ko, Ao),
-	tool: (e, t) => e.rollToolCheck({ tool: t }, ko, Ao),
-	death: (e) => e.rollDeathSave({}, ko, Ao),
-	hitDie: (e, t) => e.rollHitDie(t ? { denomination: t } : {}, ko, Ao),
+var Wo = {
+	ability: (e, t) => e.rollAbilityCheck({ ability: t }, Mo, No),
+	tool: (e, t) => e.rollToolCheck({ tool: t }, Mo, No),
+	death: (e) => e.rollDeathSave({}, Mo, No),
+	hitDie: (e, t) => e.rollHitDie(t ? { denomination: t } : {}, Mo, No),
 	initiative: async (e) => {
 		let t = e.getInitiativeRoll();
 		return t ? (await t.evaluate({ allowInteractive: !1 }), [t]) : null;
 	}
 };
-function Ho(e, t, n) {
+function Go(e, t, n) {
 	return {
 		sheet: (n, r = [], i, a) => e([], async () => {
 			let e = t(n);
 			if (i?.kind === "levels") {
-				let t = await Ja(e);
+				let t = await Za(e);
 				return {
 					levels: t,
-					originGrowth: no(e, t, r),
-					originGrants: await _o(e, t, r, a?.off, a?.base)
+					originGrowth: ao(e, t, r),
+					originGrants: await bo(e, t, r, a?.off, a?.base)
 				};
 			}
-			if (i?.kind === "parts") return { parts: (await Hi(e, r, i.parts, !1)).parts };
+			if (i?.kind === "parts") return { parts: (await Gi(e, r, i.parts, !1)).parts };
 			let o = V.dnd5e?.applications?.actor ?? {}, s = g(), c = {
 				id: e.id,
 				name: e.name,
 				img: e.img,
 				type: e.type,
 				maxLevel: V.CONFIG.DND5E.maxLevel,
-				...e.system.isNPC ? { challengeRatings: jo() } : {},
-				flags: Io(e.flags ?? {}),
-				system: Ro(e.system),
+				...e.system.isNPC ? { challengeRatings: Po() } : {},
+				flags: zo(e.flags ?? {}),
+				system: Vo(e.system),
 				statuses: [...e.statuses ?? []],
 				items: [...e.items].map((e) => ({
-					...Pe(e),
+					...Fe(e),
 					img: e.img,
 					sort: e.sort,
-					flags: Io(e.flags ?? {}),
-					system: Ro(e.system),
-					labels: Io(e.labels ?? {})
+					flags: zo(e.flags ?? {}),
+					system: Vo(e.system),
+					labels: zo(e.labels ?? {})
 				})),
 				effects: [...e.allApplicableEffects()].map((e) => ({
 					id: e.id,
@@ -4435,9 +4460,9 @@ function Ho(e, t, n) {
 						name: e.parent.name
 					} : null,
 					statuses: [...e.statuses ?? []],
-					duration: Io(e.duration),
-					durationSource: Io(e._source?.duration ?? null),
-					changes: Io(e.system?.changes ?? e.changes ?? [])
+					duration: zo(e.duration),
+					durationSource: zo(e._source?.duration ?? null),
+					changes: zo(e.system?.changes ?? e.changes ?? [])
 				}))
 			};
 			s.lap("data");
@@ -4452,17 +4477,17 @@ function Ho(e, t, n) {
 				}))
 			};
 			s.lap("names");
-			let d = await Hi(e, r, i?.parts);
+			let d = await Gi(e, r, i?.parts);
 			s.lap("view");
-			let f = await Ja(e);
+			let f = await Za(e);
 			s.lap("levels");
-			let p = await Ue().catch((e) => (console.warn("[trpg-assistant] 基础物品编号没读出来，特质名先按官方原文显示", e), /* @__PURE__ */ new Map())), m = Ba(e, r, f, a?.off ?? [], p);
+			let p = await We().catch((e) => (console.warn("[trpg-assistant] 基础物品编号没读出来，特质名先按官方原文显示", e), /* @__PURE__ */ new Map())), m = Ua(e, r, f, a?.off ?? [], p);
 			s.lap("traits");
-			let h = d.base, _ = i?.kind === "page" ? eo(e, h?.itemContext, h?.itemCategories, r) : void 0;
+			let h = d.base, _ = i?.kind === "page" ? ro(e, h?.itemContext, h?.itemCategories, r) : void 0;
 			s.lap("origins");
 			let v = {
-				hp: Oo(e, await zo(o.HitPointsConfig, e), r),
-				ac: await Bo(o.ArmorClassConfig, e, ["calculations", "formulaLabel"])
+				hp: jo(e, await Ho(o.HitPointsConfig, e), r),
+				ac: await Uo(o.ArmorClassConfig, e, ["calculations", "formulaLabel"])
 			};
 			return s.lap("breakdown"), {
 				...c,
@@ -4484,7 +4509,7 @@ function Ho(e, t, n) {
 					name: t.name,
 					img: t.img,
 					type: t.type,
-					system: Ro(t.system),
+					system: Vo(t.system),
 					items: [...t.items].filter((e) => [
 						"class",
 						"subclass",
@@ -4522,7 +4547,7 @@ function Ho(e, t, n) {
 			}), o = i.system.level, s = i.system.creatures.length, [c, l, u] = (V.CONFIG.DND5E.ENCOUNTER_DIFFICULTY[o] ?? []).map((e) => e * s), d = await a.system.getDifficulty(i);
 			return {
 				rating: d,
-				label: d ? D(`DND5E.ENCOUNTER.Difficulty.${d}`) : null,
+				label: d ? E(`DND5E.ENCOUNTER.Difficulty.${d}`) : null,
 				xp: await a.system.getXPValue(),
 				partyLevel: o,
 				partySize: s,
@@ -4535,23 +4560,23 @@ function Ho(e, t, n) {
 		}),
 		edit: (n, r) => e([], async () => {
 			let e = t(n);
-			for (let t of r) if (t.kind === "set") await e.update(Po(e, t.path, t.value, t.remove));
+			for (let t of r) if (t.kind === "set") await e.update(Lo(e, t.path, t.value, t.remove));
 			else if (t.kind === "item") {
 				let n = e.items.get(t.itemId, { strict: !0 });
-				await n.update(Po(n, t.path, t.value, t.remove));
+				await n.update(Lo(n, t.path, t.value, t.remove));
 			} else if (t.kind === "itemDelete") await e.deleteEmbeddedDocuments("Item", [t.itemId]);
 			else if (t.kind === "effect") {
-				let n = Fo(e, t.itemId).effects.get(t.effectId, { strict: !0 });
-				await n.update(Po(n, t.path, t.value, t.remove));
-			} else if (t.kind === "effectCreate") await Fo(e, t.itemId).createEmbeddedDocuments("ActiveEffect", [t.data]);
-			else if (t.kind === "effectDelete") await Fo(e, t.itemId).deleteEmbeddedDocuments("ActiveEffect", [t.effectId]);
+				let n = Ro(e, t.itemId).effects.get(t.effectId, { strict: !0 });
+				await n.update(Lo(n, t.path, t.value, t.remove));
+			} else if (t.kind === "effectCreate") await Ro(e, t.itemId).createEmbeddedDocuments("ActiveEffect", [t.data]);
+			else if (t.kind === "effectDelete") await Ro(e, t.itemId).deleteEmbeddedDocuments("ActiveEffect", [t.effectId]);
 			else if (t.kind === "status") await e.toggleStatusEffect(t.statusId, t.levels === void 0 ? { active: t.active ?? !0 } : { levels: t.levels });
 			else throw Error(`不认识的改动：${t.kind}`);
 			return { edits: r.length };
 		}, [n]),
 		previewChallenge: (n, r) => e([], async () => {
 			let e = t(n);
-			if (!e.system.isNPC || r !== null && !jo().includes(r)) throw Error("挑战等级不在可选范围内");
+			if (!e.system.isNPC || r !== null && !Po().includes(r)) throw Error("挑战等级不在可选范围内");
 			let i = e.toObject();
 			i.system.details.cr = r;
 			let a = new e.constructor(i);
@@ -4566,17 +4591,17 @@ function Ho(e, t, n) {
 			return await V.dnd5e.applications.Award.awardXP(r, [e]), { value: e.system.details.xp.value };
 		}, [n]),
 		check: (r, i, a, o = []) => e(o, async () => {
-			let e = Vo[i];
+			let e = Wo[i];
 			if (!e) throw Error(`没有这种检定：${i}`);
 			return (await e(t(r), a))?.map(n) ?? null;
 		}, [r]),
 		glossary: () => e([], async () => {
-			if (!si()) throw Error("开机时没有记下登记表原值（registry-keys.ts）");
+			if (!ui()) throw Error("开机时没有记下登记表原值（registry-keys.ts）");
 			return {
 				tables: Object.fromEntries(Object.entries(V.CONFIG.DND5E ?? {}).map(([e, t]) => [e, P(e, t)]).filter(([, e]) => Object.keys(e).length)),
 				statuses: (V.CONFIG.statusEffects ?? []).flatMap((e) => typeof e?.name == "string" ? [{
 					id: e.id,
-					name: N(e.name, di(e.id)) ?? d(e.name, null),
+					name: N(e.name, mi(e.id)) ?? d(e.name, null),
 					img: e.img ?? null
 				}] : [])
 			};
@@ -4590,7 +4615,7 @@ function Ho(e, t, n) {
 			for (let e = a.length; e > 0; e--) {
 				let t = a.slice(0, e).join("."), n = (t.startsWith("system.") ? i.system?.schema?.getField(t.slice(7)) : i.schema?.getField(t))?.label;
 				if (typeof n == "string" && n) return {
-					field: D(n) ?? N(n, null) ?? d(n, null),
+					field: E(n) ?? N(n, null) ?? d(n, null),
 					...r[1] ? { item: F(i, []).name } : {}
 				};
 			}
@@ -4603,34 +4628,34 @@ function Ho(e, t, n) {
 	};
 }
 // src/rules/kernel/frame/damage-rows.ts
-var Uo = globalThis, Wo = {
+var Ko = globalThis, qo = {
 	immunity: "Immunity",
 	resistance: "Resistance",
 	vulnerability: "Vulnerability",
 	modification: "Modification"
-}, Go = (e, t) => String(Uo.game.i18n.localize(String(e ?? t)));
-function Ko(e) {
+}, Jo = (e, t) => String(Ko.game.i18n.localize(String(e ?? t)));
+function Yo(e) {
 	let t = [], n = (e, n) => {
-		let r = Wo[e];
-		r && t.push(String(Uo.game.i18n.format(`DND5E.DamageApplication.Change.${r}`, { type: n })));
-	}, r = Go(Uo.CONFIG.DND5E.damageTypes?.[e.type]?.label, String(e.type ?? ""));
+		let r = qo[e];
+		r && t.push(String(Ko.game.i18n.format(`DND5E.DamageApplication.Change.${r}`, { type: n })));
+	}, r = Jo(Ko.CONFIG.DND5E.damageTypes?.[e.type]?.label, String(e.type ?? ""));
 	for (let t of Object.values(e.active ?? {})) if (t && typeof t == "object") {
 		for (let [e, i] of Object.entries(t)) if (i === !0) n(e, r);
-		else if (i && typeof i == "object") for (let [t, r] of Object.entries(i)) r === !0 && n(t, Go(Uo.CONFIG.DND5E.damageResistanceTypes?.[e]?.label, e));
+		else if (i && typeof i == "object") for (let [t, r] of Object.entries(i)) r === !0 && n(t, Jo(Ko.CONFIG.DND5E.damageResistanceTypes?.[e]?.label, e));
 	}
-	return e.active?.threshold && t.push(String(Uo.game.i18n.localize("DND5E.DamageApplication.Change.Threshold"))), t;
+	return e.active?.threshold && t.push(String(Ko.game.i18n.localize("DND5E.DamageApplication.Change.Threshold"))), t;
 }
-function qo(e, t, n) {
-	let r = e.calculateDamage(Uo.foundry.utils.deepClone(t), { ...n });
+function Xo(e, t, n) {
+	let r = e.calculateDamage(Ko.foundry.utils.deepClone(t), { ...n });
 	return r ? [...r].map((e, n) => ({
 		type: String(e.type ?? ""),
 		from: Number(t[n]?.value ?? 0),
 		to: Number(e.value ?? 0),
-		notes: Ko(e)
+		notes: Yo(e)
 	})) : null;
 }
 // src/rules/kernel/frame/commands-preview.ts
-function Jo(e, t) {
+function Zo(e, t) {
 	return {
 		levelPreview: (n, r, i, a = []) => e([], async () => {
 			let e = t(n), o = [...e.items].map((e) => ({
@@ -4642,7 +4667,7 @@ function Jo(e, t) {
 				kernelStatus: "pending",
 				reason: "advancement-manager-not-complete"
 			};
-			i < 0 && u && await A(e, u, d);
+			i < 0 && u && await k(e, u, d);
 			let f = new Set([...e.items].map((e) => e.id));
 			return {
 				removed: o.filter((e) => !f.has(e.id)),
@@ -4664,7 +4689,7 @@ function Jo(e, t) {
 				type: e.type,
 				name: F(e, i).name,
 				system: e.system
-			})), l = Number(e.system.attributes?.hp?.max ?? 0), u = Number(e.system.details?.level ?? 0), d = String(a.system?.identifier ?? ""), f = String(a.system?.classIdentifier ?? ""), p = s === "class" && d ? await A(e, d, 0, !0) : s === "subclass" && f ? await A(e, f, 0, !0, Infinity, String(a.system?.identifier ?? "")) : [], m = await jr(e, r);
+			})), l = Number(e.system.attributes?.hp?.max ?? 0), u = Number(e.system.details?.level ?? 0), d = String(a.system?.identifier ?? ""), f = String(a.system?.classIdentifier ?? ""), p = s === "class" && d ? await k(e, d, 0, !0) : s === "subclass" && f ? await k(e, f, 0, !0, Infinity, String(a.system?.identifier ?? "")) : [], m = await Pr(e, r);
 			if (m) return {
 				kernelStatus: "pending",
 				reason: "remove-step-not-complete",
@@ -4704,22 +4729,22 @@ function Jo(e, t) {
 	};
 }
 // src/rules/kernel/frame/commands-traits.ts
-var H = globalThis, U = () => H.dnd5e?.documents?.Trait, W = () => H.CONFIG?.DND5E ?? {}, Yo = /* @__PURE__ */ new Set([
+var H = globalThis, U = () => H.dnd5e?.documents?.Trait, W = () => H.CONFIG?.DND5E ?? {}, Qo = /* @__PURE__ */ new Set([
 	"dr",
 	"di",
 	"dv",
 	"dm"
 ]), G = (e) => {
 	let t = typeof e == "string" ? e : String(e ?? "");
-	return D(t) ?? N(t, null) ?? d(t, null);
-}, Xo = (e) => typeof e == "object" && e && "$t" in e ? e : G(e), Zo = (e) => Array.isArray(e) ? e.map(String) : e instanceof Set ? [...e].map(String) : e == null || e === "" ? [] : [String(e)], Qo = (e, t) => t.includes(":") ? t : `${e}:${t}`, K = (e) => e.includes(":") ? e.split(":").at(-1) : e, $o = (e) => P("traits", W().traits ?? {})[e] ?? G(U()?.traitLabel?.(e) ?? e), es = (e, t) => G(String(U()?.keyLabel?.(Qo(e, t), { trait: e }) ?? t));
-function ts(e, t) {
+	return E(t) ?? N(t, null) ?? d(t, null);
+}, $o = (e) => typeof e == "object" && e && "$t" in e ? e : G(e), es = (e) => Array.isArray(e) ? e.map(String) : e instanceof Set ? [...e].map(String) : e == null || e === "" ? [] : [String(e)], ts = (e, t) => t.includes(":") ? t : `${e}:${t}`, K = (e) => e.includes(":") ? e.split(":").at(-1) : e, ns = (e) => P("traits", W().traits ?? {})[e] ?? G(U()?.traitLabel?.(e) ?? e), rs = (e, t) => G(String(U()?.keyLabel?.(ts(e, t), { trait: e }) ?? t));
+function is(e, t) {
 	return {
 		raw: H.foundry.utils.getProperty(e._source, t) ?? {},
 		now: H.foundry.utils.getProperty(e.system, t.replace(/^system\./, "")) ?? {}
 	};
 }
-async function ns(e) {
+async function as(e) {
 	let t = await U().choices(e, { prefixed: !0 }), n = [], r = /* @__PURE__ */ new Map(), i = (e, t) => {
 		for (let [a, o] of Object.entries(e ?? {})) n.push(a), t && r.set(a, [...r.get(a) ?? [], t]), o?.children && i(o.children, a);
 	};
@@ -4729,10 +4754,10 @@ async function ns(e) {
 		parents: r
 	};
 }
-function rs(e, t, n) {
-	let { raw: r } = ts(e, String(U().actorKeyPath(t))), i = t === "tool" ? Object.keys(r ?? {}) : t === "dm" ? Object.keys(r?.amount ?? {}) : Zo(r?.value), a = /* @__PURE__ */ new Set();
+function os(e, t, n) {
+	let { raw: r } = is(e, String(U().actorKeyPath(t))), i = t === "tool" ? Object.keys(r ?? {}) : t === "dm" ? Object.keys(r?.amount ?? {}) : es(r?.value), a = /* @__PURE__ */ new Set();
 	for (let e of i) {
-		let r = Qo(t, e);
+		let r = ts(t, e);
 		if (n.includes(r)) a.add(r);
 		else {
 			let t = n.find((t) => t.split(":").at(-1) === e);
@@ -4741,35 +4766,35 @@ function rs(e, t, n) {
 	}
 	return a;
 }
-function is(e, t) {
+function ss(e, t) {
 	let n = [], r = (t) => {
 		for (let i of e.get(t) ?? []) n.push(i), r(i);
 	};
 	return r(t), n;
 }
-function as(e, t, n) {
-	let r = Qo(t, n), i = [];
+function cs(e, t, n) {
+	let r = ts(t, n), i = [];
 	for (let a of e) if (a.gained) for (let e of a.keys) (e.key === r || e.key === n || e.key.startsWith(`${t}:`) && e.key.split(":").at(-1) === n) && i.push({
 		level: a,
 		key: e
 	});
 	return i;
 }
-var os = (e, t) => ({
+var ls = (e, t) => ({
 	ref: e.ref,
 	advancement: e.advancement,
 	level: e.level,
 	part: t
-}), ss = (e, t) => !!t && e.some((e) => l(e, t));
-function cs(e, t) {
+}), us = (e, t) => !!t && e.some((e) => l(e, t));
+function ds(e, t) {
 	let n = e.items?.get?.(t.itemId);
-	return n ? r("{0}-{1}", D(`TYPES.Item.${n.type}`) ?? G(String(n.type ?? "")), F(n, []).name) : r("成长");
+	return n ? r("{0}-{1}", E(`TYPES.Item.${n.type}`) ?? G(String(n.type ?? "")), F(n, []).name) : r("成长");
 }
-function ls(e, t, n, i, a, s, c, l, u, d) {
-	let f = as(l, t, K(n)), p = f.find((e) => !ss(u, os(e.level, e.key))) ?? f[0], m = p ? os(p.level, n) : void 0, h = u.find((e) => !e.effect && !!e.part && (e.part === n || e.part.startsWith(`${t}:`) && e.part.split(":").at(-1) === K(n))), g = s.has(Qo(t, "ALL")) || is(c, n).some((e) => s.has(e)), _ = !g && !s.has(n) && (ss(u, m) || !!h), v = !!p || !!h, y = d.get(K(n));
+function fs(e, t, n, i, a, s, c, l, u, d) {
+	let f = cs(l, t, K(n)), p = f.find((e) => !us(u, ls(e.level, e.key))) ?? f[0], m = p ? ls(p.level, n) : void 0, h = u.find((e) => !e.effect && !!e.part && (e.part === n || e.part.startsWith(`${t}:`) && e.part.split(":").at(-1) === K(n))), g = s.has(ts(t, "ALL")) || ss(c, n).some((e) => s.has(e)), _ = !g && !s.has(n) && (us(u, m) || !!h), v = !!p || !!h, y = d.get(K(n));
 	return {
 		key: n,
-		label: y ? o(String(i?.label ?? n), y, !0) : Xo(i?.label ?? n),
+		label: y ? o(String(i?.label ?? n), y, !0) : $o(i?.label ?? n),
 		depth: a,
 		...c.get(n)?.[0] ? { parent: c.get(n)[0] } : {},
 		selectable: i?.selectable !== !1,
@@ -4779,7 +4804,7 @@ function ls(e, t, n, i, a, s, c, l, u, d) {
 		automatic: v,
 		...W().damageTypes?.[K(n)]?.isPhysical ? { physical: !0 } : {},
 		...p ? {
-			source: cs(e, p.level),
+			source: ds(e, p.level),
 			...p.key.author ? { author: p.key.author } : y ? { author: y } : {},
 			...m ? { off: m } : {}
 		} : h ? {
@@ -4788,8 +4813,8 @@ function ls(e, t, n, i, a, s, c, l, u, d) {
 		} : y ? { author: y } : {}
 	};
 }
-function us(e, t, n) {
-	let { raw: r } = ts(e, String(U().actorKeyPath(t))), i = {};
+function ps(e, t, n) {
+	let { raw: r } = is(e, String(U().actorKeyPath(t))), i = {};
 	for (let [e, t] of Object.entries(r?.communication ?? {})) {
 		let n = Number(t?.value ?? 0);
 		n > 0 && (i[e] = {
@@ -4806,7 +4831,7 @@ function us(e, t, n) {
 		}
 		return {
 			key: e,
-			label: es(t, e),
+			label: rs(t, e),
 			formula: n,
 			total: r
 		};
@@ -4816,17 +4841,17 @@ function us(e, t, n) {
 		state: {
 			chosen: [...n],
 			custom: String(r?.custom ?? ""),
-			bypasses: Zo(r?.bypasses),
+			bypasses: es(r?.bypasses),
 			communication: i,
 			amounts: a
 		},
 		amountsView: s
 	};
 }
-function ds(e, t, n, r) {
+function ms(e, t, n, r) {
 	let i = /* @__PURE__ */ new Set();
 	for (let r of t.chosen ?? []) {
-		let t = Qo(e, String(r));
+		let t = ts(e, String(r));
 		if (n.includes(t)) i.add(t);
 		else {
 			let e = n.find((e) => e.split(":").at(-1) === K(String(r)));
@@ -4834,14 +4859,14 @@ function ds(e, t, n, r) {
 			i.add(e);
 		}
 	}
-	for (let e of [...i]) is(r, e).some((e) => i.has(e)) && i.delete(e);
+	for (let e of [...i]) ss(r, e).some((e) => i.has(e)) && i.delete(e);
 	return {
 		chosen: [...i],
 		leaves: [...new Set([...i].map(K))]
 	};
 }
-var fs = (e, t, n) => Object.fromEntries(Object.keys(t ?? {}).filter((e) => !n(e)).map((t) => [`${e}.-=${t}`, null]));
-function ps(e) {
+var hs = (e, t, n) => Object.fromEntries(Object.keys(t ?? {}).filter((e) => !n(e)).map((t) => [`${e}.-=${t}`, null]));
+function gs(e) {
 	if (e.trim()) {
 		if (typeof H.Roll?.validate == "function" && !H.Roll.validate(e)) throw Error(`伤害修正公式不正确：${e}`);
 		try {
@@ -4851,17 +4876,17 @@ function ps(e) {
 		}
 	}
 }
-function ms(e, t) {
+function _s(e, t) {
 	return {
 		traitChoices: (n, r, i = []) => e([], async () => {
 			let e = t(n);
 			if (!W().traits?.[r]) throw Error(`官方没有这种特质：${r}`);
-			let a = await Ja(e), o = await Ue().catch((e) => (console.warn("[trpg-assistant] 基础物品编号没读出来，特质名先按官方原文显示", e), /* @__PURE__ */ new Map())), { tree: s, all: c, parents: l } = await ns(r), u = rs(e, r, c), d = [], f = (t, n, s) => {
-				let c = ls(e, r, t, n, s, u, l, a, i, o);
+			let a = await Za(e), o = await We().catch((e) => (console.warn("[trpg-assistant] 基础物品编号没读出来，特质名先按官方原文显示", e), /* @__PURE__ */ new Map())), { tree: s, all: c, parents: l } = await as(r), u = os(e, r, c), d = [], f = (t, n, s) => {
+				let c = fs(e, r, t, n, s, u, l, a, i, o);
 				return d.push(c), c;
 			}, p = [], m = [], h = () => {
 				if (!m.length) return;
-				let e = Yo.has(r) ? G("DND5E.DamageTypes") : r === "ci" ? G("DND5E.Conditions") : $o(r);
+				let e = Qo.has(r) ? G("DND5E.DamageTypes") : r === "ci" ? G("DND5E.Conditions") : ns(r);
 				p.push({
 					key: "__flat__",
 					label: e,
@@ -4872,7 +4897,7 @@ function ms(e, t) {
 					rows: m
 				}), m = [];
 			};
-			for (let [e, t] of Object.entries(s)) if (e === Qo(r, "ALL")) {
+			for (let [e, t] of Object.entries(s)) if (e === ts(r, "ALL")) {
 				let n = f(e, t, 0);
 				p.push({
 					key: e,
@@ -4901,7 +4926,7 @@ function ms(e, t) {
 				});
 			} else m.push(f(e, t, 0));
 			h();
-			let { raw: g, state: _, amountsView: v } = us(e, r, u), y = Yo.has(r) ? Object.entries(W().itemProperties ?? {}).filter(([, e]) => e?.isPhysical).map(([e, t]) => ({
+			let { raw: g, state: _, amountsView: v } = ps(e, r, u), y = Qo.has(r) ? Object.entries(W().itemProperties ?? {}).filter(([, e]) => e?.isPhysical).map(([e, t]) => ({
 				key: e,
 				label: G(t.label ?? e)
 			})) : [], ee = Object.entries(W().communicationTypes ?? {}).map(([e, t]) => {
@@ -4916,11 +4941,11 @@ function ms(e, t) {
 						label: G(t?.label ?? e)
 					}))
 				};
-			}), b = r === "dm" ? B("DND5E.DamageModification.Hint") ?? void 0 : void 0, te = Yo.has(r) ? B(r === "dm" ? "DND5E.DamageModification.BypassHint" : "DND5E.DAMAGE.PhysicalBypass.Hint") ?? void 0 : void 0;
+			}), b = r === "dm" ? B("DND5E.DamageModification.Hint") ?? void 0 : void 0, te = Qo.has(r) ? B(r === "dm" ? "DND5E.DamageModification.BypassHint" : "DND5E.DAMAGE.PhysicalBypass.Hint") ?? void 0 : void 0;
 			return {
 				trait: r,
 				path: String(U().actorKeyPath(r)),
-				label: $o(r),
+				label: ns(r),
 				groups: p,
 				rows: d,
 				bypasses: y,
@@ -4937,7 +4962,7 @@ function ms(e, t) {
 		traitRemove: (n, r, i) => e([], async () => {
 			let e = t(n);
 			if (!W().traits?.[r]) throw Error(`官方没有这种特质：${r}`);
-			let a = String(U().actorKeyPath(r)), { raw: o } = ts(e, a), s = JSON.parse(JSON.stringify(o ?? {})), c = i.startsWith(`${r}:`) ? i.slice(r.length + 1) : i;
+			let a = String(U().actorKeyPath(r)), { raw: o } = is(e, a), s = JSON.parse(JSON.stringify(o ?? {})), c = i.startsWith(`${r}:`) ? i.slice(r.length + 1) : i;
 			if (c.startsWith("custom:")) {
 				let e = c.slice(7);
 				s.custom = String(o?.custom ?? "").split(/[;；]/).map((e) => e.trim()).filter((t) => t && t !== e).join(";");
@@ -4946,7 +4971,7 @@ function ms(e, t) {
 				s.communication && delete s.communication[e];
 			} else {
 				let e = K(c);
-				r === "tool" ? delete s[e] : r === "dm" ? delete s.amount?.[e] : s.value = Zo(o?.value).filter((t) => t !== e);
+				r === "tool" ? delete s[e] : r === "dm" ? delete s.amount?.[e] : s.value = es(o?.value).filter((t) => t !== e);
 			}
 			await e.update({ [a]: s });
 			let l = c.startsWith("communication:") ? { [`${a}.communication.-=${c.slice(14)}`]: null } : c.startsWith("custom:") ? {} : r === "tool" ? { [`${a}.-=${K(c)}`]: null } : r === "dm" ? { [`${a}.amount.-=${K(c)}`]: null } : {};
@@ -4958,12 +4983,12 @@ function ms(e, t) {
 		traitApply: (n, r, i) => e([], async () => {
 			let e = t(n);
 			if (!W().traits?.[r]) throw Error(`官方没有这种特质：${r}`);
-			let { all: a, parents: o } = await ns(r), { chosen: s, leaves: c } = ds(r, i, a, o), { raw: l } = ts(e, String(U().actorKeyPath(r))), u = JSON.parse(JSON.stringify(l ?? {}));
+			let { all: a, parents: o } = await as(r), { chosen: s, leaves: c } = ms(r, i, a, o), { raw: l } = is(e, String(U().actorKeyPath(r))), u = JSON.parse(JSON.stringify(l ?? {}));
 			if (r === "tool") {
 				let t = (e) => a.some((t) => (o.get(t) ?? []).includes(e)), n = [...new Set(s.flatMap((e) => {
-					let n = a.filter((n) => !t(n) && is(o, n).includes(e));
+					let n = a.filter((n) => !t(n) && ss(o, n).includes(e));
 					return n.length ? n.map(K) : [K(e)];
-				}))], i = JSON.parse(JSON.stringify(H.foundry.utils.getProperty(e._source, "system.tools") ?? {})), c = fs("system.tools", i, (e) => n.includes(e));
+				}))], i = JSON.parse(JSON.stringify(H.foundry.utils.getProperty(e._source, "system.tools") ?? {})), c = hs("system.tools", i, (e) => n.includes(e));
 				for (let e of n) c[`system.tools.${e}`] = {
 					...i[e] ?? {},
 					value: Number(i[e]?.value) || 1
@@ -4977,9 +5002,9 @@ function ms(e, t) {
 				let t = {};
 				for (let [e, n] of Object.entries(i.amounts ?? {})) {
 					if (!String(n).trim()) continue;
-					let i = Qo(r, e);
+					let i = ts(r, e);
 					if (!a.includes(i) && !a.some((t) => t.split(":").at(-1) === K(e))) throw Error(`没有这种伤害类型：${e}`);
-					ps(String(n)), t[K(e)] = String(n).trim();
+					gs(String(n)), t[K(e)] = String(n).trim();
 				}
 				let n = (i.bypasses ?? []).filter((e) => {
 					if (!W().itemProperties?.[e]?.isPhysical) throw Error(`没有这种武器属性：${e}`);
@@ -4989,13 +5014,13 @@ function ms(e, t) {
 				let o = String(U().actorKeyPath(r));
 				return await e.update({
 					[o]: u,
-					...fs(`${o}.amount`, l?.amount, (e) => e in t)
+					...hs(`${o}.amount`, l?.amount, (e) => e in t)
 				}), {
 					trait: r,
 					count: Object.keys(t).length
 				};
 			}
-			if (u.value = c, ("custom" in (l ?? {}) || r !== "languages") && (u.custom = String(i.custom ?? "")), Yo.has(r) && (u.bypasses = (i.bypasses ?? []).filter((e) => {
+			if (u.value = c, ("custom" in (l ?? {}) || r !== "languages") && (u.custom = String(i.custom ?? "")), Qo.has(r) && (u.bypasses = (i.bypasses ?? []).filter((e) => {
 				if (!W().itemProperties?.[e]?.isPhysical) throw Error(`没有这种武器属性：${e}`);
 				return !0;
 			})), r === "languages") {
@@ -5016,7 +5041,7 @@ function ms(e, t) {
 			let d = String(U().actorKeyPath(r));
 			return await e.update({
 				[d]: u,
-				...r === "languages" ? fs(`${d}.communication`, l?.communication, (e) => e in (u.communication ?? {})) : {}
+				...r === "languages" ? hs(`${d}.communication`, l?.communication, (e) => e in (u.communication ?? {})) : {}
 			}), {
 				trait: r,
 				count: c.length
@@ -5025,7 +5050,7 @@ function ms(e, t) {
 	};
 }
 // src/rules/kernel/frame/attribute-panel.ts
-var hs = globalThis, gs = [
+var vs = globalThis, ys = [
 	"race",
 	"background",
 	"class",
@@ -5035,31 +5060,31 @@ var hs = globalThis, gs = [
 	"other",
 	"manual",
 	"override"
-], _s = /* @__PURE__ */ new Set([
+], bs = /* @__PURE__ */ new Set([
 	"equipment",
 	"weapon",
 	"loot",
 	"consumable",
 	"container",
 	"tool"
-]), vs = (e) => Object.keys(e.system?.abilities ?? {}), ys = (e) => {
-	let t = hs.CONFIG?.DND5E?.abilities?.[e]?.label;
+]), xs = (e) => Object.keys(e.system?.abilities ?? {}), Ss = (e) => {
+	let t = vs.CONFIG?.DND5E?.abilities?.[e]?.label;
 	return m(t ? String(t) : e);
-}, bs = (e) => e ? e.type === "race" ? "race" : e.type === "background" ? "background" : e.type === "class" || e.type === "subclass" ? "class" : e.type === "feat" ? "feat" : _s.has(e.type) ? "item" : "other" : "other", xs = (e, t) => t === "AbilityScoreImprovement" && (e?.type === "class" || e?.type === "subclass") ? "growth" : bs(e), Ss = (e) => {
+}, Cs = (e) => e ? e.type === "race" ? "race" : e.type === "background" ? "background" : e.type === "class" || e.type === "subclass" ? "class" : e.type === "feat" ? "feat" : bs.has(e.type) ? "item" : "other" : "other", ws = (e, t) => t === "AbilityScoreImprovement" && (e?.type === "class" || e?.type === "subclass") ? "growth" : Cs(e), Ts = (e) => {
 	let t = e?.flags?.plutonium?.prop;
-	return t === "classFeature" || t === "subclassFeature" ? "class" : bs(e);
-}, Cs = (e, t) => !!e && !!t && e.ref === t.ref && (e.advancement ?? "") === (t.advancement ?? "") && (e.level ?? -1) === (t.level ?? -1) && (e.part ?? "") === (t.part ?? "") && (e.effect ?? "") === (t.effect ?? "") && (e.change ?? -1) === (t.change ?? -1), ws = (e, t) => !!t && e.some((e) => Cs(e, t)), Ts = () => gs.reduce((e, t) => (e[t] = [], e), {}), q = (e) => Number.isFinite(Number(e)) ? Number(e) : 0, Es = (e, t) => s(e).filter((e) => e.type === "AbilityScoreImprovement").flatMap((e) => p(e.adv, e.level).amounts).filter((e) => e.key === t).reduce((e, t) => e + q(t.value), 0);
-function Ds(e, t, n = []) {
-	let r = vs(e), i = Object.fromEntries(r.map((e) => [e, Ts()])), a = [], o = (e) => e ? F(e, t).name : null, l = (e, t) => {
+	return t === "classFeature" || t === "subclassFeature" ? "class" : Cs(e);
+}, Es = (e, t) => !!e && !!t && e.ref === t.ref && (e.advancement ?? "") === (t.advancement ?? "") && (e.level ?? -1) === (t.level ?? -1) && (e.part ?? "") === (t.part ?? "") && (e.effect ?? "") === (t.effect ?? "") && (e.change ?? -1) === (t.change ?? -1), Ds = (e, t) => !!t && e.some((e) => Es(e, t)), Os = () => ys.reduce((e, t) => (e[t] = [], e), {}), q = (e) => Number.isFinite(Number(e)) ? Number(e) : 0, ks = (e, t) => s(e).filter((e) => e.type === "AbilityScoreImprovement").flatMap((e) => p(e.adv, e.level).amounts).filter((e) => e.key === t).reduce((e, t) => e + q(t.value), 0);
+function As(e, t, n = []) {
+	let r = xs(e), i = Object.fromEntries(r.map((e) => [e, Os()])), a = [], o = (e) => e ? F(e, t).name : null, l = (e, t) => {
 		let n = i[e];
 		n?.[t.column] && n[t.column].push(t);
 	};
 	for (let t of s(e)) {
 		if (t.type !== "AbilityScoreImprovement") continue;
-		let r = t.item, i = xs(r, t.type);
+		let r = t.item, i = ws(r, t.type);
 		for (let a of p(t.adv, t.level).amounts) {
 			let s = String(a.key);
-			if (!vs(e).includes(s)) continue;
+			if (!xs(e).includes(s)) continue;
 			let u = c(r) ? {
 				ref: c(r),
 				advancement: t.adv.id,
@@ -5081,7 +5106,7 @@ function Ds(e, t, n = []) {
 				modeLabel: null,
 				label: null,
 				off: u,
-				takenDown: ws(n, u),
+				takenDown: Ds(n, u),
 				manual: !1
 			});
 		}
@@ -5092,8 +5117,8 @@ function Ds(e, t, n = []) {
 		if (!n) continue;
 		let r = n.advancement?.byId?.[t.advancement];
 		if (!r) continue;
-		let a = xs(n, String(r.constructor?.typeName ?? r.type));
-		i[t.part] && (i[t.part][a].some((e) => Cs(e.off, t)) || l(t.part, {
+		let a = ws(n, String(r.constructor?.typeName ?? r.type));
+		i[t.part] && (i[t.part][a].some((e) => Es(e.off, t)) || l(t.part, {
 			id: `off-adv:${t.ref}:${t.advancement}:${t.level ?? 0}:${t.part}`,
 			key: t.part,
 			column: a,
@@ -5112,8 +5137,8 @@ function Ds(e, t, n = []) {
 			manual: !1
 		}));
 	}
-	for (let t of vs(e)) for (let r of To(e, `system.abilities.${t}.value`)) {
-		let i = r.itemId ? e.items.get(r.itemId) : null, a = !!r.manual, s = a ? r.modeCode === "override" ? "override" : "manual" : Ss(i), u = [...i?.effects?.get(r.effect)?.system?.changes ?? i?.effects?.get(r.effect)?.changes ?? []], d = i && c(i) ? {
+	for (let t of xs(e)) for (let r of Oo(e, `system.abilities.${t}.value`)) {
+		let i = r.itemId ? e.items.get(r.itemId) : null, a = !!r.manual, s = a ? r.modeCode === "override" ? "override" : "manual" : Ts(i), u = [...i?.effects?.get(r.effect)?.system?.changes ?? i?.effects?.get(r.effect)?.changes ?? []], d = i && c(i) ? {
 			ref: c(i),
 			effect: r.effect,
 			...u.length > 1 ? {
@@ -5136,17 +5161,17 @@ function Ds(e, t, n = []) {
 			modeLabel: r.mode,
 			label: null,
 			off: d,
-			takenDown: !!r.disabled || ws(n, d),
+			takenDown: !!r.disabled || Ds(n, d),
 			manual: a
 		});
 	}
 	for (let t of n) {
 		if (!t.effect || t.change === void 0) continue;
 		let n = [...e.items].find((e) => c(e) === t.ref);
-		n && !Object.values(i).some((e) => e[Ss(n)].some((e) => e.effectId === t.effect && e.changeIndex === t.change)) && t.part && l(t.part, {
+		n && !Object.values(i).some((e) => e[Ts(n)].some((e) => e.effectId === t.effect && e.changeIndex === t.change)) && t.part && l(t.part, {
 			id: `off-fx:${t.ref}:${t.effect}:${t.change}`,
 			key: t.part,
-			column: Ss(n),
+			column: Ts(n),
 			sourceName: o(n),
 			effectName: null,
 			sourceItemId: n.id,
@@ -5163,11 +5188,11 @@ function Ds(e, t, n = []) {
 		});
 	}
 	return {
-		abilities: vs(e).map((t) => {
-			let n = q(e._source?.system?.abilities?.[t]?.value), r = Es(e, t), a = e.system.abilities[t];
+		abilities: xs(e).map((t) => {
+			let n = q(e._source?.system?.abilities?.[t]?.value), r = ks(e, t), a = e.system.abilities[t];
 			return {
 				key: t,
-				label: ys(t),
+				label: Ss(t),
 				original: n - r,
 				storedBase: n,
 				advancementTotal: r,
@@ -5175,22 +5200,22 @@ function Ds(e, t, n = []) {
 				mod: q(a?.mod),
 				save: q(a?.save?.value ?? a?.save),
 				saveProf: q(a?.proficient),
-				cap: q(hs.CONFIG?.DND5E?.maxAbilityScore ?? a?.max ?? 20),
+				cap: q(vs.CONFIG?.DND5E?.maxAbilityScore ?? a?.max ?? 20),
 				columns: i[t]
 			};
 		}),
-		columns: gs,
+		columns: ys,
 		warnings: a
 	};
 }
-function Os(e, t) {
+function js(e, t) {
 	return {
-		attributePanel: (n, r = [], i = []) => e([], async () => Ds(t(n), r, i)),
+		attributePanel: (n, r = [], i = []) => e([], async () => As(t(n), r, i)),
 		setAbilityOriginal: (n, r, i) => e([], async () => {
 			let e = t(n);
 			if (!e.system?.abilities?.[r]) throw Error(`没有这个属性：${r}`);
 			if (!Number.isInteger(i) || i < 0) throw Error("原始值要是 0 以上的整数");
-			let a = Es(e, r), o = q(hs.CONFIG?.DND5E?.maxAbilityScore ?? e.system.abilities[r].max ?? 20), s = i + a;
+			let a = ks(e, r), o = q(vs.CONFIG?.DND5E?.maxAbilityScore ?? e.system.abilities[r].max ?? 20), s = i + a;
 			if (s > o) throw Error(`原始值 ${i} + 固定进阶 ${a} 超过上限 ${o}`);
 			return await e.update({ [`system.abilities.${r}.value`]: s }), {
 				key: r,
@@ -5204,7 +5229,7 @@ function Os(e, t) {
 			for (let [t, n] of Object.entries(r ?? {})) {
 				if (!e.system?.abilities?.[t]) throw Error(`没有这个属性：${t}`);
 				if (!Number.isInteger(n) || n < 0) throw Error(`${t} 的原始值要是 0 以上的整数`);
-				let r = Es(e, t), o = q(hs.CONFIG?.DND5E?.maxAbilityScore ?? e.system.abilities[t].max ?? 20), s = n + r;
+				let r = ks(e, t), o = q(vs.CONFIG?.DND5E?.maxAbilityScore ?? e.system.abilities[t].max ?? 20), s = n + r;
 				if (s > o) throw Error(`${t} 的原始值 ${n} + 固定进阶 ${r} 超过上限 ${o}`);
 				i[`system.abilities.${t}.value`] = s, a.push({
 					key: t,
@@ -5218,35 +5243,35 @@ function Os(e, t) {
 	};
 }
 // src/rules/kernel/frame/author-ask-forms.ts
-var ks = globalThis;
-async function As(e, t) {
-	let n = w, r = [];
+var Ms = globalThis;
+async function Ns(e, t) {
+	let n = C, r = [];
 	if (e instanceof n.Charactermancer_ImmResVulnSelect) return {
-		slots: Vn(n, e) ?? [],
+		slots: Hn(n, e) ?? [],
 		cleanup: r
 	};
 	let i = (e._available ?? [])[t];
 	return e._state.ixSet = t, e instanceof n.Charactermancer_ExpertiseSelect ? {
-		slots: Bn(n, e, i, r),
+		slots: Vn(n, e, i, r),
 		cleanup: r
 	} : ((i?.all?.length || i?.choose?.some((e) => e.fromFilter)) && await e.pNotRender(), {
-		slots: zn(n, e, i ?? {}, r),
+		slots: Bn(n, e, i ?? {}, r),
 		cleanup: r
 	});
 }
-var js = (e) => ({
-	title: e.hints?.length ? O(e.hints.join(" ")) : null,
+var Ps = (e) => ({
+	title: e.hints?.length ? D(e.hints.join(" ")) : null,
 	count: e.count,
-	options: e.options.map((t) => ({ label: t.text ?? i(t.label, e.options.map((e) => e.label), E(t.label)) }))
-}), Ms = {
+	options: e.options.map((t) => ({ label: t.text ?? i(t.label, e.options.map((e) => e.label), T(t.label)) }))
+}), Fs = {
 	async read({ comp: e, opts: t }, n) {
-		let i = w.Charactermancer_ImmResVulnSelect && e instanceof w.Charactermancer_ImmResVulnSelect ? 1 : Math.max(1, (e._available ?? []).length), a = [];
+		let i = C.Charactermancer_ImmResVulnSelect && e instanceof C.Charactermancer_ImmResVulnSelect ? 1 : Math.max(1, (e._available ?? []).length), a = [];
 		for (let t = 0; t < i; t++) {
-			let { slots: n, cleanup: o } = await As(e, t);
+			let { slots: n, cleanup: o } = await Ns(e, t);
 			try {
 				a.push({
 					label: i > 1 ? r("方案 {0}", m(String(t + 1))) : null,
-					groups: n.map(js)
+					groups: n.map(Ps)
 				});
 			} finally {
 				for (let e of o) e();
@@ -5254,7 +5279,7 @@ var js = (e) => ({
 		}
 		return {
 			kind: n,
-			title: O(e.modalTitle),
+			title: D(e.modalTitle),
 			note: null,
 			form: {
 				type: "choose",
@@ -5266,7 +5291,7 @@ var js = (e) => ({
 	},
 	async write({ comp: e }, t) {
 		if (t.default) return e.pGetFormData();
-		let { slots: n, cleanup: r } = await As(e, t.set ?? 0);
+		let { slots: n, cleanup: r } = await Ns(e, t.set ?? 0);
 		try {
 			for (let [e, r] of (t.picks ?? []).entries()) {
 				let t = n[e];
@@ -5283,20 +5308,20 @@ var js = (e) => ({
 			for (let e of r) e();
 		}
 	}
-}, Ns = {
+}, Is = {
 	read({ comp: e, opts: t }, n) {
 		let r = e.constructor, i = r._PROP_METAS.map((t) => {
 			let n = e._tables[t.prop];
 			return {
-				title: O(r._PROP_TO_FULL?.[t.prop]),
+				title: D(r._PROP_TO_FULL?.[t.prop]),
 				count: t.count || 1,
 				custom: !0,
-				options: (n?.rows ?? []).map((e) => ({ label: u(ks.Renderer.stripTags(String(e?.[1] ?? ""))) }))
+				options: (n?.rows ?? []).map((e) => ({ label: u(Ms.Renderer.stripTags(String(e?.[1] ?? ""))) }))
 			};
 		});
 		return {
 			kind: n,
-			title: O(e.modalTitle),
+			title: D(e.modalTitle),
 			note: null,
 			form: {
 				type: "texts",
@@ -5315,8 +5340,8 @@ var js = (e) => ({
 		}), e.pGetFormData();
 	}
 };
-function Ps(e) {
-	let t = String(e?.entity?.name ?? e?.name ?? ""), n = ks.UrlUtil?.PAGE_TO_PROPS?.[e?.page]?.[0];
+function Ls(e) {
+	let t = String(e?.entity?.name ?? e?.name ?? ""), n = Ms.UrlUtil?.PAGE_TO_PROPS?.[e?.page]?.[0];
 	return n && e?.hash && e?.source ? o(t, {
 		propDroppable: n,
 		source: e.source,
@@ -5324,10 +5349,10 @@ function Ps(e) {
 		page: e.page
 	}) : u(t);
 }
-var Fs = (e) => E(Bt("abilities")[e] ?? e), Is = {
+var Rs = (e) => T(Vt("abilities")[e] ?? e), zs = {
 	read({ comp: e, opts: t }, n) {
 		let { count: i, required: a } = e._getOptionsNameAndCount(), o = e._optionsSet.map((e, t) => ({
-			label: Ps(e),
+			label: Ls(e),
 			disabled: a.includes(t)
 		})), s = e._optionsSet[0]?.optionsMeta?.name;
 		return {
@@ -5350,10 +5375,10 @@ var Fs = (e) => E(Bt("abilities")[e] ?? e), Is = {
 		};
 	},
 	async write({ comp: e }, t) {
-		return t.default || await Is.select(e, t), e.pGetFormData();
+		return t.default || await zs.select(e, t), e.pGetFormData();
 	},
 	async select(e, t) {
-		let { count: n, required: r } = e._getOptionsNameAndCount(), i = w.ComponentUiUtil.getMetaWrpMultipleChoice(e, "ixsChosen", {
+		let { count: n, required: r } = e._getOptionsNameAndCount(), i = C.ComponentUiUtil.getMetaWrpMultipleChoice(e, "ixsChosen", {
 			values: e._optionsSet,
 			ixsRequired: r,
 			count: n,
@@ -5371,21 +5396,21 @@ var Fs = (e) => E(Bt("abilities")[e] ?? e), Is = {
 			i.cleanup?.();
 		}
 	}
-}, Ls = {
+}, Bs = {
 	read({ comp: e, opts: t }, n) {
 		let i = e.constructor, a = e._ability.map((t, n) => {
-			let a = Object.keys(Bt("abilities")).filter((e) => t[e]).map((e) => r("{0} {1}", Fs(e), m(`${t[e] > 0 ? "+" : ""}${t[e]}`))), o = [];
+			let a = Object.keys(Vt("abilities")).filter((e) => t[e]).map((e) => r("{0} {1}", Rs(e), m(`${t[e] > 0 ? "+" : ""}${t[e]}`))), o = [];
 			if (t.choose?.from) o.push({
 				title: r("选 {0} 项，各 +{1}", m(String(t.choose.count || 1)), m(String(t.choose.amount || 1))),
 				count: t.choose.count || 1,
-				options: t.choose.from.map((e) => ({ label: Fs(e) }))
+				options: t.choose.from.map((e) => ({ label: Rs(e) }))
 			});
 			else if (t.choose?.weighted) {
 				let e = i._getSortedWeightedFrom(t);
 				for (let n of i._getSortedWeights(t)) o.push({
 					title: r("+{0}", m(String(n))),
 					count: 1,
-					options: e.map((e) => ({ label: Fs(e) }))
+					options: e.map((e) => ({ label: Rs(e) }))
 				});
 			}
 			return {
@@ -5395,7 +5420,7 @@ var Fs = (e) => E(Bt("abilities")[e] ?? e), Is = {
 		});
 		return {
 			kind: n,
-			title: O(e.modalTitle),
+			title: D(e.modalTitle),
 			note: null,
 			form: {
 				type: "choose",
@@ -5409,7 +5434,7 @@ var Fs = (e) => E(Bt("abilities")[e] ?? e), Is = {
 		if (t.default) return e.pGetFormData();
 		let n = t.set ?? 0, r = e._ability[n];
 		if (!r) throw Error("方案不在作者给的范围里");
-		if (e._state.ixSet = n, e.render(w.veE(document.createElement("div"))), r.choose?.from) {
+		if (e._state.ixSet = n, e.render(C.veE(document.createElement("div"))), r.choose?.from) {
 			let n = e._lastMeta?.rowMetas ?? [];
 			for (let r of t.picks?.[0] ?? []) {
 				if (!n[r]) throw Error("选项不在作者给的范围里");
@@ -5418,7 +5443,7 @@ var Fs = (e) => E(Bt("abilities")[e] ?? e), Is = {
 		} else if (r.choose?.weighted) for (let [n, r] of (t.picks ?? []).entries()) for (let t of r) e._state[e._getWeightedProps(t, n).propWeightAbility] = !0;
 		return e.pGetFormData();
 	}
-}, Rs = {
+}, Vs = {
 	read({ comp: e }, t) {
 		let n = e._comp, r = [
 			"str",
@@ -5429,12 +5454,12 @@ var Fs = (e) => E(Bt("abilities")[e] ?? e), Is = {
 			"cha"
 		].map((e) => ({
 			key: e,
-			label: Fs(e),
+			label: Rs(e),
 			value: Number(n._state[e] ?? 0)
 		}));
 		return {
 			kind: t,
-			title: O("Ability Score Improvement"),
+			title: D("Ability Score Improvement"),
 			note: null,
 			form: {
 				type: "asi",
@@ -5467,23 +5492,23 @@ var Fs = (e) => E(Bt("abilities")[e] ?? e), Is = {
 		let i = n._getActorUpdate();
 		return i && await n._actor.update(i), n.getFeat();
 	}
-}, zs = (e) => o(String(e.name), {
+}, Hs = (e) => o(String(e.name), {
 	propDroppable: "spell",
 	source: e.source,
-	hash: ks.UrlUtil.URL_TO_HASH_BUILDER[ks.UrlUtil.PG_SPELLS](e)
+	hash: Ms.UrlUtil.URL_TO_HASH_BUILDER[Ms.UrlUtil.PG_SPELLS](e)
 }, !0);
-function Bs(e) {
+function Us(e) {
 	let t = [];
 	return e._spellDatas.forEach((n, r) => {
 		n.level === 0 && (e.isAvailableClassSpell_(n) || e.isAvailableSubclassSpell_(n) || e.isAvailableExpandedSpell_(n)) && (e.isAlwaysKnownSpell_?.(n) || e.getExistingSpellMeta_?.(n) || t.push(r));
 	}), t.sort((t, n) => String(e._spellDatas[t].name).localeCompare(String(e._spellDatas[n].name)));
 }
-var Vs = {
+var Ws = {
 	read({ comp: e, opts: t }, n) {
-		let r = Bs(e), i = Number(e._state.maxLearnedCantrips ?? 0) - Number(e._state.cntLearnedCantrips ?? 0);
+		let r = Us(e), i = Number(e._state.maxLearnedCantrips ?? 0) - Number(e._state.cntLearnedCantrips ?? 0);
 		return {
 			kind: n,
-			title: O(e.modalTitle),
+			title: D(e.modalTitle),
 			note: null,
 			form: {
 				type: "choose",
@@ -5492,7 +5517,7 @@ var Vs = {
 					groups: [{
 						title: null,
 						count: Math.max(0, i),
-						options: r.map((t) => ({ label: zs(e._spellDatas[t]) }))
+						options: r.map((t) => ({ label: Hs(e._spellDatas[t]) }))
 					}]
 				}],
 				set: 0
@@ -5502,7 +5527,7 @@ var Vs = {
 	},
 	async write({ comp: e }, t) {
 		if (t.default) return e.pGetFormData();
-		let n = Bs(e), r = e._compsLevel[0], i = t.picks?.[0] ?? [];
+		let n = Us(e), r = e._compsLevel[0], i = t.picks?.[0] ?? [];
 		for (let e of i) {
 			let t = n[e];
 			if (t == null) throw Error("戏法不在作者给的候选里");
@@ -5512,8 +5537,8 @@ var Vs = {
 	}
 };
 // src/rules/kernel/frame/author-ask-equipment.ts
-async function Hs(e) {
-	let t = await Sn(e);
+async function Gs(e) {
+	let t = await Cn(e);
 	return t ? "unsupported" in t ? {
 		kind: "special",
 		quantity: 1,
@@ -5537,18 +5562,18 @@ async function Hs(e) {
 		text: m(JSON.stringify(e).slice(0, 80))
 	};
 }
-var Us = {
+var Ks = {
 	async read({ comp: e }, t) {
 		let n = e._compCurrency.startingEquipment?.defaultData ?? [], r = [];
 		for (let e of n) {
 			let t = [];
-			for (let [, n] of Object.entries(e)) t.push({ entries: await Promise.all(n.map(Hs)) });
+			for (let [, n] of Object.entries(e)) t.push({ entries: await Promise.all(n.map(Gs)) });
 			r.push({ choices: t });
 		}
 		let i = e._compGold?.isAvailable ? e._compCurrency.rollableExpressionGold ?? null : null;
 		return {
 			kind: t,
-			title: O(e._compCurrency.rollableExpressionGold ? "Starting Equipment" : "Equipment"),
+			title: D(e._compCurrency.rollableExpressionGold ? "Starting Equipment" : "Equipment"),
 			note: null,
 			form: {
 				type: "equipment",
@@ -5583,15 +5608,15 @@ var Us = {
 			}
 		};
 	}
-}, J = globalThis, Ws = () => w.veE(document.createElement("div"));
-function Gs(e) {
+}, J = globalThis, qs = () => C.veE(document.createElement("div"));
+function Js(e) {
 	return e.type === "choose" ? e.sets.length > 1 || e.sets.some((e) => e.groups.some((e) => e.count > 0 && e.options.length > 0)) : e.type !== "enum" || e.options.length > 1;
 }
-var Ks = (e) => !!e._isChooseOptionsFeatures?.() && !!e._optionsSet?.[0]?.optionsMeta, qs = /* @__PURE__ */ new WeakSet();
-async function Js(e, t = !1) {
-	(!qs.has(e) || t) && (qs.add(e), await e.pRender(Ws()));
+var Ys = (e) => !!e._isChooseOptionsFeatures?.() && !!e._optionsSet?.[0]?.optionsMeta, Xs = /* @__PURE__ */ new WeakSet();
+async function Zs(e, t = !1) {
+	(!Xs.has(e) || t) && (Xs.add(e), await e.pRender(qs()));
 }
-function Ys(e) {
+function Qs(e) {
 	async function t(t) {
 		let n = [];
 		for (let r of t._subCompManagers ?? []) for (let t of r._subComps ?? []) {
@@ -5600,7 +5625,7 @@ function Ys(e) {
 				comp: t,
 				opts: {}
 			}, r);
-			Gs(i.form) && n.push({
+			Js(i.form) && n.push({
 				sub: t,
 				kind: r,
 				part: i
@@ -5610,11 +5635,11 @@ function Ys(e) {
 	}
 	let n = {
 		read: async ({ comp: e }, n) => {
-			await Js(e);
+			await Zs(e);
 			let r = await t(e), i = e._getSelectedLoadeds?.()?.[0] ?? e._optionsSet?.[0];
 			return {
 				kind: n,
-				title: i ? Ps(i) : O(e.modalTitle),
+				title: i ? Ls(i) : D(e.modalTitle),
 				note: null,
 				form: {
 					type: "parts",
@@ -5624,7 +5649,7 @@ function Ys(e) {
 			};
 		},
 		write: async ({ comp: n }, r) => {
-			await Js(n);
+			await Zs(n);
 			let i = await t(n);
 			for (let [t, { sub: n, kind: a }] of i.entries()) await (e()[a] ?? e()["*"]).write({
 				comp: n,
@@ -5635,14 +5660,14 @@ function Ys(e) {
 	}, r = "Charactermancer_FeatureOptionsSelect.parts";
 	return {
 		Charactermancer_FeatureOptionsSelect: {
-			auto: async ({ comp: e }) => Ks(e) ? dc : (await Js(e), (await t(e)).length ? dc : e.pGetFormData()),
-			read: async (e, t) => Ks(e.comp) ? Is.read(e, t) : {
+			auto: async ({ comp: e }) => Ys(e) ? mc : (await Zs(e), (await t(e)).length ? mc : e.pGetFormData()),
+			read: async (e, t) => Ys(e.comp) ? zs.read(e, t) : {
 				...await n.read(e, r),
 				kind: t
 			},
 			write: async (e, i) => {
 				let { comp: a } = e;
-				return Ks(a) ? i.default ? a.pGetFormData() : (await Is.select(a, i), await Js(a, !0), (await t(a)).length ? new uc(r, {
+				return Ys(a) ? i.default ? a.pGetFormData() : (await zs.select(a, i), await Zs(a, !0), (await t(a)).length ? new pc(r, {
 					comp: a,
 					opts: {}
 				}) : a.pGetFormData()) : n.write(e, i);
@@ -5651,8 +5676,8 @@ function Ys(e) {
 		[r]: n
 	};
 }
-var Xs = (e) => J.DataUtil.proxy.unpackUid("spell", e, "spell");
-function Zs(e, t) {
+var $s = (e) => J.DataUtil.proxy.unpackUid("spell", e, "spell");
+function ec(e, t) {
 	let n = [], i = e._getFlatSpellsInRange(t).filter((e) => !e.isExpanded), a = /* @__PURE__ */ new Map();
 	for (let e of i.filter((e) => e.type !== "all" && e.filterExpression != null && !e.chooseFromGroup)) a.set(e.filterExpression, [...a.get(e.filterExpression) ?? [], e]);
 	let o = [...a].map(([t, n]) => ({
@@ -5665,7 +5690,7 @@ function Zs(e, t) {
 			group: {
 				title: r("{1}任选 {0} 条", m(String(e.length)), a),
 				count: e.length,
-				options: t.map((e) => ({ label: zs(e) }))
+				options: t.map((e) => ({ label: Hs(e) }))
 			},
 			apply: (n, r) => r.forEach((r, i) => {
 				let a = t[r];
@@ -5682,10 +5707,10 @@ function Zs(e, t) {
 			group: {
 				title: r("选 {0} 条法术", m(String(i))),
 				count: i,
-				options: t.map((e) => ({ label: zs(Xs(e.uid)) }))
+				options: t.map((e) => ({ label: Hs($s(e.uid)) }))
 			},
 			apply: (n, r) => {
-				let { propBase: a } = n._getProps_chooseFrom({ groupUid: e }), o = w.ComponentUiUtil.getMetaWrpMultipleChoice(n, a, {
+				let { propBase: a } = n._getProps_chooseFrom({ groupUid: e }), o = C.ComponentUiUtil.getMetaWrpMultipleChoice(n, a, {
 					values: t.map((e) => e.uid),
 					count: i,
 					fnDisplay: () => ""
@@ -5701,9 +5726,9 @@ function Zs(e, t) {
 	let c = e._additionalSpellsFlat[t]?.meta?.ability?.choose ?? [];
 	return c.length && n.push({
 		group: {
-			title: O("Spellcasting Ability"),
+			title: D("Spellcasting Ability"),
 			count: 1,
-			options: c.map((e) => ({ label: Fs(e) }))
+			options: c.map((e) => ({ label: Rs(e) }))
 		},
 		apply: (e, t) => {
 			if (t.length) {
@@ -5714,15 +5739,15 @@ function Zs(e, t) {
 		}
 	}), n;
 }
-var Qs = (e, t, n) => e > 1 ? typeof n == "string" && n ? u(n) : r("方案 {0}", m(String(t + 1))) : null, $s = {
+var tc = (e, t, n) => e > 1 ? typeof n == "string" && n ? u(n) : r("方案 {0}", m(String(t + 1))) : null, nc = {
 	read: ({ comp: e, opts: t }, n) => {
 		let r = e._additionalSpellsFlat.map((t, n) => ({
-			label: Qs(e._additionalSpellsFlat.length, n, t?.meta?.name),
-			groups: Zs(e, n).map((e) => e.group)
+			label: tc(e._additionalSpellsFlat.length, n, t?.meta?.name),
+			groups: ec(e, n).map((e) => e.group)
 		}));
 		return {
 			kind: n,
-			title: O(e.modalTitle),
+			title: D(e.modalTitle),
 			note: null,
 			form: {
 				type: "choose",
@@ -5736,19 +5761,19 @@ var Qs = (e, t, n) => e > 1 ? typeof n == "string" && n ? u(n) : r("方案 {0}",
 		if (t.default) return e.pGetFormData();
 		let n = t.set ?? 0;
 		if (!e._additionalSpellsFlat[n]) throw Error("方案不在作者给的范围里");
-		return e._state.ixSet = n, Zs(e, n).forEach((n, r) => n.apply(e, t.picks?.[r] ?? [])), e.pGetFormData();
+		return e._state.ixSet = n, ec(e, n).forEach((n, r) => n.apply(e, t.picks?.[r] ?? [])), e.pGetFormData();
 	}
-}, ec = {
+}, rc = {
 	read: ({ comp: e, opts: t }, n) => ({
 		kind: n,
-		title: O(e.modalTitle),
+		title: D(e.modalTitle),
 		note: null,
 		skippable: !t?.isUnskippable,
 		form: {
 			type: "enum",
 			options: e._sizes.map((e) => {
 				let t = J.Parser.sizeAbvToFull(e);
-				return { label: O(t) ?? m(t) };
+				return { label: D(t) ?? m(t) };
 			}),
 			selected: null
 		}
@@ -5759,12 +5784,12 @@ var Qs = (e, t, n) => e > 1 ? typeof n == "string" && n ? u(n) : r("方案 {0}",
 		if (!n) throw Error("体型不在作者给的范围里");
 		return e._state.size = n, e.pGetFormData();
 	}
-}, tc = (e) => o(String(e.name), {
+}, ic = (e) => o(String(e.name), {
 	propDroppable: "feat",
 	source: e.source,
 	hash: J.UrlUtil.URL_TO_HASH_BUILDER[J.UrlUtil.PG_FEATS](e)
 }, !0);
-function nc(e, t) {
+function ac(e, t) {
 	let n = e._available[t] ?? {}, i = [], a = (t, n, r, a) => {
 		let o = new Set(e._modalFilterFeats.getEntitiesMatchingFilterExpression({ filterExpression: r }).map((e) => J.UrlUtil.URL_TO_HASH_BUILDER[J.UrlUtil.PG_FEATS](e))), s = e._featDatas.map((e, t) => o.has(e._hash) ? t : -1).filter((e) => e >= 0).sort((t, n) => String(e._featDatas[t].name).localeCompare(String(e._featDatas[n].name)));
 		i.push({
@@ -5773,7 +5798,7 @@ function nc(e, t) {
 			group: {
 				title: a,
 				count: n,
-				options: s.map((t) => ({ label: tc(e._featDatas[t]) }))
+				options: s.map((t) => ({ label: ic(e._featDatas[t]) }))
 			}
 		});
 	};
@@ -5783,18 +5808,18 @@ function nc(e, t) {
 	}
 	return i;
 }
-var rc = {
+var oc = {
 	read: ({ comp: e, opts: t }, n) => {
 		let i = e._available.map((t, n) => {
-			let i = (w.StatGenUtilAdditionalFeats?.getUidsStatic?.(t) ?? []).map((e) => tc(J.DataUtil.proxy.unpackUid("feat", e, "feat")));
+			let i = (C.StatGenUtilAdditionalFeats?.getUidsStatic?.(t) ?? []).map((e) => ic(J.DataUtil.proxy.unpackUid("feat", e, "feat")));
 			return {
-				label: i.length ? r("固定：{0}", b(i, "、")) : Qs(e._available.length, n),
-				groups: nc(e, n).map((e) => e.group)
+				label: i.length ? r("固定：{0}", b(i, "、")) : tc(e._available.length, n),
+				groups: ac(e, n).map((e) => e.group)
 			};
 		});
 		return {
 			kind: n,
-			title: O(e.modalTitle),
+			title: D(e.modalTitle),
 			note: null,
 			form: {
 				type: "choose",
@@ -5808,7 +5833,7 @@ var rc = {
 		if (t.default) return e.pGetFormData();
 		let n = t.set ?? 0;
 		if (!e._available[n]) throw Error("方案不在作者给的范围里");
-		return e._state.ixSet = n, nc(e, n).forEach(({ type: n, ixs: r, group: i }, a) => {
+		return e._state.ixSet = n, ac(e, n).forEach(({ type: n, ixs: r, group: i }, a) => {
 			let o = t.picks?.[a] ?? [];
 			if (o.length > i.count) throw Error(`最多选 ${i.count} 个`);
 			o.forEach((t, i) => {
@@ -5821,52 +5846,52 @@ var rc = {
 			});
 		}), e.pGetFormData();
 	}
-}, ic = "Charactermancer_Background_Features.other", ac = "Charactermancer_Background_Features.manual", oc = (e) => {
+}, sc = "Charactermancer_Background_Features.other", cc = "Charactermancer_Background_Features.manual", lc = (e) => {
 	let t = e.constructor;
 	return [
-		w.UtilsEntityBackground?.isCustomBackground?.(e._background) ? null : t._MODE_DEFAULT,
+		C.UtilsEntityBackground?.isCustomBackground?.(e._background) ? null : t._MODE_DEFAULT,
 		t._MODE_OTHER_BACKGROUND,
 		t._MODE_MANUAL
 	].filter((e) => e != null);
-}, sc = (e) => o(String(e.name), {
+}, uc = (e) => o(String(e.name), {
 	propDroppable: "background",
 	source: e.source,
 	hash: J.UrlUtil.URL_TO_HASH_BUILDER[J.UrlUtil.PG_BACKGROUNDS](e)
-}, !0), cc = (e) => (e._modalFilter?.allData ?? []).map((e, t) => t).filter((t) => e._modalFilter.allData[t] !== e._background && e.constructor.getFeatureEntries(e._modalFilter.allData[t]).length).sort((t, n) => String(e._modalFilter.allData[t].name).localeCompare(String(e._modalFilter.allData[n].name))), lc = {
+}, !0), dc = (e) => (e._modalFilter?.allData ?? []).map((e, t) => t).filter((t) => e._modalFilter.allData[t] !== e._background && e.constructor.getFeatureEntries(e._modalFilter.allData[t]).length).sort((t, n) => String(e._modalFilter.allData[t].name).localeCompare(String(e._modalFilter.allData[n].name))), fc = {
 	Charactermancer_Background_Features: {
 		read: ({ comp: e, opts: t }, n) => {
-			let r = oc(e), i = r.indexOf(e._state.mode);
+			let r = lc(e), i = r.indexOf(e._state.mode);
 			return {
 				kind: n,
-				title: O(e.modalTitle),
+				title: D(e.modalTitle),
 				note: null,
 				skippable: !t?.isUnskippable,
 				form: {
 					type: "enum",
-					options: r.map((t) => ({ label: O(e.constructor._MODE_TO_FULL[t]) ?? m(String(t)) })),
+					options: r.map((t) => ({ label: D(e.constructor._MODE_TO_FULL[t]) ?? m(String(t)) })),
 					selected: i >= 0 ? i : null
 				}
 			};
 		},
 		write: ({ comp: e }, t) => {
 			if (t.default) return e.getFormData();
-			let n = oc(e)[Number(t.value)];
+			let n = lc(e)[Number(t.value)];
 			if (n == null) throw Error("选项不在作者给的范围里");
 			e._state.mode = n;
 			let r = e.constructor;
-			return n === r._MODE_OTHER_BACKGROUND ? new uc(ic, {
+			return n === r._MODE_OTHER_BACKGROUND ? new pc(sc, {
 				comp: e,
 				opts: {}
-			}) : n === r._MODE_MANUAL ? new uc(ac, {
+			}) : n === r._MODE_MANUAL ? new pc(cc, {
 				comp: e,
 				opts: {}
 			}) : e.getFormData();
 		}
 	},
-	[ic]: {
+	[sc]: {
 		read: ({ comp: e }, t) => ({
 			kind: t,
-			title: O("Choose Background"),
+			title: D("Choose Background"),
 			note: null,
 			skippable: !1,
 			form: {
@@ -5877,18 +5902,18 @@ var rc = {
 					groups: [{
 						title: null,
 						count: 1,
-						options: cc(e).map((t) => ({ label: sc(e._modalFilter.allData[t]) }))
+						options: dc(e).map((t) => ({ label: uc(e._modalFilter.allData[t]) }))
 					}]
 				}]
 			}
 		}),
 		write: ({ comp: e }, t) => {
-			let n = cc(e)[t.picks?.[0]?.[0] ?? -1];
+			let n = dc(e)[t.picks?.[0]?.[0] ?? -1];
 			if (n == null) throw Error("背景不在作者给的候选里");
 			return e._state.ixBackgroundOther = n, e.getFormData();
 		}
 	},
-	[ac]: {
+	[cc]: {
 		read: (e, t) => ({
 			kind: t,
 			title: r("自定义特性"),
@@ -5919,17 +5944,17 @@ var rc = {
 			}, e._state.manualEntryMetas = [i], e.getFormData();
 		}
 	}
-}, uc = class {
+}, pc = class {
 	kind;
 	subject;
 	constructor(e, t) {
 		this.kind = e, this.subject = t;
 	}
-}, dc = Symbol("ask"), fc = (e) => typeof e == "string" ? e.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "", pc = {
+}, mc = Symbol("ask"), hc = (e) => typeof e == "string" ? e.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "", gc = {
 	read: ({ comp: e, opts: t }, n) => ({
 		kind: n,
-		title: O(e?.modalTitle ?? t?.title),
-		note: O(fc(t?.htmlDescription)),
+		title: D(e?.modalTitle ?? t?.title),
+		note: D(hc(t?.htmlDescription)),
 		form: { type: "unknown" },
 		skippable: !t?.isUnskippable,
 		raw: e ? {
@@ -5942,40 +5967,40 @@ var rc = {
 		if (!n.default) throw Error("这种提问还没登记，只能照作者默认或跳过");
 		return e ? e.pGetFormData() : t?.default ?? null;
 	}
-}, mc = globalThis, hc = (e, t, n, r, i) => ({
+}, _c = globalThis, vc = (e, t, n, r, i) => ({
 	kind: e,
 	title: t,
-	note: O(fc(i ?? r?.htmlDescription)),
+	note: D(hc(i ?? r?.htmlDescription)),
 	form: n,
 	skippable: !!r?.isSkippable || (r && "isUnskippable" in r ? !r.isUnskippable : !1)
 });
-function gc(e) {
+function yc(e) {
 	let t = document.createElement("div");
-	return e.render(w.veE(t)), t;
+	return e.render(C.veE(t)), t;
 }
-var _c = (e) => [...e.querySelectorAll("select")], vc = {
+var bc = (e) => [...e.querySelectorAll("select")], xc = {
 	read: ({ comp: e, opts: t }, n) => {
-		let r = _c(gc(e))[0];
-		return r ? hc(n, O(e.modalTitle), {
+		let r = bc(yc(e))[0];
+		return r ? vc(n, D(e.modalTitle), {
 			type: "enum",
 			options: [...r.options].map((e) => ({
-				label: O(e.text) ?? m(e.text),
+				label: D(e.text) ?? m(e.text),
 				disabled: e.disabled
 			})),
 			selected: r.selectedIndex
-		}, t) : pc.read({
+		}, t) : gc.read({
 			comp: e,
 			opts: t
 		}, n);
 	},
 	write: async ({ comp: e }, t) => {
 		if (t.default) return e.pGetFormData();
-		let n = _c(gc(e))[0], r = Number(t.value);
+		let n = bc(yc(e))[0], r = Number(t.value);
 		if (!n || !Number.isInteger(r) || r < 0 || r >= n.options.length) throw Error("选项不在作者给的范围里");
 		return n.selectedIndex = r, n.dispatchEvent(new Event("change")), e.pGetFormData();
 	}
-}, yc = (e) => {
-	let t = e.subclassFeature || e.__prop === "subclassFeature" || e.subclassSource ? "subclassFeature" : "classFeature", n = t === "subclassFeature" ? e.subclassFeature : e.classFeature, r = typeof n == "string" ? mc.DataUtil?.class?.[t === "subclassFeature" ? "unpackUidSubclassFeature" : "unpackUidClassFeature"]?.(n) : null, i = {
+}, Sc = (e) => {
+	let t = e.subclassFeature || e.__prop === "subclassFeature" || e.subclassSource ? "subclassFeature" : "classFeature", n = t === "subclassFeature" ? e.subclassFeature : e.classFeature, r = typeof n == "string" ? _c.DataUtil?.class?.[t === "subclassFeature" ? "unpackUidSubclassFeature" : "unpackUidClassFeature"]?.(n) : null, i = {
 		...r ?? {},
 		...e,
 		...r ? {
@@ -5984,29 +6009,29 @@ var _c = (e) => [...e.querySelectorAll("select")], vc = {
 			level: r.level,
 			source: e.source ?? r.source
 		} : {}
-	}, a = mc.UrlUtil?.URL_TO_HASH_BUILDER?.[t]?.(i), s = String(e.tableDisplayName || e.name || "");
+	}, a = _c.UrlUtil?.URL_TO_HASH_BUILDER?.[t]?.(i), s = String(e.tableDisplayName || e.name || "");
 	return a && i.source ? o(s, {
 		propDroppable: t,
 		source: i.source,
 		hash: a,
 		page: t
-	}, !0) : O(s) ?? m(s);
-}, bc = {
-	"*": pc,
+	}, !0) : D(s) ?? m(s);
+}, Cc = {
+	"*": gc,
 	"InputUiUtil.pGetUserBoolean": {
-		read: ({ opts: e }, t) => hc(t, O(e.title), {
+		read: ({ opts: e }, t) => vc(t, D(e.title), {
 			type: "boolean",
-			yes: O(e.textYes ?? "Yes"),
-			no: O(e.textNo ?? "No")
+			yes: D(e.textYes ?? "Yes"),
+			no: D(e.textNo ?? "No")
 		}, e),
 		write: (e, t) => t.default ? !0 : !!t.value
 	},
 	"InputUiUtil.pGetUserEnum": {
-		read: ({ opts: e }, t) => hc(t, O(e.title), {
+		read: ({ opts: e }, t) => vc(t, D(e.title), {
 			type: "enum",
 			options: (e.values ?? []).map((t) => {
 				let n = e.fnDisplay ? e.fnDisplay(t) : t;
-				return { label: typeof n == "string" ? O(n) ?? m(n) : m(String(n)) };
+				return { label: typeof n == "string" ? D(n) ?? m(n) : m(String(n)) };
 			}),
 			selected: Number.isInteger(e.default) ? e.default : null
 		}, e),
@@ -6017,7 +6042,7 @@ var _c = (e) => [...e.querySelectorAll("select")], vc = {
 		}
 	},
 	"InputUiUtil.pGetUserNumber": {
-		read: ({ opts: e }, t) => hc(t, O(e.title), {
+		read: ({ opts: e }, t) => vc(t, D(e.title), {
 			type: "number",
 			min: e.min ?? null,
 			max: e.max ?? null,
@@ -6030,36 +6055,36 @@ var _c = (e) => [...e.querySelectorAll("select")], vc = {
 		}
 	},
 	"InputUiUtil.pGetUserString": {
-		read: ({ opts: e }, t) => hc(t, O(e.title), {
+		read: ({ opts: e }, t) => vc(t, D(e.title), {
 			type: "string",
 			value: String(e.default ?? "")
 		}, e),
 		write: ({ opts: e }, t) => String(t.default ? e.default ?? "" : t.value ?? "")
 	},
-	Charactermancer_Class_HpIncreaseModeSelect: vc,
-	Charactermancer_OtherProficiencySelect: Ms,
-	Charactermancer_ExpertiseSelect: Ms,
-	Charactermancer_DamageResistanceSelect: Ms,
-	Charactermancer_DamageImmunitySelect: Ms,
-	Charactermancer_DamageVulnerabilitySelect: Ms,
-	Charactermancer_ConditionImmunitySelect: Ms,
-	Charactermancer_Background_Characteristics: Ns,
-	Charactermancer_AdditionalSpellsSelect: $s,
-	Charactermancer_Race_SizeSelect: ec,
-	Charactermancer_AdditionalFeatsSelect: rc,
-	Charactermancer_AbilityScoreSelect: Ls,
-	EquipmentApp: Us,
-	Charactermancer_Spell_Modal: Vs,
-	ActorAbilityScoreIncrease: Rs,
-	Charactermancer_Class_ProficiencyImportModeSelect: vc,
+	Charactermancer_Class_HpIncreaseModeSelect: xc,
+	Charactermancer_OtherProficiencySelect: Fs,
+	Charactermancer_ExpertiseSelect: Fs,
+	Charactermancer_DamageResistanceSelect: Fs,
+	Charactermancer_DamageImmunitySelect: Fs,
+	Charactermancer_DamageVulnerabilitySelect: Fs,
+	Charactermancer_ConditionImmunitySelect: Fs,
+	Charactermancer_Background_Characteristics: Is,
+	Charactermancer_AdditionalSpellsSelect: nc,
+	Charactermancer_Race_SizeSelect: rc,
+	Charactermancer_AdditionalFeatsSelect: oc,
+	Charactermancer_AbilityScoreSelect: Bs,
+	EquipmentApp: Ks,
+	Charactermancer_Spell_Modal: Ws,
+	ActorAbilityScoreIncrease: Vs,
+	Charactermancer_Class_ProficiencyImportModeSelect: xc,
 	Charactermancer_Class_LevelSelect: {
 		read: ({ comp: e, opts: t }, n) => {
 			let i = e._maxPreviousLevel || 0, a = e._featureArr.map((t, n) => ({
 				label: r("{0} 级", m(String(n + 1))),
-				note: t.length ? b(t.map(yc), "、") : null,
+				note: t.length ? b(t.map(Sc), "、") : null,
 				disabled: !e._isSubclass && n < i
 			}));
-			return hc(n, O(e.modalTitle), {
+			return vc(n, D(e.modalTitle), {
 				type: "levels",
 				levels: a,
 				radio: e._isRadio,
@@ -6083,33 +6108,33 @@ var _c = (e) => [...e.querySelectorAll("select")], vc = {
 		}
 	}
 };
-Object.assign(bc, Ys(() => bc), lc);
+Object.assign(Cc, Qs(() => Cc), fc);
 // src/rules/kernel/frame/author-ask.ts
-var xc = () => globalThis.VeCt?.SYM_UI_SKIP, Sc = [
+var wc = () => globalThis.VeCt?.SYM_UI_SKIP, Tc = [
 	"pGetUserBoolean",
 	"pGetUserEnum",
 	"pGetUserNumber",
 	"pGetUserString",
 	"pGetUserGenericButton"
-], Cc = ["EquipmentApp", "ActorAbilityScoreIncrease"];
-function wc(e, t) {
-	let n = w;
+], Ec = ["EquipmentApp", "ActorAbilityScoreIncrease"];
+function Dc(e, t) {
+	let n = C;
 	if (!n?.UtilApplications || !n?.InputUiUtil) throw Error("此版本 Plutonium 缺少提问入口（UtilApplications / InputUiUtil）");
 	let r = 0, i = !1, a = null, o = [], s = null, c = (e) => {
 		if (s) {
 			let t = s;
 			s = null, t(e);
 		} else o.push(e);
-	}, l = async (e, t, n) => n.skip ? e.skip ? e.skip() : xc() : e.write(t, n), u = async (e) => {
+	}, l = async (e, t, n) => n.skip ? e.skip ? e.skip() : wc() : e.write(t, n), u = async (e) => {
 		let t = e;
-		for (; t instanceof uc;) t = await d(t.kind, t.subject);
+		for (; t instanceof pc;) t = await d(t.kind, t.subject);
 		return t;
 	}, d = async (t, n) => {
 		if (i) return null;
-		let o = bc[t] ?? bc["*"];
+		let o = Cc[t] ?? Cc["*"];
 		if (o.auto) {
 			let e = await o.auto(n);
-			if (e !== dc) return e;
+			if (e !== mc) return e;
 		}
 		let s = r++;
 		if (e[s] !== void 0) return u(await l(o, n, e[s]));
@@ -6124,13 +6149,13 @@ function wc(e, t) {
 				resolve: e
 			}, c({ question: d });
 		});
-	}, f = n.UtilApplications, p = n.InputUiUtil, m = f.pGetImportCompApplicationFormData, h = Object.fromEntries(Sc.map((e) => [e, p[e]]));
+	}, f = n.UtilApplications, p = n.InputUiUtil, m = f.pGetImportCompApplicationFormData, h = Object.fromEntries(Tc.map((e) => [e, p[e]]));
 	f.pGetImportCompApplicationFormData = (e) => d(e?.comp?.constructor?.name ?? "?", {
 		comp: e.comp,
 		opts: e
 	});
-	for (let e of Sc) p[e] = (t = {}) => d(`InputUiUtil.${e}`, { opts: t });
-	let g = Cc.map((e) => ({
+	for (let e of Tc) p[e] = (t = {}) => d(`InputUiUtil.${e}`, { opts: t });
+	let g = Ec.map((e) => ({
 		name: e,
 		proto: n[e]?.prototype
 	})).filter((e) => e.proto), _ = g.map(({ proto: e }) => ({
@@ -6140,7 +6165,7 @@ function wc(e, t) {
 	for (let { name: e, proto: t } of g) t.render = async function() {
 		return this;
 	}, t.pWaitForUserInput = async function() {
-		return "_cntModesAvailable" in this && !this._cntModesAvailable ? xc() : (typeof this.pInit == "function" && await this.pInit(), d(e, {
+		return "_cntModesAvailable" in this && !this._cntModesAvailable ? wc() : (typeof this.pInit == "function" && await this.pInit(), d(e, {
 			comp: this,
 			opts: {}
 		}));
@@ -6149,7 +6174,7 @@ function wc(e, t) {
 	for (let [e, t] of y) v?.setTemp?.("dataSources", e, t, { isSkipPermissionCheck: !0 });
 	let b = () => {
 		y.forEach(([e], t) => v?.setTemp?.("dataSources", e, ee[t], { isSkipPermissionCheck: !0 })), f.pGetImportCompApplicationFormData = m;
-		for (let e of Sc) p[e] = h[e];
+		for (let e of Tc) p[e] = h[e];
 		g.forEach(({ proto: e }, t) => {
 			_[t].render ? Object.defineProperty(e, "render", _[t].render) : delete e.render, e.pWaitForUserInput = _[t].wait;
 		});
@@ -6169,7 +6194,7 @@ function wc(e, t) {
 			let t = a;
 			if (!t) throw Error("作者现在没有在等回答");
 			let n = await l(t.adapter, t.subject, e);
-			a = null, t.resolve(n instanceof uc ? u(n) : n);
+			a = null, t.resolve(n instanceof pc ? u(n) : n);
 		},
 		abort() {
 			i = !0;
@@ -6178,21 +6203,81 @@ function wc(e, t) {
 		}
 	};
 }
+// src/rules/kernel/frame/multiclass-gate.ts
+var Oc = globalThis;
+function kc(e, t) {
+	let n = (e) => Object.entries(e ?? {}).filter(([e, n]) => t.includes(e) && typeof n == "number").map(([e, t]) => ({
+		key: e,
+		min: Number(t)
+	}));
+	if (!e || typeof e != "object") return [];
+	if (Array.isArray(e.or) && e.or.length) return e.or.map(n).filter((e) => e.length);
+	let r = n(e);
+	return r.length ? [r] : [];
+}
+function Ac(e, t) {
+	let n = e.map((e) => e.map(({ key: e, min: n }) => ({
+		key: e,
+		min: n,
+		have: t[e] ?? 0
+	})));
+	return {
+		ok: !n.length || n.some((e) => e.every((e) => e.have >= e.min)),
+		groups: n
+	};
+}
+async function jc(e, t) {
+	try {
+		return kc((await Ai({
+			name: e.name,
+			source: e.flags?.plutonium?.source ?? e.system?.source?.book
+		}))?.multiclassing?.requirements, t);
+	} catch {
+		return kc(e.system?.multiclassing?.requirements, t);
+	}
+}
+async function Mc(e, t) {
+	let n = Object.keys(Oc.CONFIG?.DND5E?.abilities ?? {}), r = Object.fromEntries(n.map((t) => [t, Number(e.system?.abilities?.[t]?.value ?? 0)])), i = e.items.filter((e) => e.type === "class"), a = await Promise.all(i.map(async (e) => ({
+		item: e,
+		groups: await jc(e, n)
+	}))), o = [];
+	for (let e of t) try {
+		let t = await Ai(e.entry), i = [], s = Ac(kc(t?.multiclassing?.requirements, n), r);
+		s.ok || i.push({
+			who: "new",
+			groups: s.groups
+		});
+		for (let e of a) {
+			let t = Ac(e.groups, r);
+			t.ok || i.push({
+				who: String(e.item.id),
+				groups: t.groups
+			});
+		}
+		o.push({
+			ok: i.length === 0,
+			lacks: i
+		});
+	} catch {
+		o.push(null);
+	}
+	return o;
+}
 // src/rules/kernel/frame/import-summary.ts
-var Tc = globalThis, Ec = (e) => ({
+var Nc = globalThis, Pc = (e) => ({
 	$t: "data",
 	text: String(e)
-}), Dc = (e, ...t) => ({
+}), Fc = (e, ...t) => ({
 	$t: "plugin",
 	text: e,
 	args: t
-}), Oc = (e) => [...e instanceof Set || Array.isArray(e) ? e : []].map(String);
-function kc(e) {
+}), Ic = (e) => [...e instanceof Set || Array.isArray(e) ? e : []].map(String);
+function Lc(e) {
 	let t = e.system ?? {}, n = (t) => {
-		let n = Tc.dnd5e?.documents?.Trait?.actorKeyPath?.(t);
+		let n = Nc.dnd5e?.documents?.Trait?.actorKeyPath?.(t);
 		if (!n) return [];
-		let r = Ac(e, n);
-		return t === "skills" || t === "tool" ? Object.entries(r ?? {}).filter(([, e]) => Number(e?.value ?? e?.proficient ?? 0) > 0).map(([e]) => e) : Oc(r?.value);
+		let r = Rc(e, n);
+		return t === "skills" || t === "tool" ? Object.entries(r ?? {}).filter(([, e]) => Number(e?.value ?? e?.proficient ?? 0) > 0).map(([e]) => e) : Ic(r?.value);
 	};
 	return {
 		abilities: Object.fromEntries(Object.entries(t.abilities ?? {}).map(([e, t]) => [e, Number(t?.value ?? 0)])),
@@ -6207,111 +6292,114 @@ function kc(e) {
 		currency: Object.fromEntries(Object.entries(t.currency ?? {}).map(([e, t]) => [e, Number(t ?? 0)]))
 	};
 }
-var Ac = (e, t) => Tc.foundry?.utils?.getProperty?.(e, t) ?? t.split(".").reduce((e, t) => e?.[t], e);
-async function jc(e, t) {
-	let n = kc(t), r = [], i = Bt("abilities"), a = Object.keys(n.abilities).filter((t) => n.abilities[t] !== e.abilities[t]);
+var Rc = (e, t) => Nc.foundry?.utils?.getProperty?.(e, t) ?? t.split(".").reduce((e, t) => e?.[t], e);
+async function zc(e, t) {
+	let n = Lc(t), r = [], i = Vt("abilities"), a = Object.keys(n.abilities).filter((t) => n.abilities[t] !== e.abilities[t]);
 	a.length && r.push({
-		title: Dc("属性值"),
-		text: b(a.map((t) => Dc("{0} {1} → {2}", E(i[t] ?? t), Ec(e.abilities[t] ?? 0), Ec(n.abilities[t]))), "、")
+		title: Fc("属性值"),
+		text: b(a.map((t) => Fc("{0} {1} → {2}", T(i[t] ?? t), Pc(e.abilities[t] ?? 0), Pc(n.abilities[t]))), "、")
 	}), n.hpMax !== e.hpMax && r.push({
-		title: Dc("生命上限"),
-		text: Dc("{0} → {1}", Ec(e.hpMax), Ec(n.hpMax))
+		title: Fc("生命上限"),
+		text: Fc("{0} → {1}", Pc(e.hpMax), Pc(n.hpMax))
 	});
-	let s = Tc.dnd5e?.documents?.Trait;
+	let s = Nc.dnd5e?.documents?.Trait;
 	for (let t of Object.keys(n.traits)) {
 		let i = n.traits[t].filter((n) => !e.traits[t]?.includes(n));
 		if (!i.length) continue;
-		let a = Tc.CONFIG?.DND5E?.traits?.[t]?.labels?.title, c = [
+		let a = Nc.CONFIG?.DND5E?.traits?.[t]?.labels?.title, c = [
 			"weapon",
 			"armor",
 			"tool"
-		].includes(t) ? await Ue() : null;
+		].includes(t) ? await We() : null;
 		r.push({
-			title: a ? E(Tc.game.i18n.localize(a), a) : Ec(t),
+			title: a ? T(Nc.game.i18n.localize(a), a) : Pc(t),
 			text: b(i.map((e) => {
 				let n = String(s?.keyLabel?.(e, { trait: t }) ?? e), r = c?.get(e);
-				return r ? o(n, r, !0) : Ha(n) ?? Ec(n);
+				return r ? o(n, r, !0) : Ga(n) ?? Pc(n);
 			}), "、")
 		});
 	}
-	let c = Bt("currencies"), l = Object.keys(n.currency).filter((t) => n.currency[t] !== (e.currency[t] ?? 0));
+	let c = Vt("currencies"), l = Object.keys(n.currency).filter((t) => n.currency[t] !== (e.currency[t] ?? 0));
 	return l.length && r.push({
-		title: Dc("钱币"),
-		text: b(l.map((t) => Dc("{0} {1}", E(c[t] ?? t), Ec(`${n.currency[t] - (e.currency[t] ?? 0) > 0 ? "+" : ""}${n.currency[t] - (e.currency[t] ?? 0)}`))), "、")
+		title: Fc("钱币"),
+		text: b(l.map((t) => Fc("{0} {1}", T(c[t] ?? t), Pc(`${n.currency[t] - (e.currency[t] ?? 0) > 0 ? "+" : ""}${n.currency[t] - (e.currency[t] ?? 0)}`))), "、")
 	}), r;
 }
 // src/rules/kernel/frame/commands-import.ts
-var Mc = globalThis, Y = null;
-function Nc(e, t) {
+var Bc = globalThis, Y = null;
+function Vc(e, t) {
 	async function n(e) {
 		if ("question" in e) return {
 			kernelStatus: "pending",
 			pending: { question: e.question },
 			question: e.question
 		};
-		let { actorId: n, entry: r, before: i, grant: a, snap: o, original: s } = Y;
+		let { actorId: n, entry: r, before: i, grant: a, snap: o, original: s, origin: c, prop: l } = Y;
 		if (Y = null, "error" in e) throw e.error;
-		let c = t(n);
-		s && c.items.get(s) && String(c.system?.details?.originalClass ?? "") !== s && await c.update({ "system.details.originalClass": s });
-		let l = e.value;
-		if (a && typeof l?.status == "symbol" && l.status.description === "taskExitComplete") {
-			let e = c.items.filter((e) => !i.has(e.id)), t = a.subclass ? e.find((e) => e.type === "subclass")?.system?.identifier ?? void 0 : void 0;
-			await hr(c, a.cls, a.levels, e.map((e) => e.id), t);
+		let u = t(n);
+		(l === "class" || l === "subclass") && Ar(u, c, "这次职业导入"), s && u.items.get(s) && String(u.system?.details?.originalClass ?? "") !== s && await u.update({ "system.details.originalClass": s });
+		let d = e.value;
+		if (a && typeof d?.status == "symbol" && d.status.description === "taskExitComplete") {
+			let e = u.items.filter((e) => !i.has(e.id)), t = a.subclass ? e.find((e) => e.type === "subclass")?.system?.identifier ?? void 0 : void 0;
+			await gr(u, a.cls, a.levels, e.map((e) => e.id), t);
 		}
-		let u = () => c.items.filter((e) => !i.has(e.id)), d = u().flatMap((e) => {
-			let t = e.flags?.plutonium, n = t && !t.propDroppable && typeof t.page == "string" && t.page.endsWith(".html") ? Mc.UrlUtil?.PAGE_TO_PROPS?.[t.page]?.[0] : null;
+		let f = () => u.items.filter((e) => !i.has(e.id)), p = f().flatMap((e) => {
+			let t = e.flags?.plutonium, n = t && !t.propDroppable && typeof t.page == "string" && t.page.endsWith(".html") ? Bc.UrlUtil?.PAGE_TO_PROPS?.[t.page]?.[0] : null;
 			return n ? [{
 				_id: e.id,
 				"flags.plutonium.propDroppable": n
 			}] : [];
 		});
-		d.length && await c.updateEmbeddedDocuments("Item", d);
-		let f = u().map((e) => ({
+		p.length && await u.updateEmbeddedDocuments("Item", p);
+		let m = f().map((e) => ({
 			_id: e.id,
 			name: e.name,
 			label: F(e, [r]).name,
 			type: e.type,
-			typeLabel: D(String(Mc.CONFIG.Item.typeLabels?.[e.type] ?? "")),
+			typeLabel: E(String(Bc.CONFIG.Item.typeLabels?.[e.type] ?? "")),
 			flags: { plutonium: e.flags?.plutonium ?? null }
 		}));
 		return {
-			exit: typeof l?.status == "symbol" ? l.status.description ?? null : null,
-			added: f,
-			facts: await jc(o, c)
+			exit: typeof d?.status == "symbol" ? d.status.description ?? null : null,
+			added: m,
+			facts: await zc(o, u)
 		};
 	}
 	return {
-		importPlan: (n, r) => e([], async () => Ni(t(n), r)),
+		importPlan: (n, r) => e([], async () => Ii(t(n), r)),
+		multiclassGate: (n, r) => e([], async () => Mc(t(n), r)),
 		importBegin: (r, i, a = [], o, s) => e([], async () => {
 			if (Y) throw Error("上一次导入还没结束");
-			let e = t(r);
+			let e = t(r), c = kr(e);
 			if (o) {
-				let t = e.items.get(o), n = t?.type, r = String(t?.system?.classIdentifier ?? ""), i = String(t?.system?.identifier ?? ""), a = String(t?.system?.identifier ?? ""), s = await jr(e, o);
+				let t = e.items.get(o), n = t?.type, r = String(t?.system?.classIdentifier ?? ""), i = String(t?.system?.identifier ?? ""), a = String(t?.system?.identifier ?? ""), s = await Pr(e, o);
 				if (s) return {
 					kernelStatus: "pending",
 					reason: "remove-step-not-complete",
 					step: s
 				};
-				n === "subclass" && r ? await A(e, r, 0, !1, Infinity, i) : n === "class" && a && await A(e, a, 0);
+				n === "subclass" && r ? await k(e, r, 0, !1, Infinity, i) : n === "class" && a && await k(e, a, 0);
 			}
-			let c = Mc.game.modules.get("plutonium")?.api, l = await c?.importer?.pGetImporter({ prop: i.prop });
-			if (!l) throw Error(`作者没有「${i.prop}」的导入器`);
-			let u = new Set(e.items.map((e) => e.id)), d = kc(e), f = s ? await Pi(e, i, s, l, c.importer.ImportOpts) : null, p = structuredClone(i.entry);
-			p && typeof p == "object" && !Array.isArray(p.entries) && (p.entries = []);
-			let m = wc(a, f ?? (() => l.pImportEntry(p, new c.importer.ImportOpts({ actor: e })))), h = s?.levels, g = i.prop === "class" ? i.entry?.name : i.prop === "subclass" ? i.entry?.className : null;
+			let l = Bc.game.modules.get("plutonium")?.api, u = await l?.importer?.pGetImporter({ prop: i.prop });
+			if (!u) throw Error(`作者没有「${i.prop}」的导入器`);
+			let d = new Set(e.items.map((e) => e.id)), f = Lc(e), p = s ? await Li(e, i, s, u, l.importer.ImportOpts) : null, m = structuredClone(i.entry);
+			m && typeof m == "object" && !Array.isArray(m.entries) && (m.entries = []);
+			let h = Dc(a, p ?? (() => u.pImportEntry(m, new l.importer.ImportOpts({ actor: e })))), g = s?.levels, _ = i.prop === "class" ? i.entry?.name : i.prop === "subclass" ? i.entry?.className : null;
 			return Y = {
-				run: m,
+				run: h,
 				actorId: r,
+				prop: i.prop,
+				origin: c,
 				original: String(e.system?.details?.originalClass ?? ""),
 				entry: i.entry,
-				before: u,
-				snap: d,
-				...h?.length && g ? { grant: {
-					cls: pr(String(g)),
-					levels: h,
+				before: d,
+				snap: f,
+				...g?.length && _ ? { grant: {
+					cls: mr(String(_)),
+					levels: g,
 					subclass: i.prop === "subclass"
 				} } : {}
-			}, n(await m.next());
+			}, n(await h.next());
 		}, [r]),
 		importAnswer: (t) => e([], async () => {
 			if (!Y) throw Error("没有进行中的导入");
@@ -6327,23 +6415,23 @@ function Nc(e, t) {
 	};
 }
 // src/rules/kernel/frame/commands.ts
-var X = globalThis, Pc = class extends Error {
+var X = globalThis, Hc = class extends Error {
 	request;
 	constructor(e) {
 		super("KERNEL_NEEDS_DICE"), this.request = e;
 	}
-}, Fc = class extends Error {
+}, Uc = class extends Error {
 	where;
 	constructor(e) {
 		super("KERNEL_NEEDS_INPUT"), this.where = e;
 	}
 };
-function Ic(e, t) {
+function Wc(e, t) {
 	let n = X.CONFIG.Dice, r = n.randomUniform, i = X.foundry.dice.terms.Die.prototype, a = Object.hasOwn(i, "roll"), o = i.roll, s = 0, c = 0;
 	i.roll = function(...e) {
 		return c = this.faces, o.apply(this, e);
 	}, n.randomUniform = () => {
-		if (s >= e.length) throw new Pc({
+		if (s >= e.length) throw new Hc({
 			faces: c,
 			index: s
 		});
@@ -6358,18 +6446,18 @@ function Ic(e, t) {
 		value: e,
 		used: s
 	}), (e) => {
-		if (l(), e instanceof Pc) return {
+		if (l(), e instanceof Hc) return {
 			used: s,
 			needs: e.request
 		};
-		if (e instanceof Fc) return {
+		if (e instanceof Uc) return {
 			used: s,
 			input: e.where
 		};
 		throw e;
 	});
 }
-async function Lc(e) {
+async function Gc(e) {
 	let t = X.game.socket, n = t.emit, r = [];
 	t.emit = function(e, ...t) {
 		if (e === "modifyDocument" || e === "modifyDocumentBatch") {
@@ -6396,16 +6484,16 @@ async function Lc(e) {
 		t.emit = n;
 	}
 }
-function Rc(e) {
+function Kc(e) {
 	let t = X.foundry.applications.api.ApplicationV2.prototype, n = X.foundry.applications.sidebar?.AbstractSidebarTab, r = t.render;
 	return t.render = function() {
 		if (n && this instanceof n) return Promise.resolve(this);
-		throw new Fc(this.constructor.name);
+		throw new Uc(this.constructor.name);
 	}, e().finally(() => {
 		t.render = r;
 	});
 }
-function zc(e) {
+function qc(e) {
 	return e ? {
 		formula: e.formula,
 		total: e.total,
@@ -6421,7 +6509,7 @@ function zc(e) {
 	} : null;
 }
 var Z = (e) => X.game.actors.get(e, { strict: !0 });
-function Bc(e) {
+function Jc(e) {
 	let t = {};
 	for (let n of e) {
 		if (n.action !== "update" || n.type !== "Actor" || n.parentUuid) continue;
@@ -6437,15 +6525,15 @@ function Bc(e) {
 	}
 	return t;
 }
-var Vc = Promise.resolve();
+var Yc = Promise.resolve();
 function Q(e, t, n = [], r = {}) {
-	let i = Vc.then(() => Hc(e, t, n, r));
-	return Vc = i.then(() => void 0, () => void 0), i;
+	let i = Yc.then(() => Xc(e, t, n, r));
+	return Yc = i.then(() => void 0, () => void 0), i;
 }
-async function Hc(e, t, n, { ui: r = !1 }) {
+async function Xc(e, t, n, { ui: r = !1 }) {
 	let i, a = [];
 	try {
-		({value: i, changes: a} = await Lc(() => Ic(e, () => r ? t() : Rc(t)).then(async (e) => (await fe(), e))));
+		({value: i, changes: a} = await Gc(() => Wc(e, () => r ? t() : Kc(t)).then(async (e) => (await fe(), e))));
 	} catch (e) {
 		return {
 			status: "error",
@@ -6454,11 +6542,11 @@ async function Hc(e, t, n, { ui: r = !1 }) {
 			changes: a
 		};
 	}
-	let o = n.flatMap((e) => je(Z(e))), s = i.value;
+	let o = n.flatMap((e) => Me(Z(e))), s = i.value;
 	return {
 		status: i.needs ? "missing" : i.input ? "pending" : s?.kernelStatus ?? (o.length ? "unsupported" : "complete"),
 		result: s ?? null,
-		sources: Bc(a),
+		sources: Jc(a),
 		changes: a,
 		diceUsed: i.used,
 		missing: i.needs ? { dice: i.needs } : i.missing ?? null,
@@ -6466,32 +6554,32 @@ async function Hc(e, t, n, { ui: r = !1 }) {
 		unsupported: o
 	};
 }
-var Uc = Le(Q, Z), Wc = Xe(Q, Z), Gc = wt(Q), Kc = Or(Q, Z), qc = Mr(Q, Z), Jc = zr(Q), Yc = Ho(Q, Z, zc), Xc = Jo(Q, Z), Zc = Eo(Q, Z), Qc = ms(Q, Z), $c = Os(Q, Z), el = ti(Q), tl = On(Q), nl = Nc(Q, Z), rl = { configure: !1 }, il = 15e3, al = { create: !1 }, ol = {
-	warmImport: () => gn(),
-	...nl,
-	...Uc,
-	...Wc,
-	...Gc,
-	...Kc,
-	...qc,
-	...Jc,
-	...Yc,
-	...Xc,
+var Zc = Re(Q, Z), Qc = Ze(Q, Z), $c = Tt(Q), el = Or(Q, Z), tl = Fr(Q, Z), nl = Hr(Q), rl = Go(Q, Z, qc), il = Zo(Q, Z), al = ko(Q, Z), ol = _s(Q, Z), sl = js(Q, Z), cl = ii(Q), ll = kn(Q), ul = Vc(Q, Z), dl = { configure: !1 }, fl = 15e3, pl = { create: !1 }, ml = {
+	warmImport: () => _n(),
+	...ul,
 	...Zc,
 	...Qc,
 	...$c,
 	...el,
 	...tl,
+	...nl,
+	...rl,
+	...il,
+	...al,
+	...ol,
+	...sl,
+	...cl,
+	...ll,
 	roll: (e, t = {}, n = [], r = {}) => Q(n, async () => {
 		let n = {
 			basic: X.CONFIG.Dice.BasicRoll,
 			d20: X.CONFIG.Dice.D20Roll,
 			damage: X.CONFIG.Dice.DamageRoll
 		}, i = new (r.kind ? n[r.kind] : X.Roll)(e, t, r.options ? structuredClone(r.options) : void 0);
-		return await i.evaluate({ allowInteractive: !1 }), zc(i);
+		return await i.evaluate({ allowInteractive: !1 }), qc(i);
 	}),
 	damage: (e, t, n = [], r = {}) => Q(n, async () => {
-		let n = Z(e), i = n.system.attributes.hp, a = Number(i.value ?? 0) + Number(i.temp ?? 0), o = Array.isArray(t) ? qo(n, t, r) : null;
+		let n = Z(e), i = n.system.attributes.hp, a = Number(i.value ?? 0) + Number(i.temp ?? 0), o = Array.isArray(t) ? Xo(n, t, r) : null;
 		await n.applyDamage(t, r);
 		let s = n.system.attributes.hp, c = a - (Number(s.value ?? 0) + Number(s.temp ?? 0)), l = c > 0 && n.concentration?.effects?.size ? {
 			dc: n.getConcentrationDC(c),
@@ -6511,15 +6599,15 @@ var Uc = Le(Q, Z), Wc = Xe(Q, Z), Gc = wt(Q), Kc = Or(Q, Z), qc = Mr(Q, Z), Jc =
 		});
 		return n ? JSON.parse(JSON.stringify(n, (e, t) => e === "clone" ? void 0 : t)) : null;
 	}, [e]),
-	save: (e, t, n = []) => Q(n, async () => (await Z(e).rollSavingThrow({ ability: t }, rl, al))?.map(zc) ?? null, [e]),
-	skill: (e, t, n = []) => Q(n, async () => (await Z(e).rollSkill({ skill: t }, rl, al))?.map(zc) ?? null, [e]),
+	save: (e, t, n = []) => Q(n, async () => (await Z(e).rollSavingThrow({ ability: t }, dl, pl))?.map(qc) ?? null, [e]),
+	skill: (e, t, n = []) => Q(n, async () => (await Z(e).rollSkill({ skill: t }, dl, pl))?.map(qc) ?? null, [e]),
 	attack: (e, t, n = []) => Q(n, async () => {
 		let n = Z(e).items.get(t, { strict: !0 }).system.activities.find((e) => e.type === "attack");
 		if (!n) return null;
-		let r = await n.rollAttack({}, rl, al), i = await n.rollDamage({}, rl, al);
+		let r = await n.rollAttack({}, dl, pl), i = await n.rollDamage({}, dl, pl);
 		return {
-			attack: r?.map(zc) ?? null,
-			damage: i?.map(zc) ?? null
+			attack: r?.map(qc) ?? null,
+			damage: i?.map(qc) ?? null
 		};
 	}, [e]),
 	attribution: (e, t) => Object.fromEntries(t.map((t) => [t, (Z(e)._prepareActiveEffectAttributions(t) ?? []).map((e) => ({
@@ -6527,9 +6615,9 @@ var Uc = Le(Q, Z), Wc = Xe(Q, Z), Gc = wt(Q), Kc = Or(Q, Z), qc = Mr(Q, Z), Jc =
 		mode: e.mode,
 		value: e.value
 	}))])),
-	unsupported: () => X.game.actors.contents.flatMap((e) => je(e)),
+	unsupported: () => X.game.actors.contents.flatMap((e) => Me(e)),
 	convert: async (e, t, n = {}) => {
-		let r = await Be(), i = {
+		let r = await Ve(), i = {
 			classFeature: r.DataConverterClassSubclassFeature,
 			subclassFeature: r.DataConverterClassSubclassFeature,
 			feat: r.DataConverterFeat,
@@ -6543,7 +6631,7 @@ var Uc = Le(Q, Z), Wc = Xe(Q, Z), Gc = wt(Q), Kc = Or(Q, Z), qc = Mr(Q, Z), Jc =
 		}, a = (e) => {
 			let t;
 			return Promise.race([e, new Promise((e, n) => {
-				t = setTimeout(() => n(Error(`PROBE_TIMEOUT ${il}`)), il);
+				t = setTimeout(() => n(Error(`PROBE_TIMEOUT ${fl}`)), fl);
 			})]).finally(() => clearTimeout(t));
 		}, o = (e) => r.MiscUtil.copyFast(e), s = [];
 		for (let c of t) {
@@ -6579,8 +6667,8 @@ var Uc = Le(Q, Z), Wc = Xe(Q, Z), Gc = wt(Q), Kc = Or(Q, Z), qc = Mr(Q, Z), Jc =
 		}
 		return s;
 	}
-}, sl = (e) => e instanceof Error ? e.message : String(e);
-async function cl(e, r, i) {
+}, hl = (e) => e instanceof Error ? e.message : String(e);
+async function gl(e, r, i) {
 	let a = (e) => e.pack.docIdLocal, o = /* @__PURE__ */ new Map();
 	if (await i(e) === null) return {
 		accepted: e,
@@ -6619,7 +6707,7 @@ async function cl(e, r, i) {
 		errors: o
 	};
 }
-async function ll(e, t) {
+async function _l(e, t) {
 	let { BrewUtil2: n, DataUtil: r, Parser: i, Renderer: a } = globalThis;
 	await n.pGetBrew(), r.brew.pLoadSourceIndex = async () => ({}), r.prerelease.pLoadSourceIndex = async () => ({});
 	let o = a.item;
@@ -6630,7 +6718,7 @@ async function ll(e, t) {
 		"entryMap",
 		"_additionalTypeEntriesMap",
 		"_masteryMap"
-	], l = c.map((e) => o[e]), u = new Set(Object.values(r).filter((e) => typeof e?.pMergeCopy == "function")), { accepted: d, errors: f } = await cl(e, new Set(Object.keys(i.SOURCE_JSON_TO_FULL).map((e) => e.toLowerCase())), async (e) => {
+	], l = c.map((e) => o[e]), u = new Set(Object.values(r).filter((e) => typeof e?.pMergeCopy == "function")), { accepted: d, errors: f } = await gl(e, new Set(Object.keys(i.SOURCE_JSON_TO_FULL).map((e) => e.toLowerCase())), async (e) => {
 		let i = structuredClone(e.map((e) => e.doc)), a = "trpg-kernel-brew-check", d = [...u].map((e) => [e, e._mergeCache]), f = /* @__PURE__ */ new Set(), p = ["pLoadByMeta", "_pDoMetaMerge_handleCopyProp"].map((e) => [e, r[e]]);
 		try {
 			for (let [e] of d) e._mergeCache = {};
@@ -6665,7 +6753,7 @@ async function ll(e, t) {
 			}
 			return null;
 		} catch (e) {
-			return sl(e);
+			return hl(e);
 		} finally {
 			for (; f.size;) await Promise.allSettled(f);
 			for (let [e, t] of p) r[e] = t;
@@ -6699,8 +6787,8 @@ async function ll(e, t) {
 	};
 }
 // src/rules/kernel/frame/module-roots.ts
-var ul = globalThis;
-function dl(e, t) {
+var vl = globalThis;
+function yl(e, t) {
 	if (!e) return null;
 	let n = new URL(".", location.href);
 	if (t.origin !== n.origin || !t.pathname.startsWith(n.pathname)) return null;
@@ -6711,32 +6799,32 @@ function dl(e, t) {
 	}
 	return null;
 }
-function fl(e) {
+function bl(e) {
 	if (!e || !Object.keys(e).length) return;
-	let t = ul.fetch.bind(ul);
-	ul.fetch = async (n, r) => {
-		let i = typeof n == "string" ? n : n instanceof URL ? n.href : n.url, a = dl(e, new URL(i, location.href));
+	let t = vl.fetch.bind(vl);
+	vl.fetch = async (n, r) => {
+		let i = typeof n == "string" ? n : n instanceof URL ? n.href : n.url, a = yl(e, new URL(i, location.href));
 		if (!a) return t(n, r);
 		let o = await t(n instanceof Request ? new Request(a, n) : a, r);
 		return o.status === 404 ? t(n, r) : o;
 	};
 }
 // src/ui/styles/build-frame.css?inline
-var pl = "html,body{color:var(--text);font-family:var(--font-sans);font-size:var(--fs-md);line-height:var(--lh-ui);--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;background:var(--bg)!important}@media (prefers-color-scheme:dark){html,body{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark}}body,.application,.window-app{--background:var(--surface);--color-header-background:var(--head-bg);--color-border:var(--line);--color-tabs-border:var(--line);--color-fieldset-border:var(--line);--color-form-hint:var(--text3);--color-form-hint-hover:var(--text2);--color-form-label:var(--text2);--color-form-label-hover:var(--text);--color-text-emphatic:var(--text);--color-text-primary:var(--text);--color-text-secondary:var(--text2);--color-text-subtle:var(--text3);--color-text-selection:var(--text);--color-text-selection-bg:var(--primary-tint);--table-background-color:var(--surface);--table-header-bg-color:var(--bg-sunk);--table-header-border-color:var(--line);--table-header-text-color:var(--text);--table-row-color-even:var(--bg-sunk);--table-row-color-odd:transparent;--table-row-color-highlight:var(--primary-tint);--content-link-background:var(--primary-tint);--content-link-border-color:var(--primary-tint-line);--content-link-text-color:var(--primary-text);--content-link-icon-color:var(--primary-text);--color-text-dark-primary:var(--text);--hotbar-height:0px;--color-scheme:light}@media (prefers-color-scheme:dark){body,.application,.window-app{--color-scheme:dark}}.application,.window-app{overflow:hidden;color-scheme:var(--color-scheme)!important;background:var(--surface)!important;color:var(--text)!important;font-family:var(--font-sans)!important;border:var(--border) solid var(--line)!important;border-radius:var(--r-lg)!important;box-shadow:var(--shadow-3)!important}.application .window-header,.window-app .window-header{min-height:var(--hit);background:var(--head-bg)!important;color:var(--head-ink)!important;border:0!important;border-bottom:var(--border) solid var(--head-line)!important;font-family:var(--font-sans)!important;font-size:var(--fs-md)!important;padding:0 var(--sp-3)!important}.window-title{font-family:var(--font-sans)!important;font-size:var(--fs-md)!important;font-weight:var(--fw-semibold)!important;color:inherit!important}.window-header button,.window-header .header-control,.window-header a{box-shadow:none!important;color:var(--head-ink2)!important;background:0 0!important;border:0!important;min-height:0!important}.window-header button:hover,.window-header .header-control:hover,.window-header a:hover{color:var(--head-ink)!important;background:var(--head-hover)!important}.window-content{background:var(--surface)!important;color:var(--text)!important;-webkit-backdrop-filter:none!important;font-family:var(--font-sans)!important;font-size:var(--fs-md)!important}.window-resize-handle{opacity:.5;filter:none!important}.ve-app-window,.ve-window,.ve-ui-modal__overlay,.ve-hwin,.ve-ui-tab-side__wrp-tab{background:var(--surface)!important;color:var(--text)!important}.window-content a{color:var(--primary-text)!important}.window-content hr{border:0!important;border-top:var(--border) solid var(--line)!important;background:0 0!important}.window-content h1,.window-content h2,.window-content h3,.window-content h4,.window-content h5{border:0;color:var(--text)!important;font-family:var(--font-sans)!important;text-shadow:none!important}.window-content table,.window-content th,.window-content td{color:var(--text)!important;border-color:var(--line)!important}.window-content button,.window-content .ve-btn{font:inherit;min-height:30px;padding:0 var(--sp-3);cursor:pointer;font-size:var(--fs-sm)!important;border:var(--border) solid var(--line-ctrl)!important;border-radius:var(--r-sm)!important;background:var(--surface)!important;color:var(--text)!important;box-shadow:none!important;text-shadow:none!important;background-image:none!important}.window-content button:hover,.window-content .ve-btn:hover{background:var(--bg-hover)!important}.window-content .ve-btn-primary,.window-content button.ve-btn-primary{background:var(--primary)!important;border-color:var(--primary)!important;color:var(--on-primary)!important}.window-content .ve-btn-primary:hover{background:var(--primary-hover)!important}.window-content .ve-btn.active,.window-content button.active{background:var(--primary-tint)!important;border-color:var(--primary-tint-line)!important;color:var(--primary-text)!important}.window-content button:disabled,.window-content .ve-btn:disabled{opacity:.5;cursor:default}.window-content input[type=text],.window-content input[type=number],.window-content input[type=search],.window-content select,.window-content textarea{font:inherit;min-height:30px;font-size:var(--fs-sm)!important;color:var(--text)!important;background:var(--surface)!important;border:var(--border) solid var(--line-ctrl)!important;border-radius:var(--r-sm)!important;box-shadow:none!important}.window-content input[type=checkbox],.window-content input[type=radio]{accent-color:var(--primary)}.window-content button:focus-visible,.window-content input:focus-visible,.window-content select:focus-visible,.window-content textarea:focus-visible{outline-offset:1px;outline:2px solid var(--focus)!important}.window-content .ve-muted,.window-content .ve-text-muted{color:var(--text2)!important}", ml = ".application.trpg-main{box-shadow:none!important;border:0!important;border-radius:0!important}.application.trpg-main>.window-header{display:none!important}.application.trpg-main>.window-content{padding:0!important}.application:not(.trpg-main)>.window-header{min-height:52px;background:var(--surface)!important;color:var(--text)!important;border-bottom:var(--border) solid var(--line)!important;padding:0 var(--sp-3) 0 var(--sp-5)!important}.application:not(.trpg-main) .window-title{font-size:var(--fs-xl)!important}.window-header [data-action=close]{border-radius:var(--r-sm);width:32px;height:32px;color:var(--text2)!important;font-size:0!important}.window-header [data-action=close]:before{content:\"✕\";font:16px/1 var(--font-sans)}.window-header [data-action=close]:hover{background:var(--bg-hover)!important;color:var(--text)!important}.ve-ui-tab__wrp-tab-heads--border{gap:var(--sp-1);counter-reset:trpg-step;flex-wrap:wrap;padding:var(--sp-3) var(--sp-4)!important;border:0!important;border-bottom:var(--border) solid var(--line)!important;background:var(--surface)!important;display:flex!important}.window-content .ve-ui-tab__btn-tab-head{counter-increment:trpg-step;align-items:center;gap:var(--sp-2);min-height:32px!important;padding:0 var(--sp-3)!important;border-radius:var(--r-pill)!important;color:var(--text2)!important;font-size:var(--fs-sm)!important;background:0 0!important;border:0!important;width:auto!important;transition:none!important;display:inline-flex!important}.window-content .ve-ui-tab__btn-tab-head:before{content:counter(trpg-step);border:var(--border) solid var(--line-ctrl);width:20px;height:20px;font-size:var(--fs-xs);border-radius:50%;place-items:center;display:inline-grid}.window-content .ve-ui-tab__btn-tab-head:hover{background:var(--bg-hover)!important}.window-content .ve-ui-tab__btn-tab-head.ve-active{font-weight:var(--fw-semibold);background:var(--primary)!important;color:var(--on-primary)!important}.window-content .ve-ui-tab__btn-tab-head.ve-active:before{border-color:currentColor}.window-content hr.ve-hr-1.ve-w-100:has(+.ve-flex-h-right){display:none}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary){gap:var(--sp-2);border-top:var(--border) solid var(--line-ctrl);padding:var(--sp-3) var(--sp-4)!important;background:var(--bg-side)!important}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary) .ve-btn{font-weight:var(--fw-semibold);min-height:var(--hit)!important;padding:0 var(--sp-5)!important;font-size:var(--fs-md)!important}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary) .ve-btn-group{gap:var(--sp-2)}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary) .ve-vr-2{display:none}.window-content .ve-flex-col:has(>hr.ve-hr-2:first-child){padding:var(--sp-3) 0;border:0;border-top:var(--border) solid var(--line);border-radius:0;margin:0;background:0 0!important}.window-content .ve-flex-col>hr.ve-hr-2:first-child{display:none}.window-content .ve-bold{font-weight:var(--fw-semibold)}.window-content .veapp__bg-foundry{background:var(--surface)!important}.window-content .stripe-even,.window-content .stripe-odd,.window-content .stripe-odd-table tr,.window-content .ve-cls-tbl__stripe-odd,.window-content .stripe-odd-table tbody tr:nth-child(odd){background:0 0!important}.window-content input[type=checkbox],.window-content input[type=radio]{accent-color:var(--primary);margin:0;appearance:auto!important;background:0 0!important;border:0!important;width:16px!important;height:16px!important}.window-content input[type=checkbox]:before,.window-content input[type=checkbox]:after,.window-content input[type=radio]:before,.window-content input[type=radio]:after{content:none!important;display:none!important}:is(.window-content label:not(.p6-choice-option):has(>label>input[type=checkbox]),.window-content label:not(.p6-choice-option):has(>label>input[type=radio])){margin:0 0 var(--sp-1);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);cursor:pointer;padding:var(--sp-1) var(--sp-2)!important;background:var(--surface)!important}.window-content label:not(.p6-choice-option):has(>label>input:checked){border-color:var(--primary);background:var(--primary-tint)!important}.window-content .veapp__list-row,.window-content .manc__list-row{border-bottom:var(--border) solid var(--line);align-items:center;min-height:36px;background:var(--surface)!important}.window-content .veapp__list-row-hoverable:hover,.window-content .manc__list-row:hover{background:var(--bg-hover)!important}.window-content .veapp__list-row:has(input:checked){box-shadow:inset 3px 0 0 var(--primary);font-weight:var(--fw-semibold);background:var(--primary-tint)!important}:is(.window-content .ve-input-group:has(>.ve-btn-5et)>.ve-btn,.window-content .sortlabel .ve-btn,.window-content .ve-btn.sort){font-weight:var(--fw-semibold);background:var(--bg-sunk)!important;border-color:var(--line)!important;color:var(--text2)!important;font-size:var(--fs-xs)!important;border-radius:0!important}.window-content .manc-sp__btn-learn-spell,.window-content .manc-sp__btn-prepare,.window-content .ve-fltr__mini-pill{border-radius:var(--r-sm)!important}.window-content .manc-sp__btn-learn-spell.ve-active,.window-content .manc-sp__btn-prepare.ve-active,.window-content .ve-btn.ve-active:not(.ve-ui-tab__btn-tab-head){background:var(--primary)!important;border-color:var(--primary)!important;color:var(--on-primary)!important}.window-content .ve-fltr__mini-pill{background:var(--primary-tint)!important;border:var(--border) solid var(--primary-tint-line)!important;color:var(--primary-text)!important}.window-content .ve-ui-sel2__ipt-display,.window-content .ve-ui-sel2__ipt-search{min-height:var(--hit)!important;padding:0 var(--sp-3)!important;background:var(--surface)!important;color:var(--text)!important;font-size:var(--fs-md)!important}.window-content .ve-ui-sel2__wrp-options{border-radius:var(--r-sm);box-shadow:var(--shadow-2);z-index:20;background:var(--surface)!important;border:var(--border) solid var(--line-ctrl)!important}.window-content .ve-ui-sel2__disp-option{border-bottom:var(--border) solid var(--line);min-height:40px;font-weight:var(--fw-semibold);padding:0 var(--sp-4)!important;background:var(--surface)!important;color:var(--text)!important}.window-content .ve-ui-sel2__disp-option:hover,.window-content .ve-ui-sel2__disp-option:focus{box-shadow:inset 3px 0 0 var(--primary);outline:0;background:var(--bg-hover)!important}.window-content .ve-rd__h,.window-content .entry-title-inner,.window-content .ve-rd__h .entry-title-inner{font-family:var(--font-sans)!important;font-variant:normal!important;font-weight:var(--fw-semibold)!important;letter-spacing:0!important;color:var(--text)!important}.window-content table th,.window-content .ve-rd__table thead th,.window-content .ve-cls-tbl th{font-weight:var(--fw-semibold);font-size:var(--fs-xs);background:var(--bg-sunk)!important;color:var(--text2)!important}.window-content table td,.window-content table th{padding:var(--sp-1) var(--sp-2);border:0!important;border-bottom:var(--border) solid var(--line)!important}.window-content table{background:var(--surface)!important;color:var(--text)!important;font-family:var(--font-sans)!important;border-color:var(--line)!important}.window-content table tr{background:0 0!important}.window-content .ve-tbl-border{background:var(--line)!important}.window-content .ve-stats__th-name{background:var(--surface)!important;border-bottom:var(--border) solid var(--line)!important}.window-content .ve-stats__h-name{font-family:var(--font-sans)!important;font-variant:normal!important;font-size:var(--fs-lg)!important;font-weight:var(--fw-semibold)!important;color:var(--text)!important}.window-content .ve-stats__wrp-h-source,.window-content .ve-stats__wrp-h-source a{font-family:var(--font-sans)!important;font-size:var(--fs-xs)!important;color:var(--text3)!important}.application.trpg-main .ve-ui-tab__wrp-tab-body{padding:var(--sp-3) var(--sp-4)!important;background:var(--surface)!important;border:0!important}.window-content input[readonly],.window-content input:disabled{background:var(--bg-sunk)!important;border-color:var(--line)!important;color:var(--text2)!important}", hl = ".p6-builder{width:100%;height:100%;min-height:0;font-family:var(--font-sans);flex-direction:column;display:flex}.p6-builder [hidden],.p6-builder .p6-builder-inactive{display:none!important}.p6-builder-nav{align-items:center;gap:var(--sp-1);padding:var(--sp-3) var(--sp-4);border-bottom:var(--border) solid var(--line);flex:none;display:flex;overflow-x:auto}.p6-builder button.p6-builder-tab,.p6-builder button.p6-builder-btn,.p6-builder button.p6-picker-row{color:var(--text);background:var(--surface);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);min-height:var(--hit);padding:0 var(--sp-3);font:inherit;cursor:pointer;transition:none}.p6-builder button.p6-builder-btn:hover,.p6-builder button.p6-builder-tab:hover,.p6-builder button.p6-picker-row:hover{background:var(--bg-hover)}.p6-builder .p6-builder-tab{align-items:center;gap:var(--sp-2);white-space:nowrap;flex:none;display:inline-flex}.p6-builder button.p6-builder-tab{min-height:32px;color:var(--text2);font-size:var(--fs-sm);border-radius:var(--r-pill)!important;background:0 0!important;border-color:#0000!important}.p6-builder button.p6-builder-tab:hover{background:var(--bg-hover)!important}.p6-builder-tab i{border:var(--border) solid var(--line-ctrl);border-radius:50%;place-items:center;width:20px;height:20px;font-style:normal;display:inline-grid}.p6-builder .p6-builder-tab[data-done=true] i{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}.p6-builder .p6-builder-past{padding:0 var(--sp-3);color:var(--text2);font-size:var(--fs-sm)}.p6-builder button.p6-builder-tab[aria-current],.p6-builder button.p6-builder-primary,.p6-builder button.p6-builder-btn[aria-pressed=true]{background:var(--primary)!important;color:var(--on-primary)!important}.p6-builder button.p6-builder-tab[aria-current] i{border-color:currentColor}.p6-builder button:disabled{cursor:not-allowed}.p6-builder button.p6-builder-btn:disabled{opacity:.55}.p6-builder .p6-builder-step{flex-direction:column;flex:1;min-height:0;display:flex;overflow:hidden;padding:0!important}.p6-builder .p6-builder-split:not(.p6-builder-inactive){grid-template-columns:minmax(175px,5fr) minmax(0,7fr);display:grid!important}.p6-builder-panel{flex-direction:column;min-width:0;min-height:0;display:flex;overflow:auto}.p6-native-body{padding:var(--sp-3) var(--sp-4);min-width:0}.p6-builder-selection{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);z-index:2;background:var(--surface);border-bottom:var(--border) solid var(--line);flex-wrap:wrap;flex:none;display:flex;position:sticky;top:0}.p6-builder-selection-title{min-width:4em;font-size:var(--fs-lg);font-weight:var(--fw-semibold);flex:1;margin:0}.p6-builder-selection .p6-builder-btn{min-height:32px!important}.p6-builder-split .p6-native-body>.ve-flex{flex-direction:column;height:auto!important}.p6-builder-split .p6-native-body>.ve-flex>.ve-flex-col{width:100%!important;overflow:visible!important}.p6-builder-split .p6-native-body>.ve-flex>.ve-vr-1{display:none!important}.p6-builder-split .p6-native-body>.ve-flex:has(>.ve-vr-1)>.ve-vr-1+.ve-flex-col{display:none!important}.p6-builder-rail{border-right:var(--border) solid var(--line);min-width:0;min-height:0}.p6-picker{flex-direction:column;height:100%;min-height:0;display:flex}.p6-picker-search{min-height:var(--hit);width:auto;margin:var(--sp-3) var(--sp-4) var(--sp-2);color:var(--text);background:var(--surface);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);flex:none}.p6-picker-list{flex-direction:column;flex:1;min-height:0;display:flex;overflow:auto}.p6-builder button.p6-picker-row{justify-content:space-between;align-items:center;gap:var(--sp-2);text-align:left;flex:none;width:100%;display:flex;border:0!important;border-bottom:var(--border) solid var(--line)!important;border-radius:0!important}.p6-builder button.p6-picker-row[data-preview=true]{background:var(--primary-tint)!important;box-shadow:inset 2px 0 var(--accent)!important}.p6-builder .p6-picker-row[aria-pressed=true] .p6-picker-source:before{content:\"✓\";margin-right:var(--sp-2);color:var(--text)}.p6-picker-source,.p6-picker-status{color:var(--text2);font-size:var(--fs-xs)}.p6-picker-status{padding:var(--sp-2) var(--sp-4);flex:none;margin:0}.p6-builder-footer{justify-content:flex-end;align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);background:var(--bg-side);border-top:var(--border) solid var(--line);flex-wrap:wrap;flex:none;display:flex}.p6-builder-hint{color:var(--text2);font-size:var(--fs-xs);margin-right:auto}.p6-builder-feedback{color:var(--danger-text);flex-basis:100%;margin:0}.p6-builder-feedback:empty{display:none}.p6-builder-switch{gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);display:flex}.p6-builder-review{min-height:0;padding:var(--sp-4) var(--sp-5);flex:1;overflow:auto}.p6-builder-review h2{margin:0 0 var(--sp-4);font-size:var(--fs-xl)}.p6-builder-summary{gap:var(--sp-2) var(--sp-3);grid-template-columns:minmax(64px,100px) 1fr;margin:0;display:grid}.p6-builder-summary dt{color:var(--text2)}.p6-builder-summary dd{margin:0}.p6-builder-todo{margin-top:var(--sp-4);padding:var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--warn-bg)}.p6-builder-todo-row{justify-content:space-between;gap:var(--sp-2);padding-top:var(--sp-2);align-items:center;display:flex}.p6-level{justify-content:space-between;align-items:center;gap:var(--sp-2);padding:var(--sp-1) 0;display:flex}.p6-level select{width:auto;min-height:34px;padding:0 var(--sp-3)}.p6-choice-progress{color:var(--accent-text);width:100%}.p6-choice-progress[data-done=true]{color:var(--success-text)}.p6-builder button[title]:has(>.fa-magnifying-glass:only-child){width:auto!important;padding-inline:var(--sp-2)!important}.p6-builder button[title]:has(>.fa-magnifying-glass:only-child):after{content:attr(title)}.window-content button.ve-btn-xxs:has(>.fa-check:only-child){width:auto!important;padding-inline:var(--sp-2)!important}.window-content button.ve-btn-xxs:has(>.fa-check:only-child):after{content:\"选择\"}.p6-builder-spells .p6-native-body>.ve-flex{flex-direction:column;height:auto!important}.p6-builder-spells .p6-native-body>.ve-flex>.ve-flex-col{flex:none!important;height:auto!important;overflow:visible!important}.p6-builder-spells .p6-native-body>.ve-flex>.ve-vr-1,.p6-builder-spells .manc__list-row>:is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)){display:none!important}.p6-builder-spells .p6-native-body .manc__list:has(.manc__list-row)~.ve-input-group{display:none!important}.p6-builder-spells .manc__list-row{gap:var(--sp-2);min-height:var(--hit);justify-content:space-between}.p6-builder-spells .manc__list-row>:first-child{flex:1;width:auto!important}.p6-builder-spells .manc__list-row>:nth-child(7){flex:0 0 4.5em;text-align:right!important;width:auto!important}.p6-builder-spells .manc__list-row>:last-child{gap:var(--sp-1);flex:none;display:flex;width:auto!important}@media (width<=520px){.p6-builder-rail{border-right:0}.p6-builder-nav,.p6-builder-footer,.p6-builder-review{padding-inline:var(--sp-3)}.p6-builder-attributes .p6-native-body{padding-inline:var(--sp-2);overflow-x:auto}.p6-builder-attributes .ve-statgen-pb__cell{min-width:0!important}.p6-builder-attributes .ve-statgen-shared__ipt:not(.ve-statgen-pb__ipt-budget){width:41px!important;padding-inline:var(--sp-1)!important}.p6-builder-attributes select.ve-statgen-shared__ipt{appearance:none;text-align:center;padding-inline:0!important}}.p6-choice-instruction{display:none!important}.p6-ability-methods{gap:var(--sp-1);flex-wrap:wrap;display:flex}.p6-builder-attributes .ve-statgen-shared__wrp-header{gap:var(--sp-3);flex-wrap:wrap}.p6-builder-attributes:not([data-mode=pointbuy]) .ve-mobile-sm__flex-col.ve-mb-2:has(.ve-statgen-pb__ipt-budget){display:none!important}.p6-builder [onmouseover*=Renderer\\.hover],.p6-builder [onclick*=Renderer\\.hover]{pointer-events:none!important;color:inherit!important;cursor:inherit!important;text-decoration:none!important}.p6-builder .veapp__btn-filter,.p6-builder .ve-fltr__mini-view{display:none!important}.p6-builder button:has(>.glyphicon-filter){display:none!important}.p6-builder button:has(>.glyphicon-resize-small){display:none!important}.p6-builder .ve-btn-group:has(>button>.glyphicon-refresh){display:none!important}:is(.p6-builder .ve-btn-group:has(.ve-ui-sel2__wrp[style*=none]),.p6-builder .ve-bold:has(+.ve-btn-group .ve-ui-sel2__wrp[style*=none])){display:none!important}.p6-builder-spells .manc__list-row>:nth-child(7),.p6-builder-spells .manc__list-row>:nth-child(7) *{font-size:var(--fs-xs);color:var(--text3)!important}.p6-builder-card{padding:var(--sp-3) var(--sp-4) var(--sp-5);border-top:var(--border) solid var(--line);color:var(--text);font-size:var(--fs-sm);line-height:1.65}.p6-builder-card>table{width:100%;border:0!important}.p6-builder-card td,.p6-builder-card th{padding:var(--sp-1) 0!important;border:0!important}.p6-builder-card-note{margin:0 0 var(--sp-2);color:var(--text2)}.p6-builder .p6-choice-group{align-items:center;gap:var(--sp-2);flex-wrap:wrap;background:0 0!important;border:0!important;height:auto!important;min-height:0!important;padding:0!important;display:flex!important;overflow:visible!important}.p6-builder .p6-choice-group>:not(.p6-choice-option){flex-basis:100%;width:100%!important}.p6-builder .p6-choice-group>hr{margin:var(--sp-1) 0}.p6-builder .p6-choice-progress{color:var(--accent-text);font-size:var(--fs-xs)}.p6-builder .p6-choice-progress[data-done=true]{color:var(--success-text)}.p6-builder .p6-choice-option{white-space:nowrap;align-items:center;gap:var(--sp-1);border-radius:var(--r-sm);min-height:36px;color:var(--text);cursor:pointer;flex:none;position:relative;width:auto!important;padding:0 var(--sp-3)!important;border:var(--border) solid var(--line-ctrl)!important;background:var(--surface)!important;justify-content:flex-start!important;margin:0!important;display:inline-flex!important}.p6-builder .p6-choice-option>label:has(>input){clip-path:inset(50%);margin:0;padding:0;overflow:hidden;width:1px!important;height:1px!important;position:absolute!important}.p6-builder .p6-choice-option>div,.p6-builder .p6-choice-option .ve-w-100{white-space:nowrap;flex:none!important;width:auto!important;max-width:none!important;padding:0!important}.p6-builder .p6-choice-option .ve-help{border-bottom:0!important;text-decoration:none!important}.p6-builder .p6-choice-option:hover{background:var(--bg-hover)!important}.p6-builder .p6-choice-option:has(input:checked){color:var(--on-primary);background:var(--primary)!important;border-color:var(--primary)!important}.p6-builder .p6-choice-option:has(input:checked):before{content:\"✓\";font-size:var(--fs-xs)}.p6-builder .p6-choice-option:has(input:checked) .ve-muted{opacity:.8;color:inherit!important}.p6-builder .p6-choice-option:has(input:disabled):not(:has(input:checked)){color:var(--disabled-text);cursor:not-allowed;background:var(--disabled-bg)!important}.p6-builder .p6-choice-option:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}.p6-builder .p6-choice-option .veapp__msg-warning:empty{display:none}.p6-builder .p6-choice-option .veapp__msg-warning:has(.fa-check){display:none!important}.p6-builder .p6-choice-option:has(.veapp__msg-warning .fa-check):after{content:\"已有\";margin-left:var(--sp-1);color:var(--text3);font-size:var(--fs-xs)}.p6-builder-equipment .imp-cls__wrp-equi-group{gap:var(--sp-2);padding:var(--sp-3) 0!important;border:0!important;border-top:var(--border) solid var(--line)!important;background:0 0!important;margin:0!important}.p6-builder-equipment .imp-cls__wrp-equi-group>div{min-height:var(--hit);padding:var(--sp-2) var(--sp-3) var(--sp-2) 40px;border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);position:relative;justify-content:flex-start!important}.p6-builder-equipment .imp-cls__wrp-equi-group>div:has(>.ve-active){border-color:var(--primary);background:var(--primary-tint)}.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key,.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key.ve-active{z-index:0;inset:0;border-radius:var(--r-sm)!important;color:#0000!important;width:auto!important;height:auto!important;box-shadow:none!important;background:0 0!important;border:0!important;margin:0!important;font-size:0!important;position:absolute!important}.p6-builder-equipment .imp-cls__disp-equi-choice-key:before{content:\"\";left:var(--sp-3);border:2px solid var(--line-ctrl);box-sizing:border-box;border-radius:50%;width:16px;height:16px;margin-top:-8px;position:absolute;top:50%}.p6-builder-equipment .imp-cls__disp-equi-choice-key.ve-active:before{border:5px solid var(--primary)}.p6-builder-equipment .imp-cls__disp-equi-choice-key:focus-visible{outline:2px solid var(--focus)!important}.p6-builder-equipment .imp-cls__wrp-equi-group>div>.ve-w-100{z-index:1;pointer-events:none;position:relative}.p6-builder-equipment .imp-cls__wrp-equi-group>div>.ve-w-100 :is(button,input,select){pointer-events:auto}.p6-builder-equipment .imp-cls__wrp-equi-group>div:has(>.imp-cls__disp-equi-choice-key:disabled){padding-left:var(--sp-3);border-color:var(--line);background:var(--bg-sunk)}.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key:disabled{visibility:hidden!important;display:none!important}.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key:disabled:before{content:none!important}.p6-builder-equipment button:has(>.fa-magnifying-glass){align-items:center;gap:var(--sp-1);min-height:32px;width:auto!important;padding:0 var(--sp-2)!important;border:var(--border) solid var(--line-ctrl)!important;border-radius:var(--r-sm)!important;background:var(--surface)!important;color:var(--text)!important;display:inline-flex!important}.p6-builder-equipment button:has(>.fa-magnifying-glass)>.fa-magnifying-glass{display:none}.p6-builder-equipment button:has(>.fa-magnifying-glass):after{content:attr(title) \" ▾\"!important}.p6-equip-picker{z-index:30;pointer-events:auto;background:var(--surface);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);width:min(340px,100%);box-shadow:var(--shadow-2);flex-direction:column;display:flex;position:absolute;top:calc(100% + 4px);left:0}.p6-builder-equipment .imp-cls__wrp-equi-group>div>.ve-w-100:has(.p6-equip-picker){z-index:20}.p6-equip-picker .p6-picker-search{margin:var(--sp-2)}.p6-equip-picker-list{border-top:var(--border) solid var(--line);max-height:220px;overflow:auto}.p6-builder button.p6-equip-picker-clear{min-height:32px;margin:var(--sp-1) var(--sp-2);padding:0 var(--sp-2);color:var(--primary-text);font:inherit;font-size:var(--fs-sm);cursor:pointer;background:0 0;border:0;align-self:flex-start}.p6-builder-to-list{display:none}@media (width<=520px){.p6-builder .p6-builder-split:not(.p6-builder-inactive){grid-template-rows:minmax(0,1fr)!important;grid-template-columns:1fr!important}.p6-builder-split[data-view=list]>.p6-builder-panel,.p6-builder-split[data-view=card]>.p6-builder-rail{display:none!important}.p6-builder-split .p6-builder-rail{border-bottom:0}.p6-builder button.p6-builder-to-list{color:var(--primary-text);align-items:center;display:inline-flex;padding:0 var(--sp-1)!important;background:0 0!important;border:0!important}}", gl = globalThis;
-function _l(e = [
+var xl = "html,body{color:var(--text);font-family:var(--font-sans);font-size:var(--fs-md);line-height:var(--lh-ui);--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;background:var(--bg)!important}@media (prefers-color-scheme:dark){html,body{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark}}body,.application,.window-app{--background:var(--surface);--color-header-background:var(--head-bg);--color-border:var(--line);--color-tabs-border:var(--line);--color-fieldset-border:var(--line);--color-form-hint:var(--text3);--color-form-hint-hover:var(--text2);--color-form-label:var(--text2);--color-form-label-hover:var(--text);--color-text-emphatic:var(--text);--color-text-primary:var(--text);--color-text-secondary:var(--text2);--color-text-subtle:var(--text3);--color-text-selection:var(--text);--color-text-selection-bg:var(--primary-tint);--table-background-color:var(--surface);--table-header-bg-color:var(--bg-sunk);--table-header-border-color:var(--line);--table-header-text-color:var(--text);--table-row-color-even:var(--bg-sunk);--table-row-color-odd:transparent;--table-row-color-highlight:var(--primary-tint);--content-link-background:var(--primary-tint);--content-link-border-color:var(--primary-tint-line);--content-link-text-color:var(--primary-text);--content-link-icon-color:var(--primary-text);--color-text-dark-primary:var(--text);--hotbar-height:0px;--color-scheme:light}@media (prefers-color-scheme:dark){body,.application,.window-app{--color-scheme:dark}}.application,.window-app{overflow:hidden;color-scheme:var(--color-scheme)!important;background:var(--surface)!important;color:var(--text)!important;font-family:var(--font-sans)!important;border:var(--border) solid var(--line)!important;border-radius:var(--r-lg)!important;box-shadow:var(--shadow-3)!important}.application .window-header,.window-app .window-header{min-height:var(--hit);background:var(--head-bg)!important;color:var(--head-ink)!important;border:0!important;border-bottom:var(--border) solid var(--head-line)!important;font-family:var(--font-sans)!important;font-size:var(--fs-md)!important;padding:0 var(--sp-3)!important}.window-title{font-family:var(--font-sans)!important;font-size:var(--fs-md)!important;font-weight:var(--fw-semibold)!important;color:inherit!important}.window-header button,.window-header .header-control,.window-header a{box-shadow:none!important;color:var(--head-ink2)!important;background:0 0!important;border:0!important;min-height:0!important}.window-header button:hover,.window-header .header-control:hover,.window-header a:hover{color:var(--head-ink)!important;background:var(--head-hover)!important}.window-content{background:var(--surface)!important;color:var(--text)!important;-webkit-backdrop-filter:none!important;font-family:var(--font-sans)!important;font-size:var(--fs-md)!important}.window-resize-handle{opacity:.5;filter:none!important}.ve-app-window,.ve-window,.ve-ui-modal__overlay,.ve-hwin,.ve-ui-tab-side__wrp-tab{background:var(--surface)!important;color:var(--text)!important}.window-content a{color:var(--primary-text)!important}.window-content hr{border:0!important;border-top:var(--border) solid var(--line)!important;background:0 0!important}.window-content h1,.window-content h2,.window-content h3,.window-content h4,.window-content h5{border:0;color:var(--text)!important;font-family:var(--font-sans)!important;text-shadow:none!important}.window-content table,.window-content th,.window-content td{color:var(--text)!important;border-color:var(--line)!important}.window-content button,.window-content .ve-btn{font:inherit;min-height:30px;padding:0 var(--sp-3);cursor:pointer;font-size:var(--fs-sm)!important;border:var(--border) solid var(--line-ctrl)!important;border-radius:var(--r-sm)!important;background:var(--surface)!important;color:var(--text)!important;box-shadow:none!important;text-shadow:none!important;background-image:none!important}.window-content button:hover,.window-content .ve-btn:hover{background:var(--bg-hover)!important}.window-content .ve-btn-primary,.window-content button.ve-btn-primary{background:var(--primary)!important;border-color:var(--primary)!important;color:var(--on-primary)!important}.window-content .ve-btn-primary:hover{background:var(--primary-hover)!important}.window-content .ve-btn.active,.window-content button.active{background:var(--primary-tint)!important;border-color:var(--primary-tint-line)!important;color:var(--primary-text)!important}.window-content button:disabled,.window-content .ve-btn:disabled{opacity:.5;cursor:default}.window-content input[type=text],.window-content input[type=number],.window-content input[type=search],.window-content select,.window-content textarea{font:inherit;min-height:30px;font-size:var(--fs-sm)!important;color:var(--text)!important;background:var(--surface)!important;border:var(--border) solid var(--line-ctrl)!important;border-radius:var(--r-sm)!important;box-shadow:none!important}.window-content input[type=checkbox],.window-content input[type=radio]{accent-color:var(--primary)}.window-content button:focus-visible,.window-content input:focus-visible,.window-content select:focus-visible,.window-content textarea:focus-visible{outline-offset:1px;outline:2px solid var(--focus)!important}.window-content .ve-muted,.window-content .ve-text-muted{color:var(--text2)!important}", Sl = ".application.trpg-main{box-shadow:none!important;border:0!important;border-radius:0!important}.application.trpg-main>.window-header{display:none!important}.application.trpg-main>.window-content{padding:0!important}.application:not(.trpg-main)>.window-header{min-height:52px;background:var(--surface)!important;color:var(--text)!important;border-bottom:var(--border) solid var(--line)!important;padding:0 var(--sp-3) 0 var(--sp-5)!important}.application:not(.trpg-main) .window-title{font-size:var(--fs-xl)!important}.window-header [data-action=close]{border-radius:var(--r-sm);width:32px;height:32px;color:var(--text2)!important;font-size:0!important}.window-header [data-action=close]:before{content:\"✕\";font:16px/1 var(--font-sans)}.window-header [data-action=close]:hover{background:var(--bg-hover)!important;color:var(--text)!important}.ve-ui-tab__wrp-tab-heads--border{gap:var(--sp-1);counter-reset:trpg-step;flex-wrap:wrap;padding:var(--sp-3) var(--sp-4)!important;border:0!important;border-bottom:var(--border) solid var(--line)!important;background:var(--surface)!important;display:flex!important}.window-content .ve-ui-tab__btn-tab-head{counter-increment:trpg-step;align-items:center;gap:var(--sp-2);min-height:32px!important;padding:0 var(--sp-3)!important;border-radius:var(--r-pill)!important;color:var(--text2)!important;font-size:var(--fs-sm)!important;background:0 0!important;border:0!important;width:auto!important;transition:none!important;display:inline-flex!important}.window-content .ve-ui-tab__btn-tab-head:before{content:counter(trpg-step);border:var(--border) solid var(--line-ctrl);width:20px;height:20px;font-size:var(--fs-xs);border-radius:50%;place-items:center;display:inline-grid}.window-content .ve-ui-tab__btn-tab-head:hover{background:var(--bg-hover)!important}.window-content .ve-ui-tab__btn-tab-head.ve-active{font-weight:var(--fw-semibold);background:var(--primary)!important;color:var(--on-primary)!important}.window-content .ve-ui-tab__btn-tab-head.ve-active:before{border-color:currentColor}.window-content hr.ve-hr-1.ve-w-100:has(+.ve-flex-h-right){display:none}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary){gap:var(--sp-2);border-top:var(--border) solid var(--line-ctrl);padding:var(--sp-3) var(--sp-4)!important;background:var(--bg-side)!important}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary) .ve-btn{font-weight:var(--fw-semibold);min-height:var(--hit)!important;padding:0 var(--sp-5)!important;font-size:var(--fs-md)!important}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary) .ve-btn-group{gap:var(--sp-2)}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary) .ve-vr-2{display:none}.window-content .ve-flex-col:has(>hr.ve-hr-2:first-child){padding:var(--sp-3) 0;border:0;border-top:var(--border) solid var(--line);border-radius:0;margin:0;background:0 0!important}.window-content .ve-flex-col>hr.ve-hr-2:first-child{display:none}.window-content .ve-bold{font-weight:var(--fw-semibold)}.window-content .veapp__bg-foundry{background:var(--surface)!important}.window-content .stripe-even,.window-content .stripe-odd,.window-content .stripe-odd-table tr,.window-content .ve-cls-tbl__stripe-odd,.window-content .stripe-odd-table tbody tr:nth-child(odd){background:0 0!important}.window-content input[type=checkbox],.window-content input[type=radio]{accent-color:var(--primary);margin:0;appearance:auto!important;background:0 0!important;border:0!important;width:16px!important;height:16px!important}.window-content input[type=checkbox]:before,.window-content input[type=checkbox]:after,.window-content input[type=radio]:before,.window-content input[type=radio]:after{content:none!important;display:none!important}:is(.window-content label:not(.p6-choice-option):has(>label>input[type=checkbox]),.window-content label:not(.p6-choice-option):has(>label>input[type=radio])){margin:0 0 var(--sp-1);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);cursor:pointer;padding:var(--sp-1) var(--sp-2)!important;background:var(--surface)!important}.window-content label:not(.p6-choice-option):has(>label>input:checked){border-color:var(--primary);background:var(--primary-tint)!important}.window-content .veapp__list-row,.window-content .manc__list-row{border-bottom:var(--border) solid var(--line);align-items:center;min-height:36px;background:var(--surface)!important}.window-content .veapp__list-row-hoverable:hover,.window-content .manc__list-row:hover{background:var(--bg-hover)!important}.window-content .veapp__list-row:has(input:checked){box-shadow:inset 3px 0 0 var(--primary);font-weight:var(--fw-semibold);background:var(--primary-tint)!important}:is(.window-content .ve-input-group:has(>.ve-btn-5et)>.ve-btn,.window-content .sortlabel .ve-btn,.window-content .ve-btn.sort){font-weight:var(--fw-semibold);background:var(--bg-sunk)!important;border-color:var(--line)!important;color:var(--text2)!important;font-size:var(--fs-xs)!important;border-radius:0!important}.window-content .manc-sp__btn-learn-spell,.window-content .manc-sp__btn-prepare,.window-content .ve-fltr__mini-pill{border-radius:var(--r-sm)!important}.window-content .manc-sp__btn-learn-spell.ve-active,.window-content .manc-sp__btn-prepare.ve-active,.window-content .ve-btn.ve-active:not(.ve-ui-tab__btn-tab-head){background:var(--primary)!important;border-color:var(--primary)!important;color:var(--on-primary)!important}.window-content .ve-fltr__mini-pill{background:var(--primary-tint)!important;border:var(--border) solid var(--primary-tint-line)!important;color:var(--primary-text)!important}.window-content .ve-ui-sel2__ipt-display,.window-content .ve-ui-sel2__ipt-search{min-height:var(--hit)!important;padding:0 var(--sp-3)!important;background:var(--surface)!important;color:var(--text)!important;font-size:var(--fs-md)!important}.window-content .ve-ui-sel2__wrp-options{border-radius:var(--r-sm);box-shadow:var(--shadow-2);z-index:20;background:var(--surface)!important;border:var(--border) solid var(--line-ctrl)!important}.window-content .ve-ui-sel2__disp-option{border-bottom:var(--border) solid var(--line);min-height:40px;font-weight:var(--fw-semibold);padding:0 var(--sp-4)!important;background:var(--surface)!important;color:var(--text)!important}.window-content .ve-ui-sel2__disp-option:hover,.window-content .ve-ui-sel2__disp-option:focus{box-shadow:inset 3px 0 0 var(--primary);outline:0;background:var(--bg-hover)!important}.window-content .ve-rd__h,.window-content .entry-title-inner,.window-content .ve-rd__h .entry-title-inner{font-family:var(--font-sans)!important;font-variant:normal!important;font-weight:var(--fw-semibold)!important;letter-spacing:0!important;color:var(--text)!important}.window-content table th,.window-content .ve-rd__table thead th,.window-content .ve-cls-tbl th{font-weight:var(--fw-semibold);font-size:var(--fs-xs);background:var(--bg-sunk)!important;color:var(--text2)!important}.window-content table td,.window-content table th{padding:var(--sp-1) var(--sp-2);border:0!important;border-bottom:var(--border) solid var(--line)!important}.window-content table{background:var(--surface)!important;color:var(--text)!important;font-family:var(--font-sans)!important;border-color:var(--line)!important}.window-content table tr{background:0 0!important}.window-content .ve-tbl-border{background:var(--line)!important}.window-content .ve-stats__th-name{background:var(--surface)!important;border-bottom:var(--border) solid var(--line)!important}.window-content .ve-stats__h-name{font-family:var(--font-sans)!important;font-variant:normal!important;font-size:var(--fs-lg)!important;font-weight:var(--fw-semibold)!important;color:var(--text)!important}.window-content .ve-stats__wrp-h-source,.window-content .ve-stats__wrp-h-source a{font-family:var(--font-sans)!important;font-size:var(--fs-xs)!important;color:var(--text3)!important}.application.trpg-main .ve-ui-tab__wrp-tab-body{padding:var(--sp-3) var(--sp-4)!important;background:var(--surface)!important;border:0!important}.window-content input[readonly],.window-content input:disabled{background:var(--bg-sunk)!important;border-color:var(--line)!important;color:var(--text2)!important}", Cl = ".p6-builder{width:100%;height:100%;min-height:0;font-family:var(--font-sans);flex-direction:column;display:flex}.p6-builder [hidden],.p6-builder .p6-builder-inactive{display:none!important}.p6-builder-nav{align-items:center;gap:var(--sp-1);padding:var(--sp-3) var(--sp-4);border-bottom:var(--border) solid var(--line);flex:none;display:flex;overflow-x:auto}.p6-builder button.p6-builder-tab,.p6-builder button.p6-builder-btn,.p6-builder button.p6-picker-row{color:var(--text);background:var(--surface);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);min-height:var(--hit);padding:0 var(--sp-3);font:inherit;cursor:pointer;transition:none}.p6-builder button.p6-builder-btn:hover,.p6-builder button.p6-builder-tab:hover,.p6-builder button.p6-picker-row:hover{background:var(--bg-hover)}.p6-builder .p6-builder-tab{align-items:center;gap:var(--sp-2);white-space:nowrap;flex:none;display:inline-flex}.p6-builder button.p6-builder-tab{min-height:32px;color:var(--text2);font-size:var(--fs-sm);border-radius:var(--r-pill)!important;background:0 0!important;border-color:#0000!important}.p6-builder button.p6-builder-tab:hover{background:var(--bg-hover)!important}.p6-builder-tab i{border:var(--border) solid var(--line-ctrl);border-radius:50%;place-items:center;width:20px;height:20px;font-style:normal;display:inline-grid}.p6-builder .p6-builder-tab[data-done=true] i{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}.p6-builder .p6-builder-past{padding:0 var(--sp-3);color:var(--text2);font-size:var(--fs-sm)}.p6-builder button.p6-builder-tab[aria-current],.p6-builder button.p6-builder-primary,.p6-builder button.p6-builder-btn[aria-pressed=true]{background:var(--primary)!important;color:var(--on-primary)!important}.p6-builder button.p6-builder-tab[aria-current] i{border-color:currentColor}.p6-builder button:disabled{cursor:not-allowed}.p6-builder button.p6-builder-btn:disabled{opacity:.55}.p6-builder .p6-builder-step{flex-direction:column;flex:1;min-height:0;display:flex;overflow:hidden;padding:0!important}.p6-builder .p6-builder-split:not(.p6-builder-inactive){grid-template-columns:minmax(175px,5fr) minmax(0,7fr);display:grid!important}.p6-builder-panel{flex-direction:column;min-width:0;min-height:0;display:flex;overflow:auto}.p6-native-body{padding:var(--sp-3) var(--sp-4);min-width:0}.p6-builder-selection{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);z-index:2;background:var(--surface);border-bottom:var(--border) solid var(--line);flex-wrap:wrap;flex:none;display:flex;position:sticky;top:0}.p6-builder-selection-title{min-width:4em;font-size:var(--fs-lg);font-weight:var(--fw-semibold);flex:1;margin:0}.p6-builder-selection .p6-builder-btn{min-height:32px!important}.p6-builder-split .p6-native-body>.ve-flex{flex-direction:column;height:auto!important}.p6-builder-split .p6-native-body>.ve-flex>.ve-flex-col{width:100%!important;overflow:visible!important}.p6-builder-split .p6-native-body>.ve-flex>.ve-vr-1{display:none!important}.p6-builder-split .p6-native-body>.ve-flex:has(>.ve-vr-1)>.ve-vr-1+.ve-flex-col{display:none!important}.p6-builder-rail{border-right:var(--border) solid var(--line);min-width:0;min-height:0}.p6-picker{flex-direction:column;height:100%;min-height:0;display:flex}.p6-picker-search{min-height:var(--hit);width:auto;margin:var(--sp-3) var(--sp-4) var(--sp-2);color:var(--text);background:var(--surface);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);flex:none}.p6-picker-list{flex-direction:column;flex:1;min-height:0;display:flex;overflow:auto}.p6-builder button.p6-picker-row{justify-content:space-between;align-items:center;gap:var(--sp-2);text-align:left;flex:none;width:100%;display:flex;border:0!important;border-bottom:var(--border) solid var(--line)!important;border-radius:0!important}.p6-builder button.p6-picker-row[data-preview=true]{background:var(--primary-tint)!important;box-shadow:inset 2px 0 var(--accent)!important}.p6-builder .p6-picker-row[aria-pressed=true] .p6-picker-source:before{content:\"✓\";margin-right:var(--sp-2);color:var(--text)}.p6-picker-source,.p6-picker-status{color:var(--text2);font-size:var(--fs-xs)}.p6-picker-status{padding:var(--sp-2) var(--sp-4);flex:none;margin:0}.p6-builder-footer{justify-content:flex-end;align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);background:var(--bg-side);border-top:var(--border) solid var(--line);flex-wrap:wrap;flex:none;display:flex}.p6-builder-hint{color:var(--text2);font-size:var(--fs-xs);margin-right:auto}.p6-builder-feedback{color:var(--danger-text);flex-basis:100%;margin:0}.p6-builder-feedback:empty{display:none}.p6-builder-switch{gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);display:flex}.p6-builder-review{min-height:0;padding:var(--sp-4) var(--sp-5);flex:1;overflow:auto}.p6-builder-review h2{margin:0 0 var(--sp-4);font-size:var(--fs-xl)}.p6-builder-summary{gap:var(--sp-2) var(--sp-3);grid-template-columns:minmax(64px,100px) 1fr;margin:0;display:grid}.p6-builder-summary dt{color:var(--text2)}.p6-builder-summary dd{margin:0}.p6-builder-todo{margin-top:var(--sp-4);padding:var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--warn-bg)}.p6-builder-todo-row{justify-content:space-between;gap:var(--sp-2);padding-top:var(--sp-2);align-items:center;display:flex}.p6-level{justify-content:space-between;align-items:center;gap:var(--sp-2);padding:var(--sp-1) 0;display:flex}.p6-level select{width:auto;min-height:34px;padding:0 var(--sp-3)}.p6-choice-progress{color:var(--accent-text);width:100%}.p6-choice-progress[data-done=true]{color:var(--success-text)}.p6-builder button[title]:has(>.fa-magnifying-glass:only-child){width:auto!important;padding-inline:var(--sp-2)!important}.p6-builder button[title]:has(>.fa-magnifying-glass:only-child):after{content:attr(title)}.window-content button.ve-btn-xxs:has(>.fa-check:only-child){width:auto!important;padding-inline:var(--sp-2)!important}.window-content button.ve-btn-xxs:has(>.fa-check:only-child):after{content:\"选择\"}.p6-builder-spells .p6-native-body>.ve-flex{flex-direction:column;height:auto!important}.p6-builder-spells .p6-native-body>.ve-flex>.ve-flex-col{flex:none!important;height:auto!important;overflow:visible!important}.p6-builder-spells .p6-native-body>.ve-flex>.ve-vr-1,.p6-builder-spells .manc__list-row>:is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)){display:none!important}.p6-builder-spells .p6-native-body .manc__list:has(.manc__list-row)~.ve-input-group{display:none!important}.p6-builder-spells .manc__list-row{gap:var(--sp-2);min-height:var(--hit);justify-content:space-between}.p6-builder-spells .manc__list-row>:first-child{flex:1;width:auto!important}.p6-builder-spells .manc__list-row>:nth-child(7){flex:0 0 4.5em;text-align:right!important;width:auto!important}.p6-builder-spells .manc__list-row>:last-child{gap:var(--sp-1);flex:none;display:flex;width:auto!important}@media (width<=520px){.p6-builder-rail{border-right:0}.p6-builder-nav,.p6-builder-footer,.p6-builder-review{padding-inline:var(--sp-3)}.p6-builder-attributes .p6-native-body{padding-inline:var(--sp-2);overflow-x:auto}.p6-builder-attributes .ve-statgen-pb__cell{min-width:0!important}.p6-builder-attributes .ve-statgen-shared__ipt:not(.ve-statgen-pb__ipt-budget){width:41px!important;padding-inline:var(--sp-1)!important}.p6-builder-attributes select.ve-statgen-shared__ipt{appearance:none;text-align:center;padding-inline:0!important}}.p6-choice-instruction{display:none!important}.p6-ability-methods{gap:var(--sp-1);flex-wrap:wrap;display:flex}.p6-builder-attributes .ve-statgen-shared__wrp-header{gap:var(--sp-3);flex-wrap:wrap}.p6-builder-attributes:not([data-mode=pointbuy]) .ve-mobile-sm__flex-col.ve-mb-2:has(.ve-statgen-pb__ipt-budget){display:none!important}.p6-builder [onmouseover*=Renderer\\.hover],.p6-builder [onclick*=Renderer\\.hover]{pointer-events:none!important;color:inherit!important;cursor:inherit!important;text-decoration:none!important}.p6-builder .veapp__btn-filter,.p6-builder .ve-fltr__mini-view{display:none!important}.p6-builder button:has(>.glyphicon-filter){display:none!important}.p6-builder button:has(>.glyphicon-resize-small){display:none!important}.p6-builder .ve-btn-group:has(>button>.glyphicon-refresh){display:none!important}:is(.p6-builder .ve-btn-group:has(.ve-ui-sel2__wrp[style*=none]),.p6-builder .ve-bold:has(+.ve-btn-group .ve-ui-sel2__wrp[style*=none])){display:none!important}.p6-builder-spells .manc__list-row>:nth-child(7),.p6-builder-spells .manc__list-row>:nth-child(7) *{font-size:var(--fs-xs);color:var(--text3)!important}.p6-builder-card{padding:var(--sp-3) var(--sp-4) var(--sp-5);border-top:var(--border) solid var(--line);color:var(--text);font-size:var(--fs-sm);line-height:1.65}.p6-builder-card>table{width:100%;border:0!important}.p6-builder-card td,.p6-builder-card th{padding:var(--sp-1) 0!important;border:0!important}.p6-builder-card-note{margin:0 0 var(--sp-2);color:var(--text2)}.p6-builder .p6-choice-group{align-items:center;gap:var(--sp-2);flex-wrap:wrap;background:0 0!important;border:0!important;height:auto!important;min-height:0!important;padding:0!important;display:flex!important;overflow:visible!important}.p6-builder .p6-choice-group>:not(.p6-choice-option){flex-basis:100%;width:100%!important}.p6-builder .p6-choice-group>hr{margin:var(--sp-1) 0}.p6-builder .p6-choice-progress{color:var(--accent-text);font-size:var(--fs-xs)}.p6-builder .p6-choice-progress[data-done=true]{color:var(--success-text)}.p6-builder .p6-choice-option{white-space:nowrap;align-items:center;gap:var(--sp-1);border-radius:var(--r-sm);min-height:36px;color:var(--text);cursor:pointer;flex:none;position:relative;width:auto!important;padding:0 var(--sp-3)!important;border:var(--border) solid var(--line-ctrl)!important;background:var(--surface)!important;justify-content:flex-start!important;margin:0!important;display:inline-flex!important}.p6-builder .p6-choice-option>label:has(>input){clip-path:inset(50%);margin:0;padding:0;overflow:hidden;width:1px!important;height:1px!important;position:absolute!important}.p6-builder .p6-choice-option>div,.p6-builder .p6-choice-option .ve-w-100{white-space:nowrap;flex:none!important;width:auto!important;max-width:none!important;padding:0!important}.p6-builder .p6-choice-option .ve-help{border-bottom:0!important;text-decoration:none!important}.p6-builder .p6-choice-option:hover{background:var(--bg-hover)!important}.p6-builder .p6-choice-option:has(input:checked){color:var(--on-primary);background:var(--primary)!important;border-color:var(--primary)!important}.p6-builder .p6-choice-option:has(input:checked):before{content:\"✓\";font-size:var(--fs-xs)}.p6-builder .p6-choice-option:has(input:checked) .ve-muted{opacity:.8;color:inherit!important}.p6-builder .p6-choice-option:has(input:disabled):not(:has(input:checked)){color:var(--disabled-text);cursor:not-allowed;background:var(--disabled-bg)!important}.p6-builder .p6-choice-option:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}.p6-builder .p6-choice-option .veapp__msg-warning:empty{display:none}.p6-builder .p6-choice-option .veapp__msg-warning:has(.fa-check){display:none!important}.p6-builder .p6-choice-option:has(.veapp__msg-warning .fa-check):after{content:\"已有\";margin-left:var(--sp-1);color:var(--text3);font-size:var(--fs-xs)}.p6-builder-equipment .imp-cls__wrp-equi-group{gap:var(--sp-2);padding:var(--sp-3) 0!important;border:0!important;border-top:var(--border) solid var(--line)!important;background:0 0!important;margin:0!important}.p6-builder-equipment .imp-cls__wrp-equi-group>div{min-height:var(--hit);padding:var(--sp-2) var(--sp-3) var(--sp-2) 40px;border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);position:relative;justify-content:flex-start!important}.p6-builder-equipment .imp-cls__wrp-equi-group>div:has(>.ve-active){border-color:var(--primary);background:var(--primary-tint)}.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key,.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key.ve-active{z-index:0;inset:0;border-radius:var(--r-sm)!important;color:#0000!important;width:auto!important;height:auto!important;box-shadow:none!important;background:0 0!important;border:0!important;margin:0!important;font-size:0!important;position:absolute!important}.p6-builder-equipment .imp-cls__disp-equi-choice-key:before{content:\"\";left:var(--sp-3);border:2px solid var(--line-ctrl);box-sizing:border-box;border-radius:50%;width:16px;height:16px;margin-top:-8px;position:absolute;top:50%}.p6-builder-equipment .imp-cls__disp-equi-choice-key.ve-active:before{border:5px solid var(--primary)}.p6-builder-equipment .imp-cls__disp-equi-choice-key:focus-visible{outline:2px solid var(--focus)!important}.p6-builder-equipment .imp-cls__wrp-equi-group>div>.ve-w-100{z-index:1;pointer-events:none;position:relative}.p6-builder-equipment .imp-cls__wrp-equi-group>div>.ve-w-100 :is(button,input,select){pointer-events:auto}.p6-builder-equipment .imp-cls__wrp-equi-group>div:has(>.imp-cls__disp-equi-choice-key:disabled){padding-left:var(--sp-3);border-color:var(--line);background:var(--bg-sunk)}.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key:disabled{visibility:hidden!important;display:none!important}.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key:disabled:before{content:none!important}.p6-builder-equipment button:has(>.fa-magnifying-glass){align-items:center;gap:var(--sp-1);min-height:32px;width:auto!important;padding:0 var(--sp-2)!important;border:var(--border) solid var(--line-ctrl)!important;border-radius:var(--r-sm)!important;background:var(--surface)!important;color:var(--text)!important;display:inline-flex!important}.p6-builder-equipment button:has(>.fa-magnifying-glass)>.fa-magnifying-glass{display:none}.p6-builder-equipment button:has(>.fa-magnifying-glass):after{content:attr(title) \" ▾\"!important}.p6-equip-picker{z-index:30;pointer-events:auto;background:var(--surface);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);width:min(340px,100%);box-shadow:var(--shadow-2);flex-direction:column;display:flex;position:absolute;top:calc(100% + 4px);left:0}.p6-builder-equipment .imp-cls__wrp-equi-group>div>.ve-w-100:has(.p6-equip-picker){z-index:20}.p6-equip-picker .p6-picker-search{margin:var(--sp-2)}.p6-equip-picker-list{border-top:var(--border) solid var(--line);max-height:220px;overflow:auto}.p6-builder button.p6-equip-picker-clear{min-height:32px;margin:var(--sp-1) var(--sp-2);padding:0 var(--sp-2);color:var(--primary-text);font:inherit;font-size:var(--fs-sm);cursor:pointer;background:0 0;border:0;align-self:flex-start}.p6-builder-to-list{display:none}@media (width<=520px){.p6-builder .p6-builder-split:not(.p6-builder-inactive){grid-template-rows:minmax(0,1fr)!important;grid-template-columns:1fr!important}.p6-builder-split[data-view=list]>.p6-builder-panel,.p6-builder-split[data-view=card]>.p6-builder-rail{display:none!important}.p6-builder-split .p6-builder-rail{border-bottom:0}.p6-builder button.p6-builder-to-list{color:var(--primary-text);align-items:center;display:inline-flex;padding:0 var(--sp-1)!important;background:0 0!important;border:0!important}}", wl = globalThis;
+function Tl(e = [
 	v,
 	h,
-	pl,
-	ml,
-	hl
+	xl,
+	Sl,
+	Cl
 ]) {
 	return e.join("\n").replace(/:host\b/g, ":root").replace(/^\s*all:\s*initial;\s*$/m, "").replace(/^\s*pointer-events:\s*inherit;.*$/m, "");
 }
-var vl = JSON.stringify({ colorScheme: {
+var El = JSON.stringify({ colorScheme: {
 	applications: "",
 	interface: ""
 } });
-function yl(e) {
+function Dl(e) {
 	return new Promise((t) => {
 		let n = Object.assign(document.createElement("link"), {
 			rel: "stylesheet",
@@ -6745,7 +6833,7 @@ function yl(e) {
 		n.onload = n.onerror = () => t(), document.head.append(n);
 	});
 }
-var bl = [
+var Ol = [
 	"background",
 	"background-color",
 	"color",
@@ -6756,18 +6844,18 @@ var bl = [
 	"border-left-color",
 	"box-shadow"
 ];
-function xl(e) {
+function kl(e) {
 	for (let t of Array.from(e)) {
 		let e = t.style;
 		if (e) {
 			e.backgroundImage?.includes("url(") && (e.backgroundImage = "none");
-			for (let t of bl) e.getPropertyPriority(t) === "important" && e.setProperty(t, e.getPropertyValue(t));
+			for (let t of Ol) e.getPropertyPriority(t) === "important" && e.setProperty(t, e.getPropertyValue(t));
 		}
 		let n = t.cssRules;
-		n && xl(n);
+		n && kl(n);
 	}
 }
-function Sl(e) {
+function Al(e) {
 	let t = (e) => Array.from(e).some((e) => e.selectorText === ".ve-hidden"), n = Array.from(e.cssRules).filter((e) => typeof CSSLayerBlockRule < "u" && e instanceof CSSLayerBlockRule), r = new Set(n.filter((e) => t(e.cssRules)).map((e) => e.name));
 	for (let e of r) {
 		let t = n.filter((t) => t.name === e).at(-1);
@@ -6775,48 +6863,48 @@ function Sl(e) {
 	}
 	t(e.cssRules) && e.insertRule(".ve-hidden { display: none !important; }", e.cssRules.length);
 }
-var Cl = 0, wl = 160, Tl = () => Math.max(wl, document.documentElement.clientHeight - wl), El = /* @__PURE__ */ new WeakSet();
-function Dl(e) {
+var jl = 0, Ml = 160, Nl = () => Math.max(Ml, document.documentElement.clientHeight - Ml), Pl = /* @__PURE__ */ new WeakSet();
+function Fl(e) {
 	e.setPosition({
-		left: Cl,
-		top: Cl,
+		left: jl,
+		top: jl,
 		width: innerWidth - 0,
 		height: innerHeight - 0
 	});
 }
-function Ol() {
-	gl.Hooks.on("renderApplicationV2", (e, t, n, r) => {
-		r?.isFirstRender && e?.options?.window?.resizable && (Math.abs(Number(e.position?.height) - Tl()) > 2 || (El.add(e), e.element?.classList.add("trpg-main"), Dl(e)));
+function Il() {
+	wl.Hooks.on("renderApplicationV2", (e, t, n, r) => {
+		r?.isFirstRender && e?.options?.window?.resizable && (Math.abs(Number(e.position?.height) - Nl()) > 2 || (Pl.add(e), e.element?.classList.add("trpg-main"), Fl(e)));
 	});
 	let e = 0;
 	addEventListener("resize", () => {
 		clearTimeout(e), e = setTimeout(() => {
-			for (let e of gl.foundry.applications.instances.values()) e.rendered && El.has(e) && Dl(e);
+			for (let e of wl.foundry.applications.instances.values()) e.rendered && Pl.has(e) && Fl(e);
 		}, 150);
 	});
 }
-async function kl(e, t) {
-	Ol();
-	let n = [gl.game.system, ...gl.game.modules.filter((e) => e.active)].flatMap((e) => [...e.styles ?? []].map((e) => String(e.src ?? e))), r = [...e.styles, ...n].map((e) => {
+async function Ll(e, t) {
+	Il();
+	let n = [wl.game.system, ...wl.game.modules.filter((e) => e.active)].flatMap((e) => [...e.styles ?? []].map((e) => String(e.src ?? e))), r = [...e.styles, ...n].map((e) => {
 		let n = new URL(e, location.href);
-		return (dl(t, n) ?? n).href;
+		return (yl(t, n) ?? n).href;
 	}), i = new Set(e.styles.map((e) => new URL(e, location.href).href)), a = r.map(async (e) => {
-		if (await yl(e), i.has(e)) return;
+		if (await Dl(e), i.has(e)) return;
 		let t = [...document.styleSheets].find((t) => t.href === e);
-		t && (xl(t.cssRules), Sl(t));
+		t && (kl(t.cssRules), Al(t));
 	}), o = document.createElement("style");
-	o.dataset.trpgTheme = "build", o.textContent = _l(), document.head.append(o), new MutationObserver(() => {
+	o.dataset.trpgTheme = "build", o.textContent = Tl(), document.head.append(o), new MutationObserver(() => {
 		document.head.lastElementChild !== o && document.head.append(o);
 	}).observe(document.head, { childList: !0 }), await Promise.all(a);
 }
 // src/rules/kernel/frame/main.ts
-var $ = globalThis, Al = new URLSearchParams(location.search).get("frame") ?? "", jl = $.__trpgFrameErrors ?? [];
-async function Ml(e) {
+var $ = globalThis, Rl = new URLSearchParams(location.search).get("frame") ?? "", zl = $.__trpgFrameErrors ?? [];
+async function Bl(e) {
 	let t = await fetch(new URL(e, location.href));
 	if (!t.ok) throw Error(`${t.status}: ${e}`);
 	return t.text();
 }
-async function Nl(e) {
+async function Vl(e) {
 	let t = await se({
 		op: "file",
 		path: `packs/${e}.json`
@@ -6824,11 +6912,11 @@ async function Nl(e) {
 	if (typeof t != "string") throw Error(`Pack is not available: ${e}`);
 	return JSON.parse(t);
 }
-var Pl;
-async function Fl(e) {
-	if (Pl) throw Error("Kernel is already booted");
+var Hl;
+async function Ul(e) {
+	if (Hl) throw Error("Kernel is already booted");
 	let t = [], { foundry: n, Hooks: r } = $;
-	xe(e.seed ?? "kernel"), fl(e.moduleRoots), $.release = new n.config.ReleaseData(e.release);
+	Se(e.seed ?? "kernel"), bl(e.moduleRoots), $.release = new n.config.ReleaseData(e.release);
 	let i = ue(e);
 	$.packages = {
 		System: new n.utils.Collection([[i.system.id, new n.packages.System(i.system)]]),
@@ -6838,12 +6926,12 @@ async function Fl(e) {
 		autoConnect: !1,
 		forceNew: !0
 	});
-	Pl = {
+	Hl = {
 		...pe(a, {
 			userId: e.userId,
 			worldTime: e.worldTime,
-			readPack: Nl,
-			readText: Ml
+			readPack: Vl,
+			readText: Bl
 		}),
 		steps: t
 	};
@@ -6874,19 +6962,19 @@ async function Fl(e) {
 	}
 	$.game = new s("game", i, a), $.game.issues._detectUsabilityIssues = () => {
 		t.push("omit usability warnings");
-	}, $.game.nue && ($.game.nue.initialize = () => void 0), $.game.settings.storage.get("client").setItem("core.noCanvas", "true"), e.display && $.game.settings.storage.get("client").setItem("core.uiConfig", vl), await zl(`systems/${i.system.id}/dnd5e.js`);
-	for (let e of i.modules) for (let t of e.esmodules ?? []) await $e(new URL(t, location.href));
-	r.once("init", oi), r.once("setup", () => {
-		$.CONFIG.DND5E?.calendar && ($.CONFIG.DND5E.calendar.application = null), Ae();
-	}), await $.game.initialize(), e.display && await kl(e.display, e.moduleRoots);
+	}, $.game.nue && ($.game.nue.initialize = () => void 0), $.game.settings.storage.get("client").setItem("core.noCanvas", "true"), e.display && $.game.settings.storage.get("client").setItem("core.uiConfig", El), await ql(`systems/${i.system.id}/dnd5e.js`);
+	for (let e of i.modules) for (let t of e.esmodules ?? []) await et(new URL(t, location.href));
+	r.once("init", li), r.once("setup", () => {
+		$.CONFIG.DND5E?.calendar && ($.CONFIG.DND5E.calendar.application = null), je();
+	}), await $.game.initialize(), e.display && await Ll(e.display, e.moduleRoots);
 	let c = Date.now() + 3e4;
 	for (; i.modules.some((e) => e.id === "plutonium") && typeof $.game.modules.get("plutonium")?.api != "object";) {
 		if (Date.now() > c) throw Error("Plutonium API was not ready within 30 seconds");
 		await new Promise((e) => setTimeout(e, 50));
 	}
-	return Il();
+	return Wl();
 }
-function Il() {
+function Wl() {
 	let e = $.game;
 	return {
 		release: e.release.version,
@@ -6900,10 +6988,10 @@ function Il() {
 			availability: e.availability
 		}])),
 		plutoniumApi: typeof e.modules.get("plutonium")?.api,
-		errors: [...jl]
+		errors: [...zl]
 	};
 }
-function Ll(e) {
+function Gl(e) {
 	return (e ? e.map((e) => $.game.actors.get(e)).filter(Boolean) : $.game.actors.contents).map((e) => ({
 		source: e.toObject(),
 		system: e.system.toObject(!1),
@@ -6911,20 +6999,20 @@ function Ll(e) {
 		validation: e.validationFailures
 	}));
 }
-var Rl = {
-	...ol,
-	boot: Fl,
-	loadBrews: ll,
-	status: Il,
-	preparedActors: Ll,
+var Kl = {
+	...ml,
+	boot: Ul,
+	loadBrews: _l,
+	status: Wl,
+	preparedActors: Gl,
 	presentActorIds: () => [...$.game.actors.keys()],
 	reserveActorIds: (e) => {
-		if (!Pl) throw Error("Kernel is not booted");
-		Pl.reserve(e);
+		if (!Hl) throw Error("Kernel is not booted");
+		Hl.reserve(e);
 	},
-	changes: () => Pl?.changes ?? [],
-	calls: () => Pl?.calls ?? [],
-	steps: () => Pl?.steps ?? []
+	changes: () => Hl?.changes ?? [],
+	calls: () => Hl?.calls ?? [],
+	steps: () => Hl?.steps ?? []
 };
 addEventListener("message", (e) => {
 	let t = e.data;
@@ -6932,10 +7020,10 @@ addEventListener("message", (e) => {
 	let n = (e) => parent.postMessage({
 		channel: re,
 		type: "result",
-		frame: Al,
+		frame: Rl,
 		id: t.id,
 		...e
-	}, location.origin), r = Rl[t.fn];
+	}, location.origin), r = Kl[t.fn];
 	if (!r) return n({
 		ok: !1,
 		error: `Unknown kernel command: ${t.fn}`
@@ -6948,13 +7036,13 @@ addEventListener("message", (e) => {
 		error: e instanceof Error ? e.stack ?? e.message : String(e)
 	}));
 });
-function zl(e) {
+function ql(e) {
 	return new Promise((t, n) => {
 		let r = document.createElement("script");
 		r.src = e, r.onload = () => t(), r.onerror = () => n(Error(`Failed to load ${e}`)), document.head.append(r);
 	});
 }
-async function Bl() {
+async function Jl() {
 	$.SIGNED_EULA = !0, $.ROUTE_PREFIX = new URL(".", location.href).pathname.replace(/^\/+|\/+$/g, ""), $.MESSAGES = null, await import(
 		/* @vite-ignore */
 		new URL("scripts/foundry.mjs", location.href).href
@@ -6962,14 +7050,14 @@ async function Bl() {
 	let e = {
 		channel: re,
 		type: "ready",
-		frame: Al,
+		frame: Rl,
 		codeSet: "foundry",
 		authorVersion: $.foundry?.CONST?.vtt ?? null,
 		present: { foundry: !!$.foundry?.Game },
-		errors: [...jl]
+		errors: [...zl]
 	};
 	parent.postMessage(e, location.origin);
 }
-document.readyState === "complete" ? Bl() : addEventListener("load", () => {
-	Bl();
+document.readyState === "complete" ? Jl() : addEventListener("load", () => {
+	Jl();
 }, { once: !0 });

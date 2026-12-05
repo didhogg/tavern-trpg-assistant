@@ -15,6 +15,7 @@ import AskAsi from './AskAsi.vue'
 import AskEquipment from './AskEquipment.vue'
 import AskForm from './AskForm.vue'
 import AskParts from './AskParts.vue'
+import { classBuilds } from '../view-tabs'
 import ClassPrep, { type PrepAt, type PrepChip } from './ClassPrep.vue'
 
 /** closeOnBack：直接打开的（升级）没有上一页，返回 = 关掉弹窗。 */
@@ -36,6 +37,8 @@ let staged = false // 小窗里有没确认的改动（作者停在题上时已�
 const how = shallowRef<ImportHow | null>(props.redoLevel ? { redo: props.redoLevel } : null)
 const prepChips = ref<PrepChip[]>([])
 const prepAt = shallowRef<PrepAt | null>(null)
+/** 更换职业：被换掉的那个职业现在的等级（新职业默认也到这一级）。换的不是职业就是 undefined。 */
+const replaceLevel = computed(() => (props.replace && person.sheet ? classBuilds(person.sheet).find((c) => c.id === props.replace!.id)?.levels : undefined))
 const prepBack = computed(() => prepChips.value.filter((c) => !c.fixed).at(-1) ?? null)
 function prepped(h: ImportHow, chips: PrepChip[]): void { how.value = h; prepChips.value = chips; void run() }
 
@@ -157,7 +160,7 @@ const formKind = computed(() => { const t = question.value?.form.type; return t 
 </script>
 
 <template>
-  <ClassPrep v-if="!how" :entry-ref="entryRef" :name="name" :level="level" :at="prepAt" :back-text="backText ?? (closeOnBack ? '关掉' : '换一个')" @ready="prepped" @back="back" />
+  <ClassPrep v-if="!how" :entry-ref="entryRef" :name="name" :level="level" :replace-level="replaceLevel" :at="prepAt" :back-text="backText ?? (closeOnBack ? '关掉' : '换一个')" @ready="prepped" @back="back" />
   <div v-else class="ask" data-testid="import-ask" :aria-busy="busy || undefined">
     <header class="ask-head">
       <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="busy" data-testid="ask-back" @click="back"><Icon name="caret-left" :size="14" />{{ asked.length || prepBack ? '上一步' : backText ?? (closeOnBack ? '关掉' : '换一个') }}</button>

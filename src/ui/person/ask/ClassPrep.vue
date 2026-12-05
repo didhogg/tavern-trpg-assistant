@@ -20,7 +20,8 @@ export interface PrepChip { title: string; said: string; stage: 'level' | 'subcl
 export interface PrepAt { stage: 'level' | 'subclass'; target?: number }
 
 /** level = 等级下拉选的目标等级；at = 从已答一栏回到哪一步（带着当时的目标等级）。 */
-const props = defineProps<{ entryRef: EntryRef; name: string; level?: number; at?: PrepAt | null; backText: string }>()
+/** replaceLevel = 正在换掉的那个职业现在的等级（更换职业：新职业默认也到这一级，每一级的选择逐级问）。 */
+const props = defineProps<{ entryRef: EntryRef; name: string; level?: number; at?: PrepAt | null; backText: string; replaceLevel?: number }>()
 const emit = defineEmits<{ ready: [how: ImportHow, chips: PrepChip[]]; back: [] }>()
 const person = usePersonStore()
 const plan = shallowRef<Extract<ClassPlan, { kind: 'class' }> | null>(null)
@@ -43,15 +44,17 @@ onMounted(async () => {
   }
   plan.value = p
   classItem.value = ((await libraryRow(props.entryRef))?.item ?? null) as Record<string, unknown> | null
+  const replacing = !!props.replaceLevel && !p.classId
   if (p.classId) target.value = props.level ?? p.classLevel + 1
+  else if (replacing) target.value = props.at?.target ?? Math.min(props.replaceLevel!, maxLevel.value)
   else if (p.total > 0) target.value = 1
   else target.value = props.at?.target ?? props.level ?? 1
-  if (props.at?.stage === 'level' || (!p.classId && !p.total && props.at?.stage !== 'subclass')) { stage.value = 'level'; return }
+  if (props.at?.stage === 'level' || ((!p.classId && (!p.total || replacing)) && props.at?.stage !== 'subclass')) { stage.value = 'level'; return }
   afterTarget()
 })
 const from = computed(() => plan.value?.classLevel ?? 0)
 /** 人物总等级上限 20：这个职业最多到 20 减去别的职业的等级。 */
-const maxLevel = computed(() => Math.max(1, 20 - ((plan.value?.total ?? 0) - from.value)))
+const maxLevel = computed(() => Math.max(1, 20 - ((plan.value?.total ?? 0) - from.value - (props.replaceLevel && !plan.value?.classId ? props.replaceLevel : 0))))
 const levels = computed(() => range(1, maxLevel.value))
 /** 目标等级定了：到了子职业门槛又还没有子职业 → 选子职业；否则直接交给作者。 */
 function afterTarget(): void {
@@ -62,7 +65,7 @@ function afterTarget(): void {
 function finish(sub: { ref: EntryRef; name: string } | null, asked: boolean): void {
   const p = plan.value!
   const chips: PrepChip[] = []
-  if (!p.classId && !p.total) chips.push({ title: '目标等级', said: `${target.value} 级`, stage: 'level' })
+  if (!p.classId && (!p.total || props.replaceLevel)) chips.push({ title: '目标等级', said: `${target.value} 级`, stage: 'level' })
   if (asked) chips.push({ title: '子职业', said: sub?.name ?? '稍后再选', stage: 'subclass' })
   emit('ready', { levels: range(from.value + 1, target.value), subclass: sub?.ref ?? null }, chips)
 }
@@ -85,7 +88,8 @@ function subclassBack(): void { if (subBack.value === '上一步') stage.value =
     </header>
     <div class="ask-body">
       <h3 class="ask-title">{{ name }}要到几级？</h3>
-      <p class="ask-note">一次加到这一级。{{ plan?.subclassLevel ? `到 ${plan.subclassLevel} 级会接着选子职业。` : '' }}以后再升级用职业那一行的等级下拉。</p>
+      <p v-if="replaceLevel" class="ask-note" data-testid="prep-replace-note">更换后新职业从 1 级一直做到这一级，每一级的选择（生命值方式、特性）逐级问；默认保留原来的 {{ replaceLevel }} 级。{{ plan?.subclassLevel ? `到 ${plan.subclassLevel} 级会接着选子职业。` : '' }}</p>
+      <p v-else class="ask-note">一次加到这一级。{{ plan?.subclassLevel ? `到 ${plan.subclassLevel} 级会接着选子职业。` : '' }}以后再升级用职业那一行的等级下拉。</p>
       <div class="ask-list ask-levels" role="radiogroup" aria-label="职业目标等级">
         <label v-for="n in levels" :key="n" class="ask-row ask-level" :data-on="n <= target || undefined" :data-testid="`prep-level-${n}`">
           <input v-model="target" type="radio" :value="n" name="prep-level"><b>{{ n }} 级</b><span class="ask-note">{{ levelText(n) || '—' }}{{ n === plan?.subclassLevel ? '；这一级选子职业' : '' }}</span>

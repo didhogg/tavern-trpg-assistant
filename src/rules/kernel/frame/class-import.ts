@@ -17,7 +17,7 @@ const range = (from: number, to: number): number[] => Array.from({ length: Math.
 export interface ClassHow { levels?: number[]; subclass?: { prop: string; entry: any } | null; fresh?: boolean }
 
 /** 库里的职业 / 子职业条目 → 作者的原始数据（作者升级也是先按编号读原始数据再整理）。 */
-async function rawClass(entry: any): Promise<any> {
+export async function rawClass(entry: any): Promise<any> {
   const U = g.UrlUtil
   const out = await g.DataLoader.pCacheAndGet('raw_class', entry.source, U.URL_TO_HASH_BUILDER[U.PG_CLASSES]({ name: entry.name, source: entry.source }), { isCopy: true })
   if (!out) throw Error(`作者资料里找不到职业「${entry.name}」（${entry.source}）`)

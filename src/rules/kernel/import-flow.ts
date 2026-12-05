@@ -4,6 +4,7 @@
 //   答完 → 作者写进人物的全部改动（各段合起来）留在小窗，交回「会加上什么」；玩家确认 = people.confirm 写存档（一条撤销），取消 = 作者收尾 + people.cancel 退回。
 // 题目 / 回答的格式见 author-ask-types.ts。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 小窗命令结果没有类型声明 */
+import type { MulticlassGate } from './person-views'
 import type { EntryRef } from '../../library/scopes'
 import type { KernelChange } from '../../schemas/kernel'
 import type { AskAnswer, AskQuestion } from './author-ask-types'
@@ -151,6 +152,16 @@ export class KernelImportFlow {
     const { session } = await this.deps.runtime.session(ownerKey)
     const out = await session.call('importPlan', actorId, { prop: row.ref.prop, entry: row.entry })
     return out.status === 'complete' ? out.result as ClassPlan : { error: out.error ?? `没读出职业情况（${out.status}）` }
+  }
+
+  /** 兼职候选职业的门槛对照（只读，不留改动）：refs 里每个职业一行；读不出的那行是 null。 */
+  async gate(ownerKey: string, actorId: string, refs: EntryRef[]): Promise<Array<MulticlassGate | null>> {
+    await this.fresh(ownerKey)
+    const rows = await this.deps.runtime.entries(ownerKey, refs)
+    if (rows.status !== 'complete') return refs.map(() => null)
+    const { session } = await this.deps.runtime.session(ownerKey)
+    const out = await session.call('multiclassGate', actorId, rows.rows.map((row) => ({ entry: row.entry })))
+    return out.status === 'complete' ? out.result as Array<MulticlassGate | null> : refs.map(() => null)
   }
 
   /** 库在小窗打开后发布了新版（刚存了自制条目、装了书）：没有进行中的导入时重开小窗、把存档里的人装回，作者才读得到新条目。 */

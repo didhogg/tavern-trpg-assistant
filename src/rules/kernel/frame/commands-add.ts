@@ -7,6 +7,7 @@ import type { ActorGetter, Operate } from './commands-items'
 import { importEntry } from './importer'
 import { applyManager, actorLevel, cleanItem, Manager, markStandardDragDrop } from './commands-level'
 import { revokeGrants } from './import-grants'
+import { assertOriginKept, originSnapshot } from './origin-guard'
 
 const g = globalThis as any
 
@@ -26,6 +27,20 @@ export async function removeOfficially(a: any, itemId: string): Promise<any> {
   }
   await item.delete()
   return null
+}
+
+/**
+ * 删职业连它的子职业一起（驾驶员 12-05：删职业后子职业显示「对不上任何职业」）。官方删职业不会连带删子职业，
+ * 所以先按官方拿掉子职业（退回它自己的成长），再拿掉职业。删除、更换、删除预览共用这一个入口。
+ * 交回没走完的那一步（和 removeOfficially 一样），走完 = null。
+ */
+export async function removeWithSubclass(a: any, itemId: string): Promise<any> {
+  const item = a.items.get(itemId)
+  if (item?.type === 'class') {
+    const sub = a.items.find((i: any) => i.type === 'subclass' && i.system?.classIdentifier === item.system?.identifier)
+    if (sub) { const left = await removeOfficially(a, sub.id); if (left) return left }
+  }
+  return removeOfficially(a, itemId)
 }
 
 export function createAddCommands(operate: Operate, actor: ActorGetter) {
@@ -72,11 +87,13 @@ export function createAddCommands(operate: Operate, actor: ActorGetter) {
       const classIdentifier = String(item.system?.identifier ?? '')
       const parentIdentifier = String(item.system?.classIdentifier ?? '')
       const subIdentifier = String(item.system?.identifier ?? '')
-      const step = await removeOfficially(a, itemId)
+      const origin = originSnapshot(a)
+      const step = await removeWithSubclass(a, itemId)
       if (step) return { kernelStatus: 'pending', reason: 'remove-step-not-complete', step, pending: { step } }
       // 官方成长收不到的作者导入记录：职业收回这个职业的全部等级；子职业只收回它自己那次（GrantRow.sub）
       if (itemType === 'class' && classIdentifier) await revokeGrants(a, classIdentifier, 0)
       else if (itemType === 'subclass' && parentIdentifier) await revokeGrants(a, parentIdentifier, 0, false, Infinity, subIdentifier)
+      if (itemType === 'class' || itemType === 'subclass') assertOriginKept(a, origin, '删除这个职业')
       return { ...actorLevel(a), removed: itemId }
     }, [actorId]),
   }

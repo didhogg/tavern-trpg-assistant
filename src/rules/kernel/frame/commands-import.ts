@@ -3,29 +3,32 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- dnd5e 文档没有类型声明。 */
 import type { ActorGetter, Operate } from './commands-items'
 import { startAuthorRun, type AskAnswer, type AuthorEvent, type AuthorRun } from './author-ask'
-import { removeOfficially } from './commands-add'
+import { removeWithSubclass } from './commands-add'
+import { assertOriginKept, originSnapshot, type OriginSnapshot } from './origin-guard'
 import { keyText } from './system-text'
 import { itemText } from './sheet-texts'
 import { classImportRun, classPlan, type ClassHow } from './class-import'
+import { multiclassGates } from './multiclass-gate'
 import { classKey, recordGrants, revokeGrants } from './import-grants'
 import { changesSince, snapshot } from './import-summary'
 
 const g = globalThis as any
 
 /** 进行中的一次作者导入（一个结算小窗同时只有一次：问答在一个弹窗里一题一题来）。 */
-let live: { run: AuthorRun<any>; actorId: string; /** 导入开始前人物的原始职业（主职）编号。 */ original: string; entry: any; before: Set<string>; snap: ReturnType<typeof snapshot>; grant?: { cls: string; levels: number[]; subclass?: boolean } } | null = null
+let live: { run: AuthorRun<any>; actorId: string; /** 导入开始前人物的原始职业（主职）编号。 */ original: string; /** 导入前的种族 / 背景（职业导入跑完不许丢）。 */ origin: OriginSnapshot; entry: any; before: Set<string>; snap: ReturnType<typeof snapshot>; grant?: { cls: string; levels: number[]; subclass?: boolean }; prop: string } | null = null
 
 export function createImportCommands(operate: Operate, actor: ActorGetter) {
   /** 作者跑到哪：停在题上 = pending + 题目；跑完 = 补标记、列出加了什么；出错照常抛。 */
   async function settle(event: AuthorEvent<any>): Promise<any> {
     if ('question' in event) return { kernelStatus: 'pending', pending: { question: event.question }, question: event.question }
-    const { actorId, entry, before, grant, snap, original } = live!
+    const { actorId, entry, before, grant, snap, original, origin, prop } = live!
     live = null
     if ('error' in event) throw event.error
     const a = actor(actorId)
     // 作者的职业导入在「不含第 1 级」时（升级一个已有职业）一律当主职给熟练，并把 details.originalClass 改成正在升级的这个职业（Plutonium
     // _pImportEntryClass_pGetProficiencyImportMode：没有第 1 级就直接 MODE_PRIMARY，外部给的模式只在含第 1 级时才认）。
     // 实测：德鲁伊先加、魔契师兼职后升到 3 级，魔契师就成了主职。导入不该改已有的原始职业：它还在就改回去。
+    if (prop === 'class' || prop === 'subclass') assertOriginKept(a, origin, '这次职业导入')
     if (original && a.items.get(original) && String(a.system?.details?.originalClass ?? '') !== original) await a.update({ 'system.details.originalClass': original })
     const summary = event.value
     // 按等级导入职业做完：记下这次加了哪些（降级 / 重选第 1 级时收回作者导入的，import-grants.ts）
@@ -59,10 +62,13 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
      */
     /** 加 / 升职业、补选子职业之前：作者那边这个职业的门槛和人物现状（只读，主线据此问目标等级 / 子职业）。 */
     importPlan: (actorId: string, row: { prop: string; entry: any }) => operate([], async () => classPlan(actor(actorId), row)),
+    /** 兼职候选职业的门槛对照（只读）：每个候选一行，新职业自己和人物已有职业的兼职要求对照人物现在的属性值。 */
+    multiclassGate: (actorId: string, rows: Array<{ entry: any }>) => operate([], async () => multiclassGates(actor(actorId), rows)),
     /** how = 主线定好的等级 / 一起带进的子职业（职业、子职业条目才有，见 class-import.ts）。 */
     importBegin: (actorId: string, row: { prop: string; entry: any }, given: AskAnswer[] = [], replaceItemId?: string, how?: ClassHow) => operate([], async () => {
       if (live) throw Error('上一次导入还没结束')
       const a = actor(actorId)
+      const originBefore = originSnapshot(a) // 换职业时旧职业先被拿掉，种族 / 背景要在这之前记下
       // 换种族 / 背景 / 子职业：先官方拿掉旧的（退回它带来的成长），和导入算同一次改动。
       // 子职业还要收回作者导入记录（B4）；不收回的话旧结社的法术 / 特性会留在人物上。
       if (replaceItemId) {
@@ -71,7 +77,7 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
         const oldClassIdentifier = String(old?.system?.classIdentifier ?? '')
         const oldSubIdentifier = String(old?.system?.identifier ?? '')
         const oldIdentifier = String(old?.system?.identifier ?? '')
-        const left = await removeOfficially(a, replaceItemId)
+        const left = await removeWithSubclass(a, replaceItemId)
         if (left) return { kernelStatus: 'pending', reason: 'remove-step-not-complete', step: left }
         if (oldType === 'subclass' && oldClassIdentifier) await revokeGrants(a, oldClassIdentifier, 0, false, Infinity, oldSubIdentifier)
         else if (oldType === 'class' && oldIdentifier) await revokeGrants(a, oldIdentifier, 0)
@@ -89,7 +95,7 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
       const run = startAuthorRun<any>(given, classRun ?? (() => importer.pImportEntry(entry, new api.importer.ImportOpts({ actor: a }))))
       const levels = how?.levels
       const clsName = row.prop === 'class' ? row.entry?.name : row.prop === 'subclass' ? row.entry?.className : null
-      live = { run, actorId, original: String(a.system?.details?.originalClass ?? ''), entry: row.entry, before, snap, ...(levels?.length && clsName ? { grant: { cls: classKey(String(clsName)), levels, subclass: row.prop === 'subclass' } } : {}) }
+      live = { run, actorId, prop: row.prop, origin: originBefore, original: String(a.system?.details?.originalClass ?? ''), entry: row.entry, before, snap, ...(levels?.length && clsName ? { grant: { cls: classKey(String(clsName)), levels, subclass: row.prop === 'subclass' } } : {}) }
       return settle(await run.next())
     }, [actorId]),
     /** 回答作者停着的那题，作者接着跑到下一题或跑完。 */

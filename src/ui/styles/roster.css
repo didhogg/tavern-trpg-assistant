@@ -121,3 +121,11 @@
 .pp-busy { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--text2); font-size: var(--fs-sm); }
 .pp-busy::before { content: ''; width: 10px; height: 10px; border: 2px solid var(--line-ctrl); border-top-color: var(--accent); border-radius: 50%; animation: ask-spin .8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .pp-busy::before { animation: none; } }
+
+/* 兼职门槛：每行写差在哪；严格档不满足的行变红、不能选 */
+.tp-gate { display: block; margin-top: 2px; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
+.tp-gate[data-blocked] { color: var(--danger-text); }
+.tp-gate-mode { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); margin-bottom: var(--sp-2); font-size: var(--fs-sm); color: var(--text2); }
+.tp-gate-mode > span { margin-right: var(--sp-1); }
+.tp-gate-mode [role='radio'][aria-checked='true'] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.tp-gate-why { color: var(--danger-text); font-size: var(--fs-xs); }

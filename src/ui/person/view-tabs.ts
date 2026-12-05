@@ -70,6 +70,8 @@ const originRows = (s: PersonSheet): OriginRow[] => Array.isArray((s as any).ori
 /** 人物身上一件物品已过显示出口的名字 / 库条目（人物页统一取好的）。 */
 export const shownItemName = (s: PersonSheet, id: string): string | undefined => (s as any).shown?.items?.find?.((x: any) => x.id === id)?.name
 export const shownItemRef = (s: PersonSheet, id: string): unknown => (s as any).shown?.items?.find?.((x: any) => x.id === id)?.ref
+/** 职业排序：主职（原始职业）永远第一，其余按等级从高到低（驾驶员 12-05：设为主职业后要换到第一位）。 */
+const byPrimary = (a: { original: boolean; levels: number }, b: { original: boolean; levels: number }): number => Number(b.original) - Number(a.original) || b.levels - a.levels
 export function classBuilds(s: PersonSheet): ClassBuild[] {
   const rows = originRows(s)
   if (rows.length) {
@@ -89,7 +91,7 @@ export function classBuilds(s: PersonSheet): ClassBuild[] {
         original: !!r.original,
         multiclass: r.multiclass ?? null,
       }
-    }).sort((a, b) => b.levels - a.levels)
+    }).sort(byPrimary)
   }
   const ic: Record<string, any> = s.view?.base?.itemContext ?? {}
   const subsShown = list<any>(s.view?.base?.itemCategories?.subclasses)
@@ -121,7 +123,7 @@ export function classBuilds(s: PersonSheet): ClassBuild[] {
       original: !!original && original === String(it?.id ?? ''),
       multiclass: req && typeof req === 'object' ? Object.entries(req).filter(([, v]) => typeof v === 'number').map(([key, min]) => ({ key, min: Number(min) })) : null,
     }
-  }).sort((a, b) => b.levels - a.levels)
+  }).sort(byPrimary)
 }
 
 /** 人物身上的子职业里，classIdentifier 对不上任何职业的那些（Tidy5e 同样单独列）。 */

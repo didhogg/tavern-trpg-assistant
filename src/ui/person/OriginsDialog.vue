@@ -125,7 +125,7 @@ function onBuildAction(a: BuildAction): void {
   if (a.action === 'original' && a.id) { const c = cls.value.find((x) => x.id === a.id); if (c) void person.edit(`把${c.name}设为原始职业`, [{ kind: 'set', path: 'system.details.originalClass', value: c.id }]); return }
   if (a.action === 'choose-subclass' || a.action === 'change-subclass') { if (a.kind === 'orphan') { openPick('subclasses'); return } if (a.classId ?? a.id) pickSubclass(a.classId ?? a.id!); return }
   if (a.action === 'change-origin' && a.id) { openPick(a.kind === 'race' ? 'races' : 'backgrounds', { id: a.id, name: a.name ?? '' }); return }
-  if (a.action === 'multiclass') { openPick('classes', undefined, (_item, ref) => !cls.value.some((c) => sameRef(c.ref as EntryRef, ref)), '兼职：加一个新职业（从 1 级开始）'); return }
+  if (a.action === 'multiclass') { openPick('classes', undefined, (_item, ref) => !cls.value.some((c) => sameRef(c.ref as EntryRef, ref)), '兼职：加一个新职业（从 1 级开始）', undefined, true); return }
   if (a.action === 'add-class') { openPick('classes'); return }
   if (a.action === 'add-race') { openPick('races'); return }
   if (a.action === 'add-background') { openPick('backgrounds') }

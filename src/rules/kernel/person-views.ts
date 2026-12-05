@@ -155,3 +155,11 @@ export type ShownHitPointBreakdown = Displayed<HitPointBreakdown>
 
 /** 可按页读取，未传请求时保留完整人物读数。 */
 export type SheetRequest = { kind: 'page' | 'parts'; parts: string[] } | { kind: 'levels' }
+
+/** 兼职门槛的一项要求：属性键、最低值、人物现在的值。 */
+export interface MulticlassNeed { key: string; min: number; have: number }
+/**
+ * 兼职门槛结果（frame/multiclass-gate.ts）：ok = 新职业和人物已有的每个职业的要求都满足；
+ * lacks = 不满足的：who = 'new'（新职业自己的要求）或人物身上某个职业的编号（现职业的要求）；groups = 几组里满足任一组，每组里每项都要达标。
+ */
+export interface MulticlassGate { ok: boolean; lacks: Array<{ who: string; groups: MulticlassNeed[][] }> }
