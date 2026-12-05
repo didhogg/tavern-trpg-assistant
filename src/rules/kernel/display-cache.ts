@@ -11,16 +11,16 @@ export class DisplayCache<O extends object> {
   private readonly byOpen = new WeakMap<O, Map<string, Promise<DisplayFor>>>()
   constructor(private readonly keep = 6) {}
 
-  get(o: O, library: CampaignLibrary, refs: EntryRef[], build: (w: ReturnType<typeof stopwatch>) => Promise<DisplayFor>): Promise<DisplayFor> {
+  get(o: O, library: CampaignLibrary, refs: EntryRef[], version: number, build: (w: ReturnType<typeof stopwatch>) => Promise<DisplayFor>): Promise<DisplayFor> {
     let memo = this.byOpen.get(o)
     if (!memo) { memo = new Map(); this.byOpen.set(o, memo) }
-    const key = JSON.stringify([library, refs.map((r) => [r.set, r.prop, r.hash])])
+    const key = JSON.stringify([version, library, refs.map((r) => [r.set, r.prop, r.hash])])
     const hit = memo.get(key)
-    if (hit) return hit
+    if (hit) { memo.delete(key); memo.set(key, hit); return hit }
     const w = stopwatch()
     const made = build(w).then((v) => { if (refs.length) console.debug('[trpg-assistant] 显示出口用时', JSON.stringify(w.done({ refs: refs.length }))); return v })
     memo.set(key, made)
-    made.catch(() => memo!.delete(key))
+    made.catch(() => { if (memo.get(key) === made) memo.delete(key) })
     while (memo.size > this.keep) memo.delete(memo.keys().next().value!)
     return made
   }

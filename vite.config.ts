@@ -18,6 +18,11 @@ export default defineConfig({
         bundle: true, splitting: true, minify: true, platform: 'browser', format: 'esm', target: 'es2022',
         outdir: options.dir!, chunkNames: 'companion-[hash]',
       })
+      await bundle({
+        absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
+        entryPoints: { 'workspace-worker': 'src/core/saves/workspace-worker.ts' },
+        bundle: true, minify: true, platform: 'browser', format: 'esm', target: 'es2022', outdir: options.dir!,
+      })
     },
   }],
   define: { 'process.env.NODE_ENV': JSON.stringify('production'), __APP_VERSION__: JSON.stringify(pkg.version) },

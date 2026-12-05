@@ -1,6 +1,7 @@
 import { createBackend, type Backend, type BackendOptions } from './backend'
 import { TrpgDatabase, DEFAULT_DB_NAME } from './db'
 import { CampaignService, type CampaignDeps } from './saves/campaign'
+import { backgroundSaves, type BackgroundSave } from './saves/background'
 import { WindowLock } from './windowLock'
 import { createRuleRegistry } from '../rules'
 import type { RuleRegistry } from '../rules/registry'
@@ -13,6 +14,7 @@ export interface Services {
   campaign: CampaignService
   lock: WindowLock
   now: () => number
+  backgroundSave?: BackgroundSave
   /** 【库】、结算内核、内核存档：界面只从这里取。 */
   backend: Backend
 }
@@ -28,7 +30,9 @@ export function createServices(opts: {
   const now = opts.now ?? Date.now
   const rules = opts.rules ?? createRuleRegistry()
   const db = new TrpgDatabase(opts.dbName ?? DEFAULT_DB_NAME)
-  const campaign = new CampaignService(db, { rules, now, ...opts.campaign })
-  const backend = createBackend({ db, campaign, rules, now, ...opts.backend })
-  return { db, rules, campaign, lock: new WindowLock(), now, backend }
+  const backgroundSave = typeof Worker === 'undefined' || opts.now || opts.campaign
+    ? undefined : backgroundSaves(opts.backend?.pluginRoot ?? new URL('../', import.meta.url), db.name)
+  const campaign = new CampaignService(db, { rules, now, background: backgroundSave, ...opts.campaign })
+  const backend = createBackend({ db, campaign, rules, now, backgroundSave, ...opts.backend })
+  return { db, rules, campaign, backgroundSave, lock: new WindowLock(), now, backend }
 }

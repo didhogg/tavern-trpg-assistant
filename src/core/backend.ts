@@ -1,6 +1,7 @@
 // P3 收尾：插件后端服务入口的组装（唯一同时引用 core / library / rules 运行时的地方）。
 // 【库】（含按战役取库、自定义库、下载任务）、结算内核（一个战役一个小窗）、内核存档在这里接好，
 // 界面和状态仓库以后只经 services.backend 取用，不各自 new。
+import type { BackgroundSave } from './saves/background'
 import { houseExisting, type HouseExisting } from './house-existing'
 import type { TrpgDatabase } from './db'
 import type { CampaignService } from './saves/campaign'
@@ -161,6 +162,7 @@ export interface Backend {
 }
 
 export interface BackendOptions {
+  backgroundSave?: BackgroundSave
   db: TrpgDatabase
   campaign: CampaignService
   rules: RuleRegistry
@@ -271,6 +273,7 @@ export function createBackend(opts: BackendOptions): Backend {
     currentOverrides: scopedCurrentOverrides(scoped),
     mapRef: (ownerKey) => kernel.mapRef(ownerKey),
     compactActors: (ownerKey, ids) => kernel.compact(ownerKey, ids),
+    background: opts.backgroundSave,
     undoLimit: async () => (await loadSettings(opts.db)).undoLimit,
     onLog: logs.sink(),
   })

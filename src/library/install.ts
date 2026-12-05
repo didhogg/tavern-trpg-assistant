@@ -320,7 +320,7 @@ export async function prepareOfficial(opts: InstallOptions & { view: LibraryView
     try {
       opts.onProgress?.({ stage: 'precompute', done: 0, total: 0 })
       await invalidatePrecompute(db, source.id, ['fluff', 'excluded', 'search'], view)
-      report.precompute = await precomputeSource({ source, db, frame, view, fluff: true, excluded: true, search: true })
+      report.precompute = await precomputeSource({ source, db, frame, view, fluff: true, excluded: true, search: true, signal: opts.signal })
       report.settlementReady = true
     } catch (e) {
       report.precomputeError = msg(e)

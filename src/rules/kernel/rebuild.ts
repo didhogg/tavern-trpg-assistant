@@ -6,6 +6,8 @@ import type { KernelActorCompact } from '../../core/saves/kernel'
 import { refKey, splitActor, type KernelRefMapper } from '../../core/saves/split'
 import type { EntryRef, CampaignLibrary } from '../../library/scopes'
 import type { ScopedLibrary } from '../../library/scoped'
+import type { LibraryView } from '../../library/revision'
+
 import { officialSourceOf } from '../../library/sources'
 import type { KernelActor, KernelRef } from '../../schemas/kernel'
 /** 重建的人物：带编号 = 读档沿用存档编号；不带 = 新人物（复制品）由小窗起新编号。 */
@@ -48,10 +50,10 @@ export interface RebuildResult {
  * 作者编号（Plutonium flags 的 类别 + 编号）→ 本战役【库】条目。
  * 先查这一套自制包（所有类别一视同仁，见 EntryLinks.customRefs），查不到再按官方来源对（中文战役走中英对照）。
  */
-export async function refMapperFor(lib: ScopedLibrary, library: CampaignLibrary): Promise<KernelRefMapper> {
-  const custom = await lib.links.customRefs(library.codeSet)
+export async function refMapperFor(lib: ScopedLibrary, library: CampaignLibrary, view?: LibraryView): Promise<KernelRefMapper> {
+  const custom = await lib.links.customRefs(library.codeSet, view)
   const propOf = (flags: { propDroppable?: string }) => flags.propDroppable ? FLAG_PROP[flags.propDroppable] ?? flags.propDroppable : null
-  const official = await officialMapperFor(lib, library)
+  const official = await officialMapperFor(lib, library, view)
   return (flags) => {
     const prop = propOf(flags)
     const mine = prop && flags.hash ? custom.get(`${prop}|${flags.hash}`) : undefined
@@ -59,7 +61,9 @@ export async function refMapperFor(lib: ScopedLibrary, library: CampaignLibrary)
   }
 }
 
-async function officialMapperFor(lib: ScopedLibrary, library: CampaignLibrary): Promise<KernelRefMapper> {
+const reversePairs = new WeakMap<object, Map<string, string>>()
+
+async function officialMapperFor(lib: ScopedLibrary, library: CampaignLibrary, view?: LibraryView): Promise<KernelRefMapper> {
   const source = officialSourceOf(library.codeSet)
   if (source.lang !== 'zh') {
     return (flags) => {
@@ -69,12 +73,13 @@ async function officialMapperFor(lib: ScopedLibrary, library: CampaignLibrary): 
         : null
     }
   }
-  const pairs = await lib.englishPairs(library.codeSet).catch(() => null)
-  const reverse = new Map<string, string>()
-  if (pairs) {
+  const pairs = await lib.englishPairs(library.codeSet, view).catch(() => null)
+  const reverse = pairs && reversePairs.get(pairs) || new Map<string, string>()
+  if (pairs && !reversePairs.has(pairs)) {
     for (const [prop, rows] of Object.entries(pairs.pairs)) {
       for (const [cnHash, hit] of Object.entries(rows)) reverse.set(`${prop}|${hit.enHash}`, cnHash)
     }
+    reversePairs.set(pairs, reverse)
   }
   return (flags) => {
     const prop = flags.propDroppable ? FLAG_PROP[flags.propDroppable] ?? flags.propDroppable : null

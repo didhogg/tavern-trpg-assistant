@@ -31,6 +31,7 @@ export interface PrecomputeOptions {
   search?: boolean
   /** 固定的库版本（P5 T1）；不给时按旧的单版本行为。 */
   view?: LibraryView
+  signal?: AbortSignal
 }
 
 export interface CacheOptions {
@@ -89,11 +90,18 @@ export async function precomputeSource(opts: PrecomputeOptions): Promise<Precomp
   const props = opts.prop ? [opts.prop] : await parsedProps(db, source.id, opts.view)
   const report: PrecomputeReport = { source: source.id, base, props: props.length, fluff: 0, excluded: 0, search: false, searchBytes: 0, ms: 0 }
   for (const prop of props) {
+    opts.signal?.throwIfAborted()
     const rec = opts.view ? await opts.view.derivedGet(parsedKey(source.id, prop)) : await db.derived.get(parsedKey(source.id, prop))
     const parsed = rec?.value as ParsedProp | undefined
     if (!parsed?.items.length) continue
     if (opts.fluff) {
-      const fluff = await frame.call('fluffOfMany', prop, parsed.items)
+      // 单次传入整类会在消息封装和复制时占住界面。沿用作者批量命令，按小批交接。
+      const fluff: Record<string, unknown> = {}
+      const batch = 64
+      for (let offset = 0; offset < parsed.items.length; offset += batch) {
+        opts.signal?.throwIfAborted()
+        Object.assign(fluff, await frame.call('fluffOfMany', prop, parsed.items.slice(offset, offset + batch)))
+      }
       await put(db, preKey(source.id, 'fluff', prop), base, fluff, opts.view)
       report.fluff += Object.keys(fluff).length
     }
@@ -135,11 +143,6 @@ async function record(db: LibraryDatabase, key: string): Promise<DerivedRecord |
 /** 缺缓存/资料变了才开小窗补算；平时只读库。 */
 export async function ensurePrecomputed(opts: CacheOptions): Promise<void> {
   const { source, db, openFrame } = opts
-  // 这一类在这一套里本来就没有条目（自制常见）：没有东西可算，也就永远存不下缓存；不跳过的话每查一次就开一个新小窗（P5-1 B-41）
-  if (opts.prop) {
-    const parsed = (opts.view ? await opts.view.derivedGet(parsedKey(source.id, opts.prop)) : await db.derived.get(parsedKey(source.id, opts.prop)))?.value as { items?: unknown[] } | undefined
-    if (!parsed?.items?.length) return
-  }
   const base = await baseFingerprint(source, db, opts.view)
   const manage = await manageFingerprint(db)
   let needFluff = false
@@ -160,6 +163,11 @@ export async function ensurePrecomputed(opts: CacheOptions): Promise<void> {
     needSearch = !value || value.base !== base || value.manage !== manage || value.version !== (opts.view?.id ?? '')
   }
   if (!needFluff && !needExcluded && !needSearch) return
+  // 这一类在这一套里本来就没有条目（自制常见）：没有东西可算，也就永远存不下缓存；不跳过的话每查一次就开一个新小窗（P5-1 B-41）
+  if (opts.prop) {
+    const parsed = (opts.view ? await opts.view.derivedGet(parsedKey(source.id, opts.prop)) : await db.derived.get(parsedKey(source.id, opts.prop)))?.value as { items?: unknown[] } | undefined
+    if (!parsed?.items?.length) return
+  }
   const frame = await openFrame(source.codeSet)
   try {
     await precomputeSource({ source, db, frame, view: opts.view, prop: opts.prop, fluff: needFluff, excluded: needExcluded, search: needSearch })

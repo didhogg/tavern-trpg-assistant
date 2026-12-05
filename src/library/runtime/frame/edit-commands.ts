@@ -1,6 +1,7 @@
 // 小窗里：P3-1 用到的作者入口（D2-P3 整体设计 §2.1、§2.3–§2.5）。只转调作者函数，结果原样交回。
 // 版本判断、来源名、单包编号、可编辑自制、文字转条目、新条目模板、自制导出、背景描述。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 作者程序是没有类型的 JS，这里只做转调 */
+import { yieldBudget } from '../../../core/yield-budget'
 import { A, engSiteHashOf, hashOf, init } from './author'
 import { prepareProp } from './page-prepare'
 import { isMineWithoutEdition, type BrewDocLike } from '../../scopes'
@@ -144,7 +145,10 @@ export async function fluffOf(prop: string, item: any): Promise<{ fluff: unknown
 export async function fluffOfMany(prop: string, items: any[]): Promise<Record<string, { fluff: unknown; fluffError: string | null; engSiteHash: string | null }>> {
   await init()
   const out: Record<string, { fluff: unknown; fluffError: string | null; engSiteHash: string | null }> = {}
+  const giveTime = yieldBudget()
   for (const item of items) {
+    const pause = giveTime()
+    if (pause) await pause
     const hash = hashOf(prop, item)
     if (!hash) continue
     try {

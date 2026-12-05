@@ -10,7 +10,7 @@ import { plutoniumBuild } from './plutonium-build'
 import { creatureTypeValues, originalCreatureType, type CreatureTypeValues } from './creature-type'
 import { subtypeText } from '../creature-subtype'
 import type { FrameText } from '../shown'
-import type { LevelRow } from './sheet-levels'
+import type { TraitGrowth } from './sheet-levels'
 import { buildTraitLines } from './sheet-trait-lines'
 
 /** 一项速度 / 感官：现在的值、人物自己存的值（手改的）、种族条目给的值；种族给的那份可取下（off）。 */
@@ -71,7 +71,7 @@ export interface SheetTraits {
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0)
 const typeName = (adv: any): string => adv.constructor?.typeName ?? adv.type
 
-export function sheetTraits(a: any, entries: unknown[] = [], levels: LevelRow[] = [], off: OffRow[] = [], baseIds?: Map<string, KernelRefFlags>): SheetTraits {
+export function sheetTraits(a: any, entries: unknown[] = [], levels: TraitGrowth[] = [], off: OffRow[] = [], baseIds?: Map<string, KernelRefFlags>): SheetTraits {
   const sys = a.system
   const src = a._source?.system ?? {}
   const race = a.type === 'character' && sys.details?.race && typeof sys.details.race === 'object' ? sys.details.race : null

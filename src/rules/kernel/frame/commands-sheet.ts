@@ -11,7 +11,7 @@ import { itemForStateKey } from '../../../core/saves/state'
 import { sheetView } from './sheet-view'
 import { activeEffects, effectDurationNote, effectName, manualCondition, shellEffects, spellSlots } from './shell-rows'
 import { sheetTraits } from './sheet-traits'
-import { sheetLevels } from './sheet-levels'
+import { sheetLevels, traitGrowth } from './sheet-levels'
 import { originGrowth, originIndex } from './origin-view'
 import { originGrants } from './origin-grants'
 import { hitPointBreakdown } from './hp-breakdown'
@@ -195,7 +195,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       const view = await sheetView(a, entries, request?.parts)
       w.lap('view')
       // 职业与出身单元：每条成长按级给了什么（逐级细节、按级取下 / 补回）；标题和键名标好来路，主线过显示出口
-      const growth = await sheetLevels(a)
+      const growth = await traitGrowth(a)
       w.lap('levels')
       // 特征单元：体型 / 类型 / 速度 / 感官 / 阵营 + 九类特质；来源与取下目标复用成长记录，页头 / 属性页 / 抽屉同一份
       const baseIds = await baseItemIds().catch((e: unknown) => { console.warn('[trpg-assistant] 基础物品编号没读出来，特质名先按官方原文显示', e); return new Map<string, never>() })

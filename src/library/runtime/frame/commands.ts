@@ -1,5 +1,6 @@
 // 小窗里插件能叫作者程序做的事。每一件都只是转调作者自己的函数，结果原样交回，不挑字段。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 作者程序是没有类型的 JS，这里只做转调 */
+import { yieldBudget } from '../../../core/yield-budget'
 import { A, hashOf, init, sourceOf } from './author'
 import { authorFields } from './field-commands'
 import { renderContent } from './author-markup'
@@ -86,10 +87,13 @@ export async function parseCorpus(page: string, source: string, hash: string): P
 export async function searchIndexHashes(sources?: string[] | null): Promise<Record<string, string[]>> {
   await init()
   const keep = sources ? new Set(sources.map((s) => s.toUpperCase())) : null
+  const giveTime = yieldBudget()
   const out: Record<string, string[]> = {}
   for (const file of ['search/index.json', 'search/index-item.json']) {
     const docs: any[] = A.Omnidexer.decompressIndex(await A.DataUtil.loadRawJSON(file))
     for (const d of docs) {
+      const pause = giveTime()
+      if (pause) await pause
       if (keep && d.s && !keep.has(String(d.s).toUpperCase())) continue
       const prop = A.Parser.CAT_ID_TO_PROP[d.c] ?? `cat:${d.c}`
       ;(out[prop] ??= []).push(d.u)

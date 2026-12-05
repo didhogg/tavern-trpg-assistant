@@ -14,13 +14,12 @@ const mapper = (f: KernelRefFlags) => {
   if (f.source === 'MyBrew') return { kind: 'item', set: 'cn-brew', prop: 'item', hash: f.hash! }
   return null
 }
-const asked: string[] = []
-const rowsOf = async (prop: string) => {
-  asked.push(prop)
-  return prop === 'item'
-    ? [{ ref: { set: 'cn-official', prop: 'item', hash: "brewer's%20supplies_phb" }, item: { name: '酿酒工具' } },
+const asked: string[][] = []
+const rowsOf = async (refs: Array<{ hash: string }>) => {
+  asked.push(refs.map(ref => ref.hash))
+  return [{ ref: { set: 'cn-official', prop: 'item', hash: "brewer's%20supplies_phb" }, item: { name: '酿酒工具' } },
        { ref: { set: 'cn-brew', prop: 'item', hash: 'test%20stick_mybrew' }, item: { name: '测试木棍' } }]
-    : []
+    .filter(row => refs.some(ref => ref.hash === row.ref.hash))
 }
 
 describe('namerOf', () => {
@@ -34,10 +33,11 @@ describe('namerOf', () => {
     expect(await namer(hidden)).toBeNull()
     expect(await namer(unknown)).toBeNull()
   })
-  it('同一类条目只查一次', async () => {
+  it('同一批只取需要的编号，重复名称复用', async () => {
     asked.length = 0
     const namer = namerOf(mapper, rowsOf)
-    await namer(brewer); await namer(homebrew)
-    expect(asked).toEqual(['item'])
+    await Promise.all([namer(brewer), namer(homebrew), namer(brewer)])
+    await namer(brewer)
+    expect(asked).toEqual([[brewer.hash, homebrew.hash]])
   })
 })

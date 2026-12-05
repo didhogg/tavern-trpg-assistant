@@ -1,7 +1,7 @@
 // 人物列表读数（people.roster 的实现，从 people.ts 拆出来守 400 行）：存档名单与个人调整 + 小窗里官方算好的数 + 读档检查缺的资料。
 // 单元 1（docs/units/P6-U1_外壳.md §6.2，驾驶员 11-27 批）：多带列表药丸（状态 + 临时效果）、怪物经验、敌人栏难度目标；
 // 每人归哪个标签在这里定一次（界面和难度都用它），界面只显示。
-import type { KernelActor } from '../../schemas/kernel'
+import { kernelActorSchema, type KernelActor } from '../../schemas/kernel'
 import type { KernelSaveService } from '../../core/saves/kernel'
 import type { Displayed, FrameText } from './shown'
 import type { KernelRuntime } from './runtime'
@@ -109,4 +109,37 @@ async function readDifficulty(ctx: { call: Call }, ownerKey: string, rows: Roste
   const out = await ctx.call(ownerKey, 'difficulty', party, enemies)
   if (out.status !== 'complete') throw new Error(`算遭遇难度失败：${out.error ?? out.status}`)
   return (await display.show(out.result)).value as RosterDifficulty
+}
+
+/** 装人结果：legacy = 旧格式人物（只有整份内容，不能按引用重建）。 */
+export interface LoadedActor { id: string; name: string; status: 'complete' | 'missing' | 'pending' | 'error' | 'legacy'; error?: string; missing?: Array<{ label: string; reason: string }> }
+
+export type Saved = KernelActor & { base?: Record<string, unknown> }
+/** 存档人物带上战役层的 B′ 完整数据（有的话）。 */
+export const withBase = (kernel: { bases?: Record<string, Record<string, unknown>> }, actor: KernelActor): Saved => {
+  // P6-R：有完整数据就按它建回。有取下安排时完整数据是没取下的基准，照安排取下再叠差别（runtime.compact）；
+  // 没有取下时完整数据就是现在的样子，差别不用（P6-R 之前写进去的差别也不叠，免得叠两遍）
+  if (actor.doc) return actor.off?.length ? { ...actor, base: actor.doc } : { ...actor, base: actor.doc, state: kernelActorSchema.shape.state.parse(undefined), off: [] }
+  const base = kernel.bases?.[actor.id]
+  return base ? { ...actor, base } : actor
+}
+
+export async function loadActors(deps: { saves: KernelSaveService; runtime: KernelRuntime }, ownerKey: string, ids?: string[]): Promise<LoadedActor[]> {
+  const kernel = await deps.saves.read(ownerKey)
+  if (!kernel) return []
+  const wanted = ids ? new Set(ids) : null
+  const actors = wanted ? kernel.actors.filter(a => wanted.has(a.id)) : kernel.actors
+  if (!actors.length) return []
+  const { session } = await deps.runtime.session(ownerKey)
+  const present = new Set(await session.call('presentActorIds'))
+  const todo = actors.filter(a => !present.has(a.id) && !a.legacy)
+  const results = todo.length ? await deps.runtime.rebuildMany(ownerKey, todo.map(a => withBase(kernel, a)), undefined, session) : []
+  const byId = new Map(todo.map((a, i) => [a.id, results[i]]))
+  return actors.map((a): LoadedActor => {
+    if (present.has(a.id)) return { id: a.id, name: a.name, status: 'complete' }
+    if (a.legacy) return { id: a.id, name: a.name, status: 'legacy' }
+    const r = byId.get(a.id)!
+    return { id: a.id, name: a.name, status: r.status, ...(r.error ? { error: r.error } : {}),
+      ...(r.missing?.length ? { missing: r.missing.map((m) => ({ label: m.ref.label ?? m.ref.hash, reason: m.reason })) } : {}) }
+  })
 }

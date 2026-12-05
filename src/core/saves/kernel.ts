@@ -15,8 +15,9 @@ import {
 import { clone } from './state'
 import { chooseSource } from '../../library/scopes'
 
+import type { BackgroundSave } from './background'
 import type { KernelActorCompact, KernelRefChecker } from './kernel-types'
-import { addActors, history, purgeActors, replaceActor, setAdjustments, setOff, undoLast, type HistoryRow, type RestoredActor, type RosterContext } from './kernel-roster'
+import { addActors, commitKernelChanges, history, purgeActors, replaceActor, setAdjustments, setOff, undoLast, type HistoryRow, type RestoredActor, type RosterContext } from './kernel-roster'
 import type { DownloadSuggestion, MissingRef } from '../../library/missing-refs'
 export type { KernelActorCompact, KernelRefChecker, KernelRefResult } from './kernel-types'
 
@@ -35,6 +36,7 @@ export interface KernelSaveDeps {
   mapRef?: (ownerKey: string) => KernelRefMapper | Promise<KernelRefMapper>
   /** 把本战役结算小窗里的完整人物重新拆成引用/选择/状态差别；给了就用它，没给就按改动叠。 */
   compactActors?: (ownerKey: string, ids: string[]) => Promise<KernelActorCompact[]>
+  background?: BackgroundSave
   /** 撤销上限由设置决定；不给出时用默认值。 */
   undoLimit?: () => number | Promise<number>
   /** 读档检查失败写日志（P5 B-26）。 */
@@ -329,51 +331,14 @@ export class KernelSaveService {
     const compact = this.deps.compactActors && ids.length ? await this.deps.compactActors(ownerKey, ids) : []
     // 只有旧的按变更反推路径需要这份对照表；完整人物只查它实际带的作者编号。
     const mapper = this.deps.compactActors ? null : await this.refMapper(ownerKey)
-    const compactById = new Map(compact.map((actor) => [actor.id, actor]))
     const limit = this.deps.undoLimit ? await this.deps.undoLimit() : DEFAULT_UNDO_LIMIT
-    return this.deps.db.transaction('rw', this.deps.db.workspaces, async () => {
-      const ws = await this.deps.db.workspaces.get(ownerKey)
-      if (!ws) throw new TrpgError('E_NO_WORKSPACE', '还没有当前战役')
-      const kernel = this.parse(ws.data.kernel)
-      if (!kernel) throw new TrpgError('E_NO_KERNEL', '这个战役还没有绑定结算内核')
-      if (kernel.revision !== expectedRevision) throw new TrpgError('E_REVISION_CONFLICT', '存档已被其他窗口修改，请重新预览')
-      const before: Record<string, unknown> = {}
-      const nextActors = kernel.actors.map((actor) => clone(actor))
-      let combat = clone(kernel.combat)
-      let combatTouched = false
-      for (const change of changes) {
-        if (isCombatChange(change)) { combat = applyCombatChange(combat, change); combatTouched = true; continue }
-        const actorId = actorIdOf(change)
-        if (!actorId) continue
-        const index = nextActors.findIndex((actor) => actor.id === actorId)
-        if (index < 0) continue
-        if (!(actorId in before)) before[actorId] = clone(nextActors[index])
-        const nextCompact = compactById.get(actorId)
-        if (this.deps.compactActors && !nextCompact) throw new TrpgError('E_NO_COMPACTOR', `没有拿到人物 ${actorId} 的重建结果`)
-        if (nextCompact) {
-          const old = nextActors[index]
-          nextActors[index] = {
-            ...old, ...clone(nextCompact),
-            adjustments: old.adjustments, dice: old.dice, legacy: old.legacy, legacyState: old.legacyState,
-          }
-        } else if (mapper) {
-          nextActors[index] = applyActorChanges(nextActors[index], [change], mapper)
-        }
-      }
-      const next: KernelCampaign = {
-        ...kernel,
-        actors: nextActors,
-        combat,
-        revision: kernel.revision + 1,
-        undo: [...kernel.undo, {
-          at: this.deps.now(), revision: kernel.revision, actorIds: Object.keys(before), before,
-          ...(combatTouched ? { combatBefore: clone(kernel.combat) as unknown as Record<string, unknown> } : {}),
-        }].slice(-limit),
-      }
-      const workspace: Workspace = { ...ws, data: { ...ws.data, kernel: next }, updatedAt: this.deps.now() }
-      await this.deps.db.workspaces.put(workspace)
-      return { workspace, kernel: next }
-    })
+    if (mapper === null && await this.deps.background?.(ownerKey, { kind: 'changes', changes, expectedRevision, compact, limit })) {
+      const workspace = await this.workspace(ownerKey)
+      const kernel = this.parseOf(ownerKey, workspace)
+      if (!kernel) throw new TrpgError('E_NO_KERNEL', '这个战役没有绑定结算内核')
+      return { workspace, kernel }
+    }
+    return commitKernelChanges(this.roster(), ownerKey, changes, expectedRevision, compact, limit, mapper)
   }
 
   private roster(): RosterContext {

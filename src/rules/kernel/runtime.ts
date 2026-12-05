@@ -102,7 +102,6 @@ export class KernelRuntime {
     opening.catch(() => { if (this.open.get(ownerKey) === opening) this.open.delete(ownerKey) })
     return opening
   }
-
   /** 进入战役（S5）：有绑定才开机；同一时刻只保留这一个战役的小窗。 */
   async enter(ownerKey: string): Promise<void> {
     if (this.deps.hasKernel && !(await this.deps.hasKernel(ownerKey))) {
@@ -112,14 +111,12 @@ export class KernelRuntime {
     await this.closeAllExcept(ownerKey)
     await this.get(ownerKey)
   }
-
   /** 关掉除 keep 外的所有战役小窗。 */
   async closeAllExcept(keep: string | null): Promise<void> {
     for (const ownerKey of [...this.open.keys()]) {
       if (ownerKey !== keep) await this.close(ownerKey)
     }
   }
-
   /**
    * 小窗打开以后库又发布了新的一版（例如刚在【我的库】存了一条自制）：小窗里作者读到的还是旧那一版，新条目取不到。
    * 交 true = 该重开（由调用方在没有进行中的改动时关掉重开、把人装回）。
@@ -130,7 +127,6 @@ export class KernelRuntime {
     const o = await existing
     return (await this.deps.revisions.published()).id !== o.view.id
   }
-
   /** 关掉本战役的小窗（切换聊天、读档前）；记住的基准一起丢掉。 */
   async close(ownerKey: string): Promise<void> {
     const opening = this.open.get(ownerKey)
@@ -139,7 +135,6 @@ export class KernelRuntime {
     const o = await opening
     o.session.close()
   }
-
   /** 把小窗里这个人物现在的样子记为重建基准（直接用小窗命令建的人，例如测试构造的旧存档人物）。 */
   async remember(ownerKey: string, actorId: string): Promise<void> {
     const o = await this.get(ownerKey); const data = await actorData(o.session, actorId)
@@ -375,14 +370,14 @@ export class KernelRuntime {
   async displayFor(ownerKey: string, refs: EntryRef[]): Promise<DisplayFor> {
     const [o, library] = await Promise.all([this.get(ownerKey), this.library(ownerKey)])
     // 同一个小窗 + 选书 + 条目只建一次（display-cache.ts）
-    return this.displays.get(o, library, refs, async (w) => {
+    return this.displays.get(o, library, refs, this.deps.scoped.displayVersion, async (w) => {
       const base = (await this.entriesAt(library, refs, o)).rows
       w.lap('entries')
       const groups = await legendaryGroupRefs(this.deps.service, library.codeSet, o.view, base)
       const rows = [...base, ...(await this.entriesAt(library, groups, o)).rows]
       const pairs = await o.pairsOf(rows)
       w.lap('pairs')
-      const ctx = { translate: library.codeSet !== kernelDataSource().codeSet, pairs, entries: rows, namer: namerFor(this.deps.scoped, library), author: this.deps.service.texts.reader(library.codeSet) }
+      const ctx = { translate: library.codeSet !== kernelDataSource().codeSet, pairs, entries: rows, namer: namerFor(this.deps.scoped, library, o.view), author: this.deps.service.texts.reader(library.codeSet) }
       return { entries: rows.map((r) => r.entry), show: (value) => display(value, ctx) }
     })
   }

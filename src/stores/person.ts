@@ -15,17 +15,14 @@ import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { useRosterStore } from './roster'
 import { useToastStore } from './toast'
-
 /* eslint-disable @typescript-eslint/no-explicit-any -- 读数是结算小窗交回的官方数据（dnd5e 数据模型 + 官方角色表显示数据），界面只取字段显示 */
 /** 人物读数：原始数值 / 编号（改字段用）+ view（dnd5e 官方角色表的显示数据，已过唯一中文出口）。 */
 export type PersonSheet = Record<string, any> & { system: any; view: { sheet: string; base: any; parts: Record<string, any> } }
 /** 一次伤害 / 治疗的预览：小窗算好的前后对照，确认才写进存档。 */
 export interface HpPreview { from: number; to: number; max: number; changes: KernelChange[] }
-
 const CORE_PARTS = ['header', 'sidebar', 'details']
 const DEFAULT_PARTS = ['actions']
 const message = (e: unknown): string => e instanceof Error ? e.message : String(e)
-
 /**
  * P6 单元 1 人物详情：现在打开的是谁、它的读数、名字表、改动记录。
  * 界面只经这里调 `backend.people`；所有写入都经存档层 backendWrite（写完读回当前数据），写完重读这个人和名单。界面不算数。
@@ -35,7 +32,6 @@ export const usePersonStore = defineStore('person', () => {
   const campaign = useCampaignStore()
   const roster = useRosterStore()
   const toast = useToastStore()
-
   const id = ref<string | null>(null)
   const sheet = shallowRef<PersonSheet | null>(null)
   const glossary = shallowRef<Glossary | null>(null)
@@ -73,12 +69,10 @@ export const usePersonStore = defineStore('person', () => {
    */
   let queue: Promise<unknown> = Promise.resolve()
   const serial = <T>(task: () => Promise<T>): Promise<T> => { const run = queue.then(task, task); queue = run.then(() => undefined, () => undefined); return run }
-
   const backend = () => app.svc().backend.people
   const ownerKey = (): string | null => campaign.owner?.ownerKey ?? null
   const row = computed(() => roster.rows.find((r) => r.id === id.value) ?? null)
   const readOnly = computed(() => campaign.readOnly)
-
   const reload = (): Promise<void> => serial(() => roster.prioritize(readNow))
   async function readNow(): Promise<void> {
     const key = ownerKey()

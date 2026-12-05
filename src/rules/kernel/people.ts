@@ -5,8 +5,9 @@
 //  撤销：存档退一步 → 小窗里受影响的人按存档退回     回到自动：小窗里把字段改回基准值 → 写存档时差别自然消失
 import type { KernelActorCompact, KernelSaveService } from '../../core/saves/kernel'
 import { isObject } from '../../core/saves/state'
+import { actorIdOf } from '../../core/saves/split'
 import type { EntryRef } from '../../library/scopes'
-import { kernelActorSchema, type KernelActor, type KernelChange } from '../../schemas/kernel'
+import type { KernelActor, KernelChange } from '../../schemas/kernel'
 import type { SheetEdit } from './frame/commands-sheet'
 import type { Displayed, FrameText } from './shown'
 import type { SheetRequest, TraitState } from './person-views'
@@ -18,7 +19,7 @@ import { baseName, nextNames } from './people-names'
 export { nextNames } from './people-names'
 import type { KernelRuntime } from './runtime'
 import { isTracked } from './prepared'
-import { readRoster, savedRoster, type Roster } from './people-roster'
+import { loadActors, readRoster, savedRoster, withBase, type LoadedActor, type Roster, type Saved } from './people-roster'
 
 /**
  * 游戏中会变的状态（不是手改设定，不画金线）。登记表：加一种 = 加一行，按 dnd5e 6.1 数据路径匹配。
@@ -38,25 +39,12 @@ export interface ChangedField { path: string; kind: 'state' | 'setting' }
 interface FrameGlossary { tables: Record<string, Record<string, FrameText>>; statuses: Array<{ id: string; name: FrameText; img: string | null; manualCondition: boolean }> }
 export type Glossary = Displayed<FrameGlossary> & { untranslated?: string[] }
 
-/** 装人结果：legacy = 旧格式人物（只有整份内容，不能按引用重建）。 */
-export interface LoadedActor { id: string; name: string; status: 'complete' | 'missing' | 'pending' | 'error' | 'legacy'; error?: string; missing?: Array<{ label: string; reason: string }> }
-
-export type { Roster, RosterCategory, RosterDifficulty, RosterRow } from './people-roster'
+export type { LoadedActor, Roster, RosterCategory, RosterDifficulty, RosterRow } from './people-roster'
 export { ROSTER_CATEGORIES } from './people-roster'
 
 const get = (obj: unknown, path: string): unknown => path.split('.').reduce<unknown>((v, k) => isObject(v) ? (v as Record<string, unknown>)[k] : undefined, obj)
 const itemsById = (data: Record<string, unknown> | null): Map<string, Record<string, unknown>> =>
   new Map(((data?.items ?? []) as Array<Record<string, unknown>>).map((i) => [String(i._id), i]))
-
-type Saved = KernelActor & { base?: Record<string, unknown> }
-/** 存档人物带上战役层的 B′ 完整数据（有的话）。 */
-const withBase = (kernel: { bases?: Record<string, Record<string, unknown>> }, actor: KernelActor): Saved => {
-  // P6-R：有完整数据就按它建回。有取下安排时完整数据是没取下的基准，照安排取下再叠差别（runtime.compact）；
-  // 没有取下时完整数据就是现在的样子，差别不用（P6-R 之前写进去的差别也不叠，免得叠两遍）
-  if (actor.doc) return actor.off?.length ? { ...actor, base: actor.doc } : { ...actor, base: actor.doc, state: kernelActorSchema.shape.state.parse(undefined), off: [] }
-  const base = kernel.bases?.[actor.id]
-  return base ? { ...actor, base } : actor
-}
 
 export class KernelPeople {
   private readonly glossaries = new WeakMap<KernelSession, Promise<Glossary>>()
@@ -77,7 +65,6 @@ export class KernelPeople {
     const actor = kernel?.actors.find((a) => a.id === id)
     return kernel && actor ? withBase(kernel, actor) : null
   }
-
   /**
    * 进战役 / 读档后把存档里的人装进结算小窗（调现成的 rebuildMany：基准缓存全中就一次批量建）。
    * 已经在小窗里的不重建；旧格式人物（legacy）不能按引用重建，照实标出。每人交回：好了 / 缺资料（缺哪些、为什么）/ 出错。
@@ -85,7 +72,7 @@ export class KernelPeople {
   private readonly loading = new Map<string, Promise<LoadedActor[]>>()
   load(ownerKey: string, ids?: string[]): Promise<LoadedActor[]> {
     const pending = this.loading.get(ownerKey)
-    const read = () => this.loadActors(ownerKey, ids)
+    const read = () => loadActors(this.deps, ownerKey, ids)
     const next = pending ? pending.then(read, read) : read()
     this.loading.set(ownerKey, next)
     const clear = () => { if (this.loading.get(ownerKey) === next) this.loading.delete(ownerKey) }
@@ -93,52 +80,27 @@ export class KernelPeople {
     return next
   }
 
-  private async loadActors(ownerKey: string, ids?: string[]): Promise<LoadedActor[]> {
-    const kernel = await this.deps.saves.read(ownerKey)
-    if (!kernel) return []
-    const wanted = ids ? new Set(ids) : null
-    const actors = wanted ? kernel.actors.filter(a => wanted.has(a.id)) : kernel.actors
-    if (!actors.length) return []
-    const { session } = await this.deps.runtime.session(ownerKey)
-    const present = new Set(await session.call('presentActorIds'))
-    const todo = actors.filter(a => !present.has(a.id) && !a.legacy)
-    const results = todo.length ? await this.deps.runtime.rebuildMany(ownerKey, todo.map(a => withBase(kernel, a)), undefined, session) : []
-    const byId = new Map(todo.map((a, i) => [a.id, results[i]]))
-    return actors.map((a): LoadedActor => {
-      if (present.has(a.id)) return { id: a.id, name: a.name, status: 'complete' }
-      if (a.legacy) return { id: a.id, name: a.name, status: 'legacy' }
-      const r = byId.get(a.id)!
-      return { id: a.id, name: a.name, status: r.status, ...(r.error ? { error: r.error } : {}),
-        ...(r.missing?.length ? { missing: r.missing.map((m) => ({ label: m.ref.label ?? m.ref.hash, reason: m.reason })) } : {}) }
-    })
-  }
-
   async rosterSnapshot(ownerKey: string) {
     return savedRoster((await this.deps.saves.read(ownerKey))?.actors ?? [])
   }
-
   /** 人物列表：全员 + 敌人栏难度目标（实现在 people-roster.ts）。 */
   roster(ownerKey: string): Promise<Roster> {
     return readRoster({ saves: this.deps.saves, call: (k, fn, ...args) => this.call(k, fn, ...args), runtime: this.deps.runtime }, ownerKey)
   }
-
   /** 只读取数用的几样（people-sheet.ts 的实现拿它读存档、调小窗、过显示出口）。 */
   private ctx() { return { saved: (k: string, id: string) => this.saved(k, id), call: (k: string, fn: string, ...args: unknown[]) => this.call(k, fn, ...args), runtime: this.deps.runtime } }
   /** 读人物页：官方数值 + 官方显示数据（过唯一出口），实现在 people-sheet.ts。 */
   sheet(ownerKey: string, actorId: string, request?: SheetRequest, actorReady?: Promise<void>) {
     return readSheet(this.ctx(), ownerKey, actorId, request, actorReady)
   }
-
   /** 编辑窗口：一块字段的官方定义 + 改到它的效果 + 官方明细（people-sheet.ts readFields）。 */
   fields(ownerKey: string, actorId: string, target: { itemId?: string; path: string }) {
     return readFields(this.ctx(), ownerKey, actorId, target)
   }
-
   /** 属性值面板：六属性账本（只读）。 */
   attributePanel(ownerKey: string, actorId: string) {
     return readAttributePanel(this.ctx(), ownerKey, actorId)
   }
-
   /** 改一项“原始值”：后端按当前生效 advancement 反算底值，一条撤销。 */
   setAbilityOriginal(ownerKey: string, actorId: string, key: string, value: number) {
     return this.act(ownerKey, actorId, 'setAbilityOriginal', actorId, key, value)
@@ -175,14 +137,23 @@ export class KernelPeople {
     return pending
   }
 
+  private async commit(ownerKey: string, changes: KernelChange[]) {
+    if (!changes.length) return null
+    try { return await this.deps.saves.apply(ownerKey, changes, await this.rev(ownerKey)) }
+    catch (error) {
+      const ids = [...new Set(changes.map(actorIdOf).filter((id): id is string => !!id))]
+      await this.cancel(ownerKey, ids).catch(restoreError => console.warn('[trpg-assistant] 写入失败后未能恢复人物', restoreError))
+      throw error
+    }
+  }
   /** 小操作：小窗执行，成功就立刻写进存档（一条撤销）；没成功就按存档把这个人退回，免得小窗留着半截改动。 */
   async act(ownerKey: string, actorId: string, fn: string, ...args: unknown[]) {
     const outcome = await this.call(ownerKey, fn, ...args)
     const changes = (outcome.changes ?? []) as KernelChange[]
     // 没算完（缺骰 / 等选择 / 出错）才退回；unsupported = 已算完 + 未支持提示，照常写入，提示随 outcome 交回
     if (!executed(outcome.status)) { if (changes.length) await this.cancel(ownerKey, [actorId]); return { outcome, kernel: null } }
-    const kernel = changes.length ? (await this.deps.saves.apply(ownerKey, changes, await this.rev(ownerKey))).kernel : null
-    return { outcome, kernel }
+    const saved = await this.commit(ownerKey, changes)
+    return { outcome, kernel: saved?.kernel ?? null, workspace: saved?.workspace }
   }
 
   /** 经验一次发给几个人（一条撤销）：小窗官方发放经验；没成功按存档把这几个人退回。 */
@@ -190,8 +161,8 @@ export class KernelPeople {
     const outcome = await this.call(ownerKey, 'awardExperienceTo', actorIds, amount, each)
     const changes = (outcome.changes ?? []) as KernelChange[]
     if (!executed(outcome.status)) { if (changes.length) await this.cancel(ownerKey, actorIds); return { outcome, kernel: null } }
-    const kernel = changes.length ? (await this.deps.saves.apply(ownerKey, changes, await this.rev(ownerKey))).kernel : null
-    return { outcome, kernel }
+    const saved = await this.commit(ownerKey, changes)
+    return { outcome, kernel: saved?.kernel ?? null, workspace: saved?.workspace }
   }
 
   /** 从库里给人物加条目（物品等；驾驶员 11-23 批）：结算内核的加条目，成功就写进存档成一条可撤销的改动；没成功按存档退回。 */
@@ -199,8 +170,8 @@ export class KernelPeople {
     const added = await this.deps.runtime.addToActor(ownerKey, actorId, refs)
     const changes = (added.changes ?? []) as KernelChange[]
     if (added.status !== 'complete') { if (changes.length) await this.cancel(ownerKey, [actorId]); return { added, kernel: null } }
-    const kernel = changes.length ? (await this.deps.saves.apply(ownerKey, changes, await this.rev(ownerKey))).kernel : null
-    return { added, kernel }
+    const saved = await this.commit(ownerKey, changes)
+    return { added, kernel: saved?.kernel ?? null, workspace: saved?.workspace }
   }
 
   /** 拿掉一件条目（官方退回它带来的成长再删），一条可撤销改动。 */

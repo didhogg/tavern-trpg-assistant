@@ -216,16 +216,27 @@ export class LibraryServiceCore {
 
   tables(sourceId: string, prop: string, hash?: string, viewArg?: LibraryView) { return tablesFor(this, sourceId, prop, hash, viewArg) }
   relatedTables(sourceId: string, prop: string, hash: string, viewArg?: LibraryView, item?: unknown) { return relatedTablesFor(this, sourceId, prop, hash, viewArg, item) }
+  /** 与分类列表使用同一份作者屏蔽表，按批复用。 */
+  exclusions(sourceId: string, prop: string, view: LibraryView) {
+    return view.readOnce(`exclusions:${sourceId}:${prop}`, async () => {
+      if (prop === EMBEDDED_PROP) return null
+      await this.ensure(sourceId, { prop, excluded: true }, view)
+      return cachedExcluded(this.opts.db, sourceId, prop, view)
+    })
+  }
+
   async detail(sourceId: string, prop: string, hash: string, _source?: string | null, viewArg?: LibraryView): Promise<DetailResult | null> {
-    const view = await this.view(viewArg)
+    const view = (await this.view(viewArg)).forReadBatch()
     await ensureReadable(view, sourceId)
-    await this.ensure(sourceId, { prop, fluff: true, excluded: true }, view)
     const stored = await this.storedItem(sourceId, prop, hash, view)
-    if (!stored) return null
-    if (!(await installedSource(view, sourceId, stored.source))) return null
-    const f = await cachedFluff(this.opts.db, sourceId, prop, hash, view)
-    const excluded = await cachedExcluded(this.opts.db, sourceId, prop, view)
-    return { item: stored.item, hash, source: stored.source, excluded: excluded?.[hash] ?? false, fluff: f?.fluff ?? null, fluffError: f?.fluffError ?? null, engSiteHash: f?.engSiteHash ?? null, english: await this.english(getSource(sourceId), prop, hash, { view }) }
+    if (!stored || !(await installedSource(view, sourceId, stored.source))) return null
+    await this.ensure(sourceId, { prop, fluff: true, excluded: true }, view)
+    const [f, excluded, english] = await Promise.all([
+      cachedFluff(this.opts.db, sourceId, prop, hash, view),
+      cachedExcluded(this.opts.db, sourceId, prop, view),
+      this.english(getSource(sourceId), prop, hash, { view }),
+    ])
+    return { item: stored.item, hash, source: stored.source, excluded: excluded?.[hash] ?? false, fluff: f?.fluff ?? null, fluffError: f?.fluffError ?? null, engSiteHash: f?.engSiteHash ?? null, english }
   }
 
   async fluff(sourceId: string, prop: string, hash: string, viewArg?: LibraryView) {

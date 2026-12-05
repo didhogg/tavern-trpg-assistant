@@ -13,6 +13,8 @@ export const useCampaignStore = defineStore('campaign', () => {
   let services: Services | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   let pendingFlush: Promise<void> | undefined
+  let pendingData: Workspace | null = null
+  let writes: Promise<unknown> = Promise.resolve()
 
   const owner = shallowRef<OwnerInfo | null>(null)
   const workspace = shallowRef<Workspace | null>(null)
@@ -40,16 +42,27 @@ export const useCampaignStore = defineStore('campaign', () => {
    * 每次改人物后都要算，以前跟着改动一起等，人物页要晚这么久才刷新；现在放到刷新之后（半秒内连续写只算最后一次）。
    */
   let dirtyTimer: ReturnType<typeof setTimeout> | null = null
-  function adopt(ws: Workspace | null): void {
+  function adopt(ws: Workspace | null, knownDirty?: boolean): void {
     const prev = workspace.value
     workspace.value = ws
     if (dirtyTimer) { clearTimeout(dirtyTimer); dirtyTimer = null }
-    if (!ws) { dirty.value = false; return }
-    // 刚存档 / 读档 / 换战役（存档摘要变了）：当场算，「保存」按钮马上对
-    if (!prev || prev.ownerKey !== ws.ownerKey || prev.savedHash !== ws.savedHash) { dirty.value = isDirty(ws); return }
-    // 普通改动：先按「有没存的改动」显示（离开前的提醒不会漏），过一会儿再核对（撤销回到存档时的样子会变回没有）
-    if (prev.data !== ws.data) dirty.value = true
-    dirtyTimer = setTimeout(() => { dirtyTimer = null; if (workspace.value === ws) dirty.value = isDirty(ws) }, 400)
+    if (!ws || knownDirty !== undefined) { dirty.value = knownDirty ?? false; return }
+    const changedContext = !prev || prev.ownerKey !== ws.ownerKey || prev.savedHash !== ws.savedHash
+    if (changedContext && !services?.backgroundSave) { dirty.value = isDirty(ws); return }
+    if (prev?.data === ws.data && !changedContext) return
+    // 先保留未保存提醒。持久数据的摘要在后台核对，旧结果不覆盖新改动。
+    dirty.value = true
+    dirtyTimer = setTimeout(async () => {
+      dirtyTimer = null
+      try {
+        if (pendingData === ws && services?.backgroundSave) await flush()
+        if (workspace.value !== ws) return
+        const confirmed = await services?.backgroundSave?.(ws.ownerKey, { kind: 'dirty' })
+        if (workspace.value === ws) dirty.value = confirmed ?? isDirty(ws)
+      } catch (error) {
+        console.warn('[trpg-assistant] 未能核对存档摘要', error)
+      }
+    }, changedContext ? 0 : 400)
   }
 
   /** 当前存档的名称等信息（页头芯片与存档抽屉显示）。 */
@@ -90,8 +103,12 @@ export const useCampaignStore = defineStore('campaign', () => {
       clearTimeout(timer)
       timer = undefined
     }
-    if (!workspace.value || readOnly.value) return
-    const pending = svc().campaign.putWorkspace(workspace.value)
+    while (pendingFlush) await pendingFlush
+    const snapshot = pendingData
+    if (!snapshot || readOnly.value) return
+    const pending = svc().campaign.putWorkspace(snapshot).then(() => {
+      if (pendingData === snapshot) pendingData = null
+    })
     pendingFlush = pending
     try { await pending } finally { if (pendingFlush === pending) pendingFlush = undefined }
   }
@@ -100,9 +117,10 @@ export const useCampaignStore = defineStore('campaign', () => {
   function updateData(updater: (data: WorkspaceData) => WorkspaceData): void {
     guardWrite()
     if (!workspace.value) throw new TrpgError('E_NO_WORKSPACE', '还没有当前战役')
-    adopt({ ...workspace.value, data: updater(workspace.value.data) })
+    pendingData = { ...workspace.value, data: updater(workspace.value.data) }
+    adopt(pendingData)
     if (timer !== undefined) clearTimeout(timer)
-    timer = setTimeout(() => void flush(), PERSIST_DELAY)
+    timer = setTimeout(() => void flush().catch(error => console.error('[trpg-assistant] 写入工作副本失败', error)), PERSIST_DELAY)
   }
 
   async function startNew(input: { ruleId: string; name: string; note?: string }): Promise<SaveSlot> {
@@ -110,7 +128,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     if (!owner.value) throw new TrpgError('E_NO_WORKSPACE', '请先在酒馆中打开一个聊天')
     await flush()
     const result = await svc().campaign.startNewCampaign({ ...owner.value, ...input })
-    adopt(result.workspace)
+    adopt(result.workspace, false)
     contextVersion.value++
     return result.save
   }
@@ -121,21 +139,19 @@ export const useCampaignStore = defineStore('campaign', () => {
     if (!owner.value) throw new TrpgError('E_NO_WORKSPACE', '请先在酒馆中打开一个聊天')
     await flush()
     const result = await run(svc())
-    adopt(result.workspace)
+    adopt(result.workspace, false)
     contextVersion.value++
     return { save: result.save, finished: result.finished }
   }
 
   async function save(): Promise<boolean> {
     guardWrite()
-    if (!owner.value) return false
-    await flush()
-    // 战役绑了结算内核：走内核存档服务（保存前现取数据版本与房规覆盖）；没绑就是普通保存
-    const s = svc()
-    const bound = !!workspace.value?.data.kernel
-    const result = bound ? await s.backend.kernelSave.save(owner.value.ownerKey) : await s.campaign.saveCurrent(owner.value.ownerKey)
-    adopt(result.workspace)
-    return result.changed
+    if (!owner.value) return Promise.resolve(false)
+    return backendWrite(async (key) => {
+      const s = svc()
+      const result = workspace.value?.data.kernel ? await s.backend.kernelSave.save(key) : await s.campaign.saveCurrent(key)
+      return { ...result, clean: true as const }
+    }).then(result => result.changed)
   }
 
   async function branch(name?: string): Promise<SaveSlot> {
@@ -164,35 +180,38 @@ export const useCampaignStore = defineStore('campaign', () => {
 
   /**
    * 后端直接写当前数据（人物名单、结算内核存档……）都经这里：存档层是当前数据唯一的内存持有者。
-   * 先把未写入的改动写掉；后端写完（成功或失败）后从存储读回当前数据交回这里——
+   * 先把未写入的改动写掉；后端有提交结果就直接用，旧入口和失败仍从存储读回——
    * 否则之后的保存 / 延迟写入会拿内存里的旧数据盖掉后端刚写的（驾驶员 2026-11-22：加人后点保存人消失、显示“已是最新”）。
    * 只读窗口不写（flush 自己跳过）；能不能写由调用方先判断。
    */
-  async function backendWrite<T>(action: (ownerKey: string) => Promise<T>): Promise<T> {
-    if (!owner.value) throw new TrpgError('E_NO_WORKSPACE', '请先在酒馆中打开一个聊天')
+  function backendWrite<T>(action: (ownerKey: string) => Promise<T>): Promise<T> {
+    if (!owner.value) return Promise.reject(new TrpgError('E_NO_WORKSPACE', '请先在酒馆中打开一个聊天'))
     const key = owner.value.ownerKey
     const version = contextVersion.value
-    if (timer !== undefined) await flush()
-    else if (pendingFlush) await pendingFlush
-    if (contextVersion.value !== version) throw new TrpgError('E_REVISION_CONFLICT', '战役已切换，请重试')
-    try {
-      return await action(key)
-    } finally {
-      if (contextVersion.value === version) {
-        const current = await svc().campaign.getWorkspace(key)
-        if (contextVersion.value === version) adopt(current)
+    const run = writes.then(async () => {
+      await flush()
+      if (contextVersion.value !== version) throw new TrpgError('E_REVISION_CONFLICT', '战役已切换，请重试')
+      let committed: { workspace?: Workspace; clean?: boolean } | undefined
+      try {
+        const result = await action(key)
+        if (result && typeof result === 'object' && 'workspace' in result) committed = result as typeof committed
+        return result
+      } finally {
+        if (contextVersion.value === version && !pendingData) {
+          const current = committed?.workspace?.ownerKey === key ? committed.workspace : await svc().campaign.getWorkspace(key)
+          if (contextVersion.value === version && !pendingData) adopt(current, committed?.clean ? false : undefined)
+        }
       }
-    }
+    })
+    writes = run.then(() => undefined, () => undefined)
+    return run
   }
 
   /** 经服务修改当前数据（启停扩展、规则选项、修改版等）：先把未写入的改动写掉，结果直接成为当前状态。 */
   async function mutate<T extends { workspace: Workspace }>(action: (s: Services, ownerKey: string) => Promise<T>): Promise<T> {
     guardWrite()
     if (!owner.value) throw new TrpgError('E_NO_WORKSPACE', '请先在酒馆中打开一个聊天')
-    await flush()
-    const result = await action(svc(), owner.value.ownerKey)
-    adopt(result.workspace)
-    return result
+    return backendWrite(key => action(svc(), key))
   }
 
   return { owner, workspace, contextVersion, readOnly, ready, dirty, hasCampaign, currentSave, mutate, backendWrite, inspect, init, switchOwner, refreshCurrentSave, flush, updateData, startNew, startWith, save, branch, load }

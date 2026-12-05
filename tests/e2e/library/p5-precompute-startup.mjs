@@ -39,7 +39,7 @@ try {
     const lib = eval(pin)._s.get('app').svc().backend.library
     await lib.db.derived.bulkPut(['cn', 'en'].map((codeSet) => ({ key: `kc-pending:${codeSet}`, fingerprint: '', value: { at }, savedAt: at })))
   }, [P, at])
-  await page.reload()
+  await page.reload({ waitUntil: 'domcontentloaded' })
   await ready()
   const startup = await page.evaluate(async (pin) => {
     const lib = eval(pin)._s.get('app').svc().backend.library
@@ -86,7 +86,7 @@ try {
     // 全库如果有作者本来就不支持的条目，任务要说清楚哪些没算完。
     assert.equal(brew.task.status, brew.report.complete ? 'done' : 'failed')
     await companion.close()
-    await page.reload()
+    await page.reload({ waitUntil: 'domcontentloaded' })
     await ready()
     const cached = await page.evaluate(async ([pin, ref]) => {
       const backend = eval(pin)._s.get('app').svc().backend
@@ -140,10 +140,15 @@ try {
       const task = adventure ? lib.tasks.startAdventure(set, adventure.id) : lib.tasks.startOfficial(set, { books: [book.id] })
       let last = performance.now()
       let maxGap = 0
+      let installGap = 0
       let ticks = 0
+      let preparingSettlement = false
       const timer = setInterval(() => {
         const now = performance.now()
-        if (['open-kernel', 'convert'].includes(lib.tasks.get(task)?.progress.stage)) {
+        const state = lib.tasks.get(task)
+        if (!preparingSettlement) installGap = Math.max(installGap, now - last)
+        preparingSettlement = ['open-kernel', 'convert'].includes(state?.progress.stage)
+        if (preparingSettlement) {
           maxGap = Math.max(maxGap, now - last)
           ticks++
         }
@@ -153,7 +158,7 @@ try {
       const queue = lib.precomputeQueue.state()
       const markers = await lib.db.derived.where('key').startsWith('kc-pending:').toArray()
       const corpus = adventure ? await lib.service.corpus(set, directory.adventureProp, adventure.id) : null
-      return { status: installed.status, error: installed.error ?? installed.convertError, kind: installed.kind, published: before.id !== (await lib.currentView()).id, calls, queue: { running: queue.running, pending: queue.pending }, newMarkers: markers.filter((r) => r.savedAt > at).length, corpus: !!corpus, ref, reports: installed.convert, maxGap, ticks }
+      return { status: installed.status, error: installed.error ?? installed.convertError, kind: installed.kind, published: before.id !== (await lib.currentView()).id, calls, queue: { running: queue.running, pending: queue.pending }, newMarkers: markers.filter((r) => r.savedAt > at).length, corpus: !!corpus, ref, reports: installed.convert, maxGap, installGap, ticks }
     }, [P, at, downloadAdventure, remote])
     assert.equal(result.status, 'done', JSON.stringify(result))
     assert.equal(result.published, true, '安装确实发布了资料版本')
@@ -162,8 +167,8 @@ try {
     assert.equal(result.newMarkers, 0, '不用留下重开时会续跑的全量待办')
     if (remote) assert.ok(result.ticks > 0 && result.maxGap < 1000, `准备结算时界面最久 ${result.maxGap}ms 没响应`)
     if (downloadAdventure) assert.equal(result.corpus, true, '冒险正文可读')
-    console.log(`PASS ${engine}：${result.kind} 缓存准备结束才标完成（准备结算阶段最长界面间隔 ${Math.round(result.maxGap)}ms）`)
-    await page.reload()
+    console.log(`PASS ${engine}：${result.kind} 缓存准备结束才标完成（发布前最长界面间隔 ${Math.round(result.installGap)}ms，准备结算阶段 ${Math.round(result.maxGap)}ms）`)
+    await page.reload({ waitUntil: 'domcontentloaded' })
     await ready()
     if (remote) await companion.close()
 

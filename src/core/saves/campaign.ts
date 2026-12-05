@@ -1,3 +1,4 @@
+import type { BackgroundSave } from './background'
 import type { TrpgDatabase } from '../db'
 import { TrpgError } from '../errors'
 import { uuid as defaultUuid } from '../ids'
@@ -12,6 +13,7 @@ export interface CampaignDeps {
   now: () => number
   uuid?: () => string
   summaryContributors?: SummaryContributor[]
+  background?: BackgroundSave
 }
 
 export interface Owner {
@@ -148,11 +150,14 @@ export class CampaignService {
 
   /** 保存到当前存档；没有改动时返回 changed=false 且不写入。 */
   async saveCurrent(ownerKey: string): Promise<{ changed: boolean; workspace: Workspace }> {
+    const result = await this.deps.background?.(ownerKey, { kind: 'save' })
+    if (result != null) return { changed: result, workspace: await this.requireWorkspace(ownerKey) }
     return this.db.transaction('rw', [this.db.workspaces, this.db.saves, this.db.meta], async () => {
       const ws = await this.requireWorkspace(ownerKey)
-      if (!isDirty(ws)) return { changed: false, workspace: ws }
+      const hash = snapshotHash(ws.data)
+      if (ws.savedHash === hash) return { changed: false, workspace: ws }
       const current = ws.currentSaveId ? await this.getSave(ws.currentSaveId) : null
-      const fresh = await this.buildSave(ws, { id: current?.id ?? this.uuid(), name: current?.name ?? '存档', note: current?.note ?? '', kind: 'manual' })
+      const fresh = await this.buildSave(ws, { id: current?.id ?? this.uuid(), name: current?.name ?? '存档', note: current?.note ?? '', kind: 'manual' }, hash)
       const save: SaveSlot = current ? { ...current, snapshot: fresh.snapshot, summary: fresh.summary, hash: fresh.hash, updatedAt: fresh.updatedAt } : fresh
       const next: Workspace = { ...ws, currentSaveId: save.id, savedHash: save.hash, updatedAt: save.updatedAt }
       await this.db.saves.put(save)
@@ -313,7 +318,7 @@ export class CampaignService {
     for (const old of autos.slice(AUTO_SAVE_KEEP)) await this.db.saves.delete(old.id)
   }
 
-  async buildSave(ws: Workspace, f: { id: string; name: string; note: string; kind: 'manual' | 'auto'; autoReason?: AutoReason; branchedFrom?: string }): Promise<SaveSlot> {
+  async buildSave(ws: Workspace, f: { id: string; name: string; note: string; kind: 'manual' | 'auto'; autoReason?: AutoReason; branchedFrom?: string }, hash = snapshotHash(ws.data)): Promise<SaveSlot> {
     const now = this.deps.now()
     return {
       id: f.id,
@@ -330,7 +335,7 @@ export class CampaignService {
       updatedAt: now,
       summary: summarize(ws.data, this.deps.summaryContributors ?? []),
       snapshot: structuredClone(ws.data),
-      hash: snapshotHash(ws.data),
+      hash,
       schemaVersion: SCHEMA_VERSIONS.save,
     }
   }

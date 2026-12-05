@@ -1,5 +1,6 @@
 // 小窗里：查询、详情、搜索用到的作者函数（D2-P2 B1 设计 §8.6、§8.7）。只转调作者函数，结果原样交回。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 作者程序是没有类型的 JS，这里只做转调 */
+import { yieldBudget } from '../../../core/yield-budget'
 import { A, engSiteHashOf, hashOf, init, sourceOf } from './author'
 import { prepareProp } from './page-prepare'
 
@@ -24,8 +25,17 @@ export async function excludedFlags(prop: string, scope: 'site' | 'brew' = 'site
   if (!A.ExcludeUtil.getList().length) return { hashes: [], excluded: null }
   await prepareProp(prop)
   const items: any[] = (await (scope === 'brew' ? A.DataLoader.pCacheAndGetAllBrew(prop) : A.DataLoader.pCacheAndGetAllSite(prop))) ?? []
-  const hashes = items.map((it) => hashOf(prop, it))
-  return { hashes, excluded: items.map((it, i) => isExcludedEntity(prop, it, hashes[i])) }
+  const hashes: Array<string | null> = []
+  const excluded: boolean[] = []
+  const giveTime = yieldBudget()
+  for (const item of items) {
+    const pause = giveTime()
+    if (pause) await pause
+    const hash = hashOf(prop, item)
+    hashes.push(hash)
+    excluded.push(isExcludedEntity(prop, item, hash))
+  }
+  return { hashes, excluded }
 }
 
 export interface Detail {

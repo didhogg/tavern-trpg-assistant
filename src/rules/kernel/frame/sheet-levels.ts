@@ -94,23 +94,37 @@ async function rowDetail(adv: any, level: number): Promise<Pick<LevelRow, 'summa
   return { summary, hp, scale, complete }
 }
 
-export async function sheetLevels(a: any, keep?: (row: AdvRow) => boolean): Promise<LevelRow[]> {
+export type TraitGrowth = Pick<LevelRow, 'itemId' | 'itemType' | 'ref' | 'level' | 'advancement' | 'gained' | 'keys'>
+
+async function appliedGrowth(a: any, keep?: (row: AdvRow) => boolean) {
   const current = Number(a.system?.details?.level ?? 1)
   const all = advancementRows(a, true)
-  const rows = (keep ? all.filter(keep) : all).map((r) => ({ r, parts: appliedParts(r.adv, r.level) }))
-  // 熟练 / 语言这些键本来就有库条目编号：一次批量认（作者熟练选择器同一个入口），有且只有一个编号才配上
-  const ids = await authorIdsOf(rows.flatMap((x) => x.parts.keys))
+  const rows = (keep ? all.filter(keep) : all).map(r => ({ r, parts: appliedParts(r.adv, r.level) }))
+  const ids = await authorIdsOf([...new Set(rows.flatMap(x => x.parts.keys))])
   const keyOf = (key: string) => {
-    const label = keyLabel(key); const found = ids[key] ?? []
+    const label = keyLabel(key), found = ids[key] ?? []
     return found.length ? { key, label: named(label, found, true), ...(found.length === 1 ? { author: found[0] } : {}) } : { key, label: text(label) }
   }
-  return Promise.all(rows.map(async ({ r, parts: { items, keys, amounts } }) => {
-    const gained = r.level === 0 || r.level <= current
-    return {
-      itemId: r.item.id, itemType: String(r.item.type ?? ''), ref: r.key, level: r.level, advancement: r.adv.id, type: r.type, title: advancementTitle(r.adv),
-      gained, ...await rowDetail(r.adv, r.level),
-      items: items.filter((x) => a.items.has(x.id)),
-      keys: [...keys.map(keyOf), ...amounts.map((x) => ({ key: x.key, label: text(keyLabel(x.key)), value: x.value }))],
-    }
+  return rows.map(({ r, parts }) => ({
+    r, items: parts.items,
+    growth: {
+      itemId: r.item.id, itemType: String(r.item.type ?? ''), ref: r.key, level: r.level, advancement: r.adv.id,
+      gained: r.level === 0 || r.level <= current,
+      keys: [...parts.keys.map(keyOf), ...parts.amounts.map(x => ({ key: x.key, label: text(keyLabel(x.key)), value: x.value }))],
+    } satisfies TraitGrowth,
   }))
+}
+
+/** 页头只用已获得的来源和取下目标。正文与未来等级留给成长页。 */
+export async function traitGrowth(a: any): Promise<TraitGrowth[]> {
+  const current = Number(a.system?.details?.level ?? 1)
+  return (await appliedGrowth(a, r => r.level === 0 || r.level <= current)).map(row => row.growth)
+}
+
+export async function sheetLevels(a: any, keep?: (row: AdvRow) => boolean): Promise<LevelRow[]> {
+  const rows = await appliedGrowth(a, keep)
+  return Promise.all(rows.map(async ({ r, items, growth }) => ({
+    ...growth, type: r.type, title: advancementTitle(r.adv), ...await rowDetail(r.adv, r.level),
+    items: items.filter(x => a.items.has(x.id)),
+  })))
 }

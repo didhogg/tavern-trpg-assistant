@@ -6,7 +6,7 @@ import { asData, fromAuthor, fromLibrary, named, plugin, type FrameText } from '
 import type { KernelRefFlags } from '../../../core/saves/split'
 import { flagsKey, sameGrantTarget, type OffRow } from './off'
 import { itemText } from './sheet-texts'
-import type { LevelRow } from './sheet-levels'
+import type { TraitGrowth } from './sheet-levels'
 import type { SheetTraitLine, SheetTraitValue, SheetTraits } from './sheet-traits'
 import { nameText, tableNames } from './registry-keys'
 import { keyText } from './system-text'
@@ -52,13 +52,13 @@ function sourceOfItem(a: any, itemId: string, entries: unknown[]): FrameText | n
   if (!item) return null
   return plugin('{0}-{1}', typeName(String(item.type ?? '')), itemText(item, entries).name)
 }
-function sourceOfLevel(a: any, level: LevelRow, entries: unknown[]): FrameText | null {
+function sourceOfLevel(a: any, level: TraitGrowth, entries: unknown[]): FrameText | null {
   return sourceOfItem(a, level.itemId, entries) ?? (level.itemType ? typeName(level.itemType) : null)
 }
 /** 这条成长里有没有这一项（成长记录按类别前缀存，人物字段按叶子存）。 */
-function findLevels(levels: LevelRow[], trait: string, raw: string): Array<{ level: LevelRow; key: LevelRow['keys'][number] }> {
+function findLevels(levels: TraitGrowth[], trait: string, raw: string): Array<{ level: TraitGrowth; key: TraitGrowth['keys'][number] }> {
   const full = keyOf(trait, raw)
-  const out: Array<{ level: LevelRow; key: LevelRow['keys'][number] }> = []
+  const out: Array<{ level: TraitGrowth; key: TraitGrowth['keys'][number] }> = []
   for (const level of levels) {
     if (!level.gained) continue
     for (const key of level.keys) {
@@ -67,10 +67,10 @@ function findLevels(levels: LevelRow[], trait: string, raw: string): Array<{ lev
   }
   return out
 }
-function targetOf(level: LevelRow, part: string): OffRow {
+function targetOf(level: TraitGrowth, part: string): OffRow {
   return { ref: level.ref, advancement: level.advancement, level: level.level, part }
 }
-function levelOfOff(levels: LevelRow[], off: OffRow): LevelRow | null {
+function levelOfOff(levels: TraitGrowth[], off: OffRow): TraitGrowth | null {
   return levels.find((row) => row.gained && row.ref === off.ref && row.advancement === off.advancement && (off.level === undefined || row.level === off.level)) ?? null
 }
 function valueLabel(trait: string, raw: string, ids?: Map<string, KernelRefFlags>): FrameText {
@@ -239,7 +239,7 @@ function alignmentLine(base: Omit<SheetTraits, 'rows'>): SheetTraitLine {
   }
 }
 
-function traitLine(trait: string, a: any, entries: unknown[], levels: LevelRow[], off: OffRow[], baseIds?: Map<string, KernelRefFlags>): SheetTraitLine {
+function traitLine(trait: string, a: any, entries: unknown[], levels: TraitGrowth[], off: OffRow[], baseIds?: Map<string, KernelRefFlags>): SheetTraitLine {
   const npc = a.type !== 'character'
   const path = String(T()?.actorKeyPath?.(trait) ?? `system.traits.${trait}`)
   const data = currentValue(a, path) ?? {}
@@ -307,7 +307,7 @@ function traitLine(trait: string, a: any, entries: unknown[], levels: LevelRow[]
   return { key: trait as SheetTraitLine['key'], title: traitTitle(trait), group, edit: 'trait', values, empty }
 }
 
-export function buildTraitLines(base: Omit<SheetTraits, 'rows'>, a: any, entries: unknown[], levels: LevelRow[], off: OffRow[], baseIds?: Map<string, KernelRefFlags>): SheetTraitLine[] {
+export function buildTraitLines(base: Omit<SheetTraits, 'rows'>, a: any, entries: unknown[], levels: TraitGrowth[], off: OffRow[], baseIds?: Map<string, KernelRefFlags>): SheetTraitLine[] {
   const body = [sizeLine(base, a, entries, off), typeLine(base, a, entries), movementLine(base, a, entries, off), sensesLine(base, a, entries, off), alignmentLine(base)]
   return [...body, ...TRAITS.map((trait) => traitLine(trait, a, entries, levels, off, baseIds))]
 }

@@ -4,9 +4,10 @@
 import type { TrpgDatabase } from '../db'
 import { TrpgError } from '../errors'
 import type { Workspace } from '../../schemas/campaign'
-import { kernelCombatSchema, type KernelActor, type KernelCampaign } from '../../schemas/kernel'
+import { kernelCombatSchema, type KernelActor, type KernelCampaign, type KernelChange } from '../../schemas/kernel'
 import type { KernelActorCompact } from './kernel-types'
 import { clone, isObject, jsonDiff } from './state'
+import { actorIdOf, applyActorChanges, applyCombatChange, isCombatChange, type KernelRefMapper } from './split'
 
 export interface RosterContext {
   db: TrpgDatabase
@@ -59,7 +60,7 @@ export function addActors(ctx: RosterContext, ownerKey: string, compacts: Kernel
       if (base) bases[c.id] = clone(base)
       return { ...clone(c), off: clone(c.off ?? []), adjustments: clone(adjustments), dice: [], legacy: false } as KernelActor
     })
-    return { actors: [...kernel.actors.map(clone), ...added], before, bases }
+    return { actors: [...kernel.actors, ...added], before, bases }
   })
 }
 
@@ -68,7 +69,7 @@ export function purgeActors(ctx: RosterContext, ownerKey: string, ids: string[],
   return write(ctx, ownerKey, expectedRevision, (kernel) => {
     const before: Record<string, unknown> = {}
     for (const a of kernel.actors) if (ids.includes(a.id)) before[a.id] = clone(a)
-    return { actors: kernel.actors.filter((a) => !ids.includes(a.id)).map(clone), before }
+    return { actors: kernel.actors.filter((a) => !ids.includes(a.id)), before }
   })
 }
 
@@ -77,7 +78,7 @@ export function setAdjustments(ctx: RosterContext, ownerKey: string, ids: string
   return write(ctx, ownerKey, expectedRevision, (kernel) => {
     const before: Record<string, unknown> = {}
     const actors = kernel.actors.map((a) => {
-      if (!ids.includes(a.id)) return clone(a)
+      if (!ids.includes(a.id)) return a
       before[a.id] = clone(a)
       const adjustments = { ...clone(a.adjustments) }
       for (const [k, v] of Object.entries(patch)) { if (v === null) delete adjustments[k]; else adjustments[k] = clone(v) }
@@ -96,7 +97,7 @@ export function setOff(ctx: RosterContext, ownerKey: string, compact: KernelActo
     const index = kernel.actors.findIndex((a) => a.id === compact.id)
     if (index < 0) throw new TrpgError('E_NOT_FOUND', `存档里没有这个人物：${compact.id}`)
     const old = kernel.actors[index]
-    const actors = kernel.actors.map(clone)
+    const actors = [...kernel.actors]
     // 完整数据跟着一起换（有取下时它是没取下的基准，runtime.compact）；旧式只有引用的人没有它
     actors[index] = { ...clone(old), refs: clone(compact.refs), choices: clone(compact.choices), state: clone(compact.state), ...(compact.doc ? { doc: clone(compact.doc) } : {}), off: clone(off) }
     return { actors, before: { [old.id]: clone(old) } }
@@ -109,7 +110,7 @@ export function replaceActor(ctx: RosterContext, ownerKey: string, compact: Kern
     const index = kernel.actors.findIndex((a) => a.id === compact.id)
     if (index < 0) throw new TrpgError('E_NOT_FOUND', `存档里没有这个人物：${compact.id}`)
     const old = kernel.actors[index]
-    const actors = kernel.actors.map(clone)
+    const actors = [...kernel.actors]
     actors[index] = { ...clone(old), ...clone(compact), adjustments: clone(old.adjustments), dice: clone(old.dice) }
     return { actors, before: { [old.id]: clone(old) } }
   })
@@ -197,4 +198,55 @@ export function history(kernel: KernelCampaign): HistoryRow[] {
     rows.push(row)
   }
   return rows
+}
+
+/** 人物和战斗共用的提交事务。后台线程收到的是本次改动和官方给出的受影响人物。 */
+export function commitKernelChanges(
+  ctx: Pick<RosterContext, 'db' | 'now' | 'parse'>, ownerKey: string, changes: KernelChange[], expectedRevision: number,
+  compact: KernelActorCompact[], limit: number, mapper: KernelRefMapper | null = null,
+): Promise<{ workspace: Workspace; kernel: KernelCampaign }> {
+  const compactById = new Map(compact.map(actor => [actor.id, actor]))
+  return ctx.db.transaction('rw', ctx.db.workspaces, async () => {
+    const ws = await ctx.db.workspaces.get(ownerKey)
+    if (!ws) throw new TrpgError('E_NO_WORKSPACE', '还没有当前战役')
+    const kernel = ctx.parse(ws.data.kernel)
+    if (!kernel) throw new TrpgError('E_NO_KERNEL', '这个战役还没有绑定结算内核')
+    if (kernel.revision !== expectedRevision) throw new TrpgError('E_REVISION_CONFLICT', '存档已被其他窗口修改，请重新预览')
+    const before: Record<string, unknown> = {}
+    const nextActors = [...kernel.actors]
+    let combat = clone(kernel.combat)
+    let combatTouched = false
+    for (const change of changes) {
+      if (isCombatChange(change)) { combat = applyCombatChange(combat, change); combatTouched = true; continue }
+      const actorId = actorIdOf(change)
+      if (!actorId) continue
+      const index = nextActors.findIndex((actor) => actor.id === actorId)
+      if (index < 0) continue
+      if (!(actorId in before)) before[actorId] = nextActors[index]
+      const nextCompact = compactById.get(actorId)
+      if (mapper === null && !nextCompact) throw new TrpgError('E_NO_COMPACTOR', `没有拿到人物 ${actorId} 的重建结果`)
+      if (nextCompact) {
+        const old = nextActors[index]
+        nextActors[index] = {
+          ...old, ...nextCompact,
+          adjustments: old.adjustments, dice: old.dice, legacy: old.legacy, legacyState: old.legacyState,
+        }
+      } else if (mapper) {
+        nextActors[index] = applyActorChanges(nextActors[index], [change], mapper)
+      }
+    }
+    const next: KernelCampaign = {
+      ...kernel,
+      actors: nextActors,
+      combat,
+      revision: kernel.revision + 1,
+      undo: [...kernel.undo, {
+        at: ctx.now(), revision: kernel.revision, actorIds: Object.keys(before), before,
+        ...(combatTouched ? { combatBefore: clone(kernel.combat) as unknown as Record<string, unknown> } : {}),
+      }].slice(-limit),
+    }
+    const workspace: Workspace = { ...ws, data: { ...ws.data, kernel: next }, updatedAt: ctx.now() }
+    await ctx.db.workspaces.put(workspace)
+    return { workspace, kernel: next }
+  })
 }

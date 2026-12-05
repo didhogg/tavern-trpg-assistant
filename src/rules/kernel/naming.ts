@@ -6,39 +6,50 @@ import type { KernelRef } from '../../schemas/kernel'
 import type { KernelRefFlags, KernelRefMapper } from '../../core/saves/split'
 import type { CampaignLibrary } from '../../library/scopes'
 import type { ScopedLibrary } from '../../library/scoped'
+import type { EntryRef } from '../../library/scopes'
+import type { LibraryView } from '../../library/revision'
 import { refMapperFor } from './rebuild'
 
 export interface Named { ref: KernelRef; label: string }
 export type Namer = (id: KernelRefFlags) => Promise<Named | null>
 
-type Row = { ref: { set: string; prop: string; hash: string }; item?: unknown }
-const keyOf = (r: { set: string; prop: string; hash: string }): string => `${r.set}|${r.prop}|${r.hash}`
+type Row = { ref: EntryRef; item: unknown }
+const keyOf = (r: EntryRef): string => `${r.set}|${r.prop}|${r.hash}`
 
-/** rowsOf：本战役看得见的某一类条目（战役范围的查询）；每类只查一次。 */
-export function namerOf(mapper: KernelRefMapper, rowsOf: (prop: string) => Promise<Row[]>): Namer {
-  const byProp = new Map<string, Promise<Map<string, string>>>()
-  const names = (prop: string) => {
-    let got = byProp.get(prop)
-    if (!got) {
-      got = rowsOf(prop).then((rows) => new Map(rows.map((r) => [keyOf(r.ref), String((r.item as { name?: unknown } | undefined)?.name ?? '')])))
-      byProp.set(prop, got)
-    }
-    return got
-  }
+/** 同一次显示请求按编号合并。这里只留下实际取过的名称。 */
+export function namerOf(mapper: KernelRefMapper, rowsOf: (refs: EntryRef[]) => Promise<Row[]>): Namer {
+  const cached = new Map<string, Promise<string | null>>()
+  let batch: { refs: Map<string, EntryRef>; names: Promise<Map<string, string>> } | undefined
   return async (id) => {
     const ref = mapper(id)
     if (!ref) return null
-    const label = (await names(ref.prop)).get(keyOf(ref))
-    return label === undefined ? null : { ref, label }
+    const key = keyOf(ref)
+    let pending = cached.get(key)
+    if (!pending) {
+      if (!batch) {
+        const refs = new Map<string, EntryRef>()
+        const names = Promise.resolve().then(async () => {
+          batch = undefined
+          const rows = await rowsOf([...refs.values()])
+          return new Map(rows.map(r => [keyOf(r.ref), String((r.item as { name?: unknown } | null)?.name ?? '')]))
+        })
+        batch = { refs, names }
+      }
+      batch.refs.set(key, ref)
+      pending = batch.names.then(names => names.get(key) ?? null)
+      cached.set(key, pending)
+      pending.catch(() => { if (cached.get(key) === pending) cached.delete(key) })
+    }
+    const label = await pending
+    return label === null ? null : { ref, label }
   }
 }
 
-/** 本战役的起名器。 */
-export function namerFor(scoped: ScopedLibrary, library: CampaignLibrary): Namer {
+export function namerFor(scoped: ScopedLibrary, library: CampaignLibrary, view?: LibraryView): Namer {
   let pending: Promise<Namer> | undefined
   return async (id) => {
-    pending ??= refMapperFor(scoped, library)
-      .then(mapper => namerOf(mapper, prop => scoped.query(library, prop) as Promise<Row[]>))
+    pending ??= refMapperFor(scoped, library, view)
+      .then(mapper => namerOf(mapper, async refs => (await scoped.fetch(library, refs, view, true)).flatMap(row => row.ok ? [row] : [])))
       .catch((error: unknown) => { pending = undefined; throw error })
     return (await pending)(id)
   }

@@ -1,5 +1,6 @@
 // 按战役看【库】（D2-P3 整体设计 §2.2、§2.4、§2.7）：书目、查询、详情、取条目、搜索都按战役的选书设置过滤，
 // 交出的是"生效版本"（原件，或用户选了的备选 / 房规）。P5 T4：身份、浏览、关闭书、查询放大一起收口。
+import Dexie from 'dexie'
 import { setChoiceAt } from './scoped-choices'
 import { altsKey, type AltIndex, type AltRecord } from './alternatives'
 import { packTarget, packVariant } from './pack-target'
@@ -79,9 +80,12 @@ interface Context extends VersionContext {
 }
 export class ScopedLibrary {
   readonly manage: ManageStore
+  displayVersion = 0
   private readonly editionCache = new Map<string, EditionInfo>()
   constructor(private readonly lib: LibraryService, db: LibraryDatabase, private readonly directory?: BookDirectory, readonly links: EntryLinks = new EntryLinks(lib, new DocumentStore(db))) {
     this.manage = new ManageStore(db)
+    const keys = `idb://${db.name}/manage/`
+    Dexie.on('storagemutated', (parts) => { if (parts[keys] || parts[keys + ':dels']) this.displayVersion++ })
   }
   setsOf(codeSet: string): SourceEntry[] {
     return SOURCES.filter((s) => s.codeSet === codeSet)
@@ -120,7 +124,6 @@ export class ScopedLibrary {
   async scopes(): Promise<ScopeDef[]> {
     return [...BUILTIN_SCOPES, ...(await this.manage.userScopes())]
   }
-
   /** 作者对来源的版本判断（问小窗，缓存到下次 reset）。 */
   async editions(codeSet: string, sources: string[], viewArg?: LibraryView): Promise<Record<string, EditionInfo>> {
     const view = await (viewArg ? Promise.resolve(viewArg) : this.lib.currentView())
@@ -132,10 +135,10 @@ export class ScopedLibrary {
     return Object.fromEntries(sources.map((s) => [s, this.editionCache.get(`${view.id}|${codeSet}|${s.toLowerCase()}`)!]))
   }
   reset(): void {
+    this.displayVersion++
     this.editionCache.clear()
     this.links.reset()
   }
-
   private async alts(codeSet: string, view: LibraryView): Promise<Map<string, AltRecord>> {
     const out = new Map<string, AltRecord>()
     for (const set of this.setsOf(codeSet).filter((s) => s.kind === 'brew')) {
@@ -144,7 +147,6 @@ export class ScopedLibrary {
     }
     return out
   }
-
   private async alternativesOf(ref: EntryRef, ctx: VersionContext): Promise<Alternative[]> {
     const out = [...(ctx.altMap.get(refKey(ref))?.alts ?? [])]
     for (const link of ctx.houseByTarget.get(refKey(ref)) ?? []) {
@@ -160,7 +162,6 @@ export class ScopedLibrary {
     }
     return out
   }
-
   /** 生效版本：每层先看这一条单独选的，再看它的书 / 包整包选用的（P5.5 B8-4，versions.ts pickChoice）。 */
   private version(key: string, alts: Alternative[], ctx: VersionContext, campaign?: Record<string, string>): { chosen: VersionInfo; item: unknown | undefined } {
     const source = ctx.altMap.get(key)?.source
@@ -168,7 +169,6 @@ export class ScopedLibrary {
     const alt = alts.find((a) => a.altId === chosen.altId)
     return { chosen: { ...chosen, count: alts.length }, item: alt?.item }
   }
-
   async viewFor(c: CampaignLibrary, ref: EntryRef, source: string | null, assigns?: Map<string, Assignment>, viewArg?: LibraryView): Promise<{ visible: boolean; reason: ViewReason; membership: Membership }> {
     const view = await (viewArg ? Promise.resolve(viewArg) : this.lib.currentView())
     const a = assigns ?? (await this.manage.assignments())
@@ -180,7 +180,6 @@ export class ScopedLibrary {
     const m = membershipOf(a.get(entryUnit(ref)), source ? a.get(sourceUnit(source)) : undefined, auto)
     return { ...viewOf(c, { entry: entryUnit(ref), source: source ? sourceUnit(source) : null }, m), membership: m }
   }
-
   async activeOverrides(viewArg?: LibraryView): Promise<KernelOverride[]> {
     const view = await (viewArg ? Promise.resolve(viewArg) : this.lib.currentView())
     const out: KernelOverride[] = []
@@ -191,7 +190,6 @@ export class ScopedLibrary {
     }
     return out
   }
-
   /** 按战役查一类。mode = browse 时关闭 / 不在范围的行也返回（带 visible=false），供浏览本机内容。 */
   async query(c: CampaignLibrary, prop: string, { source, expand = false, mode = 'campaign', packDocIdLocal, view: viewArg }: { source?: string; expand?: boolean; mode?: 'campaign' | 'browse'; packDocIdLocal?: string; view?: LibraryView } = {}): Promise<ScopedRow[]> {
     const view = await (viewArg ? Promise.resolve(viewArg) : this.lib.currentView())
@@ -281,16 +279,16 @@ export class ScopedLibrary {
       || !!chosen.missing)
     return { ...entry, ref, reason: v.reason, closed: !v.visible, version: chosen, alternatives, ...(pending ? { pending } : {}) }
   }
-  async fetch(c: CampaignLibrary, refs: EntryRef[], viewArg?: LibraryView): Promise<FetchResult[]> {
+  async fetch(c: CampaignLibrary, refs: EntryRef[], viewArg?: LibraryView, visibleOnly = false): Promise<FetchResult[]> {
     if (!refs.length) return []
     const view = (viewArg ?? await this.lib.currentView()).forReadBatch()
-    const ctx = await this.versionContext(c, view)
+    const [ctx, assigns] = await Promise.all([this.versionContext(c, view), visibleOnly ? this.manage.assignments() : undefined])
     const out: FetchResult[] = []
     const installed = new Map<string, boolean>()
     const visible = new Map<string, Set<string> | null>()
     for (const ref of refs) {
       const set = SOURCES.find((s) => s.id === ref.set)
-      if (set && !installed.has(set.id)) installed.set(set.id, await this.installed(set, view))
+      if (set && !installed.has(set.id)) installed.set(set.id, await (visibleOnly ? this.readable(set, view) : this.installed(set, view)))
       if (!set || !installed.get(set.id)) { out.push({ ok: false, ref, reason: 'not-installed' }); continue }
       const stored = await this.lib.storedItem(ref.set, ref.prop, ref.hash, view)
       if (!stored) { out.push({ ok: false, ref, reason: 'not-found' }); continue }
@@ -301,6 +299,11 @@ export class ScopedLibrary {
         }
         const allowed = visible.get(set.id)
         if (allowed && stored.source && !allowed.has(stored.source.toLowerCase())) { out.push({ ok: false, ref, reason: 'not-found' }); continue }
+      }
+      if (assigns && (set.codeSet !== c.codeSet || ctx.houseUnits.has(refKey(ref))
+        || (await this.lib.exclusions(set.id, ref.prop, view))?.[ref.hash]
+        || !(await this.viewFor(c, ref, stored.source, assigns, view)).visible)) {
+        out.push({ ok: false, ref, reason: 'not-found' }); continue
       }
       const { chosen, item } = this.version(refKey(ref), await this.alternativesOf(ref, ctx), ctx, c.choices)
       const closed = excludedInCampaign(c, { entry: entryUnit(ref), source: stored.source ? sourceUnit(stored.source) : null })
@@ -330,7 +333,6 @@ export class ScopedLibrary {
       viewFor: (cc, ref, source, assigns) => this.viewFor(cc, ref, source, assigns, view), assignments: () => this.manage.assignments(), houseUnits: async () => (await this.context(c, view)).houseUnits,
     }, c, term)
   }
-
   async locate(c: CampaignLibrary, prop: string, hash: string, viewArg?: LibraryView): Promise<(Located & { ref: EntryRef; visible: boolean; reason: ViewReason; alternatives: number }) | null> {
     const view = await (viewArg ? Promise.resolve(viewArg) : this.lib.currentView())
     const at = await this.links.locate(c.codeSet, prop, hash, view)
@@ -340,7 +342,6 @@ export class ScopedLibrary {
     const alternatives = at.kind === 'entry' ? (await this.alternativesOf(ref, await this.context(c, view))).length : 0
     return { ...at, ref, visible: v.visible, reason: v.reason, alternatives }
   }
-
   async resolveTag(c: CampaignLibrary, tag: string, text: string, viewArg?: LibraryView): Promise<(ResolvedTag & { view: { visible: boolean; reason: ViewReason; alternatives: number } | null }) | null> {
     const view = await (viewArg ? Promise.resolve(viewArg) : this.lib.currentView())
     const r = await this.links.resolveTag(c.codeSet, tag, text, view)
@@ -382,12 +383,10 @@ export class ScopedLibrary {
   setAssignment(unit: string, next: Assignment | null): Promise<void> {
     return this.manage.setAssignment(unit, next)
   }
-
   /** 单条选版本（scoped-choices.ts）。 */
   choose(c: CampaignLibrary, target: EntryRef, altId: string | null, level: 'campaign' | ChoiceLevel = 'campaign'): Promise<CampaignLibrary> {
     return setChoiceAt(this.manage, c, refKey(target), altId, level)
   }
-
   /**
    * 整包选用（P5.5 B8-4）：这些原来源下所有和它撞编号的条目，在这一层都用 altId 这一份（'base' = 原件；null = 取消整包选用）。
    * 单条的选择仍然优先。本战役层返回新的战役选书设置（调用方写回），别的层直接存。

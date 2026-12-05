@@ -16,7 +16,7 @@ const pairs = [{ en: acolyteEn, zh: acolyteZh }, { en: clericEn, zh: clericZh }]
 const brewer: KernelRefFlags = { page: 'items.html', source: 'PHB', hash: "brewer's%20supplies_phb", propDroppable: 'item' }
 const hidden: KernelRefFlags = { page: 'items.html', source: 'PHB', hash: "smith's%20tools_phb", propDroppable: 'item' }
 const namer = namerOf((f) => (f.source === 'PHB' ? { kind: 'item', set: 'cn-official', prop: 'item', hash: f.hash! } : null),
-  async (prop) => (prop === 'item' ? [{ ref: { set: 'cn-official', prop: 'item', hash: "brewer's%20supplies_phb" }, item: { name: '酿酒工具' } }] : []))
+  async (refs) => (refs.some(ref => ref.hash === brewer.hash) ? [{ ref: { set: 'cn-official', prop: 'item', hash: "brewer's%20supplies_phb" }, item: { name: '酿酒工具' } }] : []))
 // 本战役的作者小窗（假）：作者代码同位置的中文、前置条件按作者渲染
 const author = { resolve: async (requests: TextQuery[]) => requests.map(q => {
   if (q.source === 'system') return q.key === 'DND5E.Feat' ? '专长' : null
