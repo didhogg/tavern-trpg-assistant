@@ -47,6 +47,11 @@ const levelView = computed<'level' | 'cr'>(() => choice.value ?? (props.party &&
 const crView = computed(() => levelView.value === 'cr')
 const crValue = computed(() => challengeOf(s.value))
 const rewardXp = computed(() => rewardOf(s.value))
+/** 熟练加值是官方算出来的（后端 breakdown.proficiency 给依据）：玩家按总等级，怪物按挑战等级（或总等级）。 */
+const profNote = computed(() => {
+  const b = (s.value.breakdown?.proficiency ?? null) as { kind: 'level' | 'cr'; n: number } | null
+  return b ? `熟练加值由${b.kind === 'cr' ? '挑战等级' : '总等级'} ${b.kind === 'cr' ? crText(b.n) : b.n} 得出` : ''
+})
 /** 击败经验能发给队伍：有经验值、战役按经验升级。 */
 const canAward = computed(() => rewardXp.value !== null && s.value.levelingXp !== false)
 const ro = computed(() => person.readOnly)
@@ -229,6 +234,7 @@ const editLevel = () => (crView.value ? openChallenge(s.value.name) : npc.value 
           <div><small>熟练加值</small><b>{{ signed(sys.attributes.prof) }}</b></div>
         </template>
       </div>
+      <small v-if="profNote" class="ps-unit-quiet" data-testid="ps-prof-note">{{ profNote }}</small>
       <small v-if="crView && crValue === null" class="ps-unit-quiet" data-testid="ps-cr-unset">还没填挑战等级，点右上角铅笔填写</small>
       <small v-else-if="!crView && npc && noteLevelOf(s) === null" class="ps-unit-quiet" data-testid="ps-level-unset">还没填总等级，点右上角铅笔填写</small>
       <div v-if="crView && canAward" class="ps-xp-line">

@@ -6,10 +6,12 @@ import { computed } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
-import { openFields } from './edit-open'
+import { openFields, openSkill } from './edit-open'
 import { named, signed, type skills } from './view'
 
-const props = defineProps<{ rows: ReturnType<typeof skills>; passive?: boolean; testid?: string; kind?: 'skills' | 'tools' }>()
+// passive 没传时要当「显示」：Vue 对没传的布尔属性默认当 false，之前被动值整列因此一直空着
+const props = withDefaults(defineProps<{ rows: ReturnType<typeof skills>; passive?: boolean; testid?: string; kind?: 'skills' | 'tools'; auto?: Record<string, { v?: unknown }> }>(), { passive: true, testid: undefined, kind: 'skills', auto: () => ({}) })
+const emit = defineEmits<{ revert: [key: string] }>()
 const person = usePersonStore()
 const ro = computed(() => person.readOnly)
 const kind = computed(() => props.kind ?? 'skills')
@@ -34,21 +36,35 @@ function toggleFav(k: ReturnType<typeof skills>[number]): void {
   const next = isFav(k.key) ? favs.value.filter((f) => !(f.type === favType.value && f.id === k.key)) : [...favs.value, { type: favType.value, id: k.key, sort: (favs.value.length + 1) * 100000 }]
   void person.edit(isFav(k.key) ? `取消收藏${k.label}` : `收藏了${k.label}`, [{ kind: 'set', path: 'system.favorites', value: next }])
 }
-const configure = (k: ReturnType<typeof skills>[number]): void => openFields(`${k.label}设置`, { path: `system.${kind.value}.${k.key}` }, { hint: '关联属性、熟练档、检定 / 被动加值。' })
+const configure = (k: ReturnType<typeof skills>[number]): void => (kind.value === 'skills' ? openSkill(k.key, k.label) : openFields(`${k.label}设置`, { path: `system.${kind.value}.${k.key}` }, { hint: '关联属性、熟练档、检定 / 被动加值。' }))
+/** 改过的字段名（用回自动的提示用）：官方字段的叫法，窗口里就是这些名字。 */
+const FIELD_NAMES: Record<string, string> = { value: '熟练', ability: '属性', 'roll.bonus': '检定调整值', 'bonuses.passive': '被动调整值', 'roll.min': '掷骰最小值', 'roll.max': '掷骰最大值', 'roll.mode': '优势模式' }
+const changed = computed(() => {
+  const out = new Map<string, string[]>()
+  for (const path of Object.keys(props.auto)) {
+    const m = path.match(new RegExp(`^system\\.${kind.value}\\.([^.]+)\\.(.+)$`))
+    if (m) out.set(m[1], [...(out.get(m[1]) ?? []), FIELD_NAMES[m[2]] ?? m[2]])
+  }
+  return out
+})
 </script>
 
 <template>
   <ul class="ps-skills" :data-testid="testid">
-    <li v-for="k in rows" :key="k.key" :title="k.hover" :data-key="k.key">
-      <button class="ps-prof ps-prof-btn" type="button" :data-level="k.proficient" :disabled="ro" :aria-label="`${k.label}：${k.hover}（点了换熟练档）`" :data-testid="`ps-prof-${k.key}`" @click="cycle(k, true)" @contextmenu.prevent="cycle(k, false)">{{ PROF(k.proficient) }}</button>
+    <li v-for="k in rows" :key="k.key" :data-key="k.key" :data-fav="isFav(k.key) || undefined">
+      <button class="ps-prof ps-prof-btn" type="button" :data-level="k.proficient" :disabled="ro" :title="k.hover" :aria-label="`${k.label}：${k.hover}（点了换熟练档）`" :data-testid="`ps-prof-${k.key}`" @click="cycle(k, true)" @contextmenu.prevent="cycle(k, false)">{{ PROF(k.proficient) }}</button>
       <span class="ps-skill-ab"><MoreMenu :label="`${k.label}的关联属性`" :text="named(person.glossary, 'abilities', k.baseAbility)" :items="abilities.map((a) => ({ key: a.key, label: a.label, disabled: ro }))" @select="(a) => setAbility(k, a)" /></span>
       <span class="ps-skill-name">{{ k.label }}</span>
       <b>{{ signed(k.total) }}</b>
-      <span class="ps-skill-aux">
-        <button class="ps-skill-icon" type="button" :data-on="isFav(k.key) || undefined" :aria-label="isFav(k.key) ? `取消收藏${k.label}` : `收藏${k.label}`" :disabled="ro" @click="toggleFav(k)"><Icon :name="isFav(k.key) ? 'star-fill' : 'star'" :size="12" /></button>
-        <button class="ps-skill-icon" type="button" :aria-label="`${k.label}设置`" :disabled="ro" @click="configure(k)"><Icon name="gear" :size="12" /></button>
+      <small :data-testid="`ps-passive-${k.key}`">{{ passive ? k.passive : '' }}</small>
+      <span class="ps-skill-ops">
+        <span class="ps-skill-aux">
+          <button class="ps-skill-icon" type="button" :data-on="isFav(k.key) || undefined" :aria-label="isFav(k.key) ? `取消收藏${k.label}` : `收藏${k.label}`" :disabled="ro" @click="toggleFav(k)"><Icon :name="isFav(k.key) ? 'star-fill' : 'star'" :size="12" /></button>
+          <button class="ps-skill-icon" type="button" :aria-label="`${k.label}设置`" :disabled="ro" @click="configure(k)"><Icon name="gear" :size="12" /></button>
+        </span>
+        <button v-if="changed.has(k.key)" class="ps-skill-icon ps-skill-undo" type="button" :disabled="ro" :aria-label="`${k.label}用回自动`" :title="`用回自动：${changed.get(k.key)!.join('、')}`" :data-testid="`ps-revert-${k.key}`" @click="emit('revert', k.key)"><Icon name="arrow-counter-clockwise" :size="13" /></button>
+        <span v-else class="ps-skill-undo-slot" aria-hidden="true" />
       </span>
-      <small>{{ passive === false ? '' : k.passive }}</small>
     </li>
   </ul>
 </template>

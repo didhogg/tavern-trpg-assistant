@@ -33,6 +33,8 @@ export interface FieldNode {
   tri?: boolean
   /** 多选里每个已选项现在的情况（引擎算出来的，只读）：live = 正在用；unfit = 现在的装备条件下用不上；lower = 条件符合但算得更低，没采用。例：AC 同时选了「已装备护甲」和「无甲」。 */
   chipStates?: Record<string, 'live' | 'unfit' | 'lower'>
+  /** 「调整值」类公式字段：输入框做成「不填 + 上下步进」（仍可直接敲公式，步进只在空或整数时用）。 */
+  stepper?: boolean
   /** records（一行一条的结构数组，例：自定义 AC 公式）：每条里的字段（path 只是条内的键）和新建一条的初始值。 */
   fields?: FieldNode[]
   blank?: unknown
@@ -81,6 +83,15 @@ const CHIP_STATES: Record<string, (doc: any, selected: string[]) => NonNullable<
     }))
   },
 }
+/**
+ * 「调整值」类公式字段（驾驶员 12-06）：输入框用「不填 + 步进」的样子；有 label 的换成「…调整值」的叫法（官方汉化叫「…加值」）。
+ * 登记：加一类 = 加一行，名字不在别处写。公式照样能敲（官方这些字段本来就是公式）。
+ */
+const ADJUST_FIELDS: Array<{ path: RegExp; label?: string }> = [
+  { path: /^system\.skills\.[^.]+\.roll\.bonus$/, label: '技能检定调整值' },
+  { path: /^system\.skills\.[^.]+\.bonuses\.passive$/, label: '被动调整值' },
+  { path: /^system\.rolls\.ability\.(check|skill)\.bonus$/ },
+]
 /** 结构数组字段（官方 ArrayField 里套 SchemaField）：只登记过的路径才摆成「一行一条」，别处原样不动。 */
 const RECORD_PATHS = [/^system\.attributes\.ac\.formulas$/]
 /** 三态字段的选项：不限 / 必须 / 不能，名字取官方语言键（<字段所在的语言前缀>.<键>.required / .excluded）。 */
@@ -156,6 +167,8 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
   else if (kind === 'select') out.choices = choicesOf(field)
   if (kind === 'multi' && !extra) out.choices = choicesOf(field.element)
   if (kind === 'multi' && CHIP_STATES[path] && Array.isArray(out.value)) out.chipStates = CHIP_STATES[path](doc, out.value as string[])
+  const adjust = kind === 'formula' ? ADJUST_FIELDS.find((r) => r.path.test(path)) : undefined
+  if (adjust) { out.stepper = true; if (adjust.label) out.label = plugin(adjust.label) }
   if (kind === 'number') Object.assign(out, { min: field.min, max: field.max, step: field.step, integer: !!field.integer, nullable: !!field.nullable })
   return out
 }

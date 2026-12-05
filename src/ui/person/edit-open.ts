@@ -4,6 +4,8 @@ import { markRaw } from 'vue'
 import { useModalStore } from '../../stores/modal'
 import FieldEditor from './FieldEditor.vue'
 import CombatDialog from './CombatDialog.vue'
+import SkillDialog from './SkillDialog.vue'
+import SkillTableDialog from './SkillTableDialog.vue'
 import ItemPickPage from './ItemPickPage.vue'
 import ImportAsk from './ask/ImportAsk.vue'
 import type { AddKind } from '../../rules/kernel/card-types'
@@ -20,6 +22,15 @@ export interface FieldsOpts { itemName?: string; hint?: string; total?: { label:
 export function openFields(title: string, target: { itemId?: string; path: string }, opts: FieldsOpts = {}): void {
   const { width = 560, ...rest } = opts
   useModalStore().open({ key: `person-fields:${target.itemId ?? ''}:${target.path}`, title, component: markRaw(FieldEditor), props: { target, title, ...rest }, variant: 'dialog', width, height: 760 })
+}
+
+/** 单个技能的设置窗口（熟练与属性 · 调整值 · 掷骰范围与优势 · 全局调整值 · 被动调整值）。 */
+export function openSkill(key: string, label: string): void {
+  useModalStore().open({ key: `person-skill:${key}`, title: `${label}设置`, component: markRaw(SkillDialog), props: { skillKey: key, label }, variant: 'dialog', width: 560, height: 760 })
+}
+/** 技能一览表：一行一个技能，一次保存。 */
+export function openSkillTable(): void {
+  useModalStore().open({ key: 'person-skill-table', title: '技能一览', component: markRaw(SkillTableDialog), variant: 'dialog', width: 760, height: 780 })
 }
 
 /** 战斗格右上小铅笔：护甲等级 · 先攻 · 专注三项在同一个窗口里改，一次保存。 */

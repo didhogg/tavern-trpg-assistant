@@ -9,9 +9,10 @@ import Switch from '../kit/Switch.vue'
 import TagPill from '../kit/TagPill.vue'
 import Icon from '../kit/Icon.vue'
 import RecordsField from './RecordsField.vue'
+import AdjustInput from './AdjustInput.vue'
 
 defineOptions({ name: 'FieldTree' })
-const props = defineProps<{ node: ShownField; depth?: number; readOnly?: boolean; names?: Record<string, string>; foldHints?: boolean }>()
+const props = defineProps<{ node: ShownField; depth?: number; readOnly?: boolean; names?: Record<string, string>; foldHints?: boolean; noSegment?: boolean }>()
 /** 编辑窗口的暂存值（FieldEditor 提供，各层共用同一份）。 */
 const draft = inject<Record<string, unknown>>('pfDraft', {})
 /** 官方没给名字的分组（每个属性、每个技能）：按路径最后一段查调用方给的名字表。 */
@@ -28,7 +29,7 @@ const selOut = (v: unknown): string => (v === EMPTY ? '' : String(v ?? ''))
 // 选项少、名字短：分段按钮一眼看完；否则下拉
 /** 有名字的分组默认收起（点组名展开）；整个窗口只有这一组时直接展开。属性值 = 六项一行一个、点开再展开（线框 p6-13b）。 */
 const openByDefault = computed(() => !(props.depth ?? 0) && groups.value.length === 1 && !leaves.value.length)
-const segmented = (n: ShownField): boolean => (n.choices?.length ?? 0) > 0 && (n.choices?.length ?? 0) <= 4 && options(n).every((o) => o.label.length <= 5)
+const segmented = (n: ShownField): boolean => !props.noSegment && (n.choices?.length ?? 0) > 0 && (n.choices?.length ?? 0) <= 4 && options(n).every((o) => o.label.length <= 5)
 const asList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : [])
 function toggle(path: string, value: string): void {
   const now = asList(draft[path])
@@ -65,6 +66,7 @@ const id = (path: string): string => `pf-${path.replace(/[^\w]/g, '-')}`
             <input :id="id(n.path)" v-model="adding[n.path]" class="trpg-input pf-tag-input" placeholder="输入后回车添加" :disabled="readOnly" @keydown.enter.prevent="addTag(n.path)">
           </div>
           <textarea v-else-if="n.kind === 'html'" :id="id(n.path)" v-model="(draft[n.path] as string)" class="trpg-input pf-text" rows="5" :disabled="readOnly" />
+          <AdjustInput v-else-if="n.stepper" :id="id(n.path)" :model-value="String(draft[n.path] ?? '')" :label="String(n.label ?? '')" :disabled="readOnly" @update:model-value="draft[n.path] = $event" />
           <input v-else :id="id(n.path)" v-model="draft[n.path]" class="trpg-input" :class="{ 'pf-formula': n.kind === 'formula' }" :disabled="readOnly">
         </div>
       </div>
@@ -72,10 +74,10 @@ const id = (path: string): string => `pf-${path.replace(/[^\w]/g, '-')}`
     <template v-for="grp in groups" :key="grp.path">
       <details v-if="groupName(grp)" class="pf-group" :open="openByDefault" :data-depth="depth ?? 0" :data-path="grp.path">
         <summary class="pf-group-title"><Icon name="caret-right" :size="12" />{{ groupName(grp) }}</summary>
-        <FieldTree :node="grp" :depth="(depth ?? 0) + 1" :read-only="readOnly" :names="names" :fold-hints="foldHints" />
+        <FieldTree :node="grp" :depth="(depth ?? 0) + 1" :read-only="readOnly" :names="names" :fold-hints="foldHints" :no-segment="noSegment" />
       </details>
       <section v-else class="pf-group" data-plain :data-depth="depth ?? 0">
-        <FieldTree :node="grp" :depth="(depth ?? 0) + 1" :read-only="readOnly" :names="names" :fold-hints="foldHints" />
+        <FieldTree :node="grp" :depth="(depth ?? 0) + 1" :read-only="readOnly" :names="names" :fold-hints="foldHints" :no-segment="noSegment" />
       </section>
     </template>
   </div>

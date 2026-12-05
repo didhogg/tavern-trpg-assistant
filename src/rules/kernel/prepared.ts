@@ -7,7 +7,33 @@
 export type ActorData = Record<string, unknown>
 export type OffChoices = Record<string, Array<{ id: string; type: string; level: number; data: unknown }>>
 
-interface Entry { base: ActorData; view: ActorData | null; choices: OffChoices; stored: boolean }
+interface Entry { base: ActorData; view: ActorData | null; choices: OffChoices; stored: boolean; auto: AutoValues; pending: Set<string> }
+
+/**
+ * 「自动给的原样」账（驾驶员 12-06：改过的自动内容能「用回自动」）：人物存完整数据后重建基准就是现在的样子，没法再比；
+ * 所以只给登记过的字段（AUTO_TRACKED）记：玩家手改这些字段时，把改之前的值记下来（路径 → { v: 自动值 }，原来没有就是 {}），
+ * 随人物完整数据存进 flags.tavern-trpg.autoValues，读档 / 撤销按它建回；改回原值时这一条自然消失。
+ */
+export type AutoValues = Record<string, { v?: unknown }>
+/** 登记的字段前缀：加一类 = 加一行（技能最先用；工具、豁免以后同一条路）。 */
+export const AUTO_TRACKED: readonly string[] = ['system.skills']
+const FLAG = 'tavern-trpg'
+const KEY = 'autoValues'
+export const isTracked = (path: string): boolean => AUTO_TRACKED.some((p) => path === p || path.startsWith(`${p}.`))
+export function readAuto(data: ActorData | null | undefined): AutoValues {
+  const flags = (data?.flags as Record<string, Record<string, unknown>> | undefined)?.[FLAG]?.[KEY]
+  return flags && typeof flags === 'object' ? structuredClone(flags) as AutoValues : {}
+}
+/** 把账写进一份人物数据的 flags（空账就拿掉那一项）。 */
+export function withAuto(data: ActorData, auto: AutoValues): ActorData {
+  const flags = { ...((data.flags as Record<string, Record<string, unknown>> | undefined) ?? {}) }
+  const mine = { ...(flags[FLAG] ?? {}) }
+  if (Object.keys(auto).length) mine[KEY] = auto; else delete mine[KEY]
+  if (Object.keys(mine).length) flags[FLAG] = mine; else delete flags[FLAG]
+  return { ...data, flags }
+}
+const pick = (obj: unknown, path: string): unknown => path.split('.').reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined), obj)
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 export class PreparedActors {
   private readonly rows = new Map<string, Entry>()
@@ -15,8 +41,28 @@ export class PreparedActors {
   private readonly added = new Map<string, Array<Set<string>>>()
 
   /** 记一个人：没给 view（没有取下）= 视图就是基准；stored = 基准是存档里的完整数据（B′，作者整机建的人）。 */
-  set(id: string, base: ActorData, view?: ActorData | null, choices?: OffChoices | null, stored = this.rows.get(id)?.stored ?? false): void {
-    this.rows.set(id, { base, view: view ?? null, choices: choices ?? {}, stored })
+  set(id: string, base: ActorData, view?: ActorData | null, choices?: OffChoices | null, stored = this.rows.get(id)?.stored ?? false, auto?: AutoValues): void {
+    this.rows.set(id, { base, view: view ?? null, choices: choices ?? {}, stored, auto: auto ?? readAuto(base), pending: new Set() })
+  }
+  /** 玩家要手改这些字段（people.edit 在写之前报）：存档时按改之前的样子记「自动给的原样」。 */
+  noteEdit(id: string, paths: string[]): void { const row = this.rows.get(id); if (row) for (const p of paths) if (isTracked(p)) row.pending.add(p) }
+  /** 现在的账（路径 → 自动值）。 */
+  autoOf(id: string): AutoValues { return this.rows.get(id)?.auto ?? {} }
+  /**
+   * 存档时结账：prev = 上一次存档的样子，current = 现在的样子。本次手改过的字段，没记过的把 prev 的值记作自动值；
+   * 现在的值等于自动值的（改回去了）这一条拿掉。只由手改产生，升级 / 休息带来的变化不记。
+   */
+  settleAuto(id: string, prev: ActorData, current: ActorData): AutoValues {
+    const row = this.rows.get(id)
+    if (!row) return {}
+    for (const path of row.pending) {
+      if (path in row.auto) continue
+      const before = pick(prev, path)
+      row.auto[path] = before === undefined ? {} : { v: structuredClone(before) }
+    }
+    row.pending.clear()
+    for (const [path, mark] of Object.entries(row.auto)) if (same(pick(current, path), 'v' in mark ? mark.v : undefined)) delete row.auto[path]
+    return row.auto
   }
   /** 这个人按 B′ 存完整数据（读档直接建回，不按引用重建、不抓成长选择）。 */
   isStored(id: string): boolean { return this.rows.get(id)?.stored ?? false }

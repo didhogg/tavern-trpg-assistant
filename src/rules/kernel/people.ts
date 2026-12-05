@@ -17,6 +17,7 @@ import { readAttributePanel, readFields, readLevelPreview, readRemovePreview, re
 import { baseName, nextNames } from './people-names'
 export { nextNames } from './people-names'
 import type { KernelRuntime } from './runtime'
+import { isTracked } from './prepared'
 import { readRoster, savedRoster, type Roster } from './people-roster'
 
 /**
@@ -215,18 +216,26 @@ export class KernelPeople {
   }
 
   /** 统一改人物（字段 / 加值 / 覆盖 / 物品 / 效果 / 状态与力竭级数）。 */
-  edit(ownerKey: string, actorId: string, edits: SheetEdit[]) { return this.act(ownerKey, actorId, 'edit', actorId, edits) }
+  async edit(ownerKey: string, actorId: string, edits: SheetEdit[]) {
+    // 登记字段（prepared.ts AUTO_TRACKED）：存档前先报，好把改之前的值记作「自动给的原样」
+    const paths = edits.flatMap((e) => (e.kind === 'set' ? [e.path] : []))
+    if (paths.some(isTracked)) await this.deps.runtime.noteEdit(ownerKey, actorId, paths)
+    return this.act(ownerKey, actorId, 'edit', actorId, edits)
+  }
 
-  /** 回到自动：把这些字段改回重建基准的值（基准里没有的就删掉）；items = { 物品编号: [路径] }。 */
+  /**
+   * 回到自动：把这些字段改回「自动给的原样」（手改时记下的账，prepared.ts）；账里没有的 = 本来就是自动，不动。
+   * 物品上的字段（items）没有账，照旧按重建基准处理（取不到就不动）。
+   */
   async revert(ownerKey: string, actorId: string, fields: string[], items: Record<string, string[]> = {}) {
-    const base = await this.deps.runtime.baseOf(ownerKey, actorId)
-    if (!base) throw new Error(`没有 ${actorId} 的重建基准，先读档或重开战役`)
-    const edits: SheetEdit[] = fields.map((path) => { const v = get(base, path); return v === undefined ? { kind: 'set', path, remove: true } : { kind: 'set', path, value: v } })
-    const baseItems = itemsById(base)
+    const auto = await this.deps.runtime.autoOf(ownerKey, actorId)
+    const edits: SheetEdit[] = fields.filter((path) => path in auto).map((path) => ('v' in auto[path] ? { kind: 'set', path, value: auto[path].v } : { kind: 'set', path, remove: true }))
+    const baseItems = Object.keys(items).length ? itemsById(await this.deps.runtime.baseOf(ownerKey, actorId)) : new Map()
     for (const [itemId, list] of Object.entries(items)) for (const path of list) {
       const v = get(baseItems.get(itemId), path)
       edits.push(v === undefined ? { kind: 'item', itemId, path, remove: true } : { kind: 'item', itemId, path, value: v })
     }
+    if (!edits.length) return { outcome: { status: 'complete', changes: [] }, kernel: null }
     return this.edit(ownerKey, actorId, edits)
   }
 

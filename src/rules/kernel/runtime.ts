@@ -147,6 +147,11 @@ export class KernelRuntime {
     o.bases.set(actorId, data)
   }
 
+  /** 玩家手改登记字段前报一声（prepared.ts noteEdit）；存档时据此记「自动给的原样」。 */
+  async noteEdit(ownerKey: string, actorId: string, paths: string[]): Promise<void> { (await this.get(ownerKey)).bases.noteEdit(actorId, paths) }
+  /** 这个人手改过的登记字段和它们「自动给的原样」（路径 → { v }；没有 v = 原来没有这个字段）。 */
+  async autoOf(ownerKey: string, actorId: string) { return (await this.get(ownerKey)).bases.autoOf(actorId) }
+
   /** 这个人物的重建基准（全是自动值）；没有记过返回 null。 */
   async baseOf(ownerKey: string, actorId: string): Promise<Record<string, unknown> | null> {
     return (await this.get(ownerKey)).bases.view(actorId)

@@ -16,6 +16,7 @@ import PersonSwitcher from './PersonSwitcher.vue'
 import PersonHeader from './PersonHeader.vue'
 import HistoryDrawer from './HistoryDrawer.vue'
 import SkillList from './SkillList.vue'
+import SkillsCard from './SkillsCard.vue'
 import FavoritesList from './FavoritesList.vue'
 import ActionsTab from './ActionsTab.vue'
 import AttributesTab from './AttributesTab.vue'
@@ -25,8 +26,7 @@ import FeaturesTab from './FeaturesTab.vue'
 import EffectsTab from './EffectsTab.vue'
 import BioTab from './BioTab.vue'
 import NotesTab from './NotesTab.vue'
-import { skills } from './view'
-import { openFields } from './edit-open'
+import { tools } from './view'
 
 const person = usePersonStore()
 const roster = useRosterStore()
@@ -109,10 +109,9 @@ async function onMore(key: string): Promise<void> {
   else if (key === 'trash' && await roster.trashed([who], true)) person.close()
 }
 const openHistory = () => modal.open({ key: 'person-history', title: '改动记录', component: markRaw(HistoryDrawer), variant: 'dialog', width: 560, height: 600 })
-const skillRows = computed(() => (person.sheet ? skills(person.sheet) : []))
+const toolRows = computed(() => (person.sheet ? tools(person.sheet) : []))
 // 侧栏照 Tidy5e（CharacterSheetQuadroneSidebarRuntime 默认 [收藏, 技能与特质]，先显示收藏）
 const sideTab = ref('favs')
-const skillNames = computed(() => Object.fromEntries(skillRows.value.map((k) => [k.key, k.label])))
 const missing = computed(() => person.row?.missing ?? [])
 </script>
 
@@ -151,9 +150,11 @@ const missing = computed(() => person.row?.missing ?? [])
         <aside v-if="sideOpen" class="ps-side" data-testid="ps-side">
           <Segmented v-model="sideTab" label="侧栏" :options="[{ value: 'favs', label: '收藏' }, { value: 'skills', label: '技能' }]" />
           <template v-if="sideTab === 'skills'">
-            <div class="ps-side-head"><b>技能</b><small>加值</small><small>被动</small><button class="trpg-icon-btn" type="button" aria-label="改技能熟练" :disabled="person.readOnly" @click="openFields('技能', { path: 'system.skills' }, { names: skillNames, width: 620 })"><Icon name="pencil-simple" :size="13" /></button></div>
-            <p v-if="!skillRows.length" class="ps-drawer-note">没有列出的技能。</p>
-            <SkillList v-else :rows="skillRows" kind="skills" testid="ps-side-skills" />
+            <SkillsCard compact testid="ps-side-skills-card" list-testid="ps-side-skills" />
+            <section v-if="toolRows.length" class="sk" data-compact data-testid="ps-side-tools">
+              <header class="sk-head"><h3>工具熟练</h3></header>
+              <SkillList :rows="toolRows" :passive="false" kind="tools" />
+            </section>
           </template>
           <template v-else>
             <FavoritesList />

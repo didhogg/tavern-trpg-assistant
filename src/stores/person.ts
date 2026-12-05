@@ -192,6 +192,12 @@ export const usePersonStore = defineStore('person', () => {
     if (!actorId) return Promise.resolve(false)
     return write(label, (owner) => backend().edit(owner, actorId, edits))
   }
+  /** 用回自动：把这些字段改回「自动给的原样」（手改时后端记下的；一条可撤销改动）。 */
+  function revert(label: string, paths: string[]): Promise<boolean> {
+    const actorId = id.value
+    if (!actorId || !paths.length) return Promise.resolve(false)
+    return write(label, (owner) => backend().revert(owner, actorId, paths))
+  }
   function awardExperience(amount: number): Promise<boolean> {
     const who = id.value
     if (!who) return Promise.resolve(false)
@@ -395,5 +401,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, hpAfter, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
+  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, hpAfter, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
 })

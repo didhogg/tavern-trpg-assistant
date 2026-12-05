@@ -97,3 +97,36 @@ export function concentrationBreakdown(a: any): StatBreakdown | null {
   if (rest) rows.push(row('other', plugin('其他加值'), rest))
   return { total, formula: null, override: false, rows, limit: Number(c.limit ?? 1) }
 }
+
+/**
+ * 技能的组成（官方 skills 准备结果：属性调整值 mod + 熟练 prof.flat + 检定调整值 roll.bonus，其余并成「其他调整值」，合计取引擎自己的值）。
+ * 一次给全部技能（键 → 组成），技能设置窗口顶上的「总 = 属性 + 熟练 + 调整值」读它；界面只摆不算。
+ */
+export function skillBreakdowns(a: any): Record<string, StatBreakdown> | null {
+  const skills = a.system?.skills
+  if (!skills) return null
+  const rollData = a.getRollData()
+  const out: Record<string, StatBreakdown> = {}
+  for (const [key, sk] of Object.entries<any>(skills)) {
+    const rows: BreakdownRow[] = [row('mod', text('DND5E.AbilityModifier', ''), Number(sk.mod ?? 0), abilityName(String(sk.ability)))]
+    if (Number(sk.prof?.flat)) rows.push(row('prof', text('DND5E.ProficiencyBonus', ''), Number(sk.prof.flat)))
+    const own = simple(sk.roll?.bonus, rollData)
+    if (own) rows.push(row('bonus', plugin('调整值'), own))
+    const total = Number(sk.total ?? 0)
+    const rest = total - sum(rows)
+    if (rest) rows.push(row('other', plugin('其他调整值'), rest))
+    out[key] = { total, formula: null, override: false, rows }
+  }
+  return out
+}
+
+/** 熟练加值是算出来的：玩家按总等级，怪物按「挑战等级 / 总等级 / 1」里最大的那个（官方 character.mjs / npc.mjs）。n = 用的那个数，没有挑战等级的怪物没有。 */
+export function proficiencyBasis(a: any): { kind: 'level' | 'cr'; n: number } | null {
+  const d = a.system?.details
+  if (a.type === 'npc') {
+    if (d?.cr === null || d?.cr === undefined) return null
+    const level = Number(d.level ?? 0)
+    return Number(d.cr) >= level ? { kind: 'cr', n: Math.max(Number(d.cr), 1) } : { kind: 'level', n: level }
+  }
+  return typeof d?.level === 'number' ? { kind: 'level', n: d.level } : null
+}

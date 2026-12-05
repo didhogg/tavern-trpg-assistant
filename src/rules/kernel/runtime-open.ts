@@ -6,7 +6,7 @@ import type { CampaignLibrary, EntryRef } from '../../library/scopes'
 import { kernelActorSchema, type KernelDataVersion } from '../../schemas/kernel'
 import type { KernelBrewReport } from './frame/brew-input'
 import { executed, type KernelSession } from './host'
-import type { PreparedActors } from './prepared'
+import { withAuto, type PreparedActors } from './prepared'
 import { kernelBaseKey, kernelFilesVersion, type KernelCache } from './cache'
 import { actorData, compactActor } from './rebuild'
 import type { PairsOf } from './sidecar'
@@ -54,8 +54,10 @@ export async function compactActors(o: KernelOpen, scoped: ScopedLibrary, librar
     // 读档 = 基准 → 作者按安排取下 → 叠差别（people.ts withBase 保留 off / state）；基准不动，下次照样相对同一个视图算
     if (stored && o.bases.hasOff(id)) { out.push({ ...compact, doc: structuredClone(full) }); continue }
     // P6-R：没有取下 = 完整数据就是现在的样子（读档 / 撤销按它建回），差别为空；小窗里按「完整数据建回的人」记
-    out.push({ ...compact, state: kernelActorSchema.shape.state.parse(undefined), doc: current })
-    o.bases.set(id, structuredClone(current), null, {}, true)
+    const auto = o.bases.settleAuto(id, full, current)
+    const doc = withAuto(current, auto)
+    out.push({ ...compact, state: kernelActorSchema.shape.state.parse(undefined), doc })
+    o.bases.set(id, structuredClone(doc), null, {}, true, structuredClone(auto))
   }
   return out
 }

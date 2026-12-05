@@ -15,7 +15,7 @@ import { sheetLevels } from './sheet-levels'
 import { originGrowth, originIndex } from './origin-view'
 import { originGrants } from './origin-grants'
 import { hitPointBreakdown } from './hp-breakdown'
-import { armorClassBreakdown, concentrationBreakdown, initiativeBreakdown } from './shell-breakdown'
+import { armorClassBreakdown, concentrationBreakdown, initiativeBreakdown, proficiencyBasis, skillBreakdowns } from './shell-breakdown'
 import { baseItemIds } from './author-classes'
 import type { OffRow } from './off'
 import { nameText, registryCaptured, statusKey, tableNames } from './registry-keys'
@@ -210,6 +210,8 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
         ac: armorClassBreakdown(a, entries),
         init: initiativeBreakdown(a),
         concentration: concentrationBreakdown(a),
+        skills: skillBreakdowns(a),
+        proficiency: proficiencyBasis(a),
       }
       w.lap('breakdown')
       return { ...base, shown, view, traits, levels: undefined, origins, breakdown, shellRows: { effects: shellEffects(a, effects, entries), slots: spellSlots(a) }, ms: w.done() }

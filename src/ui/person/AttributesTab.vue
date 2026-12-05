@@ -8,20 +8,20 @@ import { useModalStore } from '../../stores/modal'
 import SpecialTraitsPage from './SpecialTraitsPage.vue'
 import Icon from '../kit/Icon.vue'
 import SkillList from './SkillList.vue'
+import SkillsCard from './SkillsCard.vue'
 import BuildRows from './BuildRows.vue'
 import { openOrigins, openTraitPage, openTraits } from './unit-open'
 import { openFields } from './edit-open'
 import TraitRows from './TraitRows.vue'
 import type { Displayed } from '../../rules/kernel/shown'
 import type { SheetTraits } from '../../rules/kernel/frame/sheet-traits'
-import { isNpc, named, signed, skills, tools } from './view'
+import { isNpc, named, signed, tools } from './view'
 
 const person = usePersonStore()
 const modal = useModalStore()
 const s = computed(() => person.sheet!)
 const g = computed(() => person.glossary)
 const ro = computed(() => person.readOnly)
-const skillRows = computed(() => skills(s.value))
 const toolRows = computed(() => tools(s.value))
 const traitLines = computed(() => (s.value.traits as Displayed<SheetTraits> | undefined)?.rows ?? [])
 const saves = computed(() => Object.keys(g.value?.tables.abilities ?? {}).filter((k) => s.value.system.abilities?.[k]).map((k) => {
@@ -43,11 +43,7 @@ function editTrait(key: string, title: string, body: boolean): void {
 <template>
   <div class="ps-attr" data-testid="ps-attr">
     <div class="ps-attr-col">
-      <section class="ps-card" data-testid="ps-attr-skills">
-        <h3>技能</h3>
-        <p v-if="!skillRows.length" class="ps-drawer-note">没有列出的技能。</p>
-        <SkillList v-else :rows="skillRows" kind="skills" />
-      </section>
+      <SkillsCard testid="ps-attr-skills" list-testid="ps-attr-skills-list" />
       <section class="ps-card" data-testid="ps-attr-tools">
         <button class="ps-pen" type="button" aria-label="改工具熟练" :disabled="ro" data-testid="ps-tools-config" @click="editTrait('tool', '工具熟练', false)"><Icon name="gear" :size="14" /></button>
         <h3>工具熟练</h3>

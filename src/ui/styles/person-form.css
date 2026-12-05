@@ -169,3 +169,34 @@
 .cd-part + .cd-part { padding-top: var(--sp-4); border-top: var(--border) solid var(--line); }
 .cd-title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
 .pf-chip[data-state='unfit'], .pf-chip[data-state='lower'] { opacity: .72; }
+
+/* 「调整值」输入框（AdjustInput）：同数字框的样子，右边上下步进 */
+.pf-adjust { position: relative; display: block; max-width: 160px; }
+.pf-adjust-in { padding-right: 34px; font-variant-numeric: tabular-nums; }
+.pf-adjust-in:focus-visible, .pf-adjust-in:focus { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 0; }
+.pf-adjust-in::placeholder { color: var(--text3); }
+.pf-adjust-step { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); display: grid; width: 22px; border-radius: var(--r-xs); background: var(--bg-side); overflow: hidden; }
+.pf-adjust-step button { display: grid; place-items: center; width: 22px; height: 14px; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; }
+.pf-adjust-step button:hover:not(:disabled) { background: var(--line); }
+.pf-adjust-step button:disabled { color: var(--disabled-text); cursor: default; }
+/* 分栏窗口（技能设置）：栏与栏之间一条淡色细线 */
+.pf-sections { display: grid; }
+.pf-sec { display: grid; gap: var(--sp-2); padding-block: var(--sp-3); }
+.pf-sec + .pf-sec { border-top: var(--border) solid var(--line); }
+.pf-sections > .pf-sec:first-child { padding-top: 0; }
+.pf-sec-title { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); }
+.pf-sec .pf--embedded .pf-body { padding: 0; }
+.pf-sec .pf-sections > .pf-sec { padding-block: 0; }
+/* 一览表（技能一览）：一行一个技能 */
+.pf-table { display: grid; }
+.pf-table-row { display: grid; grid-template-columns: 5em repeat(var(--pf-cols, 4), minmax(0, 1fr)); gap: var(--sp-2); align-items: center; padding-block: var(--sp-1); border-bottom: var(--border) solid var(--line); }
+.pf-table-head { position: sticky; top: 0; z-index: 1; background: var(--surface); color: var(--text2); font-size: var(--fs-xs); }
+.pf-table-name { font-size: var(--fs-sm); }
+.pf-table-cell .pf-row { display: block; min-height: 0; }
+.pf-table-cell .pf-label { display: none; }
+.pf-table-cell .pf-fields { gap: 0; }
+.pf-table-cell .trpg-select-trigger { width: 100%; }
+/* 技能窗口顶上的「总 = 属性 + 熟练 + 调整值」 */
+.sk-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); margin: 0; padding-bottom: var(--sp-3); border-bottom: var(--border) solid var(--line); font-size: var(--fs-sm); color: var(--text2); }
+.sk-sum b { margin-left: var(--sp-1); color: var(--text); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.sk-sum-plus { color: var(--text3); }

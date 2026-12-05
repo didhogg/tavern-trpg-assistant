@@ -27,7 +27,8 @@
 .ps-side { padding: var(--sp-4); border-right: var(--border) solid var(--line); background: var(--bg-side); }
 .ps-side h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-md); }
 .ps-skills { list-style: none; margin: 0; padding: 0; }
-.ps-skills li { display: grid; grid-template-columns: 22px 3.2em minmax(0, 1fr) auto auto 2.2em; align-items: center; gap: var(--sp-1); min-height: 30px; border-bottom: var(--border) solid var(--line); font-size: var(--fs-sm); }
+.ps-skills li b { text-align: right; }
+.ps-skills li { display: grid; grid-template-columns: var(--sk-cols, 22px 52px minmax(0, 1fr) 40px 40px 66px); align-items: center; gap: var(--sp-1); min-height: 30px; border-bottom: var(--border) solid var(--line); font-size: var(--fs-sm); }
 .ps-skills small, .ps-skill-ab { color: var(--text2); text-align: right; }
 .ps-skill-ab { text-align: left; }
 .ps-prof { color: var(--text2); }
@@ -360,3 +361,35 @@
 .tr-trait-src { flex: 0 1 auto; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text3); font-size: var(--fs-xs); line-height: 1.3; }
 .tr-trait-detail { flex-basis: 100%; color: var(--text2); font-size: var(--fs-xs); line-height: 1.35; }
 .tr-group-title { margin: var(--sp-2) 0 0; font-size: var(--fs-md); }
+
+/* 技能卡（SkillsCard）：表头和每行共用一套列宽 --sk-cols；侧栏更紧凑 */
+.sk { --sk-cols: 22px 52px minmax(0, 1fr) 40px 40px 66px; min-width: 0; }
+.sk-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding-bottom: var(--sp-1); border-bottom: var(--border) solid var(--line); }
+.sk .sk-head h3 { margin: 0; padding: 0; border: 0; font-size: var(--fs-md); }
+.sk-head-gap { flex: 1 1 0; }
+.sk:not([data-compact]) .sk-head { padding-right: 18px; }
+.sk-filter { display: inline-flex; align-items: center; gap: 2px; min-height: 26px; padding: 0 var(--sp-1); border: var(--border) solid transparent; border-radius: var(--r-xs); background: none; color: var(--text2); cursor: pointer; }
+.sk-filter:hover, .sk-filter[data-state='open'] { border-color: var(--line-ctrl); color: var(--text); }
+.sk-filter[data-on] { color: var(--primary); }
+.sk-filter b { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.sk-search { display: inline-flex; align-items: center; gap: var(--sp-1); flex: 1 1 9em; min-width: 7em; max-width: 14em; color: var(--text2); }
+.sk-search .trpg-input { min-height: 28px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
+.sk[data-compact] .sk-search { order: 5; flex: 1 1 100%; max-width: none; }
+.sk-revert { color: var(--text2); }
+.sk-revert:hover:not(:disabled) { color: var(--text); }
+.sk-cols { display: grid; grid-template-columns: var(--sk-cols); gap: var(--sp-1); padding-block: var(--sp-1); color: var(--text2); font-size: var(--fs-xs); border-bottom: var(--border) solid var(--line); }
+.sk-cols span:nth-child(n + 4) { text-align: right; }
+.sk[data-compact] .ps-skills li { min-height: 26px; }
+.ps-skill-ops { display: inline-flex; justify-content: flex-end; align-items: center; }
+.ps-skill-undo { color: var(--primary); }
+.ps-skill-undo-slot { display: inline-block; width: 20px; height: 20px; }
+.sk-pop { display: grid; gap: var(--sp-1); min-width: 180px; padding: var(--sp-2) var(--sp-3); }
+.sk-pop-title { margin: 0; font-size: var(--fs-xs); color: var(--text2); }
+.sk-pop-sep { margin: var(--sp-1) 0; border: 0; border-top: var(--border) solid var(--line); }
+/* 侧栏（compact）只有 260px 宽：数值列收窄，☆ ⚙ 悬停时盖在被动值上，↺ 占最右一小格 */
+.sk[data-compact] { --sk-cols: 22px 46px minmax(0, 1fr) 32px 32px 20px; }
+.sk[data-compact] .ps-skill-ops { position: relative; }
+.sk[data-compact] .ps-skill-aux { position: absolute; right: 22px; top: 50%; transform: translateY(-50%); padding-left: var(--sp-1); background: var(--bg-side); }
+.sk[data-compact] .ps-skills li:has(.ps-skill-icon[data-on]) .ps-skill-aux { opacity: 0; }
+.sk[data-compact] .ps-skills li:hover .ps-skill-aux, .sk[data-compact] .ps-skill-aux:focus-within { opacity: 1; }
+.sk[data-compact] .ps-skills li[data-fav] .ps-skill-name { color: var(--accent); }

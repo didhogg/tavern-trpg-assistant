@@ -2,7 +2,7 @@
 // 模块的调整值抽屉（线框 p6-13b / u5-slots；P6-R 照 DiceCloud：每个数看来源、改底值）。字段全按 dnd5e 官方字段定义生成：
 //   总数卡（调用方给显示的数）→ 组成（官方算出来的部分，只读）→ 调整值（改到这一块的效果：值 · 来源 · ×）+ 添加调整值（手动效果）
 //   → 已移除的自动调整值（停用的效果，↺ 重新分配）→ 底值（官方存的字段）。全部先暂存，[保存] 一次写进人物 = 一条可撤销改动。
-import { computed, onMounted, provide, reactive, ref } from 'vue'
+import { computed, onMounted, provide, reactive, ref, shallowReactive } from 'vue'
 import type { FieldEffect, ShownField, ShownFieldInfo } from '../../rules/kernel/people'
 import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
 import { usePersonStore } from '../../stores/person'
@@ -33,6 +33,12 @@ const props = defineProps<{
   composition?: 'hp' | 'ac' | 'init' | 'concentration'
   /** 「底值」折进一个叫这个名字的折叠区（默认收起）。 */
   foldBase?: string
+  /** 按这个分栏摆（技能窗口）：每栏 = 标题 + 要摆的字段（路径结尾，按这个顺序）；slot = 这一栏由外面插槽放；栏与栏之间一条淡色细线。不给就是原来的一整块「底值」。 */
+  sections?: Array<{ title?: string; paths?: string[]; slot?: string }>
+  /** 一览表（技能一览）：根下每个分组一行，列 = 这些字段（路径结尾）；行名取 names，按 names 的顺序。 */
+  table?: string[]
+  /** 这一块读不出来时什么也不画（嵌在别的窗口里的可有可无的一块）。 */
+  silent?: boolean
   /** 内嵌（战斗格三项合并窗口）：不画底栏、不自己保存，改动由外面用 buildEdits 取走一次写。 */
   embedded?: boolean
 }>()
@@ -51,7 +57,8 @@ function prune(n: ShownField): ShownField | null {
   n.children = n.children.map(prune).filter((x): x is ShownField => !!x)
   return n.children.length ? n : null
 }
-const kinds = new Map<string, ShownField>()
+// 浅响应：字段读完之后「改了几处」才会跟着重算（内嵌在别的窗口里时外面一开始就读了 pending）
+const kinds = shallowReactive(new Map<string, ShownField>())
 /** 暂存的效果操作：停用 / 重新启用 / 删除（手动的）。 */
 const ops = reactive<Record<string, 'disable' | 'enable' | 'delete'>>({})
 const added = ref<Array<{ value: string; note: string }>>([])
@@ -91,6 +98,26 @@ const parts = computed(() => {
   if (info.value?.tree) walk(info.value.tree)
   return out
 })
+const matches = (n: ShownField, suffix: string): boolean => n.path === suffix || n.path.endsWith(`.${suffix}`)
+/** 分栏：每栏的字段节点（只摆能改的，按给的顺序）。 */
+const sectionNodes = computed<Array<ShownField | null>>(() => {
+  void loading.value
+  const all = [...kinds.values()]
+  return (props.sections ?? []).map((sec, i) => sec.paths ? { path: `section-${i}`, label: null, hint: null, children: sec.paths.flatMap((sx) => all.filter((n) => matches(n, sx))) } as ShownField : null)
+})
+/** 一览表：每个技能一行，每列一个字段节点；按调用方给的名字表排顺序。 */
+const tableRows = computed(() => {
+  void loading.value
+  const groups = (info.value?.tree?.children ?? []).filter((c) => c.children)
+  const order = Object.keys(props.names ?? {})
+  const rank = (c: ShownField): number => { const i = order.indexOf(c.path.split('.').pop() ?? ''); return i < 0 ? order.length : i }
+  return [...groups].sort((a, b) => rank(a) - rank(b)).map((grp) => ({
+    key: grp.path.split('.').pop() ?? grp.path,
+    name: props.names?.[grp.path.split('.').pop() ?? ''] ?? String(grp.label ?? grp.path),
+    cells: (props.table ?? []).map((sx) => ({ suffix: sx, node: ((): ShownField | null => { const hit = grp.children?.flatMap((c) => (c.children ? c.children : [c])).find((n) => matches(n, sx) && !n.derived); return hit ? ({ path: `cell-${hit.path}`, label: null, hint: null, children: [hit] } as ShownField) : null })() })),
+  }))
+})
+const tableHeads = computed(() => (props.table ?? []).map((sx) => String([...kinds.values()].find((n) => matches(n, sx))?.label ?? sx)))
 const effects = computed(() => (info.value?.effects ?? []) as unknown as FieldEffect[])
 const stateOf = (e: FieldEffect): 'on' | 'off' | 'gone' => ops[e.effect] === 'delete' ? 'gone' : ops[e.effect] === 'disable' ? 'off' : ops[e.effect] === 'enable' ? 'on' : e.disabled ? 'off' : 'on'
 const activeRows = computed(() => effects.value.filter((e) => stateOf(e) === 'on'))
@@ -201,7 +228,20 @@ defineExpose({ buildEdits, pending })
           </div>
         </section>
 
-        <details v-if="kinds.size && foldBase" class="pf-fold" data-testid="pf-fold">
+        <div v-if="table" class="pf-table" data-testid="pf-table" :style="{ '--pf-cols': table.length }">
+          <div class="pf-table-row pf-table-head"><span>技能</span><span v-for="(h, i) in tableHeads" :key="i">{{ h }}</span></div>
+          <div v-for="r in tableRows" :key="r.key" class="pf-table-row" :data-key="r.key">
+            <span class="pf-table-name">{{ r.name }}</span>
+            <span v-for="c in r.cells" :key="c.suffix" class="pf-table-cell"><FieldTree v-if="c.node" :node="c.node" :read-only="person.readOnly" :no-segment="true" /></span>
+          </div>
+        </div>
+        <div v-else-if="sections" class="pf-sections" data-testid="pf-sections">
+          <template v-for="(sec, i) in sections" :key="i">
+            <section v-if="sec.slot" class="pf-sec" :data-slot="sec.slot"><h4 v-if="sec.title" class="pf-sec-title">{{ sec.title }}</h4><slot :name="sec.slot" /></section>
+            <section v-else-if="sectionNodes[i]?.children?.length" class="pf-sec" :data-sec="i"><h4 v-if="sec.title" class="pf-sec-title">{{ sec.title }}</h4><FieldTree :node="sectionNodes[i]!" :read-only="person.readOnly" /></section>
+          </template>
+        </div>
+        <details v-else-if="kinds.size && foldBase" class="pf-fold" data-testid="pf-fold">
           <summary><Icon name="caret-right" :size="12" />{{ foldBase }}</summary>
           <section class="pf-card pf-base">
             <h4>底值</h4>
@@ -221,6 +261,6 @@ defineExpose({ buildEdits, pending })
         <button class="trpg-btn trpg-btn--primary" type="submit" :disabled="person.readOnly || busy || !pending" data-testid="pf-save">{{ busy ? '正在保存…' : '保存' }}</button>
       </div>
     </template>
-    <div v-else class="pf-body"><p class="ps-drawer-note">这一块读不出来。</p></div>
+    <div v-else-if="!silent" class="pf-body"><p class="ps-drawer-note">这一块读不出来。</p></div>
   </form>
 </template>
