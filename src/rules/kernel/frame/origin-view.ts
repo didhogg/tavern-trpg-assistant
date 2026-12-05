@@ -23,7 +23,7 @@ export interface OriginRow {
   subclassLevel?: number | null
   needsSubclass?: boolean
   spellcasting?: { ability: string; dc: number } | null
-  hitDice?: { spent: number; max: number; denomination: string } | null
+  hitDice?: { value: number; spent: number; max: number; denomination: string } | null
   multiclass?: Array<{ key: string; min: number }> | null
 }
 
@@ -33,9 +33,13 @@ const multiclassOf = (item: any): Array<{ key: string; min: number }> | null => 
   const req = item?.system?.multiclassing?.requirements
   return req && typeof req === 'object' ? Object.entries(req).filter(([, v]) => typeof v === 'number').map(([key, min]) => ({ key, min: Number(min) })) : null
 }
+/** 生命骰：spent 是「已经用掉几颗」，value 才是「还剩几颗」；max 含额外加的骰。三个数都取官方推导好的，不在这里自己减。 */
 const hitDiceOf = (item: any): OriginRow['hitDice'] => {
   const hd = item?.system?.hd
-  return hd ? { spent: Number(hd.spent ?? 0), max: Number(item?.system?.levels ?? 0), denomination: String(hd.denomination ?? '') } : null
+  if (!hd) return null
+  const spent = Number(hd.spent ?? 0)
+  const max = Number(hd.max ?? item?.system?.levels ?? 0)
+  return { value: Number(hd.value ?? Math.max(max - spent, 0)), spent, max, denomination: String(hd.denomination ?? '') }
 }
 const spellcastingOf = (item: any): OriginRow['spellcasting'] => {
   const sc = item?.system?.spellcasting

@@ -29,15 +29,19 @@
 .ps-unit--name { flex: 1 1 16rem; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sp-2); padding-right: var(--sp-5); }
 .ps-units { align-self: stretch; flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-3); }
 .ps-unit > .ps-card-label { display: block; margin-bottom: 2px; }
-.ps-unit-line { margin: 0; display: flex; flex-wrap: wrap; gap: 0 var(--sp-4); font-size: var(--fs-sm); line-height: 1.6; color: var(--text); }
-/* 种族：基础条目在上，选中的亚种在下一行；两个名字都是术语，各自可点。 */
-.ps-unit-origin { display: grid; gap: 0; min-width: 0; }
+/* 职业与出身框：每行 = 小标签（主职 / 兼职 / 种族 / 背景）+ 内容；子职业、种族变体缩进在父行下面。
+   标签列固定宽度，内容竖向对齐；职业组和出身组之间一条细线。标签样式复用 .ps-build-role（弹窗同款，主职是金色）。 */
+.ps-unit-row { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); align-items: baseline; gap: 0 var(--sp-2); font-size: var(--fs-sm); line-height: 1.7; color: var(--text); }
+.ps-unit-tag { justify-self: start; align-self: center; }
+.ps-unit-body { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-3); }
+.ps-unit-cast { margin-left: auto; font-size: var(--fs-xs); }
+.ps-unit-origin { display: grid; gap: 2px; min-width: 0; }
+.ps-unit-classes + .ps-unit-origin, .ps-unit-classes + .ps-unit-origin-empty, .ps-unit-row + .ps-unit-origin, .ps-unit-origin-empty + .ps-unit-origin { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
+.ps-unit-origin-empty { display: grid; gap: 2px; margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
 .ps-unit-race { display: grid; gap: 0; align-content: start; }
-.ps-unit-racebase { min-width: 0; }
-.ps-unit-race-sub { padding-left: var(--sp-4); }
-.ps-unit-classes { margin: 0; display: grid; gap: 2px; font-size: var(--fs-sm); line-height: 1.6; color: var(--text); }
+.ps-unit-classes { display: grid; gap: var(--sp-1); min-width: 0; }
 .ps-unit-classblock { min-width: 0; display: grid; gap: 0; }
-.ps-unit-subline { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-1); padding-left: var(--sp-4); font-size: var(--fs-sm); }
+.ps-unit-subline { gap: 0 var(--sp-1); font-size: var(--fs-sm); }
 .ps-unit-img { width: 16px; height: 16px; object-fit: cover; border-radius: 3px; vertical-align: -3px; }
 .ps-unit-warn { color: var(--danger-text); }
 .ps-unit-item { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }

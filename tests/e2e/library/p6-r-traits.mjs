@@ -68,6 +68,26 @@ try {
   check('排版：短休长休上下排、左边对齐', rl.y > rs.y && Math.abs(rl.x - rs.x) <= 2 && rs.height >= 40, JSON.stringify({ rs, rl }))
   await shot('00-head')
 
+  // ---- 页头「职业与出身」框（12-05）：每行有身份小标签；生命骰显示「剩几颗 / 总数」 ----
+  const ob = page.getByTestId('ps-unit-origins')
+  const obText = await text(ob)
+  check('职业与出身框：有主职、种族、背景三个标签', /主职/.test(obText) && /种族/.test(obText) && /背景/.test(obText), obText)
+  const tagRows = await ob.locator('.ps-unit-row').evaluateAll((rows) => rows.map((r) => ({ tag: r.querySelector('.ps-unit-tag')?.textContent?.trim() ?? '', x: Math.round(r.querySelector('.ps-unit-tag')?.getBoundingClientRect().x ?? 0), bx: Math.round(r.querySelector('.ps-unit-body')?.getBoundingClientRect().x ?? 0) })))
+  check('职业与出身框：所有行的标签列、内容列各自对齐', new Set(tagRows.map((r) => r.x)).size === 1 && new Set(tagRows.map((r) => r.bx)).size === 1, JSON.stringify(tagRows))
+  check('职业与出身框：主职标签是金色（data-original）', await ob.locator('.ps-unit-tag[data-original=true]').count() === 1)
+  check('职业与出身框：每行内容都在框内（不横向溢出）', await ob.evaluate((el) => { const r = el.getBoundingClientRect().right; return [...el.querySelectorAll('.ps-unit-row')].every((row) => row.getBoundingClientRect().right <= r + 1 && row.scrollWidth <= row.clientWidth + 1) }))
+  await ob.scrollIntoViewIfNeeded(); await ob.screenshot({ path: `${shots}/00a-origins-card.png` })
+  await page.getByTestId('ps-origins-edit').click(); await page.getByTestId('ps-build').waitFor(); await settle(page, 400)
+  const hdLeft = await text(page.getByTestId('ps-build'))
+  check('生命骰：职业行没用过时显示「剩 1/1」，不是 0/1', /生命骰 剩 1\/1/.test(hdLeft), hdLeft)
+  await closeModal()
+  await page.getByTestId('ps-hd').click(); await page.getByTestId('ps-drawer-hitDice').waitFor()
+  await page.getByRole('button', { name: '用掉一颗' }).first().click(); await settle(page, 1500); await closeModal()
+  await page.getByTestId('ps-origins-edit').click(); await page.getByTestId('ps-build').waitFor(); await settle(page, 400)
+  const hdUsed = await text(page.getByTestId('ps-build'))
+  check('生命骰：用掉一颗后职业行显示「剩 0/1」，和页头生命骰一致', /生命骰 剩 0\/1/.test(hdUsed) && /0\/1/.test(await text(page.getByTestId('ps-hd'))), `${hdUsed} | ${await text(page.getByTestId('ps-hd'))}`)
+  await closeModal()
+
   // ---- 顶栏（12-05）：人物切换列表（同分类、一次 5 个、可滑动）+ ↺ ↪ ----
   await page.getByTestId('ps-switch').click(); await settle(page, 400)
   const swList = page.getByTestId('ps-switch-list')

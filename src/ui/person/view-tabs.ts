@@ -41,7 +41,7 @@ export interface ClassBuild {
   subclassLevel: number | null
   subclassTitle: string
   spellcasting: { ability: string; dc: number } | null
-  hitDice: { spent: number; max: number; denomination: string } | null
+  hitDice: { value: number; spent: number; max: number; denomination: string } | null
   original: boolean
   multiclass: Array<{ key: string; min: number }> | null
 }
@@ -63,7 +63,7 @@ export interface OriginRow {
   levelsMenu?: Array<{ delta: number; disabled: boolean }>
   subclassTitle?: string | null; subclassLevel?: number | null; needsSubclass?: boolean
   spellcasting?: { ability: string; dc: number } | null
-  hitDice?: { spent: number; max: number; denomination: string } | null
+  hitDice?: { value: number; spent: number; max: number; denomination: string } | null
   multiclass?: Array<{ key: string; min: number }> | null
 }
 const originRows = (s: PersonSheet): OriginRow[] => Array.isArray((s as any).origins) ? (s as any).origins as OriginRow[] : []
@@ -117,7 +117,7 @@ export function classBuilds(s: PersonSheet): ClassBuild[] {
       subclassLevel: ic[c.id]?.subclassLevel !== undefined && ic[c.id]?.subclassLevel !== null ? Number(ic[c.id].subclassLevel) : null,
       subclassTitle: String(ic[c.id]?.subclassTitle ?? '子职业'),
       spellcasting: sc?.ability ? { ability: String(sc.ability), dc: Number(sc.save ?? sc.dc ?? 0) } : null,
-      hitDice: hd ? { spent: Number(hd.spent ?? 0), max: Number(it?.system?.levels ?? 0), denomination: String(hd.denomination ?? '') } : null,
+      hitDice: hd ? { value: Number(hd.value ?? 0), spent: Number(hd.spent ?? 0), max: Number(hd.max ?? it?.system?.levels ?? 0), denomination: String(hd.denomination ?? '') } : null,
       original: !!original && original === String(it?.id ?? ''),
       multiclass: req && typeof req === 'object' ? Object.entries(req).filter(([, v]) => typeof v === 'number').map(([key, min]) => ({ key, min: Number(min) })) : null,
     }

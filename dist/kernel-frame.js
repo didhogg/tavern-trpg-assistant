@@ -3797,11 +3797,14 @@ var Ya = (e) => String(e?.flags?.plutonium?.source ?? e?.system?.source?.book ??
 	})) : null;
 }, Qa = (e) => {
 	let t = e?.system?.hd;
-	return t ? {
-		spent: Number(t.spent ?? 0),
-		max: Number(e?.system?.levels ?? 0),
+	if (!t) return null;
+	let n = Number(t.spent ?? 0), r = Number(t.max ?? e?.system?.levels ?? 0);
+	return {
+		value: Number(t.value ?? Math.max(r - n, 0)),
+		spent: n,
+		max: r,
 		denomination: String(t.denomination ?? "")
-	} : null;
+	};
 }, $a = (e) => {
 	let t = e?.system?.spellcasting;
 	return t?.ability ? {

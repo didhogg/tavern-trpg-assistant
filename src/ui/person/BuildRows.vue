@@ -44,7 +44,7 @@ const hideImg = (e: Event): void => { (e.target as HTMLImageElement).style.displ
 /** 官方技能 / 属性键 → 本战役语言（glossary 和人物页同一个显示出口）。 */
 const labelOf = (group: 'abilities', key: string): string => String((person.glossary?.tables?.[group] as Record<string, string> | undefined)?.[key] ?? key)
 const castOf = (c: ClassBuild): string => c.spellcasting ? `${labelOf('abilities', c.spellcasting.ability)} DC ${c.spellcasting.dc}` : ''
-const hdOf = (c: ClassBuild): string => c.hitDice?.denomination ? `生命骰 ${c.hitDice.spent}/${c.hitDice.max} ${c.hitDice.denomination}` : ''
+const hdOf = (c: ClassBuild): string => c.hitDice?.denomination ? `生命骰 剩 ${c.hitDice.value}/${c.hitDice.max} ${c.hitDice.denomination}` : ''
 /** 作者叫法可能写作「德鲁伊结社」；列表里的来源标签用去掉职业名的短叫法。 */
 const subLabel = (c: ClassBuild): string => c.subclassTitle.replace(c.name, '').trim() || '子职业'
 const subCast = (c: ClassBuild): string => {

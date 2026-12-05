@@ -116,39 +116,58 @@ const editLevel = () => (npc.value
           <button class="ps-pen" type="button" aria-label="改职业与出身" :disabled="ro" data-testid="ps-origins-edit" @click.stop="openOrigins()"><Icon name="pencil-simple" :size="14" /></button>
           <small class="ps-card-label">职业与出身</small>
           <template v-if="cls.length || sp || bg">
-            <p v-if="!cls.length" class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-class-empty">职业未设置</p>
-            <p v-if="cls.length" class="ps-unit-classes" data-testid="ps-unit-classes">
-              <span v-for="c in cls" :key="c.id" class="ps-unit-classblock">
-                <span class="ps-unit-item">
-                  <img v-if="c.img" :src="c.img" :alt="c.name" class="ps-unit-img" @error="hideImg" />
-                  <Term v-if="c.ref" :label="`查看${c.name}`" @open="openEntry(c.ref as never, c.name)">{{ c.name }}</Term><b v-else>{{ c.name }}</b><span class="ps-unit-num">{{ c.levels }}</span>
-                  <span v-if="castOf(c)" class="ps-unit-quiet">{{ castOf(c) }}</span>
-                </span>
-                <span v-if="c.subclass" class="ps-unit-subline">
-                  <span class="ps-unit-quiet">↳</span>
-                  <Term v-if="c.subclass.ref" :label="`查看${c.subclass.name}`" @open="openEntry(c.subclass.ref as never, c.subclass.name)">{{ c.subclass.name }}</Term><span v-else>{{ c.subclass.name }}</span>
-                </span>
-                <span v-else-if="c.needsSubclass" class="ps-unit-subline ps-unit-warn">↳ ⚠ 选择{{ c.subclassTitle }}</span>
-                <span v-else-if="c.subclassLevel" class="ps-unit-subline ps-unit-quiet">↳ 到 {{ c.subclassLevel }} 级后可选{{ c.subclassTitle }}</span>
-              </span>
-            </p>
-            <p v-if="!sp || !bg" class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origin-empty"><span v-if="!sp">种族未设置</span><span v-if="!bg">背景未设置</span></p>
+            <!-- 每行前面一个小标签说明身份：主职 / 兼职 / 种族 / 背景；子职业和种族变体缩进在父行下面（标签样式同职业与出身弹窗） -->
+            <div v-if="!cls.length" class="ps-unit-row" data-testid="ps-unit-class-empty"><span class="ps-build-role ps-unit-tag">职业</span><span class="ps-unit-body ps-unit-empty ps-unit-placeholder"><span>职业未设置</span></span></div>
+            <div v-if="cls.length" class="ps-unit-classes" data-testid="ps-unit-classes">
+              <div v-for="c in cls" :key="c.id" class="ps-unit-classblock">
+                <div class="ps-unit-row" data-testid="ps-unit-class-row">
+                  <span class="ps-build-role ps-unit-tag" :data-original="c.original || undefined">{{ c.original ? '主职' : '兼职' }}</span>
+                  <span class="ps-unit-body">
+                    <span class="ps-unit-item">
+                      <img v-if="c.img" :src="c.img" :alt="c.name" class="ps-unit-img" @error="hideImg" />
+                      <Term v-if="c.ref" :label="`查看${c.name}`" @open="openEntry(c.ref as never, c.name)">{{ c.name }}</Term><b v-else>{{ c.name }}</b><span class="ps-unit-num">{{ c.levels }}</span>
+                    </span>
+                    <span v-if="castOf(c)" class="ps-unit-quiet ps-unit-cast">{{ castOf(c) }}</span>
+                  </span>
+                </div>
+                <div v-if="c.subclass" class="ps-unit-row ps-unit-subrow" data-testid="ps-unit-subclass">
+                  <span class="ps-unit-tag" aria-hidden="true" />
+                  <span class="ps-unit-body ps-unit-subline">
+                    <span class="ps-unit-quiet" aria-hidden="true">↳</span><span class="ps-unit-quiet">子职业</span>
+                    <Term v-if="c.subclass.ref" :label="`查看${c.subclass.name}`" @open="openEntry(c.subclass.ref as never, c.subclass.name)">{{ c.subclass.name }}</Term><span v-else>{{ c.subclass.name }}</span>
+                  </span>
+                </div>
+                <div v-else-if="c.needsSubclass" class="ps-unit-row ps-unit-subrow"><span class="ps-unit-tag" aria-hidden="true" /><span class="ps-unit-body ps-unit-subline ps-unit-warn">↳ ⚠ 选择{{ c.subclassTitle }}</span></div>
+                <div v-else-if="c.subclassLevel" class="ps-unit-row ps-unit-subrow"><span class="ps-unit-tag" aria-hidden="true" /><span class="ps-unit-body ps-unit-subline ps-unit-quiet">↳ 到 {{ c.subclassLevel }} 级后可选{{ c.subclassTitle }}</span></div>
+              </div>
+            </div>
+            <div v-if="!sp || !bg" class="ps-unit-origin-empty" data-testid="ps-unit-origin-empty">
+              <div v-if="!sp" class="ps-unit-row"><span class="ps-build-role ps-unit-tag">种族</span><span class="ps-unit-body ps-unit-empty ps-unit-placeholder"><span>种族未设置</span></span></div>
+              <div v-if="!bg" class="ps-unit-row"><span class="ps-build-role ps-unit-tag">背景</span><span class="ps-unit-body ps-unit-empty ps-unit-placeholder"><span>背景未设置</span></span></div>
+            </div>
             <div v-if="sp || bg" class="ps-unit-origin" data-testid="ps-unit-origin">
-              <p v-if="sp" class="ps-unit-line ps-unit-race" data-testid="ps-unit-race">
-                <span class="ps-unit-racebase">
-                  <Term v-if="raceBase" :label="`查看${raceBase.name}`" @open="openEntry(raceBase.ref as never, raceBase.name)">{{ raceBase.name }}</Term>
-                  <Term v-else-if="sp.ref" :label="`查看${sp.name}`" @open="openEntry(sp.ref as never, sp.name)">{{ sp.name }}</Term>
-                  <span v-else>{{ sp.name }}</span>
-                </span>
-                <span v-if="raceBase" class="ps-unit-subline ps-unit-race-sub" data-testid="ps-unit-race-sub">
-                  <span class="ps-unit-quiet" aria-hidden="true">↳</span>
-                  <Term v-if="sp.ref" :label="`查看${sp.name}`" @open="openEntry(sp.ref as never, sp.name)">{{ sp.name }}</Term>
-                  <span v-else>{{ sp.name }}</span>
-                </span>
-              </p>
-              <p v-if="bg" class="ps-unit-line" data-testid="ps-unit-background">
-                <span class="ps-unit-item"><Term v-if="bg.ref" :label="`查看${bg.name}`" @open="openEntry(bg.ref as never, bg.name)">{{ bg.name }}</Term><span v-else>{{ bg.name }}</span></span>
-              </p>
+              <div v-if="sp" class="ps-unit-race" data-testid="ps-unit-race">
+                <div class="ps-unit-row">
+                  <span class="ps-build-role ps-unit-tag">种族</span>
+                  <span class="ps-unit-body ps-unit-racebase">
+                    <Term v-if="raceBase" :label="`查看${raceBase.name}`" @open="openEntry(raceBase.ref as never, raceBase.name)">{{ raceBase.name }}</Term>
+                    <Term v-else-if="sp.ref" :label="`查看${sp.name}`" @open="openEntry(sp.ref as never, sp.name)">{{ sp.name }}</Term>
+                    <span v-else>{{ sp.name }}</span>
+                  </span>
+                </div>
+                <div v-if="raceBase" class="ps-unit-row ps-unit-subrow" data-testid="ps-unit-race-sub">
+                  <span class="ps-unit-tag" aria-hidden="true" />
+                  <span class="ps-unit-body ps-unit-subline">
+                    <span class="ps-unit-quiet" aria-hidden="true">↳</span><span class="ps-unit-quiet">变体</span>
+                    <Term v-if="sp.ref" :label="`查看${sp.name}`" @open="openEntry(sp.ref as never, sp.name)">{{ sp.name }}</Term>
+                    <span v-else>{{ sp.name }}</span>
+                  </span>
+                </div>
+              </div>
+              <div v-if="bg" class="ps-unit-row" data-testid="ps-unit-background">
+                <span class="ps-build-role ps-unit-tag">背景</span>
+                <span class="ps-unit-body"><span class="ps-unit-item"><Term v-if="bg.ref" :label="`查看${bg.name}`" @open="openEntry(bg.ref as never, bg.name)">{{ bg.name }}</Term><span v-else>{{ bg.name }}</span></span></span>
+              </div>
             </div>
           </template>
           <div v-else class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origins-empty"><span>职业未设置</span><span>种族未设置</span><span>背景未设置</span></div>

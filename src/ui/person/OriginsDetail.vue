@@ -178,7 +178,7 @@ async function down(): Promise<void> {
           <template v-if="currentClass">
             <dt>等级</dt><dd>{{ currentClass.levels }} 级</dd>
             <template v-if="currentClass.spellcasting"><dt>施法</dt><dd>{{ abilityLabel(currentClass.spellcasting.ability) }} DC {{ currentClass.spellcasting.dc }}</dd></template>
-            <template v-if="currentClass.hitDice?.denomination"><dt>生命骰</dt><dd>{{ currentClass.hitDice.spent }}/{{ currentClass.hitDice.max }} {{ currentClass.hitDice.denomination }}</dd></template>
+            <template v-if="currentClass.hitDice?.denomination"><dt>生命骰</dt><dd>剩 {{ currentClass.hitDice.value }}/{{ currentClass.hitDice.max }} {{ currentClass.hitDice.denomination }}</dd></template>
             <template v-if="currentClass.original"><dt>身份</dt><dd>原始职业</dd></template>
             <template v-if="currentClass.subclass"><dt>当前{{ currentClass.subclassTitle }}</dt><dd>{{ currentClass.subclass.name }}</dd></template>
           </template>
