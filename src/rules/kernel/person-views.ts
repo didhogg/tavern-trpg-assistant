@@ -125,5 +125,28 @@ export interface AttributePanel {
 }
 export type ShownAttributePanel = Displayed<AttributePanel>
 
+/** 最大生命的一条效果加成（有名字、有来源，和字段抽屉的「条目」同一种写法）。 */
+export interface HitPointEffect { name: FrameText; value: string; origin: FrameText | null }
+/**
+ * 最大生命的组成（官方生命配置窗的取数整理，frame/hp-breakdown.ts）：
+ * 最大生命 = 各职业生命合计 +（体质调整值为正时单列）+ 每级加值 × 等级 + 全局加值 + 效果；怪物另有基础值 base。
+ * 数字都是官方算好的，界面只显示；bonuses 是存的底值（公式文字）。
+ */
+export interface HitPointBreakdown {
+  levels: number
+  classes: Array<{ id: string; name: FrameText; total: number }>
+  ability: { name: FrameText; mod: number } | null
+  bonuses: { level: string; overall: string }
+  effects: { max: HitPointEffect[]; level: HitPointEffect[]; overall: HitPointEffect[] }
+  base: number | null
+  tempmax: number
+  max: number
+  effectiveMax: number
+  /** 官方浴血线（百分比，50 = 剩一半以下）。它是状态线，不是最大生命的组成。 */
+  bloodiedPct: number
+  isNPC: boolean
+}
+export type ShownHitPointBreakdown = Displayed<HitPointBreakdown>
+
 /** 可按页读取，未传请求时保留完整人物读数。 */
 export type SheetRequest = { kind: 'page' | 'parts'; parts: string[] } | { kind: 'levels' }

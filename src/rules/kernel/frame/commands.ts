@@ -16,6 +16,7 @@ import { createBatchCommands } from './commands-batch'
 import { createOptionsCommands } from './commands-options'
 import { createEquipmentCommands } from './commands-equipment'
 import { createSheetCommands } from './commands-sheet'
+import { damageRows } from './damage-rows'
 import { createPreviewCommands } from './commands-preview'
 import { createFieldCommands } from './commands-fields'
 import { createTraitCommands } from './commands-traits'
@@ -209,10 +210,20 @@ export const KERNEL_COMMANDS = {
     await roll.evaluate({ allowInteractive: false })
     return rollSummary(roll)
   }),
+  /**
+   * 受伤 / 治疗（官方 applyDamage）。damages = 数字（官方当「忽略抗性」，没有明细）或 [{ value, type }]（带类型，抗性 / 免疫 / 易伤 / 伤害阈值生效）。
+   * 交回：生命；rows = 每项伤害被改成多少和原因（官方 calculateDamage，只有带类型时有）；concentration = 正在专注时的检定 DC（官方 getConcentrationDC，按实际掉的生命算）。
+   */
   damage: (actorId: string, damages: any, points: number[] = [], options: any = {}) => operate(points, async () => {
     const a = actor(actorId)
+    const hp = a.system.attributes.hp
+    const before = Number(hp.value ?? 0) + Number(hp.temp ?? 0)
+    const rows = Array.isArray(damages) ? damageRows(a, damages, options) : null
     await a.applyDamage(damages, options)
-    return { hp: a.system.attributes.hp.toObject?.() ?? { ...a.system.attributes.hp } }
+    const now = a.system.attributes.hp
+    const lost = before - (Number(now.value ?? 0) + Number(now.temp ?? 0))
+    const concentration = lost > 0 && a.concentration?.effects?.size ? { dc: a.getConcentrationDC(lost), lost } : null
+    return { hp: now.toObject?.() ?? { ...now }, rows, concentration }
   }, [actorId]),
   rest: (actorId: string, type: 'short' | 'long', points: number[] = [], config: any = {}) => operate(points, async () => {
     const result = await actor(actorId)[type === 'short' ? 'shortRest' : 'longRest']({ dialog: false, chat: false, ...config })

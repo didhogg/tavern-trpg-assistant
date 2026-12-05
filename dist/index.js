@@ -26536,7 +26536,8 @@ async function GD(e, t, n, r, i) {
 		view: f.result.view,
 		traits: f.result.traits,
 		levels: f.result.levels,
-		origins: f.result.origins
+		origins: f.result.origins,
+		breakdown: f.result.breakdown
 	});
 	a.lap("show"), console.debug("[trpg-assistant] 人物读数用时", JSON.stringify(a.done({ refs: l.length })), "小窗", JSON.stringify(f.result.ms ?? {}));
 	let m = [];
@@ -26549,6 +26550,7 @@ async function GD(e, t, n, r, i) {
 			traits: p.value.traits,
 			levels: p.value.levels,
 			origins: p.value.origins,
+			breakdown: p.value.breakdown,
 			off: s,
 			changed: m,
 			changedItems: {},

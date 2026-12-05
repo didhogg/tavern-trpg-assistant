@@ -13,6 +13,7 @@ import { sheetTraits } from './sheet-traits'
 import { sheetLevels } from './sheet-levels'
 import { originGrowth, originIndex } from './origin-view'
 import { originGrants } from './origin-grants'
+import { hitPointBreakdown } from './hp-breakdown'
 import { baseItemIds } from './author-classes'
 import type { OffRow } from './off'
 import { nameText, registryCaptured, statusKey, tableNames } from './registry-keys'
@@ -108,12 +109,15 @@ function live(v: any, depth = 0, seen: WeakSet<object> = new WeakSet()): any {
 }
 
 /** 引擎配置窗算好的上下文（不打开窗口）：生命按职业的合计、效果加成；AC 的公式与计算。 */
-async function configContext(Cls: any, a: any, keys: string[]): Promise<Record<string, unknown> | null> {
+async function rawConfig(Cls: any, a: any): Promise<Record<string, any> | null> {
   if (!Cls) return null
   const app = new Cls({ document: a })
   const base = await app._prepareContext({ parts: [] })
-  const ctx = await app._preparePartContext(Object.keys(Cls.PARTS ?? {})[0] ?? 'config', base, {})
-  return Object.fromEntries(keys.filter((k) => k in ctx).map((k) => [k, plain(ctx[k])]))
+  return app._preparePartContext(Object.keys(Cls.PARTS ?? {})[0] ?? 'config', base, {})
+}
+async function configContext(Cls: any, a: any, keys: string[]): Promise<Record<string, unknown> | null> {
+  const ctx = await rawConfig(Cls, a)
+  return ctx ? Object.fromEntries(keys.filter((k) => k in ctx).map((k) => [k, plain(ctx[k])])) : null
 }
 
 /** 掷骰登记表：一种检定一行，都是官方 roll* 入口；加一种 = 加一行。 */
@@ -184,7 +188,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       const origins = request?.kind === 'page' ? originIndex(a, baseView?.itemContext, baseView?.itemCategories, entries) : undefined
       w.lap('origins')
       const breakdown = {
-        hp: await configContext(apps.HitPointsConfig, a, ['classes', 'ability', 'effects', 'levels']),
+        hp: hitPointBreakdown(a, await rawConfig(apps.HitPointsConfig, a), entries),
         ac: await configContext(apps.ArmorClassConfig, a, ['calculations', 'formulaLabel']),
       }
       w.lap('breakdown')
