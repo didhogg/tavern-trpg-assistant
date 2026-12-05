@@ -111,8 +111,6 @@ try {
   const imported = await data()
   assert.match(await state.innerText(), /怪兽（变形生物）/)
   await close()
-  const reveal = page.getByTestId('ps-reveal-traits')
-  if (await reveal.isVisible()) await reveal.click()
   assert.match(await page.getByTestId('ps-unit-traits').innerText(), /变形生物/)
 
   // 旧存档可能带 @ 标签，也没有原值记录。重新走实际写入及读数路径。

@@ -7,9 +7,15 @@
 .ps-mid { display: grid; grid-template-columns: minmax(220px, 272px) auto minmax(0, 1fr); grid-template-areas: 'vitals combat abilities'; align-items: start; gap: var(--sp-3); }
 .ps { container: pspage / inline-size; }
 
-/* 队伍详情沿用原来的行对齐和两张资料卡的高度。 */
-.ps[data-party] :is(.ps-top, .ps-mid) { align-items: stretch; }
-.ps[data-party] :is(.ps-units, .ps-levelcol > .ps-unit) { flex: 1 1 auto; }
+/* 三种视图共用一套行对齐和资料卡高度（队伍 / NPC / 敌人同一套）。 */
+.ps :is(.ps-top, .ps-mid) { align-items: stretch; }
+.ps :is(.ps-units, .ps-levelcol > .ps-unit) { flex: 1 1 auto; }
+/* NPC / 敌人：职业与出身（默认折叠）+ 特征叠在左列，右边等级卡拉伸到与左列等高。 */
+.ps-head[data-fold] .ps-units { grid-template-columns: minmax(0, 1fr); align-content: start; }
+.ps-head[data-fold] .ps-levelcol > .ps-level { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
+.ps-unit-disclose { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 26px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.ps-unit-disclose:hover { color: var(--primary-text); }
+@media (pointer: coarse) { .ps-unit-disclose { min-height: var(--hit-touch); } }
 
 /* 卡：浅底、细边、右上角 ✎ 固定（Fitts：点击区 ≥ 32） */
 .ps-card { position: relative; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
@@ -60,17 +66,6 @@
 .ps-pin[aria-pressed='true'] { color: var(--accent); }
 .ps-english { color: var(--text2); font-size: var(--fs-md); }
 .ps-levelcol { grid-area: level; display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
-/* 怪物没有职业与出身内容时，特征占用名字下方的整列。 */
-.ps-head[data-empty-origins] .ps-top {
-  grid-template-areas: 'portrait name rank' 'portrait traits traits';
-  grid-template-rows: auto 1fr;
-}
-.ps-head[data-empty-origins] :is(.ps-ident, .ps-levelcol) { display: contents; }
-.ps-head[data-empty-origins] .ps-name-row { grid-area: name; align-self: start; }
-.ps-head[data-empty-origins] .ps-level { grid-area: rank; }
-.ps-head[data-empty-origins] .ps-traits-card { grid-area: traits; }
-.ps-empty-origins { border: 0; border-radius: var(--r-sm); background: none; color: var(--text2); font: inherit; font-size: var(--fs-xs); min-height: 24px; padding: 0 var(--sp-1); }
-.ps-empty-origins:hover { color: var(--primary-text); background: var(--bg-hover); }
 /* 短休 / 长休：头像下面上下排（图标 + 字一行，44 高点击区），各宽度一致（12-05 调整） */
 .ps-rests { display: flex; flex-direction: column; gap: var(--sp-1); }
 .ps-rests .trpg-btn { flex-direction: row; justify-content: center; min-width: 0; min-height: var(--hit-touch); padding: 0 var(--sp-2); font-size: var(--fs-sm); gap: var(--sp-1); }
@@ -142,7 +137,7 @@
 .ps-box { min-width: 64px; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-top: 3px solid var(--accent); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text); cursor: pointer; }
 .ps-box small, .ps-ability small { color: var(--text2); font-size: var(--fs-xs); }
 .ps-box b { font-size: var(--fs-3xl); font-weight: var(--fw-semibold); line-height: 1.1; font-variant-numeric: tabular-nums; }
-.ps-box-note { max-width: 100%; color: var(--text2); font-size: var(--fs-xs); font-style: normal; text-align: center; overflow-wrap: anywhere; line-height: var(--lh-ui); }
+.ps-box-note { max-width: 100%; min-width: 0; white-space: normal; color: var(--text2); font-size: var(--fs-xs); font-style: normal; text-align: center; overflow-wrap: anywhere; line-height: var(--lh-ui); }
 .ps-box:hover { border-color: var(--line-ctrl); background: var(--bg-hover); }
 .ps-abilities { grid-area: abilities; min-width: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-2); padding: var(--sp-2); }
 .ps-ability { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: var(--sp-2) var(--sp-1); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); cursor: pointer; }
@@ -192,86 +187,6 @@
 .ps-trait-info:hover { background: var(--bg-hover); color: var(--text); }
 .ps-trait-more { color: var(--text2); font-size: var(--fs-xs); }
 
-/* 矮窗与小内容区共用一套紧凑页头。身份和特征展开后原位看明细。 */
-.ps-head[data-compact] { display: flex; gap: var(--sp-2); padding: var(--sp-3); }
-.ps-head[data-compact] .ps-top {
-  display: grid;
-  grid-template-columns: 66px minmax(0, 1fr) minmax(12rem, 1fr);
-  grid-template-areas: 'portrait name rank' 'portrait origins rank' 'portrait traits rank';
-  align-items: start;
-  gap: var(--sp-2) var(--sp-3);
-}
-.ps-head[data-compact] :is(.ps-ident, .ps-units, .ps-levelcol) { display: contents; }
-.ps-head[data-compact] .ps-name-row { grid-area: name; align-self: start; }
-.ps-head[data-compact] .ps-origin-card { grid-area: origins; }
-.ps-head[data-compact][data-empty-origins] .ps-top { grid-template-areas: 'portrait name rank' 'portrait traits traits'; }
-.ps-head[data-compact] .ps-traits-card { grid-area: traits; }
-.ps-head[data-compact] .ps-level { grid-area: rank; }
-.ps-head[data-compact] .ps-pen { top: 2px; right: 2px; box-shadow: none; }
-.ps-head[data-compact] :is(.ps-unit, .ps-level) { padding: var(--sp-2); }
-.ps-head[data-compact] :is(.ps-unit, .ps-level) > :is(.ps-unit-disclose, .ps-level-nums) { padding-inline-end: 26px; }
-.ps-head[data-compact] .ps-unit--name { padding-inline-end: 30px; }
-.ps-head[data-compact] .ps-name { font-size: var(--fs-xl); overflow-wrap: anywhere; }
-.ps-head[data-compact] .ps-level-nums { gap: var(--sp-2) var(--sp-3); }
-.ps-head[data-compact] :is(.ps-level-nums, .ps-box, .ps-ability) b { font-size: var(--fs-lg); }
-.ps-head[data-compact] .ps-rests .trpg-btn { min-height: 28px; padding: 0 var(--sp-1); }
-.ps-head[data-compact] .ps-mid {
-  display: grid;
-  grid-template-columns: minmax(13rem, 1fr) minmax(11.5rem, 0.85fr) minmax(0, 1.2fr);
-  grid-template-areas: 'vitals combat abilities';
-  gap: var(--sp-2);
-}
-.ps-head[data-compact] .ps-vitals { padding: var(--sp-2); gap: var(--sp-1); }
-.ps-head[data-compact] .ps-hp { gap: var(--sp-1); }
-.ps-head[data-compact] :is(.ps-hp-now, .ps-hp-input) { font-size: var(--fs-xl); }
-.ps-head[data-compact] .ps-vital-rows { gap: var(--sp-1); }
-.ps-head[data-compact] .ps-vital-row { min-height: 26px; }
-.ps-head[data-compact] .ps-abilities { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-1); }
-.ps-head[data-compact] .ps-ability-cfg { gap: 0; }
-.ps-head[data-compact] .ps-ability em { padding-top: 0; margin-top: 0; }
-.ps-head[data-compact] .ps-abilities > .ps-pen { top: -7px; right: -5px; }
-.ps-head[data-compact] :is(.ps-box, .ps-ability) { min-width: 0; padding: var(--sp-1); }
-.ps-unit-disclose { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 26px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; font: inherit; font-size: var(--fs-sm); }
-.ps-unit-disclose:hover { color: var(--primary-text); }
-@container pspage (min-width: 700px) {
-  .ps-head[data-compact] .ps-ability {
-    display: grid;
-    grid-template-columns: auto auto;
-    align-content: start;
-    gap: 2px var(--sp-1);
-  }
-  .ps-head[data-compact] .ps-ability-cfg { grid-column: 1 / -1; }
-  .ps-head[data-compact] .ps-ability-score { text-align: end; }
-  .ps-head[data-compact] .ps-ability em { border: 0; }
-}
-@container pspage (min-width: 800px) {
-  .ps-head[data-empty-origins] .ps-trait-rows {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--sp-4);
-  }
-}
-@container pspage (max-width: 640px) {
-  .ps-head[data-compact] .ps-top {
-    grid-template-columns: 60px minmax(0, 1fr) minmax(0, 1.4fr);
-    grid-template-areas: 'portrait name name' 'portrait rank rank' 'origins origins traits';
-  }
-  .ps-head[data-compact][data-empty-origins] .ps-top {
-    grid-template-areas: 'portrait name name' 'portrait rank rank' 'portrait traits traits';
-  }
-  .ps-head[data-compact] .ps-mid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'vitals' 'combat' 'abilities'; }
-  .ps-head[data-compact] .ps-vitals > .ps-hp { flex-basis: 115px; }
-  .ps-head[data-compact] .ps-box { flex-basis: 24%; }
-}
-@container pspage (min-width: 480px) and (max-width: 640px) {
-  .ps-head[data-compact] .ps-mid {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    grid-template-areas: 'vitals combat' 'abilities abilities';
-  }
-  .ps-head[data-compact] .ps-abilities { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-}
-@media (pointer: coarse) {
-  .ps-head[data-compact] .ps-rests .trpg-btn, .ps-unit-disclose, .ps-empty-origins { min-height: var(--hit-touch); }
-}
 
 .ps-shell-rows { grid-column: 1 / -1; min-width: 0; display: grid; gap: 1px; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
 .ps-shell-rail { min-width: 0; display: grid; grid-template-columns: 3em minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); padding-inline: var(--sp-2); font-size: var(--fs-sm); }

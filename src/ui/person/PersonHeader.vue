@@ -16,21 +16,19 @@ import VitalDrawers from './VitalDrawers.vue'
 import TempHpDialog from './TempHpDialog.vue'
 import PortraitButton from './avatar/PortraitButton.vue'
 import { openFields, openPick } from './edit-open'
-import { openAbility, openAttributes, openExperience, openName, openOrigins, openTraits } from './unit-open'
+import { openAbility, openAttributes, openExperience, openName, openOrigins } from './unit-open'
 import { openChallenge, openLevelChange, openLevelDialog } from './level-open'
-import { useTraitOptions } from './trait-options'
-import type { SheetTraits } from '../../rules/kernel/frame/sheet-traits'
-import type { Displayed } from '../../rules/kernel/shown'
 import type { ShownStatBreakdown } from '../../rules/kernel/person-views'
-import TraitRows from './TraitRows.vue'
+import HeaderTraits from './HeaderTraits.vue'
 import PersonShellRows from './PersonShellRows.vue'
 import { classBuilds } from './view-tabs'
 import { useRaceFamily } from './race-family'
 import { background, crText, deathShown, exhaustionPips, isNpc, legendary, levelStatus, named, signed, species } from './view'
 
-const props = defineProps<{ compact: boolean; party: boolean }>()
+const props = defineProps<{ party: boolean }>()
+// NPC / 敌人：「职业与出身」默认折叠（可展开），特征挪到它下面；队伍保持原样。展开状态只在这一页，不进存档。
+const fold = computed(() => !props.party)
 const showOrigins = ref(false)
-const showTraits = ref(false)
 const person = usePersonStore()
 const modal = useModalStore()
 const roster = useRosterStore()
@@ -46,17 +44,11 @@ const pinned = computed(() => !!person.row?.adjustments.pinned)
 const cls = computed(() => classBuilds(s.value))
 const sp = computed(() => species(s.value))
 const bg = computed(() => background(s.value))
-const emptyMonsterOrigins = computed(() => !props.party && npc.value && !cls.value.length && !sp.value && !bg.value)
 /** 种族若选了亚种，基础种族单独一颗术语；读不到父条目时只显示选中的那一条。 */
 const raceFamily = useRaceFamily(computed(() => sp.value?.ref ?? null))
 const raceBase = computed(() => raceFamily.value?.base ?? null)
 const castOf = (c: (typeof cls.value)[number]): string => c.spellcasting ? `${named(g.value, 'abilities', c.spellcasting.ability)} DC ${c.spellcasting.dc}` : ''
 const hideImg = (e: Event): void => { (e.target as HTMLImageElement).style.display = 'none' }
-/** 特征框：14 类统一行（页头只画有值的；抽屉 / 属性页共用同一份读数）。 */
-const traits = computed(() => s.value.traits as Displayed<SheetTraits> | undefined)
-const { options: topts } = useTraitOptions()
-/** 感官的名字在库里是条目：给这几行配上可点开的资料编号；其余行没有就不配。 */
-const senseRefs = computed<Record<string, unknown>>(() => Object.fromEntries((topts.value?.senses ?? []).map((sense) => [`senses:${sense.english.toLowerCase()}`, sense.ref])))
 const abilities = computed(() => Object.keys(g.value?.tables.abilities ?? {}).filter((k) => sys.value.abilities?.[k]).map((k) => {
   const a = sys.value.abilities[k]
   return { key: k, label: named(g.value, 'abilities', k), mod: a.mod, value: a.value, save: a.save?.value ?? a.save, proficient: !!a.proficient }
@@ -97,13 +89,15 @@ const acNote = computed(() => (bk.value.ac?.override ? '' : String(bk.value.ac?.
 const ofNote = (k: 'init' | 'concentration'): string => String(bk.value[k]?.rows[0]?.of ?? '')
 const editAbility = (k: string, label: string) => openAbility(k, label)
 const editAbilities = () => openAttributes()
+/** 折叠着点卡片 = 展开；展开后（或队伍里）点卡片 = 打开编辑。 */
+const clickOrigins = (): void => { if (fold.value && !showOrigins.value) showOrigins.value = true; else if (!ro.value) openOrigins() }
 const editLevel = () => (npc.value
   ? openChallenge(s.value.name)
   : openLevelDialog(s.value.name))
 </script>
 
 <template>
-  <section class="ps-head" :data-compact="compact || undefined" :data-empty-origins="emptyMonsterOrigins || undefined" data-testid="ps-head">
+  <section class="ps-head" :data-fold="fold || undefined" data-testid="ps-head">
    <div class="ps-top">
     <div class="ps-portrait-col">
       <PortraitButton />
@@ -121,19 +115,17 @@ const editLevel = () => (npc.value
           <button class="ps-pen" type="button" aria-label="改名字" :disabled="ro" data-testid="ps-name-edit" @click.stop="openName()"><Icon name="pencil-simple" :size="14" /></button>
           <h2 class="ps-name" data-testid="ps-name">{{ s.name }}</h2>
           <small v-if="english" class="ps-english" data-testid="ps-english">{{ english }}</small>
-          <button v-if="emptyMonsterOrigins && !ro" class="ps-empty-origins" type="button" aria-label="改职业与出身"
-            data-testid="ps-origins-edit" @click.stop="openOrigins()">职业与出身</button>
           <button class="ps-pin" type="button" :aria-pressed="pinned" :aria-label="pinned ? '取消置顶' : '置顶'" :disabled="ro" @click.stop="togglePin"><Icon :name="pinned ? 'star-fill' : 'star'" :size="16" /></button>
         </div>
       </div>
-      <div v-if="!emptyMonsterOrigins" class="ps-units">
-        <div class="ps-card ps-unit ps-origin-card" data-testid="ps-unit-origins" @click="!ro && (!compact || showOrigins) && openOrigins()">
+      <div class="ps-units">
+        <div class="ps-card ps-unit ps-origin-card" data-testid="ps-unit-origins" @click="clickOrigins">
           <button class="ps-pen" type="button" aria-label="改职业与出身" :disabled="ro" data-testid="ps-origins-edit" @click.stop="openOrigins()"><Icon name="pencil-simple" :size="14" /></button>
-          <small v-if="!compact" class="ps-card-label">职业与出身</small>
+          <small v-if="!fold" class="ps-card-label">职业与出身</small>
           <button v-else type="button" class="ps-unit-disclose" :aria-expanded="showOrigins" data-testid="ps-reveal-origins" @click.stop="showOrigins = !showOrigins">
             <Icon :name="showOrigins ? 'caret-down' : 'caret-right'" :size="13" />职业与出身
           </button>
-          <div v-show="!compact || showOrigins">
+          <div v-show="!fold || showOrigins">
           <template v-if="cls.length || sp || bg">
             <!-- 每行前面一个小标签说明身份：主职 / 兼职 / 种族 / 背景；子职业和种族变体缩进在父行下面（标签样式同职业与出身弹窗） -->
             <div v-if="!cls.length" class="ps-unit-row" data-testid="ps-unit-class-empty"><span class="ps-build-role ps-unit-tag">职业</span><span class="ps-unit-body ps-unit-empty ps-unit-placeholder"><span>职业未设置</span></span></div>
@@ -192,6 +184,7 @@ const editLevel = () => (npc.value
           <div v-else class="ps-unit-empty ps-unit-placeholder" data-testid="ps-unit-origins-empty"><span>职业未设置</span><span>种族未设置</span><span>背景未设置</span></div>
           </div>
         </div>
+        <HeaderTraits v-if="fold" />
       </div>
     </div>
 
@@ -231,14 +224,7 @@ const editLevel = () => (npc.value
         </div>
       </template>
     </div>
-    <div class="ps-card ps-unit ps-traits-card" data-testid="ps-unit-traits" @click="!ro && (!compact || showTraits) && openTraits()">
-      <button class="ps-pen" type="button" aria-label="改特征" :disabled="ro" data-testid="ps-traits-edit" @click.stop="openTraits()"><Icon name="pencil-simple" :size="14" /></button>
-      <small v-if="!compact" class="ps-card-label">特征</small>
-      <button v-else type="button" class="ps-unit-disclose" :aria-expanded="showTraits" data-testid="ps-reveal-traits" @click.stop="showTraits = !showTraits">
-        <Icon :name="showTraits ? 'caret-down' : 'caret-right'" :size="13" />特征
-      </button>
-      <TraitRows v-if="traits" v-show="!compact || showTraits" :rows="traits.rows" variant="head" :refs="senseRefs" />
-    </div>
+    <HeaderTraits v-if="!fold" />
     </div>
 </div>
 

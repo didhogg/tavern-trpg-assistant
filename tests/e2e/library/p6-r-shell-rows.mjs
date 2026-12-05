@@ -77,7 +77,7 @@ try {
   await page.getByRole('button', { name: '新建', exact: true }).click()
   await page.getByRole('menuitem', { name: '直接新建（空白人物卡）' }).click()
   await head.waitFor()
-  assert.equal(await jump.count(), 0)
+  assert.equal(await jump.count(), 1)
   assert.match(await status.innerText(), /状态\s*无/)
   assert.match(await slots.innerText(), /法术位\s*无/)
 
@@ -167,9 +167,15 @@ try {
   await modal.getByRole('button', { name: '打断', exact: true }).click()
   await status.getByTestId('ps-shell-effect-concentration').waitFor({ state: 'hidden' })
 
+  // 战斗格底下的小字不许伸出格子（旧的 .ps-box nowrap 曾让它不换行）
+  const notesFit = async () => assert.deepEqual(await head.evaluate(el => [...el.querySelectorAll('.ps-box-note')].filter((note) => {
+    const n = note.getBoundingClientRect(); const b = note.closest('.ps-box').getBoundingClientRect()
+    return n.right > b.right + 0.5 || n.left < b.left - 0.5 || note.scrollWidth > note.clientWidth + 1
+  }).map(note => note.textContent)), [])
   const scrollTop = () => page.locator('.trpg-content').evaluate(el => { el.scrollTop = 0 })
   const checkPartyLayout = async (narrow = false) => {
-    assert.equal(await jump.count(), 0)
+    assert(await jump.isVisible())
+    await notesFit()
     assert.equal(await head.locator('[data-testid^="ps-reveal-"]').count(), 0)
     assert.equal(await head.getAttribute('data-compact'), null)
     assert(await head.getByTestId('ps-unit-origins-empty').isVisible())
@@ -270,9 +276,27 @@ try {
     })
     assert(layout.fits && layout.documentWidth <= layout.width + 1, JSON.stringify(layout))
     assert(Math.abs(layout.portraitRatio - 0.75) < 0.03, JSON.stringify(layout))
-    assert.equal(layout.midAlignment, 'start')
-    assert.equal(await head.getByTestId('ps-unit-origins').count(), 0)
-    assert(await head.getByTestId('ps-origins-edit').isVisible())
+    assert.equal(layout.midAlignment, 'stretch')
+    await notesFit()
+    assert(await jump.isVisible())
+    assert.equal(await head.getAttribute('data-compact'), null)
+    // 职业与出身默认折叠，特征在它下面，右边等级卡与左列等高（宽排时）
+    const reveal = head.getByTestId('ps-reveal-origins')
+    assert.equal(await reveal.getAttribute('aria-expanded'), 'false')
+    assert(!(await head.getByTestId('ps-unit-origins-empty').isVisible()))
+    const geo = await head.evaluate(el => {
+      const r = sel => el.querySelector(sel).getBoundingClientRect().toJSON()
+      return { origins: r('.ps-origin-card'), traits: r('.ps-traits-card'), level: r('.ps-level'), ident: r('.ps-units'), name: r('.ps-unit--name') }
+    })
+    assert(Math.abs(geo.traits.x - geo.origins.x) <= 1 && geo.traits.y >= geo.origins.bottom - 1, JSON.stringify(geo))
+    if (geo.level.x >= geo.traits.right - 1) assert(Math.abs(geo.level.bottom - geo.traits.bottom) <= 2 && geo.level.height >= geo.traits.height, JSON.stringify(geo))
+    await reveal.click()
+    assert.equal(await reveal.getAttribute('aria-expanded'), 'true')
+    assert(await head.getByTestId('ps-unit-origins-empty').isVisible())
+    const open = await head.evaluate(el => ({ o: el.querySelector('.ps-origin-card').getBoundingClientRect().bottom, t: el.querySelector('.ps-traits-card').getBoundingClientRect().top }))
+    assert(open.t >= open.o - 1, JSON.stringify(open))
+    await reveal.click()
+    assert.equal(await reveal.getAttribute('aria-expanded'), 'false')
     assert.match(await head.getByTestId('ps-level').innerText(), /挑战等级/)
     for (const id of ['ps-short-rest', 'ps-long-rest', 'ps-hd', 'ps-unit-traits', 'ps-ac', 'ps-init', 'ps-abilities']) {
       assert(await head.getByTestId(id).isVisible(), id)
@@ -294,9 +318,8 @@ try {
   await checkMonsterLayout()
   await shot('07-NPC-默认窗口')
   await scrollTop()
-  const npcDefaultViewport = await page.locator('.trpg-content').boundingBox()
-  const npcDefaultTabs = await tabs.boundingBox()
-  assert(npcDefaultTabs.y + npcDefaultTabs.height <= npcDefaultViewport.y + npcDefaultViewport.height, JSON.stringify({ npcDefaultViewport, npcDefaultTabs }))
+  const mid = () => head.evaluate(el => ['.ps-vitals', '.ps-combat', '.ps-abilities'].map(sel => { const b = el.querySelector(sel).getBoundingClientRect(); return [Math.round(b.x - el.getBoundingClientRect().x), Math.round(b.width), Math.round(b.height)] }))
+  const npcMid = await mid()
   await moveMonster('敌人', 'enemy')
   await checkMonsterLayout()
   await page.getByTestId('ps-tab-spell').click()
@@ -316,6 +339,7 @@ try {
   await resizeTo(960, 640)
   await scrollTop()
   await checkPartyLayout()
+  assert.deepEqual(await mid(), npcMid)
   assert.match(await head.getByTestId('ps-level').innerText(), /挑战等级/)
   assert.match(await head.getByTestId('ps-hd').innerText(), /9\/9/)
   await head.getByTestId('ps-hd').click()

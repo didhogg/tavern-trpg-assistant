@@ -49,7 +49,6 @@ const tabsEl = ref<HTMLElement | null>(null)
 const bodyEl = ref<HTMLElement | null>(null)
 const barEl = ref<HTMLElement | null>(null)
 const scroller = ref<HTMLElement | null>(null)
-const compact = ref(false)
 const barHeight = ref(0)
 const viewHeight = ref(0)
 let observer: ResizeObserver | undefined
@@ -60,7 +59,6 @@ onMounted(() => {
     barHeight.value = barEl.value?.offsetHeight ?? 0
     const height = scroller.value?.clientHeight ?? 0
     viewHeight.value = height
-    compact.value = !!scroller.value && (scroller.value.clientWidth <= 800 || height <= 660)
   }
   observer = new ResizeObserver(update)
   if (barEl.value) observer.observe(barEl.value)
@@ -120,13 +118,13 @@ const missing = computed(() => person.row?.missing ?? [])
 
 <template>
   <div class="ps" data-testid="person-page" :data-party="party || undefined"
-    :style="party ? undefined : { '--ps-bar-h': `${barHeight}px`, '--ps-view-h': `${viewHeight}px` }">
+    :style="{ '--ps-bar-h': `${barHeight}px`, '--ps-view-h': `${viewHeight}px` }">
     <div ref="barEl" class="ps-bar" data-testid="ps-bar">
       <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-back" @click="person.close()"><Icon name="caret-left" :size="14" />人物</button>
       <b class="ps-bar-name">{{ name }}</b>
       <PersonSwitcher />
       <span class="ps-bar-tools">
-        <button v-if="!party"
+        <button
           class="trpg-icon-btn ps-bar-undo" type="button" aria-label="跳到人物分页" title="跳到人物分页" :disabled="!person.sheet"
           data-testid="ps-jump-tabs" @click="jumpToTabs(true)"><Icon name="caret-down" :size="18" /></button>
         <button class="trpg-icon-btn ps-bar-undo" type="button" aria-label="撤销" title="撤销" :disabled="person.readOnly" data-testid="ps-undo" @click="person.undo()"><Icon name="arrow-counter-clockwise" :size="18" /></button>
@@ -144,7 +142,7 @@ const missing = computed(() => person.row?.missing ?? [])
 
     <div v-if="!person.sheet" class="ps-skeleton" aria-busy="true" data-testid="ps-loading">{{ person.error ? '' : '正在读取人物…' }}</div>
     <template v-else>
-      <PersonHeader :key="person.id ?? undefined" :compact="!party && compact" :party="party" />
+      <PersonHeader :key="person.id ?? undefined" :party="party" />
       <div ref="tabsEl" class="ps-tabs" role="tablist" aria-label="人物分页">
         <button class="ps-side-toggle" type="button" :aria-pressed="sideOpen" :aria-label="sideOpen ? '收起侧栏' : '打开侧栏'" @click="sideOpen = !sideOpen"><Icon :name="sideOpen ? 'caret-left' : 'caret-right'" :size="14" /></button>
         <button v-for="t in TABS" :key="t.id" type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}</button>
