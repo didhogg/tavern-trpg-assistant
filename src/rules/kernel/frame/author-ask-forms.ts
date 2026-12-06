@@ -204,14 +204,45 @@ function cantripRows(comp: any): number[] {
   })
   return out.sort((a, b) => String(comp._spellDatas[a].name).localeCompare(String(comp._spellDatas[b].name)))
 }
+/**
+ * 已学法术（known-spells.ts 给同一个弹窗组件加的一步，组件上带 __knownSpellsLeft = 每一环还能学几个）：
+ * 每一环一组，候选照作者——这一环、在这个职业 / 子职业 / 扩展列表上，已有的、总是会的不算；选中照作者——那一环那层的 ix_learned_<序号>。
+ */
+function levelRows(comp: any, level: number): number[] {
+  const out: number[] = []
+  comp._spellDatas.forEach((sp: any, i: number) => {
+    if (sp.level !== level) return
+    if (!comp.isAvailableClassSpell_(sp) && !comp.isAvailableSubclassSpell_(sp) && !comp.isAvailableExpandedSpell_(sp)) return
+    if (comp.isAlwaysKnownSpell_?.(sp) || comp.isAlwaysPreparedSpell_?.(sp) || comp.getExistingSpellMeta_?.(sp)) return
+    out.push(i)
+  })
+  return out.sort((a, b) => String(comp._spellDatas[a].name).localeCompare(String(comp._spellDatas[b].name)))
+}
+const knownLevels = (comp: any): Array<[number, number]> => (comp.__knownSpellsLeft as number[]).map((n, i) => [i + 1, n] as [number, number]).filter(([, n]) => n > 0)
 export const cantripModal = {
   read({ comp, opts }: { comp?: any; opts: any }, kind: string): Read {
+    if (comp.__knownSpellsLeft) {
+      const groups = knownLevels(comp).map(([level, n]) => ({ title: plugin('{0} 环', asData(String(level))), count: n, options: levelRows(comp, level).map((i) => ({ label: spellName(comp._spellDatas[i]) })) }))
+      return { kind, title: plugin('选择已学法术'), note: null, form: { type: 'choose', sets: [{ label: null, groups }], set: 0 }, skippable: !opts?.isUnskippable }
+    }
     const rows = cantripRows(comp)
     const count = Number(comp._state.maxLearnedCantrips ?? 0) - Number(comp._state.cntLearnedCantrips ?? 0)
     return { kind, title: ui(comp.modalTitle), note: null, form: { type: 'choose', sets: [{ label: null, groups: [{ title: null, count: Math.max(0, count), options: rows.map((i) => ({ label: spellName(comp._spellDatas[i]) })) }] }], set: 0 }, skippable: !opts?.isUnskippable }
   },
   async write({ comp }: { comp?: any }, answer: AskAnswer): Promise<unknown> {
     if (answer.default) return comp.pGetFormData()
+    if (comp.__knownSpellsLeft) {
+      knownLevels(comp).forEach(([level], g) => {
+        const rows = levelRows(comp, level)
+        const level_ = comp._compsLevel[level]
+        for (const ix of answer.picks?.[g] ?? []) {
+          const i = rows[ix]
+          if (i == null) throw Error('已学法术不在作者给的候选里')
+          level_._state[level_.constructor._getProps(i).ixLearned] = true
+        }
+      })
+      return comp.pGetFormData()
+    }
     const rows = cantripRows(comp)
     const level0 = comp._compsLevel[0]
     const picks = answer.picks?.[0] ?? []

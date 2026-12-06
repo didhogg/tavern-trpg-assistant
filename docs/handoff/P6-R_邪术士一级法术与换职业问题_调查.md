@@ -1,4 +1,4 @@
-# P6-R 邪术士（魔契师）1 级没问已知法术、换职业 / 改等级后的状态残留：调查与处理（2026-12-06；第 1、2 件已做，第 3 件已验证等批，第 4 件结论待定）
+# P6-R 邪术士（魔契师）1 级没问已知法术、换职业 / 改等级后的状态残留：调查与处理（2026-12-06；第 1、2、3 件已做，第 4 件留作下一个单元）
 
 > 驾驶员报告：选了邪术士 1 级，职业出题没让选 1 环法术，法术页没有 1 环法术；1 级重选流程里有不少英文；更换职业或等级后生命值保持原值（8/8 变 8/16）、自动出现没选过的浴血、法术位不跟着新职业重算。
 > 本文是真机探测加源码核对的结论。探测脚本在任务临时目录（不进仓库），全部用临时克隆资料，没碰真实存档。
@@ -80,11 +80,11 @@
 ### 第 2 件 契约魔法位残留：已做
 - `frame/shell-rows.ts spellSlots`：只列有上限（`max > 0`）的，存值夹到上限以内。换成术士后法术位行只剩 1 环、2 环，没有契约魔法；降回 1 级只剩 `L1 2/2`。
 - 回归：`p6-r-class-flow`（34 条）、`p6-r-class-fix`（23）、`p6-r-level-module`、`p6-r-shell`（31）Chrome 通过；`tests/unit` 856 条通过；类型检查与 lint 0 错。
-### 第 3 件 已知法术：验证完，等你定（没有接入）
-- 真机读到作者「选戏法」弹窗里的真实状态：`_existingCasterMeta = { maxLearnedCantrips: 2, fixedLearnedProgression: [2,0,0,0,0,0,0,0,0], spellLevelLow: 1, … }`，弹窗自己的 `_compsLevel` 只有 0 环一层。也就是**作者已经把「1 级魔契师可学 2 个 1 环」算好了，只是弹窗只建了戏法这一层**。
-- 原型（`docs/handoff/P6-R_已知法术原型.patch`，只改 `author-ask-forms.ts` 的 `cantripModal`，约 50 行，**没有提交、已还原**）：用弹窗自己的构造函数、它自带的 `cls / sc / actor / spellDatas / existingCasterMeta` 再建一个带 1～9 环的同类组件，问题里多一组「已知法术（N 环）」，写回时把已学法术并进弹窗交给作者的表单数据，由作者原来的导入加进人物。
-- 真机结果：魔契师 1 级问 2 戏法 + 2 个 1 环，人物里真有 `Armor of Agathys@1`、`Arms of Hadar@1`；法师 1 级 3 戏法 + 6 个 1 环（法术书）；术士 3 级 4 戏法 + 3 个 1 环 + 1 个 2 环；吟游诗人 2 级 2 戏法 + 5 个 1 环；牧师（准备法术职业）题目不变。
-- **做不到的部分**：作者只有在「有戏法可学」时才弹这个窗。所以①升级时没有新戏法（魔契师 1→2→3）不弹，已知法术就问不到；②没有戏法的施法职业（游侠 2 级起、圣武士）整条流程都没有弹窗，原型也问不到。要覆盖这两种，得在我们自己的升级流程里主动调用同一个组件（需要给作者模块加几个出口，如 `Charactermancer_Spell_Util`）。
+### 第 3 件 已知法术：已做（驾驶员 12-06 指示「只修职业 / 等级出题缺可选内容这个 bug」）
+- **接线没接错，是作者的职业导入器缺这一步**：问答桥（`author-ask.ts`）接的是作者的两个总提问入口，按组件类名登记转接件（`author-ask-kinds.ts` ASK_KINDS），作者问什么都能接住。作者的职业导入器（`ImporterClass`，我们照它的 `SheetLevelUpButtonManager._pHandleClick_levelUpLegacy` 整段搬进 `class-import.ts`）里只有三个法术步骤：`_pImportCasterCantrips`（选戏法）、`_pImportPreparedCasterSpells`（准备法术职业的「填充法术书」）、额外法术。「选戏法」那一步还只在这一次有戏法可学时才弹窗、弹窗只建 0 环一层（`maxLevel: 0`）。而作者的法术组件 `Charactermancer_Spell` 本来就支持已学法术（`getExistingCasterMeta` 的 `fixedLearnedProgression` 已经算好每环能学几个）。已学法术的步骤在作者的完整建卡器（Charactermancer）里，职业导入器没有。
+- **做法**：新增 `frame/known-spells.ts`，照作者自己的 `_pImportCasterCantrips` 的结构补一步（算元数据、开同一个法术组件带 1～9 环、问答桥交玩家选、交作者原来的 `pApplyFormDataToActor` 写入）；挂在导入器每次「选戏法」之后（`class-import.ts` 的 `hookKnownSpells`）；`plutonium-build.ts` 给作者模块加 3 个出口（`Charactermancer_Spell_Modal`、`Charactermancer_Spell_Util`、`Vetools`）；问答转接件 `cantripModal` 认组件上的标记，出「选择已学法术」一题，每环一组。数量、候选、写入全是作者组件的，不按职业写表。每环还差几个 = 作者的总数 − 人物身上作者已算「已学」的（`getExistingSpellMeta_(...).isLearned`）。
+- **复测**（`tests/e2e/library/p6-r-known-spells.mjs`，Chrome 与 WebKit 各 10 条通过）：魔契师 1 级问 2 个已学（人物 2 个 1 环）；升 2 级再问 1 个（共 3）；升 3 级再问 1 个（共 4，1 环 3 + 2 环 1）；术士 3 级 4 个；法师 1 级 6 个（法术书）；游侠 2 级（没有戏法这一步）2 个；牧师（准备法术职业）题目不变。回归：`p6-r-class-state`（9）、`p6-r-class-flow`（34）、`p6-r-class-fix`（23）、`p6-r-blank`（59）、`p6-r-tidy`（38）Chrome 通过；单元 856 条通过。
+- **没做 / 未验证**：已学法术在子职业施法（奥法骑士、奥法诡术师）上没单独试；多职业叠加施法没试；候选里 2014 版与 2024 版同名法术各一条（戏法那一题早就如此），没处理。
 
 ### 第 4 件 数据线：结论，待你定
 - **只有英文名的两件物品**：`Little Bag of Sand`、`Small Knife` 是作者按学者套组里的「special」文字现造的战利品（`hash: little%20bag%20of%20sand_phb`），库里没有这两个条目，所以显示出口按编号取不到中文。中文数据里学者套组同一位置写着 `小袋沙子`、`小刀`。这类「special」套组内容全库只有 **8 条**（学者套组 2、神职套组 4、盗贼套组 1、除魔人套组 1）。可选：①按套组里的位置把英中配对自动生成（一个小机制，覆盖这 8 条）；②交驾驶员批 8 条译文。我不手写。

@@ -46,6 +46,10 @@ const EXPORTS = [
   'ConfigConsts',
   // 作者给职业起标识的算法（frame/import-grants.ts 记「这次导入加了什么」按职业对上）
   'UtilDocumentItem',
+  // 作者职业导入缺的一步「已学法术」（frame/known-spells.ts）：照它自己的「选戏法」那一步，用它自己的法术组件和算数
+  'Charactermancer_Spell_Modal',
+  'Charactermancer_Spell_Util',
+  'Vetools',
 ]
 
 export let plutoniumBuild: Record<string, any> | null = null

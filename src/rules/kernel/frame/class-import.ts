@@ -8,6 +8,7 @@
 import { plutoniumBuild } from './plutonium-build'
 import { removeOfficially } from './commands-add'
 import { revokeGrants } from './import-grants'
+import { hookKnownSpells } from './known-spells'
 
 const g = globalThis as any
 const range = (from: number, to: number): number[] => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i)
@@ -65,6 +66,7 @@ export async function classPlan(a: any, row: { prop: string; entry: any }) {
 export async function classImportRun(a: any, row: { prop: string; entry: any }, how: ClassHow, importer: any, ImportOpts: any): Promise<(() => Promise<any>) | null> {
   if (!how.levels?.length && !how.subclass) return null
   const B = plutoniumBuild!
+  hookKnownSpells(importer) // 作者的职业导入没有「已学法术」这一步，接在它自己的「选戏法」之后（known-spells.ts）
   // 给已有职业补选子职业：作者的子职业导入（照作者 ImporterClass._pImportEntry：读原始子职业和职业、整理、交 _pImportEntrySubclass），
   // 等级 = 这个职业现在的各级。子职业不加生命（作者 _pImportEntry_pDoUpdateCharacterHp 对子职业直接返回），作者却仍会问加生命的方式：
   // 照它本来的结果定成「不增加」（作者自己的外部指定入口 _foundryHpIncreaseMode），不让玩家答一道不起作用的题
