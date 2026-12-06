@@ -93,7 +93,7 @@ export interface TraitChoices {
 /** 编辑窗口信息（小窗原样，FrameText 过出口后成字）。 */
 /** 改到某一块的效果（一条效果里的一项改动）：manual = 人物页“添加条目”加的手动效果。 */
 export interface FieldEffect { effect: string; itemId: string | null; name: FrameText | null; origin: FrameText | null; active: boolean; disabled: boolean; manual: boolean; key: string; keyLabel: FrameText | null; mode: FrameText | null; modeCode: string; value: string; changeIndex?: number }
-export interface FieldInfo { tree: FieldNode | null; effects: FieldEffect[]; attribution: string | null; derived: unknown; modes: Array<{ value: string; label: FrameText }>; durationUnits?: Array<{ value: string; label: FrameText }> }
+export interface FieldInfo { tree: FieldNode | null; effects: FieldEffect[]; attribution: string | null; derived: unknown; modes: Array<{ value: string; label: FrameText }>; durationUnits?: Array<{ value: string; label: FrameText }>; /** 这件物品能新建的动作类型（官方「新建动作」小窗的清单） */ activityTypes?: Array<{ value: string; label: FrameText | null; img: string | null }> }
 export type ShownField = Displayed<FieldNode>
 export type ShownFieldInfo = Displayed<FieldInfo>
 

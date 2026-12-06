@@ -159,6 +159,18 @@
 .ic-act-name { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
 .ic-act-title { margin: 0 0 var(--sp-2); font-size: var(--fs-md); }
 .ic-place label span { white-space: nowrap; }
+/* 物品卡「活动」页签（ItemActivities.vue）：列表 · 选类型 · 编辑一条 */
+.ia-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.ia-count { color: var(--text2); font-size: var(--fs-sm); }
+.ia-open { align-content: center; min-height: 44px; padding: 0; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; }
+.ia-open:disabled { cursor: default; }
+.ia-empty { display: grid; justify-items: start; gap: var(--sp-2); padding: var(--sp-3) 0; }
+.ia-types { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--sp-2); }
+.ia-type { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; padding: 0 var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: inherit; cursor: pointer; }
+.ia-type:hover:not(:disabled) { border-color: var(--primary); }
+.ia-pages { margin-top: 0; }
+.ia-foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
+.pf-sec-fold > summary { cursor: pointer; }
 /* 背包选择模式（SelectBar / 行前勾选框）与空分组 */
 .sel-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--bg-sunk); box-shadow: 0 -2px 8px rgb(0 0 0 / 12%); }
 .sel-count { margin-right: var(--sp-2); }

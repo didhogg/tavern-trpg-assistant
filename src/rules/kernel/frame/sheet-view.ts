@@ -126,7 +126,7 @@ function mark(v: any, texts: Set<string>, codes: Set<string>, names: Names): any
   if (!v || typeof v !== 'object') return v
   if (typeof v.$t === 'string') return v
   if (Array.isArray(v)) return v.map((x) => mark(x, texts, codes, names))
-  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'author' ? x : k === 'activities' && Array.isArray(x) ? x.map((act) => markActivity(act, texts, codes, names)) : mark(x, texts, codes, names)]))
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'author' ? x : (k === 'activities' || k === 'allActivities') && Array.isArray(x) ? x.map((act) => markActivity(act, texts, codes, names)) : mark(x, texts, codes, names)]))
 }
 
 /**
@@ -135,7 +135,8 @@ function mark(v: any, texts: Set<string>, codes: Set<string>, names: Names): any
  * 不手写译名，译文只来自中文包生成器的三路来源（驾驶员批复 → 社区 5e_chn → 大译名表）。
  */
 function markActivity(act: any, texts: Set<string>, codes: Set<string>, names: Names): any {
-  const rest = mark({ ...act, name: undefined }, texts, codes, names)
+  // 动作编号是引用用的，不是给人读的文字，原样留着（不进下面的出口）
+  const rest = { ...mark({ ...act, name: undefined, id: undefined }, texts, codes, names), ...(act?.id === undefined ? {} : { id: act.id }) }
   if (typeof act?.name !== 'string' || !act.name.trim()) return { ...rest, name: act?.name }
   const exit = uiText(act.name)
   // 出口取到（作者程序字串编号 / 作者模板句 / 语言字典原文）才用；取不到沿用原来的规则（句子里嵌着本人物物品原名的换成本战役语言，如魔杖里的 Magic Missile），再不行显示原文
@@ -194,6 +195,12 @@ export async function sheetView(a: any, entries: unknown[], requested?: string[]
   // 行动页：照搬 Tidy5e 行动列表（frame/action-list.ts）
   if (actions) out.actions = await actionsOf(a, app, out)
   if (includeBase) await markNeedsSubclass(a, base.itemContext)
+  // 官方只给「现在看得见」的动作准备显示数据（itemContext.activities 滤掉了因可见性条件隐藏的，也不带编号）；物品卡的活动页签要列全部、按编号对上，
+  // 所以每条动作的显示名和标签（官方 prepareSheetContext，和上面同一个准备函数）另按编号给一份，名字同样走出口（markActivity）
+  for (const item of a.items) {
+    if (!item.system?.activities?.size) continue
+    ;((base.itemContext ??= {})[item.id] ??= {}).allActivities = [...item.system.activities].map((x: any) => ({ id: x.id, name: x.name, labels: x.prepareSheetContext().labels, hidden: !!x.isHidden }))
+  }
   const names = [...itemNames(a, entries), ...await baseItemNames(a)]
   // 只补读几个分部时不再交共用部分，但官方分部准备函数会往共用的 itemContext 里写东西（背包的容器容量、行的列……）：
   // 这一份也交回，主线按物品编号并进已有的显示数据，不然切到背包页的第一次读不到容器容量。

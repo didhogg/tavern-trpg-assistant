@@ -34,7 +34,11 @@ const props = defineProps<{
   /** 「底值」折进一个叫这个名字的折叠区（默认收起）。 */
   foldBase?: string
   /** 按这个分栏摆（技能窗口）：每栏 = 标题 + 要摆的字段（路径结尾，按这个顺序）；slot = 这一栏由外面插槽放；栏与栏之间一条淡色细线。不给就是原来的一整块「底值」。 */
-  sections?: Array<{ title?: string; paths?: string[]; slot?: string }>
+  sections?: Array<{ title?: string; paths?: string[]; slot?: string; /** 属于哪一页（配合 page：只摆这一页的栏） */ page?: string; /** 没被别的栏认领的字段都放这一栏（动作的「效果」页：各类型的字段不同，官方模型给什么就摆什么） */ rest?: boolean; /** rest 栏里不摆的字段（路径结尾） */ skip?: string[]; /** 这一栏默认折起来 */ fold?: boolean }>
+  /** 配合 sections 里的 page：只显示这一页的栏（其余仍在、暂存的改动不丢）。 */
+  page?: string
+  /** 不画「组成」（官方算出来、不存的数）：动作编辑页里那些算出来的数没有可看的意义。 */
+  hideParts?: boolean
   /** 一览表（技能一览）：根下每个分组一行，列 = 这些字段（路径结尾）；行名取 names，按 names 的顺序。 */
   table?: string[]
   /** 这一块读不出来时什么也不画（嵌在别的窗口里的可有可无的一块）。 */
@@ -115,7 +119,9 @@ const matches = (n: ShownField, suffix: string, base: string = props.target.path
 const sectionNodes = computed<Array<ShownField | null>>(() => {
   void loading.value
   const all = [...kinds.values()]
-  return (props.sections ?? []).map((sec, i) => sec.paths ? { path: `section-${i}`, label: null, hint: null, children: sec.paths.flatMap((sx) => all.filter((n) => matches(n, sx))) } as ShownField : null)
+  const claimed = (n: ShownField): boolean => (props.sections ?? []).some((sec) => sec.paths?.some((sx) => matches(n, sx)))
+  return (props.sections ?? []).map((sec, i) => sec.paths ? { path: `section-${i}`, label: null, hint: null, children: sec.paths.flatMap((sx) => all.filter((n) => matches(n, sx))) } as ShownField
+    : sec.rest ? { path: `section-${i}`, label: null, hint: null, children: all.filter((n) => !claimed(n) && !(sec.skip ?? []).some((sx) => matches(n, sx))) } as ShownField : null)
 })
 /** 一览表：每个技能一行，每列一个字段节点；按调用方给的名字表排顺序。 */
 const tableRows = computed(() => {
@@ -180,7 +186,7 @@ function buildEdits(): SheetEdit[] {
   return edits
 }
 async function save(): Promise<void> {
-  if (busy.value) return
+  if (props.embedded || busy.value) return
   if (!pending.value) { modal.done(); return }
   busy.value = true
   try {
@@ -207,7 +213,7 @@ defineExpose({ buildEdits, pending })
         </div>
         <HpComposition v-if="composition === 'hp'" />
         <StatComposition v-else-if="composition" :kind="composition" />
-        <section v-else-if="parts.length" class="pf-card" data-testid="pf-parts">
+        <section v-else-if="parts.length && !hideParts" class="pf-card" data-testid="pf-parts">
           <h4>组成<small>官方算出来的，改下面的调整值和底值就会变</small></h4>
           <div v-for="p in parts" :key="p.label" class="pf-entry"><span>{{ p.label }}</span><b>{{ p.value }}</b><em class="pf-src">算出</em></div>
         </section>
@@ -249,8 +255,12 @@ defineExpose({ buildEdits, pending })
         </div>
         <div v-else-if="sections" class="pf-sections" data-testid="pf-sections">
           <template v-for="(sec, i) in sections" :key="i">
-            <section v-if="sec.slot" class="pf-sec" :data-slot="sec.slot"><h4 v-if="sec.title" class="pf-sec-title">{{ sec.title }}</h4><slot :name="sec.slot" /></section>
-            <section v-else-if="sectionNodes[i]?.children?.length" class="pf-sec" :data-sec="i">
+            <section v-if="sec.slot" v-show="!page || sec.page === page" class="pf-sec" :data-slot="sec.slot"><h4 v-if="sec.title" class="pf-sec-title">{{ sec.title }}</h4><slot :name="sec.slot" /></section>
+            <details v-else-if="sec.fold && sectionNodes[i]?.children?.length" v-show="!page || sec.page === page" class="pf-sec pf-sec-fold" :data-sec="i">
+              <summary class="pf-sec-title"><Icon name="caret-right" :size="12" /><span>{{ sec.title }}</span></summary>
+              <FieldTree :node="sectionNodes[i]!" :read-only="person.readOnly" />
+            </details>
+            <section v-else-if="sectionNodes[i]?.children?.length" v-show="!page || sec.page === page" class="pf-sec" :data-sec="i">
               <h4 v-if="sec.title || sectionAuto(i).length" class="pf-sec-title"><span>{{ sec.title }}</span><button v-if="sectionAuto(i).length" class="trpg-icon-btn pf-sec-revert" type="button" :disabled="person.readOnly" :aria-label="`${sec.title ?? '这一项'}用回自动`" title="这一栏用回自动" :data-testid="`pf-sec-revert-${i}`" @click="revertSection(i, sec.title)"><Icon name="arrow-counter-clockwise" :size="14" /></button></h4>
               <FieldTree :node="sectionNodes[i]!" :read-only="person.readOnly" />
             </section>

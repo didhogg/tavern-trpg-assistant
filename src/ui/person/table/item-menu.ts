@@ -34,6 +34,7 @@ export function useItemMenu() {
     const out: MenuEntry[] = []
     if (r.ref) out.push({ key: 'lib', label: '查看资料' })
     out.push({ key: 'edit', label: 'quantity' in s ? '编辑这件物品' : '编辑', disabled: ro })
+    if ('quantity' in s) out.push({ key: 'acts', label: '调整动作', disabled: ro })
     if (r.ctx?.uses?.hasRecharge) out.push({ key: 'charge', label: r.ctx.uses.isOnCooldown ? '充能（恢复）' : '消耗充能', disabled: ro })
     if (npc && 'quantity' in s) out.push({ key: 'gear', label: (s.properties ?? []).includes('gear') ? '取消随身装备' : '标为随身装备', disabled: ro })
     if ('container' in s) out.push({ key: 'place', label: '放到哪个容器…', disabled: ro })
@@ -57,6 +58,7 @@ export function useItemMenu() {
         if ('quantity' in s) openItemCard(r.id)
         else openFields(r.name, { itemId: r.id, path: 'system' }, { width: 680, itemName: r.name })
         return true
+      case 'acts': openItemCard(r.id, 'acts'); return true
       case 'attune': void set(`${s.attuned ? '取消同调' : '同调'}${r.name}`, r, 'system.attuned', !s.attuned); return true
       case 'equip': void set(`${s.equipped ? '卸下' : '装备'}${r.name}`, r, 'system.equipped', !s.equipped); return true
       case 'prepare': void set(`${Number(s.prepared) === 1 ? '不再准备' : '准备'}${r.name}`, r, 'system.prepared', (Number(s.prepared ?? 0) + 1) % 2); return true

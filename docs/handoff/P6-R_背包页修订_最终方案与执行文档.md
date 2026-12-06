@@ -53,8 +53,8 @@
 - [x] C2 ② 快捷新建小窗（`table/NewItemPage.vue`）
 - [x] C3 ③ 物品卡：头部条、开关、放在、详情、说明（`ItemCard.vue`）
 - [x] C4 字段标签/选项名登记（§15 B3：`commands-fields.ts` 的 `PARTIAL_LABELS` 与 `FIELD_OPTIONS`，取官方配置表与语言键）
-- [~] C5 「活动」页签：**只做了列表**；编辑、删除读不出字段树、写不进（见 §22 12-06 C 单元记录），留到动作单元
-- [ ] C6 「添加动作」（需 §15 B7 批准后；并入动作单元）
+- [x] C5 「活动」页签：列表 · 编辑（标识 / 激活 / 效果三页）· 复制 · 收藏 · 删除（12-06 物品动作单元做完，见 §22 与 `P6-R_物品动作_原理与方案.md` §10）
+- [x] C6 「添加动作」（驾驶员 12-06 批准方案 A，物品动作单元做完：先选类型再进编辑页）
 - [x] C7 测试、提交、推送
 
 **D 多选、自定义分组、收藏**（先问：D3）
@@ -362,6 +362,15 @@
 - 未验证：选择模式的批量条在窄窗里会占两行、盖住下面的行（滚动能看到，没做自动让位）；批量操作对「放到容器」选了容器自己的情况没单测；收藏里「活动」类（某个动作）点名字只是打开该物品的物品卡活动页签。
 - 测试：新增 `tests/e2e/library/p6-r-select.mjs`（Chrome、WebKit 均 PASS）；`p6-r-bag`、`p6-r-card`、`p6-r-tidy`、`p6-ui-2`、`p6-ui-3` 回归 PASS；`upstream-activities` 两条读整包的慢测试放宽到 60 秒（整批并发时机器忙会超 5 秒）。
 - 截图（自查）：`work/p6-ui/shots-sel-chrome/` 01 到 04。
+
+**2026-12-06 · 物品动作单元（方案 A：物品卡「活动」页签）** · 提交见 `git log`（标题「物品动作单元」）
+- 驾驶员批准：动作的查看 / 调整 / 添加都在每件物品自己的物品卡「活动」页签（A），一件物品一份，不是全局页；行动页、法术页、特性页统一接入「等法术、特性两个页签修好以后再接」，本单元不碰；动作名译文（D12、563 个）没批，不碰。
+- 后端（都走官方方法，没新增存档字段）：`frame/activities.ts`（新）：动作路径认编号、按这条动作自己的官方模型查字段（`TypeDataField` 的 `getModelForType`，即 `activity.constructor.schema`）、可写检查、新建 / 删除 / 复制（官方 `createActivity` / `deleteActivity`；复制 = 取数据去掉编号再新建）、类型清单（官方「新建动作」小窗用的 `_createDialogTypes`）；`frame/activity-options.ts`（新）：动作字段的选项表（照官方 `activity-sheet.mjs` 与各 `*-sheet.mjs` 的 `_prepare*Context`，取官方配置表）并进 `FIELD_OPTIONS`；`commands-fields.ts`：`fieldInfo` 认动作路径、动作里「一行一条」的数组（伤害、消耗、使用次数恢复）给成 `records`、伤害栏缺的名字并进 `PARTIAL_LABELS`、`getProp` 认 Map、带回类型清单；`commands-sheet.ts`：`SheetEdit` 增 `activity` 一类（create / delete / duplicate）、`writable()` 认动作路径；`sheet-view.ts`：每件物品另给 `allActivities`（按编号的显示名与标签，含官方因可见性条件没给显示数据的动作，名字同样走中文出口）。
+- 界面：`ItemActivities.vue`（新）列表 · 添加动作（先选类型）· 编辑页三页 · ★ · ⋯（编辑 / 复制 / 删除带确认）；`activity-spec.ts`（新）三页分栏登记；`ItemCard.vue` 的保存改成 `commit`（卡里暂存的改动与动作的改动一起写一次、一条撤销）；`FieldEditor.vue` 加 `page` / `rest` / `fold` / `hideParts`、内嵌时回车不再偷偷保存；`RecordsField.vue` 按字段种类摆控件（下拉、多选、开关、数、文字，嵌套键「a.b」）；入口：行 ⋯ 菜单「调整动作」（背包与行动页共用）、背包展开里的「调整动作」。
+- 真机读到的两处事实（改了我之前方案里的说法）：①官方给显示用的动作列表（`itemContext.activities`）滤掉了因可见性条件隐藏的动作，且不带编号（`_id` 被读数管线去掉），所以活动页签不用它，另给 `allActivities`；②读数里的伤害栏还带一条官方算出来的「基础伤害」（`base: true`），存的只有新建的那几条，编辑页的伤害栏读的是存的。
+- 没做 / 未验证：①带 `_id` 的数组（应用效应、召唤 / 变形的档案、附魔限制）这一版不在编辑页里改（新建一行没有可指的东西），在官方窗口里才有；②消耗那一栏的「目标」是文本框（官方按类型给可选目标列表，没接）；③类型小窗只有名字，没有一句话说明（官方没有现成语言键，没手写）；④只在真机上走过 攻击（改 · 加伤害）、实用（添加 · 改名 · 复制 · 收藏 · 删除 · 撤销）、施法与治疗（只看字段），豁免 / 检定 / 伤害 / 附魔 / 转发 / 召唤 / 传送 / 变形的编辑没逐个点；⑤隐藏的动作在列表里标「（现在不可用）」，其名字走出口、没翻译的仍是英文（例：镣铐）；⑥WebKit 只跑了自动测试，截图没看；⑦法术行菜单里原有的「活动设置」仍走旧路（法术页留给之后统一接入）；⑧物品卡「效果」页签仍只有一句指路。
+- 测试：新增 `tests/e2e/library/p6-r-activity.mjs`（Chrome、WebKit 均 27 条 PASS）、`tests/unit/activity-fields.test.ts`；`p6-r-card`（Chrome、WebKit）、`p6-r-bag`、`p6-r-select`、`p6-r-shell`（自定义 AC 公式用同一个 `RecordsField`）Chrome PASS；`tests/unit` 全部 856 条通过；类型检查与 lint 0 错。
+- 截图（自查）：`work/p6-ui/shots-activity-chrome/` 01 到 08。
 
 ## 23. 发现的别的问题（只记一行，不在本方案处理）
 - 行动页、法术页的物品行大概率有同样的英文活动名问题（A4/A5 接线后应一并受益，待验证）。

@@ -9,6 +9,8 @@ import { nameText } from './registry-keys'
 import { itemText } from './sheet-texts'
 import { isFrameText, type FrameText } from '../shown'
 import type { FieldEffect } from '../person-views'
+import { activityField, activityRef, activityTypes } from './activities'
+import { ACTIVITY_OPTIONS } from './activity-options'
 
 const g = globalThis as any
 
@@ -38,6 +40,8 @@ export interface FieldNode {
   /** records（一行一条的结构数组，例：自定义 AC 公式）：每条里的字段（path 只是条内的键）和新建一条的初始值。 */
   fields?: FieldNode[]
   blank?: unknown
+  /** records：每条的字段按官方顺序摆（不按「文字、公式在前」重排）。 */
+  keepOrder?: boolean
   children?: FieldNode[]
 }
 
@@ -81,6 +85,8 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string, doc?: any) =>
   { path: /^system\.(weight\.units|capacity\.weight\.units)$/, options: () => labelled(g.CONFIG.DND5E.weightUnits) },
   { path: /^system\.capacity\.volume\.units$/, options: () => labelled(g.CONFIG.DND5E.volumeUnits) },
   { path: /^system\.range\.units$/, options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.movementUnits)] },
+  // 物品动作里的字段（system.activities.<编号>.…）：官方动作设置窗口另给的选项，见 activity-options.ts
+  ...ACTIVITY_OPTIONS,
 ]
 /**
  * 多选里每个已选项现在算不算数（官方 prepareArmorClass：公式要求 armored / shielded 的与现在装备对不上就不参与，参与的取算得最高的那条并把编号写进 ac.calc）。
@@ -123,17 +129,19 @@ const ADJUST_FIELDS: Array<{ path: RegExp; label?: string | ((m: RegExpMatchArra
  * 官方没在字段定义里写名字、只在页面模板里写的名字（dnd5e `templates/shared/fields/field-damage.hbs` 伤害栏）：字段没有名字时，按路径补上模板用的官方语言键。
  * 只补缺名字的，已有名字的不动。
  */
+/** 伤害栏所在：物品自己的基础 / 两用伤害，和动作里「一行一条」的伤害（damage.parts）——同一份官方 DamageData，缺名字的地方也一样。 */
+const DMG = String.raw`^system\.(?:damage\.(?:base|versatile)|activities\.[^.]+\.damage\.parts)`
 const PARTIAL_LABELS: Array<{ path: RegExp; key: string }> = [
-  { path: /^system\.damage\.(base|versatile)\.number$/, key: 'DND5E.Number' },
-  { path: /^system\.damage\.(base|versatile)\.denomination$/, key: 'DND5E.Die' },
-  { path: /^system\.damage\.(base|versatile)\.bonus$/, key: 'DND5E.Bonus' },
-  { path: /^system\.damage\.(base|versatile)\.modifiers$/, key: 'DND5E.RollModifiers' },
-  { path: /^system\.damage\.(base|versatile)\.types$/, key: 'DND5E.Type' },
-  { path: /^system\.damage\.(base|versatile)\.custom\.enabled$/, key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.custom.enabled.label' },
-  { path: /^system\.damage\.(base|versatile)\.custom\.formula$/, key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.custom.formula.label' },
-  { path: /^system\.damage\.(base|versatile)\.scaling\.mode$/, key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.scaling.mode.label' },
-  { path: /^system\.damage\.(base|versatile)\.scaling\.number$/, key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.scaling.number.label' },
-  { path: /^system\.damage\.(base|versatile)\.scaling\.formula$/, key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.scaling.formula.label' },
+  { path: new RegExp(`${DMG}\\.number$`), key: 'DND5E.Number' },
+  { path: new RegExp(`${DMG}\\.denomination$`), key: 'DND5E.Die' },
+  { path: new RegExp(`${DMG}\\.bonus$`), key: 'DND5E.Bonus' },
+  { path: new RegExp(`${DMG}\\.modifiers$`), key: 'DND5E.RollModifiers' },
+  { path: new RegExp(`${DMG}\\.types$`), key: 'DND5E.Type' },
+  { path: new RegExp(`${DMG}\\.custom\\.enabled$`), key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.custom.enabled.label' },
+  { path: new RegExp(`${DMG}\\.custom\\.formula$`), key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.custom.formula.label' },
+  { path: new RegExp(`${DMG}\\.scaling\\.mode$`), key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.scaling.mode.label' },
+  { path: new RegExp(`${DMG}\\.scaling\\.number$`), key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.scaling.number.label' },
+  { path: new RegExp(`${DMG}\\.scaling\\.formula$`), key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.scaling.formula.label' },
 ]
 const partialLabel = (path: string): FrameText | null => { const hit = PARTIAL_LABELS.find((x) => x.path.test(path)); return hit ? keyText(hit.key) : null }
 /** 结构数组字段（官方 ArrayField 里套 SchemaField）：只登记过的路径才摆成「一行一条」，别处原样不动。 */
@@ -185,6 +193,24 @@ function kindOf(field: any): FieldKind | null {
   return null
 }
 
+/**
+ * 一行一条的数组里每条的字段：嵌套的分组展平成「a.b」这样的键（界面按键取值 / 写值），内部编号（_ 开头）不列；
+ * 选项照登记表（路径 = 数组路径 + 键），三态布尔照 AC 公式那套。
+ */
+function recordFields(fields: Record<string, any>, prefix: string, path: string, doc: any): FieldNode[] {
+  const F = g.foundry.data.fields
+  return Object.entries(fields).flatMap(([k, f]): FieldNode[] => {
+    if (k.startsWith('_')) return []
+    const key = prefix ? `${prefix}.${k}` : k
+    if (f instanceof F.SchemaField) return recordFields(f.fields, key, path, doc)
+    const tri = f instanceof F.BooleanField && !!f.nullable
+    const extra = registered(`${path}.${key}`, doc)
+    const kind = tri ? 'select' : extra && f instanceof F.SetField ? 'multi' : extra && (f instanceof F.StringField || f instanceof F.NumberField) ? 'select' : kindOf(f)
+    if (!kind) return []
+    return [{ path: key, label: fieldText(f.label) ?? partialLabel(`${path}.${key}`), hint: fieldText(f.hint), kind, ...(tri ? { tri: true, choices: triChoices(path, k) } : extra ? { choices: extra, ...(f instanceof F.NumberField ? { numeric: true } : {}) } : {}) }]
+  })
+}
+
 /** 一个字段（含子字段）摆成节点；值取存的底值。depth 防无穷。 */
 function node(field: any, path: string, source: any, depth: number, doc: any): FieldNode | null {
   const F = g.foundry.data.fields
@@ -200,14 +226,13 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
     const children = Object.keys(source).map((k) => node(field.model, `${path}.${k}`, source[k], depth + 1, doc)).filter((x): x is FieldNode => !!x)
     return children.length ? { ...base, children } : null
   }
-  if (RECORD_PATHS.some((r) => r.test(path)) && field instanceof F.ArrayField && field.element instanceof F.SchemaField) {
-    const fields = Object.entries<any>(field.element.fields).map(([k, f]): FieldNode | null => {
-      const tri = f instanceof F.BooleanField && !!f.nullable
-      const kind = tri ? 'select' : kindOf(f)
-      if (!kind) return null
-      return { path: k, label: fieldText(f.label), hint: fieldText(f.hint), kind, ...(tri ? { tri: true, choices: triChoices(path, k) } : {}) }
-    }).filter((x): x is FieldNode => !!x)
-    return { ...base, kind: 'records', fields, blank: field.element.getInitialValue?.() ?? {}, value: (Array.isArray(source) ? source : []).map((r: any) => ({ ...r })) }
+  // 一行一条的结构数组：登记过的路径（自定义 AC 公式）+ 动作里的所有这类数组（伤害、消耗、恢复……，官方动作窗口都是一行一条）
+  if ((RECORD_PATHS.some((r) => r.test(path)) || activityRef(path)) && field instanceof F.ArrayField && field.element instanceof F.SchemaField) {
+    // 动作里「一行指向一份别的文档」的数组（应用效应、召唤 / 变形的档案……每行带官方编号 _id）：新建一行没有可指的东西，这一版不在这里改
+    if (activityRef(path) && '_id' in field.element.fields) return null
+    const fields = recordFields(field.element.fields, '', path, doc)
+    if (!fields.length) return null
+    return { ...base, kind: 'records', fields, ...(activityRef(path) ? { keepOrder: true } : {}), blank: field.element.getInitialValue?.() ?? {}, value: (Array.isArray(source) ? source : []).map((r: any) => JSON.parse(JSON.stringify(r))) }
   }
   const extra = registered(path, doc)
   const kind = extra && field instanceof F.SetField ? 'multi' : extra && (field instanceof F.StringField || field instanceof F.NumberField) ? 'select' : kindOf(field)
@@ -226,7 +251,8 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
   return out
 }
 
-const getProp = (o: any, path: string): any => path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), o)
+/** 沿路径取值；Foundry 的集合（动作表 system.activities 等，Map）按键取。 */
+const getProp = (o: any, path: string): any => path.split('.').reduce((v, k) => (v == null ? undefined : v instanceof Map ? v.get(k) : v[k]), o)
 /** 一个路径往上找到第一个有官方名字的字段（效果改的是哪一项）。 */
 function fieldLabel(doc: any, path: string): string | null {
   const parts = path.split('.')
@@ -265,7 +291,8 @@ export function createFieldCommands(operate: Operate, actor: ActorGetter) {
       const doc = target.itemId ? a.items.get(target.itemId) : a
       if (!doc) throw Error(`没有这件物品：${target.itemId}`)
       const { path } = target
-      const field = path === 'system' ? doc.system?.schema : path.startsWith('system.') ? doc.system?.schema?.getField(path.slice(7)) : doc.schema?.getField(path)
+      // 落在某条动作里的路径，字段定义取这条动作自己的官方模型（activities.ts）；其余照旧
+      const field = activityField(doc, path) ?? (path === 'system' ? doc.system?.schema : path.startsWith('system.') ? doc.system?.schema?.getField(path.slice(7)) : doc.schema?.getField(path))
       if (!field) throw Error(`官方没有这个字段：${path}`)
       const source = getProp(doc._source, path)
       const tree = node(field, path, source, 0, doc)
@@ -280,7 +307,8 @@ export function createFieldCommands(operate: Operate, actor: ActorGetter) {
       const modes = Object.entries(TYPES).map(([value, t]) => ({ value, label: fieldText(String(t.label ?? value)) ?? asData(value) }))
       // 效果持续的单位（照 Foundry 14 自己的效果表 ActiveEffectConfig：CONST.ACTIVE_EFFECT_DURATION_UNITS，名字 = EFFECT.DURATION.UNITS.<单位>）
       const durationUnits = [...(g.CONST.ACTIVE_EFFECT_DURATION_UNITS ?? [])].map((value: string) => ({ value, label: fieldText(`EFFECT.DURATION.UNITS.${value}`) ?? asData(value) }))
-      return { tree, effects, attribution: null, derived: null, modes, durationUnits }
+      // 这件物品能新建的动作类型（官方「新建动作」小窗的清单）：物品的动作页签「添加动作」选类型用
+      return { tree, effects, attribution: null, derived: null, modes, durationUnits, ...(target.itemId && doc.system?.activities ? { activityTypes: activityTypes(doc, fieldText) } : {}) }
     }),
 
     /**

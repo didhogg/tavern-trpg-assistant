@@ -142,7 +142,7 @@ try {
   await shot('05-活动页签')
   const cardActNames = await page.getByTestId('ic-acts').locator('li b').allInnerTexts()
   check('活动页签：动作名是中文（走和物品名同一条出口）', cardActNames.length === nAct && cardActNames.every((n) => /[一-鿿]/.test(n)), JSON.stringify(cardActNames))
-  check('活动页签：现在只列出动作，没有会失灵的「编辑 / 删除」按钮（等动作单元）', (await page.getByTestId('ic-act-edit').count()) === 0 && (await page.getByTestId('ic-act-del').count()) === 0)
+  check('活动页签：每个动作一行，有编辑入口、收藏、⋯ 菜单，还有「添加动作」（编辑与增删复制在 p6-r-activity 测）', (await page.getByTestId('ia-open').count()) === nAct && (await page.getByTestId('ia-fav').count()) === nAct && (await page.getByTestId('ia-menu').count()) === nAct && (await page.getByTestId('ia-add').count()) === 1)
   check('没有页面报错', errors.filter((e) => !/gendata-nav-adventure-book-index/.test(e)).length === 0, JSON.stringify(errors))
 } finally {
   clearTimeout(killer)

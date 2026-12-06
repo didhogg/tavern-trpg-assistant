@@ -164,6 +164,7 @@ function facts(r: DocRow): string[] {
             <div class="dt-detail-foot">
               <button v-if="r.ref" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-open-lib" @click="onMenu(r, 'lib')">在库里打开「{{ r.name }}」</button>
               <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust" @click="onMenu(r, 'edit')">{{ 'quantity' in (r.item?.system ?? {}) ? '调整这件物品' : '编辑' }}</button>
+              <button v-if="'quantity' in (r.item?.system ?? {})" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(r, 'acts')">调整动作</button>
             </div>
           </div>
         </li>

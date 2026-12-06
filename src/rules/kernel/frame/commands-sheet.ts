@@ -20,6 +20,7 @@ import { baseItemIds } from './author-classes'
 import type { OffRow } from './off'
 import { nameText, registryCaptured, statusKey, tableNames } from './registry-keys'
 import { keyText } from './system-text'
+import { activityWritable, applyActivityEdit, type ActivityEdit } from './activities'
 
 import { stopwatch } from '../../../core/stopwatch'
 
@@ -58,6 +59,7 @@ export type SheetEdit =
   | { kind: 'effectCreate'; itemId?: string; data: Record<string, unknown> }
   | { kind: 'effectDelete'; effectId: string; itemId?: string }
   | { kind: 'status'; statusId: string; active?: boolean; levels?: number }
+  | ActivityEdit
 
 const LOCKED = [/^_id$/, /^_stats(\.|$)/, /^type$/, /^items(\.|$)/, /^effects(\.|$)/, /^flags\.plutonium(\.|$)/, /^system\.advancement(\.|$)/]
 
@@ -65,6 +67,9 @@ const LOCKED = [/^_id$/, /^_stats(\.|$)/, /^type$/, /^items(\.|$)/, /^effects(\.
 function writable(doc: any, path: string): boolean {
   if (!path || LOCKED.some((re) => re.test(path))) return false
   if (path.startsWith('flags.')) return path.split('.').length >= 3
+  // 动作里的路径：按这条动作自己的官方模型查（system.activities 是编号表，按编号 + 类型换模型，字段表查不到）
+  const inActivity = activityWritable(doc, path)
+  if (inActivity !== null) return inActivity
   if (path.startsWith('system.')) return !!doc.system?.schema?.getField?.(path.slice(7))
   return !!doc.schema?.getField?.(path)
 }
@@ -271,6 +276,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
         else if (e.kind === 'effectCreate') await effectHost(a, e.itemId).createEmbeddedDocuments('ActiveEffect', [e.data])
         else if (e.kind === 'effectDelete') await effectHost(a, e.itemId).deleteEmbeddedDocuments('ActiveEffect', [e.effectId])
         else if (e.kind === 'status') await a.toggleStatusEffect(e.statusId, e.levels !== undefined ? { levels: e.levels } : { active: e.active ?? true })
+        else if (e.kind === 'activity') await applyActivityEdit(a, e)
         else throw Error(`不认识的改动：${(e as any).kind}`)
       }
       return { edits: edits.length }

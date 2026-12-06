@@ -2,7 +2,7 @@
 // 物品卡（背包里点「调整这件物品」/ 新建后自动打开）：战役里调整人物手里这一件，不是改库里的条目。
 // 头部条（数量 · 重量 · 价格 · 已用次数）· 开关（已装备 · 已同调 · 已鉴定）· 放在（容器 · 出现在行动页）· 页签 说明 / 详情 / 活动 / 效果。
 // 头部条、开关、放在先暂存，和「说明」「详情」里改的字段一起，点「保存」一次写进人物（一条撤销）。
-// 「活动」页签现在只列出这件物品的动作；动作的编辑、删除、添加要等动作单元（后端现在读不出动作的字段树，见执行文档 §22）。
+// 「活动」页签（ItemActivities.vue）：这件物品自己的动作 —— 列表 · 添加 · 编辑 · 复制 · 收藏 · 删除；动作的改动经下面的 commit 和卡里暂存的改动一起写一次。
 // 详情里的字段清单见 item-card-spec.ts（照官方各类物品的详情模板）；字段名字与选项名由官方字段定义给。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方物品数据没有类型声明 */
 import { computed, reactive, ref } from 'vue'
@@ -12,6 +12,7 @@ import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
 import { named } from './view'
 import { shownName } from './table/rows'
 import FieldEditor from './FieldEditor.vue'
+import ItemActivities from './ItemActivities.vue'
 import { DESCRIPTION_SECTIONS, DETAIL_SECTIONS, HEAD_PATHS, type HeadKey } from './item-card-spec'
 
 const props = defineProps<{ itemId: string; startTab?: 'desc' | 'detail' | 'acts' | 'effects' }>()
@@ -44,17 +45,35 @@ const needsAttune = computed(() => !!s.value.attunement)
 const boxes = computed(() => ((person.sheet?.items ?? []) as any[]).filter((c) => c.type === 'container' && c.id !== props.itemId).map((c) => ({ id: String(c.id), name: shownName(person.sheet!, String(c.id)) || String(c.name ?? '') })))
 const weightUnit = computed(() => named(person.glossary, 'weightUnits', s.value.weight?.units))
 const coin = computed(() => named(person.glossary, 'currencies', s.value.price?.denomination))
-const acts = computed<any[]>(() => ((person.sheet?.view?.base?.itemContext?.[props.itemId]?.activities ?? []) as any[]))
+const acts = computed<string[]>(() => Object.keys(s.value.activities ?? {}))
 const busy = ref(false)
+/** 正在编辑某条动作：卡自己的底栏先收起，免得有两个「保存」。 */
+const actEditing = ref(false)
 
-async function save(): Promise<void> {
-  if (busy.value) return
+/** 卡里暂存的全部改动（头部条、名字、说明、详情）。 */
+function stagedEdits(): SheetEdit[] {
   const edits: SheetEdit[] = [...headEdits.value]
   if (nameChanged.value) edits.push({ kind: 'item', itemId: props.itemId, path: 'name', value: nameDraft.value.trim() }, { kind: 'item', itemId: props.itemId, path: 'flags.tavern-trpg.named', value: true })
   edits.push(...(descEd.value?.buildEdits() ?? []), ...(detailEd.value?.buildEdits() ?? []))
-  if (!edits.length) { modal.done(); return }
+  return edits
+}
+/** 写进人物（一条撤销）：卡里暂存的改动 + 这次额外的（动作的添加 / 编辑 / 复制 / 删除）。写完卡里的起点换成新值，卡留着不关。 */
+async function commit(extra: SheetEdit[], label: string): Promise<boolean> {
+  const edits = [...stagedEdits(), ...extra]
+  if (!edits.length) return true
+  if (!(await person.edit(label, edits))) return false
+  // 「出现在行动页」读的是行动页那一分部，写完不一定已刷新：这一项沿用卡上现在的值，其余按写完的人物重读
+  const fresh = { ...start(), actionList: d.actionList }
+  Object.assign(original, fresh)
+  Object.assign(d, fresh)
+  nameDraft.value = String(item.value?.name ?? '')
+  return true
+}
+async function save(): Promise<void> {
+  if (busy.value) return
+  if (!stagedEdits().length) { modal.done(); return }
   busy.value = true
-  try { if (await person.edit(`调整了${shown.value}`, edits)) modal.done() } finally { busy.value = false }
+  try { if (await commit([], `调整了${shown.value}`)) modal.done() } finally { busy.value = false }
 }
 </script>
 
@@ -95,20 +114,15 @@ async function save(): Promise<void> {
           <FieldEditor v-if="sections.length" ref="detailEd" embedded :target="{ itemId, path: 'system' }" :title="shown" :sections="sections" />
           <p v-else class="ps-drawer-note">这一类物品没有可调的详情字段。</p>
         </section>
-        <section v-show="tab === 'acts'" role="tabpanel" data-testid="ic-acts">
-          <ul v-if="acts.length" class="ic-acts">
-            <li v-for="a in acts" :key="a.id" :data-act="a.id">
-              <span class="ic-act-name"><b>{{ a.name }}</b><small v-if="a.labels?.activation">{{ a.labels.activation }}</small><small v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</small><small v-if="a.labels?.save">{{ a.labels.save }}</small></span>
-            </li>
-          </ul>
-          <p v-else class="ps-drawer-note">这件物品没有动作。</p>
+        <section v-show="tab === 'acts'" role="tabpanel">
+          <ItemActivities :item-id="itemId" :item-name="shown" :commit="commit" @editing="actEditing = $event" />
         </section>
         <section v-show="tab === 'effects'" role="tabpanel">
           <p class="ps-drawer-note">这件物品带的效果，在【效果】页里看和改。</p>
         </section>
       </div>
     </div>
-    <div class="pf-foot">
+    <div v-if="!actEditing" class="pf-foot">
       <span class="pf-gap" />
       <small v-if="pending" class="pf-count">改了 {{ pending }} 处</small>
       <button class="trpg-btn" type="button" @click="modal.done()">取消</button>
