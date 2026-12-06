@@ -159,3 +159,11 @@
 .ic-act-name { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
 .ic-act-title { margin: 0 0 var(--sp-2); font-size: var(--fs-md); }
 .ic-place label span { white-space: nowrap; }
+/* 背包选择模式（SelectBar / 行前勾选框）与空分组 */
+.sel-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--bg-sunk); box-shadow: 0 -2px 8px rgb(0 0 0 / 12%); }
+.sel-count { margin-right: var(--sp-2); }
+.dt-pick { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
+.dt-pick--group { min-height: 32px; }
+.dt-empty { margin: var(--sp-1) var(--sp-3) var(--sp-2); }
+.ps-fav-open { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.ps-fav-qty { display: inline-flex; align-items: center; gap: var(--sp-1); }

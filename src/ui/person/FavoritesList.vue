@@ -9,6 +9,7 @@ import Icon from '../kit/Icon.vue'
 import Switch from '../kit/Switch.vue'
 import NumIn from './table/NumIn.vue'
 import { signed } from './view'
+import { openFields, openItemCard } from './edit-open'
 
 const person = usePersonStore()
 const ro = computed(() => person.readOnly)
@@ -25,6 +26,16 @@ function toggle(f: any, on: boolean): void {
   if (f.type === 'effect' && f.effectId) void person.edit(`${on ? '启用' : '停用'}效果「${plain(f.title)}」`, [{ kind: 'effect', effectId: f.effectId, ...(f.parentId ? { itemId: f.parentId } : {}), path: 'disabled', value: !on }])
   else if (f.type === 'item' && f.itemId) void person.edit(`${on ? '装备' : '卸下'}${plain(f.title)}`, [{ kind: 'item', itemId: f.itemId, path: 'system.equipped', value: on }])
 }
+function setQty(f: any, v: number): void {
+  if (f.itemId) void person.edit(`${plain(f.title)}数量改为 ${v}`, [{ kind: 'item', itemId: f.itemId, path: 'system.quantity', value: v }])
+}
+/** 点名字：有数量的物品打开物品卡（和背包同一张）；法术、特性等打开原字段窗。技能、工具、法术位这类没有物品的不动。 */
+function open(f: any): void {
+  const it = ((person.sheet?.items ?? []) as any[]).find((i) => i.id === f.itemId)
+  if (!it) return
+  if ('quantity' in (it.system ?? {})) openItemCard(it.id, f.type === 'activity' ? 'acts' : undefined)
+  else openFields(plain(f.title), { itemId: it.id, path: 'system' }, { width: 680, itemName: String(it.name ?? '') })
+}
 function unfav(f: any): void {
   const next = ((person.sheet?.system.favorites ?? []) as Array<{ id: string }>).filter((x) => x.id !== f.id)
   void person.edit(`取消收藏${plain(f.title)}`, [{ kind: 'set', path: 'system.favorites', value: next }])
@@ -36,10 +47,11 @@ function unfav(f: any): void {
   <ul v-else class="ps-favs" data-testid="ps-favs">
     <li v-for="f in rows" :key="f.id" class="ps-fav" :data-type="f.type" :data-off="f.toggle && !f.toggle.value || undefined">
       <span class="ps-fav-main">
-        <b class="ps-fav-name">{{ plain(f.title) }}<small v-if="f.quantity" class="dt-qty">×{{ f.quantity }}</small></b>
+        <b class="ps-fav-name"><button v-if="f.itemId" class="ps-fav-open" type="button" :aria-label="`打开${plain(f.title)}`" data-testid="ps-fav-open" @click="open(f)">{{ plain(f.title) }}</button><template v-else>{{ plain(f.title) }}</template><small v-if="f.quantity && !(f.type === 'item' && f.itemId)" class="dt-qty">×{{ f.quantity }}</small></b>
         <small v-if="plain(f.subtitle)">{{ plain(f.subtitle) }}</small>
       </span>
       <span class="ps-fav-val">
+        <span v-if="f.type === 'item' && f.itemId && f.quantity !== undefined && f.quantity !== null" class="ps-fav-qty"><small>数量</small><NumIn :value="Number(f.quantity)" :label="`${plain(f.title)}数量`" step :disabled="ro" data-testid="ps-fav-qty" @set="(v) => setQty(f, v)" /></span>
         <span v-if="f.uses?.max" class="ps-uses"><NumIn :value="Number(f.uses.value ?? 0)" :max="Number(f.uses.max)" :label="`${plain(f.title)}剩余`" :disabled="ro" @set="(v) => setUses(f, v)" /><small>/ {{ f.uses.max }}</small></span>
         <b v-else-if="f.modifier !== undefined && f.modifier !== null && f.modifier !== ''" class="ps-mod">{{ typeof f.modifier === 'number' ? signed(f.modifier) : f.modifier }}<small v-if="f.passive" class="ps-fav-passive">({{ f.passive }})</small></b>
         <span v-else-if="f.save?.dc" class="ps-stack"><small>{{ f.save.ability }}</small><b>{{ f.save.dc }}</b></span>

@@ -1,32 +1,44 @@
-// 一页表格的状态（行动 / 背包 / 法术 / 特性共用）：搜索词 · 排序 · 分组方式 · 全部展开；分组 = 官方分组 + 自定义分组，再按搜索 / 排序整理。
-// 新建这一类（Tidy5e 组头 ＋ / 页底「新建」= createItem）：按组的物品类型给一份最小数据（名字 + 类型 + 组自带的分组值），走现成的按数据新建。
+// 一页表格的状态（搜索 · 排序 · 分组方式 · 展开 · 官方筛选 · 选择模式）与它派生出的分组表。写入经人物 store。
 import { computed, markRaw, ref, watch } from 'vue'
 import { usePersonStore } from '../../../stores/person'
 import { useModalStore } from '../../../stores/modal'
 import SectionPage from './SectionPage.vue'
-import { docGroups, listControls, refine, sectionOf, withSections, type DocGroup, type DocRow } from './rows'
+import SectionNamePage from './SectionNamePage.vue'
+import { customGroups, docGroups, flatRows, listControls, refine, sectionOf, sectionNamesOf, withSections, type DocGroup, type DocRow } from './rows'
 import { HIDDEN_FILTERS } from './spec'
+import { useBatch } from './batch'
+
+/** 背包多出来的一种分组方式（玩家自己起名的分组）；官方只有 按类型 / 不分组。 */
+export const CUSTOM_GROUPING = 'custom'
 
 export function useTable(part: string) {
   const person = usePersonStore()
   const modal = useModalStore()
+  const batch = useBatch()
   const query = ref('')
   const sort = ref('')
   const grouping = ref('')
   const expand = ref<boolean | null>(null)
-  /** 官方筛选条件（key = 只看这类，!key = 排除这类）和小窗按官方判断交回的通过编号。 */
   const filters = ref<string[]>([])
   const passing = ref<Set<string> | null>(null)
+  /** 选择模式：开了之后行前出现勾选框，底下出现批量操作条。 */
+  const selecting = ref(false)
+  const selected = ref(new Set<string>())
   watch([filters, () => person.sheet], async ([f]) => { passing.value = f.length ? await person.filterIds(f) : null }, { deep: true })
   const controls = computed(() => {
     const lc = person.sheet ? listControls(person.sheet, part) : null
+    if (!lc) return lc
     const hidden = HIDDEN_FILTERS[part] ?? []
-    return lc && hidden.length ? { ...lc, filters: lc.filters.filter((f) => !hidden.includes(f.key)) } : lc
+    const grouped = part === 'inventory' ? [...lc.grouping, { key: CUSTOM_GROUPING, label: '自定义分组' }] : lc.grouping
+    return { ...lc, grouping: grouped, filters: hidden.length ? lc.filters.filter((f) => !hidden.includes(f.key)) : lc.filters }
   })
   const groups = computed<DocGroup[]>(() => {
     if (!person.sheet) return []
-    const g = docGroups(person.sheet, part, grouping.value || undefined)
-    return refine(withSections(g), query.value, sort.value || controls.value?.sorting[0]?.key || '', passing.value)
+    const custom = part === 'inventory' && grouping.value === CUSTOM_GROUPING
+    // 自定义分组：先取官方「不分组」的那一组（全部东西），再按分组名拆开
+    const flat = custom ? (listControls(person.sheet, part)?.grouping.find((o) => o.key !== 'type')?.key ?? undefined) : undefined
+    const g = custom ? customGroups(docGroups(person.sheet, part, flat), sectionNamesOf(person.sheet)) : withSections(docGroups(person.sheet, part, grouping.value || undefined))
+    return refine(g, query.value, sort.value || controls.value?.sorting[0]?.key || '', passing.value)
   })
   const total = computed(() => groups.value.reduce((n, g) => n + g.rows.length, 0))
   function section(r: DocRow): void {
@@ -36,5 +48,17 @@ export function useTable(part: string) {
   function create(type: string, label: string, extra: Record<string, unknown> = {}): void {
     void person.create(`新建了${label}`, [{ name: `新${label}`, type, flags: { 'tavern-trpg': { named: true } }, ...(Object.keys(extra).length ? { system: extra } : {}) }])
   }
-  return { query, sort, grouping, expand, filters, controls, groups, total, section, create }
+  /** 新分组 / 给分组改名（from = 原来的名字）。 */
+  function sectionName(from?: string): void {
+    modal.open({ key: `person-section-name:${from ?? ''}`, title: from ? `给分组「${from}」改名` : '新分组', component: markRaw(SectionNamePage), props: { from }, variant: 'dialog', width: 460, height: 300 })
+  }
+  /** 删掉一个分组：里面的东西放回默认分组，名单里去掉这个名字。 */
+  function sectionRemove(name: string): void { void batch.removeSection(name) }
+  // ---- 选择模式 ----
+  const ids = (g: DocGroup): string[] => flatRows(g.rows).map((r) => r.id)
+  const pick = (id: string): void => { const n = new Set(selected.value); if (n.has(id)) n.delete(id); else n.add(id); selected.value = n }
+  const groupAll = (g: DocGroup): boolean => ids(g).length > 0 && ids(g).every((i) => selected.value.has(i))
+  function pickGroup(g: DocGroup): void { const n = new Set(selected.value); if (groupAll(g)) ids(g).forEach((i) => n.delete(i)); else ids(g).forEach((i) => n.add(i)); selected.value = n }
+  function stopSelecting(): void { selecting.value = false; selected.value = new Set() }
+  return { query, sort, grouping, expand, filters, controls, groups, total, section, create, sectionName, sectionRemove, selecting, selected, pick, pickGroup, groupAll, stopSelecting }
 }

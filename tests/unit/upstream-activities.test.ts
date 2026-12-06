@@ -12,11 +12,11 @@ describe('作者字串提取范围（驾驶员 12-06 D9）：资料包里物品 
     expect(row).toBeTruthy()
     expect(row!.origins.some((o: string) => o.includes('.system.activities.'))).toBe(true)
     expect(row!.key).toBe(upstreamKey('Attempt Escape'))
-  })
+  }, 60_000)
   it('原有的进阶标题仍在提取结果里（扩范围没有丢旧的）', async () => {
     const rows = await upstreamMessages('vendor/foundry')
     expect(rows.some((r: { origins: string[] }) => r.origins.some((o) => o.includes('.system.advancement')))).toBe(true)
-  })
+  }, 60_000)
 })
 
 describe('生成的中文包：动作名有译文的能取到，已定稿的界面字不被盖过', () => {

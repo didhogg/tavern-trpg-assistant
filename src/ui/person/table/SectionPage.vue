@@ -3,18 +3,21 @@
 import { computed, ref } from 'vue'
 import { usePersonStore } from '../../../stores/person'
 import { useModalStore } from '../../../stores/modal'
-import { SECTION_FLAG, sectionOf } from './rows'
+import { SECTION_FLAG, sectionNamesOf, sectionOf } from './rows'
 
-const props = defineProps<{ itemId: string; name: string; current: string }>()
+const props = defineProps<{ itemId: string; name: string; current: string; /** 选择模式里一批物品一起移；不给就是 itemId 这一件。 */ itemIds?: string[] }>()
+const ids = computed(() => props.itemIds ?? [props.itemId])
 const person = usePersonStore()
 const modal = useModalStore()
 const text = ref(props.current)
 /** 这个人身上已经用过的自定义分组名。 */
-const used = computed<string[]>(() => [...new Set(((person.sheet?.items ?? []) as unknown[]).map(sectionOf).filter(Boolean))])
+const used = computed<string[]>(() => [...new Set([...sectionNamesOf(person.sheet!), ...((person.sheet?.items ?? []) as unknown[]).map(sectionOf).filter(Boolean)])])
 async function save(value: string | null): Promise<void> {
   const v = value?.trim() || null
-  if (v === (props.current || null)) { modal.done(); return }
-  if (await person.edit(v ? `把${props.name}移到「${v}」` : `把${props.name}放回默认分组`, [{ kind: 'item', itemId: props.itemId, path: SECTION_FLAG, value: v, ...(v ? {} : { remove: true }) }])) modal.done()
+  if (!props.itemIds && v === (props.current || null)) { modal.done(); return }
+  const label = ids.value.length > 1 ? `${ids.value.length} 件` : props.name
+  const edits = ids.value.map((id) => ({ kind: 'item' as const, itemId: id, path: SECTION_FLAG, value: v, ...(v ? {} : { remove: true }) }))
+  if (await person.edit(v ? `把${label}移到「${v}」` : `把${label}放回默认分组`, edits)) modal.done()
 }
 </script>
 

@@ -10,7 +10,7 @@ export interface DocRow {
   item: any; labels: any; ctx: any
   children: DocRow[]
 }
-export interface DocGroup { key: string; label: string; type: string | null; slot: string | null; pips: Array<{ n: number; filled: boolean; label: string }>; usesSlots: boolean; rows: DocRow[]; dataset: any }
+export interface DocGroup { key: string; label: string; type: string | null; slot: string | null; pips: Array<{ n: number; filled: boolean; label: string }>; usesSlots: boolean; rows: DocRow[]; dataset: any; /** 自定义分组（名字是玩家起的；可改名、删除、空着也留着）。 */ custom?: boolean }
 export interface ListControls { label: string; sorting: Array<{ key: string; label: string }>; grouping: Array<{ key: string; label: string }>; filters: Array<{ key: string; label: string }> }
 
 const list = <T>(v: unknown): T[] => Array.isArray(v) ? v as T[] : v && typeof v === 'object' ? Object.values(v) as T[] : []
@@ -73,15 +73,28 @@ export function withSections(groups: DocGroup[]): DocGroup[] {
   const custom = new Map<string, DocRow[]>()
   const pick = (r: DocRow): string => sectionOf(r.item)
   const kept = groups.map((g) => ({ ...g, rows: g.rows.filter((r) => { const s = pick(r); if (!s) return true; custom.set(s, [...(custom.get(s) ?? []), r]); return false }) }))
-  const extra = [...custom].map(([name, rows]): DocGroup => ({ key: `custom:${name}`, label: name, type: null, slot: null, pips: [], usesSlots: false, rows, dataset: {} }))
+  const extra = [...custom].map(([name, rows]): DocGroup => ({ key: `custom:${name}`, label: name, type: null, slot: null, pips: [], usesSlots: false, rows, dataset: {}, custom: true }))
   return [...kept.filter((g) => g.rows.length || g.usesSlots), ...extra]
+}
+/** 分组名单（玩家建的自定义分组，空的也留着）：存在人物 flags.tavern-trpg.sectionNames，名字的列表；物品用了、名单里没有的名字也算一个分组。 */
+export const SECTION_NAMES_PATH = 'flags.tavern-trpg.sectionNames'
+export const sectionNamesOf = (s: PersonSheet): string[] => list<string>(s.flags?.['tavern-trpg']?.sectionNames).map(String).filter(Boolean)
+/** 「自定义分组」这种分组方式：把一页所有东西（不分组的那一组）按分组名拆开——名单里的组先排（空的也留），没起名的东西在最后的「未分组」。 */
+export function customGroups(groups: DocGroup[], names: string[]): DocGroup[] {
+  const all = groups.flatMap((g) => g.rows)
+  const used = all.map((r) => sectionOf(r.item)).filter(Boolean)
+  const order = [...new Set([...names, ...used])]
+  const mk = (key: string, label: string, rows: DocRow[], custom: boolean): DocGroup => ({ key, label, type: null, slot: null, pips: [], usesSlots: false, rows, dataset: {}, custom })
+  const out = order.map((n) => mk(`custom:${n}`, n, all.filter((r) => sectionOf(r.item) === n), true))
+  const rest = all.filter((r) => !sectionOf(r.item))
+  return rest.length || !out.length ? [...out, mk('custom:', '未分组', rest, false)] : out
 }
 /** 搜索（名字含这几个字，容器里的也算）+ 官方筛选（passing = 小窗按官方判断交回的通过编号）+ 排序（a = 按名字；其余 = 官方顺序）。只是显示，不改数据。 */
 export function refine(groups: DocGroup[], query: string, sort: string, passing: Set<string> | null = null): DocGroup[] {
   const q = query.trim().toLowerCase()
   const hit = (r: DocRow): boolean => ((!q || r.name.toLowerCase().includes(q)) && (!passing || passing.has(r.id))) || r.children.some(hit)
   const order = (rs: DocRow[]): DocRow[] => sort === 'a' ? [...rs].sort((x, y) => x.name.localeCompare(y.name, 'zh-Hans-CN')) : rs
-  return groups.map((g) => ({ ...g, rows: order(g.rows.filter(hit)).map((r) => ({ ...r, children: order(r.children) })) })).filter((g) => g.rows.length || (!q && !passing && g.usesSlots))
+  return groups.map((g) => ({ ...g, rows: order(g.rows.filter(hit)).map((r) => ({ ...r, children: order(r.children) })) })).filter((g) => g.rows.length || (!q && !passing && (g.usesSlots || g.custom)))
 }
 /** 一件物品显示用的名字（官方显示数据里过了中文出口的名字；原始数据的 name 可能是作者英文原名）。 */
 export function shownName(s: PersonSheet, id: string): string {

@@ -6,12 +6,13 @@ import Icon from '../../kit/Icon.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'
 import type { ListControls } from './rows'
 
-const props = defineProps<{ controls: ListControls | null; placeholder: string; testid: string }>()
+const props = defineProps<{ controls: ListControls | null; placeholder: string; testid: string; /** 给了才有「选择」按钮（背包的批量操作）。 */ selectable?: boolean }>()
 const query = defineModel<string>('query', { default: '' })
 const sort = defineModel<string>('sort', { default: '' })
 const grouping = defineModel<string>('grouping', { default: '' })
 const expand = defineModel<boolean | null>('expand', { default: null })
 const filters = defineModel<string[]>('filters', { default: () => [] })
+const selecting = defineModel<boolean>('selecting', { default: false })
 /** 筛选选项收在一个按钮里（Tidy5e FilterButtonMenuQuadrone），点开才展开。 */
 const showFilters = ref(false)
 /** 筛选开关三态（照 dnd5e FilterMenu / Tidy5e FilterToggle）：没选 → 只看这类 → 排除这类 → 没选。 */
@@ -25,7 +26,7 @@ function cycle(key: string): void {
 const SORT_NAMES: Record<string, string> = { m: '手动排序', a: '按名字排序', p: '按准备优先' }
 const sorts = computed(() => (props.controls?.sorting ?? []).map((o) => ({ key: o.key, label: SORT_NAMES[o.key] ?? o.label })))
 const groupings = computed(() => (props.controls?.grouping ?? []).map((o, i) => ({ key: o.key, label: GROUP_NAMES[o.key] ?? (i ? `${o.label}（二）` : o.label) })))
-const GROUP_NAMES: Record<string, string> = { type: '按类型分组', contents: '不分组', origin: '按来源分组', activation: '按主动 / 被动分组' }
+const GROUP_NAMES: Record<string, string> = { custom: '自定义分组', type: '按类型分组', contents: '不分组', origin: '按来源分组', activation: '按主动 / 被动分组' }
 const sortLabel = computed(() => sorts.value.find((o) => o.key === sort.value)?.label ?? sorts.value[0]?.label ?? '')
 const groupLabel = computed(() => groupings.value.find((o) => o.key === grouping.value)?.label ?? groupings.value[0]?.label ?? '')
 </script>
@@ -39,6 +40,7 @@ const groupLabel = computed(() => groupings.value.find((o) => o.key === grouping
     </span>
     <MoreMenu v-if="sorts.length > 1" :label="'排序方式'" :text="sortLabel" :items="sorts" @select="sort = $event" />
     <MoreMenu v-if="groupings.length > 1" :label="'分组方式'" :text="groupLabel" :items="groupings" @select="grouping = $event" />
+    <button v-if="selectable" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :aria-pressed="selecting" :data-on="selecting || undefined" :data-testid="`${testid}-select`" @click="selecting = !selecting"><Icon name="check-circle" :size="14" />选择</button>
     <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :aria-label="expand ? '全部收起' : '全部展开'" :data-testid="`${testid}-expand`" @click="expand = !expand">
       <Icon :name="expand ? 'arrows-in-line-vertical' : 'arrows-out-line-vertical'" :size="14" />{{ expand ? '全部收起' : '全部展开' }}
     </button>

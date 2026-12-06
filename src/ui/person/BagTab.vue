@@ -11,7 +11,9 @@ import { openAttune, openCurrency, openFields, openNewItem, openPick } from './e
 import { named } from './view'
 import DocTable from './table/DocTable.vue'
 import NumIn from './table/NumIn.vue'
+import SelectBar from './table/SelectBar.vue'
 import TableBar from './table/TableBar.vue'
+import { CUSTOM_GROUPING } from './table/use-table'
 import { useTable } from './table/use-table'
 import type { DocGroup } from './table/rows'
 
@@ -39,7 +41,7 @@ const createKind = (type: string): void => openNewItem(type)
 <template>
   <div class="ps-bag" data-testid="ps-bag">
     <!-- 页面顺序（驾驶员 12-06）：工具条 → 钱币 + 同调 → 添加 → 负重 → 物品表 -->
-    <TableBar v-model:query="t.query.value" v-model:sort="t.sort.value" v-model:grouping="t.grouping.value" v-model:expand="t.expand.value" v-model:filters="t.filters.value" :controls="t.controls.value" placeholder="搜物品" testid="ps-bag" />
+    <TableBar v-model:query="t.query.value" v-model:sort="t.sort.value" v-model:grouping="t.grouping.value" v-model:expand="t.expand.value" v-model:filters="t.filters.value" v-model:selecting="t.selecting.value" selectable :controls="t.controls.value" placeholder="搜物品" testid="ps-bag" />
     <div class="ps-money" data-testid="ps-bag-money">
       <span class="ps-coins" role="group" aria-label="钱币">
         <label v-for="c in coins" :key="c.key" class="ps-coin" :data-coin="c.key"><small>{{ c.label }} <b>{{ c.key.toUpperCase() }}</b></small><NumIn :value="c.value" :label="c.label" :disabled="ro" @set="(v) => setCoin(c.key, c.label, v)" /></label>
@@ -51,6 +53,7 @@ const createKind = (type: string): void => openNewItem(type)
     </div>
     <div class="ps-add" data-testid="ps-bag-addbar">
       <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="ro" data-testid="ps-bag-add" @click="openPick('items')"><Icon name="plus" :size="14" />从库里加物品</button>
+      <button v-if="t.grouping.value === CUSTOM_GROUPING" class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-new-section" @click="t.sectionName()"><Icon name="plus" :size="14" />新分组</button>
       <MoreMenu label="新建物品" text="新建物品" :items="kinds.map((k) => ({ key: k.key, label: `新建${k.label}`, disabled: ro }))" @select="createKind" />
     </div>
     <div v-if="enc" class="ps-enc" data-testid="ps-enc" :data-level="enc.encumbered ? 'over' : undefined">
@@ -60,6 +63,7 @@ const createKind = (type: string): void => openNewItem(type)
       <button class="trpg-icon-btn" type="button" aria-label="改负重" :disabled="ro" @click="openFields('负重', { path: 'system.attributes.encumbrance' }, { hint: '负重由物品重量和力量算出；这里改额外加值和上限的倍数。' })"><Icon name="gear" :size="14" /></button>
     </div>
     <p v-if="!t.groups.value.length" class="ps-drawer-note">{{ t.query.value ? '没有符合的物品。' : '背包是空的。从库里加，或点「新建物品」。' }}</p>
-    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" creatable testid="ps-bag-table" @create="createIn" @section="t.section" />
+    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :creatable="!t.selecting.value" :selecting="t.selecting.value" :selected="t.selected.value" testid="ps-bag-table" @create="createIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @rename-section="t.sectionName" @remove-section="t.sectionRemove" />
+    <SelectBar v-if="t.selecting.value" :selected="t.selected.value" @cancel="t.stopSelecting" />
   </div>
 </template>

@@ -25,8 +25,11 @@ const props = withDefaults(defineProps<{
   /** 这一页的编号（置顶用，Tidy5e 按页置顶）。 */
   tab?: string
   testid?: string
-}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table' })
-const emit = defineEmits<{ create: [group: DocGroup]; section: [row: DocRow] }>()
+  /** 选择模式：行前出现勾选框，组头有「全选本组」。 */
+  selecting?: boolean
+  selected?: Set<string>
+}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', selecting: false, selected: () => new Set<string>() })
+const emit = defineEmits<{ create: [group: DocGroup]; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; renameSection: [name: string]; removeSection: [name: string] }>()
 const person = usePersonStore()
 const menu = useItemMenu()
 const ro = computed(() => person.readOnly)
@@ -108,6 +111,8 @@ function facts(r: DocRow): string[] {
         <button class="dt-fold" type="button" :aria-expanded="!collapsed.has(grp.key)" :aria-label="`${collapsed.has(grp.key) ? '展开' : '收起'}${grp.label}`" @click="collapsed = toggle(collapsed, grp.key)">
           <Icon name="caret-right" :size="12" /><b>{{ grp.label }}</b><small>{{ grp.rows.length }}</small>
         </button>
+        <label v-if="selecting" class="dt-pick dt-pick--group" :title="`全选${grp.label}`"><input type="checkbox" :checked="grp.rows.length > 0 && grp.rows.every((r) => selected.has(r.id))" :disabled="!grp.rows.length" :aria-label="`全选${grp.label}`" data-testid="ps-group-pick" @change="emit('pickGroup', grp)"></label>
+        <MoreMenu v-if="grp.custom" :label="`分组「${grp.label}」`" :items="[{ key: 'rename', label: '改名', disabled: ro }, { key: 'remove', label: '删除分组（里面的东西放回默认分组）', danger: true, disabled: ro }]" @select="(k: string) => (k === 'rename' ? emit('renameSection', grp.label) : emit('removeSection', grp.label))" />
         <slot name="group" :group="grp" />
         <span class="dt-cols" aria-hidden="true">
           <span v-for="k in cols(grp)" :key="k" :style="{ width: colW(k) }">{{ COLUMNS[k].label }}</span>
@@ -116,6 +121,7 @@ function facts(r: DocRow): string[] {
           </span>
         </span>
       </header>
+      <p v-if="!collapsed.has(grp.key) && grp.custom && !grp.rows.length" class="ps-drawer-note dt-empty" data-testid="ps-group-empty">这个分组还是空的。点「选择」勾上东西，再点「移到分组…」放进来。</p>
       <ul v-if="!collapsed.has(grp.key)" class="dt-rows">
         <template v-for="r in rowsOf(grp)" :key="r.id">
         <li v-if="r.head" class="dt-subhead" aria-hidden="true">
@@ -124,6 +130,7 @@ function facts(r: DocRow): string[] {
         </li>
         <li class="dt-row" :data-open="opened.has(r.id) || undefined" :data-depth="r.depth || undefined" data-testid="ps-row" :data-id="r.id">
           <div class="dt-main">
+            <label v-if="selecting" class="dt-pick"><input type="checkbox" :checked="selected.has(r.id)" :aria-label="`选中${r.name}`" data-testid="ps-row-pick" @change="emit('pick', r.id)"></label>
             <span v-if="r.depth" class="dt-indent" :style="{ width: `${r.depth * 1.25}rem` }" aria-hidden="true"><Icon name="arrow-elbow-down-right" :size="12" /></span>
             <button v-if="r.children.length" class="dt-box" type="button" :aria-expanded="openBoxes.has(r.id)" :aria-label="`${openBoxes.has(r.id) ? '收起' : '展开'}${r.name}里的东西`" @click="openBoxes = toggle(openBoxes, r.id)"><Icon name="caret-right" :size="12" /></button>
             <span v-else class="dt-initial" aria-hidden="true">{{ r.name.slice(0, 1) }}</span>
