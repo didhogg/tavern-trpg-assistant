@@ -46,12 +46,34 @@ export function sidecarPairsOf(en: Rec, zh: Rec, entry: EntryPair): EntryPair[] 
   return out
 }
 
+/** 套组类物品（作者数据里写了 packContents）所在的物品总表。 */
+const ITEMS_FILE = 'data/items.json'
+
+/**
+ * 套组内容的英 ⇄ 中对照：套组里的「special」文字（学者套组的小袋沙子、祭司套组的法衣……）作者按条目文字造成杂项物品，
+ * 库里没有它们自己的条目，名字只能在套组条目里按位置找中文。按作者编号（英文名 + 来源）配套组，中英两边结构一一对应；
+ * 不写套组名单：物品总表里有 packContents 的条目都配，没有的（中文版缺这个条目）不配，出口照原样显示英文。
+ */
+export function packPairsOf(en: Rec, zh: Rec): EntryPair[] {
+  const hasPack = (r: unknown): r is Rec => !!r && typeof r === 'object' && Array.isArray((r as Rec).packContents)
+  const zhItems = (Array.isArray(zh.item) ? zh.item : []).filter(hasPack)
+  const zhById = new Map<string, Rec[]>()
+  for (const r of zhItems) zhById.set(idOf('item', r), [...(zhById.get(idOf('item', r)) ?? []), r])
+  const out: EntryPair[] = []
+  for (const r of (Array.isArray(en.item) ? en.item : []).filter(hasPack)) {
+    const hit = zhById.get(idOf('item', r))
+    if (hit?.length === 1) out.push({ en: { packContents: r.packContents }, zh: { packContents: hit[0].packContents } })
+  }
+  return out
+}
+
 export type PairsOf = (rows: Array<{ entry: unknown; zh: unknown | null }>) => Promise<EntryPair[]>
 
 /** 本战役小窗用的「条目 + 同编号补充记录」对照；补充文件每个只读、只解析一次。 */
 export function pairsSource(opts: { files: Pick<FileProvider, 'get' | 'cachedFileList'>; view: LibraryView; codeSet: string }): PairsOf {
   const zhSource = officialSourceOf(opts.codeSet)
   const parsed = new Map<string, Promise<{ en: Rec; zh: Rec } | null>>()
+  let listing: ReturnType<FileProvider['cachedFileList']> | null = null
   let paths: Promise<string[]> | null = null
   const load = (path: string) => {
     if (!parsed.has(path)) parsed.set(path, (async () => {
@@ -60,12 +82,20 @@ export function pairsSource(opts: { files: Pick<FileProvider, 'get' | 'cachedFil
     })())
     return parsed.get(path)!
   }
+  // 套组对照只读一次：套组里的特殊文字出在任何条目的起始装备里，不属于哪一条职业 / 背景（物品总表没装 = 空）
+  let packs: Promise<EntryPair[]> | null = null
+  const packPairs = (list: Awaited<ReturnType<FileProvider['cachedFileList']>>): Promise<EntryPair[]> => {
+    packs ??= (list && ITEMS_FILE in list ? load(ITEMS_FILE) : Promise.resolve(null)).then((file) => (file ? packPairsOf(file.en, file.zh) : []))
+    return packs
+  }
   return async (rows) => {
     const entries: EntryPair[] = rows.map((r) => ({ en: r.entry, zh: r.zh }))
     const live = entries.filter((p) => p.zh !== null && p.zh !== undefined)
     if (!live.length || zhSource.id === kernelDataSource().id) return entries
     const out = [...entries]
-    paths ??= opts.files.cachedFileList(kernelDataSource(), opts.view).then((list) => Object.keys(list ?? {}).filter(isSidecar).sort())
+    listing ??= opts.files.cachedFileList(kernelDataSource(), opts.view)
+    out.push(...await packPairs(await listing))
+    paths ??= listing.then((list) => Object.keys(list ?? {}).filter(isSidecar).sort())
     const files = await paths
     const batchSize = 6
     for (let i = 0; i < files.length; i += batchSize) {

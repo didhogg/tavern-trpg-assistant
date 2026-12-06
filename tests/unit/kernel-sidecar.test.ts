@@ -1,6 +1,6 @@
 // 显示文字对照：条目本身 + 同编号的 Foundry 补充记录（src/rules/kernel/sidecar.ts），交给显示出口 display.ts。
 import { describe, expect, it } from 'vitest'
-import { belongs, isSidecar, pairsSource, sidecarPairsOf } from '../../src/rules/kernel/sidecar'
+import { belongs, isSidecar, packPairsOf, pairsSource, sidecarPairsOf } from '../../src/rules/kernel/sidecar'
 import { display } from '../../src/rules/kernel/display'
 import { fromEntry } from '../../src/rules/kernel/shown'
 import { kernelDataSource, officialSourceOf } from '../../src/library/sources'
@@ -78,5 +78,28 @@ describe('pairsSource：补充文件取英文【库】已装清单里符合作�
   it('交给小窗的本来就是中文条目（没有英文对照）→ 只有条目本身', async () => {
     const pairs = await pairsSource({ files, view: {} as never, codeSet: 'cn' })([{ entry: monkZh, zh: null }])
     expect(pairs).toEqual([{ en: monkZh, zh: null }])
+  })
+})
+
+describe('套组里的特殊文字：按套组条目的位置取中文（不写物品名单）', () => {
+  // 作者物品总表形状原样节选：packContents 里的 {special} 是作者造杂项物品的文字；中文版英文名在 ENG_name
+  const en = { item: [
+    { name: "Scholar's Pack", source: 'PHB', packContents: ['backpack|phb', { special: 'little bag of sand' }, { special: 'small knife' }] },
+    { name: "Priest's Pack", source: 'PHB', packContents: [{ special: 'vestments' }] },
+    { name: 'Rope', source: 'PHB' },
+  ] }
+  const zh = { item: [
+    { ENG_name: "Scholar's Pack", name: '学者套组', source: 'PHB', packContents: ['backpack|phb', { special: '小袋沙子' }, { special: '小刀' }] },
+    { ENG_name: 'Rope', name: '绳索', source: 'PHB' },
+  ] }
+  it('有 packContents 且中文版有同编号条目的才配；其余不配', () => {
+    const pairs = packPairsOf(en, zh)
+    expect(pairs).toHaveLength(1)
+  })
+  it('交给显示出口：杂项物品名（作者按文字造的，大小写被改过）换成中文；对不上的原样英文', async () => {
+    const pairs = packPairsOf(en, zh)
+    const author = { resolve: async (requests: unknown[]) => requests.map(() => null) }
+    const out = await display({ a: fromEntry('Little Bag of Sand'), b: fromEntry('Small Knife'), c: fromEntry('Vestments') }, { translate: true, pairs, namer: async () => null, author })
+    expect(out.value).toEqual({ a: '小袋沙子', b: '小刀', c: 'Vestments' })
   })
 })
