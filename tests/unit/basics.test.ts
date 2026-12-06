@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { TrpgError } from '../../src/core/errors'
 import { hashValue, stableStringify } from '../../src/core/hash'
@@ -17,6 +18,12 @@ describe('semver', () => {
 describe('hash', () => {
   it('键顺序不同、内容相同则哈希相同', () => {
     expect(hashValue({ a: 1, b: [1, { c: 2, d: 3 }] })).toBe(hashValue({ b: [1, { d: 3, c: 2 }], a: 1 }))
+  })
+  it('保留旧存档摘要的字节顺序与 JSON 转义', () => {
+    const data = { '2': { '地"图': [undefined, '卡尔'] }, '10': 7, omitted: undefined }
+    const canonical = String.raw`{"10":7,"2":{"地\"图":[null,"卡尔"]}}`
+    expect(stableStringify(data)).toBe(canonical)
+    expect(hashValue(data)).toBe(createHash('sha256').update(canonical).digest('hex'))
   })
   it('忽略 undefined 键，内容不同则哈希不同', () => {
     expect(stableStringify({ a: 1, b: undefined })).toBe('{"a":1}')

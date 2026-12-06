@@ -157,7 +157,8 @@ export class CampaignService {
       const hash = snapshotHash(ws.data)
       if (ws.savedHash === hash) return { changed: false, workspace: ws }
       const current = ws.currentSaveId ? await this.getSave(ws.currentSaveId) : null
-      const fresh = await this.buildSave(ws, { id: current?.id ?? this.uuid(), name: current?.name ?? '存档', note: current?.note ?? '', kind: 'manual' }, hash)
+      // 写进 IndexedDB 时会复制这份事务内的快照，之前再复制一遍没有必要。
+      const fresh = await this.buildSave(ws, { id: current?.id ?? this.uuid(), name: current?.name ?? '存档', note: current?.note ?? '', kind: 'manual' }, hash, false)
       const save: SaveSlot = current ? { ...current, snapshot: fresh.snapshot, summary: fresh.summary, hash: fresh.hash, updatedAt: fresh.updatedAt } : fresh
       const next: Workspace = { ...ws, currentSaveId: save.id, savedHash: save.hash, updatedAt: save.updatedAt }
       await this.db.saves.put(save)
@@ -318,7 +319,7 @@ export class CampaignService {
     for (const old of autos.slice(AUTO_SAVE_KEEP)) await this.db.saves.delete(old.id)
   }
 
-  async buildSave(ws: Workspace, f: { id: string; name: string; note: string; kind: 'manual' | 'auto'; autoReason?: AutoReason; branchedFrom?: string }, hash = snapshotHash(ws.data)): Promise<SaveSlot> {
+  async buildSave(ws: Workspace, f: { id: string; name: string; note: string; kind: 'manual' | 'auto'; autoReason?: AutoReason; branchedFrom?: string }, hash = snapshotHash(ws.data), cloneSnapshot = true): Promise<SaveSlot> {
     const now = this.deps.now()
     return {
       id: f.id,
@@ -334,7 +335,7 @@ export class CampaignService {
       createdAt: now,
       updatedAt: now,
       summary: summarize(ws.data, this.deps.summaryContributors ?? []),
-      snapshot: structuredClone(ws.data),
+      snapshot: cloneSnapshot ? structuredClone(ws.data) : ws.data,
       hash,
       schemaVersion: SCHEMA_VERSIONS.save,
     }

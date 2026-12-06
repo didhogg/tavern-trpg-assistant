@@ -40,24 +40,21 @@ export class LibraryView {
     this.reads.set(key, pending)
     return pending
   }
-
   get id(): string { return this.revision.id }
   get parent(): string | null { return this.revision.parent }
   get legacy(): boolean { return !!this.revision.legacy }
   get preparing(): boolean { return this.revision.status === 'preparing' }
   get published(): boolean { return this.revision.status === 'published' || this.revision.status === 'superseded' }
   chain(): Promise<RevisionRecord[]> {
-    this.chainCache ??= this.store.chain(this)
+    this.chainCache ??= this.base?.chain() ?? this.store.chain(this)
     return this.chainCache
   }
-
   commitOf(source: SourceEntry): Promise<string> { return this.store.commitOf(this, source) }
   officialState(setId: string): Promise<OfficialSetState | null> { return this.readOnce(`official:${setId}`, () => this.store.officialState(this, setId)) }
   brewState(setId: string): Promise<BrewSetState | null> { return this.store.brewState(this, setId) }
   async visibleSources(setId: string): Promise<string[] | null> { return (await this.officialState(setId))?.sources ?? null }
   installedBooks(setId: string): Promise<string[] | null> { return this.store.installedBooks(this, setId) }
   installedAdventures(setId: string): Promise<string[] | null> { return this.store.installedAdventures(this, setId) }
-
   derivedGet(key: string): Promise<DerivedRecord | undefined> { return this.store.derivedGet(this, key) }
   derivedPut(key: string, fingerprint: string, value: unknown): Promise<void> { return this.store.derivedPut(this, key, fingerprint, value) }
   derivedDelete(key: string): Promise<void> { return this.store.derivedDelete(this, key) }
@@ -162,6 +159,9 @@ export class LibraryRevisionStore {
   }
 
   async chain(view: LibraryView): Promise<RevisionRecord[]> {
+    if (view.legacy) return [view.revision]
+    // 历史较长的库里，逐层读 IndexedDB 会产生上百次跨进程往返，整批版本记录比逐条读取轻得多。
+    const records = new Map((await this.db.revisions.toArray()).map(row => [row.id, row]))
     const out: RevisionRecord[] = []
     let cur: RevisionRecord | undefined = view.revision
     const seen = new Set<string>()
@@ -169,10 +169,10 @@ export class LibraryRevisionStore {
       out.push(cur)
       seen.add(cur.id)
       if (!cur.parent) break
-      cur = await this.db.revisions.get(cur.parent)
+      cur = records.get(cur.parent)
     }
     if (!out.some((r) => r.legacy)) {
-      const legacy = await this.db.revisions.get(LEGACY_REVISION)
+      const legacy = records.get(LEGACY_REVISION)
       if (legacy) out.push(legacy)
     }
     return out

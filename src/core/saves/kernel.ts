@@ -292,11 +292,12 @@ export class KernelSaveService {
 
   /** 保存：事务外现取版本记号与覆盖，再走 M1 的短事务保存；版本没变时不会凭空产生“已保存”。 */
   async save(ownerKey: string): Promise<{ changed: boolean; workspace: Workspace }> {
-    const kernel = await this.read(ownerKey)
-    if (kernel) {
-      const dataVersion = this.deps.currentVersion ? await this.deps.currentVersion() : kernel.dataVersion
-      const overrides = this.deps.currentOverrides ? await this.deps.currentOverrides() : kernel.overrides
-      const library = await this.libraryOf(ownerKey)
+    const { kernel, library } = await this.campaignView(ownerKey)
+    if (kernel && library) {
+      const [dataVersion, overrides] = await Promise.all([
+        this.deps.currentVersion?.() ?? kernel.dataVersion,
+        this.deps.currentOverrides?.() ?? kernel.overrides,
+      ])
       if (JSON.stringify(dataVersion) !== JSON.stringify(kernel.dataVersion) || JSON.stringify(overrides) !== JSON.stringify(kernel.overrides) || JSON.stringify(library) !== JSON.stringify(kernel.library)) {
         // 存档里的 library 只是副本（导出 / 换设备导入时当初值），保存时同步一次
         const next: KernelCampaign = { ...kernel, dataVersion, overrides, library }
@@ -325,8 +326,6 @@ export class KernelSaveService {
 
   /** 确认写入：先在事务外取当前人物的精简段，再短事务比对修订号、写、记撤销。 */
   async apply(ownerKey: string, changes: KernelChange[], expectedRevision: number): Promise<{ workspace: Workspace; kernel: KernelCampaign }> {
-    const kernelBefore = await this.read(ownerKey)
-    if (!kernelBefore) throw new TrpgError('E_NO_KERNEL', '这个战役还没有绑定结算内核')
     const ids = [...new Set(changes.map(actorIdOf).filter((id): id is string => !!id))]
     const compact = this.deps.compactActors && ids.length ? await this.deps.compactActors(ownerKey, ids) : []
     // 只有旧的按变更反推路径需要这份对照表；完整人物只查它实际带的作者编号。

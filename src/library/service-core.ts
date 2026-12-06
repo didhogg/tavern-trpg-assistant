@@ -209,9 +209,17 @@ export class LibraryServiceCore {
   }
   async storedItem(sourceId: string, prop: string, hash: string, viewArg?: LibraryView): Promise<{ item: unknown; source: string | null } | null> {
     const view = await this.view(viewArg)
-    const p = await view.readOnce(parsedKey(sourceId, prop), () => this.parsed(sourceId, prop, view)).catch(() => null)
-    const i = p ? p.hashes.indexOf(hash) : -1
-    return p && i >= 0 ? { item: p.items[i], source: p.sources[i] } : null
+    const key = parsedKey(sourceId, prop)
+    const read = async () => {
+      const p = await view.readOnce(key, () => this.parsed(sourceId, prop, view)).catch(() => null)
+      const i = p ? p.hashes.indexOf(hash) : -1
+      return p && i >= 0 ? { item: p.items[i], source: p.sources[i] } : null
+    }
+    if (prop === EMBEDDED_PROP) return read()
+    return view.readOnce(JSON.stringify([key, hash]), async () => {
+      await ensureReadable(view, sourceId)
+      return this.parsedMemo.item(view, key, hash, read)
+    }).catch(() => null)
   }
 
   tables(sourceId: string, prop: string, hash?: string, viewArg?: LibraryView) { return tablesFor(this, sourceId, prop, hash, viewArg) }

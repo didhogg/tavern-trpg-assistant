@@ -1,5 +1,5 @@
 // 已发布版本的行记在内存里查（revision-rows.ts，真机性能 2026-11-22）：查找不再沿父链逐层读库；结果和逐层读库完全一致。
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LibraryDatabase } from '../../../src/library/db'
 import { LibraryOperations } from '../../../src/library/operations'
 import { LibraryRevisionStore } from '../../../src/library/revision'
@@ -30,6 +30,23 @@ const countGets = () => {
 }
 
 describe('版本行内存索引', () => {
+  it('同一锁定版本的多批读取共用父链，并一次读出历史目录', async () => {
+    const { revisions, operations } = await setup()
+    const root = await revisions.published()
+    const first = await operations.begin({ kind: 'test', set: 'cn-official', codeSet: 'cn' })
+    const previous = await operations.publish(first, {})
+    const next = await operations.begin({ kind: 'test', set: 'cn-official', codeSet: 'cn' })
+    const current = await revisions.refresh((await operations.publish(next, {})).id)
+    const table = vi.spyOn(db.revisions, 'toArray')
+    const get = vi.spyOn(db.revisions, 'get')
+    const expected = [current.id, previous.id, root.id]
+    for (const chain of await Promise.all([current.chain(), current.forReadBatch().chain(), current.forReadBatch().chain()])) {
+      expect(chain.map(row => row.id)).toEqual(expected)
+    }
+    expect(table).toHaveBeenCalledTimes(1)
+    expect(get).not.toHaveBeenCalled()
+  })
+
   it('长父链：同一文件 / 键第二次起不再逐层读库，结果与逐层读一致', async () => {
     const { revisions, operations } = await setup()
     const source = getSource('cn-official')

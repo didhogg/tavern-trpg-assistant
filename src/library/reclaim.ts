@@ -7,6 +7,7 @@
 //   5. 结算内核换算缓存（kc:）里不属于当前官方数据版本的行（换算钥匙含官方数据版本，旧版本的永远用不上，2026-11-12）。
 // 不动：用户数据（战役、存档在另一个库）、自制包本身（当前版本还在的）、房规、版本选择、书目缓存。
 // 代价：被回收的旧版本不再能读（读旧版本的小窗在发布后已经退休，service.retire）。
+import { PARSED_ITEM_PREFIX } from './parsed-memo'
 import type { LibraryDatabase } from './db'
 import type { BookDirectory } from './directory'
 import { parsedKey } from './install'
@@ -151,6 +152,9 @@ export async function reclaimLibrary(deps: { db: LibraryDatabase; revisions: Lib
       await dropDerived(allDerived.filter((k) => wanted.has(k.startsWith(REV) ? k.split(':').slice(2).join(':') : k)))
     }
     await renew()
+
+    // 按编号读取的可重建副本只留当前库需要的部分，回收时一起清掉。
+    await dropDerived(allDerived.filter(k => k.startsWith(PARSED_ITEM_PREFIX)))
 
     // 4. 没有任何文件版本指向的内容
     const referenced = new Set((await db.fileVersions.toArray()).filter((r) => r.gitSha).map((r) => `${r.source}|${r.path}|${r.gitSha}`))

@@ -175,7 +175,8 @@ export async function compactActor(opts: {
     const { flags, items } = data as { flags?: { plutonium?: unknown }; items?: Array<{ flags?: { plutonium?: unknown } }> }
     return !!flags?.plutonium || (Array.isArray(items) && items.some(item => !!item?.flags?.plutonium))
   })
-  const mapper = hasSource ? await refMapperFor(opts.lib, opts.library) : () => null
+  const view = hasSource ? (await opts.lib.publishedView()).forReadBatch() : undefined
+  const mapper = hasSource ? await refMapperFor(opts.lib, opts.library, view) : () => null
   const split = splitActor(
     { id: opts.actor.id, name: opts.actor.name, data: opts.current },
     { id: opts.actor.id, name: opts.actor.name, data: opts.base },
@@ -184,11 +185,11 @@ export async function compactActor(opts: {
     undefined,
     opts.stored,
   )
-  for (const ref of split.refs) {
-    const stored = await opts.lib.storedItem(ref)
+  await Promise.all(split.refs.map(async (ref) => {
+    const stored = await opts.lib.storedItem(ref, view)
     const name = (stored?.item as { name?: string } | null)?.name
     if (name) ref.label = name
-  }
+  }))
   // captureChoices 按 Plutonium flags 记；存档里按【库】引用键存。
   const items = Array.isArray(opts.current.items) ? opts.current.items as Array<Record<string, unknown>> : []
   const byFlags = new Map<string, string>()

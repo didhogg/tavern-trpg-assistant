@@ -87,6 +87,7 @@ export class ScopedLibrary {
     const keys = `idb://${db.name}/manage/`
     Dexie.on('storagemutated', (parts) => { if (parts[keys] || parts[keys + ':dels']) this.displayVersion++ })
   }
+  publishedView(): Promise<LibraryView> { return this.lib.currentView() }
   setsOf(codeSet: string): SourceEntry[] {
     return SOURCES.filter((s) => s.codeSet === codeSet)
   }

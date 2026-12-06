@@ -34,6 +34,7 @@ function entryText(text: string, pairs: EntryPair[]): string | null {
 
 export async function display<T>(value: T, ctx: DisplayContext): Promise<DisplayResult<T>> {
   const paths = new Map<FrameText, string>()
+  const refs = new Set<KernelRefFlags>()
   const collect = (node: unknown, path = ''): void => {
     if (Array.isArray(node)) { node.forEach((v, i) => collect(v, `${path}[${i}]`)); return }
     if (!node || typeof node !== 'object') return
@@ -44,6 +45,8 @@ export async function display<T>(value: T, ctx: DisplayContext): Promise<Display
       if ((node.$t === 'entry' || node.$t === 'value' || node.$t === 'system' || node.$t === 'name') && node.fallback) collect(node.fallback, `${path}.fallback`)
       return
     }
+    const author = (node as { author?: unknown }).author
+    if (isId(author)) refs.add(author)
     Object.entries(node).filter(([key]) => key !== 'raw' && key !== 'author').forEach(([key, v]) => collect(v, path ? `${path}.${key}` : key))
   }
   collect(value)
@@ -66,8 +69,6 @@ export async function display<T>(value: T, ctx: DisplayContext): Promise<Display
     }
   }
   const pending = leaves.flatMap(l => { const query = queryOf(l); return query ? [{ leaf: l, ...query }] : [] })
-  const got = pending.length ? await ctx.author.resolve(pending.map(row => row.query)) : []
-  pending.forEach((row, i) => resolved.set(row.leaf, { text: got[i] ?? null, reason: row.reason }))
   const named = new Map<string, ReturnType<Namer>>()
   const lookup: Namer = (id) => {
     const key = JSON.stringify([id.propDroppable, id.source, id.hash, id.page])
@@ -76,7 +77,14 @@ export async function display<T>(value: T, ctx: DisplayContext): Promise<Display
     return hit
   }
   const names = leaves.filter((l): l is Extract<FrameText, { $t: 'name' }> => l.$t === 'name')
-  const nameGot = await Promise.all(names.map(l => Promise.all(l.ids.map(lookup))))
+  // 按语言键/正文取字和按作者编号取名互不依赖，合并准备后再一次遍历回填。
+  const [got, nameGot, refGot] = await Promise.all([
+    pending.length ? ctx.author.resolve(pending.map(row => row.query)) : [],
+    Promise.all(names.map(l => Promise.all(l.ids.map(lookup)))),
+    Promise.all([...refs].map(async id => [id, await lookup(id)] as const)),
+  ])
+  const refsById = new Map(refGot)
+  pending.forEach((row, i) => resolved.set(row.leaf, { text: got[i] ?? null, reason: row.reason }))
   names.forEach((l, i) => {
     const labels = new Set(nameGot[i].map(hit => hit?.label).filter(Boolean))
     const complete = nameGot[i].length > 0 && nameGot[i].every(hit => !!hit?.label)
@@ -116,19 +124,19 @@ export async function display<T>(value: T, ctx: DisplayContext): Promise<Display
       case 'join': return l.parts.map(textOf).filter(Boolean).join(l.sep)
     }
   }
-  const rebuild = async (node: unknown): Promise<unknown> => {
-    if (Array.isArray(node)) return Promise.all(node.map(rebuild))
+  const rebuild = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(rebuild)
     if (!node || typeof node !== 'object') return node
     if (isFrameText(node)) return mint(textOf(node))
     const src = node as Record<string, unknown>
     const out: Record<string, unknown> = {}
-    for (const [key, v] of Object.entries(src)) out[key] = key === 'author' || key === 'raw' ? v : await rebuild(v)
+    for (const [key, v] of Object.entries(src)) out[key] = key === 'author' || key === 'raw' ? v : rebuild(v)
     if (isId(src.author)) {
-      const hit = await lookup(src.author)
+      const hit = refsById.get(src.author)
       if (hit) out.ref = hit.ref
     }
     return out
   }
-  const shown = await rebuild(value) as Displayed<T>
+  const shown = rebuild(value) as Displayed<T>
   return { value: shown, missed: [...new Set(issues.map(i => i.text))], issues: [...new Map(issues.map(i => [JSON.stringify(i), i])).values()] }
 }

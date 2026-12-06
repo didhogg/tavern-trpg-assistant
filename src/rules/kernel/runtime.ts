@@ -21,7 +21,6 @@ import { hashValue, sha256Hex } from '../../core/hash'
 import { KernelCache, kernelBaseKey, kernelFilesVersion, kernelLangOf, wrapKernelSession } from './cache'
 import type { LibraryDatabase } from '../../library/db'
 import { actorData, rebuildActor, refMapperFor, type RebuildInput, type RebuildResult } from './rebuild'
-import { kernelEntryOf } from './entry'
 import { resolveBuildOptions, traitItemScope, type BuildOptionPlan, type BuildOptionsResult } from './resolve-build-options'
 import type { BuildPick } from './frame/commands-level'
 import type { SheetEdit } from './frame/commands-sheet'
@@ -31,7 +30,7 @@ import { display } from './display'
 import { DisplayCache, type DisplayFor } from './display-cache'
 import { compactActors, type KernelOpen as Open } from './runtime-open'
 import { namerFor } from './naming'
-import { legendaryGroupRefs } from './related-entries'
+import { entriesAt, legendaryGroupRefs } from './related-entries'
 import { kernelDataSource } from '../../library/sources'
 import { checkStarting, startingOptions, type StartingResult, type StartingSelection } from './starting-options'
 export type { BuildPick }
@@ -68,20 +67,23 @@ export interface KernelRuntimeDeps {
 
 
 export class KernelRuntime {
-  private readonly open = new Map<string, Promise<Open>>()
+  private readonly open = new Map<string, { view: Promise<LibraryView>; ready: Promise<Open> }>()
   constructor(private readonly deps: KernelRuntimeDeps) {}
   /** 打开（或复用）本战役的结算小窗。 */
   async session(ownerKey: string): Promise<{ session: KernelSession; boot: unknown; bootMs: number; brews: KernelBrewReport }> {
     const o = await this.get(ownerKey)
     return { session: o.session, boot: o.boot, bootMs: o.bootMs, brews: o.brews }
   }
-  private get(ownerKey: string): Promise<Open> {
+  private get(ownerKey: string): Promise<Open> { return this.opening(ownerKey).ready }
+  private opening(ownerKey: string) {
     const existing = this.open.get(ownerKey)
     if (existing) return existing
-    const opening = (async () => {
-      const campaign = await this.deps.campaignOf(ownerKey)
+    const campaignOf = this.deps.campaignOf(ownerKey)
+    const viewOf = campaignOf.then(() => this.deps.revisions.published())
+    const ready = (async () => {
+      const campaign = await campaignOf
       const started = performance.now()
-      const view = await this.deps.revisions.published()
+      const view = await viewOf
       const [prepared, input] = await Promise.all([
         prepareKernelBrews(this.deps.service, view, campaign.library.codeSet),
         kernelInput({ pluginRoot: this.deps.pluginRoot, rule: campaign.rule, codeSet: campaign.library.codeSet, world: { id: worldIdOf(ownerKey), title: campaign.title }, fetchImpl: this.deps.fetchImpl }),
@@ -98,8 +100,9 @@ export class KernelRuntime {
       const wrapped = cache ? wrapKernelSession(session, cache, cacheBase, versionOfView, campaign.rule, brewFingerprint, cacheLang) : session
       return { session: wrapped, rule: campaign.rule, bases: new PreparedActors(), seeds: new Map(), boot, brews: report, brewFingerprint, brewIssue, bootMs: Math.round(performance.now() - started), cache, cacheBase, cacheLang, view, dataVersion: versionOfView, pairsOf: pairsSource({ files: this.deps.files, view, codeSet: campaign.library.codeSet }) }
     })()
+    const opening = { view: viewOf, ready }
     this.open.set(ownerKey, opening)
-    opening.catch(() => { if (this.open.get(ownerKey) === opening) this.open.delete(ownerKey) })
+    void ready.catch(() => { if (this.open.get(ownerKey) === opening) this.open.delete(ownerKey) })
     return opening
   }
   /** 进入战役（S5）：有绑定才开机；同一时刻只保留这一个战役的小窗。 */
@@ -124,7 +127,7 @@ export class KernelRuntime {
   async stale(ownerKey: string): Promise<boolean> {
     const existing = this.open.get(ownerKey)
     if (!existing) return false
-    const o = await existing
+    const o = await existing.ready
     return (await this.deps.revisions.published()).id !== o.view.id
   }
   /** 关掉本战役的小窗（切换聊天、读档前）；记住的基准一起丢掉。 */
@@ -132,7 +135,7 @@ export class KernelRuntime {
     const opening = this.open.get(ownerKey)
     if (!opening) return
     this.open.delete(ownerKey)
-    const o = await opening
+    const o = await opening.ready
     o.session.close()
   }
   /** 把小窗里这个人物现在的样子记为重建基准（直接用小窗命令建的人，例如测试构造的旧存档人物）。 */
@@ -159,7 +162,7 @@ export class KernelRuntime {
   async restore(ownerKey: string, actorId: string, actor: (KernelActor & { base?: Record<string, unknown> }) | null): Promise<RebuildResult | null> {
     const existing = this.open.get(ownerKey)
     if (!existing) return null
-    const o = await existing
+    const o = await existing.ready
     const deleted = await o.session.call('deleteActors', [actorId])
     if (deleted.status !== 'complete') throw new Error(`小窗里删不掉人物 ${actorId}：${deleted.error ?? deleted.status}`)
     if (!actor) { o.bases.delete(actorId); o.seeds.delete(actorId); return null }
@@ -277,35 +280,8 @@ export class KernelRuntime {
 
   /** 引用 → 【库】条目（中文战役交英文对照，zh 带同一编号的中文条目给 locale.ts 换显示文字），建卡/加条目/批量建共用。 */
   async entries(ownerKey: string, refs: EntryRef[]) {
-    const [library, opened] = await Promise.all([this.library(ownerKey), this.open.get(ownerKey)])
-    return this.entriesAt(library, refs, opened)
-  }
-  private async entriesAt(lib: CampaignLibrary, refs: EntryRef[], opened?: Open): Promise<{ status: 'complete'; rows: Array<{ ref: EntryRef; entry: unknown; zh: unknown | null; name: string | null }>; noEnglish: EntryRef[] } | { status: 'missing' | 'error'; error: string; rows: []; noEnglish: [] }> {
-    if (!refs.length) return { status: 'complete', rows: [], noEnglish: [] }
-    const view = (opened?.view ?? await this.deps.revisions.published()).forReadBatch()
-    const fetched = await this.deps.scoped.fetch(lib, refs, view)
-    const work = []
-    for (const [i, got] of fetched.entries()) {
-      if (!got.ok) return { status: 'missing', error: `取不到 ${refs[i].hash}：${got.reason}`, rows: [], noEnglish: [] }
-      const issue = opened?.brewIssue(got.ref, got.version.altId, got.source)
-      if (issue) return { status: 'error', error: issue, rows: [], noEnglish: [] }
-      work.push({ got, ref: refs[i] })
-    }
-    const rows = []
-    const noEnglish: EntryRef[] = []
-    const batchSize = 8
-    for (let i = 0; i < work.length; i += batchSize) {
-      const ready = await Promise.all(work.slice(i, i + batchSize).map(async ({ got, ref }) => {
-        const translated = await kernelEntryOf(this.deps.scoped, lib.codeSet, got.ref as EntryRef, got.item, got.version.altId, view)
-        return { got, ref, translated }
-      }))
-      for (const { got, ref, translated } of ready) {
-        if (translated.noEnglish) noEnglish.push(ref)
-        const name = (got.item as { name?: unknown } | null)?.name
-        rows.push({ ref, entry: translated.entry, zh: translated.entry === got.item ? null : got.item, name: typeof name === 'string' && name.trim() ? name : null })
-      }
-    }
-    return { status: 'complete', rows, noEnglish }
+    const [library, opened] = await Promise.all([this.library(ownerKey), this.open.get(ownerKey)?.ready])
+    return entriesAt(this.deps.scoped, library, refs, opened?.view ?? await this.deps.revisions.published(), opened)
   }
 
   /** 按存档里的引用 / 选择 / 状态把一个人物重建进小窗（内部走批量入口）。 */
@@ -366,15 +342,18 @@ export class KernelRuntime {
   }
 
   /** 唯一显示出口（display.ts）用在本战役的小窗结果上；refs = 文字出自哪些条目。entries = 交给小窗定位用的英文条目，show 按同一顺序取本战役语言版。 */
-  private readonly displays = new DisplayCache<Open>()
+  private readonly displays = new DisplayCache<Promise<Open>>()
   async displayFor(ownerKey: string, refs: EntryRef[]): Promise<DisplayFor> {
-    const [o, library] = await Promise.all([this.get(ownerKey), this.library(ownerKey)])
+    const opening = this.opening(ownerKey)
+    const library = await this.library(ownerKey)
     // 同一个小窗 + 选书 + 条目只建一次（display-cache.ts）
-    return this.displays.get(o, library, refs, this.deps.scoped.displayVersion, async (w) => {
-      const base = (await this.entriesAt(library, refs, o)).rows
+    return this.displays.get(opening.ready, library, refs, this.deps.scoped.displayVersion, async (w) => {
+      const view = await opening.view
+      const [prepared, o] = await Promise.all([entriesAt(this.deps.scoped, library, refs, view, opening.ready), opening.ready])
+      const base = prepared.rows
       w.lap('entries')
       const groups = await legendaryGroupRefs(this.deps.service, library.codeSet, o.view, base)
-      const rows = [...base, ...(await this.entriesAt(library, groups, o)).rows]
+      const rows = [...base, ...(await entriesAt(this.deps.scoped, library, groups, view, o)).rows]
       const pairs = await o.pairsOf(rows)
       w.lap('pairs')
       const ctx = { translate: library.codeSet !== kernelDataSource().codeSet, pairs, entries: rows, namer: namerFor(this.deps.scoped, library, o.view), author: this.deps.service.texts.reader(library.codeSet) }

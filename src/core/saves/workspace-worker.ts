@@ -6,11 +6,22 @@ import { commitKernelChanges } from './kernel-roster'
 import { TrpgError } from '../errors'
 import type { SaveJob, SaveReply } from './background'
 
+// 这个后台线程只处理创建它的数据库；复用连接和服务，IndexedDB 仍控制各次事务的顺序。
+const databases = new Map<string, { db: TrpgDatabase; campaign: CampaignService }>()
+const database = (name: string) => {
+  let connection = databases.get(name)
+  if (!connection) {
+    const db = new TrpgDatabase(name)
+    connection = { db, campaign: new CampaignService(db, { rules: new RuleRegistry(), now: Date.now }) }
+    databases.set(name, connection)
+  }
+  return connection
+}
+
 const send = (result: SaveReply): void => globalThis.postMessage(result)
 globalThis.onmessage = async ({ data }: MessageEvent<SaveJob & { id: number }>) => {
   const { id, dbName, ownerKey, kind } = data
-  const db = new TrpgDatabase(dbName)
-  const campaign = new CampaignService(db, { rules: new RuleRegistry(), now: Date.now })
+  const { db, campaign } = database(dbName)
   try {
     if (kind === 'save') {
       send({ id, value: (await campaign.saveCurrent(ownerKey)).changed })
@@ -23,8 +34,6 @@ globalThis.onmessage = async ({ data }: MessageEvent<SaveJob & { id: number }>) 
     }
   } catch (error) {
     send({ id, error: error instanceof Error ? error.message : String(error), name: error instanceof Error ? error.name : undefined, ...(error instanceof TrpgError ? { code: error.code } : {}) })
-  } finally {
-    db.close()
   }
 }
 send({ ready: true })

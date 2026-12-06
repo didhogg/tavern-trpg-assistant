@@ -4,6 +4,7 @@ import { parsedKey } from '../../../src/library/install'
 import { LibraryService } from '../../../src/library/service'
 import { LibraryRevisionStore } from '../../../src/library/revision'
 import { LibraryOperations } from '../../../src/library/operations'
+import { PARSED_ITEM_PREFIX } from '../../../src/library/parsed-memo'
 import { baseFingerprint, manageFingerprint } from '../../../src/library/cache'
 import { getSource } from '../../../src/library/sources'
 import { chooseSource, defaultCampaignLibrary, refKey } from '../../../src/library/scopes'
@@ -76,6 +77,29 @@ describe('同一版库的批量读取', () => {
     expect((await read(current)).map(row => row?.item)).toEqual(newer.items)
     expect((await read(old)).map(row => row?.item)).toEqual(spells.items)
     expect(parsed).toHaveBeenCalledTimes(2)
+  })
+
+  it('重新打开库后按编号读已发布条目，新版和准备版本仍取自己的数据', async () => {
+    const open = () => new LibraryService({ db, revisions, openFrame: async () => { throw new Error('不该开小窗') } })
+    const ops = new LibraryOperations({ db, revisions })
+    const set = 'cn-official', prop = 'spell', hash = spells.hashes[0]
+    const h = await ops.begin({ kind: 'test', set, codeSet: 'cn' })
+    const published = await ops.publish(h, {})
+    expect(await open().storedItem(set, prop, hash, published)).toEqual({ item: spells.items[0], source: spells.sources[0] })
+    await vi.waitFor(async () => {
+      expect(await db.derived.where('key').startsWith(PARSED_ITEM_PREFIX).count()).toBe(1)
+    })
+    const reloaded = open()
+    const parsed = vi.spyOn(reloaded, 'parsed')
+    expect((await reloaded.storedItem(set, prop, hash, published))?.item).toEqual(spells.items[0])
+    expect(parsed).not.toHaveBeenCalled()
+
+    const next = await ops.begin({ kind: 'test', set, codeSet: 'cn' })
+    const updated = { ...spells, items: [{ n: 'new' }, ...spells.items.slice(1)] }
+    await next.target.derivedPut(parsedKey(set, prop), 'new', updated)
+    expect((await reloaded.storedItem(set, prop, hash, next.target))?.item).toEqual(updated.items[0])
+    expect((await reloaded.storedItem(set, prop, hash, await ops.publish(next, {})))?.item).toEqual(updated.items[0])
+    expect((await reloaded.storedItem(set, prop, hash, published))?.item).toEqual(spells.items[0])
   })
 
   it('按编号直接读取房规和关闭标记，同时过滤未安装的资料，不启动作者小窗', async () => {

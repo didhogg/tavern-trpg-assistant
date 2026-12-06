@@ -3,11 +3,28 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 
 /** 键排序的稳定序列化：相同内容必得到相同文本；忽略值为 undefined 的键。 */
 export function stableStringify(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
-  if (Array.isArray(value)) return `[${value.map((v) => stableStringify(v === undefined ? null : v)).join(',')}]`
-  const obj = value as Record<string, unknown>
-  const keys = Object.keys(obj).filter((k) => obj[k] !== undefined).sort()
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(',')}}`
+  // 存档里的人物和撤销记录会反复出现同一批字段名，只需给每个键做一次 JSON 转义。
+  const encodedKeys = new Map<string, string>()
+  const encode = (node: unknown): string => {
+    if (node === null || typeof node !== 'object') return JSON.stringify(node) ?? 'null'
+    if (Array.isArray(node)) return `[${node.map(encode).join(',')}]`
+    const object = node as Record<string, unknown>
+    let result = '{'
+    let separator = ''
+    for (const key of Object.keys(object).sort()) {
+      const item = object[key]
+      if (item === undefined) continue
+      let quoted = encodedKeys.get(key)
+      if (quoted === undefined) {
+        quoted = JSON.stringify(key)
+        encodedKeys.set(key, quoted)
+      }
+      result += separator + quoted + ':' + encode(item)
+      separator = ','
+    }
+    return result + '}'
+  }
+  return encode(value)
 }
 
 export function sha256Hex(input: Uint8Array | string): string {

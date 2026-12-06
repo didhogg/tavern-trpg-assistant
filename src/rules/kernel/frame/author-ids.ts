@@ -24,6 +24,9 @@ export function authorIdFromHtml(html: string, pageToProps: Record<string, strin
   return page && hash && propDroppable ? { page, source, hash, propDroppable } : null
 }
 
+// 作者工具每次会从锁定的库版本重新生成语言与武器熟练目录；复用同一结算小窗、同一套规则的结果。
+const byRules = new Map<string, { manager: Promise<unknown>; ids: Map<string, KernelRefFlags[]> }>()
+
 /** 每个 dnd5e 编号对应的全部作者编号；来源多解完整交回。 */
 export async function authorIdsOf(keys: Iterable<string>): Promise<Record<string, KernelRefFlags[]>> {
   const unique = new Set(keys)
@@ -32,14 +35,29 @@ export async function authorIdsOf(keys: Iterable<string>): Promise<Record<string
   const trait = g.dnd5e?.documents?.Trait
   if (!api || !trait) return {}
   const select = api.Charactermancer_OtherProficiencySelect
-  const availableProficiencyManager = await api.Charactermancer_AvailableProficiencyManager.pGetInstance()
-  const blank = new g.CONFIG.Actor.documentClass({ name: 'Author ids', type: BUILD_ACTOR_TYPE })
+  const rules = api.Config.getRulesVersion() as string
+  let cache = byRules.get(rules)
+  if (!cache) {
+    const manager: Promise<unknown> = api.Charactermancer_AvailableProficiencyManager.pGetInstance()
+    const pending = { manager, ids: new Map<string, KernelRefFlags[]>() }
+    byRules.set(rules, pending)
+    void manager.catch(() => { if (byRules.get(rules) === pending) byRules.delete(rules) })
+    cache = pending
+  }
   const out: Record<string, KernelRefFlags[]> = {}
-  for (const key of unique) {
+  const missing = [...unique].filter((key) => {
+    const ids = cache.ids.get(key)
+    if (ids?.length) out[key] = ids
+    return !ids
+  })
+  if (!missing.length) return out
+  const availableProficiencyManager = await cache.manager
+  const blank = new g.CONFIG.Actor.documentClass({ name: 'Author ids', type: BUILD_ACTOR_TYPE })
+  for (const key of missing) {
     try {
       const type = key.split(':')[0]
       const path = trait.changeKeyPath(key)
-      if (!path) continue
+      if (!path) { cache.ids.set(key, []); continue }
       const leaf = key.split(':').pop()
       const actor = blank.clone(g.foundry.utils.expandObject({ [path]: NUMERIC.has(type) ? 1 : [leaf] }))
       const existing = select.getExisting(select.getExistingFvttFromActor(actor), { availableProficiencyManager })
@@ -50,6 +68,7 @@ export async function authorIdsOf(keys: Iterable<string>): Promise<Record<string
         const id = typeof html === 'string' ? authorIdFromHtml(html, g.UrlUtil.PAGE_TO_PROPS ?? {}) : null
         return id ? [id] : []
       })
+      cache.ids.set(key, ids)
       if (ids.length) out[key] = ids
     } catch (e) {
       console.warn('[trpg-assistant] 作者编号换不出', key, e)
