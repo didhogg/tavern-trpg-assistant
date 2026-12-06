@@ -123,11 +123,20 @@ try {
     const acts = new Set()
     for (const item of items) for (const act of item.activities ?? []) if (act.name) acts.add(act.name)
     const actsLower = new Set([...acts].map((x) => String(x).toLowerCase()))
-    const A = [], B = [], C = []
+    const shownActs = new Set()
+    const itemContext = sheet.result?.view?.base?.itemContext ?? {}
+    for (const ctx of Object.values(itemContext)) {
+      for (const act of ctx.activities ?? []) if (act.name) shownActs.add(act.name)
+      for (const act of ctx.allActivities ?? []) if (act.name) shownActs.add(act.name)
+    }
+    const shownLower = new Set([...shownActs].map((x) => String(x).toLowerCase()))
+    const A = [], B = [], C = [], already = []
     for (const row of rows) {
-      const visible = row.matches.length > 0 && (acts.has(row.name) || actsLower.has(String(row.name).toLowerCase()))
+      const rawVisible = row.matches.length > 0 && (acts.has(row.name) || actsLower.has(String(row.name).toLowerCase()))
+      const shownVisible = shownActs.has(row.name) || shownLower.has(String(row.name).toLowerCase())
       const matched = row.matches.length > 0
-      if (visible) A.push({ name: row.name, matches: row.matches.map((m) => ({ name: m.doc.name, zh: m.zh, source: m.source, prop: m.prop, kind: m.doc.kind, ref: m.ref })) })
+      if (shownVisible) A.push({ name: row.name, matches: row.matches.map((m) => ({ name: m.doc.name, zh: m.zh, source: m.source, prop: m.prop, kind: m.doc.kind, ref: m.ref })) })
+      else if (rawVisible) already.push({ name: row.name, matches: row.matches.map((m) => ({ name: m.doc.name, zh: m.zh, source: m.source, prop: m.prop, kind: m.doc.kind, ref: m.ref })) })
       else if (matched && row.player) B.push({ name: row.name, matches: row.matches.map((m) => ({ name: m.doc.name, zh: m.zh, source: m.source, prop: m.prop, kind: m.doc.kind, ref: m.ref })), added: row.matches.some((m) => added.some((r) => r.prop === m.ref.prop && r.hash === m.ref.hash)) })
       else C.push({ name: row.name, reason: row.player ? 'no-library-entry' : 'monster-only', docs: row.docs.map((d) => ({ name: d.name, kind: d.kind, type: d.type })) })
     }
@@ -135,17 +144,18 @@ try {
     const byKind = {}
     for (const row of rows) {
       const k = kind(row)
-      byKind[k] ??= { total: 0, A: 0, B: 0, C: 0 }
+      byKind[k] ??= { total: 0, A: 0, B: 0, C: 0, already: 0 }
       byKind[k].total++
       if (A.some((x) => x.name === row.name)) byKind[k].A++
+      else if (already.some((x) => x.name === row.name)) byKind[k].already++
       else if (B.some((x) => x.name === row.name)) byKind[k].B++
       else byKind[k].C++
     }
-    return { libCounts, docs: Object.values(docs), actorId, refs: refList.length, added: added.length, failed, items: items.length, activities: acts.size, A, B, C, byKind }
+    return { libCounts, docs: Object.values(docs), actorId, refs: refList.length, added: added.length, failed, items: items.length, activities: acts.size, shownActivities: shownActs.size, A, B, C, already, byKind }
   }, { left, docs: Object.fromEntries(docs) })
 } finally { clearTimeout(killer); await ctx.close(); server.close() }
 await mkdir(`${process.cwd()}/work/p6-display-fix`, { recursive: true })
 await writeFile(`${process.cwd()}/work/p6-display-fix/动作名可见.json`, JSON.stringify(result, null, 1))
-console.log(`366 动作名：库里有同名条目并加入人物 ${result?.added ?? 0} 个条目；A 实际出现 ${result?.A?.length ?? 0}，B 有同名条目但没出现 ${result?.B?.length ?? 0}，C 库里没有 / 怪物专用 ${result?.C?.length ?? 0}`)
+console.log(`366 动作名：库里有同名条目并加入人物 ${result?.added ?? 0} 个条目；A 界面仍是英文 ${result?.A?.length ?? 0}，已由现有来源显示中文 ${result?.already?.length ?? 0}，B 有同名条目但没出现 ${result?.B?.length ?? 0}，C 库里没有 / 怪物专用 ${result?.C?.length ?? 0}`)
 console.log('分类：', JSON.stringify(result?.byKind ?? {}, null, 1))
 console.log('写到 work/p6-display-fix/动作名可见.json')
