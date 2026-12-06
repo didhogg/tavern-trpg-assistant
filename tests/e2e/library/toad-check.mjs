@@ -1,4 +1,4 @@
-import { readFile, mkdir, cp, rm } from 'node:fs/promises'
+import { readFile, cp, rm } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { startStatic } from './static.mjs'
 

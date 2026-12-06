@@ -8,17 +8,31 @@ export async function answerImport(page, { level, prefer = {}, preferNo = [], on
   const ask = page.getByTestId('import-ask')
   const log = []
   const idle = () => page.waitForFunction(() => { const a = document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('[data-testid=import-ask]'); return !a || !a.getAttribute('aria-busy') }, null, { timeout: 60000 })
-  const changed = (title) => page.waitForFunction((t) => {
+  const changed = (title, beforeCount = '') => page.waitForFunction(({ t, b }) => {
     const r = document.querySelector('#trpg-assistant-root').shadowRoot
     const a = r.querySelector('[data-testid=import-ask]')
     if (!a) return true
     if (a.getAttribute('aria-busy')) return false
     const h = r.querySelector('[data-testid=ask-title]')
-    return !h || h.textContent !== t || !!r.querySelector('[data-testid=ask-ready]') || !!r.querySelector('[data-testid=ask-error]')
-  }, title, { timeout: 60000 })
+    const c = r.querySelector('.ask-count')?.textContent ?? ''
+    return !h || h.textContent !== t || c !== b || !!r.querySelector('[data-testid=ask-ready]') || !!r.querySelector('[data-testid=ask-error]')
+  }, { t: title, b: beforeCount }, { timeout: 60000 })
+  const advance = async (title, beforeCount = '') => await changed(title, beforeCount)
   void root
+  /** 属性提升：按“还剩 N 点”一直点力量 +，直到分配完；兼容单点 / 两点。 */
+  const fillAsi = async (scope) => {
+    const plus = scope.getByTestId('ask-asi-str').first()
+    for (let i = 0; i < 6; i++) {
+      const note = scope.locator('.ask-note').filter({ hasText: /还剩\s*[1-9]/ }).first()
+      if (!(await note.count())) break
+      if (!(await plus.count()) || await plus.isDisabled()) break
+      await plus.click()
+      await page.waitForTimeout(150)
+    }
+  }
   for (let n = 1; n <= 30; n++) {
     await idle()
+    const beforeCount = await page.locator('.ask-count').innerText().catch(() => '')
     if (!(await ask.count())) { log.push({ done: 'written' }); break }
     if (await page.getByTestId('ask-ready').count()) {
       await onReady?.()
@@ -52,15 +66,16 @@ export async function answerImport(page, { level, prefer = {}, preferNo = [], on
             await free.first().click({ force: true })
           }
         }
+        if (await part.locator('.ask-asi').count()) await fillAsi(part)
       }
       const nextP = page.getByTestId('ask-next')
       if (!(await nextP.isEnabled())) { log.push({ n, title, did, stuck: '下一步不亮' }); break }
-      const t0 = Date.now(); await nextP.click(); await changed(title)
+      const t0 = Date.now(); await nextP.click(); await advance(title, beforeCount)
       log.push({ n, title, did, ms: Date.now() - t0 }); continue
     }
     if (await page.getByTestId('ask-yes').count()) {
       const answer = preferNo.includes(title) ? 'no' : 'yes'
-      const t0 = Date.now(); await page.getByTestId(`ask-${answer}`).click(); await changed(title)
+      const t0 = Date.now(); await page.getByTestId(`ask-${answer}`).click(); await advance(title, beforeCount)
       log.push({ n, title, did: answer, ms: Date.now() - t0 }); continue
     }
     if (await page.locator('.ask-levels').count()) {
@@ -78,7 +93,7 @@ export async function answerImport(page, { level, prefer = {}, preferNo = [], on
         const sel = groups.nth(g).locator('.ask-equip-choice').first().locator('button[role=combobox]')
         for (let i = 0; i < await sel.count(); i++) { await sel.nth(i).click(); await page.locator('.trpg-select-content [role=option]').first().click() }
       }
-    } else if (await page.locator('.ask-asi').count()) { did = 'asi str+2'; await page.getByTestId('ask-asi-str').click(); await page.getByTestId('ask-asi-str').click() }
+    } else if (await page.locator('.ask-asi').count()) { did = 'asi'; await fillAsi(page) }
     else if (await page.locator('.ask-group').count()) {
       did = 'pick'
       const groups = page.locator('.ask-group')
@@ -94,7 +109,7 @@ export async function answerImport(page, { level, prefer = {}, preferNo = [], on
     }
     const next = page.getByTestId('ask-next')
     if (!(await next.isEnabled())) { log.push({ n, title, did, stuck: '下一步不亮' }); break }
-    const t0 = Date.now(); await next.click(); await changed(title)
+    const t0 = Date.now(); await next.click(); await advance(title, beforeCount)
     log.push({ n, title, did, ms: Date.now() - t0 })
   }
   return log

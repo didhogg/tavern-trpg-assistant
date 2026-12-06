@@ -9697,5 +9697,29 @@
       }
     ],
     "note": "问答桥（导入到人物）读题时出现；驾驶员 11-24 授权细节自定"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Additional Spells",
+    "translation": "额外法术",
+    "from": "site:featCollection.json",
+    "status": "final",
+    "seen": [
+      "2014:牧师 1/3/5/9/13/17/20",
+      "2014:吟游诗人 13/17/20"
+    ],
+    "candidates": [
+      {
+        "zh": "额外法术",
+        "from": "site:featCollection.json"
+      },
+      {
+        "zh": "额外法术",
+        "from": "dnd5e:DND5E.CAST.SECTIONS.Spellbook"
+      }
+    ],
+    "note": "固定词；来源：5etools 中文 featCollection 的 Additional Spells → 额外法术（ENG_name 对 name）；dnd5e 语言包也有同词。括号里的子职业 / 职业名不在表里，按条目取。"
   }
+
 ]

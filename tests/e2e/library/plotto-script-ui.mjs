@@ -22,7 +22,7 @@ const out = await page.evaluate(() => ({
 }))
 await page.click('#plotto-copy')
 await page.waitForTimeout(200)
-let clip = ''
+let clip
 try { clip = await page.evaluate(() => navigator.clipboard.readText()) } catch (e) { clip = 'CLIP_ERR: ' + e.message }
 console.log(JSON.stringify({ out: { ...out, text: out.text.slice(0, 1200) }, clip: clip.slice(0, 100), errors }, null, 1))
 await browser.close()

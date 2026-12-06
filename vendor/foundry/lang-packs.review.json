@@ -1784,7 +1784,7 @@
   {
    "package": "module:plutonium",
    "total": 2043,
-   "translated": 968,
+   "translated": 969,
    "fromCommunity": 0,
    "conflicts": 1,
    "groupsWithCategory": 3,
@@ -19929,8 +19929,8 @@
   }
  ],
  "pluginUi": {
-  "total": 377,
-  "final": 343,
+  "total": 378,
+  "final": 344,
   "review": 34,
   "byFrom": {
    "agent": 230,
@@ -20034,9 +20034,10 @@
    "dnd5e:DND5E.ADVANCEMENT.ItemChoice.FIELDS.restriction.type.label": 1,
    "dnd5e:DND5E.RENOWN.Unknown": 1,
    "dnd5e:DND5E.ComponentVerbal": 1,
-   "dnd5e:DND5E.AbilityWis": 1
+   "dnd5e:DND5E.AbilityWis": 1,
+   "site:featCollection.json": 1
   },
-  "included": 331,
+  "included": 332,
   "sharedWithUpstream": 36,
   "approvedOverrides": 22,
   "conflicts": [

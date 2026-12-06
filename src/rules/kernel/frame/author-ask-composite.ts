@@ -13,7 +13,7 @@
 import type { AskAnswer, AskForm, AskGroup, AskPart } from '../author-ask-types'
 import { asData, fromEntry, joined, named, plugin, type FrameText } from '../shown'
 import { plutoniumBuild } from './plutonium-build'
-import { uiTextOf as ui } from './system-text'
+import { systemText, uiTextOf as ui } from './system-text'
 import { abilityText, entityName, featureOptionsComponent, spellName } from './author-ask-forms'
 import { FollowUp, NO_AUTO, type AskKind } from './author-ask-kinds'
 
@@ -137,10 +137,17 @@ function spellGroups(comp: any, ix: number): SpellGroup[] {
 /** 几套里的一套：名字是条目数据里写的（按条目对照取中文），没有就叫方案 n。 */
 const setLabel = (n: number, i: number, name?: unknown): FrameText | null => (n > 1 ? (typeof name === 'string' && name ? fromEntry(name) : plugin('方案 {0}', asData(String(i + 1)))) : null)
 
+/** 额外法术标题：固定词走译文表；括号里的子职业 / 职业名按条目取，条目取不到再用现有语言字典兜底。 */
+const additionalSpellsTitle = (comp: any): FrameText => {
+  const fixed = ui('Additional Spells') ?? asData('Additional Spells')
+  const hint = typeof comp?._sourceHintText === 'string' ? comp._sourceHintText.trim() : ''
+  return hint ? plugin('{0}（{1}）', fixed, fromEntry(hint, systemText(hint))) : fixed
+}
+
 export const additionalSpells: AskKind = {
   read: ({ comp, opts }, kind) => {
     const sets = comp._additionalSpellsFlat.map((block: any, i: number) => ({ label: setLabel(comp._additionalSpellsFlat.length, i, block?.meta?.name), groups: spellGroups(comp, i).map((x) => x.group) }))
-    return { kind, title: ui(comp.modalTitle), note: null, form: { type: 'choose', sets, set: 0 }, skippable: !opts?.isUnskippable }
+    return { kind, title: additionalSpellsTitle(comp), note: null, form: { type: 'choose', sets, set: 0 }, skippable: !opts?.isUnskippable }
   },
   write: ({ comp }, answer: AskAnswer) => {
     if (answer.default) return comp.pGetFormData()
