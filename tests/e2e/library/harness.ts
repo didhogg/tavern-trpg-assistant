@@ -127,6 +127,12 @@ export async function hasSourceFile(sourceId: string, path: string): Promise<boo
   return !!(await files.record(getSource(sourceId), path, view))
 }
 
+/** 读【库】镜像里某个源文件的原文（诊断用：对照中英两版补充文件的位置）；没有 = null。 */
+export async function readSourceFile(sourceId: string, path: string): Promise<string | null> {
+  const view = await revisions.published()
+  return files.get(getSource(sourceId), path, { allowNetwork: false, view })
+}
+
 /** 诊断用：经传话通道叫最近打开的某个小窗做一件事。 */
 export async function callFrame(codeSet: string, fn: string, ...args: unknown[]) {
   const f = [...frames].reverse().find((x) => x.codeSet === codeSet)
