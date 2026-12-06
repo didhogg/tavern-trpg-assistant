@@ -3300,10 +3300,10 @@ function ta(e, t, n, r) {
 		...i,
 		name: e?.name
 	};
-	let a = zt(e.name);
+	let a = zt(e.name), o = a.$t === "system" ? a : ea(e.name, t, n, r);
 	return {
 		...i,
-		name: a.$t === "system" ? a : ea(e.name, t, n, r)
+		name: typeof o == "string" && /[A-Za-z]/.test(o) ? u(e.name) : o
 	};
 }
 async function na(e, t, n) {

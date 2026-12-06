@@ -139,8 +139,11 @@ function markActivity(act: any, texts: Set<string>, codes: Set<string>, names: N
   const rest = { ...mark({ ...act, name: undefined, id: undefined }, texts, codes, names), ...(act?.id === undefined ? {} : { id: act.id }) }
   if (typeof act?.name !== 'string' || !act.name.trim()) return { ...rest, name: act?.name }
   const exit = uiText(act.name)
-  // 出口取到（作者程序字串编号 / 作者模板句 / 语言字典原文）才用；取不到沿用原来的规则（句子里嵌着本人物物品原名的换成本战役语言，如魔杖里的 Magic Missile），再不行显示原文
-  return { ...rest, name: exit.$t === 'system' ? exit : mark(act.name, texts, codes, names) }
+  // 出口取到（作者程序字串编号 / 作者模板句 / 语言字典原文）才用；取不到沿用原来的规则（句子里嵌着本人物物品原名的换成本战役语言，如魔杖里的 Magic Missile）
+  const marked = exit.$t === 'system' ? exit : mark(act.name, texts, codes, names)
+  // 还是原样的英文：作者给物品配的动作（foundry-items.json 等补充文件）中文版在同一条物品的同一个位置已经写好了中文，
+  // 按条目取（fromEntry：显示出口在这个人物用到的条目和同编号补充记录里找同一处）；找不到或不唯一 = 照旧显示英文并记进未翻译
+  return { ...rest, name: typeof marked === 'string' && /[A-Za-z]/.test(marked) ? fromEntry(act.name) : marked }
 }
 
 /**
