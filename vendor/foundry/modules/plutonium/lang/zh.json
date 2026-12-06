@@ -967,5 +967,7 @@
  "TRPGAssistant.UpstreamText.a4f4cc9453bfeab289718f90": "加兼职熟练（这是我的第二个及以后的职业）",
  "TRPGAssistant.UpstreamText.100ead44bea7a230524e3e61": "加职业基础熟练和起始装备（这是我的第一个职业）",
  "TRPGAssistant.UpstreamText.9d01a6237894b51fe3822203": "不加熟练和装备",
- "TRPGAssistant.UpstreamText.3a0a7b7958c21579f9f2ad9f": "额外法术"
+ "TRPGAssistant.UpstreamText.3a0a7b7958c21579f9f2ad9f": "额外法术",
+ "TRPGAssistant.UpstreamText.6b6d7683421472920be3891e": "要按这个职业（{} 级）把可准备的法术填进法术书吗？",
+ "TRPGAssistant.UpstreamSource.6b6d7683421472920be3891e": "Do you want to populate the spellbook for this class (for class levels {})?"
 }

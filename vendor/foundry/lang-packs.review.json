@@ -1784,7 +1784,7 @@
   {
    "package": "module:plutonium",
    "total": 2043,
-   "translated": 969,
+   "translated": 971,
    "fromCommunity": 0,
    "conflicts": 1,
    "groupsWithCategory": 3,
@@ -19929,11 +19929,11 @@
   }
  ],
  "pluginUi": {
-  "total": 378,
-  "final": 344,
+  "total": 379,
+  "final": 345,
   "review": 34,
   "byFrom": {
-   "agent": 230,
+   "agent": 231,
    "dnd5e:DND5E.Abilities": 1,
    "dnd5e:DND5E.ActionAbil": 1,
    "dnd5e:DND5E.ADVANCEMENT.AbilityScoreImprovement.Journal.Name": 1,
@@ -20037,7 +20037,7 @@
    "dnd5e:DND5E.AbilityWis": 1,
    "site:featCollection.json": 1
   },
-  "included": 332,
+  "included": 333,
   "sharedWithUpstream": 36,
   "approvedOverrides": 22,
   "conflicts": [
