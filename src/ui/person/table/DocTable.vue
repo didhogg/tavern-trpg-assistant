@@ -8,8 +8,10 @@ import EntryPage from '../../libview/EntryPage.vue'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'
 import Cell from './Cell.vue'
+import { openEntry } from '../../libview/open'
+import { named, signed } from '../view'
 import PinStrip from './PinStrip.vue'
-import { COLUMNS, DETAIL_ACTIVITIES, ROW_ACTIONS, columnsFor, hiddenColumns, type ColKey, type Domain } from './spec'
+import { COLUMNS, DETAIL_ACTIVITIES, ROW_ACTIONS, columnsFor, hiddenColumns, type ColKey, type Domain, type RowAction } from './spec'
 import type { DocGroup, DocRow } from './rows'
 import { useItemMenu } from './item-menu'
 
@@ -47,20 +49,25 @@ const toggle = (set: Set<string>, key: string): Set<string> => { const n = new S
 
 /** 行按钮（每行 ⋯ 前面的小按钮）：照 row-actions 登记，只放这件物品适用的。 */
 const acts = computed(() => ROW_ACTIONS[props.domain])
+const npc = computed(() => person.sheet?.view?.base?.isNPC === true)
 const shown = (r: DocRow, a: string): boolean => {
   const s = r.item?.system ?? {}
+  if (a === 'favorite') return !npc.value
+  if (a === 'expand') return true
   if (a === 'equip') return 'equipped' in s
   if (a === 'attune') return !!s.attunement && s.identified !== false
   if (a === 'prepare') return !!r.ctx?.preparation?.applicable
   return false
 }
 
+/** 这一组实际占位的行按钮：菜单一定有，其他按钮至少一行用得上才占位（表头、每一行、收列的宽度账用同一份）。 */
+const actsFor = (g: DocGroup): RowAction[] => acts.value.filter((a) => a === 'menu' || g.rows.some((r) => shown(r, a) || r.children.some((c) => shown(c, a))))
 const cols = (g: DocGroup, depth = 0) => {
   // 容器里的东西用自己的一组列（Tidy5e containerContents 分区：价格 · 数量 · 重量），不跟着「容器」组只有容量一列
   const spec = columnsFor(props.domain, depth ? 'contents' : g.type)
   // 行按钮占的宽度也要留出来
   // 行按钮、组头里的法术位圆点（Tidy5e 组头 SpellSlotTracker）占的宽度也要留出来
-  const reserved = 2.5 + acts.value.filter((a) => a !== 'menu' && g.rows.some((r) => shown(r, a))).length * 1.9 + (g.usesSlots ? g.pips.length * 1.15 + 6 : 0)
+  const reserved = 2.5 + (actsFor(g).length - 1) * 1.9 + (g.usesSlots ? g.pips.length * 1.15 + 6 : 0)
   const hide = hiddenColumns(width.value, remPx.value, spec, reserved)
   return spec.sorted.filter((k) => !hide.has(k))
 }
@@ -71,12 +78,26 @@ const rowsOf = (g: DocGroup): Array<DocRow & { depth: number; head: boolean }> =
   return out
 }
 function onMenu(r: DocRow, key: string): void {
-  if (key === 'view') { opened.value = toggle(opened.value, r.id); return }
+  if (key === 'lib') { if (r.ref) openEntry(r.ref as never, r.name); return }
   if (key === 'section') { emit('section', r); return }
   menu.run(r, key)
 }
 const plain = (html: unknown): string => String(html ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim()
 const colW = (k: ColKey): string => `${COLUMNS[k].rem}rem`
+/** 展开最上面的「这一件」：人物手里这一件现在的数值（取这件物品自己的字段，改过就跟着变；库原文在下面）。 */
+function facts(r: DocRow): string[] {
+  const s = r.item?.system ?? {}
+  if (!('quantity' in s)) return []
+  const out = [`数量 ${s.quantity ?? 1}`]
+  const w = Number(r.ctx?.totalWeight)
+  if (Number.isFinite(w) && w) out.push(`重量 ${Math.round(w * 100) / 100} ${named(person.glossary, 'weightUnits', s.weight?.units)}`.trim())
+  if (s.price && Number(s.price.value)) out.push(`价格 ${s.price.value} ${named(person.glossary, 'currencies', s.price.denomination)}`)
+  if (Number(s.magicalBonus)) out.push(`魔法加值 ${signed(Number(s.magicalBonus))}`)
+  if (s.equipped) out.push('已装备')
+  if (s.attuned) out.push('已同调')
+  else if (s.attunement && s.identified !== false) out.push('需要同调')
+  return out
+}
 </script>
 
 <template>
@@ -90,7 +111,7 @@ const colW = (k: ColKey): string => `${COLUMNS[k].rem}rem`
         <slot name="group" :group="grp" />
         <span class="dt-cols" aria-hidden="true">
           <span v-for="k in cols(grp)" :key="k" :style="{ width: colW(k) }">{{ COLUMNS[k].label }}</span>
-          <span class="dt-acts-col" :style="{ width: `${(acts.length - 1) * 1.9 + 2.25}rem` }">
+          <span class="dt-acts-col" :style="{ width: `${(actsFor(grp).length - 1) * 1.9 + 2.25}rem` }">
             <button v-if="creatable" class="dt-add" type="button" :disabled="ro" :aria-label="`新建${grp.label}`" @click="emit('create', grp)"><Icon name="plus" :size="14" /></button>
           </span>
         </span>
@@ -99,7 +120,7 @@ const colW = (k: ColKey): string => `${COLUMNS[k].rem}rem`
         <template v-for="r in rowsOf(grp)" :key="r.id">
         <li v-if="r.head" class="dt-subhead" aria-hidden="true">
           <span class="dt-subhead-name" :style="{ paddingLeft: `${r.depth * 1.25}rem` }">里面的东西</span>
-          <span class="dt-cols"><span v-for="k in cols(grp, r.depth)" :key="k" :style="{ width: colW(k) }">{{ COLUMNS[k].label }}</span><span class="dt-acts-col" :style="{ width: `${(acts.length - 1) * 1.9 + 2.25}rem` }" /></span>
+          <span class="dt-cols"><span v-for="k in cols(grp, r.depth)" :key="k" :style="{ width: colW(k) }">{{ COLUMNS[k].label }}</span><span class="dt-acts-col" :style="{ width: `${(actsFor(grp).length - 1) * 1.9 + 2.25}rem` }" /></span>
         </li>
         <li class="dt-row" :data-open="opened.has(r.id) || undefined" :data-depth="r.depth || undefined" data-testid="ps-row" :data-id="r.id">
           <div class="dt-main">
@@ -107,29 +128,36 @@ const colW = (k: ColKey): string => `${COLUMNS[k].rem}rem`
             <button v-if="r.children.length" class="dt-box" type="button" :aria-expanded="openBoxes.has(r.id)" :aria-label="`${openBoxes.has(r.id) ? '收起' : '展开'}${r.name}里的东西`" @click="openBoxes = toggle(openBoxes, r.id)"><Icon name="caret-right" :size="12" /></button>
             <span v-else class="dt-initial" aria-hidden="true">{{ r.name.slice(0, 1) }}</span>
             <div class="dt-name">
-              <button type="button" class="dt-title" :aria-expanded="opened.has(r.id)" @click="opened = toggle(opened, r.id)">{{ r.name }}<small v-if="Number(r.item?.system?.quantity) > 1" class="dt-qty">×{{ r.item.system.quantity }}</small></button>
+              <span class="dt-title dt-title--text">{{ r.name }}<small v-if="Number(r.item?.system?.quantity) > 1" class="dt-qty">×{{ r.item.system.quantity }}</small></span>
               <small v-if="r.subtitle">{{ r.subtitle }}</small>
             </div>
             <span v-for="k in cols(grp, r.depth)" :key="k" class="dt-cell" :style="{ width: colW(k) }" :data-col="k"><Cell :col="k" :row="r" /></span>
             <span class="dt-acts">
-              <template v-for="a in acts" :key="a">
+              <template v-for="a in actsFor(grp)" :key="a">
                 <template v-if="a !== 'menu' && shown(r, a)">
-                  <button v-if="a === 'equip'" class="dt-act" type="button" :data-on="r.item.system.equipped || undefined" :aria-pressed="!!r.item.system.equipped" :aria-label="r.item.system.equipped ? `卸下${r.name}` : `装备${r.name}`" :title="r.item.system.equipped ? '已装备（点了卸下）' : '未装备（点了装备）'" :disabled="ro" @click="menu.run(r, 'equip')"><Icon name="hand-fist" :size="15" /></button>
+                  <button v-if="a === 'favorite'" class="dt-act" type="button" :data-on="menu.isFav(r) || undefined" :aria-pressed="menu.isFav(r)" :aria-label="menu.isFav(r) ? `取消收藏${r.name}` : `收藏${r.name}`" :title="menu.isFav(r) ? '已收藏到侧栏（点了取消）' : '收藏到侧栏'" :disabled="ro" data-testid="ps-row-fav" @click="menu.run(r, 'fav')"><Icon :name="menu.isFav(r) ? 'star-fill' : 'star'" :size="15" /></button>
+                  <button v-else-if="a === 'expand'" class="dt-act" type="button" :data-on="opened.has(r.id) || undefined" :aria-expanded="opened.has(r.id)" :aria-label="`${opened.has(r.id) ? '收起' : '展开'}${r.name}的资料`" :title="opened.has(r.id) ? '收起资料' : '展开资料'" data-testid="ps-row-expand" @click="opened = toggle(opened, r.id)"><Icon name="book-open" :size="15" /></button>
+                  <button v-else-if="a === 'equip'" class="dt-act" type="button" :data-on="r.item.system.equipped || undefined" :aria-pressed="!!r.item.system.equipped" :aria-label="r.item.system.equipped ? `卸下${r.name}` : `装备${r.name}`" :title="r.item.system.equipped ? '已装备（点了卸下）' : '未装备（点了装备）'" :disabled="ro" @click="menu.run(r, 'equip')"><Icon name="hand-fist" :size="15" /></button>
                   <button v-else-if="a === 'attune'" class="dt-act" type="button" :data-on="r.item.system.attuned || undefined" :aria-pressed="!!r.item.system.attuned" :aria-label="r.item.system.attuned ? `取消同调${r.name}` : `同调${r.name}`" :title="r.item.system.attuned ? '已同调（点了取消）' : '需要同调（点了同调）'" :disabled="ro" @click="menu.run(r, 'attune')"><Icon name="sun" :size="15" /></button>
-                  <button v-else-if="a === 'prepare'" class="dt-act" type="button" :data-on="r.ctx.preparation.cls === 'active' || undefined" :aria-pressed="r.ctx.preparation.cls === 'active'" :aria-label="`${r.ctx.preparation.title}：${r.name}`" :title="r.ctx.preparation.title" :disabled="ro || r.ctx.preparation.disabled" @click="menu.run(r, 'prepare')"><Icon name="book-open-text" :size="15" /></button>
+                  <button v-else-if="a === 'prepare'" class="dt-act" type="button" :data-on="r.ctx.preparation.cls === 'active' || undefined" :aria-pressed="r.ctx.preparation.cls === 'active'" :aria-label="`${r.ctx.preparation.title}：${r.name}`" :title="r.ctx.preparation.title" :disabled="ro || r.ctx.preparation.disabled" @click="menu.run(r, 'prepare')"><Icon name="check-circle" :size="15" /></button>
                 </template>
                 <span v-else-if="a !== 'menu'" class="dt-act-gap" aria-hidden="true" />
               </template>
-              <MoreMenu :label="r.name" :items="menu.entries(r, { open: opened.has(r.id), tab })" @select="onMenu(r, $event)" />
+              <MoreMenu :label="r.name" :items="menu.entries(r, { tab })" @select="onMenu(r, $event)" />
             </span>
           </div>
           <div v-if="opened.has(r.id)" class="dt-detail">
+            <p v-if="facts(r).length" class="dt-facts" data-testid="ps-facts"><b>这一件</b>{{ facts(r).join(' · ') }}</p>
             <EntryPage v-if="r.ref" :entry-ref="r.ref as never" body-only />
             <p v-else-if="plain(r.item?.system?.description?.value)" class="dt-desc">{{ plain(r.item.system.description.value) }}</p>
             <p v-else class="ps-drawer-note">这一项没有说明文字。</p>
             <ul v-if="DETAIL_ACTIVITIES[domain] && Array.isArray(r.ctx?.activities) && r.ctx.activities.length" class="dt-activities" aria-label="活动">
               <li v-for="(a, i) in r.ctx.activities" :key="i"><b>{{ a.name }}</b><span v-if="a.labels?.activation">{{ a.labels.activation }}</span><span v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</span><span v-if="a.labels?.save">{{ a.labels.save }}</span><span v-if="a.labels?.range">{{ a.labels.range }}</span><span v-if="a.labels?.target">{{ a.labels.target }}</span></li>
             </ul>
+            <div class="dt-detail-foot">
+              <button v-if="r.ref" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-open-lib" @click="onMenu(r, 'lib')">在库里打开「{{ r.name }}」</button>
+              <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust" @click="onMenu(r, 'edit')">{{ 'quantity' in (r.item?.system ?? {}) ? '调整这件物品' : '编辑' }}</button>
+            </div>
           </div>
         </li>
         </template>

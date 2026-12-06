@@ -80,8 +80,8 @@ try {
   check('撤销：药水回到 1', (await qty()) === 1)
   await row('胸甲').getByRole('button', { name: '卸下胸甲' }).click(); await settle(page, 1500)
   check('卸下胸甲：按钮变「装备」', (await row('胸甲').getByRole('button', { name: '装备胸甲' }).count()) === 1)
-  await row('健康护符').getByRole('button', { name: /更多操作/ }).click(); await page.getByRole('menuitem', { name: '取消同调' }).click(); await settle(page, 1500)
-  check('取消同调：出现「同调」按钮，页底 0 / 3', (await row('健康护符').getByRole('button', { name: '同调健康护符' }).count()) === 1 && /同调 0 \/ 3/.test(await page.getByTestId('ps-attune-count').innerText()))
+  await row('健康护符').getByRole('button', { name: '取消同调健康护符' }).click(); await settle(page, 1500)
+  check('取消同调（行上的同调开关）：出现「同调」按钮，页底 0 / 3', (await row('健康护符').getByRole('button', { name: '同调健康护符' }).count()) === 1 && /同调 0 \/ 3/.test(await page.getByTestId('ps-attune-count').innerText()))
   const uses = row('治疗药水').getByRole('textbox', { name: '治疗药水剩余次数' })
   await uses.fill('-1'); await uses.press('Enter'); await settle(page, 1500)
   check('药水次数 −1：0 / 1', (await S(`s.items.find((i) => i.type === 'consumable')?.system.uses.spent`)) === 1)
@@ -90,9 +90,9 @@ try {
   check('删除药水', !/治疗药水/.test(await bagText()))
   await page.getByTestId('ps-undo').click(); await settle(page, 1500)
   check('撤销删除：药水回来了', /治疗药水/.test(await bagText()))
-  await row('胸甲').locator('.dt-title').click(); await settle(page, 2500)
+  await row('胸甲').getByTestId('ps-row-expand').click(); await settle(page, 2500)
   const detail = await page.locator('.dt-detail').innerText()
-  check('点名字原地展开作者原文（中文）', detail.length > 10 && han(detail) && !/读不出来|没读出来/.test(detail), detail.replace(/\s+/g, ' ').slice(0, 120))
+  check('点 📖 原地展开作者原文（中文）', detail.length > 10 && han(detail) && !/读不出来|没读出来/.test(detail), detail.replace(/\s+/g, ' ').slice(0, 120))
   await shot('03-bag-open')
 
   // ---- 加物品（从库里选，和从模板加入同一个两栏页）----

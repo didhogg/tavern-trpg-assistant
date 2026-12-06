@@ -61,9 +61,9 @@ try {
   // 行动页照 Tidy5e isItemInActionList：没有动作类型的被动特性不进行动页（11-24 改）
   check('行动页照 Tidy5e：被动特性不进行动页', !(await page.locator('[data-testid=ps-act-passive]').count()))
   check('行动页没有生的语言键或英文类别', !raw(act), act.replace(/\s+/g, ' ').slice(0, 300))
-  await page.getByTestId('ps-act-action').locator('.dt-title').first().click(); await settle(page, 2500)
+  await page.getByTestId('ps-act-action').getByTestId('ps-row-expand').first().click(); await settle(page, 2500)
   const detail = await page.locator('.dt-detail').innerText()
-  check('点一行原地展开作者原文（中文）', detail.length > 10 && han(detail) && !/读不出来|没读出来/.test(detail), detail.replace(/\s+/g, ' ').slice(0, 160))
+  check('点 📖 原地展开作者原文（中文）', detail.length > 10 && han(detail) && !/读不出来|没读出来/.test(detail), detail.replace(/\s+/g, ' ').slice(0, 160))
   await shot('02-pc-action-open')
   await page.getByTestId('ps-actions-search').fill('不会有这个名字'); await settle(page, 300)
   check('搜不到时说明', /没有符合的行动/.test(await page.getByTestId('ps-actions').innerText()))

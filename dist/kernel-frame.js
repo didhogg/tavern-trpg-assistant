@@ -5034,8 +5034,9 @@ function Es(e, t, n) {
 		}, [r]),
 		glossary: () => e([], async () => {
 			if (!mi()) throw Error("开机时没有记下登记表原值（registry-keys.ts）");
-			return {
-				tables: Object.fromEntries(Object.entries(V.CONFIG.DND5E ?? {}).map(([e, t]) => [e, M(e, t)]).filter(([, e]) => Object.keys(e).length)),
+			let e = Object.fromEntries(Object.entries(V.CONFIG.DND5E ?? {}).map(([e, t]) => [e, M(e, t)]).filter(([, e]) => Object.keys(e).length)), t = [...V.Parser?.COIN_ABVS ?? []];
+			return t.length && (e.currencies = Object.fromEntries(t.map((e) => [e, i(e, t)]))), {
+				tables: e,
 				statuses: (V.CONFIG.statusEffects ?? []).flatMap((e) => typeof e?.name == "string" ? [{
 					id: e.id,
 					name: j(e.name, vi(e.id)) ?? d(e.name, null),

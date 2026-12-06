@@ -40,23 +40,25 @@ export function columnsFor(domain: Domain, groupType: string | null): { sorted: 
   return { sorted: [...keys].sort((a, b) => part[a]!.order - part[b]!.order), dropOrder: [...keys].sort((a, b) => part[a]!.priority - part[b]!.priority) }
 }
 /** 名字列至少留多宽（Tidy5e COLUMN_PRIMARY_MIN_WIDTH_REMS）；其余按宽度从低优先级开始收。 */
-export const PRIMARY_MIN_REM = 15
+export const PRIMARY_MIN_REM = 11.5
 export function hiddenColumns(widthPx: number, remPx: number, cols: { sorted: ColKey[]; dropOrder: ColKey[] }, reservedRem: number): Set<ColKey> {
   let need = cols.sorted.reduce((n, k) => n + COLUMNS[k].rem, 0) + PRIMARY_MIN_REM + reservedRem
   const avail = widthPx / remPx
   const hide = new Set<ColKey>()
-  for (const k of cols.dropOrder) { if (need <= avail) break; hide.add(k); need -= COLUMNS[k].rem }
+  // 优先级最高的那一列（背包是数量）不收：窗口再窄也留着，名字列让一让（驾驶员 12-06：窄窗里要看得到、改得了数量）
+  for (const k of cols.dropOrder.slice(0, -1)) { if (need <= avail) break; hide.add(k); need -= COLUMNS[k].rem }
   return hide
 }
 
 /** 每行按钮（Tidy5e row-actions 分区里平时（锁定模式）就显示的那些：状态开关 + ⋯；编辑 / 删除在 Tidy5e 解锁时才出现，
  *  我们放在 ⋯ 菜单里随时可用——驾驶员 11-15 定不做锁定模式，插件窗口窄，省下的宽度留给列）。 */
-export type RowAction = 'prepare' | 'attune' | 'equip' | 'menu'
+export type RowAction = 'favorite' | 'prepare' | 'attune' | 'equip' | 'expand' | 'menu'
+/** 行上的按钮（驾驶员 12-06 D4，行动 / 法术 / 特性 / 背包四张表同一套）：★ 收藏 · 状态开关（同调 / 装备 / 准备）· 📖 展开 · ⋯。名字不再是按钮。 */
 export const ROW_ACTIONS: Record<Domain, RowAction[]> = {
-  action: ['menu'],
-  feature: ['menu'],
-  inventory: ['attune', 'equip', 'menu'],
-  spell: ['prepare', 'menu'],
+  action: ['favorite', 'expand', 'menu'],
+  feature: ['favorite', 'expand', 'menu'],
+  inventory: ['favorite', 'attune', 'equip', 'expand', 'menu'],
+  spell: ['favorite', 'prepare', 'expand', 'menu'],
   effect: ['menu'],
 }
 

@@ -9,6 +9,8 @@ import FieldsHeader from './FieldsHeader.vue'
 import SkillTableDialog from './SkillTableDialog.vue'
 import SpecialTraitsPage from './SpecialTraitsPage.vue'
 import ItemPickPage from './ItemPickPage.vue'
+import CurrencyPage from './CurrencyPage.vue'
+import AttunePage from './AttunePage.vue'
 import ImportAsk from './ask/ImportAsk.vue'
 import type { AddKind } from '../../rules/kernel/card-types'
 import type { PickKeep } from '../libview/usePickList'
@@ -89,3 +91,11 @@ export function openImportReplace(entryRef: unknown, name: string, replace?: { i
   })
 }
 
+/** 钱币管理（背包页钱币行的按钮；官方 CurrencyManager 的换算页）。 */
+export function openCurrency(): void {
+  useModalStore().open({ key: 'person-currency', title: '钱币管理', component: markRaw(CurrencyPage), variant: 'dialog', width: 480, height: 420 })
+}
+/** 同调面板（背包页「同调 x / y」）：已同调、等着同调的物品，最多同调几件。 */
+export function openAttune(): void {
+  useModalStore().open({ key: 'person-attune', title: '同调', component: markRaw(AttunePage), variant: 'dialog', width: 520, height: 560 })
+}

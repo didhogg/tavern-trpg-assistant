@@ -5,8 +5,9 @@ import { markRaw } from 'vue'
 import { usePersonStore } from '../../../stores/person'
 import { useModalStore } from '../../../stores/modal'
 import SplitPage from './SplitPage.vue'
+import PlacePage from './PlacePage.vue'
 import { openFields } from '../edit-open'
-import { PINS_PATH, pinsOf, shownName, type DocRow } from './rows'
+import { PINS_PATH, pinsOf, type DocRow } from './rows'
 
 export interface MenuEntry { key: string; label: string; danger?: boolean; disabled?: boolean }
 
@@ -22,31 +23,25 @@ export function useItemMenu() {
   const isFav = (r: DocRow): boolean => favs().some((f) => f.id === favId(r.id))
   const set = (label: string, r: DocRow, path: string, value: unknown) => person.edit(label, [{ kind: 'item', itemId: r.id, path, value }])
 
-  /** 这件物品现在有哪些菜单项（顺序 = Tidy5e：常用 → 动作 → 自定义 → 危险）。open = 看说明（展开这一行）。 */
-  function entries(r: DocRow, opts: { open?: boolean; tab?: string } = {}): MenuEntry[] {
+  /**
+   * 这件物品现在有哪些菜单项（驾驶员 12-06 瘦身）：行上已经有的不再放菜单——★ 收藏、同调 / 装备 / 准备开关、📖 展开。
+   * 留下：查看资料（有库引用）· 编辑 · 放到哪个容器… · 复制 · 拆分 · 做成卷轴 / 活动设置 · 鉴定 · 行动页与置顶（C 单元并进物品卡） · 移到自定义分组（D 单元并进「放到…」） · 删除。
+   */
+  function entries(r: DocRow, opts: { tab?: string } = {}): MenuEntry[] {
     const s = r.item?.system ?? {}
     const ro = person.readOnly
     const npc = person.sheet?.view?.base?.isNPC === true
-    const out: MenuEntry[] = [
-      { key: 'view', label: opts.open ? '收起说明' : '查看说明' },
-      { key: 'edit', label: '编辑', disabled: ro },
-    ]
-    if (s.attunement && r.ctx?.attunement?.applicable !== false && s.identified !== false) out.push({ key: 'attune', label: s.attuned ? '取消同调' : '同调', disabled: ro })
-    if ('equipped' in s) out.push({ key: 'equip', label: s.equipped ? '卸下' : '装备', disabled: ro })
-    if (r.type === 'spell' && r.ctx?.preparation?.applicable && !r.ctx.preparation.disabled && !s.linkedActivity) out.push({ key: 'prepare', label: Number(s.prepared) === 1 ? '取消准备' : '准备', disabled: ro })
+    const out: MenuEntry[] = []
+    if (r.ref) out.push({ key: 'lib', label: '查看资料' })
+    out.push({ key: 'edit', label: 'quantity' in s ? '编辑这件物品' : '编辑', disabled: ro })
     if (r.ctx?.uses?.hasRecharge) out.push({ key: 'charge', label: r.ctx.uses.isOnCooldown ? '充能（恢复）' : '消耗充能', disabled: ro })
-    if (!npc) out.push({ key: 'fav', label: isFav(r) ? '取消收藏' : '收藏到侧栏', disabled: ro })
     if (npc && 'quantity' in s) out.push({ key: 'gear', label: (s.properties ?? []).includes('gear') ? '取消随身装备' : '标为随身装备', disabled: ro })
+    if ('container' in s) out.push({ key: 'place', label: '放到哪个容器…', disabled: ro })
+    if (r.type !== 'class' && r.type !== 'subclass') out.push({ key: 'duplicate', label: '复制一份', disabled: ro })
     if (Number(s.quantity) > 1) out.push({ key: 'split', label: '拆分堆叠…', disabled: ro })
     if (r.type === 'spell' && !s.linkedActivity) out.push({ key: 'scroll', label: '做成卷轴', disabled: ro })
     if (r.type === 'spell' && s.linkedActivity) out.push({ key: 'activity', label: '活动设置', disabled: ro })
     if (s.identified === false) out.push({ key: 'identify', label: '鉴定', disabled: ro })
-    if (r.type !== 'class' && r.type !== 'subclass') out.push({ key: 'duplicate', label: '复制一份', disabled: ro })
-    // 放进 / 拿出容器（Tidy5e 用拖动；我们没有拖放，放进菜单）
-    if ('container' in s) {
-      for (const c of (person.sheet?.items ?? []) as any[]) if (c.type === 'container' && (c.id ?? c._id) !== r.id && (c.id ?? c._id) !== s.container) out.push({ key: `into:${c.id ?? c._id}`, label: `放进「${shownName(person.sheet!, String(c.id ?? c._id))}」`, disabled: ro })
-      if (s.container) out.push({ key: 'out', label: '从容器里拿出来', disabled: ro })
-    }
     if (!npc && r.type !== 'facility') out.push({ key: 'actionList', label: inActions(r) ? '从行动页拿掉' : '显示到行动页', disabled: ro })
     out.push({ key: 'section', label: '移到自定义分组…', disabled: ro })
     if (opts.tab) out.push({ key: `pin:${opts.tab}`, label: pinsOf(person.sheet!, opts.tab).includes(r.id) ? '取消置顶' : '置顶到这一页', disabled: ro })
@@ -54,7 +49,7 @@ export function useItemMenu() {
     return out
   }
 
-  /** 执行菜单项；view / section 由表格自己处理（返回 false）。 */
+  /** 执行菜单项；lib / section 由表格自己处理（返回 false）。 */
   function run(r: DocRow, key: string): boolean {
     const s = r.item?.system ?? {}
     switch (key) {
@@ -80,7 +75,7 @@ export function useItemMenu() {
       case 'actionList': void set(inActions(r) ? `把${r.name}从行动页拿掉` : `把${r.name}显示到行动页`, r, 'flags.tavern-trpg.actionList', !inActions(r)); return true
       case 'identify': void set(`鉴定了${r.name}`, r, 'system.identified', true); return true
       case 'duplicate': void person.duplicate(`复制了${r.name}`, r.id, `${r.name}（副本）`); return true
-      case 'out': void set(`把${r.name}拿出容器`, r, 'system.container', null); return true
+      case 'place': modal.open({ key: `person-place:${r.id}`, title: `「${r.name}」放到哪个容器`, component: markRaw(PlacePage), props: { itemId: r.id, name: r.name, current: s.container ?? null }, variant: 'dialog', width: 460, height: 380 }); return true
       case 'remove': void person.remove(`删除了${r.name}`, r.id); return true
       default: {
         if (key.startsWith('pin:')) {
@@ -88,9 +83,7 @@ export function useItemMenu() {
           void person.edit(cur.includes(r.id) ? `取消置顶${r.name}` : `置顶了${r.name}`, [{ kind: 'set', path: `${PINS_PATH}.${tab}`, value: cur.includes(r.id) ? cur.filter((x) => x !== r.id) : [...cur, r.id] }])
           return true
         }
-        if (!key.startsWith('into:')) return false
-        const box = ((person.sheet?.items ?? []) as any[]).find((c) => (c.id ?? c._id) === key.slice(5))
-        void set(`把${r.name}放进${box ? shownName(person.sheet!, key.slice(5)) : '容器'}`, r, 'system.container', key.slice(5)); return true
+        return false
       }
     }
   }

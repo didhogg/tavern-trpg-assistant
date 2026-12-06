@@ -5,7 +5,7 @@ import type { ChallengePreview, SheetRequest } from '../person-views'
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象没有类型声明。 */
 
 import { itemState, type ActorGetter, type Operate } from './commands-items'
-import { fromAuthor } from '../shown'
+import { fromAuthor, valueText } from '../shown'
 import { itemText } from './sheet-texts'
 import { itemForStateKey } from '../../../core/saves/state'
 import { sheetView } from './sheet-view'
@@ -327,6 +327,10 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
     glossary: () => operate([], async () => {
       if (!registryCaptured()) throw Error('开机时没有记下登记表原值（registry-keys.ts）')
       const tables = Object.fromEntries(Object.entries(g.CONFIG.DND5E ?? {}).map(([name, t]) => [name, tableNames(name, t)]).filter(([, rows]) => Object.keys(rows as object).length))
+      // 币种名：dnd5e 中文包把五种币翻成 PP / GP…（社区 5e_chn 的选择），中文名只有作者的币种表有——和起始装备的币种名同一条路：
+      // 标成作者「值」表里的名字（作者 Parser 的币种表，本战役作者小窗：中文战役即中文），显示出口 display.ts 取字（starting-options.ts 同写法）
+      const coins: string[] = [...(g.Parser?.COIN_ABVS ?? [])]
+      if (coins.length) (tables as Record<string, unknown>).currencies = Object.fromEntries(coins.map((key) => [key, valueText(key, coins)]))
       // 状态清单按运行时最终的列表（dnd5e 开机后才把自己的状态加进去）；名字找不到语言键的照样列出、记为没翻到，不悄悄丢掉
       const statuses = (g.CONFIG.statusEffects ?? []).flatMap((s: any) => typeof s?.name === 'string'
         ? [{ id: s.id, name: nameText(s.name, statusKey(s.id)) ?? fromAuthor(s.name, null), img: s.img ?? null, manualCondition: manualCondition(s.id) }] : [])

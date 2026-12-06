@@ -122,3 +122,25 @@
 @container dt (max-width: 600px) { .dt-opt-1 { display: none; } }
 @container dt (max-width: 440px) { .dt-opt-2 { display: none; } }
 .dt-filter-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 2px; padding: 0 4px; border-radius: var(--r-pill); background: var(--primary); color: var(--on-primary); font-size: 11px; }
+
+/* 背包页顶部：钱币 + 同调一行、添加一行（驾驶员 12-06 B1，顺序：工具条 → 钱币同调 → 添加 → 负重 → 表） */
+.ps-money { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--bg-sunk); }
+.ps-coin small b { font-weight: 600; margin-left: 2px; }
+.ps-attune-btn { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.ps-attune-btn[data-over] { color: var(--danger-text); }
+.ps-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
+.cur-list { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--sp-2); }
+.cur-list li { display: flex; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); }
+.att-count { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-2); font-weight: 600; }
+.att-count[data-over] { color: var(--danger-text); }
+.att-h { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sm); color: var(--text2); }
+.att-list { list-style: none; margin: 0; padding: 0; }
+.att-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 44px; border-top: var(--border) solid var(--line); }
+.att-list li:first-child { border-top: 0; }
+
+/* 行：名字是普通文字（点 📖 才展开）；展开里最上面是「这一件」，最下面是两个按钮（驾驶员 12-06 D4） */
+.dt-title--text { cursor: default; }
+.dt-title--text:hover { color: var(--text); }
+.dt-facts { margin: 0 0 var(--sp-2); display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); color: var(--text); }
+.dt-facts b { color: var(--text2); font-weight: 600; }
+.dt-detail-foot { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
