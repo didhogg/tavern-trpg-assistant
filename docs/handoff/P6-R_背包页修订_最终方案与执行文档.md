@@ -78,8 +78,8 @@
 | D6 | 物品卡首版：头部条、开关、放在、详情、说明、活动页签（列表、编辑、删除）；「效果」页签先沿用现有入口；「添加动作」等 B7 | **C 单元前先问** |
 | D7 | 快捷新建的物品没有库里出处（没有库原文与术语链接），可以接受 | **C 单元前先问** |
 | D8 | 钱币显示为「金 GP」中文加缩写 | **12-06 已批准（按推荐）** |
-| D11 | A5 提取范围的缺口：动作名还来自作者程序自带的自动化数据（私人完整版 `modules/plutonium/data/*foundry*.json`，约 864 个不同名字），公开版没有这些文件，生成器读不到；译文要写进本机私人语言文件（不进 Git），需要新增一个语言文件登记，不能放 `vendor/private/modules/plutonium/lang/zh.json`（会盖掉自带的）。 | **待驾驶员定**（见 §22 12-06 测量记录） |
-| D12 | 施法动作（Plutonium 导入时用法术英文名起的动作名，如丛林法杖里的 Animal Friendship）按库里的法术中文名显示：动作的 `spell.uuid` 指向官方法术包 → 用作者编号（法术页 + PHB/XPHB + 名字编号）走现有「按编号取库名」出口，取不到回退原文 | **待驾驶员定**（推荐：做，只用现有出口，不新增存档字段） |
+| D11 | **（12-06 撤回）** 原写「作者程序自带自动化数据的动作名要走私人语言文件」：这是我的设想，不是事实，也违反「语言按编号取」。撤回：不新增任何私人语言文件。没有编号可取语言的名字（见 §13）保持原文，由驾驶员决定要不要批复译文。 | **已撤回** |
+| D12 | 施法动作（Plutonium 导入时用法术英文名起的动作名）按**法术编号**取库里的法术中文名，走现有「按作者编号取库名」出口。作者自动化数据里这类动作 290 个全都带作者法术编号（形如 `@spell[augury\|xphb]`）；人物身上的动作里则是 `spell.uuid` 指向官方法术包的编号，换回作者编号再取库名。取不到退回原文。不新增存档字段、不新增语言文件。 | **待驾驶员定**（推荐：做） |
 
 撤回的口头说法：①「库里新建与快捷新建并成一个页面」；②「常用字段加折叠全部字段」；③「用数据管线翻译工具给动作名出对照」；④「活动设置是现成入口」（它只对带关联活动的法术出现）。
 
@@ -206,7 +206,7 @@
 | 作者程序写死的名字 | `Attack`、`Save`、`Damage`（徒手打击等） | 中文包里已有键 | A4 接线即可 |
 | 官方资料包里写的名字 | `Drink`、`Attempt Escape/Pick/Break`、`Use Tools`、`Cast`、`Exhale Fire`、`Grapple/Shove` | 无键 → 英文 | A5 扩提取范围，重跑生成器；三路（批复 → 5e_chn → 大译名表）都没命中的进复核清单 |
 | 名字恰好等于人物身上某件物品/法术名 | 魔杖里的 `Magic Missile` | 碰巧变中文（`sheet-view.ts` 第④条规则） | 不依赖，不删 |
-| 作者程序自带的自动化数据（私人完整版 `modules/plutonium/data/foundry-items.json`、`class/foundry.json`、`foundry-feats.json`、`foundry-optionalfeatures.json`、`foundry-races.json`、`spells/foundry.json`） | `Transform Valuables`、`Monk Attack`、`Breath Weapon (Cone)`… | 无键 → 英文 | **A5 没覆盖**：公开版 `vendor/foundry/modules/plutonium` 没有这些文件；见 D11 |
+| 作者程序自带的自动化数据（私人完整版 `modules/plutonium/data/foundry-items.json`、`class/foundry.json`、`foundry-feats.json`、`foundry-optionalfeatures.json`、`foundry-races.json`、`spells/foundry.json`） | `Transform Valuables`、`Monk Attack`、`Breath Weapon (Cone)`… | 无键 → 英文 | **A5 没覆盖**：公开版目录里没有这些数据文件；这类名字没有挂在编号上的中文，保持原文，见 D11（已撤回） |
 | Plutonium 导入时给施法动作起的名字（= 法术英文名） | 丛林法杖的 `Animal Friendship`、`Haste`、`Power Word Kill` | 无键 → 英文（人物身上没有同名法术物品时规则④也不生效） | D12：按库里法术中文名取 |
 | 自动化附加数据 plutonium-addon-automation（PAA） | — | 结算引擎没装它（`vendor/foundry/manifest.json` 只有 dnd5e 6.1.0、lib-wrapper、plutonium），没有接线 | 不涉及 |
 
@@ -329,6 +329,12 @@
 - 结果：动作 185 个，其中英文 96 个，不同英文名 72 个；44 个在官方资料包动作名里，28 个不在。28 个里约 24 个是施法动作的法术名（Plutonium 导入时用法术英文名起的，动作的 `spell.uuid` 指向官方法术包），其余是作者程序自带自动化数据的名字（如 `Transform Valuables` 只在私人版 `data/foundry-items.json`）。
 - 作者程序自带的自动化数据文件（私人版）：`foundry-items.json` 491 个有名字的动作、`class/foundry.json` 331、`foundry-feats.json` 101、`spells/foundry.json` 88、`foundry-optionalfeatures.json` 59、`foundry-races.json` 31，合计约 864 个不同名字。公开版 `vendor/foundry/modules/plutonium` 没有这些文件，生成器（只读公开版）读不到；私人版 `vendor/private` 被 Git 忽略。
 - 结论：A5 只覆盖了资料包与作者程序字串，不完整；补法见 D11、D12，等驾驶员定。PAA 没装、没接线，不涉及。
+
+**2026-12-06 · 更正：私人版与 D11** · 无代码改动
+- 驾驶员指出「私人版不是只多人物建卡器吗、语言不是按编号取吗」，我上一轮 D11 的说法是设想，已撤回。
+- 实测私人版与公开版 `modules/plutonium` 的差别：私人版的程序里人物建卡器相关代码更多（`Charactermancer` 出现 742 次，公开版 495 次），**同时**多出作者的 `data/` 数据文件夹（`class`、`spells`、`bestiary`、`adventure`、`book`、`generated` 和 `foundry-*.json` 自动化数据等）。所以私人版不只是建卡器，也带数据；结算小窗取模块文件时，先到登记的私人文件夹取（`module-roots.ts`），所以动作的来源包括私人版里的 `foundry-items.json`。
+- 但「名字怎么变中文」与「数据在哪个文件夹」是两件事：语言一律按作者编号取库里的中文，不为私人数据另开语言文件。
+- 作者自动化数据 `foundry-items.json` 的真实结构：`item[i].activities[]`；施法动作没写名字、带作者法术编号（290 个，全部形如 `@spell[名|来源]`），可按编号取库里法术中文名（D12）；另有 462 个写了名字的动作（如 `Transform Valuables`），我核对这批名字能否在对应物品的条目小节标题里按位置找到中文，结论是**没核成**（第一次解析结构有误，改正后只有 10 件物品能对上我手边的 5etools 2014 数据，样本太小），所以这批名字有没有挂在编号上的中文，未证实。
 
 ## 23. 发现的别的问题（只记一行，不在本方案处理）
 - 行动页、法术页的物品行大概率有同样的英文活动名问题（A4/A5 接线后应一并受益，待验证）。
