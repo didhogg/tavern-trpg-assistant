@@ -109,8 +109,8 @@ const parts = computed(() => {
 const autoPaths = computed(() => Object.keys((person.sheet?.autoValues ?? {}) as Record<string, unknown>))
 const sectionAuto = (i: number): string[] => (sectionNodes.value[i]?.children ?? []).map((n) => n.path).filter((p) => autoPaths.value.includes(p))
 const revertSection = (i: number, title?: string): void => { void person.revert(`${props.title}${title ? `的${title}` : ''}用回自动`, sectionAuto(i)) }
-/** 字段路径 = 基准路径 + 「.」+ 给的相对路径（整段相等，不是「结尾一样」：不然 max 会把 attack.roll.max 也认进来）。 */
-const matches = (n: ShownField, suffix: string, base: string = props.target.path): boolean => n.path === `${base}.${suffix}`
+/** 字段路径 = 基准路径 + 「.」+ 给的相对路径（整段相等，不是「结尾一样」：不然 max 会把 attack.roll.max 也认进来）；相对路径以「.*」结尾 = 这一组下面所有能改的字段（如伤害 damage.base.*）。 */
+const matches = (n: ShownField, suffix: string, base: string = props.target.path): boolean => (suffix.endsWith('.*') ? n.path.startsWith(`${base}.${suffix.slice(0, -1)}`) : n.path === `${base}.${suffix}`)
 /** 分栏：每栏的字段节点（只摆能改的，按给的顺序）。 */
 const sectionNodes = computed<Array<ShownField | null>>(() => {
   void loading.value

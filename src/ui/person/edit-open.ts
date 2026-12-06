@@ -11,6 +11,8 @@ import SpecialTraitsPage from './SpecialTraitsPage.vue'
 import ItemPickPage from './ItemPickPage.vue'
 import CurrencyPage from './CurrencyPage.vue'
 import AttunePage from './AttunePage.vue'
+import ItemCard from './ItemCard.vue'
+import NewItemPage from './table/NewItemPage.vue'
 import ImportAsk from './ask/ImportAsk.vue'
 import type { AddKind } from '../../rules/kernel/card-types'
 import type { PickKeep } from '../libview/usePickList'
@@ -98,4 +100,14 @@ export function openCurrency(): void {
 /** 同调面板（背包页「同调 x / y」）：已同调、等着同调的物品，最多同调几件。 */
 export function openAttune(): void {
   useModalStore().open({ key: 'person-attune', title: '同调', component: markRaw(AttunePage), variant: 'dialog', width: 520, height: 560 })
+}
+/** 物品卡：战役里调整人物手里这一件（头部条、开关、放在、说明 / 详情 / 活动 / 效果）；不是库里的条目。 */
+export function openItemCard(itemId: string, startTab?: 'desc' | 'detail' | 'acts' | 'effects', replace = false): void {
+  const page = { key: `person-item-card:${itemId}`, title: '调整这件物品', component: markRaw(ItemCard), props: { itemId, startTab }, variant: 'dialog' as const, width: 720, height: 780 }
+  if (replace) useModalStore().replace(page)
+  else useModalStore().open(page)
+}
+/** 快捷新建物品：类型 · 名字 · 数量，建好直接打开物品卡。type = 先选哪一类（组头 ＋ 带进来）。 */
+export function openNewItem(type?: string): void {
+  useModalStore().open({ key: `person-new-item:${type ?? ''}`, title: '新建物品', component: markRaw(NewItemPage), props: { type }, variant: 'dialog', width: 520, height: 480 })
 }

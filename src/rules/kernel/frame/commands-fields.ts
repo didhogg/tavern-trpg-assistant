@@ -53,7 +53,9 @@ export function fieldText(v: unknown): FrameText | null {
  * 官方字段定义里没带选项、由 dnd5e 官方设置窗口另给选项的字段（登记，照 module/applications/actor/config/*.mjs 与 api/base-config-sheet.mjs）。
  * 选项都取官方配置表 / 语言键，不手写名字。
  */
-const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string) => Array<[string | number, unknown]> }> = [
+/** 官方配置表（{ 键: 名字串 } 或 { 键: { label } }）→ [键, 名字]。 */
+const labelled = (table: any): Array<[string, unknown]> => Object.entries<any>(table ?? {}).map(([v, x]) => [v, typeof x === 'string' ? x : x?.label ?? x?.name ?? v])
+const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string, doc?: any) => Array<[string | number, unknown]> }> = [
   // base-config-sheet：advantageModeOptions
   { path: /\.roll\.mode$/, options: () => [[-1, 'DND5E.Disadvantage'], [0, 'DND5E.Normal'], [1, 'DND5E.Advantage']] },
   // ability-config：豁免只有不熟练 / 熟练两档
@@ -68,6 +70,17 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string) => Array<[str
   { path: /^system\.attributes\.ac\.calcs?$/, options: () => Object.entries(g.CONFIG.DND5E.armorClasses).map(([v, a]: [string, any]) => [v, a.label]) },
   // movement-senses / languages-config：单位
   { path: /^system\.attributes\.(movement|senses)\.units$/, options: () => Object.entries(g.CONFIG.DND5E.movementUnits).map(([v, a]: [string, any]) => [v, a.label]) },
+  // 物品详情（物品卡）：官方物品页的选项来自各类物品的详情模板（details-<类型>.hbs），取官方配置表，按物品类型挑表
+  { path: /^system\.type\.value$/, options: (_p, doc) => labelled(({ weapon: g.CONFIG.DND5E.weaponTypes, equipment: g.CONFIG.DND5E.equipmentTypes, consumable: g.CONFIG.DND5E.consumableTypes, tool: g.CONFIG.DND5E.toolTypes, loot: g.CONFIG.DND5E.lootTypes } as Record<string, unknown>)[doc?.type] ?? {}) },
+  { path: /^system\.type\.subtype$/, options: (_p, doc) => labelled((({ consumable: g.CONFIG.DND5E.consumableTypes, loot: g.CONFIG.DND5E.lootTypes } as Record<string, any>)[doc?.type])?.[doc?.system?.type?.value]?.subtypes) },
+  { path: /^system\.properties$/, options: (_p, doc) => [...(g.CONFIG.DND5E.validProperties?.[doc?.type] ?? [])].map((k: string) => [k, g.CONFIG.DND5E.itemProperties?.[k]?.label ?? k]) },
+  { path: /^system\.mastery$/, options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.weaponMasteries)] },
+  { path: /^system\.attunement$/, options: () => [['', 'DND5E.AttunementNone'], ...labelled(g.CONFIG.DND5E.attunementTypes)] },
+  { path: /^system\.proficient$/, options: (_p, doc) => Object.entries(doc?.type === 'tool' ? g.CONFIG.DND5E.proficiencyLevels : g.CONFIG.DND5E.weaponAndArmorProficiencyLevels).map(([v, l]) => [Number(v), l]) },
+  { path: /^system\.ability$/, options: (_p, doc) => (doc?.documentName === 'Item' ? [['', 'DND5E.Default'], ...Object.entries(g.CONFIG.DND5E.abilities).map(([v, a]: [string, any]) => [v, a.label] as [string, unknown])] : []) },
+  { path: /^system\.(weight\.units|capacity\.weight\.units)$/, options: () => labelled(g.CONFIG.DND5E.weightUnits) },
+  { path: /^system\.capacity\.volume\.units$/, options: () => labelled(g.CONFIG.DND5E.volumeUnits) },
+  { path: /^system\.range\.units$/, options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.movementUnits)] },
 ]
 /**
  * 多选里每个已选项现在算不算数（官方 prepareArmorClass：公式要求 armored / shielded 的与现在装备对不上就不参与，参与的取算得最高的那条并把编号写进 ac.calc）。
@@ -106,6 +119,23 @@ const ADJUST_FIELDS: Array<{ path: RegExp; label?: string | ((m: RegExpMatchArra
   { path: /^system\.abilities\.[^.]+\.attack\.roll\.bonus$/, label: '攻击调整值' },
   { path: /^system\.abilities\.[^.]+\.proficient$/, label: '豁免熟练等级' },
 ]
+/**
+ * 官方没在字段定义里写名字、只在页面模板里写的名字（dnd5e `templates/shared/fields/field-damage.hbs` 伤害栏）：字段没有名字时，按路径补上模板用的官方语言键。
+ * 只补缺名字的，已有名字的不动。
+ */
+const PARTIAL_LABELS: Array<{ path: RegExp; key: string }> = [
+  { path: /^system\.damage\.(base|versatile)\.number$/, key: 'DND5E.Number' },
+  { path: /^system\.damage\.(base|versatile)\.denomination$/, key: 'DND5E.Die' },
+  { path: /^system\.damage\.(base|versatile)\.bonus$/, key: 'DND5E.Bonus' },
+  { path: /^system\.damage\.(base|versatile)\.modifiers$/, key: 'DND5E.RollModifiers' },
+  { path: /^system\.damage\.(base|versatile)\.types$/, key: 'DND5E.Type' },
+  { path: /^system\.damage\.(base|versatile)\.custom\.enabled$/, key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.custom.enabled.label' },
+  { path: /^system\.damage\.(base|versatile)\.custom\.formula$/, key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.custom.formula.label' },
+  { path: /^system\.damage\.(base|versatile)\.scaling\.mode$/, key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.scaling.mode.label' },
+  { path: /^system\.damage\.(base|versatile)\.scaling\.number$/, key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.scaling.number.label' },
+  { path: /^system\.damage\.(base|versatile)\.scaling\.formula$/, key: 'DND5E.DAMAGE.FIELDS.damage.parts.FIELDS.scaling.formula.label' },
+]
+const partialLabel = (path: string): FrameText | null => { const hit = PARTIAL_LABELS.find((x) => x.path.test(path)); return hit ? keyText(hit.key) : null }
 /** 结构数组字段（官方 ArrayField 里套 SchemaField）：只登记过的路径才摆成「一行一条」，别处原样不动。 */
 const RECORD_PATHS = [/^system\.attributes\.ac\.formulas$/]
 /** 三态字段的选项：不限 / 必须 / 不能，名字取官方语言键（<字段所在的语言前缀>.<键>.required / .excluded）。 */
@@ -120,9 +150,11 @@ function defaultAbilityLabel(path: string): unknown {
   const name = fieldText(g.CONFIG.DND5E.abilities?.[key]?.label)
   return name ? plugin('默认（{0}）', name) : 'DND5E.Default'
 }
-const registered = (path: string): Array<{ value: string; label: FrameText }> | undefined => {
+const registered = (path: string, doc?: any): Array<{ value: string; label: FrameText }> | undefined => {
   const hit = FIELD_OPTIONS.find((r) => r.path.test(path))
-  return hit?.options(path).map(([value, label]) => ({ value: String(value), label: (typeof label === 'string' ? fieldText(label) : isFrameText(label) ? label : null) ?? asData(String(value)) }))
+  const opts = hit?.options(path, doc)
+  if (!opts?.length) return undefined
+  return opts.map(([value, label]) => ({ value: String(value), label: (typeof label === 'string' ? fieldText(label) : isFrameText(label) ? label : null) ?? asData(String(value)) }))
 }
 
 /** 官方选项表 → [值, 名字]；函数、数组、对象（名字串或 { label }）都认。 */
@@ -156,7 +188,7 @@ function kindOf(field: any): FieldKind | null {
 /** 一个字段（含子字段）摆成节点；值取存的底值。depth 防无穷。 */
 function node(field: any, path: string, source: any, depth: number, doc: any): FieldNode | null {
   const F = g.foundry.data.fields
-  const base = { path, label: fieldText(field.label), hint: fieldText(field.hint) }
+  const base = { path, label: fieldText(field.label) ?? partialLabel(path), hint: fieldText(field.hint) }
   if (field instanceof F.SchemaField && !(field instanceof F.EmbeddedDataField && !field.fields)) {
     if (depth > 4) return null
     const children = Object.entries(field.fields ?? {}).map(([k, f]) => node(f, `${path}.${k}`, source?.[k], depth + 1, doc)).filter((x): x is FieldNode => !!x)
@@ -177,7 +209,7 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
     }).filter((x): x is FieldNode => !!x)
     return { ...base, kind: 'records', fields, blank: field.element.getInitialValue?.() ?? {}, value: (Array.isArray(source) ? source : []).map((r: any) => ({ ...r })) }
   }
-  const extra = registered(path)
+  const extra = registered(path, doc)
   const kind = extra && field instanceof F.SetField ? 'multi' : extra && (field instanceof F.StringField || field instanceof F.NumberField) ? 'select' : kindOf(field)
   if (!kind) return null
   // 官方不存的字段（persisted: false）是算出来的：只读，值取算好的

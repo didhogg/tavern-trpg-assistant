@@ -7,7 +7,7 @@ import { computed } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
-import { openAttune, openCurrency, openFields, openPick } from './edit-open'
+import { openAttune, openCurrency, openFields, openNewItem, openPick } from './edit-open'
 import { named } from './view'
 import DocTable from './table/DocTable.vue'
 import NumIn from './table/NumIn.vue'
@@ -32,8 +32,8 @@ const coins = computed(() => Object.entries((person.sheet?.view?.parts?.inventor
 const setCoin = (k: string, label: string, v: number): void => { void person.edit(`${label}改为 ${v}`, [{ kind: 'set', path: `system.currency.${k}`, value: v }]) }
 /** 新建物品的类型 = 官方背包分组的类型（武器 / 装备 / 消耗品 / 工具 / 容器 / 战利品）。 */
 const kinds = computed(() => ((person.sheet?.view?.parts?.inventory?.sections ?? []) as any[]).filter((s) => s.groups?.type).map((s) => ({ key: String(s.groups.type), label: String(s.label ?? s.groups.type) })))
-const createIn = (g: DocGroup): void => { if (g.type) t.create(g.type, g.label) }
-const createKind = (type: string): void => t.create(type, kinds.value.find((k) => k.key === type)?.label ?? '物品')
+const createIn = (g: DocGroup): void => { if (g.type) openNewItem(g.type) }
+const createKind = (type: string): void => openNewItem(type)
 </script>
 
 <template>

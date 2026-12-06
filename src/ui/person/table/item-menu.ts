@@ -6,7 +6,7 @@ import { usePersonStore } from '../../../stores/person'
 import { useModalStore } from '../../../stores/modal'
 import SplitPage from './SplitPage.vue'
 import PlacePage from './PlacePage.vue'
-import { openFields } from '../edit-open'
+import { openFields, openItemCard } from '../edit-open'
 import { PINS_PATH, pinsOf, type DocRow } from './rows'
 
 export interface MenuEntry { key: string; label: string; danger?: boolean; disabled?: boolean }
@@ -53,7 +53,10 @@ export function useItemMenu() {
   function run(r: DocRow, key: string): boolean {
     const s = r.item?.system ?? {}
     switch (key) {
-      case 'edit': openFields(r.name, { itemId: r.id, path: 'system' }, { width: 680, itemName: r.name }); return true
+      case 'edit':
+        if ('quantity' in s) openItemCard(r.id)
+        else openFields(r.name, { itemId: r.id, path: 'system' }, { width: 680, itemName: r.name })
+        return true
       case 'attune': void set(`${s.attuned ? '取消同调' : '同调'}${r.name}`, r, 'system.attuned', !s.attuned); return true
       case 'equip': void set(`${s.equipped ? '卸下' : '装备'}${r.name}`, r, 'system.equipped', !s.equipped); return true
       case 'prepare': void set(`${Number(s.prepared) === 1 ? '不再准备' : '准备'}${r.name}`, r, 'system.prepared', (Number(s.prepared ?? 0) + 1) % 2); return true

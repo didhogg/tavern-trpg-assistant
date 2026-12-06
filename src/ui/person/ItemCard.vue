@@ -1,0 +1,118 @@
+<script setup lang="ts">
+// 物品卡（背包里点「调整这件物品」/ 新建后自动打开）：战役里调整人物手里这一件，不是改库里的条目。
+// 头部条（数量 · 重量 · 价格 · 已用次数）· 开关（已装备 · 已同调 · 已鉴定）· 放在（容器 · 出现在行动页）· 页签 说明 / 详情 / 活动 / 效果。
+// 头部条、开关、放在先暂存，和「说明」「详情」里改的字段一起，点「保存」一次写进人物（一条撤销）。
+// 「活动」页签现在只列出这件物品的动作；动作的编辑、删除、添加要等动作单元（后端现在读不出动作的字段树，见执行文档 §22）。
+// 详情里的字段清单见 item-card-spec.ts（照官方各类物品的详情模板）；字段名字与选项名由官方字段定义给。
+/* eslint-disable @typescript-eslint/no-explicit-any -- 官方物品数据没有类型声明 */
+import { computed, reactive, ref } from 'vue'
+import { usePersonStore } from '../../stores/person'
+import { useModalStore } from '../../stores/modal'
+import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
+import { named } from './view'
+import { shownName } from './table/rows'
+import FieldEditor from './FieldEditor.vue'
+import { DESCRIPTION_SECTIONS, DETAIL_SECTIONS, HEAD_PATHS, type HeadKey } from './item-card-spec'
+
+const props = defineProps<{ itemId: string; startTab?: 'desc' | 'detail' | 'acts' | 'effects' }>()
+const person = usePersonStore()
+const modal = useModalStore()
+const item = computed<any>(() => ((person.sheet?.items ?? []) as any[]).find((i) => i.id === props.itemId) ?? null)
+const s = computed<any>(() => item.value?.system ?? {})
+const shown = computed(() => shownName(person.sheet!, props.itemId) || String(item.value?.name ?? ''))
+const nameDraft = ref(String(item.value?.name ?? ''))
+const inActions = (): boolean => ((person.sheet?.view?.parts?.actions?.sections ?? []) as any[]).some((sec) => (sec.items ?? []).some((i: any) => i.id === props.itemId))
+const start = (): Record<HeadKey, unknown> => ({
+  quantity: s.value.quantity ?? 1, weight: s.value.weight?.value ?? 0, price: s.value.price?.value ?? 0, spent: s.value.uses?.spent ?? 0,
+  equipped: !!s.value.equipped, attuned: !!s.value.attuned, identified: s.value.identified !== false, container: s.value.container ?? null,
+  actionList: inActions(),
+})
+const original = start()
+const d = reactive<Record<HeadKey, any>>({ ...original } as never)
+const headEdits = computed<SheetEdit[]>(() => (Object.keys(HEAD_PATHS) as HeadKey[]).filter((k) => JSON.stringify(d[k]) !== JSON.stringify(original[k])).map((k) => ({ kind: 'item', itemId: props.itemId, path: HEAD_PATHS[k], value: ['quantity', 'weight', 'price', 'spent'].includes(k) ? Number(d[k]) : d[k] })))
+const nameChanged = computed(() => nameDraft.value.trim() !== '' && nameDraft.value.trim() !== String(item.value?.name ?? ''))
+const descEd = ref<InstanceType<typeof FieldEditor> | null>(null)
+const detailEd = ref<InstanceType<typeof FieldEditor> | null>(null)
+const pending = computed(() => headEdits.value.length + (nameChanged.value ? 1 : 0) + Number(descEd.value?.pending ?? 0) + Number(detailEd.value?.pending ?? 0))
+
+const type = computed(() => String(item.value?.type ?? ''))
+const sections = computed(() => DETAIL_SECTIONS[type.value] ?? [])
+const tab = ref<'desc' | 'detail' | 'acts' | 'effects'>(props.startTab ?? 'desc')
+const hasQuantity = computed(() => 'quantity' in s.value)
+const hasUses = computed(() => Number(s.value.uses?.max) > 0 || (typeof s.value.uses?.max === 'string' && s.value.uses.max !== ''))
+const needsAttune = computed(() => !!s.value.attunement)
+const boxes = computed(() => ((person.sheet?.items ?? []) as any[]).filter((c) => c.type === 'container' && c.id !== props.itemId).map((c) => ({ id: String(c.id), name: shownName(person.sheet!, String(c.id)) || String(c.name ?? '') })))
+const weightUnit = computed(() => named(person.glossary, 'weightUnits', s.value.weight?.units))
+const coin = computed(() => named(person.glossary, 'currencies', s.value.price?.denomination))
+const acts = computed<any[]>(() => ((person.sheet?.view?.base?.itemContext?.[props.itemId]?.activities ?? []) as any[]))
+const busy = ref(false)
+
+async function save(): Promise<void> {
+  if (busy.value) return
+  const edits: SheetEdit[] = [...headEdits.value]
+  if (nameChanged.value) edits.push({ kind: 'item', itemId: props.itemId, path: 'name', value: nameDraft.value.trim() }, { kind: 'item', itemId: props.itemId, path: 'flags.tavern-trpg.named', value: true })
+  edits.push(...(descEd.value?.buildEdits() ?? []), ...(detailEd.value?.buildEdits() ?? []))
+  if (!edits.length) { modal.done(); return }
+  busy.value = true
+  try { if (await person.edit(`调整了${shown.value}`, edits)) modal.done() } finally { busy.value = false }
+}
+</script>
+
+<template>
+  <form v-if="item" class="pf ic" data-testid="item-card" @submit.prevent="save">
+    <div class="pf-body">
+      <div>
+        <div class="ic-head" data-testid="ic-head">
+          <label class="ic-name-cell"><span>名字</span><input v-model="nameDraft" type="text" class="trpg-input" data-testid="ic-name" :disabled="person.readOnly"></label>
+          <template v-if="hasQuantity">
+          <label><span>数量</span><input v-model.number="d.quantity" type="number" min="0" step="1" class="trpg-input" data-testid="ic-quantity" :disabled="person.readOnly"></label>
+          <label><span>重量{{ weightUnit ? `（${weightUnit}）` : '' }}</span><input v-model.number="d.weight" type="number" min="0" step="any" class="trpg-input" data-testid="ic-weight" :disabled="person.readOnly"></label>
+          <label><span>价格{{ coin ? `（${coin}）` : '' }}</span><input v-model.number="d.price" type="number" min="0" step="any" class="trpg-input" data-testid="ic-price" :disabled="person.readOnly"></label>
+          <label v-if="hasUses"><span>已用次数（共 {{ s.uses.max }}）</span><input v-model.number="d.spent" type="number" min="0" step="1" class="trpg-input" data-testid="ic-spent" :disabled="person.readOnly"></label>
+          </template>
+        </div>
+        <div v-if="hasQuantity" class="ic-switches" data-testid="ic-switches">
+          <label v-if="'equipped' in s"><input v-model="d.equipped" type="checkbox" data-testid="ic-equipped" :disabled="person.readOnly">已装备</label>
+          <label v-if="needsAttune"><input v-model="d.attuned" type="checkbox" data-testid="ic-attuned" :disabled="person.readOnly">已同调<small v-if="s.attunement === 'required'">（需要同调）</small></label>
+          <label v-if="'identified' in s"><input v-model="d.identified" type="checkbox" data-testid="ic-identified" :disabled="person.readOnly">已鉴定</label>
+          <span class="ic-place" data-testid="ic-place">
+          <label v-if="'container' in s"><span>放在</span>
+            <select v-model="d.container" class="trpg-input" data-testid="ic-container" :disabled="person.readOnly">
+              <option :value="null">不放进容器</option>
+              <option v-for="b in boxes" :key="b.id" :value="b.id">{{ b.name }}</option>
+            </select>
+          </label>
+          <label class="ic-check"><input v-model="d.actionList" type="checkbox" data-testid="ic-actionlist" :disabled="person.readOnly">出现在行动页</label>
+          </span>
+        </div>
+        <div class="ic-tabs" role="tablist" aria-label="物品内容">
+          <button v-for="t in ([['desc', '说明'], ['detail', '详情'], ['acts', `活动 (${acts.length})`], ['effects', '效果']] as const)" :key="t[0]" type="button" role="tab" class="ic-tab" :aria-selected="tab === t[0]" :data-testid="`ic-tab-${t[0]}`" @click="tab = t[0]">{{ t[1] }}</button>
+        </div>
+        <section v-show="tab === 'desc'" role="tabpanel">
+          <FieldEditor ref="descEd" embedded :target="{ itemId, path: 'system' }" :title="shown" :sections="DESCRIPTION_SECTIONS" />
+        </section>
+        <section v-show="tab === 'detail'" role="tabpanel" data-testid="ic-detail">
+          <FieldEditor v-if="sections.length" ref="detailEd" embedded :target="{ itemId, path: 'system' }" :title="shown" :sections="sections" />
+          <p v-else class="ps-drawer-note">这一类物品没有可调的详情字段。</p>
+        </section>
+        <section v-show="tab === 'acts'" role="tabpanel" data-testid="ic-acts">
+          <ul v-if="acts.length" class="ic-acts">
+            <li v-for="a in acts" :key="a.id" :data-act="a.id">
+              <span class="ic-act-name"><b>{{ a.name }}</b><small v-if="a.labels?.activation">{{ a.labels.activation }}</small><small v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</small><small v-if="a.labels?.save">{{ a.labels.save }}</small></span>
+            </li>
+          </ul>
+          <p v-else class="ps-drawer-note">这件物品没有动作。</p>
+        </section>
+        <section v-show="tab === 'effects'" role="tabpanel">
+          <p class="ps-drawer-note">这件物品带的效果，在【效果】页里看和改。</p>
+        </section>
+      </div>
+    </div>
+    <div class="pf-foot">
+      <span class="pf-gap" />
+      <small v-if="pending" class="pf-count">改了 {{ pending }} 处</small>
+      <button class="trpg-btn" type="button" @click="modal.done()">取消</button>
+      <button class="trpg-btn trpg-btn--primary" type="submit" :disabled="person.readOnly || busy || !pending" data-testid="ic-save">{{ busy ? '正在保存…' : '保存' }}</button>
+    </div>
+  </form>
+</template>
