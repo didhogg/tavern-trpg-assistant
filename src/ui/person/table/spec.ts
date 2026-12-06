@@ -19,12 +19,15 @@ const P = (o: Record<string, [number, number]>): Part => Object.fromEntries(Obje
 export const PARTITIONS: Record<Domain, Record<string, Part>> = {
   action: { default: P({ charges: [100, 500], roll: [200, 400], formula: [300, 600], range: [400, 300], target: [500, 200], time: [600, 250] }) },
   feature: { default: P({ uses: [100, 500], time: [200, 400], recovery: [400, 200], featureSource: [500, 100] }) },
+  // 背包（驾驶员 12-06）：背包管「手里有什么」，不列动作的「时间」列；窄时数量最后收（priority 小的先收：价格 → 重量 → 公式 → 命中 → 次数 → 数量）
   inventory: {
-    consumable: P({ uses: [100, 300], time: [200, 500], price: [300, 200], quantity: [400, 400], weight: [500, 100] }),
+    consumable: P({ uses: [100, 300], price: [300, 200], quantity: [400, 400], weight: [500, 100] }),
     container: P({ capacity: [100, 200] }),
+    // 容器里面的东西（Tidy5e containerContents 分区）
+    contents: P({ price: [100, 100], quantity: [200, 300], weight: [300, 200] }),
     loot: P({ price: [100, 200], quantity: [200, 300], weight: [300, 100] }),
-    weapon: P({ charges: [100, 400], time: [200, 500], roll: [300, 700], formula: [400, 600], price: [500, 100], quantity: [600, 300], weight: [700, 200] }),
-    default: P({ uses: [100, 400], time: [200, 500], price: [300, 100], quantity: [400, 300], weight: [500, 200] }),
+    weapon: P({ charges: [100, 500], roll: [300, 400], formula: [400, 300], price: [500, 100], quantity: [600, 600], weight: [700, 200] }),
+    default: P({ uses: [100, 300], price: [300, 100], quantity: [400, 400], weight: [500, 200] }),
   },
   spell: { default: P({ uses: [100, 200], components: [100, 300], school: [200, 100], time: [300, 500], target: [400, 400], range: [500, 600], roll: [600, 700] }) },
   effect: { default: P({ source: [100, 100], duration: [200, 200] }) },
@@ -56,3 +59,9 @@ export const ROW_ACTIONS: Record<Domain, RowAction[]> = {
   spell: ['prepare', 'menu'],
   effect: ['menu'],
 }
+
+/** 展开里要不要列这件物品带的动作（背包不列，动作在行动页看；行动 / 法术 / 特性照旧）。 */
+export const DETAIL_ACTIVITIES: Record<Domain, boolean> = { action: true, feature: true, spell: true, inventory: false, effect: false }
+
+/** 工具条里某一页不显示官方的哪几个筛选键（背包不显示按动作时间筛的 动作 / 附赠动作 / 反应，官方 item-list-controls.mjs inventory.filters）。 */
+export const HIDDEN_FILTERS: Record<string, string[]> = { inventory: ['action', 'bonus', 'reaction'] }

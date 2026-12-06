@@ -28,16 +28,16 @@
 
 > 状态：[ ] 未做　[~] 进行中　[x] 做完并测过
 
-**A 读数修复与动作拿掉**（先做；后端 B1 + D9 两步；不需新字段）
-- [ ] A1 分部读取不丢共用数据（§15 B1）
-- [ ] A2 容器里的物品列在容器下（展开、可操作）
-- [ ] A3 容量显示：用后端给的「∞/不限」标签、单位、百分比
-- [ ] A4 D9①：动作名走 `uiText` 出口（和物品名同一条）
-- [ ] A5 D9②：`upstreamMessages` 扩到资料包 `system.activities[].name`，重跑 `gen:kernel-lang`，复核清单交驾驶员
-- [ ] A6 背包不显示动作：「时间」列、小字里的「• 动作」、展开里的活动列表、三个动作筛选按钮
-- [ ] A7 窄窗收列次序：数量最后收
-- [ ] A8 测试：新增/改写背包 e2e 场景（Chrome + WebKit）、相关单元测试、类型检查、lint
-- [ ] A9 提交、推送、写 §22
+**A 读数修复与动作拿掉**（✔ 12-06 做完并推送；后端 B1 + D9 两步；没新增存档字段）
+- [x] A1 分部读取不丢共用数据（§15 B1）
+- [x] A2 容器里的物品列在容器下（展开、可操作）
+- [x] A3 容量显示：用后端给的「∞/不限」标签、单位、百分比
+- [x] A4 D9①：动作名走 `uiText` 出口（和物品名同一条）
+- [x] A5 D9②：`upstreamMessages` 扩到资料包 `system.activities[].name`，重跑 `gen:kernel-lang`，复核清单交驾驶员
+- [x] A6 背包不显示动作：「时间」列、小字里的「• 动作」、展开里的活动列表、三个动作筛选按钮
+- [x] A7 窄窗收列次序：数量最后收
+- [x] A8 测试：新增/改写背包 e2e 场景（Chrome + WebKit）、相关单元测试、类型检查、lint
+- [x] A9 提交、推送、写 §22
 
 **B 页面与行**（先问：D2、D4、D8）
 - [ ] B1 页面按 §6 重排（工具条 → 钱币+同调 → 添加 → 负重 → 表）
@@ -291,7 +291,18 @@
 物品卡头部条/开关/页签/详情：Tidy5e 物品页与官方详情模板；快捷新建只问一点、建完接着编辑：Foundry/Tidy5e、DiceCloud；钱币管理窗：官方 `CurrencyManager`；同调数与已同调列表：Tidy5e 页底同调提示（面板为我的建议）；容器行内展开与容量条：Tidy5e `InlineContainerView`；行上 ★ ☼ ✊ 📖 ⋯：驾驶员要求；选择模式、自定义分组界面、钱币窗预览：我的建议，无现成参考。
 
 ## 22. 开工记录（每步做完追加：日期 · 步骤 · 提交号 · 测试 · 截图路径 · 未验证项）
-（暂无）
+**2026-12-06 · A 单元（读数修复与动作拿掉）** · 提交见 `git log`（标题「背包 A 单元」）
+- A1：`sheet-view.ts` 补读分部时把被官方分部准备函数写过的 `itemContext` 一并交回，`commands-sheet.ts` 带出，`person.ts selectParts` 按物品编号并进已有显示数据。效果：切到背包页的第一次就有容器容量。
+- A2：官方角色页本来就不给「容器里的物品」准备显示数据（`base-actor-sheet.mjs _prepareItems` 过滤掉有 `system.container` 的）。`sheet-view.ts containerContents` 对容器里每件物品照官方同一套函数准备（`_prepareItem` + `_prepareItemPhysical`），给每个容器 `contentIds`；`rows.ts` 按它把物品挂在容器下；`DocTable` 容器里的东西用自己的列（价格、数量、重量）并加一行小列头「里面的东西」。顺带：行动页里放在容器里的消耗品（如药水）现在也有动作列表。
+- A3：容量取官方 `computeCapacity` 的值、单位、`pct`、`maxLabel`（「不限」）；超限变红。负重条百分比改用官方 `encumbrance.pct`。
+- A4：`sheet-view.ts markActivity`：动作名走 `uiText`（和物品名同一条出口）；取不到时沿用原规则（句子里嵌着本人物物品原名的换成中文，如魔杖的 Magic Missile）。
+- A5：`tools/lib/upstream-messages.mjs` 提取范围加资料包 `system.activities[].name`；重跑 `npm run gen:kernel-lang`。中文包原有 590 个键一个没变，新增 378 个；两处防回归：只来自动作名的词另成一组（`groupOf`），已定稿的界面字不被动作名自动取的译法盖过（`draftFinal`，曾发现 Hide：隐藏被改成表皮）。948 个不同动作名里 385 个有中文，563 个仍是原文；完整清单 `work/p6-display-fix/动作名复核清单.md`，等驾驶员批复（写进 `tools/approved-translations.json` 后重跑生成器）。
+- A6：背包去掉「时间」列（`spec.ts`）、小字改用后端交出的 `typeSubtitle`（只有类型）、展开里不列活动列表（`DETAIL_ACTIVITIES`）、筛选不显示 动作 / 附赠动作 / 反应（`HIDDEN_FILTERS`，官方数据没改）。
+- A7：列收起次序登记改了：价格 → 重量 → 公式 → 命中 → 次数 → 数量最后收。
+- 测试：新增 `tests/e2e/library/p6-r-bag.mjs`（Chrome、WebKit 均 PASS）、`tests/unit/upstream-activities.test.ts`（4 项）；`npm run test:fast` 全过；回归 `p6-r-tidy`（Chrome、WebKit）、`p6-ui-3`、`p6-ui-2`、`p6-r-tabs`（Chrome）ALL PASS。`p6-r-tidy` 一条旧断言从筛选「动作」改成「已装备」（动作筛选按钮按驾驶员要求不在背包显示）。
+- 截图（自查）：`work/p6-ui/shots-bag-a-chrome/` 的 01 到 04（容器展开 02、窄窗 04）；探测截图 `work/p6-ui/shots-bag-chrome/`。
+- 未验证：徒手打击的 `Attack` 没在界面里点出来（测试人物建法不产生徒手打击；动作名出口由单元测试与药水、魔杖的动作名间接证明）；真机未装；镣铐的 `Attempt Escape` 等仍是原文（等批复）。
+
 
 ## 23. 发现的别的问题（只记一行，不在本方案处理）
 - 行动页、法术页的物品行大概率有同样的英文活动名问题（A4/A5 接线后应一并受益，待验证）。

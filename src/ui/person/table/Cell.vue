@@ -48,10 +48,12 @@ const weight = computed(() => {
   if (!Number.isFinite(t) || !t) return ''
   return `${Math.round(t * 100) / 100} ${named(g.value, 'weightUnits', sys.value.weight?.units)}`
 })
+/** 容器容量：全取官方 computeCapacity 的读数（值、上限、单位、百分比）；「不限」官方给的标签是 &infin;，界面只把它写成中文「不限」。 */
 const capacity = computed(() => {
   const cap = c.value.capacity
-  if (!cap || !Number(cap.max)) return null
-  return { value: Number(cap.value ?? 0), max: Number(cap.max), units: String(cap.units ?? ''), pct: Math.min(100, Math.round(Number(cap.value ?? 0) / Number(cap.max) * 100)) }
+  if (!cap) return null
+  const unlimited = String(cap.maxLabel ?? '').includes('&infin;') || !Number.isFinite(Number(cap.max))
+  return { value: Number(cap.value ?? 0), max: unlimited ? '不限' : String(cap.maxLabel ?? cap.max), units: String(cap.units ?? ''), pct: Number(cap.pct ?? 0), over: !unlimited && Number(cap.value) > Number(cap.max) }
 })
 const components = computed(() => {
   const comp = L.value.components
@@ -85,7 +87,7 @@ const school = computed(() => sys.value.school ? named(g.value, 'spellSchools', 
   <NumIn v-else-if="col === 'quantity'" :value="Number(sys.quantity ?? 1)" step :label="`${row.name}数量`" :disabled="ro" @set="(v) => w.quantity(row.name, row.id, v)" />
   <span v-else-if="col === 'weight'" :class="{ 'ps-dim': !weight }">{{ weight || '—' }}</span>
   <template v-else-if="col === 'capacity'">
-    <span v-if="capacity" class="ps-cap" :title="`${capacity.value} / ${capacity.max} ${capacity.units}`"><span class="ps-cap-bar"><i :style="{ width: `${capacity.pct}%` }" /></span><small>{{ capacity.value }} / {{ capacity.max }}</small></span>
+    <span v-if="capacity" class="ps-cap" :data-over="capacity.over || undefined" :title="`${capacity.value} / ${capacity.max} ${capacity.units}`.trim()"><span class="ps-cap-bar"><i :style="{ width: `${capacity.pct}%` }" /></span><small>{{ capacity.value }} / {{ capacity.max }}{{ capacity.units ? ` ${capacity.units}` : '' }}</small></span>
     <span v-else class="ps-dim">—</span>
   </template>
   <template v-else-if="col === 'components'">

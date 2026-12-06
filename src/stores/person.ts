@@ -130,7 +130,11 @@ export const usePersonStore = defineStore('person', () => {
         const out = await backend().sheet(key, who, { kind: 'parts', parts: missing })
         if (n !== seq || !sheet.value) return
         if (out.status !== 'complete') throw new Error(out.error ?? '读取分页失败')
-        const view = { ...sheet.value.view, parts: { ...sheet.value.view.parts, ...out.result.parts } }
+        // 分部准备函数写进共用 itemContext 的东西（容器容量等）按物品编号并进已有的显示数据
+        const known: Record<string, Record<string, unknown>> = sheet.value.view.base?.itemContext ?? {}
+        const added: Record<string, Record<string, unknown>> = (out.result as { itemContext?: Record<string, Record<string, unknown>> }).itemContext ?? {}
+        const itemContext = Object.fromEntries([...new Set([...Object.keys(known), ...Object.keys(added)])].map((id) => [id, { ...known[id], ...added[id] }]))
+        const view = { ...sheet.value.view, base: sheet.value.view.base ? { ...sheet.value.view.base, itemContext } : sheet.value.view.base, parts: { ...sheet.value.view.parts, ...out.result.parts } }
         sheet.value = { ...sheet.value, view }
         loadedParts.value = new Set([...loadedParts.value, ...missing])
       } catch (e) {

@@ -33,17 +33,19 @@ export function docGroups(s: PersonSheet, part: string, grouping?: string): DocG
   const viewItems = new Map<string, any>()
   for (const sec of sections) for (const it of list<any>(sec.items)) viewItems.set(it.id, it)
   for (const it of list<any>(p.containers)) viewItems.set(it.id, it)
+  // 容器里的东西：官方分区不列它们，小窗按官方容器页的做法给了每个容器里面有哪些（ctx.contentIds，frame/sheet-view.ts containerContents）
+  const contained = new Set<string>(Object.values(ic).flatMap((c: any) => (Array.isArray(c?.contentIds) ? c.contentIds : []) as string[]))
   const row = (id: string): DocRow => {
     const it = viewItems.get(id) ?? {}
     const r = raw.get(id) ?? {}
     return {
-      id, name: String(it.name ?? r.name ?? ''), ref: it.ref, subtitle: String(ic[id]?.subtitle ?? ''), type: String(r.type ?? ''),
+      id, name: String(it.name ?? (shownName(s, id) || r.name) ?? ''), ref: it.ref ?? shownRef(s, id), subtitle: String((part === 'inventory' ? ic[id]?.typeSubtitle ?? ic[id]?.subtitle : ic[id]?.subtitle) ?? ''), type: String(r.type ?? ''),
       item: r, labels: it.labels ?? {}, ctx: ic[id] ?? {},
       // 容器里的东西挂在容器下（Tidy5e InlineContainerView）
-      children: part === 'inventory' ? [...viewItems.keys()].filter((k) => raw.get(k)?.system?.container === id).map(row) : [],
+      children: part === 'inventory' ? (Array.isArray(ic[id]?.contentIds) ? ic[id].contentIds as string[] : []).map(row) : [],
     }
   }
-  const top = [...viewItems.keys()].filter((k) => !(part === 'inventory' && viewItems.has(raw.get(k)?.system?.container)))
+  const top = [...viewItems.keys()].filter((k) => !(part === 'inventory' && contained.has(k)))
   const head = (sec: any, rows: DocRow[]): DocGroup => ({
     key: String(sec.slot ?? sec.id ?? sec.label), label: String(sec.label ?? ''), type: sec.groups?.type ? String(sec.groups.type) : null,
     slot: sec.usesSlots || sec.slot ? String(sec.slot ?? '') : null, pips: list<any>(sec.pips), usesSlots: !!sec.usesSlots, rows, dataset: sec.dataset ?? {},

@@ -32,7 +32,11 @@ export async function upstreamMessages(foundry) {
         else if (value && typeof value === 'object') walk(value, `${path}.${key}`)
       }
     }
-    for (const document of documents) walk(document.system?.advancement, document._id + '.system.advancement')
+    for (const document of documents) {
+      walk(document.system?.advancement, document._id + '.system.advancement')
+      // 物品 / 特性 / 法术带的动作名（官方资料包写的英文，如 Drink、Attempt Escape）：人物页显示动作名走同一个出口（frame/sheet-view.ts markActivity）
+      for (const [id, activity] of Object.entries(document.system?.activities ?? {})) add(activity?.name, `${file}:${document._id}.system.activities.${id}.name`)
+    }
   }
   const file = 'modules/plutonium/js/Bundle.js'
   const source = ts.createSourceFile(file, await readFile(join(foundry, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)

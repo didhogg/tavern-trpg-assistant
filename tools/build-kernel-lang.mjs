@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { choose, loadTerms } from './lib/terms.mjs'
-import { upstreamMessages } from './lib/upstream-messages.mjs'
+import { upstreamKey, upstreamMessages } from './lib/upstream-messages.mjs'
 import { applyPluginUi, pluginUiKeyCollisions, pluginUiRows, pluginUiStats } from './lib/plugin-ui.mjs'
 import { communityDir, loadCommunity } from './lib/community-langs.mjs'
 
@@ -52,17 +52,22 @@ const leaves = (obj, path = '', out = []) => {
   return out
 }
 const parentOf = (key) => key.slice(0, Math.max(0, key.lastIndexOf('.')))
+/**
+ * 「同组兄弟里多数词属于哪个分类」的分组：普通键按上级路径；作者字串（UpstreamText 一个上级）里只来自资料包动作名的另成一组，
+ * 不然几百个动作名会改变原有作者界面字（进阶标题、程序字串）那一组的多数分类，让已翻好的词换了译法（Hide：隐藏 → 表皮）。
+ */
+const groupOf = (row) => (row.origins?.length && row.origins.every((o) => o.includes('.system.activities.')) ? 'upstream-activities' : parentOf(row.key))
 
 /** 每个上级路径下的成员里，哪个分类覆盖得最多（要够多才算）；平手取靠前的分类。 */
 function groupCategories(list) {
   const groups = new Map()
-  for (const { key, text } of list) {
-    const c = candidates.get(text.trim().toLowerCase())
+  for (const row of list) {
+    const c = candidates.get(row.text.trim().toLowerCase())
     if (!c) continue
-    const g = groups.get(parentOf(key)) ?? { members: 0, byCategory: new Map() }
+    const g = groups.get(groupOf(row)) ?? { members: 0, byCategory: new Map() }
     g.members++
     for (const cat of new Set(c.map((x) => x.category))) g.byCategory.set(cat, (g.byCategory.get(cat) ?? 0) + 1)
-    groups.set(parentOf(key), g)
+    groups.set(groupOf(row), g)
   }
   const out = new Map()
   for (const [parent, g] of groups) {
@@ -83,6 +88,9 @@ async function equipmentLabels(pkg) {
 const approved = JSON.parse(await readFile(join(root, 'tools/approved-translations.json'), 'utf8'))
 const uiDraft = LANG === 'zh' ? pluginUiRows(JSON.parse(await readFile(join(root, 'tools/plutonium-ui-translations.json'), 'utf8'))) : []
 const uiStats = pluginUiStats(uiDraft)
+/** 界面字底稿里已定稿的词：资料包动作名里同一个词不再自动取译名表的译法（否则盖过已定稿的界面字，如 Hide：隐藏 → 表皮）。 */
+const draftFinal = new Set(uiDraft.filter((row) => row.status === 'final').map((row) => upstreamKey(row.text)))
+const activityOnly = (origins) => !!origins?.length && origins.every((o) => o.includes('.system.activities.'))
 const applied = []
 const upstream = await upstreamMessages(foundry)
 const files = []
@@ -101,13 +109,14 @@ for (const pkg of packages) {
   let fromCommunity = 0
   // 社区翻译：同一编号、有字、和英文原文不同才算翻了
   const communityOf = (key, text) => (community.get(pkg.id) ?? []).map((c) => c.texts[key]).find((v) => typeof v === 'string' && v.trim() && v.trim() !== text.trim())
-  for (const { key, text, isEquipment } of list) {
+  for (const { key, text, isEquipment, origins } of list) {
     const override = approved.find(row => row.lang === LANG && row.package === pkg.id && row.text === text)
     if (override) { flat[key] = override.translation; applied.push({ ...override, key }); continue }
+    if (activityOnly(origins) && draftFinal.has(key)) continue
     const term = text.trim().toLowerCase()
     // 类别登记用单数，译名表也可能只收规则书里的复数（原词优先）。
     const all = candidates.get(term) ?? (isEquipment ? candidates.get(`${term}s`) : undefined)
-    const preferred = all ? cats.get(parentOf(key)) : undefined
+    const preferred = all ? cats.get(groupOf({ key, origins })) : undefined
     const inGroup = preferred === undefined || !all ? [] : all.filter((x) => x.category === preferred)
     const picked = all ? choose(inGroup.length ? inGroup : all) : null
     const shared = communityOf(key, text)

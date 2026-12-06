@@ -18,6 +18,8 @@
 .dt-rows { list-style: none; margin: 0; padding: 0; }
 .dt-row + .dt-row { border-top: var(--border) solid var(--line); }
 .dt-row[data-depth] { background: var(--bg-sunk); }
+.dt-subhead { display: flex; align-items: center; gap: var(--sp-2); padding: 2px var(--sp-1) 2px var(--sp-3); background: var(--bg-sunk); border-top: var(--border) solid var(--line); color: var(--text2); font-size: var(--fs-xs); }
+.dt-subhead-name { flex: 1 1 auto; min-width: 0; }
 .dt-main { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 2px var(--sp-1) 2px var(--sp-3); }
 .dt-main:hover { background: var(--bg-hover); }
 .dt-row[data-open] > .dt-main { background: var(--bg-sunk); }
@@ -95,6 +97,8 @@
 .ps-enc > svg { color: var(--text2); flex: none; }
 .ps-enc-bar { flex: 1 1 auto; height: 7px; }
 .ps-enc[data-level='over'] .ps-enc-bar i { background: var(--danger-text); }
+.ps-cap[data-over] .ps-cap-bar i { background: var(--danger-text); }
+.ps-cap[data-over] small { color: var(--danger-text); }
 .ps-enc b { font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ps-link-btn { margin-left: var(--sp-2); padding: 0; border: 0; background: none; color: var(--primary-text); font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-regular); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .ps-tag { margin-left: var(--sp-2); padding: 0 var(--sp-1); border: var(--border) solid var(--line); border-radius: var(--r-xs); color: var(--text2); font-size: 10px; font-style: normal; font-weight: var(--fw-regular); }

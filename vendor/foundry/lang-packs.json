@@ -3,7 +3,7 @@
  "packs": {
   "zh": {
    "name": "中文",
-   "hash": "efd2e88e29c6a18c6647718dc60b461725011f8d4380260e56cc26869ea8063d",
+   "hash": "e2e56c23221cf05c885a44ced66c00b2bc043746cfb30cfd044e419f27b77e52",
    "files": [
     {
      "package": "system",
@@ -21,7 +21,7 @@
      "package": "module",
      "id": "plutonium",
      "path": "lang/zh.json",
-     "sha256": "ecab1c23a3da72bbc58c1d128a851786053f2fc89a6d10cda5f1f1f3737cf2f8"
+     "sha256": "e3d32fd8032228f9fa05c56bfe2c7fce5a011160b85fca32c1b12cf7cbf9c1f9"
     },
     {
      "package": "core",

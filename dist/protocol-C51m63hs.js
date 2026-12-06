@@ -274,10 +274,19 @@ var w = class {
 }, A = /* @__PURE__ */ b(() => new k(), /* @__PURE__ */ x(1));
 // src/core/hash.ts
 function j(e) {
-	if (typeof e != "object" || !e) return JSON.stringify(e) ?? "null";
-	if (Array.isArray(e)) return `[${e.map((e) => j(e === void 0 ? null : e)).join(",")}]`;
-	let t = e;
-	return `{${Object.keys(t).filter((e) => t[e] !== void 0).sort().map((e) => `${JSON.stringify(e)}:${j(t[e])}`).join(",")}}`;
+	let t = /* @__PURE__ */ new Map(), n = (e) => {
+		if (typeof e != "object" || !e) return JSON.stringify(e) ?? "null";
+		if (Array.isArray(e)) return `[${e.map(n).join(",")}]`;
+		let r = e, i = "{", a = "";
+		for (let e of Object.keys(r).sort()) {
+			let o = r[e];
+			if (o === void 0) continue;
+			let s = t.get(e);
+			s === void 0 && (s = JSON.stringify(e), t.set(e, s)), i += a + s + ":" + n(o), a = ",";
+		}
+		return i + "}";
+	};
+	return n(e);
 }
 function M(e) {
 	return _(A(typeof e == "string" ? v(e) : e));

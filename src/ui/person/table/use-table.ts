@@ -5,6 +5,7 @@ import { usePersonStore } from '../../../stores/person'
 import { useModalStore } from '../../../stores/modal'
 import SectionPage from './SectionPage.vue'
 import { docGroups, listControls, refine, sectionOf, withSections, type DocGroup, type DocRow } from './rows'
+import { HIDDEN_FILTERS } from './spec'
 
 export function useTable(part: string) {
   const person = usePersonStore()
@@ -17,7 +18,11 @@ export function useTable(part: string) {
   const filters = ref<string[]>([])
   const passing = ref<Set<string> | null>(null)
   watch([filters, () => person.sheet], async ([f]) => { passing.value = f.length ? await person.filterIds(f) : null }, { deep: true })
-  const controls = computed(() => person.sheet ? listControls(person.sheet, part) : null)
+  const controls = computed(() => {
+    const lc = person.sheet ? listControls(person.sheet, part) : null
+    const hidden = HIDDEN_FILTERS[part] ?? []
+    return lc && hidden.length ? { ...lc, filters: lc.filters.filter((f) => !hidden.includes(f.key)) } : lc
+  })
   const groups = computed<DocGroup[]>(() => {
     if (!person.sheet) return []
     const g = docGroups(person.sheet, part, grouping.value || undefined)

@@ -159,7 +159,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
           originGrants: await originGrants(a, levels, entries, grants?.off, grants?.base),
         }
       }
-      if (request?.kind === 'parts') return { parts: (await sheetView(a, entries, request.parts, false)).parts }
+      if (request?.kind === 'parts') { const part = await sheetView(a, entries, request.parts, false); return { parts: part.parts, itemContext: part.itemContext } }
       const apps = g.dnd5e?.applications?.actor ?? {}
       // 分段计时（写完重读人物里小窗这一段在真机上要半秒多）：各块各算多久，主线写进「人物读数用时」
       const w = stopwatch()

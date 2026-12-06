@@ -9,7 +9,7 @@ import Icon from '../../kit/Icon.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'
 import Cell from './Cell.vue'
 import PinStrip from './PinStrip.vue'
-import { COLUMNS, ROW_ACTIONS, columnsFor, hiddenColumns, type ColKey, type Domain } from './spec'
+import { COLUMNS, DETAIL_ACTIVITIES, ROW_ACTIONS, columnsFor, hiddenColumns, type ColKey, type Domain } from './spec'
 import type { DocGroup, DocRow } from './rows'
 import { useItemMenu } from './item-menu'
 
@@ -55,17 +55,18 @@ const shown = (r: DocRow, a: string): boolean => {
   return false
 }
 
-const cols = (g: DocGroup) => {
-  const spec = columnsFor(props.domain, g.type)
+const cols = (g: DocGroup, depth = 0) => {
+  // 容器里的东西用自己的一组列（Tidy5e containerContents 分区：价格 · 数量 · 重量），不跟着「容器」组只有容量一列
+  const spec = columnsFor(props.domain, depth ? 'contents' : g.type)
   // 行按钮占的宽度也要留出来
   // 行按钮、组头里的法术位圆点（Tidy5e 组头 SpellSlotTracker）占的宽度也要留出来
   const reserved = 2.5 + acts.value.filter((a) => a !== 'menu' && g.rows.some((r) => shown(r, a))).length * 1.9 + (g.usesSlots ? g.pips.length * 1.15 + 6 : 0)
   const hide = hiddenColumns(width.value, remPx.value, spec, reserved)
   return spec.sorted.filter((k) => !hide.has(k))
 }
-const rowsOf = (g: DocGroup): Array<DocRow & { depth: number }> => {
-  const out: Array<DocRow & { depth: number }> = []
-  const walk = (rs: DocRow[], depth: number): void => { for (const r of rs) { out.push({ ...r, depth }); if (r.children.length && openBoxes.value.has(r.id)) walk(r.children, depth + 1) } }
+const rowsOf = (g: DocGroup): Array<DocRow & { depth: number; head: boolean }> => {
+  const out: Array<DocRow & { depth: number; head: boolean }> = []
+  const walk = (rs: DocRow[], depth: number): void => { rs.forEach((r, i) => { out.push({ ...r, depth, head: depth > 0 && i === 0 }); if (r.children.length && openBoxes.value.has(r.id)) walk(r.children, depth + 1) }) }
   walk(g.rows, 0)
   return out
 }
@@ -95,7 +96,12 @@ const colW = (k: ColKey): string => `${COLUMNS[k].rem}rem`
         </span>
       </header>
       <ul v-if="!collapsed.has(grp.key)" class="dt-rows">
-        <li v-for="r in rowsOf(grp)" :key="r.id" class="dt-row" :data-open="opened.has(r.id) || undefined" :data-depth="r.depth || undefined" data-testid="ps-row" :data-id="r.id">
+        <template v-for="r in rowsOf(grp)" :key="r.id">
+        <li v-if="r.head" class="dt-subhead" aria-hidden="true">
+          <span class="dt-subhead-name" :style="{ paddingLeft: `${r.depth * 1.25}rem` }">里面的东西</span>
+          <span class="dt-cols"><span v-for="k in cols(grp, r.depth)" :key="k" :style="{ width: colW(k) }">{{ COLUMNS[k].label }}</span><span class="dt-acts-col" :style="{ width: `${(acts.length - 1) * 1.9 + 2.25}rem` }" /></span>
+        </li>
+        <li class="dt-row" :data-open="opened.has(r.id) || undefined" :data-depth="r.depth || undefined" data-testid="ps-row" :data-id="r.id">
           <div class="dt-main">
             <span v-if="r.depth" class="dt-indent" :style="{ width: `${r.depth * 1.25}rem` }" aria-hidden="true"><Icon name="arrow-elbow-down-right" :size="12" /></span>
             <button v-if="r.children.length" class="dt-box" type="button" :aria-expanded="openBoxes.has(r.id)" :aria-label="`${openBoxes.has(r.id) ? '收起' : '展开'}${r.name}里的东西`" @click="openBoxes = toggle(openBoxes, r.id)"><Icon name="caret-right" :size="12" /></button>
@@ -104,7 +110,7 @@ const colW = (k: ColKey): string => `${COLUMNS[k].rem}rem`
               <button type="button" class="dt-title" :aria-expanded="opened.has(r.id)" @click="opened = toggle(opened, r.id)">{{ r.name }}<small v-if="Number(r.item?.system?.quantity) > 1" class="dt-qty">×{{ r.item.system.quantity }}</small></button>
               <small v-if="r.subtitle">{{ r.subtitle }}</small>
             </div>
-            <span v-for="k in cols(grp)" :key="k" class="dt-cell" :style="{ width: colW(k) }" :data-col="k"><Cell :col="k" :row="r" /></span>
+            <span v-for="k in cols(grp, r.depth)" :key="k" class="dt-cell" :style="{ width: colW(k) }" :data-col="k"><Cell :col="k" :row="r" /></span>
             <span class="dt-acts">
               <template v-for="a in acts" :key="a">
                 <template v-if="a !== 'menu' && shown(r, a)">
@@ -121,11 +127,12 @@ const colW = (k: ColKey): string => `${COLUMNS[k].rem}rem`
             <EntryPage v-if="r.ref" :entry-ref="r.ref as never" body-only />
             <p v-else-if="plain(r.item?.system?.description?.value)" class="dt-desc">{{ plain(r.item.system.description.value) }}</p>
             <p v-else class="ps-drawer-note">这一项没有说明文字。</p>
-            <ul v-if="Array.isArray(r.ctx?.activities) && r.ctx.activities.length" class="dt-activities" aria-label="活动">
+            <ul v-if="DETAIL_ACTIVITIES[domain] && Array.isArray(r.ctx?.activities) && r.ctx.activities.length" class="dt-activities" aria-label="活动">
               <li v-for="(a, i) in r.ctx.activities" :key="i"><b>{{ a.name }}</b><span v-if="a.labels?.activation">{{ a.labels.activation }}</span><span v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</span><span v-if="a.labels?.save">{{ a.labels.save }}</span><span v-if="a.labels?.range">{{ a.labels.range }}</span><span v-if="a.labels?.target">{{ a.labels.target }}</span></li>
             </ul>
           </div>
         </li>
+        </template>
       </ul>
     </section>
   </div>

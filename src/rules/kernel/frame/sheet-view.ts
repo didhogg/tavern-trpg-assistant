@@ -12,7 +12,7 @@
 import { asData, fromEntry, joined, named, type FrameText } from '../shown'
 import { baseItemIds } from './author-classes'
 import { actionSections } from './action-list'
-import { keyText } from './system-text'
+import { keyText, uiText } from './system-text'
 import { nameText, registryCodes } from './registry-keys'
 import { itemText } from './sheet-texts'
 import { subclassLevelOf } from './class-import'
@@ -126,15 +126,63 @@ function mark(v: any, texts: Set<string>, codes: Set<string>, names: Names): any
   if (!v || typeof v !== 'object') return v
   if (typeof v.$t === 'string') return v
   if (Array.isArray(v)) return v.map((x) => mark(x, texts, codes, names))
-  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'author' ? x : mark(x, texts, codes, names)]))
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'author' ? x : k === 'activities' && Array.isArray(x) ? x.map((act) => markActivity(act, texts, codes, names)) : mark(x, texts, codes, names)]))
+}
+
+/**
+ * 物品带的动作（itemContext.activities）：动作名有的是系统自己起的（攻击、豁免，已是中文），有的是作者程序或官方资料包写死的英文（Attack、Drink、Attempt Escape）。
+ * 名字和物品名走同一条出口 uiText：按作者程序字串编号（中文包生成器从作者程序与资料包提取）→ 作者模板句 → 已加载语言字典的原文反查；都取不到显示原文并记进未翻译。
+ * 不手写译名，译文只来自中文包生成器的三路来源（驾驶员批复 → 社区 5e_chn → 大译名表）。
+ */
+function markActivity(act: any, texts: Set<string>, codes: Set<string>, names: Names): any {
+  const rest = mark({ ...act, name: undefined }, texts, codes, names)
+  if (typeof act?.name !== 'string' || !act.name.trim()) return { ...rest, name: act?.name }
+  const exit = uiText(act.name)
+  // 出口取到（作者程序字串编号 / 作者模板句 / 语言字典原文）才用；取不到沿用原来的规则（句子里嵌着本人物物品原名的换成本战役语言，如魔杖里的 Magic Missile），再不行显示原文
+  return { ...rest, name: exit.$t === 'system' ? exit : mark(act.name, texts, codes, names) }
+}
+
+/**
+ * 容器里的东西：官方角色页只给「不在容器里」的物品准备显示数据（base-actor-sheet.mjs _prepareItems 过滤掉 system.container 有值的），
+ * 容器里的物品官方只在容器自己的页里准备（container-sheet.mjs _prepareContentsContext，只有总重 / 叠堆）。
+ * 这里对容器里每件物品照 _prepareItems 对顶层物品的同一套准备（_prepareItem + _prepareItemPhysical，官方函数原样调），
+ * 所以它们和顶层物品一样有小字、次数、命中、动作……；再给每个容器列出里面的物品编号（contentIds）；套娃的容器补容量（官方容器页同写法）。
+ * 写进共用的 itemContext（和官方分部准备函数写容器容量是同一个地方），背包页按 contentIds 把它们列在容器下。
+ */
+async function containerContents(a: any, app: any, base: any): Promise<void> {
+  const itemContext: Record<string, any> = (base.itemContext ??= {})
+  for (const container of a.items) {
+    if (container.type !== 'container') continue
+    const contents = [...(await container.system.contents)]
+    ;(itemContext[container.id] ??= {}).contentIds = contents.map((item: any) => item.id)
+    for (const item of contents) {
+      const ctx = (itemContext[item.id] ??= {})
+      ctx.clickAction = 'use'
+      await app._prepareItem(item, ctx)
+      if (item.system.isPhysical) await app._prepareItemPhysical(item, ctx)
+      else await app._prepareItemFeature(item, ctx)
+      ctx.isStack = item.system.quantity > 1
+      if (item.type === 'container' && !ctx.capacity) {
+        ctx.capacity = await item.system.computeCapacity()
+        ctx.capacity.maxLabel = Number.isFinite(ctx.capacity.max) ? ctx.capacity.max : '&infin;'
+      }
+    }
+  }
+  // 背包行的小字：官方 subtitle 是「类型 • 动作」拼好的一整串（base-actor-sheet.mjs 第 949 行 [type.label, item.isActive ? labels.activation : null]），
+  // 背包不显示动作，所以把其中「类型」那一半单独交出来，界面不去切字符串
+  for (const item of a.items) {
+    const ctx = itemContext[item.id]
+    if (ctx && item.system?.isPhysical) ctx.typeSubtitle = String(item.system.type?.label ?? '')
+  }
 }
 
 /** 官方显示数据：base = 共用部分；parts[部分] = 这个部分多出来的；itemContext = 每件物品的显示数据。 */
-export async function sheetView(a: any, entries: unknown[], requested?: string[], includeBase = true): Promise<{ sheet: string; base: unknown; parts: Record<string, unknown> }> {
+export async function sheetView(a: any, entries: unknown[], requested?: string[], includeBase = true): Promise<{ sheet: string; base: unknown; parts: Record<string, unknown>; itemContext?: unknown }> {
   const app = a.sheet
   const opt = (o: unknown): any => JSON.parse(JSON.stringify(o))
   const parts = Object.keys(app.constructor.PARTS ?? {})
   const base = await app._prepareContext(opt({ parts }))
+  await containerContents(a, app, base)
   const actions = !requested || requested.includes('actions')
   const npcActions = actions && app instanceof g.dnd5e.applications.actor.NPCActorSheet
   const out: Record<string, unknown> = {}
@@ -153,7 +201,14 @@ export async function sheetView(a: any, entries: unknown[], requested?: string[]
   if (actions) out.actions = await actionsOf(a, app, out)
   if (includeBase) await markNeedsSubclass(a, base.itemContext)
   const names = [...itemNames(a, entries), ...await baseItemNames(a)]
-  return { sheet: app.constructor.name, base: includeBase ? mark(copy(base, entries, skip), texts, codes, names) : null, parts: mark(copy(out, entries, skip), texts, codes, names) }
+  // 只补读几个分部时不再交共用部分，但官方分部准备函数会往共用的 itemContext 里写东西（背包的容器容量、行的列……）：
+  // 这一份也交回，主线按物品编号并进已有的显示数据，不然切到背包页的第一次读不到容器容量。
+  return {
+    sheet: app.constructor.name,
+    base: includeBase ? mark(copy(base, entries, skip), texts, codes, names) : null,
+    parts: mark(copy(out, entries, skip), texts, codes, names),
+    ...(includeBase ? {} : { itemContext: mark(copy(base.itemContext ?? {}, entries, skip), texts, codes, names) }),
+  }
 }
 
 /**

@@ -1,0 +1,129 @@
+// P6 背包页 · A 单元（驾驶员 12-06）：读数修复与动作拿掉。
+// ① 放进容器的物品列在容器下（展开可见、能操作）；② 容量读得出（X / Y 磅、不限），切到背包页的第一次就有，不要先改一次才出现；
+// ③ 背包不显示动作：没有「时间」列、小字没有「• 动作」、展开里没有活动列表、筛选里没有 动作 / 附赠动作 / 反应；
+// ④ 动作名走和物品名同一条出口：中文包里有键的显示中文（行动页验证）；⑤ 窄窗（约 420 宽）数量列还在。
+import { mkdir } from 'node:fs/promises'
+import { startStatic } from './static.mjs'
+import { buildAll, E2E_PORT, engines, freshFromBase } from './chain-common.mjs'
+import { check, failures, settle } from '../helpers.mjs'
+
+if (!process.env.SKIP_BUILD) await buildAll()
+const engine = process.env.ENGINE === 'webkit' ? 'webkit' : 'chrome'
+const [, type, options] = engines.find((row) => row[0] === engine)
+const { server, url } = await startStatic({ port: E2E_PORT })
+const shots = `${process.cwd()}/work/p6-ui/shots-bag-a-${engine}`
+await mkdir(shots, { recursive: true })
+const killer = setTimeout(() => { console.error('超时 8 分钟'); process.exit(2) }, 8 * 60_000)
+const ctx = await type.launchPersistentContext(freshFromBase(engine, 'p6-r-bag'), { ...options, viewport: { width: 1480, height: 1040 } })
+const page = await ctx.newPage()
+page.setDefaultTimeout(30_000)
+const errors = []
+page.on('pageerror', (error) => errors.push(String(error.message ?? error).slice(0, 300)))
+const pinia = `(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.children]
+  .map(c => c.__vue_app__).find(Boolean).config.globalProperties.$pinia)()`
+const S = (js) => page.evaluate(`(() => { const s = ${pinia}._s.get('person').sheet; return (${js}) })()`)
+const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` })
+const text = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ')
+
+try {
+  await page.goto(url)
+  await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`)
+  await page.locator('.trpg-ball').click()
+  const made = await page.evaluate(async (P) => {
+    const h = await import('/work/e2e-lib/harness.js')
+    const ps = eval(P); const camp = ps._s.get('campaign'); const app = ps._s.get('app')
+    await camp.startWith((s) => s.backend.starter.startCampaign({ ...camp.owner, ruleId: 'dnd5e2014', name: '背包A', codeSet: 'cn' }))
+    const be = app.svc().backend; const owner = camp.owner.ownerKey; const library = await be.kernelSave.libraryOf(owner)
+    const { plan } = await h.pickChainEntries(library, 'cleric')
+    await be.kernel.enter(owner)
+    const built = await camp.backendWrite((k) => be.people.build(k, { name: '背包A全测', items: ['race', 'background', 'class'].map((key) => plan[key].ref) }, { category: 'party' }))
+    return { built: built.built?.status }
+  }, pinia)
+  check('造数据：牧师', made.built === 'complete', JSON.stringify(made))
+  await page.locator('.trpg-window nav').getByRole('button', { name: '人物', exact: true }).click()
+  await page.waitForSelector('[data-testid=pp-row]')
+  await page.getByTestId('pp-row').first().click(); await page.getByTestId('ps-head').waitFor(); await settle(page, 1200)
+
+  // 在「行动」页（背包分部还没读）里加物品、把匕首和药水放进背包：这样第一次切到背包页就是「首次读」
+  const added = await page.evaluate(async (P) => {
+    const h = await import('/work/e2e-lib/harness.js')
+    const ps = eval(P); const camp = ps._s.get('campaign'); const app = ps._s.get('app'); const person = ps._s.get('person'); const be = app.svc().backend
+    const p = await h.service.parsed('cn-official', 'item')
+    const want = [/^背包$/, /^材料包$/, /^轻弩$/, /^匕首$/, /^治疗药水$/, /^魔法飞弹魔杖$/, /^镣铐$/]
+    const got = []
+    for (const re of want) {
+      const hits = []
+      for (let i = 0; i < p.items.length; i++) if (re.test(String(p.items[i].name))) hits.push(i)
+      const pick = hits.find((i) => p.sources[i] === 'PHB') ?? hits[0]
+      if (pick === undefined) continue
+      await camp.backendWrite((k) => be.people.add(k, person.id, [{ set: 'cn-official', prop: 'item', hash: p.hashes[pick] }]))
+      got.push(String(p.items[pick].name))
+    }
+    await person.reload()
+    const items = person.sheet.items
+    const idOf = (re) => items.find((i) => re.test(i.name))?.id
+    const bag = idOf(/^Backpack$/); const dagger = idOf(/^Dagger$/); const potion = idOf(/Potion of/)
+    if (bag && dagger) await person.edit('放进背包', [{ kind: 'item', itemId: dagger, path: 'system.container', value: bag }])
+    if (bag && potion) await person.edit('放进背包', [{ kind: 'item', itemId: potion, path: 'system.container', value: bag }])
+    const wand = idOf(/Wand of Magic Missiles/)
+    if (wand) await person.edit('装备魔杖', [{ kind: 'item', itemId: wand, path: 'system.equipped', value: true }])
+    return { got, bag: !!bag, dagger: !!dagger, potion: !!potion }
+  }, pinia)
+  check('造数据：背包、材料包、轻弩、匕首、药水、魔杖、镣铐都加上，匕首和药水放进了背包', added.got.length === 7 && added.bag && added.dagger && added.potion, JSON.stringify(added))
+  await settle(page, 1500)
+
+  // ---- 行动页：动作名走出口（有键的显示中文，不再露英文原文）----
+  await page.getByTestId('ps-tab-action').click(); await settle(page, 1500)
+  await page.getByTestId('ps-actions-expand').click(); await settle(page, 800)
+  await shot('00-行动页展开')
+  const actNames = (title) => page.getByTestId('ps-actions').getByTestId('ps-row').filter({ has: page.locator('.dt-title', { hasText: title }) }).first().locator('.dt-activities li b').allInnerTexts()
+  console.log('行动页行：', JSON.stringify(await page.getByTestId('ps-actions').locator('.dt-title').allInnerTexts()))
+  const wand = await actNames('魔法飞弹魔杖'); const potion = await actNames('治疗药水'); const shackles = await actNames('镣铐')
+  check('行动页：魔杖里的动作名是中文（魔法飞弹）', wand.length > 0 && wand.every((n) => /[一-鿿]/.test(n)) && !wand.some((n) => /Magic Missile/.test(n)), JSON.stringify(wand))
+  check('行动页：药水的动作名走了出口（中文包有键就是中文，不再是原文 Drink）', potion.length > 0 && potion.every((n) => /[一-鿿]/.test(n)), JSON.stringify(potion))
+  // 镣铐的 Attempt Escape 等中文包里还没有译文（要驾驶员批复复核清单），按设计显示原文，不手写译名；这里只记录现状
+  console.log('镣铐的动作名（译文待批复）：', JSON.stringify(shackles))
+
+  // ---- 背包页：第一次进 ----
+  await page.getByTestId('ps-tab-bag').click(); await page.getByTestId('ps-bag').waitFor(); await settle(page, 1800)
+  await shot('01-背包首次进')
+  const table = page.getByTestId('ps-bag-table')
+  const capCells = await table.locator('[data-col=capacity]').evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()))
+  check('容量：第一次切到背包页就读得出（背包「x / 30 磅」、材料包「0 / 不限」），不是「—」也不是 Infinity', capCells.length === 2 && capCells.some((c) => /\d+(\.\d+)? \/ 30 磅/.test(c)) && capCells.some((c) => /0 \/ 不限/.test(c)) && !capCells.some((c) => /Infinity|—/.test(c)), JSON.stringify(capCells))
+  const boxes = await table.locator('.dt-box').count()
+  check('容器行有展开箭头（背包里有东西）', boxes >= 1, `箭头 ${boxes}`)
+  check('展开前，容器里的匕首不在顶层表里（不重复列）', (await table.locator('.dt-row[data-depth="1"]').count()) === 0)
+  await table.locator('.dt-box').first().click(); await settle(page, 500)
+  const inner = await table.locator('.dt-row[data-depth="1"]').evaluateAll((els) => els.map((e) => e.querySelector('.dt-title')?.textContent?.trim()))
+  check('展开背包：里面是匕首和治疗药水（中文名）', inner.includes('匕首') && inner.some((n) => /治疗药水/.test(n ?? '')), JSON.stringify(inner))
+  await shot('02-容器展开')
+  const innerQty = await table.locator('.dt-row[data-depth="1"]').first().locator('[data-col=quantity] input').count()
+  check('容器里的物品行同样有数量框（能原地改）', innerQty === 1)
+
+  // ---- 背包不显示动作 ----
+  const heads = await table.locator('.dt-cols').evaluateAll((els) => els.map((e) => e.textContent.replace(/\s+/g, ' ')).join('|'))
+  check('背包各组列头没有「时间」', !/时间/.test(heads), heads)
+  const subs = await table.locator('.dt-name small:not(.dt-qty)').evaluateAll((els) => els.map((e) => e.textContent.trim()))
+  check('行的小字只有类型，没有「• 动作」', subs.length > 0 && !subs.some((x) => /动作|•/.test(x)), JSON.stringify(subs))
+  await page.getByTestId('ps-bag-expand').click(); await settle(page, 800)
+  check('展开后背包里没有活动列表（动作在行动页看）', (await table.locator('.dt-activities').count()) === 0)
+  await shot('03-全部展开')
+  await page.getByTestId('ps-bag-filters').click(); await settle(page, 300)
+  const filters = await text(page.locator('[data-testid=ps-bag] .dt-filters'))
+  check('筛选里没有 动作 / 附赠动作 / 反应，留着 已装备 与 魔法', !/动作|反应/.test(filters) && /已装备/.test(filters) && /魔法/.test(filters), filters)
+  const gap = await S('s.view.parts.inventory.listControls.filters.map((f) => f.key)')
+  check('官方数据没改（只是本页不显示）：官方筛选仍有 action', Array.isArray(gap) && gap.includes('action'), JSON.stringify(gap))
+
+  // ---- 窄窗：数量最后收 ----
+  await page.setViewportSize({ width: 420, height: 900 }); await settle(page, 1200)
+  await table.scrollIntoViewIfNeeded(); await settle(page, 400)
+  await shot('04-窄窗')
+  const crossbow = table.getByTestId('ps-row').filter({ hasText: '轻弩' }).first()
+  check('窄窗（约 420 宽）：轻弩行的数量框还在', (await crossbow.locator('[data-col=quantity] input').count()) === 1)
+  check('没有页面报错', errors.filter((e) => !/gendata-nav-adventure-book-index/.test(e)).length === 0, JSON.stringify(errors))
+} finally {
+  clearTimeout(killer)
+  await ctx.close(); server.close()
+}
+if (failures.length) { console.error(`\nFAILED ${failures.length}: ${failures.join('、')}`); process.exit(1) }
+console.log('PASS 背包 A 单元')

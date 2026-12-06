@@ -1,5 +1,5 @@
 import { S as e, f as t, n } from "./images-e3TIHIRk.js";
-import { s as r, t as i } from "./protocol-CoIo3UiI.js";
+import { s as r, t as i } from "./protocol-C51m63hs.js";
 // src/core/yield-budget.ts
 function a(e = 16) {
 	let t = performance.now();

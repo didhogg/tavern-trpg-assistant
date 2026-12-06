@@ -19,7 +19,8 @@ const person = usePersonStore()
 const t = useTable('inventory')
 const ro = computed(() => person.readOnly)
 const enc = computed(() => person.sheet?.system.attributes?.encumbrance ?? null)
-const encPct = computed(() => enc.value && Number(enc.value.max) ? Math.min(100, Math.round(Number(enc.value.value) / Number(enc.value.max) * 100)) : 0)
+/** 负重条的百分比：官方 encumbrance.pct（已按 0 到 100 夹好），界面不再自己算。 */
+const encPct = computed(() => Math.min(100, Math.max(0, Number(enc.value?.pct ?? 0))))
 const units = computed(() => {
   const u = ((person.sheet?.items ?? []) as any[]).find((i) => i.system?.weight?.units)?.system.weight.units
   return u ? named(person.glossary, 'weightUnits', u) : ''
