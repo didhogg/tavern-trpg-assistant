@@ -23,6 +23,7 @@ import { createTraitCommands } from './commands-traits'
 import { createAttributeCommands } from './attribute-panel'
 import { createImportCommands } from './commands-import'
 import { settled } from './server'
+import { syncBloodied } from './derived-sync'
 import { warmItems } from './commands-equipment'
 
 /**
@@ -70,7 +71,7 @@ function withDice<T>(points: number[], run: () => Promise<T>): Promise<{ value?:
 }
 
 /** 记录本次操作发给数据库的全部写入（变更计划）。 */
-async function capture<T>(run: () => Promise<T>): Promise<{ value: T; changes: Change[] }> {
+async function capture<T>(run: () => Promise<T>, after?: (changes: Change[], value: T) => Promise<void>): Promise<{ value: T; changes: Change[] }> {
   const socket = g.game.socket
   const emit = socket.emit
   const changes: Change[] = []
@@ -85,8 +86,12 @@ async function capture<T>(run: () => Promise<T>): Promise<{ value: T; changes: C
     }
     return emit.call(this, event, ...args)
   }
-  try { return { value: await run(), changes: changes.filter(c => c.action !== 'get' && c.type !== 'ChatMessage') } }
-  finally { socket.emit = emit }
+  try {
+    const value = await run()
+    // 收尾（比如官方只在生命值更新时才判断的浴血）：这里发出的写入也记进变更计划，和本次操作存成同一步
+    if (after) { await after(changes, value); await settled() }
+    return { value, changes: changes.filter(c => c.action !== 'get' && c.type !== 'ChatMessage') }
+  } finally { socket.emit = emit }
 }
 
 /**
@@ -141,7 +146,8 @@ function operate(points: number[], run: () => Promise<any>, actors: string[] = [
 async function execute(points: number[], run: () => Promise<any>, actors: string[], { ui = false }: { ui?: boolean }): Promise<any> {
   let outcome: any; let changes: Change[] = []
   // 命令返回前等官方"发出去不等"的写入落地，免得它们漏出变更计划（server.ts settled）
-  try { ({ value: outcome, changes } = await capture(() => withDice(points, () => (ui ? run() : guardRender(run))).then(async (v) => { await settled(); return v }))) }
+  // 算完（没有缺骰点 / 等输入）才做收尾：换职业、重选、升降级的中间状态会让官方加上浴血，最后上限回落时没有人再去判断（derived-sync.ts）
+  try { ({ value: outcome, changes } = await capture(() => withDice(points, () => (ui ? run() : guardRender(run))).then(async (v) => { await settled(); return v }), async (done, v) => { if (!v.needs && !v.input) await syncBloodied(done) })) }
   // 失败原因交错误说明本身（上位设计 §3.5）；堆栈另放，只供排查（各浏览器格式不同，也含代码地址）
   catch (error) { return { status: 'error', error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack ?? null : null, changes } }
   const unsupported: UnsupportedItem[] = actors.flatMap(id => unsupportedFor(actor(id)))

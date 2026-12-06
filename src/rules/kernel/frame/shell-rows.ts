@@ -77,8 +77,9 @@ export function shellEffects(actor: any, effects: any[], entries: unknown[]): Sh
 export function spellSlots(actor: any): SpellSlot[] {
   return Object.entries<any>(actor.system.spells ?? {}).flatMap(([key, slot]) => {
     const max = Number(slot?.override ?? slot?.max ?? 0)
-    const value = Number(slot?.value ?? 0)
-    if (!slot?.type || !slot.label || (max <= 0 && value <= 0)) return []
+    // 只列「现在有上限」的：旧职业带走后留在存档里的剩余数（例：换掉魔契师后的契约魔法 value 1，官方不钳、也没有 max）不再多出一格
+    const value = Math.min(Number(slot?.value ?? 0), max)
+    if (!slot?.type || !slot.label || max <= 0) return []
     const level = Number(slot.level)
     return [{
       key, label: nameText(slot.label, null) ?? asData(slot.label),
