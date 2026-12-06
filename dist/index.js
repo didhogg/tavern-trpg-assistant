@@ -71488,7 +71488,7 @@ function FOe(e, t, n) {
 			id: n,
 			name: String(r.name ?? (i8(e, n) || o.name) ?? ""),
 			ref: r.ref ?? a8(e, n),
-			subtitle: String((t === "inventory" ? i[n]?.typeSubtitle ?? i[n]?.subtitle : i[n]?.subtitle) ?? ""),
+			subtitle: String(i[n]?.subtitle ?? ""),
 			type: String(o.type ?? ""),
 			item: o,
 			labels: r.labels ?? {},
@@ -79416,6 +79416,7 @@ var ZVe = {
 	inventory: {
 		consumable: g5({
 			uses: [100, 300],
+			time: [200, 250],
 			price: [300, 200],
 			quantity: [400, 400],
 			weight: [500, 100]
@@ -79433,6 +79434,7 @@ var ZVe = {
 		}),
 		weapon: g5({
 			charges: [100, 500],
+			time: [200, 450],
 			roll: [300, 400],
 			formula: [400, 300],
 			price: [500, 100],
@@ -79441,6 +79443,7 @@ var ZVe = {
 		}),
 		default: g5({
 			uses: [100, 300],
+			time: [200, 250],
 			price: [300, 100],
 			quantity: [400, 400],
 			weight: [500, 200]
@@ -79505,13 +79508,9 @@ var wHe = {
 	action: !0,
 	feature: !0,
 	spell: !0,
-	inventory: !1,
+	inventory: !0,
 	effect: !1
-}, EHe = { inventory: [
-	"action",
-	"bonus",
-	"reaction"
-] }, DHe = { class: "pf-body" }, OHe = { class: "pf-intro" }, kHe = { class: "pf-name" }, AHe = { class: "pf-intro" }, jHe = { class: "pf-foot" }, MHe = /* @__PURE__ */ z({
+}, EHe = {}, DHe = { class: "pf-body" }, OHe = { class: "pf-intro" }, kHe = { class: "pf-name" }, AHe = { class: "pf-intro" }, jHe = { class: "pf-foot" }, MHe = /* @__PURE__ */ z({
 	__name: "SplitPage",
 	props: {
 		itemId: {},

@@ -39,7 +39,7 @@ export function docGroups(s: PersonSheet, part: string, grouping?: string): DocG
     const it = viewItems.get(id) ?? {}
     const r = raw.get(id) ?? {}
     return {
-      id, name: String(it.name ?? (shownName(s, id) || r.name) ?? ''), ref: it.ref ?? shownRef(s, id), subtitle: String((part === 'inventory' ? ic[id]?.typeSubtitle ?? ic[id]?.subtitle : ic[id]?.subtitle) ?? ''), type: String(r.type ?? ''),
+      id, name: String(it.name ?? (shownName(s, id) || r.name) ?? ''), ref: it.ref ?? shownRef(s, id), subtitle: String(ic[id]?.subtitle ?? ''), type: String(r.type ?? ''),
       item: r, labels: it.labels ?? {}, ctx: ic[id] ?? {},
       // 容器里的东西挂在容器下（Tidy5e InlineContainerView）
       children: part === 'inventory' ? (Array.isArray(ic[id]?.contentIds) ? ic[id].contentIds as string[] : []).map(row) : [],

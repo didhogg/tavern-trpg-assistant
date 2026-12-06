@@ -168,12 +168,6 @@ async function containerContents(a: any, app: any, base: any): Promise<void> {
       }
     }
   }
-  // 背包行的小字：官方 subtitle 是「类型 • 动作」拼好的一整串（base-actor-sheet.mjs 第 949 行 [type.label, item.isActive ? labels.activation : null]），
-  // 背包不显示动作，所以把其中「类型」那一半单独交出来，界面不去切字符串
-  for (const item of a.items) {
-    const ctx = itemContext[item.id]
-    if (ctx && item.system?.isPhysical) ctx.typeSubtitle = String(item.system.type?.label ?? '')
-  }
 }
 
 /** 官方显示数据：base = 共用部分；parts[部分] = 这个部分多出来的；itemContext = 每件物品的显示数据。 */

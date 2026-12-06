@@ -3260,10 +3260,6 @@ async function Xi(e, t, n) {
 			e.clickAction = "use", await t._prepareItem(n, e), n.system.isPhysical ? await t._prepareItemPhysical(n, e) : await t._prepareItemFeature(n, e), e.isStack = n.system.quantity > 1, n.type === "container" && !e.capacity && (e.capacity = await n.system.computeCapacity(), e.capacity.maxLabel = Number.isFinite(e.capacity.max) ? e.capacity.max : "&infin;");
 		}
 	}
-	for (let t of e.items) {
-		let e = r[t.id];
-		e && t.system?.isPhysical && (e.typeSubtitle = String(t.system.type?.label ?? ""));
-	}
 }
 async function Zi(e, t, n, r = !0) {
 	let i = e.sheet, a = (e) => JSON.parse(JSON.stringify(e)), o = Object.keys(i.constructor.PARTS ?? {}), s = await i._prepareContext(a({ parts: o }));

@@ -1,6 +1,6 @@
-// P6 背包页 · A 单元（驾驶员 12-06）：读数修复与动作拿掉。
+// P6 背包页 · A 单元（驾驶员 12-06）：读数修复与动作名。
 // ① 放进容器的物品列在容器下（展开可见、能操作）；② 容量读得出（X / Y 磅、不限），切到背包页的第一次就有，不要先改一次才出现；
-// ③ 背包不显示动作：没有「时间」列、小字没有「• 动作」、展开里没有活动列表、筛选里没有 动作 / 附赠动作 / 反应；
+// ③ 背包里能看到动作：有「时间」列、展开里列活动、筛选里有 动作 / 附赠动作 / 反应（12-06 撤回先前「不显示」）；
 // ④ 动作名走和物品名同一条出口：中文包里有键的显示中文（行动页验证）；⑤ 窄窗（约 420 宽）数量列还在。
 import { mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
@@ -119,19 +119,17 @@ try {
   await shot('07-同调面板')
   await page.keyboard.press('Escape'); await settle(page, 400)
 
-  // ---- 背包不显示动作 ----
-  const heads = await table.locator('.dt-cols').evaluateAll((els) => els.map((e) => e.textContent.replace(/\s+/g, ' ')).join('|'))
-  check('背包各组列头没有「时间」', !/时间/.test(heads), heads)
-  const subs = await table.locator('.dt-name small:not(.dt-qty)').evaluateAll((els) => els.map((e) => e.textContent.trim()))
-  check('行的小字只有类型，没有「• 动作」', subs.length > 0 && !subs.some((x) => /动作|•/.test(x)), JSON.stringify(subs))
+  // ---- 背包里能看到动作（驾驶员 12-06 撤回「背包不显示动作」）----
+  // 「时间」列在不在取决于窗口宽度（窄就先收），列的登记与收列次序由单元测试 bag-columns 管
   await page.getByTestId('ps-bag-expand').click(); await settle(page, 800)
-  check('展开后背包里没有活动列表（动作在行动页看）', (await table.locator('.dt-activities').count()) === 0)
+  const acts = await table.locator('.dt-activities li b').evaluateAll((els) => els.map((e) => e.textContent.trim()))
+  check('展开后背包里列出物品的动作（有动作的物品至少一个）', acts.length > 0, JSON.stringify(acts))
   await shot('03-全部展开')
   await page.getByTestId('ps-bag-filters').click(); await settle(page, 300)
   const filters = await text(page.locator('[data-testid=ps-bag] .dt-filters'))
-  check('筛选里没有 动作 / 附赠动作 / 反应，留着 已装备 与 魔法', !/动作|反应/.test(filters) && /已装备/.test(filters) && /魔法/.test(filters), filters)
+  check('筛选里有 动作 / 附赠动作 / 反应，也有 已装备 与 魔法', /动作/.test(filters) && /反应/.test(filters) && /已装备/.test(filters) && /魔法/.test(filters), filters)
   const gap = await S('s.view.parts.inventory.listControls.filters.map((f) => f.key)')
-  check('官方数据没改（只是本页不显示）：官方筛选仍有 action', Array.isArray(gap) && gap.includes('action'), JSON.stringify(gap))
+  check('官方数据没改：官方筛选里有 action', Array.isArray(gap) && gap.includes('action'), JSON.stringify(gap))
 
   // ---- B 单元后半（12-06 D4）：行按钮、展开两层、⋯ 瘦身、放到哪个容器 ----
   const xbow = table.getByTestId('ps-row').filter({ hasText: '轻弩' }).first()
