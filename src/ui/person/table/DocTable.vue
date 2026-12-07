@@ -12,7 +12,7 @@ import { openEntry } from '../../libview/open'
 import { named, signed } from '../view'
 import PinStrip from './PinStrip.vue'
 import { COLUMNS, DETAIL_ACTIVITIES, ROW_ACTIONS, columnsFor, gridOf, tableRuler, type ColKey, type Domain, type RowAction } from './spec'
-import type { DocGroup, DocRow } from './rows'
+import { flatRows, type DocGroup, type DocRow } from './rows'
 import { useItemMenu } from './item-menu'
 
 const props = withDefaults(defineProps<{
@@ -45,9 +45,11 @@ onBeforeUnmount(() => obs?.disconnect())
 const collapsed = ref(new Set<string>())
 const opened = ref(new Set<string>())
 const openBoxes = ref(new Set<string>())
+// 全部展开 / 收起：连容器里面（包括套娃的容器）一起，不只顶层这一排
 watch(() => props.expand, (v) => {
-  if (v === true) { collapsed.value = new Set(); opened.value = new Set(props.groups.flatMap((g) => g.rows.map((r) => r.id))) }
-  if (v === false) { collapsed.value = new Set(props.groups.map((g) => g.key)); opened.value = new Set() }
+  const every = props.groups.flatMap((g) => flatRows(g.rows))
+  if (v === true) { collapsed.value = new Set(); opened.value = new Set(every.map((r) => r.id)); openBoxes.value = new Set(every.filter((r) => r.children.length).map((r) => r.id)) }
+  if (v === false) { collapsed.value = new Set(props.groups.map((g) => g.key)); opened.value = new Set(); openBoxes.value = new Set() }
 })
 const toggle = (set: Set<string>, key: string): Set<string> => { const n = new Set(set); if (n.has(key)) n.delete(key); else n.add(key); return n }
 

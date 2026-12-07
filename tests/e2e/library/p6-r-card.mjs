@@ -46,7 +46,7 @@ try {
     const h = await import('/work/e2e-lib/harness.js')
     const ps = eval(P); const camp = ps._s.get('campaign'); const app = ps._s.get('app'); const person = ps._s.get('person'); const be = app.svc().backend
     const p = await h.service.parsed('cn-official', 'item')
-    const want = [/^背包$/, /^材料包$/, /^轻弩$/, /^匕首$/, /^治疗药水$/, /^魔法飞弹魔杖$/, /^镣铐$/]
+    const want = [/^背包$/, /^材料包$/, /^轻弩$/, /^匕首$/, /^治疗药水$/, /^魔法飞弹魔杖$/, /^镣铐$/, /^撬棍$/]
     const got = []
     for (const re of want) {
       const hits = []
@@ -66,7 +66,7 @@ try {
     if (wand) await person.edit('装备魔杖', [{ kind: 'item', itemId: wand, path: 'system.equipped', value: true }])
     return { got, bag: !!bag, dagger: !!dagger, potion: !!potion }
   }, pinia)
-  check('造数据：背包、材料包、轻弩、匕首、药水、魔杖、镣铐都加上，匕首和药水放进了背包', added.got.length === 7 && added.bag && added.dagger && added.potion, JSON.stringify(added))
+  check('造数据：背包、材料包、轻弩、匕首、药水、魔杖、镣铐、撬棍都加上，匕首和药水放进了背包', added.got.length === 8 && added.bag && added.dagger && added.potion, JSON.stringify(added))
   await settle(page, 1500)
 
   // ---- 行动页：动作名走出口（有键的显示中文，不再露英文原文）----
@@ -143,6 +143,50 @@ try {
   const cardActNames = await page.getByTestId('ic-acts').locator('li b').allInnerTexts()
   check('活动页签：动作名是中文（走和物品名同一条出口）', cardActNames.length === nAct && cardActNames.every((n) => /[一-鿿]/.test(n)), JSON.stringify(cardActNames))
   check('活动页签：每个动作一行，有编辑入口、收藏、⋯ 菜单，还有「添加动作」（编辑与增删复制在 p6-r-activity 测）', (await page.getByTestId('ia-open').count()) === nAct && (await page.getByTestId('ia-fav').count()) === nAct && (await page.getByTestId('ia-menu').count()) === nAct && (await page.getByTestId('ia-add').count()) === 1)
+
+  // ---- 驾驶员 12-07：物品卡修订 ----
+  // 名字、说明：起点是中文（人物页上显示的），不是存档里的英文原名
+  const nameNow = await page.getByTestId('ic-name').inputValue()
+  check('物品卡名字框显示中文（轻弩），不是存档里的 Light Crossbow', /轻弩/.test(nameNow) && !/Light Crossbow/.test(nameNow), nameNow)
+  check('改名前保存按钮是灰的（没改字 = 不写）', await page.getByTestId('ic-save').isDisabled())
+  await page.getByTestId('ic-tab-desc').click(); await settle(page, 1000)
+  const descRead = await text(page.getByTestId('ic-desc-body'))
+  check('说明页读模式：显示中文资料，没有整段英文', /[一-鿿]/.test(descRead) && !/[A-Za-z]{4,}\s+[A-Za-z]{4,}\s+[A-Za-z]{4,}/.test(descRead), descRead.slice(0, 160))
+  await page.getByTestId('ic-desc-edit').click(); await settle(page, 300)
+  const descDraft = await page.getByTestId('ic-desc-text').inputValue()
+  check('点「编辑说明」后输入框的起点是中文说明文字，不带来源行 / 价格重量那一块', /[一-鿿]/.test(descDraft) && !/玩家手册|PHB|GP/.test(descDraft) && !/[A-Za-z]{4,}\s+[A-Za-z]{4,}\s+[A-Za-z]{4,}/.test(descDraft), descDraft.slice(0, 120))
+  check('没改字，保存按钮仍是灰的', await page.getByTestId('ic-save').isDisabled())
+  await page.getByTestId('ic-desc-text').fill(`${descDraft}\n\n补充一句`); await page.getByTestId('ic-save').click(); await settle(page, 2200)
+  const written = await S('(() => { const i = s.items.find((x) => x.name === "Light Crossbow"); return { html: i.system.description.value, flag: i.flags["tavern-trpg"]?.described } })()')
+  check('保存后：说明写进了人物、记了「自己写的」标记', /补充一句/.test(written.html) && written.flag === true, JSON.stringify(written).slice(0, 200))
+  // 再开一次：读模式显示写下的这份
+  const xbow2 = table.getByTestId('ps-row').filter({ hasText: '轻弩' }).first()
+  await xbow2.getByTestId('ps-adjust').click().catch(async () => { await xbow2.getByTestId('ps-row-expand').click(); await settle(page, 400); await xbow2.getByTestId('ps-adjust').click() })
+  await page.getByTestId('item-card').waitFor(); await settle(page, 800)
+  await page.getByTestId('ic-tab-desc').click(); await settle(page, 400)
+  check('再打开：读模式显示刚写的说明', /补充一句/.test(await text(page.getByTestId('ic-desc-body'))))
+  // 详情：基础物品是中文下拉，识别符折进「高级」
+  await page.getByTestId('ic-tab-detail').click(); await settle(page, 800)
+  const det2 = await text(page.getByTestId('ic-detail'))
+  check('详情：基础物品显示中文（轻弩），不露英文内部码 lightcrossbow', /基础物品\s*轻弩/.test(det2) && !/lightcrossbow/i.test(det2), det2.slice(0, 220))
+  check('详情：识别符不在正文里，折在「高级（内部编号…）」里；弹药类型不是英文码', !/识别符\s/.test(det2) && /高级/.test(det2) && !/crossbowBolt/.test(det2), det2.slice(-200))
+  // 效果页：没有效果时说明白并给添加按钮
+  await page.getByTestId('ic-tab-effects').click(); await settle(page, 400)
+  check('效果页：没有效果时写「这件物品没有附带效果」并有「添加效果」按钮', (await page.getByTestId('ic-effects-empty').count()) === 1 && (await page.getByTestId('ic-effect-add').count()) === 1)
+  await shot('06-效果页空状态')
+  await page.getByRole('button', { name: '取消' }).click(); await settle(page, 500)
+  // 战利品、容器：页签只有 说明 / 详情，不会因为没有 activities 报错
+  for (const [title, what] of [['撬棍', '战利品'], ['背包', '容器']]) {
+    const r = table.getByTestId('ps-row').filter({ hasText: title }).first()
+    if (!(await r.getByTestId('ps-row-expand').count())) { console.log('没找到行', title); continue }
+    await r.getByTestId('ps-row-expand').click(); await settle(page, 500)
+    await r.getByTestId('ps-adjust').click(); await page.getByTestId('item-card').waitFor(); await settle(page, 800)
+    const tabsNow = (await page.locator('.ic-tab').allInnerTexts()).map((x) => x.replace(/\s/g, '')).join('|')
+    check(`${what}（${title}）的物品卡页签只有 说明|详情`, tabsNow === '说明|详情', tabsNow)
+    await page.getByTestId('ic-tab-detail').click(); await settle(page, 500)
+    check(`${what}详情页说明了类型，没有报错条`, /这件物品属于/.test(await text(page.getByTestId('ic-detail'))) && (await page.locator('.trpg-toast, [data-testid=toast]').filter({ hasText: '官方没有这个字段' }).count()) === 0)
+    await page.getByRole('button', { name: '取消' }).click(); await settle(page, 500)
+  }
   check('没有页面报错', errors.filter((e) => !/gendata-nav-adventure-book-index/.test(e)).length === 0, JSON.stringify(errors))
 } finally {
   clearTimeout(killer)

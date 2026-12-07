@@ -154,6 +154,22 @@ try {
   check('放到哪个容器：选「不放进容器」，匕首出了背包', (await S('s.items.find((i) => i.name === "Dagger").system.container ?? null')) === null && (await table.locator('.dt-row[data-depth="1"]').filter({ hasText: '匕首' }).count()) === 0)
   await shot('08-行按钮与展开')
 
+  // ---- 驾驶员 12-07：容器放进另一个容器后，「全部展开」要连里面一层层都展开 ----
+  await page.evaluate(async (P) => {
+    const ps = eval(P); const person = ps._s.get('person'); const it = person.sheet.items; const id = (re) => it.find((i) => re.test(i.name))?.id
+    await person.edit('材料包放进背包', [{ kind: 'item', itemId: id(/Pouch/), path: 'system.container', value: id(/^Backpack$/) }])
+    await person.edit('匕首放进材料包', [{ kind: 'item', itemId: id(/^Dagger$/), path: 'system.container', value: id(/Pouch/) }])
+  }, pinia)
+  await settle(page, 1500)
+  const bar = page.getByTestId('ps-bag-expand')
+  if (/全部收起/.test(await bar.innerText())) { await bar.click(); await settle(page, 400) }
+  await bar.click(); await settle(page, 1000)
+  const deep = await table.locator('.dt-row').evaluateAll((els) => els.map((e) => [e.dataset.depth ?? '0', e.querySelector('.dt-title')?.textContent?.trim() ?? '']))
+  check('容器套容器：点「全部展开」，背包里列出材料包，材料包里再列出匕首（两层都展开）', deep.some(([d, n]) => d === '1' && /材料包/.test(n)) && deep.some(([d, n]) => d === '2' && n === '匕首'), JSON.stringify(deep))
+  await bar.click(); await settle(page, 600)
+  check('再点「全部收起」：套娃的容器也一起收起', (await table.locator('.dt-row[data-depth="1"], .dt-row[data-depth="2"]').count()) === 0)
+  await bar.click(); await settle(page, 600)
+
   // ---- 窄窗：数量最后收 ----
   await page.setViewportSize({ width: 420, height: 900 }); await settle(page, 1200)
   await table.scrollIntoViewIfNeeded(); await settle(page, 400)

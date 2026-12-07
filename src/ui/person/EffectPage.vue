@@ -59,7 +59,7 @@ async function save(): Promise<void> {
     const duration = Number.isFinite(n) && n > 0 ? { value: n, units: form.units } : { value: null, units: form.units }
     if (!props.effectId) {
       const data = { name: form.name.trim(), system: { changes }, disabled: form.disabled, ...(duration.value ? { duration } : {}), flags: { 'tavern-trpg': { manual: true } } }
-      if (await person.edit(`加了效果「${data.name}」`, [{ kind: 'effectCreate', data }])) modal.done()
+      if (await person.edit(`加了效果「${data.name}」`, [{ kind: 'effectCreate', ...(props.itemId ? { itemId: props.itemId } : {}), data }])) modal.done()
       return
     }
     const at = props.itemId ? { itemId: props.itemId } : {}

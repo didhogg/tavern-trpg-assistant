@@ -3,7 +3,8 @@
 //   选项（官方选项表，官方设置窗口另给的按登记表）、范围、当前底值（存的值）；官方算出来不存的字段只读、给算好的值（明细）；另给：改到这一块的效果（谁改的、怎么改、改多少）。
 /* eslint-disable @typescript-eslint/no-explicit-any -- Foundry / dnd5e 字段定义与文档没有类型声明。 */
 import type { ActorGetter, Operate } from './commands-items'
-import { asData, fromAuthor, plugin } from '../shown'
+import { asData, fromAuthor, named, plugin } from '../shown'
+import { baseItemIds, type AuthorId } from './author-classes'
 import { keyText } from './system-text'
 import { nameText } from './registry-keys'
 import { itemText } from './sheet-texts'
@@ -59,6 +60,17 @@ export function fieldText(v: unknown): FrameText | null {
  */
 /** 官方配置表（{ 键: 名字串 } 或 { 键: { label } }）→ [键, 名字]。 */
 const labelled = (table: any): Array<[string, unknown]> => Object.entries<any>(table ?? {}).map(([v, x]) => [v, typeof x === 'string' ? x : x?.label ?? x?.name ?? v])
+/** 基础物品选项（官方物品页 _getBaseItemOptions）：这类物品的官方基础物品键 → 作者编号（baseItemIds，和特质页同一份），名字走显示出口按作者编号取本战役语言。进窗口前先备好（fieldInfo）。 */
+let baseIdsNow = new Map<string, AuthorId>()
+function baseItemOptions(doc: any): Array<[string, unknown]> {
+  const C = g.CONFIG.DND5E
+  const table = doc?.type === 'equipment' ? { ...C.armorIds, ...C.shieldIds } : C[`${doc?.type}Ids`]
+  if (!table || typeof table !== 'object') return []
+  const rows = Object.keys(table).filter((key) => baseIdsNow.has(key)).map((key): [string, unknown] => [key, named(key, baseIdsNow.get(key)!)])
+  if (!rows.length) return []
+  const own = String(doc?.system?._source?.type?.baseItem ?? doc?.system?.type?.baseItem ?? '')
+  return [['', 'DND5E.None'], ...(own && !(own in table) ? [[own, own] as [string, unknown]] : []), ...rows]
+}
 const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string, doc?: any) => Array<[string | number, unknown]> }> = [
   // base-config-sheet：advantageModeOptions
   { path: /\.roll\.mode$/, options: () => [[-1, 'DND5E.Disadvantage'], [0, 'DND5E.Normal'], [1, 'DND5E.Advantage']] },
@@ -77,6 +89,9 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string, doc?: any) =>
   // 物品详情（物品卡）：官方物品页的选项来自各类物品的详情模板（details-<类型>.hbs），取官方配置表，按物品类型挑表
   { path: /^system\.type\.value$/, options: (_p, doc) => labelled(({ weapon: g.CONFIG.DND5E.weaponTypes, equipment: g.CONFIG.DND5E.equipmentTypes, consumable: g.CONFIG.DND5E.consumableTypes, tool: g.CONFIG.DND5E.toolTypes, loot: g.CONFIG.DND5E.lootTypes } as Record<string, unknown>)[doc?.type] ?? {}) },
   { path: /^system\.type\.subtype$/, options: (_p, doc) => labelled((({ consumable: g.CONFIG.DND5E.consumableTypes, loot: g.CONFIG.DND5E.lootTypes } as Record<string, any>)[doc?.type])?.[doc?.system?.type?.value]?.subtypes) },
+  { path: /^system\.type\.baseItem$/, options: (_p, doc) => baseItemOptions(doc) },
+  // 武器弹药类型：官方武器详情模板 details-weapon.hbs 用 CONFIG.consumableTypes.ammo.subtypes 当选项
+  { path: /^system\.ammunition\.type$/, options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.consumableTypes?.ammo?.subtypes)] },
   { path: /^system\.properties$/, options: (_p, doc) => [...(g.CONFIG.DND5E.validProperties?.[doc?.type] ?? [])].map((k: string) => [k, g.CONFIG.DND5E.itemProperties?.[k]?.label ?? k]) },
   { path: /^system\.mastery$/, options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.weaponMasteries)] },
   { path: /^system\.attunement$/, options: () => [['', 'DND5E.AttunementNone'], ...labelled(g.CONFIG.DND5E.attunementTypes)] },
@@ -291,6 +306,7 @@ export function createFieldCommands(operate: Operate, actor: ActorGetter) {
       const doc = target.itemId ? a.items.get(target.itemId) : a
       if (!doc) throw Error(`没有这件物品：${target.itemId}`)
       const { path } = target
+      if (target.itemId && /^(weapon|equipment|tool)$/.test(doc.type)) baseIdsNow = await baseItemIds().catch((e: unknown) => { console.warn('[trpg-assistant] 基础物品编号没读出来，基础物品先不给下拉', e); return new Map<string, AuthorId>() })
       // 落在某条动作里的路径，字段定义取这条动作自己的官方模型（activities.ts）；其余照旧
       const field = activityField(doc, path) ?? (path === 'system' ? doc.system?.schema : path.startsWith('system.') ? doc.system?.schema?.getField(path.slice(7)) : doc.schema?.getField(path))
       if (!field) throw Error(`官方没有这个字段：${path}`)

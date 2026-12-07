@@ -149,8 +149,21 @@
 .dt-facts b { color: var(--text2); font-weight: 600; }
 .dt-detail-foot { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 /* 物品卡（ItemCard.vue） */
-.ic-name, .ic-head label { display: flex; flex-direction: column; gap: 2px; }
-.ic-head { display: grid; grid-template-columns: minmax(10rem, 2fr) repeat(auto-fit, minmax(5.5rem, 1fr)); gap: var(--sp-2); }
+.ic-name-cell, .ic-head label { display: flex; flex-direction: column; gap: 2px; }
+.ic-title { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-2); }
+.ic-name-input { font-size: var(--fs-lg, 1.25rem); font-weight: 600; }
+.ic-sub { margin: 0; color: var(--text2); font-size: var(--fs-sm); }
+.ic-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: var(--sp-2); }
+.ic-kind { margin: 0 0 var(--sp-3); }
+.idesc-body { min-height: 6rem; }
+.idesc-field { display: flex; flex-direction: column; gap: 2px; }
+.idesc-text { width: 100%; min-height: 12rem; resize: vertical; }
+.idesc-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
+.ieff { display: flex; flex-direction: column; gap: var(--sp-3); align-items: flex-start; }
+.ieff-empty { margin: 0; padding: var(--sp-4) 0; color: var(--text2); }
+.ieff-list { list-style: none; margin: 0; padding: 0; width: 100%; }
+.ieff-row { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; border-top: var(--border) solid var(--line); }
+.ieff-name { flex: 1; text-align: left; }
 .ic-switches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); margin-top: var(--sp-1); }
 .ic-switches label { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 44px; }
 .ic-place { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); }

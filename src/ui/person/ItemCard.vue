@@ -13,15 +13,18 @@ import { named } from './view'
 import { shownName } from './table/rows'
 import FieldEditor from './FieldEditor.vue'
 import ItemActivities from './ItemActivities.vue'
-import { DESCRIPTION_SECTIONS, DETAIL_SECTIONS, HEAD_PATHS, type HeadKey } from './item-card-spec'
+import ItemDescription from './ItemDescription.vue'
+import ItemEffects from './ItemEffects.vue'
+import { DETAIL_SECTIONS, HEAD_PATHS, itemTabs, type HeadKey, type ItemTab } from './item-card-spec'
 
-const props = defineProps<{ itemId: string; startTab?: 'desc' | 'detail' | 'acts' | 'effects' }>()
+const props = defineProps<{ itemId: string; startTab?: ItemTab }>()
 const person = usePersonStore()
 const modal = useModalStore()
 const item = computed<any>(() => ((person.sheet?.items ?? []) as any[]).find((i) => i.id === props.itemId) ?? null)
 const s = computed<any>(() => item.value?.system ?? {})
 const shown = computed(() => shownName(person.sheet!, props.itemId) || String(item.value?.name ?? ''))
-const nameDraft = ref(String(item.value?.name ?? ''))
+// 名字框的起点 = 人物页上显示的中文名（存档里存的是作者导入时的英文原名）；没改字就不写，存档原名不动
+const nameDraft = ref(shown.value)
 const inActions = (): boolean => ((person.sheet?.view?.parts?.actions?.sections ?? []) as any[]).some((sec) => (sec.items ?? []).some((i: any) => i.id === props.itemId))
 const start = (): Record<HeadKey, unknown> => ({
   quantity: s.value.quantity ?? 1, weight: s.value.weight?.value ?? 0, price: s.value.price?.value ?? 0, spent: s.value.uses?.spent ?? 0,
@@ -31,14 +34,21 @@ const start = (): Record<HeadKey, unknown> => ({
 const original = start()
 const d = reactive<Record<HeadKey, any>>({ ...original } as never)
 const headEdits = computed<SheetEdit[]>(() => (Object.keys(HEAD_PATHS) as HeadKey[]).filter((k) => JSON.stringify(d[k]) !== JSON.stringify(original[k])).map((k) => ({ kind: 'item', itemId: props.itemId, path: HEAD_PATHS[k], value: ['quantity', 'weight', 'price', 'spent'].includes(k) ? Number(d[k]) : d[k] })))
-const nameChanged = computed(() => nameDraft.value.trim() !== '' && nameDraft.value.trim() !== String(item.value?.name ?? ''))
-const descEd = ref<InstanceType<typeof FieldEditor> | null>(null)
+const nameChanged = computed(() => nameDraft.value.trim() !== '' && nameDraft.value.trim() !== shown.value)
+const descEd = ref<InstanceType<typeof ItemDescription> | null>(null)
 const detailEd = ref<InstanceType<typeof FieldEditor> | null>(null)
 const pending = computed(() => headEdits.value.length + (nameChanged.value ? 1 : 0) + Number(descEd.value?.pending ?? 0) + Number(detailEd.value?.pending ?? 0))
 
 const type = computed(() => String(item.value?.type ?? ''))
 const sections = computed(() => DETAIL_SECTIONS[type.value] ?? [])
-const tab = ref<'desc' | 'detail' | 'acts' | 'effects'>(props.startTab ?? 'desc')
+/** 这一类物品有哪几个页签（登记表 item-card-spec.ts ITEM_TABS）。 */
+const tabs = computed(() => itemTabs(type.value))
+const TAB_NAMES: Record<ItemTab, string> = { desc: '说明', detail: '详情', acts: '活动', effects: '效果' }
+const tab = ref<ItemTab>(props.startTab && itemTabs(String(item.value?.type ?? '')).includes(props.startTab) ? props.startTab : 'desc')
+/** 人物页上这件物品的小字（官方副标题：类型 · 动作）。 */
+const subtitle = computed(() => String(person.sheet?.view?.base?.itemContext?.[props.itemId]?.subtitle ?? '').trim())
+/** 这一类物品叫什么（详情登记表第一栏的名字）：详情页开头用它说明为什么字段和别的物品不一样。 */
+const kind = computed(() => sections.value[0]?.title ?? '')
 const hasQuantity = computed(() => 'quantity' in s.value)
 const hasUses = computed(() => Number(s.value.uses?.max) > 0 || (typeof s.value.uses?.max === 'string' && s.value.uses.max !== ''))
 const needsAttune = computed(() => !!s.value.attunement)
@@ -66,7 +76,8 @@ async function commit(extra: SheetEdit[], label: string): Promise<boolean> {
   const fresh = { ...start(), actionList: d.actionList }
   Object.assign(original, fresh)
   Object.assign(d, fresh)
-  nameDraft.value = String(item.value?.name ?? '')
+  nameDraft.value = shown.value
+  descEd.value?.reset()
   return true
 }
 async function save(): Promise<void> {
@@ -81,14 +92,15 @@ async function save(): Promise<void> {
   <form v-if="item" class="pf ic" data-testid="item-card" @submit.prevent="save">
     <div class="pf-body">
       <div>
-        <div class="ic-head" data-testid="ic-head">
-          <label class="ic-name-cell"><span>名字</span><input v-model="nameDraft" type="text" class="trpg-input" data-testid="ic-name" :disabled="person.readOnly"></label>
-          <template v-if="hasQuantity">
+        <div class="ic-title" data-testid="ic-title">
+          <label class="ic-name-cell"><span>名字</span><input v-model="nameDraft" type="text" class="trpg-input ic-name-input" data-testid="ic-name" :disabled="person.readOnly"></label>
+          <p v-if="subtitle" class="ic-sub" data-testid="ic-sub">{{ subtitle }}</p>
+        </div>
+        <div v-if="hasQuantity" class="ic-head" data-testid="ic-head">
           <label><span>数量</span><input v-model.number="d.quantity" type="number" min="0" step="1" class="trpg-input" data-testid="ic-quantity" :disabled="person.readOnly"></label>
           <label><span>重量{{ weightUnit ? `（${weightUnit}）` : '' }}</span><input v-model.number="d.weight" type="number" min="0" step="any" class="trpg-input" data-testid="ic-weight" :disabled="person.readOnly"></label>
           <label><span>价格{{ coin ? `（${coin}）` : '' }}</span><input v-model.number="d.price" type="number" min="0" step="any" class="trpg-input" data-testid="ic-price" :disabled="person.readOnly"></label>
           <label v-if="hasUses"><span>已用次数（共 {{ s.uses.max }}）</span><input v-model.number="d.spent" type="number" min="0" step="1" class="trpg-input" data-testid="ic-spent" :disabled="person.readOnly"></label>
-          </template>
         </div>
         <div v-if="hasQuantity" class="ic-switches" data-testid="ic-switches">
           <label v-if="'equipped' in s"><input v-model="d.equipped" type="checkbox" data-testid="ic-equipped" :disabled="person.readOnly">已装备</label>
@@ -105,20 +117,21 @@ async function save(): Promise<void> {
           </span>
         </div>
         <div class="ic-tabs" role="tablist" aria-label="物品内容">
-          <button v-for="t in ([['desc', '说明'], ['detail', '详情'], ['acts', `活动 (${acts.length})`], ['effects', '效果']] as const)" :key="t[0]" type="button" role="tab" class="ic-tab" :aria-selected="tab === t[0]" :data-testid="`ic-tab-${t[0]}`" @click="tab = t[0]">{{ t[1] }}</button>
+          <button v-for="t in tabs" :key="t" type="button" role="tab" class="ic-tab" :aria-selected="tab === t" :data-testid="`ic-tab-${t}`" @click="tab = t">{{ TAB_NAMES[t] }}{{ t === 'acts' ? ` (${acts.length})` : '' }}</button>
         </div>
         <section v-show="tab === 'desc'" role="tabpanel">
-          <FieldEditor ref="descEd" embedded :target="{ itemId, path: 'system' }" :title="shown" :sections="DESCRIPTION_SECTIONS" />
+          <ItemDescription ref="descEd" :item-id="itemId" />
         </section>
         <section v-show="tab === 'detail'" role="tabpanel" data-testid="ic-detail">
+          <p v-if="kind" class="ps-drawer-note ic-kind" data-testid="ic-kind">这件物品属于「{{ kind }}」类，这里只列这一类物品才有的设置。</p>
           <FieldEditor v-if="sections.length" ref="detailEd" embedded :target="{ itemId, path: 'system' }" :title="shown" :sections="sections" />
           <p v-else class="ps-drawer-note">这一类物品没有可调的详情字段。</p>
         </section>
-        <section v-show="tab === 'acts'" role="tabpanel">
+        <section v-if="tabs.includes('acts')" v-show="tab === 'acts'" role="tabpanel">
           <ItemActivities :item-id="itemId" :item-name="shown" :commit="commit" @editing="actEditing = $event" />
         </section>
-        <section v-show="tab === 'effects'" role="tabpanel">
-          <p class="ps-drawer-note">这件物品带的效果，在【效果】页里看和改。</p>
+        <section v-if="tabs.includes('effects')" v-show="tab === 'effects'" role="tabpanel">
+          <ItemEffects :item-id="itemId" />
         </section>
       </div>
     </div>

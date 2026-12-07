@@ -66,7 +66,8 @@ export class KernelImportFlow {
     const ms = () => Math.round(performance.now() - t0)
     const redo = how.redo
     // 显示出口按这次涉及的条目建（子职业一起进时，子职业特性的名字也按它的编号取）
-    const shownRefs = how.subclass ? [ref, how.subclass] : [ref]
+    // 加上人物身上已有的职业 / 子职业：升级、重选某一级时作者问的题（额外法术的标题和方案名）挂在已有的子职业条目上，不带它们就取不到中文
+    const shownRefs = [...new Map([ref, ...(how.subclass ? [how.subclass] : []), ...(await this.deps.people.classRefsOf(ownerKey, actorId))].map((r) => [`${r.set}|${r.prop}|${r.hash}`, r as EntryRef])).values()]
     const key = JSON.stringify([ref, replaceItemId ?? null, how])
     let { session } = await this.deps.runtime.session(ownerKey)
     const now = this.live.get(ownerKey)
