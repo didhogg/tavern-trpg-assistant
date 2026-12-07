@@ -356,8 +356,9 @@ export class KernelRuntime {
       const rows = [...base, ...(await entriesAt(this.deps.scoped, library, groups, view, o)).rows]
       const pairs = await o.pairsOf(rows)
       w.lap('pairs')
-      const ctx = { translate: library.codeSet !== kernelDataSource().codeSet, pairs, entries: rows, namer: namerFor(this.deps.scoped, library, o.view), author: this.deps.service.texts.reader(library.codeSet) }
-      return { entries: rows.map((r) => r.entry), show: (value) => display(value, ctx) }
+      const namer = namerFor(this.deps.scoped, library, o.view)
+      const ctx = { translate: library.codeSet !== kernelDataSource().codeSet, pairs, entries: rows, namer, author: this.deps.service.texts.reader(library.codeSet) }
+      return { entries: rows.map((r) => r.entry), show: (value) => display(value, ctx), visible: async (ids) => (await Promise.all(ids.map((id) => namer(id)))).every((hit) => !!hit?.label) }
     })
   }
   /** 本战役现在的选书（每次现读，关书/开书后立刻生效）。 */

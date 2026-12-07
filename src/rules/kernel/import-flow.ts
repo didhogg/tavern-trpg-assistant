@@ -10,6 +10,7 @@ import type { KernelChange } from '../../schemas/kernel'
 import type { AskAnswer, AskQuestion } from './author-ask-types'
 import type { Displayed, FrameText } from './shown'
 import { named } from './shown'
+import { scopeAsk } from './ask-scope'
 import type { KernelRuntime } from './runtime'
 import type { KernelPeople } from './people'
 import { executed } from './host'
@@ -108,7 +109,8 @@ export class KernelImportFlow {
     const ran = ms()
     const question = out.status === 'pending' ? out.result?.question : null
     if (question) {
-      const shown = await (await this.showsOf(ownerKey, shownRefs)).show(question as AskQuestion)
+      const shows = await this.showsOf(ownerKey, shownRefs)
+      const shown = await shows.show(await scopeAsk(question as AskQuestion, shows.visible))
       const all = ms()
       // 玩家读题时在后台预读作者接下来要对照的资料（只读、不改人物；等题目画出来再开始，不抢出题的时间）。
       // 作者的合集包缓存只留 60 秒，所以每出一题都续一次：还在的只刷新时间，过期的重新读（frame/commands-equipment.ts warmItems）

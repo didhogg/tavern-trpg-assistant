@@ -3,9 +3,11 @@
 // 小窗重开（库发布了新版）是新的一份；选书变了钥匙跟着变；只留最近几份。建的过程分段计时写 console.debug。
 import { stopwatch } from '../../core/stopwatch'
 import type { CampaignLibrary, EntryRef } from '../../library/scopes'
+import type { KernelRefFlags } from '../../core/saves/split'
 import type { DisplayResult } from './display'
 
-export interface DisplayFor { entries: unknown[]; show: <T>(value: T) => Promise<DisplayResult<T>> }
+/** visible：这些作者编号在本战役看得见吗（起名出口取得到库里的名字 = 看得见；被屏蔽的书 / 包 / 条目 = 看不见）。 */
+export interface DisplayFor { entries: unknown[]; show: <T>(value: T) => Promise<DisplayResult<T>>; visible: (ids: KernelRefFlags[]) => Promise<boolean> }
 
 export class DisplayCache<O extends object> {
   private readonly byOpen = new WeakMap<O, Map<string, Promise<DisplayFor>>>()
