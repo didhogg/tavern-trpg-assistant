@@ -38,3 +38,28 @@ describe('问答起始装备按战役范围筛候选', () => {
     expect(parts[1].form).toEqual({ type: 'bool' })
   })
 })
+
+// 勾选 / 单选的选项（例：魔契师「选择已学法术」里混进被屏蔽的 2024 版 Burning Hands）：不删，标 hidden；序号不动（答案按序号回写）。
+const spell = (name: string, source: string) => ({ label: named(name, { propDroppable: 'spell', source, hash: `${name.toLowerCase()}_${source.toLowerCase()}` }, true) })
+const choose = (options: ReturnType<typeof spell>[]): AskQuestion => ({ index: 2, kind: 'cantrip', title: null, note: null, skippable: true, form: { type: 'choose', set: 0, sets: [{ label: null, groups: [{ title: null, count: 2, options }] }] } })
+describe('问答选项按战役范围标 hidden', () => {
+  const options = [spell('Burning Hands', 'PHB'), spell('Burning Hands', 'XPHB'), spell('Command', 'PHB'), spell('Command', 'XPHB')]
+  it('看不见的选项标 hidden，选项数量和顺序不变', async () => {
+    const out = await scopeAsk(choose(options), visibleIn(['xphb']) as never)
+    const opts = (out.form as Extract<typeof out.form, { type: 'choose' }>).sets[0].groups[0].options
+    expect(opts.length).toBe(4)
+    expect(opts.map((o) => !!o.hidden)).toEqual([false, true, false, true])
+  })
+  it('一组里全被筛掉就原样留着，不让题没法答', async () => {
+    const only = [spell('Burning Hands', 'XPHB'), spell('Command', 'XPHB')]
+    const out = await scopeAsk(choose(only), visibleIn(['xphb']) as never)
+    expect((out.form as Extract<typeof out.form, { type: 'choose' }>).sets[0].groups[0].options.some((o) => o.hidden)).toBe(false)
+  })
+  it('什么都没屏蔽 = 原样不变；单选题已选中的那项不被藏', async () => {
+    const q = choose(options)
+    expect(await scopeAsk(q, visibleIn([]) as never)).toEqual(q)
+    const e: AskQuestion = { index: 3, kind: 'enum', title: null, note: null, skippable: false, form: { type: 'enum', selected: 1, options } }
+    const out = await scopeAsk(e, visibleIn(['xphb']) as never)
+    expect((out.form as Extract<typeof out.form, { type: 'enum' }>).options.map((o) => !!o.hidden)).toEqual([false, false, false, true])
+  })
+})

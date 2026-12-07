@@ -85,7 +85,11 @@ try {
       }
     }
     const who = root.querySelector('.dt-main .dt-who'); const acts = root.querySelector('.dt-main .dt-acts')
-    return { overflow: frame.scrollWidth > frame.clientWidth + 1, scrollW: frame.scrollWidth, clientW: frame.clientWidth, misaligned, clipped, names, nameW: who ? who.getBoundingClientRect().width : 0, whoLeftGap: who ? who.getBoundingClientRect().left - fr.left : null, actsRightGap: acts ? fr.right - acts.getBoundingClientRect().right : null }
+    // 整张表所有组、所有层（组头、行、容器里的东西）的名字列宽：应该只有一个数
+    const whoWs = [...new Set([...root.querySelectorAll('.dt-who')].map((w) => Math.round(w.getBoundingClientRect().width)))]
+    const pinnedActs = acts && getComputedStyle(acts).position === 'sticky' ? acts.getBoundingClientRect().width : 0
+    const slideW = Math.round(frame.clientWidth - (who ? who.getBoundingClientRect().width : 0) - pinnedActs)
+    return { whoWs, slideW, pinnedActs: Math.round(pinnedActs), overflow: frame.scrollWidth > frame.clientWidth + 1, scrollW: frame.scrollWidth, clientW: frame.clientWidth, misaligned, clipped, names, nameW: who ? who.getBoundingClientRect().width : 0, whoLeftGap: who ? who.getBoundingClientRect().left - fr.left : null, actsRightGap: acts ? fr.right - acts.getBoundingClientRect().right : null }
   }, testid)
   const slide = (testid) => page.evaluate(async (id) => {
     const root = document.querySelector('#trpg-assistant-root').shadowRoot.querySelector(`[data-testid=${id}]`)
@@ -103,20 +107,29 @@ try {
   await page.mouse.move(grip.x + 5, grip.y + 5); await page.mouse.down(); await page.mouse.move(grip.x + 1000, grip.y + 5, { steps: 10 }); await page.mouse.up(); await settle(page, 1200)
   const wide = await measure('ps-bag-table')
   await shot('00-背包宽窗')
+  check('宽窗：所有分类（组头、每一行）的名字列一样宽', wide.whoWs.length === 1, JSON.stringify(wide.whoWs))
   check('宽窗（窗口拖到最大，表格约 700px）：表头对齐、名字完整；有放不下的组才滑，而且比窄窗时滑得少', wide.misaligned.length === 0 && wide.clipped.length === 0 && wide.clientW > 600, JSON.stringify(wide))
   // 窄窗：和驾驶员真机差不多宽（窗口缩小后表格约 340–660）
   await page.setViewportSize({ width: 700, height: 960 }); await settle(page, 1200)
   const bag = await measure('ps-bag-table')
   await shot('01-背包窄窗')
   check('背包：名字没被省略号吃掉（最多两行，完整显示）', bag.clipped.length === 0 && bag.names.length >= 4, JSON.stringify({ clipped: bag.clipped, names: bag.names }))
-  check('背包：名字列至少 13rem（约 200px）', bag.nameW >= 190, String(bag.nameW))
+  check('背包：名字列在窄窗里不超过窗口的 45%（两头钉住后中间要留地方滑）', bag.nameW <= bag.clientW * 0.45 + 1, JSON.stringify({ nameW: bag.nameW, clientW: bag.clientW }))
+  check('背包：所有分类（组头、每一行）的名字列一样宽', bag.whoWs.length === 1, JSON.stringify(bag.whoWs))
+  check('背包：能滑动的中间区域至少占窗口的 40%（驾驶员 12-07：不能窄到几乎看不到列）', bag.slideW >= bag.clientW * 0.4, JSON.stringify({ slideW: bag.slideW, clientW: bag.clientW, pinnedActs: bag.pinnedActs }))
   check('背包：表头的列名和下面每一行的格子对齐（中心差不超过 2px）', bag.misaligned.length === 0, JSON.stringify(bag.misaligned))
   check('背包：窄窗放不下时整张表能左右滑', bag.overflow, JSON.stringify(bag))
   const bagSlide = await slide('ps-bag-table')
-  check('背包：滑到最右，名字仍贴在左边、行按钮仍贴在右边、最后一列看得到', Math.abs(bagSlide.whoGap) <= 1 && Math.abs(bagSlide.actsGap) <= 2 && bagSlide.lastVisible && bagSlide.left > 0, JSON.stringify(bagSlide))
+  check('背包：滑到最右，名字仍贴在左边、行按钮仍贴在右边、最后一列看得到', Math.abs(bagSlide.whoGap) <= 1 && Math.abs(bagSlide.actsGap) <= 3 && bagSlide.lastVisible && bagSlide.left > 0, JSON.stringify(bagSlide))
   await page.evaluate(() => { const f = document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('[data-testid=ps-bag-table] .dt-frame'); f.scrollLeft = f.scrollWidth }); await settle(page, 400)
   await shot('02-背包窄窗滑到右')
   await page.evaluate(() => { const f = document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('[data-testid=ps-bag-table] .dt-frame'); f.scrollLeft = 0 })
+
+  // 展开背包：里面的东西（容器的第二层列）名字列也一样宽
+  await page.getByTestId('ps-bag-table').locator('.dt-box').first().click(); await settle(page, 600)
+  const inner = await measure('ps-bag-table')
+  await shot('02b-背包展开里面的东西')
+  check('背包展开「里面的东西」后：名字列仍和别的分类一样宽，中间区域仍够看', inner.whoWs.length === 1 && inner.slideW >= inner.clientW * 0.4, JSON.stringify({ whoWs: inner.whoWs, slideW: inner.slideW, clientW: inner.clientW }))
 
   await page.getByTestId('ps-tab-action').click(); await settle(page, 1500)
   const act = await measure('ps-actions')

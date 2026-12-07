@@ -41,10 +41,26 @@ export function columnsFor(domain: Domain, groupType: string | null): ColKey[] {
 }
 /** 名字列至少留多宽（含首字小方块；驾驶员 12-07：名字不能被「…」吃掉，列多了让列左右滑，不挤名字）。 */
 export const NAME_MIN_REM = 13
-/** 表头和每一行共用的列模板：名字（至少 NAME_MIN_REM，有多的就吃掉）· 各列固定宽 · 行按钮。表头和行用同一份，所以对得齐。 */
-export function gridOf(cols: ColKey[], actsRem: number, extraRem = 0): { template: string; minRem: number } {
+/** 两头钉住（左边名字、右边按钮）最多占窗口多宽：名字列的最小宽度不超过这个比例，剩下的留给能滑动的列（驾驶员 12-07：窄了几乎看不到滑动区）。 */
+export const NAME_MAX_SHARE = 42
+/** 窗口窄到这个宽度（rem）以下，右边的行按钮不再钉住（跟着列一起滑），只钉名字，保证中间有地方看列。 */
+export const PIN_ACTS_MIN_REM = 34
+/** 表头和每一行共用的列模板：名字（宽度由整张表统一定，见 tableRuler）· 各列固定宽 · 空位 · 行按钮（最后一格）。
+ *  表头和行用同一份，所以对得齐；名字列整张表一样宽，所以各分类对得齐。fixedRem = 名字列以外这一组占的宽度。 */
+export function gridOf(cols: ColKey[], actsRem: number): { template: string; fixedRem: number } {
   const fixed = cols.reduce((n, k) => n + COLUMNS[k].rem, 0)
-  return { template: [`minmax(${NAME_MIN_REM + extraRem}rem, 1fr)`, ...cols.map((k) => `${COLUMNS[k].rem}rem`), `${actsRem}rem`].join(' '), minRem: NAME_MIN_REM + extraRem + fixed + actsRem }
+  return { template: ['var(--dt-name)', ...cols.map((k) => `${COLUMNS[k].rem}rem`), 'minmax(0, 1fr)', `${actsRem}rem`].join(' '), fixedRem: fixed + actsRem }
+}
+/** 整张表的尺子（所有组、所有层共用一把）：fixedRem = 各组里名字列以外最宽的那个；extraRem = 组头里最多要给名字列加的宽度（法术位圆点）。
+ *  名字列 = 窗口宽 − 最宽那组的其余部分（宽窗口时名字吃掉多出来的空位，窄了就停在最小宽度，整张表一起左右滑）。 */
+export function tableRuler(groups: Array<{ fixedRem: number; extraRem: number }>): Record<string, string> {
+  const fixed = Math.max(0, ...groups.map((g) => g.fixedRem))
+  const extra = Math.max(0, ...groups.map((g) => g.extraRem))
+  return {
+    '--dt-name-min': `min(${NAME_MIN_REM + extra}rem, ${NAME_MAX_SHARE}cqw)`,
+    '--dt-name': `max(var(--dt-name-min), calc(100cqw - ${fixed}rem))`,
+    minWidth: `calc(var(--dt-name-min) + ${fixed}rem)`,
+  }
 }
 
 /** 每行按钮（Tidy5e row-actions 分区里平时（锁定模式）就显示的那些：状态开关 + ⋯；编辑 / 删除在 Tidy5e 解锁时才出现，

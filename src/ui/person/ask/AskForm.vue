@@ -22,7 +22,7 @@ const own = reactive<Record<number, string[]>>({})
 /** 候选很长的组（专长、法术）：就地搜索，只藏不删（序号不变）。 */
 const find = reactive<Record<number, string>>({})
 const LONG = 16
-const shownOpt = (g: number, i: number) => { const q = (find[g] ?? '').trim().toLowerCase(); return !q || String(groups.value[g].options[i].label).toLowerCase().includes(q) || !!picks[keyOf(g, i)] }
+const shownOpt = (g: number, i: number) => { if (groups.value[g].options[i].hidden) return false; const q = (find[g] ?? '').trim().toLowerCase(); return !q || String(groups.value[g].options[i].label).toLowerCase().includes(q) || !!picks[keyOf(g, i)] }
 watch(() => props.question, () => {
   const form = props.question.form
   // 加子职业：默认选好到现在的等级（已有几级就选到第几级）
@@ -67,7 +67,7 @@ const answer = computed<AskAnswer | null>(() => {
     }
     case 'choose': {
       const all = groups.value.map((_, g) => chosen(g))
-      const done = groups.value.every((grp, g) => all[g].length === Math.min(grp.count, grp.options.filter((o) => !o.disabled).length))
+      const done = groups.value.every((grp, g) => all[g].length === Math.min(grp.count, grp.options.filter((o) => !o.disabled && !o.hidden).length))
       return done ? { set: Number(set.value), picks: all } : null
     }
     case 'texts': {
@@ -92,7 +92,7 @@ function setOwn(g: number, i: number, value: string): void { const list = [...(o
     </div>
 
     <div v-else-if="f.type === 'enum'" class="ask-list" role="radiogroup">
-      <label v-for="(o, i) in f.options" :key="i" class="ask-row" :data-on="pick === i || undefined" :data-off="o.disabled || undefined">
+      <label v-for="(o, i) in f.options" v-show="!o.hidden" :key="i" class="ask-row" :data-on="pick === i || undefined" :data-off="o.disabled || undefined">
         <input v-model="pick" type="radio" :value="i" :disabled="o.disabled || busy" name="ask-enum"><span>{{ o.label }}</span>
       </label>
     </div>
@@ -112,7 +112,7 @@ function setOwn(g: number, i: number, value: string): void { const list = [...(o
       <p v-else-if="f.type === 'choose' && f.sets[0]?.label" class="ask-fixed">固定：{{ f.sets[0].label }}</p>
       <section v-for="(grp, g) in groups" :key="`${set}:${g}`" class="ask-group">
         <header class="ask-group-head"><b>{{ grp.title ?? '选择' }}</b><small :data-done="left(g) === 0 || undefined">{{ left(g) > 0 ? `还差 ${left(g)} 项` : `已选够 ${grp.count} 项` }}</small></header>
-        <input v-if="grp.options.length > LONG" v-model="find[g]" class="trpg-input ask-find" type="search" :placeholder="`在 ${grp.options.length} 项里搜`" :aria-label="`搜${grp.title ?? '选项'}`" :data-testid="`ask-find-${g}`">
+        <input v-if="grp.options.filter((o) => !o.hidden).length > LONG" v-model="find[g]" class="trpg-input ask-find" type="search" :placeholder="`在 ${grp.options.filter((o) => !o.hidden).length} 项里搜`" :aria-label="`搜${grp.title ?? '选项'}`" :data-testid="`ask-find-${g}`">
         <div class="ask-chips" :data-wide="f.type === 'texts' || undefined">
           <Checkbox v-for="(o, i) in grp.options" v-show="shownOpt(g, i)" :key="i" :model-value="!!picks[keyOf(g, i)]" :disabled="o.disabled || busy || !canTick(g, i)" class="ask-chip" :data-testid="`ask-opt-${g}-${i}`" @update:model-value="(v: boolean) => toggle(g, i, v)">{{ o.label }}</Checkbox>
         </div>

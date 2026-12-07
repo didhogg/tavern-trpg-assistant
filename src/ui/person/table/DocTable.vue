@@ -11,7 +11,7 @@ import Cell from './Cell.vue'
 import { openEntry } from '../../libview/open'
 import { named, signed } from '../view'
 import PinStrip from './PinStrip.vue'
-import { COLUMNS, DETAIL_ACTIVITIES, ROW_ACTIONS, columnsFor, gridOf, type ColKey, type Domain, type RowAction } from './spec'
+import { COLUMNS, DETAIL_ACTIVITIES, ROW_ACTIONS, columnsFor, gridOf, tableRuler, type ColKey, type Domain, type RowAction } from './spec'
 import type { DocGroup, DocRow } from './rows'
 import { useItemMenu } from './item-menu'
 
@@ -72,11 +72,14 @@ const cols = (g: DocGroup, depth = 0): ColKey[] => columnsFor(props.domain, dept
 const actsRem = (g: DocGroup): number => (actsFor(g).length - 1) * 1.9 + 2.5
 /** 组头里的法术位圆点（Tidy5e 组头 SpellSlotTracker）占的宽度，加给名字列。 */
 const extraRem = (g: DocGroup): number => (g.usesSlots ? g.pips.length * 1.15 + 6 : 0)
-/** 这一组（depth 0 是组头和普通行，1 是容器里的东西）的列模板：表头和行共用。 */
-const grid = (g: DocGroup, depth = 0) => gridOf(cols(g, depth), actsRem(g), extraRem(g))
+/** 这一组（depth 0 是组头和普通行，1 是容器里的东西）的列模板：表头和行共用，名字列宽度在整张表的尺子上（sheetStyle）。 */
+const grid = (g: DocGroup, depth = 0) => gridOf(cols(g, depth), actsRem(g))
 const gridStyle = (g: DocGroup, depth = 0): Record<string, string> => ({ gridTemplateColumns: grid(g, depth).template })
-/** 整张表最少多宽：各组各层里最宽的那个（所有组同宽，所以卡片边缘对齐、一起滑）。 */
-const sheetMin = computed(() => `${Math.max(0, ...props.groups.flatMap((g) => [grid(g).minRem, ...(g.rows.some((r) => r.children.length) ? [grid(g, 1).minRem] : [])])) + 1}rem`)
+/** 整张表一把尺子：所有组、所有层的名字列一样宽，一起左右滑（驾驶员 12-07：各分类名字列不能一个宽一个窄）。 */
+const sheetStyle = computed(() => tableRuler(props.groups.flatMap((g) => [
+  { fixedRem: grid(g).fixedRem, extraRem: extraRem(g) },
+  ...(g.rows.some((r) => r.children.length) ? [{ fixedRem: grid(g, 1).fixedRem, extraRem: 0 }] : []),
+])))
 const rowsOf = (g: DocGroup): Array<DocRow & { depth: number; head: boolean }> => {
   const out: Array<DocRow & { depth: number; head: boolean }> = []
   const walk = (rs: DocRow[], depth: number): void => { rs.forEach((r, i) => { out.push({ ...r, depth, head: depth > 0 && i === 0 }); if (r.children.length && openBoxes.value.has(r.id)) walk(r.children, depth + 1) }) }
@@ -109,7 +112,7 @@ function facts(r: DocRow): string[] {
   <div class="dt dt-tbl" :data-testid="testid">
     <PinStrip v-if="tab" :tab="tab" />
     <div ref="scroller" class="dt-frame" role="region" aria-label="表格，列多放不下时可以左右滑动" tabindex="0" :data-more-left="edge.left || undefined" :data-more-right="edge.right || undefined" @scroll.passive="measure">
-    <div class="dt-sheet" :style="{ minWidth: sheetMin }">
+    <div class="dt-sheet" :style="sheetStyle">
     <section v-for="grp in groups" :key="grp.key" class="dt-grp" :data-collapsed="collapsed.has(grp.key) || undefined" :data-testid="`${testid}-${grp.key}`">
       <header class="dt-head" :style="gridStyle(grp)">
         <div class="dt-who dt-who--head">

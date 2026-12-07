@@ -2,8 +2,9 @@
 // 题目只交编号和出处（FrameText），中文由主线唯一显示出口按编号取；回答只交序号 / 值，转接件按作者组件自己的状态写回。
 import type { FrameText } from './shown'
 
-/** 一个可选项：label = 名字；note = 补充说明（例：这一级有哪些特性）；disabled = 作者不让选（已有 / 不满足条件）。 */
-export interface AskOption { label: FrameText; note?: FrameText | null; disabled?: boolean }
+/** 一个可选项：label = 名字；note = 补充说明（例：这一级有哪些特性）；disabled = 作者不让选（已有 / 不满足条件）；
+ *  hidden = 本战役看不见（被屏蔽的书 / 包里的同名条目）：界面不列，序号不动（答案按序号回写，不能真的删）。 */
+export interface AskOption { label: FrameText; note?: FrameText | null; disabled?: boolean; hidden?: true }
 /** 一组「选 count 项」：title = 这组在问什么（例：技能熟练）。 */
 export interface AskGroup { title: FrameText | null; count: number; options: AskOption[] }
 
