@@ -5322,6 +5322,7 @@ function $s(e, t, n) {
 					id: e.id,
 					name: e.name,
 					img: e.img,
+					description: e.description ?? "",
 					disabled: e.disabled,
 					suppressed: e.isSuppressed ?? !1,
 					origin: e.origin ?? null,
@@ -5510,7 +5511,9 @@ function $s(e, t, n) {
 					id: e.id,
 					name: k(e.name, bi(e.id)) ?? d(e.name, null),
 					img: e.img ?? null,
-					manualCondition: da(e.id)
+					manualCondition: da(e.id),
+					hud: e.hud !== !1,
+					special: Object.entries(U.CONFIG.specialStatusEffects ?? {}).find(([, t]) => t === e.id)?.[0] ?? null
 				}] : [])
 			};
 		}),

@@ -2,6 +2,8 @@
 // 分组、组名、每行的说明文字都是 dnd5e 官方角色表准备好的（过唯一中文出口）；写入只写字段，见各页。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方显示数据没有类型声明，界面只读字段 */
 import type { PersonSheet } from '../../stores/person'
+import type { Glossary } from '../../rules/kernel/people'
+import { shownName } from './table/rows'
 
 const parts = (s: PersonSheet): Record<string, any> => s.view?.parts ?? {}
 const list = <T>(v: unknown): T[] => Array.isArray(v) ? v as T[] : v && typeof v === 'object' ? Object.values(v) as T[] : []
@@ -21,6 +23,25 @@ export function effectGroups(s: PersonSheet): Array<{ key: string; label: string
 }
 export function conditions(s: PersonSheet): Array<{ id: string; name: string; on: boolean; level: number | null; ref: string }> {
   return list<any>(parts(s).effects?.conditions).map((c) => ({ id: String(c.id), name: String(c.name ?? ''), on: c.level !== undefined ? Number(c.level) > 0 : !c.disabled, level: c.level !== undefined ? Number(c.level) : null, ref: String(c.reference ?? '') }))
+}
+
+/** 状态区的一格：官方角色表的「状况」在前（名字用角色表给的，和页头同一个叫法），官方其余状态（燃烧、失血、飞行……）在后。 */
+export interface StatusRow { id: string; name: string; on: boolean; level: number | null; group: 'condition' | 'other'; /** 这个状态是某件物品（例：从库加的「目盲」）带来的：关它要去效果表里停用 / 删那条。 */ viaItem: { id: string; name: string } | null }
+export function statusRows(s: PersonSheet, g: Glossary | null): StatusRow[] {
+  const active = new Set<string>((s.statuses ?? []) as string[])
+  const via = new Map<string, { id: string; name: string }>()
+  const raw = new Map<string, any>(list<any>(s.effects).map((e) => [String(e.id), e]))
+  // 某件物品（例：从库加的「目盲」特性）带着的、正在生效的效果里的状态：官方效果表不列这种状态效果，所以直接读人物的效果记录（from = 它挂在哪件物品上）
+  for (const e of raw.values()) if (e.from?.itemId && !e.disabled) for (const st of list<string>(e.statuses)) via.set(st, { id: String(e.from.itemId), name: shownName(s, String(e.from.itemId)) || String(e.from.name ?? '') })
+  const conds = conditions(s)
+  const out: StatusRow[] = conds.map((c) => ({ id: c.id, name: c.name, on: c.on || active.has(c.id), level: c.level, group: 'condition', viaItem: via.get(c.id) ?? null }))
+  const have = new Set(out.map((r) => r.id))
+  // 其余：术语表里官方状态面板（token HUD）列出的；专注有自己的机制（法术页），不在这里
+  for (const st of g?.statuses ?? []) {
+    if (have.has(st.id) || st.hud === false || st.special === 'CONCENTRATING') continue
+    out.push({ id: st.id, name: String(st.name), on: active.has(st.id), level: null, group: 'other', viaItem: via.get(st.id) ?? null })
+  }
+  return out
 }
 
 // ---- 背景 ----

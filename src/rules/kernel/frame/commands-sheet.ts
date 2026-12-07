@@ -181,7 +181,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
         statuses: [...(a.statuses ?? [])],
         items: [...a.items].map((i: any) => ({ ...itemState(i), img: i.img, sort: i.sort, flags: plain(i.flags ?? {}), system: live(i.system), labels: plain(i.labels ?? {}) })),
         effects: effects.map((e: any) => ({
-          id: e.id, name: e.name, img: e.img, disabled: e.disabled, suppressed: e.isSuppressed ?? false,
+          id: e.id, name: e.name, img: e.img, description: e.description ?? '', disabled: e.disabled, suppressed: e.isSuppressed ?? false,
           origin: e.origin ?? null, from: e.parent?.documentName === 'Item' ? { itemId: e.parent.id, name: e.parent.name } : null,
           statuses: [...(e.statuses ?? [])], duration: plain(e.duration), durationSource: plain(e._source?.duration ?? null), changes: plain(e.system?.changes ?? e.changes ?? []),
         })),
@@ -340,7 +340,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       if (coins.length) (tables as Record<string, unknown>).currencies = Object.fromEntries(coins.map((key) => [key, valueText(key, coins)]))
       // 状态清单按运行时最终的列表（dnd5e 开机后才把自己的状态加进去）；名字找不到语言键的照样列出、记为没翻到，不悄悄丢掉
       const statuses = (g.CONFIG.statusEffects ?? []).flatMap((s: any) => typeof s?.name === 'string'
-        ? [{ id: s.id, name: nameText(s.name, statusKey(s.id)) ?? fromAuthor(s.name, null), img: s.img ?? null, manualCondition: manualCondition(s.id) }] : [])
+        ? [{ id: s.id, name: nameText(s.name, statusKey(s.id)) ?? fromAuthor(s.name, null), img: s.img ?? null, manualCondition: manualCondition(s.id), hud: s.hud !== false, special: Object.entries(g.CONFIG.specialStatusEffects ?? {}).find(([, id]) => id === s.id)?.[0] ?? null }] : [])
       return { tables, statuses }
     }),
 

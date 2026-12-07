@@ -150,6 +150,11 @@ var m = {
 			items: "item",
 			spells: "spell",
 			feats: "feat",
+			conditions: [
+				"condition",
+				"disease",
+				"status"
+			],
 			races: "race",
 			backgrounds: "background",
 			classes: "class",
@@ -191,6 +196,11 @@ var m = {
 			items: "item",
 			spells: "spell",
 			feats: "feat",
+			conditions: [
+				"condition",
+				"disease",
+				"status"
+			],
 			races: "race",
 			backgrounds: "background",
 			classes: "class",

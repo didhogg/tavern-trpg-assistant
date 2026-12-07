@@ -95,5 +95,7 @@ const school = computed(() => sys.value.school ? named(g.value, 'spellSchools', 
     <span v-else class="ps-dim">—</span>
   </template>
   <span v-else-if="col === 'school'" class="ps-school" :title="school">{{ school ? school.slice(0, 2) : '—' }}</span>
+  <span v-else-if="col === 'source'" :class="{ 'ps-dim': !row.source }">{{ row.source || '手动' }}</span>
+  <span v-else-if="col === 'duration'" :class="{ 'ps-dim': !row.ctx?.duration }">{{ row.ctx?.duration || '—' }}</span>
   <span v-else class="ps-dim">—</span>
 </template>

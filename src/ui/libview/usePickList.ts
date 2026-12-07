@@ -32,7 +32,7 @@ export const subclassOf = (sub: Record<string, unknown>, cls: Record<string, unk
   String(sub.className ?? '') === String(cls.name ?? '') && String(sub.classSource ?? '').toLowerCase() === String(cls.source ?? '').toLowerCase()
 
 /** allow：另一个只看某一类的限制（人物页组头「＋ 从库添加」按这一组过滤；null = 不限制），按 pickKey 认。 */
-export function usePickList(propOf: (lib: CampaignLibrary) => string, scrollEl: Ref<HTMLElement | null>, what: string, keep?: PickKeep, allow?: Ref<Set<string> | null>) {
+export function usePickList(propOf: (lib: CampaignLibrary) => string | string[], scrollEl: Ref<HTMLElement | null>, what: string, keep?: PickKeep, allow?: Ref<Set<string> | null>) {
   const app = useAppStore()
   const campaign = useCampaignStore()
   const lib = useLibViewStore()
@@ -47,7 +47,8 @@ export function usePickList(propOf: (lib: CampaignLibrary) => string, scrollEl: 
       const key = campaign.owner?.ownerKey
       if (!key) throw new Error('还没有当前战役')
       const library = await app.svc().backend.kernelSave.libraryOf(key)
-      const list = await app.svc().backend.library.scoped.query(library, propOf(library))
+      const props = propOf(library)
+      const list = (await Promise.all((Array.isArray(props) ? props : [props]).map((prop) => app.svc().backend.library.scoped.query(library, prop)))).flat()
       rows.value = list.filter((row) => !keep || keep(row.item as Record<string, unknown>, row.ref)).map((row) => ({ row, name: nameOf(row.item) })).sort((a, b) => a.name.localeCompare(b.name, 'zh'))
     } catch (e) { console.error(`[trpg-assistant] 读取${what}失败`, e); error.value = e instanceof Error ? e.message : String(e) }
   }

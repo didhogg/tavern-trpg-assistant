@@ -25,16 +25,21 @@ const props = withDefaults(defineProps<{
   creatable?: boolean
   createLabel?: string
   addable?: (group: DocGroup) => boolean
+  /** 「从库添加」这一项出现在哪些组（不给 = 都有；效果表只有「临时」组有，库里没有单独的效果条目）。 */
+  libAdd?: (group: DocGroup) => boolean
   /** 这一页的编号（置顶用，Tidy5e 按页置顶）。 */
   tab?: string
   testid?: string
   /** 选择模式：行前出现勾选框，组头有「全选本组」。 */
   selecting?: boolean
   selected?: Set<string>
+  /** 不是物品的表（效果）：自己的行菜单（选了哪项交 rowMenu 事件）；某一组空着时写什么提示。 */
+  rowMenu?: (row: DocRow) => Array<{ key: string; label: string; danger?: boolean; disabled?: boolean }>
+  empty?: (group: DocGroup) => string
   /** 排序方式是「手动排序」：每行左边有拖动竖线（同组内换位；写官方 sort 字段）。 */
   manual?: boolean
-}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, createLabel: undefined, addable: undefined, selecting: false, selected: () => new Set<string>() })
-const emit = defineEmits<{ add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; renameSection: [name: string]; removeSection: [name: string] }>()
+}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, createLabel: undefined, addable: undefined, libAdd: undefined, rowMenu: undefined, empty: undefined, selecting: false, selected: () => new Set<string>() })
+const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; renameSection: [name: string]; removeSection: [name: string] }>()
 const person = usePersonStore()
 const menu = useItemMenu()
 const ro = computed(() => person.readOnly)
@@ -64,7 +69,7 @@ const npc = computed(() => person.sheet?.view?.base?.isNPC === true)
 const shown = (r: DocRow, a: string): boolean => {
   const s = r.item?.system ?? {}
   if (a === 'favorite') return !npc.value
-  if (a === 'expand') return true
+  if (a === 'expand' || a === 'toggle') return true
   if (a === 'equip') return 'equipped' in s
   if (a === 'attune') return !!s.attunement && s.identified !== false
   if (a === 'prepare') return !!r.ctx?.preparation?.applicable
@@ -129,6 +134,7 @@ const rowsOf = (g: DocGroup): Array<DocRow & { depth: number; head: boolean }> =
   return out
 }
 function onMenu(r: DocRow, key: string): void {
+  if (props.rowMenu) { emit('rowMenu', r, key); return }
   if (key === 'lib') { if (r.ref) openEntry(r.ref as never, r.name); return }
   if (key === 'section') { emit('section', r); return }
   menu.run(r, key)
@@ -167,11 +173,12 @@ function facts(r: DocRow): string[] {
         <span class="dt-cols">
           <span v-for="k in cols(grp)" :key="k" aria-hidden="true">{{ COLUMNS[k].label }}</span>
           <span class="dt-acts-col">
-            <MoreMenu v-if="creatable && (!addable || addable(grp))" icon="plus" :label="`在「${grp.label}」里添加`" testid="ps-group-add" :items="[{ key: 'lib', label: '从库添加', disabled: ro }, { key: 'new', label: createLabel ?? '新建', disabled: ro }]" @select="(k: string) => emit('add', grp, k === 'lib' ? 'lib' : 'new')" />
+            <MoreMenu v-if="creatable && (!addable || addable(grp))" icon="plus" :label="`在「${grp.label}」里添加`" testid="ps-group-add" :items="[...(!libAdd || libAdd(grp) ? [{ key: 'lib', label: '从库添加', disabled: ro }] : []), { key: 'new', label: createLabel ?? '新建', disabled: ro }]" @select="(k: string) => emit('add', grp, k === 'lib' ? 'lib' : 'new')" />
           </span>
         </span>
       </header>
       <p v-if="!collapsed.has(grp.key) && grp.custom && !grp.rows.length" class="ps-drawer-note dt-empty" data-testid="ps-group-empty">这个分组还是空的。点「选择」勾上东西，再点「移到分组…」放进来。</p>
+      <p v-if="!collapsed.has(grp.key) && !grp.rows.length && empty && empty(grp)" class="ps-drawer-note dt-empty" data-testid="ps-group-hint">{{ empty(grp) }}</p>
       <ul v-if="!collapsed.has(grp.key)" class="dt-rows">
         <template v-for="r in rowsOf(grp)" :key="r.id">
         <li v-if="r.head" class="dt-subhead" aria-hidden="true" :style="gridStyle(grp, r.depth)">
@@ -203,10 +210,11 @@ function facts(r: DocRow): string[] {
                   <button v-else-if="a === 'equip'" class="dt-act" type="button" :data-on="r.item.system.equipped || undefined" :aria-pressed="!!r.item.system.equipped" :aria-label="r.item.system.equipped ? `卸下${r.name}` : `装备${r.name}`" :title="r.item.system.equipped ? '已装备（点了卸下）' : '未装备（点了装备）'" :disabled="ro" @click="menu.run(r, 'equip')"><Icon name="hand-fist" :size="15" /></button>
                   <button v-else-if="a === 'attune'" class="dt-act" type="button" :data-on="r.item.system.attuned || undefined" :aria-pressed="!!r.item.system.attuned" :aria-label="r.item.system.attuned ? `取消同调${r.name}` : `同调${r.name}`" :title="r.item.system.attuned ? '已同调（点了取消）' : '需要同调（点了同调）'" :disabled="ro" @click="menu.run(r, 'attune')"><Icon name="sun" :size="15" /></button>
                   <button v-else-if="a === 'prepare'" class="dt-act" type="button" :data-on="r.ctx.preparation.cls === 'active' || undefined" :aria-pressed="r.ctx.preparation.cls === 'active'" :aria-label="`${r.ctx.preparation.title}：${r.name}`" :title="r.ctx.preparation.title" :disabled="ro || r.ctx.preparation.disabled" @click="menu.run(r, 'prepare')"><Icon name="check-circle" :size="15" /></button>
+                  <slot v-else-if="a === 'toggle'" name="toggle" :row="r" />
                 </template>
                 <span v-else-if="a !== 'menu'" class="dt-act-gap" aria-hidden="true" />
               </template>
-              <MoreMenu :label="r.name" :items="menu.entries(r, { tab })" @select="onMenu(r, $event)" />
+              <MoreMenu :label="r.name" :items="rowMenu ? rowMenu(r) : menu.entries(r, { tab })" @select="onMenu(r, $event)" />
             </span>
           </div>
           <div v-if="opened.has(r.id)" class="dt-detail">

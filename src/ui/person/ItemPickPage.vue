@@ -3,7 +3,7 @@
 // 右边库里同一张资料卡；底栏 [加进背包 / 加这个职业 …]。选好后同一个弹窗里换成问答页（ask/ImportAsk.vue：作者「导入到人物」整路，
 // 特性 / 熟练 / 起始装备随条目一起来，作者要问的一题一题答），确认后一条可撤销的改动。
 import { computed, markRaw, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { addProp, type AddKind } from '../../rules/kernel/card-types'
+import { addProps, type AddKind } from '../../rules/kernel/card-types'
 import { usePersonStore } from '../../stores/person'
 import { useUiStore } from '../../stores/ui'
 import Icon from '../kit/Icon.vue'
@@ -29,7 +29,7 @@ const props = withDefaults(defineProps<{ kind?: AddKind; replace?: { id: string;
   { kind: 'items', replace: undefined, keep: undefined, choose: false, gate: false, later: undefined, title: undefined, backText: undefined, query: undefined, scope: undefined })
 const emit = defineEmits<{ chosen: [ref: EntryRef, name: string]; later: []; back: [] }>()
 const WORDS: Record<AddKind, { what: string; verb: string; eg: string }> = {
-  items: { what: '物品', verb: '加进背包', eg: '治疗药水' }, spells: { what: '法术', verb: '加进法术书', eg: '火焰箭' }, feats: { what: '专长', verb: '加给这个人', eg: '警觉' },
+  items: { what: '物品', verb: '加进背包', eg: '治疗药水' }, conditions: { what: '状态或疾病', verb: '加给这个人', eg: '目盲' }, spells: { what: '法术', verb: '加进法术书', eg: '火焰箭' }, feats: { what: '专长', verb: '加给这个人', eg: '警觉' },
   races: { what: '种族', verb: '用这个种族', eg: '精灵' }, backgrounds: { what: '背景', verb: '用这个背景', eg: '侍僧' }, classes: { what: '职业', verb: '加这个职业', eg: '战士' },
   subclasses: { what: '子职业', verb: '选这个子职业', eg: '冠军' },
 }
@@ -48,13 +48,18 @@ const person = usePersonStore()
 /** 这一类东西人物页上不再有「新建」，选择页里给「去库里新建」（走库里同一套新建条目流程，存好回到这里选）：登记哪些类。法术是复杂条目，不做快捷新建（驾驶员 12-07）。 */
 const NEW_IN_LIBRARY: AddKind[] = ['spells']
 const newInLibrary = computed(() => NEW_IN_LIBRARY.includes(props.kind) && !props.choose)
-/** 法术：人物已经有的同一条（按库条目的编号对）；选择页上标「已有」，免得一条法术加两遍。 */
+/** 法术 / 状态：人物已经有的同一条（按库条目的编号对）；选择页上标「已有」，免得一条法术加两遍。 */
 const owned = computed(() => {
-  if (props.kind !== 'spells' || !person.sheet) return new Set<string>()
+  // 法术：人物身上的法术；状态 / 疾病：作者导入后是一件特性（和效果页同一份）
+  const ownType = { spells: 'spell', conditions: 'feat' }[props.kind as string]
+  if (!ownType || !person.sheet) return new Set<string>()
   const s = person.sheet
-  return new Set(((s.items ?? []) as Array<{ id: string; type: string }>).filter((i) => i.type === 'spell').flatMap((i) => { const r = shownRef(s, i.id) as EntryRef | undefined; return r ? [`${r.set}:${r.prop}:${r.hash}`] : [] }))
+  return new Set(((s.items ?? []) as Array<{ id: string; type: string }>).filter((i) => i.type === ownType).flatMap((i) => { const r = shownRef(s, i.id) as EntryRef | undefined; return r ? [`${r.set}:${r.prop}:${r.hash}`] : [] }))
 })
 const isOwned = (r: EntryRef | null | undefined): boolean => !!r && owned.value.has(`${r.set}:${r.prop}:${r.hash}`)
+/** 状态 / 疾病选择页里每行标的类别（库的三个类别：condition = 状况，disease = 疾病，status = 状态）；作者的类别名两个都叫「状态」，列表里分不出，所以这里单给。 */
+const KIND_WORD: Record<string, string> = { condition: '状况', disease: '疾病', status: '状态' }
+const categoryLabel = (prop: string): string => KIND_WORD[prop] ?? prop
 const ui = useUiStore()
 const scrollEl = ref<HTMLElement | null>(null)
 const wide = computed(() => ui.layout === 'wide')
@@ -63,7 +68,7 @@ const scope = ref<PickScope | null>(props.scope ?? null)
 const allow = shallowRef<Set<string> | null>(null)
 const scoping = ref(false)
 const { rows, error, q, source, sources, picked, load, shown, current, range, visible, ref_, lib } = usePickList((library) => {
-  const prop = addProp(library.rule, props.kind)
+  const prop = addProps(library.rule, props.kind)
   if (!prop) throw new Error(`这个规则没有${WORDS[props.kind].what}类条目`)
   return prop
 }, scrollEl, WORDS[props.kind].what, props.keep, allow)
@@ -150,7 +155,7 @@ const CardPane = markRaw(EntryPage)
         <RacePickRows v-else-if="kind === 'races'" :rows="shown" :all="rows" :picked="picked" :query="q" :source="source" :wide="wide" @pick="tap" />
         <div v-else class="lib-list" role="group" :aria-label="`${words.what}搜索结果`" :style="{ paddingTop: `${range.padTop}px`, paddingBottom: `${range.padBottom}px` }">
           <button v-for="r in visible" :key="pickKey(r.row)" class="lib-list__row tp-row" type="button" :aria-pressed="pickKey(r.row) === picked" :data-picked="pickKey(r.row) === picked || undefined" data-testid="ip-row" @click="tap(pickKey(r.row))">
-            <span class="lib-name">{{ r.name }}<small v-if="isOwned(r.row.ref)" class="tp-owned" data-testid="ip-owned">已有</small><small v-if="rowMeta(r.row.item as Record<string, unknown>)" class="tp-row-meta">{{ rowMeta(r.row.item as Record<string, unknown>) }}</small><small v-if="gateWhy(pickKey(r.row))" class="tp-gate" :data-blocked="blocked(pickKey(r.row)) || undefined" :title="gateWhy(pickKey(r.row))" data-testid="ip-gate">{{ blocked(pickKey(r.row)) ? '✖ 不满足兼职要求：' : '⚠ 兼职要求：' }}{{ gateWhy(pickKey(r.row)) }}</small></span><span class="lib-src lib-end">{{ r.row.source ?? '' }}</span>
+            <span class="lib-name">{{ r.name }}<small v-if="kind === 'conditions'" class="tp-owned" data-testid="ip-category">{{ categoryLabel(r.row.ref.prop) }}</small><small v-if="isOwned(r.row.ref)" class="tp-owned" data-testid="ip-owned">已有</small><small v-if="rowMeta(r.row.item as Record<string, unknown>)" class="tp-row-meta">{{ rowMeta(r.row.item as Record<string, unknown>) }}</small><small v-if="gateWhy(pickKey(r.row))" class="tp-gate" :data-blocked="blocked(pickKey(r.row)) || undefined" :title="gateWhy(pickKey(r.row))" data-testid="ip-gate">{{ blocked(pickKey(r.row)) ? '✖ 不满足兼职要求：' : '⚠ 兼职要求：' }}{{ gateWhy(pickKey(r.row)) }}</small></span><span class="lib-src lib-end">{{ r.row.source ?? '' }}</span>
             <Icon v-if="!wide" name="caret-right" :size="14" class="tp-go" />
           </button>
         </div>
@@ -163,7 +168,7 @@ const CardPane = markRaw(EntryPage)
     </div>
     <div v-if="wide || viewing || later || backText" class="tp-bar">
       <button v-if="backText" class="trpg-btn" type="button" data-testid="ip-back" @click="emit('back')"><Icon name="caret-left" :size="14" />{{ backText }}</button>
-      <span v-if="current && (wide || viewing)" class="tp-added">{{ current.name }}<small v-if="isOwned(current.row.ref)" class="tp-owned" data-testid="ip-owned-note">已经在你的法术书里了</small></span>
+      <span v-if="current && (wide || viewing)" class="tp-added">{{ current.name }}<small v-if="isOwned(current.row.ref)" class="tp-owned" data-testid="ip-owned-note">{{ kind === 'conditions' ? '已经加给这个人了' : '已经在你的法术书里了' }}</small></span>
       <span class="tp-gap" />
       <small v-if="picked && blocked(picked)" class="tp-gate-why" data-testid="ip-gate-why">{{ gateWhy(picked) }}；严格档不能选</small>
       <button v-if="later" class="trpg-btn" type="button" data-testid="ip-later" @click="emit('later')">{{ later }}</button>

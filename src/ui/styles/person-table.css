@@ -38,6 +38,16 @@
 .ps-conds { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-3); }
 .ps-cond { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 0 var(--sp-3); border: var(--border) solid var(--line-ctrl); border-radius: var(--r-pill); background: var(--surface); color: var(--text); font-size: var(--fs-sm); cursor: pointer; }
 .ps-cond[aria-pressed='true'], .ps-cond--level[data-on] { background: var(--text); border-color: var(--text); color: var(--surface); }
+/* 状态卡：分「状况 / 其它」两小组；名字旁 ⓘ = 看库里这一条的规则原文；物品带来的状态（灰、点不动，提示里说去哪关） */
+.ps-conds-group { padding-bottom: var(--sp-2); }
+.ps-conds-group + .ps-conds-group { border-top: var(--border) solid var(--line); }
+.ps-conds-label { margin: 0; padding: var(--sp-3) var(--sp-3) 0; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text2); }
+.ps-conds-group .ps-conds { padding-top: var(--sp-2); padding-bottom: var(--sp-1); }
+.ps-cond-wrap { display: inline-flex; align-items: center; gap: 2px; }
+.ps-cond-info { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text2); cursor: pointer; }
+.ps-cond-info:hover, .ps-cond-info:focus-visible { color: var(--text); background: var(--surface-2, var(--line)); }
+.ps-cond[data-via] { cursor: not-allowed; }
+.ps-conds-add { white-space: nowrap; }
 .ps-cond--level { cursor: default; padding-right: 4px; }
 .ps-cond--level .trpg-stepper { background: var(--surface); }
 .ps-cond--level .trpg-stepper__btn { min-width: 26px; min-height: 26px; }

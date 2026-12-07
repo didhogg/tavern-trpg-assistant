@@ -7,6 +7,7 @@ import { askChoice } from '../kit/choice'
 import { askConfirm } from '../kit/confirm'
 import Icon from '../kit/Icon.vue'
 import AddConditionPage from './AddConditionPage.vue'
+import { conditions } from './view-tabs'
 import ShellRail from './ShellRail.vue'
 import SpellSlotPips from './SpellSlotPips.vue'
 
@@ -28,8 +29,10 @@ async function addCondition(): Promise<void> {
   const actorId = person.id
   if (choosing.value || recording.value || !actorId || !person.glossary || person.readOnly) return
   const active = new Set<string>(person.sheet?.statuses ?? [])
+  // 名字用官方角色表给的（和效果页状态卡同一个叫法，例：倒地）；术语表的叫法（伏地）只在角色表没有时用
+  const named = new Map(person.sheet ? conditions(person.sheet).map(c => [c.id, c.name] as const) : [])
   const options = person.glossary.statuses.filter(row => row.manualCondition)
-    .map(row => ({ id: row.id, name: row.name, applied: active.has(row.id) }))
+    .map(row => ({ id: row.id, name: named.get(row.id) ?? row.name, applied: active.has(row.id) }))
   choosing.value = true
   try {
     const id = await askChoice<string | null>({
