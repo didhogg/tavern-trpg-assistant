@@ -97,6 +97,15 @@ try {
   await li('年龄').getByTestId('ps-row-expand').click(); await settle(page, 900)
   const d2 = await li('年龄').locator('.dt-detail').innerText()
   check('展开种族特性「年龄」：中文说明，不露英文原文', /[一-鿿]{4,}/.test(d2) && !/Humans reach adulthood/.test(d2), d2.slice(0, 160))
+  // 点「调整这条特性」：卡里说明页签也是同一份中文（驾驶员 12-08：外面中文、进去英文）
+  await li('年龄').getByTestId('ps-adjust').click(); await settle(page, 1200)
+  const cardDesc = await page.getByTestId('ic-desc-body').innerText()
+  check('特性卡「说明」页签：种族特性「年龄」和外面一样是中文，不是英文原文', /[一-鿿]{4,}/.test(cardDesc) && !/Humans reach adulthood/.test(cardDesc), cardDesc.slice(0, 120))
+  await page.getByTestId('ic-desc-edit').click(); await settle(page, 400)
+  const draftText = await page.getByTestId('ic-desc-text').inputValue()
+  check('点「编辑说明」：输入框起点也是中文', /[一-鿿]{4,}/.test(draftText) && !/Humans reach adulthood/.test(draftText), draftText.slice(0, 120))
+  await page.getByTestId('ic-desc-cancel').click(); await settle(page, 300)
+  await page.locator('.trpg-modal__close').last().click(); await settle(page, 500)
   await page.screenshot({ path: `${shots}/feat-2-expanded.png` })
   check('展开里的按钮写「调整这条特性」', (await li('契约魔法').getByTestId('ps-adjust').innerText()).includes('调整这条特性'))
   // 新建特性按钮在「从库里加」旁边，页底没有

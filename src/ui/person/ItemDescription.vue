@@ -8,7 +8,7 @@ import { useAppStore } from '../../stores/app'
 import { useLibViewStore } from '../../stores/libview'
 import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
 import EntryPage from '../libview/EntryPage.vue'
-import { shownRef } from './table/rows'
+import { shownDescription, shownRef } from './table/rows'
 
 const props = defineProps<{ itemId: string }>()
 const person = usePersonStore()
@@ -22,6 +22,8 @@ const fromLibrary = computed(() => !!entryRef.value && !written.value)
 const htmlToText = (html: string): string => html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim()
 const escape = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const stored = computed(() => htmlToText(String(item.value?.system?.description?.value ?? '')))
+/** 没有库条目可挂、也没被玩家改写过的（种族 / 背景特性等）：后端按条目位置取好的中文说明（和表格展开同一份）；没有就还是物品自己存的。 */
+const plain = computed(() => (!written.value && person.sheet ? shownDescription(person.sheet, props.itemId) : '') || stored.value)
 const body = ref<HTMLElement | null>(null)
 const editing = ref(false)
 const draft = ref('')
@@ -48,7 +50,7 @@ const renderedProse = (): string => (body.value?.querySelector<HTMLElement>('.li
 async function startEdit(): Promise<void> {
   if (fromLibrary.value) {
     origin.value = renderedProse() || (await libraryText().catch((e: unknown) => { console.warn('[trpg-assistant] 读库里说明没成功', e); return '' })) || (body.value?.innerText ?? '').trim()
-  } else origin.value = stored.value
+  } else origin.value = plain.value
   draft.value = origin.value
   editing.value = true
 }
@@ -70,7 +72,7 @@ defineExpose({ pending: computed(() => (changed.value ? 1 : 0)), buildEdits, res
     <template v-if="!editing">
       <div ref="body" class="idesc-body" data-testid="ic-desc-body">
         <EntryPage v-if="fromLibrary" :entry-ref="entryRef as never" body-only />
-        <p v-else-if="stored" class="dt-desc">{{ stored }}</p>
+        <p v-else-if="plain" class="dt-desc">{{ plain }}</p>
         <p v-else class="ps-drawer-note">这件物品还没有说明文字。点「编辑说明」写一段。</p>
       </div>
       <div class="idesc-foot">
