@@ -42,6 +42,12 @@ async function knownSpellsStep(cls: any, sc: any, importOpts: any, info: any): P
   const form = await B.UtilApplications.pGetImportCompApplicationFormData({ comp, width: 1200, height: 800 })
   if (!form) { importOpts.isCancelled = true; return }
   if (form === (globalThis as any).VeCt?.SYM_UI_SKIP) return
+  // 没有准备上限的施法者（作者判断不是准备型：maxPrepared 没值）：已学法术一直能用，不会是「未准备」。
+  // 作者组件对普通法术位那一支已经这样写（始终准备），契约魔法那一支写成了未准备——按同一条规则补成始终准备（只看数据，不看职业名）。
+  if (meta.maxPreparedSpells == null) {
+    const { unprepared, always } = (globalThis as any).CONFIG.DND5E.spellPreparationStates
+    for (const sp of form?.data?.spells ?? []) if (sp.prepared === unprepared.value && !sp.isUpdateOnly) sp.prepared = always.value
+  }
   await B.Charactermancer_Spell_Modal.pApplyFormDataToActor(importOpts.actor, form, {
     cls, sc, taskRunner: importOpts.taskRunner, actorMultiImportHelper: importOpts.actorMultiImportHelper,
     availableProficiencyManager: importOpts.availableProficiencyManager, proficiencyBonus: info.getTargetProficiencyBonus(),

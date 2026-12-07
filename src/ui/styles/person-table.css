@@ -102,3 +102,29 @@
 .ps-cell .trpg-stepper__btn { min-width: 26px; min-height: 28px; padding: 0; }
 .ps-cell .trpg-stepper__val { min-width: 2.4em; padding: 0 var(--sp-1); font-size: var(--fs-sm); }
 .ps-bio-traits-add { padding: var(--sp-2) var(--sp-3) var(--sp-3); }
+
+/* 准备法术悬浮窗（PreparePage） */
+.pp-sticky { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) 0; background: var(--surface); font-size: var(--fs-lg); }
+.pp-sticky[data-over] b, .pp-over { color: var(--danger, #b3261e); }
+.pp-level h4 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-sm); color: var(--text2); }
+.pp-row { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; padding: 0 var(--sp-2); border-bottom: var(--border) solid var(--line); cursor: pointer; }
+.pp-row input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent); }
+.pp-row[data-always] { cursor: default; color: var(--text2); }
+.pp-name { flex: 1; }
+.pp-modes { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-3) 0; }
+.pp-mode { display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; }
+.pp-num { width: 5rem; }
+.pp-preview { margin: var(--sp-4) 0 0; padding: var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); }
+.pp-preview small { display: block; margin-top: var(--sp-1); color: var(--text2); }
+/* 施法卡：多职业收成一行 / 已准备超出 / 空状态 */
+.ps-casting-card[data-compact] { padding: var(--sp-2) var(--sp-4); gap: var(--sp-1) var(--sp-4); }
+.ps-casting-toggle { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: var(--fs-md); font-weight: var(--fw-semibold); cursor: pointer; display: inline-flex; align-items: center; gap: var(--sp-1); }
+.ps-casting-sum { color: var(--text2); font-size: var(--fs-sm); }
+.ps-casting-prep[data-over] { color: var(--danger, #b3261e); }
+.ps-casting-prep em { font-style: normal; font-size: var(--fs-xs); }
+.ps-empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-6) var(--sp-4); border: var(--border) dashed var(--line); border-radius: var(--r-md); text-align: center; }
+.ps-empty p { margin: 0; }
+.ps-casting-card > .ps-casting-sum { flex-direction: row; flex-wrap: wrap; gap: var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-regular); color: var(--text2); }
+.ps-casting-mod { font-style: normal; font-weight: var(--fw-regular); color: var(--text2); font-size: var(--fs-sm); }
+.ps-casting-ab { font-style: normal; }
+.pp-preview { position: sticky; top: 2.6rem; z-index: 1; }

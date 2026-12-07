@@ -233,3 +233,8 @@
 }
 .ps-pin-prep { color: var(--text2); }
 .ps-pin-prep[data-on] { color: var(--accent); }
+
+/* 能准备但现在没准备的法术：整行字调浅（仍读得清：用次要文字色，不用透明度）；始终准备 / 天生施法不变淡 */
+.dt-row[data-unprepared] .dt-title, .dt-row[data-unprepared] .dt-initial { color: var(--text2); }
+.dt-row[data-unprepared] .dt-name > small, .dt-row[data-unprepared] .dt-cell { color: var(--text2); }
+.dt-row[data-unprepared] .dt-initial { background: transparent; }

@@ -82,7 +82,7 @@ try {
   check('① 魔契师 1 级：人物里有 2 个 1 环法术（已学），戏法也在', (by[1] ?? 0) === 2 && (by[0] ?? 0) >= 2, J(by))
   await page.screenshot({ path: `${shots}/warlock1-spells.png` })
   let modes = await spellModes()
-  check('① 魔契师 1 级：已学的 1 环法术都是契约魔法（pact），归进「契约魔法」组而不是「1 环」', modes.length === 2 && modes.every((m) => m.startsWith('pact:')), J(modes))
+  check('① 魔契师 1 级：已学的 1 环法术都是契约魔法（pact）、始终准备（没有准备上限的施法者，和术士同一条规则）', modes.length === 2 && modes.every((m) => m === 'pact:2'), J(modes))
 
   // ② 升到 2 级：已学法术 2 → 3，只问还差的 1 个
   await levelUp(2, 'warlock2')
@@ -90,7 +90,7 @@ try {
   check('② 魔契师升 2 级：又问了一次已学法术，1 环法术变成 3 个', asked() === 1 && (by[1] ?? 0) === 3, `${J(titles)} ${J(by)}`)
   // ③ 升到 3 级：已学法术 4（契约法术位变 2 环）
   modes = await spellModes()
-  check('② 魔契师升 2 级后新学的也是 pact', modes.length === 3 && modes.every((m) => m.startsWith('pact:')), J(modes))
+  check('② 魔契师升 2 级后新学的也是 pact、始终准备', modes.length === 3 && modes.every((m) => m === 'pact:2'), J(modes))
   await levelUp(3, 'warlock3')
   by = await spellsByLevel()
   check('③ 魔契师升 3 级：已学法术共 4 个（作者的数）', asked() === 1 && ((by[1] ?? 0) + (by[2] ?? 0)) === 4, `${J(titles)} ${J(by)}`)

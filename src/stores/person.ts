@@ -1,10 +1,9 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
-import type { Glossary, ShownFieldInfo, SpecialTraits, TraitChoices } from '../rules/kernel/people'
+import type { Glossary, ShownFieldInfo } from '../rules/kernel/people'
 import type { TraitState } from '../rules/kernel/person-views'
-import type { Displayed } from '../rules/kernel/shown'
 import type { MulticlassGate } from '../rules/kernel/person-views'
-import type { ChallengePreview, ShownAttributePanel } from '../rules/kernel/person-views'
+import type { ShownAttributePanel } from '../rules/kernel/person-views'
 import type { EntryRef } from '../library/scopes'
 import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
 import type { OffRow } from '../rules/kernel/frame/off'
@@ -14,6 +13,7 @@ import type { ClassPlan, ImportHow, ImportStep } from '../rules/kernel/import-fl
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { useRosterStore } from './roster'
+import { personReads } from './person-reads'
 import { useToastStore } from './toast'
 /* eslint-disable @typescript-eslint/no-explicit-any -- 读数是结算小窗交回的官方数据（dnd5e 数据模型 + 官方角色表显示数据），界面只取字段显示 */
 /** 人物读数：原始数值 / 编号（改字段用）+ view（dnd5e 官方角色表的显示数据，已过唯一中文出口）。 */
@@ -366,16 +366,6 @@ export const usePersonStore = defineStore('person', () => {
     const ids = await serial(() => backend().filterItems(key, who, [...filters].map(String)))
     return ids ? new Set(ids) : null
   }
-  /** 特殊特质页的官方各项与现值（只读）。 */
-  async function specialTraits() {
-    const key = ownerKey(); const who = id.value
-    return key && who ? serial(() => backend().shown<SpecialTraits>(key, 'specialTraits', who)) : null
-  }
-  /** 特质勾选页的官方选项与当前值（只读；off = 人物现在的取下安排，用来显示已取下的自动项）。 */
-  async function traitChoices(trait: string): Promise<Displayed<TraitChoices> | null> {
-    const key = ownerKey(); const who = id.value
-    return key && who ? serial(async () => await backend().shown<TraitChoices>(key, 'traitChoices', who, trait, (sheet.value?.off ?? []) as OffRow[]) as Displayed<TraitChoices> | null) : null
-  }
   /** 特质勾选页保存：一次写人物字段 + 这一类新的取下安排（一条撤销）。 */
   const traitSave = (label: string, trait: string, state: TraitState, off: OffRow[]) => write(label, async (k) => {
     const r = await backend().traitSave(k, id.value!, trait, state, off)
@@ -386,10 +376,7 @@ export const usePersonStore = defineStore('person', () => {
     const r = await backend().traitRemove(k, id.value!, trait, valueId)
     return { outcome: r.ok ? { status: 'complete' } : { status: 'error', error: r.error } }
   })
-  async function previewChallenge(cr: number | null): Promise<ChallengePreview | null> {
-    const key = ownerKey(), who = id.value
-    return key && who ? serial(() => backend().shown<ChallengePreview>(key, 'previewChallenge', who, cr)) : null
-  }
+  const { specialTraits, traitChoices, previewChallenge, evalFormula, prepareInfo } = personReads({ ownerKey, id: () => id.value, serial, backend, off: () => (sheet.value?.off ?? []) as OffRow[] })
   async function fields(target: { itemId?: string; path: string }): Promise<ShownFieldInfo | null> {
     const key = ownerKey()
     if (!key || !id.value) return null
@@ -399,5 +386,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, hpAfter, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
+  return { evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, hpAfter, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
 })

@@ -3,8 +3,10 @@
 // · 工具条（搜索 · 排序 · 全部展开）· 按环分组表（组头 法术位圆点 SpellSlotTracker + 上限设置 SpellSlotManagement · ＋ 新建这一环）
 // · 页底（ActorSpellbookFooter：专注中 → 打断）。法术是复杂条目：不在这里新建，新建自定义法术回库里新建（法术选择页里有入口；驾驶员 12-07）。
 // 数据全取官方显示数据；写入经人物 store。
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { usePersonStore } from '../../stores/person'
+import { useToastStore } from '../../stores/toast'
+import { openPrepare } from './prepare-open'
 import Icon from '../kit/Icon.vue'
 import { openFields, openPick } from './edit-open'
 import { named } from './view'
@@ -17,6 +19,7 @@ import { useTable } from './table/use-table'
 import type { DocGroup } from './table/rows'
 
 const person = usePersonStore()
+const toast = useToastStore()
 const t = useTable('spells')
 const ro = computed(() => person.readOnly)
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方显示数据没有类型声明 */
@@ -25,13 +28,25 @@ function preparationOwner(formula: unknown, index: number): string | null {
   const list = ((person.sheet?.items ?? []) as any[]).filter((i) => (i.type === 'class' || i.type === 'subclass') && i.system?.spellcasting?.progression !== 'none' && String(i.system?.spellcasting?.preparation?.formula ?? '') === String(formula ?? ''))
   return list.length ? String(list[Math.min(index, list.length - 1)].id) : null
 }
-const casting = computed(() => ((person.sheet?.view?.parts?.spells?.spellcasting ?? []) as any[]).map((c, i) => ({
-  label: String(c.label ?? ''), ability: String(c.ability?.ability ?? ''), abilityName: named(person.glossary, 'abilities', c.ability?.ability ?? ''),
-  attack: Number(c.attack ?? 0), save: c.save, primary: !!c.primary, prepared: c.preparation?.max ? `${c.preparation.value ?? 0} / ${c.preparation.max}` : '',
-  owner: preparationOwner(c.preparation?.formula, i),
-})))
-/** 点「已准备 x / y」：打开这个职业的准备公式（照 Tidy5e：点已准备跳到职业条目的准备公式）。 */
-const editPrepared = (c: { label: string; owner: string | null }): void => { if (c.owner) openFields(`${c.label} · 准备法术数`, { itemId: c.owner, path: 'system.spellcasting.preparation.formula' }, { hint: '每天最多能准备几个法术，写成公式（例：法师等级 + 智力调整值）。' }) }
+const casting = computed(() => ((person.sheet?.view?.parts?.spells?.spellcasting ?? []) as any[]).map((c, i) => {
+  const max = Number(c.preparation?.max ?? 0); const value = Number(c.preparation?.value ?? 0)
+  return {
+    label: String(c.label ?? ''), ability: String(c.ability?.ability ?? ''), abilityName: named(person.glossary, 'abilities', c.ability?.ability ?? ''), mod: Number(c.ability?.mod ?? 0),
+    attack: Number(c.attack ?? 0), save: c.save, primary: !!c.primary, prepared: max ? `${value} / ${max}` : '', over: max > 0 ? Math.max(0, value - max) : 0,
+    owner: preparationOwner(c.preparation?.formula, i),
+  }
+}))
+/** 点「已准备 x / y」：打开「准备法术」悬浮窗（准备 / 设置两个页签）。 */
+const editPrepared = (c: { label: string; owner: string | null }): void => { if (c.owner) openPrepare(c.owner, c.label) }
+/** 多个施法职业：卡片默认收成一行，点标题展开（只在这次打开时记着）。 */
+const multi = computed(() => casting.value.length > 1)
+const openCards = ref(new Set<string>())
+const isOpen = (c: { label: string }): boolean => !multi.value || openCards.value.has(c.label)
+const toggleCard = (c: { label: string }): void => { const n = new Set(openCards.value); if (n.has(c.label)) n.delete(c.label); else n.add(c.label); openCards.value = n }
+/** 勾选后超出准备上限：提示一次（只是提示，不拦着、不替玩家取消）。 */
+watch(() => casting.value.map((c) => c.over), (now, before) => { now.forEach((n, i) => { if (n > (before?.[i] ?? 0)) toast.info(`${casting.value[i]!.label}：已准备 ${casting.value[i]!.prepared}，超出 ${n} 个`) }) })
+/** 一个法术都没有（没搜索词、没筛选）：给空状态。 */
+const noSpells = computed(() => !((person.sheet?.items ?? []) as any[]).some((i) => i.type === 'spell'))
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`)
 /** 专注中的效果（人物身上带“专注”状态的效果；Tidy5e 页底 Concentrating 按钮）。 */
 const concEffects = computed(() => ((person.sheet?.effects ?? []) as any[]).filter((e) => (e.statuses ?? []).includes('concentrating') && !e.disabled))
@@ -47,23 +62,32 @@ const breakConc = (): void => { void person.edit('打断专注', concEffects.val
 <template>
   <div class="ps-spells" data-testid="ps-spells">
     <div v-if="casting.length" class="ps-casting">
-      <div v-for="c in casting" :key="c.label" class="ps-card ps-casting-card" data-testid="ps-casting">
+      <div v-for="c in casting" :key="c.label" class="ps-card ps-casting-card" :data-compact="!isOpen(c) || undefined" data-testid="ps-casting">
         <button class="ps-pen" type="button" aria-label="改施法" :disabled="ro" @click="openFields('施法', { path: 'system.attributes.spellcasting' })"><Icon name="pencil-simple" :size="14" /></button>
-        <b class="ps-casting-title">{{ c.label }}</b>
-        <span><small>施法属性</small>{{ c.abilityName }}
-          <button v-if="!c.primary" class="ps-link-btn" type="button" :disabled="ro" data-testid="ps-casting-primary" @click="setPrimary(c.ability, c.abilityName)">设为主施法属性</button>
-          <em v-else class="ps-tag">主施法</em>
-        </span>
-        <span><small>法术攻击</small>{{ signed(c.attack) }}</span>
-        <span><small>豁免 DC</small>{{ c.save }}</span>
-        <button v-if="c.prepared" class="ps-casting-prep" type="button" :disabled="ro || !c.owner" title="点开改每天能准备几个" data-testid="ps-casting-prepared" @click="editPrepared(c)"><small>已准备</small>{{ c.prepared }}</button>
+        <button v-if="multi" class="ps-casting-toggle" type="button" :aria-expanded="isOpen(c)" :aria-label="`${isOpen(c) ? '收起' : '展开'}${c.label}`" data-testid="ps-casting-toggle" @click="toggleCard(c)"><Icon :name="isOpen(c) ? 'caret-down' : 'caret-right'" :size="13" />{{ c.label }}</button>
+        <b v-else class="ps-casting-title">{{ c.label }}</b>
+        <span v-if="!isOpen(c)" class="ps-casting-sum" data-testid="ps-casting-sum">{{ c.abilityName }} {{ signed(c.mod) }} · 攻击 {{ signed(c.attack) }} · DC {{ c.save }}<template v-if="c.prepared"> · 已准备 {{ c.prepared }}</template></span>
+        <template v-else>
+          <span><small>施法属性</small><i class="ps-casting-ab">{{ c.abilityName }} <em class="ps-casting-mod" data-testid="ps-casting-mod">{{ signed(c.mod) }}</em></i>
+            <button v-if="!c.primary" class="ps-link-btn" type="button" :disabled="ro" data-testid="ps-casting-primary" @click="setPrimary(c.ability, c.abilityName)">设为主施法属性</button>
+            <em v-else class="ps-tag">主施法</em>
+          </span>
+          <span><small>法术攻击</small>{{ signed(c.attack) }}</span>
+          <span><small>豁免 DC</small>{{ c.save }}</span>
+          <button v-if="c.prepared" class="ps-casting-prep" type="button" :disabled="ro || !c.owner" :data-over="c.over || undefined" title="点开：准备法术、改每天最多能准备几个" data-testid="ps-casting-prepared" @click="editPrepared(c)"><small>已准备</small>{{ c.prepared }}<em v-if="c.over">超出 {{ c.over }}</em></button>
+        </template>
       </div>
     </div>
     <TableBar v-model:query="t.query.value" v-model:sort="t.sort.value" v-model:grouping="t.grouping.value" v-model:expand="t.expand.value" v-model:filters="t.filters.value" :controls="t.controls.value" placeholder="搜法术" testid="ps-spells">
       <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="ro" data-testid="ps-spells-add" @click="openPick('spells')"><Icon name="plus" :size="14" />从库里加法术</button>
     </TableBar>
-    <p v-if="!t.groups.value.length" class="ps-drawer-note">{{ t.query.value ? '没有符合的法术。' : '还没有法术。点「从库里加法术」。' }}</p>
-    <DocTable domain="spell" tab="spell" :groups="t.groups.value" :expand="t.expand.value" testid="ps-spell" @section="t.section">
+    <div v-if="noSpells && !t.query.value && !t.filters.value.length" class="ps-empty" data-testid="ps-spells-empty">
+      <b>还没有法术</b>
+      <button class="trpg-btn trpg-btn--primary" type="button" :disabled="ro" data-testid="ps-spells-empty-add" @click="openPick('spells')"><Icon name="plus" :size="14" />从库里加法术</button>
+      <p class="ps-drawer-note">自定义法术：先去库里新建，再回来加。</p>
+    </div>
+    <p v-else-if="!t.groups.value.length" class="ps-drawer-note">没有符合的法术。</p>
+    <DocTable domain="spell" tab="spell" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" testid="ps-spell" @section="t.section">
       <template #group="{ group }">
         <SpellSlotPips v-if="group.slot && slots.has(group.slot)" :pool="slots.get(group.slot)!" />
         <button v-if="group.usesSlots" class="trpg-icon-btn" type="button" :aria-label="`改${group.label}法术位`" :disabled="ro" @click="editSlots(group)"><Icon name="gear" :size="13" /></button>

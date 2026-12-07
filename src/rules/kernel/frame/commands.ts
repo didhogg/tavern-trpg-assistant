@@ -19,6 +19,7 @@ import { createSheetCommands } from './commands-sheet'
 import { damageRows } from './damage-rows'
 import { createPreviewCommands } from './commands-preview'
 import { createFieldCommands } from './commands-fields'
+import { createPrepareCommands } from './commands-prepare'
 import { createTraitCommands } from './commands-traits'
 import { createAttributeCommands } from './attribute-panel'
 import { createImportCommands } from './commands-import'
@@ -174,6 +175,8 @@ const SHEET_COMMANDS = createSheetCommands(operate, actor, rollSummary)
 const PREVIEW_COMMANDS = createPreviewCommands(operate, actor)
 /** P6-R：编辑窗口字段（官方字段定义）。 */
 const FIELD_COMMANDS = createFieldCommands(operate, actor)
+/** P6-R 法术页准备悬浮窗：公式预览（通用）+ 职业的准备法术数现状与计算方式。 */
+const PREPARE_COMMANDS = createPrepareCommands(operate, actor)
 /** P6 特征单元：统一特质勾选页的读数与写入。 */
 const TRAIT_COMMANDS = createTraitCommands(operate, actor)
 /** P6 属性值面板：只读账本 + 原始值写回。 */
@@ -201,6 +204,7 @@ export const KERNEL_COMMANDS = {
   ...SHEET_COMMANDS,
   ...PREVIEW_COMMANDS,
   ...FIELD_COMMANDS,
+  ...PREPARE_COMMANDS,
   ...TRAIT_COMMANDS,
   ...ATTRIBUTE_COMMANDS,
   ...OPTIONS_COMMANDS,

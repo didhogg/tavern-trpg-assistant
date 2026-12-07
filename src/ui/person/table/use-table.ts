@@ -32,13 +32,15 @@ export function useTable(part: string) {
     const grouped = part === 'inventory' ? [...lc.grouping, { key: CUSTOM_GROUPING, label: '自定义分组' }] : lc.grouping
     return { ...lc, grouping: grouped, filters: hidden.length ? lc.filters.filter((f) => !hidden.includes(f.key)) : lc.filters }
   })
+  /** 现在生效的排序方式（工具条没选 = 官方列表的第一个）。 */
+  const sortKey = computed(() => sort.value || controls.value?.sorting[0]?.key || '')
   const groups = computed<DocGroup[]>(() => {
     if (!person.sheet) return []
     const custom = part === 'inventory' && grouping.value === CUSTOM_GROUPING
     // 自定义分组：先取官方「不分组」的那一组（全部东西），再按分组名拆开
     const flat = custom ? (listControls(person.sheet, part)?.grouping.find((o) => o.key !== 'type')?.key ?? undefined) : undefined
     const g = custom ? customGroups(docGroups(person.sheet, part, flat), sectionNamesOf(person.sheet)) : withSections(docGroups(person.sheet, part, grouping.value || undefined))
-    return refine(g, query.value, sort.value || controls.value?.sorting[0]?.key || '', passing.value)
+    return refine(g, query.value, sortKey.value, passing.value)
   })
   const total = computed(() => groups.value.reduce((n, g) => n + g.rows.length, 0))
   function section(r: DocRow): void {
@@ -60,5 +62,5 @@ export function useTable(part: string) {
   const groupAll = (g: DocGroup): boolean => ids(g).length > 0 && ids(g).every((i) => selected.value.has(i))
   function pickGroup(g: DocGroup): void { const n = new Set(selected.value); if (groupAll(g)) ids(g).forEach((i) => n.delete(i)); else ids(g).forEach((i) => n.add(i)); selected.value = n }
   function stopSelecting(): void { selecting.value = false; selected.value = new Set() }
-  return { query, sort, grouping, expand, filters, controls, groups, total, section, create, sectionName, sectionRemove, selecting, selected, pick, pickGroup, groupAll, stopSelecting }
+  return { query, sort, sortKey, grouping, expand, filters, controls, groups, total, section, create, sectionName, sectionRemove, selecting, selected, pick, pickGroup, groupAll, stopSelecting }
 }

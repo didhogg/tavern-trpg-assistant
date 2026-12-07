@@ -89,11 +89,25 @@ export function customGroups(groups: DocGroup[], names: string[]): DocGroup[] {
   const rest = all.filter((r) => !sectionOf(r.item))
   return rest.length || !out.length ? [...out, mk('custom:', '未分组', rest, false)] : out
 }
+/** 官方排序方式里的「手动排序」：按物品自己的 sort 排（Foundry 文档的 sort 字段，官方拖动排序也写它）。 */
+export const MANUAL_SORT = 'm'
+const sortOf = (r: DocRow): number => Number(r.item?.sort ?? 0)
+/**
+ * 手动排序：把一组里第 from 行挪到 to 的位置。新顺序里每一行领到「原来这些行占着的排序号」按从小到大的顺序（号有重复就整组重新按 100000 的步长编号），
+ * 只交回排序号变了的几件。界面只负责把它们一次写进人物（一条撤销）。
+ */
+export function reorderEdits(rows: Array<{ id: string; sort: number }>, from: number, to: number): Array<{ id: string; sort: number }> {
+  if (from === to || from < 0 || to < 0 || from >= rows.length || to >= rows.length) return []
+  const slots = rows.map((r) => r.sort).sort((a, b) => a - b)
+  const use = new Set(slots).size === slots.length ? slots : rows.map((_, i) => (i + 1) * 100000)
+  const next = [...rows]; next.splice(to, 0, next.splice(from, 1)[0]!)
+  return next.flatMap((r, i) => (r.sort === use[i] ? [] : [{ id: r.id, sort: use[i]! }]))
+}
 /** 搜索（名字含这几个字，容器里的也算）+ 官方筛选（passing = 小窗按官方判断交回的通过编号）+ 排序（a = 按名字；其余 = 官方顺序）。只是显示，不改数据。 */
 export function refine(groups: DocGroup[], query: string, sort: string, passing: Set<string> | null = null): DocGroup[] {
   const q = query.trim().toLowerCase()
   const hit = (r: DocRow): boolean => ((!q || r.name.toLowerCase().includes(q)) && (!passing || passing.has(r.id))) || r.children.some(hit)
-  const order = (rs: DocRow[]): DocRow[] => sort === 'a' ? [...rs].sort((x, y) => x.name.localeCompare(y.name, 'zh-Hans-CN')) : rs
+  const order = (rs: DocRow[]): DocRow[] => sort === 'a' ? [...rs].sort((x, y) => x.name.localeCompare(y.name, 'zh-Hans-CN')) : sort === MANUAL_SORT ? [...rs].sort((x, y) => sortOf(x) - sortOf(y)) : rs
   return groups.map((g) => ({ ...g, rows: order(g.rows.filter(hit)).map((r) => ({ ...r, children: order(r.children) })) })).filter((g) => g.rows.length || (!q && !passing && (g.usesSlots || g.custom)))
 }
 /** 一件物品显示用的名字（官方显示数据里过了中文出口的名字；原始数据的 name 可能是作者英文原名）。 */

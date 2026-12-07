@@ -63,7 +63,7 @@ const createKind = (type: string): void => openNewItem(type)
       <button class="trpg-icon-btn" type="button" aria-label="改负重" :disabled="ro" @click="openFields('负重', { path: 'system.attributes.encumbrance' }, { hint: '负重由物品重量和力量算出；这里改额外加值和上限的倍数。' })"><Icon name="gear" :size="14" /></button>
     </div>
     <p v-if="!t.groups.value.length" class="ps-drawer-note">{{ t.query.value ? '没有符合的物品。' : '背包是空的。从库里加，或点「新建物品」。' }}</p>
-    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :creatable="!t.selecting.value" :selecting="t.selecting.value" :selected="t.selected.value" testid="ps-bag-table" @create="createIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @rename-section="t.sectionName" @remove-section="t.sectionRemove" />
+    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" :creatable="!t.selecting.value" :selecting="t.selecting.value" :selected="t.selected.value" testid="ps-bag-table" @create="createIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @rename-section="t.sectionName" @remove-section="t.sectionRemove" />
     <SelectBar v-if="t.selecting.value" :selected="t.selected.value" @cancel="t.stopSelecting" />
   </div>
 </template>

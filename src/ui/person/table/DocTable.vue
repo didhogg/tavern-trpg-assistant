@@ -12,7 +12,7 @@ import { openEntry } from '../../libview/open'
 import { named, signed } from '../view'
 import PinStrip from './PinStrip.vue'
 import { COLUMNS, DETAIL_ACTIVITIES, ROW_ACTIONS, columnsFor, gridOf, tableRuler, type ColKey, type Domain, type RowAction } from './spec'
-import { flatRows, type DocGroup, type DocRow } from './rows'
+import { flatRows, reorderEdits, type DocGroup, type DocRow } from './rows'
 import { useItemMenu } from './item-menu'
 import { hasCard } from '../item-card-spec'
 
@@ -29,7 +29,9 @@ const props = withDefaults(defineProps<{
   /** 选择模式：行前出现勾选框，组头有「全选本组」。 */
   selecting?: boolean
   selected?: Set<string>
-}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', selecting: false, selected: () => new Set<string>() })
+  /** 排序方式是「手动排序」：每行有 ▲ ▼（同组内换位；写官方 sort 字段）。 */
+  manual?: boolean
+}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, selecting: false, selected: () => new Set<string>() })
 const emit = defineEmits<{ create: [group: DocGroup]; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; renameSection: [name: string]; removeSection: [name: string] }>()
 const person = usePersonStore()
 const menu = useItemMenu()
@@ -64,8 +66,18 @@ const shown = (r: DocRow, a: string): boolean => {
   if (a === 'equip') return 'equipped' in s
   if (a === 'attune') return !!s.attunement && s.identified !== false
   if (a === 'prepare') return !!r.ctx?.preparation?.applicable
+  if (a === 'up' || a === 'down') return props.manual && !(r as { depth?: number }).depth
   return false
 }
+/** 手动排序：这一行在本组里能不能往上 / 往下挪；挪 = 和相邻行换位（整组按 reorderEdits 的规则取号，一次写完一条撤销）。 */
+const canMove = (g: DocGroup, r: DocRow, dir: -1 | 1): boolean => { const i = g.rows.findIndex((x) => x.id === r.id); return i >= 0 && i + dir >= 0 && i + dir < g.rows.length }
+function move(g: DocGroup, r: DocRow, dir: -1 | 1): void {
+  const i = g.rows.findIndex((x) => x.id === r.id)
+  const edits = reorderEdits(g.rows.map((x) => ({ id: x.id, sort: Number(x.item?.sort ?? 0) })), i, i + dir)
+  if (edits.length) void person.edit(`调整了${r.name}的位置`, edits.map((e) => ({ kind: 'item' as const, itemId: e.id, path: 'sort', value: e.sort })))
+}
+/** 能准备的法术现在没准备（不能准备的天生施法等 applicable 是 false，不变淡）：这一行整体调浅。 */
+const unprepared = (r: DocRow): boolean => !!r.ctx?.preparation?.applicable && !r.ctx.preparation.cls
 
 /** 这一组实际占位的行按钮：菜单一定有，其他按钮至少一行用得上才占位（表头、每一行、收列的宽度账用同一份）。 */
 const actsFor = (g: DocGroup): RowAction[] => acts.value.filter((a) => a === 'menu' || g.rows.some((r) => shown(r, a) || r.children.some((c) => shown(c, a))))
@@ -140,7 +152,7 @@ function facts(r: DocRow): string[] {
           <span class="dt-subhead-name dt-who" :style="{ paddingLeft: `${r.depth * 1.25}rem` }">里面的东西</span>
           <span class="dt-cols"><span v-for="k in cols(grp, r.depth)" :key="k">{{ COLUMNS[k].label }}</span><span class="dt-acts-col" /></span>
         </li>
-        <li class="dt-row" :data-open="opened.has(r.id) || undefined" :data-depth="r.depth || undefined" data-testid="ps-row" :data-id="r.id">
+        <li class="dt-row" :data-open="opened.has(r.id) || undefined" :data-depth="r.depth || undefined" :data-unprepared="unprepared(r) || undefined" data-testid="ps-row" :data-id="r.id">
           <div class="dt-main" :style="gridStyle(grp, r.depth)">
             <div class="dt-who">
             <label v-if="selecting" class="dt-pick"><input type="checkbox" :checked="selected.has(r.id)" :aria-label="`选中${r.name}`" data-testid="ps-row-pick" @change="emit('pick', r.id)"></label>
@@ -157,7 +169,8 @@ function facts(r: DocRow): string[] {
             <span class="dt-acts">
               <template v-for="a in actsFor(grp)" :key="a">
                 <template v-if="a !== 'menu' && shown(r, a)">
-                  <button v-if="a === 'favorite'" class="dt-act" type="button" :data-on="menu.isFav(r) || undefined" :aria-pressed="menu.isFav(r)" :aria-label="menu.isFav(r) ? `取消收藏${r.name}` : `收藏${r.name}`" :title="menu.isFav(r) ? '已收藏到侧栏（点了取消）' : '收藏到侧栏'" :disabled="ro" data-testid="ps-row-fav" @click="menu.run(r, 'fav')"><Icon :name="menu.isFav(r) ? 'star-fill' : 'star'" :size="15" /></button>
+                  <button v-if="a === 'up' || a === 'down'" class="dt-act" type="button" :aria-label="`${a === 'up' ? '上移' : '下移'}${r.name}`" :title="a === 'up' ? '在这一组里上移一位' : '在这一组里下移一位'" :disabled="ro || !canMove(grp, r, a === 'up' ? -1 : 1)" :data-testid="`ps-row-${a}`" @click="move(grp, r, a === 'up' ? -1 : 1)"><Icon :name="a === 'up' ? 'caret-up' : 'caret-down'" :size="15" /></button>
+                  <button v-else-if="a === 'favorite'" class="dt-act" type="button" :data-on="menu.isFav(r) || undefined" :aria-pressed="menu.isFav(r)" :aria-label="menu.isFav(r) ? `取消收藏${r.name}` : `收藏${r.name}`" :title="menu.isFav(r) ? '已收藏到侧栏（点了取消）' : '收藏到侧栏'" :disabled="ro" data-testid="ps-row-fav" @click="menu.run(r, 'fav')"><Icon :name="menu.isFav(r) ? 'star-fill' : 'star'" :size="15" /></button>
                   <button v-else-if="a === 'expand'" class="dt-act" type="button" :data-on="opened.has(r.id) || undefined" :aria-expanded="opened.has(r.id)" :aria-label="`${opened.has(r.id) ? '收起' : '展开'}${r.name}的资料`" :title="opened.has(r.id) ? '收起资料' : '展开资料'" data-testid="ps-row-expand" @click="opened = toggle(opened, r.id)"><Icon name="book-open" :size="15" /></button>
                   <button v-else-if="a === 'equip'" class="dt-act" type="button" :data-on="r.item.system.equipped || undefined" :aria-pressed="!!r.item.system.equipped" :aria-label="r.item.system.equipped ? `卸下${r.name}` : `装备${r.name}`" :title="r.item.system.equipped ? '已装备（点了卸下）' : '未装备（点了装备）'" :disabled="ro" @click="menu.run(r, 'equip')"><Icon name="hand-fist" :size="15" /></button>
                   <button v-else-if="a === 'attune'" class="dt-act" type="button" :data-on="r.item.system.attuned || undefined" :aria-pressed="!!r.item.system.attuned" :aria-label="r.item.system.attuned ? `取消同调${r.name}` : `同调${r.name}`" :title="r.item.system.attuned ? '已同调（点了取消）' : '需要同调（点了同调）'" :disabled="ro" @click="menu.run(r, 'attune')"><Icon name="sun" :size="15" /></button>

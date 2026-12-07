@@ -65,13 +65,13 @@ export function tableRuler(groups: Array<{ fixedRem: number; extraRem: number }>
 
 /** 每行按钮（Tidy5e row-actions 分区里平时（锁定模式）就显示的那些：状态开关 + ⋯；编辑 / 删除在 Tidy5e 解锁时才出现，
  *  我们放在 ⋯ 菜单里随时可用——驾驶员 11-15 定不做锁定模式，插件窗口窄，省下的宽度留给列）。 */
-export type RowAction = 'favorite' | 'prepare' | 'attune' | 'equip' | 'expand' | 'menu'
-/** 行上的按钮（驾驶员 12-06 D4，行动 / 法术 / 特性 / 背包四张表同一套）：★ 收藏 · 状态开关（同调 / 装备 / 准备）· 📖 展开 · ⋯。名字不再是按钮。 */
+export type RowAction = 'up' | 'down' | 'favorite' | 'prepare' | 'attune' | 'equip' | 'expand' | 'menu'
+/** 行上的按钮（驾驶员 12-06 D4，行动 / 法术 / 特性 / 背包四张表同一套）：▲ ▼ 手动排序时才出现（排序方式选「手动排序」）· ★ 收藏 · 状态开关（同调 / 装备 / 准备）· 📖 展开 · ⋯。名字不再是按钮。 */
 export const ROW_ACTIONS: Record<Domain, RowAction[]> = {
-  action: ['favorite', 'expand', 'menu'],
-  feature: ['favorite', 'expand', 'menu'],
-  inventory: ['favorite', 'attune', 'equip', 'expand', 'menu'],
-  spell: ['favorite', 'prepare', 'expand', 'menu'],
+  action: ['up', 'down', 'favorite', 'expand', 'menu'],
+  feature: ['up', 'down', 'favorite', 'expand', 'menu'],
+  inventory: ['up', 'down', 'favorite', 'attune', 'equip', 'expand', 'menu'],
+  spell: ['up', 'down', 'favorite', 'prepare', 'expand', 'menu'],
   effect: ['menu'],
 }
 

@@ -10,7 +10,7 @@ export interface CardSection {
   fold?: boolean
   /** 这一栏什么时候出现（不给 = 总是）：例 法术的「材料」栏只在有材料成分时出现（照官方 details-spell.hbs 的 {{#if properties.material}}）。 */
   when?: (system: any) => boolean
-  /** 这一栏里按条件不摆的字段（路径）：例 不能准备的施法方式没有「准备状态」。ctx = 官方每件物品的显示上下文（有 preparation = 这件法术能准备）。 */
+  /** 这一栏里按条件不摆的字段（路径）：例 不能准备的施法方式没有「准备状态」。ctx = 官方每件物品的显示上下文（preparation.applicable = 这件法术能准备）。 */
   omit?: (system: any, ctx: any) => string[]
 }
 
@@ -57,7 +57,7 @@ export const DETAIL_SECTIONS: Record<string, CardSection[]> = {
     { title: '法术', paths: ['level', 'school', 'properties'] },
     { title: '材料', paths: ['materials.*'], when: (system) => hasProperty(system, 'material') },
     { title: '施放', paths: ['activation.*', 'range.*', 'duration.*', 'target.*'] },
-    { title: '准备', paths: ['method', 'prepared', 'sourceItem', 'ability'], omit: (_system, ctx) => (ctx?.preparation ? [] : ['prepared']) },
+    { title: '准备', paths: ['method', 'prepared', 'sourceItem', 'ability'], omit: (_system, ctx) => (ctx?.preparation?.applicable ? [] : ['prepared']) },
     ADVANCED,
   ],
 }

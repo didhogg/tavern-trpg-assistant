@@ -26,7 +26,7 @@ function spellPin(s: NonNullable<typeof person.sheet>, id: string, item: any): {
   const key = section?.usesSlots ? String(section.slot ?? '') : ''
   const pool = ((s.shellRows?.slots ?? []) as Displayed<SpellSlot>[]).find((x) => x.key === key) ?? null
   const p = s.view?.base?.itemContext?.[id]?.preparation
-  return { pool, prep: p ? { title: String(p.title ?? '准备'), on: p.cls === 'active', disabled: !!p.disabled } : null, row: { id, name: shownName(s, id), item, ctx: s.view?.base?.itemContext?.[id] ?? {}, type: 'spell', children: [], subtitle: '', labels: {} } as DocRow }
+  return { pool, prep: p?.applicable ? { title: String(p.title ?? '准备'), on: p.cls === 'active', disabled: !!p.disabled } : null, row: { id, name: shownName(s, id), item, ctx: s.view?.base?.itemContext?.[id] ?? {}, type: 'spell', children: [], subtitle: '', labels: {} } as DocRow }
 }
 const rows = computed(() => {
   const s = person.sheet
