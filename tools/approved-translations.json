@@ -306,5 +306,243 @@
     "text": "Unique Types",
     "translation": "特殊类型",
     "approval": "驾驶员 2026-12-05 批准：dnd5e 中文包缺 DND5E.DAMAGE.Resistance.UniqueCategory（伤害抗性勾选页的分组名）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Bead of Blessing (bless)",
+    "translation": "祝福念珠（祝福术）",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Detect Secret",
+    "translation": "侦测秘密",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Bead of Summons (planar ally)",
+    "translation": "召唤念珠（异界誓盟）",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Save vs Destruction",
+    "translation": "对抗毁灭豁免",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Detect Enemy",
+    "translation": "侦测敌人",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Catch Cheating",
+    "translation": "识破作弊",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Play to Win",
+    "translation": "争取胜利",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Giant's Bane (On Crit)",
+    "translation": "巨人杀手（重击时）",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Bead of Curing (lesser restoration)",
+    "translation": "治愈念珠（次等复原术）",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Conceal Ring",
+    "translation": "隐藏戒指",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Play Game",
+    "translation": "玩游戏",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Attempt to Pick",
+    "translation": "尝试撬锁",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Play Instrument",
+    "translation": "演奏乐器",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Save (initial)",
+    "translation": "豁免（初始）",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Point Wand at Target",
+    "translation": "用魔杖指向目标",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Name Location",
+    "translation": "说出地点",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Control Check",
+    "translation": "控制检定",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Pour Oil Out",
+    "translation": "倒出油",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Use Tools",
+    "translation": "使用工具",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Bead of Favor (greater restoration)",
+    "translation": "恩惠念珠（高等复原术）",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Damage vs Sworn Enemy",
+    "translation": "对誓敌伤害",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Bead of Curing (cure wounds)",
+    "translation": "治愈念珠（疗伤术）",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Attack vs Construct",
+    "translation": "对构装体攻击",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Save Against Enchantment",
+    "translation": "对抗惑控豁免",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Bead of Wind Walking (wind walk)",
+    "translation": "御风念珠（御风而行）",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Construct Damage",
+    "translation": "构装体伤害",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Throw vs Giant",
+    "translation": "对巨人投掷",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Attempt to Break",
+    "translation": "尝试破坏",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Become Invisible",
+    "translation": "隐形",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Turn Back Spell",
+    "translation": "反射法术",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Save (following)",
+    "translation": "豁免（后续）",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Wither",
+    "translation": "凋零",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Break Object",
+    "translation": "破坏物件",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "plutonium",
+    "text": "Bead of Smiting (branding smite)",
+    "translation": "印记念珠（印记斩）",
+    "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
   }
 ]

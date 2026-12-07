@@ -39,10 +39,10 @@ try {
   await page.getByTestId('ps-head').waitFor(); await settle(page, 800)
   await page.getByTestId('ps-name-edit').click(); await page.getByTestId('ps-name-input').fill('动作名'); await page.getByTestId('ps-name-input').press('Enter'); await settle(page, 1500)
   await page.getByTestId('ps-tab-bag').click(); await page.getByTestId('ps-bag').waitFor(); await settle(page, 1200)
-  for (const [q, src] of [['魔豆之袋', 'XDMG'], ['刺客之血', 'XDMG'], ['魔豆之袋', 'DMG']]) {
+  for (const [q, src] of [['魔豆之袋', 'XDMG'], ['刺客之血', 'XDMG'], ['魔豆之袋', 'DMG'], ['镣铐', 'PHB']]) {
     await page.getByTestId('ps-bag-add').click(); await page.getByTestId('item-pick').waitFor()
     await page.getByTestId('ip-search').fill(q); await settle(page, 900)
-    await page.getByTestId('ip-row').filter({ hasText: src }).filter({ hasNotText: src === 'DMG' ? 'XDMG' : '' }).first().click(); await settle(page, 1200)
+    await page.getByTestId('ip-row').filter({ hasText: src }).filter({ hasNotText: src === 'DMG' ? 'XDMG' : src === 'PHB' ? 'XPHB' : '' }).first().click(); await settle(page, 1200)
     await page.getByTestId('ip-add').click()
     await page.getByTestId('item-pick').waitFor({ state: 'detached', timeout: 120_000 }); await settle(page, 2000)
   }
@@ -51,6 +51,8 @@ try {
   const beans24 = rows.find((r) => r.raw.includes('Count Beans'))
   const blood = by("Assassin's Blood")
   check('2024 版魔豆之袋：人物身上存的动作名是英文（Count Beans…），界面显示的是中文', !!beans24 && beans24.shown.join() === '数豆子,豆子倾泻,种植豆子', J(rows))
+  const cuffs = rows.find((r) => r.raw.includes('Attempt to Pick'))
+  check('镣铐（驾驶员 12-07 批准的动作名译文）：Attempt to Pick / Attempt to Break 显示成中文', !!cuffs && cuffs.shown.includes('尝试撬锁') && cuffs.shown.includes('尝试破坏'), J(cuffs))
   check('刺客之血：Use Poison 显示成中文「使用毒药」', blood?.shown?.[0] === '使用毒药', J(blood))
   const beans14 = rows.find((r) => r.item === 'Bag of Beans' && !r.raw.includes('Count Beans'))
   check('2014 版魔豆之袋：动作名本来就是中文，没被改坏', !!beans14 && beans14.shown.every((n) => !hasLatin(n)), J(beans14))

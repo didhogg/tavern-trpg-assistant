@@ -1784,7 +1784,7 @@
   {
    "package": "module:plutonium",
    "total": 2043,
-   "translated": 971,
+   "translated": 1005,
    "fromCommunity": 0,
    "conflicts": 1,
    "groupsWithCategory": 3,
@@ -3184,7 +3184,7 @@
    "origins": [
     "dnd5e.items.json:wqVSRfkcTjuhvDyx.system.activities.JEZSgGmMUnJjLZnY.name"
    ],
-   "translation": null
+   "translation": "祝福念珠（祝福术）"
   },
   {
    "key": "TRPGAssistant.UpstreamText.0273d725b76f8f629376b0c1",
@@ -3200,7 +3200,7 @@
    "origins": [
     "dnd5e.items.json:VQ6NWjWV37wiB29O.system.activities.6BGlNewJFiu476l8.name"
    ],
-   "translation": null
+   "translation": "侦测秘密"
   },
   {
    "key": "TRPGAssistant.UpstreamText.02baabc0afe5bc85025ff523",
@@ -3240,7 +3240,7 @@
    "origins": [
     "dnd5e.items.json:wqVSRfkcTjuhvDyx.system.activities.6F2HhcDk94H0kGqV.name"
    ],
-   "translation": null
+   "translation": "召唤念珠（异界誓盟）"
   },
   {
    "key": "TRPGAssistant.UpstreamText.03599592f54037caadcbe7f1",
@@ -3248,7 +3248,7 @@
    "origins": [
     "dnd5e.items.json:m7RubLd1lUcMjYgY.system.activities.dnd5eactivity100.name"
    ],
-   "translation": null
+   "translation": "对抗毁灭豁免"
   },
   {
    "key": "TRPGAssistant.UpstreamText.03938c41bf0de3a234d56307",
@@ -3467,7 +3467,7 @@
    "origins": [
     "dnd5e.items.json:5Rxo4K9cgpwgW9vZ.system.activities.8rw7aoQH53r3yP40.name"
    ],
-   "translation": null
+   "translation": "侦测敌人"
   },
   {
    "key": "TRPGAssistant.UpstreamText.06c90d1ab2ee34162d8757f7",
@@ -3790,7 +3790,7 @@
     "dnd5e.equipment24.json:phbgstDragonches.system.activities.NDaV33ElahCIeFGJ.name",
     "dnd5e.equipment24.json:phbgstPlayingcar.system.activities.X7yHLXqHjM0kC0Jw.name"
    ],
-   "translation": null
+   "translation": "识破作弊"
   },
   {
    "key": "TRPGAssistant.UpstreamText.0afa5bb5d5f1787945e555e9",
@@ -3834,7 +3834,7 @@
     "dnd5e.equipment24.json:phbgstDragonches.system.activities.HVVXAdVmahZwMWmn.name",
     "dnd5e.equipment24.json:phbgstPlayingcar.system.activities.el0b7gglRR0etmB0.name"
    ],
-   "translation": null
+   "translation": "争取胜利"
   },
   {
    "key": "TRPGAssistant.UpstreamText.0b84b3fa5c8ca13f15ffe2b7",
@@ -3890,7 +3890,7 @@
    "origins": [
     "dnd5e.items.json:wGDDt17DpBcXPuUD.system.activities.dnd5eactivity100.name"
    ],
-   "translation": null
+   "translation": "巨人杀手（重击时）"
   },
   {
    "key": "TRPGAssistant.UpstreamText.0cc4674a3bc7a2a14b4f2be0",
@@ -4043,7 +4043,7 @@
    "origins": [
     "dnd5e.items.json:wqVSRfkcTjuhvDyx.system.activities.elE3WRvgeS74pI8C.name"
    ],
-   "translation": null
+   "translation": "治愈念珠（次等复原术）"
   },
   {
    "key": "TRPGAssistant.UpstreamText.0f7c2c0f8d8315cc043bc2c3",
@@ -4289,7 +4289,7 @@
    "origins": [
     "dnd5e.items.json:dGnkwePemh7ovuDv.system.activities.dnd5eactivity000.name"
    ],
-   "translation": null
+   "translation": "隐藏戒指"
   },
   {
    "key": "TRPGAssistant.UpstreamText.141d69df551a1a7dd7a31b01",
@@ -4941,7 +4941,7 @@
     "dnd5e.items.json:iBuTM09KD9IoM5L8.system.activities.FK4JIMNtS0jqH4oH.name",
     "dnd5e.items.json:YwlHI3BVJapz4a3E.system.activities.HkDgcxCvNAnHH6Qx.name"
    ],
-   "translation": null
+   "translation": "玩游戏"
   },
   {
    "key": "TRPGAssistant.UpstreamText.1e30336b1fe13d44b6f7bd4b",
@@ -5248,7 +5248,7 @@
    "origins": [
     "dnd5e.items.json:tWJLHIL6ZIZUez9k.system.activities.9IBcoj8ChH1OiDT8.name"
    ],
-   "translation": null
+   "translation": "尝试撬锁"
   },
   {
    "key": "TRPGAssistant.UpstreamText.22d735dd8bb494e26608c82a",
@@ -6372,7 +6372,7 @@
     "dnd5e.items.json:NtdDkjmpdIMiX7I2.system.activities.132H1oQX1HVA4QXj.name",
     "dnd5e.items.json:eJOrPcAz9EcquyRQ.system.activities.RrveHjfKJ3pi07f6.name"
    ],
-   "translation": null
+   "translation": "演奏乐器"
   },
   {
    "key": "TRPGAssistant.UpstreamText.3353744c9e7268667355d13e",
@@ -6451,7 +6451,7 @@
    "origins": [
     "dnd5e.items.json:Neh9udRZHj0Bg9EH.system.activities.dnd5eactivity000.name"
    ],
-   "translation": null
+   "translation": "豁免（初始）"
   },
   {
    "key": "TRPGAssistant.UpstreamText.346bfd6f92262b2a99bcffd3",
@@ -7288,7 +7288,7 @@
    "origins": [
     "dnd5e.items.json:lPsueMv4ZoXqCYf9.system.activities.J8RHNvGM7pmoqBNJ.name"
    ],
-   "translation": null
+   "translation": "用魔杖指向目标"
   },
   {
    "key": "TRPGAssistant.UpstreamText.3faef3d2b074b7a029492845",
@@ -7904,7 +7904,7 @@
    "origins": [
     "dnd5e.items.json:8ABk0XV76Hzq8Qul.system.activities.eSIlVeLBgf8hdZCZ.name"
    ],
-   "translation": null
+   "translation": "说出地点"
   },
   {
    "key": "TRPGAssistant.UpstreamText.49eff747f7b66f70133bfe00",
@@ -8061,7 +8061,7 @@
    "origins": [
     "dnd5e.items.json:46ikeR4RrSim6DsN.system.activities.dnd5eactivity000.name"
    ],
-   "translation": null
+   "translation": "控制检定"
   },
   {
    "key": "TRPGAssistant.UpstreamText.4c7e98bfa0c750beb52cf2dd",
@@ -8489,7 +8489,7 @@
    "origins": [
     "dnd5e.items.json:FIDyR0kZnxGy7bj8.system.activities.OCcBVLFoBjsgBp2r.name"
    ],
-   "translation": null
+   "translation": "倒出油"
   },
   {
    "key": "TRPGAssistant.UpstreamText.52590e49fc6b48f4c9796948",
@@ -9344,7 +9344,7 @@
     "dnd5e.items.json:yxHi57T5mmVt0oDr.system.activities.CW68axGLrRC2ZfAB.name",
     "dnd5e.items.json:Y9S75go1hLMXUD48.system.activities.J4Qbtpw2LBM5xjRS.name"
    ],
-   "translation": null
+   "translation": "使用工具"
   },
   {
    "key": "TRPGAssistant.UpstreamText.5fef70f2b9eca703d6c28f99",
@@ -9810,7 +9810,7 @@
    "origins": [
     "dnd5e.items.json:wqVSRfkcTjuhvDyx.system.activities.Cgqj8eZR8ZiKtnsS.name"
    ],
-   "translation": null
+   "translation": "恩惠念珠（高等复原术）"
   },
   {
    "key": "TRPGAssistant.UpstreamText.666514070fac73378e49a0fd",
@@ -10312,7 +10312,7 @@
    "origins": [
     "dnd5e.items.json:mGIwk9FwTAJB6qTn.system.activities.D5yTXUwcRcP6znlD.name"
    ],
-   "translation": null
+   "translation": "对誓敌伤害"
   },
   {
    "key": "TRPGAssistant.UpstreamText.6ca1dd644c748e4e1e946712",
@@ -10421,7 +10421,7 @@
    "origins": [
     "dnd5e.items.json:wqVSRfkcTjuhvDyx.system.activities.N52T1PHwMzYlRrd9.name"
    ],
-   "translation": null
+   "translation": "治愈念珠（疗伤术）"
   },
   {
    "key": "TRPGAssistant.UpstreamText.6dd792f8896c88b5293e4f1c",
@@ -10710,7 +10710,7 @@
    "origins": [
     "dnd5e.items.json:w56FIjFafs2rN6iK.system.activities.1qqFEwFQEF8u9w08.name"
    ],
-   "translation": null
+   "translation": "对构装体攻击"
   },
   {
    "key": "TRPGAssistant.UpstreamText.7359266812b4bb77a08d583b",
@@ -10782,7 +10782,7 @@
    "origins": [
     "dnd5e.items.json:FeouSUPUlUhfgeRp.system.activities.m2ld3DGVjzh1mfvQ.name"
    ],
-   "translation": null
+   "translation": "对抗惑控豁免"
   },
   {
    "key": "TRPGAssistant.UpstreamText.74891ae1212952c32848475e",
@@ -11560,7 +11560,7 @@
    "origins": [
     "dnd5e.items.json:wqVSRfkcTjuhvDyx.system.activities.zqkOXnnqsBvQTS9v.name"
    ],
-   "translation": null
+   "translation": "御风念珠（御风而行）"
   },
   {
    "key": "TRPGAssistant.UpstreamText.824d9e2341c867bc6681ffc8",
@@ -12018,7 +12018,7 @@
    "origins": [
     "dnd5e.items.json:m7RubLd1lUcMjYgY.system.activities.A9ycW95JlC9lpKPF.name"
    ],
-   "translation": null
+   "translation": "构装体伤害"
   },
   {
    "key": "TRPGAssistant.UpstreamText.88b2c496e5d85afaddc14ea2",
@@ -13263,7 +13263,7 @@
    "origins": [
     "dnd5e.items.json:kvD4ElYCfCKpjDeg.system.activities.KNkfMHvoRKvrWQbV.name"
    ],
-   "translation": null
+   "translation": "对巨人投掷"
   },
   {
    "key": "TRPGAssistant.UpstreamText.9c74a3d3e5d4dd8b93f91b93",
@@ -15412,7 +15412,7 @@
    "origins": [
     "dnd5e.items.json:tWJLHIL6ZIZUez9k.system.activities.9DosjAvEYAW0LLK8.name"
    ],
-   "translation": null
+   "translation": "尝试破坏"
   },
   {
    "key": "TRPGAssistant.UpstreamText.b89d6662be5e5cd1c2b9ddbc",
@@ -16286,7 +16286,7 @@
    "origins": [
     "dnd5e.items.json:1J0dsxyKRhVXYQf5.system.activities.dnd5eactivity000.name"
    ],
-   "translation": null
+   "translation": "隐形"
   },
   {
    "key": "TRPGAssistant.UpstreamText.c776999e457d55e3e31113e8",
@@ -16318,7 +16318,7 @@
    "origins": [
     "dnd5e.items.json:FeouSUPUlUhfgeRp.system.activities.qYGpiqu9mc8BzArx.name"
    ],
-   "translation": null
+   "translation": "反射法术"
   },
   {
    "key": "TRPGAssistant.UpstreamText.c7a155420a80c0a5c1d1e5ca",
@@ -16334,7 +16334,7 @@
    "origins": [
     "dnd5e.items.json:Neh9udRZHj0Bg9EH.system.activities.699G3YGOfe67nPbM.name"
    ],
-   "translation": null
+   "translation": "豁免（后续）"
   },
   {
    "key": "TRPGAssistant.UpstreamText.c7e30e2b453e8d94495f5aeb",
@@ -16417,7 +16417,7 @@
    "origins": [
     "dnd5e.items.json:uHL99JKLUpTKAbz8.system.activities.48P9wGkMbuzWOOQS.name"
    ],
-   "translation": null
+   "translation": "凋零"
   },
   {
    "key": "TRPGAssistant.UpstreamText.c87c3501c21e9852480a287b",
@@ -18202,7 +18202,7 @@
    "origins": [
     "dnd5e.items.json:qw05Om9XWqTMoio2.system.activities.dnd5eactivity300.name"
    ],
-   "translation": null
+   "translation": "破坏物件"
   },
   {
    "key": "TRPGAssistant.UpstreamText.e51a57da535e682296399702",
@@ -18935,7 +18935,7 @@
    "origins": [
     "dnd5e.items.json:wqVSRfkcTjuhvDyx.system.activities.PQtYreEqxAhDUIWZ.name"
    ],
-   "translation": null
+   "translation": "印记念珠（印记斩）"
   },
   {
    "key": "TRPGAssistant.UpstreamText.f20155bb3d8b224c38575816",
@@ -19786,10 +19786,82 @@
   {
    "lang": "zh",
    "package": "plutonium",
+   "text": "Bead of Blessing (bless)",
+   "translation": "祝福念珠（祝福术）",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.02646d662fdd9b0a4c1f6fe5"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Detect Secret",
+   "translation": "侦测秘密",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.02b5f4c0dc66e02c1525a7a2"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Bead of Summons (planar ally)",
+   "translation": "召唤念珠（异界誓盟）",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.034377d3f5fd87b0dc14c11b"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Save vs Destruction",
+   "translation": "对抗毁灭豁免",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.03599592f54037caadcbe7f1"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Detect Enemy",
+   "translation": "侦测敌人",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.06ba285f483dfc360618e705"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Catch Cheating",
+   "translation": "识破作弊",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.0af3e1077d291fa929b57d5c"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Play to Win",
+   "translation": "争取胜利",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.0b44a0643e5977e0329f9143"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Giant's Bane (On Crit)",
+   "translation": "巨人杀手（重击时）",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.0ca03d57aa118f2e48244a97"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
    "text": "Ability Score Increase.",
    "translation": "属性值加成",
    "approval": "驾驶员 2026-11-21 批：与不带句号的同名键统一为现有“属性值加成”",
    "key": "TRPGAssistant.UpstreamText.0df9818be466a85038549848"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Bead of Curing (lesser restoration)",
+   "translation": "治愈念珠（次等复原术）",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.0f73e662e8b296cdb11632ac"
   },
   {
    "lang": "zh",
@@ -19802,10 +19874,34 @@
   {
    "lang": "zh",
    "package": "plutonium",
+   "text": "Conceal Ring",
+   "translation": "隐藏戒指",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.1416a416e40be274934f3529"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
    "text": "Destroy Undead CR",
    "translation": "摧毁不死生物挑战等级",
    "approval": "驾驶员 2026-11-25 批零星成长标题：功能名取大译名表，后缀取 dnd5e 中文包（使用次数 / 挑战等级 / 骰数 / 骰面 / 伤害 / 半径 / 授予物品）",
    "key": "TRPGAssistant.UpstreamText.15e946f7c3c087565c8840d0"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Play Game",
+   "translation": "玩游戏",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.1e09614a793002c18f2b60a6"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Attempt to Pick",
+   "translation": "尝试撬锁",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.227dd76b64984c6f2fc05e85"
   },
   {
    "lang": "zh",
@@ -19818,10 +19914,34 @@
   {
    "lang": "zh",
    "package": "plutonium",
+   "text": "Play Instrument",
+   "translation": "演奏乐器",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.3318912980d9b583a7037a1c"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Save (initial)",
+   "translation": "豁免（初始）",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.341f4fac1e7b92e56c440424"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
    "text": "Action Surge Uses",
    "translation": "动作如潮使用次数",
    "approval": "驾驶员 2026-11-25 批零星成长标题：功能名取大译名表，后缀取 dnd5e 中文包（使用次数 / 挑战等级 / 骰数 / 骰面 / 伤害 / 半径 / 授予物品）",
    "key": "TRPGAssistant.UpstreamText.3b4eb2d6ce1337689bfcab42"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Point Wand at Target",
+   "translation": "用魔杖指向目标",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.3f598169df380ff5f63b4669"
   },
   {
    "lang": "zh",
@@ -19834,6 +19954,14 @@
   {
    "lang": "zh",
    "package": "plutonium",
+   "text": "Name Location",
+   "translation": "说出地点",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.49b6fdf407ff3ffb7a026580"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
    "text": "Brutal Critical Dice",
    "translation": "凶蛮重击骰数",
    "approval": "驾驶员 2026-11-25 批零星成长标题：功能名取大译名表，后缀取 dnd5e 中文包（使用次数 / 挑战等级 / 骰数 / 骰面 / 伤害 / 半径 / 授予物品）",
@@ -19842,10 +19970,34 @@
   {
    "lang": "zh",
    "package": "plutonium",
+   "text": "Control Check",
+   "translation": "控制检定",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.4c7b5592032d5651d2f984a1"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Pour Oil Out",
+   "translation": "倒出油",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.523f2f4844737f28c8564951"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
    "text": "Max Prepared Spells",
    "translation": "法术准备上限",
    "approval": "驾驶员 2026-11-18 明确指定；仅此一项手写例外",
    "key": "TRPGAssistant.UpstreamText.53c3659f28da2e53f969f902"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Use Tools",
+   "translation": "使用工具",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.5fde792ac13a3d1e0929a74e"
   },
   {
    "lang": "zh",
@@ -19866,10 +20018,74 @@
   {
    "lang": "zh",
    "package": "plutonium",
+   "text": "Bead of Favor (greater restoration)",
+   "translation": "恩惠念珠（高等复原术）",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.6649646b8a30884a720a0b67"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Damage vs Sworn Enemy",
+   "translation": "对誓敌伤害",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.6c9630a0546af62b521c3922"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
    "text": "Aura Radius",
    "translation": "灵光半径",
    "approval": "驾驶员 2026-11-25 批零星成长标题：功能名取大译名表，后缀取 dnd5e 中文包（使用次数 / 挑战等级 / 骰数 / 骰面 / 伤害 / 半径 / 授予物品）",
    "key": "TRPGAssistant.UpstreamText.6cbbae9fed2292b8c1f364db"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Bead of Curing (cure wounds)",
+   "translation": "治愈念珠（疗伤术）",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.6dcfd1d701f76a566003ae38"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Attack vs Construct",
+   "translation": "对构装体攻击",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.735143382845a817cdc66336"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Save Against Enchantment",
+   "translation": "对抗惑控豁免",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.7473563a7d9f2bffa5c658e4"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Bead of Wind Walking (wind walk)",
+   "translation": "御风念珠（御风而行）",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.81f3558c5e6487dd9d6448fc"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Construct Damage",
+   "translation": "构装体伤害",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.88aa1d69bbcd5610eb999a42"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Throw vs Giant",
+   "translation": "对巨人投掷",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.9c4c12e064874d03d8926e03"
   },
   {
    "lang": "zh",
@@ -19882,10 +20098,50 @@
   {
    "lang": "zh",
    "package": "plutonium",
+   "text": "Attempt to Break",
+   "translation": "尝试破坏",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.b878bebed3271d267dfb555c"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
    "text": "Wild Shape CR",
    "translation": "荒野形态挑战等级",
    "approval": "驾驶员 2026-11-25 批零星成长标题：功能名取大译名表，后缀取 dnd5e 中文包（使用次数 / 挑战等级 / 骰数 / 骰面 / 伤害 / 半径 / 授予物品）",
    "key": "TRPGAssistant.UpstreamText.bafb07d7807e22a8e312c44e"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Become Invisible",
+   "translation": "隐形",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.c760c9a0f9b559074f7165ed"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Turn Back Spell",
+   "translation": "反射法术",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.c79ae510b1f47bbd99ce3c04"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Save (following)",
+   "translation": "豁免（后续）",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.c7af687f9d2e0cd922229a90"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Wither",
+   "translation": "凋零",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.c87800095298a066aa194678"
   },
   {
    "lang": "zh",
@@ -19906,6 +20162,14 @@
   {
    "lang": "zh",
    "package": "plutonium",
+   "text": "Break Object",
+   "translation": "破坏物件",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.e5195040a0e4ce916a376f81"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
    "text": "Mystic Arcanum (7th level)",
    "translation": "玄奥秘法（7 环）",
    "approval": "驾驶员 2026-11-25 批零星成长标题：功能名取大译名表，后缀取 dnd5e 中文包（使用次数 / 挑战等级 / 骰数 / 骰面 / 伤害 / 半径 / 授予物品）",
@@ -19918,6 +20182,14 @@
    "translation": "类别",
    "approval": "驾驶员 2026-11-21 批复核清单：照推荐",
    "key": "TRPGAssistant.UpstreamText.edb2cd3b74c999af70f0b705"
+  },
+  {
+   "lang": "zh",
+   "package": "plutonium",
+   "text": "Bead of Smiting (branding smite)",
+   "translation": "印记念珠（印记斩）",
+   "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）",
+   "key": "TRPGAssistant.UpstreamText.f1d0e7715fd5bd8670ca91d3"
   },
   {
    "lang": "zh",
