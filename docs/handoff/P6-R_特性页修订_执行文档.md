@@ -23,7 +23,7 @@
 - [x] **D 前端读后端 · 来源与说明**：`rows.ts` 读 `shown.items[].requirements`；`Cell.vue` 来源列显示它（没有退回 `system.requirements`）；展开走已有的 `r.ref → EntryPage`（A1 之后自然是中文）。
 - [x] **E 新建（FeaturesTab.vue + 新 table/NewFeaturePage.vue）**：「新建特性」按钮挪到「从库里加专长 / 特性」旁；去掉页底一条；小窗问 名字 · 放哪一组（候选 = 这页现有的组，选中那一组的官方 dataset 写进新条目，自定义分组写 `flags.tavern-trpg.section`）· 一句说明（可空）；「建好并打开」→ 创建 → 开特性卡。组标题「＋」带上这一组。创建仍经 `person.create`（一条撤销），写官方 feat 条目，不加字段。
 - [x] **测试**：新 `p6-r-features.mjs`（魔契师 + 人类变体 + 侍僧：来源是中文、行有库链接、展开中文、列贴近名字、按钮位置、新建小窗 → 条目进选中组 → 特性卡打开、组「＋」带组、编辑页没有载具字段）· 回归 `p6-r-card`、`p6-r-table-scroll`、`p6-r-bag`、`p6-r-activity`、`p6-r-spell-page` · 单元（列宽函数、卡登记）· vue-tsc · eslint · Chrome 为主，特性页再跑 WebKit。
-- [x] 重建 `dist/`、提交、推送、更新 `NEXT.md`、回报（提交号见 NEXT）。
+- [x] 重建 `dist/`、提交、推送、更新 `NEXT.md`、回报（提交 a0028ab1）。
 
 ## 实际做成与预览的差别 / 结果
 - **A1 实测结果**：`flags.plutonium.page` 是 classFeature 这类（不是 *.html）时，按作者自己的编号构造表（`UrlUtil.URL_TO_HASH_BUILDER`）认它是条目类别，交出口配库条目。职业 / 子职业特性行有了库链接和中文说明。**种族 / 背景特性库里没有单独一条**（它们是种族 / 背景主条目里的一小段），所以挂不上引用。
