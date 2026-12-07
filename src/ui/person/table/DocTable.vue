@@ -145,7 +145,8 @@ function facts(r: DocRow): string[] {
             <button v-if="r.children.length" class="dt-box" type="button" :aria-expanded="openBoxes.has(r.id)" :aria-label="`${openBoxes.has(r.id) ? '收起' : '展开'}${r.name}里的东西`" @click="openBoxes = toggle(openBoxes, r.id)"><Icon name="caret-right" :size="12" /></button>
             <span v-else class="dt-initial" aria-hidden="true">{{ r.name.slice(0, 1) }}</span>
             <div class="dt-name">
-              <span class="dt-title dt-title--text" :title="r.name">{{ r.name }}<small v-if="Number(r.item?.system?.quantity) > 1" class="dt-qty">×{{ r.item.system.quantity }}</small></span>
+              <button v-if="r.ref" class="dt-title dt-title--link" type="button" :title="`查看「${r.name}」的库资料`" data-testid="ps-open-lib" @click="onMenu(r, 'lib')">{{ r.name }}<small v-if="Number(r.item?.system?.quantity) > 1" class="dt-qty">×{{ r.item.system.quantity }}</small></button>
+              <span v-else class="dt-title dt-title--text" :title="r.name">{{ r.name }}<small v-if="Number(r.item?.system?.quantity) > 1" class="dt-qty">×{{ r.item.system.quantity }}</small></span>
               <small v-if="r.subtitle">{{ r.subtitle }}</small>
             </div>
             </div>
@@ -173,7 +174,6 @@ function facts(r: DocRow): string[] {
               <li v-for="(a, i) in r.ctx.activities" :key="i"><b>{{ a.name }}</b><span v-if="a.labels?.activation">{{ a.labels.activation }}</span><span v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</span><span v-if="a.labels?.save">{{ a.labels.save }}</span><span v-if="a.labels?.range">{{ a.labels.range }}</span><span v-if="a.labels?.target">{{ a.labels.target }}</span></li>
             </ul>
             <div class="dt-detail-foot">
-              <button v-if="r.ref" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-open-lib" @click="onMenu(r, 'lib')">在库里打开「{{ r.name }}」</button>
               <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust" @click="onMenu(r, 'edit')">{{ 'quantity' in (r.item?.system ?? {}) ? '调整这件物品' : '编辑' }}</button>
               <button v-if="'quantity' in (r.item?.system ?? {})" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(r, 'acts')">调整动作</button>
             </div>

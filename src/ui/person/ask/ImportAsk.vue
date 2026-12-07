@@ -32,6 +32,8 @@ const step = shallowRef<ImportStep | null>(null)
 const pending = shallowRef<AskAnswer | null>(null)
 const busy = ref(false)
 const slow = ref(false)
+/** 作者一题都没问、会直接写入：不画「会带来」那一页（驾驶员 12-07：加物品时闪一下的窗口删掉）。 */
+const quiet = ref(false)
 let staged = false // 小窗里有没确认的改动（作者停在题上时已写了一部分；答完那一步是全部）
 /** 职业 / 子职业：先定目标等级、子职业（ClassPrep），定好的交给作者（作者不再问等级）；重新选某一级直接定好。null = 还在定。 */
 const how = shallowRef<ImportHow | null>(props.redoLevel ? { redo: props.redoLevel } : null)
@@ -87,13 +89,14 @@ async function run(): Promise<void> {
     // 反向并发会让导入握着恢复前的 actor，答完题后给新条目挂成长时找不到集合里的编号。
     if (props.replace) await loadReplacePreview()
     const out = await person.importStep(props.entryRef, answers.value, props.replace?.id, how.value ?? {})
+    quiet.value = out?.status === 'ready' && !asked.value.length && !prepChips.value.length && !props.replace
     step.value = out ?? { status: 'error', error: '没有当前人物', ms: 0 }
     staged = out?.status === 'ready' || out?.status === 'question'
     pending.value = null
   } finally { clearTimeout(timer); busy.value = false; slow.value = false }
   // 作者一题都没问（加一瓶药水、没有选项的专长）：不多一步确认，直接写入（和把物品拖上表一样）
   // 换种族 / 背景 / 职业（replace）永远先给玩家看会去掉和会加上什么；职业 / 子职业先定等级时也一样。
-  if (step.value?.status === 'ready' && !asked.value.length && !prepChips.value.length && !props.replace) await confirm()
+  if (quiet.value) { try { await confirm() } finally { quiet.value = false } }
 }
 // 重新选某一级一开始就定好了，直接跑；其余等 ClassPrep 交 ready（子组件先挂好、先交，这里不能再跑一遍，否则同一条写两次）
 onMounted(() => { if (props.replace) void loadReplacePreview(); if (props.redoLevel) void run() })
@@ -174,7 +177,7 @@ const formKind = computed(() => { const t = question.value?.form.type; return t 
     </ol>
 
     <div class="ask-body">
-      <div v-if="!step" class="lib-skel" aria-busy="true"><i /><i style="width:70%" /><i style="width:50%" /></div>
+      <div v-if="!step || quiet" class="lib-skel" aria-busy="true"><i /><i style="width:70%" /><i style="width:50%" /></div>
       <template v-else-if="question">
         <h3 class="ask-title" data-testid="ask-title">{{ question.title ?? '请选择' }}</h3>
         <p v-if="question.note" class="ask-note">{{ question.note }}</p>
@@ -208,7 +211,7 @@ const formKind = computed(() => { const t = question.value?.form.type; return t 
         <button v-if="question.skippable" class="trpg-btn" type="button" :disabled="busy" data-testid="ask-skip" @click="next({ skip: true })">跳过</button>
         <button v-if="question.form.type !== 'boolean'" class="trpg-btn trpg-btn--primary" type="button" :disabled="busy || !pending" data-testid="ask-next" @click="next()">下一步</button>
       </template>
-      <template v-else-if="step?.status === 'ready'">
+      <template v-else-if="step?.status === 'ready' && !quiet">
         <button class="trpg-btn" type="button" :disabled="busy" @click="back">改一改</button>
         <button class="trpg-btn trpg-btn--primary" type="button" :disabled="busy || person.readOnly || (!!replace && (replacePreviewLoading || (!replacePreview && !replacePreviewError)))" data-testid="ask-confirm" @click="confirm"><Icon name="check" :size="14" />{{ busy ? '正在写入…' : replace ? '确认换上' : '确认加上' }}</button>
       </template>

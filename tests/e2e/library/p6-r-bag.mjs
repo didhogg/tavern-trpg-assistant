@@ -133,11 +133,12 @@ try {
 
   // ---- B 单元后半（12-06 D4）：行按钮、展开两层、⋯ 瘦身、放到哪个容器 ----
   const xbow = table.getByTestId('ps-row').filter({ hasText: '轻弩' }).first()
-  check('名字不是按钮（点名字不展开）', (await xbow.locator('button.dt-title').count()) === 0 && (await xbow.locator('.dt-title--text').count()) === 1)
+  const link = xbow.locator('button.dt-title--link')
+  check('带库引用的名字带下划线、是链接（点了看库条目）', (await link.count()) === 1 && (await link.evaluate((el) => getComputedStyle(el).textDecorationLine)) === 'underline', JSON.stringify({ n: await link.count(), d: await xbow.locator('.dt-detail').count() }))
   check('行上有 ★ 收藏 与 📖 展开', (await xbow.getByTestId('ps-row-fav').count()) === 1 && (await xbow.getByTestId('ps-row-expand').count()) === 1)
   const open1 = await xbow.getByTestId('ps-facts').innerText()
   check('展开最上面是「这一件」：数量、重量等当前值', /这一件/.test(open1) && /数量 1/.test(open1), open1)
-  check('展开底下有「在库里打开」和「调整这件物品」两个按钮', (await xbow.getByTestId('ps-open-lib').count()) === 1 && (await xbow.getByTestId('ps-adjust').count()) === 1)
+  check('展开底下只有「调整这件物品」，没有「在库里打开」按钮（驾驶员 12-07）', (await xbow.getByTestId('ps-adjust').count()) === 1 && !/在库里打开/.test(await xbow.innerText()))
   await xbow.getByTestId('ps-row-fav').click(); await settle(page, 1800)
   check('点 ★：收藏到侧栏（官方 favorites 里有这件），按钮变成已收藏', (await S('(s.system.favorites ?? []).length')) === 1 && (await xbow.getByTestId('ps-row-fav').getAttribute('aria-pressed')) === 'true')
   await xbow.getByTestId('ps-row-fav').click(); await settle(page, 1800)
@@ -159,6 +160,15 @@ try {
   await shot('04-窄窗')
   const crossbow = table.getByTestId('ps-row').filter({ hasText: '轻弩' }).first()
   check('窄窗（约 420 宽）：轻弩行的数量框还在', (await crossbow.locator('[data-col=quantity] input').count()) === 1)
+  // 从库里加一件物品：作者一题都没问，直接写进去，不闪「加上X会带来」那一页（驾驶员 12-07）
+  await page.evaluate(() => { const root = document.querySelector('#trpg-assistant-root').shadowRoot; window.__sawReady = false; new MutationObserver(() => { if (root.querySelector('[data-testid=ask-ready]')) window.__sawReady = true }).observe(root, { childList: true, subtree: true }) })
+  const itemsBefore = await S("s.items.length")
+  await page.getByTestId('ps-bag-add').click(); await page.getByTestId('ip-search').waitFor()
+  await page.getByTestId('ip-search').fill('Rope'); await settle(page, 600)
+  await page.getByTestId('ip-row').first().click(); await settle(page, 500)
+  await page.getByTestId('ip-add').click(); await settle(page, 2500)
+  const sawReady = await page.evaluate(() => window.__sawReady)
+  check('从库里加一件物品：直接加进去，没有闪出「会带来」确认页', (await S("s.items.length")) === itemsBefore + 1 && sawReady === false, JSON.stringify({ itemsBefore, sawReady }))
   check('没有页面报错', errors.filter((e) => !/gendata-nav-adventure-book-index/.test(e)).length === 0, JSON.stringify(errors))
 } finally {
   clearTimeout(killer)

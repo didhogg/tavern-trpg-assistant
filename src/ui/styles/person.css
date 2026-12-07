@@ -1,6 +1,6 @@
 /* P6 单元 1 人物详情外壳（线框 p6-6 / p6-13 / u1-dice / u1-id / p6-14）。只读令牌，不写色值。 */
 .ps { display: flex; flex-direction: column; min-height: 100%; }
-.ps-bar { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-3) var(--sp-5); border-bottom: var(--border) solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 2; }
+.ps-bar { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-3) var(--sp-5); border-bottom: var(--border) solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 6; }
 .ps-bar-name { font-size: var(--fs-lg); font-weight: var(--fw-semibold); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-bar-tools { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; }
 .ps-bar-undo { width: 36px; height: 36px; }
@@ -17,7 +17,7 @@
 .ps-skeleton { margin: var(--sp-5); padding: var(--sp-6) var(--sp-5); border: var(--border) dashed var(--line); border-radius: var(--r-sm); color: var(--text2); }
 
 /* 分页条 + 侧栏 */
-.ps-tabs { display: flex; align-items: stretch; gap: 0; overflow-x: auto; border-bottom: var(--border) solid var(--line); background: var(--surface); position: sticky; top: var(--ps-bar-h, 49px); z-index: 1; }
+.ps-tabs { display: flex; align-items: stretch; gap: 0; overflow-x: auto; border-bottom: var(--border) solid var(--line); background: var(--surface); position: sticky; top: var(--ps-bar-h, 49px); z-index: 5; }
 .ps-tabs button { flex: none; min-height: 40px; padding: 0 var(--sp-4); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text); cursor: pointer; }
 .ps-tabs button[aria-selected='true'] { border-bottom-color: var(--primary); font-weight: var(--fw-semibold); }
 .ps-side-toggle { color: var(--text2); }

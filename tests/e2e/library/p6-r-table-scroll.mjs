@@ -131,6 +131,47 @@ try {
   await shot('02b-背包展开里面的东西')
   check('背包展开「里面的东西」后：名字列仍和别的分类一样宽，中间区域仍够看', inner.whoWs.length === 1 && inner.slideW >= inner.clientW * 0.4, JSON.stringify({ whoWs: inner.whoWs, slideW: inner.slideW, clientW: inner.clientW }))
 
+  // 页面往下滚、表格行从粘住的标签栏底下经过时，名字格和按钮格不能盖到标签栏上（驾驶员 12-07 截图：表格盖住页头和标签）
+  const cover = await page.evaluate(async () => {
+    const root = document.querySelector('#trpg-assistant-root').shadowRoot
+    const bar = root.querySelector('.ps-tabs'); const rows = [...root.querySelectorAll('[data-testid=ps-bag-table] .dt-row')]
+    const out = []
+    for (const row of rows) {
+      row.scrollIntoView({ block: 'start' }); await new Promise((r) => setTimeout(r, 250))
+      const br = bar.getBoundingClientRect()
+      for (const sel of ['.dt-who', '.dt-acts']) {
+        const cell = row.querySelector(sel); const cr = cell.getBoundingClientRect()
+        const x = cr.left + cr.width / 2; const y = br.top + br.height / 2
+        if (cr.top < br.bottom && cr.bottom > br.top && x >= br.left && x <= br.right) { const hit = root.elementFromPoint(x, y); if (hit && !bar.contains(hit)) out.push(`${sel}:${hit.className}`) }
+      }
+    }
+    return out
+  })
+  check('背包：页面往下滚，表格的名字格 / 按钮格不盖到标签栏上', cover.length === 0, JSON.stringify(cover))
+  // 每一页（行动、背包、法术、特性、属性…）：页面一路往下滚，粘住的页头和标签栏上方任何一点都不能被内容盖住
+  const tabKeys = await page.evaluate(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('.ps-tabs [data-testid^=ps-tab-]')].map((b) => b.getAttribute('data-testid')))
+  const covered = {}
+  for (const key of tabKeys) {
+    await page.getByTestId(key).click(); await settle(page, 1200)
+    covered[key] = await page.evaluate(async () => {
+      const root = document.querySelector('#trpg-assistant-root').shadowRoot
+      const bar = root.querySelector('.ps-bar'); const tabs = root.querySelector('.ps-tabs')
+      let sc = tabs.parentElement; while (sc && !(sc.scrollHeight > sc.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement
+      if (!sc) return ['没找到滚动容器']
+      const bad = []
+      for (let y = 0; y <= sc.scrollHeight; y += 140) {
+        sc.scrollTop = y; await new Promise((r) => setTimeout(r, 120))
+        for (const el of [bar, tabs]) {
+          const r = el.getBoundingClientRect()
+          for (let i = 1; i < 12; i++) { const x = r.left + (r.width * i) / 12; const hit = root.elementFromPoint(x, r.top + r.height / 2); if (hit && hit.tagName !== 'HTML' && !el.contains(hit) && !hit.contains(el)) bad.push(`${y}:${hit.className || hit.tagName}`) }
+        }
+      }
+      sc.scrollTop = 0
+      return [...new Set(bad)].slice(0, 6)
+    })
+  }
+  check('每一页：往下滚时页头和标签栏不被内容盖住', Object.values(covered).every((v) => v.length === 0) && tabKeys.length >= 4, JSON.stringify({ tabKeys, covered }))
+
   await page.getByTestId('ps-tab-action').click(); await settle(page, 1500)
   const act = await measure('ps-actions')
   await shot('03-行动窄窗')

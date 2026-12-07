@@ -141,6 +141,10 @@
 /* 行：名字是普通文字（点 📖 才展开）；展开里最上面是「这一件」，最下面是两个按钮（驾驶员 12-06 D4） */
 .dt-title--text { cursor: default; }
 .dt-title--text:hover { color: var(--text); }
+/* 带库引用的名字：下划线 = 可点，点了看库里那一条（驾驶员 12-07；不再有展开里的「在库里打开」按钮） */
+.dt-title--link { text-decoration: underline; text-decoration-color: var(--line-ctrl, currentColor); text-underline-offset: 3px; text-align: left; }
+.dt-title--link:hover { color: var(--primary-text); text-decoration-color: currentColor; }
+.dt-title--link:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 2px; border-radius: var(--r-xs); }
 .dt-facts { margin: 0 0 var(--sp-2); display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); color: var(--text); }
 .dt-facts b { color: var(--text2); font-weight: 600; }
 .dt-detail-foot { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
@@ -183,7 +187,7 @@
 /* ===== 分组表的列布局（DocTable；驾驶员 12-07）：名字列固定留够宽，其余列放不下就整张表左右滑 =====
    表头、子表头、每一行用同一份 grid-template-columns（DocTable 里 gridOf），所以列名和下面的数字一定对齐。
    名字（含首字方块）粘在左边、行按钮粘在右边，滑的时候一直看得到；多出来的宽度全给名字。 */
-.dt-tbl .dt-frame { overflow-x: auto; overscroll-behavior-x: contain; border-radius: var(--r-sm); container-type: inline-size; }
+.dt-tbl .dt-frame { overflow-x: auto; overscroll-behavior-x: contain; border-radius: var(--r-sm); container-type: inline-size; isolation: isolate; /* 名字格 / 按钮格的 z-index 只在表格里算，不盖到页面粘住的标签栏上 */ }
 .dt-tbl .dt-frame:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 2px; }
 .dt-tbl .dt-sheet { display: grid; gap: var(--sp-4); }
 .dt-tbl .dt-grp { overflow: clip; }
