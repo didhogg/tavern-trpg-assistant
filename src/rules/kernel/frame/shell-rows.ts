@@ -87,3 +87,14 @@ export function spellSlots(actor: any): SpellSlot[] {
     }]
   }).sort((a, b) => Number(a.pact) - Number(b.pact) || (a.level ?? 0) - (b.level ?? 0))
 }
+
+/**
+ * 记错法术方式的法术（12-07 修复前，作者的已学法术步骤把契约魔法职业的法术写成普通法术位 + 始终准备；官方按 system.method 分组，
+ * 所以「契约魔法」组空着、法术落进普通「x 环」）：来源职业（system.sourceItem = class:标识）的施法类型是契约魔法、环阶 ≥ 1、方式却是普通法术位的。
+ * 只看数据（来源职业自己的 spellcasting.progression），不认职业名；界面给一键归位（写官方 system.method = pact）。
+ */
+export function misfiledSpells(actor: any): string[] {
+  const casters = new Map<string, string>()
+  for (const i of actor.items) if (i.type === 'class' || i.type === 'subclass') casters.set(`${i.type}:${i.system?.identifier}`, String(i.system?.spellcasting?.progression ?? 'none'))
+  return [...actor.items].filter((i: any) => i.type === 'spell' && i.system?.method === 'spell' && Number(i.system?.level) >= 1 && casters.get(String(i.system?.sourceItem ?? '')) === 'pact').map((i: any) => String(i.id))
+}

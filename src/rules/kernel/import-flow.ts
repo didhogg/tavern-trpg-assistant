@@ -167,6 +167,16 @@ export class KernelImportFlow {
     return out.status === 'complete' ? out.result as Array<MulticlassGate | null> : refs.map(() => null)
   }
 
+  /** 库里这些物品导入后各是哪一类官方物品（作者自己的类型判断，只读）：读不出的那行是 null。 */
+  async kinds(ownerKey: string, refs: EntryRef[]): Promise<Array<string | null>> {
+    await this.fresh(ownerKey)
+    const rows = await this.deps.runtime.entries(ownerKey, refs)
+    if (rows.status !== 'complete') return refs.map(() => null)
+    const { session } = await this.deps.runtime.session(ownerKey)
+    const out = await session.call('pickKinds', rows.rows.map((row) => ({ entry: row.entry })))
+    return out.status === 'complete' ? out.result as Array<string | null> : refs.map(() => null)
+  }
+
   /** 库在小窗打开后发布了新版（刚存了自制条目、装了书）：没有进行中的导入时重开小窗、把存档里的人装回，作者才读得到新条目。 */
   private async fresh(ownerKey: string): Promise<boolean> {
     if (this.live.has(ownerKey) || !(await this.deps.runtime.stale(ownerKey))) return false

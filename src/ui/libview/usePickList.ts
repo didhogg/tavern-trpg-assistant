@@ -31,7 +31,8 @@ export async function libraryRow(ref: EntryRef): Promise<ScopedRow | null> {
 export const subclassOf = (sub: Record<string, unknown>, cls: Record<string, unknown>): boolean =>
   String(sub.className ?? '') === String(cls.name ?? '') && String(sub.classSource ?? '').toLowerCase() === String(cls.source ?? '').toLowerCase()
 
-export function usePickList(propOf: (lib: CampaignLibrary) => string, scrollEl: Ref<HTMLElement | null>, what: string, keep?: PickKeep) {
+/** allow：另一个只看某一类的限制（人物页组头「＋ 从库添加」按这一组过滤；null = 不限制），按 pickKey 认。 */
+export function usePickList(propOf: (lib: CampaignLibrary) => string, scrollEl: Ref<HTMLElement | null>, what: string, keep?: PickKeep, allow?: Ref<Set<string> | null>) {
   const app = useAppStore()
   const campaign = useCampaignStore()
   const lib = useLibViewStore()
@@ -67,6 +68,7 @@ export function usePickList(propOf: (lib: CampaignLibrary) => string, scrollEl: 
     const n = q.value.trim().toLowerCase()
     return (rows.value ?? []).filter(({ name, row }) => {
       if (source.value !== 'all' && row.source !== source.value) return false
+      if (allow?.value && !allow.value.has(pickKey(row))) return false
       if (!n) return true
       const english = (row.item as { ENG_name?: unknown } | null)?.ENG_name
       return name.toLowerCase().includes(n) || (typeof english === 'string' && english.toLowerCase().includes(n))

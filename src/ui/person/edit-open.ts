@@ -16,6 +16,7 @@ import ItemCard from './ItemCard.vue'
 import NewItemPage from './table/NewItemPage.vue'
 import NewFeaturePage from './table/NewFeaturePage.vue'
 import { kindPhrase } from './item-card-spec'
+import type { PickScope } from './pick-scope'
 import ImportAsk from './ask/ImportAsk.vue'
 import type { AddKind } from '../../rules/kernel/card-types'
 import type { PickKeep } from '../libview/usePickList'
@@ -53,9 +54,10 @@ export function openCombat(): void {
 
 /** 从库里给人物加东西（物品 / 法术 / 专长），和「从模板加入」同一个两栏页。 */
 /** heading = 弹窗标题换成这一句（如「为德鲁伊（2 级）选子职业」）；query = 打开时搜索框里先填的（刚新建的自制条目）。 */
-export function openPick(kind: AddKind, replace?: { id: string; name: string }, keep?: PickKeep, heading?: string, query?: string, gate?: boolean): void {
+/** scope = 组头「＋ 从库添加」带来的分类限制（只看这一组那一类，选择页上能点「看全部」去掉）。 */
+export function openPick(kind: AddKind, replace?: { id: string; name: string }, keep?: PickKeep, heading?: string, query?: string, gate?: boolean, scope?: PickScope): void {
   const title = heading ?? (replace ? `换掉「${replace.name}」` : { items: '加物品', spells: '加法术', feats: '加专长', races: '选种族', backgrounds: '选背景', classes: '加职业', subclasses: '选子职业' }[kind])
-  useModalStore().open({ key: `person-pick:${kind}:${query ?? ''}`, title, component: markRaw(ItemPickPage), props: { kind, replace, keep, query, gate }, variant: 'dialog', width: 920, height: 680 })
+  useModalStore().open({ key: `person-pick:${kind}:${query ?? ''}:${scope?.label ?? ''}`, title, component: markRaw(ItemPickPage), props: { kind, replace, keep, query, gate, scope }, variant: 'dialog', width: 920, height: 680 })
 }
 
 /**

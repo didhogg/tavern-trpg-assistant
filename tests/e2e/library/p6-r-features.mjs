@@ -103,7 +103,8 @@ try {
   const add = await page.getByTestId('ps-features-add').boundingBox(); const create = await page.getByTestId('ps-features-create').boundingBox()
   check('「新建特性」按钮和「从库里加专长 / 特性」在同一排、紧挨着，页底没有另一个', !!add && !!create && Math.abs(add.y - create.y) < 6 && create.x > add.x && await page.getByTestId('ps-features-create').count() === 1 && await page.locator('.dt-foot').count() === 0, JSON.stringify([add, create]))
   // 组头 ＋ 带上这一组
-  await page.locator('[data-testid=ps-feat-species] .dt-add').click(); await settle(page, 700)
+  await page.locator('[data-testid=ps-feat-species]').getByTestId('ps-group-add').click(); await settle(page, 300)
+  await page.getByRole('menuitem', { name: '新建特性' }).click(); await settle(page, 700)
   check('点「种族特性」组的 ＋：快捷新建小窗，预选「种族特性」', await page.getByTestId('new-feature').count() === 1 && (await page.getByTestId('nf-place').locator('option:checked').innerText()) === '种族特性')
   await page.screenshot({ path: `${shots}/feat-3-new.png` })
   await page.getByTestId('new-feature').getByRole('button', { name: '取消' }).click(); await settle(page, 500)

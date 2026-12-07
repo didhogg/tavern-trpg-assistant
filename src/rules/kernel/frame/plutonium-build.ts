@@ -52,6 +52,8 @@ const EXPORTS = [
   // 已学法术步骤要它的 getMaxCasterProgression（职业 / 子职业取更高的施法类型）
   'DataConverter',
   'Vetools',
+  // 作者给库里物品算「导入后是哪一类官方物品」（武器 / 装备 / 消耗品 / 工具 / 容器 / 战利品；作者物品浏览的「类型」筛选就用它）：背包「＋ 从库添加」按组过滤
+  'UtilsFoundryItem',
 ]
 
 export let plutoniumBuild: Record<string, any> | null = null

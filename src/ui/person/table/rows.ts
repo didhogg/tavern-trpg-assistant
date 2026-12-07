@@ -107,6 +107,11 @@ export function reorderEdits(rows: Array<{ id: string; sort: number }>, from: nu
   const next = [...rows]; next.splice(to, 0, next.splice(from, 1)[0]!)
   return next.flatMap((r, i) => (r.sort === use[i] ? [] : [{ id: r.id, sort: use[i]! }]))
 }
+/** 置顶：置顶的行在本组里排最前（不管用哪种排序；驾驶员 12-08：置顶就是排到这个分类的第一个，不在页头另摆一排标签）。 */
+export function floatPinned(groups: DocGroup[], pins: ReadonlySet<string>): DocGroup[] {
+  if (!pins.size) return groups
+  return groups.map((g) => g.rows.some((r) => pins.has(r.id)) ? { ...g, rows: [...g.rows.filter((r) => pins.has(r.id)), ...g.rows.filter((r) => !pins.has(r.id))] } : g)
+}
 /** 搜索（名字含这几个字，容器里的也算）+ 官方筛选（passing = 小窗按官方判断交回的通过编号）+ 排序（a = 按名字；其余 = 官方顺序）。只是显示，不改数据。 */
 export function refine(groups: DocGroup[], query: string, sort: string, passing: Set<string> | null = null): DocGroup[] {
   const q = query.trim().toLowerCase()

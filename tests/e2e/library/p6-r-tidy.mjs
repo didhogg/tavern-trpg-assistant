@@ -95,8 +95,8 @@ try {
   check('背包：点钱币管理先开窗（不是一点就换算）', JSON.stringify(await S('s.system.currency')).includes('"cp":250'))
   await page.getByTestId('currency-convert').click(); await settle(page, 2500)
   check('背包：钱币换算', JSON.stringify(await S('s.system.currency')) === JSON.stringify({ pp: 1, gp: 7, ep: 1, sp: 0, cp: 0 }), JSON.stringify(await S('s.system.currency')))
-  await menuOn(row(/药水/), '置顶到这一页')
-  check('背包：置顶条出现', /治疗药水/.test(await page.getByTestId('ps-pins-bag').innerText()))
+  await menuOn(row(/药水/), '置顶')
+  check('背包：置顶 = 排到本组第一行、行上有小图钉，页头没有置顶条', await page.getByTestId('ps-pins-bag').count() === 0 && await page.getByTestId('ps-bag-table').getByTestId('ps-row-pinned').count() === 1)
   await page.getByTestId('ps-bag').evaluate((e) => e.scrollIntoView({ block: 'start' })); await shot('bag')
 
   // —— 页头 ——

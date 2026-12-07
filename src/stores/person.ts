@@ -252,6 +252,12 @@ export const usePersonStore = defineStore('person', () => {
     if (!key || !who || !refs.length) return refs.map(() => null)
     try { return await serial(() => app.svc().backend.importFlow.gate(key, who, JSON.parse(JSON.stringify(refs)) as EntryRef[])) } catch { return refs.map(() => null) }
   }
+  /** 库里这些物品导入后各是哪一类官方物品（背包「＋ 从库添加」按组过滤用）：和 refs 一一对应，读不出的那行是 null。 */
+  async function pickKinds(refs: EntryRef[]): Promise<Array<string | null>> {
+    const key = ownerKey()
+    if (!key || !refs.length) return refs.map(() => null)
+    try { return await serial(() => app.svc().backend.importFlow.kinds(key, JSON.parse(JSON.stringify(refs)) as EntryRef[])) } catch { return refs.map(() => null) }
+  }
   /** 降级预览：会收回的物品（已过显示出口）、生命上限 / 总等级前后；只算不存（后端算完按存档退回），没算成 = null。 */
   async function levelPreview(classId: string, delta: number): Promise<{ removed: Array<{ id: string; type: string; name: string }>; hp: { from: number; to: number }; level: { from: number; to: number } } | null> {
     const key = ownerKey(); const who = id.value
@@ -386,5 +392,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, hpAfter, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
+  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, hpAfter, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
 })

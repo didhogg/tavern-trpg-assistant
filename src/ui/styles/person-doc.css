@@ -113,11 +113,6 @@
 .dt-filter:hover { border-color: var(--line-ctrl); color: var(--text); }
 .dt-filter[data-state='on'] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .dt-filter[data-state='off'] { border-color: var(--danger-line, var(--line-ctrl)); color: var(--danger-text); text-decoration: line-through; }
-/* 置顶条（Tidy5e SheetPins）：表格上方一排小卡 */
-.ps-pins-strip { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.ps-pin-card { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0 var(--sp-1) 0 var(--sp-3); border: var(--border) solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r-sm); background: var(--surface); font-size: var(--fs-sm); }
-.ps-pin-icon { color: var(--accent); }
-.ps-pin-name { font-weight: var(--fw-medium); white-space: nowrap; }
 /* 效果表窄时收次要列（照 Tidy5e 按优先级收：来源先收，再收持续） */
 @container dt (max-width: 600px) { .dt-opt-1 { display: none; } }
 @container dt (max-width: 440px) { .dt-opt-2 { display: none; } }
@@ -218,7 +213,7 @@
 .dt-tbl .dt-who { position: sticky; left: 0; z-index: 2; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 0 var(--sp-2) 0 var(--sp-3); background: inherit; }
 .dt-tbl .dt-who--head { padding-left: var(--sp-1); flex-wrap: wrap; row-gap: 2px; }
 .dt-tbl .dt-acts, .dt-tbl .dt-acts-col { grid-column: -2 / -1; position: sticky; right: 0; z-index: 2; justify-content: flex-end; box-sizing: border-box; padding-right: var(--sp-1); background: inherit; }
-.dt-tbl .dt-acts-col { display: flex; align-items: center; }
+.dt-tbl .dt-cols > .dt-acts-col { display: flex; align-items: center; align-self: stretch; justify-content: flex-end; /* 表头这一格没内容时高度是 0、粘在右边也盖不住列；撑满行高，表头和每一行盖住的列一致 */ }
 .dt-tbl .dt-subhead { background: var(--bg-sunk); }
 .dt-tbl .dt-head { background: var(--bg-side); }
 /* 名字最多两行，放不下才省略；完整名字在鼠标悬停提示里 */
@@ -231,10 +226,27 @@
   .dt-tbl .dt-acts, .dt-tbl .dt-acts-col { position: static; }
   .dt-tbl .dt-frame[data-more-right] .dt-acts, .dt-tbl .dt-frame[data-more-right] .dt-acts-col { box-shadow: none; }
 }
-.ps-pin-prep { color: var(--text2); }
-.ps-pin-prep[data-on] { color: var(--accent); }
 
 /* 能准备但现在没准备的法术：整行字调浅（仍读得清：用次要文字色，不用透明度）；始终准备 / 天生施法不变淡 */
 .dt-row[data-unprepared] .dt-title, .dt-row[data-unprepared] .dt-initial { color: var(--text2); }
 .dt-row[data-unprepared] .dt-name > small, .dt-row[data-unprepared] .dt-cell { color: var(--text2); }
 .dt-row[data-unprepared] .dt-initial { background: transparent; }
+
+/* 拖动排序（驾驶员 12-08）：手动排序时每行左边一根小竖线，按住上下拖；置顶的行不能拖（永远在组首）。 */
+.dt-grip { flex: none; display: inline-grid; place-items: center; width: 18px; height: 36px; margin-left: -8px; border-radius: var(--r-xs); cursor: grab; touch-action: none; user-select: none; }
+.dt-grip > i { width: 3px; height: 20px; border-radius: 2px; background: var(--line-ctrl, var(--line)); transition: background var(--dur-fast) var(--ease-std); }
+.dt-grip:hover > i, .dt-grip:focus-visible > i, .dt-grip:active > i { background: var(--text2); }
+.dt-grip:active { cursor: grabbing; }
+.dt-grip:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 1px; }
+.dt-grip--none { cursor: default; pointer-events: none; }
+.dt-row[data-drag='moving'] > .dt-main { background: var(--bg-sunk); opacity: .55; }
+/* 落点那一道线：画在行上面一层（行里的背景会盖住行自己的内阴影） */
+.dt-row[data-drag] { position: relative; }
+.dt-row[data-drag='before']::after, .dt-row[data-drag='after']::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; background: var(--primary); z-index: 3; pointer-events: none; }
+.dt-row[data-drag='before']::after { top: -1px; }
+.dt-row[data-drag='after']::after { bottom: -1px; }
+/* 置顶的行：名字前一枚小图钉（在本组里排最前） */
+.dt-pin { flex: none; color: var(--accent, var(--primary)); }
+/* 旧存档里记错法术方式的提示条（法术页）：一句话 + 一个按钮 */
+.ps-misfiled { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line-ctrl, var(--line)); border-left: 3px solid var(--accent, var(--primary)); border-radius: var(--r-sm); background: var(--surface); font-size: var(--fs-sm); }
+.ps-misfiled > span { flex: 1 1 18rem; min-width: 0; }

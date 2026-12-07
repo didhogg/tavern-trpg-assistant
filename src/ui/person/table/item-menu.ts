@@ -27,7 +27,7 @@ export function useItemMenu() {
 
   /**
    * 这件物品现在有哪些菜单项（驾驶员 12-06 瘦身）：行上已经有的不再放菜单——★ 收藏、同调 / 装备 / 准备开关、📖 展开。
-   * 留下：查看资料（有库引用）· 编辑 · 放到哪个容器… · 复制 · 拆分 · 做成卷轴 / 活动设置 · 鉴定 · 行动页与置顶（C 单元并进物品卡） · 移到自定义分组（D 单元并进「放到…」） · 删除。
+   * 留下：查看资料（有库引用）· 编辑 · 放到哪个容器… · 复制 · 拆分 · 做成卷轴 / 活动设置 · 鉴定 · 行动页与置顶（置顶 = 排到本组第一个，驾驶员 12-08） · 移到自定义分组（D 单元并进「放到…」） · 删除。
    */
   function entries(r: DocRow, opts: { tab?: string } = {}): MenuEntry[] {
     const s = r.item?.system ?? {}
@@ -47,7 +47,7 @@ export function useItemMenu() {
     if (s.identified === false) out.push({ key: 'identify', label: '鉴定', disabled: ro })
     if (!npc && r.type !== 'facility') out.push({ key: 'actionList', label: inActions(r) ? '从行动页拿掉' : '显示到行动页', disabled: ro })
     out.push({ key: 'section', label: '移到自定义分组…', disabled: ro })
-    if (opts.tab) out.push({ key: `pin:${opts.tab}`, label: pinsOf(person.sheet!, opts.tab).includes(r.id) ? '取消置顶' : '置顶到这一页', disabled: ro })
+    if (opts.tab) out.push({ key: `pin:${opts.tab}`, label: pinsOf(person.sheet!, opts.tab).includes(r.id) ? '取消置顶' : '置顶', disabled: ro })
     out.push({ key: 'remove', label: '删除', danger: true, disabled: ro })
     const off = MENU_OFF[r.type] ?? []
     return out.filter((e) => !off.includes(e.key))

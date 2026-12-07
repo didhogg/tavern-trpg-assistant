@@ -97,6 +97,7 @@
 .tp-bar { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: var(--bg-side); border-top: var(--border) solid var(--line-ctrl); }
 .tp-title { margin: 0; padding: var(--sp-3) var(--sp-3) 0; font-weight: var(--fw-semibold); }
 .tp-hint { color: var(--text2); font-size: var(--fs-sm); }
+.tp-scope { display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: var(--sp-2) var(--sp-3) 0; color: var(--text2); font-size: var(--fs-sm); }
 .tp-go { margin-left: var(--sp-1); color: var(--text3); flex: none; }
 .tp-back { margin: var(--sp-2) var(--sp-3) 0; }
 .tp-gap { flex: 1; } .tp-lbl { color: var(--text2); font-size: var(--fs-sm); }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 背包页（照 Tidy5e tabs/ActorInventoryTab.svelte）：工具条（搜索 · 排序 · 分组方式 按类型 / 不分组 · 全部展开）· 负重条（ActorEncumbranceBar，⚙ 改上限）
-// · 分组表（列照 Tidy5e：武器 次数·时间·命中·公式·价格·数量·重量；消耗品 / 杂物 / 容器各自；容器行展开里面的东西 + 容量条）· 组头 ＋ 新建这一类
+// · 分组表（列照 Tidy5e：武器 次数·时间·命中·公式·价格·数量·重量；消耗品 / 杂物 / 容器各自；容器行展开里面的东西 + 容量条）· 组头最右上角 ＋（从库添加 / 新建这一类）
 // · 页底（ActorInventoryFooter：五种钱币原地改 · 同调 当前 / 上限 · 新建物品 ▾ · 从库里加）。数据全取官方；写入经人物 store。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方显示数据没有类型声明 */
 import { computed } from 'vue'
@@ -34,7 +34,12 @@ const coins = computed(() => Object.entries((person.sheet?.view?.parts?.inventor
 const setCoin = (k: string, label: string, v: number): void => { void person.edit(`${label}改为 ${v}`, [{ kind: 'set', path: `system.currency.${k}`, value: v }]) }
 /** 新建物品的类型 = 官方背包分组的类型（武器 / 装备 / 消耗品 / 工具 / 容器 / 战利品）。 */
 const kinds = computed(() => ((person.sheet?.view?.parts?.inventory?.sections ?? []) as any[]).filter((s) => s.groups?.type).map((s) => ({ key: String(s.groups.type), label: String(s.label ?? s.groups.type) })))
-const createIn = (g: DocGroup): void => { if (g.type) openNewItem(g.type) }
+/** 组头最右上角的「＋」：从库添加（只看这一组那一类）/ 新建这一类（g.type = 官方背包分组的类型；容器里面那一组、自定义分组没有类型 = 没有＋）。 */
+const addIn = (g: DocGroup, how: 'lib' | 'new'): void => {
+  if (!g.type) return
+  if (how === 'new') openNewItem(g.type)
+  else openPick('items', undefined, undefined, undefined, undefined, undefined, { label: g.label, kind: g.type })
+}
 const createKind = (type: string): void => openNewItem(type)
 </script>
 
@@ -63,7 +68,7 @@ const createKind = (type: string): void => openNewItem(type)
       <button class="trpg-icon-btn" type="button" aria-label="改负重" :disabled="ro" @click="openFields('负重', { path: 'system.attributes.encumbrance' }, { hint: '负重由物品重量和力量算出；这里改额外加值和上限的倍数。' })"><Icon name="gear" :size="14" /></button>
     </div>
     <p v-if="!t.groups.value.length" class="ps-drawer-note">{{ t.query.value ? '没有符合的物品。' : '背包是空的。从库里加，或点「新建物品」。' }}</p>
-    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" :creatable="!t.selecting.value" :selecting="t.selecting.value" :selected="t.selected.value" testid="ps-bag-table" @create="createIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @rename-section="t.sectionName" @remove-section="t.sectionRemove" />
+    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" creatable create-label="新建物品" :addable="(g) => !!g.type" :selecting="t.selecting.value" :selected="t.selected.value" testid="ps-bag-table" @add="addIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @rename-section="t.sectionName" @remove-section="t.sectionRemove" />
     <SelectBar v-if="t.selecting.value" :selected="t.selected.value" @cancel="t.stopSelecting" />
   </div>
 </template>

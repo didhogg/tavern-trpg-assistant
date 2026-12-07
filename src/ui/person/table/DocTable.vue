@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 人物的分组表（照搬 Tidy5e components/table-quadrone + shared/*Tables.svelte）：
-//   组头（点了折叠 · 组名 · 条数 · 组头插槽（法术位）· 列名 · ＋ 新建这一类）→ 行（首字 · 名字 · 小字 · 列格 · 行按钮 · ⋯）→ 点名字展开说明与活动。
+//   组头（点了折叠 · 组名 · 条数 · 组头插槽（法术位）· 列名 · 最右上角 ＋ 下拉：从库添加 / 新建）→ 行（左边拖动竖线 · 首字 · 名字 · 小字 · 列格 · 行按钮 · ⋯）→ 点名字展开说明与活动。
 // 列 / 行按钮 / ⋯ 菜单都按登记（spec.ts、item-menu.ts）；列放不下时整张表左右滑（名字列固定在左、行按钮固定在右，表头和每一行用同一份列模板所以对得齐；驾驶员 12-07）。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePersonStore } from '../../../stores/person'
@@ -10,9 +10,9 @@ import MoreMenu from '../../kit/MoreMenu.vue'
 import Cell from './Cell.vue'
 import { openEntry } from '../../libview/open'
 import { named, signed } from '../view'
-import PinStrip from './PinStrip.vue'
+import { useRowDrag } from './use-row-drag'
 import { COLUMNS, DETAIL_ACTIVITIES, GROW_COL, ROW_ACTIONS, columnsFor, gridOf, nameRemFor, tableRuler, type ColKey, type Domain, type RowAction } from './spec'
-import { flatRows, reorderEdits, type DocGroup, type DocRow } from './rows'
+import { flatRows, floatPinned, pinsOf, reorderEdits, type DocGroup, type DocRow } from './rows'
 import { useItemMenu } from './item-menu'
 import { hasCard, kindPhrase } from '../item-card-spec'
 
@@ -21,18 +21,20 @@ const props = withDefaults(defineProps<{
   groups: DocGroup[]
   /** 全部展开 / 收起（工具条给）：true = 组都展开且行说明也展开，false = 组都收起，null = 各自记。 */
   expand?: boolean | null
-  /** 组头「＋」新建这一类（给了才显示；法术页不给：法术是复杂条目，新建自定义法术回库里新建，驾驶员 12-07）。 */
+  /** 组头最右上角的「＋」：点开下拉「从库添加 / 新建…」（给了才显示）；createLabel = 第二项的字（新建物品 / 新建法术 / 新建特性）；addable = 哪些组有它（不给 = 都有）。 */
   creatable?: boolean
+  createLabel?: string
+  addable?: (group: DocGroup) => boolean
   /** 这一页的编号（置顶用，Tidy5e 按页置顶）。 */
   tab?: string
   testid?: string
   /** 选择模式：行前出现勾选框，组头有「全选本组」。 */
   selecting?: boolean
   selected?: Set<string>
-  /** 排序方式是「手动排序」：每行有 ▲ ▼（同组内换位；写官方 sort 字段）。 */
+  /** 排序方式是「手动排序」：每行左边有拖动竖线（同组内换位；写官方 sort 字段）。 */
   manual?: boolean
-}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, selecting: false, selected: () => new Set<string>() })
-const emit = defineEmits<{ create: [group: DocGroup]; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; renameSection: [name: string]; removeSection: [name: string] }>()
+}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, createLabel: undefined, addable: undefined, selecting: false, selected: () => new Set<string>() })
+const emit = defineEmits<{ add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; renameSection: [name: string]; removeSection: [name: string] }>()
 const person = usePersonStore()
 const menu = useItemMenu()
 const ro = computed(() => person.readOnly)
@@ -66,15 +68,38 @@ const shown = (r: DocRow, a: string): boolean => {
   if (a === 'equip') return 'equipped' in s
   if (a === 'attune') return !!s.attunement && s.identified !== false
   if (a === 'prepare') return !!r.ctx?.preparation?.applicable
-  if (a === 'up' || a === 'down') return props.manual && !(r as { depth?: number }).depth
   return false
 }
-/** 手动排序：这一行在本组里能不能往上 / 往下挪；挪 = 和相邻行换位（整组按 reorderEdits 的规则取号，一次写完一条撤销）。 */
-const canMove = (g: DocGroup, r: DocRow, dir: -1 | 1): boolean => { const i = g.rows.findIndex((x) => x.id === r.id); return i >= 0 && i + dir >= 0 && i + dir < g.rows.length }
-function move(g: DocGroup, r: DocRow, dir: -1 | 1): void {
-  const i = g.rows.findIndex((x) => x.id === r.id)
-  const edits = reorderEdits(g.rows.map((x) => ({ id: x.id, sort: Number(x.item?.sort ?? 0) })), i, i + dir)
-  if (edits.length) void person.edit(`调整了${r.name}的位置`, edits.map((e) => ({ kind: 'item' as const, itemId: e.id, path: 'sort', value: e.sort })))
+/** 置顶：置顶的行在本组里排最前（驾驶员 12-08：置顶 = 这个分类下的第一个，不在页头另摆一排标签）。 */
+const pins = computed(() => new Set(props.tab && person.sheet ? pinsOf(person.sheet, props.tab) : []))
+const view = computed(() => floatPinned(props.groups, pins.value))
+/** 手动排序：本组里能拖的行 = 顶层、没置顶的（置顶的永远在最前）。拖 / 键盘移 = 和相邻行换位（整组按 reorderEdits 的规则取号，一次写完一条撤销）。 */
+const draggable = (g: DocGroup): DocRow[] => g.rows.filter((r) => !pins.value.has(r.id))
+const canDrag = (r: DocRow, depth: number): boolean => props.manual && !depth && !props.selecting && !pins.value.has(r.id)
+function reorder(g: DocGroup, from: number, to: number): void {
+  const rows = draggable(g)
+  const edits = reorderEdits(rows.map((x) => ({ id: x.id, sort: Number(x.item?.sort ?? 0) })), from, to)
+  if (edits.length) void person.edit(`调整了${rows[from]!.name}的位置`, edits.map((e) => ({ kind: 'item' as const, itemId: e.id, path: 'sort', value: e.sort })))
+}
+const dragger = useRowDrag((gk, from, to) => { const g = view.value.find((x) => x.key === gk); if (g && !ro.value) reorder(g, from, to) })
+const dragIndex = (g: DocGroup, r: DocRow): number => draggable(g).findIndex((x) => x.id === r.id)
+/** 拖动时这一行的状态：被拖的 / 落点前 / 落点后（落点 = 挪完后它会在的位置，其他行补位）。 */
+function dragMark(g: DocGroup, r: DocRow): 'moving' | 'before' | 'after' | undefined {
+  const d = dragger.drag.value
+  if (!d || d.group !== g.key) return undefined
+  const i = dragIndex(g, r)
+  if (i === d.from) return 'moving'
+  const rest = draggable(g).filter((_, k) => k !== d.from)
+  const at = rest.findIndex((x) => x.id === r.id)
+  return at === d.to ? 'before' : d.to === rest.length && at === rest.length - 1 ? 'after' : undefined
+}
+/** 键盘：竖线上按 ↑ ↓ 挪一位（和拖动同一个写法）。 */
+function gripKey(e: KeyboardEvent, g: DocGroup, r: DocRow): void {
+  const dir = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+  if (!dir || ro.value) return
+  const i = dragIndex(g, r)
+  if (i + dir < 0 || i + dir >= draggable(g).length) return
+  e.preventDefault(); reorder(g, i, i + dir)
 }
 /** 能准备的法术现在没准备（不能准备的天生施法等 applicable 是 false，不变淡）：这一行整体调浅。 */
 const unprepared = (r: DocRow): boolean => !!r.ctx?.preparation?.applicable && !r.ctx.preparation.cls
@@ -86,7 +111,7 @@ const cols = (g: DocGroup, depth = 0): ColKey[] => columnsFor(props.domain, dept
 /** 行按钮一栏的宽度（rem）：表头那一格和每一行的按钮同一个数。 */
 const actsRem = (g: DocGroup): number => (actsFor(g).length - 1) * 1.9 + 2.5
 /** 组头里的法术位圆点（Tidy5e 组头 SpellSlotTracker）占的宽度，加给名字列。 */
-const extraRem = (g: DocGroup): number => (g.usesSlots ? g.pips.length * 1.15 + 6 : 0)
+const extraRem = (g: DocGroup): number => (g.usesSlots ? g.pips.length * 1.15 + 6 : 0) + (props.manual ? 1.5 : 0)
 /** 这一组（depth 0 是组头和普通行，1 是容器里的东西）的列模板：表头和行共用，名字列宽度在整张表的尺子上（sheetStyle）。 */
 const grid = (g: DocGroup, depth = 0) => gridOf(cols(g, depth), actsRem(g), depth ? undefined : GROW_COL[props.domain])
 const gridStyle = (g: DocGroup, depth = 0): Record<string, string> => ({ gridTemplateColumns: grid(g, depth).template })
@@ -127,10 +152,9 @@ function facts(r: DocRow): string[] {
 
 <template>
   <div class="dt dt-tbl" :data-testid="testid">
-    <PinStrip v-if="tab" :tab="tab" />
     <div ref="scroller" class="dt-frame" role="region" aria-label="表格，列多放不下时可以左右滑动" tabindex="0" :data-more-left="edge.left || undefined" :data-more-right="edge.right || undefined" @scroll.passive="measure">
     <div class="dt-sheet" :style="sheetStyle">
-    <section v-for="grp in groups" :key="grp.key" class="dt-grp" :data-collapsed="collapsed.has(grp.key) || undefined" :data-testid="`${testid}-${grp.key}`">
+    <section v-for="grp in view" :key="grp.key" class="dt-grp" :data-collapsed="collapsed.has(grp.key) || undefined" :data-testid="`${testid}-${grp.key}`">
       <header class="dt-head" :style="gridStyle(grp)">
         <div class="dt-who dt-who--head">
         <button class="dt-fold" type="button" :aria-expanded="!collapsed.has(grp.key)" :aria-label="`${collapsed.has(grp.key) ? '展开' : '收起'}${grp.label}`" @click="collapsed = toggle(collapsed, grp.key)">
@@ -140,10 +164,10 @@ function facts(r: DocRow): string[] {
         <MoreMenu v-if="grp.custom" :label="`分组「${grp.label}」`" :items="[{ key: 'rename', label: '改名', disabled: ro }, { key: 'remove', label: '删除分组（里面的东西放回默认分组）', danger: true, disabled: ro }]" @select="(k: string) => (k === 'rename' ? emit('renameSection', grp.label) : emit('removeSection', grp.label))" />
         <slot name="group" :group="grp" />
         </div>
-        <span class="dt-cols" aria-hidden="true">
-          <span v-for="k in cols(grp)" :key="k">{{ COLUMNS[k].label }}</span>
+        <span class="dt-cols">
+          <span v-for="k in cols(grp)" :key="k" aria-hidden="true">{{ COLUMNS[k].label }}</span>
           <span class="dt-acts-col">
-            <button v-if="creatable" class="dt-add" type="button" :disabled="ro" :aria-label="`新建${grp.label}`" @click="emit('create', grp)"><Icon name="plus" :size="14" /></button>
+            <MoreMenu v-if="creatable && (!addable || addable(grp))" icon="plus" :label="`在「${grp.label}」里添加`" testid="ps-group-add" :items="[{ key: 'lib', label: '从库添加', disabled: ro }, { key: 'new', label: createLabel ?? '新建', disabled: ro }]" @select="(k: string) => emit('add', grp, k === 'lib' ? 'lib' : 'new')" />
           </span>
         </span>
       </header>
@@ -154,13 +178,16 @@ function facts(r: DocRow): string[] {
           <span class="dt-subhead-name dt-who" :style="{ paddingLeft: `${r.depth * 1.25}rem` }">里面的东西</span>
           <span class="dt-cols"><span v-for="k in cols(grp, r.depth)" :key="k">{{ COLUMNS[k].label }}</span><span class="dt-acts-col" /></span>
         </li>
-        <li class="dt-row" :data-open="opened.has(r.id) || undefined" :data-depth="r.depth || undefined" :data-unprepared="unprepared(r) || undefined" data-testid="ps-row" :data-id="r.id">
+        <li class="dt-row" :data-open="opened.has(r.id) || undefined" :data-depth="r.depth || undefined" :data-unprepared="unprepared(r) || undefined" :data-pinned="(!r.depth && pins.has(r.id)) || undefined" :data-drag-row="canDrag(r, r.depth) || undefined" :data-drag="dragMark(grp, r)" data-testid="ps-row" :data-id="r.id">
           <div class="dt-main" :style="gridStyle(grp, r.depth)">
             <div class="dt-who">
+            <span v-if="canDrag(r, r.depth)" class="dt-grip" role="button" tabindex="0" :aria-label="`拖动调整「${r.name}」的位置（也可以按上下键）`" title="按住上下拖，换位置" data-testid="ps-row-grip" @pointerdown="!ro && dragger.start($event, grp.key, dragIndex(grp, r))" @pointermove="dragger.move" @pointerup="dragger.end($event, true)" @pointercancel="dragger.end($event, false)" @keydown="dragger.drag.value ? ($event.key === 'Escape' && dragger.cancel()) : gripKey($event, grp, r)"><i /></span>
+            <span v-else-if="manual && !r.depth" class="dt-grip dt-grip--none" aria-hidden="true" />
             <label v-if="selecting" class="dt-pick"><input type="checkbox" :checked="selected.has(r.id)" :aria-label="`选中${r.name}`" data-testid="ps-row-pick" @change="emit('pick', r.id)"></label>
             <span v-if="r.depth" class="dt-indent" :style="{ width: `${r.depth * 1.25}rem` }" aria-hidden="true"><Icon name="arrow-elbow-down-right" :size="12" /></span>
             <button v-if="r.children.length" class="dt-box" type="button" :aria-expanded="openBoxes.has(r.id)" :aria-label="`${openBoxes.has(r.id) ? '收起' : '展开'}${r.name}里的东西`" @click="openBoxes = toggle(openBoxes, r.id)"><Icon name="caret-right" :size="12" /></button>
             <span v-else class="dt-initial" aria-hidden="true">{{ r.name.slice(0, 1) }}</span>
+            <Icon v-if="!r.depth && pins.has(r.id)" name="push-pin-fill" :size="12" class="dt-pin" data-testid="ps-row-pinned" aria-label="已置顶" />
             <div class="dt-name">
               <button v-if="r.ref" class="dt-title dt-title--link" type="button" :title="`查看「${r.name}」的库资料`" data-testid="ps-open-lib" @click="onMenu(r, 'lib')">{{ r.name }}<small v-if="Number(r.item?.system?.quantity) > 1" class="dt-qty">×{{ r.item.system.quantity }}</small></button>
               <span v-else class="dt-title dt-title--text" :title="r.name">{{ r.name }}<small v-if="Number(r.item?.system?.quantity) > 1" class="dt-qty">×{{ r.item.system.quantity }}</small></span>
@@ -171,8 +198,7 @@ function facts(r: DocRow): string[] {
             <span class="dt-acts">
               <template v-for="a in actsFor(grp)" :key="a">
                 <template v-if="a !== 'menu' && shown(r, a)">
-                  <button v-if="a === 'up' || a === 'down'" class="dt-act" type="button" :aria-label="`${a === 'up' ? '上移' : '下移'}${r.name}`" :title="a === 'up' ? '在这一组里上移一位' : '在这一组里下移一位'" :disabled="ro || !canMove(grp, r, a === 'up' ? -1 : 1)" :data-testid="`ps-row-${a}`" @click="move(grp, r, a === 'up' ? -1 : 1)"><Icon :name="a === 'up' ? 'caret-up' : 'caret-down'" :size="15" /></button>
-                  <button v-else-if="a === 'favorite'" class="dt-act" type="button" :data-on="menu.isFav(r) || undefined" :aria-pressed="menu.isFav(r)" :aria-label="menu.isFav(r) ? `取消收藏${r.name}` : `收藏${r.name}`" :title="menu.isFav(r) ? '已收藏到侧栏（点了取消）' : '收藏到侧栏'" :disabled="ro" data-testid="ps-row-fav" @click="menu.run(r, 'fav')"><Icon :name="menu.isFav(r) ? 'star-fill' : 'star'" :size="15" /></button>
+                  <button v-if="a === 'favorite'" class="dt-act" type="button" :data-on="menu.isFav(r) || undefined" :aria-pressed="menu.isFav(r)" :aria-label="menu.isFav(r) ? `取消收藏${r.name}` : `收藏${r.name}`" :title="menu.isFav(r) ? '已收藏到侧栏（点了取消）' : '收藏到侧栏'" :disabled="ro" data-testid="ps-row-fav" @click="menu.run(r, 'fav')"><Icon :name="menu.isFav(r) ? 'star-fill' : 'star'" :size="15" /></button>
                   <button v-else-if="a === 'expand'" class="dt-act" type="button" :data-on="opened.has(r.id) || undefined" :aria-expanded="opened.has(r.id)" :aria-label="`${opened.has(r.id) ? '收起' : '展开'}${r.name}的资料`" :title="opened.has(r.id) ? '收起资料' : '展开资料'" data-testid="ps-row-expand" @click="opened = toggle(opened, r.id)"><Icon name="book-open" :size="15" /></button>
                   <button v-else-if="a === 'equip'" class="dt-act" type="button" :data-on="r.item.system.equipped || undefined" :aria-pressed="!!r.item.system.equipped" :aria-label="r.item.system.equipped ? `卸下${r.name}` : `装备${r.name}`" :title="r.item.system.equipped ? '已装备（点了卸下）' : '未装备（点了装备）'" :disabled="ro" @click="menu.run(r, 'equip')"><Icon name="hand-fist" :size="15" /></button>
                   <button v-else-if="a === 'attune'" class="dt-act" type="button" :data-on="r.item.system.attuned || undefined" :aria-pressed="!!r.item.system.attuned" :aria-label="r.item.system.attuned ? `取消同调${r.name}` : `同调${r.name}`" :title="r.item.system.attuned ? '已同调（点了取消）' : '需要同调（点了同调）'" :disabled="ro" @click="menu.run(r, 'attune')"><Icon name="sun" :size="15" /></button>

@@ -1,6 +1,6 @@
 // P6-R 法术页修订（驾驶员 12-07 批准五条）：魔契师 + 法师各建一个，逐项真点：
 //   ① 契约法术归进「契约魔法」组；② 没有「新建法术」（页底、每组＋）；③ 行菜单没有「复制一份」；④ 编辑 = 法术卡（说明 / 详情 / 活动 / 效果，下拉是中文）；
-//   ⑤ 置顶 = 小卡（法术位圆点 + 准备开关）；⑥ 选择页里已有的标「已有」、有「去库里新建法术」；⑦ 已准备 x / y 点开「准备法术」悬浮窗（准备 / 设置）；⑧ 法师本书法术能准备、未准备的变淡；⑨ 超出上限红字、设置页选算法 + 预览 + 应用；⑩ 手动排序 ▲▼；⑪ 没有法术的空状态；魔契师 = 始终准备（没有准备上限的施法者）。
+//   ⑤ 置顶 = 本组第一行（12-08）；⑥ 选择页里已有的标「已有」、有「去库里新建法术」；⑦ 已准备 x / y 点开「准备法术」悬浮窗（准备 / 设置）；⑧ 法师本书法术能准备、未准备的变淡；⑨ 超出上限红字、设置页选算法 + 预览 + 应用；⑩ 手动排序（竖线拖动）；⑪ 没有法术的空状态；魔契师 = 始终准备（没有准备上限的施法者）。
 import { mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
 import { buildAll, E2E_PORT, engines, freshFromBase } from './chain-common.mjs'
@@ -74,7 +74,7 @@ try {
   check('① 魔契师的 2 个 1 环法术在「契约魔法」组里，没有另起「1 环」组', pactRows === 2 && oneRows === 0, `契约 ${pactRows} / 1环 ${oneRows}`)
 
   check('② 页底没有「新建法术」按钮', await page.getByTestId('ps-spells-create').count() === 0)
-  check('② 每个组头也没有「＋ 新建这一组」', await spellsTab().locator('button[aria-label^="新建"]').count() === 0)
+  check('② 组头的「＋」是下拉（从库添加 / 新建法术），不是直接新建一条空白法术', await spellsTab().locator('button[aria-label^="新建"]').count() === 0 && await spellsTab().getByTestId('ps-group-add').count() >= 1)
 
   // 行 ⋯ 菜单
   const first = await page.getByTestId('ps-spell-pact').getByTestId('ps-open-lib').first().innerText()
@@ -115,13 +115,13 @@ try {
   check('④ 在法术卡里把准备状态点成「已准备」、保存，写进了人物', pactPrepared.includes(1), J(pactPrepared))
   await closeModals()
 
-  // ⑤ 置顶小卡
+  // ⑤ 置顶 = 本组第一行（12-08 起不再有页头小卡）
   await moreOf(firstName).click(); await settle(page, 400)
-  await page.getByRole('menuitem', { name: /置顶/ }).click(); await settle(page, 1000)
-  const pin = page.getByTestId('ps-pins-spell')
-  await pin.waitFor()
-  check('⑤ 置顶的法术是小卡：有契约法术位圆点和准备开关，不只是名字标签', await pin.locator('[data-testid^="ps-slot-"]').count() >= 1 && await pin.getByTestId('ps-pin-prepare').count() === 1, (await pin.innerText()).slice(0, 80))
+  await page.getByRole('menuitem', { name: '置顶', exact: true }).click(); await settle(page, 1000)
+  check('⑤ 置顶：没有页头小卡 / 药丸条，这个法术在本组第一行、带小图钉', await page.getByTestId('ps-pins-spell').count() === 0 && await page.getByTestId('ps-row-pinned').count() === 1)
   await page.screenshot({ path: `${shots}/3-pin-card.png` })
+  await moreOf(firstName).click(); await settle(page, 400)
+  await page.getByRole('menuitem', { name: '取消置顶' }).click(); await settle(page, 800)
 
   // ⑥ 选择页
   await page.getByTestId('ps-spells-add').click(); await page.getByTestId('ip-search').waitFor(); await settle(page, 800)
@@ -171,15 +171,19 @@ try {
   await closeModals(); await settle(page, 500)
   check('⑨ 回到法术页：「已准备 2 / 3」没有红字', /2 \/ 3/.test(await pill.innerText()) && await pill.getAttribute('data-over') === null, await pill.innerText())
 
-  // ⑩ 手动排序 ▲ ▼
+  // ⑩ 手动排序：每行左边一根竖线，按住拖动（12-08 起没有 ▲ ▼）
   const names = () => page.getByTestId('ps-spell-spell1').getByTestId('ps-open-lib').allInnerTexts()
   await page.getByRole('button', { name: '排序方式' }).click(); await settle(page, 300)
   await page.getByRole('menuitem', { name: '手动排序' }).click(); await settle(page, 800)
   const ordered = await names()
-  check('⑩ 选「手动排序」后每行有 ▲ ▼，第一行不能再上移、最后一行不能再下移', await page.getByTestId('ps-spell-spell1').getByTestId('ps-row-down').count() === 6 && await page.getByTestId('ps-spell-spell1').getByTestId('ps-row-up').first().isDisabled() && await page.getByTestId('ps-spell-spell1').getByTestId('ps-row-down').last().isDisabled())
-  await page.getByTestId('ps-spell-spell1').getByTestId('ps-row-down').first().click(); await settle(page, 1500)
+  const grips = page.getByTestId('ps-spell-spell1').getByTestId('ps-row-grip')
+  check('⑩ 选「手动排序」后每行左边有一根竖线，没有 ▲ ▼', await grips.count() === 6 && await page.getByTestId('ps-row-down').count() === 0)
+  await page.getByTestId('ps-spell-spell1').evaluate((e) => e.scrollIntoView({ block: 'center' })); await settle(page, 500)
+  const gb = await grips.first().boundingBox(); const rb = await page.getByTestId('ps-spell-spell1').getByTestId('ps-row').nth(1).boundingBox()
+  await page.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2); await page.mouse.down()
+  await page.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2 + 16, { steps: 4 }); await page.mouse.move(gb.x + gb.width / 2, rb.y + rb.height - 4, { steps: 6 }); await page.mouse.up(); await settle(page, 1500)
   const moved = await names()
-  check('⑩ 点第一行的 ▼：它和第二行换了位，其余不动', moved[0] === ordered[1] && moved[1] === ordered[0] && J(moved.slice(2)) === J(ordered.slice(2)), `${ordered.join('|')} → ${moved.join('|')}`)
+  check('⑩ 把第一行拖到第二行后面：两行换了位，其余不动', moved[0] === ordered[1] && moved[1] === ordered[0] && J(moved.slice(2)) === J(ordered.slice(2)), `${ordered.join('|')} → ${moved.join('|')}`)
   await page.screenshot({ path: `${shots}/9-manual-sort.png` })
 
   check('没有页面报错', errors.filter((e) => !/gendata-nav-adventure-book-index/.test(e)).length === 0, J(errors))

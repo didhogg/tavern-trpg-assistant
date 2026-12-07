@@ -8,7 +8,7 @@ import { usePersonStore } from '../../stores/person'
 import { useToastStore } from '../../stores/toast'
 import { openPrepare } from './prepare-open'
 import Icon from '../kit/Icon.vue'
-import { openFields, openPick } from './edit-open'
+import { openFields, openNewOwn, openPick } from './edit-open'
 import { named } from './view'
 import SpellSlotPips from './SpellSlotPips.vue'
 import type { SpellSlot } from '../../rules/kernel/frame/shell-rows'
@@ -16,7 +16,7 @@ import type { Displayed } from '../../rules/kernel/shown'
 import DocTable from './table/DocTable.vue'
 import TableBar from './table/TableBar.vue'
 import { useTable } from './table/use-table'
-import type { DocGroup } from './table/rows'
+import { shownName, type DocGroup } from './table/rows'
 
 const person = usePersonStore()
 const toast = useToastStore()
@@ -53,6 +53,18 @@ const concEffects = computed(() => ((person.sheet?.effects ?? []) as any[]).filt
 const concentrating = computed(() => concEffects.value.length > 0)
 
 const slots = computed(() => new Map(((person.sheet?.shellRows?.slots ?? []) as Displayed<SpellSlot>[]).map(slot => [slot.key, slot])))
+/** 这一组是几环（官方分区自己说的 dataset.level；「额外法术」这类不是按环的组没有＋）。 */
+const spellLevel = (g: DocGroup): number | null => (g.dataset?.method === 'item' || typeof g.dataset?.level !== 'number' ? null : g.dataset.level)
+/** 组头最右上角的「＋」：从库添加（只看这一环）/ 新建法术（法术是复杂条目，走库里同一套新建条目流程，存好回选择页；驾驶员 12-07 / 12-08）。 */
+const addIn = (g: DocGroup, how: 'lib' | 'new'): void => {
+  const level = spellLevel(g)
+  if (how === 'new') void openNewOwn('spells')
+  else openPick('spells', undefined, undefined, undefined, undefined, undefined, level === null ? undefined : { label: level === 0 ? '戏法' : `${level} 环`, level })
+}
+/** 旧存档里记错法术方式的法术（后端按「来源职业是契约魔法」认出，见 shell-rows.ts misfiledSpells）：一键把官方的法术方式改成契约魔法（一条撤销）。 */
+const misfiled = computed(() => ((person.sheet?.shellRows as { misfiled?: string[] } | undefined)?.misfiled ?? []))
+const misfiledNames = computed(() => misfiled.value.map((id) => shownName(person.sheet!, id)).join('、'))
+const fileMisfiled = (): void => { void person.edit(`把${misfiled.value.length}个法术归到契约魔法`, misfiled.value.map((id) => ({ kind: 'item' as const, itemId: id, path: 'system.method', value: 'pact' }))) }
 const editSlots = (g: DocGroup): void => openFields(`${g.label}法术位`, { path: `system.spells.${g.slot}` }, { hint: '剩余格数在组头圆点上点；这里改上限（覆盖值，不填 = 按职业等级表）。' })
 const setPrimary = (ability: string, label: string): void => { void person.edit(`${label}设为主施法属性`, [{ kind: 'set', path: 'system.attributes.spellcasting', value: ability }]) }
 /** 打断专注 = 删掉专注效果（官方 endConcentration 也是这样）。 */
@@ -87,7 +99,11 @@ const breakConc = (): void => { void person.edit('打断专注', concEffects.val
       <p class="ps-drawer-note">自定义法术：先去库里新建，再回来加。</p>
     </div>
     <p v-else-if="!t.groups.value.length" class="ps-drawer-note">没有符合的法术。</p>
-    <DocTable domain="spell" tab="spell" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" testid="ps-spell" @section="t.section">
+    <div v-if="misfiled.length" class="ps-misfiled" role="status" data-testid="ps-misfiled">
+      <span>{{ misfiledNames }}：来自契约魔法职业，旧存档里却记成了普通法术位，所以没排进「契约魔法」。</span>
+      <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="ro" data-testid="ps-misfiled-fix" @click="fileMisfiled">归到契约魔法</button>
+    </div>
+    <DocTable domain="spell" tab="spell" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" creatable create-label="新建法术" :addable="(g) => spellLevel(g) !== null" testid="ps-spell" @add="addIn" @section="t.section">
       <template #group="{ group }">
         <SpellSlotPips v-if="group.slot && slots.has(group.slot)" :pool="slots.get(group.slot)!" />
         <button v-if="group.usesSlots" class="trpg-icon-btn" type="button" :aria-label="`改${group.label}法术位`" :disabled="ro" @click="editSlots(group)"><Icon name="gear" :size="13" /></button>

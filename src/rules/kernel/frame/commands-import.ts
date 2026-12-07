@@ -9,6 +9,7 @@ import { keyText } from './system-text'
 import { itemText } from './sheet-texts'
 import { classImportRun, classPlan, type ClassHow } from './class-import'
 import { multiclassGates } from './multiclass-gate'
+import { plutoniumBuild } from './plutonium-build'
 import { classKey, recordGrants, revokeGrants } from './import-grants'
 import { changesSince, snapshot } from './import-summary'
 
@@ -64,6 +65,11 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
     importPlan: (actorId: string, row: { prop: string; entry: any }) => operate([], async () => classPlan(actor(actorId), row)),
     /** 兼职候选职业的门槛对照（只读）：每个候选一行，新职业自己和人物已有职业的兼职要求对照人物现在的属性值。 */
     multiclassGate: (actorId: string, rows: Array<{ entry: any }>) => operate([], async () => multiclassGates(actor(actorId), rows)),
+    /** 库里物品导入后会是哪一类官方物品（作者自己的 UtilsFoundryItem.getFoundryItemType）：只读，一条一行；算不出的那行是 null。 */
+    pickKinds: (rows: Array<{ entry: any }>) => operate([], async () => {
+      const kindOf = plutoniumBuild?.UtilsFoundryItem?.getFoundryItemType
+      return rows.map(({ entry }) => (typeof kindOf === 'function' && entry && typeof entry === 'object' ? String(kindOf.call(plutoniumBuild!.UtilsFoundryItem, entry) ?? '') || null : null))
+    }),
     /** how = 主线定好的等级 / 一起带进的子职业（职业、子职业条目才有，见 class-import.ts）。 */
     importBegin: (actorId: string, row: { prop: string; entry: any }, given: AskAnswer[] = [], replaceItemId?: string, how?: ClassHow) => operate([], async () => {
       if (live) throw Error('上一次导入还没结束')
