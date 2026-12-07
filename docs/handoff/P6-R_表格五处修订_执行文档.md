@@ -28,7 +28,7 @@
 - [x] D 拖动手柄（`use-row-drag.ts`），去 ▲▼
 - [x] E 置顶：`rows.ts floatPinned` 在 `DocTable` 里把置顶行浮到组首；菜单；删 `PinStrip`
 - [x] 测试：新 `p6-r-table-fix.mjs`；改 `p6-r-spell-page` / `p6-r-tidy` / `p6-r-features` 相关断言；单元；回归 card / bag / table-scroll / activity
-- [x] 重建 dist、提交、推送、NEXT
+- [x] 重建 dist、提交、推送、NEXT（提交 84c3f91f）
 
 ## 实际做成与预览的差别 / 结果（12-08）
 - **① 盖列**：只改了 `person-doc.css` 一行（表头按钮格撑满行高）。注意：右边按钮格本来就是钉住的，滑到一半时它盖住后面几列是设计；现在表头和每一行盖得一致，滑到头才全露。
@@ -37,5 +37,5 @@
 - **④ 拖动**：`use-row-drag.ts`（指针事件 + 指针捕获，不引拖拽库，靠近上下边自动滚，Esc 取消）；竖线上按 ↑ ↓ 也能挪（键盘替代）；置顶的行没有竖线。排序仍写官方 `sort`（`reorderEdits`）。四张表通用（行动页同样有，因为手动排序在四页都有）。
 - **⑤ 置顶**：删掉 `PinStrip`；置顶标记（`flags.tavern-trpg.pins.<页>`）沿用，`floatPinned` 把置顶行排到本组最前（不管用哪种排序），行上一枚小图钉；菜单「置顶 / 取消置顶」。旧的置顶小卡（法术位圆点 + 准备开关）随之取消。
 - 顺带：表头列名的 `aria-hidden` 改到每个列名上（原来整个表头被藏了，里面的＋按钮读屏读不到）。
-- **测试**：新 `p6-r-table-fix` Chrome 31 项；回归 Chrome：`p6-r-spell-page`（改了 ⑤ ⑩ 两处）、`p6-r-features` 19、`p6-r-table-scroll` 19、`p6-r-bag` 30、`p6-r-card` 36、`p6-r-activity` 27、`p6-r-tidy` 38、`p6-r-spell-multiclass` 5、`p6-r-known-spells` 14；单元 895 全过（新增 `table-order.test.ts`）；vue-tsc 干净，eslint 0 错误。
+- **测试**：新 `p6-r-table-fix` Chrome 31 项、WebKit 31 项；回归 Chrome：`p6-r-spell-page` 36（改了 ⑤ ⑩ 两处）、`p6-r-features` 19、`p6-r-table-scroll` 19、`p6-r-bag` 30、`p6-r-card` 36、`p6-r-activity` 27、`p6-r-tidy` 38、`p6-r-spell-multiclass` 5、`p6-r-known-spells` 14；单元 895 全过（新增 `table-order.test.ts`）；vue-tsc 干净，eslint 0 错误。
 - **没验证 / 没做**：只在一个魔契师人物上验证；旧存档的归位只覆盖「来源职业是契约魔法」（2024 魔契师未跑）；拖动没在触屏真机上试（指针事件理论上通用）；拖到别的分组不支持（只能同组内换位）；行动页的置顶 / 拖动没单独测。
