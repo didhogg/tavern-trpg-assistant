@@ -136,6 +136,19 @@ try {
   const warnRows = await page.getByTestId('ip-gate').allInnerTexts()
   check('兼职门槛（提示档）：属性不够的职业那一行写「兼职要求 …（现在 N）」', warnRows.length > 0 && warnRows.every((t) => /兼职要求/.test(t) && /现在 \d+/.test(t)), warnRows.slice(0, 3).join(' | '))
   await shot('06-gate-warn')
+  // 驾驶员 12-07：兼职列表行高固定，警告折成两行会压在上一行 / 下一行上 → 每行的字不能超出行框，相邻行不重叠，警告只占一行
+  const layout = await page.evaluate(() => {
+    const rows = [...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('[data-testid=ip-row]')]
+    const over = []; const overlap = []; const wrapped = []
+    rows.forEach((r, i) => {
+      const b = r.getBoundingClientRect(); const next = rows[i + 1]?.getBoundingClientRect()
+      if (r.scrollHeight > r.clientHeight + 1) over.push(r.querySelector('.lib-name')?.firstChild?.textContent)
+      if (next && b.bottom > next.top + 1) overlap.push(i)
+      const g = r.querySelector('[data-testid=ip-gate]'); if (g && g.getBoundingClientRect().height > 20) wrapped.push(g.textContent)
+    })
+    return { n: rows.length, over, overlap, wrapped }
+  })
+  check('兼职列表：每行的字都在行框里、相邻行不重叠、「兼职要求」只占一行', layout.n > 0 && layout.over.length === 0 && layout.overlap.length === 0 && layout.wrapped.length === 0, JSON.stringify(layout))
   const blockedRow = page.getByTestId('ip-row').filter({ has: page.getByTestId('ip-gate') }).first()
   await blockedRow.click(); await settle(page, 500)
   check('提示档：不满足的仍可选', await page.getByTestId('ip-add').isEnabled())

@@ -123,9 +123,13 @@
 @media (prefers-reduced-motion: reduce) { .pp-busy::before { animation: none; } }
 
 /* 兼职门槛：每行写差在哪；严格档不满足的行变红、不能选 */
-.tp-gate { display: block; margin-top: 2px; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
+.tp-gate { display: block; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
 .tp-gate[data-blocked] { color: var(--danger-text); }
 .tp-gate-mode { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); margin-bottom: var(--sp-2); font-size: var(--fs-sm); color: var(--text2); }
 .tp-gate-mode > span { margin-right: var(--sp-1); }
 .tp-gate-mode [role='radio'][aria-checked='true'] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .tp-gate-why { color: var(--danger-text); font-size: var(--fs-xs); }
+/* 兼职 / 职业选择列表：每行最多三行字（名字 · 生命骰主属性 · 兼职要求），行高跟着变；虚拟滚动读的也是这个变量，所以不会错位。完整的要求写在选中后下面那句里（tp-gate-why）。 */
+.lib-mscroll[data-tall] { --lib-row-h: 72px; }
+.trpg-window[data-layout='narrow'] .lib-mscroll[data-tall] { --lib-row-h: 76px; }
+.lib-mscroll[data-tall] .lib-list__row .lib-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
