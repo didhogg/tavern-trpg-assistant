@@ -8,6 +8,8 @@ import SplitPage from './SplitPage.vue'
 import PlacePage from './PlacePage.vue'
 import { openFields, openItemCard } from '../edit-open'
 import { PINS_PATH, pinsOf, type DocRow } from './rows'
+import { MENU_OFF } from './spec'
+import { hasCard } from '../item-card-spec'
 
 export interface MenuEntry { key: string; label: string; danger?: boolean; disabled?: boolean }
 
@@ -33,12 +35,12 @@ export function useItemMenu() {
     const npc = person.sheet?.view?.base?.isNPC === true
     const out: MenuEntry[] = []
     if (r.ref) out.push({ key: 'lib', label: '查看资料' })
-    out.push({ key: 'edit', label: 'quantity' in s ? '编辑这件物品' : '编辑', disabled: ro })
-    if ('quantity' in s) out.push({ key: 'acts', label: '调整动作', disabled: ro })
+    out.push({ key: 'edit', label: hasCard(r.type) ? (r.type === 'spell' ? '编辑这个法术' : '编辑这件物品') : '编辑', disabled: ro })
+    if (hasCard(r.type)) out.push({ key: 'acts', label: '调整动作', disabled: ro })
     if (r.ctx?.uses?.hasRecharge) out.push({ key: 'charge', label: r.ctx.uses.isOnCooldown ? '充能（恢复）' : '消耗充能', disabled: ro })
     if (npc && 'quantity' in s) out.push({ key: 'gear', label: (s.properties ?? []).includes('gear') ? '取消随身装备' : '标为随身装备', disabled: ro })
     if ('container' in s) out.push({ key: 'place', label: '放到哪个容器…', disabled: ro })
-    if (r.type !== 'class' && r.type !== 'subclass') out.push({ key: 'duplicate', label: '复制一份', disabled: ro })
+    out.push({ key: 'duplicate', label: '复制一份', disabled: ro })
     if (Number(s.quantity) > 1) out.push({ key: 'split', label: '拆分堆叠…', disabled: ro })
     if (r.type === 'spell' && !s.linkedActivity) out.push({ key: 'scroll', label: '做成卷轴', disabled: ro })
     if (r.type === 'spell' && s.linkedActivity) out.push({ key: 'activity', label: '活动设置', disabled: ro })
@@ -47,7 +49,8 @@ export function useItemMenu() {
     out.push({ key: 'section', label: '移到自定义分组…', disabled: ro })
     if (opts.tab) out.push({ key: `pin:${opts.tab}`, label: pinsOf(person.sheet!, opts.tab).includes(r.id) ? '取消置顶' : '置顶到这一页', disabled: ro })
     out.push({ key: 'remove', label: '删除', danger: true, disabled: ro })
-    return out
+    const off = MENU_OFF[r.type] ?? []
+    return out.filter((e) => !off.includes(e.key))
   }
 
   /** 执行菜单项；lib / section 由表格自己处理（返回 false）。 */
@@ -55,7 +58,7 @@ export function useItemMenu() {
     const s = r.item?.system ?? {}
     switch (key) {
       case 'edit':
-        if ('quantity' in s) openItemCard(r.id)
+        if (hasCard(r.type)) openItemCard(r.id)
         else openFields(r.name, { itemId: r.id, path: 'system' }, { width: 680, itemName: r.name })
         return true
       case 'acts': openItemCard(r.id, 'acts'); return true

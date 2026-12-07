@@ -17,6 +17,8 @@ import { raceKeyOf, raceParentOf } from './race-family'
 import type { EntryRef } from '../../library/scopes'
 import type { MulticlassGate } from '../../rules/kernel/person-views'
 import { GATE_MODES, gateText, useGateMode } from './multiclass-gate'
+import { openNewOwn } from './edit-open'
+import { shownRef } from './table/rows'
 
 /**
  * choose：只选一条交回（职业流程里选子职业）——主按钮发 chosen，不进问答；later = 另给一个「稍后再选」按钮的字。
@@ -42,6 +44,16 @@ function rowMeta(item: Record<string, unknown> | null | undefined): string {
   return [hd, names.length ? `主属性 ${names.join(' / ')}` : ''].filter(Boolean).join(' · ')
 }
 const person = usePersonStore()
+/** 这一类东西人物页上不再有「新建」，选择页里给「去库里新建」（走库里同一套新建条目流程，存好回到这里选）：登记哪些类。法术是复杂条目，不做快捷新建（驾驶员 12-07）。 */
+const NEW_IN_LIBRARY: AddKind[] = ['spells']
+const newInLibrary = computed(() => NEW_IN_LIBRARY.includes(props.kind) && !props.choose)
+/** 法术：人物已经有的同一条（按库条目的编号对）；选择页上标「已有」，免得一条法术加两遍。 */
+const owned = computed(() => {
+  if (props.kind !== 'spells' || !person.sheet) return new Set<string>()
+  const s = person.sheet
+  return new Set(((s.items ?? []) as Array<{ id: string; type: string }>).filter((i) => i.type === 'spell').flatMap((i) => { const r = shownRef(s, i.id) as EntryRef | undefined; return r ? [`${r.set}:${r.prop}:${r.hash}`] : [] }))
+})
+const isOwned = (r: EntryRef | null | undefined): boolean => !!r && owned.value.has(`${r.set}:${r.prop}:${r.hash}`)
 const ui = useUiStore()
 const scrollEl = ref<HTMLElement | null>(null)
 const wide = computed(() => ui.layout === 'wide')
@@ -122,12 +134,12 @@ const CardPane = markRaw(EntryPage)
         <RacePickRows v-else-if="kind === 'races'" :rows="shown" :all="rows" :picked="picked" :query="q" :source="source" :wide="wide" @pick="tap" />
         <div v-else class="lib-list" role="group" :aria-label="`${words.what}搜索结果`" :style="{ paddingTop: `${range.padTop}px`, paddingBottom: `${range.padBottom}px` }">
           <button v-for="r in visible" :key="pickKey(r.row)" class="lib-list__row tp-row" type="button" :aria-pressed="pickKey(r.row) === picked" :data-picked="pickKey(r.row) === picked || undefined" data-testid="ip-row" @click="tap(pickKey(r.row))">
-            <span class="lib-name">{{ r.name }}<small v-if="rowMeta(r.row.item as Record<string, unknown>)" class="tp-row-meta">{{ rowMeta(r.row.item as Record<string, unknown>) }}</small><small v-if="gateWhy(pickKey(r.row))" class="tp-gate" :data-blocked="blocked(pickKey(r.row)) || undefined" :title="gateWhy(pickKey(r.row))" data-testid="ip-gate">{{ blocked(pickKey(r.row)) ? '✖ 不满足兼职要求：' : '⚠ 兼职要求：' }}{{ gateWhy(pickKey(r.row)) }}</small></span><span class="lib-src lib-end">{{ r.row.source ?? '' }}</span>
+            <span class="lib-name">{{ r.name }}<small v-if="isOwned(r.row.ref)" class="tp-owned" data-testid="ip-owned">已有</small><small v-if="rowMeta(r.row.item as Record<string, unknown>)" class="tp-row-meta">{{ rowMeta(r.row.item as Record<string, unknown>) }}</small><small v-if="gateWhy(pickKey(r.row))" class="tp-gate" :data-blocked="blocked(pickKey(r.row)) || undefined" :title="gateWhy(pickKey(r.row))" data-testid="ip-gate">{{ blocked(pickKey(r.row)) ? '✖ 不满足兼职要求：' : '⚠ 兼职要求：' }}{{ gateWhy(pickKey(r.row)) }}</small></span><span class="lib-src lib-end">{{ r.row.source ?? '' }}</span>
             <Icon v-if="!wide" name="caret-right" :size="14" class="tp-go" />
           </button>
         </div>
       </div>
-      <div class="lib-count">{{ rows ? `共 ${shown.length} 条` : '正在读取…' }}</div>
+      <div class="lib-count">{{ rows ? `共 ${shown.length} 条` : '正在读取…' }}<button v-if="newInLibrary" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet tp-newlib" :disabled="person.readOnly" data-testid="ip-new-in-library" @click="openNewOwn(kind)"><Icon name="plus" :size="13" />找不到？去库里新建{{ words.what }}</button></div>
     </div>
     <div v-if="wide || viewing" class="tp-card">
       <button v-if="!wide" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet tp-back" data-testid="ip-back-list" @click="backToList"><Icon name="caret-left" :size="14" />回到列表</button>
@@ -135,7 +147,7 @@ const CardPane = markRaw(EntryPage)
     </div>
     <div v-if="wide || viewing || later || backText" class="tp-bar">
       <button v-if="backText" class="trpg-btn" type="button" data-testid="ip-back" @click="emit('back')"><Icon name="caret-left" :size="14" />{{ backText }}</button>
-      <span v-if="current && (wide || viewing)" class="tp-added">{{ current.name }}</span>
+      <span v-if="current && (wide || viewing)" class="tp-added">{{ current.name }}<small v-if="isOwned(current.row.ref)" class="tp-owned" data-testid="ip-owned-note">已经在你的法术书里了</small></span>
       <span class="tp-gap" />
       <small v-if="picked && blocked(picked)" class="tp-gate-why" data-testid="ip-gate-why">{{ gateWhy(picked) }}；严格档不能选</small>
       <button v-if="later" class="trpg-btn" type="button" data-testid="ip-later" @click="emit('later')">{{ later }}</button>

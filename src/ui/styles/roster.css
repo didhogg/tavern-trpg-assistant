@@ -133,3 +133,6 @@
 .lib-mscroll[data-tall] { --lib-row-h: 72px; }
 .trpg-window[data-layout='narrow'] .lib-mscroll[data-tall] { --lib-row-h: 76px; }
 .lib-mscroll[data-tall] .lib-list__row .lib-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 选择页：人物已经有的同一条（法术）标「已有」 */
+.tp-owned { display: inline-block; margin-left: var(--sp-2); padding: 0 var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-regular); vertical-align: middle; }
+.tp-newlib { margin-left: auto; }

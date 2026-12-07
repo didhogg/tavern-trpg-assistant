@@ -16,16 +16,24 @@ const at = (tail: string): RegExp => new RegExp(`^system\\.activities\\.[^.]+\\.
 /** 这条路径所在的那条动作（按编号取）。 */
 const activityOf = (path: string, doc: any): any => doc?.system?.activities?.get?.(activityRef(path)?.id ?? '')
 
+/**
+ * 施放时间 / 持续 / 射程 / 目标四组字段（官方 ActivationField / DurationField / RangeField / TargetField）的选项：这几个共用字段官方本身没带选项，
+ * 官方动作窗口（activity-sheet._prepareActivationContext、field-targets.hbs）和法术详情（details-spell.hbs）各自另给，取的是同一批配置表。
+ * 键 = 相对路径的正则片段；动作里挂在 system.activities.<编号>. 下，法术挂在 system. 下（commands-fields.ts）。
+ */
+export const CASTING_OPTIONS: Record<string, () => Row[]> = {
+  'activation\\.type': () => [...Object.entries<any>(g.CONFIG.DND5E.activityActivationTypes).map(([v, c]): Row => [v, c.label]), ['', 'DND5E.NoneActionLabel']],
+  'duration\\.units': () => [['inst', 'DND5E.TimeInst'], ...labelled(g.CONFIG.DND5E.scalarTimePeriods), ...labelled(g.CONFIG.DND5E.permanentTimePeriods), ['spec', 'DND5E.Special']],
+  'range\\.units': () => [...labelled(g.CONFIG.DND5E.rangeTypes), ...labelled(g.CONFIG.DND5E.movementUnits)],
+  'duration\\.expiry': () => [['', 'DND5E.None'], ...((g.CONFIG.ActiveEffect?.documentClass?.expiryOptions ?? []) as Array<{ value: string; label: unknown }>).map((o): Row => [o.value, o.label])],
+  'target\\.affects\\.type': () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.individualTargetTypes)],
+  'target\\.template\\.type': () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.areaTargetTypes)],
+  'target\\.template\\.units': () => labelled(g.CONFIG.DND5E.movementUnits),
+}
+
 export const ACTIVITY_OPTIONS: OptionRule[] = [
-  // activity-sheet._prepareActivationContext：activationTypes / durationUnits / rangeUnits
-  { path: at('activation\\.type'), options: () => [...Object.entries<any>(g.CONFIG.DND5E.activityActivationTypes).map(([v, c]): Row => [v, c.label]), ['', 'DND5E.NoneActionLabel']] },
-  { path: at('duration\\.units'), options: () => [['inst', 'DND5E.TimeInst'], ...labelled(g.CONFIG.DND5E.scalarTimePeriods), ...labelled(g.CONFIG.DND5E.permanentTimePeriods), ['spec', 'DND5E.Special']] },
-  { path: at('range\\.units'), options: () => [...labelled(g.CONFIG.DND5E.rangeTypes), ...labelled(g.CONFIG.DND5E.movementUnits)] },
-  { path: at('duration\\.expiry'), options: () => [['', 'DND5E.None'], ...((g.CONFIG.ActiveEffect?.documentClass?.expiryOptions ?? []) as Array<{ value: string; label: unknown }>).map((o): Row => [o.value, o.label])] },
-  // field-targets.hbs：individualTargetTypes / areaTargetOptions / 区域单位
-  { path: at('target\\.affects\\.type'), options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.individualTargetTypes)] },
-  { path: at('target\\.template\\.type'), options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.areaTargetTypes)] },
-  { path: at('target\\.template\\.units'), options: () => labelled(g.CONFIG.DND5E.movementUnits) },
+  // 施放时间 / 持续 / 射程 / 目标四组：动作里一份、法术自己的 system 里一份，选项同一份（CASTING_OPTIONS）
+  ...Object.entries(CASTING_OPTIONS).map(([tail, options]): OptionRule => ({ path: at(tail), options })),
   // attack-sheet：abilityOptions / attackTypeOptions / attackClassificationOptions
   { path: at('attack\\.ability'), options: () => [['', 'DND5E.Default'], ['none', 'DND5E.None'], ['spellcasting', 'DND5E.Spellcasting'], ...abilities()] },
   { path: at('attack\\.abilities'), options: () => abilities() },

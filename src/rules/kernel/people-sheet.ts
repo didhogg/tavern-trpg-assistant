@@ -101,3 +101,8 @@ export async function readRemovePreview(ctx: { saved: (ownerKey: string, actorId
   if (out.status !== 'complete') return out
   return { ...out, result: (await shownBy.show(out.result)).value }
 }
+
+/** 这个人身上已有的职业 / 子职业在库里的条目引用（升级、重选某一级时，显示出口要拿它们对照中文：子职业名、额外法术的方案名挂在它们上面）。 */
+export async function classRefsOf(ctx: { saved: (ownerKey: string, actorId: string) => Promise<SavedLike | null> }, ownerKey: string, actorId: string): Promise<Array<{ set: string; prop: string; hash: string }>> {
+  return ((await ctx.saved(ownerKey, actorId))?.refs ?? []).filter((r) => r.prop === 'class' || r.prop === 'subclass').map((r) => ({ set: r.set, prop: r.prop, hash: r.hash }))
+}

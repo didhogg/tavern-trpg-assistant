@@ -14,7 +14,7 @@ import type { SheetRequest, TraitState } from './person-views'
 export type { FieldEffect, FieldInfo, ShownField, ShownFieldInfo, SpecialTraits, TraitChoices } from './person-views'
 import { executed, type KernelSession } from './host'
 import { stopwatch } from '../../core/stopwatch'
-import { readAttributePanel, readFields, readLevelPreview, readRemovePreview, readShown, readSheet } from './people-sheet'
+import { classRefsOf, readAttributePanel, readFields, readLevelPreview, readRemovePreview, readShown, readSheet } from './people-sheet'
 import { baseName, nextNames } from './people-names'
 export { nextNames } from './people-names'
 import type { KernelRuntime } from './runtime'
@@ -87,10 +87,7 @@ export class KernelPeople {
   roster(ownerKey: string): Promise<Roster> {
     return readRoster({ saves: this.deps.saves, call: (k, fn, ...args) => this.call(k, fn, ...args), runtime: this.deps.runtime }, ownerKey)
   }
-  /** 这个人身上已有的职业 / 子职业在库里的条目引用（升级、重选某一级时，显示出口要拿它们对照中文：子职业名、额外法术的方案名挂在它们上面）。 */
-  async classRefsOf(ownerKey: string, actorId: string): Promise<Array<{ set: string; prop: string; hash: string }>> {
-    return ((await this.saved(ownerKey, actorId))?.refs ?? []).filter((r) => r.prop === 'class' || r.prop === 'subclass').map((r) => ({ set: r.set, prop: r.prop, hash: r.hash }))
-  }
+  classRefsOf(ownerKey: string, actorId: string) { return classRefsOf(this.ctx(), ownerKey, actorId) } // 已有职业 / 子职业的库条目引用（升级、重选某一级时显示出口拿它们对照中文），实现在 people-sheet.ts
   /** 只读取数用的几样（people-sheet.ts 的实现拿它读存档、调小窗、过显示出口）。 */
   private ctx() { return { saved: (k: string, id: string) => this.saved(k, id), call: (k: string, fn: string, ...args: unknown[]) => this.call(k, fn, ...args), runtime: this.deps.runtime } }
   /** 读人物页：官方数值 + 官方显示数据（过唯一出口），实现在 people-sheet.ts。 */

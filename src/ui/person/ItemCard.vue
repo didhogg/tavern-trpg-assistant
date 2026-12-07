@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 物品卡（背包里点「调整这件物品」/ 新建后自动打开）：战役里调整人物手里这一件，不是改库里的条目。
+// 物品卡（背包里点「调整这件物品」/ 法术行 ⋯ →「编辑」）：战役里调整人物手里这一件，不是改库里的条目。
 // 头部条（数量 · 重量 · 价格 · 已用次数）· 开关（已装备 · 已同调 · 已鉴定）· 放在（容器 · 出现在行动页）· 页签 说明 / 详情 / 活动 / 效果。
 // 头部条、开关、放在先暂存，和「说明」「详情」里改的字段一起，点「保存」一次写进人物（一条撤销）。
 // 「活动」页签（ItemActivities.vue）：这件物品自己的动作 —— 列表 · 添加 · 编辑 · 复制 · 收藏 · 删除；动作的改动经下面的 commit 和卡里暂存的改动一起写一次。
@@ -15,7 +15,7 @@ import FieldEditor from './FieldEditor.vue'
 import ItemActivities from './ItemActivities.vue'
 import ItemDescription from './ItemDescription.vue'
 import ItemEffects from './ItemEffects.vue'
-import { DETAIL_SECTIONS, HEAD_PATHS, itemTabs, type HeadKey, type ItemTab } from './item-card-spec'
+import { HEAD_PATHS, KIND_NOUN, itemTabs, visibleSections, type HeadKey, type ItemTab } from './item-card-spec'
 
 const props = defineProps<{ itemId: string; startTab?: ItemTab }>()
 const person = usePersonStore()
@@ -40,7 +40,7 @@ const detailEd = ref<InstanceType<typeof FieldEditor> | null>(null)
 const pending = computed(() => headEdits.value.length + (nameChanged.value ? 1 : 0) + Number(descEd.value?.pending ?? 0) + Number(detailEd.value?.pending ?? 0))
 
 const type = computed(() => String(item.value?.type ?? ''))
-const sections = computed(() => DETAIL_SECTIONS[type.value] ?? [])
+const sections = computed(() => visibleSections(type.value, s.value, person.sheet?.view?.base?.itemContext?.[props.itemId]))
 /** 这一类物品有哪几个页签（登记表 item-card-spec.ts ITEM_TABS）。 */
 const tabs = computed(() => itemTabs(type.value))
 const TAB_NAMES: Record<ItemTab, string> = { desc: '说明', detail: '详情', acts: '活动', effects: '效果' }
@@ -123,7 +123,7 @@ async function save(): Promise<void> {
           <ItemDescription ref="descEd" :item-id="itemId" />
         </section>
         <section v-show="tab === 'detail'" role="tabpanel" data-testid="ic-detail">
-          <p v-if="kind" class="ps-drawer-note ic-kind" data-testid="ic-kind">这件物品属于「{{ kind }}」类，这里只列这一类物品才有的设置。</p>
+          <p v-if="kind" class="ps-drawer-note ic-kind" data-testid="ic-kind">这{{ type === 'spell' ? '个' : '件' }}{{ KIND_NOUN[type] ?? '物品' }}属于「{{ kind }}」类，这里只列这一类才有的设置。</p>
           <FieldEditor v-if="sections.length" ref="detailEd" embedded :target="{ itemId, path: 'system' }" :title="shown" :sections="sections" />
           <p v-else class="ps-drawer-note">这一类物品没有可调的详情字段。</p>
         </section>

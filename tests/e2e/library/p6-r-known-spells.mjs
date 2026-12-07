@@ -58,6 +58,8 @@ const levelUp = async (level, tag) => {
   return answer(tag)
 }
 const spellsByLevel = () => S(`s.items.filter((i) => i.type === 'spell').reduce((m, i) => { m[i.system.level] = (m[i.system.level] ?? 0) + 1; return m }, {})`)
+/** 1 环以上的法术：施法方式与准备状态（作者组件按职业施法类型写：契约魔法 → pact，准备型施法者 → 可准备）。 */
+const spellModes = () => S(`s.items.filter((i) => i.type === 'spell' && i.system.level > 0).map((i) => i.system.method + ':' + i.system.prepared)`)
 const asked = () => titles.filter((t) => /已学法术/.test(t)).length
 
 try {
@@ -79,12 +81,16 @@ try {
   check('① 魔契师 1 级：作者多问了「选择已学法术」一题', asked() === 1, J(titles))
   check('① 魔契师 1 级：人物里有 2 个 1 环法术（已学），戏法也在', (by[1] ?? 0) === 2 && (by[0] ?? 0) >= 2, J(by))
   await page.screenshot({ path: `${shots}/warlock1-spells.png` })
+  let modes = await spellModes()
+  check('① 魔契师 1 级：已学的 1 环法术都是契约魔法（pact），归进「契约魔法」组而不是「1 环」', modes.length === 2 && modes.every((m) => m.startsWith('pact:')), J(modes))
 
   // ② 升到 2 级：已学法术 2 → 3，只问还差的 1 个
   await levelUp(2, 'warlock2')
   by = await spellsByLevel()
   check('② 魔契师升 2 级：又问了一次已学法术，1 环法术变成 3 个', asked() === 1 && (by[1] ?? 0) === 3, `${J(titles)} ${J(by)}`)
   // ③ 升到 3 级：已学法术 4（契约法术位变 2 环）
+  modes = await spellModes()
+  check('② 魔契师升 2 级后新学的也是 pact', modes.length === 3 && modes.every((m) => m.startsWith('pact:')), J(modes))
   await levelUp(3, 'warlock3')
   by = await spellsByLevel()
   check('③ 魔契师升 3 级：已学法术共 4 个（作者的数）', asked() === 1 && ((by[1] ?? 0) + (by[2] ?? 0)) === 4, `${J(titles)} ${J(by)}`)
@@ -92,7 +98,11 @@ try {
   // ④ 术士 3 级、法师 1 级（法术书 6 个）、游侠 2 级（没有戏法也要问）、牧师 1 级（不该多问）
   await newBlank('术士'); await addClass('术士', '术士', 3, 'sorcerer3'); by = await spellsByLevel()
   check('④ 术士 3 级：问了已学法术，1 环 + 2 环合计 4 个（作者的数）', asked() === 1 && ((by[1] ?? 0) + (by[2] ?? 0)) >= 4, `${J(titles)} ${J(by)}`)
+  modes = await spellModes()
+  check('④ 术士 3 级：已学法术用普通法术位（spell）', modes.length >= 4 && modes.every((m) => m.startsWith('spell:')), J(modes))
   await newBlank('法师'); await addClass('法师', '法师', 1, 'wizard1'); by = await spellsByLevel()
+  modes = await spellModes()
+  check('④ 法师 1 级：本书法术不是「始终准备」（能准备 / 取消），不然准备按钮全灰', modes.length === 6 && modes.every((m) => m.startsWith('spell:') && m !== 'spell:2'), J(modes))
   check('④ 法师 1 级：法术书里 6 个 1 环法术', asked() === 1 && (by[1] ?? 0) === 6, `${J(titles)} ${J(by)}`)
   await newBlank('游侠'); await addClass('游侠', '游侠', 2, 'ranger2'); by = await spellsByLevel()
   check('④ 游侠 2 级（作者没有戏法这一步也问）：2 个已学 1 环法术', asked() === 1 && (by[1] ?? 0) === 2, `${J(titles)} ${J(by)}`)

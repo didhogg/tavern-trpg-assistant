@@ -2,6 +2,7 @@
 // 一次只开一个，不叠加。
 import { markRaw } from 'vue'
 import { useModalStore } from '../../stores/modal'
+import { usePersonStore } from '../../stores/person'
 import FieldEditor from './FieldEditor.vue'
 import CombatDialog from './CombatDialog.vue'
 import SkillDialog from './SkillDialog.vue'
@@ -56,10 +57,10 @@ export function openPick(kind: AddKind, replace?: { id: string; name: string }, 
 }
 
 /**
- * 新建自制职业 / 种族 / 背景（驾驶员 11-25 评测：不另开入口）：进【我的库】同一个新建条目流程（选起点 → 编辑器 → 预览兼保存，选存进哪个包），
+ * 新建自制职业 / 种族 / 背景 / 法术（驾驶员 11-25 评测：不另开入口；12-07 法术页不再有快捷新建，选择页里走这条）：进【我的库】同一个新建条目流程（选起点 → 编辑器 → 预览兼保存，选存进哪个包），
  * 类别按本战役规则定好；存好回到这里的选条目页、搜索框填好刚存的名字，点「用这条」走和官方条目同一条作者导入。
  */
-export async function openNewOwn(kind: 'classes' | 'races' | 'backgrounds'): Promise<void> {
+export async function openNewOwn(kind: AddKind): Promise<void> {
   const app = useAppStore()
   const key = useCampaignStore().owner?.ownerKey
   if (!key) return
@@ -103,7 +104,8 @@ export function openAttune(): void {
 }
 /** 物品卡：战役里调整人物手里这一件（头部条、开关、放在、说明 / 详情 / 活动 / 效果）；不是库里的条目。 */
 export function openItemCard(itemId: string, startTab?: 'desc' | 'detail' | 'acts' | 'effects', replace = false): void {
-  const page = { key: `person-item-card:${itemId}`, title: '调整这件物品', component: markRaw(ItemCard), props: { itemId, startTab }, variant: 'dialog' as const, width: 720, height: 780 }
+  const type = String(usePersonStore().sheet?.items?.find((i: { id: string }) => i.id === itemId)?.type ?? '')
+  const page = { key: `person-item-card:${itemId}`, title: `调整这${type === 'spell' ? '个法术' : '件物品'}`, component: markRaw(ItemCard), props: { itemId, startTab }, variant: 'dialog' as const, width: 720, height: 780 }
   if (replace) useModalStore().replace(page)
   else useModalStore().open(page)
 }

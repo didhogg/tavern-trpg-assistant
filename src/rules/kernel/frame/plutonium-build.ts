@@ -49,6 +49,8 @@ const EXPORTS = [
   // 作者职业导入缺的一步「已学法术」（frame/known-spells.ts）：照它自己的「选戏法」那一步，用它自己的法术组件和算数
   'Charactermancer_Spell_Modal',
   'Charactermancer_Spell_Util',
+  // 已学法术步骤要它的 getMaxCasterProgression（职业 / 子职业取更高的施法类型）
+  'DataConverter',
   'Vetools',
 ]
 

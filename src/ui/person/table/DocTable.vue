@@ -14,13 +14,14 @@ import PinStrip from './PinStrip.vue'
 import { COLUMNS, DETAIL_ACTIVITIES, ROW_ACTIONS, columnsFor, gridOf, tableRuler, type ColKey, type Domain, type RowAction } from './spec'
 import { flatRows, type DocGroup, type DocRow } from './rows'
 import { useItemMenu } from './item-menu'
+import { hasCard } from '../item-card-spec'
 
 const props = withDefaults(defineProps<{
   domain: Domain
   groups: DocGroup[]
   /** 全部展开 / 收起（工具条给）：true = 组都展开且行说明也展开，false = 组都收起，null = 各自记。 */
   expand?: boolean | null
-  /** 组头「＋」新建这一类（给了才显示）。 */
+  /** 组头「＋」新建这一类（给了才显示；法术页不给：法术是复杂条目，新建自定义法术回库里新建，驾驶员 12-07）。 */
   creatable?: boolean
   /** 这一页的编号（置顶用，Tidy5e 按页置顶）。 */
   tab?: string
@@ -176,8 +177,8 @@ function facts(r: DocRow): string[] {
               <li v-for="(a, i) in r.ctx.activities" :key="i"><b>{{ a.name }}</b><span v-if="a.labels?.activation">{{ a.labels.activation }}</span><span v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</span><span v-if="a.labels?.save">{{ a.labels.save }}</span><span v-if="a.labels?.range">{{ a.labels.range }}</span><span v-if="a.labels?.target">{{ a.labels.target }}</span></li>
             </ul>
             <div class="dt-detail-foot">
-              <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust" @click="onMenu(r, 'edit')">{{ 'quantity' in (r.item?.system ?? {}) ? '调整这件物品' : '编辑' }}</button>
-              <button v-if="'quantity' in (r.item?.system ?? {})" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(r, 'acts')">调整动作</button>
+              <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust" @click="onMenu(r, 'edit')">{{ hasCard(r.type) ? (r.type === 'spell' ? '调整这个法术' : '调整这件物品') : '编辑' }}</button>
+              <button v-if="hasCard(r.type)" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(r, 'acts')">调整动作</button>
             </div>
           </div>
         </li>

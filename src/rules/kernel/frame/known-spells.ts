@@ -27,6 +27,11 @@ async function knownSpellsStep(cls: any, sc: any, importOpts: any, info: any): P
   const spellDatas = (await B.Vetools.pGetAllSpells({ isIncludeLoadedBrew: true, isIncludeLoadedPrerelease: true, isApplyBlocklist: true })).spell
   const comp = new B.Charactermancer_Spell_Modal({ actor: importOpts.actor, existingClass: info.classItemUpdate ? cls : null, existingCasterMeta: meta, spellDatas, cls, sc, maxLevel: 9 })
   comp.maxLearnedCantrips = 0
+  // 作者的法术组件写入时靠这两项决定「用哪种法术位 / 准备状态」（Charactermancer_Spell 的 _getFormSubData_getSpellImportOpts）：
+  // casterProgression 是 pact → 写 pact（契约魔法）；maxPrepared 有值 = 准备型施法者 → 可准备（0 / 1），否则才写「始终准备」。
+  // 作者自己的完整职业界面会设这两项，这里照搬它的算法（DataConverter 在作者包里是顶层类，plutonium-build.ts 导出）。
+  comp.casterProgression = B.DataConverter.getMaxCasterProgression(cls.casterProgression, sc?.casterProgression) ?? null
+  if (meta.maxPreparedSpells != null) comp.maxPrepared = meta.maxPreparedSpells
   comp.fixedLearnedProgression = fixed
   comp.fixedLearnedProgressionDefault = fixed
   comp._state.spellLevelLow = meta.spellLevelLow

@@ -11,7 +11,7 @@ import { itemText } from './sheet-texts'
 import { isFrameText, type FrameText } from '../shown'
 import type { FieldEffect } from '../person-views'
 import { activityField, activityRef, activityTypes } from './activities'
-import { ACTIVITY_OPTIONS } from './activity-options'
+import { ACTIVITY_OPTIONS, CASTING_OPTIONS } from './activity-options'
 
 const g = globalThis as any
 
@@ -97,9 +97,23 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string, doc?: any) =>
   { path: /^system\.attunement$/, options: () => [['', 'DND5E.AttunementNone'], ...labelled(g.CONFIG.DND5E.attunementTypes)] },
   { path: /^system\.proficient$/, options: (_p, doc) => Object.entries(doc?.type === 'tool' ? g.CONFIG.DND5E.proficiencyLevels : g.CONFIG.DND5E.weaponAndArmorProficiencyLevels).map(([v, l]) => [Number(v), l]) },
   { path: /^system\.ability$/, options: (_p, doc) => (doc?.documentName === 'Item' ? [['', 'DND5E.Default'], ...Object.entries(g.CONFIG.DND5E.abilities).map(([v, a]: [string, any]) => [v, a.label] as [string, unknown])] : []) },
+  // 法术详情（法术卡；官方 details-spell.hbs / Tidy5e ItemSpellDetailsTab）：施法方式（用哪种法术位）· 学派 · 环阶 · 准备状态 · 来源职业，选项取官方配置表
+  { path: /^system\.method$/, options: (_p, doc) => (doc?.type === 'spell' ? Object.entries<any>(g.CONFIG.DND5E.spellcasting).map(([k, m]) => [k, m.label ?? k]) : []) },
+  { path: /^system\.school$/, options: (_p, doc) => (doc?.type === 'spell' ? labelled(g.CONFIG.DND5E.spellSchools) : []) },
+  { path: /^system\.level$/, options: (_p, doc) => (doc?.type === 'spell' ? Object.entries<any>(g.CONFIG.DND5E.spellLevels).map(([v, l]) => [Number(v), l]) : []) },
+  { path: /^system\.prepared$/, options: (_p, doc) => (doc?.type === 'spell' ? Object.values<any>(g.CONFIG.DND5E.spellPreparationStates).map((s) => [Number(s.value), s.label]) : []) },
+  // 来源职业：这个人物的职业 / 子职业（官方存成「class:职业标识」），名字走显示出口取本战役语言
+  { path: /^system\.sourceItem$/, options: (_p, doc) => {
+    if (doc?.type !== 'spell' || !doc.actor) return []
+    const own = String(doc.system?._source?.sourceItem ?? '')
+    const rows = [...doc.actor.items].filter((i: any) => i.type === 'class' || i.type === 'subclass').map((i: any): [string, unknown] => [`${i.type}:${i.system.identifier}`, itemText(i, []).name])
+    return [['', 'DND5E.None'], ...(own && !rows.some(([v]) => v === own) ? [[own, own] as [string, unknown]] : []), ...rows]
+  } },
   { path: /^system\.(weight\.units|capacity\.weight\.units)$/, options: () => labelled(g.CONFIG.DND5E.weightUnits) },
   { path: /^system\.capacity\.volume\.units$/, options: () => labelled(g.CONFIG.DND5E.volumeUnits) },
-  { path: /^system\.range\.units$/, options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.movementUnits)] },
+  { path: /^system\.range\.units$/, options: (_p, doc) => (doc?.type === 'spell' ? CASTING_OPTIONS['range\\.units']!() : [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.movementUnits)]) },
+  // 法术自己的施放时间 / 持续 / 目标（射程单位上一行）：和动作里同一批选项
+  ...Object.entries(CASTING_OPTIONS).filter(([tail]) => tail !== 'range\\.units').map(([tail, options]) => ({ path: new RegExp(`^system\\.${tail}$`), options: (_p: string, doc?: any) => (doc?.type === 'spell' ? options() : []) })),
   // 物品动作里的字段（system.activities.<编号>.…）：官方动作设置窗口另给的选项，见 activity-options.ts
   ...ACTIVITY_OPTIONS,
 ]
@@ -147,6 +161,8 @@ const ADJUST_FIELDS: Array<{ path: RegExp; label?: string | ((m: RegExpMatchArra
 /** 伤害栏所在：物品自己的基础 / 两用伤害，和动作里「一行一条」的伤害（damage.parts）——同一份官方 DamageData，缺名字的地方也一样。 */
 const DMG = String.raw`^system\.(?:damage\.(?:base|versatile)|activities\.[^.]+\.damage\.parts)`
 const PARTIAL_LABELS: Array<{ path: RegExp; key: string }> = [
+  // 法术的准备状态（官方字段本身没带名字，Tidy5e / 官方法术详情用 DND5E.Preparation）
+  { path: /^system\.prepared$/, key: 'DND5E.Preparation' },
   { path: new RegExp(`${DMG}\\.number$`), key: 'DND5E.Number' },
   { path: new RegExp(`${DMG}\\.denomination$`), key: 'DND5E.Die' },
   { path: new RegExp(`${DMG}\\.bonus$`), key: 'DND5E.Bonus' },

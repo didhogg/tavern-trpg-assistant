@@ -80,3 +80,7 @@ export const DETAIL_ACTIVITIES: Record<Domain, boolean> = { action: true, featur
 
 /** 工具条里某一页要藏起来的官方筛选键（登记表；现在没有要藏的，背包的 动作 / 附赠动作 / 反应 筛选已还原）。 */
 export const HIDDEN_FILTERS: Record<string, string[]> = {}
+
+/** 某类东西的 ⋯ 菜单里不出现的项（登记；键 = item-menu.ts 的菜单项键）。官方 canDuplicate 对法术放行，但法术栏里同一条出现两份没有意义
+ *  （要另一份改过的，去库里「复制成我的」再加进来；驾驶员 12-07）；职业 / 子职业也不能复制（官方一样）。 */
+export const MENU_OFF: Record<string, string[]> = { class: ['duplicate'], subclass: ['duplicate'], spell: ['duplicate'] }

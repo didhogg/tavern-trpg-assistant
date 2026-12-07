@@ -45,7 +45,9 @@
 /* 施法摘要卡 / 职业卡 */
 .ps-casting, .ps-classes { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-bottom: var(--sp-4); }
 .ps-casting-card, .ps-class-card { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); padding: var(--sp-3) var(--sp-4); }
-.ps-casting-card > span, .ps-class-card > span { display: flex; flex-direction: column; font-size: var(--fs-lg); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.ps-casting-card > span, .ps-casting-card > .ps-casting-prep, .ps-class-card > span { display: flex; flex-direction: column; font-size: var(--fs-lg); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.ps-casting-prep { align-items: flex-start; padding: 0; border: 0; border-bottom: 1px dotted var(--line); background: none; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.ps-casting-prep:disabled { cursor: default; border-bottom-color: transparent; }
 .ps-casting-card small, .ps-class-card small { color: var(--text2); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
 .ps-casting-title { font-size: var(--fs-md); }
 .ps-box-sm { display: inline-block; padding: 1px var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); white-space: nowrap; font-size: var(--fs-sm); }

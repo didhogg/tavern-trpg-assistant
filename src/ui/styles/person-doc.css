@@ -231,3 +231,5 @@
   .dt-tbl .dt-acts, .dt-tbl .dt-acts-col { position: static; }
   .dt-tbl .dt-frame[data-more-right] .dt-acts, .dt-tbl .dt-frame[data-more-right] .dt-acts-col { box-shadow: none; }
 }
+.ps-pin-prep { color: var(--text2); }
+.ps-pin-prep[data-on] { color: var(--accent); }
