@@ -13,7 +13,7 @@ const g = globalThis as any
  * 传奇动作作者先剥掉末尾的“(Costs N Actions)”再算编号：精确对不上时再试“去掉末尾一个括号 / 句末标点”；
  * 巢穴动作列表项没名字，作者截开头当名字：再试“物品名是这段话的开头”。每一档都只认唯一一个，否则不定位。
  */
-function locate(entries: unknown[], hash: string, itemName: string): EntryAt | null {
+export function locate(entries: unknown[], hash: string, itemName: string): EntryAt | null {
   const exact: EntryAt[] = []
   const trimmed: EntryAt[] = []
   const opening: EntryAt[] = []
@@ -54,7 +54,10 @@ export function itemText(i: any, entries: unknown[]): { name: FrameText; author?
   // 作者「导入到人物」时跟着条目来的物品（起始装备等）只记页面 + 来源 + 编号、没记类别：真页面（*.html）按作者自己的页面 → 类别登记补上
   //（物品页的第一个类别就是作者给物品记的 item）；raceFeature 这类不是真页面的，照旧按编号在条目里定位
   const derived = raw && !raw.propDroppable && typeof raw.page === 'string' && raw.page.endsWith('.html') ? g.UrlUtil?.PAGE_TO_PROPS?.[raw.page]?.[0] : null
-  const f = derived ? { ...raw, propDroppable: derived } : raw
+  // 职业 / 子职业 / 种族 / 背景送来的特性：作者记的「页面」本身就是条目类别（classFeature、raceFeature……，不是 *.html）。
+  // 作者自己的编号构造表（UrlUtil.URL_TO_HASH_BUILDER）里有这个类别，就按它当作者编号交给出口配库条目（不认类别名）；取不到库名仍退回条目里的位置
+  const propPage = raw && !raw.propDroppable && typeof raw.page === 'string' && !raw.page.endsWith('.html') && typeof g.UrlUtil?.URL_TO_HASH_BUILDER?.[raw.page] === 'function' ? raw.page : null
+  const f = derived ? { ...raw, propDroppable: derived } : propPage ? { ...raw, propDroppable: propPage } : raw
   // 跟着条目来的（不是作者「直接导入」的那一条本身）：名字可能是条目里写的显示名或杂项文字
   const follower = !!f?.propDroppable && typeof f.page === 'string' && f.page.endsWith('.html') && !f.isDirectImport
   // 玩家改过名（我们界面改名 / 复制副本时记下 flags.tavern-trpg.named）：名字原样显示玩家起的，不再按作者编号取原名；作者编号照留（还能看库里资料）
@@ -62,6 +65,10 @@ export function itemText(i: any, entries: unknown[]): { name: FrameText; author?
   if (f?.propDroppable && typeof f.hash === 'string') {
     const author = { propDroppable: f.propDroppable, ...(f.source ? { source: f.source } : {}), hash: f.hash }
     if (renamed) return { name: asData(String(i.name ?? '')), author }
+    if (propPage) {
+      const at = locate(entries, f.hash, String(i.name ?? ''))
+      return { name: namedOr(i.name, author, at ? fromEntry(i.name, undefined, at) : nameText(String(i.name ?? ''), null) ?? fromEntry(i.name, uiText(String(i.name ?? '')))), author }
+    }
     // 跟着条目来的物品（类别是补的）：名字可能是条目里写的显示名（Prayer Book → 底层物品 Book）或杂项文字，先按名字在条目原文里找，找不到再按编号取库名
     // 都取不到（作者自己生成、库里没有的，如徒手打击）：dnd5e 语言包里同样英文原文的键，再按作者程序字串编号（uiText）
     return { name: follower ? fromEntry(i.name, namedOr(i.name, author, nameText(String(i.name ?? ''), null) ?? uiText(String(i.name ?? '')))) : named(i.name, author), author }

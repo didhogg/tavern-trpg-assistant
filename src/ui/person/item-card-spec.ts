@@ -60,6 +60,12 @@ export const DETAIL_SECTIONS: Record<string, CardSection[]> = {
     { title: '准备', paths: ['method', 'prepared', 'sourceItem', 'ability'], omit: (_system, ctx) => (ctx?.preparation?.applicable ? [] : ['prepared']) },
     ADVANCED,
   ],
+  // 特性（专长 / 职业 / 种族 / 背景特性）：照官方 details-feat.hbs / Tidy5e ItemFeatDetailsTab；载具才有的「掩护 / crewed」不摆
+  feat: [
+    { title: '特性', paths: ['type.value', 'type.subtype', 'requirements', 'properties'] },
+    { title: '次数', paths: ['uses.max', 'uses.spent', 'uses.recovery'] },
+    ADVANCED,
+  ],
 }
 const hasProperty = (system: any, key: string): boolean => (Array.isArray(system?.properties) ? system.properties : [...(system?.properties ?? [])]).includes(key)
 /** 这一类有物品卡（登记在上面的 DETAIL_SECTIONS）：「编辑」「调整动作」开卡，没有的开通用的字段窗口。 */
@@ -72,7 +78,11 @@ export function visibleSections(type: string, system: any, ctx: any): CardSectio
   })
 }
 /** 详情页开头那句说明里这一类叫什么（没登记 = 物品）。 */
-export const KIND_NOUN: Record<string, string> = { spell: '法术' }
+export const KIND_NOUN: Record<string, string> = { spell: '法术', feat: '特性' }
+/** 说那一类时用的量词（没登记 = 件）。 */
+export const KIND_COUNTER: Record<string, string> = { spell: '个', feat: '条' }
+/** 「这个法术 / 这条特性 / 这件物品」：菜单、按钮、窗口标题共用。 */
+export const kindPhrase = (type: string): string => `这${KIND_COUNTER[type] ?? '件'}${KIND_NOUN[type] ?? '物品'}`
 
 export type ItemTab = 'desc' | 'detail' | 'acts' | 'effects'
 /**
@@ -87,6 +97,7 @@ export const ITEM_TABS: Record<string, ItemTab[]> = {
   loot: ['desc', 'detail'],
   container: ['desc', 'detail'],
   spell: ['desc', 'detail', 'acts', 'effects'],
+  feat: ['desc', 'detail', 'acts', 'effects'],
 }
 export const itemTabs = (type: string): ItemTab[] => ITEM_TABS[type] ?? ['desc', 'detail']
 

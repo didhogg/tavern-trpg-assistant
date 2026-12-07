@@ -15,7 +15,7 @@ import FieldEditor from './FieldEditor.vue'
 import ItemActivities from './ItemActivities.vue'
 import ItemDescription from './ItemDescription.vue'
 import ItemEffects from './ItemEffects.vue'
-import { HEAD_PATHS, KIND_NOUN, itemTabs, visibleSections, type HeadKey, type ItemTab } from './item-card-spec'
+import { HEAD_PATHS, KIND_COUNTER, KIND_NOUN, itemTabs, visibleSections, type HeadKey, type ItemTab } from './item-card-spec'
 
 const props = defineProps<{ itemId: string; startTab?: ItemTab }>()
 const person = usePersonStore()
@@ -123,7 +123,7 @@ async function save(): Promise<void> {
           <ItemDescription ref="descEd" :item-id="itemId" />
         </section>
         <section v-show="tab === 'detail'" role="tabpanel" data-testid="ic-detail">
-          <p v-if="kind" class="ps-drawer-note ic-kind" data-testid="ic-kind">这{{ type === 'spell' ? '个' : '件' }}{{ KIND_NOUN[type] ?? '物品' }}属于「{{ kind }}」类，这里只列这一类才有的设置。</p>
+          <p v-if="kind" class="ps-drawer-note ic-kind" data-testid="ic-kind">这{{ KIND_COUNTER[type] ?? '件' }}{{ KIND_NOUN[type] ?? '物品' }}属于「{{ kind }}」类，这里只列这一类才有的设置。</p>
           <FieldEditor v-if="sections.length" ref="detailEd" embedded :target="{ itemId, path: 'system' }" :title="shown" :sections="sections" />
           <p v-else class="ps-drawer-note">这一类物品没有可调的详情字段。</p>
         </section>

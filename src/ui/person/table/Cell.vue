@@ -82,7 +82,7 @@ const school = computed(() => sys.value.school ? named(g.value, 'spellSchools', 
   <span v-else-if="col === 'target'" :class="{ 'ps-dim': !L.target }">{{ L.target || '—' }}</span>
   <span v-else-if="col === 'time'" :class="{ 'ps-dim': !L.activation }">{{ L.activation || '—' }}</span>
   <span v-else-if="col === 'recovery'" :class="{ 'ps-dim': !L.recovery }">{{ L.recovery || '—' }}</span>
-  <span v-else-if="col === 'featureSource'" :class="{ 'ps-dim': !sys.requirements }">{{ sys.requirements || '—' }}</span>
+  <span v-else-if="col === 'featureSource'" :class="{ 'ps-dim': !(row.source || sys.requirements) }">{{ row.source || sys.requirements || '—' }}</span>
   <span v-else-if="col === 'price'" :class="{ 'ps-dim': conceal || !price }">{{ conceal ? '未鉴定' : price || '—' }}</span>
   <NumIn v-else-if="col === 'quantity'" :value="Number(sys.quantity ?? 1)" step :label="`${row.name}数量`" :disabled="ro" @set="(v) => w.quantity(row.name, row.id, v)" />
   <span v-else-if="col === 'weight'" :class="{ 'ps-dim': !weight }">{{ weight || '—' }}</span>

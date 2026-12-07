@@ -52,3 +52,4 @@
 
 ## 工作区里不是 agent 的改动（别提交、别改）
 - 驾驶员自己改的 `RULE LIST.md`、`SELF CHECK.md`、`docs/任务总纲.md`、`tools/skills/5etools-homebrew-author/`、`tools/agent-gate/`。
+- **12-08 特性页修订（驾驶员「按推荐做」；执行文档 `docs/handoff/P6-R_特性页修订_执行文档.md`，对照报告 `work/p6-feature-review/特性页对照报告.md`）**：①职业 / 子职业特性挂上库条目（`sheet-texts.ts itemText` 认作者页码本身是类别的）：名字有库链接、展开是库里中文；来源列改成「谁授予的」中文（`frame/feature-source.ts`，「魔契师 1（不朽者宗主）」）；种族 / 背景特性库里没有单独条目，说明按条目位置取中文（`featureText`）。②特性接上物品卡（说明｜详情｜活动｜效果，没有载具字段）。③特性 / 效果页来源列吃剩余宽度、名字列只留到够用（`spec.ts GROW_COL`，行动 / 背包 / 法术不动）。④「新建特性」挪到「从库里加」旁，页底按钮去掉；快捷新建小窗（名字 · 放哪一组 · 一句说明）建好打开特性卡；组头 ＋ 预选这一组（写官方 `advancementRoot`，`table/feature-create.ts`）。测试 `p6-r-features`（19，Chrome + WebKit）、`feature-page.test.ts`。**没做 / 没验证**：库里直接加的专长（如异变内构）的英文先决条件来源（Ravenloft Campaign）；「Religious Community」英文名是库里缺中文名；只测一个人物；`featureText` 在特性多的人物上耗时没量。

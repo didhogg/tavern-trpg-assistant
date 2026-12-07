@@ -6,6 +6,10 @@ import type { PersonSheet } from '../../../stores/person'
 
 export interface DocRow {
   id: string; name: string; ref?: unknown; subtitle: string; type: string
+  /** 特性的来源（后端按「谁授予的」取好的中文；没有 = 读物品自己存的 requirements）。 */
+  source?: string
+  /** 没有库条目可挂的特性（种族 / 背景特性）：后端按条目里的位置取好的中文说明；没有 = 读物品自己存的。 */
+  description?: string
   /** 物品原始数据（system 字段）、官方说明标签、官方每件物品的显示上下文（次数、命中、装备态、总重……）。 */
   item: any; labels: any; ctx: any
   children: DocRow[]
@@ -39,7 +43,7 @@ export function docGroups(s: PersonSheet, part: string, grouping?: string): DocG
     const it = viewItems.get(id) ?? {}
     const r = raw.get(id) ?? {}
     return {
-      id, name: String(it.name ?? (shownName(s, id) || r.name) ?? ''), ref: it.ref ?? shownRef(s, id), subtitle: String(ic[id]?.subtitle ?? ''), type: String(r.type ?? ''),
+      id, name: String(it.name ?? (shownName(s, id) || r.name) ?? ''), ref: it.ref ?? shownRef(s, id), subtitle: String(ic[id]?.subtitle ?? ''), type: String(r.type ?? ''), source: shownSource(s, id), description: shownDescription(s, id),
       item: r, labels: it.labels ?? {}, ctx: ic[id] ?? {},
       // 容器里的东西挂在容器下（Tidy5e InlineContainerView）
       children: part === 'inventory' ? (Array.isArray(ic[id]?.contentIds) ? ic[id].contentIds as string[] : []).map(row) : [],
@@ -118,6 +122,9 @@ export function shownName(s: PersonSheet, id: string): string {
   }
   return String(s.shown?.items?.find((i: any) => i.id === id)?.name ?? (s.items ?? []).find((i: any) => i.id === id)?.name ?? '')
 }
+/** 特性的来源文字（过了中文出口；没有 = 空串）。 */
+export const shownSource = (s: PersonSheet, id: string): string => String(s.shown?.items?.find((i: any) => i.id === id)?.requirements ?? '')
+export const shownDescription = (s: PersonSheet, id: string): string => String(s.shown?.items?.find((i: any) => i.id === id)?.description ?? '')
 /** 一件物品在库里的条目引用（看资料用；没有 = 不是库里的东西）。 */
 export function shownRef(s: PersonSheet, id: string): unknown {
   for (const part of Object.values(parts(s))) {

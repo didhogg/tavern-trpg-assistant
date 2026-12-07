@@ -14,6 +14,8 @@ import CurrencyPage from './CurrencyPage.vue'
 import AttunePage from './AttunePage.vue'
 import ItemCard from './ItemCard.vue'
 import NewItemPage from './table/NewItemPage.vue'
+import NewFeaturePage from './table/NewFeaturePage.vue'
+import { kindPhrase } from './item-card-spec'
 import ImportAsk from './ask/ImportAsk.vue'
 import type { AddKind } from '../../rules/kernel/card-types'
 import type { PickKeep } from '../libview/usePickList'
@@ -105,11 +107,15 @@ export function openAttune(): void {
 /** 物品卡：战役里调整人物手里这一件（头部条、开关、放在、说明 / 详情 / 活动 / 效果）；不是库里的条目。 */
 export function openItemCard(itemId: string, startTab?: 'desc' | 'detail' | 'acts' | 'effects', replace = false): void {
   const type = String(usePersonStore().sheet?.items?.find((i: { id: string }) => i.id === itemId)?.type ?? '')
-  const page = { key: `person-item-card:${itemId}`, title: `调整这${type === 'spell' ? '个法术' : '件物品'}`, component: markRaw(ItemCard), props: { itemId, startTab }, variant: 'dialog' as const, width: 720, height: 780 }
+  const page = { key: `person-item-card:${itemId}`, title: `调整${kindPhrase(type)}`, component: markRaw(ItemCard), props: { itemId, startTab }, variant: 'dialog' as const, width: 720, height: 780 }
   if (replace) useModalStore().replace(page)
   else useModalStore().open(page)
 }
 /** 快捷新建物品：类型 · 名字 · 数量，建好直接打开物品卡。type = 先选哪一类（组头 ＋ 带进来）。 */
+/** 快捷新建特性（place = 预选哪一组，见 table/feature-create.ts）。 */
+export function openNewFeature(place?: string): void {
+  useModalStore().open({ key: `person-new-feature:${place ?? ''}`, title: '新建特性', component: markRaw(NewFeaturePage), props: { place }, variant: 'dialog', width: 520, height: 520 })
+}
 export function openNewItem(type?: string): void {
   useModalStore().open({ key: `person-new-item:${type ?? ''}`, title: '新建物品', component: markRaw(NewItemPage), props: { type }, variant: 'dialog', width: 520, height: 480 })
 }

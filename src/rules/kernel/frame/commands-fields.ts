@@ -87,8 +87,8 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string, doc?: any) =>
   // movement-senses / languages-config：单位
   { path: /^system\.attributes\.(movement|senses)\.units$/, options: () => Object.entries(g.CONFIG.DND5E.movementUnits).map(([v, a]: [string, any]) => [v, a.label]) },
   // 物品详情（物品卡）：官方物品页的选项来自各类物品的详情模板（details-<类型>.hbs），取官方配置表，按物品类型挑表
-  { path: /^system\.type\.value$/, options: (_p, doc) => labelled(({ weapon: g.CONFIG.DND5E.weaponTypes, equipment: g.CONFIG.DND5E.equipmentTypes, consumable: g.CONFIG.DND5E.consumableTypes, tool: g.CONFIG.DND5E.toolTypes, loot: g.CONFIG.DND5E.lootTypes } as Record<string, unknown>)[doc?.type] ?? {}) },
-  { path: /^system\.type\.subtype$/, options: (_p, doc) => labelled((({ consumable: g.CONFIG.DND5E.consumableTypes, loot: g.CONFIG.DND5E.lootTypes } as Record<string, any>)[doc?.type])?.[doc?.system?.type?.value]?.subtypes) },
+  { path: /^system\.type\.value$/, options: (_p, doc) => labelled(({ weapon: g.CONFIG.DND5E.weaponTypes, equipment: g.CONFIG.DND5E.equipmentTypes, consumable: g.CONFIG.DND5E.consumableTypes, tool: g.CONFIG.DND5E.toolTypes, loot: g.CONFIG.DND5E.lootTypes, feat: g.CONFIG.DND5E.featureTypes } as Record<string, unknown>)[doc?.type] ?? {}) },
+  { path: /^system\.type\.subtype$/, options: (_p, doc) => labelled((({ consumable: g.CONFIG.DND5E.consumableTypes, loot: g.CONFIG.DND5E.lootTypes, feat: g.CONFIG.DND5E.featureTypes } as Record<string, any>)[doc?.type])?.[doc?.system?.type?.value]?.subtypes) },
   { path: /^system\.type\.baseItem$/, options: (_p, doc) => baseItemOptions(doc) },
   // 武器弹药类型：官方武器详情模板 details-weapon.hbs 用 CONFIG.consumableTypes.ammo.subtypes 当选项
   { path: /^system\.ammunition\.type$/, options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.consumableTypes?.ammo?.subtypes)] },
@@ -163,6 +163,10 @@ const DMG = String.raw`^system\.(?:damage\.(?:base|versatile)|activities\.[^.]+\
 const PARTIAL_LABELS: Array<{ path: RegExp; key: string }> = [
   // 法术的准备状态（官方字段本身没带名字，Tidy5e / 官方法术详情用 DND5E.Preparation）
   { path: /^system\.prepared$/, key: 'DND5E.Preparation' },
+  // 物品自己的次数（特性卡「次数」栏）：官方 USES 字段名
+  { path: /^system\.uses\.max$/, key: 'DND5E.USES.FIELDS.uses.max.label' },
+  { path: /^system\.uses\.spent$/, key: 'DND5E.USES.FIELDS.uses.spent.label' },
+  { path: /^system\.uses\.recovery$/, key: 'DND5E.USES.FIELDS.uses.recovery.label' },
   { path: new RegExp(`${DMG}\\.number$`), key: 'DND5E.Number' },
   { path: new RegExp(`${DMG}\\.denomination$`), key: 'DND5E.Die' },
   { path: new RegExp(`${DMG}\\.bonus$`), key: 'DND5E.Bonus' },

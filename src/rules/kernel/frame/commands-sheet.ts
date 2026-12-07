@@ -7,6 +7,7 @@ import type { ChallengePreview, SheetRequest } from '../person-views'
 import { itemState, type ActorGetter, type Operate } from './commands-items'
 import { fromAuthor, valueText } from '../shown'
 import { itemText } from './sheet-texts'
+import { featureSource, featureText } from './feature-source'
 import { itemForStateKey } from '../../../core/saves/state'
 import { sheetView } from './sheet-view'
 import { activeEffects, effectDurationNote, effectName, manualCondition, shellEffects, spellSlots } from './shell-rows'
@@ -188,7 +189,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       }
       w.lap('data')
       const shown = {
-        items: [...a.items].map((i: any) => ({ id: i.id, ...itemText(i, entries) })),
+        items: [...a.items].map((i: any) => { const source = featureSource(i, a); const text = featureText(i, entries); return { id: i.id, ...itemText(i, entries), ...(source ? { requirements: source } : {}), ...(text ? { description: text } : {}) } }),
         // 效果名：状态这类登记过的名字按名字键取；其余（物品自带的效果）按条目原文位置
         effects: effects.map((e: any) => ({
           id: e.id, itemId: e.parent?.documentName === 'Item' ? e.parent.id : null,

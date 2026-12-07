@@ -11,10 +11,10 @@ import Cell from './Cell.vue'
 import { openEntry } from '../../libview/open'
 import { named, signed } from '../view'
 import PinStrip from './PinStrip.vue'
-import { COLUMNS, DETAIL_ACTIVITIES, ROW_ACTIONS, columnsFor, gridOf, tableRuler, type ColKey, type Domain, type RowAction } from './spec'
+import { COLUMNS, DETAIL_ACTIVITIES, GROW_COL, ROW_ACTIONS, columnsFor, gridOf, nameRemFor, tableRuler, type ColKey, type Domain, type RowAction } from './spec'
 import { flatRows, reorderEdits, type DocGroup, type DocRow } from './rows'
 import { useItemMenu } from './item-menu'
-import { hasCard } from '../item-card-spec'
+import { hasCard, kindPhrase } from '../item-card-spec'
 
 const props = withDefaults(defineProps<{
   domain: Domain
@@ -88,13 +88,15 @@ const actsRem = (g: DocGroup): number => (actsFor(g).length - 1) * 1.9 + 2.5
 /** 组头里的法术位圆点（Tidy5e 组头 SpellSlotTracker）占的宽度，加给名字列。 */
 const extraRem = (g: DocGroup): number => (g.usesSlots ? g.pips.length * 1.15 + 6 : 0)
 /** 这一组（depth 0 是组头和普通行，1 是容器里的东西）的列模板：表头和行共用，名字列宽度在整张表的尺子上（sheetStyle）。 */
-const grid = (g: DocGroup, depth = 0) => gridOf(cols(g, depth), actsRem(g))
+const grid = (g: DocGroup, depth = 0) => gridOf(cols(g, depth), actsRem(g), depth ? undefined : GROW_COL[props.domain])
 const gridStyle = (g: DocGroup, depth = 0): Record<string, string> => ({ gridTemplateColumns: grid(g, depth).template })
 /** 整张表一把尺子：所有组、所有层的名字列一样宽，一起左右滑（驾驶员 12-07：各分类名字列不能一个宽一个窄）。 */
 const sheetStyle = computed(() => tableRuler(props.groups.flatMap((g) => [
   { fixedRem: grid(g).fixedRem, extraRem: extraRem(g) },
   ...(g.rows.some((r) => r.children.length) ? [{ fixedRem: grid(g, 1).fixedRem, extraRem: 0 }] : []),
-])))
+]), GROW_COL[props.domain] ? nameRemFor(Math.max(0, ...props.groups.flatMap((g) => flatRows(g.rows)).map((r) => nameUnits(r.name)))) : undefined))
+/** 名字的宽度（按汉字算：汉字 1，其余字符约半个）；名字列宽按本表最长的一个定。 */
+const nameUnits = (name: string): number => [...name].reduce((n, c) => n + (/[\u2e80-\u9fff\uff00-\uffef]/.test(c) ? 1 : 0.55), 0)
 const rowsOf = (g: DocGroup): Array<DocRow & { depth: number; head: boolean }> => {
   const out: Array<DocRow & { depth: number; head: boolean }> = []
   const walk = (rs: DocRow[], depth: number): void => { rs.forEach((r, i) => { out.push({ ...r, depth, head: depth > 0 && i === 0 }); if (r.children.length && openBoxes.value.has(r.id)) walk(r.children, depth + 1) }) }
@@ -184,13 +186,14 @@ function facts(r: DocRow): string[] {
           <div v-if="opened.has(r.id)" class="dt-detail">
             <p v-if="facts(r).length" class="dt-facts" data-testid="ps-facts"><b>这一件</b>{{ facts(r).join(' · ') }}</p>
             <EntryPage v-if="r.ref" :entry-ref="r.ref as never" body-only />
+            <p v-else-if="r.description" class="dt-desc" data-testid="ps-shown-desc">{{ r.description }}</p>
             <p v-else-if="plain(r.item?.system?.description?.value)" class="dt-desc">{{ plain(r.item.system.description.value) }}</p>
             <p v-else class="ps-drawer-note">这一项没有说明文字。</p>
             <ul v-if="DETAIL_ACTIVITIES[domain] && Array.isArray(r.ctx?.activities) && r.ctx.activities.length" class="dt-activities" aria-label="活动">
               <li v-for="(a, i) in r.ctx.activities" :key="i"><b>{{ a.name }}</b><span v-if="a.labels?.activation">{{ a.labels.activation }}</span><span v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</span><span v-if="a.labels?.save">{{ a.labels.save }}</span><span v-if="a.labels?.range">{{ a.labels.range }}</span><span v-if="a.labels?.target">{{ a.labels.target }}</span></li>
             </ul>
             <div class="dt-detail-foot">
-              <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust" @click="onMenu(r, 'edit')">{{ hasCard(r.type) ? (r.type === 'spell' ? '调整这个法术' : '调整这件物品') : '编辑' }}</button>
+              <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust" @click="onMenu(r, 'edit')">{{ hasCard(r.type) ? `调整${kindPhrase(r.type)}` : '编辑' }}</button>
               <button v-if="hasCard(r.type)" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(r, 'acts')">调整动作</button>
             </div>
           </div>

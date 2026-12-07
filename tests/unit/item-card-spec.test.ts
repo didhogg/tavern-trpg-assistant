@@ -9,7 +9,7 @@ describe('法术卡登记', () => {
     expect(itemTabs('spell')).toEqual(['desc', 'detail', 'acts', 'effects'])
     expect(itemTabs('loot')).toEqual(['desc', 'detail'])
     expect(hasCard('spell')).toBe(true)
-    expect(hasCard('feat')).toBe(false)
+    expect(hasCard('class')).toBe(false)
   })
   it('「材料」栏只在有材料成分时出现', () => {
     const titles = (properties: string[]) => visibleSections('spell', { properties }, null).map((s) => s.title)

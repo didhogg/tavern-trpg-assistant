@@ -47,18 +47,28 @@ export const NAME_MAX_SHARE = 42
 export const PIN_ACTS_MIN_REM = 34
 /** 表头和每一行共用的列模板：名字（宽度由整张表统一定，见 tableRuler）· 各列固定宽 · 空位 · 行按钮（最后一格）。
  *  表头和行用同一份，所以对得齐；名字列整张表一样宽，所以各分类对得齐。fixedRem = 名字列以外这一组占的宽度。 */
-export function gridOf(cols: ColKey[], actsRem: number): { template: string; fixedRem: number } {
-  const fixed = cols.reduce((n, k) => n + COLUMNS[k].rem, 0)
-  return { template: ['var(--dt-name)', ...cols.map((k) => `${COLUMNS[k].rem}rem`), 'minmax(0, 1fr)', `${actsRem}rem`].join(' '), fixedRem: fixed + actsRem }
+export function gridOf(cols: ColKey[], actsRem: number, grow?: ColKey): { template: string; fixedRem: number } {
+  const growing = !!grow && cols.includes(grow)
+  const rem = (k: ColKey): number => (growing && k === grow ? Math.max(COLUMNS[k].rem, GROW_MIN_REM) : COLUMNS[k].rem)
+  const fixed = cols.reduce((n, k) => n + rem(k), 0)
+  // 吃剩余宽度的那一列用 minmax(最小宽, 1fr)，不再留空位列；没登记的页照旧（名字列吃剩余宽度，列右靠）
+  return { template: ['var(--dt-name)', ...cols.map((k) => (growing && k === grow ? `minmax(${rem(k)}rem, 1fr)` : `${rem(k)}rem`)), ...(growing ? [] : ['minmax(0, 1fr)']), `${actsRem}rem`].join(' '), fixedRem: fixed + actsRem }
 }
+/** 登记：这一页哪一列吃剩余宽度（名字列只留到够用，列紧贴名字，驾驶员 12-08：特性页四列离标题太远）。没登记的页不变（行动 / 背包 / 法术）。 */
+export const GROW_COL: Partial<Record<Domain, ColKey>> = { feature: 'featureSource', effect: 'source' }
+/** 吃剩余宽度的列最窄多宽（rem；来源文字放得下一行）。 */
+export const GROW_MIN_REM = 9
+/** 名字列宽（rem）：本表最长名字 × 字宽 + 首字方块与边距，至少 NAME_MIN_REM；上限在 tableRuler 里按窗口比例封顶。 */
+export const nameRemFor = (longest: number): number => Math.max(NAME_MIN_REM, Math.ceil(longest * 1.05) + 4)
 /** 整张表的尺子（所有组、所有层共用一把）：fixedRem = 各组里名字列以外最宽的那个；extraRem = 组头里最多要给名字列加的宽度（法术位圆点）。
  *  名字列 = 窗口宽 − 最宽那组的其余部分（宽窗口时名字吃掉多出来的空位，窄了就停在最小宽度，整张表一起左右滑）。 */
-export function tableRuler(groups: Array<{ fixedRem: number; extraRem: number }>): Record<string, string> {
+export function tableRuler(groups: Array<{ fixedRem: number; extraRem: number }>, nameRem?: number): Record<string, string> {
   const fixed = Math.max(0, ...groups.map((g) => g.fixedRem))
   const extra = Math.max(0, ...groups.map((g) => g.extraRem))
   return {
-    '--dt-name-min': `min(${NAME_MIN_REM + extra}rem, ${NAME_MAX_SHARE}cqw)`,
-    '--dt-name': `max(var(--dt-name-min), calc(100cqw - ${fixed}rem))`,
+    '--dt-name-min': `min(${(nameRem ?? NAME_MIN_REM) + extra}rem, ${NAME_MAX_SHARE}cqw)`,
+    // 登记了吃宽度的列（GROW_COL）：名字列就是够用的宽度，剩下的归那一列；没登记：名字列吃剩余宽度
+    '--dt-name': nameRem === undefined ? `max(var(--dt-name-min), calc(100cqw - ${fixed}rem))` : 'var(--dt-name-min)',
     minWidth: `calc(var(--dt-name-min) + ${fixed}rem)`,
   }
 }

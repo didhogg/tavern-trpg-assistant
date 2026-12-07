@@ -9,7 +9,7 @@ import PlacePage from './PlacePage.vue'
 import { openFields, openItemCard } from '../edit-open'
 import { PINS_PATH, pinsOf, type DocRow } from './rows'
 import { MENU_OFF } from './spec'
-import { hasCard } from '../item-card-spec'
+import { hasCard, kindPhrase } from '../item-card-spec'
 
 export interface MenuEntry { key: string; label: string; danger?: boolean; disabled?: boolean }
 
@@ -35,7 +35,7 @@ export function useItemMenu() {
     const npc = person.sheet?.view?.base?.isNPC === true
     const out: MenuEntry[] = []
     if (r.ref) out.push({ key: 'lib', label: '查看资料' })
-    out.push({ key: 'edit', label: hasCard(r.type) ? (r.type === 'spell' ? '编辑这个法术' : '编辑这件物品') : '编辑', disabled: ro })
+    out.push({ key: 'edit', label: hasCard(r.type) ? `编辑${kindPhrase(r.type)}` : '编辑', disabled: ro })
     if (hasCard(r.type)) out.push({ key: 'acts', label: '调整动作', disabled: ro })
     if (r.ctx?.uses?.hasRecharge) out.push({ key: 'charge', label: r.ctx.uses.isOnCooldown ? '充能（恢复）' : '消耗充能', disabled: ro })
     if (npc && 'quantity' in s) out.push({ key: 'gear', label: (s.properties ?? []).includes('gear') ? '取消随身装备' : '标为随身装备', disabled: ro })
