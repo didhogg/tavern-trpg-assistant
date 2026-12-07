@@ -49,7 +49,18 @@ try {
   assert.ok(pack.bookData?.some((e) => e.id === book.id && e.data.length > 0), '导出包含本地已安装的正文')
   assert.ok(pack.spell.every((e) => e.source === book.source), '整包只含打开的书中的法术')
 
+  // 书目一行的 ⋯：官方的书也能单独导出（书目条目 + 正文，不带法术等别的条目）
   const packPage = page.getByTestId('pack-page')
+  await packPage.getByRole('button', { name: /^书/ }).click()
+  const bookRow = packPage.getByTestId('book-row').first()
+  const bookRowName = (await bookRow.locator('.lib-name').innerText()).trim()
+  await bookRow.getByRole('button', { name: /的更多操作/ }).click()
+  const bookFile = await download('导出这一条', `${bookRowName}.json`, '00-book-row-menu.png')
+  assert.deepEqual(Object.keys(bookFile).sort(), ['_meta', 'book', 'bookData'])
+  assert.equal(bookFile.book.length, 1)
+  assert.equal(bookFile._meta.sources[0].json, book.source)
+  assert.ok(bookFile.bookData.some((e) => e.id === book.id && e.data.length > 0), '单本书导出带正文')
+  await packPage.getByRole('button', { name: /^全部/ }).click()
   await packPage.locator('input[type=search]').fill('火球术')
   await packPage.getByText('火球术', { exact: true }).click()
   const entryMenu = page.getByRole('button', { name: '这一条 的更多操作' })
@@ -94,6 +105,24 @@ try {
     { whole: 4, single: 4, source: 'ExportQA1' },
     { whole: 5, single: 5, source: 'ExportQA2' },
   ], unchanged: true })
+  // 自制包里的书：从所属包按编号单独导出（书目 + 正文，不带包里别的条目）
+  const mineBook = await page.evaluate(async ([pin, entry]) => {
+    const lib = eval(pin)._s.get('app').svc().backend.library
+    const mark = 'ExportQA3'
+    await lib.service.brewImport('cn-brew', [{ name: `${mark}.json`, text: JSON.stringify({
+      _meta: { ...entry._meta, sources: [...entry._meta.sources, { json: mark, full: mark, abbreviation: mark }] },
+      book: [{ name: '导出测试书', id: mark, source: mark, group: 'other', contents: [{ name: '第一章' }] }],
+      bookData: [{ id: mark, data: [{ type: 'section', name: '第一章', entries: ['正文一行'] }] }],
+      spell: [{ ...entry.spell[0], source: mark }],
+    }) }])
+    const view = await lib.currentView()
+    const packs = await lib.brewPacks.list('cn-brew', view)
+    const pack = packs.find((p) => p.sources.includes(mark))
+    const row = (await lib.service.brewCorpora('cn-brew', view)).book?.find((r) => r.id === mark)
+    const file = await lib.custom.exportSelection({ kind: 'corpus', set: 'cn-brew', prop: 'book', hash: row.hash, source: mark, docIdLocal: pack.docIdLocal })
+    return { keys: Object.keys(file.body).sort(), books: file.body.book.map((b) => b.id), data: file.body.bookData.map((b) => b.id) }
+  }, [P, entry])
+  assert.deepEqual(mineBook, { keys: ['_meta', 'book', 'bookData'], books: ['ExportQA3'], data: ['ExportQA3'] })
   console.log(`PASS ${engine} 书架整包与单条导出，文件名、正文、来源、只读检查通过`)
 } finally {
   await ctx?.close()
