@@ -179,3 +179,33 @@
 .dt-empty { margin: var(--sp-1) var(--sp-3) var(--sp-2); }
 .ps-fav-open { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .ps-fav-qty { display: inline-flex; align-items: center; gap: var(--sp-1); }
+
+/* ===== 分组表的列布局（DocTable；驾驶员 12-07）：名字列固定留够宽，其余列放不下就整张表左右滑 =====
+   表头、子表头、每一行用同一份 grid-template-columns（DocTable 里 gridOf），所以列名和下面的数字一定对齐。
+   名字（含首字方块）粘在左边、行按钮粘在右边，滑的时候一直看得到；多出来的宽度全给名字。 */
+.dt-tbl .dt-frame { overflow-x: auto; overscroll-behavior-x: contain; border-radius: var(--r-sm); }
+.dt-tbl .dt-frame:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 2px; }
+.dt-tbl .dt-sheet { display: grid; gap: var(--sp-4); }
+.dt-tbl .dt-grp { overflow: clip; }
+.dt-tbl .dt-head, .dt-tbl .dt-main, .dt-tbl .dt-subhead { display: grid; align-items: center; column-gap: 0; padding: 0; }
+.dt-tbl .dt-main { min-height: 44px; padding-block: 2px; }
+.dt-tbl .dt-subhead { padding-block: 2px; }
+.dt-tbl .dt-row { background: var(--surface); }
+.dt-tbl .dt-row[data-depth] { background: var(--bg-sunk); }
+.dt-tbl .dt-main { background: inherit; }
+.dt-tbl .dt-main:hover { background: var(--bg-hover); }
+.dt-tbl .dt-row[data-open] > .dt-main { background: var(--bg-sunk); }
+.dt-tbl .dt-cols { display: contents; background: inherit; }
+.dt-tbl .dt-cols > span, .dt-tbl .dt-cell { min-width: 0; text-align: center; justify-content: center; overflow: hidden; }
+.dt-tbl .dt-cols > span:not(.dt-acts-col) { display: block; }
+.dt-tbl .dt-who { position: sticky; left: 0; z-index: 2; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 0 var(--sp-2) 0 var(--sp-3); background: inherit; }
+.dt-tbl .dt-who--head { padding-left: var(--sp-1); }
+.dt-tbl .dt-acts, .dt-tbl .dt-acts-col { position: sticky; right: 0; z-index: 2; justify-content: flex-end; box-sizing: border-box; padding-right: var(--sp-1); background: inherit; }
+.dt-tbl .dt-acts-col { display: flex; align-items: center; }
+.dt-tbl .dt-subhead { background: var(--bg-sunk); }
+.dt-tbl .dt-head { background: var(--bg-side); }
+/* 名字最多两行，放不下才省略；完整名字在鼠标悬停提示里 */
+.dt-tbl .dt-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }
+/* 还有列被藏在边上时，固定列带一道细阴影当提示 */
+.dt-tbl .dt-frame[data-more-left] .dt-who { box-shadow: 8px 0 8px -8px rgb(0 0 0 / .28); }
+.dt-tbl .dt-frame[data-more-right] .dt-acts, .dt-tbl .dt-frame[data-more-right] .dt-acts-col { box-shadow: -8px 0 8px -8px rgb(0 0 0 / .28); }

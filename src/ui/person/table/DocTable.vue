@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 人物的分组表（照搬 Tidy5e components/table-quadrone + shared/*Tables.svelte）：
 //   组头（点了折叠 · 组名 · 条数 · 组头插槽（法术位）· 列名 · ＋ 新建这一类）→ 行（首字 · 名字 · 小字 · 列格 · 行按钮 · ⋯）→ 点名字展开说明与活动。
-// 列 / 行按钮 / ⋯ 菜单都按登记（spec.ts、item-menu.ts）；窄时按 Tidy5e 的优先级先收次要列（看表格自己的宽度）。
+// 列 / 行按钮 / ⋯ 菜单都按登记（spec.ts、item-menu.ts）；列放不下时整张表左右滑（名字列固定在左、行按钮固定在右，表头和每一行用同一份列模板所以对得齐；驾驶员 12-07）。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePersonStore } from '../../../stores/person'
 import EntryPage from '../../libview/EntryPage.vue'
@@ -11,7 +11,7 @@ import Cell from './Cell.vue'
 import { openEntry } from '../../libview/open'
 import { named, signed } from '../view'
 import PinStrip from './PinStrip.vue'
-import { COLUMNS, DETAIL_ACTIVITIES, ROW_ACTIONS, columnsFor, hiddenColumns, type ColKey, type Domain, type RowAction } from './spec'
+import { COLUMNS, DETAIL_ACTIVITIES, ROW_ACTIONS, columnsFor, gridOf, type ColKey, type Domain, type RowAction } from './spec'
 import type { DocGroup, DocRow } from './rows'
 import { useItemMenu } from './item-menu'
 
@@ -34,12 +34,13 @@ const person = usePersonStore()
 const menu = useItemMenu()
 const ro = computed(() => person.readOnly)
 
-const root = ref<HTMLElement | null>(null)
-const width = ref(800)
+/** 左右滑：边上有没有被藏起来的列（给固定列加一道阴影当提示）。 */
+const scroller = ref<HTMLElement | null>(null)
+const edge = ref({ left: false, right: false })
+const measure = (): void => { const el = scroller.value; if (el) edge.value = { left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 } }
 let obs: ResizeObserver | null = null
-onMounted(() => { if (!root.value) return; obs = new ResizeObserver((e) => { width.value = e[0].contentRect.width }); obs.observe(root.value); width.value = root.value.clientWidth })
+onMounted(() => { if (!scroller.value) return; obs = new ResizeObserver(measure); obs.observe(scroller.value); if (scroller.value.firstElementChild) obs.observe(scroller.value.firstElementChild); measure() })
 onBeforeUnmount(() => obs?.disconnect())
-const remPx = computed(() => root.value ? parseFloat(getComputedStyle(root.value).fontSize) || 16 : 16)
 
 const collapsed = ref(new Set<string>())
 const opened = ref(new Set<string>())
@@ -65,15 +66,17 @@ const shown = (r: DocRow, a: string): boolean => {
 
 /** 这一组实际占位的行按钮：菜单一定有，其他按钮至少一行用得上才占位（表头、每一行、收列的宽度账用同一份）。 */
 const actsFor = (g: DocGroup): RowAction[] => acts.value.filter((a) => a === 'menu' || g.rows.some((r) => shown(r, a) || r.children.some((c) => shown(c, a))))
-const cols = (g: DocGroup, depth = 0) => {
-  // 容器里的东西用自己的一组列（Tidy5e containerContents 分区：价格 · 数量 · 重量），不跟着「容器」组只有容量一列
-  const spec = columnsFor(props.domain, depth ? 'contents' : g.type)
-  // 行按钮占的宽度也要留出来
-  // 行按钮、组头里的法术位圆点（Tidy5e 组头 SpellSlotTracker）占的宽度也要留出来
-  const reserved = 2.5 + (actsFor(g).length - 1) * 1.9 + (g.usesSlots ? g.pips.length * 1.15 + 6 : 0)
-  const hide = hiddenColumns(width.value, remPx.value, spec, reserved)
-  return spec.sorted.filter((k) => !hide.has(k))
-}
+// 容器里的东西用自己的一组列（Tidy5e containerContents 分区：价格 · 数量 · 重量），不跟着「容器」组只有容量一列
+const cols = (g: DocGroup, depth = 0): ColKey[] => columnsFor(props.domain, depth ? 'contents' : g.type)
+/** 行按钮一栏的宽度（rem）：表头那一格和每一行的按钮同一个数。 */
+const actsRem = (g: DocGroup): number => (actsFor(g).length - 1) * 1.9 + 2.5
+/** 组头里的法术位圆点（Tidy5e 组头 SpellSlotTracker）占的宽度，加给名字列。 */
+const extraRem = (g: DocGroup): number => (g.usesSlots ? g.pips.length * 1.15 + 6 : 0)
+/** 这一组（depth 0 是组头和普通行，1 是容器里的东西）的列模板：表头和行共用。 */
+const grid = (g: DocGroup, depth = 0) => gridOf(cols(g, depth), actsRem(g), extraRem(g))
+const gridStyle = (g: DocGroup, depth = 0): Record<string, string> => ({ gridTemplateColumns: grid(g, depth).template })
+/** 整张表最少多宽：各组各层里最宽的那个（所有组同宽，所以卡片边缘对齐、一起滑）。 */
+const sheetMin = computed(() => `${Math.max(0, ...props.groups.flatMap((g) => [grid(g).minRem, ...(g.rows.some((r) => r.children.length) ? [grid(g, 1).minRem] : [])])) + 1}rem`)
 const rowsOf = (g: DocGroup): Array<DocRow & { depth: number; head: boolean }> => {
   const out: Array<DocRow & { depth: number; head: boolean }> = []
   const walk = (rs: DocRow[], depth: number): void => { rs.forEach((r, i) => { out.push({ ...r, depth, head: depth > 0 && i === 0 }); if (r.children.length && openBoxes.value.has(r.id)) walk(r.children, depth + 1) }) }
@@ -86,7 +89,6 @@ function onMenu(r: DocRow, key: string): void {
   menu.run(r, key)
 }
 const plain = (html: unknown): string => String(html ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim()
-const colW = (k: ColKey): string => `${COLUMNS[k].rem}rem`
 /** 展开最上面的「这一件」：人物手里这一件现在的数值（取这件物品自己的字段，改过就跟着变；库原文在下面）。 */
 function facts(r: DocRow): string[] {
   const s = r.item?.system ?? {}
@@ -104,19 +106,23 @@ function facts(r: DocRow): string[] {
 </script>
 
 <template>
-  <div ref="root" class="dt" :data-testid="testid">
+  <div class="dt dt-tbl" :data-testid="testid">
     <PinStrip v-if="tab" :tab="tab" />
+    <div ref="scroller" class="dt-frame" role="region" aria-label="表格，列多放不下时可以左右滑动" tabindex="0" :data-more-left="edge.left || undefined" :data-more-right="edge.right || undefined" @scroll.passive="measure">
+    <div class="dt-sheet" :style="{ minWidth: sheetMin }">
     <section v-for="grp in groups" :key="grp.key" class="dt-grp" :data-collapsed="collapsed.has(grp.key) || undefined" :data-testid="`${testid}-${grp.key}`">
-      <header class="dt-head">
+      <header class="dt-head" :style="gridStyle(grp)">
+        <div class="dt-who dt-who--head">
         <button class="dt-fold" type="button" :aria-expanded="!collapsed.has(grp.key)" :aria-label="`${collapsed.has(grp.key) ? '展开' : '收起'}${grp.label}`" @click="collapsed = toggle(collapsed, grp.key)">
           <Icon name="caret-right" :size="12" /><b>{{ grp.label }}</b><small>{{ grp.rows.length }}</small>
         </button>
         <label v-if="selecting" class="dt-pick dt-pick--group" :title="`全选${grp.label}`"><input type="checkbox" :checked="grp.rows.length > 0 && grp.rows.every((r) => selected.has(r.id))" :disabled="!grp.rows.length" :aria-label="`全选${grp.label}`" data-testid="ps-group-pick" @change="emit('pickGroup', grp)"></label>
         <MoreMenu v-if="grp.custom" :label="`分组「${grp.label}」`" :items="[{ key: 'rename', label: '改名', disabled: ro }, { key: 'remove', label: '删除分组（里面的东西放回默认分组）', danger: true, disabled: ro }]" @select="(k: string) => (k === 'rename' ? emit('renameSection', grp.label) : emit('removeSection', grp.label))" />
         <slot name="group" :group="grp" />
+        </div>
         <span class="dt-cols" aria-hidden="true">
-          <span v-for="k in cols(grp)" :key="k" :style="{ width: colW(k) }">{{ COLUMNS[k].label }}</span>
-          <span class="dt-acts-col" :style="{ width: `${(actsFor(grp).length - 1) * 1.9 + 2.25}rem` }">
+          <span v-for="k in cols(grp)" :key="k">{{ COLUMNS[k].label }}</span>
+          <span class="dt-acts-col">
             <button v-if="creatable" class="dt-add" type="button" :disabled="ro" :aria-label="`新建${grp.label}`" @click="emit('create', grp)"><Icon name="plus" :size="14" /></button>
           </span>
         </span>
@@ -124,21 +130,23 @@ function facts(r: DocRow): string[] {
       <p v-if="!collapsed.has(grp.key) && grp.custom && !grp.rows.length" class="ps-drawer-note dt-empty" data-testid="ps-group-empty">这个分组还是空的。点「选择」勾上东西，再点「移到分组…」放进来。</p>
       <ul v-if="!collapsed.has(grp.key)" class="dt-rows">
         <template v-for="r in rowsOf(grp)" :key="r.id">
-        <li v-if="r.head" class="dt-subhead" aria-hidden="true">
-          <span class="dt-subhead-name" :style="{ paddingLeft: `${r.depth * 1.25}rem` }">里面的东西</span>
-          <span class="dt-cols"><span v-for="k in cols(grp, r.depth)" :key="k" :style="{ width: colW(k) }">{{ COLUMNS[k].label }}</span><span class="dt-acts-col" :style="{ width: `${(actsFor(grp).length - 1) * 1.9 + 2.25}rem` }" /></span>
+        <li v-if="r.head" class="dt-subhead" aria-hidden="true" :style="gridStyle(grp, r.depth)">
+          <span class="dt-subhead-name dt-who" :style="{ paddingLeft: `${r.depth * 1.25}rem` }">里面的东西</span>
+          <span class="dt-cols"><span v-for="k in cols(grp, r.depth)" :key="k">{{ COLUMNS[k].label }}</span><span class="dt-acts-col" /></span>
         </li>
         <li class="dt-row" :data-open="opened.has(r.id) || undefined" :data-depth="r.depth || undefined" data-testid="ps-row" :data-id="r.id">
-          <div class="dt-main">
+          <div class="dt-main" :style="gridStyle(grp, r.depth)">
+            <div class="dt-who">
             <label v-if="selecting" class="dt-pick"><input type="checkbox" :checked="selected.has(r.id)" :aria-label="`选中${r.name}`" data-testid="ps-row-pick" @change="emit('pick', r.id)"></label>
             <span v-if="r.depth" class="dt-indent" :style="{ width: `${r.depth * 1.25}rem` }" aria-hidden="true"><Icon name="arrow-elbow-down-right" :size="12" /></span>
             <button v-if="r.children.length" class="dt-box" type="button" :aria-expanded="openBoxes.has(r.id)" :aria-label="`${openBoxes.has(r.id) ? '收起' : '展开'}${r.name}里的东西`" @click="openBoxes = toggle(openBoxes, r.id)"><Icon name="caret-right" :size="12" /></button>
             <span v-else class="dt-initial" aria-hidden="true">{{ r.name.slice(0, 1) }}</span>
             <div class="dt-name">
-              <span class="dt-title dt-title--text">{{ r.name }}<small v-if="Number(r.item?.system?.quantity) > 1" class="dt-qty">×{{ r.item.system.quantity }}</small></span>
+              <span class="dt-title dt-title--text" :title="r.name">{{ r.name }}<small v-if="Number(r.item?.system?.quantity) > 1" class="dt-qty">×{{ r.item.system.quantity }}</small></span>
               <small v-if="r.subtitle">{{ r.subtitle }}</small>
             </div>
-            <span v-for="k in cols(grp, r.depth)" :key="k" class="dt-cell" :style="{ width: colW(k) }" :data-col="k"><Cell :col="k" :row="r" /></span>
+            </div>
+            <span v-for="k in cols(grp, r.depth)" :key="k" class="dt-cell" :data-col="k"><Cell :col="k" :row="r" /></span>
             <span class="dt-acts">
               <template v-for="a in actsFor(grp)" :key="a">
                 <template v-if="a !== 'menu' && shown(r, a)">
@@ -171,5 +179,7 @@ function facts(r: DocRow): string[] {
         </template>
       </ul>
     </section>
+    </div>
+    </div>
   </div>
 </template>

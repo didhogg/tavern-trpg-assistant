@@ -76,7 +76,7 @@ try {
   for (const [tab, id] of [['spell', 'ps-spells'], ['attr', 'ps-attr'], ['bag', 'ps-bag'], ['effect', 'ps-effects']]) {
     await page.getByTestId(`ps-tab-${tab}`).click(); await page.getByTestId(id).waitFor(); await settle(page, 500)
     await toPanel(`ps-panel-${tab}`); await shot(`narrow-${tab}`)
-    const over = await page.getByTestId(id).evaluate((e) => [...e.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > 391 && x.getBoundingClientRect().width > 0).map((x) => `${x.tagName}.${[...x.classList].join('.')}@${Math.round(x.getBoundingClientRect().right)}`).slice(0, 4))
+    const over = await page.getByTestId(id).evaluate((e) => [...e.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > 391 && x.getBoundingClientRect().width > 0 && !x.parentElement?.closest('.dt-frame')).map((x) => `${x.tagName}.${[...x.classList].join('.')}@${Math.round(x.getBoundingClientRect().right)}`).slice(0, 4))
     check(`窄屏 · ${tab}：不超出窗口`, over.length === 0, over.join(' '))
   }
 } catch (e) {

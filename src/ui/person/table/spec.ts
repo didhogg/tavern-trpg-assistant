@@ -1,4 +1,4 @@
-// 人物表格的登记（照搬 Tidy5e：列 = registry/features/columns.ts，哪页哪组显示哪些列、顺序、窄时先收谁 = registry/partitions/columns.ts，
+// 人物表格的登记（照搬 Tidy5e：列 = registry/features/columns.ts，哪页哪组显示哪些列、顺序 = registry/partitions/columns.ts；窄了不收列，让列左右滑（驾驶员 12-07），
 // 每行按钮 = registry/partitions/row-actions.ts）。表格组件只按这里画，各页不再各自接列。列名是界面文字；每列读什么见 Cell.vue。
 export type Domain = 'action' | 'inventory' | 'spell' | 'feature' | 'effect'
 export type ColKey = 'charges' | 'uses' | 'roll' | 'formula' | 'range' | 'target' | 'time' | 'recovery' | 'featureSource' | 'price' | 'quantity' | 'weight'
@@ -13,41 +13,38 @@ export const COLUMNS: Record<ColKey, { label: string; rem: number }> = {
   duration: { label: '持续', rem: 6 },
 }
 
-type Part = Partial<Record<ColKey, { order: number; priority: number }>>
-/** 分区：domain → 组的物品类型（或 default）→ 列（order 排序；priority 小的先收）。 */
-const P = (o: Record<string, [number, number]>): Part => Object.fromEntries(Object.entries(o).map(([k, [order, priority]]) => [k, { order, priority }]))
+type Part = Partial<Record<ColKey, number>>
+/** 分区：domain → 组的物品类型（或 default）→ 列（数字 = 顺序，小的靠左）。 */
+const P = (o: Record<string, number>): Part => o
 export const PARTITIONS: Record<Domain, Record<string, Part>> = {
-  action: { default: P({ charges: [100, 500], roll: [200, 400], formula: [300, 600], range: [400, 300], target: [500, 200], time: [600, 250] }) },
-  feature: { default: P({ uses: [100, 500], time: [200, 400], recovery: [400, 200], featureSource: [500, 100] }) },
-  // 背包：窄时数量最后收（priority 小的先收：价格 → 重量 → 公式 → 命中 → 时间 → 次数 → 数量）；动作的「时间」列照常保留（驾驶员 12-06：要在背包里看动作）
+  action: { default: P({ charges: 100, roll: 200, formula: 300, range: 400, target: 500, time: 600 }) },
+  feature: { default: P({ uses: 100, time: 200, recovery: 400, featureSource: 500 }) },
+  // 背包：动作的「时间」列照常保留（驾驶员 12-06：要在背包里看动作）；列放不下时左右滑，不再收列（驾驶员 12-07）
   inventory: {
-    consumable: P({ uses: [100, 300], time: [200, 250], price: [300, 200], quantity: [400, 400], weight: [500, 100] }),
-    container: P({ capacity: [100, 200] }),
+    consumable: P({ uses: 100, time: 200, price: 300, quantity: 400, weight: 500 }),
+    container: P({ capacity: 100 }),
     // 容器里面的东西（Tidy5e containerContents 分区）
-    contents: P({ price: [100, 100], quantity: [200, 300], weight: [300, 200] }),
-    loot: P({ price: [100, 200], quantity: [200, 300], weight: [300, 100] }),
-    weapon: P({ charges: [100, 500], time: [200, 450], roll: [300, 400], formula: [400, 300], price: [500, 100], quantity: [600, 600], weight: [700, 200] }),
-    default: P({ uses: [100, 300], time: [200, 250], price: [300, 100], quantity: [400, 400], weight: [500, 200] }),
+    contents: P({ price: 100, quantity: 200, weight: 300 }),
+    loot: P({ price: 100, quantity: 200, weight: 300 }),
+    weapon: P({ charges: 100, time: 200, roll: 300, formula: 400, price: 500, quantity: 600, weight: 700 }),
+    default: P({ uses: 100, time: 200, price: 300, quantity: 400, weight: 500 }),
   },
-  spell: { default: P({ uses: [100, 200], components: [100, 300], school: [200, 100], time: [300, 500], target: [400, 400], range: [500, 600], roll: [600, 700] }) },
-  effect: { default: P({ source: [100, 100], duration: [200, 200] }) },
+  spell: { default: P({ uses: 100, components: 100, school: 200, time: 300, target: 400, range: 500, roll: 600 }) },
+  effect: { default: P({ source: 100, duration: 200 }) },
 }
 
-/** 一组的列（按 order 排）+ 收列顺序（priority 从小到大）。 */
-export function columnsFor(domain: Domain, groupType: string | null): { sorted: ColKey[]; dropOrder: ColKey[] } {
+/** 一组的列（按顺序排）。 */
+export function columnsFor(domain: Domain, groupType: string | null): ColKey[] {
   const part = (groupType && PARTITIONS[domain][groupType]) || PARTITIONS[domain].default
   const keys = Object.keys(part) as ColKey[]
-  return { sorted: [...keys].sort((a, b) => part[a]!.order - part[b]!.order), dropOrder: [...keys].sort((a, b) => part[a]!.priority - part[b]!.priority) }
+  return [...keys].sort((a, b) => part[a]! - part[b]!)
 }
-/** 名字列至少留多宽（Tidy5e COLUMN_PRIMARY_MIN_WIDTH_REMS）；其余按宽度从低优先级开始收。 */
-export const PRIMARY_MIN_REM = 11.5
-export function hiddenColumns(widthPx: number, remPx: number, cols: { sorted: ColKey[]; dropOrder: ColKey[] }, reservedRem: number): Set<ColKey> {
-  let need = cols.sorted.reduce((n, k) => n + COLUMNS[k].rem, 0) + PRIMARY_MIN_REM + reservedRem
-  const avail = widthPx / remPx
-  const hide = new Set<ColKey>()
-  // 优先级最高的那一列（背包是数量）不收：窗口再窄也留着，名字列让一让（驾驶员 12-06：窄窗里要看得到、改得了数量）
-  for (const k of cols.dropOrder.slice(0, -1)) { if (need <= avail) break; hide.add(k); need -= COLUMNS[k].rem }
-  return hide
+/** 名字列至少留多宽（含首字小方块；驾驶员 12-07：名字不能被「…」吃掉，列多了让列左右滑，不挤名字）。 */
+export const NAME_MIN_REM = 13
+/** 表头和每一行共用的列模板：名字（至少 NAME_MIN_REM，有多的就吃掉）· 各列固定宽 · 行按钮。表头和行用同一份，所以对得齐。 */
+export function gridOf(cols: ColKey[], actsRem: number, extraRem = 0): { template: string; minRem: number } {
+  const fixed = cols.reduce((n, k) => n + COLUMNS[k].rem, 0)
+  return { template: [`minmax(${NAME_MIN_REM + extraRem}rem, 1fr)`, ...cols.map((k) => `${COLUMNS[k].rem}rem`), `${actsRem}rem`].join(' '), minRem: NAME_MIN_REM + extraRem + fixed + actsRem }
 }
 
 /** 每行按钮（Tidy5e row-actions 分区里平时（锁定模式）就显示的那些：状态开关 + ⋯；编辑 / 删除在 Tidy5e 解锁时才出现，
