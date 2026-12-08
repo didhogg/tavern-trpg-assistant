@@ -224,3 +224,28 @@
 .ps-identity-extra { align-items: center; }
 .ps-identity-extra-body { display: flex; align-items: center; gap: var(--sp-1); }
 .ps-identity-extra-body > .trpg-input { flex: 1 1 auto; }
+
+.rest-drawer .pf-body { gap: var(--sp-3); }
+.rest-summary, .rest-fields, .rest-row, .rest-reroll { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
+.rest-summary { flex: none; margin: var(--sp-2) var(--sp-4) 0; padding: var(--sp-2) var(--sp-3); background: var(--bg-sunk); border-radius: var(--r-md); }
+.rest-summary strong { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+.rest-muted, .rest-section small { color: var(--text2); }
+.rest-section { border: var(--border) solid var(--line); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); min-width: 0; }
+.rest-section summary { cursor: pointer; min-height: var(--hit-touch); align-content: center; font-weight: 600; }
+.rest-section summary small { margin-inline-start: var(--sp-2); font-weight: 400; }
+.rest-section .rest-row + .rest-row { border-top: var(--border) solid var(--line); }
+.rest-row { min-height: var(--hit-touch); padding-block: var(--sp-1); }
+.rest-label { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; flex: 1 1 12rem; overflow-wrap: anywhere; }
+.rest-section input[type=checkbox] { flex: none; accent-color: var(--primary); }
+.rest-fields label, .rest-adjust { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; }
+.rest-times label { white-space: nowrap; }
+.rest-fields + .rest-fields, .rest-subsection + .rest-subsection { margin-top: var(--sp-2); }
+.rest-rolls { padding: var(--sp-2); color: var(--text2); }
+.rest-number { inline-size: 4.8rem; min-inline-size: 0; }
+.rest-formula { min-inline-size: 0; inline-size: 9rem; max-inline-size: 100%; }
+.rest-foot { flex-wrap: wrap; }
+.rest-reroll .trpg-select-trigger { inline-size: auto; min-inline-size: 0; }
+@media (max-width: 420px) {
+  .rest-reroll { flex: 1 0 100%; }
+  .rest-foot .pf-gap { flex: 1 1 auto; }
+}

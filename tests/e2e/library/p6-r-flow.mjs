@@ -101,11 +101,15 @@ try {
   await page.getByTestId('ps-bio-input-appearance').fill('高个子，深色头发。'); await page.getByTestId('ps-bio-input-trait').focus(); await settle(page, 1500) // 常驻文字框：离开框自动存
   check('⑦ 外貌写进去了', /深色头发/.test(await page.evaluate(`(() => { const h = document.querySelector('#trpg-assistant-root'); const p = [...h.shadowRoot.children].map((c) => c.__vue_app__).find(Boolean).config.globalProperties.$pinia; return String(p._s.get('person').sheet?.system?.details?.appearance ?? '') })()`)))
 
-  // ⑧ 长休、短休不报错；撤销还是正常的人
-  await page.getByTestId('ps-long-rest').click(); await settle(page, 1500)
-  await page.getByTestId('ps-short-rest').click(); await settle(page, 1500)
-  await undo(); await undo()
-  check('⑧ 休息后连撤两步：卡照常', (await page.getByTestId('ps-head').count()) === 1 && /新人物/.test(await page.getByTestId('ps-unit-name').innerText()))
+  // ⑧ 两种休息都能打开预览并取消。确认、写入与撤销由 p6-r-rest 覆盖。
+  for (const kind of ['long', 'short']) {
+    await page.getByTestId(`ps-${kind}-rest`).click()
+    const drawer = page.getByTestId(`rest-${kind}`)
+    await drawer.getByTestId('rest-hp').waitFor()
+    await drawer.getByRole('button', { name: '取消', exact: true }).click()
+    await drawer.waitFor({ state: 'hidden' })
+  }
+  check('⑧ 取消两种休息预览后人物卡照常', (await page.getByTestId('ps-head').count()) === 1 && /新人物/.test(await page.getByTestId('ps-unit-name').innerText()))
 
   // ⑨ 加法术（从库里选）
   await page.getByTestId('ps-tab-spell').click(); await page.getByTestId('ps-spells').waitFor()

@@ -1,3 +1,4 @@
+import { personRest } from './person-rest'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Glossary, ShownFieldInfo } from '../rules/kernel/people'
@@ -204,8 +205,7 @@ export const usePersonStore = defineStore('person', () => {
     const n = amount.toLocaleString('zh-CN')
     return write(each ? `已发放每人 ${n} XP（${ids.length} 人）` : `已发放 ${n} XP，平分给 ${ids.length} 人`, (k) => backend().awardExperience(k, ids, amount, each))
   }
-  /** 短休 / 长休（官方休息，不弹官方窗口；需要掷骰的部分等 P7）。 */
-  const rest = (type: 'short' | 'long') => write(type === 'short' ? '短休' : '长休', (k) => backend().act(k, id.value!, 'rest', id.value!, type, [], {}))
+  const rest = personRest({ ownerKey, id: () => id.value, contextVersion: () => campaign.contextVersion, backend, serial, write })
   /** 某个职业改几级（官方 forLevelChange，和官方 / Tidy5e 等级下拉同一条路）；要玩家做选择的成长会报“没有完成”。 */
   const level = (label: string, classId: string, delta: number) => write(label, (k) => backend().act(k, id.value!, 'levelUpApply', id.value!, classId, delta))
   /**
@@ -383,5 +383,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
+  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
 })

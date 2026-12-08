@@ -13,6 +13,7 @@ import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
 import HpBlock from './HpBlock.vue'
 import VitalDrawers from './VitalDrawers.vue'
+import RestDrawer from './RestDrawer.vue'
 import TempHpDialog from './TempHpDialog.vue'
 import PortraitButton from './avatar/PortraitButton.vue'
 import { openCombat, openFields, openPick } from './edit-open'
@@ -92,6 +93,10 @@ function quickLevel(): void {
 
 const VITAL_TITLES = { hitDice: '生命骰', exhaustion: '力竭', death: '死亡豁免' } as const
 const openVital = (kind: keyof typeof VITAL_TITLES): void => modal.open({ key: `person-${kind}`, title: VITAL_TITLES[kind], component: markRaw(VitalDrawers), props: { kind }, variant: 'dialog', width: 480, height: kind === 'hitDice' ? 540 : 420 })
+const openRest = (kind: 'short' | 'long'): void => modal.open({
+  key: `person-rest-${kind}`, title: `${kind === 'short' ? '短休' : '长休'} · ${s.value.name}`,
+  component: markRaw(RestDrawer), props: { kind }, variant: 'dialog', width: 680, height: 680,
+})
 const openTemp = (): void => modal.open({ key: 'person-temp-hp', title: '临时值', component: markRaw(TempHpDialog), variant: 'dialog', width: 540, height: 500 })
 const toggleInspiration = () => person.edit(sys.value.attributes.inspiration ? '取消灵感' : '获得灵感', [{ kind: 'set', path: 'system.attributes.inspiration', value: !sys.value.attributes.inspiration }])
 const togglePin = () => person.row && roster.pin([person.row.id], !pinned.value)
@@ -125,8 +130,8 @@ const editLevel = () => (crView.value ? openChallenge(s.value.name) : npc.value 
       <PortraitButton />
       <!-- 短休 / 长休放在头像下面（驾驶员 12-02 定）：宽屏左右排，窄屏上下排 -->
       <span class="ps-rests">
-        <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-short-rest" @click="person.rest('short')"><Icon name="hourglass" :size="13" />短休</button>
-        <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-long-rest" @click="person.rest('long')"><Icon name="moon" :size="13" />长休</button>
+        <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-short-rest" @click="openRest('short')"><Icon name="hourglass" :size="13" />短休</button>
+        <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-long-rest" @click="openRest('long')"><Icon name="moon" :size="13" />长休</button>
         <button v-if="hasInspiration" class="trpg-btn trpg-btn--small ps-insp-btn" type="button" :aria-pressed="!!sys.attributes.inspiration" :disabled="ro" data-testid="ps-insp" @click="toggleInspiration"><Icon :name="sys.attributes.inspiration ? 'star-fill' : 'star'" :size="13" />灵感</button>
         <button v-if="hd && hd.max" class="trpg-btn trpg-btn--small ps-hd-btn" type="button" data-testid="ps-hd" @click="openVital('hitDice')"><span>生命骰</span><b>{{ hd.value }}/{{ hd.max }}</b></button>
       </span>

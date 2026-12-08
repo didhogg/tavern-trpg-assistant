@@ -50,7 +50,7 @@ export class KernelPeople {
   private readonly glossaries = new WeakMap<KernelSession, Promise<Glossary>>()
   constructor(private readonly deps: { runtime: KernelRuntime; saves: KernelSaveService }) {}
 
-  private async rev(ownerKey: string): Promise<number> {
+  async rev(ownerKey: string): Promise<number> {
     const k = await this.deps.saves.read(ownerKey)
     if (!k) throw new Error('这个战役还没有绑定结算内核')
     return k.revision
