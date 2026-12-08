@@ -31,7 +31,7 @@
 - [x] C `TextCard`：加「取消」事件、「清空 ✕」按钮；`BioTab` 显示 = 有值 或 刚点了＋（保存 / 取消后无值就收回）
 - [x] D 新 `BioRow.vue`（特征一行一项）+ 编辑器：文字 / 数值+单位（`BioMeasure.vue`）/ 神祇（`BioFaith.vue`，Combobox + 自己写）/ 阵营（✎ 打开特征弹窗的阵营一节）；点＋直接进入编辑
 - [x] E 自定义条目：「＋ 自定义」填 名字 + 内容；存 `flags.tavern-trpg.bioExtra`（列表）；可改名字 / 内容、✕ 删除；一律走现有 `set` 编辑（可撤销）
-- [x] F 传记编辑：纯文本框（12-08 改）；带格式的原来就有提醒、改了保存才压成段落，没改动不写
+- [x] F 传记编辑：普通文字框，无任何提示（12-08 改）；没改动不写
 - [x] G 测试：新 `p6-r-bio` e2e（Chrome + WebKit）、回归 features / effects / card / bag、单元、vue-tsc；重建 dist、NEXT、提交、推送
 
 ## 实际做成与预览的差别 / 结果

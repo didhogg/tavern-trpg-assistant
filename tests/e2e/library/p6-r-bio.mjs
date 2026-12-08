@@ -1,6 +1,6 @@
 // P6-R 背景页重做（驾驶员 12-08）：空白人物，逐项真点并读回：
 // ① 点＋直接进入编辑、取消 / 清空后收回成＋（删得掉）；② 体重 / 身高 = 数字 + 官方单位，写成「70 千克」；③ 信仰 = 写或从库里搜神；④ 阵营 = 写或从库里的阵营下拉选（背景页和「特征」弹窗里同一个下拉）；
-// ⑤ 自定义条目：加 / 改名 / 删；⑥ 大卡清空；⑦ 带格式的传记保存不压扁。
+// ⑤ 自定义条目：加 / 改名 / 删；⑥ 大卡清空；⑦ 传记就是普通文字框，没有任何提示。
 import { mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
 import { buildAll, E2E_PORT, engines, freshFromBase } from './chain-common.mjs'
@@ -171,11 +171,11 @@ try {
   await page.getByTestId('ps-bio-trait').getByRole('button', { name: '取消' }).click(); await settle(page, 500)
   check('⑥ 点＋后取消：卡收回成＋', await page.getByTestId('ps-bio-trait').count() === 0 && await page.getByTestId('ps-bio-add-trait').count() === 1)
 
-  // ⑦ 传记：编辑框是纯文本；原来带格式的，改之前提醒、没改动不写
+  // ⑦ 传记：编辑框就是普通文字框，没有任何提示；没改动不写，改了按段落写回
   await editRaw('x', [{ kind: 'set', path: 'system.details.biography.value', value: '<p>你好</p>' }]); await settle(page, 600)
   await page.getByTestId('ps-bio-biography').getByRole('button', { name: '改传记' }).click(); await settle(page, 300)
   check('⑦ 传记编辑框里是普通文字', await page.getByTestId('ps-bio-biography').locator('textarea').inputValue() === '你好')
-  check('⑦ 只有段落的传记：没有格式提醒', !/带格式/.test(await page.getByTestId('ps-bio-biography').innerText()))
+  check('⑦ 没有任何提示文字', await page.getByTestId('ps-bio-biography').locator('.ps-text-hint').count() === 0)
   await page.getByTestId('ps-bio-biography').locator('textarea').fill('你好呀\n\n第二段'); await page.getByTestId('ps-bio-biography').getByRole('button', { name: '保存' }).click(); await settle(page, 900)
   check('⑦ 普通文字写回成段落', await detail('biography.value') === '<p>你好呀</p><p>第二段</p>', J(await detail('biography.value')))
   const rich = '<h2>出身</h2><p>生于<strong>北境</strong>。</p>'
@@ -183,7 +183,7 @@ try {
   await page.getByTestId('ps-bio-biography').getByRole('button', { name: '改传记' }).click(); await settle(page, 300)
   const src = await page.getByTestId('ps-bio-biography').locator('textarea').inputValue()
   check('⑦ 带格式的传记：编辑框里也是普通文字（看不到格式代码）', !/</.test(src) && /出身/.test(src) && /北境/.test(src), J(src))
-  check('⑦ 并提醒「保存后会变成纯文字段落」', /带格式/.test(await page.getByTestId('ps-bio-biography').innerText()) && /纯文字/.test(await page.getByTestId('ps-bio-biography').innerText()))
+  check('⑦ 带格式的传记也没有提示文字', await page.getByTestId('ps-bio-biography').locator('.ps-text-hint').count() === 0 && !/纯文字|带格式/.test(await page.getByTestId('ps-bio-biography').innerText()))
   await page.getByTestId('ps-bio-biography').getByRole('button', { name: '保存' }).click(); await settle(page, 600)
   check('⑦ 没改动就点保存：不写，原来的格式还在', await detail('biography.value') === rich, J(await detail('biography.value')))
   await page.getByTestId('ps-bio-biography').getByRole('button', { name: '改传记' }).click(); await settle(page, 300)

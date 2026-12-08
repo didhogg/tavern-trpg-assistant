@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bioExtras, formatMeasure, htmlToText, isPlainHtml, parseMeasure, ruleOf, textToHtml, unitChoices } from '../../src/ui/person/bio-spec'
+import { bioExtras, formatMeasure, htmlToText, parseMeasure, ruleOf, textToHtml, unitChoices } from '../../src/ui/person/bio-spec'
 import type { PersonSheet } from '../../src/stores/person'
 
 // 背景页条目登记（12-08）：身高体重带单位、传记保存不压扁格式、自定义条目读写。
@@ -35,20 +35,14 @@ describe('数字 + 单位', () => {
   })
 })
 
-describe('传记的格式', () => {
-  it('只有段落和换行 = 普通文字；有标题 / 加粗 / 列表 / 链接 = 有格式', () => {
-    expect(isPlainHtml('<p>你好</p><p>第二段<br>换行</p>')).toBe(true)
-    expect(isPlainHtml('')).toBe(true)
-    expect(isPlainHtml('<h2>标题</h2><p>x</p>')).toBe(false)
-    expect(isPlainHtml('<p>有<strong>加粗</strong></p>')).toBe(false)
-    expect(isPlainHtml('<ul><li>a</li></ul>')).toBe(false)
-    expect(isPlainHtml('<p>@UUID[Actor.x]{某人}</p>')).toBe(true)
-    expect(isPlainHtml('<p><a href="x">链</a></p>')).toBe(false)
-  })
+describe('传记的文字', () => {
   it('普通文字来回转换不丢内容', () => {
     const html = textToHtml('第一段\n还在第一段\n\n第二段 <尖括号> & 与')
-    expect(isPlainHtml(html)).toBe(true)
+    expect(html).toBe('<p>第一段<br>还在第一段</p><p>第二段 &lt;尖括号&gt; &amp; 与</p>')
     expect(htmlToText(html)).toBe('第一段\n还在第一段\n\n第二段 <尖括号> & 与')
+  })
+  it('原来带格式的传记读出来是去掉标签的文字', () => {
+    expect(htmlToText('<h2>出身</h2><p>生于<strong>北境</strong>。</p><ul><li>一</li></ul>')).toBe('出身\n\n生于北境。\n\n一')
   })
 })
 

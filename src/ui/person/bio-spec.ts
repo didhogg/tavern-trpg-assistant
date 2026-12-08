@@ -49,7 +49,6 @@ export function bioExtras(s: PersonSheet): BioExtra[] {
 }
 export const newExtraId = (): string => `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-/** 传记是官方的 HTML 字段：只有段落和换行 = 普通文字，编辑框直接写文字；带标题 / 列表 / 加粗 / 链接 = 有格式，编辑框里给原始格式代码，免得保存时压扁。 */
-export const isPlainHtml = (html: string): boolean => !/<(?!\/?(?:p|br)\b)[a-z]/i.test(html) && !/&(?!nbsp;|lt;|gt;|amp;)\w+;/.test(html)
+/** 传记是官方的 HTML 字段：编辑框里是普通文字，读出来去掉标签、写回去按段落包起来。 */
 export const htmlToText = (html: string): string => html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim()
 export const textToHtml = (text: string): string => text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')}</p>`).join('')

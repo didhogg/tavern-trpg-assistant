@@ -8,7 +8,7 @@ import { computed, ref } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import BioRow from './BioRow.vue'
 import TextCard from './TextCard.vue'
-import { BIO_EXTRA_PATH, bioExtras, htmlToText, isPlainHtml, newExtraId, ruleOf, textToHtml, unitChoices, type BioExtra } from './bio-spec'
+import { BIO_EXTRA_PATH, bioExtras, htmlToText, newExtraId, ruleOf, textToHtml, unitChoices, type BioExtra } from './bio-spec'
 import { alignment } from './view'
 import { characteristics } from './view-tabs'
 
@@ -18,7 +18,6 @@ const ro = computed(() => person.readOnly)
 
 // ---- 左边的文字卡 ----
 const biographyHtml = computed(() => String(d.value.biography?.value ?? ''))
-const richBio = computed(() => !isPlainHtml(biographyHtml.value))
 interface Card { key: string; title: string; path: string; text: string; html?: boolean }
 const cards = computed<Card[]>(() => [
   { key: 'appearance', title: '外貌', path: 'system.details.appearance', text: String(d.value.appearance ?? '') },
@@ -36,7 +35,7 @@ const filled = computed(() => cards.value.filter((c) => c.text || opened.value.h
 const empty = computed(() => cards.value.filter((c) => !c.text && !opened.value.has(c.key)))
 const cardRefs = ref<Record<string, InstanceType<typeof TextCard> | null>>({})
 async function add(c: Card): Promise<void> { open(c.key); await Promise.resolve(); setTimeout(() => cardRefs.value[c.key]?.start(), 0) }
-/** 传记编辑框是纯文本（驾驶员 12-08）：保存按段落写回官方 HTML；原来带格式（标题 / 列表 / 加粗 / 链接）的，改文字保存后格式会变成纯文字段落，编辑框里先提醒一句。没改动不写。 */
+/** 传记编辑框就是普通文字框（驾驶员 12-08：和别的文字一样直接写，不提示）：保存时一段一段写回官方 HTML 字段；没改动不写。 */
 const asHtml = (c: Card, text: string): string => (c.html ? textToHtml(text) : text)
 async function saveCard(c: Card, text: string): Promise<void> { await person.edit(`改了${c.title}`, [{ kind: 'set', path: c.path, value: asHtml(c, text) }]); close(c.key) }
 async function clearCard(c: Card): Promise<void> { await person.edit(`清空了${c.title}`, [{ kind: 'set', path: c.path, value: '' }]); close(c.key) }
@@ -65,7 +64,7 @@ const removeExtra = (e: BioExtra): Promise<boolean> => writeExtras(`删了条目
   <div class="ps-bio" data-testid="ps-bio">
     <div class="ps-bio-main">
       <TextCard
-        v-for="c in filled" :key="c.key" :ref="(el) => (cardRefs[c.key] = el as InstanceType<typeof TextCard>)" :title="c.title" :text="c.text" :hint="c.html && richBio ? '这段传记原来带格式（标题、列表、加粗等）。在这里改文字保存后，会变成纯文字段落。' : undefined"
+        v-for="c in filled" :key="c.key" :ref="(el) => (cardRefs[c.key] = el as InstanceType<typeof TextCard>)" :title="c.title" :text="c.text"
         removable :read-only="ro" :testid="`ps-bio-${c.key}`" @save="(t) => saveCard(c, t)" @cancel="close(c.key)" @remove="clearCard(c)">
         <p v-for="(para, i) in c.text.split(/\n{2,}/)" :key="i">{{ para }}</p>
         <p v-if="!c.text" class="ps-drawer-note">还没写。</p>
