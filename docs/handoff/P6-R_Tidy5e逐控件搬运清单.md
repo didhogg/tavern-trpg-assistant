@@ -71,7 +71,7 @@
 
 ## 9 背景页 / 日志页（`tabs/CharacterBiographyTab.svelte`、`tabs/ActorJournalTab.svelte`）
 - [x] 9.1 特征字段（阵营 · 性别 · 眼睛 · 身高 · 信仰 · 头发 · 肤色 · 年龄 · 体重）原地改
-- [x] 9.2 性格 · 理想 · 牵绊 · 缺点 · 外貌 · 传记：每段 展开 / 收起 · 编辑 · 复制（DescriptionControls）
+- [x] 9.2 性格 · 理想 · 牵绊 · 缺点 · 外貌 · 传记：编辑 · 复制 · 清空（DescriptionControls）。**12-08 更正：原来这里写「展开 / 收起」，实际没做**（Tidy5e 的外貌 / 传记可折叠；我们的长传记一直铺开，待做）
 - [x] 9.3 日志：页列表（VerticalTabs）· 上一页 / 下一页 · 新页 · 改标题 · 正文编辑 · 删除页
 
 ## 10 设置窗口（`data-action="showConfiguration"` 的 data-config → 我们的模块抽屉 FieldEditor，字段取官方定义）

@@ -52,12 +52,12 @@ export interface CardTypeDeps {
 /** 存进 derived 表的部分（中文名、存放类别现取）。 */
 type Memo = Pick<CardType, 'type' | 'label' | 'build'>
 
-const RULES = registry.rules as Record<string, { people?: string; items?: string; spells?: string; feats?: string; conditions?: string[]; races?: string; backgrounds?: string; classes?: string; subclasses?: string; senses?: string }>
+const RULES = registry.rules as Record<string, { people?: string; items?: string; spells?: string; feats?: string; conditions?: string[]; deities?: string; races?: string; backgrounds?: string; classes?: string; subclasses?: string; senses?: string }>
 
 /** 这个规则的人物存成【库】哪一类；规则没写 = null。 */
 export const peopleProp = (rule: string): string | null => RULES[rule]?.people ?? null
 /** 人物详情从【库】加东西时各自在哪一类（规则数据 items / spells / feats 登记）；规则没写 = null。 */
-export type AddKind = 'items' | 'spells' | 'feats' | 'conditions' | 'races' | 'backgrounds' | 'classes' | 'subclasses'
+export type AddKind = 'items' | 'spells' | 'feats' | 'conditions' | 'deities' | 'races' | 'backgrounds' | 'classes' | 'subclasses'
 /** 这一类在【库】哪一个类别（一类只有一个类别的用这个；状况 / 疾病 / 状态三个类别算「状态」一类，用 addProps）。 */
 export const addProp = (rule: string, kind: AddKind): string | null => { const v = RULES[rule]?.[kind]; return Array.isArray(v) ? v[0] ?? null : v ?? null }
 /** 这一类在【库】的全部类别（规则数据登记；没写 = null）。 */

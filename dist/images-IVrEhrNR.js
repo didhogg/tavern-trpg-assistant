@@ -155,6 +155,7 @@ var m = {
 				"disease",
 				"status"
 			],
+			deities: "deity",
 			races: "race",
 			backgrounds: "background",
 			classes: "class",
@@ -201,6 +202,7 @@ var m = {
 				"disease",
 				"status"
 			],
+			deities: "deity",
 			races: "race",
 			backgrounds: "background",
 			classes: "class",

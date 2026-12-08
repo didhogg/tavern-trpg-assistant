@@ -83,6 +83,22 @@
 .ps-bio-trait .ps-grp-head { background: none; border-bottom: 0; min-height: 30px; color: var(--text2); }
 .ps-bio-trait .ps-grp-head b { font-weight: var(--fw-regular); font-size: var(--fs-xs); }
 .ps-bio-trait .ps-text-body { padding-top: 0; }
+/* 背景页特征：一行一项（名字 · 值 · ✎ 🗑），编辑时在行下展开 */
+.ps-bio-rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.ps-bio-row { border-bottom: var(--border) solid var(--line); }
+.ps-bio-row:last-child { border-bottom: 0; }
+.ps-bio-row[data-editing] { background: var(--bg-sunk); }
+.ps-bio-row-main { display: grid; grid-template-columns: minmax(3.2em, auto) minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); min-height: 40px; padding: 0 var(--sp-2) 0 var(--sp-3); }
+.ps-bio-row-label { color: var(--text2); font-size: var(--fs-xs); white-space: nowrap; }
+.ps-bio-row-value { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-md); }
+.ps-bio-row-acts { display: inline-flex; gap: 2px; }
+.ps-bio-row-edit { display: grid; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-3); }
+.ps-measure, .ps-faith { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.ps-measure-num { width: 7em; flex: none; }
+.ps-measure > .trpg-select-trigger { flex: 1 1 7em; width: auto; min-width: 0; }
+.ps-faith > .trpg-input { flex: 1 1 100%; }
+.ps-faith > .trpg-combo { flex: 1 1 100%; }
+.ps-text-hint { color: var(--text2); font-size: var(--fs-xs); line-height: 1.5; }
 .ps-notes { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
 
 .ps-notes-empty { padding: var(--sp-3); margin: 0; }

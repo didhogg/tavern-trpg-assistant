@@ -29,7 +29,7 @@ const props = withDefaults(defineProps<{ kind?: AddKind; replace?: { id: string;
   { kind: 'items', replace: undefined, keep: undefined, choose: false, gate: false, later: undefined, title: undefined, backText: undefined, query: undefined, scope: undefined })
 const emit = defineEmits<{ chosen: [ref: EntryRef, name: string]; later: []; back: [] }>()
 const WORDS: Record<AddKind, { what: string; verb: string; eg: string }> = {
-  items: { what: '物品', verb: '加进背包', eg: '治疗药水' }, conditions: { what: '状态或疾病', verb: '加给这个人', eg: '目盲' }, spells: { what: '法术', verb: '加进法术书', eg: '火焰箭' }, feats: { what: '专长', verb: '加给这个人', eg: '警觉' },
+  items: { what: '物品', verb: '加进背包', eg: '治疗药水' }, conditions: { what: '状态或疾病', verb: '加给这个人', eg: '目盲' }, deities: { what: '神祇', verb: '选这位神', eg: '提尔' }, spells: { what: '法术', verb: '加进法术书', eg: '火焰箭' }, feats: { what: '专长', verb: '加给这个人', eg: '警觉' },
   races: { what: '种族', verb: '用这个种族', eg: '精灵' }, backgrounds: { what: '背景', verb: '用这个背景', eg: '侍僧' }, classes: { what: '职业', verb: '加这个职业', eg: '战士' },
   subclasses: { what: '子职业', verb: '选这个子职业', eg: '冠军' },
 }
