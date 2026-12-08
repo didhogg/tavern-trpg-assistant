@@ -1,16 +1,16 @@
 <script setup lang="ts">
 // 背景 / 日志页的文字卡（线框 p6-12 原地编辑，照 Tidy5e DescriptionControls）：卡头名字 + 复制 + ✎；点 ✎ 卡里变输入区，[取消][保存]；没写的卡可以收起成「＋ 名字」。
-// 12-08 背景页重做：removable = 卡头多一个 🗑「清空」（清空后这张卡收回成「＋」）；editText = 编辑框里的起点和显示的文字不同时给（带格式的传记：显示文字、编辑框里是原始格式代码）；
+// 12-08 背景页重做：removable = 卡头多一个 🗑「清空」（清空后这张卡收回成「＋」）；hint = 编辑框下一句提醒；
 // 没改动就点保存 = 当作取消；取消 / 保存 / 清空都会通知外面（外面据此把「刚点了＋」的空卡收回）。
 import { nextTick, ref } from 'vue'
 import Icon from '../kit/Icon.vue'
 
-const props = defineProps<{ title: string; text: string; readOnly?: boolean; single?: boolean; placeholder?: string; testid?: string; removable?: boolean; editText?: string; hint?: string }>()
+const props = defineProps<{ title: string; text: string; readOnly?: boolean; single?: boolean; placeholder?: string; testid?: string; removable?: boolean; hint?: string }>()
 const emit = defineEmits<{ save: [text: string]; cancel: []; remove: [] }>()
 const editing = ref(false)
 const draft = ref('')
 const box = ref<HTMLTextAreaElement | HTMLInputElement | null>(null)
-const source = (): string => props.editText ?? props.text
+const source = (): string => props.text
 async function start(): Promise<void> { draft.value = source(); editing.value = true; await nextTick(); box.value?.focus() }
 function cancel(): void { editing.value = false; emit('cancel') }
 function save(): void {

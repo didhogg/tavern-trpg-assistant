@@ -1,5 +1,5 @@
 // P6-R 背景页重做（驾驶员 12-08）：空白人物，逐项真点并读回：
-// ① 点＋直接进入编辑、取消 / 清空后收回成＋（删得掉）；② 体重 / 身高 = 数字 + 官方单位，写成「70 千克」；③ 信仰 = 写或从库里搜神；④ 阵营 = 打开「特征」弹窗里现成的阵营选择；
+// ① 点＋直接进入编辑、取消 / 清空后收回成＋（删得掉）；② 体重 / 身高 = 数字 + 官方单位，写成「70 千克」；③ 信仰 = 写或从库里搜神；④ 阵营 = 写或从库里的阵营下拉选（背景页和「特征」弹窗里同一个下拉）；
 // ⑤ 自定义条目：加 / 改名 / 删；⑥ 大卡清空；⑦ 带格式的传记保存不压扁。
 import { mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
@@ -112,15 +112,37 @@ try {
   await row('faith').getByTestId('ps-faith-input').fill('自己信的神'); await saveRow(row('faith'))
   check('③ 也可以自己写（不在库里的）', await detail('faith') === '自己信的神')
 
-  // ④ 阵营：打开「特征」弹窗里现成的阵营选择
-  await chip('alignment').click(); await page.getByTestId('traits-dialog').waitFor(); await settle(page, 1200)
-  check('④ 点＋阵营：打开「特征」弹窗里的阵营一节', await page.getByTestId('traits-alignment').isVisible())
-  await page.getByTestId('traits-alignment').getByRole('radio').first().click(); await settle(page, 900)
-  const align = await detail('alignment')
-  check('④ 在那里选了阵营，人物阵营有值', !!align, J(align))
-  await closeModals(); await settle(page, 500)
-  check('④ 背景页出现阵营这一行，值一致', (await row('alignment').innerText()).includes(String(align)))
-  await page.screenshot({ path: `${shots}/4-traits.png` })
+  // ④ 阵营：背景页里就是可搜索的下拉（和特征弹窗同一个）
+  await chip('alignment').click(); await settle(page, 1200)
+  check('④ 点＋阵营：这一行里直接出现输入框和阵营下拉（不再弹出别的窗口）', await row('alignment').getByTestId('ps-align-input').isVisible() && await row('alignment').locator('.trpg-combo').count() === 1 && await page.getByTestId('traits-dialog').count() === 0)
+  await row('alignment').locator('.trpg-combo__input').click(); await row('alignment').locator('.trpg-combo__input').fill('善良'); await settle(page, 500)
+  const aligns = await page.locator('.trpg-select-item').allInnerTexts()
+  check('④ 搜「善良」：库里的阵营列出来（守序善良 中立善良 混乱善良）', ['守序善良', '中立善良', '混乱善良'].every((a) => aligns.some((t) => t.includes(a))), J(aligns))
+  await page.screenshot({ path: `${shots}/4-align-search.png` })
+  await page.locator('.trpg-select-item').filter({ hasText: '守序善良' }).first().click(); await settle(page, 400)
+  check('④ 选中后名字填进输入框', await row('alignment').getByTestId('ps-align-input').inputValue() === '守序善良')
+  await saveRow(row('alignment'))
+  check('④ 阵营写成「守序善良」', await detail('alignment') === '守序善良', J(await detail('alignment')))
+  await row('alignment').getByRole('button', { name: '改阵营' }).click(); await settle(page, 400)
+  await row('alignment').getByTestId('ps-align-input').fill('自己的阵营'); await saveRow(row('alignment'))
+  check('④ 也可以自己写', await detail('alignment') === '自己的阵营')
+  // 特征弹窗里是同一个下拉：现状一致、从下拉里改立刻写入、能清空
+  await page.getByTestId('ps-tab-attr').click(); await settle(page, 600)
+  await page.getByTestId('ps-traits-edit').click(); await page.getByTestId('traits-dialog').waitFor(); await settle(page, 1200)
+  const tdlg = page.getByTestId('traits-dialog')
+  check('④ 特征弹窗：当前阵营和背景页一致（自己写的）', /自己的阵营/.test(await tdlg.getByTestId('traits-align-state').innerText()))
+  check('④ 特征弹窗里的阵营也是输入框 + 下拉（不再是九宫格）', await tdlg.getByTestId('traits-align-input').isVisible() && await tdlg.getByTestId('traits-align-pick').count() === 1 && await tdlg.getByTestId('traits-alignment').getByRole('radio').count() === 0)
+  await tdlg.getByTestId('traits-align-pick').locator('.trpg-combo__input').click(); await tdlg.getByTestId('traits-align-pick').locator('.trpg-combo__input').fill('中立善良'); await settle(page, 400)
+  await page.screenshot({ path: `${shots}/4b-traits.png` })
+  await page.locator('.trpg-select-item').filter({ hasText: '中立善良' }).first().click(); await settle(page, 1200)
+  check('④ 特征弹窗：下拉里选中立即写入人物', await detail('alignment') === '中立善良', J(await detail('alignment')))
+  await tdlg.getByTestId('traits-align-input').fill('手写阵营'); await tdlg.getByTestId('traits-align-save').click(); await settle(page, 1000)
+  check('④ 特征弹窗：自己写的也能保存', await detail('alignment') === '手写阵营')
+  await tdlg.getByTestId('traits-align-clear').click(); await settle(page, 1000)
+  check('④ 特征弹窗：清空', await detail('alignment') === '')
+  await closeModals(); await settle(page, 400)
+  await page.getByTestId('ps-tab-bio').click(); await settle(page, 800)
+  check('④ 回到背景页：阵营这一行收回成＋', await row('alignment').count() === 0 && await chip('alignment').count() === 1)
 
   // ⑤ 自定义条目
   await page.getByTestId('ps-bio-extra-add').click(); await settle(page, 400)
@@ -149,24 +171,24 @@ try {
   await page.getByTestId('ps-bio-trait').getByRole('button', { name: '取消' }).click(); await settle(page, 500)
   check('⑥ 点＋后取消：卡收回成＋', await page.getByTestId('ps-bio-trait').count() === 0 && await page.getByTestId('ps-bio-add-trait').count() === 1)
 
-  // ⑦ 传记：只有段落 = 普通文字；带格式 = 原始格式代码，保存不压扁
+  // ⑦ 传记：编辑框是纯文本；原来带格式的，改之前提醒、没改动不写
   await editRaw('x', [{ kind: 'set', path: 'system.details.biography.value', value: '<p>你好</p>' }]); await settle(page, 600)
   await page.getByTestId('ps-bio-biography').getByRole('button', { name: '改传记' }).click(); await settle(page, 300)
-  check('⑦ 只有段落的传记：编辑框里是普通文字', await page.getByTestId('ps-bio-biography').locator('textarea').inputValue() === '你好')
-  await page.getByTestId('ps-bio-biography').locator('textarea').fill('你好呀'); await page.getByTestId('ps-bio-biography').getByRole('button', { name: '保存' }).click(); await settle(page, 900)
-  check('⑦ 普通文字写回成段落', await detail('biography.value') === '<p>你好呀</p>', J(await detail('biography.value')))
-  const rich = '<h2>出身</h2><p>生于<strong>北境</strong>。</p><ul><li>一</li></ul>'
+  check('⑦ 传记编辑框里是普通文字', await page.getByTestId('ps-bio-biography').locator('textarea').inputValue() === '你好')
+  check('⑦ 只有段落的传记：没有格式提醒', !/带格式/.test(await page.getByTestId('ps-bio-biography').innerText()))
+  await page.getByTestId('ps-bio-biography').locator('textarea').fill('你好呀\n\n第二段'); await page.getByTestId('ps-bio-biography').getByRole('button', { name: '保存' }).click(); await settle(page, 900)
+  check('⑦ 普通文字写回成段落', await detail('biography.value') === '<p>你好呀</p><p>第二段</p>', J(await detail('biography.value')))
+  const rich = '<h2>出身</h2><p>生于<strong>北境</strong>。</p>'
   await editRaw('x', [{ kind: 'set', path: 'system.details.biography.value', value: rich }]); await settle(page, 600)
   await page.getByTestId('ps-bio-biography').getByRole('button', { name: '改传记' }).click(); await settle(page, 300)
   const src = await page.getByTestId('ps-bio-biography').locator('textarea').inputValue()
-  check('⑦ 带格式的传记：编辑框里是原始格式代码', src === rich, J(src))
-  check('⑦ 并给出提示', /带格式/.test(await page.getByTestId('ps-bio-biography').innerText()))
-  await page.getByTestId('ps-bio-biography').locator('textarea').fill(rich.replace('北境', '南岛')); await page.getByTestId('ps-bio-biography').getByRole('button', { name: '保存' }).click(); await settle(page, 900)
-  const after = await detail('biography.value')
-  check('⑦ 改完保存，标题 / 加粗 / 列表都还在', after.includes('<h2>') && after.includes('<strong>南岛</strong>') && after.includes('<ul>'), J(after))
-  await page.getByTestId('ps-bio-biography').getByRole('button', { name: '改传记' }).click(); await settle(page, 300)
+  check('⑦ 带格式的传记：编辑框里也是普通文字（看不到格式代码）', !/</.test(src) && /出身/.test(src) && /北境/.test(src), J(src))
+  check('⑦ 并提醒「保存后会变成纯文字段落」', /带格式/.test(await page.getByTestId('ps-bio-biography').innerText()) && /纯文字/.test(await page.getByTestId('ps-bio-biography').innerText()))
   await page.getByTestId('ps-bio-biography').getByRole('button', { name: '保存' }).click(); await settle(page, 600)
-  check('⑦ 没改动就点保存：不写', await detail('biography.value') === after)
+  check('⑦ 没改动就点保存：不写，原来的格式还在', await detail('biography.value') === rich, J(await detail('biography.value')))
+  await page.getByTestId('ps-bio-biography').getByRole('button', { name: '改传记' }).click(); await settle(page, 300)
+  await page.getByTestId('ps-bio-biography').locator('textarea').fill('出身\n\n生于南岛。'); await page.getByTestId('ps-bio-biography').getByRole('button', { name: '保存' }).click(); await settle(page, 900)
+  check('⑦ 改了再保存：按纯文字段落写回', await detail('biography.value') === '<p>出身</p><p>生于南岛。</p>', J(await detail('biography.value')))
   await page.screenshot({ path: `${shots}/5-final.png`, fullPage: true })
 
   check('没有页面报错', errors.filter((e) => !/gendata-nav-adventure-book-index/.test(e)).length === 0, J(errors))

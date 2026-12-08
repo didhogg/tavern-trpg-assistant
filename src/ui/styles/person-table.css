@@ -93,11 +93,11 @@
 .ps-bio-row-value { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-md); }
 .ps-bio-row-acts { display: inline-flex; gap: 2px; }
 .ps-bio-row-edit { display: grid; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-3); }
-.ps-measure, .ps-faith { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.ps-measure, .ps-textpick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .ps-measure-num { width: 7em; flex: none; }
 .ps-measure > .trpg-select-trigger { flex: 1 1 7em; width: auto; min-width: 0; }
-.ps-faith > .trpg-input { flex: 1 1 100%; }
-.ps-faith > .trpg-combo { flex: 1 1 100%; }
+.ps-textpick > .trpg-input { flex: 1 1 100%; }
+.ps-textpick > .trpg-combo { flex: 1 1 100%; }
 .ps-text-hint { color: var(--text2); font-size: var(--fs-xs); line-height: 1.5; }
 .ps-notes { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
 
