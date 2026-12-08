@@ -14,12 +14,12 @@ import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { useRosterStore } from './roster'
 import { personReads } from './person-reads'
+import { personHitDice } from './person-hit-dice'
+import { useDiceStore } from './dice'
 import { useToastStore } from './toast'
 /* eslint-disable @typescript-eslint/no-explicit-any -- 读数是结算小窗交回的官方数据（dnd5e 数据模型 + 官方角色表显示数据），界面只取字段显示 */
 /** 人物读数：原始数值 / 编号（改字段用）+ view（dnd5e 官方角色表的显示数据，已过唯一中文出口）。 */
 export type PersonSheet = Record<string, any> & { system: any; view: { sheet: string; base: any; parts: Record<string, any> } }
-/** 一次伤害 / 治疗的预览：小窗算好的前后对照，确认才写进存档。 */
-export interface HpPreview { from: number; to: number; max: number; changes: KernelChange[] }
 const CORE_PARTS = ['header', 'sidebar', 'details', 'biography'] // biography：页头名字块要显示身份信息（官方传记页给的特征清单）,所以每次都读 // biography：页头名字块要显示身份信息（官方传记页给的特征清单）,所以每次都读
 const DEFAULT_PARTS = ['actions']
 const message = (e: unknown): string => e instanceof Error ? e.message : String(e)
@@ -289,18 +289,8 @@ export const usePersonStore = defineStore('person', () => {
     }, false, quiet)
   }
 
-  /** 伤害（正数，先扣临时生命）/ 治疗（负数）：小窗先算，交回前后对照；不写存档，确认或取消前小窗留着预演。 */
-  async function previewHp(amount: number): Promise<HpPreview | null> {
-    const key = ownerKey()
-    if (!key || !id.value) return null
-    const who = id.value
-    const tried = await serial(() => backend().attempt(key, who, 'damage', who, amount, [], {}))
-    // 小窗执行后交回的生命（存档对照只记和基准不同的部分，回满血时没有这一项，不能从那里取）
-    const after = (tried.outcome as { result?: { hp?: { value?: number; max?: number } } }).result?.hp
-    const before = sheet.value?.system.attributes.hp
-    if (!tried.changes.length || !after || typeof after.value !== 'number' || !before) { await serial(() => backend().cancel(key, [who])); return null }
-    return { from: before.value, to: after.value, max: after.max ?? before.max, changes: tried.changes }
-  }
+  const hitDice = personHitDice({ ownerKey, id: () => id.value, contextVersion: () => campaign.contextVersion, backend, serial, write,
+    roll: async (formula) => { const roll = await useDiceStore().rollFormula(formula); if (roll.status !== 'complete') throw new Error('没有掷出生命骰点数'); return roll.total } })
   /**
    * 加减血量的结果预览（只算不写，算完马上把小窗退回）：amount 正 = 扣血（官方先扣临时生命），负 = 加血（不超实际上限）。
    * 交回算完的生命 / 临时生命 / 实际上限，弹窗据此给「应用前」的预览；真正写入由弹窗点「应用」时一次 edit 写。
@@ -315,8 +305,6 @@ export const usePersonStore = defineStore('person', () => {
     if (!after || typeof after.value !== 'number') return null
     return { value: after.value, temp: Number(after.temp ?? 0), max: Number(after.effectiveMax ?? after.max ?? 0) }
   }
-  const cancelHp = async (): Promise<void> => { const key = ownerKey(); const who = id.value; if (key && who) await serial(() => backend().cancel(key, [who])) }
-  const confirmHp = (label: string, p: HpPreview) => write(label, (k) => backend().confirm(k, p.changes))
 
   async function undo(): Promise<void> {
     const step = undoSteps.value.at(-1) ?? null
@@ -395,5 +383,5 @@ export const usePersonStore = defineStore('person', () => {
     return out.result as ShownFieldInfo
   }
 
-  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, previewHp, hpAfter, cancelHp, confirmHp, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
+  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount }
 })

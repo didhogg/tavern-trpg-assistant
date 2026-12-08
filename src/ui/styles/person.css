@@ -43,6 +43,14 @@
 .ps-drawer-note { margin: 0; color: var(--text2); font-size: var(--fs-sm); }
 .ps-drawer-note--warn { color: var(--danger-text); }
 .ps-drawer-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+.ps-hit-dice-summary { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); margin: 0; }
+.ps-hit-dice-summary small { color: var(--text2); }
+.ps-hit-dice-row { border-top: var(--border) solid var(--line); padding-top: var(--sp-3); }
+.ps-hit-dice-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.ps-hit-dice-preview { border: var(--border) solid var(--line); border-radius: var(--r-md); padding: var(--sp-3); background: var(--surface); }
+.ps-hit-dice-preview p { margin-top: var(--sp-1); }
+.ps-hit-dice-preview dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); margin: var(--sp-3) 0; }
+.ps-hit-dice-preview dd { margin: 0; font-variant-numeric: tabular-nums; }
 .ps-field { display: flex; flex-direction: column; gap: var(--sp-1); }
 .ps-field span { color: var(--text2); font-size: var(--fs-sm); }
 .ps-pips { display: inline-flex; gap: var(--sp-2); }

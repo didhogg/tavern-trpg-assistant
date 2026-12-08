@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 生命骰 / 力竭 / 死亡豁免 三个抽屉（线框 u1-dice）：改数量、设级数、点圆点；掷骰等 P7 骰盘接线后再上（驾驶员 2026-11-23 选 A）。
+// 生命骰 / 力竭 / 死亡豁免三个抽屉（线框 u1-dice）。
 // 每一步都是一条改动记录，可撤销；数字全来自读数，界面不算规则。
 import { computed, onMounted, ref } from 'vue'
 import { usePersonStore } from '../../stores/person'
@@ -9,7 +9,8 @@ import Stepper from '../kit/Stepper.vue'
 import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
 import { resolveTagOnce } from '../libview/useTags'
-import { deathShown, dieName, exhaustionPips } from './view'
+import HitDiceDrawer from './HitDiceDrawer.vue'
+import { deathShown, exhaustionPips } from './view'
 
 const props = defineProps<{ kind: 'hitDice' | 'exhaustion' | 'death' }>()
 const person = usePersonStore()
@@ -19,30 +20,6 @@ const s = computed(() => person.sheet)
 const ro = computed(() => person.readOnly)
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 读数是官方数据，界面只读字段 */
-// ---- 生命骰：玩家角色按职业一行（职业物品自己的已用数），怪物一行（人物的已用数）----
-const hdRows = computed(() => {
-  if (!s.value) return []
-  const classes = (s.value.items ?? []).filter((i: any) => i.type === 'class' && i.system?.hd)
-  if (classes.length) {
-    const names = new Map((s.value.shown?.items ?? []).map((i: any) => [i.id, String(i.name)]))
-    return classes.map((c: any) => ({ key: c.id, title: `${names.get(c.id) ?? c.name} ${dieName(c.system.hd.denomination)}`, value: c.system.hd.value, max: c.system.hd.max, spent: c.system.hd.spent ?? 0, itemId: c.id }))
-  }
-  const hd = s.value.system.attributes.hd
-  return hd ? [{ key: 'actor', title: dieName(hd.denomination), value: hd.value, max: hd.max, spent: hd.spent ?? 0, itemId: null as string | null }] : []
-})
-function setSpent(row: { itemId: string | null; spent: number }, spent: number): void {
-  const label = `生命骰已用设为 ${spent}`
-  void person.edit(label, [row.itemId ? { kind: 'item', itemId: row.itemId, path: 'system.hd.spent', value: spent } : { kind: 'set', path: 'system.attributes.hd.spent', value: spent }])
-}
-const heal = ref('')
-async function recordHeal(): Promise<void> {
-  const n = Number(heal.value.normalize('NFKC'))
-  if (!Number.isInteger(n) || n <= 0) return
-  const p = await person.previewHp(-n)
-  if (p) await person.confirmHp(`生命骰恢复：生命 ${p.from} → ${p.to}`, p)
-  heal.value = ''
-}
-
 // ---- 力竭：级数上限按官方给的圆点（没有就不设上限，由结算内核限制）；每级效果看库里「力竭」的作者原文 ----
 const pips = computed(() => (s.value ? exhaustionPips(s.value) : []))
 const level = computed(() => Number(s.value?.system.attributes.exhaustion ?? 0))
@@ -68,20 +45,7 @@ const resetDeath = (): void => { void person.edit('死亡豁免重置', [{ kind:
 
 <template>
   <div v-if="s" class="ps-drawer" :data-testid="`ps-drawer-${kind}`">
-    <template v-if="kind === 'hitDice'">
-      <div v-for="row in hdRows" :key="row.key" class="ps-drawer-row">
-        <span class="ps-drawer-label">{{ row.title }}</span>
-        <Stepper
-:value="`${row.value} / ${row.max}`" minus-label="用掉一颗" plus-label="还回一颗" :minus-disabled="ro || row.value <= 0" :plus-disabled="ro || row.spent <= 0"
-          @minus="setSpent(row, row.spent + 1)" @plus="setSpent(row, row.spent - 1)" />
-      </div>
-      <form class="ps-drawer-row" @submit.prevent="recordHeal">
-        <label class="ps-drawer-label" for="ps-hd-heal">不掷，直接记录恢复</label>
-        <input id="ps-hd-heal" v-model="heal" class="trpg-input ps-drawer-num" inputmode="numeric" placeholder="恢复多少" :disabled="ro">
-        <button class="trpg-btn trpg-btn--small" type="submit" :disabled="ro || !heal">记录</button>
-      </form>
-      <p class="ps-drawer-note">掷生命骰等骰盘接好后再加（P7）。</p>
-    </template>
+    <HitDiceDrawer v-if="kind === 'hitDice'" />
 
     <template v-else-if="kind === 'exhaustion'">
       <div class="ps-drawer-row">

@@ -16,6 +16,7 @@ import { sheetLevels, traitGrowth } from './sheet-levels'
 import { originGrowth, originIndex } from './origin-view'
 import { originGrants } from './origin-grants'
 import { hitPointBreakdown } from './hp-breakdown'
+import { spendHitDie } from './hit-dice'
 import { armorClassBreakdown, concentrationBreakdown, initiativeBreakdown, proficiencyBasis, skillBreakdowns } from './shell-breakdown'
 import { baseItemIds } from './author-classes'
 import type { OffRow } from './off'
@@ -319,6 +320,8 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       await g.dnd5e.applications.Award.awardXP(amount, targets, { each })
       return targets.map((a, i) => ({ id: a.id, name: a.name, gained: Number(a.system.details.xp.value) - before[i], value: Number(a.system.details.xp.value) }))
     }, actorIds),
+
+    hitDieForPool: (actorId: string, itemId: string | null, points: number[]) => operate(points, () => spendHitDie(actor(actorId), itemId), [actorId]),
 
     /** 检定登记表里的掷骰（属性 / 工具 / 死亡豁免 / 生命骰 / 战斗外先攻）；点数由调用方给。 */
     check: (actorId: string, kind: string, key?: string, points: number[] = []) => operate(points, async () => {

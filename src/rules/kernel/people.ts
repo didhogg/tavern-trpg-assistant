@@ -221,7 +221,7 @@ export class KernelPeople {
     const preview = changes.length ? await this.deps.saves.preview(ownerKey, changes) : null
     return { outcome, changes, preview, actorId }
   }
-  async confirm(ownerKey: string, changes: KernelChange[]) { return (await this.deps.saves.apply(ownerKey, changes, await this.rev(ownerKey))).kernel }
+  async confirm(ownerKey: string, changes: KernelChange[], revision?: number) { return (await this.deps.saves.apply(ownerKey, changes, revision ?? await this.rev(ownerKey))).kernel }
   /**
    * 降级演练（职业与出身弹窗右边的降级预览）：官方在小窗里真降一次，交回会收回的物品（已过显示出口）、生命上限 / 总等级前后；
    * 只算不存，算完马上按存档退回。
