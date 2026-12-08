@@ -72,7 +72,7 @@
 ## 9 背景页 / 日志页（`tabs/CharacterBiographyTab.svelte`、`tabs/ActorJournalTab.svelte`）
 - [x] 9.1 特征字段（阵营 · 性别 · 眼睛 · 身高 · 信仰 · 头发 · 肤色 · 年龄 · 体重）原地改
 - [x] 9.2 性格 · 理想 · 牵绊 · 缺点 · 外貌 · 传记：编辑 · 复制 · 清空（DescriptionControls）。**12-08 更正：原来这里写「展开 / 收起」，实际没做**（Tidy5e 的外貌 / 传记可折叠；我们的长传记一直铺开，待做）
-- [x] 9.3 日志：页列表（VerticalTabs）· 上一页 / 下一页 · 新页 · 改标题 · 正文编辑 · 删除页
+- [x] 9.3 日志：页列表（VerticalTabs）· 上一页 / 下一页 · 新页 · 改标题 · 正文编辑 · 删除页。**12-08 改版**：改成「笔记」列表向下展开、标题 / 正文常驻文字框自动存、搜索 / 排序 / 筛选 / 置顶、删除弹确认窗（不做复制、拖动排序）；见 `P6-R_笔记页与背景页常驻文字框_执行文档.md`
 
 ## 10 设置窗口（`data-action="showConfiguration"` 的 data-config → 我们的模块抽屉 FieldEditor，字段取官方定义）
 - [x] armorClass · initiative · ability · hitPoints · hitDice · death · skill · tool · movement · senses · languages · traits（抗性 / 免疫 / 易伤 / 修正 / 状态免疫）· armor / weapon 熟练 · size · creatureType · currency · spell slots · concentration

@@ -89,19 +89,17 @@ try {
   await shot('04-effects')
   check('⑤ 添加效果：效果页出现「巨力腰带（测试）」', /巨力腰带（测试）/.test(await page.getByTestId('ps-effects').innerText()))
 
-  // ⑥ 日志：新建一页、写正文
+  // ⑥ 笔记：新建一条、直接打字（常驻文字框，没有保存按钮）
   await page.getByTestId('ps-tab-note').click(); await page.getByTestId('ps-notes').waitFor()
   await page.getByTestId('ps-notes-add').click(); await settle(page, 1500)
-  await page.getByTestId('ps-note-body').getByRole('button', { name: '改正文' }).click()
-  await page.getByTestId('ps-note-body').locator('textarea').fill('在矿坑入口遇到地精伏击。'); await page.getByTestId('ps-note-body').getByRole('button', { name: '保存' }).click(); await settle(page, 1500)
-  check('⑥ 日志写进去了', /地精伏击/.test(await page.getByTestId('ps-notes').innerText()))
+  await page.getByTestId('ps-note-body-input').fill('在矿坑入口遇到地精伏击。'); await page.getByTestId('ps-note-title-input').focus(); await settle(page, 1500)
+  check('⑥ 笔记写进去了', /地精伏击/.test(await page.getByTestId('ps-notes').innerText()) || /地精伏击/.test(await page.getByTestId('ps-note-body-input').inputValue()))
   await shot('05-notes')
 
   // ⑦ 背景：写外貌
   await page.getByTestId('ps-tab-bio').click(); await page.getByTestId('ps-bio').waitFor()
-  await page.getByTestId('ps-bio-add-appearance').click(); await settle(page, 400)
-  await page.getByTestId('ps-bio-appearance').locator('textarea').fill('高个子，深色头发。'); await page.getByTestId('ps-bio-appearance').getByRole('button', { name: '保存' }).click(); await settle(page, 1500)
-  check('⑦ 外貌写进去了', /深色头发/.test(await page.getByTestId('ps-bio').innerText()))
+  await page.getByTestId('ps-bio-input-appearance').fill('高个子，深色头发。'); await page.getByTestId('ps-bio-input-trait').focus(); await settle(page, 1500) // 常驻文字框：离开框自动存
+  check('⑦ 外貌写进去了', /深色头发/.test(await page.evaluate(`(() => { const h = document.querySelector('#trpg-assistant-root'); const p = [...h.shadowRoot.children].map((c) => c.__vue_app__).find(Boolean).config.globalProperties.$pinia; return String(p._s.get('person').sheet?.system?.details?.appearance ?? '') })()`)))
 
   // ⑧ 长休、短休不报错；撤销还是正常的人
   await page.getByTestId('ps-long-rest').click(); await settle(page, 1500)

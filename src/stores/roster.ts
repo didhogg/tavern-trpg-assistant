@@ -303,8 +303,21 @@ export const useRosterStore = defineStore('people', () => {
     return yes ? run(`已彻底删除${nameOf(ids)}`, 1, async (k) => { await backend().purge(k, ids); selected.value = [] }) : false
   }
 
+  /**
+   * 个人调整写进存档之后，名单里这几个人的那一行也跟着改（和后端「改个人调整」同一个规矩：值 null = 删掉这个键）。
+   * 人物页写完只重读这个人的页面、不刷名单；笔记、英文名这些存在个人调整里的东西要立刻读得回来，不能等回到列表。
+   */
+  function patchAdjustments(ids: string[], patch: Record<string, unknown>): void {
+    rows.value = rows.value.map((r) => {
+      if (!ids.includes(r.id)) return r
+      const adjustments = { ...r.adjustments }
+      for (const [k, v] of Object.entries(patch)) { if (v === null) delete adjustments[k]; else adjustments[k] = v }
+      return { ...r, adjustments }
+    })
+  }
+
   return {
-    rows, difficulty, loaded, loading, error, view, sort, query, selecting, selected, visible, peersOf, counts, elsewhere, trash,
+    patchAdjustments, rows, difficulty, loaded, loading, error, view, sort, query, selecting, selected, visible, peersOf, counts, elsewhere, trash,
     lastAdded, addFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, waitForContext, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge,
   }
 })

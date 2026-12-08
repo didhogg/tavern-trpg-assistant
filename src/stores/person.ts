@@ -42,11 +42,8 @@ export const usePersonStore = defineStore('person', () => {
   const attrPanel = shallowRef<ShownAttributePanel | null>(null)
   const attrLoading = ref(false)
   const attrError = ref<string | null>(null)
-  /**
-   * 撤销 / 重做栈（只在打开这个人物期间；不落存档、刷新后清空）：每一次成功的写入进撤销栈（顺序 = 存档撤销栈的尾部），
-   * 撤销时那一步从撤销栈挪到重做栈，重做 = 按同一动作再写一次（会重新进撤销栈、不清重做栈）；做了新的改动就清空重做栈。
-   * 撤销掉的步不留在存档里，所以「最终的改动」才在改动记录里。
-   */
+  /** 撤销 / 重做栈（只在打开这个人物期间；不落存档、刷新后清空）：每次成功的写入进撤销栈；撤销 = 那一步挪到重做栈，重做 = 按同一动作再写一次；
+   *  做了新的改动就清空重做栈。撤销掉的步不留在存档里，所以「最终的改动」才在改动记录里。 */
   interface Step { label: string; replay: () => Promise<boolean> }
   const undoSteps = shallowRef<Step[]>([])
   const redoSteps = shallowRef<Step[]>([])
@@ -160,8 +157,8 @@ export const usePersonStore = defineStore('person', () => {
   /**
    * 写一步：经存档层写；成功提示条带撤销（撤销 = 存档退一步），失败写原因、不留半截改动（后端已按存档退回）。
    * soon = 写进存档就算完成（关窗口、出提示条），人物页在后台重读——大改动（从库里加一整条）后重读整张人物要大半秒，不让玩家干等。
-   */
-  async function write(label: string, action: (ownerKey: string) => Promise<{ outcome?: { status: string; error?: string } } | unknown>, soon = false): Promise<boolean> {
+   * quiet = 不出「撤销」提示条（文字框自动存太吵）；照样进撤销栈，页头 ↺ 能撤回。 */
+  async function write(label: string, action: (ownerKey: string) => Promise<{ outcome?: { status: string; error?: string } } | unknown>, soon = false, quiet = false): Promise<boolean> {
     if (!ownerKey() || !id.value) return false
     if (campaign.readOnly) { toast.error('另一个窗口正在使用助手，这里只能查看'); return false }
     try {
@@ -178,17 +175,17 @@ export const usePersonStore = defineStore('person', () => {
     const refreshed = reload().then(() => { console.debug('[trpg-assistant] 写完重读用时', label, Math.round(performance.now() - tr)) })
     if (!soon) await refreshed
     else void refreshed.catch((e: unknown) => toast.error(`${label}已保存，但人物页没刷新出来：${message(e)}`))
-    undoSteps.value = [...undoSteps.value, { label, replay: () => write(label, action, soon) }]
+    undoSteps.value = [...undoSteps.value, { label, replay: () => write(label, action, soon, quiet) }]
     if (!replaying) { redoSteps.value = []; if (session.value) session.value = { ...session.value, redoBase: 0 } }
     if (session.value) session.value = { ...session.value, undoBase: Math.max(session.value.undoBase, undoSteps.value.length - SESSION_MAX) }
-    toast.undoable(label, () => undo())
+    if (!quiet) toast.undoable(label, () => undo())
     return true
   }
 
-  function edit(label: string, edits: SheetEdit[]): Promise<boolean> {
+  function edit(label: string, edits: SheetEdit[], quiet = false): Promise<boolean> {
     const actorId = id.value
     if (!actorId) return Promise.resolve(false)
-    return write(label, (owner) => backend().edit(owner, actorId, edits))
+    return write(label, (owner) => backend().edit(owner, actorId, edits), false, quiet)
   }
   /** 用回自动：把这些字段改回「自动给的原样」（手改时后端记下的；一条可撤销改动）。 */
   function revert(label: string, paths: string[]): Promise<boolean> {
@@ -284,7 +281,13 @@ export const usePersonStore = defineStore('person', () => {
     if (key && who) await serial(() => app.svc().backend.importFlow.cancel(key, who))
   }
   /** 个人调整（英文名、分类……）。 */
-  const adjust = (label: string, patch: Record<string, unknown>) => write(label, (k) => backend().adjust(k, [id.value!], patch))
+  const adjust = (label: string, patch: Record<string, unknown>, quiet = false) => { const who = id.value!
+    return write(label, async (k) => { // 写完名单那一行同步改（人物页写完只重读这个人，不刷名单）
+      const done = await backend().adjust(k, [who], patch)
+      if ([undefined, 'complete', 'unsupported'].includes((done as { outcome?: { status: string } } | undefined)?.outcome?.status)) roster.patchAdjustments([who], patch)
+      return done
+    }, false, quiet)
+  }
 
   /** 伤害（正数，先扣临时生命）/ 治疗（负数）：小窗先算，交回前后对照；不写存档，确认或取消前小窗留着预演。 */
   async function previewHp(amount: number): Promise<HpPreview | null> {

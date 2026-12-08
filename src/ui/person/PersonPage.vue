@@ -42,7 +42,7 @@ const TABS = [
   { id: 'action', label: '行动', parts: ['actions'] }, { id: 'attr', label: '属性', parts: ['features'] },
   { id: 'bag', label: '背包', parts: ['inventory'] }, { id: 'spell', label: '法术', parts: ['spells'] },
   { id: 'feat', label: '特性', parts: ['features'] }, { id: 'effect', label: '效果', parts: ['effects'] },
-  { id: 'bio', label: '背景', parts: ['biography'] }, { id: 'note', label: '日志', parts: [] },
+  { id: 'bio', label: '背景', parts: ['biography'] }, { id: 'note', label: '笔记', parts: [] },
 ] as const
 const tab = ref<(typeof TABS)[number]['id']>('action')
 const tabsEl = ref<HTMLElement | null>(null)

@@ -1,9 +1,10 @@
 // P6-R 背景页（驾驶员 12-08）：空白人物，逐项真点并读回。身份信息（阵营 / 性别 / 身高体重 / 信仰 / 自定义条目）已搬到名字模块（见 p6-r-identity），
-// 这里只管背景页本身：① 只剩六张文字卡、没有「特征」卡；⑥ 点＋直接进入编辑、取消 / 清空（🗑）后收回成＋；⑦ 传记就是普通文字框，没有任何提示、没改动不写。
+// 这里只管背景页本身：① 六张文字卡一直是能打字的框，没有 ✎ / 保存 / 取消 / 🗑 / ＋收起，也没有「特征」卡；② 打字后离开框自动存、不弹撤销提示条；
+// ③ 停手 2 秒自动存；④ 把字删掉 = 清空；⑤ 页头撤销能撤回自动存的那一步；⑥ 重读人物回来不冲掉正在打的字；⑦ 传记就是普通文字框，没有任何提示、没改动不写。
 import { mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
 import { buildAll, E2E_PORT, engines, freshFromBase } from './chain-common.mjs'
-import { check, failures, settle } from '../helpers.mjs'
+import { check, clearToasts, failures, settle } from '../helpers.mjs'
 
 if (!process.env.SKIP_BUILD) await buildAll()
 const engineName = process.env.ENGINE === 'webkit' ? 'webkit' : 'chrome'
@@ -41,39 +42,58 @@ try {
   await page.getByTestId('ps-head').waitFor(); await settle(page, 1000)
   await page.getByTestId('ps-tab-bio').click(); await settle(page, 1200)
 
-  // ① 空白：只剩六张文字卡的＋，没有「特征」卡
-  check('① 空白人物：外貌 传记 性格特点 理想 羁绊 缺点 六个＋', await bio().locator('.ps-add-chip').count() === 6, String(await bio().locator('.ps-add-chip').count()))
-  check('① 背景页没有「特征」卡（阵营、性别、体重……搬到名字模块了）', await page.getByTestId('ps-bio-traits').count() === 0 && !/特征/.test(await bio().innerText()) && !/＋ (阵营|性别|体重|身高|信仰)/.test(await bio().innerText()))
+  const box = (k) => page.getByTestId(`ps-bio-input-${k}`)
+  const toasts = () => page.locator('.trpg-toast').count()
+  // ① 空白：六张卡一直是文字框
+  check('① 空白人物：外貌 传记 性格特点 理想 羁绊 缺点 六个文字框一直在', await bio().locator('textarea').count() === 6, String(await bio().locator('textarea').count()))
+  check('① 没有 ✎ / 保存 / 取消 / 清空 / ＋收起 这些按钮', await bio().getByRole('button').count() === 0 && await bio().locator('.ps-add-chip').count() === 0, String(await bio().getByRole('button').count()))
+  check('① 背景页没有「特征」卡（阵营、性别、体重……搬到名字模块了）', await page.getByTestId('ps-bio-traits').count() === 0 && !/特征/.test(await bio().innerText()))
   await page.screenshot({ path: `${shots}/1-empty.png` })
 
-  // ⑥ 大卡：加 → 写 → 🗑 清空收回
-  await page.getByTestId('ps-bio-add-appearance').click(); await settle(page, 700)
-  await page.getByTestId('ps-bio-appearance').locator('textarea').fill('高个子，左脸有疤'); await page.getByTestId('ps-bio-appearance').getByRole('button', { name: '保存' }).click(); await settle(page, 900)
-  check('⑥ 外貌写进官方字段', await detail('appearance') === '高个子，左脸有疤')
-  await page.getByTestId('ps-bio-appearance').getByRole('button', { name: '清空外貌' }).click(); await settle(page, 900)
-  check('⑥ 🗑 清空外貌：值清掉、卡收回成＋', await detail('appearance') === '' && await page.getByTestId('ps-bio-appearance').count() === 0 && await page.getByTestId('ps-bio-add-appearance').count() === 1)
-  await page.getByTestId('ps-bio-add-trait').click(); await settle(page, 700)
-  await page.getByTestId('ps-bio-trait').getByRole('button', { name: '取消' }).click(); await settle(page, 500)
-  check('⑥ 点＋后取消：卡收回成＋', await page.getByTestId('ps-bio-trait').count() === 0 && await page.getByTestId('ps-bio-add-trait').count() === 1)
+  // ② 打字 + 离开框：自动存进官方字段，不弹撤销提示条
+  await clearToasts(page)
+  await box('appearance').fill('高个子，左脸有疤'); await box('trait').focus(); await settle(page, 1200)
+  check('② 外貌离开框后写进官方字段', await detail('appearance') === '高个子，左脸有疤', J(await detail('appearance')))
+  check('② 自动存不弹「撤销」提示条', await toasts() === 0, String(await toasts()))
+  check('② 存好后框里的字还在、右下角写「已保存」或已淡去', await box('appearance').inputValue() === '高个子，左脸有疤')
 
-  // ⑦ 传记：编辑框就是普通文字框，没有任何提示；没改动不写，改了按段落写回
-  await editRaw('x', [{ kind: 'set', path: 'system.details.biography.value', value: '<p>你好</p>' }]); await settle(page, 600)
-  await page.getByTestId('ps-bio-biography').getByRole('button', { name: '改传记' }).click(); await settle(page, 300)
-  check('⑦ 传记编辑框里是普通文字', await page.getByTestId('ps-bio-biography').locator('textarea').inputValue() === '你好')
+  // ③ 停手 2 秒：不离开框也存
+  await box('trait').fill('嘴硬心软'); await settle(page, 600)
+  check('③ 刚打完字、2 秒之前还没写', await detail('trait') === '', J(await detail('trait')))
+  await settle(page, 2600)
+  check('③ 停手 2 秒后自动存', await detail('trait') === '嘴硬心软', J(await detail('trait')))
+  await box('trait').blur(); await settle(page, 600)
+
+  // ⑤ 页头撤销撤回最近一次自动存
+  await page.getByTestId('ps-undo').click(); await settle(page, 1500)
+  check('⑤ 页头 ↺ 撤回自动存的那一步（性格特点回到空）', await detail('trait') === '', J(await detail('trait')))
+  check('⑤ 撤回后文字框也回到空', await box('trait').inputValue() === '', J(await box('trait').inputValue()))
+
+  // ④ 把字删掉 = 清空
+  await box('appearance').fill(''); await box('ideal').focus(); await settle(page, 1200)
+  check('④ 外貌框里的字删光再离开：官方字段清空', await detail('appearance') === '', J(await detail('appearance')))
+
+  // ⑥ 正在打字时人物被重读回来：不冲掉草稿
+  await box('bond').fill('草稿还没存'); await editRaw('x', [{ kind: 'set', path: 'system.details.flaw', value: '贪杯' }]); await settle(page, 1200)
+  check('⑥ 重读人物后，正在打字的框里草稿还在', await box('bond').inputValue() === '草稿还没存', J(await box('bond').inputValue()))
+  check('⑥ 别的框跟着数据更新（缺点 = 贪杯）', await box('flaw').inputValue() === '贪杯', J(await box('flaw').inputValue()))
+  await box('bond').blur(); await settle(page, 1200)
+  check('⑥ 离开后草稿存进羁绊', await detail('bond') === '草稿还没存', J(await detail('bond')))
+
+  // ⑦ 传记：普通文字框，没有任何提示；没改动不写，改了按段落写回
+  await editRaw('x', [{ kind: 'set', path: 'system.details.biography.value', value: '<p>你好</p>' }]); await settle(page, 800)
+  check('⑦ 传记框里是普通文字', await box('biography').inputValue() === '你好', J(await box('biography').inputValue()))
   check('⑦ 没有任何提示文字', await page.getByTestId('ps-bio-biography').locator('.ps-text-hint').count() === 0)
-  await page.getByTestId('ps-bio-biography').locator('textarea').fill('你好呀\n\n第二段'); await page.getByTestId('ps-bio-biography').getByRole('button', { name: '保存' }).click(); await settle(page, 900)
+  await box('biography').fill('你好呀\n\n第二段'); await box('appearance').focus(); await settle(page, 1200)
   check('⑦ 普通文字写回成段落', await detail('biography.value') === '<p>你好呀</p><p>第二段</p>', J(await detail('biography.value')))
   const rich = '<h2>出身</h2><p>生于<strong>北境</strong>。</p>'
-  await editRaw('x', [{ kind: 'set', path: 'system.details.biography.value', value: rich }]); await settle(page, 600)
-  await page.getByTestId('ps-bio-biography').getByRole('button', { name: '改传记' }).click(); await settle(page, 300)
-  const src = await page.getByTestId('ps-bio-biography').locator('textarea').inputValue()
-  check('⑦ 带格式的传记：编辑框里也是普通文字（看不到格式代码）', !/</.test(src) && /出身/.test(src) && /北境/.test(src), J(src))
-  check('⑦ 带格式的传记也没有提示文字', await page.getByTestId('ps-bio-biography').locator('.ps-text-hint').count() === 0 && !/纯文字|带格式/.test(await page.getByTestId('ps-bio-biography').innerText()))
-  await page.getByTestId('ps-bio-biography').getByRole('button', { name: '保存' }).click(); await settle(page, 600)
-  check('⑦ 没改动就点保存：不写，原来的格式还在', await detail('biography.value') === rich, J(await detail('biography.value')))
-  await page.getByTestId('ps-bio-biography').getByRole('button', { name: '改传记' }).click(); await settle(page, 300)
-  await page.getByTestId('ps-bio-biography').locator('textarea').fill('出身\n\n生于南岛。'); await page.getByTestId('ps-bio-biography').getByRole('button', { name: '保存' }).click(); await settle(page, 900)
-  check('⑦ 改了再保存：按纯文字段落写回', await detail('biography.value') === '<p>出身</p><p>生于南岛。</p>', J(await detail('biography.value')))
+  await editRaw('x', [{ kind: 'set', path: 'system.details.biography.value', value: rich }]); await settle(page, 800)
+  const src = await box('biography').inputValue()
+  check('⑦ 带格式的传记：框里也是普通文字（看不到格式代码），也没有提示', !/</.test(src) && /出身/.test(src) && /北境/.test(src) && !/纯文字|带格式/.test(await page.getByTestId('ps-bio-biography').innerText()), J(src))
+  await box('biography').focus(); await box('appearance').focus(); await settle(page, 1200)
+  check('⑦ 点进去又离开、没改动：不写，原来的格式还在', await detail('biography.value') === rich, J(await detail('biography.value')))
+  await box('biography').fill('出身\n\n生于南岛。'); await box('appearance').focus(); await settle(page, 1200)
+  check('⑦ 改了再离开：按纯文字段落写回', await detail('biography.value') === '<p>出身</p><p>生于南岛。</p>', J(await detail('biography.value')))
   await page.screenshot({ path: `${shots}/5-final.png`, fullPage: true })
 
   check('没有页面报错', errors.filter((e) => !/gendata-nav-adventure-book-index/.test(e)).length === 0, J(errors))
