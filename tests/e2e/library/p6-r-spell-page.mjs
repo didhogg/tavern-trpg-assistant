@@ -72,6 +72,7 @@ try {
   const pactRows = await page.getByTestId('ps-spell-pact').getByTestId('ps-row').count()
   const oneRows = await page.getByTestId('ps-spell-spell1').count() ? await page.getByTestId('ps-spell-spell1').getByTestId('ps-row').count() : 0
   check('① 魔契师的 2 个 1 环法术在「契约魔法」组里，没有另起「1 环」组', pactRows === 2 && oneRows === 0, `契约 ${pactRows} / 1环 ${oneRows}`)
+  check('① 没在专注时，表格下面没有空的底栏（驾驶员 12-08 存档：留一条什么都没有的空条）', await page.getByTestId('ps-spells-foot').count() === 0)
 
   check('② 页底没有「新建法术」按钮', await page.getByTestId('ps-spells-create').count() === 0)
   check('② 组头的「＋」是下拉（从库添加 / 新建法术），不是直接新建一条空白法术', await spellsTab().locator('button[aria-label^="新建"]').count() === 0 && await spellsTab().getByTestId('ps-group-add').count() >= 1)

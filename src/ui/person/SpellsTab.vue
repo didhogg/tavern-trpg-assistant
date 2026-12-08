@@ -109,8 +109,8 @@ const breakConc = (): void => { void person.edit('打断专注', concEffects.val
         <button v-if="group.usesSlots" class="trpg-icon-btn" type="button" :aria-label="`改${group.label}法术位`" :disabled="ro" @click="editSlots(group)"><Icon name="gear" :size="13" /></button>
       </template>
     </DocTable>
-    <footer class="dt-foot" data-testid="ps-spells-foot">
-      <button v-if="concentrating" class="trpg-btn trpg-btn--small dt-conc" type="button" :disabled="ro" title="点了打断专注" data-testid="ps-conc-break" @click="breakConc"><Icon name="sparkle" :size="14" />专注中 · 打断</button>
+    <footer v-if="concentrating" class="dt-foot" data-testid="ps-spells-foot">
+      <button class="trpg-btn trpg-btn--small dt-conc" type="button" :disabled="ro" title="点了打断专注" data-testid="ps-conc-break" @click="breakConc"><Icon name="sparkle" :size="14" />专注中 · 打断</button>
     </footer>
   </div>
 </template>

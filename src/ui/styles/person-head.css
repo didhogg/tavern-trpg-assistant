@@ -220,6 +220,7 @@
 .ps-add-conditions { padding: var(--sp-3); }
 .ps-add-conditions .ps-cond { min-height: var(--hit-touch); }
 .ps-add-conditions .ps-cond small { margin-inline-start: var(--sp-1); }
+.ps-add-conditions-search { margin-bottom: var(--sp-2); }
 .ps-add-conditions-foot { margin-top: var(--sp-3); display: flex; justify-content: end; }
 @media (pointer: coarse) {
   .ps-shell-effect .trpg-icon-btn, .ps-shell-add, .ps-slot-dot { width: var(--hit-touch); min-height: var(--hit-touch); }

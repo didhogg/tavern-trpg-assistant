@@ -1,5 +1,5 @@
 // P6-R 效果页重做（驾驶员 12-08）：空白人物，逐项真点并读回：
-// ① 状态卡：官方状况 + 其它状态（燃烧…），不含专注；页头添加状态弹窗和状态卡叫法一致；② 状态卡「从库添加」：目盲（带状态）、失明症（疾病，只有说明）；
+// ① 状态卡和页头弹窗按库分类；② 状态卡从库加目盲（带状态），页头加失明症（疾病，只有说明），再从状态卡移除疾病；
 // ③ 效果表换成公共表格：搜索 / 展开 / 空组提示 / ＋下拉；④ 新建弹窗按类型分（临时 1 轮、被动没有持续、未激活默认停用）、可无改动。
 import { mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
@@ -22,7 +22,6 @@ page.on('pageerror', (e) => errors.push(String(e.message ?? e).slice(0, 300)))
 const pinia = `(() => { const h = document.querySelector('#trpg-assistant-root'); return [...h.shadowRoot.children].map((c) => c.__vue_app__).find(Boolean).config.globalProperties.$pinia })()`
 const S = (js) => page.evaluate(`(() => { const s = ${pinia}._s.get('person').sheet; return (${js}) })()`)
 const J = (x) => JSON.stringify(x)
-const dlg = () => page.getByTestId('origins-dialog')
 const closeModals = async () => { for (let i = 0; i < 4; i++) { const b = page.locator('.trpg-modal__close').last(); if (!(await b.count())) break; await b.click({ timeout: 2000 }).catch(() => {}); await settle(page, 300) } }
 const newBlank = async (name) => {
   if (await page.getByTestId('ps-head').isVisible()) { await closeModals(); await page.getByTestId('ps-back').click(); await settle(page, 600) }
@@ -31,21 +30,6 @@ const newBlank = async (name) => {
   await page.getByTestId('ps-head').waitFor(); await settle(page, 800)
   await page.getByTestId('ps-name-edit').click(); await page.getByTestId('ps-name-input').fill(name); await page.getByTestId('ps-name-input').press('Enter'); await settle(page, 1500)
 }
-const addClass = async (query, hasSubclass, gateOff = false) => {
-  await page.getByTestId('ps-origins-edit').click(); await dlg().waitFor(); await settle(page, 400)
-  await dlg().getByTestId('ps-build-add-class').click()
-  await page.getByTestId('ip-search').waitFor(); await page.getByTestId('ip-search').fill(query); await settle(page, 500)
-  if (gateOff && await page.getByTestId('ip-gate-off').count()) { await page.getByTestId('ip-gate-off').click(); await settle(page, 300) }
-  await page.getByTestId('ip-row').filter({ hasText: query }).filter({ hasText: 'PHB' }).filter({ hasNotText: 'XPHB' }).first().click(); await settle(page, 500)
-  await page.getByTestId('ip-add').click()
-  await page.getByTestId('class-prep-level').waitFor(); await page.getByTestId('prep-level-1').click(); await page.getByTestId('prep-level-next').click(); await settle(page, 1200)
-  if (hasSubclass || await page.getByTestId('ip-title').count()) { await page.getByTestId('ip-row').first().click(); await settle(page, 400); await page.getByTestId('ip-add').click(); await settle(page, 900) }
-  await page.getByTestId('import-ask').waitFor()
-  await answerImport(page, {}); await settle(page, 2000)
-  await closeModals(); await settle(page, 500)
-}
-const openSpells = async () => { await page.getByTestId('ps-tab-spell').click(); await settle(page, 1200) }
-const moreOf = (name) => page.getByRole('button', { name: new RegExp(`^${name} 的更多操作`) }).first()
 
 try {
   await page.goto(url)
@@ -58,16 +42,14 @@ try {
     await camp.startWith((s) => s.backend.starter.startCampaign({ ...camp.owner, ruleId: 'dnd5e2014', name: '表格五处', codeSet: 'cn' }))
   }, pinia)
   await page.locator('.trpg-window nav').getByRole('button', { name: '人物', exact: true }).click(); await settle(page, 600)
-
-
-  const S = (js) => page.evaluate(`(() => { const s = ${pinia}._s.get('person').sheet; return (${js}) })()`)
-  void S
   await newBlank('效果页')
   await page.getByTestId('ps-tab-effect').click(); await page.getByTestId('ps-effects').waitFor(); await settle(page, 1200)
   const condBtn = (id) => page.getByTestId(`ps-cond-${id}`)
 
   // ① 状态卡
-  check('① 状态卡分「状况」「其它」两小组', await page.getByTestId('ps-conds-condition').count() === 1 && await page.getByTestId('ps-conds-other').count() === 1)
+  const groupTitles = await page.getByTestId('ps-conds').locator('.ps-conds-label').allInnerTexts()
+  check('① 状态卡按库里的类别分组：状况 / 疾病 / 状态，库里没有的官方状态单列「其它」', JSON.stringify(groupTitles) === JSON.stringify(['状况', '疾病', '状态', '其它']), JSON.stringify(groupTitles))
+  check('① 疾病组人物还没有疾病：写一句提示，不把库里 29 条疾病都铺成药丸', await page.getByTestId('ps-conds-disease').getByTestId('ps-conds-none').count() === 1 && await page.getByTestId('ps-conds-disease').locator('.ps-cond').count() === 0)
   check('① 状况里是官方叫法「倒地」（不是术语表的「伏地」）', (await condBtn('prone').innerText()).trim() === '倒地', await condBtn('prone').innerText())
   check('① 其它里有官方其余状态（燃烧、失血、飞行），没有专注', await condBtn('burning').count() === 1 && await condBtn('bleeding').count() === 1 && await condBtn('flying').count() === 1 && await condBtn('concentrating').count() === 0 && await condBtn('antimagic').count() === 0)
   await condBtn('burning').click(); await settle(page, 1500)
@@ -85,6 +67,17 @@ try {
   await page.getByTestId('ps-shell-add-status').click(); await settle(page, 700)
   const addTxt = await page.getByTestId('ps-add-conditions').innerText()
   check('① 页头「添加状态」里叫「倒地」，没有「伏地」', /倒地/.test(addTxt) && !/伏地/.test(addTxt), addTxt.slice(0, 60))
+  const addGroups = await page.getByTestId('ps-add-conditions').locator('.ps-conds-label').allInnerTexts()
+  check('① 页头「添加状态」和状态卡同一个来源：按库的类别分组，疾病也在里面（有「失明症」）', JSON.stringify(addGroups) === JSON.stringify(['状况', '疾病', '状态']) && /失明症/.test(addTxt), JSON.stringify(addGroups))
+  await page.getByTestId('ps-add-condition-prone').click()
+  await page.waitForFunction(`(${pinia})._s.get('person').sheet.statuses.includes('prone')`)
+  check('① 页头点「倒地」后关闭弹窗，并真正打开官方状态', await page.getByTestId('ps-add-conditions').count() === 0 && await condBtn('prone').getAttribute('aria-pressed') === 'true')
+  await condBtn('prone').click()
+  await page.waitForFunction(`!(${pinia})._s.get('person').sheet.statuses.includes('prone')`)
+  await page.getByTestId('ps-shell-add-status').click()
+  await page.getByTestId('ps-add-conditions-search').fill('失明'); await settle(page, 400)
+  check('① 页头「添加状态」能搜：搜「失明」只剩名字里有失明的', (await page.getByTestId('ps-add-conditions').locator('.ps-cond').allInnerTexts()).every((t) => /失明/.test(t)) && await page.getByTestId('ps-add-conditions').locator('.ps-cond').count() >= 1)
+  await page.screenshot({ path: `${shots}/1b-add-dialog.png` })
   await page.getByTestId('ps-add-conditions').getByRole('button', { name: '取消' }).click(); await settle(page, 400)
 
   // ② 从库添加（状态卡）
@@ -103,13 +96,20 @@ try {
   check('② 加「目盲」：人物身上多了一件带说明的特性，并且官方状态 blinded 打开了', (await S(`s.items.some((i) => i.type === 'feat')`)) && (await S(`s.statuses.includes('blinded')`)), J(await S(`({ items: s.items.map((i) => i.type), st: s.statuses })`)))
   await closeModals(); await settle(page, 600)
   check('② 状态卡里「目盲」开着，点不动（灰），提示写「由…带来」', await condBtn('blinded').getAttribute('aria-pressed') === 'true' && await condBtn('blinded').isDisabled() && /带来/.test(await condBtn('blinded').getAttribute('title') ?? ''))
-  await page.getByTestId('ps-conds-add').click(); await page.getByTestId('item-pick').waitFor(); await settle(page, 1500)
-  await page.getByTestId('ip-search').fill('失明症'); await settle(page, 700)
-  await page.getByTestId('ip-row').filter({ hasText: '失明症' }).first().click(); await settle(page, 500)
-  await page.getByTestId('ip-add').click(); await settle(page, 2500)
-  if (await page.getByTestId('import-ask').count()) await answerImport(page, {})
-  await settle(page, 2500); await closeModals(); await settle(page, 500)
-  check('② 加「失明症」（疾病）：只多一件说明条目，不多开状态', (await S(`s.items.filter((i) => i.type === 'feat').length`)) === 2, J(await S(`s.items.map((i) => i.name)`)))
+  const beforeDisease = await S(`s.statuses`)
+  await page.getByTestId('ps-shell-add-status').click()
+  await page.getByTestId('ps-add-conditions-disease').getByRole('button', { name: '失明症', exact: true }).click()
+  await page.waitForFunction(`(${pinia})._s.get('person').sheet.items.filter((i) => i.type === 'feat').length === 2`)
+  await page.getByTestId('import-ask').waitFor({ state: 'detached' })
+  check('② 从页头加「失明症」：导入后只多一件说明条目，不多开官方状态', J(await S(`s.statuses`)) === J(beforeDisease))
+  const sick = page.getByTestId('ps-conds-disease').locator('.ps-cond')
+  check('② 状态卡的「疾病」组里出现「失明症」，开着', await sick.count() === 1 && /失明症/.test(await sick.first().innerText()) && await sick.first().getAttribute('aria-pressed') === 'true', await sick.allInnerTexts().then(J))
+  await sick.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `${shots}/2b-disease-applied.png` })
+  await sick.first().click(); await settle(page, 600)
+  check('② 点开着的疾病：先弹确认，不直接删', /移除/.test(await page.locator('.trpg-modal').last().innerText()))
+  await page.locator('.trpg-modal').last().getByRole('button', { name: '移除', exact: true }).click(); await settle(page, 2000)
+  check('② 确认后那件特性删掉，疾病组回到「还没有」', (await S(`s.items.filter((i) => i.type === 'feat').length`)) === 1 && await page.getByTestId('ps-conds-disease').getByTestId('ps-conds-none').count() === 1)
   await page.getByTestId('ps-conds-add').click(); await page.getByTestId('item-pick').waitFor(); await settle(page, 1500)
   await page.getByTestId('ip-search').fill('目盲'); await settle(page, 700)
   check('② 已经加过的在选择页标「已有」', await page.getByTestId('ip-row').filter({ hasText: '目盲' }).first().getByTestId('ip-owned').count() === 1)

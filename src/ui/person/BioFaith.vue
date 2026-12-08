@@ -38,5 +38,5 @@ const hint = computed(() => (loading.value ? '正在读库里的神祇…' : fai
 </script>
 
 <template>
-  <TextPick v-model="model" :label="label" :options="options" placeholder="写一个名字，或从库里选" pick-label="从库里选神祇" pick-placeholder="从库里搜神祇…" :hint="hint" testid="ps-faith" />
+  <TextPick v-model="model" :label="label" :options="options" placeholder="点一下选神祇，或直接写名字" :hint="hint" testid="ps-faith" />
 </template>

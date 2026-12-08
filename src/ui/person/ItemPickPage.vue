@@ -18,8 +18,9 @@ import type { EntryRef } from '../../library/scopes'
 import type { MulticlassGate } from '../../rules/kernel/person-views'
 import { GATE_MODES, gateText, useGateMode } from './multiclass-gate'
 import { openNewOwn } from './edit-open'
+import { categoryLabel } from './status-spec'
 import type { PickScope } from './pick-scope'
-import { shownRef } from './table/rows'
+import { originKeys, refKeys } from './table/rows'
 
 /**
  * choose：只选一条交回（职业流程里选子职业）——主按钮发 chosen，不进问答；later = 另给一个「稍后再选」按钮的字。
@@ -54,12 +55,9 @@ const owned = computed(() => {
   const ownType = { spells: 'spell', conditions: 'feat' }[props.kind as string]
   if (!ownType || !person.sheet) return new Set<string>()
   const s = person.sheet
-  return new Set(((s.items ?? []) as Array<{ id: string; type: string }>).filter((i) => i.type === ownType).flatMap((i) => { const r = shownRef(s, i.id) as EntryRef | undefined; return r ? [`${r.set}:${r.prop}:${r.hash}`] : [] }))
+  return new Set(((s.items ?? []) as Array<{ id: string; type: string }>).filter((i) => i.type === ownType).flatMap((i) => originKeys(s, i.id)))
 })
-const isOwned = (r: EntryRef | null | undefined): boolean => !!r && owned.value.has(`${r.set}:${r.prop}:${r.hash}`)
-/** 状态 / 疾病选择页里每行标的类别（库的三个类别：condition = 状况，disease = 疾病，status = 状态）；作者的类别名两个都叫「状态」，列表里分不出，所以这里单给。 */
-const KIND_WORD: Record<string, string> = { condition: '状况', disease: '疾病', status: '状态' }
-const categoryLabel = (prop: string): string => KIND_WORD[prop] ?? prop
+const isOwned = (r: EntryRef | null | undefined): boolean => !!r && refKeys(r).some((k) => owned.value.has(k))
 const ui = useUiStore()
 const scrollEl = ref<HTMLElement | null>(null)
 const wide = computed(() => ui.layout === 'wide')

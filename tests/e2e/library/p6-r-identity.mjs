@@ -58,6 +58,12 @@ try {
   check('② 顺序：阵营 性别 年龄 身高 体重 瞳色 肤色 发色 信仰', J(labels) === J(['阵营', '性别', '年龄', '身高', '体重', '瞳色', '肤色', '发色', '信仰']), J(labels))
   await page.screenshot({ path: `${shots}/1-dialog-empty.png` })
 
+  check('② 阵营只有一个框（不再是「显示框 + 搜索框」两个）', await field('alignment').locator('input').count() === 1 && await field('alignment').getByTestId('ps-align-pick').count() === 0)
+  await field('alignment').getByTestId('ps-align-input').click(); await settle(page, 500)
+  check('② 点一下框：框里空白时直接下拉出全部阵营（九个加无阵营）', await page.locator('.trpg-select-item').count() >= 10, String(await page.locator('.trpg-select-item').count()))
+  await field('alignment').getByTestId('ps-align-input').fill('混乱'); await settle(page, 400)
+  check('② 打「混乱」：下拉只剩混乱的三个', await page.locator('.trpg-select-item').count() === 3, String(await page.locator('.trpg-select-item').count()))
+  await field('alignment').getByTestId('ps-align-input').fill(''); await settle(page, 300)
   await pickFrom(field('alignment'), '善良', '守序善良')
   check('② 阵营：下拉里搜「善良」选中，名字填进输入框', await field('alignment').getByTestId('ps-align-input').inputValue() === '守序善良')
   await dlg().getByTestId('ps-english-input').fill('Ayla')

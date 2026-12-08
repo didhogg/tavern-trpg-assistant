@@ -7,7 +7,6 @@ import { askChoice } from '../kit/choice'
 import { askConfirm } from '../kit/confirm'
 import Icon from '../kit/Icon.vue'
 import AddConditionPage from './AddConditionPage.vue'
-import { conditions } from './view-tabs'
 import ShellRail from './ShellRail.vue'
 import SpellSlotPips from './SpellSlotPips.vue'
 
@@ -26,22 +25,11 @@ const actions = {
 const displayName = (effect: Effect): string => effect.kind === 'concentration' && effect.name !== '专注' ? `专注：${effect.name}` : effect.name
 
 async function addCondition(): Promise<void> {
-  const actorId = person.id
-  if (choosing.value || recording.value || !actorId || !person.glossary || person.readOnly) return
-  const active = new Set<string>(person.sheet?.statuses ?? [])
-  // 名字用官方角色表给的（和效果页状态卡同一个叫法，例：倒地）；术语表的叫法（伏地）只在角色表没有时用
-  const named = new Map(person.sheet ? conditions(person.sheet).map(c => [c.id, c.name] as const) : [])
-  const options = person.glossary.statuses.filter(row => row.manualCondition)
-    .map(row => ({ id: row.id, name: named.get(row.id) ?? row.name, applied: active.has(row.id) }))
+  if (choosing.value || recording.value || !person.id || !person.glossary || person.readOnly) return
+  // 列什么、怎么分组、点了做什么，都在弹窗里（和效果页状态卡同一个来源 status-pills.ts：库里的状况 / 疾病 / 状态）
   choosing.value = true
   try {
-    const id = await askChoice<string | null>({
-      key: 'person-add-condition', title: '添加状态', component: markRaw(AddConditionPage),
-      props: (answer) => ({ options, answer }),
-    }, null)
-    if (!id || person.id !== actorId || person.sheet?.statuses?.includes(id)) return
-    const name = options.find(option => option.id === id)?.name
-    await person.edit(`加上状态「${name}」`, [{ kind: 'status', statusId: id, active: true }])
+    await askChoice<string | null>({ key: 'person-add-condition', title: '添加状态', component: markRaw(AddConditionPage), props: (answer) => ({ answer }) }, null)
   } finally { choosing.value = false }
 }
 

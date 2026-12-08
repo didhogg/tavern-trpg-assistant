@@ -138,6 +138,20 @@ export function shownRef(s: PersonSheet, id: string): unknown {
   }
   return s.shown?.items?.find((i: any) => i.id === id)?.ref
 }
+/** 一条库条目认得出「人物身上是它」的几种写法（小写）：显示编号 set:prop:hash，和作者导入时写在物品自己身上的来源标记 flag:类别:hash。 */
+export const refKeys = (r: { set: string; prop: string; hash: string }): string[] => [`${r.set}:${r.prop}:${r.hash}`, `flag:${r.prop}:${r.hash}`].map((k) => k.toLowerCase())
+/**
+ * 人物身上这一件对应库里哪一条（同上的写法）：官方显示数据给的编号 + 物品自己的来源标记。
+ * 两样都要：库是中文时，疾病这类物品的显示编号读不出来（shownRef 是空的），但物品自己带着来源类别和 hash。
+ */
+export function originKeys(s: PersonSheet, id: string): string[] {
+  const out: string[] = []
+  const r = shownRef(s, id) as { set?: string; prop?: string; hash?: string } | undefined
+  if (r?.set && r.prop && r.hash) out.push(...refKeys({ set: r.set, prop: r.prop, hash: r.hash }))
+  const f = (s.items ?? []).find((i: any) => i.id === id)?.flags?.plutonium as { propDroppable?: string; hash?: string } | undefined
+  if (f?.propDroppable && f.hash) out.push(`flag:${f.propDroppable}:${f.hash}`.toLowerCase())
+  return out
+}
 /** 置顶（Tidy5e SheetPins）：存在人物 flags.tavern-trpg.pins.<页>，物品编号的列表。 */
 export const PINS_PATH = 'flags.tavern-trpg.pins'
 export const pinsOf = (s: PersonSheet, tab: string): string[] => list<string>(s.flags?.['tavern-trpg']?.pins?.[tab]).map(String)

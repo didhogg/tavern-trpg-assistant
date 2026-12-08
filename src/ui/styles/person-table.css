@@ -47,6 +47,7 @@
 .ps-cond-info { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text2); cursor: pointer; }
 .ps-cond-info:hover, .ps-cond-info:focus-visible { color: var(--text); background: var(--surface-2, var(--line)); }
 .ps-cond[data-via] { cursor: not-allowed; }
+.ps-conds-none { margin: 0; padding: var(--sp-2) var(--sp-3) var(--sp-3); }
 .ps-conds-add { white-space: nowrap; }
 .ps-cond--level { cursor: default; padding-right: 4px; }
 .ps-cond--level .trpg-stepper { background: var(--surface); }
