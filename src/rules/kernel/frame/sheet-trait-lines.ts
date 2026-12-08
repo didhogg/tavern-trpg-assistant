@@ -10,7 +10,6 @@ import type { TraitGrowth } from './sheet-levels'
 import type { SheetTraitLine, SheetTraitValue, SheetTraits } from './sheet-traits'
 import { nameText, tableNames } from './registry-keys'
 import { keyText } from './system-text'
-import { alignmentText } from './alignment-text'
 
 const g = globalThis as any
 const T = (): any => g.dnd5e?.documents?.Trait
@@ -18,7 +17,7 @@ const CONFIG = (): any => g.CONFIG?.DND5E ?? {}
 const TRAITS = ['armor', 'weapon', 'tool', 'languages', 'dr', 'di', 'dv', 'dm', 'ci'] as const
 const DAMAGE = new Set(['dr', 'di', 'dv', 'dm'])
 const BODY_TITLES: Record<string, string> = {
-  size: 'DND5E.Size', type: 'DND5E.CreatureType', movement: 'DND5E.Speed', senses: 'DND5E.Senses', alignment: 'DND5E.Alignment',
+  size: 'DND5E.Size', type: 'DND5E.CreatureType', movement: 'DND5E.Speed', senses: 'DND5E.Senses',
 }
 
 const txt = (v: unknown): FrameText => {
@@ -232,13 +231,6 @@ function sensesLine(base: Omit<SheetTraits, 'rows'>, a: any, entries: unknown[],
   return { key: 'senses', title: bodyTitle('senses'), group: 'body', edit: 'body', values: rows, empty: !rows.some((row) => !row.takenDown) }
 }
 
-function alignmentLine(base: Omit<SheetTraits, 'rows'>): SheetTraitLine {
-  return {
-    key: 'alignment', title: bodyTitle('alignment'), group: 'body', edit: 'body', empty: !base.alignment,
-    values: base.alignment ? [{ id: 'alignment', label: alignmentText(base.alignment), source: plugin('手动'), automatic: false, manual: true, takenDown: false }] : [],
-  }
-}
-
 function traitLine(trait: string, a: any, entries: unknown[], levels: TraitGrowth[], off: OffRow[], baseIds?: Map<string, KernelRefFlags>): SheetTraitLine {
   const npc = a.type !== 'character'
   const path = String(T()?.actorKeyPath?.(trait) ?? `system.traits.${trait}`)
@@ -308,6 +300,6 @@ function traitLine(trait: string, a: any, entries: unknown[], levels: TraitGrowt
 }
 
 export function buildTraitLines(base: Omit<SheetTraits, 'rows'>, a: any, entries: unknown[], levels: TraitGrowth[], off: OffRow[], baseIds?: Map<string, KernelRefFlags>): SheetTraitLine[] {
-  const body = [sizeLine(base, a, entries, off), typeLine(base, a, entries), movementLine(base, a, entries, off), sensesLine(base, a, entries, off), alignmentLine(base)]
+  const body = [sizeLine(base, a, entries, off), typeLine(base, a, entries), movementLine(base, a, entries, off), sensesLine(base, a, entries, off)]
   return [...body, ...TRAITS.map((trait) => traitLine(trait, a, entries, levels, off, baseIds))]
 }

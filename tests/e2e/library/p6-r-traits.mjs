@@ -116,8 +116,8 @@ try {
   check('顶栏 ↪ 再重做回第 3 步，没有可重做的了', (await S('!!s.system.attributes.inspiration')) === !insp0 && await page.getByTestId('ps-redo').isDisabled())
   await page.getByTestId('ps-tab-attr').click(); await page.getByTestId('ps-attr').waitFor(); await settle(page, 500)
   const card = await text(page.getByTestId('ps-attr-traits'))
-  const allTitles = ['体型', '生物类型', '速度', '感官', '阵营', '护甲训练', '武器熟练', '工具熟练', '语言', '伤害抗性', '伤害免疫', '伤害易伤', '伤害修正', '状态免疫']
-  check('属性页：14 类固定顺序都在', allTitles.every((title) => card.includes(title)), card.slice(0, 400))
+  const allTitles = ['体型', '生物类型', '速度', '感官', '护甲训练', '武器熟练', '工具熟练', '语言', '伤害抗性', '伤害免疫', '伤害易伤', '伤害修正', '状态免疫']
+  check('属性页：13 类固定顺序都在，没有阵营（阵营在名字模块）', allTitles.every((title) => card.includes(title)) && !card.includes('阵营'), card.slice(0, 400))
   check('属性页：空项写 —，没有底部加号按钮', (card.match(/—/g) ?? []).length >= 3 && await page.locator('.ps-trait-add').count() === 0)
   await shot('01-attribute')
   await page.getByTestId('ps-attr-traits').scrollIntoViewIfNeeded(); await settle(page, 300); await shot('01b-attribute-card')
@@ -331,7 +331,8 @@ try {
   const mimic = await text(page.getByTestId('ps-unit-traits'))
   check('拟身怪页头：伤害免疫 强酸', /伤害免疫/.test(mimic) && /强酸/.test(mimic), mimic)
   check('拟身怪页头：状态免疫 倒地', /状态免疫/.test(mimic) && /倒地/.test(mimic), mimic)
-  check('拟身怪页头：阵营走作者阵营表，不再是英文 Neutral', /阵营 中立/.test(mimic) && !/Neutral/.test(mimic), mimic)
+  const mimicName = await text(page.getByTestId('ps-unit-name'))
+  check('拟身怪：阵营在名字块里，走作者阵营表（不再是英文 Neutral），特征框里没有阵营', /阵营\s*中立/.test(mimicName) && !/Neutral/.test(mimicName) && !/阵营/.test(mimic), mimicName + ' | ' + mimic)
   await shot('04-mimic-head')
 
   await page.setViewportSize({ width: 430, height: 900 }); await settle(page, 700)

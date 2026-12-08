@@ -1,16 +1,12 @@
 <script setup lang="ts">
-// 背景页（线框 p6-12，照 Tidy5e 传记页 CharacterBiographyTab；12-08 重做成一张声明表，见 bio-spec.ts）：
-//   左：外貌 · 传记（大卡）· 性格特点 · 理想 · 羁绊 · 缺点；右：特征（官方传记页给的全部项：阵营、性别、年龄、身高、体重、眼睛、皮肤、头发、信仰；一行一项）+ 玩家自己加的条目。
-// 显示规则（和 Tidy5e 一样）：有值就显示，没值收成「＋」；点＋直接进入编辑，保存 / 取消后还是没值就收回；每项有 🗑 清空（可撤销）。
-// 怎么填由登记表定：身高 / 体重 = 数字 + 单位；信仰 = 写或从库里选神；阵营 = 写或从库里的阵营下拉选（和「特征」弹窗同一个下拉）；其余普通文字。
-// 保存 = 写人物的官方字段（可撤销）；自定义条目存在人物自己的记录里（flags.tavern-trpg.bioExtra），不进官方数据。
+// 背景页（线框 p6-12，照 Tidy5e 传记页 CharacterBiographyTab）：外貌 · 传记（大卡）· 性格特点 · 理想 · 羁绊 · 缺点（文字卡）。
+// 阵营和官方传记页的特征项（性别 年龄 身高 体重 眼睛 皮肤 头发 信仰）+ 自己加的条目，12-08 起搬到「名字」模块（名字弹窗里改、页头名字块里显示），这一页不再有。
+// 显示规则（和 Tidy5e 一样）：有值就显示，没值收成「＋」；点＋直接进入编辑，保存 / 取消后还是没值就收回；每张卡有 🗑 清空（可撤销）。
+// 传记编辑框就是普通文字框；保存 = 写人物的官方字段（可撤销）。
 import { computed, ref } from 'vue'
 import { usePersonStore } from '../../stores/person'
-import BioRow from './BioRow.vue'
 import TextCard from './TextCard.vue'
-import { BIO_EXTRA_PATH, bioExtras, htmlToText, newExtraId, ruleOf, textToHtml, unitChoices, type BioExtra } from './bio-spec'
-import { alignment } from './view'
-import { characteristics } from './view-tabs'
+import { htmlToText, textToHtml } from './bio-spec'
 
 const person = usePersonStore()
 const d = computed(() => person.sheet?.system.details ?? {})
@@ -40,24 +36,6 @@ const asHtml = (c: Card, text: string): string => (c.html ? textToHtml(text) : t
 async function saveCard(c: Card, text: string): Promise<void> { await person.edit(`改了${c.title}`, [{ kind: 'set', path: c.path, value: asHtml(c, text) }]); close(c.key) }
 async function clearCard(c: Card): Promise<void> { await person.edit(`清空了${c.title}`, [{ kind: 'set', path: c.path, value: '' }]); close(c.key) }
 
-// ---- 右边的特征：官方传记页给的各项 + 自己加的 ----
-const allTraits = computed(() => (person.sheet ? characteristics(person.sheet) : []).map((c) => {
-  const rule = ruleOf(c.path)
-  return { key: c.path, title: c.label, path: c.path, text: c.path === 'system.details.alignment' ? alignment(person.sheet!) || c.value : c.value, kind: rule.kind, units: rule.units ? unitChoices(person.glossary?.tables?.[rule.units]) : undefined }
-}))
-type Trait = (typeof allTraits.value)[number]
-const traits = computed(() => allTraits.value.filter((t) => t.text || opened.value.has(t.key)))
-const emptyTraits = computed(() => allTraits.value.filter((t) => !t.text && !opened.value.has(t.key)))
-async function saveTrait(t: Trait, text: string): Promise<void> { await person.edit(`改了${t.title}`, [{ kind: 'set', path: t.path, value: text }]); close(t.key) }
-async function clearTrait(t: Trait): Promise<void> { await person.edit(`清空了${t.title}`, [{ kind: 'set', path: t.path, value: '' }]); close(t.key) }
-
-// ---- 自定义条目（官方人物没有这些字段）----
-const extras = computed(() => (person.sheet ? bioExtras(person.sheet) : []))
-const adding = ref(false)
-const writeExtras = (label: string, list: BioExtra[]): Promise<boolean> => person.edit(label, [{ kind: 'set', path: BIO_EXTRA_PATH, value: list }])
-async function addExtra(text: string, title: string): Promise<void> { adding.value = false; await writeExtras(`加了条目「${title}」`, [...extras.value, { id: newExtraId(), title, text }]) }
-const saveExtra = (e: BioExtra, text: string, title: string): Promise<boolean> => writeExtras(`改了条目「${title}」`, extras.value.map((x) => (x.id === e.id ? { ...x, title, text } : x)))
-const removeExtra = (e: BioExtra): Promise<boolean> => writeExtras(`删了条目「${e.title}」`, extras.value.filter((x) => x.id !== e.id))
 </script>
 
 <template>
@@ -71,21 +49,5 @@ const removeExtra = (e: BioExtra): Promise<boolean> => writeExtras(`删了条目
       </TextCard>
       <p v-if="empty.length" class="ps-bio-empty">还没写的：<button v-for="c in empty" :key="c.key" type="button" class="ps-add-chip" :disabled="ro" :data-testid="`ps-bio-add-${c.key}`" @click="add(c)">＋ {{ c.title }}</button></p>
     </div>
-    <section class="ps-text-card ps-bio-traits" data-testid="ps-bio-traits">
-      <header class="ps-grp-head"><b>特征</b></header>
-      <ul class="ps-bio-rows">
-        <BioRow
-          v-for="t in traits" :key="t.key" :title="t.title" :text="t.text" :kind="t.kind" :units="t.units" :read-only="ro" :auto-edit="opened.has(t.key)" :testid="`ps-bio-trait-${t.key}`"
-          @save="(text) => saveTrait(t, text)" @cancel="close(t.key)" @remove="clearTrait(t)" />
-        <BioRow
-          v-for="e in extras" :key="e.id" :title="e.title" :text="e.text" kind="text" custom :read-only="ro" :testid="`ps-bio-extra-${e.id}`"
-          @save="(text, title) => saveExtra(e, text, title)" @remove="removeExtra(e)" />
-        <BioRow v-if="adding" title="" text="" kind="text" custom auto-edit testid="ps-bio-extra-new" @save="addExtra" @cancel="adding = false" @remove="adding = false" />
-      </ul>
-      <p class="ps-bio-empty ps-bio-traits-add">
-        <button v-for="t in emptyTraits" :key="t.key" type="button" class="ps-add-chip" :disabled="ro" :data-testid="`ps-bio-trait-add-${t.key}`" @click="open(t.key)">＋ {{ t.title }}</button>
-        <button type="button" class="ps-add-chip" :disabled="ro || adding" data-testid="ps-bio-extra-add" @click="adding = true">＋ 自定义条目</button>
-      </p>
-    </section>
   </div>
 </template>

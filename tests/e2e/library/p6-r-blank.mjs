@@ -79,7 +79,7 @@ try {
   await fromLibrary(() => inOrigins('ps-build-pick-background'), '侍僧', /^侍僧/, '04-bg')
   check('③ 背景：侍僧 + 信仰庇护', /侍僧/.test(await page.getByTestId('ps-unit-origin').innerText()) && /庇护/.test(await S('JSON.stringify(s.shown?.items ?? [])')))
 
-  // ③′ 特征单元（页头特征框 ✎）：选项从库取；种族给的黑暗视觉取下 / 补回（存档取下安排）；体型改了用回种族的；阵营下拉；加一项速度
+  // ③′ 特征单元（页头特征框 ✎）：选项从库取；种族给的黑暗视觉取下 / 补回（存档取下安排）；体型改了用回种族的；阵营已移到名字模块；加一项速度
   if (await originsDlg().isVisible()) { await page.locator('.trpg-modal__close').click(); await settle(page, 400) }
   await page.getByTestId('ps-traits-edit').click(); await page.getByTestId('traits-dialog').waitFor(); await page.getByTestId('traits-size').getByRole('radio').first().waitFor(); await settle(page, 400); await shot('04b-traits')
   const td = () => page.getByTestId('traits-dialog')
@@ -109,16 +109,14 @@ try {
   const small = await S('s.system.traits.size')
   await td().getByRole('button', { name: /用回种族给的/ }).click(); await settle(page, 1200)
   check('③′ 体型：改小型、再用回种族给的中型', small === 'sm' && (await S('s.system.traits.size')) === 'med', small)
-  await td().getByTestId('traits-align-pick').locator('.trpg-combo__input').click(); await td().getByTestId('traits-align-pick').locator('.trpg-combo__input').fill('守序善良'); await settle(page, 400)
-  await page.locator('.trpg-select-item').filter({ hasText: '守序善良' }).first().click(); await settle(page, 1200)
-  check('③′ 阵营：下拉里搜「守序善良」选中，写进人物', (await S('s.system.details.alignment')) === '守序善良')
+  check('③′ 阵营不在特征弹窗里（12-08 移到名字模块）', await td().getByTestId('traits-alignment').count() === 0)
   await td().getByTestId('traits-add-speed').click(); await page.getByRole('option', { name: '飞行', exact: true }).click()
   await td().getByTestId('traits-add-value').fill('30'); await td().getByTestId('traits-add-value').press('Enter'); await settle(page, 1500)
   check('③′ 速度：从库里的速度种类加「飞行 30」', (await S('s.system.attributes.movement.speeds.fly')) === 30)
   await shot('04d-traits-done')
   await page.locator('.trpg-modal__close').click(); await settle(page, 400)
   const headTraits = await page.getByTestId('ps-unit-traits').innerText()
-  check('③′ 页头特征框跟着变（守序善良、飞行）', /守序善良/.test(headTraits) && /飞行/.test(headTraits), headTraits.replace(/\s+/g, ' '))
+  check('③′ 页头特征框跟着变（飞行）', /飞行/.test(headTraits) && !/阵营/.test(headTraits), headTraits.replace(/\s+/g, ' '))
   await page.getByTestId('ps-unit-senses').getByRole('button', { name: '查看黑暗视觉' }).click(); await settle(page, 800)
   check('③′ 页头感官是下划线术语：点黑暗视觉打开库里的资料', await page.locator('.trpg-modal__title').filter({ hasText: '黑暗视觉' }).isVisible())
   await page.locator('.trpg-modal__close').click(); await settle(page, 400)

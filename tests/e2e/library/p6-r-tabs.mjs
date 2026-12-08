@@ -58,7 +58,7 @@ try {
     check(`${who}：页头没有生的语言键`, !raw(await page.getByTestId('ps-head').innerText()))
     const parts = () => page.evaluate(`Object.keys((${pinia})._s.get('person').sheet.view.parts)`)
     const firstParts = await parts()
-    check(`${who}：首屏只准备需要的分页`, firstParts.includes('actions') && !firstParts.some(part => ['inventory', 'spells', 'effects', 'biography'].includes(part)), firstParts.join(', '))
+    check(`${who}：首屏只准备需要的分页`, firstParts.includes('actions') && !firstParts.some(part => ['inventory', 'spells', 'effects'].includes(part)), firstParts.join(', '))  // biography 例外（12-08）：页头名字块要显示身份信息，传记分页（官方传记特征清单）每次都读
 
     for (const [tab, id] of TABS) {
       await page.getByTestId(`ps-tab-${tab}`).click(); await page.getByTestId(id).waitFor(); await settle(page, 500)

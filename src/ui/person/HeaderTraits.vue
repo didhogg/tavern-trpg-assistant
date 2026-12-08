@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 页头「特征」框：14 类统一行（只画有值的；体型 / 类型 / 阵营 / 速度 / 感官 / 语言等都在这里，填了才显示）。
+// 页头「特征」框：13 类统一行（只画有值的；体型 / 类型 / 速度 / 感官 / 语言等都在这里，填了才显示）。
 // 队伍放在等级卡下面，NPC / 敌人放在折叠的「职业与出身」下面，是同一块，只是摆的位置不同（见 PersonHeader）。
 import { computed } from 'vue'
 import { usePersonStore } from '../../stores/person'

@@ -20,7 +20,7 @@ import { useToastStore } from './toast'
 export type PersonSheet = Record<string, any> & { system: any; view: { sheet: string; base: any; parts: Record<string, any> } }
 /** 一次伤害 / 治疗的预览：小窗算好的前后对照，确认才写进存档。 */
 export interface HpPreview { from: number; to: number; max: number; changes: KernelChange[] }
-const CORE_PARTS = ['header', 'sidebar', 'details']
+const CORE_PARTS = ['header', 'sidebar', 'details', 'biography'] // biography：页头名字块要显示身份信息（官方传记页给的特征清单）,所以每次都读 // biography：页头名字块要显示身份信息（官方传记页给的特征清单）,所以每次都读
 const DEFAULT_PARTS = ['actions']
 const message = (e: unknown): string => e instanceof Error ? e.message : String(e)
 /**

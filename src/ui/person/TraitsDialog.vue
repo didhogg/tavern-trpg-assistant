@@ -19,12 +19,10 @@ import { openEntry } from '../libview/open'
 import { useTraitOptions, type SenseChoice } from './trait-options'
 import { splitSubtypes, subtypeKey } from '../../rules/kernel/creature-subtype'
 import type { Displayed } from '../../rules/kernel/shown'
-import { alignment, named, species } from './view'
+import { named, species } from './view'
 import { openPick } from './edit-open'
 import { openTraitPage } from './unit-open'
 import TraitSections from './TraitSections.vue'
-import TextPick from './TextPick.vue'
-import { alignChoices } from './align-choices'
 
 const props = defineProps<{ focus?: string }>()
 const person = usePersonStore()
@@ -232,18 +230,6 @@ const effectOn = (e: Effect): boolean => pendingOn.value[e.effect] ?? !((person.
 /** 效果这一行叫什么：来自哪件物品 / 专长（已过显示出口），人物自己身上的效果用效果名。 */
 const effectName = (e: Effect): string => e.origin ?? e.name ?? '效果'
 
-// —— 阵营：和背景页同一个下拉（TextPick）：直接写，或从库里的阵营里搜一个；选中立刻写进人物；也能清空 ——
-const alignOptions = computed(() => alignChoices(options.value?.align ?? {}))
-/** 现在的阵营：显示出口给的文字（模板英雄存的 Chaotic Good 显示成混乱善良，下拉里能对上）。 */
-const alignNow = computed(() => (person.sheet ? alignment(person.sheet) : '') || t.value?.alignment || '')
-const ownText = ref('')
-watch(alignNow, (v) => { ownText.value = v }, { immediate: true })
-/** 四种状态分开（驾驶员 11-25 评测）：未设置（空）/ 无阵营（库里的「无阵营」）/ 库里的一个 / 自己写的。 */
-const isOwnAlign = computed(() => !!alignNow.value && !alignOptions.value.some((o) => o.label === alignNow.value))
-const alignState = computed(() => (!alignNow.value ? '未设置' : isOwnAlign.value ? `自己写的：${alignNow.value}` : alignNow.value))
-function pickAlign(text: string): void { if (text !== alignNow.value) edit(`阵营改为${text}`, 'system.details.alignment', text) }
-function clearAlign(): void { if (alignNow.value) edit('清空了阵营', 'system.details.alignment', '') }
-function saveOwn(): void { const v = ownText.value.trim(); if (v && v !== alignNow.value) edit(`阵营改为${v}`, 'system.details.alignment', v) }
 </script>
 
 <template>
@@ -345,16 +331,6 @@ function saveOwn(): void { const v = ownText.value.trim(); if (v && v !== alignN
         <div v-for="e in effects.senses" :key="e.effect + e.key" class="tr-line tr-item tr-effect" data-testid="traits-effect"><HoverTip :text="`来源：${effectName(e)}`"><button type="button" class="tr-src-btn" :aria-label="`查看${effectName(e)}来源`"><Icon name="question" :size="11" /></button></HoverTip><span class="tr-name">{{ effectName(e) }}</span><span class="tr-quiet">{{ effectText('senses', e) }}</span><small v-if="e.effect in pendingOn" class="tr-quiet" role="status">正在写入…</small><Switch :model-value="effectOn(e)" :label="`${effectName(e)}的效果`" :disabled="ro" @update:model-value="(on: boolean) => void toggleEffect(e, on)" /></div>
       </section>
 
-      <section :ref="(el) => setSection('alignment', el)" class="tr-sec" data-testid="traits-alignment">
-        <h4>阵营<small data-testid="traits-align-state">当前：{{ alignState }}</small></h4>
-        <form class="tr-align" @submit.prevent="saveOwn">
-          <TextPick v-model="ownText" label="阵营" :options="alignOptions" placeholder="写一个阵营，或从下拉里选" pick-label="从库里选阵营" pick-placeholder="搜阵营，如 守序善良…" testid="traits-align" @pick="pickAlign" />
-          <div class="tr-pills">
-            <button type="submit" class="trpg-btn trpg-btn--small" :disabled="ro || !ownText.trim() || ownText.trim() === alignNow" data-testid="traits-align-save">保存自己写的</button>
-            <button v-if="alignNow" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" :disabled="ro" data-testid="traits-align-clear" @click="clearAlign">清空</button>
-          </div>
-        </form>
-      </section>
       <TraitSections v-if="t.rows" :rows="t.rows" @open="(row) => openTraitPage(row.key, String(row.title))" />
     </template>
     <div v-else-if="!error" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /><i style="width:60%" /></div>

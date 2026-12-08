@@ -15,7 +15,7 @@ import AttributeHistory from './AttributeHistory.vue'
 import ManualAdjustDialog from './ManualAdjustDialog.vue'
 
 export function openName(): void {
-  useModalStore().open({ key: 'person-name', title: '名字', component: markRaw(NameDialog), variant: 'dialog', width: 440, height: 260 })
+  useModalStore().open({ key: 'person-name', title: '名字与身份', component: markRaw(NameDialog), variant: 'dialog', width: 560, height: 720 })
 }
 
 /** 页头快捷入口和模块铅笔使用同一份表单。 */
@@ -28,7 +28,7 @@ export function openAward(name: string): void {
   useModalStore().open({ key: 'person-award', title: `获取经验 · ${name}`, component: markRaw(AwardDialog), variant: 'dialog', width: 480, height: 560 })
 }
 
-/** 特征：14 类总览；focus = 从属性页齿轮进来时滚到身体项的那一节。 */
+/** 特征：13 类总览（阵营 12-08 起在名字模块）；focus = 从属性页齿轮进来时滚到身体项的那一节。 */
 export function openTraits(opts: { focus?: string } = {}): void {
   openUnit({ key: 'person-traits', title: '特征', component: markRaw(TraitsDialog), props: opts, variant: 'dialog', width: 560, height: 720 })
 }

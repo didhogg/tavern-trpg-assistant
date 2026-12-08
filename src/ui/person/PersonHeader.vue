@@ -17,6 +17,7 @@ import TempHpDialog from './TempHpDialog.vue'
 import PortraitButton from './avatar/PortraitButton.vue'
 import { openCombat, openFields, openPick } from './edit-open'
 import { combatParts } from './combat-parts'
+import { ALIGN_PATH, identityShown } from './identity'
 import { openAbility, openAttributes, openAward, openExperience, openName, openOrigins } from './unit-open'
 import { openChallenge, openLevelChange, openLevelDialog, openTotalLevel } from './level-open'
 import type { ShownStatBreakdown } from '../../rules/kernel/person-views'
@@ -56,6 +57,7 @@ const profNote = computed(() => {
 const canAward = computed(() => rewardXp.value !== null && s.value.levelingXp !== false)
 const ro = computed(() => person.readOnly)
 const english = computed(() => String(person.row?.adjustments.englishName ?? ''))
+const identity = computed(() => identityShown(s.value))
 const pinned = computed(() => !!person.row?.adjustments.pinned)
 
 /** 职业与出身框：职业（等级）、施法 DC、种族、背景；名字和库条目都取人物页统一取好的。 */
@@ -137,6 +139,9 @@ const editLevel = () => (crView.value ? openChallenge(s.value.name) : npc.value 
           <h2 class="ps-name" data-testid="ps-name">{{ s.name }}</h2>
           <small v-if="english" class="ps-english" data-testid="ps-english">{{ english }}</small>
           <button class="ps-pin" type="button" :aria-pressed="pinned" :aria-label="pinned ? '取消置顶' : '置顶'" :disabled="ro" @click.stop="togglePin"><Icon :name="pinned ? 'star-fill' : 'star'" :size="16" /></button>
+          <ul v-if="identity.length" class="ps-identity" data-testid="ps-identity">
+            <li v-for="i in identity" :key="i.key" :data-wide="i.key === ALIGN_PATH || undefined" data-testid="ps-identity-item"><small>{{ i.label }}</small><span>{{ i.text }}</span></li>
+          </ul>
         </div>
       </div>
       <div class="ps-units">

@@ -98,7 +98,7 @@ try {
 
   // ---- 身份 / 头像 ----
   await page.getByTestId('ps-name-edit').click(); await page.getByTestId('ps-name-dialog').waitFor()
-  check('名字弹窗只有名字和英文名', (await page.getByTestId('ps-name-dialog').locator('input').count()) === 2)
+  check('名字弹窗：名字和英文名在最前面（后面是身份信息）', await page.getByTestId('ps-name-input').count() === 1 && await page.getByTestId('ps-english-input').count() === 1 && await page.getByTestId('ps-identity-fields').count() === 1)
   await page.getByTestId('ps-english-input').fill('Gale'); await settle(page, 400); await shot('06-name-dialog')
   await page.getByTestId('ps-name-save').click(); await settle(page, 1500)
   check('英文名显示在名字旁', /Gale/.test(await page.getByTestId('ps-unit-name').innerText()))
@@ -164,7 +164,8 @@ try {
   const msub = await page.getByTestId('ps-unit-traits').innerText()
   const combat = await page.getByTestId('ps-combat').innerText() // 传奇动作圆点早就在战斗卡里（旧断言还读等级卡）
   check('怪物页头：挑战等级 + 传奇动作圆点，没有灵感', /挑战等级/.test(lvl) && /传奇动作/.test(combat) && (await page.getByTestId('ps-insp').count()) === 0, lvl.replace(/\s+/g, ' '))
-  check('怪物特征框：体型、类型、速度、阵营都是中文', han(msub) && !/[A-Za-z]{4,}/.test(msub), msub)
+  const mname = await page.getByTestId('ps-unit-name').innerText()
+  check('怪物特征框：体型、类型、速度都是中文；阵营在名字块里也是中文', han(msub) && !/[A-Za-z]{4,}/.test(msub) && /阵营/.test(mname) && !/[A-Za-z]{4,}/.test(mname), msub + ' | ' + mname)
   await page.getByRole('button', { name: '更多操作 的更多操作' }).click(); await page.getByRole('menuitem', { name: '移到NPC' }).click(); await settle(page, 1500)
   check('⋯ 更多 ▸ 移到 NPC：顶栏人物切换按钮显示 NPC', /NPC/.test(await page.getByTestId('ps-switch').innerText()))
   await page.getByTestId('ps-back').click(); await page.getByTestId('people-view').waitFor(); await settle(page, 600)

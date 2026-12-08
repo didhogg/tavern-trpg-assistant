@@ -67,6 +67,12 @@
 .ps-pin { align-self: center; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--text3); cursor: pointer; }
 .ps-pin[aria-pressed='true'] { color: var(--accent); }
 .ps-english { color: var(--text2); font-size: var(--fs-md); }
+/* 名字块里的身份信息：分行带标签，只显示填了的；阵营独占一行，其余两个一行 */
+.ps-identity { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 2px var(--sp-4); margin: var(--sp-1) 0 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.ps-identity li { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.ps-identity li[data-wide] { grid-column: 1 / -1; }
+.ps-identity small { flex: none; color: var(--text2); font-size: var(--fs-xs); }
+.ps-identity span { min-width: 0; overflow-wrap: anywhere; }
 .ps-levelcol { grid-area: level; display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 /* 短休 / 长休：头像下面上下排（图标 + 字一行，44 高点击区），各宽度一致（12-05 调整） */
 .ps-rests { display: flex; flex-direction: column; gap: var(--sp-1); }
