@@ -332,7 +332,9 @@ export const useCheckTrayStore = defineStore('check-tray', () => {
       void useCheckMultiStore().loadMultiFromHistory(rec)
       return
     }
-    if (rec.source === 'free' || !rec.check) { dice.loadRecord(rec); tab.value = 'free'; collapsed.value = false; return }
+    if (rec.source === 'free' || !rec.check) {
+      dice.loadRecord(rec); dice.settingsOpen = false; tab.value = 'free'; collapsed.value = false; return
+    }
     const c = rec.check
     if (!guardSwitch(rec.title ?? '历史检定', async () => loadFromHistory(rec))) return
     useCheckMultiStore().scope = 'single'

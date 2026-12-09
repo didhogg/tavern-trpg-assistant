@@ -1,5 +1,53 @@
-// 骰盘的按钮与排版小工具；骰式读取与掷骰在作者骰子程序（src/library/runtime/dice.ts）。
-export { commentFromLine, lineText, resultOf, type AuthorRoll, type RollMode, type RollResult } from './format'
-export { DICE_FACES, EMPTY_BUILDER, MAX_DICE_COUNT, addDie, authorFormula, builderText, canUseMode, countOf, diceTotal, heroSides, mergeGroups, removeDie, stepMod, type Builder, type DiceGroup } from './builder'
+export {
+  DICE_FACES,
+  EMPTY_BUILDER,
+  MAX_DICE_COUNT,
+  addDie,
+  addFateDieInFormula,
+  applyAdvancedModInFormula,
+  applyKeepToFormula,
+  builderText,
+  countOf,
+  diceTotal,
+  inspectKeepTarget,
+  mergeGroups,
+  removeDie,
+  type AdvancedModParams,
+  type DiceGroup,
+  type SimpleBuilder,
+} from './builder'
+export {
+  evalFreeRoll,
+  normalizeFreeFormula,
+  parseFreeFormula,
+  type FreeDieChip,
+  type FreeRollOptions,
+  type FreeRollResult,
+  type NormalizedFormula,
+  type ParsedFormulaInfo,
+} from './engine'
+export { commentFromLine, freeLineText, freeOpposedLineText, type RollMode } from './format'
+export {
+  ADVANCED_MODS,
+  DEFAULT_VISIBLE_ADVANCED_IDS,
+  KEEP_HELP,
+  TARGET_PRESETS,
+  evaluateOpposed,
+  evaluateTarget,
+  presetById,
+  type AdvancedModDef,
+  type AdvancedModId,
+  type CompareDir,
+  type EvalRollInput,
+  type JudgeRank,
+  type KeepMode,
+  type OpposedCompare,
+  type OpposedEvaluation,
+  type TargetEvalConfig,
+  type TargetEvaluation,
+  type TargetMode,
+  type TargetPresetDef,
+  type TargetPresetId,
+} from './presets'
 /** 骰式 / 算式的结果落到血量上：5e「向下取整」，按零的方向舍去小数（10/3 → 3，−10/3 → −3）。 */
 export const wholeAmount = (total: number): number => Math.trunc(total)

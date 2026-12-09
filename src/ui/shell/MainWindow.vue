@@ -1,36 +1,43 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useModalStore } from '../../stores/modal'
+import { hasSystemModule } from '../../rules/system-modules'
 import { PAGE_TITLES, useUiStore, type PageId } from '../../stores/ui'
 import { useCheckTrayStore } from '../../stores/check-tray'
 import Icon from '../kit/Icon.vue'
 import ModalHost from '../kit/ModalHost.vue'
 import LibraryView from '../libview/LibraryView.vue'
-import PeopleView from '../roster/PeopleView.vue'
 import HomeView from '../views/HomeView.vue'
 import SettingsView from '../views/SettingsView.vue'
 import { saveNow } from '../saves/actions'
 import HeaderChips from './HeaderChips.vue'
 import LibraryNav from './LibraryNav.vue'
+import { SYSTEM_PANELS } from './system-panels'
 import { clampRect, loadRect, MIN_H, MIN_W, saveRect, type Rect } from './windowRect'
 import { useDrag, type Point } from './useDrag'
 
+const app = useAppStore()
 const ui = useUiStore()
 const modal = useModalStore()
 const campaign = useCampaignStore()
 const checkTray = useCheckTrayStore()
 type NavItem = { id: PageId | 'dice'; label: string; icon: string; bottom?: boolean }
-// 库标签：进度环 + 库页面（P5）
-// 人物页只在战役绑了结算内核时出现（决定 2026-10-29：没有战役就没有人物）
+const activeFamily = computed(() => (campaign.workspace ? app.svc().rules.get(campaign.workspace.ruleId)?.family ?? null : null))
+const hasKernel = computed(() => !!campaign.workspace?.data?.kernel)
+const hasPeople = computed(() => hasSystemModule(activeFamily.value, hasKernel.value, 'people'))
+const activePeopleView = computed(() => (activeFamily.value ? SYSTEM_PANELS[activeFamily.value]?.people : undefined) ?? null)
+// 人物页按当前战役所属规则体系的模块开关成对挂载；无战役或未登记该模块的体系不显示
 const NAV = computed<NavItem[]>(() => [
   { id: 'home', label: '首页', icon: 'house' },
-  ...(campaign.workspace?.data?.kernel ? [{ id: 'people' as const, label: '人物', icon: 'users-three' }] : []),
+  ...(hasPeople.value && activePeopleView.value ? [{ id: 'people' as const, label: '人物', icon: 'users-three' }] : []),
   { id: 'dice', label: '骰盘', icon: 'dice-five' },
   { id: 'library', label: '库', icon: 'books', bottom: true },
   { id: 'settings', label: '设置', icon: 'gear', bottom: true },
 ])
-const VIEWS = { home: HomeView, people: PeopleView, settings: SettingsView, library: LibraryView }
+const activeView = computed(() => (ui.page === 'people' ? activePeopleView.value : VIEWS[ui.page as Exclude<PageId, 'people'>]))
+const VIEWS = { home: HomeView, settings: SettingsView, library: LibraryView }
 
 const vw = ref(window.innerWidth)
 const vh = ref(window.innerHeight)
@@ -127,8 +134,8 @@ function onKey(event: KeyboardEvent): void {
 }
 
 watch(layout, (v) => { ui.layout = v }, { immediate: true })
-// 切到没有结算内核的战役 / 没有战役时，人物页没有了：回首页
-watch(() => !!campaign.workspace?.data?.kernel, (bound) => { if (!bound && ui.page === 'people') ui.go('home') })
+// 切到未启用人物模块的规则体系或没有战役时，人物页同步关闭：回首页
+watch(hasPeople, (enabled) => { if (!enabled && ui.page === 'people') ui.go('home') })
 let observer: ResizeObserver | undefined
 onMounted(() => {
   window.addEventListener('resize', onViewport)
@@ -181,7 +188,7 @@ onBeforeUnmount(() => {
         </header>
         <div class="trpg-body">
           <main class="trpg-content" :inert="modalShown" :data-flush="ui.page === 'settings' || ui.page === 'library' || ui.page === 'people' ? 'true' : undefined" tabindex="-1">
-            <component :is="VIEWS[ui.page]" />
+            <component :is="activeView" v-if="activeView" />
           </main>
           <ModalHost @drag="startDrag" />
         </div>

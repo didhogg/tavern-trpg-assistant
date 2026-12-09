@@ -1,20 +1,26 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
-import { appendToInput } from '../host/input'
 import { copyText } from '../host/clipboard'
+import { appendToInput } from '../host/input'
 import { authorDice, type DiceBackend, type DiceRollResult } from '../library/runtime/dice'
 import {
-  EMPTY_BUILDER, addDie, authorFormula, builderText, canUseMode, commentFromLine, diceTotal, lineText, mergeGroups, removeDie, resultOf, stepMod,
-  type Builder, type RollMode, type RollResult,
+  EMPTY_BUILDER, addDie, addFateDieInFormula, applyAdvancedModInFormula, applyKeepToFormula, builderText, commentFromLine,
+  evalFreeRoll, evaluateTarget, freeLineText, inspectKeepTarget, parseFreeFormula, presetById,
+  removeDie, type AdvancedModId, type AdvancedModParams, type FreeRollResult, type KeepMode, type OpposedEvaluation,
+  type RollMode, type SimpleBuilder, type TargetEvaluation,
 } from '../rules/dice'
 import type { CheckAdvMode, CheckKind } from '../rules/kernel/checks'
 import type { ContestHistorySnapshot, GroupHistorySnapshot } from './check-multi-helpers'
+import { runFreeOpposed } from './dice-opposed'
+import { useDicePrefsStore, type FreePrefsState } from './dice-prefs'
 
 export interface RollPreset {
   id: string
   name: string
   formula: string
   mode: RollMode
+  note?: string
+  target?: Partial<FreePrefsState>
 }
 
 export interface CheckHistorySnapshot {
@@ -29,13 +35,19 @@ export interface CheckHistorySnapshot {
   dcFrom?: 'default' | 'damage' | 'manual'
 }
 
+export interface FreeHistorySnapshot {
+  formula: string
+  note?: string
+  targetOn?: boolean
+  targetMode?: 'single' | 'opposed'
+  target?: Partial<FreePrefsState>
+}
+
 export interface RollRecord {
   id: number
   at: number
   note: string
-  /** 规范写法（`1d20+5`）。 */
   expression: string
-  /** 掷骰窗里的骰式文字（`1d20 + 5`），点「最近」里的一行时载入它。 */
   formula: string
   mode: RollMode
   total: number
@@ -46,16 +58,31 @@ export interface RollRecord {
   subtitle?: string
   details?: string[]
   applied?: boolean
+  free?: FreeHistorySnapshot
   check?: CheckHistorySnapshot
   group?: GroupHistorySnapshot
   contest?: ContestHistorySnapshot
+}
+
+export interface FreeRollView {
+  kind: 'single' | 'opposed'
+  recordId: number
+  note: string
+  self: FreeRollResult
+  target?: TargetEvaluation | null
+  opposed?: {
+    oppName: string
+    oppFormula: string
+    oppTotal: number
+    oppRoll: FreeRollResult | null
+    outcome: OpposedEvaluation
+  }
 }
 
 export const HISTORY_MAX = 20
 const KEY = 'trpg-assistant:dice'
 
 interface Saved { history: RollRecord[]; text: string; mode: RollMode; note: string; presets: RollPreset[] }
-
 const storageKey = (owner: string | null): string => (owner ? `${KEY}:${owner}` : KEY)
 
 function load(owner: string | null): Saved {
@@ -77,17 +104,11 @@ function load(owner: string | null): Saved {
   }
 }
 
-type Read = { ok: true; builder: Builder | null } | { ok: false; error: string }
-
-/**
- * 自由掷骰 + 统一历史记录（最多 20 条，按聊天归属隔离）。
- */
 export const useDiceStore = defineStore('dice', () => {
+  const prefs = useDicePrefsStore()
   let owner: string | null = null
   let backend: DiceBackend = authorDice
   let points: number[] | null = null
-  let readSeq = 0
-  let reading: Promise<void> = Promise.resolve()
   let fillTimer: ReturnType<typeof setTimeout> | undefined
   let rowFillTimer: ReturnType<typeof setTimeout> | undefined
   let rowCopyTimer: ReturnType<typeof setTimeout> | undefined
@@ -100,38 +121,25 @@ export const useDiceStore = defineStore('dice', () => {
   const presets = ref<RollPreset[]>(saved.presets)
   const history = ref<RollRecord[]>(saved.history)
   const last = ref<RollRecord | null>(null)
-  const lastResult = shallowRef<RollResult | null>(null)
+  const lastFree = shallowRef<FreeRollView | null>(null)
+  const settingsOpen = ref(false)
+  const settingsTab = ref<'advanced' | 'target' | 'anim'>('advanced')
+  const singleExpandedKeep = ref(false)
+
   const fillState = ref<'idle' | 'done' | 'failed'>('idle')
   const copied = ref(false)
   const rowFill = ref<{ id: number; state: 'done' | 'failed' } | null>(null)
   const rowCopiedId = ref<number | null>(null)
-  const read = shallowRef<Read>({ ok: true, builder: EMPTY_BUILDER })
-  const pending = ref(false)
   const rollError = ref('')
-  const error = computed(() => (read.value.ok ? rollError.value : read.value.error))
-  const builder = computed<Builder>(() => (read.value.ok && read.value.builder) || EMPTY_BUILDER)
-  const canMode = computed(() => read.value.ok && !!read.value.builder && canUseMode(read.value.builder))
-  const canRoll = computed(() => read.value.ok && (read.value.builder ? diceTotal(read.value.builder) > 0 : true))
+  const pending = ref(false)
 
-  function refresh(): void {
-    const seq = ++readSeq
-    const value = text.value
-    pending.value = true
-    rollError.value = ''
-    reading = backend.read(value).then(
-      (r) => {
-        if (seq !== readSeq) return
-        read.value = !r.ok ? { ok: false, error: `骰式看不懂：${r.error}` } : r.simple ? { ok: true, builder: mergeGroups(r.dice, r.mod) } : { ok: true, builder: null }
-      },
-      (err: unknown) => {
-        if (seq !== readSeq) return
-        console.error('[trpg-assistant] 作者骰子程序读骰式失败', err)
-        read.value = { ok: false, error: `骰子程序没有响应：${err instanceof Error ? err.message : String(err)}` }
-      },
-    ).finally(() => {
-      if (seq === readSeq) pending.value = false
-    })
-  }
+  const parsed = computed(() => parseFreeFormula(text.value))
+  const error = computed(() => (parsed.value.ok ? rollError.value : parsed.value.error))
+  const builder = computed<SimpleBuilder>(() => (parsed.value.ok && parsed.value.simple) || EMPTY_BUILDER)
+  const canRoll = computed(() => parsed.value.ok && parsed.value.diceCount > 0)
+  const keepTarget = computed(() => inspectKeepTarget(text.value))
+  const keepMode = computed<KeepMode>(() => keepTarget.value?.mode ?? 'normal')
+  const recentFree = computed(() => history.value.filter((h) => !h.source || h.source === 'free').slice(0, 8))
 
   function persist(): void {
     try {
@@ -147,46 +155,65 @@ export const useDiceStore = defineStore('dice', () => {
     owner = key
     const s = load(key)
     nextId = Math.max(nextId, ...s.history.map((h) => Number(h.id) + 1 || 1))
-    history.value = s.history
-    text.value = s.text
-    mode.value = s.mode
-    note.value = s.note
-    presets.value = s.presets
-    last.value = null
-    lastResult.value = null
-    refresh()
+    history.value = s.history; text.value = s.text; mode.value = s.mode; note.value = s.note; presets.value = s.presets
+    last.value = null; lastFree.value = null; rollError.value = ''
   }
 
   const setPoints = (next: number[] | null): void => { points = next }
-  const setBackend = (next: DiceBackend | null): void => { backend = next ?? authorDice; refresh() }
+  const setBackend = (next: DiceBackend | null): void => { backend = next ?? authorDice }
+  function edit(next: string): void { text.value = next; rollError.value = ''; persist() }
 
-  function edit(next: string, known?: Builder): void {
-    text.value = next
-    persist()
-    refresh()
-    if (known) read.value = { ok: true, builder: known }
+  function addOne(sides: number): void {
+    singleExpandedKeep.value = false
+    if (parsed.value.ok && parsed.value.simple) edit(builderText(addDie(parsed.value.simple, sides)))
+    else edit(`${text.value.trim() ? `${text.value.trim()} + ` : ''}1d${sides}`)
   }
 
-  const byButton = (change: (b: Builder) => Builder, other?: () => string): void => {
-    const base = read.value.ok ? read.value.builder : EMPTY_BUILDER
-    if (base) {
-      const next = change(base)
-      edit(builderText(next), next)
-    } else if (other) edit(other())
+  function removeOne(sides: number): void {
+    singleExpandedKeep.value = false
+    if (parsed.value.ok && parsed.value.simple) edit(builderText(removeDie(parsed.value.simple, sides)))
   }
-  const addOne = (sides: number): void => byButton((b) => addDie(b, sides), () => `${text.value.trim()} + 1d${sides}`)
-  const removeOne = (sides: number): void => byButton((b) => removeDie(b, sides))
-  const step = (delta: number): void => byButton((b) => stepMod(b, delta))
-  const clear = (): void => {
-    text.value = ''
-    mode.value = 'normal'
-    persist()
-    refresh()
-    read.value = { ok: true, builder: EMPTY_BUILDER }
+
+  function addFate(): void { edit(addFateDieInFormula(text.value)) }
+  function step(delta: number): void {
+    if (parsed.value.ok && parsed.value.simple) {
+      const m = Math.min(99, Math.max(-99, parsed.value.simple.mod + delta))
+      edit(builderText({ ...parsed.value.simple, mod: m }))
+    }
   }
-  const setText = (value: string): void => edit(value)
+
+  function clear(): void { text.value = ''; mode.value = 'normal'; singleExpandedKeep.value = false; rollError.value = ''; persist() }
+  function setText(value: string): void { singleExpandedKeep.value = false; edit(value) }
   function setMode(value: RollMode): void { mode.value = value; persist() }
   function setNote(value: string): void { note.value = value; persist() }
+
+  function setKeepMode(nextMode: KeepMode): void {
+    const info = keepTarget.value
+    const k = info && info.count > 1 ? Math.min(info.count, Math.max(1, info.keepCount || info.count - 1)) : 1
+    const res = applyKeepToFormula(text.value, nextMode, k, { collapsePair: singleExpandedKeep.value })
+    singleExpandedKeep.value = res.expandedFromSingle
+    mode.value = nextMode === 'kh' ? 'adv' : nextMode === 'kl' ? 'dis' : 'normal'
+    edit(res.next)
+  }
+
+  function setKeepCount(count: number): void {
+    const info = keepTarget.value
+    if (!info || info.count <= 1) return
+    const targetMode: KeepMode = info.mode === 'normal' ? 'kh' : info.mode
+    const res = applyKeepToFormula(text.value, targetMode, count, { collapsePair: false })
+    singleExpandedKeep.value = false
+    edit(res.next)
+  }
+
+  function applyAdvanced(modId: AdvancedModId, params: AdvancedModParams = {}, replaceOnly = false): void {
+    singleExpandedKeep.value = false
+    edit(applyAdvancedModInFormula(text.value, modId, params, replaceOnly))
+  }
+
+  function openSettings(sub: 'advanced' | 'target' | 'anim' = 'advanced'): void {
+    settingsTab.value = sub
+    settingsOpen.value = true
+  }
 
   function record(entry: Omit<RollRecord, 'id' | 'at'>): RollRecord {
     const rec: RollRecord = { ...entry, id: nextId++, at: Date.now() }
@@ -195,66 +222,116 @@ export const useDiceStore = defineStore('dice', () => {
     return rec
   }
 
-  async function roll(): Promise<RollRecord | null> {
-    await reading
-    if (!canRoll.value || !read.value.ok) return null
-    const effective: RollMode = canMode.value ? mode.value : 'normal'
-    const b = read.value.builder
-    const plan = b ? authorFormula(b, effective) : { formula: text.value, groups: null }
-    const formulaText = b ? builderText(b) : text.value.trim()
-    let rolled
-    try {
-      rolled = await backend.roll(plan.formula, points ?? undefined)
-    } catch (err) {
-      console.error('[trpg-assistant] 作者骰子程序掷骰失败', err)
-      rollError.value = `骰子程序没有响应：${err instanceof Error ? err.message : String(err)}`
-      return null
+  function targetSnap(): Partial<FreePrefsState> {
+    return {
+      targetOn: prefs.targetOn, targetMode: prefs.targetMode, targetPreset: prefs.targetPreset,
+      targetDir: prefs.targetDir, targetValue: prefs.targetValue, critMin: prefs.critMin, critMax: prefs.critMax,
+      fumbleMin: prefs.fumbleMin, fumbleMax: prefs.fumbleMax, tiered: prefs.tiered,
+      oppKind: prefs.oppKind, oppNote: prefs.oppNote, oppFormula: prefs.oppFormula, oppFixed: prefs.oppFixed,
+      oppKeepMode: prefs.oppKeepMode, oppCompare: prefs.oppCompare, oppTierTarget: prefs.oppTierTarget,
     }
-    if (rolled.status !== 'complete') {
-      rollError.value = rolled.status === 'missing' ? `已给的骰点不够，还要一颗 d${rolled.missing.dice.max}` : rolled.status === 'unsupported' ? rolled.reason : `掷骰出错：${rolled.error}`
+  }
+
+  async function roll(): Promise<RollRecord | null> {
+    if (!canRoll.value) return null
+    const snap = targetSnap()
+    const pointQueue = points ? [...points] : null
+    let selfRes: FreeRollResult
+    try {
+      selfRes = evalFreeRoll(text.value, { explodeCap: prefs.explodeCap, rerollCap: prefs.rerollCap, pointQueue })
+    } catch (err) {
+      rollError.value = `掷骰失败：${err instanceof Error ? err.message : String(err)}`
       return null
     }
     rollError.value = ''
-    const result: RollResult = resultOf({ formula: plan.formula, groups: plan.groups, mod: b?.mod ?? 0, mode: effective }, rolled)
+    const noteText = note.value.trim() || selfRes.inlineNote
+
+    if (prefs.targetOn && prefs.targetMode === 'opposed') {
+      return recordOpposed(selfRes, noteText, snap, pointQueue)
+    }
+
+    const evalRes = prefs.targetOn ? evaluateTarget(selfRes, prefs.evalConfig()) : null
+    const line = freeLineText(selfRes, { target: evalRes })
     const rec = record({
       source: 'free',
-      note: note.value.trim(),
-      expression: result.expression,
-      formula: formulaText,
-      mode: effective,
-      total: result.total,
-      line: lineText(result),
-      ...(result.natural ? { natural: result.natural } : {}),
-      details: result.detail ? [result.detail] : undefined,
+      note: noteText,
+      expression: selfRes.expression,
+      formula: text.value.trim(),
+      mode: keepMode.value === 'kh' ? 'adv' : keepMode.value === 'kl' ? 'dis' : 'normal',
+      total: selfRes.total,
+      line,
+      ...(selfRes.natural ? { natural: selfRes.natural } : {}),
+      subtitle: evalRes ? `${evalRes.label} · ${evalRes.summary}` : undefined,
+      details: [selfRes.detail, ...(evalRes ? [`${evalRes.label}：${evalRes.summary}`] : [])].filter(Boolean),
+      free: { formula: text.value.trim(), note: noteText, targetOn: prefs.targetOn, targetMode: 'single', target: snap },
     })
     last.value = rec
-    lastResult.value = result
-    fillState.value = 'idle'
-    copied.value = false
+    lastFree.value = { kind: 'single', recordId: rec.id, note: noteText, self: selfRes, target: evalRes }
+    fillState.value = 'idle'; copied.value = false
     return rec
   }
 
-  async function rollFormula(formula: string): Promise<DiceRollResult> {
-    return backend.roll(formula, points ?? undefined)
+  function recordOpposed(selfRes: FreeRollResult, noteText: string, snap: Partial<FreePrefsState>, pointQueue: number[] | null): RollRecord | null {
+    let out
+    try {
+      out = runFreeOpposed({
+        selfRes,
+        selfName: noteText,
+        formulaText: text.value.trim(),
+        prefs: prefs.snapshot(),
+        evalConfig: prefs.evalConfig,
+        pointQueue,
+      })
+    } catch (err) {
+      rollError.value = `对方骰式出错：${err instanceof Error ? err.message : String(err)}`
+      return null
+    }
+    const selfLabel = noteText || '我方'
+    const rec = record({
+      source: 'free',
+      note: noteText,
+      title: `${selfLabel} vs ${out.oppName}`,
+      subtitle: `${out.outcome.label}（${out.outcome.diffText}）`,
+      expression: selfRes.expression,
+      formula: text.value.trim(),
+      mode: keepMode.value === 'kh' ? 'adv' : keepMode.value === 'kl' ? 'dis' : 'normal',
+      total: selfRes.total,
+      line: out.line,
+      ...(selfRes.natural ? { natural: selfRes.natural } : {}),
+      details: out.details,
+      free: { formula: text.value.trim(), note: noteText, targetOn: true, targetMode: 'opposed', target: snap },
+    })
+    last.value = rec
+    lastFree.value = { kind: 'opposed', recordId: rec.id, note: noteText, self: selfRes, opposed: out }
+    fillState.value = 'idle'; copied.value = false
+    return rec
   }
 
-  async function peekFormula(formula: string): Promise<DiceRollResult> {
-    return backend.roll(formula, [])
-  }
+  async function rollFormula(formula: string): Promise<DiceRollResult> { return backend.roll(formula, points ?? undefined) }
+  async function peekFormula(formula: string): Promise<DiceRollResult> { return backend.roll(formula, []) }
 
   function loadRecord(rec: RollRecord): void {
-    text.value = rec.formula
+    text.value = rec.free?.formula ?? rec.formula
     mode.value = rec.mode
+    if (rec.free?.note !== undefined) note.value = rec.free.note
+    else if (rec.note) note.value = rec.note
+    if (rec.free?.target) prefs.applySnapshot(rec.free.target)
+    singleExpandedKeep.value = false
+    rollError.value = ''
     persist()
-    refresh()
+  }
+
+  async function repeatRecord(rec: RollRecord): Promise<RollRecord | null> {
+    loadRecord(rec)
+    return roll()
   }
 
   function savePreset(rawName: string): RollPreset | null {
     const formula = text.value.trim()
-    const name = rawName.trim() || formula
+    const name = rawName.trim() || note.value.trim() || formula
     if (!formula || !name) return null
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-    const preset: RollPreset = { id, name, formula, mode: mode.value }
+    const preset: RollPreset = { id, name, formula, mode: mode.value, ...(note.value.trim() ? { note: note.value.trim() } : {}), target: targetSnap() }
     presets.value = [preset, ...presets.value.filter((p) => p.name !== name)].slice(0, 20)
     persist()
     return preset
@@ -265,20 +342,16 @@ export const useDiceStore = defineStore('dice', () => {
     if (!preset) return false
     text.value = preset.formula
     mode.value = preset.mode
+    if (preset.note !== undefined) note.value = preset.note
+    if (preset.target) prefs.applySnapshot(preset.target)
+    singleExpandedKeep.value = false
+    rollError.value = ''
     persist()
-    refresh()
     return true
   }
 
-  function removePreset(id: string): void {
-    presets.value = presets.value.filter((p) => p.id !== id)
-    persist()
-  }
-
-  function clearHistory(): void {
-    history.value = []
-    persist()
-  }
+  function removePreset(id: string): void { presets.value = presets.value.filter((p) => p.id !== id); persist() }
+  function clearHistory(): void { history.value = []; persist() }
 
   const commentOf = (rec: RollRecord): string => {
     if (rec.source && rec.source !== 'free' && rec.title) return commentFromLine(rec.line, rec.title)
@@ -314,8 +387,10 @@ export const useDiceStore = defineStore('dice', () => {
   }
 
   return {
-    text, mode, note, presets, history, last, lastResult, fillState, copied, rowFill, rowCopiedId, error, builder, canMode, canRoll, pending,
-    setOwner, setPoints, setBackend, addOne, removeOne, step, clear, setText, setMode, setNote, record, roll, rollFormula, peekFormula,
-    loadRecord, savePreset, loadPreset, removePreset, clearHistory, fill, copy, commentOf,
+    text, mode, note, presets, history, last, lastFree, settingsOpen, settingsTab, recentFree,
+    fillState, copied, rowFill, rowCopiedId, error, rollError, builder, canRoll, keepTarget, keepMode, pending,
+    setOwner, setPoints, setBackend, addOne, removeOne, addFate, step, clear, setText, setMode, setNote,
+    setKeepMode, setKeepCount, applyAdvanced, openSettings, record, roll, repeatRecord,
+    rollFormula, peekFormula, loadRecord, savePreset, loadPreset, removePreset, clearHistory, fill, copy, commentOf, presetById,
   }
 })

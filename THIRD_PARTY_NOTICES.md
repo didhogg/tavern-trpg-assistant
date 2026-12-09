@@ -5,9 +5,10 @@
 | 组件 | 用途 | 许可 |
 |---|---|---|
 | @msgpack/msgpack | 本机结算助手分批传递同一份 IndexedDB 记录及二进制缓存 | ISC |
+| @dice-roller/rpg-dice-roller | 自由骰纯 JS 掷骰与公式解析引擎（支持骰池取舍、爆炸、重骰、成功数与 Fate 骰） | MIT |
 | tsx | 开发期直接运行 TypeScript 构建脚本（`tools/data/`） | MIT |
 | Phosphor Icons（Regular） | 界面图标，以内联 SVG 路径写入 `src/ui/kit/icons.ts` | MIT |
-| Foundry dnd5e 6.1.0 | 2014 SRD 结构化字段的交叉校验与部分 uses/effects/activities；只取不带 24 的目录 | 系统代码 MIT；SRD 5.1 内容 CC BY 4.0 |
+| Foundry dnd5e 6.1.0 | 2014 SRD 结构化字段的交叉校验、部分 uses/effects/activities，以及多面骰多切面 SVG（`icons/svg/dice/*.svg` 写入 `src/ui/kit/die-shapes.ts`） | 系统代码 MIT；SRD 5.1 内容 CC BY 4.0 |
 | 5e-bits/5e-database | 2014 法术位/职业资源值的公开 API 对照，不导入 | MIT（底层 SRD OGL 1.0a） |
 | Open5e | 公开 SRD 数据对照，不导入 | 修改版 MIT（SRD OGL 1.0a） |
 | sharp | 开发期头像解码、缩放、灰度（`art:focus`） | Apache-2.0 |

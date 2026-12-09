@@ -1,24 +1,33 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { hasSystemModule } from '../../rules/system-modules'
+import { useAppStore } from '../../stores/app'
+import { useCampaignStore } from '../../stores/campaign'
 import { useCheckMultiStore } from '../../stores/check-multi'
 import { useCheckTrayStore, type TrayTab } from '../../stores/check-tray'
 import { useDiceStore } from '../../stores/dice'
 import { useUiStore } from '../../stores/ui'
-import CheckResult from '../dice/CheckResult.vue'
-import CheckRoll from '../dice/CheckRoll.vue'
-import ContestCheckResult from '../dice/ContestCheckResult.vue'
+import FreeResult from '../dice/FreeResult.vue'
 import FreeRoll from '../dice/FreeRoll.vue'
-import GroupCheckResult from '../dice/GroupCheckResult.vue'
 import RollHistory from '../dice/RollHistory.vue'
 import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
+import { SYSTEM_PANELS } from './system-panels'
 import { useTrayWindow } from './useTrayWindow'
 
+const app = useAppStore()
+const campaign = useCampaignStore()
 const ui = useUiStore()
 const dice = useDiceStore()
 const multi = useCheckMultiStore()
 const tray = useCheckTrayStore()
 const el = ref<HTMLElement | null>(null)
+const freeRef = ref<InstanceType<typeof FreeRoll> | null>(null)
+
+const activeFamily = computed(() => (campaign.workspace ? app.svc().rules.get(campaign.workspace.ruleId)?.family ?? null : null))
+const hasKernel = computed(() => !!campaign.workspace?.data?.kernel)
+const hasDiceCheck = computed(() => hasSystemModule(activeFamily.value, hasKernel.value, 'diceCheck'))
+const sysPanels = computed(() => (activeFamily.value ? SYSTEM_PANELS[activeFamily.value] : undefined))
 
 const win = useTrayWindow({
   el,
@@ -30,7 +39,7 @@ const win = useTrayWindow({
 })
 
 const collapsedSummary = computed(() => {
-  if (tray.tab === 'check') {
+  if (tray.tab === 'check' && hasDiceCheck.value) {
     if (multi.scope === 'group' && multi.groupResult) return `群体${multi.groupResult.label} (${multi.groupResult.items.length}人)`
     if (multi.scope === 'contest' && multi.contestResult) return `${multi.contestResult.title} (${multi.contestResult.initiator.roll.total})`
     if (tray.result) return `${tray.result.title} ${tray.result.roll.total}`
@@ -56,15 +65,31 @@ function onMenu(key: string): void {
 }
 
 function selectTab(next: TrayTab): void {
+  if (next === 'check' && !hasDiceCheck.value) return
   tray.tab = next
-  if (next === 'check') void tray.ensureCheckTabReady()
+  if (next === 'free') dice.settingsOpen = false
+  if (next === 'check') { dice.settingsOpen = false; void tray.ensureCheckTabReady() }
+  if (next === 'recent') dice.settingsOpen = false
 }
 
+function toggleFreeSettings(): void {
+  if (tray.tab !== 'free') {
+    tray.tab = 'free'
+    dice.settingsOpen = true
+  } else {
+    dice.settingsOpen = !dice.settingsOpen
+  }
+}
+
+watch(hasDiceCheck, (enabled) => {
+  if (!enabled && tray.tab === 'check') tray.tab = 'free'
+}, { immediate: true })
 watch(() => win.wide.value, (w) => {
   if (w && tray.tab === 'recent') tray.tab = 'free'
 })
 watch(() => tray.tab, (t) => {
-  if (t === 'check') void tray.ensureCheckTabReady()
+  if (t !== 'free') dice.settingsOpen = false
+  if (t === 'check' && hasDiceCheck.value) void tray.ensureCheckTabReady()
 })
 
 function onEsc(e: KeyboardEvent): void {
@@ -112,8 +137,20 @@ function onEsc(e: KeyboardEvent): void {
 
     <template v-if="!tray.collapsed || win.compact.value">
       <div class="trpg-dice__tabs" role="tablist" aria-label="骰盘分页">
-        <button type="button" role="tab" :aria-selected="tray.tab === 'free'" data-testid="dice-tab-free" @click="selectTab('free')">自由骰</button>
-        <button type="button" role="tab" :aria-selected="tray.tab === 'check'" data-testid="dice-tab-check" @click="selectTab('check')">
+        <div class="trpg-dice__tabgroup" :data-active="tray.tab === 'free'">
+          <button type="button" role="tab" :aria-selected="tray.tab === 'free'" data-testid="dice-tab-free" @click="selectTab('free')">自由骰</button>
+          <button
+            type="button" class="trpg-dice__tabgear" title="自由骰设置" aria-label="自由骰设置"
+            :aria-pressed="tray.tab === 'free' && dice.settingsOpen"
+            data-testid="dice-free-settings-btn" @click="toggleFreeSettings"
+          >
+<Icon name="gear" :size="13" />
+</button>
+        </div>
+        <button
+          v-if="hasDiceCheck && sysPanels?.diceCheck"
+          type="button" role="tab" :aria-selected="tray.tab === 'check'" data-testid="dice-tab-check" @click="selectTab('check')"
+        >
           人物掷骰<i v-if="tray.pending" class="trpg-dice__dot" aria-label="有待确认结果" />
         </button>
         <button v-if="!win.wide.value" type="button" role="tab" :aria-selected="tray.tab === 'recent'" data-testid="dice-tab-recent" @click="selectTab('recent')">
@@ -123,14 +160,22 @@ function onEsc(e: KeyboardEvent): void {
 
       <div class="trpg-dice__shell">
         <div class="trpg-dice__main">
-          <FreeRoll v-if="tray.tab === 'free'" :animate="win.animate.value" />
-          <CheckRoll v-else-if="tray.tab === 'check'" :wide="win.wide.value" />
+          <FreeRoll v-if="tray.tab === 'free'" ref="freeRef" :animate="win.animate.value" :wide="win.wide.value" @toggle-anim="win.toggleAnimate()" />
+          <component :is="sysPanels.diceCheck" v-else-if="tray.tab === 'check' && hasDiceCheck && sysPanels?.diceCheck" :wide="win.wide.value" />
           <RollHistory v-else />
         </div>
         <aside v-if="win.wide.value" class="trpg-dice__side" aria-label="检定结果与最近记录">
-          <CheckResult v-if="tray.tab === 'check' && multi.scope === 'single' && tray.result" />
-          <GroupCheckResult v-else-if="tray.tab === 'check' && multi.scope === 'group' && multi.groupResult" />
-          <ContestCheckResult v-else-if="tray.tab === 'check' && multi.scope === 'contest' && multi.contestResult" />
+          <FreeResult
+            v-if="tray.tab === 'free'"
+            :rolling="freeRef?.rolling ?? false" :tumble="freeRef?.tumble ?? 20"
+            :anim-on="win.animate.value" :shown="freeRef?.shown ?? null"
+            @toggle-anim="win.toggleAnimate()" @reroll="freeRef?.roll()"
+          />
+          <template v-else-if="tray.tab === 'check' && hasDiceCheck && sysPanels?.diceCheckResult">
+            <component :is="sysPanels.diceCheckResult.single" v-if="multi.scope === 'single' && tray.result" />
+            <component :is="sysPanels.diceCheckResult.group" v-else-if="multi.scope === 'group' && multi.groupResult" />
+            <component :is="sysPanels.diceCheckResult.contest" v-else-if="multi.scope === 'contest' && multi.contestResult" />
+          </template>
           <RollHistory />
         </aside>
       </div>
