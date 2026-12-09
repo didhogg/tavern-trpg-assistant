@@ -134,7 +134,7 @@ defineExpose({ rolling, tumble, shown, roll })
             :aria-label="`加一颗 d${f}${countOf(dice.builder, f) ? `，现有 ${countOf(dice.builder, f)} 颗` : ''}`"
             @click="dice.addOne(f)"
           >
-            <DieIcon :sides="f" :special="f === 2 ? 'coin' : undefined" :value="f === 2 ? '币' : f" />
+            <DieIcon :sides="f" :special="f === 2 ? 'coin' : undefined" />
             <span>{{ f === 2 ? 'd2币' : `d${f}` }}</span>
             <span v-if="countOf(dice.builder, f)" class="trpg-dice__cnt">×{{ countOf(dice.builder, f) }}</span>
           </button>
