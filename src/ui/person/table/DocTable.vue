@@ -40,8 +40,9 @@ const props = withDefaults(defineProps<{
   manual?: boolean
   showSubHeaders?: boolean
   foldZeroDice?: boolean
-}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, showSubHeaders: false, foldZeroDice: false, createLabel: undefined, addable: undefined, libAdd: undefined, rowMenu: undefined, empty: undefined, selecting: false, selected: () => new Set<string>() })
-const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage'] }>()
+  canUse?: (row: DocRow) => boolean
+}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, showSubHeaders: false, foldZeroDice: false, canUse: undefined, createLabel: undefined, addable: undefined, libAdd: undefined, rowMenu: undefined, empty: undefined, selecting: false, selected: () => new Set<string>() })
+const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage']; use: [row: DocRow] }>()
 const person = usePersonStore()
 const menu = useItemMenu()
 const ro = computed(() => person.readOnly)
@@ -70,6 +71,7 @@ const acts = computed(() => ROW_ACTIONS[props.domain])
 const npc = computed(() => person.sheet?.view?.base?.isNPC === true)
 const shown = (r: DocRow, a: string): boolean => {
   const s = r.item?.system ?? {}
+  if (a === 'use') return !!props.canUse?.(r)
   if (a === 'favorite') return !npc.value
   if (a === 'expand' || a === 'toggle') return true
   if (a === 'equip') return 'equipped' in s
@@ -115,8 +117,11 @@ const unprepared = (r: DocRow): boolean => !!r.ctx?.preparation?.applicable && !
 const actsFor = (g: DocGroup): RowAction[] => acts.value.filter((a) => a === 'menu' || g.rows.some((r) => shown(r, a) || r.children.some((c) => shown(c, a))))
 // 容器里的东西用自己的一组列（Tidy5e containerContents 分区：价格 · 数量 · 重量），不跟着「容器」组只有容量一列
 const cols = (g: DocGroup, depth = 0): ColKey[] => columnsFor(props.domain, depth ? 'contents' : g.type)
-/** 行按钮一栏的宽度（rem）：表头那一格和每一行的按钮同一个数。 */
-const actsRem = (g: DocGroup): number => (actsFor(g).length - 1) * 1.9 + 2.5
+/** 行按钮一栏的宽度（rem）：表头那一格和每一行的按钮同一个数；行动行有 [用]/[施] 时留多 1rem。 */
+const actsRem = (g: DocGroup): number => {
+  const list = actsFor(g)
+  return (list.length - 1) * 1.9 + 2.5 + (list.includes('use') ? 1.1 : 0)
+}
 /** 组头里的法术位圆点（Tidy5e 组头 SpellSlotTracker）占的宽度，加给名字列。 */
 const extraRem = (g: DocGroup): number => (g.usesSlots ? g.pips.length * 1.15 + 6 : 0) + (props.manual ? 1.5 : 0)
 /** 这一组（depth 0 是组头和普通行，1 是容器里的东西）的列模板：表头和行共用，名字列宽度在整张表的尺子上（sheetStyle）。 */
@@ -217,7 +222,8 @@ function facts(r: DocRow): string[] {
             <span class="dt-acts">
               <template v-for="a in actsFor(grp)" :key="a">
                 <template v-if="a !== 'menu' && shown(r, a)">
-                  <button v-if="a === 'favorite'" class="dt-act" type="button" :data-on="menu.isFav(r) || undefined" :aria-pressed="menu.isFav(r)" :aria-label="menu.isFav(r) ? `取消收藏${r.name}` : `收藏${r.name}`" :title="menu.isFav(r) ? '已收藏到侧栏（点了取消）' : '收藏到侧栏'" :disabled="ro" data-testid="ps-row-fav" @click="menu.run(r, 'fav')"><Icon :name="menu.isFav(r) ? 'star-fill' : 'star'" :size="15" /></button>
+                  <button v-if="a === 'use'" class="dt-act dt-act--use" type="button" :aria-label="`${r.type === 'spell' ? '施放' : '使用'}${r.name}`" :title="r.type === 'spell' ? '进入自动化施放流程' : '进入自动化使用流程'" :disabled="ro" data-testid="ps-row-use" @click.stop="emit('use', r)">{{ r.type === 'spell' ? '施' : '用' }}</button>
+                  <button v-else-if="a === 'favorite'" class="dt-act" type="button" :data-on="menu.isFav(r) || undefined" :aria-pressed="menu.isFav(r)" :aria-label="menu.isFav(r) ? `取消收藏${r.name}` : `收藏${r.name}`" :title="menu.isFav(r) ? '已收藏到侧栏（点了取消）' : '收藏到侧栏'" :disabled="ro" data-testid="ps-row-fav" @click="menu.run(r, 'fav')"><Icon :name="menu.isFav(r) ? 'star-fill' : 'star'" :size="15" /></button>
                   <button v-else-if="a === 'expand'" class="dt-act" type="button" :data-on="opened.has(r.id) || undefined" :aria-expanded="opened.has(r.id)" :aria-label="`${opened.has(r.id) ? '收起' : '展开'}${r.name}的资料`" :title="opened.has(r.id) ? '收起资料' : '展开资料'" data-testid="ps-row-expand" @click="opened = toggle(opened, r.id)"><Icon name="book-open" :size="15" /></button>
                   <button v-else-if="a === 'equip'" class="dt-act" type="button" :data-on="r.item.system.equipped || undefined" :aria-pressed="!!r.item.system.equipped" :aria-label="r.item.system.equipped ? `卸下${r.name}` : `装备${r.name}`" :title="r.item.system.equipped ? '已装备（点了卸下）' : '未装备（点了装备）'" :disabled="ro" @click="menu.run(r, 'equip')"><Icon name="hand-fist" :size="15" /></button>
                   <button v-else-if="a === 'attune'" class="dt-act" type="button" :data-on="r.item.system.attuned || undefined" :aria-pressed="!!r.item.system.attuned" :aria-label="r.item.system.attuned ? `取消同调${r.name}` : `同调${r.name}`" :title="r.item.system.attuned ? '已同调（点了取消）' : '需要同调（点了同调）'" :disabled="ro" @click="menu.run(r, 'attune')"><Icon name="sun" :size="15" /></button>

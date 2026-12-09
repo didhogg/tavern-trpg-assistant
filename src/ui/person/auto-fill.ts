@@ -1,9 +1,9 @@
 import { computed, reactive, type WritableComputedRef } from 'vue'
 
-export type AutoFillKind = 'shortRest' | 'longRest' | 'inspiration' | 'hitDice'
+export type AutoFillKind = 'shortRest' | 'longRest' | 'inspiration' | 'hitDice' | 'actionWorkflow'
 
 const STORAGE_KEY = 'trpg-assistant:auto-fill-input'
-const EMPTY: Record<AutoFillKind, boolean> = { shortRest: false, longRest: false, inspiration: false, hitDice: false }
+const EMPTY: Record<AutoFillKind, boolean> = { shortRest: false, longRest: false, inspiration: false, hitDice: false, actionWorkflow: false }
 
 function loadState(): Record<AutoFillKind, boolean> {
   if (typeof localStorage === 'undefined') return { ...EMPTY }
@@ -16,6 +16,7 @@ function loadState(): Record<AutoFillKind, boolean> {
       longRest: data.longRest === true,
       inspiration: data.inspiration === true,
       hitDice: data.hitDice === true,
+      actionWorkflow: data.actionWorkflow === true,
     }
   } catch (err) {
     console.warn('[trpg-assistant] 读取自动填入酒馆设置失败', err)
