@@ -36,7 +36,7 @@ const fillLabel = (rec: RollRecord): string => (dice.rowFill?.id === rec.id ? (d
     <ul v-else class="trpg-dice__list" data-testid="dice-history-list">
       <li v-for="rec in dice.history" :key="rec.id" class="trpg-history__item" :data-source="rec.source ?? 'free'">
         <button type="button" class="trpg-history__row" :aria-expanded="expanded.has(rec.id)" @click="toggle(rec.id)">
-          <b>{{ rec.total }}</b>
+          <b>{{ rec.source === 'inspiration' ? (rec.total ? '★' : '☆') : rec.total }}</b>
           <span class="trpg-history__main">
             <span class="trpg-history__title">{{ titleOf(rec) }}</span>
             <small v-if="rec.subtitle">{{ rec.subtitle }}</small>

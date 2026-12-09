@@ -15,6 +15,7 @@ import { openCheckMenu, triggerCheck } from '../dice/entry'
 import HpBlock from './HpBlock.vue'
 import VitalDrawers from './VitalDrawers.vue'
 import RestDrawer from './RestDrawer.vue'
+import InspirationDrawer from './InspirationDrawer.vue'
 import TempHpDialog from './TempHpDialog.vue'
 import PortraitButton from './avatar/PortraitButton.vue'
 import { openCombat, openFields, openPick } from './edit-open'
@@ -99,7 +100,10 @@ const openRest = (kind: 'short' | 'long'): void => modal.open({
   component: markRaw(RestDrawer), props: { kind }, variant: 'dialog', width: 680, height: 680,
 })
 const openTemp = (): void => modal.open({ key: 'person-temp-hp', title: '临时值', component: markRaw(TempHpDialog), variant: 'dialog', width: 540, height: 500 })
-const toggleInspiration = () => person.edit(sys.value.attributes.inspiration ? '取消灵感' : '获得灵感', [{ kind: 'set', path: 'system.attributes.inspiration', value: !sys.value.attributes.inspiration }])
+const openInspiration = (): void => modal.open({
+  key: 'person-inspiration', title: `灵感 · ${s.value.name}`,
+  component: markRaw(InspirationDrawer), variant: 'dialog', width: 460, height: 320,
+})
 const togglePin = () => person.row && roster.pin([person.row.id], !pinned.value)
 // 力竭（Tidy5e ActorExhaustionBar：逐级点）与死亡豁免（DeathSavesOverlay：逐格点）直接在页头改
 const exPips = computed(() => exhaustionPips(s.value))
@@ -133,7 +137,7 @@ const editLevel = () => (crView.value ? openChallenge(s.value.name) : npc.value 
       <span class="ps-rests">
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-short-rest" @click="openRest('short')"><Icon name="hourglass" :size="13" />短休</button>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-long-rest" @click="openRest('long')"><Icon name="moon" :size="13" />长休</button>
-        <button v-if="hasInspiration" class="trpg-btn trpg-btn--small ps-insp-btn" type="button" :aria-pressed="!!sys.attributes.inspiration" :disabled="ro" data-testid="ps-insp" @click="toggleInspiration"><Icon :name="sys.attributes.inspiration ? 'star-fill' : 'star'" :size="13" />灵感</button>
+        <button v-if="hasInspiration" class="trpg-btn trpg-btn--small ps-insp-btn" type="button" :aria-pressed="!!sys.attributes.inspiration" :disabled="ro" data-testid="ps-insp" @click="openInspiration"><Icon :name="sys.attributes.inspiration ? 'star-fill' : 'star'" :size="13" />灵感</button>
         <button v-if="hd && hd.max" class="trpg-btn trpg-btn--small ps-hd-btn" type="button" data-testid="ps-hd" @click="openVital('hitDice')"><span>生命骰</span><b>{{ hd.value }}/{{ hd.max }}</b></button>
       </span>
     </div>

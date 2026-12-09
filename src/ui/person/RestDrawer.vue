@@ -5,15 +5,20 @@ import type { RestPreview, RestSession } from '../../stores/person-rest'
 import { useModalStore } from '../../stores/modal'
 import { usePersonStore } from '../../stores/person'
 import { useDiceStore } from '../../stores/dice'
+import { useToastStore } from '../../stores/toast'
 import { shownName } from './table/rows'
 import { openItemCard } from './edit-open'
+import Checkbox from '../kit/Checkbox.vue'
 import SelectField from '../kit/SelectField.vue'
 import RestTiming from './RestTiming.vue'
+import { useAutoFill } from './auto-fill'
 
 const props = defineProps<{ kind: RestKind }>()
 const person = usePersonStore()
 const modal = useModalStore()
 const dice = useDiceStore()
+const toast = useToastStore()
+const autoFill = useAutoFill(props.kind === 'short' ? 'shortRest' : 'longRest')
 const title = props.kind === 'short' ? '短休' : '长休'
 const modes: Array<{ value: RestHealth; label: string }> = [
   ...(props.kind === 'long' ? [{ value: 'full' as const, label: '按规则回满' }] : []),
@@ -151,7 +156,10 @@ async function confirm() {
       else if (row.before !== row.after) details.push(`${rowName(row)}：${row.before} → ${row.after}`)
     }
     const deltaHp = res.hp.after - res.hp.before
-    dice.record({
+    const line = res.changed
+      ? details.join('；')
+      : `${title}完成${timeSummary ? `（${timeSummary}）` : ''}，生命 ${res.hp.after}/${res.hp.max}（无数值变动）`
+    const rec = dice.record({
       source: 'rest',
       title: `${actorName} · ${title}汇总`,
       subtitle: res.changed ? `生命 ${res.hp.before} → ${res.hp.after}${deltaHp ? `（${deltaHp > 0 ? `+${deltaHp}` : deltaHp}）` : ''}` : (timeSummary || '已完成（无数值变动）'),
@@ -160,10 +168,13 @@ async function confirm() {
       formula: title,
       mode: 'normal',
       total: res.hp.after,
-      line: res.changed ? `生命 ${res.hp.before}→${res.hp.after} / ${res.hp.max}` : `${title}完成${timeSummary ? `（${timeSummary}）` : ''}，生命 ${res.hp.after}/${res.hp.max}`,
+      line,
       details,
       applied: true,
     })
+    if (autoFill.value && !dice.fill(rec)) {
+      toast.info(`已完成${title}，但未找到酒馆输入框，可在骰盘「最近」里手动复制或填入`)
+    }
     if (seq >= 0 && modal.top?.key === key) modal.done()
   } finally { saving.value = false }
 }
@@ -287,11 +298,14 @@ const rollScopeOptions = [{ value: 'all', label: '全部骰' }, { value: 'health
         <button type="button" class="trpg-btn" data-testid="rest-reroll" :disabled="disabled || busy" @click="refresh(rerollScope)">重新掷骰</button>
         <SelectField v-model="rerollScope" label="重掷范围" :options="rollScopeOptions" :disabled="disabled || busy" />
       </div>
-      <span class="pf-gap" />
-      <button type="button" class="trpg-btn" :disabled="saving" @click="modal.done()">取消</button>
-      <button type="button" class="trpg-btn trpg-btn--primary" data-testid="rest-confirm" :disabled="!confirmable" @click="confirm">
-        {{ saving ? '正在写入…' : busy ? '正在预览…' : `确认${title}` }}
-      </button>
+      <div class="pf-foot-row">
+        <Checkbox v-model="autoFill" class="pf-autofill" :data-testid="`rest-${kind}-autofill`">结果一并填入输入框</Checkbox>
+        <span class="pf-gap" />
+        <button type="button" class="trpg-btn" :disabled="saving" @click="modal.done()">取消</button>
+        <button type="button" class="trpg-btn trpg-btn--primary" data-testid="rest-confirm" :disabled="!confirmable" @click="confirm">
+          {{ saving ? '正在写入…' : busy ? '正在预览…' : `确认${title}` }}
+        </button>
+      </div>
     </div>
   </div>
 </template>

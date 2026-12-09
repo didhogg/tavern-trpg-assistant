@@ -3,9 +3,13 @@ import { computed, nextTick, ref, shallowRef } from 'vue'
 import type { HitDiePreview } from '../../stores/person-hit-dice'
 import { usePersonStore } from '../../stores/person'
 import { useDiceStore } from '../../stores/dice'
+import { useModalStore } from '../../stores/modal'
+import { useToastStore } from '../../stores/toast'
 import { errorText } from '../format'
+import Checkbox from '../kit/Checkbox.vue'
 import Stepper from '../kit/Stepper.vue'
 import { dieName } from './view'
+import { useAutoFill } from './auto-fill'
 
 interface Pool {
   id: string | null
@@ -18,6 +22,9 @@ interface Pool {
 
 const person = usePersonStore()
 const dice = useDiceStore()
+const modal = useModalStore()
+const toast = useToastStore()
+const autoFill = useAutoFill('hitDice')
 const hp = computed(() => person.sheet?.system.attributes.hp)
 const full = computed(() => hp.value?.value >= (hp.value?.effectiveMax ?? hp.value?.max))
 const busy = ref(false)
@@ -74,7 +81,7 @@ async function apply(): Promise<void> {
     const ok = await person.confirmHitDie(`${selection.name}生命骰：生命 ${before.hp} → ${after.hp}`, selection.preview)
     if (ok) {
       const modStr = constitution >= 0 ? `+${constitution}` : String(constitution)
-      dice.record({
+      const rec = dice.record({
         source: 'hitDie',
         title: `${person.sheet?.name ?? ''} · ${selection.name}生命骰`,
         subtitle: `生命 ${before.hp} → ${after.hp} · 生命骰 ${before.remaining} → ${after.remaining}`,
@@ -83,7 +90,7 @@ async function apply(): Promise<void> {
         formula: `1${denomination}${modStr}`,
         mode: 'normal',
         total,
-        line: `1${denomination}(${selection.preview.point}) + 体质 ${constitution} = ${total} · 生命 ${before.hp}→${after.hp}`,
+        line: `1${denomination}(${selection.preview.point}) + 体质 ${constitution} = ${total} · 生命 ${before.hp}→${after.hp} · 生命骰 ${before.remaining}/${before.max}→${after.remaining}/${after.max}`,
         details: [
           `骰点 ${selection.preview.point} · 体质调整值 ${constitution} · 合计 ${total}`,
           `生命 ${before.hp} → ${after.hp}`,
@@ -91,6 +98,9 @@ async function apply(): Promise<void> {
         ],
         applied: true,
       })
+      if (autoFill.value && !dice.fill(rec)) {
+        toast.info('已应用生命骰，但未找到酒馆输入框，可在骰盘「最近」里手动复制或填入')
+      }
     }
     pending.value = null
     if (!ok) error.value = '生命骰未应用，请重新预览'
@@ -99,39 +109,48 @@ async function apply(): Promise<void> {
 </script>
 
 <template>
-  <p v-if="hp" class="ps-hit-dice-summary">
-    <span>当前生命 <b>{{ hp.value }} / {{ hp.effectiveMax ?? hp.max }}</b></span>
-    <small v-if="full">生命已满</small>
-  </p>
-  <p v-if="!pools.length" class="ps-drawer-note">这个人物没有生命骰。</p>
-  <div v-for="row in pools" :key="row.id ?? 'actor'" class="ps-drawer-row ps-hit-dice-row" data-testid="ps-hit-die-pool">
-    <span class="ps-drawer-label"><b>{{ row.name }}</b> {{ row.denomination }}</span>
-    <div class="ps-hit-dice-controls">
-      <Stepper
-        :value="`${row.remaining} / ${row.max}`" :minus-label="`${row.name}生命骰少一颗`" :plus-label="`${row.name}生命骰还回一颗`"
-        :minus-disabled="locked || row.remaining <= 0" :plus-disabled="locked || row.spent <= 0"
-        @minus="adjust(row, 1)" @plus="adjust(row, -1)" />
-      <button type="button" class="trpg-btn trpg-btn--small" data-testid="ps-hit-die-roll" :disabled="locked || full || row.remaining <= 0 || !row.denomination" @click="roll(row)">
-        {{ row.remaining > 0 ? `掷${row.name} ${row.denomination}` : '已用完' }}
-      </button>
+  <div class="pf" data-testid="ps-drawer-hitDice">
+    <div class="pf-body ps-drawer">
+      <p v-if="hp" class="ps-hit-dice-summary">
+        <span>当前生命 <b>{{ hp.value }} / {{ hp.effectiveMax ?? hp.max }}</b></span>
+        <small v-if="full">生命已满</small>
+      </p>
+      <p v-if="!pools.length" class="ps-drawer-note">这个人物没有生命骰。</p>
+      <div v-for="row in pools" :key="row.id ?? 'actor'" class="ps-drawer-row ps-hit-dice-row" data-testid="ps-hit-die-pool">
+        <span class="ps-drawer-label"><b>{{ row.name }}</b> {{ row.denomination }}</span>
+        <div class="ps-hit-dice-controls">
+          <Stepper
+            :value="`${row.remaining} / ${row.max}`" :minus-label="`${row.name}生命骰少一颗`" :plus-label="`${row.name}生命骰还回一颗`"
+            :minus-disabled="locked || row.remaining <= 0" :plus-disabled="locked || row.spent <= 0"
+            @minus="adjust(row, 1)" @plus="adjust(row, -1)" />
+          <button type="button" class="trpg-btn trpg-btn--small" data-testid="ps-hit-die-roll" :disabled="locked || full || row.remaining <= 0 || !row.denomination" @click="roll(row)">
+            {{ row.remaining > 0 ? `掷${row.name} ${row.denomination}` : '已用完' }}
+          </button>
+        </div>
+      </div>
+      <p v-if="error" class="ps-drawer-note ps-drawer-note--warn" role="alert" data-testid="ps-hit-die-error">{{ error }}</p>
+      <section v-if="pending" ref="previewPanel" class="ps-hit-dice-preview" data-testid="ps-hit-die-preview" aria-label="生命骰结算预览">
+        <div aria-live="polite">
+          <strong>待应用 · {{ pending.name }} {{ pending.preview.result.denomination }}</strong>
+          <p class="ps-drawer-note">骰点 {{ pending.preview.point }} · 体质调整值 {{ pending.preview.result.constitution }} · 掷骰合计 {{ pending.preview.result.total }}</p>
+          <dl>
+            <dt>生命</dt><dd>{{ pending.preview.result.before.hp }} → {{ pending.preview.result.after.hp }}</dd>
+            <dt>{{ pending.name }}生命骰</dt><dd>{{ pending.preview.result.before.remaining }}/{{ pending.preview.result.before.max }} → {{ pending.preview.result.after.remaining }}/{{ pending.preview.result.after.max }}</dd>
+          </dl>
+        </div>
+      </section>
+      <p v-else-if="busy" class="ps-drawer-note" role="status">正在处理生命骰…</p>
+    </div>
+    <div class="pf-foot">
+      <Checkbox v-model="autoFill" class="pf-autofill" data-testid="ps-hit-die-autofill">结果一并填入输入框</Checkbox>
+      <span class="pf-gap" />
+      <template v-if="pending">
+        <button type="button" class="trpg-btn" :disabled="busy" @click="pending = null">取消</button>
+        <button type="button" class="trpg-btn trpg-btn--primary" data-testid="ps-hit-die-confirm" :disabled="busy || person.readOnly" @click="apply">
+          {{ busy ? '正在应用…' : '确认应用' }}
+        </button>
+      </template>
+      <button v-else type="button" class="trpg-btn" :disabled="busy" @click="modal.done()">关闭</button>
     </div>
   </div>
-  <p v-if="error" class="ps-drawer-note ps-drawer-note--warn" role="alert" data-testid="ps-hit-die-error">{{ error }}</p>
-  <section v-if="pending" ref="previewPanel" class="ps-hit-dice-preview" data-testid="ps-hit-die-preview" aria-label="生命骰结算预览">
-    <div aria-live="polite">
-      <strong>待应用 · {{ pending.name }} {{ pending.preview.result.denomination }}</strong>
-      <p class="ps-drawer-note">骰点 {{ pending.preview.point }} · 体质调整值 {{ pending.preview.result.constitution }} · 掷骰合计 {{ pending.preview.result.total }}</p>
-      <dl>
-        <dt>生命</dt><dd>{{ pending.preview.result.before.hp }} → {{ pending.preview.result.after.hp }}</dd>
-        <dt>{{ pending.name }}生命骰</dt><dd>{{ pending.preview.result.before.remaining }}/{{ pending.preview.result.before.max }} → {{ pending.preview.result.after.remaining }}/{{ pending.preview.result.after.max }}</dd>
-      </dl>
-    </div>
-    <div class="ps-drawer-actions">
-      <button type="button" class="trpg-btn trpg-btn--small" :disabled="busy" @click="pending = null">取消</button>
-      <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" data-testid="ps-hit-die-confirm" :disabled="busy || person.readOnly" @click="apply">
-        {{ busy ? '正在应用…' : '确认应用' }}
-      </button>
-    </div>
-  </section>
-  <p v-else-if="busy" class="ps-drawer-note" role="status">正在处理生命骰…</p>
 </template>

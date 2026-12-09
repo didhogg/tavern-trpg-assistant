@@ -47,10 +47,9 @@ const resetDeath = (): void => { void person.edit('死亡豁免重置', [{ kind:
 </script>
 
 <template>
-  <div v-if="s" class="ps-drawer" :data-testid="`ps-drawer-${kind}`">
-    <HitDiceDrawer v-if="kind === 'hitDice'" />
-
-    <template v-else-if="kind === 'exhaustion'">
+  <HitDiceDrawer v-if="s && kind === 'hitDice'" />
+  <div v-else-if="s" class="ps-drawer" :data-testid="`ps-drawer-${kind}`">
+    <template v-if="kind === 'exhaustion'">
       <div class="ps-drawer-row">
         <span class="ps-drawer-label">力竭等级</span>
         <Stepper

@@ -82,7 +82,7 @@ try {
   check('生命骰：职业行没用过时显示「剩 1/1」，不是 0/1', /生命骰 剩 1\/1/.test(hdLeft), hdLeft)
   await closeModal()
   await page.getByTestId('ps-hd').click(); await page.getByTestId('ps-drawer-hitDice').waitFor()
-  await page.getByRole('button', { name: '用掉一颗' }).first().click(); await settle(page, 1500); await closeModal()
+  await page.getByRole('button', { name: /生命骰少一颗/ }).first().click(); await settle(page, 1500); await closeModal()
   await page.getByTestId('ps-origins-edit').click(); await page.getByTestId('ps-build').waitFor(); await settle(page, 400)
   const hdUsed = await text(page.getByTestId('ps-build'))
   check('生命骰：用掉一颗后职业行显示「剩 0/1」，和页头生命骰一致', /生命骰 剩 0\/1/.test(hdUsed) && /0\/1/.test(await text(page.getByTestId('ps-hd'))), `${hdUsed} | ${await text(page.getByTestId('ps-hd'))}`)
@@ -105,7 +105,27 @@ try {
   check('顶栏：切回特征全测', /特征全测/.test(await text(page.getByTestId('ps-name'))))
   check('顶栏：没有上一位 / 下一位按钮了', await page.getByTestId('ps-prev').count() === 0 && await page.getByTestId('ps-next').count() === 0)
   const insp0 = await S('!!s.system.attributes.inspiration')
-  for (let i = 0; i < 3; i += 1) { await page.getByTestId('ps-insp').click(); await settle(page, 1100) }
+  for (let i = 0; i < 3; i += 1) {
+    await page.getByTestId('ps-insp').click()
+    const inspDrawer = page.getByTestId('ps-drawer-inspiration')
+    await inspDrawer.waitFor()
+    const inspFill = inspDrawer.getByTestId('ps-insp-autofill').locator('input[type=checkbox]')
+    if (i === 0) {
+      check('灵感弹窗：自动填入默认不勾选', !(await inspFill.isChecked()))
+      await page.evaluate(() => { document.getElementById('send_textarea').value = '灵感前草稿' })
+      await inspDrawer.getByTestId('ps-insp-note').fill('精彩扮演')
+      await inspFill.check()
+      await shot('00c-inspiration')
+    } else if (i === 1) {
+      check('灵感弹窗：勾选结果一并填入应持久记住', await inspFill.isChecked())
+      await inspFill.uncheck()
+    }
+    await inspDrawer.getByTestId('ps-insp-confirm').click()
+    await inspDrawer.waitFor({ state: 'hidden' })
+    await settle(page, 1100)
+  }
+  const inspDraft = await page.evaluate(() => document.getElementById('send_textarea').value)
+  check('灵感弹窗：勾选后会把应用结果追加到酒馆输入框', inspDraft.startsWith('灵感前草稿\n<!-- [掷骰] ') && /灵感/.test(inspDraft) && /精彩扮演/.test(inspDraft), inspDraft)
   await page.getByTestId('ps-undo').click(); await settle(page, 1500)
   check('顶栏 ↺ 撤销第 1 步', (await S('!!s.system.attributes.inspiration')) === insp0)
   await page.getByTestId('ps-undo').click(); await settle(page, 1500)

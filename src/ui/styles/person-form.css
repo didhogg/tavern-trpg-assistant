@@ -72,6 +72,8 @@
 .pf-group[open] > .pf-group-title svg { transform: rotate(90deg); }
 .pf-group[data-depth='1'] > .pf-group-title, .pf-group[data-depth='2'] > .pf-group-title { font-weight: var(--fw-regular); color: var(--text2); }
 .pf-foot { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5); border-top: var(--border) solid var(--line); background: var(--surface); }
+.pf-foot-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); width: 100%; }
+.pf-autofill { font-size: var(--fs-sm); color: var(--text2); }
 .pf-gap { flex: 1; }
 .pf-count { color: var(--text2); font-size: var(--fs-xs); }
 .trpg-window[data-layout='narrow'] .pf-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
@@ -245,9 +247,6 @@
 .rest-rolls { padding: var(--sp-2); color: var(--text2); }
 .rest-number { inline-size: 4.8rem; min-inline-size: 0; }
 .rest-formula { min-inline-size: 0; inline-size: 9rem; max-inline-size: 100%; }
-.rest-foot { flex-wrap: wrap; }
+.rest-foot { flex-direction: column; align-items: stretch; }
+.rest-reroll { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .rest-reroll .trpg-select-trigger { inline-size: auto; min-inline-size: 0; }
-@media (max-width: 420px) {
-  .rest-reroll { flex: 1 0 100%; }
-  .rest-foot .pf-gap { flex: 1 1 auto; }
-}
