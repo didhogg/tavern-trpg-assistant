@@ -140,4 +140,43 @@ describe('自由掷骰 Store（本地引擎、目标/对抗、历史与持久化
     expect(prefs.targetOn).toBe(true)
     expect(prefs.targetValue).toBe(18)
   })
+
+  it('每个目标判定预设独立保存参数且单独恢复默认互不干扰', () => {
+    const prefs = useDicePrefsStore()
+    prefs.applyPreset('dnd20')
+    prefs.targetValue = 18
+    prefs.critMin = 19
+    prefs.persist()
+
+    prefs.applyPreset('coc7')
+    prefs.targetValue = 75
+    prefs.tiered = false
+    prefs.persist()
+
+    prefs.applyPreset('pool')
+    prefs.targetValue = 4
+    prefs.poolCritMargin = 5
+    prefs.poolBotchFumble = false
+    prefs.persist()
+
+    prefs.applyPreset('dnd20')
+    expect(prefs.targetValue).toBe(18)
+    expect(prefs.critMin).toBe(19)
+
+    prefs.applyPreset('coc7')
+    expect(prefs.targetValue).toBe(75)
+    expect(prefs.tiered).toBe(false)
+
+    prefs.applyPreset('pool')
+    expect(prefs.targetValue).toBe(4)
+    expect(prefs.poolCritMargin).toBe(5)
+    expect(prefs.poolBotchFumble).toBe(false)
+
+    prefs.resetPreset('dnd20')
+    prefs.applyPreset('dnd20')
+    expect(prefs.targetValue).toBe(15)
+    expect(prefs.critMin).toBe(20)
+    prefs.applyPreset('coc7')
+    expect(prefs.targetValue).toBe(75)
+  })
 })

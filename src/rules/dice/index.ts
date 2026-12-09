@@ -32,6 +32,7 @@ export {
   DEFAULT_VISIBLE_ADVANCED_IDS,
   KEEP_HELP,
   TARGET_PRESETS,
+  defaultPresetValues,
   evaluateOpposed,
   evaluateTarget,
   presetById,
@@ -48,6 +49,7 @@ export {
   type TargetMode,
   type TargetPresetDef,
   type TargetPresetId,
+  type TargetPresetValues,
 } from './presets'
 /** 骰式 / 算式的结果落到血量上：5e「向下取整」，按零的方向舍去小数（10/3 → 3，−10/3 → −3）。 */
 export const wholeAmount = (total: number): number => Math.trunc(total)

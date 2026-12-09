@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ADVANCED_MODS, presetById, TARGET_PRESETS, type TargetPresetId } from '../../rules/dice'
+import { ref } from 'vue'
+import { ADVANCED_MODS, TARGET_PRESETS, type TargetPresetId } from '../../rules/dice'
 import { useDicePrefsStore } from '../../stores/dice-prefs'
 import { useDiceStore } from '../../stores/dice'
 import HelpPopover from '../kit/HelpPopover.vue'
 import Icon from '../kit/Icon.vue'
 import Switch from '../kit/Switch.vue'
+import FreeTargetPresetEditor from './FreeTargetPresetEditor.vue'
 
 defineProps<{ animOn: boolean }>()
 const emit = defineEmits<{ 'toggle-anim': [] }>()
@@ -13,8 +14,6 @@ const emit = defineEmits<{ 'toggle-anim': [] }>()
 const dice = useDiceStore()
 const prefs = useDicePrefsStore()
 const presetName = ref('')
-
-const currentPreset = computed(() => presetById(prefs.targetPreset))
 
 function saveCurrentPreset(): void {
   if (!dice.text.trim()) return
@@ -73,44 +72,32 @@ function loadAndClose(id: string): void {
       </template>
 
       <template v-else-if="dice.settingsTab === 'target'">
-        <p class="trpg-dice__small">选择常用判定预设后可微调默认难度与区间，主盘点击「目标」即可开关。</p>
+        <p class="trpg-dice__small">点选预设后在下方单独微调，各预设参数互相独立保存。</p>
         <ul class="trpg-dfree__set-list">
-          <li v-for="p in TARGET_PRESETS" :key="p.id" class="trpg-dfree__set-item">
-            <label class="trpg-dfree__check-lbl">
-              <input
-                type="radio" name="trpg-free-preset" :value="p.id" :checked="prefs.targetPreset === p.id"
-                @change="prefs.applyPreset(p.id as TargetPresetId)"
-              />
-              <span><b>{{ p.label }}</b><small>{{ p.hint }}</small></span>
-            </label>
+          <li
+            v-for="p in TARGET_PRESETS" :key="p.id"
+            class="trpg-dfree__preset-item" :data-active="prefs.targetPreset === p.id"
+          >
+            <div class="trpg-dfree__preset-head">
+              <label class="trpg-dfree__check-lbl">
+                <input
+                  type="radio" name="trpg-free-preset" :value="p.id" :checked="prefs.targetPreset === p.id"
+                  :data-testid="`free-set-preset-${p.id}`"
+                  @change="prefs.applyPreset(p.id as TargetPresetId)"
+                />
+                <span><b>{{ p.label }}</b><small>{{ p.hint }}</small></span>
+              </label>
+              <button
+                v-if="prefs.targetPreset === p.id"
+                type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet"
+                data-testid="free-preset-reset" @click="prefs.resetPreset(p.id)"
+              >
+恢复默认
+</button>
+            </div>
+            <FreeTargetPresetEditor v-if="prefs.targetPreset === p.id" :preset-id="p.id" />
           </li>
         </ul>
-        <div class="trpg-dfree__box">
-          <div class="trpg-dfree__grid2">
-            <label class="trpg-dfree__inline-lbl">
-              <span>{{ currentPreset.targetLabel }}</span>
-              <input v-model.number="prefs.targetValue" type="number" class="trpg-input trpg-dfree__dc-input" @input="prefs.persist()" />
-            </label>
-            <label class="trpg-dfree__inline-lbl">
-              <span>CoC 分级</span>
-              <Switch v-model="prefs.tiered" label="显示困难与极难分级" @update:model-value="prefs.persist()" />
-            </label>
-          </div>
-          <div class="trpg-dfree__grid2">
-            <label class="trpg-dfree__inline-lbl">
-              <span>大成功</span>
-              <input v-model.number="prefs.critMin" type="number" class="trpg-input trpg-dfree__tiny-num" aria-label="大成功最小" @input="prefs.persist()" />
-              <span>~</span>
-              <input v-model.number="prefs.critMax" type="number" class="trpg-input trpg-dfree__tiny-num" aria-label="大成功最大" @input="prefs.persist()" />
-            </label>
-            <label class="trpg-dfree__inline-lbl">
-              <span>大失败</span>
-              <input v-model.number="prefs.fumbleMin" type="number" class="trpg-input trpg-dfree__tiny-num" aria-label="大失败最小" @input="prefs.persist()" />
-              <span>~</span>
-              <input v-model.number="prefs.fumbleMax" type="number" class="trpg-input trpg-dfree__tiny-num" aria-label="大失败最大" @input="prefs.persist()" />
-            </label>
-          </div>
-        </div>
       </template>
 
       <template v-else>
@@ -119,7 +106,7 @@ function loadAndClose(id: string): void {
           <Switch :model-value="animOn" label="启用骰盘动画" @update:model-value="emit('toggle-anim')" />
         </div>
         <p class="trpg-dice__small" data-testid="free-anim-note">
-          当前仅开放一套经典 SVG 旋转动画（主题配色多切面骰子）；更多动画方案待后续接入开源骰盘动画库。
+          当前仅开放一套经典 SVG 旋转动画（线框多面骰）；更多动画方案待后续接入开源骰盘动画库。
         </p>
         <div class="trpg-dfree__box">
           <div class="trpg-dice__preset-save">

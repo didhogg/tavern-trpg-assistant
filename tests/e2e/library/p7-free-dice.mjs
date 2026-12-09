@@ -104,12 +104,36 @@ try {
   assert.equal(await page.evaluate(() => window.__mockInjected().length), 0)
   await shot('03-opposed-result')
 
-  // 4. [●自由骰 ⚙] 齿轮子页：勾选/取消快捷高阶项目实时反映到主盘 + 单套 SVG 动画说明
+  // 4. [●自由骰 ⚙] 齿轮子页：快捷高阶 + 目标预设各自内嵌面板与独立保存
   await tray.getByTestId('dice-free-settings-btn').click()
   await tray.getByTestId('free-settings-drawer').waitFor()
   await tray.getByTestId('free-set-adv-explodeOnce').click()
   await waitIdle()
   await shot('04-settings-drawer')
+
+  await tray.getByTestId('free-set-tab-target').click()
+  await waitIdle()
+  await tray.getByTestId('free-set-preset-coc7Strict').click()
+  await tray.getByTestId('free-preset-editor-coc7Strict').waitFor()
+  assert.equal(await tray.getByTestId('free-preset-editor-dnd20').count(), 0)
+  assert.ok(await tray.getByTestId('free-set-strict-rule').isVisible())
+  await tray.getByTestId('free-set-target').fill('75')
+  await waitIdle()
+  await shot('05-settings-target-coc')
+
+  await tray.getByTestId('free-set-preset-pool').click()
+  await tray.getByTestId('free-preset-editor-pool').waitFor()
+  assert.equal(await tray.getByTestId('free-preset-editor-coc7Strict').count(), 0)
+  assert.ok(await tray.getByTestId('free-set-pool-margin').isVisible())
+  assert.ok(await tray.getByTestId('free-set-pool-botch').isVisible())
+  assert.equal(await tray.getByTestId('free-set-crit-min').count(), 0)
+  await tray.getByTestId('free-preset-editor-pool').scrollIntoViewIfNeeded()
+  await waitIdle()
+  await shot('06-settings-target-pool')
+
+  await tray.getByTestId('free-set-preset-coc7Strict').click()
+  assert.equal(await tray.getByTestId('free-set-target').inputValue(), '75')
+
   await tray.getByTestId('free-settings-back').click()
   assert.ok(await tray.getByTestId('free-adv-explodeOnce').isVisible())
   assert.ok(await tray.getByTestId('free-quick-repeat').isVisible())

@@ -98,5 +98,23 @@ describe('自由骰引擎、FVTT 写法兼容与判定预设', () => {
     )
     expect(vs.winner).toBe('self')
     expect(vs.diffText).toContain('困难成功')
+
+    expect(evaluateTarget({ total: 20, primaryRaw: 20, isSuccessPool: false, successCount: 0, failureCount: 0 }, {
+      preset: 'basic', dir: 'gte', targetValue: 15, critMin: 20, critMax: 20, fumbleMin: 1, fumbleMax: 1, tiered: false,
+    }).label).toBe('成功')
+
+    expect(evaluateTarget({ total: 94, primaryRaw: 94, isSuccessPool: false, successCount: 0, failureCount: 0 }, {
+      preset: 'coc7Strict', dir: 'lte', targetValue: 45, critMin: 1, critMax: 1, fumbleMin: 96, fumbleMax: 100, tiered: true,
+      strictSplit: 50, strictLowFumble: 94, strictHighFumble: 99,
+    }).label).toBe('大失败')
+
+    expect(evaluateTarget({ total: 6, primaryRaw: null, isSuccessPool: true, successCount: 6, failureCount: 0 }, {
+      preset: 'pool', dir: 'gte', targetValue: 3, critMin: 0, critMax: 0, fumbleMin: 0, fumbleMax: 0, tiered: false,
+      poolCritMargin: 0, poolBotchFumble: true,
+    }).label).toBe('成功')
+    expect(evaluateTarget({ total: 0, primaryRaw: null, isSuccessPool: true, successCount: 0, failureCount: 1 }, {
+      preset: 'pool', dir: 'gte', targetValue: 3, critMin: 0, critMax: 0, fumbleMin: 0, fumbleMax: 0, tiered: false,
+      poolCritMargin: 3, poolBotchFumble: false,
+    }).label).toBe('失败')
   })
 })
