@@ -5,6 +5,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方显示数据没有类型声明 */
 import { computed } from 'vue'
 import { usePersonStore } from '../../stores/person'
+import { openCheckMenu, triggerCheck } from '../dice/entry'
 import Icon from '../kit/Icon.vue'
 import Switch from '../kit/Switch.vue'
 import NumIn from './table/NumIn.vue'
@@ -56,6 +57,12 @@ function unfav(f: any): void {
         <b v-else-if="f.modifier !== undefined && f.modifier !== null && f.modifier !== ''" class="ps-mod">{{ typeof f.modifier === 'number' ? signed(f.modifier) : f.modifier }}<small v-if="f.passive" class="ps-fav-passive">({{ f.passive }})</small></b>
         <span v-else-if="f.save?.dc" class="ps-stack"><small>{{ f.save.ability }}</small><b>{{ f.save.dc }}</b></span>
         <b v-else-if="f.value !== undefined && f.value !== null && f.value !== ''">{{ f.value }}</b>
+        <button
+          v-if="f.type === 'skill' || f.type === 'tool'" class="trpg-icon-btn ps-fav-roll" type="button"
+          :aria-label="`掷${plain(f.title)}`" :title="`掷${plain(f.title)}`" :data-testid="`ps-fav-roll-${f.id}`"
+          @click="triggerCheck({ actorId: person.id, kind: f.type, key: f.id }, $event)"
+          @contextmenu.prevent="openCheckMenu({ actorId: person.id, kind: f.type, key: f.id }, $event)"
+        ><Icon name="dice-five" :size="14" /></button>
         <Switch v-if="f.toggle?.applicable" :model-value="!!f.toggle.value" :label="`${plain(f.title)}开关`" :disabled="ro" @update:model-value="(v: boolean) => toggle(f, v)" />
       </span>
       <button class="trpg-icon-btn ps-fav-x" type="button" :aria-label="`取消收藏${plain(f.title)}`" :disabled="ro" @click="unfav(f)"><Icon name="x" :size="12" /></button>

@@ -4,6 +4,7 @@
 // 数全取官方显示数据；写入经人物 store；点名字掷骰 = P7。
 import { computed, ref, watch } from 'vue'
 import { usePersonStore } from '../../stores/person'
+import { openCheckMenu, triggerCheck } from '../dice/entry'
 import Icon from '../kit/Icon.vue'
 import SkillList from './SkillList.vue'
 import SkillsCard from './SkillsCard.vue'
@@ -60,13 +61,17 @@ function editTrait(key: string, title: string, body: boolean): void {
         <ul class="ps-saves">
           <li v-for="v in saves" :key="v.key">
             <button class="ps-prof ps-prof-btn" type="button" :data-level="v.proficient" :disabled="ro" :aria-label="`${v.label}豁免${v.proficient ? '熟练（点了取消）' : '不熟练（点了设为熟练）'}`" :data-testid="`ps-save-prof-${v.key}`" @click="toggleSave(v.key, v.label, v.proficient)">{{ v.proficient ? '●' : '○' }}</button>
-            <span class="ps-save-name">{{ v.label }}</span><b>{{ signed(v.save) }}</b>
+            <button class="ps-roll-btn ps-save-roll" type="button" :data-testid="`ps-attr-save-${v.key}`" @click="triggerCheck({ actorId: person.id, kind: 'save', key: v.key }, $event)" @contextmenu.prevent="openCheckMenu({ actorId: person.id, kind: 'save', key: v.key }, $event)">
+              <span class="ps-save-name">{{ v.label }}</span><b>{{ signed(v.save) }}</b>
+            </button>
             <button class="ps-skill-icon" type="button" :aria-label="`${v.label}设置`" :disabled="ro" @click="openFields(`${v.label}豁免`, { path: `system.abilities.${v.key}` }, { sections: SAVE_SECTIONS, autoHeader: true })"><Icon name="gear" :size="12" /></button>
           </li>
           <li v-if="concentration !== undefined && concentration !== null" class="ps-saves-wide">
             <button v-if="concEffects.length" class="ps-conc-on" type="button" :disabled="ro" title="专注中（点了打断专注）" data-testid="ps-attr-conc-break" @click="breakConc"><Icon name="sparkle" :size="12" /></button>
             <span v-else class="ps-prof" />
-            <span class="ps-save-name">专注</span><b>{{ signed(concentration) }}</b>
+            <button class="ps-roll-btn ps-save-roll" type="button" data-testid="ps-attr-conc-roll" @click="triggerCheck({ actorId: person.id, kind: 'concentration' }, $event)" @contextmenu.prevent="openCheckMenu({ actorId: person.id, kind: 'concentration' }, $event)">
+              <span class="ps-save-name">专注</span><b>{{ signed(concentration) }}</b>
+            </button>
             <button class="ps-skill-icon" type="button" aria-label="专注设置" :disabled="ro" @click="openFields('专注', { path: 'system.attributes.concentration' }, { autoHeader: true })"><Icon name="gear" :size="12" /></button>
           </li>
         </ul>

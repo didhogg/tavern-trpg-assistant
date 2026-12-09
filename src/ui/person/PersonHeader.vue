@@ -11,6 +11,7 @@ import { useRosterStore } from '../../stores/roster'
 import Icon from '../kit/Icon.vue'
 import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
+import { openCheckMenu, triggerCheck } from '../dice/entry'
 import HpBlock from './HpBlock.vue'
 import VitalDrawers from './VitalDrawers.vue'
 import RestDrawer from './RestDrawer.vue'
@@ -293,6 +294,14 @@ const editLevel = () => (crView.value ? openChallenge(s.value.name) : npc.value 
             <small>{{ which === 'success' ? '成' : '败' }}</small>
             <button v-for="n in 3" :key="n" type="button" class="ps-pip" :data-kind="which" :data-on="n <= Number(death[which] ?? 0) || undefined" :aria-label="`${which === 'success' ? '成功' : '失败'} ${n}`" :disabled="ro" @click="setDeath(which, n)" />
           </span>
+          <button
+            class="trpg-icon-btn ps-death-roll" type="button" aria-label="掷死亡豁免" title="掷死亡豁免"
+            data-testid="ps-death-roll"
+            @click="triggerCheck({ actorId: person.id, kind: 'death' }, $event)"
+            @contextmenu.prevent="openCheckMenu({ actorId: person.id, kind: 'death' }, $event)"
+          >
+<Icon name="dice-five" :size="14" />
+</button>
         </div>
       </div>
     </div>
@@ -300,8 +309,20 @@ const editLevel = () => (crView.value ? openChallenge(s.value.name) : npc.value 
       <div class="ps-card ps-combat" data-testid="ps-combat">
         <button class="ps-pen" type="button" aria-label="一起改护甲等级、先攻、专注" :disabled="ro" data-testid="ps-combat-edit" @click="openCombat"><Icon name="pencil-simple" :size="14" /></button>
         <div class="ps-box" data-testid="ps-ac"><button class="ps-ability-gear" type="button" aria-label="编辑护甲等级" :disabled="ro" data-testid="ps-ac-gear" @click="editAc"><Icon name="gear" :size="14" /></button><small>AC</small><b>{{ sys.attributes.ac?.value }}</b><i v-if="acNote" class="ps-box-note" data-testid="ps-ac-note">{{ acNote }}</i></div>
-        <div class="ps-box" data-testid="ps-init"><button class="ps-ability-gear" type="button" aria-label="编辑先攻" :disabled="ro" data-testid="ps-init-gear" @click="editInit"><Icon name="gear" :size="14" /></button><small>先攻</small><b>{{ signed(sys.attributes.init?.total) }}</b><i v-if="ofNote('init')" class="ps-box-note" data-testid="ps-init-note">{{ ofNote('init') }}</i></div>
-        <div v-if="sys.attributes.concentration" class="ps-box" data-testid="ps-conc"><button class="ps-ability-gear" type="button" aria-label="编辑专注" :disabled="ro" data-testid="ps-conc-gear" @click="editConc"><Icon name="gear" :size="14" /></button><small>专注</small><b>{{ signed(sys.attributes.concentration?.save) }}</b><i v-if="ofNote('concentration')" class="ps-box-note" data-testid="ps-conc-note">{{ ofNote('concentration') }}</i></div>
+        <div class="ps-box" data-testid="ps-init">
+          <button class="ps-ability-gear" type="button" aria-label="编辑先攻" :disabled="ro" data-testid="ps-init-gear" @click="editInit"><Icon name="gear" :size="14" /></button>
+          <button class="ps-roll-btn ps-box-roll" type="button" aria-label="掷先攻" data-testid="ps-init-roll" @click="triggerCheck({ actorId: person.id, kind: 'initiative' }, $event)" @contextmenu.prevent="openCheckMenu({ actorId: person.id, kind: 'initiative' }, $event)">
+            <small>先攻</small><b>{{ signed(sys.attributes.init?.total) }}</b>
+          </button>
+          <i v-if="ofNote('init')" class="ps-box-note" data-testid="ps-init-note">{{ ofNote('init') }}</i>
+        </div>
+        <div v-if="sys.attributes.concentration" class="ps-box" data-testid="ps-conc">
+          <button class="ps-ability-gear" type="button" aria-label="编辑专注" :disabled="ro" data-testid="ps-conc-gear" @click="editConc"><Icon name="gear" :size="14" /></button>
+          <button class="ps-roll-btn ps-box-roll" type="button" aria-label="掷专注检定" data-testid="ps-conc-roll" @click="triggerCheck({ actorId: person.id, kind: 'concentration' }, $event)" @contextmenu.prevent="openCheckMenu({ actorId: person.id, kind: 'concentration' }, $event)">
+            <small>专注</small><b>{{ signed(sys.attributes.concentration?.save) }}</b>
+          </button>
+          <i v-if="ofNote('concentration')" class="ps-box-note" data-testid="ps-conc-note">{{ ofNote('concentration') }}</i>
+        </div>
         <div v-if="leg.act.length || leg.res.length" class="ps-leg">
           <span v-if="leg.act.length"><small>传奇动作</small><i v-for="p in leg.act" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>
           <span v-if="leg.res.length"><small>传奇抗性</small><i v-for="p in leg.res" :key="p.n" class="ps-dot" :data-on="p.filled || undefined" :title="p.label" /></span>
@@ -311,9 +332,11 @@ const editLevel = () => (crView.value ? openChallenge(s.value.name) : npc.value 
         <button class="ps-pen" type="button" aria-label="改属性值" :disabled="ro" data-testid="ps-abilities-edit" @click="editAbilities"><Icon name="pencil-simple" :size="14" /></button>
         <div v-for="a in abilities" :key="a.key" class="ps-ability" :data-testid="`ps-ability-${a.key}`">
           <button class="ps-ability-gear" type="button" :aria-label="`编辑${a.label}`" :disabled="ro" :data-testid="`ps-ability-gear-${a.key}`" @click.stop="editAbility(a.key, a.label)"><Icon name="gear" :size="14" /></button>
-          <div class="ps-ability-cfg"><small>{{ a.label }}</small><b>{{ signed(a.mod) }}</b></div>
+          <button class="ps-roll-btn ps-ability-cfg" type="button" :aria-label="`${a.label}检定`" :data-testid="`ps-ability-check-${a.key}`" @click="triggerCheck({ actorId: person.id, kind: 'ability', key: a.key }, $event)" @contextmenu.prevent="openCheckMenu({ actorId: person.id, kind: 'ability', key: a.key }, $event)">
+            <small>{{ a.label }}</small><b>{{ signed(a.mod) }}</b>
+          </button>
           <span class="ps-ability-score" :aria-label="`${a.label}属性值`">{{ a.value }}</span>
-          <em :data-prof="a.proficient || undefined" :title="a.proficient ? '豁免熟练' : undefined">豁免 {{ signed(a.save) }}</em>
+          <button class="ps-roll-btn ps-ability-save" type="button" :data-prof="a.proficient || undefined" :aria-label="`${a.label}豁免`" :title="a.proficient ? '豁免熟练' : undefined" :data-testid="`ps-ability-save-${a.key}`" @click="triggerCheck({ actorId: person.id, kind: 'save', key: a.key }, $event)" @contextmenu.prevent="openCheckMenu({ actorId: person.id, kind: 'save', key: a.key }, $event)">豁免 {{ signed(a.save) }}</button>
         </div>
       </div>
    </div>

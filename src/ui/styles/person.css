@@ -195,6 +195,13 @@
 .ps-fav-passive { margin-left: 2px; color: var(--text3); font-weight: var(--fw-regular); font-size: var(--fs-xs); }
 .ps-fav-x { opacity: .5; }
 .ps-fav:hover .ps-fav-x { opacity: 1; }
+.ps-roll-btn { border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-xs); transition: background var(--dur-fast) var(--ease-std); }
+.ps-roll-btn:hover { background: var(--bg-hover); }
+.ps-skill-roll { grid-column: 3 / 5; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1); min-width: 0; padding: 2px 0; }
+.ps-skill-roll .ps-skill-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-save-roll { grid-column: 2 / 4; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1); min-width: 0; padding: 2px 4px; }
+.ps-fav-roll { width: 24px; height: 24px; color: var(--text2); }
+.ps-fav-roll:hover { color: var(--primary); }
 /* 骰子悬浮球在右下角：分页内容底部留出位置，最后一行不被盖住 */
 .ps-tab { padding-bottom: 72px; }
 .ps-card-head-acts { display: inline-flex; gap: var(--sp-1); }

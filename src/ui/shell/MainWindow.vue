@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useCampaignStore } from '../../stores/campaign'
 import { useModalStore } from '../../stores/modal'
 import { PAGE_TITLES, useUiStore, type PageId } from '../../stores/ui'
+import { useCheckTrayStore } from '../../stores/check-tray'
 import Icon from '../kit/Icon.vue'
 import ModalHost from '../kit/ModalHost.vue'
 import LibraryView from '../libview/LibraryView.vue'
@@ -18,6 +19,7 @@ import { useDrag, type Point } from './useDrag'
 const ui = useUiStore()
 const modal = useModalStore()
 const campaign = useCampaignStore()
+const checkTray = useCheckTrayStore()
 type NavItem = { id: PageId | 'dice'; label: string; icon: string; bottom?: boolean }
 // 库标签：进度环 + 库页面（P5）
 // 人物页只在战役绑了结算内核时出现（决定 2026-10-29：没有战役就没有人物）
@@ -54,7 +56,9 @@ function rememberDiceFocus(event: Event): void {
 }
 function toggleDice(event: Event): void {
   if (!ui.diceOpen && !diceReturn) rememberDiceFocus(event)
-  ui.diceOpen = !ui.diceOpen
+  const opening = !ui.diceOpen
+  ui.diceOpen = opening
+  if (opening) checkTray.openFromNav()
 }
 watch(() => ui.diceOpen, async (open) => {
   const root = winEl.value?.getRootNode() as ShadowRoot | undefined

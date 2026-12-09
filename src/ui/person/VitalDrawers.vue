@@ -9,11 +9,14 @@ import Stepper from '../kit/Stepper.vue'
 import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
 import { resolveTagOnce } from '../libview/useTags'
+import { triggerCheck } from '../dice/entry'
+import { useModalStore } from '../../stores/modal'
 import HitDiceDrawer from './HitDiceDrawer.vue'
 import { deathShown, exhaustionPips } from './view'
 
 const props = defineProps<{ kind: 'hitDice' | 'exhaustion' | 'death' }>()
 const person = usePersonStore()
+const modal = useModalStore()
 const app = useAppStore()
 const campaign = useCampaignStore()
 const s = computed(() => person.sheet)
@@ -65,8 +68,10 @@ const resetDeath = (): void => { void person.edit('死亡豁免重置', [{ kind:
           <button v-for="n in 3" :key="n" type="button" class="ps-pip" :data-on="n <= Number(death[which] ?? 0) || undefined" :data-kind="which" :disabled="ro" :aria-label="`设为 ${n}`" @click="setDeath(which, n)">{{ n }}</button>
         </span>
       </div>
-      <div class="ps-drawer-actions"><button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" @click="resetDeath">重置</button></div>
-      <p class="ps-drawer-note">掷死亡豁免等骰盘接好后再加（P7）。</p>
+      <div class="ps-drawer-actions">
+        <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="ps-drawer-death-roll" @click="modal.done(); triggerCheck({ actorId: person.id, kind: 'death' }, $event)">掷死亡豁免</button>
+        <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" @click="resetDeath">重置</button>
+      </div>
     </template>
   </div>
 </template>

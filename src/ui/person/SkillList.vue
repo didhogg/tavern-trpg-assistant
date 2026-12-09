@@ -4,6 +4,7 @@
 //   · 名字 · 加值 · 被动 · 悬停出现 ★ 收藏 / ⚙ 设置（官方字段）。数全取官方显示数据；点名字掷骰 = P7。
 import { computed } from 'vue'
 import { usePersonStore } from '../../stores/person'
+import { openCheckMenu, triggerCheck } from '../dice/entry'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
 import { openFields, openSkill } from './edit-open'
@@ -54,8 +55,9 @@ const changed = computed(() => {
     <li v-for="k in rows" :key="k.key" :data-key="k.key" :data-fav="isFav(k.key) || undefined">
       <button class="ps-prof ps-prof-btn" type="button" :data-level="k.proficient" :disabled="ro" :title="k.hover" :aria-label="`${k.label}：${k.hover}（点了换熟练档）`" :data-testid="`ps-prof-${k.key}`" @click="cycle(k, true)" @contextmenu.prevent="cycle(k, false)">{{ PROF(k.proficient) }}</button>
       <span class="ps-skill-ab"><MoreMenu :label="`${k.label}的关联属性`" :text="named(person.glossary, 'abilities', k.baseAbility)" :items="abilities.map((a) => ({ key: a.key, label: a.label, disabled: ro }))" @select="(a) => setAbility(k, a)" /></span>
-      <span class="ps-skill-name">{{ k.label }}</span>
-      <b>{{ signed(k.total) }}</b>
+      <button class="ps-roll-btn ps-skill-roll" type="button" :data-testid="`ps-roll-${kind === 'skills' ? 'skill' : 'tool'}-${k.key}`" @click="triggerCheck({ actorId: person.id, kind: kind === 'skills' ? 'skill' : 'tool', key: k.key }, $event)" @contextmenu.prevent="openCheckMenu({ actorId: person.id, kind: kind === 'skills' ? 'skill' : 'tool', key: k.key }, $event)">
+        <span class="ps-skill-name">{{ k.label }}</span><b>{{ signed(k.total) }}</b>
+      </button>
       <small :data-testid="`ps-passive-${k.key}`">{{ passive ? k.passive : '' }}</small>
       <span class="ps-skill-ops">
         <span class="ps-skill-aux">

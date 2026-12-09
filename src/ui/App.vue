@@ -5,6 +5,7 @@ import { useUiStore } from '../stores/ui'
 import ToastHost from './kit/ToastHost.vue'
 import DownloadBanners from './libview/DownloadBanners.vue'
 import DiceTray from './shell/DiceTray.vue'
+import CheckMenu from './dice/CheckMenu.vue'
 import FloatingBall from './shell/FloatingBall.vue'
 import MainWindow from './shell/MainWindow.vue'
 
@@ -19,6 +20,7 @@ const ui = useUiStore()
     <FloatingBall />
     <MainWindow v-if="ui.windowOpen" />
     <DiceTray />
+    <CheckMenu />
     <DownloadBanners :library-open="ui.windowOpen && ui.page === 'library'" />
     <ToastHost />
   </div>

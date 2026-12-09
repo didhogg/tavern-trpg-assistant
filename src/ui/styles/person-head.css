@@ -148,9 +148,13 @@
 .ps-ability { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: var(--sp-2) var(--sp-1); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); cursor: pointer; }
 .ps-ability b { font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: 1.15; font-variant-numeric: tabular-nums; }
 .ps-ability span { color: var(--text2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.ps-ability em { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; padding-top: 4px; border-top: var(--border) solid var(--line); font-style: normal; color: var(--text2); font-size: var(--fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ps-ability em[data-prof] { color: var(--primary); }
-.ps-ability em[data-prof]::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ps-ability em, .ps-ability-save { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; padding: 4px 2px 0; border: 0; border-top: var(--border) solid var(--line); background: none; font: inherit; font-style: normal; color: var(--text2); font-size: var(--fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; cursor: pointer; border-radius: 0 0 var(--r-xs) var(--r-xs); }
+.ps-ability em[data-prof], .ps-ability-save[data-prof] { color: var(--primary); }
+.ps-ability em[data-prof]::before, .ps-ability-save[data-prof]::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ps-ability-save:hover, .ps-ability-cfg:hover, .ps-box-roll:hover { background: var(--bg-hover); }
+.ps-box-roll { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); padding: 2px 6px; border: 0; border-radius: var(--r-xs); background: none; color: inherit; font: inherit; cursor: pointer; }
+.ps-death-roll { width: 26px; height: 26px; color: var(--text2); }
+.ps-death-roll:hover { color: var(--primary); }
 
 /* 按页面宽度（不是窗口宽度：小窗和全屏里内容区差得多）换排法 */
 /* 中等宽度：生命卡横铺一整条（数字和生命条在左、生命骰 / 力竭 / 死亡豁免在右），下面 AC 先攻 专注 + 六属性合成一条统计条（Tidy5e） */
@@ -168,7 +172,7 @@
 }
 /* 属性卡：上半点开设置，下半属性值原地输入 */
 .ps-ability { cursor: default; }
-.ps-ability-cfg { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: default; }
+.ps-ability-cfg { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 8px; border: 0; border-radius: var(--r-xs); background: none; color: inherit; font: inherit; cursor: pointer; }
 .ps-ability-cfg b { font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: 1.15; font-variant-numeric: tabular-nums; }
 .ps-ability-score .ps-num-in { width: 2.6em; color: var(--text2); font-size: var(--fs-sm); }
 /* 力竭 / 死亡豁免：行内逐级点（Tidy5e ActorExhaustionBar / DeathSavesOverlay） */

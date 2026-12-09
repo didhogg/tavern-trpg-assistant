@@ -132,7 +132,23 @@ async function apply(): Promise<void> {
   busy.value = true
   try {
     const edits = changes.value.map((c) => ({ kind: 'set' as const, path: c.path, value: c.value }))
-    if (await person.edit(`加减：${changes.value.map((c) => c.text).join('，')}`, edits)) modal.done()
+    const summary = changes.value.map((c) => c.text).join('，')
+    if (await person.edit(`加减：${summary}`, edits)) {
+      dice.record({
+        source: 'tempHp',
+        title: `${person.sheet?.name ?? ''} · 临时值调整`,
+        subtitle: summary,
+        note: '临时值调整',
+        expression: summary,
+        formula: summary,
+        mode: 'normal',
+        total: result.value.value,
+        line: summary,
+        details: order.filter((k) => rows[k].status === 'ready').map((k) => `${LABEL[k]}：${rows[k].shown}${frac(rows[k])}`),
+        applied: true,
+      })
+      modal.done()
+    }
   } finally { busy.value = false }
 }
 const pick = (e: FocusEvent): void => (e.target as HTMLInputElement).select()

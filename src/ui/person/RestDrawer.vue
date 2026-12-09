@@ -4,6 +4,7 @@ import type { RestAction, RestHealth, RestKind, RestPlan, RestRow, RestRollGroup
 import type { RestPreview, RestSession } from '../../stores/person-rest'
 import { useModalStore } from '../../stores/modal'
 import { usePersonStore } from '../../stores/person'
+import { useDiceStore } from '../../stores/dice'
 import { shownName } from './table/rows'
 import { openItemCard } from './edit-open'
 import SelectField from '../kit/SelectField.vue'
@@ -12,6 +13,7 @@ import RestTiming from './RestTiming.vue'
 const props = defineProps<{ kind: RestKind }>()
 const person = usePersonStore()
 const modal = useModalStore()
+const dice = useDiceStore()
 const title = props.kind === 'short' ? '短休' : '长休'
 const modes: Array<{ value: RestHealth; label: string }> = [
   ...(props.kind === 'long' ? [{ value: 'full' as const, label: '按规则回满' }] : []),
@@ -123,7 +125,40 @@ async function confirm() {
   if (!confirmable.value || !preview.value) return
   saving.value = true
   const key = modal.top?.key
-  try { if (await person.confirmRest(preview.value) && seq >= 0 && modal.top?.key === key) modal.done() } finally { saving.value = false }
+  const snap = preview.value
+  try {
+    if (await person.confirmRest(snap)) {
+      const res = snap.result
+      const actorName = person.sheet?.name ?? ''
+      const details: string[] = [`生命 ${res.hp.before} → ${res.hp.after} / ${res.hp.max}`]
+      for (const d of res.dice) details.push(`回血骰 ${poolName(d.id)} ${d.die}：掷出 ${d.face} · 体质 ${d.constitution >= 0 ? '+' : ''}${d.constitution} · 回血 ${d.hp}`)
+      for (const [k, rolls] of Object.entries(res.rolls)) {
+        if (k.startsWith('health:')) continue
+        const label = k.split(':')[1] === 'other' ? '其他恢复' : itemName(k.split(':')[1]!)
+        details.push(`充能 ${label}：${rolls.map((r) => `d${r.faces}=${r.value}`).join('、')}`)
+      }
+      for (const row of res.rows) {
+        if (plan.value.skip.includes(row.key)) continue
+        if (row.effectId || row.key.startsWith('delete:')) { if (row.removed) details.push(`结束：${rowName(row)}`) }
+        else if (row.before !== row.after) details.push(`${rowName(row)}：${row.before} → ${row.after}`)
+      }
+      const deltaHp = res.hp.after - res.hp.before
+      dice.record({
+        source: 'rest',
+        title: `${actorName} · ${title}汇总`,
+        subtitle: `生命 ${res.hp.before} → ${res.hp.after}${deltaHp ? `（${deltaHp > 0 ? `+${deltaHp}` : deltaHp}）` : ''}`,
+        note: `${title}汇总`,
+        expression: title,
+        formula: title,
+        mode: 'normal',
+        total: res.hp.after,
+        line: `生命 ${res.hp.before}→${res.hp.after} / ${res.hp.max}`,
+        details,
+        applied: true,
+      })
+      if (seq >= 0 && modal.top?.key === key) modal.done()
+    }
+  } finally { saving.value = false }
 }
 const rollScopeOptions = [{ value: 'all', label: '全部骰' }, { value: 'health', label: '仅回血' }, { value: 'recovery', label: '仅充能' }]
 </script>

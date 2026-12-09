@@ -69,63 +69,96 @@
 @keyframes trpg-tumble { 0% { transform: rotate(0) scale(1); } 45% { transform: rotate(200deg) scale(0.88); } 100% { transform: rotate(360deg) scale(1); } }
 
 
-/* U5R：骰盘左侧附着标签（检定｜豁免｜自由）；检定 / 豁免面板固定高度，分区位置不随选择变化 */
+/* 统一骰盘外壳、页签、双栏、缩放角、贴底抽屉、人物检定与统一历史 */
+.trpg-dice[data-collapsed='true'] { height: auto; width: auto; min-width: 240px; }
+.trpg-dice__summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); }
+.trpg-dice__headbtn { background: var(--side-hover); color: var(--side-ink); border-color: var(--side-line); }
+.trpg-dice__headbtn:hover { background: var(--side-active); }
+.trpg-dice__tabs { display: flex; flex: none; gap: 2px; padding: 4px 8px 0; background: var(--bg-side); border-bottom: 1px solid var(--line); }
+.trpg-dice__tabs button { position: relative; flex: 1; min-height: 34px; padding: 4px 8px; border: 0; border-bottom: 2px solid transparent; border-radius: var(--r-sm) var(--r-sm) 0 0; background: transparent; color: var(--text2); font-size: var(--fs-sm); font-weight: var(--fw-medium); cursor: pointer; }
+.trpg-dice__tabs button[aria-selected='true'] { color: var(--text); font-weight: var(--fw-semibold); border-bottom-color: var(--primary); background: var(--bg); }
+.trpg-dice__dot { position: absolute; top: 6px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .trpg-dice__shell { display: flex; flex: 1; min-height: 0; }
 .trpg-dice__main { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.trpg-dice__main > .trpg-dice__body { overflow-y: auto; }
-.trpg-dice[data-narrow='true'] .trpg-dice__shell { flex-direction: column; }
-.trpg-rp { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--surface); }
-.trpg-rp__body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 14px; display: grid; gap: 8px; align-content: start; }
-.trpg-rp .trpg-seg { width: fit-content; max-width: 100%; }
-.trpg-rp .trpg-seg button { min-height: 32px; padding: 2px 12px; }
-.trpg-rp__sec { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px dotted color-mix(in srgb, var(--line) 60%, transparent); }
-.trpg-rp__sec:last-child { border-bottom: 0; }
-.trpg-rp__sec h4 { margin: 0; color: var(--text2); font-size: 12px; font-weight: 600; }
-.trpg-rp__title { margin: 0; font: 700 17px/1.3 var(--font-serif); }
-.trpg-rp__pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.trpg-rp__rows { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.trpg-rp__row { display: flex; align-items: center; gap: 8px; min-height: 30px; border-bottom: 1px dotted color-mix(in srgb, var(--line) 60%, transparent); font-size: 14px; }
-.trpg-rp__row:last-child { border-bottom: 0; }
-.trpg-rp__row > span { flex: 1; min-width: 0; }
-.trpg-rp__row b { font-variant-numeric: tabular-nums; }
-.trpg-rp__row.is-off { opacity: 0.4; text-decoration: line-through; }
-.trpg-rp__hint { color: var(--text2); font-size: 12px; font-weight: 400; }
-.trpg-rp__warn { margin: 0; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); font-size: 13px; }
-.trpg-rp__addrow { display: flex; gap: 4px; }
-.trpg-rp__form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: center; }
-.trpg-rp__form .trpg-field__error { grid-column: 1 / -1; }
-.trpg-rp__passive { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); }
-.trpg-rp__dc { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.trpg-input.trpg-rp__dcnum { width: 72px; flex: none; min-height: 44px; text-align: center; font: 700 22px var(--font-serif); }
-.trpg-rp__round { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); }
-.trpg-rp__chips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
-.trpg-rp__chip { width: 40px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-variant-numeric: tabular-nums; }
-.trpg-rp__chip[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
-.trpg-rp__contest { display: grid; gap: 8px; }
-.trpg-rp__final { margin: 0; font-size: 14px; font-weight: 600; }
-.trpg-rp__final .trpg-rp__hint { display: block; margin-top: 2px; }
-.trpg-rp__foot { flex: none; display: grid; gap: 8px; padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--surface); }
-.trpg-rp__formula { margin: 0; font: 700 15px ui-monospace, 'SF Mono', Menlo, monospace; }
-.trpg-rp__result { display: flex; align-items: center; gap: 14px; height: 104px; padding: 0 14px; border: 1px dashed var(--line); border-radius: 10px; overflow: hidden; }
-.trpg-rp__total { display: inline-grid; place-items: center; min-width: 64px; height: 64px; padding: 0 6px; border: 2px solid var(--line-ctrl); border-radius: 14px; font: 700 28px var(--font-serif); }
-.trpg-rp__verdict { display: grid; gap: 2px; min-width: 0; }
-.trpg-rp__verdict span { font: 700 15px var(--font-serif); }
-.trpg-rp__verdict .is-pass, .trpg-rp__verdict .is-win { color: var(--primary); }
-.trpg-rp__verdict .is-fail, .trpg-rp__verdict .is-lose { color: var(--danger-line); }
-.trpg-rp__verdict small { color: var(--text2); font-size: 12.5px; overflow-wrap: anywhere; }
-.trpg-rp__roll { width: 100%; min-height: 46px; font: 700 17px var(--font-serif); letter-spacing: 0.2em; }
-.trpg-rp input[type='checkbox'] { appearance: none; position: relative; flex: none; width: 22px; height: 22px; margin: 0; border: 1.5px solid var(--line); border-radius: 6px; background: var(--surface); cursor: pointer; }
-.trpg-rp input[type='checkbox']:checked { background: var(--primary); border-color: var(--primary); }
-.trpg-rp input[type='checkbox']:checked::after { content: ''; position: absolute; left: 6px; top: 2px; width: 6px; height: 11px; border: solid var(--on-primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.trpg-rp__act { display: flex; align-items: center; gap: 12px; }
-.trpg-rp__act .trpg-rp__formula { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.trpg-rp__act .trpg-rp__roll { width: auto; flex: none; min-width: 140px; padding: 0 22px; }
-.trpg-rp__result { height: 92px; }
-.trpg-rp__sec h4 { color: var(--text); font-size: 13px; }
-.trpg-rp__body { padding-bottom: 20px; }
-.trpg-input.trpg-rp__dcnum { appearance: textfield; -moz-appearance: textfield; box-shadow: none; }
-.trpg-rp__dcnum::-webkit-inner-spin-button, .trpg-rp__dcnum::-webkit-outer-spin-button { appearance: none; margin: 0; }
-.trpg-rp__roll { letter-spacing: 0.08em; }
-.trpg-rp__result.is-empty { height: 44px; }
-.trpg-rp__dcline { margin: 0; color: var(--text2); font-size: 12.5px; }
+.trpg-dice__main > .trpg-dice__body, .trpg-dice__main > .trpg-history { flex: 1; min-height: 0; overflow-y: auto; }
+.trpg-dice[data-wide='true'] .trpg-dice__main { flex: 1.15; min-width: 340px; border-right: 1px solid var(--line); }
+.trpg-dice__side { flex: 1; min-width: 260px; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--bg-side); }
+.trpg-dice__resize { position: absolute; right: 0; bottom: 0; z-index: 32; width: 20px; height: 20px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, var(--line-ctrl) 50%, var(--line-ctrl) 58%, transparent 58%, transparent 70%, var(--line-ctrl) 70%, var(--line-ctrl) 78%, transparent 78%); opacity: 0.7; }
+.trpg-dice[data-narrow='true'] { border-radius: var(--r-lg) var(--r-lg) 0 0; max-height: none; }
+.trpg-dice__empty { margin: 0; padding: 16px 8px; color: var(--text2); text-align: center; font-size: var(--fs-sm); }
+
+/* 常用骰式 */
+.trpg-dice__lbl-ops { display: inline-flex; gap: 4px; align-items: center; }
+.trpg-dice__presets { display: grid; gap: 8px; margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.trpg-dice__preset-save { display: flex; gap: 6px; align-items: center; }
+.trpg-dice__preset-save .trpg-input { flex: 1; min-width: 0; }
+.trpg-dice__preset-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 150px; overflow-y: auto; }
+.trpg-dice__preset-list li { display: flex; align-items: center; gap: 4px; }
+.trpg-dice__preset-load { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 32px; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--r-xs); background: var(--bg); color: var(--text); text-align: left; cursor: pointer; }
+.trpg-dice__preset-load:hover { border-color: var(--primary); }
+.trpg-dice__preset-load small { color: var(--text2); font-size: var(--fs-xs); }
+
+/* 人物掷骰 */
+.trpg-dcheck { gap: 10px; align-content: start; }
+.trpg-dcheck__picker { display: grid; gap: 6px; }
+.trpg-dcheck__picker .trpg-seg { width: 100%; }
+.trpg-dcheck__picker .trpg-seg button { flex: 1; min-height: 32px; padding: 2px 6px; font-size: var(--fs-xs); }
+.trpg-dcheck__mode-row { display: grid; grid-template-columns: minmax(112px, 0.9fr) minmax(0, 1.3fr); gap: 8px; align-items: center; }
+.trpg-dcheck__status-tag { padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text2); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trpg-dcheck__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: var(--fs-sm); }
+.trpg-dcheck__meta small { color: var(--text2); }
+.trpg-dcheck__opts { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-side); }
+.trpg-dcheck__opt { display: grid; gap: 4px; font-size: var(--fs-xs); color: var(--text2); }
+.trpg-dcheck__inline { display: flex; align-items: center; gap: 8px; }
+.trpg-dcheck__inline .trpg-input { width: 110px; flex: none; }
+.trpg-dcheck__adv { display: grid; justify-items: center; gap: 4px; }
+.trpg-dcheck__warn { margin: 0; padding: 6px 10px; border-radius: var(--r-sm); background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-line); font-size: var(--fs-xs); }
+.trpg-dcheck__queued { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--warn-line); border-radius: var(--r-sm); background: var(--warn-bg); color: var(--warn-text); font-size: var(--fs-xs); }
+.trpg-dcheck__queued-acts { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* 人物掷骰结果与待应用 */
+.trpg-dcheck__res { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.trpg-dcheck__res-head { display: flex; align-items: center; gap: 10px; }
+.trpg-dcheck__total { min-width: 52px; height: 52px; padding: 0 8px; display: inline-grid; place-items: center; border: 2px solid var(--line-ctrl); border-radius: var(--r-md); font: 700 24px var(--font-serif); font-variant-numeric: tabular-nums; background: var(--bg); }
+.trpg-dcheck__total.is-nat20 { border-color: var(--accent); color: var(--accent-text); }
+.trpg-dcheck__total.is-nat1 { border-color: var(--danger-line); color: var(--danger-text); }
+.trpg-dcheck__verdict { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.trpg-dcheck__verdict strong { font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trpg-dcheck__verdict span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text2); }
+.trpg-dcheck__verdict .is-pass { color: var(--success-text); }
+.trpg-dcheck__verdict .is-fail { color: var(--danger-text); }
+.trpg-dcheck__details { display: grid; gap: 4px; padding-top: 8px; border-top: 1px dotted var(--line); }
+.trpg-dcheck__details p { margin: 0; }
+.trpg-dcheck__diechip { padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--r-xs); background: var(--bg); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.trpg-dcheck__diechip.is-dim { opacity: 0.45; text-decoration: line-through; }
+.trpg-dcheck__pending { display: grid; gap: 8px; padding: 10px; border: 1.5px solid var(--warn-line); border-radius: var(--r-sm); background: var(--warn-bg); }
+.trpg-dcheck__pending-title { display: flex; align-items: center; gap: 6px; color: var(--warn-text); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.trpg-dcheck__changes { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: var(--fs-sm); }
+.trpg-dcheck__changes dt { color: var(--text2); }
+.trpg-dcheck__changes dd { margin: 0; font-variant-numeric: tabular-nums; }
+.trpg-dcheck__pending-acts, .trpg-dcheck__acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.trpg-dcheck__pending-acts { justify-content: flex-end; }
+.trpg-dcheck__spacer { flex: 1; }
+
+/* 统一历史 */
+.trpg-history { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+.trpg-dice__side .trpg-history { padding: 0; }
+.trpg-history__head { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-xs); color: var(--text2); }
+.trpg-history .trpg-dice__list { max-height: none; }
+.trpg-history__item { border-bottom: 1px solid var(--line); }
+.trpg-history__row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 6px; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--text); }
+.trpg-history__row:hover { background: var(--bg-hover); }
+.trpg-history__row b { min-width: 2.2em; font-family: var(--font-serif); font-size: var(--fs-lg); font-variant-numeric: tabular-nums; text-align: center; }
+.trpg-history__main { flex: 1; min-width: 0; display: grid; }
+.trpg-history__title { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trpg-history__main small { color: var(--text2); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trpg-history__row time { color: var(--text3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.trpg-history__detail { display: grid; gap: 4px; padding: 4px 8px 10px 38px; background: var(--bg-side); }
+.trpg-history__detail p { margin: 0; overflow-wrap: anywhere; }
+.trpg-history__acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+
+/* 右键快捷菜单 */
+.trpg-check-menu { position: fixed; z-index: 100004; min-width: 170px; padding: 4px; display: grid; gap: 2px; }
+.trpg-check-menu .trpg-dropdown__item { width: 100%; text-align: left; border: 0; background: transparent; cursor: pointer; }
+
 

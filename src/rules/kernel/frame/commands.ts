@@ -16,6 +16,7 @@ import { createBatchCommands } from './commands-batch'
 import { createOptionsCommands } from './commands-options'
 import { createEquipmentCommands } from './commands-equipment'
 import { createSheetCommands } from './commands-sheet'
+import { createCheckCommands } from './commands-checks'
 import { damageRows } from './damage-rows'
 import { createPreviewCommands } from './commands-preview'
 import { createFieldCommands } from './commands-fields'
@@ -174,6 +175,8 @@ const ADD_COMMANDS = createAddCommands(operate, actor)
 const BATCH_COMMANDS = createBatchCommands(operate)
 /** P6 人物页：读数、统一改动、检定登记表、删人。 */
 const SHEET_COMMANDS = createSheetCommands(operate, actor, rollSummary)
+/** P7 骰盘：人物检定读数与统一掷骰。 */
+const CHECK_COMMANDS = createCheckCommands(operate, actor, rollSummary)
 /** P6-R 降级演练：只算不存，主线随后按存档退回。 */
 const PREVIEW_COMMANDS = createPreviewCommands(operate, actor)
 /** P6-R：编辑窗口字段（官方字段定义）。 */
@@ -206,6 +209,7 @@ export const KERNEL_COMMANDS = {
   ...ADD_COMMANDS,
   ...BATCH_COMMANDS,
   ...SHEET_COMMANDS,
+  ...CHECK_COMMANDS,
   ...PREVIEW_COMMANDS,
   ...FIELD_COMMANDS,
   ...PREPARE_COMMANDS,

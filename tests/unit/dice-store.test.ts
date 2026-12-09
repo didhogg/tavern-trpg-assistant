@@ -224,4 +224,34 @@ describe('自由掷骰（骰式构建器）', () => {
     expect(dice.history).toEqual([])
     expect(dice.text).toBe('')
   })
+
+  it('常用骰式可保存、载入、移除，记录接口支持非自由骰汇总与逐行填入', async () => {
+    const dice = await store()
+    dice.setText('2d6+3')
+    await settle()
+    const preset = dice.savePreset('火球切片')
+    expect(preset?.name).toBe('火球切片')
+    dice.clear()
+    await settle()
+    expect(dice.loadPreset(preset!.id)).toBe(true)
+    await settle()
+    expect(dice.text).toBe('2d6+3')
+    dice.removePreset(preset!.id)
+    expect(dice.presets).toHaveLength(0)
+
+    const rec = dice.record({
+      source: 'rest',
+      title: '卡尔 · 短休汇总',
+      note: '短休汇总',
+      expression: '短休',
+      formula: '短休',
+      mode: 'normal',
+      total: 20,
+      line: '生命 11→20 / 24',
+      applied: true,
+    })
+    expect(dice.history[0].id).toBe(rec.id)
+    expect(dice.fill(rec)).toBe(true)
+    expect(append).toHaveBeenCalledWith('<!-- [掷骰] 卡尔 · 短休汇总：生命 11→20 / 24 -->')
+  })
 })

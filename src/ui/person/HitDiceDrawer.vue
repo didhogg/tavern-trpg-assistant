@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, shallowRef } from 'vue'
 import type { HitDiePreview } from '../../stores/person-hit-dice'
 import { usePersonStore } from '../../stores/person'
+import { useDiceStore } from '../../stores/dice'
 import { errorText } from '../format'
 import Stepper from '../kit/Stepper.vue'
 import { dieName } from './view'
@@ -16,6 +17,7 @@ interface Pool {
 }
 
 const person = usePersonStore()
+const dice = useDiceStore()
 const hp = computed(() => person.sheet?.system.attributes.hp)
 const full = computed(() => hp.value?.value >= (hp.value?.effectiveMax ?? hp.value?.max))
 const busy = ref(false)
@@ -68,8 +70,28 @@ async function apply(): Promise<void> {
   if (!selection || busy.value || person.readOnly) return
   busy.value = true
   try {
-    const { before, after } = selection.preview.result
+    const { before, after, denomination, constitution, total } = selection.preview.result
     const ok = await person.confirmHitDie(`${selection.name}生命骰：生命 ${before.hp} → ${after.hp}`, selection.preview)
+    if (ok) {
+      const modStr = constitution >= 0 ? `+${constitution}` : String(constitution)
+      dice.record({
+        source: 'hitDie',
+        title: `${person.sheet?.name ?? ''} · ${selection.name}生命骰`,
+        subtitle: `生命 ${before.hp} → ${after.hp} · 生命骰 ${before.remaining} → ${after.remaining}`,
+        note: `${selection.name}生命骰`,
+        expression: `1${denomination}${modStr}`,
+        formula: `1${denomination}${modStr}`,
+        mode: 'normal',
+        total,
+        line: `1${denomination}(${selection.preview.point}) + 体质 ${constitution} = ${total} · 生命 ${before.hp}→${after.hp}`,
+        details: [
+          `骰点 ${selection.preview.point} · 体质调整值 ${constitution} · 合计 ${total}`,
+          `生命 ${before.hp} → ${after.hp}`,
+          `${selection.name}生命骰 ${before.remaining}/${before.max} → ${after.remaining}/${after.max}`,
+        ],
+        applied: true,
+      })
+    }
     pending.value = null
     if (!ok) error.value = '生命骰未应用，请重新预览'
   } finally { busy.value = false }
