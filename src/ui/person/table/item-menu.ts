@@ -4,6 +4,10 @@
 import { markRaw } from 'vue'
 import { usePersonStore } from '../../../stores/person'
 import { useModalStore } from '../../../stores/modal'
+import { useActionsPrefsStore } from '../../../stores/actions-prefs'
+import { categoryOf } from '../../../stores/roster'
+import type { ShownActionItemMeta } from '../../../rules/kernel/action-meta'
+import { isActionVisible } from '../actions-groups'
 import SplitPage from './SplitPage.vue'
 import PlacePage from './PlacePage.vue'
 import { openFields, openItemCard } from '../edit-open'
@@ -19,8 +23,16 @@ const favId = (id: string): string => `.Item.${id}`
 export function useItemMenu() {
   const person = usePersonStore()
   const modal = useModalStore()
-  /** 这件物品现在在不在行动页（官方 NPC 特性分组 + 我们的显示 / 拿掉标记，小窗算好的）。 */
-  const inActions = (r: DocRow): boolean => ((person.sheet?.view?.parts?.actions?.sections ?? []) as any[]).some((sec) => (sec.items ?? []).some((i: any) => i.id === r.id))
+  const actionsPrefs = useActionsPrefsStore()
+  /** 这件物品现在在不在行动页（按当前分类的行动页显示偏好与手动标记实时判定）。 */
+  const inActions = (r: DocRow): boolean => {
+    const meta = (person.sheet?.view?.parts?.actions?.meta as Record<string, ShownActionItemMeta> | undefined)?.[r.id]
+    if (meta) {
+      const cat = person.row ? categoryOf(person.row) : 'party'
+      return isActionVisible(meta, actionsPrefs.prefsFor(cat))
+    }
+    return ((person.sheet?.view?.parts?.actions?.sections ?? []) as any[]).some((sec) => (sec.items ?? []).some((i: any) => i.id === r.id))
+  }
   const favs = (): Array<{ type: string; id: string; sort?: number }> => (person.sheet?.system.favorites ?? []) as never
   const isFav = (r: DocRow): boolean => favs().some((f) => f.id === favId(r.id))
   const set = (label: string, r: DocRow, path: string, value: unknown) => person.edit(label, [{ kind: 'item', itemId: r.id, path, value }])

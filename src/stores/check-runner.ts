@@ -11,7 +11,7 @@ export function setCheckTestPoints(pts: number[] | null): void {
   testPoints = pts ? [...pts] : null
 }
 
-function consumeTestPoint(faces: number): number | null {
+export function consumeCheckTestPoint(faces: number): number | null {
   if (testPoints === null) return null
   if (!testPoints.length) throw new Error(`测试骰点不够，还要一颗 d${faces}`)
   const pt = testPoints.shift()!
@@ -30,7 +30,7 @@ export async function runActorCheck(params: {
   const { backend, rollFormula, owner, actorId, request, fixed } = params
   const consumed: number[] = fixed ? [...fixed] : []
   const takeDie = async (faces: number): Promise<number> => {
-    const preset = consumeTestPoint(faces)
+    const preset = consumeCheckTestPoint(faces)
     if (preset !== null) return preset
     const r = await rollFormula(`1d${faces}`)
     if (r.status !== 'complete' || !r.used?.length) throw new Error('骰子程序未能掷出所需骰点')

@@ -26,7 +26,10 @@ function cycle(key: string): void {
 const SORT_NAMES: Record<string, string> = { m: '手动排序', a: '按名字排序', p: '按准备优先' }
 const sorts = computed(() => (props.controls?.sorting ?? []).map((o) => ({ key: o.key, label: SORT_NAMES[o.key] ?? o.label })))
 const groupings = computed(() => (props.controls?.grouping ?? []).map((o, i) => ({ key: o.key, label: GROUP_NAMES[o.key] ?? (i ? `${o.label}（二）` : o.label) })))
-const GROUP_NAMES: Record<string, string> = { custom: '自定义分组', type: '按类型分组', contents: '不分组', origin: '按来源分组', activation: '按主动 / 被动分组' }
+const GROUP_NAMES: Record<string, string> = {
+  custom: '自定义分组', type: '按类型分组', contents: '不分组', origin: '按来源分组', activation: '按主动 / 被动分组',
+  category: '按类别（含来源）', economy: '按动作经济',
+}
 const sortLabel = computed(() => sorts.value.find((o) => o.key === sort.value)?.label ?? sorts.value[0]?.label ?? '')
 const groupLabel = computed(() => groupings.value.find((o) => o.key === grouping.value)?.label ?? groupings.value[0]?.label ?? '')
 </script>

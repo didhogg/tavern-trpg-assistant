@@ -11,7 +11,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档 / 程序窗口对象没有类型声明。 */
 import { asData, fromEntry, joined, named, type FrameText } from '../shown'
 import { baseItemIds } from './author-classes'
-import { actionSections } from './action-list'
+import { actionsPayload } from './action-list'
 import { keyText, uiText } from './system-text'
 import { nameText, registryCodes } from './registry-keys'
 import { itemText } from './sheet-texts'
@@ -126,7 +126,15 @@ function mark(v: any, texts: Set<string>, codes: Set<string>, names: Names): any
   if (!v || typeof v !== 'object') return v
   if (typeof v.$t === 'string') return v
   if (Array.isArray(v)) return v.map((x) => mark(x, texts, codes, names))
-  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'author' ? x : (k === 'activities' || k === 'allActivities') && Array.isArray(x) ? x.map((act) => markActivity(act, texts, codes, names)) : mark(x, texts, codes, names)]))
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [
+    k,
+    k === 'author' ? x
+      : k === 'meta' && x && typeof x === 'object' && !Array.isArray(x)
+        ? Object.fromEntries(Object.entries(x).map(([id, m]: any) => [id, m && typeof m === 'object' ? { ...m, originLabel: mark(m.originLabel, texts, codes, names), activationLabel: mark(m.activationLabel, texts, codes, names) } : m]))
+        : (k === 'activities' || k === 'allActivities') && Array.isArray(x)
+          ? x.map((act) => markActivity(act, texts, codes, names))
+          : mark(x, texts, codes, names),
+  ]))
 }
 
 /**
@@ -219,9 +227,8 @@ export async function sheetView(a: any, entries: unknown[], requested?: string[]
  * 行动页：玩家角色照搬 Tidy5e 的行动列表（哪些进、按动作类型分组，frame/action-list.ts）；
  * 怪物照官方 NPC 表的「特性」分组（Tidy5e 怪物用能力表那一套，天生武器不算「装备着」）。
  */
-async function actionsOf(a: any, app: any, out: Record<string, any>): Promise<{ sections: unknown }> {
-  if (app instanceof g.dnd5e.applications.actor.NPCActorSheet) return { sections: out.features?.sections ?? [] }
-  return { sections: actionSections(a) }
+async function actionsOf(a: any, app: any, out: Record<string, any>): Promise<Record<string, unknown>> {
+  return actionsPayload(a, app, out)
 }
 
 /**

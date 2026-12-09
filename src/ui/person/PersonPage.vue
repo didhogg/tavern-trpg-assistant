@@ -15,6 +15,7 @@ import MoreMenu from '../kit/MoreMenu.vue'
 import PersonSwitcher from './PersonSwitcher.vue'
 import PersonHeader from './PersonHeader.vue'
 import HistoryDrawer from './HistoryDrawer.vue'
+import ActionsSettingsDrawer from './ActionsSettingsDrawer.vue'
 import SkillList from './SkillList.vue'
 import SkillsCard from './SkillsCard.vue'
 import FavoritesList from './FavoritesList.vue'
@@ -109,6 +110,18 @@ async function onMore(key: string): Promise<void> {
   else if (key === 'trash' && await roster.trashed([who], true)) person.close()
 }
 const openHistory = () => modal.open({ key: 'person-history', title: '改动记录', component: markRaw(HistoryDrawer), variant: 'dialog', width: 560, height: 600 })
+function openActionsSettings(): void {
+  if (tab.value !== 'action') pick('action')
+  modal.open({
+    key: 'person-actions-settings',
+    title: '行动页设置',
+    component: markRaw(ActionsSettingsDrawer),
+    props: { category: category.value ?? 'party' },
+    variant: 'dialog',
+    width: 560,
+    height: 620,
+  })
+}
 const toolRows = computed(() => (person.sheet ? tools(person.sheet) : []))
 // 侧栏照 Tidy5e（CharacterSheetQuadroneSidebarRuntime 默认 [收藏, 技能与特质]，先显示收藏）
 const sideTab = ref('favs')
@@ -144,7 +157,13 @@ const missing = computed(() => person.row?.missing ?? [])
       <PersonHeader :key="person.id ?? undefined" :party="party" />
       <div ref="tabsEl" class="ps-tabs" role="tablist" aria-label="人物分页">
         <button class="ps-side-toggle" type="button" :aria-pressed="sideOpen" :aria-label="sideOpen ? '收起侧栏' : '打开侧栏'" @click="sideOpen = !sideOpen"><Icon :name="sideOpen ? 'caret-left' : 'caret-right'" :size="14" /></button>
-        <button v-for="t in TABS" :key="t.id" type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}</button>
+        <template v-for="t in TABS" :key="t.id">
+          <span v-if="t.id === 'action'" class="ps-tab-wrap" :data-active="tab === 'action' || undefined">
+            <button type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}</button>
+            <button class="ps-tab-gear" type="button" aria-label="行动页设置" title="行动页设置" data-testid="ps-action-gear" @click="openActionsSettings"><Icon name="gear" :size="13" /></button>
+          </span>
+          <button v-else type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}</button>
+        </template>
       </div>
       <div ref="bodyEl" class="ps-body" :data-side="sideOpen || undefined">
         <aside v-if="sideOpen" class="ps-side" data-testid="ps-side">

@@ -250,3 +250,9 @@
 /* 旧存档里记错法术方式的提示条（法术页）：一句话 + 一个按钮 */
 .ps-misfiled { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line-ctrl, var(--line)); border-left: 3px solid var(--accent, var(--primary)); border-radius: var(--r-sm); background: var(--surface); font-size: var(--fs-sm); }
 .ps-misfiled > span { flex: 1 1 18rem; min-width: 0; }
+.dt-subgrp { border-top: var(--border) solid var(--line); background: var(--bg-sunk); padding: 3px 0; }
+.dt-subgrp__label { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--sp-3); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text2); white-space: nowrap; }
+.ps-roll-chip { border: var(--border) solid var(--line-ctrl); border-radius: var(--r-xs); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; padding: 2px var(--sp-2); cursor: pointer; max-width: 100%; }
+.ps-roll-chip:hover { border-color: var(--primary); color: var(--primary-text); background: var(--bg-hover); }
+.ps-roll-chip.ps-stack { display: inline-flex; flex-direction: column; align-items: center; padding: 1px var(--sp-2); line-height: 1.05; }
+.ps-roll-chip.ps-formula { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

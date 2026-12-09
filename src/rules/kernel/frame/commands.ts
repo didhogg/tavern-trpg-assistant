@@ -17,6 +17,7 @@ import { createOptionsCommands } from './commands-options'
 import { createEquipmentCommands } from './commands-equipment'
 import { createSheetCommands } from './commands-sheet'
 import { createCheckCommands } from './commands-checks'
+import { createActivityRollCommands } from './commands-activity-roll'
 import { damageRows } from './damage-rows'
 import { createPreviewCommands } from './commands-preview'
 import { createFieldCommands } from './commands-fields'
@@ -177,6 +178,8 @@ const BATCH_COMMANDS = createBatchCommands(operate)
 const SHEET_COMMANDS = createSheetCommands(operate, actor, rollSummary)
 /** P7 骰盘：人物检定读数与统一掷骰。 */
 const CHECK_COMMANDS = createCheckCommands(operate, actor, rollSummary)
+/** P7-4 第一批：活动命中与伤害/治疗快捷只读掷骰。 */
+const ACTIVITY_ROLL_COMMANDS = createActivityRollCommands(operate, actor, rollSummary)
 /** P6-R 降级演练：只算不存，主线随后按存档退回。 */
 const PREVIEW_COMMANDS = createPreviewCommands(operate, actor)
 /** P6-R：编辑窗口字段（官方字段定义）。 */
@@ -210,6 +213,7 @@ export const KERNEL_COMMANDS = {
   ...BATCH_COMMANDS,
   ...SHEET_COMMANDS,
   ...CHECK_COMMANDS,
+  ...ACTIVITY_ROLL_COMMANDS,
   ...PREVIEW_COMMANDS,
   ...FIELD_COMMANDS,
   ...PREPARE_COMMANDS,

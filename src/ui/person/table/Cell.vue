@@ -7,10 +7,12 @@ import { usePersonStore } from '../../../stores/person'
 import { named, signed } from '../view'
 import { useItemWrites } from '../bag-actions'
 import NumIn from './NumIn.vue'
-import type { ColKey } from './spec'
+import { filterZeroDiceDamages } from '../actions-groups'
+import type { ColKey, Domain } from './spec'
 import type { DocRow } from './rows'
 
-const props = defineProps<{ col: ColKey; row: DocRow }>()
+const props = defineProps<{ col: ColKey; row: DocRow; domain?: Domain; foldZeroDice?: boolean }>()
+const emit = defineEmits<{ quickRoll: [kind: 'hit' | 'save' | 'damage'] }>()
 const person = usePersonStore()
 const w = useItemWrites()
 const g = computed(() => person.glossary)
@@ -33,6 +35,7 @@ const roll = computed(() => {
   return s?.ability ? { dc: s.dc?.value ?? '', ability: named(g.value, 'abilities', s.ability) } : null
 })
 const damages = computed(() => (Array.isArray(L.value.damages) ? L.value.damages : []).map((d: any) => String(d.label ?? d.formula ?? '')).filter(Boolean))
+const damageDisplay = computed(() => filterZeroDiceDamages(damages.value, props.domain === 'action' && !!props.foldZeroDice))
 const range = computed(() => {
   const r = c.value.range
   if (r?.distance) return `${r.value} ${r.unit ?? ''}`.trim()
@@ -70,12 +73,16 @@ const school = computed(() => sys.value.school ? named(g.value, 'spellSchools', 
     <span v-else class="ps-dim">—</span>
   </template>
   <template v-else-if="col === 'roll'">
-    <b v-if="roll?.hit" class="ps-mod">{{ roll.hit }}</b>
+    <button v-if="domain === 'action' && roll?.hit" type="button" class="ps-roll-chip ps-mod" data-testid="ps-act-roll-hit" :title="`掷命中 (${roll.hit})`" @click.stop="emit('quickRoll', 'hit')">{{ roll.hit }}</button>
+    <b v-else-if="roll?.hit" class="ps-mod">{{ roll.hit }}</b>
+    <button v-else-if="domain === 'action' && roll && roll.dc !== ''" type="button" class="ps-roll-chip ps-stack" data-testid="ps-act-roll-save" :title="`发起多人${roll.ability}豁免 (DC ${roll.dc})`" @click.stop="emit('quickRoll', 'save')"><small>{{ roll.ability }}</small><b>{{ roll.dc }}</b></button>
     <span v-else-if="roll" class="ps-stack"><small>{{ roll.ability }}</small><b>{{ roll.dc }}</b></span>
     <span v-else class="ps-dim">—</span>
   </template>
   <template v-else-if="col === 'formula'">
-    <span v-if="damages.length" class="ps-formula" :title="damages.join('、')">{{ damages.slice(0, 2).join(' · ') }}<small v-if="damages.length > 2"> +{{ damages.length - 2 }}</small></span>
+    <button v-if="domain === 'action' && damageDisplay.shown.length" type="button" class="ps-roll-chip ps-formula" data-testid="ps-act-roll-dmg" :title="`掷公式：${damageDisplay.shown.join('、')}`" @click.stop="emit('quickRoll', 'damage')">{{ damageDisplay.shown.slice(0, 2).join(' · ') }}<small v-if="damageDisplay.shown.length > 2"> +{{ damageDisplay.shown.length - 2 }}</small></button>
+    <span v-else-if="damageDisplay.shown.length" class="ps-formula" :title="damageDisplay.shown.join('、')">{{ damageDisplay.shown.slice(0, 2).join(' · ') }}<small v-if="damageDisplay.shown.length > 2"> +{{ damageDisplay.shown.length - 2 }}</small></span>
+    <span v-else-if="damageDisplay.folded" class="ps-dim" data-testid="ps-act-folded-0d" title="当前等级该段伤害为 0 骰，随等级提升生效">—</span>
     <span v-else class="ps-dim">—</span>
   </template>
   <span v-else-if="col === 'range'" :class="{ 'ps-dim': !range }">{{ range || '—' }}</span>

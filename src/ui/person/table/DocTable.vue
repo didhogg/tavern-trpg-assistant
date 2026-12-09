@@ -38,8 +38,10 @@ const props = withDefaults(defineProps<{
   empty?: (group: DocGroup) => string
   /** 排序方式是「手动排序」：每行左边有拖动竖线（同组内换位；写官方 sort 字段）。 */
   manual?: boolean
-}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, createLabel: undefined, addable: undefined, libAdd: undefined, rowMenu: undefined, empty: undefined, selecting: false, selected: () => new Set<string>() })
-const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; renameSection: [name: string]; removeSection: [name: string] }>()
+  showSubHeaders?: boolean
+  foldZeroDice?: boolean
+}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, showSubHeaders: false, foldZeroDice: false, createLabel: undefined, addable: undefined, libAdd: undefined, rowMenu: undefined, empty: undefined, selecting: false, selected: () => new Set<string>() })
+const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage'] }>()
 const person = usePersonStore()
 const menu = useItemMenu()
 const ro = computed(() => person.readOnly)
@@ -127,9 +129,18 @@ const sheetStyle = computed(() => tableRuler(props.groups.flatMap((g) => [
 ]), GROW_COL[props.domain] ? nameRemFor(Math.max(0, ...props.groups.flatMap((g) => flatRows(g.rows)).map((r) => nameUnits(r.name)))) : undefined))
 /** 名字的宽度（按汉字算：汉字 1，其余字符约半个）；名字列宽按本表最长的一个定。 */
 const nameUnits = (name: string): number => [...name].reduce((n, c) => n + (/[\u2e80-\u9fff\uff00-\uffef]/.test(c) ? 1 : 0.55), 0)
-const rowsOf = (g: DocGroup): Array<DocRow & { depth: number; head: boolean }> => {
-  const out: Array<DocRow & { depth: number; head: boolean }> = []
-  const walk = (rs: DocRow[], depth: number): void => { rs.forEach((r, i) => { out.push({ ...r, depth, head: depth > 0 && i === 0 }); if (r.children.length && openBoxes.value.has(r.id)) walk(r.children, depth + 1) }) }
+const rowsOf = (g: DocGroup): Array<DocRow & { depth: number; head: boolean; subStart: boolean }> => {
+  const out: Array<DocRow & { depth: number; head: boolean; subStart: boolean }> = []
+  let lastSub = ''
+  const walk = (rs: DocRow[], depth: number): void => {
+    rs.forEach((r, i) => {
+      const sub = !depth && props.showSubHeaders && r.subHeader ? r.subHeader : ''
+      const subStart = !!sub && sub !== lastSub
+      if (!depth) lastSub = sub
+      out.push({ ...r, depth, head: depth > 0 && i === 0, subStart })
+      if (r.children.length && openBoxes.value.has(r.id)) walk(r.children, depth + 1)
+    })
+  }
   walk(g.rows, 0)
   return out
 }
@@ -181,6 +192,7 @@ function facts(r: DocRow): string[] {
       <p v-if="!collapsed.has(grp.key) && !grp.rows.length && empty && empty(grp)" class="ps-drawer-note dt-empty" data-testid="ps-group-hint">{{ empty(grp) }}</p>
       <ul v-if="!collapsed.has(grp.key)" class="dt-rows">
         <template v-for="r in rowsOf(grp)" :key="r.id">
+        <li v-if="r.subStart" class="dt-subgrp" data-testid="ps-subgrp"><span class="dt-subgrp__label">{{ r.subHeader }}</span></li>
         <li v-if="r.head" class="dt-subhead" aria-hidden="true" :style="gridStyle(grp, r.depth)">
           <span class="dt-subhead-name dt-who" :style="{ paddingLeft: `${r.depth * 1.25}rem` }">里面的东西</span>
           <span class="dt-cols"><span v-for="k in cols(grp, r.depth)" :key="k">{{ COLUMNS[k].label }}</span><span class="dt-acts-col" /></span>
@@ -201,7 +213,7 @@ function facts(r: DocRow): string[] {
               <small v-if="r.subtitle">{{ r.subtitle }}</small>
             </div>
             </div>
-            <span v-for="k in cols(grp, r.depth)" :key="k" class="dt-cell" :data-col="k"><Cell :col="k" :row="r" /></span>
+            <span v-for="k in cols(grp, r.depth)" :key="k" class="dt-cell" :data-col="k"><Cell :col="k" :row="r" :domain="domain" :fold-zero-dice="foldZeroDice" @quick-roll="emit('quickRoll', r, $event)" /></span>
             <span class="dt-acts">
               <template v-for="a in actsFor(grp)" :key="a">
                 <template v-if="a !== 'menu' && shown(r, a)">

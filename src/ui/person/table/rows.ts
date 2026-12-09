@@ -13,6 +13,8 @@ export interface DocRow {
   /** 物品原始数据（system 字段）、官方说明标签、官方每件物品的显示上下文（次数、命中、装备态、总重……）。 */
   item: any; labels: any; ctx: any
   children: DocRow[]
+  /** 组内紧凑子分类标题（仅行动页「按类别（含来源）」等视图使用）。 */
+  subHeader?: string
 }
 export interface DocGroup { key: string; label: string; type: string | null; slot: string | null; pips: Array<{ n: number; filled: boolean; label: string }>; usesSlots: boolean; rows: DocRow[]; dataset: any; /** 自定义分组（名字是玩家起的；可改名、删除、空着也留着）。 */ custom?: boolean }
 export interface ListControls { label: string; sorting: Array<{ key: string; label: string }>; grouping: Array<{ key: string; label: string }>; filters: Array<{ key: string; label: string }> }

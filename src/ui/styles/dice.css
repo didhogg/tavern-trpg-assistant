@@ -208,6 +208,10 @@
 .trpg-dmulti__row-detail { padding-top: 6px; margin-top: 6px; border-top: 1px dotted var(--line); }
 .trpg-dcontest__init-res { padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-side); }
 .trpg-badge[data-tone='danger'] { background: var(--danger-bg); color: var(--danger-text); box-shadow: inset 0 0 0 1px var(--danger-line); }
+.trpg-dact { display: grid; gap: 10px; align-content: start; }
+.trpg-dact__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.trpg-dact__who { font-size: var(--fs-sm); color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trpg-dact__who b { color: var(--text); }
 
 
 

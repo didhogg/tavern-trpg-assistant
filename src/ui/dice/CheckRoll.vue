@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useActivityRollStore } from '../../stores/activity-roll'
 import { useCampaignStore } from '../../stores/campaign'
 import { useCheckMultiStore } from '../../stores/check-multi'
 import type { CheckScope } from '../../stores/check-multi-helpers'
@@ -11,6 +12,7 @@ import Segmented from '../kit/Segmented.vue'
 import SelectField from '../kit/SelectField.vue'
 import AutoDcField from './AutoDcField.vue'
 import CheckResult from './CheckResult.vue'
+import ActivityQuickRoll from './ActivityQuickRoll.vue'
 import ContestCheckRoll from './ContestCheckRoll.vue'
 import GroupCheckRoll from './GroupCheckRoll.vue'
 import { CHECK_KIND_OPTIONS, CHECK_MODE_OPTIONS, CHECK_SPECS, modeHint, signedNum } from './check-spec'
@@ -19,6 +21,7 @@ import type { CheckAdvMode, CheckKind } from '../../rules/kernel/checks'
 defineProps<{ wide?: boolean }>()
 
 const campaign = useCampaignStore()
+const activityRoll = useActivityRollStore()
 const multi = useCheckMultiStore()
 const tray = useCheckTrayStore()
 const roster = useRosterStore()
@@ -149,10 +152,11 @@ const canRoll = computed(() => !tray.rolling && !tray.confirming && !tray.pendin
       </div>
 
       <div class="trpg-dcheck__scope">
-        <Segmented :model-value="multi.scope" label="掷骰范围" :options="SCOPE_OPTIONS" data-testid="check-scope" @update:model-value="multi.setScope($event as CheckScope)" />
+        <Segmented :model-value="multi.scope" label="掷骰范围" :options="SCOPE_OPTIONS" data-testid="check-scope" @update:model-value="activityRoll.clear(); multi.setScope($event as CheckScope)" />
       </div>
 
-      <GroupCheckRoll v-if="multi.scope === 'group'" :wide="wide" />
+      <ActivityQuickRoll v-if="activityRoll.active && multi.scope === 'single'" />
+      <GroupCheckRoll v-else-if="multi.scope === 'group'" :wide="wide" />
       <ContestCheckRoll v-else-if="multi.scope === 'contest'" :wide="wide" />
       <template v-else>
       <section class="trpg-dcheck__picker">

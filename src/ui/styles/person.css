@@ -20,6 +20,11 @@
 .ps-tabs { display: flex; align-items: stretch; gap: 0; overflow-x: auto; border-bottom: var(--border) solid var(--line); background: var(--surface); position: sticky; top: var(--ps-bar-h, 49px); z-index: 5; }
 .ps-tabs button { flex: none; min-height: 40px; padding: 0 var(--sp-4); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text); cursor: pointer; }
 .ps-tabs button[aria-selected='true'] { border-bottom-color: var(--primary); font-weight: var(--fw-semibold); }
+.ps-tab-wrap { flex: none; display: inline-flex; align-items: stretch; border-bottom: 2px solid transparent; }
+.ps-tab-wrap[data-active] { border-bottom-color: var(--primary); }
+.ps-tab-wrap > button[role='tab'] { border-bottom: 0; padding-right: var(--sp-1); }
+.ps-tabs .ps-tab-gear { display: inline-grid; place-items: center; min-height: 40px; padding: 0 var(--sp-2); border-bottom: 0; color: var(--text2); }
+.ps-tabs .ps-tab-gear:hover { color: var(--primary); }
 .ps-side-toggle { color: var(--text2); }
 .ps-body { min-height: max(0px, calc(var(--ps-view-h, 0px) - var(--ps-bar-h, 0px) - 41px)); display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; }
 .ps-body[data-side] { grid-template-columns: 260px minmax(0, 1fr); }
@@ -98,6 +103,11 @@
 /* A 批：属性页 */
 .ps-attr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
 @container pstab (max-width: 640px) { .ps-attr { grid-template-columns: minmax(0, 1fr); } }
+.ps-actset-sec { display: grid; gap: 0; }
+.ps-actset-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: var(--border) solid var(--line); font-size: var(--fs-sm); }
+.ps-actset-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 44px; padding: var(--sp-1) var(--sp-3); border-bottom: var(--border) solid var(--line); font-size: var(--fs-sm); cursor: pointer; }
+.ps-actset-sec > :last-child { border-bottom: 0; }
+.ps-actset-tip { margin: var(--sp-2) var(--sp-3); }
 .ps-attr-col { display: grid; gap: var(--sp-5); min-width: 0; }
 .ps-card h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-md); padding-bottom: var(--sp-1); border-bottom: var(--border) solid var(--line); }
 .ps-saves { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-4); }
