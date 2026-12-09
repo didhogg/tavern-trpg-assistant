@@ -209,11 +209,14 @@ export function createCheckCommands(operate: Operate, actor: ActorGetter, rollSu
         .filter((k) => a.system?.abilities?.[k])
         .map((k) => {
           const ab = a.system.abilities[k]
+          const mod = Number(ab.mod ?? 0)
+          const prof = Number(a.system?.attributes?.prof ?? 0)
           return {
             key: k,
             label: abilityLabels[k] ?? asData(k),
-            mod: Number(ab.mod ?? 0),
+            mod,
             save: Number(ab.save?.value ?? ab.save ?? 0),
+            dc: Number(ab.dc ?? 8 + prof + mod),
             checkMode: combinedMode(a, [`abilities.${k}.check.roll`, 'rolls.ability.check'], 'check', rollData),
             saveMode: combinedMode(a, [`abilities.${k}.save.roll`, 'rolls.ability.save'], 'save', rollData),
           }
@@ -260,6 +263,17 @@ export function createCheckCommands(operate: Operate, actor: ActorGetter, rollSu
         fixed: typeof initCfg?.options?.fixed === 'number' ? initCfg.options.fixed : null,
         mode: combinedMode(a, [`abilities.${initAb}.check.roll`, 'attributes.init.roll', 'rolls.ability.check'], 'check', rollData),
       } : null
+      const spellDcs = [...(a.items ?? [])]
+        .filter((i: any) => (i.type === 'class' || i.type === 'subclass') && i.system?.spellcasting?.ability)
+        .flatMap((i: any) => {
+          const dc = Number(i.system.spellcasting.save ?? i.system.spellcasting.dc ?? 0)
+          if (!(dc > 0)) return []
+          return [{ id: String(i.id), label: itemText(i, []).name, ability: String(i.system.spellcasting.ability), dc }]
+        })
+      const actorSpellDc = Number(a.system?.attributes?.spell?.dc ?? 0)
+      if (!spellDcs.length && actorSpellDc > 0) {
+        spellDcs.push({ id: 'actor-spell', label: plugin('施法豁免'), ability: String(a.system?.attributes?.spellcasting || ''), dc: actorSpellDc })
+      }
       const concRaw = a.system?.attributes?.concentration
       const concAb = String(concRaw?.ability || C.defaultAbilities?.concentration || 'con')
       const concentration = concRaw ? {
@@ -268,7 +282,7 @@ export function createCheckCommands(operate: Operate, actor: ActorGetter, rollSu
         mode: combinedMode(a, [`abilities.${concAb}.save.roll`, 'attributes.concentration.roll', 'rolls.ability.save'], 'save', rollData),
         effects: [...(a.concentration?.effects ?? [])].map((e: any) => ({ id: String(e.id), name: concEffectLabel(a, e) })),
       } : null
-      return { id: a.id, name: String(a.name ?? ''), isNPC: !!a.system?.isNPC, abilities, skills, tools, init, concentration, death: deathStatus(a, rollData) }
+      return { id: a.id, name: String(a.name ?? ''), isNPC: !!a.system?.isNPC, abilities, skills, tools, spellDcs, init, concentration, death: deathStatus(a, rollData) }
     }),
 
     checkRoll: (actorId: string, req: CheckRequest, points: number[] = []) => operate(points, async () => {

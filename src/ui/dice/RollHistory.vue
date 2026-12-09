@@ -17,7 +17,12 @@ const toggle = (id: number): void => {
 
 const timeText = (at: number): string => new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
 const titleOf = (rec: RollRecord): string => rec.title || `${rec.formula}${rec.note ? ` · ${rec.note}` : ''}`
-const loadLabel = (rec: RollRecord): string => (rec.source === 'check' && rec.check ? '载入检定' : '载入骰式')
+const loadLabel = (rec: RollRecord): string => {
+  if (rec.source === 'group' && rec.group) return '载入群体'
+  if (rec.source === 'contest' && rec.contest) return '载入对抗'
+  return rec.source === 'check' && rec.check ? '载入检定' : '载入骰式'
+}
+const canLoad = (rec: RollRecord): boolean => !rec.source || rec.source === 'free' || !!rec.check || !!rec.group || !!rec.contest
 const fillLabel = (rec: RollRecord): string => (dice.rowFill?.id === rec.id ? (dice.rowFill.state === 'done' ? '已填入 ✓' : '尚未填入') : '填入酒馆')
 </script>
 
@@ -44,7 +49,7 @@ const fillLabel = (rec: RollRecord): string => (dice.rowFill?.id === rec.id ? (d
           <p class="trpg-dice__small">{{ rec.line }}</p>
           <p v-for="(d, i) in rec.details" :key="i" class="trpg-dice__small">{{ d }}</p>
           <div class="trpg-history__acts">
-            <button v-if="!rec.source || rec.source === 'free' || rec.check" type="button" class="trpg-btn trpg-btn--small" data-testid="history-load" @click="tray.loadFromHistory(rec)">{{ loadLabel(rec) }}</button>
+            <button v-if="canLoad(rec)" type="button" class="trpg-btn trpg-btn--small" data-testid="history-load" @click="tray.loadFromHistory(rec)">{{ loadLabel(rec) }}</button>
             <button type="button" class="trpg-btn trpg-btn--small" data-testid="history-copy" @click="dice.copy(rec)">{{ dice.rowCopiedId === rec.id ? '已复制 ✓' : '复制' }}</button>
             <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" data-testid="history-fill" @click="dice.fill(rec)">{{ fillLabel(rec) }}</button>
           </div>

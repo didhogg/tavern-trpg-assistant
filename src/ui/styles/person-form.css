@@ -238,6 +238,8 @@
 .rest-label { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; flex: 1 1 12rem; overflow-wrap: anywhere; }
 .rest-section input[type=checkbox] { flex: none; accent-color: var(--primary); }
 .rest-fields label, .rest-adjust { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; }
+.rest-period { display: inline-flex; align-items: center; gap: 4px; }
+.rest-period-tag { padding: 0 5px; border-radius: var(--r-xs); background: var(--primary-tint); color: var(--primary-text); font-size: var(--fs-xs); }
 .rest-times label { white-space: nowrap; }
 .rest-fields + .rest-fields, .rest-subsection + .rest-subsection { margin-top: var(--sp-2); }
 .rest-rolls { padding: var(--sp-2); color: var(--text2); }

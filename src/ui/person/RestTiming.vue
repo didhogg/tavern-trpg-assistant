@@ -7,6 +7,7 @@ defineProps<{ available: RestPeriod[]; disabled: boolean }>()
 const duration = defineModel<number>('duration', { default: 0 })
 const periods = defineModel<RestPeriod[]>('periods', { required: true })
 const periodNames = { dawn: '黎明', dusk: '黄昏', day: '换日' }
+const ALL_PERIODS: RestPeriod[] = ['dawn', 'dusk', 'day']
 const units = [{ value: '1', label: '分钟' }, { value: '60', label: '小时' }, { value: '1440', label: '天' }]
 const unit = ref(duration.value % 60 ? '1' : '60')
 const beginning = ref('')
@@ -38,20 +39,19 @@ function fill(p: 'dawn' | 'dusk') {
       <label>时长 <input type="number" class="trpg-input rest-number" min="0" :step="unit === '1' ? '1' : '0.25'" :disabled="disabled" :value="duration / Number(unit)" @change="duration = fromText($event)"></label>
       <SelectField v-model="unit" label="时长单位" :disabled="disabled" :options="units" />
     </div>
-    <div v-if="available.length" class="rest-fields">
+    <div class="rest-fields">
       <span>本次经过</span>
-      <label v-for="p in available" :key="p"><input type="checkbox" :checked="periods.includes(p)" :disabled="disabled" @change="setPeriod(p, ($event.target as HTMLInputElement).checked)">{{ periodNames[p] }}</label>
+      <span v-for="p in ALL_PERIODS" :key="p" class="rest-period">
+        <label><input type="checkbox" :checked="periods.includes(p)" :disabled="disabled" @change="setPeriod(p, ($event.target as HTMLInputElement).checked)">{{ periodNames[p] }}</label>
+        <small v-if="available.includes(p)" class="rest-period-tag">有待充能</small>
+      </span>
     </div>
-    <div v-if="available.includes('dawn') || available.includes('dusk')" class="rest-fields rest-times">
+    <div class="rest-fields rest-times">
       <label>起始时刻 <input v-model="beginning" type="time" class="trpg-input" :disabled="disabled"></label>
-      <template v-if="available.includes('dawn')">
-        <label>黎明 <input v-model="dawn" type="time" class="trpg-input" :disabled="disabled"></label>
-        <button class="trpg-btn trpg-btn--small" type="button" :disabled="disabled || !canFill('dawn')" @click="fill('dawn')">填到下次黎明</button>
-      </template>
-      <template v-if="available.includes('dusk')">
-        <label>黄昏 <input v-model="dusk" type="time" class="trpg-input" :disabled="disabled"></label>
-        <button class="trpg-btn trpg-btn--small" type="button" :disabled="disabled || !canFill('dusk')" @click="fill('dusk')">填到下次黄昏</button>
-      </template>
+      <label>黎明 <input v-model="dawn" type="time" class="trpg-input" :disabled="disabled"></label>
+      <button class="trpg-btn trpg-btn--small" type="button" :disabled="disabled || !canFill('dawn')" @click="fill('dawn')">填到下次黎明</button>
+      <label>黄昏 <input v-model="dusk" type="time" class="trpg-input" :disabled="disabled"></label>
+      <button class="trpg-btn trpg-btn--small" type="button" :disabled="disabled || !canFill('dusk')" @click="fill('dusk')">填到下次黄昏</button>
     </div>
     <p class="ps-drawer-note">这些时间只用于本次结算。黎明、黄昏、换日按勾选分别触发。</p>
   </details>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 import {
-  SelectContent, SelectItem, SelectItemText, SelectPortal, SelectRoot, SelectTrigger, SelectValue, SelectViewport,
+  SelectContent, SelectItem, SelectItemIndicator, SelectItemText, SelectPortal, SelectRoot, SelectTrigger, SelectValue, SelectViewport,
 } from 'reka-ui'
 import Icon from './Icon.vue'
 
@@ -22,10 +22,11 @@ const normalized = computed(() => props.options.map((o) => (typeof o === 'string
       <Icon name="caret-down" :size="14" />
     </SelectTrigger>
     <SelectPortal :to="portalTarget">
-      <SelectContent class="trpg-select-content" position="popper" :side-offset="4" :collision-padding="8">
+      <SelectContent class="trpg-select-content" position="popper" :side-offset="6" :collision-padding="8">
         <SelectViewport class="trpg-select-viewport">
           <SelectItem v-for="option in normalized" :key="option.value" :value="option.value" :disabled="option.disabled" class="trpg-select-item">
             <SelectItemText>{{ option.label }}</SelectItemText>
+            <SelectItemIndicator class="trpg-select-check"><Icon name="check" :size="14" /></SelectItemIndicator>
           </SelectItem>
         </SelectViewport>
       </SelectContent>

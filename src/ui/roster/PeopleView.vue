@@ -9,11 +9,13 @@ import PeopleRow from './PeopleRow.vue'
 import PeopleSelectBar from './PeopleSelectBar.vue'
 import TemplatePage from './TemplatePage.vue'
 import PersonPage from '../person/PersonPage.vue'
+import { useCheckMultiStore } from '../../stores/check-multi'
 import { usePersonStore } from '../../stores/person'
 
 const store = useRosterStore()
 const campaign = useCampaignStore()
 const modal = useModalStore()
+const checkMulti = useCheckMultiStore()
 const person = usePersonStore()
 onMounted(() => void store.ensure())
 // 从人物页回到列表：人物页里的改动（升级、改名……）不在后台刷列表（会和下一步改动抢小窗），回来时刷一次
@@ -115,6 +117,6 @@ const headerMenu = computed(() => [trash.value ? { key: 'back', label: '回到�
     </template>
     <PeopleSelectBar
       v-if="store.selecting" :count="store.selected.length" :total="store.visible.length" :trash="trash" :disabled="readOnly"
-      @all="store.selectAllVisible()" @move="(c) => bulk('move', c)" @copy="bulk('copy')" @remove="bulk('remove')" @restore="bulk('restore')" />
+      @all="store.selectAllVisible()" @move="(c) => bulk('move', c)" @copy="bulk('copy')" @remove="bulk('remove')" @restore="bulk('restore')" @roll="(k) => checkMulti.openGroupFromRoster([...store.selected], k)" />
   </div>
 </template>

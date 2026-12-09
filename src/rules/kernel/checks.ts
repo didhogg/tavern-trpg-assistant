@@ -19,8 +19,16 @@ export interface AbilityOptionRaw {
   label: FrameText
   mod: number
   save: number
+  dc: number
   checkMode: number
   saveMode: number
+}
+
+export interface SpellDcOptionRaw {
+  id: string
+  label: FrameText
+  ability: string
+  dc: number
 }
 
 export interface SkillOptionRaw {
@@ -49,6 +57,7 @@ export interface CheckOptionsRaw {
   abilities: AbilityOptionRaw[]
   skills: SkillOptionRaw[]
   tools: ToolOptionRaw[]
+  spellDcs: SpellDcOptionRaw[]
   init: { total: number; ability: string; fixed: number | null; mode: number } | null
   concentration: {
     save: number

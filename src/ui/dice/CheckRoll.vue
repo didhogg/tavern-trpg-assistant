@@ -1,23 +1,33 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useCampaignStore } from '../../stores/campaign'
+import { useCheckMultiStore } from '../../stores/check-multi'
+import type { CheckScope } from '../../stores/check-multi-helpers'
 import { useCheckTrayStore, type ActorFilter } from '../../stores/check-tray'
 import { isTrashed, useRosterStore } from '../../stores/roster'
 import Combobox from '../kit/Combobox.vue'
 import Icon from '../kit/Icon.vue'
 import Segmented from '../kit/Segmented.vue'
 import SelectField from '../kit/SelectField.vue'
+import AutoDcField from './AutoDcField.vue'
 import CheckResult from './CheckResult.vue'
+import ContestCheckRoll from './ContestCheckRoll.vue'
+import GroupCheckRoll from './GroupCheckRoll.vue'
 import { CHECK_KIND_OPTIONS, CHECK_MODE_OPTIONS, CHECK_SPECS, modeHint, signedNum } from './check-spec'
 import type { CheckAdvMode, CheckKind } from '../../rules/kernel/checks'
 
 defineProps<{ wide?: boolean }>()
 
 const campaign = useCampaignStore()
+const multi = useCheckMultiStore()
 const tray = useCheckTrayStore()
 const roster = useRosterStore()
 const optsOpen = ref(false)
 const DEFAULT_ABILITY = '__default__'
+
+const SCOPE_OPTIONS: Array<{ value: CheckScope; label: string }> = [
+  { value: 'single', label: '单人' }, { value: 'group', label: '多人' }, { value: 'contest', label: '对抗' },
+]
 
 const CAT_OPTIONS: Array<{ value: ActorFilter; label: string }> = [
   { value: 'all', label: '全部' }, { value: 'party', label: '队伍' }, { value: 'npc', label: 'NPC' }, { value: 'enemy', label: '敌人' },
@@ -90,7 +100,7 @@ const summary = computed(() => {
   }
   if (k === 'initiative') {
     if (!o.init) return { bonus: '—', note: '', ruleMode: 0, blocked: '该人物没有先攻属性' }
-    return { bonus: o.init.fixed !== null ? `固定 ${o.init.fixed}` : signedNum(o.init.total), note: '战斗外先攻', ruleMode: o.init.mode, blocked: '' }
+    return { bonus: o.init.fixed !== null ? `固定 ${o.init.fixed}` : signedNum(o.init.total), note: '先攻加值', ruleMode: o.init.mode, blocked: '' }
   }
   if (k === 'concentration') {
     if (!o.concentration) return { bonus: '—', note: '', ruleMode: 0, blocked: '该人物不支持专注检定' }
@@ -117,7 +127,7 @@ const rollBtnLabel = computed(() => {
   if (k === 'save') return `掷${o.abilities.find((a) => a.key === tray.target.key)?.label ?? ''}豁免`
   if (k === 'skill') return `掷${o.skills.find((s) => s.key === tray.target.key)?.label ?? ''}检定`
   if (k === 'tool') return `掷${o.tools.find((t) => t.key === tray.target.key)?.label ?? '工具'}检定`
-  if (k === 'initiative') return '掷战斗外先攻'
+  if (k === 'initiative') return '掷先攻'
   if (k === 'concentration') return '掷专注检定'
   return '掷死亡豁免'
 })
@@ -138,6 +148,13 @@ const canRoll = computed(() => !tray.rolling && !tray.confirming && !tray.pendin
         </div>
       </div>
 
+      <div class="trpg-dcheck__scope">
+        <Segmented :model-value="multi.scope" label="掷骰范围" :options="SCOPE_OPTIONS" data-testid="check-scope" @update:model-value="multi.setScope($event as CheckScope)" />
+      </div>
+
+      <GroupCheckRoll v-if="multi.scope === 'group'" :wide="wide" />
+      <ContestCheckRoll v-else-if="multi.scope === 'contest'" :wide="wide" />
+      <template v-else>
       <section class="trpg-dcheck__picker">
         <Segmented :model-value="tray.target.category" label="对象类别" :options="CAT_OPTIONS" @update:model-value="tray.setCategory($event as ActorFilter)" />
         <Combobox
@@ -209,10 +226,10 @@ const canRoll = computed(() => !tray.rolling && !tray.confirming && !tray.pendin
             </label>
           </template>
 
-          <label v-else-if="spec.supportsDc" class="trpg-dcheck__opt">
-            <span>目标难度 DC</span>
-            <input v-model="tray.draft.dc" type="number" min="0" class="trpg-input" placeholder="留空只看总数" data-testid="check-dc" @keydown.stop />
-          </label>
+          <AutoDcField
+            v-else-if="spec.supportsDc" target="singleDc" :dc="tray.draft.dc" input-test-id="check-dc"
+            @update:dc="tray.draft.dc = $event"
+          />
 
           <label v-if="spec.supportsBonus" class="trpg-dcheck__opt">
             <span>本次额外加值</span>
@@ -240,6 +257,7 @@ const canRoll = computed(() => !tray.rolling && !tray.confirming && !tray.pendin
       </template>
 
       <CheckResult v-if="!wide && tray.result" />
+      </template>
     </template>
   </div>
 </template>

@@ -185,7 +185,38 @@ try {
   assert.equal(afterLong.uses['测试黎明充能'], 0)
   assert.equal(afterLong.uses['测试黄昏充能'], before.uses['测试黄昏充能'])
   assert.equal(afterLong.dice[druid] + afterLong.dice[warlock], Math.max(0, afterShort.dice[druid] + afterShort.dice[warlock] - 1))
-  console.log('PASS 自动掷生命骰与充能、同骰型只扣所选职业、重掷与取消不写、一次确认与撤销重做、黎明独立触发、仅结算休息到期效果、保留临时生命、重新准备法术、窄屏')
+
+  // 满状态、且即使没有待充能时点物品：仍常驻显示黎明/黄昏/换日（默认全不勾选），且确认按钮可点并记入骰盘历史
+  const fullCheck = await call(`person.edit('清理测试充能', [
+    ...person.sheet.items.filter(i => i.name.startsWith('测试')).map(i => ({ kind: 'itemDelete', itemId: i.id })),
+    ...person.sheet.items.filter(i => i.type === 'class').map(i => ({ kind: 'item', itemId: i.id, path: 'system.hd.spent', value: 0 })),
+    { kind: 'set', path: 'system.attributes.hp.temp', value: 0 },
+  ])`)
+  assert.ok(fullCheck)
+  const beforeFullRest = await snapshot()
+  await page.getByTestId('ps-long-rest').click()
+  await ready('long')
+  await long.getByText('当前生命与资源已满').waitFor()
+  await long.locator('summary').filter({ hasText: '本次时间' }).click()
+  for (const label of ['黎明', '黄昏', '换日']) {
+    const box = long.getByRole('checkbox', { name: label, exact: true })
+    await box.waitFor()
+    assert.equal(await box.isChecked(), false, `${label} 默认不应勾选`)
+  }
+  await long.getByRole('checkbox', { name: '黄昏', exact: true }).check()
+  await ready('long')
+  await call(`p._s.get('toast').toasts.map(t => t.id).forEach(id => p._s.get('toast').dismiss(id))`)
+  await page.waitForFunction(`!document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('[data-testid=rest-confirm]').disabled`)
+  await page.screenshot({ path: `${shots}/03-long-full-timing.png` })
+  await confirmed.click()
+  await long.waitFor({ state: 'hidden' })
+  const afterFullRest = await snapshot()
+  assert.equal(afterFullRest.revision, beforeFullRest.revision, '无变动确认休息不写空存档')
+  assert.equal(afterFullRest.undo, beforeFullRest.undo, '无变动确认休息不增撤销栈')
+  const restHist = await call(`p._s.get('dice').history[0]`)
+  assert.equal(restHist.source, 'rest')
+  assert.match(restHist.line, /黄昏/)
+  console.log('PASS 自动掷生命骰与充能、同骰型只扣所选职业、重掷与取消不写、一次确认与撤销重做、黎明独立触发、仅结算休息到期效果、保留临时生命、重新准备法术、窄屏、常驻时点与无变动确认')
 } finally {
   await context.close()
   server.close()

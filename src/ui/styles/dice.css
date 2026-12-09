@@ -161,4 +161,53 @@
 .trpg-check-menu { position: fixed; z-index: 100004; min-width: 170px; padding: 4px; display: grid; gap: 2px; }
 .trpg-check-menu .trpg-dropdown__item { width: 100%; text-align: left; border: 0; background: transparent; cursor: pointer; }
 
+/* 范围切换、自动 DC、多人与对抗 */
+.trpg-dcheck__scope { display: grid; }
+.trpg-dcheck__scope .trpg-seg, .trpg-dmulti__list-box .trpg-seg { width: 100%; }
+.trpg-dcheck__scope .trpg-seg button, .trpg-dmulti__list-box .trpg-seg button { flex: 1; min-height: 30px; padding: 2px 6px; font-size: var(--fs-xs); }
+.trpg-dcheck__chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.trpg-dcheck__chip[data-active='true'] { border-color: var(--primary); background: var(--primary-tint); color: var(--primary-text); }
+
+.trpg-dmulti { display: grid; gap: 10px; align-content: start; }
+.trpg-dmulti__picker, .trpg-dcontest__box { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.trpg-dcontest__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-sm); }
+.trpg-dmulti__quick { display: flex; flex-wrap: wrap; gap: 4px; }
+.trpg-dmulti__quick .trpg-btn--small { min-height: 26px; padding: 0 8px; font-size: var(--fs-xs); }
+.trpg-dmulti__chips-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.trpg-dmulti__selected { display: flex; flex-wrap: wrap; gap: 4px; max-height: 84px; overflow-y: auto; }
+.trpg-dmulti__chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--bg-side); font-size: var(--fs-xs); }
+.trpg-dmulti__chip small { color: var(--text2); }
+.trpg-dmulti__chip button { border: 0; background: transparent; padding: 2px; color: var(--text2); display: inline-grid; place-items: center; cursor: pointer; }
+.trpg-dmulti__list-box { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.trpg-dmulti__list { list-style: none; margin: 0; padding: 0; max-height: 160px; overflow-y: auto; display: grid; gap: 2px; }
+.trpg-dmulti__item { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 4px; border-radius: var(--r-xs); cursor: pointer; }
+.trpg-dmulti__item:hover { background: var(--bg-hover); }
+.trpg-dmulti__item input { accent-color: var(--primary); }
+.trpg-dmulti__item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+
+.trpg-dmulti__res { gap: 8px; }
+.trpg-dmulti__res-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.trpg-dmulti__res-title { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.trpg-dmulti__res-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--text2); }
+.trpg-dmulti__dc-inline { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: var(--fs-xs); color: var(--text2); }
+.trpg-dmulti__dc-inline .trpg-input { width: 58px; min-height: 28px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.trpg-dmulti__dmg-bar { display: grid; gap: 6px; }
+.trpg-dmulti__dmg-row { display: grid; grid-template-columns: minmax(90px, 0.8fr) minmax(0, 1.4fr); gap: 6px; align-items: center; }
+.trpg-dmulti__rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.trpg-dmulti__row { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 8px; background: var(--bg); }
+.trpg-dmulti__row-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.trpg-dmulti__rank { min-width: 24px; font-weight: var(--fw-semibold); color: var(--text2); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.trpg-dmulti__mark { min-width: 18px; text-align: center; font-weight: var(--fw-bold); }
+.trpg-dmulti__mark.is-pass { color: var(--success-text); }
+.trpg-dmulti__mark.is-fail { color: var(--danger-text); }
+.trpg-dmulti__total { min-width: 34px; height: 32px; padding: 0 6px; display: inline-grid; place-items: center; border: 1.5px solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface); font: 700 17px var(--font-serif); font-variant-numeric: tabular-nums; }
+.trpg-dmulti__total.is-nat20 { border-color: var(--accent); color: var(--accent-text); }
+.trpg-dmulti__total.is-nat1 { border-color: var(--danger-line); color: var(--danger-text); }
+.trpg-dmulti__who { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.trpg-dmulti__name { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: var(--fw-medium); min-width: 0; }
+.trpg-dmulti__row-detail { padding-top: 6px; margin-top: 6px; border-top: 1px dotted var(--line); }
+.trpg-dcontest__init-res { padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-side); }
+.trpg-badge[data-tone='danger'] { background: var(--danger-bg); color: var(--danger-text); box-shadow: inset 0 0 0 1px var(--danger-line); }
+
+
 

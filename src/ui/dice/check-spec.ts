@@ -30,7 +30,7 @@ export const CHECK_SPECS: Record<CheckKind, CheckKindSpec> = {
     canQuickRoll: true, canAlterActor: false, supportsDc: true, supportsBonus: true, supportsAbilityOverride: true,
   },
   initiative: {
-    kind: 'initiative', label: '先攻（战斗外）', shortLabel: '先攻', needsKey: null,
+    kind: 'initiative', label: '先攻', shortLabel: '先攻', needsKey: null,
     canQuickRoll: true, canAlterActor: false, supportsDc: false, supportsBonus: true, supportsAbilityOverride: false,
   },
   concentration: {
@@ -52,6 +52,21 @@ export const CHECK_KIND_OPTIONS: Array<{ value: CheckKind; label: string }> = [
   { value: 'concentration', label: CHECK_SPECS.concentration.label },
   { value: 'death', label: CHECK_SPECS.death.label },
 ]
+
+export const GROUP_CHECK_KINDS: CheckKind[] = ['ability', 'save', 'skill', 'tool', 'initiative']
+export const CONTEST_CHECK_KINDS: CheckKind[] = ['ability', 'skill', 'tool', 'save']
+
+export const GROUP_KIND_OPTIONS = CHECK_KIND_OPTIONS.filter((o) => GROUP_CHECK_KINDS.includes(o.value))
+export const CONTEST_KIND_OPTIONS = CHECK_KIND_OPTIONS.filter((o) => CONTEST_CHECK_KINDS.includes(o.value))
+
+export const STANDARD_DCS = [
+  { value: 5, label: '5 极易' },
+  { value: 10, label: '10 简单' },
+  { value: 15, label: '15 中等' },
+  { value: 20, label: '20 困难' },
+  { value: 25, label: '25 极难' },
+  { value: 30, label: '30' },
+] as const
 
 export const CHECK_MODE_OPTIONS: Array<{ value: CheckAdvMode; label: string }> = [
   { value: 'adv', label: '优势' },

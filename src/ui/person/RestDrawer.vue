@@ -44,7 +44,7 @@ const groups = [
 const sections = computed(() => groups.map(g => ({ title: g.title, rows: (result.value?.rows ?? []).filter(r => g.kinds.includes(r.kind) && (r.kind !== 'dice' || !plan.value.returns)) }))
   .filter(g => g.rows.length))
 const isRandom = computed(() => Object.values(result.value?.rolls ?? {}).some(rolls => rolls.length))
-const confirmable = computed(() => result.value?.changed && !error.value && !busy.value && !disabled.value)
+const confirmable = computed(() => !!result.value && !error.value && !busy.value && !disabled.value)
 const itemName = (id: string) => person.sheet ? shownName(person.sheet, id) || '条目' : '条目'
 const poolName = (id: string) => id === 'body' ? '本体' : itemName(id)
 const periodNames: Record<string, string> = { dawn: '黎明', dusk: '黄昏', day: '换日', sr: '短休', lr: '长休' }
@@ -127,37 +127,44 @@ async function confirm() {
   const key = modal.top?.key
   const snap = preview.value
   try {
-    if (await person.confirmRest(snap)) {
-      const res = snap.result
-      const actorName = person.sheet?.name ?? ''
-      const details: string[] = [`生命 ${res.hp.before} → ${res.hp.after} / ${res.hp.max}`]
-      for (const d of res.dice) details.push(`回血骰 ${poolName(d.id)} ${d.die}：掷出 ${d.face} · 体质 ${d.constitution >= 0 ? '+' : ''}${d.constitution} · 回血 ${d.hp}`)
-      for (const [k, rolls] of Object.entries(res.rolls)) {
-        if (k.startsWith('health:')) continue
-        const label = k.split(':')[1] === 'other' ? '其他恢复' : itemName(k.split(':')[1]!)
-        details.push(`充能 ${label}：${rolls.map((r) => `d${r.faces}=${r.value}`).join('、')}`)
-      }
-      for (const row of res.rows) {
-        if (plan.value.skip.includes(row.key)) continue
-        if (row.effectId || row.key.startsWith('delete:')) { if (row.removed) details.push(`结束：${rowName(row)}`) }
-        else if (row.before !== row.after) details.push(`${rowName(row)}：${row.before} → ${row.after}`)
-      }
-      const deltaHp = res.hp.after - res.hp.before
-      dice.record({
-        source: 'rest',
-        title: `${actorName} · ${title}汇总`,
-        subtitle: `生命 ${res.hp.before} → ${res.hp.after}${deltaHp ? `（${deltaHp > 0 ? `+${deltaHp}` : deltaHp}）` : ''}`,
-        note: `${title}汇总`,
-        expression: title,
-        formula: title,
-        mode: 'normal',
-        total: res.hp.after,
-        line: `生命 ${res.hp.before}→${res.hp.after} / ${res.hp.max}`,
-        details,
-        applied: true,
-      })
-      if (seq >= 0 && modal.top?.key === key) modal.done()
+    if (snap.result.changed && !(await person.confirmRest(snap))) return
+    const res = snap.result
+    const actorName = person.sheet?.name ?? ''
+    const dur = snap.plan.duration
+    const durText = dur ? (dur % 60 ? `${dur} 分钟` : `${dur / 60} 小时`) : ''
+    const periodText = snap.plan.periods.map((p) => periodNames[p]).filter(Boolean).join('、')
+    const timeSummary = [durText, periodText].filter(Boolean).join(' · ')
+    const details: string[] = [
+      ...(timeSummary ? [`时间：${timeSummary}`] : []),
+      `生命 ${res.hp.before} → ${res.hp.after} / ${res.hp.max}`,
+    ]
+    if (!res.changed) details.push('当前生命与资源已满，无数值变动')
+    for (const d of res.dice) details.push(`回血骰 ${poolName(d.id)} ${d.die}：掷出 ${d.face} · 体质 ${d.constitution >= 0 ? '+' : ''}${d.constitution} · 回血 ${d.hp}`)
+    for (const [k, rolls] of Object.entries(res.rolls)) {
+      if (k.startsWith('health:')) continue
+      const label = k.split(':')[1] === 'other' ? '其他恢复' : itemName(k.split(':')[1]!)
+      details.push(`充能 ${label}：${rolls.map((r) => `d${r.faces}=${r.value}`).join('、')}`)
     }
+    for (const row of res.rows) {
+      if (plan.value.skip.includes(row.key)) continue
+      if (row.effectId || row.key.startsWith('delete:')) { if (row.removed) details.push(`结束：${rowName(row)}`) }
+      else if (row.before !== row.after) details.push(`${rowName(row)}：${row.before} → ${row.after}`)
+    }
+    const deltaHp = res.hp.after - res.hp.before
+    dice.record({
+      source: 'rest',
+      title: `${actorName} · ${title}汇总`,
+      subtitle: res.changed ? `生命 ${res.hp.before} → ${res.hp.after}${deltaHp ? `（${deltaHp > 0 ? `+${deltaHp}` : deltaHp}）` : ''}` : (timeSummary || '已完成（无数值变动）'),
+      note: `${title}汇总`,
+      expression: title,
+      formula: title,
+      mode: 'normal',
+      total: res.hp.after,
+      line: res.changed ? `生命 ${res.hp.before}→${res.hp.after} / ${res.hp.max}` : `${title}完成${timeSummary ? `（${timeSummary}）` : ''}，生命 ${res.hp.after}/${res.hp.max}`,
+      details,
+      applied: true,
+    })
+    if (seq >= 0 && modal.top?.key === key) modal.done()
   } finally { saving.value = false }
 }
 const rollScopeOptions = [{ value: 'all', label: '全部骰' }, { value: 'health', label: '仅回血' }, { value: 'recovery', label: '仅充能' }]
@@ -273,7 +280,7 @@ const rollScopeOptions = [{ value: 'all', label: '全部骰' }, { value: 'health
           <span>{{ rolls.map(r => `d${r.faces} = ${r.value}`).join('、') }}</span>
         </div>
       </details>
-      <p v-if="result && !result.changed && !busy && !error" class="ps-drawer-note">这次休息没有要写入的变动。</p>
+      <p v-if="result && !result.changed && !busy && !error" class="ps-drawer-note">当前生命与资源已满，本次无需改动数值；仍可确认记入休息记录。</p>
     </div>
     <div class="pf-foot rest-foot">
       <div v-if="isRandom" class="rest-reroll">

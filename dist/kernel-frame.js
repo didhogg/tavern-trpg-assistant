@@ -5723,34 +5723,35 @@ function lc(e, t, n, r, i) {
 function uc(e, t, n) {
 	return {
 		checkOptions: (n) => e([], async () => {
-			let e = t(n), r = Zs.CONFIG.DND5E, i = Zs.dnd5e.documents.Trait, a = e.getRollData({ roll: !0 }), o = N("abilities", r.abilities), c = N("skills", r.skills), l = Object.keys(r.abilities ?? {}).filter((t) => e.system?.abilities?.[t]).map((t) => {
-				let n = e.system.abilities[t];
-				return {
-					key: t,
-					label: o[t] ?? p(t),
-					mod: Number(n.mod ?? 0),
-					save: Number(n.save?.value ?? n.save ?? 0),
-					checkMode: rc(e, [`abilities.${t}.check.roll`, "rolls.ability.check"], "check", a),
-					saveMode: rc(e, [`abilities.${t}.save.roll`, "rolls.ability.save"], "save", a)
-				};
-			}), u = Object.keys(r.skills ?? {}).filter((t) => e.system?.skills?.[t]).map((t) => {
-				let n = e.system.skills[t], i = String(n.ability ?? r.skills[t]?.ability ?? "");
+			let e = t(n), i = Zs.CONFIG.DND5E, a = Zs.dnd5e.documents.Trait, o = e.getRollData({ roll: !0 }), c = N("abilities", i.abilities), l = N("skills", i.skills), u = Object.keys(i.abilities ?? {}).filter((t) => e.system?.abilities?.[t]).map((t) => {
+				let n = e.system.abilities[t], r = Number(n.mod ?? 0), i = Number(e.system?.attributes?.prof ?? 0);
 				return {
 					key: t,
 					label: c[t] ?? p(t),
-					ability: i,
+					mod: r,
+					save: Number(n.save?.value ?? n.save ?? 0),
+					dc: Number(n.dc ?? 8 + i + r),
+					checkMode: rc(e, [`abilities.${t}.check.roll`, "rolls.ability.check"], "check", o),
+					saveMode: rc(e, [`abilities.${t}.save.roll`, "rolls.ability.save"], "save", o)
+				};
+			}), d = Object.keys(i.skills ?? {}).filter((t) => e.system?.skills?.[t]).map((t) => {
+				let n = e.system.skills[t], r = String(n.ability ?? i.skills[t]?.ability ?? "");
+				return {
+					key: t,
+					label: l[t] ?? p(t),
+					ability: r,
 					total: Number(n.total ?? 0),
 					passive: Number(n.passive ?? 0),
 					proficient: Number(n.proficient ?? 0),
 					mode: rc(e, [
-						`abilities.${i}.check.roll`,
+						`abilities.${r}.check.roll`,
 						"rolls.ability.check",
 						"rolls.ability.skill",
 						`skills.${t}.roll`
-					], "check", a)
+					], "check", o)
 				};
-			}), d = Object.keys(e.system?.tools ?? {}), f = d.length ? await Ue().catch((e) => (console.warn("[trpg-assistant] 基础物品编号读取失败", e), /* @__PURE__ */ new Map())) : /* @__PURE__ */ new Map(), m = d.map((t) => {
-				let n = e.system.tools[t], o = r.tools?.[t]?.id ?? t, c = String(i.getBaseItem(o, { indexOnly: !0 })?.name ?? i.keyLabel(t, { trait: "tool" }) ?? t), l = f.get(t), u = l ? s(c, l, !0) : M(c, null) ?? p(c), d = String(n.ability ?? r.tools?.[t]?.ability ?? "int");
+			}), f = Object.keys(e.system?.tools ?? {}), m = f.length ? await Ue().catch((e) => (console.warn("[trpg-assistant] 基础物品编号读取失败", e), /* @__PURE__ */ new Map())) : /* @__PURE__ */ new Map(), h = f.map((t) => {
+				let n = e.system.tools[t], r = i.tools?.[t]?.id ?? t, c = String(a.getBaseItem(r, { indexOnly: !0 })?.name ?? a.keyLabel(t, { trait: "tool" }) ?? t), l = m.get(t), u = l ? s(c, l, !0) : M(c, null) ?? p(c), d = String(n.ability ?? i.tools?.[t]?.ability ?? "int");
 				return {
 					key: t,
 					label: u,
@@ -5762,25 +5763,40 @@ function uc(e, t, n) {
 						"rolls.ability.check",
 						"rolls.ability.tool",
 						`tools.${t}.roll`
-					], "check", a)
+					], "check", o)
 				};
-			}), h = e.system?.attributes?.init, g = h ? e.getInitiativeRollConfig() : null, _ = String(h?.ability || r.defaultAbilities?.initiative || "dex"), v = h ? {
-				total: Number(h.total ?? 0),
-				ability: _,
-				fixed: typeof g?.options?.fixed == "number" ? g.options.fixed : null,
+			}), g = e.system?.attributes?.init, _ = g ? e.getInitiativeRollConfig() : null, v = String(g?.ability || i.defaultAbilities?.initiative || "dex"), y = g ? {
+				total: Number(g.total ?? 0),
+				ability: v,
+				fixed: typeof _?.options?.fixed == "number" ? _.options.fixed : null,
 				mode: rc(e, [
-					`abilities.${_}.check.roll`,
+					`abilities.${v}.check.roll`,
 					"attributes.init.roll",
 					"rolls.ability.check"
-				], "check", a)
-			} : null, y = e.system?.attributes?.concentration, b = String(y?.ability || r.defaultAbilities?.concentration || "con"), x = y ? {
-				save: Number(y.save ?? 0),
-				ability: b,
+				], "check", o)
+			} : null, b = [...e.items ?? []].filter((e) => (e.type === "class" || e.type === "subclass") && e.system?.spellcasting?.ability).flatMap((e) => {
+				let t = Number(e.system.spellcasting.save ?? e.system.spellcasting.dc ?? 0);
+				return t > 0 ? [{
+					id: String(e.id),
+					label: P(e, []).name,
+					ability: String(e.system.spellcasting.ability),
+					dc: t
+				}] : [];
+			}), x = Number(e.system?.attributes?.spell?.dc ?? 0);
+			!b.length && x > 0 && b.push({
+				id: "actor-spell",
+				label: r("施法豁免"),
+				ability: String(e.system?.attributes?.spellcasting || ""),
+				dc: x
+			});
+			let S = e.system?.attributes?.concentration, ee = String(S?.ability || i.defaultAbilities?.concentration || "con"), te = S ? {
+				save: Number(S.save ?? 0),
+				ability: ee,
 				mode: rc(e, [
-					`abilities.${b}.save.roll`,
+					`abilities.${ee}.save.roll`,
 					"attributes.concentration.roll",
 					"rolls.ability.save"
-				], "save", a),
+				], "save", o),
 				effects: [...e.concentration?.effects ?? []].map((t) => ({
 					id: String(t.id),
 					name: nc(e, t)
@@ -5790,12 +5806,13 @@ function uc(e, t, n) {
 				id: e.id,
 				name: String(e.name ?? ""),
 				isNPC: !!e.system?.isNPC,
-				abilities: l,
-				skills: u,
-				tools: m,
-				init: v,
-				concentration: x,
-				death: ic(e, a)
+				abilities: u,
+				skills: d,
+				tools: h,
+				spellDcs: b,
+				init: y,
+				concentration: te,
+				death: ic(e, o)
 			};
 		}),
 		checkRoll: (r, i, a = []) => e(a, async () => {

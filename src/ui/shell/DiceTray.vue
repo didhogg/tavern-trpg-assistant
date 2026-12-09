@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useCheckMultiStore } from '../../stores/check-multi'
 import { useCheckTrayStore, type TrayTab } from '../../stores/check-tray'
 import { useDiceStore } from '../../stores/dice'
 import { useUiStore } from '../../stores/ui'
 import CheckResult from '../dice/CheckResult.vue'
 import CheckRoll from '../dice/CheckRoll.vue'
+import ContestCheckResult from '../dice/ContestCheckResult.vue'
 import FreeRoll from '../dice/FreeRoll.vue'
+import GroupCheckResult from '../dice/GroupCheckResult.vue'
 import RollHistory from '../dice/RollHistory.vue'
 import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
@@ -13,6 +16,7 @@ import { useTrayWindow } from './useTrayWindow'
 
 const ui = useUiStore()
 const dice = useDiceStore()
+const multi = useCheckMultiStore()
 const tray = useCheckTrayStore()
 const el = ref<HTMLElement | null>(null)
 
@@ -26,7 +30,11 @@ const win = useTrayWindow({
 })
 
 const collapsedSummary = computed(() => {
-  if (tray.tab === 'check' && tray.result) return `${tray.result.title} ${tray.result.roll.total}`
+  if (tray.tab === 'check') {
+    if (multi.scope === 'group' && multi.groupResult) return `群体${multi.groupResult.label} (${multi.groupResult.items.length}人)`
+    if (multi.scope === 'contest' && multi.contestResult) return `${multi.contestResult.title} (${multi.contestResult.initiator.roll.total})`
+    if (tray.result) return `${tray.result.title} ${tray.result.roll.total}`
+  }
   if (dice.last) return `${dice.last.formula} = ${dice.last.total}`
   return '已收起'
 })
@@ -120,7 +128,9 @@ function onEsc(e: KeyboardEvent): void {
           <RollHistory v-else />
         </div>
         <aside v-if="win.wide.value" class="trpg-dice__side" aria-label="检定结果与最近记录">
-          <CheckResult v-if="tray.tab === 'check' && tray.result" />
+          <CheckResult v-if="tray.tab === 'check' && multi.scope === 'single' && tray.result" />
+          <GroupCheckResult v-else-if="tray.tab === 'check' && multi.scope === 'group' && multi.groupResult" />
+          <ContestCheckResult v-else-if="tray.tab === 'check' && multi.scope === 'contest' && multi.contestResult" />
           <RollHistory />
         </aside>
       </div>

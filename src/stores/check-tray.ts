@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
-import type { CheckKind, CheckRequest, CheckRollResult, ShownCheckOptions } from '../rules/kernel/checks'
-import { executed } from '../rules/kernel/host'
+import type { CheckKind, CheckRequest, ShownCheckOptions } from '../rules/kernel/checks'
 import { CHECK_SPECS } from '../ui/dice/check-spec'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
+import { useCheckMultiStore } from './check-multi'
+import { runActorCheck, setCheckTestPoints } from './check-runner'
 import {
   buildCheckRequest, buildConcPreview, buildDeathPreview, defaultKeyFor, makeCheckView, toCheckHistoryEntry,
   type ActorFilter, type CheckEntryRequest, type CheckResultView, type DraftState, type PendingCheckWrite, type TrayTab,
@@ -48,7 +49,6 @@ export const useCheckTrayStore = defineStore('check-tray', () => {
   const copied = ref(false)
 
   let seq = 0
-  let testPoints: number[] | null = null
   let fillTimer: ReturnType<typeof setTimeout> | undefined
   let copyTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -56,7 +56,7 @@ export const useCheckTrayStore = defineStore('check-tray', () => {
   const ownerKey = () => campaign.owner?.ownerKey ?? null
   const isCurrent = (owner: string | null, ctxVer: number, actorId: string | null, mySeq?: number) =>
     owner === ownerKey() && ctxVer === campaign.contextVersion && actorId === target.actorId && (mySeq === undefined || mySeq === seq)
-  const setPoints = (pts: number[] | null): void => { testPoints = pts ? [...pts] : null }
+  const setPoints = (pts: number[] | null): void => setCheckTestPoints(pts)
   const visibleActors = computed(() => roster.rows.filter((r) => !isTrashed(r) && (target.category === 'all' || r.category === target.category)))
 
   function clearResult(): void {
@@ -135,6 +135,9 @@ export const useCheckTrayStore = defineStore('check-tray', () => {
 
   async function applyEntry(req: CheckEntryRequest): Promise<void> {
     await ensureRoster()
+    const multi = useCheckMultiStore()
+    multi.scope = 'single'
+    multi.singleDc.source = 'manual'
     const actorId = req.actorId ?? person.id ?? pickFallbackActor()
     const row = roster.rows.find((r) => r.id === actorId)
     tab.value = 'check'; collapsed.value = false; ui.diceOpen = true; queued.value = null
@@ -199,35 +202,7 @@ export const useCheckTrayStore = defineStore('check-tray', () => {
   const buildRequest = () => buildCheckRequest(target.kind, target.key, draft)
 
   async function runCheckWithPoints(owner: string, actorId: string, req: CheckRequest, fixed?: number[]) {
-    const consumed: number[] = fixed ? [...fixed] : []
-    const takeDie = async (faces: number): Promise<number> => {
-      if (testPoints !== null) {
-        if (!testPoints.length) throw new Error(`测试骰点不够，还要一颗 d${faces}`)
-        const pt = testPoints.shift()!
-        if (!Number.isInteger(pt) || pt < 1 || pt > faces) throw new Error(`测试骰点 ${pt} 超出 d${faces} 范围`)
-        return pt
-      }
-      const r = await dice.rollFormula(`1d${faces}`)
-      if (r.status !== 'complete' || !r.used?.length) throw new Error('骰子程序未能掷出所需骰点')
-      return r.used[0].value
-    }
-    for (let step = 0; step < 16; step++) {
-      const tried = await backend().attempt(owner, actorId, 'checkRoll', actorId, req, consumed)
-      const status = tried.outcome.status
-      if (status === 'missing' && tried.outcome.missing?.dice) {
-        if (tried.changes.length) await backend().cancel(owner, [actorId])
-        if (fixed) throw new Error(`已记录的骰点不够，还要一颗 d${tried.outcome.missing.dice.faces}`)
-        consumed.push(await takeDie(Number(tried.outcome.missing.dice.faces) || 20))
-        continue
-      }
-      const res = tried.outcome.result as CheckRollResult | undefined
-      if (!executed(status) || !res) {
-        if (tried.changes.length) await backend().cancel(owner, [actorId])
-        throw new Error(tried.outcome.error ?? `检定未能完成（${status}）`)
-      }
-      return { tried, result: res, points: consumed.slice(0, Number(tried.outcome.diceUsed ?? consumed.length)), revision: tried.preview?.revision ?? await backend().rev(owner) }
-    }
-    throw new Error('掷骰步骤过多，已中止')
+    return runActorCheck({ backend: backend(), rollFormula: dice.rollFormula, owner, actorId, request: req, fixed })
   }
 
   const pushHistory = (view: CheckResultView, req: CheckRequest, extra: string[] = []) => dice.record(toCheckHistoryEntry(view, req, extra)).id
@@ -236,6 +211,8 @@ export const useCheckTrayStore = defineStore('check-tray', () => {
     if (rolling.value || confirming.value || pending.value) return null
     const owner = ownerKey(), ctxVer = campaign.contextVersion, actorId = target.actorId
     if (!owner || !actorId) { rollError.value = '请先选择一位人物'; return null }
+    const multi = useCheckMultiStore()
+    if (target.kind !== 'concentration') await multi.syncDcSource(multi.singleDc, draft)
     const req = buildRequest(), mySeq = seq
     rolling.value = true; rollError.value = ''; fillState.value = 'idle'; copied.value = false
     try {
@@ -350,9 +327,15 @@ export const useCheckTrayStore = defineStore('check-tray', () => {
   }
 
   function loadFromHistory(rec: RollRecord): void {
+    if (rec.source === 'group' || rec.source === 'contest') {
+      tab.value = 'check'; collapsed.value = false
+      void useCheckMultiStore().loadMultiFromHistory(rec)
+      return
+    }
     if (rec.source === 'free' || !rec.check) { dice.loadRecord(rec); tab.value = 'free'; collapsed.value = false; return }
     const c = rec.check
     if (!guardSwitch(rec.title ?? '历史检定', async () => loadFromHistory(rec))) return
+    useCheckMultiStore().scope = 'single'
     const row = roster.rows.find((r) => r.id === c.actorId)
     tab.value = 'check'; collapsed.value = false; clearResult()
     target.category = row?.category ?? 'all'; target.actorId = c.actorId; target.kind = c.kind; target.key = c.key ?? ''
@@ -389,7 +372,7 @@ export const useCheckTrayStore = defineStore('check-tray', () => {
 
   return {
     tab, collapsed, target, draft, options, optionsLoading, optionsError, rolling, confirming, rollError, result, pending, queued, menu, fillState, copied, visibleActors,
-    setPoints, openFromNav, openEntry, quickEntry, setCategory, setActor, setKind, setKey, ensureCheckTabReady, keepCurrent, discardAndApply,
+    setPoints, openFromNav, openEntry, quickEntry, guardSwitch, setCategory, setActor, setKind, setKey, ensureCheckTabReady, keepCurrent, discardAndApply,
     roll, confirm, cancelPending, loadFromHistory, fillResult, copyResult, loadOptions,
   }
 })

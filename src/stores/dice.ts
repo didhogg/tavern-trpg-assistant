@@ -8,6 +8,7 @@ import {
   type Builder, type RollMode, type RollResult,
 } from '../rules/dice'
 import type { CheckAdvMode, CheckKind } from '../rules/kernel/checks'
+import type { ContestHistorySnapshot, GroupHistorySnapshot } from './check-multi-helpers'
 
 export interface RollPreset {
   id: string
@@ -40,12 +41,14 @@ export interface RollRecord {
   total: number
   line: string
   natural?: 20 | 1
-  source?: 'free' | 'check' | 'hitDie' | 'rest' | 'tempHp'
+  source?: 'free' | 'check' | 'group' | 'contest' | 'hitDie' | 'rest' | 'tempHp'
   title?: string
   subtitle?: string
   details?: string[]
   applied?: boolean
   check?: CheckHistorySnapshot
+  group?: GroupHistorySnapshot
+  contest?: ContestHistorySnapshot
 }
 
 export const HISTORY_MAX = 20
