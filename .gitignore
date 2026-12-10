@@ -7,5 +7,3 @@ tools/data/out/
 work/
 # 私人完整版作者程序（只给驾驶员本机用，禁止提交 / 推送；插件找不到就用 vendor/foundry 里的公开版）
 vendor/private/
-# 本机结算助手的会话私钥，不进版本库。
-precompute-companion.local.json*

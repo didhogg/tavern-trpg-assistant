@@ -8,16 +8,10 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 
 export default defineConfig({
   plugins: [vue(), {
-    name: 'precompute-companion',
+    name: 'workspace-worker',
     apply: 'build',
-    // 独立打包，避免仅增减搬运代码就改变结算内核文件指纹、使已有缓存失效。
+    // 存档后台线程单独打包（不进主包）。
     async writeBundle(options) {
-      await bundle({
-        absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
-        entryPoints: { 'precompute-transfer': 'src/rules/kernel/precompute-transfer.ts', 'precompute-runner': 'src/core/precompute-runner.ts' },
-        bundle: true, splitting: true, minify: true, platform: 'browser', format: 'esm', target: 'es2022',
-        outdir: options.dir!, chunkNames: 'companion-[hash]',
-      })
       await bundle({
         absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
         entryPoints: { 'workspace-worker': 'src/core/saves/workspace-worker.ts' },

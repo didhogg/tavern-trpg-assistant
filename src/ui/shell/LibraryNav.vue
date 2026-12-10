@@ -76,8 +76,11 @@ onBeforeUnmount(() => { ro?.disconnect(); clearTimeout(closeTimer); document.rem
 
 const tasks = () => app.svc().backend.library.tasks
 const cancelling = ref(new Set<string>())
-async function cancel(i: DownloadItem): Promise<void> {
-  const id = i.taskId
+/** 合成一行的中英两份一起取消。 */
+function cancel(i: DownloadItem): void {
+  for (const id of i.sides?.map((x) => x.taskId) ?? [i.taskId]) void cancelTask(i, id)
+}
+async function cancelTask(i: DownloadItem, id: string): Promise<void> {
   if (cancelling.value.has(id)) return
   cancelling.value.add(id)
   try {
@@ -99,7 +102,12 @@ async function cancel(i: DownloadItem): Promise<void> {
   }
 }
 const klass = props.variant === 'side' ? 'trpg-nav' : 'trpg-tab'
-const pctText = (i: DownloadItem): string => (i.pct === null ? '' : `${Math.round(i.pct * 100)}%`)
+const pctOf = (pct: number | null): string => (pct === null ? '' : `${Math.round(pct * 100)}%`)
+/** 合成一行时分语言写：「中 整理资料 40% · 英 下载文件」。 */
+const detail = (i: DownloadItem): string => (i.sides && i.sides.length > 1
+  ? i.sides.map((x) => [x.lang, x.stage, pctOf(x.pct)].filter(Boolean).join(' ')).join(' · ')
+  : [i.stage, pctOf(i.pct)].filter(Boolean).join(' · '))
+const isCancelling = (i: DownloadItem): boolean => (i.sides?.map((x) => x.taskId) ?? [i.taskId]).some((id) => cancelling.value.has(id))
 </script>
 
 <template>
@@ -115,9 +123,9 @@ const pctText = (i: DownloadItem): string => (i.pct === null ? '' : `${Math.roun
       <h3>下载</h3>
       <div v-for="i in dl.running" :key="i.key" class="trpg-pop__row" data-status="running" data-testid="lib-pop-row">
         <span class="trpg-pop__ring"><RingIcon :state="i.pct === null ? 'spin' : 'running'" :pct="i.pct ?? 0" :size="26" /></span>
-        <span class="trpg-pop__main"><b>{{ i.label }}</b><small>{{ cancelling.has(i.taskId) ? '正在取消…' : [i.stage, pctText(i)].filter(Boolean).join(' · ') }}</small></span>
+        <span class="trpg-pop__main"><b>{{ i.label }}</b><small>{{ isCancelling(i) ? '正在取消…' : detail(i) }}</small></span>
         <span class="trpg-pop__acts">
-          <button class="trpg-icon-btn" type="button" :disabled="cancelling.has(i.taskId)" :aria-label="`取消下载《${i.label}》`" title="取消下载" @click="cancel(i)"><Icon name="x" :size="14" /></button>
+          <button class="trpg-icon-btn" type="button" :disabled="isCancelling(i)" :aria-label="`取消下载《${i.label}》`" title="取消下载" @click="cancel(i)"><Icon name="x" :size="14" /></button>
         </span>
       </div>
     </div>

@@ -9,7 +9,6 @@ import { officialSourceOf, SOURCES, type SourceEntry } from './sources'
 import type { AuthorFrame } from './runtime/host'
 import type { BrewEntry, WithErrors } from './runtime/frame/brew-commands'
 import type { LogSink } from './logs'
-import type { TaskState } from './tasks'
 import { formatOfCodeSet, splitRecognized } from './formats'
 
 export interface BrewContext {
@@ -19,7 +18,6 @@ export interface BrewContext {
   openFrame: (codeSet: string, ctx?: { view?: LibraryView; kvScope?: string; filterIndex?: boolean; signal?: AbortSignal }) => Promise<AuthorFrame>
   frame: (codeSet: string, view?: LibraryView) => Promise<AuthorFrame>
   onDataChanged?: (codeSet: string) => Promise<void>
-  afterDownload?: (setId: string, signal: AbortSignal, progress: (p: TaskState['progress']) => void) => Promise<unknown>
   onLog?: LogSink
   onPublished?: (view: LibraryView, previous: string) => void
   /** P5.5 U2：编辑写原文之前：让后台解析先停下、放开修改锁（brew-queue.ts）。 */
@@ -178,8 +176,8 @@ export async function writeAuthor<T>(ctx: BrewContext, codeSet: string, kind: st
   }
 }
 
-/** 自制包下载的真实阶段（P5 T6 B1，驾驶员批准）：作者一次调用下完主文件和依赖；发布后另报准备结算进度。 */
-export type BrewProgress = (stage: 'download' | 'parse' | 'publish' | 'convert', step: number, total: number) => void
+/** 自制包下载的真实阶段（P5 T6 B1，驾驶员批准）：作者一次调用下完主文件和依赖；发布后后台小范围补换算，不算在下载里。 */
+export type BrewProgress = (stage: 'download' | 'parse' | 'publish', step: number, total: number) => void
 
 /** 下载、补依赖、更新共用准备版本和关闭小窗的时机，作者入口只负责取各自的资料。 */
 async function downloadBrew<T>(
@@ -212,13 +210,8 @@ async function downloadBrew<T>(
     await step('parse', 1)
     const parse = await afterBrewChange(ctx, s, handle.target, signal)
     await step('publish', 2)
-    const view = await publishBrew(ctx, s, handle, parse, !!ctx.afterDownload)
+    const view = await publishBrew(ctx, s, handle, parse)
     published = true
-    if (ctx.afterDownload) {
-      const cancellation = signal ?? new AbortController().signal
-      onProgress?.('convert', 0, 0)
-      await ctx.afterDownload(sourceId, cancellation, (p) => { onProgress?.('convert', p.done, p.total) })
-    }
     return { ...value, parse, view: view.id }
   } catch (e) {
     if (!published) await ctx.operations.abort(handle, e)

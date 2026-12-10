@@ -4,7 +4,6 @@
 
 | 组件 | 用途 | 许可 |
 |---|---|---|
-| @msgpack/msgpack | 本机结算助手分批传递同一份 IndexedDB 记录及二进制缓存 | ISC |
 | @dice-roller/rpg-dice-roller | 自由骰纯 JS 掷骰与公式解析引擎（支持骰池取舍、爆炸、重骰、成功数与 Fate 骰） | MIT |
 | tsx | 开发期直接运行 TypeScript 构建脚本（`tools/data/`） | MIT |
 | Phosphor Icons（Regular） | 界面图标，以内联 SVG 路径写入 `src/ui/kit/icons.ts` | MIT |

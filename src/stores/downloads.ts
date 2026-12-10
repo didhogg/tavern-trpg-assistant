@@ -7,11 +7,11 @@ import { SOURCES } from '../library/sources'
 import { useToastStore } from './toast'
 import { useUpdatesStore } from './updates'
 
-/** 作者阶段归并成三段（环 = 到了第几步，不是精确百分比）：下载文件 → 整理资料 → 准备结算。没登记的阶段算"整理资料"。 */
+/** 作者阶段归并成三段（环 = 到了第几步，不是精确百分比）：下载文件 → 整理资料 → 配对中英。没登记的阶段算"整理资料"。 */
 export const STAGE_GROUPS: Array<{ label: string; stages: string[] }> = [
   { label: '下载文件', stages: ['start', 'download', 'mirror'] },
   { label: '整理资料', stages: ['open-frame', 'author-init', 'loaders', 'parse', 'parse-corpus', 'parse-prop', 'documents', 'index', 'precompute', 'save'] },
-  { label: '准备结算', stages: ['open-kernel', 'convert'] },
+  { label: '配对中英', stages: ['pair'] },
 ]
 const groupIndex = (stage: string): number => {
   const i = STAGE_GROUPS.findIndex((g) => g.stages.includes(stage))
@@ -33,9 +33,43 @@ export interface DownloadItem {
   item?: string
   /** 取消与重试按后端任务号处理。 */
   taskId: string
+  /** 中英一起下的同一本合成一行时，每种语言一份（P7-7）；单独一种语言时没有。 */
+  sides?: Array<{ lang: string; stage: string; pct: number | null; taskId: string }>
 }
 
-const brewLabels = { download: '下载文件（含依赖）', parse: '整理资料', publish: '放进书架', convert: '准备结算' }
+const LANG = { zh: '中', en: '英' } as Record<string, string>
+const sourceOf = (set?: string) => SOURCES.find((source) => source.id === set)
+/** 同一本书 / 冒险在两种语言里的身份：数据集按登记的 pair 合成一组，书号 / 冒险号不分大小写。 */
+function pairKey(i: DownloadItem): string | null {
+  const source = sourceOf(i.set)
+  if (i.kind === 'brew' || !source?.pair) return null
+  const books = i.kind === 'adventure' ? (i.item ?? '') : (new Map(i.item?.split(';').map((x) => x.split('=', 2) as [string, string]) ?? []).get('books') ?? 'all')
+  return `${i.kind}:${[source.id, source.pair].sort().join('+')}/${books.toLowerCase()}`
+}
+const bareLabel = (label: string): string => label.replace(/（(中文|英文)）$/, '')
+
+/** 正在跑的项：中英一起下的同一本合成一行（进度取两边平均，阶段分语言写）；取消、重试仍按各自任务号。 */
+export function mergePairs(items: DownloadItem[]): DownloadItem[] {
+  const out: DownloadItem[] = []
+  const at = new Map<string, number>()
+  for (const i of items) {
+    const key = pairKey(i)
+    const side = { lang: LANG[sourceOf(i.set)?.lang ?? ''] ?? '', stage: i.stage, pct: i.pct, taskId: i.taskId }
+    const k = key === null ? undefined : at.get(key)
+    if (key === null || k === undefined) {
+      if (key !== null) at.set(key, out.length)
+      out.push({ ...i, sides: key === null ? undefined : [side] })
+      continue
+    }
+    const row = out[k]
+    const sides = [...(row.sides ?? []), side].sort((a, b) => (a.lang === '中' ? -1 : b.lang === '中' ? 1 : 0))
+    const known = sides.map((x) => x.pct).filter((x): x is number => x !== null)
+    out[k] = { ...row, key, label: bareLabel(row.label), sides, pct: known.length ? known.reduce((n, x) => n + x, 0) / sides.length : null }
+  }
+  return out
+}
+
+const brewLabels = { download: '下载文件（含依赖）', parse: '整理资料', publish: '放进书架' }
 export const brewProgressLabel = (stage: Parameters<BrewProgress>[0]): string => brewLabels[stage]
 
 export type RingState = 'none' | 'running' | 'spin' | 'done'
@@ -62,15 +96,18 @@ export function itemsOf(tasks: TaskState[], names: Map<string, string>): Downloa
   }
   const out: DownloadItem[] = []
   for (const [key, t] of latest) {
-    if (t.kind === 'precompute' || (t.status !== 'running' && t.status !== 'failed' && !(t.status === 'partial' && t.convertError))) continue
+    if (t.kind === 'precompute' || (t.status !== 'running' && t.status !== 'failed')) continue
     const { stage, done, total } = t.progress
     const label = names.get(`task:${t.id}`) ?? (t.kind === 'official'
       ? officialTaskLabel(t.set, officialNames(t, names))
       : t.kind === 'brew' ? '自制包' : `冒险《${names.get(`${t.set}/${t.item?.toLowerCase()}`) ?? t.item ?? ''}》`)
+    // 中英一起下的：失败横幅按语言各报一条，名字带上是哪种语言（合成一行显示时再去掉）
+    const lang = sourceOf(t.set)
+    const named = lang?.pair && t.kind !== 'brew' && !/（(中文|英文)）$/.test(label) ? `${label}${lang.lang === 'zh' ? '（中文）' : '（英文）'}` : label
     const phase = groupIndex(stage)
     const ratio = total > 0 ? Math.min(1, done / total) : null
     const pct = t.status === 'running' && ratio !== null ? (t.kind === 'brew' ? ratio : (phase + ratio) / STAGE_GROUPS.length) : null
-    out.push({ key, kind: t.kind, label, stage: t.kind === 'brew' && stage !== 'start' ? stage : STAGE_GROUPS[phase].label, status: t.status === 'running' ? 'running' : 'failed', error: t.convertError ?? t.error, pct, set: t.set, item: t.item ?? undefined, taskId: t.id })
+    out.push({ key, kind: t.kind, label: named, stage: t.kind === 'brew' && stage !== 'start' ? stage : STAGE_GROUPS[phase].label, status: t.status === 'running' ? 'running' : 'failed', error: t.error, pct, set: t.set, item: t.item ?? undefined, taskId: t.id })
   }
   return out
 }
@@ -108,7 +145,7 @@ export const useDownloadsStore = defineStore('downloads', () => {
     return result
   }
   const items = computed(() => itemsOf(tasks.value, names))
-  const running = computed(() => items.value.filter((i) => i.status === 'running'))
+  const running = computed(() => mergePairs(items.value.filter((i) => i.status === 'running')))
   /** 失败只在横幅里提示。悬浮窗只显示当前在跑的任务。 */
   const failedAll = computed(() => items.value.filter((i) => i.status === 'failed' && !dismissed.value.has(i.taskId)))
   const count = computed(() => running.value.length)

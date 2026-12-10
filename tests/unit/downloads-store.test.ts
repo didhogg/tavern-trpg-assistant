@@ -26,7 +26,7 @@ describe('下载任务列表', () => {
       task('b', 'running', { kind: 'official', item: 'books=MM' }),
       task('c', 'running', { kind: 'official', set: 'en-official', item: 'books=XPHB;sources=all' }),
     ], names)
-    expect(items.map((i) => [i.taskId, i.label])).toEqual([['a', '玩家手册'], ['b', '玩家手册'], ['c', 'XPHB（英文）']])
+    expect(items.map((i) => [i.taskId, i.label])).toEqual([['a', '玩家手册（中文）'], ['b', '玩家手册（中文）'], ['c', 'XPHB（英文）']])
     expect(new Set(items.map((i) => i.key)).size).toBe(3)
   })
 
@@ -69,5 +69,23 @@ describe('下载任务列表', () => {
     expect(dl.failedAll).toEqual([])
     expect(dl.justDone).toBe(false)
     stop()
+  })
+})
+
+describe('中英一起下合成一行（P7-7）', () => {
+  it('同一冒险两种语言合成一行，进度取平均，取消用各自任务号；失败仍按语言各报', async () => {
+    const { mergePairs } = await import('../../src/stores/downloads')
+    const items = itemsOf([
+      task('a', 'running', { item: 'SLW', progress: { stage: 'download', done: 1, total: 2 } }),
+      task('b', 'running', { set: 'en-official', item: 'slw', progress: { stage: 'parse', done: 1, total: 1 } }),
+      task('c', 'running', { item: 'CoS' }),
+    ], new Map([['cn-official/slw', '风暴领主之怒']]))
+    const rows = mergePairs(items)
+    expect(rows).toHaveLength(2)
+    expect(rows[0].label).toBe('冒险《风暴领主之怒》')
+    expect(rows[0].sides?.map((x) => [x.lang, x.taskId])).toEqual([['中', 'a'], ['英', 'b']])
+    expect(rows[0].pct).toBeGreaterThan(0)
+    const failed = itemsOf([task('b', 'failed', { set: 'en-official', item: 'SLW' })], new Map([['en-official/slw', '风暴领主之怒']]))
+    expect(failed[0].label).toBe('冒险《风暴领主之怒》（英文）')
   })
 })

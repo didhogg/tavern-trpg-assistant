@@ -22,7 +22,6 @@ export class LibraryService extends LibraryServiceCore {
       db: this.opts.db, revisions: this.opts.revisions, operations: this.operations,
       openFrame: (codeSet, ctx) => this.gatedOpen(codeSet, ctx ?? {}),
       frame: (codeSet, view) => this.frame(codeSet, view),
-      afterDownload: this.opts.afterBrewDownload,
       ...(this.opts.onDataChanged ? { onDataChanged: this.opts.onDataChanged } : {}),
       ...(this.opts.onLog ? { onLog: this.opts.onLog } : {}),
       onPublished: (_view, previous) => { this.retire(previous) },

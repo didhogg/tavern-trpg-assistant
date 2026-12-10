@@ -281,7 +281,7 @@ export class CampaignStarter {
       for (const t of r.tasks) {
         downloads.push({ kind: 'adventure', set: t.setId, item: pick.id, taskId: t.taskId })
         const s = await tasks.wait(t.taskId)
-        if (s.status !== 'done') errors.push(`冒险 ${pick.id}（${t.setId}）：${s.convertError ?? s.error ?? s.status}`)
+        if (s.status !== 'done') errors.push(`冒险 ${pick.id}（${t.setId}）：${s.error ?? s.status}`)
       }
     }
     for (const pick of input.adventures ?? []) {
@@ -297,7 +297,7 @@ export class CampaignStarter {
 
     const finished = (async (): Promise<{ errors: string[] }> => {
       try {
-        for (const state of await Promise.all(waiting)) if (state.status !== 'done') errors.push(`${state.kind} ${state.set}${state.item ? `/${state.item}` : ''}：${state.convertError ?? state.error ?? state.status}`)
+        for (const state of await Promise.all(waiting)) if (state.status !== 'done') errors.push(`${state.kind} ${state.set}${state.item ? `/${state.item}` : ''}：${state.error ?? state.status}`)
         await Promise.all(adventureJobs)
         if (officialTasks.size) await this.refreshFreshVersion(input.ownerKey, save.id)
       } catch (e) {

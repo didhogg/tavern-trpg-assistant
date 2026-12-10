@@ -45,14 +45,13 @@ import { KernelRuntime } from '../rules/kernel/runtime'
 import { KernelPeople } from '../rules/kernel/people'
 import { KernelImportFlow } from '../rules/kernel/import-flow'
 import { KernelViews } from '../rules/kernel/view-cache'
-import type { KernelPrecompute, PrecomputeProgress } from '../rules/kernel/precompute'
+import type { KernelPrecompute } from '../rules/kernel/precompute'
 import { localAuthorFrame, makePrecompute } from './library-precompute'
-import { companionPrecompute } from '../rules/kernel/precompute-companion'
 import { kernelFilesVersion } from '../rules/kernel/cache'
 import { cardFields, cardTypes, type CardFields, type CardTypesResult } from '../rules/kernel/card-types'
 import type { PrecomputeQueue } from '../rules/kernel/precompute-queue'
-import { convertSchedule } from '../rules/kernel/convert-schedule'
-import { SOURCES, brewSourceOf, getSource, officialSourceOf } from '../library/sources'
+import { convertSchedule, pairAfterInstall } from '../rules/kernel/convert-schedule'
+import { SOURCES, brewSourceOf, getSource } from '../library/sources'
 import { TrpgError } from './errors'
 import type { ImportDeps } from './transfer/importer'
 import { CampaignStarter } from './start-campaign'
@@ -193,22 +192,13 @@ export function createBackend(opts: BackendOptions): Backend {
   let ready: Promise<void> = revisions.ensureLegacy().then(() => undefined)
   const files = new FileProvider({ db, ready: revisions.ensureLegacy() })
   const openFrame = localAuthorFrame(db, files, pluginRoot, container)
-  const schedule = convertSchedule(() => convert, () => tasks.transferring())
-  const prepareSettlement = async (setId: string, signal: AbortSignal, onProgress: (p: PrecomputeProgress) => void) => {
-    const reports = await schedule.afterInstall(setId, signal, onProgress)
-    const current = await revisions.published()
-    for (const r of reports) if (!r.complete && (await current.officialState(officialSourceOf(r.codeSet).id))?.status === 'installed') {
-      throw new Error(`资料已安装，结算准备未完成：${r.skippedReason ?? `${r.failed.length} 条换算失败，${r.excludedBrews.length} 个自制包未载入`}`)
-    }
-    return reports
-  }
+  const schedule = convertSchedule(() => precompute, () => tasks.transferring())
   const queue = schedule.queue
   const logs = new LogStore(db)
   // P5.5 U2：编辑只写原文就发布，停手 5 秒后后台批量解析（brew-queue.ts）
   let brewQueue: BrewParseQueue | null = null
   const service = new LibraryService({
     db, revisions, operations, openFrame, pluginRoot, onDataChanged: async (codeSet) => queue.trigger(codeSet), onLog: logs.sink(),
-    afterBrewDownload: prepareSettlement,
     beforeBrewWrite: async (codeSet) => { await brewQueue?.yield(codeSet) },
     onBrewDirty: (codeSet) => brewQueue?.trigger(codeSet),
   })
@@ -247,8 +237,8 @@ export function createBackend(opts: BackendOptions): Backend {
       return officialPlan(list, rec.owners, planOpts, { ...planOpts, indexSources: rec.indexSources, sourceFiles: rec.sourceFiles, codeSet: source.codeSet })
     },
     // 单独重跑换算的任务（startPrecompute）
-    precompute: async (setId, view, signal, onProgress) => [await convert.run({ codeSet: getSource(setId).codeSet, view, signal, onProgress })],
-    afterInstall: (setId, _view, signal, onProgress) => prepareSettlement(setId, signal, onProgress),
+    precompute: async (setId, view, signal, onProgress) => [await precompute.run({ codeSet: getSource(setId).codeSet, view, signal, onProgress })],
+    afterInstall: (setId, _view, signal, onProgress): Promise<unknown> => pairAfterInstall({ warmEnglishPairs: (id, v) => service.warmEnglishPairs(id, v), published: () => revisions.published(), downloading: (id): boolean => tasks.transferring(id) }, setId, signal, onProgress),
     onChange: (t) => { if (t.status === 'running' && t.progress.stage === 'start' && t.kind !== 'precompute') queue.interrupt() } })
   ready = ready.then(async () => {
     await tasks.restore()
@@ -256,7 +246,6 @@ export function createBackend(opts: BackendOptions): Backend {
   })
   const dataVersion = libraryDataVersion(revisions, service)
   const precompute = makePrecompute({ pluginRoot, files, scoped, service, db, revisions, container })
-  const convert = companionPrecompute(precompute, revisions, pluginRoot)
 
   // 结算内核要知道本战役的规则与选书；内核存档写入要结算内核拆人物。两者互相用，经闭包接上。
   let kernelSave: KernelSaveService | null = null

@@ -24,9 +24,8 @@ export interface TaskState {
   progress: { stage: string; done: number; total: number; item?: string }
   error: string | null
   result: InstallReport | { path: string; parsed: boolean } | unknown | null
-  /** 官方数据装完后接着跑的换算段结果（T2）。 */
+  /** 发布后那一步（中英配对）的结果。 */
   convert?: unknown
-  convertError?: string
   /** 这次任务用的准备版本 / 操作编号（持久记录）。 */
   revision?: string
 }
@@ -56,9 +55,7 @@ export interface TaskOptions {
   selectUpdate?: (setId: string, commit: string, selection: import('./official-update').OfficialUpdateSelection | undefined, base: LibraryView) => Promise<NonNullable<OfficialSetState['fileOverrides']> | null>
   /** 单独重跑换算的任务（startPrecompute）；后端接结算内核，库层只报进度。 */
   precompute?: (setId: string, view: LibraryView, signal: AbortSignal, onProgress: (p: TaskState['progress']) => void) => Promise<unknown>
-  /**
-   * 官方资料发布之后、任务结束之前，准备中英配对及结算缓存。
-   */
+  /** 官方资料发布之后、任务结束之前：建中英配对表（convert-schedule.ts pairAfterInstall）。失败只记日志，不算下载失败。 */
   afterInstall?: (setId: string, view: LibraryView, signal: AbortSignal, onProgress: (p: TaskState['progress']) => void) => Promise<unknown>
   onChange?: (t: TaskState) => void
   /** 发布成功后的通知（后端用它关掉旧版本的作者小窗 / 清缓存）。 */
@@ -96,9 +93,9 @@ export class DownloadTasks {
     return [...this.tasks.values()].map((t) => ({ ...t.state }))
   }
 
-  /** 收尾中的安装要等仍在下载、解析的另一套资料先发布。 */
-  transferring(): boolean {
-    return this.list().some((t) => t.status === 'running' && (t.kind === 'official' || t.kind === 'adventure') && t.progress.stage !== 'open-kernel' && t.progress.stage !== 'convert')
+  /** 还有官方 / 冒险下载在下载、解析（没到发布后的配对那一步）；setId 给了就只看这一套。 */
+  transferring(setId?: string): boolean {
+    return this.list().some((t) => t.status === 'running' && (t.kind === 'official' || t.kind === 'adventure') && (!setId || t.set === setId) && t.progress.stage !== 'pair')
   }
 
   get(id: string): TaskState | null {
@@ -164,7 +161,6 @@ export class DownloadTasks {
         state.status = 'failed'
         state.error = msg(abort.signal.reason)
       }
-      if (state.convertError) this.opts.onLog?.({ level: 'warn', source: set, kind: 'task:convert', message: state.convertError })
       this.opts.onChange?.({ ...state })
       return { ...state }
     })()
@@ -289,14 +285,12 @@ export class DownloadTasks {
       await this.opts.db.derived.delete(`audit:last-failed:${setId}`)
       this.opts.onPublished?.(published, handle.base.id)
       this.handles.delete(state.id)
-      try {
-        if (this.opts.afterInstall && report.settlementReady) {
-          await this.progress(state, { stage: 'open-kernel', done: 0, total: 0 })
-          state.convert = await this.opts.afterInstall(setId, published, signal, (p) => { void this.progress(state, p) })
-        }
+      // 资料已发布 = 这次下载成功；后面的配对只是整理，出错记日志、不改成败（P7-7）
+      if (this.opts.afterInstall) {
+        try { state.convert = await this.opts.afterInstall(setId, published, signal, (p) => { void this.progress(state, p) }) }
+        catch (e) { if (!signal.aborted) this.opts.onLog?.({ level: 'warn', source: setId, kind: 'task:pair', message: msg(e) }) }
       }
-      catch (e) { state.convertError = msg(e) }
-      return { result: report, status: report.settlementReady && !state.convertError ? 'done' : 'partial', revision: published.id }
+      return { result: report, status: report.settlementReady ? 'done' : 'partial', revision: published.id }
     } catch (e) {
       if (!report && !signal.aborted) await this.opts.onDiagnostic?.(setId, failedInstallReport(source, e))
       await this.opts.operations.abort(handle, e)

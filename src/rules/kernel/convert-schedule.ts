@@ -1,61 +1,39 @@
-// 安装完成前先备好结算缓存。正在下载另一种语言时先等它发布，再按最终版本准备两边。
-// 队列只接受当前会话的资料变更，不把旧版留下的全量待办带进酒馆启动。
-import { getSource, kernelDataSource, SOURCES } from '../../library/sources'
-import type { KernelPrecompute, PrecomputeProgress, PrecomputeReport } from './precompute'
-import { PrecomputeViewChanged } from './precompute-companion'
+// 装书之后做什么（P7-7，驾驶员 12-10「整个去掉」本机结算助手，取代 P5-9 的「装书时整本换算」）：
+//   ① 中英配对表：这一套和另一种语言都装着时，在下载任务里建一次、存进库（以后切语言、中文战役建人直接读）。
+//      另一种语言还在下载时先不建：它装完那一刻按最终版本建（两边都装好才算数，早建了也会作废）。
+//   ② 结算换算缓存不再整本提前换：用到哪条现场换哪条（结果照样进缓存）。
+//      自制 / 房规改动后的补换算仍在后台队列里小范围跑（changed：只扫自制和带备选的条目），不卡下载、不报下载失败。
+import type { LibraryView } from '../../library/revision'
+import { getSource } from '../../library/sources'
+import type { KernelPrecompute, PrecomputeProgress } from './precompute'
 import { PrecomputeQueue } from './precompute-queue'
 
 export function convertSchedule(precompute: () => Pick<KernelPrecompute, 'run'>, installing: () => boolean) {
-  const reporters = new Set<(p: PrecomputeProgress) => void>()
-  const reports = new Map<string, PrecomputeReport>()
-  const errors = new Map<string, unknown>()
-  const queue: PrecomputeQueue = new PrecomputeQueue(async (codeSet, mode, signal) => {
-    try {
-      const report = await precompute().run({ codeSet, mode, signal, onProgress: (p) => {
-        if (mode === 'full') for (const notify of reporters) notify(p)
-      } })
-      if (mode === 'full' && !report.cancelled && !signal.aborted) {
-        reports.set(codeSet, report)
-        errors.delete(codeSet)
-      }
-      return report
-    } catch (error) {
-      if (error instanceof PrecomputeViewChanged && !signal.aborted) {
-        queue.trigger(codeSet, mode)
-        return
-      }
-      if (mode === 'full' && !signal.aborted) errors.set(codeSet, error)
-      throw error
-    }
-  }, 5000, installing)
-  return {
-    queue,
-    async afterInstall(setId: string, signal: AbortSignal, onProgress: (p: PrecomputeProgress) => void): Promise<PrecomputeReport[]> {
-      signal.throwIfAborted()
-      const codeSets = setId === kernelDataSource().id
-        ? SOURCES.filter((s) => s.kind === 'official').map((s) => s.codeSet)
-        : [getSource(setId).codeSet]
-      for (const codeSet of codeSets) { reports.delete(codeSet); errors.delete(codeSet); queue.trigger(codeSet, 'full') }
-      const report = (p: PrecomputeProgress): void => { if (!signal.aborted) onProgress(p) }
-      const cancel = (): void => {
-        reporters.delete(report)
-        if (!reporters.size) queue.cancelFull()
-      }
-      reporters.add(report)
-      signal.addEventListener('abort', cancel, { once: true })
-      try {
-        await queue.settled()
-        signal.throwIfAborted()
-        return codeSets.map((codeSet) => {
-          if (errors.has(codeSet)) throw errors.get(codeSet)
-          const result = reports.get(codeSet)
-          if (!result) throw new Error(`资料已发布，${codeSet} 的结算准备未完成`)
-          return result
-        })
-      } finally {
-        signal.removeEventListener('abort', cancel)
-        reporters.delete(report)
-      }
-    },
-  }
+  const queue = new PrecomputeQueue((codeSet, mode, signal) => precompute().run({ codeSet, mode, signal }), 5000, installing)
+  return { queue }
+}
+
+export interface PairDeps {
+  /** 建（或读已存的）中英配对表；失败只记日志，不抛。 */
+  warmEnglishPairs: (zhSourceId: string, view: LibraryView) => Promise<void>
+  published: () => Promise<LibraryView>
+  /** 这一套是否还有下载任务在跑（另一种语言没装完）。 */
+  downloading: (setId: string) => boolean
+}
+
+/** 官方资料发布后：两种语言都装好了就建配对表。返回建了哪一套（没建 = null）。 */
+export async function pairAfterInstall(deps: PairDeps, setId: string, signal: AbortSignal, onProgress: (p: PrecomputeProgress) => void): Promise<{ paired: string | null }> {
+  const set = getSource(setId)
+  if (!set.pair) return { paired: null }
+  const zh = set.lang === 'zh' ? set : getSource(set.pair)
+  const other = set.id === zh.id ? getSource(set.pair) : zh
+  if (deps.downloading(other.id)) return { paired: null }
+  signal.throwIfAborted()
+  onProgress({ stage: 'pair', done: 0, total: 1 })
+  const view = await deps.published()
+  const [a, b] = await Promise.all([view.officialState(zh.id), view.officialState(other.id)])
+  if (a?.status !== 'installed' || b?.status !== 'installed') return { paired: null }
+  await deps.warmEnglishPairs(zh.id, view)
+  onProgress({ stage: 'pair', done: 1, total: 1 })
+  return { paired: zh.id }
 }
