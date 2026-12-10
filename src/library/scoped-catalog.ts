@@ -222,7 +222,21 @@ export async function visibleSourceCounts(view: LibraryView, setId: string): Pro
 }
 
 /** 这套资料的冒险目录（作者书目 + 哪些已下载；从 scoped.ts 拆出，行为不变）。 */
-export async function adventuresOf(lib: LibraryService, set: SourceEntry, view: LibraryView): Promise<Array<{ id: string; source: string; hash: string; name?: string; downloaded: boolean }>> {
+type AdventureRow = { id: string; source: string; hash: string; name?: string; downloaded: boolean }
+/** 冒险目录：只随库版本变（已发布版本不可变），按版本记在派生表里，刷新后第一次看书架不用为它开作者小窗（P7-7 ⑦，真机约 2 秒）。 */
+export async function adventuresOf(lib: LibraryService, set: SourceEntry, view: LibraryView): Promise<AdventureRow[]> {
+  const cacheable = view.published && !view.legacy
+  const key = `adventure-list:${set.id}`
+  if (cacheable) {
+    const hit = await view.derivedGet(key)
+    if (hit?.fingerprint === view.id && Array.isArray(hit.value)) return hit.value as AdventureRow[]
+  }
+  const out = await adventuresNow(lib, set, view)
+  if (cacheable) await view.derivedPut(key, view.id, out).catch((e: unknown) => console.warn('[trpg-library] 记下冒险目录没成功（下次再读）', e))
+  return out
+}
+
+async function adventuresNow(lib: LibraryService, set: SourceEntry, view: LibraryView): Promise<AdventureRow[]> {
   const frame = await lib.frameOf(set.codeSet, view)
   const loader = (await frame.call('loaders')).find((l) => l.kind === 'corpus' && l.props.includes('adventureData'))
   if (!loader?.index || !loader.page) return []
