@@ -23138,7 +23138,11 @@ async function Lde({ source: e, db: t, view: n, openFrame: r, openFrameIn: i }) 
 			targets: 0,
 			errors: []
 		},
-		ms: 0
+		ms: 0,
+		stages: {}
+	}, s = Date.now(), c = (e) => {
+		let t = Date.now();
+		o.stages[e] = (o.stages[e] ?? 0) + t - s, s = t;
 	};
 	for (let t of [
 		`parsed:${e.id}:`,
@@ -23149,65 +23153,72 @@ async function Lde({ source: e, db: t, view: n, openFrame: r, openFrameIn: i }) 
 		let e = await n.derivedKeys(t);
 		for (let t of e.keys()) await n.derivedDelete(t);
 	}
-	let s = {}, c = await r();
+	c("mark");
+	let l = {}, u = await r();
+	c("frame");
 	try {
-		o.installed = (await c.call("brewInstalled")).map((e) => e.head);
-		let r = await c.call("brewMergeCheck");
+		o.installed = (await u.call("brewInstalled")).map((e) => e.head);
+		let r = await u.call("brewMergeCheck");
 		if (!r.ok) return r.missing.length && (o.parse.missingDeps = r.missing), o.parse.errors.push({
 			prop: "*",
 			error: `自制包合并失败：${r.error ?? ""}`
 		}), o;
-		for (let t of await c.call("loaders")) if (t.kind === "corpus") {
+		c("merge");
+		for (let t of await u.call("loaders")) if (t.kind === "corpus") {
 			let r = t.props[0], i = o.parse.corpora[r] = {
 				count: 0,
 				failed: []
 			}, a = [];
 			try {
-				for (let o of await c.call("brewCorpusList", r, t.page)) try {
-					await n.derivedPut(lh(e.id, r, o.id), "brew", await c.call("parseCorpus", t.page, o.source, o.hash)), a.push(o), i.count++;
+				for (let o of await u.call("brewCorpusList", r, t.page)) try {
+					await n.derivedPut(lh(e.id, r, o.id), "brew", await u.call("parseCorpus", t.page, o.source, o.hash)), a.push(o), i.count++;
 				} catch (e) {
 					i.failed.push({
 						id: o.id,
 						error: iv(e)
 					});
 				}
-				a.length && (s[r] = a);
+				a.length && (l[r] = a);
 			} catch (e) {
 				o.parse.errors.push({
 					prop: r,
 					error: iv(e)
 				});
 			}
-		} else for (let r of t.props) if (!r.startsWith("raw_")) try {
-			let t = await c.call("parseBrewProp", r);
-			if (!t.items.length) continue;
-			await n.derivedPut(lh(e.id, r), "brew", t), o.parse.props[r] = {
-				count: t.items.length,
-				noHash: t.hashes.filter((e) => e === null).length
-			};
-		} catch (e) {
-			o.parse.errors.push({
-				prop: r,
-				error: iv(e)
-			});
+			c("corpus");
+		} else for (let r of t.props) if (!r.startsWith("raw_")) {
+			try {
+				let t = await u.call("parseBrewProp", r);
+				if (!t.items.length) continue;
+				await n.derivedPut(lh(e.id, r), "brew", t), o.parse.props[r] = {
+					count: t.items.length,
+					noHash: t.hashes.filter((e) => e === null).length
+				};
+			} catch (e) {
+				o.parse.errors.push({
+					prop: r,
+					error: iv(e)
+				});
+			}
+			c(`prop:${r}`);
 		}
-		await n.derivedPut(rv(e.id), "brew", s), o.parse.authorErrors = await c.call("frameErrors");
+		await n.derivedPut(rv(e.id), "brew", l), o.parse.authorErrors = await u.call("frameErrors"), c("corpus");
 		let a = await qle({
 			source: e,
 			db: t,
 			view: n,
-			frame: c,
+			frame: u,
 			openFrameIn: i
 		});
 		o.alternatives = {
 			targets: Object.keys(a.targets).length,
 			errors: a.errors
-		};
+		}, c("alternatives");
 		try {
 			o.precompute = await Km({
 				source: e,
 				db: t,
-				frame: c,
+				frame: u,
 				view: n,
 				fluff: !0,
 				excluded: !0,
@@ -23216,8 +23227,9 @@ async function Lde({ source: e, db: t, view: n, openFrame: r, openFrameIn: i }) 
 		} catch (e) {
 			o.precomputeError = iv(e);
 		}
+		c("precompute");
 	} finally {
-		c.close();
+		u.close();
 	}
 	return o.ms = Date.now() - a, await n.derivedPut(`audit:${e.id}`, "brew", o), o;
 }

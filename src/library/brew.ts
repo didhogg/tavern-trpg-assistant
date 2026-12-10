@@ -36,6 +36,8 @@ export interface BrewParseReport {
   /** T2 换算段失败原因（不冒充作者解析错误）。 */
   precomputeError?: string
   ms: number
+  /** 各段用时（毫秒，P7-8 ④ 查慢用）：标记旧结果、开小窗、合并检查、逐类解析、书 / 冒险正文、同编号备选、离线缓存。 */
+  stages?: Record<string, number>
 }
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -49,14 +51,18 @@ export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
   openFrameIn: (kvScope: string) => Promise<AuthorFrame>
 }): Promise<BrewParseReport> {
   const t0 = Date.now()
-  const report: BrewParseReport = { source: source.id, installed: [], parse: { props: {}, corpora: {}, notRun: [], errors: [], authorErrors: [] }, alternatives: { targets: 0, errors: [] }, ms: 0 }
+  const report: BrewParseReport = { source: source.id, installed: [], parse: { props: {}, corpora: {}, notRun: [], errors: [], authorErrors: [] }, alternatives: { targets: 0, errors: [] }, ms: 0, stages: {} }
+  let lap = Date.now()
+  const stage = (name: string): void => { const now = Date.now(); report.stages![name] = (report.stages![name] ?? 0) + now - lap; lap = now }
   // 先给父层的旧结果写删除记号；下面解析成功再写新结果（某一类没了也不会把旧结果带回来）
   for (const prefix of [`parsed:${source.id}:`, `pre:${source.id}:`, brewCorporaKey(source.id), altsKey(source.id)]) {
     const old = await view.derivedKeys(prefix)
     for (const key of old.keys()) await view.derivedDelete(key)
   }
+  stage('mark')
   const corpora: BrewCorpora = {}
   const frame = await openFrame()
+  stage('frame')
   try {
     report.installed = (await frame.call('brewInstalled')).map((b) => b.head)
     // 先让作者合并一次，接住本来会丢给网页的错误，避免发布被置空的自制库。
@@ -66,6 +72,7 @@ export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
       report.parse.errors.push({ prop: '*', error: `自制包合并失败：${merge.error ?? ''}` })
       return report
     }
+    stage('merge')
     for (const loader of await frame.call('loaders')) {
       if (loader.kind === 'corpus') {
         // 自制里的书和冒险（B-29）：目录取自作者合并后的自制数据，正文走作者加载器（和官方书同一条 parseCorpus）。本地文件，没有"按需下载"
@@ -86,6 +93,7 @@ export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
         } catch (e) {
           report.parse.errors.push({ prop, error: msg(e) })
         }
+        stage('corpus')
         continue
       }
       for (const prop of loader.props) {
@@ -98,17 +106,21 @@ export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
         } catch (e) {
           report.parse.errors.push({ prop, error: msg(e) })
         }
+        stage(`prop:${prop}`)
       }
     }
     await view.derivedPut(brewCorporaKey(source.id), 'brew', corpora)
     report.parse.authorErrors = await frame.call('frameErrors')
+    stage('corpus')
     const alts = await buildAlternatives({ source, db, view, frame, openFrameIn })
     report.alternatives = { targets: Object.keys(alts.targets).length, errors: alts.errors }
+    stage('alternatives')
     try {
       report.precompute = await precomputeSource({ source, db, frame, view, fluff: true, excluded: true, search: false })
     } catch (e) {
       report.precomputeError = msg(e)
     }
+    stage('precompute')
   } finally {
     frame.close()
   }
