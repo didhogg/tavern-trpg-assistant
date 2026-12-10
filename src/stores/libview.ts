@@ -8,6 +8,7 @@ import type { BrewPack } from '../library/brew-packs'
 import type { PackPair } from '../library/custom-lang'
 import type { ShelfGroup } from '../library/shelf'
 import { SOURCES } from '../library/sources'
+import { useRosterStore } from './roster'
 
 export interface ShelfState {
   groups: ShelfGroup[]
@@ -59,7 +60,8 @@ export const useLibViewStore = defineStore('library', () => {
       let lib: CampaignLibrary | null = null
       if (ownerKey && (await ks.read(ownerKey))) lib = (await ks.libraryOf(ownerKey)) as CampaignLibrary
       const current = lib ?? defaultCampaignLibrary(s.rules.list()[0]?.id ?? 'dnd5e2014', DEFAULT_PREFETCH_CODE_SETS[0])
-      const next = await s.backend.library.scoped.shelf(current, undefined, { allDownloads: true })
+      // 玩家在看书架 = 前台：后台往小窗装人、预热先让路（P7-7 ⑦，刷新后马上点【库】不再排在装人后面）
+      const next = await useRosterStore().prioritize(() => s.backend.library.scoped.shelf(current, undefined, { allDownloads: true }))
       const missing = !(await s.backend.library.service.officialInstalled(current.codeSet))
       if (mine !== seq) return
       officialMissing.value = missing

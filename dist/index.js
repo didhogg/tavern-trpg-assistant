@@ -64778,7 +64778,7 @@ var Oke = (e) => !!e && AR(e, 1e4) !== String(e).trim(), kke = {
 		try {
 			let c = i.backend.kernelSave, l = null;
 			o && await c.read(o) && (l = await c.libraryOf(o));
-			let u = l ?? S(i.rules.list()[0]?.id ?? "dnd5e2014", wp[0]), d = await i.backend.library.scoped.shelf(u, void 0, { allDownloads: !0 }), p = !await i.backend.library.service.officialInstalled(u.codeSet);
+			let u = l ?? S(i.rules.list()[0]?.id ?? "dnd5e2014", wp[0]), d = await sR().prioritize(() => i.backend.library.scoped.shelf(u, void 0, { allDownloads: !0 })), p = !await i.backend.library.service.officialInstalled(u.codeSet);
 			if (s !== f) return;
 			a.value = p, t.value = !!l, e.value = u, n.value = d, r.value = d.minePacks;
 		} catch (e) {
