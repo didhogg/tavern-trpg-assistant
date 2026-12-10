@@ -74,13 +74,27 @@ export class BrewPacks {
     const set = SOURCES.find((s) => s.id === brewSetId && s.kind === 'brew')
     if (!set) throw new Error(`${brewSetId} 不是自制源`)
     const view = await (viewArg ? Promise.resolve(viewArg) : this.lib.currentView())
+    // 已装包清单只随库版本变（已发布版本不可变）：按版本记在派生表里，刷新后第一次看书架不用为它开作者小窗（P7-7 ⑦）
+    const key = `brew-packs:${brewSetId}`
+    const cacheable = view.published && !view.legacy
+    if (cacheable) {
+      const hit = await view.derivedGet(key)
+      if (hit?.fingerprint === view.id && Array.isArray(hit.value)) return hit.value as BrewPack[]
+    }
+    const out = await this.listNow(set, view)
+    if (cacheable && out.ok) await view.derivedPut(key, view.id, out.packs).catch((e: unknown) => console.warn('[trpg-library] 记下已装包清单没成功（下次再读）', e))
+    return out.packs
+  }
+
+  private async listNow(set: (typeof SOURCES)[number], view: LibraryView): Promise<{ packs: BrewPack[]; ok: boolean }> {
+    const brewSetId = set.id
     // 作者程序开不了（这种语言的官方资料没装，统一那道门报 OfficialMissingError）就走下面直接读存储原文
     const opened = await Promise.all([this.lib.brewInstalled(brewSetId, view), this.lib.frameOf(set.codeSet, view).then((f) => f.call('brewDocIndex'))])
       .catch((e: unknown) => { if (isOfficialMissing(e)) return null; throw e })
     if (opened) {
       const [installed, docs] = opened
       const byId = new Map(docs.map((d) => [d.docIdLocal, d]))
-      return installed.map((e) => {
+      return { ok: true, packs: installed.map((e) => {
         const head = e.head as Record<string, unknown>
         const meta = e.meta as Meta
         const id = String(head.docIdLocal ?? '')
@@ -94,11 +108,12 @@ export class BrewPacks {
           dependencies: meta?.dependencies ?? null, includes: meta?.includes ?? null, requires,
           props: props as Record<string, number>, hashes, entryCount: Object.values(props as Record<string, number>).reduce((a, b) => a + b, 0),
         }
-      })
+      }) }
     }
     // 官方资料没装：直接读作者存储原文，包头和来源信息都在，仍能列出 / 导出；条目索引要作者程序，先不给。
+    // 这条退路的清单不全（没有条目索引），不记
     const raw = (await view.kvGet(set.codeSet, 'HOMEBREW_2_STORAGE')) as StoredDoc[] | null
-    return (Array.isArray(raw) ? raw : []).filter((d) => d?.head).map((d) => {
+    return { ok: false, packs: (Array.isArray(raw) ? raw : []).filter((d) => d?.head).map((d) => {
       const head = d.head
       const meta = d.body?._meta ?? null
       const id = String(head.docIdLocal ?? '')
@@ -107,7 +122,7 @@ export class BrewPacks {
         isEditable: !!head.isEditable, timeAdded: Number(head.timeAdded ?? 0), sources: sourcesOf(meta), sourceInfo: sourceInfoOf(meta),
         dependencies: meta?.dependencies ?? null, includes: meta?.includes ?? null, requires: metaRequirements(meta), props: {}, hashes: {}, entryCount: 0,
       }
-    })
+    }) }
   }
 
   /** 来源标识（小写）→ 来源信息，书架给自制行补作者、日期用。 */

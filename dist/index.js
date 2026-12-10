@@ -17572,52 +17572,67 @@ var Ph = class {
 	async list(e, t) {
 		let n = E.find((t) => t.id === e && t.kind === "brew");
 		if (!n) throw Error(`${e} 不是自制源`);
-		let r = await (t ? Promise.resolve(t) : this.lib.currentView()), i = await Promise.all([this.lib.brewInstalled(e, r), this.lib.frameOf(n.codeSet, r).then((e) => e.call("brewDocIndex"))]).catch((e) => {
+		let r = await (t ? Promise.resolve(t) : this.lib.currentView()), i = `brew-packs:${e}`, a = r.published && !r.legacy;
+		if (a) {
+			let e = await r.derivedGet(i);
+			if (e?.fingerprint === r.id && Array.isArray(e.value)) return e.value;
+		}
+		let o = await this.listNow(n, r);
+		return a && o.ok && await r.derivedPut(i, r.id, o.packs).catch((e) => console.warn("[trpg-library] 记下已装包清单没成功（下次再读）", e)), o.packs;
+	}
+	async listNow(e, t) {
+		let n = e.id, r = await Promise.all([this.lib.brewInstalled(n, t), this.lib.frameOf(e.codeSet, t).then((e) => e.call("brewDocIndex"))]).catch((e) => {
 			if (Oh(e)) return null;
 			throw e;
 		});
-		if (i) {
-			let [e, t] = i, n = new Map(t.map((e) => [e.docIdLocal, e]));
-			return e.map((e) => {
-				let t = e.head, r = e.meta, i = String(t.docIdLocal ?? ""), a = n.get(i), o = Object.fromEntries(Object.entries(a?.props ?? {}).map(([e, t]) => [e, t.filter((e) => !!e)]).filter(([, e]) => e.length > 0)), s = a?.requires ?? Nh(r), c = Object.fromEntries(Object.entries(o).map(([e, t]) => [e, t.length]));
+		if (r) {
+			let [e, t] = r, n = new Map(t.map((e) => [e.docIdLocal, e]));
+			return {
+				ok: !0,
+				packs: e.map((e) => {
+					let t = e.head, r = e.meta, i = String(t.docIdLocal ?? ""), a = n.get(i), o = Object.fromEntries(Object.entries(a?.props ?? {}).map(([e, t]) => [e, t.filter((e) => !!e)]).filter(([, e]) => e.length > 0)), s = a?.requires ?? Nh(r), c = Object.fromEntries(Object.entries(o).map(([e, t]) => [e, t.length]));
+					return {
+						docIdLocal: i,
+						filename: t.filename ?? null,
+						url: t.url ?? null,
+						origin: Ah(t),
+						isEditable: !!t.isEditable,
+						timeAdded: Number(t.timeAdded ?? 0),
+						sources: a?.sources ?? jh(r),
+						sourceInfo: Mh(r),
+						dependencies: r?.dependencies ?? null,
+						includes: r?.includes ?? null,
+						requires: s,
+						props: c,
+						hashes: o,
+						entryCount: Object.values(c).reduce((e, t) => e + t, 0)
+					};
+				})
+			};
+		}
+		let i = await t.kvGet(e.codeSet, "HOMEBREW_2_STORAGE");
+		return {
+			ok: !1,
+			packs: (Array.isArray(i) ? i : []).filter((e) => e?.head).map((e) => {
+				let t = e.head, n = e.body?._meta ?? null;
 				return {
-					docIdLocal: i,
+					docIdLocal: String(t.docIdLocal ?? ""),
 					filename: t.filename ?? null,
 					url: t.url ?? null,
 					origin: Ah(t),
 					isEditable: !!t.isEditable,
 					timeAdded: Number(t.timeAdded ?? 0),
-					sources: a?.sources ?? jh(r),
-					sourceInfo: Mh(r),
-					dependencies: r?.dependencies ?? null,
-					includes: r?.includes ?? null,
-					requires: s,
-					props: c,
-					hashes: o,
-					entryCount: Object.values(c).reduce((e, t) => e + t, 0)
+					sources: jh(n),
+					sourceInfo: Mh(n),
+					dependencies: n?.dependencies ?? null,
+					includes: n?.includes ?? null,
+					requires: Nh(n),
+					props: {},
+					hashes: {},
+					entryCount: 0
 				};
-			});
-		}
-		let a = await r.kvGet(n.codeSet, "HOMEBREW_2_STORAGE");
-		return (Array.isArray(a) ? a : []).filter((e) => e?.head).map((e) => {
-			let t = e.head, n = e.body?._meta ?? null;
-			return {
-				docIdLocal: String(t.docIdLocal ?? ""),
-				filename: t.filename ?? null,
-				url: t.url ?? null,
-				origin: Ah(t),
-				isEditable: !!t.isEditable,
-				timeAdded: Number(t.timeAdded ?? 0),
-				sources: jh(n),
-				sourceInfo: Mh(n),
-				dependencies: n?.dependencies ?? null,
-				includes: n?.includes ?? null,
-				requires: Nh(n),
-				props: {},
-				hashes: {},
-				entryCount: 0
-			};
-		});
+			})
+		};
 	}
 	async sourceInfoMap(e, t) {
 		let n = /* @__PURE__ */ new Map();
