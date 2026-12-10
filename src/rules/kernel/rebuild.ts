@@ -102,17 +102,15 @@ export async function actorPrepared(session: KernelSession, id: string): Promise
   return actors[0]?.system ?? null
 }
 
-/** 引用 → 【库】取条目（中文战役取英文对照）→ 小窗导入/建卡/叠状态。 */
-export async function rebuildActor(opts: {
+export interface EntryFetchOpts {
   lib: ScopedLibrary
-  session: KernelSession
   library: CampaignLibrary
-  actor: RebuildInput
   brewIssue?: (ref: EntryRef, altId: string | null, source: string | null) => string | null
-  view?: import('../../library/revision').LibraryView
-}): Promise<RebuildResult> {
-  const refs = opts.actor.refs
-  if (!refs.length) return { status: 'error', error: '这个人物没有引用，无法重建' }
+  view?: LibraryView
+}
+
+/** 引用 → 【库】取小窗要的条目（中文战役取英文对照）；重建与读档修法术链接共用。 */
+export async function fetchKernelEntries(opts: EntryFetchOpts, refs: KernelRef[]): Promise<{ missing: RebuildMissing[]; entries: Array<{ ref: KernelRef; entry: unknown }>; noEnglish: KernelRef[] }> {
   const fetched = await opts.lib.fetch(opts.library, refs.map((ref) => ({ set: ref.set, prop: ref.prop, hash: ref.hash })), opts.view)
   const missing: RebuildMissing[] = []
   const entries: Array<{ ref: KernelRef; entry: unknown }> = []
@@ -127,6 +125,14 @@ export async function rebuildActor(opts: {
     if (k.noEnglish) noEnglish.push(ref)
     entries.push({ ref, entry: k.entry })
   }
+  return { missing, entries, noEnglish }
+}
+
+/** 引用 → 【库】取条目（中文战役取英文对照）→ 小窗导入/建卡/叠状态。 */
+export async function rebuildActor(opts: EntryFetchOpts & { session: KernelSession; actor: RebuildInput }): Promise<RebuildResult> {
+  const refs = opts.actor.refs
+  if (!refs.length) return { status: 'error', error: '这个人物没有引用，无法重建' }
+  const { missing, entries, noEnglish } = await fetchKernelEntries(opts, refs)
   if (missing.length) return { status: 'missing', missing }
   const monsters = entries.filter((e) => e.ref.prop === 'monster' || e.ref.kind === 'creature')
   if (monsters.length) {

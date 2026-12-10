@@ -9,7 +9,7 @@ import type { ScopedLibrary } from '../../library/scoped'
 import type { LibraryService } from '../../library/service'
 import type { LibraryRevisionStore, LibraryView } from '../../library/revision'
 import type { CampaignLibrary, EntryRef } from '../../library/scopes'
-import { type KernelActor, type KernelDataVersion } from '../../schemas/kernel'
+import { type KernelActor, type KernelDataVersion, type KernelRef } from '../../schemas/kernel'
 import { refKey } from '../../core/saves/split'
 import { executed, type KernelSession } from './host'
 import { PreparedActors, type OffChoices } from './prepared'
@@ -20,7 +20,8 @@ import type { KernelBrewReport } from './frame/brew-input'
 import { hashValue, sha256Hex } from '../../core/hash'
 import { KernelCache, kernelBaseKey, kernelFilesVersion, kernelLangOf, wrapKernelSession } from './cache'
 import type { LibraryDatabase } from '../../library/db'
-import { actorData, rebuildActor, refMapperFor, type RebuildInput, type RebuildResult } from './rebuild'
+import { actorData, fetchKernelEntries, rebuildActor, refMapperFor, type RebuildInput, type RebuildResult } from './rebuild'
+import { repairSpellLinks } from './spell-links'
 import { resolveBuildOptions, traitItemScope, type BuildOptionPlan, type BuildOptionsResult } from './resolve-build-options'
 import type { BuildPick } from './frame/commands-level'
 import type { SheetEdit } from './frame/commands-sheet'
@@ -313,6 +314,10 @@ export class KernelRuntime {
       if (base) hits.push({ index: i, base }); else misses.push(i)
     }
     if (hits.length) {
+      // 旧存档怪物的「施法」法术链接断了的，建回前按作者条目对回（spell-links.ts）
+      const entryOf = async (refs: KernelRef[]) => (await fetchKernelEntries({ lib: this.deps.scoped, library: library ?? await this.library(ownerKey), view: o.view, brewIssue: o.brewIssue }, refs)).entries[0]?.entry ?? null
+      const fixed = await repairSpellLinks(o.session, hits.map((h) => ({ base: h.base, id: actors[h.index].id, refs: actors[h.index].refs })), entryOf)
+      hits.forEach((h, j) => { h.base = fixed[j]! })
       const call = await o.session.call('createActorsFromBase', hits.map((h) => ({ base: h.base, ...(actors[h.index].id ? { id: actors[h.index].id } : {}), state: actors[h.index].state, off: actors[h.index].off })))
       const list = (call.result ?? []) as Array<{ id?: string; data?: Record<string, unknown>; base?: Record<string, unknown>; view?: Record<string, unknown>; offChoices?: OffChoices }>
       if (call.status !== 'complete' || list.length !== hits.length) {
