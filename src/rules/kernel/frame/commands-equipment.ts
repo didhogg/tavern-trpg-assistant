@@ -62,6 +62,8 @@ function allItems(): Promise<any[]> {
   void pending.catch(() => { if (cache === pending) cache = null })
   return pending
 }
+/** 作者导入时要读的三类合集包（CompendiumCacheUtil 自己的三个清单：附加资料、替换资料、物品图片；P7-6 真机实测导入一件物品三类都读）。 */
+const PACK_LISTS = ['getAdditionalDataCompendiums', 'getReplacementDataCompendiums', 'getActorItemImageCompendiums'] as const
 /** 作者给人物导入时会对照附加资料的条目种类（CompendiumCacheUtil.getAdditionalDataCompendiums 认的种类里，人物用得到的）。 */
 const CHARACTER_KINDS = ['class', 'subclass', 'classFeature', 'subclassFeature', 'race', 'raceFeature', 'background', 'backgroundFeature', 'feat', 'optionalfeature', 'item', 'spell']
 /**
@@ -72,7 +74,7 @@ export const warmItems = async (): Promise<number> => {
   const items = await allItems()
   const cache = plutoniumBuild?.CompendiumCacheUtil
   const packs = new Map<string, any>()
-  for (const kind of CHARACTER_KINDS) for (const pack of cache?.getAdditionalDataCompendiums?.({ entityType: kind }) ?? []) packs.set(pack.collection, pack)
+  for (const kind of CHARACTER_KINDS) for (const list of PACK_LISTS) for (const pack of cache?.[list]?.({ entityType: kind }) ?? []) packs.set(pack.collection, pack)
   for (const pack of packs.values()) {
     await new Promise((resolve) => setTimeout(resolve, 0))
     await cache.pGetCompendiumData(pack, { isContent: true })

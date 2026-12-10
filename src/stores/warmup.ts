@@ -4,6 +4,7 @@
 // 续命：作者的合集包缓存只留 60 秒（Plutonium CompendiumCacheUtil._CACHE_DURATION_SECS = 60 * 1_000），过期后下一次
 // 从库加东西要重读；插件窗口开着时提前续一次，用的仍是作者自己的读取入口（frame warmImport → commands-equipment.ts warmItems）。
 import { defineStore } from 'pinia'
+import { watch } from 'vue'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { CORE_PARTS, DEFAULT_PARTS, usePersonStore } from './person'
@@ -28,12 +29,22 @@ export const useWarmupStore = defineStore('warmup', () => {
     await new Promise<void>((resolve) => (ric ? ric(() => resolve(), { timeout: 500 }) : setTimeout(resolve, 30)))
     await roster.whenIdle()
   }
+  let lastWarm = 0
   const warmImport = async (ownerKey: string): Promise<void> => {
     const { session } = await app.svc().backend.kernel.session(ownerKey)
     await (session.call as unknown as (fn: string) => Promise<unknown>)('warmImport')
+    lastWarm = Date.now()
   }
+  /** 作者缓存快过期了就续一次（只读；作者命中缓存会把时间刷新）。 */
+  const keepWarm = (ownerKey: string): void => {
+    if (!ui.windowOpen || campaign.readOnly || campaign.owner?.ownerKey !== ownerKey || Date.now() - lastWarm < AUTHOR_CACHE_MS - KEEP_AHEAD_MS) return
+    void warmImport(ownerKey).catch((error: unknown) => console.warn('[trpg-assistant] 续作者缓存没成功', error))
+  }
+  let warmedOwner: string | null = null
+  // 插件窗口打开时：上次预读超过 50 秒就马上补一次（窗口关着时不续）
+  watch(() => ui.windowOpen, (open) => { if (open && warmedOwner) keepWarm(warmedOwner) })
 
-  function stopKeep(): void { if (keep) { clearInterval(keep); keep = null } }
+  function stopKeep(): void { if (keep) { clearInterval(keep); keep = null } warmedOwner = null }
 
   /** 换战役 / 读档 / 内核开机后调；ownerKey = null 表示停。 */
   async function start(ownerKey: string | null): Promise<void> {
@@ -58,10 +69,7 @@ export const useWarmupStore = defineStore('warmup', () => {
     } catch (error) {
       if (live()) console.warn('[trpg-assistant] 预热没做完（不影响使用，只是第一下会慢一点）', error)
     } finally {
-      if (live()) keep = setInterval(() => {
-        if (!ui.windowOpen || campaign.readOnly || campaign.owner?.ownerKey !== ownerKey) return
-        void warmImport(ownerKey).catch((error: unknown) => console.warn('[trpg-assistant] 续作者缓存没成功', error))
-      }, AUTHOR_CACHE_MS - KEEP_AHEAD_MS)
+      if (live()) { warmedOwner = ownerKey; keep = setInterval(() => keepWarm(ownerKey), KEEP_AHEAD_MS) }
     }
   }
 
