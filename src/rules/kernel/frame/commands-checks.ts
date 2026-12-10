@@ -196,11 +196,6 @@ function buildResult(kind: CheckKind, key: string | null, ability: string | null
   }
 }
 
-/** P7-11 行动整机的检定道复用同一套官方检定入口。 */
-export function runCheck(a: any, req: CheckRequest, rollSummary: (roll: any) => any): Promise<CheckRollResult> {
-  return CHECK_HANDLERS[req.kind](a, req, rollSummary)
-}
-
 export function createCheckCommands(operate: Operate, actor: ActorGetter, rollSummary: (roll: any) => any) {
   return {
     checkOptions: (actorId: string) => operate([], async (): Promise<CheckOptionsRaw> => {

@@ -90,6 +90,8 @@ export interface KernelPreviewRow {
   change: KernelChange
   before: unknown
   after: unknown
+  /** 这一行老的按变更反推路径算不出改后（例如官方施法道具缓存的法术、物品上的附魔）；真正写入走 apply 的整人比对，不受影响。 */
+  unreadable?: string
 }
 
 const DEFAULT_UNDO_LIMIT = 50
@@ -316,10 +318,15 @@ export class KernelSaveService {
       const actorId = actorIdOf(change)
       const actor = kernel.actors.find((item) => item.id === actorId) ?? null
       const before = isCombatChange(change) ? clone(kernel.combat) : actor ? clone(actor.state) : null
-      const after = isCombatChange(change)
-        ? applyCombatChange(kernel.combat, change)
-        : actor ? applyActorChanges(actor, [change], mapper).state : null
-      return { actorId, actorName: actor?.name ?? null, change, before, after }
+      try {
+        const after = isCombatChange(change)
+          ? applyCombatChange(kernel.combat, change)
+          : actor ? applyActorChanges(actor, [change], mapper).state : null
+        return { actorId, actorName: actor?.name ?? null, change, before, after }
+      } catch (error) {
+        // 预览只是改前 / 改后对照；一行算不出不该挡住整条命令（P7-11：官方施法道具缓存法术、附魔会走到这里）
+        return { actorId, actorName: actor?.name ?? null, change, before, after: null, unreadable: error instanceof Error ? error.message : String(error) }
+      }
     })
     return { revision: kernel.revision, rows }
   }

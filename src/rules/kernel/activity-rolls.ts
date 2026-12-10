@@ -1,12 +1,4 @@
-import type { CheckAdvMode, CheckDieSummary } from './checks'
-
-export interface ActivityAttackRequest {
-  itemId: string
-  activityId?: string | null
-  mode?: CheckAdvMode
-  bonus?: string
-  target?: number | null
-}
+import type { CheckDieSummary } from './checks'
 
 export interface ActivityAttackResult {
   itemId: string
@@ -22,13 +14,6 @@ export interface ActivityAttackResult {
   dice: CheckDieSummary[]
   hasDamage: boolean
   damageActivityId: string | null
-}
-
-export interface ActivityDamageRequest {
-  itemId: string
-  activityId?: string | null
-  critical?: boolean
-  bonus?: string
 }
 
 export interface ActivityDamagePart {

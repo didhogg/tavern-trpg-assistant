@@ -2,7 +2,7 @@
 // 预览和确认是同一次运行：预览跑完由调用方撤销，确认则把同一份变更写进存档（P7-11 执行文档 §2）。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象无 TypeScript 声明 */
 import type { ActionRecipe, ActionReport, WorkflowUsageOverrides } from '../workflow-types'
-import { cardInfo } from './action-card'
+import { cardInfo, checkButton } from './action-card'
 import { applyEnchant, applyForm, applyToTarget, type ApplyCtx } from './action-apply'
 import { rollAttackLane, rollCheckLanes, rollDamageLane, rollFormulaLane, rollSaveLanes, type RollCtx } from './action-rolls'
 import type { LaneDice } from './dice-lanes'
@@ -75,6 +75,9 @@ export async function actionRun(actor: (id: string) => any, recipe: ActionRecipe
   const source = item.system.activities?.get(recipe.activityId) ?? usable[0]
   if (!source) throw Error('这项物品没有可用的动作')
   const messagesBefore = new Set(g.game.messages.keys())
+  // 「变成另一生物」用之前官方会弹窗让玩家挑生物（queryActor）——那是地图部分（P7-11 执行文档 §3），这里先不挑，卡上留给地图接线。
+  const asksCreature = typeof source.queryActor === 'function' && !Object.hasOwn(source, 'queryActor')
+  if (asksCreature) source.queryActor = async () => null
   try {
     // ① 官方「用」：消耗、升环、专注、施法道具缓存法术、转发，全由官方处理，并生成聊天卡。
     const used = await withNotes(() => dice.lane('use', () => source.use(usageConfig(recipe.usage, source), { configure: false }, { create: true })))
@@ -106,7 +109,7 @@ export async function actionRun(actor: (id: string) => any, recipe: ActionRecipe
     }
     const formula = info.hasFormula ? await rollFormulaLane(rc) : null
     const saves = info.hasSave ? await rollSaveLanes(rc) : []
-    const checks = info.hasCheck ? await rollCheckLanes(rc, info.checkSpec) : []
+    const checks = info.hasCheck ? await rollCheckLanes(rc, checkButton(act, card)) : []
     // ④ 卡上应用
     const ac: ApplyCtx = { ...rc, card, caster }
     const out: ActionReport['targets'] = []
@@ -126,6 +129,7 @@ export async function actionRun(actor: (id: string) => any, recipe: ActionRecipe
       casterName: String(caster.name ?? ''), itemName: String(item.name ?? ''), activityName: String(source.name ?? act.name ?? ''),
     }
   } finally {
+    if (asksCreature) delete source.queryActor
     // 卡只是运行中的媒介，不留在小窗里（存档本来就不收聊天卡）。
     await settled()
     const extra = [...g.game.messages.keys()].filter((id: string) => !messagesBefore.has(id))

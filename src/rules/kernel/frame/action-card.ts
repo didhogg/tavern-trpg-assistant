@@ -1,7 +1,6 @@
 // P7-11 从官方聊天卡读出向导要的东西：按钮（官方 _usageChatButtons 登记 = 向导步骤）、效果、豁免 / 检定、伤害类型选择、地图留口。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象无 TypeScript 声明 */
 import type { ActionCardInfo, ActionMapAction, WorkflowOnSave, WorkflowSelectOption } from '../workflow-types'
-import { buildCheckSpec } from './workflow-prepare-parts'
 import { computeDamageFormulaHint, damageTypeLabel, loc } from './workflow-helpers'
 
 const g = globalThis as any
@@ -58,6 +57,24 @@ function enchantInfo(act: any, actors: any[]): ActionCardInfo['enchant'] {
   return { profiles, items }
 }
 
+/** 卡上第一个「检定」按钮的数据（官方按钮 dataset：ability / dc / skill / tool）。 */
+export function checkButton(act: any, card: any): Record<string, any> | null {
+  const b = [...(act._usageChatButtons?.(card) ?? [])].find((x: any) => x.action === 'rollCheck')
+  return b ? { ...(b.dataset ?? {}) } : null
+}
+
+function checkSpecOf(act: any, card: any): ActionCardInfo['checkSpec'] {
+  const d = checkButton(act, card)
+  if (!d) return null
+  const C = g.CONFIG?.DND5E
+  const dcRaw = d.dc ?? act.check?.dc?.value
+  const dc = dcRaw === '' || dcRaw === undefined || dcRaw === null || !Number.isFinite(Number(dcRaw)) ? null : Number(dcRaw)
+  const ability = d.ability ? String(d.ability) : null
+  if (d.skill) return { kind: 'skill', key: String(d.skill), ability, dc, label: loc(C?.skills?.[d.skill]?.label || d.skill) }
+  if (d.tool) return { kind: 'tool', key: String(d.tool), ability, dc, label: C?.tools?.[d.tool]?.label ? loc(C.tools[d.tool].label) : String(act.item?.name ?? d.tool) }
+  return { kind: 'ability', key: ability ?? 'str', ability, dc, label: loc(C?.abilities?.[ability ?? '']?.label || ability || '属性检定') }
+}
+
 export function cardInfo(card: any, act: any, actors: any[]): ActionCardInfo {
   const buttons = [...(act._usageChatButtons?.(card) ?? [])].filter((b: any) => !act.shouldHideChatButton?.(b, card))
   const actions = buttons.map((b: any) => String(b.action))
@@ -83,7 +100,7 @@ export function cardInfo(card: any, act: any, actors: any[]): ActionCardInfo {
     saveSpec: has('rollSave')
       ? { abilities: saveAbilities, dc: Number(act.save?.dc?.value ?? 10), onSave, onSaveLabel: ON_SAVE_LABELS[onSave] }
       : null,
-    checkSpec: has('rollCheck') ? buildCheckSpec(act, act.item) : null,
+    checkSpec: has('rollCheck') ? checkSpecOf(act, card) : null,
     utilitySpec: has('rollFormula') && rollFormula ? { formula: rollFormula, label: String(act.roll?.name || act.roll?.label || '公式') } : null,
     healSpec: has('rollHealing') ? { isTempHp: !!act.healing?.types?.has?.('temphp'), formula: String(act.healing?.formula ?? '') } : null,
     damageHint: computeDamageFormulaHint(act),

@@ -1,9 +1,8 @@
-// P7-4 第二批后端准备拆分：活动摘要、法术位候选、消耗目标清单与阻塞项构建。
+// 行动向导第一步（「用」之前）的拆分：活动摘要、法术位候选、消耗目标清单与阻塞项构建。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象无 TypeScript 声明 */
-import type { CheckKind } from '../checks'
 import type {
   WorkflowActivitySummary, WorkflowActivityType, WorkflowBlocker, WorkflowConcEffectInfo,
-  WorkflowCheckSpec, WorkflowResourceOption, WorkflowSlotOption, WorkflowUsageOverrides,
+  WorkflowResourceOption, WorkflowSlotOption, WorkflowUsageOverrides,
 } from '../workflow-types'
 import { loc, stripHtml } from './workflow-helpers'
 
@@ -116,21 +115,6 @@ export function collectResources(targets: any[], keyPath: 'consume.resources' | 
     })
   }
   return out
-}
-
-export function buildCheckSpec(effAct: any, item: any): WorkflowCheckSpec | null {
-  if (effAct.type !== 'check') return null
-  const associated = [...(effAct.check?.associated ?? [])]
-  if (!associated.length && item.type === 'tool' && item.system?.type?.baseItem) associated.push(item.system.type.baseItem)
-  const first = associated[0] ?? ''
-  const C = g.CONFIG?.DND5E
-  const kind: CheckKind = first && first in (C?.skills ?? {}) ? 'skill' : first && first in (C?.tools ?? {}) ? 'tool' : 'ability'
-  const ability = String((first ? effAct.getAbility?.(first) : null) ?? effAct.check?.ability ?? '') || null
-  const dcVal = Number(effAct.check?.dc?.value)
-  const label = kind === 'skill' ? loc(C?.skills?.[first]?.label || first)
-    : kind === 'tool' ? (C?.tools?.[first]?.label ? loc(C.tools[first].label) : first)
-    : loc(C?.abilities?.[ability ?? '']?.label || ability || '属性检定')
-  return { kind, key: first || ability || 'str', ability, dc: Number.isFinite(dcVal) ? dcVal : null, label }
 }
 
 export function buildConfigBlockers(params: {

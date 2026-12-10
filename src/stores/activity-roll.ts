@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { reactive, ref, shallowRef, watch } from 'vue'
 import type { ActivityAttackResult, ActivityDamageResult } from '../rules/kernel/activity-rolls'
+import type { ActionRecipe, ActionReport } from '../rules/kernel/workflow-types'
+import { addPoint, newRecipe, touchedOf } from './action-workflow-recipe'
 import type { CheckAdvMode } from '../rules/kernel/checks'
 import { executed } from '../rules/kernel/host'
 import { useAppStore } from './app'
@@ -110,23 +112,30 @@ export const useActivityRollStore = defineStore('activity-roll', () => {
     return r.used[0].value
   }
 
-  async function runAttempt<T>(owner: string, actorId: string, fn: string, req: unknown): Promise<T> {
-    const consumed: number[] = []
-    for (let step = 0; step < 24; step++) {
-      const tried = await backend().attempt(owner, actorId, fn, actorId, req, consumed)
+  /** P7-11：列上试掷也走行动整机（官方「用」→ 卡 → 按道掷骰），不扣资源、不改目标，跑完撤销。缺骰点向骰盘要。 */
+  async function runTrial(owner: string, recipe: ActionRecipe): Promise<ActionReport> {
+    let r = recipe
+    for (let step = 0; step < 48; step++) {
+      const tried = await backend().attempt(owner, r.casterId, 'actionRun', r)
       const status = tried.outcome.status
-      if (status === 'missing' && tried.outcome.missing?.dice) {
-        if (tried.changes.length) await backend().cancel(owner, [actorId])
-        consumed.push(await takeDie(Number(tried.outcome.missing.dice.faces) || 20))
-        continue
-      }
-      if (!executed(status) || !tried.outcome.result) {
-        if (tried.changes.length) await backend().cancel(owner, [actorId])
-        throw new Error(tried.outcome.error ?? `掷骰未能完成（${status}）`)
-      }
-      return tried.outcome.result as T
+      if (tried.changes.length) await backend().cancel(owner, touchedOf(r))
+      const need = tried.outcome.missing?.dice as { faces: number; lane?: string } | undefined
+      if (status === 'missing' && need?.lane) { r = addPoint(r, need.lane, await takeDie(Number(need.faces) || 20)); continue }
+      if (!executed(status) || !tried.outcome.result) throw new Error(tried.outcome.error ?? `掷骰未能完成（${status}）`)
+      const rep = tried.outcome.result as ActionReport
+      if (rep.blocked.length) throw new Error(rep.blocked.join('；'))
+      return rep
     }
     throw new Error('掷骰步骤过多，已中止')
+  }
+
+  /** 试掷用的选择单：不消耗、不开专注、不选目标。 */
+  function trialRecipe(cur: QuickActivityContext, activityId: string | null): ActionRecipe {
+    const id = activityId ?? ''
+    return {
+      ...newRecipe(cur.actorId, cur.itemId, id, { activityId: id || undefined, consumeAction: false, consumeSpellSlot: false, consumeResources: false, causeResources: false, concentrationBegin: false }),
+      apply: false,
+    }
   }
 
   function typeName(key: string, fallback: string | null): string {
@@ -145,10 +154,14 @@ export const useActivityRollStore = defineStore('activity-roll', () => {
             const acTrim = String(draft.targetAc ?? '').trim()
             const target = acTrim !== '' && Number.isFinite(Number(acTrim)) ? Number(acTrim) : null
             const bonusTrim = String(draft.bonus ?? '').trim()
-            const res = await runAttempt<ActivityAttackResult>(owner, cur.actorId, 'activityAttackRoll', {
-              itemId: cur.itemId, activityId: cur.activityId, mode: draft.mode,
-              ...(bonusTrim ? { bonus: bonusTrim } : {}), ...(target !== null ? { target } : {}),
-            })
+            const rep = await runTrial(owner, { ...trialRecipe(cur, cur.activityId), attacks: [{ targetId: null, mode: draft.mode, bonus: bonusTrim, acOverride: target, manualHit: null, manualCrit: null }], lanes: { 'attack:0': [] } })
+            const a = rep.attacks[0]
+            if (!a) throw new Error('这项物品没有可用的命中动作')
+            const res: ActivityAttackResult = {
+              itemId: cur.itemId, activityId: rep.card?.activityId ?? String(cur.activityId ?? ''), formula: a.formula, total: a.total, target: a.targetAc,
+              success: a.targetAc !== null ? a.hit : null, natural: a.natural, mode: a.mode, isCritical: a.isCritical, isFumble: a.isFumble, dice: a.dice,
+              hasDamage: !!rep.card?.hasDamage, damageActivityId: rep.card?.hasDamage ? rep.card.activityId : null,
+            }
             attackResult.value = res
             const modeTag = res.mode === 'adv' ? ' 优势' : res.mode === 'dis' ? ' 劣势' : ''
             const acTag = res.target !== null ? ` · 对 AC ${res.target} ${res.success ? '命中' : '未中'}` : ''
@@ -170,10 +183,15 @@ export const useActivityRollStore = defineStore('activity-roll', () => {
             }).id
           } else {
             const bonusTrim = String(draft.bonus ?? '').trim()
-            const raw = await runAttempt<ActivityDamageResult>(owner, cur.actorId, 'activityDamageRoll', {
-              itemId: cur.itemId, activityId: cur.activityId, critical: draft.critical,
-              ...(bonusTrim ? { bonus: bonusTrim } : {}),
-            })
+            const base = trialRecipe(cur, cur.activityId)
+            const first = await runTrial(owner, base)
+            const viaAttack = !!first.card?.hasAttack
+            const rep = await runTrial(owner, viaAttack
+              ? { ...base, damageBonus: bonusTrim, attacks: [{ targetId: null, mode: 'rule', bonus: '', acOverride: null, manualHit: true, manualCrit: draft.critical }], lanes: { 'damage:0': [] } }
+              : { ...base, damageBonus: bonusTrim, damageCritical: draft.critical, lanes: { damage: [] } })
+            const d = rep.damages[viaAttack ? 'damage:0' : 'damage']
+            if (!d) throw new Error('这项物品没有可用的伤害或治疗公式')
+            const raw: ActivityDamageResult = { itemId: cur.itemId, activityId: rep.card?.activityId ?? '', isCritical: d.isCritical || draft.critical, isHealing: d.isHealing, total: d.total, formula: d.formula, parts: d.parts }
             const parts: ActivityDamagePartView[] = raw.parts.map((p) => ({
               formula: p.formula, total: p.total, label: typeName(p.type, p.typeLabel), dice: p.dice,
             }))

@@ -93,7 +93,7 @@ try {
       return got
     }
     const items = await addByName('item', [/^轻弩$/, /^治疗药水$/])
-    const spells = await addByName('spell', [/^(光导箭|导引箭|曳光箭|曳光弹|致伤术)$/, /^圣火术$/])
+    const spells = await addByName('spell', [/^(光导箭|导引箭|曳光箭|曳光弹|致伤术)$/, /^圣火术$/, /^法师护甲$/])
     const feats = await addByName('feat', [/^警觉$/])
     await person.reload()
     const crossbow = person.sheet.items.find(i => /Light Crossbow|轻弩/.test(i.name))
@@ -251,6 +251,55 @@ try {
   const sacredSummary = await page.getByTestId('wf-step-summary').innerText()
   assert.ok(sacredSummary.includes('HP 7 → 1'), `圣火术豁免失败应对地精扣血 6 (HP 7 → 1): ${sacredSummary}`)
   await shot('workflow-narrow-summary')
+
+  // 6. P7-11 整机：法师护甲的效果真的挂到目标身上（以前效果编号读错，全部「0 个影响」）；新加进来的施法怪物「施法」能用（链接按导入顺序重连）
+  const machine = await ev(`(async () => {
+    const h = await import('/work/e2e-lib/harness.js')
+    const owner = camp.owner.ownerKey
+    const ppl = be.people
+    const run = async (recipe) => {
+      for (let i = 0; i < 40; i++) {
+        const t = await ppl.attempt(owner, recipe.casterId, 'actionRun', recipe)
+        if (t.changes?.length) await ppl.cancel(owner, [...new Set([recipe.casterId, ...recipe.targets])])
+        const need = t.outcome?.missing?.dice
+        if (t.outcome?.status === 'missing' && need?.lane) { recipe = { ...recipe, lanes: { ...recipe.lanes, [need.lane]: [...(recipe.lanes[need.lane] ?? []), 1] } }; continue }
+        return t.outcome
+      }
+    }
+    const base = (casterId, itemId, activityId, targets) => ({ casterId, itemId, activityId, usage: { activityId, consumeSpellSlot: false, consumeAction: false, consumeResources: false }, targets, apply: true, attacks: [], saveAbility: null, saveBonus: '', saves: {}, checks: {}, damageBonus: '', damageCritical: false, damageTypes: {}, formulaBonus: '', conc: {}, effects: {}, enchant: null, lanes: {} })
+    await person.reload()
+    const armor = person.sheet.items.find(i => i.type === 'spell' && /法师护甲|Mage Armor/.test(i.name))
+    const act = armor && Object.keys(armor.system.activities ?? {})[0]
+    let mage = null
+    if (armor) {
+      const first = await run(base(${JSON.stringify(ids.partyId)}, armor.id ?? armor._id, act, [${JSON.stringify(ids.enemyId)}]))
+      const effIds = first?.result?.card?.effects?.map(e => e.id) ?? []
+      const done = await run({ ...base(${JSON.stringify(ids.partyId)}, armor.id ?? armor._id, act, [${JSON.stringify(ids.enemyId)}]), effects: { [${JSON.stringify(ids.enemyId)}]: effIds } })
+      mage = { effIds, applied: done?.result?.targets?.[0]?.effectsApplied ?? [], status: done?.status, error: first?.error ?? done?.error ?? null, blocked: first?.result?.blocked ?? null, act }
+    }
+    const lib = await be.kernelSave.libraryOf(owner)
+    const pool = await h.scoped.query(lib, 'monster')
+    const caster = pool.find(r => /^(侍僧|法师|邪教徒|德鲁伊)$/.test(String(r.item?.name)))
+    let monster = null
+    if (caster) {
+      const made = await camp.backendWrite(k => be.people.fromTemplate(k, caster.ref, 1, { category: 'enemy' }))
+      const mid = made.made.actors[0].id
+      await ppl.load(owner, [mid])
+      const k = await be.kernelSave.read(owner)
+      const doc = k.actors.find(a => a.id === mid)?.doc
+      const casts = []
+      for (const it of doc?.items ?? []) for (const [aid, a] of Object.entries(it.system?.activities ?? {})) if (a.type === 'cast') casts.push([it._id, aid])
+      const outs = []
+      for (const [iid, aid] of casts.slice(0, 4)) { const o = await run(base(mid, iid, aid, [])); outs.push(o?.status === 'complete' && o.result?.card ? 'ok' : String(o?.error ?? o?.result?.blocked?.join('/') ?? o?.status)) }
+      monster = { name: String(caster.item.name), casts: casts.length, outs }
+    }
+    return { mage, monster }
+  })()`)
+  console.log('P7-11 整机:', JSON.stringify(machine))
+  assert.ok(machine.mage, '应造出法师护甲')
+  assert.ok(machine.mage.effIds.length >= 1, `法师护甲卡上应读出效果编号: ${JSON.stringify(machine.mage)}`)
+  assert.ok(machine.mage.applied.length >= 1, `法师护甲效果应挂到目标身上: ${JSON.stringify(machine.mage)}`)
+  if (machine.monster?.casts) assert.ok(machine.monster.outs.every(o => o === 'ok'), `新加怪物的施法应能用: ${JSON.stringify(machine.monster)}`)
 
   const realErrors = pageErrors.filter((e) => !/gendata-nav-adventure-book-index/.test(e))
   assert.equal(realErrors.length, 0, `存在未捕获页面异常: ${realErrors.join(' | ')}`)

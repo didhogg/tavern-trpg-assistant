@@ -1,12 +1,10 @@
 // P7-11 按骰道调用官方卡按钮背后的同一个掷骰方法（attack.mjs / save.mjs / check.mjs / damage.mjs / heal.mjs / utility.mjs 的按钮处理器）。
 // 目标不从画布取，取选择单里的人；骰点由 dice-lanes 按道喂。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象无 TypeScript 声明 */
-import type { CheckKind } from '../checks'
 import type {
   ActionAttackOut, ActionCheckOut, ActionRecipe, ActionSaveOut, WorkflowDamageRollResult,
 } from '../workflow-types'
 import type { LaneDice } from './dice-lanes'
-import { runCheck } from './commands-checks'
 import { advModeOf, cleanBonus, damageTypeLabel, naturalOf, rollOpt } from './workflow-helpers'
 
 const g = globalThis as any
@@ -121,19 +119,40 @@ export async function rollSaveLanes(c: RollCtx): Promise<ActionSaveOut[]> {
   return out
 }
 
-/** 检定（同官方 CheckActivity#rollCheck：技能 / 工具 / 属性；没选目标时施法者自己掷）。 */
-export async function rollCheckLanes(c: RollCtx, spec: { kind: CheckKind; key: string; ability: string | null; dc: number | null } | null): Promise<ActionCheckOut[]> {
-  if (!spec) return []
+/** 检定（同官方 CheckActivity#rollCheck：属性 / 技能 / 工具与 DC 取卡上按钮；活动加值、工具物品自带加值照官方；没选目标时施法者自己掷）。 */
+export async function rollCheckLanes(c: RollCtx, button: Record<string, any> | null): Promise<ActionCheckOut[]> {
+  if (!button) return []
   const out: ActionCheckOut[] = []
+  const act = c.act
+  const { ability, skill, tool } = button
+  const dc = Number.isFinite(Number(button.dc)) && button.dc !== '' && button.dc !== undefined ? Number(button.dc) : (Number.isFinite(Number(act.check?.dc?.value)) ? Number(act.check.dc.value) : null)
+  const ownerData = act.getRollData()
+  if (act.ability === 'spellcasting') ownerData.mod = act.actor?.system?.abilities?.[act.spellcastingAbility]?.mod ?? 0
+  const Basic = g.CONFIG.Dice.BasicRoll
+  const bonus = Basic.replaceFormulaData(act.check?.bonus ?? '', ownerData, { missing: 0 })
+  const bonusData = Basic.constructParts({ activityBonus: bonus })
   const who = c.recipe.targets.length ? c.recipe.targets : [c.recipe.casterId]
   for (const tid of who) {
     const lane = `check:${tid}`
     if (!(lane in c.recipe.lanes)) continue
     const a = c.actor(tid)
     const plan = c.recipe.checks[tid]
-    const res = await c.dice.lane(lane, () => runCheck(a, { kind: spec.kind, key: spec.key, ability: spec.ability ?? undefined, mode: plan?.mode, target: spec.dc ?? undefined }, c.summary))
-    const passed = spec.dc === null ? null : Number(res.total) >= spec.dc
-    out.push({ actorId: String(a.id), actorName: String(a.name ?? ''), formula: String(res.formula ?? ''), total: Number(res.total ?? 0), dc: spec.dc, passed: plan?.manualPassed ?? passed, dice: res.dice ?? [] })
+    const rollData: Record<string, any> = { ...(dc !== null ? { target: dc } : {}), ...rollOpt(plan?.mode) }
+    if (ability && (ability in (g.CONFIG.DND5E.abilities ?? {}) || ability === 'spellcasting')) rollData.ability = ability
+    if (bonusData.parts.length) rollData.rolls = [bonusData]
+    const rolls = await c.dice.lane(lane, () => {
+      if (skill) return a.rollSkill({ ...rollData, skill }, NO_DIALOG, NO_MESSAGE)
+      if (tool) {
+        const own = act.item?.type === 'tool' && (!act.item.system?.type?.baseItem || tool === act.item.system.type.baseItem)
+        return a.rollToolCheck({ ...rollData, tool, ...(own ? { bonus: act.item.system.bonus, prof: act.item.system.prof, item: act.item } : {}) }, NO_DIALOG, NO_MESSAGE)
+      }
+      return a.rollAbilityCheck(rollData, NO_DIALOG, NO_MESSAGE)
+    })
+    const roll = rolls?.[0]
+    if (!roll) throw Error(`未能为「${a.name}」掷出检定`)
+    const s = c.summary(roll)
+    const total = Number(s.total ?? 0)
+    out.push({ actorId: String(a.id), actorName: String(a.name ?? ''), formula: String(s.formula ?? ''), total, dc, passed: plan?.manualPassed ?? (dc === null ? null : total >= dc), dice: s.dice ?? [] })
   }
   return out
 }
