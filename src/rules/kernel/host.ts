@@ -13,7 +13,7 @@ import { kernelDataSource } from '../../library/sources'
 import type { KERNEL_COMMANDS } from './frame/commands'
 import type { KernelInput } from './frame/world'
 import type { PreparedBrew } from './brews'
-import type { KernelBrewReport } from './frame/brew-input'
+import type { KernelBrewReport, KnownBrewCheck } from './frame/brew-input'
 
 export type { KernelInput }
 
@@ -76,7 +76,7 @@ export function kernelHandlers({ pluginRoot, data, fetchImpl = fetch, moduleRoot
 
 type Commands = typeof KERNEL_COMMANDS & {
   boot(input: KernelInput): unknown
-  loadBrews(brews: PreparedBrew[], itemMasteries: unknown[]): KernelBrewReport
+  loadBrews(brews: PreparedBrew[], itemMasteries: unknown[], known?: KnownBrewCheck | null): KernelBrewReport
   status(): unknown
   reserveActorIds(ids: string[]): void
   presentActorIds(): string[]

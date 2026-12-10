@@ -7,7 +7,7 @@ import { hashValue } from '../../core/hash'
 import { libraryBrews, type PreparedBrew } from './brews'
 import { BREW_FILE_DIR, libraryData, startKernel, type KernelInput, type KernelSession } from './host'
 import type { FileProvider } from '../../library/files'
-import type { KernelBrewReport } from './frame/brew-input'
+import type { KernelBrewReport, KnownBrewCheck } from './frame/brew-input'
 
 /**
  * 交给结算小窗的自制包（拍平「复制」后的副本）。结果只由「这一版库 + 语言」决定（已发布的库版本不可变），
@@ -60,7 +60,9 @@ export async function openKernel(opts: {
     const { boot, report } = await withTimeout(async () => {
       const boot = await session.boot(opts.input)
       lap('规则启动')
-      const report = opts.brews.length ? await session.call('loadBrews', opts.brews, opts.itemMasteries) : { loaded: [], flattened: 0, excluded: [] }
+      const known = opts.brews.length ? await knownBrewCheck(opts.view, opts.input) : null
+      const report = opts.brews.length ? await session.call('loadBrews', opts.brews, opts.itemMasteries, known) : { loaded: [], flattened: 0, excluded: [] }
+      if (opts.brews.length && !known) await rememberBrewCheck(opts.view, opts.input, report)
       lap('载入自制')
       return { boot, report }
     }, '准备结算资料', opts.timeoutMs)
@@ -73,4 +75,18 @@ export async function openKernel(opts: {
     session.close()
     throw e
   }
+}
+
+/** 自制包试算结果按「已发布库版本 + 结算内核版本」记住（brew-input.ts KnownBrewCheck）；旧格式库不记。 */
+const BREW_CHECK_KEY = 'kernel-brew-check'
+const brewCheckPrint = (view: LibraryView, input: KernelInput): string => `${view.id}|${input.cacheKey ?? hashValue(input)}`
+async function knownBrewCheck(view: LibraryView, input: KernelInput): Promise<KnownBrewCheck | null> {
+  if (!view.published || view.legacy) return null
+  const hit = await view.derivedGet(`${BREW_CHECK_KEY}:${input.language}`).catch(() => undefined)
+  return hit?.fingerprint === brewCheckPrint(view, input) ? hit.value as KnownBrewCheck : null
+}
+async function rememberBrewCheck(view: LibraryView, input: KernelInput, report: KernelBrewReport): Promise<void> {
+  if (!view.published || view.legacy) return
+  const value: KnownBrewCheck = { loaded: report.loaded, excluded: report.excluded.map((x) => ({ docIdLocal: x.docIdLocal, reason: x.reason })) }
+  await view.derivedPut(`${BREW_CHECK_KEY}:${input.language}`, brewCheckPrint(view, input), value).catch((e: unknown) => console.warn('[trpg-assistant] 记下自制包试算结果没成功（下次开机重算）', e))
 }

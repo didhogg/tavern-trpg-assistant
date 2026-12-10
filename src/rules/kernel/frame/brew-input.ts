@@ -8,6 +8,12 @@ export interface KernelBrewReport {
   excluded: ExcludedBrew[]
 }
 
+/**
+ * 上次同一版库、同一版结算内核试算出的结果（P7-7 ⑦）：哪些包能用、哪些被排除及原因。
+ * 试算结果只由这两者决定，给了就不再整组试合并一遍（真机开机时这一步和真正载入各占一半，整页卡住 3.5 秒）。
+ */
+export interface KnownBrewCheck { loaded: string[]; excluded: Array<{ docIdLocal: string; reason: string }> }
+
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e)
 
 export async function selectBrews(
@@ -63,7 +69,7 @@ export async function selectBrews(
 }
 
 /** 只在结算小窗自己的内存里放作者包对象。pSetBrew 也让跨包依赖走作者自己的取数入口。 */
-export async function loadBrews(brews: PreparedBrew[], itemMasteries: unknown[]): Promise<KernelBrewReport> {
+export async function loadBrews(brews: PreparedBrew[], itemMasteries: unknown[], known?: KnownBrewCheck | null): Promise<KernelBrewReport> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Plutonium 的 JS 全局对象
   const { BrewUtil2: manager, DataUtil: data, Parser: parser, Renderer: renderer } = globalThis as any
   // 作者读取包时会先初始化迁移器，合并入口依赖这个顺序。
@@ -138,7 +144,9 @@ export async function loadBrews(brews: PreparedBrew[], itemMasteries: unknown[])
   }
 
   const official = new Set(Object.keys(parser.SOURCE_JSON_TO_FULL).map((source) => source.toLowerCase()))
-  const { accepted, errors } = await selectBrews(brews, official, check)
+  const { accepted, errors } = known
+    ? { accepted: brews.filter((b) => known.loaded.includes(b.pack.docIdLocal)), errors: new Map(known.excluded.map((x) => [x.docIdLocal, x.reason] as const)) }
+    : await selectBrews(brews, official, check)
   const docs = accepted.map((brew) => brew.doc)
   await manager.pSetBrew(docs)
   if (docs.length) item.addPrereleaseBrewPropertiesAndTypesFrom({ data: { itemMastery: itemMasteries } })
@@ -155,7 +163,8 @@ export async function loadBrews(brews: PreparedBrew[], itemMasteries: unknown[])
       const error = errors.get(pack.docIdLocal)
       if (error === undefined) return []
       const details = failures.map(({ name, reason }) => `${name}：${reason}`)
-      return [{ docIdLocal: pack.docIdLocal, filename: pack.filename, sources: pack.sources, reason: [error, ...details].join('\n') }]
+      // 记下的原因已经带了拍平失败的细节，不再重复拼
+      return [{ docIdLocal: pack.docIdLocal, filename: pack.filename, sources: pack.sources, reason: known ? error : [error, ...details].join('\n') }]
     }),
   }
 }

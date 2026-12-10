@@ -9434,23 +9434,23 @@ async function Pf(e, r, i) {
 		errors: o
 	};
 }
-async function Ff(e, t) {
-	let { BrewUtil2: n, DataUtil: r, Parser: i, Renderer: a } = globalThis;
-	await n.pGetBrew(), r.brew.pLoadSourceIndex = async () => ({}), r.prerelease.pLoadSourceIndex = async () => ({});
-	let o = a.item;
-	await o.pPopulatePropertyAndTypeReference();
-	let s = await o._pGetCacheSiteGenericVariants(), c = [
+async function Ff(e, t, n) {
+	let { BrewUtil2: r, DataUtil: i, Parser: a, Renderer: o } = globalThis;
+	await r.pGetBrew(), i.brew.pLoadSourceIndex = async () => ({}), i.prerelease.pLoadSourceIndex = async () => ({});
+	let s = o.item;
+	await s.pPopulatePropertyAndTypeReference();
+	let c = await s._pGetCacheSiteGenericVariants(), l = [
 		"_propertyMap",
 		"_typeMap",
 		"entryMap",
 		"_additionalTypeEntriesMap",
 		"_masteryMap"
-	], l = c.map((e) => o[e]), u = new Set(Object.values(r).filter((e) => typeof e?.pMergeCopy == "function")), { accepted: d, errors: f } = await Pf(e, new Set(Object.keys(i.SOURCE_JSON_TO_FULL).map((e) => e.toLowerCase())), async (e) => {
-		let i = structuredClone(e.map((e) => e.doc)), a = "trpg-kernel-brew-check", d = [...u].map((e) => [e, e._mergeCache]), f = /* @__PURE__ */ new Set(), p = ["pLoadByMeta", "_pDoMetaMerge_handleCopyProp"].map((e) => [e, r[e]]);
+	], u = l.map((e) => s[e]), d = new Set(Object.values(i).filter((e) => typeof e?.pMergeCopy == "function")), f = async (e) => {
+		let n = structuredClone(e.map((e) => e.doc)), a = "trpg-kernel-brew-check", o = [...d].map((e) => [e, e._mergeCache]), f = /* @__PURE__ */ new Set(), p = ["pLoadByMeta", "_pDoMetaMerge_handleCopyProp"].map((e) => [e, i[e]]);
 		try {
-			for (let [e] of d) e._mergeCache = {};
-			for (let [e, t] of p) r[e] = (...e) => {
-				let n = t.apply(r, e);
+			for (let [e] of o) e._mergeCache = {};
+			for (let [e, t] of p) i[e] = (...e) => {
+				let n = t.apply(i, e);
 				if (n instanceof Promise) {
 					f.add(n);
 					let e = () => {
@@ -9460,55 +9460,58 @@ async function Ff(e, t) {
 				}
 				return n;
 			};
-			await n.pSetBrew(i);
-			let e = n._pGetBrewProcessed_getMergedOutput({ cpyBrews: i });
-			r._mutAddProps(e), await r._pDoMetaMerge(a, e);
+			await r.pSetBrew(n);
+			let e = r._pGetBrewProcessed_getMergedOutput({ cpyBrews: n });
+			i._mutAddProps(e), await i._pDoMetaMerge(a, e);
 			for (let [t, n] of Object.entries(e)) {
 				if (!Array.isArray(n)) continue;
 				let e = n.find((e) => e?._copy);
 				if (e) return `${t}：${e.name ?? ""} 的 _copy 没有展开（${e._copy.source ?? ""}）`;
 			}
-			c.forEach((e, t) => {
-				o[e] = structuredClone(l[t]);
+			l.forEach((e, t) => {
+				s[e] = structuredClone(u[t]);
 			});
-			let u = o._pGettingSiteGenericVariants;
-			o._pGettingSiteGenericVariants = Promise.resolve(structuredClone(s)), o.addPrereleaseBrewPropertiesAndTypesFrom({ data: { itemMastery: t } });
+			let d = s._pGettingSiteGenericVariants;
+			s._pGettingSiteGenericVariants = Promise.resolve(structuredClone(c)), s.addPrereleaseBrewPropertiesAndTypesFrom({ data: { itemMastery: t } });
 			try {
-				await o.pGetSiteUnresolvedRefItemsFromPrereleaseBrew({ brew: e });
+				await s.pGetSiteUnresolvedRefItemsFromPrereleaseBrew({ brew: e });
 			} finally {
-				o._pGettingSiteGenericVariants = u;
+				s._pGettingSiteGenericVariants = d;
 			}
 			return null;
 		} catch (e) {
 			return Nf(e);
 		} finally {
 			for (; f.size;) await Promise.allSettled(f);
-			for (let [e, t] of p) r[e] = t;
-			delete r._merged[a], c.forEach((e, t) => {
-				o[e] = l[t];
+			for (let [e, t] of p) i[e] = t;
+			delete i._merged[a], l.forEach((e, t) => {
+				s[e] = u[t];
 			});
-			for (let [e, t] of d) t === void 0 ? delete e._mergeCache : e._mergeCache = t;
+			for (let [e, t] of o) t === void 0 ? delete e._mergeCache : e._mergeCache = t;
 		}
-	}), p = d.map((e) => e.doc);
-	await n.pSetBrew(p), p.length && o.addPrereleaseBrewPropertiesAndTypesFrom({ data: { itemMastery: t } });
-	let m = await n._LOCK.pLock();
+	}, p = new Set(Object.keys(a.SOURCE_JSON_TO_FULL).map((e) => e.toLowerCase())), { accepted: m, errors: h } = n ? {
+		accepted: e.filter((e) => n.loaded.includes(e.pack.docIdLocal)),
+		errors: new Map(n.excluded.map((e) => [e.docIdLocal, e.reason]))
+	} : await Pf(e, p, f), g = m.map((e) => e.doc);
+	await r.pSetBrew(g), g.length && s.addPrereleaseBrewPropertiesAndTypesFrom({ data: { itemMastery: t } });
+	let _ = await r._LOCK.pLock();
 	try {
-		await n._pGetBrewProcessed_({ lockToken: m });
+		await r._pGetBrewProcessed_({ lockToken: _ });
 	} finally {
-		n._LOCK.unlock();
+		r._LOCK.unlock();
 	}
 	return {
-		loaded: p.map((e) => e.head.docIdLocal),
-		flattened: d.reduce((e, t) => e + t.flattened, 0),
+		loaded: g.map((e) => e.head.docIdLocal),
+		flattened: m.reduce((e, t) => e + t.flattened, 0),
 		excluded: e.flatMap(({ pack: e, failures: t }) => {
-			let n = f.get(e.docIdLocal);
-			if (n === void 0) return [];
-			let r = t.map(({ name: e, reason: t }) => `${e}：${t}`);
+			let r = h.get(e.docIdLocal);
+			if (r === void 0) return [];
+			let i = t.map(({ name: e, reason: t }) => `${e}：${t}`);
 			return [{
 				docIdLocal: e.docIdLocal,
 				filename: e.filename,
 				sources: e.sources,
-				reason: [n, ...r].join("\n")
+				reason: n ? r : [r, ...i].join("\n")
 			}];
 		})
 	};
