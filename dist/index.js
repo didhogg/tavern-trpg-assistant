@@ -29743,7 +29743,7 @@ function cme(e) {
 		saves: M,
 		people: be,
 		runtime: ee,
-		appVersion: "0.6.13",
+		appVersion: "0.6.14",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : A(e);
@@ -30417,7 +30417,7 @@ function Cme() {
 	return e;
 }
 // src/core/services.ts
-var Gy = "0.6.13";
+var Gy = "0.6.14";
 function Ky(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? Cme(), r = new ume(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : fme(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new dme(r, {
 		rules: n,

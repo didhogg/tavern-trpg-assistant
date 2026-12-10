@@ -6700,8 +6700,8 @@ function Ml(e, t, n, r) {
 async function Nl(e, t, n, r) {
 	let i = e(t.casterId), a = i.items.get(t.itemId, { strict: !0 }), o = [...a.system.activities?.contents ?? []].filter((e) => !e.isHidden && e.canUse !== !1), s = a.system.activities?.get(t.activityId) ?? o[0];
 	if (!s) throw Error("这项物品没有可用的动作");
-	let c = new Set(Dl.game.messages.keys()), l = typeof s.queryActor == "function" && !Object.hasOwn(s, "queryActor");
-	l && (s.queryActor = async () => null);
+	let c = new Set(Dl.game.messages.keys()), l = Object.getPrototypeOf(s), u = typeof l?.queryActor == "function" ? l.queryActor : null;
+	u && (l.queryActor = async () => null);
 	try {
 		let o = await Al(() => n.lane("use", () => s.use(kl(t.usage, s), { configure: !1 }, { create: !0 }))), c = o.value?.message;
 		if (!c?.getAssociatedActivity) return Ml(i, a, s, o.notes.length ? o.notes : ["官方没有生成使用结果（资源不足或条件不满足）"]);
@@ -6751,7 +6751,7 @@ async function Nl(e, t, n, r) {
 			activityName: String(s.name ?? l.name ?? "")
 		};
 	} finally {
-		l && delete s.queryActor, await se();
+		u && (l.queryActor = u), await se();
 		let e = [...Dl.game.messages.keys()].filter((e) => !c.has(e));
 		e.length && await Dl.CONFIG.ChatMessage.documentClass.deleteDocuments(e);
 	}
