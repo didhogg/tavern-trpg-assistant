@@ -49,13 +49,18 @@ try {
   assert.ok(pack.bookData?.some((e) => e.id === book.id && e.data.length > 0), '导出包含本地已安装的正文')
   assert.ok(pack.spell.every((e) => e.source === book.source), '整包只含打开的书中的法术')
 
-  // 书目一行的 ⋯：官方的书也能单独导出（书目条目 + 正文，不带法术等别的条目）
+  // 书的导出在阅读器页头 ⋯（P7-7 ⑥，和别的条目详情一样）；书架里官方书这一行不再有 ⋯
   const packPage = page.getByTestId('pack-page')
   await packPage.getByRole('button', { name: /^书/ }).click()
   const bookRow = packPage.getByTestId('book-row').first()
   const bookRowName = (await bookRow.locator('.lib-name').innerText()).trim()
-  await bookRow.getByRole('button', { name: /的更多操作/ }).click()
-  const bookFile = await download('导出这一条', `${bookRowName}.json`, '00-book-row-menu.png')
+  assert.equal(await bookRow.getByRole('button', { name: /的更多操作/ }).count(), 0, '官方书这一行没有 ⋯')
+  await bookRow.locator('.lib-list__open').click()
+  await page.getByTestId('reader-body').waitFor()
+  await page.getByTestId('reader-page').getByRole('button', { name: /的更多操作/ }).click()
+  const bookFile = await download('导出这本书', `${bookRowName}.json`, '00-reader-menu.png')
+  await page.evaluate((pin) => eval(pin)._s.get('modal').pop(), P)
+  await packPage.waitFor()
   assert.deepEqual(Object.keys(bookFile).sort(), ['_meta', 'book', 'bookData'])
   assert.equal(bookFile.book.length, 1)
   assert.equal(bookFile._meta.sources[0].json, book.source)

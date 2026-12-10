@@ -6,6 +6,10 @@ import { useAppStore } from '../../stores/app'
 import { useModalStore } from '../../stores/modal'
 import { useReaderPositionStore } from '../../stores/reader-position'
 import Icon from '../kit/Icon.vue'
+import MoreMenu from '../kit/MoreMenu.vue'
+import { useToastStore } from '../../stores/toast'
+import { corpusExportTarget } from './corpus-export'
+import { useLibraryExport } from './export-menu'
 import EntryBody from './EntryBody.vue'
 import ReinstallBlock from './ReinstallBlock.vue'
 import { ownerByCorpus, ownerFromOpenPack } from './reinstall'
@@ -65,6 +69,16 @@ onMounted(() => void load())
 
 // 这本书属于书架上的哪一行（官方按书号；自制按包里带的正文；都没有时看栈底打开的包）
 const owner = computed(() => ownerByCorpus(props.set, props.prop, props.id) ?? ownerFromOpenPack(props.readerKey))
+// 页头 ⋯ → 导出这本书（P7-7 ⑥，和别的条目详情的「导出这个条目」同一个出口；规则速查文档没有导出）
+const toast = useToastStore()
+const { menu: exportItem, run: exportJson } = useLibraryExport('导出这本书')
+const menuItems = computed(() => (props.prop === 'document' ? [] : [exportItem.value]))
+async function onMenu(key: string): Promise<void> {
+  if (key !== 'export') return
+  const target = await corpusExportTarget(app.svc(), { set: props.set, prop: props.prop, id: props.id, ...(owner.value?.pack?.docIdLocal ? { docIdLocal: owner.value.pack.docIdLocal } : {}) })
+  if (!target) { toast.error('找不到这本书的编号，请从书架重新打开'); return }
+  await exportJson(target, props.name)
+}
 const chapters = computed(() => (state.value.kind === 'ok' ? state.value.chapters : []))
 
 function remember(): void {
@@ -149,6 +163,7 @@ function openSection(i: number, j: number, h: ReaderHeading): void { void go(i, 
         <b class="lib-name">{{ chapters[cur]?.name }}</b>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="cur === 0" @click="go(cur - 1)">上一章</button>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="cur >= chapters.length - 1" @click="go(cur + 1)">下一章</button>
+        <MoreMenu v-if="menuItems.length" :label="name" :items="menuItems" data-testid="reader-more" @select="onMenu" />
       </div>
       <div class="lib-read" :data-toc="tocOpen">
         <aside v-if="tocOpen" class="lib-toc" data-testid="reader-toc-list">

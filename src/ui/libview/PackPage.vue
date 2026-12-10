@@ -13,7 +13,6 @@ import { loadPackRows, matchName, type PackRow } from './pack-data'
 import { openEntry, openReader } from './open'
 import { openEditMine, openNewEntry } from './edit-flow'
 import { usePending } from './mine'
-import { useLibraryExport } from './export-menu'
 import { useToastStore } from '../../stores/toast'
 import { registeredCategories } from './registry'
 import { useCategoryNames } from './useCategoryNames'
@@ -140,20 +139,9 @@ function edit(prop: string, hash: string | undefined): void {
  * 按作者编号删（导入来的条目没有 uniqueId 也能删）。
  */
 const ROW_MENU = [{ key: 'delete', label: '删除', danger: true }]
-/** 书 / 冒险一行的 ⋯：官方的只有导出；自制的再加删除。导出走和别的条目同一个出口（export-menu），带上正文。 */
-const { menu: exportItem, run: exportJson } = useLibraryExport('导出这一条')
-const READER_MENU = computed(() => (props.mine ? [exportItem.value, ...ROW_MENU] : [exportItem.value]))
-async function onReaderMenu(r: { set: string; prop: string; id: string; name: string; hash?: string }, key: string): Promise<void> {
-  if (key === 'delete') { await removeRow(r.prop, r.hash, r.name); return }
-  if (key !== 'export') return
-  let hash = r.hash
-  if (!hash) {
-    // 从书架带进来的行没有编号：按书目索引里这本书的编号找
-    const index = await app.svc().backend.library.links.corpusIndex(codeSet.value)
-    for (const [h, providers] of index.get(r.prop) ?? []) if (providers.some((x) => x.id === r.id && (x.set ?? props.set) === props.set)) { hash = h; break }
-  }
-  if (!hash) { toast.error('找不到这本书的编号，请从书架重新打开'); return }
-  await exportJson({ kind: 'corpus', set: props.set, prop: r.prop, hash, source: props.source, ...(props.docIdLocal ? { docIdLocal: props.docIdLocal } : {}) }, r.name)
+/** 书 / 冒险一行的 ⋯：只有自制的删除（导出在阅读器页头 ⋯，P7-7 ⑥）。 */
+async function onReaderMenu(r: { prop: string; name: string; hash?: string }, key: string): Promise<void> {
+  if (key === 'delete') await removeRow(r.prop, r.hash, r.name)
 }
 async function removeRow(prop: string, hash: string | undefined, name: string): Promise<void> {
   const m = props.mine
@@ -193,7 +181,7 @@ async function removeRow(prop: string, hash: string | undefined, name: string): 
         <div v-for="r in shownReaders" :key="`r${r.prop}:${r.id}`" :class="['lib-list__row', mine && 'lib-list__row--edit']" role="listitem" data-testid="book-row">
           <button class="lib-list__open" type="button" @click="openReader(r)"><span class="lib-name">{{ r.name }}</span><span class="trpg-badge">{{ r.prop === 'adventure' ? '冒险' : '书' }}</span></button>
           <button v-if="mine" class="trpg-icon-btn lib-end" type="button" :aria-label="`编辑 ${r.name}`" data-testid="book-edit" @click="edit(r.prop, r.hash)"><Icon name="pencil-simple" :size="18" /></button>
-          <MoreMenu :label="r.name" :items="READER_MENU" @select="(key: string) => onReaderMenu(r, key)" />
+          <MoreMenu v-if="mine" :label="r.name" :items="ROW_MENU" @select="(key: string) => onReaderMenu(r, key)" />
         </div>
       </div>
       <div v-else-if="cat !== 'all' && cols.length" class="lib-tablewrap" data-testid="pack-table">
@@ -223,7 +211,7 @@ async function removeRow(prop: string, hash: string | undefined, name: string): 
         <div v-for="r in shownReaders" :key="`r${r.prop}:${r.id}`" :class="['lib-list__row', mine && 'lib-list__row--edit']" role="listitem" data-testid="book-row">
           <button class="lib-list__open" type="button" @click="openReader(r)"><span class="lib-name">{{ r.name }}</span><span class="trpg-badge">{{ r.prop === 'adventure' ? '冒险' : '书' }}</span></button>
           <button v-if="mine" class="trpg-icon-btn lib-end" type="button" :aria-label="`编辑 ${r.name}`" data-testid="book-edit" @click="edit(r.prop, r.hash)"><Icon name="pencil-simple" :size="18" /></button>
-          <MoreMenu :label="r.name" :items="READER_MENU" @select="(key: string) => onReaderMenu(r, key)" />
+          <MoreMenu v-if="mine" :label="r.name" :items="ROW_MENU" @select="(key: string) => onReaderMenu(r, key)" />
         </div>
         <template v-if="mine">
           <div v-for="r in visible" :key="`${r.ref.prop}:${r.ref.hash}`" class="lib-list__row lib-list__row--edit" role="listitem" data-testid="mine-row">
