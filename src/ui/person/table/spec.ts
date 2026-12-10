@@ -76,12 +76,12 @@ export function tableRuler(groups: Array<{ fixedRem: number; extraRem: number }>
 /** 每行按钮（Tidy5e row-actions 分区里平时（锁定模式）就显示的那些：状态开关 + ⋯；编辑 / 删除在 Tidy5e 解锁时才出现，
  *  我们放在 ⋯ 菜单里随时可用——驾驶员 11-15 定不做锁定模式，插件窗口窄，省下的宽度留给列）。 */
 export type RowAction = 'use' | 'favorite' | 'prepare' | 'attune' | 'equip' | 'expand' | 'toggle' | 'menu'
-/** 行上的按钮（驾驶员 12-06 D4，行动 / 法术 / 特性 / 背包四张表同一套）：★ 收藏 · 状态开关（同调 / 装备 / 准备）· 📖 展开 · ⋯。行动页增加 [用]/[施]。 */
+/** 行上的按钮（行动 / 法术 / 特性 / 背包共用）：[用]/[施] · ★ 收藏 · 状态开关（同调 / 装备 / 准备）· 📖 展开 · ⋯。 */
 export const ROW_ACTIONS: Record<Domain, RowAction[]> = {
   action: ['use', 'favorite', 'expand', 'menu'],
-  feature: ['favorite', 'expand', 'menu'],
-  inventory: ['favorite', 'attune', 'equip', 'expand', 'menu'],
-  spell: ['favorite', 'prepare', 'expand', 'menu'],
+  feature: ['use', 'favorite', 'expand', 'menu'],
+  inventory: ['use', 'favorite', 'attune', 'equip', 'expand', 'menu'],
+  spell: ['use', 'favorite', 'prepare', 'expand', 'menu'],
   // 效果：开关（专注效果是「打断专注」按钮）由效果页通过插槽给，不是官方物品那几个按钮
   effect: ['toggle', 'expand', 'menu'],
 }

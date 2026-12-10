@@ -11,6 +11,7 @@ import Switch from '../kit/Switch.vue'
 import NumIn from './table/NumIn.vue'
 import { signed } from './view'
 import { openFields, openItemCard } from './edit-open'
+import { canUseActivity, canUseRawItem, openActionWorkflow } from '../workflow/entry'
 
 const person = usePersonStore()
 const ro = computed(() => person.readOnly)
@@ -41,6 +42,26 @@ function unfav(f: any): void {
   const next = ((person.sheet?.system.favorites ?? []) as Array<{ id: string }>).filter((x) => x.id !== f.id)
   void person.edit(`取消收藏${plain(f.title)}`, [{ kind: 'set', path: 'system.favorites', value: next }])
 }
+const itemOf = (f: any): any => ((person.sheet?.items ?? []) as any[]).find((i) => i.id === f.itemId) ?? null
+const ctxOf = (f: any): any => (f.itemId ? person.sheet?.view?.base?.itemContext?.[f.itemId] : undefined)
+function canUseFav(f: any): boolean {
+  const it = itemOf(f)
+  if (!it) return false
+  if (f.type === 'activity' && f.activityId) return canUseActivity(it, ctxOf(f), String(f.activityId))
+  if (f.type === 'item') return canUseRawItem(it, ctxOf(f))
+  return false
+}
+function useFav(f: any): void {
+  if (!person.id || !f.itemId) return
+  const it = itemOf(f)
+  openActionWorkflow({
+    actorId: person.id,
+    itemId: String(f.itemId),
+    itemType: it?.type,
+    itemDisplayName: plain(f.title),
+    activityId: f.type === 'activity' && f.activityId ? String(f.activityId) : undefined,
+  })
+}
 </script>
 
 <template>
@@ -64,6 +85,7 @@ function unfav(f: any): void {
           @contextmenu.prevent="openCheckMenu({ actorId: person.id, kind: f.type, key: f.id }, $event)"
         ><Icon name="dice-five" :size="14" /></button>
         <Switch v-if="f.toggle?.applicable" :model-value="!!f.toggle.value" :label="`${plain(f.title)}开关`" :disabled="ro" @update:model-value="(v: boolean) => toggle(f, v)" />
+        <button v-if="canUseFav(f)" class="dt-act dt-act--use ps-fav-use" type="button" :aria-label="`${itemOf(f)?.type === 'spell' ? '施放' : '使用'}${plain(f.title)}`" :disabled="ro" data-testid="ps-fav-use" @click.stop="useFav(f)">{{ itemOf(f)?.type === 'spell' ? '施' : '用' }}</button>
       </span>
       <button class="trpg-icon-btn ps-fav-x" type="button" :aria-label="`取消收藏${plain(f.title)}`" :disabled="ro" @click="unfav(f)"><Icon name="x" :size="12" /></button>
     </li>

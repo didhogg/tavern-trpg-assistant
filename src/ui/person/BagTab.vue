@@ -15,7 +15,8 @@ import SelectBar from './table/SelectBar.vue'
 import TableBar from './table/TableBar.vue'
 import { CUSTOM_GROUPING } from './table/use-table'
 import { useTable } from './table/use-table'
-import type { DocGroup } from './table/rows'
+import type { DocGroup, DocRow } from './table/rows'
+import { canUseDocRow, openActionWorkflow, quickRollDocRow } from '../workflow/entry'
 
 const person = usePersonStore()
 const t = useTable('inventory')
@@ -41,6 +42,13 @@ const addIn = (g: DocGroup, how: 'lib' | 'new'): void => {
   else openPick('items', undefined, undefined, undefined, undefined, undefined, { label: g.label, kind: g.type })
 }
 const createKind = (type: string): void => openNewItem(type)
+function onQuickRoll(row: DocRow, kind: 'hit' | 'save' | 'damage'): void {
+  quickRollDocRow({ actorId: person.id ?? '', actorName: person.sheet?.name ?? '', row, kind })
+}
+function onUseRow(row: DocRow, activityId?: string): void {
+  if (!person.id) return
+  openActionWorkflow({ actorId: person.id, itemId: row.id, itemType: row.type, itemDisplayName: row.name, activityId })
+}
 </script>
 
 <template>
@@ -68,7 +76,7 @@ const createKind = (type: string): void => openNewItem(type)
       <button class="trpg-icon-btn" type="button" aria-label="改负重" :disabled="ro" @click="openFields('负重', { path: 'system.attributes.encumbrance' }, { hint: '负重由物品重量和力量算出；这里改额外加值和上限的倍数。' })"><Icon name="gear" :size="14" /></button>
     </div>
     <p v-if="!t.groups.value.length" class="ps-drawer-note">{{ t.query.value ? '没有符合的物品。' : '背包是空的。从库里加，或点「新建物品」。' }}</p>
-    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" creatable create-label="新建物品" :addable="(g) => !!g.type" :selecting="t.selecting.value" :selected="t.selected.value" testid="ps-bag-table" @add="addIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @rename-section="t.sectionName" @remove-section="t.sectionRemove" />
+    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" creatable create-label="新建物品" :addable="(g) => !!g.type" :selecting="t.selecting.value" :selected="t.selected.value" :can-use="canUseDocRow" testid="ps-bag-table" @add="addIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @rename-section="t.sectionName" @remove-section="t.sectionRemove" @quick-roll="onQuickRoll" @use="onUseRow" />
     <SelectBar v-if="t.selecting.value" :selected="t.selected.value" @cancel="t.stopSelecting" />
   </div>
 </template>

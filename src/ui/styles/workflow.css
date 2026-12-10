@@ -1,6 +1,9 @@
 /* P7-4 第二批：独立行动自动化步进向导弹窗与行动行 [用]/[施] 按钮样式（全部使用 tokens/palette 变量）。 */
 .dt-act--use { width: auto; min-width: 2rem; padding: 0 var(--sp-2); margin-right: var(--sp-1); border: var(--border) solid var(--primary-tint-line, var(--line-ctrl)); border-radius: var(--r-xs); background: var(--primary-tint); color: var(--primary-text); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 22px; height: 24px; }
 .dt-act--use:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.dt-activities li { align-items: center; }
+.dt-act--use-sub { margin-left: auto; margin-right: 0; height: 22px; line-height: 20px; }
+.ps-fav-use { margin-right: 0; height: 22px; line-height: 20px; min-width: 1.7rem; padding: 0 var(--sp-1); }
 
 .wf-dialog { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .wf-top-bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); background: var(--bg-side); border-bottom: var(--border) solid var(--line); }

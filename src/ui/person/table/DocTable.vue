@@ -42,7 +42,7 @@ const props = withDefaults(defineProps<{
   foldZeroDice?: boolean
   canUse?: (row: DocRow) => boolean
 }>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, showSubHeaders: false, foldZeroDice: false, canUse: undefined, createLabel: undefined, addable: undefined, libAdd: undefined, rowMenu: undefined, empty: undefined, selecting: false, selected: () => new Set<string>() })
-const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage']; use: [row: DocRow] }>()
+const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage']; use: [row: DocRow, activityId?: string] }>()
 const person = usePersonStore()
 const menu = useItemMenu()
 const ro = computed(() => person.readOnly)
@@ -156,6 +156,13 @@ function onMenu(r: DocRow, key: string): void {
   menu.run(r, key)
 }
 const plain = (html: unknown): string => String(html ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim()
+interface DetailActivityItem { id?: string; name: string; labels?: Record<string, string>; hidden?: boolean; canUse?: boolean }
+const detailActivities = (r: DocRow): DetailActivityItem[] => {
+  if (Array.isArray(r.ctx?.allActivities) && r.ctx.allActivities.length) {
+    return (r.ctx.allActivities as DetailActivityItem[]).filter((a) => !a.hidden)
+  }
+  return Array.isArray(r.ctx?.activities) ? (r.ctx.activities as DetailActivityItem[]) : []
+}
 /** 展开最上面的「这一件」：人物手里这一件现在的数值（取这件物品自己的字段，改过就跟着变；库原文在下面）。 */
 function facts(r: DocRow): string[] {
   const s = r.item?.system ?? {}
@@ -241,8 +248,11 @@ function facts(r: DocRow): string[] {
             <p v-else-if="r.description" class="dt-desc" data-testid="ps-shown-desc">{{ r.description }}</p>
             <p v-else-if="plain(r.item?.system?.description?.value)" class="dt-desc">{{ plain(r.item.system.description.value) }}</p>
             <p v-else class="ps-drawer-note">这一项没有说明文字。</p>
-            <ul v-if="DETAIL_ACTIVITIES[domain] && Array.isArray(r.ctx?.activities) && r.ctx.activities.length" class="dt-activities" aria-label="活动">
-              <li v-for="(a, i) in r.ctx.activities" :key="i"><b>{{ a.name }}</b><span v-if="a.labels?.activation">{{ a.labels.activation }}</span><span v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</span><span v-if="a.labels?.save">{{ a.labels.save }}</span><span v-if="a.labels?.range">{{ a.labels.range }}</span><span v-if="a.labels?.target">{{ a.labels.target }}</span></li>
+            <ul v-if="DETAIL_ACTIVITIES[domain] && detailActivities(r).length" class="dt-activities" aria-label="活动">
+              <li v-for="(a, i) in detailActivities(r)" :key="a.id ?? i">
+                <b>{{ a.name }}</b><span v-if="a.labels?.activation">{{ a.labels.activation }}</span><span v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</span><span v-if="a.labels?.save">{{ a.labels.save }}</span><span v-if="a.labels?.range">{{ a.labels.range }}</span><span v-if="a.labels?.target">{{ a.labels.target }}</span>
+                <button v-if="canUse?.(r) && a.id && a.canUse !== false" class="dt-act dt-act--use dt-act--use-sub" type="button" :aria-label="`${r.type === 'spell' ? '施放' : '使用'}${r.name}：${a.name}`" :disabled="ro" data-testid="ps-act-detail-use" @click.stop="emit('use', r, a.id)">{{ r.type === 'spell' ? '施' : '用' }}</button>
+              </li>
             </ul>
             <div class="dt-detail-foot">
               <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust" @click="onMenu(r, 'edit')">{{ hasCard(r.type) ? `调整${kindPhrase(r.type)}` : '编辑' }}</button>

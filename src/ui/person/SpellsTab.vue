@@ -16,7 +16,8 @@ import type { Displayed } from '../../rules/kernel/shown'
 import DocTable from './table/DocTable.vue'
 import TableBar from './table/TableBar.vue'
 import { useTable } from './table/use-table'
-import { shownName, type DocGroup } from './table/rows'
+import { shownName, type DocGroup, type DocRow } from './table/rows'
+import { canUseDocRow, openActionWorkflow, quickRollDocRow } from '../workflow/entry'
 
 const person = usePersonStore()
 const toast = useToastStore()
@@ -69,6 +70,13 @@ const editSlots = (g: DocGroup): void => openFields(`${g.label}法术位`, { pat
 const setPrimary = (ability: string, label: string): void => { void person.edit(`${label}设为主施法属性`, [{ kind: 'set', path: 'system.attributes.spellcasting', value: ability }]) }
 /** 打断专注 = 删掉专注效果（官方 endConcentration 也是这样）。 */
 const breakConc = (): void => { void person.edit('打断专注', concEffects.value.map((e) => ({ kind: 'effectDelete' as const, effectId: String(e._id ?? e.id) }))) }
+function onQuickRoll(row: DocRow, kind: 'hit' | 'save' | 'damage'): void {
+  quickRollDocRow({ actorId: person.id ?? '', actorName: person.sheet?.name ?? '', row, kind })
+}
+function onUseRow(row: DocRow, activityId?: string): void {
+  if (!person.id) return
+  openActionWorkflow({ actorId: person.id, itemId: row.id, itemType: row.type, itemDisplayName: row.name, activityId })
+}
 </script>
 
 <template>
@@ -103,7 +111,7 @@ const breakConc = (): void => { void person.edit('打断专注', concEffects.val
       <span>{{ misfiledNames }}：来自契约魔法职业，旧存档里却记成了普通法术位，所以没排进「契约魔法」。</span>
       <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="ro" data-testid="ps-misfiled-fix" @click="fileMisfiled">归到契约魔法</button>
     </div>
-    <DocTable domain="spell" tab="spell" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" creatable create-label="新建法术" :addable="(g) => spellLevel(g) !== null" testid="ps-spell" @add="addIn" @section="t.section">
+    <DocTable domain="spell" tab="spell" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" creatable create-label="新建法术" :addable="(g) => spellLevel(g) !== null" :can-use="canUseDocRow" testid="ps-spell" @add="addIn" @section="t.section" @quick-roll="onQuickRoll" @use="onUseRow">
       <template #group="{ group }">
         <SpellSlotPips v-if="group.slot && slots.has(group.slot)" :pool="slots.get(group.slot)!" />
         <button v-if="group.usesSlots" class="trpg-icon-btn" type="button" :aria-label="`改${group.label}法术位`" :disabled="ro" @click="editSlots(group)"><Icon name="gear" :size="13" /></button>

@@ -1,21 +1,18 @@
 <script setup lang="ts">
 // 行动页（P7-4 第一批）：三视图切换（按类别含来源 / 按来源 / 按动作经济）· 队伍/NPC/敌人三分类独立持久记忆 · 列上直点呼出骰盘。
-import { computed, markRaw, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { ActionViewKind, ShownActionItemMeta } from '../../rules/kernel/action-meta'
 import { useActionsPrefsStore } from '../../stores/actions-prefs'
-import { useModalStore } from '../../stores/modal'
 import { usePersonStore } from '../../stores/person'
 import { categoryOf } from '../../stores/roster'
-import { openActivityAttack, openActivityDamage, openSaveDcGroup } from '../dice/entry'
-import ActionWorkflowDialog from '../workflow/ActionWorkflowDialog.vue'
-import { buildActionGroups, filterZeroDiceDamages } from './actions-groups'
+import { canUseDocRow, openActionWorkflow, quickRollDocRow } from '../workflow/entry'
+import { buildActionGroups } from './actions-groups'
 import DocTable from './table/DocTable.vue'
 import { docGroups, listControls, refine, withSections, type DocGroup, type DocRow } from './table/rows'
 import TableBar from './table/TableBar.vue'
 
 const person = usePersonStore()
 const prefsStore = useActionsPrefsStore()
-const modal = useModalStore()
 
 const query = ref('')
 const sort = ref('')
@@ -50,66 +47,19 @@ function onGroupingChange(next: string): void {
 }
 
 function onQuickRoll(row: DocRow, kind: 'hit' | 'save' | 'damage'): void {
-  const actorId = person.id
-  const actorName = person.sheet?.name ?? ''
-  if (!actorId) return
-  const meta = metaMap.value[row.id]
-  const rawDamages = (Array.isArray(row.labels?.damages) ? row.labels.damages : []).map((d: { label?: unknown; formula?: unknown }) => String(d.label ?? d.formula ?? '')).filter(Boolean)
-  const formulaHint = filterZeroDiceDamages(rawDamages, prefs.value.foldZeroDice).shown.join(' · ')
-  if (kind === 'hit') {
-    openActivityAttack({
-      actorId,
-      actorName,
-      itemId: row.id,
-      itemName: row.name,
-      activityId: meta?.primaryAttackId ?? null,
-      hasDamage: !!meta?.primaryDamageId,
-      damageActivityId: meta?.primaryDamageId ?? null,
-      isHealing: !!meta?.isHealing,
-      formulaHint,
-    })
-    return
-  }
-  if (kind === 'damage') {
-    openActivityDamage({
-      actorId,
-      actorName,
-      itemId: row.id,
-      itemName: row.name,
-      activityId: meta?.primaryDamageId ?? null,
-      hasDamage: !!meta?.primaryDamageId,
-      damageActivityId: meta?.primaryDamageId ?? null,
-      isHealing: !!meta?.isHealing,
-      formulaHint,
-    })
-    return
-  }
-  if (meta?.primarySave?.ability && meta.primarySave.dc > 0) {
-    void openSaveDcGroup({ actorId, ability: meta.primarySave.ability, dc: meta.primarySave.dc })
-  }
-}
-
-function canUseRow(row: DocRow): boolean {
-  const meta = metaMap.value[row.id]
-  if (meta?.isPassive) return false
-  const ctxActs = Array.isArray(row.ctx?.activities) ? row.ctx.activities : []
-  if (ctxActs.length > 0) return true
-  const sysActs = row.item?.system?.activities
-  return !!sysActs && typeof sysActs === 'object' && Object.keys(sysActs).length > 0
-}
-
-function onUseRow(row: DocRow): void {
-  const actorId = person.id
-  if (!actorId) return
-  modal.open({
-    key: 'action-workflow',
-    title: `${row.type === 'spell' ? '施放' : '使用'} · ${row.name}`,
-    component: markRaw(ActionWorkflowDialog),
-    props: { actorId, itemId: row.id, itemDisplayName: row.name },
-    variant: 'dialog',
-    width: 640,
-    height: 680,
+  quickRollDocRow({
+    actorId: person.id ?? '',
+    actorName: person.sheet?.name ?? '',
+    row,
+    kind,
+    meta: metaMap.value[row.id],
+    foldZeroDice: prefs.value.foldZeroDice,
   })
+}
+
+function onUseRow(row: DocRow, activityId?: string): void {
+  if (!person.id) return
+  openActionWorkflow({ actorId: person.id, itemId: row.id, itemType: row.type, itemDisplayName: row.name, activityId })
 }
 </script>
 
@@ -135,7 +85,7 @@ function onUseRow(row: DocRow): void {
       :manual="sortKey === 'm'"
       :show-sub-headers="prefs.view === 'category' && prefs.showSubOrigins"
       :fold-zero-dice="prefs.foldZeroDice"
-      :can-use="canUseRow"
+      :can-use="canUseDocRow"
       testid="ps-act"
       @quick-roll="onQuickRoll"
       @use="onUseRow"

@@ -210,7 +210,13 @@ export async function sheetView(a: any, entries: unknown[], requested?: string[]
   // 所以每条动作的显示名和标签（官方 prepareSheetContext，和上面同一个准备函数）另按编号给一份，名字同样走出口（markActivity）
   for (const item of a.items) {
     if (!item.system?.activities?.size) continue
-    ;((base.itemContext ??= {})[item.id] ??= {}).allActivities = [...item.system.activities].map((x: any) => ({ id: x.id, name: x.name, labels: x.prepareSheetContext().labels, hidden: !!x.isHidden }))
+    ;((base.itemContext ??= {})[item.id] ??= {}).allActivities = [...item.system.activities].map((x: any) => ({
+      id: x.id,
+      name: x.name,
+      labels: x.prepareSheetContext().labels,
+      hidden: !!x.isHidden,
+      canUse: x.canUse !== false,
+    }))
   }
   const names = [...itemNames(a, entries), ...await baseItemNames(a)]
   // 只补读几个分部时不再交共用部分，但官方分部准备函数会往共用的 itemContext 里写东西（背包的容器容量、行的列……）：

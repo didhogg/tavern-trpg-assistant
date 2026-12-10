@@ -3578,7 +3578,8 @@ async function sa(e, t, n, r = !0) {
 		id: e.id,
 		name: e.name,
 		labels: e.prepareSheetContext().labels,
-		hidden: !!e.isHidden
+		hidden: !!e.isHidden,
+		canUse: e.canUse !== !1
 	})));
 	let m = [...ta(e, t), ...await na(e)];
 	return {
