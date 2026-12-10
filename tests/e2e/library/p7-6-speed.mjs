@@ -140,13 +140,25 @@ try {
   const t0 = Date.now()
   await page.locator('.trpg-ball').click()
   await page.locator('.trpg-window nav').getByRole('button', { name: '人物', exact: true }).click()
-  await page.waitForSelector('[data-testid=pp-row]')
+  // 名单行第一次出现的那一刻，卡片上是不是已经有数（同一次检查里看，不受轮询间隔影响）
+  const firstSeen = await (await page.waitForFunction(() => {
+    const sr = document.querySelector('#trpg-assistant-root')?.shadowRoot
+    const rows = sr ? sr.querySelectorAll('[data-testid=pp-row]').length : 0
+    return rows ? { rows, cards: [...sr.querySelectorAll('[data-testid=pp-ac]')].filter((e) => /\d/.test(e.textContent)).length } : null
+  }, null, { polling: 10 })).jsonValue()
   const rowsMs = Date.now() - t0
-  await page.waitForFunction(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('[data-testid=pp-ac]')].every((e) => /\d/.test(e.textContent)))
-  const cardsMs = Date.now() - t0
   const kernelLoaded = await ev(`Object.values(p._s.get('people').loaded).filter(x => x.status === 'complete').length`)
+  // 后台分批装人、分批刷新卡片期间，有数的卡片一张也不能少
+  const minCards = await page.evaluate(async (P) => {
+    const ps = eval(P); const roster = ps._s.get('people'); const sr = document.querySelector('#trpg-assistant-root').shadowRoot
+    const count = () => [...sr.querySelectorAll('[data-testid=pp-ac]')].filter((e) => /\d/.test(e.textContent)).length
+    let min = count(); const t = performance.now()
+    while ((roster.loading || performance.now() - t < 300) && performance.now() - t < 30000) { min = Math.min(min, count()); await new Promise((r) => setTimeout(r, 30)) }
+    return { min, total: sr.querySelectorAll('[data-testid=pp-row]').length }
+  }, pinia)
+  check('B1b 后台装人、分批刷新期间卡片上的数一张不少', minCards.min === minCards.total, JSON.stringify(minCards))
   await shot('b1-roster-cached')
-  check('B1 刷新后名单卡片和名单同时有数（名单出来后 ≤150 毫秒，小窗还没装完人）', cardsMs - rowsMs <= 150 && kernelLoaded < ids.length, JSON.stringify({ rowsMs, cardsMs, kernelLoaded }))
+  check('B1 刷新后名单一出来卡片就有数（小窗还没装完人）', firstSeen.cards === firstSeen.rows && kernelLoaded < ids.length, JSON.stringify({ rowsMs, ...firstSeen, kernelLoaded }))
   const t1 = Date.now()
   await page.getByTestId('pp-row').filter({ hasText: '卡斯宾' }).first().click()
   await page.getByTestId('ps-hp-now').waitFor()

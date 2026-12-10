@@ -27847,7 +27847,10 @@ var dpe = (e) => {
 				value: n.difficulty
 			} } : i.difficulty ? { difficulty: i.difficulty } : {}
 		};
-		return await this.deps.db.setMeta(My(e), JSON.parse(JSON.stringify(o))), n;
+		return await this.deps.db.setMeta(My(e), JSON.parse(JSON.stringify(o))), {
+			...n,
+			rows: n.rows.map((e) => !e.loaded && a[e.id]?.print === r.get(e.id) ? a[e.id].row : e)
+		};
 	}
 	async prefetch(e, t, n) {
 		let r = await this.deps.saves.read(e);

@@ -109,7 +109,8 @@ export class KernelViews {
     const stable = [...after].every(([id, print]) => before.get(id) === print && rows[id]?.print === print)
     const next: RosterEntry = { rows, ...(stable ? { difficulty: { print: allPrint(after), value: got.difficulty } } : entry.difficulty ? { difficulty: entry.difficulty } : {}) }
     await this.deps.db.setMeta(ROSTER_KEY(ownerKey), JSON.parse(JSON.stringify(next)))
-    return got
+    // 还没装进小窗的人：指纹对得上就交缓存里那份读数（后台分批装人时卡片上的数不会先消失再出现）
+    return { ...got, rows: got.rows.map((r) => (!r.loaded && rows[r.id]?.print === after.get(r.id) ? rows[r.id].row : r)) }
   }
 
   // ---- 预备 ----
