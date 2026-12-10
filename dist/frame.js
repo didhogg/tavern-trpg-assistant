@@ -2176,8 +2176,8 @@ function In() {
 	}
 }
 function Ln(e) {
-	let t = s.UrlUtil.PAGE_TO_PROPS?.[e];
-	return [...new Set((t ?? [e]).map((e) => e.replace(/^raw_/, "")))];
+	let t = s.UrlUtil.PAGE_TO_PROPS ?? {}, n = t[e] ?? [e], r = n.flatMap((e) => t[s.DataLoader.getPropPage?.(e)] ?? []);
+	return [...new Set([...n, ...r].map((e) => e.replace(/^raw_/, "")))];
 }
 async function Rn() {
 	await u(), In(), Z = /* @__PURE__ */ new Set();

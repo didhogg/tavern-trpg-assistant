@@ -27,10 +27,16 @@ function wrapDataLoader(): void {
   }
 }
 
-/** 作者的页面名换成它登记的类别；raw_xxx 与 xxx 是同一份原文。 */
+/**
+ * 读到的名字换成作者登记的类别，并带上它所在页面登记的整家子（作者 UrlUtil.PAGE_TO_PROPS）：
+ * 作者合并一页时会把同页的几类原文直接并进来，不经取数工具（例：物品页把基础物品、魔法物品变体、物品组并进物品），
+ * 记账看不到，所以按作者的页面登记补全。raw_xxx 与 xxx 是同一份原文。
+ */
 function propsOf(name: string): string[] {
-  const fromPage: string[] | undefined = A.UrlUtil.PAGE_TO_PROPS?.[name]
-  return [...new Set((fromPage ?? [name]).map((p) => p.replace(/^raw_/, '')))]
+  const pages: Record<string, string[] | undefined> = A.UrlUtil.PAGE_TO_PROPS ?? {}
+  const direct = pages[name] ?? [name]
+  const family = direct.flatMap((p) => pages[A.DataLoader.getPropPage?.(p)] ?? [])
+  return [...new Set([...direct, ...family].map((p) => p.replace(/^raw_/, '')))]
 }
 
 /** 开始记账（清掉上一次的）。 */
