@@ -1,5 +1,6 @@
 // P7-6 体感提速（真实插件 + 真实库 + 真实结算小窗）：
 //   A 头像进图片表：上传截取 → 存档里只有图片表地址、页头能显示 → 重新截取能读 → 导出再导入图片还在 → 旧存档（内嵌 data:image）刷新后自动迁移
+//   B 读数缓存：刷新后名单卡片立刻有数、点人立刻出人物页且和现读一致；存档里被改过的人不用缓存（显示的第一眼就是新值）
 // 截图 work/p7-6/shots-<engine>/；界面验收只由驾驶员给。用法：ENGINE=chrome|webkit node tests/e2e/library/p7-6-speed.mjs
 import { rm, mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
@@ -18,11 +19,15 @@ const page = await ctx.newPage()
 page.setDefaultTimeout(60_000)
 const errors = []
 page.on('pageerror', (e) => errors.push(String(e.message ?? e).slice(0, 300)))
-page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`) })
+let warmed = 0
+page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`); if (m.text().includes('预热用时')) warmed++ })
+/** 刷新前等这一轮预热做完（预热读文件时刷新页面，WebKit 会把被中断的读取记成报错）。 */
+const warmDone = async (n) => { for (let i = 0; i < 200 && warmed < n; i++) await settle(page, 100) }
 const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` })
 const pinia = `(() => { const h = document.querySelector('#trpg-assistant-root'); return [...h.shadowRoot.children].map((c) => c.__vue_app__).find(Boolean).config.globalProperties.$pinia })()`
 const ev = (code) => page.evaluate(`(async () => { const p = ${pinia}; const camp = p._s.get('campaign'); const s = p._s.get('app').svc(); const be = s.backend; return (${code}) })()`)
-const boot = async () => { await page.goto(url); await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`) }
+let boots = 0
+const boot = async () => { if (boots > 1) await warmDone(boots - 1); boots++; await page.goto(url); await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`) }
 const openPeople = async () => {
   if (!(await page.locator('.trpg-window').count())) await page.locator('.trpg-ball').click()
   await page.locator('.trpg-window nav').getByRole('button', { name: '人物', exact: true }).click()
@@ -119,6 +124,52 @@ try {
   await page.getByTestId('pp-row').filter({ hasText: '盖尔' }).first().click()
   await page.getByTestId('ps-head').waitFor(); await settle(page, 600); await shot('a2-after-migrate')
   check('A9 迁移后页头头像照常显示', /^blob:/.test(await headImage() ?? ''), String(await headImage()))
+
+  // ---- B 读数缓存 ----
+  const ids = made
+  for (const name of ['卡斯宾', '艾琳']) {
+    if (await page.getByTestId('ps-back').count()) await page.getByTestId('ps-back').click()
+    await page.getByTestId('pp-row').filter({ hasText: name }).first().click()
+    await page.getByTestId('ps-head').waitFor(); await page.waitForFunction(`!${pinia}._s.get('person').loading`); await settle(page, 300)
+  }
+  await page.waitForFunction(`(async () => !!(await ${pinia}._s.get('app').svc().db.getMeta('view-cache:roster:' + ${pinia}._s.get('campaign').owner.ownerKey)))()`)
+  await ev(`camp.save()`)
+  // 刷新：卡片要在小窗装好人之前就有数
+  await boot()
+  const t0 = Date.now()
+  await page.locator('.trpg-ball').click()
+  await page.locator('.trpg-window nav').getByRole('button', { name: '人物', exact: true }).click()
+  await page.waitForSelector('[data-testid=pp-row]')
+  const rowsMs = Date.now() - t0
+  await page.waitForFunction(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('[data-testid=pp-ac]')].every((e) => /\d/.test(e.textContent)))
+  const cardsMs = Date.now() - t0
+  const kernelLoaded = await ev(`Object.values(p._s.get('people').loaded).filter(x => x.status === 'complete').length`)
+  await shot('b1-roster-cached')
+  check('B1 刷新后名单卡片和名单同时有数（名单出来后 ≤150 毫秒，小窗还没装完人）', cardsMs - rowsMs <= 150 && kernelLoaded < ids.length, JSON.stringify({ rowsMs, cardsMs, kernelLoaded }))
+  const t1 = Date.now()
+  await page.getByTestId('pp-row').filter({ hasText: '卡斯宾' }).first().click()
+  await page.getByTestId('ps-hp-now').waitFor()
+  const openMs = Date.now() - t1
+  const firstHp = await page.getByTestId('ps-hp-now').innerText()
+  await page.waitForFunction(`!${pinia}._s.get('person').loading`); await settle(page, 300)
+  const freshHp = await page.getByTestId('ps-hp-now').innerText()
+  await shot('b2-person-cached')
+  check('B2 刷新后点人：人物页 ≤500 毫秒出现，和现读核对后一致', openMs <= 500 && firstHp === freshHp, JSON.stringify({ openMs, firstHp, freshHp }))
+
+  // 存档里直接改艾琳的生命（模拟别处改过），刷新：她的指纹变了，第一眼就必须是新值
+  await ev(`(async () => {
+    const key = camp.owner.ownerKey; const ws = await s.db.workspaces.get(key)
+    const a = ws.data.kernel.actors.find(x => x.name === '艾琳'); a.doc.system.attributes.hp.value = 1
+    await s.db.workspaces.put(ws)
+  })()`)
+  await boot()
+  await page.locator('.trpg-ball').click()
+  await page.locator('.trpg-window nav').getByRole('button', { name: '人物', exact: true }).click()
+  await page.waitForSelector('[data-testid=pp-row]')
+  await page.getByTestId('pp-row').filter({ hasText: '艾琳' }).first().click()
+  await page.getByTestId('ps-hp-now').waitFor()
+  const seen = await page.getByTestId('ps-hp-now').innerText()
+  check('B3 存档被改过的人不用旧缓存：第一眼就是新生命值 1', seen.trim() === '1', seen)
 } catch (e) {
   check('测试流程没中断', false, String(e?.stack ?? e).slice(0, 900))
   await shot('99-crash').catch(() => undefined)

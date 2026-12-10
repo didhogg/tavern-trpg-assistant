@@ -56,6 +56,7 @@ export const useRosterStore = defineStore('people', () => {
 
   const ownerKey = (): string | null => campaign.owner?.ownerKey ?? null
   const backend = () => app.svc().backend.people
+  const views = () => app.svc().backend.views
   const messageOf = (e: unknown): string => e instanceof Error ? e.message : String(e)
 
   function start(transition: Promise<void>, canLoad: boolean, warm = transition): void {
@@ -84,16 +85,25 @@ export const useRosterStore = defineStore('people', () => {
     inflight = (async () => {
       try {
         if (!rows.value.length) {
-          const snapshot = await backend().rosterSnapshot(key)
+          // 存档名单 + 上次算好的卡片读数（指纹对得上的人，P7-6 view-cache.ts）：不等小窗，卡片立刻有数
+          const [snapshot, cached] = await Promise.all([backend().rosterSnapshot(key), views().cachedRoster(key).catch(() => null)])
           if (current !== scope) return
-          if (!rows.value.length) rows.value = snapshot
+          if (!rows.value.length) {
+            rows.value = snapshot.map((r) => cached?.rows.get(r.id) ?? r)
+            if (cached?.difficulty !== undefined) difficulty.value = cached.difficulty
+          }
         }
         await engine
         if (current !== scope) return
         const snapshot = await backend().rosterSnapshot(key)
         // 名单先出现，留一个短窗口让玩家选人。后台一次只装一人，前台最多等一个已经开始的装载。
         if (snapshot.length) await new Promise<void>(resolve => setTimeout(resolve, 250))
-        for (const { id } of snapshot) {
+        // 先装眼前这一栏的人，装完先刷一次卡片；其余接着装，全装完再刷
+        const shown = new Set(visible.value.map((r) => r.id))
+        const order = [...snapshot.filter((r) => shown.has(r.id)), ...snapshot.filter((r) => !shown.has(r.id))]
+        const firstBatch = order.filter((r) => shown.has(r.id)).length
+        for (const [n, { id }] of order.entries()) {
+          if (n === firstBatch && firstBatch > 0 && firstBatch < order.length && current === scope) await refresh()
           await new Promise<void>(resolve => setTimeout(resolve, 0))
           while (current === scope && (writing || foreground.size)) {
             await Promise.allSettled(writing ? [writing, ...foreground] : [...foreground])
@@ -131,6 +141,11 @@ export const useRosterStore = defineStore('people', () => {
     try { return await pending } finally { foreground.delete(pending) }
   }
 
+  /** 等到没有前台操作、没有写入（P7-6 预热每一步之前调：玩家一操作就让路）。 */
+  async function whenIdle(): Promise<void> {
+    while (writing || foreground.size) await Promise.allSettled(writing ? [writing, ...foreground] : [...foreground])
+  }
+
   async function waitForContext(): Promise<void> {
     const current = scope
     await ready
@@ -158,7 +173,7 @@ export const useRosterStore = defineStore('people', () => {
     try {
       await ready
       if (current !== scope) return
-      const got = await backend().roster(key)
+      const got = await views().roster(key)
       if (current === scope && seq === refreshSeq) {
         rows.value = got.rows; difficulty.value = got.difficulty; error.value = null
         listedWorkspace = workspace
@@ -319,6 +334,6 @@ export const useRosterStore = defineStore('people', () => {
 
   return {
     patchAdjustments, rows, difficulty, loaded, loading, error, view, sort, query, selecting, selected, visible, peersOf, counts, elsewhere, trash,
-    lastAdded, addFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, waitForContext, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge, commitGroup,
+    lastAdded, addFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, whenIdle, waitForContext, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge, commitGroup,
   }
 })

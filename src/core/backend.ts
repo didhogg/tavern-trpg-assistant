@@ -44,6 +44,7 @@ import type { RuleRegistry } from '../rules/registry'
 import { KernelRuntime } from '../rules/kernel/runtime'
 import { KernelPeople } from '../rules/kernel/people'
 import { KernelImportFlow } from '../rules/kernel/import-flow'
+import { KernelViews } from '../rules/kernel/view-cache'
 import type { KernelPrecompute, PrecomputeProgress } from '../rules/kernel/precompute'
 import { localAuthorFrame, makePrecompute } from './library-precompute'
 import { companionPrecompute } from '../rules/kernel/precompute-companion'
@@ -134,6 +135,7 @@ export interface Backend {
   people: KernelPeople
   /** 空白卡建人 / 从库里加（作者「导入到人物」+ 问答桥，rules/kernel/import-flow.ts）：一问一答，答完先看会加上什么再确认。 */
   importFlow: KernelImportFlow
+  /** 名单卡片 / 人物页读数缓存（P7-6，rules/kernel/view-cache.ts）：按指纹先显示上次算好的，再照常现读。 */ views: KernelViews
   /** 开局向导：wizardOptions / startCampaign（缺的资料和冒险在【库】后台下载）。 */
   starter: CampaignStarter
   /** 导出 / 导入存档文件要带的【库】那一半：完整备份里的自制 / 范围 / 房规，和导入后"依赖还在不在"的核对（P4 界面接线）。 */
@@ -392,5 +394,6 @@ export function createBackend(opts: BackendOptions): Backend {
   const cards: Backend['cards'] = { types, fields: (rule, type, codeSet) => cardFields({ types, fields: (cs, p) => custom.fields(cs, p), plan: (cs, p) => custom.formPlan(cs, p) }, rule, type, codeSet) }
   const people = new KernelPeople({ runtime: kernel, saves: kernelSave })
   const importFlow = new KernelImportFlow({ runtime: kernel, people })
-  return { library, texts: service.texts, kernel, kernelSave, people, importFlow, starter, transfer, removalImpact, entryChangeImpact, houseExisting: houseExistingOf, removalExecute, removalImpactMany, removalExecuteMany, removalSizes: removalSizesOf, reclaim, cards }
+  const views = new KernelViews({ db: opts.db, saves: kernelSave, people, runtime: kernel, appVersion: __APP_VERSION__, dataVersion: async () => { const v = await revisions.published(); return v.published && !v.legacy ? { view: v.id } : dataVersion(v) }, overrides: scopedCurrentOverrides(scoped), libraryStamp: async () => `${(await revisions.published()).id}:${scoped.displayVersion}` })
+  return { library, texts: service.texts, kernel, kernelSave, people, importFlow, views, starter, transfer, removalImpact, entryChangeImpact, houseExisting: houseExistingOf, removalExecute, removalImpactMany, removalExecuteMany, removalSizes: removalSizesOf, reclaim, cards }
 }

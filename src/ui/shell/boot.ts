@@ -14,6 +14,7 @@ import { useDownloadsStore } from '../../stores/downloads'
 import { useRosterStore } from '../../stores/roster'
 import { useSavesStore } from '../../stores/saves'
 import { useToastStore } from '../../stores/toast'
+import { useWarmupStore } from '../../stores/warmup'
 
 /** 图片挪进图片表（core/files/asset-migrate.ts）：有存档后台线程就在那里跑，主线程不卡；失败只记日志，旧数据照常能用。 */
 async function migrateImages(services: Services, scope: AssetScope): Promise<void> {
@@ -34,6 +35,7 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
   const downloads = useDownloadsStore(pinia)
   const saves = useSavesStore(pinia)
   const roster = useRosterStore(pinia)
+  const warmup = useWarmupStore(pinia)
   try {
     const services = createServices()
     app.setServices(services)
@@ -96,6 +98,8 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
       toast.error(`结算内核启动失败：${error instanceof Error ? error.message : String(error)}`)
     })
     roster.start(transition, enabled, warm)
+    // 内核开好后趁空闲预热（P7-6 stores/warmup.ts）；换战役 / 关掉时停
+    void warm.then(() => { if (seq === kernelSeq) void warmup.start(enabled ? ownerKey : null) })
   }
   const stopPrefetch = scheduleCatalogPrefetch(app.svc().backend.library.prefetch)
   const stopKernel = watch([() => campaign.contextVersion, () => !!campaign.workspace?.data?.kernel, () => campaign.readOnly], reconcileKernel, { immediate: true })
@@ -124,6 +128,7 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     stopKernel()
     kernelSeq++
     roster.start(Promise.resolve(), false)
+    void warmup.start(null)
     stopPrefetch()
     off()
     if (campaign.owner) void app.svc().backend.kernel.closeAllExcept(null)

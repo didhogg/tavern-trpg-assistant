@@ -343,6 +343,7 @@ export class KernelRuntime {
 
   /** 唯一显示出口（display.ts）用在本战役的小窗结果上；refs = 文字出自哪些条目。entries = 交给小窗定位用的英文条目，show 按同一顺序取本战役语言版。 */
   private readonly displays = new DisplayCache<Promise<Open>>()
+  /** 显示出口至少留 n 份（P7-6 view-cache.ts：按战役人数）。 */ keepDisplays(n: number): void { this.displays.keepAtLeast(n) }
   async displayFor(ownerKey: string, refs: EntryRef[]): Promise<DisplayFor> {
     const opening = this.opening(ownerKey)
     const library = await this.library(ownerKey)

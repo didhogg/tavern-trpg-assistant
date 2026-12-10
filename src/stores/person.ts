@@ -15,14 +15,15 @@ import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { useRosterStore } from './roster'
 import { personReads } from './person-reads'
+import { personCache } from './person-cache'
 import { personHitDice } from './person-hit-dice'
 import { useDiceStore } from './dice'
 import { useToastStore } from './toast'
 /* eslint-disable @typescript-eslint/no-explicit-any -- 读数是结算小窗交回的官方数据（dnd5e 数据模型 + 官方角色表显示数据），界面只取字段显示 */
 /** 人物读数：原始数值 / 编号（改字段用）+ view（dnd5e 官方角色表的显示数据，已过唯一中文出口）。 */
 export type PersonSheet = Record<string, any> & { system: any; view: { sheet: string; base: any; parts: Record<string, any> } }
-const CORE_PARTS = ['header', 'sidebar', 'details', 'biography'] // biography：页头名字块要显示身份信息（官方传记页给的特征清单）,所以每次都读 // biography：页头名字块要显示身份信息（官方传记页给的特征清单）,所以每次都读
-const DEFAULT_PARTS = ['actions']
+export const CORE_PARTS = ['header', 'sidebar', 'details', 'biography'] // biography：页头名字块要显示身份信息（官方传记页给的特征清单）,所以每次都读 // biography：页头名字块要显示身份信息（官方传记页给的特征清单）,所以每次都读
+export const DEFAULT_PARTS = ['actions']
 const message = (e: unknown): string => e instanceof Error ? e.message : String(e)
 /**
  * P6 单元 1 人物详情：现在打开的是谁、它的读数、名字表、改动记录。
@@ -68,6 +69,7 @@ export const usePersonStore = defineStore('person', () => {
   let queue: Promise<unknown> = Promise.resolve()
   const serial = <T>(task: () => Promise<T>): Promise<T> => { const run = queue.then(task, task); queue = run.then(() => undefined, () => undefined); return run }
   const backend = () => app.svc().backend.people
+  const cache = personCache({ views: () => app.svc().backend.views, ownerKey: () => campaign.owner?.ownerKey ?? null })
   const ownerKey = (): string | null => campaign.owner?.ownerKey ?? null
   const row = computed(() => roster.rows.find((r) => r.id === id.value) ?? null)
   const readOnly = computed(() => campaign.readOnly)
@@ -87,7 +89,7 @@ export const usePersonStore = defineStore('person', () => {
       if (n !== seq) return
       const actorReady = roster.loadActor(who)
       const [got, names] = await Promise.all([
-        backend().sheet(key, who, { kind: 'page', parts }, actorReady),
+        cache.read(key, who, { kind: 'page', parts }, actorReady),
         glossary.value ?? actorReady.then(() => backend().glossary(key)),
       ])
       if (n !== seq) return
@@ -95,6 +97,7 @@ export const usePersonStore = defineStore('person', () => {
       if (got.status === 'complete') {
         loadedParts.value = new Set(parts)
         sheet.value = got.result as PersonSheet
+        cache.remember(who, parts, got.result)
       }
       else { sheet.value = null; error.value = got.error ?? `读取人物失败（${got.status}）` }
     } catch (e) {
@@ -107,6 +110,8 @@ export const usePersonStore = defineStore('person', () => {
   function open(who: string): void {
     seq++
     id.value = who; sheet.value = null; loadedParts.value = new Set(); attrPanel.value = null; attrError.value = null; attrSeq++; undoSteps.value = []; redoSteps.value = []; session.value = null
+    // 上次读数（指纹对得上才有，P7-6）先显示；现读回来后替换
+    void cache.cached(who).then((hit) => { if (hit && id.value === who && !sheet.value) { sheet.value = hit.result as PersonSheet; loadedParts.value = new Set(hit.parts) } })
     void reload()
   }
   function close(): void {
@@ -135,6 +140,7 @@ export const usePersonStore = defineStore('person', () => {
         const view = { ...sheet.value.view, base: sheet.value.view.base ? { ...sheet.value.view.base, itemContext } : sheet.value.view.base, parts: { ...sheet.value.view.parts, ...out.result.parts } }
         sheet.value = { ...sheet.value, view }
         loadedParts.value = new Set([...loadedParts.value, ...missing])
+        if (!loading.value) cache.remember(who, loadedParts.value, sheet.value)
       } catch (e) {
         if (n === seq && parts === activeParts.value) partsError.value = message(e)
       }
@@ -235,6 +241,7 @@ export const usePersonStore = defineStore('person', () => {
     if (!key || !who) return null
     // 界面给的是响应式对象，跨窗口传不过去：回答和条目编号都是纯数据，先转成普通对象
     const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
+    cache.hold(who, true) // 问答导入进行中：小窗里有没确认的改动，期间读到的人物页不存缓存（确认 / 取消后放开）
     try { return await serial(() => app.svc().backend.importFlow.step(key, who, plain(ref), plain(answers), replaceItemId, how && plain(how))) } catch (e) { return { status: 'error', error: message(e), ms: 0 } }
   }
   /** 加 / 升职业、补选子职业之前：作者那边几级选子职业、人物现在几级（只读）；读不出 = 带原因。 */
@@ -274,11 +281,11 @@ export const usePersonStore = defineStore('person', () => {
     } catch (e) { console.warn('[trpg-assistant] 删除预览没算出来', e); return null }
   }
   /** 确认：留在小窗里的改动写进存档（一条撤销，提示条可撤）。 */
-  const importConfirm = (label: string, changes: KernelChange[]) => write(label, (k) => app.svc().backend.importFlow.confirm(k, changes), true)
+  const importConfirm = (label: string, changes: KernelChange[]) => { const who = id.value; return write(label, (k) => app.svc().backend.importFlow.confirm(k, changes), true).finally(() => { if (who) cache.hold(who, false) }) }
   /** 取消：这个人按存档退回（小窗里没确认的改动丢掉）。 */
   async function importCancel(): Promise<void> {
     const key = ownerKey(); const who = id.value
-    if (key && who) await serial(() => app.svc().backend.importFlow.cancel(key, who))
+    if (key && who) await serial(() => app.svc().backend.importFlow.cancel(key, who)).finally(() => cache.hold(who, false))
   }
   /** 个人调整（英文名、分类……）。 */
   const adjust = (label: string, patch: Record<string, unknown>, quiet = false) => { const who = id.value!
@@ -328,10 +335,10 @@ export const usePersonStore = defineStore('person', () => {
     try { await serial(() => campaign.backendWrite((k) => backend().undoTo(k, revision))) } catch (e) { toast.error(`撤销失败：${message(e)}`) }
     await afterUndo()
   }
-  /** 撤销后先刷名单：撤到加人之前，这个人已不在名单里 → 关掉详情回列表（不去读一个不存在的人）。 */
+  /** 撤销后：撤到加人之前，这个人已不在存档名单里 → 关掉详情回列表；否则只重读这个人（名单回列表时再刷，P7-6）。 */
   async function afterUndo(): Promise<void> {
-    await roster.refresh()
-    if (id.value && !roster.rows.some((r) => r.id === id.value)) { close(); return }
+    const key = ownerKey()
+    if (id.value && key && !(await backend().rosterSnapshot(key)).some((r) => r.id === id.value)) { close(); await roster.refresh(); return }
     await reload()
     if (attrPanel.value) await loadAttributePanel()
   }
