@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shelfFirst } from '../../stores/library-first'
 import { ref, watch } from 'vue'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
@@ -23,19 +24,20 @@ const tab = ref('shelf')
 function reload(): void {
   if (app.booted) void lib.refresh(app.svc())
 }
+// P7-8 ⑤：下面两样都等书架读完、页面画出来再做（原来按固定 0.8 / 1.5 秒起跑，正好撞上刷新后第一次读书架）
 // 中英配对表第一次读很慢（实测约 3.6 秒，读一次才有，之后秒开）：库页一打开就在空闲时先读进内存，点条目详情时就不用等
 function warmPairs(): void {
-  setTimeout(() => {
+  void shelfFirst().then(() => {
     if (!app.booted) return
     app.svc().backend.library.service.englishPairs(officialSourceOf(lib.campaignLib?.codeSet ?? 'cn').id).catch((e: unknown) => console.warn('[trpg-assistant] 预读中英配对表没成功（不影响使用）', e))
-  }, 1500)
+  })
 }
 // 自制包目录：有网就先取回来放着（下载页直接用），取不到只在下载页给原因和重试
 function prefetchBrewCatalog(): void {
-  setTimeout(() => {
+  void shelfFirst().then(() => {
     if (!app.booted) return
     useBrewCatalogStore().prefetch(app.svc(), lib.brewSetId(lib.campaignLib?.codeSet ?? 'cn') ?? 'cn-brew')
-  }, 800)
+  })
 }
 useOnShow(() => { reload(); warmPairs(); prefetchBrewCatalog() })
 watch(() => [campaign.owner?.ownerKey, campaign.hasCampaign, campaign.currentSave?.id], reload)
