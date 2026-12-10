@@ -81,15 +81,16 @@ export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
     const stored = new Set([...(await view.derivedKeys(`parsed:${source.id}:`)).keys()].map((k) => k.slice(`parsed:${source.id}:`.length)))
     const keep = reusableProps(prev, world, prints, stored)
     report.reused = [...keep].sort()
-    const kept = new Set([...keep].flatMap((p) => [parsedKey(source.id, p), preKey(source.id, 'fluff', p), preKey(source.id, 'excluded', p)]))
+    // 记录名：整类用类别名，书 / 冒险正文用 corpus:<类>:<编号>（= 解析结果键去掉 parsed:<源>: 前缀）
+    const kept = new Set([...keep].flatMap((n) => n.startsWith('corpus:') ? [`parsed:${source.id}:${n}`] : [parsedKey(source.id, n), preKey(source.id, 'fluff', n), preKey(source.id, 'excluded', n)]))
     stage('prints')
+    const records: BrewDeps['props'] = {}
     // 给父层的旧结果写删除记号（沿用的类除外）；下面解析成功再写新结果（某一类没了也不会把旧结果带回来）
     for (const prefix of [`parsed:${source.id}:`, `pre:${source.id}:`, brewCorporaKey(source.id), altsKey(source.id)]) {
       const old = await view.derivedKeys(prefix)
       for (const key of old.keys()) if (!kept.has(key)) await view.derivedDelete(key)
     }
     stage('mark')
-    const records: BrewDeps['props'] = {}
     for (const loader of await frame.call('loaders')) {
       if (loader.kind === 'corpus') {
         // 自制里的书和冒险（B-29）：目录取自作者合并后的自制数据，正文走作者加载器（和官方书同一条 parseCorpus）。本地文件，没有"按需下载"
@@ -98,8 +99,17 @@ export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
         const listed: CorpusRow[] = []
         try {
           for (const it of await frame.call('brewCorpusList', prop, loader.page!)) {
+            const name = `corpus:${prop}:${it.id}`
             try {
-              await view.derivedPut(parsedKey(source.id, prop, it.id), 'brew', await frame.call('parseCorpus', loader.page!, it.source, it.hash))
+              const before = prev?.props[name]
+              if (keep.has(name) && before) {
+                records[name] = before
+              } else {
+                await frame.call('traceStart')
+                await view.derivedPut(parsedKey(source.id, prop, it.id), 'brew', await frame.call('parseCorpus', loader.page!, it.source, it.hash))
+                const reads = [...new Set([prop, ...(await frame.call('traceTake'))])]
+                records[name] = { reads, print: propPrint(world, name, reads, prints), count: 1, noHash: 0 }
+              }
               listed.push(it)
               entry.count++
             } catch (e) {
@@ -144,7 +154,7 @@ export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
     stage('alternatives')
     // 离线缓存：重解析过的类重算（同时记作者读了哪些类）；沿用的类只改资料基线章
     for (const [prop, rec] of Object.entries(records)) {
-      if (keep.has(prop)) continue
+      if (keep.has(prop) || prop.startsWith('corpus:')) continue
       try {
         await frame.call('traceStart')
         const pre = await precomputeSource({ source, db, frame, view, prop, fluff: true, excluded: true, search: false })
@@ -157,7 +167,7 @@ export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
         report.precomputeError = msg(e)
       }
     }
-    await rebasePrecompute(source, db, view, keep)
+    await rebasePrecompute(source, db, view, [...keep].filter((n) => !n.startsWith('corpus:')))
     await view.derivedPut(brewDepsKey(source.id), 'brew', { world, props: records } satisfies BrewDeps)
     stage('precompute')
   } finally {

@@ -4,7 +4,6 @@
 // 记账开着时，每次取数把第一个参数（类别或页面名）记下来，换算成作者的类别名交回。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 作者程序是没有类型的 JS，这里只做转调 */
 import { A, init } from './author'
-import { sha256Hex } from '../../../core/hash'
 
 let recording: Set<string> | null = null
 let wrapped = false
@@ -53,13 +52,25 @@ export async function traceTake(): Promise<string[]> {
   return [...new Set([...got].flatMap(propsOf))].sort()
 }
 
-/** 作者合并后的自制里，每一类原文的指纹（类别 → sha256）。 */
+/** 只判断「变没变」用的快速指纹（两路 32 位 FNV + 长度）；真机 11MB 原文约 25 毫秒，sha256 要 700 毫秒。 */
+function quickPrint(text: string): string {
+  let a = 0x811c9dc5 | 0
+  let b = 0x9747b28c | 0
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    a = Math.imul(a ^ c, 16777619)
+    b = Math.imul(b ^ c, 2246822519)
+  }
+  return `${(a >>> 0).toString(16)}${(b >>> 0).toString(16)}:${text.length}`
+}
+
+/** 作者合并后的自制里，每一类原文的指纹（类别 → 指纹）。 */
 export async function brewPropPrints(): Promise<Record<string, string>> {
   await init()
   const merged: Record<string, unknown> = (await A.BrewUtil2.pGetBrewProcessed()) ?? {}
   const out: Record<string, string> = {}
   for (const [prop, value] of Object.entries(merged)) {
-    if (Array.isArray(value) && value.length) out[prop] = sha256Hex(JSON.stringify(value))
+    if (Array.isArray(value) && value.length) out[prop] = quickPrint(JSON.stringify(value))
   }
   return out
 }
