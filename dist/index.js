@@ -29731,7 +29731,7 @@ function tme(e) {
 		saves: M,
 		people: be,
 		runtime: ee,
-		appVersion: "0.6.10",
+		appVersion: "0.6.11",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : A(e);
@@ -30405,7 +30405,7 @@ function gme() {
 	return e;
 }
 // src/core/services.ts
-var Qy = "0.6.10";
+var Qy = "0.6.11";
 function $y(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? gme(), r = new rme(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : ame(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new ime(r, {
 		rules: n,

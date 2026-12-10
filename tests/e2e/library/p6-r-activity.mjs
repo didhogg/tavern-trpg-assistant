@@ -107,7 +107,9 @@ try {
   const recText = (await rec.innerText()).replace(/\s+/g, ' ')
   check('伤害栏每一项都有中文名字（骰子数量、骰子面数、加值、类型…），没有露出英文字段名', /骰子数量|数量/.test(recText) && !/\b(number|denomination|bonus|types|modifiers|formula|enabled|mode)\b/.test(recText), recText.slice(0, 260))
   await rec.getByTestId('pf-record-number').first().fill('2')
-  await rec.getByTestId('pf-record-denomination').first().fill('8')
+  // 骰面：官方动作窗口给的是下拉（d4 / d6 / d8 …，official-form.ts 读官方整页），选 d8
+  await rec.getByRole('combobox', { name: '骰面', exact: true }).first().click(); await settle(page, 300)
+  await page.getByRole('option', { name: 'd8', exact: true }).click(); await settle(page, 300)
   await shot('04-效果页')
   await page.getByTestId('ia-save').click(); await settle(page, 2200)
   const a1 = (await acts(/Light Crossbow/)).find((a) => a.id === attackId)

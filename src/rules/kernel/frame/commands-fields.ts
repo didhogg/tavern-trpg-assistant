@@ -5,13 +5,14 @@
 import type { ActorGetter, Operate } from './commands-items'
 import { asData, fromAuthor, named, plugin } from '../shown'
 import { baseItemIds, type AuthorId } from './author-classes'
-import { keyText } from './system-text'
+import { keyText, systemText } from './system-text'
+import { officialForm, recordCell, type FormCell, type OfficialForm } from './official-form'
 import { nameText } from './registry-keys'
 import { itemText } from './sheet-texts'
 import { isFrameText, type FrameText } from '../shown'
 import type { FieldEffect } from '../person-views'
 import { activityField, activityRef, activityTypes } from './activities'
-import { ACTIVITY_OPTIONS, CASTING_OPTIONS } from './activity-options'
+import { ACTIVITY_OPTIONS } from './activity-options'
 
 const g = globalThis as any
 
@@ -92,15 +93,8 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string, doc?: any) =>
   { path: /^system\.type\.baseItem$/, options: (_p, doc) => baseItemOptions(doc) },
   // 武器弹药类型：官方武器详情模板 details-weapon.hbs 用 CONFIG.consumableTypes.ammo.subtypes 当选项
   { path: /^system\.ammunition\.type$/, options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.consumableTypes?.ammo?.subtypes)] },
-  { path: /^system\.properties$/, options: (_p, doc) => [...(g.CONFIG.DND5E.validProperties?.[doc?.type] ?? [])].map((k: string) => [k, g.CONFIG.DND5E.itemProperties?.[k]?.label ?? k]) },
-  { path: /^system\.mastery$/, options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.weaponMasteries)] },
   { path: /^system\.attunement$/, options: () => [['', 'DND5E.AttunementNone'], ...labelled(g.CONFIG.DND5E.attunementTypes)] },
-  { path: /^system\.proficient$/, options: (_p, doc) => Object.entries(doc?.type === 'tool' ? g.CONFIG.DND5E.proficiencyLevels : g.CONFIG.DND5E.weaponAndArmorProficiencyLevels).map(([v, l]) => [Number(v), l]) },
-  { path: /^system\.ability$/, options: (_p, doc) => (doc?.documentName === 'Item' ? [['', 'DND5E.Default'], ...Object.entries(g.CONFIG.DND5E.abilities).map(([v, a]: [string, any]) => [v, a.label] as [string, unknown])] : []) },
-  // 法术详情（法术卡；官方 details-spell.hbs / Tidy5e ItemSpellDetailsTab）：施法方式（用哪种法术位）· 学派 · 环阶 · 准备状态 · 来源职业，选项取官方配置表
-  { path: /^system\.method$/, options: (_p, doc) => (doc?.type === 'spell' ? Object.entries<any>(g.CONFIG.DND5E.spellcasting).map(([k, m]) => [k, m.label ?? k]) : []) },
-  { path: /^system\.school$/, options: (_p, doc) => (doc?.type === 'spell' ? labelled(g.CONFIG.DND5E.spellSchools) : []) },
-  { path: /^system\.level$/, options: (_p, doc) => (doc?.type === 'spell' ? Object.entries<any>(g.CONFIG.DND5E.spellLevels).map(([v, l]) => [Number(v), l]) : []) },
+  // 物品 / 法术详情的其余选项读官方整页（official-form.ts）；下面几行是官方页面在部分物品上不画、或要按作者编号给中文名的格子
   { path: /^system\.prepared$/, options: (_p, doc) => (doc?.type === 'spell' ? Object.values<any>(g.CONFIG.DND5E.spellPreparationStates).map((s) => [Number(s.value), s.label]) : []) },
   // 来源职业：这个人物的职业 / 子职业（官方存成「class:职业标识」），名字走显示出口取本战役语言
   { path: /^system\.sourceItem$/, options: (_p, doc) => {
@@ -110,10 +104,6 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string, doc?: any) =>
     return [['', 'DND5E.None'], ...(own && !rows.some(([v]) => v === own) ? [[own, own] as [string, unknown]] : []), ...rows]
   } },
   { path: /^system\.(weight\.units|capacity\.weight\.units)$/, options: () => labelled(g.CONFIG.DND5E.weightUnits) },
-  { path: /^system\.capacity\.volume\.units$/, options: () => labelled(g.CONFIG.DND5E.volumeUnits) },
-  { path: /^system\.range\.units$/, options: (_p, doc) => (doc?.type === 'spell' ? CASTING_OPTIONS['range\\.units']!() : [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.movementUnits)]) },
-  // 法术自己的施放时间 / 持续 / 目标（射程单位上一行）：和动作里同一批选项
-  ...Object.entries(CASTING_OPTIONS).filter(([tail]) => tail !== 'range\\.units').map(([tail, options]) => ({ path: new RegExp(`^system\\.${tail}$`), options: (_p: string, doc?: any) => (doc?.type === 'spell' ? options() : []) })),
   // 物品动作里的字段（system.activities.<编号>.…）：官方动作设置窗口另给的选项，见 activity-options.ts
   ...ACTIVITY_OPTIONS,
 ]
@@ -193,6 +183,12 @@ function defaultAbilityLabel(path: string): unknown {
   const name = fieldText(g.CONFIG.DND5E.abilities?.[key]?.label)
   return name ? plugin('默认（{0}）', name) : 'DND5E.Default'
 }
+/** 这次编辑窗对应的官方整页格子表（official-form.ts，fieldInfo 进窗口前拼好）。 */
+let formNow: OfficialForm = new Map()
+/** 官方页面上这一格的选项 → 节点选项；名字是官方页面上的字，按已加载语言字典反查语言键（systemText）。 */
+const officialChoices = (cell: FormCell | undefined): Array<{ value: string; label: FrameText }> | undefined =>
+  cell?.options?.length ? cell.options.map(([value, label]) => ({ value, label: label ? systemText(label) : asData(value) })) : undefined
+const officialLabel = (cell: FormCell | undefined): FrameText | null => (cell?.label ? systemText(cell.label) : null)
 const registered = (path: string, doc?: any): Array<{ value: string; label: FrameText }> | undefined => {
   const hit = FIELD_OPTIONS.find((r) => r.path.test(path))
   const opts = hit?.options(path, doc)
@@ -239,17 +235,19 @@ function recordFields(fields: Record<string, any>, prefix: string, path: string,
     const key = prefix ? `${prefix}.${k}` : k
     if (f instanceof F.SchemaField) return recordFields(f.fields, key, path, doc)
     const tri = f instanceof F.BooleanField && !!f.nullable
-    const extra = registered(`${path}.${key}`, doc)
+    const cell = recordCell(formNow, path, key)
+    const extra = registered(`${path}.${key}`, doc) ?? officialChoices(cell)
     const kind = tri ? 'select' : extra && f instanceof F.SetField ? 'multi' : extra && (f instanceof F.StringField || f instanceof F.NumberField) ? 'select' : kindOf(f)
     if (!kind) return []
-    return [{ path: key, label: fieldText(f.label) ?? partialLabel(`${path}.${key}`), hint: fieldText(f.hint), kind, ...(tri ? { tri: true, choices: triChoices(path, k) } : extra ? { choices: extra, ...(f instanceof F.NumberField ? { numeric: true } : {}) } : {}) }]
+    return [{ path: key, label: fieldText(f.label) ?? partialLabel(`${path}.${key}`) ?? officialLabel(cell), hint: fieldText(f.hint), kind, ...(tri ? { tri: true, choices: triChoices(path, k) } : extra ? { choices: extra, ...(f instanceof F.NumberField ? { numeric: true } : {}) } : {}) }]
   })
 }
 
 /** 一个字段（含子字段）摆成节点；值取存的底值。depth 防无穷。 */
 function node(field: any, path: string, source: any, depth: number, doc: any): FieldNode | null {
   const F = g.foundry.data.fields
-  const base = { path, label: fieldText(field.label) ?? partialLabel(path), hint: fieldText(field.hint) }
+  const cell = formNow.get(path)
+  const base = { path, label: fieldText(field.label) ?? partialLabel(path) ?? officialLabel(cell), hint: fieldText(field.hint) }
   if (field instanceof F.SchemaField && !(field instanceof F.EmbeddedDataField && !field.fields)) {
     if (depth > 4) return null
     const children = Object.entries(field.fields ?? {}).map(([k, f]) => node(f, `${path}.${k}`, source?.[k], depth + 1, doc)).filter((x): x is FieldNode => !!x)
@@ -269,7 +267,7 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
     if (!fields.length) return null
     return { ...base, kind: 'records', fields, ...(activityRef(path) ? { keepOrder: true } : {}), blank: field.element.getInitialValue?.() ?? {}, value: (Array.isArray(source) ? source : []).map((r: any) => JSON.parse(JSON.stringify(r))) }
   }
-  const extra = registered(path, doc)
+  const extra = registered(path, doc) ?? officialChoices(cell)
   const kind = extra && field instanceof F.SetField ? 'multi' : extra && (field instanceof F.StringField || field instanceof F.NumberField) ? 'select' : kindOf(field)
   if (!kind) return null
   // 官方不存的字段（persisted: false）是算出来的：只读，值取算好的
@@ -331,6 +329,8 @@ export function createFieldCommands(operate: Operate, actor: ActorGetter) {
       const field = activityField(doc, path) ?? (path === 'system' ? doc.system?.schema : path.startsWith('system.') ? doc.system?.schema?.getField(path.slice(7)) : doc.schema?.getField(path))
       if (!field) throw Error(`官方没有这个字段：${path}`)
       const source = getProp(doc._source, path)
+      // 物品 / 动作的编辑窗：先让官方编辑窗在内存里拼整页，格子名和选项按官方页面给（official-form.ts）
+      formNow = target.itemId ? await officialForm(doc, activityRef(path)?.id) : new Map()
       const tree = node(field, path, source, 0, doc)
       // 改到这一块的效果（人物身上生效的全部效果；物品上的字段不看效果）
       // Foundry 14：改动在 system.changes，写 type 字符串；改法清单与名字取官方 ActiveEffect.CHANGE_TYPES（核心 + 登记的，带语言键）
@@ -355,6 +355,7 @@ export function createFieldCommands(operate: Operate, actor: ActorGetter) {
      */
     specialTraits: (actorId: string) => operate([], async () => {
       const a = actor(actorId)
+      formNow = new Map()
       const data = a._source?.flags?.dnd5e ?? {}
       const live = a.flags?.dnd5e ?? {}
       const sections = new Map<string, { group: 'flags' | 'bonuses'; label: FrameText | null; fields: any[] }>()

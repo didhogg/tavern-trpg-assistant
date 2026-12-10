@@ -124,6 +124,8 @@ try {
   const detail = await text(page.getByTestId('ic-detail'))
   await shot('03-详情页签')
   check('武器详情：有 熟练、武器属性、伤害 等官方字段，伤害栏没有露出英文字段名', /熟练/.test(detail) && /武器属性/.test(detail) && /伤害/.test(detail) && !/\b(number|denomination|modifiers|enabled|formula)\b/.test(detail), detail.slice(0, 300))
+  // 驾驶员 12-10：编辑窗的选项读官方整页（official-form.ts）——伤害类型是官方中文选项，不再露存档里的英文编号
+  check('武器详情：伤害类型是官方中文选项（穿刺 / 钝击 / 挥砍…），没有 piercing / bludgeoning 这类英文编号', /穿刺/.test(detail) && /挥砍/.test(detail) && !/\b(piercing|bludgeoning|slashing)\b/.test(detail), detail.slice(detail.indexOf('伤害'), detail.indexOf('伤害') + 160))
   check('武器详情：没有载具字段（船员、掩护）', !/船员|掩护|Crew|Cover/.test(detail), detail.slice(0, 200))
   await page.getByTestId('ic-tab-desc').click(); await settle(page, 400)
   await shot('04-说明页签')

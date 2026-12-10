@@ -46,13 +46,13 @@ describe('新建动作的类型清单', () => {
 
 describe('动作字段的选项表与分栏登记', () => {
   const rule = (path: string) => ACTIVITY_OPTIONS.filter((r) => r.path.test(path))
-  it('选项表只认动作里的路径，物品自己同名字段不受影响', () => {
-    expect(rule('system.activities.x1.activation.type')).toHaveLength(1)
-    expect(rule('system.activities.x1.damage.parts.types')).toHaveLength(1)
+  it('剩下的选项行只认动作里的路径，物品自己同名字段不受影响；其余选项读官方整页（official-form.ts），不再登记', () => {
+    expect(rule('system.activities.x1.target.template.units')).toHaveLength(1)
     expect(rule('system.activities.x1.healing.scaling.mode')).toHaveLength(1)
-    expect(rule('system.activities.x1.save.dc.calculation')).toHaveLength(1)
-    expect(rule('system.activation.type')).toHaveLength(0)
-    expect(rule('system.damage.base.types')).toHaveLength(0)
+    expect(rule('system.activities.x1.uses.recovery.period')).toHaveLength(1)
+    expect(rule('system.target.template.units')).toHaveLength(0)
+    expect(rule('system.activities.x1.damage.parts.types')).toHaveLength(0)
+    expect(rule('system.activities.x1.activation.type')).toHaveLength(0)
   })
   it('编辑页三页、每个栏都属于某一页，「效果」页收所有没被认领的字段', () => {
     const pages = ACTIVITY_PAGES.map((p) => p.key)
