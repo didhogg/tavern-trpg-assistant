@@ -6,6 +6,7 @@ import { computed, markRaw, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { addProps, type AddKind } from '../../rules/kernel/card-types'
 import { usePersonStore } from '../../stores/person'
 import { useUiStore } from '../../stores/ui'
+import { useWarmupStore } from '../../stores/warmup'
 import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 import ErrorBanner from '../libview/ErrorBanner.vue'
@@ -115,6 +116,8 @@ const gateWhy = (key: string): string => { const gt = gateOf(key); return gt && 
 const blocked = (key: string | null): boolean => !!key && gateMode.value === 'strict' && gateOf(key)?.ok === false
 
 /** 选好了：同一个弹窗里换成问答页（作者「导入到人物」整路：特性、熟练、装备随条目一起来，要选的一题一题问）。 */
+// 玩家挑条目的这几秒：作者导入要对照的官方资料没读过就先读（P7-8 ②，读过一次整次常驻）
+useWarmupStore().ensureImport()
 const asking = shallowRef<{ ref: EntryRef; name: string } | null>(null)
 function add(): void {
   const cur = current.value

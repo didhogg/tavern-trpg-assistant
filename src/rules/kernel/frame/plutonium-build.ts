@@ -75,6 +75,11 @@ export async function loadKernelModule(url: URL): Promise<void> {
     return
   }
   plutoniumBuild = (await importBundle(text, url, `\nexport const buildAdapter = { ${EXPORTS.join(', ')} };\n`)).buildAdapter
+  // P7-8 ②：作者的合集包缓存默认只留 60 秒（CompendiumCacheUtil._CACHE_DURATION_SECS，为真 Foundry 里合集包会被改而设）。
+  // 结算小窗里的官方合集包是插件自带的，开着期间不会变：改成整次常驻，读过一次就一直热着（驾驶员 12-10 同意常驻内存）。
+  // 小窗重开（库发布新版）时缓存随小窗一起丢，预读会重做（stores/warmup.ts）。
+  const cacheUtil = plutoniumBuild?.CompendiumCacheUtil
+  if (cacheUtil) cacheUtil._CACHE_DURATION_SECS = Number.POSITIVE_INFINITY
 }
 
 async function importBundle(text: string, url: URL, extra = '') {

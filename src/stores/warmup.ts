@@ -5,8 +5,9 @@
 //     （刷新后第一次进库 / 搜索 / 打开全库搜索不再现做）。
 // 作者导入预读（frame warmImport → commands-equipment.ts warmItems：三类合集包 + 作者查找表）在主线程上一次要几百毫秒，
 // 不放在启动时（会撞上刚刷新就点人）：打开人物、人物页读完、空闲下来再做——之后「从库加」时已备好。
-// 续命：作者的合集包缓存只留 60 秒（Plutonium CompendiumCacheUtil._CACHE_DURATION_SECS = 60 * 1_000，命中会刷新时间），
-// 做过一次之后，插件窗口开着就提前续；窗口打开时也补一次。用的都是作者自己的读取入口，只读。
+// P7-8 ②：作者的合集包缓存改成小窗开着期间常驻（frame/plutonium-build.ts），读过一次就一直热着，不再定时续命。
+// 小窗重开（库发布新版、换战役）后缓存随旧小窗丢掉：按小窗认——预读过的不是现在这个小窗就重做。
+// 打开「从库加」选择页时（ensureImport）也补一次：玩家挑条目的几秒正好用来读。用的都是作者自己的读取入口，只读。
 import { defineStore } from 'pinia'
 import { watch } from 'vue'
 import { useAppStore } from './app'
@@ -16,10 +17,6 @@ import { useRosterStore } from './roster'
 import { useUiStore } from './ui'
 import { loadAllHits } from '../ui/libview/search-data'
 
-/** 作者合集包缓存时长（见上）；提前这么久续一次。 */
-const AUTHOR_CACHE_MS = 60_000
-const KEEP_AHEAD_MS = 10_000
-
 export const useWarmupStore = defineStore('warmup', () => {
   const app = useAppStore()
   const campaign = useCampaignStore()
@@ -27,7 +24,6 @@ export const useWarmupStore = defineStore('warmup', () => {
   const person = usePersonStore()
   const ui = useUiStore()
   let run = 0
-  let keep: ReturnType<typeof setInterval> | null = null
   /** 已开始预热的战役（null = 没有 / 已停）。 */
   let warmOwner: string | null = null
 
@@ -38,17 +34,19 @@ export const useWarmupStore = defineStore('warmup', () => {
     await roster.whenIdle()
   }
 
-  let lastWarm = 0
+  /** 预读过的那个小窗（小窗重开后不是同一个，要重做）。 */
+  let warmed: unknown = null
   let warming: Promise<void> | null = null
-  /** 作者导入预读：同一时间只跑一次；跑完记时间。 */
+  /** 作者导入预读：同一时间只跑一次；现在的小窗已预读过就跳过。 */
   function warmImport(ownerKey: string): Promise<void> {
     warming ??= (async () => {
       try {
         await idle()
         const { session } = await app.svc().backend.kernel.session(ownerKey)
+        if (session === warmed) return
         const t0 = performance.now()
         await (session.call as unknown as (fn: string) => Promise<unknown>)('warmImport')
-        lastWarm = Date.now()
+        warmed = session
         console.debug('[trpg-assistant] 作者导入预读用时', Math.round(performance.now() - t0))
       } catch (error) {
         console.warn('[trpg-assistant] 作者导入预读没成功（不影响使用，只是第一次从库加会慢一点）', error)
@@ -56,18 +54,21 @@ export const useWarmupStore = defineStore('warmup', () => {
     })()
     return warming
   }
-  /** 要不要预读：窗口开着、能写、是当前战役，且从没读过或快过期（first = 只在从没读过时）。 */
-  const due = (ownerKey: string, first: boolean): boolean =>
-    ui.windowOpen && !campaign.readOnly && campaign.owner?.ownerKey === ownerKey && (first ? lastWarm === 0 : lastWarm > 0) && Date.now() - lastWarm >= AUTHOR_CACHE_MS - KEEP_AHEAD_MS
+  /** 要不要预读：窗口开着、能写、是当前战役（现在的小窗读过没有在 warmImport 里看）。 */
+  const due = (ownerKey: string): boolean => ui.windowOpen && !campaign.readOnly && campaign.owner?.ownerKey === ownerKey
 
-  // 打开人物、读完之后：从没预读过就预读一次（之后从库加东西时已备好）
+  // 打开人物、读完之后：现在的小窗没预读过就预读一次（之后从库加东西时已备好）
   watch(() => [person.id, person.loading] as const, ([id, loading]) => {
-    if (id && !loading && warmOwner && due(warmOwner, true)) void warmImport(warmOwner)
+    if (id && !loading && warmOwner && due(warmOwner)) void warmImport(warmOwner)
   })
-  // 续命：插件窗口打开时、窗口开着时每 10 秒看一次，读过且快过期就续
-  watch(() => ui.windowOpen, (open) => { if (open && warmOwner && due(warmOwner, false)) void warmImport(warmOwner) })
 
-  function stop(): void { if (keep) { clearInterval(keep); keep = null } warmOwner = null; lastWarm = 0 }
+  /** 打开「从库加」选择页（物品 / 职业 / 种族 / 背景 / 专长 / 法术）时：没预读过就趁玩家挑条目时读。 */
+  function ensureImport(): void {
+    const owner = warmOwner ?? campaign.owner?.ownerKey
+    if (owner && due(owner)) void warmImport(owner)
+  }
+
+  function stop(): void { warmOwner = null; warmed = null }
 
   /** 换战役 / 读档 / 内核开机后调；ownerKey = null 表示停。 */
   async function start(ownerKey: string | null): Promise<void> {
@@ -75,7 +76,6 @@ export const useWarmupStore = defineStore('warmup', () => {
     stop()
     if (!ownerKey) return
     warmOwner = ownerKey
-    keep = setInterval(() => { if (warmOwner && due(warmOwner, false)) void warmImport(warmOwner) }, KEEP_AHEAD_MS)
     const live = () => n === run && campaign.owner?.ownerKey === ownerKey
     const t0 = performance.now()
     try {
@@ -111,5 +111,5 @@ export const useWarmupStore = defineStore('warmup', () => {
     })
   }
 
-  return { start }
+  return { start, ensureImport }
 })

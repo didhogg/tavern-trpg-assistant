@@ -749,10 +749,16 @@ async function Ze(e) {
 	let t = await fetch(e);
 	if (!t.ok) throw Error(`读取 Plutonium 失败：${t.status}`);
 	let n = await t.text(), r = new URL(t.url || e.href);
-	ee(n) === Ye ? D = (await Qe(n, e, `\nexport const buildAdapter = { ${Xe.join(", ")} };\n`)).buildAdapter : await import(
-		/* @vite-ignore */
-		r.href
+	if (ee(n) !== Ye) {
+		await import(
+			/* @vite-ignore */
+			r.href
 );
+		return;
+	}
+	D = (await Qe(n, e, `\nexport const buildAdapter = { ${Xe.join(", ")} };\n`)).buildAdapter;
+	let i = D?.CompendiumCacheUtil;
+	i && (i._CACHE_DURATION_SECS = Infinity);
 }
 async function Qe(e, t, n = "") {
 	let r = e.replace("import('../lib/ace.js')", `import(${JSON.stringify(new URL("../lib/ace.js", t).href)})`), i = URL.createObjectURL(new Blob([
