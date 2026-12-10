@@ -116,6 +116,11 @@ function fakeLib(stored: Record<string, { item: unknown; source: string | null }
     currentView: async () => view,
     frameOf: async () => frame,
     storedItem: async (set: string, prop: string, hash: string) => stored[`${set}|${prop}|${hash}`] ?? null,
+    // 和 storedItem 同一份数据的整类解析结果（locateMany 按类别一次查）
+    parsed: async (set: string, prop: string) => {
+      const rows = Object.entries(stored).filter(([k]) => k.startsWith(`${set}|${prop}|`))
+      return { items: rows.map(([, v]) => v.item), hashes: rows.map(([k]) => k.split('|')[2]), sources: rows.map(([, v]) => v.source) }
+    },
     search: async () => search,
     brewCorpora: async (set: string) => brewCorpora[set] ?? {},
   } as unknown as LibraryService
@@ -131,6 +136,18 @@ describe('EntryLinks.locate：按（类别、编号）找所在包', () => {
     expect(await links.locate('cn', 'spell', 'nope')).toBeNull()
     expect(await links.locate('cn', 'book', 'PHB')).toMatchObject({ kind: 'corpus', set: 'cn-official', id: 'PHB' })
     expect(await links.locate('cn', 'document', 'bookref-quick,4,x')).toMatchObject({ kind: 'document', set: 'cn-official', id: 'bookref-quick' })
+  })
+})
+
+describe('EntryLinks.locateMany：一批一起定位（P7-6）', () => {
+  it('和逐条 locate 结果完全相同（官方、自制、找不到、书、文档）', async () => {
+    await seedFile('data/generated/bookref-quick.json', quickFile)
+    const lib = fakeLib({ 'cn-brew|spell|mine_x': { item: {}, source: 'MyBrew' }, 'cn-official|spell|a_phb': { item: {}, source: 'PHB' } }, [])
+    const links = new EntryLinks(lib, new DocumentStore(db))
+    const items = [['spell', 'a_phb'], ['spell', 'mine_x'], ['spell', 'nope'], ['book', 'PHB'], ['document', 'bookref-quick,4,x']].map(([prop, hash]) => ({ prop, hash }))
+    const one = []
+    for (const it of items) one.push(await links.locate('cn', it.prop, it.hash))
+    expect(await links.locateMany('cn', items)).toEqual(one)
   })
 })
 

@@ -29,14 +29,27 @@ export const hitCategoryKey = (h: Pick<ScopedSearchHit, 'prop'>): string => (isR
  * 没输入关键字时显示本战役看得见的全部条目（和包弹窗同一种取法：每类一次作者查询，分批并行，边取边给界面）。
  * 每条造成一个"命中"的样子（score 0），列表行就和搜索结果共用同一套显示。
  */
+/** 上一次「全部条目」的结果：库版本（发布编号 + 库写入次数）和选书都没变就直接用（P7-6：打开全库搜索不再每次重列）。 */
+let lastAll: { key: string; hits: Promise<ScopedSearchHit[]> } | null = null
 export async function loadAllHits(s: Services, c: CampaignLibrary, onPart: (hits: ScopedSearchHit[]) => void): Promise<ScopedSearchHit[]> {
+  const lib = s.backend.library
+  const key = JSON.stringify([(await lib.currentView()).id, lib.scoped.displayVersion, c])
+  if (lastAll?.key === key) { const hits = await lastAll.hits; onPart(hits); return hits }
+  const hits = listAllHits(s, c, onPart)
+  lastAll = { key, hits }
+  hits.catch(() => { if (lastAll?.hits === hits) lastAll = null })
+  return hits
+}
+
+async function listAllHits(s: Services, c: CampaignLibrary, onPart: (hits: ScopedSearchHit[]) => void): Promise<ScopedSearchHit[]> {
   const sets = SOURCES.filter((x) => x.codeSet === c.codeSet).map((x) => x.id)
   const counts = new Map<string, number>()
   for (const id of sets) for (const [prop, n] of Object.entries(await s.backend.library.service.categories(id).catch(() => ({} as Record<string, number>)))) if (n > 0) counts.set(prop, (counts.get(prop) ?? 0) + n)
   const props = registeredCategories([...counts.keys()].map((prop) => ({ prop }))).map((x) => x.prop)
   const out: ScopedSearchHit[] = []
-  for (let i = 0; i < props.length; i += 6) {
-    const parts = await Promise.all(props.slice(i, i + 6).map(async (prop) => Promise.all((await s.backend.library.scoped.query(c, prop, { expand: true })).map(async (r): Promise<ScopedSearchHit> => ({ score: 0, prop, doc: { n: await authorName(s, c.codeSet, prop, r.item), s: r.source }, ref: r.ref, reason: r.reason, target: { kind: 'entry' }, variant: r.variant })))))
+  // 第一批只取两类，先让列表出来；之后每批六类
+  for (let i = 0, size = 2; i < props.length; i += size, size = 6) {
+    const parts = await Promise.all(props.slice(i, i + size).map(async (prop) => Promise.all((await s.backend.library.scoped.query(c, prop, { expand: true })).map(async (r): Promise<ScopedSearchHit> => ({ score: 0, prop, doc: { n: await authorName(s, c.codeSet, prop, r.item), s: r.source }, ref: r.ref, reason: r.reason, target: { kind: 'entry' }, variant: r.variant })))))
     for (const part of parts) out.push(...part)
     onPart([...out])
   }

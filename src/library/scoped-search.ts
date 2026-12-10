@@ -55,12 +55,16 @@ export async function scopedSearch(d: SearchDeps, c: CampaignLibrary, term: stri
   const assigns = await d.assignments()
   const house = await d.houseUnits()
   const out: ScopedSearchHit[] = []
-  for (const h of hits) {
-    const routed = routeHit(h, corpus, documentIds)
+  // 条目所在的包一批一起定（P7-6 locateMany：按类别一次查对照表，结果和逐条 locate 相同）
+  const routes = hits.map((h) => routeHit(h, corpus, documentIds))
+  const entries = hits.flatMap((h, i) => (routes[i]?.target.kind === 'entry' ? [{ i, prop: h.prop, hash: routes[i]!.hash }] : []))
+  const found = new Map((await d.links.locateMany(c.codeSet, entries, d.view)).map((loc, n) => [entries[n].i, loc]))
+  for (const [i, h] of hits.entries()) {
+    const routed = routes[i]
     if (!routed) continue
     const source = typeof h.doc.s === 'string' ? h.doc.s : null
     const located = routed.target.kind === 'entry'
-      ? await d.links.locate(c.codeSet, h.prop, routed.hash, d.view)
+      ? found.get(i) ?? null
       : { set: routed.target.kind === 'corpus' && routed.target.set ? routed.target.set : official.id, prop: routed.target.kind === 'document' ? 'document' : h.prop }
     if (!located) continue
     const ref: EntryRef = { set: located.set, prop: located.prop, hash: routed.hash }

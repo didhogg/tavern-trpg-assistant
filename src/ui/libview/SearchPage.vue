@@ -82,7 +82,7 @@ async function run(): Promise<void> {
     if (mine === seq) searching.value = false
   }
 }
-watch(q, () => { clearTimeout(timer); cat.value = 'all'; toTop(); timer = setTimeout(() => void run(), 250) })
+watch(q, () => { clearTimeout(timer); cat.value = 'all'; toTop(); timer = setTimeout(() => void run(), 100) })
 onMounted(() => void run())
 onBeforeUnmount(() => clearTimeout(timer))
 

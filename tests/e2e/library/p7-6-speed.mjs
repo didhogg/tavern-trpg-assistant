@@ -1,6 +1,7 @@
 // P7-6 体感提速（真实插件 + 真实库 + 真实结算小窗）：
 //   A 头像进图片表：上传截取 → 存档里只有图片表地址、页头能显示 → 重新截取能读 → 导出再导入图片还在 → 旧存档（内嵌 data:image）刷新后自动迁移
 //   B 读数缓存：刷新后名单卡片立刻有数、点人立刻出人物页且和现读一致；存档里被改过的人不用缓存（显示的第一眼就是新值）
+//   C 库搜索：成批定位和逐条定位结果完全相同；搜索、打开全库搜索的用时
 // 截图 work/p7-6/shots-<engine>/；界面验收只由驾驶员给。用法：ENGINE=chrome|webkit node tests/e2e/library/p7-6-speed.mjs
 import { rm, mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
@@ -170,6 +171,42 @@ try {
   await page.getByTestId('ps-hp-now').waitFor()
   const seen = await page.getByTestId('ps-hp-now').innerText()
   check('B3 存档被改过的人不用旧缓存：第一眼就是新生命值 1', seen.trim() === '1', seen)
+
+  // ---- C 库搜索 ----
+  const same = await ev(`(async () => {
+    const links = be.library.scoped.links; const view = await be.library.currentView(); const out = {}
+    for (const term of ['龙', '剑', '火球术', '治疗', '法师']) {
+      const hits = (await be.library.service.search('cn-official', term, { view })).filter(h => h.prop && h.doc?.u)
+      const items = hits.map(h => ({ prop: h.prop, hash: String(h.doc.u) }))
+      const many = await links.locateMany('cn', items, view)
+      const one = []; for (const it of items) one.push(await links.locate('cn', it.prop, it.hash, view))
+      const strip = (l) => l && { kind: l.kind, set: l.set, prop: l.prop, hash: l.hash, source: l.source, id: l.id }
+      out[term] = { n: items.length, diff: one.filter((l, i) => JSON.stringify(strip(l)) !== JSON.stringify(strip(many[i]))).length }
+    }
+    return out
+  })()`)
+  check('C1 成批定位和逐条定位结果完全相同', Object.values(same).every((x) => x.diff === 0) && Object.values(same).some((x) => x.n > 50), JSON.stringify(same))
+  const timing = await ev(`(async () => {
+    const c = await be.kernelSave.libraryOf(camp.owner.ownerKey); const r = {}
+    for (const term of ['龙', '龙', '火球术', '剑']) { const t = performance.now(); const h = await be.library.scoped.search(c, term); r[term + (r[term] ? '2' : '')] = [h.length, Math.round(performance.now() - t)] }
+    return r
+  })()`)
+  console.log('C 搜索用时', JSON.stringify(timing))
+  if (await page.getByTestId('ps-back').count()) await page.getByTestId('ps-back').click()
+  await page.locator('.trpg-window nav').getByRole('button', { name: '库', exact: true }).click()
+  await page.getByTestId('library-view').waitFor()
+  const openSearch = async () => {
+    const t = Date.now(); await page.getByTestId('open-search').click()
+    await page.locator('[data-testid=search-results] .lib-list__row').first().waitFor(); return Date.now() - t
+  }
+  const firstOpen = await openSearch()
+  await page.locator('.trpg-modal__close').click(); await settle(page, 300)
+  const againOpen = await openSearch()
+  const t2 = Date.now(); await page.locator('[data-testid=search-page] input[type=search]').fill('火球术')
+  await page.waitForFunction(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('[data-testid=search-results] .lib-name')].some((e) => e.textContent.includes('火球')))
+  const typeMs = Date.now() - t2
+  await shot('c1-search')
+  check('C2 再次打开全库搜索 ≤400 毫秒、输入后出结果 ≤500 毫秒', againOpen <= 400 && typeMs <= 500, JSON.stringify({ firstOpen, againOpen, typeMs }))
 } catch (e) {
   check('测试流程没中断', false, String(e?.stack ?? e).slice(0, 900))
   await shot('99-crash').catch(() => undefined)

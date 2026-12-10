@@ -71,12 +71,57 @@ export class EntryLinks {
   private readonly corpora = new Map<string, Promise<CorpusIndex>>()
   /** customRefs 的内存副本：库版本 + 作者程序那一套 → 结果。 */
   private readonly customMemo = new Map<string, Promise<Map<string, CustomRef>>>()
+  /** 搜索定位用：已发布库版本里一套一类的「编号 → 出处」（P7-6 locateMany）。 */
+  private readonly hashIndex = new Map<string, Promise<Map<string, string | null>>>()
 
   constructor(private readonly lib: LibraryService, readonly docs: DocumentStore) {}
 
   reset(): void {
     this.corpora.clear()
     this.customMemo.clear()
+    this.hashIndex.clear()
+  }
+
+  /** 一套一类里有哪些编号、各自出处：和 storedItem 同一份解析结果（读不到 = 空）。只有已发布的库版本（不再变）才记住。 */
+  private hashesOf(setId: string, prop: string, view: LibraryView): Promise<Map<string, string | null>> {
+    const key = `${view.id}|${setId}|${prop}`
+    const hit = view.published && !view.legacy ? this.hashIndex.get(key) : undefined
+    if (hit) return hit
+    const made = this.lib.parsed(setId, prop, view).then((p) => new Map<string, string | null>(p.hashes.flatMap((h, i) => (h ? [[h, p.sources[i] ?? null] as [string, string | null]] : []))), () => new Map<string, string | null>())
+    if (view.published && !view.legacy) this.hashIndex.set(key, made)
+    return made
+  }
+
+  /**
+   * 一批一起定位（全库搜索的结果，P7-6）：判断和逐条 locate 完全相同；条目在不在某一套按类别一次查对照表，不再逐条读条目。
+   * 文档、书 / 冒险正文（少数）照逐条 locate。
+   */
+  async locateMany(codeSet: string, items: Array<{ prop: string; hash: string }>, viewArg?: LibraryView): Promise<Array<Located | null>> {
+    const view = viewArg ?? await this.lib.currentView()
+    const official = officialSourceOf(codeSet)
+    const corpus = await this.corpusIndex(codeSet, view)
+    const sets: SourceEntry[] = [official, ...SOURCES.filter((s) => s.codeSet === codeSet && s.kind === 'brew')]
+    const usable: SourceEntry[] = []
+    for (const set of sets) {
+      const ok = set.id === official.id ? (await view.officialState(set.id))?.status === 'installed' : !!(await view.brewState(set.id)) || !!(await view.derivedGet(`audit:${set.id}`))
+      if (ok) usable.push(set)
+    }
+    const allowed = typeof view.visibleSources === 'function' ? await view.visibleSources(official.id) : null
+    const out: Array<Located | null> = []
+    for (const { prop, hash } of items) {
+      if (prop === 'document' || corpus.get(prop)?.get(hash.toLowerCase())?.length) { out.push(await this.locate(codeSet, prop, hash, view)); continue }
+      let hit: Located | null = null
+      for (const set of usable) {
+        const index = await this.hashesOf(set.id, prop, view)
+        if (!index.has(hash)) continue
+        const source = index.get(hash) ?? null
+        if (set.id === official.id && allowed && source && !allowed.some((src) => src.toLowerCase() === source.toLowerCase())) continue
+        hit = { kind: 'entry', set: set.id, prop, hash, source, id: null }
+        break
+      }
+      out.push(hit)
+    }
+    return out
   }
 
   /** 作者书目里每一本书、每个冒险的编号、来源（读本地 books.json / adventures.json），以及自制里的书。 */
