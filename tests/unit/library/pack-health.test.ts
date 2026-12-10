@@ -31,7 +31,7 @@ describe('packHealth', () => {
     const r = await packHealth(world(packs, null), 'cn-brew')
     const by = Object.fromEntries(r.map((h) => [h.docIdLocal, h.missing]))
     expect(by.psion).toEqual([{ source: 'llspell', props: ['spell'], kind: 'brew' }])
-    expect(by.needXge).toEqual([{ source: 'XGE', props: ['spell'], kind: 'official', book: { set: 'cn-official', id: 'XGE', name: '姜' } }])
+    expect(by.needXge).toEqual([{ source: 'XGE', props: ['spell'], kind: 'official', book: { set: 'cn-official', id: 'XGE', name: '姜', kind: 'book' } }])
     expect(by.needPhb).toEqual([]) // 「全部已装」也按本机数据展开，PHB 算已装
   })
   it('只看一个包；装上提供者后不再缺', async () => {

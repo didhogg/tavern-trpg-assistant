@@ -10,12 +10,23 @@ import DependencyPreviewPage, { type DependencyAnswer } from './DependencyPrevie
 
 type Toast = { success: (m: string) => void; error: (m: string) => void }
 
-/** 下载一本官方书（按书下载任务，中英一起，进度在【库】悬浮窗）。 */
-export async function downloadOfficialBook(s: Services, book: { set: string; id: string; name: string }): Promise<void> {
+/**
+ * 下载一本官方书 / 冒险（中英一起，进度在【库】悬浮窗）。读档缺包、存档页 / 人物页补包、条目详情缺资料、自制依赖要的官方书都走这里。
+ * kind = 'adventure' 按冒险下（作者把《冰风谷》这类放在冒险目录，按书号找不到，P7-7 a）。
+ * 开始就失败（没网、书目取不到）也出横幅带【重试】，不只记在控制台。
+ */
+export async function downloadOfficialBook(s: Services, book: { set: string; id: string; name: string; kind?: 'book' | 'adventure' }): Promise<void> {
   const dl = useDownloadsStore()
-  const started = await s.backend.library.downloads.official(book.set, { books: [book.id] })
-  for (const t of started.tasks) dl.rememberTask(t.taskId, officialTaskLabel(t.setId, [book.name]), () => void downloadOfficialBook(s, book).catch((e: unknown) => console.error('[trpg-assistant] 下载失败', e)))
-  dl.refresh()
+  const again = (): void => void downloadOfficialBook(s, book)
+  try {
+    const started = book.kind === 'adventure'
+      ? await s.backend.library.downloads.adventure(book.set, book.id)
+      : await s.backend.library.downloads.official(book.set, { books: [book.id] })
+    for (const t of started.tasks) dl.rememberTask(t.taskId, book.kind === 'adventure' ? `冒险《${book.name}》` : officialTaskLabel(t.setId, [book.name]), again)
+    dl.refresh()
+  } catch (e) {
+    await reportLibError(s, e, `下载《${book.name}》`, { success: () => {}, error: () => {} }, again)
+  }
 }
 
 /** 补装缺的自制依赖（作者 pGetSourceUrl 找网址、自动带上更深的依赖）。返回错误文字，成功为 null。 */
@@ -61,7 +72,7 @@ export async function confirmDependencies(s: Services, name: string, files: Arra
 }
 
 interface DependencyErrorLike { name: string; setId: string; missing: Array<{ source: string; packs: Array<{ docIdLocal: string; filename: string | null }> }> }
-const isDependencyError = (e: unknown): e is DependencyErrorLike => !!e && typeof e === 'object' && (e as { name?: unknown }).name === 'BrewDependencyError' && Array.isArray((e as { missing?: unknown }).missing)
+const isDependencyError = (e: unknown): e is DependencyErrorLike => !!e && typeof e === 'object' && (e as { name?: unknown }).name === 'BrewDependencyError' && Array.isArray((e as { missing?: unknown }).missing) && (e as { missing: unknown[] }).missing.length > 0
 const packTitle = (f: string | null, id: string): string => (f ?? id).replace(/\.json$/, '').replace(/^[^;]+;\s*/, '')
 
 /**
@@ -89,5 +100,5 @@ export async function reportLibError(s: Services, e: unknown, what: string, toas
   }
   if (retry) actions.push({ label: '重试', run: () => { done(); retry() } })
   const who = needers.map((p) => `《${packTitle(p.filename, p.docIdLocal)}》`).join('、')
-  notices.show({ key, text: `${what}没有完成：缺依赖包 ${sources.join('、') || '（未知）'}${who ? `（${who}需要它）` : ''}。这次改动已取消，原有内容没有变化。`, actions })
+  notices.show({ key, text: `${what}没有完成：缺依赖包 ${sources.join('、')}${who ? `（${who}需要它）` : ''}。这次改动已取消，原有内容没有变化。`, actions })
 }

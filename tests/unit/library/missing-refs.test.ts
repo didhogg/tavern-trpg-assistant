@@ -30,7 +30,7 @@ describe('suggestDownloads', () => {
       { set: 'cn-official', prop: 'spell', hash: 'a_xge', label: '甲' }, { set: 'cn-official', prop: 'spell', hash: 'b_xge' },
       { set: 'cn-official', prop: 'spell', hash: 'gone_phb' }, { set: 'cn-official', prop: 'monster', hash: 'm_lmop' },
     ])
-    expect(r.suggestions.map((x) => [x.set, x.book?.id, x.refs])).toEqual([['cn-official', 'XGE', 2], ['cn-official', 'LMoP', 1]])
+    expect(r.suggestions.map((x) => [x.set, x.book?.id, x.book?.kind, x.refs])).toEqual([['cn-official', 'XGE', 'book', 2], ['cn-official', 'LMoP', 'adventure', 1]])
     expect(r.unresolved.map((x) => x.hash)).toEqual(['gone_phb'])
   })
   it('自制：条目所在包缺依赖 → 补依赖来源（注明是哪个包）；包完好条目没了 → 补不回来；包没装 → 按编号里的来源找', async () => {

@@ -66,6 +66,36 @@ try {
   check('A6 之后取配对表直接读（≤500 毫秒，不再现找）', pairs.ms <= 500, `${pairs.ms} ms`)
   await shot('a6-after-download')
 
+  // ---- B 卸载（和界面同一个入口：removalImpactMany → removalExecuteMany）----
+  const ADV2 = process.env.ADV2 ?? 'LMoP'
+  const only = await ev(`(async () => { const id = be.library.tasks.startAdventure('cn-official', '${ADV2}'); const st = await be.library.tasks.wait(id); return { status: st.status, error: st.error } })()`)
+  check('B0 只装中文那份冒险', only.status === 'done', JSON.stringify(only))
+  const removeOnly = await ev(`(async () => {
+    try {
+      const batch = await be.removalImpactMany([{ kind: 'official', setId: 'cn-official', adventureIds: ['${ADV2}'] }])
+      const targets = batch.targets.map((t) => t.setId)
+      const r = await be.removalExecuteMany(batch)
+      const v = await be.library.currentView()
+      return { ok: true, targets, done: r.done, left: ((await v.officialState('cn-official'))?.adventures ?? []).includes('${ADV2}') }
+    } catch (e) { return { ok: false, error: String(e?.message ?? e), name: e?.name, stack: String(e?.stack ?? '').slice(0, 400) } }
+  })()`)
+  check('B1 只装了一种语言时卸载：成功、只删这一边', removeOnly.ok && removeOnly.targets.join() === 'cn-official' && !removeOnly.left, JSON.stringify(removeOnly).slice(0, 500))
+  const removeBoth = await ev(`(async () => {
+    try {
+      const batch = await be.removalImpactMany([{ kind: 'official', setId: 'en-official', adventureIds: ['${ADV}'] }])
+      const targets = batch.targets.map((t) => t.setId).sort()
+      const r = await be.removalExecuteMany(batch)
+      const v = await be.library.currentView()
+      const has = async (id) => ((await v.officialState(id))?.adventures ?? []).some((x) => x.toLowerCase() === '${ADV}'.toLowerCase())
+      return { ok: true, targets, done: r.done, cn: await has('cn-official'), en: await has('en-official') }
+    } catch (e) { return { ok: false, error: String(e?.message ?? e), name: e?.name, stack: String(e?.stack ?? '').slice(0, 400) } }
+  })()`)
+  // ---- C 缺的条目在冒险里：补下载按冒险下（P7-7 a，《冰风谷》那类）----
+  const sug = await ev(`be.library.suggestDownloads([{ set: 'cn-official', prop: 'monster', hash: 'nezznar%20the%20black%20spider_lmop', label: '黑蛛' }])`)
+  const sb = sug.suggestions[0]?.book
+  check('C1 缺的条目来自冒险：补下载建议标明是冒险（按冒险下，不按书号）', sb?.kind === 'adventure' && sb?.id?.toLowerCase() === 'lmop', JSON.stringify(sug).slice(0, 300))
+  check('B2 两种语言都装着时从英文那边卸载：两边一起删掉', removeBoth.ok && removeBoth.targets.join() === 'cn-official,en-official' && !removeBoth.cn && !removeBoth.en, JSON.stringify(removeBoth).slice(0, 500))
+
   const bad = errors.filter((e) => !/gendata-nav-adventure-book-index|favicon\.ico/.test(e))
   check('Z 页面没有未处理的错误', bad.length === 0, bad.slice(0, 3).join(' | '))
 } catch (e) {

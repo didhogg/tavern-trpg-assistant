@@ -7,7 +7,7 @@ import type { BrewPacks } from './brew-packs'
 import type { BookDirectory } from './directory'
 import { sourceFromHash } from './hash-source'
 import { installedOfficialSources } from './installed-sources'
-import { packHealth } from './pack-health'
+import { booksBySource, packHealth } from './pack-health'
 import type { LibraryRevisionStore } from './revision'
 import { SOURCES, getSource } from './sources'
 
@@ -48,11 +48,7 @@ export async function suggestDownloads(deps: { brewPacks: BrewPacks; directory: 
     const k = new Map<string, string>()
     for (const s of [...Object.keys(rec?.sources ?? {}), ...await installedOfficialSources(view, setId)]) k.set(s.toLowerCase(), s)
     const b = new Map<string, NonNullable<DownloadSuggestion['book']>>()
-    for (const [kind, list] of [['book', rec?.books ?? []], ['adventure', rec?.adventures ?? []]] as const) {
-      for (const it of list as Array<{ id?: unknown; source?: unknown; name?: unknown }>) {
-        if (typeof it.source === 'string' && it.id) { b.set(it.source.toLowerCase(), { id: String(it.id), name: String(it.name ?? it.source), source: it.source, kind }); k.set(it.source.toLowerCase(), it.source) }
-      }
-    }
+    for (const [key, it] of booksBySource(rec)) { b.set(key, it); k.set(key, it.source) }
     known.set(setId, k)
     installed.set(setId, new Set((await installedOfficialSources(view, setId)).map((x) => x.toLowerCase())))
     books.set(setId, b)
@@ -77,7 +73,7 @@ export async function suggestDownloads(deps: { brewPacks: BrewPacks; directory: 
       if (!missing.length) { unresolved.push(ref); continue }
       for (const m of missing.filter((x) => x.kind === 'official')) {
         const officialSet = m.book?.set ?? SOURCES.find((x) => x.kind === 'official' && x.codeSet === set.codeSet)?.id ?? set.id
-        add(`o|${officialSet}|${m.book?.id ?? '?'}`, { set: officialSet, kind: 'official', book: m.book ? { id: m.book.id, name: m.book.name, source: m.source, kind: 'book' } : null }, ref.label)
+        add(`o|${officialSet}|${m.book?.id ?? '?'}`, { set: officialSet, kind: 'official', book: m.book ? { id: m.book.id, name: m.book.name, source: m.source, kind: m.book.kind } : null }, ref.label)
       }
       const brewSources = missing.filter((x) => x.kind === 'brew').map((x) => x.source)
       if (brewSources.length) {

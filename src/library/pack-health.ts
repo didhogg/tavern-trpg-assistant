@@ -8,13 +8,25 @@ import { installedOfficialSources } from './installed-sources'
 import type { LibraryRevisionStore } from './revision'
 import { SOURCES, getSource, officialSourceOf } from './sources'
 
+/** 缺的官方来源属于哪本书 / 哪个冒险（作者书目按来源找）；冒险要按冒险下载，按书号找不到（P7-7 a）。 */
+export interface OfficialBook { set: string; id: string; name: string; kind: 'book' | 'adventure' }
+export function booksBySource(rec: { books?: unknown[]; adventures?: unknown[] } | null | undefined): Map<string, Omit<OfficialBook, 'set'> & { source: string }> {
+  const out = new Map<string, Omit<OfficialBook, 'set'> & { source: string }>()
+  for (const [kind, list] of [['book', rec?.books ?? []], ['adventure', rec?.adventures ?? []]] as const) {
+    for (const b of list as Array<{ id?: unknown; source?: unknown; name?: unknown }>) {
+      if (typeof b.source === 'string' && b.id && !out.has(b.source.toLowerCase())) out.set(b.source.toLowerCase(), { id: String(b.id), name: String(b.name ?? b.source), kind, source: b.source })
+    }
+  }
+  return out
+}
+
 export interface PackHealth {
   docIdLocal: string
   filename: string | null
   /** 缺的依赖；官方来源带上对应的书（数据集 + 作者书号 + 书名），书目缓存里找不到时没有 book。 */
-  missing: Array<MissingDependency & { book?: { set: string; id: string; name: string } }>
+  missing: Array<MissingDependency & { book?: OfficialBook }>
   /** 全部依赖及状态（【依赖包】标签用）；官方来源带上书。 */
-  requires: Array<DependencyStatus & { book?: { set: string; id: string; name: string } }>
+  requires: Array<DependencyStatus & { book?: OfficialBook }>
 }
 
 export async function packHealth(deps: { brewPacks: BrewPacks; directory: BookDirectory; revisions: LibraryRevisionStore }, setId: string, docIdLocal?: string): Promise<PackHealth[]> {
@@ -25,14 +37,11 @@ export async function packHealth(deps: { brewPacks: BrewPacks; directory: BookDi
   for (const set of SOURCES.filter((s) => s.kind === 'official' && s.codeSet === codeSet)) for (const src of await installedOfficialSources(view, set.id)) official.add(src.toLowerCase())
   const rec = await deps.directory.peek(codeSet)
   const officialSet = officialSourceOf(codeSet).id
-  const books = new Map<string, { id: string; name: string }>()
-  for (const b of [...(rec?.books ?? []), ...(rec?.adventures ?? [])] as Array<{ id?: unknown; source?: unknown; name?: unknown }>) {
-    if (typeof b.source === 'string' && b.id) books.set(b.source.toLowerCase(), { id: String(b.id), name: String(b.name ?? b.source) })
-  }
+  const books = booksBySource(rec)
   const isOfficial = (source: string): boolean => books.has(source.toLowerCase()) || !!rec?.sources[source] || official.has(source.toLowerCase())
-  const withBook = <T extends { source: string; kind: 'official' | 'brew' }>(m: T): T & { book?: { set: string; id: string; name: string } } => {
+  const withBook = <T extends { source: string; kind: 'official' | 'brew' }>(m: T): T & { book?: OfficialBook } => {
     const b = m.kind === 'official' ? books.get(m.source.toLowerCase()) : undefined
-    return b ? { ...m, book: { set: officialSet, ...b } } : m
+    return b ? { ...m, book: { set: officialSet, id: b.id, name: b.name, kind: b.kind } } : m
   }
   return packs.filter((p) => !docIdLocal || p.docIdLocal === docIdLocal).map((p) => {
     const requires = dependencyStatus(p, official, packs, isOfficial).map(withBook)
@@ -45,7 +54,7 @@ export interface DownloadDependencyPreview {
   /** 自制依赖包：installed = 本机已有；否则会随下载一起装。 */
   brew: Array<{ source: string; file: string; installed: boolean }>
   /** 需要的官方书：installed = 已装；否则建议一起下载（book 为作者书目里的书）。 */
-  official: Array<{ source: string; installed: boolean; book?: { set: string; id: string; name: string } }>
+  official: Array<{ source: string; installed: boolean; book?: OfficialBook }>
   /** 自制仓库和官方书目里都找不到的来源（作者安装时会再试上级数据；可能读不全）。 */
   unknown: string[]
 }
@@ -60,10 +69,8 @@ export async function downloadDependencyPreview(deps: { frame: (codeSet: string)
   for (const set of SOURCES.filter((s) => s.kind === 'official' && s.codeSet === codeSet)) for (const src of await installedOfficialSources(view, set.id)) installed.add(src.toLowerCase())
   const rec = await deps.directory.peek(codeSet)
   const officialSet = officialSourceOf(codeSet).id
-  const book = (src: string): { set: string; id: string; name: string } | undefined => {
-    const b = [...(rec?.books ?? []), ...(rec?.adventures ?? [])].find((x) => String((x as { source?: unknown }).source ?? '').toLowerCase() === src.toLowerCase()) as { id?: unknown; name?: unknown } | undefined
-    return b?.id ? { set: officialSet, id: String(b.id), name: String(b.name ?? src) } : undefined
-  }
+  const books = booksBySource(rec)
+  const book = (src: string): OfficialBook | undefined => { const b = books.get(src.toLowerCase()); return b ? { set: officialSet, id: b.id, name: b.name, kind: b.kind } : undefined }
   const official: DownloadDependencyPreview['official'] = []
   const unknown: string[] = []
   for (const src of r.value.unavailable) {
