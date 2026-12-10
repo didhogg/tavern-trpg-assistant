@@ -66,8 +66,13 @@ export const usePersonStore = defineStore('person', () => {
    * 这一页对后端的操作排成一队，一个做完再做下一个：预览后取消会让后端在结算小窗里把这个人删掉再按存档建回，
    * 建回之前又发下一个操作，人就找不到了（2026-11-23 e2e 复现）。
    */
+  // P7-8 ③：这一队是玩家在人物页上的操作（读页、改、从库加的一问一答…），一律算前台：名单后台装人、预热都先让路（roster.prioritize）。
+  // background = 预热自己借这条队排练读人物页，不算前台。
   let queue: Promise<unknown> = Promise.resolve()
-  const serial = <T>(task: () => Promise<T>): Promise<T> => { const run = queue.then(task, task); queue = run.then(() => undefined, () => undefined); return run }
+  const serial = <T>(task: () => Promise<T>, opts: { background?: boolean } = {}): Promise<T> => {
+    const job = opts.background ? task : () => roster.prioritize(task)
+    const run = queue.then(job, job); queue = run.then(() => undefined, () => undefined); return run
+  }
   const backend = () => app.svc().backend.people
   const cache = personCache({ views: () => app.svc().backend.views, ownerKey: () => campaign.owner?.ownerKey ?? null })
   const ownerKey = (): string | null => campaign.owner?.ownerKey ?? null

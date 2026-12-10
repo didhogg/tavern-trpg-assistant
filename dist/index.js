@@ -29593,7 +29593,7 @@ function qpe(e) {
 		saves: M,
 		people: be,
 		runtime: ee,
-		appVersion: "0.6.2",
+		appVersion: "0.6.3",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : A(e);
@@ -30267,7 +30267,7 @@ function cme() {
 	return e;
 }
 // src/core/services.ts
-var Xy = "0.6.2";
+var Xy = "0.6.3";
 function Zy(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? cme(), r = new Ype(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : Zpe(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new Xpe(r, {
 		rules: n,
@@ -63775,9 +63775,9 @@ var lR = [
 			undoBase: m.value.length,
 			redoBase: h.value.length
 		};
-	}, y = X(() => _.value ? Math.max(0, m.value.length - _.value.undoBase) : 0), b = X(() => _.value ? Math.max(0, h.value.length - _.value.redoBase) : 0), x = !1, S = 0, C = /* @__PURE__ */ Lr(uR), w = /* @__PURE__ */ Lr(/* @__PURE__ */ new Set()), T = X(() => C.value.every((e) => w.value.has(e))), E = 0, D = Promise.resolve(), O = (e) => {
-		let t = D.then(e, e);
-		return D = t.then(() => void 0, () => void 0), t;
+	}, y = X(() => _.value ? Math.max(0, m.value.length - _.value.undoBase) : 0), b = X(() => _.value ? Math.max(0, h.value.length - _.value.redoBase) : 0), x = !1, S = 0, C = /* @__PURE__ */ Lr(uR), w = /* @__PURE__ */ Lr(/* @__PURE__ */ new Set()), T = X(() => C.value.every((e) => w.value.has(e))), E = 0, D = Promise.resolve(), O = (e, t = {}) => {
+		let r = t.background ? e : () => n.prioritize(e), i = D.then(r, r);
+		return D = i.then(() => void 0, () => void 0), i;
 	}, k = () => e.svc().backend.people, A = dke({
 		views: () => e.svc().backend.views,
 		ownerKey: () => t.owner?.ownerKey ?? null
@@ -64378,7 +64378,7 @@ var ER = yb("warmup", () => {
 				parts: o
 			});
 			e.status === "complete" && await a.remember(t, i, e.print, o, e.result);
-		});
+		}, { background: !0 });
 	}
 	return {
 		start: m,

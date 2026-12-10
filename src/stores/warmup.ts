@@ -108,7 +108,7 @@ export const useWarmupStore = defineStore('warmup', () => {
       await roster.loadActor(who)
       const out = await views.sheet(ownerKey, who, { kind: 'page', parts })
       if (out.status === 'complete') await views.remember(ownerKey, who, out.print, parts, out.result)
-    })
+    }, { background: true })
   }
 
   return { start, ensureImport }
