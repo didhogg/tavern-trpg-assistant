@@ -76,10 +76,13 @@ export async function actionRun(actor: (id: string) => any, recipe: ActionRecipe
   if (!source) throw Error('这项物品没有可用的动作')
   const messagesBefore = new Set(g.game.messages.keys())
   // 「变成另一生物」用之前官方会弹窗让玩家挑生物（queryActor）——那是地图部分（P7-11 执行文档 §3），这里先不挑，卡上留给地图接线。
-  // 官方 use 在物品副本上跑，所以按活动类（这一次运行期间）换掉，跑完还原；整条命令在小窗队列里串行，不会串到别的运行。
-  const proto = Object.getPrototypeOf(source)
-  const ask = typeof proto?.queryActor === 'function' ? proto.queryActor : null
-  if (ask) proto.queryActor = async () => null
+  // 官方 use 在物品副本上跑、「施法」还会转给法术自己的活动，所以按官方登记的全部活动类（这一次运行期间）换掉，跑完还原；
+  // 整条命令在小窗队列里串行，不会串到别的运行。
+  const asks = Object.values<any>(g.CONFIG.DND5E.activityTypes ?? {})
+    .map((t) => t?.documentClass?.prototype)
+    .filter((proto) => proto && Object.prototype.hasOwnProperty.call(proto, 'queryActor') && typeof proto.queryActor === 'function')
+    .map((proto) => ({ proto, ask: proto.queryActor }))
+  for (const a of asks) a.proto.queryActor = async () => null
   try {
     // ① 官方「用」：消耗、升环、专注、施法道具缓存法术、转发，全由官方处理，并生成聊天卡。
     const used = await withNotes(() => dice.lane('use', () => source.use(usageConfig(recipe.usage, source), { configure: false }, { create: true })))
@@ -131,7 +134,7 @@ export async function actionRun(actor: (id: string) => any, recipe: ActionRecipe
       casterName: String(caster.name ?? ''), itemName: String(item.name ?? ''), activityName: String(source.name ?? act.name ?? ''),
     }
   } finally {
-    if (ask) proto.queryActor = ask
+    for (const a of asks) a.proto.queryActor = a.ask
     // 卡只是运行中的媒介，不留在小窗里（存档本来就不收聊天卡）。
     await settled()
     const extra = [...g.game.messages.keys()].filter((id: string) => !messagesBefore.has(id))
