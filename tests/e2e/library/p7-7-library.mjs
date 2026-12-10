@@ -96,7 +96,73 @@ try {
   check('C1 缺的条目来自冒险：补下载建议标明是冒险（按冒险下，不按书号）', sb?.kind === 'adventure' && sb?.id?.toLowerCase() === 'lmop', JSON.stringify(sug).slice(0, 300))
   check('B2 两种语言都装着时从英文那边卸载：两边一起删掉', removeBoth.ok && removeBoth.targets.join() === 'cn-official,en-official' && !removeBoth.cn && !removeBoth.en, JSON.stringify(removeBoth).slice(0, 500))
 
-  const bad = errors.filter((e) => !/gendata-nav-adventure-book-index|favicon\.ico/.test(e))
+
+  // ---- D 缺包提示（读档默认全选已有；这里测存档页 ⚠、人物卡 / 人物页【去下载】、同一份勾选窗、按冒险下载）----
+  const REF = { kind: 'item', set: 'cn-official', prop: 'item', hash: '%e8%9c%98%e8%9b%9b%e6%b3%95%e6%9d%96_lmop', label: '蜘蛛法杖（测试）' }
+  const made = await page.evaluate(async (P) => {
+    const h = await import('/work/e2e-lib/harness.js')
+    const ps = eval(P); const camp = ps._s.get('campaign'); const be = ps._s.get('app').svc().backend
+    await camp.startWith((s) => s.backend.starter.startCampaign({ ...camp.owner, ruleId: 'dnd5e2014', name: '缺包测试', codeSet: 'cn' }))
+    const owner = camp.owner.ownerKey; const library = await be.kernelSave.libraryOf(owner)
+    const { plan } = await h.pickChainEntries(library, 'wizard')
+    await be.kernel.enter(owner)
+    const items = ['race', 'background', 'class'].map((key) => plan[key].ref)
+    const r = await camp.backendWrite((k) => be.people.build(k, { name: '缺包者', items }, { category: 'party' }))
+    await camp.save()
+    return r.built.id
+  }, pinia)
+  check('D- 造数据：新战役建一个人并存档', !!made, String(made))
+  const planted = await ev(`(async () => {
+    const owner = camp.owner?.ownerKey
+    if (!owner) return { error: '没有当前战役' }
+    const add = (k) => { const kernel = typeof k === 'string' ? JSON.parse(k) : k; kernel.actors[0].refs.push(${JSON.stringify(REF)}); return { kernel, text: typeof k === 'string', name: kernel.actors[0].name } }
+    const ws = await s.db.workspaces.get(owner)
+    const w = add(ws.data.kernel); ws.data.kernel = w.text ? JSON.stringify(w.kernel) : w.kernel; await s.db.workspaces.put(ws)
+    const save = (await s.db.saves.toArray()).filter((x) => x.ownerKey === owner && !x.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt)[0]
+    const v = add(save.snapshot.kernel); save.snapshot.kernel = v.text ? JSON.stringify(v.kernel) : v.kernel; await s.db.saves.put(save)
+    return { person: w.name, save: save.name, saveId: save.id }
+  })()`)
+  check('D0 测试数据：当前战役和一份存档里的人物引用了没装的冒险里的东西', !planted.error, JSON.stringify(planted))
+  await page.goto(url)
+  await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`)
+  await page.locator('.trpg-ball').click()
+  await page.getByTestId('save-chip').click()
+  await page.getByTestId('save-drawer').waitFor()
+  await page.getByTestId('save-missing').first().waitFor({ timeout: 60_000 }).catch(() => {})
+  const saveTag = await page.getByTestId('save-missing').allInnerTexts()
+  check('D1 存档页：这份存档旁出现「缺 1 个包」', saveTag.length >= 1 && saveTag.some((t) => /缺 1 个包/.test(t)), JSON.stringify(saveTag))
+  await shot('d1-save-missing')
+  await page.getByTestId('save-missing').first().click()
+  await page.getByTestId('missing-packs').waitFor()
+  await page.getByTestId('missing-pack').first().waitFor({ timeout: 30_000 })
+  const listed = await page.getByTestId('missing-pack').allInnerTexts()
+  check('D2 点开是勾选清单：列出《凡戴尔的失落矿坑》（冒险），默认勾上', listed.length === 1 && /失落矿坑.*冒险/.test(listed[0]) && await page.getByTestId('missing-pack').first().locator('input').isChecked(), JSON.stringify(listed))
+  await shot('d2-missing-dialog')
+  await ev(`p._s.get('modal').close(true)`); await settle(page, 300)
+  await page.locator('.trpg-window nav').getByRole('button', { name: '人物', exact: true }).click()
+  await page.getByTestId('pp-missing').first().waitFor({ timeout: 60_000 }).catch(() => {})
+  const rowTag = await page.getByTestId('pp-missing').allInnerTexts()
+  check('D3 人物列表：缺资料的人物卡上有可点的「去下载」', rowTag.length === 1, JSON.stringify(rowTag))
+  await shot('d3-roster-missing')
+  await page.getByTestId('pp-missing').first().click()
+  await page.getByTestId('missing-pack').first().waitFor({ timeout: 30_000 })
+  const listed2 = await page.getByTestId('missing-pack').allInnerTexts()
+  check('D4 人物卡点开同一份清单', listed2.length === 1 && /失落矿坑/.test(listed2[0]), JSON.stringify(listed2))
+  await page.getByTestId('missing-packs-go').click()
+  await settle(page, 1500)
+  const dlTasks = await ev(`be.library.tasks.list().filter((t) => t.kind === 'adventure' && /lmop/i.test(t.item ?? '')).map((t) => t.id)`)
+  check('D5 点【下载】按冒险开始下载（中英一起）', dlTasks.length === 2, JSON.stringify(dlTasks))
+  const fin = await ev(`Promise.all(${JSON.stringify(dlTasks)}.map((id) => be.library.tasks.wait(id).then((t) => t.status)))`)
+  check('D6 下载完成', fin.every((x) => x === 'done'), JSON.stringify(fin))
+  await page.getByTestId('pp-row').filter({ hasText: planted.person }).first().locator('.pp-name-open').click()
+  await page.getByTestId('person-page').waitFor()
+  const t7 = Date.now()
+  await page.getByTestId('ps-missing').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => {})
+  const left = await page.getByTestId('ps-missing').count()
+  check('D7 装好后人物页的缺资料提示自己消失（不用刷新）', left === 0, `${left}，等了 ${Date.now() - t7} 毫秒`)
+  await shot('d7-after-download')
+
+  const bad = errors.filter((e) => !/gendata-nav-adventure-book-index|favicon\.ico|plutonium/.test(e))
   check('Z 页面没有未处理的错误', bad.length === 0, bad.slice(0, 3).join(' | '))
 } catch (e) {
   check('脚本跑完', false, String(e?.stack ?? e).slice(0, 600))

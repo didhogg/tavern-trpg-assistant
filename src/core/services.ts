@@ -4,6 +4,7 @@ import { CampaignService, type CampaignDeps } from './saves/campaign'
 import { backgroundSaves, type BackgroundSave } from './saves/background'
 import { WindowLock } from './windowLock'
 import { AssetUrls } from './files/asset-urls'
+import { SaveMissingPacks } from './saves/missing-packs'
 import { createRuleRegistry } from '../rules'
 import type { RuleRegistry } from '../rules/registry'
 
@@ -20,6 +21,8 @@ export interface Services {
   assets: AssetUrls
   /** 【库】、结算内核、内核存档：界面只从这里取。 */
   backend: Backend
+  /** 存档缺包（存档页 ⚠，saves/missing-packs.ts）：读档前检查的结果按版本记住。 */
+  missingPacks: SaveMissingPacks
 }
 
 /** 创建一套服务；界面与测试都经它取得数据库、存档服务与后端（【库】、结算内核、内核存档）。 */
@@ -37,5 +40,6 @@ export function createServices(opts: {
     ? undefined : backgroundSaves(opts.backend?.pluginRoot ?? new URL('../', import.meta.url), db.name)
   const campaign = new CampaignService(db, { rules, now, background: backgroundSave, ...opts.campaign })
   const backend = createBackend({ db, campaign, rules, now, backgroundSave, ...opts.backend })
-  return { db, rules, campaign, backgroundSave, assets: new AssetUrls(db, now), lock: new WindowLock(), now, backend }
+  const missingPacks = new SaveMissingPacks({ db, checkSave: (id) => backend.kernelSave.checkSave(id), libraryVersion: async () => (await backend.library.currentView()).id })
+  return { db, rules, campaign, backgroundSave, assets: new AssetUrls(db, now), lock: new WindowLock(), now, backend, missingPacks }
 }

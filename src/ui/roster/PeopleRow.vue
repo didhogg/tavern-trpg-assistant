@@ -6,6 +6,7 @@ import { CATEGORIES, categoryOf, isPinned } from '../../stores/roster'
 import type { RosterDensity } from '../../stores/roster-view'
 import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
+import { openCurrentMissing } from '../saves/open-missing'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import { crText } from '../person/view'
 
@@ -106,7 +107,7 @@ function onRowClick(e: MouseEvent): void {
       </div>
 
       <div v-if="missing.length || trouble" class="pp-tags">
-        <span v-if="missing.length" class="pp-tag" :title="missing.join('、')"><Icon name="warning" :size="12" />{{ density === 'compact' ? `缺 ${missing.length}` : `${missing.length} 项资料不可用` }}</span>
+        <button v-if="missing.length" class="pp-tag pp-tag--btn" type="button" data-testid="pp-missing" :title="`缺：${missing.join('、')}；点开勾选下载缺的包`" @click.stop="openCurrentMissing"><Icon name="warning" :size="12" />{{ density === 'compact' ? `缺 ${missing.length}` : `${missing.length} 项资料不可用 · 去下载` }}</button>
         <span v-if="trouble" class="pp-tag" :title="trouble"><Icon name="warning" :size="12" />{{ trouble }}</span>
         <button v-if="info?.status === 'error'" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" @click.stop="emit('retry')">重试</button>
       </div>

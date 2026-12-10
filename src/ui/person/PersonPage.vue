@@ -10,6 +10,7 @@ import { useCampaignStore } from '../../stores/campaign'
 import { useLibViewStore } from '../../stores/libview'
 import { CATEGORIES, categoryOf, useRosterStore, type CategoryId } from '../../stores/roster'
 import Icon from '../kit/Icon.vue'
+import { openCurrentMissing } from '../saves/open-missing'
 import Segmented from '../kit/Segmented.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
 import PersonSwitcher from './PersonSwitcher.vue'
@@ -126,6 +127,7 @@ const toolRows = computed(() => (person.sheet ? tools(person.sheet) : []))
 // 侧栏照 Tidy5e（CharacterSheetQuadroneSidebarRuntime 默认 [收藏, 技能与特质]，先显示收藏）
 const sideTab = ref('favs')
 const missing = computed(() => person.row?.missing ?? [])
+// 缺包（P7-7 ⑤）：点【去下载】弹出当前战役缺的包，勾选后在后台下载
 </script>
 
 <template>
@@ -150,7 +152,7 @@ const missing = computed(() => person.row?.missing ?? [])
 <Icon name="warning" :size="16" />读取人物失败：{{ person.error }}
       <button class="trpg-btn trpg-btn--small" type="button" @click="person.reload()">重试</button>
 </p>
-    <p v-else-if="missing.length" class="pp-note" data-testid="ps-missing"><Icon name="warning" :size="16" />缺 {{ missing.length }} 项资料：{{ missing.join('、') }}；其余照常。</p>
+    <p v-else-if="missing.length" class="pp-note" data-testid="ps-missing"><Icon name="warning" :size="16" />缺 {{ missing.length }} 项资料：{{ missing.join('、') }}；其余照常。<button class="trpg-btn trpg-btn--small" type="button" data-testid="ps-missing-get" @click="openCurrentMissing">去下载</button></p>
 
     <div v-if="!person.sheet" class="ps-skeleton" aria-busy="true" data-testid="ps-loading">{{ person.error ? '' : '正在读取人物…' }}</div>
     <template v-else>

@@ -4,6 +4,7 @@ import type { CampaignNode } from '../../core/saves/view'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useSavesStore } from '../../stores/saves'
+import { useMissingPacksStore } from '../../stores/missing-packs'
 import { useToastStore } from '../../stores/toast'
 import { askConfirm } from '../kit/confirm'
 import Icon from '../kit/Icon.vue'
@@ -21,6 +22,8 @@ const toast = useToastStore()
 const picker = ref<HTMLInputElement | null>(null)
 const dragging = ref(false)
 
+// 存档页每次打开把「缺 N 个包」重查一遍（记住的直接读，库或存档变过的才现查，P7-7 ⑤）
+useMissingPacksStore().reset()
 onMounted(() => void saves.refresh().catch((e) => console.error('[trpg-assistant] 读取存档列表失败', e)))
 
 const current = computed(() => campaign.currentSave)

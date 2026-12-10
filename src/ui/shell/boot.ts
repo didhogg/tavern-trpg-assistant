@@ -67,6 +67,8 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
   )
   // 资料下载进度（侧栏库标签的小环）：定时读 library.tasks.list()
   const stopDownloads = downloads.start(() => app.svc().backend.library.tasks.list())
+  // 有下载做完（资料变了）：名单重读一遍，缺资料的提示跟着消失（P7-7 ⑤；库页自己也按同一信号重读书架）
+  const stopLibraryWatch = watch(() => downloads.running.length, (n, before) => { if (n < before && campaign.owner) void roster.refresh() })
   const cancelPageDownloads = (): void => app.svc().backend.library.tasks.stopDownloads()
   const offline = (): void => {
     app.svc().backend.library.tasks.stopDownloads(new DOMException('网络已断开，已丢弃这次未完成的下载', 'NetworkError'))
@@ -125,6 +127,7 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     stop()
     stopSave()
     stopDownloads()
+    stopLibraryWatch()
     stopKernel()
     kernelSeq++
     roster.start(Promise.resolve(), false)
