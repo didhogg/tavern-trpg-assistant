@@ -209,18 +209,19 @@ try {
   if (await page.getByTestId('ps-back').count()) await page.getByTestId('ps-back').click()
   await page.locator('.trpg-window nav').getByRole('button', { name: '库', exact: true }).click()
   await page.getByTestId('library-view').waitFor()
+  await warmDone(boots - 1) // 刷新后的启动预热做完（真人打开插件、看完名单再去库，也早就做完了）
   const openSearch = async () => {
     const t = Date.now(); await page.getByTestId('open-search').click()
     await page.locator('[data-testid=search-results] .lib-list__row').first().waitFor(); return Date.now() - t
   }
-  const firstOpen = await openSearch()
+  const firstOpen = await openSearch() // 本页刷新后已预热过（启动预热最后把全部条目列好记住）
   await page.locator('.trpg-modal__close').click(); await settle(page, 300)
   const againOpen = await openSearch()
   const t2 = Date.now(); await page.locator('[data-testid=search-page] input[type=search]').fill('火球术')
   await page.waitForFunction(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('[data-testid=search-results] .lib-name')].some((e) => e.textContent.includes('火球')))
   const typeMs = Date.now() - t2
   await shot('c1-search')
-  check('C2 再次打开全库搜索 ≤400 毫秒、输入后出结果 ≤500 毫秒', againOpen <= 400 && typeMs <= 500, JSON.stringify({ firstOpen, againOpen, typeMs }))
+  check('C2 打开全库搜索（第一次、再次）≤400 毫秒、输入后出结果 ≤500 毫秒', firstOpen <= 400 && againOpen <= 400 && typeMs <= 500, JSON.stringify({ firstOpen, againOpen, typeMs }))
 
   // ---- D 预热后第一次从库加物品 ----
   await page.locator('.trpg-modal__close').click().catch(() => undefined); await settle(page, 300)
