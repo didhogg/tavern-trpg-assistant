@@ -45,7 +45,7 @@ export interface CacheOptions {
   view?: LibraryView
 }
 
-const preKey = (sourceId: string, kind: 'fluff' | 'excluded' | 'search', prop?: string): string =>
+export const preKey = (sourceId: string, kind: 'fluff' | 'excluded' | 'search', prop?: string): string =>
   prop ? `pre:${sourceId}:${kind}:${prop}` : `pre:${sourceId}:${kind}`
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -134,6 +134,23 @@ export async function precomputeSource(opts: PrecomputeOptions): Promise<Precomp
   }
   report.ms = Date.now() - t0
   return report
+}
+
+/**
+ * P7-9 ①：沿用上一版解析结果的类，离线缓存内容也沿用，只把「资料基线」章改成这一版的
+ * （基线含全部已装自制的校验值，改了任何一包都会变；不改章的话读的时候会被判过期、再开小窗重算）。
+ */
+export async function rebasePrecompute(source: SourceEntry, db: LibraryDatabase, view: LibraryView, props: Iterable<string>): Promise<void> {
+  const base = await baseFingerprint(source, db, view)
+  for (const prop of props) {
+    const fluff = await view.derivedGet(preKey(source.id, 'fluff', prop))
+    if (fluff && fluff.fingerprint !== base) await view.derivedPut(preKey(source.id, 'fluff', prop), base, fluff.value)
+    const excluded = await view.derivedGet(preKey(source.id, 'excluded', prop))
+    const value = isRecord(excluded?.value) ? excluded.value : null
+    if (value && value.base !== base) {
+      await view.derivedPut(preKey(source.id, 'excluded', prop), `${base}|${String(value.exclude ?? '')}|${String(value.manage ?? '')}`, { ...value, base })
+    }
+  }
 }
 
 async function record(db: LibraryDatabase, key: string): Promise<DerivedRecord | undefined> {

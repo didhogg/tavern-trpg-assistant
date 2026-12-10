@@ -2,7 +2,8 @@
 // 和官方的全量解析一样：按作者加载器登记表逐类调作者加载器（读已装自制用 pCacheAndGetAllBrew），结果原样存进库。
 // P5 T1/T3：解析写进准备版本；旧的解析结果不删，先写删除记号把父层挡住，失败时旧版本仍可读。
 import { buildAlternatives, altsKey, type AltIndex } from './alternatives'
-import { precomputeSource, type PrecomputeReport } from './cache'
+import { brewDepsKey, brewWorld, loadBrewDeps, propPrint, reusableProps, type BrewDeps } from './brew-reuse'
+import { precomputeSource, preKey, rebasePrecompute, type PrecomputeReport } from './cache'
 import type { LibraryDatabase } from './db'
 import { parsedKey } from './install'
 import type { AuthorFrame } from './runtime/host'
@@ -38,11 +39,16 @@ export interface BrewParseReport {
   ms: number
   /** 各段用时（毫秒，P7-8 ④ 查慢用）：标记旧结果、开小窗、合并检查、逐类解析、书 / 冒险正文、同编号备选、离线缓存。 */
   stages?: Record<string, number>
+  /** P7-9 ①：作者读过的原文都没变、沿用上一版结果的类。 */
+  reused?: string[]
 }
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-/** 用一个新开的小窗在准备版本里重解析这套程序已装的全部自制内容；旧版本数据不删。 */
+/**
+ * 用一个新开的小窗在准备版本里重解析这套程序已装的自制内容；旧版本数据不删。
+ * P7-9 ①：作者读过的原文都没变的类沿用上一版结果（brew-reuse.ts），只重解析受影响的类。
+ */
 export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
   source: SourceEntry
   db: LibraryDatabase
@@ -51,15 +57,9 @@ export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
   openFrameIn: (kvScope: string) => Promise<AuthorFrame>
 }): Promise<BrewParseReport> {
   const t0 = Date.now()
-  const report: BrewParseReport = { source: source.id, installed: [], parse: { props: {}, corpora: {}, notRun: [], errors: [], authorErrors: [] }, alternatives: { targets: 0, errors: [] }, ms: 0, stages: {} }
+  const report: BrewParseReport = { source: source.id, installed: [], parse: { props: {}, corpora: {}, notRun: [], errors: [], authorErrors: [] }, alternatives: { targets: 0, errors: [] }, ms: 0, stages: {}, reused: [] }
   let lap = Date.now()
   const stage = (name: string): void => { const now = Date.now(); report.stages![name] = (report.stages![name] ?? 0) + now - lap; lap = now }
-  // 先给父层的旧结果写删除记号；下面解析成功再写新结果（某一类没了也不会把旧结果带回来）
-  for (const prefix of [`parsed:${source.id}:`, `pre:${source.id}:`, brewCorporaKey(source.id), altsKey(source.id)]) {
-    const old = await view.derivedKeys(prefix)
-    for (const key of old.keys()) await view.derivedDelete(key)
-  }
-  stage('mark')
   const corpora: BrewCorpora = {}
   const frame = await openFrame()
   stage('frame')
@@ -73,6 +73,23 @@ export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
       return report
     }
     stage('merge')
+    // 先记下这一版的已装清单：离线缓存的「资料基线」按它算（以前解析完才写，刚算的缓存一发布就被判过期）
+    await view.derivedPut(`audit:${source.id}`, 'brew', report)
+    const prints = await frame.call('brewPropPrints')
+    const world = await brewWorld(source, view)
+    const prev = await loadBrewDeps(view, source.id)
+    const stored = new Set([...(await view.derivedKeys(`parsed:${source.id}:`)).keys()].map((k) => k.slice(`parsed:${source.id}:`.length)))
+    const keep = reusableProps(prev, world, prints, stored)
+    report.reused = [...keep].sort()
+    const kept = new Set([...keep].flatMap((p) => [parsedKey(source.id, p), preKey(source.id, 'fluff', p), preKey(source.id, 'excluded', p)]))
+    stage('prints')
+    // 给父层的旧结果写删除记号（沿用的类除外）；下面解析成功再写新结果（某一类没了也不会把旧结果带回来）
+    for (const prefix of [`parsed:${source.id}:`, `pre:${source.id}:`, brewCorporaKey(source.id), altsKey(source.id)]) {
+      const old = await view.derivedKeys(prefix)
+      for (const key of old.keys()) if (!kept.has(key)) await view.derivedDelete(key)
+    }
+    stage('mark')
+    const records: BrewDeps['props'] = {}
     for (const loader of await frame.call('loaders')) {
       if (loader.kind === 'corpus') {
         // 自制里的书和冒险（B-29）：目录取自作者合并后的自制数据，正文走作者加载器（和官方书同一条 parseCorpus）。本地文件，没有"按需下载"
@@ -98,11 +115,21 @@ export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
       }
       for (const prop of loader.props) {
         if (prop.startsWith('raw_')) continue
+        const before = prev?.props[prop]
+        if (keep.has(prop) && before) {
+          records[prop] = before
+          report.parse.props[prop] = { count: before.count, noHash: before.noHash }
+          continue
+        }
         try {
+          await frame.call('traceStart')
           const parsed = await frame.call('parseBrewProp', prop)
+          const reads = await frame.call('traceTake')
           if (!parsed.items.length) continue
           await view.derivedPut(parsedKey(source.id, prop), 'brew', parsed)
-          report.parse.props[prop] = { count: parsed.items.length, noHash: parsed.hashes.filter((h) => h === null).length }
+          const noHash = parsed.hashes.filter((h) => h === null).length
+          report.parse.props[prop] = { count: parsed.items.length, noHash }
+          records[prop] = { reads: [...new Set([prop, ...reads])], print: '', count: parsed.items.length, noHash }
         } catch (e) {
           report.parse.errors.push({ prop, error: msg(e) })
         }
@@ -115,11 +142,23 @@ export async function parseBrew({ source, db, view, openFrame, openFrameIn }: {
     const alts = await buildAlternatives({ source, db, view, frame, openFrameIn })
     report.alternatives = { targets: Object.keys(alts.targets).length, errors: alts.errors }
     stage('alternatives')
-    try {
-      report.precompute = await precomputeSource({ source, db, frame, view, fluff: true, excluded: true, search: false })
-    } catch (e) {
-      report.precomputeError = msg(e)
+    // 离线缓存：重解析过的类重算（同时记作者读了哪些类）；沿用的类只改资料基线章
+    for (const [prop, rec] of Object.entries(records)) {
+      if (keep.has(prop)) continue
+      try {
+        await frame.call('traceStart')
+        const pre = await precomputeSource({ source, db, frame, view, prop, fluff: true, excluded: true, search: false })
+        rec.reads = [...new Set([...rec.reads, ...(await frame.call('traceTake'))])]
+        rec.print = propPrint(world, prop, rec.reads, prints)
+        report.precompute = report.precompute
+          ? { ...report.precompute, props: report.precompute.props + pre.props, fluff: report.precompute.fluff + pre.fluff, excluded: report.precompute.excluded + pre.excluded, ms: report.precompute.ms + pre.ms }
+          : pre
+      } catch (e) {
+        report.precomputeError = msg(e)
+      }
     }
+    await rebasePrecompute(source, db, view, keep)
+    await view.derivedPut(brewDepsKey(source.id), 'brew', { world, props: records } satisfies BrewDeps)
     stage('precompute')
   } finally {
     frame.close()

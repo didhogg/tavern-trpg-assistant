@@ -24,6 +24,7 @@ import type { LibraryRevisionStore, LibraryView } from './revision'
 import { ensureReadable, installedSource } from './service-read'
 import { relatedTablesFor, tablesFor } from './service-tables'
 import { PackEntries } from './pack-entries'
+import { leaseFrame, touchFrame } from './frame-lease'
 import type { BrewPack } from './brew-packs'
 import { englishOf } from './service-english-entry'
 export type { DetailResult, English, EnglishCoverage, EnglishPairs, QueryRow, UnpairedReason } from './service-types'
@@ -74,7 +75,7 @@ export class LibraryServiceCore {
   protected async view(view?: LibraryView): Promise<LibraryView> {
     return view ?? this.currentView()
   }
-  /** 每套作者程序、每个库版本一个小窗；屏蔽表、搜索索引都在这个小窗里，开关书也经它改。 */
+  /** 每套作者程序、每个库版本一个小窗；屏蔽表、搜索索引都在这个小窗里，开关书也经它改。空闲两分钟自动关（P7-9 ②）。 */
   async frameOf(codeSet: string, view?: LibraryView): Promise<AuthorFrame> {
     return this.frame(codeSet, await this.view(view))
   }
@@ -91,9 +92,19 @@ export class LibraryServiceCore {
     const key = `${view?.id ?? 'legacy'}:${codeSet}`
     let p = this.frames.get(key)
     if (!p) {
-      p = this.gatedOpen(codeSet, { ...(view ? { view } : {}), filterIndex: true })
+      // P7-9 ②：空闲一会儿就关掉放内存（frame-lease.ts）；关之前确认表里还是这一个，连同它里面装过的搜索索引记录一起忘掉
+      const opened: Promise<AuthorFrame> = this.gatedOpen(codeSet, { ...(view ? { view } : {}), filterIndex: true })
+        .then((f) => leaseFrame(f, () => {
+          if (this.frames.get(key) !== opened) return
+          this.frames.delete(key)
+          this.searchLoaded.delete(key)
+          f.close()
+        }))
+      p = opened
       p.catch(() => this.frames.delete(key))
       this.frames.set(key, p)
+    } else {
+      void p.then(touchFrame, () => undefined)
     }
     return p
   }

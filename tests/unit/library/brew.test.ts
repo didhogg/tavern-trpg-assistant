@@ -89,6 +89,9 @@ describe('parseBrew', () => {
       openFrame: async () => fakeFrame({
         brewInstalled: () => [{ head: { docIdLocal: 'a', filename: 'x.json' }, meta: {} }],
         brewMergeCheck: () => ({ ok: true, error: null, missing: [] }),
+        brewPropPrints: () => ({ spell: 'p1' }),
+        traceStart: () => undefined,
+        traceTake: () => [],
         loaders: () => [{ props: ['spell', 'spellFluff'], page: 'spells.html', kind: 'site' }, { props: ['raw_class', 'class'], page: 'classes.html', kind: 'site' }, { props: ['book', 'bookData'], page: 'book.html', kind: 'corpus', index: 'books.json' }],
         brewCorpusList: (prop) => (prop === 'book' ? [{ id: 'MyBook', name: '我的书', source: 'X', hash: 'mybook_x' }] : []),
         parseCorpus: () => ({ book: [{ id: 'MyBook' }], bookData: [{ id: 'MyBook' }] }),
@@ -122,6 +125,48 @@ describe('parseBrew', () => {
     expect(await db.derived.get(parsedKey('cn-brew', 'spell'))).toBeDefined()
     expect((await db.derived.get('audit:cn-brew'))?.value).toEqual(report)
     expect(closed).toBe(true)
+  })
+})
+
+describe('parseBrew 只重解析受影响的类（P7-9 ①）', () => {
+  it('原文没变全沿用；职业特性改了，读过它的职业跟着重解析，别的类沿用', async () => {
+    const source = getSource('cn-brew')
+    const prints: Record<string, string> = { class: 'c1', classFeature: 'f1', spell: 's1' }
+    const parsedCalls: string[] = []
+    let current = ''
+    // 作者解析职业时会去取职业特性（真机由取数记账得出，这里假小窗照样交回）
+    const readsOf: Record<string, string[]> = { class: ['class', 'classFeature'], classFeature: ['classFeature'], spell: ['spell'] }
+    const frame = () => fakeFrame({
+      brewInstalled: () => [{ head: { docIdLocal: 'a', filename: 'x.json', checksum: prints.classFeature }, meta: {} }],
+      brewMergeCheck: () => ({ ok: true, error: null, missing: [] }),
+      brewPropPrints: () => ({ ...prints }),
+      traceStart: () => undefined,
+      traceTake: () => readsOf[current] ?? [],
+      loaders: () => [{ props: ['raw_class', 'class'], page: 'classes.html', kind: 'site' }, { props: ['raw_classFeature', 'classFeature'], page: 'classes.html', kind: 'site' }, { props: ['spell'], page: 'spells.html', kind: 'site' }],
+      parseBrewProp: (prop) => { current = String(prop); parsedCalls.push(current); return { items: [{ v: prints[current] }], hashes: [`${current}_x`], sources: ['X'] } },
+      frameErrors: () => [],
+      brewDocIndex: () => [],
+      excludeList: () => [],
+      fluffOfMany: () => ({}),
+      excludedFlags: () => ({ hashes: [], excluded: null }),
+    })
+    const run = async () => parseBrew({ source, db, view: await revisions.published(), openFrame: async () => frame(), openFrameIn: async () => { throw new Error('不该开隔离小窗') } })
+    await run()
+    expect(parsedCalls.sort()).toEqual(['class', 'classFeature', 'spell'])
+
+    parsedCalls.length = 0
+    const same = await run()
+    expect(parsedCalls).toEqual([])
+    expect(same.reused).toEqual(['class', 'classFeature', 'spell'])
+    expect(same.parse.props.class).toEqual({ count: 1, noHash: 0 })
+    expect((await db.derived.get(parsedKey('cn-brew', 'class')))?.value).toBeDefined()
+
+    prints.classFeature = 'f2'
+    parsedCalls.length = 0
+    const changed = await run()
+    expect(parsedCalls.sort()).toEqual(['class', 'classFeature'])
+    expect(changed.reused).toEqual(['spell'])
+    expect(((await db.derived.get(parsedKey('cn-brew', 'classFeature')))?.value as { items: Array<{ v: string }> }).items[0].v).toBe('f2')
   })
 })
 
