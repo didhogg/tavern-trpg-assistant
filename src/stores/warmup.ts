@@ -16,6 +16,7 @@ import { CORE_PARTS, DEFAULT_PARTS, usePersonStore } from './person'
 import { useRosterStore } from './roster'
 import { useUiStore } from './ui'
 import { loadAllHits } from '../ui/libview/search-data'
+import { leaveLibraryFirst } from './library-first'
 
 export const useWarmupStore = defineStore('warmup', () => {
   const app = useAppStore()
@@ -78,14 +79,16 @@ export const useWarmupStore = defineStore('warmup', () => {
     warmOwner = ownerKey
     const live = () => n === run && campaign.owner?.ownerKey === ownerKey
     const t0 = performance.now()
+    // 人这边每一步之前也让库页（P7-8 ⑤：备显示资料一人一块，撞上正在读的书架一样卡）
+    const idlePeople = async (): Promise<void> => { await leaveLibraryFirst(); await idle() }
     const people = async (): Promise<void> => {
       await roster.load()
       if (!live()) return
       const shown = roster.visible.map((r) => r.id)
       const ids = [...shown, ...roster.rows.map((r) => r.id).filter((id) => !shown.includes(id))]
-      await app.svc().backend.views.prefetch(ownerKey, ids, idle)
+      await app.svc().backend.views.prefetch(ownerKey, ids, idlePeople)
       if (!live()) return
-      if (shown[0]) { await idle(); await rehearse(ownerKey, shown[0]) }
+      if (shown[0]) { await idlePeople(); await rehearse(ownerKey, shown[0]) }
     }
     const library = async (): Promise<void> => {
       const lib = await app.svc().backend.kernelSave.libraryOf(ownerKey)
