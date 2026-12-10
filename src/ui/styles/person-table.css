@@ -118,18 +118,18 @@ textarea.ps-auto-box { resize: none; overflow: hidden; min-height: 72px; }
 .ps-cell .trpg-stepper__val { min-width: 2.4em; padding: 0 var(--sp-1); font-size: var(--fs-sm); }
 
 /* 准备法术悬浮窗（PreparePage） */
-.pp-sticky { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) 0; background: var(--surface); font-size: var(--fs-lg); }
-.pp-sticky[data-over] b, .pp-over { color: var(--danger, #b3261e); }
-.pp-level h4 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-sm); color: var(--text2); }
-.pp-row { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; padding: 0 var(--sp-2); border-bottom: var(--border) solid var(--line); cursor: pointer; }
-.pp-row input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent); }
-.pp-row[data-always] { cursor: default; color: var(--text2); }
-.pp-name { flex: 1; }
-.pp-modes { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-3) 0; }
-.pp-mode { display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; }
-.pp-num { width: 5rem; }
-.pp-preview { margin: var(--sp-4) 0 0; padding: var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); }
-.pp-preview small { display: block; margin-top: var(--sp-1); color: var(--text2); }
+.prep-page .pp-sticky { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) 0; background: var(--surface); font-size: var(--fs-lg); }
+.prep-page .pp-sticky[data-over] b, .prep-page .pp-over { color: var(--danger-text); }
+.prep-page .pp-level h4 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-sm); color: var(--text2); }
+.prep-page .pp-row { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; padding: 0 var(--sp-2); border-bottom: var(--border) solid var(--line); cursor: pointer; }
+.prep-page .pp-row input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent); }
+.prep-page .pp-row[data-always] { cursor: default; color: var(--text2); }
+.prep-page .pp-name { flex: 1; }
+.prep-page .pp-modes { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-3) 0; }
+.prep-page .pp-mode { display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; }
+.prep-page .pp-num { width: 5rem; }
+.prep-page .pp-preview { margin: var(--sp-4) 0 0; padding: var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); }
+.prep-page .pp-preview small { display: block; margin-top: var(--sp-1); color: var(--text2); }
 /* 施法卡：多职业收成一行 / 已准备超出 / 空状态 */
 .ps-casting-card[data-compact] { padding: var(--sp-2) var(--sp-4); gap: var(--sp-1) var(--sp-4); }
 .ps-casting-toggle { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: var(--fs-md); font-weight: var(--fw-semibold); cursor: pointer; display: inline-flex; align-items: center; gap: var(--sp-1); }

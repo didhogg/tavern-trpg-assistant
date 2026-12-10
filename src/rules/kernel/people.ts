@@ -15,6 +15,8 @@ export type { FieldEffect, FieldInfo, ShownField, ShownFieldInfo, SpecialTraits,
 import { executed, type KernelSession } from './host'
 import { stopwatch } from '../../core/stopwatch'
 import { classRefsOf, readAttributePanel, readFields, readLevelPreview, readRemovePreview, readShown, readSheet } from './people-sheet'
+import { readRestOptions } from './people-rest'
+import type { RestKind } from './rest'
 import { baseName, nextNames } from './people-names'
 export { nextNames } from './people-names'
 import type { KernelRuntime } from './runtime'
@@ -65,10 +67,7 @@ export class KernelPeople {
     const actor = kernel?.actors.find((a) => a.id === id)
     return kernel && actor ? withBase(kernel, actor) : null
   }
-  /**
-   * 进战役 / 读档后把存档里的人装进结算小窗（调现成的 rebuildMany：基准缓存全中就一次批量建）。
-   * 已经在小窗里的不重建；旧格式人物（legacy）不能按引用重建，照实标出。每人交回：好了 / 缺资料（缺哪些、为什么）/ 出错。
-   */
+  /** 装入结算小窗（rebuildMany）。 */
   private readonly loading = new Map<string, Promise<LoadedActor[]>>()
   load(ownerKey: string, ids?: string[]): Promise<LoadedActor[]> {
     const pending = this.loading.get(ownerKey)
@@ -214,6 +213,7 @@ export class KernelPeople {
   /** 检定登记表（属性 / 工具 / 死亡豁免 / 生命骰 / 战斗外先攻）；会改人物的（死亡豁免、生命骰）立刻写存档。 */
   check(ownerKey: string, actorId: string, kind: string, key?: string, points: number[] = []) { return this.act(ownerKey, actorId, 'check', actorId, kind, key, points) }
 
+  restOptions(ownerKey: string, actorId: string, kind: RestKind) { return readRestOptions({ saves: this.deps.saves, runtime: this.deps.runtime, call: (k, fn, ...args) => this.call(k, fn, ...args) }, ownerKey, actorId, kind) }
   /** 大操作先预览：小窗执行，交回结果 + 存档前后对照；之后 confirm 写入或 cancel 退回。fn = rest / levelUpApply / useItem / cast … */
   async attempt(ownerKey: string, actorId: string, fn: string, ...args: unknown[]) {
     const outcome = await this.call(ownerKey, fn, ...args)

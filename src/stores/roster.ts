@@ -249,6 +249,7 @@ export const useRosterStore = defineStore('people', () => {
   const move = (ids: string[], category: CategoryId) => run(`已把${nameOf(ids)}移到${CATEGORIES.find((c) => c.id === category)?.label}`, 1, async (k) => { await backend().adjust(k, ids, { category }) })
   const pin = (ids: string[], on: boolean) => run(`${on ? '已置顶' : '已取消置顶'}${nameOf(ids)}`, 1, async (k) => { await backend().adjust(k, ids, { pinned: on ? true : null }) })
   const trashed = (ids: string[], on: boolean) => run(`${on ? '已删除' : '已恢复'}${nameOf(ids)}${on ? '（可在回收站找回）' : ''}`, 1, async (k) => { await backend().adjust(k, ids, { trashed: on ? true : null }) })
+  const commitGroup = (message: string, action: (key: string) => Promise<void>) => run(message, 1, action)
 
   /** 复制：一人一次（每次都是存档里的一步，撤销就退几步）；名字由后端按取名规则给（「盖尔 2」「地精 4」…）。 */
   async function copy(ids: string[]): Promise<boolean> {
@@ -318,6 +319,6 @@ export const useRosterStore = defineStore('people', () => {
 
   return {
     patchAdjustments, rows, difficulty, loaded, loading, error, view, sort, query, selecting, selected, visible, peersOf, counts, elsewhere, trash,
-    lastAdded, addFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, waitForContext, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge,
+    lastAdded, addFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, waitForContext, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge, commitGroup,
   }
 })

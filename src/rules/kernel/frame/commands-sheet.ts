@@ -239,7 +239,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       return {
         id: a.id, name: a.name, img: a.img, type: a.type, system: live(a.system),
         items: [...a.items].filter((i: any) => ['class', 'subclass', 'race', 'background'].includes(i.type))
-          .map((i: any) => ({ id: i.id, type: i.type, name: i.name, levels: i.system?.levels ?? null, identifier: i.system?.identifier ?? null, classIdentifier: i.system?.classIdentifier ?? null })),
+          .map((i: any) => ({ id: i.id, type: i.type, name: i.name, levels: i.system?.levels ?? null, identifier: i.system?.identifier ?? null, classIdentifier: i.system?.classIdentifier ?? null, spellDc: i.system?.spellcasting?.ability ? Number(i.system?.spellcasting?.save ?? i.system?.spellcasting?.dc ?? 0) || null : null })),
         conditions: on.filter(({ kind }) => kind !== 'effect').map(({ effect }) => effectName(effect)),
         effects: on.filter(({ kind }) => kind === 'effect').map(({ effect }) => effectName(effect)),
         kind,

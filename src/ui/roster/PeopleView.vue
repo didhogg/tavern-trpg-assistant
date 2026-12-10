@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, markRaw, ref, onMounted, watch } from 'vue'
+import type { RestKind } from '../../rules/kernel/rest'
 import { useCampaignStore } from '../../stores/campaign'
-import { CATEGORIES, SORTS, useRosterStore, type CategoryId, type ListView } from '../../stores/roster'
+import { CATEGORIES, SORTS, categoryOf, isTrashed, useRosterStore, type CategoryId, type ListView } from '../../stores/roster'
+import { ROSTER_DENSITIES, useRosterDensity } from '../../stores/roster-view'
 import Icon from '../kit/Icon.vue'
 import { useModalStore } from '../../stores/modal'
 import MoreMenu from '../kit/MoreMenu.vue'
 import PeopleRow from './PeopleRow.vue'
 import PeopleSelectBar from './PeopleSelectBar.vue'
 import TemplatePage from './TemplatePage.vue'
+import GroupRestDrawer from './GroupRestDrawer.vue'
 import PersonPage from '../person/PersonPage.vue'
 import { useCheckMultiStore } from '../../stores/check-multi'
 import { usePersonStore } from '../../stores/person'
@@ -17,6 +20,7 @@ const campaign = useCampaignStore()
 const modal = useModalStore()
 const checkMulti = useCheckMultiStore()
 const person = usePersonStore()
+const density = useRosterDensity(() => store.view)
 onMounted(() => void store.ensure())
 // 从人物页回到列表：人物页里的改动（升级、改名……）不在后台刷列表（会和下一步改动抢小窗），回来时刷一次
 watch(() => person.id, (now, was) => { if (was && !now) void store.backToList() })
@@ -28,6 +32,7 @@ const first = computed(() => store.loading && !store.rows.length)
 const stripTitle = computed(() => trash.value ? '回收站' : tabs.value.find((t) => t.id === store.view)?.label ?? '')
 const sortLabel = computed(() => `排序：${SORTS.find((s) => s.id === store.sort)?.label}`)
 const empty = computed(() => !store.loading && !store.error && !store.rows.length)
+const partyIds = computed(() => store.rows.filter((r) => !isTrashed(r) && categoryOf(r) === 'party').map((r) => r.id))
 
 async function onMenu(id: string, key: string): Promise<void> {
   if (key === 'pin' || key === 'unpin') await store.pin([id], key === 'pin')
@@ -46,15 +51,28 @@ async function bulk(kind: 'move' | 'copy' | 'remove' | 'restore', category?: str
         : trash.value ? await store.purge(ids) : await store.trashed(ids, true)
   if (done) store.selected = []
 }
-/** [＋新建] 菜单（单元 1 规格 §6.4）：直接新建空白人物、从库里加（怪物 / NPC，一次可加几只）。不用作者完整建卡器（总账 G21）。 */
+function openGroupRest(kind: RestKind, actorIds: string[], clearSelection = false): void {
+  if (!actorIds.length || readOnly.value) return
+  modal.open({
+    key: `group-rest-${kind}`,
+    title: kind === 'short' ? '多人短休' : '多人长休',
+    component: markRaw(GroupRestDrawer),
+    props: { kind, actorIds, onApplied: () => { if (clearSelection) store.selected = [] } },
+    variant: 'drawer',
+    width: 640,
+  })
+}
+
 const off = computed(() => (readOnly.value ? { disabled: true, reason: '另一个窗口在改' } : {}))
 const NEW_ITEMS = computed(() => [{ key: 'blank', label: '直接新建（空白人物卡）', ...off.value }, { key: 'template', label: '从库里加…', ...off.value }])
-/** 正在直接新建：点下去马上有反馈（这个战役第一次要先启动规则引擎，要一两秒），期间不能重复点。 */
+const PARTY_REST_ITEMS = computed(() => [
+  { key: 'short', label: '全队短休', ...(readOnly.value || !partyIds.value.length ? { disabled: true, reason: readOnly.value ? '另一个窗口在改' : '队伍里还没有人物' } : {}) },
+  { key: 'long', label: '全队长休', ...(readOnly.value || !partyIds.value.length ? { disabled: true, reason: readOnly.value ? '另一个窗口在改' : '队伍里还没有人物' } : {}) },
+])
 const creating = ref(false)
 async function onNew(key: string): Promise<void> {
   if (key === 'blank') {
     if (creating.value) return
-    // 空白人物（照 DiceCloud）：建好直接进详情页填
     const category = CATEGORIES.some((c) => c.id === store.view) ? (store.view as CategoryId) : 'party'
     creating.value = true
     try {
@@ -77,7 +95,11 @@ const headerMenu = computed(() => [trash.value ? { key: 'back', label: '回到�
         <button v-for="t in tabs" :key="t.id" type="button" :aria-pressed="store.view === t.id" :data-testid="`pp-tab-${t.id}`" @click="store.setView(t.id)">{{ t.label }}<small>{{ store.counts[t.id] }}</small></button>
       </div>
       <div class="pp-tools">
+        <div class="pp-density" role="group" aria-label="列表视图">
+          <button v-for="d in ROSTER_DENSITIES" :key="d.id" type="button" :aria-pressed="density === d.id" :data-testid="`pp-density-${d.id}`" @click="density = d.id">{{ d.label }}</button>
+        </div>
         <MoreMenu label="排序" :text="sortLabel" :items="SORTS.map((s) => ({ key: s.id, label: s.label }))" @select="(k) => (store.sort = k as 'manual' | 'name')" />
+        <MoreMenu v-if="!trash && store.view === 'party'" label="集体休息" text="集体休息" testid="pp-party-rest" :items="PARTY_REST_ITEMS" @select="(k) => openGroupRest(k as RestKind, partyIds)" />
         <button class="trpg-btn trpg-btn--small" type="button" data-testid="pp-select" :aria-pressed="store.selecting" @click="store.toggleSelecting()">{{ store.selecting ? '完成' : '选择' }}</button>
         <span v-if="creating" class="pp-busy" role="status" data-testid="pp-creating">正在新建…</span>
         <MoreMenu v-if="!trash" label="新建" text="＋ 新建" primary :items="NEW_ITEMS" @select="onNew" />
@@ -103,10 +125,21 @@ const headerMenu = computed(() => [trash.value ? { key: 'back', label: '回到�
           <span class="pp-diff__lines">低 {{ store.difficulty.thresholds.low }} · 中等 {{ store.difficulty.thresholds.moderate }} · 高 {{ store.difficulty.thresholds.high }}</span>
         </template>
       </p>
-      <div class="pp-strip"><span>{{ stripTitle }}<small>{{ store.visible.length }}</small></span><span class="pp-strip__cols"><span>生命</span><span>AC</span></span></div>
-      <ul v-if="store.visible.length" class="pp-list" data-testid="pp-list">
+      <div class="pp-strip" :data-density="density" :data-trash="trash || undefined">
+        <span class="pp-strip__title">{{ stripTitle }}<small>{{ store.visible.length }}</small></span>
+        <template v-if="density === 'detailed'">
+          <span class="pp-strip__hint">详细卡片</span>
+        </template>
+        <template v-else>
+          <span class="pp-strip__col" data-testid="pp-col-hp">生命</span>
+          <span class="pp-strip__col" data-testid="pp-col-ac">AC</span>
+          <span class="pp-strip__col pp-strip__extra" data-testid="pp-col-extra">{{ density === 'compact' ? '速度' : '速度/察觉' }}</span>
+          <span aria-hidden="true" />
+        </template>
+      </div>
+      <ul v-if="store.visible.length" class="pp-list" :data-density="density" data-testid="pp-list">
         <PeopleRow
-          v-for="r in store.visible" :key="r.id" :row="r" :info="store.loaded[r.id]" :selecting="store.selecting" :selected="store.selected.includes(r.id)" :trash="trash" :read-only="readOnly"
+          v-for="r in store.visible" :key="r.id" :row="r" :info="store.loaded[r.id]" :selecting="store.selecting" :selected="store.selected.includes(r.id)" :trash="trash" :read-only="readOnly" :density="density"
           @toggle="store.toggle(r.id)" @menu="(k) => onMenu(r.id, k)" @retry="store.load()" @open="person.open(r.id)" />
       </ul>
       <div v-else class="pp-empty">
@@ -117,6 +150,6 @@ const headerMenu = computed(() => [trash.value ? { key: 'back', label: '回到�
     </template>
     <PeopleSelectBar
       v-if="store.selecting" :count="store.selected.length" :total="store.visible.length" :trash="trash" :disabled="readOnly"
-      @all="store.selectAllVisible()" @move="(c) => bulk('move', c)" @copy="bulk('copy')" @remove="bulk('remove')" @restore="bulk('restore')" @roll="(k) => checkMulti.openGroupFromRoster([...store.selected], k)" />
+      @all="store.selectAllVisible()" @move="(c) => bulk('move', c)" @copy="bulk('copy')" @remove="bulk('remove')" @restore="bulk('restore')" @roll="(k) => checkMulti.openGroupFromRoster([...store.selected], k)" @rest="(k) => openGroupRest(k, [...store.selected], true)" />
   </div>
 </template>

@@ -73,7 +73,7 @@ async function apply(): Promise<void> {
 </script>
 
 <template>
-  <div class="pf pp" data-testid="prepare-page">
+  <div class="pf prep-page" data-testid="prepare-page">
     <div class="pf-body">
       <div class="pp-sticky" data-testid="pp-count" :data-over="over || undefined">
         <template v-if="info && info.max > 0"><b>已准备 {{ info.value }} / {{ info.max }}</b><small v-if="over" class="pp-over">超出 {{ over }} 个（只是提示，不会替你取消）</small></template>

@@ -3,6 +3,7 @@ import type { ActorGetter } from './commands-items'
 import type { RestAction, RestKind, RestOptions, RestPeriod, RestPlan, RestRandom, RestReadout, RestRolls } from '../rest'
 import { spendHitDie } from './hit-dice'
 import { restPools, restRows } from './rest-rows'
+import { effectName, spellSlots } from './shell-rows'
 
 const g = globalThis as any
 const clockPeriods = ['dawn', 'dusk', 'day'] as const
@@ -69,12 +70,26 @@ function takesClock(item: any, result: Set<RestPeriod>) {
   }
 }
 
+function restMeta(actor: any) {
+  const items: Record<string, string> = {}
+  const activities: Record<string, string> = {}
+  const effects: Record<string, unknown> = {}
+  for (const fx of actor.effects ?? []) effects[`actor:${fx.id}`] = effectName(fx)
+  for (const item of actor.items ?? []) {
+    items[String(item.id)] = String(item.name ?? '')
+    for (const a of itemActivities(item)) activities[`${item.id}:${a.id}`] = String(a.name ?? '')
+    for (const fx of item.effects ?? []) effects[`${item.id}:${fx.id}`] = effectName(fx)
+  }
+  return { items, activities, effects, slots: spellSlots(actor) }
+}
+
 function restOptions(actor: any, kind: RestKind): RestOptions {
   const periods = new Set<RestPeriod>()
   for (const item of actor.items) if (!item.isHidden) takesClock(item, periods)
   const config = optionConfig(kind)
   return { duration: config.duration[g.game.settings.get('dnd5e', 'restVariant')] ?? config.duration.normal,
-    pools: restPools(actor), periods: [...periods], actions: restActions(actor, kind), casters: kind === 'long' ? spellChoices(actor) : [] }
+    pools: restPools(actor), periods: [...periods], actions: restActions(actor, kind), casters: kind === 'long' ? spellChoices(actor) : [],
+    meta: restMeta(actor) as unknown as RestOptions['meta'] }
 }
 
 async function prepareSpells(actor: any, plan: RestPlan) {

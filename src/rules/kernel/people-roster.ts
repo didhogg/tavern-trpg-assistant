@@ -17,11 +17,13 @@ export const categoryOf = (adjustments: Record<string, unknown>, type: string | 
 /** 小窗 roster 命令交回的一人（药丸名字是 FrameText，过出口后成 Shown）。 */
 interface LiveRow {
   id: string; name: string; img: string | null; type: string; system: Record<string, unknown>
-  items: Array<{ id: string; type: string; name: string; levels: number | null; identifier: string | null; classIdentifier: string | null }>
+  items: Array<{ id: string; type: string; name: string; levels: number | null; identifier: string | null; classIdentifier: string | null; spellDc?: number | null }>
   conditions: FrameText[]; effects: FrameText[]
   /** 体型 · 生物类型（官方登记表的语言键）。 */
   kind: FrameText[]
 }
+
+export interface RosterSpellSlot { key: string; label: string; level: number; pact: boolean; value: number; max: number }
 
 /** 人物列表一行；loaded = false 时数值都是 null（没装进小窗：缺资料 / 旧格式 / 出错）。 */
 export interface RosterRow {
@@ -36,8 +38,13 @@ export interface RosterRow {
   level: number | null; cr: number | null
   /** 经验值（怪物 = 官方按挑战等级算的经验；玩家角色 = 已有经验）。 */
   xp: number | null
-  hp: { value: number | null; max: number | null; temp: number | null } | null
-  ac: number | null; passivePerception: number | null; speed: number | null
+  hp: { value: number | null; max: number | null; effectiveMax: number | null; temp: number | null; tempmax: number | null } | null
+  hd: { value: number; max: number } | null
+  ac: number | null; init: number | null; inspiration: boolean; exhaustion: number
+  passivePerception: number | null; passiveInsight: number | null; passiveInvestigation: number | null
+  speed: number | null; spellDc: number | null
+  spellSlots: RosterSpellSlot[]
+  death: { success: number; failure: number } | null
   /** 列表药丸：生效中的状态、生效中的临时效果（已过唯一显示出口）。 */
   conditions: string[]; effects: string[]
   /** 读档检查里这个人缺的条目（名字）；有就在行上标「N 项资料不可用」。 */
@@ -78,11 +85,27 @@ export function savedRoster(actors: KernelActor[]): RosterRow[] {
   return actors.map(actor => rosterRow(actor, undefined, []))
 }
 
+function readSpellSlots(sys: Record<string, any>): RosterSpellSlot[] { // eslint-disable-line @typescript-eslint/no-explicit-any -- 引擎算好的法术位字典
+  return Object.entries<any>(sys.spells ?? {}).flatMap(([key, slot]) => { // eslint-disable-line @typescript-eslint/no-explicit-any -- dnd5e slot 结构
+    const max = Number(slot?.override ?? slot?.max ?? 0)
+    if (!slot?.type || !(max > 0)) return []
+    const level = Number(slot.level ?? 0) || 0
+    const pact = slot.type === 'pact'
+    const label = pact ? (level > 0 ? `契约(${level}环)` : '契约') : `${level}环`
+    return [{ key, label, level, pact, value: Math.min(Number(slot?.value ?? 0), max), max }]
+  }).sort((a, b) => Number(a.pact) - Number(b.pact) || a.level - b.level)
+}
+
 function rosterRow(a: KernelActor, got: RosterData | undefined, missing: string[]): RosterRow {
   const live = got?.live
   const sys = (live?.system ?? {}) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any -- 引擎算好的数值，按 dnd5e 路径读
   const label = (item?: LiveRow['items'][number]): string | null => item ? a.refs.find((r) => r.itemId === item.id)?.label ?? item.name : null
   const type = live?.type ?? (typeof a.doc?.type === 'string' ? a.doc.type : null)
+  const spellSlots = live ? readSpellSlots(sys) : []
+  const hdMax = Number(sys.attributes?.hd?.max ?? 0)
+  const classSpellDc = live?.items?.find((i) => typeof i.spellDc === 'number' && i.spellDc > 0)?.spellDc ?? null
+  const hasCasting = Boolean(sys.attributes?.spellcasting) || spellSlots.length > 0
+  const spellDc = classSpellDc ?? (hasCasting && typeof sys.attributes?.spell?.dc === 'number' && sys.attributes.spell.dc > 0 ? sys.attributes.spell.dc : null)
   return {
     id: a.id, name: live?.name ?? a.name, img: live?.img ?? (typeof a.doc?.img === 'string' ? a.doc.img : null), type, loaded: !!live, adjustments: a.adjustments,
     category: categoryOf(a.adjustments, type),
@@ -93,8 +116,22 @@ function rosterRow(a: KernelActor, got: RosterData | undefined, missing: string[
     kind: (got?.pills.kind ?? []) as string[],
     race: label(live?.items.find((i) => i.type === 'race')), background: label(live?.items.find((i) => i.type === 'background')),
     level: sys.details?.level ?? null, cr: sys.details?.cr ?? null, xp: sys.details?.xp?.value ?? null,
-    hp: sys.attributes?.hp ? { value: sys.attributes.hp.value ?? null, max: sys.attributes.hp.max ?? null, temp: sys.attributes.hp.temp ?? null } : null,
-    ac: sys.attributes?.ac?.value ?? null, passivePerception: sys.skills?.prc?.passive ?? null, speed: sys.attributes?.movement?.speeds?.walk ?? null, // 引擎算好的步行速度（已计力竭 / 状态）
+    hp: sys.attributes?.hp ? {
+      value: sys.attributes.hp.value ?? null, max: sys.attributes.hp.max ?? null,
+      effectiveMax: sys.attributes.hp.effectiveMax ?? sys.attributes.hp.max ?? null,
+      temp: sys.attributes.hp.temp ?? null, tempmax: sys.attributes.hp.tempmax ?? null,
+    } : null,
+    hd: hdMax > 0 ? { value: Math.max(0, Number(sys.attributes.hd.value ?? 0)), max: hdMax } : null,
+    ac: sys.attributes?.ac?.value ?? null,
+    init: typeof sys.attributes?.init?.total === 'number' ? sys.attributes.init.total : null,
+    inspiration: sys.attributes?.inspiration === true,
+    exhaustion: Number(sys.attributes?.exhaustion ?? 0) || 0,
+    passivePerception: sys.skills?.prc?.passive ?? null,
+    passiveInsight: sys.skills?.ins?.passive ?? null,
+    passiveInvestigation: sys.skills?.inv?.passive ?? null,
+    speed: sys.attributes?.movement?.speeds?.walk ?? null, // 引擎算好的步行速度（已计力竭 / 状态）
+    spellDc, spellSlots,
+    death: type === 'character' && sys.attributes?.death ? { success: Number(sys.attributes.death.success ?? 0), failure: Number(sys.attributes.death.failure ?? 0) } : null,
     conditions: (got?.pills.conditions ?? []) as string[], effects: (got?.pills.effects ?? []) as string[],
     missing,
   }

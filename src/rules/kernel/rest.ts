@@ -52,12 +52,20 @@ export interface RestCaster {
   spells: Array<{ id: string; level: number; prepared: boolean; always: boolean }>
 }
 export interface RestAction { id: string; itemId: string; activityId: string; manual: boolean; description: string; budget?: number; ceiling?: number }
+export interface RestSlotInfo { key: string; label: string; level: number | null; pact: boolean; value: number; max: number }
+export interface RestActorMeta {
+  items: Record<string, string>
+  activities: Record<string, string>
+  effects: Record<string, string>
+  slots: RestSlotInfo[]
+}
 export interface RestOptions {
   duration: number
   pools: RestPool[]
   periods: RestPeriod[]
   casters: RestCaster[]
   actions: RestAction[]
+  meta?: RestActorMeta
 }
 export interface RestReadout {
   hp: { before: number; after: number; max: number }
