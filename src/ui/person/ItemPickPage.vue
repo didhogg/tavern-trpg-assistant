@@ -119,10 +119,13 @@ const blocked = (key: string | null): boolean => !!key && gateMode.value === 'st
 // 玩家挑条目的这几秒：作者导入要对照的官方资料没读过就先读（P7-8 ②，读过一次整次常驻）
 useWarmupStore().ensureImport()
 const asking = shallowRef<{ ref: EntryRef; name: string } | null>(null)
+/** 问答页露面没有（P7-8 ①：作者没问题、直接写入的不换页，选择页按钮显示「正在加…」）。 */
+const askShown = ref(false)
 function add(): void {
   const cur = current.value
-  if (!cur || person.readOnly) return
+  if (!cur || person.readOnly || asking.value) return
   if (props.choose) { emit('chosen', cur.row.ref, String(cur.name)); return }
+  askShown.value = false
   asking.value = { ref: cur.row.ref, name: String(cur.name) }
 }
 /** 窄屏：点一条先进资料页，资料页上才确认（驾驶员 11-25 评测：不跳过资料直接加；和从库里加人同一份走法）。 */
@@ -131,8 +134,8 @@ const CardPane = markRaw(EntryPage)
 </script>
 
 <template>
-  <ImportAsk v-if="asking" :entry-ref="asking.ref" :name="asking.name" :replace="replace" @back="asking = null" />
-  <div v-else class="tp" :data-viewing="viewing || undefined" data-testid="item-pick">
+  <ImportAsk v-if="asking" v-show="askShown" :entry-ref="asking.ref" :name="asking.name" :replace="replace" @shown="askShown = true" @back="asking = null" />
+  <div v-if="!asking || !askShown" class="tp" :data-viewing="viewing || undefined" data-testid="item-pick">
     <div v-show="wide || !viewing" class="tp-list">
       <p v-if="title" class="tp-title" data-testid="ip-title">{{ title }}</p>
       <div v-if="gate" class="tp-gate-mode" role="radiogroup" aria-label="兼职要求怎么管" data-testid="ip-gate-mode">
@@ -173,7 +176,7 @@ const CardPane = markRaw(EntryPage)
       <span class="tp-gap" />
       <small v-if="picked && blocked(picked)" class="tp-gate-why" data-testid="ip-gate-why">{{ gateWhy(picked) }}；严格档不能选</small>
       <button v-if="later" class="trpg-btn" type="button" data-testid="ip-later" @click="emit('later')">{{ later }}</button>
-      <button v-if="wide || viewing" class="trpg-btn trpg-btn--primary" type="button" :disabled="!ref_ || person.readOnly || blocked(picked)" data-testid="ip-add" @click="add"><Icon :name="choose ? 'check' : 'plus'" :size="14" />{{ words.verb }}</button>
+      <button v-if="wide || viewing" class="trpg-btn trpg-btn--primary" type="button" :disabled="!ref_ || person.readOnly || blocked(picked)" data-testid="ip-add" :aria-busy="!!asking || undefined" @click="add"><Icon :name="choose ? 'check' : 'plus'" :size="14" />{{ asking ? '正在加…' : words.verb }}</button>
     </div>
   </div>
 </template>

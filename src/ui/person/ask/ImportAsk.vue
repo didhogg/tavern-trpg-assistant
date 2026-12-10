@@ -3,12 +3,13 @@
 // 一问一答：作者在小窗里停在题上，答一题接着跑一段（person.importStep）；答完先列出「会加上什么」，确认才写进存档（一条撤销），取消 = 什么都不变。
 // 已答的题排在上面，点一题 = 回到那题重答（后面的答案丢掉）。题目文字已过唯一显示出口；界面只收选择。
 import type { ImportHow, RedoLevel } from '../../../rules/kernel/import-flow'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { EntryRef } from '../../../library/scopes'
 import type { AskAnswer } from '../../../rules/kernel/author-ask-types'
 import type { ImportQuestion, ImportStep } from '../../../rules/kernel/import-flow'
 import { useModalStore } from '../../../stores/modal'
 import { usePersonStore } from '../../../stores/person'
+import { useToastStore } from '../../../stores/toast'
 import Icon from '../../kit/Icon.vue'
 import { openEntry } from '../../libview/open'
 import AskAsi from './AskAsi.vue'
@@ -22,7 +23,8 @@ import ClassPrep, { type PrepAt, type PrepChip } from './ClassPrep.vue'
 /** level：从等级菜单「改到第几级」进来的，等级题预先选好这一级。 */
 /** embedded：嵌在别的页里（职业与出身弹窗右边）：确认后交 done 给外面，不动弹窗；backText = 第一题时返回按钮的字。 */
 const props = defineProps<{ entryRef: EntryRef; name: string; replace?: { id: string; name: string }; closeOnBack?: boolean; level?: number; embedded?: boolean; backText?: string; redoLevel?: RedoLevel }>()
-const emit = defineEmits<{ back: []; done: [] }>()
+/** shown：这一页该露面了（作者问了题 / 出错 / 要确认 / 职业先定等级）。作者一题都没问、直接写入的（加物品）一直不露面，外面的选择页留着显示「正在加…」。 */
+const emit = defineEmits<{ back: []; done: []; shown: [] }>()
 const person = usePersonStore()
 const modal = useModalStore()
 
@@ -96,12 +98,15 @@ async function run(): Promise<void> {
   } finally { clearTimeout(timer); busy.value = false; slow.value = false }
   // 作者一题都没问（加一瓶药水、没有选项的专长）：不多一步确认，直接写入（和把物品拖上表一样）
   // 换种族 / 背景 / 职业（replace）永远先给玩家看会去掉和会加上什么；职业 / 子职业先定等级时也一样。
-  if (quiet.value) { try { await confirm() } finally { quiet.value = false } }
+  if (quiet.value) { try { await confirm(); useToastStore().success(`已加上${props.name}`) } finally { quiet.value = false } }
 }
 // 重新选某一级一开始就定好了，直接跑；其余等 ClassPrep 交 ready（子组件先挂好、先交，这里不能再跑一遍，否则同一条写两次）
 onMounted(() => { if (props.replace) void loadReplacePreview(); if (props.redoLevel) void run() })
 
 const question = computed(() => (step.value?.status === 'question' ? step.value.question : null))
+// 不露面的只有一种：还在跑第一步、或作者没问题直接写入（quiet）。职业 / 子职业先定等级、换条目、重选某一级一开始就露面。
+const needsPage = computed(() => props.entryRef.prop === 'class' || props.entryRef.prop === 'subclass' || !!props.replace || !!props.redoLevel || (!!step.value && !quiet.value))
+watch(needsPage, (v) => { if (v) emit('shown') }, { immediate: true })
 function next(a: AskAnswer | null = pending.value): void {
   if (!a || !question.value || busy.value) return
   asked.value = [...asked.value, { question: question.value, answer: a }]

@@ -29593,7 +29593,7 @@ function qpe(e) {
 		saves: M,
 		people: be,
 		runtime: ee,
-		appVersion: "0.6.1",
+		appVersion: "0.6.2",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : A(e);
@@ -30267,7 +30267,7 @@ function cme() {
 	return e;
 }
 // src/core/services.ts
-var Xy = "0.6.1";
+var Xy = "0.6.2";
 function Zy(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? cme(), r = new Ype(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : Zpe(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new Xpe(r, {
 		rules: n,
@@ -107359,7 +107359,11 @@ var x3 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, Qrt = 
 		backText: {},
 		redoLevel: {}
 	},
-	emits: ["back", "done"],
+	emits: [
+		"back",
+		"done",
+		"shown"
+	],
 	setup(e, { emit: t }) {
 		let n = e, r = t, i = fR(), a = QL(), o = /* @__PURE__ */ L([]), s = /* @__PURE__ */ L([]), c = /* @__PURE__ */ Lr(null), l = /* @__PURE__ */ Lr(null), u = /* @__PURE__ */ L(!1), d = /* @__PURE__ */ L(!1), f = /* @__PURE__ */ L(!1), p = !1, m = /* @__PURE__ */ Lr(n.redoLevel ? { redo: n.redoLevel } : null), h = /* @__PURE__ */ L([]), g = /* @__PURE__ */ Lr(null), _ = X(() => n.replace && i.sheet ? b3(i.sheet).find((e) => e.id === n.replace.id)?.levels : void 0), v = X(() => h.value.filter((e) => !e.fixed).at(-1) ?? null);
 		function y(e, t) {
@@ -107405,7 +107409,7 @@ var x3 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, Qrt = 
 				clearTimeout(e), u.value = !1, d.value = !1;
 			}
 			if (f.value) try {
-				await M();
+				await M(), UL().success(`已加上${n.name}`);
 			} finally {
 				f.value = !1;
 			}
@@ -107414,6 +107418,9 @@ var x3 = (e, t) => (e.items ?? []).find((e) => e.type === t)?.id ?? null, Qrt = 
 			n.replace && T(), n.redoLevel && D();
 		});
 		let O = X(() => c.value?.status === "question" ? c.value.question : null);
+		Zi(X(() => n.entryRef.prop === "class" || n.entryRef.prop === "subclass" || !!n.replace || !!n.redoLevel || !!c.value && !f.value), (e) => {
+			e && r("shown");
+		}, { immediate: !0 });
 		function k(e = l.value) {
 			e && O.value && !u.value && (s.value = [...s.value, {
 				question: O.value,
@@ -107890,7 +107897,7 @@ var aat = {
 	key: 2,
 	class: "tp-gate-why",
 	"data-testid": "ip-gate-why"
-}, Pat = ["disabled"], j3 = /* @__PURE__ */ B({
+}, Pat = ["disabled", "aria-busy"], j3 = /* @__PURE__ */ B({
 	__name: "ItemPickPage",
 	props: {
 		kind: { default: "items" },
@@ -108028,34 +108035,35 @@ var aat = {
 			return t && !t.ok ? iat(t, s.sheet, s.glossary) : "";
 		}, ie = (e) => !!e && M.value === "strict" && ne(e)?.ok === !1;
 		ER().ensureImport();
-		let N = /* @__PURE__ */ Lr(null);
-		function ae() {
+		let N = /* @__PURE__ */ Lr(null), ae = /* @__PURE__ */ L(!1);
+		function P() {
 			let e = E.value;
-			e && !s.readOnly && (n.choose ? r("chosen", e.row.ref, String(e.name)) : N.value = {
+			!e || s.readOnly || N.value || (n.choose ? r("chosen", e.row.ref, String(e.name)) : (ae.value = !1, N.value = {
 				ref: e.row.ref,
 				name: String(e.name)
-			});
+			}));
 		}
-		let { viewing: P, tap: oe, backToList: se } = w4(m, C, p), ce = Nr(_4);
-		return (t, n) => N.value ? (U(), G(S3, {
+		let { viewing: oe, tap: se, backToList: ce } = w4(m, C, p), le = Nr(_4);
+		return (t, n) => (U(), W(H, null, [N.value ? Vi((U(), G(S3, {
 			key: 0,
 			"entry-ref": N.value.ref,
 			name: N.value.name,
 			replace: e.replace,
-			onBack: n[0] ||= (e) => N.value = null
+			onShown: n[0] ||= (e) => ae.value = !0,
+			onBack: n[1] ||= (e) => N.value = null
 		}, null, 8, [
 			"entry-ref",
 			"name",
 			"replace"
-		])) : (U(), W("div", {
+		])), [[Rc, ae.value]]) : Y("", !0), !N.value || !ae.value ? (U(), W("div", {
 			key: 1,
 			class: "tp",
-			"data-viewing": R(P) || void 0,
+			"data-viewing": R(oe) || void 0,
 			"data-testid": "item-pick"
 		}, [
 			Vi(K("div", sat, [
 				e.title ? (U(), W("p", cat, F(e.title), 1)) : Y("", !0),
-				e.gate ? (U(), W("div", lat, [n[9] ||= K("span", null, "兼职要求", -1), (U(!0), W(H, null, V(R(nat), (e) => (U(), W("button", {
+				e.gate ? (U(), W("div", lat, [n[10] ||= K("span", null, "兼职要求", -1), (U(!0), W(H, null, V(R(nat), (e) => (U(), W("button", {
 					key: e.value,
 					type: "button",
 					class: "trpg-btn trpg-btn--small",
@@ -108069,10 +108077,10 @@ var aat = {
 					type: "button",
 					class: "trpg-btn trpg-btn--small trpg-btn--quiet",
 					"data-testid": "ip-scope-clear",
-					onClick: n[1] ||= (e) => h.value = null
+					onClick: n[2] ||= (e) => h.value = null
 				}, "看全部")])) : Y("", !0),
 				K("div", fat, [Vi(K("input", {
-					"onUpdate:modelValue": n[2] ||= (e) => /* @__PURE__ */ Ir(b) ? b.value = e : null,
+					"onUpdate:modelValue": n[3] ||= (e) => /* @__PURE__ */ Ir(b) ? b.value = e : null,
 					class: "trpg-input",
 					type: "search",
 					placeholder: `搜中英文名（如 ${a.value.eg}）`,
@@ -108082,7 +108090,7 @@ var aat = {
 				}, null, 8, pat), [[vl, R(b)]]), R(S).length > 2 ? (U(), G(KH, {
 					key: 0,
 					modelValue: R(x),
-					"onUpdate:modelValue": n[3] ||= (e) => /* @__PURE__ */ Ir(x) ? x.value = e : null,
+					"onUpdate:modelValue": n[4] ||= (e) => /* @__PURE__ */ Ir(x) ? x.value = e : null,
 					options: R(S),
 					label: "按来源筛选",
 					"data-testid": "ip-source"
@@ -108109,7 +108117,7 @@ var aat = {
 					query: R(b),
 					source: R(x),
 					wide: m.value,
-					onPick: R(oe)
+					onPick: R(se)
 				}, null, 8, [
 					"rows",
 					"all",
@@ -108134,7 +108142,7 @@ var aat = {
 					"aria-pressed": R(v4)(t.row) === R(C),
 					"data-picked": R(v4)(t.row) === R(C) || void 0,
 					"data-testid": "ip-row",
-					onClick: (e) => R(oe)(R(v4)(t.row))
+					onClick: (e) => R(se)(R(v4)(t.row))
 				}, [
 					K("span", xat, [
 						J(F(t.name), 1),
@@ -108158,77 +108166,78 @@ var aat = {
 					}))
 				], 8, bat))), 128))], 12, yat)) : (U(), W("div", gat, [
 					j.value && R(b) === e.query ? (U(), W("h3", _at, "刚存的「" + F(e.query) + "」正在整理进库，马上出现…", 1)) : (U(), W("h3", vat, F(R(b).trim() ? `没找到「${R(b).trim()}」` : `库里开着的包里没有${a.value.what}`), 1)),
-					n[11] ||= K("p", { class: "tp-hint" }, "库里没有？到【库】页新建，再回来选。", -1),
+					n[12] ||= K("p", { class: "tp-hint" }, "库里没有？到【库】页新建，再回来选。", -1),
 					R(b) || R(x) !== "all" ? (U(), W("button", {
 						key: 2,
 						type: "button",
 						class: "trpg-btn trpg-btn--small",
-						onClick: n[4] ||= (e) => {
+						onClick: n[5] ||= (e) => {
 							b.value = "", x.value = "all";
 						}
 					}, "清空筛选")) : Y("", !0)
-				]))], 8, hat)) : (U(), W("div", mat, [...n[10] ||= [K("i", null, null, -1), K("i", { style: { width: "80%" } }, null, -1)]])),
+				]))], 8, hat)) : (U(), W("div", mat, [...n[11] ||= [K("i", null, null, -1), K("i", { style: { width: "80%" } }, null, -1)]])),
 				K("div", Dat, [J(F(R(v) ? `共 ${R(T).length} 条` : "正在读取…"), 1), l.value ? (U(), W("button", {
 					key: 0,
 					type: "button",
 					class: "trpg-btn trpg-btn--small trpg-btn--quiet tp-newlib",
 					disabled: R(s).readOnly,
 					"data-testid": "ip-new-in-library",
-					onClick: n[5] ||= (t) => R(m6)(e.kind)
+					onClick: n[6] ||= (t) => R(m6)(e.kind)
 				}, [q($, {
 					name: "plus",
 					size: 13
 				}), J("找不到？去库里新建" + F(a.value.what), 1)], 8, Oat)) : Y("", !0)])
-			], 512), [[Rc, m.value || !R(P)]]),
-			m.value || R(P) ? (U(), W("div", kat, [m.value ? Y("", !0) : (U(), W("button", {
+			], 512), [[Rc, m.value || !R(oe)]]),
+			m.value || R(oe) ? (U(), W("div", kat, [m.value ? Y("", !0) : (U(), W("button", {
 				key: 0,
 				type: "button",
 				class: "trpg-btn trpg-btn--small trpg-btn--quiet tp-back",
 				"data-testid": "ip-back-list",
-				onClick: n[6] ||= (...e) => R(se) && R(se)(...e)
+				onClick: n[7] ||= (...e) => R(ce) && R(ce)(...e)
 			}, [q($, {
 				name: "caret-left",
 				size: 14
-			}), n[12] ||= J("回到列表", -1)])), R(k) && R(A).campaignLib ? (U(), G(co(R(ce)), {
+			}), n[13] ||= J("回到列表", -1)])), R(k) && R(A).campaignLib ? (U(), G(co(R(le)), {
 				key: R(C) ?? "",
 				"entry-ref": R(k),
 				"page-key": `item:${R(C)}`,
 				"body-only": ""
 			}, null, 8, ["entry-ref", "page-key"])) : Y("", !0)])) : Y("", !0),
-			m.value || R(P) || e.later || e.backText ? (U(), W("div", Aat, [
+			m.value || R(oe) || e.later || e.backText ? (U(), W("div", Aat, [
 				e.backText ? (U(), W("button", {
 					key: 0,
 					class: "trpg-btn",
 					type: "button",
 					"data-testid": "ip-back",
-					onClick: n[7] ||= (e) => r("back")
+					onClick: n[8] ||= (e) => r("back")
 				}, [q($, {
 					name: "caret-left",
 					size: 14
 				}), J(F(e.backText), 1)])) : Y("", !0),
-				R(E) && (m.value || R(P)) ? (U(), W("span", jat, [J(F(R(E).name), 1), d(R(E).row.ref) ? (U(), W("small", Mat, F(e.kind === "conditions" ? "已经加给这个人了" : "已经在你的法术书里了"), 1)) : Y("", !0)])) : Y("", !0),
-				n[13] ||= K("span", { class: "tp-gap" }, null, -1),
+				R(E) && (m.value || R(oe)) ? (U(), W("span", jat, [J(F(R(E).name), 1), d(R(E).row.ref) ? (U(), W("small", Mat, F(e.kind === "conditions" ? "已经加给这个人了" : "已经在你的法术书里了"), 1)) : Y("", !0)])) : Y("", !0),
+				n[14] ||= K("span", { class: "tp-gap" }, null, -1),
 				R(C) && ie(R(C)) ? (U(), W("small", Nat, F(re(R(C))) + "；严格档不能选", 1)) : Y("", !0),
 				e.later ? (U(), W("button", {
 					key: 3,
 					class: "trpg-btn",
 					type: "button",
 					"data-testid": "ip-later",
-					onClick: n[8] ||= (e) => r("later")
+					onClick: n[9] ||= (e) => r("later")
 				}, F(e.later), 1)) : Y("", !0),
-				m.value || R(P) ? (U(), W("button", {
+				m.value || R(oe) ? (U(), W("button", {
 					key: 4,
 					class: "trpg-btn trpg-btn--primary",
 					type: "button",
 					disabled: !R(k) || R(s).readOnly || ie(R(C)),
 					"data-testid": "ip-add",
-					onClick: ae
+					"aria-busy": !!N.value || void 0,
+					onClick: P
 				}, [q($, {
 					name: e.choose ? "check" : "plus",
 					size: 14
-				}, null, 8, ["name"]), J(F(a.value.verb), 1)], 8, Pat)) : Y("", !0)
+				}, null, 8, ["name"]), J(F(N.value ? "正在加…" : a.value.verb), 1)], 8, Pat)) : Y("", !0)
 			])) : Y("", !0)
-		], 8, oat));
+		], 8, oat)) : Y("", !0)], 64));
 	}
 }), Fat = {
 	class: "pf",

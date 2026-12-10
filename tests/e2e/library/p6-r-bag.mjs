@@ -177,7 +177,7 @@ try {
   const crossbow = table.getByTestId('ps-row').filter({ hasText: '轻弩' }).first()
   check('窄窗（约 420 宽）：轻弩行的数量框还在', (await crossbow.locator('[data-col=quantity] input').count()) === 1)
   // 从库里加一件物品：作者一题都没问，直接写进去，不闪「加上X会带来」那一页（驾驶员 12-07）
-  await page.evaluate(() => { const root = document.querySelector('#trpg-assistant-root').shadowRoot; window.__sawReady = false; new MutationObserver(() => { if (root.querySelector('[data-testid=ask-ready]')) window.__sawReady = true }).observe(root, { childList: true, subtree: true }) })
+  await page.evaluate(() => { const root = document.querySelector('#trpg-assistant-root').shadowRoot; window.__sawReady = false; window.__sawAsk = false; window.__sawAdded = false; new MutationObserver(() => { if (root.querySelector('[data-testid=ask-ready]')) window.__sawReady = true; const ask = root.querySelector('[data-testid=import-ask]'); if (ask && ask.offsetParent) window.__sawAsk = true; if ([...root.querySelectorAll('.trpg-toasts *')].some((n) => /已加上/.test(n.textContent ?? ''))) window.__sawAdded = true }).observe(root, { childList: true, subtree: true, attributes: true }) })
   const itemsBefore = await S("s.items.length")
   await page.getByTestId('ps-bag-add').click(); await page.getByTestId('ip-search').waitFor()
   await page.getByTestId('ip-search').fill('Rope'); await settle(page, 600)
@@ -185,6 +185,9 @@ try {
   await page.getByTestId('ip-add').click(); await settle(page, 2500)
   const sawReady = await page.evaluate(() => window.__sawReady)
   check('从库里加一件物品：直接加进去，没有闪出「会带来」确认页', (await S("s.items.length")) === itemsBefore + 1 && sawReady === false, JSON.stringify({ itemsBefore, sawReady }))
+  // P7-8 ①：作者没问题的不换页——问答页（含「作者正在准备下一步…」）从头到尾不露面，选择页按钮显示「正在加…」，加完提示「已加上」
+  const seen = await page.evaluate(() => ({ ask: window.__sawAsk, added: window.__sawAdded }))
+  check('从库里加一件物品：问答页一直没露面，加完提示「已加上」', seen.ask === false && seen.added === true, JSON.stringify(seen))
   check('没有页面报错', errors.filter((e) => !/gendata-nav-adventure-book-index/.test(e)).length === 0, JSON.stringify(errors))
 } finally {
   clearTimeout(killer)
