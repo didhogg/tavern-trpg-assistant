@@ -3,6 +3,7 @@
 import type { Operate } from './commands-items'
 import { importEntry } from './importer'
 import { CREATURE_TYPE_SOURCE, creatureTypeValues } from './creature-type'
+import { itemIdsOf, relinkOwnItems } from './monster-links'
 
 const g = globalThis as any
 
@@ -26,12 +27,15 @@ export function createBatchCommands(operate: Operate) {
     /** 一组怪物/NPC/载具/物件：读取换算结果后一次建好；单个也走这条。 */
     createActorsBatch: (rows: Array<{ prop: string; entry: any; name?: string; data?: any }>) => operate([], async () => {
       const datas = []
+      const ids = []
       for (const row of rows) {
         const raw = row.data ?? await importEntry(row.prop, row.entry)
+        ids.push(itemIdsOf(raw))
         datas.push(actorData(raw, row.name))
       }
       const ActorClass = g.CONFIG.Actor.documentClass
       const created = await ActorClass.createDocuments(datas)
+      for (let i = 0; i < created.length; i++) await relinkOwnItems(created[i], ids[i] ?? [])
       return created.map((a: any) => ({ id: a.id, name: a.name, type: a.type, data: a.toObject() }))
     }),
   }

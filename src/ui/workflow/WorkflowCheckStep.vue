@@ -22,15 +22,12 @@ function targetOptionsForAttack() {
   ]
 }
 
-function updateAttack(id: string, patch: Partial<(typeof wf.attacks)[number]>): void {
-  wf.attacks = wf.attacks.map((a) => (a.id === id ? { ...a, ...patch } : a))
-  wf.resetDownstreamFrom('check')
-  wf.syncEffectsWithTargets()
+function updateAttack(id: string, patch: { targetId?: string | null; mode?: CheckAdvMode; bonus?: string; acOverride?: number | null; manualHit?: boolean | null }): void {
+  void wf.updateAttack(id, patch)
 }
 
-function updateSave(actorId: string, patch: Partial<(typeof wf.saves)[number]>): void {
-  wf.saves = wf.saves.map((s) => (s.actorId === actorId ? { ...s, ...patch } : s))
-  wf.resetDownstreamFrom('check')
+function updateSave(actorId: string, patch: { mode?: CheckAdvMode; manualPassed?: boolean | null }): void {
+  void wf.updateSave(actorId, patch)
 }
 </script>
 
@@ -60,7 +57,7 @@ function updateSave(actorId: string, patch: Partial<(typeof wf.saves)[number]>):
               class="trpg-input wf-num"
               :placeholder="String(row.targetId ? wf.targetsMap[row.targetId]?.ac ?? '-' : '-')"
               :value="row.targetAcOverride ?? ''"
-              @change="updateAttack(row.id, { targetAcOverride: ($event.target as HTMLInputElement).value ? Number(($event.target as HTMLInputElement).value) : null })"
+              @change="updateAttack(row.id, { acOverride: ($event.target as HTMLInputElement).value ? Number(($event.target as HTMLInputElement).value) : null })"
             >
           </label>
           <button v-if="wf.attacks.length > 1" type="button" class="ps-link-btn" @click="wf.removeAttackRay(row.id)">删除</button>
@@ -85,7 +82,7 @@ function updateSave(actorId: string, patch: Partial<(typeof wf.saves)[number]>):
           <span v-else-if="row.result" class="wf-roll-num">
             <b>{{ row.result.total }}</b>
             <small>（{{ row.result.formula }}<template v-if="row.result.targetAc !== null"> vs AC {{ row.result.targetAc }}</template>）</small>
-            <em v-if="row.result.isCritical" class="wf-tag wf-tag--crit">暴击!</em>
+            <em v-if="row.result.critical && effectiveHitOf(row)" class="wf-tag wf-tag--crit">暴击!</em>
             <em v-else-if="effectiveHitOf(row)" class="wf-tag wf-tag--hit">命中</em>
             <em v-else class="wf-tag wf-tag--miss">未中</em>
           </span>
@@ -138,7 +135,7 @@ function updateSave(actorId: string, patch: Partial<(typeof wf.saves)[number]>):
         <div class="wf-roll-controls">
           <strong>{{ c.actorName }}</strong>
           <span v-if="!c.result" class="wf-req-tag"><Icon name="warning" :size="13" /> 待掷检定</span>
-          <span v-else class="wf-roll-num"><b>{{ c.result.total }}</b><small>（{{ c.result.formula }}）</small></span>
+          <span v-else class="wf-roll-num"><b>{{ c.result.total }}</b><small>（{{ c.result.formula }}）</small><em v-if="c.result.passed !== null" class="wf-tag" :class="c.result.passed ? 'wf-tag--hit' : 'wf-tag--miss'">{{ c.result.passed ? '成功' : '失败' }}</em></span>
           <span class="wf-gap" />
           <button type="button" class="trpg-btn trpg-btn--small" :disabled="wf.busy" @click="wf.rollChecks(c.actorId)">{{ c.result ? '重掷' : '掷检定' }}</button>
         </div>
@@ -152,7 +149,7 @@ function updateSave(actorId: string, patch: Partial<(typeof wf.saves)[number]>):
           <span v-if="!wf.utilityResult" class="wf-req-tag"><Icon name="warning" :size="13" /> 待掷公式</span>
         </div>
         <div class="wf-roll-controls">
-          <input v-model="wf.utilityBonus" type="text" class="trpg-input wf-bonus" placeholder="额外加值">
+          <input :value="wf.utilityBonus" type="text" class="trpg-input wf-bonus" placeholder="额外加值" @change="wf.utilityBonus = ($event.target as HTMLInputElement).value">
           <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" :disabled="wf.busy" data-testid="wf-roll-utility" @click="wf.rollUtility()">
             {{ wf.utilityResult ? '重掷公式' : '掷出公式' }}
           </button>

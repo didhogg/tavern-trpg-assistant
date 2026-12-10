@@ -65,7 +65,7 @@ const configLines = computed(() => {
       </div>
       <ul v-if="wf.attacks.length" class="wf-sum-list">
         <li v-for="(a, i) in wf.attacks" :key="a.id">
-          第 {{ i + 1 }} 发（{{ a.targetId ? wf.targetsMap[a.targetId]?.name : '无目标' }}）：{{ a.result?.total ?? '手判' }} · {{ effectiveHitOf(a) ? (a.result?.isCritical ? '暴击命中' : '命中') : '未中' }}
+          第 {{ i + 1 }} 发（{{ a.targetId ? wf.targetsMap[a.targetId]?.name : '无目标' }}）：{{ a.result?.total ?? '手判' }} · {{ effectiveHitOf(a) ? (a.result?.critical ? '暴击命中' : '命中') : '未中' }}<template v-if="effectiveHitOf(a) && a.damage"> · 伤害 {{ a.damage.total }}</template>
         </li>
       </ul>
       <ul v-else-if="wf.saves.length" class="wf-sum-list">
@@ -82,11 +82,13 @@ const configLines = computed(() => {
         <button type="button" class="trpg-btn trpg-btn--small" data-testid="wf-back-damage" @click="wf.editFromSummary('damage')">回去改</button>
       </div>
       <p v-if="wf.damageResult"><b>总计 {{ wf.damageResult.total }}</b>（{{ wf.damageResult.formula }}）</p>
-      <ul v-if="wf.applyToTargets && wf.previews.length" class="wf-sum-list">
+      <ul v-if="wf.previews.length" class="wf-sum-list">
         <li v-for="prev in wf.previews" :key="prev.actorId">
           {{ prev.actorName }}：HP {{ prev.hpBefore }} → <b>{{ prev.hpAfter }}</b>
           <template v-if="prev.tempAfter !== prev.tempBefore"> · 临时 {{ prev.tempBefore }} → <b>{{ prev.tempAfter }}</b></template>
-          <template v-if="prev.concentrationCheck"> · 专注 {{ (wf.concStates[prev.actorId]?.manualPassed ?? wf.concStates[prev.actorId]?.result?.passed ?? true) ? '维持' : '打断' }}</template>
+          <template v-if="prev.acAfter !== prev.acBefore"> · AC {{ prev.acBefore }} → <b>{{ prev.acAfter }}</b></template>
+          <template v-if="prev.concentrationCheck"> · 专注 {{ prev.concentrationEnded ? '打断' : '维持' }}</template>
+          <template v-if="prev.effectsApplied.length"> · 效果 {{ prev.effectsApplied.map((e) => e.name).join('、') }}</template>
         </li>
       </ul>
     </div>
@@ -98,8 +100,10 @@ const configLines = computed(() => {
         <button type="button" class="trpg-btn trpg-btn--small" data-testid="wf-back-effects" @click="wf.editFromSummary('effects')">回去改</button>
       </div>
       <p class="wf-muted">
-        {{ Object.entries(wf.selectedEffectIds).filter(([, ids]) => ids.length).map(([tid, ids]) => `${wf.targetsMap[tid]?.name ?? tid} +${ids.length}项`).join(' · ') || '不挂载额外效果' }}
+        {{ wf.previews.filter((t) => t.effectsApplied.length).map((t) => `${t.actorName}：${t.effectsApplied.map((e) => e.name + (e.refreshed ? '（刷新）' : '')).join('、')}`).join(' · ') || '不挂载额外效果' }}
       </p>
+      <p v-if="wf.report?.enchanted" class="wf-muted">附魔：{{ wf.report.enchanted }}</p>
+      <p v-if="wf.report?.formApplied.length" class="wf-muted">形态：{{ wf.report.formApplied.join('、') }}</p>
     </div>
 
     <div class="wf-card wf-log-card">

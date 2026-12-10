@@ -163,7 +163,9 @@ try {
   await page.getByTestId('wf-step-damage').waitFor()
   await ev(`ct.setPoints([4, 5, 3, 2])`)
   await page.getByTestId('wf-roll-damage').click()
-  await page.getByTestId('wf-dmg-total').waitFor()
+  // P7-11：攻击类每发命中各掷一次伤害，显示在那一发的行上
+  await page.waitForFunction(`!!${pinia}._s.get('actionWorkflow').attacks[0]?.damage`)
+  assert.match(await page.getByTestId('wf-dmg-atk-0').innerText(), /\d/, '第 1 发的伤害应显示在那一发的行上')
   await page.getByTestId('wf-next').click()
   if ((await page.getByTestId('wf-step-effects').count()) > 0) await page.getByTestId('wf-next').click()
   await page.getByTestId('wf-step-summary').waitFor()

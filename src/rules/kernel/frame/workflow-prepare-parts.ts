@@ -3,7 +3,7 @@
 import type { CheckKind } from '../checks'
 import type {
   WorkflowActivitySummary, WorkflowActivityType, WorkflowBlocker, WorkflowConcEffectInfo,
-  WorkflowPrepareResult, WorkflowResourceOption, WorkflowSlotOption, WorkflowUsageOverrides,
+  WorkflowCheckSpec, WorkflowResourceOption, WorkflowSlotOption, WorkflowUsageOverrides,
 } from '../workflow-types'
 import { loc, stripHtml } from './workflow-helpers'
 
@@ -17,7 +17,6 @@ const TYPE_ZH: Record<string, string> = {
 
 export function summarizeActivity(act: any): WorkflowActivitySummary {
   const type = String(act.type || 'utility') as WorkflowActivityType
-  const degraded = type === 'summon' || type === 'enchant' || type === 'transform' || type === 'teleport' || type === 'order'
   const activation = act.labels?.activation ?? (act.activation?.type ? loc(g.CONFIG?.DND5E?.activityActivationTypes?.[act.activation.type]?.label) : '')
   const rawName = String(act.name || '').trim()
   const fallback = TYPE_ZH[type] ?? String(loc(act.metadata?.title) || type)
@@ -37,7 +36,7 @@ export function summarizeActivity(act: any): WorkflowActivitySummary {
     hasDamage: type === 'heal' || !!(act.damage?.parts?.length),
     hasCheck: type === 'check',
     hasFormula: type === 'utility' && !!String(act.roll?.formula ?? '').trim(),
-    degraded,
+    degraded: false,
     degradedReason: null,
   }
 }
@@ -119,7 +118,7 @@ export function collectResources(targets: any[], keyPath: 'consume.resources' | 
   return out
 }
 
-export function buildCheckSpec(effAct: any, item: any): WorkflowPrepareResult['checkSpec'] {
+export function buildCheckSpec(effAct: any, item: any): WorkflowCheckSpec | null {
   if (effAct.type !== 'check') return null
   const associated = [...(effAct.check?.associated ?? [])]
   if (!associated.length && item.type === 'tool' && item.system?.type?.baseItem) associated.push(item.system.type.baseItem)

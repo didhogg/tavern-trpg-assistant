@@ -32,6 +32,7 @@ import { warmItems } from './commands-equipment'
 import { restCommands } from './commands-rest'
 import { restRandom } from './rest-rolls'
 import type { RestRandom, RestRolls } from '../rest'
+import { laneDice, type DiceLanes, type LaneDice } from './dice-lanes'
 
 /**
  * 五种结果状态（上位设计 §3.5）：
@@ -144,17 +145,19 @@ function sourcesFor(changes: Change[]): Record<string, any[]> {
 /** ui = 这条命令要让作者窗口显示给玩家（作者整机建卡）；其余命令一显示窗口就停下（蓝图 §3.4 兜底）。 */
 // 这些命令会临时替换同一个小窗里的骰子、写入记录和渲染入口。后台装人和前台命令共享这条队列。
 let operations: Promise<unknown> = Promise.resolve()
-function operate(points: number[], run: () => Promise<any>, actors: string[] = [], opts: { ui?: boolean; rest?: { points: RestRolls; fresh: boolean; run: (random: RestRandom) => Promise<unknown> } } = {}): Promise<any> {
+/** lanes = P7-11 行动整机：骰点按用途分道（dice-lanes.ts），缺点时交回哪一道。 */
+export interface OperateOpts { ui?: boolean; rest?: { points: RestRolls; fresh: boolean; run: (random: RestRandom) => Promise<unknown> }; lanes?: { points: DiceLanes; run: (dice: LaneDice) => Promise<unknown> } }
+function operate(points: number[], run: () => Promise<any>, actors: string[] = [], opts: OperateOpts = {}): Promise<any> {
   const next = operations.then(() => execute(points, run, actors, opts))
   operations = next.then(() => undefined, () => undefined)
   return next
 }
 
-async function execute(points: number[], run: () => Promise<any>, actors: string[], { ui = false, rest }: Parameters<typeof operate>[3] & object): Promise<any> {
+async function execute(points: number[], run: () => Promise<any>, actors: string[], { ui = false, rest, lanes }: OperateOpts): Promise<any> {
   let outcome: any; let changes: Change[] = []
   // 命令返回前等官方"发出去不等"的写入落地，免得它们漏出变更计划（server.ts settled）
   // 算完（没有缺骰点 / 等输入）才做收尾：换职业、重选、升降级的中间状态会让官方加上浴血，最后上限回落时没有人再去判断（derived-sync.ts）
-  try { ({ value: outcome, changes } = await capture(() => (rest ? guardRender(() => restRandom(rest.points, rest.fresh, rest.run)).then(value => ({ value, used: 0, needs: undefined, input: undefined })) : withDice(points, () => (ui ? run() : guardRender(run)))).then(async (v) => { await settled(); return v }), async (done, v) => { if (!v.needs && !v.input) await syncBloodied(done) })) }
+  try { ({ value: outcome, changes } = await capture(() => (rest ? guardRender(() => restRandom(rest.points, rest.fresh, rest.run)).then(value => ({ value, used: 0, needs: undefined, input: undefined })) : lanes ? guardRender(() => laneDice(lanes.points, lanes.run)).then(v => ({ ...v, input: undefined })) : withDice(points, () => (ui ? run() : guardRender(run)))).then(async (v) => { await settled(); return v }), async (done, v) => { if (!v.needs && !v.input) await syncBloodied(done) })) }
   // 失败原因交错误说明本身（上位设计 §3.5）；堆栈另放，只供排查（各浏览器格式不同，也含代码地址）
   catch (error) { return { status: 'error', error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack ?? null : null, changes } }
   const unsupported: UnsupportedItem[] = actors.flatMap(id => unsupportedFor(actor(id)))

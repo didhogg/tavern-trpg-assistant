@@ -86,6 +86,8 @@ export interface WorkflowUsageOverrides {
   concentrationEnd?: string | null
   attackMode?: string
   ammunition?: string
+  /** 召唤 / 变形 / 附魔所选形态（官方 summon.profile / transform.profile / enchantmentProfile）。 */
+  profile?: string
 }
 
 export interface WorkflowUsageSelection {
@@ -107,6 +109,16 @@ export interface WorkflowUsageSelection {
   attackMode: string
   ammunition: string
 }
+
+export interface WorkflowSaveSpec {
+  abilities: Array<{ key: string; label: string }>
+  dc: number
+  onSave: WorkflowOnSave
+  onSaveLabel: string
+}
+export interface WorkflowCheckSpec { kind: CheckKind; key: string; ability: string | null; dc: number | null; label: string }
+export interface WorkflowUtilitySpec { formula: string; label: string }
+export interface WorkflowHealSpec { isTempHp: boolean; formula: string }
 
 export interface WorkflowPrepareRequest {
   itemId: string
@@ -137,34 +149,11 @@ export interface WorkflowPrepareResult {
     mustReplace: boolean
     activeEffects: WorkflowConcEffectInfo[]
   }
-  saveSpec: {
-    abilities: Array<{ key: string; label: string }>
-    dc: number
-    onSave: WorkflowOnSave
-    onSaveLabel: string
-  } | null
-  checkSpec: {
-    kind: CheckKind
-    key: string
-    ability: string | null
-    dc: number | null
-    label: string
-  } | null
-  utilitySpec: {
-    formula: string
-    label: string
-  } | null
-  healSpec: {
-    isTempHp: boolean
-    formula: string
-  } | null
-  damageHint: string
   targetHint: {
     selfOnly: boolean
     count: number | null
     typeLabel: string
   }
-  effects: WorkflowEffectOption[]
   blockers: WorkflowBlocker[]
 }
 
@@ -184,17 +173,6 @@ export interface WorkflowTargetSnapshot {
   }
 }
 
-export interface WorkflowAttackRollRequest {
-  actorId: string
-  itemId: string
-  activityId: string
-  scaling?: number
-  mode?: CheckAdvMode
-  bonus?: string
-  attackMode?: string
-  targetAc?: number | null
-}
-
 export interface WorkflowAttackRollResult {
   formula: string
   total: number
@@ -207,17 +185,6 @@ export interface WorkflowAttackRollResult {
   dice: CheckDieSummary[]
 }
 
-export interface WorkflowSaveRollRequest {
-  casterId: string
-  itemId: string
-  activityId: string
-  scaling?: number
-  ability: string
-  dc: number
-  bonus?: string
-  targets: Array<{ actorId: string; mode?: CheckAdvMode }>
-}
-
 export interface WorkflowSaveRollEntry {
   actorId: string
   actorName: string
@@ -228,15 +195,6 @@ export interface WorkflowSaveRollEntry {
   natural: 20 | 1 | null
   mode: 'normal' | 'adv' | 'dis'
   dice: CheckDieSummary[]
-}
-
-export interface WorkflowDamageRollRequest {
-  actorId: string
-  itemId: string
-  activityId: string
-  scaling?: number
-  critical?: boolean
-  bonus?: string
 }
 
 export interface WorkflowDamagePart {
@@ -256,12 +214,6 @@ export interface WorkflowDamageRollResult {
   parts: WorkflowDamagePart[]
 }
 
-export interface WorkflowTargetPreviewInput {
-  actorId: string
-  multiplier: number
-  ignoreHalf?: boolean
-}
-
 export interface WorkflowTargetPreviewResult {
   actorId: string
   actorName: string
@@ -276,13 +228,6 @@ export interface WorkflowTargetPreviewResult {
   concentrationCheck: { dc: number; lost: number; effectIds: string[] } | null
 }
 
-export interface WorkflowConcRollRequest {
-  targetId: string
-  dc: number
-  mode?: CheckAdvMode
-  bonus?: string
-}
-
 export interface WorkflowConcRollResult {
   targetId: string
   formula: string
@@ -294,47 +239,107 @@ export interface WorkflowConcRollResult {
   dice: CheckDieSummary[]
 }
 
-export interface WorkflowCommitTarget {
-  actorId: string
-  damages: Array<{ value: number; type?: string }>
-  multiplier: number
-  endConcentration: boolean
-  concentrationEffectIds?: string[]
-  effectIds: string[]
+// ───────────── P7-11 行动整机：选择单（只在内存）与回报 ─────────────
+
+/** 一发攻击：打谁、优劣势、加值、手填目标 AC、手改命中 / 重击。 */
+export interface ActionAttackPlan {
+  targetId: string | null
+  mode: CheckAdvMode
+  bonus: string
+  acOverride: number | null
+  manualHit: boolean | null
+  manualCrit: boolean | null
 }
 
-export interface WorkflowCommitRequest {
+export interface ActionRollPlan { mode: CheckAdvMode; manualPassed: boolean | null }
+export interface ActionConcPlan { mode: CheckAdvMode; bonus: string; manualPassed: boolean | null }
+
+/**
+ * 选择单：向导里玩家做的全部选择 + 已掷骰点（按道）。内核每次从头按它跑官方整机。
+ * 骰道：use、attack:<n>、damage:<n>（攻击类每发一道）、damage（其它类）、save:<人>、check:<人>、formula、conc:<人>。
+ * lanes 里有这一道 = 玩家要掷这一道（点数可以还没齐，缺的内核报回来）。
+ */
+export interface ActionRecipe {
   casterId: string
   itemId: string
   activityId: string
   usage: WorkflowUsageOverrides
-  ammoSpent?: number
-  applyToTargets: boolean
-  targets: WorkflowCommitTarget[]
+  targets: string[]
+  apply: boolean
+  attacks: ActionAttackPlan[]
+  saveAbility: string | null
+  saveBonus: string
+  saves: Record<string, ActionRollPlan>
+  checks: Record<string, ActionRollPlan>
+  damageBonus: string
+  damageCritical: boolean
+  damageTypes: Record<string, string>
+  formulaBonus: string
+  conc: Record<string, ActionConcPlan>
+  effects: Record<string, string[]>
+  enchant: { actorId: string; itemId: string } | null
+  lanes: Record<string, number[]>
 }
 
-export interface WorkflowCommitResult {
-  casterId: string
+export interface ActionDamageChoice { index: number; label: string; options: WorkflowSelectOption[] }
+export interface ActionMapAction { action: string; label: string; data: Record<string, unknown> }
+
+/** 官方聊天卡上读出的东西：按钮（= 向导步骤）、效果、豁免 / 检定、伤害类型选择、地图留口。 */
+export interface ActionCardInfo {
+  activityId: string
+  activityType: string
+  activityName: string
+  itemName: string
+  buttons: string[]
+  hasAttack: boolean
+  hasSave: boolean
+  hasCheck: boolean
+  hasDamage: boolean
+  hasFormula: boolean
+  isHeal: boolean
+  saveSpec: WorkflowSaveSpec | null
+  checkSpec: WorkflowCheckSpec | null
+  utilitySpec: WorkflowUtilitySpec | null
+  healSpec: WorkflowHealSpec | null
+  damageHint: string
+  damageChoices: ActionDamageChoice[]
+  effects: WorkflowEffectOption[]
+  enchant: { profiles: WorkflowSelectOption[]; items: Array<{ actorId: string; actorName: string; itemId: string; name: string }> } | null
+  form: boolean
+  mapActions: ActionMapAction[]
+  unsupported: string[]
+  scaling: number
+  spellLevel: number | null
+}
+
+export interface ActionAttackOut extends WorkflowAttackRollResult { index: number; targetId: string | null; effectiveHit: boolean | null; critical: boolean }
+export interface ActionSaveOut extends WorkflowSaveRollEntry { effectivePassed: boolean }
+export interface ActionCheckOut { actorId: string; actorName: string; formula: string; total: number; dc: number | null; passed: boolean | null; dice: CheckDieSummary[] }
+
+export interface ActionTargetOut extends WorkflowTargetPreviewResult {
+  multiplier: number
+  acBefore: number
+  acAfter: number
+  conc: WorkflowConcRollResult | null
+  concentrationEnded: boolean
+  effectsApplied: Array<{ name: string; refreshed: boolean }>
+}
+
+/** 内核一次整机运行的回报（预览 / 确认同一个形状）。 */
+export interface ActionReport {
+  card: ActionCardInfo | null
+  blocked: string[]
+  attacks: ActionAttackOut[]
+  damages: Record<string, WorkflowDamageRollResult>
+  saves: ActionSaveOut[]
+  checks: ActionCheckOut[]
+  formula: WorkflowDamageRollResult | null
+  targets: ActionTargetOut[]
+  enchanted: string | null
+  formApplied: string[]
+  casterSummary: string[]
   casterName: string
   itemName: string
   activityName: string
-  degradedReason: string | null
-  casterSummary: string[]
-  targetResults: Array<{
-    actorId: string
-    actorName: string
-    hpBefore: number
-    hpAfter: number
-    tempBefore: number
-    tempAfter: number
-    concentrationEnded: boolean
-    effectsApplied: string[]
-  }>
 }
 
-/** 预留规则扩展钩子（借鉴 dnd5e-combat 的 identifier 分离设计，供 P9 战斗与 2024 规则接入）。 */
-export interface WorkflowRuleExtension {
-  identifier: string
-  phase: 'prepare' | 'attack' | 'save' | 'damage' | 'commit'
-  note?: string
-}

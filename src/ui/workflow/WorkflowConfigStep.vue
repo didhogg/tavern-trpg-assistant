@@ -9,7 +9,7 @@ const wf = useActionWorkflowStore()
 const p = computed(() => wf.prep)
 
 function setOverride(patch: Record<string, unknown>): void {
-  void wf.refreshPrepare({ ...wf.overrides, ...patch })
+  void wf.refreshPrepare({ ...(wf.recipe?.usage ?? {}), ...patch })
 }
 
 function toggleResource(keyPath: 'consume.resources' | 'cause.resources', idx: number, checked: boolean): void {

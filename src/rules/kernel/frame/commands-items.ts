@@ -1,10 +1,11 @@
 // b 段：物品装备、同调、使用与次数恢复（b-e 执行文档 §2）。
 // 只把 dnd5e 官方入口接到结算小窗：不写规则、不写物品数据、不手判次数。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象没有类型声明。 */
+import type { DiceLanes, LaneDice } from './dice-lanes'
 
 const g = globalThis as any
 
-export type Operate = (points: number[], run: () => Promise<any>, actors?: string[], opts?: { ui?: boolean }) => Promise<any>
+export type Operate = (points: number[], run: () => Promise<any>, actors?: string[], opts?: { ui?: boolean; lanes?: { points: DiceLanes; run: (dice: LaneDice) => Promise<unknown> } }) => Promise<any>
 export type ActorGetter = (id: string) => any
 
 /** 只把官方 uses 字段的现状交回；max 为空表示这件物品没有次数。 */

@@ -1,0 +1,134 @@
+// P7-11 行动整机：按选择单从头跑官方流程——① 官方 activity.use 生成聊天卡 → ② 卡上按钮 → ③ 按道掷骰 → ④ 卡上应用 → ⑤ 回报。
+// 预览和确认是同一次运行：预览跑完由调用方撤销，确认则把同一份变更写进存档（P7-11 执行文档 §2）。
+/* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象无 TypeScript 声明 */
+import type { ActionRecipe, ActionReport, WorkflowUsageOverrides } from '../workflow-types'
+import { cardInfo } from './action-card'
+import { applyEnchant, applyForm, applyToTarget, type ApplyCtx } from './action-apply'
+import { rollAttackLane, rollCheckLanes, rollDamageLane, rollFormulaLane, rollSaveLanes, type RollCtx } from './action-rolls'
+import type { LaneDice } from './dice-lanes'
+import { settled } from './server'
+
+const g = globalThis as any
+const ON_SAVE_MULTIPLIER = { half: 0.5, none: 0, full: 1 } as const
+
+/** 选择单里的用法 → 官方 ActivityUseConfiguration（与官方用法窗口提交的字段同名）。 */
+export function usageConfig(usage: WorkflowUsageOverrides, activity: any): Record<string, unknown> {
+  const cfg: Record<string, unknown> = { subsequentActions: false }
+  if (usage.spellSlot) cfg.spell = { slot: usage.spellSlot }
+  if (typeof usage.scalingValue === 'number' && Number.isFinite(usage.scalingValue)) cfg.scaling = Math.max(0, Math.trunc(usage.scalingValue) - 1)
+  const consume: Record<string, unknown> = {}
+  if (usage.consumeAction !== undefined) consume.action = usage.consumeAction
+  if (usage.consumeSpellSlot !== undefined) consume.spellSlot = usage.consumeSpellSlot
+  if (usage.consumeResources !== undefined) consume.resources = usage.consumeResources
+  if (Object.keys(consume).length) cfg.consume = consume
+  if (usage.causeResources !== undefined) cfg.cause = { resources: usage.causeResources }
+  if (usage.concentrationBegin !== undefined || usage.concentrationEnd) {
+    cfg.concentration = {
+      ...(usage.concentrationBegin !== undefined ? { begin: usage.concentrationBegin } : {}),
+      ...(usage.concentrationEnd ? { end: usage.concentrationEnd } : {}),
+    }
+  }
+  if (usage.profile) { cfg.summon = { profile: usage.profile }; cfg.transform = { profile: usage.profile }; cfg.enchantmentProfile = usage.profile }
+  // 施法道具里的法术有多个活动时，官方 Item#use 会弹选择窗；按住 Shift 的官方快捷方式 = 取第一个（与官方一致）。
+  if (activity.type === 'cast') cfg.event = { shiftKey: true }
+  return cfg
+}
+
+/** 官方用通知报告「次数不足 / 法术位不够」这类原因：运行期间记下来，没生成卡时交回。 */
+async function withNotes<T>(run: () => Promise<T>): Promise<{ value: T; notes: string[] }> {
+  const n = g.ui?.notifications
+  const notes: string[] = []
+  const keep = n ? { warn: n.warn, error: n.error } : null
+  if (n) {
+    n.warn = function(msg: any, ...rest: any[]) { notes.push(String(g.game.i18n.localize(String(msg)))); return keep!.warn.call(this, msg, ...rest) }
+    n.error = function(msg: any, ...rest: any[]) { notes.push(String(g.game.i18n.localize(String(msg)))); return keep!.error.call(this, msg, ...rest) }
+  }
+  try { return { value: await run(), notes } } finally { if (n && keep) { n.warn = keep.warn; n.error = keep.error } }
+}
+
+function casterSummary(caster: any, item: any, recipe: ActionRecipe, card: any): string[] {
+  const out: string[] = []
+  const slotKey = recipe.usage.spellSlot
+  if (recipe.usage.consumeSpellSlot && slotKey) {
+    const slot = caster.system?.spells?.[slotKey]
+    if (slot) out.push(`消耗 ${slot.label ?? slotKey}（余 ${slot.value ?? 0}/${slot.max ?? 0}）`)
+  }
+  const now = caster.items?.get?.(item.id)
+  const uses = now?.system?.uses
+  if (uses?.max) out.push(`${now.name} 次数余 ${uses.value}/${uses.max}`)
+  if (Number.isFinite(now?.system?.quantity) && now.system.quantity !== item._source?.system?.quantity) out.push(`${now.name} 数量余 ${now.system.quantity}`)
+  if (card.system?.concentration) out.push(`已进入专注（${item.name}）`)
+  return out
+}
+
+function emptyReport(caster: any, item: any, activity: any, blocked: string[]): ActionReport {
+  return {
+    card: null, blocked, attacks: [], damages: {}, saves: [], checks: [], formula: null, targets: [], enchanted: null, formApplied: [],
+    casterSummary: [], casterName: String(caster.name ?? ''), itemName: String(item.name ?? ''), activityName: String(activity?.name ?? ''),
+  }
+}
+
+export async function actionRun(actor: (id: string) => any, recipe: ActionRecipe, dice: LaneDice, summary: (r: any) => any): Promise<ActionReport> {
+  const caster = actor(recipe.casterId)
+  const item = caster.items.get(recipe.itemId, { strict: true })
+  const usable = [...(item.system.activities?.contents ?? [])].filter((a: any) => !a.isHidden && a.canUse !== false)
+  const source = item.system.activities?.get(recipe.activityId) ?? usable[0]
+  if (!source) throw Error('这项物品没有可用的动作')
+  const messagesBefore = new Set(g.game.messages.keys())
+  try {
+    // ① 官方「用」：消耗、升环、专注、施法道具缓存法术、转发，全由官方处理，并生成聊天卡。
+    const used = await withNotes(() => dice.lane('use', () => source.use(usageConfig(recipe.usage, source), { configure: false }, { create: true })))
+    const card = used.value?.message
+    if (!card?.getAssociatedActivity) return emptyReport(caster, item, source, used.notes.length ? used.notes : ['官方没有生成使用结果（资源不足或条件不满足）'])
+    // ② 卡上的活动（按卡上记的升环缩放）与按钮
+    const act = card.getAssociatedActivity({ scaled: true }) ?? card.getAssociatedActivity()
+    const targets = recipe.targets.map(actor)
+    const info = cardInfo(card, act, [caster, ...targets])
+    const rc: RollCtx = { recipe, act, actor, dice, summary }
+    // ③ 按道掷骰
+    const attacks: ActionReport['attacks'] = []
+    const attackRolls: Array<{ targetId: string | null; rolls: any[] }> = []
+    const damages: ActionReport['damages'] = {}
+    let sharedRolls: any[] = []
+    if (info.hasAttack) {
+      for (let i = 0; i < recipe.attacks.length; i++) {
+        const r = await rollAttackLane(rc, i)
+        const plan = recipe.attacks[i]!
+        const hit = r ? r.out.effectiveHit : plan.manualHit
+        if (r) attacks.push(r.out)
+        if (!info.hasDamage || hit !== true) continue
+        const d = await rollDamageLane(rc, `damage:${i}`, r ? r.out.critical : !!plan.manualCrit)
+        if (d) { damages[`damage:${i}`] = d.out; attackRolls.push({ targetId: plan.targetId, rolls: d.rolls }) }
+      }
+    } else if (info.hasDamage) {
+      const d = await rollDamageLane(rc, 'damage', recipe.damageCritical)
+      if (d) { damages.damage = d.out; sharedRolls = d.rolls }
+    }
+    const formula = info.hasFormula ? await rollFormulaLane(rc) : null
+    const saves = info.hasSave ? await rollSaveLanes(rc) : []
+    const checks = info.hasCheck ? await rollCheckLanes(rc, info.checkSpec) : []
+    // ④ 卡上应用
+    const ac: ApplyCtx = { ...rc, card, caster }
+    const out: ActionReport['targets'] = []
+    if (recipe.apply) {
+      for (const a of targets) {
+        const save = saves.find((s) => s.actorId === a.id)
+        const multiplier = save?.effectivePassed && info.saveSpec ? ON_SAVE_MULTIPLIER[info.saveSpec.onSave] : 1
+        const rolls = info.hasAttack ? attackRolls.filter((x) => x.targetId === a.id).flatMap((x) => x.rolls) : sharedRolls
+        out.push(await applyToTarget(ac, a, rolls, multiplier))
+      }
+    }
+    const enchanted = await applyEnchant(ac)
+    const formApplied = info.form && recipe.apply ? await applyForm(ac) : []
+    return {
+      card: info, blocked: [], attacks, damages, saves, checks, formula, targets: out, enchanted, formApplied,
+      casterSummary: casterSummary(caster, item, recipe, card),
+      casterName: String(caster.name ?? ''), itemName: String(item.name ?? ''), activityName: String(source.name ?? act.name ?? ''),
+    }
+  } finally {
+    // 卡只是运行中的媒介，不留在小窗里（存档本来就不收聊天卡）。
+    await settled()
+    const extra = [...g.game.messages.keys()].filter((id: string) => !messagesBefore.has(id))
+    if (extra.length) await g.CONFIG.ChatMessage.documentClass.deleteDocuments(extra)
+  }
+}

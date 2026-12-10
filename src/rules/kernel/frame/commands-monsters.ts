@@ -4,6 +4,7 @@ import type { Operate } from './commands-items'
 import type { KernelActorStateLike } from '../../../core/saves/state'
 import { importEntry } from './importer'
 import { applyStateToActor } from './actor-state'
+import { itemIdsOf, relinkOwnItems } from './monster-links'
 
 const g = globalThis as any
 
@@ -88,11 +89,13 @@ export function createMonsterCommands(operate: Operate) {
       const status = 'complete'
       if (plan.data) data = structuredClone(plan.data)
       else data = await importEntry('monster', plan.entry)
+      const ids = itemIdsOf(data)
       delete data._id
       for (const item of data.items ?? []) delete item._id
       for (const effect of data.effects ?? []) delete effect._id
       const ActorClass = g.CONFIG.Actor.documentClass
       const created = plan.id ? await ActorClass.create({ ...data, _id: plan.id, name: plan.name }, { keepId: true }) : await ActorClass.create({ ...data, name: plan.name })
+      await relinkOwnItems(created, ids)
       const base = created.toObject()
       await applyStateToActor(created, plan.state)
       return { status, id: created.id, ...actorSummary(created), data: created.toObject(), base }
@@ -106,22 +109,26 @@ export function createMonsterCommands(operate: Operate) {
     /** 用存好的怪物数据建 Actor（缓存命中时走这条）。 */
     createActorFromData: (raw: any) => operate([], async () => {
       const data = structuredClone(raw)
+      const ids = itemIdsOf(data)
       delete data._id
       for (const item of data.items ?? []) delete item._id
       for (const effect of data.effects ?? []) delete effect._id
       const ActorClass = g.CONFIG.Actor.documentClass
       const created = await ActorClass.create(data)
+      await relinkOwnItems(created, ids)
       return { status: 'complete', id: created.id, ...actorSummary(created) }
     }),
 
     /** 完整怪物导入并放进世界（抽样做动作/施法/传奇动作用）；返回新 Actor 的 id 与摘要。 */
     importMonsterActor: (entry: any) => operate([], async () => {
       const data = await importEntry('monster', entry)
+      const ids = itemIdsOf(data)
       delete data._id
       for (const item of data.items ?? []) delete item._id
       for (const effect of data.effects ?? []) delete effect._id
       const ActorClass = g.CONFIG.Actor.documentClass
       const created = await ActorClass.create(data)
+      await relinkOwnItems(created, ids)
       return { status: 'complete', id: created.id, ...actorSummary(created) }
     }),
   }

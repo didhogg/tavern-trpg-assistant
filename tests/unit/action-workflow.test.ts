@@ -1,185 +1,124 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WorkflowActivityType, WorkflowPrepareResult, WorkflowTargetSnapshot } from '../../src/rules/kernel/workflow-types'
+import type { ActionCardInfo, ActionReport, WorkflowPrepareResult } from '../../src/rules/kernel/workflow-types'
 import {
-  buildWorkflowSummaryLine, computeIncompleteRollBlockers, computeWorkflowBlockers,
-  loadWorkflowAutoMode, multiplierForTarget, saveWorkflowAutoMode, stepsForActivity, stepTitle,
-  type AttackEntryState, type SaveEntryState,
+  attackRows, buildView, buildWorkflowSummaryLine, computeIncompleteRollBlockers, computeWorkflowBlockers,
+  loadWorkflowAutoMode, saveWorkflowAutoMode, stepsForView, stepTitle,
 } from '../../src/stores/action-workflow-helpers'
+import * as R from '../../src/stores/action-workflow-recipe'
 
-function makePrep(type: WorkflowActivityType, opts: { hasFormula?: boolean; hasEffects?: boolean; onSave?: 'half' | 'none' | 'full' } = {}): WorkflowPrepareResult {
-  const degraded = type === 'summon' || type === 'enchant' || type === 'transform' || type === 'teleport' || type === 'order'
+function makePrep(): WorkflowPrepareResult {
   return {
-    actorId: 'caster1',
-    actorName: '盖尔',
-    itemId: 'item1',
-    itemName: '测试物品',
-    itemType: 'spell',
-    spellLevel: 1,
-    spellLevelFixed: false,
-    activities: [],
+    actorId: 'caster1', actorName: '盖尔', itemId: 'item1', itemName: '测试物品', itemType: 'spell', spellLevel: 1, spellLevelFixed: false, activities: [],
     selected: {
-      id: 'act1',
-      name: '测试活动',
-      type,
-      resolvedType: type,
-      activationLabel: '动作',
-      rangeLabel: '60尺',
-      targetLabel: '1 生物',
-      isSpell: true,
-      isHeal: type === 'heal',
-      hasAttack: type === 'attack',
-      hasSave: type === 'save',
-      hasDamage: type === 'attack' || type === 'save' || type === 'damage' || type === 'heal',
-      hasCheck: type === 'check',
-      hasFormula: type === 'utility' && !!opts.hasFormula,
-      degraded,
-      degradedReason: degraded ? '需要手动放置' : null,
+      id: 'act1', name: '测试活动', type: 'utility', resolvedType: 'utility', activationLabel: '动作', rangeLabel: '60尺', targetLabel: '1 生物',
+      isSpell: true, isHeal: false, hasAttack: false, hasSave: false, hasDamage: false, hasCheck: false, hasFormula: false, degraded: false, degradedReason: null,
     },
-    effectiveActivityId: 'act1',
-    linkedActorItemId: null,
+    effectiveActivityId: 'act1', linkedActorItemId: null,
     usage: {
-      spellSlot: 'spell1',
-      scaling: 0,
-      scalingValue: 1,
-      scalingMax: null,
-      hasScalingNumber: false,
-      consumeAction: false,
-      hasActionConsume: false,
-      actionLabel: null,
-      actionWarn: false,
-      consumeSpellSlot: true,
-      hasSpellSlotConsume: true,
-      consumeResources: [],
-      causeResources: [],
-      concentrationBegin: false,
-      concentrationEnd: null,
-      attackMode: '',
-      ammunition: '',
+      spellSlot: 'spell1', scaling: 0, scalingValue: 1, scalingMax: null, hasScalingNumber: false, consumeAction: false, hasActionConsume: false,
+      actionLabel: null, actionWarn: false, consumeSpellSlot: true, hasSpellSlotConsume: true, consumeResources: [], causeResources: [],
+      concentrationBegin: false, concentrationEnd: null, attackMode: '', ammunition: '',
     },
     slotOptions: [{ value: 'spell1', label: '1环 (2/2)', level: 1, available: 2, max: 2, disabled: false, type: 'spell' }],
-    resources: [],
-    attackModes: [],
-    ammunitionOptions: [],
+    resources: [], attackModes: [], ammunitionOptions: [],
     concentration: { requires: false, limit: 1, mustReplace: false, activeEffects: [] },
-    saveSpec: type === 'save' ? { abilities: [{ key: 'dex', label: '敏捷' }], dc: 14, onSave: opts.onSave ?? 'half', onSaveLabel: '半伤' } : null,
-    checkSpec: type === 'check' ? { kind: 'skill', key: 'prc', ability: 'wis', dc: 12, label: '察觉' } : null,
-    utilitySpec: type === 'utility' && opts.hasFormula ? { formula: '1d4', label: '杂项' } : null,
-    healSpec: type === 'heal' ? { isTempHp: false, formula: '2d4+2' } : null,
-    damageHint: '1d8',
     targetHint: { selfOnly: false, count: 1, typeLabel: '1 生物' },
-    effects: opts.hasEffects ? [{ id: 'eff1', name: '曳光弹标记', img: null, durationLabel: '1 轮' }] : [],
     blockers: [],
   }
 }
 
-describe('P7-4 action-workflow-helpers', () => {
-  const storage: Record<string, string> = {}
+/** 官方卡按钮 → 卡片信息（与内核 action-card 的分类一致）。 */
+function card(buttons: string[], extra: Partial<ActionCardInfo> = {}): ActionCardInfo {
+  const has = (a: string) => buttons.includes(a)
+  return {
+    activityId: 'act1', activityType: 'x', activityName: '测试活动', itemName: '测试物品', buttons,
+    hasAttack: has('rollAttack'), hasSave: has('rollSave'), hasCheck: has('rollCheck'), hasDamage: has('rollDamage') || has('rollHealing'),
+    hasFormula: has('rollFormula'), isHeal: has('rollHealing'),
+    saveSpec: has('rollSave') ? { abilities: [{ key: 'dex', label: '敏捷' }], dc: 13, onSave: 'half', onSaveLabel: '豁免通过半伤' } : null,
+    checkSpec: null, utilitySpec: null, healSpec: null, damageHint: '', damageChoices: [], effects: [], enchant: null, form: false,
+    mapActions: [], unsupported: [], scaling: 0, spellLevel: 1, ...extra,
+  }
+}
+
+function emptyReport(c: ActionCardInfo | null): ActionReport {
+  return { card: c, blocked: [], attacks: [], damages: {}, saves: [], checks: [], formula: null, targets: [], enchanted: null, formApplied: [], casterSummary: [], casterName: '盖尔', itemName: '测试物品', activityName: '测试活动' }
+}
+
+describe('P7-11 行动向导：步骤跟官方卡按钮走、选择单按道清骰点、战报取整机回报', () => {
   beforeEach(() => {
-    vi.stubGlobal('localStorage', {
-      getItem: (k: string) => storage[k] ?? null,
-      setItem: (k: string, v: string) => { storage[k] = v },
-    })
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) })
   })
-  afterEach(() => {
-    for (const k of Object.keys(storage)) delete storage[k]
-    vi.unstubAllGlobals()
-  })
+  afterEach(() => { vi.unstubAllGlobals() })
 
-  it('dynamically builds steps across all 13 activity types', () => {
-    expect(stepsForActivity(makePrep('attack', { hasEffects: true }))).toEqual(['config', 'targets', 'check', 'damage', 'effects', 'summary'])
-    expect(stepsForActivity(makePrep('save'))).toEqual(['config', 'targets', 'check', 'damage', 'summary'])
-    expect(stepsForActivity(makePrep('damage'))).toEqual(['config', 'targets', 'damage', 'summary'])
-    expect(stepsForActivity(makePrep('heal'))).toEqual(['config', 'targets', 'damage', 'summary'])
-    expect(stepsForActivity(makePrep('check'))).toEqual(['config', 'targets', 'check', 'summary'])
-    expect(stepsForActivity(makePrep('utility', { hasFormula: true }))).toEqual(['config', 'check', 'summary'])
-    expect(stepsForActivity(makePrep('utility', { hasFormula: false }))).toEqual(['config', 'summary'])
-    expect(stepsForActivity(makePrep('cast'))).toEqual(['config', 'summary'])
-    expect(stepsForActivity(makePrep('forward'))).toEqual(['config', 'summary'])
-    for (const t of ['summon', 'enchant', 'transform', 'teleport', 'order'] as const) {
-      expect(stepsForActivity(makePrep(t))).toEqual(['config', 'summary'])
-    }
-    expect(stepTitle('check', makePrep('attack'))).toBe('命中')
-    expect(stepTitle('check', makePrep('save'))).toBe('豁免')
-    expect(stepTitle('damage', makePrep('heal'))).toBe('治疗')
+  it('步骤来自卡上按钮；只有地图按钮时只剩准备与汇总并写明需要地图', () => {
+    const prep = makePrep()
+    expect(stepsForView(buildView(prep, card(['rollAttack', 'rollDamage'])))).toEqual(['config', 'targets', 'check', 'damage', 'summary'])
+    expect(stepsForView(buildView(prep, card(['rollSave', 'rollDamage', 'placeTemplate'])))).toEqual(['config', 'targets', 'check', 'damage', 'summary'])
+    expect(stepsForView(buildView(prep, card([], { effects: [{ id: 'e1', name: '法师护甲', img: null, durationLabel: '8 小时' }] })))).toEqual(['config', 'targets', 'effects', 'summary'])
+    const summon = buildView(prep, card(['placeSummons'], { mapActions: [{ action: 'placeSummons', label: '放置召唤物', data: {} }] }))
+    expect(stepsForView(summon)).toEqual(['config', 'summary'])
+    expect(summon.selected.degraded).toBe(true)
+    expect(summon.selected.degradedReason).toContain('需要地图：放置召唤物')
+    expect(stepTitle('check', buildView(prep, card(['rollSave'])))).toBe('豁免')
+    expect(stepTitle('damage', buildView(prep, card(['rollHealing'])))).toBe('治疗')
   })
 
-  it('detects missing blockers for config, targets, and incomplete rolls', () => {
-    const prep = makePrep('attack')
-    prep.blockers = [{ step: 'config', field: 'spellSlot', label: '缺少可用法术位', detail: '无剩余', severity: 'blocking' }]
-    const baseState = {
-      prep,
-      steps: stepsForActivity(prep),
-      selectedTargetIds: [] as string[],
-      skipTargets: false,
-      applyToTargets: true,
-      attacks: [{ id: 'a1', targetId: null, mode: 'rule', bonus: '', targetAcOverride: null, result: null, manualHit: null }] as AttackEntryState[],
-      saves: [] as SaveEntryState[],
-      checks: [],
-      utilityResult: null,
-      damageResult: null,
-    }
-    const blockers = computeWorkflowBlockers(baseState)
-    expect(blockers.map((b) => b.step)).toEqual(['config', 'targets'])
-
-    // 跳过目标后不再报目标阻塞
-    const skipped = computeWorkflowBlockers({ ...baseState, skipTargets: true, applyToTargets: false })
-    expect(skipped.map((b) => b.step)).toEqual(['config'])
-
-    // 未掷命中和伤害前提示待掷
-    const rollBlockers = computeIncompleteRollBlockers({ ...baseState, selectedTargetIds: ['t1'] })
-    expect(rollBlockers.map((b) => b.field)).toEqual(['attackRolls', 'damageRoll'])
-
-    // 全未中时不再要求必掷伤害
-    const allMiss = computeIncompleteRollBlockers({
-      ...baseState,
-      selectedTargetIds: ['t1'],
-      attacks: [{ id: 'a1', targetId: 't1', mode: 'rule', bonus: '', targetAcOverride: null, result: null, manualHit: false }],
-    })
-    expect(allMiss).toEqual([])
+  it('选择单：换目标跟着那一发搬骰点；改一发只清那一发；用法一变全清', () => {
+    let r = R.newRecipe('c', 'i', 'a', {})
+    r = R.setTargets(r, ['e1', 'e2'], true)
+    r = R.requestLanes(r, ['attack:0', 'attack:1', 'damage:1', 'save:e2'])
+    r = R.addPoint(R.addPoint(r, 'attack:1', 17), 'damage:1', 6)
+    // 去掉 e1：第 2 发（打 e2）变成第 1 发，骰点跟着走
+    const moved = R.setTargets(r, ['e2'], true)
+    expect(moved.attacks.map((a) => a.targetId)).toEqual(['e2'])
+    expect(moved.lanes['attack:0']).toEqual([17])
+    expect(moved.lanes['damage:0']).toEqual([6])
+    expect(moved.lanes['attack:1']).toBeUndefined()
+    // 只改手判：骰点不动；改优劣势：重掷这一发
+    expect(R.updateAttack(moved, 0, { manualHit: false }).lanes['attack:0']).toEqual([17])
+    expect(R.updateAttack(moved, 0, { mode: 'adv' }).lanes['attack:0']).toBeUndefined()
+    // 去掉离场人的豁免道
+    expect(R.setTargets(r, ['e1'], false).lanes['save:e2']).toBeUndefined()
+    // 法术位 / 升环一变：所有骰道作废
+    expect(R.setUsage(moved, { spellSlot: 'spell2' }, 'a').lanes).toEqual({})
+    expect(R.touchedOf({ ...moved, enchant: { actorId: 'x', itemId: 'y' } })).toEqual(['c', 'e2', 'x'])
   })
 
-  it('computes multi-ray attack multiplier and onSave multipliers correctly', () => {
-    const atkPrep = makePrep('attack')
-    const rays: AttackEntryState[] = [
-      { id: 'r1', targetId: 'e1', mode: 'rule', bonus: '', targetAcOverride: null, result: null, manualHit: true },
-      { id: 'r2', targetId: 'e1', mode: 'rule', bonus: '', targetAcOverride: null, result: null, manualHit: true },
-      { id: 'r3', targetId: 'e1', mode: 'rule', bonus: '', targetAcOverride: null, result: null, manualHit: false },
-    ]
-    expect(multiplierForTarget('e1', atkPrep, rays, [])).toBe(2)
-
-    for (const [onSave, expected] of [['half', 0.5], ['none', 0], ['full', 1]] as const) {
-      const savePrep = makePrep('save', { onSave })
-      const saves: SaveEntryState[] = [{ actorId: 'e1', actorName: '哥布林', mode: 'rule', result: null, manualPassed: true }]
-      expect(multiplierForTarget('e1', savePrep, [], saves)).toBe(expected)
-      expect(multiplierForTarget('e1', savePrep, [], [{ ...saves[0]!, manualPassed: false }])).toBe(1)
-    }
+  it('缺项：未选目标、官方不让用；每发命中都要有伤害', () => {
+    const prep = makePrep()
+    const v = buildView(prep, card(['rollAttack', 'rollDamage']))
+    const steps = stepsForView(v)
+    const r = R.setTargets(R.newRecipe('c', 'i', 'a', {}), [], true)
+    const rep = { ...emptyReport(v as unknown as ActionCardInfo), blocked: ['法术位不足'] }
+    expect(computeWorkflowBlockers(v, rep, steps, r, false).map((b) => b.field)).toEqual(['use', 'targetsList'])
+    expect(computeWorkflowBlockers(v, null, steps, r, true).map((b) => b.field)).toEqual([])
+    const hit = R.updateAttack(r, 0, { manualHit: true })
+    expect(computeIncompleteRollBlockers(v, steps, attackRows(hit, null), [], [], null).map((b) => b.field)).toEqual(['damageRoll'])
+    const miss = R.updateAttack(r, 0, { manualHit: false })
+    expect(computeIncompleteRollBlockers(v, steps, attackRows(miss, null), [], [], null)).toEqual([])
   })
 
-  it('persists autoMode and builds summary chat text', () => {
+  it('自动模式偏好与战报（每发伤害、AC 变化、效果、专注都取自回报）', () => {
     expect(loadWorkflowAutoMode()).toBe(false)
     saveWorkflowAutoMode(true)
     expect(loadWorkflowAutoMode()).toBe(true)
-
-    const prep = makePrep('save', { hasEffects: true })
-    const targetsMap: Record<string, WorkflowTargetSnapshot> = {
-      e1: { actorId: 'e1', name: '地精', category: 'enemy', ac: 15, hp: { value: 7, max: 7, temp: 0, effectiveMax: 7 }, concentrationCount: 1, concentrationEffects: [{ id: 'c1', label: '祝福术' }], traits: { di: [], dr: [], dv: [], ci: [] } },
+    const c = card(['rollAttack', 'rollDamage'])
+    const v = buildView(makePrep(), c)
+    const r = R.setTargets(R.newRecipe('c', 'i', 'a', {}), ['e1'], true)
+    const rep: ActionReport = {
+      ...emptyReport(c),
+      attacks: [{ index: 0, targetId: 'e1', formula: '1d20+5', total: 18, targetAc: 15, hit: true, natural: null, isCritical: false, isFumble: false, mode: 'normal', dice: [], effectiveHit: true, critical: false }],
+      damages: { 'damage:0': { isCritical: false, isHealing: false, isTempHp: false, total: 9, formula: '1d8+4', parts: [] } },
+      targets: [{
+        actorId: 'e1', actorName: '地精', hpBefore: 7, hpAfter: 0, max: 7, tempBefore: 0, tempAfter: 0, appliedAmount: 9, tempApplied: 0, rows: [],
+        concentrationCheck: { dc: 10, lost: 7, effectIds: ['c1'] }, multiplier: 1, acBefore: 15, acAfter: 13, conc: null, concentrationEnded: true,
+        effectsApplied: [{ name: '法师护甲', refreshed: false }],
+      }],
     }
-    const text = buildWorkflowSummaryLine({
-      prep,
-      targetsMap,
-      attacks: [],
-      saves: [{ actorId: 'e1', actorName: '地精', mode: 'rule', result: null, manualPassed: false }],
-      checks: [],
-      utilityResult: null,
-      damageResult: { isCritical: false, isHealing: false, isTempHp: false, total: 10, formula: '2d6+3', parts: [] },
-      previews: [{ actorId: 'e1', actorName: '地精', hpBefore: 7, hpAfter: 0, max: 7, tempBefore: 0, tempAfter: 0, appliedAmount: 10, tempApplied: 0, rows: [], concentrationCheck: { dc: 10, lost: 7, effectIds: ['c1'] } }],
-      concStates: { e1: { mode: 'rule', bonus: '', result: null, manualPassed: false } },
-      appliedEffects: { e1: ['eff1'] },
-      applyToTargets: true,
-    })
+    const text = buildWorkflowSummaryLine(v, rep, r, { e1: '地精' })
     expect(text).toContain('盖尔 使用「测试物品 · 测试活动」')
-    expect(text).toContain('地精 HP 7→0')
-    expect(text).toContain('专注打断')
-    expect(text).toContain('效果+曳光弹标记')
+    expect(text).toContain('地精 命中 18（中） 伤害 9（1d8+4）')
+    expect(text).toContain('地精 HP 7→0·AC 15→13·专注打断·效果+法师护甲')
   })
 })

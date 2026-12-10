@@ -1,12 +1,10 @@
-// P7-4 第二批后端辅助：scaledClone、Cast/Forward 活动解析、目标快照与通用骰子解析（仅读内核数据）。
+// 行动向导后端辅助：scaledClone、Cast/Forward 活动解析（只给第一步用法选项用）、目标快照与通用骰子解析。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象无 TypeScript 声明 */
 import type { CheckDieSummary } from '../checks'
 import type { CheckAdvMode } from '../checks'
-import type { WorkflowActivityType, WorkflowTargetSnapshot } from '../workflow-types'
+import type { WorkflowTargetSnapshot } from '../workflow-types'
 
 const g = globalThis as any
-
-export const DEGRADED_TYPES = new Set<WorkflowActivityType>(['summon', 'enchant', 'transform', 'teleport', 'order'])
 
 export function stripHtml(raw: unknown): string {
   return String(raw ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim()
@@ -71,16 +69,6 @@ export interface ResolvedActivityCtx {
   effectiveItem: any
   effectiveActivity: any
   linkedCauseActivity: any | null
-  degraded: boolean
-  degradedReason: string | null
-}
-
-const DEGRADED_LABELS: Record<string, string> = {
-  summon: '召唤单位需要场地位置，本次仅完成资源/专注消耗与战报记录，请在场上手动放置召唤物。',
-  enchant: '附魔/强化物品暂不在行动弹窗内修改目标物品，本次仅完成资源消耗与战报记录。',
-  transform: '变形/变身形态替换请配合人物详情手动调整，本次仅完成资源消耗与战报记录。',
-  teleport: '传送位移需要地图坐标，本次仅完成资源消耗与战报记录。',
-  order: '据点/设施指令暂不直接改据点数据，本次仅完成消耗与战报记录。',
 }
 
 /** 解析 Cast / Forward 代理链路，并对有效执行活动应用官方 scaledClone。 */
@@ -113,16 +101,12 @@ export function resolveWorkflowActivity(actor: any, itemId: string, activityId?:
 
   const scaledItem = itemWithScaling(effectiveItem, scaling)
   const scaledActivity = scaledItem.system.activities?.get(effectiveActivity.id) ?? effectiveActivity
-  const type = String(scaledActivity.type || 'utility') as WorkflowActivityType
-  const degraded = DEGRADED_TYPES.has(type)
   return {
     sourceItem,
     sourceActivity,
     effectiveItem: scaledItem,
     effectiveActivity: scaledActivity,
     linkedCauseActivity,
-    degraded,
-    degradedReason: degraded ? (DEGRADED_LABELS[type] ?? '该类型活动涉及地图/扩展操作，本次仅完成资源与战报记录。') : null,
   }
 }
 

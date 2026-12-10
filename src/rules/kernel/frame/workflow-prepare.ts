@@ -1,28 +1,20 @@
-// P7-4 第二批：只读行动准备（13 类活动、法术位/契约/卷轴升阶、原生消耗清单、专注、效果与阻塞诊断）。
+// 行动向导第一步（「用」之前）的用法选项：法术位 / 升阶、官方消耗清单、专注顶替、攻击方式、弹药与阻塞诊断。
+// 卡上的东西（步骤、豁免、检定、效果、伤害类型）由 P7-11 action-card 从官方聊天卡读，这里不再算。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象无 TypeScript 声明 */
-import type {
-  WorkflowEffectOption, WorkflowOnSave, WorkflowPrepareRequest, WorkflowPrepareResult,
-  WorkflowSelectOption, WorkflowTargetSnapshot,
-} from '../workflow-types'
-import { computeDamageFormulaHint, loc, resolveWorkflowActivity, targetSnapshotOf } from './workflow-helpers'
+import type { WorkflowPrepareRequest, WorkflowPrepareResult, WorkflowSelectOption, WorkflowTargetSnapshot } from '../workflow-types'
+import { loc, resolveWorkflowActivity, targetSnapshotOf } from './workflow-helpers'
 import {
-  buildCheckSpec, buildConfigBlockers, buildUsageInput, collectResources, prepareSlotOptions, summarizeActivity,
+  buildConfigBlockers, buildUsageInput, collectResources, prepareSlotOptions, summarizeActivity,
 } from './workflow-prepare-parts'
 
 const g = globalThis as any
-
-const ON_SAVE_LABELS: Record<WorkflowOnSave, string> = {
-  half: '豁免通过半伤',
-  none: '豁免通过免伤',
-  full: '豁免通过仍受全伤',
-}
 
 export function workflowPrepareCommand(actor: any, req: WorkflowPrepareRequest): WorkflowPrepareResult {
   const initialScaling = typeof req.overrides?.scalingValue === 'number' && Number.isFinite(req.overrides.scalingValue)
     ? Math.max(0, Math.trunc(req.overrides.scalingValue) - 1)
     : 0
   const ctx = resolveWorkflowActivity(actor, req.itemId, req.overrides?.activityId ?? req.activityId, initialScaling)
-  const { sourceItem, sourceActivity, effectiveItem, effectiveActivity, linkedCauseActivity, degraded, degradedReason } = ctx
+  const { sourceItem, sourceActivity, effectiveItem, effectiveActivity, linkedCauseActivity } = ctx
 
   const usageCfg = effectiveActivity._prepareUsageConfig(buildUsageInput(req.overrides))
   let finalAct = effectiveActivity
@@ -98,22 +90,6 @@ export function workflowPrepareCommand(actor: any, req: WorkflowPrepareRequest):
   const attackMode = req.overrides?.attackMode ?? finalItem.getFlag?.('dnd5e', `last.${finalAct.id}.attackMode`) ?? attackModes[0]?.value ?? ''
   const ammunition = req.overrides?.ammunition ?? finalItem.getFlag?.('dnd5e', `last.${finalAct.id}.ammunition`) ?? ammoOpts[0]?.value ?? ''
 
-  const saveAbilities = [...(finalAct.save?.ability ?? [])].map((k: string) => ({ key: k, label: loc(g.CONFIG?.DND5E?.abilities?.[k]?.label || k) }))
-  const onSaveRaw = String(finalAct.damage?.onSave ?? 'half')
-  const onSave: WorkflowOnSave = onSaveRaw === 'none' || onSaveRaw === 'full' ? onSaveRaw : 'half'
-  const saveSpec = finalAct.type === 'save'
-    ? { abilities: saveAbilities.length ? saveAbilities : [{ key: 'dex', label: '敏捷' }], dc: Number(finalAct.save?.dc?.value ?? 10), onSave, onSaveLabel: ON_SAVE_LABELS[onSave] }
-    : null
-  const healSpec = finalAct.type === 'heal'
-    ? { isTempHp: finalAct.healing?.types?.has?.('temphp') || String(finalAct.healing?.types?.first?.() ?? '') === 'temphp', formula: String(finalAct.healing?.formula ?? '') }
-    : null
-  const utilitySpec = finalAct.type === 'utility' && String(finalAct.roll?.formula ?? '').trim()
-    ? { formula: String(finalAct.roll.formula), label: String(finalAct.roll?.name || finalAct.roll?.label || '杂项公式') }
-    : null
-  const effects: WorkflowEffectOption[] = [...(finalAct.applicableEffects ?? [])].map((e: any) => ({
-    id: String(e.id), name: String(e.name ?? '状态效果'), img: e.img ? String(e.img) : null, durationLabel: String(e.duration?.label ?? ''),
-  }))
-
   const blockers = buildConfigBlockers({
     actionWarn, actionLabel, consumeSpellSlot, finalAct, selectedSlot, slotOptions, resources,
     mustReplace, concEnd, activeConc, concLimit, requiresConc, concBegin: !!concBegin,
@@ -121,7 +97,7 @@ export function workflowPrepareCommand(actor: any, req: WorkflowPrepareRequest):
   const allActivities = [...(sourceItem.system.activities?.contents ?? [])]
     .filter((a: any) => !a.isHidden && a.canUse !== false)
     .map(summarizeActivity)
-  const selectedSummary = { ...summarizeActivity(finalAct), id: String(sourceActivity.id), degraded, degradedReason }
+  const selectedSummary = { ...summarizeActivity(finalAct), id: String(sourceActivity.id) }
 
   return {
     actorId: String(actor.id), actorName: String(actor.name ?? ''),
@@ -141,14 +117,12 @@ export function workflowPrepareCommand(actor: any, req: WorkflowPrepareRequest):
     },
     slotOptions, resources, attackModes, ammunitionOptions: ammoOpts,
     concentration: { requires: requiresConc, limit: concLimit, mustReplace, activeEffects: activeConc },
-    saveSpec, checkSpec: buildCheckSpec(finalAct, finalItem), utilitySpec, healSpec,
-    damageHint: computeDamageFormulaHint(finalAct),
     targetHint: {
       selfOnly: String(finalAct.target?.affects?.type ?? '') === 'self' || String(finalAct.range?.units ?? '') === 'self',
       count: Number.isFinite(Number(finalAct.target?.affects?.count)) ? Number(finalAct.target.affects.count) : null,
       typeLabel: String(finalAct.labels?.target ?? ''),
     },
-    effects, blockers,
+    blockers,
   }
 }
 
