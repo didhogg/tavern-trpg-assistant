@@ -8,6 +8,7 @@ import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { useToastStore } from './toast'
 import { useUiStore } from './ui'
+import { leaveLibraryFirst } from './library-first'
 
 /** 人物分类的标签名（分类本身在后端 people-roster.ts ROSTER_CATEGORIES 登记；这里只给每类一个名字）。 */
 export const CATEGORIES: ReadonlyArray<{ id: RosterCategory; label: string }> = [
@@ -108,6 +109,9 @@ export const useRosterStore = defineStore('people', () => {
           while (current === scope && (writing || foreground.size)) {
             await Promise.allSettled(writing ? [writing, ...foreground] : [...foreground])
           }
+          if (current !== scope) return
+          // P7-8 ⑤：停在库页时不往小窗装人（装一个人会整块占住页面），离开库页再接着装
+          await leaveLibraryFirst()
           if (current !== scope) return
           if (loaded.value[id]?.status === 'complete') continue
           const task = backend().load(key, [id])

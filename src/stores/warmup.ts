@@ -78,7 +78,7 @@ export const useWarmupStore = defineStore('warmup', () => {
     warmOwner = ownerKey
     const live = () => n === run && campaign.owner?.ownerKey === ownerKey
     const t0 = performance.now()
-    try {
+    const people = async (): Promise<void> => {
       await roster.load()
       if (!live()) return
       const shown = roster.visible.map((r) => r.id)
@@ -86,7 +86,8 @@ export const useWarmupStore = defineStore('warmup', () => {
       await app.svc().backend.views.prefetch(ownerKey, ids, idle)
       if (!live()) return
       if (shown[0]) { await idle(); await rehearse(ownerKey, shown[0]) }
-      if (!live()) return
+    }
+    const library = async (): Promise<void> => {
       const lib = await app.svc().backend.kernelSave.libraryOf(ownerKey)
       await idle()
       await Promise.all([app.svc().backend.library.scoped.shelf(lib, undefined, { allDownloads: true }), app.svc().backend.library.service.officialInstalled(lib.codeSet)])
@@ -94,6 +95,15 @@ export const useWarmupStore = defineStore('warmup', () => {
       await app.svc().backend.library.scoped.search(lib, '火')
       await idle()
       await loadAllHits(app.svc(), lib, () => undefined)
+    }
+    try {
+      // P7-8 ⑤：窗口停在库页就先预热库，装人放后面（装人本身也会等到离开库页，stores/library-first.ts）
+      const libraryFirst = ui.windowOpen && ui.page === 'library'
+      for (const step of libraryFirst ? [library, people] : [people, library]) {
+        if (!live()) return
+        await step()
+      }
+      if (!live()) return
       console.debug('[trpg-assistant] 预热用时', Math.round(performance.now() - t0))
     } catch (error) {
       if (live()) console.warn('[trpg-assistant] 预热没做完（不影响使用，只是第一下会慢一点）', error)

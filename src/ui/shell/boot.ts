@@ -16,6 +16,7 @@ import { useUiStore } from '../../stores/ui'
 import { useSavesStore } from '../../stores/saves'
 import { useToastStore } from '../../stores/toast'
 import { useWarmupStore } from '../../stores/warmup'
+import { shelfFirst } from '../../stores/library-first'
 
 /** 图片挪进图片表（core/files/asset-migrate.ts）：有存档后台线程就在那里跑，主线程不卡；失败只记日志，旧数据照常能用。 */
 async function migrateImages(services: Services, scope: AssetScope): Promise<void> {
@@ -101,6 +102,8 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     const ui = useUiStore(pinia)
     ui.rulesStarting = enabled
     const warm = transition.then(async () => {
+      // P7-8 ⑤：窗口停在库页、书架还没读完时，内核开机先等书架（最多 8 秒）
+      if (enabled && seq === kernelSeq) await shelfFirst(pinia)
       if (enabled && seq === kernelSeq) await kernel.session(ownerKey)
     }).catch((error: unknown) => {
       if (seq !== kernelSeq) return
