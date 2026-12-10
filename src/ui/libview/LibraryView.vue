@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useLibViewStore } from '../../stores/libview'
@@ -12,6 +12,7 @@ import { openSearch } from './open'
 import DownloadTab from './DownloadTab.vue'
 import MyLibTab from './MyLibTab.vue'
 import ShelfTab from './ShelfTab.vue'
+import { useOnShow } from '../kit/use-on-show'
 
 /** 库页（P5）：书架 | 我的库 | 下载；【全库数据搜索】。书架 / 我的库 / 下载。 */
 const app = useAppStore()
@@ -36,7 +37,7 @@ function prefetchBrewCatalog(): void {
     useBrewCatalogStore().prefetch(app.svc(), lib.brewSetId(lib.campaignLib?.codeSet ?? 'cn') ?? 'cn-brew')
   }, 800)
 }
-onMounted(() => { reload(); warmPairs(); prefetchBrewCatalog() })
+useOnShow(() => { reload(); warmPairs(); prefetchBrewCatalog() })
 watch(() => [campaign.owner?.ownerKey, campaign.hasCampaign, campaign.currentSave?.id], reload)
 // 下载 / 更新任务结束（完成、失败、取消）才按当前战役重读一次书架；进行中不重读，旧书架一直显示（P5 T6 B4）
 const dl = useDownloadsStore()

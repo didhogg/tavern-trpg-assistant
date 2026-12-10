@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, markRaw, ref, onMounted, watch } from 'vue'
+import { computed, markRaw, ref, watch } from 'vue'
 import type { RestKind } from '../../rules/kernel/rest'
 import { useCampaignStore } from '../../stores/campaign'
 import { CATEGORIES, SORTS, categoryOf, isTrashed, useRosterStore, type CategoryId, type ListView } from '../../stores/roster'
@@ -14,6 +14,7 @@ import GroupRestDrawer from './GroupRestDrawer.vue'
 import PersonPage from '../person/PersonPage.vue'
 import { useCheckMultiStore } from '../../stores/check-multi'
 import { usePersonStore } from '../../stores/person'
+import { useOnShow } from '../kit/use-on-show'
 
 const store = useRosterStore()
 const campaign = useCampaignStore()
@@ -21,7 +22,7 @@ const modal = useModalStore()
 const checkMulti = useCheckMultiStore()
 const person = usePersonStore()
 const density = useRosterDensity(() => store.view)
-onMounted(() => void store.ensure())
+useOnShow(() => void store.ensure())
 // 从人物页回到列表：人物页里的改动（升级、改名……）不在后台刷列表（会和下一步改动抢小窗），回来时刷一次
 watch(() => person.id, (now, was) => { if (was && !now) void store.backToList() })
 

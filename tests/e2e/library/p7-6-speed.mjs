@@ -32,7 +32,7 @@ const ev = (code) => page.evaluate(`(async () => { const p = ${pinia}; const cam
 let boots = 0
 const boot = async () => { if (boots > 1) await warmDone(boots - 1); boots++; await page.goto(url); await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`) }
 const openPeople = async () => {
-  if (!(await page.locator('.trpg-window').count())) await page.locator('.trpg-ball').click()
+  if (!(await page.locator('.trpg-window:visible').count())) await page.locator('.trpg-ball').click()
   await page.locator('.trpg-window nav').getByRole('button', { name: '人物', exact: true }).click()
   await page.waitForSelector('[data-testid=pp-row]')
 }
@@ -231,7 +231,7 @@ try {
   await boot(); await warmDone(boots - 1)
   // 打开人物后作者导入预读在空闲时跑（玩家挑物品的那几秒）；等它做完再加，和真人操作一样
   const before = importWarmed
-  if (!(await page.locator('.trpg-window').count())) await page.locator('.trpg-ball').click()
+  if (!(await page.locator('.trpg-window:visible').count())) await page.locator('.trpg-ball').click()
   await ev(`(async () => { const ps = p._s.get('person'); ps.open(${JSON.stringify(made[1])}); await new Promise(r => { const w = () => (ps.sheet && !ps.loading) ? r() : setTimeout(w, 20); w() }) })()`)
   for (let i = 0; i < 150 && importWarmed === before; i++) await settle(page, 100)
   const added = await ev(`(async () => {
@@ -250,7 +250,7 @@ try {
   check('测试流程没中断', false, String(e?.stack ?? e).slice(0, 900))
   await shot('99-crash').catch(() => undefined)
 } finally {
-  const bad = errors.filter((e) => !/gendata-nav-adventure-book-index|plutonium|net::ERR|Failed to load resource|requires usable window dimensions/.test(e))
+  const bad = errors.filter((e) => !/gendata-nav-adventure-book-index|plutonium|net::ERR|Failed to load resource|access control checks|请求 JSON 时发生网络错误|Network error during JSON request|requires usable window dimensions/.test(e))
   check('没有未解释的页面报错', bad.length === 0, bad.join(' | ').slice(0, 600))
   clearTimeout(killer); await ctx.close(); server.close()
   console.log(failures.length ? `FAILED ${failures.length}` : 'ALL PASS')

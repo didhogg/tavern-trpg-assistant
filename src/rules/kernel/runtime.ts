@@ -88,7 +88,11 @@ export class KernelRuntime {
         prepareKernelBrews(this.deps.service, view, campaign.library.codeSet),
         kernelInput({ pluginRoot: this.deps.pluginRoot, rule: campaign.rule, codeSet: campaign.library.codeSet, world: { id: worldIdOf(ownerKey), title: campaign.title }, fetchImpl: this.deps.fetchImpl }),
       ])
-      const { session, boot, report, brewFingerprint } = await openKernel({ ...this.deps, view, input, ...prepared, container: this.deps.container() })
+      const prepMs = Math.round(performance.now() - started)
+      const { session, boot, report, brewFingerprint, stages } = await openKernel({ ...this.deps, view, input, ...prepared, container: this.deps.container() })
+      const bootStages = { 准备自制与输入: prepMs, ...stages, 合计: Math.round(performance.now() - started) }
+      console.debug('[trpg-assistant] 结算内核开机用时', JSON.stringify(bootStages))
+      performance.measure?.('trpg-kernel-boot', { start: started, detail: bootStages })
       // 先登记存档用过的编号，再做任何建人：装回存档的人是另一路（load），可能还没做完或装不回（驾驶员 2026-11-23：刷新后第一次加人“存档里已经有这个人物”）
       if (campaign.usedActorIds?.length) await session.call('reserveActorIds', campaign.usedActorIds)
       const brewIssue: Open['brewIssue'] = (ref, altId, source) => excludedBrewReason(prepared.brews, report.excluded, ref, altId, source)

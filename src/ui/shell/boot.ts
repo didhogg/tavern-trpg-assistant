@@ -12,6 +12,7 @@ import { useCampaignStore } from '../../stores/campaign'
 import { useDiceStore } from '../../stores/dice'
 import { useDownloadsStore } from '../../stores/downloads'
 import { useRosterStore } from '../../stores/roster'
+import { useUiStore } from '../../stores/ui'
 import { useSavesStore } from '../../stores/saves'
 import { useToastStore } from '../../stores/toast'
 import { useWarmupStore } from '../../stores/warmup'
@@ -50,6 +51,11 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     await Promise.all([services.backend.library.ready, campaign.init(services, owner)])
     dice.setOwner(owner?.ownerKey ?? null)
     app.booted = true
+    // 插件窗口先在后台画好（隐藏）：第一次打开时只是显示出来，不再和酒馆抢主线程现画（P7-7 ⑦）
+    const ui = useUiStore(pinia)
+    const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback
+    const mount = (): void => { ui.windowMounted = true }
+    if (ric) ric(mount, { timeout: 3000 }); else setTimeout(mount, 500)
   } catch (error) {
     console.error('[trpg-assistant] 启动失败', error)
     app.bootError = error instanceof Error ? error.message : String(error)

@@ -18,7 +18,8 @@ const ui = useUiStore()
 <template>
   <div class="trpg-root">
     <FloatingBall />
-    <MainWindow v-if="ui.windowOpen" />
+    <!-- 画过一次就留着（隐藏），打开 / 收起不重画；启动后空闲时 boot.ts 先在后台画好（P7-7 ⑦） -->
+    <MainWindow v-if="ui.windowMounted || ui.windowOpen" v-show="ui.windowOpen" />
     <DiceTray />
     <CheckMenu />
     <DownloadBanners :library-open="ui.windowOpen && ui.page === 'library'" />

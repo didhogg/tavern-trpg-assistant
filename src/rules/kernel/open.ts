@@ -32,21 +32,27 @@ export async function openKernel(opts: {
   itemMasteries: unknown[]
   /** 小窗给人看（铺满 container；开发工具 tools/p6-ref 参考实录用）。 */
   visible?: boolean
-}): Promise<{ session: KernelSession; boot: unknown; report: KernelBrewReport; brewFingerprint: string | undefined; brewFiles: string[] }> {
+}): Promise<{ session: KernelSession; boot: unknown; report: KernelBrewReport; brewFingerprint: string | undefined; brewFiles: string[]; stages: Record<string, number> }> {
   // 作者收下的自制包按文件供应（host.ts file）：作者自己的「额外自制文件」入口按地址读
   const brewFiles = new Map<string, string>()
+  const stages: Record<string, number> = {}
+  let t = performance.now()
+  const lap = (name: string): void => { const now = performance.now(); stages[name] = Math.round(now - t); t = now }
   const session = await startKernel({ ...opts, data: libraryData(opts.files, opts.view), timeoutMs: opts.timeoutMs ?? 180_000, moduleRoots: opts.input.moduleRoots, brewFiles })
+  lap('小窗载入')
   try {
     const { boot, report } = await withTimeout(async () => {
       const boot = await session.boot(opts.input)
+      lap('规则启动')
       const report = opts.brews.length ? await session.call('loadBrews', opts.brews, opts.itemMasteries) : { loaded: [], flattened: 0, excluded: [] }
+      lap('载入自制')
       return { boot, report }
     }, '准备结算资料', opts.timeoutMs)
     const loaded = new Set(report.loaded)
     const accepted = opts.brews.filter(({ doc }) => loaded.has(doc.head.docIdLocal))
     const docs = accepted.map(({ doc }) => doc.body)
     for (const { doc } of accepted) brewFiles.set(`${BREW_FILE_DIR}${doc.head.docIdLocal}/${(doc.head.filename || `${doc.head.docIdLocal}.json`).replace(/[\\/]/g, '_')}`, JSON.stringify(doc.body))
-    return { session, boot, report, brewFingerprint: docs.length ? hashValue([opts.itemMasteries, docs]) : undefined, brewFiles: [...brewFiles.keys()] }
+    return { session, boot, report, brewFingerprint: docs.length ? hashValue([opts.itemMasteries, docs]) : undefined, brewFiles: [...brewFiles.keys()], stages }
   } catch (e) {
     session.close()
     throw e

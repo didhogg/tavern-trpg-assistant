@@ -1,20 +1,21 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useSavesStore } from '../../stores/saves'
 import Icon from '../kit/Icon.vue'
 import HeroArt from '../kit/HeroArt.vue'
 import { openSaveDrawer, openWizard } from '../saves/actions'
+import { useOnShow } from '../kit/use-on-show'
 
 const campaign = useCampaignStore()
 const app = useAppStore()
 const saves = useSavesStore()
 const count = ref(0)
-onMounted(async () => {
+useOnShow(() => { void (async () => {
   count.value = await saves.count()
   await app.refreshBackup()
-})
+})() })
 </script>
 
 <template>

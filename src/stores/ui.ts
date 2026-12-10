@@ -9,6 +9,8 @@ export const PAGE_TITLES: Record<PageId, string> = { home: '首页', people: '�
 /** 外壳状态：主窗口是否打开、当前页面。 */
 export const useUiStore = defineStore('ui', () => {
   const windowOpen = ref(false)
+  /** 主窗口画过了（P7-7 ⑦）：启动后空闲时先在后台画好，之后打开 / 收起只是显示 / 隐藏，不再每次重画。 */
+  const windowMounted = ref(false)
   const page = ref<PageId>('home')
   const diceOpen = ref(false)
   /** 主窗口现在的宽度档（MainWindow 量出来写进来）：库页弹窗（编辑器左右 / 上下两栏）按它排。 */
@@ -18,5 +20,5 @@ export const useUiStore = defineStore('ui', () => {
     page.value = next
   }
 
-  return { windowOpen, page, diceOpen, layout, go }
+  return { windowOpen, windowMounted, page, diceOpen, layout, go }
 })

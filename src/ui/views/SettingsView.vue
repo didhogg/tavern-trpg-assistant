@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, onMounted, ref } from 'vue'
+import { inject, ref } from 'vue'
 import { APP_VERSION } from '../../core/services'
 import type { StContext } from '../../host/types'
 import { useAppStore } from '../../stores/app'
@@ -7,12 +7,13 @@ import Icon from '../kit/Icon.vue'
 import BackupSettings from './BackupSettings.vue'
 import LibSettings from '../libview/LibSettings.vue'
 import ProbeList from './ProbeList.vue'
+import { useOnShow } from '../kit/use-on-show'
 
 type Sub = 'backup' | 'library' | 'diag' | 'about'
 const ctx = inject<StContext>('stCtx')
 const sub = ref<Sub | null>(null)
 const app = useAppStore()
-onMounted(() => void (app.booted && app.refreshSettings().catch((e) => console.error('[trpg-assistant] 读取设置失败', e))))
+useOnShow(() => void (app.booted && app.refreshSettings().catch((e) => console.error('[trpg-assistant] 读取设置失败', e))))
 
 const ROWS: Array<{ id: Sub; title: string; line: string }> = [
   { id: 'backup', title: '备份与撤销', line: '多久提醒导出一次备份、撤销记录最多保留多少条' },
