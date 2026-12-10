@@ -18,6 +18,7 @@ export type { VariantInfo } from './versions'
 import { hashValue } from '../core/hash'
 import type { BookDirectory } from './directory'
 import { BrewPacks, type BrewPack } from './brew-packs'
+import { editionsOf } from './scoped-editions'
 import { adventuresOf, catalogFor, packUrl, shelfCatalog, visibleSourceCounts, type CatalogDeps, type CatalogOptions, type CatalogRow } from './scoped-catalog'
 export type { CatalogRow } from './scoped-catalog'
 import { DocumentStore } from './documents'
@@ -125,15 +126,9 @@ export class ScopedLibrary {
   async scopes(): Promise<ScopeDef[]> {
     return [...BUILTIN_SCOPES, ...(await this.manage.userScopes())]
   }
-  /** 作者对来源的版本判断（问小窗，缓存到下次 reset）。 */
+  /** 作者对来源的版本判断（问小窗；按库版本记住，scoped-editions.ts）。 */
   async editions(codeSet: string, sources: string[], viewArg?: LibraryView): Promise<Record<string, EditionInfo>> {
-    const view = await (viewArg ? Promise.resolve(viewArg) : this.lib.currentView())
-    const want = [...new Set(sources)].filter((s) => !this.editionCache.has(`${view.id}|${codeSet}|${s.toLowerCase()}`))
-    if (want.length) {
-      const got = await (await this.lib.frameOf(codeSet, view)).call('editionOf', want)
-      for (const [s, e] of Object.entries(got)) this.editionCache.set(`${view.id}|${codeSet}|${s.toLowerCase()}`, e)
-    }
-    return Object.fromEntries(sources.map((s) => [s, this.editionCache.get(`${view.id}|${codeSet}|${s.toLowerCase()}`)!]))
+    return editionsOf(this.lib, this.editionCache, codeSet, sources, await (viewArg ? Promise.resolve(viewArg) : this.lib.currentView()))
   }
   reset(): void {
     this.displayVersion++
