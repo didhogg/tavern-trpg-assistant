@@ -64285,7 +64285,7 @@ var XOe = 1e4, ZOe = Tb("warmup", () => {
 			let t = n.visible.map((e) => e.id), i = [...t, ...n.rows.map((e) => e.id).filter((e) => !t.includes(e))];
 			if (await e.svc().backend.views.prefetch(r, i, c), !l() || (t[0] && (await c(), await h(r, t[0])), !l())) return;
 			let a = await e.svc().backend.kernelSave.libraryOf(r);
-			await c(), await e.svc().backend.library.scoped.search(a, "火"), await c(), await IR(e.svc(), a, () => void 0), console.debug("[trpg-assistant] 预热用时", Math.round(performance.now() - u));
+			await c(), await Promise.all([e.svc().backend.library.scoped.shelf(a, void 0, { allDownloads: !0 }), e.svc().backend.library.service.officialInstalled(a.codeSet)]), await c(), await e.svc().backend.library.scoped.search(a, "火"), await c(), await IR(e.svc(), a, () => void 0), console.debug("[trpg-assistant] 预热用时", Math.round(performance.now() - u));
 		} catch (e) {
 			l() && console.warn("[trpg-assistant] 预热没做完（不影响使用，只是第一下会慢一点）", e);
 		}

@@ -1,7 +1,8 @@
 // P7-6 预热：结算内核开机后，趁界面空闲把「刷新后第一下」要花的时间提前花掉（每一步前都等玩家的操作先做完）：
 //   ① 名单后台把人搭进小窗（插件窗口关着也搭）→ ② 每人预备显示出口（条目 + 中英对照）
 //   → ③ 用当前这一栏第一个人排练一次读人物页（小窗第一次准备人物页最慢；结果进读数缓存）
-//   → ④ 库：把搜索索引装进作者小窗、把全库搜索的「全部条目」列一遍记住（刷新后第一次搜索 / 打开全库搜索不再现做）。
+//   → ④ 库：整理一遍书架（和库页同一个读法）、把搜索索引装进作者小窗、把全库搜索的「全部条目」列一遍记住
+//     （刷新后第一次进库 / 搜索 / 打开全库搜索不再现做）。
 // 作者导入预读（frame warmImport → commands-equipment.ts warmItems：三类合集包 + 作者查找表）在主线程上一次要几百毫秒，
 // 不放在启动时（会撞上刚刷新就点人）：打开人物、人物页读完、空闲下来再做——之后「从库加」时已备好。
 // 续命：作者的合集包缓存只留 60 秒（Plutonium CompendiumCacheUtil._CACHE_DURATION_SECS = 60 * 1_000，命中会刷新时间），
@@ -87,6 +88,8 @@ export const useWarmupStore = defineStore('warmup', () => {
       if (shown[0]) { await idle(); await rehearse(ownerKey, shown[0]) }
       if (!live()) return
       const lib = await app.svc().backend.kernelSave.libraryOf(ownerKey)
+      await idle()
+      await Promise.all([app.svc().backend.library.scoped.shelf(lib, undefined, { allDownloads: true }), app.svc().backend.library.service.officialInstalled(lib.codeSet)])
       await idle()
       await app.svc().backend.library.scoped.search(lib, '火')
       await idle()

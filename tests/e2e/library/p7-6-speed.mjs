@@ -207,9 +207,12 @@ try {
   })()`)
   console.log('C 搜索用时', JSON.stringify(timing))
   if (await page.getByTestId('ps-back').count()) await page.getByTestId('ps-back').click()
-  await page.locator('.trpg-window nav').getByRole('button', { name: '库', exact: true }).click()
-  await page.getByTestId('library-view').waitFor()
   await warmDone(boots - 1) // 刷新后的启动预热做完（真人打开插件、看完名单再去库，也早就做完了）
+  const tLib = Date.now()
+  await page.locator('.trpg-window nav').getByRole('button', { name: '库', exact: true }).click()
+  await page.waitForFunction(() => { const sr = document.querySelector('#trpg-assistant-root').shadowRoot; return !!sr.querySelector('[data-testid=library-view]') && !sr.querySelector('.lib-page .lib-skel') && !!sr.querySelector('.lib-page button, .lib-page [role=row]') }, null, { polling: 10 })
+  const libTabMs = Date.now() - tLib
+  check('C0 刷新后第一次进库 ≤500 毫秒', libTabMs <= 500, `${libTabMs}ms`) // 刷新后的启动预热做完（真人打开插件、看完名单再去库，也早就做完了）
   const openSearch = async () => {
     const t = Date.now(); await page.getByTestId('open-search').click()
     await page.locator('[data-testid=search-results] .lib-list__row').first().waitFor(); return Date.now() - t
