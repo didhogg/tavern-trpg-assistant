@@ -9,7 +9,23 @@ import { BREW_FILE_DIR, libraryData, startKernel, type KernelInput, type KernelS
 import type { FileProvider } from '../../library/files'
 import type { KernelBrewReport } from './frame/brew-input'
 
+/**
+ * 交给结算小窗的自制包（拍平「复制」后的副本）。结果只由「这一版库 + 语言」决定（已发布的库版本不可变），
+ * 所以按版本记在库的派生表里：同一版库重开小窗直接用，不再开作者小窗逐包拍平（P7-7 ⑦，真机开机省约 2 秒）。库一改就是新版本，自然重算。
+ */
 export async function prepareKernelBrews(service: LibraryService, view: LibraryView, codeSet: string): Promise<{ brews: PreparedBrew[]; itemMasteries: unknown[] }> {
+  const cacheable = view.published && !view.legacy
+  const key = `kernel-brews:${codeSet}`
+  if (cacheable) {
+    const hit = await view.derivedGet(key)
+    if (hit?.fingerprint === view.id && hit.value) return hit.value as { brews: PreparedBrew[]; itemMasteries: unknown[] }
+  }
+  const out = await prepareKernelBrewsNow(service, view, codeSet)
+  if (cacheable) await view.derivedPut(key, view.id, out).catch((e: unknown) => console.warn('[trpg-assistant] 记下结算用自制包没成功（下次开机重算）', e))
+  return out
+}
+
+async function prepareKernelBrewsNow(service: LibraryService, view: LibraryView, codeSet: string): Promise<{ brews: PreparedBrew[]; itemMasteries: unknown[] }> {
   const brews = await libraryBrews(view, codeSet, async () => ({
     packs: await new BrewPacks(service).list(brewSourceOf(codeSet).id, view),
     flatten: async (body, sources, includedSources) => (await service.frameOf(codeSet, view)).call('flattenCopies', body, sources, { officialOnly: true, includedSources }),

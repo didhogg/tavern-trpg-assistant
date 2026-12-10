@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 
 /**
- * 资料进度环（侧栏库标签 30px）。环 = 到了第几步（下载 → 整理 → 准备结算），不是精确百分比。
+ * 资料进度环（侧栏库标签 30px）。环 = 到了第几步（下载 → 整理 → 配对中英），不是精确百分比。
  * state：running 按 pct 填充 | spin 当前阶段没有总数，转圈 | warn 失败（虚线 + 角标 !）| done 闭合 + 角标 ✓
  */
 const props = withDefaults(defineProps<{ state: 'running' | 'spin' | 'warn' | 'done'; pct?: number; size?: number }>(), { pct: 0, size: 30 })

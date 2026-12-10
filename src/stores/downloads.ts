@@ -23,7 +23,7 @@ export interface DownloadItem {
   key: string
   kind: 'official' | 'adventure' | 'brew'
   label: string
-  /** 当前在做什么（下载文件 / 整理资料 / 准备结算）。 */
+  /** 当前在做什么（下载文件 / 整理资料 / 配对中英）。 */
   stage: string
   status: 'running' | 'failed'
   error: string | null

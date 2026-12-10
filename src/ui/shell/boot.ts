@@ -98,13 +98,15 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
       if (replacing) await kernel.close(ownerKey)
       if (seq === kernelSeq) await kernel.closeAllExcept(ownerKey)
     })()
+    const ui = useUiStore(pinia)
+    ui.rulesStarting = enabled
     const warm = transition.then(async () => {
       if (enabled && seq === kernelSeq) await kernel.session(ownerKey)
     }).catch((error: unknown) => {
       if (seq !== kernelSeq) return
       console.error('[trpg-assistant] 结算内核启动失败', error)
       toast.error(`结算内核启动失败：${error instanceof Error ? error.message : String(error)}`)
-    })
+    }).finally(() => { if (seq === kernelSeq) ui.rulesStarting = false })
     roster.start(transition, enabled, warm)
     // 内核开好后趁空闲预热（P7-6 stores/warmup.ts）；换战役 / 关掉时停
     void warm.then(() => { if (seq === kernelSeq) void warmup.start(enabled ? ownerKey : null) })

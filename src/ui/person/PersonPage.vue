@@ -137,6 +137,7 @@ const missing = computed(() => person.row?.missing ?? [])
       <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-back" @click="person.close()"><Icon name="caret-left" :size="14" />人物</button>
       <b class="ps-bar-name">{{ name }}</b>
       <PersonSwitcher />
+      <span v-if="ui.rulesStarting" class="trpg-badge" data-testid="ps-rules-starting" title="刷新后结算规则还在准备（约几秒）；现在的改动会排队，准备好后马上生效"><span class="trpg-spinner" aria-hidden="true" />规则准备中…</span>
       <span class="ps-bar-tools">
         <button
           class="trpg-icon-btn ps-bar-undo" type="button" aria-label="跳到人物分页" title="跳到人物分页" :disabled="!person.sheet"
