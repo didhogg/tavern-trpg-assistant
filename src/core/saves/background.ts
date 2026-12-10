@@ -1,8 +1,9 @@
 import { TrpgError, type ErrorCode } from '../errors'
 import type { KernelChange } from '../../schemas/kernel'
 import type { KernelActorCompact } from './kernel-types'
+import type { AssetScope } from '../files/asset-migrate'
 
-export type SaveAction = { kind: 'save' | 'dirty' } | {
+export type SaveAction = { kind: 'save' | 'dirty' } | { kind: 'assets'; scope: AssetScope } | {
   kind: 'changes'
   changes: KernelChange[]
   expectedRevision: number

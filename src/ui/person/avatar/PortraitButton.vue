@@ -10,14 +10,17 @@ import Icon from '../../kit/Icon.vue'
 import AvatarCrop from './AvatarCrop.vue'
 import AvatarLink from './AvatarLink.vue'
 import { IMAGE_ACCEPT, PORTRAIT_FLAG, portraitSource, shownAvatar } from './portrait'
+import { useImageSrc } from '../../kit/use-image'
 
 const person = usePersonStore()
 const modal = useModalStore()
 const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 const ro = computed(() => person.readOnly)
 const broken = ref(false)
-const avatar = computed(() => (broken.value ? null : shownAvatar(person.sheet?.img)))
+const avatarSrc = useImageSrc(() => shownAvatar(person.sheet?.img))
+const avatar = computed(() => (broken.value ? null : avatarSrc.value))
 const source = computed(() => portraitSource(person.sheet?.flags))
+const sourceSrc = useImageSrc(() => source.value?.src)
 const picker = ref<HTMLInputElement | null>(null)
 const over = ref(false)
 
@@ -29,7 +32,7 @@ const BigView = defineComponent({
   setup: (p) => () => h('div', { class: 'av-big', 'data-testid': 'avatar-big' }, [h('img', { src: p.src, alt: person.sheet?.name ?? '' })]),
 })
 const viewBig = (): void => {
-  const src = source.value?.src ?? avatar.value
+  const src = sourceSrc.value ?? avatar.value
   if (src) modal.open({ key: 'person-avatar-big', title: person.sheet?.name ?? '头像', component: markRaw(BigView), props: { src }, variant: 'dialog', width: 640 })
 }
 

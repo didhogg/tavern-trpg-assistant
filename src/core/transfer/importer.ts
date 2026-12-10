@@ -5,6 +5,9 @@ import type { CampaignService, Owner } from '../saves/campaign'
 import { settingsSchema, type SaveSlot } from '../../schemas/campaign'
 import type { RecognizedSaveFile } from './saveFile'
 import type { BackupLibraryAdapter } from './exporter'
+import type { BlobRecord } from '../db'
+import { externalizeImages } from '../files/asset-ref'
+import { snapshotHash } from '../saves/helpers'
 
 export interface ImportItem {
   save: SaveSlot
@@ -57,10 +60,34 @@ function importedName(name: string, taken: Set<string>): string {
  * - 完整备份·合并：只添加尚不存在的存档与当前数据；
  * - 完整备份·覆盖：先记下各卡当前数据，用备份替换已安装规则的全部存档、当前数据与设置，再把记下的数据写成"恢复备份前"自动存档。
  */
+/**
+ * 旧文件里内嵌的头像图片（data:image）换成图片表地址再存（P7-6，files/asset-ref.ts）：存档摘要跟着换后的内容重算；
+ * 当前数据原来和它的存档一致（已保存）就仍一致。
+ */
+function withoutInlineImages(rec: RecognizedSaveFile, now: number): { saves: SaveSlot[]; workspaces: RecognizedSaveFile['workspaces']; images: BlobRecord[] } {
+  const images = new Map<string, BlobRecord>()
+  const slim = <T>(value: T): T => { const out = externalizeImages(value, now); for (const r of out.records) images.set(r.hash, r); return out.value }
+  const rehashed = new Map<string, string>()
+  const saves = rec.saves.map((save) => {
+    const snapshot = slim(save.snapshot)
+    if (snapshot === save.snapshot) return save
+    const hash = snapshotHash(snapshot)
+    rehashed.set(save.hash, hash)
+    return { ...save, snapshot, hash }
+  })
+  const workspaces = rec.workspaces.map((ws) => {
+    const data = slim(ws.data)
+    const savedHash = rehashed.get(ws.savedHash) ?? ws.savedHash
+    return data === ws.data && savedHash === ws.savedHash ? ws : { ...ws, data, savedHash }
+  })
+  return { saves, workspaces, images: [...images.values()] }
+}
+
 export async function importSaves(deps: ImportDeps, rec: RecognizedSaveFile, opts: { owner: Owner; selectedIds: string[]; mode?: 'merge' | 'overwrite' }): Promise<ImportResult> {
   const { db, campaign } = deps
   const makeId = deps.uuid ?? defaultUuid
-  const usable = rec.saves.filter((s) => deps.hasRule(s.ruleId))
+  const { saves, workspaces, images } = withoutInlineImages(rec, deps.now())
+  const usable = saves.filter((s) => deps.hasRule(s.ruleId))
   const selected = new Set(opts.selectedIds)
   let imported = 0
   const dependencies = rec.manifest.dependencies ?? []
@@ -77,6 +104,7 @@ export async function importSaves(deps: ImportDeps, rec: RecognizedSaveFile, opt
       if (await db.blobs.get(hash)) continue
       await db.blobs.put({ hash, bytes, mime: sniffImageMime(bytes) ?? 'application/octet-stream', size: bytes.length, createdAt })
     }
+    for (const image of images) if (!(await db.blobs.get(image.hash))) await db.blobs.put(image)
     if (rec.type === 'save') {
       for (const save of usable.filter((s) => selected.has(s.id))) {
         const taken = await campaign.manualNames(opts.owner.ownerKey, save.ruleId)
@@ -89,7 +117,7 @@ export async function importSaves(deps: ImportDeps, rec: RecognizedSaveFile, opt
     }
 
     const overwrite = opts.mode === 'overwrite'
-    const usableWorkspaces = rec.workspaces.filter((w) => deps.hasRule(w.ruleId))
+    const usableWorkspaces = workspaces.filter((w) => deps.hasRule(w.ruleId))
     const before = overwrite ? (await db.workspaces.toArray()).filter((w) => deps.hasRule(w.ruleId)) : []
     if (overwrite) {
       for (const s of (await db.saves.toArray()).filter((x) => deps.hasRule(x.ruleId))) await db.saves.delete(s.id)

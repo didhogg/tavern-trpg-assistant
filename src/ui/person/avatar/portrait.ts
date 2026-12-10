@@ -2,6 +2,7 @@
 //   存法：人物「头像」字段（img）放截好的方图，所有显示头像的地方直接用它；
 //         原图（上传的压缩后整张 / 链接本身）和截取方框放 flags.tavern-trpg.portrait，「重新截取」靠它，不用重新选图。
 //   作者系统的默认人像是内部路径（systems/…），界面当作「没有头像」。
+import { isShowableImage } from '../../kit/use-image'
 export const PORTRAIT_FLAG = 'flags.tavern-trpg.portrait'
 /** 头像是竖的长方形（照 Tidy5e，驾驶员 11-27 定，总账 U1-16）：宽 ÷ 高。截取框、默认框、截出来的图都按它。 */
 export const PORTRAIT_ASPECT = 3 / 4
@@ -10,7 +11,7 @@ export interface CropRect { x: number; y: number; w: number; h: number }
 export interface PortraitSource extends CropRect { src: string }
 
 /** 能显示的头像地址（作者内部路径、空值 = 没有头像）。 */
-export const shownAvatar = (img: unknown): string | null => (typeof img === 'string' && /^(https?:|data:image\/|blob:)/i.test(img) ? img : null)
+export const shownAvatar = (img: unknown): string | null => (isShowableImage(img) ? img : null)
 
 /** 人物上记着的原图与方框（没有 / 坏了 = null）。 */
 export function portraitSource(flags: unknown): PortraitSource | null {

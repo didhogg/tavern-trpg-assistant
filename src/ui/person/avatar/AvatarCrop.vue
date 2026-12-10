@@ -4,11 +4,13 @@
 import { computed, onMounted, ref } from 'vue'
 import { usePersonStore } from '../../../stores/person'
 import { useModalStore } from '../../../stores/modal'
+import { useAppStore } from '../../../stores/app'
 import { PORTRAIT_ASPECT, PORTRAIT_FLAG, bakePortrait, centeredRect, loadImage, readImageFile, type CropRect, type LoadedImage } from './portrait'
 
 const props = defineProps<{ file?: File; src?: string; rect?: CropRect }>()
 const person = usePersonStore()
 const modal = useModalStore()
+const app = useAppStore()
 
 const STAGE = 300
 /** 截取框在屏幕上的高和宽（竖长方形，比例同头像）。 */
@@ -57,7 +59,8 @@ const cropRect = (): CropRect => {
 async function open(src: string, start?: CropRect): Promise<void> {
   busy.value = true; error.value = ''
   try {
-    const loaded = await loadImage(src)
+    // 重新截取时原图是图片表地址：先换成能读的地址再读，存回去时仍用原来那行地址
+    const loaded = await loadImage((await app.svc().assets.url(src)) ?? src)
     source.value = src; img.value = loaded
     place(loaded.bakeable && start ? start : centeredRect(loaded.width, loaded.height))
   } catch (e) {
@@ -106,9 +109,12 @@ async function apply(): Promise<void> {
   try {
     const r = cropRect()
     const baked = await bakePortrait(img.value, r)
+    // 截出的头像和原图先进图片表，人物数据里只放图片表地址（P7-6）
+    const assets = app.svc().assets
+    const [shown, original] = await Promise.all([assets.store(baked ?? source.value), assets.store(source.value)])
     const ok = await person.edit('换了头像', [
-      { kind: 'set', path: 'img', value: baked ?? source.value },
-      { kind: 'set', path: PORTRAIT_FLAG, value: { src: source.value, ...r } },
+      { kind: 'set', path: 'img', value: shown },
+      { kind: 'set', path: PORTRAIT_FLAG, value: { src: original, ...r } },
     ])
     if (ok) modal.done()
     else error.value = '没换成，见上方提示'

@@ -130,13 +130,22 @@ try {
   await page.getByTestId('avatar-crop').waitFor({ state: 'detached' }); const applyMs = Date.now() - t0; await settle(page, 600); await shot('07c-avatar-set')
   const red = await page.evaluate(async () => {
     const img = document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('[data-testid=ps-portrait] img')
-    if (!img || !img.src.startsWith('data:image/')) return null
+    if (!img || !/^(data:image\/|blob:)/.test(img.src)) return null
     await img.decode(); const c = document.createElement('canvas'); c.width = 8; c.height = 8; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 8, 8)
     const d = x.getImageData(0, 0, 8, 8).data; let r = 0; let b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; b += d[i + 2] }
     return r / (r + b)
   })
   check('设为头像：页头换成截好的方图，往左拖了所以偏红', red !== null && red > 0.6, String(red))
   check('设为头像 1 秒内有结果', applyMs < 1000, `${applyMs}ms`)
+  // P7-6：存档里只放图片表地址（trpg-asset/<编号>.<扩展名>），不再内嵌整张图；图片在图片表里
+  const stored = await page.evaluate(async () => {
+    const p = [...document.querySelector('#trpg-assistant-root').shadowRoot.children].map(e => e.__vue_app__).find(Boolean).config.globalProperties.$pinia
+    const s = p._s.get('app').svc(); const ws = await s.db.workspaces.get(p._s.get('campaign').owner.ownerKey)
+    const text = JSON.stringify(ws.data.kernel)
+    const path = (text.match(/trpg-asset\/[0-9a-f]{64}\.[a-z]+/) ?? [])[0] ?? null
+    return { inline: text.includes('data:image'), path, blob: path ? !!(await s.db.blobs.get(path.slice(11, 75))) : false }
+  })
+  check('头像存成图片表地址、存档里没有内嵌图片', !stored.inline && !!stored.path && stored.blob, JSON.stringify(stored))
   await page.getByTestId('ps-portrait').click(); await page.getByTestId('avatar-recrop').click()
   await page.getByTestId('avatar-crop').locator('.av-stage').waitFor(); await settle(page, 300)
   check('重新截取：不用重新选图', await page.getByTestId('avatar-apply').isEnabled()); await closeModal()

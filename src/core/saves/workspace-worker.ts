@@ -5,6 +5,7 @@ import { parseKernel } from './kernel-parse'
 import { commitKernelChanges } from './kernel-roster'
 import { TrpgError } from '../errors'
 import type { SaveJob, SaveReply } from './background'
+import { migrateAssets } from '../files/asset-migrate'
 
 // 这个后台线程只处理创建它的数据库；复用连接和服务，IndexedDB 仍控制各次事务的顺序。
 const databases = new Map<string, { db: TrpgDatabase; campaign: CampaignService }>()
@@ -25,6 +26,8 @@ globalThis.onmessage = async ({ data }: MessageEvent<SaveJob & { id: number }>) 
   try {
     if (kind === 'save') {
       send({ id, value: (await campaign.saveCurrent(ownerKey)).changed })
+    } else if (kind === 'assets') {
+      send({ id, value: (await migrateAssets(db, data.scope, Date.now)) > 0 })
     } else if (kind === 'changes') {
       await commitKernelChanges({ db, now: Date.now, parse: parseKernel }, ownerKey, data.changes, data.expectedRevision, data.compact, data.limit)
       send({ id, value: true })

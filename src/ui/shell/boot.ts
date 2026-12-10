@@ -3,7 +3,8 @@ import { watch } from 'vue'
 import { requestPersistence } from '../../core/backup'
 import { scheduleCatalogPrefetch } from '../../library/prefetch'
 import { ownerFromHost } from '../../core/ids'
-import { createServices } from '../../core/services'
+import { createServices, type Services } from '../../core/services'
+import { migrateAssets, type AssetScope } from '../../core/files/asset-migrate'
 import { eventName, getContext, onEvent } from '../../host/context'
 import type { StContext } from '../../host/types'
 import { useAppStore } from '../../stores/app'
@@ -13,6 +14,16 @@ import { useDownloadsStore } from '../../stores/downloads'
 import { useRosterStore } from '../../stores/roster'
 import { useSavesStore } from '../../stores/saves'
 import { useToastStore } from '../../stores/toast'
+
+/** 图片挪进图片表（core/files/asset-migrate.ts）：有存档后台线程就在那里跑，主线程不卡；失败只记日志，旧数据照常能用。 */
+async function migrateImages(services: Services, scope: AssetScope): Promise<void> {
+  try {
+    const done = await services.backgroundSave?.('', { kind: 'assets', scope })
+    if (done == null) await migrateAssets(services.db, scope, services.now)
+  } catch (error) {
+    console.warn('[trpg-assistant] 存档图片没能挪进图片表（旧数据照常能用）', error)
+  }
+}
 
 /** 启动：打开数据库、载入当前聊天的战役数据，并跟随聊天切换。 */
 export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void> {
@@ -31,6 +42,9 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
       toast.error('读取备份设置失败')
     })
     const owner = ownerFromHost(getContext())
+    // 旧数据里内嵌的头像图片挪进图片表（P7-6）：当前数据先换好再载入战役，其余存档在后台换
+    await migrateImages(services, 'workspaces')
+    void migrateImages(services, 'saves')
     await Promise.all([services.backend.library.ready, campaign.init(services, owner)])
     dice.setOwner(owner?.ownerKey ?? null)
     app.booted = true

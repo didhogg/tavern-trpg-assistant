@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useImageSrc } from '../kit/use-image'
 import { computed, ref } from 'vue'
 import type { LoadedActor, RosterRow } from '../../rules/kernel/people'
 import { CATEGORIES, categoryOf, isPinned } from '../../stores/roster'
@@ -39,7 +40,8 @@ const passives = computed(() => [
 const trouble = computed(() => props.info?.status === 'error' ? props.info.error ?? '读取失败' : props.info?.status === 'legacy' ? '旧格式人物，数值读不出来' : '')
 const missing = computed(() => props.row.missing)
 const broken = ref(false)
-const src = computed(() => !broken.value && /^(https?:|data:|blob:)/.test(props.row.img ?? '') ? props.row.img : null)
+const image = useImageSrc(() => props.row.img)
+const src = computed(() => (broken.value ? null : image.value))
 
 const items = computed<MenuItem[]>(() => {
   const off = props.readOnly ? { disabled: true, reason: '另一个窗口在改' } : {}

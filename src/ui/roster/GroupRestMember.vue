@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useImageSrc } from '../kit/use-image'
 import { computed, ref } from 'vue'
 import type { RestAction, RestHealth, RestKind, RestRollGroup, RestRow } from '../../rules/kernel/rest'
 import { REST_HEALTH_MODES } from '../../stores/group-rest'
@@ -15,7 +16,8 @@ const emit = defineEmits<{
 }>()
 
 const broken = ref(false)
-const src = computed(() => !broken.value && /^(https?:|data:|blob:)/.test(props.member.img ?? '') ? props.member.img : null)
+const image = useImageSrc(() => props.member.img)
+const src = computed(() => (broken.value ? null : image.value))
 const meta = computed(() => props.member.options?.meta)
 const pools = computed(() => props.member.options?.pools ?? [])
 const orderedPools = computed(() => (props.member.order ?? pools.value.map((p) => p.id)).map((id) => pools.value.find((p) => p.id === id)!).filter(Boolean))

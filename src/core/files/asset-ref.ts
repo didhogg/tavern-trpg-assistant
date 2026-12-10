@@ -1,0 +1,79 @@
+// 存档里的图片引用（P7-6）：人物头像等图片本身放用户库的图片表（blobs，按 sha256 存一份），数据里只留一行地址
+//   trpg-asset/<sha256>.<扩展名>
+// 为什么是这种地址：人物数据会交给结算小窗里的 Foundry，它的图片字段（FilePathField）只认「以图片扩展名结尾」的字符串；
+// 导出存档时按这行地址把图片一起打包（assets.ts collectAssetHashes），界面显示时按它从图片表取出（asset-urls.ts）。
+// 以前头像整张以 data:image 文字塞进人物数据（头像 / 代币图 / 原图三份，每步撤销再复制一份），存档动辄几十 MB。
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import type { BlobRecord } from '../db'
+
+export const ASSET_PREFIX = 'trpg-asset/'
+const PATH = /^trpg-asset\/([0-9a-f]{64})\.[a-z0-9]+$/
+const DATA = /^data:(image\/[a-z0-9.+-]+);base64,/i
+/** 图片类型 → 扩展名（Foundry 的图片扩展名表里都有）；没登记的类型不换出，原样留着。 */
+const EXTENSIONS: Record<string, string> = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/avif': 'avif', 'image/bmp': 'bmp', 'image/svg+xml': 'svg' }
+
+/** 这行字是图片表地址就交回图片编号（sha256），否则 null。 */
+export function assetHashOf(value: unknown): string | null {
+  return typeof value === 'string' ? PATH.exec(value)?.[1] ?? null : null
+}
+
+export const isDataImage = (value: unknown): value is string => typeof value === 'string' && value.length > 32 && value.startsWith('data:image/')
+
+/** data:image 文字 → 图片表的一行 + 地址；不是 base64 图片或类型没登记 = null。 */
+export function assetFromDataUrl(url: string, now: number): { path: string; record: BlobRecord } | null {
+  const head = DATA.exec(url)
+  if (!head) return null
+  const mime = head[1].toLowerCase()
+  const ext = EXTENSIONS[mime]
+  if (!ext) return null
+  let bytes: Uint8Array
+  try {
+    const raw = atob(url.slice(head[0].length))
+    bytes = new Uint8Array(raw.length)
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+  } catch { return null }
+  const hash = bytesToHex(sha256(bytes))
+  return { path: `${ASSET_PREFIX}${hash}.${ext}`, record: { hash, bytes, mime, size: bytes.length, createdAt: now } }
+}
+
+/**
+ * 把一份数据里所有 data:image 文字换成图片表地址（同步，可在 IndexedDB 事务里用）。没变的部分原样交回（不复制）；
+ * 同一张图出现多次只解码一次。records = 要写进图片表的行（按编号去重）。
+ */
+export function externalizeImages<T>(value: T, now: number): { value: T; changed: boolean; records: BlobRecord[] } {
+  const seen = new Map<string, string | null>()
+  const records = new Map<string, BlobRecord>()
+  const swap = (s: string): string => {
+    let path = seen.get(s)
+    if (path === undefined) {
+      const got = assetFromDataUrl(s, now)
+      path = got?.path ?? null
+      if (got) records.set(got.record.hash, got.record)
+      seen.set(s, path)
+    }
+    return path ?? s
+  }
+  const walk = (node: unknown): unknown => {
+    if (isDataImage(node)) return swap(node)
+    if (Array.isArray(node)) {
+      let out: unknown[] | null = null
+      for (let i = 0; i < node.length; i++) {
+        const next = walk(node[i])
+        if (next !== node[i]) { out ??= node.slice(); out[i] = next }
+      }
+      return out ?? node
+    }
+    if (node && typeof node === 'object') {
+      let out: Record<string, unknown> | null = null
+      for (const [key, item] of Object.entries(node)) {
+        const next = walk(item)
+        if (next !== item) { out ??= { ...(node as Record<string, unknown>) }; out[key] = next }
+      }
+      return out ?? node
+    }
+    return node
+  }
+  const next = walk(value) as T
+  return { value: next, changed: next !== value, records: [...records.values()] }
+}
