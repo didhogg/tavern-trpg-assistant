@@ -187,7 +187,7 @@ async function load(): Promise<void> {
     sourceLine.value = ''
     state.value = { kind: 'ok', d }
     enabled.value = !d.closed
-    // 后端说这一条还在整理（存完立刻发布、后台停手 5 秒才解析，§14）：整理完重读一次。只在这一处等，别的地方不用各自等（C2）
+    // 后端说这一条还在整理（存完立刻发布、后台停手一会儿（BREW_QUIET_MS）才解析，§14）：整理完重读一次。只在这一处等，别的地方不用各自等（C2）
     if (d.pending) void s.backend.library.brewQueue.settled().then(() => { if (state.value.kind === 'ok' && state.value.d === d) void load() })
     void loadExtras(d.item)
     void loadEntity(d.item)

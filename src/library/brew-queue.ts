@@ -3,6 +3,12 @@
 // - 等待中又有编辑：重新计时，连着改只跑一次；
 // - 正在跑的时候又要编辑：先取消这一轮、等它放开修改锁（yield），编辑写完再重新排队；
 // - 跑失败（例如缺依赖）：不发布，脏标记留着，last 记原因，下次编辑或手动再触发时重试。
+/**
+ * 存完到开始解析的停手时间（P7-8 ④，驾驶员 12-10 批准从 5 秒缩到 0.8 秒）：连着点几次保存仍合并成一次；
+ * 解析中途又存，照旧先停这一轮（yield）再重排。
+ */
+export const BREW_QUIET_MS = 800
+
 export class BrewParseQueue {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly running = new Map<string, { abort: AbortController; done: Promise<void> }>()
@@ -10,7 +16,7 @@ export class BrewParseQueue {
   /** 最近一次的结果（或出错原因），按资料集。 */
   readonly last = new Map<string, unknown>()
 
-  constructor(private readonly run: (codeSet: string, signal: AbortSignal) => Promise<unknown>, private readonly quietMs = 5000) {}
+  constructor(private readonly run: (codeSet: string, signal: AbortSignal) => Promise<unknown>, private readonly quietMs = BREW_QUIET_MS) {}
 
   /** 编辑写完原文：停手 quietMs 之后解析一次（已在等的重新计时）。 */
   trigger(codeSet: string): void {

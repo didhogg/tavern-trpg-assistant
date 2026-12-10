@@ -62,7 +62,7 @@ import { suggestDownloads, type DownloadSuggestion, type MissingRef } from '../l
 import { DownloadEstimator, type DownloadEstimate, type EstimateInput, type EstimateOptions } from '../library/download-estimate'
 import { CatalogPrefetch, DEFAULT_PREFETCH_CODE_SETS } from '../library/prefetch'
 import { checkCorePacks } from '../rules/kernel/core-pack'
-import { BrewParseQueue } from '../library/brew-queue'
+import { BREW_QUIET_MS, BrewParseQueue } from '../library/brew-queue'
 
 export interface LibraryBackend {
   /** 启动时建好 R0、恢复未完成操作；boot 里等它。 */
@@ -195,7 +195,7 @@ export function createBackend(opts: BackendOptions): Backend {
   const schedule = convertSchedule(() => precompute, () => tasks.transferring())
   const queue = schedule.queue
   const logs = new LogStore(db)
-  // P5.5 U2：编辑只写原文就发布，停手 5 秒后后台批量解析（brew-queue.ts）
+  // P5.5 U2：编辑只写原文就发布，停手一会儿后后台批量解析（brew-queue.ts；P7-8 ④ 驾驶员 12-10 批准 5 秒缩到 0.8 秒）
   let brewQueue: BrewParseQueue | null = null
   const service = new LibraryService({
     db, revisions, operations, openFrame, pluginRoot, onDataChanged: async (codeSet) => queue.trigger(codeSet), onLog: logs.sink(),
@@ -219,7 +219,7 @@ export function createBackend(opts: BackendOptions): Backend {
     const report = await service.reparseBrew(set.id, signal)
     scoped.reset()
     return report
-  }, 5000)
+  }, BREW_QUIET_MS)
   const brewPairs = new BrewPairs(service)
   const updates: OfficialUpdates = new OfficialUpdates({ db, revisions, files, directory, startOfficial: (id, taskOpts) => tasks.startOfficial(id, taskOpts) })
   const sorting = new Sorting(service)

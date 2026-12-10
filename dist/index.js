@@ -29153,7 +29153,6 @@ async function Qpe({ pluginRoot: e, fetchImpl: t = fetch }) {
 		missing: s
 	};
 }
-// src/library/brew-queue.ts
 var $pe = class {
 	run;
 	quietMs;
@@ -29161,7 +29160,7 @@ var $pe = class {
 	running = /* @__PURE__ */ new Map();
 	waiters = /* @__PURE__ */ new Map();
 	last = /* @__PURE__ */ new Map();
-	constructor(e, t = 5e3) {
+	constructor(e, t = 800) {
 		this.run = e, this.quietMs = t;
 	}
 	trigger(e) {
@@ -29271,7 +29270,7 @@ function tme(e) {
 		};
 		let r = await h.reparseBrew(n.id, t);
 		return y.reset(), r;
-	}, 5e3);
+	}, 800);
 	let b = new Ph(h), x = new ule({
 		db: r,
 		revisions: a,
@@ -29605,7 +29604,7 @@ function tme(e) {
 		saves: M,
 		people: be,
 		runtime: ee,
-		appVersion: "0.6.6",
+		appVersion: "0.6.7",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : A(e);
@@ -30279,7 +30278,7 @@ function gme() {
 	return e;
 }
 // src/core/services.ts
-var Hy = "0.6.6";
+var Hy = "0.6.7";
 function Uy(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? gme(), r = new rme(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : ame(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new ime(r, {
 		rules: n,
