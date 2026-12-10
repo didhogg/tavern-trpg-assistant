@@ -64,6 +64,9 @@ function allItems(): Promise<any[]> {
 }
 /** 作者导入时要读的三类合集包（CompendiumCacheUtil 自己的三个清单：附加资料、替换资料、物品图片；P7-6 真机实测导入一件物品三类都读）。 */
 const PACK_LISTS = ['getAdditionalDataCompendiums', 'getReplacementDataCompendiums', 'getActorItemImageCompendiums'] as const
+/** 作者按名字查合集包的三个入口（CompendiumCache）；预热时用查不到的假条目调一遍，只为建查找表。 */
+const LOOKUPS = ['pGetAdditionalDataDoc', 'gGetReplacementDataDocMeta', 'pGetAdditionalDataImage'] as const
+const WARM_PROBE = { name: '__trpg_assistant_warm__', source: 'PHB' }
 /** 作者给人物导入时会对照附加资料的条目种类（CompendiumCacheUtil.getAdditionalDataCompendiums 认的种类里，人物用得到的）。 */
 const CHARACTER_KINDS = ['class', 'subclass', 'classFeature', 'subclassFeature', 'race', 'raceFeature', 'background', 'backgroundFeature', 'feat', 'optionalfeature', 'item', 'spell']
 /**
@@ -78,6 +81,13 @@ export const warmItems = async (): Promise<number> => {
   for (const pack of packs.values()) {
     await new Promise((resolve) => setTimeout(resolve, 0))
     await cache.pGetCompendiumData(pack, { isContent: true })
+  }
+  // 作者在合集包之上还有一层按名字的查找表（CompendiumCacheBackendData 等，第一次查时把每个文档 toObject 建表，不过期）：
+  // 用一个查不到的假条目走作者自己的三个查询入口，让它把表建好（只读；真机实测第一次导入物品省下约 1 秒）
+  const lookups = plutoniumBuild?.CompendiumCache
+  for (const kind of CHARACTER_KINDS) for (const fn of LOOKUPS) {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await lookups?.[fn]?.(kind, WARM_PROBE)
   }
   return items.length
 }

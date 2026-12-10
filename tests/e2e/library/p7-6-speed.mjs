@@ -2,6 +2,7 @@
 //   A 头像进图片表：上传截取 → 存档里只有图片表地址、页头能显示 → 重新截取能读 → 导出再导入图片还在 → 旧存档（内嵌 data:image）刷新后自动迁移
 //   B 读数缓存：刷新后名单卡片立刻有数、点人立刻出人物页且和现读一致；存档里被改过的人不用缓存（显示的第一眼就是新值）
 //   C 库搜索：成批定位和逐条定位结果完全相同；搜索、打开全库搜索的用时
+//   D 预热后第一次从库加物品：作者导入 ≤500 毫秒（合集包和作者查找表都已提前备好）
 // 截图 work/p7-6/shots-<engine>/；界面验收只由驾驶员给。用法：ENGINE=chrome|webkit node tests/e2e/library/p7-6-speed.mjs
 import { rm, mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
@@ -21,7 +22,8 @@ page.setDefaultTimeout(60_000)
 const errors = []
 page.on('pageerror', (e) => errors.push(String(e.message ?? e).slice(0, 300)))
 let warmed = 0
-page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`); if (m.text().includes('预热用时')) warmed++ })
+let importWarmed = 0
+page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`); if (m.text().includes('预热用时')) warmed++; if (m.text().includes('作者导入预读用时')) importWarmed++ })
 /** 刷新前等这一轮预热做完（预热读文件时刷新页面，WebKit 会把被中断的读取记成报错）。 */
 const warmDone = async (n) => { for (let i = 0; i < 200 && warmed < n; i++) await settle(page, 100) }
 const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` })
@@ -219,6 +221,27 @@ try {
   const typeMs = Date.now() - t2
   await shot('c1-search')
   check('C2 再次打开全库搜索 ≤400 毫秒、输入后出结果 ≤500 毫秒', againOpen <= 400 && typeMs <= 500, JSON.stringify({ firstOpen, againOpen, typeMs }))
+
+  // ---- D 预热后第一次从库加物品 ----
+  await page.locator('.trpg-modal__close').click().catch(() => undefined); await settle(page, 300)
+  await boot(); await warmDone(boots - 1)
+  // 打开人物后作者导入预读在空闲时跑（玩家挑物品的那几秒）；等它做完再加，和真人操作一样
+  const before = importWarmed
+  if (!(await page.locator('.trpg-window').count())) await page.locator('.trpg-ball').click()
+  await ev(`(async () => { const ps = p._s.get('person'); ps.open(${JSON.stringify(made[1])}); await new Promise(r => { const w = () => (ps.sheet && !ps.loading) ? r() : setTimeout(w, 20); w() }) })()`)
+  for (let i = 0; i < 150 && importWarmed === before; i++) await settle(page, 100)
+  const added = await ev(`(async () => {
+    const lib = await be.kernelSave.libraryOf(camp.owner.ownerKey)
+    const hit = (await be.library.scoped.search(lib, '长剑')).find(h => h.ref?.prop === 'item')
+    const ps = p._s.get('person')
+    const k0 = await be.kernelSave.read(camp.owner.ownerKey)
+    const t = performance.now(); const st = await ps.importStep(JSON.parse(JSON.stringify(hit.ref)), [], undefined, {}); const step = performance.now() - t
+    const ok = st?.status === 'ready' ? await ps.importConfirm('测速-加长剑', st.changes) : st?.status
+    const k1 = await be.kernelSave.read(camp.owner.ownerKey)
+    if (ok === true && k1.revision === k0.revision + 1) await ps.undo()
+    return { step: Math.round(step), run: st?.split?.run, ok }
+  })()`)
+  check('D1 预热后第一次从库加物品：作者导入 ≤500 毫秒', added.ok === true && added.step <= 500, JSON.stringify(added))
 } catch (e) {
   check('测试流程没中断', false, String(e?.stack ?? e).slice(0, 900))
   await shot('99-crash').catch(() => undefined)

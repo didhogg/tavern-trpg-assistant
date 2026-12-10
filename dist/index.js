@@ -64106,48 +64106,60 @@ var SR = [
 		write: P
 	};
 }), VOe = 1e4, HOe = Cb("warmup", () => {
-	let e = wb(), t = Tb(), n = yR(), r = uR(), i = 0, a = null, o = async () => {
+	let e = wb(), t = Tb(), n = yR(), r = TR(), i = uR(), a = 0, o = null, s = null, c = async () => {
 		let e = globalThis.requestIdleCallback;
 		await new Promise((t) => e ? e(() => t(), { timeout: 500 }) : setTimeout(t, 30)), await n.whenIdle();
-	}, s = 0, c = async (t) => {
-		let { session: n } = await e.svc().backend.kernel.session(t);
-		await n.call("warmImport"), s = Date.now();
-	}, l = (e) => {
-		!r.windowOpen || t.readOnly || t.owner?.ownerKey !== e || Date.now() - s < 5e4 || c(e).catch((e) => console.warn("[trpg-assistant] 续作者缓存没成功", e));
-	}, u = null;
-	Zi(() => r.windowOpen, (e) => {
-		e && u && l(u);
-	});
-	function d() {
-		a &&= (clearInterval(a), null), u = null;
+	}, l = 0, u = null;
+	function d(t) {
+		return u ??= (async () => {
+			try {
+				await c();
+				let { session: n } = await e.svc().backend.kernel.session(t), r = performance.now();
+				await n.call("warmImport"), l = Date.now(), console.debug("[trpg-assistant] 作者导入预读用时", Math.round(performance.now() - r));
+			} catch (e) {
+				console.warn("[trpg-assistant] 作者导入预读没成功（不影响使用，只是第一次从库加会慢一点）", e);
+			} finally {
+				u = null;
+			}
+		})(), u;
 	}
-	async function f(r) {
-		let s = ++i;
-		if (d(), !r) return;
-		let f = () => s === i && t.owner?.ownerKey === r, m = performance.now();
+	let f = (e, n) => i.windowOpen && !t.readOnly && t.owner?.ownerKey === e && (n ? l === 0 : l > 0) && Date.now() - l >= 5e4;
+	Zi(() => [r.id, r.loading], ([e, t]) => {
+		e && !t && s && f(s, !0) && d(s);
+	}), Zi(() => i.windowOpen, (e) => {
+		e && s && f(s, !1) && d(s);
+	});
+	function p() {
+		o &&= (clearInterval(o), null), s = null, l = 0;
+	}
+	async function m(r) {
+		let i = ++a;
+		if (p(), !r) return;
+		s = r, o = setInterval(() => {
+			s && f(s, !1) && d(s);
+		}, VOe);
+		let l = () => i === a && t.owner?.ownerKey === r, u = performance.now();
 		try {
-			if (await n.load(), !f()) return;
+			if (await n.load(), !l()) return;
 			let t = n.visible.map((e) => e.id), i = [...t, ...n.rows.map((e) => e.id).filter((e) => !t.includes(e))];
-			if (await e.svc().backend.views.prefetch(r, i, o), !f() || (await o(), await c(r), !f() || !t[0])) return;
-			await o(), await p(r, t[0]), console.debug("[trpg-assistant] 预热用时", Math.round(performance.now() - m));
+			if (await e.svc().backend.views.prefetch(r, i, c), !l() || !t[0]) return;
+			await c(), await h(r, t[0]), console.debug("[trpg-assistant] 预热用时", Math.round(performance.now() - u));
 		} catch (e) {
-			f() && console.warn("[trpg-assistant] 预热没做完（不影响使用，只是第一下会慢一点）", e);
-		} finally {
-			f() && (u = r, a = setInterval(() => l(r), VOe));
+			l() && console.warn("[trpg-assistant] 预热没做完（不影响使用，只是第一下会慢一点）", e);
 		}
 	}
-	async function p(t, r) {
-		let i = TR(), a = e.svc().backend.views, o = [.../* @__PURE__ */ new Set([...SR, ...CR])];
-		await i.serial(async () => {
-			await n.loadActor(r);
-			let e = await a.sheet(t, r, {
+	async function h(t, i) {
+		let a = e.svc().backend.views, o = [.../* @__PURE__ */ new Set([...SR, ...CR])];
+		await r.serial(async () => {
+			await n.loadActor(i);
+			let e = await a.sheet(t, i, {
 				kind: "page",
 				parts: o
 			});
-			e.status === "complete" && await a.remember(t, r, e.print, o, e.result);
+			e.status === "complete" && await a.remember(t, i, e.print, o, e.result);
 		});
 	}
-	return { start: f };
+	return { start: m };
 });
 // src/ui/shell/boot.ts
 async function ER(e, t) {
