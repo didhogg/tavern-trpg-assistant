@@ -210,3 +210,81 @@
 
 .trpg-window[data-layout='narrow'] .ps-head-ai small { display: none; }
 .ps-head-ai small { white-space: nowrap; }
+
+/* ───────── T7 书：整章常驻确认 ───────── */
+.ai-confirm { width: min(340px, calc(100vw - 16px)); }
+.ai-confirm__q { margin: 0; font-weight: var(--fw-semibold); }
+.ai-confirm__act { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+
+/* ───────── T7 书：阅读器正文上的 AI 层（眼睛 + 2px 色条） ───────── */
+.lib-dbody[data-ai-eyes='true'] { position: relative; }
+.lib-dbody[data-ai-eyes='true'] [data-reader-heading] { padding-inline-end: 36px; }
+.ai-rlayer { position: absolute; inset: 0; pointer-events: none; }
+.ai-rlayer__eye { position: absolute; right: var(--sp-3); pointer-events: auto; }
+.ai-rbar { position: absolute; left: 6px; width: 2px; border-radius: 1px; pointer-events: none; }
+.ai-rbar[data-mode='constant'] { background: var(--primary); }
+.ai-rbar[data-mode='mention'] { background: var(--success-text); }
+.ai-rbar[data-mode='names'] { background: var(--accent); }
+/* 目录：每行 = 名字按钮 + 眼睛；没开的平时不显示，悬停 / 聚焦才出现（触屏常淡显） */
+.lib-toc__row { display: flex; align-items: center; min-width: 0; }
+.lib-toc__row > button { flex: 1; min-width: 0; }
+.lib-toc__ai { flex: none; padding-inline-end: var(--sp-1); opacity: 0; transition: opacity var(--dur-fast) var(--ease-std); }
+.lib-toc__row:hover .lib-toc__ai, .lib-toc__row:focus-within .lib-toc__ai, .lib-toc__row[data-ai-on='true'] .lib-toc__ai { opacity: 1; }
+@media (hover: none) { .lib-toc__ai { opacity: 0.7; } }
+.lib-toc__ai-only { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0 var(--sp-3); border-bottom: var(--border) solid var(--line); color: var(--text2); font-size: var(--fs-sm); cursor: pointer; }
+.lib-toc__empty { padding: var(--sp-3); }
+.lib-rbar__ai { display: inline-flex; align-items: center; gap: var(--sp-1); margin-inline-start: auto; color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; }
+.lib-rbar__ai:empty { display: none; }
+
+/* ───────── T7 书：书籍与章节管理（左目录 / 右详情；窄 = 分步） ───────── */
+.ai-book { container-type: inline-size; display: flex; flex-direction: column; gap: var(--sp-3); flex: 1; min-height: 0; }
+.ai-book__bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding-bottom: var(--sp-2); border-bottom: var(--border) solid var(--line); }
+.ai-book__sum { flex: 1; min-width: 0; color: var(--text2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.ai-book__cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--sp-4); flex: 1; min-height: 0; }
+.ai-book__toc, .ai-book__detail { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-2); min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.ai-book__detail { padding-left: var(--sp-4); border-left: var(--border) solid var(--line); }
+.ai-book__list, .ai-book__sections { display: grid; margin: 0; padding: 0; list-style: none; }
+.ai-book__sections { padding-left: var(--sp-5); }
+.ai-book__row { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--hit); min-width: 0; border-radius: var(--r-sm); }
+.ai-book__row[data-depth='true'] { padding-left: var(--sp-4); }
+.ai-book__row[aria-current='true'] { background: var(--primary-tint); }
+.ai-book__row .trpg-check { flex: none; }
+.ai-book__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--sp-1); border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; min-height: var(--hit); }
+.ai-book__chapter > .ai-book__row .ai-book__name { font-weight: var(--fw-semibold); }
+.ai-book__title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.ai-book__detail .trpg-seg { width: 100%; }
+.ai-book__detail .trpg-seg button { flex: 1; padding: 0 4px; }
+.ai-book__detail .ai-ctx__text { max-height: none; }
+.ai-book__back { display: none; justify-self: start; }
+@container (max-width: 480px) {
+  .ai-book__cols { grid-template-columns: minmax(0, 1fr); }
+  .ai-book__detail { padding-left: 0; border-left: 0; }
+  .ai-book[data-step='list'] .ai-book__detail { display: none; }
+  .ai-book[data-step='detail'] .ai-book__toc { display: none; }
+  .ai-book__back { display: inline-flex; }
+}
+
+/* 选择书籍 */
+.ai-book-pick { display: grid; margin: 0; padding: 0; list-style: none; border-top: var(--border) solid var(--line); }
+.ai-book-pick__row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--hit-touch); padding: 0 var(--sp-2); border: 0; border-bottom: var(--border) solid var(--line); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ai-book-pick__row:hover { background: var(--bg-hover); }
+.ai-book-pick__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-detail__books { margin-top: var(--sp-1); border: var(--border) dashed var(--line); border-radius: var(--r-md); padding-left: var(--sp-3); }
+.ai-detail__books .ai-sub { font-weight: var(--fw-regular); }
+
+/* 完整提示词 */
+.ai-prompt__tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.ai-prompt__only { display: inline-flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; color: var(--text2); font-size: var(--fs-sm); cursor: pointer; }
+.ai-prompt { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.ai-prompt__msg { min-width: 0; border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.ai-prompt__msg[data-ours='true'] { border-left: 3px solid var(--primary); }
+.ai-prompt__head { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--hit); padding: 0 var(--sp-2); border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ai-prompt__no { flex: none; color: var(--text3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.ai-prompt__peek { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text2); font-size: var(--fs-sm); }
+.ai-prompt__text { margin: 0 var(--sp-2) var(--sp-2); max-height: 420px; }
+/* 目录里的眼睛不吃阅读器目录按钮的通用样式（.lib-toc button 的内边距、左边框） */
+.lib-toc .lib-toc__ai .ai-eye { display: inline-grid; min-height: 0; padding: 0; border: 0; color: var(--text3); }
+.lib-toc .lib-toc__ai .ai-eye[data-tone='primary'] { color: var(--primary); }
+.lib-toc .lib-toc__ai .ai-eye[data-tone='success'] { color: var(--success-text); }
+.lib-toc .lib-toc__ai .ai-eye[data-tone='accent'] { color: var(--accent-text); }
+.lib-toc .lib-toc__ai .ai-eye[data-tone='danger'] { color: var(--danger-text); }

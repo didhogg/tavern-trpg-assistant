@@ -54,6 +54,8 @@ export const aiChannelSchema = z.object({
   sticky: count.nullable(),
   /** 本插件条目能否被别的条目连锁触发、能否连锁触发别的。 */
   recursion: z.boolean(),
+  /** 书的整章 / 整本设常驻时，超过这么多 token 先确认（T7，§6.7 第 5 条）。老存档没有这一项 = 默认值。 */
+  chapterLimit: count,
 })
 export type AiChannel = z.infer<typeof aiChannelSchema>
 
@@ -86,7 +88,7 @@ export function defaultAiSettings(): AiSettings {
     presetTweaks: {},
     overrides: {},
     manualSnapshot: null,
-    channel: { position: 1, depth: 1, role: 0, scanDepth: null, sticky: null, recursion: true },
+    channel: { position: 1, depth: 1, role: 0, scanDepth: null, sticky: null, recursion: true, chapterLimit: 3000 },
   }
 }
 

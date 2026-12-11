@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import type { AiViewBlock, AiViewNode } from '../../ai/view'
-import { useAiStore } from '../../stores/ai'
+import { isLightable, useAiStore } from '../../stores/ai'
+import { isBookId } from '../../ai/books'
 import { useToastStore } from '../../stores/toast'
 import HoverTip from '../kit/HoverTip.vue'
 import Icon from '../kit/Icon.vue'
 import AiEyePanel from './AiEyePanel.vue'
+import { setGuarded } from './book-confirm'
 import { eyePanel, modKey, nextEyeId, touchFirst } from './eye-panel'
 import { eyeLook, eyeTip } from './labels'
 import { useAiPrefs } from './prefs'
@@ -28,9 +30,9 @@ const btn = ref<HTMLButtonElement | null>(null)
 const tgt = computed<string | readonly string[]>(() => (typeof props.target !== 'string' && props.target.length === 1 ? props.target[0] : props.target))
 const node = computed<AiViewNode | AiViewBlock | null>(() => ai.look(tgt.value))
 const isNode = (t: AiViewNode | AiViewBlock): t is AiViewNode => 'check' in t
-/** 库条目（ref:…）不在树上也能点亮；别的节点还没算到 / 体系不支持 = 不显示（点了也改不了）。 */
-const entryRef = computed(() => (typeof tgt.value === 'string' ? [tgt.value] : tgt.value).every((id) => id.startsWith('ref:')))
-const hidden = computed(() => ai.view.at === null || (!props.always && !ai.view.enabled && prefs.hideEyesWhenOff) || (!node.value && !entryRef.value))
+/** 库条目（ref:…）、书（book/…）不在树上也能点亮；别的节点还没算到 / 体系不支持 = 不显示（点了也改不了）。 */
+const lightable = computed(() => (typeof tgt.value === 'string' ? [tgt.value] : tgt.value).every(isLightable))
+const hidden = computed(() => ai.view.at === null || (!props.always && !ai.view.enabled && prefs.hideEyesWhenOff) || (!node.value && !lightable.value))
 const look = computed(() => {
   const t = node.value
   if (!t) return eyeLook({ mode: 'off' })
@@ -59,12 +61,17 @@ function closePanel(): void {
   btn.value?.focus({ preventScroll: true })
 }
 
-function flip(): void {
-  try { ai.flip(tgt.value, prefs.defaultLit) } catch (error) {
-    console.warn('[trpg-assistant] 眼睛开关没改成', error)
-    toast.error(`没改成：${error instanceof Error ? error.message : String(error)}`)
-    return
-  }
+const fail = (error: unknown): void => {
+  console.warn('[trpg-assistant] 眼睛开关没改成', error)
+  toast.error(`没改成：${error instanceof Error ? error.message : String(error)}`)
+}
+async function flip(): Promise<void> {
+  const t = tgt.value
+  try {
+    // 书的整章 / 整本点亮成常驻：超阈值先问一句（book-confirm.ts）
+    if (typeof t === 'string' && isBookId(t) && !ai.shownOf(t)) await setGuarded(t, ai.lightMode(t, prefs.defaultLit), props.name, btn.value)
+    else ai.flip(t, prefs.defaultLit)
+  } catch (error) { fail(error); return }
   if (!prefs.eyeHintSeen) {
     prefs.eyeHintSeen = true
     toast.info(touchFirst() ? '长按眼睛可调详细送法与触发词' : `${modKey()}+点击（或右键）眼睛可调详细送法`)
@@ -86,7 +93,7 @@ onBeforeUnmount(() => { clearTimeout(pressTimer); if (eyePanel.value?.owner === 
 function onClick(e: MouseEvent): void {
   if (swallowClick) { swallowClick = false; return }
   if (e.metaKey || e.ctrlKey || prefs.click === 'detail') openPanel(false)
-  else flip()
+  else void flip()
 }
 function onMenu(): void {
   if (swallowClick) return

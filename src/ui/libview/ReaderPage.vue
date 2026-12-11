@@ -15,6 +15,10 @@ import ReinstallBlock from './ReinstallBlock.vue'
 import { ownerByCorpus, ownerFromOpenPack } from './reinstall'
 import { headingKey, headingText, readerChapters, type ReaderHeading } from '../../library/reader-content'
 import type { ReaderPart, ReaderTarget } from './open'
+import AiEye from '../ai/AiEye.vue'
+import AiReaderLayer from '../ai/AiReaderLayer.vue'
+import { useAiStore } from '../../stores/ai'
+import { bookNodeId, readerBlockIds, type ReaderBlockIds } from '../../ai/books'
 
 /** 书 / 冒险阅读器（U9h）：弹窗里的一页。章节目录宽屏在左侧、窄屏是点【目录】展开的列表；正文用和条目同一套渲染器。冒险没下载时先下载。 */
 const props = defineProps<ReaderTarget & { readerKey?: string }>()
@@ -140,6 +144,33 @@ async function go(i: number, section?: string | null, index?: number | null, opt
   remember()
 }
 
+// ───────── AI 可见性（P11-1 T7，执行文档 §6.7 入口 A）：书 / 章 / 小节的眼睛与编号都来自后端 ai/books.ts ─────────
+const ai = useAiStore()
+const aiBook = computed(() => ({ set: props.set, prop: props.prop, id: props.id }))
+const aiBookId = computed(() => bookNodeId(aiBook.value))
+const dbody = ref<HTMLElement | null>(null)
+/** 每章的块编号留着（正文重读 / 换语言时跟着清空）。 */
+const blockIdCache = computed(() => { void chapters.value; return new Map<number, ReaderBlockIds>() })
+/** 第 i 章的块编号（和送达同一套拆法）。 */
+function aiIds(i: number): ReaderBlockIds {
+  let hit = blockIdCache.value.get(i)
+  if (!hit) { hit = readerBlockIds(aiBook.value, i, chapters.value[i]?.entry); blockIdCache.value.set(i, hit) }
+  return hit
+}
+/** 目录里一个小节对应的块编号（标题文字 + 第几个同名）；对不上 = null（不显示眼睛）。 */
+const aiSectionId = (i: number, h: ReaderHeading): string | null => aiIds(i).sections.find((s) => s.key === headingKey(h.name) && s.index === h.index)?.id ?? null
+/** 眼睛亮着（有送）：目录里没开的平时不显示眼睛，悬停才出现；「只看 AI 已开」按它筛。 */
+const aiOn = (id: string | null): boolean => !!id && ai.view.enabled && ai.shownOf(id)
+const aiOnly = ref(false)
+const tocChapters = computed(() => chapters.value.map((c, i) => ({ c, i })).filter(({ i }) => !aiOnly.value || aiOn(aiIds(i).chapter)))
+const tocHeadings = (i: number) => chapters.value[i].headings.map((h, j) => ({ h, j, id: aiSectionId(i, h) })).filter((x) => !aiOnly.value || aiOn(x.id))
+/** 页头「AI 3 节」：这本书现在送出去的块数（后端按送法计数）。 */
+const aiCount = computed(() => {
+  const n = ai.view.enabled ? ai.view.nodes.find((x) => x.id === aiBookId.value) : undefined
+  return n ? n.byMode.constant.n + n.byMode.mention.n + n.byMode.names.n : 0
+})
+const aiShown = computed(() => ai.view.at !== null)
+
 function toggleToc(): void { tocOpen.value = !tocOpen.value; remember() }
 /** 点章节名：第一次 = 跳到章首并展开小节；再点同一章 = 收起，正文停在原处。 */
 function openChapter(i: number): void {
@@ -163,38 +194,48 @@ function openSection(i: number, j: number, h: ReaderHeading): void { void go(i, 
         <b class="lib-name">{{ chapters[cur]?.name }}</b>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="cur === 0" @click="go(cur - 1)">上一章</button>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="cur >= chapters.length - 1" @click="go(cur + 1)">下一章</button>
+        <span v-if="aiShown" class="lib-rbar__ai"><span v-if="aiCount" data-testid="reader-ai-count">AI {{ aiCount }} 节</span><AiEye :target="aiBookId" :name="`《${name}》`" /></span>
         <MoreMenu v-if="menuItems.length" :label="name" :items="menuItems" data-testid="reader-more" @select="onMenu" />
       </div>
       <div class="lib-read" :data-toc="tocOpen">
         <aside v-if="tocOpen" class="lib-toc" data-testid="reader-toc-list">
-          <template v-for="(c, i) in chapters" :key="i">
-            <button
-              type="button" class="lib-toc__chapter"
-              :aria-expanded="c.headings.length ? i === expanded : undefined" :aria-current="i === cur && !selected?.section"
-              @click="openChapter(i)"
-            >
-              <Icon v-if="c.headings.length" class="lib-toc__caret" name="caret-right" :size="12" />
-              <span>{{ c.name }}</span>
-            </button>
+          <label v-if="aiShown && ai.view.enabled" class="lib-toc__ai-only"><input v-model="aiOnly" type="checkbox" data-testid="reader-ai-only" />只看 AI 已开</label>
+          <p v-if="aiOnly && !tocChapters.length" class="lib-muted lib-toc__empty">这本书还没有给 AI 的章节</p>
+          <template v-for="{ c, i } in tocChapters" :key="i">
+            <div class="lib-toc__row" :data-ai-on="aiOn(aiIds(i).chapter)">
+              <button
+                type="button" class="lib-toc__chapter"
+                :aria-expanded="c.headings.length ? i === expanded || aiOnly : undefined" :aria-current="i === cur && !selected?.section"
+                @click="openChapter(i)"
+              >
+                <Icon v-if="c.headings.length" class="lib-toc__caret" name="caret-right" :size="12" />
+                <span>{{ c.name }}</span>
+              </button>
+              <span class="lib-toc__ai"><AiEye :target="aiIds(i).chapter" :name="c.name" /></span>
+            </div>
             <Transition name="lib-toc-drop">
-              <div v-if="i === expanded && c.headings.length" class="lib-toc__sections">
+              <div v-if="(i === expanded || aiOnly) && c.headings.length" class="lib-toc__sections">
                 <div class="lib-toc__inner">
-                  <button
-                    v-for="(h, j) in c.headings" :key="j" type="button" class="lib-toc__section" :data-depth="h.depth > 0"
-                    :aria-current="!!selected?.section && headingKey(selected.section) === headingKey(h.name) && selected.ixNamedSection === h.index"
-                    @click="openSection(i, j, h)"
-                  >
-                    {{ headingText(h.name) }}
-                  </button>
+                  <div v-for="{ h, j, id } in tocHeadings(i)" :key="j" class="lib-toc__row" :data-ai-on="aiOn(id)">
+                    <button
+                      type="button" class="lib-toc__section" :data-depth="h.depth > 0"
+                      :aria-current="!!selected?.section && headingKey(selected.section) === headingKey(h.name) && selected.ixNamedSection === h.index"
+                      @click="openSection(i, j, h)"
+                    >
+                      {{ headingText(h.name) }}
+                    </button>
+                    <span v-if="id" class="lib-toc__ai"><AiEye :target="id" :name="`${c.name} › ${headingText(h.name)}`" /></span>
+                  </div>
                 </div>
               </div>
             </Transition>
           </template>
         </aside>
         <main ref="body" class="lib-mscroll" data-testid="reader-body" @scroll="remember">
-          <div class="lib-dbody">
+          <div ref="dbody" class="lib-dbody" :data-ai-eyes="aiShown ? 'true' : undefined">
             <p v-if="unavailable" class="lib-banner lib-banner--warn">{{ unavailable }}</p>
             <EntryBody :key="cur" :block="chapters[cur]?.entry" :code-set="codeSet" />
+            <AiReaderLayer v-if="aiShown && chapters[cur]" :book="aiBook" :chapter="cur" :entry="chapters[cur].entry" :chapter-name="chapters[cur].name" :host="dbody" />
           </div>
         </main>
       </div>

@@ -4,6 +4,7 @@ import { liveActorIds, pruneAiSettings, readAiSettings, type AiChannel, type AiM
 import { clearOverrides, presetOf, resetPreset as resetPresetOf, setNode, setOverrideMode, switchMode } from '../ai/tree'
 import { aiView, summarize, type AiView, type AiViewBlock, type AiViewNode } from '../ai/view'
 import { importSaveRefs as importSaveRefsOf } from '../ai/pool'
+import { bookChain, isBookId, type BookChoice, type BookId, type BookOutline } from '../ai/books'
 import { hashValue } from '../core/hash'
 import { systemSpec } from '../rules/system-modules'
 import { personBlocks, rosterListText, type PersonBlock } from '../ai/people-text'
@@ -21,6 +22,11 @@ import { useToastStore } from './toast'
  */
 /** 库条目编号 ref:<库>|<类别>|<编号>（三段都有才算）。 */
 const isEntryRef = (id: string): boolean => /^ref:[^|]+\|[^|]+\|.+/.test(id)
+/**
+ * 不在开关树上也能直接点亮的编号：库条目（T6，在资料库里点亮）、书 / 章 / 小节（T7，在阅读器里点亮）。
+ * 写成它自己的手改；下次重算就进树（书：开关表里提到过的书才读章节进树）。
+ */
+export const isLightable = (id: string): boolean => isEntryRef(id) || isBookId(id)
 
 export const useAiStore = defineStore('ai', () => {
   const campaign = useCampaignStore()
@@ -119,6 +125,7 @@ export const useAiStore = defineStore('ai', () => {
     run: delivery.lastRun.value,
     skipped: delivery.skippedList.value,
     calibration: delivery.calibration.value,
+    prompt: delivery.prompt.value,
   }))
 
   const aiSpec = () => systemSpec(family())?.ai
@@ -136,7 +143,7 @@ export const useAiStore = defineStore('ai', () => {
   function set(target: string | readonly string[], patch: { mode?: AiSendMode; keys?: string[] | null; reset?: true }): void {
     const tree = treeOrThrow()
     const ids = typeof target === 'string' ? [target] : [...target]
-    for (const id of ids) if (!tree.byId.has(id) && !isEntryRef(id)) throw new Error(`开关树上没有这个节点：${id}`)
+    for (const id of ids) if (!tree.byId.has(id) && !isLightable(id)) throw new Error(`开关树上没有这个节点：${id}`)
     write((cur) => {
       let next = cur
       for (const nodeId of ids) {
@@ -163,10 +170,19 @@ export const useAiStore = defineStore('ai', () => {
     if (typeof target !== 'string') return summarize(view.value, target)
     const hit = view.value.blocks.find((b) => b.id === target) ?? view.value.nodes.find((n) => n.id === target)
     if (hit) return hit
-    // 刚在资料库里点亮、还没重算进树的库条目：先按开关表里的手改送法显示，不等下一次重算
-    const m = isEntryRef(target) ? settings.value.overrides[target]?.mode : undefined
-    if (!m || m === 'inherit') return null
-    return { id: target, label: target, parent: null, mode: m, overridden: true, status: m === 'off' ? 'off' : m === 'mention' ? 'waiting' : m === 'names' ? 'names' : 'constant' }
+    // 刚点亮、还没重算进树的库条目 / 书：先按开关表里的手改送法显示（书的小节跟章、章跟整本），不等下一次重算
+    const chain = isEntryRef(target) ? [target] : isBookId(target) ? bookChain(target) : []
+    const m = chain.map((id) => settings.value.overrides[id]?.mode).find((x): x is Exclude<AiSendMode, 'inherit'> => !!x && x !== 'inherit')
+    if (!m) return null
+    return { id: target, label: target, parent: null, mode: m, overridden: settings.value.overrides[target]?.mode === m, status: m === 'off' ? 'off' : m === 'mention' ? 'waiting' : m === 'names' ? 'names' : 'constant' }
+  }
+
+  /** 从「不送」点亮时用哪种送法：上次的可见送法（lastVisible），从没设过 = fallback。 */
+  const lightMode = (id: string, fallback: AiVisibleMode): AiVisibleMode => settings.value.overrides[id]?.lastVisible ?? fallback
+  /** 现在算不算「有送」（眼睛亮着）：全送 / 半送 = 是。 */
+  function shownOf(target: string | readonly string[]): boolean {
+    const node = look(target)
+    return !!node && ('check' in node ? node.check === 'on' || node.check === 'mixed' : node.mode !== 'off')
   }
 
   /**
@@ -175,13 +191,11 @@ export const useAiStore = defineStore('ai', () => {
    */
   function flip(target: string | readonly string[], fallback: AiVisibleMode): void {
     const ids = typeof target === 'string' ? [target] : [...target]
-    const node = look(target)
-    if (!node && !ids.every(isEntryRef)) throw new Error(`开关树上没有这个节点：${ids.join('、')}`)
-    const shown = !!node && ('check' in node ? node.check === 'on' || node.check === 'mixed' : node.mode !== 'off')
-    if (shown) { set(ids, { mode: 'off' }); return }
+    if (!look(target) && !ids.every(isLightable)) throw new Error(`开关树上没有这个节点：${ids.join('、')}`)
+    if (shownOf(target)) { set(ids, { mode: 'off' }); return }
     const byMode = new Map<AiVisibleMode, string[]>()
     for (const id of ids) {
-      const m = settings.value.overrides[id]?.lastVisible ?? fallback
+      const m = lightMode(id, fallback)
       byMode.set(m, [...(byMode.get(m) ?? []), id])
     }
     for (const [mode, list] of byMode) set(list, { mode })
@@ -255,5 +269,33 @@ export const useAiStore = defineStore('ai', () => {
   /** AI 中心「↻ 刷新」：重算 + 酒馆预演一次（不发送）。 */
   const preview = (): Promise<void> => delivery.preview()
 
-  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, importSaveRefs, skipOnce, flip, look, tick, resetAll, preview }
+  // ───────── 书（T7）：阅读器与书籍管理器读写同一份开关；下面几个是读章节 / 原文 / 估 token 的入口 ─────────
+
+  /** 本战役开着的书与冒险（「+ 选择书籍…」）。 */
+  async function books(): Promise<BookChoice[]> {
+    const ownerKey = campaign.owner?.ownerKey
+    if (!ownerKey) throw new Error('没有打开的战役')
+    return app.svc().backend.ai.books(ownerKey)
+  }
+  /** 书籍管理器「清空本书」：这本书（含各章各节）的手改送法与触发词全部去掉 = 不再送；可撤销。 */
+  function clearBook(bookId: string): void {
+    if (!isBookId(bookId)) throw new Error(`不是书的编号：${bookId}`)
+    batch('清空这本书的 AI 设置', (cur) => ({ ...cur, overrides: Object.fromEntries(Object.entries(cur.overrides).filter(([id]) => id !== bookId && !id.startsWith(`${bookId}/`))) }))
+  }
+  /** 一本书的章与小节块（编号和送达同一套）。 */
+  const outline = (book: BookId): Promise<BookOutline> => delivery.outline(book)
+  /** 书的一块要送的纯文字与 token（不管现在送不送）。 */
+  const peek = (blockId: string): Promise<{ title: string; text: string; tokens: number | null }> => delivery.peekBook(blockId)
+  /** 书 / 章合起来约多少 token（不管送不送）；数不出来 = null。 */
+  const measure = (nodeId: string): Promise<number | null> => delivery.measureBook(nodeId)
+  /**
+   * 整章 / 整本设常驻前的确认（§6.7 第 5 条）：超过通道参数「整章确认阈值」就返回约多少 token，没超 / 不是书的章或整本 = null。
+   */
+  async function overLimit(target: string, mode: AiSendMode): Promise<number | null> {
+    if (mode !== 'constant' || !isBookId(target) || bookChain(target).length > 2) return null
+    const tokens = await delivery.measureBook(target)
+    return tokens !== null && tokens > settings.value.channel.chapterLimit ? tokens : null
+  }
+
+  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, importSaveRefs, skipOnce, flip, look, tick, resetAll, preview, books, outline, peek, overLimit, lightMode, shownOf, clearBook, measure }
 })

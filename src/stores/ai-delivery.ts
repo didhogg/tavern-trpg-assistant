@@ -1,5 +1,5 @@
 import { shallowRef } from 'vue'
-import { bookText, booksInSettings, chapterOutline, type BookOutline } from '../ai/books'
+import { bookOf, bookText, booksInSettings, chapterOutline, type BookId, type BookOutline } from '../ai/books'
 import { blockText, extensionKey, namesLine, nameVariants, planDelivery, triggerKeys, uidOf, withCandidates, worldInfoEntry, type DeliveryPlan } from '../ai/delivery'
 import { entryNodeId, type SavePool } from '../ai/pool'
 import type { PersonBlock } from '../ai/people-text'
@@ -9,7 +9,7 @@ import { AiTokens, ownText, type AiText } from '../ai/texts'
 import { activePool, activeRules, effectiveMode, type AiTree } from '../ai/tree'
 import type { Backend } from '../core/backend'
 import { refKey } from '../core/saves/split'
-import { AiChannelHost, entryTemplate, tokenCounter, type AiCalibration, type AiConstant, type AiRunRecord } from '../host/ai-channel'
+import { AiChannelHost, entryTemplate, tokenCounter, type AiCalibration, type AiConstant, type AiPromptSnapshot, type AiRunRecord } from '../host/ai-channel'
 import type { EntryRef } from '../library/scopes'
 import type { SystemModuleSpec } from '../rules/system-modules'
 import { categoryNames } from '../ui/libview/useCategoryNames'
@@ -66,6 +66,8 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
   const tokens = shallowRef<Map<string, number>>(new Map())
   /** 本轮临时跳过的块（界面显示用；真发一次后酒馆那头清空，这里跟着清）。 */
   const skippedList = shallowRef<string[]>([])
+  /** 最近一次酒馆拼好的整份提示词（预演或发送）。 */
+  const prompt = shallowRef<AiPromptSnapshot | null>(null)
   let counter: AiTokens | null = null
   /** 最近一份送达里 uid → 块编号（界面「这一轮触发了哪些」用）。 */
   const uids = new Map<number, string>()
@@ -79,6 +81,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     ready: () => current,
     onRun: (run) => { lastRun.value = run },
     onCalibrate: (c) => { calibration.value = c; skippedList.value = host.skippedBlocks() },
+    onPrompt: (p) => { prompt.value = p },
   })
 
   function schedule(): void {
@@ -86,15 +89,60 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     timer = setTimeout(() => { timer = undefined; current = safeRefresh() }, DEBOUNCE_MS)
   }
 
+  /** 一本书的章节（读一次留着；读失败下次再读）。 */
+  function outlineOf(id: BookId, backend: Backend = deps.backend()): Promise<BookOutline> {
+    const key = `${id.set}:${id.prop}:${id.id}`
+    let p = books.get(key)
+    if (!p) { p = backend.ai.book(id); books.set(key, p); p.catch(() => books.delete(key)) }
+    return p
+  }
+
   async function bookOutlines(settings: AiSettings, backend: Backend): Promise<BookOutline[]> {
     const out: BookOutline[] = []
     for (const id of booksInSettings(settings.overrides)) {
-      const key = `${id.set}:${id.prop}:${id.id}`
-      let p = books.get(key)
-      if (!p) { p = backend.ai.book(id); books.set(key, p); p.catch(() => books.delete(key)) }
-      try { out.push(await p) } catch (e) { console.warn(`[trpg-assistant] AI 送达：书 ${key} 读不出来`, e) }
+      try { out.push(await outlineOf(id, backend)) } catch (e) { console.warn(`[trpg-assistant] AI 送达：书 ${id.set}:${id.prop}:${id.id} 读不出来`, e) }
     }
     return out
+  }
+
+  /**
+   * 书的一块（不管送不送）：标题 + 纯文字 + token（书籍管理器右栏预览、整章常驻前的确认用；T7）。
+   * 和送达同一套出字（bookText）；算过的留着（同一本书的正文不会在插件里改）。token 数不出来（酒馆没就绪）= null。
+   */
+  const peeked = new Map<string, Promise<{ title: string; text: string; tokens: number | null }>>()
+  function peekBook(blockId: string): Promise<{ title: string; text: string; tokens: number | null }> {
+    let p = peeked.get(blockId)
+    if (p) return p
+    p = (async () => {
+      const id = bookOf(blockId)
+      if (!id) throw new Error(`不是书的编号：${blockId}`)
+      const backend = deps.backend()
+      const outline = await outlineOf(id, backend)
+      const blk = outline.chapters.flatMap((c) => c.blocks).find((b) => b.nodeId === blockId)
+      if (!blk) throw new Error(`这本书里没有这一块：${blockId}`)
+      const t = await bookText(outline, blk, (entries) => backend.ai.renderEntries(outline.set, entries))
+      const count = tokenCounter()
+      if (count) counter ??= new AiTokens(count)
+      return { title: t.title, text: t.text, tokens: counter ? await counter.of(blockText(t.title, t.text)) : null }
+    })()
+    peeked.set(blockId, p)
+    p.catch(() => peeked.delete(blockId))
+    return p
+  }
+
+  /** 书 / 章合起来约多少 token（整章常驻前的确认）；数不出来 = null。 */
+  async function measureBook(nodeId: string): Promise<number | null> {
+    const id = bookOf(nodeId)
+    if (!id) return null
+    const outline = await outlineOf(id)
+    const blocks = outline.chapters.flatMap((c) => c.blocks).filter((b) => b.nodeId === nodeId || b.nodeId.startsWith(`${nodeId}/`))
+    let sum = 0
+    for (const b of blocks) {
+      const t = (await peekBook(b.nodeId)).tokens
+      if (t === null) return null
+      sum += t
+    }
+    return sum
   }
 
   async function refresh(): Promise<void> {
@@ -275,7 +323,11 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
   }
 
   return {
-    status, lastRun, calibration, snapshot, tokens, skippedList,
+    status, lastRun, calibration, snapshot, tokens, skippedList, prompt,
+    /** 一本书的章节（阅读器之外的地方要列章节时用，例如书籍管理器）。 */
+    outline: (id: BookId) => outlineOf(id),
+    peekBook,
+    measureBook,
     /** 插件启动时挂上酒馆事件。 */
     attach: () => host.attach(),
     detach: () => host.detach(),

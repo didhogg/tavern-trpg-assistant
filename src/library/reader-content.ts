@@ -70,6 +70,9 @@ export function readerSections(entry: unknown): { intro: unknown[]; sections: Re
         const at = sections.length
         sections.push({ name: String(item.name), key, index, depth, block: item })
         sections[at] = { ...sections[at], block: { ...item, entries: strip(item.entries, depth + 1) } }
+      } else if (child && typeof child === 'object' && !Array.isArray(child) && Array.isArray((child as NamedBlock).entries)) {
+        // 没名字的外壳（如无名 entries）里也可能包着带名字的小节：目录（bodyHeaders）会列出它们，这里同样拆出去，外壳留在原处
+        kept.push({ ...(child as NamedBlock), entries: strip((child as NamedBlock).entries, depth) })
       } else kept.push(child)
     }
     return kept

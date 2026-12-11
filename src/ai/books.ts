@@ -78,3 +78,49 @@ export function chapterOutline(book: BookOutline, chapter: number, names: string
   const ch = book.chapters[chapter]
   return `《${book.name}》${ch.name}${names.length ? `（含：${names.join('、')}）` : ''}`
 }
+
+// ───────── 阅读器、书籍管理器用（P11-1 T7）：编号一律在这里拼，界面不自己拼 ─────────
+
+/** 书 / 章 / 小节的编号（book/…）。 */
+export const isBookId = (id: string): boolean => /^book\/[^:/]+:[^:/]+:[^/]+/.test(id)
+
+/** 这个编号属于哪本书（book/<库>:<类别>:<编号>）；不是书 = null。 */
+export function bookOf(id: string): BookId | null {
+  const m = /^book\/([^:/]+):([^:/]+):([^/]+)/.exec(id)
+  return m ? { set: m[1], prop: m[2], id: m[3] } : null
+}
+
+/** 往上一层层的编号：小节 → [小节, 章, 书]；章 → [章, 书]；书 → [书]（和树上 overrideChain 同一口径）。 */
+export function bookChain(id: string): string[] {
+  const m = /^(book\/[^:/]+:[^:/]+:[^/]+)(?:\/(\d+)(?:\/(.+))?)?$/.exec(id)
+  if (!m) return []
+  const [, book, ch, blk] = m
+  if (blk !== undefined) return [id, `${book}/${ch}`, book]
+  if (ch !== undefined) return [id, book]
+  return [id]
+}
+
+/** 是章（book/…/<章序号>）。 */
+export const isChapterId = (id: string): boolean => /^book\/[^:/]+:[^:/]+:[^/]+\/\d+$/.test(id)
+
+/**
+ * 阅读器正文里一章的小节标题 → 块编号（和 bookOutline 同一套拆法与编号）。
+ * 正文标题按「标题文字 + 第几个同名」认：给 headingKey 与同名序号，返回编号；章首（第一个小节之前的内容）单列。
+ */
+export interface ReaderBlockIds {
+  chapter: string
+  intro: string | null
+  sections: Array<{ key: string; index: number; name: string; id: string }>
+}
+export function readerBlockIds(book: BookId, chapter: number, entry: unknown): ReaderBlockIds {
+  const chId = `${bookNodeId(book)}/${chapter}`
+  const { intro, sections } = readerSections(entry)
+  return {
+    chapter: chId,
+    intro: intro.length ? `${chId}/_intro` : null,
+    sections: sections.map((s) => ({ key: s.key, index: s.index, name: s.name, id: `${chId}/${encodeURIComponent(s.key)}#${s.index}` })),
+  }
+}
+
+/** 本战役开着的书 / 冒险（AI 中心「+ 选择书籍…」；后端 ai.books 按【库】查询给出）。 */
+export interface BookChoice extends BookId { name: string; nodeId: string }

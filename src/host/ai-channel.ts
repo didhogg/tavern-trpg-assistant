@@ -24,6 +24,9 @@ export interface AiRunRecord {
   squeezed: number[]
 }
 export interface AiCalibration { at: number; missing: string[] }
+/** 酒馆拼好的整份提示词（最近一次预演或发送；CHAT_COMPLETION_PROMPT_READY 的消息原样）。ours = 这条里有本插件送的内容。 */
+export interface AiPromptMessage { role: string; text: string; ours: boolean }
+export interface AiPromptSnapshot { at: number; dryRun: boolean; messages: AiPromptMessage[] }
 
 type ExtensionPrompts = Record<string, unknown>
 type Ctx = ReturnType<typeof getContext> & {
@@ -65,6 +68,8 @@ export class AiChannelHost {
     ready: () => Promise<void>
     onRun: (run: AiRunRecord) => void
     onCalibrate: (c: AiCalibration) => void
+    /** 拼好的整份提示词（AI 中心「完整提示词」）。 */
+    onPrompt?: (p: AiPromptSnapshot) => void
     waitMs?: number
   }) {}
 
@@ -167,8 +172,23 @@ export class AiChannelHost {
   private promptReady(data: unknown): void {
     const d = (data ?? {}) as { chat?: Array<{ content?: unknown }>; dryRun?: boolean }
     if (this.run) { this.run.dryRun = !!d.dryRun; this.deps.onRun({ ...this.run }) }
-    if (d.dryRun || !Array.isArray(d.chat)) return
-    const all = d.chat.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))).join('\n')
+    if (!Array.isArray(d.chat)) return
+    const texts = d.chat.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '')))
+    if (this.deps.onPrompt) {
+      const ours = [
+        ...this.payload.constants.map((c) => c.text),
+        ...this.payload.entries.filter((e) => this.run?.activated.includes(Number(e.uid))).map((e) => String(e.content ?? '')),
+      ].map((t) => t.replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean)
+      // 和 containedIn 同一口径（空白压成一格、比前 200 字），每条消息只压一次
+      const flat = texts.map((t) => t.replace(/\s+/g, ' '))
+      this.deps.onPrompt({
+        at: Date.now(),
+        dryRun: !!d.dryRun,
+        messages: d.chat.map((m, i) => ({ role: String((m as { role?: unknown }).role ?? ''), text: texts[i], ours: ours.some((p) => flat[i].includes(p)) })),
+      })
+    }
+    if (d.dryRun) return
+    const all = texts.join('\n')
     const expected = [
       ...this.payload.constants.filter((c) => !this.skipped.has(c.key.slice(KEY_PREFIX.length))).map((c) => ({ id: c.key.slice(KEY_PREFIX.length), text: c.text })),
       ...this.payload.entries.filter((e) => this.run?.activated.includes(Number(e.uid))).map((e) => ({ id: String(e.comment ?? e.uid), text: String(e.content ?? '') })),

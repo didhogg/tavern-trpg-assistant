@@ -6,6 +6,7 @@ import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
 import AiEye from './AiEye.vue'
 import { BLOCK_STATUS } from './labels'
+import { openPromptPage } from './center'
 
 /**
  * AI 中心 · 面板 2「上下文内容」（执行文档 §6.5，D10）：只看本插件送的。
@@ -78,6 +79,9 @@ async function refresh(): Promise<void> {
         <span class="ai-ctx__sum">本插件提供的上下文 · 预计合计 ≈ {{ totals.sent.toLocaleString() }} tok</span>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="busy" data-testid="ai-refresh" @click="refresh">
           <Icon :name="busy ? 'circle-notch' : 'arrow-clockwise'" :size="14" />{{ busy ? '预演中…' : '刷新' }}
+        </button>
+        <button class="trpg-btn trpg-btn--small" type="button" data-testid="ai-open-prompt" title="看酒馆把角色卡、世界书、聊天记录和本插件内容拼在一起发给 AI 的样子" @click="openPromptPage">
+          <Icon name="list-bullets" :size="14" />完整提示词
         </button>
       </div>
       <div class="ai-share" role="img" :aria-label="`常驻 ${totals.constant} tok，本轮触发 ${totals.triggered} tok`">

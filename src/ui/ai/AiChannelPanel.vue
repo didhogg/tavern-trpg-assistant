@@ -26,7 +26,7 @@ const role = computed({ get: () => String(ch.value.role), set: (v: string) => se
 const scanFollow = computed({ get: () => (ch.value.scanDepth === null ? 'follow' : 'custom'), set: (v: string) => set({ scanDepth: v === 'follow' ? null : 2 }) })
 const stickyOn = computed({ get: () => ch.value.sticky !== null, set: (v: boolean) => set({ sticky: v ? 2 : null }) })
 const recursion = computed({ get: () => ch.value.recursion, set: (v: boolean) => set({ recursion: v }) })
-const step = (field: 'depth' | 'scanDepth' | 'sticky', by: number, min: number): void => {
+const step = (field: 'depth' | 'scanDepth' | 'sticky' | 'chapterLimit', by: number, min: number): void => {
   const cur = ch.value[field] ?? min
   set({ [field]: Math.max(min, cur + by) })
 }
@@ -61,6 +61,12 @@ const litModel = computed({ get: () => prefs.defaultLit, set: (v: string | undef
         </div>
       </div>
       <Checkbox v-model="recursion" label="允许和其他世界书互相连锁触发">允许和其他世界书互相连锁触发</Checkbox>
+      <div class="ai-form">
+        <span class="ai-form__label">书：整章常驻先确认</span>
+        <div class="ai-form__ctrl">
+          <Stepper :value="`超过 ${ch.chapterLimit.toLocaleString()} token`" minus-label="阈值减 500" plus-label="阈值加 500" :minus-disabled="ch.chapterLimit <= 500" data-testid="ai-ch-chapter-limit" @minus="step('chapterLimit', -500, 500)" @plus="step('chapterLimit', 500, 500)" />
+        </div>
+      </div>
     </section>
     <section class="ai-sec" aria-labelledby="ai-sec-eye">
       <h3 id="ai-sec-eye" class="ai-sec__title">眼睛按钮（只存在本机）</h3>

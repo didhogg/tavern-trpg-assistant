@@ -44,7 +44,7 @@ import type { RuleRegistry } from '../rules/registry'
 import { KernelRuntime } from '../rules/kernel/runtime'
 import { savePool, type SavePool } from '../ai/pool'
 import { AiTexts, estimateDelay } from '../ai/texts'
-import { bookOutline, type BookId, type BookOutline } from '../ai/books'
+import { bookNodeId, bookOutline, type BookChoice, type BookId, type BookOutline } from '../ai/books'
 import { aiSheetPlan } from '../ai/people-text'
 import type { AiSheetOut } from '../rules/kernel/frame/commands-ai'
 import type { AiPeopleZone } from '../rules/system-modules'
@@ -57,7 +57,7 @@ import { kernelFilesVersion } from '../rules/kernel/cache'
 import { cardFields, cardTypes, type CardFields, type CardTypesResult } from '../rules/kernel/card-types'
 import type { PrecomputeQueue } from '../rules/kernel/precompute-queue'
 import { convertSchedule, pairAfterInstall } from '../rules/kernel/convert-schedule'
-import { SOURCES, brewSourceOf, getSource } from '../library/sources'
+import { SOURCES, brewSourceOf, getSource, officialSourceOf } from '../library/sources'
 import { TrpgError } from './errors'
 import type { ImportDeps } from './transfer/importer'
 import { CampaignStarter } from './start-campaign'
@@ -169,6 +169,8 @@ export interface Backend {
     candidates: (ownerKey: string, kinds: string[]) => Promise<{ byKind: Record<string, number>; total: number; delay: number }>
     /** 书 / 冒险 / 文档 → 章与小节块（和阅读器同一份正文）。 */
     book: (book: BookId) => Promise<BookOutline>
+    /** 本战役开着的书与冒险（AI 中心「+ 选择书籍…」）：和开着的库候选同一个查询口，本战役看不到的不列。 */
+    books: (ownerKey: string) => Promise<BookChoice[]>
     /** 书的一段正文 → 纯文字（作者 Markdown 默认渲染）。 */
     renderEntries: (set: string, entries: unknown[]) => Promise<string>
     /** 开着的库里这几类的候选条目（本战役看得到的；送达时展开成块，文字另取）。 */
@@ -436,6 +438,25 @@ export function createBackend(opts: BackendOptions): Backend {
       const data = corpus[`${b.prop}Data`]?.data
       if (!Array.isArray(data)) throw new Error(`这本书没有正文：${b.set}/${b.prop}/${b.id}`)
       return bookOutline(b, meta?.name ?? b.id, data, meta?.contents)
+    },
+    books: async (ownerKey) => {
+      // 和全库搜索同一条路（library/scoped-search.ts）：作者书目索引（官方 books.json / adventures.json + 自制里的书）→ 逐本按本战役能不能看到筛
+      const c = (await campaignOf(ownerKey)).library
+      const official = officialSourceOf(c.codeSet).id
+      const index = await links.corpusIndex(c.codeSet)
+      const out: BookChoice[] = []
+      const seen = new Set<string>()
+      for (const prop of ['book', 'adventure']) for (const [hash, providers] of index.get(prop) ?? []) for (const p of providers) {
+        const set = p.set ?? official
+        const v = await scoped.viewFor(c, { set, prop, hash }, p.source)
+        if (!v.visible) continue
+        const b = { set, prop, id: p.id }
+        const nodeId = bookNodeId(b)
+        if (seen.has(nodeId)) continue
+        seen.add(nodeId)
+        out.push({ ...b, name: p.name ?? p.id, nodeId })
+      }
+      return out
     },
     renderEntries: async (set, entries) => String(await (await service.frameOf(getSource(set).codeSet)).call('aiEntries', entries) ?? ''),
     library: async (ownerKey, kinds) => {

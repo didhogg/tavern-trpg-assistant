@@ -3,6 +3,7 @@ import type { AiChannel, AiMode, AiPool, AiSendMode, AiSettings } from './settin
 import type { AiText } from './texts'
 import { activePool, activeRules, effectiveMode, type AiNodeKind, type AiTree } from './tree'
 import type { SystemAiSpec } from '../rules/system-modules'
+import type { AiPromptSnapshot } from '../host/ai-channel'
 
 /**
  * 给界面的统一入口（P11-1 T4，执行文档 §4.7）——读的一半：一次给全「现在送了什么、为什么」。
@@ -50,6 +51,16 @@ export interface AiViewNode {
   triggered: number
   squeezed: number
   missing: number
+  /** 每种送法各几块、已数出的 token 合计（书的「已选：常驻 1 节 ~420 · 提到才送 4 节…」、阅读器「AI 3 节」读）。 */
+  byMode: AiModeCount
+}
+
+export type AiModeCount = Record<'constant' | 'mention' | 'names', { n: number; tokens: number }>
+const noModes = (): AiModeCount => ({ constant: { n: 0, tokens: 0 }, mention: { n: 0, tokens: 0 }, names: { n: 0, tokens: 0 } })
+function countMode(into: AiModeCount, b: AiViewBlock): void {
+  if (b.mode === 'off') return
+  into[b.mode].n++
+  into[b.mode].tokens += b.tokens ?? 0
 }
 
 export interface AiView {
@@ -66,6 +77,8 @@ export interface AiView {
   calibration: { at: number; missing: string[] } | null
   /** 最近一次重算的时间；还没算过 = null。 */
   at: number | null
+  /** 酒馆拼好的整份提示词（最近一次预演或发送；AI 中心「完整提示词」）；还没有 = null。 */
+  prompt: AiPromptSnapshot | null
   /** 合计（顶栏、AI 中心页头与占比条读）：这一轮实际要送的 token = 常驻 + 本轮触发；每种状态几块。 */
   totals: AiTotals
 }
@@ -104,6 +117,7 @@ export interface AiViewInput {
   run: { at: number; dryRun: boolean; activated: number[]; squeezed: number[] } | null
   skipped: readonly string[]
   calibration: { at: number; missing: string[] } | null
+  prompt?: AiPromptSnapshot | null
 }
 
 export function aiView(input: AiViewInput): AiView {
@@ -116,6 +130,7 @@ export function aiView(input: AiViewInput): AiView {
     pool: activePool(settings, ai),
     channel: settings.channel,
     calibration,
+    prompt: input.prompt ?? null,
   }
   if (!snapshot) return { ...base, nodes: [], blocks: [], run: null, at: null, totals: totalsOf([]) }
   const { tree, plan, texts, problems, empty } = snapshot
@@ -149,11 +164,12 @@ export function aiView(input: AiViewInput): AiView {
   })
 
   // 汇总：每块往上走父节点链，并算进规则链里的分区规则节点（和 tree.ts blocksOf 同一口径：分区 = 规则链里有它；其余 = 树上的后代）
-  type Acc = { on: number; total: number; modes: Set<string>; overridden: number; tokens: number; triggered: number; squeezed: number; missing: number }
+  type Acc = { on: number; total: number; modes: Set<string>; overridden: number; tokens: number; triggered: number; squeezed: number; missing: number; byMode: AiModeCount }
   const acc = new Map<string, Acc>()
   const add = (id: string, b: AiViewBlock): void => {
     let a = acc.get(id)
-    if (!a) { a = { on: 0, total: 0, modes: new Set(), overridden: 0, tokens: 0, triggered: 0, squeezed: 0, missing: 0 }; acc.set(id, a) }
+    if (!a) { a = { on: 0, total: 0, modes: new Set(), overridden: 0, tokens: 0, triggered: 0, squeezed: 0, missing: 0, byMode: noModes() }; acc.set(id, a) }
+    countMode(a.byMode, b)
     a.total++
     if (b.mode !== 'off') a.on++
     a.modes.add(b.mode)
@@ -174,12 +190,12 @@ export function aiView(input: AiViewInput): AiView {
     const a = acc.get(n.id)
     const isRule = n.kind === 'group' || n.kind === 'zone'
     const own: AiSendMode = isRule ? rules[n.id] ?? 'inherit' : settings.overrides[n.id]?.mode ?? 'inherit'
-    if (!a) return { id: n.id, label: n.label, kind: n.kind, parent: n.parent, check: 'empty', mode: null, own, blocks: 0, overridden: 0, tokens: 0, triggered: 0, squeezed: 0, missing: 0 }
+    if (!a) return { id: n.id, label: n.label, kind: n.kind, parent: n.parent, check: 'empty', mode: null, own, blocks: 0, overridden: 0, tokens: 0, triggered: 0, squeezed: 0, missing: 0, byMode: noModes() }
     const mode = a.modes.size === 1 ? ([...a.modes][0] as AiViewNode['mode']) : 'mixed'
     return {
       id: n.id, label: n.label, kind: n.kind, parent: n.parent,
       check: a.on === 0 ? 'off' : a.on === a.total ? 'on' : 'mixed',
-      mode, own, blocks: a.total, overridden: a.overridden, tokens: a.tokens, triggered: a.triggered, squeezed: a.squeezed, missing: a.missing,
+      mode, own, blocks: a.total, overridden: a.overridden, tokens: a.tokens, triggered: a.triggered, squeezed: a.squeezed, missing: a.missing, byMode: a.byMode,
     }
   })
 
@@ -210,6 +226,7 @@ export function summarize(view: Pick<AiView, 'blocks'>, ids: readonly string[]):
     triggered: bs.filter((b) => b.status === 'triggered').length,
     squeezed: bs.filter((b) => b.status === 'squeezed').length,
     missing: bs.filter((b) => b.status === 'missing').length,
+    byMode: bs.reduce((m, b) => { countMode(m, b); return m }, noModes()),
   }
 }
 

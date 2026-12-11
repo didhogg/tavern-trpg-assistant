@@ -8,6 +8,8 @@ import { useCategoryNames } from '../libview/useCategoryNames'
 import AiEye from './AiEye.vue'
 import { modKey, touchFirst } from './eye-panel'
 import { useAiPrefs } from './prefs'
+import { bookOf, isBookId } from '../../ai/books'
+import { openBookManager, openBookPicker } from './center'
 
 /**
  * 面板 1 · 第 3 段：具体条目明细（执行文档 §6.5）。
@@ -99,6 +101,14 @@ const rowName = (n: AiViewNode): string => {
   const t = n.id.startsWith('ref:') ? blockById.value.get(n.id)?.title?.replace(/^【|】$/g, '') : undefined
   return t || n.label
 }
+/** 书（书籍与冒险组下的一本）：行尾「按章 ▸」进书籍管理器。 */
+const isBookRow = (n: AiViewNode): boolean => n.parent === 'book' && isBookId(n.id)
+function manage(n: AiViewNode): void {
+  const b = bookOf(n.id)
+  if (b) openBookManager(b, n.label)
+}
+/** 还没有任何书给 AI 时，书籍与冒险组不存在：底下单独一行「+ 选择书籍…」。 */
+const hasBookGroup = computed(() => view.value.nodes.some((n) => n.id === 'book'))
 const tok = (n?: number): string => (n ? `~${n.toLocaleString()} tok` : '')
 
 function reset(n: AiViewNode): void {
@@ -146,6 +156,7 @@ function reset(n: AiViewNode): void {
           </button>
           <span class="ai-detail__name">{{ pathOf(g) }}<span class="ai-detail__count">（{{ rowsOf(g).length }}）</span><span v-if="g.triggered" class="ai-detail__hit"> · 本轮触发 {{ g.triggered }}</span></span>
           <span class="ai-detail__tok">{{ tok(g.tokens) }}</span>
+          <button v-if="g.id === 'book'" class="trpg-btn trpg-btn--small" type="button" data-testid="ai-pick-book" @click="openBookPicker"><Icon name="plus" :size="14" />选择书籍…</button>
           <AiEye :target="g.id" :name="pathOf(g)" always />
         </div>
         <ul v-if="isOpen(g.id)" class="ai-detail__rows">
@@ -154,6 +165,7 @@ function reset(n: AiViewNode): void {
               <span class="ai-detail__label">{{ rowName(n) }}<span v-if="n.kind === 'item'" class="ai-detail__sub">{{ personMeta(n) }}</span></span>
               <span class="ai-detail__tok">{{ n.kind === 'block' ? tok(blockById.get(n.id)?.tokens) : tok(n.tokens) }}</span>
               <button v-if="n.overridden && view.mode !== 'manual'" class="trpg-icon-btn" type="button" :aria-label="`清除${n.label}的手改`" @click="reset(n)"><Icon name="arrow-counter-clockwise" :size="14" /></button>
+              <button v-if="isBookRow(n)" class="trpg-btn trpg-btn--small" type="button" :data-testid="`ai-manage-${n.id}`" @click="manage(n)">按章<Icon name="caret-right" :size="14" /></button>
               <AiEye :target="n.id" :name="rowName(n)" always />
             </div>
             <div v-if="n.kind === 'item'" class="ai-chips ai-chips--eyes">
@@ -175,5 +187,9 @@ function reset(n: AiViewNode): void {
         </ul>
       </li>
     </ul>
+    <div v-if="!hasBookGroup && view.at !== null && !shown" class="ai-detail__head ai-detail__books">
+      <span class="ai-detail__name">书籍与冒险<span class="ai-sub">（按章 / 小节给 AI）</span></span>
+      <button class="trpg-btn trpg-btn--small" type="button" data-testid="ai-pick-book" @click="openBookPicker"><Icon name="plus" :size="14" />选择书籍…</button>
+    </div>
   </section>
 </template>

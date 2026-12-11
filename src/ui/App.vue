@@ -4,6 +4,7 @@ import type { StContext } from '../host/types'
 import { useAiStore } from '../stores/ai'
 import { useUiStore } from '../stores/ui'
 import ToastHost from './kit/ToastHost.vue'
+import AiBookConfirm from './ai/AiBookConfirm.vue'
 import DownloadBanners from './libview/DownloadBanners.vue'
 import DiceTray from './shell/DiceTray.vue'
 import CheckMenu from './dice/CheckMenu.vue'
@@ -27,5 +28,6 @@ useAiStore()
     <CheckMenu />
     <DownloadBanners :library-open="ui.windowOpen && ui.page === 'library'" />
     <ToastHost />
+    <AiBookConfirm />
   </div>
 </template>

@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { planDelivery, uidOf } from '../../src/ai/delivery'
 import { defaultAiSettings, type AiSettings } from '../../src/ai/settings'
 import { buildTree } from '../../src/ai/sources'
@@ -14,6 +14,10 @@ import { useCampaignStore } from '../../src/stores/campaign'
 import { useToastStore } from '../../src/stores/toast'
 import { systemSpec } from '../../src/rules/system-modules'
 import { OWNER } from '../helpers/harness'
+import { bookNodeId, bookOutline } from '../../src/ai/books'
+
+// 送达那一头要读酒馆的世界书条目模板（页面地址拼出来的脚本）；单元测试里没有酒馆，给一个空模板
+vi.mock('../../src/host/ai-channel', async (orig) => ({ ...(await orig<typeof import('../../src/host/ai-channel')>()), entryTemplate: async () => ({}) }))
 
 const spec = systemSpec('dnd5e')!
 const ai = spec.ai!
@@ -60,6 +64,11 @@ describe('给界面的视图（读）', () => {
   })
 })
 
+const BOOK_DATA = [
+  { type: 'section', name: '第 1 章', entries: ['开场', { type: 'entries', name: '岩喉洞穴', entries: ['洞'] }, { type: 'entries', name: '洞穴区域', entries: ['区'] }] },
+  { type: 'section', name: '第 2 章', entries: [{ type: 'entries', name: '凡达林', entries: ['镇'] }] },
+]
+
 describe('给界面的写入口', () => {
   async function stores() {
     setActivePinia(createPinia())
@@ -68,7 +77,12 @@ describe('给界面的写入口', () => {
       lock: { onChange: () => undefined, start: () => undefined, readOnly: false },
       campaign: { getWorkspace: async () => ws, putWorkspace: async () => undefined },
       rules: { get: () => ({ family: 'dnd5e' }) },
-      backend: { ai: { pool: async () => ({ entries: [], own: [] }), library: async () => [] } },
+      backend: { ai: {
+        pool: async () => ({ entries: [], own: [] }), library: async () => [],
+        book: async (b: { set: string; prop: string; id: string }) => bookOutline(b, '矿坑', BOOK_DATA),
+        renderEntries: async (_set: string, entries: unknown[]) => JSON.stringify(entries),
+        texts: () => ({ entries: async () => new Map(), peek: async () => new Map() }),
+      }, texts: {} },
     } as unknown as Services
     useAppStore().setServices(services)
     const campaign = useCampaignStore()
@@ -145,6 +159,34 @@ describe('给界面的写入口', () => {
     store.set(ref, { keys: ['火球'] })
     expect(store.settings.overrides[ref]?.keys).toEqual(['火球'])
     expect(() => store.set('ref:坏的', { mode: 'off' })).toThrow()
+  })
+  it('书（T7）：不在树上的章 / 小节能直接点亮，小节跟章显示；重算后进树、按送法计数；清空本书可撤销', async () => {
+    const { store, toast } = await stores()
+    const book = { set: 'cn-official', prop: 'adventure', id: 'LMoP' }
+    const bid = bookNodeId(book)
+    const ch0 = `${bid}/0`
+    const sec = `${bid}/0/${encodeURIComponent('岩喉洞穴')}#0`
+    expect(store.look(sec)).toBeNull()
+    store.toggle(true)
+    store.flip(ch0, 'mention')
+    expect(store.settings.overrides[ch0]).toMatchObject({ mode: 'mention' })
+    // 还没重算：小节先按章的手改显示
+    expect(store.look(sec)).toMatchObject({ mode: 'mention', overridden: false })
+    expect(store.shownOf(sec)).toBe(true)
+    await store.delivery.refreshNow()
+    const node = store.view.nodes.find((n) => n.id === bid)!
+    expect(node.byMode.mention.n).toBe(3)
+    expect(node.byMode.constant.n).toBe(0)
+    expect(store.view.blocks.find((b) => b.id === sec)).toMatchObject({ mode: 'mention', keys: ['岩喉洞穴'] })
+    expect((await store.outline(book)).chapters.length).toBe(BOOK_DATA.length)
+    expect((await store.peek(sec)).title).toBe('【书·《矿坑》› 第 1 章 › 岩喉洞穴】')
+    // 小节单独改常驻；整章确认在数不出 token（没有酒馆）时不拦
+    store.set(sec, { mode: 'constant' })
+    expect(await store.overLimit(ch0, 'constant')).toBeNull()
+    store.clearBook(bid)
+    expect(Object.keys(store.settings.overrides).some((id) => id.startsWith(bid))).toBe(false)
+    await toast.toasts.at(-1)?.undo?.()
+    expect(store.settings.overrides[ch0]?.mode).toBe('mention')
   })
 })
 

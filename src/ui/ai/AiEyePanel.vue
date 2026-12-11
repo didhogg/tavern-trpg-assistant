@@ -4,8 +4,11 @@ import type { AiSendMode } from '../../ai/settings'
 import { useAiStore } from '../../stores/ai'
 import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
+import AiBlockKeys from './AiBlockKeys.vue'
 import Segmented from '../kit/Segmented.vue'
 import { openAiCenter } from './center'
+import { setGuarded } from './book-confirm'
+import { isBookId } from '../../ai/books'
 import { SEND_MODE } from './labels'
 
 /**
@@ -29,8 +32,6 @@ const modeOptions = (['constant', 'mention', 'names', 'off'] as const).map((m) =
 const tokens = computed(() => node.value?.tokens ?? 0)
 const overridden = computed(() => !!node.value && (typeof node.value.overridden === 'number' ? node.value.overridden > 0 : node.value.overridden))
 const manual = computed(() => ai.view.mode === 'manual')
-const keys = computed(() => block.value?.keys ?? [])
-const newKey = ref('')
 const showText = ref(false)
 
 function safely(run: () => void): void {
@@ -39,15 +40,16 @@ function safely(run: () => void): void {
     toast.error(`没改成：${error instanceof Error ? error.message : String(error)}`)
   }
 }
-const setMode = (v: string | undefined): void => { if (v) safely(() => ai.set(props.target, { mode: v as AiSendMode })) }
-function addKey(): void {
-  const k = newKey.value.trim()
-  if (!k || typeof props.target !== 'string') return
-  safely(() => ai.set(props.target as string, { keys: [...keys.value, k] }))
-  newKey.value = ''
+function setMode(v: string | undefined): void {
+  if (!v) return
+  const t = props.target
+  // 书的整章 / 整本改常驻：超阈值改为弹确认（浮窗先关，确认气泡贴着同一颗眼睛）
+  if (typeof t === 'string' && isBookId(t)) {
+    setGuarded(t, v as AiSendMode, props.name, props.anchor).then((r) => { if (r === 'asked') emit('close') }, (error: unknown) => safely(() => { throw error }))
+    return
+  }
+  safely(() => ai.set(t, { mode: v as AiSendMode }))
 }
-const dropKey = (k: string): void => { if (typeof props.target === 'string') safely(() => ai.set(props.target as string, { keys: keys.value.filter((x) => x !== k) })) }
-const autoKeys = (): void => { if (typeof props.target === 'string') safely(() => ai.set(props.target as string, { keys: null })) }
 const reset = (): void => safely(() => ai.set(props.target, { reset: true }))
 function center(): void {
   emit('close')
@@ -103,16 +105,7 @@ onBeforeUnmount(() => {
       </div>
       <Segmented :model-value="mode" :options="modeOptions" label="AI 显示模式" @update:model-value="setMode" />
       <p v-if="node && node.mode === 'mixed'" class="ai-sub">几块的送法不一样；点一个就全部改成它。</p>
-      <div v-if="block && block.mode === 'mention'" class="ai-pop__keys" data-testid="ai-eye-keys">
-        <span class="ai-pop__label">触发词{{ block.ownKeys ? '（手改）' : '（自动）' }}</span>
-        <span v-for="k in keys" :key="k" class="trpg-pill ai-key">
-          {{ k }}<button v-if="block.ownKeys" class="ai-key__x" type="button" :aria-label="`去掉触发词「${k}」`" @click="dropKey(k)"><Icon name="x" :size="12" /></button>
-        </span>
-        <form class="ai-key__add" @submit.prevent="addKey">
-          <input v-model="newKey" class="trpg-input" maxlength="40" placeholder="+ 加词" aria-label="加一个触发词" data-testid="ai-eye-key-input" />
-        </form>
-        <button v-if="block.ownKeys" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" @click="autoKeys">回到自动</button>
-      </div>
+      <AiBlockKeys v-if="typeof target === 'string'" :id="target" />
       <div v-if="overridden && !manual" class="ai-pop__rule">
         <span class="ai-sub">规则：已手动微调</span>
         <button class="trpg-btn trpg-btn--small" type="button" data-testid="ai-eye-reset" @click="reset"><Icon name="arrow-counter-clockwise" :size="14" />恢复自动</button>
