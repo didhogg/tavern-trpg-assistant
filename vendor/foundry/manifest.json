@@ -1394,5 +1394,29 @@
     "templates/sheets/active-effect/duration.hbs"
    ]
   }
+ },
+ "addedModules": {
+  "note": "Modules added without re-recording the demo boot; written by tools/vendor-foundry-module.mjs, do not edit by hand.",
+  "gg-sheet-export": {
+   "version": "1.12.0",
+   "license": "MIT",
+   "files": [
+    "LICENSE",
+    "lang/en.json",
+    "lang/es.json",
+    "module.json",
+    "scripts/extract-journal.mjs",
+    "scripts/extract-pf2e.mjs",
+    "scripts/extract-spellcards.mjs",
+    "scripts/extract.mjs",
+    "scripts/journal-markdown.mjs",
+    "scripts/journal-print.mjs",
+    "scripts/main.mjs",
+    "scripts/markdown.mjs",
+    "scripts/print.mjs",
+    "scripts/spellcards-marca.mjs",
+    "scripts/spellcards-print.mjs"
+   ]
+  }
  }
 }
