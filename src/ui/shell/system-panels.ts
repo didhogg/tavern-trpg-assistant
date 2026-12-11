@@ -5,6 +5,7 @@ import ContestCheckResult from '../dice/ContestCheckResult.vue'
 import GroupCheckResult from '../dice/GroupCheckResult.vue'
 import PeopleView from '../roster/PeopleView.vue'
 import type { SystemModuleId } from '../../rules/system-modules'
+import { readPersonPage } from '../person/person-ai-text'
 
 /**
  * 规则体系模块 ↔ 界面组件映射表：
@@ -18,6 +19,8 @@ export interface SystemPanels {
     group: Component
     contest: Component
   }
+  /** P11-1 D16：人物给 AI 的文字由体系的人物模块自己出（5e = 看不见处打开人物页读字）。 */
+  peopleText?: typeof readPersonPage
 }
 
 export const SYSTEM_PANELS: Record<string, SystemPanels> = {
@@ -29,12 +32,13 @@ export const SYSTEM_PANELS: Record<string, SystemPanels> = {
       group: GroupCheckResult,
       contest: ContestCheckResult,
     },
+    peopleText: readPersonPage,
   },
 }
 
 export function getSystemPanel<K extends keyof SystemPanels>(
   family: string | null | undefined,
-  mod: SystemModuleId & K,
+  mod: (SystemModuleId | 'peopleText') & K,
 ): SystemPanels[K] | undefined {
   if (!family) return undefined
   return SYSTEM_PANELS[family]?.[mod]

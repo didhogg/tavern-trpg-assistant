@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { provide } from 'vue'
 import type { StContext } from '../host/types'
+import { useAiStore } from '../stores/ai'
 import { useUiStore } from '../stores/ui'
 import ToastHost from './kit/ToastHost.vue'
 import DownloadBanners from './libview/DownloadBanners.vue'
@@ -13,6 +14,8 @@ const props = defineProps<{ ctx: StContext; portalTarget: HTMLElement }>()
 provide('portalTarget', props.portalTarget)
 provide('stCtx', props.ctx)
 const ui = useUiStore()
+// AI 可见性（P11-1）随插件启动：读开关表；T3 起在这里接上送达
+useAiStore()
 </script>
 
 <template>
