@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, watch } from 'vue'
-import { isBannedKey, liveActorIds, pruneAiSettings, readAiSettings, type AiChannel, type AiMode, type AiPool, type AiSendMode, type AiSettings, type AiVisibleMode } from '../ai/settings'
+import { isBannedKey, liveActorIds, pruneAiSettings, readAiSettings, type AiChannel, type AiMode, type AiOverride, type AiPartMode, type AiPool, type AiSendMode, type AiSettings, type AiVisibleMode } from '../ai/settings'
 import { clearOverrides, presetOf, resetPreset as resetPresetOf, setNode, setOverrideMode, switchMode } from '../ai/tree'
 import { aiView, summarize, type AiView, type AiViewBlock, type AiViewNode } from '../ai/view'
 import { importSaveRefs as importSaveRefsOf } from '../ai/pool'
@@ -255,6 +255,22 @@ export const useAiStore = defineStore('ai', () => {
   /** 通道参数（常驻块位置 / 深度 / 角色、扫描深度、粘滞、递归）。 */
   function setChannel(patch: Partial<AiChannel>): void { write((cur) => ({ ...cur, channel: { ...cur.channel, ...patch } })) }
 
+  /** 资料条目里一块的送法（P11-2 ④）：mode = null 去掉手改，回到默认（手动 = 跟条目；自动 / 半自动 = 体系登记的默认）。 */
+  function setPart(blockId: string, key: string, mode: AiPartMode | null): void {
+    write((cur) => {
+      const prev = cur.overrides[blockId] ?? {}
+      const parts = { ...(prev.parts ?? {}) }
+      if (mode) parts[key] = mode
+      else delete parts[key]
+      const next: AiOverride = { ...prev, parts }
+      if (!Object.keys(parts).length) delete next.parts
+      const overrides = { ...cur.overrides }
+      if (Object.keys(next).length) overrides[blockId] = next
+      else delete overrides[blockId]
+      return { ...cur, overrides }
+    })
+  }
+
   /** 不当触发词（P11-2 ②）：加进名单 / 从名单拿掉；自动生成的触发词遇到名单里的词就不用。 */
   function banKey(word: string): void {
     const w = word.trim()
@@ -307,5 +323,5 @@ export const useAiStore = defineStore('ai', () => {
     return tokens !== null && tokens > settings.value.channel.chapterLimit ? tokens : null
   }
 
-  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, banKey, unbanKey, importSaveRefs, skipOnce, flip, look, tick, resetAll, preview, books, outline, peek, overLimit, lightMode, shownOf, clearBook, measure }
+  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, setPart, banKey, unbanKey, importSaveRefs, skipOnce, flip, look, tick, resetAll, preview, books, outline, peek, overLimit, lightMode, shownOf, clearBook, measure }
 })

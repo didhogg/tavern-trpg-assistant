@@ -73,6 +73,8 @@ export function nameVariants(name: string): string[] {
  */
 export function triggerKeys(tree: AiTree, block: AiNode, override: AiOverride | undefined, extra: readonly string[] = [], banned: readonly string[] = []): string[] {
   if (override?.keys?.length) return [...new Set(override.keys.map((k) => k.trim()).filter(Boolean))]
+  // 资料条目有作者给的叫法（中英文名）就只用它们：树上的显示名可能只是编号（从库里单独点亮、不在存档里的条目）
+  if (block.id.startsWith('ref:') && extra.length) return autoKeys(extra.flatMap(nameVariants), banned)
   const parent = block.parent ? tree.byId.get(block.parent) : undefined
   const owner = parent?.kind === 'item' ? parent.label : block.label
   return autoKeys([...nameVariants(owner), ...extra.flatMap(nameVariants)], banned)

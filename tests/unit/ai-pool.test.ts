@@ -39,6 +39,9 @@ const data = {
   },
 }
 
+/** 作者导出没拆块时的样子。 */
+const whole = (t: string) => ({ whole: t, body: t, pieces: null, fluff: null })
+
 describe('存档池（D6 统一入口）', () => {
   const pool = savePool(data, mapRef)
 
@@ -116,13 +119,13 @@ describe('给 AI 的文字', () => {
 
   it('资料块：取本战役选定版本，作者整条导出；同一条只导出一次，库变了重来', async () => {
     let stamp = 'v1'
-    const render = vi.fn(async (_r: unknown, it: unknown) => `## ${(it as { name: string }).name}\n全文`)
+    const render = vi.fn(async (_r: unknown, it: unknown) => whole(`## ${(it as { name: string }).name}\n全文`))
     const fetch = vi.fn(async (refs: Array<ReturnType<typeof ref>>): Promise<FetchResult[]> => refs.map((r) => r.hash === 'missing'
       ? { ok: false, ref: r, reason: 'not-found' as const }
       : { ok: true, ref: r, source: 'PHB', item: { name: '火球术', ENG_name: 'Fireball' }, version: {} as never, closed: false }))
     const texts = new AiTexts({ fetch, render, stamp: async () => stamp })
     const out = await texts.entries([ref('fireball_phb'), ref('missing')])
-    expect(out.get('cn-official|spell|fireball_phb')).toEqual({ ok: true, title: '【资料·火球术（Fireball）】', text: '## 火球术\n全文', names: ['火球术', 'Fireball'] })
+    expect(out.get('cn-official|spell|fireball_phb')).toEqual({ ok: true, title: '【资料·火球术（Fireball）】', text: '## 火球术\n全文', names: ['火球术', 'Fireball'], split: { body: '## 火球术\n全文', pieces: null, fluff: null } })
     expect(out.get('cn-official|spell|missing')).toMatchObject({ ok: false })
     await texts.entries([ref('fireball_phb')])
     expect(render).toHaveBeenCalledTimes(1)
@@ -135,7 +138,7 @@ describe('给 AI 的文字', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const texts = new AiTexts({
       fetch: async (refs) => refs.map((r) => ({ ok: true, ref: r, source: null, item: { name: r.hash }, version: {} as never, closed: false })),
-      render: async (r) => { if (r.hash === 'bad') throw new Error('坏了'); return '好的' },
+      render: async (r) => { if (r.hash === 'bad') throw new Error('坏了'); return whole('好的') },
       stamp: async () => 's',
     })
     const out = await texts.entries([ref('bad'), ref('good')])

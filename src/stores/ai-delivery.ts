@@ -5,6 +5,7 @@ import { entryNodeId, type SavePool } from '../ai/pool'
 import type { PersonBlock } from '../ai/people-text'
 import { effectiveCompact, effectiveRecursion, type AiSettings } from '../ai/settings'
 import { compactText } from '../ai/compact'
+import { composeEntry, FLUFF_KEY, partId, partTitle, type PartPlan } from '../ai/parts'
 import { buildTree } from '../ai/sources'
 import { AiTokens, ownText, type AiText } from '../ai/texts'
 import { activePool, activeRules, effectiveMode, type AiTree } from '../ai/tree'
@@ -43,6 +44,8 @@ export interface AiSnapshot {
   empty: Set<string>
   /** 提到才送的块实际用的触发词（块编号 → 词）。 */
   keys: Map<string, string[]>
+  /** 资料条目里每一块的送法与原文（P11-2 ④；块编号 → 各块）。 */
+  parts: Map<string, PartPlan[]>
 }
 
 export interface AiDeliveryDeps {
@@ -197,7 +200,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     if (!settings.enabled) {
       host.clear()
       uids.clear()
-      snapshot.value = { at: Date.now(), tree, plan: null, texts: new Map(), problems: new Map(), empty: new Set(), keys: new Map() }
+      snapshot.value = { at: Date.now(), tree, plan: null, texts: new Map(), problems: new Map(), empty: new Set(), keys: new Map(), parts: new Map() }
       status.value = { at: Date.now(), enabled: false, constant: 0, mention: 0, names: 0, libraryPending: 0, errors: [] }
       return
     }
@@ -213,6 +216,25 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     for (const e of pool.entries) refsById.set(e.nodeId, { set: e.ref.set, prop: e.ref.prop, hash: e.ref.hash })
     for (const c of candidates) refsById.set(entryNodeId(c.ref), c.ref)
     const people = new Map<string, Promise<PersonBlock[]>>()
+    // 持有者等级（P11-2 ④）：存档池记下每个持有者身上对应的那一件，问体系它在几级；几个人共用取最高
+    const actorDocs = new Map<string, Record<string, unknown>>()
+    const kernel = data.kernel && typeof data.kernel === 'object' ? data.kernel as { actors?: unknown } : {}
+    for (const a of Array.isArray(kernel.actors) ? kernel.actors : []) {
+      if (a && typeof a === 'object' && typeof (a as { id?: unknown }).id === 'string' && (a as { doc?: unknown }).doc && typeof (a as { doc?: unknown }).doc === 'object') actorDocs.set((a as { id: string }).id, (a as { doc: Record<string, unknown> }).doc)
+    }
+    const poolById = new Map(pool.entries.map((e) => [e.nodeId, e]))
+    const holderOf = (id: string): number | null => {
+      const e = poolById.get(id)
+      if (!e || !ai.holderLevel) return null
+      let best: number | null = null
+      for (const h of e.held) {
+        const doc = actorDocs.get(h.actorId)
+        const lv = doc ? ai.holderLevel(doc, h.itemId) : null
+        if (lv !== null && (best === null || lv > best)) best = lv
+      }
+      return best
+    }
+    const parts = new Map<string, PartPlan[]>()
     const candidateIds = new Set(candidates.map((c) => entryNodeId(c.ref)))
     const entryRefs: EntryRef[] = []
     const lazyRefs: EntryRef[] = []
@@ -232,7 +254,11 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
         if (id.startsWith('ref:')) {
           const ref = refsById.get(id) ?? refFromId(id)
           const got = ref ? entryTexts.get(refKey(ref)) : undefined
-          if (got?.ok) texts.set(id, { title: got.title, text: got.text, names: got.names })
+          if (got?.ok) {
+            const c = composeEntry(got.text, got.split, { settings, ai, holder: holderOf(id), override: settings.overrides[id] })
+            texts.set(id, { title: got.title, text: c.text, names: got.names })
+            if (c.parts.length) parts.set(id, c.parts)
+          }
           else if (got) fail(b, got.reason)
           else if (ref && lazyRefs.includes(ref)) problems.set(id, '开着的库条目，后台导出中')
         } else if (id.startsWith('roster/')) {
@@ -260,7 +286,10 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     }
     if (n !== seq) return
     // 去累赘写法（P11-2 ③）：送出去、数 token、界面看到的都是同一份
-    if (effectiveCompact(settings)) for (const [id, t] of texts) texts.set(id, { ...t, text: compactText(t.text) })
+    if (effectiveCompact(settings)) {
+      for (const [id, t] of texts) texts.set(id, { ...t, text: compactText(t.text) })
+      for (const [id, list] of parts) parts.set(id, list.map((p) => ({ ...p, text: compactText(p.text) })))
+    }
 
     // 只给名字：每组一行（书 = 每章一行目录大纲）
     const constants: AiConstant[] = []
@@ -306,10 +335,23 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
       entries.push(worldInfoEntry(template, b, blockText(t.title, t.text), keys, settings.channel, recursion, override))
       uids.set(uidOf(b.id), b.id)
     }
+    // 资料条目里「提到才送」的块：各自一条，用块名触发（描述用条目的叫法）
+    for (const b of [...plan.constant, ...plan.mention]) {
+      const t = texts.get(b.id)
+      for (const p of parts.get(b.id) ?? []) {
+        if (!t || p.mode !== 'mention') continue
+        const id = partId(b.id, p.key)
+        const keys = autoKeys(p.key === FLUFF_KEY ? (t.names ?? []).flatMap(nameVariants) : nameVariants(p.name), settings.bannedKeys)
+        if (!keys.length) { fail({ id, label: `${b.label}·${p.name}` }, '没有触发词（可手填；或看看是不是都在「不当触发词」名单里）'); continue }
+        keyMap.set(id, keys)
+        entries.push(worldInfoEntry(template, { ...b, id }, blockText(partTitle(t.title, p.name), p.text), keys, settings.channel, recursion))
+        uids.set(uidOf(id), b.id)
+      }
+    }
     if (n !== seq) return
     host.apply({ constants, entries, channel: settings.channel })
-    snapshot.value = { at: Date.now(), tree, plan, texts, problems, empty, keys: keyMap }
-    void countTokens(texts, constants)
+    snapshot.value = { at: Date.now(), tree, plan, texts, problems, empty, keys: keyMap, parts }
+    void countTokens(texts, constants, parts)
     status.value = { at: Date.now(), enabled: true, constant: constants.length, mention: entries.length, names: plan.names.size, libraryPending: pending.length, errors }
     if (errors.length) console.warn('[trpg-assistant] AI 送达：有几块没出文字', errors)
     if (pending.length) void warmLibrary(ownerKey, pending)
@@ -317,13 +359,18 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
 
   /** 数各块 token（不挡送达）：数过的先给，其余一批批一起数，每数完一批换一份新表，界面跟着更新。 */
   let tokenRun = 0
-  async function countTokens(texts: Map<string, AiText>, constants: AiConstant[]): Promise<void> {
+  async function countTokens(texts: Map<string, AiText>, constants: AiConstant[], parts: Map<string, PartPlan[]> = new Map()): Promise<void> {
     const count = tokenCounter()
     if (!count) return
     counter ??= new AiTokens(count)
     const c = counter
     const run = ++tokenRun
     const all: Array<[string, string]> = [...texts].map(([id, t]) => [id, blockText(t.title, t.text)])
+    // 资料条目里的每一块（提到才送时就是单独送出去的那段）也数，界面按块显示
+    for (const [id, list] of parts) {
+      const t = texts.get(id)
+      if (t) for (const p of list) all.push([partId(id, p.key), blockText(partTitle(t.title, p.name), p.text)])
+    }
     // 只给名字的一行（names/<组>）也是常驻送出去的字，一样要数
     for (const k of constants) {
       const id = k.key.slice(KEY_PREFIX.length)

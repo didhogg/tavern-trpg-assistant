@@ -54,6 +54,12 @@ describe('触发词与条目', () => {
     expect(autoKeys([' 贵族 ', 'Noble', '贵族'], ['贵族'])).toEqual(['Noble'])
   })
 
+  it('资料条目有作者给的叫法时只用它们（显示名可能只是编号）', () => {
+    const t = withCandidates(tree, [])
+    const node = { id: 'ref:cn-official|class|%e5%9c%a3_xphb', label: '%e5%9c%a3_xphb', kind: 'block' as const, parent: 'entry' }
+    expect(triggerKeys(t, node, undefined, ['圣武士', 'Paladin'])).toEqual(['圣武士', 'Paladin'])
+  })
+
   it('连锁三档 → 世界书条目的两个开关；只一层 = 人物分区块只认聊天、能带出别的，其余能被带出、不再往下带', () => {
     expect(recursionFlags('off', 'ref:a|spell|x')).toEqual({ excludeRecursion: true, preventRecursion: true })
     expect(recursionFlags('all', 'actor/a1/core')).toEqual({ excludeRecursion: false, preventRecursion: false })

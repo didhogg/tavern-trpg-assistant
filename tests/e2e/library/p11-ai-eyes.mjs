@@ -25,6 +25,12 @@ const errors = []
 page.on('pageerror', (e) => errors.push(String(e.message ?? e).slice(0, 300)))
 const pinia = `(() => { const h = document.querySelector('#trpg-assistant-root'); return [...h.shadowRoot.children].map((c) => c.__vue_app__).find(Boolean).config.globalProperties.$pinia })()`
 const ai = (expr) => page.evaluate(`(() => { const s = ${pinia}._s.get('ai'); return ${expr} })()`)
+/** 下拉选一项（和 p11-ai-center 同一个写法）：点开、点选项、确认关掉。 */
+async function pick(trigger, option, label, wait = 150) {
+  await trigger.click(); await settle(page, wait)
+  await page.getByRole('option', { name: option, exact: true }).click(); await settle(page, 300)
+  check(`${label}：下拉关闭、body 恢复可点`, (await page.getByRole('listbox').count()) === 0 && (await bodyPointerEvents(page)) === '', await bodyPointerEvents(page))
+}
 const recalc = async () => { await page.evaluate(`(${pinia})._s.get('ai').delivery.refreshNow()`); await settle(page, 300) }
 const panel = () => page.getByTestId('ai-eye-panel')
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
@@ -164,6 +170,31 @@ try {
   await page.screenshot({ path: `${shots}/6-entry.png` })
   await recalc()
   check('⑤ AI 中心「开着的库」那组里有这一条', await ai(`s.view.nodes.some((n) => n.id === '${lit[0]}' && n.parent?.startsWith('entry/library/'))`))
+
+  // ⑥ 资料按作者分块（P11-2 ④）：职业条目点亮后，眼睛浮窗里有「条目里的 N 块」，改一块的送法写进手改
+  await page.keyboard.press('Escape'); await settle(page, 400)
+  if (!(await page.getByTestId('search-page').count())) { await page.getByTestId('open-search').click(); await settle(page, 600) }
+  await page.locator('[data-testid=search-page] input[type=search]').fill('圣武士'); await settle(page, 1500)
+  const clsRow = page.locator('[data-testid=search-results] .lib-list__row').filter({ hasText: /圣武士\s*职业\s*XPHB/ }).first()
+  await clsRow.hover(); await clsRow.locator('[data-testid=ai-eye]').click(); await settle(page, 500)
+  await recalc()
+  const clsId = await ai(`Object.keys(s.settings.overrides).find((k) => k.startsWith('ref:') && k.includes('|class|'))`)
+  await page.waitForFunction(`(${pinia})._s.get('ai').view.blocks.find((b) => b.id === ${JSON.stringify(clsId ?? '')})?.parts?.length > 0`, null, { timeout: 60_000 }).catch(() => undefined)
+  const nParts = await ai(`s.view.blocks.find((b) => b.id === ${JSON.stringify(clsId ?? '')})?.parts?.length ?? 0`)
+  check('⑥ 职业条目有按作者分的块（各级特性 + 描述）', nParts > 1, `${clsId} ${nParts}`)
+  await clsRow.locator('[data-testid=ai-eye]').click({ button: 'right' }); await panel().waitFor(); await settle(page, 400)
+  await panel().getByTestId('ai-parts-toggle').click(); await settle(page, 300)
+  check('⑥ 浮窗里展开分块：每块一行', (await panel().locator('.ai-parts__row').count()) === nParts)
+  const firstRow = panel().locator('.ai-parts__row').first()
+  const key = await firstRow.getAttribute('data-key')
+  // 半自动下库里的职业没有持有者：各级特性默认只给名字（P11-2 §0：省 token 的默认只在自动 / 半自动）；改成跟条目
+  check('⑥ 半自动：没有持有者的职业，带等级的块默认只给名字', await ai(`s.view.blocks.find((b) => b.id === ${JSON.stringify(clsId ?? '')})?.parts?.[0]?.mode === 'names'`))
+  await pick(firstRow.locator('.trpg-select-trigger'), '跟条目', '⑥ 第一块的送法')
+  check('⑥ 改一块的送法：写进这条的手改', await ai(`s.settings.overrides[${JSON.stringify(clsId ?? '')}]?.parts?.[${JSON.stringify(key ?? '')}] === 'with'`), String(key))
+  await recalc()
+  check('⑥ 送出的文字里列出了这一块的名字', await ai(`(s.view.blocks.find((b) => b.id === ${JSON.stringify(clsId ?? '')})?.text ?? '').includes('（另有：')`))
+  await page.screenshot({ path: `${shots}/6b-parts.png` })
+  await page.keyboard.press('Escape'); await settle(page, 300)
 
   // 窄屏
   await page.keyboard.press('Escape'); await settle(page, 300); await page.keyboard.press('Escape'); await settle(page, 300)

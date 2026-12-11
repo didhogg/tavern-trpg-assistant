@@ -174,7 +174,7 @@
 /* 眼睛详细设置浮窗（§6.3）：贴着眼睛约 260px；触屏长按从底部滑出。遮罩透明，只负责「点外面关」。 */
 .ai-pop__veil { position: fixed; inset: 0; z-index: 100002; background: transparent; }
 .ai-pop__veil[data-sheet='true'] { background: rgb(var(--shadow-rgb) / 0.28); }
-.ai-pop { position: fixed; z-index: 100003; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); width: min(300px, calc(100vw - 16px)); padding: var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: var(--fs-sm); font-family: var(--font-sans); animation: trpg-rise var(--dur-base) var(--ease-out); }
+.ai-pop { position: fixed; z-index: 100003; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); width: min(300px, calc(100vw - 16px)); padding: var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: var(--fs-sm); font-family: var(--font-sans); max-height: calc(100vh - 16px); overflow-y: auto; animation: trpg-rise var(--dur-base) var(--ease-out); }
 .ai-pop[data-sheet='true'] { left: 50%; bottom: 0; width: min(560px, 100vw); transform: translateX(-50%); max-height: 80vh; overflow: auto; padding: var(--sp-4) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; animation-name: ai-sheet; }
 @keyframes ai-sheet { from { opacity: 0; transform: translate(-50%, 100%); } }
 .ai-pop .trpg-seg { width: 100%; }
@@ -282,3 +282,11 @@
 .lib-toc .lib-toc__ai .ai-eye[data-tone='success'] { color: var(--success-text); }
 .lib-toc .lib-toc__ai .ai-eye[data-tone='accent'] { color: var(--accent-text); }
 .lib-toc .lib-toc__ai .ai-eye[data-tone='danger'] { color: var(--danger-text); }
+
+/* 资料条目里的各块（P11-2 ④）：眼睛浮窗里折起来的一张小表 */
+.ai-parts { display: flex; flex-direction: column; gap: var(--sp-1); }
+.ai-parts__toggle { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; text-align: left; }
+.ai-parts__list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-1); }
+.ai-parts__row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); }
+.ai-parts__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-parts__row .trpg-select-trigger { min-height: 26px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }

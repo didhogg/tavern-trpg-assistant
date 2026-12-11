@@ -1,4 +1,5 @@
 import { htmlToText } from '../core/html-text'
+import { headingKey } from '../library/reader-content'
 import { refKey } from '../core/saves/split'
 import type { FetchResult } from '../library/scoped'
 import type { EntryRef } from '../library/scopes'
@@ -11,14 +12,37 @@ import type { PoolOwn } from './pool'
  * token 按酒馆当前分词器数，同一段文字只数一次。
  */
 export interface AiText { title: string; text: string }
-/** names = 这条的几种叫法（中文名、英文名），提到才送的触发词用。 */
-export type AiTextResult = (AiText & { ok: true; names: string[] }) | { ok: false; reason: string }
+
+/**
+ * 作者整条导出顺手记下的分块（P11-2 ④，frame aiMarkdown）：pieces = 作者拼好的各段（职业 = 各级特性、种族 = 属性 + 正文……），
+ * 有名字的段才有 key（段名 + 第几个同名，和书的小节同一种编号）；fluff = 描述那一段。作者这一类不走通用渲染 = pieces 为 null。
+ */
+export interface AiPiece { key: string | null; name: string | null; level: number | null; text: string }
+export interface AiSplit { body: string; pieces: AiPiece[] | null; fluff: string | null }
+/** 作者导出原样给回来的（frame aiMarkdown 的结果）。 */
+export interface AiRendered { whole: string; body: string; pieces: Array<{ name: string | null; level: number | null; text: string }> | null; fluff: string | null }
+
+/** names = 这条的几种叫法（中文名、英文名、所属职业），提到才送的触发词用；text = 整条（和以前一样）。 */
+export type AiTextResult = (AiText & { ok: true; names: string[]; split?: AiSplit }) | { ok: false; reason: string }
+
+/** 作者导出 → 分块（给有名字的段编号）。 */
+export function splitOf(r: AiRendered): AiSplit {
+  const counts = new Map<string, number>()
+  const pieces = r.pieces?.map((p) => {
+    if (!p.name) return { ...p, key: null }
+    const k = headingKey(p.name)
+    const i = counts.get(k) ?? 0
+    counts.set(k, i + 1)
+    return { ...p, key: `${k}#${i}` }
+  }) ?? null
+  return { body: r.body, pieces, fluff: r.fluff }
+}
 
 export interface AiTextDeps {
   /** 本战役的【库】按引用取条目（选定版本；ScopedLibrary.fetch）。 */
   fetch: (refs: EntryRef[]) => Promise<FetchResult[]>
   /** 作者小窗整条导出（frame aiMarkdown）。 */
-  render: (ref: EntryRef, item: unknown) => Promise<string>
+  render: (ref: EntryRef, item: unknown) => Promise<AiRendered>
   /** 【库】版本戳：库变了（换版本、装卸书）缓存作废。 */
   stamp: () => Promise<string>
   /** 跨刷新留着（键前缀区分战役）；不给 = 只在内存里。 */
@@ -35,10 +59,13 @@ export function entryTitle(item: unknown, fallback: string): string {
   return `【资料·${name}${eng && eng !== name ? `（${eng}）` : ''}】`
 }
 
-/** 条目的几种叫法：中文名、作者中文数据自带的英文名 ENG_name。 */
+/**
+ * 条目的几种叫法：中文名、作者中文数据自带的英文名 ENG_name；作者数据写着属于哪个职业的（子职 className）也算——
+ * 提到职业时子职跟着来（P11-2 ④：AI 拿到人物真有的子职特性）。
+ */
 export function entryNames(item: unknown): string[] {
   const o = item && typeof item === 'object' ? item as Record<string, unknown> : {}
-  return [...new Set([str(o.name), str(o.ENG_name)].filter(Boolean))]
+  return [...new Set([str(o.name), str(o.ENG_name), str(o.className)].filter(Boolean))]
 }
 
 export function ownText(own: PoolOwn): AiText {
@@ -125,7 +152,8 @@ export class AiTexts {
       if (!row.ok) result = { ok: false, reason: row.reason === 'not-installed' ? '这本书没装' : '【库】里找不到这一条' }
       else {
         try {
-          result = { ok: true, title: entryTitle(row.item, row.ref.hash), text: await this.deps.render(row.ref, row.item), names: entryNames(row.item) }
+          const r = await this.deps.render(row.ref, row.item)
+          result = { ok: true, title: entryTitle(row.item, row.ref.hash), text: r.whole, names: entryNames(row.item), split: splitOf(r) }
           if (this.deps.persist) fresh.push({ key: this.persistKey(key), value: result })
         } catch (e) {
           console.warn(`[trpg-assistant] AI 资料块：作者导出「${key}」失败`, e)

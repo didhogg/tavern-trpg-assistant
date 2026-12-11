@@ -10,7 +10,14 @@ import type { AiSettings } from './settings'
  *
  * 怪物人物整只按怪物条目算（作者属性块里已含它的动作），只有不带出处的东西另成自建块。
  */
-export interface PoolEntry { ref: KernelRef; key: string; nodeId: string; owners: string[] }
+export interface PoolEntry {
+  ref: KernelRef
+  key: string
+  nodeId: string
+  owners: string[]
+  /** 每个持有者身上对应的那一件（人物身上的东西才有；整只怪物没有）：持有者等级等按这个找（P11-2 ④）。 */
+  held: Array<{ actorId: string; itemId: string }>
+}
 export interface PoolOwn {
   nodeId: string
   actorId: string
@@ -61,8 +68,10 @@ export function savePool(data: Record<string, unknown>, mapRef: KernelRefMapper)
         linked.add(ref.itemId)
       }
       const key = refKey(ref)
-      const hit = entries.get(key)
-      if (hit) { if (!hit.owners.includes(actorId)) hit.owners.push(actorId) } else entries.set(key, { ref, key, nodeId: entryNodeId(ref), owners: [actorId] })
+      let hit = entries.get(key)
+      if (!hit) { hit = { ref, key, nodeId: entryNodeId(ref), owners: [], held: [] }; entries.set(key, hit) }
+      if (!hit.owners.includes(actorId)) hit.owners.push(actorId)
+      if (ref.itemId) hit.held.push({ actorId, itemId: ref.itemId })
     }
     for (const item of items) {
       const id = str(item._id)

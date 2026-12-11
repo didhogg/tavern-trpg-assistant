@@ -13,10 +13,12 @@ function fakeTable() {
   }
 }
 const ref = (hash: string) => ({ set: 'cn-official', prop: 'spell', hash })
+/** 作者导出没拆块时的样子。 */
+const whole = (t: string) => ({ whole: t, body: t, pieces: null, fluff: null })
 const settle = () => new Promise((r) => setTimeout(r, 0))
 
 function textsWith(table: ReturnType<typeof fakeTable>, stamp: () => string, version = '1.0.0') {
-  const render = vi.fn(async (_r: unknown, it: unknown) => `## ${(it as { name: string }).name}\n全文`)
+  const render = vi.fn(async (_r: unknown, it: unknown) => whole(`## ${(it as { name: string }).name}\n全文`))
   const fetch = vi.fn(async (refs: Array<ReturnType<typeof ref>>): Promise<FetchResult[]> => refs.map((r) => ({ ok: true, ref: r, source: null, item: { name: r.hash }, version: {} as never, closed: false })))
   const texts = new AiTexts({ fetch, render, stamp: async () => stamp(), persist: { store: new AiPersist(table, version), prefix: 'ai:text:owner:' } })
   return { texts, render, fetch }

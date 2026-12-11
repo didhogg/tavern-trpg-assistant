@@ -20,6 +20,13 @@ export type AiMode = (typeof AI_MODES)[number]
 export const AI_POOLS = ['save', 'save+library', 'library'] as const
 export type AiPool = (typeof AI_POOLS)[number]
 
+/**
+ * 资料条目里每一块的送法（P11-2 ④，按作者自己的分块）：with = 跟条目（条目送它就送）；mention = 用自己的名字单独触发；
+ * names = 只把名字列进条目后面的「另有：」；off = 不送。条目本身送不送仍由条目的送法决定。
+ */
+export const AI_PART_MODES = ['with', 'mention', 'names', 'off'] as const
+export type AiPartMode = (typeof AI_PART_MODES)[number]
+
 /** 连锁三档（P11-2 ①）。 */
 export const AI_RECURSION = ['off', 'one', 'all'] as const
 export type AiRecursion = (typeof AI_RECURSION)[number]
@@ -35,6 +42,8 @@ export const aiOverrideSchema = z.object({
   /** null = 跟通道参数。 */
   scanDepth: count.nullable().optional(),
   sticky: count.nullable().optional(),
+  /** 资料条目里各块的手改送法（块编号 = 段名#第几个同名；描述 = fluff）。 */
+  parts: z.record(z.string(), z.enum(AI_PART_MODES)).optional(),
 })
 export type AiOverride = z.infer<typeof aiOverrideSchema>
 

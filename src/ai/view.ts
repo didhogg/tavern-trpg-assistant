@@ -1,6 +1,7 @@
 import { uidOf, type DeliveryPlan } from './delivery'
-import { effectiveCompact, effectiveRecursion, type AiChannel, type AiMode, type AiPool, type AiRecursion, type AiSendMode, type AiSettings } from './settings'
+import { effectiveCompact, effectiveRecursion, type AiChannel, type AiMode, type AiPartMode, type AiPool, type AiRecursion, type AiSendMode, type AiSettings } from './settings'
 import type { AiText } from './texts'
+import { partId, type PartPlan } from './parts'
 import { activePool, activeRules, effectiveMode, type AiNodeKind, type AiTree } from './tree'
 import type { SystemAiSpec } from '../rules/system-modules'
 import type { AiSentSnapshot } from '../host/ai-channel'
@@ -32,6 +33,19 @@ export interface AiViewBlock {
   keys?: string[]
   /** 触发词是不是手改的（否 = 从名字自动生成）。 */
   ownKeys?: boolean
+  /** 资料条目里按作者分块的各块（P11-2 ④）：送法、token、提到才送的这一轮触发没有。 */
+  parts?: AiViewPart[]
+}
+
+export interface AiViewPart {
+  key: string
+  name: string
+  level: number | null
+  mode: AiPartMode
+  overridden: boolean
+  tokens?: number
+  /** 提到才送、这一轮触发了（算进合计）。 */
+  triggered?: boolean
 }
 
 export interface AiViewNode {
@@ -121,6 +135,8 @@ function totalsOf(blocks: readonly AiViewBlock[], names = 0): AiTotals {
     if (b.status === 'constant') constant += t
     else if (b.status === 'triggered') triggered += t
     else if (b.status === 'waiting') waiting += t
+    // 条目里单独「提到才送」、这一轮触发了的块，也是送出去的字
+    for (const p of b.parts ?? []) if (p.triggered) triggered += p.tokens ?? 0
   }
   return { sent: constant + triggered, constant, triggered, waiting, count }
 }
@@ -128,7 +144,7 @@ function totalsOf(blocks: readonly AiViewBlock[], names = 0): AiTotals {
 export interface AiViewInput {
   settings: AiSettings
   ai: SystemAiSpec | undefined
-  snapshot: { at: number; tree: AiTree; plan: DeliveryPlan | null; texts: Map<string, AiText>; problems: Map<string, string>; empty: Set<string>; keys?: Map<string, string[]> } | null
+  snapshot: { at: number; tree: AiTree; plan: DeliveryPlan | null; texts: Map<string, AiText>; problems: Map<string, string>; empty: Set<string>; keys?: Map<string, string[]>; parts?: Map<string, PartPlan[]> } | null
   tokens: Map<string, number>
   run: { at: number; dryRun: boolean; activated: number[]; squeezed: number[] } | null
   skipped: readonly string[]
@@ -193,6 +209,17 @@ export function aiView(input: AiViewInput): AiView {
       ...(tokens.has(b.id) ? { tokens: tokens.get(b.id) } : {}),
       ...(mode === 'mention' && snapshot.keys?.has(b.id) ? { keys: snapshot.keys.get(b.id) } : {}),
       ...(settings.overrides[b.id]?.keys?.length ? { ownKeys: true } : {}),
+      ...(snapshot.parts?.has(b.id) ? {
+        parts: snapshot.parts.get(b.id)!.map((p) => {
+          const id = partId(b.id, p.key)
+          const delivered = status === 'constant' || status === 'triggered' || status === 'waiting' || status === 'squeezed'
+          return {
+            key: p.key, name: p.name, level: p.level, mode: p.mode, overridden: p.overridden,
+            ...(tokens.has(id) ? { tokens: tokens.get(id) } : {}),
+            ...(delivered && p.mode === 'mention' && activated.has(uidOf(id)) ? { triggered: true } : {}),
+          }
+        }),
+      } : {}),
     }
   })
 

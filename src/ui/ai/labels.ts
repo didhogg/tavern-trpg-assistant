@@ -1,5 +1,5 @@
 import type { AiBlockStatus } from '../../ai/view'
-import type { AiMode, AiPool, AiSendMode } from '../../ai/settings'
+import type { AiMode, AiPartMode, AiPool, AiSendMode } from '../../ai/settings'
 
 /**
  * AI 可见性界面的固定说明字（插件自己的话，执行文档 §6）：送法、状态、模式、数据池、通道选项的名字与外观。
@@ -17,6 +17,9 @@ export const SEND_MODE: Record<AiSendMode, { label: string; shape: EyeShape; ton
   names: { label: '只给名字', shape: 'dashed', tone: 'accent' },
   off: { label: '不送', shape: 'slash', tone: 'muted' },
 }
+
+/** 资料条目里一块的送法（P11-2 ④）。 */
+export const PART_MODE: Record<AiPartMode, string> = { with: '跟条目', mention: '提到才送', names: '只给名字', off: '不送' }
 
 /** 块的状态（§6.6 最后一格）：标签字 + 色调；筛选药丸与上下文面板都用这一份。 */
 export const BLOCK_STATUS: Record<AiBlockStatus, { label: string; tone: EyeTone; hint: string }> = {

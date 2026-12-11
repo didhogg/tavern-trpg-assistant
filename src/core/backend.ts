@@ -43,7 +43,7 @@ import { DownloadTasks } from '../library/tasks'
 import type { RuleRegistry } from '../rules/registry'
 import { KernelRuntime } from '../rules/kernel/runtime'
 import { savePool, type SavePool } from '../ai/pool'
-import { AiTexts, estimateDelay } from '../ai/texts'
+import { AiTexts, estimateDelay, type AiRendered } from '../ai/texts'
 import { bookNodeId, bookOutline, type BookChoice, type BookId, type BookOutline } from '../ai/books'
 import { aiSheetPlan } from '../ai/people-text'
 import { AI_PERSIST_PREFIX, AiPersist } from '../ai/persist'
@@ -418,7 +418,7 @@ export function createBackend(opts: BackendOptions): Backend {
       if (!t) {
         t = new AiTexts({
           fetch: async (refs) => scoped.fetch((await campaignOf(ownerKey)).library, refs),
-          render: async (ref, item) => String(await (await service.frameOf(getSource(ref.set).codeSet)).call('aiMarkdown', ref.prop, item) ?? ''),
+          render: async (ref, item) => (await (await service.frameOf(getSource(ref.set).codeSet)).call('aiMarkdown', ref.prop, item)) as AiRendered,
           stamp: aiStamp,
           persist: { store: aiPersist, prefix: `${AI_PERSIST_PREFIX}text:${ownerKey}:` },
         })

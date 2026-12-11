@@ -5,6 +5,7 @@ import { useAiStore } from '../../stores/ai'
 import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
 import AiBlockKeys from './AiBlockKeys.vue'
+import AiBlockParts from './AiBlockParts.vue'
 import Segmented from '../kit/Segmented.vue'
 import { openAiCenter } from './center'
 import { setGuarded } from './book-confirm'
@@ -73,15 +74,19 @@ function onKey(e: KeyboardEvent): void {
   e.stopPropagation()
   emit('close')
 }
+/** 浮窗变高（展开分块列表、显示纯文字）时重新定位，不让它跑出窗口。 */
+let resized: ResizeObserver | null = null
 onMounted(async () => {
   await nextTick()
   place()
+  if (panel.value && typeof ResizeObserver !== 'undefined') { resized = new ResizeObserver(() => place()); resized.observe(panel.value) }
   panel.value?.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true })
   window.addEventListener('resize', place)
   // 浮窗开着时 Esc 先归它（捕获阶段）：焦点不在浮窗里（点了会消失的按钮）也能关，也不会顺带关掉背后的弹窗
   window.addEventListener('keydown', onKey, true)
 })
 onBeforeUnmount(() => {
+  resized?.disconnect()
   window.removeEventListener('resize', place)
   window.removeEventListener('keydown', onKey, true)
 })
@@ -106,6 +111,7 @@ onBeforeUnmount(() => {
       <Segmented :model-value="mode" :options="modeOptions" label="AI 显示模式" @update:model-value="setMode" />
       <p v-if="node && node.mode === 'mixed'" class="ai-sub">几块的送法不一样；点一个就全部改成它。</p>
       <AiBlockKeys v-if="typeof target === 'string'" :id="target" />
+      <AiBlockParts v-if="typeof target === 'string' && block?.parts?.length && mode !== 'off' && mode !== 'names'" :id="target" />
       <div v-if="overridden && !manual" class="ai-pop__rule">
         <span class="ai-sub">规则：已手动微调</span>
         <button class="trpg-btn trpg-btn--small" type="button" data-testid="ai-eye-reset" @click="reset"><Icon name="arrow-counter-clockwise" :size="14" />恢复自动</button>

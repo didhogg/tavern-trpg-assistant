@@ -1,4 +1,5 @@
-import type { AiPool, AiSendMode } from '../ai/settings'
+import type { AiPartMode, AiPool, AiSendMode } from '../ai/settings'
+import { dnd5eHolderLevel } from './dnd5e-ai'
 
 /**
  * 规则体系模块登记表（按 rule.family 归组）：
@@ -53,6 +54,13 @@ export interface SystemAiSpec {
   presets: readonly AiPresetSpec[]
   /** 手动 → 半自动且什么都没设时预填的那套（温和默认）。 */
   starter: string
+  /**
+   * 资料条目按作者分块后，自动 / 半自动里各块的默认送法（P11-2 ④；手动模式一律跟条目，点亮什么送什么）：
+   * fluff = 描述那一段；overLevel = 带等级、且高于持有者等级的块（没有持有者 = 都算高于）。其余块跟条目。
+   */
+  partDefaults: { fluff: AiPartMode; overLevel: AiPartMode }
+  /** 持有者等级：存档人物身上和这条资料对应的那一件（itemId，存档池记下的）在几级；没有 = null。 */
+  holderLevel?: (actorDoc: Record<string, unknown>, itemId: string) => number | null
 }
 
 export interface SystemModuleSpec {
@@ -119,7 +127,7 @@ const REGISTRY: Record<string, SystemModuleSpec> = {
     family: 'dnd5e',
     modules: ['people', 'diceCheck'],
     people: { tabs: DND5E_TABS },
-    ai: { sources: ['people'], people: DND5E_AI_PEOPLE, presets: DND5E_PRESETS, starter: 'balanced' },
+    ai: { sources: ['people'], people: DND5E_AI_PEOPLE, presets: DND5E_PRESETS, starter: 'balanced', partDefaults: { fluff: 'names', overLevel: 'names' }, holderLevel: dnd5eHolderLevel },
   },
 }
 

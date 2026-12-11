@@ -34,17 +34,80 @@ export async function aiEntries(entries: unknown[]): Promise<string> {
   return String(A.RendererMarkdown.get().render({ entries: A.MiscUtil.copyFast(entries) }) ?? '').trim()
 }
 
-export async function aiMarkdown(prop: string, item: any): Promise<string> {
+/** 整条导出的结果（P11-2 ④）：whole = 和以前一样的整条文字；body = 不带描述；pieces = 作者拼好的各段；fluff = 描述那一段。 */
+export interface AiMarkdownOut {
+  whole: string
+  body: string
+  /** 作者交给通用渲染的「名字 + 段落串」逐段出的字（name = 段名，没名字的段 = null；level = 作者数据里的等级）。作者这一类不走通用渲染（怪物、法术、物品……）= null。 */
+  pieces: Array<{ name: string | null; level: number | null; text: string }> | null
+  /** 描述那一段（作者 pGetProxyFluff 渲染出的「## 名字 + 描述」，和整条文字末尾那段一字不差）；没有 = null。 */
+  fluff: string | null
+}
+
+const isNamed = (x: any): boolean => !!x && typeof x === 'object' && !Array.isArray(x) && typeof x.name === 'string' && !!x.name
+/** 段名：段自己的名字；没有时（例：子职各级特性，作者把名字放在段里第一层小标题上）用它里面第一个有名字的小标题。 */
+const pieceName = (x: any): string | null => {
+  if (isNamed(x)) return String(x.name)
+  const first = x && typeof x === 'object' && Array.isArray(x.entries) ? x.entries.find(isNamed) : null
+  return first ? String(first.name) : null
+}
+
+/**
+ * 整条条目 → 给 AI 的完整纯文字（P11-1 T2b，D1；P11-2 ④ 按作者自己的分块）：作者「导出 Markdown」整机只跑一次
+ * （RendererMarkdown.exporting.pGetMarkdownDoc，作者网站「下载为 Markdown」用的同一个，带描述、不分页），顺手记下两样作者自己的东西：
+ *   - 作者各类别把条目拼成「名字 + 段落串」交给 RendererMarkdown.generic.getCompactRenderedString（职业 = 各级特性、种族 = 属性 + 正文……），
+ *     这一次调用里用作者同一个 getRenderedSubEntry 逐段出字 → pieces（拼起来就是作者那一份）；
+ *   - 描述经 pFnGetFluff 走作者同一个 pGetProxyFluff → fluff；整条文字末尾那段描述去掉 = body。
+ * 作者对这一类没有 Markdown 整条渲染时，退回作者通用正文渲染并带上名字（不拆）。
+ */
+export async function aiMarkdown(prop: string, item: any): Promise<AiMarkdownOut> {
   await init()
   await prepareProp(prop)
   const ent = A.MiscUtil.copyFast(item)
   const exporting = A.RendererMarkdown.exporting
-  if (A.RendererMarkdown.hover.getFnRenderCompact(prop)) {
-    return String(await exporting.pGetMarkdownDoc({ ents: [ent], prop, isIncludeFluff: true, pageBreakMode: exporting.PAGE_BREAK_MODE__NONE }) ?? '').trim()
+  if (!A.RendererMarkdown.hover.getFnRenderCompact(prop)) {
+    console.debug(`[trpg-assistant] 作者没有「${prop}」的 Markdown 整条渲染，用通用正文`)
+    const body = String(A.RendererMarkdown.get().render({ entries: ent.entries ?? [] }) ?? '').trim()
+    const whole = [ent.name ? `## ${ent.name}` : '', body].filter(Boolean).join('\n\n')
+    return { whole, body: whole, pieces: null, fluff: null }
   }
-  console.debug(`[trpg-assistant] 作者没有「${prop}」的 Markdown 整条渲染，用通用正文`)
-  const body = String(A.RendererMarkdown.get().render({ entries: ent.entries ?? [] }) ?? '').trim()
-  return [ent.name ? `## ${ent.name}` : '', body].filter(Boolean).join('\n\n')
+  const generic = A.RendererMarkdown.generic
+  const original = generic.getCompactRenderedString
+  let pieces: AiMarkdownOut['pieces'] = null
+  generic.getCompactRenderedString = function (e: any, opts: any = {}) {
+    if (!pieces && e && e.name === ent.name && Array.isArray(e.entries)) {
+      pieces = e.entries.map((x: any) => ({
+        name: pieceName(x),
+        level: x && typeof x === 'object' && typeof x.level === 'number' ? x.level : null,
+        text: A.RendererMarkdown.utils.getNormalizedNewlines(generic.getRenderedSubEntry(x, opts)).trim(),
+      }))
+    }
+    return original.call(this, e, opts)
+  }
+  let fluffText = ''
+  let whole: string
+  try {
+    whole = String(await exporting.pGetMarkdownDoc({
+      ents: [ent], prop, isIncludeFluff: true, pageBreakMode: exporting.PAGE_BREAK_MODE__NONE,
+      pFnGetFluff: async (e: any) => {
+        const fluff = await A.Renderer.utils.pGetProxyFluff({ entity: e, prop })
+        fluffText = (fluff?.entries || []).map((x: any) => A.RendererMarkdown.get().render(x)).join('\n\n')
+        return fluff
+      },
+    }) ?? '').trim()
+  } finally {
+    generic.getCompactRenderedString = original
+  }
+  // 作者不分页时描述是最后一段：「## 名字 + 描述」渲染后接在后面（_getFluff_pageBreak_none / _getRendered_getParts）
+  const fluffPart = fluffText ? String(A.RendererMarkdown.get().render(`## ${ent.name}\n\n${fluffText}`) ?? '').trim() : ''
+  const split = !!fluffPart && whole.endsWith(fluffPart)
+  if (fluffPart && !split) console.warn(`[trpg-assistant] 「${ent.name}」的描述没在整条文字末尾找到，描述不单独成块`)
+  return {
+    whole,
+    body: split ? whole.slice(0, whole.length - fluffPart.length).trim() : whole,
+    pieces,
+    fluff: split ? fluffPart : null,
+  }
 }
 
 export async function markdownToEntries(md: string): Promise<unknown[]> {
