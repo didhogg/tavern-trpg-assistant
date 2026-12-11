@@ -53,7 +53,7 @@ export interface RollRecord {
   total: number
   line: string
   natural?: 20 | 1
-  source?: 'free' | 'check' | 'group' | 'contest' | 'hitDie' | 'rest' | 'tempHp' | 'inspiration' | 'attack' | 'damage' | 'workflow'
+  source?: 'free' | 'check' | 'group' | 'contest' | 'hitDie' | 'rest' | 'tempHp' | 'inspiration' | 'attack' | 'damage' | 'workflow' | 'experience' | 'level'
   title?: string
   subtitle?: string
   details?: string[]

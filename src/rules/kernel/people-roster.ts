@@ -9,6 +9,8 @@ import type { KernelRuntime } from './runtime'
 /** 人物分类（存在人物「个人调整」的 category）。名字由界面登记表给（stores/roster.ts CATEGORIES）。 */
 export const ROSTER_CATEGORIES = ['party', 'npc', 'enemy'] as const
 export type RosterCategory = (typeof ROSTER_CATEGORIES)[number]
+/** 分类的显示名（骰盘多人选择、AI 名单与开关树共用）。 */
+export const ROSTER_CATEGORY_LABELS: Readonly<Record<RosterCategory, string>> = { party: '队伍', npc: 'NPC', enemy: '敌人' }
 const isCategory = (v: unknown): v is RosterCategory => (ROSTER_CATEGORIES as readonly unknown[]).includes(v)
 /** 没分类的人：玩家角色算队伍，其余（怪物 / NPC）算 NPC。只决定放哪个标签，不改存档。 */
 export const categoryOf = (adjustments: Record<string, unknown>, type: string | null): RosterCategory =>

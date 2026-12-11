@@ -25,6 +25,7 @@ import { createPrepareCommands } from './commands-prepare'
 import { createTraitCommands } from './commands-traits'
 import { createAttributeCommands } from './attribute-panel'
 import { createImportCommands } from './commands-import'
+import { createAiCommands } from './commands-ai'
 import { settled } from './server'
 import { syncBloodied } from './derived-sync'
 import { warmItems } from './commands-equipment'
@@ -199,6 +200,8 @@ const OPTIONS_COMMANDS = createOptionsCommands(operate)
 const EQUIPMENT_COMMANDS = createEquipmentCommands(operate)
 /** P6 建卡走作者整机（Plutonium「导入到人物」）。 */
 const IMPORT_COMMANDS = createImportCommands(operate, actor)
+/** P11-1 人物给 AI 的文字：作者整机 GG Sheet Export 导出。 */
+const AI_COMMANDS = createAiCommands(operate, actor)
 
 const NO_DIALOG = { configure: false }
 const CONVERT_TIMEOUT_MS = 15_000
@@ -225,6 +228,7 @@ export const KERNEL_COMMANDS = {
   ...ATTRIBUTE_COMMANDS,
   ...OPTIONS_COMMANDS,
   ...EQUIPMENT_COMMANDS,
+  ...AI_COMMANDS,
   /**
    * 掷一个骰式：同一串点数得到同一结果。kind 选 dnd5e 的掷骰类（d20 = D20Roll，damage = DamageRoll，basic = BasicRoll），
    * options 原样交给它（优势、精灵精准、半身人幸运、最低值、暴击等）；不给 kind 用 Foundry 的 Roll。

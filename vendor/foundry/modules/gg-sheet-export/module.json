@@ -1,0 +1,106 @@
+{
+  "id": "gg-sheet-export",
+  "title": "GG Sheet Export",
+  "description": "Your table plays on Foundry; your wizard still wants paper. One-screen reading view for D&D 5e and Pathfinder 2e sheets, plus exports that look printed: vector-crisp PDF, standalone HTML, Obsidian-ready Markdown, tome-style journals, and poker-size double-sided spell cards with cut marks. · ES — Vista de lectura y exportación de fichas de D&D 5e y PF2e: PDF vectorial, HTML autónomo, Markdown para Obsidian y tarjetas de conjuros a doble faz listas para cortar. · Part of Crónicas Bárdicas, by Bárdica — more free GM tools at https://bardica.ar",
+  "version": "1.12.0",
+  "authors": [
+    {
+      "name": "Geges",
+      "url": "https://bardica.ar/",
+      "discord": "Gesu7",
+      "flags": {
+        "brand": "Bárdica",
+        "suite": "Crónicas Bárdicas"
+      }
+    }
+  ],
+  "compatibility": {
+    "minimum": "12",
+    "verified": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "dnd5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "3.0.0",
+          "verified": "5.3.3"
+        }
+      },
+      {
+        "id": "pf2e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "6",
+          "verified": "7.12.2"
+        }
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/main.mjs"
+  ],
+  "styles": [
+    "styles/viewer.css",
+    "styles/journal-viewer.css",
+    "styles/spell-cards.css",
+    "styles/ggse-ui.css",
+    "styles/theme-picker.css"
+  ],
+  "languages": [
+    {
+      "lang": "es",
+      "name": "Español",
+      "path": "lang/es.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "url": "https://bardica.ar/",
+  "manifest": "https://github.com/GegesVTT/gg-sheet-export/releases/latest/download/module.json",
+  "download": "https://github.com/GegesVTT/gg-sheet-export/releases/download/v1.12.0/module.zip",
+  "readme": "https://raw.githubusercontent.com/GegesVTT/gg-sheet-export/main/README.md",
+  "bugs": "https://github.com/GegesVTT/gg-sheet-export/issues",
+  "changelog": "https://github.com/GegesVTT/gg-sheet-export/releases",
+  "license": "MIT",
+  "media": [
+    {
+      "type": "cover",
+      "url": "https://raw.githubusercontent.com/GegesVTT/gg-sheet-export/main/docs/images/banner-sheet-export.png",
+      "caption": "GG Sheet Export — Crónicas Bárdicas"
+    },
+    {
+      "type": "screenshot",
+      "url": "https://raw.githubusercontent.com/GegesVTT/gg-sheet-export/main/docs/images/screenshot-cartas-pliego.jpg",
+      "caption": "Nine spell cards on one A4 sheet, cut marks included"
+    },
+    {
+      "type": "screenshot",
+      "url": "https://raw.githubusercontent.com/GegesVTT/gg-sheet-export/main/docs/images/screenshot-antes-despues.jpg",
+      "caption": "Before and after: the default sheet vs. the exported PDF"
+    },
+    {
+      "type": "screenshot",
+      "url": "https://raw.githubusercontent.com/GegesVTT/gg-sheet-export/main/docs/images/screenshot-una-sola-vista.jpg",
+      "caption": "The whole character on one scroll — no tabs"
+    },
+    {
+      "type": "screenshot",
+      "url": "https://raw.githubusercontent.com/GegesVTT/gg-sheet-export/main/docs/images/screenshot-ficha-real.jpg",
+      "caption": "A real sheet, printed and on the table"
+    },
+    {
+      "type": "screenshot",
+      "url": "https://raw.githubusercontent.com/GegesVTT/gg-sheet-export/main/docs/images/screenshot-visor.jpg",
+      "caption": "The reading view inside Foundry"
+    },
+    {
+      "type": "icon",
+      "url": "https://raw.githubusercontent.com/GegesVTT/gg-sheet-export/main/docs/images/icon.png"
+    }
+  ]
+}

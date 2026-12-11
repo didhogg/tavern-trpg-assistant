@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { ROSTER_CATEGORY_LABELS } from '../../rules/kernel/people-roster'
 import { isTrashed, useRosterStore } from '../../stores/roster'
 import type { ActorFilter } from '../../stores/check-tray'
 import Icon from '../kit/Icon.vue'
@@ -27,7 +28,7 @@ const listOpen = ref(false)
 const CAT_OPTIONS: Array<{ value: ActorFilter; label: string }> = [
   { value: 'all', label: '全部' }, { value: 'party', label: '队伍' }, { value: 'npc', label: 'NPC' }, { value: 'enemy', label: '敌人' },
 ]
-const CAT_LABEL: Record<string, string> = { party: '队伍', npc: 'NPC', enemy: '敌人' }
+const CAT_LABEL: Readonly<Record<string, string>> = ROSTER_CATEGORY_LABELS
 
 const allAlive = computed(() => roster.rows.filter((r) => !isTrashed(r)))
 const filtered = computed(() => {

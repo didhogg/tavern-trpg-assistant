@@ -8,10 +8,12 @@ import { useModalStore } from '../../stores/modal'
 import { useRosterStore } from '../../stores/roster'
 import Checkbox from '../kit/Checkbox.vue'
 import Segmented from '../kit/Segmented.vue'
+import { useResultFill } from './auto-fill'
 
 const person = usePersonStore()
 const modal = useModalStore()
 const roster = useRosterStore()
+const { autoFill, report } = useResultFill('experience')
 const fmt = (n: number): string => n.toLocaleString('zh-CN')
 const reward = Number(person.sheet?.rewardXp ?? 0)
 const draft = ref(Number.isFinite(reward) && reward > 0 ? String(reward) : '')
@@ -33,7 +35,15 @@ const why = (p: (typeof party.value)[number]): string => p.row.type !== 'charact
 async function apply(): Promise<void> {
   if (busy.value || person.readOnly || !valid.value) return
   busy.value = true
-  try { if (await person.awardExperienceTo(ids.value, amount.value, mode.value === 'each')) modal.done() } finally { busy.value = false }
+  const each = mode.value === 'each', who = party.value.filter((p) => ids.value.includes(p.row.id)).map((p) => p.row.name), total = amount.value
+  try {
+    if (!(await person.awardExperienceTo(ids.value, total, each))) return
+    // 每人所得照官方发放（dnd5e Award.awardXP）：各得 = 这个数；平分 = 总数除以人数取整
+    const per = each ? total : Math.floor(total / who.length)
+    const line = `${each ? `每人 ${fmt(total)} XP` : `${fmt(total)} XP 平分`}：${who.join('、')} 各 +${fmt(per)} XP`
+    report({ source: 'experience', title: `${person.sheet?.name ?? ''} · 获取经验`, subtitle: line, note: line, expression: '经验', formula: '经验', mode: 'normal', total: per, line, details: [line], applied: true })
+    modal.done()
+  } finally { busy.value = false }
 }
 </script>
 
@@ -70,6 +80,7 @@ async function apply(): Promise<void> {
       <p v-if="draft && !Number.isSafeInteger(amount)" class="pf-intro" role="status">请输入有效的正整数经验值。</p>
     </div>
     <div class="pf-foot">
+      <Checkbox v-model="autoFill" class="pf-autofill" data-testid="award-autofill">结果一并填入输入框</Checkbox>
       <small v-if="party.length" class="pf-count" data-testid="award-count">已选 {{ ids.length }} 人</small>
       <span class="pf-gap" />
       <button class="trpg-btn" type="button" :disabled="busy" @click="modal.done()">取消</button>

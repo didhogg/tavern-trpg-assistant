@@ -1808,6 +1808,32 @@
    "differsList": []
   },
   {
+   "package": "module:gg-sheet-export",
+   "total": 149,
+   "translated": 63,
+   "fromCommunity": 0,
+   "conflicts": 1,
+   "groupsWithCategory": 3,
+   "conflictList": [
+    {
+     "key": "GGSE.PF2E.CatArmor",
+     "en": "Armor",
+     "candidates": [
+      {
+       "zh": " 护甲",
+       "category": ""
+      },
+      {
+       "zh": "护甲",
+       "category": ""
+      }
+     ]
+    }
+   ],
+   "differsFromTerms": 0,
+   "differsList": []
+  },
+  {
    "package": "core:core",
    "total": 3533,
    "translated": 3467,

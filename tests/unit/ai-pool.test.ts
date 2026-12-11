@@ -79,7 +79,7 @@ describe('资料条目进开关树', () => {
   const tree = (s = defaultAiSettings()) => buildTree(data, spec, { pool, active: activePool(s, ai), overrides: s.overrides })
 
   it('手动：不扫池，什么资料都不列；一键导入后存档池全部点亮', () => {
-    expect(tree().blocks.filter((b) => !b.id.startsWith('actor/') || b.id.includes('/own/'))).toEqual([])
+    expect(tree().blocks.filter((b) => !(b.id.startsWith('actor/') || b.id.startsWith('roster/')) || b.id.includes('/own/'))).toEqual([])
     const s = importSaveRefs(defaultAiSettings(), pool)
     const t = tree(s)
     const all = [...pool.entries.map((e) => e.nodeId), ...pool.own.map((o) => o.nodeId)]

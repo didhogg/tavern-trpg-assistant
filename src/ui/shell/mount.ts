@@ -25,11 +25,6 @@ import workflow from '../styles/workflow.css?inline'
 
 const HOST_ID = 'trpg-assistant-root'
 
-/** 插件界面里放「看不见的页面」的地方（同一套样式；P11-1 人物给 AI 的文字在这里读人物页）。没挂载 = null。 */
-export function offscreenHost(): HTMLElement | null {
-  return document.getElementById(HOST_ID)?.shadowRoot?.querySelector<HTMLElement>('.trpg-portal') ?? null
-}
-
 /** 在 Shadow DOM 中挂载界面；样式与酒馆互相隔离。重复调用不会重复挂载。 */
 export function mountApp(ctx: StContext): Pinia | null {
   if (document.getElementById(HOST_ID)) return null

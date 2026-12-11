@@ -10,13 +10,26 @@ import type { AiPool, AiSendMode } from '../ai/settings'
  */
 export type SystemModuleId = 'people' | 'diceCheck' | 'combat' | 'map' | 'activities'
 
-/** 人物页的一个分页：id、页签名、打开时向小窗要哪些部分（人物页与 AI 读同一份）。 */
+/** 人物页的一个分页：id、页签名、打开时向小窗要哪些部分。 */
 export interface PersonTabSpec { id: string; label: string; parts: readonly string[] }
 
 export interface SystemPeopleSpec {
-  /** 页头那一栏（核心数值），不是页签，但 AI 按一个分区送。 */
-  header: { id: string; label: string }
   tabs: readonly PersonTabSpec[]
+}
+
+/**
+ * 人物给 AI 的一块（开关树上每个人下面的分区）。驾驶员 12-11 定：人物文字用作者整机 GG Sheet Export 的导出，
+ * 按导出自己的「## 小标题」切块——sheet = 那个小标题的作者语言键（不认字）；head = 导出页头（名字、种族职业等级一行）并进这块；
+ * bio = 背景页其余几栏补进这块；status = 当前状况（状况 / 效果 / 力竭）；note = 笔记（存档里的个人调整）。
+ */
+export interface AiPeopleZone {
+  id: string
+  label: string
+  sheet?: string
+  head?: true
+  bio?: true
+  status?: true
+  note?: true
 }
 
 /** 一套自动预设：规则写在开关树的规则节点上（节点编号见 src/ai/tree.ts）。 */
@@ -31,8 +44,10 @@ export interface AiPresetSpec {
 }
 
 export interface SystemAiSpec {
-  /** 交给 AI 的模块（必须是已启用的）。人物掷骰留位：等骰盘接线 AI 文字触发宏时一起做。 */
+  /** 交给 AI 的模块（必须是已启用的）。掷骰等一次性结果不进开关树：结果出来时按「结果一并填入输入框」进酒馆输入框（驾驶员 12-11）。 */
   sources: ReadonlyArray<SystemModuleId>
+  /** 人物模块给 AI 的分块（每个人一样）；另外每个分类有一块名单（tree 节点 people/<分类>/list）。 */
+  people?: readonly AiPeopleZone[]
   presets: readonly AiPresetSpec[]
   /** 手动 → 半自动且什么都没设时预填的那套（温和默认）。 */
   starter: string
@@ -52,29 +67,45 @@ const DND5E_TABS: readonly PersonTabSpec[] = [
   { id: 'bio', label: '背景', parts: ['biography'] }, { id: 'note', label: '笔记', parts: [] },
 ]
 
-/** D4 四套预设（只用现有数据）。规则节点：people / people/<分组> / people/<分组>/<分区> / entry。 */
+const DND5E_AI_PEOPLE: readonly AiPeopleZone[] = [
+  { id: 'core', label: '核心数值', sheet: 'GGSE.Combat', head: true },
+  { id: 'abilities', label: '属性', sheet: 'GGSE.Abilities' },
+  { id: 'skills', label: '技能', sheet: 'GGSE.Skills' },
+  { id: 'traits', label: '特质', sheet: 'GGSE.Traits' },
+  { id: 'attacks', label: '攻击', sheet: 'GGSE.Attacks' },
+  { id: 'spells', label: '法术', sheet: 'GGSE.Spells' },
+  { id: 'features', label: '特性', sheet: 'GGSE.Features' },
+  { id: 'inventory', label: '物品', sheet: 'GGSE.Inventory' },
+  { id: 'bio', label: '背景', sheet: 'GGSE.Biography', bio: true },
+  { id: 'status', label: '当前状况', status: true },
+  { id: 'note', label: '笔记', note: true },
+]
+
+/** D4 四套预设（只用现有数据）。规则节点：people / people/<分组> / people/<分组>/<分区>（含 list = 名单）/ entry。 */
+const LISTS = { 'people/party/list': 'constant', 'people/npc/list': 'constant', 'people/enemy/list': 'constant' } as const
 const DND5E_PRESETS: readonly AiPresetSpec[] = [
   {
-    id: 'balanced', label: '均衡跑团', hint: '队伍核心数值与效果常驻，其余提到才送',
-    rules: { 'people/party': 'mention', 'people/party/core': 'constant', 'people/party/effect': 'constant', 'people/party/note': 'off', 'people/npc': 'mention', 'people/enemy': 'mention', entry: 'mention' },
+    id: 'balanced', label: '均衡跑团', hint: '各分类名单与队伍核心数值、当前状况常驻，其余提到才送',
+    rules: { ...LISTS, 'people/party': 'mention', 'people/party/core': 'constant', 'people/party/status': 'constant', 'people/party/note': 'off', 'people/npc': 'mention', 'people/enemy': 'mention', entry: 'mention' },
     pool: 'save', kinds: [],
   },
   {
-    id: 'lean', label: '极致省 Token', hint: '只有队伍核心数值常驻，NPC 与敌人只给名字',
-    rules: { 'people/party': 'mention', 'people/party/core': 'constant', 'people/npc': 'names', 'people/enemy': 'names', entry: 'mention' },
+    id: 'lean', label: '极致省 Token', hint: '各分类名单与队伍核心数值常驻，NPC 与敌人只给名字',
+    rules: { ...LISTS, 'people/party': 'mention', 'people/party/core': 'constant', 'people/npc': 'names', 'people/enemy': 'names', entry: 'mention' },
     pool: 'save', kinds: [],
   },
   {
-    id: 'explore', label: '开放探索', hint: '队伍核心、特性、背景常驻，资料含开着的库',
-    rules: { 'people/party': 'mention', 'people/party/core': 'constant', 'people/party/feat': 'constant', 'people/party/bio': 'constant', 'people/party/note': 'off', 'people/npc': 'mention', 'people/enemy': 'mention', entry: 'mention' },
+    id: 'explore', label: '开放探索', hint: '名单与队伍核心、特性、背景常驻，资料含开着的库',
+    rules: { ...LISTS, 'people/party': 'mention', 'people/party/core': 'constant', 'people/party/status': 'constant', 'people/party/features': 'constant', 'people/party/bio': 'constant', 'people/party/note': 'off', 'people/npc': 'mention', 'people/enemy': 'mention', entry: 'mention' },
     pool: 'save+library', kinds: ['spell', 'monster'],
   },
   {
-    id: 'full', label: '人物详表全开', hint: '队伍除笔记外全部常驻，NPC 与敌人核心、行动、特性提到才送',
+    id: 'full', label: '人物详表全开', hint: '队伍除笔记外全部常驻，NPC 与敌人核心、攻击、特性、状况提到才送',
     rules: {
+      ...LISTS,
       'people/party': 'constant', 'people/party/note': 'off',
-      'people/npc': 'off', 'people/npc/core': 'mention', 'people/npc/action': 'mention', 'people/npc/feat': 'mention',
-      'people/enemy': 'off', 'people/enemy/core': 'mention', 'people/enemy/action': 'mention', 'people/enemy/feat': 'mention',
+      'people/npc': 'off', 'people/npc/core': 'mention', 'people/npc/attacks': 'mention', 'people/npc/features': 'mention', 'people/npc/status': 'mention',
+      'people/enemy': 'off', 'people/enemy/core': 'mention', 'people/enemy/attacks': 'mention', 'people/enemy/features': 'mention', 'people/enemy/status': 'mention',
       entry: 'mention',
     },
     pool: 'save', kinds: [],
@@ -85,8 +116,8 @@ const REGISTRY: Record<string, SystemModuleSpec> = {
   dnd5e: {
     family: 'dnd5e',
     modules: ['people', 'diceCheck'],
-    people: { header: { id: 'core', label: '核心数值' }, tabs: DND5E_TABS },
-    ai: { sources: ['people'], presets: DND5E_PRESETS, starter: 'balanced' },
+    people: { tabs: DND5E_TABS },
+    ai: { sources: ['people'], people: DND5E_AI_PEOPLE, presets: DND5E_PRESETS, starter: 'balanced' },
   },
 }
 

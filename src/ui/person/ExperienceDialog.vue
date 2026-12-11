@@ -3,10 +3,13 @@ import { computed, nextTick, ref } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
 import { showExperience } from './view'
+import Checkbox from '../kit/Checkbox.vue'
+import { useResultFill } from './auto-fill'
 
 const props = defineProps<{ embedded?: boolean }>()
 const person = usePersonStore()
 const modal = useModalStore()
+const { autoFill, report } = useResultFill('experience')
 const showXp = computed(() => !!person.sheet && showExperience(person.sheet))
 const xp = computed(() => person.sheet?.system.details?.xp)
 const current = computed(() => Number(xp.value?.value ?? 0))
@@ -34,10 +37,16 @@ async function switchMode(): Promise<void> {
 async function save(): Promise<void> {
   if (busy.value || person.readOnly || !valid.value) return
   busy.value = true
+  const name = person.sheet?.name ?? ''
+  const from = current.value, to = total.value, fixing = correcting.value, gained = amount.value
   try {
     const done = correcting.value
       ? await person.edit(`经验更正为 ${format(total.value)} XP`, [{ kind: 'set', path: 'system.details.xp.value', value: total.value }])
       : await person.awardExperience(amount.value)
+    if (done) {
+      const line = fixing ? `经验更正为 ${format(to)} XP（原 ${format(from)} XP）` : `获得 ${format(gained)} XP（${format(from)} → ${format(to)} XP）`
+      report({ source: 'experience', title: `${name} · 经验`, subtitle: line, note: line, expression: '经验', formula: '经验', mode: 'normal', total: to, line, details: [line], applied: true })
+    }
     if (done && !props.embedded) modal.done()
     else if (done) draft.value = correcting.value ? String(current.value) : ''
   } finally { busy.value = false }
@@ -68,6 +77,7 @@ async function save(): Promise<void> {
       </p>
     </div>
     <div class="pf-foot">
+      <Checkbox v-model="autoFill" class="pf-autofill" data-testid="experience-autofill">结果一并填入输入框</Checkbox>
       <button v-if="showXp" class="trpg-btn trpg-btn--quiet" type="button" :disabled="busy || person.readOnly" @click="switchMode()">
         {{ correcting ? '加经验' : '更正经验' }}
       </button>

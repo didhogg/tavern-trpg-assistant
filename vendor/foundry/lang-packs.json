@@ -3,7 +3,7 @@
  "packs": {
   "zh": {
    "name": "中文",
-   "hash": "d07635d49a57142a6937eb33f15f4f038b055a5048fb0c0bfebda3cff7707559",
+   "hash": "5fb43a6d4192323ccfc0e8d961f49a25e08749f9576d2bdff907b779e7f32221",
    "files": [
     {
      "package": "system",
@@ -22,6 +22,12 @@
      "id": "plutonium",
      "path": "lang/zh.json",
      "sha256": "284eab38a77bc235a8937539d36a76b4c4f1d3df790700d21e2ce88e8fa07a3e"
+    },
+    {
+     "package": "module",
+     "id": "gg-sheet-export",
+     "path": "lang/zh.json",
+     "sha256": "a7a676736975af4141c6a231ee5b1797fb5a896f5e0a751ec81d4168a89bbf84"
     },
     {
      "package": "core",

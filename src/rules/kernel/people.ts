@@ -14,7 +14,7 @@ import type { SheetRequest, TraitState } from './person-views'
 export type { FieldEffect, FieldInfo, ShownField, ShownFieldInfo, SpecialTraits, TraitChoices } from './person-views'
 import { executed, type KernelSession } from './host'
 import { stopwatch } from '../../core/stopwatch'
-import { classRefsOf, readAttributePanel, readFields, readLevelPreview, readRemovePreview, readShown, readSheet } from './people-sheet'
+import { classRefsOf, readAiSheet, readAttributePanel, readFields, readLevelPreview, readRemovePreview, readShown, readSheet, type AiSheetPlan } from './people-sheet'
 import { readRestOptions } from './people-rest'
 import type { RestKind } from './rest'
 import { baseName, nextNames } from './people-names'
@@ -92,6 +92,11 @@ export class KernelPeople {
   /** 读人物页：官方数值 + 官方显示数据（过唯一出口），实现在 people-sheet.ts。 */
   sheet(ownerKey: string, actorId: string, request?: SheetRequest, actorReady?: Promise<void>) {
     return readSheet(this.ctx(), ownerKey, actorId, request, actorReady)
+  }
+  /** 人物给 AI 的文字（作者整机 GG Sheet Export 导出，按小标题切块）；这个人还没装进小窗就先装（people-sheet.ts readAiSheet）。 */
+  async aiSheet(ownerKey: string, actorId: string, plan: AiSheetPlan) {
+    await this.load(ownerKey, [actorId])
+    return readAiSheet(this.ctx(), ownerKey, actorId, plan)
   }
   /** 编辑窗口：一块字段的官方定义 + 改到它的效果 + 官方明细（people-sheet.ts readFields）。 */
   fields(ownerKey: string, actorId: string, target: { itemId?: string; path: string }) {

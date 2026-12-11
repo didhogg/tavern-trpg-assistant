@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { reloadAutoFill, useAutoFill } from '../../src/ui/person/auto-fill'
+import { RESULT_KINDS, reloadAutoFill, useAutoFill } from '../../src/ui/person/auto-fill'
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>()
@@ -47,5 +47,15 @@ describe('抽屉结果一并填入酒馆输入框的持久记忆', () => {
     shortRest.value = false
     reloadAutoFill()
     expect([shortRest.value, longRest.value, inspiration.value, hitDice.value]).toEqual([false, true, true, true])
+  })
+
+  it('登记表里的每一种结果都有自己的勾选，互不影响；登记表外的旧键读进来被忽略', () => {
+    localStorage.setItem('trpg-assistant:auto-fill-input', JSON.stringify({ experience: true, gone: true }))
+    reloadAutoFill()
+    const on = RESULT_KINDS.filter((k) => useAutoFill(k.id).value).map((k) => k.id)
+    expect(on).toEqual(['experience'])
+    useAutoFill('level').value = true
+    expect(JSON.parse(localStorage.getItem('trpg-assistant:auto-fill-input')!)).toMatchObject({ experience: true, level: true })
+    expect(Object.keys(JSON.parse(localStorage.getItem('trpg-assistant:auto-fill-input')!))).not.toContain('gone')
   })
 })

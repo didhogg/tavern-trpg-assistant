@@ -11,6 +11,8 @@ import { useModalStore } from '../../../stores/modal'
 import { usePersonStore } from '../../../stores/person'
 import { useToastStore } from '../../../stores/toast'
 import Icon from '../../kit/Icon.vue'
+import Checkbox from '../../kit/Checkbox.vue'
+import { useResultFill } from '../auto-fill'
 import { openEntry } from '../../libview/open'
 import AskAsi from './AskAsi.vue'
 import AskEquipment from './AskEquipment.vue'
@@ -26,6 +28,9 @@ const props = defineProps<{ entryRef: EntryRef; name: string; replace?: { id: st
 /** shown：这一页该露面了（作者问了题 / 出错 / 要确认 / 职业先定等级）。作者一题都没问、直接写入的（加物品）一直不露面，外面的选择页留着显示「正在加…」。 */
 const emit = defineEmits<{ back: []; done: []; shown: [] }>()
 const person = usePersonStore()
+// 升级（给了目标等级、不是重选某一级）：结果出来按「结果一并填入输入框」进酒馆输入框（auto-fill.ts 登记的「升级」）
+const levelUp = computed(() => props.level !== undefined && !props.redoLevel && !props.replace)
+const { autoFill: levelFill, report: reportLevel } = useResultFill('level')
 const modal = useModalStore()
 
 const answers = ref<AskAnswer[]>([])
@@ -134,6 +139,10 @@ async function confirm(): Promise<void> {
   busy.value = true
   try {
     const ok = await person.importConfirm(props.replace ? `把${props.replace.name}换成${props.name}` : `加了${props.name}`, step.value.changes)
+    if (ok && levelUp.value) {
+      const line = `${props.name}升到 ${props.level} 级`
+      reportLevel({ source: 'level', title: `${person.sheet?.name ?? ''} · 升级`, subtitle: line, note: line, expression: '升级', formula: '升级', mode: 'normal', total: props.level ?? 0, line, details: [line], applied: true })
+    }
     if (ok) { staged = false; if (props.embedded) emit('done'); else modal.done() }
   } finally { busy.value = false }
 }
@@ -211,6 +220,7 @@ const formKind = computed(() => { const t = question.value?.form.type; return t 
     </div>
 
     <footer class="ask-foot">
+      <Checkbox v-if="levelUp" v-model="levelFill" class="pf-autofill" data-testid="ask-level-autofill">结果一并填入输入框</Checkbox>
       <span class="pf-gap" />
       <template v-if="question">
         <button v-if="question.skippable" class="trpg-btn" type="button" :disabled="busy" data-testid="ask-skip" @click="next({ skip: true })">跳过</button>

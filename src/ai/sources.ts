@@ -1,4 +1,4 @@
-import { ROSTER_CATEGORIES, categoryOf } from '../rules/kernel/people-roster'
+import { ROSTER_CATEGORIES, ROSTER_CATEGORY_LABELS, categoryOf } from '../rules/kernel/people-roster'
 import type { SystemModuleId, SystemModuleSpec } from '../rules/system-modules'
 import type { AiPool } from './settings'
 import type { SavePool } from './pool'
@@ -15,27 +15,35 @@ type SourceBuilder = (ctx: AiSourceCtx) => AiNode[]
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
-/** 人物：people → 分组 → 分区规则 / 人 → 人的分区块。回收站里的人不出现（自动撤回）。 */
+/**
+ * 人物：people → 分类 → 分区规则 / 名单 / 人 → 人的分区块。回收站里的人不出现（自动撤回）。
+ * 分区 = 体系登记的 ai.people（作者导出的各小节 + 当前状况 + 笔记）；每个分类另有一块名单 people/<分类>/list（这一分类都有谁）。
+ */
+export const rosterListId = (cat: string): string => `roster/${cat}`
+
 function peopleNodes({ data, spec }: AiSourceCtx): AiNode[] {
-  const people = spec.people
-  if (!people) return []
-  const zones = [people.header, ...people.tabs]
+  const zones = spec.ai?.people
+  if (!zones?.length) return []
+  const kernel = isObject(data.kernel) ? data.kernel : {}
+  const live = (Array.isArray(kernel.actors) ? kernel.actors.filter(isObject) : []).flatMap((a) => {
+    const adjustments = isObject(a.adjustments) ? a.adjustments : {}
+    if (typeof a.id !== 'string' || adjustments.trashed === true) return []
+    const doc = isObject(a.doc) ? a.doc : {}
+    return [{ id: a.id, name: typeof a.name === 'string' ? a.name : a.id, cat: categoryOf(adjustments, typeof doc.type === 'string' ? doc.type : null) }]
+  })
   const nodes: AiNode[] = [{ id: 'people', label: '人物', kind: 'group', parent: null }]
   for (const cat of ROSTER_CATEGORIES) {
     const group = `people/${cat}`
-    nodes.push({ id: group, label: cat, kind: 'group', parent: 'people' })
+    nodes.push({ id: group, label: ROSTER_CATEGORY_LABELS[cat], kind: 'group', parent: 'people' })
+    nodes.push({ id: `${group}/list`, label: '名单', kind: 'zone', parent: group })
     for (const z of zones) nodes.push({ id: `${group}/${z.id}`, label: z.label, kind: 'zone', parent: group })
+    // 名单块：这一分类有人才有（没人 = 没东西可送）
+    if (live.some((a) => a.cat === cat)) nodes.push({ id: rosterListId(cat), label: `${ROSTER_CATEGORY_LABELS[cat]}名单`, kind: 'block', parent: group, overrideChain: [rosterListId(cat)], ruleChain: [`${group}/list`, group, 'people'] })
   }
-  const kernel = isObject(data.kernel) ? data.kernel : {}
-  const actors = Array.isArray(kernel.actors) ? kernel.actors.filter(isObject) : []
-  for (const a of actors) {
-    if (typeof a.id !== 'string') continue
-    const adjustments = isObject(a.adjustments) ? a.adjustments : {}
-    if (adjustments.trashed === true) continue
-    const doc = isObject(a.doc) ? a.doc : {}
-    const group = `people/${categoryOf(adjustments, typeof doc.type === 'string' ? doc.type : null)}`
+  for (const a of live) {
+    const group = `people/${a.cat}`
     const item = `actor/${a.id}`
-    nodes.push({ id: item, label: typeof a.name === 'string' ? a.name : a.id, kind: 'item', parent: group })
+    nodes.push({ id: item, label: a.name, kind: 'item', parent: group })
     for (const z of zones) {
       nodes.push({
         id: `${item}/${z.id}`, label: z.label, kind: 'block', parent: item,

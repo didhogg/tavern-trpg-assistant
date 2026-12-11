@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { ROSTER_CATEGORY_LABELS } from '../../rules/kernel/people-roster'
 import { useCheckMultiStore } from '../../stores/check-multi'
 import { evaluateGroupSummary, saveDamageRef } from '../../stores/check-multi-helpers'
 import Icon from '../kit/Icon.vue'
@@ -8,7 +9,7 @@ import SelectField from '../kit/SelectField.vue'
 const multi = useCheckMultiStore()
 const detailId = ref<string | null>(null)
 const dmgOpen = ref(false)
-const CAT_LABEL = { party: '队伍', npc: 'NPC', enemy: '敌人' } as const
+const CAT_LABEL: Readonly<Record<string, string>> = ROSTER_CATEGORY_LABELS
 const ON_SAVE_OPTS = [
   { value: 'half', label: '成功减半（向下取整）' },
   { value: 'none', label: '成功免伤（0 伤）' },

@@ -9,7 +9,8 @@
  "system": "dnd5e 6.1.0",
  "modules": {
   "lib-wrapper": "1.13.5.1",
-  "plutonium": "2.20.1.v14"
+  "plutonium": "2.20.1.v14",
+  "gg-sheet-export": "1.12.0"
  },
  "classicScripts": [
   "scripts/jquery.min.js",

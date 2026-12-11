@@ -106,3 +106,19 @@ export async function readRemovePreview(ctx: { saved: (ownerKey: string, actorId
 export async function classRefsOf(ctx: { saved: (ownerKey: string, actorId: string) => Promise<SavedLike | null> }, ownerKey: string, actorId: string): Promise<Array<{ set: string; prop: string; hash: string }>> {
   return ((await ctx.saved(ownerKey, actorId))?.refs ?? []).filter((r) => r.prop === 'class' || r.prop === 'subclass').map((r) => ({ set: r.set, prop: r.prop, hash: r.hash }))
 }
+
+/** 人物给 AI 的导出要的参数（体系登记 ai.people 算出来，src/ai/people-text.ts aiSheetPlan）：各块的作者小标题键、页头并进哪块（键）、背景并进哪块（键）、当前状况块的编号。 */
+export interface AiSheetPlan { keys: string[]; head: string; bio: string; status: string }
+
+/**
+ * 人物给 AI 的文字（P11-1 T2c，驾驶员 12-11）：作者整机 GG Sheet Export 导出（frame/commands-ai.ts）。
+ * 两步：① 小窗交名字来路 → 过唯一显示出口（和人物页同一套中文名）；② 中文名换到不存的副本上交 gg 导出、按小标题切块。
+ */
+export async function readAiSheet(ctx: { saved: (ownerKey: string, actorId: string) => Promise<SavedLike | null>; call: Call; runtime: KernelRuntime }, ownerKey: string, actorId: string, plan: AiSheetPlan) {
+  const refs = ((await ctx.saved(ownerKey, actorId))?.refs ?? []).map((r) => ({ set: r.set, prop: r.prop, hash: r.hash }))
+  const shownBy = await ctx.runtime.displayFor(ownerKey, refs)
+  const names = await ctx.call(ownerKey, 'aiNames', actorId, shownBy.entries)
+  if (names.status !== 'complete') return names
+  const shown = (await shownBy.show(names.result)).value as { items: Array<{ id: string; name: string }>; conditions: string[]; effects: string[] }
+  return ctx.call(ownerKey, 'aiSheet', actorId, Object.fromEntries(shown.items.map((i) => [i.id, i.name])), plan, { conditions: shown.conditions, effects: shown.effects })
+}

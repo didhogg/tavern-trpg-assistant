@@ -7,7 +7,7 @@ import { systemSpec } from '../../src/rules/system-modules'
 
 const spec = systemSpec('dnd5e')!
 const ai = spec.ai!
-const zones = [spec.people!.header, ...spec.people!.tabs].map((z) => z.id)
+const zones = ai.people!.map((z) => z.id)
 const [firstZone, secondZone] = zones
 
 type Actor = { id: string; name?: string; category?: string; trashed?: boolean; type?: string }
@@ -29,7 +29,7 @@ describe('体系登记（D16）', () => {
     for (const m of ai.sources) expect(spec.modules).toContain(m)
     expect(ai.sources).not.toContain('diceCheck')
     const tree = treeOf([{ id: 'a1' }])
-    expect(tree.nodes.every((n) => n.id === 'people' || n.id.startsWith('people/') || n.id.startsWith('actor/'))).toBe(true)
+    expect(tree.nodes.every((n) => n.id === 'people' || n.id.startsWith('people/') || n.id.startsWith('actor/') || n.id.startsWith('roster/'))).toBe(true)
   })
 
   it('预设里写的规则节点都是树上真有的（资料节点 entry 由 T2b 接上）', () => {
@@ -47,13 +47,15 @@ describe('体系登记（D16）', () => {
 })
 
 describe('人物进树', () => {
-  it('每个分组下有全部分区规则；每人一节点、每分区一块；回收站里的人不出现', () => {
+  it('每个分组下有全部分区规则与名单规则；每人一节点、每分区一块；有人的分类各一块名单；回收站里的人不出现', () => {
     const tree = treeOf([{ id: 'a1' }, { id: 'n1', category: 'npc' }, { id: 'gone', trashed: true }])
     for (const c of ROSTER_CATEGORIES) for (const z of zones) expect(tree.byId.get(`people/${c}/${z}`)?.kind).toBe('zone')
     expect(tree.byId.get('actor/a1')?.parent).toBe('people/party')
     expect(tree.byId.get('actor/n1')?.parent).toBe('people/npc')
     expect(tree.byId.has('actor/gone')).toBe(false)
-    expect(tree.blocks.length).toBe(2 * zones.length)
+    expect(tree.blocks.length).toBe(2 * zones.length + 2)
+    for (const c of ROSTER_CATEGORIES) expect(tree.byId.get(`people/${c}/list`)?.kind).toBe('zone')
+    expect(tree.blocks.filter((b) => b.id.startsWith('roster/')).map((b) => [b.id, b.ruleChain![0]])).toEqual([['roster/party', 'people/party/list'], ['roster/npc', 'people/npc/list']])
   })
 
   it('没分类的怪物算 NPC，和人物列表同一条规则', () => {
@@ -127,7 +129,7 @@ describe('自动：预设 + 微调', () => {
     const s = auto()
     const tree = treeOf([{ id: 'new' }])
     const expected = (ai.presets.find((p) => p.id === ai.starter)!.rules)
-    const zone = spec.people!.header.id
+    const zone = ai.people!.find((z) => z.head)!.id
     expect(modeOf(tree, s, `actor/new/${zone}`).mode).toBe(expected[`people/party/${zone}`] ?? expected['people/party'] ?? 'off')
   })
 

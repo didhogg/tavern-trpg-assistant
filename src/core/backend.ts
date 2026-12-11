@@ -45,6 +45,9 @@ import { KernelRuntime } from '../rules/kernel/runtime'
 import { savePool, type SavePool } from '../ai/pool'
 import { AiTexts, estimateDelay } from '../ai/texts'
 import { bookOutline, type BookId, type BookOutline } from '../ai/books'
+import { aiSheetPlan } from '../ai/people-text'
+import type { AiSheetOut } from '../rules/kernel/frame/commands-ai'
+import type { AiPeopleZone } from '../rules/system-modules'
 import { KernelPeople } from '../rules/kernel/people'
 import { KernelImportFlow } from '../rules/kernel/import-flow'
 import { KernelViews } from '../rules/kernel/view-cache'
@@ -168,6 +171,8 @@ export interface Backend {
     book: (book: BookId) => Promise<BookOutline>
     /** 书的一段正文 → 纯文字（作者 Markdown 默认渲染）。 */
     renderEntries: (set: string, entries: unknown[]) => Promise<string>
+    /** 人物 → 作者整机 GG Sheet Export 导出、按体系登记分块（rules/kernel/people-sheet.ts readAiSheet）。 */
+    person: (ownerKey: string, actorId: string, zones: readonly AiPeopleZone[]) => Promise<AiSheetOut>
   }
   cards: {
     types: (rule: string, codeSet?: string) => Promise<CardTypesResult>
@@ -431,6 +436,11 @@ export function createBackend(opts: BackendOptions): Backend {
       return bookOutline(b, meta?.name ?? b.id, data, meta?.contents)
     },
     renderEntries: async (set, entries) => String(await (await service.frameOf(getSource(set).codeSet)).call('aiEntries', entries) ?? ''),
+    person: async (ownerKey, actorId, zones) => {
+      const out = await people.aiSheet(ownerKey, actorId, aiSheetPlan(zones))
+      if (out.status !== 'complete') throw new Error(out.error ?? `人物导出没完成（${out.status}）`)
+      return out.result as AiSheetOut
+    },
   }
   return { library, texts: service.texts, kernel, kernelSave, people, importFlow, views, starter, transfer, removalImpact, entryChangeImpact, houseExisting: houseExistingOf, removalExecute, removalImpactMany, removalExecuteMany, removalSizes: removalSizesOf, reclaim, cards, ai }
 }

@@ -79,7 +79,9 @@ export async function assets() {
   }
   const moduleRoots = { 'lib-wrapper': join(root, 'work/ref-extra/built/lib-wrapper'),
     // Plutonium 原包：参考库只留压缩包（plutonium-next-master/plutonium.zip），解到 work/ref-extra/plutonium 再读（参考库只读）
-    plutonium: join(root, 'work/ref-extra/plutonium') }
+    plutonium: join(root, 'work/ref-extra/plutonium'),
+    // P11-1（驾驶员 12-11）：人物给 AI 的文字用作者整机 GG Sheet Export（MIT）的导出；参考库 gg-sheet-export-main 原样复制到 work/ref-extra/gg-sheet-export
+    'gg-sheet-export': join(root, 'work/ref-extra/gg-sheet-export') }
   const modules = await Promise.all(Object.values(moduleRoots).map(async path => serverPackageData(JSON.parse(await readFile(join(path, 'module.json'), 'utf8')), 'module')))
   for (const [id, dir] of Object.entries(moduleRoots)) for (const path of await readdir(dir, { recursive: true })) {
     if (/\.(hbs|html)$/.test(path)) templates[`modules/${id}/${path}`] = await readFile(join(dir, path), 'utf8')
