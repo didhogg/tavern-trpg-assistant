@@ -53,6 +53,15 @@ describe('给界面的视图（读）', () => {
     expect(v.totals.count.squeezed).toBe(1)
     expect(Object.values(v.totals.count).reduce((a, b) => a + b, 0)).toBe(v.blocks.length)
     expect(v.presets.map((p) => p.id)).toEqual(ai.presets.map((p) => p.id))
+    // 只给名字的一行也算常驻；本插件提示词 = 送进去的几段接成一整篇，合计和面板同一份计数
+    const v2 = aiView({
+      settings: s, ai, tokens: new Map([['actor/a1/core', 30], ['actor/a1/spells', 50], ['names/x', 7]]),
+      snapshot: { at: 1, tree, plan, texts, problems: new Map(), empty: new Set() },
+      run: { at: 2, dryRun: true, activated: [uidOf('actor/a1/spells')], squeezed: [] }, skipped: [], calibration: null,
+      sent: { at: 3, dryRun: true, pieces: [{ id: 'names/x', text: '名单' }, { id: 'actor/a1/core', text: '核心' }, { id: 'actor/a1/spells', text: '法术' }], missing: [] },
+    })
+    expect(v2.totals).toMatchObject({ constant: 37, sent: 87 })
+    expect(v2.sent).toMatchObject({ text: '名单\n核心\n法术', tokens: 87, missing: [] })
   })
 
   it('总开关关：树照给，块全是不送；还没算过 = 空', () => {

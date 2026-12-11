@@ -80,8 +80,8 @@ async function refresh(): Promise<void> {
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="busy" data-testid="ai-refresh" @click="refresh">
           <Icon :name="busy ? 'circle-notch' : 'arrow-clockwise'" :size="14" />{{ busy ? '预演中…' : '刷新' }}
         </button>
-        <button class="trpg-btn trpg-btn--small" type="button" data-testid="ai-open-prompt" title="看酒馆把角色卡、世界书、聊天记录和本插件内容拼在一起发给 AI 的样子" @click="openPromptPage">
-          <Icon name="list-bullets" :size="14" />完整提示词
+        <button class="trpg-btn trpg-btn--small" type="button" data-testid="ai-open-prompt" title="看本插件这一轮送给 AI 的全部文字接在一起的样子" @click="openPromptPage">
+          <Icon name="list-bullets" :size="14" />本插件提示词
         </button>
       </div>
       <div class="ai-share" role="img" :aria-label="`常驻 ${totals.constant} tok，本轮触发 ${totals.triggered} tok`">

@@ -36,7 +36,7 @@ export function openBookManager(book: BookId, name: string, replace = false): vo
 export function openBookPicker(): void {
   pushPage({ key: 'ai-book-picker', title: '选择书籍', component: AiBookPicker })
 }
-/** 完整提示词（上下文内容 → 「完整提示词」）。 */
+/** 本插件提示词（上下文内容 → 「本插件提示词」）：本插件这一轮送进去的文字接成一整篇。 */
 export function openPromptPage(): void {
-  pushPage({ key: 'ai-prompt', title: '完整提示词', component: AiPromptPage })
+  pushPage({ key: 'ai-prompt', title: '本插件提示词', component: AiPromptPage })
 }

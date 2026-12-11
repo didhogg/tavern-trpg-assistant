@@ -1,6 +1,6 @@
 import { shallowRef } from 'vue'
 import { bookOf, bookText, booksInSettings, chapterOutline, type BookId, type BookOutline } from '../ai/books'
-import { blockText, extensionKey, namesLine, nameVariants, planDelivery, triggerKeys, uidOf, withCandidates, worldInfoEntry, type DeliveryPlan } from '../ai/delivery'
+import { blockText, extensionKey, KEY_PREFIX, namesLine, nameVariants, planDelivery, triggerKeys, uidOf, withCandidates, worldInfoEntry, type DeliveryPlan } from '../ai/delivery'
 import { entryNodeId, type SavePool } from '../ai/pool'
 import type { PersonBlock } from '../ai/people-text'
 import type { AiSettings } from '../ai/settings'
@@ -9,7 +9,7 @@ import { AiTokens, ownText, type AiText } from '../ai/texts'
 import { activePool, activeRules, effectiveMode, type AiTree } from '../ai/tree'
 import type { Backend } from '../core/backend'
 import { refKey } from '../core/saves/split'
-import { AiChannelHost, entryTemplate, tokenCounter, type AiCalibration, type AiConstant, type AiPromptSnapshot, type AiRunRecord } from '../host/ai-channel'
+import { AiChannelHost, entryTemplate, tokenCounter, type AiCalibration, type AiConstant, type AiSentSnapshot, type AiRunRecord } from '../host/ai-channel'
 import type { EntryRef } from '../library/scopes'
 import type { SystemModuleSpec } from '../rules/system-modules'
 import { categoryNames } from '../ui/libview/useCategoryNames'
@@ -66,8 +66,8 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
   const tokens = shallowRef<Map<string, number>>(new Map())
   /** 本轮临时跳过的块（界面显示用；真发一次后酒馆那头清空，这里跟着清）。 */
   const skippedList = shallowRef<string[]>([])
-  /** 最近一次酒馆拼好的整份提示词（预演或发送）。 */
-  const prompt = shallowRef<AiPromptSnapshot | null>(null)
+  /** 本插件最近一次（预演或发送）真正送进提示词的文字。 */
+  const sent = shallowRef<AiSentSnapshot | null>(null)
   let counter: AiTokens | null = null
   /** 最近一份送达里 uid → 块编号（界面「这一轮触发了哪些」用）。 */
   const uids = new Map<number, string>()
@@ -81,7 +81,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     ready: () => current,
     onRun: (run) => { lastRun.value = run },
     onCalibrate: (c) => { calibration.value = c; skippedList.value = host.skippedBlocks() },
-    onPrompt: (p) => { prompt.value = p },
+    onSent: (p) => { sent.value = p },
   })
 
   function schedule(): void {
@@ -279,20 +279,26 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     if (n !== seq) return
     host.apply({ constants, entries, channel: settings.channel })
     snapshot.value = { at: Date.now(), tree, plan, texts, problems, empty, keys: keyMap }
-    void countTokens(texts)
+    void countTokens(texts, constants)
     status.value = { at: Date.now(), enabled: true, constant: constants.length, mention: entries.length, names: plan.names.size, libraryPending: pending.length, errors }
     if (errors.length) console.warn('[trpg-assistant] AI 送达：有几块没出文字', errors)
     if (pending.length) void warmLibrary(ownerKey, pending)
   }
 
   /** 数各块 token（不挡送达；数完换一份新的表，界面跟着更新）。 */
-  async function countTokens(texts: Map<string, AiText>): Promise<void> {
+  async function countTokens(texts: Map<string, AiText>, constants: AiConstant[]): Promise<void> {
     const count = tokenCounter()
     if (!count) return
     counter ??= new AiTokens(count)
     const next = new Map<string, number>()
     for (const [id, t] of texts) {
       try { next.set(id, await counter.of(blockText(t.title, t.text))) } catch (e) { console.warn('[trpg-assistant] AI 送达：数 token 失败', e); return }
+    }
+    // 只给名字的一行（names/<组>）也是常驻送出去的字，一样要数
+    for (const c of constants) {
+      const id = c.key.slice(KEY_PREFIX.length)
+      if (!id.startsWith('names/')) continue
+      try { next.set(id, await counter.of(c.text)) } catch (e) { console.warn('[trpg-assistant] AI 送达：数 token 失败', e); return }
     }
     tokens.value = next
   }
@@ -323,7 +329,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
   }
 
   return {
-    status, lastRun, calibration, snapshot, tokens, skippedList, prompt,
+    status, lastRun, calibration, snapshot, tokens, skippedList, sent,
     /** 一本书的章节（阅读器之外的地方要列章节时用，例如书籍管理器）。 */
     outline: (id: BookId) => outlineOf(id),
     peekBook,

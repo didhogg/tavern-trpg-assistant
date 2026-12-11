@@ -4,7 +4,7 @@
 // ② 整章常驻超阈值：轻确认气泡（改为各小节提到才送 / 整章常驻 / 取消 / Esc）；
 // ③ AI 中心：书籍组「按章」进管理器（同一弹窗换页）：已选摘要、点一节看纯文字与 token、勾选框、每章「批」菜单、清空本书可撤销；
 //    「选择书籍…」列本战役开着的书，点一本进它的管理器；
-// ④ 上下文内容 →「完整提示词」：酒馆拼好的整份消息，含本插件内容的标出来，可只看这些；
+// ④ 上下文内容 →「本插件提示词」：只有本插件送进去的文字接成一整篇（角色卡等别人的内容不出现），合计和上下文面板同一个数；
 // ⑤ 窄屏：管理器分步（先目录、点一节后右栏、「‹ 目录」回去），不横向溢出。宽 / 窄截图逐张自看。
 import { mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
@@ -170,21 +170,19 @@ try {
     check('③ 返回直接回 AI 中心（选书页被换掉）', (await page.getByTestId('ai-center').isVisible()))
   }
 
-  // ④ 完整提示词
+  // ④ 本插件提示词
   await page.getByTestId('ai-tab-context').click(); await settle(page, 400)
   await page.getByTestId('ai-open-prompt').click()
-  await page.getByTestId('ai-prompt-page').waitFor(); await page.locator('.ai-prompt__msg').first().waitFor({ timeout: 60_000 }); await settle(page, 400)
-  const nMsg = await page.locator('.ai-prompt__msg').count()
-  const nOurs = await page.locator('.ai-prompt__msg[data-ours="true"]').count()
-  check('④ 完整提示词：列出酒馆拼好的每段消息', nMsg >= 1, String(nMsg))
-  check('④ 含本插件内容的标出来（这本书有一节常驻）', nOurs >= 1, String(nOurs))
-  await page.locator('.ai-prompt__msg[data-ours="true"] .ai-prompt__head').first().click(); await settle(page, 200)
-  check('④ 展开看原文', (await page.locator('.ai-prompt__text').first().innerText()).includes('【书·《'))
-  await page.getByTestId('ai-prompt-only-ours').check(); await settle(page, 200)
-  check('④ 只看含本插件内容的', (await page.locator('.ai-prompt__msg').count()) === nOurs)
+  await page.getByTestId('ai-prompt-page').waitFor(); await page.getByTestId('ai-prompt-text').waitFor({ timeout: 60_000 }); await settle(page, 800)
+  const promptText = await page.getByTestId('ai-prompt-text').innerText()
+  check('④ 本插件提示词：一整篇纯文字，含这本书送进去的一节', promptText.includes('【书·《'), promptText.slice(0, 80))
+  check('④ 别人的内容（角色卡）不出现', !promptText.includes('角色卡设定'))
+  const pageSum = (await page.getByTestId('ai-prompt-sum').innerText()).match(/≈ ([\d,]+) tok/)?.[1]
   await page.screenshot({ path: `${shots}/6-prompt.png` })
   check('④ 预演不写聊天记录', (await page.evaluate(() => window.SillyTavern.getContext().chat.length)) === 0)
-  await page.locator('.trpg-modal__back').first().click(); await settle(page, 400)
+  await page.locator('.trpg-modal__back').first().click(); await settle(page, 600)
+  const panelSum = (await page.locator('.ai-ctx__sum').first().innerText()).match(/≈ ([\d,]+) tok/)?.[1]
+  check('④ 合计和上下文面板同一个数', !!pageSum && pageSum === panelSum, `${pageSum} / ${panelSum}`)
 
   // ⑤ 窄屏：管理器分步
   await page.setViewportSize({ width: 390, height: 780 }); await settle(page, 800)

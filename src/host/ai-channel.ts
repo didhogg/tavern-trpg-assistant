@@ -24,9 +24,13 @@ export interface AiRunRecord {
   squeezed: number[]
 }
 export interface AiCalibration { at: number; missing: string[] }
-/** 酒馆拼好的整份提示词（最近一次预演或发送；CHAT_COMPLETION_PROMPT_READY 的消息原样）。ours = 这条里有本插件送的内容。 */
-export interface AiPromptMessage { role: string; text: string; ours: boolean }
-export interface AiPromptSnapshot { at: number; dryRun: boolean; messages: AiPromptMessage[] }
+/**
+ * 本插件这一轮真正送进提示词的文字（最近一次预演或发送；AI 中心「本插件提示词」）。
+ * 只留本插件自己交给酒馆的原文，按在酒馆整份提示词里出现的先后排；别人的内容（角色卡、世界书、别的插件）一概不留。
+ * id = 块编号（常驻 / 提到才送）或 names/<组>（只给名字的一行）。missing = 本该进去却没在提示词里找到的。
+ */
+export interface AiSentPiece { id: string; text: string }
+export interface AiSentSnapshot { at: number; dryRun: boolean; pieces: AiSentPiece[]; missing: string[] }
 
 type ExtensionPrompts = Record<string, unknown>
 type Ctx = ReturnType<typeof getContext> & {
@@ -68,8 +72,8 @@ export class AiChannelHost {
     ready: () => Promise<void>
     onRun: (run: AiRunRecord) => void
     onCalibrate: (c: AiCalibration) => void
-    /** 拼好的整份提示词（AI 中心「完整提示词」）。 */
-    onPrompt?: (p: AiPromptSnapshot) => void
+    /** 本插件这一轮真正送进去的文字（AI 中心「本插件提示词」）。 */
+    onSent?: (p: AiSentSnapshot) => void
     waitMs?: number
   }) {}
 
@@ -174,17 +178,19 @@ export class AiChannelHost {
     if (this.run) { this.run.dryRun = !!d.dryRun; this.deps.onRun({ ...this.run }) }
     if (!Array.isArray(d.chat)) return
     const texts = d.chat.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '')))
-    if (this.deps.onPrompt) {
-      const ours = [
-        ...this.payload.constants.map((c) => c.text),
-        ...this.payload.entries.filter((e) => this.run?.activated.includes(Number(e.uid))).map((e) => String(e.content ?? '')),
-      ].map((t) => t.replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean)
-      // 和 containedIn 同一口径（空白压成一格、比前 200 字），每条消息只压一次
-      const flat = texts.map((t) => t.replace(/\s+/g, ' '))
-      this.deps.onPrompt({
+    if (this.deps.onSent) {
+      const candidates = [
+        ...this.payload.constants.filter((c) => !this.skipped.has(c.key.slice(KEY_PREFIX.length))).map((c) => ({ id: c.key.slice(KEY_PREFIX.length), text: c.text })),
+        ...this.payload.entries.filter((e) => this.run?.activated.includes(Number(e.uid))).map((e) => ({ id: String(e.comment ?? e.uid), text: String(e.content ?? '') })),
+      ].filter((x) => x.text.trim())
+      // 和 containedIn 同一口径（空白压成一格、比前 200 字）；只用来定先后与有没有进去，酒馆整份提示词不留
+      const flat = texts.join('\n').replace(/\s+/g, ' ')
+      const found = candidates.map((x) => ({ ...x, at: flat.indexOf(x.text.replace(/\s+/g, ' ').trim().slice(0, 200)) }))
+      this.deps.onSent({
         at: Date.now(),
         dryRun: !!d.dryRun,
-        messages: d.chat.map((m, i) => ({ role: String((m as { role?: unknown }).role ?? ''), text: texts[i], ours: ours.some((p) => flat[i].includes(p)) })),
+        pieces: found.filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map(({ id, text }) => ({ id, text })),
+        missing: found.filter((x) => x.at < 0).map((x) => x.id),
       })
     }
     if (d.dryRun) return

@@ -115,4 +115,23 @@ describe('酒馆那一头', () => {
     host.clear()
     expect(Object.keys(prompts)).toEqual(['other-plugin'])
   })
+
+  it('本插件提示词：只留本插件送进去的原文、按在提示词里的先后排；别人的内容不留；没进去的单列', () => {
+    const { handlers } = fakeHost()
+    const sent: Array<{ pieces: Array<{ id: string; text: string }>; missing: string[]; dryRun: boolean }> = []
+    const host = new AiChannelHost({ ready: async () => undefined, onRun: () => undefined, onCalibrate: () => undefined, onSent: (p) => sent.push(p) })
+    host.attach()
+    host.apply({
+      constants: [{ key: extensionKey('a'), text: '【甲】甲的全文', scan: false }, { key: extensionKey('names/g'), text: '【乙组】乙1、乙2', scan: false }, { key: extensionKey('z'), text: '【没进去】', scan: false }],
+      entries: [{ uid: 7, world: WI_WORLD, content: '【丙】丙的原文', comment: 'c' }, { uid: 8, world: WI_WORLD, content: '【丁】没提到', comment: 'd' }],
+      channel: { position: 1, depth: 1, role: 0 },
+    })
+    handlers.get('sd')!({ new: { successful: [{ world: WI_WORLD, uid: 7 }] }, activated: { entries: new Map([['x', { world: WI_WORLD, uid: 7 }]]) }, budget: { overflowed: false } })
+    handlers.get('pr')!({ dryRun: true, chat: [{ role: 'system', content: '角色卡设定……\n【丙】丙的原文\n别的插件的字' }, { role: 'system', content: '【乙组】乙1、乙2\n【甲】甲的全文' }, { role: 'user', content: '你好' }] })
+    const s = sent.at(-1)!
+    expect(s.dryRun).toBe(true)
+    expect(s.pieces.map((p) => p.id)).toEqual(['c', 'names/g', 'a'])
+    expect(s.pieces.map((p) => p.text).join('')).not.toMatch(/角色卡|别的插件|你好/)
+    expect(s.missing).toEqual(['z'])
+  })
 })

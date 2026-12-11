@@ -272,16 +272,8 @@
 .ai-detail__books { margin-top: var(--sp-1); border: var(--border) dashed var(--line); border-radius: var(--r-md); padding-left: var(--sp-3); }
 .ai-detail__books .ai-sub { font-weight: var(--fw-regular); }
 
-/* 完整提示词 */
-.ai-prompt__tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-.ai-prompt__only { display: inline-flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; color: var(--text2); font-size: var(--fs-sm); cursor: pointer; }
-.ai-prompt { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
-.ai-prompt__msg { min-width: 0; border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); }
-.ai-prompt__msg[data-ours='true'] { border-left: 3px solid var(--primary); }
-.ai-prompt__head { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--hit); padding: 0 var(--sp-2); border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.ai-prompt__no { flex: none; color: var(--text3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.ai-prompt__peek { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text2); font-size: var(--fs-sm); }
-.ai-prompt__text { margin: 0 var(--sp-2) var(--sp-2); max-height: 420px; }
+/* 本插件提示词：一整篇纯文字，跟着页面滚 */
+.ai-prompt { margin: 0; max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* 目录里的眼睛不吃阅读器目录按钮的通用样式（.lib-toc button 的内边距、左边框） */
 .lib-toc .lib-toc__ai .ai-eye { display: inline-grid; min-height: 0; padding: 0; border: 0; color: var(--text3); }
 .lib-toc .lib-toc__ai .ai-eye[data-tone='primary'] { color: var(--primary); }

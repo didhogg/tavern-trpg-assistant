@@ -125,7 +125,7 @@ export const useAiStore = defineStore('ai', () => {
     run: delivery.lastRun.value,
     skipped: delivery.skippedList.value,
     calibration: delivery.calibration.value,
-    prompt: delivery.prompt.value,
+    sent: delivery.sent.value,
   }))
 
   const aiSpec = () => systemSpec(family())?.ai

@@ -47,7 +47,7 @@
       const said = ctx.chat.map((m) => m.mes).join('\n')
       const hit = lore.chatLore.filter((e) => !e.disable && (e.key || []).some((k) => k && said.includes(k)))
       await eventSource.emit('worldinfo_scan_done', { activated: { entries: new Map(hit.map((e) => [`${e.world}.${e.uid}`, e])) }, new: { successful: hit }, budget: { overflowed: false } })
-      const messages = []
+      const messages = [{ role: 'system', content: '测试角色的角色卡设定（不是本插件的内容）' }]
       for (const [k, v] of Object.entries(injected)) if (v.value && (!v.filter || v.filter())) messages.push({ role: 'system', content: v.value })
       for (const e of hit) messages.push({ role: 'system', content: e.content })
       messages.push(...ctx.chat.map((m) => ({ role: m.is_user ? 'user' : 'assistant', content: m.mes })))

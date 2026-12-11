@@ -3,7 +3,7 @@ import type { AiChannel, AiMode, AiPool, AiSendMode, AiSettings } from './settin
 import type { AiText } from './texts'
 import { activePool, activeRules, effectiveMode, type AiNodeKind, type AiTree } from './tree'
 import type { SystemAiSpec } from '../rules/system-modules'
-import type { AiPromptSnapshot } from '../host/ai-channel'
+import type { AiSentSnapshot } from '../host/ai-channel'
 
 /**
  * 给界面的统一入口（P11-1 T4，执行文档 §4.7）——读的一半：一次给全「现在送了什么、为什么」。
@@ -77,10 +77,22 @@ export interface AiView {
   calibration: { at: number; missing: string[] } | null
   /** 最近一次重算的时间；还没算过 = null。 */
   at: number | null
-  /** 酒馆拼好的整份提示词（最近一次预演或发送；AI 中心「完整提示词」）；还没有 = null。 */
-  prompt: AiPromptSnapshot | null
+  /** 本插件这一轮真正送进提示词的文字（最近一次预演或发送；AI 中心「本插件提示词」）；还没预演 / 发送过 = null。 */
+  sent: AiSent | null
   /** 合计（顶栏、AI 中心页头与占比条读）：这一轮实际要送的 token = 常驻 + 本轮触发；每种状态几块。 */
   totals: AiTotals
+}
+
+export interface AiSent {
+  at: number
+  dryRun: boolean
+  /** 按送进去的先后首尾相接的整篇（「复制全部」与页面正文同一份）。 */
+  text: string
+  pieces: Array<{ id: string; text: string; tokens: number | null }>
+  /** 各段 token 加起来；有段还没数完 = null。 */
+  tokens: number | null
+  /** 本该进去却没在提示词里找到的块编号。 */
+  missing: string[]
 }
 
 export interface AiTotals {
@@ -94,9 +106,9 @@ export interface AiTotals {
 }
 
 const ALL_STATUS: readonly AiBlockStatus[] = ['off', 'constant', 'names', 'waiting', 'triggered', 'squeezed', 'skipped', 'empty', 'missing']
-function totalsOf(blocks: readonly AiViewBlock[]): AiTotals {
+function totalsOf(blocks: readonly AiViewBlock[], names = 0): AiTotals {
   const count = Object.fromEntries(ALL_STATUS.map((s) => [s, 0])) as Record<AiBlockStatus, number>
-  let constant = 0
+  let constant = names
   let triggered = 0
   let waiting = 0
   for (const b of blocks) {
@@ -117,7 +129,22 @@ export interface AiViewInput {
   run: { at: number; dryRun: boolean; activated: number[]; squeezed: number[] } | null
   skipped: readonly string[]
   calibration: { at: number; missing: string[] } | null
-  prompt?: AiPromptSnapshot | null
+  sent?: AiSentSnapshot | null
+}
+
+/** 只给名字的那几行（names/<组>）的 token：也是常驻送出去的，算进常驻。 */
+const namesTokens = (tokens: Map<string, number>): number => [...tokens].reduce((n, [id, t]) => (id.startsWith('names/') ? n + t : n), 0)
+
+/** 本插件这一轮送进去的文字 + 各段 token（和上下文面板同一份计数）。 */
+function sentOf(sent: AiSentSnapshot | null | undefined, tokens: Map<string, number>): AiSent | null {
+  if (!sent) return null
+  const pieces = sent.pieces.map((p) => ({ ...p, tokens: tokens.get(p.id) ?? null }))
+  const counted = pieces.every((p) => p.tokens !== null)
+  return {
+    at: sent.at, dryRun: sent.dryRun, missing: sent.missing, pieces,
+    text: pieces.map((p) => p.text).join('\n'),
+    tokens: counted ? pieces.reduce((n, p) => n + (p.tokens ?? 0), 0) : null,
+  }
 }
 
 export function aiView(input: AiViewInput): AiView {
@@ -130,7 +157,7 @@ export function aiView(input: AiViewInput): AiView {
     pool: activePool(settings, ai),
     channel: settings.channel,
     calibration,
-    prompt: input.prompt ?? null,
+    sent: sentOf(input.sent, input.tokens),
   }
   if (!snapshot) return { ...base, nodes: [], blocks: [], run: null, at: null, totals: totalsOf([]) }
   const { tree, plan, texts, problems, empty } = snapshot
@@ -200,7 +227,7 @@ export function aiView(input: AiViewInput): AiView {
   })
 
   return {
-    ...base, nodes, blocks, at: snapshot.at, totals: totalsOf(blocks),
+    ...base, nodes, blocks, at: snapshot.at, totals: totalsOf(blocks, snapshot.plan ? namesTokens(tokens) : 0),
     run: run ? { at: run.at, dryRun: run.dryRun, triggered: blocks.filter((b) => b.status === 'triggered').length, squeezed: blocks.filter((b) => b.status === 'squeezed').length } : null,
   }
 }
