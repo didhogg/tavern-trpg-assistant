@@ -1,0 +1,190 @@
+import { z } from 'zod'
+
+/**
+ * AI 开关表（P11-1 T1，执行文档 §4.6）：存档里 workspace.data.ai，只存开关和手改，不存任何资料内容
+ * （送给 AI 的文字每次从存档与【库】现场生成）。跟存档走：读档、另存、分支都一起带上。
+ *
+ * 读的时候逐项宽容：哪一项坏了只把那一项换回默认，别的照留（不让一个坏值把整张表清空）。
+ */
+
+/** 送法：跟上级 / 常驻 / 提到才送 / 只给名字 / 不送。对应酒馆自身的几种送法，所以固定。 */
+export const AI_SEND_MODES = ['inherit', 'constant', 'mention', 'names', 'off'] as const
+export type AiSendMode = (typeof AI_SEND_MODES)[number]
+/** 眼睛从「不送」点回来时恢复的送法：不包括「跟上级」和「不送」。 */
+export const AI_VISIBLE_MODES = ['constant', 'mention', 'names'] as const
+export type AiVisibleMode = (typeof AI_VISIBLE_MODES)[number]
+/** 三种模式：手动 = 静态白名单；半自动 = 你自定骨架；自动 = 预设 + 微调（D3）。 */
+export const AI_MODES = ['manual', 'semi', 'auto'] as const
+export type AiMode = (typeof AI_MODES)[number]
+/** 数据池（D5）：仅存档池 / 存档池 + 本战役开着的库 / 仅开着的库。 */
+export const AI_POOLS = ['save', 'save+library', 'library'] as const
+export type AiPool = (typeof AI_POOLS)[number]
+
+const sendMode = z.enum(AI_SEND_MODES)
+const count = z.number().int().nonnegative()
+
+export const aiOverrideSchema = z.object({
+  mode: sendMode.optional(),
+  /** 触发词（提到才送）；不填 = 用来源自动生成的。 */
+  keys: z.array(z.string()).optional(),
+  lastVisible: z.enum(AI_VISIBLE_MODES).optional(),
+  /** null = 跟通道参数。 */
+  scanDepth: count.nullable().optional(),
+  sticky: count.nullable().optional(),
+})
+export type AiOverride = z.infer<typeof aiOverrideSchema>
+
+export const aiPresetTweakSchema = z.object({
+  rules: z.record(z.string(), sendMode).optional(),
+  pool: z.enum(AI_POOLS).optional(),
+  kinds: z.array(z.string()).optional(),
+})
+export type AiPresetTweak = z.infer<typeof aiPresetTweakSchema>
+
+export const aiChannelSchema = z.object({
+  /** 常驻块位置：酒馆 extension_prompt_types（0 提示词内 / 1 聊天里 / 2 提示词前）。 */
+  position: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  /** 聊天里的深度（position = 1 时用）。 */
+  depth: count,
+  /** 酒馆 extension_prompt_roles：0 系统 / 1 用户 / 2 AI。 */
+  role: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  /** 提到才送的扫描深度；null = 跟酒馆世界书设置。 */
+  scanDepth: count.nullable(),
+  /** 触发后粘滞几轮；null = 不粘滞。 */
+  sticky: count.nullable(),
+  /** 本插件条目能否被别的条目连锁触发、能否连锁触发别的。 */
+  recursion: z.boolean(),
+})
+export type AiChannel = z.infer<typeof aiChannelSchema>
+
+export const AI_SETTINGS_VERSION = 1
+
+export interface AiSettings {
+  version: number
+  enabled: boolean
+  mode: AiMode
+  rules: Record<string, AiSendMode>
+  semiPool: AiPool
+  semiKinds: string[]
+  preset: string | null
+  presetTweaks: Record<string, AiPresetTweak>
+  overrides: Record<string, AiOverride>
+  manualSnapshot: Record<string, AiOverride> | null
+  channel: AiChannel
+}
+
+/** 默认值：总开关关（驾驶员 12-11 定）、手动、仅存档池。 */
+export function defaultAiSettings(): AiSettings {
+  return {
+    version: AI_SETTINGS_VERSION,
+    enabled: false,
+    mode: 'manual',
+    rules: {},
+    semiPool: 'save',
+    semiKinds: [],
+    preset: null,
+    presetTweaks: {},
+    overrides: {},
+    manualSnapshot: null,
+    channel: { position: 1, depth: 1, role: 0, scanDepth: null, sticky: null, recursion: true },
+  }
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+export interface AiReadResult { settings: AiSettings; problems: string[] }
+
+/** 一张记录表：坏的条目单独丢掉，好的照留。 */
+function readRecord<T>(raw: unknown, schema: z.ZodType<T>, field: string, problems: string[]): Record<string, T> {
+  if (raw === undefined) return {}
+  if (!isObject(raw)) { problems.push(field); return {} }
+  const out: Record<string, T> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    const parsed = schema.safeParse(value)
+    if (parsed.success) out[key] = parsed.data
+    else problems.push(`${field}.${key}`)
+  }
+  return out
+}
+
+/** 读存档里的 ai 段：没有 = 默认；某项坏了只换那一项，并在 problems 里列出。 */
+export function readAiSettings(raw: unknown): AiReadResult {
+  const base = defaultAiSettings()
+  const problems: string[] = []
+  if (raw === undefined || raw === null) return { settings: base, problems }
+  if (!isObject(raw)) return { settings: base, problems: ['ai'] }
+  const pick = <T>(field: keyof AiSettings, schema: z.ZodType<T>, fallback: T): T => {
+    if (raw[field] === undefined) return fallback
+    const parsed = schema.safeParse(raw[field])
+    if (parsed.success) return parsed.data
+    problems.push(field)
+    return fallback
+  }
+  const channelRaw = raw.channel
+  let channel = base.channel
+  if (channelRaw !== undefined) {
+    if (!isObject(channelRaw)) problems.push('channel')
+    else {
+      const next: Record<string, unknown> = { ...base.channel }
+      for (const [key, schema] of Object.entries(aiChannelSchema.shape)) {
+        if (channelRaw[key] === undefined) continue
+        const parsed = (schema as z.ZodType).safeParse(channelRaw[key])
+        if (parsed.success) next[key] = parsed.data
+        else problems.push(`channel.${key}`)
+      }
+      channel = next as AiChannel
+    }
+  }
+  const settings: AiSettings = {
+    version: AI_SETTINGS_VERSION,
+    enabled: pick('enabled', z.boolean(), base.enabled),
+    mode: pick('mode', z.enum(AI_MODES), base.mode),
+    rules: readRecord(raw.rules, sendMode, 'rules', problems),
+    semiPool: pick('semiPool', z.enum(AI_POOLS), base.semiPool),
+    semiKinds: pick('semiKinds', z.array(z.string()), base.semiKinds),
+    preset: pick('preset', z.string().nullable(), base.preset),
+    presetTweaks: readRecord(raw.presetTweaks, aiPresetTweakSchema, 'presetTweaks', problems),
+    overrides: readRecord(raw.overrides, aiOverrideSchema, 'overrides', problems),
+    manualSnapshot: raw.manualSnapshot === undefined || raw.manualSnapshot === null ? null : readRecord(raw.manualSnapshot, aiOverrideSchema, 'manualSnapshot', problems),
+    channel,
+  }
+  return { settings, problems }
+}
+
+/**
+ * 节点编号约定（执行文档 §4.2）：凡是属于某个人物的节点都放在 `actor/<人物编号>` 下面
+ * （人物本身、分页、身上的自建物品 / 效果……），所以人物被彻底清除后，一条规则就能认出哪些设置没了主人。
+ * 人物换分组不改编号，单块手改跟着人走。
+ */
+export function actorOfNode(nodeId: string): string | null {
+  const m = /^actor\/([^/]+)/.exec(nodeId)
+  return m ? m[1] : null
+}
+
+/** 清掉「主人已被彻底清除」的设置；回收站里的人还在存档里，不清。没有可清的返回原对象。 */
+export function pruneAiSettings(settings: AiSettings, liveActorIds: ReadonlySet<string>): AiSettings {
+  const dead = (id: string): boolean => { const a = actorOfNode(id); return a !== null && !liveActorIds.has(a) }
+  const strip = <T>(rec: Record<string, T>): Record<string, T> => {
+    if (!Object.keys(rec).some(dead)) return rec
+    return Object.fromEntries(Object.entries(rec).filter(([k]) => !dead(k)))
+  }
+  const overrides = strip(settings.overrides)
+  const rules = strip(settings.rules)
+  const manualSnapshot = settings.manualSnapshot ? strip(settings.manualSnapshot) : null
+  let tweaksChanged = false
+  const presetTweaks: Record<string, AiPresetTweak> = {}
+  for (const [id, tweak] of Object.entries(settings.presetTweaks)) {
+    const r = tweak.rules ? strip(tweak.rules) : undefined
+    if (r !== tweak.rules) tweaksChanged = true
+    presetTweaks[id] = r === tweak.rules ? tweak : { ...tweak, rules: r }
+  }
+  if (overrides === settings.overrides && rules === settings.rules && manualSnapshot === settings.manualSnapshot && !tweaksChanged) return settings
+  return { ...settings, overrides, rules, manualSnapshot, presetTweaks: tweaksChanged ? presetTweaks : settings.presetTweaks }
+}
+
+/** 存档里还在的人物编号（含回收站里的）。 */
+export function liveActorIds(data: Record<string, unknown>): Set<string> {
+  const kernel = isObject(data.kernel) ? data.kernel : null
+  const actors = kernel && Array.isArray(kernel.actors) ? kernel.actors : []
+  return new Set(actors.flatMap((a) => (isObject(a) && typeof a.id === 'string' ? [a.id] : [])))
+}

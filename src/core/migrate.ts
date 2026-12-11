@@ -64,8 +64,9 @@ export const MIGRATIONS: MigrationTable = {
   // 第 6 版（P3-3b）：人物改为引用/选择/状态差别；旧格式整份内容保留到 legacyState，标 legacy。
   // 第 9 版（P5 反馈 2026-11-12）：加可选的战役编号 campaignId。单条记录算不出属于哪棵存档树，
   // 这一步不改内容；编号在第一次读到时按存档树根补上（CampaignService.campaignIdOf），和旧的 campaignLibrary:<树根> 键一致，原有选书设置不丢。
-  workspace: { 4: (record) => record, 5: (record) => kernelV6(record, 'data'), 6: (record) => kernelV7(record, 'data'), 7: (record) => kernelV8(record, 'data'), 8: (record) => record },
-  save: { 4: (record) => record, 5: (record) => kernelV6(record, 'snapshot'), 6: (record) => kernelV7(record, 'snapshot'), 7: (record) => kernelV8(record, 'snapshot'), 8: (record) => record },
+  // 第 10 版（P11-1 T1）：当前数据加可选的 AI 开关表 data.ai（src/ai/settings.ts）。旧数据没有 = 读成默认（总开关关、手动、仅存档池），这一步不改内容。
+  workspace: { 4: (record) => record, 5: (record) => kernelV6(record, 'data'), 6: (record) => kernelV7(record, 'data'), 7: (record) => kernelV8(record, 'data'), 8: (record) => record, 9: (record) => record },
+  save: { 4: (record) => record, 5: (record) => kernelV6(record, 'snapshot'), 6: (record) => kernelV7(record, 'snapshot'), 7: (record) => kernelV8(record, 'snapshot'), 8: (record) => record, 9: (record) => record },
 }
 
 /**

@@ -9166,8 +9166,8 @@ function Nse(e, t) {
 }
 // src/schemas/common.ts
 var op = {
-	workspace: 9,
-	save: 9
+	workspace: 10,
+	save: 10
 }, sp = Ff().regex(/^[a-z0-9][a-z0-9-]*$/, "必须是小写字母、数字与短横线").max(64);
 Ff().regex(/^\d+\.\d+\.\d+$/, "必须是 x.y.z 形式的版本号");
 var cp = zf().int().nonnegative(), lp = Yf({}), Pse = Jf({
@@ -10060,14 +10060,16 @@ var fce = {
 		5: (e) => Ip(e, "data"),
 		6: (e) => Lp(e, "data"),
 		7: (e) => Rp(e, "data"),
-		8: (e) => e
+		8: (e) => e,
+		9: (e) => e
 	},
 	save: {
 		4: (e) => e,
 		5: (e) => Ip(e, "snapshot"),
 		6: (e) => Lp(e, "snapshot"),
 		7: (e) => Rp(e, "snapshot"),
-		8: (e) => e
+		8: (e) => e,
+		9: (e) => e
 	}
 }, pce = "这个存档由更新版本的扩展创建，请先更新扩展";
 function zp(e, t, n = {}) {
@@ -29823,7 +29825,7 @@ function pme(e) {
 		saves: M,
 		people: be,
 		runtime: ee,
-		appVersion: "0.6.16",
+		appVersion: "0.6.17",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : A(e);
@@ -30497,7 +30499,7 @@ function Ome() {
 	return e;
 }
 // src/core/services.ts
-var Jy = "0.6.16";
+var Jy = "0.6.17";
 function Yy(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? Ome(), r = new hme(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : _me(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new gme(r, {
 		rules: n,
