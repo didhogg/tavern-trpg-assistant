@@ -15,12 +15,12 @@ const sample = (): AiSettings => ({
   ...defaultAiSettings(),
   enabled: true,
   mode: 'semi',
-  rules: { 'person/party': 'constant', 'person/npc': 'mention' },
+  rules: { 'people/party': 'constant', 'people/npc': 'mention' },
   semiPool: 'save+library',
   semiKinds: ['spell', 'monster'],
   preset: 'balanced',
-  presetTweaks: { balanced: { rules: { 'person/enemy': 'names' }, pool: 'save' } },
-  overrides: { 'actor/a1': { mode: 'constant', lastVisible: 'constant' }, 'actor/a2/spells': { mode: 'off', keys: ['火球术'], scanDepth: 3, sticky: null } },
+  presetTweaks: { balanced: { rules: { 'people/enemy': 'names' }, pool: 'save' } },
+  overrides: { 'actor/a1': { mode: 'constant', lastVisible: 'constant' }, 'actor/a2/spell': { mode: 'off', keys: ['火球术'], scanDepth: 3, sticky: null } },
   manualSnapshot: { 'actor/a1': { mode: 'mention' } },
   channel: { position: 0, depth: 4, role: 1, scanDepth: 2, sticky: 1, recursion: false },
 })
@@ -45,7 +45,7 @@ describe('AI 开关表：读', () => {
       ...sample(),
       mode: '不认识',
       overrides: { 'actor/a1': { mode: 'constant' }, 'actor/a2': { mode: '乱写' } },
-      rules: { 'person/party': 'constant', 'person/npc': 42 },
+      rules: { 'people/party': 'constant', 'people/npc': 42 },
       channel: { position: 9, depth: 4, role: 1, scanDepth: -1, sticky: 1, recursion: false },
       futureField: { keep: true },
     }
@@ -53,9 +53,9 @@ describe('AI 开关表：读', () => {
     expect(settings.mode).toBe('manual')
     expect(settings.enabled).toBe(true)
     expect(settings.overrides).toEqual({ 'actor/a1': { mode: 'constant' } })
-    expect(settings.rules).toEqual({ 'person/party': 'constant' })
+    expect(settings.rules).toEqual({ 'people/party': 'constant' })
     expect(settings.channel).toEqual({ ...defaultAiSettings().channel, depth: 4, role: 1, sticky: 1, recursion: false })
-    expect(problems.sort()).toEqual(['channel.position', 'channel.scanDepth', 'mode', 'overrides.actor/a2', 'rules.person/npc'].sort())
+    expect(problems.sort()).toEqual(['channel.position', 'channel.scanDepth', 'mode', 'overrides.actor/a2', 'rules.people/npc'].sort())
   })
 
   it('整格不是对象 → 全部默认并报告', () => {
@@ -72,8 +72,8 @@ describe('AI 开关表：清掉没了主人的设置', () => {
   })
 
   it('预设微调里属于已清除人物的规则也去掉', () => {
-    const s = { ...sample(), presetTweaks: { balanced: { rules: { 'actor/gone': 'off' as const, 'person/npc': 'names' as const } } } }
-    expect(pruneAiSettings(s, new Set(['a1', 'a2'])).presetTweaks).toEqual({ balanced: { rules: { 'person/npc': 'names' } } })
+    const s = { ...sample(), presetTweaks: { balanced: { rules: { 'actor/gone': 'off' as const, 'people/npc': 'names' as const } } } }
+    expect(pruneAiSettings(s, new Set(['a1', 'a2'])).presetTweaks).toEqual({ balanced: { rules: { 'people/npc': 'names' } } })
   })
 
   it('没有可清的 → 原对象不变', () => {
@@ -140,7 +140,7 @@ describe('AI 开关表的状态入口', () => {
 
   it('批量操作给可撤销提示条，撤销后整张表回到操作前（原来没有这一格就去掉）', async () => {
     const { campaign, ai, toast } = await stores({ kernel: { actors: [] } })
-    ai.batch('已切到半自动', (s) => ({ ...s, mode: 'semi', rules: { 'person/party': 'constant' } }))
+    ai.batch('已切到半自动', (s) => ({ ...s, mode: 'semi', rules: { 'people/party': 'constant' } }))
     expect(ai.settings.mode).toBe('semi')
     const t = toast.toasts.at(-1)
     expect(t).toMatchObject({ kind: 'undo', message: '已切到半自动' })

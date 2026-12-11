@@ -29,6 +29,7 @@ import EffectsTab from './EffectsTab.vue'
 import BioTab from './BioTab.vue'
 import NotesTab from './NotesTab.vue'
 import { tools } from './view'
+import { systemSpec } from '../../rules/system-modules'
 
 const person = usePersonStore()
 const roster = useRosterStore()
@@ -40,13 +41,9 @@ const lib = useLibViewStore()
 // 页里会打开库里的原文（种族 / 背景资料卡、行动展开），和从模板加入一样先读好库设置
 onMounted(() => { if (!lib.campaignLib || !lib.bound) void lib.load(app.svc(), campaign.owner?.ownerKey ?? null) })
 
-const TABS = [
-  { id: 'action', label: '行动', parts: ['actions'] }, { id: 'attr', label: '属性', parts: ['features'] },
-  { id: 'bag', label: '背包', parts: ['inventory'] }, { id: 'spell', label: '法术', parts: ['spells'] },
-  { id: 'feat', label: '特性', parts: ['features'] }, { id: 'effect', label: '效果', parts: ['effects'] },
-  { id: 'bio', label: '背景', parts: ['biography'] }, { id: 'note', label: '笔记', parts: [] },
-] as const
-const tab = ref<(typeof TABS)[number]['id']>('action')
+// 分页名单登记在体系模块表里（本页 = dnd5e 体系的人物面板，见 ui/shell/system-panels.ts）；AI 可见性按同一份分区送
+const TABS = systemSpec('dnd5e')?.people?.tabs ?? []
+const tab = ref<string>('action')
 const tabsEl = ref<HTMLElement | null>(null)
 const bodyEl = ref<HTMLElement | null>(null)
 const barEl = ref<HTMLElement | null>(null)
@@ -87,7 +84,7 @@ function jumpToTabs(focus = false): void {
   if (Math.abs(top - sc.scrollTop) > 2) sc.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' })
 }
 
-function pick(id: (typeof TABS)[number]['id']): void {
+function pick(id: string): void {
   tab.value = id
   void person.selectParts([...(TABS.find(t => t.id === id)?.parts ?? [])])
   void nextTick(() => jumpToTabs())
