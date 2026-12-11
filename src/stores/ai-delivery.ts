@@ -54,7 +54,10 @@ export interface AiDeliveryDeps {
   rosterList: (cat: string) => PersonBlock | null
 }
 
-const DEBOUNCE_MS = 800
+/** 改完等多久再重算（连着点几下只算一次）。真正重算只要零点几秒，等太久 token 数就显得跟不上（统一优化：800 → 200）。 */
+const DEBOUNCE_MS = 200
+/** 数 token 同时发几个（真机：60 段一个个数 0.23 秒，一起数 0.06 秒）；每数完一批就更新一次。 */
+const TOKEN_BATCH = 16
 const LIBRARY_BATCH = 40
 
 export function createAiDelivery(deps: AiDeliveryDeps) {
@@ -86,7 +89,23 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
 
   function schedule(): void {
     if (timer !== undefined) clearTimeout(timer)
-    timer = setTimeout(() => { timer = undefined; current = safeRefresh() }, DEBOUNCE_MS)
+    timer = setTimeout(() => { timer = undefined; current = kick() }, DEBOUNCE_MS)
+  }
+
+  /**
+   * 同一时间只算一轮：正在算时又有变化，记一笔，这一轮算完再补算一次（不并排开好几轮抢小窗、重复导出）。
+   * 返回的是「包括这次变化在内」都算完的那一刻。
+   */
+  let running: Promise<void> | null = null
+  let again = false
+  function kick(): Promise<void> {
+    if (running) { again = true; return running }
+    running = (async () => {
+      try {
+        do { again = false; await safeRefresh() } while (again)
+      } finally { running = null }
+    })()
+    return running
   }
 
   /** 一本书的章节（读一次留着；读失败下次再读）。 */
@@ -285,22 +304,36 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     if (pending.length) void warmLibrary(ownerKey, pending)
   }
 
-  /** 数各块 token（不挡送达；数完换一份新的表，界面跟着更新）。 */
+  /** 数各块 token（不挡送达）：数过的先给，其余一批批一起数，每数完一批换一份新表，界面跟着更新。 */
+  let tokenRun = 0
   async function countTokens(texts: Map<string, AiText>, constants: AiConstant[]): Promise<void> {
     const count = tokenCounter()
     if (!count) return
     counter ??= new AiTokens(count)
-    const next = new Map<string, number>()
-    for (const [id, t] of texts) {
-      try { next.set(id, await counter.of(blockText(t.title, t.text))) } catch (e) { console.warn('[trpg-assistant] AI 送达：数 token 失败', e); return }
-    }
+    const c = counter
+    const run = ++tokenRun
+    const all: Array<[string, string]> = [...texts].map(([id, t]) => [id, blockText(t.title, t.text)])
     // 只给名字的一行（names/<组>）也是常驻送出去的字，一样要数
-    for (const c of constants) {
-      const id = c.key.slice(KEY_PREFIX.length)
-      if (!id.startsWith('names/')) continue
-      try { next.set(id, await counter.of(c.text)) } catch (e) { console.warn('[trpg-assistant] AI 送达：数 token 失败', e); return }
+    for (const k of constants) {
+      const id = k.key.slice(KEY_PREFIX.length)
+      if (id.startsWith('names/')) all.push([id, k.text])
     }
-    tokens.value = next
+    const next = new Map<string, number>()
+    const todo: Array<[string, string]> = []
+    for (const [id, text] of all) {
+      const n = c.known(text)
+      if (n === undefined) todo.push([id, text])
+      else next.set(id, n)
+    }
+    tokens.value = new Map(next)
+    for (let i = 0; i < todo.length; i += TOKEN_BATCH) {
+      try {
+        const got = await Promise.all(todo.slice(i, i + TOKEN_BATCH).map(async ([id, text]) => [id, await c.of(text)] as const))
+        if (run !== tokenRun) return
+        for (const [id, n] of got) next.set(id, n)
+        tokens.value = new Map(next)
+      } catch (e) { console.warn('[trpg-assistant] AI 送达：数 token 失败', e); return }
+    }
   }
 
   /** 整份重算出错：记进状态，酒馆里保留上一份（不清空，免得一次读档失败让 AI 突然什么都看不到）。 */
@@ -339,7 +372,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     detach: () => host.detach(),
     schedule,
     /** 立刻重算（不等防抖），返回算完。 */
-    refreshNow: () => { if (timer !== undefined) { clearTimeout(timer); timer = undefined } current = safeRefresh(); return current },
+    refreshNow: () => { if (timer !== undefined) { clearTimeout(timer); timer = undefined } current = kick(); return current },
     /** 先立刻重算，再让酒馆预演一次（不发送），刷新这一轮的触发记录。 */
     preview: async () => {
       if (timer !== undefined) { clearTimeout(timer); timer = undefined }

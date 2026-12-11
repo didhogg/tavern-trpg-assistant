@@ -2,6 +2,7 @@ import { htmlToText } from '../core/html-text'
 import { refKey } from '../core/saves/split'
 import type { FetchResult } from '../library/scoped'
 import type { EntryRef } from '../library/scopes'
+import type { AiPersist } from './persist'
 import type { PoolOwn } from './pool'
 
 /**
@@ -20,6 +21,8 @@ export interface AiTextDeps {
   render: (ref: EntryRef, item: unknown) => Promise<string>
   /** 【库】版本戳：库变了（换版本、装卸书）缓存作废。 */
   stamp: () => Promise<string>
+  /** 跨刷新留着（键前缀区分战役）；不给 = 只在内存里。 */
+  persist?: { store: AiPersist; prefix: string }
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
@@ -46,26 +49,76 @@ export function ownText(own: PoolOwn): AiText {
 export class AiTexts {
   private stampNow = ''
   private readonly cache = new Map<string, AiTextResult>()
+  /** 正在导出的（同一条同时被要两次只导出一次）。 */
+  private readonly inflight = new Map<string, Promise<AiTextResult>>()
 
   constructor(private readonly deps: AiTextDeps) {}
 
-  /** 已经导出过的（不取、不导出）；库版本变了的不算。开着的库候选上千条时，送达先用已有的，其余后台慢慢导出。 */
-  async peek(refs: EntryRef[]): Promise<Map<string, AiTextResult>> {
+  /** 库版本变了：内存里的全部作废。 */
+  private async sync(): Promise<string> {
     const stamp = await this.deps.stamp()
+    if (stamp !== this.stampNow) { this.cache.clear(); this.inflight.clear(); this.stampNow = stamp }
+    return stamp
+  }
+
+  private persistKey(key: string): string { return `${this.deps.persist!.prefix}${key}` }
+
+  /** 内存里没有的，到跨刷新的缓存里找（只认导出成功的；同一个库版本）。 */
+  private async loadSaved(keys: string[], stamp: string): Promise<void> {
+    const persist = this.deps.persist
+    const missing = keys.filter((k) => !this.cache.has(k))
+    if (!persist || !missing.length) return
+    const saved = await persist.store.getMany(missing.map((k) => this.persistKey(k)), stamp)
+    if (stamp !== this.stampNow) return
+    for (const k of missing) {
+      const v = saved.get(this.persistKey(k)) as AiTextResult | undefined
+      if (v?.ok) this.cache.set(k, v)
+    }
+  }
+
+  /** 已经导出过的（这次刷新之前导出过的也算；不取、不导出）。开着的库候选上千条时，送达先用已有的，其余后台慢慢导出。 */
+  async peek(refs: EntryRef[]): Promise<Map<string, AiTextResult>> {
+    const stamp = await this.sync()
+    await this.loadSaved(refs.map(refKey), stamp)
     const out = new Map<string, AiTextResult>()
-    if (stamp !== this.stampNow) return out
     for (const r of refs) { const hit = this.cache.get(refKey(r)); if (hit) out.set(refKey(r), hit) }
     return out
   }
 
   /** 一批资料块的文字（同一批一起取，小窗一条一条导出）；没装 / 找不到的给原因，不报错。 */
   async entries(refs: EntryRef[]): Promise<Map<string, AiTextResult>> {
-    const stamp = await this.deps.stamp()
-    if (stamp !== this.stampNow) { this.cache.clear(); this.stampNow = stamp }
+    const stamp = await this.sync()
+    await this.loadSaved(refs.map(refKey), stamp)
     const out = new Map<string, AiTextResult>()
-    const todo = refs.filter((r) => { const hit = this.cache.get(refKey(r)); if (hit) out.set(refKey(r), hit); return !hit })
-    if (!todo.length) return out
+    const waiting: Array<[string, Promise<AiTextResult>]> = []
+    const todo: EntryRef[] = []
+    const queued = new Set<string>()
+    for (const r of refs) {
+      const key = refKey(r)
+      const hit = this.cache.get(key)
+      if (hit) out.set(key, hit)
+      else if (this.inflight.has(key)) waiting.push([key, this.inflight.get(key)!])
+      else if (!queued.has(key)) { queued.add(key); todo.push(r) }
+    }
+    if (todo.length) {
+      const job = this.exportMany(todo, stamp)
+      for (const r of todo) {
+        const key = refKey(r)
+        const one = job.then((m) => m.get(key) ?? { ok: false as const, reason: '【库】里找不到这一条' })
+        this.inflight.set(key, one)
+        waiting.push([key, one])
+      }
+      job.finally(() => { for (const r of todo) this.inflight.delete(refKey(r)) }).catch(() => undefined)
+    }
+    for (const [key, p] of waiting) out.set(key, await p)
+    return out
+  }
+
+  /** 取 + 作者导出一批，写进内存与跨刷新缓存。 */
+  private async exportMany(todo: EntryRef[], stamp: string): Promise<Map<string, AiTextResult>> {
+    const out = new Map<string, AiTextResult>()
     const fetched = await this.deps.fetch(todo)
+    const fresh: Array<{ key: string; value: unknown }> = []
     for (const row of fetched) {
       const key = refKey(row.ref)
       let result: AiTextResult
@@ -73,14 +126,16 @@ export class AiTexts {
       else {
         try {
           result = { ok: true, title: entryTitle(row.item, row.ref.hash), text: await this.deps.render(row.ref, row.item), names: entryNames(row.item) }
+          if (this.deps.persist) fresh.push({ key: this.persistKey(key), value: result })
         } catch (e) {
           console.warn(`[trpg-assistant] AI 资料块：作者导出「${key}」失败`, e)
           result = { ok: false, reason: `作者导出失败：${e instanceof Error ? e.message : String(e)}` }
         }
       }
-      this.cache.set(key, result)
+      if (stamp === this.stampNow) this.cache.set(key, result)
       out.set(key, result)
     }
+    if (stamp === this.stampNow) this.deps.persist?.store.putMany(fresh, stamp)
     return out
   }
 }
@@ -89,6 +144,9 @@ export class AiTexts {
 export class AiTokens {
   private readonly cache = new Map<string, number>()
   constructor(private readonly count: (text: string) => Promise<number>, private readonly max = 5000) {}
+
+  /** 数过的直接给，没数过 = undefined（不去数）。 */
+  known(text: string): number | undefined { return this.cache.get(text) }
 
   async of(text: string): Promise<number> {
     const hit = this.cache.get(text)

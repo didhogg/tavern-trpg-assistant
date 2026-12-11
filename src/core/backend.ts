@@ -46,6 +46,7 @@ import { savePool, type SavePool } from '../ai/pool'
 import { AiTexts, estimateDelay } from '../ai/texts'
 import { bookNodeId, bookOutline, type BookChoice, type BookId, type BookOutline } from '../ai/books'
 import { aiSheetPlan } from '../ai/people-text'
+import { AI_PERSIST_PREFIX, AiPersist } from '../ai/persist'
 import type { AiSheetOut } from '../rules/kernel/frame/commands-ai'
 import type { AiPeopleZone } from '../rules/system-modules'
 import { KernelPeople } from '../rules/kernel/people'
@@ -176,7 +177,8 @@ export interface Backend {
     /** 开着的库里这几类的候选条目（本战役看得到的；送达时展开成块，文字另取）。 */
     library: (ownerKey: string, kinds: readonly string[]) => Promise<Array<{ ref: EntryRef; prop: string; name: string }>>
     /** 人物 → 作者整机 GG Sheet Export 导出、按体系登记分块（rules/kernel/people-sheet.ts readAiSheet）。 */
-    person: (ownerKey: string, actorId: string, zones: readonly AiPeopleZone[]) => Promise<AiSheetOut>
+    /** fingerprint = 存档里这个人的指纹：给了就跨刷新留着导出结果（P11-1 统一优化）。 */
+    person: (ownerKey: string, actorId: string, zones: readonly AiPeopleZone[], fingerprint?: string) => Promise<AiSheetOut>
   }
   cards: {
     types: (rule: string, codeSet?: string) => Promise<CardTypesResult>
@@ -407,6 +409,8 @@ export function createBackend(opts: BackendOptions): Backend {
   const importFlow = new KernelImportFlow({ runtime: kernel, people })
   const views = new KernelViews({ db: opts.db, saves: kernelSave, people, runtime: kernel, appVersion: __APP_VERSION__, dataVersion: async () => { const v = await revisions.published(); return v.published && !v.legacy ? { view: v.id } : dataVersion(v) }, overrides: scopedCurrentOverrides(scoped), libraryStamp: async () => `${(await revisions.published()).id}:${scoped.displayVersion}` })
   const aiTexts = new Map<string, AiTexts>()
+  const aiPersist = new AiPersist(db.derived, __APP_VERSION__)
+  const aiStamp = async (): Promise<string> => `${(await revisions.published()).id}:${scoped.displayVersion}`
   const ai: Backend['ai'] = {
     pool: async (ownerKey, data) => savePool(data, await kernel.mapRef(ownerKey)),
     texts: (ownerKey) => {
@@ -415,7 +419,8 @@ export function createBackend(opts: BackendOptions): Backend {
         t = new AiTexts({
           fetch: async (refs) => scoped.fetch((await campaignOf(ownerKey)).library, refs),
           render: async (ref, item) => String(await (await service.frameOf(getSource(ref.set).codeSet)).call('aiMarkdown', ref.prop, item) ?? ''),
-          stamp: async () => `${(await revisions.published()).id}:${scoped.displayVersion}`,
+          stamp: aiStamp,
+          persist: { store: aiPersist, prefix: `${AI_PERSIST_PREFIX}text:${ownerKey}:` },
         })
         aiTexts.set(ownerKey, t)
       }
@@ -469,9 +474,17 @@ export function createBackend(opts: BackendOptions): Backend {
       }
       return out
     },
-    person: async (ownerKey, actorId, zones) => {
+    person: async (ownerKey, actorId, zones, fingerprint) => {
+      // 给了指纹（存档里这个人）= 跨刷新留着：这个人、库版本、分块登记都没变就不再导出
+      const key = `${AI_PERSIST_PREFIX}person:${ownerKey}:${actorId}`
+      const fp = fingerprint === undefined ? null : JSON.stringify([fingerprint, await aiStamp(), zones])
+      if (fp !== null) {
+        const saved = (await aiPersist.getMany([key], fp)).get(key)
+        if (saved) return saved as AiSheetOut
+      }
       const out = await people.aiSheet(ownerKey, actorId, aiSheetPlan(zones))
       if (out.status !== 'complete') throw new Error(out.error ?? `人物导出没完成（${out.status}）`)
+      if (fp !== null) aiPersist.putMany([{ key, value: out.result }], fp)
       return out.result as AiSheetOut
     },
   }

@@ -85,7 +85,7 @@ export const useAiStore = defineStore('ai', () => {
       const fp = hashValue(actor)
       const hit = personCache.get(actorId)
       if (hit && hit.fp === fp) return hit.blocks
-      const blocks = personBlocks(await app.svc().backend.ai.person(ownerKey, actorId, zones), zones, actor.adjustments)
+      const blocks = personBlocks(await app.svc().backend.ai.person(ownerKey, actorId, zones, fp), zones, actor.adjustments)
       personCache.set(actorId, { fp, blocks })
       return blocks
     })
