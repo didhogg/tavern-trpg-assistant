@@ -87,7 +87,7 @@ describe('酒馆那一头', () => {
     return { prompts, handlers }
   }
 
-  it('常驻键差量增删、只动带前缀的；世界书事件里放条目不重复；清理时连上次留下的一起清，别人的不碰', async () => {
+  it('常驻键差量增删、只动带前缀的；世界书事件里放条目不重复；本轮跳过只管下一次真发送；清理时连上次留下的一起清，别人的不碰', async () => {
     const { prompts, handlers } = fakeHost()
     const runs: unknown[] = []
     const cal: Array<{ missing: string[] }> = []
@@ -103,8 +103,15 @@ describe('酒馆那一头', () => {
     handlers.get('sd')!({ new: { successful: [{ world: WI_WORLD, uid: 7 }] }, activated: { entries: new Map([['x', { world: WI_WORLD, uid: 7 }]]) }, budget: { overflowed: false } })
     handlers.get('pr')!({ dryRun: false, chat: [{ content: '甲2' }] })
     expect(cal.at(-1)!.missing).toEqual(['c'])
-    host.setSkipped([extensionKey('a')])
+    host.skipOnce(['a', 'c'])
     expect(prompts[extensionKey('a')].filter!()).toBe(false)
+    const lore2: unknown[] = []
+    handlers.get('wl')!({ chatLore: lore2 })
+    expect(lore2).toEqual([])
+    handlers.get('pr')!({ dryRun: true, chat: [] })
+    expect(host.skippedBlocks()).toEqual(['a', 'c'])
+    handlers.get('pr')!({ dryRun: false, chat: [{ content: '甲2' }] })
+    expect(prompts[extensionKey('a')].filter!()).toBe(true)
     host.clear()
     expect(Object.keys(prompts)).toEqual(['other-plugin'])
   })

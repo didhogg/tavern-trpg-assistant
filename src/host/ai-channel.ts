@@ -43,12 +43,20 @@ export function entryTemplate(): Promise<Record<string, unknown>> {
   return worldInfoTemplate
 }
 
+/** 酒馆当前分词器数 token（getTokenCountAsync）；酒馆没就绪 = null。 */
+export function tokenCounter(): ((text: string) => Promise<number>) | null {
+  try {
+    const fn = (getContext() as { getTokenCountAsync?: (s: string) => Promise<number> }).getTokenCountAsync
+    return typeof fn === 'function' ? (text) => fn(text) : null
+  } catch { return null }
+}
+
 export class AiChannelHost {
   private payload: AiDeliveryPayload = { constants: [], entries: [], channel: { position: 1, depth: 1, role: 0 } }
   private ownKeys = new Set<string>()
   private handlers: Array<[string, EventHandler]> = []
   private run: AiRunRecord | null = null
-  /** 本轮临时跳过的块（键）；filter 每次生成时看它。 */
+  /** 本轮临时跳过的块（块编号）：常驻块的 filter 与放世界书条目时看它；真发一次后清空。 */
   private readonly skipped = new Set<string>()
 
   constructor(private readonly deps: {
@@ -97,7 +105,8 @@ export class AiChannelHost {
     for (const key of this.ownKeys) if (!keep.has(key)) this.removeKey(ctx, key)
     for (const c of next.constants) {
       if (!c.key.startsWith(KEY_PREFIX)) throw new Error(`常驻键必须带 ${KEY_PREFIX} 前缀：${c.key}`)
-      ctx.setExtensionPrompt(c.key, c.text, next.channel.position, next.channel.depth, c.scan, next.channel.role, () => !this.skipped.has(c.key))
+      const block = c.key.slice(KEY_PREFIX.length)
+      ctx.setExtensionPrompt(c.key, c.text, next.channel.position, next.channel.depth, c.scan, next.channel.role, () => !this.skipped.has(block))
       this.ownKeys.add(c.key)
     }
     this.payload = next
@@ -113,11 +122,11 @@ export class AiChannelHost {
     this.payload = { ...this.payload, constants: [], entries: [] }
   }
 
-  /** 本轮临时跳过某个常驻块（下一次生成不送，之后照旧由调用方决定是否恢复）。 */
-  setSkipped(keys: readonly string[]): void {
-    this.skipped.clear()
-    for (const k of keys) this.skipped.add(k)
+  /** 本轮临时跳过（下一次真发送不送这几块，发完自动恢复；预演不算）。 */
+  skipOnce(blockIds: readonly string[]): void {
+    for (const id of blockIds) this.skipped.add(id)
   }
+  skippedBlocks(): string[] { return [...this.skipped] }
 
   private removeKey(ctx: Ctx, key: string): void {
     if (!key.startsWith(KEY_PREFIX)) return
@@ -132,7 +141,7 @@ export class AiChannelHost {
     if (!Array.isArray(chatLore) || !this.payload.entries.length) return
     // 酒馆每次都重读世界书再发这个事件；防同一数组被别的监听者重复推，先去掉本插件的旧条目
     for (let i = chatLore.length - 1; i >= 0; i--) if ((chatLore[i] as { world?: unknown })?.world === WI_WORLD) chatLore.splice(i, 1)
-    chatLore.push(...this.payload.entries.map((e) => ({ ...e })))
+    chatLore.push(...this.payload.entries.filter((e) => !this.skipped.has(String(e.comment))).map((e) => ({ ...e })))
   }
 
   private scanDone(args: unknown): void {
@@ -149,10 +158,11 @@ export class AiChannelHost {
     if (d.dryRun || !Array.isArray(d.chat)) return
     const all = d.chat.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))).join('\n')
     const expected = [
-      ...this.payload.constants.filter((c) => !this.skipped.has(c.key)).map((c) => ({ id: c.key, text: c.text })),
+      ...this.payload.constants.filter((c) => !this.skipped.has(c.key.slice(KEY_PREFIX.length))).map((c) => ({ id: c.key.slice(KEY_PREFIX.length), text: c.text })),
       ...this.payload.entries.filter((e) => this.run?.activated.includes(Number(e.uid))).map((e) => ({ id: String(e.comment ?? e.uid), text: String(e.content ?? '') })),
     ]
     this.deps.onCalibrate({ at: Date.now(), missing: expected.filter((x) => !containedIn(all, x.text)).map((x) => x.id) })
+    this.skipped.clear()
   }
 
   private async beforeGenerate(): Promise<void> {

@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia'
 import { computed, watch } from 'vue'
-import { liveActorIds, pruneAiSettings, readAiSettings, type AiSettings } from '../ai/settings'
+import { liveActorIds, pruneAiSettings, readAiSettings, type AiChannel, type AiMode, type AiPool, type AiSendMode, type AiSettings } from '../ai/settings'
+import { clearOverrides, presetOf, resetPreset as resetPresetOf, setNode, switchMode } from '../ai/tree'
+import { aiView, type AiView } from '../ai/view'
+import { importSaveRefs as importSaveRefsOf } from '../ai/pool'
 import { hashValue } from '../core/hash'
 import { systemSpec } from '../rules/system-modules'
 import { personBlocks, rosterListText, type PersonBlock } from '../ai/people-text'
@@ -102,5 +105,98 @@ export const useAiStore = defineStore('ai', () => {
   delivery.attach()
   watch(() => [settings.value, campaign.owner?.ownerKey, campaign.workspace?.data, roster.rows], () => delivery.schedule(), { immediate: true })
 
-  return { settings, problems, write, batch, personText, rosterLists, delivery }
+  // ───────── 给界面的统一入口（P11-1 T4，执行文档 §4.7）：读 = view；写 = 下面几个，全部经 write / batch 进存档 ─────────
+
+  /** 一次给全：总开关、模式、预设、数据池、树（每节点汇总）、块（原文、状态、token）、这一轮触发、实发校准。 */
+  const view = computed<AiView>(() => aiView({
+    settings: settings.value,
+    ai: systemSpec(family())?.ai,
+    snapshot: delivery.snapshot.value,
+    tokens: delivery.tokens.value,
+    run: delivery.lastRun.value,
+    skipped: delivery.skippedList.value,
+    calibration: delivery.calibration.value,
+  }))
+
+  const aiSpec = () => systemSpec(family())?.ai
+  function treeOrThrow() {
+    const tree = delivery.snapshot.value?.tree
+    if (!tree) throw new Error('AI 开关树还没算好（没有战役或体系不支持）')
+    return tree
+  }
+
+  /**
+   * 改一个节点（树上任何一层；按当前模式落位，见 tree.ts setNode）：
+   * mode = 送法；keys = 提到才送的触发词（空数组 / null = 回到自动生成）；reset = 清掉这个节点覆盖到的手改送法。
+   */
+  function set(nodeId: string, patch: { mode?: AiSendMode; keys?: string[] | null; reset?: true }): void {
+    const tree = treeOrThrow()
+    if (!tree.byId.has(nodeId)) throw new Error(`开关树上没有这个节点：${nodeId}`)
+    write((cur) => {
+      let next = cur
+      if (patch.reset) next = clearOverrides(next, tree, nodeId)
+      if (patch.mode) next = setNode(next, tree, aiSpec(), nodeId, patch.mode)
+      if (patch.keys !== undefined) {
+        const keys = (patch.keys ?? []).map((k) => k.trim()).filter(Boolean)
+        const prev = { ...next.overrides[nodeId] }
+        if (keys.length) prev.keys = keys
+        else delete prev.keys
+        const overrides = { ...next.overrides }
+        if (Object.keys(prev).length) overrides[nodeId] = prev
+        else delete overrides[nodeId]
+        next = { ...next, overrides }
+      }
+      return next
+    })
+  }
+
+  /** 总开关。 */
+  function toggle(on: boolean = !settings.value.enabled): void { write((cur) => ({ ...cur, enabled: on })) }
+
+  /** 切模式（不丢配置；切回手动时 keep = 'current' 把当前生效的写成手动清单，'previous' = 恢复之前的手动清单）。 */
+  function setMode(to: AiMode, keep: 'current' | 'previous' = 'current'): void {
+    const tree = treeOrThrow()
+    batch(`切到${to === 'manual' ? '手动' : to === 'semi' ? '半自动' : '自动'}`, (cur) => switchMode(cur, tree, aiSpec(), to, keep))
+  }
+
+  /** 自动模式选预设（微调各自保留）。 */
+  function setPreset(id: string): void {
+    const preset = presetOf(aiSpec(), id)
+    if (!preset) throw new Error(`没有这套预设：${id}`)
+    batch(`套用预设「${preset.label}」`, (cur) => ({ ...cur, mode: 'auto', preset: id }))
+  }
+
+  /** 「恢复此预设默认」。 */
+  function resetPreset(): void { batch('恢复预设默认', (cur) => resetPresetOf(cur)) }
+
+  /** 数据池与库类别：半自动写自己的；自动写进当前预设的微调；手动模式不扫池。 */
+  function setPool(pool: AiPool, kinds?: string[]): void {
+    if (settings.value.mode === 'manual') throw new Error('手动模式没有数据池（只送你点亮的）')
+    write((cur) => {
+      if (cur.mode === 'semi') return { ...cur, semiPool: pool, ...(kinds ? { semiKinds: [...kinds] } : {}) }
+      if (cur.mode === 'auto' && cur.preset) {
+        const tweak = cur.presetTweaks[cur.preset] ?? {}
+        return { ...cur, presetTweaks: { ...cur.presetTweaks, [cur.preset]: { ...tweak, pool, ...(kinds ? { kinds: [...kinds] } : {}) } } }
+      }
+      return cur
+    })
+  }
+  const setKinds = (kinds: string[]): void => setPool(view.value.pool?.pool ?? 'save+library', kinds)
+
+  /** 通道参数（常驻块位置 / 深度 / 角色、扫描深度、粘滞、递归）。 */
+  function setChannel(patch: Partial<AiChannel>): void { write((cur) => ({ ...cur, channel: { ...cur.channel, ...patch } })) }
+
+  /** 手动模式「一键导入当前存档引用」：存档池全部点亮（提到才送）。 */
+  async function importSaveRefs(): Promise<void> {
+    const ownerKey = campaign.owner?.ownerKey
+    const data = campaign.workspace?.data as Record<string, unknown> | undefined
+    if (!ownerKey || !data) throw new Error('没有打开的战役')
+    const pool = await app.svc().backend.ai.pool(ownerKey, data)
+    batch('一键导入存档引用', (cur) => importSaveRefsOf(cur, pool))
+  }
+
+  /** 本轮临时跳过（只影响下一次真发送，不进存档）。 */
+  const skipOnce = (blockIds: string[]): void => delivery.skipOnce(blockIds)
+
+  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, importSaveRefs, skipOnce }
 })

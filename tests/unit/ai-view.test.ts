@@ -1,0 +1,103 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { describe, expect, it } from 'vitest'
+import { planDelivery, uidOf } from '../../src/ai/delivery'
+import { defaultAiSettings, type AiSettings } from '../../src/ai/settings'
+import { buildTree } from '../../src/ai/sources'
+import { activeRules, switchMode } from '../../src/ai/tree'
+import { aiView } from '../../src/ai/view'
+import type { Services } from '../../src/core/services'
+import type { Workspace } from '../../src/schemas/campaign'
+import { SCHEMA_VERSIONS } from '../../src/schemas/common'
+import { useAiStore } from '../../src/stores/ai'
+import { useAppStore } from '../../src/stores/app'
+import { useCampaignStore } from '../../src/stores/campaign'
+import { useToastStore } from '../../src/stores/toast'
+import { systemSpec } from '../../src/rules/system-modules'
+import { OWNER } from '../helpers/harness'
+
+const spec = systemSpec('dnd5e')!
+const ai = spec.ai!
+const data = { kernel: { actors: [
+  { id: 'a1', name: '盖尔', adjustments: {}, doc: { type: 'character' } },
+  { id: 'n1', name: '天狗', adjustments: { category: 'enemy' }, doc: { type: 'npc' } },
+] } }
+
+describe('给界面的视图（读）', () => {
+  const tree = buildTree(data, spec)
+  const on = (): AiSettings => switchMode({ ...defaultAiSettings(), enabled: true }, tree, ai, 'auto')
+
+  it('每块的状态：常驻 / 这一轮触发 / 被预算挤掉 / 没提到 / 本轮跳过 / 出不来文字；节点按树汇总', () => {
+    const s = on()
+    const plan = planDelivery(tree, s, activeRules(s, ai))
+    const texts = new Map([...plan.constant, ...plan.mention].filter((b) => b.id !== 'actor/a1/bio').map((b) => [b.id, { title: `【${b.id}】`, text: '正文' }]))
+    const v = aiView({
+      settings: s, ai, tokens: new Map([['actor/a1/core', 30], ['actor/a1/spells', 50]]),
+      snapshot: { at: 1, tree, plan, texts, problems: new Map([['actor/a1/bio', '导出失败']]) },
+      run: { at: 2, dryRun: true, activated: [uidOf('actor/a1/spells')], squeezed: [uidOf('actor/a1/skills')] },
+      skipped: ['actor/a1/attacks'], calibration: null,
+    })
+    const st = Object.fromEntries(v.blocks.map((b) => [b.id, b.status]))
+    expect(st).toMatchObject({ 'actor/a1/core': 'constant', 'actor/a1/spells': 'triggered', 'actor/a1/skills': 'squeezed', 'actor/a1/traits': 'waiting', 'actor/a1/attacks': 'skipped', 'actor/a1/note': 'off', 'roster/party': 'constant' })
+    expect(v.blocks.find((b) => b.id === 'actor/a1/bio')).toMatchObject({ status: 'missing', reason: '导出失败' })
+    const a1 = v.nodes.find((n) => n.id === 'actor/a1')!
+    expect(a1).toMatchObject({ check: 'mixed', mode: 'mixed', tokens: 80, triggered: 1, squeezed: 1, missing: 1, blocks: spec.ai!.people!.length })
+    expect(v.nodes.find((n) => n.id === 'people/party/core')).toMatchObject({ check: 'on', mode: 'constant', own: 'constant', blocks: 1 })
+    expect(v.run).toMatchObject({ triggered: 1, squeezed: 1 })
+    expect(v.presets.map((p) => p.id)).toEqual(ai.presets.map((p) => p.id))
+  })
+
+  it('总开关关：树照给，块全是不送；还没算过 = 空', () => {
+    const s = { ...on(), enabled: false }
+    const v = aiView({ settings: s, ai, snapshot: { at: 1, tree, plan: null, texts: new Map(), problems: new Map() }, tokens: new Map(), run: null, skipped: [], calibration: null })
+    expect(v.blocks.every((b) => b.status === 'off')).toBe(true)
+    expect(v.nodes.length).toBe(tree.nodes.length)
+    expect(aiView({ settings: s, ai, snapshot: null, tokens: new Map(), run: null, skipped: [], calibration: null })).toMatchObject({ nodes: [], blocks: [], at: null })
+  })
+})
+
+describe('给界面的写入口', () => {
+  async function stores() {
+    setActivePinia(createPinia())
+    const ws: Workspace = { ownerKey: OWNER.ownerKey, ownerLabel: OWNER.ownerLabel, ruleId: 'dnd5e2014', currentSaveId: null, data: structuredClone(data), savedHash: '', schemaVersion: SCHEMA_VERSIONS.workspace, updatedAt: 1 }
+    const services = {
+      lock: { onChange: () => undefined, start: () => undefined, readOnly: false },
+      campaign: { getWorkspace: async () => ws, putWorkspace: async () => undefined },
+      rules: { get: () => ({ family: 'dnd5e' }) },
+      backend: { ai: { pool: async () => ({ entries: [], own: [] }), library: async () => [] } },
+    } as unknown as Services
+    useAppStore().setServices(services)
+    const campaign = useCampaignStore()
+    await campaign.init(services, OWNER)
+    const store = useAiStore()
+    await store.delivery.refreshNow()
+    return { store, toast: useToastStore() }
+  }
+
+  it('改节点按模式落位；触发词可设可清；切模式与套预设可撤销；手动模式没有数据池', async () => {
+    const { store, toast } = await stores()
+    expect(store.view.nodes.some((n) => n.id === 'actor/a1')).toBe(true)
+    store.set('people/party', { mode: 'constant' })
+    expect(store.settings.overrides['actor/a1/core']?.mode).toBe('constant')
+    store.set('actor/a1/core', { keys: [' 小盖 ', ''] })
+    expect(store.settings.overrides['actor/a1/core']).toMatchObject({ mode: 'constant', keys: ['小盖'] })
+    store.set('actor/a1/core', { keys: null })
+    expect(store.settings.overrides['actor/a1/core']?.keys).toBeUndefined()
+    store.set('actor/a1', { reset: true })
+    expect(store.settings.overrides['actor/a1/core']?.mode).toBeUndefined()
+    expect(() => store.set('nope', { mode: 'off' })).toThrow()
+    expect(() => store.setPool('library')).toThrow()
+
+    store.setMode('auto')
+    expect(store.settings).toMatchObject({ mode: 'auto', preset: ai.starter })
+    store.setPool('save+library', ['spell'])
+    expect(store.settings.presetTweaks[ai.starter]).toMatchObject({ pool: 'save+library', kinds: ['spell'] })
+    store.setPreset('lean')
+    expect(store.view.preset).toBe('lean')
+    await toast.toasts.at(-1)?.undo?.()
+    expect(store.settings.preset).toBe(ai.starter)
+    store.toggle(true)
+    expect(store.settings.enabled).toBe(true)
+    store.setChannel({ depth: 4 })
+    expect(store.settings.channel.depth).toBe(4)
+  })
+})

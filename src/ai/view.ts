@@ -1,0 +1,154 @@
+import { uidOf, type DeliveryPlan } from './delivery'
+import type { AiChannel, AiMode, AiPool, AiSendMode, AiSettings } from './settings'
+import type { AiText } from './texts'
+import { activePool, activeRules, effectiveMode, type AiNodeKind, type AiTree } from './tree'
+import type { SystemAiSpec } from '../rules/system-modules'
+
+/**
+ * 给界面的统一入口（P11-1 T4，执行文档 §4.7）——读的一半：一次给全「现在送了什么、为什么」。
+ * 不按人物、资料、书分别开；界面只读这一份，写走 stores/ai.ts 的 set / setMode……
+ *
+ * 块的状态（§6.6 状态流转的最后一格）：
+ *   off 不送 · constant 常驻（已注入）· names 只给名字 · waiting 提到才送、这一轮没提到 · triggered 这一轮触发了
+ *   squeezed 这一轮命中但被预算挤掉 · skipped 本轮临时跳过 · missing 该送但文字出不来（reason 写原因）
+ */
+export type AiBlockStatus = 'off' | 'constant' | 'names' | 'waiting' | 'triggered' | 'squeezed' | 'skipped' | 'missing'
+
+export interface AiViewBlock {
+  id: string
+  label: string
+  parent: string | null
+  mode: Exclude<AiSendMode, 'inherit'>
+  /** 由手改决定（界面标 •）。 */
+  overridden: boolean
+  status: AiBlockStatus
+  reason?: string
+  title?: string
+  text?: string
+  tokens?: number
+}
+
+export interface AiViewNode {
+  id: string
+  label: string
+  kind: AiNodeKind
+  parent: string | null
+  /** 覆盖的块都送 = on，都不送 = off，有送有不送 = mixed；没有块 = empty。 */
+  check: 'on' | 'off' | 'mixed' | 'empty'
+  mode: Exclude<AiSendMode, 'inherit'> | 'mixed' | null
+  /** 节点自己的设置（规则节点 = 当前规则；具体节点 = 手改）；没设 = 跟上级。 */
+  own: AiSendMode
+  blocks: number
+  overridden: number
+  /** 已出文字的块的 token 合计（常驻 + 提到才送的全文；还没数完的不算）。 */
+  tokens: number
+  triggered: number
+  squeezed: number
+  missing: number
+}
+
+export interface AiView {
+  enabled: boolean
+  mode: AiMode
+  preset: string | null
+  presets: Array<{ id: string; label: string; hint: string }>
+  pool: { pool: AiPool; kinds: string[] } | null
+  channel: AiChannel
+  nodes: AiViewNode[]
+  blocks: AiViewBlock[]
+  /** 这一轮（最近一次生成或预演）的触发记录。 */
+  run: { at: number; dryRun: boolean; triggered: number; squeezed: number } | null
+  calibration: { at: number; missing: string[] } | null
+  /** 最近一次重算的时间；还没算过 = null。 */
+  at: number | null
+}
+
+export interface AiViewInput {
+  settings: AiSettings
+  ai: SystemAiSpec | undefined
+  snapshot: { at: number; tree: AiTree; plan: DeliveryPlan | null; texts: Map<string, AiText>; problems: Map<string, string> } | null
+  tokens: Map<string, number>
+  run: { at: number; dryRun: boolean; activated: number[]; squeezed: number[] } | null
+  skipped: readonly string[]
+  calibration: { at: number; missing: string[] } | null
+}
+
+export function aiView(input: AiViewInput): AiView {
+  const { settings, ai, snapshot, tokens, run, calibration } = input
+  const base = {
+    enabled: settings.enabled,
+    mode: settings.mode,
+    preset: settings.preset,
+    presets: (ai?.presets ?? []).map((p) => ({ id: p.id, label: p.label, hint: p.hint })),
+    pool: activePool(settings, ai),
+    channel: settings.channel,
+    calibration,
+  }
+  if (!snapshot) return { ...base, nodes: [], blocks: [], run: null, at: null }
+  const { tree, plan, texts, problems } = snapshot
+  const rules = activeRules(settings, ai)
+  const activated = new Set(run?.activated ?? [])
+  const squeezedSet = new Set(run?.squeezed ?? [])
+  const skipped = new Set(input.skipped)
+  const delivered = new Set([...(plan?.constant ?? []), ...(plan?.mention ?? [])].map((b) => b.id))
+
+  const blocks: AiViewBlock[] = tree.blocks.map((b) => {
+    const { mode, overridden } = effectiveMode(b, settings, rules)
+    const text = texts.get(b.id)
+    let status: AiBlockStatus
+    if (!settings.enabled || mode === 'off') status = 'off'
+    else if (mode === 'names' && !b.nameList) status = 'names'
+    else if (!text || !delivered.has(b.id)) status = 'missing'
+    else if (skipped.has(b.id)) status = 'skipped'
+    else if (mode === 'mention') {
+      const uid = uidOf(b.id)
+      status = activated.has(uid) ? 'triggered' : squeezedSet.has(uid) ? 'squeezed' : 'waiting'
+    } else status = 'constant'
+    return {
+      id: b.id, label: b.label, parent: b.parent, mode, overridden, status,
+      ...(status === 'missing' ? { reason: problems.get(b.id) ?? '还没算到这一块' } : {}),
+      ...(text ? { title: text.title, text: text.text } : {}),
+      ...(tokens.has(b.id) ? { tokens: tokens.get(b.id) } : {}),
+    }
+  })
+
+  // 汇总：每块往上走父节点链，并算进规则链里的分区规则节点（和 tree.ts blocksOf 同一口径：分区 = 规则链里有它；其余 = 树上的后代）
+  type Acc = { on: number; total: number; modes: Set<string>; overridden: number; tokens: number; triggered: number; squeezed: number; missing: number }
+  const acc = new Map<string, Acc>()
+  const add = (id: string, b: AiViewBlock): void => {
+    let a = acc.get(id)
+    if (!a) { a = { on: 0, total: 0, modes: new Set(), overridden: 0, tokens: 0, triggered: 0, squeezed: 0, missing: 0 }; acc.set(id, a) }
+    a.total++
+    if (b.mode !== 'off') a.on++
+    a.modes.add(b.mode)
+    if (b.overridden) a.overridden++
+    if (b.tokens && (b.status === 'constant' || b.status === 'triggered' || b.status === 'waiting' || b.status === 'squeezed')) a.tokens += b.tokens
+    if (b.status === 'triggered') a.triggered++
+    if (b.status === 'squeezed') a.squeezed++
+    if (b.status === 'missing') a.missing++
+  }
+  tree.blocks.forEach((node, i) => {
+    const b = blocks[i]
+    add(node.id, b)
+    for (let cur = node.parent; cur; cur = tree.byId.get(cur)?.parent ?? null) add(cur, b)
+    for (const z of node.ruleChain ?? []) if (tree.byId.get(z)?.kind === 'zone') add(z, b)
+  })
+
+  const nodes: AiViewNode[] = tree.nodes.map((n) => {
+    const a = acc.get(n.id)
+    const isRule = n.kind === 'group' || n.kind === 'zone'
+    const own: AiSendMode = isRule ? rules[n.id] ?? 'inherit' : settings.overrides[n.id]?.mode ?? 'inherit'
+    if (!a) return { id: n.id, label: n.label, kind: n.kind, parent: n.parent, check: 'empty', mode: null, own, blocks: 0, overridden: 0, tokens: 0, triggered: 0, squeezed: 0, missing: 0 }
+    const mode = a.modes.size === 1 ? ([...a.modes][0] as AiViewNode['mode']) : 'mixed'
+    return {
+      id: n.id, label: n.label, kind: n.kind, parent: n.parent,
+      check: a.on === 0 ? 'off' : a.on === a.total ? 'on' : 'mixed',
+      mode, own, blocks: a.total, overridden: a.overridden, tokens: a.tokens, triggered: a.triggered, squeezed: a.squeezed, missing: a.missing,
+    }
+  })
+
+  return {
+    ...base, nodes, blocks, at: snapshot.at,
+    run: run ? { at: run.at, dryRun: run.dryRun, triggered: blocks.filter((b) => b.status === 'triggered').length, squeezed: blocks.filter((b) => b.status === 'squeezed').length } : null,
+  }
+}

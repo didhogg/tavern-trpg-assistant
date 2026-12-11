@@ -1,15 +1,15 @@
 import { shallowRef } from 'vue'
 import { bookText, booksInSettings, chapterOutline, type BookOutline } from '../ai/books'
-import { blockText, extensionKey, namesLine, nameVariants, planDelivery, triggerKeys, uidOf, withCandidates, worldInfoEntry } from '../ai/delivery'
+import { blockText, extensionKey, namesLine, nameVariants, planDelivery, triggerKeys, uidOf, withCandidates, worldInfoEntry, type DeliveryPlan } from '../ai/delivery'
 import { entryNodeId, type SavePool } from '../ai/pool'
 import type { PersonBlock } from '../ai/people-text'
 import type { AiSettings } from '../ai/settings'
 import { buildTree } from '../ai/sources'
-import { ownText, type AiText } from '../ai/texts'
+import { AiTokens, ownText, type AiText } from '../ai/texts'
 import { activePool, activeRules, effectiveMode, type AiTree } from '../ai/tree'
 import type { Backend } from '../core/backend'
 import { refKey } from '../core/saves/split'
-import { AiChannelHost, entryTemplate, type AiCalibration, type AiConstant, type AiRunRecord } from '../host/ai-channel'
+import { AiChannelHost, entryTemplate, tokenCounter, type AiCalibration, type AiConstant, type AiRunRecord } from '../host/ai-channel'
 import type { EntryRef } from '../library/scopes'
 import type { SystemModuleSpec } from '../rules/system-modules'
 import { categoryNames } from '../ui/libview/useCategoryNames'
@@ -29,6 +29,17 @@ export interface AiDeliveryStatus {
   errors: string[]
 }
 
+/** 最近一次重算的结果（给界面的统一入口 ai/view.ts 读）：树、分路、每块文字与出不来的原因。总开关关时只有树。 */
+export interface AiSnapshot {
+  at: number
+  tree: AiTree
+  /** 总开关关 = null。 */
+  plan: DeliveryPlan | null
+  texts: Map<string, AiText>
+  /** 块编号 → 出不来文字的原因。 */
+  problems: Map<string, string>
+}
+
 export interface AiDeliveryDeps {
   settings: () => AiSettings
   spec: () => SystemModuleSpec | null
@@ -46,6 +57,12 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
   const status = shallowRef<AiDeliveryStatus | null>(null)
   const lastRun = shallowRef<AiRunRecord | null>(null)
   const calibration = shallowRef<AiCalibration | null>(null)
+  const snapshot = shallowRef<AiSnapshot | null>(null)
+  /** 块编号 → token 数（酒馆当前分词器；同一段文字只数一次）。 */
+  const tokens = shallowRef<Map<string, number>>(new Map())
+  /** 本轮临时跳过的块（界面显示用；真发一次后酒馆那头清空，这里跟着清）。 */
+  const skippedList = shallowRef<string[]>([])
+  let counter: AiTokens | null = null
   /** 最近一份送达里 uid → 块编号（界面「这一轮触发了哪些」用）。 */
   const uids = new Map<number, string>()
   let current: Promise<void> = Promise.resolve()
@@ -57,7 +74,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
   const host = new AiChannelHost({
     ready: () => current,
     onRun: (run) => { lastRun.value = run },
-    onCalibrate: (c) => { calibration.value = c },
+    onCalibrate: (c) => { calibration.value = c; skippedList.value = host.skippedBlocks() },
   })
 
   function schedule(): void {
@@ -82,9 +99,10 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     const spec = deps.spec()
     const ownerKey = deps.ownerKey()
     const data = deps.data()
-    if (!settings.enabled || !spec?.ai || !ownerKey || !data) {
+    if (!spec?.ai || !ownerKey || !data) {
       host.clear()
       uids.clear()
+      snapshot.value = null
       status.value = { at: Date.now(), enabled: false, constant: 0, mention: 0, names: 0, libraryPending: 0, errors: [] }
       return
     }
@@ -99,11 +117,20 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     const libraryKinds = active && active.pool !== 'save' ? active.kinds : []
     const candidates = libraryKinds.length ? await backend.ai.library(ownerKey, libraryKinds) : []
     tree = withCandidates(tree, candidates.map((c) => ({ nodeId: entryNodeId(c.ref), prop: c.prop, label: c.name })))
-    const plan = planDelivery(tree, settings, rules)
     if (n !== seq) return
+    if (!settings.enabled) {
+      host.clear()
+      uids.clear()
+      snapshot.value = { at: Date.now(), tree, plan: null, texts: new Map(), problems: new Map() }
+      status.value = { at: Date.now(), enabled: false, constant: 0, mention: 0, names: 0, libraryPending: 0, errors: [] }
+      return
+    }
+    const plan = planDelivery(tree, settings, rules)
 
     // 每块的文字（标题 + 正文）与额外叫法
     const texts = new Map<string, AiText & { names?: string[] }>()
+    const problems = new Map<string, string>()
+    const fail = (b: { id: string; label: string }, why: string): void => { problems.set(b.id, why); errors.push(`${b.label}：${why}`) }
     const wanted = [...plan.constant, ...plan.mention]
     const refsById = new Map<string, EntryRef>()
     for (const e of pool.entries) refsById.set(e.nodeId, { set: e.ref.set, prop: e.ref.prop, hash: e.ref.hash })
@@ -129,7 +156,8 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
           const ref = refsById.get(id) ?? refFromId(id)
           const got = ref ? entryTexts.get(refKey(ref)) : undefined
           if (got?.ok) texts.set(id, { title: got.title, text: got.text, names: got.names })
-          else if (got) errors.push(`${b.label}：${got.reason}`)
+          else if (got) fail(b, got.reason)
+          else if (ref && lazyRefs.includes(ref)) problems.set(id, '开着的库条目，后台导出中')
         } else if (id.startsWith('roster/')) {
           const block = deps.rosterList(id.slice('roster/'.length))
           if (block) texts.set(id, { title: block.title, text: block.text })
@@ -148,7 +176,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
           if (outline && blk) texts.set(id, { ...(await bookText(outline, blk, (entries) => backend.ai.renderEntries(outline.set, entries))), names: [blk.nodeId.endsWith('/_intro') ? outline.chapters[blk.chapter].name : blk.name] })
         }
       } catch (e) {
-        errors.push(`${b.label}：${e instanceof Error ? e.message : String(e)}`)
+        fail(b, e instanceof Error ? e.message : String(e))
       }
     }
     if (n !== seq) return
@@ -187,15 +215,29 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
       if (!t) continue
       const override = settings.overrides[b.id]
       const keys = b.id.startsWith('book/') ? (override?.keys?.length ? override.keys : (t.names ?? []).flatMap(nameVariants)) : triggerKeys(tree, b, override, t.names ?? [])
-      if (!keys.length) { errors.push(`${b.label}：没有触发词`); continue }
+      if (!keys.length) { fail(b, '没有触发词'); continue }
       entries.push(worldInfoEntry(template, b, blockText(t.title, t.text), keys, settings.channel, override))
       uids.set(uidOf(b.id), b.id)
     }
     if (n !== seq) return
     host.apply({ constants, entries, channel: settings.channel })
+    snapshot.value = { at: Date.now(), tree, plan, texts, problems }
+    void countTokens(texts)
     status.value = { at: Date.now(), enabled: true, constant: constants.length, mention: entries.length, names: plan.names.size, libraryPending: pending.length, errors }
     if (errors.length) console.warn('[trpg-assistant] AI 送达：有几块没出文字', errors)
     if (pending.length) void warmLibrary(ownerKey, pending)
+  }
+
+  /** 数各块 token（不挡送达；数完换一份新的表，界面跟着更新）。 */
+  async function countTokens(texts: Map<string, AiText>): Promise<void> {
+    const count = tokenCounter()
+    if (!count) return
+    counter ??= new AiTokens(count)
+    const next = new Map<string, number>()
+    for (const [id, t] of texts) {
+      try { next.set(id, await counter.of(blockText(t.title, t.text))) } catch (e) { console.warn('[trpg-assistant] AI 送达：数 token 失败', e); return }
+    }
+    tokens.value = next
   }
 
   /** 整份重算出错：记进状态，酒馆里保留上一份（不清空，免得一次读档失败让 AI 突然什么都看不到）。 */
@@ -224,7 +266,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
   }
 
   return {
-    status, lastRun, calibration,
+    status, lastRun, calibration, snapshot, tokens, skippedList,
     /** 插件启动时挂上酒馆事件。 */
     attach: () => host.attach(),
     detach: () => host.detach(),
@@ -233,7 +275,8 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     refreshNow: () => { if (timer !== undefined) { clearTimeout(timer); timer = undefined } current = safeRefresh(); return current },
     /** 这一轮触发的条目编号 → 块编号。 */
     blockOfUid: (uid: number) => uids.get(uid) ?? null,
-    setSkipped: (blockIds: readonly string[]) => host.setSkipped(blockIds.map(extensionKey)),
+    /** 本轮临时跳过（只影响下一次真发送；发完自动恢复）。 */
+    skipOnce: (blockIds: readonly string[]) => { host.skipOnce(blockIds); skippedList.value = host.skippedBlocks() },
   }
 }
 
