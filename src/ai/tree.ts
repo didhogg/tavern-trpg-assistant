@@ -25,6 +25,8 @@ export interface AiNode {
   overrideChain?: string[]
   /** block 专用：从近到远的规则链（分区规则、分组、上级分组……）。 */
   ruleChain?: string[]
+  /** block 专用：这块本身就是一串名字（分类名单）。「只给名字」时照常送它自己，不再把它当一个名字列进上级名单。 */
+  nameList?: true
 }
 
 export interface AiTree {

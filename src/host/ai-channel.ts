@@ -1,0 +1,166 @@
+import { containedIn, KEY_PREFIX, scanResult, WI_WORLD } from '../ai/delivery'
+import { getContext } from './context'
+import type { EventHandler } from './types'
+
+/**
+ * 送给酒馆 AI 的那一头（P11-1 T3，执行文档 §4.5；接口和写法以 T0 真机试为准，见附录 A）：
+ * - 常驻：setExtensionPrompt(key, value, position, depth, scan=true, role, filter)；键一律带 trpg-assistant. 前缀，别的插件的键不碰。
+ * - 提到才送：WORLDINFO_ENTRIES_LOADED 时把本插件条目放进 chatLore（酒馆照常合并、判断关键词 / 预算 / 粘滞）。
+ * - 记录：WORLDINFO_SCAN_DONE（预演和实发都有）记下本插件哪些条目触发了、哪些命中却被预算挤掉；
+ *   CHAT_COMPLETION_PROMPT_READY（只看实发，dryRun 跳过）核对常驻块与触发块是否真的进了消息。
+ * - 生成前：GENERATION_AFTER_COMMANDS 等送达内容算完（最多等 waitMs，算不完就用上一份，不卡住发送）。
+ */
+export interface AiConstant { key: string; text: string }
+export interface AiDeliveryPayload {
+  constants: AiConstant[]
+  entries: Array<Record<string, unknown>>
+  channel: { position: number; depth: number; role: number }
+}
+export interface AiRunRecord {
+  at: number
+  dryRun: boolean
+  activated: number[]
+  squeezed: number[]
+}
+export interface AiCalibration { at: number; missing: string[] }
+
+type ExtensionPrompts = Record<string, unknown>
+type Ctx = ReturnType<typeof getContext> & {
+  setExtensionPrompt: (key: string, value: string, position: number, depth: number, scan: boolean, role: number, filter?: (() => boolean) | null) => void
+  extensionPrompts?: ExtensionPrompts
+}
+
+let worldInfoTemplate: Promise<Record<string, unknown>> | null = null
+/** 酒馆的世界书新条目模板（world-info.js 导出；TauriTavern 页面地址是 tauri://localhost/，要按页面地址拼）。 */
+export function entryTemplate(): Promise<Record<string, unknown>> {
+  worldInfoTemplate ??= import(/* @vite-ignore */ new URL('/scripts/world-info.js', location.href).href)
+    .then((m: { newWorldInfoEntryTemplate?: Record<string, unknown> }) => {
+      if (!m.newWorldInfoEntryTemplate) throw new Error('酒馆没有导出世界书条目模板（newWorldInfoEntryTemplate）')
+      return m.newWorldInfoEntryTemplate
+    })
+  worldInfoTemplate.catch(() => { worldInfoTemplate = null })
+  return worldInfoTemplate
+}
+
+export class AiChannelHost {
+  private payload: AiDeliveryPayload = { constants: [], entries: [], channel: { position: 1, depth: 1, role: 0 } }
+  private ownKeys = new Set<string>()
+  private handlers: Array<[string, EventHandler]> = []
+  private run: AiRunRecord | null = null
+  /** 本轮临时跳过的块（键）；filter 每次生成时看它。 */
+  private readonly skipped = new Set<string>()
+
+  constructor(private readonly deps: {
+    /** 生成前等送达算完。 */
+    ready: () => Promise<void>
+    onRun: (run: AiRunRecord) => void
+    onCalibrate: (c: AiCalibration) => void
+    waitMs?: number
+  }) {}
+
+  /** 酒馆还没就绪（或在测试里）= null：这时什么都不送、不清。 */
+  private ctx(): Ctx | null {
+    try { return getContext() as Ctx } catch { return null }
+  }
+
+  /** 挂上酒馆事件（插件启动时一次）。 */
+  attach(): void {
+    if (this.handlers.length) return
+    const ctx = this.ctx()
+    if (!ctx) return
+    const t = ctx.event_types
+    const on = (name: string | undefined, fn: EventHandler) => {
+      if (!name) { console.warn('[trpg-assistant] 酒馆没有这个事件，AI 送达少一环', fn.name); return }
+      ctx.eventSource.on(name, fn)
+      this.handlers.push([name, fn])
+    }
+    on(t.WORLDINFO_ENTRIES_LOADED, (lore) => this.loreLoaded(lore))
+    on(t.WORLDINFO_SCAN_DONE, (args) => this.scanDone(args))
+    on(t.CHAT_COMPLETION_PROMPT_READY, (data) => this.promptReady(data))
+    on(t.GENERATION_AFTER_COMMANDS, () => this.beforeGenerate())
+  }
+
+  detach(): void {
+    const ctx = this.ctx()
+    if (!ctx) return
+    for (const [name, fn] of this.handlers) (ctx.eventSource.removeListener ?? ctx.eventSource.off)?.call(ctx.eventSource, name, fn)
+    this.handlers = []
+    this.clear()
+  }
+
+  /** 换上新的一份送达内容：常驻键按差量增删（只动本插件的键）。 */
+  apply(next: AiDeliveryPayload): void {
+    const ctx = this.ctx()
+    if (!ctx) return
+    const keep = new Set(next.constants.map((c) => c.key))
+    for (const key of this.ownKeys) if (!keep.has(key)) this.removeKey(ctx, key)
+    for (const c of next.constants) {
+      if (!c.key.startsWith(KEY_PREFIX)) throw new Error(`常驻键必须带 ${KEY_PREFIX} 前缀：${c.key}`)
+      ctx.setExtensionPrompt(c.key, c.text, next.channel.position, next.channel.depth, true, next.channel.role, () => !this.skipped.has(c.key))
+      this.ownKeys.add(c.key)
+    }
+    this.payload = next
+  }
+
+  /** 收尾：清掉所有本插件的常驻键（包括上次启动留下的），不再往世界书里放条目。 */
+  clear(): void {
+    const ctx = this.ctx()
+    if (!ctx) return
+    for (const key of this.ownKeys) this.removeKey(ctx, key)
+    for (const key of Object.keys(ctx.extensionPrompts ?? {})) if (key.startsWith(KEY_PREFIX)) this.removeKey(ctx, key)
+    this.ownKeys.clear()
+    this.payload = { ...this.payload, constants: [], entries: [] }
+  }
+
+  /** 本轮临时跳过某个常驻块（下一次生成不送，之后照旧由调用方决定是否恢复）。 */
+  setSkipped(keys: readonly string[]): void {
+    this.skipped.clear()
+    for (const k of keys) this.skipped.add(k)
+  }
+
+  private removeKey(ctx: Ctx, key: string): void {
+    if (!key.startsWith(KEY_PREFIX)) return
+    if (ctx.extensionPrompts && key in ctx.extensionPrompts) delete ctx.extensionPrompts[key]
+    else ctx.setExtensionPrompt(key, '', 0, 0, false, 0)
+    this.ownKeys.delete(key)
+  }
+
+  private loreLoaded(lore: unknown): void {
+    this.run = { at: Date.now(), dryRun: false, activated: [], squeezed: [] }
+    const chatLore = (lore as { chatLore?: unknown[] } | undefined)?.chatLore
+    if (!Array.isArray(chatLore) || !this.payload.entries.length) return
+    // 酒馆每次都重读世界书再发这个事件；防同一数组被别的监听者重复推，先去掉本插件的旧条目
+    for (let i = chatLore.length - 1; i >= 0; i--) if ((chatLore[i] as { world?: unknown })?.world === WI_WORLD) chatLore.splice(i, 1)
+    chatLore.push(...this.payload.entries.map((e) => ({ ...e })))
+  }
+
+  private scanDone(args: unknown): void {
+    if (!this.run) this.run = { at: Date.now(), dryRun: false, activated: [], squeezed: [] }
+    const got = scanResult(args)
+    this.run.activated = [...new Set([...this.run.activated, ...got.activated])]
+    this.run.squeezed = [...new Set([...this.run.squeezed, ...got.squeezed])].filter((uid) => !this.run!.activated.includes(uid))
+    this.deps.onRun({ ...this.run })
+  }
+
+  private promptReady(data: unknown): void {
+    const d = (data ?? {}) as { chat?: Array<{ content?: unknown }>; dryRun?: boolean }
+    if (this.run) { this.run.dryRun = !!d.dryRun; this.deps.onRun({ ...this.run }) }
+    if (d.dryRun || !Array.isArray(d.chat)) return
+    const all = d.chat.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))).join('\n')
+    const expected = [
+      ...this.payload.constants.filter((c) => !this.skipped.has(c.key)).map((c) => ({ id: c.key, text: c.text })),
+      ...this.payload.entries.filter((e) => this.run?.activated.includes(Number(e.uid))).map((e) => ({ id: String(e.comment ?? e.uid), text: String(e.content ?? '') })),
+    ]
+    this.deps.onCalibrate({ at: Date.now(), missing: expected.filter((x) => !containedIn(all, x.text)).map((x) => x.id) })
+  }
+
+  private async beforeGenerate(): Promise<void> {
+    const wait = this.deps.waitMs ?? 3000
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      this.deps.ready().catch((e: unknown) => console.warn('[trpg-assistant] AI 送达内容没算完，用上一份', e)),
+      new Promise<void>((r) => { timer = setTimeout(r, wait) }),
+    ])
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}

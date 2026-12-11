@@ -10,7 +10,8 @@ import type { PoolOwn } from './pool'
  * token 按酒馆当前分词器数，同一段文字只数一次。
  */
 export interface AiText { title: string; text: string }
-export type AiTextResult = (AiText & { ok: true }) | { ok: false; reason: string }
+/** names = 这条的几种叫法（中文名、英文名），提到才送的触发词用。 */
+export type AiTextResult = (AiText & { ok: true; names: string[] }) | { ok: false; reason: string }
 
 export interface AiTextDeps {
   /** 本战役的【库】按引用取条目（选定版本；ScopedLibrary.fetch）。 */
@@ -31,6 +32,12 @@ export function entryTitle(item: unknown, fallback: string): string {
   return `【资料·${name}${eng && eng !== name ? `（${eng}）` : ''}】`
 }
 
+/** 条目的几种叫法：中文名、作者中文数据自带的英文名 ENG_name。 */
+export function entryNames(item: unknown): string[] {
+  const o = item && typeof item === 'object' ? item as Record<string, unknown> : {}
+  return [...new Set([str(o.name), str(o.ENG_name)].filter(Boolean))]
+}
+
 export function ownText(own: PoolOwn): AiText {
   const title = `【${own.kind === 'effect' ? '效果' : '自建'}·${own.actorName}·${own.name}】`
   return { title, text: htmlToText(own.html) }
@@ -41,6 +48,15 @@ export class AiTexts {
   private readonly cache = new Map<string, AiTextResult>()
 
   constructor(private readonly deps: AiTextDeps) {}
+
+  /** 已经导出过的（不取、不导出）；库版本变了的不算。开着的库候选上千条时，送达先用已有的，其余后台慢慢导出。 */
+  async peek(refs: EntryRef[]): Promise<Map<string, AiTextResult>> {
+    const stamp = await this.deps.stamp()
+    const out = new Map<string, AiTextResult>()
+    if (stamp !== this.stampNow) return out
+    for (const r of refs) { const hit = this.cache.get(refKey(r)); if (hit) out.set(refKey(r), hit) }
+    return out
+  }
 
   /** 一批资料块的文字（同一批一起取，小窗一条一条导出）；没装 / 找不到的给原因，不报错。 */
   async entries(refs: EntryRef[]): Promise<Map<string, AiTextResult>> {
@@ -56,7 +72,7 @@ export class AiTexts {
       if (!row.ok) result = { ok: false, reason: row.reason === 'not-installed' ? '这本书没装' : '【库】里找不到这一条' }
       else {
         try {
-          result = { ok: true, title: entryTitle(row.item, row.ref.hash), text: await this.deps.render(row.ref, row.item) }
+          result = { ok: true, title: entryTitle(row.item, row.ref.hash), text: await this.deps.render(row.ref, row.item), names: entryNames(row.item) }
         } catch (e) {
           console.warn(`[trpg-assistant] AI 资料块：作者导出「${key}」失败`, e)
           result = { ok: false, reason: `作者导出失败：${e instanceof Error ? e.message : String(e)}` }

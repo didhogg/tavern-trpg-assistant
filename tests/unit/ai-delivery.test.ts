@@ -1,0 +1,111 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { containedIn, extensionKey, KEY_PREFIX, nameVariants, planDelivery, scanResult, triggerKeys, uidOf, WI_WORLD, withCandidates, worldInfoEntry } from '../../src/ai/delivery'
+import { defaultAiSettings, type AiSettings } from '../../src/ai/settings'
+import { buildTree } from '../../src/ai/sources'
+import { activeRules, setNode, switchMode } from '../../src/ai/tree'
+import { AiChannelHost } from '../../src/host/ai-channel'
+import { systemSpec } from '../../src/rules/system-modules'
+
+const spec = systemSpec('dnd5e')!
+const ai = spec.ai!
+const data = { kernel: { actors: [
+  { id: 'a1', name: '盖尔', adjustments: {}, doc: { type: 'character' } },
+  { id: 'n1', name: '凝视者眼魔（Gazer）', adjustments: { category: 'enemy' }, doc: { type: 'npc' } },
+  { id: 'n2', name: '天狗', adjustments: { category: 'enemy' }, doc: { type: 'npc' } },
+] } }
+const tree = buildTree(data, spec)
+const auto = (): AiSettings => switchMode({ ...defaultAiSettings(), enabled: true }, tree, ai, 'auto')
+
+describe('送达分三条路', () => {
+  it('均衡预设：队伍核心与当前状况、各分类名单常驻；其余提到才送；敌人设成只给名字时每人一次', () => {
+    let s = auto()
+    let plan = planDelivery(tree, s, activeRules(s, ai))
+    const constant = plan.constant.map((b) => b.id)
+    expect(constant).toEqual(expect.arrayContaining(['actor/a1/core', 'actor/a1/status', 'roster/party', 'roster/enemy']))
+    expect(constant).not.toContain('actor/a1/note')
+    expect(plan.mention.map((b) => b.id)).toContain('actor/a1/spells')
+    s = setNode(s, tree, ai, 'people/enemy', 'names')
+    plan = planDelivery(tree, s, activeRules(s, ai))
+    expect(plan.names.get('people/enemy')?.map((n) => n.label)).toEqual(['凝视者眼魔（Gazer）', '天狗'])
+    expect(plan.mention.some((b) => b.id.startsWith('actor/n1/'))).toBe(false)
+    expect(plan.constant.map((b) => b.id)).toContain('roster/enemy')
+  })
+
+  it('开着的库候选按类别展开，走类别规则；存档池里已有的、没有这个类别节点的不加', () => {
+    const t = buildTree(data, spec, { pool: { entries: [], own: [] }, active: { pool: 'library', kinds: ['spell'] }, overrides: {} })
+    const out = withCandidates(t, [{ nodeId: 'ref:cn|spell|fireball', prop: 'spell', label: '火球术' }, { nodeId: 'ref:cn|item|dagger', prop: 'item', label: '匕首' }])
+    expect(out.byId.get('ref:cn|spell|fireball')?.ruleChain).toEqual(['entry/library/spell', 'entry/library', 'entry'])
+    expect(out.byId.has('ref:cn|item|dagger')).toBe(false)
+  })
+})
+
+describe('触发词与条目', () => {
+  it('人物分区块用人的名字（括号里外都算）；资料加中英名；手改填了只用手改的', () => {
+    expect(nameVariants('凝视者眼魔（Gazer）')).toEqual(['凝视者眼魔（Gazer）', '凝视者眼魔', 'Gazer'])
+    const b = tree.byId.get('actor/n1/core')!
+    expect(triggerKeys(tree, b, undefined)).toEqual(['凝视者眼魔（Gazer）', '凝视者眼魔', 'Gazer'])
+    expect(triggerKeys(tree, b, { keys: [' 小眼 ', ''] })).toEqual(['小眼'])
+  })
+
+  it('编号稳定且为正整数；条目照模板复制再填，模板本身不被改', () => {
+    expect(uidOf('actor/a1/core')).toBe(uidOf('actor/a1/core'))
+    expect(uidOf('actor/a1/core')).not.toBe(uidOf('actor/a1/spells'))
+    expect(uidOf('x')).toBeGreaterThan(0)
+    const template = { key: [], content: '', order: 100, nested: { a: 1 } }
+    const s = defaultAiSettings()
+    const e = worldInfoEntry(template, tree.byId.get('actor/a1/spells')!, '【人物·盖尔·法术】…', ['盖尔'], { ...s.channel, recursion: false }, { sticky: 2 })
+    expect(e).toMatchObject({ world: WI_WORLD, uid: uidOf('actor/a1/spells'), key: ['盖尔'], order: 100, sticky: 2, excludeRecursion: true, preventRecursion: true, constant: false })
+    ;(e.nested as { a: number }).a = 9
+    expect(template.nested.a).toBe(1)
+  })
+
+  it('扫描结果：认出本插件触发的；命中却被预算挤掉的单列（只在超预算时）', () => {
+    const ours = (uid: number) => ({ world: WI_WORLD, uid })
+    const got = scanResult({ new: { successful: [ours(1), ours(2), { world: 'x', uid: 3 }] }, activated: { entries: new Map([['a', ours(1)], ['b', { world: 'x', uid: 3 }]]) }, budget: { overflowed: true } })
+    expect(got).toEqual({ activated: [1], squeezed: [2] })
+    expect(scanResult({ new: { successful: [ours(2)] }, activated: { entries: new Map() }, budget: { overflowed: false } }).squeezed).toEqual([])
+  })
+
+  it('实发校准不受换行与空白差异影响', () => {
+    expect(containedIn('前文\n【人物·盖尔·核心数值】\n# 盖尔   AC 19', '【人物·盖尔·核心数值】 # 盖尔 AC 19')).toBe(true)
+    expect(containedIn('别的', '【人物·盖尔】')).toBe(false)
+  })
+})
+
+describe('酒馆那一头', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+  function fakeHost() {
+    const prompts: Record<string, { value: string; filter?: () => boolean }> = { 'other-plugin': { value: '别人的' }, [`${KEY_PREFIX}old`]: { value: '上次留下的' } }
+    const handlers = new Map<string, (...a: unknown[]) => unknown>()
+    const ctx = {
+      event_types: { WORLDINFO_ENTRIES_LOADED: 'wl', WORLDINFO_SCAN_DONE: 'sd', CHAT_COMPLETION_PROMPT_READY: 'pr', GENERATION_AFTER_COMMANDS: 'gc' },
+      eventSource: { on: (n: string, f: (...a: unknown[]) => unknown) => handlers.set(n, f), removeListener: (n: string) => handlers.delete(n) },
+      extensionPrompts: prompts,
+      setExtensionPrompt: (key: string, value: string, _p: number, _d: number, _s: boolean, _r: number, filter?: () => boolean) => { prompts[key] = { value, filter } },
+    }
+    vi.stubGlobal('window', { SillyTavern: { getContext: () => ctx } })
+    return { prompts, handlers }
+  }
+
+  it('常驻键差量增删、只动带前缀的；世界书事件里放条目不重复；清理时连上次留下的一起清，别人的不碰', async () => {
+    const { prompts, handlers } = fakeHost()
+    const runs: unknown[] = []
+    const cal: Array<{ missing: string[] }> = []
+    const host = new AiChannelHost({ ready: async () => undefined, onRun: (r) => runs.push(r), onCalibrate: (c) => cal.push(c) })
+    host.attach()
+    host.apply({ constants: [{ key: extensionKey('a'), text: '甲' }, { key: extensionKey('b'), text: '乙' }], entries: [{ uid: 7, world: WI_WORLD, content: '丙的原文', comment: 'c' }], channel: { position: 1, depth: 1, role: 0 } })
+    host.apply({ constants: [{ key: extensionKey('a'), text: '甲2' }], entries: [{ uid: 7, world: WI_WORLD, content: '丙的原文', comment: 'c' }], channel: { position: 1, depth: 1, role: 0 } })
+    expect(prompts[extensionKey('a')].value).toBe('甲2')
+    expect(extensionKey('b') in prompts).toBe(false)
+    const chatLore: unknown[] = [{ world: 'w', uid: 1 }]
+    handlers.get('wl')!({ chatLore }); handlers.get('wl')!({ chatLore })
+    expect(chatLore.filter((e) => (e as { world: string }).world === WI_WORLD)).toHaveLength(1)
+    handlers.get('sd')!({ new: { successful: [{ world: WI_WORLD, uid: 7 }] }, activated: { entries: new Map([['x', { world: WI_WORLD, uid: 7 }]]) }, budget: { overflowed: false } })
+    handlers.get('pr')!({ dryRun: false, chat: [{ content: '甲2' }] })
+    expect(cal.at(-1)!.missing).toEqual(['c'])
+    host.setSkipped([extensionKey('a')])
+    expect(prompts[extensionKey('a')].filter!()).toBe(false)
+    host.clear()
+    expect(Object.keys(prompts)).toEqual(['other-plugin'])
+  })
+})

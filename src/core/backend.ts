@@ -171,6 +171,8 @@ export interface Backend {
     book: (book: BookId) => Promise<BookOutline>
     /** 书的一段正文 → 纯文字（作者 Markdown 默认渲染）。 */
     renderEntries: (set: string, entries: unknown[]) => Promise<string>
+    /** 开着的库里这几类的候选条目（本战役看得到的；送达时展开成块，文字另取）。 */
+    library: (ownerKey: string, kinds: readonly string[]) => Promise<Array<{ ref: EntryRef; prop: string; name: string }>>
     /** 人物 → 作者整机 GG Sheet Export 导出、按体系登记分块（rules/kernel/people-sheet.ts readAiSheet）。 */
     person: (ownerKey: string, actorId: string, zones: readonly AiPeopleZone[]) => Promise<AiSheetOut>
   }
@@ -436,6 +438,16 @@ export function createBackend(opts: BackendOptions): Backend {
       return bookOutline(b, meta?.name ?? b.id, data, meta?.contents)
     },
     renderEntries: async (set, entries) => String(await (await service.frameOf(getSource(set).codeSet)).call('aiEntries', entries) ?? ''),
+    library: async (ownerKey, kinds) => {
+      const c = (await campaignOf(ownerKey)).library
+      const out: Array<{ ref: EntryRef; prop: string; name: string }> = []
+      for (const prop of kinds) for (const row of await scoped.query(c, prop)) {
+        if (!row.visible) continue
+        const name = (row.item as { name?: unknown } | null)?.name
+        out.push({ ref: row.ref, prop, name: typeof name === 'string' ? name : row.ref.hash })
+      }
+      return out
+    },
     person: async (ownerKey, actorId, zones) => {
       const out = await people.aiSheet(ownerKey, actorId, aiSheetPlan(zones))
       if (out.status !== 'complete') throw new Error(out.error ?? `人物导出没完成（${out.status}）`)

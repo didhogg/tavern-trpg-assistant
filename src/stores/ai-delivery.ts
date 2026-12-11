@@ -1,0 +1,246 @@
+import { shallowRef } from 'vue'
+import { bookText, booksInSettings, chapterOutline, type BookOutline } from '../ai/books'
+import { blockText, extensionKey, namesLine, nameVariants, planDelivery, triggerKeys, uidOf, withCandidates, worldInfoEntry } from '../ai/delivery'
+import { entryNodeId, type SavePool } from '../ai/pool'
+import type { PersonBlock } from '../ai/people-text'
+import type { AiSettings } from '../ai/settings'
+import { buildTree } from '../ai/sources'
+import { ownText, type AiText } from '../ai/texts'
+import { activePool, activeRules, effectiveMode, type AiTree } from '../ai/tree'
+import type { Backend } from '../core/backend'
+import { refKey } from '../core/saves/split'
+import { AiChannelHost, entryTemplate, type AiCalibration, type AiConstant, type AiRunRecord } from '../host/ai-channel'
+import type { EntryRef } from '../library/scopes'
+import type { SystemModuleSpec } from '../rules/system-modules'
+import { categoryNames } from '../ui/libview/useCategoryNames'
+
+/**
+ * AI 送达的调度（P11-1 T3）：开关表 / 存档 / 名单一变，等一会儿没新变化再整份重算，交给酒馆那一头（host/ai-channel.ts）。
+ * 文字全部现场从存档与【库】生成（人物 = 作者整机导出、资料 = 作者 Markdown 导出、书 = 阅读器同一份章节），算过的按指纹缓存。
+ * 开着的库候选可能上千条：先送已经导出过的，其余在后台一批一批导出，导完一批再重算一次（status.libraryPending 是还差几条）。
+ */
+export interface AiDeliveryStatus {
+  at: number
+  enabled: boolean
+  constant: number
+  mention: number
+  names: number
+  libraryPending: number
+  errors: string[]
+}
+
+export interface AiDeliveryDeps {
+  settings: () => AiSettings
+  spec: () => SystemModuleSpec | null
+  ownerKey: () => string | null
+  data: () => Record<string, unknown> | null
+  backend: () => Backend
+  personText: (actorId: string) => Promise<PersonBlock[]>
+  rosterList: (cat: string) => PersonBlock | null
+}
+
+const DEBOUNCE_MS = 800
+const LIBRARY_BATCH = 40
+
+export function createAiDelivery(deps: AiDeliveryDeps) {
+  const status = shallowRef<AiDeliveryStatus | null>(null)
+  const lastRun = shallowRef<AiRunRecord | null>(null)
+  const calibration = shallowRef<AiCalibration | null>(null)
+  /** 最近一份送达里 uid → 块编号（界面「这一轮触发了哪些」用）。 */
+  const uids = new Map<number, string>()
+  let current: Promise<void> = Promise.resolve()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let seq = 0
+  let warming = false
+  const books = new Map<string, Promise<BookOutline>>()
+
+  const host = new AiChannelHost({
+    ready: () => current,
+    onRun: (run) => { lastRun.value = run },
+    onCalibrate: (c) => { calibration.value = c },
+  })
+
+  function schedule(): void {
+    if (timer !== undefined) clearTimeout(timer)
+    timer = setTimeout(() => { timer = undefined; current = safeRefresh() }, DEBOUNCE_MS)
+  }
+
+  async function bookOutlines(settings: AiSettings, backend: Backend): Promise<BookOutline[]> {
+    const out: BookOutline[] = []
+    for (const id of booksInSettings(settings.overrides)) {
+      const key = `${id.set}:${id.prop}:${id.id}`
+      let p = books.get(key)
+      if (!p) { p = backend.ai.book(id); books.set(key, p); p.catch(() => books.delete(key)) }
+      try { out.push(await p) } catch (e) { console.warn(`[trpg-assistant] AI 送达：书 ${key} 读不出来`, e) }
+    }
+    return out
+  }
+
+  async function refresh(): Promise<void> {
+    const n = ++seq
+    const settings = deps.settings()
+    const spec = deps.spec()
+    const ownerKey = deps.ownerKey()
+    const data = deps.data()
+    if (!settings.enabled || !spec?.ai || !ownerKey || !data) {
+      host.clear()
+      uids.clear()
+      status.value = { at: Date.now(), enabled: false, constant: 0, mention: 0, names: 0, libraryPending: 0, errors: [] }
+      return
+    }
+    const backend = deps.backend()
+    const errors: string[] = []
+    const ai = spec.ai
+    const rules = activeRules(settings, ai)
+    const active = activePool(settings, ai)
+    const pool: SavePool = await backend.ai.pool(ownerKey, data)
+    const outlines = await bookOutlines(settings, backend)
+    let tree: AiTree = buildTree(data, spec, { pool, active, overrides: settings.overrides }, outlines)
+    const libraryKinds = active && active.pool !== 'save' ? active.kinds : []
+    const candidates = libraryKinds.length ? await backend.ai.library(ownerKey, libraryKinds) : []
+    tree = withCandidates(tree, candidates.map((c) => ({ nodeId: entryNodeId(c.ref), prop: c.prop, label: c.name })))
+    const plan = planDelivery(tree, settings, rules)
+    if (n !== seq) return
+
+    // 每块的文字（标题 + 正文）与额外叫法
+    const texts = new Map<string, AiText & { names?: string[] }>()
+    const wanted = [...plan.constant, ...plan.mention]
+    const refsById = new Map<string, EntryRef>()
+    for (const e of pool.entries) refsById.set(e.nodeId, { set: e.ref.set, prop: e.ref.prop, hash: e.ref.hash })
+    for (const c of candidates) refsById.set(entryNodeId(c.ref), c.ref)
+    const people = new Map<string, Promise<PersonBlock[]>>()
+    const candidateIds = new Set(candidates.map((c) => entryNodeId(c.ref)))
+    const entryRefs: EntryRef[] = []
+    const lazyRefs: EntryRef[] = []
+    for (const b of wanted) {
+      const id = b.id
+      if (id.startsWith('ref:')) {
+        const ref = refsById.get(id) ?? refFromId(id)
+        if (ref) (candidateIds.has(id) && !(id in settings.overrides) && !pool.entries.some((e) => e.nodeId === id) ? lazyRefs : entryRefs).push(ref)
+      }
+    }
+    const aiTexts = backend.ai.texts(ownerKey)
+    const entryTexts = new Map([...(await aiTexts.entries(entryRefs)), ...(await aiTexts.peek(lazyRefs))])
+    const pending = lazyRefs.filter((r) => !entryTexts.has(refKey(r)))
+    for (const b of wanted) {
+      const id = b.id
+      try {
+        if (id.startsWith('ref:')) {
+          const ref = refsById.get(id) ?? refFromId(id)
+          const got = ref ? entryTexts.get(refKey(ref)) : undefined
+          if (got?.ok) texts.set(id, { title: got.title, text: got.text, names: got.names })
+          else if (got) errors.push(`${b.label}：${got.reason}`)
+        } else if (id.startsWith('roster/')) {
+          const block = deps.rosterList(id.slice('roster/'.length))
+          if (block) texts.set(id, { title: block.title, text: block.text })
+        } else if (id.includes('/own/')) {
+          const own = pool.own.find((o) => o.nodeId === id)
+          if (own) texts.set(id, ownText(own))
+        } else if (id.startsWith('actor/')) {
+          const [, actorId, zone] = id.split('/')
+          let p = people.get(actorId)
+          if (!p) { p = deps.personText(actorId); people.set(actorId, p) }
+          const block = (await p).find((x) => x.zone === zone)
+          if (block) texts.set(id, { title: block.title, text: block.text })
+        } else if (id.startsWith('book/')) {
+          const outline = outlines.find((o) => id.startsWith(`${o.nodeId}/`))
+          const blk = outline?.chapters.flatMap((c) => c.blocks).find((x) => x.nodeId === id)
+          if (outline && blk) texts.set(id, { ...(await bookText(outline, blk, (entries) => backend.ai.renderEntries(outline.set, entries))), names: [blk.nodeId.endsWith('/_intro') ? outline.chapters[blk.chapter].name : blk.name] })
+        }
+      } catch (e) {
+        errors.push(`${b.label}：${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+    if (n !== seq) return
+
+    // 只给名字：每组一行（书 = 每章一行目录大纲）
+    const constants: AiConstant[] = []
+    for (const b of plan.constant) {
+      const t = texts.get(b.id)
+      if (t) constants.push({ key: extensionKey(b.id), text: blockText(t.title, t.text) })
+    }
+    const props = await categoryNames(backend.texts).catch(() => ({} as Record<string, string>))
+    for (const [group, items] of plan.names) {
+      const node = tree.byId.get(group)
+      if (!node) continue
+      if (group.startsWith('book/')) {
+        const outline = outlines.find((o) => o.nodeId === group)
+        for (const ch of items) {
+          const ci = outline?.chapters.findIndex((c) => c.nodeId === ch.id) ?? -1
+          if (!outline || ci < 0) continue
+          const sections = outline.chapters[ci].blocks.filter((blk) => !blk.nodeId.endsWith('/_intro') && effectiveMode(tree.byId.get(blk.nodeId)!, settings, rules).mode === 'names').map((blk) => blk.name)
+          constants.push({ key: extensionKey(`names/${ch.id}`), text: `【书（只给目录）】${chapterOutline(outline, ci, sections)}` })
+        }
+        continue
+      }
+      const prop = group.split('/')[2]
+      const label = group.startsWith('entry/') && prop ? props[prop] ?? node.label : node.label
+      constants.push({ key: extensionKey(`names/${group}`), text: namesLine(label, items.map((i) => i.label)) })
+    }
+
+    // 提到才送：虚拟世界书条目
+    const template = await entryTemplate()
+    const entries: Array<Record<string, unknown>> = []
+    uids.clear()
+    for (const b of plan.mention) {
+      const t = texts.get(b.id)
+      if (!t) continue
+      const override = settings.overrides[b.id]
+      const keys = b.id.startsWith('book/') ? (override?.keys?.length ? override.keys : (t.names ?? []).flatMap(nameVariants)) : triggerKeys(tree, b, override, t.names ?? [])
+      if (!keys.length) { errors.push(`${b.label}：没有触发词`); continue }
+      entries.push(worldInfoEntry(template, b, blockText(t.title, t.text), keys, settings.channel, override))
+      uids.set(uidOf(b.id), b.id)
+    }
+    if (n !== seq) return
+    host.apply({ constants, entries, channel: settings.channel })
+    status.value = { at: Date.now(), enabled: true, constant: constants.length, mention: entries.length, names: plan.names.size, libraryPending: pending.length, errors }
+    if (errors.length) console.warn('[trpg-assistant] AI 送达：有几块没出文字', errors)
+    if (pending.length) void warmLibrary(ownerKey, pending)
+  }
+
+  /** 整份重算出错：记进状态，酒馆里保留上一份（不清空，免得一次读档失败让 AI 突然什么都看不到）。 */
+  async function safeRefresh(): Promise<void> {
+    try { await refresh() } catch (e) {
+      const message = e instanceof Error ? e.message : String(e)
+      console.warn('[trpg-assistant] AI 送达重算失败，保留上一份', e)
+      status.value = { ...(status.value ?? { at: 0, enabled: true, constant: 0, mention: 0, names: 0, libraryPending: 0, errors: [] }), at: Date.now(), errors: [`重算失败：${message}`] }
+    }
+  }
+
+  /** 后台把还没导出过的库候选一批一批导出；导完一批就重算一次。 */
+  async function warmLibrary(ownerKey: string, refs: EntryRef[]): Promise<void> {
+    if (warming) return
+    warming = true
+    try {
+      const aiTexts = deps.backend().ai.texts(ownerKey)
+      for (let i = 0; i < refs.length; i += LIBRARY_BATCH) {
+        if (deps.ownerKey() !== ownerKey || !deps.settings().enabled) return
+        await aiTexts.entries(refs.slice(i, i + LIBRARY_BATCH))
+        schedule()
+      }
+    } catch (e) {
+      console.warn('[trpg-assistant] AI 送达：开着的库候选后台导出失败', e)
+    } finally { warming = false }
+  }
+
+  return {
+    status, lastRun, calibration,
+    /** 插件启动时挂上酒馆事件。 */
+    attach: () => host.attach(),
+    detach: () => host.detach(),
+    schedule,
+    /** 立刻重算（不等防抖），返回算完。 */
+    refreshNow: () => { if (timer !== undefined) { clearTimeout(timer); timer = undefined } current = safeRefresh(); return current },
+    /** 这一轮触发的条目编号 → 块编号。 */
+    blockOfUid: (uid: number) => uids.get(uid) ?? null,
+    setSkipped: (blockIds: readonly string[]) => host.setSkipped(blockIds.map(extensionKey)),
+  }
+}
+
+/** ref:<库>|<类别>|<编号> → 引用。 */
+function refFromId(id: string): EntryRef | null {
+  const [set, prop, hash] = id.slice(4).split('|')
+  return set && prop && hash ? { set, prop, hash } : null
+}
+
+export type AiDelivery = ReturnType<typeof createAiDelivery>

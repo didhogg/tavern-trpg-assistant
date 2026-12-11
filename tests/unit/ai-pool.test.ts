@@ -122,7 +122,7 @@ describe('给 AI 的文字', () => {
       : { ok: true, ref: r, source: 'PHB', item: { name: '火球术', ENG_name: 'Fireball' }, version: {} as never, closed: false }))
     const texts = new AiTexts({ fetch, render, stamp: async () => stamp })
     const out = await texts.entries([ref('fireball_phb'), ref('missing')])
-    expect(out.get('cn-official|spell|fireball_phb')).toEqual({ ok: true, title: '【资料·火球术（Fireball）】', text: '## 火球术\n全文' })
+    expect(out.get('cn-official|spell|fireball_phb')).toEqual({ ok: true, title: '【资料·火球术（Fireball）】', text: '## 火球术\n全文', names: ['火球术', 'Fireball'] })
     expect(out.get('cn-official|spell|missing')).toMatchObject({ ok: false })
     await texts.entries([ref('fireball_phb')])
     expect(render).toHaveBeenCalledTimes(1)

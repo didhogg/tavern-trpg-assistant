@@ -15,19 +15,25 @@ async function loadNames(texts: TextService): Promise<Record<string, string>> {
     .map(({ prop, name }) => [prop, name]))
 }
 
+/** 类别编号 → 作者中文类名（同一个库只取一次；界面与 AI 送达共用）。 */
+export async function categoryNames(service: TextService): Promise<Record<string, string>> {
+  let promise = pending.get(service)
+  if (!promise) {
+    promise = loadNames(service)
+    pending.set(service, promise)
+  }
+  try { return await promise } catch (error) {
+    if (pending.get(service) === promise) pending.delete(service)
+    throw error
+  }
+}
+
 /** 中文界面的类名全从作者中文资料程序取，同一个库只取一次。 */
 export function useCategoryNames() {
   const app = useAppStore()
   const names = shallowRef<Record<string, string>>({})
   onMounted(async () => {
-    const service = app.svc().backend.texts
-    let promise = pending.get(service)
-    if (!promise) {
-      promise = loadNames(service)
-      pending.set(service, promise)
-    }
-    try { names.value = await promise } catch (error) {
-      if (pending.get(service) === promise) pending.delete(service)
+    try { names.value = await categoryNames(app.svc().backend.texts) } catch (error) {
       console.warn('[trpg-assistant] 作者的中文类别名没取到', error)
     }
   })

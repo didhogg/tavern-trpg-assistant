@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia'
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { liveActorIds, pruneAiSettings, readAiSettings, type AiSettings } from '../ai/settings'
 import { hashValue } from '../core/hash'
 import { systemSpec } from '../rules/system-modules'
 import { personBlocks, rosterListText, type PersonBlock } from '../ai/people-text'
 import { ROSTER_CATEGORIES } from '../rules/kernel/people-roster'
 import { useRosterStore } from './roster'
+import { createAiDelivery } from './ai-delivery'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { useToastStore } from './toast'
@@ -85,5 +86,21 @@ export const useAiStore = defineStore('ai', () => {
     return ROSTER_CATEGORIES.flatMap((cat) => rosterListText(cat, roster.rows) ?? [])
   }
 
-  return { settings, problems, write, batch, personText, rosterLists }
+  /**
+   * 送达（P11-1 T3）：开关表、存档、人物名单一变就（防抖后）整份重算交给酒馆；总开关关 / 没有战役 = 清掉本插件的键。
+   * 插件启动时挂上酒馆事件（App.vue 启动时就建这个状态入口）。
+   */
+  const delivery = createAiDelivery({
+    settings: () => settings.value,
+    spec: () => systemSpec(family()) ?? null,
+    ownerKey: () => campaign.owner?.ownerKey ?? null,
+    data: () => (campaign.workspace?.data as Record<string, unknown> | undefined) ?? null,
+    backend: () => app.svc().backend,
+    personText,
+    rosterList: (cat) => ((ROSTER_CATEGORIES as readonly string[]).includes(cat) ? rosterListText(cat as (typeof ROSTER_CATEGORIES)[number], roster.rows) : null),
+  })
+  delivery.attach()
+  watch(() => [settings.value, campaign.owner?.ownerKey, campaign.workspace?.data, roster.rows], () => delivery.schedule(), { immediate: true })
+
+  return { settings, problems, write, batch, personText, rosterLists, delivery }
 })

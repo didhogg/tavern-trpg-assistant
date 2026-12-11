@@ -38,7 +38,7 @@ function peopleNodes({ data, spec }: AiSourceCtx): AiNode[] {
     nodes.push({ id: `${group}/list`, label: '名单', kind: 'zone', parent: group })
     for (const z of zones) nodes.push({ id: `${group}/${z.id}`, label: z.label, kind: 'zone', parent: group })
     // 名单块：这一分类有人才有（没人 = 没东西可送）
-    if (live.some((a) => a.cat === cat)) nodes.push({ id: rosterListId(cat), label: `${ROSTER_CATEGORY_LABELS[cat]}名单`, kind: 'block', parent: group, overrideChain: [rosterListId(cat)], ruleChain: [`${group}/list`, group, 'people'] })
+    if (live.some((a) => a.cat === cat)) nodes.push({ id: rosterListId(cat), label: `${ROSTER_CATEGORY_LABELS[cat]}名单`, kind: 'block', parent: group, overrideChain: [rosterListId(cat)], ruleChain: [`${group}/list`, group, 'people'], nameList: true })
   }
   for (const a of live) {
     const group = `people/${a.cat}`
