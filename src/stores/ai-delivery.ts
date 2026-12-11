@@ -40,6 +40,8 @@ export interface AiSnapshot {
   problems: Map<string, string>
   /** 本来就没有内容的块（例：这个人没有特性、没有笔记）。 */
   empty: Set<string>
+  /** 提到才送的块实际用的触发词（块编号 → 词）。 */
+  keys: Map<string, string[]>
 }
 
 export interface AiDeliveryDeps {
@@ -123,7 +125,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     if (!settings.enabled) {
       host.clear()
       uids.clear()
-      snapshot.value = { at: Date.now(), tree, plan: null, texts: new Map(), problems: new Map(), empty: new Set() }
+      snapshot.value = { at: Date.now(), tree, plan: null, texts: new Map(), problems: new Map(), empty: new Set(), keys: new Map() }
       status.value = { at: Date.now(), enabled: false, constant: 0, mention: 0, names: 0, libraryPending: 0, errors: [] }
       return
     }
@@ -215,18 +217,20 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     const template = await entryTemplate()
     const entries: Array<Record<string, unknown>> = []
     uids.clear()
+    const keyMap = new Map<string, string[]>()
     for (const b of plan.mention) {
       const t = texts.get(b.id)
       if (!t) continue
       const override = settings.overrides[b.id]
       const keys = b.id.startsWith('book/') ? (override?.keys?.length ? override.keys : (t.names ?? []).flatMap(nameVariants)) : triggerKeys(tree, b, override, t.names ?? [])
       if (!keys.length) { fail(b, '没有触发词'); continue }
+      keyMap.set(b.id, keys)
       entries.push(worldInfoEntry(template, b, blockText(t.title, t.text), keys, settings.channel, override))
       uids.set(uidOf(b.id), b.id)
     }
     if (n !== seq) return
     host.apply({ constants, entries, channel: settings.channel })
-    snapshot.value = { at: Date.now(), tree, plan, texts, problems, empty }
+    snapshot.value = { at: Date.now(), tree, plan, texts, problems, empty, keys: keyMap }
     void countTokens(texts)
     status.value = { at: Date.now(), enabled: true, constant: constants.length, mention: entries.length, names: plan.names.size, libraryPending: pending.length, errors }
     if (errors.length) console.warn('[trpg-assistant] AI 送达：有几块没出文字', errors)

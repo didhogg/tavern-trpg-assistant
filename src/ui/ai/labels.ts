@@ -83,7 +83,6 @@ export function eyeTip(input: { mode: AiSendMode | 'mixed' | null; check?: strin
   if (input.triggered) lines.push(`本轮触发 ${input.triggered} 块`)
   if (input.squeezed) lines.push(`⚠ 超预算未送 ${input.squeezed} 块`)
   if (input.overridden) lines.push(`已手动微调 ${input.overridden} 块`)
-  lines.push('点一下：开 / 不送')
   return lines
 }
 

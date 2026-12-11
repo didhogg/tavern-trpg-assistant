@@ -259,3 +259,9 @@
 .lib-draftlist__row { display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; }
 .lib-draftlist__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-draftlist__foot { display: flex; justify-content: flex-end; padding-top: var(--sp-1); border-top: var(--border) solid var(--line); }
+/* 搜索结果行（P11-1 T6）：名字按钮 + 行尾 AI 眼睛并排（按钮里不能再放按钮） */
+.lib-list__row.lib-list__row--ai { padding: 0 var(--sp-2) 0 var(--sp-4); gap: 0; cursor: default; }
+.lib-list__row--ai .lib-list__open { display: flex; align-items: center; gap: var(--sp-3); flex: 1; min-width: 0; height: 100%; padding: 4px var(--sp-2) 4px 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lib-list__ai { flex: none; opacity: 0; transition: opacity var(--dur-fast) var(--ease-std); }
+.lib-list__row--ai:hover .lib-list__ai, .lib-list__row--ai:focus-within .lib-list__ai, .lib-list__row--ai[data-ai-on='true'] .lib-list__ai { opacity: 1; }
+@media (hover: none) { .lib-list__ai { opacity: 0.7; } }

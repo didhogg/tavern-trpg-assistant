@@ -9,6 +9,8 @@ import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
 import { useRosterStore } from '../../stores/roster'
 import Icon from '../kit/Icon.vue'
+import AiEye from '../ai/AiEye.vue'
+import { systemSpec } from '../../rules/system-modules'
 import Term from '../kit/Term.vue'
 import { openEntry } from '../libview/open'
 import { openCheckMenu, triggerCheck } from '../dice/entry'
@@ -125,6 +127,8 @@ const editAbility = (k: string, label: string) => openAbility(k, label)
 const editAbilities = () => openAttributes()
 /** 折叠着点卡片 = 展开；展开后（或队伍里）点卡片 = 打开编辑。 */
 const clickOrigins = (): void => { if (fold.value && !showOrigins.value) showOrigins.value = true; else if (!ro.value) openOrigins() }
+/** 页头那颗眼睛管「页头」那几个 AI 分区（体系登记 at = 'head'，5e = 核心数值）。 */
+const aiHead = computed(() => (person.id ? (systemSpec('dnd5e')?.ai?.people ?? []).filter((z) => z.at === 'head').map((z) => `actor/${person.id}/${z.id}`) : []))
 const editLevel = () => (crView.value ? openChallenge(s.value.name) : npc.value ? openTotalLevel(s.value.name) : openLevelDialog(s.value.name))
 </script>
 
@@ -139,6 +143,8 @@ const editLevel = () => (crView.value ? openChallenge(s.value.name) : npc.value 
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-long-rest" @click="openRest('long')"><Icon name="moon" :size="13" />长休</button>
         <button v-if="hasInspiration" class="trpg-btn trpg-btn--small ps-insp-btn" type="button" :aria-pressed="!!sys.attributes.inspiration" :disabled="ro" data-testid="ps-insp" @click="openInspiration"><Icon :name="sys.attributes.inspiration ? 'star-fill' : 'star'" :size="13" />灵感</button>
         <button v-if="hd && hd.max" class="trpg-btn trpg-btn--small ps-hd-btn" type="button" data-testid="ps-hd" @click="openVital('hitDice')"><span>生命骰</span><b>{{ hd.value }}/{{ hd.max }}</b></button>
+      <!-- AI 原位眼睛（P11-1 T6）：页头 = 核心数值；放头像这一栏，不压在各卡片右上角的 ✎ 上 -->
+      <span v-if="aiHead.length" class="ps-head-ai" data-testid="ps-head-ai"><small>核心数值</small><AiEye :target="aiHead" :name="`${s.name}·核心数值`" /></span>
       </span>
     </div>
 

@@ -100,7 +100,7 @@ try {
   // ⑤ 明细
   check('⑤ 首次提示在', (await page.getByTestId('ai-first-tip').count()) === 1)
   await page.getByTestId('ai-first-tip').getByRole('button').click(); await settle(page, 300)
-  check('⑤ 关掉首次提示：不再显示、记在本机', (await page.getByTestId('ai-first-tip').count()) === 0 && (await page.evaluate(`JSON.parse(localStorage.getItem('trpg-assistant.ai-prefs') || '{}').tipSeen`)) === true)
+  check('⑤ 关掉首次提示：不再显示、记在本机', (await page.getByTestId('ai-first-tip').count()) === 0 && (await page.evaluate(`JSON.parse(localStorage.getItem('trpg-assistant.ai-prefs') || '{}').tipSeen`)) === true, `${await page.getByTestId('ai-first-tip').count()} ${await page.evaluate(`localStorage.getItem('trpg-assistant.ai-prefs')`)}`)
   await page.getByTestId('ai-group-people/party').locator('.ai-detail__head button').first().click(); await settle(page, 300)
   const row = page.getByTestId(`ai-row-${actor}`)
   check('⑤ 展开队伍：有这个人的一行和一排小眼睛', (await row.count()) === 1 && (await row.locator('.ai-eyechip').count()) > 0)

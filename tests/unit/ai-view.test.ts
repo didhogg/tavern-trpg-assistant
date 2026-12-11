@@ -128,4 +128,29 @@ describe('给界面的写入口', () => {
     await toast.toasts.at(-1)?.undo?.()
     expect(store.settings.overrides['actor/a1/core']?.mode).toBe('names')
   })
+
+  it('一颗眼睛管几块：合起来半选；点亮各自恢复；库条目不在树上也能直接点亮', async () => {
+    const { store } = await stores()
+    const ids = ['actor/a1/abilities', 'actor/a1/skills', 'actor/a1/traits']
+    store.set('actor/a1/skills', { mode: 'constant' })
+    expect(store.look(ids)).toMatchObject({ check: 'mixed', blocks: 3 })
+    store.flip(ids, 'mention')
+    expect(ids.map((id) => store.settings.overrides[id]?.mode)).toEqual(['off', 'off', 'off'])
+    store.flip(ids, 'mention')
+    expect(ids.map((id) => store.settings.overrides[id]?.mode)).toEqual(['mention', 'constant', 'mention'])
+
+    const ref = 'ref:cn-official|spell|fireball_phb'
+    store.flip(ref, 'mention')
+    expect(store.settings.overrides[ref]).toMatchObject({ mode: 'mention', lastVisible: 'mention' })
+    store.set(ref, { keys: ['火球'] })
+    expect(store.settings.overrides[ref]?.keys).toEqual(['火球'])
+    expect(() => store.set('ref:坏的', { mode: 'off' })).toThrow()
+  })
+})
+
+describe('人物分区在人物页的位置（登记）', () => {
+  it('每个分区都登记了位置，且是页头或人物页已有的分页', () => {
+    const tabs = new Set((spec.people?.tabs ?? []).map((t) => t.id))
+    for (const z of ai.people ?? []) expect(z.at === 'head' || tabs.has(z.at), `${z.id} → ${z.at}`).toBe(true)
+  })
 })

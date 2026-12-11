@@ -149,6 +149,13 @@ function putOverride(out: Record<string, AiOverride>, id: string, mode: AiSendMo
   else delete out[id]
 }
 
+/** 直接写一个编号的手改送法（不在树上的库条目用；null = 去掉手改送法）。 */
+export function setOverrideMode(settings: AiSettings, id: string, mode: AiSendMode | null): AiSettings {
+  const overrides = { ...settings.overrides }
+  putOverride(overrides, id, mode)
+  return { ...settings, overrides }
+}
+
 /**
  * 树上改一个节点的送法（唯一写法，按当前模式落位）：
  * - 具体节点：写手改；它下面各层（章、小节、分区……）原来的手改送法清掉（勾大的 = 下面全跟它）。

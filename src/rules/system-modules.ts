@@ -30,6 +30,8 @@ export interface AiPeopleZone {
   bio?: true
   status?: true
   note?: true
+  /** 这一块在人物页的哪里（T6 原位眼睛按这个找）：分页编号（people.tabs 的 id），或 'head' = 页头。 */
+  at: string
 }
 
 /** 一套自动预设：规则写在开关树的规则节点上（节点编号见 src/ai/tree.ts）。 */
@@ -68,17 +70,17 @@ const DND5E_TABS: readonly PersonTabSpec[] = [
 ]
 
 const DND5E_AI_PEOPLE: readonly AiPeopleZone[] = [
-  { id: 'core', label: '核心数值', sheet: 'GGSE.Combat', head: true },
-  { id: 'abilities', label: '属性', sheet: 'GGSE.Abilities' },
-  { id: 'skills', label: '技能', sheet: 'GGSE.Skills' },
-  { id: 'traits', label: '特质', sheet: 'GGSE.Traits' },
-  { id: 'attacks', label: '攻击', sheet: 'GGSE.Attacks' },
-  { id: 'spells', label: '法术', sheet: 'GGSE.Spells' },
-  { id: 'features', label: '特性', sheet: 'GGSE.Features' },
-  { id: 'inventory', label: '物品', sheet: 'GGSE.Inventory' },
-  { id: 'bio', label: '背景', sheet: 'GGSE.Biography', bio: true },
-  { id: 'status', label: '当前状况', status: true },
-  { id: 'note', label: '笔记', note: true },
+  { id: 'core', label: '核心数值', sheet: 'GGSE.Combat', head: true, at: 'head' },
+  { id: 'abilities', label: '属性', sheet: 'GGSE.Abilities', at: 'attr' },
+  { id: 'skills', label: '技能', sheet: 'GGSE.Skills', at: 'attr' },
+  { id: 'traits', label: '特质', sheet: 'GGSE.Traits', at: 'attr' },
+  { id: 'attacks', label: '攻击', sheet: 'GGSE.Attacks', at: 'action' },
+  { id: 'spells', label: '法术', sheet: 'GGSE.Spells', at: 'spell' },
+  { id: 'features', label: '特性', sheet: 'GGSE.Features', at: 'feat' },
+  { id: 'inventory', label: '物品', sheet: 'GGSE.Inventory', at: 'bag' },
+  { id: 'bio', label: '背景', sheet: 'GGSE.Biography', bio: true, at: 'bio' },
+  { id: 'status', label: '当前状况', status: true, at: 'effect' },
+  { id: 'note', label: '笔记', note: true, at: 'note' },
 ]
 
 /** D4 四套预设（只用现有数据）。规则节点：people / people/<分组> / people/<分组>/<分区>（含 list = 名单）/ entry。 */

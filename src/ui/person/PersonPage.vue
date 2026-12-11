@@ -30,6 +30,8 @@ import BioTab from './BioTab.vue'
 import NotesTab from './NotesTab.vue'
 import { tools } from './view'
 import { systemSpec } from '../../rules/system-modules'
+import AiEye from '../ai/AiEye.vue'
+import AiTabMark from '../ai/AiTabMark.vue'
 
 const person = usePersonStore()
 const roster = useRosterStore()
@@ -43,6 +45,11 @@ onMounted(() => { if (!lib.campaignLib || !lib.bound) void lib.load(app.svc(), c
 
 // 分页名单登记在体系模块表里（本页 = dnd5e 体系的人物面板，见 ui/shell/system-panels.ts）；AI 可见性按同一份分区送
 const TABS = systemSpec('dnd5e')?.people?.tabs ?? []
+/** AI 原位眼睛（T6）：体系登记里每个 AI 分区记着它在人物页哪里（at = 分页编号 / head）；按这个找这一页管哪几块。 */
+const AI_ZONES = systemSpec('dnd5e')?.ai?.people ?? []
+const aiBlocks = (at?: string): string[] => (person.id ? AI_ZONES.filter((z) => !at || z.at === at).map((z) => `actor/${person.id}/${z.id}`) : [])
+const aiAll = computed(() => aiBlocks())
+const tabLabel = (id: string): string => TABS.find((t) => t.id === id)?.label ?? id
 const tab = ref<string>('action')
 const tabsEl = ref<HTMLElement | null>(null)
 const bodyEl = ref<HTMLElement | null>(null)
@@ -128,12 +135,14 @@ const missing = computed(() => person.row?.missing ?? [])
 </script>
 
 <template>
-  <div class="ps" data-testid="person-page" :data-party="party || undefined"
+  <div
+class="ps" data-testid="person-page" :data-party="party || undefined"
     :style="{ '--ps-bar-h': `${barHeight}px`, '--ps-view-h': `${viewHeight}px` }">
     <div ref="barEl" class="ps-bar" data-testid="ps-bar">
       <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-back" @click="person.close()"><Icon name="caret-left" :size="14" />人物</button>
       <b class="ps-bar-name">{{ name }}</b>
       <PersonSwitcher />
+      <AiEye v-if="person.id" :target="`actor/${person.id}`" :name="name" />
       <span v-if="ui.rulesStarting" class="trpg-badge" data-testid="ps-rules-starting" title="刷新后结算规则还在准备（约几秒）；现在的改动会排队，准备好后马上生效"><span class="trpg-spinner" aria-hidden="true" />规则准备中…</span>
       <span class="ps-bar-tools">
         <button
@@ -159,10 +168,10 @@ const missing = computed(() => person.row?.missing ?? [])
         <button class="ps-side-toggle" type="button" :aria-pressed="sideOpen" :aria-label="sideOpen ? '收起侧栏' : '打开侧栏'" @click="sideOpen = !sideOpen"><Icon :name="sideOpen ? 'caret-left' : 'caret-right'" :size="14" /></button>
         <template v-for="t in TABS" :key="t.id">
           <span v-if="t.id === 'action'" class="ps-tab-wrap" :data-active="tab === 'action' || undefined">
-            <button type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}</button>
+            <button type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}<AiTabMark :zones="aiBlocks(t.id)" :all="aiAll" /></button>
             <button class="ps-tab-gear" type="button" aria-label="行动页设置" title="行动页设置" data-testid="ps-action-gear" @click="openActionsSettings"><Icon name="gear" :size="13" /></button>
           </span>
-          <button v-else type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}</button>
+          <button v-else type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}<AiTabMark :zones="aiBlocks(t.id)" :all="aiAll" /></button>
         </template>
       </div>
       <div ref="bodyEl" class="ps-body" :data-side="sideOpen || undefined">
@@ -180,6 +189,7 @@ const missing = computed(() => person.row?.missing ?? [])
           </template>
         </aside>
         <section class="ps-tab" role="tabpanel" :data-testid="`ps-panel-${tab}`">
+          <span v-if="aiBlocks(tab).length" class="ps-tab-ai" data-testid="ps-tab-ai"><AiEye :target="aiBlocks(tab)" :name="`${name}·${tabLabel(tab)}`" /></span>
           <p v-if="person.partsError" class="pp-error" role="alert">{{ person.partsError }} <button type="button" class="trpg-btn trpg-btn--small" @click="pick(tab)">重试</button></p>
           <p v-else-if="!person.partsReady" role="status">正在读取{{ TABS.find(t => t.id === tab)?.label }}…</p>
           <ActionsTab v-else-if="tab === 'action'" />

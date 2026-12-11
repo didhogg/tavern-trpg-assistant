@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiEye from '../ai/AiEye.vue'
 import { useImageSrc } from '../kit/use-image'
 import { computed, ref } from 'vue'
 import type { LoadedActor, RosterRow } from '../../rules/kernel/people'
@@ -153,7 +154,10 @@ function onRowClick(e: MouseEvent): void {
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="readOnly" @click="emit('menu', 'restore')">恢复</button>
         <button class="trpg-btn trpg-btn--small trpg-btn--danger" type="button" :disabled="readOnly" @click="emit('menu', 'purge')">彻底删除</button>
       </template>
-      <MoreMenu v-else :label="row.name" :items="items" @select="(k) => emit('menu', k)" />
+      <template v-else>
+        <AiEye :target="`actor/${row.id}`" :name="row.name" />
+        <MoreMenu :label="row.name" :items="items" @select="(k) => emit('menu', k)" />
+      </template>
     </div>
   </li>
 </template>

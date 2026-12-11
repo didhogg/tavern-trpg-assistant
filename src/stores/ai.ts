@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, watch } from 'vue'
 import { liveActorIds, pruneAiSettings, readAiSettings, type AiChannel, type AiMode, type AiPool, type AiSendMode, type AiSettings, type AiVisibleMode } from '../ai/settings'
-import { clearOverrides, presetOf, resetPreset as resetPresetOf, setNode, switchMode } from '../ai/tree'
-import { aiView, type AiView } from '../ai/view'
+import { clearOverrides, presetOf, resetPreset as resetPresetOf, setNode, setOverrideMode, switchMode } from '../ai/tree'
+import { aiView, summarize, type AiView, type AiViewBlock, type AiViewNode } from '../ai/view'
 import { importSaveRefs as importSaveRefsOf } from '../ai/pool'
 import { hashValue } from '../core/hash'
 import { systemSpec } from '../rules/system-modules'
@@ -19,6 +19,9 @@ import { useToastStore } from './toast'
  * 写只有一个入口 write：走当前数据的统一写入（先改内存、稍后写盘），顺手清掉主人已被彻底清除的设置。
  * 批量操作（切模式、套预设、一键导入、树上批量勾）用 batch：写完弹 6 秒「撤销」提示条，撤销 = 整张表回到操作前。
  */
+/** 库条目编号 ref:<库>|<类别>|<编号>（三段都有才算）。 */
+const isEntryRef = (id: string): boolean => /^ref:[^|]+\|[^|]+\|.+/.test(id)
+
 export const useAiStore = defineStore('ai', () => {
   const campaign = useCampaignStore()
   const toast = useToastStore()
@@ -126,38 +129,62 @@ export const useAiStore = defineStore('ai', () => {
   }
 
   /**
-   * 改一个节点（树上任何一层；按当前模式落位，见 tree.ts setNode）：
+   * 改节点（树上任何一层；按当前模式落位，见 tree.ts setNode）。一次可改几个（人物页一个分页管好几个分区），只写一次存档。
    * mode = 送法；keys = 提到才送的触发词（空数组 / null = 回到自动生成）；reset = 清掉这个节点覆盖到的手改送法。
+   * 库条目（ref:…）不在树上也能改：在资料库里直接点亮一条存档里没有的，写成它自己的手改，下次重算就出现在「开着的库」那一组（T6）。
    */
-  function set(nodeId: string, patch: { mode?: AiSendMode; keys?: string[] | null; reset?: true }): void {
+  function set(target: string | readonly string[], patch: { mode?: AiSendMode; keys?: string[] | null; reset?: true }): void {
     const tree = treeOrThrow()
-    if (!tree.byId.has(nodeId)) throw new Error(`开关树上没有这个节点：${nodeId}`)
+    const ids = typeof target === 'string' ? [target] : [...target]
+    for (const id of ids) if (!tree.byId.has(id) && !isEntryRef(id)) throw new Error(`开关树上没有这个节点：${id}`)
     write((cur) => {
       let next = cur
-      if (patch.reset) next = clearOverrides(next, tree, nodeId)
-      if (patch.mode) next = setNode(next, tree, aiSpec(), nodeId, patch.mode)
-      if (patch.keys !== undefined) {
-        const keys = (patch.keys ?? []).map((k) => k.trim()).filter(Boolean)
-        const prev = { ...next.overrides[nodeId] }
-        if (keys.length) prev.keys = keys
-        else delete prev.keys
-        const overrides = { ...next.overrides }
-        if (Object.keys(prev).length) overrides[nodeId] = prev
-        else delete overrides[nodeId]
-        next = { ...next, overrides }
+      for (const nodeId of ids) {
+        const inTree = tree.byId.has(nodeId)
+        if (patch.reset) next = inTree ? clearOverrides(next, tree, nodeId) : setOverrideMode(next, nodeId, null)
+        if (patch.mode) next = inTree ? setNode(next, tree, aiSpec(), nodeId, patch.mode) : setOverrideMode(next, nodeId, patch.mode === 'inherit' ? null : patch.mode)
+        if (patch.keys !== undefined) {
+          const keys = (patch.keys ?? []).map((k) => k.trim()).filter(Boolean)
+          const prev = { ...next.overrides[nodeId] }
+          if (keys.length) prev.keys = keys
+          else delete prev.keys
+          const overrides = { ...next.overrides }
+          if (Object.keys(prev).length) overrides[nodeId] = prev
+          else delete overrides[nodeId]
+          next = { ...next, overrides }
+        }
       }
       return next
     })
   }
 
+  /** 眼睛看到的样子：一个节点 / 一块，或几块合起来（view.ts summarize）；库条目还没进树 = 不送。 */
+  function look(target: string | readonly string[]): AiViewNode | AiViewBlock | null {
+    if (typeof target !== 'string') return summarize(view.value, target)
+    const hit = view.value.blocks.find((b) => b.id === target) ?? view.value.nodes.find((n) => n.id === target)
+    if (hit) return hit
+    // 刚在资料库里点亮、还没重算进树的库条目：先按开关表里的手改送法显示，不等下一次重算
+    const m = isEntryRef(target) ? settings.value.overrides[target]?.mode : undefined
+    if (!m || m === 'inherit') return null
+    return { id: target, label: target, parent: null, mode: m, overridden: true, status: m === 'off' ? 'off' : m === 'mention' ? 'waiting' : m === 'names' ? 'names' : 'constant' }
+  }
+
   /**
    * 眼睛单击（§6.3）：有送的（全送 / 半送）→ 不送；不送 → 恢复上次的可见送法（lastVisible），从没设过 = fallback（本机偏好「点亮默认送法」）。
+   * 几块一起时：都不送才算「不送」，点亮时每块各自恢复自己上次的送法。
    */
-  function flip(nodeId: string, fallback: AiVisibleMode): void {
-    const node = view.value.nodes.find((n) => n.id === nodeId) ?? view.value.blocks.find((b) => b.id === nodeId)
-    if (!node) throw new Error(`开关树上没有这个节点：${nodeId}`)
-    const shown = 'check' in node ? node.check === 'on' || node.check === 'mixed' : node.mode !== 'off'
-    set(nodeId, { mode: shown ? 'off' : settings.value.overrides[nodeId]?.lastVisible ?? fallback })
+  function flip(target: string | readonly string[], fallback: AiVisibleMode): void {
+    const ids = typeof target === 'string' ? [target] : [...target]
+    const node = look(target)
+    if (!node && !ids.every(isEntryRef)) throw new Error(`开关树上没有这个节点：${ids.join('、')}`)
+    const shown = !!node && ('check' in node ? node.check === 'on' || node.check === 'mixed' : node.mode !== 'off')
+    if (shown) { set(ids, { mode: 'off' }); return }
+    const byMode = new Map<AiVisibleMode, string[]>()
+    for (const id of ids) {
+      const m = settings.value.overrides[id]?.lastVisible ?? fallback
+      byMode.set(m, [...(byMode.get(m) ?? []), id])
+    }
+    for (const [mode, list] of byMode) set(list, { mode })
   }
 
   /**
@@ -228,5 +255,5 @@ export const useAiStore = defineStore('ai', () => {
   /** AI 中心「↻ 刷新」：重算 + 酒馆预演一次（不发送）。 */
   const preview = (): Promise<void> => delivery.preview()
 
-  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, importSaveRefs, skipOnce, flip, tick, resetAll, preview }
+  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, importSaveRefs, skipOnce, flip, look, tick, resetAll, preview }
 })

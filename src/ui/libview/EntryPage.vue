@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AiEye from '../ai/AiEye.vue'
+import { entryNodeId } from '../../ai/pool'
 import ErrorBanner from './ErrorBanner.vue'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
@@ -235,6 +237,7 @@ async function setEnabled(next: boolean): Promise<void> {
       <div v-if="!bodyOnly" class="lib-dtools">
         <span class="trpg-switch-wrap"><Switch :model-value="enabled" label="本战役启用这一条" :disabled="!lib.bound" @update:model-value="setEnabled" /><span>本战役启用</span></span>
         <span class="lib-end">
+          <AiEye v-if="detail" :target="entryNodeId(detail.ref)" :name="itemName(detail.item)" />
           <button class="trpg-icon-btn" type="button" :aria-label="mineOf ? '编辑这一条' : '改成房规（原件不动）'" :title="mineOf ? '编辑这一条' : '改成房规（原件不动）'" data-testid="entry-edit" @click="editThis"><Icon name="pencil-simple" :size="18" /></button>
           <MoreMenu label="这一条" :items="[{ key: 'copy', label: '复制成我的' }, { key: 'manage', label: '版本管理' }, exportItem]" @select="onEntryMenu" />
         </span>

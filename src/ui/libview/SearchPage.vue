@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AiEye from '../ai/AiEye.vue'
+import { entryNodeId } from '../../ai/pool'
+import { useAiStore } from '../../stores/ai'
 import ErrorBanner from './ErrorBanner.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useVirtual } from './useVirtual'
@@ -15,6 +18,7 @@ import { isRegisteredCategory } from './registry'
 import { hitCategories, hitCategoryKey, hitName, hitSource, loadAllHits, searchScopeGroups, withoutUnchecked, type ScopeRow } from './search-data'
 
 /** 全库数据搜索（U2b）：和包弹窗同一种弹窗，多一个可折叠的"书目范围"。默认折叠、折叠状态记住；默认全勾已开启的书，取消勾选只对这次搜索有效。 */
+const ai = useAiStore()
 const app = useAppStore()
 const lib = useLibViewStore()
 const categoryLabel = useCategoryNames()
@@ -98,6 +102,11 @@ function open(h: ScopedSearchHit): void {
   else if (h.target.kind === 'corpus') openReader({ set: h.target.set ?? h.ref.set, prop: h.target.prop, id: h.target.id, name: hitName(h) })
   else if (h.target.kind === 'document') openReader({ set: h.ref.set, prop: 'document', id: h.target.id, name: hitName(h) })
 }
+/** 这一条已设为给 AI（行尾眼睛常亮）；没设的只在鼠标停在这行时淡入（执行文档 §6.4）。 */
+const aiOn = (h: { ref: { set: string; prop: string; hash: string } }): boolean => {
+  const n = ai.look(entryNodeId(h.ref))
+  return !!n && n.mode !== 'off'
+}
 </script>
 
 <template>
@@ -130,12 +139,15 @@ function open(h: ScopedSearchHit): void {
  <div v-else-if="searching && !hits.length" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /></div>
       <div v-else-if="!list.length" class="lib-state"><h3>{{ q.trim() ? `没找到「${q.trim()}」` : '还没有可显示的条目' }}</h3><button v-if="q.trim()" class="trpg-btn" type="button" @click="q = ''">清空</button></div>
       <div v-else class="lib-list" role="list" data-testid="search-results" :style="{ paddingTop: `${range.padTop}px`, paddingBottom: `${range.padBottom}px` }">
-        <button v-for="(h, i) in windowed" :key="`${h.ref.set}:${h.ref.prop}:${h.ref.hash}:${h.variant?.altId ?? ''}:${range.start + i}`" class="lib-list__row" type="button" role="listitem" @click="open(h)">
-          <span class="lib-name">{{ hitName(h) }}</span>
-          <span class="trpg-badge">{{ isRegisteredCategory(h.prop) ? categoryLabel(h.prop) : '其他' }}</span>
-          <span v-if="h.variant" class="trpg-badge" data-tone="primary">同名</span>
-          <span class="lib-src lib-end">{{ h.variant?.pack ?? hitSource(h) ?? '' }}</span>
-        </button>
+        <div v-for="(h, i) in windowed" :key="`${h.ref.set}:${h.ref.prop}:${h.ref.hash}:${h.variant?.altId ?? ''}:${range.start + i}`" class="lib-list__row lib-list__row--ai" role="listitem" :data-ai-on="aiOn(h) ? 'true' : undefined">
+          <button class="lib-list__open" type="button" @click="open(h)">
+            <span class="lib-name">{{ hitName(h) }}</span>
+            <span class="trpg-badge">{{ isRegisteredCategory(h.prop) ? categoryLabel(h.prop) : '其他' }}</span>
+            <span v-if="h.variant" class="trpg-badge" data-tone="primary">同名</span>
+            <span class="lib-src lib-end">{{ h.variant?.pack ?? hitSource(h) ?? '' }}</span>
+          </button>
+          <span class="lib-list__ai"><AiEye :target="entryNodeId(h.ref)" :name="hitName(h)" /></span>
+        </div>
       </div>
     </div>
     <div class="lib-count">{{ searching ? '正在读取…' : `共 ${list.length} 条` }}</div>

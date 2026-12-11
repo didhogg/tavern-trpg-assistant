@@ -27,6 +27,10 @@ export interface AiViewBlock {
   title?: string
   text?: string
   tokens?: number
+  /** 提到才送时实际用的触发词。 */
+  keys?: string[]
+  /** 触发词是不是手改的（否 = 从名字自动生成）。 */
+  ownKeys?: boolean
 }
 
 export interface AiViewNode {
@@ -95,7 +99,7 @@ function totalsOf(blocks: readonly AiViewBlock[]): AiTotals {
 export interface AiViewInput {
   settings: AiSettings
   ai: SystemAiSpec | undefined
-  snapshot: { at: number; tree: AiTree; plan: DeliveryPlan | null; texts: Map<string, AiText>; problems: Map<string, string>; empty: Set<string> } | null
+  snapshot: { at: number; tree: AiTree; plan: DeliveryPlan | null; texts: Map<string, AiText>; problems: Map<string, string>; empty: Set<string>; keys?: Map<string, string[]> } | null
   tokens: Map<string, number>
   run: { at: number; dryRun: boolean; activated: number[]; squeezed: number[] } | null
   skipped: readonly string[]
@@ -139,6 +143,8 @@ export function aiView(input: AiViewInput): AiView {
       ...(status === 'missing' ? { reason: problems.get(b.id) ?? '还没算到这一块' } : {}),
       ...(text ? { title: text.title, text: text.text } : {}),
       ...(tokens.has(b.id) ? { tokens: tokens.get(b.id) } : {}),
+      ...(mode === 'mention' && snapshot.keys?.has(b.id) ? { keys: snapshot.keys.get(b.id) } : {}),
+      ...(settings.overrides[b.id]?.keys?.length ? { ownKeys: true } : {}),
     }
   })
 
@@ -181,4 +187,39 @@ export function aiView(input: AiViewInput): AiView {
     ...base, nodes, blocks, at: snapshot.at, totals: totalsOf(blocks),
     run: run ? { at: run.at, dryRun: run.dryRun, triggered: blocks.filter((b) => b.status === 'triggered').length, squeezed: blocks.filter((b) => b.status === 'squeezed').length } : null,
   }
+}
+
+/**
+ * 几块合成一颗眼睛（T6：人物页一个分页管好几个分区，例如「属性」页 = 属性 + 技能 + 特质）：和树上节点同一个口径汇总。
+ * 一块都没有（还没算到）= null。
+ */
+export function summarize(view: Pick<AiView, 'blocks'>, ids: readonly string[]): AiViewNode | null {
+  const set = new Set(ids)
+  const bs = view.blocks.filter((b) => set.has(b.id))
+  if (!bs.length) return null
+  const on = bs.filter((b) => b.mode !== 'off').length
+  const modes = new Set(bs.map((b) => b.mode))
+  const sent = (b: AiViewBlock): boolean => b.status === 'constant' || b.status === 'triggered' || b.status === 'waiting' || b.status === 'squeezed'
+  return {
+    id: bs.map((b) => b.id).join(','), label: bs.map((b) => b.label).join('、'), kind: 'zone', parent: null,
+    check: on === 0 ? 'off' : on === bs.length ? 'on' : 'mixed',
+    mode: modes.size === 1 ? [...modes][0] : 'mixed',
+    own: 'inherit', blocks: bs.length,
+    overridden: bs.filter((b) => b.overridden).length,
+    tokens: bs.reduce((s, b) => s + (b.tokens && sent(b) ? b.tokens : 0), 0),
+    triggered: bs.filter((b) => b.status === 'triggered').length,
+    squeezed: bs.filter((b) => b.status === 'squeezed').length,
+    missing: bs.filter((b) => b.status === 'missing').length,
+  }
+}
+
+
+/** 几块里最多的送法（人物页分页小标记的比较基准：和整个人「大多数块」不一样的分页才标出来）；没有块 = null。 */
+export function dominantMode(view: Pick<AiView, 'blocks'>, ids: readonly string[]): AiViewBlock['mode'] | null {
+  const set = new Set(ids)
+  const count = new Map<AiViewBlock['mode'], number>()
+  for (const b of view.blocks) if (set.has(b.id)) count.set(b.mode, (count.get(b.mode) ?? 0) + 1)
+  let best: AiViewBlock['mode'] | null = null
+  for (const [m, n] of count) if (best === null || n > (count.get(best) ?? 0)) best = m
+  return best
 }

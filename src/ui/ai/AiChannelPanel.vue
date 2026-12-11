@@ -10,11 +10,11 @@ import Stepper from '../kit/Stepper.vue'
 import Switch from '../kit/Switch.vue'
 import { CHANNEL_POSITIONS, CHANNEL_ROLES, SEND_MODE } from './labels'
 import { useAiPrefs } from './prefs'
+import { modKey, touchFirst } from './eye-panel'
 
 /**
  * AI 中心 · 面板 3「通道与偏好」（执行文档 §6.5）：
  *   上半 = 注入通道（跟存档走，ai.setChannel）；下半 = 眼睛按钮偏好（只存本机，prefs.ts）。
- *   「单击眼睛直接弹详细设置」等详细设置浮窗做出来（T6）再加进来，之前不显示。
  */
 const ai = useAiStore()
 const prefs = useAiPrefs()
@@ -31,6 +31,7 @@ const step = (field: 'depth' | 'scanDepth' | 'sticky', by: number, min: number):
   set({ [field]: Math.max(min, cur + by) })
 }
 
+const clickModel = computed({ get: () => prefs.click, set: (v: string) => { prefs.click = v === 'detail' ? 'detail' : 'toggle' } })
 const litOptions = (['mention', 'constant', 'names'] as AiVisibleMode[]).map((m) => ({ value: m, label: SEND_MODE[m].label }))
 const litModel = computed({ get: () => prefs.defaultLit, set: (v: string | undefined) => { if (v) prefs.defaultLit = v as AiVisibleMode } })
 </script>
@@ -64,10 +65,13 @@ const litModel = computed({ get: () => prefs.defaultLit, set: (v: string | undef
     <section class="ai-sec" aria-labelledby="ai-sec-eye">
       <h3 id="ai-sec-eye" class="ai-sec__title">眼睛按钮（只存在本机）</h3>
       <div class="ai-form">
+        <span class="ai-form__label">单击眼睛</span>
+        <div class="ai-form__ctrl"><Segmented v-model="clickModel" :options="[{ value: 'toggle', label: '快速开关（推荐）' }, { value: 'detail', label: '直接弹详细设置' }]" label="单击眼睛的行为" data-testid="ai-click-pref" /></div>
         <span class="ai-form__label">点亮从没设过的块</span>
         <div class="ai-form__ctrl"><SelectField v-model="litModel" :options="litOptions" label="点亮从没设过的块时的默认送法" /></div>
       </div>
       <Checkbox v-model="prefs.hideEyesWhenOff" label="AI 总开关关闭时，隐藏各页面上的眼睛">AI 总开关关闭时，隐藏各页面上的眼睛</Checkbox>
+      <p class="ai-note"><Icon name="info" :size="14" />点击眼睛：开 / 不送，再点回来恢复原送法；{{ touchFirst() ? '长按' : `${modKey()}+点击或右键` }}：打开详细设置（送法、触发词、纯文字）。</p>
       <p class="ai-note"><Icon name="info" :size="14" />各人物与资料给不给 AI 随当前存档保存，读档自动切换；这一栏的眼睛设置只存在这台机器上。</p>
     </section>
   </div>

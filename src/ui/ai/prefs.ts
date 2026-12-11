@@ -1,4 +1,4 @@
-import { reactive, watch } from 'vue'
+import { effectScope, reactive, watch } from 'vue'
 import { AI_VISIBLE_MODES, type AiVisibleMode } from '../../ai/settings'
 
 /**
@@ -10,10 +10,12 @@ export interface AiPrefs {
   click: 'toggle' | 'detail'
   defaultLit: AiVisibleMode
   tipSeen: boolean
+  /** 第一次点眼睛时的「⌘+点击 / 右键 / 长按可调详细送法」提示条，出过一次就不再出。 */
+  eyeHintSeen: boolean
 }
 
 const KEY = 'trpg-assistant.ai-prefs'
-const DEFAULTS: AiPrefs = { hideEyesWhenOff: true, click: 'toggle', defaultLit: 'mention', tipSeen: false }
+const DEFAULTS: AiPrefs = { hideEyesWhenOff: true, click: 'toggle', defaultLit: 'mention', tipSeen: false, eyeHintSeen: false }
 
 function load(): AiPrefs {
   try {
@@ -25,6 +27,7 @@ function load(): AiPrefs {
       click: v.click === 'detail' ? 'detail' : 'toggle',
       defaultLit: (AI_VISIBLE_MODES as readonly string[]).includes(v.defaultLit as string) ? (v.defaultLit as AiVisibleMode) : DEFAULTS.defaultLit,
       tipSeen: v.tipSeen === true,
+      eyeHintSeen: v.eyeHintSeen === true,
     }
   } catch (error) {
     console.warn('[trpg-assistant] AI 本机偏好读不出来，用默认', error)
@@ -38,9 +41,10 @@ let prefs: AiPrefs | null = null
 export function useAiPrefs(): AiPrefs {
   if (prefs) return prefs
   const state = reactive(load())
-  watch(state, (v) => {
+  // 自动保存挂在独立作用域上：不跟第一个用到它的组件一起卸载（否则那个组件一走，之后改的偏好都存不进去）
+  effectScope(true).run(() => watch(state, (v) => {
     try { localStorage.setItem(KEY, JSON.stringify(v)) } catch (error) { console.warn('[trpg-assistant] AI 本机偏好存不进去', error) }
-  }, { deep: true })
+  }, { deep: true }))
   prefs = state
   return state
 }

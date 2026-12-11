@@ -170,3 +170,43 @@
 .ai-form__ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .ai-form__ctrl .trpg-select-trigger { width: auto; min-width: 180px; }
 @container (max-width: 600px) { .ai-form { grid-template-columns: minmax(0, 1fr); } }
+
+/* 眼睛详细设置浮窗（§6.3）：贴着眼睛约 260px；触屏长按从底部滑出。遮罩透明，只负责「点外面关」。 */
+.ai-pop__veil { position: fixed; inset: 0; z-index: 100002; background: transparent; }
+.ai-pop__veil[data-sheet='true'] { background: rgb(var(--shadow-rgb) / 0.28); }
+.ai-pop { position: fixed; z-index: 100003; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); width: min(300px, calc(100vw - 16px)); padding: var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: var(--fs-sm); font-family: var(--font-sans); animation: trpg-rise var(--dur-base) var(--ease-out); }
+.ai-pop[data-sheet='true'] { left: 50%; bottom: 0; width: min(560px, 100vw); transform: translateX(-50%); max-height: 80vh; overflow: auto; padding: var(--sp-4) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; animation-name: ai-sheet; }
+@keyframes ai-sheet { from { opacity: 0; transform: translate(-50%, 100%); } }
+.ai-pop .trpg-seg { width: 100%; }
+.ai-pop .trpg-seg button { flex: 1; padding: 0 4px; }
+.ai-pop__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.ai-pop__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-semibold); }
+.ai-pop__label { width: 100%; color: var(--text2); font-size: var(--fs-xs); }
+.ai-pop__keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.ai-key { min-height: 26px; padding: 0 4px 0 var(--sp-2); gap: 2px; }
+.ai-key__x { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text2); cursor: pointer; }
+.ai-key__x:hover { background: var(--bg-hover); color: var(--text); }
+.ai-key__add .trpg-input { width: 88px; min-height: 26px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
+.ai-pop__rule, .ai-pop__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.ai-pop__foot { padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
+.ai-pop .ai-ctx__text { max-height: 200px; }
+
+/* 长按蓄力光圈 */
+.ai-eye { -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
+.ai-eye[data-pressing='true']::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--primary); animation: ai-press 400ms linear forwards; }
+@keyframes ai-press { from { transform: scale(0.4); opacity: 0.2; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ai-pop, .ai-eye[data-pressing='true']::after { animation: none; } }
+
+/* 页面里的眼睛位置（T6）：人物列表行尾、分组标题、人物页页头 / 当前分页、库条目页、搜索结果 */
+.ai-tabmark { display: inline-grid; place-items: center; margin-left: 2px; vertical-align: middle; line-height: 0; }
+.ai-tabmark[data-tone='primary'] { color: var(--primary); }
+.ai-tabmark[data-tone='success'] { color: var(--success-text); }
+.ai-tabmark[data-tone='accent'] { color: var(--accent-text); }
+.ai-tabmark[data-tone='muted'] { color: var(--text3); }
+.ps-head-ai { display: inline-flex; align-items: center; justify-content: center; gap: 2px; color: var(--text2); font-size: var(--fs-xs); }
+/* 当前分页右上角：浮在内容右上（不用绝对定位：WebKit 下会被分页容器盖住点不到） */
+.ps-tab-ai { float: right; position: relative; z-index: 2; margin: 0 0 var(--sp-2) var(--sp-2); }
+.ps-tabs .ai-tabmark { margin-left: 3px; }
+
+.trpg-window[data-layout='narrow'] .ps-head-ai small { display: none; }
+.ps-head-ai small { white-space: nowrap; }

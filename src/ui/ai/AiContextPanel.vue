@@ -120,7 +120,7 @@ async function refresh(): Promise<void> {
             <span class="ai-tag" :data-tone="BLOCK_STATUS[b.status].tone"><Icon v-if="b.status === 'squeezed' || b.status === 'missing'" name="warning" :size="12" />{{ BLOCK_STATUS[b.status].label }}</span>
             <span class="ai-ctx__name">{{ titleOf(b) }}</span>
             <span class="ai-detail__tok">{{ b.tokens ? `~${b.tokens.toLocaleString()} tok` : '' }}</span>
-            <AiEye :target="b" :name="titleOf(b)" />
+            <AiEye :target="b.id" :name="titleOf(b)" always />
           </div>
           <p v-if="b.status === 'squeezed'" class="ai-ctx__why">{{ BLOCK_STATUS.squeezed.hint }}</p>
           <p v-else-if="b.status === 'missing'" class="ai-ctx__why">{{ b.reason }}</p>

@@ -6,6 +6,7 @@ import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
 import { useCategoryNames } from '../libview/useCategoryNames'
 import AiEye from './AiEye.vue'
+import { modKey, touchFirst } from './eye-panel'
 import { useAiPrefs } from './prefs'
 
 /**
@@ -93,6 +94,11 @@ const rowsOf = (g: AiViewNode): AiViewNode[] => kids(g.id).filter((k) => !isRule
 const more = (g: AiViewNode): void => { limit.value = new Map(limit.value).set(g.id, (limit.value.get(g.id) ?? PAGE) + PAGE) }
 const cap = (g: AiViewNode): number => limit.value.get(g.id) ?? PAGE
 const personMeta = (n: AiViewNode): string => (n.triggered ? ` · 本轮触发 ${n.triggered}` : '')
+/** 行名：库条目从资料库直接点亮时树上只有编号，有文字了就用文字的标题。 */
+const rowName = (n: AiViewNode): string => {
+  const t = n.id.startsWith('ref:') ? blockById.value.get(n.id)?.title?.replace(/^【|】$/g, '') : undefined
+  return t || n.label
+}
 const tok = (n?: number): string => (n ? `~${n.toLocaleString()} tok` : '')
 
 function reset(n: AiViewNode): void {
@@ -108,7 +114,7 @@ function reset(n: AiViewNode): void {
     <h3 id="ai-sec-detail" class="ai-sec__title">具体条目明细</h3>
     <div v-if="!prefs.tipSeen" class="ai-tipbar" data-testid="ai-first-tip">
       <Icon name="lightbulb" :size="16" />
-      <span>点眼睛：在「开」和「不送」之间切换，再点回来会恢复原来的送法</span>
+      <span>点眼睛：开 / 不送（再点回来恢复原来的送法）· {{ touchFirst() ? '长按' : `${modKey()}+点击或右键` }}：详细设置（送法、触发词）</span>
       <button class="trpg-icon-btn" type="button" aria-label="知道了，不再提示" @click="prefs.tipSeen = true"><Icon name="x" :size="14" /></button>
     </div>
     <div class="ai-filter">
@@ -140,25 +146,25 @@ function reset(n: AiViewNode): void {
           </button>
           <span class="ai-detail__name">{{ pathOf(g) }}<span class="ai-detail__count">（{{ rowsOf(g).length }}）</span><span v-if="g.triggered" class="ai-detail__hit"> · 本轮触发 {{ g.triggered }}</span></span>
           <span class="ai-detail__tok">{{ tok(g.tokens) }}</span>
-          <AiEye :target="g" :name="pathOf(g)" />
+          <AiEye :target="g.id" :name="pathOf(g)" always />
         </div>
         <ul v-if="isOpen(g.id)" class="ai-detail__rows">
           <li v-for="n in rowsOf(g).slice(0, cap(g))" :key="n.id" class="ai-detail__row" :data-testid="`ai-row-${n.id}`">
             <div class="ai-detail__line">
-              <span class="ai-detail__label">{{ n.label }}<span v-if="n.kind === 'item'" class="ai-detail__sub">{{ personMeta(n) }}</span></span>
+              <span class="ai-detail__label">{{ rowName(n) }}<span v-if="n.kind === 'item'" class="ai-detail__sub">{{ personMeta(n) }}</span></span>
               <span class="ai-detail__tok">{{ n.kind === 'block' ? tok(blockById.get(n.id)?.tokens) : tok(n.tokens) }}</span>
               <button v-if="n.overridden && view.mode !== 'manual'" class="trpg-icon-btn" type="button" :aria-label="`清除${n.label}的手改`" @click="reset(n)"><Icon name="arrow-counter-clockwise" :size="14" /></button>
-              <AiEye :target="n.kind === 'block' ? blockById.get(n.id) ?? n : n" :name="n.label" />
+              <AiEye :target="n.id" :name="rowName(n)" always />
             </div>
             <div v-if="n.kind === 'item'" class="ai-chips ai-chips--eyes">
               <template v-for="k in kids(n.id)" :key="k.id">
                 <span v-if="k.kind === 'block' && visible(k)" class="ai-eyechip">
                   <span>{{ k.label }}</span>
-                  <AiEye :target="blockById.get(k.id) ?? k" :name="`${n.label}·${k.label}`" />
+                  <AiEye :target="k.id" :name="`${n.label}·${k.label}`" always />
                 </span>
                 <span v-else-if="k.kind === 'item' && visible(k)" class="ai-eyechip ai-eyechip--item">
                   <span>{{ k.label }}</span><span class="ai-detail__tok">{{ tok(k.tokens) }}</span>
-                  <AiEye :target="k" :name="`${n.label}·${k.label}`" />
+                  <AiEye :target="k.id" :name="`${n.label}·${k.label}`" always />
                 </span>
               </template>
             </div>

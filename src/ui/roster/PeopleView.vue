@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiEye from '../ai/AiEye.vue'
 import { computed, markRaw, ref, watch } from 'vue'
 import type { RestKind } from '../../rules/kernel/rest'
 import { useCampaignStore } from '../../stores/campaign'
@@ -33,6 +34,8 @@ const first = computed(() => store.loading && !store.rows.length)
 const stripTitle = computed(() => trash.value ? '回收站' : tabs.value.find((t) => t.id === store.view)?.label ?? '')
 const sortLabel = computed(() => `排序：${SORTS.find((s) => s.id === store.sort)?.label}`)
 const empty = computed(() => !store.loading && !store.error && !store.rows.length)
+/** 分组那颗眼睛管整个分类（AI 开关树 people/<分类>）；「全部」= 全体人物；回收站没有。 */
+const aiGroup = computed(() => (trash.value ? null : CATEGORIES.some((c) => c.id === store.view) ? `people/${store.view}` : store.view === 'all' ? 'people' : null))
 const partyIds = computed(() => store.rows.filter((r) => !isTrashed(r) && categoryOf(r) === 'party').map((r) => r.id))
 
 async function onMenu(id: string, key: string): Promise<void> {
@@ -130,12 +133,13 @@ const headerMenu = computed(() => [trash.value ? { key: 'back', label: '回到�
         <span class="pp-strip__title">{{ stripTitle }}<small>{{ store.visible.length }}</small></span>
         <template v-if="density === 'detailed'">
           <span class="pp-strip__hint">详细卡片</span>
+          <AiEye v-if="aiGroup" :target="aiGroup" :name="stripTitle" />
         </template>
         <template v-else>
           <span class="pp-strip__col" data-testid="pp-col-hp">生命</span>
           <span class="pp-strip__col" data-testid="pp-col-ac">AC</span>
           <span class="pp-strip__col pp-strip__extra" data-testid="pp-col-extra">{{ density === 'compact' ? '速度' : '速度/察觉' }}</span>
-          <span aria-hidden="true" />
+          <span class="pp-strip__ai"><AiEye v-if="aiGroup" :target="aiGroup" :name="stripTitle" /></span>
         </template>
       </div>
       <ul v-if="store.visible.length" class="pp-list" :data-density="density" data-testid="pp-list">
