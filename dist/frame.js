@@ -1,4 +1,4 @@
-import { a as e, c as t, d as n, j as r, l as i, n as a, x as o } from "./roll-marks-B4SIPcvY.js";
+import { a as e, c as t, d as n, j as r, l as i, n as a, x as o } from "./roll-marks-BWiXnQlK.js";
 import { s, t as c } from "./protocol-C5I08McI.js";
 // src/core/yield-budget.ts
 function l(e = 16) {
@@ -1582,13 +1582,13 @@ async function Ht(e, t = {}) {
 // src/library/runtime/frame/ai-roll-commands.ts
 async function Ut(e, t) {
 	let n = {
-		dice: {},
+		dice: [],
 		tables: {}
 	};
 	for (let t of e) try {
-		n.dice[t] = await At(i(t));
+		n.dice.push(await At(i(t)));
 	} catch (e) {
-		console.warn("[trpg-assistant] 给 AI 的骰子没掷成", e), n.dice[t] = null;
+		console.warn("[trpg-assistant] 给 AI 的骰子没掷成", e), n.dice.push(null);
 	}
 	for (let e of t) try {
 		n.tables[e] = await Ht(i(e));

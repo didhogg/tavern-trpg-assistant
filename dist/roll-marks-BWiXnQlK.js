@@ -365,7 +365,7 @@ function J(e, t = {
 		r.includes(n) || r.push(n), e.set(t, r);
 	};
 	for (let r of e) if (q(r)) {
-		for (let e of r.matchAll(G)) n(t.dice, e[1], e[2]);
+		for (let e of r.matchAll(G)) t.dice.set(e[1], [...t.dice.get(e[1]) ?? [], e[2]]);
 		for (let e of r.matchAll(K)) n(t.tables, e[1], e[2]);
 	}
 	return t;
@@ -373,7 +373,7 @@ function J(e, t = {
 function Y(e, t, n) {
 	if (!q(e)) return e;
 	let r = (e) => e.replace(G, (e, r, i) => {
-		let a = n.dice ? t?.dice.get(i) : void 0;
+		let a = n.dice ? t?.dice.get(i)?.shift() : void 0;
 		return a ? `（本次骰出 ${a}）` : "";
 	});
 	return r(e.replace(K, (e, i, a, o) => {

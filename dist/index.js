@@ -1,4 +1,4 @@
-import { A as e, B as t, C as n, D as r, E as i, F as a, I as o, L as s, M as c, N as l, O as u, P as d, R as f, S as p, T as m, _ as h, b as g, f as _, g as v, h as y, i as b, j as x, k as S, l as C, m as w, o as T, p as E, r as D, s as O, t as k, u as A, v as j, w as M, y as ee, z as te } from "./roll-marks-B4SIPcvY.js";
+import { A as e, B as t, C as n, D as r, E as i, F as a, I as o, L as s, M as c, N as l, O as u, P as d, R as f, S as p, T as m, _ as h, b as g, f as _, g as v, h as y, i as b, j as x, k as S, l as C, m as w, o as T, p as E, r as D, s as O, t as k, u as A, v as j, w as M, y as ee, z as te } from "./roll-marks-BWiXnQlK.js";
 import { A as ne, D as re, E as ie, F as N, M as ae, N as P, O as oe, P as se, S as ce, _ as le, b as ue, c as de, d as fe, k as pe, l as me, n as he, p as ge, s as _e, t as ve, u as ye, v as be, w as xe } from "./tokens-B3x70zu3.js";
 import { a as Se, c as Ce, d as we, f as Te, g as Ee, h as De, i as Oe, l as ke, m as Ae, n as je, o as Me, p as Ne, r as Pe, s as Fe, t as Ie, u as Le } from "./protocol-C5I08McI.js";
 // \0rolldown/runtime.js
@@ -30447,14 +30447,14 @@ function ahe(e) {
 		saves: ee,
 		people: Se,
 		runtime: ne,
-		appVersion: "0.6.38",
+		appVersion: "0.6.39",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : j(e);
 		},
 		overrides: bm(S),
 		libraryStamp: async () => `${(await a.published()).id}:${S.displayVersion}`
-	}), Te = /* @__PURE__ */ new Map(), Ee = new vme(i.derived, "0.6.38"), De = async () => `${(await a.published()).id}:${S.displayVersion}`;
+	}), Te = /* @__PURE__ */ new Map(), Ee = new vme(i.derived, "0.6.39"), De = async () => `${(await a.published()).id}:${S.displayVersion}`;
 	return {
 		library: ae,
 		texts: _.texts,
@@ -31209,7 +31209,7 @@ function bhe() {
 	return e;
 }
 // src/core/services.ts
-var cb = "0.6.38";
+var cb = "0.6.39";
 function lb(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? bhe(), r = new she(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : lhe(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new che(r, {
 		rules: n,
@@ -66622,7 +66622,10 @@ async function SMe(e, t) {
 	}, i = /* @__PURE__ */ new Set([...n.dice.keys(), ...n.tables.keys()]);
 	for (let e of i) {
 		let i = await t(e, n.dice.get(e) ?? [], n.tables.get(e) ?? []);
-		for (let [e, t] of Object.entries(i.dice)) t && r.dice.set(e, t.outcome ? `${t.total}，${t.outcome}` : String(t.total));
+		(n.dice.get(e) ?? []).forEach((e, t) => {
+			let n = i.dice[t];
+			n && r.dice.set(e, [...r.dice.get(e) ?? [], n.outcome ? `${n.total}，${n.outcome}` : String(n.total)]);
+		});
 		for (let [e, t] of Object.entries(i.tables)) {
 			if (t.status !== "complete") continue;
 			let n = C(e), i = qR(n) || (Array.isArray(n.colLabels) ? YR(n.colLabels.slice(1)) : ""), a = t.rolls.map((e) => `${e.label ? `${e.label}：` : ""}${e.rowIndex === null ? "（没有对应的行）" : YR(e.cells) || "（空）"}`), o = t.rolls.length === 1 ? `本次骰出 ${t.rolls[0].total}` : "本次骰出", s = t.inline.map((e) => `${e.text} = ${e.total}`);

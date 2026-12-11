@@ -9,9 +9,9 @@ const table = { type: 'table', caption: '个性特点', colLabels: ['d8', '特�
 const text = `造成 2d6+3${diceMark('cn', dice)} 点伤害。\n${tableOpen('cn', table)}\n| d8 | 特点 |\n| 1 | 甲 |\n${TABLE_END}\n后文`
 
 describe('给 AI 的骰子 / 骰表记号（P7-12 ④）', () => {
-  it('记号按内容编码，收集时同一份只要一次', () => {
+  it('记号按内容编码：同一颗骰子出现几次就掷几次，同一张表只掷一次', () => {
     const w = collectMarks([text, text])
-    expect(w.dice.get('cn')).toHaveLength(1)
+    expect(w.dice.get('cn')).toHaveLength(2)
     expect(w.tables.get('cn')).toHaveLength(1)
     expect(unb64(w.dice.get('cn')![0])).toEqual(dice)
     expect(hasTables(text)).toBe(true)
@@ -19,29 +19,33 @@ describe('给 AI 的骰子 / 骰表记号（P7-12 ④）', () => {
 
   it('骰式后跟本次骰出；骰表三种显示；掷不了的表整张送', () => {
     const w = collectMarks([text])
-    const got: RollResults = { dice: new Map([[w.dice.get('cn')![0], '11']]), tables: new Map([[w.tables.get('cn')![0], '【随机表·个性特点】本次骰出 2：乙']]) }
-    expect(applyMarks(text, got, { dice: true, table: 'result' })).toBe('造成 2d6+3（本次骰出 11） 点伤害。\n【随机表·个性特点】本次骰出 2：乙\n后文')
-    expect(applyMarks(text, got, { dice: true, table: 'full' })).toContain('| 1 | 甲 |')
-    const both = applyMarks(text, got, { dice: false, table: 'both' })
+    const got = (): RollResults => ({ dice: new Map([[w.dice.get('cn')![0], ['11']]]), tables: new Map([[w.tables.get('cn')![0], '【随机表·个性特点】本次骰出 2：乙']]) })
+    expect(applyMarks(text, got(), { dice: true, table: 'result' })).toBe('造成 2d6+3（本次骰出 11） 点伤害。\n【随机表·个性特点】本次骰出 2：乙\n后文')
+    expect(applyMarks(text, got(), { dice: true, table: 'full' })).toContain('| 1 | 甲 |')
+    const both = applyMarks(text, got(), { dice: false, table: 'both' })
     expect(both).toContain('| 1 | 甲 |\n【随机表·个性特点】本次骰出 2：乙')
     expect(both).not.toContain('本次骰出 11')
     // 表没掷成（例如要用户填数）：哪怕设了只给结果，也整张送，不丢内容
-    const noTable: RollResults = { dice: got.dice, tables: new Map() }
+    const noTable: RollResults = { dice: got().dice, tables: new Map() }
     expect(applyMarks(text, noTable, { dice: true, table: 'result' })).toContain('| 1 | 甲 |')
     expect(stripMarks(text)).not.toMatch(/[]/)
   })
 
   it('发送前掷：按小窗分批、骰表结果写成「本次骰出」一行', async () => {
     const calls: Array<[string, string[], string[]]> = []
-    const got = await rollMarks([text], async (set, d, t) => {
+    const got = await rollMarks([text, text], async (set, d, t) => {
       calls.push([set, d, t])
       return {
-        dice: Object.fromEntries(d.map((k) => [k, { total: 31, outcome: '失败' }])),
+        dice: d.map((_k, i) => ({ total: 31 + i, outcome: '失败' })),
         tables: Object.fromEntries(t.map((k) => [k, { status: 'complete' as const, mode: 1, nameGenerator: false, rolls: [{ label: null, formula: '1d8', total: 2, used: [], detail: null, rowIndex: 1, cells: ['乙'] }], inline: [] }])),
       }
     })
     expect(calls).toHaveLength(1)
-    expect([...got.dice.values()]).toEqual(['31，失败'])
+    expect([...got.dice.values()]).toEqual([['31，失败', '32，失败']])
+    // 两处同样的骰式各自一个结果
+    const two = applyMarks(`${text}\n${text}`, got, { dice: true, table: 'full' })
+    expect(two).toContain('（本次骰出 31，失败）')
+    expect(two).toContain('（本次骰出 32，失败）')
     expect([...got.tables.values()]).toEqual(['【随机表·个性特点】本次骰出 2：乙'])
   })
 })

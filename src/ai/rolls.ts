@@ -14,7 +14,10 @@ export async function rollMarks(texts: Iterable<string>, frame: AiRollFrame): Pr
   const sets = new Set([...wants.dice.keys(), ...wants.tables.keys()])
   for (const set of sets) {
     const got = await frame(set, wants.dice.get(set) ?? [], wants.tables.get(set) ?? [])
-    for (const [k, r] of Object.entries(got.dice)) if (r) out.dice.set(k, r.outcome ? `${r.total}，${r.outcome}` : String(r.total))
+    ;(wants.dice.get(set) ?? []).forEach((k, i) => {
+      const r = got.dice[i]
+      if (r) out.dice.set(k, [...(out.dice.get(k) ?? []), r.outcome ? `${r.total}，${r.outcome}` : String(r.total)])
+    })
     for (const [k, r] of Object.entries(got.tables)) {
       if (r.status !== 'complete') continue
       const table = unb64<Record<string, unknown>>(k)

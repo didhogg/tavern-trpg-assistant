@@ -33,7 +33,7 @@ export const tableOpen = (codeSet: string, table: unknown): string => `${MARK_OP
 const DICE_RE = /D([a-z]+):([A-Za-z0-9+/=]+)/g
 const TABLE_RE = /T([a-z]+):([A-Za-z0-9+/=]+)([\s\S]*?)\/T/g
 
-/** 一次要掷的（按 codeSet 分；同一份数据只掷一次）。键 = 记号里的 b64。 */
+/** 一次要掷的（按 codeSet 分）。键 = 记号里的 b64；同一颗骰子出现几次就掷几次（每处各自一个结果），同一张表只掷一次。 */
 export interface RollWants { dice: Map<string, string[]>; tables: Map<string, string[]> }
 
 export function hasMarks(text: string): boolean { return text.includes(MARK_OPEN) }
@@ -46,14 +46,17 @@ export function collectMarks(texts: Iterable<string>, wants: RollWants = { dice:
   }
   for (const t of texts) {
     if (!hasMarks(t)) continue
-    for (const m of t.matchAll(DICE_RE)) add(wants.dice, m[1], m[2])
+    for (const m of t.matchAll(DICE_RE)) wants.dice.set(m[1], [...(wants.dice.get(m[1]) ?? []), m[2]])
     for (const m of t.matchAll(TABLE_RE)) add(wants.tables, m[1], m[2])
   }
   return wants
 }
 
-/** 掷出来的结果：骰子 = 「17」「31，失败」这种短字；表 = 一行结果（【随机表·名】本次骰出 5：…）。掷不了（要用户填数等）= 不在表里。 */
-export interface RollResults { dice: Map<string, string>; tables: Map<string, string> }
+/**
+ * 掷出来的结果：骰子 = 每处一个「17」「31，失败」这种短字（同一颗骰子出现几次就有几个，按出现先后用掉）；
+ * 表 = 一行结果（【随机表·名】本次骰出 5：…）。掷不了（要用户填数等）= 没有。
+ */
+export interface RollResults { dice: Map<string, string[]>; tables: Map<string, string> }
 
 export interface ApplyOptions {
   /** 骰式后面跟不跟本次骰出的结果。 */
@@ -65,7 +68,7 @@ export interface ApplyOptions {
 export function applyMarks(text: string, results: RollResults | null, opts: ApplyOptions): string {
   if (!hasMarks(text)) return text
   const dice = (s: string): string => s.replace(DICE_RE, (_m, _set, key: string) => {
-    const r = opts.dice ? results?.dice.get(key) : undefined
+    const r = opts.dice ? results?.dice.get(key)?.shift() : undefined
     return r ? `（本次骰出 ${r}）` : ''
   })
   const out = text.replace(TABLE_RE, (_m, _set, key: string, inner: string) => {
