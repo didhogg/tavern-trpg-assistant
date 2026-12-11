@@ -2130,17 +2130,35 @@ var Tn = (e) => import(
 async function En(e) {
 	await l();
 	let t = o.RendererMarkdown.get();
-	return t._renderString = (e, t) => {
+	t._renderString = (e, t) => {
 		t[0] += e;
-	}, String(t.render({ entries: o.MiscUtil.copyFast(e) }) ?? "").trim();
+	};
+	try {
+		return String(t.render({ entries: o.MiscUtil.copyFast(e) }) ?? "").trim();
+	} finally {
+		delete t._renderString;
+	}
 }
-async function Dn(e) {
+async function Dn(e, t) {
+	await l(), await S(e);
+	let n = o.MiscUtil.copyFast(t), r = o.RendererMarkdown.exporting;
+	if (o.RendererMarkdown.hover.getFnRenderCompact(e)) return String(await r.pGetMarkdownDoc({
+		ents: [n],
+		prop: e,
+		isIncludeFluff: !0,
+		pageBreakMode: r.PAGE_BREAK_MODE__NONE
+	}) ?? "").trim();
+	console.debug(`[trpg-assistant] 作者没有「${e}」的 Markdown 整条渲染，用通用正文`);
+	let i = String(o.RendererMarkdown.get().render({ entries: n.entries ?? [] }) ?? "").trim();
+	return [n.name ? `## ${n.name}` : "", i].filter(Boolean).join("\n\n");
+}
+async function On(e) {
 	await l();
 	let t = o.MarkdownConverter.getEntries(e), { DiceConvert: n } = await Tn("converter/converterutils-tags.js");
 	return t.map((e) => n.getTaggedEntry(e));
 }
-var Z = (e) => Array.isArray(e) ? e.map(Z) : e && typeof e == "object" ? Object.fromEntries(Object.keys(e).sort().map((t) => [t, Z(e[t])])) : e, On = (e, t) => JSON.stringify(Z(e)) === JSON.stringify(Z(t));
-function kn(e, t) {
+var Z = (e) => Array.isArray(e) ? e.map(Z) : e && typeof e == "object" ? Object.fromEntries(Object.keys(e).sort().map((t) => [t, Z(e[t])])) : e, kn = (e, t) => JSON.stringify(Z(e)) === JSON.stringify(Z(t));
+function An(e, t) {
 	if (!e || !t || typeof e != "object" || typeof t != "object" || Array.isArray(e) || Array.isArray(t)) return e;
 	let n = e, r = t;
 	if (n.type !== r.type) return e;
@@ -2148,45 +2166,45 @@ function kn(e, t) {
 	for (let [e, t] of Object.entries(r)) e in i || (i[e] = t);
 	return i;
 }
-async function An(e) {
+async function jn(e) {
 	let t = await En([e]);
 	try {
 		let n = o.MarkdownConverter.getEntries(t);
-		return n.length === 1 && On(kn(n[0], e), e) ? t : null;
+		return n.length === 1 && kn(An(n[0], e), e) ? t : null;
 	} catch (e) {
 		return console.debug("[trpg-assistant] 这一段转不回来，留给 JSON", e), null;
 	}
 }
-async function jn(e, t) {
-	let n = await Dn(e);
-	return n.length === 1 && t !== void 0 ? [kn(n[0], t)] : n;
+async function Mn(e, t) {
+	let n = await On(e);
+	return n.length === 1 && t !== void 0 ? [An(n[0], t)] : n;
 }
 // src/library/runtime/frame/trace-commands.ts
-var Q = null, Mn = !1, Nn = /cache|get/i;
-function Pn() {
-	if (Mn) return;
-	Mn = !0;
+var Q = null, Nn = !1, Pn = /cache|get/i;
+function Fn() {
+	if (Nn) return;
+	Nn = !0;
 	let e = o.DataLoader;
 	for (let t of Object.getOwnPropertyNames(e)) {
-		if (!Nn.test(t)) continue;
+		if (!Pn.test(t)) continue;
 		let n = e[t];
 		typeof n != "function" || /^class\s/.test(Function.prototype.toString.call(n)) || (e[t] = function(...e) {
 			return Q && typeof e[0] == "string" && Q.add(e[0]), n.apply(this, e);
 		});
 	}
 }
-function Fn(e) {
+function In(e) {
 	let t = o.UrlUtil.PAGE_TO_PROPS ?? {}, n = t[e] ?? [e], r = n.flatMap((e) => t[o.DataLoader.getPropPage?.(e)] ?? []);
 	return [...new Set([...n, ...r].map((e) => e.replace(/^raw_/, "")))];
 }
-async function In() {
-	await l(), Pn(), Q = /* @__PURE__ */ new Set();
-}
 async function Ln() {
-	let e = Q ?? /* @__PURE__ */ new Set();
-	return Q = null, [...new Set([...e].flatMap(Fn))].sort();
+	await l(), Fn(), Q = /* @__PURE__ */ new Set();
 }
-function Rn(e) {
+async function Rn() {
+	let e = Q ?? /* @__PURE__ */ new Set();
+	return Q = null, [...new Set([...e].flatMap(In))].sort();
+}
+function zn(e) {
 	let t = -2128831035, n = -1756908916;
 	for (let r = 0; r < e.length; r++) {
 		let i = e.charCodeAt(r);
@@ -2194,14 +2212,14 @@ function Rn(e) {
 	}
 	return `${(t >>> 0).toString(16)}${(n >>> 0).toString(16)}:${e.length}`;
 }
-async function zn() {
+async function Bn() {
 	await l();
 	let e = await o.BrewUtil2.pGetBrewProcessed() ?? {}, t = {};
-	for (let [n, r] of Object.entries(e)) Array.isArray(r) && r.length && (t[n] = Rn(JSON.stringify(r)));
+	for (let [n, r] of Object.entries(e)) Array.isArray(r) && r.length && (t[n] = zn(JSON.stringify(r)));
 	return t;
 }
 // src/library/runtime/frame/commands.ts
-async function Bn() {
+async function Vn() {
 	let e = /* @__PURE__ */ new Set(), t = [];
 	for (let n of o.DataLoader._DATA_TYPE_LOADER_LIST) {
 		if (e.has(n)) continue;
@@ -2220,7 +2238,7 @@ async function Bn() {
 	}
 	return t;
 }
-async function Vn(e) {
+async function Hn(e) {
 	await l();
 	let t = await o.DataLoader.pCacheAndGetAllSite(e) ?? [];
 	return {
@@ -2229,7 +2247,7 @@ async function Vn(e) {
 		sources: t.map((e) => p(e))
 	};
 }
-async function Hn(e, t, n) {
+async function Un(e, t, n) {
 	return await l(), ((await o.DataUtil.loadJSON(`data/${e}`))[t] ?? []).map((e) => ({
 		id: e.id,
 		source: o.SourceUtil.getEntitySource(e),
@@ -2237,10 +2255,10 @@ async function Hn(e, t, n) {
 		...typeof e.name == "string" ? { name: e.name } : {}
 	}));
 }
-async function Un(e, t, n) {
+async function Wn(e, t, n) {
 	return await l(), o.DataLoader.pCacheAndGet(e, t, n, { isRequired: !0 });
 }
-async function Wn(e) {
+async function Gn(e) {
 	await l();
 	let t = e ? new Set(e.map((e) => e.toUpperCase())) : null, n = a(), r = {};
 	for (let e of ["search/index.json", "search/index-item.json"]) {
@@ -2254,7 +2272,7 @@ async function Wn(e) {
 	}
 	return r;
 }
-async function Gn(e, t) {
+async function Kn(e, t) {
 	await l();
 	let n = o.ExcludeUtil.getList().filter((t) => t.hash !== "*" || t.category !== "*" || String(t.source).toLowerCase() !== e.toLowerCase()), r = t ? [...n, {
 		displayName: e,
@@ -2265,29 +2283,29 @@ async function Gn(e, t) {
 	}] : n;
 	return await o.ExcludeUtil.pSetList(r), await o.ExcludeUtil._pSave(), o.ExcludeUtil.getList();
 }
-async function Kn(e, t, n) {
+async function qn(e, t, n) {
 	return await l(), o.ExcludeUtil.isExcluded(e, t, n, { isNoCount: !0 });
 }
-async function qn(e, t) {
+async function Jn(e, t) {
 	return await l(), t.map((t) => d(e, t));
 }
-async function Jn() {
+async function Yn() {
 	return [...o.__trpgFrameErrors];
 }
-async function Yn() {
+async function Xn() {
 	let e = o.__trpgStorageFlush;
 	return e ? e() : [];
 }
-var Xn = {
-	frameErrors: Jn,
+var Zn = {
+	frameErrors: Yn,
 	init: l,
-	loaders: Bn,
-	parseProp: Vn,
-	corpusList: Hn,
-	parseCorpus: Un,
-	searchIndexHashes: Wn,
-	setSourceExcluded: Gn,
-	isExcluded: Kn,
+	loaders: Vn,
+	parseProp: Hn,
+	corpusList: Un,
+	parseCorpus: Wn,
+	searchIndexHashes: Gn,
+	setSourceExcluded: Kn,
+	isExcluded: qn,
 	excludedFlags: xe,
 	detail: Se,
 	search: Ce,
@@ -2310,8 +2328,8 @@ var Xn = {
 	brewCorpusList: Re,
 	brewPackRows: He,
 	parseBrewProp: Be,
-	rawHashes: qn,
-	storageFlush: Yn,
+	rawHashes: Jn,
+	storageFlush: Xn,
 	editionOf: Je,
 	sourceNames: Ye,
 	corpusFile: et,
@@ -2361,8 +2379,9 @@ var Xn = {
 	authorAt: Sn,
 	authorTexts: wn,
 	prerequisiteText: Cn,
-	blockMarkdown: An,
-	markdownBlocks: jn,
+	blockMarkdown: jn,
+	markdownBlocks: Mn,
+	aiMarkdown: Dn,
 	diceTag: vt,
 	diceStats: yt,
 	diceRead: bt,
@@ -2386,10 +2405,10 @@ var Xn = {
 	extractTables: It,
 	directory: ht,
 	sourceFiles: mt,
-	traceStart: In,
-	traceTake: Ln,
-	brewPropPrints: zn
-}, Zn = [
+	traceStart: Ln,
+	traceTake: Rn,
+	brewPropPrints: Bn
+}, Qn = [
 	"DataLoader",
 	"DataUtil",
 	"BrewUtil2",
@@ -2402,17 +2421,17 @@ var Xn = {
 	"Hist",
 	"Parser",
 	"SourceUtil"
-], $ = globalThis, Qn = new URLSearchParams(location.search).get("frame") ?? "";
+], $ = globalThis, $n = new URLSearchParams(location.search).get("frame") ?? "";
 addEventListener("message", (e) => {
 	let t = e.data;
 	if (e.source !== parent || !t || t.channel !== "trpg-library" || t.type !== "call") return;
 	let n = (e) => parent.postMessage({
 		channel: i,
 		type: "result",
-		frame: Qn,
+		frame: $n,
 		id: t.id,
 		...e
-	}, location.origin), r = Xn[t.fn];
+	}, location.origin), r = Zn[t.fn];
 	r ? r(...t.args).then((e) => n({
 		ok: !0,
 		value: e
@@ -2424,13 +2443,13 @@ addEventListener("message", (e) => {
 		error: `小窗没有这个指令：${t.fn}`
 	});
 });
-var $n = new URL(".", location.href).pathname.split("/").filter(Boolean).at(-1) ?? "", er = {
+var er = new URL(".", location.href).pathname.split("/").filter(Boolean).at(-1) ?? "", tr = {
 	channel: i,
 	type: "ready",
-	frame: Qn,
-	codeSet: $n,
+	frame: $n,
+	codeSet: er,
 	authorVersion: typeof $.VERSION_NUMBER == "string" ? $.VERSION_NUMBER : null,
-	present: Object.fromEntries(Zn.map((e) => [e, $[e] !== void 0])),
+	present: Object.fromEntries(Qn.map((e) => [e, $[e] !== void 0])),
 	errors: [...$.__trpgFrameErrors ?? []]
 };
-parent.postMessage(er, location.origin);
+parent.postMessage(tr, location.origin);
