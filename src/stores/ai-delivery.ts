@@ -157,7 +157,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     const constants: AiConstant[] = []
     for (const b of plan.constant) {
       const t = texts.get(b.id)
-      if (t) constants.push({ key: extensionKey(b.id), text: blockText(t.title, t.text), scan: !b.nameList })
+      if (t) constants.push({ key: extensionKey(b.id), text: blockText(t.title, t.text), scan: false })
     }
     const props = await categoryNames(backend.texts).catch(() => ({} as Record<string, string>))
     for (const [group, items] of plan.names) {

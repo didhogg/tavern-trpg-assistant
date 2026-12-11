@@ -4,13 +4,13 @@ import type { EventHandler } from './types'
 
 /**
  * 送给酒馆 AI 的那一头（P11-1 T3，执行文档 §4.5；接口和写法以 T0 真机试为准，见附录 A）：
- * - 常驻：setExtensionPrompt(key, value, position, depth, scan=true, role, filter)；键一律带 trpg-assistant. 前缀，别的插件的键不碰。
+ * - 常驻：setExtensionPrompt(key, value, position, depth, scan, role, filter)；键一律带 trpg-assistant. 前缀，别的插件的键不碰。
  * - 提到才送：WORLDINFO_ENTRIES_LOADED 时把本插件条目放进 chatLore（酒馆照常合并、判断关键词 / 预算 / 粘滞）。
  * - 记录：WORLDINFO_SCAN_DONE（预演和实发都有）记下本插件哪些条目触发了、哪些命中却被预算挤掉；
  *   CHAT_COMPLETION_PROMPT_READY（只看实发，dryRun 跳过）核对常驻块与触发块是否真的进了消息。
  * - 生成前：GENERATION_AFTER_COMMANDS 等送达内容算完（最多等 waitMs，算不完就用上一份，不卡住发送）。
  */
-/** scan = 这段字参与世界书扫描（里面提到的名字能触发提到才送）。名单类的不扫：名单列着所有人，扫了就等于把所有人的详情都触发了。 */
+/** scan = 这段字参与世界书扫描（里面提到的名字能触发提到才送）。本插件的常驻块目前一律不扫（见 ai/delivery.ts）。 */
 export interface AiConstant { key: string; text: string; scan: boolean }
 export interface AiDeliveryPayload {
   constants: AiConstant[]

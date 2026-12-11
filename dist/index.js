@@ -30280,7 +30280,7 @@ function Ume(e) {
 		saves: M,
 		people: xe,
 		runtime: te,
-		appVersion: "0.6.25",
+		appVersion: "0.6.26",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : A(e);
@@ -31003,7 +31003,7 @@ function ihe() {
 	return e;
 }
 // src/core/services.ts
-var lb = "0.6.25";
+var lb = "0.6.26";
 function ub(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? ihe(), r = new Gme(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : qme(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new Kme(r, {
 		rules: n,
@@ -66213,7 +66213,7 @@ function Mje(e) {
 			t && ee.push({
 				key: AR(e.id),
 				text: jR(t.title, t.text),
-				scan: !e.nameList
+				scan: !1
 			});
 		}
 		let te = await IR(l.texts).catch(() => ({}));
