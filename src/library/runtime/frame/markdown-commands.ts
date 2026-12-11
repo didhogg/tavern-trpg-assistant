@@ -6,15 +6,39 @@
 //   再照作者编辑器的做法给新写的骰子加标签（makebrew-builderui.js fnPostProcessDice → DiceConvert.getTaggedEntry）。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 作者程序是没有类型的 JS，这里只做转调 */
 import { A, init } from './author'
+import { prepareProp } from './page-prepare'
 
 const mod = (path: string): Promise<any> => import(/* @vite-ignore */ new URL(`js/${path}`, location.href).href)
 
 export async function entriesToMarkdown(entries: unknown[]): Promise<string> {
   await init()
   const r = A.RendererMarkdown.get()
-  // 作者 ignore 模式：字符串原样写出（含标签）
+  // 作者 ignore 模式：字符串原样写出（含标签）。作者的渲染器是共用的一个实例：只在这一次渲染里换写法，用完还原成作者默认，
+  // 免得之后别处（AI 出文字的整条导出）也带着标签原样写出。
   r._renderString = (entry: string, textStack: string[]) => { textStack[0] += entry }
-  return String(r.render({ entries: A.MiscUtil.copyFast(entries) }) ?? '').trim()
+  try {
+    return String(r.render({ entries: A.MiscUtil.copyFast(entries) }) ?? '').trim()
+  } finally {
+    delete r._renderString
+  }
+}
+
+/**
+ * 整条条目 → 给 AI 的完整纯文字（P11-1 T2b，D1「完整、原样」）：作者自己的「导出 Markdown」整机
+ * （RendererMarkdown.exporting.pGetMarkdownDoc，作者网站「下载为 Markdown」用的同一个），按作者默认渲染把 {@标签} 渲成文字，
+ * 带背景描述（作者 pGetProxyFluff），不分页。作者对这一类没有 Markdown 整条渲染时，退回作者通用正文渲染并带上名字。
+ */
+export async function aiMarkdown(prop: string, item: any): Promise<string> {
+  await init()
+  await prepareProp(prop)
+  const ent = A.MiscUtil.copyFast(item)
+  const exporting = A.RendererMarkdown.exporting
+  if (A.RendererMarkdown.hover.getFnRenderCompact(prop)) {
+    return String(await exporting.pGetMarkdownDoc({ ents: [ent], prop, isIncludeFluff: true, pageBreakMode: exporting.PAGE_BREAK_MODE__NONE }) ?? '').trim()
+  }
+  console.debug(`[trpg-assistant] 作者没有「${prop}」的 Markdown 整条渲染，用通用正文`)
+  const body = String(A.RendererMarkdown.get().render({ entries: ent.entries ?? [] }) ?? '').trim()
+  return [ent.name ? `## ${ent.name}` : '', body].filter(Boolean).join('\n\n')
 }
 
 export async function markdownToEntries(md: string): Promise<unknown[]> {

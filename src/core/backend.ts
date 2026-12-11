@@ -42,6 +42,8 @@ import { LibraryService } from '../library/service'
 import { DownloadTasks } from '../library/tasks'
 import type { RuleRegistry } from '../rules/registry'
 import { KernelRuntime } from '../rules/kernel/runtime'
+import { savePool, type SavePool } from '../ai/pool'
+import { AiTexts, estimateDelay } from '../ai/texts'
 import { KernelPeople } from '../rules/kernel/people'
 import { KernelImportFlow } from '../rules/kernel/import-flow'
 import { KernelViews } from '../rules/kernel/view-cache'
@@ -156,6 +158,12 @@ export interface Backend {
   /** 回收已卸载资料和旧版本留下的空间（P5-5 §12 B3）；卸载成功后会自动做一次。 */
   reclaim: () => Promise<ReclaimReport>
   /** 人物卡型（P5.6，rules/kernel/card-types.ts）：types = 这个规则有哪几种人物卡；fields = 一种卡型的字段（条目编辑器同一套字段表和表单安排）。 */
+  /** P11-1 AI 可见性：存档池、资料块文字、开着的库候选条数（K1）。 */
+  ai: {
+    pool: (ownerKey: string, data: Record<string, unknown>) => Promise<SavePool>
+    texts: (ownerKey: string) => AiTexts
+    candidates: (ownerKey: string, kinds: string[]) => Promise<{ byKind: Record<string, number>; total: number; delay: number }>
+  }
   cards: {
     types: (rule: string, codeSet?: string) => Promise<CardTypesResult>
     fields: (rule: string, type: string, codeSet?: string) => Promise<CardFields<Awaited<ReturnType<CustomLibrary['fields']>>, Awaited<ReturnType<CustomLibrary['formPlan']>>>>
@@ -384,5 +392,28 @@ export function createBackend(opts: BackendOptions): Backend {
   const people = new KernelPeople({ runtime: kernel, saves: kernelSave })
   const importFlow = new KernelImportFlow({ runtime: kernel, people })
   const views = new KernelViews({ db: opts.db, saves: kernelSave, people, runtime: kernel, appVersion: __APP_VERSION__, dataVersion: async () => { const v = await revisions.published(); return v.published && !v.legacy ? { view: v.id } : dataVersion(v) }, overrides: scopedCurrentOverrides(scoped), libraryStamp: async () => `${(await revisions.published()).id}:${scoped.displayVersion}` })
-  return { library, texts: service.texts, kernel, kernelSave, people, importFlow, views, starter, transfer, removalImpact, entryChangeImpact, houseExisting: houseExistingOf, removalExecute, removalImpactMany, removalExecuteMany, removalSizes: removalSizesOf, reclaim, cards }
+  const aiTexts = new Map<string, AiTexts>()
+  const ai: Backend['ai'] = {
+    pool: async (ownerKey, data) => savePool(data, await kernel.mapRef(ownerKey)),
+    texts: (ownerKey) => {
+      let t = aiTexts.get(ownerKey)
+      if (!t) {
+        t = new AiTexts({
+          fetch: async (refs) => scoped.fetch((await campaignOf(ownerKey)).library, refs),
+          render: async (ref, item) => String(await (await service.frameOf(getSource(ref.set).codeSet)).call('aiMarkdown', ref.prop, item) ?? ''),
+          stamp: async () => `${(await revisions.published()).id}:${scoped.displayVersion}`,
+        })
+        aiTexts.set(ownerKey, t)
+      }
+      return t
+    },
+    candidates: async (ownerKey, kinds) => {
+      const c = (await campaignOf(ownerKey)).library
+      const byKind: Record<string, number> = {}
+      for (const prop of kinds) byKind[prop] = (await scoped.query(c, prop)).length
+      const total = Object.values(byKind).reduce((a, b) => a + b, 0)
+      return { byKind, total, delay: estimateDelay(total) }
+    },
+  }
+  return { library, texts: service.texts, kernel, kernelSave, people, importFlow, views, starter, transfer, removalImpact, entryChangeImpact, houseExisting: houseExistingOf, removalExecute, removalImpactMany, removalExecuteMany, removalSizes: removalSizesOf, reclaim, cards, ai }
 }

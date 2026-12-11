@@ -1,0 +1,100 @@
+import { htmlToText } from '../core/html-text'
+import { refKey } from '../core/saves/split'
+import type { FetchResult } from '../library/scoped'
+import type { EntryRef } from '../library/scopes'
+import type { PoolOwn } from './pool'
+
+/**
+ * 给 AI 的文字（P11-1 T2b）：资料块 = 【库】里本战役选定版本的条目，经作者「导出 Markdown」整机出完整纯文字（D1，不概括不截断）；
+ * 自建块 = 它自己存的说明（和物品卡「说明」页同一个转法）。每块第一行是标题行，AI 靠它知道这段在讲什么。
+ * token 按酒馆当前分词器数，同一段文字只数一次。
+ */
+export interface AiText { title: string; text: string }
+export type AiTextResult = (AiText & { ok: true }) | { ok: false; reason: string }
+
+export interface AiTextDeps {
+  /** 本战役的【库】按引用取条目（选定版本；ScopedLibrary.fetch）。 */
+  fetch: (refs: EntryRef[]) => Promise<FetchResult[]>
+  /** 作者小窗整条导出（frame aiMarkdown）。 */
+  render: (ref: EntryRef, item: unknown) => Promise<string>
+  /** 【库】版本戳：库变了（换版本、装卸书）缓存作废。 */
+  stamp: () => Promise<string>
+}
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+/** 标题行：中文名（英文名）。英文名取作者中文数据自带的 ENG_name。 */
+export function entryTitle(item: unknown, fallback: string): string {
+  const o = item && typeof item === 'object' ? item as Record<string, unknown> : {}
+  const name = str(o.name) || fallback
+  const eng = str(o.ENG_name)
+  return `【资料·${name}${eng && eng !== name ? `（${eng}）` : ''}】`
+}
+
+export function ownText(own: PoolOwn): AiText {
+  const title = `【${own.kind === 'effect' ? '效果' : '自建'}·${own.actorName}·${own.name}】`
+  return { title, text: htmlToText(own.html) }
+}
+
+export class AiTexts {
+  private stampNow = ''
+  private readonly cache = new Map<string, AiTextResult>()
+
+  constructor(private readonly deps: AiTextDeps) {}
+
+  /** 一批资料块的文字（同一批一起取，小窗一条一条导出）；没装 / 找不到的给原因，不报错。 */
+  async entries(refs: EntryRef[]): Promise<Map<string, AiTextResult>> {
+    const stamp = await this.deps.stamp()
+    if (stamp !== this.stampNow) { this.cache.clear(); this.stampNow = stamp }
+    const out = new Map<string, AiTextResult>()
+    const todo = refs.filter((r) => { const hit = this.cache.get(refKey(r)); if (hit) out.set(refKey(r), hit); return !hit })
+    if (!todo.length) return out
+    const fetched = await this.deps.fetch(todo)
+    for (const row of fetched) {
+      const key = refKey(row.ref)
+      let result: AiTextResult
+      if (!row.ok) result = { ok: false, reason: row.reason === 'not-installed' ? '这本书没装' : '【库】里找不到这一条' }
+      else {
+        try {
+          result = { ok: true, title: entryTitle(row.item, row.ref.hash), text: await this.deps.render(row.ref, row.item) }
+        } catch (e) {
+          console.warn(`[trpg-assistant] AI 资料块：作者导出「${key}」失败`, e)
+          result = { ok: false, reason: `作者导出失败：${e instanceof Error ? e.message : String(e)}` }
+        }
+      }
+      this.cache.set(key, result)
+      out.set(key, result)
+    }
+    return out
+  }
+}
+
+/** 数 token：酒馆当前分词器（getTokenCountAsync）；同一段文字只数一次。 */
+export class AiTokens {
+  private readonly cache = new Map<string, number>()
+  constructor(private readonly count: (text: string) => Promise<number>, private readonly max = 5000) {}
+
+  async of(text: string): Promise<number> {
+    const hit = this.cache.get(text)
+    if (hit !== undefined) return hit
+    const n = await this.count(text)
+    if (this.cache.size >= this.max) this.cache.delete(this.cache.keys().next().value as string)
+    this.cache.set(text, n)
+    return n
+  }
+}
+
+/**
+ * K1（执行文档 §5.1、§8 T0 试 4 实测）：「提到才送」候选条数 → 每次生成前大约多等几秒。实测点之间按直线估，超出最后一点按最后一段斜率外推。
+ * 只是给玩家看的估计；超过 warnAt 条界面变黄提醒。
+ */
+export const K1_MEASURED: ReadonlyArray<readonly [number, number]> = [[0, 0], [1000, 0.3], [3000, 0.75], [10000, 4]]
+export const K1_WARN_AT = 3000
+export function estimateDelay(candidates: number): number {
+  const pts = K1_MEASURED
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]
+    if (candidates <= x1 || i === pts.length - 1) return Math.max(0, y0 + (y1 - y0) * (candidates - x0) / (x1 - x0))
+  }
+  return 0
+}

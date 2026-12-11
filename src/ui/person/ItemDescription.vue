@@ -9,6 +9,7 @@ import { useLibViewStore } from '../../stores/libview'
 import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
 import EntryPage from '../libview/EntryPage.vue'
 import { shownDescription, shownRef } from './table/rows'
+import { htmlToText } from '../../core/html-text'
 
 const props = defineProps<{ itemId: string }>()
 const person = usePersonStore()
@@ -19,7 +20,6 @@ const item = computed<any>(() => ((person.sheet?.items ?? []) as any[]).find((i)
 const entryRef = computed(() => (person.sheet ? shownRef(person.sheet, props.itemId) : null))
 const written = computed(() => item.value?.flags?.['tavern-trpg']?.described === true)
 const fromLibrary = computed(() => !!entryRef.value && !written.value)
-const htmlToText = (html: string): string => html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim()
 const escape = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const stored = computed(() => htmlToText(String(item.value?.system?.description?.value ?? '')))
 /** 没有库条目可挂、也没被玩家改写过的（种族 / 背景特性等）：后端按条目位置取好的中文说明（和表格展开同一份）；没有就还是物品自己存的。 */
