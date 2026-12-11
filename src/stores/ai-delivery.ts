@@ -38,6 +38,8 @@ export interface AiSnapshot {
   texts: Map<string, AiText>
   /** 块编号 → 出不来文字的原因。 */
   problems: Map<string, string>
+  /** 本来就没有内容的块（例：这个人没有特性、没有笔记）。 */
+  empty: Set<string>
 }
 
 export interface AiDeliveryDeps {
@@ -121,7 +123,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     if (!settings.enabled) {
       host.clear()
       uids.clear()
-      snapshot.value = { at: Date.now(), tree, plan: null, texts: new Map(), problems: new Map() }
+      snapshot.value = { at: Date.now(), tree, plan: null, texts: new Map(), problems: new Map(), empty: new Set() }
       status.value = { at: Date.now(), enabled: false, constant: 0, mention: 0, names: 0, libraryPending: 0, errors: [] }
       return
     }
@@ -130,6 +132,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     // 每块的文字（标题 + 正文）与额外叫法
     const texts = new Map<string, AiText & { names?: string[] }>()
     const problems = new Map<string, string>()
+    const empty = new Set<string>()
     const fail = (b: { id: string; label: string }, why: string): void => { problems.set(b.id, why); errors.push(`${b.label}：${why}`) }
     const wanted = [...plan.constant, ...plan.mention]
     const refsById = new Map<string, EntryRef>()
@@ -161,6 +164,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
         } else if (id.startsWith('roster/')) {
           const block = deps.rosterList(id.slice('roster/'.length))
           if (block) texts.set(id, { title: block.title, text: block.text })
+          else empty.add(id)
         } else if (id.includes('/own/')) {
           const own = pool.own.find((o) => o.nodeId === id)
           if (own) texts.set(id, ownText(own))
@@ -170,6 +174,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
           if (!p) { p = deps.personText(actorId); people.set(actorId, p) }
           const block = (await p).find((x) => x.zone === zone)
           if (block) texts.set(id, { title: block.title, text: block.text })
+          else empty.add(id)
         } else if (id.startsWith('book/')) {
           const outline = outlines.find((o) => id.startsWith(`${o.nodeId}/`))
           const blk = outline?.chapters.flatMap((c) => c.blocks).find((x) => x.nodeId === id)
@@ -221,7 +226,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     }
     if (n !== seq) return
     host.apply({ constants, entries, channel: settings.channel })
-    snapshot.value = { at: Date.now(), tree, plan, texts, problems }
+    snapshot.value = { at: Date.now(), tree, plan, texts, problems, empty }
     void countTokens(texts)
     status.value = { at: Date.now(), enabled: true, constant: constants.length, mention: entries.length, names: plan.names.size, libraryPending: pending.length, errors }
     if (errors.length) console.warn('[trpg-assistant] AI 送达：有几块没出文字', errors)

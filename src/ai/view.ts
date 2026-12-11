@@ -10,9 +10,10 @@ import type { SystemAiSpec } from '../rules/system-modules'
  *
  * 块的状态（§6.6 状态流转的最后一格）：
  *   off 不送 · constant 常驻（已注入）· names 只给名字 · waiting 提到才送、这一轮没提到 · triggered 这一轮触发了
- *   squeezed 这一轮命中但被预算挤掉 · skipped 本轮临时跳过 · missing 该送但文字出不来（reason 写原因）
+ *   squeezed 这一轮命中但被预算挤掉 · skipped 本轮临时跳过 · empty 本来就没内容（没有特性、没写笔记……）
+ *   missing 该送但文字出不来（reason 写原因）
  */
-export type AiBlockStatus = 'off' | 'constant' | 'names' | 'waiting' | 'triggered' | 'squeezed' | 'skipped' | 'missing'
+export type AiBlockStatus = 'off' | 'constant' | 'names' | 'waiting' | 'triggered' | 'squeezed' | 'skipped' | 'empty' | 'missing'
 
 export interface AiViewBlock {
   id: string
@@ -66,7 +67,7 @@ export interface AiView {
 export interface AiViewInput {
   settings: AiSettings
   ai: SystemAiSpec | undefined
-  snapshot: { at: number; tree: AiTree; plan: DeliveryPlan | null; texts: Map<string, AiText>; problems: Map<string, string> } | null
+  snapshot: { at: number; tree: AiTree; plan: DeliveryPlan | null; texts: Map<string, AiText>; problems: Map<string, string>; empty: Set<string> } | null
   tokens: Map<string, number>
   run: { at: number; dryRun: boolean; activated: number[]; squeezed: number[] } | null
   skipped: readonly string[]
@@ -85,7 +86,7 @@ export function aiView(input: AiViewInput): AiView {
     calibration,
   }
   if (!snapshot) return { ...base, nodes: [], blocks: [], run: null, at: null }
-  const { tree, plan, texts, problems } = snapshot
+  const { tree, plan, texts, problems, empty } = snapshot
   const rules = activeRules(settings, ai)
   const activated = new Set(run?.activated ?? [])
   const squeezedSet = new Set(run?.squeezed ?? [])
@@ -98,6 +99,7 @@ export function aiView(input: AiViewInput): AiView {
     let status: AiBlockStatus
     if (!settings.enabled || mode === 'off') status = 'off'
     else if (mode === 'names' && !b.nameList) status = 'names'
+    else if (!text && empty.has(b.id)) status = 'empty'
     else if (!text || !delivered.has(b.id)) status = 'missing'
     else if (skipped.has(b.id)) status = 'skipped'
     else if (mode === 'mention') {

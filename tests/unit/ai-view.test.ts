@@ -29,15 +29,15 @@ describe('给界面的视图（读）', () => {
   it('每块的状态：常驻 / 这一轮触发 / 被预算挤掉 / 没提到 / 本轮跳过 / 出不来文字；节点按树汇总', () => {
     const s = on()
     const plan = planDelivery(tree, s, activeRules(s, ai))
-    const texts = new Map([...plan.constant, ...plan.mention].filter((b) => b.id !== 'actor/a1/bio').map((b) => [b.id, { title: `【${b.id}】`, text: '正文' }]))
+    const texts = new Map([...plan.constant, ...plan.mention].filter((b) => b.id !== 'actor/a1/bio' && b.id !== 'actor/a1/features').map((b) => [b.id, { title: `【${b.id}】`, text: '正文' }]))
     const v = aiView({
       settings: s, ai, tokens: new Map([['actor/a1/core', 30], ['actor/a1/spells', 50]]),
-      snapshot: { at: 1, tree, plan, texts, problems: new Map([['actor/a1/bio', '导出失败']]) },
+      snapshot: { at: 1, tree, plan, texts, problems: new Map([['actor/a1/bio', '导出失败']]), empty: new Set(['actor/a1/features']) },
       run: { at: 2, dryRun: true, activated: [uidOf('actor/a1/spells')], squeezed: [uidOf('actor/a1/skills')] },
       skipped: ['actor/a1/attacks'], calibration: null,
     })
     const st = Object.fromEntries(v.blocks.map((b) => [b.id, b.status]))
-    expect(st).toMatchObject({ 'actor/a1/core': 'constant', 'actor/a1/spells': 'triggered', 'actor/a1/skills': 'squeezed', 'actor/a1/traits': 'waiting', 'actor/a1/attacks': 'skipped', 'actor/a1/note': 'off', 'roster/party': 'constant' })
+    expect(st).toMatchObject({ 'actor/a1/core': 'constant', 'actor/a1/spells': 'triggered', 'actor/a1/skills': 'squeezed', 'actor/a1/traits': 'waiting', 'actor/a1/attacks': 'skipped', 'actor/a1/note': 'off', 'actor/a1/features': 'empty', 'roster/party': 'constant' })
     expect(v.blocks.find((b) => b.id === 'actor/a1/bio')).toMatchObject({ status: 'missing', reason: '导出失败' })
     const a1 = v.nodes.find((n) => n.id === 'actor/a1')!
     expect(a1).toMatchObject({ check: 'mixed', mode: 'mixed', tokens: 80, triggered: 1, squeezed: 1, missing: 1, blocks: spec.ai!.people!.length })
@@ -48,7 +48,7 @@ describe('给界面的视图（读）', () => {
 
   it('总开关关：树照给，块全是不送；还没算过 = 空', () => {
     const s = { ...on(), enabled: false }
-    const v = aiView({ settings: s, ai, snapshot: { at: 1, tree, plan: null, texts: new Map(), problems: new Map() }, tokens: new Map(), run: null, skipped: [], calibration: null })
+    const v = aiView({ settings: s, ai, snapshot: { at: 1, tree, plan: null, texts: new Map(), problems: new Map(), empty: new Set() }, tokens: new Map(), run: null, skipped: [], calibration: null })
     expect(v.blocks.every((b) => b.status === 'off')).toBe(true)
     expect(v.nodes.length).toBe(tree.nodes.length)
     expect(aiView({ settings: s, ai, snapshot: null, tokens: new Map(), run: null, skipped: [], calibration: null })).toMatchObject({ nodes: [], blocks: [], at: null })

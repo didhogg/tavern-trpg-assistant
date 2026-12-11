@@ -30305,7 +30305,7 @@ function qme(e) {
 		saves: M,
 		people: xe,
 		runtime: te,
-		appVersion: "0.6.27",
+		appVersion: "0.6.28",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : A(e);
@@ -31028,7 +31028,7 @@ function che() {
 	return e;
 }
 // src/core/services.ts
-var sb = "0.6.27";
+var sb = "0.6.28";
 function cb(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? che(), r = new Yme(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : Zme(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new Xme(r, {
 		rules: n,
@@ -65761,15 +65761,16 @@ function wje(e) {
 		run: null,
 		at: null
 	};
-	let { tree: c, plan: l, texts: u, problems: d } = r, f = OR(t, n), p = new Set(a?.activated ?? []), m = new Set(a?.squeezed ?? []), h = new Set(e.skipped), g = new Set([...l?.constant ?? [], ...l?.mention ?? []].map((e) => e.id)), _ = c.blocks.map((e) => {
-		let { mode: n, overridden: r } = AR(e, t, f), a = u.get(e.id), o;
+	let { tree: c, plan: l, texts: u, problems: d, empty: f } = r, p = OR(t, n), m = new Set(a?.activated ?? []), h = new Set(a?.squeezed ?? []), g = new Set(e.skipped), _ = new Set([...l?.constant ?? [], ...l?.mention ?? []].map((e) => e.id)), v = c.blocks.map((e) => {
+		let { mode: n, overridden: r } = AR(e, t, p), a = u.get(e.id), o;
 		if (!t.enabled || n === "off") o = "off";
 		else if (n === "names" && !e.nameList) o = "names";
-		else if (!a || !g.has(e.id)) o = "missing";
-		else if (h.has(e.id)) o = "skipped";
+		else if (!a && f.has(e.id)) o = "empty";
+		else if (!a || !_.has(e.id)) o = "missing";
+		else if (g.has(e.id)) o = "skipped";
 		else if (n === "mention") {
 			let t = PR(e.id);
-			o = p.has(t) ? "triggered" : m.has(t) ? "squeezed" : "waiting";
+			o = m.has(t) ? "triggered" : h.has(t) ? "squeezed" : "waiting";
 		} else o = "constant";
 		return {
 			id: e.id,
@@ -65785,8 +65786,8 @@ function wje(e) {
 			} : {},
 			...i.has(e.id) ? { tokens: i.get(e.id) } : {}
 		};
-	}), v = /* @__PURE__ */ new Map(), y = (e, t) => {
-		let n = v.get(e);
+	}), y = /* @__PURE__ */ new Map(), b = (e, t) => {
+		let n = y.get(e);
 		n || (n = {
 			on: 0,
 			total: 0,
@@ -65796,16 +65797,16 @@ function wje(e) {
 			triggered: 0,
 			squeezed: 0,
 			missing: 0
-		}, v.set(e, n)), n.total++, t.mode !== "off" && n.on++, n.modes.add(t.mode), t.overridden && n.overridden++, t.tokens && (t.status === "constant" || t.status === "triggered" || t.status === "waiting" || t.status === "squeezed") && (n.tokens += t.tokens), t.status === "triggered" && n.triggered++, t.status === "squeezed" && n.squeezed++, t.status === "missing" && n.missing++;
+		}, y.set(e, n)), n.total++, t.mode !== "off" && n.on++, n.modes.add(t.mode), t.overridden && n.overridden++, t.tokens && (t.status === "constant" || t.status === "triggered" || t.status === "waiting" || t.status === "squeezed") && (n.tokens += t.tokens), t.status === "triggered" && n.triggered++, t.status === "squeezed" && n.squeezed++, t.status === "missing" && n.missing++;
 	};
 	c.blocks.forEach((e, t) => {
-		let n = _[t];
-		y(e.id, n);
-		for (let t = e.parent; t; t = c.byId.get(t)?.parent ?? null) y(t, n);
-		for (let t of e.ruleChain ?? []) c.byId.get(t)?.kind === "zone" && y(t, n);
+		let n = v[t];
+		b(e.id, n);
+		for (let t = e.parent; t; t = c.byId.get(t)?.parent ?? null) b(t, n);
+		for (let t of e.ruleChain ?? []) c.byId.get(t)?.kind === "zone" && b(t, n);
 	});
-	let b = c.nodes.map((e) => {
-		let n = v.get(e.id), r = e.kind === "group" || e.kind === "zone" ? f[e.id] ?? "inherit" : t.overrides[e.id]?.mode ?? "inherit";
+	let x = c.nodes.map((e) => {
+		let n = y.get(e.id), r = e.kind === "group" || e.kind === "zone" ? p[e.id] ?? "inherit" : t.overrides[e.id]?.mode ?? "inherit";
 		if (!n) return {
 			id: e.id,
 			label: e.label,
@@ -65840,14 +65841,14 @@ function wje(e) {
 	});
 	return {
 		...s,
-		nodes: b,
-		blocks: _,
+		nodes: x,
+		blocks: v,
 		at: r.at,
 		run: a ? {
 			at: a.at,
 			dryRun: a.dryRun,
-			triggered: _.filter((e) => e.status === "triggered").length,
-			squeezed: _.filter((e) => e.status === "squeezed").length
+			triggered: v.filter((e) => e.status === "triggered").length,
+			squeezed: v.filter((e) => e.status === "squeezed").length
 		} : null
 	};
 }
@@ -66418,7 +66419,8 @@ function Rje(e) {
 				tree: x,
 				plan: null,
 				texts: /* @__PURE__ */ new Map(),
-				problems: /* @__PURE__ */ new Map()
+				problems: /* @__PURE__ */ new Map(),
+				empty: /* @__PURE__ */ new Set()
 			}, t.value = {
 				at: Date.now(),
 				enabled: !1,
@@ -66430,51 +66432,51 @@ function Rje(e) {
 			};
 			return;
 		}
-		let w = _je(x, r, p), T = /* @__PURE__ */ new Map(), E = /* @__PURE__ */ new Map(), D = (e, t) => {
+		let w = _je(x, r, p), T = /* @__PURE__ */ new Map(), E = /* @__PURE__ */ new Map(), D = /* @__PURE__ */ new Set(), O = (e, t) => {
 			E.set(e.id, t), u.push(`${e.label}：${t}`);
-		}, O = [...w.constant, ...w.mention], k = /* @__PURE__ */ new Map();
-		for (let e of _.entries) k.set(e.nodeId, {
+		}, k = [...w.constant, ...w.mention], A = /* @__PURE__ */ new Map();
+		for (let e of _.entries) A.set(e.nodeId, {
 			set: e.ref.set,
 			prop: e.ref.prop,
 			hash: e.ref.hash
 		});
-		for (let e of C) k.set(py(e.ref), e.ref);
-		let A = /* @__PURE__ */ new Map(), j = new Set(C.map((e) => py(e.ref))), M = [], ee = [];
-		for (let e of O) {
+		for (let e of C) A.set(py(e.ref), e.ref);
+		let j = /* @__PURE__ */ new Map(), M = new Set(C.map((e) => py(e.ref))), ee = [], te = [];
+		for (let e of k) {
 			let t = e.id;
 			if (t.startsWith("ref:")) {
-				let e = k.get(t) ?? JR(t);
-				e && (j.has(t) && !(t in r.overrides) && !_.entries.some((e) => e.nodeId === t) ? ee : M).push(e);
+				let e = A.get(t) ?? JR(t);
+				e && (M.has(t) && !(t in r.overrides) && !_.entries.some((e) => e.nodeId === t) ? te : ee).push(e);
 			}
 		}
-		let te = l.ai.texts(o), ne = new Map([...await te.entries(M), ...await te.peek(ee)]), re = ee.filter((e) => !ne.has(gp(e)));
-		for (let t of O) {
+		let ne = l.ai.texts(o), re = new Map([...await ne.entries(ee), ...await ne.peek(te)]), ie = te.filter((e) => !re.has(gp(e)));
+		for (let t of k) {
 			let n = t.id;
 			try {
 				if (n.startsWith("ref:")) {
-					let e = k.get(n) ?? JR(n), r = e ? ne.get(gp(e)) : void 0;
+					let e = A.get(n) ?? JR(n), r = e ? re.get(gp(e)) : void 0;
 					r?.ok ? T.set(n, {
 						title: r.title,
 						text: r.text,
 						names: r.names
-					}) : r ? D(t, r.reason) : e && ee.includes(e) && E.set(n, "开着的库条目，后台导出中");
+					}) : r ? O(t, r.reason) : e && te.includes(e) && E.set(n, "开着的库条目，后台导出中");
 				} else if (n.startsWith("roster/")) {
 					let t = e.rosterList(n.slice(7));
-					t && T.set(n, {
+					t ? T.set(n, {
 						title: t.title,
 						text: t.text
-					});
+					}) : D.add(n);
 				} else if (n.includes("/own/")) {
 					let e = _.own.find((e) => e.nodeId === n);
 					e && T.set(n, Rpe(e));
 				} else if (n.startsWith("actor/")) {
-					let [, t, r] = n.split("/"), i = A.get(t);
-					i || (i = e.personText(t), A.set(t, i));
+					let [, t, r] = n.split("/"), i = j.get(t);
+					i || (i = e.personText(t), j.set(t, i));
 					let a = (await i).find((e) => e.zone === r);
-					a && T.set(n, {
+					a ? T.set(n, {
 						title: a.title,
 						text: a.text
-					});
+					}) : D.add(n);
 				} else if (n.startsWith("book/")) {
 					let e = y.find((e) => n.startsWith(`${e.nodeId}/`)), t = e?.chapters.flatMap((e) => e.blocks).find((e) => e.nodeId === n);
 					e && t && T.set(n, {
@@ -66483,20 +66485,20 @@ function Rje(e) {
 					});
 				}
 			} catch (e) {
-				D(t, e instanceof Error ? e.message : String(e));
+				O(t, e instanceof Error ? e.message : String(e));
 			}
 		}
 		if (n !== d) return;
-		let ie = [];
+		let N = [];
 		for (let e of w.constant) {
 			let t = T.get(e.id);
-			t && ie.push({
+			t && N.push({
 				key: FR(e.id),
 				text: IR(t.title, t.text),
 				scan: !1
 			});
 		}
-		let N = await GR(l.texts).catch(() => ({}));
+		let ae = await GR(l.texts).catch(() => ({}));
 		for (let [e, t] of w.names) {
 			let n = x.byId.get(e);
 			if (!n) continue;
@@ -66506,7 +66508,7 @@ function Rje(e) {
 					let t = n?.chapters.findIndex((t) => t.nodeId === e.id) ?? -1;
 					if (!n || t < 0) continue;
 					let i = n.chapters[t].blocks.filter((e) => !e.nodeId.endsWith("/_intro") && AR(x.byId.get(e.nodeId), r, p).mode === "names").map((e) => e.name);
-					ie.push({
+					N.push({
 						key: FR(`names/${e.id}`),
 						text: `【书（只给目录）】${Zpe(n, t, i)}`,
 						scan: !1
@@ -66514,40 +66516,41 @@ function Rje(e) {
 				}
 				continue;
 			}
-			let i = e.split("/")[2], a = e.startsWith("entry/") && i ? N[i] ?? n.label : n.label;
-			ie.push({
+			let i = e.split("/")[2], a = e.startsWith("entry/") && i ? ae[i] ?? n.label : n.label;
+			N.push({
 				key: FR(`names/${e}`),
 				text: bje(a, t.map((e) => e.label)),
 				scan: !1
 			});
 		}
-		let ae = await Nje(), P = [];
+		let P = await Nje(), oe = [];
 		c.clear();
 		for (let e of w.mention) {
 			let t = T.get(e.id);
 			if (!t) continue;
 			let n = r.overrides[e.id], i = e.id.startsWith("book/") ? n?.keys?.length ? n.keys : (t.names ?? []).flatMap(NR) : yje(x, e, n, t.names ?? []);
-			i.length ? (P.push(xje(ae, e, IR(t.title, t.text), i, r.channel, n)), c.set(PR(e.id), e.id)) : D(e, "没有触发词");
+			i.length ? (oe.push(xje(P, e, IR(t.title, t.text), i, r.channel, n)), c.set(PR(e.id), e.id)) : O(e, "没有触发词");
 		}
 		n === d && (m.apply({
-			constants: ie,
-			entries: P,
+			constants: N,
+			entries: oe,
 			channel: r.channel
 		}), i.value = {
 			at: Date.now(),
 			tree: x,
 			plan: w,
 			texts: T,
-			problems: E
+			problems: E,
+			empty: D
 		}, v(T), t.value = {
 			at: Date.now(),
 			enabled: !0,
-			constant: ie.length,
-			mention: P.length,
+			constant: N.length,
+			mention: oe.length,
 			names: w.names.size,
-			libraryPending: re.length,
+			libraryPending: ie.length,
 			errors: u
-		}, u.length && console.warn("[trpg-assistant] AI 送达：有几块没出文字", u), re.length && b(o, re));
+		}, u.length && console.warn("[trpg-assistant] AI 送达：有几块没出文字", u), ie.length && b(o, ie));
 	}
 	async function v(e) {
 		let t = Pje();
