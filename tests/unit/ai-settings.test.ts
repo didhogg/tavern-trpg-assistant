@@ -22,7 +22,7 @@ const sample = (): AiSettings => ({
   presetTweaks: { balanced: { rules: { 'people/enemy': 'names' }, pool: 'save' } },
   overrides: { 'actor/a1': { mode: 'constant', lastVisible: 'constant' }, 'actor/a2/spell': { mode: 'off', keys: ['火球术'], scanDepth: 3, sticky: null } },
   manualSnapshot: { 'actor/a1': { mode: 'mention' } },
-  channel: { position: 0, depth: 4, role: 1, scanDepth: 2, sticky: 1, recursion: 'one', compact: false, chapterLimit: 5000 },
+  channel: { position: 0, depth: 4, role: 1, scanDepth: 2, sticky: 1, recursion: 'one', compact: false, chapterLimit: 5000, diceResults: false, tableShow: 'both' },
   bannedKeys: ['贵族'],
 })
 

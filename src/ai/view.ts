@@ -1,6 +1,7 @@
 import { uidOf, type DeliveryPlan } from './delivery'
-import { effectiveCompact, effectiveRecursion, type AiChannel, type AiMode, type AiPartMode, type AiPool, type AiRecursion, type AiSendMode, type AiSettings } from './settings'
+import { effectiveCompact, effectiveRecursion, effectiveTableShow, type AiChannel, type AiMode, type AiPartMode, type AiPool, type AiRecursion, type AiSendMode, type AiSettings } from './settings'
 import type { AiText } from './texts'
+import type { AiTableShow } from './roll-marks'
 import { partId, type PartPlan } from './parts'
 import { activePool, activeRules, effectiveMode, type AiNodeKind, type AiTree } from './tree'
 import type { SystemAiSpec } from '../rules/system-modules'
@@ -35,6 +36,8 @@ export interface AiViewBlock {
   ownKeys?: boolean
   /** 资料条目里按作者分块的各块（P11-2 ④）：送法、token、提到才送的这一轮触发没有。 */
   parts?: AiViewPart[]
+  /** 这一块里有能掷的骰表（P7-12）：现在怎么给 AI、是不是这一块单独设的。 */
+  tableShow?: { mode: AiTableShow; overridden: boolean }
 }
 
 export interface AiViewPart {
@@ -144,7 +147,7 @@ function totalsOf(blocks: readonly AiViewBlock[], names = 0): AiTotals {
 export interface AiViewInput {
   settings: AiSettings
   ai: SystemAiSpec | undefined
-  snapshot: { at: number; tree: AiTree; plan: DeliveryPlan | null; texts: Map<string, AiText>; problems: Map<string, string>; empty: Set<string>; keys?: Map<string, string[]>; parts?: Map<string, PartPlan[]> } | null
+  snapshot: { at: number; tree: AiTree; plan: DeliveryPlan | null; texts: Map<string, AiText>; problems: Map<string, string>; empty: Set<string>; keys?: Map<string, string[]>; parts?: Map<string, PartPlan[]>; rollTables?: Set<string> } | null
   tokens: Map<string, number>
   run: { at: number; dryRun: boolean; activated: number[]; squeezed: number[] } | null
   skipped: readonly string[]
@@ -152,8 +155,8 @@ export interface AiViewInput {
   sent?: AiSentSnapshot | null
 }
 
-/** 只给名字的那几行（names/<组>）的 token：也是常驻送出去的，算进常驻。 */
-const namesTokens = (tokens: Map<string, number>): number => [...tokens].reduce((n, [id, t]) => (id.startsWith('names/') ? n + t : n), 0)
+/** 只给名字的那几行（names/<组>）与开头说明、分区标题（head/…，P7-12）的 token：也是常驻送出去的，算进常驻。 */
+const namesTokens = (tokens: Map<string, number>): number => [...tokens].reduce((n, [id, t]) => (id.startsWith('names/') || id.startsWith('head/') ? n + t : n), 0)
 
 /** 本插件这一轮送进去的文字 + 各段 token（和上下文面板同一份计数）。 */
 function sentOf(sent: AiSentSnapshot | null | undefined, tokens: Map<string, number>): AiSent | null {
@@ -209,6 +212,7 @@ export function aiView(input: AiViewInput): AiView {
       ...(tokens.has(b.id) ? { tokens: tokens.get(b.id) } : {}),
       ...(mode === 'mention' && snapshot.keys?.has(b.id) ? { keys: snapshot.keys.get(b.id) } : {}),
       ...(settings.overrides[b.id]?.keys?.length ? { ownKeys: true } : {}),
+      ...(snapshot.rollTables?.has(b.id) ? { tableShow: { mode: effectiveTableShow(settings, settings.overrides[b.id]), overridden: !!settings.overrides[b.id]?.tableShow } } : {}),
       ...(snapshot.parts?.has(b.id) ? {
         parts: snapshot.parts.get(b.id)!.map((p) => {
           const id = partId(b.id, p.key)

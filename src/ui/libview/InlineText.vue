@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { inject, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../../stores/app'
-import { useToastStore } from '../../stores/toast'
+import { DICE_SOURCE, useLibraryDiceStore } from '../../stores/library-dice'
 import { FORMAT_TAGS, splitInline, tagLabel, type InlineSeg } from '../../library/inline-text'
 import { resolveTagOnce, type TagResolved } from './useTags'
 import ContentLink from './ContentLink.vue'
 import AuthorFragment from './author-fragment'
 
-/** 一段带 {@标签} 的文字：普通文字原样；样式标签包一层；链接 → 下划线术语（点了弹窗内换页）；骰子 → 骰子标签（接线之后做，点了只提示）；认不出的 → 文字。 */
+/** 一段带 {@标签} 的文字：普通文字原样；样式标签包一层；链接 → 下划线术语（点了弹窗内换页）；骰子 → 点了交给骰盘（Shift 直接掷）；认不出的 → 文字。 */
 const props = defineProps<{ text: string; codeSet: string }>()
 const app = useAppStore()
-const toast = useToastStore()
+const libDice = useLibraryDiceStore()
+const diceSource = inject(DICE_SOURCE, null)
 const segs = ref<InlineSeg[]>([])
 const resolved = ref<Record<number, TagResolved>>({})
 let seq = 0
@@ -35,7 +36,7 @@ watch(() => [props.text, props.codeSet], run)
     <component :is="FORMAT_TAGS[seg.tag]" v-else-if="FORMAT_TAGS[seg.tag]"><InlineText :text="seg.content" :code-set="codeSet" /></component>
     <ContentLink v-else-if="resolved[i]?.kind === 'link'" :target="resolved[i].target" :label="resolved[i].label" :code-set="codeSet" />
     <AuthorFragment v-else-if="resolved[i]?.kind === 'markup'" :markup="resolved[i].markup" :code-set="codeSet" inline />
-    <button v-else-if="resolved[i]?.kind === 'dice'" class="lib-dice" type="button" @click="toast.info('骰盘接线稍后开放')">{{ resolved[i].label }}</button>
+    <button v-else-if="resolved[i]?.kind === 'dice'" class="lib-dice" type="button" title="点击交给骰盘，Shift+点击直接掷" @click="libDice.open(resolved[i].entry, codeSet, { source: diceSource || undefined, quick: $event.shiftKey })">{{ resolved[i].label }}</button>
     <template v-else>{{ resolved[i]?.label ?? tagLabel(seg.content, seg.tag) }}</template>
   </template>
 </template>

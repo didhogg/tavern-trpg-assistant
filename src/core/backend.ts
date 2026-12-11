@@ -1,6 +1,7 @@
 // P3 收尾：插件后端服务入口的组装（唯一同时引用 core / library / rules 运行时的地方）。
 // 【库】（含按战役取库、自定义库、下载任务）、结算内核（一个战役一个小窗）、内核存档在这里接好，
 // 界面和状态仓库以后只经 services.backend 取用，不各自 new。
+import type { AiRollsOut } from '../library/runtime/frame/ai-roll-commands'
 import type { BackgroundSave } from './saves/background'
 import { houseExisting, type HouseExisting } from './house-existing'
 import type { TrpgDatabase } from './db'
@@ -174,6 +175,8 @@ export interface Backend {
     books: (ownerKey: string) => Promise<BookChoice[]>
     /** 书的一段正文 → 纯文字（作者 Markdown 默认渲染）。 */
     renderEntries: (set: string, entries: unknown[]) => Promise<string>
+    /** 发送前按骰子 / 骰表记号掷一轮（P7-12；codeSet = 记号里记的中 / 英作者小窗）。 */
+    rolls: (codeSet: string, dice: string[], tables: string[]) => Promise<AiRollsOut>
     /** 开着的库里这几类的候选条目（本战役看得到的；送达时展开成块，文字另取）。 */
     library: (ownerKey: string, kinds: readonly string[]) => Promise<Array<{ ref: EntryRef; prop: string; name: string }>>
     /** 人物 → 作者整机 GG Sheet Export 导出、按体系登记分块（rules/kernel/people-sheet.ts readAiSheet）。 */
@@ -464,6 +467,7 @@ export function createBackend(opts: BackendOptions): Backend {
       return out
     },
     renderEntries: async (set, entries) => String(await (await service.frameOf(getSource(set).codeSet)).call('aiEntries', entries) ?? ''),
+    rolls: async (codeSet, dice, tables) => (await (await service.frameOf(codeSet)).call('aiRolls', dice, tables)) as AiRollsOut,
     library: async (ownerKey, kinds) => {
       const c = (await campaignOf(ownerKey)).library
       const out: Array<{ ref: EntryRef; prop: string; name: string }> = []

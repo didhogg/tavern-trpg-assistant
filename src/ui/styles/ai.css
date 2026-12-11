@@ -190,6 +190,7 @@
 .ai-bans .ai-key__add .trpg-input { width: 160px; }
 .ai-key__add .trpg-input { width: 88px; min-height: 26px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
 .ai-pop__rule, .ai-pop__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.ai-pop__row { display: flex; flex-direction: column; gap: var(--sp-1); }
 .ai-pop__foot { padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
 .ai-pop .ai-ctx__text { max-height: 200px; }
 

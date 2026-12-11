@@ -2,7 +2,7 @@
 import AiEye from '../ai/AiEye.vue'
 import { entryNodeId } from '../../ai/pool'
 import ErrorBanner from './ErrorBanner.vue'
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, provide, ref, shallowRef } from 'vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { chooseEntry, type EntryRef, type EntrySelection } from '../../library/scopes'
 import type { ScopedDetail } from '../../library/scoped'
@@ -12,6 +12,7 @@ import { getSource } from '../../library/sources'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useLibViewStore } from '../../stores/libview'
+import { DICE_SOURCE } from '../../stores/library-dice'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
@@ -96,6 +97,8 @@ function onEntryMenu(key: string): void {
 type State = { kind: 'loading' } | { kind: 'ok'; d: ScopedDetail } | { kind: 'none' } | { kind: 'error'; message: string }
 const state = shallowRef<State>({ kind: 'loading' })
 const detail = computed(() => state.value.kind === 'ok' ? state.value.d : null)
+// 页里的骰子点了交给骰盘时，说明写上这是哪一条（P7-12）
+provide(DICE_SOURCE, computed(() => (detail.value ? itemName(detail.value.item) : '')))
 const tab = ref('body')
 const tabs = [['body', '正文'], ['background', '背景'], ['images', '图片'], ['related', '关联'], ['versions', '版本']] as const
 const enabled = ref(true)

@@ -119,3 +119,12 @@
 .trpg-dfree__preset-body { display: grid; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--bg-side); }
 .trpg-dfree__preset-body .trpg-seg button { flex: 1; min-height: 28px; font-size: var(--fs-xs); }
 .trpg-dfree__strict-rule { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--text2); line-height: 1.6; }
+
+/* 资料骰子（P7-12）：自由骰页顶上那一块，作者给的题目 */
+.trpg-dlib { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-side); }
+.trpg-dlib__head { display: flex; align-items: center; gap: 6px; }
+.trpg-dlib__title { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trpg-dlib__row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.trpg-dlib__row .trpg-btn[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-tint); color: var(--primary-text); }
+.trpg-dlib__num { width: 72px; }
+.trpg-dlib__hint { margin: 0; }

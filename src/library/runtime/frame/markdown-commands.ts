@@ -5,14 +5,70 @@
 // - Markdown → 正文：作者 MarkdownConverter.getEntries（转换器 ConverterEntries.doParseMarkdown 用的同一个），
 //   再照作者编辑器的做法给新写的骰子加标签（makebrew-builderui.js fnPostProcessDice → DiceConvert.getTaggedEntry）。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 作者程序是没有类型的 JS，这里只做转调 */
+import { diceMark, TABLE_END, tableOpen } from '../../../ai/roll-marks'
 import { A, init } from './author'
 import { prepareProp } from './page-prepare'
+
+/** 这个小窗是中文还是英文作者程序（frame.html 所在目录名，main.ts 同一口径）；骰子记号里记下，掷的时候回到同一个小窗。 */
+const frameCodeSet = (): string => new URL('.', location.href).pathname.split('/').filter(Boolean).at(-1) ?? 'en'
+/** 这个标签是不是骰子、是不是升环骰：查作者自己的标签登记表（Renderer.tag.TAG_LOOKUP 里骰子类标签都是 _TagDiceFlavor / _TagDiceFlavorScaling / TagCoinflip）。 */
+function diceKind(tag: string): 'dice' | 'scale' | null {
+  const T = A.Renderer.tag
+  const info = T?.TAG_LOOKUP?.[tag.replace(/^@/, '')]
+  if (!info) return null
+  if (info instanceof T._TagDiceFlavorScaling) return 'scale'
+  return info instanceof T._TagDiceFlavor || info instanceof T.TagCoinflip ? 'dice' : null
+}
+
+/**
+ * 给 AI 的文字带上骰子 / 骰表记号（P7-12 ④，src/ai/roll-marks.ts）：导出期间临时包住作者 Markdown 渲染器的两个口——
+ * 出标签字（_renderString_renderTag，作者在这里把骰子标签写成「2d6」）和出表格（_renderTable）——在作者原样出的字后面 / 前后补记号，
+ * 导出完还原。作者 RendererMarkdown.get() 每次新建一个渲染器，所以包在原型上；几次导出同时进行时只包一次（计数）。
+ * 编辑器的「正文 → Markdown」（entriesToMarkdown）在自己那个渲染器上标 NO_MARKS，不带记号。
+ * 骰子数据用作者自己的 getTagEntry / parseScaleDice（和网页上点骰子是同一份）；表能不能掷用作者 getAutoConvertedRollMode。
+ */
+const NO_MARKS = '__trpgNoRollMarks'
+let marking = 0
+let restore: (() => void) | null = null
+
+function installRollMarks(): void {
+  const proto = A.RendererMarkdown.prototype
+  const set = frameCodeSet()
+  const tagOriginal = proto._renderString_renderTag
+  const tableOriginal = proto._renderTable
+  proto._renderString_renderTag = function (this: any, textStack: string[], meta: unknown, options: unknown, tag: string, text: string) {
+    tagOriginal.call(this, textStack, meta, options, tag, text)
+    if (this[NO_MARKS]) return
+    const kind = diceKind(tag)
+    if (!kind) return
+    try {
+      const entry = kind === 'scale' ? A.Renderer.parseScaleDice(tag, text) : A.Renderer.utils.getTagEntry(tag, text)
+      if (entry && entry.rollable !== false) textStack[0] += diceMark(set, entry)
+    } catch (e) { console.debug('[trpg-assistant] 给 AI 的骰子记号没打上', tag, text, e) }
+  }
+  proto._renderTable = function (this: any, entry: unknown, textStack: string[], meta: unknown, options: unknown) {
+    let rollable: boolean
+    try { rollable = !this[NO_MARKS] && !!A.Renderer.table.getAutoConvertedRollMode(entry) } catch { rollable = false }
+    if (rollable) textStack[0] += `\n${tableOpen(set, entry)}\n`
+    tableOriginal.call(this, entry, textStack, meta, options)
+    if (rollable) textStack[0] += `\n${TABLE_END}\n`
+  }
+  restore = () => { proto._renderString_renderTag = tagOriginal; proto._renderTable = tableOriginal }
+}
+
+async function withRollMarks<T>(fn: () => Promise<T>): Promise<T> {
+  if (marking++ === 0) installRollMarks()
+  try { return await fn() } finally {
+    if (--marking === 0) { restore?.(); restore = null }
+  }
+}
 
 const mod = (path: string): Promise<any> => import(/* @vite-ignore */ new URL(`js/${path}`, location.href).href)
 
 export async function entriesToMarkdown(entries: unknown[]): Promise<string> {
   await init()
   const r = A.RendererMarkdown.get()
+  r[NO_MARKS] = true
   // 作者 ignore 模式：字符串原样写出（含标签）。作者的渲染器是共用的一个实例：只在这一次渲染里换写法，用完还原成作者默认，
   // 免得之后别处（AI 出文字的整条导出）也带着标签原样写出。
   r._renderString = (entry: string, textStack: string[]) => { textStack[0] += entry }
@@ -31,7 +87,7 @@ export async function entriesToMarkdown(entries: unknown[]): Promise<string> {
 /** 一段正文（书的章首 / 小节）→ 给 AI 的纯文字：作者 Markdown 渲染器的默认写法（标签渲成文字）。 */
 export async function aiEntries(entries: unknown[]): Promise<string> {
   await init()
-  return String(A.RendererMarkdown.get().render({ entries: A.MiscUtil.copyFast(entries) }) ?? '').trim()
+  return withRollMarks(async () => String(A.RendererMarkdown.get().render({ entries: A.MiscUtil.copyFast(entries) }) ?? '').trim())
 }
 
 /** 整条导出的结果（P11-2 ④）：whole = 和以前一样的整条文字；body = 不带描述；pieces = 作者拼好的各段；fluff = 描述那一段。 */
@@ -62,6 +118,10 @@ const pieceName = (x: any): string | null => {
  */
 export async function aiMarkdown(prop: string, item: any): Promise<AiMarkdownOut> {
   await init()
+  return withRollMarks(() => aiMarkdownRaw(prop, item))
+}
+
+async function aiMarkdownRaw(prop: string, item: any): Promise<AiMarkdownOut> {
   await prepareProp(prop)
   const ent = A.MiscUtil.copyFast(item)
   const exporting = A.RendererMarkdown.exporting

@@ -2,12 +2,13 @@
 import type { Services } from '../../core/services'
 import type { ResolvedTag } from '../../library/entry-links'
 import type { AuthorMarkup } from '../../library/runtime/frame/author-markup'
+import type { DiceEntry } from '../../library/runtime/frame/dice-commands'
 import { getSource } from '../../library/sources'
 import { tagLabel } from '../../library/inline-text'
 
 export type TagResolved =
   | { kind: 'link'; label: string; target: ResolvedTag }
-  | { kind: 'dice'; label: string }
+  | { kind: 'dice'; label: string; entry: DiceEntry }
   | { kind: 'markup'; markup: AuthorMarkup; label: string }
   | { kind: 'plain'; label: string }
 
@@ -28,7 +29,8 @@ export function resolveTagOnce(s: Services, codeSet: string, tag: string, conten
         if (meta) return { kind: 'link', label: meta.displayText || label, target: meta }
         const frame = await library.service.frameOf(codeSet)
         try {
-          if (await frame.call('diceTag', full, content)) return { kind: 'dice', label }
+          const entry = await frame.call('diceTag', full, content) as DiceEntry | null
+          if (entry) return { kind: 'dice', label, entry }
         } catch (e) {
           // 作者的骰子入口会抛出「不处理此标签」，普通标签仍须交给渲染器。
           if (!(e instanceof Error && e.message.includes(`Unhandled tag "${full}"`))) console.warn('[trpg-assistant] 识别骰子标签失败', full, e)

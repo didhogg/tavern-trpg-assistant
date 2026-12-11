@@ -10,7 +10,9 @@ import Segmented from '../kit/Segmented.vue'
 import { openAiCenter } from './center'
 import { setGuarded } from './book-confirm'
 import { isBookId } from '../../ai/books'
-import { SEND_MODE } from './labels'
+import { SEND_MODE, TABLE_SHOW, TABLE_SHOW_OPTIONS } from './labels'
+import SelectField from '../kit/SelectField.vue'
+import type { AiTableShow } from '../../ai/roll-marks'
 
 /**
  * 眼睛的详细设置浮窗（执行文档 §6.3）：约 260px 贴着眼睛；触屏长按时从底部滑出（sheet）。
@@ -34,6 +36,12 @@ const tokens = computed(() => node.value?.tokens ?? 0)
 const overridden = computed(() => !!node.value && (typeof node.value.overridden === 'number' ? node.value.overridden > 0 : node.value.overridden))
 const manual = computed(() => ai.view.mode === 'manual')
 const showText = ref(false)
+// 这一块里能掷的骰表怎么给 AI（P7-12）：跟通道参数 / 三选一
+const tableOptions = computed(() => [{ value: 'follow', label: `跟通道设置（现在：${TABLE_SHOW[ai.view.channel.tableShow ?? 'result']}）` }, ...TABLE_SHOW_OPTIONS])
+const tableShow = computed({
+  get: () => (block.value?.tableShow?.overridden ? block.value.tableShow.mode : 'follow'),
+  set: (v: string) => { if (typeof props.target === 'string') { const id = props.target; safely(() => ai.setTableShow(id, v === 'follow' ? null : v as AiTableShow)) } },
+})
 
 function safely(run: () => void): void {
   try { run() } catch (error) {
@@ -112,6 +120,10 @@ onBeforeUnmount(() => {
       <p v-if="node && node.mode === 'mixed'" class="ai-sub">几块的送法不一样；点一个就全部改成它。</p>
       <AiBlockKeys v-if="typeof target === 'string'" :id="target" />
       <AiBlockParts v-if="typeof target === 'string' && block?.parts?.length && mode !== 'off' && mode !== 'names'" :id="target" />
+      <label v-if="block?.tableShow && mode !== 'off' && mode !== 'names'" class="ai-pop__row" data-testid="ai-eye-table">
+        <span class="ai-sub">骰表怎么给 AI</span>
+        <SelectField v-model="tableShow" :options="tableOptions" label="这一条里的骰表怎么给 AI" />
+      </label>
       <div v-if="overridden && !manual" class="ai-pop__rule">
         <span class="ai-sub">规则：已手动微调</span>
         <button class="trpg-btn trpg-btn--small" type="button" data-testid="ai-eye-reset" @click="reset"><Icon name="arrow-counter-clockwise" :size="14" />恢复自动</button>

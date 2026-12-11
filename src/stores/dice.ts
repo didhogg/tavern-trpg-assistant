@@ -3,6 +3,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { copyText } from '../host/clipboard'
 import { appendToInput } from '../host/input'
 import { authorDice, type DiceBackend, type DiceRollResult } from '../library/runtime/dice'
+import type { DiceSuccess } from '../library/runtime/frame/dice-commands'
 import {
   EMPTY_BUILDER, addDie, addFateDieInFormula, applyAdvancedModInFormula, applyKeepToFormula, builderText, commentFromLine,
   evalFreeRoll, evaluateTarget, freeLineText, inspectKeepTarget, parseFreeFormula, presetById,
@@ -132,6 +133,8 @@ export const useDiceStore = defineStore('dice', () => {
   const rowCopiedId = ref<number | null>(null)
   const rollError = ref('')
   const pending = ref(false)
+  /** 资料骰子带来的成败门槛（作者 chance / recharge / coinflip）：只对填进来的那条骰式有效，用户改了骰式就作废。 */
+  const outcome = shallowRef<{ formula: string; success: DiceSuccess } | null>(null)
 
   const parsed = computed(() => parseFreeFormula(text.value))
   const error = computed(() => (parsed.value.ok ? rollError.value : parsed.value.error))
@@ -161,7 +164,15 @@ export const useDiceStore = defineStore('dice', () => {
 
   const setPoints = (next: number[] | null): void => { points = next }
   const setBackend = (next: DiceBackend | null): void => { backend = next ?? authorDice }
-  function edit(next: string): void { text.value = next; rollError.value = ''; persist() }
+  function edit(next: string): void { text.value = next; rollError.value = ''; outcome.value = null; persist() }
+  function setOutcome(formula: string, success: DiceSuccess | null): void { outcome.value = success ? { formula: formula.trim(), success } : null }
+  /** 作者的成败判定（render-dice.js：结果 > 上限 − 门槛 = 成功）；没有作者文字时写「成功 / 失败」。 */
+  function outcomeOf(total: number): string | null {
+    const o = outcome.value
+    if (!o || o.formula !== text.value.trim()) return null
+    const ok = total >= o.success.atLeast
+    return `${ok ? (o.success.successText ?? '成功') : (o.success.failureText ?? '失败')}（掷出 ${o.success.atLeast} 或以上算成功）`
+  }
 
   function addOne(sides: number): void {
     singleExpandedKeep.value = false
@@ -251,7 +262,8 @@ export const useDiceStore = defineStore('dice', () => {
     }
 
     const evalRes = prefs.targetOn ? evaluateTarget(selfRes, prefs.evalConfig()) : null
-    const line = freeLineText(selfRes, { target: evalRes })
+    const verdict = outcomeOf(selfRes.total)
+    const line = `${freeLineText(selfRes, { target: evalRes })}${verdict ? ` · ${verdict}` : ''}`
     const rec = record({
       source: 'free',
       note: noteText,
@@ -261,8 +273,8 @@ export const useDiceStore = defineStore('dice', () => {
       total: selfRes.total,
       line,
       ...(selfRes.natural ? { natural: selfRes.natural } : {}),
-      subtitle: evalRes ? `${evalRes.label} · ${evalRes.summary}` : undefined,
-      details: [selfRes.detail, ...(evalRes ? [`${evalRes.label}：${evalRes.summary}`] : [])].filter(Boolean),
+      subtitle: [evalRes ? `${evalRes.label} · ${evalRes.summary}` : '', verdict ?? ''].filter(Boolean).join(' · ') || undefined,
+      details: [selfRes.detail, ...(evalRes ? [`${evalRes.label}：${evalRes.summary}`] : []), ...(verdict ? [verdict] : [])].filter(Boolean),
       free: { formula: text.value.trim(), note: noteText, targetOn: prefs.targetOn, targetMode: 'single', target: snap },
     })
     last.value = rec
@@ -387,7 +399,7 @@ export const useDiceStore = defineStore('dice', () => {
   }
 
   return {
-    text, mode, note, presets, history, last, lastFree, settingsOpen, settingsTab, recentFree,
+    text, mode, note, presets, history, last, lastFree, settingsOpen, settingsTab, recentFree, outcome, setOutcome,
     fillState, copied, rowFill, rowCopiedId, error, rollError, builder, canRoll, keepTarget, keepMode, pending,
     setOwner, setPoints, setBackend, addOne, removeOne, addFate, step, clear, setText, setMode, setNote,
     setKeepMode, setKeepCount, applyAdvanced, openSettings, record, roll, repeatRecord,

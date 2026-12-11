@@ -11,7 +11,8 @@ import type { EventHandler } from './types'
  * - 生成前：GENERATION_AFTER_COMMANDS 等送达内容算完（最多等 waitMs，算不完就用上一份，不卡住发送）。
  */
 /** scan = 这段字参与世界书扫描（里面提到的名字能触发提到才送）。本插件的常驻块目前一律不扫（见 ai/delivery.ts）。 */
-export interface AiConstant { key: string; text: string; scan: boolean }
+/** id = 块编号（names/<组>、head/<说明>、outlet/<出口>）；key = 酒馆键（前缀 + 序号 + 编号，酒馆按键名排序）；macro = 这一格只是 {{outlet::…}} 宏，不算本插件的正文。 */
+export interface AiConstant { key: string; id: string; text: string; scan: boolean; macro?: boolean }
 export interface AiDeliveryPayload {
   constants: AiConstant[]
   entries: Array<Record<string, unknown>>
@@ -70,6 +71,8 @@ export class AiChannelHost {
   constructor(private readonly deps: {
     /** 生成前等送达算完。 */
     ready: () => Promise<void>
+    /** 算完之后、酒馆拼提示词之前再做的一步（P7-12：重掷「本次骰出」并换上新文字）。 */
+    beforeSend?: () => Promise<void>
     onRun: (run: AiRunRecord) => void
     onCalibrate: (c: AiCalibration) => void
     /** 本插件这一轮真正送进去的文字（AI 中心「本插件提示词」）。 */
@@ -115,7 +118,7 @@ export class AiChannelHost {
     for (const key of this.ownKeys) if (!keep.has(key)) this.removeKey(ctx, key)
     for (const c of next.constants) {
       if (!c.key.startsWith(KEY_PREFIX)) throw new Error(`常驻键必须带 ${KEY_PREFIX} 前缀：${c.key}`)
-      const block = c.key.slice(KEY_PREFIX.length)
+      const block = c.id
       ctx.setExtensionPrompt(c.key, c.text, next.channel.position, next.channel.depth, c.scan, next.channel.role, () => !this.skipped.has(block))
       this.ownKeys.add(c.key)
     }
@@ -180,7 +183,7 @@ export class AiChannelHost {
     const texts = d.chat.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '')))
     if (this.deps.onSent) {
       const candidates = [
-        ...this.payload.constants.filter((c) => !this.skipped.has(c.key.slice(KEY_PREFIX.length))).map((c) => ({ id: c.key.slice(KEY_PREFIX.length), text: c.text })),
+        ...this.payload.constants.filter((c) => !c.macro && !this.skipped.has(c.id)).map((c) => ({ id: c.id, text: c.text })),
         ...this.payload.entries.filter((e) => this.run?.activated.includes(Number(e.uid))).map((e) => ({ id: String(e.comment ?? e.uid), text: String(e.content ?? '') })),
       ].filter((x) => x.text.trim())
       // 和 containedIn 同一口径（空白压成一格、比前 200 字）；只用来定先后与有没有进去，酒馆整份提示词不留
@@ -196,7 +199,7 @@ export class AiChannelHost {
     if (d.dryRun) return
     const all = texts.join('\n')
     const expected = [
-      ...this.payload.constants.filter((c) => !this.skipped.has(c.key.slice(KEY_PREFIX.length))).map((c) => ({ id: c.key.slice(KEY_PREFIX.length), text: c.text })),
+      ...this.payload.constants.filter((c) => !c.macro && !this.skipped.has(c.id)).map((c) => ({ id: c.id, text: c.text })),
       ...this.payload.entries.filter((e) => this.run?.activated.includes(Number(e.uid))).map((e) => ({ id: String(e.comment ?? e.uid), text: String(e.content ?? '') })),
     ]
     this.deps.onCalibrate({ at: Date.now(), missing: expected.filter((x) => !containedIn(all, x.text)).map((x) => x.id) })
@@ -207,7 +210,9 @@ export class AiChannelHost {
     const wait = this.deps.waitMs ?? 3000
     let timer: ReturnType<typeof setTimeout> | undefined
     await Promise.race([
-      this.deps.ready().catch((e: unknown) => console.warn('[trpg-assistant] AI 送达内容没算完，用上一份', e)),
+      this.deps.ready()
+        .then(() => this.deps.beforeSend?.())
+        .catch((e: unknown) => console.warn('[trpg-assistant] AI 送达内容没算完，用上一份', e)),
       new Promise<void>((r) => { timer = setTimeout(r, wait) }),
     ])
     if (timer !== undefined) clearTimeout(timer)

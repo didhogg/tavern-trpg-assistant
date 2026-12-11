@@ -12,6 +12,7 @@ import FreeAdvancedBar from './FreeAdvancedBar.vue'
 import FreeResult from './FreeResult.vue'
 import FreeSettingsDrawer from './FreeSettingsDrawer.vue'
 import FreeTargetBar from './FreeTargetBar.vue'
+import LibraryDiceBar from './LibraryDiceBar.vue'
 
 const props = withDefaults(defineProps<{ animate?: boolean; wide?: boolean }>(), { animate: true, wide: false })
 const emit = defineEmits<{ rolled: []; 'toggle-anim': [] }>()
@@ -83,6 +84,8 @@ defineExpose({ rolling, tumble, shown, roll })
     </div>
 
     <FreeTargetBar v-if="prefs.targetOn" />
+
+    <LibraryDiceBar />
 
     <div>
       <div class="trpg-dice__row">

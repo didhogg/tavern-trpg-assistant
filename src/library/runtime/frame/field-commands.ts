@@ -45,10 +45,10 @@ export async function authorFields(prop: string, item: any): Promise<AuthorField
   const lines: AuthorLine[] = []
   if (rule) {
     try {
-      const { value: fields, marker, links } = collectAuthorLinks(() => rule(item), { tables: false })
+      const { value: fields, marker, links, dice } = collectAuthorLinks(() => rule(item), { tables: false })
       for (const [label, value] of fields) {
         const v = Array.isArray(value) ? listText(value) : text(value)
-        const markup = typeof value === 'string' && value.includes(marker) ? { html: value, marker, links } : undefined
+        const markup = typeof value === 'string' && value.includes(marker) ? { html: value, marker, links, ...(dice.length ? { dice } : {}) } : undefined
         if (v || markup) lines.push({ label, value: v, ...(markup ? { markup } : {}) })
       }
     } catch (e) {

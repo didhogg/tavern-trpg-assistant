@@ -114,8 +114,8 @@ describe('酒馆那一头', () => {
     const cal: Array<{ missing: string[] }> = []
     const host = new AiChannelHost({ ready: async () => undefined, onRun: (r) => runs.push(r), onCalibrate: (c) => cal.push(c) })
     host.attach()
-    host.apply({ constants: [{ key: extensionKey('a'), text: '甲', scan: true }, { key: extensionKey('b'), text: '乙', scan: false }], entries: [{ uid: 7, world: WI_WORLD, content: '丙的原文', comment: 'c' }], channel: { position: 1, depth: 1, role: 0 } })
-    host.apply({ constants: [{ key: extensionKey('a'), text: '甲2', scan: true }], entries: [{ uid: 7, world: WI_WORLD, content: '丙的原文', comment: 'c' }], channel: { position: 1, depth: 1, role: 0 } })
+    host.apply({ constants: [{ key: extensionKey('a'), id: 'a', text: '甲', scan: true }, { key: extensionKey('b'), id: 'b', text: '乙', scan: false }], entries: [{ uid: 7, world: WI_WORLD, content: '丙的原文', comment: 'c' }], channel: { position: 1, depth: 1, role: 0 } })
+    host.apply({ constants: [{ key: extensionKey('a'), id: 'a', text: '甲2', scan: true }], entries: [{ uid: 7, world: WI_WORLD, content: '丙的原文', comment: 'c' }], channel: { position: 1, depth: 1, role: 0 } })
     expect(prompts[extensionKey('a')].value).toBe('甲2')
     expect(extensionKey('b') in prompts).toBe(false)
     const chatLore: unknown[] = [{ world: 'w', uid: 1 }]
@@ -143,7 +143,7 @@ describe('酒馆那一头', () => {
     const host = new AiChannelHost({ ready: async () => undefined, onRun: () => undefined, onCalibrate: () => undefined, onSent: (p) => sent.push(p) })
     host.attach()
     host.apply({
-      constants: [{ key: extensionKey('a'), text: '【甲】甲的全文', scan: false }, { key: extensionKey('names/g'), text: '【乙组】乙1、乙2', scan: false }, { key: extensionKey('z'), text: '【没进去】', scan: false }],
+      constants: [{ key: extensionKey('a'), id: 'a', text: '【甲】甲的全文', scan: false }, { key: extensionKey('names/g'), id: 'names/g', text: '【乙组】乙1、乙2', scan: false }, { key: extensionKey('z'), id: 'z', text: '【没进去】', scan: false }],
       entries: [{ uid: 7, world: WI_WORLD, content: '【丙】丙的原文', comment: 'c' }, { uid: 8, world: WI_WORLD, content: '【丁】没提到', comment: 'd' }],
       channel: { position: 1, depth: 1, role: 0 },
     })

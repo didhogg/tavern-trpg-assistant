@@ -1,8 +1,9 @@
-import { defineComponent, h, shallowRef, watch, type PropType, type VNodeChild } from 'vue'
+import { defineComponent, h, inject, shallowRef, watch, type PropType, type VNodeChild } from 'vue'
 import type { ResolvedTag } from '../../library/entry-links'
 import type { AuthorMarkup } from '../../library/runtime/frame/author-markup'
 import { useAppStore } from '../../stores/app'
-import { useToastStore } from '../../stores/toast'
+import { DICE_SOURCE, useLibraryDiceStore } from '../../stores/library-dice'
+import type { DiceEntry } from '../../library/runtime/frame/dice-commands'
 import ContentLink from './ContentLink.vue'
 import RollTable from './RollTable.vue'
 import { MARKUP_ATTRS, MARKUP_DISCARDED as discarded, MARKUP_ELEMENTS as elements, markupClass } from '../../library/author-markup-rules'
@@ -20,12 +21,25 @@ function authorFilter(path: string, codeSet: string): string | null {
   return new URL(path, codeSet === 'cn' ? 'https://5e.kiwee.top/' : 'https://5e.tools/').href
 }
 
+export const TABLE_ROLL = Symbol('trpg-table-roll')
+
+/** 这颗骰子叫什么：作者 _pRollerClick_attemptToGetNameOfRoll 同款（骰子自带名字 → 最近的 data-roll-name-ancestor 的属性或文字）。 */
+function rollName(node: Element, entry: DiceEntry): string {
+  if (entry.name) return entry.name
+  const anc = node.closest('[data-roll-name-ancestor]')
+  if (!anc) return ''
+  return anc.getAttribute('data-roll-name-ancestor') || (anc.textContent ?? '').trim().replace(/[.,:。，：]$/, '')
+}
+
 /** Interpret inert author markup as Vue nodes. Only authored link targets become controls. */
 export default defineComponent({
   props: { markup: { type: Object as PropType<AuthorMarkup>, required: true }, codeSet: { type: String, required: true }, inline: Boolean },
   setup(props) {
     const app = useAppStore()
-    const toast = useToastStore()
+    const libDice = useLibraryDiceStore()
+    const diceSource = inject(DICE_SOURCE, null)
+    /** 外面是随机表（RollTable）时，表头的骰子 = 掷这张表（作者：th[data-rd-isroller] 上的骰子走表格掷骰）。 */
+    const rollTable = inject<(() => void) | null>(TABLE_ROLL, null)
     const resolved = shallowRef<Record<number, ResolvedTag>>({})
     const nodes = shallowRef<Node[]>([])
     watch(() => [props.markup, props.codeSet] as const, ([markup, codeSet], _, onCleanup) => {
@@ -64,7 +78,17 @@ export default defineComponent({
       }
       // 作者标的骰子（{@dice} {@damage} {@hit} 等渲染出的 ve-roller / render-roller）：画成带下划线的文字（驾驶员 2026-11-13：不要骰子图标和框），和 InlineText 同一个样子
       if (node.classList.contains('ve-roller') || node.classList.contains('render-roller')) {
-        return h('button', { key, class: 'lib-dice', type: 'button', title: node.getAttribute('title') ?? undefined, onClick: () => toast.info('骰盘接线稍后开放') }, node.textContent ?? '')
+        const label = node.textContent ?? ''
+        if (rollTable && node.closest('th[data-rd-isroller="true"]')) {
+          return h('button', { key, class: 'lib-dice', type: 'button', title: '掷这张表', onClick: () => rollTable() }, label)
+        }
+        const diceMark = node.getAttribute('data-trpg-dice')
+        const entry = diceMark?.startsWith(`${props.markup.marker}:`) ? props.markup.dice?.[Number(diceMark.slice(props.markup.marker.length + 1))] as DiceEntry | undefined : undefined
+        if (!entry) return h('span', { key }, label)
+        return h('button', {
+          key, class: 'lib-dice', type: 'button', title: '点击交给骰盘，Shift+点击直接掷',
+          onClick: (e: MouseEvent) => void libDice.open(entry, props.codeSet, { source: diceSource?.value, name: rollName(node, entry), quick: e.shiftKey }),
+        }, label)
       }
       const children = [...node.childNodes].map((child, i) => draw(child, `${key}.${i}`))
       const mark = node.getAttribute('data-trpg-link')

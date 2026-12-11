@@ -23,12 +23,12 @@ const generic = (): ((ent: any) => string) => A.Renderer.hover.getFnRenderCompac
 
 /** 跑一次作者渲染：收链接和表格，去掉作者的名字行（标题栏已经显示名字）。 */
 function run(fn: (ent: any) => string, item: any): AuthorMarkup | null {
-  const { value, marker, links, tables } = collectAuthorLinks(() => String(fn(item) ?? ''))
+  const { value, marker, links, tables, dice } = collectAuthorLinks(() => String(fn(item) ?? ''))
   if (!value.trim()) return null
   const tpl = document.createElement('template')
   tpl.innerHTML = `<table>${value}</table>`
   tpl.content.querySelectorAll('th.ve-stats__th-name').forEach((th) => th.closest('tr')?.remove())
-  return { html: tpl.innerHTML, marker, links, tables }
+  return { html: tpl.innerHTML, marker, links, tables, ...(dice.length ? { dice } : {}) }
 }
 
 /**

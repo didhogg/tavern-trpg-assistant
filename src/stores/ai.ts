@@ -4,6 +4,7 @@ import { isBannedKey, liveActorIds, pruneAiSettings, readAiSettings, type AiChan
 import { clearOverrides, presetOf, resetPreset as resetPresetOf, setNode, setOverrideMode, switchMode } from '../ai/tree'
 import { aiView, summarize, type AiView, type AiViewBlock, type AiViewNode } from '../ai/view'
 import { importSaveRefs as importSaveRefsOf } from '../ai/pool'
+import type { AiTableShow } from '../ai/roll-marks'
 import { bookChain, isBookId, type BookChoice, type BookId, type BookOutline } from '../ai/books'
 import { hashValue } from '../core/hash'
 import { systemSpec } from '../rules/system-modules'
@@ -271,6 +272,19 @@ export const useAiStore = defineStore('ai', () => {
     })
   }
 
+  /** 这一块里的骰表怎么给 AI（P7-12）：null = 去掉手改，跟通道参数。 */
+  function setTableShow(blockId: string, show: AiTableShow | null): void {
+    write((cur) => {
+      const next: AiOverride = { ...(cur.overrides[blockId] ?? {}) }
+      if (show) next.tableShow = show
+      else delete next.tableShow
+      const overrides = { ...cur.overrides }
+      if (Object.keys(next).length) overrides[blockId] = next
+      else delete overrides[blockId]
+      return { ...cur, overrides }
+    })
+  }
+
   /** 不当触发词（P11-2 ②）：加进名单 / 从名单拿掉；自动生成的触发词遇到名单里的词就不用。 */
   function banKey(word: string): void {
     const w = word.trim()
@@ -323,5 +337,5 @@ export const useAiStore = defineStore('ai', () => {
     return tokens !== null && tokens > settings.value.channel.chapterLimit ? tokens : null
   }
 
-  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, setPart, banKey, unbanKey, importSaveRefs, skipOnce, flip, look, tick, resetAll, preview, books, outline, peek, overLimit, lightMode, shownOf, clearBook, measure }
+  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, setPart, setTableShow, banKey, unbanKey, importSaveRefs, skipOnce, flip, look, tick, resetAll, preview, books, outline, peek, overLimit, lightMode, shownOf, clearBook, measure }
 })

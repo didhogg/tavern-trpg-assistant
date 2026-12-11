@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AI_TABLE_SHOW, type AiTableShow } from './roll-marks'
 
 /**
  * AI 开关表（P11-1 T1，执行文档 §4.6）：存档里 workspace.data.ai，只存开关和手改，不存任何资料内容
@@ -44,6 +45,8 @@ export const aiOverrideSchema = z.object({
   sticky: count.nullable().optional(),
   /** 资料条目里各块的手改送法（块编号 = 段名#第几个同名；描述 = fluff）。 */
   parts: z.record(z.string(), z.enum(AI_PART_MODES)).optional(),
+  /** 这一块里能掷的骰表怎么给 AI（P7-12）；不写 = 跟通道参数。 */
+  tableShow: z.enum(AI_TABLE_SHOW).optional(),
 })
 export type AiOverride = z.infer<typeof aiOverrideSchema>
 
@@ -74,6 +77,13 @@ export const aiChannelSchema = z.object({
   compact: z.boolean().nullable(),
   /** 书的整章 / 整本设常驻时，超过这么多 token 先确认（T7，§6.7 第 5 条）。老存档没有这一项 = 默认值。 */
   chapterLimit: count,
+  /** 骰式后面跟本次骰出的结果（P7-12，驾驶员 12-12：默认跟，每次发送前重掷）；null = 默认（跟）。 */
+  diceResults: z.boolean().nullable(),
+  /**
+   * 能掷的骰表怎么给 AI（P7-12，驾驶员 12-12）：result = 只给本次骰出的那一行（默认，三种模式都是；手动模式点亮 = 选了送这张表，
+   * 显示方式另算）；full = 整张；both = 整张 + 本次骰出。null = 默认（只给结果）。
+   */
+  tableShow: z.enum(AI_TABLE_SHOW).nullable(),
 })
 export type AiChannel = z.infer<typeof aiChannelSchema>
 
@@ -108,7 +118,7 @@ export function defaultAiSettings(): AiSettings {
     presetTweaks: {},
     overrides: {},
     manualSnapshot: null,
-    channel: { position: 1, depth: 1, role: 0, scanDepth: null, sticky: null, recursion: null, compact: null, chapterLimit: 3000 },
+    channel: { position: 1, depth: 1, role: 0, scanDepth: null, sticky: null, recursion: null, compact: null, chapterLimit: 3000, diceResults: null, tableShow: null },
     bannedKeys: [],
   }
 }
@@ -187,6 +197,11 @@ export function effectiveRecursion(settings: Pick<AiSettings, 'mode' | 'channel'
 export function effectiveCompact(settings: Pick<AiSettings, 'mode' | 'channel'>): boolean {
   return settings.channel.compact ?? settings.mode !== 'manual'
 }
+
+/** 骰式后跟不跟本次骰出的结果（默认跟）。 */
+export const effectiveDiceResults = (settings: Pick<AiSettings, 'channel'>): boolean => settings.channel.diceResults ?? true
+/** 一块里的骰表怎么给 AI：这一块手改过按手改，否则按通道参数，都没设 = 只给结果。 */
+export const effectiveTableShow = (settings: Pick<AiSettings, 'channel'>, override?: Pick<AiOverride, 'tableShow'>): AiTableShow => override?.tableShow ?? settings.channel.tableShow ?? 'result'
 
 /** 不当触发词：比的时候不分大小写、去掉两头空白。 */
 export function isBannedKey(banned: readonly string[], key: string): boolean {

@@ -1,14 +1,17 @@
 import { shallowRef } from 'vue'
 import { bookOf, bookText, booksInSettings, chapterOutline, type BookId, type BookOutline } from '../ai/books'
-import { autoKeys, blockText, extensionKey, KEY_PREFIX, namesLine, nameVariants, planDelivery, triggerKeys, uidOf, withCandidates, worldInfoEntry, type DeliveryPlan } from '../ai/delivery'
+import { autoKeys, blockText, KEY_PREFIX, namesLine, nameVariants, planDelivery, triggerKeys, uidOf, withCandidates, worldInfoEntry, WI_OUTLET_POSITION, type DeliveryPlan } from '../ai/delivery'
+import { layout, outletOf } from '../ai/layout'
+import { applyMarks, hasMarks, hasTables, type RollResults } from '../ai/roll-marks'
+import { rollMarks } from '../ai/rolls'
 import { entryNodeId, type SavePool } from '../ai/pool'
 import type { PersonBlock } from '../ai/people-text'
-import { effectiveCompact, effectiveRecursion, type AiSettings } from '../ai/settings'
+import { effectiveCompact, effectiveDiceResults, effectiveRecursion, effectiveTableShow, type AiOverride, type AiSendMode, type AiSettings } from '../ai/settings'
 import { compactText } from '../ai/compact'
 import { composeEntry, FLUFF_KEY, partId, partTitle, type PartPlan } from '../ai/parts'
 import { buildTree } from '../ai/sources'
 import { AiTokens, ownText, type AiText } from '../ai/texts'
-import { activePool, activeRules, effectiveMode, type AiTree } from '../ai/tree'
+import { activePool, activeRules, effectiveMode, type AiNode, type AiTree } from '../ai/tree'
 import type { Backend } from '../core/backend'
 import { refKey } from '../core/saves/split'
 import { AiChannelHost, entryTemplate, tokenCounter, type AiCalibration, type AiConstant, type AiSentSnapshot, type AiRunRecord } from '../host/ai-channel'
@@ -46,6 +49,27 @@ export interface AiSnapshot {
   keys: Map<string, string[]>
   /** 资料条目里每一块的送法与原文（P11-2 ④；块编号 → 各块）。 */
   parts: Map<string, PartPlan[]>
+  /** 文字里有能掷的骰表的块（P7-12；眼睛详细设置里「骰表怎么给 AI」只对这些出现）。 */
+  rollTables?: Set<string>
+}
+
+/** refresh 算好、emit 要用的一份（发送前重掷时复用，不重新导出）。 */
+interface EmitState {
+  n: number
+  ownerKey: string
+  settings: AiSettings
+  tree: AiTree
+  plan: DeliveryPlan
+  rules: Record<string, AiSendMode>
+  outlines: BookOutline[]
+  /** 送出文字（去过累赘写法；骰子 / 骰表记号还在）。 */
+  texts: Map<string, AiText & { names?: string[] }>
+  parts: Map<string, PartPlan[]>
+  problems: Map<string, string>
+  empty: Set<string>
+  errors: string[]
+  pending: EntryRef[]
+  backend: Backend
 }
 
 export interface AiDeliveryDeps {
@@ -86,6 +110,8 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
 
   const host = new AiChannelHost({
     ready: () => current,
+    // 每次真正生成前（预演也算）：用最近一份文字重掷一轮，「本次骰出」每次都是新的
+    beforeSend: async () => { if (last && last.n === seq && deps.settings().enabled) await emit(last) },
     onRun: (run) => { lastRun.value = run },
     onCalibrate: (c) => { calibration.value = c; skippedList.value = host.skippedBlocks() },
     onSent: (p) => { sent.value = p },
@@ -290,13 +316,46 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
       for (const [id, t] of texts) texts.set(id, { ...t, text: compactText(t.text) })
       for (const [id, list] of parts) parts.set(id, list.map((p) => ({ ...p, text: compactText(p.text) })))
     }
+    const state: EmitState = { n, ownerKey, settings, tree, plan, rules, outlines, texts, parts, problems, empty, errors, pending, backend }
+    last = state
+    await emit(state)
+    if (n !== seq) return
+    if (errors.length) console.warn('[trpg-assistant] AI 送达：有几块没出文字', errors)
+    if (pending.length) void warmLibrary(ownerKey, pending)
+  }
 
-    // 只给名字：每组一行（书 = 每章一行目录大纲）
-    const constants: AiConstant[] = []
+  /**
+   * 掷骰 → 排版 → 交给酒馆（P7-12 ④）。文字（含骰子 / 骰表记号）在 refresh 里算好；这一步每次真正生成前都再跑一遍（host beforeSend），
+   * 所以「本次骰出」每次发送都是新掷的。不重新导出、不重新取存档。
+   */
+  let last: EmitState | null = null
+  async function emit(state: EmitState): Promise<void> {
+    const { n, settings, tree, plan, rules, outlines, backend } = state
+    const problems = new Map(state.problems)
+    const errors = [...state.errors]
+    const fail = (b: { id: string; label: string }, why: string): void => { problems.set(b.id, why); errors.push(`${b.label}：${why}`) }
+
+    // 骰子 / 骰表：这一轮要送的文字里有记号就按记号掷（掷不成就只去掉记号，表格整张送，不丢内容）
+    const raw = [...state.texts.values()].map((t) => t.text).concat([...state.parts.values()].flatMap((list) => list.map((p) => p.text)))
+    let rolled: RollResults | null = null
+    if (raw.some(hasMarks)) {
+      try { rolled = await rollMarks(raw, (set, dice, tables) => backend.ai.rolls(set, dice, tables)) } catch (e) { console.warn('[trpg-assistant] AI 送达：发送前掷骰失败，骰式不跟结果', e) }
+    }
+    if (n !== seq) return
+    const withDice = effectiveDiceResults(settings)
+    const apply = (id: string, text: string): string => applyMarks(text, rolled, { dice: withDice, table: effectiveTableShow(settings, settings.overrides[id]) })
+    const texts = new Map<string, AiText & { names?: string[] }>()
+    for (const [id, t] of state.texts) texts.set(id, { ...t, text: apply(id, t.text) })
+    const parts = new Map<string, PartPlan[]>()
+    for (const [id, list] of state.parts) parts.set(id, list.map((p) => ({ ...p, text: apply(id, p.text) })))
+
+    // 常驻块与只给名字的行（书 = 每章一行目录大纲）
+    const constantTexts = new Map<string, string>()
     for (const b of plan.constant) {
       const t = texts.get(b.id)
-      if (t) constants.push({ key: extensionKey(b.id), text: blockText(t.title, t.text), scan: false })
+      if (t) constantTexts.set(b.id, blockText(t.title, t.text))
     }
+    const names: Array<{ id: string; group: string; text: string }> = []
     // 类名要开作者小窗取（刷新后第一次约 2 秒）：只有资料分类的名单行用得上，用不上就不取
     const props = [...plan.names.keys()].some((g) => g.startsWith('entry/'))
       ? await categoryNames(backend.texts).catch(() => ({} as Record<string, string>))
@@ -310,21 +369,27 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
           const ci = outline?.chapters.findIndex((c) => c.nodeId === ch.id) ?? -1
           if (!outline || ci < 0) continue
           const sections = outline.chapters[ci].blocks.filter((blk) => !blk.nodeId.endsWith('/_intro') && effectiveMode(tree.byId.get(blk.nodeId)!, settings, rules).mode === 'names').map((blk) => blk.name)
-          constants.push({ key: extensionKey(`names/${ch.id}`), text: `【书（只给目录）】${chapterOutline(outline, ci, sections)}`, scan: false })
+          names.push({ id: `names/${ch.id}`, group: ch.id, text: `【书（只给目录）】${chapterOutline(outline, ci, sections)}` })
         }
         continue
       }
       const prop = group.split('/')[2]
       const label = group.startsWith('entry/') && prop ? props[prop] ?? node.label : node.label
-      constants.push({ key: extensionKey(`names/${group}`), text: namesLine(label, items.map((i) => i.label)), scan: false })
+      names.push({ id: `names/${group}`, group, text: namesLine(label, items.map((i) => i.label)) })
     }
 
-    // 提到才送：虚拟世界书条目
+    // 提到才送：虚拟世界书条目，放进各自的出口（人 → 他那一格；资料 → 资料区；书 → 书）
     const template = await entryTemplate()
     const recursion = effectiveRecursion(settings)
     const entries: Array<Record<string, unknown>> = []
+    const outlets = new Set<string>()
     uids.clear()
     const keyMap = new Map<string, string[]>()
+    const push = (b: AiNode, id: string, text: string, keys: string[], override?: AiOverride): void => {
+      const outlet = outletOf(id)
+      outlets.add(outlet)
+      entries.push({ ...worldInfoEntry(template, { ...b, id }, text, keys, settings.channel, recursion, override), position: WI_OUTLET_POSITION, outletName: outlet })
+    }
     for (const b of plan.mention) {
       const t = texts.get(b.id)
       if (!t) continue
@@ -332,7 +397,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
       const keys = b.id.startsWith('book/') ? (override?.keys?.length ? override.keys : autoKeys((t.names ?? []).flatMap(nameVariants), settings.bannedKeys)) : triggerKeys(tree, b, override, t.names ?? [], settings.bannedKeys)
       if (!keys.length) { fail(b, '没有触发词（可手填；或看看是不是都在「不当触发词」名单里）'); continue }
       keyMap.set(b.id, keys)
-      entries.push(worldInfoEntry(template, b, blockText(t.title, t.text), keys, settings.channel, recursion, override))
+      push(b, b.id, blockText(t.title, t.text), keys, override)
       uids.set(uidOf(b.id), b.id)
     }
     // 资料条目里「提到才送」的块：各自一条，用块名触发（描述用条目的叫法）
@@ -344,17 +409,26 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
         const keys = autoKeys(p.key === FLUFF_KEY ? (t.names ?? []).flatMap(nameVariants) : nameVariants(p.name), settings.bannedKeys)
         if (!keys.length) { fail({ id, label: `${b.label}·${p.name}` }, '没有触发词（可手填；或看看是不是都在「不当触发词」名单里）'); continue }
         keyMap.set(id, keys)
-        entries.push(worldInfoEntry(template, { ...b, id }, blockText(partTitle(t.title, p.name), p.text), keys, settings.channel, recursion))
+        push(b, id, blockText(partTitle(t.title, p.name), p.text), keys)
         uids.set(uidOf(id), b.id)
       }
     }
+
+    // 排版：开头说明 → 持久数据 → 触发资料；一格一个常驻键，键名带序号（酒馆按键名排序）
+    const slots = layout({ tree, plan, constants: constantTexts, names, outlets, withDice: withDice && !!rolled?.dice.size })
+    const constants: AiConstant[] = slots.map((slot, i) => {
+      const key = `${KEY_PREFIX}${String(i).padStart(4, '0')}|${slot.id}`
+      return slot.kind === 'text'
+        ? { key, id: slot.id, text: slot.text, scan: false }
+        : { key, id: slot.id, text: `{{outlet::${slot.outlet}}}`, scan: false, macro: true }
+    })
     if (n !== seq) return
     host.apply({ constants, entries, channel: settings.channel })
-    snapshot.value = { at: Date.now(), tree, plan, texts, problems, empty, keys: keyMap, parts }
+    const rollTables = new Set<string>()
+    for (const [id, t] of state.texts) if (hasTables(t.text) || (state.parts.get(id) ?? []).some((p) => hasTables(p.text))) rollTables.add(id)
+    snapshot.value = { at: Date.now(), tree, plan, texts, problems, empty: state.empty, keys: keyMap, parts, rollTables }
     void countTokens(texts, constants, parts)
-    status.value = { at: Date.now(), enabled: true, constant: constants.length, mention: entries.length, names: plan.names.size, libraryPending: pending.length, errors }
-    if (errors.length) console.warn('[trpg-assistant] AI 送达：有几块没出文字', errors)
-    if (pending.length) void warmLibrary(ownerKey, pending)
+    status.value = { at: Date.now(), enabled: true, constant: constants.filter((c) => !c.macro && !c.id.startsWith('head/')).length, mention: entries.length, names: plan.names.size, libraryPending: state.pending.length, errors }
   }
 
   /** 数各块 token（不挡送达）：数过的先给，其余一批批一起数，每数完一批换一份新表，界面跟着更新。 */
@@ -373,8 +447,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     }
     // 只给名字的一行（names/<组>）也是常驻送出去的字，一样要数
     for (const k of constants) {
-      const id = k.key.slice(KEY_PREFIX.length)
-      if (id.startsWith('names/')) all.push([id, k.text])
+      if (k.id.startsWith('names/') || k.id.startsWith('head/')) all.push([k.id, k.text])
     }
     const next = new Map<string, number>()
     const todo: Array<[string, string]> = []

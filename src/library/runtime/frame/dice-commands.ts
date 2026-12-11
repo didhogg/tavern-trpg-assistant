@@ -105,3 +105,160 @@ export async function diceRoll(formula: string, points?: number[]): Promise<Dice
     A.RollerUtil._randomise = original
   }
 }
+
+// ── 资料里的骰子：作者「点骰子」整机（render-dice.js pRollerClickUseData → pRollerClick → getEventModifiedRollMeta → _pHandleRoll2）
+// 作者在网页里用菜单和输入框问的几样，这里交回成题目（dicePlan），用户在骰盘里答完再按作者同一套办法拼出最终骰式（diceResolve）。
+// 不自己判断：几种骰式（分号）、要填的数（#$prompt_number$#）、升环（prompt）、PB / 召唤环阶 / 召唤等级（作者词法标记）、
+// 重击 / 减半 / 优势 / 劣势（getEventModifiedRollMeta）、成败门槛（successThresh / successMax）全部照作者。
+
+/** 作者打包在骰子上的数据（Renderer.utils.getTagEntry / data-packed-dice）。 */
+export interface DiceEntry {
+  type?: string
+  toRoll?: unknown
+  name?: string
+  displayText?: string
+  subType?: string
+  d20mod?: string
+  prompt?: { entry?: string; mode?: string; options?: Record<string, string> }
+  successThresh?: number
+  successMax?: number
+  chanceSuccessText?: string
+  chanceFailureText?: string
+  autoRoll?: boolean
+  rollable?: boolean
+}
+
+export interface DicePrompt { min: number; max: number | null; default: number }
+export interface DiceNeeds { pb: boolean; spellLevel: boolean; classLevel: boolean }
+/** label = 作者菜单里这一种的写法（要填的数显示成 (𝑛)，pRollerClickUseData 同款）。 */
+export interface DiceOptionPlan { formula: string; label: string; prompts: DicePrompt[]; needs: DiceNeeds }
+export interface DiceSuccess { atLeast: number; successText: string | null; failureText: string | null }
+export type DicePlan =
+  | {
+    ok: true
+    name: string | null
+    display: string
+    options: DiceOptionPlan[]
+    /** 升环：作者 prompt。levels 按作者顺序（键升序），add = 这一环加的骰（基础环为 null）。 */
+    scaling: { title: string; mode: 'spell' | 'psi'; levels: Array<{ key: string; add: string | null }> } | null
+    /** 按住 Shift / Ctrl 作者会怎么改：伤害 = 重击 / 减半；d20 = 优势 / 劣势；其余作者是「掷两次」，骰盘不提供。 */
+    modifiers: 'damage' | 'd20' | null
+    success: DiceSuccess | null
+  }
+  | { ok: false; reason: string }
+
+export interface DiceChoice {
+  option?: number
+  prompts?: number[]
+  level?: string | null
+  mod?: 'shift' | 'ctrl' | null
+  pb?: number
+  spellLevel?: number
+  classLevel?: number
+}
+export type DiceResolved =
+  | { ok: true; formula: string; levelKey: string | null; success: DiceSuccess | null }
+  | { ok: false; reason: string }
+
+const promptOpts = (raw: string): DicePrompt => {
+  const o: Record<string, string> = {}
+  for (const part of raw.split(',')) {
+    const [k, v] = part.split('=').map((x) => x.trim())
+    if (k) o[k] = v
+  }
+  const num = (v: string | undefined): number | null => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
+  return { min: num(o.min) ?? 0, max: num(o.max), default: num(o.default) ?? 0 }
+}
+
+const toRollOf = (entry: DiceEntry): string => (typeof entry.toRoll === 'string' ? entry.toRoll : A.Renderer.legacyDiceToString(entry.toRoll))
+
+function needsOf(formula: string): DiceNeeds {
+  const meta = A.Renderer.dice.lang.getTree3(formula)?.meta ?? {}
+  return { pb: !!meta.hasPb, spellLevel: !!meta.hasSummonSpellLevel, classLevel: !!meta.hasSummonClassLevel }
+}
+
+const successOf = (entry: DiceEntry): DiceSuccess | null => (entry.successThresh == null ? null : {
+  // 作者：结果 > (successMax || 100) − successThresh 算成功
+  atLeast: (entry.successMax || 100) - entry.successThresh + 1,
+  successText: entry.chanceSuccessText ? plain(A.Renderer.get().render(entry.chanceSuccessText)) : null,
+  failureText: entry.chanceFailureText ? plain(A.Renderer.get().render(entry.chanceFailureText)) : null,
+})
+
+/** 这颗骰子要问用户什么（作者点骰时会问的那几样）。 */
+export async function dicePlan(entry: DiceEntry): Promise<DicePlan> {
+  await init()
+  if (!entry || entry.toRoll == null) return { ok: false, reason: '这颗骰子没有骰式' }
+  const formulas = toRollOf(entry).split(';').map((x) => x.trim()).filter(Boolean)
+  const options = formulas.map((formula) => {
+    const prompts = [...formula.matchAll(A.Renderer.dice.RE_PROMPT)].map((m) => promptOpts(m[1] ?? ''))
+    let i = 0
+    const filled = formula.replace(A.Renderer.dice.RE_PROMPT, () => String(prompts[i++]?.default ?? 0))
+    return { formula, label: formula.replace(/#\$prompt_number[^$]*\$#/g, '(𝑛)'), prompts, needs: needsOf(filled) }
+  })
+  const p = entry.prompt
+  const scaling = p?.options ? {
+    title: p.entry ?? '',
+    mode: (p.mode === 'psi' ? 'psi' : 'spell') as 'spell' | 'psi',
+    levels: Object.keys(p.options).sort(A.SortUtil.ascSortLower).map((key) => ({ key, add: p.options?.[key] || null })),
+  } : null
+  const modifiers = entry.subType === 'damage' ? 'damage' : entry.subType === 'd20' ? 'd20' : null
+  return { ok: true, name: entry.name ?? null, display: plain(A.Renderer.getEntryDiceDisplayText(entry)), options, scaling, modifiers, success: successOf(entry) }
+}
+
+/** 用户答完 → 作者同一套办法拼出最终骰式，再经作者词法 / 语法树规整成标准写法（× → *、千位逗号、大写 D 等）。 */
+export async function diceResolve(entry: DiceEntry, choice: DiceChoice = {}): Promise<DiceResolved> {
+  await init()
+  const plan = await dicePlan(entry)
+  if (!plan.ok) return plan
+  const option = plan.options[choice.option ?? 0]
+  if (!option) return { ok: false, reason: '没有这种骰式' }
+  const answers = choice.prompts ?? []
+  let i = 0
+  let toRoll = option.formula.replace(A.Renderer.dice.RE_PROMPT, () => {
+    const p = option.prompts[i]
+    const v = answers[i++] ?? p?.default ?? 0
+    return String(v)
+  })
+  let levelKey: string | null = null
+  if (plan.scaling) {
+    const lv = plan.scaling.levels.find((l) => l.key === choice.level) ?? plan.scaling.levels[0]
+    levelKey = lv?.key ?? null
+    if (lv?.add) toRoll += `+${lv.add}`
+  }
+  const copy: DiceEntry = { ...JSON.parse(JSON.stringify(entry)), toRoll }
+  const mod = A.Renderer.dice.getEventModifiedRollMeta({ shiftKey: choice.mod === 'shift', ctrlKey: choice.mod === 'ctrl', metaKey: false }, copy)
+  let finalRoll = String(mod.entry.toRoll)
+  // 作者词法里的三个变量（_lex3 的 pb / summonspelllevel / summonclasslevel），作者是弹框问数再放进求值 meta；这里直接换成用户填的数
+  const sub: Array<[RegExp, number | undefined, boolean]> = [
+    [/\bpb\b/gi, choice.pb, option.needs.pb],
+    [/summonspelllevel/gi, choice.spellLevel, option.needs.spellLevel],
+    [/summonclasslevel/gi, choice.classLevel, option.needs.classLevel],
+  ]
+  for (const [re, v, need] of sub) {
+    if (!need) continue
+    if (v == null || !Number.isFinite(v)) return { ok: false, reason: '还有要填的数' }
+    finalRoll = finalRoll.replace(re, `(${v})`)
+  }
+  const t = tree(finalRoll)
+  if (!t) return { ok: false, reason: '作者骰子程序读不了这个骰式' }
+  return { ok: true, formula: String(t.toString()).replace(/\s+/g, ' ').trim(), levelKey, success: plan.success }
+}
+
+// ── 给 AI 的本次骰出结果（P7-12 ④）：按记号里的作者骰子数据掷，和骰盘同一套（dicePlan / diceResolve / diceRoll）。
+// 要用户自己答的（几种骰式以外的：填数、PB、召唤环阶 / 等级）不替用户编数 → 不掷（null）；几种骰式取作者列的第一种。
+// 升环骰（{@scaledice} {@scaledamage}）作者显示的是「每升一环加几颗」，掷基础骰会写成「1d6（本次骰出 30）」误导 AI → 不掷。
+export type AiDiceRoll = { total: number; outcome: string | null } | null
+
+export async function aiDiceRoll(entry: DiceEntry): Promise<AiDiceRoll> {
+  const plan = await dicePlan(entry)
+  if (!plan.ok || plan.scaling) return null
+  const o = plan.options[0]
+  if (!o || o.prompts.length || o.needs.pb || o.needs.spellLevel || o.needs.classLevel) return null
+  const r = await diceResolve(entry, { option: 0 })
+  if (!r.ok) return null
+  const rolled = await diceRoll(r.formula)
+  if (rolled.status !== 'complete') return null
+  const s = r.success
+  const outcome = s ? (rolled.total >= s.atLeast ? s.successText ?? '成功' : s.failureText ?? '失败') : null
+  return { total: rolled.total, outcome }
+}

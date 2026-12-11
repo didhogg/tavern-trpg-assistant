@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import type { AuthorMarkup } from '../../library/runtime/frame/author-markup'
 import { copyText } from '../../host/clipboard'
 import { appendToInput } from '../../host/input'
@@ -7,7 +7,7 @@ import { useAppStore } from '../../stores/app'
 import Icon from '../kit/Icon.vue'
 import InlineText from './InlineText.vue'
 import EntryBody from './EntryBody.vue'
-import AuthorFragment from './author-fragment'
+import AuthorFragment, { TABLE_ROLL } from './author-fragment'
 import { isRollable, resultTitle, rollComment, rollTable, tableName, type TableRollResult } from './table-roll'
 
 /**
@@ -55,6 +55,8 @@ async function roll(opts: { formulaIndex?: number; promptValues?: number[] } = {
   result.value = await rollTable(app.svc(), props.codeSet, props.table, opts)
   if (result.value.status === 'needs-input') prompts.value = result.value.prompts.map((p) => p.default)
 }
+// 作者画的表头骰子 = 掷这张表（author-fragment 认 th[data-rd-isroller]）
+provide(TABLE_ROLL, () => { if (rollable.value) void roll() })
 const complete = computed(() => (result.value?.status === 'complete' ? result.value : null))
 async function copy(): Promise<void> {
   if (!complete.value) return

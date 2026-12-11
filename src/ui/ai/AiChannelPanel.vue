@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import type { AiTableShow } from '../../ai/roll-marks'
 import type { AiChannel, AiRecursion, AiVisibleMode } from '../../ai/settings'
 import { useAiStore } from '../../stores/ai'
 import Checkbox from '../kit/Checkbox.vue'
@@ -8,7 +9,7 @@ import Segmented from '../kit/Segmented.vue'
 import SelectField from '../kit/SelectField.vue'
 import Stepper from '../kit/Stepper.vue'
 import Switch from '../kit/Switch.vue'
-import { CHANNEL_POSITIONS, CHANNEL_ROLES, SEND_MODE } from './labels'
+import { CHANNEL_POSITIONS, CHANNEL_ROLES, SEND_MODE, TABLE_SHOW_OPTIONS } from './labels'
 import { useAiPrefs } from './prefs'
 import { modKey, touchFirst } from './eye-panel'
 
@@ -41,6 +42,10 @@ const compactOptions = computed(() => [
   { value: 'off', label: '原样' },
 ])
 const compact = computed({ get: () => (ch.value.compact === null ? 'follow' : ch.value.compact ? 'on' : 'off'), set: (v: string) => set({ compact: v === 'follow' ? null : v === 'on' }) })
+// 骰式后跟本次骰出的结果、骰表怎么给 AI（P7-12，驾驶员 12-12：默认跟结果、骰表只给结果；每次发送前重掷）
+const diceResults = computed({ get: () => ch.value.diceResults ?? true, set: (v: boolean) => set({ diceResults: v ? null : false }) })
+const tableShowOptions = TABLE_SHOW_OPTIONS
+const tableShow = computed({ get: () => ch.value.tableShow ?? 'result', set: (v: string) => set({ tableShow: v === 'result' ? null : v as AiTableShow }) })
 const banned = computed(() => ai.view.bannedKeys)
 const newBan = ref('')
 const banInput = ref<HTMLInputElement | null>(null)
@@ -93,6 +98,13 @@ const litModel = computed({ get: () => prefs.defaultLit, set: (v: string | undef
         <span class="ai-form__label">表格空格、星号、井号</span>
         <div class="ai-form__ctrl"><SelectField v-model="compact" :options="compactOptions" label="送出前去掉表格对齐空格、星号、井号等排版符号" data-testid="ai-ch-compact" /></div>
       </div>
+      <div class="ai-form">
+        <span class="ai-form__label">骰式后跟本次骰出</span>
+        <div class="ai-form__ctrl"><Switch v-model="diceResults" label="资料里的骰式后面跟本次骰出的结果" data-testid="ai-ch-dice" /></div>
+        <span class="ai-form__label">骰表怎么给 AI</span>
+        <div class="ai-form__ctrl"><SelectField v-model="tableShow" :options="tableShowOptions" label="能掷的骰表默认怎么给 AI" data-testid="ai-ch-table" /></div>
+      </div>
+      <p class="ai-note"><Icon name="info" :size="14" />每次发给 AI 前都重新掷：骰式后面写「（本次骰出 N）」，骰表按这里的方式给。单条资料可以在它的眼睛详细设置里另选骰表怎么给。</p>
       <p class="ai-note"><Icon name="info" :size="14" />连锁：被触发的条目里写着别的名字时，酒馆会接着把那些也送进去，一路下去 token 会很多。去掉排版符号只去符号和对齐空格，文字一个不少。本插件不设 token 上限、不截断。</p>
       <div class="ai-form">
         <span class="ai-form__label">不当触发词的词</span>

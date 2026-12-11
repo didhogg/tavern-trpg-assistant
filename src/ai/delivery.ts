@@ -11,6 +11,8 @@ import { isBannedKey, type AiChannel, type AiOverride, type AiRecursion, type Ai
  *   只给名字 → 每个上级分组合成一行名单，常驻注入（人物 = 分类；资料 = 类别；书的小节 = 章的目录大纲）；本身就是名单的块（分类名单）照常送自己
  */
 export const KEY_PREFIX = 'trpg-assistant.'
+/** 酒馆世界书位置「出口」（world_info_position.outlet，真机 1.19.0 = 7）：条目不直接插进提示词，由 {{outlet::名字}} 放到指定位置（P7-12 排版）。 */
+export const WI_OUTLET_POSITION = 7
 export const WI_WORLD = 'tavern-trpg-assistant'
 
 export interface DeliveryPlan {

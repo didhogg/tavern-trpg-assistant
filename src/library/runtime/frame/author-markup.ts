@@ -13,6 +13,8 @@ export interface AuthorMarkup {
   links: AuthorLink[]
   /** 正文里的表格原对象（按 data-trpg-table 的序号）：界面在作者画好的表格上叠掷骰。不收表格时没有。 */
   tables?: unknown[]
+  /** 正文里能掷的骰子（按 data-trpg-dice 的序号）= 作者打包在骰子上的数据（data-packed-dice 同一份）：点了交给骰盘。没有骰子时没有。 */
+  dice?: unknown[]
 }
 
 interface LinkEntry {
@@ -50,10 +52,11 @@ function targetOf(entry: LinkEntry, renderedHref: string): AuthorLink | null {
  * 一次同步渲染里收集作者的原始链接目标；收表格时，把作者画的每张表包一层 data-trpg-table 标记并记下表格原对象
  * （作者渲染器没有表格钩子，这里在这一次渲染期间临时包住作者自己的 _renderTable，渲染完还原）。
  */
-export function collectAuthorLinks<T>(render: () => T, { tables: captureTables = true }: { tables?: boolean } = {}): { value: T; marker: string; links: AuthorLink[]; tables: unknown[] } {
+export function collectAuthorLinks<T>(render: () => T, { tables: captureTables = true }: { tables?: boolean } = {}): { value: T; marker: string; links: AuthorLink[]; tables: unknown[]; dice: unknown[] } {
   const renderer = A.Renderer.get()
   const marker = uuid()
   const links: AuthorLink[] = []
+  const dice: unknown[] = []
   const tables: unknown[] = []
   const original = renderer._renderTable
   if (captureTables) {
@@ -66,8 +69,14 @@ export function collectAuthorLinks<T>(render: () => T, { tables: captureTables =
   }
   try {
     const value = renderer.withPlugin({
-      pluginTypes: ['link'],
-      fnPlugin: (_meta: unknown, { input }: { input: LinkEntry }) => {
+      // 作者渲染器的两个插件口：link（链接目标）、dice（作者 _renderDice 交出骰子数据，additionalData 会写成骰子上的属性）
+      pluginTypes: ['link', 'dice'],
+      fnPlugin: (_meta: unknown, { input }: { input: LinkEntry & { type?: string; rollable?: boolean } }) => {
+        if (input.type === 'dice') {
+          if (input.rollable !== true) return undefined
+          const index = dice.push(JSON.parse(JSON.stringify(input))) - 1
+          return { additionalData: { 'data-trpg-dice': `${marker}:${index}` } }
+        }
         const target = targetOf(input, renderer._renderLink_getHref(input))
         if (!target) return { isDisableEvents: true }
         const index = links.push(target) - 1
@@ -75,7 +84,7 @@ export function collectAuthorLinks<T>(render: () => T, { tables: captureTables =
       },
       fn: render,
     }) as T
-    return { value, marker, links, tables }
+    return { value, marker, links, tables, dice }
   } finally {
     if (captureTables) renderer._renderTable = original
   }
@@ -84,6 +93,6 @@ export function collectAuthorLinks<T>(render: () => T, { tables: captureTables =
 /** 一段作者内容的渲染。tables = false：不收表格（随机表组件自己画整张表时用，免得表里再套表格组件）。 */
 export async function renderContent(input: unknown, { tables = true }: { tables?: boolean } = {}): Promise<AuthorMarkup> {
   await init()
-  const { value: html, marker, links, tables: found } = collectAuthorLinks(() => String(A.Renderer.get().render(input)), { tables })
-  return { html, marker, links, ...(found.length ? { tables: found } : {}) }
+  const { value: html, marker, links, tables: found, dice } = collectAuthorLinks(() => String(A.Renderer.get().render(input)), { tables })
+  return { html, marker, links, ...(found.length ? { tables: found } : {}), ...(dice.length ? { dice } : {}) }
 }

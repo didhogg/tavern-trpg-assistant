@@ -338,4 +338,48 @@ function L(e, t) {
 function R(e) {
 	return e.replace(/^\/?img\//, "");
 }
-export { l as A, t as C, u as D, d as E, r as O, f as S, i as T, _, D as a, m as b, k as c, P as d, S as f, v as g, x as h, C as i, a as j, o as k, b as l, N as m, R as n, E as o, w as p, h as r, T as s, L as t, A as u, y as v, n as w, p as x, j as y };
+var z = "/T", B = [
+	"result",
+	"full",
+	"both"
+];
+function V(e) {
+	let t = new TextEncoder().encode(JSON.stringify(e)), n = "";
+	for (let e of t) n += String.fromCharCode(e);
+	return btoa(n);
+}
+function H(e) {
+	let t = atob(e), n = Uint8Array.from(t, (e) => e.charCodeAt(0));
+	return JSON.parse(new TextDecoder().decode(n));
+}
+var U = (e, t) => `D${e}:${V(t)}`, W = (e, t) => `T${e}:${V(t)}`, G = /D([a-z]+):([A-Za-z0-9+/=]+)/g, K = /T([a-z]+):([A-Za-z0-9+/=]+)([\s\S]*?)\/T/g;
+function q(e) {
+	return e.includes("");
+}
+function J(e, t = {
+	dice: /* @__PURE__ */ new Map(),
+	tables: /* @__PURE__ */ new Map()
+}) {
+	let n = (e, t, n) => {
+		let r = e.get(t) ?? [];
+		r.includes(n) || r.push(n), e.set(t, r);
+	};
+	for (let r of e) if (q(r)) {
+		for (let e of r.matchAll(G)) n(t.dice, e[1], e[2]);
+		for (let e of r.matchAll(K)) n(t.tables, e[1], e[2]);
+	}
+	return t;
+}
+function Y(e, t, n) {
+	if (!q(e)) return e;
+	let r = (e) => e.replace(G, (e, r, i) => {
+		let a = n.dice ? t?.dice.get(i) : void 0;
+		return a ? `（本次骰出 ${a}）` : "";
+	});
+	return r(e.replace(K, (e, i, a, o) => {
+		let s = r(o), c = t?.tables.get(a);
+		return !c || n.table === "full" ? s : n.table === "result" ? c : `${s.replace(/\s+$/, "")}\n${c}`;
+	})).replaceAll(z, "");
+}
+var X = (e) => e.includes("T");
+export { p as A, a as B, N as C, y as D, _ as E, d as F, u as I, r as L, t as M, n as N, j as O, i as P, o as R, w as S, v as T, k as _, U as a, P as b, W as c, R as d, h as f, T as g, E as h, J as i, f as j, m as k, H as l, D as m, z as n, q as o, C as p, Y as r, X as s, B as t, L as u, b as v, x as w, S as x, A as y, l as z };
