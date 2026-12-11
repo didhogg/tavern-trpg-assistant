@@ -93,8 +93,8 @@ describe('酒馆那一头', () => {
     const cal: Array<{ missing: string[] }> = []
     const host = new AiChannelHost({ ready: async () => undefined, onRun: (r) => runs.push(r), onCalibrate: (c) => cal.push(c) })
     host.attach()
-    host.apply({ constants: [{ key: extensionKey('a'), text: '甲' }, { key: extensionKey('b'), text: '乙' }], entries: [{ uid: 7, world: WI_WORLD, content: '丙的原文', comment: 'c' }], channel: { position: 1, depth: 1, role: 0 } })
-    host.apply({ constants: [{ key: extensionKey('a'), text: '甲2' }], entries: [{ uid: 7, world: WI_WORLD, content: '丙的原文', comment: 'c' }], channel: { position: 1, depth: 1, role: 0 } })
+    host.apply({ constants: [{ key: extensionKey('a'), text: '甲', scan: true }, { key: extensionKey('b'), text: '乙', scan: false }], entries: [{ uid: 7, world: WI_WORLD, content: '丙的原文', comment: 'c' }], channel: { position: 1, depth: 1, role: 0 } })
+    host.apply({ constants: [{ key: extensionKey('a'), text: '甲2', scan: true }], entries: [{ uid: 7, world: WI_WORLD, content: '丙的原文', comment: 'c' }], channel: { position: 1, depth: 1, role: 0 } })
     expect(prompts[extensionKey('a')].value).toBe('甲2')
     expect(extensionKey('b') in prompts).toBe(false)
     const chatLore: unknown[] = [{ world: 'w', uid: 1 }]

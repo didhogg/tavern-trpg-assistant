@@ -30280,7 +30280,7 @@ function Ume(e) {
 		saves: M,
 		people: xe,
 		runtime: te,
-		appVersion: "0.6.24",
+		appVersion: "0.6.25",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : A(e);
@@ -31003,7 +31003,7 @@ function ihe() {
 	return e;
 }
 // src/core/services.ts
-var lb = "0.6.24";
+var lb = "0.6.25";
 function ub(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? ihe(), r = new Gme(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : qme(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new Kme(r, {
 		rules: n,
@@ -66002,7 +66002,7 @@ var kje = class {
 		for (let e of this.ownKeys) n.has(e) || this.removeKey(t, e);
 		for (let n of e.constants) {
 			if (!n.key.startsWith("trpg-assistant.")) throw Error(`常驻键必须带 ${DR} 前缀：${n.key}`);
-			t.setExtensionPrompt(n.key, n.text, e.channel.position, e.channel.depth, !0, e.channel.role, () => !this.skipped.has(n.key)), this.ownKeys.add(n.key);
+			t.setExtensionPrompt(n.key, n.text, e.channel.position, e.channel.depth, n.scan, e.channel.role, () => !this.skipped.has(n.key)), this.ownKeys.add(n.key);
 		}
 		this.payload = e;
 	}
@@ -66212,7 +66212,8 @@ function Mje(e) {
 			let t = C.get(e.id);
 			t && ee.push({
 				key: AR(e.id),
-				text: jR(t.title, t.text)
+				text: jR(t.title, t.text),
+				scan: !e.nameList
 			});
 		}
 		let te = await IR(l.texts).catch(() => ({}));
@@ -66227,7 +66228,8 @@ function Mje(e) {
 					let i = n.chapters[t].blocks.filter((e) => !e.nodeId.endsWith("/_intro") && ER(y.byId.get(e.nodeId), r, m).mode === "names").map((e) => e.name);
 					ee.push({
 						key: AR(`names/${e.id}`),
-						text: `【书（只给目录）】${qpe(n, t, i)}`
+						text: `【书（只给目录）】${qpe(n, t, i)}`,
+						scan: !1
 					});
 				}
 				continue;
@@ -66235,7 +66237,8 @@ function Mje(e) {
 			let i = e.split("/")[2], a = e.startsWith("entry/") && i ? te[i] ?? n.label : n.label;
 			ee.push({
 				key: AR(`names/${e}`),
-				text: yje(a, t.map((e) => e.label))
+				text: yje(a, t.map((e) => e.label)),
+				scan: !1
 			});
 		}
 		let ne = await Oje(), re = [];

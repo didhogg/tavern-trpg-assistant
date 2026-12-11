@@ -157,7 +157,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     const constants: AiConstant[] = []
     for (const b of plan.constant) {
       const t = texts.get(b.id)
-      if (t) constants.push({ key: extensionKey(b.id), text: blockText(t.title, t.text) })
+      if (t) constants.push({ key: extensionKey(b.id), text: blockText(t.title, t.text), scan: !b.nameList })
     }
     const props = await categoryNames(backend.texts).catch(() => ({} as Record<string, string>))
     for (const [group, items] of plan.names) {
@@ -169,13 +169,13 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
           const ci = outline?.chapters.findIndex((c) => c.nodeId === ch.id) ?? -1
           if (!outline || ci < 0) continue
           const sections = outline.chapters[ci].blocks.filter((blk) => !blk.nodeId.endsWith('/_intro') && effectiveMode(tree.byId.get(blk.nodeId)!, settings, rules).mode === 'names').map((blk) => blk.name)
-          constants.push({ key: extensionKey(`names/${ch.id}`), text: `【书（只给目录）】${chapterOutline(outline, ci, sections)}` })
+          constants.push({ key: extensionKey(`names/${ch.id}`), text: `【书（只给目录）】${chapterOutline(outline, ci, sections)}`, scan: false })
         }
         continue
       }
       const prop = group.split('/')[2]
       const label = group.startsWith('entry/') && prop ? props[prop] ?? node.label : node.label
-      constants.push({ key: extensionKey(`names/${group}`), text: namesLine(label, items.map((i) => i.label)) })
+      constants.push({ key: extensionKey(`names/${group}`), text: namesLine(label, items.map((i) => i.label)), scan: false })
     }
 
     // 提到才送：虚拟世界书条目

@@ -4,7 +4,8 @@ import type { AiChannel, AiOverride, AiSendMode, AiSettings } from './settings'
 /**
  * 送达（P11-1 T3，执行文档 §4.5）：开关树上每块的有效送法 → 酒馆的三条路。只算，不碰酒馆（host/ai-channel.ts 去做）。
  *
- *   常驻     → 扩展注入，每块一个键 trpg-assistant.<块编号>（scan = true：常驻块里提到的名字也能触发提到才送）
+ *   常驻     → 扩展注入，每块一个键 trpg-assistant.<块编号>（scan = true：常驻块里提到的名字也能触发提到才送；名单类不扫，
+ *              否则名单上每个人的详情都被「提到」——真机 12-11 预演实测 240 块全触发）
  *   提到才送 → 虚拟世界书条目（world = tavern-trpg-assistant，uid 由块编号算出、稳定），由酒馆自己的世界书判断关键词、预算、粘滞
  *   只给名字 → 每个上级分组合成一行名单，常驻注入（人物 = 分类；资料 = 类别；书的小节 = 章的目录大纲）；本身就是名单的块（分类名单）照常送自己
  */

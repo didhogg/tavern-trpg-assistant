@@ -10,7 +10,8 @@ import type { EventHandler } from './types'
  *   CHAT_COMPLETION_PROMPT_READY（只看实发，dryRun 跳过）核对常驻块与触发块是否真的进了消息。
  * - 生成前：GENERATION_AFTER_COMMANDS 等送达内容算完（最多等 waitMs，算不完就用上一份，不卡住发送）。
  */
-export interface AiConstant { key: string; text: string }
+/** scan = 这段字参与世界书扫描（里面提到的名字能触发提到才送）。名单类的不扫：名单列着所有人，扫了就等于把所有人的详情都触发了。 */
+export interface AiConstant { key: string; text: string; scan: boolean }
 export interface AiDeliveryPayload {
   constants: AiConstant[]
   entries: Array<Record<string, unknown>>
@@ -96,7 +97,7 @@ export class AiChannelHost {
     for (const key of this.ownKeys) if (!keep.has(key)) this.removeKey(ctx, key)
     for (const c of next.constants) {
       if (!c.key.startsWith(KEY_PREFIX)) throw new Error(`常驻键必须带 ${KEY_PREFIX} 前缀：${c.key}`)
-      ctx.setExtensionPrompt(c.key, c.text, next.channel.position, next.channel.depth, true, next.channel.role, () => !this.skipped.has(c.key))
+      ctx.setExtensionPrompt(c.key, c.text, next.channel.position, next.channel.depth, c.scan, next.channel.role, () => !this.skipped.has(c.key))
       this.ownKeys.add(c.key)
     }
     this.payload = next
