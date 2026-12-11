@@ -20,6 +20,10 @@ export type AiMode = (typeof AI_MODES)[number]
 export const AI_POOLS = ['save', 'save+library', 'library'] as const
 export type AiPool = (typeof AI_POOLS)[number]
 
+/** 连锁三档（P11-2 ①）。 */
+export const AI_RECURSION = ['off', 'one', 'all'] as const
+export type AiRecursion = (typeof AI_RECURSION)[number]
+
 const sendMode = z.enum(AI_SEND_MODES)
 const count = z.number().int().nonnegative()
 
@@ -52,8 +56,13 @@ export const aiChannelSchema = z.object({
   scanDepth: count.nullable(),
   /** 触发后粘滞几轮；null = 不粘滞。 */
   sticky: count.nullable(),
-  /** 本插件条目能否被别的条目连锁触发、能否连锁触发别的。 */
-  recursion: z.boolean(),
+  /**
+   * 连锁（P11-2 ①）：本插件「提到才送」的条目被触发后，酒馆要不要接着扫它的正文去触发别的。
+   * off = 不连锁；one = 只一层（人物块能带出身上的东西，资料不再往下带）；all = 不限；null = 跟模式默认（见 effectiveRecursion）。
+   */
+  recursion: z.enum(AI_RECURSION).nullable(),
+  /** 送出前去掉累赘写法（表格对齐空格、星号、井号……，一个字不删；P11-2 ③）；null = 跟模式默认（见 effectiveCompact）。 */
+  compact: z.boolean().nullable(),
   /** 书的整章 / 整本设常驻时，超过这么多 token 先确认（T7，§6.7 第 5 条）。老存档没有这一项 = 默认值。 */
   chapterLimit: count,
 })
@@ -73,6 +82,8 @@ export interface AiSettings {
   overrides: Record<string, AiOverride>
   manualSnapshot: Record<string, AiOverride> | null
   channel: AiChannel
+  /** 不当触发词的词（P11-2 ②，用户自己填）：自动生成的触发词遇到就不用；手填的触发词不受影响。 */
+  bannedKeys: string[]
 }
 
 /** 默认值：总开关关（驾驶员 12-11 定）、手动、仅存档池。 */
@@ -88,7 +99,8 @@ export function defaultAiSettings(): AiSettings {
     presetTweaks: {},
     overrides: {},
     manualSnapshot: null,
-    channel: { position: 1, depth: 1, role: 0, scanDepth: null, sticky: null, recursion: true, chapterLimit: 3000 },
+    channel: { position: 1, depth: 1, role: 0, scanDepth: null, sticky: null, recursion: null, compact: null, chapterLimit: 3000 },
+    bannedKeys: [],
   }
 }
 
@@ -130,6 +142,8 @@ export function readAiSettings(raw: unknown): AiReadResult {
       const next: Record<string, unknown> = { ...base.channel }
       for (const [key, schema] of Object.entries(aiChannelSchema.shape)) {
         if (channelRaw[key] === undefined) continue
+        // 旧存档的连锁是开 / 关：开 = 当时的默认值（不是特意选的）→ 跟模式默认；关 = 特意关掉 → 关
+        if (key === 'recursion' && typeof channelRaw[key] === 'boolean') { next[key] = channelRaw[key] ? null : 'off'; continue }
         const parsed = (schema as z.ZodType).safeParse(channelRaw[key])
         if (parsed.success) next[key] = parsed.data
         else problems.push(`channel.${key}`)
@@ -149,8 +163,26 @@ export function readAiSettings(raw: unknown): AiReadResult {
     overrides: readRecord(raw.overrides, aiOverrideSchema, 'overrides', problems),
     manualSnapshot: raw.manualSnapshot === undefined || raw.manualSnapshot === null ? null : readRecord(raw.manualSnapshot, aiOverrideSchema, 'manualSnapshot', problems),
     channel,
+    bannedKeys: pick('bannedKeys', z.array(z.string()), base.bannedKeys),
   }
   return { settings, problems }
+}
+
+/**
+ * 省 token 的写法只在自动 / 半自动里默认打开（P11-2 §0：手动模式点亮什么就送什么，原样）。用户单独设过就按设的。
+ * 本插件不设 token 总量上限、不截断（驾驶员 12-11 铁律）。
+ */
+export function effectiveRecursion(settings: Pick<AiSettings, 'mode' | 'channel'>): AiRecursion {
+  return settings.channel.recursion ?? (settings.mode === 'manual' ? 'all' : 'off')
+}
+export function effectiveCompact(settings: Pick<AiSettings, 'mode' | 'channel'>): boolean {
+  return settings.channel.compact ?? settings.mode !== 'manual'
+}
+
+/** 不当触发词：比的时候不分大小写、去掉两头空白。 */
+export function isBannedKey(banned: readonly string[], key: string): boolean {
+  const k = key.trim().toLowerCase()
+  return banned.some((b) => b.trim().toLowerCase() === k)
 }
 
 /**

@@ -186,6 +186,8 @@
 .ai-key { min-height: 26px; padding: 0 4px 0 var(--sp-2); gap: 2px; }
 .ai-key__x { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text2); cursor: pointer; }
 .ai-key__x:hover { background: var(--bg-hover); color: var(--text); }
+.ai-bans { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.ai-bans .ai-key__add .trpg-input { width: 160px; }
 .ai-key__add .trpg-input { width: 88px; min-height: 26px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
 .ai-pop__rule, .ai-pop__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .ai-pop__foot { padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }

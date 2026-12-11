@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { containedIn, extensionKey, KEY_PREFIX, nameVariants, planDelivery, scanResult, triggerKeys, uidOf, WI_WORLD, withCandidates, worldInfoEntry } from '../../src/ai/delivery'
+import { autoKeys, containedIn, extensionKey, KEY_PREFIX, nameVariants, planDelivery, recursionFlags, scanResult, triggerKeys, uidOf, WI_WORLD, withCandidates, worldInfoEntry } from '../../src/ai/delivery'
 import { defaultAiSettings, type AiSettings } from '../../src/ai/settings'
 import { buildTree } from '../../src/ai/sources'
 import { activeRules, setNode, switchMode } from '../../src/ai/tree'
@@ -47,13 +47,28 @@ describe('触发词与条目', () => {
     expect(triggerKeys(tree, b, { keys: [' 小眼 ', ''] })).toEqual(['小眼'])
   })
 
+  it('不当触发词：自动生成的词遇到名单里的就不用（不分大小写）；手填的不受影响', () => {
+    const b = tree.byId.get('actor/n1/core')!
+    expect(triggerKeys(tree, b, undefined, [], ['gazer', '凝视者眼魔（Gazer）'])).toEqual(['凝视者眼魔'])
+    expect(triggerKeys(tree, b, { keys: ['Gazer'] }, [], ['gazer'])).toEqual(['Gazer'])
+    expect(autoKeys([' 贵族 ', 'Noble', '贵族'], ['贵族'])).toEqual(['Noble'])
+  })
+
+  it('连锁三档 → 世界书条目的两个开关；只一层 = 人物分区块只认聊天、能带出别的，其余能被带出、不再往下带', () => {
+    expect(recursionFlags('off', 'ref:a|spell|x')).toEqual({ excludeRecursion: true, preventRecursion: true })
+    expect(recursionFlags('all', 'actor/a1/core')).toEqual({ excludeRecursion: false, preventRecursion: false })
+    expect(recursionFlags('one', 'actor/a1/spells')).toEqual({ excludeRecursion: true, preventRecursion: false })
+    expect(recursionFlags('one', 'ref:a|spell|x')).toEqual({ excludeRecursion: false, preventRecursion: true })
+    expect(recursionFlags('one', 'actor/a1/own/item:i1')).toEqual({ excludeRecursion: false, preventRecursion: true })
+  })
+
   it('编号稳定且为正整数；条目照模板复制再填，模板本身不被改', () => {
     expect(uidOf('actor/a1/core')).toBe(uidOf('actor/a1/core'))
     expect(uidOf('actor/a1/core')).not.toBe(uidOf('actor/a1/spells'))
     expect(uidOf('x')).toBeGreaterThan(0)
     const template = { key: [], content: '', order: 100, nested: { a: 1 } }
     const s = defaultAiSettings()
-    const e = worldInfoEntry(template, tree.byId.get('actor/a1/spells')!, '【人物·盖尔·法术】…', ['盖尔'], { ...s.channel, recursion: false }, { sticky: 2 })
+    const e = worldInfoEntry(template, tree.byId.get('actor/a1/spells')!, '【人物·盖尔·法术】…', ['盖尔'], s.channel, 'off', { sticky: 2 })
     expect(e).toMatchObject({ world: WI_WORLD, uid: uidOf('actor/a1/spells'), key: ['盖尔'], order: 100, sticky: 2, excludeRecursion: true, preventRecursion: true, constant: false })
     ;(e.nested as { a: number }).a = 9
     expect(template.nested.a).toBe(1)

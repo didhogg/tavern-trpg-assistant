@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
-import { defaultAiSettings, pruneAiSettings, readAiSettings, type AiSettings } from '../../src/ai/settings'
+import { defaultAiSettings, effectiveCompact, effectiveRecursion, pruneAiSettings, readAiSettings, type AiSettings } from '../../src/ai/settings'
 import { migrateRecord } from '../../src/core/migrate'
 import type { Services } from '../../src/core/services'
 import type { Workspace } from '../../src/schemas/campaign'
@@ -22,7 +22,8 @@ const sample = (): AiSettings => ({
   presetTweaks: { balanced: { rules: { 'people/enemy': 'names' }, pool: 'save' } },
   overrides: { 'actor/a1': { mode: 'constant', lastVisible: 'constant' }, 'actor/a2/spell': { mode: 'off', keys: ['火球术'], scanDepth: 3, sticky: null } },
   manualSnapshot: { 'actor/a1': { mode: 'mention' } },
-  channel: { position: 0, depth: 4, role: 1, scanDepth: 2, sticky: 1, recursion: false, chapterLimit: 5000 },
+  channel: { position: 0, depth: 4, role: 1, scanDepth: 2, sticky: 1, recursion: 'one', compact: false, chapterLimit: 5000 },
+  bannedKeys: ['贵族'],
 })
 
 describe('AI 开关表：读', () => {
@@ -54,8 +55,22 @@ describe('AI 开关表：读', () => {
     expect(settings.enabled).toBe(true)
     expect(settings.overrides).toEqual({ 'actor/a1': { mode: 'constant' } })
     expect(settings.rules).toEqual({ 'people/party': 'constant' })
-    expect(settings.channel).toEqual({ ...defaultAiSettings().channel, depth: 4, role: 1, sticky: 1, recursion: false })
+    expect(settings.channel).toEqual({ ...defaultAiSettings().channel, depth: 4, role: 1, sticky: 1, recursion: 'off' })
     expect(problems.sort()).toEqual(['channel.position', 'channel.scanDepth', 'mode', 'overrides.actor/a2', 'rules.people/npc'].sort())
+  })
+
+  it('旧存档的连锁开 / 关：开（当时的默认值）读成跟模式默认，关读成不连锁（P11-2）', () => {
+    expect(readAiSettings({ channel: { recursion: true } }).settings.channel.recursion).toBeNull()
+    expect(readAiSettings({ channel: { recursion: false } }).settings.channel.recursion).toBe('off')
+    expect(readAiSettings({ channel: { recursion: '乱写' } }).problems).toEqual(['channel.recursion'])
+  })
+
+  it('连锁与去累赘写法：没单独设就跟模式（自动 / 半自动省 token，手动原样）；单独设了按设的', () => {
+    const d = defaultAiSettings()
+    expect([effectiveRecursion(d), effectiveCompact(d)]).toEqual(['all', false])
+    for (const mode of ['semi', 'auto'] as const) expect([effectiveRecursion({ ...d, mode }), effectiveCompact({ ...d, mode })]).toEqual(['off', true])
+    const set = { ...d, mode: 'auto' as const, channel: { ...d.channel, recursion: 'one' as const, compact: false } }
+    expect([effectiveRecursion(set), effectiveCompact(set)]).toEqual(['one', false])
   })
 
   it('整格不是对象 → 全部默认并报告', () => {

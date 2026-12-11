@@ -138,8 +138,16 @@ try {
   await pick(page.getByTestId('ai-ch-position'), '聊天里（按深度）', '⑦ 注入位置改回')
   await page.getByRole('button', { name: '深度加 1' }).click(); await settle(page, 200)
   check('⑦ 深度 +1', await ai('s.settings.channel.depth') === 2)
-  await page.getByTestId('ai-panel-channel').getByRole('checkbox', { name: '允许和其他世界书互相连锁触发' }).click(); await settle(page, 200)
-  check('⑦ 连锁触发勾掉', await ai('s.settings.channel.recursion') === false)
+  check('⑦ 连锁：没单独设时显示跟模式', (await page.getByTestId('ai-ch-recursion').innerText()).includes('跟模式'))
+  await pick(page.getByTestId('ai-ch-recursion'), '只一层：人物能带出身上的东西，资料不再往下带', '⑦ 连锁')
+  check('⑦ 连锁 = 只一层', await ai('s.settings.channel.recursion') === 'one')
+  await pick(page.getByTestId('ai-ch-compact'), '原样', '⑦ 排版符号')
+  check('⑦ 排版符号 = 原样（compact=false）', await ai('s.settings.channel.compact') === false)
+  const ban = page.getByTestId('ai-ch-ban-input')
+  await ban.fill('贵族、人类'); await ban.press('Enter'); await settle(page, 300)
+  check('⑦ 不当触发词：一次加两个', JSON.stringify(await ai('s.settings.bannedKeys')) === '["贵族","人类"]')
+  await page.getByTestId('ai-ch-banned').getByRole('button', { name: '从名单拿掉「人类」' }).click(); await settle(page, 300)
+  check('⑦ 不当触发词：拿掉一个', JSON.stringify(await ai('s.settings.bannedKeys')) === '["贵族"]')
   await page.screenshot({ path: `${shots}/5-center-wide-channel.png` })
 
   // ⑧ Esc 关闭，焦点回 ⚙

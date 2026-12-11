@@ -1,5 +1,5 @@
 import { uidOf, type DeliveryPlan } from './delivery'
-import type { AiChannel, AiMode, AiPool, AiSendMode, AiSettings } from './settings'
+import { effectiveCompact, effectiveRecursion, type AiChannel, type AiMode, type AiPool, type AiRecursion, type AiSendMode, type AiSettings } from './settings'
 import type { AiText } from './texts'
 import { activePool, activeRules, effectiveMode, type AiNodeKind, type AiTree } from './tree'
 import type { SystemAiSpec } from '../rules/system-modules'
@@ -70,6 +70,10 @@ export interface AiView {
   presets: Array<{ id: string; label: string; hint: string }>
   pool: { pool: AiPool; kinds: string[] } | null
   channel: AiChannel
+  /** 连锁、去累赘写法这一刻实际按什么走（通道参数没单独设 = 跟模式默认，P11-2）。 */
+  effective: { recursion: AiRecursion; compact: boolean }
+  /** 不当触发词（用户自己填的名单）。 */
+  bannedKeys: string[]
   nodes: AiViewNode[]
   blocks: AiViewBlock[]
   /** 这一轮（最近一次生成或预演）的触发记录。 */
@@ -156,6 +160,8 @@ export function aiView(input: AiViewInput): AiView {
     presets: (ai?.presets ?? []).map((p) => ({ id: p.id, label: p.label, hint: p.hint })),
     pool: activePool(settings, ai),
     channel: settings.channel,
+    effective: { recursion: effectiveRecursion(settings), compact: effectiveCompact(settings) },
+    bannedKeys: settings.bannedKeys,
     calibration,
     sent: sentOf(input.sent, input.tokens),
   }

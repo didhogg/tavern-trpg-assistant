@@ -1,5 +1,5 @@
 import { effectiveMode, makeTree, type AiNode, type AiTree } from './tree'
-import type { AiChannel, AiOverride, AiSendMode, AiSettings } from './settings'
+import { isBannedKey, type AiChannel, type AiOverride, type AiRecursion, type AiSendMode, type AiSettings } from './settings'
 
 /**
  * 送达（P11-1 T3，执行文档 §4.5）：开关树上每块的有效送法 → 酒馆的三条路。只算，不碰酒馆（host/ai-channel.ts 去做）。
@@ -71,11 +71,30 @@ export function nameVariants(name: string): string[] {
  * 提到才送的触发词（§4.4）：手改填了就用手改的；否则自动——块的上级是具体的东西（人、书的章）就用那个东西的名字，
  * 外加调用方给的叫法（资料 = 中文名 + 英文名；书的小节 = 小节标题）。
  */
-export function triggerKeys(tree: AiTree, block: AiNode, override: AiOverride | undefined, extra: readonly string[] = []): string[] {
+export function triggerKeys(tree: AiTree, block: AiNode, override: AiOverride | undefined, extra: readonly string[] = [], banned: readonly string[] = []): string[] {
   if (override?.keys?.length) return [...new Set(override.keys.map((k) => k.trim()).filter(Boolean))]
   const parent = block.parent ? tree.byId.get(block.parent) : undefined
   const owner = parent?.kind === 'item' ? parent.label : block.label
-  return [...new Set([...nameVariants(owner), ...extra.flatMap(nameVariants)])]
+  return autoKeys([...nameVariants(owner), ...extra.flatMap(nameVariants)], banned)
+}
+
+/** 自动生成的触发词去重、去掉用户列进「不当触发词」的词（P11-2 ②；手填的不经过这里）。 */
+export function autoKeys(keys: readonly string[], banned: readonly string[]): string[] {
+  return [...new Set(keys.map((k) => k.trim()).filter((k) => k && !isBannedKey(banned, k)))]
+}
+
+/** 人物分区块（actor/<编号>/<分区>）：连锁「只一层」时只有它们能带出别的条目。 */
+export const isPersonZone = (id: string): boolean => /^actor\/[^/]+\/[^/]+$/.test(id) && !id.includes('/own/')
+
+/**
+ * 连锁三档 → 酒馆世界书条目的两个开关（P11-2 ①）：
+ *   excludeRecursion = 不会被别的条目的正文带出来（只认聊天）；preventRecursion = 自己的正文不去带出别的。
+ *   off：两样都开；all：两样都关；one：人物分区块只认聊天、能带出身上的东西，其余块能被带出、但不再往下带。
+ */
+export function recursionFlags(level: AiRecursion, blockId: string): { excludeRecursion: boolean; preventRecursion: boolean } {
+  if (level === 'all') return { excludeRecursion: false, preventRecursion: false }
+  if (level === 'off') return { excludeRecursion: true, preventRecursion: true }
+  return isPersonZone(blockId) ? { excludeRecursion: true, preventRecursion: false } : { excludeRecursion: false, preventRecursion: true }
 }
 
 /** 块编号 → 稳定的世界书条目编号（正整数，同一编号每次一样）。 */
@@ -95,9 +114,9 @@ export const namesLine = (groupLabel: string, names: readonly string[]): string 
 
 /**
  * 虚拟世界书条目：照酒馆的新条目模板（newWorldInfoEntryTemplate）复制一份再填，不手抄字段表（T0 试1）。
- * 扫描深度 / 粘滞先看这块的手改，再看通道参数；递归按通道参数（关 = 既不被别的条目连锁触发，也不连锁触发别的）。
+ * 扫描深度 / 粘滞先看这块的手改，再看通道参数；连锁按 recursionFlags。
  */
-export function worldInfoEntry(template: Record<string, unknown>, block: AiNode, text: string, keys: string[], channel: AiChannel, override?: AiOverride): Record<string, unknown> {
+export function worldInfoEntry(template: Record<string, unknown>, block: AiNode, text: string, keys: string[], channel: AiChannel, recursion: AiRecursion, override?: AiOverride): Record<string, unknown> {
   const scanDepth = override?.scanDepth ?? channel.scanDepth
   const sticky = override?.sticky ?? channel.sticky
   return {
@@ -112,8 +131,7 @@ export function worldInfoEntry(template: Record<string, unknown>, block: AiNode,
     disable: false,
     scanDepth: scanDepth ?? null,
     sticky: sticky ?? 0,
-    excludeRecursion: !channel.recursion,
-    preventRecursion: !channel.recursion,
+    ...recursionFlags(recursion, block.id),
   }
 }
 

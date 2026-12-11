@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, watch } from 'vue'
-import { liveActorIds, pruneAiSettings, readAiSettings, type AiChannel, type AiMode, type AiPool, type AiSendMode, type AiSettings, type AiVisibleMode } from '../ai/settings'
+import { isBannedKey, liveActorIds, pruneAiSettings, readAiSettings, type AiChannel, type AiMode, type AiPool, type AiSendMode, type AiSettings, type AiVisibleMode } from '../ai/settings'
 import { clearOverrides, presetOf, resetPreset as resetPresetOf, setNode, setOverrideMode, switchMode } from '../ai/tree'
 import { aiView, summarize, type AiView, type AiViewBlock, type AiViewNode } from '../ai/view'
 import { importSaveRefs as importSaveRefsOf } from '../ai/pool'
@@ -255,6 +255,16 @@ export const useAiStore = defineStore('ai', () => {
   /** 通道参数（常驻块位置 / 深度 / 角色、扫描深度、粘滞、递归）。 */
   function setChannel(patch: Partial<AiChannel>): void { write((cur) => ({ ...cur, channel: { ...cur.channel, ...patch } })) }
 
+  /** 不当触发词（P11-2 ②）：加进名单 / 从名单拿掉；自动生成的触发词遇到名单里的词就不用。 */
+  function banKey(word: string): void {
+    const w = word.trim()
+    if (!w) return
+    write((cur) => (isBannedKey(cur.bannedKeys, w) ? cur : { ...cur, bannedKeys: [...cur.bannedKeys, w] }))
+  }
+  function unbanKey(word: string): void {
+    write((cur) => ({ ...cur, bannedKeys: cur.bannedKeys.filter((b) => !isBannedKey([word], b)) }))
+  }
+
   /** 手动模式「一键导入当前存档引用」：存档池全部点亮（提到才送）。 */
   async function importSaveRefs(): Promise<void> {
     const ownerKey = campaign.owner?.ownerKey
@@ -297,5 +307,5 @@ export const useAiStore = defineStore('ai', () => {
     return tokens !== null && tokens > settings.value.channel.chapterLimit ? tokens : null
   }
 
-  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, importSaveRefs, skipOnce, flip, look, tick, resetAll, preview, books, outline, peek, overLimit, lightMode, shownOf, clearBook, measure }
+  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, banKey, unbanKey, importSaveRefs, skipOnce, flip, look, tick, resetAll, preview, books, outline, peek, overLimit, lightMode, shownOf, clearBook, measure }
 })

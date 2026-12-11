@@ -1,9 +1,10 @@
 import { shallowRef } from 'vue'
 import { bookOf, bookText, booksInSettings, chapterOutline, type BookId, type BookOutline } from '../ai/books'
-import { blockText, extensionKey, KEY_PREFIX, namesLine, nameVariants, planDelivery, triggerKeys, uidOf, withCandidates, worldInfoEntry, type DeliveryPlan } from '../ai/delivery'
+import { autoKeys, blockText, extensionKey, KEY_PREFIX, namesLine, nameVariants, planDelivery, triggerKeys, uidOf, withCandidates, worldInfoEntry, type DeliveryPlan } from '../ai/delivery'
 import { entryNodeId, type SavePool } from '../ai/pool'
 import type { PersonBlock } from '../ai/people-text'
-import type { AiSettings } from '../ai/settings'
+import { effectiveCompact, effectiveRecursion, type AiSettings } from '../ai/settings'
+import { compactText } from '../ai/compact'
 import { buildTree } from '../ai/sources'
 import { AiTokens, ownText, type AiText } from '../ai/texts'
 import { activePool, activeRules, effectiveMode, type AiTree } from '../ai/tree'
@@ -130,7 +131,10 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
    */
   const peeked = new Map<string, Promise<{ title: string; text: string; tokens: number | null }>>()
   function peekBook(blockId: string): Promise<{ title: string; text: string; tokens: number | null }> {
-    let p = peeked.get(blockId)
+    // 和送达同一口径：要去累赘写法就预览去过的（token 也按去过的数）
+    const compact = effectiveCompact(deps.settings())
+    const cacheKey = `${blockId}|${compact ? 1 : 0}`
+    let p = peeked.get(cacheKey)
     if (p) return p
     p = (async () => {
       const id = bookOf(blockId)
@@ -139,13 +143,14 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
       const outline = await outlineOf(id, backend)
       const blk = outline.chapters.flatMap((c) => c.blocks).find((b) => b.nodeId === blockId)
       if (!blk) throw new Error(`这本书里没有这一块：${blockId}`)
-      const t = await bookText(outline, blk, (entries) => backend.ai.renderEntries(outline.set, entries))
+      const raw = await bookText(outline, blk, (entries) => backend.ai.renderEntries(outline.set, entries))
+      const t = compact ? { ...raw, text: compactText(raw.text) } : raw
       const count = tokenCounter()
       if (count) counter ??= new AiTokens(count)
       return { title: t.title, text: t.text, tokens: counter ? await counter.of(blockText(t.title, t.text)) : null }
     })()
-    peeked.set(blockId, p)
-    p.catch(() => peeked.delete(blockId))
+    peeked.set(cacheKey, p)
+    p.catch(() => peeked.delete(cacheKey))
     return p
   }
 
@@ -254,6 +259,8 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
       }
     }
     if (n !== seq) return
+    // 去累赘写法（P11-2 ③）：送出去、数 token、界面看到的都是同一份
+    if (effectiveCompact(settings)) for (const [id, t] of texts) texts.set(id, { ...t, text: compactText(t.text) })
 
     // 只给名字：每组一行（书 = 每章一行目录大纲）
     const constants: AiConstant[] = []
@@ -285,6 +292,7 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
 
     // 提到才送：虚拟世界书条目
     const template = await entryTemplate()
+    const recursion = effectiveRecursion(settings)
     const entries: Array<Record<string, unknown>> = []
     uids.clear()
     const keyMap = new Map<string, string[]>()
@@ -292,10 +300,10 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
       const t = texts.get(b.id)
       if (!t) continue
       const override = settings.overrides[b.id]
-      const keys = b.id.startsWith('book/') ? (override?.keys?.length ? override.keys : (t.names ?? []).flatMap(nameVariants)) : triggerKeys(tree, b, override, t.names ?? [])
-      if (!keys.length) { fail(b, '没有触发词'); continue }
+      const keys = b.id.startsWith('book/') ? (override?.keys?.length ? override.keys : autoKeys((t.names ?? []).flatMap(nameVariants), settings.bannedKeys)) : triggerKeys(tree, b, override, t.names ?? [], settings.bannedKeys)
+      if (!keys.length) { fail(b, '没有触发词（可手填；或看看是不是都在「不当触发词」名单里）'); continue }
       keyMap.set(b.id, keys)
-      entries.push(worldInfoEntry(template, b, blockText(t.title, t.text), keys, settings.channel, override))
+      entries.push(worldInfoEntry(template, b, blockText(t.title, t.text), keys, settings.channel, recursion, override))
       uids.set(uidOf(b.id), b.id)
     }
     if (n !== seq) return
