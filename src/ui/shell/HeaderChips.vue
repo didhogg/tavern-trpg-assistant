@@ -7,6 +7,7 @@ import { useToastStore } from '../../stores/toast'
 import { useUiStore } from '../../stores/ui'
 import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
+import AiPill from '../ai/AiPill.vue'
 import { openSaveDrawer, saveNow } from '../saves/actions'
 
 const props = defineProps<{ layout: 'wide' | 'mid' | 'narrow' }>()
@@ -36,6 +37,7 @@ const explainReadOnly = () => toast.info('另一个窗口正在使用这份数�
       </button>
       <button v-if="campaign.dirty && !campaign.readOnly" class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="save-button" @click="saveNow()">保存</button>
       <button v-if="campaign.readOnly" class="trpg-badge" data-tone="warn" type="button" @click="explainReadOnly">只读</button>
+      <AiPill :layout="props.layout" />
     </template>
     <MoreMenu v-if="props.layout === 'narrow'" label="助手" :items="menu" @select="onMenu" />
   </div>

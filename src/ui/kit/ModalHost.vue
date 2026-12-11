@@ -20,7 +20,8 @@ const backLabel = computed(() => (modal.depth > 1 ? modal.stack[modal.depth - 2]
 let lastPressed: HTMLElement | null = null
 function rememberPressed(event: Event): void {
   const origin = event.composedPath()[0]
-  lastPressed = origin instanceof HTMLElement ? origin.closest<HTMLElement>('button, a[href], input, select, textarea, [tabindex]') : null
+  // 点中的可能是按钮里的图标（SVG 元素不是 HTMLElement），一律往上找所属控件
+  lastPressed = origin instanceof Element ? origin.closest<HTMLElement>('button, a[href], input, select, textarea, [tabindex]') : null
 }
 let listenRoot: Node | undefined
 onMounted(() => {

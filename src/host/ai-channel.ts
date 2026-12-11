@@ -29,6 +29,7 @@ type ExtensionPrompts = Record<string, unknown>
 type Ctx = ReturnType<typeof getContext> & {
   setExtensionPrompt: (key: string, value: string, position: number, depth: number, scan: boolean, role: number, filter?: (() => boolean) | null) => void
   extensionPrompts?: ExtensionPrompts
+  generate?: (type: string, options: Record<string, unknown>, dryRun: boolean) => Promise<unknown>
 }
 
 let worldInfoTemplate: Promise<Record<string, unknown>> | null = null
@@ -127,6 +128,17 @@ export class AiChannelHost {
     for (const id of blockIds) this.skipped.add(id)
   }
   skippedBlocks(): string[] { return [...this.skipped] }
+
+  /**
+   * 预演一次（AI 中心「↻ 刷新」）：酒馆只拼装上下文、不发送、不建聊天记录、不读输入框（T0 试3 写法甲，约 0.5 秒）。
+   * 拼装过程中照常发世界书扫描结束与消息拼好两个事件，所以这一轮的触发记录会跟着更新。
+   */
+  async preview(): Promise<void> {
+    const ctx = this.ctx()
+    if (!ctx) throw new Error('酒馆还没就绪')
+    if (typeof ctx.generate !== 'function') throw new Error('这个版本的酒馆不能预演（没有 generate）')
+    await ctx.generate('normal', {}, true)
+  }
 
   private removeKey(ctx: Ctx, key: string): void {
     if (!key.startsWith(KEY_PREFIX)) return

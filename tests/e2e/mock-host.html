@@ -25,14 +25,34 @@
     CHAT_CHANGED: 'chat_id_changed', MESSAGE_SENT: 'message_sent', MESSAGE_RECEIVED: 'message_received',
     GENERATION_STARTED: 'generation_started', GENERATION_ENDED: 'generation_ended',
     CHAT_COMPLETION_PROMPT_READY: 'chat_completion_prompt_ready', USER_MESSAGE_RENDERED: 'user_message_rendered',
+    WORLDINFO_ENTRIES_LOADED: 'worldinfo_entries_loaded', WORLDINFO_SCAN_DONE: 'worldinfo_scan_done', GENERATION_AFTER_COMMANDS: 'GENERATION_AFTER_COMMANDS',
   }
   const injected = {}
   const ctx = {
     eventSource, event_types, extensionSettings: {}, chat: [], characterId: 0,
     characters: [{ name: '测试角色', avatar: 'test.png' }], groupId: null, name1: '玩家', chatMetadata: {},
     saveSettingsDebounced() {},
-    setExtensionPrompt(key, value, position, depth) { injected[key] = { value, position, depth } },
+    setExtensionPrompt(key, value, position, depth, scan, role, filter) { injected[key] = { value, position, depth, filter } },
     getCurrentChatId() { return 'mock-chat' },
+    /** 数 token（模拟：每 3 个字算 1 个）。 */
+    async getTokenCountAsync(text) { return Math.ceil(String(text).length / 3) },
+    /**
+     * 拼装一次上下文（dryRun = 只拼不发，AI 中心「刷新」用）：照酒馆的顺序发事件；世界书条目的关键词在聊天里出现就算触发。
+     * 只模拟插件用到的那几步，不是酒馆的真实世界书逻辑。
+     */
+    async generate(type, options, dryRun) {
+      await eventSource.emit('GENERATION_AFTER_COMMANDS', type, options, dryRun)
+      const lore = { globalLore: [], characterLore: [], chatLore: [], personaLore: [] }
+      await eventSource.emit('worldinfo_entries_loaded', lore)
+      const said = ctx.chat.map((m) => m.mes).join('\n')
+      const hit = lore.chatLore.filter((e) => !e.disable && (e.key || []).some((k) => k && said.includes(k)))
+      await eventSource.emit('worldinfo_scan_done', { activated: { entries: new Map(hit.map((e) => [`${e.world}.${e.uid}`, e])) }, new: { successful: hit }, budget: { overflowed: false } })
+      const messages = []
+      for (const [k, v] of Object.entries(injected)) if (v.value && (!v.filter || v.filter())) messages.push({ role: 'system', content: v.value })
+      for (const e of hit) messages.push({ role: 'system', content: e.content })
+      messages.push(...ctx.chat.map((m) => ({ role: m.is_user ? 'user' : 'assistant', content: m.mes })))
+      await eventSource.emit('chat_completion_prompt_ready', { chat: messages, dryRun: !!dryRun })
+    },
   }
   window.__mockInjected = () => Object.values(injected).map((v) => v.value)
   window.SillyTavern = { getContext: () => ctx, libs: {} }

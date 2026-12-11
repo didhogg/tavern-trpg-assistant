@@ -2,6 +2,7 @@ import { createPinia, type Pinia } from 'pinia'
 import { createApp } from 'vue'
 import type { StContext } from '../../host/types'
 import App from '../App.vue'
+import ai from '../styles/ai.css?inline'
 import author from '../styles/author.css?inline'
 import base from '../styles/base.css?inline'
 import dice from '../styles/dice.css?inline'
@@ -32,7 +33,7 @@ export function mountApp(ctx: StContext): Pinia | null {
   host.id = HOST_ID
   const shadow = host.attachShadow({ mode: 'open' })
   const style = document.createElement('style')
-  style.textContent = [tokens, palette, base, shell, kit, pages, library, roster, person, personHead, personForm, personTable, personDoc, personAsk, personAbility, edit, author, dice, diceFree, workflow].join('\n')
+  style.textContent = [tokens, palette, base, shell, kit, pages, library, roster, person, personHead, personForm, personTable, personDoc, personAsk, personAbility, edit, author, dice, diceFree, workflow, ai].join('\n')
   const portal = document.createElement('div')
   portal.className = 'trpg-portal'
   const container = document.createElement('div')

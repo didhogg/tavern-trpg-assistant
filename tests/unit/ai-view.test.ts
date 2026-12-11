@@ -43,6 +43,11 @@ describe('给界面的视图（读）', () => {
     expect(a1).toMatchObject({ check: 'mixed', mode: 'mixed', tokens: 80, triggered: 1, squeezed: 1, missing: 1, blocks: spec.ai!.people!.length })
     expect(v.nodes.find((n) => n.id === 'people/party/core')).toMatchObject({ check: 'on', mode: 'constant', own: 'constant', blocks: 1 })
     expect(v.run).toMatchObject({ triggered: 1, squeezed: 1 })
+    // 合计：实际要送 = 常驻 + 本轮触发（没提到的不算进去）；每种状态几块
+    expect(v.totals).toMatchObject({ constant: 30, triggered: 50, sent: 80, waiting: 0 })
+    expect(v.totals.count.triggered).toBe(1)
+    expect(v.totals.count.squeezed).toBe(1)
+    expect(Object.values(v.totals.count).reduce((a, b) => a + b, 0)).toBe(v.blocks.length)
     expect(v.presets.map((p) => p.id)).toEqual(ai.presets.map((p) => p.id))
   })
 
@@ -99,5 +104,28 @@ describe('给界面的写入口', () => {
     expect(store.settings.enabled).toBe(true)
     store.setChannel({ depth: 4 })
     expect(store.settings.channel.depth).toBe(4)
+  })
+
+  it('眼睛单击：可见 → 不送；不送 → 恢复上次的可见送法，从没设过用给的默认；勾选框 / 一键清除手改', async () => {
+    const { store, toast } = await stores()
+    store.set('actor/a1/core', { mode: 'names' })
+    store.flip('actor/a1/core', 'mention')
+    expect(store.settings.overrides['actor/a1/core']).toMatchObject({ mode: 'off', lastVisible: 'names' })
+    store.flip('actor/a1/core', 'mention')
+    expect(store.settings.overrides['actor/a1/core']?.mode).toBe('names')
+    store.flip('actor/a1/skills', 'mention')
+    expect(store.settings.overrides['actor/a1/skills']?.mode).toBe('mention')
+    expect(() => store.flip('nope', 'mention')).toThrow()
+
+    // 勾选框：勾掉 = 不送；勾上 = 用默认送法（手动模式规则节点 = 写到当前各块）
+    store.tick('people/party/bio', true, 'constant')
+    expect(store.settings.overrides['actor/a1/bio']?.mode).toBe('constant')
+    store.tick('people/party/bio', false, 'constant')
+    expect(store.settings.overrides['actor/a1/bio']?.mode).toBe('off')
+
+    store.resetAll()
+    expect(Object.values(store.settings.overrides).some((o) => o.mode)).toBe(false)
+    await toast.toasts.at(-1)?.undo?.()
+    expect(store.settings.overrides['actor/a1/core']?.mode).toBe('names')
   })
 })

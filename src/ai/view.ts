@@ -62,6 +62,34 @@ export interface AiView {
   calibration: { at: number; missing: string[] } | null
   /** 最近一次重算的时间；还没算过 = null。 */
   at: number | null
+  /** 合计（顶栏、AI 中心页头与占比条读）：这一轮实际要送的 token = 常驻 + 本轮触发；每种状态几块。 */
+  totals: AiTotals
+}
+
+export interface AiTotals {
+  /** 常驻（含名单）+ 本轮触发的 token；还没数完的块不算。 */
+  sent: number
+  constant: number
+  triggered: number
+  /** 提到才送、这一轮没提到的 token（不算进 sent）。 */
+  waiting: number
+  count: Record<AiBlockStatus, number>
+}
+
+const ALL_STATUS: readonly AiBlockStatus[] = ['off', 'constant', 'names', 'waiting', 'triggered', 'squeezed', 'skipped', 'empty', 'missing']
+function totalsOf(blocks: readonly AiViewBlock[]): AiTotals {
+  const count = Object.fromEntries(ALL_STATUS.map((s) => [s, 0])) as Record<AiBlockStatus, number>
+  let constant = 0
+  let triggered = 0
+  let waiting = 0
+  for (const b of blocks) {
+    count[b.status]++
+    const t = b.tokens ?? 0
+    if (b.status === 'constant') constant += t
+    else if (b.status === 'triggered') triggered += t
+    else if (b.status === 'waiting') waiting += t
+  }
+  return { sent: constant + triggered, constant, triggered, waiting, count }
 }
 
 export interface AiViewInput {
@@ -85,7 +113,7 @@ export function aiView(input: AiViewInput): AiView {
     channel: settings.channel,
     calibration,
   }
-  if (!snapshot) return { ...base, nodes: [], blocks: [], run: null, at: null }
+  if (!snapshot) return { ...base, nodes: [], blocks: [], run: null, at: null, totals: totalsOf([]) }
   const { tree, plan, texts, problems, empty } = snapshot
   const rules = activeRules(settings, ai)
   const activated = new Set(run?.activated ?? [])
@@ -150,7 +178,7 @@ export function aiView(input: AiViewInput): AiView {
   })
 
   return {
-    ...base, nodes, blocks, at: snapshot.at,
+    ...base, nodes, blocks, at: snapshot.at, totals: totalsOf(blocks),
     run: run ? { at: run.at, dryRun: run.dryRun, triggered: blocks.filter((b) => b.status === 'triggered').length, squeezed: blocks.filter((b) => b.status === 'squeezed').length } : null,
   }
 }

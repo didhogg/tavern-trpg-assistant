@@ -14,6 +14,7 @@ export async function startStatic({ port = 0, distDir = process.env.E2E_DIST } =
     requests.push({ path, status: 0 })
     const file = distDir && path.startsWith('/dist/')
       ? join(distDir, path.slice('/dist/'.length))
+      : path.startsWith('/scripts/') ? join(root, 'tests/e2e/mock-st', path)
       : join(root, path === '/' ? '/tests/e2e/mock-host.html' : path)
     if (!file.startsWith(root)) return res.writeHead(403).end()
     try {

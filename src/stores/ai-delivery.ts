@@ -278,6 +278,13 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
     schedule,
     /** 立刻重算（不等防抖），返回算完。 */
     refreshNow: () => { if (timer !== undefined) { clearTimeout(timer); timer = undefined } current = safeRefresh(); return current },
+    /** 先立刻重算，再让酒馆预演一次（不发送），刷新这一轮的触发记录。 */
+    preview: async () => {
+      if (timer !== undefined) { clearTimeout(timer); timer = undefined }
+      current = safeRefresh()
+      await current
+      await host.preview()
+    },
     /** 这一轮触发的条目编号 → 块编号。 */
     blockOfUid: (uid: number) => uids.get(uid) ?? null,
     /** 本轮临时跳过（只影响下一次真发送；发完自动恢复）。 */

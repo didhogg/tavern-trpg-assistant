@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, watch } from 'vue'
-import { liveActorIds, pruneAiSettings, readAiSettings, type AiChannel, type AiMode, type AiPool, type AiSendMode, type AiSettings } from '../ai/settings'
+import { liveActorIds, pruneAiSettings, readAiSettings, type AiChannel, type AiMode, type AiPool, type AiSendMode, type AiSettings, type AiVisibleMode } from '../ai/settings'
 import { clearOverrides, presetOf, resetPreset as resetPresetOf, setNode, switchMode } from '../ai/tree'
 import { aiView, type AiView } from '../ai/view'
 import { importSaveRefs as importSaveRefsOf } from '../ai/pool'
@@ -150,6 +150,34 @@ export const useAiStore = defineStore('ai', () => {
     })
   }
 
+  /**
+   * 眼睛单击（§6.3）：有送的（全送 / 半送）→ 不送；不送 → 恢复上次的可见送法（lastVisible），从没设过 = fallback（本机偏好「点亮默认送法」）。
+   */
+  function flip(nodeId: string, fallback: AiVisibleMode): void {
+    const node = view.value.nodes.find((n) => n.id === nodeId) ?? view.value.blocks.find((b) => b.id === nodeId)
+    if (!node) throw new Error(`开关树上没有这个节点：${nodeId}`)
+    const shown = 'check' in node ? node.check === 'on' || node.check === 'mixed' : node.mode !== 'off'
+    set(nodeId, { mode: shown ? 'off' : settings.value.overrides[nodeId]?.lastVisible ?? fallback })
+  }
+
+  /**
+   * 区块树的勾选框（§6.5 面板 1 第 2 段）：勾掉 = 不送；勾上（含从半选 ⊟ 再点）= 全选，送法用节点自己设的可见送法，
+   * 没设过就用它现在统一的送法，再不行用 fallback（本机偏好「点亮默认送法」）。
+   */
+  function tick(nodeId: string, on: boolean, fallback: AiVisibleMode): void {
+    if (!on) { set(nodeId, { mode: 'off' }); return }
+    const node = view.value.nodes.find((n) => n.id === nodeId)
+    if (!node) throw new Error(`开关树上没有这个节点：${nodeId}`)
+    const visible = (m: string | null | undefined): m is AiVisibleMode => m === 'constant' || m === 'mention' || m === 'names'
+    set(nodeId, { mode: visible(node.own) ? node.own : visible(node.mode) ? node.mode : settings.value.overrides[nodeId]?.lastVisible ?? fallback })
+  }
+
+  /** 「↺ 清除手改」/「↺ 重置为自动」：去掉全部手改送法（触发词等照留），可撤销。 */
+  function resetAll(): void {
+    const tree = treeOrThrow()
+    batch('清除全部手改', (cur) => clearOverrides(cur, tree))
+  }
+
   /** 总开关。 */
   function toggle(on: boolean = !settings.value.enabled): void { write((cur) => ({ ...cur, enabled: on })) }
 
@@ -197,6 +225,8 @@ export const useAiStore = defineStore('ai', () => {
 
   /** 本轮临时跳过（只影响下一次真发送，不进存档）。 */
   const skipOnce = (blockIds: string[]): void => delivery.skipOnce(blockIds)
+  /** AI 中心「↻ 刷新」：重算 + 酒馆预演一次（不发送）。 */
+  const preview = (): Promise<void> => delivery.preview()
 
-  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, importSaveRefs, skipOnce }
+  return { settings, problems, write, batch, personText, rosterLists, delivery, view, set, toggle, setMode, setPreset, resetPreset, setPool, setKinds, setChannel, importSaveRefs, skipOnce, flip, tick, resetAll, preview }
 })
