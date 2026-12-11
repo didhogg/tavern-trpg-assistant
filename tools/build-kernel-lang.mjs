@@ -107,8 +107,9 @@ for (const pkg of packages) {
   const conflicts = []
   const differs = []
   let fromCommunity = 0
-  // 社区翻译：同一编号、有字、和英文原文不同才算翻了
-  const communityOf = (key, text) => (community.get(pkg.id) ?? []).map((c) => c.texts[key]).find((v) => typeof v === 'string' && v.trim() && v.trim() !== text.trim())
+  // 社区翻译：同一编号有字就听社区——包括社区故意保留英文的（属性缩写 cha、键盘键 Shift / Control、Discord 这类）。
+  // 12-11 前这里把「和英文一样」当没翻，转去大译名表配，配出「叉」「移转」「争斗」（驾驶员 12-11 批修）。
+  const communityOf = (key) => (community.get(pkg.id) ?? []).map((c) => c.texts[key]).find((v) => typeof v === 'string' && v.trim())
   for (const { key, text, isEquipment, origins } of list) {
     const override = approved.find(row => row.lang === LANG && row.package === pkg.id && row.text === text)
     if (override) { flat[key] = override.translation; applied.push({ ...override, key }); continue }
@@ -119,7 +120,7 @@ for (const pkg of packages) {
     const preferred = all ? cats.get(groupOf({ key, origins })) : undefined
     const inGroup = preferred === undefined || !all ? [] : all.filter((x) => x.category === preferred)
     const picked = all ? choose(inGroup.length ? inGroup : all) : null
-    const shared = communityOf(key, text)
+    const shared = communityOf(key)
     if (shared) {
       flat[key] = shared
       fromCommunity++

@@ -10,8 +10,8 @@
   {
    "package": "system:dnd5e",
    "total": 4108,
-   "translated": 3985,
-   "fromCommunity": 3965,
+   "translated": 4074,
+   "fromCommunity": 4056,
    "conflicts": 2,
    "groupsWithCategory": 67,
    "conflictList": [
@@ -44,7 +44,7 @@
      ]
     }
    ],
-   "differsFromTerms": 287,
+   "differsFromTerms": 289,
    "differsList": [
     {
      "key": "DOCUMENT.Activity",
@@ -99,6 +99,12 @@
      "en": "Subclasses",
      "community": "子职业",
      "terms": "子职"
+    },
+    {
+     "key": "DND5E.AbilityChaAbbr",
+     "en": "cha",
+     "community": "cha",
+     "terms": "叉"
     },
     {
      "key": "DND5E.AbilityScoreShort",
@@ -615,6 +621,12 @@
      "en": "Dimensions",
      "community": "维度",
      "terms": "尺寸"
+    },
+    {
+     "key": "DND5E.Discord",
+     "en": "Discord",
+     "community": "Discord",
+     "terms": "争斗"
     },
     {
      "key": "DND5E.DistTouch",
@@ -1810,7 +1822,7 @@
   {
    "package": "module:gg-sheet-export",
    "total": 149,
-   "translated": 63,
+   "translated": 84,
    "fromCommunity": 0,
    "conflicts": 1,
    "groupsWithCategory": 3,
@@ -1836,12 +1848,12 @@
   {
    "package": "core:core",
    "total": 3533,
-   "translated": 3467,
-   "fromCommunity": 3463,
+   "translated": 3528,
+   "fromCommunity": 3527,
    "conflicts": 0,
    "groupsWithCategory": 30,
    "conflictList": [],
-   "differsFromTerms": 201,
+   "differsFromTerms": 204,
    "differsList": [
     {
      "key": "ADVENTURE.ImportHeaderOverview",
@@ -1998,6 +2010,24 @@
      "en": "Move Object",
      "community": "移动对象",
      "terms": "动移万物"
+    },
+    {
+     "key": "CONTROLS.Control",
+     "en": "Control",
+     "community": "Control",
+     "terms": "控制"
+    },
+    {
+     "key": "CONTROLS.Ctrl",
+     "en": "Control",
+     "community": "Control",
+     "terms": "控制"
+    },
+    {
+     "key": "CONTROLS.Shift",
+     "en": "Shift",
+     "community": "Shift",
+     "terms": "移转"
     },
     {
      "key": "CONTROLS.Drop",
@@ -20224,6 +20254,174 @@
    "translation": "引导神力使用次数",
    "approval": "驾驶员 2026-11-25 批零星成长标题：功能名取大译名表，后缀取 dnd5e 中文包（使用次数 / 挑战等级 / 骰数 / 骰面 / 伤害 / 半径 / 授予物品）",
    "key": "TRPGAssistant.UpstreamText.fdff6b5ee11dbadab3048941"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "AC",
+   "translation": "AC",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.AC"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "HP",
+   "translation": "HP",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.HP"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Passive",
+   "translation": "被动",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.Passive"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "To hit",
+   "translation": "命中",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.ToHit"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Slots",
+   "translation": "法术位",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.Slots"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Pact slots",
+   "translation": "契约法术位",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.PactSlots"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Spell DC",
+   "translation": "法术豁免 DC",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.SpellDC"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Features & feats",
+   "translation": "特性与专长",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.Features"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Uses",
+   "translation": "次数",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.Uses"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Inventory",
+   "translation": "物品",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.Inventory"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Qty",
+   "translation": "数量",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.Qty"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Total weight",
+   "translation": "总重",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.TotalWeight"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Equipment & armor",
+   "translation": "装备与护甲",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.CatEquipment"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Tools & instruments",
+   "translation": "工具与乐器",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.CatTools"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Containers",
+   "translation": "容器",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.CatContainers"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Treasure & misc",
+   "translation": "宝物与杂项",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.CatLoot"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "Spell DC",
+   "translation": "法术豁免 DC",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.PF2E.SpellDC"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "in",
+   "translation": "位于",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.InsideOf"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "contents weigh nothing",
+   "translation": "内容物不计重量",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.Weightless"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "encumbered at",
+   "translation": "负重上限",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.Encumbered"
+  },
+  {
+   "lang": "zh",
+   "package": "gg-sheet-export",
+   "text": "max",
+   "translation": "最大",
+   "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐",
+   "key": "GGSE.Max"
   }
  ],
  "pluginUi": {

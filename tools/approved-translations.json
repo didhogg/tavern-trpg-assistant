@@ -544,5 +544,145 @@
     "text": "Bead of Smiting (branding smite)",
     "translation": "印记念珠（印记斩）",
     "approval": "驾驶员 2026-12-07 批准动作名候选整份（work/p6-display-fix/动作名候选.md，物品 A 类 34 条）"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Passive",
+    "translation": "被动",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "To hit",
+    "translation": "命中",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Qty",
+    "translation": "数量",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Spell DC",
+    "translation": "法术豁免 DC",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Slots",
+    "translation": "法术位",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Pact slots",
+    "translation": "契约法术位",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Uses",
+    "translation": "次数",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "in",
+    "translation": "位于",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "contents weigh nothing",
+    "translation": "内容物不计重量",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "AC",
+    "translation": "AC",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Inventory",
+    "translation": "物品",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Features & feats",
+    "translation": "特性与专长",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Equipment & armor",
+    "translation": "装备与护甲",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Tools & instruments",
+    "translation": "工具与乐器",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Containers",
+    "translation": "容器",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Treasure & misc",
+    "translation": "宝物与杂项",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "Total weight",
+    "translation": "总重",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "encumbered at",
+    "translation": "负重上限",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "max",
+    "translation": "最大",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
+  },
+  {
+    "lang": "zh",
+    "package": "gg-sheet-export",
+    "text": "HP",
+    "translation": "HP",
+    "approval": "驾驶员 2026-12-11 批 P11-1 T2c 译名单：照推荐"
   }
 ]

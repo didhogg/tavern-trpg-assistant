@@ -3,13 +3,13 @@
  "packs": {
   "zh": {
    "name": "中文",
-   "hash": "5fb43a6d4192323ccfc0e8d961f49a25e08749f9576d2bdff907b779e7f32221",
+   "hash": "48ddc6fad9cbb447802cf386358b6b0239ce341a227c4a8f4aa0ba9b89f88f25",
    "files": [
     {
      "package": "system",
      "id": "dnd5e",
      "path": "lang/zh.json",
-     "sha256": "a8b360b5e66bfe1f398e940d10a74546c76c5dc9aee52bf5805499ec4c9b1147"
+     "sha256": "454f354d88cc1c577cf80bf23f5c804d455a65637b77ab451f9dcd6f0b3f45a8"
     },
     {
      "package": "module",
@@ -27,13 +27,13 @@
      "package": "module",
      "id": "gg-sheet-export",
      "path": "lang/zh.json",
-     "sha256": "a7a676736975af4141c6a231ee5b1797fb5a896f5e0a751ec81d4168a89bbf84"
+     "sha256": "238368a080a6351382abd09d176c7397dadd4e0606c8bab8f853c41234b721e2"
     },
     {
      "package": "core",
      "id": "core",
      "path": "lang/zh.json",
-     "sha256": "931a921b3b7883c6d0bd90780198887eb4c8778b1ad6a95e6465345a20663d89"
+     "sha256": "ca1f082921ee4e0bcf5e213d2c7cdbf5ca288c04ddee0f599d7caabfafc997ce"
     }
    ]
   }

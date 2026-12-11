@@ -30196,7 +30196,7 @@ function Bme(e) {
 		saves: M,
 		people: xe,
 		runtime: te,
-		appVersion: "0.6.22",
+		appVersion: "0.6.23",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : A(e);
@@ -30906,7 +30906,7 @@ function the() {
 	return e;
 }
 // src/core/services.ts
-var ab = "0.6.22";
+var ab = "0.6.23";
 function ob(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? the(), r = new Hme(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : Wme(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new Ume(r, {
 		rules: n,
