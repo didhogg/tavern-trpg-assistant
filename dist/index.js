@@ -30417,14 +30417,14 @@ function the(e) {
 		saves: ee,
 		people: Se,
 		runtime: ne,
-		appVersion: "0.6.33",
+		appVersion: "0.6.34",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : j(e);
 		},
 		overrides: _m(b),
 		libraryStamp: async () => `${(await a.published()).id}:${b.displayVersion}`
-	}), Te = /* @__PURE__ */ new Map(), Ee = new mme(r.derived, "0.6.33"), De = async () => `${(await a.published()).id}:${b.displayVersion}`;
+	}), Te = /* @__PURE__ */ new Map(), Ee = new mme(r.derived, "0.6.34"), De = async () => `${(await a.published()).id}:${b.displayVersion}`;
 	return {
 		library: ae,
 		texts: g.texts,
@@ -31178,7 +31178,7 @@ function ghe() {
 	return e;
 }
 // src/core/services.ts
-var ab = "0.6.33";
+var ab = "0.6.34";
 function ob(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? ghe(), r = new rhe(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : ahe(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new ihe(r, {
 		rules: n,
@@ -66835,7 +66835,7 @@ function aMe(e) {
 				scan: !1
 			});
 		}
-		let ae = await zR(c.texts).catch(() => ({}));
+		let ae = [...S.names.keys()].some((e) => e.startsWith("entry/")) ? await zR(c.texts).catch(() => ({})) : {};
 		for (let [e, t] of S.names) {
 			let n = v.byId.get(e);
 			if (!n) continue;

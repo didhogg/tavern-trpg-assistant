@@ -261,7 +261,10 @@ export function createAiDelivery(deps: AiDeliveryDeps) {
       const t = texts.get(b.id)
       if (t) constants.push({ key: extensionKey(b.id), text: blockText(t.title, t.text), scan: false })
     }
-    const props = await categoryNames(backend.texts).catch(() => ({} as Record<string, string>))
+    // 类名要开作者小窗取（刷新后第一次约 2 秒）：只有资料分类的名单行用得上，用不上就不取
+    const props = [...plan.names.keys()].some((g) => g.startsWith('entry/'))
+      ? await categoryNames(backend.texts).catch(() => ({} as Record<string, string>))
+      : {} as Record<string, string>
     for (const [group, items] of plan.names) {
       const node = tree.byId.get(group)
       if (!node) continue
