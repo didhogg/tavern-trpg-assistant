@@ -129,7 +129,7 @@ try {
   await page.getByTestId('ai-book-manager').waitFor(); await settle(page, 1500)
   check('③ 「按章」在同一弹窗换页进管理器（有返回）', (await page.locator('.trpg-modal__back').count()) >= 1)
   const sum = await page.locator('.ai-book__sum').innerText()
-  check('③ 页头写已选几节', /提到才送 \d+ 节/.test(sum), sum)
+  check('③ 页头写已选几节', /^已选：提到才送 \d+ 节/.test(sum.trim()), sum)
   await page.getByTestId(`ai-book-sec-${secId}`).click(); await settle(page, 300)
   await page.getByTestId('ai-book-text').waitFor({ timeout: 60_000 })
   check('③ 点一节：右栏出送给 AI 的纯文字（标题行 + 正文）', (await page.getByTestId('ai-book-text').innerText()).startsWith('【书·《'))

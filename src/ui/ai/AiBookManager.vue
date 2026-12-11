@@ -61,6 +61,16 @@ const onCount = computed(() => (outline.value?.chapters ?? []).reduce((n, c) => 
 /** 页头：这本书已选的（后端按送法计数）。 */
 const summary = computed(() => ai.view.nodes.find((n) => n.id === bookId.value)?.byMode ?? null)
 const tok = (n: number): string => (n ? ` ~${n.toLocaleString()}` : '')
+/** 「常驻 1 节 ~420 · 提到才送 4 节 ~1,180 · 只给标题 1 节」，没有的那项不写。 */
+const summaryParts = computed(() => {
+  const s = summary.value
+  if (!s) return []
+  return [
+    s.constant.n ? `常驻 ${s.constant.n} 节${tok(s.constant.tokens)}` : '',
+    s.mention.n ? `提到才送 ${s.mention.n} 节${tok(s.mention.tokens)}` : '',
+    s.names.n ? `只给标题 ${s.names.n} 节` : '',
+  ].filter(Boolean)
+})
 
 const selected = ref<{ id: string; name: string; chapter: boolean } | null>(null)
 const step = ref<'list' | 'detail'>('list')
@@ -137,11 +147,7 @@ function clearBook(): void {
   <div ref="root" class="ai-book" :data-step="step" data-testid="ai-book-manager">
     <div class="ai-book__bar">
       <span class="ai-book__sum">
-        <template v-if="summary && (summary.constant.n || summary.mention.n || summary.names.n)">
-          已选：<span v-if="summary.constant.n">常驻 {{ summary.constant.n }} 节{{ tok(summary.constant.tokens) }}</span>
-          <span v-if="summary.mention.n"> · 提到才送 {{ summary.mention.n }} 节{{ tok(summary.mention.tokens) }}</span>
-          <span v-if="summary.names.n"> · 只给标题 {{ summary.names.n }} 节</span>
-        </template>
+        <template v-if="summaryParts.length">已选：{{ summaryParts.join(' · ') }}</template>
         <template v-else>这本书还没有给 AI 的章节</template>
       </span>
       <AiEye :target="bookId" :name="`《${name}》`" always />
