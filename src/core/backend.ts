@@ -44,6 +44,7 @@ import type { RuleRegistry } from '../rules/registry'
 import { KernelRuntime } from '../rules/kernel/runtime'
 import { savePool, type SavePool } from '../ai/pool'
 import { AiTexts, estimateDelay } from '../ai/texts'
+import { bookOutline, type BookId, type BookOutline } from '../ai/books'
 import { KernelPeople } from '../rules/kernel/people'
 import { KernelImportFlow } from '../rules/kernel/import-flow'
 import { KernelViews } from '../rules/kernel/view-cache'
@@ -163,6 +164,10 @@ export interface Backend {
     pool: (ownerKey: string, data: Record<string, unknown>) => Promise<SavePool>
     texts: (ownerKey: string) => AiTexts
     candidates: (ownerKey: string, kinds: string[]) => Promise<{ byKind: Record<string, number>; total: number; delay: number }>
+    /** 书 / 冒险 / 文档 → 章与小节块（和阅读器同一份正文）。 */
+    book: (book: BookId) => Promise<BookOutline>
+    /** 书的一段正文 → 纯文字（作者 Markdown 默认渲染）。 */
+    renderEntries: (set: string, entries: unknown[]) => Promise<string>
   }
   cards: {
     types: (rule: string, codeSet?: string) => Promise<CardTypesResult>
@@ -414,6 +419,18 @@ export function createBackend(opts: BackendOptions): Backend {
       const total = Object.values(byKind).reduce((a, b) => a + b, 0)
       return { byKind, total, delay: estimateDelay(total) }
     },
+    book: async (b) => {
+      if (b.prop === 'document') {
+        const doc = await documents.get(getSource(b.set), b.id) as { data?: unknown[]; name?: string }
+        return bookOutline(b, doc.name ?? b.id, Array.isArray(doc.data) ? doc.data : [])
+      }
+      const corpus = await service.corpus(b.set, b.prop, b.id) as Record<string, { data?: unknown[]; name?: string; contents?: Parameters<typeof bookOutline>[3] } | undefined>
+      const meta = corpus[b.prop]
+      const data = corpus[`${b.prop}Data`]?.data
+      if (!Array.isArray(data)) throw new Error(`这本书没有正文：${b.set}/${b.prop}/${b.id}`)
+      return bookOutline(b, meta?.name ?? b.id, data, meta?.contents)
+    },
+    renderEntries: async (set, entries) => String(await (await service.frameOf(getSource(set).codeSet)).call('aiEntries', entries) ?? ''),
   }
   return { library, texts: service.texts, kernel, kernelSave, people, importFlow, views, starter, transfer, removalImpact, entryChangeImpact, houseExisting: houseExistingOf, removalExecute, removalImpactMany, removalExecuteMany, removalSizes: removalSizesOf, reclaim, cards, ai }
 }

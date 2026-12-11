@@ -3,7 +3,7 @@ import type { Services } from '../../core/services'
 import type { ResolvedTag } from '../../library/entry-links'
 import type { AuthorMarkup } from '../../library/runtime/frame/author-markup'
 import { getSource } from '../../library/sources'
-import { tagLabel } from './inline-text'
+import { tagLabel } from '../../library/inline-text'
 
 export type TagResolved =
   | { kind: 'link'; label: string; target: ResolvedTag }

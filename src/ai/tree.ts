@@ -149,7 +149,7 @@ function putOverride(out: Record<string, AiOverride>, id: string, mode: AiSendMo
 
 /**
  * 树上改一个节点的送法（唯一写法，按当前模式落位）：
- * - 具体节点：写手改；它下面各块原来的手改送法清掉（勾大的 = 下面全跟它）。
+ * - 具体节点：写手改；它下面各层（章、小节、分区……）原来的手改送法清掉（勾大的 = 下面全跟它）。
  * - 规则节点：手动 = 当场写成「当前已有各块」的手改（不成为以后的规则）；
  *   半自动 = 写骨架规则并清掉下级规则；自动 = 写进该预设的微调，下级预设规则用「跟上级」盖掉。
  */
@@ -158,7 +158,7 @@ export function setNode(settings: AiSettings, tree: AiTree, ai: SystemAiSpec | u
   if (!node) return settings
   if (!isRuleNode(node)) {
     const overrides = { ...settings.overrides }
-    for (const b of blocksOf(tree, nodeId)) if (b.id !== nodeId) putOverride(overrides, b.id, null)
+    for (const n of tree.nodes) if (n.id !== nodeId && isDescendant(tree, n, nodeId)) putOverride(overrides, n.id, null)
     putOverride(overrides, nodeId, mode)
     return { ...settings, overrides }
   }

@@ -2,7 +2,7 @@
 import type { Services } from '../../core/services'
 import type { InlineRoll, TableRollColumn, TableRollOptions, TableRollResult } from '../../library/runtime/frame/table-roll-commands'
 import { commentFromLine } from '../../rules/dice/format'
-import { splitInline, tagLabel } from './inline-text'
+import { splitInline, tagLabel } from '../../library/inline-text'
 
 export type { TableRollResult, TableRollOptions, TableRollColumn, InlineRoll }
 

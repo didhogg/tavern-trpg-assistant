@@ -13,7 +13,7 @@ import { useLibraryExport } from './export-menu'
 import EntryBody from './EntryBody.vue'
 import ReinstallBlock from './ReinstallBlock.vue'
 import { ownerByCorpus, ownerFromOpenPack } from './reinstall'
-import { headingKey, headingText, readerChapters, type ReaderHeading } from './reader-content'
+import { headingKey, headingText, readerChapters, type ReaderHeading } from '../../library/reader-content'
 import type { ReaderPart, ReaderTarget } from './open'
 
 /** 书 / 冒险阅读器（U9h）：弹窗里的一页。章节目录宽屏在左侧、窄屏是点【目录】展开的列表；正文用和条目同一套渲染器。冒险没下载时先下载。 */

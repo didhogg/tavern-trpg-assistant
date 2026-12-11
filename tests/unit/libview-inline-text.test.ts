@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { splitInline, tagLabel } from '../../src/ui/libview/inline-text'
+import { splitInline, tagLabel } from '../../src/library/inline-text'
 
 describe('splitInline', () => {
   it('拆开文字与标签', () => {

@@ -2,7 +2,7 @@
 import { onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../../stores/app'
 import { useToastStore } from '../../stores/toast'
-import { FORMAT_TAGS, splitInline, tagLabel, type InlineSeg } from './inline-text'
+import { FORMAT_TAGS, splitInline, tagLabel, type InlineSeg } from '../../library/inline-text'
 import { resolveTagOnce, type TagResolved } from './useTags'
 import ContentLink from './ContentLink.vue'
 import AuthorFragment from './author-fragment'

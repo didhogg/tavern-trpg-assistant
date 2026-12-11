@@ -28,6 +28,12 @@ export async function entriesToMarkdown(entries: unknown[]): Promise<string> {
  * （RendererMarkdown.exporting.pGetMarkdownDoc，作者网站「下载为 Markdown」用的同一个），按作者默认渲染把 {@标签} 渲成文字，
  * 带背景描述（作者 pGetProxyFluff），不分页。作者对这一类没有 Markdown 整条渲染时，退回作者通用正文渲染并带上名字。
  */
+/** 一段正文（书的章首 / 小节）→ 给 AI 的纯文字：作者 Markdown 渲染器的默认写法（标签渲成文字）。 */
+export async function aiEntries(entries: unknown[]): Promise<string> {
+  await init()
+  return String(A.RendererMarkdown.get().render({ entries: A.MiscUtil.copyFast(entries) }) ?? '').trim()
+}
+
 export async function aiMarkdown(prop: string, item: any): Promise<string> {
   await init()
   await prepareProp(prop)

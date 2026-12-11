@@ -1,0 +1,80 @@
+// 书 / 冒险 / 文档的章节与小节解析（纯数据处理）：阅读器与 AI 可见性（P11-1 T2b 书的块）共用。原在 ui/libview，T2b 挪到【库】层。
+import { splitInline, tagLabel } from './inline-text'
+
+type Header = string | { header?: string; index?: number; depth?: number }
+export interface ReaderHeading { name: string; index: number; depth: number }
+interface ChapterMeta { name?: string; headers?: Header[] }
+interface NamedBlock { name?: string; type?: string; entries?: unknown[] }
+
+export const headingText = (title: string): string => splitInline(title).map((part) => part.kind === 'text' ? part.text : tagLabel(part.content, part.tag)).join('').trim()
+export const headingKey = (title: string): string => headingText(title).toLowerCase()
+
+/** 带名字、算一个小节的块类型（阅读器目录与 AI 小节块同一份）。 */
+const SECTION_TYPES = ['section', 'entries', 'inset', 'insetReadaloud', 'variant', 'variantInner']
+const isSection = (item: NamedBlock): boolean => !!item.name && SECTION_TYPES.includes(item.type ?? 'entries')
+
+function bodyHeaders(block: unknown, depth = 0): Header[] {
+  if (Array.isArray(block)) return block.flatMap((child) => bodyHeaders(child, depth))
+  if (!block || typeof block !== 'object') return []
+  const item = block as NamedBlock
+  const own = isSection(item)
+  const children = bodyHeaders(item.entries, own ? depth + 1 : depth)
+  return own ? [{ header: item.name, depth }, ...children] : children
+}
+
+export function readerChapters(data: unknown[], contents?: ChapterMeta[]) {
+  return data.map((entry, i) => {
+    const block = entry as NamedBlock | null
+    const meta = contents?.[i]
+    const counts = new Map<string, number>()
+    const fromBody = bodyHeaders(block?.entries)
+    const all = fromBody.length ? fromBody : meta?.headers ?? []
+    const headings = all.flatMap((header): ReaderHeading[] => {
+      const name = typeof header === 'string' ? header : header.header
+      if (!name) return []
+      const key = headingKey(name)
+      const index = counts.get(key) ?? 0
+      counts.set(key, index + 1)
+      return [{ name, index: typeof header === 'string' ? index : header.index ?? index, depth: typeof header === 'string' ? 0 : header.depth ?? 0 }]
+    })
+    return { name: block?.name ?? meta?.name ?? `第 ${i + 1} 章`, entry, headings }
+  })
+}
+
+export interface ReaderSection {
+  name: string
+  /** headingKey + 第几个同名（和阅读器目录 / 正文标题的定位一致）。 */
+  key: string
+  index: number
+  depth: number
+  /** 这一小节自己的内容：去掉了带名字的下级小节（下级各自成块），拼起来正好是整章、不重复。 */
+  block: NamedBlock
+}
+
+/**
+ * 一章拆成「章首（第一个小节之前的内容 + 不属于任何小节的段落）」和各小节（P11-1 D9：书按章 / 小节送给 AI）。
+ * 小节的顺序与编号和 readerChapters 的目录同一种走法（先序），所以同一个小节两边编号一致。
+ */
+export function readerSections(entry: unknown): { intro: unknown[]; sections: ReaderSection[] } {
+  const counts = new Map<string, number>()
+  const sections: ReaderSection[] = []
+  const strip = (entries: unknown, depth: number): unknown[] => {
+    if (!Array.isArray(entries)) return []
+    const kept: unknown[] = []
+    for (const child of entries) {
+      if (child && typeof child === 'object' && !Array.isArray(child) && isSection(child as NamedBlock)) {
+        const item = child as NamedBlock
+        const key = headingKey(String(item.name))
+        const index = counts.get(key) ?? 0
+        counts.set(key, index + 1)
+        const at = sections.length
+        sections.push({ name: String(item.name), key, index, depth, block: item })
+        sections[at] = { ...sections[at], block: { ...item, entries: strip(item.entries, depth + 1) } }
+      } else kept.push(child)
+    }
+    return kept
+  }
+  const block = entry as NamedBlock | null
+  const intro = strip(block?.entries, 0)
+  return { intro, sections }
+}

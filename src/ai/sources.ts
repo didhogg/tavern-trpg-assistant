@@ -2,6 +2,7 @@ import { ROSTER_CATEGORIES, categoryOf } from '../rules/kernel/people-roster'
 import type { SystemModuleId, SystemModuleSpec } from '../rules/system-modules'
 import type { AiPool } from './settings'
 import type { SavePool } from './pool'
+import { bookNodes, type BookOutline } from './books'
 import { makeTree, type AiNode, type AiTree } from './tree'
 
 /**
@@ -94,11 +95,14 @@ function entryNodes({ pool, active, overrides }: EntryCtx): AiNode[] {
   return nodes
 }
 
-/** 当前战役体系的开关树：体系登记里交给 AI、且已启用的模块 + 跟着体系【库】的资料条目（给了 entries 才有）。 */
-export function buildTree(data: Record<string, unknown>, spec: SystemModuleSpec | null, entries?: EntryCtx): AiTree {
+/**
+ * 当前战役体系的开关树：体系登记里交给 AI、且已启用的模块 + 跟着体系【库】的资料条目（给了 entries 才有）
+ * + 开关表里提到的书（books：调用方先按 booksInSettings 读好章节）。
+ */
+export function buildTree(data: Record<string, unknown>, spec: SystemModuleSpec | null, entries?: EntryCtx, books: BookOutline[] = []): AiTree {
   if (!spec?.ai) return makeTree([])
   const nodes = spec.ai.sources
     .filter((m) => spec.modules.includes(m))
     .flatMap((m) => SOURCES[m]?.({ data, spec }) ?? [])
-  return makeTree(entries ? [...nodes, ...entryNodes(entries)] : nodes)
+  return makeTree([...nodes, ...(entries ? entryNodes(entries) : []), ...bookNodes(books)])
 }
