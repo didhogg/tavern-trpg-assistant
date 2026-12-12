@@ -201,8 +201,24 @@ async function show(): Promise<void> {
 
 onMounted(() => {
   if (!host.value) return
-  const m = L.map(host.value, { crs: props.tiles ? L.CRS.EPSG3857 : L.CRS.Simple, zoomControl: false, attributionControl: false, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 120, preferCanvas: true })
+  const m = L.map(host.value, { crs: props.tiles ? L.CRS.EPSG3857 : L.CRS.Simple, zoomControl: false, attributionControl: false, zoomSnap: 0, zoomDelta: 0.5, scrollWheelZoom: false, preferCanvas: true })
   map.value = m
+  // 滚轮缩放照 tavern-map（layer-map.ts onWheel / zoomAt）：每次滚轮按 exp(−deltaY × 0.0015) 连续缩放、不吸附、不排动画。
+  // Leaflet 自带的滚轮缩放在动画进行中会丢掉后来的滚轮（又慢又一顿一顿），所以关掉自带的；同一帧里的滚轮合成一次。
+  let wheelDelta = 0, wheelAt: L.Point | null = null, wheelFrame = 0
+  host.value.addEventListener('wheel', (e: WheelEvent) => {
+    e.preventDefault()
+    wheelDelta += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1)
+    wheelAt = m.mouseEventToContainerPoint(e)
+    if (wheelFrame) return
+    wheelFrame = requestAnimationFrame(() => {
+      wheelFrame = 0
+      if (map.value !== m) return
+      const z = Math.max(m.getMinZoom(), Math.min(m.getMaxZoom(), m.getZoom() - (wheelDelta * 0.0015) / Math.LN2))
+      wheelDelta = 0
+      if (wheelAt && z !== m.getZoom()) m.setZoomAround(wheelAt, z, { animate: false })
+    })
+  }, { passive: false })
   m.on('zoomend', () => { zoom.value = m.getZoom() })
   m.on('moveend', () => { if ((overlay || missing.value) && sized(m)) { emit('camera', cameraOf(m.getCenter(), m.getZoom())); emitBounds() } })
   m.on('click', (e: L.LeafletMouseEvent) => {

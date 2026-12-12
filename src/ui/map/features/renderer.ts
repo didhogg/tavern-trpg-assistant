@@ -6,7 +6,9 @@
 //   ② tavern-map 的「视图缩放」换算：瓦片图 = Leaflet 缩放级（同为瓦片级）；图片图 = 2^(z − 看全图那级) ÷ 0.94（tavern-map 看全图 = 1，留 6% 边）；
 //   ③ 数据来自多个图层（每层一个颜色 / 透明度），选中、隐藏的分类来自地图 store；道路默认显示（tavern-map 默认关，开关改由左栏图层勾选）；
 //   ④ 河流用道路的画法换蓝色；没有收藏星标、行程、我的位置半径（不在 UNIT 3）；
-//   ⑤ 选中的区块 / 道路，名字在没到显示名字的缩放级时也画出来（详情和画布对得上）。
+//   ⑤ 选中的区块 / 道路，名字在没到显示名字的缩放级时也画出来（详情和画布对得上）；
+//   ⑥ 提速（12-13）：场景像素 → 画布像素是线性的（图片图 = CRS.Simple；瓦片图 = 网墨卡托世界坐标的平移缩放），
+//     每次画 / 点中前用三个点算一次换算系数，不再逐点经 Leaflet 换经纬度；缩放动画时画布跟着 CSS 缩放（Leaflet 自带画布的做法），不再先藏起来。
 import L from 'leaflet'
 import type { MapProjection } from '../../../core/map/coords'
 import type { LayerCategory, LayerRegion, LayerStreet } from '../../../core/map/tavern-map/layer-types'
@@ -59,12 +61,17 @@ export class FeatureRenderer {
   private fitZoom = 0
   private zooming = false
   private frame = 0
+  /** 场景像素 → 画布像素：[a, b, c, d, e, f]，sx = a·x + c·y + e，sy = b·x + d·y + f（见文件头 ⑥）。 */
+  private affine: [number, number, number, number, number, number] = [1, 0, 0, 1, 0, 0]
+  /** 上次画的时候地图的中心 / 缩放（缩放动画时按它算画布要怎么缩放）。 */
+  private drawnAt: { center: L.LatLng; zoom: number } | null = null
 
   constructor(private readonly map: L.Map, private readonly proj: MapProjection, private readonly view: RenderView) {
     this.pane = map.getPane('trpgFeatures') ?? map.createPane('trpgFeatures')
     this.pane.style.zIndex = '450'
     this.pane.style.pointerEvents = 'none'
-    this.canvas = L.DomUtil.create('canvas', 'map-features', this.pane) as HTMLCanvasElement
+    this.canvas = L.DomUtil.create('canvas', 'map-features leaflet-zoom-animated', this.pane) as HTMLCanvasElement
+    this.canvas.style.transformOrigin = '0 0'
     this.canvas.dataset.testid = 'map-features'
     map.on('move zoomend resize viewreset', this.request, this)
     map.on('zoomanim', this.onZoomAnim, this)
@@ -100,15 +107,34 @@ export class FeatureRenderer {
   }
   setSelected(key: string | null): void { this.selected = key; this.request() }
 
-  private onZoomAnim(): void { this.zooming = true; this.canvas.style.visibility = 'hidden' }
-  private onZoomEnd(): void { this.zooming = false; this.canvas.style.visibility = ''; this.request() }
+  /** 缩放动画：照 Leaflet 自带画布（Renderer._updateTransform）把上次画好的整张画布缩放、平移到动画终点，动画完了再重画。 */
+  private onZoomAnim(e: L.ZoomAnimEvent): void {
+    this.zooming = true
+    if (!this.drawnAt) return
+    const scale = this.map.getZoomScale(e.zoom, this.drawnAt.zoom)
+    const internal = this.map as unknown as { _getNewPixelOrigin(center: L.LatLng, zoom: number): L.Point }
+    const offset = this.map.getSize().multiplyBy(-0.5 * scale).add(this.map.project(this.drawnAt.center, e.zoom)).subtract(internal._getNewPixelOrigin(e.center, e.zoom))
+    L.DomUtil.setTransform(this.canvas, offset, scale)
+  }
+  private onZoomEnd(): void { this.zooming = false; this.request() }
   private measureFit(): void { this.fitZoom = this.map.getBoundsZoom(L.latLngBounds(this.proj.toLatLng(0, this.view.sceneH), this.proj.toLatLng(this.view.sceneW, 0)), false) }
   request(): void { cancelAnimationFrame(this.frame); this.frame = requestAnimationFrame(() => this.draw()) }
 
   /** tavern-map 的「视图缩放」（见文件头 ②）。 */
   private zoom(): number { return this.view.tiles ? this.map.getZoom() : 2 ** (this.map.getZoom() - this.fitZoom) / IMAGE_FIT_MARGIN }
-  private project(x: number, y: number): [number, number] { const p = this.map.latLngToContainerPoint(this.proj.toLatLng(x, y)); return [p.x, p.y] }
-  private unproject(sx: number, sy: number): [number, number] { const p = this.proj.toPixel(this.map.containerPointToLatLng([sx, sy])); return [p.x, p.y] }
+  /** 按现在的地图位置重算换算系数（见文件头 ⑥）：取场景的 (0,0) / (宽,0) / (0,高) 三点经 Leaflet 换一次。 */
+  private refreshAffine(): void {
+    const w = this.view.sceneW || 1, h = this.view.sceneH || 1
+    const at = (x: number, y: number) => this.map.latLngToContainerPoint(this.proj.toLatLng(x, y))
+    const o = at(0, 0), px = at(w, 0), py = at(0, h)
+    this.affine = [(px.x - o.x) / w, (px.y - o.y) / w, (py.x - o.x) / h, (py.y - o.y) / h, o.x, o.y]
+  }
+  private project(x: number, y: number): [number, number] { const [a, b, c, d, e, f] = this.affine; return [a * x + c * y + e, b * x + d * y + f] }
+  private unproject(sx: number, sy: number): [number, number] {
+    const [a, b, c, d, e, f] = this.affine
+    const det = a * d - b * c || 1, dx = sx - e, dy = sy - f
+    return [(d * dx - c * dy) / det, (a * dy - b * dx) / det]
+  }
 
   draw(): void {
     if (this.zooming) return
@@ -116,6 +142,8 @@ export class FeatureRenderer {
     const width = size.x || 1, height = size.y || 1
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     L.DomUtil.setPosition(this.canvas, this.map.containerPointToLayerPoint([0, 0]))
+    this.drawnAt = { center: this.map.getCenter(), zoom: this.map.getZoom() }
+    this.refreshAffine()
     if (this.canvas.width !== Math.round(width * dpr) || this.canvas.height !== Math.round(height * dpr)) {
       this.canvas.width = Math.round(width * dpr); this.canvas.height = Math.round(height * dpr)
       this.canvas.style.width = `${width}px`; this.canvas.style.height = `${height}px`
@@ -566,6 +594,7 @@ export class FeatureRenderer {
   // ───── 点中（tavern-map pickAt 的顺序：聚合圈 → 地点 → 道路 → 区块） ─────
   /** 点中了哪个要素（键 = 图层编号/要素编号）；点到聚合圈 = 放大过去（'consumed'）。 */
   hit(sx: number, sy: number): string | 'consumed' | null {
+    this.refreshAffine()
     const cluster = this.clusterHitAreas.find((area) => Math.hypot(area.x - sx, area.y - sy) <= area.radius)
     if (cluster) { this.zoomIntoCluster(cluster.nx, cluster.ny); return 'consumed' }
     const size = this.map.getSize()

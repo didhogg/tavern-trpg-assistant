@@ -30881,14 +30881,14 @@ function Fge(e) {
 		saves: ee,
 		people: xe,
 		runtime: te,
-		appVersion: "0.6.47",
+		appVersion: "0.6.48",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : j(e);
 		},
 		overrides: Pm(S),
 		libraryStamp: async () => `${(await a.published()).id}:${S.displayVersion}`
-	}), we = /* @__PURE__ */ new Map(), Te = new Fhe(i.derived, "0.6.47"), Ee = async () => `${(await a.published()).id}:${S.displayVersion}`;
+	}), we = /* @__PURE__ */ new Map(), Te = new Fhe(i.derived, "0.6.48"), Ee = async () => `${(await a.published()).id}:${S.displayVersion}`;
 	return {
 		library: ie,
 		texts: _.texts,
@@ -31652,7 +31652,7 @@ function t_e() {
 	return e;
 }
 // src/core/services.ts
-var Ny = "0.6.47";
+var Ny = "0.6.48";
 function n_e(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? t_e(), r = new Lge(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : zge(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new Rge(r, {
 		rules: n,
@@ -151762,12 +151762,20 @@ var xen = ["data-picking"], Sen = {
 				crs: r.tiles ? p3.default.CRS.EPSG3857 : p3.default.CRS.Simple,
 				zoomControl: !1,
 				attributionControl: !1,
-				zoomSnap: .25,
+				zoomSnap: 0,
 				zoomDelta: .5,
-				wheelPxPerZoomLevel: 120,
+				scrollWheelZoom: !1,
 				preferCanvas: !0
 			});
-			s.value = e, e.on("zoomend", () => {
+			s.value = e;
+			let t = 0, n = null, a = 0;
+			o.value.addEventListener("wheel", (r) => {
+				r.preventDefault(), t += r.deltaY * (r.deltaMode === 1 ? 16 : r.deltaMode === 2 ? 400 : 1), n = e.mouseEventToContainerPoint(r), !a && (a = requestAnimationFrame(() => {
+					if (a = 0, s.value !== e) return;
+					let r = Math.max(e.getMinZoom(), Math.min(e.getMaxZoom(), e.getZoom() - t * .0015 / Math.LN2));
+					t = 0, n && r !== e.getZoom() && e.setZoomAround(n, r, { animate: !1 });
+				}));
+			}, { passive: !1 }), e.on("zoomend", () => {
 				c.value = e.getZoom();
 			}), e.on("moveend", () => {
 				(d || u.value) && ne(e) && (i("camera", g(e.getCenter(), e.getZoom())), v());
@@ -152346,8 +152354,17 @@ var Ctn = .94, wtn = 1.7, Ttn = 11, Etn = 12, Dtn = 8, Otn = 8, ktn = 10.8, Atn 
 	fitZoom = 0;
 	zooming = !1;
 	frame = 0;
+	affine = [
+		1,
+		0,
+		0,
+		1,
+		0,
+		0
+	];
+	drawnAt = null;
 	constructor(e, t, n) {
-		this.map = e, this.proj = t, this.view = n, this.pane = e.getPane("trpgFeatures") ?? e.createPane("trpgFeatures"), this.pane.style.zIndex = "450", this.pane.style.pointerEvents = "none", this.canvas = p3.default.DomUtil.create("canvas", "map-features", this.pane), this.canvas.dataset.testid = "map-features", e.on("move zoomend resize viewreset", this.request, this), e.on("zoomanim", this.onZoomAnim, this), e.on("zoomend", this.onZoomEnd, this), this.measureFit(), e.on("resize", this.measureFit, this);
+		this.map = e, this.proj = t, this.view = n, this.pane = e.getPane("trpgFeatures") ?? e.createPane("trpgFeatures"), this.pane.style.zIndex = "450", this.pane.style.pointerEvents = "none", this.canvas = p3.default.DomUtil.create("canvas", "map-features leaflet-zoom-animated", this.pane), this.canvas.style.transformOrigin = "0 0", this.canvas.dataset.testid = "map-features", e.on("move zoomend resize viewreset", this.request, this), e.on("zoomanim", this.onZoomAnim, this), e.on("zoomend", this.onZoomEnd, this), this.measureFit(), e.on("resize", this.measureFit, this);
 	}
 	dispose() {
 		cancelAnimationFrame(this.frame), this.map.off("move zoomend resize viewreset", this.request, this), this.map.off("zoomanim", this.onZoomAnim, this), this.map.off("zoomend", this.onZoomEnd, this), this.map.off("resize", this.measureFit, this), this.canvas.remove();
@@ -152363,11 +152380,13 @@ var Ctn = .94, wtn = 1.7, Ttn = 11, Etn = 12, Dtn = 8, Otn = 8, ktn = 10.8, Atn 
 	setSelected(e) {
 		this.selected = e, this.request();
 	}
-	onZoomAnim() {
-		this.zooming = !0, this.canvas.style.visibility = "hidden";
+	onZoomAnim(e) {
+		if (this.zooming = !0, !this.drawnAt) return;
+		let t = this.map.getZoomScale(e.zoom, this.drawnAt.zoom), n = this.map, r = this.map.getSize().multiplyBy(-.5 * t).add(this.map.project(this.drawnAt.center, e.zoom)).subtract(n._getNewPixelOrigin(e.center, e.zoom));
+		p3.default.DomUtil.setTransform(this.canvas, r, t);
 	}
 	onZoomEnd() {
-		this.zooming = !1, this.canvas.style.visibility = "", this.request();
+		this.zooming = !1, this.request();
 	}
 	measureFit() {
 		this.fitZoom = this.map.getBoundsZoom(p3.default.latLngBounds(this.proj.toLatLng(0, this.view.sceneH), this.proj.toLatLng(this.view.sceneW, 0)), !1);
@@ -152378,18 +152397,32 @@ var Ctn = .94, wtn = 1.7, Ttn = 11, Etn = 12, Dtn = 8, Otn = 8, ktn = 10.8, Atn 
 	zoom() {
 		return this.view.tiles ? this.map.getZoom() : 2 ** (this.map.getZoom() - this.fitZoom) / Ctn;
 	}
+	refreshAffine() {
+		let e = this.view.sceneW || 1, t = this.view.sceneH || 1, n = (e, t) => this.map.latLngToContainerPoint(this.proj.toLatLng(e, t)), r = n(0, 0), i = n(e, 0), a = n(0, t);
+		this.affine = [
+			(i.x - r.x) / e,
+			(i.y - r.y) / e,
+			(a.x - r.x) / t,
+			(a.y - r.y) / t,
+			r.x,
+			r.y
+		];
+	}
 	project(e, t) {
-		let n = this.map.latLngToContainerPoint(this.proj.toLatLng(e, t));
-		return [n.x, n.y];
+		let [n, r, i, a, o, s] = this.affine;
+		return [n * e + i * t + o, r * e + a * t + s];
 	}
 	unproject(e, t) {
-		let n = this.proj.toPixel(this.map.containerPointToLatLng([e, t]));
-		return [n.x, n.y];
+		let [n, r, i, a, o, s] = this.affine, c = n * a - r * i || 1, l = e - o, u = t - s;
+		return [(a * l - i * u) / c, (n * u - r * l) / c];
 	}
 	draw() {
 		if (this.zooming) return;
 		let e = this.map.getSize(), t = e.x || 1, n = e.y || 1, r = Math.min(2, window.devicePixelRatio || 1);
-		p3.default.DomUtil.setPosition(this.canvas, this.map.containerPointToLayerPoint([0, 0])), (this.canvas.width !== Math.round(t * r) || this.canvas.height !== Math.round(n * r)) && (this.canvas.width = Math.round(t * r), this.canvas.height = Math.round(n * r), this.canvas.style.width = `${t}px`, this.canvas.style.height = `${n}px`);
+		p3.default.DomUtil.setPosition(this.canvas, this.map.containerPointToLayerPoint([0, 0])), this.drawnAt = {
+			center: this.map.getCenter(),
+			zoom: this.map.getZoom()
+		}, this.refreshAffine(), (this.canvas.width !== Math.round(t * r) || this.canvas.height !== Math.round(n * r)) && (this.canvas.width = Math.round(t * r), this.canvas.height = Math.round(n * r), this.canvas.style.width = `${t}px`, this.canvas.style.height = `${n}px`);
 		let i = this.canvas.getContext("2d");
 		i && (i.setTransform(r, 0, 0, r, 0, 0), i.clearRect(0, 0, t, n), this.drawRegions(i), this.drawRoads(i, t, n), this.labelCells.clear(), this.drawRegionLabels(i, t, n), this.drawStreetLabels(i, t, n), this.drawMarkers(i, t, n));
 	}
@@ -152690,6 +152723,7 @@ var Ctn = .94, wtn = 1.7, Ttn = 11, Etn = 12, Dtn = 8, Otn = 8, ktn = 10.8, Atn 
 		return c;
 	}
 	hit(e, t) {
+		this.refreshAffine();
 		let n = this.clusterHitAreas.find((n) => Math.hypot(n.x - e, n.y - t) <= n.radius);
 		if (n) return this.zoomIntoCluster(n.nx, n.ny), "consumed";
 		let r = this.map.getSize(), i, a = Etn;
