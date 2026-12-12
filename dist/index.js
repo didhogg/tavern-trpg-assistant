@@ -25288,12 +25288,21 @@ async function vpe(e, t) {
 function ype(e, t, n, r) {
 	let i = t.packs[e];
 	if (!i) return { language: "en.core" };
+	let a = [];
 	for (let t of i.files) {
-		if (t.package === "core") continue;
-		let a = t.package === "system" ? n.id === t.id ? n : null : r.find((e) => e.id === t.id);
-		if (!a) continue;
-		let o = a.languages ??= [];
-		o.some((t) => t.lang === e) || o.push({
+		if (t.package === "core") {
+			a.push({
+				lang: e,
+				name: i.name,
+				path: t.path,
+				flags: {}
+			});
+			continue;
+		}
+		let o = t.package === "system" ? n.id === t.id ? n : null : r.find((e) => e.id === t.id);
+		if (!o) continue;
+		let s = o.languages ??= [];
+		s.some((t) => t.lang === e) || s.push({
 			lang: e,
 			name: i.name,
 			path: t.path,
@@ -25302,7 +25311,8 @@ function ype(e, t, n, r) {
 	}
 	return {
 		language: `${e}.core`,
-		packHash: i.hash
+		packHash: i.hash,
+		...a.length ? { worldLanguages: a } : {}
 	};
 }
 // src/rules/kernel/input.ts
@@ -25335,29 +25345,33 @@ async function vv(e) {
 		xpe(e.pluginRoot, n),
 		vpe(e.pluginRoot, n),
 		n(new URL("dist/kernel-frame.js", e.pluginRoot)).then((e) => e.text())
-	]), { language: u, packHash: d } = ype(e.uiLanguage ?? (e.codeSet ? t(e.codeSet).lang : "en"), c, o, s), f = {
+	]), { language: u, packHash: d, worldLanguages: f } = ype(e.uiLanguage ?? (e.codeSet ? t(e.codeSet).lang : "en"), c, o, s), p = {
 		...bpe,
 		...i
-	}, p = Se({
+	}, m = Se({
 		release: a.release,
 		system: a.system,
 		modules: a.modules,
-		settings: f,
+		settings: p,
 		rule: e.rule,
 		frame: Me(l),
-		lang: d
+		lang: d,
+		...f ? { worldLang: f.map((e) => e.path) } : {}
 	});
 	return {
 		...e.display ? { display: { styles: a.styles ?? [] } } : {},
 		system: o,
 		modules: s,
 		release: a.release,
-		world: e.world,
+		world: f ? {
+			...e.world,
+			languages: f
+		} : e.world,
 		userId: "kernelGM00000000",
 		worldTime: 0,
 		language: u,
-		settings: f,
-		cacheKey: p,
+		settings: p,
+		cacheKey: m,
 		documents: { actors: [] }
 	};
 }
@@ -30449,14 +30463,14 @@ function Lhe(e) {
 		saves: ee,
 		people: Se,
 		runtime: ne,
-		appVersion: "0.6.40",
+		appVersion: "0.6.41",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : j(e);
 		},
 		overrides: dm(S),
 		libraryStamp: async () => `${(await a.published()).id}:${S.displayVersion}`
-	}), Te = /* @__PURE__ */ new Map(), Ee = new Lme(i.derived, "0.6.40"), De = async () => `${(await a.published()).id}:${S.displayVersion}`;
+	}), Te = /* @__PURE__ */ new Map(), Ee = new Lme(i.derived, "0.6.41"), De = async () => `${(await a.published()).id}:${S.displayVersion}`;
 	return {
 		library: ae,
 		texts: _.texts,
@@ -31220,7 +31234,7 @@ function rge() {
 	return e;
 }
 // src/core/services.ts
-var Ey = "0.6.40";
+var Ey = "0.6.41";
 function Dy(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? rge(), r = new zhe(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : Vhe(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new Bhe(r, {
 		rules: n,

@@ -75,14 +75,14 @@ export async function kernelInput(opts: {
   ])
   // 小窗的界面语言：这套资料集的语言有语言包就登记进清单（官方客户端缺的键回退英文），没有就和以前一样是英文
   const uiLanguage = opts.uiLanguage ?? (opts.codeSet ? officialSourceOf(opts.codeSet).lang : 'en')
-  const { language, packHash } = applyLangPack(uiLanguage, langs, system, modules)
+  const { language, packHash, worldLanguages } = applyLangPack(uiLanguage, langs, system, modules)
   const allSettings = { ...KERNEL_MODE_SETTINGS, ...settings }
   // 换算缓存按小窗跑的模块版本算（和删私人完整版之前一样用清单上的版本，已有缓存照常命中）
-  const cacheKey = hashValue({ release: manifest.release, system: manifest.system, modules: manifest.modules, settings: allSettings, rule: opts.rule, frame: sha256Hex(frame), lang: packHash })
+  const cacheKey = hashValue({ release: manifest.release, system: manifest.system, modules: manifest.modules, settings: allSettings, rule: opts.rule, frame: sha256Hex(frame), lang: packHash, ...(worldLanguages ? { worldLang: worldLanguages.map(l => l.path) } : {}) })
   return {
     ...(opts.display ? { display: { styles: manifest.styles ?? [] } } : {}),
     system, modules, release: manifest.release,
-    world: opts.world,
+    world: worldLanguages ? { ...opts.world, languages: worldLanguages } : opts.world,
     userId: 'kernelGM00000000', worldTime: 0, language,
     settings: allSettings,
     cacheKey,

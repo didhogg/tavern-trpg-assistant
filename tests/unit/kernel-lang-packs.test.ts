@@ -8,14 +8,15 @@ const packs: LangPacks = { packs: { zh: { name: '中文', hash: 'h1', files: [
   { package: 'system', id: 'dnd5e', path: 'lang/zh.json', sha256: 'a' },
   { package: 'module', id: 'plutonium', path: 'lang/zh.json', sha256: 'b' },
   { package: 'module', id: 'not-installed', path: 'lang/zh.json', sha256: 'c' },
+  { package: 'core', id: 'core', path: 'lang/zh.json', sha256: 'd' },
 ] } } }
 
 describe('applyLangPack', () => {
-  it('有这个语言的包：登记进系统和已装模块的清单，回 zh.core 和摘要；没装的模块跳过', () => {
+  it('有这个语言的包：登记进系统和已装模块的清单，核心文件交给世界声明，回 zh.core 和摘要；没装的模块跳过', () => {
     const system = { id: 'dnd5e', languages: [{ lang: 'en', name: 'English', path: 'lang/en.json' }] }
     const modules = [{ id: 'plutonium' }, { id: 'lib-wrapper' }]
     const got = applyLangPack('zh', packs, system, modules)
-    expect(got).toEqual({ language: 'zh.core', packHash: 'h1' })
+    expect(got).toEqual({ language: 'zh.core', packHash: 'h1', worldLanguages: [{ lang: 'zh', name: '中文', path: 'lang/zh.json', flags: {} }] })
     expect(system.languages.map((l) => l.lang)).toEqual(['en', 'zh'])
     expect((modules[0] as { languages?: unknown[] }).languages).toEqual([{ lang: 'zh', name: '中文', path: 'lang/zh.json', flags: {} }])
     expect((modules[1] as { languages?: unknown[] }).languages).toBeUndefined()

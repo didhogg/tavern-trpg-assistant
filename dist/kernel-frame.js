@@ -90,6 +90,7 @@ function oe(e) {
 		world: {
 			id: e.world.id,
 			title: e.world.title,
+			languages: e.world.languages ?? [],
 			system: i.id,
 			coreVersion: o,
 			systemVersion: i.version,

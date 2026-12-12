@@ -25,7 +25,7 @@ const out = {}
 async function windowLang() {
   const got = []
   for (const f of page.frames()) {
-    const v = await f.evaluate(() => (typeof game !== 'undefined' && game.i18n ? { lang: game.i18n.lang, skill: game.i18n.localize('DND5E.SkillHis'), hit: game.i18n.localize('DND5E.ADVANCEMENT.HitPoints.Title'), missing: game.i18n.localize('DND5E.NoSuchKeyForTest') } : null)).catch(() => null)
+    const v = await f.evaluate(() => (typeof game !== 'undefined' && game.i18n ? { lang: game.i18n.lang, skill: game.i18n.localize('DND5E.SkillHis'), hit: game.i18n.localize('DND5E.ADVANCEMENT.HitPoints.Title'), missing: game.i18n.localize('DND5E.NoSuchKeyForTest'), core: game.i18n.localize('DOCUMENT.Scene'), level: game.i18n.localize('DOCUMENT.Level') } : null)).catch(() => null)
     if (v) got.push(v)
   }
   return got
@@ -63,8 +63,8 @@ try {
     }`
   const run = (body, arg) => page.evaluate(`(async (arg) => { ${setup}\n${body} })(${JSON.stringify(arg ?? null)})`)
 
-  // ③ 语言包声明读不到：中文战役退回英文
-  await page.route(/\/vendor\/foundry\/lang-packs\.json(\?.*)?$/, (route) => route.fulfill({ status: 404, body: '' }))
+  // ③ 语言包声明里没有这个语言：中文战役退回英文（声明读不到 = 404 的情况见单元测试 kernel-lang-packs；这里不能回 404——显示文字 text-packs 也读这份声明，404 会让建人失败）
+  await page.route(/\/vendor\/foundry\/lang-packs\.json(\?.*)?$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ packs: {} }) }))
   const owner = 'char:p6kernellang.png'
   await run(`
     await h.userDb.workspaces.clear(); await h.userDb.saves.clear()
@@ -75,7 +75,7 @@ try {
     await rt.session(arg.owner); keep(rt, arg.owner)
     return 'ok'`, { owner })
   out.noPack = await windowLang()
-  check('③ 语言包声明读不到：中文战役退回英文小窗（不是错误）', out.noPack.length === 1 && out.noPack[0].lang === 'en' && out.noPack[0].skill === 'History', JSON.stringify(out.noPack))
+  check('③ 语言包声明里没有中文：中文战役退回英文小窗（不是错误）', out.noPack.length === 1 && out.noPack[0].lang === 'en' && out.noPack[0].skill === 'History', JSON.stringify(out.noPack))
   // ④ 英文小窗建人并存档，然后关窗
   const built = await run(`
     await release()
@@ -98,6 +98,7 @@ try {
     return { statuses: loaded.map((x) => x.status), system: sheet.result.system, breakdown: sheet.result.breakdown }`, { owner, id: built.id })
   out.zh = await windowLang()
   check('① 中文战役：小窗官方语言是 zh，技能名 / 进阶标题是中文，缺的键回退（不报错）', out.zh.length === 1 && out.zh[0].lang === 'zh' && out.zh[0].skill === '历史' && out.zh[0].hit === '生命值' && out.zh[0].missing === 'DND5E.NoSuchKeyForTest', JSON.stringify(out.zh))
+  check('① 中文战役：Foundry 核心文字也是中文（核心语言文件由世界数据声明加载）', out.zh.length === 1 && /[一-鿿]/.test(out.zh[0].core) && /[一-鿿]/.test(out.zh[0].level), JSON.stringify(out.zh))
   check('④ 按存档重建：每个人都成功', rebuilt.statuses.length > 0 && rebuilt.statuses.every((s) => s === 'complete'), JSON.stringify(rebuilt.statuses))
   const a = flat({ s: built.system, b: built.breakdown }); const b = flat({ s: rebuilt.system, b: rebuilt.breakdown })
   const diffs = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).map((k) => ({ k, en: a[k], zh: b[k] }))

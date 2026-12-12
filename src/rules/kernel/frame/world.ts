@@ -10,7 +10,8 @@ export interface KernelInput {
   /** 模块编号 → 程序文件夹（相对 frame.html）：本机私人完整版在别处时登记在这里（input.ts），小窗按它取文件（module-roots.ts）。 */
   moduleRoots?: Record<string, string>
   release: { generation: number; build: number; channel: string; node_version: number }
-  world: { id: string; title: string }
+  /** languages：世界声明的语言文件（Foundry 核心的非英文语言文件登记在这里，lang-packs.ts）。 */
+  world: { id: string; title: string; languages?: { lang: string; name: string; path: string; flags: Record<string, never> }[] }
   userId: string
   worldTime: number
   language: string
@@ -50,7 +51,7 @@ export function assembleWorld(input: KernelInput): any {
   const docs = input.documents
   return {
     userId: input.userId, release: input.release, system, modules, model, packs, settings,
-    world: { id: input.world.id, title: input.world.title, system: system.id, coreVersion: version, systemVersion: system.version,
+    world: { id: input.world.id, title: input.world.title, languages: input.world.languages ?? [], system: system.id, coreVersion: version, systemVersion: system.version,
       flags: { [system.id]: { version: system.version } } },
     options: { language: input.language },
     users: [{ _id: input.userId, name: 'GM', role: CONST.USER_ROLES.GAMEMASTER }],
