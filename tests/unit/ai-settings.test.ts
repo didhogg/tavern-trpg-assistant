@@ -102,7 +102,7 @@ describe('存档格式第 10 版', () => {
     const data = { kernel: { actors: [{ id: 'a1' }] }, library: { x: 1 }, note: '备注' }
     expect(migrateRecord('workspace', { schemaVersion: 9, data })).toEqual({ schemaVersion: SCHEMA_VERSIONS.workspace, data })
     expect(migrateRecord('save', { schemaVersion: 9, snapshot: data })).toEqual({ schemaVersion: SCHEMA_VERSIONS.save, snapshot: data })
-    expect(SCHEMA_VERSIONS.workspace).toBe(10)
+    expect(SCHEMA_VERSIONS.workspace).toBeGreaterThanOrEqual(10)
   })
 
   it('开关表跟着存档走：保存、改动、读档后回到存档时的样子；分支带上', async () => {

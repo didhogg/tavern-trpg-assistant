@@ -1,0 +1,34 @@
+// 地图（P8-1）：场景字段交官方 FVTT Scene 类洗一遍再存（执行文档 §0 第 4 条），存进存档的就是官方形状。
+// 只在内存里构造文档，不建进世界、不记变更计划（不经 operate）；编号由插件主线程给（src/core/map/ids.ts）。
+/* eslint-disable @typescript-eslint/no-explicit-any -- 官方全局对象没有类型声明。 */
+const g = globalThis as any
+
+export type MapSceneOp =
+  /** 新建：官方建场景前的准备（Scene#_preCreate）——没有楼层时按官方建默认楼层（官方默认编号、官方默认名），background = 第一层底图。 */
+  | { kind: 'create'; data: Record<string, unknown>; background?: string | null }
+  /** 改动后清洗：字段按官方结构补默认、校验。 */
+  | { kind: 'clean'; data: Record<string, unknown> }
+  /** 加一层：官方 Level 默认名（Level.defaultName），底图可选。 */
+  | { kind: 'addLevel'; data: Record<string, unknown>; level: { _id: string; src?: string | null } }
+
+function sceneClass(): any { return g.CONFIG.Scene.documentClass }
+
+export function createMapCommands() {
+  return {
+    mapScene: async (op: MapSceneOp): Promise<Record<string, unknown>> => {
+      const Scene = sceneClass()
+      const doc = new Scene(structuredClone(op.data))
+      if (op.kind === 'create') {
+        const creation = { ...doc.toObject(), ...(op.background ? { background: { src: op.background } } : {}) }
+        await doc._preCreate(creation, {}, g.game.user)
+      } else if (op.kind === 'addLevel') {
+        const name = g.foundry.documents.Level.defaultName({ parent: doc })
+        const source = doc.toObject()
+        const top = Math.max(0, ...source.levels.map((l: any) => Number(l.sort) || 0))
+        const level = { _id: op.level._id, name, sort: top + 1, ...(op.level.src ? { background: { src: op.level.src } } : {}) }
+        return new Scene({ ...source, levels: [...source.levels, level] }).toObject()
+      }
+      return doc.toObject()
+    },
+  }
+}

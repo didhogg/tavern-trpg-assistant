@@ -2,7 +2,7 @@
 // 每张图只做一次、留到页面关掉；别的地址（网址、data:image、blob:）原样交回。
 // 写入：上传 / 截取得到的 data:image 先存进图片表，交回图片表地址，人物数据里只放这一行（asset-ref.ts）。
 import type { TrpgDatabase } from '../db'
-import { assetFromDataUrl, assetHashOf, isDataImage } from './asset-ref'
+import { assetFromBytes, assetFromDataUrl, assetHashOf, isDataImage } from './asset-ref'
 
 export class AssetUrls {
   private readonly urls = new Map<string, Promise<string | null>>()
@@ -27,6 +27,14 @@ export class AssetUrls {
     if (!isDataImage(src)) return src
     const got = assetFromDataUrl(src, this.now())
     if (!got) return src
+    if (!(await this.db.blobs.get(got.record.hash))) await this.db.blobs.put(got.record)
+    return got.path
+  }
+
+  /** 图片字节存进图片表，交回图片表地址（P8-1 导入底图）；类型没登记 = null（调用方报「这个格式还不能导入」）。 */
+  async storeBytes(bytes: Uint8Array, mime: string): Promise<string | null> {
+    const got = assetFromBytes(bytes, mime, this.now())
+    if (!got) return null
     if (!(await this.db.blobs.get(got.record.hash))) await this.db.blobs.put(got.record)
     return got.path
   }

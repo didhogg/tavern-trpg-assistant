@@ -1,0 +1,66 @@
+// 地图块的增删改（P8-1）：纯函数，输入存档里的原样 map 段，交回要写回的新 map 段。
+// 场景本身的字段由调用方先交结算小窗官方 Scene 类洗过（stores/map.ts）；这里只管放进去 / 拿出来 / 改插件 flags。
+// 只替换动到的那几个数组，map 段里其它键（包括读不懂的）原样留着。
+import { MAP_FLAG, PARTY, mapBlockOf, readMap, type MapBlock, type SceneData } from './data'
+import { effectiveParents } from './tree'
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const idOf = (v: unknown): string | null => (isObject(v) && typeof v._id === 'string' ? v._id : null)
+
+/** 只把改动的键盖到原 map 段上。 */
+function patch(raw: unknown, changes: Partial<MapBlock>): Record<string, unknown> {
+  return { ...(isObject(raw) ? raw : {}), ...changes }
+}
+
+/** 改场景插件 flags 的一项（value = undefined → 删掉这项）。交回新场景对象（未经官方洗；flags 官方原样收）。 */
+export function withSceneFlag<T extends Record<string, unknown>>(scene: T, key: string, value: unknown): T {
+  const flags = isObject(scene.flags) ? scene.flags : {}
+  const mine = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as Record<string, unknown> : {}) }
+  if (value === undefined) delete mine[key]
+  else mine[key] = value
+  return { ...scene, flags: { ...flags, [MAP_FLAG]: mine } }
+}
+
+/** 加一张图（已洗过的场景）。编号已存在 = 报错，不覆盖。 */
+export function addScene(raw: unknown, scene: SceneData): Record<string, unknown> {
+  const { block } = mapBlockOf(raw)
+  if (block.scenes.some((s) => idOf(s) === scene._id)) throw new Error(`地图编号重复：${scene._id}`)
+  return patch(raw, { scenes: [...block.scenes, scene] })
+}
+
+/** 换掉一张图（已洗过的场景，按编号找）。 */
+export function replaceScene(raw: unknown, scene: SceneData): Record<string, unknown> {
+  const { block } = mapBlockOf(raw)
+  let hit = false
+  const scenes = block.scenes.map((s) => { if (idOf(s) === scene._id) { hit = true; return scene } return s })
+  if (!hit) throw new Error(`找不到地图：${scene._id}`)
+  return patch(raw, { scenes })
+}
+
+/**
+ * 删一张图（驾驶员 12-12：下级上移一级）：直接下级的 parent 改成被删图的上级（被删的是顶层 → 下级变顶层）；
+ * 指向被删图的位置删掉（队伍变「还没放」）。交回新 map 段和被改了上级的下级编号（调用方再交官方洗；flags 改动官方原样收）。
+ */
+export function deleteScene(raw: unknown, id: string): { map: Record<string, unknown>; movedUp: string[] } {
+  const { block } = mapBlockOf(raw)
+  const target = block.scenes.find((s) => idOf(s) === id)
+  if (!target) throw new Error(`找不到地图：${id}`)
+  const parents = effectiveParents(readMap(raw).view.scenes)
+  const up = parents.get(id) ?? null
+  const movedUp: string[] = []
+  const scenes = block.scenes.filter((s) => idOf(s) !== id).map((s) => {
+    const sid = idOf(s)
+    if (!sid || parents.get(sid) !== id) return s
+    movedUp.push(sid)
+    return withSceneFlag(s as Record<string, unknown>, 'parent', up ?? undefined)
+  })
+  const positions = block.positions.filter((p) => !(isObject(p) && p.scene === id))
+  return { map: patch(raw, { scenes, positions }), movedUp }
+}
+
+/** 队伍在这张图里（没有坐标）：替换队伍原来的位置；level 可选。 */
+export function setPartyIn(raw: unknown, sceneId: string, level?: string): Record<string, unknown> {
+  const { block } = mapBlockOf(raw)
+  const rest = block.positions.filter((p) => !(isObject(p) && p.who === PARTY))
+  return patch(raw, { positions: [...rest, level ? { who: PARTY, scene: sceneId, level } : { who: PARTY, scene: sceneId }] })
+}

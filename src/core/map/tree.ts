@@ -1,0 +1,89 @@
+// 地图树（P8-1；指向 ① = Scene.flags["trpg-assistant"].parent）：只做计算，界面只显示这里交出的结果。
+// 孤儿（上级编号指向不存在的图）当顶层显示，不改数据；成环的数据（旧档 / 手改）也当顶层显示，不死循环。
+import { parentOf, type SceneData } from './data'
+
+export interface MapTreeNode { scene: SceneData; depth: number; children: MapTreeNode[] }
+
+/** 每张图实际挂在谁下面（孤儿、成环 → null）。 */
+export function effectiveParents(scenes: readonly SceneData[]): Map<string, string | null> {
+  const ids = new Set(scenes.map((s) => s._id))
+  const raw = new Map(scenes.map((s) => [s._id, parentOf(s)]))
+  const out = new Map<string, string | null>()
+  for (const s of scenes) {
+    let p = raw.get(s._id) ?? null
+    if (p && (!ids.has(p) || p === s._id)) p = null
+    // 顺着往上走，回到自己 = 成环
+    if (p) { const seen = new Set([s._id]); let cur: string | null = p; while (cur) { if (seen.has(cur)) { p = null; break } seen.add(cur); const next: string | null = raw.get(cur) ?? null; cur = next && ids.has(next) ? next : null } }
+    out.set(s._id, p)
+  }
+  return out
+}
+
+/** 建树：同一层按名字排（中文按拼音序，localeCompare）。 */
+export function buildTree(scenes: readonly SceneData[]): MapTreeNode[] {
+  const parents = effectiveParents(scenes)
+  const kids = new Map<string | null, SceneData[]>()
+  for (const s of scenes) { const p = parents.get(s._id) ?? null; if (!kids.has(p)) kids.set(p, []); kids.get(p)!.push(s) }
+  const sort = (list: SceneData[]) => [...list].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
+  const walk = (p: string | null, depth: number): MapTreeNode[] => sort(kids.get(p) ?? []).map((scene) => ({ scene, depth, children: walk(scene._id, depth + 1) }))
+  return walk(null, 0)
+}
+
+/** 某张图的全部下级（不含自己）。 */
+export function descendantsOf(scenes: readonly SceneData[], id: string): Set<string> {
+  const parents = effectiveParents(scenes)
+  const out = new Set<string>()
+  let grew = true
+  while (grew) { grew = false; for (const [child, p] of parents) if (p && (p === id || out.has(p)) && !out.has(child)) { out.add(child); grew = true } }
+  return out
+}
+
+/** 能不能把 id 挂到 parent 下（null = 顶层）：不能挂到自己和自己的下级下面。 */
+export function canSetParent(scenes: readonly SceneData[], id: string, parent: string | null): boolean {
+  if (parent === null) return true
+  if (parent === id || !scenes.some((s) => s._id === parent)) return false
+  return !descendantsOf(scenes, id).has(parent)
+}
+
+/** 面包屑：从顶层到这张图。 */
+export function breadcrumbOf(scenes: readonly SceneData[], id: string): SceneData[] {
+  const parents = effectiveParents(scenes)
+  const byId = new Map(scenes.map((s) => [s._id, s]))
+  const out: SceneData[] = []
+  let cur: string | null = byId.has(id) ? id : null
+  while (cur) { out.unshift(byId.get(cur)!); cur = parents.get(cur) ?? null }
+  return out
+}
+
+/** 删一张图会影响什么（驾驶员 12-12 定：下级上移一级；队伍在被删图上 → 变「还没放」）。 */
+export interface DeleteImpact { scene: SceneData; newParent: SceneData | null; movedUp: SceneData[]; clearsPositions: string[] }
+export function deleteImpactOf(scenes: readonly SceneData[], positions: ReadonlyArray<{ who: string; scene: string }>, id: string): DeleteImpact | null {
+  const scene = scenes.find((s) => s._id === id)
+  if (!scene) return null
+  const parents = effectiveParents(scenes)
+  const up = parents.get(id) ?? null
+  return {
+    scene,
+    newParent: up ? scenes.find((s) => s._id === up) ?? null : null,
+    movedUp: scenes.filter((s) => parents.get(s._id) === id),
+    clearsPositions: positions.filter((p) => p.scene === id).map((p) => p.who),
+  }
+}
+
+/** 按名字搜地图（不分大小写，含有即中）；结果按树的顺序。 */
+export function searchMaps(scenes: readonly SceneData[], text: string): SceneData[] {
+  const q = text.trim().toLowerCase()
+  if (!q) return []
+  const order: SceneData[] = []
+  const walk = (nodes: MapTreeNode[]) => { for (const n of nodes) { order.push(n.scene); walk(n.children) } }
+  walk(buildTree(scenes))
+  return order.filter((s) => s.name.toLowerCase().includes(q))
+}
+
+/** 树按显示顺序摊平（下拉选上级用；depth 给缩进）。 */
+export function flattenTree(nodes: readonly MapTreeNode[]): Array<{ scene: SceneData; depth: number }> {
+  const out: Array<{ scene: SceneData; depth: number }> = []
+  const walk = (list: readonly MapTreeNode[]) => { for (const n of list) { out.push({ scene: n.scene, depth: n.depth }); walk(n.children) } }
+  walk(nodes)
+  return out
+}

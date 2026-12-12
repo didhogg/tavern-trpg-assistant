@@ -26,6 +26,7 @@ import { createTraitCommands } from './commands-traits'
 import { createAttributeCommands } from './attribute-panel'
 import { createImportCommands } from './commands-import'
 import { createAiCommands } from './commands-ai'
+import { createMapCommands } from './commands-map'
 import { settled } from './server'
 import { syncBloodied } from './derived-sync'
 import { warmItems } from './commands-equipment'
@@ -229,6 +230,8 @@ export const KERNEL_COMMANDS = {
   ...OPTIONS_COMMANDS,
   ...EQUIPMENT_COMMANDS,
   ...AI_COMMANDS,
+  /** P8-1 地图：场景交官方 Scene 类洗（不建进世界）。 */
+  ...createMapCommands(),
   /**
    * 掷一个骰式：同一串点数得到同一结果。kind 选 dnd5e 的掷骰类（d20 = D20Roll，damage = DamageRoll，basic = BasicRoll），
    * options 原样交给它（优势、精灵精准、半身人幸运、最低值、暴击等）；不给 kind 用 Foundry 的 Roll。

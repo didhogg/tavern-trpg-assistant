@@ -4,6 +4,8 @@
 
 | 组件 | 用途 | 许可 |
 |---|---|---|
+| Leaflet 1.9.4 | 地图页底座（P8-1：单张底图像素坐标显示、拖动、缩放；P8-0 定案 B） | BSD-2-Clause |
+| tavern-map `src/layer-image.ts` 的读图片尺寸（`src/core/map/image-read.ts`，整段搬入，注明改动） | 导入底图时读图片宽高 | 驾驶员自己的项目 |
 | @dice-roller/rpg-dice-roller | 自由骰纯 JS 掷骰与公式解析引擎（支持骰池取舍、爆炸、重骰、成功数与 Fate 骰） | MIT |
 | tsx | 开发期直接运行 TypeScript 构建脚本（`tools/data/`） | MIT |
 | Phosphor Icons（Regular） | 界面图标，以内联 SVG 路径写入 `src/ui/kit/icons.ts` | MIT |

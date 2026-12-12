@@ -23,6 +23,8 @@ import palette from '../styles/palette.css?inline'
 import shell from '../styles/shell.css?inline'
 import tokens from '../styles/tokens.css?inline'
 import workflow from '../styles/workflow.css?inline'
+import leaflet from 'leaflet/dist/leaflet.css?inline'
+import map from '../styles/map.css?inline'
 
 const HOST_ID = 'trpg-assistant-root'
 
@@ -33,7 +35,7 @@ export function mountApp(ctx: StContext): Pinia | null {
   host.id = HOST_ID
   const shadow = host.attachShadow({ mode: 'open' })
   const style = document.createElement('style')
-  style.textContent = [tokens, palette, base, shell, kit, pages, library, roster, person, personHead, personForm, personTable, personDoc, personAsk, personAbility, edit, author, dice, diceFree, workflow, ai].join('\n')
+  style.textContent = [tokens, palette, base, shell, kit, pages, library, roster, person, personHead, personForm, personTable, personDoc, personAsk, personAbility, edit, author, dice, diceFree, workflow, ai, leaflet, map].join('\n')
   const portal = document.createElement('div')
   portal.className = 'trpg-portal'
   const container = document.createElement('div')

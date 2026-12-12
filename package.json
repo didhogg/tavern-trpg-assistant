@@ -1,6 +1,6 @@
 {
   "name": "tavern-trpg-assistant",
-  "version": "0.6.39",
+  "version": "0.6.40",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -28,6 +28,7 @@
     "dexie": "^4.4.7",
     "fflate": "^0.8.3",
     "json-source-map": "^0.6.1",
+    "leaflet": "^1.9.4",
     "pinia": "^4.1.0",
     "reka-ui": "^2.11.0",
     "vue": "^3.5.44",
@@ -36,6 +37,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@techstark/opencv-js": "^5.0.0-release.1",
+    "@types/leaflet": "^1.9.22",
     "@types/node": "^26.6.5",
     "@vitejs/plugin-vue": "^6.0.10",
     "ajv": "8.18.0",

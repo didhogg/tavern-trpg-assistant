@@ -65,8 +65,9 @@ export const MIGRATIONS: MigrationTable = {
   // 第 9 版（P5 反馈 2026-11-12）：加可选的战役编号 campaignId。单条记录算不出属于哪棵存档树，
   // 这一步不改内容；编号在第一次读到时按存档树根补上（CampaignService.campaignIdOf），和旧的 campaignLibrary:<树根> 键一致，原有选书设置不丢。
   // 第 10 版（P11-1 T1）：当前数据加可选的 AI 开关表 data.ai（src/ai/settings.ts）。旧数据没有 = 读成默认（总开关关、手动、仅存档池），这一步不改内容。
-  workspace: { 4: (record) => record, 5: (record) => kernelV6(record, 'data'), 6: (record) => kernelV7(record, 'data'), 7: (record) => kernelV8(record, 'data'), 8: (record) => record, 9: (record) => record },
-  save: { 4: (record) => record, 5: (record) => kernelV6(record, 'snapshot'), 6: (record) => kernelV7(record, 'snapshot'), 7: (record) => kernelV8(record, 'snapshot'), 8: (record) => record, 9: (record) => record },
+  // 第 11 版（P8-1）：当前数据加可选的地图块 data.map（src/core/map/data.ts；官方 Scene / Level 原样 + 插件 flags）。旧数据没有 = 空地图块，这一步不改内容。
+  workspace: { 4: (record) => record, 5: (record) => kernelV6(record, 'data'), 6: (record) => kernelV7(record, 'data'), 7: (record) => kernelV8(record, 'data'), 8: (record) => record, 9: (record) => record, 10: (record) => record },
+  save: { 4: (record) => record, 5: (record) => kernelV6(record, 'snapshot'), 6: (record) => kernelV7(record, 'snapshot'), 7: (record) => kernelV8(record, 'snapshot'), 8: (record) => record, 9: (record) => record, 10: (record) => record },
 }
 
 /**

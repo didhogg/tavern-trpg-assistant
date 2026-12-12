@@ -25,16 +25,23 @@ export function assetFromDataUrl(url: string, now: number): { path: string; reco
   const head = DATA.exec(url)
   if (!head) return null
   const mime = head[1].toLowerCase()
-  const ext = EXTENSIONS[mime]
-  if (!ext) return null
+  if (!EXTENSIONS[mime]) return null
   let bytes: Uint8Array
   try {
     const raw = atob(url.slice(head[0].length))
     bytes = new Uint8Array(raw.length)
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
   } catch { return null }
+  return assetFromBytes(bytes, mime, now)
+}
+
+/** 图片字节 → 图片表的一行 + 地址（P8-1 导入底图：文件直接按字节存，不先转 data:image）；类型没登记 = null。 */
+export function assetFromBytes(bytes: Uint8Array, mime: string, now: number): { path: string; record: BlobRecord } | null {
+  const type = mime.toLowerCase()
+  const ext = EXTENSIONS[type]
+  if (!ext) return null
   const hash = bytesToHex(sha256(bytes))
-  return { path: `${ASSET_PREFIX}${hash}.${ext}`, record: { hash, bytes, mime, size: bytes.length, createdAt: now } }
+  return { path: `${ASSET_PREFIX}${hash}.${ext}`, record: { hash, bytes, mime: type, size: bytes.length, createdAt: now } }
 }
 
 /**

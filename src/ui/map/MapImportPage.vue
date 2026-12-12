@@ -1,0 +1,139 @@
+<script setup lang="ts">
+// 导入 / 新建地图（P8-1，骨架 §7.3.3）：选了文件 = 导入（导入登记表认格式），没选 = 新建空白地图。
+// 「放到哪里」只管地图树归属：新建到某个上级下面，或放进已有地图（替换某层底图 / 加为新楼层 / 设为某层玩家版）。
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useMapStore, type ImportTarget } from '../../stores/map'
+import { useModalStore } from '../../stores/modal'
+import { useToastStore } from '../../stores/toast'
+import { levelsOf } from '../../core/map/data'
+import type { ImportPreview } from '../../core/map/import-registry'
+import SelectField from '../kit/SelectField.vue'
+import Segmented from '../kit/Segmented.vue'
+import Icon from '../kit/Icon.vue'
+import { reportError } from './actions'
+
+const props = defineProps<{ parent: string | null; into: string | null }>()
+const map = useMapStore()
+const modal = useModalStore()
+const toast = useToastStore()
+const TOP = '__top__'
+
+const fileInput = ref<HTMLInputElement | null>(null)
+const over = ref(false)
+const file = ref<File | null>(null)
+const preview = ref<string | null>(null)
+const reading = ref(false)
+const busy = ref(false)
+const error = ref<string | null>(null)
+const read = ref<{ label: string; preview: ImportPreview } | null>(null)
+const name = ref('')
+const mode = ref<'new' | 'into'>(props.into ? 'into' : 'new')
+const parent = ref<string>(props.parent ?? TOP)
+const into = ref<string>(props.into ?? map.current?._id ?? map.flat[0]?.scene._id ?? '')
+const how = ref<'replace' | 'level' | 'player'>('level')
+const level = ref<string>('')
+
+const indent = (depth: number) => '　'.repeat(depth)
+const parentOptions = computed(() => [{ value: TOP, label: '顶层' }, ...map.flat.map((n) => ({ value: n.scene._id, label: `${indent(n.depth)}${n.scene.name}` }))])
+const sceneOptions = computed(() => map.flat.map((n) => ({ value: n.scene._id, label: `${indent(n.depth)}${n.scene.name}` })))
+const intoLevels = computed(() => { const s = map.scenes.find((x) => x._id === into.value); return s ? [...levelsOf(s)].reverse() : [] })
+const levelOptions = computed(() => intoLevels.value.map((l) => ({ value: l._id, label: l.name })))
+watch(intoLevels, (list) => { if (!list.some((l) => l._id === level.value)) level.value = list[0]?._id ?? '' }, { immediate: true })
+const HOW = [{ value: 'replace', label: '替换底图' }, { value: 'level', label: '加为新楼层' }, { value: 'player', label: '设为玩家版' }]
+const MODES = computed(() => [{ value: 'new', label: '新建地图' }, { value: 'into', label: '放进已有地图', disabled: !read.value || !map.scenes.length, hint: !read.value ? '先选一张图片' : '还没有地图' }])
+
+async function pick(f: File | null | undefined): Promise<void> {
+  if (!f) return
+  error.value = null; read.value = null
+  if (preview.value) URL.revokeObjectURL(preview.value)
+  file.value = f; preview.value = URL.createObjectURL(f)
+  reading.value = true
+  try {
+    const got = await map.inspectFile(f)
+    if (!got) { error.value = `这个格式还不能导入：${f.name}`; return }
+    read.value = got
+    if (!name.value.trim()) name.value = got.preview.name
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+  } finally { reading.value = false }
+}
+const onDrop = (e: DragEvent) => { over.value = false; void pick(e.dataTransfer?.files?.[0]) }
+const onPick = (e: Event) => void pick((e.target as HTMLInputElement).files?.[0])
+onBeforeUnmount(() => { if (preview.value) URL.revokeObjectURL(preview.value) })
+
+const canSubmit = computed(() => !busy.value && !reading.value && !map.readOnly && (mode.value === 'new' ? !!name.value.trim() : !!read.value && !!into.value && (how.value === 'level' || !!level.value)))
+const sizeText = (r: ImportPreview) => `${r.width}×${r.height} · ${(r.bytes / 1024 / 1024).toFixed(1)} MB`
+
+async function submit(): Promise<void> {
+  if (!canSubmit.value) return
+  busy.value = true
+  try {
+    const image = read.value && file.value ? await map.readFile(file.value) : null
+    if (mode.value === 'new') {
+      await map.create({ name: name.value, parent: parent.value === TOP ? null : parent.value, image })
+      toast.push('success', read.value ? `已导入「${name.value.trim()}」` : `已新建空白地图「${name.value.trim()}」`)
+    } else {
+      const target: ImportTarget = how.value === 'level' ? { mode: 'into', scene: into.value, how: 'level' } : { mode: 'into', scene: into.value, how: how.value, level: level.value }
+      await map.placeImport(image!, target)
+      toast.push('success', '已放进地图')
+    }
+    modal.close(true)
+  } catch (e) { reportError(e, '导入没成功') } finally { busy.value = false }
+}
+</script>
+
+<template>
+  <div class="map-form" data-testid="map-import">
+    <div class="map-form__row">
+      <div
+class="map-drop" role="button" tabindex="0" :data-over="over" data-testid="map-drop"
+        @click="fileInput?.click()" @keydown.enter.prevent="fileInput?.click()" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="onDrop">
+        <Icon name="upload-simple" /><span>{{ file ? '换一个文件' : '选择图片，或拖进来（不选就是新建空白地图）' }}</span>
+      </div>
+      <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.avif,.gif,.svg" hidden data-testid="map-file" @change="onPick">
+      <div v-if="reading" class="map-recog">正在读取…</div>
+      <div v-else-if="error" class="map-error" role="alert"><Icon name="warning" :size="14" /> {{ error }}</div>
+      <div v-else-if="read" class="map-preview">
+        <img v-if="preview" :src="preview" alt="">
+        <div class="map-recog" data-testid="map-recog">认出：{{ read.label }} · {{ file?.name }}<br>{{ sizeText(read.preview) }}</div>
+      </div>
+    </div>
+
+    <div class="map-form__row">
+      <span class="map-form__label">放到哪里</span>
+      <Segmented v-model="mode" :options="MODES" label="放到哪里" />
+    </div>
+
+    <template v-if="mode === 'new'">
+      <label class="map-form__row">
+        <span class="map-form__label">名字</span>
+        <input v-model="name" class="map-input" type="text" maxlength="80" data-testid="map-name" placeholder="例：深水城">
+      </label>
+      <div class="map-form__row">
+        <span class="map-form__label">上级地图</span>
+        <SelectField v-model="parent" :options="parentOptions" label="上级地图" data-testid="map-parent" />
+      </div>
+    </template>
+    <template v-else>
+      <div class="map-form__row">
+        <span class="map-form__label">放进哪张图</span>
+        <SelectField v-model="into" :options="sceneOptions" label="放进哪张图" data-testid="map-into" />
+      </div>
+      <div class="map-form__row">
+        <span class="map-form__label">怎么放</span>
+        <Segmented v-model="how" :options="HOW" label="怎么放" />
+      </div>
+      <div v-if="how !== 'level'" class="map-form__row">
+        <span class="map-form__label">哪一层</span>
+        <SelectField v-model="level" :options="levelOptions" label="哪一层" data-testid="map-into-level" />
+      </div>
+    </template>
+
+    <div class="map-actions">
+      <button class="trpg-btn" type="button" @click="modal.close(true)">取消</button>
+      <button class="trpg-btn trpg-btn--primary" type="button" :disabled="!canSubmit" data-testid="map-submit" @click="submit">
+        {{ busy ? '正在处理…' : mode === 'new' ? (read ? '导入' : '新建空白地图') : '放进去' }}
+      </button>
+    </div>
+  </div>
+</template>

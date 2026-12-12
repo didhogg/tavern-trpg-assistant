@@ -38,8 +38,9 @@ export function assembleWorld(input: KernelInput): any {
     'core.moduleConfiguration': Object.fromEntries(modules.map(m => [m.id, true])),
   }).map(([key, value]) => ({ _id: `kernelSetting${String(++n).padStart(3, '0')}`, key, value: JSON.stringify(value), _stats: stats }))
   // 文档类型：核心登记 + 系统清单（每类含 base；文件夹含全部可归档类型），与服务器一致，不手写类型名单。
+  // 官方各文档类自带的核心类型（metadata.coreTypes：日志页 text / image / pdf / video、骰表结果、宏、卡牌等）服务器下发时也在里面（P8-0 §6）。
   const model = Object.fromEntries(CONST.ALL_DOCUMENT_TYPES.map((d: string) => {
-    const types = new Set(['base', ...Object.keys(CONFIG[d]?.dataModels ?? {}), ...Object.keys(CONFIG[d]?.typeLabels ?? {}),
+    const types = new Set(['base', ...(CONFIG[d]?.documentClass?.metadata?.coreTypes ?? []), ...Object.keys(CONFIG[d]?.dataModels ?? {}), ...Object.keys(CONFIG[d]?.typeLabels ?? {}),
       ...Object.keys(system.documentTypes?.[d] ?? {}), ...(d === 'Folder' ? CONST.FOLDER_DOCUMENT_TYPES : [])])
     return [d, Object.fromEntries([...types].map(type => [type, {}]))]
   }))

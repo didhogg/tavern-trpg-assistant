@@ -125,7 +125,7 @@ const DND5E_PRESETS: readonly AiPresetSpec[] = [
 const REGISTRY: Record<string, SystemModuleSpec> = {
   dnd5e: {
     family: 'dnd5e',
-    modules: ['people', 'diceCheck'],
+    modules: ['people', 'diceCheck', 'map'],
     people: { tabs: DND5E_TABS },
     ai: { sources: ['people'], people: DND5E_AI_PEOPLE, presets: DND5E_PRESETS, starter: 'balanced', partDefaults: { fluff: 'names', overLevel: 'names' }, holderLevel: dnd5eHolderLevel },
   },
