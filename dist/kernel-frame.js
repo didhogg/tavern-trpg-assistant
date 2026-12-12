@@ -8999,28 +8999,37 @@ function lf() {
 	return cf.CONFIG.Scene.documentClass;
 }
 function uf() {
-	return { mapScene: async (e) => {
-		let t = lf(), n = new t(structuredClone(e.data));
-		if (e.kind === "create") {
-			let t = {
-				...n.toObject(),
-				...e.background ? { background: { src: e.background } } : {}
-			};
-			await n._preCreate(t, {}, cf.game.user);
-		} else if (e.kind === "addLevel") {
-			let r = cf.foundry.documents.Level.defaultName({ parent: n }), i = n.toObject(), a = Math.max(0, ...i.levels.map((e) => Number(e.sort) || 0)), o = {
-				_id: e.level._id,
-				name: r,
-				sort: a + 1,
-				...e.level.src ? { background: { src: e.level.src } } : {}
-			};
+	return {
+		mapScene: async (e) => {
+			let t = lf(), n = new t(structuredClone(e.data));
+			if (e.kind === "create") {
+				let t = {
+					...n.toObject(),
+					...e.background ? { background: { src: e.background } } : {}
+				};
+				await n._preCreate(t, {}, cf.game.user);
+			} else if (e.kind === "addLevel") {
+				let r = cf.foundry.documents.Level.defaultName({ parent: n }), i = n.toObject(), a = Math.max(0, ...i.levels.map((e) => Number(e.sort) || 0)), o = {
+					_id: e.level._id,
+					name: r,
+					sort: a + 1,
+					...e.level.src ? { background: { src: e.level.src } } : {}
+				};
+				return new t({
+					...i,
+					levels: [...i.levels, o]
+				}).toObject();
+			}
+			return n.toObject();
+		},
+		mapFolder: async (e) => {
+			let t = cf.CONFIG.Folder.documentClass;
 			return new t({
-				...i,
-				levels: [...i.levels, o]
+				...structuredClone(e.data),
+				type: "Scene"
 			}).toObject();
 		}
-		return n.toObject();
-	} };
+	};
 }
 // src/rules/kernel/frame/derived-sync.ts
 var df = globalThis;

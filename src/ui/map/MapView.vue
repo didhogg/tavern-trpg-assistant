@@ -17,7 +17,7 @@ import Segmented from '../kit/Segmented.vue'
 import MapCanvas from './MapCanvas.vue'
 import MapPositionCard from './MapPositionCard.vue'
 import { MAP_LEFT_PANELS } from './panels'
-import { openImport, openSettings, reportError } from './actions'
+import { openAtlasManager, openImport, openSettings, reportError } from './actions'
 
 /** 地图页窄于这个宽度：左栏默认收起。 */
 const LEFT_AUTO_WIDTH = 720
@@ -98,7 +98,11 @@ function onPick(p: { x: number; y: number }): void {
     <!-- 顶栏① -->
     <div class="map-top">
       <nav class="map-crumbs" aria-label="地图层级">
+        <!-- 第一级 = 当前地图集（点开地图集管理；UNIT 2a 补）。窄屏：在顶层图上时「‹」= 打开地图集管理 -->
+        <button v-if="!narrow && map.hasAny" class="map-crumb map-crumb--atlas" type="button" aria-haspopup="dialog" :title="'切换地图集'" data-testid="map-crumb-atlas" @click="openAtlasManager()">{{ map.atlas?.name ?? '未归类' }}</button>
+        <span v-if="!narrow && map.hasAny && crumbs.length" class="map-crumb-sep" aria-hidden="true">›</span>
         <button v-if="narrow && upTo" class="map-crumb map-crumb--up" type="button" :aria-label="`回到上一级：${upTo.name}`" data-testid="map-crumb-up" @click="map.open(upTo._id)"><Icon name="caret-left" :size="14" /></button>
+        <button v-else-if="narrow && map.hasAny" class="map-crumb map-crumb--up" type="button" :aria-label="`地图集：${map.atlas?.name ?? '未归类'}（切换）`" data-testid="map-crumb-atlas" @click="openAtlasManager()"><Icon name="caret-left" :size="14" /></button>
         <template v-for="(s, i) in crumbs" :key="s._id">
           <span v-if="i" class="map-crumb-sep" aria-hidden="true">›</span>
           <button class="map-crumb" type="button" :aria-current="i === crumbs.length - 1 ? 'page' : undefined" @click="map.open(s._id)">{{ s.name }}</button>
@@ -107,7 +111,7 @@ function onPick(p: { x: number; y: number }): void {
       </nav>
       <div v-if="searchOptions.length && !narrow" class="map-top__search"><Combobox v-model="searchPick" :options="searchOptions" label="搜这张图" placeholder="搜这张图里的地点 / 区域…" /></div>
       <div class="map-top__tools">
-        <Segmented v-if="map.scenes.length" v-model="sight" :options="SIGHT" label="全知或限知视角" />
+        <Segmented v-if="map.hasAny" v-model="sight" :options="SIGHT" label="全知或限知视角" />
         <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="map-import-btn" aria-label="导入" :disabled="map.readOnly" @click="openImport()"><Icon name="plus" :size="14" /><template v-if="!narrow"> 导入</template></button>
       </div>
     </div>
@@ -117,6 +121,7 @@ function onPick(p: { x: number; y: number }): void {
       <aside v-if="leftOpen" class="map-side map-side--left" :data-overlay="leftOverlay ? 'true' : undefined" aria-label="地图目录" data-testid="map-left">
         <div class="map-tabs" role="tablist">
           <button v-for="p in MAP_LEFT_PANELS" :key="p.id" class="map-tab" type="button" role="tab" :aria-selected="p.id === leftPanel.id" @click="leftTab = p.id">{{ p.label }}</button>
+          <button v-if="leftPanel.action" class="trpg-btn trpg-btn--small trpg-btn--quiet map-tabs__action" type="button" :data-testid="leftPanel.action.testid" @click="leftPanel.action.run()">{{ leftPanel.action.label }}</button>
         </div>
         <component :is="leftPanel.component" />
         <button class="map-ear map-ear--left" type="button" aria-label="收起地图目录" data-testid="map-ear-left" @click="setSide('left', false)"><Icon name="caret-left" :size="14" /></button>
@@ -125,13 +130,23 @@ function onPick(p: { x: number; y: number }): void {
       <div class="map-mid">
         <!-- 画布 -->
         <section class="map-stage" aria-label="地图画布">
-          <div v-if="!map.scenes.length" class="map-center" data-testid="map-start">
+          <div v-if="!map.hasAny" class="map-center" data-testid="map-start">
             <div class="map-center__box">
               <div class="map-center__title">这个战役还没有地图</div>
               <div class="map-cards">
                 <button class="map-card" type="button" :disabled="map.readOnly" data-testid="map-start-import" @click="openImport()"><Icon name="image" :size="24" />导入本地图片<span class="map-card__sub">PNG · JPG · WebP · SVG…</span></button>
                 <button class="map-card" type="button" :disabled="map.readOnly" data-testid="map-start-blank" @click="openImport({ title: '新建空白地图' })"><Icon name="map-trifold" :size="24" />新建空白地图<span class="map-card__sub">以后再补底图</span></button>
               </div>
+            </div>
+          </div>
+          <div v-else-if="!map.current" class="map-center" data-testid="map-atlas-empty">
+            <div class="map-center__box">
+              <div class="map-center__title">「{{ map.atlas?.name ?? '未归类' }}」这个地图集里还没有地图</div>
+              <div class="map-cards">
+                <button class="map-card" type="button" :disabled="map.readOnly" data-testid="map-empty-import" @click="openImport({ atlas: map.atlasId })"><Icon name="image" :size="24" />导入底图到这里<span class="map-card__sub">PNG · JPG · WebP · SVG…</span></button>
+                <button class="map-card" type="button" :disabled="map.readOnly" data-testid="map-empty-blank" @click="openImport({ atlas: map.atlasId, title: '新建空白地图' })"><Icon name="map-trifold" :size="24" />新建空白地图<span class="map-card__sub">以后再补底图</span></button>
+              </div>
+              <div class="map-center__hint">点顶栏地图集名或左栏 [管理] 可切换地图集</div>
             </div>
           </div>
           <div v-else-if="blank" class="map-center" data-testid="map-blank">
@@ -166,14 +181,14 @@ function onPick(p: { x: number; y: number }): void {
             </div>
             <button class="map-locate" type="button" aria-label="回到我的位置" :disabled="!map.partyScene" :title="map.partyScene ? undefined : '还没放我的位置'" data-testid="map-locate" @click="map.locateParty()"><Icon name="crosshair-simple" /></button>
           </div>
-          <template v-if="map.scenes.length">
+          <template v-if="map.hasAny">
             <button v-if="!leftOpen" class="map-ear map-ear--left" type="button" aria-label="展开地图目录" data-testid="map-ear-left" @click="setSide('left', true)"><Icon name="caret-right" :size="14" /></button>
             <button v-if="layout !== 'stack' && !rightOpen" class="map-ear map-ear--right" type="button" aria-label="展开右栏" data-testid="map-ear-right" @click="setSide('right', true)"><Icon name="caret-left" :size="14" /></button>
           </template>
         </section>
 
         <!-- 窄档：右栏挪到画布下面 -->
-        <section v-if="layout === 'stack' && map.scenes.length" class="map-bottom" :data-open="bottomOpen ? 'true' : 'false'" aria-label="我的位置" data-testid="map-bottom">
+        <section v-if="layout === 'stack' && map.hasAny" class="map-bottom" :data-open="bottomOpen ? 'true' : 'false'" aria-label="我的位置" data-testid="map-bottom">
           <button class="map-bottom__toggle" type="button" :aria-label="bottomOpen ? '压成一条' : '展开'" :aria-expanded="bottomOpen" data-testid="map-bottom-toggle" @click="setSide('bottom', !bottomOpen)">
             <Icon :name="bottomOpen ? 'caret-down' : 'caret-up'" :size="14" />
             <span v-if="!bottomOpen" class="map-bottom__strip">◎ 我的位置 · {{ map.partyScene?.name ?? '未设置' }}</span>
@@ -183,7 +198,7 @@ function onPick(p: { x: number; y: number }): void {
       </div>
 
       <!-- 右栏（宽 / 中档） -->
-      <aside v-if="layout !== 'stack' && rightOpen && map.scenes.length" class="map-side map-side--right" aria-label="我的位置" data-testid="map-right">
+      <aside v-if="layout !== 'stack' && rightOpen && map.hasAny" class="map-side map-side--right" aria-label="我的位置" data-testid="map-right">
         <MapPositionCard :picking="picking" @place="picking = true" />
         <button class="map-ear map-ear--right" type="button" aria-label="收起右栏" data-testid="map-ear-right" @click="setSide('right', false)"><Icon name="caret-right" :size="14" /></button>
       </aside>

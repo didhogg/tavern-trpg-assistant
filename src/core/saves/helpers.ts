@@ -1,5 +1,5 @@
 import { TrpgError } from '../errors'
-import { hashValue } from '../hash'
+import { snapshotHash as baseSnapshotHash } from '../snapshot-hash'
 import { migrateRecord } from '../migrate'
 import { SAVE_NAME_MAX, type SaveSlot, type SaveSummary, type Workspace, type WorkspaceData } from '../../schemas/campaign'
 
@@ -7,9 +7,9 @@ export const AUTO_SAVE_KEEP = 3
 
 export type SummaryContributor = (data: WorkspaceData) => Partial<SaveSummary>
 
-/** 未保存判定用的哈希：覆盖游戏数据。 */
+/** 未保存判定用的哈希：覆盖游戏数据（实现在 core/snapshot-hash.ts）。 */
 export function snapshotHash(data: WorkspaceData): string {
-  return hashValue({ d: data })
+  return baseSnapshotHash(data)
 }
 
 export function isDirty(ws: Pick<Workspace, 'data' | 'savedHash'>): boolean {

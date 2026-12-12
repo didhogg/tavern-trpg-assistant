@@ -15,7 +15,9 @@ const where = computed(() => {
   const s = map.partyScene
   if (!s) return '未设置'
   const lv = map.partyLevel && levelsOf(s).length > 1 ? ` · ${map.partyLevel.name}` : ''
-  return `${s.name}${lv}`
+  // 战役有两个以上地图集时带上集名（UNIT 2a 补）：切去别的集备团时也看得出队伍在哪个集
+  const at = map.atlasList.length > 1 && map.partyAtlas ? `${map.partyAtlas.name} · ` : ''
+  return `${at}${s.name}${lv}`
 })
 const hasPoint = computed(() => !!map.party?.point && !!map.partyScene)
 /** 当前这层能不能放：有底图才能点。 */

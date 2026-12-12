@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// 地图树的一行（递归）：点名字切图；[☆/★] 星标；[⋯] 设置与楼层 / 新建子地图 / 删除（骨架 §7.3.1，P8-1 范围）。
+// 地图树的一行（递归）：点名字切图；[⋯] 设置与楼层 / 新建子地图 / 删除（骨架 §7.3.1；星标 12-12 晚去掉）。
 import { computed } from 'vue'
 import { useMapStore } from '../../stores/map'
-import { isBlank, isStarred, levelsOf } from '../../core/map/data'
+import { isBlank, levelsOf } from '../../core/map/data'
 import type { MapTreeNode } from '../../core/map/tree'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
-import { confirmDelete, openImport, openSettings, reportError } from './actions'
+import { confirmDelete, openImport, openSettings } from './actions'
 
 const props = defineProps<{ node: MapTreeNode; collapsed: Set<string> }>()
 const emit = defineEmits<{ toggle: [id: string] }>()
@@ -29,7 +29,6 @@ function onMenu(key: string): void {
   else if (key === 'child') openImport({ parent: s.value._id, title: `新建「${s.value.name}」的子地图` })
   else if (key === 'delete') void confirmDelete(s.value._id)
 }
-const star = () => void map.toggleStar(s.value._id).catch((e: unknown) => reportError(e, '星标没成功'))
 </script>
 
 <template>
@@ -39,9 +38,6 @@ const star = () => void map.toggleStar(s.value._id).catch((e: unknown) => report
     </button>
     <button class="map-row__name" type="button" :aria-current="map.current?._id === s._id ? 'page' : undefined" @click="map.open(s._id)">
       <span class="map-row__label">{{ s.name }}</span><span v-if="meta" class="map-row__meta">{{ meta }}</span>
-    </button>
-    <button class="map-row__star" type="button" :aria-pressed="isStarred(s)" :aria-label="isStarred(s) ? `取消星标 ${s.name}` : `星标 ${s.name}`" :disabled="map.readOnly" @click="star">
-      <Icon :name="isStarred(s) ? 'star-fill' : 'star'" :size="16" />
     </button>
     <MoreMenu :label="s.name" :items="items" testid="map-row-more" @select="onMenu" />
   </div>

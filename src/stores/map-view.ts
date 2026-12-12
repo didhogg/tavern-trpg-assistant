@@ -6,6 +6,12 @@ export interface MapCamera { x: number; y: number; zoom: number }
 export interface MapViewState {
   /** 当前看的地图编号。 */
   scene: string | null
+  /** 当前地图集编号（UNIT 2a 补；null = 按当前地图算 / 第一个集）。 */
+  atlas: string | null
+  /** 每个地图集上次看的图（[加载地图集] 回到这里）。 */
+  lastScene: Record<string, string>
+  /** 地图集管理弹窗里地图集怎么排：手动（官方 sort）/ 按名称。 */
+  atlasOrder: 'manual' | 'name'
   /** 每张图上次看的楼层。 */
   levels: Record<string, string>
   /** 每张图上次的镜头（像素坐标 + Leaflet 缩放级）。 */
@@ -21,13 +27,16 @@ export interface MapViewState {
 
 const STORAGE_KEY = 'trpg-assistant:map-view-v1'
 
-const blank = (): MapViewState => ({ scene: null, levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null })
+const blank = (): MapViewState => ({ scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 function sanitize(raw: unknown): MapViewState {
   const out = blank()
   if (!isObject(raw)) return out
   if (typeof raw.scene === 'string') out.scene = raw.scene
+  if (typeof raw.atlas === 'string') out.atlas = raw.atlas
+  if (isObject(raw.lastScene)) for (const [k, v] of Object.entries(raw.lastScene)) if (typeof v === 'string') out.lastScene[k] = v
+  if (raw.atlasOrder === 'name') out.atlasOrder = 'name'
   if (isObject(raw.levels)) for (const [k, v] of Object.entries(raw.levels)) if (typeof v === 'string') out.levels[k] = v
   if (isObject(raw.cameras)) for (const [k, v] of Object.entries(raw.cameras)) if (isObject(v) && [v.x, v.y, v.zoom].every((n) => typeof n === 'number' && Number.isFinite(n))) out.cameras[k] = { x: v.x as number, y: v.y as number, zoom: v.zoom as number }
   if (raw.sight === 'limited') out.sight = 'limited'

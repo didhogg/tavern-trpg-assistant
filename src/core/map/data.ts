@@ -1,8 +1,10 @@
 // 地图块（P8-1；数据合同 docs/handoff/P8-0_地基与探针.md §3，P8-1 执行文档 §1 修正）：存档 workspace.data.map。
-//   scenes[]     官方 FVTT Scene.toObject() 原样；插件字段只在 flags["trpg-assistant"]：parent（上级地图 ①）、source（出处）、star（星标）
+//   scenes[]     官方 FVTT Scene.toObject() 原样；所属地图集 = 官方 Scene.folder；插件字段只在 flags["trpg-assistant"]：parent（上级地图 ①）、source（出处）
+//                （旧的 star 星标 12-12 晚去掉：存档里留着不删，不再读）
+//   folders[]    官方 Folder：type = Scene 且没有上级的 = 地图集（UNIT 2a 补，执行文档 P8-U2a补_地图集）；子文件夹原样保存
 //                楼层 = 官方 Level（scene.levels[]），底图 = level.background.src，玩家版 = level.flags["trpg-assistant"].playerImage
 //   positions[]  { who, scene, level?, point? }：point 没有 = 只知道在这张图里
-//   layers[] journal[] folders[] groups[]：P8-2 起用，这一步原样保留不碰
+//   layers[] journal[] groups[]：后面的 UNIT 用，这里原样保留不碰
 // 读：坏的条目不进视图、列进 problems；写：只改按编号找到的那一条，别的（包括读不懂的）原样留着，不丢用户数据。
 import { z } from 'zod'
 
@@ -24,7 +26,17 @@ const sceneSchema = z.looseObject({
   height: z.number().optional(),
   levels: z.array(z.unknown()).optional(),
   initialLevel: z.string().nullable().optional(),
+  folder: z.string().nullable().optional(),
   flags: z.record(z.string(), z.unknown()).optional(),
+})
+const folderSchema = z.looseObject({
+  _id: z.string().min(1),
+  name: z.string(),
+  type: z.string(),
+  folder: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  sorting: z.string().optional(),
+  sort: z.number().optional(),
 })
 const positionSchema = z.looseObject({
   who: z.string().min(1),
@@ -36,12 +48,13 @@ const positionSchema = z.looseObject({
 export type LevelData = z.infer<typeof levelSchema>
 export type SceneData = z.infer<typeof sceneSchema>
 export type PositionData = z.infer<typeof positionSchema>
+export type FolderData = z.infer<typeof folderSchema>
 
 /** 存档里的原样地图块（写回用）。 */
 export interface MapBlock { scenes: unknown[]; layers: unknown[]; journal: unknown[]; folders: unknown[]; positions: unknown[]; groups: unknown[]; [key: string]: unknown }
 
 /** 读出来给界面 / 计算用的视图。 */
-export interface MapView { scenes: SceneData[]; positions: PositionData[] }
+export interface MapView { scenes: SceneData[]; positions: PositionData[]; folders: FolderData[] }
 
 const ARRAYS = ['scenes', 'layers', 'journal', 'folders', 'positions', 'groups'] as const
 
@@ -71,7 +84,9 @@ export function readMap(raw: unknown): { view: MapView; problems: string[] } {
   block.scenes.forEach((s, i) => { const p = sceneSchema.safeParse(s); if (p.success) scenes.push(p.data); else problems.push(`map.scenes.${i}`) })
   const positions: PositionData[] = []
   block.positions.forEach((s, i) => { const p = positionSchema.safeParse(s); if (p.success) positions.push(p.data); else problems.push(`map.positions.${i}`) })
-  return { view: { scenes, positions }, problems }
+  const folders: FolderData[] = []
+  block.folders.forEach((s, i) => { const p = folderSchema.safeParse(s); if (p.success) folders.push(p.data); else problems.push(`map.folders.${i}`) })
+  return { view: { scenes, positions, folders }, problems }
 }
 
 /** 插件 flags（没有 = 空对象）。 */
@@ -81,7 +96,6 @@ export function pluginFlags(doc: { flags?: Record<string, unknown> } | null | un
 }
 
 export const parentOf = (s: SceneData): string | null => { const p = pluginFlags(s).parent; return typeof p === 'string' && p ? p : null }
-export const isStarred = (s: SceneData): boolean => pluginFlags(s).star === true
 export const sourceOf = (s: SceneData): string | null => { const p = pluginFlags(s).source; return typeof p === 'string' ? p : null }
 
 /** 楼层（官方 Level），按官方 sort 排（同 sort 保持原顺序）。读不懂的楼层不进来。 */
@@ -106,3 +120,11 @@ export function initialLevelOf(s: SceneData): LevelData | null {
 /** 队伍的位置（who = 'party'）。 */
 export const PARTY = 'party'
 export const partyPosition = (v: MapView): PositionData | null => v.positions.find((p) => p.who === PARTY) ?? null
+
+/** 自动建的「默认地图集」：固定编号（16 位，官方编号格式），同一份数据在战役和各个存档里迁移出同一个编号。 */
+export const DEFAULT_ATLAS_ID = 'trpgDefaultAtlas'
+export const DEFAULT_ATLAS_NAME = '默认地图集'
+/** 一个新的地图集（官方 Folder 原样字段；写进存档前由调用方交官方 Folder 类洗，迁移里直接用）。 */
+export function atlasFolder(id: string, name: string, sort = 0): Record<string, unknown> {
+  return { _id: id, name, type: 'Scene', description: '', folder: null, sorting: 'a', sort, color: null, flags: {} }
+}

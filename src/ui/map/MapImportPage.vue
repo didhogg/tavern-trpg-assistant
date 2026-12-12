@@ -1,22 +1,24 @@
 <script setup lang="ts">
 // 导入 / 新建地图（P8-1，骨架 §7.3.3）：选了文件 = 导入（导入登记表认格式），没选 = 新建空白地图。
 // 「放到哪里」只管地图树归属：新建到某个上级下面，或放进已有地图（替换某层底图 / 加为新楼层 / 设为某层玩家版）。
+// UNIT 2a 补（骨架 §7.3.4 形态 A）：先选所属地图集（默认当前集，可原地新建），上级 / 放进哪张图只列这个集里的图，绝不混集。
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useMapStore, type ImportTarget } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
-import { levelsOf } from '../../core/map/data'
+import { DEFAULT_ATLAS_NAME, levelsOf } from '../../core/map/data'
 import type { ImportPreview } from '../../core/map/import-registry'
 import SelectField from '../kit/SelectField.vue'
 import Segmented from '../kit/Segmented.vue'
 import Icon from '../kit/Icon.vue'
 import { reportError } from './actions'
 
-const props = defineProps<{ parent: string | null; into: string | null }>()
+const props = defineProps<{ parent: string | null; into: string | null; atlas?: string | null }>()
 const map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()
 const TOP = '__top__'
+const NEW_ATLAS = '__new__'
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const over = ref(false)
@@ -28,19 +30,30 @@ const error = ref<string | null>(null)
 const read = ref<{ label: string; preview: ImportPreview } | null>(null)
 const name = ref('')
 const mode = ref<'new' | 'into'>(props.into ? 'into' : 'new')
+const sceneById = (id: string | null) => (id ? map.scenes.find((x) => x._id === id) ?? null : null)
+const presetAtlas = (() => { const s = sceneById(props.into) ?? sceneById(props.parent); return s ? map.atlasOf(s) : props.atlas ?? map.atlasId })()
+const atlasSel = ref<string>(presetAtlas && map.atlasList.some((a) => a._id === presetAtlas) ? presetAtlas : map.atlasList[0]?._id ?? NEW_ATLAS)
+const newAtlasName = ref(map.atlasList.length ? '' : DEFAULT_ATLAS_NAME)
+const atlasOptions = computed(() => [...map.atlasList.map((a) => ({ value: a._id, label: a.name })), { value: NEW_ATLAS, label: '＋ 新建地图集…' }])
+const inAtlas = computed(() => (atlasSel.value === NEW_ATLAS ? [] : map.flatIn(atlasSel.value)))
 const parent = ref<string>(props.parent ?? TOP)
-const into = ref<string>(props.into ?? map.current?._id ?? map.flat[0]?.scene._id ?? '')
+const into = ref<string>(props.into ?? (map.current && map.atlasOf(map.current) === atlasSel.value ? map.current._id : inAtlas.value[0]?.scene._id ?? ''))
+watch(inAtlas, (list) => {
+  if (parent.value !== TOP && !list.some((n) => n.scene._id === parent.value)) parent.value = TOP
+  if (!list.some((n) => n.scene._id === into.value)) into.value = list[0]?.scene._id ?? ''
+  if (!list.length && mode.value === 'into') mode.value = 'new'
+})
 const how = ref<'replace' | 'level' | 'player'>('level')
 const level = ref<string>('')
 
 const indent = (depth: number) => '　'.repeat(depth)
-const parentOptions = computed(() => [{ value: TOP, label: '顶层' }, ...map.flat.map((n) => ({ value: n.scene._id, label: `${indent(n.depth)}${n.scene.name}` }))])
-const sceneOptions = computed(() => map.flat.map((n) => ({ value: n.scene._id, label: `${indent(n.depth)}${n.scene.name}` })))
+const parentOptions = computed(() => [{ value: TOP, label: '顶层' }, ...inAtlas.value.map((n) => ({ value: n.scene._id, label: `${indent(n.depth)}${n.scene.name}` }))])
+const sceneOptions = computed(() => inAtlas.value.map((n) => ({ value: n.scene._id, label: `${indent(n.depth)}${n.scene.name}` })))
 const intoLevels = computed(() => { const s = map.scenes.find((x) => x._id === into.value); return s ? [...levelsOf(s)].reverse() : [] })
 const levelOptions = computed(() => intoLevels.value.map((l) => ({ value: l._id, label: l.name })))
 watch(intoLevels, (list) => { if (!list.some((l) => l._id === level.value)) level.value = list[0]?._id ?? '' }, { immediate: true })
 const HOW = [{ value: 'replace', label: '替换底图' }, { value: 'level', label: '加为新楼层' }, { value: 'player', label: '设为玩家版' }]
-const MODES = computed(() => [{ value: 'new', label: '新建地图' }, { value: 'into', label: '放进已有地图', disabled: !read.value || !map.scenes.length, hint: !read.value ? '先选一张图片' : '还没有地图' }])
+const MODES = computed(() => [{ value: 'new', label: '新建地图' }, { value: 'into', label: '放进已有地图', disabled: !read.value || !inAtlas.value.length, hint: !read.value ? '先选一张图片' : '这个地图集里还没有地图' }])
 
 async function pick(f: File | null | undefined): Promise<void> {
   if (!f) return
@@ -61,7 +74,7 @@ const onDrop = (e: DragEvent) => { over.value = false; void pick(e.dataTransfer?
 const onPick = (e: Event) => void pick((e.target as HTMLInputElement).files?.[0])
 onBeforeUnmount(() => { if (preview.value) URL.revokeObjectURL(preview.value) })
 
-const canSubmit = computed(() => !busy.value && !reading.value && !map.readOnly && (mode.value === 'new' ? !!name.value.trim() : !!read.value && !!into.value && (how.value === 'level' || !!level.value)))
+const canSubmit = computed(() => !busy.value && !reading.value && !map.readOnly && (mode.value === 'new' ? !!name.value.trim() && (atlasSel.value !== NEW_ATLAS || !!newAtlasName.value.trim()) : !!read.value && !!into.value && (how.value === 'level' || !!level.value)))
 const sizeText = (r: ImportPreview) => `${r.width}×${r.height} · ${(r.bytes / 1024 / 1024).toFixed(1)} MB`
 
 async function submit(): Promise<void> {
@@ -70,7 +83,8 @@ async function submit(): Promise<void> {
   try {
     const image = read.value && file.value ? await map.readFile(file.value) : null
     if (mode.value === 'new') {
-      await map.create({ name: name.value, parent: parent.value === TOP ? null : parent.value, image })
+      const target = atlasSel.value === NEW_ATLAS ? await map.createAtlas(newAtlasName.value) : atlasSel.value
+      await map.create({ name: name.value, parent: parent.value === TOP ? null : parent.value, atlas: target, image })
       toast.push('success', read.value ? `已导入「${name.value.trim()}」` : `已新建空白地图「${name.value.trim()}」`)
     } else {
       const target: ImportTarget = how.value === 'level' ? { mode: 'into', scene: into.value, how: 'level' } : { mode: 'into', scene: into.value, how: how.value, level: level.value }
@@ -102,6 +116,12 @@ class="map-drop" role="button" tabindex="0" :data-over="over" data-testid="map-d
     <div class="map-form__row">
       <span class="map-form__label">放到哪里</span>
       <Segmented v-model="mode" :options="MODES" label="放到哪里" />
+    </div>
+
+    <div class="map-form__row">
+      <span class="map-form__label">所属地图集</span>
+      <SelectField v-model="atlasSel" :options="atlasOptions" label="所属地图集" data-testid="map-atlas-select" />
+      <input v-if="atlasSel === NEW_ATLAS" v-model="newAtlasName" class="map-input" type="text" maxlength="60" placeholder="新地图集的名字，例：位面·深渊" data-testid="map-atlas-new-name">
     </div>
 
     <template v-if="mode === 'new'">

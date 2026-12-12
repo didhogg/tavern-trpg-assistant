@@ -1,6 +1,6 @@
 // P8-1 地图壳与地图树（Chrome / WebKit）：执行文档 docs/handoff/P8-1_地图壳与地图树_执行文档.md §5 第 7 步、§6.2。
 // 起手态 → 新建空白 → 队伍在这张图 → 导入图片 → 三级树（设置里改上级 + ⋯ 新建子地图）→ 加楼层 / 设玩家版 / 楼层条 → 全知 / 限知
-// → 星标 → 切页面回来状态在 → 删中间层（下级上移）→ 存档 → 刷新后还在 → 底图丢了的提示；宽 / 中 / 窄三档（拖插件窗口）+ 用户收起的栏不自己弹出。
+// → 切页面回来状态在 → 删中间层（下级上移）→ 存档 → 刷新后还在 → 底图丢了的提示；宽 / 中 / 窄三档（拖插件窗口）+ 用户收起的栏不自己弹出。
 // 运行：perl -e 'alarm 480; exec @ARGV' node tests/e2e/library/p8-1-map-shell.mjs   （ENGINE=webkit；SKIP_BUILD=1）
 import { mkdir, writeFile } from 'node:fs/promises'
 import { startStatic, root } from './static.mjs'
@@ -130,7 +130,7 @@ try {
   await page.locator('[data-testid="map-submit"]').click()
   await page.waitForFunction(`(() => { const p = ${pinia}; return p._s.get('map').current?.name === '呵欠门旅店' })()`, null, { timeout: 60_000 }); await settle(800)
   const crumbs = await page.locator('.map-crumb').allInnerTexts()
-  check('三级树 + 面包屑：托瑞尔 › 深水城 › 呵欠门旅店', crumbs.join('>') === '托瑞尔>深水城>呵欠门旅店', crumbs.join('>'))
+  check('三级树 + 面包屑：默认地图集 › 托瑞尔 › 深水城 › 呵欠门旅店（第一级是地图集）', crumbs.join('>') === '默认地图集>托瑞尔>深水城>呵欠门旅店', crumbs.join('>'))
   check('没有子图的图不出现 ▾', (await page.locator('[data-testid="map-subtree"]').count()) === 0)
   await page.locator('.map-crumb', { hasText: '托瑞尔' }).click(); await settle(400)
   check('面包屑点上级回退', (await ev('map.current.name')) === '托瑞尔')
@@ -181,13 +181,8 @@ try {
   await page.locator('[data-testid="map-locate"]').click(); await settle(900)
   check('右下 ◎：回到我所在的那层，图钉出现', (await ev('map.level._id')) === lowerId && (await page.locator('[data-testid="map-canvas"] .map-pin').count()) === 1)
 
-  // 星标
-  await row('深水城').locator('.map-row__star').click(); await settle(500)
-  await row('呵欠门旅店').locator('.map-row__star').click(); await settle(500)
-  const stars = await page.locator('[data-testid="map-stars"] .map-line').allInnerTexts()
-  check('星标区两张（深水城、呵欠门旅店）', stars.length === 2 && stars.some((s) => s.startsWith('深水城')), stars.join(' | '))
-  const starFlag = await ev(`map.scenes.find(s => s.name === '深水城').flags['trpg-assistant'].star`)
-  check('星标存进存档（Scene flags）', starFlag === true)
+  // 星标 12-12 晚去掉（地图集管理接替跨图快切，见 p8-u2a-atlas）
+  check('没有星标按钮和星标区', (await page.locator('.map-row__star, [data-testid="map-stars"]').count()) === 0)
   await page.locator('[data-testid="map-tree-search"]').fill('深水'); await settle(400)
   const found = await page.locator('[data-testid="map-tree-found"] .map-line').allInnerTexts()
   check('地图树顶部搜地图名', found.length === 1 && found[0].startsWith('深水城') && (await page.locator('[data-testid="map-tree"]').count()) === 0, found.join(' | '))
@@ -216,7 +211,7 @@ try {
   // 存档 → 刷新 → 还在
   const saved = await ev(`camp.save()`)
   const snap = await ev(`({ schema: camp.workspace.schemaVersion, scenes: camp.workspace.data.map.scenes.length, dirty: camp.dirty })`)
-  check('保存存档：存档第 11 版、地图三张、存完不再显示「有改动」', saved !== false && snap.schema === 11 && snap.scenes === 3 && snap.dirty === false, JSON.stringify(snap))
+  check('保存存档：存档第 12 版、地图三张、存完不再显示「有改动」', saved !== false && snap.schema === 12 && snap.scenes === 3 && snap.dirty === false, JSON.stringify(snap))
   await page.reload(); await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`)
   await page.locator('.trpg-ball').click(); await settle(600)
   await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click(); await settle(1200)

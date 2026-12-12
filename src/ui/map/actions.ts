@@ -6,16 +6,24 @@ import { useToastStore } from '../../stores/toast'
 import { askConfirm } from '../kit/confirm'
 import MapImportPage from './MapImportPage.vue'
 import MapSettingsPage from './MapSettingsPage.vue'
+import MapAtlasPage from './MapAtlasPage.vue'
 
-/** 新建 / 导入地图（同一个弹窗：选了文件 = 导入，没选 = 空白地图）。into = 放进已有的这张图。 */
-export function openImport(opts: { parent?: string | null; into?: string; title?: string } = {}): void {
-  useModalStore().open({ key: `map-import:${opts.into ?? opts.parent ?? 'top'}`, title: opts.title ?? '导入地图', component: markRaw(MapImportPage), props: { parent: opts.parent ?? null, into: opts.into ?? null }, variant: 'dialog', width: 560, height: 640 })
+/** 新建 / 导入地图（同一个弹窗：选了文件 = 导入，没选 = 空白地图）。into = 放进已有的这张图；atlas = 默认所属地图集；push = 在当前弹窗里换页。 */
+export function openImport(opts: { parent?: string | null; into?: string; atlas?: string | null; title?: string; push?: boolean } = {}): void {
+  const page = { key: `map-import:${opts.into ?? opts.parent ?? opts.atlas ?? 'top'}`, title: opts.title ?? '导入地图', component: markRaw(MapImportPage), props: { parent: opts.parent ?? null, into: opts.into ?? null, atlas: opts.atlas ?? null }, variant: 'dialog' as const, width: 560, height: 640 }
+  if (opts.push) useModalStore().push(page); else useModalStore().open(page)
 }
 
-export function openSettings(sceneId: string): void {
+export function openSettings(sceneId: string, push = false): void {
   const map = useMapStore()
   const s = map.scenes.find((x) => x._id === sceneId)
-  useModalStore().open({ key: `map-settings:${sceneId}`, title: `${s?.name ?? '地图'} · 地图设置`, component: markRaw(MapSettingsPage), props: { sceneId }, variant: 'dialog', width: 560, height: 640 })
+  const page = { key: `map-settings:${sceneId}`, title: `${s?.name ?? '地图'} · 地图设置`, component: markRaw(MapSettingsPage), props: { sceneId }, variant: 'dialog' as const, width: 560, height: 640 }
+  if (push) useModalStore().push(page); else useModalStore().open(page)
+}
+
+/** 地图集管理（骨架 §7.3.2）：左栏 [管理] / 面包屑最前的地图集名。 */
+export function openAtlasManager(): void {
+  useModalStore().open({ key: 'map-atlas', title: '地图集管理', component: markRaw(MapAtlasPage), props: {}, variant: 'dialog', width: 720, height: 720 })
 }
 
 /** 出错统一提示（不吞错误：控制台留原文）。 */

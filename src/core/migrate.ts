@@ -1,4 +1,7 @@
 import { TrpgError } from './errors'
+import { migrateAtlasV12 } from './map/atlas'
+import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, atlasFolder } from './map/data'
+import { snapshotHash } from './snapshot-hash'
 import { SCHEMA_VERSIONS, type RecordKind } from '../schemas/common'
 
 export type Migration = (record: Record<string, unknown>) => Record<string, unknown>
@@ -58,6 +61,18 @@ function kernelV8(record: Record<string, unknown>, holderKey: 'data' | 'snapshot
   return { ...record, [holderKey]: { ...holder, kernel: { ...kernel, actors } } }
 }
 
+/** 第 12 版：地图块里没归属的地图放进「默认地图集」。 */
+function atlasV12(record: Record<string, unknown>, key: 'data' | 'snapshot'): Record<string, unknown> {
+  const body = record[key]
+  if (!isObject(body) || !isObject(body.map)) return record
+  const map = migrateAtlasV12(body.map, atlasFolder(DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME))
+  if (map === body.map) return record
+  const next = { ...body, map }
+  // 战役数据：原来「已保存」的照样算已保存（存档快照会迁移出一模一样的结果，固定编号），不平白冒出「未保存」
+  const saved = key === 'data' && typeof record.savedHash === 'string' && record.savedHash === snapshotHash(body)
+  return { ...record, [key]: next, ...(saved ? { savedHash: snapshotHash(next) } : {}) }
+}
+
 /** 结构变更的迁移登记；键是「从哪个版本升级」。 */
 export const MIGRATIONS: MigrationTable = {
   // 第 5 版（P3-3）：workspace / save 增加可选的 kernel 段（规则、选书、引用、选择、状态、修订、撤销）。
@@ -66,8 +81,9 @@ export const MIGRATIONS: MigrationTable = {
   // 这一步不改内容；编号在第一次读到时按存档树根补上（CampaignService.campaignIdOf），和旧的 campaignLibrary:<树根> 键一致，原有选书设置不丢。
   // 第 10 版（P11-1 T1）：当前数据加可选的 AI 开关表 data.ai（src/ai/settings.ts）。旧数据没有 = 读成默认（总开关关、手动、仅存档池），这一步不改内容。
   // 第 11 版（P8-1）：当前数据加可选的地图块 data.map（src/core/map/data.ts；官方 Scene / Level 原样 + 插件 flags）。旧数据没有 = 空地图块，这一步不改内容。
-  workspace: { 4: (record) => record, 5: (record) => kernelV6(record, 'data'), 6: (record) => kernelV7(record, 'data'), 7: (record) => kernelV8(record, 'data'), 8: (record) => record, 9: (record) => record, 10: (record) => record },
-  save: { 4: (record) => record, 5: (record) => kernelV6(record, 'snapshot'), 6: (record) => kernelV7(record, 'snapshot'), 7: (record) => kernelV8(record, 'snapshot'), 8: (record) => record, 9: (record) => record, 10: (record) => record },
+  // 第 12 版（P8 UNIT 2a 补）：地图集 = 官方顶层场景文件夹。有地图没归属 → 放进固定编号的「默认地图集」（src/core/map/atlas.ts migrateAtlasV12）。
+  workspace: { 4: (record) => record, 5: (record) => kernelV6(record, 'data'), 6: (record) => kernelV7(record, 'data'), 7: (record) => kernelV8(record, 'data'), 8: (record) => record, 9: (record) => record, 10: (record) => record, 11: (record) => atlasV12(record, 'data') },
+  save: { 4: (record) => record, 5: (record) => kernelV6(record, 'snapshot'), 6: (record) => kernelV7(record, 'snapshot'), 7: (record) => kernelV8(record, 'snapshot'), 8: (record) => record, 9: (record) => record, 10: (record) => record, 11: (record) => atlasV12(record, 'snapshot') },
 }
 
 /**

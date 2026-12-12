@@ -11,6 +11,9 @@ export type MapSceneOp =
   /** 加一层：官方 Level 默认名（Level.defaultName），底图可选。 */
   | { kind: 'addLevel'; data: Record<string, unknown>; level: { _id: string; src?: string | null } }
 
+/** 地图集 = 官方顶层场景文件夹（UNIT 2a 补）：字段交官方 Folder 类洗，type 固定 Scene。 */
+export type MapFolderOp = { kind: 'clean'; data: Record<string, unknown> }
+
 function sceneClass(): any { return g.CONFIG.Scene.documentClass }
 
 export function createMapCommands() {
@@ -29,6 +32,10 @@ export function createMapCommands() {
         return new Scene({ ...source, levels: [...source.levels, level] }).toObject()
       }
       return doc.toObject()
+    },
+    mapFolder: async (op: MapFolderOp): Promise<Record<string, unknown>> => {
+      const Folder = g.CONFIG.Folder.documentClass
+      return new Folder({ ...structuredClone(op.data), type: 'Scene' }).toObject()
     },
   }
 }

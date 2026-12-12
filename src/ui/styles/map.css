@@ -1,5 +1,5 @@
 /* 地图页（P8-1；界面骨架 UNIT 0 / UNIT 2，执行文档 §3）。只读令牌，不写死色号。 */
-.map-page { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); color: var(--text); }
+.map-page { position: relative; isolation: isolate; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); color: var(--text); } /* 自成一层：两侧栏、耳标、画布按钮的 z-index 关在地图页里，不压到全站弹窗上 */
 
 /* 顶栏① */
 .map-top { display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; padding: 4px var(--sp-3); border-bottom: 1px solid var(--line); background: var(--surface); flex-wrap: nowrap; }
@@ -53,10 +53,6 @@
 .map-row__name { flex: 1 1 auto; min-width: 0; text-align: left; border: 0; background: none; color: var(--text); padding: 6px 4px; font: inherit; cursor: pointer; display: flex; align-items: baseline; gap: 6px; }
 .map-row__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-row__meta { flex: none; color: var(--text3); font-size: var(--fs-xs); }
-.map-row__star { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: none; color: var(--text3); cursor: pointer; border-radius: var(--r-sm); }
-.map-row__star[aria-pressed='true'] { color: var(--accent-text); }
-.map-row__star:hover { background: var(--bg-hover); }
-.map-stars { border-top: 1px solid var(--line); max-height: 40%; overflow: auto; padding-bottom: 6px; }
 .map-line { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 12px; cursor: pointer; font: inherit; color: var(--text); }
 .map-line:hover { background: var(--bg-hover); }
 .map-line__sub { display: block; color: var(--text3); font-size: var(--fs-xs); }
@@ -128,3 +124,37 @@
 .map-error { color: var(--danger-text); font-size: var(--fs-sm); }
 .map-input { width: 100%; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font: inherit; }
 .map-input:focus { outline: 2px solid var(--focus); outline-offset: 0; }
+
+/* 地图集（UNIT 2a 补）：左栏顶部集名、标签栏右侧按钮、面包屑第一级、地图集管理弹窗 */
+.map-tabs__action { margin-left: auto; align-self: center; }
+.map-atlas-head { padding-top: 10px; }
+.map-atlas-head__name { color: var(--text); font-weight: 600; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.map-crumb--atlas { color: var(--text3); }
+.map-link { border: 0; background: none; padding: 0; color: var(--primary-text); text-decoration: underline; cursor: pointer; font: inherit; }
+.map-atlas { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.map-atlas__lead { margin: 0; color: var(--text2); font-size: var(--fs-sm); }
+.map-atlas__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.map-input.map-atlas__search { flex: 1 1 200px; width: auto; min-width: 160px; }
+.map-atlas__list { display: flex; flex-direction: column; gap: 8px; }
+.map-atlas__group { border: 1px solid var(--line-ctrl); border-radius: var(--r-md); background: var(--surface); }
+.map-atlas__group[data-current='true'] { border-color: var(--primary-tint-line); }
+.map-atlas__group[data-over='true'] { outline: 2px dashed var(--primary); outline-offset: -2px; background: var(--primary-tint); }
+.map-atlas__head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; flex-wrap: wrap; }
+.map-atlas__grip { color: var(--text3); cursor: grab; display: grid; place-items: center; width: 18px; }
+.map-atlas__grip[draggable='false'] { cursor: default; opacity: 0.4; }
+.map-atlas__name { font-weight: 600; color: var(--text); }
+.map-atlas__facts { color: var(--text3); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.map-atlas__acts { margin-left: auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.map-atlas__desc { margin: 0; padding: 0 12px 6px 34px; color: var(--text2); font-size: var(--fs-sm); }
+.map-atlas__form, .map-atlas__warn { margin: 0 8px 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-side); display: flex; flex-direction: column; gap: 8px; }
+.map-atlas__warn[role='alert'] { border-color: var(--danger-line); }
+.map-atlas__indent { padding-left: 24px; }
+.map-atlas__danger { color: var(--danger-text); }
+.map-atlas__rows { list-style: none; margin: 0; padding: 0 0 6px; border-top: 1px solid var(--line); }
+.map-atlas__row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 8px; min-height: 40px; } /* 放不下时按钮换到下一行，名字优先 */
+.map-atlas__row:hover { background: var(--bg-hover); }
+.map-atlas__row[data-hit] { background: var(--primary-tint); }
+.map-atlas__scene { flex: 0 1 auto; min-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.map-atlas__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 6px; border-top: 1px solid var(--line); }
+.map-thumb { flex: none; width: 44px; height: 32px; border-radius: var(--r-xs); background: var(--bg-sunk); border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; color: var(--text3); }
+.map-thumb img { width: 100%; height: 100%; object-fit: cover; }

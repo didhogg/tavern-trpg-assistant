@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// 地图设置与楼层（P8-1，骨架 §7.3.1 [⋯] → ⚙）：改名、调上级、楼层（高的在上 = 官方 levels.reverseSorted；拖动排序、改名、换图、玩家版、删）。改即存。
+// 地图设置与楼层（P8-1，骨架 §7.3.1 [⋯] → ⚙；UNIT 2a 补：所属地图集、上级只列本集）：改名、调上级、楼层（高的在上 = 官方 levels.reverseSorted；拖动排序、改名、换图、玩家版、删）。改即存。
 import { computed, ref, watch } from 'vue'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { backgroundOf, levelsOf, parentOf, playerImageOf, type LevelData } from '../../core/map/data'
+import { descendantsOf } from '../../core/map/tree'
 import SelectField from '../kit/SelectField.vue'
 import Icon from '../kit/Icon.vue'
 import { askConfirm } from '../kit/confirm'
@@ -28,11 +29,26 @@ async function saveName(): Promise<void> {
 }
 
 const indent = (depth: number) => '　'.repeat(depth)
-const parentOptions = computed(() => [{ value: TOP, label: '顶层' }, ...map.flat.filter((n) => n.scene._id !== props.sceneId).map((n) => ({ value: n.scene._id, label: `${indent(n.depth)}${n.scene.name}`, disabled: !map.canSetParent(props.sceneId, n.scene._id) }))])
+const sceneAtlas = computed(() => (scene.value ? map.atlasOf(scene.value) : null))
+const parentOptions = computed(() => [{ value: TOP, label: '顶层' }, ...map.flatIn(sceneAtlas.value).filter((n) => n.scene._id !== props.sceneId).map((n) => ({ value: n.scene._id, label: `${indent(n.depth)}${n.scene.name}`, disabled: !map.canSetParent(props.sceneId, n.scene._id) }))])
 const parent = computed({
   get: () => (scene.value ? parentOf(scene.value) ?? TOP : TOP),
   set: (v: string) => { void run('改上级没成功', () => map.setParent(props.sceneId, v === TOP ? null : v)) },
 })
+
+// 所属地图集：换集 = 只挪这一张（子图留在原集、上移一级），有子图先确认（执行文档 §2）；要连子图一起挪去地图集管理。
+const atlasOptions = computed(() => map.atlasList.map((a) => ({ value: a._id, label: a.name })))
+const atlasModel = computed({
+  get: () => sceneAtlas.value ?? '',
+  set: (v: string) => { void changeAtlas(v) },
+})
+async function changeAtlas(target: string): Promise<void> {
+  const s = scene.value
+  if (!s || !target || target === sceneAtlas.value) return
+  const kids = descendantsOf(map.scenes.filter((x) => map.atlasOf(x) === sceneAtlas.value), s._id).size
+  const ok = await askConfirm({ title: '换地图集', message: `把「${s.name}」移到「${map.atlasName(target)}」？它会成为那个集的顶层地图。`, sections: kids ? [{ title: `它下面的 ${kids} 张子地图留在原集、上移一级（要连子图一起移，去地图集管理点 [移至]）`, items: [], tone: 'keep' as const }] : [], confirmLabel: '移过去' })
+  if (ok) await run('换地图集没成功', () => map.moveToAtlas(s._id, target, false))
+}
 
 /** 高的在上（官方场景设置楼层页同样的顺序）。 */
 const levels = computed<LevelData[]>(() => (scene.value ? [...levelsOf(scene.value)].reverse() : []))
@@ -86,7 +102,11 @@ function drop(target: string): void {
       <input v-model="name" class="map-input" type="text" maxlength="80" data-testid="map-settings-name" :disabled="map.readOnly" @blur="saveName" @keydown.enter.prevent="saveName">
     </label>
     <div class="map-form__row">
-      <span class="map-form__label">上级地图（自己和自己的下级不能选）</span>
+      <span class="map-form__label">所属地图集</span>
+      <SelectField v-model="atlasModel" :options="atlasOptions" label="所属地图集" :disabled="map.readOnly || busy || !atlasOptions.length" data-testid="map-settings-atlas" />
+    </div>
+    <div class="map-form__row">
+      <span class="map-form__label">上级地图（只列本集；自己和自己的下级不能选）</span>
       <SelectField v-model="parent" :options="parentOptions" label="上级地图" :disabled="map.readOnly || busy" data-testid="map-settings-parent" />
     </div>
     <div class="map-form__row">
