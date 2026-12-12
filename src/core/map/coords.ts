@@ -8,3 +8,18 @@ export const toPixel = (ll: L.LatLng): { x: number; y: number } => ({ x: ll.lng,
 export const boundsOf = (width: number, height: number): L.LatLngBounds => L.latLngBounds(toLatLng(0, height), toLatLng(width, 0))
 export const cameraOf = (center: L.LatLng, zoom: number): { x: number; y: number; zoom: number } => ({ ...toPixel(center), zoom })
 export const centerOf = (map: L.Map): { x: number; y: number; zoom: number } => cameraOf(map.getCenter(), map.getZoom())
+
+/** 场景像素 ↔ 地图坐标的一套换算（画布图层只经它换算；以后瓦片底图换一套，图层不用改）。 */
+export interface MapProjection { toLatLng: (x: number, y: number) => L.LatLng; toPixel: (ll: L.LatLng) => { x: number; y: number } }
+export const pixelProjection: MapProjection = { toLatLng, toPixel }
+
+import { lngLatToWorld, pixelToWorld, worldToLngLat, worldToPixel, type MercatorFrame } from './mercator'
+export { mercatorFrame, worldToPixel, pixelToWorld, worldToLngLat, lngLatToWorld, type MercatorFrame } from './mercator'
+
+/** 网墨卡托瓦片底图的一套换算（Leaflet 地图用 CRS.EPSG3857）。 */
+export function mercatorProjection(f: MercatorFrame): MapProjection {
+  return {
+    toLatLng: (x, y) => { const w = pixelToWorld(f, x, y); const [lng, lat] = worldToLngLat(w.wx, w.wy); return L.latLng(lat, lng) },
+    toPixel: (ll) => { const w = lngLatToWorld(ll.lng, ll.lat); return worldToPixel(f, w.wx, w.wy) },
+  }
+}

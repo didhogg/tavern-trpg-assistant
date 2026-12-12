@@ -127,7 +127,8 @@ export function deleteAtlas(raw: unknown, atlas: string, moveTo: string | null):
   }
   const scenes = block.scenes.filter((s) => { const id = idOf(s); return !id || !ids.has(id) })
   const positions = block.positions.filter((p) => !(isObject(p) && typeof p.scene === 'string' && ids.has(p.scene)))
-  return { map: patch(raw, { folders, scenes, positions }), changed: [] }
+  const layers = block.layers.filter((l) => !(isObject(l) && typeof l.scene === 'string' && ids.has(l.scene)))
+  return { map: patch(raw, { folders, scenes, positions, layers }), changed: [] }
 }
 
 /**

@@ -22,9 +22,11 @@ import MapToolbar from './MapToolbar.vue'
 import MapWorkbenchHost from './MapWorkbenchHost.vue'
 import MapDetailPanel from './MapDetailPanel.vue'
 import { MAP_LEFT_PANELS } from './panels'
-import { MAP_HOME_SECTIONS, MAP_STATUS_ITEMS, MAP_TOOLS, useMapShell } from './shell'
+import { MAP_CANVAS_LAYERS, MAP_HOME_SECTIONS, MAP_STATUS_ITEMS, MAP_TOOLS, useMapShell } from './shell'
 import { useKeepScroll } from './keep-scroll'
 import { openAtlasManager, openImport, openSettings, reportError } from './actions'
+// UNIT 3 要素层：往外壳的登记表里登记（左栏「要素」、画布图层、详情、批量清单、搜索来源）
+import './features/register'
 
 /** 地图页窄于这个宽度：左栏默认收起。 */
 const LEFT_AUTO_WIDTH = 720
@@ -82,9 +84,18 @@ useKeepScroll(bottomBody, () => (shell.detail.value ? 'bottom:detail' : 'bottom:
 const crumbs = computed(() => (narrow.value ? map.breadcrumb.slice(-1) : map.breadcrumb))
 const upTo = computed(() => map.breadcrumb[map.breadcrumb.length - 2] ?? null)
 const subItems = computed(() => map.subtree.map((n) => ({ key: n.scene._id, label: `${'　'.repeat(n.depth - 1)}${n.scene.name}` })))
-// 顶栏搜索：只搜这张图里的东西（来源登记表 core/map/search-registry.ts）；没有可搜的就不显示（P8-1 地图上还没有要素）。
+// 顶栏搜索：只搜这张图里的东西（来源登记表 core/map/search-registry.ts）；没有可搜的就不显示。选中 → 画布居中 + 右栏详情。
 const searchOptions = computed(() => map.searchItems.map((x) => ({ value: x.id, label: x.label, badge: x.badge })))
-const searchPick = computed({ get: () => '', set: () => { /* P8-2 起：选中 → 画布高亮 + 右栏详情 */ } })
+const searchPick = computed({
+  get: () => '',
+  set: (v: string) => {
+    const it = map.searchItems.find((x) => x.id === v)
+    if (!it) return
+    if (it.select) map.select(it.select.kind, it.select.id)
+    if (it.at) map.focusOn(it.at)
+    it.run?.()
+  },
+})
 const SIGHT = [{ value: 'full', label: '全知' }, { value: 'limited', label: '限知' }]
 const sight = computed({ get: () => map.local?.sight ?? 'full', set: (v: string) => map.setSight(v === 'limited' ? 'limited' : 'full') })
 
@@ -96,9 +107,12 @@ const shownSrc = computed(() => {
   if (!l) return null
   return sight.value === 'limited' && player.value ? player.value : backgroundOf(l)
 })
-const noPlayerNote = computed(() => sight.value === 'limited' && !!shownSrc.value && !player.value)
+/** 瓦片底图（UNIT 3；全知 / 限知都看它，瓦片没有玩家版）。 */
+const shownTiles = computed(() => (map.base.kind === 'tiles' ? (map.base.tiles as typeof map.base.tiles & { files?: Record<string, string> }) : null))
+const canvasOn = computed(() => !!shownSrc.value || !!shownTiles.value)
+const noPlayerNote = computed(() => sight.value === 'limited' && canvasOn.value && !player.value)
 const blank = computed(() => (map.current ? isBlank(map.current) : false))
-const levelBlank = computed(() => !!map.current && !blank.value && !shownSrc.value)
+const levelBlank = computed(() => !!map.current && !blank.value && !canvasOn.value)
 const camera = computed<MapCamera | null>(() => (map.current ? map.local?.cameras[map.current._id] ?? null : null))
 function saveCamera(c: MapCamera): void { const s = map.current; if (s && map.local) map.local.cameras[s._id] = c }
 /** 楼层条：高的在上；单层不显示。 */
@@ -132,6 +146,8 @@ function onKey(e: KeyboardEvent): void {
   else return
   e.stopPropagation()
 }
+/** 画布顶上横幅：各画布图层报的画不出来的原因（只在画布显示时有）。 */
+const banners = computed(() => (map.current && canvasOn.value ? MAP_CANVAS_LAYERS.flatMap((l) => l.problems?.() ?? []) : []))
 const hasTools = computed(() => MAP_TOOLS.length > 0 && !!map.current)
 const detailName = computed(() => shell.detail.value?.name ?? null)
 </script>
@@ -212,10 +228,10 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
             </div>
           </div>
           <MapCanvas
-            v-else-if="map.current && shownSrc" :key="map.current._id" :src="shownSrc" :width="map.current.width ?? 4000" :height="map.current.height ?? 3000" :camera="camera"
-            :scene-key="`${map.current._id}:${level?._id}`" :marker="map.partyMarker" :picking="picking" :focus="map.focus"
+            v-else-if="map.current && canvasOn" :key="`${map.current._id}:${shownTiles ? 'tiles' : 'image'}`" :src="shownTiles ? null : shownSrc" :tiles="shownTiles" :width="map.current.width ?? 4000" :height="map.current.height ?? 3000" :camera="camera"
+            :scene-key="`${map.current._id}:${level?._id}`" :scene-id="map.current._id" :level-id="level?._id ?? null" :marker="map.partyMarker" :picking="picking" :focus="map.focus"
             :pin-selected="pinSelected" :pin-draggable="pinDraggable"
-            @camera="saveCamera" @pick="onPick" @focused="map.focus = null" @pin-select="selectPin" @pin-move="onPinMove" @blank="map.clearSelection()">
+            @camera="saveCamera" @pick="onPick" @focused="map.focus = null" @pin-select="selectPin" @pin-move="onPinMove" @blank="map.clearSelection()" @select="(h) => map.select(h.kind, h.id)" @bounds="(b) => (map.viewBounds = b)">
             <template #status>
               <template v-for="it in MAP_STATUS_ITEMS" :key="it.id"><span class="map-status__sep" aria-hidden="true">│</span><component :is="it.component" /></template>
             </template>
@@ -223,13 +239,19 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
               <button class="trpg-btn trpg-btn--primary" type="button" :disabled="map.readOnly" @click="openSettings(map.current!._id)">去地图设置重新放图</button>
             </template>
           </MapCanvas>
-          <!-- 顶中引导条（统一位置：放位置、工具引导；以后召唤 / 传送 / 模板落位也用它） -->
-          <div v-if="guide && map.current" class="map-guide" role="status" data-testid="map-guide">
-            <span>{{ guide.text }}</span>
-            <button v-if="guide.done" class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="map-guide-done" @click="shell.exitTool()">完成</button>
-            <button v-else class="trpg-btn trpg-btn--small" type="button" data-testid="map-guide-cancel" @click="map.stopPicking()">取消</button>
+          <!-- 画布顶上：横幅（画不出来的数据）+ 顶中引导条（统一位置：放位置、工具引导；以后召唤 / 传送 / 模板落位也用它） -->
+          <div v-if="map.current && (banners.length || guide)" class="map-overhead">
+            <div v-for="b in banners" :key="b.id" class="map-banner" role="alert" data-testid="map-banner">
+              <Icon name="warning" :size="14" /><span>{{ b.text }}</span>
+              <button v-if="b.action" class="trpg-btn trpg-btn--small" type="button" data-testid="map-banner-action" @click="b.action.run()">{{ b.action.label }}</button>
+            </div>
+            <div v-if="guide" class="map-guide" role="status" data-testid="map-guide">
+              <span>{{ guide.text }}</span>
+              <button v-if="guide.done" class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="map-guide-done" @click="shell.exitTool()">完成</button>
+              <button v-else class="trpg-btn trpg-btn--small" type="button" data-testid="map-guide-cancel" @click="map.stopPicking()">取消</button>
+            </div>
           </div>
-          <div v-else-if="noPlayerNote" class="map-note-float" data-testid="map-no-player">这层没有玩家版，显示的是底图</div>
+          <div v-if="!guide && noPlayerNote" class="map-note-float" data-testid="map-no-player">这层没有玩家版，显示的是底图</div>
           <div v-if="map.current" class="map-corner map-corner--br">
             <div v-if="floors.length > 1" class="map-floors" role="group" aria-label="楼层" data-testid="map-floors">
               <button v-for="l in floors" :key="l._id" type="button" :aria-pressed="level?._id === l._id" @click="map.openLevel(l._id)">{{ l.name }}</button>

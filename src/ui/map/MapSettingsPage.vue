@@ -3,7 +3,7 @@
 import { computed, ref, watch } from 'vue'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
-import { backgroundOf, levelsOf, parentOf, playerImageOf, type LevelData } from '../../core/map/data'
+import { backgroundOf, levelHasBase, levelsOf, parentOf, playerImageOf, type LevelData } from '../../core/map/data'
 import { descendantsOf } from '../../core/map/tree'
 import SelectField from '../kit/SelectField.vue'
 import Icon from '../kit/Icon.vue'
@@ -117,8 +117,8 @@ v-for="l in levels" :key="l._id" class="map-level" :data-drag="overId === l._id 
           @dragover.prevent="overId = l._id" @dragleave="overId = null" @drop.prevent="drop(l._id)">
           <span class="map-level__grip" :draggable="!map.readOnly" aria-label="拖动排序" @dragstart="dragging = l._id"><Icon name="dots-six-vertical" :size="16" /></span>
           <input v-model="levelNames[l._id]" class="map-input map-level__name" type="text" maxlength="40" :aria-label="`楼层名：${l.name}`" :disabled="map.readOnly" @blur="saveLevelName(l)" @keydown.enter.prevent="saveLevelName(l)">
-          <span class="map-level__state">底图 {{ backgroundOf(l) ? '✔' : '—' }} · 玩家版 {{ playerImageOf(l) ? '✔' : '—' }}</span>
-          <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="map.readOnly || busy" @click="pickFor(l._id, 'image')">{{ backgroundOf(l) ? '换图' : '放底图' }}</button>
+          <span class="map-level__state">底图 {{ levelHasBase(l) ? (backgroundOf(l) ? '✔' : '瓦片') : '—' }} · 玩家版 {{ playerImageOf(l) ? '✔' : '—' }}</span>
+          <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="map.readOnly || busy" @click="pickFor(l._id, 'image')">{{ levelHasBase(l) ? '换图' : '放底图' }}</button>
           <button v-if="!playerImageOf(l)" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="map.readOnly || busy" @click="pickFor(l._id, 'player')">设玩家版</button>
           <button v-else class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="map.readOnly || busy" @click="clearPlayer(l)">清除玩家版</button>
           <button class="trpg-icon-btn" type="button" :aria-label="`删除楼层 ${l.name}`" :disabled="map.readOnly || busy || levels.length <= 1" :title="levels.length <= 1 ? '至少要留一层' : undefined" @click="removeLevel(l)"><Icon name="trash" :size="16" /></button>

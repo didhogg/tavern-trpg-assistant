@@ -6,6 +6,12 @@
 |---|---|---|
 | Leaflet 1.9.4 | 地图页底座（P8-1：单张底图像素坐标显示、拖动、缩放；P8-0 定案 B） | BSD-2-Clause |
 | tavern-map `src/layer-image.ts` 的读图片尺寸（`src/core/map/image-read.ts`，整段搬入，注明改动） | 导入底图时读图片宽高 | 驾驶员自己的项目 |
+| tavern-map 0.16.21 要素层模块（`src/core/map/tavern-map/`：layer-types（类型部分）、layer-zip、layer-image、layer-import、mapgenie-icons、layer-source、layer-backup（读包部分）、overlay-formats、overlay-read（去掉 HOI4 一处）、overlay-detect、overlay-time、overlay-types（两个外部类型换占位）、layer-polyline、layer-regions、layer-roads；`src/ui/map/features/renderer.ts` 搬 layer-map 的画法几段并改到 Leaflet，文件头写明改动） | P8 UNIT 3：认包 / 读 GIS / 区块上级链 / 道路索引 / 画要素 | 驾驶员自己的项目 |
+| topojson-client 3.1.0 | 读 TopoJSON（UNIT 3） | ISC |
+| @tmcw/togeojson 7.1.4 | 读 KML / KMZ / GPX（UNIT 3） | BSD-2-Clause |
+| shpjs 6.2.0 | 读 Shapefile（zip）（UNIT 3） | MIT |
+| flatgeobuf 4.6.1 | 读 FlatGeobuf（UNIT 3） | BSD-3-Clause |
+| papaparse 5.7.1 | 读 CSV / TSV（UNIT 3） | MIT |
 | @dice-roller/rpg-dice-roller | 自由骰纯 JS 掷骰与公式解析引擎（支持骰池取舍、爆炸、重骰、成功数与 Fate 骰） | MIT |
 | tsx | 开发期直接运行 TypeScript 构建脚本（`tools/data/`） | MIT |
 | Phosphor Icons（Regular） | 界面图标，以内联 SVG 路径写入 `src/ui/kit/icons.ts` | MIT |

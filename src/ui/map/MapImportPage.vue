@@ -2,6 +2,7 @@
 // 导入 / 新建地图（P8-1，骨架 §7.3.3）：选了文件 = 导入（导入登记表认格式），没选 = 新建空白地图。
 // 「放到哪里」只管地图树归属：新建到某个上级下面，或放进已有地图（替换某层底图 / 加为新楼层 / 设为某层玩家版）。
 // UNIT 2a 补（骨架 §7.3.4 形态 A）：先选所属地图集（默认当前集，可原地新建），上级 / 放进哪张图只列这个集里的图，绝不混集。
+// UNIT 3：选的不是一张图片（tavern-map 包、Fandom / MapGenie、GIS 文件、文件夹）→ 在弹窗里换到「导入地图数据」页（features/MapDataImportPage）。
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useMapStore, type ImportTarget } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
@@ -12,6 +13,8 @@ import SelectField from '../kit/SelectField.vue'
 import Segmented from '../kit/Segmented.vue'
 import Icon from '../kit/Icon.vue'
 import { reportError } from './actions'
+import { openDataImport } from './features/actions'
+import { DATA_ACCEPT, isSingleImage } from '../../core/map/data-import'
 
 const props = defineProps<{ parent: string | null; into: string | null; atlas?: string | null }>()
 const map = useMapStore()
@@ -55,6 +58,12 @@ watch(intoLevels, (list) => { if (!list.some((l) => l._id === level.value)) leve
 const HOW = [{ value: 'replace', label: '替换底图' }, { value: 'level', label: '加为新楼层' }, { value: 'player', label: '设为玩家版' }]
 const MODES = computed(() => [{ value: 'new', label: '新建地图' }, { value: 'into', label: '放进已有地图', disabled: !read.value || !inAtlas.value.length, hint: !read.value ? '先选一张图片' : '这个地图集里还没有地图' }])
 
+/** 选了文件：一张图片 = 这页照旧；别的（包 / GIS / 多个文件 / 文件夹）= 换到数据导入页。 */
+function pickFiles(list: File[]): void {
+  if (!list.length) return
+  if (isSingleImage(list)) { void pick(list[0]); return }
+  openDataImport(mode.value === 'into' && into.value ? into.value : null, { files: list, atlas: atlasSel.value === NEW_ATLAS ? null : atlasSel.value, parent: parent.value === TOP ? null : parent.value, push: true })
+}
 async function pick(f: File | null | undefined): Promise<void> {
   if (!f) return
   error.value = null; read.value = null
@@ -70,8 +79,8 @@ async function pick(f: File | null | undefined): Promise<void> {
     error.value = e instanceof Error ? e.message : String(e)
   } finally { reading.value = false }
 }
-const onDrop = (e: DragEvent) => { over.value = false; void pick(e.dataTransfer?.files?.[0]) }
-const onPick = (e: Event) => void pick((e.target as HTMLInputElement).files?.[0])
+const onDrop = (e: DragEvent) => { over.value = false; pickFiles([...(e.dataTransfer?.files ?? [])]) }
+const onPick = (e: Event) => pickFiles([...((e.target as HTMLInputElement).files ?? [])])
 onBeforeUnmount(() => { if (preview.value) URL.revokeObjectURL(preview.value) })
 
 const canSubmit = computed(() => !busy.value && !reading.value && !map.readOnly && (mode.value === 'new' ? !!name.value.trim() && (atlasSel.value !== NEW_ATLAS || !!newAtlasName.value.trim()) : !!read.value && !!into.value && (how.value === 'level' || !!level.value)))
@@ -102,9 +111,9 @@ async function submit(): Promise<void> {
       <div
 class="map-drop" role="button" tabindex="0" :data-over="over" data-testid="map-drop"
         @click="fileInput?.click()" @keydown.enter.prevent="fileInput?.click()" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="onDrop">
-        <Icon name="upload-simple" /><span>{{ file ? '换一个文件' : '选择图片，或拖进来（不选就是新建空白地图）' }}</span>
+        <Icon name="upload-simple" /><span>{{ file ? '换一个文件' : '选择图片或地图数据，或拖进来（不选就是新建空白地图）' }}</span>
       </div>
-      <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.avif,.gif,.svg" hidden data-testid="map-file" @change="onPick">
+      <input ref="fileInput" type="file" multiple :accept="`image/png,image/jpeg,image/webp,image/avif,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.avif,.gif,.svg,${DATA_ACCEPT}`" hidden data-testid="map-file" @change="onPick">
       <div v-if="reading" class="map-recog">正在读取…</div>
       <div v-else-if="error" class="map-error" role="alert"><Icon name="warning" :size="14" /> {{ error }}</div>
       <div v-else-if="read" class="map-preview">

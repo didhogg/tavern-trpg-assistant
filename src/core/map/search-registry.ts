@@ -3,10 +3,12 @@
 // 地图名的搜索不在这里：在左栏「地图」标签顶部（每个左栏标签都在自己顶部搜自己的内容）。
 import type { LevelData, SceneData } from './data'
 
-export interface MapSearchItem { id: string; label: string; badge: string }
+/** 一条可搜的东西：id 全表唯一（来源自己加前缀）；select = 选中后右栏打开哪个详情；at = 画布居中到哪（场景像素）；run = 别的动作（例：分类 → 左栏筛出这一类）。 */
+export interface MapSearchItem { id: string; label: string; badge: string; select?: { kind: string; id: string }; at?: { x: number; y: number }; run?: () => void }
 export interface MapSearchSource { id: string; label: string; items: (scene: SceneData, level: LevelData | null) => MapSearchItem[] }
 
-export const MAP_SEARCH_SOURCES: readonly MapSearchSource[] = []
+/** 登记表：各 UNIT 在自己的登记模块里 push（页面打开前都已登记好）。 */
+export const MAP_SEARCH_SOURCES: MapSearchSource[] = []
 
 /** 当前图可搜的全部东西（各来源按登记顺序）。 */
 export function searchItemsOf(scene: SceneData | null, level: LevelData | null, sources: readonly MapSearchSource[] = MAP_SEARCH_SOURCES): MapSearchItem[] {

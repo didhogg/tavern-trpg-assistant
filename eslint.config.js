@@ -12,6 +12,11 @@ export default tseslint.config(
     languageOptions: { parserOptions: { parser: tseslint.parser } },
   },
   {
+    // 原样搬入的 tavern-map 模块（P8 UNIT 3）：保持原作者代码不改，只关掉两条纯风格规则（控制字符正则用于清文件名、两处无用赋值）。
+    files: ['src/core/map/tavern-map/**'],
+    rules: { 'no-control-regex': 'off', 'no-useless-assignment': 'off' },
+  },
+  {
     rules: {
       'no-undef': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true, argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],

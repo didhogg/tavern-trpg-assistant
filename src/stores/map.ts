@@ -5,7 +5,11 @@ import { computed, ref, watch } from 'vue'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { mapViewOf } from './map-view'
-import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, backgroundOf, initialLevelOf, isBlank, levelsOf, partyPosition, readMap, type FolderData, type LevelData, type SceneData } from '../core/map/data'
+import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, partyPosition, readMap, type FolderData, type LevelData, type SceneData } from '../core/map/data'
+import { anchorOf, deleteFeatures, deleteLayer, drawItems, featureName, findFeature, layerGeoJson, layersOn, patchLayer, placeChain, putLayers, readLayers, regionParents, scaleSceneLayers, setFeatureProps, type LayerStyle, type MapLayer } from '../core/map/layers'
+import { baseOf, drawState, toScenePx } from '../core/map/base'
+import type { LayerDraft, PackageMap } from '../core/map/feature-import'
+import type { LayerTileConfig } from '../core/map/tavern-map/layer-types'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps, subtreeOf } from '../core/map/tree'
 import { addScene, clearPosition, deleteScene, replaceScene, setPosition, withSceneFlag } from '../core/map/ops'
 import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
@@ -22,6 +26,14 @@ export type ImportTarget =
   | { mode: 'into'; scene: string; how: 'player'; level: string }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+/** 包里文件没带类型时按开头几个字节认图片（瓦片多是 jpg / png / webp）。 */
+function sniffImage(b: Uint8Array): string {
+  if (b[0] === 0xff && b[1] === 0xd8) return 'image/jpeg'
+  if (b[0] === 0x89 && b[1] === 0x50) return 'image/png'
+  if (b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp'
+  if (b[0] === 0x47 && b[1] === 0x49) return 'image/gif'
+  return 'image/png'
+}
 
 export const useMapStore = defineStore('map', () => {
   const app = useAppStore()
@@ -129,7 +141,7 @@ export const useMapStore = defineStore('map', () => {
     const s = current.value
     if (!s) return '先打开一张地图'
     if (isBlank(s)) return '这张图还没有底图，导入底图后才能放位置'
-    if (!level.value || !backgroundOf(level.value)) return '这一层还没有底图，换一层或先放底图'
+    if (!level.value || !levelHasBase(level.value)) return '这一层还没有底图，换一层或先放底图'
     return null
   })
   /** 进入 / 退出「点地图放我的位置」（顶中引导条）。 */
@@ -163,7 +175,7 @@ export const useMapStore = defineStore('map', () => {
   const flagsFor = (parent: string | null, source: string | null) => ({ [MAP_FLAG]: { ...(parent ? { parent } : {}), ...(source ? { source } : {}) } })
 
   /** 新建一张图（空白或带底图），交回新编号；建好就切过去。atlas 不给 = 当前地图集（一个集都没有 → 自动建「默认地图集」）。 */
-  async function create(input: { name: string; parent: string | null; atlas?: string | null; image?: MapImport | null }): Promise<string> {
+  async function create(input: { name: string; parent: string | null; atlas?: string | null; image?: MapImport | null; size?: { width: number; height: number } }): Promise<string> {
     const folder = input.atlas ?? atlasId.value ?? await createAtlas(DEFAULT_ATLAS_NAME)
     if (!atlasList.value.some((a) => a._id === folder)) throw new Error('地图集不存在')
     if (input.parent) {
@@ -172,7 +184,7 @@ export const useMapStore = defineStore('map', () => {
       if (atlasOf(p) !== folder) throw new Error('上级地图要在同一个地图集里')
     }
     const _id = docId()
-    const data: Record<string, unknown> = { _id, name: input.name.trim() || '新地图', folder, flags: flagsFor(input.parent, input.image ? input.image.name : null), ...(input.image ? { width: input.image.width, height: input.image.height } : {}) }
+    const data: Record<string, unknown> = { _id, name: input.name.trim() || '新地图', folder, flags: flagsFor(input.parent, input.image ? input.image.name : null), ...(input.image ? { width: input.image.width, height: input.image.height } : input.size ? { width: Math.round(input.size.width), height: Math.round(input.size.height) } : {}) }
     const scene = await kernel({ kind: 'create', data, background: input.image?.src ?? null })
     write((map) => addScene(map, scene))
     open(_id)
@@ -287,12 +299,15 @@ export const useMapStore = defineStore('map', () => {
 
   /** 换某层底图；空白图第一次放底图时顺带把场景尺寸设成图片尺寸。 */
   async function setLevelImage(id: string, levelId: string, image: MapImport): Promise<void> {
-    const wasBlank = !levelsOf(sceneOrThrow(id)).some((l) => backgroundOf(l))
+    const before = sceneOrThrow(id)
+    const wasBlank = isBlank(before)
     await edit(id, (s) => ({
       ...s,
       ...(wasBlank ? { width: image.width, height: image.height } : {}),
-      levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? { ...l, background: { ...(isObject(l.background) ? l.background : {}), src: image.src } } : l)),
+      levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? withSceneFlag({ ...l, background: { ...(isObject(l.background) ? l.background : {}), src: image.src } }, 'tiles', undefined) : l)),
     }))
+    // 空白图第一次放底图：场景尺寸变成图片尺寸，像素坐标的数据按整张图的范围跟着缩放（UNIT 3）
+    if (wasBlank && before.width && before.height) rescaleLayers(id, image.width / before.width, image.height / before.height)
   }
 
   /** 设 / 清某层的玩家版（src = null 清掉）。 */
@@ -304,7 +319,7 @@ export const useMapStore = defineStore('map', () => {
   async function addLevel(id: string, image?: MapImport | null): Promise<string> {
     const before = sceneOrThrow(id)
     const levelId = docId()
-    const wasBlank = !levelsOf(before).some((l) => backgroundOf(l))
+    const wasBlank = isBlank(before)
     const data = image && wasBlank ? { ...before, width: image.width, height: image.height } : before
     const scene = await kernel({ kind: 'addLevel', data: data as Record<string, unknown>, level: { _id: levelId, src: image?.src ?? null } })
     write((map) => replaceScene(map, scene))
@@ -329,6 +344,145 @@ export const useMapStore = defineStore('map', () => {
   /** 楼层排序：按给的编号顺序重排官方 sort（下面的在前）。 */
   async function orderLevels(id: string, order: string[]): Promise<void> {
     await edit(id, (x) => ({ ...x, levels: (x.levels as Record<string, unknown>[]).map((l) => ({ ...l, sort: Math.max(0, order.indexOf(String(l._id))) })) }))
+  }
+
+  // ───────── 要素图层（UNIT 3，执行文档 P8-U3_要素层；存档 map.layers[]，不经官方小窗——图层不是 FVTT 文档） ─────────
+  const layerRead = computed(() => readLayers(raw.value))
+  /** 全部图层（所有图）。 */
+  const allLayers = computed(() => layerRead.value.layers)
+  /** 当前图当前层上的图层。 */
+  const sceneLayers = computed<MapLayer[]>(() => (current.value ? layersOn(allLayers.value, current.value._id, level.value?._id ?? null) : []))
+  /** 当前层的底图。 */
+  const base = computed(() => baseOf(level.value))
+  /** 一层数据在当前底图上画不画得了。 */
+  const layerDraw = (l: MapLayer) => drawState(base.value, l)
+  /** 有数据和底图对不上的图（地图树感叹号）：逐层看这张图每层楼上的图层。 */
+  const mismatchScenes = computed(() => {
+    const out = new Map<string, string>()
+    for (const s of scenes.value) {
+      for (const lv of levelsOf(s)) {
+        const b = baseOf(lv)
+        for (const l of layersOn(allLayers.value, s._id, lv._id)) { const d = drawState(b, l); if (d.state === 'mismatch' && !out.has(s._id)) out.set(s._id, `「${l.name}」${d.reason}`) }
+      }
+    }
+    return out
+  })
+  /** 画布视野（场景像素；画布移动后告诉 store，给批量清单「只看视野内」）。 */
+  const viewBounds = ref<{ minX: number; minY: number; maxX: number; maxY: number } | null>(null)
+  /** 当前图藏起来的图层 / 分类（本机界面态）。 */
+  const hiddenKeys = computed(() => new Set(current.value ? ui.value?.hidden[current.value._id] ?? [] : []))
+  /** 改藏起来的键（整组换）；手动改了 = 当前镜片名清掉（显示「自定」）。 */
+  function setHidden(keys: string[], lens: string | null = null): void {
+    const u = ui.value, s = current.value
+    if (!u || !s) return
+    u.hidden[s._id] = [...new Set(keys)]
+    if (lens) u.lens[s._id] = lens; else delete u.lens[s._id]
+  }
+  /** 能画的图层 + 各自的坐标换算（没底图、对不上的不在里面）。 */
+  const drawable = computed(() => sceneLayers.value.flatMap((layer) => { const toPx = toScenePx(base.value, layer); return toPx ? [{ layer, toPx }] : [] }))
+  /** 画布要画的东西（场景像素）。 */
+  const featureItems = computed(() => drawItems(drawable.value, hiddenKeys.value))
+  /** 按键（图层编号/要素编号）找当前图上的要素。 */
+  const featureAt = (key: string) => findFeature(sceneLayers.value, key)
+  /** 要素的代表点（场景像素；画不了的层 = null）。 */
+  function featurePoint(key: string): { x: number; y: number } | null {
+    const hit = featureAt(key)
+    if (!hit) return null
+    const toPx = toScenePx(base.value, hit.layer)
+    const a = anchorOf(hit.feature)
+    if (!toPx || !a) return null
+    const [x, y] = toPx(a.x, a.y)
+    return { x, y }
+  }
+  /** 要素「所在」：点在哪些区块里（区块自己 = 它的上级链），用 tavern-map regionChain；拼成「码头区 · 深水城」。 */
+  function featureWhere(key: string): string | null {
+    const hit = featureAt(key)
+    const at = featurePoint(key)
+    if (!hit || !at) return null
+    const regions = drawable.value.filter((d) => d.layer.kind === 'region' && d.layer.space === 'px').map((d) => d.layer)
+    const chain = hit.layer.kind === 'region' ? regionParents(regions, hit.feature.id, at) : placeChain(regions, at).filter((n) => n !== featureName(hit.layer, hit.feature))
+    return chain.length ? chain.join(' · ') : null
+  }
+  const layerOrThrow = (id: string): MapLayer => { const l = allLayers.value.find((x) => x.id === id); if (!l) throw new Error(`找不到图层：${id}`); return l }
+  /** 加几层到一张图（level 给了 = 只在那层楼）。同一来源（source.key）在这张图上已有 = 整层换掉（再导一次同一个包 = 更新）。交回各层编号。 */
+  function addLayers(sceneId: string, drafts: readonly LayerDraft[], levelId: string | null = null): string[] {
+    sceneOrThrow(sceneId)
+    const ids: string[] = []
+    const inputs = drafts.map((d) => {
+      const same = d.source ? allLayers.value.find((l) => l.scene === sceneId && l.source?.key === d.source!.key) : undefined
+      const id = same?.id ?? docId()
+      ids.push(id)
+      return { ...d, id, scene: sceneId, ...(levelId ? { level: levelId } : {}) }
+    })
+    write((map) => putLayers(map, inputs))
+    return ids
+  }
+  function setFeatures(layerId: string, ids: readonly string[], props: Record<string, unknown>): void { layerOrThrow(layerId); write((map) => setFeatureProps(map, layerId, ids, props)) }
+  function removeFeatures(layerId: string, ids: readonly string[]): void { layerOrThrow(layerId); write((map) => deleteFeatures(map, layerId, ids)) }
+  function removeLayer(layerId: string): void { layerOrThrow(layerId); write((map) => deleteLayer(map, layerId)) }
+  function editLayer(layerId: string, change: { name?: string; style?: LayerStyle }): void {
+    layerOrThrow(layerId)
+    if (change.name !== undefined && !change.name.trim()) throw new Error('图层名字不能为空')
+    write((map) => patchLayer(map, layerId, { ...change, ...(change.name !== undefined ? { name: change.name.trim() } : {}) }))
+  }
+  /** 一层的 GeoJSON 原样（导出用）。 */
+  const layerExport = (id: string) => layerGeoJson(raw.value, id)
+  function rescaleLayers(sceneId: string, sx: number, sy: number): void { if (allLayers.value.some((l) => l.scene === sceneId)) write((map) => scaleSceneLayers(map, sceneId, sx, sy)) }
+
+  /** 某层底图设成瓦片（tavern-map 瓦片配置原样放 level.flags；本机瓦片文件已存进图片表，files 记 z/y/x → 地址）。size 给了 = 场景尺寸（空白图第一次放底图时）。 */
+  async function setLevelTiles(id: string, levelId: string, tiles: LayerTileConfig & { files?: Record<string, string> }, size?: { width: number; height: number }): Promise<void> {
+    const wasBlank = isBlank(sceneOrThrow(id))
+    await edit(id, (s) => ({
+      ...s,
+      ...(wasBlank && size ? { width: size.width, height: size.height } : {}),
+      levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? withSceneFlag({ ...l, background: { ...(isObject(l.background) ? l.background : {}), src: null } }, 'tiles', tiles) : l)),
+    }))
+  }
+
+  /** 导入进度（包里瓦片多时一张张存）。 */
+  const importProgress = ref<{ step: string; done: number; total: number } | null>(null)
+  /** 把包里的东西落地：新建一张图（底图 + 数据），或放进已有的图（只放数据，底图不动）。交回地图编号。 */
+  async function importPackage(pm: PackageMap, target: { mode: 'new'; atlas: string | null; parent: string | null; name: string } | { mode: 'into'; scene: string; level: string | null }, keepBase: boolean): Promise<string> {
+    const putBlob = async (blob: Blob): Promise<string> => {
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      const src = await app.svc().assets.storeBytes(bytes, blob.type || sniffImage(bytes))
+      if (!src) throw new Error(`这个图片类型还不能存：${blob.type || '未知'}`)
+      return src
+    }
+    try {
+      // 图标（MapGenie 原图标）存进图片表，样式里记地址
+      const icons: NonNullable<LayerStyle['icons']> = {}
+      if (pm.icons.atlas) { importProgress.value = { step: '存图标', done: 0, total: 1 }; icons.atlas = await putBlob(pm.icons.atlas.blob); icons.frames = pm.icons.atlas.frames }
+      // 图标字体（MapGenie 没图集时的备用）：图片表只收图片，字体这次不存；没图集的包地点画成分类色圆点
+      const drafts = pm.layers.map((d) => (d.kind === 'place' && icons.atlas ? { ...d, style: { ...d.style, icons } } : d))
+      let sceneId: string
+      if (target.mode === 'new') {
+        const base = keepBase ? pm.base : null
+        let image: MapImport | null = null
+        if (base?.kind === 'image') {
+          importProgress.value = { step: '存底图', done: 0, total: 1 }
+          const src = await putBlob(base.blob)
+          image = { kind: 'image', name: base.name, width: pm.width, height: pm.height, src, bytes: base.blob.size, type: base.blob.type }
+        }
+        sceneId = await create({ name: target.name, parent: target.parent, atlas: target.atlas, image, size: { width: pm.width, height: pm.height } })
+        if (base?.kind === 'tiles') {
+          const keys = Object.keys(base.files)
+          const files: Record<string, string> = {}
+          for (const [i, k] of keys.entries()) {
+            if (i % 50 === 0) importProgress.value = { step: '存瓦片', done: i, total: keys.length }
+            files[k] = await putBlob(base.files[k]!)
+          }
+          const lv = levelsOf(sceneOrThrow(sceneId))[0]
+          if (lv) await setLevelTiles(sceneId, lv._id, { ...base.tiles, ...(keys.length ? { files } : {}) }, { width: pm.width, height: pm.height })
+        }
+      } else {
+        sceneId = sceneOrThrow(target.scene)._id
+      }
+      importProgress.value = { step: '写数据', done: 0, total: 1 }
+      addLayers(sceneId, drafts, target.mode === 'into' ? target.level : null)
+      open(sceneId)
+      return sceneId
+    } finally { importProgress.value = null }
   }
 
   /** 删图影响（确认弹窗用）。 */
@@ -361,6 +515,8 @@ export const useMapStore = defineStore('map', () => {
   function clearParty(): void { write((map) => clearPosition(map, PARTY)) }
   /** 画布要居中到的点（每次请求换一个 n，画布看到就移过去）。 */
   const focus = ref<{ x: number; y: number; n: number } | null>(null)
+  /** 画布居中到当前图上的一个点（场景像素；例：顶栏搜索选中）。 */
+  function focusOn(p: { x: number; y: number }): void { focus.value = { x: p.x, y: p.y, n: (focus.value?.n ?? 0) + 1 } }
   /** 跳到我的位置：打开那张图和那层，有点就居中。 */
   function locateParty(): void {
     const p = party.value
@@ -388,8 +544,9 @@ export const useMapStore = defineStore('map', () => {
     scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, inspectFile, readFile, placeImport, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels,
-    deleteImpact, remove, placeParty, clearParty, locateParty, search, canSetParent: canParent,
+    deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, placeBlocker, startPicking, stopPicking,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
+    allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, setLevelTiles, importPackage, importProgress,
   }
 })

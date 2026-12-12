@@ -55,7 +55,9 @@ export function deleteScene(raw: unknown, id: string): { map: Record<string, unk
     return withSceneFlag(s as Record<string, unknown>, 'parent', up ?? undefined)
   })
   const positions = block.positions.filter((p) => !(isObject(p) && p.scene === id))
-  return { map: patch(raw, { scenes, positions }), movedUp }
+  // 这张图的要素图层一起删（UNIT 3；图层只属于一张图）
+  const layers = block.layers.filter((l) => !(isObject(l) && l.scene === id))
+  return { map: patch(raw, { scenes, positions, layers }), movedUp }
 }
 
 /** 某人（who）的位置：替换原来那条（P8-1 修订 §8-4：记 图 + 层 + 点；point 没有 = 只知道在这张图里，旧数据）。 */

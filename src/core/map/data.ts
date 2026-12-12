@@ -108,8 +108,10 @@ export function levelsOf(s: SceneData): LevelData[] {
 export const backgroundOf = (l: LevelData): string | null => (typeof l.background?.src === 'string' && l.background.src ? l.background.src : null)
 export const playerImageOf = (l: LevelData): string | null => { const p = pluginFlags(l).playerImage; return typeof p === 'string' && p ? p : null }
 
+/** 这一层有没有底图（图片，或 UNIT 3 的瓦片：level.flags["trpg-assistant"].tiles）。 */
+export const levelHasBase = (l: LevelData): boolean => !!backgroundOf(l) || isObject(pluginFlags(l).tiles)
 /** 空白地图 = 没有任何一层有底图。 */
-export const isBlank = (s: SceneData): boolean => !levelsOf(s).some((l) => backgroundOf(l))
+export const isBlank = (s: SceneData): boolean => !levelsOf(s).some(levelHasBase)
 
 /** 打开这张图时先看哪层：官方 initialLevel，找不到就第一层。 */
 export function initialLevelOf(s: SceneData): LevelData | null {

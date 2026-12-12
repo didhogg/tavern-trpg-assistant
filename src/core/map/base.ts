@@ -1,0 +1,62 @@
+// 底图种类登记表 + 底图和数据对不对得上（P8 UNIT 3，执行文档 §2；驾驶员 12-12：对不上的数据不画、横幅报错、地图树感叹号）。
+// 一层楼的底图：官方 level.background.src = 图片；level.flags["trpg-assistant"].tiles = 瓦片（tavern-map LayerTileConfig 原样）。
+// 每种底图登记它能画哪种坐标；认不出的底图（例：视频、3D、以后的新格式）什么都不画。
+import type { LevelData } from './data'
+import { backgroundOf, pluginFlags } from './data'
+import type { LayerTileConfig } from './tavern-map/layer-types'
+import type { LayerSpace, MapLayer } from './layers'
+import { lngLatToWorld, mercatorFrame, worldToPixel } from './mercator'
+
+export type MapBase =
+  | { kind: 'none' }
+  | { kind: 'image'; src: string }
+  | { kind: 'tiles'; tiles: LayerTileConfig }
+  | { kind: 'unknown'; label: string }
+
+interface BaseKind { id: string; label: string; spaces: readonly LayerSpace[]; test: (b: MapBase) => boolean }
+/** 登记表：哪种底图能画哪种坐标的数据。 */
+export const MAP_BASE_KINDS: readonly BaseKind[] = [
+  { id: 'image', label: '图片', spaces: ['px'], test: (b) => b.kind === 'image' },
+  { id: 'tiles-mercator', label: '瓦片（网墨卡托）', spaces: ['px', 'lnglat'], test: (b) => b.kind === 'tiles' && b.tiles.projection === 'webmercator' && !!b.tiles.worldBounds },
+]
+const VIDEO = /\.(webm|mp4|m4v|ogv|mov)(\?|#|$)/i
+
+/** 这一层的底图是什么。 */
+export function baseOf(level: LevelData | null): MapBase {
+  if (!level) return { kind: 'none' }
+  const tiles = pluginFlags(level).tiles
+  if (tiles && typeof tiles === 'object') return { kind: 'tiles', tiles: tiles as LayerTileConfig }
+  const src = backgroundOf(level)
+  if (!src) return { kind: 'none' }
+  if (VIDEO.test(src)) return { kind: 'unknown', label: '视频底图' }
+  return { kind: 'image', src }
+}
+export const hasBase = (level: LevelData | null): boolean => baseOf(level).kind !== 'none'
+const kindOf = (b: MapBase): BaseKind | null => MAP_BASE_KINDS.find((k) => k.test(b)) ?? null
+
+/** 底图的名字（报错用）。 */
+export function baseLabel(b: MapBase): string {
+  if (b.kind === 'none') return '没有底图'
+  if (b.kind === 'unknown') return b.label
+  return kindOf(b)?.label ?? (b.kind === 'tiles' ? `瓦片（${b.tiles.projection ?? '格子'}）` : '图片')
+}
+const SPACE_LABEL: Record<LayerSpace, string> = { px: '像素坐标', lnglat: '经纬度坐标' }
+
+/** 一层数据在这个底图上：ok = 画；no-base = 没底图不画（左栏照列，不算错）；mismatch = 对不上（横幅 + 感叹号）。 */
+export type DrawState = { state: 'ok' } | { state: 'no-base' } | { state: 'mismatch'; reason: string }
+export function drawState(base: MapBase, layer: Pick<MapLayer, 'space'>): DrawState {
+  if (base.kind === 'none') return { state: 'no-base' }
+  const k = kindOf(base)
+  if (!k) return { state: 'mismatch', reason: `底图是「${baseLabel(base)}」，画不了数据` }
+  if (!k.spaces.includes(layer.space)) return { state: 'mismatch', reason: `数据是${SPACE_LABEL[layer.space]}，底图「${k.label}」画不了` }
+  return { state: 'ok' }
+}
+
+/** 一层数据的坐标 → 场景像素（经纬度的数据在网墨卡托瓦片底图上换算；像素原样）。画不了的 = null。 */
+export function toScenePx(base: MapBase, layer: Pick<MapLayer, 'space'>): ((x: number, y: number) => [number, number]) | null {
+  if (drawState(base, layer).state !== 'ok') return null
+  if (layer.space === 'px') return (x, y) => [x, y]
+  if (base.kind !== 'tiles') return null
+  const f = mercatorFrame(base.tiles)
+  return (lng, lat) => { const w = lngLatToWorld(lng, lat); const p = worldToPixel(f, w.wx, w.wy); return [p.x, p.y] }
+}

@@ -49,11 +49,18 @@ export interface MapUiState {
   selected: MapSelection | null
   /** 每种东西上次看的详情标签。 */
   detailTab: Record<string, string>
+  /** 要素标签（UNIT 3）：每张图藏起来的图层 / 分类（键 = 图层编号，或「图层编号|分类」）。 */
+  hidden: Record<string, string[]>
+  /** 每张图存下的镜片（一组开关的快照）；lens = 每张图当前选的镜片名（显示用）。 */
+  lenses: Record<string, Array<{ name: string; hidden: string[] }>>
+  lens: Record<string, string>
+  /** 批量清单在看哪一层（每张图各记各的）。 */
+  batch: Record<string, string>
 }
 
 const STORAGE_KEY = 'trpg-assistant:map-view-v1'
 
-const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {} })
+const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {}, hidden: {}, lenses: {}, lens: {}, batch: {} })
 const blank = (): MapViewState => ({ scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null, ui: blankUi() })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -78,6 +85,11 @@ function sanitizeUi(raw: unknown): MapUiState {
   const sel = raw.selected
   if (isObject(sel) && str(sel.kind) && str(sel.id) && str(sel.scene)) out.selected = { kind: sel.kind as string, id: sel.id as string, scene: sel.scene as string }
   out.detailTab = strings(raw.detailTab, (x): x is string => typeof x === 'string' && !!x)
+  const keys = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
+  out.hidden = strings(raw.hidden, keys)
+  if (isObject(raw.lenses)) for (const [k, v] of Object.entries(raw.lenses)) if (Array.isArray(v)) out.lenses[k] = v.filter((x): x is { name: string; hidden: string[] } => isObject(x) && !!str(x.name) && keys(x.hidden)).map((x) => ({ name: x.name, hidden: [...x.hidden] }))
+  out.lens = strings(raw.lens, (x): x is string => typeof x === 'string' && !!x)
+  out.batch = strings(raw.batch, (x): x is string => typeof x === 'string' && !!x)
   return out
 }
 

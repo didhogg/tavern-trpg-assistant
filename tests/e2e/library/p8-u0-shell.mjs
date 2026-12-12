@@ -258,6 +258,36 @@ try {
   await ev(`map.clearSelection()`)
   w = await mapWidthTo(1100); await settle(400)
 
+  // ───── 8 UNIT 3 补的外壳：画布图层登记表 / 详情顶部提示 / 横幅 / 顶栏搜索 ─────
+  const box = page.locator('[data-testid="map-canvas"] .fx-canvas-box')
+  check('假画布图层装上了（只有一个，没有重复装）', (await box.count()) === 1)
+  const bb = await box.boundingBox()
+  await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); await settle(400)
+  check('点画布上的假方块：选中乙，右栏详情', (await ev('JSON.stringify(map.ui.selected && [map.ui.selected.kind, map.ui.selected.id])')) === '["fixture","b"]' && (await tid('map-detail-name').innerText()) === '测试地点乙')
+  check('详情顶部提示条（种类登记的 notice）', (await tid('map-detail-notice').innerText()).includes('所属分类已隐藏'))
+  await tid('map-detail-notice-action').click(); await settle(300)
+  check('点提示条按钮：动作执行、提示消失', (await page.evaluate(() => window.__mapShellFixture.noticeDone)) === true && !(await has('map-detail-notice')))
+  await page.mouse.click(bb.x + bb.width + 160, bb.y + bb.height + 160); await settle(400)
+  check('点方块外的空白：取消选中', (await ev('map.ui.selected')) === null)
+  check('没有横幅', !(await has('map-banner')))
+  await page.evaluate(() => { window.__mapShellFixture.banner = true }); await settle(300)
+  check('图层报画不出来：画布顶上横幅（带按钮）', (await tid('map-banner').innerText()).includes('画不出来') && (await has('map-banner-action')))
+  await shot('12-横幅')
+  await tid('map-banner-action').click(); await settle(300)
+  check('点横幅按钮：动作执行、横幅消失', !(await has('map-banner')))
+  check('顶栏「搜这张图」出现（登记了来源）', (await page.locator('.map-top__search').count()) === 1)
+  await page.locator('.map-top__search input').click(); await page.locator('.map-top__search input').fill('测试地点'); await settle(400)
+  await page.getByRole('option', { name: /测试地点甲/ }).click(); await settle(600)
+  // 居中到 (90, 90)：靠近图边时 Leaflet 按图边界限位，只要求那个点进了画布可见范围（假方块 40–140 包着它）
+  const cvb = await tid("map-canvas").boundingBox(), fb = await box.boundingBox()
+  const fx = fb.x + fb.width / 2, fy = fb.y + fb.height / 2
+  check('搜索选中：右栏详情 = 甲，画布移到它（点在可见范围里）', (await ev('map.ui.selected?.id')) === 'a' && fx > cvb.x && fx < cvb.x + cvb.width && fy > cvb.y && fy < cvb.y + cvb.height, JSON.stringify({ cvb, fb }))
+  await ev(`map.clearSelection()`)
+  await ev(`map.open(map.scenes.find(s => s.name === '空白图')._id)`); await settle(400)
+  check('空白图：没有画布，也没有假方块', !(await has('map-canvas')) && (await box.count()) === 0)
+  await ev(`map.open(map.scenes.find(s => s.name === '城')._id)`); await settle(700)
+  check('回到「城」：假方块重新装上，仍只有一个', (await box.count()) === 1)
+
   // ───── 7 弹窗仍在最上层（工作台开着时） ─────
   await tid('map-tool-fx-draw').click(); await settle(300)
   await tid('map-import-btn').click(); await settle(500)
