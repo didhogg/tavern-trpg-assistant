@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 左栏「地图」标签（骨架 §7.3.1）：上 = 地图树（只靠 ① 上级地图），下 = ★ 星标收藏（P8-1 只有地图，图上实体 P8-2 起加）。
+// 左栏「地图」标签（骨架 §7.3.1）：顶部 = 搜地图名（12-12 修订：每个左栏标签都在自己顶部搜自己的内容），上 = 地图树（只靠 ① 上级地图），下 = ★ 星标收藏。
 import { computed, reactive, ref } from 'vue'
 import { useMapStore } from '../../stores/map'
 import { breadcrumbOf } from '../../core/map/tree'
@@ -17,12 +17,12 @@ const parentName = (id: string) => { const chain = breadcrumbOf(map.scenes, id);
 
 <template>
   <div class="map-panel" data-testid="map-tree-panel">
+    <input v-model="filter" class="map-input map-filter" type="search" placeholder="搜地图名…" aria-label="搜地图名" data-testid="map-tree-search">
     <div class="map-section-head">
       <span>地图树</span>
       <button class="trpg-icon-btn" type="button" aria-label="新建顶层地图" data-testid="map-new-top" :disabled="map.readOnly" @click="openImport({ title: '新建地图' })"><Icon name="plus" :size="16" /></button>
     </div>
-    <input v-if="map.scenes.length > 8" v-model="filter" class="map-input map-filter" type="search" placeholder="筛地图名…" aria-label="筛地图名">
-    <div v-if="filter.trim()" class="map-tree">
+    <div v-if="filter.trim()" class="map-tree" data-testid="map-tree-found">
       <button v-for="s in found" :key="s._id" class="map-line" type="button" @click="map.open(s._id)">{{ s.name }}<span class="map-line__sub">地图 · {{ parentName(s._id) }}</span></button>
       <div v-if="!found.length" class="map-empty-note">没有叫这个的地图</div>
     </div>

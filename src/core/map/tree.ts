@@ -38,6 +38,13 @@ export function descendantsOf(scenes: readonly SceneData[], id: string): Set<str
   return out
 }
 
+/** 面包屑 ▾：某张图下面的全部子图，按树的显示顺序，depth 从 1 起（直接下级 = 1，给缩进）。 */
+export function subtreeOf(scenes: readonly SceneData[], id: string): Array<{ scene: SceneData; depth: number }> {
+  const find = (nodes: readonly MapTreeNode[]): MapTreeNode | null => { for (const n of nodes) { if (n.scene._id === id) return n; const hit = find(n.children); if (hit) return hit } return null }
+  const node = find(buildTree(scenes))
+  return node ? flattenTree(node.children).map((x) => ({ scene: x.scene, depth: x.depth - node.depth })) : []
+}
+
 /** 能不能把 id 挂到 parent 下（null = 顶层）：不能挂到自己和自己的下级下面。 */
 export function canSetParent(scenes: readonly SceneData[], id: string, parent: string | null): boolean {
   if (parent === null) return true

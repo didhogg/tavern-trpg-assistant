@@ -1,7 +1,7 @@
 // 地图块的增删改（P8-1）：纯函数，输入存档里的原样 map 段，交回要写回的新 map 段。
 // 场景本身的字段由调用方先交结算小窗官方 Scene 类洗过（stores/map.ts）；这里只管放进去 / 拿出来 / 改插件 flags。
 // 只替换动到的那几个数组，map 段里其它键（包括读不懂的）原样留着。
-import { MAP_FLAG, PARTY, mapBlockOf, readMap, type MapBlock, type SceneData } from './data'
+import { MAP_FLAG, mapBlockOf, readMap, type MapBlock, type SceneData } from './data'
 import { effectiveParents } from './tree'
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -58,9 +58,15 @@ export function deleteScene(raw: unknown, id: string): { map: Record<string, unk
   return { map: patch(raw, { scenes, positions }), movedUp }
 }
 
-/** 队伍在这张图里（没有坐标）：替换队伍原来的位置；level 可选。 */
-export function setPartyIn(raw: unknown, sceneId: string, level?: string): Record<string, unknown> {
+/** 某人（who）的位置：替换原来那条（P8-1 修订 §8-4：记 图 + 层 + 点；point 没有 = 只知道在这张图里，旧数据）。 */
+export function setPosition(raw: unknown, who: string, at: { scene: string; level?: string; point?: { x: number; y: number } }): Record<string, unknown> {
   const { block } = mapBlockOf(raw)
-  const rest = block.positions.filter((p) => !(isObject(p) && p.who === PARTY))
-  return patch(raw, { positions: [...rest, level ? { who: PARTY, scene: sceneId, level } : { who: PARTY, scene: sceneId }] })
+  const rest = block.positions.filter((p) => !(isObject(p) && p.who === who))
+  return patch(raw, { positions: [...rest, { who, scene: at.scene, ...(at.level ? { level: at.level } : {}), ...(at.point ? { point: { x: at.point.x, y: at.point.y } } : {}) }] })
+}
+
+/** 清掉某人的位置。 */
+export function clearPosition(raw: unknown, who: string): Record<string, unknown> {
+  const { block } = mapBlockOf(raw)
+  return patch(raw, { positions: block.positions.filter((p) => !(isObject(p) && p.who === who)) })
 }

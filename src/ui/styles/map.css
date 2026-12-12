@@ -15,14 +15,18 @@
 
 /* 主体：左栏 / 画布 / 右栏 */
 .map-body { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
-.map-side { display: flex; flex-direction: column; min-height: 0; background: var(--surface); }
+.map-side { position: relative; z-index: 26; display: flex; flex-direction: column; min-height: 0; background: var(--surface); } /* 在画布区上面一层：贴边耳标伸到画布上 */
 .map-side--left { width: 240px; border-right: 1px solid var(--line); }
 .map-side--right { width: 220px; border-left: 1px solid var(--line); }
-.map-page[data-layout='mid'] .map-side, .map-page[data-layout='narrow'] .map-side { position: absolute; top: 0; bottom: 0; z-index: 30; box-shadow: var(--shadow-2); }
-.map-page[data-layout='mid'] .map-side--left { left: 0; width: 48%; }
-.map-page[data-layout='mid'] .map-side--right { right: 0; width: 48%; }
-.map-page[data-layout='narrow'] .map-side--left { left: 0; width: 86%; }
-.map-page[data-layout='narrow'] .map-side--right { right: 0; width: 88%; }
+.map-mid { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
+.map-page[data-layout='mid'] .map-side--right { width: 200px; }
+/* 中 / 窄档：左栏默认收成耳标；点开时盖在画布上（不挤画布），宽度一换档就收回 */
+.map-side--left[data-overlay='true'] { position: absolute; top: 0; bottom: 0; left: 0; z-index: 30; width: min(240px, calc(100% - 40px)); box-shadow: var(--shadow-2); border-right: 1px solid var(--line-ctrl); }
+.map-bottom { position: relative; flex: none; max-height: 43%; overflow: auto; border-top: 1px solid var(--line-ctrl); background: var(--surface); box-shadow: var(--shadow-2); z-index: 25; }
+.map-bottom__toggle { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 24px; border: 0; background: none; color: var(--text2); cursor: pointer; font: inherit; font-size: var(--fs-sm); padding: 2px 10px; }
+.map-bottom[data-open='false'] .map-bottom__toggle { min-height: 32px; justify-content: flex-start; }
+.map-bottom__toggle:hover { background: var(--bg-hover); color: var(--text); }
+.map-bottom__strip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-stage { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-sunk); isolation: isolate; } /* Leaflet 图层自带 z-index 400+：关在画布里，别盖住弹窗 */
 
 /* 贴边耳标（唯一收放控件） */
@@ -39,7 +43,7 @@
 .map-tab[aria-selected='true'] { color: var(--text); border-bottom-color: var(--primary); font-weight: 600; }
 .map-panel { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
 .map-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px 4px; color: var(--text2); font-size: var(--fs-sm); }
-.map-filter { margin: 0 10px 6px; }
+.map-input.map-filter { margin: 8px 10px 0; width: calc(100% - 20px); } /* .map-input 在后面写了 width:100%，要压过它 */
 .map-tree { flex: 1 1 auto; min-height: 80px; overflow: auto; padding: 0 4px 6px; }
 .map-row { display: flex; align-items: center; gap: 2px; min-height: 36px; border-radius: var(--r-sm); }
 .map-row:hover { background: var(--bg-hover); }
@@ -89,11 +93,18 @@
 .map-card:hover { border-color: var(--primary-tint-line); background: var(--bg-hover); }
 .map-card__sub { color: var(--text3); font-size: var(--fs-xs); }
 
-/* 右栏：队伍 */
-.map-party { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-.map-party__title { display: flex; align-items: center; gap: 6px; font-weight: 600; }
-.map-party__where { color: var(--text2); font-size: var(--fs-sm); }
-.map-party__later { color: var(--text3); font-size: var(--fs-xs); }
+/* 我的位置（照 tavern-map 位置卡）：卡片、放置提示条、图钉 */
+.map-pos { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.map-pos__head { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.map-pos__head strong { flex: none; white-space: nowrap; }
+.map-pos__value { margin-left: auto; color: var(--text2); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.map-pos__hint { color: var(--text3); font-size: var(--fs-xs); }
+.map-pos__actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.map-place-bar { position: absolute; z-index: 21; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 14px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--primary-tint-line); color: var(--text); font-size: var(--fs-sm); box-shadow: var(--shadow-2); white-space: nowrap; }
+.map-leaflet[data-picking='true'] .leaflet-container { cursor: crosshair; }
+.map-pin svg { width: 24px; height: 34px; display: block; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35)); }
+.map-pin path { fill: var(--primary); }
+.map-pin circle { fill: var(--surface); }
 
 /* 弹窗页 */
 .map-form { display: flex; flex-direction: column; gap: 14px; padding: 4px 2px; }

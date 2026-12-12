@@ -99,6 +99,7 @@ function startDrag(event: PointerEvent): void {
 }
 
 function startResize(event: PointerEvent): void {
+  event.preventDefault() // 不然 WebKit（TauriTavern）拖右下角时会顺带选中页面文字
   const handle = event.currentTarget as HTMLElement
   handle.setPointerCapture(event.pointerId)
   const sx = event.clientX

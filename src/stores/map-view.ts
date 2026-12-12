@@ -1,4 +1,4 @@
-// 地图页的本机状态（P8-1；不进存档，数据合同 §3「不进存档」）：每个战役当前看哪张图、每张图看哪层、镜头、全知 / 限知、面板开关。
+// 地图页的本机状态（P8-1；不进存档，数据合同 §3「不进存档」）：每个战役当前看哪张图、每张图看哪层、镜头、全知 / 限知、面板开关（「最近看过的地图」12-12 修订去掉）。
 // 存 localStorage；读写失败只提示，不影响使用（隐私窗口、存储满）。
 import { reactive, watch } from 'vue'
 
@@ -10,19 +10,18 @@ export interface MapViewState {
   levels: Record<string, string>
   /** 每张图上次的镜头（像素坐标 + Leaflet 缩放级）。 */
   cameras: Record<string, MapCamera>
-  /** 最近看过的地图（新的在前，面包屑 ▾ 用）。 */
-  recent: string[]
   /** 全知 = 底图；限知 = 玩家版。 */
   sight: 'full' | 'limited'
-  /** 左右栏开着没有（null = 跟屏宽默认：宽屏开、小窗收）。 */
+  /** 左右栏：false = 用户自己收起的（程序不会再自己打开）；null = 按宽度默认（左栏宽档开、中 / 窄档收；右栏开）。只由用户点耳标改（P8-1 修订 §8-1）。 */
   left: boolean | null
   right: boolean | null
+  /** 窄档下栏（我的位置 / 详情）展开着没有（null = 默认展开）。同样只由用户改。 */
+  bottom: boolean | null
 }
 
 const STORAGE_KEY = 'trpg-assistant:map-view-v1'
-const RECENT_MAX = 8
 
-const blank = (): MapViewState => ({ scene: null, levels: {}, cameras: {}, recent: [], sight: 'full', left: null, right: null })
+const blank = (): MapViewState => ({ scene: null, levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 function sanitize(raw: unknown): MapViewState {
@@ -31,10 +30,10 @@ function sanitize(raw: unknown): MapViewState {
   if (typeof raw.scene === 'string') out.scene = raw.scene
   if (isObject(raw.levels)) for (const [k, v] of Object.entries(raw.levels)) if (typeof v === 'string') out.levels[k] = v
   if (isObject(raw.cameras)) for (const [k, v] of Object.entries(raw.cameras)) if (isObject(v) && [v.x, v.y, v.zoom].every((n) => typeof n === 'number' && Number.isFinite(n))) out.cameras[k] = { x: v.x as number, y: v.y as number, zoom: v.zoom as number }
-  if (Array.isArray(raw.recent)) out.recent = raw.recent.filter((x): x is string => typeof x === 'string').slice(0, RECENT_MAX)
   if (raw.sight === 'limited') out.sight = 'limited'
   if (typeof raw.left === 'boolean') out.left = raw.left
   if (typeof raw.right === 'boolean') out.right = raw.right
+  if (typeof raw.bottom === 'boolean') out.bottom = raw.bottom
   return out
 }
 
@@ -63,9 +62,4 @@ watch(all, () => {
 export function mapViewOf(ownerKey: string): MapViewState {
   if (!all[ownerKey]) all[ownerKey] = blank()
   return all[ownerKey]
-}
-
-/** 记一次「看了这张图」。 */
-export function noteRecent(state: MapViewState, sceneId: string): void {
-  state.recent = [sceneId, ...state.recent.filter((x) => x !== sceneId)].slice(0, RECENT_MAX)
 }

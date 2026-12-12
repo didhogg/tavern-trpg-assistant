@@ -1,13 +1,14 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
 import { defineStore } from 'pinia'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
-import { mapViewOf, noteRecent } from './map-view'
+import { mapViewOf } from './map-view'
 import { MAP_FLAG, PARTY, backgroundOf, initialLevelOf, levelsOf, partyPosition, readMap, type LevelData, type SceneData } from '../core/map/data'
-import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps } from '../core/map/tree'
-import { addScene, deleteScene, replaceScene, setPartyIn, withSceneFlag } from '../core/map/ops'
+import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps, subtreeOf } from '../core/map/tree'
+import { addScene, clearPosition, deleteScene, replaceScene, setPosition, withSceneFlag } from '../core/map/ops'
+import { searchItemsOf } from '../core/map/search-registry'
 import { importerFor, type ImportPreview, type MapImport } from '../core/map/import-registry'
 import { docId } from '../core/map/ids'
 import type { MapSceneOp } from '../rules/kernel/frame/commands-map'
@@ -52,6 +53,10 @@ export const useMapStore = defineStore('map', () => {
     return levels.value.find((l) => l._id === id) ?? initialLevelOf(s)
   })
   const breadcrumb = computed(() => (current.value ? breadcrumbOf(scenes.value, current.value._id) : []))
+  /** 面包屑 ▾：当前图下面的全部子图（缩进用 depth）。 */
+  const subtree = computed(() => (current.value ? subtreeOf(scenes.value, current.value._id) : []))
+  /** 顶栏搜索：当前图里可搜的东西（来源登记表；P8-1 为空 → 顶栏不显示搜索）。 */
+  const searchItems = computed(() => searchItemsOf(current.value, level.value))
   const starred = computed(() => scenes.value.filter((s) => isObject(s.flags?.[MAP_FLAG]) && (s.flags[MAP_FLAG] as Record<string, unknown>).star === true))
   const readOnly = computed(() => campaign.readOnly)
 
@@ -60,7 +65,6 @@ export const useMapStore = defineStore('map', () => {
     const st = local.value
     if (!st || !byId.value.has(sceneId)) return
     st.scene = sceneId
-    noteRecent(st, sceneId)
   }
   function openLevel(levelId: string): void {
     const st = local.value, s = current.value
@@ -205,22 +209,44 @@ export const useMapStore = defineStore('map', () => {
     }
     write(() => next)
     if (local.value?.scene === id) local.value.scene = null
-    if (local.value) local.value.recent = local.value.recent.filter((x) => x !== id)
   }
 
-  /** 队伍在这张图里（没有坐标；记当前楼层）。 */
-  function partyHere(sceneId: string): void {
-    sceneOrThrow(sceneId)
-    const lv = sceneId === current.value?._id ? level.value?._id : undefined
-    write((map) => setPartyIn(map, sceneId, lv))
+  // ───────── 我的位置（P8-1 修订 §8-4：只有两个入口——右栏「我的位置」点地图放置；P8-2 起详情页 [移动到这里]） ─────────
+  /** 放到当前图当前层的某个点（像素坐标，必须在图内）。 */
+  function placeParty(point: { x: number; y: number }): void {
+    const s = current.value
+    if (!s) throw new Error('还没有打开地图')
+    if (!level.value || !backgroundOf(level.value)) throw new Error('这层还没有底图，导入底图后才能放位置')
+    const w = s.width ?? 0, h = s.height ?? 0
+    if (!(point.x >= 0 && point.y >= 0 && point.x <= w && point.y <= h)) throw new Error('要点在地图里面')
+    write((map) => setPosition(map, PARTY, { scene: s._id, level: level.value!._id, point: { x: Math.round(point.x), y: Math.round(point.y) } }))
+  }
+  function clearParty(): void { write((map) => clearPosition(map, PARTY)) }
+  /** 画布要居中到的点（每次请求换一个 n，画布看到就移过去）。 */
+  const focus = ref<{ x: number; y: number; n: number } | null>(null)
+  /** 跳到我的位置：打开那张图和那层，有点就居中。 */
+  function locateParty(): void {
+    const p = party.value
+    if (!p || !byId.value.has(p.scene)) return
+    open(p.scene)
+    if (p.level && local.value) local.value.levels[p.scene] = p.level
+    if (p.point) focus.value = { x: p.point.x, y: p.point.y, n: (focus.value?.n ?? 0) + 1 }
   }
 
   const search = (text: string) => searchMaps(scenes.value, text)
   const partyScene = computed(() => (party.value ? byId.value.get(party.value.scene) ?? null : null))
+  const partyLevel = computed(() => (partyScene.value && party.value?.level ? levelsOf(partyScene.value).find((l) => l._id === party.value!.level) ?? null : null))
+  /** 当前画布上要画的我的位置（同一张图、同一层、有点）。 */
+  const partyMarker = computed(() => {
+    const p = party.value
+    if (!p?.point || p.scene !== current.value?._id) return null
+    if (p.level && p.level !== level.value?._id) return null
+    return p.point
+  })
 
   return {
-    scenes, problems, tree, flat, current, levels, level, breadcrumb, starred, party, partyScene, local, readOnly, PARTY,
+    scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, starred, party, partyScene, partyLevel, partyMarker, focus, local, readOnly, PARTY,
     open, openLevel, setSight, create, inspectFile, readFile, placeImport, rename, setParent, toggleStar, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels,
-    deleteImpact, remove, partyHere, search, canSetParent: (id: string, parent: string | null) => canSetParent(scenes.value, id, parent),
+    deleteImpact, remove, placeParty, clearParty, locateParty, search, canSetParent: (id: string, parent: string | null) => canSetParent(scenes.value, id, parent),
   }
 })

@@ -4,8 +4,9 @@ import { SCHEMA_VERSIONS } from '../../src/schemas/common'
 import { snapshotHash, isDirty } from '../../src/core/saves/helpers'
 import { workspaceSchema } from '../../src/schemas/campaign'
 import { MAP_FLAG, PARTY, isBlank, levelsOf, partyPosition, playerImageOf, readMap, type SceneData } from '../../src/core/map/data'
-import { breadcrumbOf, buildTree, canSetParent, deleteImpactOf, descendantsOf, searchMaps } from '../../src/core/map/tree'
-import { addScene, deleteScene, replaceScene, setPartyIn, withSceneFlag } from '../../src/core/map/ops'
+import { breadcrumbOf, buildTree, canSetParent, deleteImpactOf, descendantsOf, searchMaps, subtreeOf } from '../../src/core/map/tree'
+import { addScene, clearPosition, deleteScene, replaceScene, setPosition, withSceneFlag } from '../../src/core/map/ops'
+import { searchItemsOf } from '../../src/core/map/search-registry'
 import { docId } from '../../src/core/map/ids'
 import { importerFor } from '../../src/core/map/import-registry'
 
@@ -50,7 +51,7 @@ describe('地图树（① 上级地图）', () => {
 describe('地图块的增删改', () => {
   it('删中间层：下级上移一级、队伍在被删图上就清掉位置；删顶层：下级变顶层', () => {
     let map: Record<string, unknown> = { scenes: [scene('a', '托瑞尔'), scene('b', '深水城', 'a'), scene('c', '旅店', 'b'), scene('e', '仓库', 'b')], keep: 'other key' }
-    map = setPartyIn(map, 'b')
+    map = setPosition(map, PARTY, { scene: 'b' })
     const impact = deleteImpactOf(readMap(map).view.scenes, readMap(map).view.positions, 'b')!
     expect(impact.newParent?._id).toBe('a')
     expect(impact.movedUp.map((s) => s._id).sort()).toEqual(['c', 'e'])
@@ -80,11 +81,23 @@ describe('地图块的增删改', () => {
     expect(() => addScene(map, scene('b', '重复'))).toThrow()
   })
 
-  it('队伍只有一个位置：再标一次就替换；没有坐标', () => {
-    let map: Record<string, unknown> = {}
-    map = setPartyIn(map, 'a')
-    map = setPartyIn(map, 'b', 'bL')
-    expect(map.positions).toEqual([{ who: PARTY, scene: 'b', level: 'bL' }])
+  it('我的位置只有一条：再放一次就替换（图 + 层 + 点）；清除只清自己；旧数据（只有图）照读', () => {
+    let map: Record<string, unknown> = { positions: [{ who: 'other', scene: 'x' }] }
+    map = setPosition(map, PARTY, { scene: 'a' })
+    expect(partyPosition(readMap(map).view)).toEqual({ who: PARTY, scene: 'a' })
+    map = setPosition(map, PARTY, { scene: 'b', level: 'bL', point: { x: 10, y: 20 } })
+    expect(map.positions).toEqual([{ who: 'other', scene: 'x' }, { who: PARTY, scene: 'b', level: 'bL', point: { x: 10, y: 20 } }])
+    map = clearPosition(map, PARTY)
+    expect(map.positions).toEqual([{ who: 'other', scene: 'x' }])
+  })
+
+  it('面包屑 ▾：只列这张图下面的全部子图，按树的顺序，层级从 1 起；顶栏搜索来源表为空 = 没有可搜的', () => {
+    const world = [scene('a', '托瑞尔'), scene('b', '深水城', 'a'), scene('c', '呵欠门旅店', 'b'), scene('d', '剑湾', 'a'), scene('z', '别处')]
+    expect(subtreeOf(world, 'a').map((x) => `${x.depth}${x.scene.name}`)).toEqual(['1剑湾', '1深水城', '2呵欠门旅店'])
+    expect(subtreeOf(world, 'c')).toEqual([])
+    expect(subtreeOf(world, 'nope')).toEqual([])
+    expect(searchItemsOf(world[0], null)).toEqual([])
+    expect(searchItemsOf(world[0], null, [{ id: 't', label: '测试', items: (s) => [{ id: s._id, label: s.name, badge: '地点' }] }])).toEqual([{ id: 'a', label: '托瑞尔', badge: '地点' }])
   })
 
   it('插件 flags：改一项不动官方字段和别的模块的 flags；undefined = 删掉', () => {
