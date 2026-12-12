@@ -105,6 +105,21 @@ for (const k of LAYER_KINDS) {
     },
     actions: [
       {
+        id: 'move',
+        get label() {
+          const m = useMapStore()
+          return m.subjects.length > 1 ? '移' + m.focused.name + '到这里' : '移到这里'
+        },
+        run: id => useMapStore().moveToFeature(id),
+        disabled: id => {
+          const m = useMapStore()
+          if (m.readOnly) return '只读'
+          const hit = m.featureAt(id)
+          if (!hit || !m.featurePoint(id)) return '这层数据没画在图上'
+          return isFeatureHidden(m.hiddenKeys, hit.layer, hit.feature) ? '请先重新显示' : null
+        },
+      },
+      {
         id: 'center', label: '居中',
         run: (id) => { const p = useMapStore().featurePoint(id); if (p) useMapStore().focusOn(p) },
         disabled: (id) => (useMapStore().featurePoint(id) ? null : '这层数据没画在图上'),

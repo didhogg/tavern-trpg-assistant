@@ -38,8 +38,14 @@ const folderSchema = z.looseObject({
   sorting: z.string().optional(),
   sort: z.number().optional(),
 })
-const positionSchema = z.looseObject({
+export const groupSchema = z.looseObject({
+  id: z.string().min(1), name: z.string().min(1), members: z.array(z.string().min(1)).min(1),
+})
+export type MapGroup = z.infer<typeof groupSchema>
+export const positionSchema = z.looseObject({
   who: z.string().min(1),
+  at: z.string().optional(),
+  radius: z.number().min(0.001).max(0.8).optional(),
   scene: z.string().min(1),
   level: z.string().optional(),
   point: z.object({ x: z.number(), y: z.number() }).optional(),

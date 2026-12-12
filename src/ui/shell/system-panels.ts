@@ -4,7 +4,6 @@ import CheckResult from '../dice/CheckResult.vue'
 import ContestCheckResult from '../dice/ContestCheckResult.vue'
 import GroupCheckResult from '../dice/GroupCheckResult.vue'
 import PeopleView from '../roster/PeopleView.vue'
-import MapView from '../map/MapView.vue'
 import type { SystemModuleId } from '../../rules/system-modules'
 
 /**
@@ -13,8 +12,6 @@ import type { SystemModuleId } from '../../rules/system-modules'
  */
 export interface SystemPanels {
   people?: Component
-  /** 地图页（P8-1）。 */
-  map?: Component
   diceCheck?: Component
   diceCheckResult?: {
     single: Component
@@ -26,7 +23,6 @@ export interface SystemPanels {
 export const SYSTEM_PANELS: Record<string, SystemPanels> = {
   dnd5e: {
     people: PeopleView,
-    map: MapView,
     diceCheck: CheckRoll,
     diceCheckResult: {
       single: CheckResult,

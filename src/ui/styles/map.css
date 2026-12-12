@@ -258,3 +258,38 @@
 .map-batch__table tr:hover td { background: var(--bg-sunk); }
 .map-batch__table tr[aria-selected='true'] td { background: var(--primary-tint); }
 .map-batch__check { width: 34px; }
+
+/* UNIT 1 位置图章、附近范围与清单 */
+.map-pos > * { max-width: 100%; overflow-wrap: anywhere; }
+.map-pos .trpg-select-trigger { width: 100%; }
+.map-location { font-size: var(--fs-sm); line-height: 1.55; }
+.map-members { color: var(--text2); font-size: var(--fs-sm); }
+.map-pos__actions { gap: 3px; }
+.map-pos__actions .trpg-btn { padding-inline: 5px; font-size: var(--fs-sm); }
+.map-near { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr); gap: 7px; padding-top: 10px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+.map-near .trpg-check { white-space: normal; font-size: var(--fs-xs); }
+.map-range { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+.map-range output { color: var(--primary); font-variant-numeric: tabular-nums; }
+.map-range input { grid-column: 1 / -1; margin: 0; width: 100%; height: 26px; accent-color: var(--primary); }
+.map-filters { display: flex; flex-wrap: wrap; gap: 2px; padding-top: 4px; }
+.map-filters button, .map-near-list button { background: transparent; color: var(--text); font: inherit; border: 0; text-align: left; cursor: pointer; }
+.map-filters button { padding: 4px 6px; min-height: 28px; border-radius: var(--r-pill); }
+.map-near-list button { display: grid; grid-template-columns: 18px 1fr; gap: 3px; padding: 7px 4px; width: 100%; align-items: center; border-radius: var(--r-sm); }
+.map-near-list button:last-child:not([data-key]) { display: block; text-align: center; }
+.map-near-list small { grid-column: 2; color: var(--text2); font-size: var(--fs-xs); }
+.map-near-list button:hover, .map-filters button:hover { background: var(--bg-hover); }
+.map-filters button[aria-pressed=true] { background: var(--primary-tint); color: var(--primary); font-weight: 600; }
+.map-stamp { background: var(--surface); border-radius: 50%; box-shadow: var(--shadow-2); }
+.map-faces { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text); }
+.map-faces span { flex: none; display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; background: var(--primary-tint); border: 1px solid var(--surface); overflow: hidden; }
+.map-faces span:not(:only-of-type) { width: 23px; height: 23px; background: var(--surface); border-color: var(--line-ctrl); font-size: 12px; }
+.map-faces span + span { margin-left: -12px; }
+.map-faces img { width: 100%; height: 100%; object-fit: cover; }
+.map-stamp--focused { outline: 3px solid var(--primary); outline-offset: 1px; }
+.map-count, .map-person-name, .map-pin[data-snap]::after { position: absolute; font-size: 11px; padding: 2px 5px; border-radius: var(--r-sm); background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); white-space: nowrap; }
+.map-count { right: -7px; bottom: -5px; border-radius: var(--r-pill); background: var(--primary); color: var(--surface); }
+.map-person-name { top: 110%; max-width: 120px; text-overflow: ellipsis; overflow: hidden; }
+.map-pin[data-snap]::after { content: attr(data-snap); left: 50%; bottom: 125%; transform: translateX(-50%); font-size: var(--fs-sm); }
+.map-leaflet .map-radius { border-radius: 50%; border: 2px dashed var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); pointer-events: none; }
+.map-fade-ring .map-radius { opacity: 0; transition: opacity 300ms; }
+.map-page .map-guide { white-space: normal; }

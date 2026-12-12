@@ -90,7 +90,7 @@ export function useMapShell() {
   function startTool(id: string): void {
     const u = ui.value, t = MAP_TOOLS.find((x) => x.id === id)
     if (!u || !t || toolBlocker(t)) return
-    u.picking = false
+    map.stopPicking()
     u.tool = id
     u.workbench = t.workbench ?? null
     u.folded = false

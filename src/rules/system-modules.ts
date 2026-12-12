@@ -9,6 +9,7 @@ import { dnd5eHolderLevel } from './dnd5e-ai'
  * P11-1 D16：AI 可见性也随体系走，不另起来源表——每个体系在这里多登记「给 AI 的部分」
  * （哪些已启用模块交给 AI、人物页分页、自动预设）。留位模块（战斗 / 地图 / 活动）做完页面再登记进 modules。
  */
+// map 只标记体系提供的地图能力。地图页面本身对所有战役开放。
 export type SystemModuleId = 'people' | 'diceCheck' | 'combat' | 'map' | 'activities'
 
 /** 人物页的一个分页：id、页签名、打开时向小窗要哪些部分。 */

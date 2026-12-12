@@ -27,6 +27,8 @@ import { useKeepScroll } from './keep-scroll'
 import { openAtlasManager, openImport, openSettings, reportError } from './actions'
 // UNIT 3 要素层：往外壳的登记表里登记（左栏「要素」、画布图层、详情、批量清单、搜索来源）
 import './features/register'
+import './position/register'
+import { useMapMembers } from './systems'
 
 /** 地图页窄于这个宽度：左栏默认收起。 */
 const LEFT_AUTO_WIDTH = 720
@@ -36,6 +38,7 @@ const STACK_WIDTH = 440
 const NARROW_WIDTH = 480
 
 const map = useMapStore()
+useMapMembers()
 const modal = useModalStore()
 const shell = useMapShell()
 const root = ref<HTMLElement | null>(null)
@@ -120,26 +123,29 @@ const floors = computed(() => [...map.levels].reverse())
 
 // 我的位置：放置模式（点画布放图钉，顶中引导条）；Esc / [取消] 退出；换图换层也退出（store）。不开关任何栏。
 const picking = computed(() => !!map.ui?.picking)
-function onPick(p: { x: number; y: number }): void {
-  try { map.placeParty(p) } catch (e) { reportError(e, '放位置没成功') }
-}
-// 图钉：点 = 选中（描边高亮）；选中后能拖（没在放置、没开工具、不是只读）；点空白 = 取消选中
-const pinSelected = computed(() => map.selected?.kind === 'party')
-const pinDraggable = computed(() => pinSelected.value && !picking.value && !map.ui?.tool && !map.readOnly)
-function selectPin(): void { if (map.party) map.select('party', map.party.who) }
-function onPinMove(p: { x: number; y: number }): void {
-  try { map.placeParty(p) } catch (e) { reportError(e, '移动位置没成功') }
+function onPick(p: { x: number; y: number }, scale: number): void {
+  try { map.acceptPick(p, scale) } catch (e) { reportError(e, '放位置没成功') }
 }
 /** ◎：有位置 = 跳过去居中；还没放 = 进入放位置（和右栏 [在地图上放置] 同一个动作）。 */
 const locateBlocker = computed(() => (map.partyScene ? null : map.readOnly ? '只读' : map.placeBlocker))
 function onLocate(): void { if (map.partyScene) map.locateParty(); else map.startPicking() }
 // 顶中引导条：放位置优先；否则当前工具登记的引导字
-const guide = computed(() => (picking.value ? { text: '点地图放置“我的位置” · Esc 取消', done: false } : shell.tool.value?.hint ? { text: shell.tool.value.hint, done: true } : null))
+const guide = computed(() => (picking.value ? { text: map.pickHint, done: false } : shell.tool.value?.hint ? { text: shell.tool.value.hint, done: true } : null))
 // 工具：换图换层后当前层没底图了 = 要底图的工具退出
 watch(() => map.placeBlocker, (b) => { if (b && shell.tool.value?.needsImage) shell.exitTool() })
 /** Esc：放位置 → 工具 → 选中，一次退一样（有弹窗时交给弹窗）。 */
 function onKey(e: KeyboardEvent): void {
-  if (e.key !== 'Escape' || modal.visible) return
+  if (modal.visible) return
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+    const target = e.composedPath()[0]
+    if (!(target instanceof HTMLElement) || !root.value?.contains(target) || target.closest('input,textarea,[contenteditable]')) return
+    if (!map.local?.posHistory.length || map.readOnly) return
+    e.preventDefault()
+    e.stopPropagation()
+    try { map.undoPosition() } catch (error) { reportError(error, '撤销位置没成功') }
+    return
+  }
+  if (e.key !== 'Escape') return
   if (picking.value) map.stopPicking()
   else if (map.ui?.tool) shell.exitTool()
   else if (map.selected) map.clearSelection()
@@ -229,9 +235,8 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
           </div>
           <MapCanvas
             v-else-if="map.current && canvasOn" :key="`${map.current._id}:${shownTiles ? 'tiles' : 'image'}`" :src="shownTiles ? null : shownSrc" :tiles="shownTiles" :width="map.current.width ?? 4000" :height="map.current.height ?? 3000" :camera="camera"
-            :scene-key="`${map.current._id}:${level?._id}`" :scene-id="map.current._id" :level-id="level?._id ?? null" :marker="map.partyMarker" :picking="picking" :focus="map.focus"
-            :pin-selected="pinSelected" :pin-draggable="pinDraggable"
-            @camera="saveCamera" @pick="onPick" @focused="map.focus = null" @pin-select="selectPin" @pin-move="onPinMove" @blank="map.clearSelection()" @select="(h) => map.select(h.kind, h.id)" @bounds="(b) => (map.viewBounds = b)">
+            :scene-key="`${map.current._id}:${level?._id}`" :scene-id="map.current._id" :level-id="level?._id ?? null" :picking="picking" :focus="map.focus"
+            @camera="saveCamera" @pick="onPick" @focused="map.focus = null" @blank="map.clearSelection()" @select="(h) => map.select(h.kind, h.id)" @bounds="(b) => (map.viewBounds = b)">
             <template #status>
               <template v-for="it in MAP_STATUS_ITEMS" :key="it.id"><span class="map-status__sep" aria-hidden="true">│</span><component :is="it.component" /></template>
             </template>

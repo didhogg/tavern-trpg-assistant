@@ -1,12 +1,11 @@
 <script setup lang="ts">
 // 地图画布（P8-1）：Leaflet 简单坐标（像素，见 core/map/coords.ts）显示一张底图；缩放按钮、看全图、镜头存本机。
-// 只显示：底图地址、镜头、我的位置图钉都由外面给，这里不改存档；放置模式下点图只把像素点交出去（pick）。
-// 图钉（驾驶员 12-12）：点一下交出 pin-select（外面记成选中、描边高亮）；选中后可拖，松手交出 pin-move（外面写存档，写不进就弹回原处）。
+// 只显示：底图地址、镜头、登记图层都由外面给，这里不改存档；放置模式下点图只把像素点交出去（pick）。
 // 左下胶囊：缩放倍数 + 外面按登记表塞进来的项（slot status）。
 // 画布图层（UNIT 3 起，登记表 shell.ts MAP_CANVAS_LAYERS）：换图 / 换层时全部拆掉重装；点画布先从上往下问各层点中了什么 → 交出 select，都没点中 = blank。
 // 瓦片底图（UNIT 3）：Leaflet CRS.EPSG3857（P8-1 第 0 步验证过），坐标换算 = coords.ts mercatorProjection；包里的瓦片从图片表取（键 z/y/x，tavern-map 原样），
 // 没有的瓦片用在线地址补（tavern-map remoteTemplate 同样做法）。CRS 建好不能换，所以外面按「图 + 底图种类」换整个画布。
-import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import L from 'leaflet'
 import { useAppStore } from '../../stores/app'
 import { mercatorFrame, mercatorProjection, pixelProjection, type MapProjection } from '../../core/map/coords'
@@ -22,17 +21,12 @@ const props = defineProps<{
   tiles?: (LayerTileConfig & { files?: Record<string, string> }) | null
   /** 当前图、层（交给画布图层）。 */
   sceneId: string; levelId: string | null
-  /** 我的位置图钉（像素点；不在这张图这层 = null）。 */
-  marker?: { x: number; y: number } | null
-  /** 图钉选中了（描边高亮）；能拖（选中、且没在放置 / 用工具、不是只读）。 */
-  pinSelected?: boolean
-  pinDraggable?: boolean
   /** 放置模式：点图交出像素点。 */
   picking?: boolean
   /** 要居中到的点（n 变了就移过去）。 */
   focus?: { x: number; y: number; n: number } | null
 }>()
-const emit = defineEmits<{ camera: [value: MapCamera]; missing: []; pick: [point: { x: number; y: number }]; focused: []; 'pin-select': []; 'pin-move': [point: { x: number; y: number }]; blank: []; select: [hit: { kind: string; id: string }]; bounds: [box: { minX: number; minY: number; maxX: number; maxY: number }] }>()
+const emit = defineEmits<{ camera: [value: MapCamera]; missing: []; pick: [point: { x: number; y: number }, pixelsPerScreenPixel: number]; focused: []; blank: []; select: [hit: { kind: string; id: string }]; bounds: [box: { minX: number; minY: number; maxX: number; maxY: number }] }>()
 const app = useAppStore()
 const host = ref<HTMLElement | null>(null)
 const map = shallowRef<L.Map | null>(null)
@@ -74,65 +68,6 @@ function tileLayer(t: LayerTileConfig & { files?: Record<string, string> }, boun
   })
   const Ctor = Layer as unknown as new (url: string, options: L.TileLayerOptions) => L.TileLayer
   return new Ctor('', { bounds, minNativeZoom: t.minZoom, maxNativeZoom: t.maxZoom, minZoom: 0, maxZoom: 30, noWrap: true, keepBuffer: 2 })
-}
-let pin: L.Marker | null = null
-/** 图钉样子：和右栏「我的位置」同一个图标，颜色用主题令牌（map.css .map-pin）。 */
-const pinIcon = L.divIcon({ className: 'map-pin', html: '<svg viewBox="0 0 24 34" aria-hidden="true"><path d="M12 1C6.5 1 2 5.5 2 11c0 7.6 10 22 10 22s10-14.4 10-22c0-5.5-4.5-10-10-10Z"/><circle cx="12" cy="11" r="3.4"/></svg>', iconSize: [24, 34], iconAnchor: [12, 33] })
-function syncPin(): void {
-  const m = map.value
-  if (!m) return
-  const p = props.marker
-  if (!p) { pin?.remove(); pin = null; return }
-  if (!pin) {
-    pin = L.marker(toLatLng(p.x, p.y), { icon: pinIcon, interactive: true, keyboard: false, title: '我的位置' }).addTo(m)
-    pin.on('click', (e) => { L.DomEvent.stopPropagation(e); emit('pin-select') })
-    const el = pin.getElement()
-    el?.addEventListener('pointerdown', onPinDown)
-    el?.addEventListener('pointermove', onPinMove)
-    el?.addEventListener('pointerup', onPinUp)
-    el?.addEventListener('pointercancel', onPinUp)
-  } else if (!drag) pin.setLatLng(toLatLng(p.x, p.y))
-  syncPinState()
-}
-/** 选中描边、能不能拖（拖动自己按指针事件做，见下）。 */
-function syncPinState(): void {
-  if (!pin) return
-  const el = pin.getElement()
-  el?.classList.toggle('map-pin--selected', !!props.pinSelected)
-  el?.classList.toggle('map-pin--draggable', !!props.pinDraggable)
-}
-// 拖图钉：照 tavern-map 拖「我的位置」图章（layer-map.ts onUserStampDown / Move / Up）——按下抓住指针，按位移挪，松开交出新点，被打断就回原处。
-// 不用 Leaflet 自带的标记拖动：它全局一次只放一个拖动，真机上卡过一次（一个拖动没收尾，之后谁都拖不动）。
-let drag: { id: number; startX: number; startY: number; origin: L.Point; moved: boolean } | null = null
-function onPinDown(e: PointerEvent): void {
-  const m = map.value
-  if (!m || !pin || drag || !props.pinDraggable || e.button !== 0) return
-  e.preventDefault(); e.stopPropagation() // 不让地图跟着平移
-  drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, origin: m.latLngToContainerPoint(pin.getLatLng()), moved: false }
-  ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
-  pin.getElement()?.classList.add('map-pin--dragging')
-}
-function onPinMove(e: PointerEvent): void {
-  const m = map.value
-  if (!m || !pin || !drag || e.pointerId !== drag.id) return
-  e.preventDefault()
-  const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY
-  if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 3) return
-  drag.moved = true
-  pin.setLatLng(m.containerPointToLatLng(drag.origin.add([dx, dy])))
-}
-function onPinUp(e: PointerEvent): void {
-  const d = drag
-  if (!pin || !d || e.pointerId !== d.id) return
-  drag = null
-  const el = e.currentTarget as Element
-  if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
-  pin.getElement()?.classList.remove('map-pin--dragging')
-  if (!d.moved) return
-  if (e.type === 'pointercancel') { syncPin(); return }
-  emit('pin-move', toPixel(pin.getLatLng()))
-  // 写进去了 = marker 变成新点；没写进去（拖到图外、只读）= 弹回原处
-  void nextTick(syncPin)
 }
 /** 居中到要求的点，用掉就告诉外面（外面清掉，免得以后换图又居中一次）。 */
 function centerOn(f: { x: number; y: number } | null | undefined): void { if (!f || !map.value) return; map.value.panTo(toLatLng(f.x, f.y), { animate: false }); emit('focused') }
@@ -184,7 +119,6 @@ async function show(): Promise<void> {
   if (props.focus) centerOn(props.focus)
   zoom.value = m.getZoom()
   mountLayers()
-  syncPin()
   if (props.tiles) {
     if (host.value) host.value.style.background = props.tiles.backgroundColor ?? ''
     overlay = tileLayer(props.tiles, bounds).addTo(m)
@@ -235,8 +169,6 @@ onMounted(() => {
   m.on('zoomend', () => { zoom.value = m.getZoom() })
   m.on('moveend', () => { if ((overlay || missing.value) && sized(m)) { emit('camera', cameraOf(m.getCenter(), m.getZoom())); emitBounds() } })
   m.on('click', (e: L.LeafletMouseEvent) => {
-    // 点在图钉上不算「点空白」（按实际点到的元素判断，不留状态：拖完图钉浏览器还会补一次点击）
-    if ((e.originalEvent.target as Element | null)?.closest?.('.map-pin')) return
     const p = toPixel(e.latlng)
     if (!props.picking) {
       const c = e.containerPoint
@@ -248,7 +180,8 @@ onMounted(() => {
       emit('blank'); return
     }
     if (p.x < 0 || p.y < 0 || p.x > props.width || p.y > props.height) return
-    emit('pick', p)
+    const neighbor = toPixel(m.containerPointToLatLng(e.containerPoint.add([1, 0])))
+    emit('pick', p, Math.abs(neighbor.x - p.x))
   })
   void show()
   // 容器大小变了（收放边栏、换屏宽）要告诉 Leaflet
@@ -258,9 +191,7 @@ onMounted(() => {
 onBeforeUnmount(() => { seq++; ro?.disconnect(); unmountLayers(); map.value?.remove(); map.value = null })
 
 watch(() => [props.src, props.sceneKey, props.width, props.height, props.tiles], () => void show())
-watch(() => props.marker, syncPin, { deep: true })
 watch(() => MAP_CANVAS_LAYERS.map((l) => l.id).join('|'), () => { if (map.value && (overlay || missing.value)) mountLayers() })
-watch(() => [props.pinSelected, props.pinDraggable], syncPinState)
 watch(() => props.focus?.n, () => centerOn(props.focus))
 
 const zoomIn = () => map.value?.zoomIn(0.5)

@@ -1,20 +1,24 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { mapViewOf } from './map-view'
-import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, partyPosition, readMap, type FolderData, type LevelData, type SceneData } from '../core/map/data'
+import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
 import { anchorOf, deleteFeatures, deleteLayer, drawItems, featureName, findFeature, layerGeoJson, layersOn, patchLayer, placeChain, putLayers, readLayers, regionParents, scaleSceneLayers, setFeatureProps, type LayerStyle, type MapLayer } from '../core/map/layers'
 import { baseOf, drawState, toScenePx } from '../core/map/base'
 import type { LayerDraft, PackageMap } from '../core/map/feature-import'
 import type { LayerTileConfig } from '../core/map/tavern-map/layer-types'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps, subtreeOf } from '../core/map/tree'
-import { addScene, clearPosition, deleteScene, replaceScene, setPosition, withSceneFlag } from '../core/map/ops'
+import { addScene, deleteScene, replaceScene, withSceneFlag } from '../core/map/ops'
 import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
 import { importerFor, type ImportPreview, type MapImport } from '../core/map/import-registry'
+import { buildNearby, nearbyIndex, nearbyRadiusFraction, landing } from '../core/map/nearby'
+import { positionChain } from '../core/map/position-chain'
+import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
+import { useToastStore } from './toast'
 import { docId } from '../core/map/ids'
 import type { MapFolderOp, MapSceneOp } from '../rules/kernel/frame/commands-map'
 
@@ -35,6 +39,12 @@ function sniffImage(b: Uint8Array): string {
   return 'image/png'
 }
 
+interface PickRequest {
+  hint: string
+  accept(point: { x: number; y: number }, scale: number): boolean
+  cancel?(): void
+}
+
 export const useMapStore = defineStore('map', () => {
   const app = useAppStore()
   const campaign = useCampaignStore()
@@ -48,7 +58,11 @@ export const useMapStore = defineStore('map', () => {
   /** 树按显示顺序摊平（下拉用）。 */
   const flat = computed(() => flattenTree(tree.value))
   const byId = computed(() => new Map(scenes.value.map((s) => [s._id, s])))
-  const party = computed(() => partyPosition(read.value.view))
+  const members = shallowRef<Member[]>([])
+  const groups = computed(() => groupsOf(raw.value))
+  const subjects = computed(() => subjectsOf(members.value, groups.value, view.value.positions))
+  const focused = computed(() => subjects.value.find(s => s.who === local.value?.focus) ?? subjects.value[0])
+  const party = computed(() => focused.value.position ?? null)
   const ownerKey = computed(() => campaign.owner?.ownerKey ?? null)
   /** 本机状态（当前图、楼层、镜头……）；没有战役 = null。 */
   const local = computed(() => (ownerKey.value ? mapViewOf(ownerKey.value) : null))
@@ -145,13 +159,36 @@ export const useMapStore = defineStore('map', () => {
     return null
   })
   /** 进入 / 退出「点地图放我的位置」（顶中引导条）。 */
-  function startPicking(): void { if (ui.value && !placeBlocker.value && !readOnly.value) ui.value.picking = true }
-  function stopPicking(): void { if (ui.value) ui.value.picking = false }
+  const request = shallowRef<PickRequest | null>(null)
+  const pickHint = computed(() => (request.value?.hint ?? '点地图放置“我的位置”') + ' · Esc 取消')
+  function startPicking(next?: PickRequest): void {
+    if (!ui.value || placeBlocker.value || readOnly.value) return
+    stopPicking()
+    request.value = next ?? null
+    ui.value.picking = true
+  }
+  function stopPicking(): void {
+    const old = request.value
+    request.value = null
+    if (ui.value) ui.value.picking = false
+    old?.cancel?.()
+  }
+  function acceptPick(point: { x: number; y: number }, scale: number): void {
+    if (!ui.value?.picking) return
+    if (!request.value) return placeParty(point)
+    if (!request.value.accept(point, scale)) return
+    request.value = null
+    ui.value.picking = false
+  }
+  watch(() => campaign.contextVersion, () => {
+    stopPicking()
+    if (local.value) local.value.posHistory = []
+  })
   // 换图 / 换层：退出放位置；换图清掉选中。第一次算出当前图（刚打开、刚读进来）不算换图，保留上次的界面态。
   watch(() => [current.value?._id ?? null, level.value?._id ?? null] as const, ([scene, lv], [oldScene, oldLv]) => {
     const u = ui.value
     if (!u || oldScene === null) return
-    if (scene !== oldScene || lv !== oldLv) u.picking = false
+    if (scene !== oldScene || lv !== oldLv) stopPicking()
     if (scene !== oldScene) u.selected = null
   })
 
@@ -347,7 +384,9 @@ export const useMapStore = defineStore('map', () => {
   }
 
   // ───────── 要素图层（UNIT 3，执行文档 P8-U3_要素层；存档 map.layers[]，不经官方小窗——图层不是 FVTT 文档） ─────────
-  const layerRead = computed(() => readLayers(raw.value))
+  // 位置和半径变更沿用原图层，避免拖图章时重读全部要素。
+  const rawLayers = computed(() => (raw.value as { layers?: unknown } | undefined)?.layers)
+  const layerRead = computed(() => readLayers({ layers: rawLayers.value }))
   /** 全部图层（所有图）。 */
   const allLayers = computed(() => layerRead.value.layers)
   /** 当前图当前层上的图层。 */
@@ -502,17 +541,127 @@ export const useMapStore = defineStore('map', () => {
   }
 
   // ───────── 我的位置（P8-1 修订 §8-4：只有两个入口——右栏「我的位置」点地图放置；P8-2 起详情页 [移动到这里]） ─────────
-  /** 放到当前图当前层的某个点（像素坐标，必须在图内）。 */
-  function placeParty(point: { x: number; y: number }): void {
-    const s = current.value
-    if (!s) throw new Error('还没有打开地图')
-    if (placeBlocker.value) throw new Error(placeBlocker.value)
-    const w = s.width ?? 0, h = s.height ?? 0
-    if (!(point.x >= 0 && point.y >= 0 && point.x <= w && point.y <= h)) throw new Error('要点在地图里面')
-    write((map) => setPosition(map, PARTY, { scene: s._id, level: level.value!._id, point: { x: Math.round(point.x), y: Math.round(point.y) } }))
-    stopPicking()
+  const sceneScale = ref(1)
+  const onMap = computed(() => subjects.value.filter(({ position: p }) =>
+    p?.point && p.scene === current.value?._id && (!p.level || p.level === level.value?._id)))
+  const radiusPreview = ref<number | null>(null)
+  const radius = computed(() => nearbyRadiusFraction(radiusPreview.value ?? party.value?.radius))
+  const ringVisible = computed(() => !local.value?.ringWhileAdjusting || adjusting.value)
+  const adjusting = ref(false)
+  const fadeRing = ref(false)
+  const index = computed(() => nearbyIndex(featureItems.value))
+  const nearby = computed(() => partyMarker.value ? buildNearby(index.value, partyMarker.value, current.value!.width ?? 0, radius.value, current.value!.name) : [])
+  function chainFor(p?: PositionData) {
+    const s = p && byId.value.get(p.scene)
+    return s ? positionChain(scenesIn(view.value, atlasOf(s)), allLayers.value, p!) : []
   }
-  function clearParty(): void { write((map) => clearPosition(map, PARTY)) }
+  const chain = computed(() => chainFor(party.value ?? undefined))
+  function choose(who: string, jump = false) {
+    if (!local.value || !subjects.value.some(s => s.who === who)) return
+    stopPicking()
+    clearSelection()
+    local.value.focus = who
+    if (jump) locateParty()
+  }
+  // 移动、拆合和撤销同一次写入。历史只留变更涉及的旧记录。
+  function movePosition(change: PositionChange, who: string, mode: 'move' | 'radius' | 'undo' = 'move') {
+    const state = local.value
+    if (!state || readOnly.value) throw new Error('当前无法修改位置')
+    for (const p of change.positions) {
+      const scene = sceneOrThrow(p.scene)
+      const floor = p.level ? levelsOf(scene).find(l => l._id === p.level) : initialLevelOf(scene)
+      if (p.level && !floor) throw new Error('原楼层已删除')
+      if (!p.point) continue
+      if (!floor || !levelHasBase(floor)) throw new Error('请先导入底图')
+      const { x, y } = p.point
+      if (!(x >= 0 && y >= 0 && x <= (scene.width ?? 0) && y <= (scene.height ?? 0))) throw new Error('要点在地图里面')
+    }
+    const previous = { focus: focused.value.who, change: inverse(change, view.value.positions, groups.value, raw.value) }
+    write(raw => applyChange(raw, change))
+    if (mode === 'move') {
+      state.posHistory.push(previous)
+      if (state.posHistory.length > MAX_PIN_HISTORY) state.posHistory.shift()
+    }
+    state.focus = who
+  }
+  function undoPosition() {
+    const history = local.value?.posHistory
+    const entry = history?.at(-1)
+    if (!entry || !history) return
+    movePosition(JSON.parse(JSON.stringify(entry.change)), entry.focus, 'undo')
+    history.pop()
+    choose(entry.focus, true)
+    useToastStore().push('info', '已撤销：' + focused.value.name + (chain.value.length ? '回到' + chain.value.join(' · ') : '已回到未放置状态'))
+  }
+  function here(point: Point, at?: string): Destination {
+    if (!current.value || placeBlocker.value || !level.value) throw new Error(placeBlocker.value ?? '请先打开地图')
+    return { scene: current.value._id, level: level.value._id, point: { x: point.x, y: point.y }, at }
+  }
+  function placeParty(point: Point, at?: string, who = focused.value.who) {
+    const old = subjects.value.find(s => s.who === who)?.position
+    movePosition(movement(who, { ...here(point, at), radius: old?.radius }), who)
+    clearSelection()
+    if (!request.value) stopPicking()
+  }
+  function clearParty() {
+    const who = focused.value.who
+    movePosition(movement(who), who)
+    stopPicking()
+    clearSelection()
+  }
+  function setRadius(value: number) {
+    const p = party.value
+    if (p && value !== nearbyRadiusFraction(p.radius)) movePosition(movement(focused.value.who, { ...p, radius: nearbyRadiusFraction(value) }), focused.value.who, 'radius')
+  }
+  function moveToFeature(key: string) {
+    const point = featurePoint(key)
+    if (!point) return
+    if (featureItems.value.markers.some(m => m.key === key)) return placeParty(point, key)
+    const area = featureItems.value.regions.some(r => r.key === key)
+    startPicking({
+      hint: area ? '点区块里任一点' : '点线附近，自动吸附到线上',
+      accept(p, scale) {
+        const hit = landing(featureItems.value, key, p, 18 * scale)
+        if (!hit) {
+          useToastStore().push('info', area ? '请点在选中的区块内' : '请再靠近选中的线')
+          return false
+        }
+        placeParty(hit)
+        return true
+      },
+    })
+  }
+  function expandParty() {
+    const s = current.value
+    if (!s || !partyMarker.value) return
+    const change = expand(focused.value, 36 * sceneScale.value, s.width!, s.height!)
+    movePosition(change, change.positions[0].who)
+    clearSelection()
+  }
+  function splitParty(ids: string[], name: string, destination: Destination | 'pick' | 'beside') {
+    const team = subjects.value.find(s => s.who === PARTY)
+    const scene = current.value
+    if (!scene || !team?.position?.point) throw new Error('请先放置队伍')
+    const group = { id: docId(), name, members: [...ids] }
+    const commit = (at: Destination) => {
+      const source = subjects.value.find(s => s.who === PARTY)
+      if (!source) throw new Error('队伍已变动')
+      movePosition(split(source, group, at), groupKey(group.id))
+      clearSelection()
+      return true
+    }
+    if (destination === 'pick') startPicking({ hint: '点地图放置' + name, accept: p => commit(here(p)) })
+    else commit(destination === 'beside' ? beside(team.position, groups.value.length, 36 * sceneScale.value, scene.width!, scene.height!) : destination)
+  }
+  function gather(ids: string[], at: Destination) {
+    movePosition(merge(subjects.value, ids, at), PARTY)
+    choose(PARTY, true)
+  }
+  function destinationFor(key: string): Destination {
+    const point = featurePoint(key)
+    if (!point) throw new Error('找不到这个地点')
+    return here(point, key)
+  }
   /** 画布要居中到的点（每次请求换一个 n，画布看到就移过去）。 */
   const focus = ref<{ x: number; y: number; n: number } | null>(null)
   /** 画布居中到当前图上的一个点（场景像素；例：顶栏搜索选中）。 */
@@ -541,11 +690,13 @@ export const useMapStore = defineStore('map', () => {
   })
 
   return {
+    members, subjects, focused, onMap, sceneScale, nearby, radius, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
+    choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, inspectFile, readFile, placeImport, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels,
     deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
-    ui, selected, select, clearSelection, placeBlocker, startPicking, stopPicking,
+    ui, selected, select, clearSelection, placeBlocker, startPicking, stopPicking, pickHint, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, setLevelTiles, importPackage, importProgress,
   }

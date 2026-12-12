@@ -8,6 +8,7 @@ import { PAGE_TITLES, useUiStore, type PageId } from '../../stores/ui'
 import { useCheckTrayStore } from '../../stores/check-tray'
 import Icon from '../kit/Icon.vue'
 import ModalHost from '../kit/ModalHost.vue'
+import MapView from '../map/MapView.vue'
 import LibraryView from '../libview/LibraryView.vue'
 import HomeView from '../views/HomeView.vue'
 import SettingsView from '../views/SettingsView.vue'
@@ -28,18 +29,17 @@ const activeFamily = computed(() => (campaign.workspace ? app.svc().rules.get(ca
 const hasKernel = computed(() => !!campaign.workspace?.data?.kernel)
 const hasPeople = computed(() => hasSystemModule(activeFamily.value, hasKernel.value, 'people'))
 const activePeopleView = computed(() => (activeFamily.value ? SYSTEM_PANELS[activeFamily.value]?.people : undefined) ?? null)
-const hasMap = computed(() => hasSystemModule(activeFamily.value, hasKernel.value, 'map'))
-const activeMapView = computed(() => (activeFamily.value ? SYSTEM_PANELS[activeFamily.value]?.map : undefined) ?? null)
+const hasMap = computed(() => !!campaign.workspace)
 // 人物页按当前战役所属规则体系的模块开关成对挂载；无战役或未登记该模块的体系不显示
 const NAV = computed<NavItem[]>(() => [
   { id: 'home', label: '首页', icon: 'house' },
   ...(hasPeople.value && activePeopleView.value ? [{ id: 'people' as const, label: '人物', icon: 'users-three' }] : []),
-  ...(hasMap.value && activeMapView.value ? [{ id: 'map' as const, label: '地图', icon: 'map-trifold' }] : []),
+  ...(hasMap.value ? [{ id: 'map' as const, label: '地图', icon: 'map-trifold' }] : []),
   { id: 'dice', label: '骰盘', icon: 'dice-five' },
   { id: 'library', label: '库', icon: 'books', bottom: true },
   { id: 'settings', label: '设置', icon: 'gear', bottom: true },
 ])
-const activeView = computed(() => (ui.page === 'people' ? activePeopleView.value : ui.page === 'map' ? activeMapView.value : VIEWS[ui.page as Exclude<PageId, 'people' | 'map'>]))
+const activeView = computed(() => (ui.page === 'people' ? activePeopleView.value : ui.page === 'map' ? MapView : VIEWS[ui.page as Exclude<PageId, 'people' | 'map'>]))
 const VIEWS = { home: HomeView, settings: SettingsView, library: LibraryView }
 
 const vw = ref(window.innerWidth)
