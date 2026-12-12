@@ -112,7 +112,7 @@ export function mountPositions({ map, proj }: MapCanvasCtx) {
       if (e.type !== 'pointerup' || !enabled()) return
       const { hit, ll } = target(e, d)
       try {
-        store.placeParty(proj.toPixel(ll), hit?.key, who)
+        store.placeParty(hit ?? proj.toPixel(ll), hit?.key, who)
         choose()
         map.getContainer().focus({ preventScroll: true })
         if (hit) toast.push('info', subject.name + '在「' + hit.name + '」')

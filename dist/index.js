@@ -30893,14 +30893,14 @@ function Zge(e) {
 		saves: ee,
 		people: Se,
 		runtime: ne,
-		appVersion: "0.6.50",
+		appVersion: "0.6.51",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : j(e);
 		},
 		overrides: um(S),
 		libraryStamp: async () => `${(await a.published()).id}:${S.displayVersion}`
-	}), Te = /* @__PURE__ */ new Map(), Ee = new uge(i.derived, "0.6.50"), De = async () => `${(await a.published()).id}:${S.displayVersion}`;
+	}), Te = /* @__PURE__ */ new Map(), Ee = new uge(i.derived, "0.6.51"), De = async () => `${(await a.published()).id}:${S.displayVersion}`;
 	return {
 		library: ae,
 		texts: _.texts,
@@ -31664,7 +31664,7 @@ function d_e() {
 	return e;
 }
 // src/core/services.ts
-var wy = "0.6.50";
+var wy = "0.6.51";
 function Ty(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? d_e(), r = new $ge(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : t_e(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new e_e(r, {
 		rules: n,
@@ -155230,7 +155230,7 @@ function Tin({ map: e, proj: t }) {
 			if (h = null, d.hasPointerCapture(a.pointerId) && d.releasePointerCapture(a.pointerId), d.classList.remove("map-pin--dragging"), delete d.dataset.snap, !o.moved || (u.setLatLng(l), a.type !== "pointerup" || !p())) return;
 			let { hit: c, ll: f } = v(a, o);
 			try {
-				n.placeParty(t.toPixel(f), c?.key, s), _(), e.getContainer().focus({ preventScroll: !0 }), c && r.push("info", i.name + "在「" + c.name + "」");
+				n.placeParty(c ?? t.toPixel(f), c?.key, s), _(), e.getContainer().focus({ preventScroll: !0 }), c && r.push("info", i.name + "在「" + c.name + "」");
 			} catch (e) {
 				P7(e, "移动位置没成功");
 			}

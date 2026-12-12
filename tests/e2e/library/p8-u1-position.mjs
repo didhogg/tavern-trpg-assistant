@@ -104,7 +104,7 @@ try {
     await settle(300)
   }
   await drag(610,450)
-  check('拖动吸附、位置链',await ev("map.party.at?.endsWith('/客栈') && map.chain.join('/') === '客栈/海区/测试城'"))
+  check('拖动吸附、位置链',await ev("map.party.at?.endsWith('/客栈') && map.nearby[0].direction==='原地' && map.nearby[0].distancePercent===0 && map.chain.join('/') === '客栈/海区/测试城'"))
   await drag(663,430,true)
   check('Alt 自由放',await ev('!map.party.at && map.party.point.x > 650'))
   await page.keyboard.press('Control+z')
