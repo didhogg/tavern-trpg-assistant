@@ -137,9 +137,9 @@ try {
   check('面包屑集名打开地图集管理', (await tid('map-atlas-page').count()) === 1)
   await group('默认地图集').locator('[data-testid="map-atlas-load"]').click(); await settle(800)
   check('切回默认地图集：回到上次看的旅店；左栏只有本集的图', (await ev('map.current?.name')) === '旅店' && !(await treeNames()).includes('第一层'), JSON.stringify(await treeNames()))
-  await tid('map-tree-search').fill('第一'); await settle(400)
+  await tid('map-left-search').fill('第一'); await settle(400)
   check('左栏搜索只搜本集（搜不到别的集的图，给出去管理弹窗的入口）', (await page.locator('[data-testid="map-tree-found"] .map-line').count()) === 0 && (await page.locator('[data-testid="map-tree-found"] .map-link').count()) === 1)
-  await tid('map-tree-search').fill(''); await settle(300)
+  await tid('map-left-search').fill(''); await settle(300)
 
   // ───── 管理弹窗：搜图自动展开 + 高亮；排序 ─────
   await tid('map-atlas-manage').click(); await settle(500)

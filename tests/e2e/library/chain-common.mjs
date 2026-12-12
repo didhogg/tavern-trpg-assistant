@@ -13,9 +13,10 @@ export { freshProfile, sweepStale } from './profile-clone.mjs'
 export { E2E_PORT, baseDir, freshFromBase } from './e2e-base.mjs'
 
 // E2E_DIST=目录：构建到别处、不动工作区原有的 dist（startStatic 同一个变量）
-export async function buildAll({ outDir = process.env.E2E_DIST } = {}) {
+// define：额外的构建常量（例：地图外壳 e2e 打开测试用假登记 __MAP_SHELL_FIXTURE__，必须配专用 outDir，别污染正式 dist）
+export async function buildAll({ outDir = process.env.E2E_DIST, define } = {}) {
   await mkdir(work, { recursive: true })
-  await build({ configFile: `${root}vite.config.ts`, root, logLevel: 'error', ...(outDir ? { build: { outDir } } : {}) })
+  await build({ configFile: `${root}vite.config.ts`, root, logLevel: 'error', ...(outDir ? { build: { outDir } } : {}), ...(define ? { define } : {}) })
   await build({ configFile: false, root, logLevel: 'error', build: {
     lib: { entry: `${root}tests/e2e/library/harness.ts`, formats: ['es'], fileName: () => 'harness.js' },
     outDir: work, emptyOutDir: false,

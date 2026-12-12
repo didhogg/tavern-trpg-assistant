@@ -102,14 +102,14 @@ try {
   // 我的位置：右栏 [在地图上放置] → 点画布
   const clickCanvas = async (fx = 0.5, fy = 0.5) => { const b = await page.locator('[data-testid="map-canvas"]').boundingBox(); await page.mouse.click(b.x + b.width * fx, b.y + b.height * fy) }
   await page.locator('[data-testid="map-position-place"]').click(); await settle(300)
-  check('放置模式：画布顶部出现提示条', (await page.locator('[data-testid="map-place-bar"]').innerText()).includes('Esc 取消'))
+  check('放置模式：画布顶部出现提示条', (await page.locator('[data-testid="map-guide"]').innerText()).includes('Esc 取消'))
   await clickCanvas(0.5, 0.6); await settle(700)
   const pos1 = await ev(`camp.workspace.data.map.positions`)
   check('点画布放下我的位置：记 图 + 层 + 点（点在图里）', pos1.length === 1 && pos1[0].who === 'party' && pos1[0].scene === wd._id && pos1[0].level === wd.levels[0]._id && pos1[0].point && pos1[0].point.x > 0 && pos1[0].point.x < 3000 && pos1[0].point.y > 0 && pos1[0].point.y < 4524, JSON.stringify(pos1))
-  check('图钉画在画布上，提示条消失，右栏显示「深水城」', (await page.locator('[data-testid="map-canvas"] .map-pin').count()) === 1 && (await page.locator('[data-testid="map-place-bar"]').count()) === 0 && (await page.locator('[data-testid="map-position-where"]').innerText()).includes('深水城'))
+  check('图钉画在画布上，提示条消失，右栏显示「深水城」', (await page.locator('[data-testid="map-canvas"] .map-pin').count()) === 1 && (await page.locator('[data-testid="map-guide"]').count()) === 0 && (await page.locator('[data-testid="map-position-where"]').innerText()).includes('深水城'))
   await page.locator('[data-testid="map-position-move"]').click(); await settle(300)
   await page.keyboard.press('Escape'); await settle(400)
-  check('[移动] 后按 Esc：退出放置，位置不变', (await page.locator('[data-testid="map-place-bar"]').count()) === 0 && JSON.stringify(await ev(`camp.workspace.data.map.positions`)) === JSON.stringify(pos1))
+  check('[移动] 后按 Esc：退出放置，位置不变', (await page.locator('[data-testid="map-guide"]').count()) === 0 && JSON.stringify(await ev(`camp.workspace.data.map.positions`)) === JSON.stringify(pos1))
   await shot('03b-我的位置')
 
   // 新建「托瑞尔」，在设置里把深水城挂到它下面（下拉真点）
@@ -183,10 +183,10 @@ try {
 
   // 星标 12-12 晚去掉（地图集管理接替跨图快切，见 p8-u2a-atlas）
   check('没有星标按钮和星标区', (await page.locator('.map-row__star, [data-testid="map-stars"]').count()) === 0)
-  await page.locator('[data-testid="map-tree-search"]').fill('深水'); await settle(400)
+  await page.locator('[data-testid="map-left-search"]').fill('深水'); await settle(400)
   const found = await page.locator('[data-testid="map-tree-found"] .map-line').allInnerTexts()
   check('地图树顶部搜地图名', found.length === 1 && found[0].startsWith('深水城') && (await page.locator('[data-testid="map-tree"]').count()) === 0, found.join(' | '))
-  await page.locator('[data-testid="map-tree-search"]').fill(''); await settle(300)
+  await page.locator('[data-testid="map-left-search"]').fill(''); await settle(300)
 
   // 切页面再回来：当前图、楼层还在
   const before = await ev(`({ scene: map.current._id, level: map.level._id, cam: map.local.cameras[map.current._id] })`)

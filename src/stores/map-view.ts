@@ -23,12 +23,63 @@ export interface MapViewState {
   right: boolean | null
   /** 窄档下栏（我的位置 / 详情）展开着没有（null = 默认展开）。同样只由用户改。 */
   bottom: boolean | null
+  /** 地图页界面态（UNIT 0，驾驶员 12-12：切页面 / 关插件窗口再回来，界面停在上次的样子）。 */
+  ui: MapUiState
+}
+
+/** 选中的东西：哪种（详情种类登记表的 kind；'party' = 我的位置图钉）、编号、在哪张图上（换图就清掉）。 */
+export interface MapSelection { kind: string; id: string; scene: string }
+export interface MapUiState {
+  leftTab: string | null
+  /** 每个左栏标签自己的搜索字。 */
+  queries: Record<string, string>
+  /** 地图树收起的节点。 */
+  collapsed: string[]
+  /** 中 / 窄档左栏临时盖出来没有（宽度换档才收回）。 */
+  peek: boolean
+  /** 左栏 / 右栏的滚动位置（按位置名）。 */
+  scroll: Record<string, number>
+  /** 正在用的工具（工具登记表 id）。 */
+  tool: string | null
+  /** 开着的工作台、压成细条没有。 */
+  workbench: string | null
+  folded: boolean
+  /** 放「我的位置」中（顶中引导条）。 */
+  picking: boolean
+  selected: MapSelection | null
+  /** 每种东西上次看的详情标签。 */
+  detailTab: Record<string, string>
 }
 
 const STORAGE_KEY = 'trpg-assistant:map-view-v1'
 
-const blank = (): MapViewState => ({ scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null })
+const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {} })
+const blank = (): MapViewState => ({ scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null, ui: blankUi() })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+function strings<T>(v: unknown, keep: (x: unknown) => x is T): Record<string, T> {
+  const out: Record<string, T> = {}
+  if (isObject(v)) for (const [k, x] of Object.entries(v)) if (keep(x)) out[k] = x
+  return out
+}
+
+function sanitizeUi(raw: unknown): MapUiState {
+  const out = blankUi()
+  if (!isObject(raw)) return out
+  out.leftTab = str(raw.leftTab)
+  out.queries = strings(raw.queries, (x): x is string => typeof x === 'string')
+  if (Array.isArray(raw.collapsed)) out.collapsed = raw.collapsed.filter((x): x is string => typeof x === 'string')
+  out.peek = raw.peek === true
+  out.scroll = strings(raw.scroll, (x): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0)
+  out.tool = str(raw.tool)
+  out.workbench = str(raw.workbench)
+  out.folded = raw.folded === true
+  out.picking = raw.picking === true
+  const sel = raw.selected
+  if (isObject(sel) && str(sel.kind) && str(sel.id) && str(sel.scene)) out.selected = { kind: sel.kind as string, id: sel.id as string, scene: sel.scene as string }
+  out.detailTab = strings(raw.detailTab, (x): x is string => typeof x === 'string' && !!x)
+  return out
+}
 
 function sanitize(raw: unknown): MapViewState {
   const out = blank()
@@ -43,6 +94,7 @@ function sanitize(raw: unknown): MapViewState {
   if (typeof raw.left === 'boolean') out.left = raw.left
   if (typeof raw.right === 'boolean') out.right = raw.right
   if (typeof raw.bottom === 'boolean') out.bottom = raw.bottom
+  out.ui = sanitizeUi(raw.ui)
   return out
 }
 
@@ -68,6 +120,8 @@ watch(all, () => {
 }, { deep: true })
 
 /** 某个战役（按归属键）的地图本机状态；没有就建一份。 */
+export { sanitize as sanitizeMapView }
+
 export function mapViewOf(ownerKey: string): MapViewState {
   if (!all[ownerKey]) all[ownerKey] = blank()
   return all[ownerKey]

@@ -1,11 +1,11 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { mapViewOf } from './map-view'
-import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, backgroundOf, initialLevelOf, levelsOf, partyPosition, readMap, type FolderData, type LevelData, type SceneData } from '../core/map/data'
+import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, backgroundOf, initialLevelOf, isBlank, levelsOf, partyPosition, readMap, type FolderData, type LevelData, type SceneData } from '../core/map/data'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps, subtreeOf } from '../core/map/tree'
 import { addScene, clearPosition, deleteScene, replaceScene, setPosition, withSceneFlag } from '../core/map/ops'
 import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
@@ -117,6 +117,31 @@ export const useMapStore = defineStore('map', () => {
     if (st && s) st.levels[s._id] = levelId
   }
   function setSight(sight: 'full' | 'limited'): void { if (local.value) local.value.sight = sight }
+
+  // ───────── 界面态（UNIT 0；本机，切页面 / 关窗口再回来都在。工具、工作台按登记表开关，见 ui/map/shell.ts） ─────────
+  const ui = computed(() => local.value?.ui ?? null)
+  /** 选中的东西（只认当前这张图上的）。 */
+  const selected = computed(() => { const sel = ui.value?.selected; return sel && sel.scene === current.value?._id ? sel : null })
+  function select(kind: string, id: string): void { const u = ui.value, s = current.value; if (u && s) u.selected = { kind, id, scene: s._id } }
+  function clearSelection(): void { if (ui.value) ui.value.selected = null }
+  /** 当前这层能不能放我的位置（不能 = 原因）。 */
+  const placeBlocker = computed<string | null>(() => {
+    const s = current.value
+    if (!s) return '先打开一张地图'
+    if (isBlank(s)) return '这张图还没有底图，导入底图后才能放位置'
+    if (!level.value || !backgroundOf(level.value)) return '这一层还没有底图，换一层或先放底图'
+    return null
+  })
+  /** 进入 / 退出「点地图放我的位置」（顶中引导条）。 */
+  function startPicking(): void { if (ui.value && !placeBlocker.value && !readOnly.value) ui.value.picking = true }
+  function stopPicking(): void { if (ui.value) ui.value.picking = false }
+  // 换图 / 换层：退出放位置；换图清掉选中。第一次算出当前图（刚打开、刚读进来）不算换图，保留上次的界面态。
+  watch(() => [current.value?._id ?? null, level.value?._id ?? null] as const, ([scene, lv], [oldScene, oldLv]) => {
+    const u = ui.value
+    if (!u || oldScene === null) return
+    if (scene !== oldScene || lv !== oldLv) u.picking = false
+    if (scene !== oldScene) u.selected = null
+  })
 
   // ───────── 改（写存档） ─────────
   async function kernel<T extends MapSceneOp>(op: T): Promise<SceneData> {
@@ -327,10 +352,11 @@ export const useMapStore = defineStore('map', () => {
   function placeParty(point: { x: number; y: number }): void {
     const s = current.value
     if (!s) throw new Error('还没有打开地图')
-    if (!level.value || !backgroundOf(level.value)) throw new Error('这层还没有底图，导入底图后才能放位置')
+    if (placeBlocker.value) throw new Error(placeBlocker.value)
     const w = s.width ?? 0, h = s.height ?? 0
     if (!(point.x >= 0 && point.y >= 0 && point.x <= w && point.y <= h)) throw new Error('要点在地图里面')
     write((map) => setPosition(map, PARTY, { scene: s._id, level: level.value!._id, point: { x: Math.round(point.x), y: Math.round(point.y) } }))
+    stopPicking()
   }
   function clearParty(): void { write((map) => clearPosition(map, PARTY)) }
   /** 画布要居中到的点（每次请求换一个 n，画布看到就移过去）。 */
@@ -363,6 +389,7 @@ export const useMapStore = defineStore('map', () => {
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, inspectFile, readFile, placeImport, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels,
     deleteImpact, remove, placeParty, clearParty, locateParty, search, canSetParent: canParent,
+    ui, selected, select, clearSelection, placeBlocker, startPicking, stopPicking,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
   }
 })

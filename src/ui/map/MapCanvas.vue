@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // 地图画布（P8-1）：Leaflet 简单坐标（像素，见 core/map/coords.ts）显示一张底图；缩放按钮、看全图、镜头存本机。
 // 只显示：底图地址、镜头、我的位置图钉都由外面给，这里不改存档；放置模式下点图只把像素点交出去（pick）。
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+// 图钉（驾驶员 12-12）：点一下交出 pin-select（外面记成选中、描边高亮）；选中后可拖，松手交出 pin-move（外面写存档，写不进就弹回原处）。
+// 左下胶囊：缩放倍数 + 外面按登记表塞进来的项（slot status）。
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import L from 'leaflet'
 import { useAppStore } from '../../stores/app'
 import { boundsOf, cameraOf, centerOf, toLatLng, toPixel } from '../../core/map/coords'
@@ -10,14 +12,17 @@ import Icon from '../kit/Icon.vue'
 
 const props = defineProps<{
   src: string; width: number; height: number; camera: MapCamera | null; sceneKey: string
-  /** 我的位置图钉（像素点；不在这张图这层 = null）。不能拖（驾驶员 12-12：位置只有两个入口）。 */
+  /** 我的位置图钉（像素点；不在这张图这层 = null）。 */
   marker?: { x: number; y: number } | null
+  /** 图钉选中了（描边高亮）；能拖（选中、且没在放置 / 用工具、不是只读）。 */
+  pinSelected?: boolean
+  pinDraggable?: boolean
   /** 放置模式：点图交出像素点。 */
   picking?: boolean
   /** 要居中到的点（n 变了就移过去）。 */
   focus?: { x: number; y: number; n: number } | null
 }>()
-const emit = defineEmits<{ camera: [value: MapCamera]; missing: []; pick: [point: { x: number; y: number }]; focused: [] }>()
+const emit = defineEmits<{ camera: [value: MapCamera]; missing: []; pick: [point: { x: number; y: number }]; focused: []; 'pin-select': []; 'pin-move': [point: { x: number; y: number }]; blank: [] }>()
 const app = useAppStore()
 const host = ref<HTMLElement | null>(null)
 const map = shallowRef<L.Map | null>(null)
@@ -33,9 +38,28 @@ function syncPin(): void {
   if (!m) return
   const p = props.marker
   if (!p) { pin?.remove(); pin = null; return }
-  if (!pin) pin = L.marker(toLatLng(p.x, p.y), { icon: pinIcon, interactive: false, keyboard: false, title: '我的位置' }).addTo(m)
-  else pin.setLatLng(toLatLng(p.x, p.y))
+  if (!pin) {
+    pin = L.marker(toLatLng(p.x, p.y), { icon: pinIcon, interactive: true, keyboard: false, title: '我的位置', draggable: true, autoPan: true }).addTo(m)
+    pin.on('click', (e) => { L.DomEvent.stopPropagation(e); emit('pin-select') })
+    pin.on('dragstart', () => { dragging = true; emit('pin-select') })
+    pin.on('dragend', () => {
+      dragging = false
+      if (!pin) return
+      emit('pin-move', toPixel(pin.getLatLng()))
+      // 写进去了 = marker 变成新点；没写进去（拖到图外、只读）= 弹回原处
+      void nextTick(syncPin)
+    })
+  } else if (!dragging) pin.setLatLng(toLatLng(p.x, p.y))
+  syncPinState()
 }
+/** 选中描边、能不能拖。 */
+function syncPinState(): void {
+  if (!pin) return
+  pin.getElement()?.classList.toggle('map-pin--selected', !!props.pinSelected)
+  if (props.pinDraggable) pin.dragging?.enable(); else pin.dragging?.disable()
+}
+/** 正在拖图钉（拖的时候外面的点不往回拽）。 */
+let dragging = false
 /** 居中到要求的点，用掉就告诉外面（外面清掉，免得以后换图又居中一次）。 */
 function centerOn(f: { x: number; y: number } | null | undefined): void { if (!f || !map.value) return; map.value.panTo(toLatLng(f.x, f.y), { animate: false }); emit('focused') }
 let seq = 0
@@ -81,7 +105,9 @@ onMounted(() => {
   m.on('zoomend', () => { zoom.value = m.getZoom() })
   m.on('moveend', () => { if (overlay || missing.value) emit('camera', cameraOf(m.getCenter(), m.getZoom())) })
   m.on('click', (e: L.LeafletMouseEvent) => {
-    if (!props.picking) return
+    // 点在图钉上不算「点空白」（按实际点到的元素判断，不留状态：拖完图钉浏览器还会补一次点击）
+    if ((e.originalEvent.target as Element | null)?.closest?.('.map-pin')) return
+    if (!props.picking) { emit('blank'); return }
     const p = toPixel(e.latlng)
     if (p.x < 0 || p.y < 0 || p.x > props.width || p.y > props.height) return
     emit('pick', p)
@@ -95,6 +121,7 @@ onBeforeUnmount(() => { seq++; ro?.disconnect(); map.value?.remove(); map.value 
 
 watch(() => [props.src, props.sceneKey, props.width, props.height], () => void show())
 watch(() => props.marker, syncPin, { deep: true })
+watch(() => [props.pinSelected, props.pinDraggable], syncPinState)
 watch(() => props.focus?.n, () => centerOn(props.focus))
 
 const zoomIn = () => map.value?.zoomIn(0.5)
@@ -122,7 +149,7 @@ defineExpose({ fit, center: () => (map.value ? centerOf(map.value) : null) })
       </div>
     </div>
     <div class="map-corner map-corner--bl">
-      <span class="map-status" data-testid="map-zoom-text">{{ scaleText(zoom) }}</span>
+      <span class="map-status" data-testid="map-status"><span data-testid="map-zoom-text">{{ scaleText(zoom) }}</span><slot name="status" /></span>
     </div>
   </div>
 </template>

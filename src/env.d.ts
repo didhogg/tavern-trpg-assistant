@@ -9,3 +9,5 @@ declare module '*.css?inline' {
 }
 
 declare const __APP_VERSION__: string
+/** 地图外壳测试用假登记（只在 e2e p8-u0 的专用构建里为真）。 */
+declare const __MAP_SHELL_FIXTURE__: boolean

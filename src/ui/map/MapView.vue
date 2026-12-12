@@ -6,8 +6,11 @@
 //   中 440–719：左栏默认收成贴边耳标（点耳标盖在画布上打开），右栏照旧在右边；
 //   窄 <440：左栏同上，右栏挪到画布下面（可压成一条）。
 // 收放只用耳标。用户自己收起的栏，换宽度、放位置、切地图都不会自己弹出来；宽度一换档，中 / 窄档里临时盖出来的左栏收回。
+// UNIT 0 外壳补完：顶栏②工具条、右栏默认 / 详情两态、底部工作台（窄档悬窗）、左下胶囊、顶中引导条、左栏标签统一搜索——全按登记表（shell.ts / panels.ts）画。
+// 界面态全在本机 store（map.ui）：切页面、关插件窗口再回来都停在上次的样子（驾驶员 12-12）。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMapStore } from '../../stores/map'
+import { useModalStore } from '../../stores/modal'
 import { backgroundOf, isBlank, playerImageOf } from '../../core/map/data'
 import type { MapCamera } from '../../stores/map-view'
 import Icon from '../kit/Icon.vue'
@@ -15,8 +18,12 @@ import MoreMenu from '../kit/MoreMenu.vue'
 import Combobox from '../kit/Combobox.vue'
 import Segmented from '../kit/Segmented.vue'
 import MapCanvas from './MapCanvas.vue'
-import MapPositionCard from './MapPositionCard.vue'
+import MapToolbar from './MapToolbar.vue'
+import MapWorkbenchHost from './MapWorkbenchHost.vue'
+import MapDetailPanel from './MapDetailPanel.vue'
 import { MAP_LEFT_PANELS } from './panels'
+import { MAP_HOME_SECTIONS, MAP_STATUS_ITEMS, MAP_TOOLS, useMapShell } from './shell'
+import { useKeepScroll } from './keep-scroll'
 import { openAtlasManager, openImport, openSettings, reportError } from './actions'
 
 /** 地图页窄于这个宽度：左栏默认收起。 */
@@ -27,36 +34,49 @@ const STACK_WIDTH = 440
 const NARROW_WIDTH = 480
 
 const map = useMapStore()
+const modal = useModalStore()
+const shell = useMapShell()
 const root = ref<HTMLElement | null>(null)
-const width = ref(1000)
+/** 地图页宽度；第一次量到之前 = null（不算「换档」，免得一打开就把上次盖出来的左栏收掉）。 */
+const width = ref<number | null>(null)
 let ro: ResizeObserver | null = null
 onMounted(() => {
   if (root.value) { ro = new ResizeObserver((e) => { const w = e[0]?.contentRect.width; if (w) width.value = w }); ro.observe(root.value) }
   window.addEventListener('keydown', onKey, true)
 })
 onBeforeUnmount(() => { ro?.disconnect(); window.removeEventListener('keydown', onKey, true) })
-const layout = computed(() => (width.value >= LEFT_AUTO_WIDTH ? 'wide' : width.value >= STACK_WIDTH ? 'mid' : 'stack'))
-const narrow = computed(() => width.value <= NARROW_WIDTH)
+const w = computed(() => width.value ?? 1000)
+const layout = computed(() => (w.value >= LEFT_AUTO_WIDTH ? 'wide' : w.value >= STACK_WIDTH ? 'mid' : 'stack'))
+const narrow = computed(() => w.value <= NARROW_WIDTH)
 
 // 栏目：map.local.left / right / bottom 记本机，false = 用户自己收起的（谁都不会再自己打开）。
 // 左栏：宽档默认开；中 / 窄档默认收，用户点耳标临时盖出来（peek），宽度一换档就收回。
-const peek = ref(false)
+const peek = computed(() => !!map.ui?.peek)
 const leftOverlay = computed(() => layout.value !== 'wide')
 const leftOpen = computed(() => map.local?.left !== false && (!leftOverlay.value || peek.value))
 const rightOpen = computed(() => map.local?.right ?? true)
 const bottomOpen = computed(() => map.local?.bottom ?? true)
 function setSide(side: 'left' | 'right' | 'bottom', open: boolean): void {
   if (side === 'left') {
-    peek.value = open && leftOverlay.value
+    if (map.ui) map.ui.peek = open && leftOverlay.value
     // 中 / 窄档收起盖层只是关掉临时的，不算「用户把左栏收起」
     if ((open || !leftOverlay.value) && map.local) map.local.left = open
     return
   }
   if (map.local) map.local[side] = open
 }
-watch(layout, () => { peek.value = false })
-const leftTab = ref(MAP_LEFT_PANELS[0].id)
-const leftPanel = computed(() => MAP_LEFT_PANELS.find((p) => p.id === leftTab.value) ?? MAP_LEFT_PANELS[0])
+const tier = computed(() => (width.value === null ? null : layout.value))
+watch(tier, (_now, before) => { if (before !== null && map.ui) map.ui.peek = false })
+const leftPanel = computed(() => MAP_LEFT_PANELS.find((p) => p.id === map.ui?.leftTab) ?? MAP_LEFT_PANELS[0])
+function pickTab(id: string): void { if (map.ui) map.ui.leftTab = id }
+/** 当前左栏标签的搜索字（每个标签各记各的）。 */
+const leftQuery = computed({ get: () => map.ui?.queries[leftPanel.value.id] ?? '', set: (v: string) => { if (map.ui) map.ui.queries[leftPanel.value.id] = v } })
+const leftBody = ref<HTMLElement | null>(null)
+const rightBody = ref<HTMLElement | null>(null)
+const bottomBody = ref<HTMLElement | null>(null)
+useKeepScroll(leftBody, () => `left:${leftPanel.value.id}`)
+useKeepScroll(rightBody, () => (shell.detail.value ? 'right:detail' : 'right:home'))
+useKeepScroll(bottomBody, () => (shell.detail.value ? 'bottom:detail' : 'bottom:home'))
 
 // 顶栏：面包屑每级可点；窄屏只留当前这张 + 「‹」回上一级。▾ 只列当前图下面的全部子图（缩进 = 层级）。
 const crumbs = computed(() => (narrow.value ? map.breadcrumb.slice(-1) : map.breadcrumb))
@@ -84,13 +104,36 @@ function saveCamera(c: MapCamera): void { const s = map.current; if (s && map.lo
 /** 楼层条：高的在上；单层不显示。 */
 const floors = computed(() => [...map.levels].reverse())
 
-// 我的位置：放置模式（点画布放图钉）；Esc / [取消] 退出；换图换层也退出。不开关任何栏。
-const picking = ref(false)
-watch(() => [map.current?._id, map.level?._id], () => { picking.value = false })
-function onKey(e: KeyboardEvent): void { if (picking.value && e.key === 'Escape') { picking.value = false; e.stopPropagation() } }
+// 我的位置：放置模式（点画布放图钉，顶中引导条）；Esc / [取消] 退出；换图换层也退出（store）。不开关任何栏。
+const picking = computed(() => !!map.ui?.picking)
 function onPick(p: { x: number; y: number }): void {
-  try { map.placeParty(p); picking.value = false } catch (e) { reportError(e, '放位置没成功') }
+  try { map.placeParty(p) } catch (e) { reportError(e, '放位置没成功') }
 }
+// 图钉：点 = 选中（描边高亮）；选中后能拖（没在放置、没开工具、不是只读）；点空白 = 取消选中
+const pinSelected = computed(() => map.selected?.kind === 'party')
+const pinDraggable = computed(() => pinSelected.value && !picking.value && !map.ui?.tool && !map.readOnly)
+function selectPin(): void { if (map.party) map.select('party', map.party.who) }
+function onPinMove(p: { x: number; y: number }): void {
+  try { map.placeParty(p) } catch (e) { reportError(e, '移动位置没成功') }
+}
+/** ◎：有位置 = 跳过去居中；还没放 = 进入放位置（和右栏 [在地图上放置] 同一个动作）。 */
+const locateBlocker = computed(() => (map.partyScene ? null : map.readOnly ? '只读' : map.placeBlocker))
+function onLocate(): void { if (map.partyScene) map.locateParty(); else map.startPicking() }
+// 顶中引导条：放位置优先；否则当前工具登记的引导字
+const guide = computed(() => (picking.value ? { text: '点地图放置“我的位置” · Esc 取消', done: false } : shell.tool.value?.hint ? { text: shell.tool.value.hint, done: true } : null))
+// 工具：换图换层后当前层没底图了 = 要底图的工具退出
+watch(() => map.placeBlocker, (b) => { if (b && shell.tool.value?.needsImage) shell.exitTool() })
+/** Esc：放位置 → 工具 → 选中，一次退一样（有弹窗时交给弹窗）。 */
+function onKey(e: KeyboardEvent): void {
+  if (e.key !== 'Escape' || modal.visible) return
+  if (picking.value) map.stopPicking()
+  else if (map.ui?.tool) shell.exitTool()
+  else if (map.selected) map.clearSelection()
+  else return
+  e.stopPropagation()
+}
+const hasTools = computed(() => MAP_TOOLS.length > 0 && !!map.current)
+const detailName = computed(() => shell.detail.value?.name ?? null)
 </script>
 
 <template>
@@ -115,15 +158,21 @@ function onPick(p: { x: number; y: number }): void {
         <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="map-import-btn" aria-label="导入" :disabled="map.readOnly" @click="openImport()"><Icon name="plus" :size="14" /><template v-if="!narrow"> 导入</template></button>
       </div>
     </div>
+    <!-- 顶栏②：工具条（登记了工具、打开了地图才有） -->
+    <MapToolbar v-if="hasTools" :narrow="narrow" />
 
     <div class="map-body">
       <!-- 左栏（中 / 窄档打开时盖在画布上） -->
       <aside v-if="leftOpen" class="map-side map-side--left" :data-overlay="leftOverlay ? 'true' : undefined" aria-label="地图目录" data-testid="map-left">
         <div class="map-tabs" role="tablist">
-          <button v-for="p in MAP_LEFT_PANELS" :key="p.id" class="map-tab" type="button" role="tab" :aria-selected="p.id === leftPanel.id" @click="leftTab = p.id">{{ p.label }}</button>
+          <button v-for="p in MAP_LEFT_PANELS" :key="p.id" class="map-tab" type="button" role="tab" :aria-selected="p.id === leftPanel.id" :data-testid="`map-left-tab-${p.id}`" @click="pickTab(p.id)">{{ p.label }}</button>
           <button v-if="leftPanel.action" class="trpg-btn trpg-btn--small trpg-btn--quiet map-tabs__action" type="button" :data-testid="leftPanel.action.testid" @click="leftPanel.action.run()">{{ leftPanel.action.label }}</button>
         </div>
-        <component :is="leftPanel.component" />
+        <component :is="leftPanel.head" v-if="leftPanel.head" />
+        <input v-if="leftPanel.search" v-model="leftQuery" class="map-input map-filter" type="search" :placeholder="leftPanel.search" :aria-label="leftPanel.search" data-testid="map-left-search">
+        <div ref="leftBody" class="map-side__body" data-testid="map-left-body">
+          <component :is="leftPanel.component" :query="leftQuery" />
+        </div>
         <button class="map-ear map-ear--left" type="button" aria-label="收起地图目录" data-testid="map-ear-left" @click="setSide('left', false)"><Icon name="caret-left" :size="14" /></button>
       </aside>
 
@@ -165,41 +214,57 @@ function onPick(p: { x: number; y: number }): void {
           <MapCanvas
             v-else-if="map.current && shownSrc" :key="map.current._id" :src="shownSrc" :width="map.current.width ?? 4000" :height="map.current.height ?? 3000" :camera="camera"
             :scene-key="`${map.current._id}:${level?._id}`" :marker="map.partyMarker" :picking="picking" :focus="map.focus"
-            @camera="saveCamera" @pick="onPick" @focused="map.focus = null">
+            :pin-selected="pinSelected" :pin-draggable="pinDraggable"
+            @camera="saveCamera" @pick="onPick" @focused="map.focus = null" @pin-select="selectPin" @pin-move="onPinMove" @blank="map.clearSelection()">
+            <template #status>
+              <template v-for="it in MAP_STATUS_ITEMS" :key="it.id"><span class="map-status__sep" aria-hidden="true">│</span><component :is="it.component" /></template>
+            </template>
             <template #missing>
               <button class="trpg-btn trpg-btn--primary" type="button" :disabled="map.readOnly" @click="openSettings(map.current!._id)">去地图设置重新放图</button>
             </template>
           </MapCanvas>
-          <div v-if="picking" class="map-place-bar" role="status" data-testid="map-place-bar">
-            <span>点地图放置“我的位置” · Esc 取消</span>
-            <button class="trpg-btn trpg-btn--small" type="button" @click="picking = false">取消</button>
+          <!-- 顶中引导条（统一位置：放位置、工具引导；以后召唤 / 传送 / 模板落位也用它） -->
+          <div v-if="guide && map.current" class="map-guide" role="status" data-testid="map-guide">
+            <span>{{ guide.text }}</span>
+            <button v-if="guide.done" class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="map-guide-done" @click="shell.exitTool()">完成</button>
+            <button v-else class="trpg-btn trpg-btn--small" type="button" data-testid="map-guide-cancel" @click="map.stopPicking()">取消</button>
           </div>
           <div v-else-if="noPlayerNote" class="map-note-float" data-testid="map-no-player">这层没有玩家版，显示的是底图</div>
           <div v-if="map.current" class="map-corner map-corner--br">
             <div v-if="floors.length > 1" class="map-floors" role="group" aria-label="楼层" data-testid="map-floors">
               <button v-for="l in floors" :key="l._id" type="button" :aria-pressed="level?._id === l._id" @click="map.openLevel(l._id)">{{ l.name }}</button>
             </div>
-            <button class="map-locate" type="button" aria-label="回到我的位置" :disabled="!map.partyScene" :title="map.partyScene ? undefined : '还没放我的位置'" data-testid="map-locate" @click="map.locateParty()"><Icon name="crosshair-simple" /></button>
+            <button class="map-locate" type="button" :aria-label="map.partyScene ? '回到我的位置' : '放置我的位置'" :disabled="!!locateBlocker" :title="locateBlocker ?? (map.partyScene ? '回到我的位置' : '还没放我的位置：点这里在地图上放置')" data-testid="map-locate" @click="onLocate"><Icon name="crosshair-simple" /></button>
           </div>
           <template v-if="map.hasAny">
             <button v-if="!leftOpen" class="map-ear map-ear--left" type="button" aria-label="展开地图目录" data-testid="map-ear-left" @click="setSide('left', true)"><Icon name="caret-right" :size="14" /></button>
-            <button v-if="layout !== 'stack' && !rightOpen" class="map-ear map-ear--right" type="button" aria-label="展开右栏" data-testid="map-ear-right" @click="setSide('right', true)"><Icon name="caret-left" :size="14" /></button>
+            <button v-if="layout !== 'stack' && !rightOpen" class="map-ear map-ear--right" type="button" :aria-label="detailName ? `展开右栏（选中了：${detailName}）` : '展开右栏'" data-testid="map-ear-right" @click="setSide('right', true)"><Icon name="caret-left" :size="14" /><span v-if="detailName" class="map-ear__dot" data-testid="map-ear-dot" /></button>
           </template>
+          <!-- 窄档：工作台浮在画布上（照 tavern-map 网格悬窗） -->
+          <MapWorkbenchHost v-if="layout === 'stack' && map.current" float />
         </section>
+        <!-- 宽 / 中档：工作台贴画布底 -->
+        <MapWorkbenchHost v-if="layout !== 'stack' && map.current" :float="false" />
 
         <!-- 窄档：右栏挪到画布下面 -->
         <section v-if="layout === 'stack' && map.hasAny" class="map-bottom" :data-open="bottomOpen ? 'true' : 'false'" aria-label="我的位置" data-testid="map-bottom">
           <button class="map-bottom__toggle" type="button" :aria-label="bottomOpen ? '压成一条' : '展开'" :aria-expanded="bottomOpen" data-testid="map-bottom-toggle" @click="setSide('bottom', !bottomOpen)">
             <Icon :name="bottomOpen ? 'caret-down' : 'caret-up'" :size="14" />
-            <span v-if="!bottomOpen" class="map-bottom__strip">◎ 我的位置 · {{ map.partyScene?.name ?? '未设置' }}</span>
+            <span v-if="!bottomOpen" class="map-bottom__strip" data-testid="map-bottom-strip">{{ detailName ? `详情 · ${detailName}` : `◎ 我的位置 · ${map.partyScene?.name ?? '未设置'}` }}</span>
           </button>
-          <MapPositionCard v-if="bottomOpen" :picking="picking" @place="picking = true" />
+          <div v-if="bottomOpen" ref="bottomBody" class="map-side__body">
+            <MapDetailPanel v-if="detailName" />
+            <template v-else><component :is="sec.component" v-for="sec in MAP_HOME_SECTIONS" :key="sec.id" /></template>
+          </div>
         </section>
       </div>
 
       <!-- 右栏（宽 / 中档） -->
-      <aside v-if="layout !== 'stack' && rightOpen && map.hasAny" class="map-side map-side--right" aria-label="我的位置" data-testid="map-right">
-        <MapPositionCard :picking="picking" @place="picking = true" />
+      <aside v-if="layout !== 'stack' && rightOpen && map.hasAny" class="map-side map-side--right" :data-state="detailName ? 'detail' : 'home'" aria-label="我的位置" data-testid="map-right">
+        <div ref="rightBody" class="map-side__body" data-testid="map-right-body">
+          <MapDetailPanel v-if="detailName" />
+          <template v-else><component :is="sec.component" v-for="sec in MAP_HOME_SECTIONS" :key="sec.id" /></template>
+        </div>
         <button class="map-ear map-ear--right" type="button" aria-label="收起右栏" data-testid="map-ear-right" @click="setSide('right', false)"><Icon name="caret-right" :size="14" /></button>
       </aside>
     </div>
