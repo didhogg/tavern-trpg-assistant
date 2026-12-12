@@ -99,7 +99,7 @@
 .map-pos__actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .map-guide { position: absolute; z-index: 21; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 14px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--primary-tint-line); color: var(--text); font-size: var(--fs-sm); box-shadow: var(--shadow-2); white-space: nowrap; }
 .map-leaflet[data-picking='true'] .leaflet-container { cursor: crosshair; }
-.map-pin svg { width: 24px; height: 34px; display: block; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35)); }
+.map-pin svg { width: 24px; height: 34px; display: block; overflow: visible; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35)); }
 .map-pin path { fill: var(--primary); }
 .map-pin circle { fill: var(--surface); }
 
@@ -171,10 +171,11 @@
 .map-ear__dot { position: absolute; top: 4px; left: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface); }
 .map-status__sep { margin: 0 6px; color: var(--text3); }
 .map-pin { cursor: pointer; }
-.map-pin svg { overflow: visible; transform-origin: 50% 100%; transition: transform var(--dur-fast) var(--ease-std); }
-.map-pin--selected svg { transform: scale(1.15); filter: drop-shadow(0 0 1.5px var(--focus)) drop-shadow(0 0 1.5px var(--focus)) drop-shadow(0 0 4px var(--focus)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35)); } /* 选中 = 描边高亮（驾驶员 12-12） */
-.map-pin--selected path { stroke: var(--surface); stroke-width: 2px; paint-order: stroke; }
-.map-pin.leaflet-marker-draggable { cursor: grab; }
+.map-pin--selected path { stroke: var(--focus); stroke-width: 5px; paint-order: stroke; } /* 选中 = 描边高亮（驾驶员 12-12）。不用模糊滤镜：WebKit 拖动时滤镜会留拖影 */
+.map-pin--selected circle { stroke: var(--focus); stroke-width: 1px; }
+.map-pin--draggable { cursor: grab; touch-action: none; }
+.map-pin--dragging { cursor: grabbing; }
+.map-pin--dragging svg { filter: none; }
 .map-pos[data-selected='true'] { box-shadow: inset 3px 0 0 var(--primary); }
 
 /* 工作台：宽 / 中档贴画布底（最高 45%，⌄ 压成细条）；窄档 = 照 tavern-map 网格悬窗浮在画布上 */

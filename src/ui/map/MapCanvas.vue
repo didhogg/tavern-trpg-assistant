@@ -39,27 +39,56 @@ function syncPin(): void {
   const p = props.marker
   if (!p) { pin?.remove(); pin = null; return }
   if (!pin) {
-    pin = L.marker(toLatLng(p.x, p.y), { icon: pinIcon, interactive: true, keyboard: false, title: '我的位置', draggable: true, autoPan: true }).addTo(m)
+    pin = L.marker(toLatLng(p.x, p.y), { icon: pinIcon, interactive: true, keyboard: false, title: '我的位置' }).addTo(m)
     pin.on('click', (e) => { L.DomEvent.stopPropagation(e); emit('pin-select') })
-    pin.on('dragstart', () => { dragging = true; emit('pin-select') })
-    pin.on('dragend', () => {
-      dragging = false
-      if (!pin) return
-      emit('pin-move', toPixel(pin.getLatLng()))
-      // 写进去了 = marker 变成新点；没写进去（拖到图外、只读）= 弹回原处
-      void nextTick(syncPin)
-    })
-  } else if (!dragging) pin.setLatLng(toLatLng(p.x, p.y))
+    const el = pin.getElement()
+    el?.addEventListener('pointerdown', onPinDown)
+    el?.addEventListener('pointermove', onPinMove)
+    el?.addEventListener('pointerup', onPinUp)
+    el?.addEventListener('pointercancel', onPinUp)
+  } else if (!drag) pin.setLatLng(toLatLng(p.x, p.y))
   syncPinState()
 }
-/** 选中描边、能不能拖。 */
+/** 选中描边、能不能拖（拖动自己按指针事件做，见下）。 */
 function syncPinState(): void {
   if (!pin) return
-  pin.getElement()?.classList.toggle('map-pin--selected', !!props.pinSelected)
-  if (props.pinDraggable) pin.dragging?.enable(); else pin.dragging?.disable()
+  const el = pin.getElement()
+  el?.classList.toggle('map-pin--selected', !!props.pinSelected)
+  el?.classList.toggle('map-pin--draggable', !!props.pinDraggable)
 }
-/** 正在拖图钉（拖的时候外面的点不往回拽）。 */
-let dragging = false
+// 拖图钉：照 tavern-map 拖「我的位置」图章（layer-map.ts onUserStampDown / Move / Up）——按下抓住指针，按位移挪，松开交出新点，被打断就回原处。
+// 不用 Leaflet 自带的标记拖动：它全局一次只放一个拖动，真机上卡过一次（一个拖动没收尾，之后谁都拖不动）。
+let drag: { id: number; startX: number; startY: number; origin: L.Point; moved: boolean } | null = null
+function onPinDown(e: PointerEvent): void {
+  const m = map.value
+  if (!m || !pin || drag || !props.pinDraggable || e.button !== 0) return
+  e.preventDefault(); e.stopPropagation() // 不让地图跟着平移
+  drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, origin: m.latLngToContainerPoint(pin.getLatLng()), moved: false }
+  ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+  pin.getElement()?.classList.add('map-pin--dragging')
+}
+function onPinMove(e: PointerEvent): void {
+  const m = map.value
+  if (!m || !pin || !drag || e.pointerId !== drag.id) return
+  e.preventDefault()
+  const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY
+  if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 3) return
+  drag.moved = true
+  pin.setLatLng(m.containerPointToLatLng(drag.origin.add([dx, dy])))
+}
+function onPinUp(e: PointerEvent): void {
+  const d = drag
+  if (!pin || !d || e.pointerId !== d.id) return
+  drag = null
+  const el = e.currentTarget as Element
+  if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
+  pin.getElement()?.classList.remove('map-pin--dragging')
+  if (!d.moved) return
+  if (e.type === 'pointercancel') { syncPin(); return }
+  emit('pin-move', toPixel(pin.getLatLng()))
+  // 写进去了 = marker 变成新点；没写进去（拖到图外、只读）= 弹回原处
+  void nextTick(syncPin)
+}
 /** 居中到要求的点，用掉就告诉外面（外面清掉，免得以后换图又居中一次）。 */
 function centerOn(f: { x: number; y: number } | null | undefined): void { if (!f || !map.value) return; map.value.panTo(toLatLng(f.x, f.y), { animate: false }); emit('focused') }
 let seq = 0
