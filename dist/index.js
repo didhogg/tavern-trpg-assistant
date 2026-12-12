@@ -30881,14 +30881,14 @@ function Fge(e) {
 		saves: ee,
 		people: xe,
 		runtime: te,
-		appVersion: "0.6.48",
+		appVersion: "0.6.49",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : j(e);
 		},
 		overrides: Pm(S),
 		libraryStamp: async () => `${(await a.published()).id}:${S.displayVersion}`
-	}), we = /* @__PURE__ */ new Map(), Te = new Fhe(i.derived, "0.6.48"), Ee = async () => `${(await a.published()).id}:${S.displayVersion}`;
+	}), we = /* @__PURE__ */ new Map(), Te = new Fhe(i.derived, "0.6.49"), Ee = async () => `${(await a.published()).id}:${S.displayVersion}`;
 	return {
 		library: ie,
 		texts: _.texts,
@@ -31652,7 +31652,7 @@ function t_e() {
 	return e;
 }
 // src/core/services.ts
-var Ny = "0.6.48";
+var Ny = "0.6.49";
 function n_e(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? t_e(), r = new Lge(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : zge(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new Rge(r, {
 		rules: n,
@@ -151768,12 +151768,20 @@ var xen = ["data-picking"], Sen = {
 				preferCanvas: !0
 			});
 			s.value = e;
-			let t = 0, n = null, a = 0;
+			let t = e, n = 0, a = null, l = 0, f = !1, p;
 			o.value.addEventListener("wheel", (r) => {
-				r.preventDefault(), t += r.deltaY * (r.deltaMode === 1 ? 16 : r.deltaMode === 2 ? 400 : 1), n = e.mouseEventToContainerPoint(r), !a && (a = requestAnimationFrame(() => {
-					if (a = 0, s.value !== e) return;
-					let r = Math.max(e.getMinZoom(), Math.min(e.getMaxZoom(), e.getZoom() - t * .0015 / Math.LN2));
-					t = 0, n && r !== e.getZoom() && e.setZoomAround(n, r, { animate: !1 });
+				r.preventDefault(), n += r.deltaY * (r.deltaMode === 1 ? 16 : r.deltaMode === 2 ? 400 : 1), a = e.mouseEventToContainerPoint(r), !l && (l = requestAnimationFrame(() => {
+					if (l = 0, s.value !== e || !a) return;
+					let r = Math.max(e.getMinZoom(), Math.min(e.getMaxZoom(), e.getZoom() - n * .0015 / Math.LN2));
+					if (n = 0, r === e.getZoom()) return;
+					f ||= (t._stop(), t._moveStart(!0, !1), !0);
+					let i = e.getSize().divideBy(2), o = e.containerPointToLatLng(i.add(a.subtract(i).multiplyBy(1 - 1 / e.getZoomScale(r))));
+					t._move(o, r, {
+						pinch: !0,
+						round: !1
+					}), clearTimeout(p), p = setTimeout(() => {
+						f = !1, s.value === e && t._moveEnd(!0);
+					}, 200);
 				}));
 			}, { passive: !1 }), e.on("zoomend", () => {
 				c.value = e.getZoom();

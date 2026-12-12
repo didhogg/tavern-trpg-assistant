@@ -205,7 +205,13 @@ onMounted(() => {
   map.value = m
   // 滚轮缩放照 tavern-map（layer-map.ts onWheel / zoomAt）：每次滚轮按 exp(−deltaY × 0.0015) 连续缩放、不吸附、不排动画。
   // Leaflet 自带的滚轮缩放在动画进行中会丢掉后来的滚轮（又慢又一顿一顿），所以关掉自带的；同一帧里的滚轮合成一次。
-  let wheelDelta = 0, wheelAt: L.Point | null = null, wheelFrame = 0
+  // 走 Leaflet 双指缩放（TouchZoom）同一条路：开始 _moveStart、过程中 _move(…, { pinch: true })、停手 0.2 秒 _moveEnd。
+  // 不能用 setZoomAround(animate: false)：那条路每次都发 viewprereset，瓦片层会整层清空重载（缩放时瓦片一闪一闪，12-13 驾驶员报）；
+  // pinch 这条路旧瓦片留着跟着拉伸，新一级加载好才替掉。
+  type Gesture = { _stop(): void; _moveStart(zoomChanged: boolean, noMoveStart: boolean): unknown; _move(center: L.LatLng, zoom: number, data?: object): unknown; _moveEnd(zoomChanged: boolean): unknown }
+  const g = m as unknown as Gesture
+  let wheelDelta = 0, wheelAt: L.Point | null = null, wheelFrame = 0, wheeling = false
+  let wheelEnd: ReturnType<typeof setTimeout> | undefined
   host.value.addEventListener('wheel', (e: WheelEvent) => {
     e.preventDefault()
     wheelDelta += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1)
@@ -213,10 +219,17 @@ onMounted(() => {
     if (wheelFrame) return
     wheelFrame = requestAnimationFrame(() => {
       wheelFrame = 0
-      if (map.value !== m) return
+      if (map.value !== m || !wheelAt) return
       const z = Math.max(m.getMinZoom(), Math.min(m.getMaxZoom(), m.getZoom() - (wheelDelta * 0.0015) / Math.LN2))
       wheelDelta = 0
-      if (wheelAt && z !== m.getZoom()) m.setZoomAround(wheelAt, z, { animate: false })
+      if (z === m.getZoom()) return
+      if (!wheeling) { g._stop(); g._moveStart(true, false); wheeling = true }
+      // 以指针为中心缩放（Leaflet setZoomAround 的算法）
+      const half = m.getSize().divideBy(2)
+      const center = m.containerPointToLatLng(half.add(wheelAt.subtract(half).multiplyBy(1 - 1 / m.getZoomScale(z))))
+      g._move(center, z, { pinch: true, round: false })
+      clearTimeout(wheelEnd)
+      wheelEnd = setTimeout(() => { wheeling = false; if (map.value === m) g._moveEnd(true) }, 200)
     })
   }, { passive: false })
   m.on('zoomend', () => { zoom.value = m.getZoom() })
