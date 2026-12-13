@@ -243,6 +243,56 @@ export function setFeatureProps(raw: unknown, layerId: string, ids: readonly str
     return { ...f, properties: p }
   }))
 }
+// ───── 画图（UNIT 4，执行文档 P8-U4 §3）：加要素、换形状、恢复原位；撤销按「一条要素的原样」整条换回 ─────
+/** 插件在要素属性里的那一格（第一次改形状前的原形状记在 origin，[恢复原位] 用）。 */
+export const FEATURE_FLAG = 'trpg-assistant'
+/** 要素第一次被改之前的形状（没改过 = null）。 */
+export function featureOrigin(f: MapFeature): Geometry | null {
+  const p = f.properties[FEATURE_FLAG]
+  return isObject(p) && isObject(p.origin) && typeof p.origin.type === 'string' ? (p.origin as unknown as Geometry) : null
+}
+/** 加几条要素到一层（编号已由调用方给好）。 */
+export const addFeatures = (raw: unknown, layerId: string, features: readonly Feature[]): Record<string, unknown> =>
+  mapFeatures(raw, layerId, (fs) => [...fs, ...features.map((f) => structuredClone(f))])
+/** 换一条要素的形状。keepOrigin = 第一次改时把原形状记下（新画的、自己画的层不记）。 */
+export function setFeatureGeometry(raw: unknown, layerId: string, id: string, geometry: Geometry, keepOrigin: boolean): Record<string, unknown> {
+  return mapFeatures(raw, layerId, (fs) => fs.map((f, j) => {
+    if (rawFeatureId(f, j) !== id || !isObject(f)) return f
+    const p: Record<string, unknown> = { ...(isObject(f.properties) ? f.properties : {}) }
+    const mine: Record<string, unknown> = isObject(p[FEATURE_FLAG]) ? { ...(p[FEATURE_FLAG] as Record<string, unknown>) } : {}
+    if (keepOrigin && !isObject(mine.origin) && isObject(f.geometry)) { mine.origin = structuredClone(f.geometry); p[FEATURE_FLAG] = mine }
+    return { ...f, geometry: structuredClone(geometry), properties: p }
+  }))
+}
+/** 恢复原位：形状换回 origin，并删掉 origin。 */
+export function restoreFeature(raw: unknown, layerId: string, id: string): Record<string, unknown> {
+  return mapFeatures(raw, layerId, (fs) => fs.map((f, j) => {
+    if (rawFeatureId(f, j) !== id || !isObject(f) || !isObject(f.properties)) return f
+    const mine = f.properties[FEATURE_FLAG]
+    if (!isObject(mine) || !isObject(mine.origin)) return f
+    const { origin, ...rest } = mine
+    const p: Record<string, unknown> = { ...f.properties }
+    if (Object.keys(rest).length) p[FEATURE_FLAG] = rest; else delete p[FEATURE_FLAG]
+    return { ...f, geometry: origin, properties: p }
+  }))
+}
+/** 一条要素的原样（撤销记录用；没有 = null）。 */
+export function rawFeature(raw: unknown, layerId: string, id: string): Record<string, unknown> | null {
+  const l = layerList(raw).find((x) => idOf(x) === layerId)
+  if (!isObject(l) || !isObject(l.data) || !Array.isArray(l.data.features)) return null
+  const j = l.data.features.findIndex((f, k) => rawFeatureId(f, k) === id)
+  return j >= 0 && isObject(l.data.features[j]) ? structuredClone(l.data.features[j] as Record<string, unknown>) : null
+}
+/** 撤销 / 重做：整条要素换成给的原样（null = 删掉；原来没有 = 加在最后）。 */
+export function putRawFeature(raw: unknown, layerId: string, id: string, feature: Record<string, unknown> | null): Record<string, unknown> {
+  return mapFeatures(raw, layerId, (fs) => {
+    const j = fs.findIndex((f, k) => rawFeatureId(f, k) === id)
+    const next = [...fs]
+    if (feature === null) { if (j >= 0) next.splice(j, 1) } else if (j >= 0) next[j] = structuredClone(feature); else next.push(structuredClone(feature))
+    return next
+  })
+}
+
 /** 批量删要素。 */
 export const deleteFeatures = (raw: unknown, layerId: string, ids: readonly string[]): Record<string, unknown> => {
   const want = new Set(ids)

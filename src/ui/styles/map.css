@@ -302,3 +302,29 @@
 .map-finfo__meta .map-detail__where { padding: 0; color: inherit; }
 .map-finfo__meta { grid-template-columns: fit-content(36%) minmax(0, 1fr); overflow-wrap:anywhere; }
 .map-detail__where, .map-finfo__text { overflow-wrap:anywhere; }
+
+/* ───── UNIT 4 画图 / 网格 / 测距（骨架 §7.5） ───── */
+.map-draw, .map-grid-bench { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px 8px; }
+.map-draw__aux { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.map-draw__row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.map-draw__label { flex: none; min-width: 60px; color: var(--text2); font-size: var(--fs-xs); }
+.map-draw__kind { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 1px solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; white-space: nowrap; }
+.map-draw__kind:hover:not(:disabled) { background: var(--bg-hover); }
+.map-draw__kind[aria-pressed='true'] { background: var(--primary-tint); border-color: var(--primary-tint-line); color: var(--primary-text); font-weight: 600; }
+.map-draw__kind:disabled { opacity: 0.55; cursor: not-allowed; }
+.map-draw__sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.map-draw__size { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--text2); }
+.map-draw__size .map-input { width: 72px; }
+.map-draw__hint { color: var(--text3); font-size: var(--fs-xs); }
+.map-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface); }
+.map-seg button { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 0; border-radius: calc(var(--r-sm) - 2px); background: none; color: var(--text2); font: inherit; font-size: var(--fs-sm); cursor: pointer; white-space: nowrap; }
+.map-seg button[aria-pressed='true'] { background: var(--primary-tint); color: var(--primary-text); font-weight: 600; }
+.map-seg button:disabled { opacity: 0.5; cursor: not-allowed; }
+.map-grid-bench__range { flex: 1 1 120px; min-width: 100px; }
+.map-grid-bench__num { width: 80px; }
+.map-grid-bench__unit { width: 72px; }
+.map-status__link { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.map-status__link:disabled { color: var(--text3); cursor: default; text-decoration: none; }
+.map-grid-handle { display: grid; place-items: center; border-radius: 50%; background: rgba(243, 200, 127, 0.95); color: #2b1d0a; font: 600 10px ui-monospace, monospace; box-shadow: 0 0 0 2px rgba(20, 16, 12, 0.6); cursor: grab; }
+.map-grid-handle--scale { font-size: 13px; }
+.map-edit-pin { border-radius: 50%; background: #ffd666; box-shadow: 0 0 0 2px rgba(20, 16, 12, 0.75); cursor: grab; }

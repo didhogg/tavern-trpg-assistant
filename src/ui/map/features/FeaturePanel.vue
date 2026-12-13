@@ -11,6 +11,7 @@ import MoreMenu from '../../kit/MoreMenu.vue'
 import Checkbox from '../../kit/Checkbox.vue'
 import GroupCheck from '../../kit/GroupCheck.vue'
 import { openBatch, openDataImport, openLayerStyle, confirmDeleteLayer, exportLayer } from './actions'
+import { MAP_OBJECT_ROWS, objectKey } from './object-rows'
 
 const props = defineProps<{ query: string }>()
 const map = useMapStore()
@@ -61,13 +62,36 @@ function onMenu(l: MapLayer, key: string): void {
   else if (key === 'export') exportLayer(l.id)
   else if (key === 'delete') void confirmDeleteLayer(l.id)
 }
+// 物件层（UNIT 4 起登记：网格 / 墙与门 / 范围模板；骨架 §7.4 放在要素层上面）
+const objectRows = computed(() => MAP_OBJECT_ROWS.flatMap((r) => { const label = r.label(); return label !== null && (!q.value || label.toLowerCase().includes(q.value)) ? [{ id: r.id, key: objectKey(r.id), icon: r.icon, label }] : [] }))
+const allObjectKeys = computed(() => MAP_OBJECT_ROWS.filter((r) => r.label() !== null).map((r) => objectKey(r.id)))
+function setObject(key: string, on: boolean): void { const keys = [...hidden.value].filter((k) => k !== key); map.setHidden(on ? keys : [...keys, key]) }
+const setObjects = (on: boolean) => { const keys = [...hidden.value].filter((k) => !allObjectKeys.value.includes(k)); map.setHidden(on ? keys : [...keys, ...allObjectKeys.value]) }
 const reasonOf = (r: (typeof rows.value)[number]) => (r.state.state === 'mismatch' ? r.state.reason : null)
 </script>
 
 <template>
   <div class="map-features" data-testid="map-features">
     <div v-if="!map.current" class="map-empty">先打开一张地图</div>
-    <div v-else-if="!layers.length" class="map-empty" data-testid="map-features-empty">
+    <template v-else>
+    <div v-if="allObjectKeys.length" class="map-group" role="group" aria-label="物件层" data-testid="map-object-group">
+      <div class="map-group__head">
+        <span>物件层</span>
+        <span class="map-group__acts">
+          <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="!allObjectKeys.some((k) => hidden.has(k))" data-testid="map-objects-all" @click="setObjects(true)">全显</button>
+          <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="allObjectKeys.every((k) => hidden.has(k))" data-testid="map-objects-none" @click="setObjects(false)">全隐</button>
+        </span>
+      </div>
+      <div v-for="r in objectRows" :key="r.id" class="map-layer" :data-object="r.id" data-testid="map-object-row">
+        <div class="map-layer__row">
+          <span class="map-row__twist" aria-hidden="true" />
+          <Checkbox :model-value="!hidden.has(r.key)" :label="`显示 ${r.label}`" @update:model-value="(v: boolean) => setObject(r.key, v)" />
+          <Icon :name="r.icon" :size="14" />
+          <span class="map-layer__name">{{ r.label }}</span>
+        </div>
+      </div>
+    </div>
+    <div v-if="!layers.length" class="map-empty" data-testid="map-features-empty">
       <div>这张图还没有要素数据</div>
       <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="map.readOnly" data-testid="map-features-import" @click="openDataImport(map.current._id)"><Icon name="upload-simple" :size="14" /> 导入数据</button>
     </div>
@@ -107,6 +131,7 @@ const reasonOf = (r: (typeof rows.value)[number]) => (r.state.state === 'mismatc
         </div>
         <div v-if="!rows.length" class="map-empty">没有符合「{{ query }}」的图层或分类</div>
       </div>
+    </template>
     </template>
   </div>
 </template>

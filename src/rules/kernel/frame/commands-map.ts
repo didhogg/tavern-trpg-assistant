@@ -11,6 +11,9 @@ export type MapSceneOp =
   /** 加一层：官方 Level 默认名（Level.defaultName），底图可选。 */
   | { kind: 'addLevel'; data: Record<string, unknown>; level: { _id: string; src?: string | null } }
 
+/** 测距（UNIT 4，5e 地图模块用）：官方 foundry.grid 的网格类按核心「对角线」设定量一条折线（BaseGrid#measurePath）。type 照 CONST.GRID_TYPES（1 方格，2–5 六角）。 */
+export type MapMeasureOp = { grid: { type: number; size: number; distance: number; units: string }; waypoints: Array<{ x: number; y: number }> }
+
 /** 地图集 = 官方顶层场景文件夹（UNIT 2a 补）：字段交官方 Folder 类洗，type 固定 Scene。 */
 export type MapFolderOp = { kind: 'clean'; data: Record<string, unknown> }
 
@@ -32,6 +35,14 @@ export function createMapCommands() {
         return new Scene({ ...source, levels: [...source.levels, level] }).toObject()
       }
       return doc.toObject()
+    },
+    mapMeasure: async (op: MapMeasureOp): Promise<{ distance: number; spaces: number; diagonals: number }> => {
+      const { type, size, distance, units } = op.grid
+      const diagonals = g.game.settings.get('core', 'gridDiagonals')
+      const G = type === 1 ? g.foundry.grid.SquareGrid : g.foundry.grid.HexagonalGrid
+      const grid = new G({ size, distance, units, diagonals, ...(type >= 2 ? { columns: type >= 4, even: type === 3 || type === 5 } : {}) })
+      const r = grid.measurePath(op.waypoints)
+      return { distance: r.distance, spaces: r.spaces, diagonals: r.diagonals }
     },
     mapFolder: async (op: MapFolderOp): Promise<Record<string, unknown>> => {
       const Folder = g.CONFIG.Folder.documentClass

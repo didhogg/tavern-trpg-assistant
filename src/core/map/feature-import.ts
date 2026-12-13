@@ -35,6 +35,8 @@ export interface PackageMap {
   /** 图标图集 / 图标字体（MapGenie 原图标），字节由调用方存进图片表，样式里记地址。 */
   icons: { atlas?: { blob: Blob; frames: Record<string, unknown> }; font?: { blob: Blob; family: string; glyphs: Record<string, string> } }
   counts: { places: number; regions: number; roads: number; customPins: number; movedPins: number }
+  /** 包里校准过的网格（tavern-map LayerGridConfig 原样，0..1 坐标；UNIT 4 读进官方 Scene.grid）。 */
+  grid?: NonNullable<LayerMapPackage['grid']>
 }
 
 /** tavern-map 包 → 一张场景的东西。personal = 备份包里的个人数据：这次取图钉（自建的、挪过的；驾驶员 12-12）和挂在地点上的改过的来源文字、补的链接；
@@ -104,6 +106,7 @@ export function packageToMap(pkg: LayerMapPackage, personal: BackupPersonal | nu
   }
   return {
     name: pkg.name, width, height, base, baseNote, layers,
+    ...(pkg.grid ? { grid: pkg.grid } : {}),
     icons: {
       ...(pkg.iconAtlas ? { atlas: { blob: pkg.iconAtlas.image, frames: pkg.iconAtlas.frames as unknown as Record<string, unknown> } } : {}),
       ...(pkg.iconFont ? { font: { blob: pkg.iconFont.data, family: pkg.iconFont.family, glyphs: pkg.iconFont.glyphs } } : {}),

@@ -7,6 +7,9 @@
 | Leaflet 1.9.4 | 地图页底座（P8-1：单张底图像素坐标显示、拖动、缩放；P8-0 定案 B） | BSD-2-Clause |
 | tavern-map `src/layer-image.ts` 的读图片尺寸（`src/core/map/image-read.ts`，整段搬入，注明改动） | 导入底图时读图片宽高 | 驾驶员自己的项目 |
 | tavern-map 0.16.21 要素层模块（`src/core/map/tavern-map/`：layer-types（类型部分）、layer-zip、layer-image、layer-import、mapgenie-icons、layer-source、layer-backup（读包部分）、overlay-formats、overlay-read（去掉 HOI4 一处）、overlay-detect、overlay-time、overlay-types（两个外部类型换占位）、layer-polyline、layer-regions、layer-roads；`src/ui/map/features/renderer.ts` 搬 layer-map 的画法几段并改到 Leaflet，文件头写明改动） | P8 UNIT 3：认包 / 读 GIS / 区块上级链 / 道路索引 / 画要素 | 驾驶员自己的项目 |
+| Leaflet-Geoman 免费版 2.20.8（@geoman-io/leaflet-geoman-free） | 地图画图：打点 / 折线 / 多边形 / 矩形 / 圆、拖顶点、吸附已有点和边（UNIT 4；构建时给它注入插件自己的 Leaflet，不挂全局） | MIT |
+| honeycomb-grid 4.1.5 | 六角网格坐标：点在哪一格、格心、格角（UNIT 4，`src/core/map/grid.ts`） | MIT |
+| tavern-map 网格校准与距离文字（`layer-map.ts` drawGrid / 网格拉手 / Alt+滚轮、`layer-distance.ts` roundAmount / formatCellDistance，搬进 `src/core/map/grid.ts`、`src/ui/map/draw/`，注明改动） | 网格画法与校准手感、距离显示（UNIT 4） | 驾驶员自己的项目 |
 | topojson-client 3.1.0 | 读 TopoJSON（UNIT 3） | ISC |
 | @tmcw/togeojson 7.1.4 | 读 KML / KMZ / GPX（UNIT 3） | BSD-2-Clause |
 | shpjs 6.2.0 | 读 Shapefile（zip）（UNIT 3） | MIT |

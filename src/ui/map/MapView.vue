@@ -28,6 +28,7 @@ import { openAtlasManager, openImport, openSettings, reportError } from './actio
 // UNIT 3 要素层：往外壳的登记表里登记（左栏「要素」、画布图层、详情、批量清单、搜索来源）
 import './features/register'
 import './position/register'
+import './draw/register'
 import { useMapMembers } from './systems'
 
 /** 地图页窄于这个宽度：左栏默认收起。 */

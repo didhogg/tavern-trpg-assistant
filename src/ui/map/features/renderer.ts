@@ -15,6 +15,7 @@ import type { LayerCategory, LayerRegion, LayerStreet } from '../../../core/map/
 import { pointInRing } from '../../../core/map/tavern-map/layer-regions'
 import { buildRoadIndex, nearestRoad, roadRank, roadsInRect, type RoadIndex } from '../../../core/map/tavern-map/layer-roads'
 import { PALETTE } from '../../../core/map/tavern-map/layer-import'
+import { SceneCanvas } from '../scene-canvas'
 
 const IMAGE_FIT_MARGIN = 0.94
 const LABEL_IMAGE_ZOOM = 1.7
@@ -45,9 +46,7 @@ export interface RenderData {
 }
 export interface RenderView { tiles: boolean; minTileZoom: number | null; sceneW: number; sceneH: number }
 
-export class FeatureRenderer {
-  private readonly canvas: HTMLCanvasElement
-  private readonly pane: HTMLElement
+export class FeatureRenderer extends SceneCanvas {
   private data: RenderData = { regions: [], streets: [], markers: [], categories: new Map(), atlases: new Map(), kinds: new Map() }
   private selected: string | null = null
   private readonly labelCells = new Set<string>()
@@ -59,34 +58,15 @@ export class FeatureRenderer {
   private streetLabelCache = new Map<string, { x: number; y: number; angle: number }>()
   private readonly markerIconCache = new Map<string, HTMLCanvasElement>()
   private fitZoom = 0
-  private zooming = false
-  private frame = 0
-  /** 场景像素 → 画布像素：[a, b, c, d, e, f]，sx = a·x + c·y + e，sy = b·x + d·y + f（见文件头 ⑥）。 */
-  private affine: [number, number, number, number, number, number] = [1, 0, 0, 1, 0, 0]
-  /** 上次画的时候地图的中心 / 缩放（缩放动画时按它算画布要怎么缩放）。 */
-  private drawnAt: { center: L.LatLng; zoom: number } | null = null
-
-  constructor(private readonly map: L.Map, private readonly proj: MapProjection, private readonly view: RenderView) {
-    this.pane = map.getPane('trpgFeatures') ?? map.createPane('trpgFeatures')
-    this.pane.style.zIndex = '450'
-    this.pane.style.pointerEvents = 'none'
-    this.canvas = L.DomUtil.create('canvas', 'map-features leaflet-zoom-animated', this.pane) as HTMLCanvasElement
-    this.canvas.style.transformOrigin = '0 0'
-    this.canvas.dataset.testid = 'map-features'
-    map.on('move zoomend resize viewreset', this.request, this)
-    map.on('zoomanim', this.onZoomAnim, this)
-    map.on('zoomend', this.onZoomEnd, this)
+  constructor(map: L.Map, proj: MapProjection, private readonly view: RenderView) {
+    super(map, proj, view.sceneW, view.sceneH, { pane: 'trpgFeatures', zIndex: 450, className: 'map-features', testid: 'map-features' })
     this.measureFit()
     map.on('resize', this.measureFit, this)
   }
 
-  dispose(): void {
-    cancelAnimationFrame(this.frame)
-    this.map.off('move zoomend resize viewreset', this.request, this)
-    this.map.off('zoomanim', this.onZoomAnim, this)
-    this.map.off('zoomend', this.onZoomEnd, this)
+  override dispose(): void {
     this.map.off('resize', this.measureFit, this)
-    this.canvas.remove()
+    super.dispose()
   }
 
   setData(data: RenderData): void {
@@ -107,51 +87,10 @@ export class FeatureRenderer {
   }
   setSelected(key: string | null): void { this.selected = key; this.request() }
 
-  /** 缩放动画：照 Leaflet 自带画布（Renderer._updateTransform）把上次画好的整张画布缩放、平移到动画终点，动画完了再重画。 */
-  private onZoomAnim(e: L.ZoomAnimEvent): void {
-    this.zooming = true
-    if (!this.drawnAt) return
-    const scale = this.map.getZoomScale(e.zoom, this.drawnAt.zoom)
-    const internal = this.map as unknown as { _getNewPixelOrigin(center: L.LatLng, zoom: number): L.Point }
-    const offset = this.map.getSize().multiplyBy(-0.5 * scale).add(this.map.project(this.drawnAt.center, e.zoom)).subtract(internal._getNewPixelOrigin(e.center, e.zoom))
-    L.DomUtil.setTransform(this.canvas, offset, scale)
-  }
-  private onZoomEnd(): void { this.zooming = false; this.request() }
   private measureFit(): void { this.fitZoom = this.map.getBoundsZoom(L.latLngBounds(this.proj.toLatLng(0, this.view.sceneH), this.proj.toLatLng(this.view.sceneW, 0)), false) }
-  request(): void { cancelAnimationFrame(this.frame); this.frame = requestAnimationFrame(() => this.draw()) }
-
   /** tavern-map 的「视图缩放」（见文件头 ②）。 */
   private zoom(): number { return this.view.tiles ? this.map.getZoom() : 2 ** (this.map.getZoom() - this.fitZoom) / IMAGE_FIT_MARGIN }
-  /** 按现在的地图位置重算换算系数（见文件头 ⑥）：取场景的 (0,0) / (宽,0) / (0,高) 三点经 Leaflet 换一次。 */
-  private refreshAffine(): void {
-    const w = this.view.sceneW || 1, h = this.view.sceneH || 1
-    const at = (x: number, y: number) => this.map.latLngToContainerPoint(this.proj.toLatLng(x, y))
-    const o = at(0, 0), px = at(w, 0), py = at(0, h)
-    this.affine = [(px.x - o.x) / w, (px.y - o.y) / w, (py.x - o.x) / h, (py.y - o.y) / h, o.x, o.y]
-  }
-  private project(x: number, y: number): [number, number] { const [a, b, c, d, e, f] = this.affine; return [a * x + c * y + e, b * x + d * y + f] }
-  private unproject(sx: number, sy: number): [number, number] {
-    const [a, b, c, d, e, f] = this.affine
-    const det = a * d - b * c || 1, dx = sx - e, dy = sy - f
-    return [(d * dx - c * dy) / det, (a * dy - b * dx) / det]
-  }
-
-  draw(): void {
-    if (this.zooming) return
-    const size = this.map.getSize()
-    const width = size.x || 1, height = size.y || 1
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
-    L.DomUtil.setPosition(this.canvas, this.map.containerPointToLayerPoint([0, 0]))
-    this.drawnAt = { center: this.map.getCenter(), zoom: this.map.getZoom() }
-    this.refreshAffine()
-    if (this.canvas.width !== Math.round(width * dpr) || this.canvas.height !== Math.round(height * dpr)) {
-      this.canvas.width = Math.round(width * dpr); this.canvas.height = Math.round(height * dpr)
-      this.canvas.style.width = `${width}px`; this.canvas.style.height = `${height}px`
-    }
-    const context = this.canvas.getContext('2d')
-    if (!context) return
-    context.setTransform(dpr, 0, 0, dpr, 0, 0)
-    context.clearRect(0, 0, width, height)
+  protected paint(context: CanvasRenderingContext2D, width: number, height: number): void {
     this.drawRegions(context)
     this.drawRoads(context, width, height)
     this.labelCells.clear()

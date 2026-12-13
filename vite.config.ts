@@ -8,6 +8,14 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 
 export default defineConfig({
   plugins: [vue(), {
+    // Leaflet-Geoman（UNIT 4 画图）运行时找全局 L：给它塞进插件自己那份 Leaflet，不往宿主页面挂全局 window.L（免得和别的扩展打架）。
+    name: 'geoman-own-leaflet',
+    enforce: 'pre',
+    transform(code, id) {
+      if (id.replace(/\\/g, '/').includes('/@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.js')) return { code: `import L from 'leaflet';\n${code}`, map: null }
+      return null
+    },
+  }, {
     name: 'workspace-worker',
     apply: 'build',
     // 存档后台线程单独打包（不进主包）。

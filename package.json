@@ -1,6 +1,6 @@
 {
   "name": "tavern-trpg-assistant",
-  "version": "0.6.53",
+  "version": "0.6.54",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -23,12 +23,14 @@
   "dependencies": {
     "@codemirror/lang-json": "^6.0.1",
     "@dice-roller/rpg-dice-roller": "^5.5.1",
+    "@geoman-io/leaflet-geoman-free": "^2.20.8",
     "@noble/hashes": "^2.4.0",
     "@tmcw/togeojson": "7.1.4",
     "codemirror": "^6.0.1",
     "dexie": "^4.4.7",
     "fflate": "^0.8.3",
     "flatgeobuf": "4.6.1",
+    "honeycomb-grid": "^4.1.5",
     "json-source-map": "^0.6.1",
     "leaflet": "^1.9.4",
     "papaparse": "5.7.1",

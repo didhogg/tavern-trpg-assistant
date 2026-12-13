@@ -4,6 +4,7 @@ import { useMapStore } from '../../../stores/map'
 import { categoryName, featureCategory, featureName, LAYER_KINDS } from '../../../core/map/layers'
 import Checkbox from '../../kit/Checkbox.vue'
 import Icon from '../../kit/Icon.vue'
+import { formatCellDistance } from '../../../core/map/grid'
 import { reportError } from '../actions'
 
 const map = useMapStore()
@@ -17,6 +18,12 @@ const kinds = computed(() => [
 ].filter(k => k.show))
 watch(kinds, list => { if (!list.some(k => k.key === filter.value)) filter.value = 'all' })
 watch(filter, () => { limit.value = 50 })
+// 有网格（UNIT 4）：半径和距离按格与换算单位（骨架 §7.2.2）；存的仍是「占图宽的比例」（UNIT 1 数据不变）
+const sceneW = computed(() => map.current?.width ?? 0)
+const perCell = computed(() => (map.gridOn && sceneW.value ? map.gridOn.size / sceneW.value : null))
+const cellsOf = (fraction: number) => (perCell.value ? fraction / perCell.value : null)
+const radiusValue = computed(() => { const c = cellsOf(map.radius); return c === null ? +(map.radius * 100).toFixed(4) : +c.toFixed(2) })
+const radiusText = computed(() => { const c = cellsOf(map.radius); return c === null ? (map.radius * 100).toFixed(1) + '% 图宽' : formatCellDistance(c, map.gridOn) })
 const filtered = computed(() => map.nearby.filter(r => filter.value === 'all' || r.kind === filter.value))
 const rows = computed(() => filtered.value.slice(0,limit.value).flatMap(row => {
   const hit = map.featureAt(row.key)
@@ -24,7 +31,8 @@ const rows = computed(() => filtered.value.slice(0,limit.value).flatMap(row => {
   const { layer, feature } = hit
   const kind = LAYER_KINDS.find(k => k.kind === layer.kind)!
   const category = categoryName(layer,featureCategory(layer,feature)) ?? kind.label
-  const detail = [row.adjacent ? '相邻' + category : category, +row.distancePercent.toFixed(2) + '%', row.direction]
+  const cells = cellsOf(row.distancePercent / 100)
+  const detail = [row.adjacent ? '相邻' + category : category, cells === null ? +row.distancePercent.toFixed(2) + '%' : formatCellDistance(cells, map.gridOn), row.direction]
   return [{ key: row.key, name: featureName(layer, feature), detail: detail.join(' · '), icon: kind.icon, kind: layer.kind }]
 }))
 function select(key: string, kind: string) {
@@ -71,10 +79,10 @@ function applyPercent(event: Event) {
   const field = event.target as HTMLInputElement
   const value = field.valueAsNumber
   if (Number.isFinite(value)) {
-    try { map.setRadius(value / 100) }
+    try { map.setRadius(perCell.value ? value * perCell.value : value / 100) }
     catch (error) { reportError(error, '调整半径没成功') }
   }
-  field.value = String(+(map.radius * 100).toFixed(4))
+  field.value = String(radiusValue.value)
   release()
 }
 onBeforeUnmount(reset)
@@ -83,10 +91,11 @@ onBeforeUnmount(reset)
 <template>
   <div v-if="map.local" class="map-near" data-testid="map-near">
     <div class="map-range">附近半径
-      <label><input type="number" class="map-input" min="0.1" max="80" step="any" inputmode="decimal" aria-label="附近半径占图宽百分比" data-testid="map-percent"
-        :value="+(map.radius * 100).toFixed(4)" :disabled="map.readOnly" @focus="show" @blur="applyPercent"
-        @keydown.enter.prevent="($event.target as HTMLInputElement).blur()" @keydown.esc.stop="($event.target as HTMLInputElement).value = String(+(map.radius * 100).toFixed(4)); ($event.target as HTMLInputElement).blur()"> % 图宽</label>
-      <input type="range" aria-label="附近半径" min="1" max="800" :value="Math.round(map.radius * 1000)" :aria-valuetext="(map.radius * 100).toFixed(1) + '% 图宽'" :disabled="map.readOnly" data-testid="map-radius"
+      <label><input type="number" class="map-input" :min="perCell ? undefined : 0.1" :max="perCell ? undefined : 80" step="any" inputmode="decimal" :aria-label="perCell ? '附近半径（格）' : '附近半径占图宽百分比'" data-testid="map-percent"
+        :value="radiusValue" :disabled="map.readOnly" @focus="show" @blur="applyPercent"
+        @keydown.enter.prevent="($event.target as HTMLInputElement).blur()" @keydown.esc.stop="($event.target as HTMLInputElement).value = String(radiusValue); ($event.target as HTMLInputElement).blur()"> {{ perCell ? '格' : '% 图宽' }}</label>
+      <small v-if="perCell && map.gridOn" class="map-row__meta" data-testid="map-radius-unit">{{ radiusText }}</small>
+      <input type="range" aria-label="附近半径" min="1" max="800" :value="Math.round(map.radius * 1000)" :aria-valuetext="radiusText" :disabled="map.readOnly" data-testid="map-radius"
         @pointerdown="held = true; show()" @pointerup="release" @pointercancel="held = false; reset()" @input="preview" @change="commit">
     </div>
     <Checkbox v-model="map.local.ringWhileAdjusting" label="附近圈只在调整范围时显示" @update:model-value="reset">附近圈只在调整范围时显示</Checkbox>

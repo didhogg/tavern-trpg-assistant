@@ -9022,6 +9022,23 @@ function uf() {
 			}
 			return n.toObject();
 		},
+		mapMeasure: async (e) => {
+			let { type: t, size: n, distance: r, units: i } = e.grid, a = cf.game.settings.get("core", "gridDiagonals"), o = new (t === 1 ? cf.foundry.grid.SquareGrid : cf.foundry.grid.HexagonalGrid)({
+				size: n,
+				distance: r,
+				units: i,
+				diagonals: a,
+				...t >= 2 ? {
+					columns: t >= 4,
+					even: t === 3 || t === 5
+				} : {}
+			}).measurePath(e.waypoints);
+			return {
+				distance: o.distance,
+				spaces: o.spaces,
+				diagonals: o.diagonals
+			};
+		},
 		mapFolder: async (e) => {
 			let t = cf.CONFIG.Folder.documentClass;
 			return new t({

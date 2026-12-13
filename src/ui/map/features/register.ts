@@ -41,6 +41,13 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   }
   return hit
 }
+/** 当前画布上的要素画法（UNIT 4 画图：点下去先问有没有点中要素，没点中才开始画）。 */
+let active: FeatureRenderer | null = null
+/** 画布像素处点中的要素键（没点中 / 点中聚合圈 = null）。 */
+export function featureHitAt(c: { x: number; y: number }): string | null { const k = active?.hit(c.x, c.y) ?? null; return k === 'consumed' ? null : k }
+/** 画图改形状时先不画这一条（Geoman 的可编辑图形画在原处）。 */
+export const editingFeature = { key: null as string | null, set(k: string | null) { this.key = k; refreshEditing?.() } }
+let refreshEditing: (() => void) | null = null
 MAP_CANVAS_LAYERS.push({
   id: 'features',
   mount(ctx) {
@@ -51,6 +58,13 @@ MAP_CANVAS_LAYERS.push({
       tiles: base.kind === 'tiles', minTileZoom: base.kind === 'tiles' ? base.tiles.minZoom : null,
       sceneW: s?.width ?? 1, sceneH: s?.height ?? 1,
     })
+    active = renderer
+    let lastData: RenderData | null = null
+    const withoutEditing = (d: RenderData): RenderData => {
+      const k = editingFeature.key
+      return k ? { ...d, regions: d.regions.filter((x) => x.key !== k), streets: d.streets.filter((x) => x.key !== k), markers: d.markers.filter((x) => x.key !== k) } : d
+    }
+    refreshEditing = () => { if (lastData) renderer.setData(withoutEditing(lastData)) }
     const scope = effectScope()
     scope.run(() => {
       watch(() => map.featureItems, async (items) => {
@@ -66,7 +80,8 @@ MAP_CANVAS_LAYERS.push({
         }
         const kinds = new Map<string, string>()
         for (const { layer } of map.drawable) for (const f of layer.features) kinds.set(`${layer.id}/${f.id}`, layer.kind)
-        renderer.setData({ ...items, categories, atlases, kinds })
+        lastData = { ...items, categories, atlases, kinds }
+        renderer.setData(withoutEditing(lastData))
       }, { immediate: true })
       watch(() => map.selected, (sel) => renderer.setSelected(sel && FEATURE_KINDS.has(sel.kind as never) ? sel.id : null), { immediate: true })
     })
@@ -77,7 +92,7 @@ MAP_CANVAS_LAYERS.push({
         const found = map.featureAt(key)
         return found ? { kind: found.layer.kind, id: key } : null
       },
-      dispose: () => { scope.stop(); renderer.dispose() },
+      dispose: () => { scope.stop(); renderer.dispose(); if (active === renderer) { active = null; refreshEditing = null } },
     }
   },
   problems: () => {

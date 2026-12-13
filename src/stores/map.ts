@@ -6,6 +6,7 @@ import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { mapViewOf } from './map-view'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
+import { addFeatures, featureOrigin, kindLabel, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, type LayerKind } from '../core/map/layers'
 import { anchorOf, deleteFeatures, deleteLayer, drawItems, featureName, findFeature, layerGeoJson, layersOn, patchLayer, placeChain, putLayers, readLayers, regionParents, scaleSceneLayers, setFeatureProps, type LayerStyle, type MapLayer } from '../core/map/layers'
 import { baseOf, drawState, toScenePx } from '../core/map/base'
 import type { LayerDraft, PackageMap } from '../core/map/feature-import'
@@ -21,6 +22,10 @@ import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTO
 import { useToastStore } from './toast'
 import { collectNotes, noteIndex, reviseNote } from '../core/map/feature-notes'
 import { docId } from '../core/map/ids'
+import { gridFromTavernMap, gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
+import { embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
+import { emptyHistory, pushStep, redoStep, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
+import type { Feature, Geometry } from 'geojson'
 import type { MapFolderOp, MapSceneOp } from '../rules/kernel/frame/commands-map'
 
 /** 导入放到哪里（导入弹窗「放到哪里」）。 */
@@ -566,6 +571,8 @@ export const useMapStore = defineStore('map', () => {
       }
       importProgress.value = { step: '写数据', done: 0, total: 1 }
       addLayers(sceneId, drafts, target.mode === 'into' ? target.level : null)
+      // 包里校准过的网格 → 官方 Scene.grid（UNIT 4；只在新建的图上读，放进已有的图不改那张图的网格）
+      if (pm.grid && target.mode === 'new') { const g = pm.grid; await edit(sceneId, (sc) => withGrid(sc, gridFromTavernMap(g, pm.width, pm.height))) }
       open(sceneId)
       return sceneId
     } finally { importProgress.value = null }
@@ -681,7 +688,8 @@ export const useMapStore = defineStore('map', () => {
   function expandParty() {
     const s = current.value
     if (!s || !partyMarker.value) return
-    const change = expand(focused.value, 36 * sceneScale.value, s.width!, s.height!)
+    const change = expand(focused.value, gridOn.value ? gridOn.value.size : 36 * sceneScale.value, s.width!, s.height!)
+    if (gridOn.value) for (const p of change.positions) if (p.point) { const q = toCell(p.point); if (q.x >= 0 && q.y >= 0 && q.x <= s.width! && q.y <= s.height!) p.point = { x: q.x, y: q.y } }
     movePosition(change, change.positions[0].who)
     clearSelection()
   }
@@ -736,7 +744,165 @@ export const useMapStore = defineStore('map', () => {
     return p.point
   })
 
+  // ───────── 画图 / 网格 / 墙门 / 模板（UNIT 4，执行文档 P8-U4_画图网格测距 §3） ─────────
+  /** 当前图的网格（官方字段；拖拉手时先用草稿，停手 0.3 秒再交官方洗、写存档：照 tavern-map scheduleGridSave）。 */
+  const gridDraft = ref<{ scene: string; spec: GridSpec } | null>(null)
+  const grid = computed<GridSpec | null>(() => {
+    const s = current.value
+    if (!s) return null
+    if (gridDraft.value?.scene === s._id) return gridDraft.value.spec
+    return gridOf(s)
+  })
+  /** 校准过的网格（用户校准过且 type ≠ 0；官方建图时补的默认网格不算）；没有 = null（附近半径、测距按 % 图宽）。 */
+  const gridOn = computed(() => (grid.value && grid.value.calibrated && grid.value.type !== 0 ? grid.value : null))
+  let gridTimer: ReturnType<typeof setTimeout> | undefined
+  let gridSaving: Promise<void> = Promise.resolve()
+  /** 改网格：画布马上按草稿画，存档稍后写。 */
+  function setGrid(patch: Partial<GridSpec>): void {
+    const s = current.value
+    if (!s || readOnly.value) return
+    const now = grid.value ?? gridOf({ grid: {} })!
+    // 第一次校准：单位按骨架 §7.5.2 的「1 格 ≈ 5 尺」起（官方默认是 5 ft）
+    const first = now.calibrated ? {} : { distance: 5, units: '尺' }
+    gridDraft.value = { scene: s._id, spec: { ...now, ...first, ...patch, calibrated: true } }
+    clearTimeout(gridTimer)
+    gridTimer = setTimeout(() => { void flushGrid() }, 300)
+  }
+  /** 草稿马上写进存档（退出网格工作台时）。 */
+  async function flushGrid(): Promise<void> {
+    clearTimeout(gridTimer)
+    const d = gridDraft.value
+    if (!d) return gridSaving
+    gridSaving = gridSaving.then(async () => {
+      try { await edit(d.scene, (sc) => withGrid(sc, d.spec)) } finally { if (gridDraft.value === d) gridDraft.value = null }
+    })
+    return gridSaving
+  }
+  /** 体系的测距规则（5e 地图模块登记；没有 = 直线 × 每格距离）。 */
+  const measureRule = shallowRef<((grid: GridSpec, waypoints: readonly { x: number; y: number }[]) => Promise<number>) | null>(null)
+  const walls = computed(() => (current.value ? wallsOf(current.value) : []))
+  const templates = computed(() => (current.value ? templatesOf(current.value) : []))
+
+  /** 画图撤销历史（本机内存，[完成] 清空；驾驶员 12-13 第 3 条）。 */
+  const drawHistory = shallowRef<DrawHistory>(emptyHistory())
+  function remember(target: DrawTarget, before: Record<string, unknown> | null, after: Record<string, unknown> | null): void {
+    drawHistory.value = pushStep(drawHistory.value, { target, before, after })
+  }
+  function clearDrawHistory(): void { drawHistory.value = emptyHistory() }
+
+  /** 这张图（当前楼层）上某种要素的「手画」层：没有就建（驾驶员 12-13 第 5 条）。 */
+  function drawnLayer(kind: LayerKind): string {
+    const s = current.value, lv = level.value
+    if (!s) throw new Error('先打开一张地图')
+    const key = `drawn:${kind}`
+    // 单层图不记楼层（同导入的层）；多层图记在当前层
+    const want = lv && levels.value.length > 1 ? lv._id : undefined
+    const hit = allLayers.value.find((l) => l.scene === s._id && l.level === want && l.source?.key === key)
+    if (hit) return hit.id
+    const id = docId()
+    write((map) => putLayers(map, [{ id, scene: s._id, ...(want ? { level: want } : {}), name: `手画 · ${kindLabel(kind)}`, kind, space: 'px', fields: { name: 'name', category: kind === 'road' || kind === 'river' ? 'type' : 'category' }, data: { type: 'FeatureCollection', features: [] }, source: { kind: 'drawn', key, label: '手画' } }]))
+    return id
+  }
+  /** 画一条新要素（场景像素），交回键「图层编号/要素编号」；右栏进它的详情。 */
+  function drawFeature(kind: LayerKind, geometry: Geometry, properties: Record<string, unknown> = {}): string {
+    if (readOnly.value) throw new Error('只读')
+    const layer = drawnLayer(kind)
+    const id = docId()
+    const feature: Feature = { type: 'Feature', id, geometry, properties: { name: '', ...properties } }
+    write((map) => addFeatures(map, layer, [feature]))
+    remember({ type: 'feature', layer, id }, null, rawFeature(raw.value, layer, id))
+    return `${layer}/${id}`
+  }
+  /** 改一条要素的形状（拖顶点、拖图钉）。导入的要素第一次改记下原形状。 */
+  function reshapeFeature(key: string, geometry: Geometry): void {
+    const hit = featureAt(key)
+    if (!hit || readOnly.value) return
+    const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
+    write((map) => setFeatureGeometry(map, hit.layer.id, hit.feature.id, geometry, hit.layer.source?.kind !== 'drawn'))
+    remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
+  }
+  /** 要素改过形状没有（[恢复原位] 出不出）。 */
+  const featureMoved = (key: string): boolean => { const hit = featureAt(key); return !!hit && !!featureOrigin(hit.feature) }
+  function restoreFeatureAt(key: string): void {
+    const hit = featureAt(key)
+    if (!hit || readOnly.value || !featureOrigin(hit.feature)) return
+    const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
+    write((map) => restoreFeature(map, hit.layer.id, hit.feature.id))
+    remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
+  }
+  function deleteFeatureAt(key: string): void {
+    const hit = featureAt(key)
+    if (!hit || readOnly.value) return
+    const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
+    write((map) => deleteFeatures(map, hit.layer.id, [hit.feature.id]))
+    remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, null)
+    clearSelection()
+  }
+
+  /** 墙 / 门 / 暗门（官方 Wall；交官方 Scene 类洗）。 */
+  async function addWall(c: [number, number, number, number], door: DoorType, ds: DoorState): Promise<string> {
+    const s = current.value
+    if (!s || readOnly.value) throw new Error('只读')
+    const id = docId()
+    await edit(s._id, (sc) => withEmbedded(sc, 'walls', id, { _id: id, c: c.map((n) => Math.round(n)), door, ds }))
+    remember({ type: 'wall', scene: s._id, id }, null, embeddedOf(sceneOrThrow(s._id), 'walls', id))
+    return id
+  }
+  async function editWall(id: string, change: { c?: [number, number, number, number]; door?: DoorType; ds?: DoorState }): Promise<void> {
+    const s = current.value
+    const before = s ? embeddedOf(s, 'walls', id) : null
+    if (!s || !before || readOnly.value) return
+    await edit(s._id, (sc) => withEmbedded(sc, 'walls', id, { ...before, ...change, ...(change.c ? { c: change.c.map((n) => Math.round(n)) } : {}) }))
+    remember({ type: 'wall', scene: s._id, id }, before, embeddedOf(sceneOrThrow(s._id), 'walls', id))
+  }
+  /** 范围模板（官方 Region + 插件模板标记）。 */
+  async function addTemplate(shape: TemplateShape, name: string): Promise<string> {
+    const s = current.value
+    if (!s || readOnly.value) throw new Error('只读')
+    const id = docId()
+    await edit(s._id, (sc) => withEmbedded(sc, 'regions', id, templateRegion(id, name, shape)))
+    remember({ type: 'template', scene: s._id, id }, null, embeddedOf(sceneOrThrow(s._id), 'regions', id))
+    return id
+  }
+  async function editTemplate(id: string, shape: TemplateShape): Promise<void> {
+    const s = current.value
+    const before = s ? embeddedOf(s, 'regions', id) : null
+    if (!s || !before || readOnly.value) return
+    await edit(s._id, (sc) => withEmbedded(sc, 'regions', id, { ...before, shapes: [{ ...(Array.isArray(before.shapes) && before.shapes[0] && typeof before.shapes[0] === 'object' ? before.shapes[0] as object : {}), ...shape }] }))
+    remember({ type: 'template', scene: s._id, id }, before, embeddedOf(sceneOrThrow(s._id), 'regions', id))
+  }
+  async function deleteObject(type: 'wall' | 'template', id: string): Promise<void> {
+    const s = current.value
+    const field = type === 'wall' ? 'walls' : 'regions'
+    const before = s ? embeddedOf(s, field, id) : null
+    if (!s || !before || readOnly.value) return
+    await edit(s._id, (sc) => withEmbedded(sc, field, id, null))
+    remember({ type, scene: s._id, id }, before, null)
+    clearSelection()
+  }
+  /** 把一步换回去（撤销用 before，重做用 after）。 */
+  async function applyStep(step: DrawStep, which: 'before' | 'after'): Promise<void> {
+    const value = step[which], t = step.target
+    if (t.type === 'feature') { write((map) => putRawFeature(map, t.layer, t.id, value)); return }
+    await edit(t.scene, (sc) => withEmbedded(sc, t.type === 'wall' ? 'walls' : 'regions', t.id, value))
+  }
+  async function undoDraw(): Promise<void> {
+    const r = undoStep(drawHistory.value)
+    if (!r || readOnly.value) return
+    await applyStep(r.step, 'before')
+    drawHistory.value = r.history
+  }
+  async function redoDraw(): Promise<void> {
+    const r = redoStep(drawHistory.value)
+    if (!r || readOnly.value) return
+    await applyStep(r.step, 'after')
+    drawHistory.value = r.history
+  }
+  /** 有网格时把点吸到格心（队伍原地展开按格排，UNIT 1 留的接线）。 */
+  const toCell = (p: { x: number; y: number }) => (gridOn.value ? snapToGrid(gridOn.value, p, 'center') : p)
+
   return {
+    grid, gridOn, setGrid, measureRule, flushGrid, walls, templates, drawHistory, clearDrawHistory, drawFeature, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, radius, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
