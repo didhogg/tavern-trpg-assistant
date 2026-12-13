@@ -31892,14 +31892,14 @@ function gye(e) {
 		saves: ee,
 		people: Se,
 		runtime: N,
-		appVersion: "0.6.63",
+		appVersion: "0.6.64",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : j(e);
 		},
 		overrides: tde(S),
 		libraryStamp: async () => `${(await a.published()).id}:${S.displayVersion}`
-	}), Te = /* @__PURE__ */ new Map(), Ee = new k_e(i.derived, "0.6.63"), De = async () => `${(await a.published()).id}:${S.displayVersion}`;
+	}), Te = /* @__PURE__ */ new Map(), Ee = new k_e(i.derived, "0.6.64"), De = async () => `${(await a.published()).id}:${S.displayVersion}`;
 	return {
 		library: ie,
 		texts: _.texts,
@@ -32745,7 +32745,7 @@ function Rye() {
 	return e;
 }
 // src/core/services.ts
-var yv = "0.6.63";
+var yv = "0.6.64";
 function zye(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? Rye(), r = new bye(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : Sye(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new xye(r, {
 		rules: n,
@@ -181518,22 +181518,14 @@ var Zzn = ["data-note"], Qzn = { class: "map-note-item__row" }, $zn = ["aria-exp
 		async function T() {
 			let e = i.value;
 			if (!e) return;
-			let r = [...new Set(e.features.filter((e) => c.value.has(e.id)).flatMap((e) => wX(e.properties.note)).filter((e) => t.noteById.has(e)))], a = e.features.filter((e) => c.value.has(e.id) && !wX(e.properties.note).some((e) => t.noteById.has(e))).length;
-			if (!r.length) {
-				n.push("info", "选中的地点都还没有笔记，先给它们写笔记再打标签");
-				return;
-			}
-			let o = (await A7({
+			let r = (e) => Array.isArray(e.properties.tags) ? e.properties.tags.filter((e) => typeof e == "string") : [], a = (await A7({
 				title: "打标签",
-				label: `给这 ${r.length} 条笔记加上标签`,
-				suggest: [...new Set(t.notes.flatMap((e) => e.tags))].slice(0, 12)
+				label: `给选中的 ${v.value.length} 项加上标签`,
+				suggest: [...new Set(e.features.flatMap(r))].slice(0, 12)
 			}))?.trim().replace(/^#/, "");
-			if (o) try {
-				for (let e of r) {
-					let n = t.noteById.get(e);
-					n.tags.includes(o) || t.setNoteTags(e, [...n.tags, o]);
-				}
-				n.push("success", `${r.length} 条笔记加上了 #${o}${a ? `（${a} 个地点没有笔记，没加）` : ""}`);
+			if (a) try {
+				for (let n of e.features.filter((e) => c.value.has(e.id) && !r(e).includes(a))) t.setFeatures(e.id, [n.id], { tags: [...r(n), a] });
+				n.push("success", `${v.value.length} 项加上了标签「${a}」`);
 			} catch (e) {
 				q0(e, "打标签没成功");
 			}

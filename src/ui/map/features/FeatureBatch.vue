@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 底部「批量清单」（UNIT 3，骨架 §7.4.2）：一层的要素排成表，能搜名字、只看画布视野里的；
 // 列 ☐ | 名称 | 上级 / 分类 | 通往 | 笔记（列登记表 BATCH_COLUMNS：UNIT 8 / 9 再加触发 / AI 列）；
-// 勾选后 [改上级 / 分类 ▾] [链接到… ▾]（地图 = 批量设 ④；相关地点 / 库内容 / 网页 = 批量加关联轻字段，7b）[打标签]（给挂着的笔记加标签）[删除] [取消]；
+// 勾选后 [改上级 / 分类 ▾] [链接到… ▾]（地图 = 批量设 ④；相关地点 / 库内容 / 网页 = 批量加关联轻字段，7b）[打标签]（地点自己的标签，同详情「标签」）[删除] [取消]；
 // 点行（非勾选处）= 画布居中 + 右栏详情。
 // 写都走 store（setFeatures / removeFeatures），这里不算数据。
 import { computed, ref, watch } from 'vue'
@@ -99,18 +99,16 @@ async function linkMore(key: string): Promise<void> {
     toast.push('success', `已给 ${hs.length} 项加上`)
   } catch (e) { reportError(e, '批量链接没成功') }
 }
-/** [打标签]：标签在笔记上（左栏 #标签筛选），给选中地点挂着的笔记都加上；没挂笔记的地点说一声。 */
-async function tagNotes(): Promise<void> {
+/** [打标签]：给选中的地点加标签（要素自己的 tags，和详情「标签」同一个字段），各自原有的标签保留。 */
+async function tagFeatures(): Promise<void> {
   const l = layer.value
   if (!l) return
-  const notes = [...new Set(l.features.filter((f) => picked.value.has(f.id)).flatMap((f) => noteRefs(f.properties.note)).filter((n) => map.noteById.has(n)))]
-  const bare = l.features.filter((f) => picked.value.has(f.id) && !noteRefs(f.properties.note).some((n) => map.noteById.has(n))).length
-  if (!notes.length) { toast.push('info', '选中的地点都还没有笔记，先给它们写笔记再打标签'); return }
-  const tag = (await askName({ title: '打标签', label: `给这 ${notes.length} 条笔记加上标签`, suggest: [...new Set(map.notes.flatMap((n) => n.tags))].slice(0, 12) }))?.trim().replace(/^#/, '')
+  const tagsOf = (f: MapFeature) => (Array.isArray(f.properties.tags) ? f.properties.tags.filter((t): t is string => typeof t === 'string') : [])
+  const tag = (await askName({ title: '打标签', label: `给选中的 ${ids.value.length} 项加上标签`, suggest: [...new Set(l.features.flatMap(tagsOf))].slice(0, 12) }))?.trim().replace(/^#/, '')
   if (!tag) return
   try {
-    for (const id of notes) { const n = map.noteById.get(id)!; if (!n.tags.includes(tag)) map.setNoteTags(id, [...n.tags, tag]) }
-    toast.push('success', `${notes.length} 条笔记加上了 #${tag}${bare ? `（${bare} 个地点没有笔记，没加）` : ''}`)
+    for (const f of l.features.filter((x) => picked.value.has(x.id) && !tagsOf(x).includes(tag))) map.setFeatures(l.id, [f.id], { tags: [...tagsOf(f), tag] })
+    toast.push('success', `${ids.value.length} 项加上了标签「${tag}」`)
   } catch (e) { reportError(e, '打标签没成功') }
 }
 function linkTo(key: string): void {
@@ -143,7 +141,7 @@ async function remove(): Promise<void> {
       <strong>已选 {{ picked.size }} 项</strong>
       <MoreMenu v-if="reassignItems.length" label="改上级 / 分类" text="改上级 / 分类" :items="reassignItems.map((x) => ({ ...x, disabled: off }))" testid="map-batch-reassign" @select="reassign" />
       <MoreMenu label="链接到…" text="链接到…" :items="linkItems.map((x) => ({ ...x, disabled: off }))" testid="map-batch-link" @select="linkTo" />
-      <button class="trpg-btn trpg-btn--small" type="button" :disabled="off" data-testid="map-batch-tag" @click="tagNotes">打标签</button>
+      <button class="trpg-btn trpg-btn--small" type="button" :disabled="off" data-testid="map-batch-tag" @click="tagFeatures">打标签</button>
       <button class="trpg-btn trpg-btn--small" type="button" :disabled="off" data-testid="map-batch-delete" @click="remove">删除</button>
       <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="map-batch-cancel" @click="picked = new Set()">取消</button>
     </div>

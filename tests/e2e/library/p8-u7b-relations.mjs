@@ -200,7 +200,7 @@ try {
   await tid('map-batch-row').filter({ hasText: '客栈' }).locator('button[role="checkbox"], input[type="checkbox"]').first().click(); await settle(300)
   await tid('map-batch-tag').click(); await settle(500)
   await tid('note-name-input').fill('据点'); await tid('note-name-ok').click(); await settle(800)
-  check('[打标签] = 给客栈挂着的笔记都加 #据点', await ev(`[...map.noteById.values()].filter(n => (map.holders.get(n.id) ?? []).some(h => h.key === ${JSON.stringify(inn)})).every(n => n.tags.includes('据点'))`))
+  check('[打标签] = 地点自己的标签（同详情「标签」），原有的保留', await ev(`JSON.stringify(map.featureAnywhere(${JSON.stringify(inn)}).feature.properties.tags) === JSON.stringify(['据点'])`))
   await pickMenu(tid('map-batch-link'), '相关地点…'); await settle(500)
   await tid('note-attach-row').filter({ hasText: '黑杖塔' }).click(); await settle(800)
   check('[链接到… → 相关地点] = 批量加手动关联', await ev(`(map.featureAnywhere(${JSON.stringify(inn)}).feature.properties.relatedPlaces ?? []).includes(${JSON.stringify(await key('黑杖塔'))})`))
