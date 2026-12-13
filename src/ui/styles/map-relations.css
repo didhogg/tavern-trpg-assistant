@@ -9,10 +9,11 @@
 .map-rel__form .map-input, .map-rel__form .trpg-select { flex: 1 1 140px; min-width: 0; }
 .map-rel__list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .map-rel__item { display: flex; flex-direction: column; gap: 6px; }
-.map-rel__row { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 2px 4px; border-radius: var(--radius-sm, 6px); }
+.map-rel__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 32px; padding: 2px 4px; border-radius: var(--radius-sm, 6px); }
 .map-rel__row:hover { background: var(--bg-hover); }
 .map-rel__row[data-gone] .map-rel__name { color: var(--text3); }
-.map-rel__main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.map-rel__main { display: flex; flex: 1 1 140px; flex-direction: column; min-width: 0; }
+.map-rel__row > .map-rel__name { flex: 1 1 140px; }
 .map-rel__name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .map-rel__name small, .map-rel__src { color: var(--text3); font-size: var(--fs-xs); }
 .map-rel__src { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
