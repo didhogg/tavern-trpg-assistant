@@ -148,7 +148,7 @@ try {
   await page.mouse.click(pt.x, pt.y); await settle(500)
   check('点画布上的「跃马旅店」：右栏详情（名称 / 所在：城中区）', (await tid('map-detail-name').innerText()) === '跃马旅店' && (await page.locator('.map-detail__where').innerText()).includes('城中区'), await page.locator('.map-detail__where').innerText().catch(() => ''))
   const info = await tid('map-feature-info').innerText()
-  check('基本无来源正文，首层无返回',(await page.locator('.map-detail__where').innerText()).includes('旅店') && !info.includes('改过的旅店说明') && !(await has('map-detail-back')))
+  check('基本无来源正文，首层无返回',info.includes('图层') && info.includes('地点') && info.includes('分类') && await tid('map-feature-cat').innerText() === '旅店' && !info.includes('改过的旅店说明') && !(await has('map-detail-tab-info')) && !(await has('map-detail-back')))
   await tid('feature-edit').click()
   await tid('feature-name').fill('旅馆')
   await tid('feature-apply').click()

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useMapStore } from '../../../stores/map'
-import { categoriesOf, featureName, featureCategory } from '../../../core/map/layers'
+import { categoryName, categoriesOf, featureName, featureCategory } from '../../../core/map/layers'
 import SelectField from '../../kit/SelectField.vue'
 import { reportError } from '../actions'
 
-const props = defineProps<{ id: string }>()
+const props = defineProps<{ id: string; where?: string }>()
 const map = useMapStore()
 const hit = computed(() => map.featureAt(props.id))
 const props0 = computed(() => hit.value?.feature.properties ?? {})
@@ -73,7 +73,10 @@ const visible = computed(() => rows.value.filter(([key]) => !key.endsWith('Id') 
 
 <template>
   <div v-if="hit" class="map-finfo" data-testid="map-feature-info">
-    <dl v-if="visible.length" class="map-finfo__meta">
+    <dl class="map-finfo__meta">
+      <dt>图层</dt><dd>{{ hit.layer.name }}</dd>
+      <dt>分类</dt><dd data-testid="map-feature-cat">{{ categoryName(hit.layer, featureCategory(hit.layer, hit.feature)) ?? '未分类' }}</dd>
+      <template v-if="where"><dt>所在</dt><dd class="map-detail__where">{{ where }}</dd></template>
       <template v-for="([key,value],i) in visible" :key="i"><dt>{{ key }}</dt><dd>{{ value }}</dd></template>
     </dl>
     <div class="map-entity-tags">

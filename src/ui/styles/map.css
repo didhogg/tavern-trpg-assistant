@@ -299,5 +299,6 @@
 
 .map-entity-tags { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
 .map-entity-tags [data-testid="feature-edit"] { margin-left:auto; }
-.map-finfo__meta { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); overflow-wrap:anywhere; }
+.map-finfo__meta .map-detail__where { padding: 0; color: inherit; }
+.map-finfo__meta { grid-template-columns: fit-content(36%) minmax(0, 1fr); overflow-wrap:anywhere; }
 .map-detail__where, .map-finfo__text { overflow-wrap:anywhere; }

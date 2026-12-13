@@ -26,8 +26,8 @@ function pickTab(t: string): void { const u = map.ui; if (u && kind.value) u.det
       <button v-if="notice.action" class="trpg-btn trpg-btn--small" type="button" data-testid="map-detail-notice-action" @click="notice.action.run()">{{ notice.action.label }}</button>
     </div>
     <div class="map-detail__title"><Icon :name="kind.icon" :size="16" /><strong data-testid="map-detail-name">{{ shell.detail.value.name }}</strong></div>
-    <div v-if="shell.detail.value.where" class="map-detail__where">{{ shell.detail.value.where }}</div>
-    <component :is="kind.header" v-if="kind.header" :id="id" :key="id" />
+    <div v-if="!kind.header && shell.detail.value.where" class="map-detail__where">{{ shell.detail.value.where }}</div>
+    <component :is="kind.header" v-if="kind.header" :where="shell.detail.value.where" :id="id" :key="id" />
     <div v-if="kind.actions?.length" class="map-detail__acts" data-testid="map-detail-actions">
       <button
         v-for="a in kind.actions" :key="a.id" class="trpg-btn trpg-btn--small" type="button"

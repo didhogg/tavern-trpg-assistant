@@ -111,8 +111,7 @@ for (const k of LAYER_KINDS) {
       if (!hit) return null
       const where = map.featureWhere(id)
       const at = map.featurePoint(id)
-      const category = categoryName(hit.layer, featureCategory(hit.layer, hit.feature))
-      return { name: featureName(hit.layer, hit.feature), where: [category ?? hit.layer.name, where, map.current?.name, at && '(' + Math.round(at.x) + ', ' + Math.round(at.y) + ')'].filter(Boolean).join(' · ') }
+      return { name: featureName(hit.layer, hit.feature), where: [where, map.current?.name, at && '(' + Math.round(at.x) + ', ' + Math.round(at.y) + ')'].filter(Boolean).join(' · ') }
     },
     actions: [
       {
