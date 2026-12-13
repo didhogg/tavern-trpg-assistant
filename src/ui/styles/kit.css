@@ -93,6 +93,8 @@ textarea.trpg-input { min-height: 72px; padding: var(--sp-2) var(--sp-3); resize
 .trpg-select-viewport { max-height: inherit; overflow-y: auto; padding: var(--sp-1); }
 .trpg-select-item, .trpg-dropdown__item { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 40px; padding: 4px var(--sp-3); border-radius: var(--r-xs); cursor: pointer; color: var(--text); }
 .trpg-dropdown { padding: var(--sp-1); min-width: 168px; max-height: min(var(--reka-dropdown-menu-content-available-height, 340px), 340px); overflow-y: auto; overscroll-behavior: contain; } /* 控件规范：最多约 8 行，内部滚动；可用高度由弹层组件按边缘算 */
+.trpg-dropdown__sep { height: 1px; margin: var(--sp-1) 0; background: var(--line); }
+.trpg-dropdown__item[data-soon] { color: var(--text3); }
 .trpg-select-item[data-highlighted], .trpg-dropdown__item[data-highlighted] { background: var(--bg-hover); outline: none; }
 .trpg-dropdown__label { display: inline-flex; align-items: center; gap: 8px; }
 .trpg-select-item[data-state='checked'] { font-weight: var(--fw-semibold); color: var(--primary-text); background: var(--primary-tint); }

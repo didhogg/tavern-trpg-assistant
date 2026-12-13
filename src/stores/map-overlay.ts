@@ -41,9 +41,11 @@ export function useMapOverlay(deps: MapOverlayDeps) {
   }
   /** 本分支对这张底本图改了几处（界面「● 已改」用）。 */
   function patchCount(map: string): number {
-    const p = patchesOf(deps.stored())[map]
-    if (!p) return 0
-    return (p.scene && Object.keys(p.scene).length ? 1 : 0) + Object.keys(p.docs ?? {}).length + (p.removed?.length ?? 0) + Object.values(p.added ?? {}).reduce((n, a) => n + a.length, 0) + (p.gone ? 1 : 0)
+    const p = patchesOf(deps.stored())[map] ?? {}
+    // 在底本图上新加的整层（拆分时存成本分支新建的图层，不在 patches 里）也算改动
+    const scenes = new Set([...deps.composition.value.baseScenes].filter(([, m]) => m === map).map(([sid]) => sid))
+    const newLayers = arr(deps.stored(), 'layers').filter((l) => scenes.has(String(l.scene ?? ''))).length
+    return (p.scene && Object.keys(p.scene).length ? 1 : 0) + Object.keys(p.docs ?? {}).length + (p.removed?.length ?? 0) + Object.values(p.added ?? {}).reduce((n, a) => n + a.length, 0) + (p.gone ? 1 : 0) + newLayers
   }
 
   /** 把地图库草稿里补上这几张底本的引用和它们的地图集（地图库空间才看得到）。 */
@@ -53,7 +55,8 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     const have = new Map(refsOf(w).map((r) => [r.map, r]))
     for (const r of refs) have.set(r.map, r)
     const fids = new Set(arr(w, 'folders').map(idOf))
-    lib.setWork({ ...w, refs: [...have.values()], folders: [...arr(w, 'folders'), ...folders.filter((f) => !fids.has(idOf(f))).map(plain)] })
+    const fresh = [...new Map(folders.filter((f) => !fids.has(idOf(f))).map((f) => [idOf(f), f])).values()]
+    lib.setWork({ ...w, refs: [...have.values()], folders: [...arr(w, 'folders'), ...fresh.map(plain)] })
   }
   const atlasFolderOf = (scene: Doc, from: Doc): Doc[] => arr(from, 'folders').filter((f) => f.type === 'Scene' && idOf(f) === scene.folder)
 
@@ -91,7 +94,9 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     if (!add.length) return []
     deps.writeStored((s) => {
       const fids = new Set(arr(s, 'folders').map(idOf))
-      return { ...s, refs: [...refsOf(s), ...add], folders: [...arr(s, 'folders'), ...folders.filter((f) => !fids.has(idOf(f))).map(plain)] }
+      // 同一个地图集的几张图各带一份地图集文件夹：按编号只留一份
+      const fresh = [...new Map(folders.filter((f) => !fids.has(idOf(f))).map((f) => [idOf(f), f])).values()]
+      return { ...s, refs: [...refsOf(s), ...add], folders: [...arr(s, 'folders'), ...fresh.map(plain)] }
     })
     if (atlas) {
       const ids = new Set(add.map((r) => idOf(lib.lookup(r.version)!.scene)))
@@ -186,10 +191,13 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     deps.writeStored((s) => {
       const patches: Record<string, MapPatch> = { ...patchesOf(s) }
       const p = patches[map]
-      if (!p) return s
-      if (!key) delete patches[map]
+      // 整张图还原：在这张底本图上新加的整层也一起去掉（它们存成本分支新建，不在 patches 里）
+      const scenes = new Set([...deps.composition.value.baseScenes].filter(([, m]) => m === map).map(([sid]) => sid))
+      const extra = arr(s, 'layers').filter((l) => scenes.has(String(l.scene ?? '')))
+      if (!p && (key || !extra.length)) return s
+      if (!key) { delete patches[map]; s = { ...s, layers: arr(s, 'layers').filter((l) => !extra.includes(l)) } }
       else {
-        const q: MapPatch = structuredClone(p)
+        const q: MapPatch = structuredClone(p!)
         if (key === 'scene') delete q.scene
         if (q.docs) delete q.docs[key]
         if (q.removed) q.removed = q.removed.filter((k) => k !== key)

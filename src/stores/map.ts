@@ -24,6 +24,10 @@ import { collectNotes, noteIndex } from '../core/map/feature-notes'
 import { useMapNotes } from './map-notes'
 import { useMapLibraryStore } from './map-library'
 import { useMapOverlay } from './map-overlay'
+import { useMapMarks } from './map-marks'
+import { useMapDraft } from './map-draft'
+import { useMapPick } from './map-pick'
+import { MAP_LIBRARY_KEY } from '../core/map/library/service'
 import { composeMap, patchesOf, refsOf, splitMap } from '../core/map/overlay'
 import { docId } from '../core/map/ids'
 import { gridFromTavernMap, gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
@@ -60,8 +64,16 @@ export const useMapStore = defineStore('map', () => {
   const campaign = useCampaignStore()
 
   const lib = useMapLibraryStore()
-  /** 当前看的是本战役（存档 map 段）还是地图库草稿（P8-L0；界面上的切换在 U-L1 做）。 */
-  const space = ref<'campaign' | 'library'>('campaign')
+  const ownerKey = computed(() => campaign.owner?.ownerKey ?? null)
+  /** 有没有开着的战役（角色卡在、但没建战役 = 没有，只能看地图库）。 */
+  const inCampaign = computed(() => !!ownerKey.value && !!campaign.workspace)
+  const campaignLocal = computed(() => (inCampaign.value && ownerKey.value ? mapViewOf(ownerKey.value) : null))
+  /** 当前看的是本战役（存档 map 段）还是地图库草稿（P8-L1：本机按战役记；没开战役只有地图库）。 */
+  const space = computed<'campaign' | 'library'>({
+    get: () => campaignLocal.value?.space ?? 'library',
+    set: (v) => { if (campaignLocal.value) campaignLocal.value.space = v },
+  })
+  watch(space, (sp) => { if (sp === 'library' && !lib.work) void lib.loadWork().catch((e: unknown) => console.error('[trpg-assistant] 读地图库草稿失败', e)) }, { immediate: true })
   const stored = computed(() => (space.value === 'library' ? lib.work?.map : campaign.workspace?.data.map) as Record<string, unknown> | undefined)
   // 底本版本 + 本分支修正 + 本分支新建 → 地图块（P8-L0 §3）；没引用底本的旧存档原样交回，和以前一模一样
   const composition = computed(() => composeMap(stored.value, lib.lookup))
@@ -87,9 +99,8 @@ export const useMapStore = defineStore('map', () => {
   const subjects = computed(() => subjectsOf(members.value, groups.value, view.value.positions))
   const focused = computed(() => subjects.value.find(s => s.who === local.value?.focus) ?? subjects.value[0])
   const party = computed(() => focused.value.position ?? null)
-  const ownerKey = computed(() => campaign.owner?.ownerKey ?? null)
-  /** 本机状态（当前图、楼层、镜头……）；没有战役 = null。 */
-  const local = computed(() => (ownerKey.value ? mapViewOf(ownerKey.value) : null))
+  /** 本机状态（当前图、楼层、镜头……）：地图库空间单独一份，不和任何战役混（P8-L1 §1.1）。 */
+  const local = computed(() => (space.value === 'library' ? mapViewOf(MAP_LIBRARY_KEY) : campaignLocal.value))
 
   // ───────── 地图集（UNIT 2a 补：官方顶层场景文件夹；地图树、面包屑、搜索、位置链都只在当前集里算） ─────────
   /** 地图集（官方 sort 顺序）。 */
@@ -231,16 +242,31 @@ export const useMapStore = defineStore('map', () => {
   })
 
   // ───────── 改（写存档） ─────────
-  async function kernel<T extends MapSceneOp>(op: T): Promise<SceneData> {
-    const key = ownerKey.value
+  /** 交哪个结算小窗洗：有战役用战役的；地图库空间且没开战役，用地图库专用小窗（P8-L1 §1.1，第一次几秒）。 */
+  const kernelKey = computed(() => (inCampaign.value ? ownerKey.value : space.value === 'library' ? MAP_LIBRARY_KEY : null))
+  /** 地图库专用小窗状态：界面据此锁写入按钮、显示「准备编辑环境…」（设计补稿第 4 条）。 */
+  const editorState = ref<'idle' | 'starting' | 'ready' | 'failed'>('idle')
+  async function kernelSession() {
+    const key = kernelKey.value
     if (!key) throw new Error('还没有当前战役')
-    const { session } = await app.svc().backend.kernel.session(key)
+    if (key !== MAP_LIBRARY_KEY) return await app.svc().backend.kernel.session(key)
+    editorState.value = 'starting'
+    try { const r = await app.svc().backend.kernel.session(key); editorState.value = 'ready'; return r }
+    catch (e) { editorState.value = 'failed'; throw e }
+  }
+  /** 预热地图库小窗（进地图库空间且没开战役时调；失败只记状态，[重试] 再调）。 */
+  function warmEditor(): void {
+    if (kernelKey.value !== MAP_LIBRARY_KEY || editorState.value === 'starting' || editorState.value === 'ready') return
+    kernelSession().catch((e: unknown) => console.warn('[trpg-assistant] 地图库编辑环境没启动', e))
+  }
+  /** 写入按钮要不要等：地图库小窗还没就绪时锁着（有战役时不用等）。 */
+  const editorPending = computed(() => kernelKey.value === MAP_LIBRARY_KEY && editorState.value !== 'ready')
+  async function kernel<T extends MapSceneOp>(op: T): Promise<SceneData> {
+    const { session } = await kernelSession()
     return await session.call('mapScene', op) as SceneData
   }
   async function kernelFolder(op: MapFolderOp): Promise<Record<string, unknown>> {
-    const key = ownerKey.value
-    if (!key) throw new Error('还没有当前战役')
-    const { session } = await app.svc().backend.kernel.session(key)
+    const { session } = await kernelSession()
     return await session.call('mapFolder', op) as Record<string, unknown>
   }
   /** 地图的唯一写入口：在合成块上改 → 拆回「引用 + 修正 + 本分支新建」再存（战役写当前数据；地图库空间写草稿）。改动永不回写底本。 */
@@ -788,25 +814,25 @@ export const useMapStore = defineStore('map', () => {
   function clearDrawHistory(): void { drawHistory.value = emptyHistory() }
 
   /** 这张图（当前楼层）上某种要素的「手画」层：没有就建（驾驶员 12-13 第 5 条）。 */
-  function drawnLayer(kind: LayerKind): string {
+  /** 手画图层：有就用；没有 = 交回新层的写法（和第一笔一起写，一次画图 = 一步撤销）。 */
+  function drawnLayer(kind: LayerKind): { id: string; put: ((map: unknown) => Record<string, unknown>) | null } {
     const s = current.value, lv = level.value
     if (!s) throw new Error('先打开一张地图')
     const key = `drawn:${kind}`
     // 单层图不记楼层（同导入的层）；多层图记在当前层
     const want = lv && levels.value.length > 1 ? lv._id : undefined
     const hit = allLayers.value.find((l) => l.scene === s._id && l.level === want && l.source?.key === key)
-    if (hit) return hit.id
+    if (hit) return { id: hit.id, put: null }
     const id = docId()
-    write((map) => putLayers(map, [{ id, scene: s._id, ...(want ? { level: want } : {}), name: `手画 · ${kindLabel(kind)}`, kind, space: 'px', fields: { name: 'name', category: kind === 'road' || kind === 'river' ? 'type' : 'category' }, data: { type: 'FeatureCollection', features: [] }, source: { kind: 'drawn', key, label: '手画' } }]))
-    return id
+    return { id, put: (map) => putLayers(map, [{ id, scene: s._id, ...(want ? { level: want } : {}), name: `手画 · ${kindLabel(kind)}`, kind, space: 'px', fields: { name: 'name', category: kind === 'road' || kind === 'river' ? 'type' : 'category' }, data: { type: 'FeatureCollection', features: [] }, source: { kind: 'drawn', key, label: '手画' } }]) }
   }
   /** 画一条新要素（场景像素），交回键「图层编号/要素编号」；右栏进它的详情。 */
   function drawFeature(kind: LayerKind, geometry: Geometry, properties: Record<string, unknown> = {}): string {
     if (readOnly.value) throw new Error('只读')
-    const layer = drawnLayer(kind)
+    const { id: layer, put } = drawnLayer(kind)
     const id = docId()
     const feature: Feature = { type: 'Feature', id, geometry, properties: { name: '', ...properties } }
-    write((map) => addFeatures(map, layer, [feature]))
+    write((map) => addFeatures(put ? put(map) : map, layer, [feature]))
     remember({ type: 'feature', layer, id }, null, rawFeature(raw.value, layer, id))
     return `${layer}/${id}`
   }
@@ -900,12 +926,15 @@ export const useMapStore = defineStore('map', () => {
 
   // ───────── 笔记库（UNIT 7，执行文档 P8-U7_笔记关联 §1；动作在 stores/map-notes.ts） ─────────
   async function kernelJournal(data: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const key = ownerKey.value
-    if (!key) throw new Error('还没有当前战役')
-    const { session } = await app.svc().backend.kernel.session(key)
+    const { session } = await kernelSession()
     return await session.call('mapJournal', { kind: 'clean', data }) as Record<string, unknown>
   }
   const overlay = useMapOverlay({ raw, composition, space, write, writeStored, stored: () => stored.value ?? {} })
+  const marks = useMapMarks({ composition, stored: () => stored.value ?? {}, writeStored, patchCount: overlay.patchCount })
+  const pick = useMapPick({ stored: () => stored.value ?? {}, atlasList, createAtlas, addFromLibrary: overlay.addFromLibrary })
+  const draftApi = useMapDraft({ space, currentId: () => current.value?._id ?? null, sceneMark: marks.sceneMark, publish: overlay.publish, restoreBase: overlay.restoreBase, clearDrawHistory, adoptIntoLibrary: overlay.adoptIntoLibrary })
+  // 底本目录（版本号、有没有新版）跟着引用变化重读
+  watch(() => refsOf(stored.value).map((r) => r.version).join('|'), () => { void lib.refreshBases().catch((e: unknown) => console.error('[trpg-assistant] 读地图库目录失败', e)) }, { immediate: true })
   const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t) })
   function goToFeature(key: string): void {
     const h = noteApi.featureAnywhere(key)
@@ -915,7 +944,7 @@ export const useMapStore = defineStore('map', () => {
   }
 
   return {
-    space, composition, ...overlay,
+    space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...pick, kernelKey, editorState, editorPending, warmEditor,
     grid, gridOn, setGrid, measureRule, flushGrid, walls, templates, drawHistory, clearDrawHistory, drawFeature, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, radius, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,

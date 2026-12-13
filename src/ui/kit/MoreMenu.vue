@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { inject, ref } from 'vue'
 import {
-  DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger,
+  DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger,
 } from 'reka-ui'
 import Icon from './Icon.vue'
 
@@ -14,6 +14,11 @@ export interface MenuItem {
   reason?: string
   /** 菜单项前面的单色图标（icons.ts 名字）。 */
   icon?: string
+  /** 能点的项右侧的浅灰小字（例：「待开放」）；悬停看 hint。 */
+  tag?: string
+  hint?: string
+  /** 这一项前面画一条分隔线（分组）。 */
+  sep?: boolean
 }
 
 /** text：触发按钮写字（「换一种写法 ▾」）；不给就是 ⋯ 图标。 */
@@ -37,17 +42,20 @@ function onCloseAutoFocus(event: Event): void {
     </DropdownMenuTrigger>
     <DropdownMenuPortal :to="portalTarget">
       <DropdownMenuContent class="trpg-dropdown" align="end" :side-offset="4" :collision-padding="8" @close-auto-focus="onCloseAutoFocus">
+        <template v-for="item in items" :key="item.key">
+        <DropdownMenuSeparator v-if="item.sep" class="trpg-dropdown__sep" />
         <DropdownMenuItem
-          v-for="item in items"
-          :key="item.key"
           class="trpg-dropdown__item"
           :class="{ 'trpg-dropdown__item--danger': item.danger }"
           :disabled="item.disabled"
+          :data-soon="item.tag ? 'true' : undefined"
           @select="$emit('select', item.key)"
         >
           <span class="trpg-dropdown__label"><Icon v-if="item.icon" :name="item.icon" :size="15" />{{ item.label }}</span>
           <span v-if="item.disabled && item.reason" class="trpg-dropdown__reason">{{ item.reason }}</span>
+          <span v-else-if="item.tag" class="trpg-dropdown__reason" :title="item.hint">{{ item.tag }}</span>
         </DropdownMenuItem>
+        </template>
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>

@@ -26,6 +26,8 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
 const pinia = `(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.children].map(e => e.__vue_app__).find(Boolean).config.globalProperties.$pinia)()`
 const ev = (code) => page.evaluate(`(async () => { const p = ${pinia}; const camp = p._s.get('campaign'); const map = p._s.get('map'); const be = p._s.get('app').svc().backend; return (${code}) })()`)
 const settle = (ms = 400) => page.waitForTimeout(ms)
+/** P8-L1 起本战役导入默认「收进地图库」；这套老测试测的是本分支的图 → 有「存到哪里」就选「只放本分支」。 */
+const branchOnly = async () => { const b = page.locator('[data-testid="map-owner-branch"]'); if (await b.count()) await b.last().check() }
 const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` })
 const pe = () => page.evaluate(() => document.body.style.pointerEvents)
 const modal = page.locator('.trpg-modal')
@@ -66,6 +68,7 @@ try {
   await page.locator('[data-testid="map-start-blank"]').click(); await settle(400)
   check('新建弹窗打开（只有一个弹窗）', (await modal.count()) === 1)
   await page.locator('[data-testid="map-name"]').fill('旧仓库')
+  await branchOnly()
   await page.locator('[data-testid="map-submit"]').click()
   await page.locator('[data-testid="map-blank"]').waitFor({ timeout: 60_000 })
   check('空白地图：占位 + 导入底图按钮', (await page.locator('[data-testid="map-blank"]').innerText()).includes('还没有底图'))
@@ -82,6 +85,7 @@ try {
   await page.locator('[data-testid="map-recog"]').waitFor()
   check('认出：图片 · 尺寸 3000×4524', (await page.locator('[data-testid="map-recog"]').innerText()).includes('3000×4524'))
   await page.locator('[data-testid="map-name"]').fill('深水城')
+  await branchOnly()
   await page.locator('[data-testid="map-submit"]').click()
   await page.locator('[data-testid="map-canvas"] img.leaflet-image-layer').waitFor({ timeout: 60_000 })
   await settle(800)
@@ -116,6 +120,7 @@ try {
   // 新建「托瑞尔」，在设置里把深水城挂到它下面（下拉真点）
   await page.locator('[data-testid="map-new-top"]').click(); await settle(300)
   await page.locator('[data-testid="map-name"]').fill('托瑞尔')
+  await branchOnly()
   await page.locator('[data-testid="map-submit"]').click(); await page.locator('[data-testid="map-blank"]').waitFor({ timeout: 60_000 })
   await row('深水城').locator('[data-testid="map-row-more"]').click(); await settle(250)
   await page.locator('.trpg-dropdown__item', { hasText: '地图设置与底图' }).click(); await settle(500)
@@ -128,6 +133,7 @@ try {
   await page.locator('.trpg-dropdown__item', { hasText: '新建子地图' }).click(); await settle(400)
   await page.locator('[data-testid="map-file"]').setInputFiles(IMG2); await page.locator('[data-testid="map-recog"]').waitFor()
   await page.locator('[data-testid="map-name"]').fill('呵欠门旅店')
+  await branchOnly()
   await page.locator('[data-testid="map-submit"]').click()
   await page.waitForFunction(`(() => { const p = ${pinia}; return p._s.get('map').current?.name === '呵欠门旅店' })()`, null, { timeout: 60_000 }); await settle(800)
   const crumbs = await page.locator('.map-crumb').allInnerTexts()

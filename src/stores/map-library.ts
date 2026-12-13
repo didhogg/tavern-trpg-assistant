@@ -6,7 +6,7 @@ import { useCampaignStore } from './campaign'
 import { useToastStore } from './toast'
 import { TrpgError } from '../core/errors'
 import type { BaseDocs, Doc } from '../core/map/overlay'
-import type { MapWorkRecord } from '../core/map/library/records'
+import type { MapBaseRecord, MapWorkRecord } from '../core/map/library/records'
 
 const UNDO_LIMIT = 50
 
@@ -39,6 +39,40 @@ export const useMapLibraryStore = defineStore('mapLibrary', () => {
   const loading = computed(() => pending.value.size > 0)
   /** 版本加载状态：ok / loading / missing。 */
   const stateOf = (v: string): 'ok' | 'loading' | 'missing' => (lookup(v) ? 'ok' : pending.value.has(v) ? 'loading' : 'missing')
+
+  // ───────── 底本目录（界面显示版本号 / 有没有新版 / 底本档案卡用，P8-L1 L-A） ─────────
+  /** 版本的显示信息（v 几、备注、时间）。 */
+  interface VersionMeta { id: string; map: string; seq: number; note: string; createdAt: number }
+  const bases = shallowRef<MapBaseRecord[]>([])
+  const meta = shallowRef(new Map<string, VersionMeta>())
+  let refreshing: Promise<void> | null = null
+  /** 重读底本目录（发布、收进库、加入之后调；同时只跑一次）。 */
+  function refreshBases(): Promise<void> {
+    refreshing ??= (async () => {
+      const list = await lib().bases()
+      const next = new Map<string, VersionMeta>()
+      for (const b of list) for (const v of await lib().versions(b.map)) next.set(v.id, { id: v.id, map: v.map, seq: v.seq, note: v.note, createdAt: v.createdAt })
+      bases.value = list; meta.value = next
+    })().finally(() => { refreshing = null })
+    return refreshing
+  }
+  const baseOf = (map: string): MapBaseRecord | undefined => bases.value.find((b) => b.map === map)
+  const versionOf = (version: string): VersionMeta | undefined => meta.value.get(version)
+  /** 这张底本最新的版本（列表隐藏的也算）。 */
+  const latestOf = (map: string): VersionMeta | undefined => { const id = baseOf(map)?.versions.at(-1); return id ? meta.value.get(id) : undefined }
+  /** 一张底本的全部版本（新的在前）。 */
+  const versionsOf = (map: string): VersionMeta[] => (baseOf(map)?.versions ?? []).map((id) => meta.value.get(id)).filter((v): v is VersionMeta => !!v).reverse()
+  /** 谁在用这张底本（卡 / 战役当前数据 / 存档节点，含自动存档和最近删除）。 */
+  const holdersOf = (map: string) => lib().holders(map)
+  /** 每张底本被几处存档引用（全局地图库管理里每行显示；打开管理弹窗时读一次）。 */
+  const holderCounts = shallowRef(new Map<string, number>())
+  async function loadHolderCounts(): Promise<void> {
+    const next = new Map<string, number>()
+    for (const b of bases.value) next.set(b.map, (await lib().holders(b.map)).length)
+    holderCounts.value = next
+  }
+  /** 列表里看得到的底本（没隐藏的）。 */
+  const shownBases = computed(() => bases.value.filter((b) => !b.hidden))
 
   // ───────── 地图库空间的草稿 ─────────
   const work = shallowRef<MapWorkRecord | null>(null)
@@ -94,8 +128,10 @@ export const useMapLibraryStore = defineStore('mapLibrary', () => {
     persist(next)
     return true
   }
+  /** 清空草稿撤销栈（发布、放弃草稿之后：已发布的版本不能靠撤销退回，设计补稿第 6 条）。 */
+  function clearUndo(): void { undoStack.value = []; redoStack.value = [] }
   /** 等草稿写完（测试 / 发布前用）。 */
   const flush = (): Promise<unknown> => queue
 
-  return { tick, failed, pending, loading, lookup, ensure, stateOf, work, loadWork, setWork, undoWork, redoWork, flush, undoStack, redoStack }
+  return { tick, failed, pending, loading, lookup, ensure, stateOf, work, loadWork, setWork, undoWork, redoWork, clearUndo, flush, undoStack, redoStack, bases, shownBases, refreshBases, baseOf, versionOf, latestOf, versionsOf, holdersOf, holderCounts, loadHolderCounts }
 })

@@ -12,7 +12,8 @@ import { mercatorFrame, mercatorProjection, pixelProjection, type MapProjection 
 import type { LayerTileConfig } from '../../core/map/tavern-map/layer-types'
 import type { MapCamera } from '../../stores/map-view'
 import Icon from '../kit/Icon.vue'
-import { MAP_CANVAS_LAYERS, type MapCanvasHandle } from './shell'
+import { MAP_CANVAS_LAYERS, inSpace, type MapCanvasHandle } from './shell'
+import { useMapStore } from '../../stores/map'
 
 const props = defineProps<{
   /** 图片底图地址（瓦片底图时 = null）。 */
@@ -28,6 +29,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ camera: [value: MapCamera]; missing: []; pick: [point: { x: number; y: number }, pixelsPerScreenPixel: number]; focused: []; blank: []; select: [hit: { kind: string; id: string }]; bounds: [box: { minX: number; minY: number; maxX: number; maxY: number }] }>()
 const app = useAppStore()
+const store = useMapStore()
+/** 当前空间要画的图层（我的位置只在本战役，P8-L1）。 */
+const layersHere = () => MAP_CANVAS_LAYERS.filter((l) => inSpace(l, store.space))
 const host = ref<HTMLElement | null>(null)
 const map = shallowRef<L.Map | null>(null)
 const zoom = ref(0)
@@ -80,7 +84,7 @@ function mountLayers(): void {
   const m = map.value
   unmountLayers()
   if (!m) return
-  handles = MAP_CANVAS_LAYERS.map((l) => l.mount({ map: m, proj, sceneId: props.sceneId, levelId: props.levelId }))
+  handles = layersHere().map((l) => l.mount({ map: m, proj, sceneId: props.sceneId, levelId: props.levelId }))
 }
 
 function fit(): void {
@@ -191,7 +195,7 @@ onMounted(() => {
 onBeforeUnmount(() => { seq++; ro?.disconnect(); unmountLayers(); map.value?.remove(); map.value = null })
 
 watch(() => [props.src, props.sceneKey, props.width, props.height, props.tiles], () => void show())
-watch(() => MAP_CANVAS_LAYERS.map((l) => l.id).join('|'), () => { if (map.value && (overlay || missing.value)) mountLayers() })
+watch(() => layersHere().map((l) => l.id).join('|'), () => { if (map.value && (overlay || missing.value)) mountLayers() })
 watch(() => props.focus?.n, () => centerOn(props.focus))
 
 const zoomIn = () => map.value?.zoomIn(0.5)

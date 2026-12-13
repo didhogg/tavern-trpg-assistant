@@ -22,7 +22,7 @@ const FEATURE_KINDS = new Set(LAYER_KINDS.map((k) => k.kind))
 
 // ───── 左栏「要素」标签（驾驶员 12-12 叫「要素」栏；标签右侧 [＋] = 导入数据） ─────
 MAP_LEFT_PANELS.push({
-  id: 'features', label: '要素', component: markRaw(FeaturePanel), head: markRaw(FeatureLensHead), search: '筛图层或分类…',
+  id: 'features', label: '要素', component: markRaw(FeaturePanel), head: markRaw(FeatureLensHead), search: '筛图层或分类…', removed: 'feature',
   action: { label: '＋', testid: 'map-features-add', run: () => { const m = useMapStore(); if (m.current) openDataImport(m.current._id) } },
 })
 
@@ -120,6 +120,7 @@ for (const k of LAYER_KINDS) {
     kind: k.kind,
     icon: k.icon,
     header: markRaw(FeatureInfoTab),
+    origin: (id) => { const hit = useMapStore().featureAt(id); return hit ? { kind: 'feature', id, scene: hit.layer.scene } : null },
     resolve: (id) => {
       const map = useMapStore()
       const hit = map.featureAt(id)

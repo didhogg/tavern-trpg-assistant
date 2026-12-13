@@ -24,6 +24,8 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
 const pinia = `(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.children].map(e => e.__vue_app__).find(Boolean).config.globalProperties.$pinia)()`
 const ev = (code) => page.evaluate(`(async () => { const p = ${pinia}; const camp = p._s.get('campaign'); const map = p._s.get('map'); const app = p._s.get('app'); return (${code}) })()`)
 const settle = (ms = 400) => page.waitForTimeout(ms)
+/** P8-L1 起本战役导入默认「收进地图库」；这套老测试测的是本分支的图 → 有「存到哪里」就选「只放本分支」。 */
+const branchOnly = async () => { const b = page.locator('[data-testid="map-owner-branch"]'); if (await b.count()) await b.last().check() }
 const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` })
 const pe = () => page.evaluate(() => document.body.style.pointerEvents)
 const modal = page.locator('.trpg-modal')
@@ -129,6 +131,7 @@ try {
   check('导入页：上级地图只列本集（空集 = 只有顶层）', JSON.stringify(parentsHere) === '["顶层"]', JSON.stringify(parentsHere))
   await shot('03-导入选集')
   await tid('map-name').fill('第一层')
+  await branchOnly()
   await tid('map-submit').click(); await settle(1200)
   check('在新集建好「第一层」，面包屑 位面·深渊 › 第一层', (await ev('map.current?.name')) === '第一层' && (await crumbs()).join('>') === '位面·深渊>第一层' && (await sceneAtlas('第一层')) === '位面·深渊', (await crumbs()).join('>'))
 

@@ -1,0 +1,49 @@
+/* P8-L1 地图库界面（L-A）：双空间切换、草稿条、底本档案卡、树上状态标记、已删除列表、状态胶囊。 */
+.map-space { display: flex; align-items: center; gap: 6px; flex: none; }
+.map-space__solo { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border: 1px solid var(--line-ctrl); border-radius: var(--r-sm); color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; }
+.map-space .trpg-badge .map-link { font-size: inherit; }
+.map-crumb__ver { flex: none; color: var(--text3); font-size: var(--fs-sm); white-space: nowrap; }
+
+.map-draft { display: flex; align-items: center; gap: 4px; margin-left: auto; padding-left: var(--sp-3); flex: none; }
+.map-draft__text { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; padding: 0 6px; }
+
+.map-base { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.map-base__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.map-base__title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-base__facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: var(--fs-sm); }
+.map-base__facts dt { color: var(--text3); }
+.map-base__facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.map-base__versions { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+.map-base__sub { display: flex; align-items: center; justify-content: space-between; color: var(--text3); }
+.map-base__ver { color: var(--text); }
+.map-base__note { color: var(--text3); }
+.map-base__actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.map-soon { margin-left: 4px; color: var(--text3); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
+.map-center__hint .trpg-spinner { vertical-align: -2px; }
+
+/* 地图树行的状态标记（设计稿 §8.1.3：克制，不堆彩色标签） */
+.map-row__mark { flex: none; color: var(--text3); font-size: var(--fs-xs); white-space: nowrap; }
+.map-row__dot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--text2); }
+.map-row__newer { flex: none; padding: 0 6px; border: 1px solid var(--primary-tint-line); border-radius: var(--r-pill); background: var(--primary-tint); color: var(--primary-text); font: inherit; font-size: var(--fs-xs); line-height: 1.6; cursor: pointer; }
+
+/* 已在本分支删除（左栏三处通用） */
+.map-removed { margin-top: 6px; border-top: 1px solid var(--line); }
+.map-removed__toggle { display: flex; align-items: center; gap: 4px; width: 100%; padding: 6px 10px; border: 0; background: none; color: var(--text3); font: inherit; font-size: var(--fs-sm); cursor: pointer; text-align: left; }
+.map-removed__row { display: flex; align-items: center; gap: 8px; padding: 3px 10px 3px 28px; color: var(--text3); font-size: var(--fs-sm); }
+.map-removed__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: line-through; }
+.map-removed__ver { flex: none; font-size: var(--fs-xs); }
+
+/* 详情状态胶囊 */
+.map-state { padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text2); }
+.map-state .map-link { font-size: inherit; }
+.map-owner__sub { margin: -2px 0 4px 24px; color: var(--text3); font-size: var(--fs-xs); }
+
+/* 从地图库添加（设计稿 §8.2.3） */
+.map-atlas__row[data-used] .map-atlas__scene { color: var(--text3); }
+.map-pick__state { color: var(--text3); font-size: var(--fs-xs); gap: 6px; }
+.map-pick__foot { flex-wrap: wrap; gap: 8px; }
+.map-draft .trpg-icon-btn:disabled { color: var(--disabled-text); background: transparent; cursor: default; }
+/* 起手三张卡并排（设计稿 §8.1.4）；画布窄时照旧换行 */
+.map-start .map-center__box { max-width: 600px; }
+/* 窄屏：顶栏两组分段按钮收紧，给当前图名留地方（设计稿 §8.1.1 窄屏 [战役|库]） */
+.map-page[data-narrow='true'] .map-top .trpg-seg button { padding-left: 8px; padding-right: 8px; }

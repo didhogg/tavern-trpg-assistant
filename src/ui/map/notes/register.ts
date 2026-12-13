@@ -17,7 +17,7 @@ import { openNote, pickImage, pickRef } from './actions'
 import { NOTE_INSERTS, NOTE_REF_SOURCES, PILL_ICONS, areaTag, parseArea, parseTrpgLink, systemNotes, trpgLinkTag } from './registry'
 
 // ───── 左栏 [笔记]（骨架 §7.8.2：标签栏右侧 [＋][⋯]） ─────
-MAP_LEFT_PANELS.push({ id: 'notes', label: '笔记', component: markRaw(NotePanel), actions: markRaw(NotePanelActions), search: '搜笔记标题或正文…' })
+MAP_LEFT_PANELS.push({ id: 'notes', label: '笔记', component: markRaw(NotePanel), actions: markRaw(NotePanelActions), search: '搜笔记标题或正文…', removed: 'note' })
 
 // ───── 插入栏通用按钮（检定、[＋块▾] 库数值摘要由体系的地图模块交来，见 systems/*.ts notes） ─────
 const TABLE_MD = NEW_BLOCKS.find((b) => b.key === 'table')?.md

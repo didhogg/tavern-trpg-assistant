@@ -4,11 +4,14 @@ import { computed } from 'vue'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import { useMapShell } from './shell'
+import MapStateChip from './library/MapStateChip.vue'
 
 const map = useMapStore()
 const shell = useMapShell()
 const id = computed(() => map.selected?.id ?? '')
 const kind = computed(() => shell.detailKind.value)
+/** 状态胶囊：只有引用了底本的地图才有意义（旧存档、没有地图库的图不出）。 */
+const origin = computed(() => (kind.value?.origin && map.composition.baseScenes.size ? kind.value.origin(id.value) : null))
 const notice = computed(() => (kind.value?.notice ? kind.value.notice(id.value) : null))
 const tabs = computed(() => (kind.value?.tabs ?? []).filter((t) => !t.when || t.when(id.value)))
 const tab = computed(() => { const want = kind.value ? map.ui?.detailTab[kind.value.kind] : undefined; return tabs.value.find((t) => t.id === want) ?? tabs.value[0] ?? null })
@@ -27,6 +30,7 @@ function pickTab(t: string): void { const u = map.ui; if (u && kind.value) u.det
         <button v-if="notice.action" class="trpg-btn trpg-btn--small" type="button" data-testid="map-detail-notice-action" @click="notice.action.run()">{{ notice.action.label }}</button>
       </div>
       <div class="map-detail__title"><Icon :name="kind.icon" :size="16" /><strong data-testid="map-detail-name">{{ shell.detail.value.name }}</strong></div>
+      <MapStateChip v-if="origin" v-bind="origin" />
       <div v-if="!kind.header && shell.detail.value.where" class="map-detail__where">{{ shell.detail.value.where }}</div>
       <div v-if="kind.actions?.length" class="map-detail__acts" data-testid="map-detail-actions">
         <button

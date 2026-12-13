@@ -40,6 +40,8 @@ export interface MapViewState {
   bottom: boolean | null
   /** 地图页界面态（UNIT 0，驾驶员 12-12：切页面 / 关插件窗口再回来，界面停在上次的样子）。 */
   ui: MapUiState
+  /** 地图页看本战役还是地图库（P8-L1 L-A；每个战役各记各的，切页面、刷新都记得）。 */
+  space: 'campaign' | 'library'
 }
 
 /** 选中的东西：哪种（详情种类登记表的 kind；'party' = 我的位置图钉）、编号、在哪张图上（换图就清掉）。 */
@@ -76,7 +78,7 @@ export interface MapUiState {
 const STORAGE_KEY = 'trpg-assistant:map-view-v1'
 
 const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {}, hidden: {}, lenses: {}, lens: {}, batch: {} })
-const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, posHistory: [], scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null, ui: blankUi() })
+const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, posHistory: [], scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null, ui: blankUi(), space: 'campaign' })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 function strings<T>(v: unknown, keep: (x: unknown) => x is T): Record<string, T> {
@@ -129,6 +131,7 @@ function sanitize(raw: unknown): MapViewState {
   if (typeof raw.right === 'boolean') out.right = raw.right
   if (typeof raw.bottom === 'boolean') out.bottom = raw.bottom
   out.ui = sanitizeUi(raw.ui)
+  if (raw.space === 'library') out.space = 'library'
   return out
 }
 

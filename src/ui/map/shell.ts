@@ -5,6 +5,7 @@ import type L from 'leaflet'
 import type { MapProjection } from '../../core/map/coords'
 import { useMapStore } from '../../stores/map'
 import MapPositionCard from './MapPositionCard.vue'
+import MapBaseCard from './library/MapBaseCard.vue'
 import { registerShellFixture } from './shell-fixture'
 
 /** 顶栏②的工具。选中一个其余变灰；Esc / [← 退出工具] / 工作台 [完成] 退出。 */
@@ -18,7 +19,15 @@ export interface MapTool {
   workbench?: string
   /** 选中时顶中引导条的字（不给 = 不出引导条）。 */
   hint?: string
+  /** 只看不写（测距）：地图库编辑环境还没准备好时也能用。 */
+  readOnlyOk?: boolean
+  /** 只在这个空间出现（不给 = 两个空间都有；P8-L1）。 */
+  space?: MapSpace
 }
+/** 地图页的两个空间：本战役 / 地图库（P8-L1）。 */
+export type MapSpace = 'campaign' | 'library'
+/** 登记项在当前空间出不出现。 */
+export const inSpace = (x: { space?: MapSpace }, space: MapSpace): boolean => !x.space || x.space === space
 /** 底部工作台（宽 / 中档贴画布底，窄档变浮在画布上的小悬窗）。 */
 export interface MapWorkbench {
   id: string
@@ -42,6 +51,8 @@ export interface MapDetailKind {
   tabs?: MapDetailTab[]
   /** 详情顶部的提示条（例：所属分类已隐藏 [重新显示]）；null = 不出。 */
   notice?: (id: string) => MapNotice | null
+  /** 这东西在修正层里怎么认（P8-L1 状态胶囊「底本 v1 原样 / 本分支已改 / 本分支新建」）；不给 = 不出胶囊。 */
+  origin?: (id: string) => { kind: 'feature' | 'note' | 'scene'; id: string; scene?: string } | null
 }
 /** 一条提示（详情顶部 / 画布顶上的横幅），可带一个按钮。 */
 export interface MapNotice { text: string; action?: { label: string; run: () => void } }
@@ -59,14 +70,16 @@ export interface MapCanvasLayer {
   mount: (ctx: MapCanvasCtx) => MapCanvasHandle
   /** 画不出来的原因（例：数据和底图格式对不上）→ 画布顶上横幅；只在画布显示时问。 */
   problems?: () => (MapNotice & { id: string })[]
+  /** 只在这个空间画（例：我的位置只在本战役）。 */
+  space?: MapSpace
 }
 /** 右栏默认态的一节 / 左下胶囊的一项。 */
-export interface MapSlot { id: string; component: Component }
+export interface MapSlot { id: string; component: Component; space?: MapSpace }
 
 export const MAP_TOOLS = reactive<MapTool[]>([])
 export const MAP_WORKBENCHES = reactive<MapWorkbench[]>([])
 export const MAP_DETAIL_KINDS = reactive<MapDetailKind[]>([])
-export const MAP_HOME_SECTIONS = reactive<MapSlot[]>([{ id: 'position', component: MapPositionCard }])
+export const MAP_HOME_SECTIONS = reactive<MapSlot[]>([{ id: 'position', component: MapPositionCard, space: 'campaign' }, { id: 'base', component: MapBaseCard, space: 'library' }])
 export const MAP_STATUS_ITEMS = reactive<MapSlot[]>([])
 export const MAP_CANVAS_LAYERS = reactive<MapCanvasLayer[]>([])
 
@@ -86,6 +99,7 @@ export function useMapShell() {
   const toolBlocker = (t: MapTool): string | null => {
     if (!map.current) return '先打开一张地图'
     if (t.needsImage && map.placeBlocker) return '先导入底图'
+    if (!t.readOnlyOk && map.editorPending) return '正在准备地图库编辑环境（约几秒）'
     return null
   }
   function startTool(id: string): void {
@@ -112,5 +126,9 @@ export function useMapShell() {
     u.workbench = null
   }
   function setFolded(v: boolean): void { if (ui.value) ui.value.folded = v }
-  return { tool, workbench, detailKind, detail, toolBlocker, startTool, exitTool, openWorkbench, closeWorkbench, setFolded }
+  const tools = computed(() => MAP_TOOLS.filter((t) => inSpace(t, map.space)))
+  const homeSections = computed(() => MAP_HOME_SECTIONS.filter((x) => inSpace(x, map.space)))
+  const statusItems = computed(() => MAP_STATUS_ITEMS.filter((x) => inSpace(x, map.space)))
+  const canvasLayers = computed(() => MAP_CANVAS_LAYERS.filter((x) => inSpace(x, map.space)))
+  return { tools, homeSections, statusItems, canvasLayers, tool, workbench, detailKind, detail, toolBlocker, startTool, exitTool, openWorkbench, closeWorkbench, setFolded }
 }

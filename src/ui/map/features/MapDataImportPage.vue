@@ -3,6 +3,7 @@
 //   放进已有的图（into）：上面列这张图现有的数据层（删 / 导出），下面选文件导入新数据；底图不动（换底图在「地图设置与底图」）。
 //   新建地图（into = null）：包里解析出来的底图可以换一张，或者不要（只要数据：画布显示 [导入底图]，数据只在左栏列出）。
 // 认文件、读包、读 GIS 都是现成读取器（core/map/data-import.ts → tavern-map 原样模块）；转成合同是 core/map/feature-import.ts；这里只收选择、交给 store。
+import MapOwnerChoice from '../library/MapOwnerChoice.vue'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useMapStore } from '../../../stores/map'
 import { useModalStore } from '../../../stores/modal'
@@ -25,6 +26,11 @@ const props = defineProps<{ into: string | null; files: File[] | null; atlas: st
 const map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()
+/** 新建 / 导入的图放到哪里（P8-L1：本战役空间才问；默认收进地图库）。 */
+const owner = ref<'library' | 'branch'>('library')
+const askOwner = computed(() => map.space === 'campaign' && mode.value === 'new')
+/** 定好归属后的提示（补充第 7 条：撤销只撤本战役这一步）。 */
+const ownedNote = () => (map.space === 'library' ? '，已发布为地图库底本 v1' : owner.value === 'library' ? '，已存进地图库（撤销只撤得掉本战役里的这一步，库里的底本不会被删掉）' : '（仅本分支）')
 const TOP = '__top__'
 const NEW_ATLAS = '__new__'
 
@@ -223,6 +229,7 @@ async function submit(): Promise<void> {
   busy.value = true
   try {
     const r = result.value
+    const created: string[] = []
     const atlas = mode.value === 'new' ? (atlasSel.value === NEW_ATLAS ? await map.createAtlas(newAtlasName.value) : atlasSel.value) : null
     const level = levelSel.value === ALL_LEVELS ? null : levelSel.value
     if (r.kind === 'package') {
@@ -232,7 +239,7 @@ async function submit(): Promise<void> {
       const pm = packageToMap(p, r.preview.backup?.personal ?? null, { mercator: ownTiles ? 'px' : 'lnglat' })
       if (mode.value === 'new') {
         if (mercator && !ownTiles) { pm.width = 4000; pm.height = 3000 }
-        await map.importPackage(pm, { mode: 'new', atlas, parent: parent.value === TOP ? null : parent.value, name: name.value }, keepBase.value)
+        created.push(await map.importPackage(pm, { mode: 'new', atlas, parent: parent.value === TOP ? null : parent.value, name: name.value }, keepBase.value))
       } else {
         const s = intoScene.value!
         // 图片包的像素对到这张图的范围（包的 0..1 = 整张图）
@@ -244,6 +251,7 @@ async function submit(): Promise<void> {
       if (mode.value === 'new') {
         const id = await map.create({ name: name.value, parent: parent.value === TOP ? null : parent.value, atlas, size: size ?? { width: 4000, height: 3000 } })
         map.addLayers(id, drafts)
+        created.push(id)
       } else {
         map.addLayers(intoScene.value!._id, drafts, level)
         map.open(intoScene.value!._id)
@@ -251,7 +259,9 @@ async function submit(): Promise<void> {
     }
     // 来源笔记收进「来源 · 地图名」等真文件夹（UNIT 7 整改；规则由体系登记）
     await map.fileSourceNotes(systemNotes.sourceFolders)
-    toast.push('success', mode.value === 'new' ? `已导入「${name.value.trim()}」` : '数据已导入')
+    // 来源笔记归好档再定归属：整包（图 + 要素 + 来源笔记）一起收进地图库或一起留在本分支
+    await map.settleNew(created, owner.value)
+    toast.push('success', mode.value === 'new' ? `已导入「${name.value.trim()}」${ownedNote()}` : '数据已导入')
     modal.close(true)
   } catch (e) { reportError(e, '导入没成功') } finally { busy.value = false }
 }
@@ -343,6 +353,7 @@ async function submit(): Promise<void> {
         <Segmented v-if="!props.into" v-model="mode" :options="MODES" label="放到哪里" />
       </div>
       <template v-if="mode === 'new'">
+        <MapOwnerChoice v-if="askOwner" v-model="owner" />
         <div class="map-form__row">
           <span class="map-form__label">所属地图集</span>
           <SelectField v-model="atlasSel" :options="atlasOptions" label="所属地图集" />

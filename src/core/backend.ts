@@ -69,6 +69,7 @@ import { downloadDependencyPreview, packHealth, type DownloadDependencyPreview, 
 import { suggestDownloads, type DownloadSuggestion, type MissingRef } from '../library/missing-refs'
 import { DownloadEstimator, type DownloadEstimate, type EstimateInput, type EstimateOptions } from '../library/download-estimate'
 import { CatalogPrefetch, DEFAULT_PREFETCH_CODE_SETS } from '../library/prefetch'
+import { MAP_LIBRARY_KEY } from './map/library/service'
 import { checkCorePacks } from '../rules/kernel/core-pack'
 import { BREW_QUIET_MS, BrewParseQueue } from '../library/brew-queue'
 
@@ -277,12 +278,17 @@ export function createBackend(opts: BackendOptions): Backend {
   // 结算内核要知道本战役的规则与选书；内核存档写入要结算内核拆人物。两者互相用，经闭包接上。
   let kernelSave: KernelSaveService | null = null
   const campaignOf = async (ownerKey: string) => {
+    // 地图库专用小窗（P8-L1 §1.1）：地图只用 Foundry 核心 Scene / Folder / JournalEntry，和规则、选书无关，按默认规则开、不读任何战役。
+    if (ownerKey === MAP_LIBRARY_KEY) {
+      const rule = opts.rules.list()[0]?.id ?? 'dnd5e2014'
+      return { rule, library: defaultCampaignLibrary(rule, DEFAULT_PREFETCH_CODE_SETS[0]), title: '地图库' }
+    }
     if (!kernelSave) throw new TrpgError('E_NO_KERNEL', '这个战役还没有绑定结算内核')
     const { kernel: bound, library, title } = await kernelSave.campaignView(ownerKey)
     if (!bound || !library) throw new TrpgError('E_NO_KERNEL', '这个战役还没有绑定结算内核')
     return { rule: bound.rule, library: library as CampaignLibrary, title, usedActorIds: usedActorIds(bound) }
   }
-  const kernel = new KernelRuntime({ pluginRoot, files, scoped, service, revisions, container, cache: { db, dataVersion }, campaignOf, hasKernel: async (ownerKey) => !!(kernelSave && await kernelSave.read(ownerKey)) })
+  const kernel = new KernelRuntime({ pluginRoot, files, scoped, service, revisions, container, cache: { db, dataVersion }, campaignOf, hasKernel: async (ownerKey) => ownerKey === MAP_LIBRARY_KEY || !!(kernelSave && await kernelSave.read(ownerKey)) })
   kernelSave = new KernelSaveService({
     db: opts.db, campaign: opts.campaign, rules: opts.rules, now: opts.now,
     checkRefs: scopedRefChecker(scoped),

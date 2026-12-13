@@ -33,6 +33,8 @@ export type MapHolder =
 export interface MapBundle { bases: MapBaseRecord[]; versions: MapVersionRecord[]; objects: MapObjectRecord[] }
 
 export const LIBRARY_WORK = 'library'
+/** 地图库专用结算小窗的身份（P8-L1 §1.1）：没开战役时地图库里新建图 / 地图集 / 笔记交它洗。 */
+export const MAP_LIBRARY_KEY = 'trpg:map-library'
 
 export class MapLibrary {
   private readonly cache = new Map<string, BaseDocs>()

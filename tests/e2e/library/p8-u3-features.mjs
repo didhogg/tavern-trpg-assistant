@@ -83,6 +83,8 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
 const pinia = `(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.children].map(e => e.__vue_app__).find(Boolean).config.globalProperties.$pinia)()`
 const ev = (code) => page.evaluate(`(async () => { const p = ${pinia}; const camp = p._s.get('campaign'); const map = p._s.get('map'); const app = p._s.get('app'); return (${code}) })()`)
 const settle = (ms = 400) => page.waitForTimeout(ms)
+/** P8-L1 起本战役导入默认「收进地图库」；这套老测试测的是本分支的图 → 有「存到哪里」就选「只放本分支」。 */
+const branchOnly = async () => { const b = page.locator('[data-testid="map-owner-branch"]'); if (await b.count()) await b.last().check() }
 const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` })
 const tid = (id) => page.locator(`[data-testid="${id}"]`)
 const has = async (id) => (await tid(id).count()) > 0
@@ -134,6 +136,7 @@ try {
   check('个人数据说明：图钉、改过的来源文字这次导入；笔记这次不导入', personal.includes('自建图钉 1') && personal.includes('挪过的图钉 1') && personal.includes('改过的来源文字 1') && personal.includes('这次不导入') && personal.includes('笔记 1'), personal)
   check('底图：包里的图片（可以换 / 不要）', (await tid('map-data-base').innerText()).includes('city.png') && (await has('map-data-base-replace')) && (await has('map-data-base-drop')))
   await shot('01-导入包预览')
+  await branchOnly()
   await tid('map-data-submit').click(); await settle(1500)
   check('导入后：弹窗关了，打开「测试城」', (await modal.count()) === 0 && (await ev('map.current?.name')) === '测试城')
   const d1 = await drawn()
@@ -273,7 +276,7 @@ try {
   await importData([{ name: 'asius.geojson', mimeType: 'application/geo+json', buffer: VEC }])
   check('GeoJSON：认出两层（区块 / 道路），新建地图说明「平移到左上角」', (await page.locator('.map-gisrow').count()) === 2 && (await tid('map-data-gis').innerText()).includes('asius'))
   check('分类列下拉真点选项「（不用）」：不报错', await pickSelect('map-data-catcol', '（不用）'))
-  await tid('map-data-name').fill('矢量城'); await tid('map-data-submit').click(); await settle(1200)
+  await tid('map-data-name').fill('矢量城'); await branchOnly(); await tid('map-data-submit').click(); await settle(1200)
   check('分类列选了「不用」：这一层没有分类列', (await ev(`JSON.stringify(map.sceneLayers.map(l => l.fields.category ?? null))`)) === '[null,null]')
   check('只有数据的新图：画布显示「还没有底图」+ [导入底图文件]', (await ev('map.current?.name')) === '矢量城' && (await has('map-blank')))
   await tid('map-left-tab-features').click(); await settle(300)
@@ -295,6 +298,7 @@ try {
   await tid('map-data-file').setInputFiles([{ name: '远方.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: KML }]); await settle(1200)
   check('KML：认出经纬度，默认「按外框铺满底图」', (await page.locator('[data-testid="map-data-align"] [aria-checked="true"], [data-testid="map-data-align"] [data-state="on"], [data-testid="map-data-align"] [aria-pressed="true"]').first().innerText().catch(() => '')).includes('铺满'))
   await page.locator('[data-testid="map-data-align"]').getByText('按经纬度').click(); await settle(200)
+  await branchOnly()
   await tid('map-data-submit').click(); await settle(1200)
   check('经纬度数据进图片底图：画布顶上横幅报错（带 [管理数据]）', (await tid('map-banner').innerText()).includes('对不上') && (await has('map-banner-action')))
   check('左栏这一层标感叹号和原因', (await layerRow('远方').locator('[data-testid="map-layer-bad"]').count()) === 1)
@@ -313,6 +317,7 @@ try {
   // ───── 7 瓦片包 ─────
   await importData([{ name: '瓦片镇.zip', mimeType: 'application/zip', buffer: TILE_ZIP }])
   check('瓦片包：底图写「瓦片 · 包里 1 张」', (await tid('map-data-base').innerText()).includes('包里 1 张'))
+  await branchOnly()
   await tid('map-data-submit').click(); await settle(1800)
   check('导入瓦片包：画布是瓦片（缩放显示 z）、画出地点', (await ev('map.current?.name')) === '瓦片镇' && (await tid('map-zoom-text').innerText()).startsWith('z') && (await drawn()).m === 1)
   check('瓦片从图片表取出来显示了', (await page.locator('.leaflet-tile-loaded').count()) >= 1)
@@ -337,7 +342,7 @@ try {
   check('地图集管理：瓦片镇写底图种类，不写 宽×高', tileFacts.includes('瓦片') && !tileFacts.includes('×'), tileFacts)
   const tb = await page.locator('[data-testid="map-atlas-row"] .map-thumb').first().boundingBox()
   check('地图集管理：缩略图是 44×32 小图（没被笔记参考图样式撑成整行）', !!tb && tb.width <= 48 && tb.height <= 36, JSON.stringify(tb))
-  check('地图集管理：只有一个 [新建地图集]', (await page.locator('.trpg-modal').getByRole('button', { name: '新建地图集' }).count()) === 1)
+  check('地图集管理：只有一个新建集按钮（本战役里叫 [新建空白集]，P8-L1）', (await page.locator('.trpg-modal').getByRole('button', { name: '新建空白集' }).count()) === 1)
   await page.locator('.trpg-modal__close').first().click(); await settle(400)
 
   // ───── 8 空图 [导入数据]；切页面回来开关还在 ─────

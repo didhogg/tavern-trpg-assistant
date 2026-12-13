@@ -29,12 +29,12 @@ const activeFamily = computed(() => (campaign.workspace ? app.svc().rules.get(ca
 const hasKernel = computed(() => !!campaign.workspace?.data?.kernel)
 const hasPeople = computed(() => hasSystemModule(activeFamily.value, hasKernel.value, 'people'))
 const activePeopleView = computed(() => (activeFamily.value ? SYSTEM_PANELS[activeFamily.value]?.people : undefined) ?? null)
-const hasMap = computed(() => !!campaign.workspace)
 // 人物页按当前战役所属规则体系的模块开关成对挂载；无战役或未登记该模块的体系不显示
 const NAV = computed<NavItem[]>(() => [
   { id: 'home', label: '首页', icon: 'house' },
   ...(hasPeople.value && activePeopleView.value ? [{ id: 'people' as const, label: '人物', icon: 'users-three' }] : []),
-  ...(hasMap.value ? [{ id: 'map' as const, label: '地图', icon: 'map-trifold' }] : []),
+  // 地图常驻（P8-L1 L-A）：没开战役时进地图库
+  { id: 'map', label: '地图', icon: 'map-trifold' },
   { id: 'dice', label: '骰盘', icon: 'dice-five' },
   { id: 'library', label: '库', icon: 'books', bottom: true },
   { id: 'settings', label: '设置', icon: 'gear', bottom: true },
@@ -140,7 +140,6 @@ function onKey(event: KeyboardEvent): void {
 watch(layout, (v) => { ui.layout = v }, { immediate: true })
 // 切到未启用人物模块的规则体系或没有战役时，人物页同步关闭：回首页
 watch(hasPeople, (enabled) => { if (!enabled && ui.page === 'people') ui.go('home') })
-watch(hasMap, (enabled) => { if (!enabled && ui.page === 'map') ui.go('home') })
 let observer: ResizeObserver | undefined
 onMounted(() => {
   window.addEventListener('resize', onViewport)

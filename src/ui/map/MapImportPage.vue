@@ -3,6 +3,7 @@
 // 「放到哪里」只管地图树归属：新建到某个上级下面，或放进已有地图（替换某层底图 / 加为新楼层 / 设为某层玩家版）。
 // UNIT 2a 补（骨架 §7.3.4 形态 A）：先选所属地图集（默认当前集，可原地新建），上级 / 放进哪张图只列这个集里的图，绝不混集。
 // UNIT 3：选的不是一张图片（tavern-map 包、Fandom / MapGenie、GIS 文件、文件夹）→ 在弹窗里换到「导入地图数据」页（features/MapDataImportPage）。
+import MapOwnerChoice from './library/MapOwnerChoice.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useMapStore, type ImportTarget } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
@@ -20,6 +21,11 @@ const props = defineProps<{ parent: string | null; into: string | null; atlas?: 
 const map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()
+/** 新建 / 导入的图放到哪里（P8-L1：本战役空间才问；默认收进地图库）。 */
+const owner = ref<'library' | 'branch'>('library')
+const askOwner = computed(() => map.space === 'campaign' && mode.value === 'new')
+/** 定好归属后的提示（补充第 7 条：撤销只撤本战役这一步）。 */
+const ownedNote = () => (map.space === 'library' ? '，已发布为地图库底本 v1' : owner.value === 'library' ? '，已存进地图库（撤销只撤得掉本战役里的这一步，库里的底本不会被删掉）' : '（仅本分支）')
 const TOP = '__top__'
 const NEW_ATLAS = '__new__'
 
@@ -93,8 +99,9 @@ async function submit(): Promise<void> {
     const image = read.value && file.value ? await map.readFile(file.value) : null
     if (mode.value === 'new') {
       const target = atlasSel.value === NEW_ATLAS ? await map.createAtlas(newAtlasName.value) : atlasSel.value
-      await map.create({ name: name.value, parent: parent.value === TOP ? null : parent.value, atlas: target, image })
-      toast.push('success', read.value ? `已导入「${name.value.trim()}」` : `已新建空白地图「${name.value.trim()}」`)
+      const id = await map.create({ name: name.value, parent: parent.value === TOP ? null : parent.value, atlas: target, image })
+      await map.settleNew([id], owner.value, read.value ? '导入' : '新建')
+      toast.push('success', `${read.value ? `已导入「${name.value.trim()}」` : `已新建空白地图「${name.value.trim()}」`}${ownedNote()}`)
     } else {
       const target: ImportTarget = how.value === 'level' ? { mode: 'into', scene: into.value, how: 'level' } : { mode: 'into', scene: into.value, how: how.value, level: level.value }
       await map.placeImport(image!, target)
@@ -132,6 +139,8 @@ class="map-drop" role="button" tabindex="0" :data-over="over" data-testid="map-d
       <SelectField v-model="atlasSel" :options="atlasOptions" label="所属地图集" data-testid="map-atlas-select" />
       <input v-if="atlasSel === NEW_ATLAS" v-model="newAtlasName" class="map-input" type="text" maxlength="60" placeholder="新地图集的名字，例：位面·深渊" data-testid="map-atlas-new-name">
     </div>
+
+    <MapOwnerChoice v-if="askOwner" v-model="owner" />
 
     <template v-if="mode === 'new'">
       <label class="map-form__row">

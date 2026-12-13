@@ -18,7 +18,7 @@ import { mountEditor } from './editor'
 MAP_TOOLS.push(
   { id: 'draw', label: '画图', icon: 'pencil-simple', needsImage: true, workbench: 'draw' },
   { id: 'grid', label: '网格', icon: 'grid-four', needsImage: true, workbench: 'grid' },
-  { id: 'ruler', label: '测距', icon: 'ruler', needsImage: true, hint: '点画布开始量；单击加折点，双击结束' },
+  { id: 'ruler', label: '测距', icon: 'ruler', needsImage: true, hint: '点画布开始量；单击加折点，双击结束', readOnlyOk: true },
 )
 MAP_WORKBENCHES.push(
   { id: 'draw', label: '画图', icon: 'pencil-simple', component: markRaw(DrawBench), actions: markRaw(DrawActions) },
