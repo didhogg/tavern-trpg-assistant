@@ -123,8 +123,8 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .map-note-pick__row small { color: var(--text3); font-size: var(--fs-xs); flex-shrink: 0; }
 .map-image-pick__new { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .map-image-pick__new > .map-input { width: 100%; }
-.map-image-pick__new > .map-thumb { width: 160px; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
-.map-image-pick__new > .map-thumb img { height: 100px; }
+.map-image-pick__new > .map-refthumb { width: 160px; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+.map-image-pick__new > .map-refthumb img { height: 100px; }
 .map-image-pick__file { position: relative; }
 .map-image-pick__file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .map-image-pick__field { display: flex; flex-direction: column; gap: 4px; width: 100%; color: var(--text2); font-size: var(--fs-sm); }
@@ -133,9 +133,9 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .map-thumbs__item { position: relative; }
 .map-thumbs__btn { width: 100%; padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); cursor: pointer; overflow: hidden; }
 .map-thumbs__x { position: absolute; top: 2px; right: 2px; background: var(--surface); }
-.map-thumb { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 72px; color: var(--text3); }
-.map-thumb img { width: 100%; height: 72px; object-fit: cover; display: block; }
-.map-thumb small { width: 100%; padding: 0 4px 2px; font-size: var(--fs-xs); color: var(--text2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.map-refthumb { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 72px; color: var(--text3); }
+.map-refthumb img { width: 100%; height: 72px; object-fit: cover; display: block; }
+.map-refthumb small { width: 100%; padding: 0 4px 2px; font-size: var(--fs-xs); color: var(--text2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .map-refimgs { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
 .map-refimgs__head { display: flex; align-items: center; justify-content: space-between; }
 .map-refimgs__add { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }

@@ -8,7 +8,7 @@ const url = useImageSrc(() => props.src)
 </script>
 
 <template>
-  <span class="map-thumb">
+  <span class="map-refthumb">
     <img v-if="url" :src="url" :alt="title ?? '参考图'" referrerpolicy="no-referrer">
     <Icon v-else name="image" :size="22" />
     <small v-if="title">{{ title }}</small>

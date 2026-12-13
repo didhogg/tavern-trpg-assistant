@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 导入 / 管理地图数据（UNIT 3，执行文档 §5；驾驶员 12-12）：
-//   放进已有的图（into）：上面列这张图现有的数据层（删 / 导出），下面选文件导入新数据；底图不动（换底图在「地图设置与楼层」）。
+//   放进已有的图（into）：上面列这张图现有的数据层（删 / 导出），下面选文件导入新数据；底图不动（换底图在「地图设置与底图」）。
 //   新建地图（into = null）：包里解析出来的底图可以换一张，或者不要（只要数据：画布显示 [导入底图]，数据只在左栏列出）。
 // 认文件、读包、读 GIS 都是现成读取器（core/map/data-import.ts → tavern-map 原样模块）；转成合同是 core/map/feature-import.ts；这里只收选择、交给 store。
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
@@ -29,7 +29,13 @@ const TOP = '__top__'
 const NEW_ATLAS = '__new__'
 
 const scene = computed(() => (props.into ? map.scenes.find((s) => s._id === props.into) ?? null : null))
-const existing = computed(() => (scene.value ? map.allLayers.filter((l) => l.scene === scene.value!._id) : []))
+const allExisting = computed(() => (scene.value ? map.allLayers.filter((l) => l.scene === scene.value!._id) : []))
+// 空图层（例：没画过东西的「手画」）默认收起，点「显示空图层」才列出来（还能删）
+const showEmpty = ref(false)
+const emptyCount = computed(() => allExisting.value.filter((l) => !l.features.length).length)
+const existing = computed(() => (showEmpty.value ? allExisting.value : allExisting.value.filter((l) => l.features.length)))
+/** 图层名和类别名一样时（地点 / 区块 / 道路）不再重复类别名。 */
+const layerMeta = (l: { name: string; kind: LayerKind; features: unknown[] }) => (l.name === kindLabel(l.kind) ? `${l.features.length} 项` : `${kindLabel(l.kind)} · ${l.features.length} 项`)
 const levels = computed(() => (scene.value ? levelsOf(scene.value) : []))
 /** 放进已有图时：数据对哪一层楼（第一层有底图的那层）的底图。 */
 const targetBase = computed(() => { const lv = levels.value.find((l) => baseOf(l).kind !== 'none') ?? levels.value[0] ?? null; return baseOf(lv) })
@@ -256,10 +262,10 @@ async function submit(): Promise<void> {
     <!-- 这张图现有的数据（放进已有图 / 管理） -->
     <div v-if="scene" class="map-form__row">
       <span class="map-form__label">「{{ scene.name }}」现有的数据 · 底图：{{ baseLabel(targetBase) }}</span>
-      <div v-if="!existing.length" class="map-recog">还没有要素数据</div>
-      <ul v-else class="map-datalist" data-testid="map-data-existing">
+      <div v-if="!allExisting.length" class="map-recog">还没有要素数据</div>
+      <ul v-else-if="existing.length" class="map-datalist" data-testid="map-data-existing">
         <li v-for="l in existing" :key="l.id" :data-layer="l.id">
-          <span>{{ l.name }}<span class="map-row__meta"> · {{ kindLabel(l.kind) }} {{ l.features.length }}</span></span>
+          <span>{{ l.name }}<span class="map-row__meta"> · {{ layerMeta(l) }}</span></span>
           <span v-if="layerBad(l.level, l.space)" class="map-datalist__bad" :title="layerBad(l.level, l.space) ?? ''" data-testid="map-data-bad"><Icon name="warning" :size="12" /> 和底图对不上</span>
           <span class="map-datalist__acts">
             <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" @click="exportLayer(l.id)">导出</button>
@@ -267,6 +273,7 @@ async function submit(): Promise<void> {
           </span>
         </li>
       </ul>
+      <button v-if="emptyCount" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="map-data-empty-toggle" @click="showEmpty = !showEmpty">{{ showEmpty ? '收起空图层' : `显示空图层（${emptyCount}）` }}</button>
     </div>
 
     <div class="map-form__row">

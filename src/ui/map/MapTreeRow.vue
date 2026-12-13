@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 地图树的一行（递归）：点名字切图；[⋯] 设置与楼层 / 更换底图 / 要素数据 / 新建子地图 / 删除（骨架 §7.3.1；星标 12-12 晚去掉）。
+// 地图树的一行（递归）：点名字切图；[⋯] 地图设置与底图（楼层、换底图同一页） / 要素数据 / 新建子地图 / 删除（骨架 §7.3.1；星标 12-12 晚去掉）。
 // UNIT 3（驾驶员 12-12）：这张图有数据和底图格式对不上 → 行尾感叹号（悬停看原因）；[⋯] 能随时换底图、导入 / 管理数据。
 import { computed } from 'vue'
 import { useMapStore } from '../../stores/map'
@@ -24,14 +24,13 @@ const meta = computed(() => {
 const bad = computed(() => map.mismatchScenes.get(s.value._id) ?? null)
 const off = computed(() => (map.readOnly ? { disabled: true, reason: '另一个窗口在改' } : {}))
 const items = computed(() => [
-  { key: 'settings', label: '地图设置与楼层…', ...off.value },
-  { key: 'base', label: '更换底图…', ...off.value },
+  { key: 'settings', label: '地图设置与底图…', ...off.value },
   { key: 'data', label: '要素数据（导入 / 管理）…', ...off.value },
   { key: 'child', label: '新建子地图…', ...off.value },
   { key: 'delete', label: '删除地图…', danger: true, ...off.value },
 ])
 function onMenu(key: string): void {
-  if (key === 'settings' || key === 'base') openSettings(s.value._id)
+  if (key === 'settings') openSettings(s.value._id)
   else if (key === 'data') openDataImport(s.value._id, { manage: true })
   else if (key === 'child') openImport({ parent: s.value._id, title: `新建「${s.value.name}」的子地图` })
   else if (key === 'delete') void confirmDelete(s.value._id)

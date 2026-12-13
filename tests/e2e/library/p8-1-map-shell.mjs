@@ -118,7 +118,7 @@ try {
   await page.locator('[data-testid="map-name"]').fill('托瑞尔')
   await page.locator('[data-testid="map-submit"]').click(); await page.locator('[data-testid="map-blank"]').waitFor({ timeout: 60_000 })
   await row('深水城').locator('[data-testid="map-row-more"]').click(); await settle(250)
-  await page.locator('.trpg-dropdown__item', { hasText: '地图设置与楼层' }).click(); await settle(500)
+  await page.locator('.trpg-dropdown__item', { hasText: '地图设置与底图' }).click(); await settle(500)
   check('[⋯] 菜单打开设置弹窗，弹层关闭后点击恢复', (await page.locator('[data-testid="map-settings"]').count()) === 1 && (await pe()) === '')
   check('设置里改上级：真点「托瑞尔」，弹层关闭', await pickSelect('map-settings-parent', '托瑞尔'))
   await page.waitForFunction(`(() => { const p = ${pinia}; const m = p._s.get('map'); const s = m.scenes.find(x => x.name === '深水城'); return s?.flags?.['trpg-assistant']?.parent })()`, null, { timeout: 30_000 })
@@ -143,7 +143,7 @@ try {
 
   // 楼层：加一层（带图）、设玩家版
   await row('呵欠门旅店').locator('[data-testid="map-row-more"]').click(); await settle(250)
-  await page.locator('.trpg-dropdown__item', { hasText: '地图设置与楼层' }).click(); await settle(500)
+  await page.locator('.trpg-dropdown__item', { hasText: '地图设置与底图' }).click(); await settle(500)
   await page.locator('[data-testid="map-add-level"]').click()
   await page.locator('[data-testid="map-settings-file"]').setInputFiles(IMG)
   await page.waitForFunction(`(() => { const p = ${pinia}; return p._s.get('map').current?.levels?.length === 2 })()`, null, { timeout: 60_000 }); await settle(600)

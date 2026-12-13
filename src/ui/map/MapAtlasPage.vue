@@ -5,7 +5,8 @@ import { computed, reactive, ref } from 'vue'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
-import { isBlank, levelsOf, type FolderData, type SceneData } from '../../core/map/data'
+import { initialLevelOf, isBlank, levelsOf, type FolderData, type SceneData } from '../../core/map/data'
+import { baseLabel, baseOf } from '../../core/map/base'
 import { buildTree, descendantsOf, flattenTree } from '../../core/map/tree'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
@@ -54,15 +55,24 @@ function facts(r: { scene: SceneData; depth: number }): string {
   const s = r.scene
   const parts: string[] = []
   if (isBlank(s)) parts.push('空白')
-  else { const n = levelsOf(s).length; parts.push(`${n} 层`); if (s.width && s.height) parts.push(`${s.width}×${s.height}`) }
+  else {
+    const levels = levelsOf(s)
+    parts.push(`${levels.length} 层`)
+    // 瓦片图的 width×height 是网墨卡托世界坐标，不是像素：只写底图种类（同 base.ts 登记的名字）
+    const base = baseOf(initialLevelOf(s))
+    if (base.kind === 'tiles') parts.push(baseLabel(base))
+    else if (s.width && s.height) parts.push(`${s.width}×${s.height}`)
+  }
   if (!r.depth) parts.push('顶层')
   return parts.join(' · ')
 }
 
 // ───────── 新建 / 编辑（原位表单） ─────────
 const form = ref<{ mode: 'new' | 'edit'; id: string | null; name: string; description: string } | null>(null)
-function startNew(): void { form.value = { mode: 'new', id: null, name: '', description: '' } }
-function startEdit(f: FolderData): void { form.value = { mode: 'edit', id: f._id, name: f.name, description: f.description ?? '' } }
+/** 新建、编辑、删除、移至 同一时间只展开一个（BUG-3：以前编辑和删除会叠在一起）。 */
+function closePanels(): void { form.value = null; deleting.value = null; moving.value = null }
+function startNew(): void { closePanels(); form.value = { mode: 'new', id: null, name: '', description: '' } }
+function startEdit(f: FolderData): void { closePanels(); form.value = { mode: 'edit', id: f._id, name: f.name, description: f.description ?? '' } }
 async function saveForm(): Promise<void> {
   const f = form.value
   if (!f || !f.name.trim()) return
@@ -84,6 +94,7 @@ function startMove(r: { scene: SceneData }, target?: string): void {
   const from = map.atlasOf(r.scene)
   const options = otherAtlases(from)
   if (!options.length) { toast.push('info', '没有别的地图集可以移，先新建一个'); return }
+  closePanels()
   moving.value = { id: r.scene._id, target: target ?? options[0].value, withChildren: true }
 }
 async function doMove(): Promise<void> {
@@ -119,6 +130,7 @@ function dropOnAtlas(target: FolderData): void {
 const deleting = ref<{ id: string; mode: 'move' | 'all'; target: string } | null>(null)
 function startDelete(f: FolderData): void {
   const others = otherAtlases(f._id)
+  closePanels()
   deleting.value = { id: f._id, mode: others.length ? 'move' : 'all', target: others[0]?.value ?? '' }
 }
 const delImpact = computed(() => (deleting.value ? map.atlasDeleteImpact(deleting.value.id) : null))
@@ -245,7 +257,6 @@ async function adoptLoose(): Promise<void> {
     <footer class="map-atlas__foot">
       <span class="map-pos__hint">删除地图集不会删除独立笔记。</span>
       <span class="map-atlas__acts">
-        <button class="trpg-btn" type="button" :disabled="map.readOnly" @click="startNew"><Icon name="plus" :size="14" /> 新建地图集</button>
         <button class="trpg-btn" type="button" :disabled="map.readOnly" data-testid="map-atlas-import" @click="openImport({ atlas: map.atlasId, push: true })"><Icon name="upload-simple" :size="14" /> 导入…</button>
         <button class="trpg-btn" type="button" @click="modal.close(true)">关闭</button>
       </span>

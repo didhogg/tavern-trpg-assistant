@@ -196,7 +196,9 @@ try {
 
   // ───── 删集：只删集、图转走 ─────
   await tid('map-atlas-manage').click(); await settle(500)
+  await group('位面·深渊').locator('[data-testid="map-atlas-edit"]').click(); await settle(300)
   await menu(group('位面·深渊'), '删除此地图集'); await settle(300)
+  check('先点 [编辑] 再点删除：编辑表单自动收起，不和删除叠在一起（BUG-3）', (await tid('map-atlas-form').count()) === 0)
   check('删有图的集：原位警示块，默认选「只删集、图转走」', (await tid('map-atlas-delete').count()) === 1 && (await tid('map-atlas-delete-target').innerText()).includes('默认地图集'))
   await shot('06-删集警示')
   check('下拉真点选「默认地图集」作为转去的集，弹层关掉', await pickSelect('map-atlas-delete-target', '默认地图集'))

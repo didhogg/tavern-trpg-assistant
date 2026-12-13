@@ -45,7 +45,7 @@ const cityPkg = {
     { id: 'm3', name: '杂货店', categoryId: 'shop', x: 0.2, y: 0.8 },
   ],
   regions: [{ id: 'r1', name: '码头区', polygons: [[[0.05, 0.05], [0.4, 0.05], [0.4, 0.35], [0.05, 0.35]]] }, { id: 'r2', name: '城中区', polygons: [[[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]]] }],
-  streets: [{ id: 's1', name: '大街', type: 'main', points: [[0.02, 0.95], [0.98, 0.95]] }],
+  streets: [{ id: 's1', name: '大街', type: 'main', points: [[0.02, 0.95], [0.98, 0.95]], properties: [['Name', '大街'], ['Type', 'main'], ['Width', '6 步']] }],
   createdAt: 0, updatedAt: 0,
 }
 const cityPersonal = {
@@ -210,6 +210,12 @@ try {
   await tid('map-detail-notice-action').click(); await settle(300)
   check('点 [重新显示]：分类回来、提示消失', (await drawn()).m === 4 && !(await has('map-detail-notice')))
   await ev('map.clearSelection()')
+  // P8-L U-L0a BUG-4：成对属性里的 Name / Type 和上面的标题、分类重复，不再列；标题 + 操作吸在栏顶
+  await ev(`map.select('road', map.sceneLayers.find(l => l.kind === 'road').id + '/s1')`); await settle(400)
+  const roadInfo = await tid('map-feature-info').innerText()
+  check('道路「大街」属性表：没有重复的 Name / Type 行，别的属性（Width）还在', !/\bName\b/.test(roadInfo) && !/\bType\b/.test(roadInfo) && roadInfo.includes('Width'), roadInfo.replace(/\n/g, ' | '))
+  check('详情标题和主操作吸在右栏顶上', (await page.locator('[data-testid="map-detail-head"]').evaluate((el) => getComputedStyle(el).position)) === 'sticky')
+  await ev('map.clearSelection()')
   await tid('map-features-none').click(); await settle(300)
   const none = await drawn()
   check('[全隐]：什么都不画', none.r + none.s + none.m === 0)
@@ -298,6 +304,7 @@ try {
   await shot('06-对不上横幅')
   await tid('map-banner-action').click(); await settle(600)
   check('[管理数据] → 这张图的数据列表，对不上的那层写明', (await tid('map-data-existing').innerText()).includes('远方') && (await has('map-data-bad')))
+  check('数据列表不重复类别名（不是「地点 · 地点 N」，是「地点 · N 项」）', !(await tid('map-data-existing').innerText()).includes('地点 · 地点') && (await tid('map-data-existing').innerText()).includes('项'), await tid('map-data-existing').innerText())
   await page.locator('[data-testid="map-data-existing"] li', { hasText: '远方' }).locator('[data-testid="map-data-delete"]').click(); await settle(400)
   await page.locator('.trpg-modal').getByRole('button', { name: '删除' }).last().click(); await settle(600)
   await page.locator('.trpg-modal').getByRole('button', { name: '关闭' }).first().click(); await settle(400)
@@ -323,6 +330,15 @@ try {
   await page.locator('.trpg-ball').click(); await settle(1500)
   const zt = await tid('map-zoom-text').innerText(), tl = await page.locator('.leaflet-tile-loaded').count(), dm = (await drawn()).m
   check('再打开窗口：瓦片镇正常显示（缩放 z2 左右、画出地点、瓦片出来）', /^z[1-4]/.test(zt) && dm === 1 && tl >= 1, `${zt} tiles=${tl} m=${dm}`)
+  // P8-L U-L0a BUG-1/2/3：地图集管理里瓦片图不显示假像素尺寸；缩略图固定小尺寸；只有一个 [新建地图集]
+  await tid('map-left-tab-maps').click(); await settle(300)
+  await tid('map-atlas-manage').click(); await settle(500)
+  const tileFacts = await page.locator('[data-testid="map-atlas-row"]', { hasText: '瓦片镇' }).locator('.map-atlas__facts').innerText()
+  check('地图集管理：瓦片镇写底图种类，不写 宽×高', tileFacts.includes('瓦片') && !tileFacts.includes('×'), tileFacts)
+  const tb = await page.locator('[data-testid="map-atlas-row"] .map-thumb').first().boundingBox()
+  check('地图集管理：缩略图是 44×32 小图（没被笔记参考图样式撑成整行）', !!tb && tb.width <= 48 && tb.height <= 36, JSON.stringify(tb))
+  check('地图集管理：只有一个 [新建地图集]', (await page.locator('.trpg-modal').getByRole('button', { name: '新建地图集' }).count()) === 1)
+  await page.locator('.trpg-modal__close').first().click(); await settle(400)
 
   // ───── 8 空图 [导入数据]；切页面回来开关还在 ─────
   await ev(`map.open(map.scenes.find(s => s.name === '旅店地下室')._id)`); await settle(500)
