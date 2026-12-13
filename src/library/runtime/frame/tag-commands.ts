@@ -110,3 +110,20 @@ export async function tagRefs(items: unknown[]): Promise<string[][]> {
   }
   return result
 }
+
+/** 笔记插入栏 [🎯检定] 的选项（P8 UNIT 7）：技能名 / 属性缩写都照作者自己的表（中文资料集即中文技能名，{@skillCheck 察觉 5} 作者就这么认）。 */
+export async function checkOptions(): Promise<{ skills: string[]; abilities: Array<{ abv: string; name: string }> }> {
+  await init()
+  const abvs = A.Parser.ABIL_ABVS as string[]
+  return { skills: Object.keys(A.Parser.SKILL_TO_ATB_ABV as Record<string, string>), abilities: abvs.map((abv) => ({ abv, name: String(A.Parser.attAbvToFull(abv)) })) }
+}
+
+/** 笔记插入栏 [🔗@引用]：一条库条目 → 作者写法的链接标签（类别 → 标签用作者 Parser.getPropTag；书 / 冒险用 {@book} / {@adventure}）。作者没有这一类的标签 = null。 */
+export async function refTag(prop: string, name: string, source: string | null, id?: string): Promise<string | null> {
+  await init()
+  if (prop === 'book' || prop === 'adventure') return `{@${prop} ${name}|${id ?? source ?? ''}}`
+  const tag = A.Parser.getPropTag(prop) as string | null
+  if (!tag) return null
+  try { A.Renderer.tag.getTagInfo(`@${tag}`, { isRequired: true }) } catch { return null }
+  return `{@${tag} ${name}${source ? `|${source}` : ''}}`
+}

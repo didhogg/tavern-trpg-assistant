@@ -14,8 +14,10 @@ export type MapSceneOp =
 /** 测距（UNIT 4，5e 地图模块用）：官方 foundry.grid 的网格类按核心「对角线」设定量一条折线（BaseGrid#measurePath）。type 照 CONST.GRID_TYPES（1 方格，2–5 六角）。 */
 export type MapMeasureOp = { grid: { type: number; size: number; distance: number; units: string }; waypoints: Array<{ x: number; y: number }> }
 
-/** 地图集 = 官方顶层场景文件夹（UNIT 2a 补）：字段交官方 Folder 类洗，type 固定 Scene。 */
-export type MapFolderOp = { kind: 'clean'; data: Record<string, unknown> }
+/** 地图集 = 官方顶层场景文件夹（UNIT 2a 补）：字段交官方 Folder 类洗，type 默认 Scene；UNIT 7 笔记文件夹 type = JournalEntry。 */
+export type MapFolderOp = { kind: 'clean'; data: Record<string, unknown>; type?: 'Scene' | 'JournalEntry' }
+/** 笔记（UNIT 7，存放处 C）：整条交官方 JournalEntry 类洗（连同各页），存进存档的就是官方形状。 */
+export type MapJournalOp = { kind: 'clean'; data: Record<string, unknown> }
 
 function sceneClass(): any { return g.CONFIG.Scene.documentClass }
 
@@ -46,7 +48,11 @@ export function createMapCommands() {
     },
     mapFolder: async (op: MapFolderOp): Promise<Record<string, unknown>> => {
       const Folder = g.CONFIG.Folder.documentClass
-      return new Folder({ ...structuredClone(op.data), type: 'Scene' }).toObject()
+      return new Folder({ ...structuredClone(op.data), type: op.type ?? 'Scene' }).toObject()
+    },
+    mapJournal: async (op: MapJournalOp): Promise<Record<string, unknown>> => {
+      const JournalEntry = g.CONFIG.JournalEntry.documentClass
+      return new JournalEntry(structuredClone(op.data)).toObject()
     },
   }
 }

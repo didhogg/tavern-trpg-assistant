@@ -9043,8 +9043,12 @@ function uf() {
 			let t = cf.CONFIG.Folder.documentClass;
 			return new t({
 				...structuredClone(e.data),
-				type: "Scene"
+				type: e.type ?? "Scene"
 			}).toObject();
+		},
+		mapJournal: async (e) => {
+			let t = cf.CONFIG.JournalEntry.documentClass;
+			return new t(structuredClone(e.data)).toObject();
 		}
 	};
 }

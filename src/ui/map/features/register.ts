@@ -11,7 +11,7 @@ import type { LayerCategory } from '../../../core/map/tavern-map/layer-types'
 import { FeatureRenderer, type RenderData } from './renderer'
 import FeaturePanel from './FeaturePanel.vue'
 import FeatureLensHead from './FeatureLensHead.vue'
-import FeatureNotesTab from './FeatureNotesTab.vue'
+import NoteHeldTab from '../notes/NoteHeldTab.vue'
 import FeatureLinksTab from './FeatureLinksTab.vue'
 import FeatureTriggersTab from './FeatureTriggersTab.vue'
 import FeatureInfoTab from './FeatureInfoTab.vue'
@@ -172,7 +172,7 @@ for (const k of LAYER_KINDS) {
       }
     },
     tabs: [
-      { id: 'notes', label: '笔记', component: markRaw(FeatureNotesTab) },
+      { id: 'notes', label: '笔记', component: markRaw(NoteHeldTab) },
       { id: 'links', label: '关联', component: markRaw(FeatureLinksTab) },
       { id: 'triggers', label: '触发', component: markRaw(FeatureTriggersTab), when: () => k.kind === 'region' },
     ],

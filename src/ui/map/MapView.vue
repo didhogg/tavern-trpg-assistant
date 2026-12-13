@@ -29,6 +29,7 @@ import { openAtlasManager, openImport, openSettings, reportError } from './actio
 import './features/register'
 import './position/register'
 import './draw/register'
+import './notes/register'
 import { useMapMembers } from './systems'
 
 /** 地图页窄于这个宽度：左栏默认收起。 */

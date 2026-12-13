@@ -92,7 +92,7 @@ try {
   await tid('map-grid-y').fill('10'); await tid('map-grid-y').press('Enter'); await settle(200)
   await tid('map-grid-distance').fill('5'); await tid('map-grid-distance').press('Enter'); await settle(200)
   await tid('map-grid-units').fill('尺'); await tid('map-grid-units').press('Enter'); await settle(700)
-  check('网格写进官方 Scene.grid + shiftX/Y', await ev(`(() => { const s = map.current; return s.grid.type === 1 && s.grid.size === 50 && s.grid.distance === 5 && s.grid.units === '尺' && s.shiftX === -10 && s.shiftY === -10 })()`))
+  check('网格写进官方 Scene.grid + shiftX/Y', await ev(`(() => { const s = map.current; return s.grid.type === 1 && s.grid.size === 50 && s.grid.distance === 5 && s.grid.units === '尺' && s.shiftX === -10 && s.shiftY === -10 })()`), await ev(`JSON.stringify({ g: map.current.grid, x: map.current.shiftX, y: map.current.shiftY })`))
   await tid('map-left-tab-features').click(); await settle(300)
   check('左下状态：5尺/格；物件层出现网格那一行', (await tid('map-scale').innerText()) === '5尺/格' && (await tid('map-object-row').first().innerText()).includes('网格 · 方格 5尺/格'))
   await shot('01-网格校准')

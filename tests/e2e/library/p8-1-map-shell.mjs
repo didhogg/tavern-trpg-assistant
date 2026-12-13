@@ -58,8 +58,8 @@ try {
   await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click(); await settle(600)
   await waitMapReady()
   check('起手态：两张卡（导入本地图片 / 新建空白地图），没有 5etools 卡', (await page.locator('[data-testid="map-start"] .map-card').count()) === 2)
-  // UNIT 3（驾驶员 12-12）：没数据时「要素」标签也在（里面是 [导入数据]），所以左栏是 [地图][要素]；笔记标签等 UNIT 7
-  check('没有数据的控件不画：没有顶栏②工具条、没有 [笔记] 标签（左栏 [地图][要素]）', (await page.locator('[data-testid="map-toolbar"]').count()) === 0 && (await page.locator('.map-tab').allInnerTexts()).map((t) => t.trim()).join(',') === '地图,要素')
+  // UNIT 3（驾驶员 12-12）：没数据时「要素」标签也在（里面是 [导入数据]）；UNIT 7 起 [笔记] 也一直在（里面是 [＋笔记]，笔记不住在某张图里）
+  check('没有数据的控件不画：没有顶栏②工具条；左栏 [地图][要素][笔记]', (await page.locator('[data-testid="map-toolbar"]').count()) === 0 && (await page.locator('.map-tab').allInnerTexts()).map((t) => t.trim()).join(',') === '地图,要素,笔记')
   await shot('01-起手态')
 
   // 新建空白地图
