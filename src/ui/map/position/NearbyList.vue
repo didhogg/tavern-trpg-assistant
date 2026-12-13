@@ -67,15 +67,28 @@ function commit(event: Event) {
   catch (error) { reportError(error, '调整半径没成功') }
   map.radiusPreview = null
 }
+function applyPercent(event: Event) {
+  const field = event.target as HTMLInputElement
+  const value = field.valueAsNumber
+  if (Number.isFinite(value)) {
+    try { map.setRadius(value / 100) }
+    catch (error) { reportError(error, '调整半径没成功') }
+  }
+  field.value = String(+(map.radius * 100).toFixed(4))
+  release()
+}
 onBeforeUnmount(reset)
 </script>
 
 <template>
   <div v-if="map.local" class="map-near" data-testid="map-near">
-    <label class="map-range">附近半径 <output>{{ +(map.radius * 100).toFixed(1) }}% 图宽</output>
-      <input type="range" min="1" max="800" :value="Math.round(map.radius * 1000)" :aria-valuetext="(map.radius * 100).toFixed(1) + '% 图宽'" :disabled="map.readOnly" data-testid="map-radius"
+    <div class="map-range">附近半径
+      <label><input type="number" class="map-input" min="0.1" max="80" step="any" inputmode="decimal" aria-label="附近半径占图宽百分比" data-testid="map-percent"
+        :value="+(map.radius * 100).toFixed(4)" :disabled="map.readOnly" @focus="show" @blur="applyPercent"
+        @keydown.enter.prevent="($event.target as HTMLInputElement).blur()" @keydown.esc.stop="($event.target as HTMLInputElement).value = String(+(map.radius * 100).toFixed(4)); ($event.target as HTMLInputElement).blur()"> % 图宽</label>
+      <input type="range" aria-label="附近半径" min="1" max="800" :value="Math.round(map.radius * 1000)" :aria-valuetext="(map.radius * 100).toFixed(1) + '% 图宽'" :disabled="map.readOnly" data-testid="map-radius"
         @pointerdown="held = true; show()" @pointerup="release" @pointercancel="held = false; reset()" @input="preview" @change="commit">
-    </label>
+    </div>
     <Checkbox v-model="map.local.ringWhileAdjusting" label="附近圈只在调整范围时显示" @update:model-value="reset">附近圈只在调整范围时显示</Checkbox>
     <Checkbox v-model="map.local.snapPlaces" label="拖动时吸附地点">拖动时吸附地点（Alt 自由放）</Checkbox>
     <div v-if="kinds.length > 1" class="map-filters" aria-label="附近类别">

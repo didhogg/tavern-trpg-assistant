@@ -19,6 +19,7 @@ import { buildNearby, nearbyIndex, nearbyRadiusFraction, landing } from '../core
 import { positionChain } from '../core/map/position-chain'
 import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
 import { useToastStore } from './toast'
+import { collectNotes, noteIndex, reviseNote } from '../core/map/feature-notes'
 import { docId } from '../core/map/ids'
 import type { MapFolderOp, MapSceneOp } from '../rules/kernel/frame/commands-map'
 
@@ -49,7 +50,35 @@ export const useMapStore = defineStore('map', () => {
   const app = useAppStore()
   const campaign = useCampaignStore()
 
-  const raw = computed(() => (campaign.workspace?.data as Record<string, unknown> | undefined)?.map)
+  const stored = computed(() => campaign.workspace?.data.map as Record<string, unknown> | undefined)
+  const sourceLayers = computed(() => stored.value?.layers)
+  const sourceJournal = computed(() => stored.value?.journal)
+  // 浏览旧图不写存档，第一次地图改动才一起落盘。
+  const converted = computed(() => Array.isArray(sourceLayers.value) && (sourceJournal.value === undefined || Array.isArray(sourceJournal.value))
+    ? collectNotes(sourceLayers.value, sourceJournal.value ?? []) : null)
+  const raw = computed(() => converted.value ? { ...stored.value, ...converted.value } : stored.value)
+  const featureNotes = computed(() => noteIndex(converted.value?.journal ?? []))
+  function addFeatureNote(key: string) {
+    const hit = featureAt(key)
+    if (!hit) throw new Error('要素不存在')
+    const { layer, feature } = hit
+    const name = featureName(layer, feature)
+    const id = docId()
+    const entry = { _id: id, name, flags: { [MAP_FLAG]: { manual: true } },
+      pages: [{ _id: docId(), name, type: 'text', flags: { [MAP_FLAG]: { entries: [''] } } }] }
+    const refs = feature.properties.note
+    const note = [...(Array.isArray(refs) ? refs : refs ? [refs] : []), id]
+    write(raw => {
+      const next = setFeatureProps(raw,layer.id,[feature.id],{ note })
+      if (next.journal !== undefined && !Array.isArray(next.journal)) throw new Error('笔记目录损坏')
+      return { ...next, journal: [...(next.journal ?? []), entry] }
+    })
+    return id
+  }
+  function editNote(id: string, text: string) {
+    if (!featureNotes.value.has(id)) throw new Error('笔记不存在')
+    write(() => ({ ...raw.value, journal: reviseNote(converted.value!.journal, id, text) }))
+  }
   const read = computed(() => readMap(raw.value))
   const view = computed(() => read.value.view)
   /** 全部地图（所有地图集）。 */
@@ -148,8 +177,21 @@ export const useMapStore = defineStore('map', () => {
   const ui = computed(() => local.value?.ui ?? null)
   /** 选中的东西（只认当前这张图上的）。 */
   const selected = computed(() => { const sel = ui.value?.selected; return sel && sel.scene === current.value?._id ? sel : null })
-  function select(kind: string, id: string): void { const u = ui.value, s = current.value; if (u && s) u.selected = { kind, id, scene: s._id } }
-  function clearSelection(): void { if (ui.value) ui.value.selected = null }
+  const detailHistory = ref<NonNullable<typeof selected.value>[]>([])
+  function select(kind: string, id: string): void {
+    const u = ui.value, s = current.value
+    if (!u || !s) return
+    const last = selected.value
+    if (last && last.kind !== 'party' && (last.kind !== kind || last.id !== id)) detailHistory.value.push({ ...last })
+    u.selected = { kind, id, scene: s._id }
+  }
+  function previousDetail() {
+    if (ui.value) ui.value.selected = detailHistory.value.pop() ?? null
+  }
+  function clearSelection(): void {
+    detailHistory.value = []
+    if (ui.value) ui.value.selected = null
+  }
   /** 当前这层能不能放我的位置（不能 = 原因）。 */
   const placeBlocker = computed<string | null>(() => {
     const s = current.value
@@ -181,6 +223,7 @@ export const useMapStore = defineStore('map', () => {
     ui.value.picking = false
   }
   watch(() => campaign.contextVersion, () => {
+    detailHistory.value = []
     stopPicking()
     if (local.value) local.value.posHistory = []
   })
@@ -189,7 +232,7 @@ export const useMapStore = defineStore('map', () => {
     const u = ui.value
     if (!u || oldScene === null) return
     if (scene !== oldScene || lv !== oldLv) stopPicking()
-    if (scene !== oldScene) u.selected = null
+    if (scene !== oldScene) clearSelection()
   })
 
   // ───────── 改（写存档） ─────────
@@ -206,7 +249,7 @@ export const useMapStore = defineStore('map', () => {
     return await session.call('mapFolder', op) as Record<string, unknown>
   }
   function write(fn: (map: unknown) => Record<string, unknown>): void {
-    campaign.updateData((data) => ({ ...data, map: fn((data as Record<string, unknown>).map) }))
+    campaign.updateData((data) => ({ ...data, map: fn(raw.value) }))
   }
   const sceneOrThrow = (id: string): SceneData => { const s = byId.value.get(id); if (!s) throw new Error(`找不到地图：${id}`); return s }
   const flagsFor = (parent: string | null, source: string | null) => ({ [MAP_FLAG]: { ...(parent ? { parent } : {}), ...(source ? { source } : {}) } })
@@ -453,7 +496,11 @@ export const useMapStore = defineStore('map', () => {
       ids.push(id)
       return { ...d, id, scene: sceneId, ...(levelId ? { level: levelId } : {}) }
     })
-    write((map) => putLayers(map, inputs))
+    write((map) => {
+      const next = putLayers(map, inputs)
+      if (next.journal !== undefined && !Array.isArray(next.journal)) throw new Error('笔记目录损坏，无法导入')
+      return { ...next, ...collectNotes(next.layers as unknown[], next.journal ?? []) }
+    })
     return ids
   }
   function setFeatures(layerId: string, ids: readonly string[], props: Record<string, unknown>): void { layerOrThrow(layerId); write((map) => setFeatureProps(map, layerId, ids, props)) }
@@ -696,8 +743,8 @@ export const useMapStore = defineStore('map', () => {
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, inspectFile, readFile, placeImport, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels,
     deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
-    ui, selected, select, clearSelection, placeBlocker, startPicking, stopPicking, pickHint, acceptPick,
+    ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
-    allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, setLevelTiles, importPackage, importProgress,
+    featureNotes, addFeatureNote, editNote, allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, setLevelTiles, importPackage, importProgress,
   }
 })

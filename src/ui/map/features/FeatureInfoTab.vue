@@ -1,29 +1,63 @@
 <script setup lang="ts">
-// 要素详情「基本」标签（UNIT 3，执行文档 §5）：分类 · 通往（④）· 来源说明（改过的文字优先，tavern-map 同样做法）· 链接 · 原始属性表。
-// 只显示：数据都是导入时原样留下的属性（core/map/layers.ts 读），这里不改、不算。
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useMapStore } from '../../../stores/map'
-import { categoryName, featureCategory, featureTo, kindLabel } from '../../../core/map/layers'
-import Icon from '../../kit/Icon.vue'
+import { categoriesOf, featureName, featureCategory } from '../../../core/map/layers'
+import SelectField from '../../kit/SelectField.vue'
+import { reportError } from '../actions'
 
 const props = defineProps<{ id: string }>()
 const map = useMapStore()
 const hit = computed(() => map.featureAt(props.id))
 const props0 = computed(() => hit.value?.feature.properties ?? {})
-const cat = computed(() => (hit.value ? categoryName(hit.value.layer, featureCategory(hit.value.layer, hit.value.feature)) : null))
-const text = computed(() => { const p = props0.value; const t = p.sourceText ?? p.description; return typeof t === 'string' && t.trim() ? t : null })
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-/** 链接：tavern-map 的 sourceLinks / links / sourceUrl（同一个地址只列一次）。 */
-const links = computed(() => {
-  const p = props0.value, seen = new Set<string>(), out: Array<{ title: string; url: string }> = []
-  const add = (title: unknown, url: unknown) => { if (typeof url === 'string' && /^https?:\/\//.test(url) && !seen.has(url)) { seen.add(url); out.push({ title: typeof title === 'string' && title ? title : url, url }) } }
-  for (const key of ['sourceLinks', 'links']) { const v = p[key]; if (Array.isArray(v)) for (const l of v) if (isObj(l)) add(l.title, l.url) }
-  add(p.sourceTitle, p.sourceUrl)
-  return out
+const adding = ref(false)
+const tag = ref('')
+const tags = computed(() => {
+  const t = props0.value.tags
+  return Array.isArray(t) ? t.filter((v): v is string => typeof v === 'string') : []
 })
-const to = computed(() => (hit.value ? featureTo(hit.value.feature).map((id) => map.scenes.find((s) => s._id === id)).filter((s): s is NonNullable<typeof s> => !!s) : []))
+function updateTags(remove?: string) {
+  if (!hit.value || map.readOnly) return
+  const { layer,feature } = hit.value
+  const name = tag.value.trim().replace(/^#/, '')
+  if (!remove && !name) return
+  const next = remove ? tags.value.filter(t => t !== remove) : [...new Set([...tags.value,name])]
+  try {
+    map.setFeatures(layer.id,[feature.id],{ tags: next })
+    adding.value = false
+    tag.value = ''
+  } catch (e) { reportError(e, '修改标签失败') }
+}
+const draft = ref<{ name: string; category: string; fields: Record<string,string>; pairs: { index: number; key: string; value: string }[] } | null>(null)
+const options = computed(() => [{ value: '__none__', label: '未分类' }, ...(hit.value ? categoriesOf(hit.value.layer).map(c => ({ value: c.id, label: c.name })) : [])])
+function start() {
+  if (!hit.value) return
+  const { layer, feature } = hit.value
+  const fields = Object.fromEntries(rows.value.filter(([k]) => typeof feature.properties[k] === 'string' && !Object.values(layer.fields).includes(k) && !k.endsWith('Id')))
+  const pairs = Array.isArray(feature.properties.properties) ? feature.properties.properties.flatMap((pair,index) =>
+    Array.isArray(pair) && typeof pair[1] === 'string' ? [{ index, key: String(pair[0]), value: pair[1] }] : []) : []
+  draft.value = { pairs, name: featureName(layer, feature), category: featureCategory(layer,feature) ?? '__none__', fields }
+}
+function save() {
+  if (!draft.value || !hit.value || map.readOnly) return
+  const { layer, feature } = hit.value
+  const { name, category, fields } = draft.value
+  if (!name.trim()) return
+  const patch: Record<string,unknown> = { ...fields, [layer.fields.name ?? 'name']: name.trim() }
+  if (draft.value.pairs.length && Array.isArray(feature.properties.properties)) {
+    const pairs = [...feature.properties.properties]
+    for (const { index, value } of draft.value.pairs) {
+      const pair = [...pairs[index]]
+      pair[1] = value
+      pairs[index] = pair
+    }
+    patch.properties = pairs
+  }
+  if (layer.fields.category) patch[layer.fields.category] = category === '__none__' ? undefined : category
+  try { map.setFeatures(layer.id, [feature.id], patch); draft.value = null }
+  catch (e) { reportError(e, '修改基本信息失败') }
+}
 /** 原始属性表：tavern-map 区块的 properties（成对数组）原样摊开；其余字段排除上面已显示的和坐标类。 */
-const SKIP = new Set(['name', 'description', 'sourceText', 'sourceLinks', 'links', 'sourceUrl', 'sourceTitle', 'labelX', 'labelY', 'to', 'properties', 'custom', 'createdAt', 'updatedAt'])
+const SKIP = new Set(['tags', 'note', 'name', 'description', 'sourceText', 'sourceLinks', 'links', 'sourceUrl', 'sourceTitle', 'labelX', 'labelY', 'to', 'properties', 'custom', 'createdAt', 'updatedAt'])
 const rows = computed(() => {
   const p = props0.value
   const out: Array<[string, string]> = []
@@ -34,27 +68,31 @@ const rows = computed(() => {
   }
   return out
 })
+const visible = computed(() => rows.value.filter(([key]) => !key.endsWith('Id') && !Object.values(hit.value?.layer.fields ?? {}).includes(key)))
 </script>
 
 <template>
   <div v-if="hit" class="map-finfo" data-testid="map-feature-info">
-    <dl class="map-finfo__meta">
-      <dt>图层</dt><dd>{{ hit.layer.name }}<template v-if="hit.layer.name !== kindLabel(hit.layer.kind)">（{{ kindLabel(hit.layer.kind) }}）</template></dd>
-      <template v-if="cat"><dt>分类</dt><dd data-testid="map-feature-cat">{{ cat }}</dd></template>
-      <template v-if="to.length">
-        <dt>通往</dt>
-        <dd><button v-for="s in to" :key="s._id" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="map-feature-to" @click="map.open(s._id)">{{ s.name }} ▸</button></dd>
-      </template>
-      <template v-if="hit.feature.properties.custom === true"><dt>来源</dt><dd>自建图钉</dd></template>
+    <dl v-if="visible.length" class="map-finfo__meta">
+      <template v-for="([key,value],i) in visible" :key="i"><dt>{{ key }}</dt><dd>{{ value }}</dd></template>
     </dl>
-    <div v-if="text" class="map-finfo__text" data-testid="map-feature-text">{{ text }}</div>
-    <ul v-if="links.length" class="map-finfo__links">
-      <li v-for="l in links" :key="l.url"><Icon name="arrow-right" :size="12" /><a :href="l.url" target="_blank" rel="noopener noreferrer">{{ l.title }}</a></li>
-    </ul>
-    <details v-if="rows.length" class="map-finfo__props">
-      <summary>原始属性（{{ rows.length }}）</summary>
-      <table><tbody><tr v-for="([k, v], i) in rows" :key="i"><th>{{ k }}</th><td>{{ v }}</td></tr></tbody></table>
-    </details>
-    <div v-if="!text && !links.length && !rows.length && !cat" class="map-empty">这个要素只有名字和位置</div>
+    <div class="map-entity-tags">
+      标签
+      <button v-for="t in tags" :key="t" type="button" class="trpg-btn trpg-btn--small" :disabled="map.readOnly" :aria-label="'移除标签' + t" @click="updateTags(t)">{{ t }} ×</button>
+      <button v-if="!map.readOnly" class="trpg-icon-btn" type="button" aria-label="添加标签" @click="adding = !adding">＋</button>
+      <button v-if="!draft && !map.readOnly" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="feature-edit" @click="start">编辑</button>
+    </div>
+    <form v-if="adding" class="map-entity-tags" @submit.prevent="updateTags()">
+      <input v-model="tag" class="map-input" aria-label="标签名称" placeholder="输入标签，回车添加" @keydown.esc.stop="adding = false">
+      <button type="submit" class="trpg-btn trpg-btn--small">添加</button>
+    </form>
+    <form v-if="draft" class="map-form" @submit.prevent="save">
+      <label>名称<input v-model="draft.name" class="map-input" required data-testid="feature-name"></label>
+      <label v-if="hit.layer.fields.category">分类<SelectField v-model="draft.category" label="分类" :options="options" /></label>
+      <label v-for="pair in draft.pairs" :key="pair.index">{{ pair.key }}<input v-model="pair.value" class="map-input"></label>
+      <label v-for="(_,k) in draft.fields" :key="k">{{ k }}<input v-model="draft.fields[k]" class="map-input"></label>
+      <button class="trpg-btn trpg-btn--small" type="button" @click="draft = null">取消</button>
+      <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="submit" data-testid="feature-apply" :disabled="!draft.name.trim()">应用</button>
+    </form>
   </div>
 </template>

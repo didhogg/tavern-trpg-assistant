@@ -11,6 +11,9 @@ import type { LayerCategory } from '../../../core/map/tavern-map/layer-types'
 import { FeatureRenderer, type RenderData } from './renderer'
 import FeaturePanel from './FeaturePanel.vue'
 import FeatureLensHead from './FeatureLensHead.vue'
+import FeatureNotesTab from './FeatureNotesTab.vue'
+import FeatureLinksTab from './FeatureLinksTab.vue'
+import FeatureTriggersTab from './FeatureTriggersTab.vue'
 import FeatureInfoTab from './FeatureInfoTab.vue'
 import FeatureBatch from './FeatureBatch.vue'
 import { openDataImport } from './actions'
@@ -92,18 +95,31 @@ MAP_CANVAS_LAYERS.push({
 })
 
 // ───── 详情（每种要素一种；名称 / 所在由 store 算） ─────
+function targets(id: string) {
+  const m = useMapStore()
+  const hit = m.featureAt(id)
+  return hit ? featureTo(hit.feature).filter(sid => m.scenes.some(s => s._id === sid)) : []
+}
 for (const k of LAYER_KINDS) {
   MAP_DETAIL_KINDS.push({
     kind: k.kind,
     icon: k.icon,
+    header: markRaw(FeatureInfoTab),
     resolve: (id) => {
       const map = useMapStore()
       const hit = map.featureAt(id)
       if (!hit) return null
       const where = map.featureWhere(id)
-      return { name: featureName(hit.layer, hit.feature), where: [hit.layer.name, where].filter(Boolean).join(' · ') }
+      const at = map.featurePoint(id)
+      const category = categoryName(hit.layer, featureCategory(hit.layer, hit.feature))
+      return { name: featureName(hit.layer, hit.feature), where: [category ?? hit.layer.name, where, map.current?.name, at && '(' + Math.round(at.x) + ', ' + Math.round(at.y) + ')'].filter(Boolean).join(' · ') }
     },
     actions: [
+      {
+        id: 'center', label: '居中',
+        run: (id) => { const p = useMapStore().featurePoint(id); if (p) useMapStore().focusOn(p) },
+        disabled: (id) => (useMapStore().featurePoint(id) ? null : '这层数据没画在图上'),
+      },
       {
         id: 'move',
         get label() {
@@ -119,16 +135,16 @@ for (const k of LAYER_KINDS) {
           return isFeatureHidden(m.hiddenKeys, hit.layer, hit.feature) ? '请先重新显示' : null
         },
       },
-      {
-        id: 'center', label: '居中',
-        run: (id) => { const p = useMapStore().featurePoint(id); if (p) useMapStore().focusOn(p) },
-        disabled: (id) => (useMapStore().featurePoint(id) ? null : '这层数据没画在图上'),
-      },
-      {
-        id: 'enter', label: '进入子图 ▸',
-        run: (id) => { const m = useMapStore(); const hit = m.featureAt(id); const to = hit ? featureTo(hit.feature).find((x) => m.scenes.some((s) => s._id === x)) : null; if (to) m.open(to) },
-        disabled: (id) => { const m = useMapStore(); const hit = m.featureAt(id); return hit && featureTo(hit.feature).some((x) => m.scenes.some((s) => s._id === x)) ? null : '还没设「通往」哪张地图（批量清单里 [链接到地图]）' },
-      },
+      ...(k.kind === 'road' ? [] : [{
+        id: 'enter', label: '进入子图',
+        title: (id: string) => targets(id).length ? '进入子图 ▸' : '＋配子图',
+        run: (id: string) => {
+          const m = useMapStore()
+          const scenes = targets(id)
+          if (scenes.length === 1) m.open(scenes[0]!)
+          else if (m.ui) m.ui.detailTab[k.kind] = 'links'
+        },
+      }]),
     ],
     notice: (id) => {
       const m = useMapStore()
@@ -141,7 +157,11 @@ for (const k of LAYER_KINDS) {
         action: { label: '重新显示', run: () => m.setHidden([...m.hiddenKeys].filter((x) => x !== hit.layer.id && x !== hiddenKey(hit.layer.id, cat))) },
       }
     },
-    tabs: [{ id: 'info', label: '基本', component: markRaw(FeatureInfoTab) }],
+    tabs: [
+      { id: 'notes', label: '笔记', component: markRaw(FeatureNotesTab) },
+      { id: 'links', label: '关联', component: markRaw(FeatureLinksTab) },
+      { id: 'triggers', label: '触发', component: markRaw(FeatureTriggersTab), when: () => k.kind === 'region' },
+    ],
   })
 }
 

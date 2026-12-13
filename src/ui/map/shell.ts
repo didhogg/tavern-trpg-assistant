@@ -29,7 +29,7 @@ export interface MapWorkbench {
   actions?: Component
 }
 /** 详情的主动作行按钮。 */
-export interface MapDetailAction { id: string; label: string; run: (id: string) => void; disabled?: (id: string) => string | null }
+export interface MapDetailAction { title?: (id: string) => string; id: string; label: string; run: (id: string) => void; disabled?: (id: string) => string | null }
 /** 详情的标签页（组件收到 props.id）。 */
 export interface MapDetailTab { id: string; label: string; component: Component; when?: (id: string) => boolean }
 /** 一种可以选中的东西（地点、区域、道路、棋子、行程站……）。名称 / 所在由登记它的 UNIT 从 store 取，外壳不算。 */
@@ -37,6 +37,7 @@ export interface MapDetailKind {
   kind: string
   icon: string
   resolve: (id: string) => { name: string; where?: string } | null
+  header?: Component
   actions?: MapDetailAction[]
   tabs?: MapDetailTab[]
   /** 详情顶部的提示条（例：所属分类已隐藏 [重新显示]）；null = 不出。 */
