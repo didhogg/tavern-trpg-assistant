@@ -148,8 +148,8 @@ watch(manageExpand, (id) => {
 <template>
   <div class="map-atlas map-manage__view" data-testid="map-manage-campaign">
     <div v-if="map.legacy.length" class="map-hint-bar" data-testid="map-manage-legacy">
-      <Icon name="info" :size="14" /><span>本战役有 {{ map.legacy.length }} 张旧版内嵌地图尚未存入书架（跨战役暂不可复用）</span>
-      <button class="trpg-btn trpg-btn--small" type="button" :disabled="map.readOnly" data-testid="map-manage-legacy-open" @click="migrationPage()">批量存入书架预览…</button>
+      <Icon name="info" :size="14" /><span>本战役有 {{ map.legacy.length }} 张地图还没存进书架，别的战役用不到。</span>
+      <button class="trpg-btn trpg-btn--small" type="button" :disabled="map.readOnly" data-testid="map-manage-legacy-open" @click="migrationPage()">一次全部存进书架…</button>
     </div>
     <div class="map-atlas__bar">
       <input v-model="query" class="map-input map-atlas__search" type="search" placeholder="搜索本战役地图集或地图名…" aria-label="搜索本战役地图集或地图名" data-testid="map-atlas-search">

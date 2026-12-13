@@ -127,22 +127,14 @@ await fixture('lc', async ({ page, ev, settle, tid, modal, row, closeModal, rowM
   const bundled = await exportSave(true), lean = await exportSave(false)
   check('附带地图的单档更大', bundled > lean, [bundled, lean])
 
-  // ── 旧存档迁入书架：先自动存「迁移前」，[暂不升级] 记本机，地图管理顶部手动入口 ──
-  await ev(`(async () => { camp.updateData(d => ({ ...d, map: { ...d.map, scenes: (d.map.scenes || []).map(s => ({ ...s, flags: { ...s.flags, 'trpg-assistant': { ...(s.flags?.['trpg-assistant'] || {}), born: undefined } } })) } })); await camp.flush() })()`)
-  await settle(900)
-  check('旧版内嵌地图被认出来', await ev('map.legacy.length >= 1'))
-  // 打开有旧版内嵌地图的战役：自动弹一次「批量存入书架预览」
-  await tid('map-migrate').waitFor({ timeout: 10_000 }).catch(() => undefined)
-  check('自动弹出批量存入书架预览', await tid('map-migrate').isVisible())
-  await settle(1200)
-  check('先自动存档', (await tid('map-migrate-backup').innerText()).includes('已先自动存档'))
-  await shot('迁入书架')
-  await widths('迁入书架-')
-  await tid('map-migrate-skip').click(); await settle(600)
-  check('[暂不升级] 记在本机，书架不变', await ev('map.migrationPref.skipMigrate && !lib.bases.some(b => b.name === "鱼仓")'), await toastText())
+  // ── 还没存进书架的地图：不自动弹窗，地图管理顶部提示条 → [一次全部存进书架…]（驾驶员 12-14 选 A） ──
+  check('不自动弹窗', !(await tid('map-migrate').count()))
   await openManage()
-  check('地图管理顶部手动入口', (await tid('map-manage-legacy').innerText()).includes('旧版内嵌地图'))
+  check('顶部提示条写清楚', (await tid('map-manage-legacy').innerText()).includes('还没存进书架，别的战役用不到'))
   await tid('map-manage-legacy-open').click(); await settle(1500)
+  check('先自动存档', (await tid('map-migrate-backup').innerText()).includes('已先自动存档'))
+  await shot('一次全部存进书架')
+  await widths('一次全部存进书架-')
   await tid('map-migrate-ok').click(); await settle(1500)
   check('确认后存入书架、编号不变', await ev('lib.bases.some(b => b.name === "鱼仓") && !map.legacy.length'), await toastText())
   void row

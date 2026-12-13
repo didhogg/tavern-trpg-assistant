@@ -21,7 +21,6 @@ interface Deps {
 export type Incoming = { block: Doc; images: Map<string, Uint8Array> }
 export type ImportJob = { id: string; mine: BaseDocs; there: BaseDocs | null; plan: PushPlan }
 const id = (d: Doc) => String(d._id ?? d.id)
-const isObj = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
 export function useMapTransfers(d: Deps) {
   const app = useAppStore(),
     lib = useMapLibraryStore(),
@@ -152,8 +151,8 @@ export function useMapTransfers(d: Deps) {
     if (d.space.value !== 'campaign' || !migrationKey.value) return []
     const stored = camp.workspace?.data.map as Doc | undefined
     if (!stored) return []
-    // 旧版内嵌地图 = 地图库出现之前就嵌在存档里的图：没有「在战役里新建」记号（新建 / 导入的图都带 born，见 map.ts flagsFor）
-    return list(stored, 'scenes').filter((s) => !(isObj(s.flags) && isObj(s.flags[MAP_FLAG]) && s.flags[MAP_FLAG].born)).map((s) => {
+    // 还没存进书架的图 = 存档里的独立地图（引自书架的图只记 refs/patches，不在 scenes 里）。不再区分「旧版内嵌」（驾驶员 12-14 选 A）
+    return list(stored, 'scenes').map((s) => {
       const docs = docsOfMap(raw(), id(s))!
       const notes = docs.notes.filter((n) => !!(n.flags as Record<string, Doc>)?.[MAP_FLAG]?.origin).length
       return {

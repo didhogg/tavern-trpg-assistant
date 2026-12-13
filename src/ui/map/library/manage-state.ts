@@ -8,4 +8,3 @@ export const manageExpand = ref<string | null>(null)
 /** 展开后直接打开「移至其他集」表单（左栏 [⋯]「移至其他地图集…」）。 */
 export const manageMove = ref(false)
 /** 这次打开插件里已经自动弹过「批量存入书架预览」的战役（每个战役最多自动弹一次）。 */
-export const promptedMigration = new Set<string>()

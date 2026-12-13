@@ -55,4 +55,4 @@ export function exportPage(target: { side: 'campaign' | 'shelf'; scene?: string;
   sub(`map-export:${target.scene ?? target.atlas}`, title, MapExportPage, target, { view: target.side === 'shelf' ? 'shelf' : 'campaign' })
 }
 /** 批量存入书架预览（旧存档迁入，§8.6.3）。 */
-export const migrationPage = () => sub('map-migrate', '批量存入书架预览', MapLegacyMigrationPage)
+export const migrationPage = () => sub('map-migrate', '一次全部存进书架', MapLegacyMigrationPage)

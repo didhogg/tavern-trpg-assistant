@@ -25,12 +25,11 @@ import { MAP_LEFT_PANELS } from './panels'
 import { useMapShell } from './shell'
 import MapShelfView from './library/MapShelfView.vue'
 import MapStartCards from './library/MapStartCards.vue'
-import { migrationPage, openManage, transferPage } from './library/actions'
+import { openManage, transferPage } from './library/actions'
 import MapMissingBar from './library/MapMissingBar.vue'
 import MapMissingRows from './library/MapMissingRows.vue'
 import MapMissingCard from './library/MapMissingCard.vue'
 import { missingView } from './library/missing'
-import { promptedMigration } from './library/manage-state'
 import MapRemovedList from './library/MapRemovedList.vue'
 import { useKeepScroll } from './keep-scroll'
 import { openImport, openSettings, reportError } from './actions'
@@ -51,13 +50,6 @@ const NARROW_WIDTH = 640
 const map = useMapStore()
 useMapMembers()
 const modal = useModalStore()
-// 旧存档迁入书架（设计稿 §8.6.3）：打开仍有旧版内嵌地图的战役时弹一次「批量存入书架预览」（这次打开插件里每个战役最多弹一次）；
-//   只有点了 [暂不升级] 才记进本机、以后不再自动弹（手动入口在地图管理顶部提示条）。
-watch(() => [map.migrationKey, map.legacy.length] as const, ([key, n]) => {
-  if (!key || !n || map.migrationPref.skipMigrate || !map.inCampaign || map.readOnly || modal.visible || promptedMigration.has(key)) return
-  promptedMigration.add(key)
-  migrationPage()
-}, { immediate: true })
 const shell = useMapShell()
 const root = ref<HTMLElement | null>(null)
 /** 地图页宽度；第一次量到之前 = null（不算「换档」，免得一打开就把上次盖出来的左栏收掉）。 */
