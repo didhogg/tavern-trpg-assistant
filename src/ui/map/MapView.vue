@@ -23,11 +23,17 @@ import MapWorkbenchHost from './MapWorkbenchHost.vue'
 import MapDetailPanel from './MapDetailPanel.vue'
 import { MAP_LEFT_PANELS } from './panels'
 import { useMapShell } from './shell'
-import MapSpaceSwitch from './library/MapSpaceSwitch.vue'
+import MapShelfView from './library/MapShelfView.vue'
 import MapStartCards from './library/MapStartCards.vue'
+import { migrationPage, openManage, transferPage } from './library/actions'
+import MapMissingBar from './library/MapMissingBar.vue'
+import MapMissingRows from './library/MapMissingRows.vue'
+import MapMissingCard from './library/MapMissingCard.vue'
+import { missingView } from './library/missing'
+import { promptedMigration } from './library/manage-state'
 import MapRemovedList from './library/MapRemovedList.vue'
 import { useKeepScroll } from './keep-scroll'
-import { openAtlasManager, openImport, openSettings, reportError } from './actions'
+import { openImport, openSettings, reportError } from './actions'
 // UNIT 3 要素层：往外壳的登记表里登记（左栏「要素」、画布图层、详情、批量清单、搜索来源）
 import './features/register'
 import './position/register'
@@ -40,24 +46,30 @@ const LEFT_AUTO_WIDTH = 720
 /** 地图页窄于这个宽度：右栏挪到画布下面。 */
 const STACK_WIDTH = 440
 /** 窄到顶栏放不下整条面包屑。 */
-const NARROW_WIDTH = 480
+const NARROW_WIDTH = 640
 
 const map = useMapStore()
 useMapMembers()
 const modal = useModalStore()
+// 旧存档迁入书架（设计稿 §8.6.3）：打开仍有旧版内嵌地图的战役时弹一次「批量存入书架预览」（这次打开插件里每个战役最多弹一次）；
+//   只有点了 [暂不升级] 才记进本机、以后不再自动弹（手动入口在地图管理顶部提示条）。
+watch(() => [map.migrationKey, map.legacy.length] as const, ([key, n]) => {
+  if (!key || !n || map.migrationPref.skipMigrate || !map.inCampaign || map.readOnly || modal.visible || promptedMigration.has(key)) return
+  promptedMigration.add(key)
+  migrationPage()
+}, { immediate: true })
 const shell = useMapShell()
 const root = ref<HTMLElement | null>(null)
 /** 地图页宽度；第一次量到之前 = null（不算「换档」，免得一打开就把上次盖出来的左栏收掉）。 */
 const width = ref<number | null>(null)
 let ro: ResizeObserver | null = null
-onMounted(() => {
-  if (root.value) { ro = new ResizeObserver((e) => { const w = e[0]?.contentRect.width; if (w) width.value = w }); ro.observe(root.value) }
-  window.addEventListener('keydown', onKey, true)
-})
+// 没开战役时显示书架页（没有画布）；开了战役才有这个根节点：节点出现 / 换了就重新量宽度
+watch(root, (el) => { ro?.disconnect(); ro = null; if (el) { ro = new ResizeObserver((e) => { const w = e[0]?.contentRect.width; if (w) width.value = w }); ro.observe(el) } })
+onMounted(() => { window.addEventListener('keydown', onKey, true) })
 onBeforeUnmount(() => { ro?.disconnect(); window.removeEventListener('keydown', onKey, true) })
 const w = computed(() => width.value ?? 1000)
 const layout = computed(() => (w.value >= LEFT_AUTO_WIDTH ? 'wide' : w.value >= STACK_WIDTH ? 'mid' : 'stack'))
-const narrow = computed(() => w.value <= NARROW_WIDTH)
+const narrow = computed(() => w.value < NARROW_WIDTH)
 
 // 栏目：map.local.left / right / bottom 记本机，false = 用户自己收起的（谁都不会再自己打开）。
 // 左栏：宽档默认开；中 / 窄档默认收，用户点耳标临时盖出来（peek），宽度一换档就收回。
@@ -142,14 +154,6 @@ watch(() => map.placeBlocker, (b) => { if (b && shell.tool.value?.needsImage) sh
 function onKey(e: KeyboardEvent): void {
   if (modal.visible) return
   const k = e.key.toLowerCase()
-  // 地图库空间：⌘Z / Ctrl+Z 撤销草稿，⇧⌘Z / Ctrl+Y 重做草稿（设计补稿第 6 条）；本战役空间照旧撤位置
-  if (inLibrary.value && (e.ctrlKey || e.metaKey) && (k === 'z' || (k === 'y' && e.ctrlKey))) {
-    const target = e.composedPath()[0]
-    if (!(target instanceof HTMLElement) || !root.value?.contains(target) || target.closest('input,textarea,[contenteditable]') || map.readOnly) return
-    e.preventDefault(); e.stopPropagation()
-    try { if (k === 'y' || e.shiftKey) map.redoDraft(); else map.undoDraft() } catch (error) { reportError(error, '撤销草稿没成功') }
-    return
-  }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && k === 'z') {
     const target = e.composedPath()[0]
     if (!(target instanceof HTMLElement) || !root.value?.contains(target) || target.closest('input,textarea,[contenteditable]')) return
@@ -169,38 +173,37 @@ function onKey(e: KeyboardEvent): void {
 /** 画布顶上横幅：各画布图层报的画不出来的原因（只在画布显示时有）。 */
 const banners = computed(() => (map.current && canvasOn.value ? shell.canvasLayers.value.flatMap((l) => l.problems?.() ?? []) : []))
 const hasTools = computed(() => shell.tools.value.length > 0 && !!map.current)
-const inLibrary = computed(() => map.space === 'library')
-/** 地图库空间面包屑最后写版本号（「深水城 (v2)」）。 */
-const crumbVersion = computed(() => { if (!inLibrary.value || !map.current) return null; const m = map.sceneMark(map.current._id); return m.kind === 'new' ? '未发布' : `v${m.seq ?? '?'}` })
 const detailName = computed(() => shell.detail.value?.name ?? null)
 </script>
 
 <template>
-  <div ref="root" class="map-page" :data-layout="layout" :data-narrow="narrow ? 'true' : undefined" data-testid="map-page">
+  <MapShelfView v-if="!map.inCampaign" />
+  <div v-else ref="root" class="map-page" :data-layout="layout" :data-narrow="narrow ? 'true' : undefined" data-testid="map-page">
     <!-- 顶栏① -->
     <div class="map-top">
-      <MapSpaceSwitch :narrow="narrow" />
       <nav class="map-crumbs" aria-label="地图层级">
-        <!-- 第一级 = 当前地图集（点开地图集管理；UNIT 2a 补）。窄屏：在顶层图上时「‹」= 打开地图集管理 -->
-        <button v-if="!narrow && map.hasAny" class="map-crumb map-crumb--atlas" type="button" aria-haspopup="dialog" :title="'切换地图集'" data-testid="map-crumb-atlas" @click="openAtlasManager()">{{ map.atlas?.name ?? '未归类' }}</button>
+        <!-- 第一级 = 当前地图集（点开地图管理，设计稿 §8.1.1）。窄屏：在顶层图上时「‹」= 打开地图管理 -->
+        <button v-if="!narrow && map.hasAny" class="map-crumb map-crumb--atlas" type="button" aria-haspopup="dialog" title="打开地图管理" data-testid="map-crumb-atlas" @click="openManage({ view: 'campaign' })">{{ map.atlas?.name ?? '未归类' }}</button>
         <span v-if="!narrow && map.hasAny && crumbs.length" class="map-crumb-sep" aria-hidden="true">›</span>
         <button v-if="narrow && upTo" class="map-crumb map-crumb--up" type="button" :aria-label="`回到上一级：${upTo.name}`" data-testid="map-crumb-up" @click="map.open(upTo._id)"><Icon name="caret-left" :size="14" /></button>
-        <button v-else-if="narrow && map.hasAny" class="map-crumb map-crumb--up" type="button" :aria-label="`地图集：${map.atlas?.name ?? '未归类'}（切换）`" data-testid="map-crumb-atlas" @click="openAtlasManager()"><Icon name="caret-left" :size="14" /></button>
+        <button v-else-if="narrow && map.hasAny" class="map-crumb map-crumb--up" type="button" :aria-label="`地图集：${map.atlas?.name ?? '未归类'}（切换）`" data-testid="map-crumb-atlas" @click="openManage({ view: 'campaign' })"><Icon name="caret-left" :size="14" /></button>
         <template v-for="(s, i) in crumbs" :key="s._id">
           <span v-if="i" class="map-crumb-sep" aria-hidden="true">›</span>
           <button class="map-crumb" type="button" :aria-current="i === crumbs.length - 1 ? 'page' : undefined" @click="map.open(s._id)">{{ s.name }}</button>
         </template>
-        <span v-if="crumbVersion" class="map-crumb__ver" data-testid="map-crumb-version">({{ crumbVersion }})</span>
         <MoreMenu v-if="subItems.length" label="这张图下面的子地图" :items="subItems" icon="caret-down" testid="map-subtree" @select="map.open" />
       </nav>
       <div v-if="searchOptions.length && !narrow" class="map-top__search"><Combobox v-model="searchPick" :options="searchOptions" label="搜这张图" placeholder="搜这张图里的地点 / 区域…" /></div>
       <div class="map-top__tools">
-        <Segmented v-if="map.hasAny && !inLibrary" v-model="sight" :options="SIGHT" label="全知或限知视角" />
-        <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="map-import-btn" aria-label="导入" :disabled="map.readOnly || map.editorPending" :title="map.editorPending ? '正在准备地图库编辑环境（约几秒）' : undefined" @click="openImport()"><Icon name="plus" :size="14" /><template v-if="!narrow"> 导入</template></button>
+        <Segmented v-if="map.hasAny" v-model="sight" :options="SIGHT" label="全知或限知视角" />
+        <!-- 全地图页唯一的地图管理入口（设计稿 §8.1.1）；窄屏只留书架图标 + 短字 -->
+        <button class="trpg-btn trpg-btn--small" type="button" aria-haspopup="dialog" aria-label="地图管理" data-testid="map-manage-btn" @click="openManage({ view: 'campaign' })"><Icon name="books" :size="14" /> {{ narrow ? '管理' : '地图管理' }}</button>
+        <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="map-import-btn" aria-label="导入" :disabled="map.readOnly" @click="transferPage('file')"><Icon name="plus" :size="14" /><template v-if="!narrow"> 导入</template></button>
       </div>
     </div>
     <!-- 顶栏②：工具条（登记了工具、打开了地图才有） -->
-    <MapToolbar v-if="hasTools" :narrow="narrow" :compact="layout !== 'wide'" />
+    <MapMissingBar />
+    <MapToolbar v-if="hasTools" :narrow="narrow" :compact="layout !== 'wide'" :locked="!!missingView" />
 
     <div class="map-body">
       <!-- 左栏（中 / 窄档打开时盖在画布上） -->
@@ -214,6 +217,7 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
         <input v-if="leftPanel.search" v-model="leftQuery" class="map-input map-filter" type="search" :placeholder="leftPanel.search" :aria-label="leftPanel.search" data-testid="map-left-search">
         <div ref="leftBody" class="map-side__body" data-testid="map-left-body">
           <component :is="leftPanel.component" :query="leftQuery" />
+          <MapMissingRows v-if="leftPanel === MAP_LEFT_PANELS[0]" />
           <MapRemovedList v-if="leftPanel.removed" :group="leftPanel.removed" />
         </div>
         <button class="map-ear map-ear--left" type="button" aria-label="收起地图目录" data-testid="map-ear-left" @click="setSide('left', false)"><Icon name="caret-left" :size="14" /></button>
@@ -222,15 +226,16 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
       <div class="map-mid">
         <!-- 画布 -->
         <section class="map-stage" aria-label="地图画布">
+          <MapMissingCard />
           <MapStartCards v-if="!map.hasAny" />
           <div v-else-if="!map.current" class="map-center" data-testid="map-atlas-empty">
             <div class="map-center__box">
               <div class="map-center__title">「{{ map.atlas?.name ?? '未归类' }}」这个地图集里还没有地图</div>
               <div class="map-cards">
                 <button class="map-card" type="button" :disabled="map.readOnly" data-testid="map-empty-import" @click="openImport({ atlas: map.atlasId })"><Icon name="image" :size="24" />导入底图到这里<span class="map-card__sub">PNG · JPG · WebP · SVG…</span></button>
-                <button class="map-card" type="button" :disabled="map.readOnly" data-testid="map-empty-blank" @click="openImport({ atlas: map.atlasId, title: '新建空白地图' })"><Icon name="map-trifold" :size="24" />新建空白地图<span class="map-card__sub">以后再补底图</span></button>
+                <button class="map-card" type="button" :disabled="map.readOnly" data-testid="map-empty-blank" @click="openImport({ atlas: map.atlasId, blank: true, title: '新建空白地图' })"><Icon name="map-trifold" :size="24" />新建空白地图<span class="map-card__sub">以后再补底图</span></button>
               </div>
-              <div class="map-center__hint">点顶栏地图集名或左栏 [管理] 可切换地图集</div>
+              <div class="map-center__hint">点顶栏地图集名或 [地图管理] 可切换地图集</div>
             </div>
           </div>
           <div v-else-if="blank" class="map-center" data-testid="map-blank">
@@ -247,7 +252,7 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
             </div>
           </div>
           <MapCanvas
-            v-else-if="map.current && canvasOn" :key="`${map.space}:${map.current._id}:${shownTiles ? 'tiles' : 'image'}`" :src="shownTiles ? null : shownSrc" :tiles="shownTiles" :width="map.current.width ?? 4000" :height="map.current.height ?? 3000" :camera="camera"
+            v-else-if="map.current && canvasOn" :key="`${map.current._id}:${shownTiles ? 'tiles' : 'image'}`" :src="shownTiles ? null : shownSrc" :tiles="shownTiles" :width="map.current.width ?? 4000" :height="map.current.height ?? 3000" :camera="camera"
             :scene-key="`${map.current._id}:${level?._id}`" :scene-id="map.current._id" :level-id="level?._id ?? null" :picking="picking" :focus="map.focus"
             @camera="saveCamera" @pick="onPick" @focused="map.focus = null" @blank="map.clearSelection()" @select="(h) => map.select(h.kind, h.id)" @bounds="(b) => (map.viewBounds = b)">
             <template #status>
@@ -271,11 +276,10 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
           </div>
           <div v-if="!guide && noPlayerNote" class="map-note-float" data-testid="map-no-player">这层没有玩家版，显示的是底图</div>
           <div v-if="map.current" class="map-corner map-corner--br">
-            <!-- 我的位置只在本战役（地图库里没有队伍） -->
             <div v-if="floors.length > 1" class="map-floors" role="group" aria-label="楼层" data-testid="map-floors">
               <button v-for="l in floors" :key="l._id" type="button" :aria-pressed="level?._id === l._id" @click="map.openLevel(l._id)">{{ l.name }}</button>
             </div>
-            <button v-if="!inLibrary" class="map-locate" type="button" :aria-label="map.partyScene ? '回到我的位置' : '放置我的位置'" :disabled="!!locateBlocker" :title="locateBlocker ?? (map.partyScene ? '回到我的位置' : '还没放我的位置：点这里在地图上放置')" data-testid="map-locate" @click="onLocate"><Icon name="crosshair-simple" /></button>
+            <button class="map-locate" type="button" :aria-label="map.partyScene ? '回到我的位置' : '放置我的位置'" :disabled="!!locateBlocker" :title="locateBlocker ?? (map.partyScene ? '回到我的位置' : '还没放我的位置：点这里在地图上放置')" data-testid="map-locate" @click="onLocate"><Icon name="crosshair-simple" /></button>
           </div>
           <template v-if="map.hasAny">
             <button v-if="!leftOpen" class="map-ear map-ear--left" type="button" aria-label="展开地图目录" data-testid="map-ear-left" @click="setSide('left', true)"><Icon name="caret-right" :size="14" /></button>

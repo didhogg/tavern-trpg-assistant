@@ -1,0 +1,114 @@
+import { applyLayer } from './layering'
+import { readMap } from '../data'
+import { readJson, readZip, writeZip } from '../../files/zip'
+import { assertImage } from '../../files/images'
+import { sha256Hex } from '../../hash'
+import { collectAssetHashes } from '../../files/assets'
+import { snapshotHash } from '../../snapshot-hash'
+import { FORMAT_VERSION } from '../../../schemas/common'
+import { composeMap, splitMap, refsOf, type BaseDocs, type Doc, type BaseLookup } from '../overlay'
+import { isObject } from '../../saves/state'
+import { docsOfMap } from './docs'
+import type { MapBundle } from './service'
+import type { TrpgDatabase } from '../../db'
+export const list = (d: Doc, k: string): Doc[] => (Array.isArray(d[k]) ? d[k].filter(isObject) : [])
+const uid = (d: Doc) => String(d._id ?? d.id)
+const unique = (rows: Doc[]) => [...new Map(rows.map((r) => [uid(r), r])).values()]
+export function installDocs(b: Doc, d: BaseDocs): Doc {
+  const id = uid(d.scene)
+  return {
+    ...b,
+    scenes: unique([...list(b, 'scenes'), d.scene]),
+    layers: unique([...list(b, 'layers').filter((l) => l.scene !== id), ...d.layers]),
+    journal: unique([...list(b, 'journal'), ...d.notes]),
+    folders: unique([...list(b, 'folders'), ...d.nfolders]),
+  }
+}
+export function sliceMaps(b: Doc, ids: string[], state: boolean, lookup: BaseLookup) {
+  if (!ids.length) throw Error('没有选择地图')
+  const selected = new Set(ids)
+  let block: Doc = { refs: refsOf(b).filter((r) => selected.has(r.map)) }
+  for (const id of ids) {
+    const docs = docsOfMap(b, id)
+    if (!docs) throw Error('找不到地图 ' + id)
+    block = installDocs(block, docs)
+  }
+  const folders = new Set(list(block, 'scenes').map((s) => s.folder))
+  block.folders = unique([...list(block, 'folders'), ...list(b, 'folders').filter((f) => folders.has(uid(f)))])
+  if (state) {
+    block.positions = list(b, 'positions').filter((p) => selected.has(String(p.scene)))
+    const who = new Set(list(block, 'positions').map((p) => p.who))
+    block.groups = list(b, 'groups').filter((g) => who.has('group:' + uid(g)))
+  }
+  return splitMap(block, lookup)
+}
+/** images false = 不带底图与参考图文件（书架侧导出可取消勾选；收的那边缺的图显示成「图片缺失」）。 */
+export async function packMaps(db: TrpgDatabase, block: Doc, bundle: MapBundle, appVersion: string, images = true) {
+  const files: Record<string, string | Uint8Array> = {
+    'trpg-manifest.json': JSON.stringify({ format: 'trpg-map', formatVersion: FORMAT_VERSION, appVersion, exportedAt: new Date().toISOString(), ruleIds: [], ...(images ? {} : { withImages: false }) }),
+    'maps/work.json': JSON.stringify({ map: block }),
+    'maps/bundle.json': JSON.stringify(bundle),
+  }
+  if (images) for (const hash of collectAssetHashes([block, bundle.objects])) {
+    const blob = await db.blobs.get(hash)
+    if (!blob) throw Error('地图图片缺失 ' + hash)
+    files['blobs/' + hash] = blob.bytes
+  }
+  return writeZip(files)
+}
+/** 包里地图块引用了哪些地图库版本（收之前先把本机书架里有的读进内存，「只导纯改动」的包要靠它们合成）。 */
+export function refsInPackage(bytes: Uint8Array): string[] {
+  const work = readJson(readZip(bytes), 'maps/work.json')
+  return isObject(work) ? refsOf(work.map).map((r) => r.version) : []
+}
+/** fallback：包里没带的版本到本机书架里找（「只导纯改动」：不带地图库原图）。 */
+export function unpackMaps(bytes: Uint8Array, allowSave = false, fallback?: BaseLookup) {
+  const files = readZip(bytes),
+    head = readJson(files, 'trpg-manifest.json')
+  if (allowSave && isObject(head) && ['trpg-save', 'trpg-backup'].includes(String(head.format))) return null
+  if (!isObject(head) || head.format !== 'trpg-map' || head.formatVersion !== FORMAT_VERSION) throw Error('请选当前版本导出的战役地图文件')
+  const work = readJson(files, 'maps/work.json'),
+    bundle = readJson(files, 'maps/bundle.json') as MapBundle
+  if (!isObject(work) || !isObject(work.map) || !Array.isArray(bundle?.objects) || !Array.isArray(bundle.versions)) throw Error('缺少地图内容')
+  const objects = new Map(
+    bundle.objects.map((o) => {
+      if (snapshotHash(o.data) !== o.hash) throw Error('地图内容校验失败')
+      return [o.hash, o.data] as const
+    })
+  )
+  const get = (id: string) => {
+    const doc = objects.get(id)
+    if (!doc) throw Error('地图原始版本不完整')
+    return doc
+  }
+  // 版本 = 原始版本（完整清单）或覆盖层（盖在同一张图的原始版本上，驾驶员 12-14）。覆盖过的版本 id 不再等于内容摘要，靠条目摘要校验内容。
+  const manifest = (v: MapBundle['versions'][number]): BaseDocs => ({
+    scene: get(v.scene),
+    layers: v.layers.map((l) => { const h = get(l.head); return { ...h, data: { ...(isObject(h.data) ? h.data : {}), features: l.features.map(get) } } }),
+    notes: v.notes.map(get),
+    nfolders: v.nfolders.map(get),
+  })
+  const versions = new Map<string, BaseDocs>()
+  for (const v of bundle.versions.filter((x) => !x.layer)) versions.set(v.id, manifest(v))
+  const firstOf = (map: string): string | undefined => bundle.bases.find((b) => b.map === map)?.versions[0] ?? bundle.versions.find((x) => x.map === map && !x.layer)?.id
+  for (const v of bundle.versions.filter((x) => x.layer)) {
+    const original = versions.get(firstOf(v.map) ?? '')
+    if (!original) throw Error('地图原始版本不完整')
+    const docs = applyLayer(original, v.layer!, (h) => objects.get(h))
+    if (!docs) throw Error('地图原始版本不完整')
+    versions.set(v.id, docs)
+  }
+  const result = composeMap(work.map, (v) => versions.get(v) ?? fallback?.(v))
+  if (result.missing.length) throw Error('缺少引用的地图原始版本')
+  if (readMap(result.block).problems.length) throw Error('地图结构不完整，请检查文件')
+  const images = new Map<string, Uint8Array>()
+  const noImages = head.withImages === false
+  for (const hash of collectAssetHashes([result.block, bundle.objects])) {
+    const data = files['blobs/' + hash]
+    if (!data && noImages) continue
+    if (!data || sha256Hex(data) !== hash) throw Error('图片校验失败')
+    assertImage(hash, data)
+    images.set(hash, data)
+  }
+  return { block: result.block, images, versions, bundle }
+}

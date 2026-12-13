@@ -10,11 +10,11 @@ import FeatureStylePage from './FeatureStylePage.vue'
 import { useMapShell } from '../shell'
 
 /** 数据导入页：into = 放进这张图（不给 = 新建地图）；files = 已经选好的文件（从导入弹窗转过来）；manage = 先看这张图现有的数据。push = 在当前弹窗里换页。 */
-export function openDataImport(into: string | null, opts: { files?: File[]; manage?: boolean; atlas?: string | null; parent?: string | null; push?: boolean } = {}): void {
+export function openDataImport(into: string | null, opts: { owner?:'library'|'branch'|'shelf'; policy?:'merge'|'new'; newAtlas?:string; files?: File[]; manage?: boolean; atlas?: string | null; parent?: string | null; push?: boolean } = {}): void {
   const map = useMapStore()
   const s = into ? map.scenes.find((x) => x._id === into) : null
   const title = s ? (opts.manage ? `${s.name} · 要素数据` : `给「${s.name}」导入数据`) : '导入地图数据'
-  const page = { key: `map-data:${into ?? 'new'}`, title, component: markRaw(MapDataImportPage), props: { into, files: opts.files ?? null, atlas: opts.atlas ?? null, parent: opts.parent ?? null }, variant: 'dialog' as const, width: 620, height: 720 }
+  const page = { key: `map-data:${into ?? 'new'}`, title, component: markRaw(MapDataImportPage), props: { into, owner:opts.owner,policy:opts.policy,newAtlas:opts.newAtlas,files: opts.files ?? null, atlas: opts.atlas ?? null, parent: opts.parent ?? null }, variant: 'dialog' as const, width: 620, height: 720 }
   if (opts.push) useModalStore().push(page); else useModalStore().open(page)
 }
 

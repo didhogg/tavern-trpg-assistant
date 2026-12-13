@@ -2,10 +2,12 @@
 import Dexie from 'dexie'
 import { isObject } from '../../saves/state'
 import { refsOf, type Doc } from '../overlay'
+import type { VersionLayer } from './layering'
 
 /** 一个条目（场景 / 图层头 / 要素 / 笔记 / 笔记文件夹），按内容摘要存一份，各版本共用（补充第 4 条）。 */
 export interface MapObjectRecord { hash: string; data: Doc }
-/** 一个版本：一张「由哪些条目组成」的清单；写好后不再改。id = 清单内容的摘要（补充第 3 条），seq 只是本机显示的「v 几」。 */
+/** 一个版本。第一个版本 = 原始版本：一张「由哪些条目组成」的完整清单；后面的版本只存覆盖层 layer（清单字段留空），读时盖到原始版本上（驾驶员 12-14）。
+ *  id 建的时候定下来就不再变（原始版本 = 清单内容摘要；覆盖层版本 = 覆盖层内容摘要），之后被「覆盖」改写内容也不换 id，存档里的引用一直有效。seq 只是本机显示的「v 几」。 */
 export interface MapVersionRecord {
   id: string
   map: string
@@ -18,6 +20,10 @@ export interface MapVersionRecord {
   layers: { head: string; features: string[] }[]
   notes: string[]
   nfolders: string[]
+  /** 覆盖层（不是原始版本时才有）。 */
+  layer?: VersionLayer
+  /** 最近一次被「覆盖」改写的时间（没改写过 = 没有）。 */
+  editedAt?: number
 }
 /** 一张底本图。 */
 export interface MapBaseRecord {

@@ -23,10 +23,15 @@ import { useToastStore } from './toast'
 import { collectNotes, noteIndex } from '../core/map/feature-notes'
 import { useMapNotes } from './map-notes'
 import { useMapLibraryStore } from './map-library'
+import { useMapTransfers } from './map-transfers'
 import { useMapOverlay } from './map-overlay'
 import { useMapMarks } from './map-marks'
 import { useMapDraft } from './map-draft'
 import { useMapPick } from './map-pick'
+import { useMapBaseline } from './map-baseline'
+import { useMapPush } from './map-push'
+import { useMapShelf } from './map-shelf'
+import { useMapExport } from './map-export'
 import { MAP_LIBRARY_KEY } from '../core/map/library/service'
 import { composeMap, patchesOf, refsOf, splitMap } from '../core/map/overlay'
 import { docId } from '../core/map/ids'
@@ -68,11 +73,9 @@ export const useMapStore = defineStore('map', () => {
   /** 有没有开着的战役（角色卡在、但没建战役 = 没有，只能看地图库）。 */
   const inCampaign = computed(() => !!ownerKey.value && !!campaign.workspace)
   const campaignLocal = computed(() => (inCampaign.value && ownerKey.value ? mapViewOf(ownerKey.value) : null))
-  /** 当前看的是本战役（存档 map 段）还是地图库草稿（P8-L1：本机按战役记；没开战役只有地图库）。 */
-  const space = computed<'campaign' | 'library'>({
-    get: () => campaignLocal.value?.space ?? 'library',
-    set: (v) => { if (campaignLocal.value) campaignLocal.value.space = v },
-  })
+  /** 开着战役 = 只编辑本战役（唯一画布）；没开战役 = 地图库书架页（P8-L1 重构：不再有双空间切换）。
+   *  地图库空间在内部只给「没开战役时往书架导入」用：导进地图库的内部工作区、马上存成库里的原始版本，界面上不显示画布。 */
+  const space = computed<'campaign' | 'library'>(() => (inCampaign.value ? 'campaign' : 'library'))
   watch(space, (sp) => { if (sp === 'library' && !lib.work) void lib.loadWork().catch((e: unknown) => console.error('[trpg-assistant] 读地图库草稿失败', e)) }, { immediate: true })
   const stored = computed(() => (space.value === 'library' ? lib.work?.map : campaign.workspace?.data.map) as Record<string, unknown> | undefined)
   // 底本版本 + 本分支修正 + 本分支新建 → 地图块（P8-L0 §3）；没引用底本的旧存档原样交回，和以前一模一样
@@ -280,7 +283,8 @@ export const useMapStore = defineStore('map', () => {
     campaign.updateData((data) => ({ ...data, map: fn(isObject(data.map) ? data.map : {}) }))
   }
   const sceneOrThrow = (id: string): SceneData => { const s = byId.value.get(id); if (!s) throw new Error(`找不到地图：${id}`); return s }
-  const flagsFor = (parent: string | null, source: string | null) => ({ [MAP_FLAG]: { ...(parent ? { parent } : {}), ...(source ? { source } : {}) } })
+  /** born：在战役里新建 / 导入的图记一笔（P8-L1 §8.6.3：区分「旧版内嵌地图」——地图库出现之前就嵌在存档里的图——和后来按「默认只放当前战役」新建的图）。 */
+  const flagsFor = (parent: string | null, source: string | null) => ({ [MAP_FLAG]: { ...(parent ? { parent } : {}), ...(source ? { source } : {}), ...(space.value === 'campaign' ? { born: 'campaign' } : {}) } })
 
   /** 新建一张图（空白或带底图），交回新编号；建好就切过去。atlas 不给 = 当前地图集（一个集都没有 → 自动建「默认地图集」）。 */
   async function create(input: { name: string; parent: string | null; atlas?: string | null; image?: MapImport | null; size?: { width: number; height: number } }): Promise<string> {
@@ -929,10 +933,15 @@ export const useMapStore = defineStore('map', () => {
     const { session } = await kernelSession()
     return await session.call('mapJournal', { kind: 'clean', data }) as Record<string, unknown>
   }
-  const overlay = useMapOverlay({ raw, composition, space, write, writeStored, stored: () => stored.value ?? {} })
+  const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {} })
   const marks = useMapMarks({ composition, stored: () => stored.value ?? {}, writeStored, patchCount: overlay.patchCount })
-  const pick = useMapPick({ stored: () => stored.value ?? {}, atlasList, createAtlas, addFromLibrary: overlay.addFromLibrary })
-  const draftApi = useMapDraft({ space, currentId: () => current.value?._id ?? null, sceneMark: marks.sceneMark, publish: overlay.publish, restoreBase: overlay.restoreBase, clearDrawHistory, adoptIntoLibrary: overlay.adoptIntoLibrary })
+  const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value })
+  const pick = useMapPick({ stored: () => stored.value ?? {}, atlasList, createAtlas, addFromLibrary: overlay.addFromLibrary, shelfAtlasOf: shelf.shelfAtlasOf, shelfAtlases: shelf.shelfAtlases })
+  const baseline = useMapBaseline({ composition, space, stored: () => stored.value ?? {}, writeStored, patchCount: overlay.patchCount, rebasePlan: overlay.rebasePlan })
+  const push = useMapPush({ loadCatalog: pick.loadCatalog, scenes, atlasList, atlasOf, sceneMark: marks.sceneMark, shelfAtlases: shelf.shelfAtlases, shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), planPush: overlay.planPush, pushBack: overlay.pushBack })
+  /** 这张图的 [新版] 要不要显示：有新版、且没点过「不再提醒这一版」。 */
+  const newerShown = (sceneId: string) => { const m = marks.sceneMark(sceneId); return m.newer && local.value?.skipNewer[m.map!] !== m.newer.id ? m.newer : null }
+  const draftApi = useMapDraft({ space, publish: overlay.publish, adoptIntoLibrary: overlay.adoptIntoLibrary, unrefMaps: overlay.unrefMaps })
   // 底本目录（版本号、有没有新版）跟着引用变化重读
   watch(() => refsOf(stored.value).map((r) => r.version).join('|'), () => { void lib.refreshBases().catch((e: unknown) => console.error('[trpg-assistant] 读地图库目录失败', e)) }, { immediate: true })
   const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t) })
@@ -944,7 +953,7 @@ export const useMapStore = defineStore('map', () => {
   }
 
   return {
-    space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...pick, kernelKey, editorState, editorPending, warmEditor,
+    ...useMapTransfers({raw,write,space,readOnly}), ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...shelf, ...pick, ...baseline, ...push, newerShown, kernelKey, editorState, editorPending, warmEditor,
     grid, gridOn, setGrid, measureRule, flushGrid, walls, templates, drawHistory, clearDrawHistory, drawFeature, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, radius, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,

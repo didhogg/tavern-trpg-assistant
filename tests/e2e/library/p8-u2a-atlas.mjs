@@ -31,7 +31,9 @@ const pe = () => page.evaluate(() => document.body.style.pointerEvents)
 const modal = page.locator('.trpg-modal')
 const tid = (id) => page.locator(`[data-testid="${id}"]`)
 const group = (name) => page.locator('[data-testid="map-atlas-group"]', { has: page.locator('.map-atlas__name', { hasText: new RegExp(`^${name}$`) }) })
-const arow = (name) => page.locator('[data-testid="map-atlas-row"]', { has: page.locator('.map-atlas__scene', { hasText: new RegExp(`^${name}$`) }) })
+// P8-L 重构：地图集管理并进「地图管理 · 本战役地图」（单栏手风琴；图行点开才有 [移至其他集]）
+const arow = (name) => page.locator('[data-testid="map-manage-row"]', { has: page.locator('.map-mrow__name', { hasText: new RegExp(`^${name}$`) }) })
+async function openMove(name) { if (!(await arow(name).locator('[data-testid="map-manage-move"]').count())) { await arow(name).locator('.map-mrow__line').click(); await settle(300) } await arow(name).locator('[data-testid="map-manage-move"]').click(); await settle(400) }
 const treeNames = () => page.locator('[data-testid="map-tree"] .map-row__label').allInnerTexts()
 const crumbs = () => page.locator('.map-crumb:not(.map-crumb--up)').allInnerTexts()
 /** 下拉：真点选项，等稳定再读，确认弹层关了（开发规范 §5.3）。 */
@@ -93,7 +95,7 @@ try {
     await db.workspaces.put({ ...ws, schemaVersion: 11, data: { ...ws.data, map: { ...m, folders: [], scenes: m.scenes.map(s => ({ ...s, folder: null })) } } })
   })()`)
   await page.reload(); await boot(); await toMap()
-  check('旧存档读进来：自动迁进「默认地图集」（第 12 版），三张图都在左栏', JSON.stringify(await atlasNames()) === '["默认地图集"]' && (await ev('camp.workspace.schemaVersion')) === 12 && (await treeNames()).length >= 1 && (await tid('map-atlas-name').innerText()) === '默认地图集', JSON.stringify(await atlasNames()))
+  check('旧存档读进来：自动迁进「默认地图集」（第 12 版），三张图都在左栏', JSON.stringify(await atlasNames()) === '["默认地图集"]' && (await ev('camp.workspace.schemaVersion')) === 12 && (await treeNames()).length >= 1 && (await tid('map-atlas-switch').innerText()).trim() === '默认地图集', JSON.stringify(await atlasNames()))
   check('面包屑第一级是地图集名', (await crumbs())[0] === '默认地图集', (await crumbs()).join('>'))
   check('没有星标', (await page.locator('.map-row__star, [data-testid="map-stars"]').count()) === 0)
   await page.locator('[data-testid="map-tree"] .map-row__name', { hasText: '旅店' }).click().catch(async () => {
@@ -104,8 +106,8 @@ try {
 
   await ev(`delete map.local.lastScene[map.atlasId]`) // 像旧存档迁移过来、从没点过树：本机没记过这个集看哪张
   // ───── 管理弹窗：左栏 [管理] 打开，新建地图集 ─────
-  await tid('map-atlas-manage').click(); await settle(500)
-  check('左栏 [管理] 打开「地图集管理」（只有一个弹窗）', (await modal.count()) === 1 && (await tid('map-atlas-page').count()) === 1)
+  await tid('map-manage-btn').click(); await settle(500)
+  check('顶栏 [地图管理] 打开地图管理（只有一个弹窗）', (await modal.count()) === 1 && (await tid('map-manage-campaign').count()) === 1)
   // 弹窗必须盖在地图页两侧栏上面（0.6.43 两侧栏层级压到了弹窗上）：弹窗标题和左右两端按点取到的都是弹窗自己
   const onTop = await page.evaluate(() => {
     const root = document.querySelector('#trpg-assistant-root').shadowRoot
@@ -121,7 +123,7 @@ try {
   await tid('map-atlas-form-save').click(); await settle(800)
   check('原位表单新建地图集「位面·深渊」', (await group('位面·深渊').count()) === 1 && (await atlasNames()).includes('位面·深渊'))
   await group('位面·深渊').locator('[data-testid="map-atlas-load"]').click(); await settle(800)
-  check('[加载地图集]：弹窗关掉，进入空集画面', (await modal.count()) === 0 && (await tid('map-atlas-empty').count()) === 1 && (await tid('map-atlas-name').innerText()) === '位面·深渊' && (await page.locator('[data-testid="map-tree"] .map-row').count()) === 0)
+  check('[加载地图集]：弹窗关掉，进入空集画面', (await modal.count()) === 0 && (await tid('map-atlas-empty').count()) === 1 && (await tid('map-atlas-switch').innerText()).trim() === '位面·深渊' && (await page.locator('[data-testid="map-tree"] .map-row').count()) === 0)
   await shot('02-空地图集')
 
   // ───── 空集里新建：导入页「所属地图集」默认当前集，上级只列本集 ─────
@@ -137,7 +139,7 @@ try {
 
   // ───── 两集来回切：记得各自上次看的图 ─────
   await tid('map-crumb-atlas').first().click(); await settle(500)
-  check('面包屑集名打开地图集管理', (await tid('map-atlas-page').count()) === 1)
+  check('面包屑集名打开地图管理', (await tid('map-manage-campaign').count()) === 1)
   await group('默认地图集').locator('[data-testid="map-atlas-load"]').click(); await settle(800)
   check('切回默认地图集：回到上次看的旅店；左栏只有本集的图', (await ev('map.current?.name')) === '旅店' && !(await treeNames()).includes('第一层'), JSON.stringify(await treeNames()))
   await tid('map-left-search').fill('第一'); await settle(400)
@@ -145,7 +147,7 @@ try {
   await tid('map-left-search').fill(''); await settle(300)
 
   // ───── 管理弹窗：搜图自动展开 + 高亮；排序 ─────
-  await tid('map-atlas-manage').click(); await settle(500)
+  await tid('map-manage-btn').click(); await settle(500)
   await tid('map-atlas-search').fill('第一层'); await settle(500)
   check('搜图：只剩命中的集，自动展开、命中行高亮', (await page.locator('[data-testid="map-atlas-group"]').count()) === 1 && (await group('位面·深渊').count()) === 1 && (await arow('第一层').getAttribute('data-hit')) !== null)
   await shot('04-搜索')
@@ -162,7 +164,7 @@ try {
 
   // ───── 挪集：连子图 ─────
   if (!(await arow('深水城').count())) await group('默认地图集').locator('.map-row__twist').first().click()
-  await arow('深水城').locator('[data-testid="map-atlas-row-move"]').click(); await settle(400)
+  await openMove('深水城')
   check('[移至]：原位展开，有子图时给两个选项', (await tid('map-atlas-move').count()) === 1 && (await tid('map-atlas-move-only').count()) === 1)
   await shot('05-移至')
   await tid('map-atlas-move-ok').click(); await settle(1200)
@@ -170,7 +172,7 @@ try {
     && (await ev(`map.scenes.find(s => s.name === '旅店').flags['trpg-assistant'].parent === map.scenes.find(s => s.name === '深水城')._id`)) && !(await ev(`map.scenes.find(s => s.name === '深水城').flags['trpg-assistant'].parent`)))
   // ───── 挪集：只挪本张 ─────
   if (!(await arow('深水城').count())) await group('位面·深渊').locator('.map-row__twist').first().click()
-  await arow('深水城').locator('[data-testid="map-atlas-row-move"]').click(); await settle(400)
+  await openMove('深水城')
   check('只有两个集：目标默认就是另一个', (await tid('map-atlas-move-target').innerText()).includes('默认地图集'))
   await tid('map-atlas-move-only').check(); await settle(200)
   await tid('map-atlas-move-ok').click(); await settle(1200)
@@ -198,9 +200,9 @@ try {
   check('右下 ◎：自动切回队伍所在的集和图', (await ev('map.atlas?.name')) === '位面·深渊' && (await ev('map.current?.name')) === '旅店')
 
   // ───── 删集：只删集、图转走 ─────
-  await tid('map-atlas-manage').click(); await settle(500)
-  await group('位面·深渊').locator('[data-testid="map-atlas-edit"]').click(); await settle(300)
-  await menu(group('位面·深渊'), '删除此地图集'); await settle(300)
+  await tid('map-manage-btn').click(); await settle(500)
+  await menu(group('位面·深渊'), '编辑名称与简介'); await settle(300)
+  await menu(group('位面·深渊'), '从本战役移出地图集'); await settle(300)
   check('先点 [编辑] 再点删除：编辑表单自动收起，不和删除叠在一起（BUG-3）', (await tid('map-atlas-form').count()) === 0)
   check('删有图的集：原位警示块，默认选「只删集、图转走」', (await tid('map-atlas-delete').count()) === 1 && (await tid('map-atlas-delete-target').innerText()).includes('默认地图集'))
   await shot('06-删集警示')
@@ -209,8 +211,8 @@ try {
   check('删掉「位面·深渊」：图全转进默认地图集，位置还在旅店', !(await atlasNames()).includes('位面·深渊') && (await sceneAtlas('旅店')) === '默认地图集' && (await sceneAtlas('第一层')) === '默认地图集' && (await ev(`map.party?.scene === map.scenes.find(s => s.name === '旅店')._id`)))
   // ───── 删集：连图一起删 ─────
   await ev(`(async () => { const id = await map.createAtlas('临时'); await map.create({ name: '草稿图', parent: null, atlas: id }) })()`); await settle(800)
-  if (!(await tid('map-atlas-page').count())) { await tid('map-atlas-manage').click(); await settle(500) }
-  await menu(group('临时'), '删除此地图集'); await settle(300)
+  if (!(await tid('map-manage-campaign').count())) { await tid('map-manage-btn').click(); await settle(500) }
+  await menu(group('临时'), '从本战役移出地图集'); await settle(300)
   await tid('map-atlas-delete-all').check(); await settle(200)
   await tid('map-atlas-delete-ok').click(); await settle(1200)
   check('连图一起删：「临时」和「草稿图」都没了，别的不动', !(await atlasNames()).includes('临时') && !(await ev(`map.scenes.some(s => s.name === '草稿图')`)) && (await ev('map.scenes.length')) === 4)
@@ -223,7 +225,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 }); await settle(900)
   await ev(`map.open(map.scenes.find(s => s.name === '托瑞尔')._id)`); await settle(700)
   await tid('map-crumb-atlas').first().click(); await settle(600)
-  check('窄屏：顶层图上点「‹」打开地图集管理', (await tid('map-atlas-page').count()) === 1)
+  check('窄屏：顶层图上点「‹」打开地图管理', (await tid('map-manage-campaign').count()) === 1)
   await shot('08-窄屏-管理弹窗')
   await closeModal()
 } catch (e) {

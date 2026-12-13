@@ -98,7 +98,7 @@ try {
   check('准备：打开「城」（有底图）', (await ev('map.current?.name')) === '城')
 
   // ───── 1 工具条：互斥 + 三种退出 ─────
-  check('顶栏②工具条出现（登记了两个工具），没有 [退出工具]', (await has('map-toolbar')) && (await page.locator('.map-tool').count()) === 2 && !(await has('map-tool-exit')))
+  check('顶栏②工具条出现（两个测试工具均已登记），没有 [退出工具]', (await has('map-toolbar')) && (await page.locator('.map-tool[data-testid^="map-tool-fx-"]').count()) === 2 && !(await has('map-tool-exit')))
   await tid('map-tool-fx-draw').click(); await settle(400)
   check('选「测试画图」：它亮、另一个变灰、最左出现 [退出工具]', (await pressed('fx-draw')) === 'true' && (await disabled('fx-ruler')) && (await has('map-tool-exit')))
   check('工作台贴画布底升起（不是悬窗），带标题右侧按钮', (await has('map-workbench')) && !(await tid('map-workbench').getAttribute('data-float')) && (await has('fx-bench-actions')))
@@ -162,7 +162,7 @@ try {
   const shown = await tid('fx-tab-body').locator('div').count()
   check('标签内容收到搜索字（只剩含 1 的项）', shown > 0 && shown < 40, String(shown))
   await tid('map-left-tab-maps').click(); await settle(300)
-  check('切回 [地图]：搜索框是空的（各标签各记各的），头部是集名', (await tid('map-left-search').inputValue()) === '' && (await has('map-atlas-name')))
+  check('切回 [地图]：搜索框是空的（各标签各记各的），头部是集名', (await tid('map-left-search').inputValue()) === '' && (await has('map-atlas-switch')))
   await tid('map-left-tab-fx-tab').click(); await settle(300)
   check('再回假标签：搜索字还在', (await tid('map-left-search').inputValue()) === '1')
   await tid('map-left-search').fill(''); await settle(300)

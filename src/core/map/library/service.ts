@@ -1,11 +1,13 @@
 // 地图库服务（P8-L0 §4）：U-L1–U-L6 的界面都只经这里读写地图库。
-//   版本只增不改；条目按内容摘要存一份；谁在用按当前数据 / 存档行上的 mapRefs 索引查（db.ts 写入钩子）。
+//   版本 = 原始版本 + 覆盖层（layering.ts，驾驶员 12-14）：原始版本和任一版本都能被「覆盖」改写，版本 id 不变；
+//   条目按内容摘要存一份；谁在用按当前数据 / 存档行上的 mapRefs 索引查（db.ts 写入钩子）。
 import type { TrpgDatabase } from '../../db'
 import { TrpgError } from '../../errors'
 import { snapshotHash } from '../../snapshot-hash'
 import { isObject } from '../../saves/state'
 import { deepFreeze, type BaseDocs, type Doc } from '../overlay'
 import type { MapBaseRecord, MapObjectRecord, MapVersionRecord, MapWorkRecord } from './records'
+import { applyLayer, layerOf } from './layering'
 
 const idOf = (d: unknown): string => (isObject(d) ? String(d._id ?? d.id ?? '') : '')
 const featuresOf = (layer: Doc): Doc[] => (isObject(layer.data) && Array.isArray(layer.data.features) ? layer.data.features as Doc[] : [])
@@ -27,8 +29,8 @@ export function systemsIn(docs: BaseDocs): string[] {
 
 /** 谁在用：当前数据（某张卡）/ 存档（含自动存档、最近删除）。 */
 export type MapHolder =
-  | { kind: 'workspace'; ownerKey: string; ownerLabel: string; versions: string[] }
-  | { kind: 'save'; id: string; ownerKey: string; ownerLabel: string; name: string; auto: boolean; deleted: boolean; versions: string[] }
+  | { kind: 'workspace'; ownerKey: string; ownerLabel: string; campaignName?: string; versions: string[] }
+  | { kind: 'save'; id: string; ownerKey: string; ownerLabel: string; campaignName?: string; name: string; auto: boolean; deleted: boolean; versions: string[] }
 
 export interface MapBundle { bases: MapBaseRecord[]; versions: MapVersionRecord[]; objects: MapObjectRecord[] }
 
@@ -43,24 +45,38 @@ export class MapLibrary {
   /** 已经读进内存的版本（同步取；没读过 = undefined）。 */
   peek(version: string): BaseDocs | undefined { return this.cache.get(version) }
 
-  /** 读一个版本的全部条目（深冻结）。库里没有 / 条目缺了 = null。 */
+  /** 读一个版本的全部条目（深冻结）。库里没有 / 条目缺了 = null。覆盖层版本 = 原始版本 + 覆盖层。 */
   async load(version: string): Promise<BaseDocs | null> {
     const hit = this.cache.get(version)
     if (hit) return hit
     const v = await this.db.mapVersions.get(version)
     if (!v) return null
+    let docs: BaseDocs | null
+    if (v.layer) {
+      const first = (await this.db.mapBases.get(v.map))?.versions[0]
+      const original = first && first !== v.id ? await this.load(first) : null
+      if (!original) return null
+      const hashes = [...new Set(v.layer.set.map(([, h]) => h))]
+      const got = await this.db.mapObjects.bulkGet(hashes)
+      const by = new Map(got.filter((o): o is MapObjectRecord => !!o).map((o) => [o.hash, o.data]))
+      docs = applyLayer(original, v.layer, (h) => by.get(h))
+    } else docs = await this.manifest(v)
+    if (!docs) return null
+    const frozen = deepFreeze(docs)
+    this.cache.set(version, frozen)
+    return frozen
+  }
+  private async manifest(v: MapVersionRecord): Promise<BaseDocs | null> {
     const hashes = [v.scene, ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders]
     const got = await this.db.mapObjects.bulkGet([...new Set(hashes)])
     const by = new Map(got.filter((o): o is MapObjectRecord => !!o).map((o) => [o.hash, o.data]))
     if (hashes.some((h) => !by.has(h))) return null
-    const docs: BaseDocs = deepFreeze({
+    return {
       scene: by.get(v.scene)!,
       layers: v.layers.map((l) => { const head = by.get(l.head)!; return { ...head, data: { ...(isObject(head.data) ? head.data : {}), features: l.features.map((h) => by.get(h)!) } } }),
       notes: v.notes.map((h) => by.get(h)!),
       nfolders: v.nfolders.map((h) => by.get(h)!),
-    })
-    this.cache.set(version, docs)
-    return docs
+    }
   }
 
   async bases(): Promise<MapBaseRecord[]> { return this.db.mapBases.toArray() }
@@ -73,19 +89,40 @@ export class MapLibrary {
   }
   async latest(map: string): Promise<string | null> { return (await this.db.mapBases.get(map))?.versions.at(-1) ?? null }
 
-  /** 把一张图的条目存成这张底本的一个版本。内容和已有版本完全一样 = 直接交回那个版本（不重复存）。 */
-  async createVersion(map: string, docs: BaseDocs, opts: { note?: string; parent?: string } = {}): Promise<MapVersionRecord> {
+  /** 条目存进条目表（按内容摘要，已有的不重复存），交回 put 函数和要写的条目。 */
+  private collector(): { put: (d: Doc) => string; flush: () => Promise<void> } {
     const objects = new Map<string, Doc>()
-    const put = (d: Doc): string => { const h = snapshotHash(d); objects.set(h, d); return h }
-    const content = {
-      map,
+    return {
+      put: (d) => { const h = snapshotHash(d); objects.set(h, d); return h },
+      flush: async () => {
+        const keys = [...objects.keys()]
+        const have = new Set((await this.db.mapObjects.bulkGet(keys)).filter(Boolean).map((o) => o!.hash))
+        await this.db.mapObjects.bulkPut(keys.filter((h) => !have.has(h)).map((hash) => ({ hash, data: structuredClone(objects.get(hash)!) })))
+      },
+    }
+  }
+  private manifestOf(docs: BaseDocs, put: (d: Doc) => string) {
+    return {
       scene: put(docs.scene),
       layers: docs.layers.map((l) => ({ head: put(headOf(l)), features: featuresOf(l).map(put) })),
       notes: docs.notes.map(put),
       nfolders: docs.nfolders.map(put),
     }
-    const id = snapshotHash(content)
+  }
+
+  /** 存成这张图的一个版本：库里还没有这张图 = 原始版本（完整清单）；已有 = 新加一个覆盖层版本。内容和已有版本完全一样 = 直接交回那个版本（不重复存）。 */
+  async createVersion(map: string, docs: BaseDocs, opts: { note?: string; parent?: string } = {}): Promise<MapVersionRecord> {
+    const first = (await this.db.mapBases.get(map))?.versions[0]
+    const original = first ? await this.load(first) : null
+    if (first && !original) throw new TrpgError('E_NOT_FOUND', '这张图的原始版本在本机缺了，没法存新版本')
+    const c = this.collector()
     const at = this.now()
+    const body = original
+      ? { layer: layerOf(original, docs, c.put), scene: '', layers: [], notes: [], nfolders: [] }
+      : this.manifestOf(docs, c.put)
+    // 和原始版本一模一样 = 就是原始版本
+    if (original && 'layer' in body && !body.layer.set.length && !body.layer.drop.length) return (await this.db.mapVersions.get(first!))!
+    const id = snapshotHash(original ? { map, layer: (body as { layer: unknown }).layer } : { map, ...body })
     return this.db.transaction('rw', this.db.mapObjects, this.db.mapVersions, this.db.mapBases, async () => {
       const base = await this.db.mapBases.get(map)
       const existing = await this.db.mapVersions.get(id)
@@ -93,17 +130,38 @@ export class MapLibrary {
         if (base && !base.versions.includes(id)) await this.db.mapBases.put({ ...base, versions: [...base.versions, id], hidden: false, updatedAt: at })
         return existing
       }
-      const keys = [...objects.keys()]
-      const have = new Set((await this.db.mapObjects.bulkGet(keys)).filter(Boolean).map((o) => o!.hash))
-      await this.db.mapObjects.bulkPut(keys.filter((h) => !have.has(h)).map((hash) => ({ hash, data: structuredClone(objects.get(hash)!) })))
-      const rec: MapVersionRecord = { id, seq: (base?.versions.length ?? 0) + 1, createdAt: at, note: opts.note ?? '', ...(opts.parent ? { parent: opts.parent } : {}), ...content }
+      await c.flush()
+      const rec: MapVersionRecord = { id, map, seq: (base?.versions.length ?? 0) + 1, createdAt: at, note: opts.note ?? '', ...(opts.parent ? { parent: opts.parent } : {}), ...body }
       await this.db.mapVersions.put(rec)
       await this.db.mapBases.put({
-        map, name: String(docs.scene.name ?? ''), versions: [...(base?.versions ?? []), id], hidden: false,
+        map, name: base?.name || String(docs.scene.name ?? ''), versions: [...(base?.versions ?? []), id], hidden: false,
         systems: [...new Set([...(base?.systems ?? []), ...systemsIn(docs)])].sort(), createdAt: base?.createdAt ?? at, updatedAt: at,
       })
       return rec
     })
+  }
+
+  /** 覆盖：把这一版（原始版本或任一版本）的内容改写成 docs，版本 id 不变。改原始版本 = 各版本的覆盖层不动、以后盖在新原始版本上。 */
+  async overwrite(map: string, version: string, docs: BaseDocs, opts: { note?: string } = {}): Promise<MapVersionRecord> {
+    const base = await this.db.mapBases.get(map)
+    const v = await this.db.mapVersions.get(version)
+    if (!base || !v || v.map !== map || !base.versions.includes(version)) throw new TrpgError('E_NOT_FOUND', '地图库里没有这个版本')
+    const isOriginal = base.versions[0] === version
+    const original = isOriginal ? null : await this.load(base.versions[0]!)
+    if (!isOriginal && !original) throw new TrpgError('E_NOT_FOUND', '这张图的原始版本在本机缺了，没法覆盖')
+    const c = this.collector()
+    const at = this.now()
+    const body = isOriginal ? { ...this.manifestOf(docs, c.put), layer: undefined } : { layer: layerOf(original!, docs, c.put), scene: '', layers: [], notes: [], nfolders: [] }
+    const rec: MapVersionRecord = { ...v, ...body, editedAt: at, ...(opts.note !== undefined ? { note: opts.note } : {}) }
+    if (!rec.layer) delete rec.layer
+    await this.db.transaction('rw', this.db.mapObjects, this.db.mapVersions, this.db.mapBases, async () => {
+      await c.flush()
+      await this.db.mapVersions.put(rec)
+      await this.db.mapBases.put({ ...base, ...(isOriginal ? { name: String(docs.scene.name ?? base.name) } : {}), systems: [...new Set([...(base.systems ?? []), ...systemsIn(docs)])].sort(), updatedAt: at })
+    })
+    // 改原始版本 = 这张图所有版本读出来都变了
+    for (const id of isOriginal ? base.versions : [version]) this.cache.delete(id)
+    return rec
   }
 
   /** 谁在用这些版本（不给 = 这张底本的全部版本）。 */
@@ -114,10 +172,12 @@ export class MapLibrary {
     const pick = (r: unknown) => (Array.isArray((r as { mapRefs?: unknown }).mapRefs) ? ((r as { mapRefs: string[] }).mapRefs).filter((v) => want.has(v)) : [])
     const ws = await this.db.workspaces.where('mapRefs').anyOf(ids).toArray()
     const saves = await this.db.saves.where('mapRefs').anyOf(ids).toArray()
+    const campaigns = await this.db.saves.bulkGet([...new Set([...ws,...saves].map(x=>x.campaignId).filter((v):v is string=>!!v))])
+    const names=new Map(campaigns.map(c=>[c?.id,c?.name]))
     const uniq = <T extends { versions: string[] }>(rows: T[], key: (t: T) => string) => [...new Map(rows.map((r) => [key(r), r])).values()]
     return [
-      ...uniq(ws.map((w) => ({ kind: 'workspace' as const, ownerKey: w.ownerKey, ownerLabel: w.ownerLabel, versions: pick(w) })), (r) => r.ownerKey),
-      ...uniq(saves.map((s) => ({ kind: 'save' as const, id: s.id, ownerKey: s.ownerKey, ownerLabel: s.ownerLabel, name: s.name, auto: s.kind === 'auto', deleted: s.deletedAt !== undefined, versions: pick(s) })), (r) => r.id),
+      ...uniq(ws.map((w) => ({ kind: 'workspace' as const, ownerKey: w.ownerKey, ownerLabel: w.ownerLabel, campaignName:names.get(w.campaignId), versions: pick(w) })), (r) => r.ownerKey),
+      ...uniq(saves.map((s) => ({ kind: 'save' as const, id: s.id, ownerKey: s.ownerKey, ownerLabel: s.ownerLabel, campaignName:names.get(s.campaignId), name: s.name, auto: s.kind === 'auto', deleted: s.deletedAt !== undefined, versions: pick(s) })), (r) => r.id),
     ]
   }
 
@@ -159,15 +219,21 @@ export class MapLibrary {
 
   // ───────── 导出时带上、导入时去重（补充第 2、3 条） ─────────
   async bundle(versions: string[]): Promise<MapBundle> {
-    const vs = (await this.db.mapVersions.bulkGet([...new Set(versions)])).filter((v): v is MapVersionRecord => !!v)
+    const asked = (await this.db.mapVersions.bulkGet([...new Set(versions)])).filter((v): v is MapVersionRecord => !!v)
+    // 覆盖层版本要连着它的原始版本一起带（不然到了别的设备盖不上去）；按本机版本顺序排，原始版本在前
+    const firsts = (await this.db.mapBases.bulkGet([...new Set(asked.map((v) => v.map))])).filter((b): b is MapBaseRecord => !!b)
+    const order = new Map(firsts.flatMap((b) => b.versions.map((id, i) => [id, i] as const)))
+    const extra = firsts.map((b) => b.versions[0]!).filter((id) => id && !asked.some((v) => v.id === id))
+    const vs = [...asked, ...(await this.db.mapVersions.bulkGet(extra)).filter((v): v is MapVersionRecord => !!v)].sort((a, b) => (order.get(a.id) ?? a.seq) - (order.get(b.id) ?? b.seq))
     const objects = (await this.db.mapObjects.bulkGet([...new Set(vs.flatMap(hashesOf))])).filter((o): o is MapObjectRecord => !!o)
     const bases = (await this.db.mapBases.bulkGet([...new Set(vs.map((v) => v.map))])).filter((b): b is MapBaseRecord => !!b)
       .map((b) => ({ ...b, versions: b.versions.filter((id) => vs.some((v) => v.id === id)) }))
     return { bases, versions: vs, objects }
   }
-  /** 收下一个包：版本身份一样的不重复存；本机没有的版本接在这张底本后面（显示序号按本机排，补充第 3 条）。 */
-  async absorb(b: MapBundle): Promise<{ added: string[]; skipped: string[] }> {
-    const added: string[] = [], skipped: string[] = []
+  /** 收下一个包：版本身份一样的不重复存（包里那版被覆盖改写过、且比本机的新 = 用包里的内容更新本机这一版）；本机没有的版本接在这张图后面（显示序号按本机排，补充第 3 条）。 */
+  async absorb(b: MapBundle): Promise<{ added: string[]; skipped: string[]; updated: string[] }> {
+    const added: string[] = [], skipped: string[] = [], updated: string[] = []
+    const stamp = (v: MapVersionRecord) => v.editedAt ?? v.createdAt
     const at = this.now()
     await this.db.transaction('rw', this.db.mapObjects, this.db.mapVersions, this.db.mapBases, async () => {
       const have = new Set((await this.db.mapObjects.bulkGet(b.objects.map((o) => o.hash))).filter(Boolean).map((o) => o!.hash))
@@ -175,7 +241,16 @@ export class MapLibrary {
       const good = b.objects.filter((o) => !have.has(o.hash) && snapshotHash(o.data) === o.hash)
       await this.db.mapObjects.bulkPut(good)
       for (const v of b.versions) {
-        if (await this.db.mapVersions.get(v.id)) { skipped.push(v.id); continue }
+        const mine = await this.db.mapVersions.get(v.id)
+        if (mine) {
+          if (v.editedAt && stamp(v) > stamp(mine) && hashesOf(v).every((h) => have.has(h) || good.some((o) => o.hash === h))) {
+            const next: MapVersionRecord = { ...v, seq: mine.seq }
+            if (!v.layer) delete next.layer
+            await this.db.mapVersions.put(next)
+            updated.push(v.id)
+          } else skipped.push(v.id)
+          continue
+        }
         const base = await this.db.mapBases.get(v.map)
         const src = b.bases.find((x) => x.map === v.map)
         await this.db.mapVersions.put({ ...v, seq: (base?.versions.length ?? 0) + 1 })
@@ -183,9 +258,12 @@ export class MapLibrary {
         added.push(v.id)
       }
     })
-    return { added, skipped }
+    // 原始版本被更新 = 这张图所有版本都要重读
+    const touched = new Set(b.versions.filter((v) => updated.includes(v.id)).map((v) => v.map))
+    if (touched.size) for (const map of touched) for (const id of (await this.db.mapBases.get(map))?.versions ?? []) this.cache.delete(id)
+    return { added, skipped, updated }
   }
 }
 
-const hashesOf = (v: MapVersionRecord): string[] => [v.scene, ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders]
+const hashesOf = (v: MapVersionRecord): string[] => [...(v.layer ? [] : [v.scene]), ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders, ...(v.layer?.set.map(([, h]) => h) ?? [])]
 export { idOf as docId }

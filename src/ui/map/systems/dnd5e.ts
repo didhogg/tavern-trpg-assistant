@@ -97,3 +97,8 @@ export const notes: SystemNotes = {
     open: (id) => usePersonStore().open(id),
   },
 }
+
+export const shortName='5e'
+export const title='D&D 5e'
+export const ownsTag=(tag:string)=>CHECK_TAGS.has(tag)
+export const ownsBlock=(block:unknown)=>(block as {type?:string}|null)?.type==='statblock'

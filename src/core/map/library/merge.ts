@@ -111,9 +111,13 @@ export interface PushPlan { items: PushItem[]; blockers: string[] }
 
 /** 底图种类 / 尺寸对不上 = 不能合进去（坐标会错位），只能另存新底本。 */
 export function pushBlockers(mine: BaseDocs, target: BaseDocs | null): string[] {
+  const invalid = (d:BaseDocs)=>d.layers.some(l=>!isObject(l.data)||!Array.isArray(l.data.features)||l.data.features.some(f=>!isObject(f)||f.type!=='Feature'||!('geometry' in f)))
+  if(invalid(mine)||target&&invalid(target))return ['要素图层的 GeoJSON 格式损坏']
   if (!target) return []
   const kind = (d: BaseDocs) => baseLabel(baseOf(initialLevelOf(d.scene as SceneData)))
   const out: string[] = []
+  const levels=(d:BaseDocs)=>Array.isArray(d.scene.levels)?d.scene.levels.filter(isObject).map(idOf).sort():[]
+  if(levels(mine).length!==levels(target).length || (levels(mine).length>1 && levels(mine).join()!==levels(target).join()))out.push('楼层编号或层数不一致')
   const a = kind(mine), b = kind(target)
   if (a !== b) out.push(`底图种类不同：本战役是「${a}」，目标是「${b}」，要素坐标没法合到一起`)
   const w = (d: BaseDocs) => Number(d.scene.width) || 0, h = (d: BaseDocs) => Number(d.scene.height) || 0
@@ -151,10 +155,15 @@ export function applyPushBack(mine: BaseDocs, target: BaseDocs | null, choices: 
   // 按目标的顺序排，本战役新加的跟在后面
   const order = [...t.keys(), ...[...m.keys()].filter((k) => !t.has(k))].filter((k) => pick.has(k))
   const entries: Entry[] = order.map((k) => ({ ...(m.get(k) ?? t.get(k))!, doc: pick.get(k)! })).concat(extra)
-  const scene = entries.find((e) => e.kind === 'scene')!.doc
+  const pickedScene = entries.find((e) => e.kind === 'scene')!.doc
+  // 合入另一张图时，必须沿用目标的场景和楼层编号。
+  const foreign = mine.scene._id !== target.scene._id
+  const levels = Array.isArray(target.scene.levels) ? target.scene.levels.filter(isObject) : []
+  const scene = foreign ? {...pickedScene,_id:target.scene._id,levels:target.scene.levels,flags:target.scene.flags} : pickedScene
   const layers = entries.filter((e) => e.kind === 'layer').map((e) => {
     const lid = e.key.slice('layer:'.length)
-    return { ...e.doc, data: { ...(isObject(e.doc.data) ? e.doc.data : {}), features: entries.filter((x) => x.kind === 'feature' && x.layer === lid).map((x) => x.doc) } }
+    const owner = foreign ? {scene:target.scene._id,...(e.doc.level && levels.length===1 ? {level:idOf(levels[0])} : {})} : {}
+    return { ...e.doc, ...owner, data: { ...(isObject(e.doc.data) ? e.doc.data : {}), features: entries.filter((x) => x.kind === 'feature' && x.layer === lid).map((x) => x.doc) } }
   })
   return clone({ scene, layers, notes: entries.filter((e) => e.kind === 'note').map((e) => e.doc), nfolders: entries.filter((e) => e.kind === 'nfolder').map((e) => e.doc) }) as BaseDocs
 }

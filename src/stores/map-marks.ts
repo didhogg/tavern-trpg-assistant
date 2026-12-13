@@ -100,7 +100,8 @@ export function useMapMarks(deps: MapMarksDeps) {
     if (kind === 'scene') {
       const m = sceneMark(id)
       if (m.kind === 'new') return { state: 'new' }
-      return { state: patches[m.map!]?.scene ? 'changed' : 'base', map: m.map!, key: 'scene', ...(m.seq !== undefined ? { seq: m.seq } : {}) }
+      // 只改了摆在哪个地图集（folder / sort）不算改动
+      return { state: Object.keys(patches[m.map!]?.scene ?? {}).some((k) => k !== 'folder' && k !== 'sort') ? 'changed' : 'base', map: m.map!, key: 'scene', ...(m.seq !== undefined ? { seq: m.seq } : {}) }
     }
     if (kind === 'feature') {
       const map = sceneId ? deps.composition.value.baseScenes.get(sceneId) : undefined

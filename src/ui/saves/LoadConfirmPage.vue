@@ -109,7 +109,8 @@ async function doLoad(): Promise<void> {
           <span class="trpg-field__hint">{{ skipAuto ? '没有自动备份：选「不保存」会丢掉当前未保存的改动。' : '无论选哪个，当前内容都会先自动存一份。' }}</span>
         </div>
         <div v-if="switching && !ruleBlocked"><b>这个存档属于其他规则</b><span>「{{ save.name }}」使用 {{ ruleName(save.ruleId) }}。读取后，整个助手会切换为该规则的界面与资料；当前的「{{ campaign.currentSave?.name ?? '存档' }}」会先写入自动存档。</span></div>
-        <div v-if="otherCard"><b>这个存档属于其他角色卡「{{ save.ownerLabel }}」</b><span>读取时会复制成这张卡的新存档「{{ save.name }}（来自 {{ save.ownerLabel }}）」，成为一个独立战役。</span></div>
+        <p>读档会把地图还原到这个存档当时用的书架版本与分支状态，不会改动全局地图库书架。</p>
+        <div v-if="otherCard"><b>这个存档属于其他角色卡「{{ save.ownerLabel }}」</b><span>读取时会复制成这张卡的新存档「{{ save.name }}（来自 {{ save.ownerLabel }}）」，成为一个独立战役。地图只复制战役引用与分支数据，不复制书架上的地图，两边的后续修改互不影响。</span></div>
         <div v-if="plan?.download.length" data-testid="load-download">
           <b>缺少数据包 —— 为防止存档数据损坏，建议下载下面的包</b>
           <span class="trpg-field__hint">读取后在后台下载，进度见【库】标志；自制包的依赖会按作者程序一起装。</span>

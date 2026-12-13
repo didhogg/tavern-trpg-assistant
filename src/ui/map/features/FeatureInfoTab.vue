@@ -74,7 +74,7 @@ const visible = computed(() => {
   const fields = new Set(Object.values(hit.value?.layer.fields ?? {}).filter((v): v is string => typeof v === 'string').map((k) => k.toLowerCase()))
   return rows.value.filter(([key, value]) => {
     const k = key.toLowerCase()
-    return !key.endsWith('Id') && !SKIP.has(k) && !fields.has(k) && !shown.value.includes(value.trim())
+    return !key.endsWith('Id') && !SKIP.has(k.toLowerCase()) && !fields.has(k) && !shown.value.includes(value.trim())
   })
 })
 </script>

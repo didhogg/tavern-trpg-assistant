@@ -80,7 +80,9 @@ try {
   await shot('02-空白地图-不能放位置')
 
   // 导入图片 → 顶层「深水城」
-  await page.locator('[data-testid="map-import-btn"]').click(); await settle(300)
+  // P8-L 重构：顶栏 [+导入] 进「导入与跨战役同步」；图片导入页从左栏 [+] → 导入地图文件… 直达
+  await page.locator('[data-testid="map-new-top"]').click(); await settle(300)
+  await page.locator('.trpg-dropdown__item', { hasText: '导入地图文件' }).first().click(); await settle(400)
   await page.locator('[data-testid="map-file"]').setInputFiles(IMG)
   await page.locator('[data-testid="map-recog"]').waitFor()
   check('认出：图片 · 尺寸 3000×4524', (await page.locator('[data-testid="map-recog"]').innerText()).includes('3000×4524'))
@@ -119,6 +121,7 @@ try {
 
   // 新建「托瑞尔」，在设置里把深水城挂到它下面（下拉真点）
   await page.locator('[data-testid="map-new-top"]').click(); await settle(300)
+  await page.locator('.trpg-dropdown').getByText('新建空白地图…').click(); await settle(300)
   await page.locator('[data-testid="map-name"]').fill('托瑞尔')
   await branchOnly()
   await page.locator('[data-testid="map-submit"]').click(); await page.locator('[data-testid="map-blank"]').waitFor({ timeout: 60_000 })
@@ -204,7 +207,7 @@ try {
 
   // 删中间层「深水城」：确认页列影响，旅店上移到托瑞尔
   await row('深水城').locator('[data-testid="map-row-more"]').click(); await settle(250)
-  await page.locator('.trpg-dropdown__item', { hasText: '删除地图' }).click(); await settle(500)
+  await page.locator('.trpg-dropdown__item', { hasText: '从本战役移出' }).click(); await settle(500)
   const confirmText = await modal.innerText()
   check('删除确认列出上移的下级', confirmText.includes('上移到「托瑞尔」') && confirmText.includes('呵欠门旅店'), confirmText.slice(0, 200))
   const covered = await page.evaluate(() => { const r = document.getElementById('trpg-assistant-root').shadowRoot; const m = r.querySelector('.trpg-modal'); const b = m.getBoundingClientRect(); const top = r.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!top && m.contains(top) })

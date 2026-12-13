@@ -269,6 +269,13 @@ try {
   const sb = tid('note-held-tab').locator('[data-testid="note-block"]').first()
   check('数值摘要块显示出库里的那一条（不是「库里没有这一条」）', !(await sb.innerText()).includes('库里没有') && (await sb.innerText()).includes('火球'), (await sb.innerText()).slice(0, 200))
 
+  check('本体系显示角标', (await sb.innerText()).includes('5e'))
+  // 隔离浏览器中模拟另一体系，只换登记表的返回值，不把测试体系写入战役。
+  await ev(`(()=>{const rules=app.svc().rules;const get=rules.get;window.restoreRules=()=>{rules.get=get;camp.workspace={...camp.workspace}};rules.get=function(id){const r=get.call(this,id);return r?{...r,family:'fixture'}:r};camp.workspace={...camp.workspace}})()`)
+  await settle(450)
+  check('其他体系数值摘要只读且有提示',await sb.getAttribute('data-foreign')==='true' && (await sb.innerText()).includes('当前战役体系不参与结算') && await sb.locator('[inert]').count()>0)
+  await ev('window.restoreRules()');await settle(450)
+  check('切回体系后原文仍在', (await sb.innerText()).includes('火球'))
   // ───── 10 零彩色表情 + 三档宽度 ─────
   check('笔记界面没有彩色表情', !EMOJI.test(await tid('note-held-tab').innerText()) && !EMOJI.test(await tid('map-left').innerText()))
   for (const [w, name] of [[1248, 'wide'], [640, 'mid'], [420, 'stack']]) {

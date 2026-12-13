@@ -42,6 +42,10 @@ export interface MapViewState {
   ui: MapUiState
   /** 地图页看本战役还是地图库（P8-L1 L-A；每个战役各记各的，切页面、刷新都记得）。 */
   space: 'campaign' | 'library'
+  /** 「暂不升级，且不再提醒这一版」（P8-L1 L-B）：底本图编号 → 不再提醒的版本身份。 */
+  skipNewer: Record<string, string>
+  /** 「暂不升级」旧存档迁入地图库（L-C，设计补稿第 7 条）：这个战役不再自动弹预览。 */
+  skipMigrate: boolean
 }
 
 /** 选中的东西：哪种（详情种类登记表的 kind；'party' = 我的位置图钉）、编号、在哪张图上（换图就清掉）。 */
@@ -78,7 +82,7 @@ export interface MapUiState {
 const STORAGE_KEY = 'trpg-assistant:map-view-v1'
 
 const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {}, hidden: {}, lenses: {}, lens: {}, batch: {} })
-const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, posHistory: [], scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null, ui: blankUi(), space: 'campaign' })
+const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, posHistory: [], scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null, ui: blankUi(), space: 'campaign', skipNewer: {}, skipMigrate: false })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 function strings<T>(v: unknown, keep: (x: unknown) => x is T): Record<string, T> {
@@ -132,6 +136,8 @@ function sanitize(raw: unknown): MapViewState {
   if (typeof raw.bottom === 'boolean') out.bottom = raw.bottom
   out.ui = sanitizeUi(raw.ui)
   if (raw.space === 'library') out.space = 'library'
+  out.skipNewer = strings(raw.skipNewer, (x): x is string => typeof x === 'string' && !!x)
+  out.skipMigrate = raw.skipMigrate === true
   return out
 }
 

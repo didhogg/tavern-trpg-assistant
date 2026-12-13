@@ -5,7 +5,7 @@ import { computed } from 'vue'
 import { useMapStore } from '../../stores/map'
 import { breadcrumbOf } from '../../core/map/tree'
 import MapTreeRow from './MapTreeRow.vue'
-import { openAtlasManager } from './actions'
+import { openManage } from './library/actions'
 
 const props = defineProps<{ query: string }>()
 const map = useMapStore()
@@ -23,7 +23,7 @@ const parentName = (id: string) => { const chain = breadcrumbOf(map.atlasScenes,
   <div class="map-panel" data-testid="map-tree-panel">
     <div v-if="query.trim()" class="map-tree" data-testid="map-tree-found">
       <button v-for="s in found" :key="s._id" class="map-line" type="button" @click="map.open(s._id)">{{ s.name }}<span class="map-line__sub">地图 · {{ parentName(s._id) }}</span></button>
-      <div v-if="!found.length" class="map-empty-note">本集没有这张图 · <button class="map-link" type="button" @click="openAtlasManager()">去地图集管理找</button></div>
+      <div v-if="!found.length" class="map-empty-note">本集没有这张图 · <button class="map-link" type="button" @click="openManage({ view: 'campaign' })">去地图管理找</button></div>
     </div>
     <div v-else class="map-tree" role="tree" aria-label="地图树" data-testid="map-tree">
       <MapTreeRow v-for="n in map.tree" :key="n.scene._id" :node="n" :collapsed="collapsed" @toggle="toggle" />

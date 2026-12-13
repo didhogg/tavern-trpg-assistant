@@ -3,6 +3,7 @@
 //   不编辑：用库渲染器显示（骰表表头能掷、数值摘要可读），图片点了看大图；
 //   编辑：右上 [改][×]（图片 = [图注][放大][×]）。[改] 就地展开库的块编辑（表格单元格 / 小标题段 / 列表；认不出的块 = 这一块的源码框）。
 //   [×] 只删正文里这一块；图片同时也在参考图里的，参考图原件不动。
+import { mapContentSystem } from "../../systems"
 import { computed, inject, provide, ref } from 'vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 import Icon from '../../../kit/Icon.vue'
@@ -38,11 +39,13 @@ async function caption(): Promise<void> {
   if (t.trim()) next.title = t.trim(); else delete next.title
   set(next)
 }
+const system = computed(()=>mapContentSystem(undefined,data.value))
 </script>
 
 <template>
-  <NodeViewWrapper class="map-eblock" :class="{ 'is-editing': editing, 'is-selected': selected }" :data-kind="kind" data-testid="note-block">
-    <div v-if="editing" class="map-eblock__ctl" contenteditable="false">
+  <NodeViewWrapper :title="system?.title" :data-foreign="system?.ro" class="map-eblock" :class="{ 'is-editing': editing, 'is-selected': selected }" :data-kind="kind" data-testid="note-block">
+    <small v-if="system">{{ system.ro?system.title:system.label }}</small>
+    <div v-if="editing && !system?.ro" class="map-eblock__ctl" contenteditable="false">
       <template v-if="image">
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="note-block-caption" @click="caption">图注</button>
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" @click="openImage(image.src, image.title)">放大</button>
@@ -66,7 +69,7 @@ async function caption(): Promise<void> {
         </template>
         <EntryBlock v-else :value="data" :label="kind" @update="set" @json="json = JSON.stringify(data, null, 1)" />
       </template>
-      <div v-else class="lib-reader-body"><EntryBody :block="data" code-set="cn" /></div>
+      <div v-else :inert="system?.ro" class="lib-reader-body"><EntryBody :block="data" code-set="cn" /></div>
     </div>
   </NodeViewWrapper>
 </template>

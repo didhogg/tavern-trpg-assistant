@@ -1,49 +1,127 @@
-/* P8-L1 地图库界面（L-A）：双空间切换、草稿条、底本档案卡、树上状态标记、已删除列表、状态胶囊。 */
-.map-space { display: flex; align-items: center; gap: 6px; flex: none; }
-.map-space__solo { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border: 1px solid var(--line-ctrl); border-radius: var(--r-sm); color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; }
-.map-space .trpg-badge .map-link { font-size: inherit; }
-.map-crumb__ver { flex: none; color: var(--text3); font-size: var(--fs-sm); white-space: nowrap; }
+/* P8-L 地图管理（设计稿 §8）：地图管理中心（单栏手风琴）、书架单页、地图树状态标记、已在本分支移除、右栏状态条、二级页。
+   全部用主题变量；单选用羊皮纸样式的自定义单选（BUG-3：不用浏览器原生蓝色单选）。 */
 
-.map-draft { display: flex; align-items: center; gap: 4px; margin-left: auto; padding-left: var(--sp-3); flex: none; }
-.map-draft__text { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; padding: 0 6px; }
+/* ───────── 地图管理中心外壳 ───────── */
+.map-manage { display: flex; flex-direction: column; gap: 10px; min-height: 0; height: 100%; }
+.map-manage__switch { display: flex; justify-content: center; }
+.map-manage__view { flex: 1 1 auto; min-height: 0; }
+.map-hint-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text2); font-size: var(--fs-sm); }
+.map-hint-bar > span { flex: 1 1 14em; min-width: 0; }
+.map-hint-bar .trpg-btn { margin-left: auto; }
 
-.map-base { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
-.map-base__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.map-base__title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.map-base__facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: var(--fs-sm); }
-.map-base__facts dt { color: var(--text3); }
-.map-base__facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
-.map-base__versions { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
-.map-base__sub { display: flex; align-items: center; justify-content: space-between; color: var(--text3); }
-.map-base__ver { color: var(--text); }
-.map-base__note { color: var(--text3); }
-.map-base__actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
-.map-soon { margin-left: 4px; color: var(--text3); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
-.map-center__hint .trpg-spinner { vertical-align: -2px; }
+/* ───────── 列表行：44×32 缩略图 + 名 + 规格 + 右侧按钮，单行紧凑（BUG-1 / 2）；点行原地展开 ───────── */
+.map-mrow { list-style: none; border-top: 1px solid var(--line); }
+.map-mrow:first-child { border-top: 0; }
+.map-mrow__line { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 8px; cursor: pointer; }
+.map-mrow__line:hover { background: var(--bg-hover); }
+.map-mrow[data-hit] .map-mrow__line { background: var(--primary-tint); }
+.map-mrow[data-open] > .map-mrow__line { background: var(--bg-sunk); }
+.map-mrow__name { flex: 0 1 auto; min-width: 3em; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.map-mrow__facts { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text3); font-size: var(--fs-sm); }
+.map-mrow__acts { flex: none; display: flex; align-items: center; gap: 4px; cursor: default; }
+.map-mrow__done { color: var(--text3); font-size: var(--fs-sm); white-space: nowrap; }
+.map-mrow[data-used] .map-mrow__name { color: var(--text2); }
+.map-mrow__body { display: flex; flex-direction: column; gap: 8px; margin: 0 8px 8px 60px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.map-mrow__lead { margin: 0; color: var(--text2); font-size: var(--fs-sm); }
+.map-mrow__sub { color: var(--text3); font-size: var(--fs-xs); padding-top: 6px; border-top: 1px solid var(--line); }
+.map-mrow__btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.map-mrow__btns--foot { padding-top: 8px; border-top: 1px solid var(--line); }
+.map-mrow__danger { color: var(--danger-text); }
+.map-mrow__pick { margin: 0 8px 8px 60px; }
+@container (max-width: 520px) {
+  .map-mrow__line { flex-wrap: wrap; }
+  .map-mrow__name { max-width: none; flex: 1 1 auto; }
+  .map-mrow__facts { order: 3; flex-basis: 100%; padding-left: 52px; }
+  .map-mrow__body, .map-mrow__pick { margin-left: 8px; }
+}
 
-/* 地图树行的状态标记（设计稿 §8.1.3：克制，不堆彩色标签） */
-.map-row__mark { flex: none; color: var(--text3); font-size: var(--fs-xs); white-space: nowrap; }
-.map-row__dot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--text2); }
-.map-row__newer { flex: none; padding: 0 6px; border: 1px solid var(--primary-tint-line); border-radius: var(--r-pill); background: var(--primary-tint); color: var(--primary-text); font: inherit; font-size: var(--fs-xs); line-height: 1.6; cursor: pointer; }
+/* 版本列表（展开区） */
+.map-vers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.map-vers__row { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: var(--fs-sm); }
+.map-vers__dot { flex: none; width: 1em; color: var(--text3); }
+.map-vers__row[data-current] .map-vers__dot { color: var(--primary); }
+.map-vers__seq { flex: none; font-weight: var(--fw-semibold); white-space: nowrap; }
+.map-vers__day { flex: none; color: var(--text3); white-space: nowrap; }
+.map-vers__note { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text2); }
+.map-vers__acts { flex: none; display: flex; gap: 4px; }
 
-/* 已在本分支删除（左栏三处通用） */
+/* ───────── 羊皮纸样式单选（BUG-3）：地图管理与二级页里所有单选 ───────── */
+.map-radio input[type=radio] { appearance: none; -webkit-appearance: none; flex: none; width: 16px; height: 16px; margin: 0; border: 1.5px solid var(--line-ctrl); border-radius: 50%; background: var(--surface); display: grid; place-items: center; cursor: pointer; }
+.map-radio input[type=radio]::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); transform: scale(0); transition: transform .12s ease; }
+.map-radio input[type=radio]:checked { border-color: var(--primary); }
+.map-radio input[type=radio]:checked::before { transform: scale(1); }
+.map-radio input[type=radio]:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.map-radio input[type=radio]:disabled { opacity: .5; cursor: default; }
+.map-atlas__warn .map-radio, .map-owner .map-radio, .map-choice .map-radio { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-xs); background: var(--surface); cursor: pointer; }
+.map-atlas__warn .map-radio:has(input:checked), .map-owner .map-radio:has(input:checked), .map-choice .map-radio:has(input:checked) { border-color: var(--primary); background: var(--primary-tint); }
+.map-atlas__warn .map-radio:has(input:disabled) { opacity: .6; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .map-radio input[type=radio]::before { transition: none; } }
+
+/* 导入「放到哪里」 */
+.map-owner { display: flex; flex-direction: column; gap: 4px; }
+.map-owner__sub { margin: -2px 0 4px 32px; color: var(--text3); font-size: var(--fs-xs); }
+
+/* ───────── 没开战役的书架单页 ───────── */
+.map-shelf-page { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; height: 100%; min-height: 0; overflow: auto; }
+.map-shelf-page__body { flex: 1 1 auto; min-height: 0; }
+
+/* ───────── 地图树行的极轻提示（设计稿 §8.1.1：去掉 (新建) 后缀，只留 ● 和 [有新版]） ───────── */
+.map-row__dot { flex: none; align-self: center; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--text2); }
+.map-row__newer { flex: none; padding: 0 4px; border: 0; background: none; color: var(--primary); font: inherit; font-size: var(--fs-xs); white-space: nowrap; cursor: pointer; }
+.map-row__newer:hover { text-decoration: underline; }
+
+/* 已在本分支移除（左栏三处通用） */
 .map-removed { margin-top: 6px; border-top: 1px solid var(--line); }
 .map-removed__toggle { display: flex; align-items: center; gap: 4px; width: 100%; padding: 6px 10px; border: 0; background: none; color: var(--text3); font: inherit; font-size: var(--fs-sm); cursor: pointer; text-align: left; }
 .map-removed__row { display: flex; align-items: center; gap: 8px; padding: 3px 10px 3px 28px; color: var(--text3); font-size: var(--fs-sm); }
 .map-removed__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: line-through; }
 .map-removed__ver { flex: none; font-size: var(--fs-xs); }
 
-/* 详情状态胶囊 */
+/* 右栏一行紧凑状态条：只在本战役已改时出现 */
 .map-state { padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text2); }
 .map-state .map-link { font-size: inherit; }
-.map-owner__sub { margin: -2px 0 4px 24px; color: var(--text3); font-size: var(--fs-xs); }
 
-/* 从地图库添加（设计稿 §8.2.3） */
-.map-atlas__row[data-used] .map-atlas__scene { color: var(--text3); }
-.map-pick__state { color: var(--text3); font-size: var(--fs-xs); gap: 6px; }
-.map-pick__foot { flex-wrap: wrap; gap: 8px; }
-.map-draft .trpg-icon-btn:disabled { color: var(--disabled-text); background: transparent; cursor: default; }
-/* 起手三张卡并排（设计稿 §8.1.4）；画布窄时照旧换行 */
+/* 空战役起手三张卡 */
 .map-start .map-center__box { max-width: 600px; }
-/* 窄屏：顶栏两组分段按钮收紧，给当前图名留地方（设计稿 §8.1.1 窄屏 [战役|库]） */
 .map-page[data-narrow='true'] .map-top .trpg-seg button { padding-left: 8px; padding-right: 8px; }
+[data-testid="map-position-where"] { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+
+/* 地图集分组（两个视角共用 .map-atlas 外壳，按抽屉宽度排） */
+.map-atlas { container-type: inline-size; }
+.map-atlas__bar .map-atlas__search { min-width: 6em; flex: 1 1 8em; }
+
+/* ───────── 二级页 ───────── */
+.map-holders, .map-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.map-history__group { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.map-history__head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 8px 10px; }
+.map-history__time, .map-history__note { color: var(--text3); font-size: var(--fs-sm); }
+.map-history__count { margin-left: auto; color: var(--text2); font-size: var(--fs-sm); }
+.map-holders__row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 10px 4px 26px; font-size: var(--fs-sm); }
+.map-holders__who { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.map-holders__tag { flex: none; padding: 0 6px; border-radius: var(--r-pill); background: var(--bg-sunk); color: var(--text3); font-size: var(--fs-xs); }
+.map-holders__ver { flex: none; color: var(--text3); font-size: var(--fs-xs); }
+.map-conflict { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.map-conflict__name { font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.map-conflict__opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.map-banner-red { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--danger-line); border-radius: var(--r-sm); background: var(--danger-bg); color: var(--danger-text); font-size: var(--fs-sm); }
+.map-push-steps { display: flex; gap: 6px; color: var(--text2); font-size: var(--fs-sm); }
+.map-push-steps span { flex: 1; text-align: center; border-bottom: 2px solid var(--line); padding: 6px 0; }
+.map-push-steps [aria-current] { color: var(--primary); border-color: currentColor; font-weight: var(--fw-semibold); }
+.map-card-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.map-card-box__title { display: flex; align-items: center; gap: 6px; font-weight: var(--fw-semibold); }
+.map-missing__acts { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* 缺地图原始版本：顶栏下暖色条、画布只读占位 */
+.map-missing-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 12px; background: var(--warn-bg); border-bottom: 1px solid var(--line); color: var(--text); font-size: var(--fs-sm); }
+.map-missing-bar > span { flex: 1 1 14em; min-width: 0; }
+.map-missing-card { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; background: var(--bg-sunk); overflow: auto; }
+.map-missing-card .map-center__box { max-height: 100%; overflow: auto; overflow-wrap: anywhere; }
+
+/* 5e 跨体系只读（虚线浅灰） */
+.map-pill[data-foreign=true], .map-eblock[data-foreign=true] { border: 1px dashed var(--line); color: var(--text2); background: var(--surface); }
+.map-pill small, .map-eblock small { font-size: 10px; color: var(--text3); }
+.map-missing-card__body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; padding: 16px; max-width: 720px; width: 100%; margin: 0 auto; user-select: text; }
+.map-missing-card__list { margin: 4px 0 0; padding-left: 18px; color: var(--text2); font-size: var(--fs-sm); }
+.map-missing-card__text { color: var(--text2); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.map-preview { flex: 1 1 auto; min-height: 240px; max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); }
+.map-preview img { display: block; max-width: none; }

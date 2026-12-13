@@ -125,18 +125,15 @@ try {
   await settle(400)
   check('底本找回来：修正又盖上（甲（A 改））', JSON.stringify(await names()) === '["乙","甲（A 改）"]', JSON.stringify(await names()))
 
-  // ───── 6 地图库草稿发布 v2：引用 v1 的战役不变；采用新版 ─────
+  // ───── 6 书架上存一个新版本 v2（P8-L1 重构：没有地图库草稿了，直接经地图库服务存覆盖层版本）：引用 v1 的战役不变；采用新版 ─────
   const v2 = await ev(`(async () => {
-    map.space = 'library'
-    await lib.loadWork()
-    await lib.ensure((lib.work.map.refs ?? []).map(r => r.version))
-    await map.rename(${JSON.stringify(cityId)}, '大城')
-    const v = await map.publish(${JSON.stringify(cityId)}, '改名')
-    await lib.flush()
-    map.space = 'campaign'
+    const base = await app.svc().mapLibrary.load(${JSON.stringify(v1)})
+    const docs = structuredClone({ ...base, scene: { ...base.scene, name: '大城' } })
+    const v = await app.svc().mapLibrary.createVersion(${JSON.stringify(cityId)}, docs, { note: '改名' })
+    await lib.refreshBases()
     return v.id
   })()`)
-  check('地图库发布 v2：版本 2 个，草稿里这张图没有修正了', (await ev(`app.svc().mapLibrary.versions(${JSON.stringify(cityId)}).then(v => v.length)`)) === 2 && !(await ev(`lib.work.map.patches?.[${JSON.stringify(cityId)}]`)))
+  check('书架上存了 v2：版本 2 个，v2 只记改了的地图设置', (await ev(`app.svc().mapLibrary.versions(${JSON.stringify(cityId)}).then(v => v.length)`)) === 2 && (await ev(`app.svc().db.mapVersions.get(${JSON.stringify(v2)}).then(r => JSON.stringify(r.layer.set.map(x => x[0])))`)) === '["scene"]')
   check('引用 v1 的战役：名字还是「城」，要素还是本分支的样子', (await ev('map.scenes.map(s => s.name).join()')) === '城' && JSON.stringify(await names()) === '["乙","甲（A 改）"]')
   const conflicts = await ev(`map.rebasePlan(${JSON.stringify(cityId)}, ${JSON.stringify(v2)})`)
   check('采用新版前：本分支没碰场景名，没有冲突', conflicts.length === 0, JSON.stringify(conflicts))

@@ -49,14 +49,36 @@ export function reIdDocs(d: BaseDocs, newId: () => string): BaseDocs {
   for (const n of d.notes) re(n._id)
   for (const f of d.nfolders) re(f._id)
   const mapNote = (v: unknown): unknown => (Array.isArray(v) ? v.map(mapNote) : typeof v === 'string' && ids.has(v) ? ids.get(v) : v)
+  for (const l of d.layers) re(l.id)
   const scene = { ...structuredClone(d.scene), _id: sceneId, ...(typeof d.scene.journal === 'string' ? { journal: mapNote(d.scene.journal) } : {}) }
   const layers = d.layers.map((l) => {
     const c = structuredClone(l) as Doc
     const data = isObject(c.data) ? c.data : {}
     const feats = (Array.isArray(data.features) ? data.features : []).map((f) => (isObject(f) && isObject(f.properties) && 'note' in f.properties ? { ...f, properties: { ...f.properties, note: mapNote(f.properties.note) } } : f))
-    return { ...c, id: newId(), scene: sceneId, data: { ...data, features: feats } }
+    return { ...c, id: re(l.id), scene: sceneId, data: { ...data, features: feats } }
   })
-  const notes = d.notes.map((n) => ({ ...structuredClone(n), _id: ids.get(String(n._id))!, ...(typeof n.folder === 'string' && ids.has(n.folder) ? { folder: ids.get(n.folder) } : {}) }))
+  const notes = d.notes.map((n) => {
+    const copy=structuredClone(n)
+    const src=originLayer(n)
+    if(src && ids.has(src)){
+      const flags=pluginFlags(copy)
+      const parts=JSON.parse(String(flags.origin))
+      parts[0]=ids.get(src)
+      flags.origin=JSON.stringify(parts)
+    }
+    return { ...copy, _id: ids.get(String(n._id))!, ...(typeof n.folder === 'string' && ids.has(n.folder) ? { folder: ids.get(n.folder) } : {}) }
+  })
   const nfolders = d.nfolders.map((f) => ({ ...structuredClone(f), _id: ids.get(String(f._id))!, ...(typeof f.folder === 'string' && ids.has(f.folder) ? { folder: ids.get(f.folder) } : {}) }))
   return { scene, layers, notes, nfolders }
+}
+
+/** 存回地图库时勾掉的部分（P8-L1 L-B，设计稿 §8.3.2）：不带要素 = 图层只留图层头；不带笔记 = 笔记和笔记文件夹都不带。场景（设置、底图、楼层）总是带。 */
+export interface PushInclude { features: boolean; notes: boolean }
+export function trimDocs(d: BaseDocs, include: PushInclude): BaseDocs {
+  return {
+    scene: d.scene,
+    layers: include.features ? d.layers : d.layers.map((l) => ({ ...l, data: { ...(isObject(l.data) ? l.data : {}), features: [] } })),
+    notes: include.notes ? d.notes : [],
+    nfolders: include.notes ? d.nfolders : [],
+  }
 }

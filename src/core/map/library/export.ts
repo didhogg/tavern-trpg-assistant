@@ -1,0 +1,92 @@
+// 统一地图导出（P8-L1，设计稿 §8.5.3）：从哪点导出范围就是哪；每张图可单独设包含内容（地图库原图 / 笔记与参考图 / 局面状态）。
+//   输出仍是 .trpgsave 外壳（format: 'trpg-map'，transfer.ts 的 packMaps），保留地图集与父子层级：
+//   跳过了中间那层，导出的下级自动挂到最近一个被导出的上级（没有 = 顶层），不变成孤儿图。
+import { isObject } from '../../saves/state'
+import { MAP_FLAG } from '../data'
+import { refsOf, splitMap, patchesOf, type BaseDocs, type BaseLookup, type Doc, type MapPatch } from '../overlay'
+import { snapshotHash } from '../../snapshot-hash'
+import { docsOfMap } from './docs'
+import { installDocs, list } from './transfer'
+import type { MapBundle } from './service'
+import type { MapVersionRecord, MapObjectRecord, MapBaseRecord } from './records'
+
+const uid = (d: Doc) => String(d._id ?? d.id)
+const parentOf = (s: Doc): string | null => { const f = isObject(s.flags) && isObject(s.flags[MAP_FLAG]) ? s.flags[MAP_FLAG] : {}; return typeof f.parent === 'string' ? f.parent : null }
+const withParent = (s: Doc, parent: string | null): Doc => {
+  const flags = isObject(s.flags) ? { ...s.flags } : {}
+  const mine = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] : {}) }
+  if (parent) mine.parent = parent; else delete mine.parent
+  return { ...s, flags: { ...flags, [MAP_FLAG]: mine } }
+}
+/** 笔记不带：去掉这张图名下的笔记，并把场景 / 要素上指向它们的引用清掉（不留悬空引用）。 */
+function withoutNotes(d: BaseDocs): BaseDocs {
+  const strip = (f: Doc): Doc => (isObject(f.properties) && 'note' in f.properties ? { ...f, properties: { ...f.properties, note: [] } } : f)
+  return {
+    scene: { ...d.scene, journal: null },
+    layers: d.layers.map((l) => ({ ...l, data: { ...(isObject(l.data) ? l.data : {}), features: (isObject(l.data) && Array.isArray(l.data.features) ? (l.data.features as Doc[]) : []).map(strip) } })),
+    notes: [],
+    nfolders: [],
+  }
+}
+
+/** 战役侧每张图的包含内容。base：引自书架的图带上地图库原图与底图（不带 = 只导纯改动，收的那边书架里要有这张图）。 */
+export interface CampaignPick { id: string; base: boolean; notes: boolean; state: boolean }
+/** 战役侧：切出要导出的图（地图块 = 引用 + 修正 + 本分支新建 + 选了局面状态的位置），交回要带的地图库版本。 */
+export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup): { block: Doc; versions: string[] } {
+  if (!picks.length) throw Error('没有选择地图')
+  const chosen = new Set(picks.map((p) => p.id))
+  const scenes = new Map(list(b, 'scenes').map((s) => [uid(s), s]))
+  const ancestor = (s: Doc): string | null => { let p = parentOf(s); const seen = new Set<string>(); while (p && !chosen.has(p) && !seen.has(p)) { seen.add(p); p = scenes.get(p) ? parentOf(scenes.get(p)!) : null } return p && chosen.has(p) ? p : null }
+  const refs = refsOf(b).filter((r) => chosen.has(r.map))
+  let block: Doc = { refs }
+  for (const p of picks) {
+    let docs = docsOfMap(b, p.id)
+    if (!docs) throw Error('找不到地图 ' + p.id)
+    if (!p.notes) docs = withoutNotes(docs)
+    docs = { ...docs, scene: withParent(docs.scene, ancestor(docs.scene)) }
+    block = installDocs(block, docs)
+  }
+  const folders = new Set(list(block, 'scenes').map((s) => s.folder))
+  block.folders = [...new Map([...list(block, 'folders'), ...list(b, 'folders').filter((f) => folders.has(uid(f)))].map((f) => [uid(f), f])).values()]
+  const withState = new Set(picks.filter((p) => p.state).map((p) => p.id))
+  if (withState.size) {
+    block.positions = list(b, 'positions').filter((x) => withState.has(String(x.scene)))
+    const who = new Set(list(block, 'positions').map((x) => x.who))
+    block.groups = list(b, 'groups').filter((g) => who.has('group:' + uid(g)))
+  }
+  const split = splitMap(block, lookup)
+  // 引自书架、又不带笔记的图：拆分会把书架原图里的笔记记成「删了」，导出不应该带这种删除
+  const patches: Record<string, MapPatch> = { ...patchesOf(split) }
+  for (const p of picks.filter((x) => !x.notes)) {
+    const q = patches[p.id]
+    if (!q) continue
+    const next: MapPatch = { ...q }
+    if (next.docs) { next.docs = Object.fromEntries(Object.entries(next.docs).filter(([k]) => !k.startsWith('note:') && !k.startsWith('nfolder:'))); if (!Object.keys(next.docs).length) delete next.docs }
+    if (next.removed) { next.removed = next.removed.filter((k) => !k.startsWith('note:') && !k.startsWith('nfolder:')); if (!next.removed.length) delete next.removed }
+    if (next.scene && 'journal' in next.scene) { const { journal: _j, ...rest } = next.scene; next.scene = rest; if (!Object.keys(rest).length) delete next.scene }
+    if (Object.keys(next).length) patches[p.id] = next; else delete patches[p.id]
+  }
+  const out: Doc = { ...split }
+  if (Object.keys(patches).length) out.patches = patches; else delete out.patches
+  const withBase = new Set(picks.filter((p) => p.base).map((p) => p.id))
+  return { block: out, versions: refs.filter((r) => withBase.has(r.map)).map((r) => r.version) }
+}
+
+/** 一张图的一组版本按「不带笔记」重新打成完整清单（新编号：内容不同了，不能冒用原来的版本身份）。 */
+export function trimmedBundle(items: Array<{ base: MapBaseRecord; versions: Array<{ rec: MapVersionRecord; docs: BaseDocs }> }>): MapBundle {
+  const objects = new Map<string, MapObjectRecord>()
+  const put = (d: Doc): string => { const h = snapshotHash(d); objects.set(h, { hash: h, data: d }); return h }
+  const bases: MapBaseRecord[] = [], versions: MapVersionRecord[] = []
+  for (const it of items) {
+    const ids: string[] = []
+    for (const v of it.versions) {
+      const d = withoutNotes(v.docs)
+      const content = { map: it.base.map, scene: put(d.scene), layers: d.layers.map((l) => ({ head: put({ ...l, data: { ...(isObject(l.data) ? l.data : {}), features: [] } }), features: (isObject(l.data) && Array.isArray(l.data.features) ? (l.data.features as Doc[]) : []).map(put) })), notes: [] as string[], nfolders: [] as string[] }
+      const id = snapshotHash(content)
+      ids.push(id)
+      versions.push({ id, seq: v.rec.seq, createdAt: v.rec.createdAt, note: v.rec.note, ...content })
+    }
+    bases.push({ ...it.base, versions: ids, hidden: false })
+  }
+  return { bases, versions, objects: [...objects.values()] }
+}

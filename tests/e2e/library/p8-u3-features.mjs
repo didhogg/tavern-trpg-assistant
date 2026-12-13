@@ -108,7 +108,15 @@ async function screenOf(x, y) {
 }
 const drawn = () => ev('JSON.stringify({ r: map.featureItems.regions.length, s: map.featureItems.streets.length, m: map.featureItems.markers.length })').then(JSON.parse)
 async function importData(files, { into = false } = {}) {
-  if (!into) { await tid('map-import-btn').click(); await settle(500) }
+  if (!into) {
+    // 一张图都没有：画布中央起手卡 [导入地图文件]；有图：左栏 [+] → 导入地图文件…
+    if (await tid('map-start-import').count()) await tid('map-start-import').click()
+    else {
+      if (!(await tid('map-new-top').count())) { if (await tid('map-left-tab-maps').count()) await tid('map-left-tab-maps').click(); else await tid('map-ear-left').first().click(); await settle(400) }
+      if (!(await tid('map-new-top').count())) { await tid('map-left-tab-maps').click(); await settle(300) }
+      await tid('map-new-top').click(); await settle(300); await page.locator('.trpg-dropdown__item', { hasText: '导入地图文件' }).first().click() }
+    await settle(500)
+  }
   const input = into ? tid('map-data-file') : tid('map-file')
   await input.setInputFiles(files); await settle(1200)
 }
@@ -337,12 +345,12 @@ try {
   check('再打开窗口：瓦片镇正常显示（缩放 z2 左右、画出地点、瓦片出来）', /^z[1-4]/.test(zt) && dm === 1 && tl >= 1, `${zt} tiles=${tl} m=${dm}`)
   // P8-L U-L0a BUG-1/2/3：地图集管理里瓦片图不显示假像素尺寸；缩略图固定小尺寸；只有一个 [新建地图集]
   await tid('map-left-tab-maps').click(); await settle(300)
-  await tid('map-atlas-manage').click(); await settle(500)
-  const tileFacts = await page.locator('[data-testid="map-atlas-row"]', { hasText: '瓦片镇' }).locator('.map-atlas__facts').innerText()
+  await tid('map-manage-btn').click(); await settle(500)
+  const tileFacts = await page.locator('[data-testid="map-manage-row"]', { hasText: '瓦片镇' }).locator('[data-testid="map-manage-row-facts"]').innerText()
   check('地图集管理：瓦片镇写底图种类，不写 宽×高', tileFacts.includes('瓦片') && !tileFacts.includes('×'), tileFacts)
-  const tb = await page.locator('[data-testid="map-atlas-row"] .map-thumb').first().boundingBox()
+  const tb = await page.locator('[data-testid="map-manage-row"] .map-thumb').first().boundingBox()
   check('地图集管理：缩略图是 44×32 小图（没被笔记参考图样式撑成整行）', !!tb && tb.width <= 48 && tb.height <= 36, JSON.stringify(tb))
-  check('地图集管理：只有一个新建集按钮（本战役里叫 [新建空白集]，P8-L1）', (await page.locator('.trpg-modal').getByRole('button', { name: '新建空白集' }).count()) === 1)
+  check('地图管理：只有一个新建集按钮（BUG-3）', (await page.locator('.trpg-modal').getByRole('button', { name: '新建集' }).count()) === 1)
   await page.locator('.trpg-modal__close').first().click(); await settle(400)
 
   // ───── 8 空图 [导入数据]；切页面回来开关还在 ─────

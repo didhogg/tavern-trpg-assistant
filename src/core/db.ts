@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie'
 import type { SaveSlot, Workspace } from '../schemas/campaign'
 import type { MapBaseRecord, MapObjectRecord, MapVersionRecord, MapWorkRecord } from './map/library/records'
 import { refsChange } from './map/library/records'
+import { layerVersions } from './map/library/migrate-layers'
 
 export interface BlobRecord {
   hash: string
@@ -74,6 +75,10 @@ export class TrpgDatabase extends Dexie {
       mapBases: 'map',
       mapWork: 'key',
     })
+    // 第 5 版（P8-L1，驾驶员 12-14）：地图版本改成「原始版本 + 覆盖层」。每张图的第 1 版当原始版本；后面的版本换成覆盖层，版本 id 不变（存档引用不用改）。
+    this.version(5)
+      .stores({})
+      .upgrade(async (tx) => { await layerVersions(tx.table('mapBases'), tx.table('mapVersions'), tx.table('mapObjects')) })
     for (const [table, field] of [[this.workspaces, 'data'], [this.saves, 'snapshot']] as const) {
       ;(table as Table<Record<string, unknown>, string>).hook('creating', (_key, obj) => { obj.mapRefs = refsChange({ [field]: obj[field] }, {}, field) ?? [] })
       ;(table as Table<Record<string, unknown>, string>).hook('updating', (mods, _key, obj) => {

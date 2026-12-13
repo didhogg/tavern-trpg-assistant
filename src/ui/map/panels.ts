@@ -3,7 +3,6 @@
 import { reactive, type Component } from 'vue'
 import MapTreePanel from './MapTreePanel.vue'
 import MapAtlasHead from './MapAtlasHead.vue'
-import { openAtlasManager } from './actions'
 import { registerPanelFixture } from './shell-fixture'
 
 /** 标签激活时显示在标签栏右侧的按钮（例：[地图] 的 [管理]）。 */
@@ -24,7 +23,7 @@ export interface MapSidePanel {
 }
 
 export const MAP_LEFT_PANELS = reactive<MapSidePanel[]>([
-  { id: 'maps', label: '地图', component: MapTreePanel, head: MapAtlasHead, search: '搜本集地图名…', removed: 'scene', action: { label: '管理', testid: 'map-atlas-manage', run: () => openAtlasManager() } },
+  { id: 'maps', label: '地图', component: MapTreePanel, head: MapAtlasHead, search: '搜本集地图名…', removed: 'scene' },
 ])
 
 if (__MAP_SHELL_FIXTURE__) registerPanelFixture(MAP_LEFT_PANELS)

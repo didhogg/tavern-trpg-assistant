@@ -46,14 +46,14 @@ function act(key: string) {
 
 <template>
   <div class="map-pos" :data-selected="map.selected?.kind === 'party' || undefined" data-testid="map-position">
-    <SelectField v-if="multiple" label="关注视角" :options="options" :model-value="map.focused.who" data-testid="map-subject" @update:model-value="v => v && map.choose(v, true)" />
+    <SelectField v-if="multiple" :selected-label="title" label="关注视角" :options="options" :model-value="map.focused.who" data-testid="map-subject" @update:model-value="v => v && map.choose(v, true)" />
     <div v-else class="map-pos__head">
       <Icon name="crosshair-simple" :size="16" />
       <strong>{{ map.party ? title : '我的位置' }}</strong>
     </div>
     <div v-if="map.focused.members.length > 1" class="map-members">{{ map.focused.members.map(m => m.name).join(' · ') }}</div>
     <div v-if="map.partyScene" class="map-location">
-      {{ remote ? map.focused.name + '在「' : '在：' }}<span data-testid="map-position-where">{{ where }}</span>{{ remote ? '」' : '' }}
+      {{ remote ? map.focused.name + '在「' : '在：' }}<span :title="where" data-testid="map-position-where">{{ where }}</span>{{ remote ? '」' : '' }}
       <div v-if="!map.party?.point" class="map-pos__hint">还没放具体点</div>
     </div>
     <button v-if="!map.partyMarker" class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="!canPlace" :data-testid="map.party?.point ? 'map-position-move' : 'map-position-place'" @click="map.startPicking()">

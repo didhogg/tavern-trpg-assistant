@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MapStateChip from "../library/MapStateChip.vue"
 // 一条笔记的条目卡（骨架 §7.8.1，左栏笔记库和右栏实体详情 100% 同一个，照人物页 NotesTab 的手风琴）：
 //   折叠：单行标题（省略号）· 置顶针（置顶才有）· 1 行正文预览 · [⋯]；
 //   展开 = 纯阅读：第一眼就是渲染好的正文（药丸、骰表、图片都能点），右上固定 [✎] [⤢] [⋯]；
@@ -108,6 +109,7 @@ async function onMenu(k: string): Promise<void> {
     </div>
     <p v-if="!open && preview" class="map-note-item__preview">{{ preview }}</p>
     <div v-if="open" class="map-note-item__body">
+      <MapStateChip :id="props.id" kind="note" />
       <input v-if="editing" ref="titleBox" v-model="title" class="map-input map-note-item__titlebox" aria-label="笔记标题" placeholder="标题" data-testid="note-title" @blur="saveTitle" @keydown.enter.prevent="saveTitle(); doc?.focus()">
       <template v-if="page">
         <img v-if="page.type === 'image'" class="map-note-item__img" :src="imgSrc ?? undefined" :alt="page.name" referrerpolicy="no-referrer">

@@ -3,7 +3,6 @@
 import { computed, type ComputedRef } from 'vue'
 import { useMapLibraryStore } from './map-library'
 import { refsOf, type Doc, type MapRef } from '../core/map/overlay'
-import { isObject } from '../core/saves/state'
 import type { FolderData, SceneData } from '../core/map/data'
 
 export interface MapPickDeps {
@@ -11,12 +10,14 @@ export interface MapPickDeps {
   atlasList: ComputedRef<FolderData[]>
   createAtlas: (name: string) => Promise<string>
   addFromLibrary: (items: { map: string; version: string }[], atlas?: string) => Promise<MapRef[]>
+  /** 书架上这张图放在哪个集 / 书架地图集（map-shelf：整理记录里挪过集的以整理记录为准）。 */
+  shelfAtlasOf: (map: string) => string | null
+  shelfAtlases: ComputedRef<FolderData[]>
 }
 
 export interface PickItem { map: string; version: string; seq: number; scene: SceneData; used: { version: string; seq?: number } | null }
 export interface PickGroup { atlas: string | null; name: string; items: PickItem[]; clash: FolderData | null }
 
-const idOf = (d: unknown): string => (isObject(d) ? String(d._id ?? d.id ?? '') : '')
 
 export function useMapPick(deps: MapPickDeps) {
   const lib = useMapLibraryStore()
@@ -26,7 +27,6 @@ export function useMapPick(deps: MapPickDeps) {
     if (!lib.work) await lib.loadWork()
     await lib.ensure(lib.shownBases.map((b) => b.versions.at(-1)!).filter(Boolean))
   }
-  const libAtlases = computed(() => ((isObject(lib.work?.map) && Array.isArray(lib.work!.map.folders) ? lib.work!.map.folders : []) as Doc[]).filter((f) => f.type === 'Scene'))
   /** 本战役里和这个库地图集同编号或同名的地图集（整集加入时要问合并还是新建）。 */
   const clashOf = (atlas: string | null, name: string): FolderData | null => (atlas ? deps.atlasList.value.find((a) => a._id === atlas || a.name === name) ?? null : null)
 
@@ -37,8 +37,8 @@ export function useMapPick(deps: MapPickDeps) {
       const version = b.versions.at(-1)
       const docs = version ? lib.lookup(version) : undefined
       if (!version || !docs) continue
-      const folder = typeof docs.scene.folder === 'string' ? docs.scene.folder : null
-      const f = folder ? libAtlases.value.find((x) => idOf(x) === folder) : undefined
+      const folder = deps.shelfAtlasOf(b.map) ?? (typeof docs.scene.folder === 'string' ? docs.scene.folder : null)
+      const f = folder ? deps.shelfAtlases.value.find((x) => x._id === folder) : undefined
       const key = f ? folder! : '__loose__'
       const name = f ? String(f.name ?? '') : '未归类'
       if (!groups.has(key)) groups.set(key, { atlas: f ? folder : null, name, items: [], clash: clashOf(f ? folder : null, name) })
@@ -46,7 +46,10 @@ export function useMapPick(deps: MapPickDeps) {
       const useSeq = u ? lib.versionOf(u)?.seq : undefined
       groups.get(key)!.items.push({ map: b.map, version, seq: lib.versionOf(version)?.seq ?? b.versions.length, scene: docs.scene as unknown as SceneData, used: u ? { version: u, ...(useSeq !== undefined ? { seq: useSeq } : {}) } : null })
     }
-    return [...groups.values()]
+    // 书架上的空地图集也列出来（书架页能看到、能往里挪）
+    for (const a of deps.shelfAtlases.value) if (!groups.has(a._id)) groups.set(a._id, { atlas: a._id, name: a.name, items: [], clash: clashOf(a._id, a.name) })
+    const rank = new Map(deps.shelfAtlases.value.map((a, i) => [a._id, i]))
+    return [...groups.values()].sort((a, b) => (rank.get(a.atlas ?? '') ?? 1e9) - (rank.get(b.atlas ?? '') ?? 1e9))
   })
 
   /** 整集加入：合并进本战役同名 / 同编号的地图集（已在的跳过）或新建「名字 (2)」。 */

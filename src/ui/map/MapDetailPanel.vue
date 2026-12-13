@@ -10,8 +10,8 @@ const map = useMapStore()
 const shell = useMapShell()
 const id = computed(() => map.selected?.id ?? '')
 const kind = computed(() => shell.detailKind.value)
-/** 状态胶囊：只有引用了底本的地图才有意义（旧存档、没有地图库的图不出）。 */
-const origin = computed(() => (kind.value?.origin && map.composition.baseScenes.size ? kind.value.origin(id.value) : null))
+/** 状态胶囊：按实体本身的归属显示。 */
+const origin = computed(() => (kind.value?.origin ? kind.value.origin(id.value) : null))
 const notice = computed(() => (kind.value?.notice ? kind.value.notice(id.value) : null))
 const tabs = computed(() => (kind.value?.tabs ?? []).filter((t) => !t.when || t.when(id.value)))
 const tab = computed(() => { const want = kind.value ? map.ui?.detailTab[kind.value.kind] : undefined; return tabs.value.find((t) => t.id === want) ?? tabs.value[0] ?? null })
@@ -40,12 +40,12 @@ function pickTab(t: string): void { const u = map.ui; if (u && kind.value) u.det
   </button>
       </div>
     </div>
-    <component :is="kind.header" v-if="kind.header" :where="shell.detail.value.where" :id="id" :key="id" />
+    <component :is="kind.header" v-if="kind.header" :id="id" :key="id" :where="shell.detail.value.where" />
     <template v-if="tabs.length">
       <div class="map-tabs map-detail__tabs" role="tablist">
         <button v-for="t in tabs" :key="t.id" class="map-tab" type="button" role="tab" :aria-selected="t.id === tab?.id" :data-testid="`map-detail-tab-${t.id}`" @click="pickTab(t.id)">{{ t.label }}</button>
       </div>
-      <component :is="tab!.component" :key="id" :id="id" />
+      <component :is="tab!.component" :id="id" :key="id" />
     </template>
   </div>
 </template>

@@ -42,7 +42,7 @@ export const useMapLibraryStore = defineStore('mapLibrary', () => {
 
   // ───────── 底本目录（界面显示版本号 / 有没有新版 / 底本档案卡用，P8-L1 L-A） ─────────
   /** 版本的显示信息（v 几、备注、时间）。 */
-  interface VersionMeta { id: string; map: string; seq: number; note: string; createdAt: number }
+  interface VersionMeta { id: string; map: string; seq: number; note: string; createdAt: number; editedAt?: number }
   const bases = shallowRef<MapBaseRecord[]>([])
   const meta = shallowRef(new Map<string, VersionMeta>())
   let refreshing: Promise<void> | null = null
@@ -51,7 +51,7 @@ export const useMapLibraryStore = defineStore('mapLibrary', () => {
     refreshing ??= (async () => {
       const list = await lib().bases()
       const next = new Map<string, VersionMeta>()
-      for (const b of list) for (const v of await lib().versions(b.map)) next.set(v.id, { id: v.id, map: v.map, seq: v.seq, note: v.note, createdAt: v.createdAt })
+      for (const b of list) for (const v of await lib().versions(b.map)) next.set(v.id, { id: v.id, map: v.map, seq: v.seq, note: v.note, createdAt: v.createdAt, ...(v.editedAt ? { editedAt: v.editedAt } : {}) })
       bases.value = list; meta.value = next
     })().finally(() => { refreshing = null })
     return refreshing

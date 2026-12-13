@@ -22,15 +22,16 @@ import { reportError } from '../actions'
 import { systemNotes } from '../notes/registry'
 import { confirmDeleteLayer, exportLayer } from './actions'
 
-const props = defineProps<{ into: string | null; files: File[] | null; atlas: string | null; parent: string | null }>()
+const props = defineProps<{ owner?:'branch'|'library'|'shelf'; policy?:'merge'|'new'; newAtlas?:string; into: string | null; files: File[] | null; atlas: string | null; parent: string | null }>()
 const map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()
-/** 新建 / 导入的图放到哪里（P8-L1：本战役空间才问；默认收进地图库）。 */
-const owner = ref<'library' | 'branch'>('library')
-const askOwner = computed(() => map.space === 'campaign' && mode.value === 'new')
+/** 新建 / 导入的图导入方式（P8-L1：本战役空间才问；默认仅本分支）。 */
+const owner = ref<'library' | 'branch' | 'shelf'>(props.owner??'branch')
+const askOwner = computed(() => owner.value !== 'shelf' && map.space === 'campaign' && mode.value === 'new')
+const ownerChoice = computed({ get: () => (owner.value === 'library' ? 'library' : 'branch'), set: (v: 'library' | 'branch') => { owner.value = v } })
 /** 定好归属后的提示（补充第 7 条：撤销只撤本战役这一步）。 */
-const ownedNote = () => (map.space === 'library' ? '，已发布为地图库底本 v1' : owner.value === 'library' ? '，已存进地图库（撤销只撤得掉本战役里的这一步，库里的底本不会被删掉）' : '（仅本分支）')
+const ownedNote = () => (map.space === 'library' || owner.value === 'shelf' ? '，已存入地图库书架' : owner.value === 'library' ? '。已存入地图库书架，撤销只撤本战役这一步，不会删书架上的地图' : '（仅保存在当前战役）')
 const TOP = '__top__'
 const NEW_ATLAS = '__new__'
 
@@ -41,7 +42,8 @@ const showEmpty = ref(false)
 const emptyCount = computed(() => allExisting.value.filter((l) => !l.features.length).length)
 const existing = computed(() => (showEmpty.value ? allExisting.value : allExisting.value.filter((l) => l.features.length)))
 /** 图层名和类别名一样时（地点 / 区块 / 道路）不再重复类别名。 */
-const layerMeta = (l: { name: string; kind: LayerKind; features: unknown[] }) => (l.name === kindLabel(l.kind) ? `${l.features.length} 项` : `${kindLabel(l.kind)} · ${l.features.length} 项`)
+// BUG-6：名字里已经有类别字（「地点」「手画 · 地点」）就只写数量，不再重复类别前缀
+const layerMeta = (l: { name: string; kind: LayerKind; features: unknown[] }) => (l.name.includes(kindLabel(l.kind)) ? `${l.features.length} 项` : `${kindLabel(l.kind)} · ${l.features.length} 项`)
 const levels = computed(() => (scene.value ? levelsOf(scene.value) : []))
 /** 放进已有图时：数据对哪一层楼（第一层有底图的那层）的底图。 */
 const targetBase = computed(() => { const lv = levels.value.find((l) => baseOf(l).kind !== 'none') ?? levels.value[0] ?? null; return baseOf(lv) })
@@ -172,13 +174,14 @@ const ALIGN = computed(() => [
   { value: 'geo', label: '按经纬度', disabled: !geographic.value, hint: geographic.value ? '经纬度只在网墨卡托瓦片底图上画得出来' : '这个文件不像经纬度' },
 ])
 
-// ───── 放到哪里 ─────
+// ───── 导入方式 ─────
 const mode = ref<'new' | 'into'>(props.into ? 'into' : 'new')
 const MODES = computed(() => [{ value: 'new', label: '新建地图' }, { value: 'into', label: '放进已有地图', disabled: !map.atlasScenes.length, hint: '这个地图集里还没有地图' }])
 const name = ref('')
 const presetAtlas = props.atlas ?? map.atlasId
-const atlasSel = ref<string>(presetAtlas && map.atlasList.some((a) => a._id === presetAtlas) ? presetAtlas : map.atlasList[0]?._id ?? NEW_ATLAS)
-const newAtlasName = ref(map.atlasList.length ? '' : DEFAULT_ATLAS_NAME)
+const policy = ref<'merge'|'new'>(props.policy??'merge')
+const atlasSel = ref<string>(props.newAtlas!==undefined?NEW_ATLAS:presetAtlas && map.atlasList.some((a) => a._id === presetAtlas) ? presetAtlas : map.atlasList[0]?._id ?? NEW_ATLAS)
+const newAtlasName = ref(props.newAtlas??(map.atlasList.length ? '' : DEFAULT_ATLAS_NAME))
 const atlasOptions = computed(() => [...map.atlasList.map((a) => ({ value: a._id, label: a.name })), { value: NEW_ATLAS, label: '＋ 新建地图集…' }])
 const inAtlas = computed(() => (atlasSel.value === NEW_ATLAS ? [] : map.flatIn(atlasSel.value)))
 const parent = ref<string>(props.parent ?? TOP)
@@ -260,7 +263,7 @@ async function submit(): Promise<void> {
     // 来源笔记收进「来源 · 地图名」等真文件夹（UNIT 7 整改；规则由体系登记）
     await map.fileSourceNotes(systemNotes.sourceFolders)
     // 来源笔记归好档再定归属：整包（图 + 要素 + 来源笔记）一起收进地图库或一起留在本分支
-    await map.settleNew(created, owner.value)
+    await map.settleNew(created, owner.value, '导入', policy.value)
     toast.push('success', mode.value === 'new' ? `已导入「${name.value.trim()}」${ownedNote()}` : '数据已导入')
     modal.close(true)
   } catch (e) { reportError(e, '导入没成功') } finally { busy.value = false }
@@ -269,6 +272,7 @@ async function submit(): Promise<void> {
 
 <template>
   <div class="map-form" data-testid="map-data-import">
+    <p v-if="mode==='into'" class="trpg-field__hint">导入的数据将写入当前战役，不影响地图库书架</p>
     <!-- 这张图现有的数据（放进已有图 / 管理） -->
     <div v-if="scene" class="map-form__row">
       <span class="map-form__label">「{{ scene.name }}」现有的数据 · 底图：{{ baseLabel(targetBase) }}</span>
@@ -347,16 +351,17 @@ async function submit(): Promise<void> {
       <div v-else class="map-recog">新建地图：{{ geographic ? '经纬度数据先原样存着，放了网墨卡托瓦片底图才画得出来' : '数据平移到左上角，以后放底图时按整张图对上' }}</div>
     </template>
 
+    <p class="map-pos__hint">导入的数据将写入当前战役，不影响地图库书架</p>
     <template v-if="result">
       <div class="map-form__row">
-        <span class="map-form__label">放到哪里</span>
-        <Segmented v-if="!props.into" v-model="mode" :options="MODES" label="放到哪里" />
+        <span class="map-form__label">导入方式</span>
+        <Segmented v-if="!props.into" v-model="mode" :options="MODES" label="导入方式" />
       </div>
       <template v-if="mode === 'new'">
-        <MapOwnerChoice v-if="askOwner" v-model="owner" />
+        <MapOwnerChoice v-if="askOwner" v-model="ownerChoice" v-model:policy="policy" :atlas-name="atlasSel===NEW_ATLAS?newAtlasName.trim():map.atlasList.find(a=>a._id===atlasSel)?.name" />
         <div class="map-form__row">
-          <span class="map-form__label">所属地图集</span>
-          <SelectField v-model="atlasSel" :options="atlasOptions" label="所属地图集" />
+          <span class="map-form__label">目标地图集</span>
+          <SelectField v-model="atlasSel" :options="atlasOptions" label="目标地图集" />
           <input v-if="atlasSel === NEW_ATLAS" v-model="newAtlasName" class="map-input" type="text" maxlength="60" placeholder="新地图集的名字">
         </div>
         <label class="map-form__row"><span class="map-form__label">名字</span><input v-model="name" class="map-input" type="text" maxlength="80" data-testid="map-data-name"></label>
@@ -369,7 +374,7 @@ async function submit(): Promise<void> {
       <div class="map-actions">
         <span v-if="progressText" class="map-recog" role="status" data-testid="map-data-progress">{{ progressText }}</span>
         <button class="trpg-btn" type="button" @click="modal.close(true)">取消</button>
-        <button class="trpg-btn trpg-btn--primary" type="button" :disabled="!canSubmit" data-testid="map-data-submit" @click="submit">{{ busy ? '正在导入…' : '导入' }}</button>
+        <button class="trpg-btn trpg-btn--primary" type="button" :disabled="!canSubmit" data-testid="map-data-submit" @click="submit">{{ busy ? '正在导入…' : mode==='into'?'导入':map.space==='library'||owner==='shelf'?'导入到书架':owner==='library'?'存入书架并放入本战役':'导入本战役' }}</button>
       </div>
     </template>
   </div>

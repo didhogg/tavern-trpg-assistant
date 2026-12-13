@@ -5,7 +5,6 @@ import type L from 'leaflet'
 import type { MapProjection } from '../../core/map/coords'
 import { useMapStore } from '../../stores/map'
 import MapPositionCard from './MapPositionCard.vue'
-import MapBaseCard from './library/MapBaseCard.vue'
 import { registerShellFixture } from './shell-fixture'
 
 /** 顶栏②的工具。选中一个其余变灰；Esc / [← 退出工具] / 工作台 [完成] 退出。 */
@@ -51,7 +50,7 @@ export interface MapDetailKind {
   tabs?: MapDetailTab[]
   /** 详情顶部的提示条（例：所属分类已隐藏 [重新显示]）；null = 不出。 */
   notice?: (id: string) => MapNotice | null
-  /** 这东西在修正层里怎么认（P8-L1 状态胶囊「底本 v1 原样 / 本分支已改 / 本分支新建」）；不给 = 不出胶囊。 */
+  /** 这东西在修正层里怎么认（P8-L1 右栏状态条「本战役已改 [还原此项]」）；不给 = 不出胶囊。 */
   origin?: (id: string) => { kind: 'feature' | 'note' | 'scene'; id: string; scene?: string } | null
 }
 /** 一条提示（详情顶部 / 画布顶上的横幅），可带一个按钮。 */
@@ -79,7 +78,7 @@ export interface MapSlot { id: string; component: Component; space?: MapSpace }
 export const MAP_TOOLS = reactive<MapTool[]>([])
 export const MAP_WORKBENCHES = reactive<MapWorkbench[]>([])
 export const MAP_DETAIL_KINDS = reactive<MapDetailKind[]>([])
-export const MAP_HOME_SECTIONS = reactive<MapSlot[]>([{ id: 'position', component: MapPositionCard, space: 'campaign' }, { id: 'base', component: MapBaseCard, space: 'library' }])
+export const MAP_HOME_SECTIONS = reactive<MapSlot[]>([{ id: 'position', component: MapPositionCard, space: 'campaign' }])
 export const MAP_STATUS_ITEMS = reactive<MapSlot[]>([])
 export const MAP_CANVAS_LAYERS = reactive<MapCanvasLayer[]>([])
 
@@ -99,7 +98,6 @@ export function useMapShell() {
   const toolBlocker = (t: MapTool): string | null => {
     if (!map.current) return '先打开一张地图'
     if (t.needsImage && map.placeBlocker) return '先导入底图'
-    if (!t.readOnlyOk && map.editorPending) return '正在准备地图库编辑环境（约几秒）'
     return null
   }
   function startTool(id: string): void {
