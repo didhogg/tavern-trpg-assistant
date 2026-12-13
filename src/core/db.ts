@@ -1,5 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import type { SaveSlot, Workspace } from '../schemas/campaign'
+import type { MapBaseRecord, MapObjectRecord, MapVersionRecord, MapWorkRecord } from './map/library/records'
+import { refsChange } from './map/library/records'
 
 export interface BlobRecord {
   hash: string
@@ -26,6 +28,11 @@ export class TrpgDatabase extends Dexie {
   workspaces!: Table<Workspace, string>
   saves!: Table<SaveSlot, string>
   meta!: Table<MetaRecord, string>
+  /** 地图库（P8-L0）：条目按内容摘要存一份；版本 = 清单；底本 = 一张图；地图库空间的草稿。 */
+  mapObjects!: Table<MapObjectRecord, string>
+  mapVersions!: Table<MapVersionRecord, string>
+  mapBases!: Table<MapBaseRecord, string>
+  mapWork!: Table<MapWorkRecord, string>
 
   constructor(name: string = DEFAULT_DB_NAME) {
     super(name)
@@ -57,6 +64,23 @@ export class TrpgDatabase extends Dexie {
         await tx.table('saves').clear()
         await tx.table('blobs').clear()
       })
+    // 第 4 版（P8-L0 地图库）：只新增表和索引，旧表不动。
+    //   mapRefs = 这一行（当前数据 / 存档）用了哪些底本版本，由下面的写入钩子从 map.refs 自动算，删底本前按它查谁在用（补充第 5 条）。
+    this.version(4).stores({
+      workspaces: 'ownerKey, ruleId, *mapRefs',
+      saves: 'id, [ownerKey+ruleId], ruleId, kind, deletedAt, *mapRefs',
+      mapObjects: 'hash',
+      mapVersions: 'id, map',
+      mapBases: 'map',
+      mapWork: 'key',
+    })
+    for (const [table, field] of [[this.workspaces, 'data'], [this.saves, 'snapshot']] as const) {
+      ;(table as Table<Record<string, unknown>, string>).hook('creating', (_key, obj) => { obj.mapRefs = refsChange({ [field]: obj[field] }, {}, field) ?? [] })
+      ;(table as Table<Record<string, unknown>, string>).hook('updating', (mods, _key, obj) => {
+        const next = refsChange(mods as Record<string, unknown>, obj, field)
+        return next ? { mapRefs: next } : undefined
+      })
+    }
   }
 
   async getMeta<T>(key: string): Promise<T | undefined> {

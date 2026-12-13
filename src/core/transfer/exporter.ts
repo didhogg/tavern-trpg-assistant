@@ -5,6 +5,9 @@ import { writeZip } from '../files/zip'
 import { loadSettings } from '../backup'
 import { FORMAT_VERSION } from '../../schemas/common'
 import type { SaveSlot, Workspace } from '../../schemas/campaign'
+import { refsOf } from '../map/overlay'
+import type { MapBundle, MapLibrary } from '../map/library/service'
+import type { MapWorkRecord } from '../map/library/records'
 
 export type ExportScope = { type: 'save'; saveId: string } | { type: 'backup' }
 
@@ -20,6 +23,27 @@ export interface ExportDeps {
   appVersion: string
   /** 完整备份时带自制/范围/房规；单个存档不需要。 */
   library?: BackupLibraryAdapter
+  /** 地图库（P8-L0 补充第 2 条）：存档只存底本引用，导出时把用到的底本版本一起放进同一个 .trpgsave（maps/ 目录），不另造文件格式。 */
+  mapLibrary?: MapLibrary
+  /** 单个存档带不带用到的地图底本（默认带；U-L6 界面上给勾选）。 */
+  withMaps?: boolean
+}
+
+/** 这些存档 / 当前数据用到的底本版本。 */
+function mapVersionsOf(saves: SaveSlot[], workspaces: Workspace[]): string[] {
+  const out = new Set<string>()
+  for (const s of saves) for (const r of refsOf((s.snapshot as { map?: unknown }).map)) out.add(r.version)
+  for (const w of workspaces) for (const r of refsOf((w.data as { map?: unknown }).map)) out.add(r.version)
+  return [...out]
+}
+/** 要放进文件的地图库部分：单个存档 = 它用到的版本；完整备份 = 整个地图库 + 地图库草稿。 */
+async function mapFiles(deps: ExportDeps, scope: ExportScope, saves: SaveSlot[], workspaces: Workspace[]): Promise<{ bundle: MapBundle | null; work: MapWorkRecord | null }> {
+  const lib = deps.mapLibrary
+  if (!lib || (scope.type === 'save' && deps.withMaps === false)) return { bundle: null, work: null }
+  const versions = scope.type === 'backup' ? (await lib.bases()).flatMap((b) => b.versions) : mapVersionsOf(saves, workspaces)
+  const bundle = versions.length ? await lib.bundle(versions) : null
+  const work = scope.type === 'backup' ? await lib.work() : null
+  return { bundle, work: work && work.rev > 0 ? work : null }
 }
 
 function dateStamp(ms: number): string {
@@ -75,7 +99,8 @@ async function collectSaves(db: TrpgDatabase, scope: ExportScope): Promise<SaveS
 /** 导出前的体积估算（界面显示"约 180KB"）。 */
 export async function estimateExport(deps: ExportDeps, scope: ExportScope): Promise<{ saveBytes: number; libraryBytes: number; totalBytes: number }> {
   const saves = await collectSaves(deps.db, scope)
-  const saveBytes = saves.reduce((n, s) => n + JSON.stringify(s).length, 0)
+  const maps = await mapFiles(deps, scope, saves, scope.type === 'backup' ? await deps.db.workspaces.toArray() : [])
+  const saveBytes = saves.reduce((n, s) => n + JSON.stringify(s).length, 0) + (maps.bundle ? JSON.stringify(maps.bundle).length : 0) + (maps.work ? JSON.stringify(maps.work).length : 0)
   let libraryBytes = 0
   if (scope.type === 'backup' && deps.library) {
     const files = await deps.library.exportFiles()
@@ -99,7 +124,11 @@ export async function exportSaves(deps: ExportDeps, scope: ExportScope): Promise
       for (const [name, text] of Object.entries(libraryFiles)) files[`library/${name}`] = text
     }
   }
-  const hashes = collectAssetHashes([saves, workspaces])
+  const maps = await mapFiles(deps, scope, saves, workspaces)
+  if (maps.bundle) files['maps/bundle.json'] = JSON.stringify(maps.bundle)
+  if (maps.work) files['maps/work.json'] = JSON.stringify(maps.work)
+  // 底本里的图片（底图、参考图）也一起带上
+  const hashes = collectAssetHashes([saves, workspaces, maps.bundle?.objects ?? [], maps.work ?? null])
   for (const hash of [...hashes].sort()) {
     const blob = await deps.db.blobs.get(hash)
     if (blob) files[`blobs/${hash}`] = blob.bytes

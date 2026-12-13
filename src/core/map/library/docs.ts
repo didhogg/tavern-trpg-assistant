@@ -1,0 +1,62 @@
+// 从地图块里取出「一张图的全部条目」（P8-L0 §2、补充第 11 条）：收进地图库、发布、存回都用它。
+//   场景本身；scene = 这张图的图层（含要素）；笔记 = 这张图上挂着的（要素属性 note、场景 journal）+ 来源笔记 origin 指向这张图的图层；
+//   笔记文件夹 = 这些笔记所在的文件夹和它们的上级。挂接关系本来就记在要素 / 场景身上，所以挂到别的图上 = 那张图的修正，各分支互不串。
+import { isObject } from '../../saves/state'
+import { MAP_FLAG } from '../data'
+import type { BaseDocs, Doc } from '../overlay'
+
+const idOf = (d: unknown): string => (isObject(d) ? String(d._id ?? d.id ?? '') : '')
+const list = (block: Doc, k: string): Doc[] => (Array.isArray(block[k]) ? (block[k] as unknown[]).filter(isObject) as Doc[] : [])
+const featuresOf = (layer: Doc): Doc[] => (isObject(layer.data) && Array.isArray(layer.data.features) ? (layer.data.features as unknown[]).filter(isObject) as Doc[] : [])
+const noteRefs = (v: unknown): string[] => (Array.isArray(v) ? v : v ? [v] : []).filter((x): x is string => typeof x === 'string' && !!x)
+const pluginFlags = (d: Doc): Doc => (isObject(d.flags) && isObject(d.flags[MAP_FLAG]) ? d.flags[MAP_FLAG] as Doc : {})
+
+/** 来源笔记的 origin（UNIT 3 写的 JSON [图层, 要素]）→ 图层编号。 */
+function originLayer(note: Doc): string | null {
+  const o = pluginFlags(note).origin
+  if (typeof o !== 'string') return null
+  try { const v = JSON.parse(o) as unknown; return Array.isArray(v) && typeof v[0] === 'string' ? v[0] : null } catch { return null }
+}
+
+/** 地图块里一张图的全部条目（原样对象，不复制）。找不到这张图 = null。 */
+export function docsOfMap(block: Doc, sceneId: string): BaseDocs | null {
+  const scene = list(block, 'scenes').find((s) => idOf(s) === sceneId)
+  if (!scene) return null
+  const layers = list(block, 'layers').filter((l) => l.scene === sceneId)
+  const layerIds = new Set(layers.map(idOf))
+  const held = new Set<string>(noteRefs(scene.journal))
+  for (const l of layers) for (const f of featuresOf(l)) for (const id of noteRefs(isObject(f.properties) ? f.properties.note : undefined)) held.add(id)
+  const notes = list(block, 'journal').filter((n) => held.has(idOf(n)) || layerIds.has(originLayer(n) ?? ''))
+  const folders = list(block, 'folders').filter((f) => f.type === 'JournalEntry')
+  const byId = new Map(folders.map((f) => [idOf(f), f]))
+  const want = new Set<string>()
+  for (const n of notes) for (let id = typeof n.folder === 'string' ? n.folder : null; id && !want.has(id); id = (byId.get(id)?.folder as string | null | undefined) ?? null) if (byId.has(id)) want.add(id)
+  return { scene, layers, notes, nfolders: folders.filter((f) => want.has(idOf(f))) }
+}
+
+/** 一条东西里引用的本战役人物（笔记正文 {@link 名字|trpg:person/编号}，写法同 ui/map/notes/registry.ts trpgLinkTag）。补充第 10 条。 */
+export function personRefs(doc: unknown): string[] {
+  const out = new Set<string>()
+  for (const m of JSON.stringify(doc ?? null).matchAll(/\|trpg:person\/([^}|"\\]+)\}/g)) out.add(m[1]!)
+  return [...out]
+}
+
+/** 另存成新底本：整份换新编号（场景、图层、笔记、笔记文件夹），挂接和文件夹指向一并换过来；要素编号在新图层里不会撞，保留。 */
+export function reIdDocs(d: BaseDocs, newId: () => string): BaseDocs {
+  const ids = new Map<string, string>()
+  const re = (id: unknown): string => { const k = String(id ?? ''); let v = ids.get(k); if (!v) { v = newId(); ids.set(k, v) } return v }
+  const sceneId = re(d.scene._id)
+  for (const n of d.notes) re(n._id)
+  for (const f of d.nfolders) re(f._id)
+  const mapNote = (v: unknown): unknown => (Array.isArray(v) ? v.map(mapNote) : typeof v === 'string' && ids.has(v) ? ids.get(v) : v)
+  const scene = { ...structuredClone(d.scene), _id: sceneId, ...(typeof d.scene.journal === 'string' ? { journal: mapNote(d.scene.journal) } : {}) }
+  const layers = d.layers.map((l) => {
+    const c = structuredClone(l) as Doc
+    const data = isObject(c.data) ? c.data : {}
+    const feats = (Array.isArray(data.features) ? data.features : []).map((f) => (isObject(f) && isObject(f.properties) && 'note' in f.properties ? { ...f, properties: { ...f.properties, note: mapNote(f.properties.note) } } : f))
+    return { ...c, id: newId(), scene: sceneId, data: { ...data, features: feats } }
+  })
+  const notes = d.notes.map((n) => ({ ...structuredClone(n), _id: ids.get(String(n._id))!, ...(typeof n.folder === 'string' && ids.has(n.folder) ? { folder: ids.get(n.folder) } : {}) }))
+  const nfolders = d.nfolders.map((f) => ({ ...structuredClone(f), _id: ids.get(String(f._id))!, ...(typeof f.folder === 'string' && ids.has(f.folder) ? { folder: ids.get(f.folder) } : {}) }))
+  return { scene, layers, notes, nfolders }
+}

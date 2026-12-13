@@ -22,6 +22,9 @@ import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTO
 import { useToastStore } from './toast'
 import { collectNotes, noteIndex } from '../core/map/feature-notes'
 import { useMapNotes } from './map-notes'
+import { useMapLibraryStore } from './map-library'
+import { useMapOverlay } from './map-overlay'
+import { composeMap, patchesOf, refsOf, splitMap } from '../core/map/overlay'
 import { docId } from '../core/map/ids'
 import { gridFromTavernMap, gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
 import { embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
@@ -56,13 +59,20 @@ export const useMapStore = defineStore('map', () => {
   const app = useAppStore()
   const campaign = useCampaignStore()
 
-  const stored = computed(() => campaign.workspace?.data.map as Record<string, unknown> | undefined)
-  const sourceLayers = computed(() => stored.value?.layers)
-  const sourceJournal = computed(() => stored.value?.journal)
+  const lib = useMapLibraryStore()
+  /** 当前看的是本战役（存档 map 段）还是地图库草稿（P8-L0；界面上的切换在 U-L1 做）。 */
+  const space = ref<'campaign' | 'library'>('campaign')
+  const stored = computed(() => (space.value === 'library' ? lib.work?.map : campaign.workspace?.data.map) as Record<string, unknown> | undefined)
+  // 底本版本 + 本分支修正 + 本分支新建 → 地图块（P8-L0 §3）；没引用底本的旧存档原样交回，和以前一模一样
+  const composition = computed(() => composeMap(stored.value, lib.lookup))
+  watch(() => refsOf(stored.value).map((r) => r.version).join('|'), () => { void lib.ensure(refsOf(stored.value).map((r) => r.version)) }, { immediate: true })
+  const composed = computed(() => (stored.value === undefined ? undefined : composition.value.block))
+  const sourceLayers = computed(() => composed.value?.layers)
+  const sourceJournal = computed(() => composed.value?.journal)
   // 浏览旧图不写存档，第一次地图改动才一起落盘。
   const converted = computed(() => Array.isArray(sourceLayers.value) && (sourceJournal.value === undefined || Array.isArray(sourceJournal.value))
     ? collectNotes(sourceLayers.value, sourceJournal.value ?? []) : null)
-  const raw = computed(() => converted.value ? { ...stored.value, ...converted.value } : stored.value)
+  const raw = computed(() => converted.value ? { ...composed.value, ...converted.value } : composed.value)
   const featureNotes = computed(() => noteIndex(converted.value?.journal ?? []))
   const read = computed(() => readMap(raw.value))
   const view = computed(() => read.value.view)
@@ -233,8 +243,15 @@ export const useMapStore = defineStore('map', () => {
     const { session } = await app.svc().backend.kernel.session(key)
     return await session.call('mapFolder', op) as Record<string, unknown>
   }
+  /** 地图的唯一写入口：在合成块上改 → 拆回「引用 + 修正 + 本分支新建」再存（战役写当前数据；地图库空间写草稿）。改动永不回写底本。 */
   function write(fn: (map: unknown) => Record<string, unknown>): void {
-    campaign.updateData((data) => ({ ...data, map: fn(raw.value) }))
+    if (space.value === 'library') { lib.setWork(splitMap(fn(raw.value), lib.lookup, patchesOf(lib.work?.map))); return }
+    campaign.updateData((data) => ({ ...data, map: splitMap(fn(raw.value), lib.lookup, patchesOf(data.map)) }))
+  }
+  /** 直接改存的 map 段（引用、修正本身），地图库动作用。 */
+  function writeStored(fn: (stored: Record<string, unknown>) => Record<string, unknown>): void {
+    if (space.value === 'library') { const w = lib.work?.map; if (!w) throw new Error('地图库还没读出来'); lib.setWork(fn(w)); return }
+    campaign.updateData((data) => ({ ...data, map: fn(isObject(data.map) ? data.map : {}) }))
   }
   const sceneOrThrow = (id: string): SceneData => { const s = byId.value.get(id); if (!s) throw new Error(`找不到地图：${id}`); return s }
   const flagsFor = (parent: string | null, source: string | null) => ({ [MAP_FLAG]: { ...(parent ? { parent } : {}), ...(source ? { source } : {}) } })
@@ -888,6 +905,7 @@ export const useMapStore = defineStore('map', () => {
     const { session } = await app.svc().backend.kernel.session(key)
     return await session.call('mapJournal', { kind: 'clean', data }) as Record<string, unknown>
   }
+  const overlay = useMapOverlay({ raw, composition, space, write, writeStored, stored: () => stored.value ?? {} })
   const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t) })
   function goToFeature(key: string): void {
     const h = noteApi.featureAnywhere(key)
@@ -897,6 +915,7 @@ export const useMapStore = defineStore('map', () => {
   }
 
   return {
+    space, composition, ...overlay,
     grid, gridOn, setGrid, measureRule, flushGrid, walls, templates, drawHistory, clearDrawHistory, drawFeature, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, radius, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,

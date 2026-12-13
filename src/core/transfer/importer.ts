@@ -2,6 +2,7 @@ import type { TrpgDatabase } from '../db'
 import { uuid as defaultUuid } from '../ids'
 import { sniffImageMime } from '../files/images'
 import type { CampaignService, Owner } from '../saves/campaign'
+import type { MapLibrary } from '../map/library/service'
 import { settingsSchema, type SaveSlot } from '../../schemas/campaign'
 import type { RecognizedSaveFile } from './saveFile'
 import type { BackupLibraryAdapter } from './exporter'
@@ -30,6 +31,8 @@ export interface ImportDeps {
   checkRefs?: (refs: Array<{ set: string; prop: string; hash: string }>) => Promise<Array<{ ok: boolean; ref: { set: string; prop: string; hash: string }; reason?: string }>>
   /** 可选：完整备份的【库】恢复（自制/范围/房规）。 */
   library?: BackupLibraryAdapter
+  /** 地图库（P8-L0）：文件里带的底本版本按版本身份去重收下。 */
+  mapLibrary?: MapLibrary
   uuid?: () => string
 }
 
@@ -94,6 +97,11 @@ export async function importSaves(deps: ImportDeps, rec: RecognizedSaveFile, opt
   // 完整备份：先恢复【库】（自制/范围/房规），再恢复存档；官方数据不进备份，下面按依赖清单报缺。
   const library = rec.type === 'backup' && deps.library && Object.keys(rec.libraryFiles).length
     ? await deps.library.importFiles(rec.libraryFiles) : null
+  // 地图底本：版本身份一样的不重复存，本机没有的接在那张底本后面（补充第 3 条）；完整备份覆盖导入时地图库草稿也恢复
+  if (rec.maps && deps.mapLibrary) await deps.mapLibrary.absorb(rec.maps)
+  if (rec.type === 'backup' && rec.mapWork && deps.mapLibrary && (opts.mode === 'overwrite' || (await deps.mapLibrary.work()).rev === 0)) {
+    await db.mapWork.put({ ...rec.mapWork, key: 'library', rev: (await deps.mapLibrary.work()).rev + 1, updatedAt: deps.now() })
+  }
   const checked = deps.checkRefs ? await deps.checkRefs(dependencies) : []
   const missing = checked.filter((row) => !row.ok).map((row) => ({ ref: row.ref, reason: row.reason ?? 'missing' }))
   const dependenciesUnchecked = !deps.checkRefs

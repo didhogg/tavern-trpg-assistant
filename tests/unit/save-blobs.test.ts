@@ -70,3 +70,31 @@ describe('.trpgsave 带图片', () => {
     }
   })
 })
+
+describe('.trpgsave 带地图底本（P8-L0 补充第 2、3 条）', () => {
+  it('单个存档：用到的底本版本和底本里的图片一起导出；收的时候不重复存，读得出原样', async () => {
+    const from = createServices({ dbName: `map-from-${uuid()}` })
+    const to = createServices({ dbName: `map-to-${uuid()}` })
+    try {
+      const hash = sha256Hex(PNG)
+      await from.db.blobs.put({ hash, bytes: PNG, mime: 'image/png', size: PNG.length, createdAt: 1 })
+      const docs = { scene: { _id: 'S1', name: '城', levels: [{ _id: 'lv', name: '地面', background: { src: `trpg-asset/${hash}.png` } }] }, layers: [], notes: [], nfolders: [] }
+      const v = await from.mapLibrary.createVersion('S1', docs)
+      await from.db.saves.put({ ...save('s1'), snapshot: { map: { refs: [{ map: 'S1', version: v.id }] } } })
+      const { bytes } = await exportSaves({ db: from.db, now: from.now, appVersion: '99.0.0', mapLibrary: from.mapLibrary }, { type: 'save', saveId: 's1' })
+      const rec = readSaveFile(bytes)
+      expect(rec.maps?.versions.map((x) => x.id)).toEqual([v.id])
+      expect(rec.blobs.get(hash)).toEqual(PNG)
+      const deps = { db: to.db, campaign: to.campaign, now: to.now, hasRule: (id: string) => to.rules.has(id), mapLibrary: to.mapLibrary }
+      await importSaves(deps, rec, { owner: { ownerKey: 'char:b.png', ownerLabel: '乙' }, selectedIds: ['s1'] })
+      expect((await to.mapLibrary.load(v.id))?.scene.name).toBe('城')
+      await importSaves(deps, rec, { owner: { ownerKey: 'char:b.png', ownerLabel: '乙' }, selectedIds: ['s1'] })
+      expect((await to.mapLibrary.base('S1'))?.versions).toEqual([v.id])
+      // 不带地图导出：文件里没有 maps/
+      const bare = readSaveFile((await exportSaves({ db: from.db, now: from.now, appVersion: '99.0.0', mapLibrary: from.mapLibrary, withMaps: false }, { type: 'save', saveId: 's1' })).bytes)
+      expect(bare.maps).toBeUndefined()
+    } finally {
+      for (const s of [from, to]) { s.db.close(); await s.db.delete() }
+    }
+  })
+})

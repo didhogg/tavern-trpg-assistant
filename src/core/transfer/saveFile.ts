@@ -8,6 +8,8 @@ import { readJson, readZip, type ZipFiles } from '../files/zip'
 import { sha256Hex } from '../hash'
 import { migrateRecord } from '../migrate'
 import { FORMAT_VERSION } from '../../schemas/common'
+import type { MapBundle } from '../map/library/service'
+import type { MapWorkRecord } from '../map/library/records'
 import { saveSlotSchema, settingsSchema, workspaceSchema, type SaveSlot, type Settings, type Workspace } from '../../schemas/campaign'
 
 export const saveFileManifestSchema = z.object({
@@ -32,6 +34,9 @@ export interface RecognizedSaveFile {
   blobs: Map<string, Uint8Array>
   /** 完整备份里的【库】文件：brew/…、scopes.json、house-rules.json。 */
   libraryFiles: Record<string, string>
+  /** 用到的地图底本版本（P8-L0）；完整备份还有地图库草稿。没有 = 旧文件或没带地图。 */
+  maps?: MapBundle
+  mapWork?: MapWorkRecord
 }
 
 function badContent(detail: string): TrpgError {
@@ -95,5 +100,10 @@ export function readSaveFile(bytes: Uint8Array): RecognizedSaveFile {
   for (const name of Object.keys(files).filter((n) => n.startsWith('library/') && !n.endsWith('/'))) {
     libraryFiles[name.slice('library/'.length)] = strFromU8(files[name])
   }
-  return { type: parsed.data.format === 'trpg-backup' ? 'backup' : 'save', manifest: parsed.data, saves, workspaces, settings, blobs, libraryFiles }
+  // 地图底本：条目在收进库时按内容摘要逐条校验（service.absorb），这里只认形状
+  const mapsRaw = readJson(files, 'maps/bundle.json') as MapBundle | undefined
+  if (mapsRaw !== undefined && !(Array.isArray(mapsRaw?.versions) && Array.isArray(mapsRaw?.objects) && Array.isArray(mapsRaw?.bases))) throw badContent('maps/bundle.json 不是有效的地图底本包')
+  const workRaw = readJson(files, 'maps/work.json') as MapWorkRecord | undefined
+  if (workRaw !== undefined && !(workRaw && typeof workRaw === 'object' && typeof workRaw.map === 'object')) throw badContent('maps/work.json 不是有效的地图库草稿')
+  return { type: parsed.data.format === 'trpg-backup' ? 'backup' : 'save', manifest: parsed.data, saves, workspaces, settings, blobs, libraryFiles, ...(mapsRaw ? { maps: mapsRaw } : {}), ...(workRaw ? { mapWork: workRaw } : {}) }
 }

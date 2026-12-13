@@ -51,7 +51,7 @@ async function doImport(): Promise<void> {
   working.value = true
   try {
     const s = app.svc()
-    const result = await importSaves({ db: s.db, campaign: s.campaign, now: s.now, hasRule: (id) => s.rules.has(id), library: s.backend.transfer.library, checkRefs: s.backend.transfer.checkRefs }, props.rec, { owner, selectedIds: selected.value, mode: isBackup.value ? mode.value : undefined })
+    const result = await importSaves({ db: s.db, campaign: s.campaign, now: s.now, hasRule: (id) => s.rules.has(id), library: s.backend.transfer.library, checkRefs: s.backend.transfer.checkRefs, mapLibrary: s.mapLibrary }, props.rec, { owner, selectedIds: selected.value, mode: isBackup.value ? mode.value : undefined })
     await campaign.switchOwner(owner)
     await saves.refresh()
     openImportResult(result)
