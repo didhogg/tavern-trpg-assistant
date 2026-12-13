@@ -18,6 +18,7 @@ import Segmented from '../../kit/Segmented.vue'
 import Checkbox from '../../kit/Checkbox.vue'
 import Icon from '../../kit/Icon.vue'
 import { reportError } from '../actions'
+import { systemNotes } from '../notes/registry'
 import { confirmDeleteLayer, exportLayer } from './actions'
 
 const props = defineProps<{ into: string | null; files: File[] | null; atlas: string | null; parent: string | null }>()
@@ -242,6 +243,8 @@ async function submit(): Promise<void> {
         map.open(intoScene.value!._id)
       }
     }
+    // 来源笔记收进「来源 · 地图名」等真文件夹（UNIT 7 整改；规则由体系登记）
+    await map.fileSourceNotes(systemNotes.sourceFolders)
     toast.push('success', mode.value === 'new' ? `已导入「${name.value.trim()}」` : '数据已导入')
     modal.close(true)
   } catch (e) { reportError(e, '导入没成功') } finally { busy.value = false }

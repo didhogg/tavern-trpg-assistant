@@ -12,6 +12,8 @@ export interface MenuItem {
   disabled?: boolean
   /** 不可用时的原因，作为提示文字显示在菜单项里。 */
   reason?: string
+  /** 菜单项前面的单色图标（icons.ts 名字）。 */
+  icon?: string
 }
 
 /** text：触发按钮写字（「换一种写法 ▾」）；不给就是 ⋯ 图标。 */
@@ -43,7 +45,7 @@ function onCloseAutoFocus(event: Event): void {
           :disabled="item.disabled"
           @select="$emit('select', item.key)"
         >
-          <span>{{ item.label }}</span>
+          <span class="trpg-dropdown__label"><Icon v-if="item.icon" :name="item.icon" :size="15" />{{ item.label }}</span>
           <span v-if="item.disabled && item.reason" class="trpg-dropdown__reason">{{ item.reason }}</span>
         </DropdownMenuItem>
       </DropdownMenuContent>

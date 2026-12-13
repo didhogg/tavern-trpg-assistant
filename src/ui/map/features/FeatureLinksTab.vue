@@ -4,6 +4,7 @@ import { useMapStore } from '../../../stores/map'
 import { featureTo } from '../../../core/map/layers'
 import SelectField from '../../kit/SelectField.vue'
 import { reportError } from '../actions'
+import RefImagesSection from '../notes/RefImagesSection.vue'
 
 const props = defineProps<{ id: string }>()
 const map = useMapStore()
@@ -39,5 +40,6 @@ function change(remove?: string) {
     <ul v-if="links.length" class="map-finfo__links">
       <li v-for="l in links" :key="l.url"><a :href="l.url" target="_blank" rel="noopener noreferrer">{{ l.title }}</a></li>
     </ul>
+    <RefImagesSection :feature-key="id" />
   </div>
 </template>

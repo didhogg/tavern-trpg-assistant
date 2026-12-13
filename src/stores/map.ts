@@ -21,7 +21,7 @@ import { positionChain } from '../core/map/position-chain'
 import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
 import { useToastStore } from './toast'
 import { collectNotes, noteIndex } from '../core/map/feature-notes'
-import { NOTE_FOLDER_TYPE, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, moveNote, newFolderData, newNoteData, newPageData, nextPageSort, noteHolders, noteRefs, readNoteFolders, replacePages, readNotes, removePage, renameNote, renamePage, setNoteFlags, setPageEntries, setPageSrc } from '../core/map/journal'
+import { useMapNotes } from './map-notes'
 import { docId } from '../core/map/ids'
 import { gridFromTavernMap, gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
 import { embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
@@ -881,130 +881,19 @@ export const useMapStore = defineStore('map', () => {
   /** 有网格时把点吸到格心（队伍原地展开按格排，UNIT 1 留的接线）。 */
   const toCell = (p: { x: number; y: number }) => (gridOn.value ? snapToGrid(gridOn.value, p, 'center') : p)
 
-  // ───────── 笔记库（UNIT 7，执行文档 P8-U7_笔记关联 §1：存放处 C = map.journal[] 官方 JournalEntry + 笔记文件夹） ─────────
-  const rawMap = (): Record<string, unknown> => (isObject(raw.value) ? raw.value : {})
-  const rawJournal = computed(() => rawMap().journal)
-  /** 全部笔记（所有图共用一份）。 */
-  const notes = computed(() => readNotes(rawJournal.value))
-  const noteById = computed(() => new Map(notes.value.map((n) => [n.id, n])))
-  /** 笔记文件夹（官方 type = JournalEntry）。 */
-  const noteFolders = computed(() => readNoteFolders(rawMap().folders))
-  /** 每条笔记挂在哪（反链，现算）。 */
-  const holders = computed(() => noteHolders(allLayers.value, scenes.value as { _id: string; journal?: unknown }[]))
-  const noteOrThrow = (id: string) => { const n = noteById.value.get(id); if (!n) throw new Error('笔记不存在'); return n }
+  // ───────── 笔记库（UNIT 7，执行文档 P8-U7_笔记关联 §1；动作在 stores/map-notes.ts） ─────────
   async function kernelJournal(data: Record<string, unknown>): Promise<Record<string, unknown>> {
     const key = ownerKey.value
     if (!key) throw new Error('还没有当前战役')
     const { session } = await app.svc().backend.kernel.session(key)
     return await session.call('mapJournal', { kind: 'clean', data }) as Record<string, unknown>
   }
-  const writeJournal = (fn: (journal: unknown[]) => unknown[]) => {
-    if (readOnly.value) throw new Error('只读，不能改')
-    const j = rawJournal.value
-    if (j !== undefined && !Array.isArray(j)) throw new Error('笔记目录损坏')
-    write((map) => ({ ...(map as Record<string, unknown>), journal: fn(Array.isArray(j) ? j : []) }))
-  }
-  /** 要素 ③：把笔记挂上 / 摘下（要素 properties.note）。 */
-  function setFeatureNoteRefs(featureKey: string, change: (refs: string[]) => string[]): void {
-    const hit = featureAt(featureKey)
-    if (!hit) throw new Error('要素不存在')
-    const next = change(noteRefs(hit.feature.properties.note))
-    write((map) => setFeatureProps(map, hit.layer.id, [hit.feature.id], { note: next.length ? next : undefined }))
-  }
-  /** 新建一条笔记；attach = 同时挂到这个要素上。交回编号。 */
-  async function createNote(input: { name?: string; folder?: string | null; attach?: string } = {}): Promise<string> {
-    if (readOnly.value) throw new Error('只读，不能改')
-    if (input.folder && !noteFolders.value.some((f) => f.id === input.folder)) throw new Error('文件夹不存在')
-    const hit = input.attach ? featureAt(input.attach) : null
-    if (input.attach && !hit) throw new Error('要素不存在')
-    const name = input.name?.trim() || (hit ? featureName(hit.layer, hit.feature) : '新笔记')
-    const id = docId()
-    const entry = await kernelJournal(newNoteData(id, docId(), name, { folder: input.folder ?? null }))
-    write((map) => {
-      const m = map as Record<string, unknown>
-      const base = hit ? setFeatureProps(m, hit.layer.id, [hit.feature.id], { note: [...noteRefs(hit.feature.properties.note), id] }) : m
-      const j = base.journal
-      if (j !== undefined && !Array.isArray(j)) throw new Error('笔记目录损坏')
-      return { ...base, journal: [...(Array.isArray(j) ? j : []), entry] }
-    })
-    return id
-  }
-  function attachNote(featureKey: string, id: string): void { noteOrThrow(id); setFeatureNoteRefs(featureKey, (r) => (r.includes(id) ? r : [...r, id])) }
-  /** 取消挂接（不删笔记本身）。 */
-  function detachNote(featureKey: string, id: string): void { setFeatureNoteRefs(featureKey, (r) => r.filter((x) => x !== id)) }
-  function renameNoteAt(id: string, name: string): void { writeJournal((j) => renameNote(j, id, name)) }
-  function moveNoteTo(id: string, folder: string | null): void {
-    if (folder && !noteFolders.value.some((f) => f.id === folder)) throw new Error('文件夹不存在')
-    writeJournal((j) => moveNote(j, id, folder))
-  }
-  function setNoteTags(id: string, tags: string[]): void { writeJournal((j) => setNoteFlags(j, id, { tags })) }
-  function setNotePinned(id: string, pinned: boolean): void { writeJournal((j) => setNoteFlags(j, id, { pinned })) }
-  function setNoteGroup(id: string, group: string | null): void { writeJournal((j) => setNoteFlags(j, id, { group })) }
-  function setNotePage(id: string, pageId: string, entries: unknown[]): void { writeJournal((j) => setPageEntries(j, id, pageId, entries)) }
-  function renameNotePage(id: string, pageId: string, name: string): void { writeJournal((j) => renamePage(j, id, pageId, name)) }
-  function setNotePageImage(id: string, pageId: string, src: string | null): void { writeJournal((j) => setPageSrc(j, id, pageId, src)) }
-  function removeNotePage(id: string, pageId: string): void { writeJournal((j) => removePage(j, id, pageId)) }
-  /** 加一页（文本页 / 图片页）：整条交官方洗（新页补官方默认字段）。交回新页编号。 */
-  async function addNotePage(id: string, type: 'text' | 'image', name: string, src?: string): Promise<string> {
-    const n = noteOrThrow(id)
-    const entry = (rawJournal.value as unknown[]).find((j) => isObject(j) && j._id === id) as Record<string, unknown>
-    const pageId = docId()
-    const page = newPageData(pageId, name.trim() || `第 ${n.pages.length + 1} 页`, type, nextPageSort(n), src)
-    const cleaned = await kernelJournal({ ...structuredClone(entry), pages: [...(Array.isArray(entry.pages) ? entry.pages : []), page] })
-    writeJournal((j) => replacePages(j, id, Array.isArray(cleaned.pages) ? cleaned.pages : []))
-    return pageId
-  }
-  /** 彻底删除：同时从所有要素和地图上摘掉。 */
-  function deleteNote(id: string): void {
-    if (readOnly.value) throw new Error('只读，不能改')
-    noteOrThrow(id)
-    write((map) => deleteNoteIn(map as Record<string, unknown>, id))
-  }
-  const noteFolderRaw = (id: string): Record<string, unknown> => {
-    const f = (Array.isArray(rawMap().folders) ? rawMap().folders as unknown[] : []).find((x) => isObject(x) && x._id === id && x.type === NOTE_FOLDER_TYPE)
-    if (!f) throw new Error('文件夹不存在')
-    return f as Record<string, unknown>
-  }
-  async function createNoteFolder(name: string, parent: string | null = null): Promise<string> {
-    if (readOnly.value) throw new Error('只读，不能改')
-    const n = name.trim()
-    if (!n) throw new Error('文件夹名字不能为空')
-    if (parent && !noteFolders.value.some((f) => f.id === parent)) throw new Error('上级文件夹不存在')
-    const id = docId()
-    const top = Math.max(0, ...noteFolders.value.filter((f) => f.parent === parent).map((f) => f.sort))
-    const folder = await kernelFolder({ kind: 'clean', type: NOTE_FOLDER_TYPE, data: newFolderData(id, n, parent, top + 100) })
-    write((map) => addFolder(map, folder))
-    return id
-  }
-  async function editNoteFolder(id: string, change: { name?: string; parent?: string | null }): Promise<void> {
-    if (readOnly.value) throw new Error('只读，不能改')
-    if (change.name !== undefined && !change.name.trim()) throw new Error('文件夹名字不能为空')
-    if (change.parent !== undefined && !canMoveFolder(noteFolders.value, id, change.parent)) throw new Error('不能挪到自己或自己的下级里')
-    const before = noteFolderRaw(id)
-    const folder = await kernelFolder({ kind: 'clean', type: NOTE_FOLDER_TYPE, data: { ...structuredClone(before), ...(change.name !== undefined ? { name: change.name.trim() } : {}), ...(change.parent !== undefined ? { folder: change.parent } : {}) } })
-    write((map) => replaceFolder(map, folder))
-  }
-  /** 任意一张图上的要素（反链胶囊、链接用）：名字 / 跳过去选中。 */
-  const featureAnywhere = (key: string) => findFeature(allLayers.value, key)
-  const featureLabel = (key: string): string | null => { const h = featureAnywhere(key); return h ? featureName(h.layer, h.feature) : null }
+  const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t) })
   function goToFeature(key: string): void {
-    const h = featureAnywhere(key)
+    const h = noteApi.featureAnywhere(key)
     if (!h) throw new Error('这个东西已经不在图上了')
     if (current.value?._id !== h.layer.scene) open(h.layer.scene)
     select(h.layer.kind, key)
-  }
-  /** 本机图片存进资产库（参考图、图片页），交回 trpg-asset/… 编号。 */
-  async function storeImage(file: File): Promise<string> {
-    if (!file.type.startsWith('image/')) throw new Error('这不是图片文件')
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    const src = await app.svc().assets.storeBytes(bytes, file.type)
-    if (!src) throw new Error('图片没存上（存档图片库不可用）')
-    return src
-  }
-  /** 删文件夹：里面的东西移到上一级，不删笔记。 */
-  function deleteNoteFolder(id: string): void {
-    if (readOnly.value) throw new Error('只读，不能改')
-    write((map) => deleteNoteFolderIn(map as Record<string, unknown>, id))
   }
 
   return {
@@ -1017,7 +906,7 @@ export const useMapStore = defineStore('map', () => {
     deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
-    notes, noteById, noteFolders, holders, createNote, attachNote, detachNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteGroup, setNotePage, renameNotePage, setNotePageImage, removeNotePage, addNotePage, deleteNote, createNoteFolder, editNoteFolder, deleteNoteFolder, featureAnywhere, featureLabel, goToFeature, storeImage,
+    ...noteApi, goToFeature,
     featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, setLevelTiles, importPackage, importProgress,
   }
 })

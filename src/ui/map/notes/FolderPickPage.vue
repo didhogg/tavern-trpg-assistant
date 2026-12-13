@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from '../../kit/Icon.vue'
 // 选文件夹（UNIT 7「移到文件夹…」）：最外层 + 全部笔记文件夹按层缩进；exclude 和它的下级不能选（不能挪进自己里面）。
 import { computed } from 'vue'
 import { useMapStore } from '../../../stores/map'
@@ -23,7 +24,7 @@ const rows = computed(() => {
   <div class="trpg-confirm" data-testid="note-folder-page">
     <div class="trpg-confirm__scroll map-note-pick">
       <button class="map-note-pick__row" type="button" data-testid="note-folder-root" @click="onAnswer(null)">最外层（不放进文件夹）</button>
-      <button v-for="r in rows" :key="r.id" class="map-note-pick__row" type="button" :disabled="r.off" :style="{ paddingLeft: `${12 + r.depth * 16}px` }" :data-testid="`note-folder-${r.id}`" @click="onAnswer(r.id)">📁 {{ r.name }}</button>
+      <button v-for="r in rows" :key="r.id" class="map-note-pick__row" type="button" :disabled="r.off" :style="{ paddingLeft: `${12 + r.depth * 16}px` }" :data-testid="`note-folder-${r.id}`" @click="onAnswer(r.id)"><Icon name="folder-simple" :size="14" />{{ r.name }}</button>
     </div>
     <div class="trpg-confirm__actions"><button class="trpg-btn" type="button" @click="onAnswer(undefined)">取消</button></div>
   </div>

@@ -13,6 +13,8 @@ export interface MapSidePanel {
   label: string
   component: Component
   action?: MapSideAction
+  /** 标签激活时标签栏右侧的一组按钮（组件；例：[笔记] 的 [＋][⋯]）。 */
+  actions?: Component
   /** 搜索框上面的头部（例：[地图] 的「当前集名 + [＋]」）。 */
   head?: Component
   /** 搜索框提示字（不给 = 这个标签没有搜索框）。 */

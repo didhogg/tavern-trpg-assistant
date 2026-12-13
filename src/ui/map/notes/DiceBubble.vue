@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// [🎲骰式] 原地两行小气泡（骨架 §7.8.1）：骰式 + 显示字（可空）→ 插 {@dice 骰式|显示字}（作者写法；点了交骰盘是 P7-12 现成的）。
+// [骰式] 浮层小气泡（骨架 §7.8.1）：骰式 + 显示字（可空）→ 插 {@dice 骰式|显示字}（作者写法；点了交骰盘是 P7-12 现成的）。
 import { ref } from 'vue'
 import type { NoteInsertCtx } from './registry'
 

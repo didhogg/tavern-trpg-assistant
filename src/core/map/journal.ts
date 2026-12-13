@@ -3,6 +3,7 @@
 // 正文：我们写的 = 页 flags["trpg-assistant"].entries（5etools 正文数组）；FVTT 导入的 HTML 原样在 text.content，不改。
 import { MAP_FLAG } from './data'
 import type { MapLayer } from './layers'
+import { readRefImages, type RefImage } from './ref-images'
 
 type Row = Record<string, unknown>
 const object = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -31,6 +32,12 @@ export interface Note {
   tags: string[]; pinned: boolean; group: string | null
   /** 来源角标（UNIT 3 导入时写的出处）。 */
   source: string
+  /** 来源笔记从哪个要素来（UNIT 3 的 origin：JSON [图层, 要素]；手写 = null）。 */
+  origin: string | null
+  /** 来源笔记已经归进过来源文件夹（之后用户挪走不再自动挪回）。 */
+  filed: boolean
+  /** 没挂到任何地方时，笔记自己的参考图（ref-images.ts）。 */
+  images: RefImage[]
   pages: NotePage[]
   /** 第一页带的网页链接（UNIT 3 导入）。 */
   links: { title: string; url: string }[]
@@ -43,7 +50,7 @@ export interface NoteFolder { id: string; name: string; parent: string | null; s
 export function entriesText(v: unknown): string {
   if (typeof v === 'string') return v
   if (Array.isArray(v)) return v.map(entriesText).filter(Boolean).join('\n')
-  if (object(v)) return Object.entries(v).filter(([k]) => !['type', 'style', 'id', 'source', 'page'].includes(k)).map(([, x]) => entriesText(x)).filter(Boolean).join('\n')
+  if (object(v)) return Object.entries(v).filter(([k]) => !['type', 'style', 'id', 'source', 'page', 'href', 'tag'].includes(k)).map(([, x]) => entriesText(x)).filter(Boolean).join('\n')
   return ''
 }
 const htmlText = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
@@ -74,6 +81,7 @@ export function readNotes(journal: unknown): Note[] {
       id: j._id, name, folder: str(j.folder) || null, sort: Number(j.sort) || 0,
       tags: list(f.tags).filter((t): t is string => typeof t === 'string' && !!t.trim()),
       pinned: f.pinned === true, group: str(f.group) || null, source: str(f.source),
+      origin: str(f.origin) || null, filed: f.filed === true, images: readRefImages(f.images),
       pages, links: [...links].map(([url, title]) => ({ url, title })), text,
     })
   }
@@ -98,12 +106,6 @@ export function newNoteData(id: string, pageId: string, name: string, opts: { fo
     pages: [{ _id: pageId, name, type: 'text', sort: 0, flags: { [MAP_FLAG]: { entries: opts.entries ?? [''] } } }],
   }
 }
-/** 一页新页的原样数据（文本页 / 图片页，官方页型）。 */
-export function newPageData(id: string, name: string, type: 'text' | 'image', sort: number, src?: string): Row {
-  return type === 'image'
-    ? { _id: id, name, type: 'image', sort, src: src ?? null }
-    : { _id: id, name, type: 'text', sort, flags: { [MAP_FLAG]: { entries: [''] } } }
-}
 export function newFolderData(id: string, name: string, parent: string | null, sort: number): Row {
   return { _id: id, name, type: NOTE_FOLDER_TYPE, folder: parent, description: '', sorting: 'a', sort, color: null, flags: {} }
 }
@@ -120,8 +122,9 @@ const edited = (j: Row): Row => withFlags(j, { edited: true })
 
 export const renameNote = (journal: unknown, id: string, name: string): unknown[] => patchNote(journal, id, (j) => edited({ ...j, name }))
 export const moveNote = (journal: unknown, id: string, folder: string | null): unknown[] => patchNote(journal, id, (j) => ({ ...j, folder }))
-export const setNoteFlags = (journal: unknown, id: string, patch: { tags?: string[]; pinned?: boolean; group?: string | null }): unknown[] =>
+export const setNoteFlags = (journal: unknown, id: string, patch: { tags?: string[]; pinned?: boolean; group?: string | null; images?: RefImage[] }): unknown[] =>
   patchNote(journal, id, (j) => withFlags(j, {
+    ...(patch.images !== undefined ? { images: patch.images.length ? patch.images : undefined } : {}),
     ...(patch.tags !== undefined ? { tags: patch.tags.length ? [...new Set(patch.tags.map((t) => t.trim()).filter(Boolean))] : undefined } : {}),
     ...(patch.pinned !== undefined ? { pinned: patch.pinned || undefined } : {}),
     ...(patch.group !== undefined ? { group: patch.group?.trim() || undefined } : {}),
@@ -135,26 +138,9 @@ function patchPage(journal: unknown, id: string, pageId: string, fn: (p: Row) =>
     return edited({ ...j, pages })
   })
 }
-/** 整组换页（加页后官方洗过的一组）。 */
-export const replacePages = (journal: unknown, id: string, pages: unknown[]): unknown[] => patchNote(journal, id, (j) => edited({ ...j, pages }))
 /** 换一页的 5etools 正文。 */
 export const setPageEntries = (journal: unknown, id: string, pageId: string, entries: unknown[]): unknown[] =>
   patchPage(journal, id, pageId, (p) => withFlags(p, { entries }))
-export const renamePage = (journal: unknown, id: string, pageId: string, name: string): unknown[] => patchPage(journal, id, pageId, (p) => ({ ...p, name }))
-export const setPageSrc = (journal: unknown, id: string, pageId: string, src: string | null): unknown[] => patchPage(journal, id, pageId, (p) => ({ ...p, src }))
-/** 删一页（只剩一页时不让删）。 */
-export function removePage(journal: unknown, id: string, pageId: string): unknown[] {
-  return patchNote(journal, id, (j) => {
-    const pages = list(j.pages)
-    if (pages.length <= 1) throw new Error('笔记至少要留一页')
-    const next = pages.filter((p, i) => !object(p) || (str(p._id) || `#${i}`) !== pageId)
-    if (next.length === pages.length) throw new Error('这一页不存在')
-    return edited({ ...j, pages: next })
-  })
-}
-/** 页的下一个 sort（排在最后）。 */
-export const nextPageSort = (n: Note): number => n.pages.length
-
 /** 删笔记：从目录拿掉，同时从所有要素的 note 和地图的 journal（②）上摘掉（挂接不留坏指向）。 */
 export function deleteNoteIn(raw: Row, id: string): Row {
   const journal = list(raw.journal).filter((j) => !object(j) || j._id !== id)
@@ -226,3 +212,41 @@ export function arrangeHeld(notes: readonly Note[]): { group: string | null; not
   for (const n of sorted) { const g = groups.get(n.group); if (g) g.push(n); else groups.set(n.group, [n]) }
   return [...groups].sort(([a], [b]) => (a === null ? -1 : b === null ? 1 : a.localeCompare(b, 'zh'))).map(([group, notes]) => ({ group, notes }))
 }
+
+// ───── 来源文件夹（驾驶员 12-13：地图包导入的来源笔记收进真文件夹，FVTT 官方 Folder；怎么分由登记的规则定，5etools 冒险由 5e 体系登记） ─────
+/** 一条来源笔记的出处（规则拿它算文件夹路径）。 */
+export interface NoteOrigin { note: Note; layer: MapLayer | null; featureId: string | null; sceneName: string }
+/** 交回文件夹路径（从最外层起，一级一个名字）；不管 = null，交给下一条规则。 */
+export type SourceFolderRule = (o: NoteOrigin) => string[] | null
+/** 通用规则（FVTT / 地图包）：「来源 · 地图名」一层。 */
+export const defaultSourceFolder: SourceFolderRule = (o) => [`来源 · ${o.sceneName || o.note.source || '未知地图'}`]
+
+/** 还没归档的来源笔记 → 各自该进的文件夹路径（只看：有 origin、没进过文件夹、没归过档）。 */
+export function sourceFolderPlan(notes: readonly Note[], layers: readonly MapLayer[], sceneName: (id: string) => string, rules: readonly SourceFolderRule[]): { id: string; path: string[] }[] {
+  const out: { id: string; path: string[] }[] = []
+  for (const n of notes) {
+    if (!n.origin || n.filed || n.folder) continue
+    let layerId: string | null = null
+    let featureId: string | null = null
+    // origin 是 UNIT 3 写的 JSON [图层, 要素]；别的写法认不出就只按来源名分
+    const a = /^\["((?:[^"\\]|\\.)*)","((?:[^"\\]|\\.)*)"\]$/.exec(n.origin)
+    if (a) { layerId = JSON.parse(`"${a[1]}"`) as string; featureId = JSON.parse(`"${a[2]}"`) as string }
+    const layer = layers.find((l) => l.id === layerId) ?? null
+    const o: NoteOrigin = { note: n, layer, featureId, sceneName: layer ? sceneName(layer.scene) : '' }
+    const path = [...rules, defaultSourceFolder].map((r) => r(o)).find((p) => p && p.length) ?? []
+    if (path.length) out.push({ id: n.id, path: path.map((x) => x.trim()).filter(Boolean) })
+  }
+  return out
+}
+/** 按名字一级级找已有的文件夹（找不到的那一级起交回剩下要建的名字）。 */
+export function findFolderPath(folders: readonly NoteFolder[], path: readonly string[]): { parent: string | null; missing: string[] } {
+  let parent: string | null = null
+  for (let i = 0; i < path.length; i++) {
+    const hit = folders.find((f) => f.parent === parent && f.name === path[i])
+    if (!hit) return { parent, missing: path.slice(i) }
+    parent = hit.id
+  }
+  return { parent, missing: [] }
+}
+/** 归档：放进文件夹并记上「归过」。 */
+export const fileNote = (journal: unknown, id: string, folder: string): unknown[] => patchNote(journal, id, (j) => withFlags({ ...j, folder }, { filed: true }))

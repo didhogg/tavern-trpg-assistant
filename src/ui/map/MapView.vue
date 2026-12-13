@@ -191,6 +191,7 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
         <div class="map-tabs" role="tablist">
           <button v-for="p in MAP_LEFT_PANELS" :key="p.id" class="map-tab" type="button" role="tab" :aria-selected="p.id === leftPanel.id" :data-testid="`map-left-tab-${p.id}`" @click="pickTab(p.id)">{{ p.label }}</button>
           <button v-if="leftPanel.action" class="trpg-btn trpg-btn--small trpg-btn--quiet map-tabs__action" type="button" :data-testid="leftPanel.action.testid" @click="leftPanel.action.run()">{{ leftPanel.action.label }}</button>
+          <component :is="leftPanel.actions" v-if="leftPanel.actions" />
         </div>
         <component :is="leftPanel.head" v-if="leftPanel.head" />
         <input v-if="leftPanel.search" v-model="leftQuery" class="map-input map-filter" type="search" :placeholder="leftPanel.search" :aria-label="leftPanel.search" data-testid="map-left-search">

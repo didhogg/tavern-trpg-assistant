@@ -57,7 +57,7 @@ function save() {
   catch (e) { reportError(e, '修改基本信息失败') }
 }
 /** 原始属性表：tavern-map 区块的 properties（成对数组）原样摊开；其余字段排除上面已显示的和坐标类。 */
-const SKIP = new Set(['tags', 'note', 'name', 'description', 'sourceText', 'sourceLinks', 'links', 'sourceUrl', 'sourceTitle', 'labelX', 'labelY', 'to', 'properties', 'custom', 'createdAt', 'updatedAt'])
+const SKIP = new Set(['tags', 'note', 'images', 'name', 'description', 'sourceText', 'sourceLinks', 'links', 'sourceUrl', 'sourceTitle', 'labelX', 'labelY', 'to', 'properties', 'custom', 'createdAt', 'updatedAt'])
 const rows = computed(() => {
   const p = props0.value
   const out: Array<[string, string]> = []

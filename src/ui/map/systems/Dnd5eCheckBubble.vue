@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 5e 地图模块的 [🎯检定] 气泡（骨架 §7.8.1；规划 §5b 笔记里嵌的检定属 5e）：技能检定 / 豁免 / DC → 作者写法
+// 5e 地图模块的 [检定] 气泡（骨架 §7.8.1；规划 §5b 笔记里嵌的检定属 5e）：技能检定 / 豁免 / DC → 作者写法
 //   {@skillCheck 察觉 5} · {@savingThrow dex 3} · {@dc 15}。技能名、属性名照作者自己的表（小窗 checkOptions），点了交骰盘是 P7-12 现成的。
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useAppStore } from '../../../stores/app'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arrangeHeld, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, entriesText, matchNote, newFolderData, newNoteData, newPageData, noteHolders, noteTags, readNoteFolders, readNotes, removePage, renameNote, setNoteFlags, setPageEntries } from '../../src/core/map/journal'
+import { arrangeHeld, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, entriesText, matchNote, newFolderData, newNoteData, noteHolders, noteTags, readNoteFolders, readNotes, renameNote, setNoteFlags, setPageEntries } from '../../src/core/map/journal'
 import { readLayers } from '../../src/core/map/layers'
 
 const F = 'trpg-assistant'
@@ -24,7 +24,7 @@ describe('笔记库（UNIT 7 core/map/journal）', () => {
     expect(matchNote(b!, '门')).toBe(true)
     expect(noteTags(readNotes(withFlags)).map((t) => t.tag).sort()).toEqual(['NPC', '线索'])
   })
-  it('改正文、改名标手改（重导不盖）；页至少留一页', () => {
+  it('改正文、改名标手改（重导不盖）；多页旧日志照读', () => {
     let j: unknown[] = [newNoteData('N1', 'P1', '甲')]
     j = setPageEntries(j, 'N1', 'P1', ['新的'])
     j = renameNote(j, 'N1', '乙')
@@ -32,11 +32,10 @@ describe('笔记库（UNIT 7 core/map/journal）', () => {
     expect(n.pages[0]!.entries).toEqual(['新的'])
     expect(n.name).toBe('乙')
     expect((j[0] as { flags: Record<string, { edited?: boolean }> }).flags[F]!.edited).toBe(true)
-    expect(() => removePage(j, 'N1', 'P1')).toThrow('至少')
     expect(() => setPageEntries(j, 'NX', 'P1', [])).toThrow('笔记不存在')
-    const two = [{ ...(j[0] as object), pages: [...(j[0] as { pages: unknown[] }).pages, newPageData('P2', '地下室', 'image', 1, 'https://x/y.png')] }]
+    // FVTT 导入的多页旧日志（图片页）照样读出来（大窗兼容页签用）
+    const two = [{ ...(j[0] as object), pages: [...(j[0] as { pages: unknown[] }).pages, { _id: 'P2', name: '地下室', type: 'image', sort: 1, src: 'https://x/y.png' }] }]
     expect(readNotes(two)[0]!.pages.map((p) => [p.name, p.type, p.src])).toEqual([['甲', 'text', null], ['地下室', 'image', 'https://x/y.png']])
-    expect(readNotes(removePage(two, 'N1', 'P2'))[0]!.pages).toHaveLength(1)
   })
   it('删笔记 = 从要素 note 和地图 journal 一起摘掉；反链现算', () => {
     const raw = { journal: [newNoteData('N1', 'P1', '甲'), newNoteData('N2', 'P2', '乙')], layers: [layer(['N1', 'N2'])], scenes: [{ _id: 'S1', name: '图', journal: 'N1' }] }

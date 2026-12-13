@@ -39,7 +39,7 @@
 
 /* 左栏标签 + 地图树 */
 .map-tabs { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--line); }
-.map-tab { border: 0; background: none; padding: 6px 10px; color: var(--text2); border-bottom: 2px solid transparent; font: inherit; cursor: pointer; }
+.map-tab { border: 0; background: none; padding: 6px 10px; color: var(--text2); border-bottom: 2px solid transparent; font: inherit; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 .map-tab[aria-selected='true'] { color: var(--text); border-bottom-color: var(--primary); font-weight: 600; }
 .map-panel { display: flex; flex-direction: column; }
 .map-side__body { flex: 1 1 auto; min-height: 0; overflow: auto; } /* 栏里唯一的滚动区：滚动位置按标签记本机（UNIT 0） */
@@ -329,63 +329,3 @@
 .map-grid-handle--scale { font-size: 13px; }
 .map-edit-pin { border-radius: 50%; background: #ffd666; box-shadow: 0 0 0 2px rgba(20, 16, 12, 0.75); cursor: grab; }
 
-/* ───── UNIT 7 笔记（执行文档 P8-U7_笔记关联） ───── */
-.map-notes { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; font-size: var(--fs-sm); min-width: 0; }
-.map-notes__top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.map-notes__top .map-input { flex: 1 1 120px; min-width: 0; }
-.map-notes > .map-notes__top { padding: 0; }
-.map-notes__group { display: flex; align-items: center; gap: 4px; padding: 4px 2px; border: 0; background: none; color: var(--text2); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
-.map-notes__group small { color: var(--text3); font-weight: 400; }
-.map-notes__item { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
-.map-notes__item.is-grouped { margin-left: 12px; }
-.map-notes__row { display: flex; align-items: flex-start; gap: 4px; }
-.map-notes__head { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 8px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.map-notes__head strong { overflow-wrap: anywhere; }
-.map-notes__source { color: var(--text3); font-size: var(--fs-xs); }
-.map-notes__preview { flex-basis: 100%; padding-left: 18px; color: var(--text3); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.map-notes--tree { gap: 0; padding: 4px 6px; }
-.map-notes--tree > .map-entity-tags { padding: 4px 2px 6px; }
-.map-notes__trow { display: flex; align-items: center; gap: 2px; min-height: 30px; border-radius: var(--r-sm); }
-.map-notes__trow:hover { background: var(--bg-hover); }
-.map-notes__tname { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 5px; padding: 3px 4px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.map-notes__tname small { color: var(--text3); font-size: var(--fs-xs); }
-.map-note-card { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid var(--line); min-width: 0; }
-.map-note-card--full { border-top: 0; padding: 0; }
-.map-note-card__title { font-weight: 600; }
-.map-note-card__source { color: var(--text3); font-size: var(--fs-xs); }
-.map-note-card__held { color: var(--text2); }
-.map-note-card__pages { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
-.map-note-card__tab { padding: 3px 10px; border: 1px solid transparent; border-radius: var(--r-sm) var(--r-sm) 0 0; background: none; color: var(--text2); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
-.map-note-card__tab[aria-selected='true'] { border-color: var(--line); border-bottom-color: var(--surface); background: var(--surface); color: var(--text); font-weight: 600; }
-.map-note-card__pagectl { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
-.map-note-card__body { line-height: 1.65; min-height: 2.5em; overflow-wrap: anywhere; border-radius: var(--r-sm); padding: 2px 4px; }
-.map-note-card__body.is-editable { cursor: text; }
-.map-note-card__body.is-editable:hover { background: var(--bg-sunk); }
-.map-note-card__image img { max-width: 100%; border-radius: var(--r-sm); display: block; }
-.map-note-card__file { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.map-note-card__image label { position: relative; }
-.map-note-editor { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.map-note-editor__bar, .map-note-editor__slash { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); }
-.map-note-editor__src { margin-left: auto; font-family: var(--font-mono, ui-monospace, monospace); }
-.map-note-editor__slash { background: var(--surface); box-shadow: var(--shadow-1); }
-.map-note-editor__bubble { padding: 8px; border: 1px solid var(--primary-tint-line); border-radius: var(--r-sm); background: var(--primary-tint); }
-.map-note-editor__block { min-width: 0; }
-.map-note-editor .lib-para { min-height: 7.5em; resize: vertical; }
-.map-note-editor .lib-edittext { min-width: 0; overflow-x: auto; }
-/* 插入栏已有 [骰式]，库正文框自带的「骰子」按钮在笔记里不重复显示 */
-.map-note-editor [data-testid='block-dice'] { display: none; }
-.map-note-bubble { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 8px; }
-.map-note-bubble label { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); color: var(--text2); min-width: 90px; flex: 1 1 110px; }
-.map-note-bubble .lib-inline { flex-basis: 100%; }
-.map-note-read { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; }
-.map-note-read__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--line); color: var(--text2); font-size: var(--fs-sm); }
-.map-note-read__foot span { margin-right: auto; }
-.map-note-prompt__field { display: flex; flex-direction: column; gap: 4px; }
-.map-note-pick { display: flex; flex-direction: column; gap: 2px; }
-.map-note-pick__group h4 { margin: 8px 0 2px; color: var(--text2); font-size: var(--fs-xs); }
-.map-note-pick__row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.map-note-pick__row:hover:not(:disabled) { background: var(--bg-hover); }
-.map-note-pick__row:disabled { opacity: 0.45; cursor: not-allowed; }
-.map-note-pick__row small { color: var(--text3); font-size: var(--fs-xs); flex-shrink: 0; }
-.lib-hook { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; text-decoration: underline dotted; cursor: pointer; }
-.lib-hook:disabled { color: var(--text3); text-decoration: line-through; cursor: default; }
