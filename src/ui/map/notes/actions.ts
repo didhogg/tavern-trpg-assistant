@@ -47,7 +47,7 @@ export function pickNote(exclude: readonly string[]): Promise<string | null> {
 }
 
 /** [@引用] 分类抽屉（骨架 §7.8.4-1）：only = 只看某一类（[＋块▾] 库数值摘要块用）；mode = 默认插入方式。取消 = null。 */
-export function pickRef(opts: { only?: string; mode?: 'inline' | 'block' } = {}): Promise<RefAnswer | null> {
+export function pickRef(opts: { only?: string | string[]; mode?: 'inline' | 'block' } = {}): Promise<RefAnswer | null> {
   return askChoice<RefAnswer | null>({ key: 'map-note-ref', title: '插入引用', component: markRaw(RefPickPage), props: (onAnswer) => ({ ...opts, onAnswer }) }, null)
 }
 
@@ -59,6 +59,11 @@ export function pickImage(noteId: string, holder: string | null): Promise<{ imag
 /** [＋ 挂到其他地点 / 地图]（骨架 §7.8.3）：交回要素键或 scene:地图编号；取消 = null。 */
 export function pickAttach(noteId: string): Promise<string | null> {
   return askChoice<string | null>({ key: 'map-note-attach', title: '挂到其他地点 / 地图', component: markRaw(AttachPickPage), props: (onAnswer) => ({ noteId, onAnswer }) }, null)
+}
+
+/** [关联 → 相关地点 ＋]：同一个地点搜索抽屉（默认当前地图地点，可切全部地图 / 地图），交回要素键或 scene:地图编号；取消 = null。 */
+export function pickPlace(taken: string[], self: string): Promise<string | null> {
+  return askChoice<string | null>({ key: 'map-rel-place', title: '加相关地点', component: markRaw(AttachPickPage), props: (onAnswer) => ({ taken, self, onAnswer }) }, null)
 }
 
 /** 彻底删除笔记：先列它挂在哪（删了会一起摘掉；参考图不删）。 */

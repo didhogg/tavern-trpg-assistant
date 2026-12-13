@@ -13,6 +13,7 @@ import FeaturePanel from './FeaturePanel.vue'
 import FeatureLensHead from './FeatureLensHead.vue'
 import NoteHeldTab from '../notes/NoteHeldTab.vue'
 import FeatureLinksTab from './FeatureLinksTab.vue'
+import { relTab } from '../relations/state'
 import FeatureTriggersTab from './FeatureTriggersTab.vue'
 import FeatureInfoTab from './FeatureInfoTab.vue'
 import FeatureBatch from './FeatureBatch.vue'
@@ -157,7 +158,7 @@ for (const k of LAYER_KINDS) {
           const m = useMapStore()
           const scenes = targets(id)
           if (scenes.length === 1) m.open(scenes[0]!)
-          else if (m.ui) m.ui.detailTab[k.kind] = 'links'
+          else if (m.ui) { m.ui.detailTab[k.kind] = 'links'; relTab.feature = 'maps' }
         },
       }]),
     ],

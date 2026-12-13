@@ -129,7 +129,8 @@ describe('tavern-map 包 → 合同', () => {
     expect(fs[0]!.geometry).toEqual({ type: 'Point', coordinates: [100, 200] })
     expect(fs[0]!.properties?.sourceText).toBe('改过的说明')
     expect(fs[0]!.properties?.links).toEqual([{ id: 'u1', kind: 'custom', title: '我补的', url: 'https://example.org/x' }])
-    expect(JSON.stringify(m.layers)).not.toContain('笔记这次不进')
+    // 7b ⑨：个人笔记跟着进来（personalNote，collectNotes 写成手写笔记）；UNIT 3 时这条是「这次不进」
+    expect(fs[0]!.properties?.personalNote).toBe('笔记这次不进')
     expect(m.counts).toMatchObject({ customPins: 1, movedPins: 1 })
     expect(m.layers[0]!.style?.categories?.map((c) => c.name)).toEqual(['旅店', '我的图钉'])
   })

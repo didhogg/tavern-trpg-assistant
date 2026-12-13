@@ -17,7 +17,7 @@ await fixture('la', async ({ page, ev, settle, tid, row, seg, toastText, closeMo
   check('新建空白图默认仅本战役', !(await ev("lib.bases.some(b => b.name === '营地')")))
   check('左栏没有 (新建) 后缀', !(await row('营地').innerText()).includes('新建'))
   const menu = await rowMenu('营地')
-  check('行菜单照稿 7 项（无「更换底图」重复项）', menu.includes('版本与存到书架…') && menu.includes('地图设置与底图…') && !menu.some((t) => t.includes('更换底图')), menu.join('/'))
+  check('行菜单照稿 7 项（无「更换底图」重复项）', menu.includes('版本与存到书架…') && menu[0] === '地图编辑' && !menu.some((t) => t.includes('更换底图')), menu.join('/'))
 
   // ── 地图管理：唯一入口、两个视角、紧凑行 ──
   await tid('map-atlas-switch').click(); await settle(300)

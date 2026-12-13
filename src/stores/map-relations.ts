@@ -1,0 +1,98 @@
+// 地图 store 的 [关联] 段（UNIT 7b，骨架 §0.5 / §7.3.3，驾驶员 12-14）：要素 / 整张地图的轻字段（relatedPlaces / links / libRefs）读写 + 相关地点现算。
+//   不建关系表；规则全在 core/map/relations.ts，这里只接 store 的数据和写入口。只在 useMapStore 的 setup 里调用一次。
+import { computed, type ComputedRef } from 'vue'
+import { MAP_FLAG, type SceneData } from '../core/map/data'
+import { featureName, findFeature, setFeatureProps, type MapLayer } from '../core/map/layers'
+import { withSceneFlag } from '../core/map/ops'
+import type { Note, NoteHolder } from '../core/map/journal'
+import type { LayerLink } from '../core/map/tavern-map/layer-types'
+import { REL_FIELDS, areaMentions, containingRegions, holderKey, readKeys, readLinks, relatedRows, type Holder, type RelRow } from '../core/map/relations'
+
+type Row = Record<string, unknown>
+const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
+
+export interface MapRelationsDeps {
+  readOnly: ComputedRef<boolean>
+  allLayers: ComputedRef<MapLayer[]>
+  scenes: ComputedRef<SceneData[]>
+  notes: ComputedRef<Note[]>
+  holders: ComputedRef<Map<string, NoteHolder[]>>
+  /** 当前图上能画的区块层（场景像素）和要素代表点：算「所属区域」用。 */
+  regionLayers: ComputedRef<MapLayer[]>
+  featurePoint: (key: string) => { x: number; y: number } | null
+  write: (fn: (map: unknown) => Row) => void
+  edit: (id: string, change: (scene: Row) => Row) => Promise<void>
+}
+
+export function useMapRelations(d: MapRelationsDeps) {
+  const guard = () => { if (d.readOnly.value) throw new Error('只读，不能改') }
+  const feature = (key: string) => findFeature(d.allLayers.value, key)
+  const scene = (id: string) => d.scenes.value.find((s) => s._id === id) as Row | undefined
+  /** 轻字段原值（要素 properties / 地图 flags）。 */
+  function fieldOf(h: Holder, field: string): unknown {
+    if (h.kind === 'feature') return feature(h.key)?.feature.properties[field]
+    const f = scene(h.id)?.flags
+    const mine = isObject(f) ? f[MAP_FLAG] : null
+    return isObject(mine) ? mine[field] : undefined
+  }
+  async function setField(h: Holder, field: string, value: unknown[]): Promise<void> {
+    guard()
+    const v = value.length ? value : undefined
+    if (h.kind === 'scene') { if (!scene(h.id)) throw new Error('这张地图已经不在了'); await d.edit(h.id, (s) => withSceneFlag(s, field, v)); return }
+    const hit = feature(h.key)
+    if (!hit) throw new Error('这个东西已经不在图上了')
+    d.write((map) => setFeatureProps(map, hit.layer.id, [hit.feature.id], { [field]: v }))
+  }
+
+  // ───── 相关地点 ─────
+  const mentions = computed(() => new Map(d.notes.value.map((n) => [n.id, areaMentions(n.pages.map((p) => p.entries ?? []))])))
+  function regionsOf(h: Holder): string[] {
+    if (h.kind !== 'feature') return []
+    const hit = feature(h.key)
+    const at = d.featurePoint(h.key)
+    if (!hit || !at || !d.regionLayers.value.some((l) => l.id === hit.layer.id || l.scene === hit.layer.scene)) return []
+    return containingRegions(d.regionLayers.value, at, hit.layer.kind === 'region' ? h.key : undefined)
+  }
+  function relatedOf(h: Holder): RelRow[] {
+    const selfScene = h.kind === 'scene' ? h.id : feature(h.key)?.layer.scene ?? null
+    return relatedRows({ self: h, selfScene, layers: d.allLayers.value, scenes: d.scenes.value as unknown as Row[], mentions: mentions.value, holders: d.holders.value, regions: regionsOf(h) })
+  }
+  const manualOf = (h: Holder) => readKeys(fieldOf(h, REL_FIELDS.places))
+  async function addRelated(h: Holder, key: string): Promise<void> {
+    if (key === holderKey(h)) throw new Error('不能关联自己')
+    const now = manualOf(h)
+    if (!now.includes(key)) await setField(h, REL_FIELDS.places, [...now, key])
+  }
+  /** [×] 只拿掉手动关联，笔记正文里的 @引用不动。 */
+  const removeRelated = (h: Holder, key: string) => setField(h, REL_FIELDS.places, manualOf(h).filter((k) => k !== key))
+  /** 目标的名字和所在图；已删 = null。 */
+  function placeInfo(key: string): { name: string; scene: string; sceneName: string; isMap: boolean } | null {
+    if (key.startsWith('scene:')) { const s = scene(key.slice(6)); return s ? { name: String(s.name), scene: String(s._id), sceneName: '', isMap: true } : null }
+    const hit = feature(key)
+    return hit ? { name: featureName(hit.layer, hit.feature), scene: hit.layer.scene, sceneName: String(scene(hit.layer.scene)?.name ?? ''), isMap: false } : null
+  }
+
+  // ───── 网页链接（自己的 + 挂着的笔记里带的，后者只看） ─────
+  const linksOf = (h: Holder): LayerLink[] => readLinks(fieldOf(h, REL_FIELDS.links))
+  function noteLinksOf(h: Holder): Array<LayerLink & { note: string }> {
+    const ids = h.kind === 'feature' ? [...d.holders.value].filter(([, hs]) => hs.some((x) => x.kind === 'feature' && x.key === h.key)).map(([n]) => n) : [...d.holders.value].filter(([, hs]) => hs.some((x) => x.kind === 'scene' && x.scene === h.id)).map(([n]) => n)
+    return d.notes.value.filter((n) => ids.includes(n.id)).flatMap((n) => readLinks(n.links).map((l) => ({ ...l, id: `${n.id}:${l.url}`, note: n.id })))
+  }
+  async function addLink(h: Holder, link: { title: string; url: string }): Promise<void> {
+    const url = link.url.trim()
+    if (!/^https?:\/\//i.test(url)) throw new Error('网址要以 http:// 或 https:// 开头')
+    const now = linksOf(h)
+    if (now.some((l) => l.url === url)) throw new Error('这个网址已经在了')
+    await setField(h, REL_FIELDS.links, [...now, { id: `link:${Date.now().toString(36)}`, kind: 'custom', title: link.title.trim() || url, url }])
+  }
+  const removeLink = (h: Holder, id: string) => setField(h, REL_FIELDS.links, linksOf(h).filter((l) => l.id !== id))
+  /** 抓到 / 粘贴的正文记在链接上（tavern-map 同样记 text / fetchedAt / status）。 */
+  const setLinkText = (h: Holder, id: string, text: string, status: string) => setField(h, REL_FIELDS.links, linksOf(h).map((l) => (l.id === id ? { ...l, text, status, fetchedAt: Date.now() } : l)))
+
+  // ───── 绑定库内容（作者原样标签 / 人物链接） ─────
+  const libRefsOf = (h: Holder): string[] => readKeys(fieldOf(h, REL_FIELDS.lib))
+  async function addLibRef(h: Holder, tag: string): Promise<void> { const now = libRefsOf(h); if (!now.includes(tag)) await setField(h, REL_FIELDS.lib, [...now, tag]) }
+  const removeLibRef = (h: Holder, tag: string) => setField(h, REL_FIELDS.lib, libRefsOf(h).filter((t) => t !== tag))
+
+  return { relatedOf, addRelated, removeRelated, placeInfo, linksOf, noteLinksOf, addLink, removeLink, setLinkText, libRefsOf, addLibRef, removeLibRef }
+}

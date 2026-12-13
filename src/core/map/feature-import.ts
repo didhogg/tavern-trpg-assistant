@@ -4,7 +4,8 @@
 // 坐标：图片包 0..1 × 图宽高；网墨卡托瓦片包 = 世界坐标按 coords.ts mercatorFrame 换成场景像素（同 P8-0 §4 的换算，深水城 1016 点实测对上）。
 // 要素属性原样（tavern-map 的字段名不改），只把坐标拿出来放进几何。
 import type { Feature, Geometry, Position } from 'geojson'
-import type { LayerMapPackage, LayerMarker, LayerTileConfig } from './tavern-map/layer-types'
+import type { LayerLink, LayerMapPackage, LayerMarker, LayerTileConfig } from './tavern-map/layer-types'
+type Row = Record<string, unknown>
 import type { BackupPersonal } from './tavern-map/layer-backup'
 import type { ParsedTable } from './tavern-map/overlay-read'
 import { detectFields } from './tavern-map/overlay-detect'
@@ -39,8 +40,8 @@ export interface PackageMap {
   grid?: NonNullable<LayerMapPackage['grid']>
 }
 
-/** tavern-map 包 → 一张场景的东西。personal = 备份包里的个人数据：这次取图钉（自建的、挪过的；驾驶员 12-12）和挂在地点上的改过的来源文字、补的链接；
- * 笔记、网页抓取文字、AI 勾选等 UNIT 7 / 9 再导同一个包补上。
+/** tavern-map 包 → 一张场景的东西。personal = 备份包里的个人数据：图钉（自建的、挪过的；驾驶员 12-12）、挂在地点上的改过的来源文字、补的链接；
+ * 7b 补上：个人笔记（地点 / 区块 / 道路，记成 personalNote，collectNotes 写成手写笔记）、网页抓取文字（记在链接的 text 上，tavern-map 同样）。AI 勾选等 UNIT 9。
  * 网墨卡托瓦片包：数据跟着它自己的瓦片底图 = 场景像素（默认）；放进别的图（或只要数据）= 经纬度（lnglat），换算精确，到了网墨卡托底图上照样对得上。 */
 export function packageToMap(pkg: LayerMapPackage, personal: BackupPersonal | null = null, opts: { mercator?: 'px' | 'lnglat' } = {}): PackageMap {
   let toPx: (x: number, y: number) => [number, number]
@@ -72,10 +73,15 @@ export function packageToMap(pkg: LayerMapPackage, personal: BackupPersonal | nu
   const markers: LayerMarker[] = [...pkg.markers.map((m) => (moved[m.id] ? { ...m, x: moved[m.id]!.x, y: moved[m.id]!.y } : m)), ...(pins?.customPins ?? [])]
   const edited = personal?.sources ?? {}
   const added = personal?.links ?? {}
+  const notes = personal?.notes ?? {}
+  // 抓取文字：导入的来源链接按「地点:链接」记，用户链接按网址记（tavern-map BackupPersonal）
+  const textOf = (id: string, l: LayerLink): LayerLink => { const t = personal?.sourceLinkText?.[`${id}:${l.id}`]?.text ?? personal?.linkTexts?.[l.url]; return t && !l.text ? { ...l, text: t } : l }
+  const mine = (key: string): Row => (notes[key]?.trim() ? { personalNote: notes[key] } : {})
   const place = (m: LayerMarker): Feature => {
     const { id, x, y, ...props } = m
-    const links = [...(props.links ?? []), ...(added[id] ?? [])]
-    return { type: 'Feature', id, geometry: { type: 'Point', coordinates: toPx(x, y) }, properties: { ...props, ...(links.length ? { links } : {}), ...(edited[id] ? { sourceText: edited[id] } : {}) } }
+    const links = [...(props.links ?? []), ...(added[id] ?? [])].map((l) => textOf(id, l))
+    const sourceLinks = props.sourceLinks?.map((l) => textOf(id, l))
+    return { type: 'Feature', id, geometry: { type: 'Point', coordinates: toPx(x, y) }, properties: { ...props, ...(sourceLinks ? { sourceLinks } : {}), ...(links.length ? { links } : {}), ...(edited[id] ? { sourceText: edited[id] } : {}), ...mine(id) } }
   }
   const ring = (r: Array<[number, number]>): Position[] => { const out = r.map(([x, y]) => toPx(x, y)); const a = out[0], b = out[out.length - 1]; if (a && b && (a[0] !== b[0] || a[1] !== b[1])) out.push([...a]); return out }
   const source = { kind: pkg.source, key: pkg.sourceKey ?? pkg.id, ...(pkg.sourceLabel ? { label: pkg.sourceLabel } : {}), ...(pkg.sourceUrl ? { url: pkg.sourceUrl } : {}) }
@@ -94,14 +100,14 @@ export function packageToMap(pkg: LayerMapPackage, personal: BackupPersonal | nu
       data: collection(pkg.regions.map(({ id, polygons, labelX, labelY, ...props }) => {
         const label = labelX !== undefined && labelY !== undefined ? toPx(labelX, labelY) : null
         // （经纬度时 labelX / labelY 也是经纬度，和几何同一种坐标）
-        return { type: 'Feature', id, geometry: polygons.length === 1 ? { type: 'Polygon', coordinates: [ring(polygons[0]!)] } : { type: 'MultiPolygon', coordinates: polygons.map((r) => [ring(r)]) }, properties: { ...props, ...(label ? { labelX: label[0], labelY: label[1] } : {}) } }
+        return { type: 'Feature', id, geometry: polygons.length === 1 ? { type: 'Polygon', coordinates: [ring(polygons[0]!)] } : { type: 'MultiPolygon', coordinates: polygons.map((r) => [ring(r)]) }, properties: { ...props, ...(label ? { labelX: label[0], labelY: label[1] } : {}), ...mine(`region:${id}`) } }
       })),
     })
   }
   if (pkg.streets?.length) {
     layers.push({
       name: kindLabel('road'), kind: 'road', space, fields: { name: 'name', category: 'type' }, source: { ...source, key: `${source.key}#road` },
-      data: collection(pkg.streets.map(({ id, points, ...props }) => ({ type: 'Feature', id, geometry: { type: 'LineString', coordinates: points.map(([x, y]) => toPx(x, y)) }, properties: props }))),
+      data: collection(pkg.streets.map(({ id, points, ...props }) => ({ type: 'Feature', id, geometry: { type: 'LineString', coordinates: points.map(([x, y]) => toPx(x, y)) }, properties: { ...props, ...mine(`road:${id}`) } }))),
     })
   }
   return {

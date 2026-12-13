@@ -203,6 +203,7 @@ try {
 
   // ───── 5 [关联 → 参考图] ─────
   await tid('map-detail-tab-links').click(); await settle(400)
+  await tid('rel-tab-images').click(); await settle(300)  // 7b：[关联] 每类一个子页签
   check('[关联] 有「参考图」一栏，收进来的图在', await tid('ref-image').count() === 1)
   await shot('10-参考图')
   await tid('ref-image-x').click(); await settle(400)

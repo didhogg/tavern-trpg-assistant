@@ -96,8 +96,14 @@ watch(
     if (now < before) restoreScrolls()
     if (now < before && before > 0) {
       const target = pushedFrom.pop() ?? null
-      if (target && target.isConnected && target.getClientRects().length > 0) restore(target)
+      // 只把焦点还回弹窗里面的元素：一打开就推二级页时（例：[+ 导入] = 地图管理 + 二级页），记下的是弹窗外的按钮，还回去 Esc 就失灵了
+      if (target && target.isConnected && target.getClientRects().length > 0 && cardEl.value?.contains(target)) restore(target)
       else focusInto()
+      // 退回时上一页还没拆完，焦点可能落在正被拆掉的元素上：拆完若焦点不在弹窗里，再放回来（同下面换页的做法）
+      setTimeout(() => {
+        const active = deepActive()
+        if (rootEl.value && modal.depth > 0 && (!active || !active.closest('.trpg-modal, .trpg-dice'))) focusInto()
+      }, 200)
     } else if (now !== before || key !== beforeKey) {
       focusInto()
       // 从下拉菜单里选了项再换页时，菜单关闭的瞬间会把焦点带走（焦点陷阱 + 元素被移除）：关完后若焦点不在弹窗里，再放回来

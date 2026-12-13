@@ -57,7 +57,8 @@ function save() {
   catch (e) { reportError(e, '修改基本信息失败') }
 }
 /** 原始属性表：tavern-map 区块的 properties（成对数组）原样摊开；其余字段排除上面已显示的和坐标类。 */
-const SKIP = new Set(['tags', 'note', 'images', 'name', 'description', 'sourceText', 'sourceLinks', 'links', 'sourceUrl', 'sourceTitle', 'labelX', 'labelY', 'to', 'properties', 'custom', 'createdAt', 'updatedAt'].map((k) => k.toLowerCase()))
+// 7b：[关联] 的轻字段（relatedPlaces / links / libRefs）在 [关联] 子页签里看，这里不重复列
+const SKIP = new Set(['tags', 'note', 'images', 'name', 'description', 'sourceText', 'sourceLinks', 'sourceUrl', 'sourceTitle', 'labelX', 'labelY', 'to', 'properties', 'custom', 'createdAt', 'updatedAt', 'personalNote', ...Object.values(REL_FIELDS)].map((k) => k.toLowerCase()))
 const rows = computed(() => {
   const p = props0.value
   const out: Array<[string, string]> = []
@@ -77,6 +78,7 @@ const visible = computed(() => {
     return !key.endsWith('Id') && !SKIP.has(k.toLowerCase()) && !fields.has(k) && !shown.value.includes(value.trim())
   })
 })
+import { REL_FIELDS } from '../../../core/map/relations'
 </script>
 
 <template>

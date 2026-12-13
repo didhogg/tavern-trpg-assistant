@@ -7,10 +7,12 @@ import { useMapStore } from '../../../stores/map'
 import Icon from '../../kit/Icon.vue'
 import { refSources, type RefAnswer, type RefItem } from './registry'
 
-const props = defineProps<{ only?: string; mode?: 'inline' | 'block'; onAnswer: (v: RefAnswer | null) => void }>()
+const props = defineProps<{ only?: string | string[]; mode?: 'inline' | 'block'; onAnswer: (v: RefAnswer | null) => void }>()
 const map = useMapStore()
-const sources = computed(() => refSources.value.filter((s) => !props.only || s.id === props.only))
-const tab = ref(props.only ?? 'all')
+// only：一类 = 不出分类页签；几类（7b 绑定库内容 = 人物 + 库资料）= 只出这几类的页签
+const only = computed(() => (props.only === undefined ? null : ([] as string[]).concat(props.only)))
+const sources = computed(() => refSources.value.filter((s) => !only.value || only.value.includes(s.id)))
+const tab = ref(typeof props.only === 'string' ? props.only : 'all')
 const scope = ref<'scene' | 'all'>('scene')
 const mode = ref<'inline' | 'block'>(props.mode ?? 'inline')
 const sub = ref('')
@@ -55,7 +57,7 @@ function onKey(e: KeyboardEvent): void {
 <template>
   <div class="trpg-confirm map-ref-pick" data-testid="note-ref-page">
     <input v-model="q" class="map-input" type="search" placeholder="输入名字搜索…" aria-label="搜要引用的东西" data-autofocus data-testid="note-ref-search" @keydown="onKey">
-    <div v-if="!only" class="map-ref-pick__tabs" role="tablist" aria-label="分类">
+    <div v-if="!only || only.length > 1" class="map-ref-pick__tabs" role="tablist" aria-label="分类">
       <button class="map-chip" type="button" role="tab" :aria-selected="tab === 'all'" data-testid="note-ref-tab-all" @click="tab = 'all'">全部</button>
       <button v-for="s in sources" :key="s.id" class="map-chip" type="button" role="tab" :aria-selected="tab === s.id" :data-testid="`note-ref-tab-${s.id}`" @click="tab = s.id"><Icon :name="s.icon" :size="12" />{{ s.label }}</button>
     </div>

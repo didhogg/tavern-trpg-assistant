@@ -74,7 +74,11 @@ export class EntryLinks {
   /** 搜索定位用：已发布库版本里一套一类的「编号 → 出处」（P7-6 locateMany）。 */
   private readonly hashIndex = new Map<string, Promise<Map<string, string | null>>>()
 
-  constructor(private readonly lib: LibraryService, readonly docs: DocumentStore) {}
+  /**
+   * otherLang：一条官方条目在另一种语言里是哪一条（counterpart.ts，作者配对表）。中文库的条目编号按中文名算，
+   * 用英文名写的链接（tavern-map / FVTT / 英文冒险导进来的正文、老笔记）在中文库里按编号找不到，就经配对表换成中文那一条。
+   */
+  constructor(private readonly lib: LibraryService, readonly docs: DocumentStore, private readonly otherLang?: (ref: { set: string; prop: string; hash: string }) => Promise<{ status: string; refs: Array<{ set: string; prop: string; hash: string }> }>) {}
 
   reset(): void {
     this.corpora.clear()
@@ -238,6 +242,19 @@ export class EntryLinks {
     return meta ? this.resolveMeta(codeSet, meta, view) : null
   }
 
+  /** 本语言里找不到：把编号当成配对语言（英文）的编号，经作者配对表换成本语言那一条再找。配到多条取第一条。 */
+  private async viaOtherLang(codeSet: string, meta: TagMeta, view: LibraryView): Promise<Located | null> {
+    const pair = officialSourceOf(codeSet).pair
+    if (!this.otherLang || !pair) return null
+    for (const prop of meta.props) {
+      const c = await this.otherLang({ set: pair, prop, hash: meta.hash }).catch(() => null)
+      const ref = c?.status === 'found' || c?.status === 'ambiguous' ? c.refs[0] : undefined
+      const located = ref ? await this.locate(codeSet, prop, ref.hash, view) : null
+      if (located) return located
+    }
+    return null
+  }
+
   async resolveMeta(codeSet: string, meta: TagMeta, viewArg?: LibraryView): Promise<ResolvedTag> {
     const view = viewArg ?? await this.lib.currentView()
     let located: Located | null = null
@@ -245,6 +262,7 @@ export class EntryLinks {
       located = await this.locate(codeSet, prop, meta.hash, view)
       if (located) break
     }
+    if (!located) located = await this.viaOtherLang(codeSet, meta, view)
     const document = located?.kind === 'document' ? parseDocumentHash(meta.hash, [located.id!]) : null
     const part = meta.part ?? (document ? { chapter: document.chapter, section: document.header } : null)
     return { tag: meta.tag, name: meta.name, displayText: meta.displayText, source: meta.source, page: meta.page, hash: meta.hash, ...(part ? { part } : {}), located }

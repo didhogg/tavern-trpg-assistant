@@ -15,6 +15,7 @@ import { useImageSrc } from '../../kit/use-image'
 import { reportError } from '../actions'
 import { askName, confirmDeleteNote, openNote, pickFolder } from './actions'
 import NoteDocEditor from './editor/NoteDocEditor.vue'
+import FvttHtml from './FvttHtml.vue'
 
 const props = defineProps<{ id: string; holder: string | null; startOpen?: boolean; startEditing?: boolean; grouped?: boolean }>()
 const emit = defineEmits<{ started: [] }>()
@@ -25,11 +26,10 @@ provide(DICE_SOURCE, computed(() => note.value?.name ?? ''))
 const open = ref(false)
 const editing = ref(false)
 const page = computed(() => note.value?.pages[0] ?? null)
-const htmlText = (h: string) => h.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 const preview = computed(() => {
   const n = note.value
   if (!n) return ''
-  return n.text.split('\n').slice(1).map((x) => x.replace(/\{@\w+\s([^|}]*)[^}]*\}/g, '$1').trim()).find(Boolean)?.slice(0, 80) ?? ''
+  return n.text.split('\n').slice(1).map((x) => x.replace(/\{@\w+\s([^}]*)\}/g, (_m, c: string) => { const p = c.split('|'); return p[2] || p[0] || '' }).trim()).find(Boolean)?.slice(0, 80) ?? ''
 })
 const imgSrc = useImageSrc(() => (page.value?.type === 'image' ? page.value.src : null))
 
@@ -113,7 +113,7 @@ async function onMenu(k: string): Promise<void> {
       <input v-if="editing" ref="titleBox" v-model="title" class="map-input map-note-item__titlebox" aria-label="笔记标题" placeholder="标题" data-testid="note-title" @blur="saveTitle" @keydown.enter.prevent="saveTitle(); doc?.focus()">
       <template v-if="page">
         <img v-if="page.type === 'image'" class="map-note-item__img" :src="imgSrc ?? undefined" :alt="page.name" referrerpolicy="no-referrer">
-        <p v-else-if="page.html" class="map-note-item__html">{{ htmlText(page.html) }}</p>
+        <FvttHtml v-else-if="page.html" :html="page.html" />
         <NoteDocEditor v-else ref="doc" :entries="page.entries ?? []" :editable="editing" :note-id="note.id" :holder="holder" @change="onBody" />
       </template>
       <p v-if="note.pages.length > 1" class="map-note-item__hint">共 {{ note.pages.length }} 页（导入的旧日志），点右上 [放大] 看全部</p>

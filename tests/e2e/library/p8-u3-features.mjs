@@ -152,7 +152,8 @@ try {
   check('存档里的图层：三层、像素坐标、说明转成笔记', (await ev(`JSON.stringify(camp.workspace.data.map.layers.map(l => [l.kind, l.space, l.data.features.length]))`)) === '[["place","px",4],["region","px",2],["road","px",1]]'
     && (await ev(`JSON.stringify(camp.workspace.data.map.journal)`)).includes('改过的旅店说明'))
   check('挪过的图钉用新位置（0.75 × 1000）', (await ev(`camp.workspace.data.map.layers[0].data.features.find(f => f.id === 'm2').geometry.coordinates[0]`)) === 750)
-  check('笔记没进存档', !(await ev(`JSON.stringify(camp.workspace.data.map)`)).includes('这条笔记这次不导入'))
+  // 7b ⑨（UNIT 3 旧账）：tavern-map 包里的个人笔记跟着导入，成一条手写笔记（没有 origin）挂在那个地点上
+  check('个人笔记导成手写笔记挂上', await ev(`(() => { const j = camp.workspace.data.map.journal.find(j => JSON.stringify(j.pages).includes('这条笔记这次不导入')); return !!j && !j.flags['trpg-assistant'].origin && camp.workspace.data.map.layers.some(l => l.data.features.some(f => (f.properties.note ?? []).includes(j._id))) })()`))
 
   // 点画布上的地点 → 详情
   let pt = await screenOf(500, 400)
@@ -173,6 +174,7 @@ try {
   await noteCard.locator('[data-testid="note-item-head"]').click(); await settle(400)
   const note = await noteCard.innerText()
   await tid('map-detail-tab-links').click(); await settle(200)
+  await tid('rel-tab-links').click(); await settle(200)  // 7b：[关联] 每类一个子页签，网页链接在自己的子页签
   const links = await tid('map-detail').innerText()
   await tid('map-detail-tab-notes').click(); await settle(300)
   check('笔记包含改过的说明和来源链接',note.includes('改过的旅店说明') && links.includes('维基条目'))
@@ -261,7 +263,7 @@ try {
   await tid('map-batch-cancel').click(); await settle(200)
   await page.locator('[data-testid="map-batch-row"][data-feature="m1"] td').nth(1).click(); await settle(500)
   await tid('map-detail-tab-links').click()
-  check('点清单的行：右栏详情 = 跃马旅店，通往有按钮，[进入子图] 能点', (await tid('map-detail-name').innerText()) === '跃马旅店' && (await has('map-feature-to')) && !(await tid('map-detail-actions').getByRole('button', { name: /进入子图/ }).isDisabled()))
+  check('点清单的行：右栏详情 = 跃马旅店，通往有按钮，[进入子图] 能点', (await tid('map-detail-name').innerText()) === '跃马旅店' && (await has('rel-map-row')) && !(await tid('map-detail-actions').getByRole('button', { name: /进入子图/ }).isDisabled()))
   await page.locator('[data-testid="map-batch-row"][data-feature="c1"] .trpg-check').click(); await settle(200)
   await tid('map-batch-delete').click(); await settle(400)
   await page.locator('.trpg-modal').getByRole('button', { name: '删除' }).click(); await settle(500)

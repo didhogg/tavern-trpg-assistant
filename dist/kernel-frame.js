@@ -9049,6 +9049,10 @@ function uf() {
 		mapJournal: async (e) => {
 			let t = cf.CONFIG.JournalEntry.documentClass;
 			return new t(structuredClone(e.data)).toObject();
+		},
+		mapEnrich: async (e) => {
+			let t = cf.foundry.applications.ux.TextEditor.implementation;
+			return String(await t.enrichHTML(cf.foundry.utils.cleanHTML(String(e ?? "")), { secrets: !1 }));
 		}
 	};
 }

@@ -3,27 +3,35 @@
 //   缩略图点了看大图，[×] 拿掉（只拿掉参考图，笔记正文里引用的图照样在）；[＋] 上传本机图片（存档图片库）或贴网址。
 //   笔记插图勾了「收进参考图」、没挂接的笔记挂上来时，图会自动进到这里（stores/map-notes.ts）。
 import { computed, ref } from 'vue'
+import type { Holder } from '../../../core/map/relations'
 import { useMapStore } from '../../../stores/map'
 import Icon from '../../kit/Icon.vue'
 import { reportError } from '../actions'
 import { openImage } from './actions'
 import ImageThumb from './ImageThumb.vue'
 
-const props = defineProps<{ featureKey: string }>()
+// 7b：要素和整张地图共用（holder；旧写法 featureKey 照旧认）
+const props = defineProps<{ featureKey?: string; holder?: Holder }>()
 const map = useMapStore()
 const ro = computed(() => map.readOnly)
-const images = computed(() => map.featureImages(props.featureKey))
+const h = computed<Holder>(() => props.holder ?? { kind: 'feature', key: props.featureKey ?? '' })
+const images = computed(() => (h.value.kind === 'scene' ? map.sceneImages(h.value.id) : map.featureImages(h.value.key)))
+async function setAll(list: { src: string; title?: string }[]): Promise<void> {
+  const x = h.value
+  if (x.kind === 'scene') await map.setSceneImages(x.id, list)
+  else map.setFeatureImages(x.key, list)
+}
 const adding = ref(false)
 const url = ref('')
 const busy = ref(false)
-function add(src: string): void { try { map.setFeatureImages(props.featureKey, [...images.value.filter((x) => x.src !== src), { src }]); url.value = ''; adding.value = false } catch (e) { reportError(e, '参考图没加上') } }
+async function add(src: string): Promise<void> { try { await setAll([...images.value.filter((x) => x.src !== src), { src }]); url.value = ''; adding.value = false } catch (e) { reportError(e, '参考图没加上') } }
 async function upload(e: Event): Promise<void> {
   const f = (e.target as HTMLInputElement).files?.[0]
   if (!f) return
   busy.value = true
-  try { add(await map.storeImage(f)) } catch (err) { reportError(err, '图片没存上') } finally { busy.value = false }
+  try { await add(await map.storeImage(f)) } catch (err) { reportError(err, '图片没存上') } finally { busy.value = false }
 }
-function remove(src: string): void { try { map.removeFeatureImage(props.featureKey, src) } catch (e) { reportError(e, '参考图没拿掉') } }
+async function remove(src: string): Promise<void> { try { await setAll(images.value.filter((x) => x.src !== src)) } catch (e) { reportError(e, '参考图没拿掉') } }
 </script>
 
 <template>

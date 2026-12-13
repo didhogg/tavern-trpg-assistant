@@ -100,7 +100,7 @@ function togglePick(save: string, m: string, on: boolean): void {
       </template>
 
       <template v-else-if="tab === 'file'">
-        <div class="map-drop" role="button" tabindex="0" :data-over="over" data-testid="map-transfer-drop" @click="picker?.click()" @keydown.enter.prevent="picker?.click()" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="over = false; onFiles([...($event.dataTransfer?.files ?? [])])">
+        <div class="map-drop" role="button" tabindex="0" data-autofocus :data-over="over" data-testid="map-transfer-drop" @click="picker?.click()" @keydown.enter.prevent="picker?.click()" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="over = false; onFiles([...($event.dataTransfer?.files ?? [])])">
           <Icon name="upload-simple" /><span>选择图片、地图包或战役地图数据（.zip / .uvtt / .trpgsave …）</span>
         </div>
         <input ref="picker" type="file" multiple hidden data-testid="map-transfer-file" @change="onFiles([...(($event.target as HTMLInputElement).files ?? [])])">

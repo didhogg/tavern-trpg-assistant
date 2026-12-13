@@ -1,22 +1,24 @@
 <script setup lang="ts">
 // [＋ 挂到其他地点 / 地图]（骨架 §7.8.3 挂接控制台）：两类——地点要素（默认当前地图，可切全部地图）、地图（地图说明 = 官方 Scene.journal，一张图只放一条，换掉时写明）。
+//   7b [关联 → 相关地点 ＋] 也用这一页（taken = 已关联的，不能再选；self = 自己）。
 import { computed, ref } from 'vue'
 import { useMapStore } from '../../../stores/map'
 import { featureName } from '../../../core/map/layers'
 import Icon from '../../kit/Icon.vue'
 
-const props = defineProps<{ noteId: string; onAnswer: (v: string | null) => void }>()
+const props = defineProps<{ noteId?: string; taken?: string[]; self?: string; onAnswer: (v: string | null) => void }>()
 const map = useMapStore()
 const kind = ref<'feature' | 'map'>('feature')
 const scope = ref<'scene' | 'all'>('scene')
 const q = ref('')
-const held = computed(() => new Set((map.holders.get(props.noteId) ?? []).map((h) => (h.kind === 'scene' ? `scene:${h.scene}` : h.key))))
+const held = computed(() => new Set([...(props.taken ?? (props.noteId ? (map.holders.get(props.noteId) ?? []).map((h) => (h.kind === 'scene' ? `scene:${h.scene}` : h.key)) : [])), ...(props.self ? [props.self] : [])]))
+const heldLabel = (k: string) => (k === props.self ? '自己' : props.taken ? '已关联' : '已挂')
 const hit = (t: string) => !q.value.trim() || t.toLowerCase().includes(q.value.trim().toLowerCase())
 const names = computed(() => new Map(map.scenes.map((s) => [s._id, s.name])))
 const rows = computed(() => {
   if (kind.value === 'map') {
     return map.scenes.filter((s) => hit(s.name)).map((s) => {
-      const other = typeof (s as { journal?: unknown }).journal === 'string' && (s as { journal?: string }).journal !== props.noteId ? map.noteById.get((s as { journal?: string }).journal!) : null
+      const other = props.noteId && typeof (s as { journal?: unknown }).journal === 'string' && (s as { journal?: string }).journal !== props.noteId ? map.noteById.get((s as { journal?: string }).journal!) : null
       return { key: `scene:${s._id}`, icon: 'map-trifold', label: s.name, badge: other ? `会换掉现在的说明「${other.name || '无标题'}」` : map.atlasName(map.atlasOf(s)) }
     })
   }
@@ -39,7 +41,7 @@ const rows = computed(() => {
     </div>
     <div class="trpg-confirm__scroll map-note-pick">
       <button v-for="r in rows" :key="r.key" class="map-note-pick__row" type="button" :disabled="held.has(r.key)" data-testid="note-attach-row" @click="onAnswer(r.key)">
-        <span><Icon :name="r.icon" :size="14" />{{ r.label }}</span><small>{{ held.has(r.key) ? '已挂' : r.badge }}</small>
+        <span><Icon :name="r.icon" :size="14" />{{ r.label }}</span><small>{{ held.has(r.key) ? heldLabel(r.key) : r.badge }}</small>
       </button>
       <p v-if="!rows.length" class="map-empty">没有找到</p>
     </div>

@@ -8,7 +8,8 @@ import { isBlank, levelsOf } from '../../core/map/data'
 import type { MapTreeNode } from '../../core/map/tree'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
-import { confirmDelete, openImport, openSettings } from './actions'
+import { confirmDelete, openImport } from './actions'
+import { openMapEdit } from './scene-edit/actions'
 import { openDataImport } from './features/actions'
 import { exportPage, openManage, updatePage } from './library/actions'
 
@@ -29,7 +30,7 @@ const mark = computed(() => map.sceneMark(s.value._id))
 const dotTip = computed(() => `相对书架 v${mark.value.seq ?? '?'} 有 ${mark.value.changes} 处改动`)
 const newer = computed(() => map.newerShown(s.value._id))
 const items = computed(() => [
-  { key: 'settings', label: '地图设置与底图…', ...off.value },
+  { key: 'edit', label: '地图编辑' },
   { key: 'data', label: '要素数据（导入 / 管理）…', ...off.value },
   { key: 'child', label: '新建子地图…', ...off.value },
   { key: 'move', label: '移至其他地图集…', ...off.value },
@@ -39,7 +40,7 @@ const items = computed(() => [
 ])
 function onMenu(key: string): void {
   const id = s.value._id
-  if (key === 'settings') openSettings(id)
+  if (key === 'edit') openMapEdit(id)
   else if (key === 'data') openDataImport(id, { manage: true })
   else if (key === 'child') openImport({ parent: id, title: `新建「${s.value.name}」的子地图` })
   else if (key === 'move' || key === 'manage') openManage({ view: 'campaign', expand: id, move: key === 'move' })

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 底部「批量清单」（UNIT 3，骨架 §7.4.2）：一层的要素排成表，能搜名字、只看画布视野里的；
-// 列 ☐ | 名称 | 上级 / 分类 | 通往（列登记表 BATCH_COLUMNS：UNIT 7 / 8 / 9 再加笔记 / 触发 / AI 列）；
-// 勾选后 [改上级 / 分类 ▾] [链接到地图 ▾] [删除] [取消]；点行（非勾选处）= 画布居中 + 右栏详情。
+// 列 ☐ | 名称 | 上级 / 分类 | 通往 | 笔记（列登记表 BATCH_COLUMNS：UNIT 8 / 9 再加触发 / AI 列）；
+// 勾选后 [改上级 / 分类 ▾] [链接到… ▾]（地图 = 批量设 ④；相关地点 / 库内容 / 网页 = 批量加关联轻字段，7b）[打标签]（给挂着的笔记加标签）[删除] [取消]；
+// 点行（非勾选处）= 画布居中 + 右栏详情。
 // 写都走 store（setFeatures / removeFeatures），这里不算数据。
 import { computed, ref, watch } from 'vue'
 import { useMapStore } from '../../../stores/map'
@@ -13,6 +14,8 @@ import GroupCheck from '../../kit/GroupCheck.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'
 import { askConfirm } from '../../kit/confirm'
 import { reportError } from '../actions'
+import { noteRefs } from '../../../core/map/journal'
+import { askName, pickPlace, pickRef } from '../notes/actions'
 
 const map = useMapStore()
 const toast = useToastStore()
@@ -34,6 +37,7 @@ const BATCH_COLUMNS = [
   { id: 'name', label: '名称', value: (l: MapLayer, f: MapFeature) => featureName(l, f) },
   { id: 'parent', label: '上级 / 分类', value: (l: MapLayer, f: MapFeature) => [featureParent(l, f) ? regionNames.value.get(featureParent(l, f)!) ?? featureParent(l, f) : null, categoryName(l, featureCategory(l, f))].filter(Boolean).join(' · ') },
   { id: 'to', label: '通往', value: (_l: MapLayer, f: MapFeature) => featureTo(f).map(sceneName).filter(Boolean).join('、') },
+  { id: 'note', label: '笔记', value: (_l: MapLayer, f: MapFeature) => { const ns = noteRefs(f.properties.note).map((n) => map.noteById.get(n)).filter((n) => !!n); return ns.length ? `${ns.length} 条 · ${ns[0]!.name}` : '' } },
 ]
 const LIMIT = 300
 const all = computed(() => {
@@ -80,10 +84,39 @@ function reassign(key: string): void {
     toast.push('success', `已改 ${ids.value.length} 项`)
   } catch (e) { reportError(e, '批量修改没成功') }
 }
-const linkItems = computed(() => [...map.flat.filter((n) => n.scene._id !== map.current?._id).map((n) => ({ key: n.scene._id, label: `${'　'.repeat(n.depth)}${n.scene.name}` })), { key: '__clear__', label: '清除「通往」' }])
+const linkItems = computed(() => [
+  { key: '__place__', label: '相关地点…', icon: 'map-pin' }, { key: '__lib__', label: '人物 / 库内容…', icon: 'book-open' }, { key: '__web__', label: '网页链接…', icon: 'globe' },
+  ...map.flat.filter((n) => n.scene._id !== map.current?._id).map((n, i) => ({ key: n.scene._id, label: `通往 ${'　'.repeat(n.depth)}${n.scene.name}`, ...(i ? {} : { sep: true }) })), { key: '__clear__', label: '清除「通往」' },
+])
+const holders = () => { const l = layer.value; return l ? ids.value.map((id) => ({ kind: 'feature' as const, key: `${l.id}/${id}` })) : [] }
+/** 链接到相关地点 / 库内容 / 网页：每个选中的地点各加一条（同 [关联] 里的 [＋]）。 */
+async function linkMore(key: string): Promise<void> {
+  const hs = holders()
+  try {
+    if (key === '__place__') { const k = await pickPlace([], ''); if (!k) return; for (const h of hs) if (h.key !== k) await map.addRelated(h, k) }
+    else if (key === '__lib__') { const a = await pickRef({ only: ['people', 'library'], mode: 'inline' }); if (a?.kind !== 'inline') return; for (const h of hs) await map.addLibRef(h, a.tag) }
+    else { const url = await askName({ title: '批量加网页链接', label: '网址（https://…）' }); if (!url) return; for (const h of hs) if (!map.linksOf(h).some((x) => x.url === url.trim())) await map.addLink(h, { title: '', url }) }
+    toast.push('success', `已给 ${hs.length} 项加上`)
+  } catch (e) { reportError(e, '批量链接没成功') }
+}
+/** [打标签]：标签在笔记上（左栏 #标签筛选），给选中地点挂着的笔记都加上；没挂笔记的地点说一声。 */
+async function tagNotes(): Promise<void> {
+  const l = layer.value
+  if (!l) return
+  const notes = [...new Set(l.features.filter((f) => picked.value.has(f.id)).flatMap((f) => noteRefs(f.properties.note)).filter((n) => map.noteById.has(n)))]
+  const bare = l.features.filter((f) => picked.value.has(f.id) && !noteRefs(f.properties.note).some((n) => map.noteById.has(n))).length
+  if (!notes.length) { toast.push('info', '选中的地点都还没有笔记，先给它们写笔记再打标签'); return }
+  const tag = (await askName({ title: '打标签', label: `给这 ${notes.length} 条笔记加上标签`, suggest: [...new Set(map.notes.flatMap((n) => n.tags))].slice(0, 12) }))?.trim().replace(/^#/, '')
+  if (!tag) return
+  try {
+    for (const id of notes) { const n = map.noteById.get(id)!; if (!n.tags.includes(tag)) map.setNoteTags(id, [...n.tags, tag]) }
+    toast.push('success', `${notes.length} 条笔记加上了 #${tag}${bare ? `（${bare} 个地点没有笔记，没加）` : ''}`)
+  } catch (e) { reportError(e, '打标签没成功') }
+}
 function linkTo(key: string): void {
   const l = layer.value
   if (!l) return
+  if (key.startsWith('__') && key !== '__clear__') { void linkMore(key); return }
   try {
     map.setFeatures(l.id, ids.value, { to: key === '__clear__' ? undefined : [key] })
     toast.push('success', key === '__clear__' ? `已清除 ${ids.value.length} 项的「通往」` : `${ids.value.length} 项已链接到「${sceneName(key) ?? ''}」`)
@@ -109,7 +142,8 @@ async function remove(): Promise<void> {
     <div v-else class="map-batch__bar map-batch__bar--ops" data-testid="map-batch-ops">
       <strong>已选 {{ picked.size }} 项</strong>
       <MoreMenu v-if="reassignItems.length" label="改上级 / 分类" text="改上级 / 分类" :items="reassignItems.map((x) => ({ ...x, disabled: off }))" testid="map-batch-reassign" @select="reassign" />
-      <MoreMenu label="链接到地图" text="链接到地图" :items="linkItems.map((x) => ({ ...x, disabled: off }))" testid="map-batch-link" @select="linkTo" />
+      <MoreMenu label="链接到…" text="链接到…" :items="linkItems.map((x) => ({ ...x, disabled: off }))" testid="map-batch-link" @select="linkTo" />
+      <button class="trpg-btn trpg-btn--small" type="button" :disabled="off" data-testid="map-batch-tag" @click="tagNotes">打标签</button>
       <button class="trpg-btn trpg-btn--small" type="button" :disabled="off" data-testid="map-batch-delete" @click="remove">删除</button>
       <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="map-batch-cancel" @click="picked = new Set()">取消</button>
     </div>

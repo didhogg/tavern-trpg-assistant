@@ -30,6 +30,10 @@ import { pickRef } from '../notes/actions'
 import { FORMAT_TAGS } from '../../../library/inline-text'
 import type { SourceFolderRule } from '../../../core/map/journal'
 import Dnd5eCheckBubble from './Dnd5eCheckBubble.vue'
+import RelLibraryPane from '../relations/RelLibraryPane.vue'
+import type { RelPane } from '../relations/registry'
+import { useMapStore } from '../../../stores/map'
+import { splitInline } from '../../../library/inline-text'
 import type { SystemNotes } from '../systems'
 
 const CODESET = 'cn'
@@ -55,17 +59,18 @@ const library: RefSource = {
     const labels = await categoryNames(app.svc().backend.texts).catch(() => ({} as Record<string, string>))
     const out: RefItem[] = []
     for (const h of hits) {
-      const name = String(h.doc.n ?? hitName(h))
+      // 标签用这一条在本库里自己的名字（中文库 = 中文名，条目编号按它算；用英文名在中文库里找不到）
+      const name = hitName(h)
       const source = hitSource(h)
       const id = h.target.kind === 'corpus' ? h.target.id : undefined
       const tag = h.prop ? await frame.call('refTag', h.prop, name, source, id) as string | null : null
       if (!tag) continue
-      const shown = hitName(h)
+      const shown = name
       const authorTag = /^\{@(\w+) /.exec(tag)?.[1] ?? ''
       out.push({
         key: `${h.prop}:${h.ref.hash}`, label: shown, icon: 'book-open', kind: h.prop ? labels[h.prop] ?? h.prop : '',
         badge: [h.prop ? labels[h.prop] ?? h.prop : '', source].filter(Boolean).join(' · '),
-        tag: shown !== name && h.prop !== 'book' && h.prop !== 'adventure' ? tag.replace(/\}$/, `${source ? '' : '|'}|${shown.replace(/[|{}]/g, ' ')}}`) : tag,
+        tag,
         // 数值摘要块按库里这一条自己的名字找（中文库 = 中文名，条目编号就是按它算的）
         ...(STATBLOCK_TAGS.has(authorTag) ? { block: { type: 'statblock', tag: authorTag, name: shown, ...(source ? { source } : {}) } } : {}),
       })
@@ -86,7 +91,25 @@ const adventureFolder: SourceFolderRule = (o) => {
   const src = o.layer?.source as { kind?: string; label?: string; chapter?: string } | undefined
   return src?.kind === '5etools-adventure' && src.label ? [src.label, ...(src.chapter ? [src.chapter] : [])] : null
 }
+/** 绑定库内容（7b，U7 决定 8）：条目按库的类别分小类——人物链接 = 人物；库标签问作者 tagMeta 是哪一类，用库的类别名。 */
+async function bindGroup(tag: string): Promise<string> {
+  const seg = splitInline(tag)[0]
+  if (seg?.kind !== 'tag') return '其他'
+  if (seg.tag === 'link' && /\|trpg:person\//.test(seg.content)) return '人物'
+  const frame = await useAppStore().svc().backend.library.service.frameOf(CODESET)
+  const meta = await frame.call('tagMeta', `@${seg.tag}`, seg.content) as { props?: string[] } | null
+  const prop = meta?.props?.[0]
+  const labels = await categoryNames(useAppStore().svc().backend.texts).catch(() => ({} as Record<string, string>))
+  return (prop && labels[prop]) || prop || '其他'
+}
+const libraryPane: RelPane = {
+  id: 'library', label: '绑定库内容', order: 30, component: markRaw(RelLibraryPane),
+  count: (h) => useMapStore().libRefsOf(h).length,
+}
+
 export const notes: SystemNotes = {
+  relationPanes: [libraryPane],
+  bindGroup,
   inserts: [checkInsert],
   blocks: [statblock],
   refSources: [people, library],

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 地图管理 · 本战役地图 的一行（设计稿 §8.2.1）：44×32 缩略图 + 名 + 规格与书架状态 + [加载|当前] [▾]，点行或 [▾] 原地手风琴展开。
-//   展开区三种：引自书架且有改动 / 引自书架原样 / 仅本战役（按钮照稿）；版本列表；底行 [地图设置与底图] [移至其他集] [导出…] [从本战役移出]。
+//   展开区三种：引自书架且有改动 / 引自书架原样 / 仅本战役（按钮照稿）；版本列表；底行 [地图编辑] [移至其他集] [导出…] [从本战役移出]。
 //   存回地图库永远用当前数据的最新样子（驾驶员 12-14）。
 import { computed } from 'vue'
 import { useMapStore } from '../../../stores/map'
@@ -11,7 +11,8 @@ import Icon from '../../kit/Icon.vue'
 import SelectField from '../../kit/SelectField.vue'
 import MapThumb from '../MapThumb.vue'
 import { sceneFacts } from '../facts'
-import { confirmDelete, openSettings } from '../actions'
+import { confirmDelete } from '../actions'
+import { openMapEdit } from '../scene-edit/actions'
 import { exportPage, pushPage, updatePage } from './actions'
 import { dayOf } from './labels'
 
@@ -79,7 +80,7 @@ const push = (mode: 'new' | 'overwrite' | 'copy', version?: string) => pushPage(
         </ul>
       </template>
       <div class="map-mrow__btns map-mrow__btns--foot">
-        <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="map-manage-settings" @click="openSettings(scene._id, true)">地图设置与底图</button>
+        <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="map-manage-settings" @click="openMapEdit(scene._id)">地图编辑</button>
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="off || !otherAtlases.length" :title="otherAtlases.length ? undefined : '没有别的地图集可以移，先新建一个'" data-testid="map-manage-move" @click="emit('move')">移至其他集</button>
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="map-manage-export" @click="exportPage({ side: 'campaign', scene: scene._id })">导出…</button>
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet map-mrow__danger" type="button" :disabled="off" data-testid="map-manage-remove" @click="confirmDelete(scene._id)">从本战役移出</button>

@@ -298,8 +298,11 @@ try {
     return [[r.left + 12, r.top + 20], [r.right - 12, r.top + 20], [r.left + 12, r.bottom - 20], [r.right - 12, r.bottom - 20]].every(([x, y]) => card.contains(root.elementFromPoint(x, y)))
   })
   check('工作台开着时打开导入弹窗：弹窗四角都在最上层', onTop)
+  // P8-L 起 [+ 导入] = 地图管理里推进的二级页：第一下 Esc 退回地图管理，第二下关掉整个弹窗（工具一直开着）
   await page.keyboard.press('Escape'); await settle(400)
-  check('弹窗开着时按 Esc：关的是弹窗，工具还开着', (await modal.count()) === 0 && (await ev('map.ui.tool')) === 'fx-draw')
+  const backToManage = (await modal.count()) === 1 && (await tid('map-manage').count()) === 1 && (await ev('map.ui.tool')) === 'fx-draw'
+  await page.keyboard.press('Escape'); await settle(400)
+  check('弹窗开着时按 Esc：关的是弹窗（二级页先退回地图管理），工具还开着', backToManage && (await modal.count()) === 0 && (await ev('map.ui.tool')) === 'fx-draw')
   await tid('map-tool-exit').click(); await settle(300)
   await shot('11-宽屏-收尾')
   check('没有页面报错', pageErrors.length === 0, pageErrors.join(' | '))

@@ -10,7 +10,8 @@ import Icon from '../kit/Icon.vue'
 import { askConfirm } from '../kit/confirm'
 import { reportError } from './actions'
 
-const props = defineProps<{ sceneId: string }>()
+// embedded = 嵌在右栏「地图编辑」[设置] 里（7b）：不出 [关闭]、不改弹窗标题
+const props = defineProps<{ sceneId: string; embedded?: boolean }>()
 const map = useMapStore()
 const modal = useModalStore()
 const TOP = '__top__'
@@ -25,7 +26,7 @@ async function saveName(): Promise<void> {
   const s = scene.value
   if (!s || name.value.trim() === s.name) return
   if (!name.value.trim()) { name.value = s.name; return }
-  await run('改名没成功', async () => { await map.rename(s._id, name.value); modal.setTitle(`map-settings:${s._id}`, `${name.value.trim()} · 地图设置`) })
+  await run('改名没成功', async () => { await map.rename(s._id, name.value); if (!props.embedded) modal.setTitle(`map-settings:${s._id}`, `${name.value.trim()} · 地图设置`) })
 }
 
 const indent = (depth: number) => '　'.repeat(depth)
@@ -130,7 +131,7 @@ v-for="l in levels" :key="l._id" class="map-level" :data-drag="overId === l._id 
       </div>
     </div>
     <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.avif,.gif,.svg" hidden data-testid="map-settings-file" @change="onPick">
-    <div class="map-actions">
+    <div v-if="!embedded" class="map-actions">
       <button class="trpg-btn" type="button" @click="modal.close(true)">关闭</button>
     </div>
   </div>

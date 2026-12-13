@@ -11,6 +11,7 @@ import { useImageSrc } from '../../kit/use-image'
 import JsonBox from '../../libview/JsonBox.vue'
 import { reportError } from '../actions'
 import NoteDocEditor from './editor/NoteDocEditor.vue'
+import FvttHtml from './FvttHtml.vue'
 import NoteProps from './NoteProps.vue'
 import { drawerState, dropDrawerState } from './drawer-state'
 
@@ -26,7 +27,6 @@ onBeforeUnmount(() => { doc.value?.flush(); dropDrawerState(props.id) })
 const pageId = ref<string | null>(null)
 const page = computed(() => note.value?.pages.find((p) => p.id === pageId.value) ?? note.value?.pages[0] ?? null)
 const imgSrc = useImageSrc(() => (page.value?.type === 'image' ? page.value.src : null))
-const htmlText = (h: string) => h.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 const doc = ref<InstanceType<typeof NoteDocEditor> | null>(null)
 const saved = ref(true)
 
@@ -71,7 +71,7 @@ function finish(): void { saveTitle(); doc.value?.flush(); modal.close() }
     </div>
     <template v-if="page">
       <img v-if="page.type === 'image'" class="map-note-drawer__img" :src="imgSrc ?? undefined" :alt="page.name" referrerpolicy="no-referrer">
-      <p v-else-if="page.html" class="map-note-drawer__html">{{ htmlText(page.html) }}</p>
+      <FvttHtml v-else-if="page.html" :html="page.html" />
       <template v-else-if="st.source">
         <JsonBox v-model="json" label="这一页正文的源码（5etools 写法）" />
         <p v-if="jsonError" class="trpg-field__err" role="alert">{{ jsonError }}</p>

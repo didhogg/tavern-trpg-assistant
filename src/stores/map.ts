@@ -21,6 +21,7 @@ import { positionChain } from '../core/map/position-chain'
 import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
 import { useToastStore } from './toast'
 import { collectNotes, noteIndex } from '../core/map/feature-notes'
+import { useMapRelations } from './map-relations'
 import { useMapNotes } from './map-notes'
 import { useMapLibraryStore } from './map-library'
 import { useMapTransfers } from './map-transfers'
@@ -933,6 +934,11 @@ export const useMapStore = defineStore('map', () => {
     const { session } = await kernelSession()
     return await session.call('mapJournal', { kind: 'clean', data }) as Record<string, unknown>
   }
+  /** FVTT 日志页 HTML 的显示（7b ⑩）：交结算小窗官方 TextEditor.enrichHTML。 */
+  async function enrichNoteHtml(html: string): Promise<string> {
+    const { session } = await kernelSession()
+    return await session.call('mapEnrich', html) as string
+  }
   const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {} })
   const marks = useMapMarks({ composition, stored: () => stored.value ?? {}, writeStored, patchCount: overlay.patchCount })
   const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value })
@@ -945,6 +951,7 @@ export const useMapStore = defineStore('map', () => {
   // 底本目录（版本号、有没有新版）跟着引用变化重读
   watch(() => refsOf(stored.value).map((r) => r.version).join('|'), () => { void lib.refreshBases().catch((e: unknown) => console.error('[trpg-assistant] 读地图库目录失败', e)) }, { immediate: true })
   const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t) })
+  const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: computed(() => drawable.value.filter((x) => x.layer.kind === 'region' && x.layer.space === 'px').map((x) => x.layer)), featurePoint, write, edit })
   function goToFeature(key: string): void {
     const h = noteApi.featureAnywhere(key)
     if (!h) throw new Error('这个东西已经不在图上了')
@@ -963,7 +970,7 @@ export const useMapStore = defineStore('map', () => {
     deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
-    ...noteApi, goToFeature,
+    ...noteApi, ...relApi, goToFeature, enrichNoteHtml,
     featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, setLevelTiles, importPackage, importProgress,
   }
 })

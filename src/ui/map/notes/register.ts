@@ -8,6 +8,7 @@ import { featureName } from '../../../core/map/layers'
 import { matchNote } from '../../../core/map/journal'
 import { imageEntry } from '../../../core/map/ref-images'
 import { MAP_LEFT_PANELS } from '../panels'
+import { MAP_SEARCH_SOURCES } from '../../../core/map/search-registry'
 import { INLINE_TAG_HOOKS } from '../../libview/inline-hooks'
 import { NEW_BLOCKS } from '../../libview/entry-blocks'
 import NotePanel from './NotePanel.vue'
@@ -109,5 +110,19 @@ INLINE_TAG_HOOKS.push({
     const name = p?.name(l.id)
     if (!p) return { label: l.name, title: '这个战役的规则体系没有人物', missing: true, run: () => {} }
     return name ? { label: l.name || name, title: `人物：${name}`, run: () => p.open(l.id) } : { label: `${l.name}（人物已删除）`, missing: true, run: () => useToastStore().push('error', '这个人物已经不在了') }
+  },
+})
+
+// ───── 顶栏「搜这张图」也搜笔记（7b ⑨ UNIT 3 旧账）：只搜挂在这张图上的（图上地点的笔记 + 这张图的说明笔记），点了开笔记大窗 ─────
+MAP_SEARCH_SOURCES.push({
+  id: 'notes', label: '笔记',
+  items: (scene) => {
+    const m = useMapStore()
+    const out = new Map<string, string>()
+    for (const [id, hs] of m.holders) for (const h of hs) {
+      if (h.kind === 'scene' && h.scene === scene._id) out.set(id, '这张图的说明')
+      else if (h.kind === 'feature' && h.scene === scene._id && !out.has(id)) out.set(id, `挂于 ${featureName(h.layer, h.layer.features.find((f) => f.id === h.featureId)!) }`)
+    }
+    return [...out].flatMap(([id, where]) => { const n = m.noteById.get(id); return n ? [{ id: `n:${id}`, label: n.name || '（无标题）', badge: `笔记 · ${where}`, run: () => openNote(id, null) }] : [] })
   },
 })

@@ -38,6 +38,8 @@ import './features/register'
 import './position/register'
 import './draw/register'
 import './notes/register'
+import './relations/register'
+import './scene-edit/register'
 import { useMapMembers } from './systems'
 
 /** 地图页窄于这个宽度：左栏默认收起。 */
@@ -156,6 +158,9 @@ function onKey(e: KeyboardEvent): void {
     return
   }
   if (e.key !== 'Escape') return
+  // 有展开着的下拉 / 菜单：Esc 只交给它收起（7b：右栏「地图编辑」[设置] 里有下拉，收下拉不该把整个右栏关掉）
+  const host = root.value?.getRootNode() as ParentNode | undefined
+  if (host?.querySelector('[role="listbox"], [role="menu"]')) return
   if (picking.value) map.stopPicking()
   else if (map.ui?.tool) shell.exitTool()
   else if (map.selected) map.clearSelection()

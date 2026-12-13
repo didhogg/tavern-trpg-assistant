@@ -183,11 +183,11 @@ try {
   await ev(`map.open(map.scenes.find(s => s.name === '深水城')._id)`); await settle(600)
   const row = page.locator('[data-testid="map-tree"] .map-row', { has: page.locator('.map-row__label', { hasText: /^深水城$/ }) })
   await row.locator('[data-testid="map-row-more"]').click(); await settle(300)
-  await page.locator('.trpg-dropdown__item', { hasText: '地图设置' }).first().click(); await settle(600)
-  check('地图设置页有「所属地图集」', (await tid('map-settings-atlas').innerText()).includes('默认地图集'))
+  await page.locator('.trpg-dropdown__item', { hasText: '地图编辑' }).first().click(); await settle(600)
+  check('地图编辑 [设置] 有「所属地图集」', (await tid('map-settings-atlas').innerText()).includes('默认地图集'))
   const setParents = await selectOptions('map-settings-parent')
   check('设置页：上级只列本集（没有别的集的图）', setParents.includes('托瑞尔') && !setParents.some((s) => s.includes('旅店') || s.includes('第一层')), JSON.stringify(setParents))
-  await closeModal()
+  await tid('map-detail-close').click(); await settle(300)
 
   // ───── 我的位置跨集：放在旅店（深渊），切到默认集，◎ 切回 ─────
   await ev(`map.open(map.scenes.find(s => s.name === '旅店')._id)`); await settle(1200)

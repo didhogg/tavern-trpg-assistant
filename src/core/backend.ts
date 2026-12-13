@@ -239,7 +239,8 @@ export function createBackend(opts: BackendOptions): Backend {
     },
   })
   const documents = new DocumentStore(db)
-  const links = new EntryLinks(service, documents)
+  // 中文库里英文名写的链接经配对表找中文那一条（counterparts 下面才建，调用时已就绪）
+  const links = new EntryLinks(service, documents, (ref) => counterparts.counterpart(ref))
   const scoped = new ScopedLibrary(service, db, directory, links)
   brewQueue = new BrewParseQueue(async (codeSet, signal) => {
     const set = SOURCES.find((s) => s.kind === 'brew' && s.codeSet === codeSet)

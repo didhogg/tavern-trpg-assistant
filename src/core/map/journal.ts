@@ -39,8 +39,8 @@ export interface Note {
   /** 没挂到任何地方时，笔记自己的参考图（ref-images.ts）。 */
   images: RefImage[]
   pages: NotePage[]
-  /** 第一页带的网页链接（UNIT 3 导入）。 */
-  links: { title: string; url: string }[]
+  /** 第一页带的网页链接（UNIT 3 导入；7b 带上 tavern-map 抓过的正文 text）。 */
+  links: { title: string; url: string; text?: string }[]
   /** 搜索用的纯文字（标题 + 所有页正文里的字）。 */
   text: string
 }
@@ -73,8 +73,8 @@ export function readNotes(journal: unknown): Note[] {
     const pages = list(j.pages).map(pageOf).filter((p): p is NotePage => !!p)
       .map((p, i) => ({ p, i, sort: Number((list(j.pages)[i] as Row | undefined)?.sort) || 0 })).sort((a, b) => a.sort - b.sort || a.i - b.i).map((x) => x.p)
     const first = list(j.pages)[0]
-    const links = new Map<string, string>()
-    if (object(first)) for (const l of list(flagsOf(first).links)) if (object(l) && typeof l.url === 'string' && /^https?:\/\//i.test(l.url)) links.set(l.url, str(l.title) || l.url)
+    const links = new Map<string, { title: string; text?: string }>()
+    if (object(first)) for (const l of list(flagsOf(first).links)) if (object(l) && typeof l.url === 'string' && /^https?:\/\//i.test(l.url)) links.set(l.url, { title: str(l.title) || l.url, ...(str(l.text) ? { text: str(l.text) } : {}) })
     const name = str(j.name)
     const text = [name, ...pages.map((p) => (p.entries ? entriesText(p.entries) : p.html ? htmlText(p.html) : ''))].filter(Boolean).join('\n')
     out.push({
@@ -82,7 +82,7 @@ export function readNotes(journal: unknown): Note[] {
       tags: list(f.tags).filter((t): t is string => typeof t === 'string' && !!t.trim()),
       pinned: f.pinned === true, group: str(f.group) || null, source: str(f.source),
       origin: str(f.origin) || null, filed: f.filed === true, images: readRefImages(f.images),
-      pages, links: [...links].map(([url, title]) => ({ url, title })), text,
+      pages, links: [...links].map(([url, l]) => ({ url, ...l })), text,
     })
   }
   return out
