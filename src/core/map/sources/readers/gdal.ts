@@ -1,0 +1,109 @@
+// GDAL 读取器（P8-F F1；gdal3.js 2.8.1，LGPL-2.1+，GDAL 编译成的 WebAssembly）：后台线程里跑。
+//   每种格式用 GDAL 自己的驱动；认不认得由 GDAL 自己判断（逐个文件试打开），不写格式清单。
+//   矢量：ogrinfo 的原样结构（字段和类型、几何字段、坐标系、元数据）进目录；对象按 GDAL 的要素编号（FID），
+//         内容是 GDAL 按原坐标系输出的 GeoJSON 要素（不换投影）——只当缓存，原件在资产库。
+//   栅格：gdalinfo 的原样结构进目录；像素按需从原件读（readWindow），不进缓存。
+//   筛选：GDAL 执行（-where = OGR_L_SetAttributeFilter，-sql = ExecuteSQL，同 QGIS ogr 数据接口）。
+import initGdalJs from 'gdal3.js'
+import type { CatalogItem } from '../types'
+
+type Gdal = Awaited<ReturnType<typeof initGdalJs>> & { Module?: { FS?: { unlink(path: string): void; mkdir(path: string): void; writeFile(path: string, data: Uint8Array): void; rmdir(path: string): void } } }
+type Dataset = Awaited<ReturnType<Gdal['open']>>['datasets'][number]
+
+export const GDAL_LIB = 'gdal3.js'
+export const GDAL_VERSION = '2.8.1'
+
+let gdal: Promise<Gdal> | null = null
+let inits = 0
+
+/** gdal3.js 拼文件地址时把不以 http 开头的路径当相对路径、前面加「/」，所以只给路径部分（tauri:// 宿主实测，F1 探针）。 */
+export function startGdal(dir: URL): Promise<Gdal> {
+  gdal ??= (async () => { inits++; return await initGdalJs({ path: dir.pathname.replace(/\/$/, ''), useWorker: false }) as Gdal })()
+  return gdal
+}
+export const gdalInits = (): number => inits
+
+/**
+ * GDAL 打开一个文件；GDAL 认不得 = null（不当错误）。
+ * 字节写进 GDAL 自己的内存文件系统、各放一个目录再按路径打开：gdal3.js 在后台线程里直接打开 File 时每次都把上一次挂的目录卸掉
+ * （同时开着的第二个文件会让第一个读不到），而且按块同步读 File 在 WebKit 很慢（F1 实测）。关的时候用 closeDataset 连文件一起删。
+ */
+const memPaths = new WeakMap<object, string>()
+let memSeq = 0
+export async function openDataset(g: Gdal, file: File): Promise<Dataset | null> {
+  const fs = g.Module?.FS
+  if (!fs) throw new Error('gdal3.js 没开放内存文件系统，打不开原件')
+  const dir = `/output/m${++memSeq}`
+  const path = `${dir}/${file.name}`
+  fs.mkdir(dir)
+  fs.writeFile(path, new Uint8Array(await file.arrayBuffer()))
+  try {
+    const r = await g.open(path)
+    const ds = r.datasets[0] ?? null
+    if (ds) { memPaths.set(ds, path); return ds }
+  } catch { /* GDAL 认不得 */ }
+  try { fs.unlink(path); fs.rmdir(dir) } catch { /* 已经没了 */ }
+  return null
+}
+
+/** 关掉数据集并删掉它在内存文件系统里的那份字节。 */
+export async function closeDataset(g: Gdal, ds: Dataset): Promise<void> {
+  await g.close(ds)
+  const path = memPaths.get(ds)
+  if (!path) return
+  try { g.Module?.FS?.unlink(path); g.Module?.FS?.rmdir(path.slice(0, path.lastIndexOf('/'))) } catch { /* 已经没了 */ }
+}
+
+/** 读一个输出文件的字节，然后从 GDAL 的内存文件系统删掉（不然每次输出都留在内存里）。 */
+async function take(g: Gdal, out: { local: string; real: string }): Promise<Uint8Array> {
+  const bytes = await g.getFileBytes(out)
+  try { g.Module?.FS?.unlink(out.local) } catch { /* gdal3.js 没开放文件系统时只能留着，见 F1 记录 */ }
+  return bytes
+}
+
+let outSeq = 0
+/** 最近一次累计的耗时（ogr2ogr 输出 / JSON 解析），给 worker-build 记进缓存统计。 */
+export const lastTiming = { convert: 0, parse: 0 }
+/** ogr2ogr → GeoJSON（原坐标系、保留 FID）。Arrow 快路要开后台线程，单线程的 WebAssembly 起不来 → 关掉（F1 实测）。 */
+export async function toGeoJson(g: Gdal, ds: Dataset, args: string[]): Promise<{ features: Array<{ id?: number | string; [k: string]: unknown }> } & Record<string, unknown>> {
+  const t0 = performance.now()
+  const out = await g.ogr2ogr(ds, ['--config', 'OGR2OGR_USE_ARROW_API', 'NO', '-f', 'GeoJSON', '-preserve_fid', ...args], `o${++outSeq}`)
+  const bytes = await take(g, out)
+  const t1 = performance.now()
+  const v = JSON.parse(new TextDecoder().decode(bytes)) as never
+  lastTiming.convert += t1 - t0; lastTiming.parse += performance.now() - t1
+  return v
+}
+
+interface OgrLayer { name: string; featureCount?: number; geometryFields?: unknown[]; fields?: unknown[]; [k: string]: unknown }
+
+/** 矢量数据集的目录：每个图层 / 表一项，原样结构放 detail。 */
+export async function vectorCatalog(g: Gdal, ds: Dataset): Promise<{ driver: string; items: CatalogItem[]; info: Record<string, unknown> }> {
+  const info = await g.ogrinfo(ds, ['-so', '-al']) as { driverShortName?: string; layers?: OgrLayer[] } & Record<string, unknown>
+  const items = (info.layers ?? []).map((l): CatalogItem => ({
+    key: l.name,
+    name: l.name,
+    kind: l.geometryFields?.length ? 'vector' : 'attributes',
+    family: 'data',
+    count: l.featureCount ?? null,
+    detail: l as Record<string, unknown>,
+  }))
+  const { layers: _layers, ...rest } = info
+  return { driver: info.driverShortName ?? '', items, info: rest }
+}
+
+/** 栅格数据集的目录：一项，gdalinfo 原样结构。 */
+export async function rasterCatalog(g: Gdal, ds: Dataset): Promise<{ driver: string; items: CatalogItem[] }> {
+  const info = await g.gdalinfo(ds, []) as { driverShortName?: string; files?: string[] } & Record<string, unknown>
+  return { driver: info.driverShortName ?? '', items: [{ key: 'raster', name: ds.path.split('/').pop() ?? 'raster', kind: 'raster', family: 'base', count: null, detail: info }] }
+}
+
+/** 按窗口读栅格原值（gdal_translate 输出 ASCII 网格，原值不换算）。 */
+export async function readWindow(g: Gdal, ds: Dataset, x: number, y: number, w = 1, h = 1, band = 1): Promise<number[][]> {
+  const out = await g.gdal_translate(ds, ['-of', 'AAIGrid', '-b', String(band), '-srcwin', String(x), String(y), String(w), String(h)], `w${++outSeq}`)
+  const text = new TextDecoder().decode(await take(g, out))
+  const rows = text.trim().split(/\r?\n/).filter((line) => !/^[a-z_]+\s/i.test(line))
+  return rows.map((r) => r.trim().split(/\s+/).map(Number))
+}
+
+export type { Gdal, Dataset }

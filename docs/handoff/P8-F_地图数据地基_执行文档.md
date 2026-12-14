@@ -109,7 +109,7 @@ F3  接回现有功能 → 切换存档与入口 → 验证后删旧路
 
 | 单元 | 状态 | 证据或阻断 | 唯一下一步 |
 |---|---|---|---|
-| F1 | 探针进行中 | Qt 普通 Worker 启动阻断已定改良 A，链路待验 | 隔离验证 Toril 主线程读取 → 后台建索引 → 重启后零次打开工程取回同一对象 |
+| F1 | 做完，等驾驶员看 | 改良乙（宿主无 JSPI，qgis-js 不跑）：工程结构 fast-xml-parser + QGIS 源码移植的数据源 / 筛选拆法，数据与筛选全交 GDAL 后台；e2e `tests/e2e/map-sources/f1-run.mjs` Chrome / WebKit 各 22/22，真机 `f1-host.mjs` 14/14（隔离库，跑完删）；单元 `tests/unit/map-sources.test.ts` 8/8；耗时与未验证项见 `work/p8-f/f1/f1-*report*.json` | 驾驶员看过后开 F2 |
 | F2 | 等 F1 | — | 沿用同一入口对照 v2 §5–6 |
 | F3 | 等 F2 | — | 用隔离旧档演练切换 |
 

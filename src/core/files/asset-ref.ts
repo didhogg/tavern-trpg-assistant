@@ -48,6 +48,17 @@ export function assetFromBytes(bytes: Uint8Array, mime: string, now: number): { 
   return { path: `${ASSET_PREFIX}${hash}.${ext}`, record: { hash, bytes, mime: type, size: bytes.length, createdAt: now } }
 }
 
+/** 原件（P8-F F1）：任何文件都按哈希原样收；地址的扩展名照原文件名（认不出 = bin），类型照登记表，认不出 = 通用二进制。 */
+export function originalAssetPath(hash: string, name: string): string {
+  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? 'bin'
+  return `${ASSET_PREFIX}${hash}.${ext}`
+}
+export function originalMime(name: string, given?: string): string {
+  if (given && given !== 'application/octet-stream') return given.toLowerCase()
+  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()
+  return Object.entries(EXTENSIONS).find(([, e]) => e === ext)?.[0] ?? 'application/octet-stream'
+}
+
 /**
  * 把一份数据里所有 data:image 文字换成图片表地址（同步，可在 IndexedDB 事务里用）。没变的部分原样交回（不复制）；
  * 同一张图出现多次只解码一次。records = 要写进图片表的行（按编号去重）。

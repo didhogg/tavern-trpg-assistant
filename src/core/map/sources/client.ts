@@ -1,0 +1,68 @@
+// 界面线程这边的读取入口（P8-F F1）：起后台线程、发请求、收进度、取消；读缓存（access）不经过后台线程。
+import type { ReaderRequest } from './worker'
+import type { ClaimResult } from './worker-claim'
+import type { OriginalFile, SourceRecord } from './types'
+
+type Progress = (p: { stage: string; done: number; total: number }) => void
+
+export interface ReaderClient {
+  ingest(files: Array<{ path: string; file: Blob }>): Promise<OriginalFile[]>
+  claim(files: OriginalFile[]): Promise<ClaimResult>
+  /** 建缓存；返回 job 编号用来取消。 */
+  build(files: OriginalFile[], sources: SourceRecord[], source: string, onProgress?: Progress): { job: number; done: Promise<{ key: string; ms: number }> }
+  cancel(job: number): void
+  raster(files: OriginalFile[], source: SourceRecord, x: number, y: number, w?: number, h?: number, band?: number): Promise<number[][]>
+  stats(): Promise<{ gdalInits: number; builds: number }>
+  /** 关掉后台线程（释放 GDAL 和它的内存）。 */
+  close(): void
+}
+
+export class ReaderError extends Error { constructor(message: string, readonly cancelled: boolean) { super(message) } }
+
+export function readerClient(workerUrl: URL, dbName: string): ReaderClient {
+  let worker: Worker | null = null
+  let ready: Promise<Worker> | null = null
+  let seq = 0
+  const waiting = new Map<number, { ok: (v: unknown) => void; fail: (e: Error) => void; progress?: Progress }>()
+
+  const start = (): Promise<Worker> => {
+    ready ??= new Promise((resolve, reject) => {
+      const w = new Worker(workerUrl, { type: 'module' })
+      const timer = setTimeout(() => reject(new Error('地图读取后台线程 30 秒没有起来')), 30_000)
+      w.onerror = (e) => { clearTimeout(timer); reject(new Error(`地图读取后台线程出错：${e.message}`)) }
+      w.onmessage = (e: MessageEvent<{ ready?: boolean; id?: number; ok?: unknown; err?: string; cancelled?: boolean; progress?: { stage: string; done: number; total: number } }>) => {
+        const m = e.data
+        if (m.ready) { clearTimeout(timer); worker = w; resolve(w); return }
+        const p = m.id === undefined ? undefined : waiting.get(m.id)
+        if (!p) return
+        if (m.progress) { p.progress?.(m.progress); return }
+        waiting.delete(m.id!)
+        if (m.err !== undefined) p.fail(new ReaderError(m.err, !!m.cancelled)); else p.ok(m.ok)
+      }
+    })
+    return ready
+  }
+  const send = <T>(req: ReaderRequest, progress?: Progress, id = ++seq): Promise<T> => start().then((w) => new Promise<T>((ok, fail) => {
+    waiting.set(id, { ok: ok as (v: unknown) => void, fail, progress })
+    w.postMessage({ id, ...req })
+  }))
+
+  return {
+    ingest: (files) => send({ op: 'ingest', dbName, files }),
+    claim: (files) => send({ op: 'claim', dbName, files }),
+    build(files, sources, source, onProgress) {
+      const job = ++seq
+      return { job, done: send({ op: 'build', dbName, files, sources, source }, onProgress, job) }
+    },
+    cancel: (job) => { void send({ op: 'cancel', job }) },
+    raster: (files, source, x, y, w, h, band) => send({ op: 'raster', dbName, files, source, x, y, w, h, band }),
+    stats: () => send({ op: 'stats' }),
+    close() {
+      worker?.terminate()
+      worker = null
+      ready = null
+      for (const p of waiting.values()) p.fail(new ReaderError('后台线程已关闭', false))
+      waiting.clear()
+    },
+  }
+}

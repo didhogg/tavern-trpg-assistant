@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
-import { copyFileSync, readFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { build as bundle } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 
@@ -22,7 +22,7 @@ export default defineConfig({
     async writeBundle(options) {
       await bundle({
         absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
-        entryPoints: { 'workspace-worker': 'src/core/saves/workspace-worker.ts' },
+        entryPoints: { 'workspace-worker': 'src/core/saves/workspace-worker.ts', 'map-reader-worker': 'src/core/map/sources/worker.ts' },
         bundle: true, minify: true, platform: 'browser', format: 'esm', target: 'es2022', outdir: options.dir!,
       })
     },
@@ -32,6 +32,14 @@ export default defineConfig({
     // PDF 地图页（P8-F B5）：pdf.js 的后台线程文件原样拷进 dist，导入 PDF 时按地址加载（src/core/map/media-read.ts）。
     writeBundle(options) {
       copyFileSync(fileURLToPath(new URL('./node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url)), `${options.dir!}/pdf.worker.min.mjs`)
+    },
+  }, {
+    name: 'gdal-runtime',
+    apply: 'build',
+    // 地图原件读取（P8-F F1，D2：放插件目录、用到才加载）：GDAL 的 wasm / data 原样拷进 dist/gdal/，后台线程按地址加载。
+    writeBundle(options) {
+      mkdirSync(`${options.dir!}/gdal`, { recursive: true })
+      for (const f of ['gdal3WebAssembly.wasm', 'gdal3WebAssembly.data']) copyFileSync(fileURLToPath(new URL(`./node_modules/gdal3.js/dist/package/${f}`, import.meta.url)), `${options.dir!}/gdal/${f}`)
     },
   }],
   define: { 'process.env.NODE_ENV': JSON.stringify('production'), __APP_VERSION__: JSON.stringify(pkg.version), __MAP_SHELL_FIXTURE__: 'false' },

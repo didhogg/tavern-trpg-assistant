@@ -1,0 +1,76 @@
+// 地图原件与来源记录（P8-F F1，格式勘测 v2 §7，驾驶员 12-14 批：原件表 + 来源记录两张）。
+//   原件：一次导入的一组文件，字节按哈希存进资产库（blobs），这里只记原名、原相对路径、哈希。
+//   来源：一个读取入口一条（一个工程 / 一个单独文件）；读法参数只记「怎么读」，不改数据；坐标系不另存（原件里有，读取器读出）。
+//   读取器读出的目录、对象都在可丢弃的缓存里（cache-db.ts），不进存档。
+
+/** 原件表的一行。path = 导入时的原相对路径（文件夹 / zip 里的位置），工程引用靠它对上。 */
+export interface OriginalFile {
+  hash: string
+  name: string
+  path: string
+  size: number
+  mime: string
+  /** 资产库地址 trpg-asset/<hash>.<原扩展名>（导出存档时 collectAssetHashes 靠它把原件一起带走）。 */
+  asset: string
+}
+
+/** 原件用作什么：一份原件可以有多种用途（同时当底图和数据，挂在不同的图 / 层级）。 */
+export interface SourceUse {
+  as: 'base' | 'data'
+  scene?: string
+  level?: string
+}
+
+export interface SourceRecord {
+  id: string
+  /** 读取器登记名（registry.ts）。 */
+  reader: string
+  /** 入口文件（按 path 指原件表）。 */
+  entry: string
+  /** 入口用到的其他原件（工程引用的数据、.prj / .aux.xml 等），按 path 指原件表。 */
+  deps: string[]
+  /** 读法参数（只记怎么读：表名、筛选条件、CSV 经纬列…）；没有就是空。 */
+  open: Record<string, unknown>
+  uses: SourceUse[]
+  /** 子层显示状态（原子层编号 → 开关 / 顺序），用户改了才有；原件里的默认值不抄过来。 */
+  view: Record<string, { visible?: boolean; order?: number }>
+}
+
+/** 一次导入：原件表 + 由它生成的来源记录。 */
+export interface SourceSet {
+  files: OriginalFile[]
+  sources: SourceRecord[]
+}
+
+/** 读取器读出的一项内容（图层 / 表 / 栅格 / 场景物件组…），原样字段放 detail。 */
+export interface CatalogItem {
+  /** 原子层编号（照格式自己的：gpkg 表名、QGIS 图层 id、UVTT 字段名…）。 */
+  key: string
+  name: string
+  /** 读取器自己的种类说法（GDAL 的 vector / raster / attributes，QGIS 的图层类型…），不归并。 */
+  kind: string
+  family: 'base' | 'data'
+  /** 对象数；栅格等没有对象的为 null。 */
+  count: number | null
+  /** 读取器给出的原样结构（字段和类型、坐标系、地理变换、波段、原始节点…）。 */
+  detail: Record<string, unknown>
+  /** 读不了的部分如实写（例如工程里 GDAL 执行不了的筛选条件），不拿整表冒充。 */
+  problems?: string[]
+}
+
+export interface Catalog {
+  reader: string
+  readerVersion: string
+  items: CatalogItem[]
+  /** 整个来源级别的说明（缺依赖、未开放能力…）。 */
+  problems: string[]
+  /** 原样结构的顶层（例如 QGIS 工程整棵 XML 树、UVTT 顶层字段），读取器决定放什么，不删内容。 */
+  root?: unknown
+}
+
+/** 缓存里的一个对象：原编号 + 读取器给出的原样内容。 */
+export interface SourceObject {
+  item: string
+  id: string
+  value: unknown
+}

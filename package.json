@@ -37,6 +37,7 @@
     "fast-xml-parser": "5.12.1",
     "fflate": "^0.8.3",
     "flatgeobuf": "4.6.1",
+    "gdal3.js": "2.8.1",
     "honeycomb-grid": "^4.1.5",
     "json-source-map": "^0.6.1",
     "leaflet": "^1.9.4",

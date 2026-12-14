@@ -1,0 +1,64 @@
+// 地图原件读取后台线程（P8-F F1）：入库、认领、读取建缓存、按窗口读栅格都在这里，界面线程只收结果。
+//   构建时单独打包成 dist/map-reader-worker.js（vite.config.ts），GDAL 的 wasm / data 在 dist/gdal/。
+import { TrpgDatabase } from '../../db'
+import { MapCacheDatabase, cacheDbName } from './cache-db'
+import { closeDataset, gdalInits, lastTiming, openDataset, readWindow, startGdal } from './readers/gdal'
+import { claim } from './worker-claim'
+import { buildSource, Cancelled, type BuildCtx } from './worker-build'
+import { ingestFiles, loadFile } from './worker-files'
+import type { OriginalFile, SourceRecord } from './types'
+
+export type ReaderRequest =
+  | { op: 'ingest'; dbName: string; files: Array<{ path: string; file: Blob }> }
+  | { op: 'claim'; dbName: string; files: OriginalFile[] }
+  | { op: 'build'; dbName: string; files: OriginalFile[]; sources: SourceRecord[]; source: string }
+  | { op: 'raster'; dbName: string; files: OriginalFile[]; source: SourceRecord; x: number; y: number; w?: number; h?: number; band?: number }
+  | { op: 'cancel'; job: number }
+  | { op: 'stats' }
+
+const gdalDir = new URL('gdal/', self.location.href)
+const dbs = new Map<string, { db: TrpgDatabase; cache: MapCacheDatabase }>()
+const open = (name: string): { db: TrpgDatabase; cache: MapCacheDatabase } => {
+  let d = dbs.get(name)
+  if (!d) { d = { db: new TrpgDatabase(name), cache: new MapCacheDatabase(cacheDbName(name)) }; dbs.set(name, d) }
+  return d
+}
+const cancelled = new Set<number>()
+let builds = 0
+
+async function handle(id: number, req: ReaderRequest): Promise<unknown> {
+  switch (req.op) {
+    case 'ingest': return ingestFiles(open(req.dbName).db, req.files, Date.now())
+    case 'claim': return claim(open(req.dbName).db, req.files, gdalDir)
+    case 'build': {
+      const { db, cache } = open(req.dbName)
+      const src = req.sources.find((s) => s.id === req.source)
+      if (!src) throw new Error('来源记录里没有这一条')
+      const ctx: BuildCtx = { db, cache, files: req.files, gdalDir, sources: req.sources, timing: {}, cancelled: () => cancelled.has(id), progress: (stage, done, total) => self.postMessage({ id, progress: { stage, done, total } }) }
+      builds++
+      const t = performance.now()
+      lastTiming.convert = 0; lastTiming.parse = 0
+      const key = await buildSource(ctx, src)
+      return { key, ms: Math.round(performance.now() - t), timing: { ...ctx.timing, convert: Math.round(lastTiming.convert), parse: Math.round(lastTiming.parse) } }
+    }
+    case 'raster': {
+      const g = await startGdal(gdalDir)
+      const f = req.files.find((x) => x.path === req.source.entry)
+      if (!f) throw new Error('原件表里没有这个栅格')
+      const ds = await openDataset(g, await loadFile(open(req.dbName).db, f))
+      if (!ds) throw new Error('GDAL 打不开这个栅格')
+      try { return await readWindow(g, ds, req.x, req.y, req.w, req.h, req.band) } finally { await closeDataset(g, ds) }
+    }
+    case 'cancel': cancelled.add(req.job); return true
+    case 'stats': return { gdalInits: gdalInits(), builds }
+  }
+}
+
+self.onmessage = (e: MessageEvent<{ id: number } & ReaderRequest>) => {
+  const { id, ...req } = e.data
+  handle(id, req as ReaderRequest).then(
+    (ok) => self.postMessage({ id, ok }),
+    (error: unknown) => self.postMessage({ id, err: error instanceof Error ? error.message : String(error), cancelled: error instanceof Cancelled }),
+  ).finally(() => cancelled.delete(id))
+}
+self.postMessage({ ready: true })
