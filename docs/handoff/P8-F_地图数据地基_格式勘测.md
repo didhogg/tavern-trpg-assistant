@@ -95,7 +95,7 @@
 |---|---|---|---|---|
 | GeoJSON 2.5D 白模（面 + `height` / `min_height` / `building:levels`，OSM Simple 3D Buildings 约定：`height` 是顶到地面，`min_height` 是底，只有层数时约 3 米一层） | 区块属性原样；2D 里按高度着色 / 标高；3D 里拉伸成楼块 | 2D：现有要素层；3D：MapLibre `fill-extrusion`（BSD-3）、deck.gl（MIT）、three-geojson-geometry（MIT） | — | 资料（OSM wiki） |
 | CityJSON / CityGML | 3D 建筑 | cityjson-threejs-loader 0.4（MIT） | MIT | 资料 |
-| glTF / GLB | 3D 模型：存原件，挂场景或要素；2D 显示缩略图 / 俯视渲染；3D 里原样显示 | three 0.187 `GLTFLoader`（MIT）；@gltf-transform/core 4.5（MIT）读结构；loaders.gl `gltf` | MIT | 资料。FVTT「3D Canvas」模组（theripper93）就是把 glb 当 3D 瓦片放进场景、每个 3D 瓦片配一张 2D 占位图，可作数据挂法参考 |
+| glTF / GLB | 3D 模型：存原件，挂场景或要素；2D 显示缩略图 / 俯视渲染；3D 里原样显示（接口见 §5） | three 0.187 `GLTFLoader`（MIT）；@gltf-transform/core 4.5（MIT）读结构；loaders.gl `gltf` | MIT | **实测**（§5.1：群岛样本 glb / STL / 16 位高度图）。FVTT「3D Canvas」模组（theripper93）就是把 glb 当 3D 瓦片放进场景、每个 3D 瓦片配一张 2D 占位图，可作数据挂法参考 |
 | OBJ / PLY / STL / FBX | 同上 | three 各 loader；loaders.gl `obj` `ply` | MIT | 资料 |
 | 3D Tiles / I3S | 大场景 3D | 3d-tiles-renderer 0.5（Apache-2.0，NASA-AMMOS）；loaders.gl `3d-tiles` | Apache / MIT | 资料 |
 | 点云 LAS / LAZ / PCD | 3D 点云 | loaders.gl `las` `pcd` | MIT | 资料（跑团用得少） |
@@ -153,15 +153,68 @@
 | D3 | 3D 显示 | A：这次只做「导入 + 原样存 + 2D 能用的部分」，3D 视角以后；B：现在加 3D 视图（three.js 单独一个 3D 视图，或 MapLibre 换掉 Leaflet 底座，地形 / 白模原生） | A：导入不被显示挡住；B 是换不换底座的大事，等格式进来、有样本再比 |
 | D4 | 这次地基范围 | 全部表里「资料」以上的格式一次做完；或分两批（第一批：甲全部、乙 MBTiles / PMTiles、丙全部 + GeoPackage + 坐标系、丁 UVTT / FVTT、己 GeoTIFF / 灰度高度图、庚 白模 / glb 存原件、辛 .qgs + world file、壬 文件夹包；第二批：DZI、MapTool、FG、Tiled、六角工具、3D Tiles、点云、CityJSON） | 驾驶员定 |
 | D5 | 导出 | 补 FVTT 场景 + GeoJSON + 原图导出 | 补 |
-| D6 | 存放合同增补 §3 | 批 / 改 | — |
+| D6 | 存放合同增补 §3 + 3D 接口 §5.3 七项 | 批 / 改 | 批：七项都只是留位置和一个查高度函数，3D 显示仍按 D3 以后再做 |
 
 ---
 
-## 5. 证据与没核实的
+## 5. 3D 地图：样本实测与现在就要留的接口（驾驶员 12-14：不详细做也要留好接口，免得以后改数据底座）
+
+### 5.1 样本实测（参考库 `地图数据/3d fantasy map/`）
+
+| 文件 | 实测内容 |
+|---|---|
+| `fantasy-map-archipelago-meshy-heightmap.png` | 360×240，16 位灰度；0–65535；海面以下全是 0（没有海床）；没有任何范围 / 高度单位元数据 |
+| `fantasy-map-archipelago-meshy.glb` | glTF 2.0（three.js GLTFExporter r170 导出），three 0.187 `GLTFLoader` 读通。结构：根节点「The Oakport Isles」（地图名）下两块网格：`terrain` 86400 顶点（= 360×240，一像素一顶点）+ 顶点颜色（地貌着色）+ 法线；`sea` 4 顶点的海面（半透明材质）。坐标 **Y 朝上**，X −1500…1500、Z −998.6…998.6（3:2 = 图宽高比），高度 Y −20…170（有海床） |
+| `fantasy-map-archipelago-meshy.stl` | 二进制 STL，391044 个三角形，three `STLLoader` 读通；**Z 朝上**，200×133.3（打印用毫米）× 高 0…17.8；带底座的实心体；没有颜色、没有名字 |
+
+- 高度图和 glb 是同一块地形：逐像素对 glb 顶点高度，相关系数 0.979，方向一致（图片第一行 = glb 的 Z 最小边）；上下翻转只有 0.24。换算约「像素值 × 0.00286 − 9」，但这是从两份文件反推的，**高度图自己不带换算**。
+- 同一块地形三种文件、三套坐标：glb Y 朝上、单位任意；STL Z 朝上、毫米；PNG 只有像素。**接口不能假定轴向和单位，每个文件都要记「它的坐标怎么对到场景」。**
+
+### 5.2 原则
+
+- 平面坐标仍只有一套：场景像素（P8-0 合同，左上原点）。3D 只是在它上面加一根高度轴，单位 = 场景官方 `grid.units` / `grid.distance`（不另起单位）。
+- 高度一律用现成字段：官方 FVTT v14 已有（类型源码实测）——Token / Tile / Note / Drawing / AmbientLight / AmbientSound / MeasuredTemplate 的 `elevation`，Region、Level 的 `elevation {bottom, top}`，测距尺和移动路点也带 elevation。要素属性用 OSM 约定 `height` / `min_height` / `building:levels` 原样，不改名。
+- 功能只读写数据合同和统一的后端函数，不直接碰 Leaflet 对象；以后加 3D 视图 = 多登记一个视图，不改数据。
+
+### 5.3 UNIT F 里必须一起做的接口（不做就会以后返工）
+
+```
+① 坐标保留高度   GeoJSON 坐标第三位 [x, y, z] 原样留着
+                  现状：会丢——feature-import.ts 第 197 行（铺满）、第 222 行（缩放）、
+                  layers.ts 平移 / 缩放的换算只返回 [x, y]；画图编辑改顶点同样要保住 z
+② 高度层          layers[] 加栅格层（§3）：
+                  { kind:'raster', role:'height', src:资产库原文件, bounds:场景像素矩形,
+                    encoding:{ bits, nodata, scale, offset }（像素值 → 高度）, units }
+                  原文件不改；PNG 没元数据 → 导入时填范围（有同组 glb 时可以给出推算值让人确认）
+③ 一个查高度函数  heightAt(scene, x, y) → 高度或「没有」
+                  二维地势着色、测距爬升、行程耗时、AI 位置文字、以后的 3D 视图都只调它
+④ 3D 模型资产     { kind:'model', src:资产库原文件, format:glb|gltf|stl|obj,
+                    frame:{ upAxis:'y'|'z', matrix:4×4（glTF 同款列主序）或 bounds 对场景矩形, unitsPerSceneUnit },
+                    role:'terrain'|'building'|'prop', name（glb 节点名原样） }
+                  挂在哪：整块地形 = 场景 flags["trpg-assistant"].models[]；
+                          单个物件 = 官方 Tile（elevation 官方字段）+ flags 指向模型。
+                  FVTT 3D Canvas 就是「3D 模型当瓦片、配一张 2D 占位图」，它的 flag 写法没查到公开资料，开工前读模组源码，能照抄就照抄
+⑤ 2D 占位图       每个 3D 文件导入时生成一张俯视图当底图 / 瓦片图（glb 用顶点颜色俯视渲染；
+                  高度图生成晕渲），2D 底座照常能放位置、画图、挂笔记
+⑥ 一组文件认一块地形  同一前缀的 高度图 + glb + stl 在导入预览里列成「一块地形的几种文件」，
+                  用户确认后共用一个 frame；不靠猜自动合并
+⑦ 视图登记口      外壳加「视图」登记表：现在只有「平面（Leaflet）」一项；
+                  开工时核对哪些功能直接用了 Leaflet 对象，列给驾驶员
+```
+
+### 5.4 以后再定（不影响数据）
+
+- 3D 视图用谁画：three.js 单独一个 3D 视图（glb、STL、3D Tiles 读取器现成；参考库 atlas-vtt 已经用 three 画骰子），还是把底座换成 MapLibre（地形、白模原生，glb 要插件）。数据按 §5.3 存，两种都能接。
+- 3D 里的视线 / 碰撞、楼层剖切、模型编辑。
+
+---
+
+## 6. 证据与没核实的
 
 - 实测脚本在会话临时目录（`$CLAUDE_JOB_DIR/tmp/fmt/t1–t4.mjs`，不进仓库）：geotiff.js 读 DEM；loaders.gl / @ngageoint 读 gpkg；python sqlite 只读看 gpkg 表结构；UVTT、.qgs、SVG、manifest 直接看文件。
 - 库版本 / 许可来自 npm 登记（12-14）。
-- 没核实：glTF / OBJ / 3D Tiles / 点云 / CityJSON（没有样本）；PMTiles / MBTiles / DZI（没样本）；MapTool / FG / Tiled / 六角工具（只查到格式资料）；Gaea / World Machine 高度图（没查到原始资料）；Dungeon Alchemist / TaleSpire 3D 导出（只查到功能请求）；loaders.gl 除 GeoPackage 外的 loader 没逐个跑。开工时每类先拿样本跑一遍。
+- 3D 样本（§5.1）：python 解 glb 二进制块与 16 位 PNG 逐像素比对；three 0.187 GLTFLoader / STLLoader 读通（`$CLAUDE_JOB_DIR/tmp/fmt/h.py`、`g.mjs`）。官方高度字段来自参考库 `地图调研-2026-12/foundry-vtt-types` 类型源码。
+- 没核实：OBJ / 3D Tiles / 点云 / CityJSON（没有样本）；FVTT 3D Canvas 存模型的 flag 写法（没查到公开资料）；PMTiles / MBTiles / DZI（没样本）；MapTool / FG / Tiled / 六角工具（只查到格式资料）；Gaea / World Machine 高度图（没查到原始资料）；Dungeon Alchemist / TaleSpire 3D 导出（只查到功能请求）；loaders.gl 除 GeoPackage 外的 loader 没逐个跑。开工时每类先拿样本跑一遍。
 - GIS 多层错位是读代码 + 量外框推出的，没在界面里实际导一遍。
 
 来源：
