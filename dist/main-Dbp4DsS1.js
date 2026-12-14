@@ -31992,14 +31992,14 @@ function fye(e) {
 		saves: ee,
 		people: Ce,
 		runtime: re,
-		appVersion: "0.6.66",
+		appVersion: "0.6.67",
 		dataVersion: async () => {
 			let e = await a.published();
 			return e.published && !e.legacy ? { view: e.id } : A(e);
 		},
 		overrides: Yue(S),
 		libraryStamp: async () => `${(await a.published()).id}:${S.displayVersion}`
-	}), Ee = /* @__PURE__ */ new Map(), De = new v_e(r.derived, "0.6.66"), Oe = async () => `${(await a.published()).id}:${S.displayVersion}`;
+	}), Ee = /* @__PURE__ */ new Map(), De = new v_e(r.derived, "0.6.67"), Oe = async () => `${(await a.published()).id}:${S.displayVersion}`;
 	return {
 		library: oe,
 		texts: _.texts,
@@ -32849,7 +32849,7 @@ function Dye() {
 	return e;
 }
 // src/core/services.ts
-var Rv = "0.6.66";
+var Rv = "0.6.67";
 function zv(e = {}) {
 	let t = e.now ?? Date.now, n = e.rules ?? Dye(), r = new hye(e.dbName ?? "tavern-trpg-assistant"), i = typeof Worker > "u" || e.now || e.campaign ? void 0 : _ye(e.backend?.pluginRoot ?? new URL("../", "" + import.meta.url), r.name), a = new gye(r, {
 		rules: n,
@@ -67104,64 +67104,65 @@ async function wHe(e, t) {
 	}
 }
 async function THe(e, t) {
-	let n = cy(t), i = ik(t), a = ly(t), o = rk(t), s = dk(t), c = Tk(t), l = wk(t), u = CHe(t);
+	let n = cy(t), i = ik(t), a = ly(t), o = rk(t), s = dk(t), c = Tk(t), l = wk(t), u = CHe(t), d = !0, f = () => {
+		if (d) return;
+		let e = r(Je());
+		a.switchOwner(e).catch((e) => {
+			console.error("[trpg-assistant] 切换聊天后载入战役数据失败", e), i.error("切换聊天后载入战役数据失败，请重新打开助手");
+		}), o.setOwner(e?.ownerKey ?? null);
+	}, p = $e(e, Qe(e, "CHAT_CHANGED", "chat_id_changed"), f);
 	try {
 		let e = zv();
 		n.setServices(e), $ce(e.db).then(() => n.refreshBackup()).catch((e) => {
 			console.error("[trpg-assistant] 读取备份设置失败", e), i.error("读取备份设置失败");
 		});
 		let s = r(Je());
-		await wHe(e, "workspaces"), wHe(e, "saves"), await Promise.all([e.backend.library.ready, a.init(e, s)]), o.setOwner(s?.ownerKey ?? null), n.booted = !0;
+		await wHe(e, "workspaces"), wHe(e, "saves"), await Promise.all([e.backend.library.ready, a.init(e, s)]), o.setOwner(s?.ownerKey ?? null), n.booted = !0, d = !1, f();
 		let c = fk(t), l = globalThis.requestIdleCallback, u = () => {
 			c.windowMounted = !0;
 		};
 		l ? l(u, { timeout: 3e3 }) : setTimeout(u, 500);
 	} catch (e) {
-		return console.error("[trpg-assistant] 启动失败", e), n.bootError = e instanceof Error ? e.message : String(e), () => void 0;
+		return console.error("[trpg-assistant] 启动失败", e), n.bootError = e instanceof Error ? e.message : String(e), p(), () => void 0;
 	}
-	let d = aa([
+	let m = aa([
 		() => a.workspace?.currentSaveId,
 		() => a.workspace?.savedHash,
 		() => a.owner?.ownerKey
 	], () => {
 		a.refreshCurrentSave().catch((e) => console.error("[trpg-assistant] 读取当前存档信息失败", e)), c.refreshView().catch((e) => console.error("[trpg-assistant] 读取战役视图失败", e));
-	}, { immediate: !0 }), f = s.start(() => n.svc().backend.library.tasks.list()), p = aa(() => s.running.length, (e, t) => {
+	}, { immediate: !0 }), h = s.start(() => n.svc().backend.library.tasks.list()), g = aa(() => s.running.length, (e, t) => {
 		e < t && a.owner && l.refresh();
-	}), m = () => n.svc().backend.library.tasks.stopDownloads(), h = () => {
+	}), _ = () => n.svc().backend.library.tasks.stopDownloads(), v = () => {
 		n.svc().backend.library.tasks.stopDownloads(new DOMException("网络已断开，已丢弃这次未完成的下载", "NetworkError"));
 	};
-	window.addEventListener("pagehide", m), window.addEventListener("offline", h);
-	let g = 0, _ = null, v = a.contextVersion, y = () => {
-		let e = a.owner?.ownerKey ?? null, r = !!e && !!a.workspace?.data?.kernel && !a.readOnly, o = e === _ && a.contextVersion !== v;
-		_ = e, v = a.contextVersion;
-		let s = ++g, c = n.svc().backend.kernel, d = (async () => {
-			r ? (o && await c.close(e), s === g && await c.closeAllExcept(e)) : await c.closeAllExcept(null);
+	window.addEventListener("pagehide", _), window.addEventListener("offline", v);
+	let y = 0, b = null, x = a.contextVersion, S = () => {
+		let e = a.owner?.ownerKey ?? null, r = !!e && !!a.workspace?.data?.kernel && !a.readOnly, o = e === b && a.contextVersion !== x;
+		b = e, x = a.contextVersion;
+		let s = ++y, c = n.svc().backend.kernel, d = (async () => {
+			r ? (o && await c.close(e), s === y && await c.closeAllExcept(e)) : await c.closeAllExcept(null);
 		})(), f = fk(t);
 		f.rulesStarting = r;
 		let p = d.then(async () => {
-			r && s === g && await vk(t), r && s === g && await c.session(e);
+			r && s === y && await vk(t), r && s === y && await c.session(e);
 		}).catch((e) => {
-			s === g && (console.error("[trpg-assistant] 结算内核启动失败", e), i.error(`结算内核启动失败：${e instanceof Error ? e.message : String(e)}`));
+			s === y && (console.error("[trpg-assistant] 结算内核启动失败", e), i.error(`结算内核启动失败：${e instanceof Error ? e.message : String(e)}`));
 		}).finally(() => {
-			s === g && (f.rulesStarting = !1);
+			s === y && (f.rulesStarting = !1);
 		});
 		l.start(d, r, p), p.then(() => {
-			s === g && u.start(r ? e : null);
+			s === y && u.start(r ? e : null);
 		});
-	}, b = nle(n.svc().backend.library.prefetch), x = aa([
+	}, C = nle(n.svc().backend.library.prefetch), w = aa([
 		() => a.contextVersion,
 		() => !!a.workspace?.data?.kernel,
 		() => a.readOnly
-	], y, { immediate: !0 }), S = aa(() => a.readOnly, (e) => {
+	], S, { immediate: !0 }), T = aa(() => a.readOnly, (e) => {
 		e && i.status("另一个窗口正在使用助手，这里只能查看");
-	}, { immediate: !0 }), C = $e(e, Qe(e, "CHAT_CHANGED", "chat_id_changed"), () => {
-		let e = r(Je());
-		a.switchOwner(e).catch((e) => {
-			console.error("[trpg-assistant] 切换聊天后载入战役数据失败", e), i.error("切换聊天后载入战役数据失败，请重新打开助手");
-		}), o.setOwner(e?.ownerKey ?? null);
-	});
+	}, { immediate: !0 });
 	return () => {
-		window.removeEventListener("pagehide", m), window.removeEventListener("offline", h), m(), S(), d(), f(), p(), x(), g++, l.start(Promise.resolve(), !1), u.start(null), b(), C(), a.owner && n.svc().backend.kernel.closeAllExcept(null);
+		window.removeEventListener("pagehide", _), window.removeEventListener("offline", v), _(), T(), m(), h(), g(), w(), y++, l.start(Promise.resolve(), !1), u.start(null), C(), p(), a.owner && n.svc().backend.kernel.closeAllExcept(null);
 	};
 }
 // src/ai/settings.ts
@@ -141583,7 +141584,7 @@ function D9t(e) {
 	return r.length && r.every(n) ? r : [];
 }
 async function O9t(e) {
-	let { parseGeoPackage: t } = await import("./parse-geopackage-qmnZRfD0.js"), { featuresTable: n } = await Promise.resolve().then(() => R5t);
+	let { parseGeoPackage: t } = await import("./parse-geopackage-i8nFQeiO.js"), { featuresTable: n } = await Promise.resolve().then(() => R5t);
 	return {
 		kind: "tables",
 		file: e,
@@ -151949,7 +151950,7 @@ async function rrn(e, t) {
 // src/core/map/qgis-import.ts
 var E0 = (e) => (e.split(/[\\/]/).pop() ?? e).toLowerCase(), irn = (e) => new Set(e.layers.map((e) => E0(e.path)));
 async function arn(e, t, n) {
-	let r = [...e.skipped], i = [], { featuresTable: a } = await Promise.resolve().then(() => R5t), { readGeoPackageLayers: o } = await import("./parse-geopackage-qmnZRfD0.js"), s = /* @__PURE__ */ new Map();
+	let r = [...e.skipped], i = [], { featuresTable: a } = await Promise.resolve().then(() => R5t), { readGeoPackageLayers: o } = await import("./parse-geopackage-i8nFQeiO.js"), s = /* @__PURE__ */ new Map();
 	for (let t of e.layers) {
 		let e = E0(t.path);
 		s.set(e, [...s.get(e) ?? [], t]);
@@ -152595,7 +152596,7 @@ function krn(e, t, n, r) {
 	};
 }
 async function Arn(e) {
-	let { openSqlite: t } = await import("./sqlite-DJVk4ULw.js"), n = await t(new Uint8Array(await e.arrayBuffer()));
+	let { openSqlite: t } = await import("./sqlite-BKTqu6ox.js"), n = await t(new Uint8Array(await e.arrayBuffer()));
 	try {
 		let t = {};
 		for (let [e, r] of n.exec("SELECT name, value FROM metadata")[0]?.values ?? []) t[String(e)] = r;

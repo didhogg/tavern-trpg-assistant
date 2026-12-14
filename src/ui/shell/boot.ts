@@ -38,6 +38,18 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
   const saves = useSavesStore(pinia)
   const roster = useRosterStore(pinia)
   const warmup = useWarmupStore(pinia)
+  // 跟随聊天切换：先挂上监听再做开机的异步准备，准备期间酒馆发来的切换不会漏掉（准备好之前只记一笔，好了再按酒馆当前聊天对一次）
+  let booting = true
+  const follow = (): void => {
+    if (booting) return
+    const next = ownerFromHost(getContext())
+    void campaign.switchOwner(next).catch((error: unknown) => {
+      console.error('[trpg-assistant] 切换聊天后载入战役数据失败', error)
+      toast.error('切换聊天后载入战役数据失败，请重新打开助手')
+    })
+    dice.setOwner(next?.ownerKey ?? null)
+  }
+  const off = onEvent(ctx, eventName(ctx, 'CHAT_CHANGED', 'chat_id_changed'), follow)
   try {
     const services = createServices()
     app.setServices(services)
@@ -52,6 +64,9 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     await Promise.all([services.backend.library.ready, campaign.init(services, owner)])
     dice.setOwner(owner?.ownerKey ?? null)
     app.booted = true
+    // 开机准备期间聊天可能已换（或开机那一刻酒馆还没载入聊天）：按酒馆现在的聊天再对一次，同一个归属不会重载
+    booting = false
+    follow()
     // 插件窗口先在后台画好（隐藏）：第一次打开时只是显示出来，不再和酒馆抢主线程现画（P7-7 ⑦）
     const ui = useUiStore(pinia)
     const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback
@@ -60,6 +75,7 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
   } catch (error) {
     console.error('[trpg-assistant] 启动失败', error)
     app.bootError = error instanceof Error ? error.message : String(error)
+    off()
     return () => undefined
   }
 
@@ -123,14 +139,6 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     },
     { immediate: true },
   )
-  const off = onEvent(ctx, eventName(ctx, 'CHAT_CHANGED', 'chat_id_changed'), () => {
-    const next = ownerFromHost(getContext())
-    void campaign.switchOwner(next).catch((error: unknown) => {
-      console.error('[trpg-assistant] 切换聊天后载入战役数据失败', error)
-      toast.error('切换聊天后载入战役数据失败，请重新打开助手')
-    })
-    dice.setOwner(next?.ownerKey ?? null)
-  })
   return () => {
     window.removeEventListener('pagehide', cancelPageDownloads)
     window.removeEventListener('offline', offline)
