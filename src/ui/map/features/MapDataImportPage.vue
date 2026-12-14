@@ -15,7 +15,7 @@ import { defaultAlign, gisDrafts, packageToMap, planTable, scaleDraft, type Alig
 import { removePreviewImage, useLocalImage } from '../../../core/map/tavern-map/layer-source'
 import { afterGisImport, layerIdsOn } from './data-import-after'
 import { archiveSize, archiveToPackage } from '../../../core/map/tile-archives'
-import { LAYER_KINDS, kindLabel, type LayerFields, type LayerKind } from '../../../core/map/layers'
+import { LAYER_KINDS, SOURCE_FEATURE, kindLabel, type LayerFields, type LayerKind } from '../../../core/map/layers'
 import SelectField from '../../kit/SelectField.vue'
 import Segmented from '../../kit/Segmented.vue'
 import Checkbox from '../../kit/Checkbox.vue'
@@ -45,7 +45,7 @@ const emptyCount = computed(() => allExisting.value.filter((l) => !l.features.le
 const existing = computed(() => (showEmpty.value ? allExisting.value : allExisting.value.filter((l) => l.features.length)))
 /** 图层名和类别名一样时（地点 / 区块 / 道路）不再重复类别名。 */
 // BUG-6：名字里已经有类别字（「地点」「手画 · 地点」）就只写数量，不再重复类别前缀
-const layerMeta = (l: { name: string; kind: LayerKind; features: unknown[] }) => (l.name.includes(kindLabel(l.kind)) ? `${l.features.length} 项` : `${kindLabel(l.kind)} · ${l.features.length} 项`)
+const layerMeta = (l: { name: string; kind?: LayerKind; count?: number | null; pending?: boolean; features: unknown[] }) => (l.name.includes((l.kind ? kindLabel(l.kind) : SOURCE_FEATURE.label)) ? `${l.count ?? (l.pending ? '—' : l.features.length)} 项` : `${(l.kind ? kindLabel(l.kind) : SOURCE_FEATURE.label)} · ${l.count ?? (l.pending ? '—' : l.features.length)} 项`)
 const levels = computed(() => (scene.value ? levelsOf(scene.value) : []))
 /** 放进已有图时：数据对哪一层楼（第一层有底图的那层）的底图。 */
 const targetBase = computed(() => { const lv = levels.value.find((l) => baseOf(l).kind !== 'none') ?? levels.value[0] ?? null; return baseOf(lv) })

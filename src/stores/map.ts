@@ -8,10 +8,9 @@ import { mapViewOf } from './map-view'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
 import { addFeatures, featureOrigin, kindLabel, selectKindOf, type LayerKind } from '../core/map/layers'
 import { anchorOf, drawItems, featureName, findFeature, layerGeoJson, layersOn, placeChain, projectLayer, putLayers, regionParents, scaleSceneLayers, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
-import { deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
-import { legacyViews, sourceViews, parseSourceLayerId, type LoadedSource } from '../core/map/content/views'
-import { readSources, setLayerSettings } from '../core/map/sources/records'
-import { NeedsBuild } from '../core/map/content/service'
+import { deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, setLayerVisible, type SpatialChange } from '../core/map/content/write'
+import { useMapSources } from './map-sources'
+import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
 import { baseOf, drawState, toScenePx } from '../core/map/base'
 import type { LayerDraft, PackageMap } from '../core/map/feature-import'
@@ -19,7 +18,7 @@ import type { SceneDraft } from '../core/map/uvtt-scene'
 import type { LayerTileConfig } from '../core/map/tavern-map/layer-types'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps, subtreeOf } from '../core/map/tree'
 import { addScene, deleteScene, replaceScene, withSceneFlag } from '../core/map/ops'
-import { scaleGeoref, type Georef } from '../core/map/georef'
+import { georefFromPoints, georefFromRanges, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
 import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
 import { importerFor, type ImportPreview, type MapImport } from '../core/map/import-registry'
@@ -463,6 +462,17 @@ export const useMapStore = defineStore('map', () => {
     await edit(id, (s) => ({ ...s, levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? withSceneFlag(l, 'georef', g ?? undefined) : l)) }))
   }
 
+  /** 配准（用户明确指定）：数据的这个范围 = 图上的这块像素（yDown = 数据 y 轴向下）。没底图图片的层级配好后变成空白画布、能画数据。 */
+  async function setLevelGeorefByRanges(id: string, levelId: string, data: DataRect, px: PxRect, yDown: boolean, crs?: string): Promise<void> {
+    await setLevelGeoref(id, levelId, georefFromRanges(data, px, yDown, crs))
+  }
+  /** 配准（用户明确指定）：几对控制点按最小二乘解；交回每个点的残差（数据坐标单位）。 */
+  async function setLevelGeorefByPoints(id: string, levelId: string, pairs: ReadonlyArray<{ px: { x: number; y: number }; data: { x: number; y: number } }>, crs?: string): Promise<number[]> {
+    const { georef, residuals } = georefFromPoints(pairs, crs)
+    await setLevelGeoref(id, levelId, georef)
+    return residuals
+  }
+
   /** 楼层改名（官方 Level.name 不能为空）。 */
   async function renameLevel(id: string, levelId: string, name: string): Promise<void> {
     const n = name.trim()
@@ -488,56 +498,17 @@ export const useMapStore = defineStore('map', () => {
   const rawLayers = computed(() => (raw.value as { layers?: unknown } | undefined)?.layers)
   const rawScenes = computed(() => (raw.value as { scenes?: unknown } | undefined)?.scenes)
   const layerRead = computed(() => legacyViews({ layers: rawLayers.value, scenes: rawScenes.value }))
-  /** 存档里的来源记录（读法、原件表、子层设置、对原对象的修改）。 */
-  const sourceRead = computed(() => readSources(raw.value))
-  const sources = computed(() => sourceRead.value.sources)
-  /** 读取缓存里读出来的来源（按来源编号；只读用到的，冻结、不进响应式）。 */
-  const loadedSources = shallowRef(new Map<string, LoadedSource>())
-  /** 读不出来的来源（编号 → 原因；needsBuild = 读取缓存不在了，要用户点「重新读取」才从原件重建），界面如实显示，不当作成功。 */
-  const sourceErrors = shallowRef(new Map<string, { message: string; needsBuild: boolean }>())
-  const sourceLayerViews = computed(() => sources.value.flatMap((s) => { const l = loadedSources.value.get(s.id); return l ? sourceViews(s, l) : [] }))
-  /** 全部图层（所有图；新来源只含已打开目录的，要素只含已读出的子层）。 */
-  const allLayers = computed(() => [...layerRead.value.layers, ...sourceLayerViews.value])
-  const setError = (id: string, e: { message: string; needsBuild: boolean } | null): void => {
-    if (!e && !sourceErrors.value.has(id)) return
-    const m = new Map(sourceErrors.value)
-    if (e) m.set(id, e); else m.delete(id)
-    sourceErrors.value = m
-  }
-  /**
-   * 打开一张图上挂着的来源：只读目录（不读对象）；缓存不在不偷偷重建（记成「要重新读取」）。
-   * 然后只读要画的（显示着的）和参与位置链的子层的对象；藏着的子层不读。同一来源各战役共用读取缓存。
-   */
-  async function ensureSources(sceneId: string, opts: { build?: boolean } = {}): Promise<void> {
-    const svc = app.svc().mapContent
-    if (!svc) return
-    const all = sources.value
-    for (const s of all.filter((x) => x.uses.some((u) => u.scene === sceneId) && !x.parent)) {
-      try {
-        let l = loadedSources.value.get(s.id) ?? await svc.open(s, all, opts)
-        for (const v of sourceViews(s, l)) if (v.scene === sceneId && v.pending && (v.visible || v.spatial?.chain)) l = await svc.withItem(l, v.origin!.item!)
-        if (loadedSources.value.get(s.id) !== l) loadedSources.value = new Map(loadedSources.value).set(s.id, l)
-        setError(s.id, null)
-      } catch (error) {
-        setError(s.id, { message: error instanceof Error ? error.message : String(error), needsBuild: error instanceof NeedsBuild })
-      }
-    }
-  }
-  /** 用户点「重新读取」：从原件重建这条来源的读取缓存（只有这里和导入时会建）。 */
-  async function rebuildSource(id: string): Promise<void> {
-    const s = sources.value.find((x) => x.id === id)
-    if (!s) throw new Error('找不到这条来源')
-    for (const sc of new Set(s.uses.map((u) => u.scene).filter((x): x is string => !!x))) await ensureSources(sc, { build: true })
-  }
-  // 当前图和我的位置所在的图（连同上级：位置链要用）有来源就打开；子层显示开关一变，要画的子层就读出来
-  watch(() => {
+  // 新来源的读取（打开、按需读、按编号取、搜索、按页访问、原生值、移除与还原、内容盘点）在 stores/map-sources.ts
+  const wanted = computed(() => {
     const ids = new Set<string>()
     if (current.value) ids.add(current.value._id)
     for (let s = party.value ? byId.value.get(party.value.scene) : undefined, n = 0; s && n < 32; s = byId.value.get(String((s.flags as Record<string, { parent?: string }> | undefined)?.[MAP_FLAG]?.parent ?? '')), n++) ids.add(s._id)
-    const want = [...ids].filter((id) => sources.value.some((x) => x.uses.some((u) => u.scene === id)))
-    const shown = sourceLayerViews.value.filter((v) => want.includes(v.scene) && v.pending && (v.visible || v.spatial?.chain)).map((v) => v.id)
-    return [...want, '#', ...shown].join('|')
-  }, (key) => { for (const id of key ? key.split('#')[0]!.split('|').filter(Boolean) : []) void ensureSources(id) }, { immediate: true })
+    return [...ids]
+  })
+  const src = useMapSources({ app, raw, wanted, positions: computed(() => view.value.positions), scenes, write, readOnly })
+  const { sources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource } = src
+  /** 全部图层（所有图；新来源只含已打开目录的；没整层读的子层只有按编号取出的几个要素，count 是真实总数）。 */
+  const allLayers = computed(() => [...layerRead.value.layers, ...sourceLayerViews.value])
   /** 当前图当前层上的图层。 */
   const sceneLayers = computed<MapLayer[]>(() => (current.value ? layersOn(allLayers.value, current.value._id, level.value?._id ?? null) : []))
   /** 当前层的底图。 */
@@ -557,25 +528,35 @@ export const useMapStore = defineStore('map', () => {
   })
   /** 画布视野（场景像素；画布移动后告诉 store，给批量清单「只看视野内」）。 */
   const viewBounds = ref<{ minX: number; minY: number; maxX: number; maxY: number } | null>(null)
-  /** 当前图藏起来的图层 / 分类：旧数据按本机界面态；新来源的子层按来源记录里的显示设置（没设 = 作者工程里的默认）。 */
+  /**
+   * 当前图藏起来的图层 / 分类。图层的显示开关存在存档里（新来源 = 这张图的子层设置；旧数据 = 图层自己身上），跟战役走；
+   * 旧数据没存过开关的，照旧看本机界面态（以前藏的不丢）；分类的开关是临时界面态，在本机。
+   */
   const hiddenKeys = computed(() => {
     const s = current.value
     if (!s) return new Set<string>()
-    const local = (ui.value?.hidden[s._id] ?? []).filter((k) => !parseSourceLayerId(k))
-    return new Set([...local, ...sourceLayerViews.value.filter((v) => v.scene === s._id && !v.visible).map((v) => v.id)])
+    const local = new Set(ui.value?.hidden[s._id] ?? [])
+    const out = new Set([...local].filter((k) => !allLayers.value.some((l) => l.id === k)))
+    for (const l of allLayers.value) if (l.scene === s._id && (l.visible === false || (l.visible === undefined && local.has(l.id)))) out.add(l.id)
+    return out
   })
-  /** 改藏起来的键（整组换）；手动改了 = 当前镜片名清掉（显示「自定」）。新来源子层的开关记进来源记录（显示设置跟战役走），分类键照旧在本机。 */
+  /** 改藏起来的键（整组换）；手动改了 = 当前镜片名清掉（显示「自定」）。图层开关变了的写进存档（只这张图上的这一层），分类键照旧在本机。 */
   function setHidden(keys: string[], lens: string | null = null): void {
     const u = ui.value, s = current.value
     if (!u || !s) return
     const want = new Set(keys)
-    u.hidden[s._id] = [...want].filter((k) => !parseSourceLayerId(k))
+    const mine = allLayers.value.filter((l) => l.scene === s._id)
+    const ids = new Set(mine.map((l) => l.id))
+    const flips = mine.filter((l) => hiddenKeys.value.has(l.id) !== want.has(l.id))
+    // 本机只留分类键，和没变过、存档里也没存过开关的旧图层（以前的本机状态原样留着）
+    u.hidden[s._id] = [...want].filter((k) => !ids.has(k) || (!flips.some((l) => l.id === k) && mine.find((l) => l.id === k)?.visible === undefined && !parseSourceLayerId(k)))
     if (lens) u.lens[s._id] = lens; else delete u.lens[s._id]
-    const flips = sourceLayerViews.value.filter((v) => v.scene === s._id && v.visible === want.has(v.id))
     if (!flips.length || readOnly.value) return
     write((map) => {
-      let m: Record<string, unknown> = map as Record<string, unknown>
-      for (const v of flips) m = setLayerSettings(m, [{ source: v.origin!.source!, item: v.origin!.item! }], { visible: !want.has(v.id) })
+      let m = map as Record<string, unknown>
+      const show = flips.filter((l) => !want.has(l.id)).map((l) => l.id), hide = flips.filter((l) => want.has(l.id)).map((l) => l.id)
+      if (show.length) m = setLayerVisible(m, show, true)
+      if (hide.length) m = setLayerVisible(m, hide, false)
       return m
     })
   }
@@ -771,7 +752,8 @@ export const useMapStore = defineStore('map', () => {
   const adjusting = ref(false)
   const fadeRing = ref(false)
   // 附近查询只算设成「参与附近」的层（几何只决定能不能算，不决定参不参与）
-  const index = computed(() => nearbyIndex(drawItems(drawable.value.filter((d) => d.layer.spatial?.nearby !== false), hiddenKeys.value)))
+  // 附近只看「参与附近」，不看显示开关（显示、附近、位置链各管各的：藏着但参与附近的照样算）
+  const index = computed(() => nearbyIndex(drawItems(drawable.value.filter((d) => d.layer.spatial?.nearby !== false), new Set())))
   const nearby = computed(() => partyMarker.value ? buildNearby(index.value, partyMarker.value, current.value!.width ?? 0, radius.value, current.value!.name) : [])
   function chainFor(p?: PositionData) {
     const s = p && byId.value.get(p.scene)
@@ -1100,8 +1082,14 @@ export const useMapStore = defineStore('map', () => {
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
   })
   const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
+  /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */
   function goToFeature(key: string): void {
     const h = noteApi.featureAnywhere(key)
+    if (!h && parseSourceLayerId(key.slice(0, Math.max(0, key.indexOf('/'))))) {
+      void src.ensureFeature(key).then(() => { if (noteApi.featureAnywhere(key)) goToFeature(key); else useToastStore().push('error', '这个东西已经不在图上了') })
+        .catch((e: unknown) => useToastStore().push('error', `没能打开：${e instanceof Error ? e.message : String(e)}`))
+      return
+    }
     if (!h) throw new Error('这个东西已经不在图上了')
     if (current.value?._id !== h.layer.scene) open(h.layer.scene)
     select(selectKindOf(h.layer), key)
@@ -1119,6 +1107,7 @@ export const useMapStore = defineStore('map', () => {
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,
+    setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, searchFeatures: src.searchFeatures, removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, contentOf: src.contentOf,
     featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, setLevelTiles, importPackage, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })

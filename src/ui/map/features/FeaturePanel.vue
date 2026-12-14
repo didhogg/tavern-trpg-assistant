@@ -5,7 +5,7 @@
 // 开关只改本机界面态（map.ui.hidden，不进存档）；数量、分类表由 core/map/layers.ts 算。
 import { computed, ref } from 'vue'
 import { useMapStore } from '../../../stores/map'
-import { LAYER_KINDS, categoriesOf, hiddenKey, kindLabel, type MapLayer } from '../../../core/map/layers'
+import { LAYER_KINDS, categoriesOf, hiddenKey, SOURCE_FEATURE, kindLabel, type MapLayer } from '../../../core/map/layers'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'
 import Checkbox from '../../kit/Checkbox.vue'
@@ -23,7 +23,7 @@ const order = (l: MapLayer) => LAYER_KINDS.findIndex((k) => k.kind === l.kind)
 const layers = computed(() => [...map.sceneLayers].sort((a, b) => order(a) - order(b)))
 const rows = computed(() => layers.value.map((l) => {
   const cats = categoriesOf(l)
-  const nameHit = !q.value || l.name.toLowerCase().includes(q.value) || kindLabel(l.kind).includes(q.value)
+  const nameHit = !q.value || l.name.toLowerCase().includes(q.value) || (l.kind ? kindLabel(l.kind) : SOURCE_FEATURE.label).includes(q.value)
   const shownCats = q.value && !nameHit ? cats.filter((c) => c.name.toLowerCase().includes(q.value)) : cats
   const visibleCount = cats.length ? cats.filter((c) => !hidden.value.has(hiddenKey(l.id, c.id))).reduce((n, c) => n + c.count, 0) : l.features.length
   const state = map.layerDraw(l)

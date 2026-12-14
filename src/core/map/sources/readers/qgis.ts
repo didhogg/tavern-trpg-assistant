@@ -109,6 +109,22 @@ export function authorNameField(node: Node): string | null {
   return null
 }
 
+/**
+ * 图层在工程图层树里的位置（QGIS QgsLayerTreeGroup 原样）：分组路径（从外到里的组名）、树里的先后（从上到下，0 起）、
+ * 所在的互斥组（mutually-exclusive="1" 的组，按 QgsLayerTreeGroup::readXml；组里同时只显示一项）。树里没有 = null。
+ */
+export function treePlace(tree: QgisTreeNode | null, id: string): { group: string[]; order: number; exclusive: string | null } | null {
+  let n = 0
+  const walk = (node: QgisTreeNode, path: string[], ex: string | null): { group: string[]; order: number; exclusive: string | null } | null => {
+    if (node.type === 'layer') { const o = n++; return node.id === id ? { group: path, order: o, exclusive: ex } : null }
+    const here = node === tree ? path : [...path, node.name]
+    const exHere = node.attrs['mutually-exclusive'] === '1' ? here.join(' / ') : ex
+    for (const c of node.children ?? []) { const r = walk(c, here, exHere); if (r) return r }
+    return null
+  }
+  return tree ? walk(tree, [], null) : null
+}
+
 /** 图层树里这一层默认显不显示（QGIS QgsLayerTreeNode：自己和每一级上级的 checked 都是 Qt::Checked 才显示）。树里没有 = null。 */
 export function treeVisible(tree: QgisTreeNode | null, id: string): boolean | null {
   const walk = (n: QgisTreeNode, up: boolean): boolean | null => {
@@ -124,13 +140,14 @@ export function treeVisible(tree: QgisTreeNode | null, id: string): boolean | nu
 export function layerItem(l: QgisProject['layers'][number], plan: LayerPlan, count: number | null, extra: string[], tree: QgisTreeNode | null = null): CatalogItem {
   const field = authorNameField(l.node)
   const visible = treeVisible(tree, l.id)
+  const place = treePlace(tree, l.id)
   return {
     key: l.id,
     name: l.name,
     kind: `${l.type}:${l.provider}`,
     family: l.type === 'raster' ? 'base' : 'data',
     count,
-    detail: { type: l.type, provider: l.provider, datasource: l.datasource, file: plan.file, table: plan.table, filter: plan.filter, uri: plan.uri, raw: l.node, ...(field ? { naming: { field, by: 'author' } } : {}), ...(visible !== null ? { visible } : {}) },
+    detail: { type: l.type, provider: l.provider, datasource: l.datasource, file: plan.file, table: plan.table, filter: plan.filter, uri: plan.uri, raw: l.node, ...(field ? { naming: { field, by: 'author' } } : {}), ...(visible !== null ? { visible } : {}), ...(place ? { group: place.group, treeOrder: place.order, ...(place.exclusive !== null ? { exclusive: place.exclusive } : {}) } : {}) },
     problems: [...plan.problems, ...extra],
   }
 }

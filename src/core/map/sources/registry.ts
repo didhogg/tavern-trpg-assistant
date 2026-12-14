@@ -12,25 +12,30 @@ export interface ReaderSpec {
   families: Array<'base' | 'data'>
   /** 在主线程能做的粗认（按文件名）；需要读内容才能认的交给后台线程（worker.ts claim）。 */
   label: string
+  /**
+   * 这个格式自己定死的容器名（不是作者起的名字）：子层名是这些时，显示名用文件名（例：GeoJSON 的 features、KML 的 placemarks）。
+   * 作者起的名字（QGIS 图层名、GeoPackage 表名…）照原名显示。
+   */
+  fixedItems?: readonly string[]
 }
 
 export const READERS: readonly ReaderSpec[] = [
-  { id: 'qgis', lib: 'fast-xml-parser（工程结构）+ GDAL（数据与筛选）', version: '5.12.1', cacheVersion: 2, families: ['base', 'data'], label: 'QGIS 工程' },
+  { id: 'qgis', lib: 'fast-xml-parser（工程结构）+ GDAL（数据与筛选）', version: '5.12.1', cacheVersion: 3, families: ['base', 'data'], label: 'QGIS 工程' },
   { id: 'uvtt', lib: 'atlas-vtt（校验）', version: 'vendored', cacheVersion: 1, families: ['base', 'data'], label: 'Universal VTT' },
   { id: 'fvtt', lib: 'Foundry 文档原样 JSON（场景 / 日志 / 冒险）', version: '1', cacheVersion: 2, families: ['data'], label: 'FVTT 场景 / 日志 / 冒险' },
-  { id: 'geojson', lib: 'GeoJSON（RFC 7946，原样 JSON）', version: '1', cacheVersion: 1, families: ['data'], label: 'GeoJSON' },
+  { id: 'geojson', lib: 'GeoJSON（RFC 7946，原样 JSON）', version: '1', cacheVersion: 1, families: ['data'], label: 'GeoJSON', fixedItems: ['features', 'geometry'] },
   { id: 'topojson', lib: 'TopoJSON（规范 1.0，原样 JSON；topojson-client 供显示时展开）', version: '1', cacheVersion: 1, families: ['data'], label: 'TopoJSON' },
   { id: 'cityjson', lib: 'CityJSON（cityjson.org 规范，原样 JSON）', version: '1', cacheVersion: 1, families: ['base'], label: 'CityJSON' },
-  { id: 'tileset3d', lib: '3D Tiles（OGC 规范，tileset.json 原样）', version: '1', cacheVersion: 1, families: ['base'], label: '3D Tiles' },
-  { id: 'image', lib: '浏览器图片解码 + GDAL（配准、像素原值）', version: '1', cacheVersion: 2, families: ['base'], label: '图片' },
-  { id: 'svg', lib: 'fast-xml-parser（整份 SVG 文档）', version: '5.12.1', cacheVersion: 1, families: ['base'], label: 'SVG' },
-  { id: 'pdf', lib: 'pdf.js', version: '6.5.438', cacheVersion: 1, families: ['base'], label: 'PDF' },
-  { id: 'video', lib: '浏览器视频元素', version: '1', cacheVersion: 1, families: ['base'], label: '视频' },
-  { id: 'gltf', lib: 'glTF-Transform', version: '4.5.1', cacheVersion: 1, families: ['base'], label: 'glTF / GLB' },
-  { id: 'mesh', lib: 'three（STL / OBJ / PLY 读取器）', version: '0.187.0', cacheVersion: 1, families: ['base'], label: '网格模型' },
-  { id: 'pmtiles', lib: 'pmtiles', version: '4.5.0', cacheVersion: 1, families: ['base', 'data'], label: 'PMTiles' },
-  { id: 'flatgeobuf', lib: 'flatgeobuf', version: '4.6.1', cacheVersion: 1, families: ['data'], label: 'FlatGeobuf' },
-  { id: 'kml', lib: '@tmcw/togeojson 7.1.4（要素）+ @xmldom/xmldom 0.9.12 + 原 XML 树', version: '7.1.4', cacheVersion: 2, families: ['data'], label: 'KML / KMZ' },
+  { id: 'tileset3d', lib: '3D Tiles（OGC 规范，tileset.json 原样）', version: '1', cacheVersion: 1, families: ['base'], label: '3D Tiles', fixedItems: ['tiles'] },
+  { id: 'image', lib: '浏览器图片解码 + GDAL（配准、像素原值）', version: '1', cacheVersion: 2, families: ['base'], label: '图片', fixedItems: ['image'] },
+  { id: 'svg', lib: 'fast-xml-parser（整份 SVG 文档）', version: '5.12.1', cacheVersion: 1, families: ['base'], label: 'SVG', fixedItems: ['svg'] },
+  { id: 'pdf', lib: 'pdf.js', version: '6.5.438', cacheVersion: 1, families: ['base'], label: 'PDF', fixedItems: ['pages', 'layers'] },
+  { id: 'video', lib: '浏览器视频元素', version: '1', cacheVersion: 1, families: ['base'], label: '视频', fixedItems: ['video'] },
+  { id: 'gltf', lib: 'glTF-Transform', version: '4.5.1', cacheVersion: 1, families: ['base'], label: 'glTF / GLB', fixedItems: ['meshes', 'nodes'] },
+  { id: 'mesh', lib: 'three（STL / OBJ / PLY 读取器）', version: '0.187.0', cacheVersion: 1, families: ['base'], label: '网格模型', fixedItems: ['meshes'] },
+  { id: 'pmtiles', lib: 'pmtiles', version: '4.5.0', cacheVersion: 1, families: ['base', 'data'], label: 'PMTiles', fixedItems: ['tiles'] },
+  { id: 'flatgeobuf', lib: 'flatgeobuf', version: '4.6.1', cacheVersion: 1, families: ['data'], label: 'FlatGeobuf', fixedItems: ['features'] },
+  { id: 'kml', lib: '@tmcw/togeojson 7.1.4（要素）+ @xmldom/xmldom 0.9.12 + 原 XML 树', version: '7.1.4', cacheVersion: 2, families: ['data'], label: 'KML / KMZ', fixedItems: ['placemarks'] },
   /** 谁都不认得的原件：照样保存成一条来源（原件随存档带走），没有读取器、不建缓存。 */
   { id: 'none', lib: '（没有读取器）', version: '0', cacheVersion: 0, families: [], label: '没有读取器' },
   { id: 'gdal', lib: GDAL_LIB, version: GDAL_VERSION, cacheVersion: 2, families: ['base', 'data'], label: 'GDAL' },

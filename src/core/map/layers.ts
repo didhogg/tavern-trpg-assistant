@@ -63,10 +63,37 @@ export interface MapLayer {
   spatial?: LayerSpatial
   /** 数据自己的坐标系原文（新来源；和底图配准的坐标系对比用）。 */
   crs?: string
-  /** 新来源：显不显示（存在来源记录的子层设置里；没设 = 作者工程里的默认）。旧数据的显示开关照旧在本机界面态。 */
+  /** 存档里记的显示开关（新来源：这张图的子层设置，没设 = 作者工程里的默认；旧数据：图层自己身上的，没设 = 看本机界面态）。 */
   visible?: boolean
-  /** 新来源：要素还没读出来（藏着的层不读整层，显示时再读）。 */
+  /** 新来源：整层的要素还没读出来（features 里只有被修改 / 挂了笔记 / 被位置指着的那几个）。 */
   pending?: boolean
+  /** 对象总数：读取目录报的真实数量；读取器报不出 = null（未知，不是 0）。旧数据 = 要素数。 */
+  count?: number | null
+  /** 读出来多少：all = 全部；some = 只有按编号取的几个；none = 一个都没读。 */
+  loaded?: 'all' | 'some' | 'none'
+  /** 读取器给出的原始组织和结构（新来源；旧数据没有）。 */
+  meta?: LayerMeta
+}
+/** 新来源子层的原始组织和结构：都是读取器真实报出来的，不另编。 */
+export interface LayerMeta {
+  /** 读取器登记名、读取器自己的种类说法（GDAL vector / attributes、QGIS vector:ogr、UVTT array、FVTT Scene…）。 */
+  reader: string
+  readerKind: string
+  /** 原名（读取器给的子层名，不改）；fixedName = 这是格式定死的容器名，显示名换成了文件名。 */
+  originalName: string
+  fixedName: boolean
+  /** 作者工程里的分组路径、树里的先后、互斥组（QGIS 图层树；别的格式没有 = 不给）。 */
+  group?: string[]
+  order?: number
+  exclusive?: string
+  /** 结构：字段（GDAL 的字段表 / GeoJSON 出现过的属性名，原样）。 */
+  fields?: unknown
+  /** 依赖：这个子层要读的原件路径（来源入口 + 依赖；工程图层 = 它指向的数据文件）。 */
+  deps: string[]
+  /** 几何：有（读取器报了几何字段或读出的对象有几何）/ 没有 / 不知道（还没读、读取器也没报）。 */
+  geometry: 'yes' | 'no' | 'unknown'
+  /** 读取器写明的这个子层的问题（缺依赖、筛选执行不了…）。 */
+  problems: string[]
 }
 export interface LayerOrigin {
   type: 'legacy' | 'drawn' | 'source'
@@ -76,7 +103,8 @@ export interface LayerOrigin {
   /** 旧导入：有没有原件（has = 存档里指着资产库里的原件；none = 只有转换结果；unknown = 判断不了，保持原状）。 */
   original?: 'has' | 'none' | 'unknown'
 }
-export interface LayerSpatial { nearby: boolean; chain: boolean }
+/** 空间计算：nearby / chain 是生效的值；set = 用户明确设过的（没设过 = 按默认）。 */
+export interface LayerSpatial { nearby: boolean; chain: boolean; set?: { nearby?: boolean; chain?: boolean } }
 export interface MapFeature {
   id: string; geometry: Geometry | null; properties: Record<string, unknown>
   /** 新来源的要素被改过（edits 里有它）：geometry = 改过形状（[恢复原位] 用）。 */

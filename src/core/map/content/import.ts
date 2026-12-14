@@ -28,10 +28,11 @@ export interface ImportAnalysis {
 /** 没有读取器的原件：照样保存，状态如实写。 */
 export const NO_READER = 'none'
 
-export async function analyzeImport(svc: MapContentService, inputs: readonly ImportInput[], onStep?: (step: string, done: number, total: number) => void): Promise<ImportAnalysis> {
+export async function analyzeImport(svc: MapContentService, inputs: readonly ImportInput[], onStep?: (step: string, done: number, total: number) => void, signal?: AbortSignal): Promise<ImportAnalysis> {
   const batch = docId()
   onStep?.('保存原件', 0, inputs.length)
   const files = await svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file })))
+  signal?.throwIfAborted()
   onStep?.('认格式', 0, 1)
   const claim = await svc.reader().claim(files)
   const records: SourceRecord[] = [...claim.sources, ...claim.unread.map((p): SourceRecord => ({ id: crypto.randomUUID(), reader: NO_READER, entry: p, deps: [], open: {}, uses: [], view: {} }))]
@@ -48,13 +49,16 @@ export async function analyzeImport(svc: MapContentService, inputs: readonly Imp
   const states: SourceState[] = []
   const loaded: Record<string, LoadedSource> = {}
   for (const [i, d] of docs.entries()) {
+    signal?.throwIfAborted()
     onStep?.('读取', i, docs.length)
     if (d.reader === NO_READER) { states.push({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: { ok: false, reason: '没有能读这个格式的读取器（原件已保存）' }, items: [], problems: [] }); continue }
     // 主动导入：缓存没有就从原件建（只在这里和用户点「重新读取」时建）；预览只用目录，不读整份对象
-    const st = await svc.state(d, docs, { build: true, ...(hints[d.id] ? { hints: hints[d.id] } : {}) })
+    const st = await svc.state(d, docs, { build: true, signal, onProgress: p => onStep?.(p.stage, p.done, p.total), ...(hints[d.id] ? { hints: hints[d.id] } : {}) })
+    signal?.throwIfAborted()
     states.push(st)
     if (st.read.ok) loaded[d.id] = await svc.open(d, docs)
   }
+  signal?.throwIfAborted()
   return { batch, files, docs, states, loaded, problems: claim.problems }
 }
 

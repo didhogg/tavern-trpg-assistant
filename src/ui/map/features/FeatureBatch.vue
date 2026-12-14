@@ -7,7 +7,7 @@
 import { computed, ref, watch } from 'vue'
 import { useMapStore } from '../../../stores/map'
 import { useToastStore } from '../../../stores/toast'
-import { categoriesOf, categoryName, featureCategory, featureName, featureParent, featureTo, kindLabel, regionsOf, type MapFeature, type MapLayer } from '../../../core/map/layers'
+import { categoriesOf, categoryName, featureCategory, featureName, featureParent, featureTo, selectKindOf, SOURCE_FEATURE, kindLabel, regionsOf, type MapFeature, type MapLayer } from '../../../core/map/layers'
 import SelectField from '../../kit/SelectField.vue'
 import Checkbox from '../../kit/Checkbox.vue'
 import GroupCheck from '../../kit/GroupCheck.vue'
@@ -24,7 +24,7 @@ const layerId = computed({
   set: (v: string) => { const s = map.current, u = map.ui; if (s && u) u.batch[s._id] = v },
 })
 const layer = computed<MapLayer | null>(() => map.sceneLayers.find((l) => l.id === layerId.value) ?? null)
-const layerOptions = computed(() => map.sceneLayers.map((l) => ({ value: l.id, label: `${l.name}（${kindLabel(l.kind)} ${l.features.length}）` })))
+const layerOptions = computed(() => map.sceneLayers.map((l) => ({ value: l.id, label: `${l.name}（${(l.kind ? kindLabel(l.kind) : SOURCE_FEATURE.label)} ${l.count ?? (l.pending ? '—' : l.features.length)}）` })))
 const q = ref('')
 const inView = ref(false)
 const picked = ref<Set<string>>(new Set())
@@ -59,7 +59,7 @@ function openRow(f: MapFeature): void {
   const l = layer.value
   if (!l) return
   const key = `${l.id}/${f.id}`
-  map.select(l.kind, key)
+  map.select(selectKindOf(l), key)
   const p = map.featurePoint(key)
   if (p) map.focusOn(p)
 }

@@ -1,0 +1,262 @@
+// 新来源的读取一侧（P8-F F3 收尾，store）：打开、按需读、按编号取、搜索、按页 / 按编号访问、原生值、移除与还原、内容盘点。
+//   读取规则（驾驶员 12-14）：
+//     打开只读目录；缓存不在不偷偷重建（rebuildSource 才建）；
+//     整层读：显示着的、参与位置链的、参与附近的子层（显示、附近、位置链各管各的，谁要用谁读）；
+//     其余子层只按编号取几个：被修改过的、挂了笔记 / 关联的（都记在 edits 里）、被位置指着的——
+//     所以笔记、关联、跨图跳转、位置所在地点不受「这层恰好读没读」影响；搜索按页扫缓存，也不受影响。
+//   数量：目录里的真实数量；读取器报不出 = null（未知），不显示成 0。
+import { computed, shallowRef, watch, type ComputedRef } from 'vue'
+import type { useAppStore } from './app'
+import { boundsOf, featureName, type MapLayer } from '../core/map/layers'
+import { editIdsOf, legacyViews, nameFieldOf, parseSourceLayerId, sourceViews, type LoadedSource } from '../core/map/content/views'
+import { NeedsBuild } from '../core/map/content/service'
+import { READERS } from '../core/map/sources/registry'
+import { restoreLayer as restoreLayerOp } from '../core/map/content/write'
+import { DELETED, editKey, readSources, type SourceDoc } from '../core/map/sources/records'
+import type { SourceObject } from '../core/map/sources/types'
+import { clone, isObject, mergeDiff } from '../core/saves/state'
+import type { PositionData, SceneData } from '../core/map/data'
+
+const FIXED = new Map(READERS.map((r) => [r.id, r.fixedItems ?? []]))
+const fixedOf = (reader: string): readonly string[] => FIXED.get(reader) ?? []
+
+interface Deps {
+  app: ReturnType<typeof useAppStore>
+  raw: ComputedRef<unknown>
+  /** 要读的图：当前图 + 位置所在的图和它的上级（位置链）。 */
+  wanted: ComputedRef<string[]>
+  positions: ComputedRef<readonly PositionData[]>
+  scenes: ComputedRef<readonly SceneData[]>
+  write: (fn: (map: unknown) => Record<string, unknown>) => void
+  readOnly: ComputedRef<boolean>
+}
+
+export interface FeatureHit { key: string; label: string; layer: string; layerName: string; scene: string }
+
+export function useMapSources(d: Deps) {
+  const svc = () => d.app.svc().mapContent
+  const sourceRead = computed(() => readSources(d.raw.value))
+  const sources = computed(() => sourceRead.value.sources)
+  const loadedSources = shallowRef(new Map<string, LoadedSource>())
+  /** 读不出来的来源（编号 → 原因；needsBuild = 读取缓存不在了，要用户点「重新读取」才从原件重建）。 */
+  const sourceErrors = shallowRef(new Map<string, { message: string; needsBuild: boolean }>())
+  const viewsOf = (s: SourceDoc, l: LoadedSource) => sourceViews(s, l, fixedOf(s.reader))
+  const sourceLayerViews = computed(() => sources.value.flatMap((s) => { const l = loadedSources.value.get(s.id); return l ? viewsOf(s, l) : [] }))
+  const setError = (id: string, e: { message: string; needsBuild: boolean } | null): void => {
+    if (!e && !sourceErrors.value.has(id)) return
+    const m = new Map(sourceErrors.value)
+    if (e) m.set(id, e); else m.delete(id)
+    sourceErrors.value = m
+  }
+  /** 位置指着的要素（at = 要素键）：按图层编号分组。 */
+  const positionKeys = computed(() => {
+    const m = new Map<string, string[]>()
+    for (const p of d.positions.value) { const at = p.at; const i = at ? at.indexOf('/') : -1; if (at && i > 0) m.set(at.slice(0, i), [...(m.get(at.slice(0, i)) ?? []), at.slice(i + 1)]) }
+    return m
+  })
+
+  /** 打开一张图上挂着的来源：目录 → 要整层用的子层整层读 → 其余子层按编号取被修改 / 挂接 / 被位置指着的对象。 */
+  async function ensureSources(sceneId: string, opts: { build?: boolean } = {}): Promise<void> {
+    const s0 = svc()
+    if (!s0) return
+    const all = sources.value
+    for (const s of all.filter((x) => x.uses.some((u) => u.scene === sceneId) && !x.parent)) {
+      try {
+        let l = loadedSources.value.get(s.id) ?? await s0.open(s, all, opts)
+        for (const v of viewsOf(s, l)) {
+          if (v.scene !== sceneId || !v.pending) continue
+          const item = v.origin!.item!
+          if (v.visible || v.spatial?.chain || v.spatial?.nearby) l = await s0.withItem(l, item)
+          else l = await s0.withObjects(l, item, [...editIdsOf(s, item), ...(positionKeys.value.get(v.id) ?? [])])
+        }
+        if (loadedSources.value.get(s.id) !== l) loadedSources.value = new Map(loadedSources.value).set(s.id, l)
+        setError(s.id, null)
+      } catch (error) {
+        setError(s.id, { message: error instanceof Error ? error.message : String(error), needsBuild: error instanceof NeedsBuild })
+      }
+    }
+  }
+  /**
+   * 不在要读的图上、但有修改 / 被位置指着的来源：只开目录、按编号取这几个对象（笔记、关联、跨图跳转、位置所在地点在任何图上都找得到），不整层读。
+   */
+  async function ensurePins(s: SourceDoc): Promise<void> {
+    const s0 = svc()
+    if (!s0 || s.parent) return
+    try {
+      let l = loadedSources.value.get(s.id) ?? await s0.open(s, sources.value)
+      for (const v of viewsOf(s, l)) if (v.pending) l = await s0.withObjects(l, v.origin!.item!, [...editIdsOf(s, v.origin!.item!), ...(positionKeys.value.get(v.id) ?? [])])
+      if (loadedSources.value.get(s.id) !== l) loadedSources.value = new Map(loadedSources.value).set(s.id, l)
+      setError(s.id, null)
+    } catch (error) {
+      setError(s.id, { message: error instanceof Error ? error.message : String(error), needsBuild: error instanceof NeedsBuild })
+    }
+  }
+  /** 用户点「重新读取」：从原件重建这条来源的读取缓存（只有这里和导入时会建）。 */
+  async function rebuildSource(id: string): Promise<void> {
+    const s = sources.value.find((x) => x.id === id)
+    if (!s) throw new Error('找不到这条来源')
+    for (const sc of new Set(s.uses.map((u) => u.scene).filter((x): x is string => !!x))) await ensureSources(sc, { build: true })
+  }
+  // 要读的图有来源就打开；显示 / 附近 / 位置链 / 修改 / 位置一变，要用的对象就补读
+  watch(() => {
+    const want = d.wanted.value.filter((id) => sources.value.some((x) => x.uses.some((u) => u.scene === id)))
+    const need = sourceLayerViews.value.filter((v) => want.includes(v.scene) && v.pending).map((v) => `${v.id}:${+!!v.visible}${+!!v.spatial?.chain}${+!!v.spatial?.nearby}`)
+    const edits = sources.value.map((s) => Object.keys(s.edits ?? {}).length).join(',')
+    return [...want, '#', ...need, '#', edits, '#', [...positionKeys.value.values()].flat().join(',')].join('|')
+  }, (key) => {
+    const want = key.split('#')[0]!.split('|').filter(Boolean)
+    for (const id of want) void ensureSources(id)
+    const ats = new Set(positionKeys.value.keys())
+    for (const s of sources.value) {
+      if (s.uses.some((u) => u.scene && want.includes(u.scene))) continue
+      if (Object.keys(s.edits ?? {}).length || [...ats].some((lid) => parseSourceLayerId(lid)?.source === s.id)) void ensurePins(s)
+    }
+  }, { immediate: true })
+
+  /** 一个来源图层的来源记录和读取结果（不在 = null）。 */
+  function layerSource(layerId: string): { s: SourceDoc; l: LoadedSource; item: string } | null {
+    const p = parseSourceLayerId(layerId)
+    const s = p ? sources.value.find((x) => x.id === p.source) : undefined
+    const l = s ? loadedSources.value.get(s.id) : undefined
+    return p && s && l ? { s, l, item: p.item } : null
+  }
+  /** 缓存对象 → 叠上修改的要素（删掉的 = null）。 */
+  function composed(s: SourceDoc, item: string, o: SourceObject): { id: string; geometry: unknown; properties: Record<string, unknown> } | null {
+    const e = (s.edits ?? {})[editKey(item, o.id)]
+    if (e?.[DELETED]) return null
+    const v = o.value as { type?: string; geometry?: unknown; properties?: Record<string, unknown> } | null
+    const f = v?.type === 'Feature' ? { id: o.id, geometry: v.geometry ?? null, properties: v.properties ?? {} } : { id: o.id, geometry: null, properties: (isObject(v) ? v : {}) as Record<string, unknown> }
+    if (!e) return f
+    const c = clone(f) as unknown as Record<string, unknown>
+    mergeDiff(c, e)
+    return c as unknown as typeof f
+  }
+  /** 一层的一页对象（列表、属性预览：按页读缓存，叠上修改；删掉的不出）。 */
+  async function sourcePage(layerId: string, offset: number, limit: number) {
+    const x = layerSource(layerId)
+    if (!x) throw new Error('这一层还没打开')
+    return (await svc()!.page(x.l, x.item, offset, limit)).map((o) => composed(x.s, x.item, o)).filter(Boolean)
+  }
+  /** 按原编号取一个对象（叠上修改）。 */
+  async function sourceObject(layerId: string, id: string) {
+    const x = layerSource(layerId)
+    if (!x) throw new Error('这一层还没打开')
+    const o = await svc()!.get(x.l, x.item, id)
+    return o ? composed(x.s, x.item, o) : null
+  }
+  /** 原生几何（坐标原值，从原件读；现在只接了 GeoPackage，其余交回 unsupported）。 */
+  async function nativeGeometry(layerId: string, id: string) {
+    const x = layerSource(layerId)
+    if (!x) throw new Error('这一层还没打开')
+    const det = x.l.items.find((i) => i.key === x.item)?.detail ?? {}
+    const target = isObject(det.target) ? det.target as { key: string; item: string } : null
+    // 工程图层：原生几何在它指向的数据文件来源里（同一批、指回这个工程、入口 = 工程图层的数据文件）
+    const dep = target ? sources.value.find((t) => t.parent === x.s.id && t.batch === x.s.batch && det.file === t.entry) : undefined
+    if (target && !dep) return { unsupported: '找不到这个工程图层指向的数据文件来源' }
+    return svc()!.native(dep ?? x.s, sources.value, target ? target.item : x.item, id)
+  }
+  /** 栅格像素原值（一个窗口；高度图、DEM 等按原值读，不经浏览器 8 位解码）。 */
+  async function rasterWindow(sourceId: string, x: number, y: number, w = 1, h = 1, band = 1) {
+    const s = sources.value.find((t) => t.id === sourceId)
+    if (!s) throw new Error('找不到这条来源')
+    return svc()!.raster(s, sources.value, x, y, w, h, band)
+  }
+
+  /**
+   * 搜要素：按名称（名称字段的值；没定名称字段 = 原编号）找，scope = 这张图 / 全部图。
+   * 已读出的在内存里找，没整层读出的按页扫读取缓存——结果不受「这层恰好读没读」影响。旧数据照它自己的名字规则。
+   */
+  async function searchFeatures(text: string, opts: { scene?: string | null; limit?: number } = {}): Promise<FeatureHit[]> {
+    const q = text.trim().toLowerCase()
+    if (!q) return []
+    const limit = opts.limit ?? 200
+    const out: FeatureHit[] = []
+    const inScope = (scene: string) => !opts.scene || scene === opts.scene
+    const hit = (l: MapLayer, key: string, label: string) => out.push({ key: `${l.id}/${key}`, label, layer: l.id, layerName: l.name, scene: l.scene })
+    for (const l of legacyViews(d.raw.value).layers) if (inScope(l.scene)) for (const f of l.features) { const n = featureName(l, f); if (n.toLowerCase().includes(q)) hit(l, f.id, n) }
+    for (const s of sources.value) {
+      if (s.parent || !s.uses.some((u) => u.scene && inScope(u.scene))) continue
+      let l = loadedSources.value.get(s.id)
+      if (!l) { try { l = await svc()?.open(s, sources.value) } catch { continue } }
+      if (!l) continue
+      for (const v of viewsOf(s, l)) {
+        if (!inScope(v.scene) || out.length >= limit) continue
+        const item = l.items.find((i) => i.key === v.origin!.item)!
+        const field = nameFieldOf(s, item, parseSourceLayerId(v.id)!.use)
+        const nameOf = (o: SourceObject): string => { const f = composed(s, item.key, o); const n = field && f ? f.properties[field] : undefined; return typeof n === 'string' || typeof n === 'number' ? String(n) : o.id }
+        const found = await svc()!.find(l, item.key, (o) => !!composed(s, item.key, o) && nameOf(o).toLowerCase().includes(q), limit - out.length)
+        for (const o of found) hit(v, o.id, nameOf(o))
+      }
+    }
+    return out.slice(0, limit)
+  }
+
+  /** 确保一个要素在视图里（跨图跳转、搜索结果打开前）：没整层读的按编号取出来。 */
+  async function ensureFeature(key: string): Promise<void> {
+    const i = key.indexOf('/')
+    const p = i > 0 ? parseSourceLayerId(key.slice(0, i)) : null
+    const s = p ? sources.value.find((t) => t.id === p.source) : undefined
+    if (s && !loadedSources.value.has(s.id)) await ensurePins(s)
+    const x = i > 0 ? layerSource(key.slice(0, i)) : null
+    if (!x) return
+    const l = await svc()!.withObjects(x.l, x.item, [key.slice(i + 1)])
+    if (l !== x.l) loadedSources.value = new Map(loadedSources.value).set(x.s.id, l)
+  }
+
+  /**
+   * 几层数据的范围（数据自己的坐标）：读取器报了外框的用它（GDAL 图层外框），没报的读出这一层再算；全都没有坐标 = null。
+   * 给「数据范围映射到图上」用；只量范围，不改数据。
+   */
+  async function dataExtent(layerIds: readonly string[]): Promise<{ minX: number; minY: number; maxX: number; maxY: number } | null> {
+    const boxes: number[][] = []
+    for (const id of layerIds) {
+      const x = layerSource(id)
+      if (!x) { const l = legacyViews(d.raw.value).layers.find((t) => t.id === id); const b = l ? boundsOf(l.features) : null; if (b) boxes.push([b.minX, b.minY, b.maxX, b.maxY]); continue }
+      const det = x.l.items.find((i) => i.key === x.item)?.detail ?? {}
+      const tgt = isObject(det.target) ? (det.target as { key: string; item: string }) : null
+      const gf = Array.isArray(det.geometryFields) ? det.geometryFields as Array<{ extent?: number[] }> : []
+      const e = gf.map((g) => g.extent).find((v) => Array.isArray(v) && v.length >= 4)
+      if (e && !tgt) { boxes.push(e); continue }
+      const l = await svc()!.withItem(x.l, x.item)
+      loadedSources.value = new Map(loadedSources.value).set(x.s.id, l)
+      const feats = (l.objects.get(x.item) ?? []).map((o) => composed(x.s, x.item, o)).filter((f): f is NonNullable<typeof f> => !!f).map((f) => ({ geometry: f.geometry as never }))
+      const b = boundsOf(feats)
+      if (b) boxes.push([b.minX, b.minY, b.maxX, b.maxY])
+    }
+    if (!boxes.length) return null
+    return { minX: Math.min(...boxes.map((b) => b[0]!)), minY: Math.min(...boxes.map((b) => b[1]!)), maxX: Math.max(...boxes.map((b) => b[2]!)), maxY: Math.max(...boxes.map((b) => b[3]!)) }
+  }
+
+  /** 这张图上删掉（移除）的图层：旧数据 + 新来源，都能还原。 */
+  const removedLayers = computed(() => [
+    ...legacyViews(d.raw.value).removed,
+    ...sources.value.flatMap((s) => { const l = loadedSources.value.get(s.id); return l ? removedOf(s, l) : [] }),
+  ])
+  function removedOf(s: SourceDoc, l: LoadedSource): MapLayer[] {
+    // 把删除标记临时去掉算一遍视图，挑出本来被删掉的那些（同一份视图规则，不另写一套）
+    const unmarked: SourceDoc = { ...s, uses: s.uses.map((u) => ({ ...u, ...(u.view ? { view: Object.fromEntries(Object.entries(u.view).map(([k, v]) => [k, { ...v, removed: undefined }])) } : {}) })), view: Object.fromEntries(Object.entries(s.view).map(([k, v]) => [k, { ...v, removed: undefined }])) }
+    const shown = new Set(viewsOf(s, l).map((v) => v.id))
+    return viewsOf(unmarked, l).filter((v) => !shown.has(v.id))
+  }
+  function restoreLayer(layerId: string): void {
+    if (d.readOnly.value) throw new Error('只读')
+    d.write((map) => restoreLayerOp(map, layerId))
+  }
+
+  /** 一张图上全部来源的内容盘点：每条来源的每个子层（底图类、没几何的都在），读取器原样说法、数量、读到哪、问题。界面放哪由设计定。 */
+  function contentOf(sceneId: string) {
+    return sources.value.filter((s) => s.uses.some((u) => u.scene === sceneId)).map((s) => {
+      const l = loadedSources.value.get(s.id)
+      const err = sourceErrors.value.get(s.id)
+      return {
+        id: s.id, name: s.name, reader: s.reader, entry: s.entry, deps: s.deps, parent: s.parent ?? null, uses: s.uses.filter((u) => u.scene === sceneId).map((u) => ({ as: u.as, level: u.level ?? null })),
+        files: s.files.map((f) => ({ path: f.path, size: f.size, hash: f.hash })),
+        state: err ? (err.needsBuild ? 'needs-build' : 'error') : l ? 'open' : 'closed', error: err?.message ?? null,
+        items: (l?.items ?? []).map((it) => ({ key: it.key, name: it.name, kind: it.kind, family: it.family, count: it.count ?? null, loaded: l!.objects.has(it.key) ? 'all' : (l!.pins?.get(it.key)?.length ? 'some' : 'none'), problems: it.problems ?? [] })),
+        root: l?.root ?? null,
+      }
+    })
+  }
+
+  return { dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, searchFeatures, ensureFeature, removedLayers, restoreLayer, contentOf }
+}

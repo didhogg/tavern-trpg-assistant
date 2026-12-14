@@ -88,14 +88,37 @@ export function putRawFeature(raw: unknown, layerId: string, id: string, feature
   return editObjects(raw, src.source, src.item, [id], () => (e ? clone(e) : null))
 }
 
-/** 删一层。新来源：这张图上不再显示这个子层（删除标记，原件和来源里其他子层不动）。 */
+// ───────── 图层（地图用途设置）：只影响这张图上的这一层 ─────────
+// 新来源写这张图的用途设置（来源记录 uses[].view）；旧数据写图层自己身上（旧图层本来就只属于一张图）。
+type LayerTarget = { source: string; use: string; item: string }
+const split = (layerIds: readonly string[]): { sources: LayerTarget[]; legacy: Set<string> } => {
+  const sources: LayerTarget[] = [], legacy = new Set<string>()
+  for (const id of layerIds) { const p = parseSourceLayerId(id); if (p) sources.push(p); else legacy.add(id) }
+  return { sources, legacy }
+}
+/** 旧图层身上的字段改一下（找不到 = 报错，不静默）。 */
+function patchLegacy(raw: Record<string, unknown>, ids: ReadonlySet<string>, fn: (l: Doc) => Doc): Record<string, unknown> {
+  if (!ids.size) return raw
+  const list = Array.isArray(raw.layers) ? raw.layers : []
+  let found = 0
+  const layers = list.map((l) => { if (!isObject(l) || !ids.has(String(l.id))) return l; found++; return fn({ ...l }) })
+  if (found !== ids.size) throw new Error('有图层找不到，没有改')
+  return { ...raw, layers }
+}
+const base = (raw: unknown): Record<string, unknown> => ({ ...(isObject(raw) ? raw : {}) })
+
+/** 删一层 = 删除标记：新来源记在这张图的子层设置；旧数据记在图层上。要素、对原对象的修改、笔记挂接都留着，restoreLayer 还原。 */
 export function deleteLayer(raw: unknown, layerId: string): Record<string, unknown> {
-  const src = parseSourceLayerId(layerId)
-  if (!src) return legacy.deleteLayer(raw, layerId)
-  return setLayerSettings(raw, [src], { removed: true })
+  const { sources, legacy } = split([layerId])
+  return patchLegacy(sources.length ? setLayerSettings(raw, sources, { removed: true }) : base(raw), legacy, (l) => ({ ...l, removed: true }))
+}
+/** 还原删掉的一层（去掉删除标记）。 */
+export function restoreLayer(raw: unknown, layerId: string): Record<string, unknown> {
+  const { sources, legacy } = split([layerId])
+  return patchLegacy(sources.length ? setLayerSettings(raw, sources, { removed: undefined }) : base(raw), legacy, (l) => { const { removed: _r, ...rest } = l; return rest })
 }
 
-/** 改一层自己的字段（名字、样式）。新来源：记进子层设置（不改原件里的图层名）。 */
+/** 改一层自己的字段（名字、样式）。新来源：记进这张图的子层设置（不改原件里的图层名）。 */
 export function patchLayer(raw: unknown, layerId: string, patch: { name?: string; style?: LayerStyle; level?: string | null }): Record<string, unknown> {
   const src = parseSourceLayerId(layerId)
   if (!src) return legacy.patchLayer(raw, layerId, patch)
@@ -103,29 +126,26 @@ export function patchLayer(raw: unknown, layerId: string, patch: { name?: string
   return setLayerSettings(raw, [src], { ...(patch.name !== undefined ? { label: patch.name } : {}), ...(patch.style !== undefined ? { style: patch.style } : {}) })
 }
 
-/** 子层的空间计算和名称字段（可以一次给多层）。旧数据记在图层自己身上（spatial / fields.name），新来源记在子层设置里。值 = undefined 回到默认。 */
-export type SpatialChange = Partial<Pick<LayerSetting, 'nearby' | 'chain' | 'name'>>
+/** 存档里的显示开关（可一次给多层；新来源 / 旧数据同一种写法）。visible = undefined 回到默认（新来源 = 作者默认；旧数据 = 看本机界面态）。 */
+export function setLayerVisible(raw: unknown, layerIds: readonly string[], visible: boolean | undefined): Record<string, unknown> {
+  const { sources, legacy } = split(layerIds)
+  const next = sources.length ? setLayerSettings(raw, sources, { visible }) : base(raw)
+  return patchLegacy(next, legacy, (l) => { if (visible === undefined) { const { visible: _v, ...rest } = l; return rest } return { ...l, visible } })
+}
+
+/** 子层的空间计算、名称字段、坐标解释（可一次设多层）。旧数据记在图层自己身上（spatial / fields.name），新来源记在这张图的子层设置里。值 = undefined 回到默认。 */
+export type SpatialChange = Partial<Pick<LayerSetting, 'nearby' | 'chain' | 'name' | 'coords'>>
 export function setLayerSpatial(raw: unknown, layerIds: readonly string[], change: SpatialChange): Record<string, unknown> {
-  const sources = layerIds.map(parseSourceLayerId).filter((x): x is { source: string; item: string } => !!x)
-  let next: Record<string, unknown> = sources.length ? setLayerSettings(raw, sources, change) : { ...(isObject(raw) ? raw : {}) }
-  const others = new Set(layerIds.filter((id) => !parseSourceLayerId(id)))
-  if (!others.size) return next
-  const list = Array.isArray(next.layers) ? next.layers : []
-  let found = 0
-  next = {
-    ...next,
-    layers: list.map((l) => {
-      if (!isObject(l) || !others.has(String(l.id))) return l
-      found++
-      const spatial: Doc = isObject(l.spatial) ? { ...l.spatial } : {}
-      for (const k of ['nearby', 'chain'] as const) if (k in change) { if (change[k] === undefined) delete spatial[k]; else spatial[k] = change[k] }
-      const fields: Doc = isObject(l.fields) ? { ...l.fields } : {}
-      if ('name' in change) { if (change.name === undefined) delete fields.name; else fields.name = change.name }
-      const out: Doc = { ...l, fields }
-      if (Object.keys(spatial).length) out.spatial = spatial; else delete out.spatial
-      return out
-    }),
-  }
-  if (found !== others.size) throw new Error('有图层找不到，没有改')
-  return next
+  const { sources, legacy } = split(layerIds)
+  if (legacy.size && 'coords' in change) throw new Error('旧图层的坐标在导入时已经定了，这里只改新来源的')
+  const next = sources.length ? setLayerSettings(raw, sources, change) : base(raw)
+  return patchLegacy(next, legacy, (l) => {
+    const spatial: Doc = isObject(l.spatial) ? { ...l.spatial } : {}
+    for (const k of ['nearby', 'chain'] as const) if (k in change) { if (change[k] === undefined) delete spatial[k]; else spatial[k] = change[k] }
+    const fields: Doc = isObject(l.fields) ? { ...l.fields } : {}
+    if ('name' in change) { if (change.name === undefined) delete fields.name; else fields.name = change.name }
+    const out: Doc = { ...l, fields }
+    if (Object.keys(spatial).length) out.spatial = spatial; else delete out.spatial
+    return out
+  })
 }

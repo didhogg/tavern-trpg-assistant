@@ -160,7 +160,7 @@ export function useMapTransfers(d: Deps) {
         name: String(s.name),
         atlas: String(list(raw(), 'folders').find((f) => id(f) === s.folder)?.name ?? '未归类'),
         notes,
-        features: docs.layers.reduce((n, l) => n + list(l.data as Doc, 'features').length, 0),
+        docs,
       }
     })
   })

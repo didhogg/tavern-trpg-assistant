@@ -4,7 +4,7 @@
 //   对原对象的修改在 edits 里（原子层 + 原编号 → 差别，jsonDiff 写法），原件和读取缓存都不改。
 //   读：坏的记录不进视图、列进 problems，原样留在存档里；写：只换按编号找到的那一条。
 import { z } from 'zod'
-import type { LayerSetting, OriginalFile, SourceRecord } from './types'
+import type { LayerSetting, OriginalFile, SourceRecord, SourceUse } from './types'
 
 export type Doc = Record<string, unknown>
 
@@ -35,7 +35,7 @@ const sourceSchema = z.looseObject({
   entry: z.string().min(1),
   deps: z.array(z.string()),
   open: z.record(z.string(), z.unknown()),
-  uses: z.array(z.looseObject({ as: z.enum(['base', 'data']), scene: z.string().optional(), level: z.string().optional() })),
+  uses: z.array(z.looseObject({ as: z.enum(['base', 'data']), scene: z.string().optional(), level: z.string().optional(), view: z.record(z.string(), z.looseObject({})).optional() })),
   view: z.record(z.string(), z.looseObject({})),
   name: z.string(),
   batch: z.string().min(1),
@@ -82,7 +82,14 @@ export function sourceDoc(src: SourceRecord, all: readonly OriginalFile[], batch
 export const sourcesOn = (sources: readonly SourceDoc[], scene: string, level: string | null, as?: 'base' | 'data'): SourceDoc[] =>
   sources.filter((s) => s.uses.some((u) => u.scene === scene && (!u.level || u.level === level) && (!as || u.as === as)))
 
-export const settingOf = (s: SourceDoc, item: string): LayerSetting => (s.view[item] ?? {}) as LayerSetting
+/** 一个用途的键（同一来源在同一张图上既当底图又当数据 = 两个用途）。 */
+export const useKeyOf = (u: SourceUse): string => `${u.as}:${u.scene ?? ''}:${u.level ?? ''}`
+export const useOf = (s: SourceDoc, useKey: string): SourceUse | undefined => s.uses.find((u) => useKeyOf(u) === useKey)
+/** 一个子层在某个用途（某张图）上的设置：这张图自己的 → 来源级的（更早写的，当默认）→ 空。 */
+export function settingOf(s: SourceDoc, item: string, useKey?: string): LayerSetting {
+  const own = useKey ? useOf(s, useKey)?.view?.[item] : undefined
+  return { ...(s.view[item] ?? {}), ...(own ?? {}) } as LayerSetting
+}
 
 // ───────── 写（纯函数：交回新的 map 段） ─────────
 const listOf = (raw: unknown): unknown[] => (isObject(raw) && Array.isArray(raw.sources) ? raw.sources : [])
@@ -114,20 +121,35 @@ export function dropSceneSources(raw: unknown, scene: string): Doc {
   }
   return withSources(raw, out)
 }
-/** 改子层设置（批量：同一组设置交给多条来源的多个子层）。值 = undefined 删掉这一项（回到默认）。 */
-export function setLayerSettings(raw: unknown, targets: ReadonlyArray<{ source: string; item: string }>, change: Partial<Record<keyof LayerSetting, unknown>>): Doc {
+/**
+ * 改子层设置（批量：同一组设置交给多条来源的多个子层）。值 = undefined 删掉这一项（回到默认）。
+ * use 给了 = 只改这张图上的（地图用途设置，默认这样写）；没给 = 改来源级的（只给旧数据兼容用）。
+ */
+export function setLayerSettings(raw: unknown, targets: ReadonlyArray<{ source: string; item: string; use?: string }>, change: Partial<Record<keyof LayerSetting, unknown>>): Doc {
   let next: Doc = isObject(raw) ? raw : {}
-  const bySource = new Map<string, string[]>()
-  for (const t of targets) bySource.set(t.source, [...(bySource.get(t.source) ?? []), t.item])
-  for (const [id, items] of bySource) {
+  const apply = (view: Record<string, LayerSetting>, item: string): void => {
+    const cur: Doc = { ...(view[item] ?? {}) }
+    for (const [k, v] of Object.entries(change)) { if (v === undefined) delete cur[k]; else cur[k] = v }
+    if (Object.keys(cur).length) view[item] = cur as LayerSetting; else delete view[item]
+  }
+  const bySource = new Map<string, Array<{ item: string; use?: string }>>()
+  for (const t of targets) bySource.set(t.source, [...(bySource.get(t.source) ?? []), t])
+  for (const [id, list] of bySource) {
     next = patchSource(next, id, (s) => {
       const view = { ...s.view }
-      for (const item of items) {
-        const cur: Doc = { ...(view[item] ?? {}) }
-        for (const [k, v] of Object.entries(change)) { if (v === undefined) delete cur[k]; else cur[k] = v }
-        if (Object.keys(cur).length) view[item] = cur as LayerSetting; else delete view[item]
+      const uses = s.uses.map((u) => ({ ...u, view: { ...(u.view ?? {}) } }))
+      for (const t of list) {
+        if (!t.use) { apply(view, t.item); continue }
+        const u = uses.find((x) => useKeyOf(x) === t.use)
+        if (!u) throw new Error(`来源「${s.name}」没有挂在这张图上`)
+        // 这张图第一次单独设置：把来源级的旧设置先抄成这张图自己的，再改（别的图照旧用来源级的，不被这次改动影响）
+        if (view[t.item]) {
+          for (const dest of uses) dest.view[t.item] = { ...view[t.item], ...dest.view[t.item] }
+          delete view[t.item]
+        }
+        apply(u.view, t.item)
       }
-      return { ...s, view }
+      return { ...s, view, uses: uses.map(({ view: v, ...rest }) => (Object.keys(v).length ? { ...rest, view: v } : rest)) }
     })
   }
   return next

@@ -16,9 +16,8 @@ import type { OriginalFile } from '../core/map/sources/types'
 import type { Feature } from 'geojson'
 
 /** 放到哪里：新建一张图（地图集 / 上级 / 名字）；或放进已有的图（数据挂到某层或每层；底图图片怎么用）。 */
-export type PlaceTarget =
-  | { mode: 'new'; atlas: string | null; parent: string | null; name: string }
-  | { mode: 'into'; scene: string; level: string | null; images: 'replace' | 'level' | 'none' }
+import { defaultPlan, validatePlan, type ImportPlan, type PlaceTarget } from '../core/map/content/plan'
+export type { PlaceTarget } from '../core/map/content/plan'
 
 interface Deps {
   svc: () => MapContentService | undefined
@@ -47,10 +46,13 @@ export function useMapImport(d: Deps) {
   const progress: ShallowRef<{ step: string; done: number; total: number } | null> = shallowRef(null)
 
   /** 第一步：分析。原件这一步就进了资产库（同内容只存一份），存档还没写；放弃导入不留来源记录。 */
+  let active: AbortController | null = null
   async function analyzeFiles(inputs: readonly ImportInput[]): Promise<ImportAnalysis> {
     const svc = d.svc()
     if (!svc) throw new Error('这个环境没有地图读取后台线程')
-    try { return await analyzeImport(svc, inputs, (step, done, total) => { progress.value = { step, done, total } }) } finally { progress.value = null }
+    if (active) throw new Error('正在读取另一批原件')
+    active = new AbortController()
+    try { return await analyzeImport(svc, inputs, (step, done, total) => { progress.value = { step, done, total } }, active.signal) } finally { active = null; progress.value = null }
   }
 
   /**
@@ -58,7 +60,7 @@ export function useMapImport(d: Deps) {
    * 再按顺序写；中途任何一步出错 = 地图段整个退回导入前的样子（原件留在资产库，下次导入同内容不重复存），把原因交给调用方显示。
    * 交回落到的地图编号（VTT 场景一份一张图时交回第一张）。
    */
-  async function placeAnalysis(a: ImportAnalysis, target: PlaceTarget): Promise<string> {
+  async function prepare(a: ImportAnalysis, target: PlaceTarget) {
     const svc = d.svc()
     if (!svc) throw new Error('这个环境没有地图读取后台线程')
     const p = placementOf(a)
@@ -75,10 +77,9 @@ export function useMapImport(d: Deps) {
     const rest = a.docs.filter((x) => !vttDocs.has(x.id))
     const canvas = rest.length && target.mode === 'new' && !p.levels.length ? await dataCanvas(svc, a, p.data) : null
     // ── 写 ──
-    const before = d.snapshot()
-    const placed: SourceDoc[] = []
+    return async (placed: SourceDoc[]) => {
+
     let first: string | null = null
-    try {
       // VTT：UVTT 一起成一张图（几份 = 几层），FVTT 场景各自一张；来源挂到建出来的图上（既是底图也是数据）
       const vttTarget = { atlas: target.mode === 'new' ? target.atlas : null, parent: target.mode === 'new' ? target.parent : null, name: target.mode === 'new' ? target.name : '' }
       if (uvttScene) {
@@ -100,7 +101,8 @@ export function useMapImport(d: Deps) {
         // 只导了日志、没建图 = 原件留在本战役的来源记录里（不为了放它另建一张空图）
         if (!placed.some((x) => x.id === doc.id)) placed.push({ ...doc, uses: first ? [{ as: 'data', scene: first }] : [] })
       }
-      if (rest.length) {
+      if (rest.length && target.mode === 'new' && !p.levels.length && !p.data.length && !first) placed.push(...rest)
+      else if (rest.length) {
         // 底图图片 + 数据：新建一张图，或放进已有的图
         const bases = new Map<string, string>()
         let scene: string
@@ -129,6 +131,7 @@ export function useMapImport(d: Deps) {
             if (!lv) throw new Error('这张图没有楼层')
             await d.setLevelImage(scene, lv, p.levels[0].image)
             bases.set(p.levels[0].source, lv)
+            for (const m of p.levels.slice(1)) { const id = await d.addLevel(scene, m.image); await d.renameLevel(scene, id, m.name); bases.set(m.source, id) }
           } else if (target.images === 'level') {
             for (const m of p.levels) { const id = await d.addLevel(scene, m.image); await d.renameLevel(scene, id, m.name); bases.set(m.source, id) }
           }
@@ -136,10 +139,33 @@ export function useMapImport(d: Deps) {
         placed.push(...attachDocs({ ...a, docs: rest }, scene, level, bases))
         first ??= scene
       }
+      return first
+    }
+  }
+
+  async function placePlan(a: ImportAnalysis, plan: ImportPlan): Promise<string> {
+    const placed: SourceDoc[] = []
+    let first: string | null = null
+    let rollback: (() => void) | undefined
+    try {
+      const jobs = []
+      for (const { part, target } of validatePlan(a, plan)) {
+        if (target.mode === 'into') {
+          const scene = d.byId.value.get(target.scene)
+          if (!scene || (target.level && !levelsOf(scene).some(l => l._id === target.level))) throw new Error('目标地图或层级不存在')
+        }
+        jobs.push(await prepare(part, target))
+      }
+      const before = d.snapshot()
+      rollback = () => d.restore(before)
+      for (const run of jobs) {
+        const id = await run(placed)
+        first ??= id
+      }
       // 来源记录最后一次写进去：前面的图都建好了才写，写完才算导入成功
       if (placed.length) d.write((map) => putSources(map, placed))
     } catch (error) {
-      d.restore(before)
+      rollback?.()
       throw new Error(`导入没完成，地图已退回导入前的样子（原件留在资产库里）：${error instanceof Error ? error.message : String(error)}`, { cause: error })
     } finally {
       progress.value = null
@@ -149,7 +175,8 @@ export function useMapImport(d: Deps) {
     return first ?? ''
   }
 
-  return { importStep: progress, analyzeFiles, placeAnalysis }
+  const placeAnalysis = (a: ImportAnalysis, target: PlaceTarget) => placePlan(a, defaultPlan(a, target))
+  return { importStep: progress, analyzeFiles, placeAnalysis, defaultPlan, placePlan, cancelImport: () => active?.abort(new Error('已取消导入')) }
 }
 
 type Extent = [number, number, number, number]

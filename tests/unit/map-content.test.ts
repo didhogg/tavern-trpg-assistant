@@ -4,7 +4,7 @@ import { composeMap, deepFreeze, splitMap, type BaseDocs, type Doc } from '../..
 import { docsOfMap, reIdDocs, trimDocs } from '../../src/core/map/library/docs'
 import { entriesOf } from '../../src/core/map/library/merge'
 import { legacyViews, parseSourceLayerId, sourceLayerId, sourceViews, nameFieldOf, type LoadedSource } from '../../src/core/map/content/views'
-import { deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial } from '../../src/core/map/content/write'
+import { restoreLayer, setLayerVisible, deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial } from '../../src/core/map/content/write'
 import { batchOf, dropSceneSources, readSources, sourceDoc, type SourceDoc } from '../../src/core/map/sources/records'
 import { georefFromGdal, placementOf, attachDocs, type ImportAnalysis } from '../../src/core/map/content/import'
 import { readFvtt, fvttKindOf } from '../../src/core/map/sources/readers/json'
@@ -98,8 +98,8 @@ describe('统一视图', () => {
   })
   it('新来源：每个数据子层一层，没有业务种类；要素 = 缓存对象，编号 = 原编号', () => {
     const [l] = sourceViews(src(), towns())
-    expect(l!.id).toBe(sourceLayerId('S-1', 'towns'))
-    expect(parseSourceLayerId(l!.id)).toEqual({ source: 'S-1', item: 'towns' })
+    expect(l!.id).toBe(sourceLayerId('S-1', 'data:SC1:', 'towns'))
+    expect(parseSourceLayerId(l!.id)).toEqual({ source: 'S-1', use: 'data:SC1:', item: 'towns' })
     expect(l!.kind).toBeUndefined()
     expect(l!.space).toBe('lnglat')
     expect(l!.crs).toBe('GEOGCRS["WGS 84"]')
@@ -121,7 +121,7 @@ describe('统一视图', () => {
     expect(l!.spatial).toEqual({ nearby: true, chain: false })
     const hidden = loaded([item('towns', { visible: false })], { towns: [{ id: '1', value: feat(1, {}) }] })
     expect(sourceViews(src(), hidden)[0]!.spatial).toEqual({ nearby: false, chain: false })
-    expect(sourceViews(src({ view: { towns: { chain: true, nearby: false } } }), towns())[0]!.spatial).toEqual({ nearby: false, chain: true })
+    expect(sourceViews(src({ view: { towns: { chain: true, nearby: false } } }), towns())[0]!.spatial).toEqual({ nearby: false, chain: true, set: { nearby: false, chain: true } })
     const table = loaded([item('notes')], { notes: [{ id: 'a', value: { type: 'Feature', id: 'a', geometry: null, properties: { x: 1 } } }] })
     expect(sourceViews(src(), table)[0]!.spatial!.nearby).toBe(false)
   })
@@ -143,7 +143,7 @@ describe('统一视图', () => {
 
 describe('统一写入：新来源只记修改，原件和缓存不动', () => {
   const block = () => ({ layers: [], sources: [src()] })
-  const lid = sourceLayerId('S-1', 'towns')
+  const lid = sourceLayerId('S-1', 'data:SC1:', 'towns')
   const view = (b: Doc) => sourceViews(readSources(b).sources[0]!, towns())[0]!
   it('改属性：只记改了的键；删属性记删除；值是对象时整个换掉', () => {
     const b1 = setFeatureProps(block(), lid, ['1'], { note: ['N1'], pop: undefined })
@@ -202,7 +202,7 @@ describe('地图库：来源跟底本走，修改各战役各记各的', () => {
   it('合成出底本的来源；在战役里改要素只记进本战役的修正（底本不动）', () => {
     const b = composeMap(stored(), lookup).block
     expect((b.sources as Doc[])[0]).toBe(V1.sources[0])
-    const edited = setFeatureProps(b, sourceLayerId('S-1', 'towns'), ['1'], { note: ['N1'] })
+    const edited = setFeatureProps(b, sourceLayerId('S-1', 'data:SC1:', 'towns'), ['1'], { note: ['N1'] })
     const split = splitMap(edited, lookup)
     expect(split.sources).toEqual([])
     const patch = (split.patches as Record<string, { docs: Record<string, Doc> }>).SC1!.docs['source:S-1']!
@@ -300,4 +300,39 @@ describe('导入落地方案', () => {
       ['Q', [{ as: 'data', scene: 'SC' }]], ['T', [{ as: 'data', scene: 'SC' }]], ['N', [{ as: 'data', scene: 'SC' }]],
     ])
   })
+})
+
+import { georefFromRanges, georefFromPoints } from '../../src/core/map/georef'
+import { validatePlan } from '../../src/core/map/content/plan'
+import { treePlace } from '../../src/core/map/sources/readers/qgis'
+
+it('同一来源两张图分开显隐、移除和还原；原件不变', () => {
+  const s = src({ uses: [{ as: 'data', scene: 'A' }, { as: 'data', scene: 'B' }] })
+  const id = sourceLayerId(s.id, 'data:A:', 'towns')
+  const raw = setLayerVisible({ sources: [s] }, [id], false)
+  const views = (block: Doc) => sourceViews(readSources(block).sources[0]!, towns())
+  expect(views(raw).map(l => l.visible)).toEqual([false, true])
+  expect(views(raw)[0]!.spatial?.nearby).toBe(true)
+  const gone = deleteLayer(raw, id)
+  expect(views(gone).map(l => l.scene)).toEqual(['B'])
+  expect(views(restoreLayer(gone, id))).toEqual(views(raw))
+  expect(s.uses[0]!.view).toBeUndefined()
+})
+it('范围映射和控制点给出相同的平面坐标', () => {
+  const r = georefFromRanges({ minX: -5, minY: -5, maxX: 5, maxY: 5 }, { x: 0, y: 0, width: 20, height: 20 }, true)
+  const pairs = [[0,0],[20,0],[0,20]].map(([x,y]) => ({px:{x,y},data:{x:x/2-5,y:y/2-5}}))
+  const points = georefFromPoints(pairs)
+  for (const g of [r, points.georef]) expect(g).toMatchObject({ a:expect.closeTo(0.5,13), c:expect.closeTo(-5,13), e:expect.closeTo(0.5,13), f:expect.closeTo(-5,13) })
+  expect(() => georefFromPoints([...pairs.slice(0,2),pairs[0]!])).toThrow()
+})
+it('分组放置不能遗漏、重复或拆走依赖', () => {
+  const a: ImportAnalysis = { docs:[src(),src({id:'D',parent:'S-1'}),src({id:'B'})], batch:'B1', files:[], states:[], loaded:{}, problems:[] }
+  const group = (id:string) => ({ sources:[id], target:{ mode:'new' as const, atlas:null,parent:null,name:id } })
+  expect(validatePlan(a,[group('S-1'),group('B')]).map(j=>j.part.docs.map(d=>d.id))).toEqual([['S-1','D'],['B']])
+  for(const id of ['D','S-1','missing']) expect(()=>validatePlan(a,[group('S-1'),group(id)])).toThrow()
+  expect(()=>validatePlan(a,[group('B')])).toThrow()
+})
+it('工程组、互斥及原顺序', () => {
+  const layer = (id:string) => ({type:'layer' as const,id,name:id,attrs:{}})
+  expect(treePlace({type:'group',name:'',attrs:{},children:[layer('one'),{type:'group',name:'世界',attrs:{'mutually-exclusive':'1'},children:[layer('two')]}]},'two')).toEqual({group:['世界'],order:1,exclusive:'世界'})
 })

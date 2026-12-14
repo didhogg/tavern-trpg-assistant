@@ -69,7 +69,7 @@ watch(rows, async (list) => {
   for (const r of list) if (!counts.has(r.scene._id)) try {
     if (shelf) {
       const v = lib.baseOf(r.scene._id)?.versions.at(-1); const d = v ? lib.lookup(v) : undefined
-      counts.set(r.scene._id, { features: d ? d.layers.reduce((n, l) => n + (Array.isArray((l.data as { features?: unknown[] } | undefined)?.features) ? (l.data as { features: unknown[] }).features.length : 0), 0) : 0, notes: d?.notes.length ?? 0, state: 0, images: 0, bytes: 0 })
+      counts.set(r.scene._id, { features: d ? await map.featureCount(d) : 0, notes: d?.notes.length ?? 0, state: 0, images: 0, bytes: 0 })
     } else counts.set(r.scene._id, await map.campaignCounts(r.scene._id))
   } catch (e) { console.error('[trpg-assistant] 数导出条数失败', e) }
 }, { immediate: true })

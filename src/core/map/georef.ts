@@ -63,3 +63,41 @@ export function svgGeoref(svgText: string, width: number, height: number): Geore
   if (west === null || south === null || east === null || north === null) return null
   return boundsGeoref({ west, south, east, north }, width, height, 'svg-bounds')
 }
+
+// ───────── 用户明确指定的配准（F3 收尾，驾驶员 12-14：不按数值大小猜坐标，不无依据地拉伸到图片） ─────────
+export interface DataRect { minX: number; minY: number; maxX: number; maxY: number }
+export interface PxRect { x: number; y: number; width: number; height: number }
+/**
+ * 「数据的这个范围 = 图上的这块像素」：用户指定的数据范围映射到用户指定的像素矩形（仿射、无旋转）。
+ * yDown = 数据的 y 轴向下（和图片像素同向，例如 SVG 画布坐标）；false = y 向上（多数地理 / 平面坐标）。
+ */
+export function georefFromRanges(data: DataRect, px: PxRect, yDown: boolean, crs?: string): Georef {
+  const w = data.maxX - data.minX, h = data.maxY - data.minY
+  if (!(w > 0 && h > 0 && px.width > 0 && px.height > 0)) throw new Error('数据范围和像素范围都要有宽有高')
+  const a = w / px.width, e = (yDown ? 1 : -1) * (h / px.height)
+  return { kind: 'affine', a, b: 0, c: data.minX - px.x * a, d: 0, e, f: (yDown ? data.minY : data.maxY) - px.y * e, source: 'user-range', ...(crs ? { crs } : {}) }
+}
+/**
+ * 控制点配准：几对「图上像素 ↔ 数据坐标」按最小二乘解仿射六参数（同 GDAL GDALGCPsToGeoTransform 的做法：
+ * gcore/gdal_misc.cpp，以点的重心为原点解正规方程）。至少 3 对、不能共线；交回配准和每个点的残差（数据坐标单位）。
+ */
+export function georefFromPoints(pairs: ReadonlyArray<{ px: { x: number; y: number }; data: { x: number; y: number } }>, crs?: string): { georef: Georef; residuals: number[] } {
+  const n = pairs.length
+  if (n < 3) throw new Error('控制点至少要 3 对')
+  const mx = pairs.reduce((s, p) => s + p.px.x, 0) / n, my = pairs.reduce((s, p) => s + p.px.y, 0) / n
+  let sxx = 0, sxy = 0, syy = 0
+  for (const p of pairs) { const dx = p.px.x - mx, dy = p.px.y - my; sxx += dx * dx; sxy += dx * dy; syy += dy * dy }
+  const det = sxx * syy - sxy * sxy
+  if (Math.abs(det) < 1e-12 * Math.max(1, sxx * syy)) throw new Error('控制点共线，解不出配准')
+  const solve = (val: (p: (typeof pairs)[number]) => number): [number, number, number] => {
+    const mv = pairs.reduce((s, p) => s + val(p), 0) / n
+    let sxv = 0, syv = 0
+    for (const p of pairs) { const dv = val(p) - mv; sxv += (p.px.x - mx) * dv; syv += (p.px.y - my) * dv }
+    const ca = (sxv * syy - syv * sxy) / det, cb = (syv * sxx - sxv * sxy) / det
+    return [ca, cb, mv - ca * mx - cb * my]
+  }
+  const [a, b, c] = solve((p) => p.data.x), [d, e, f] = solve((p) => p.data.y)
+  const g: Georef = { kind: 'affine', a, b, c, d, e, f, source: 'user-points', ...(crs ? { crs } : {}) }
+  const residuals = pairs.map((p) => Math.hypot(a * p.px.x + b * p.px.y + c - p.data.x, d * p.px.x + e * p.px.y + f - p.data.y))
+  return { georef: g, residuals }
+}

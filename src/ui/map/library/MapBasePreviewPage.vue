@@ -1,14 +1,14 @@
 <script setup lang="ts">
 // < 地图管理 · 预览底图（设计稿 §8.4.6）：纯只读看书架上这一版的底图（缩放、切楼层）、要素数量、笔记条数，不启动画布工具。
 //   底部 [放入本战役]（有战役且本战役还没有这张图时）和 [返回]。瓦片底图不在这里画（要地图引擎），只写规格。
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useMapStore } from '../../../stores/map'
 import { useMapLibraryStore } from '../../../stores/map-library'
 import { useModalStore } from '../../../stores/modal'
 import { useToastStore } from '../../../stores/toast'
 import { backgroundOf, levelsOf, type SceneData } from '../../../core/map/data'
 import { baseOf } from '../../../core/map/base'
-import { isObject } from '../../../core/saves/state'
+
 import { useImageSrc } from '../../kit/use-image'
 import Icon from '../../kit/Icon.vue'
 import Segmented from '../../kit/Segmented.vue'
@@ -32,7 +32,13 @@ const levelPick = computed({ get: () => level.value?._id ?? '', set: (v: string)
 const tiles = computed(() => baseOf(level.value).kind === 'tiles')
 const src = useImageSrc(() => (level.value && !tiles.value ? backgroundOf(level.value) : null))
 const zoom = ref(1)
-const features = computed(() => (docs.value?.layers ?? []).reduce((n, l) => n + (isObject(l.data) && Array.isArray(l.data.features) ? l.data.features.length : 0), 0))
+const features = ref<number | string>('…')
+watch(docs, async (d, _, cleanup) => {
+  let live = true
+  cleanup(() => { live = false })
+  const count = d ? await store.featureCount(d) : '…'
+  if (live) features.value = count
+}, { immediate: true })
 const notes = computed(() => docs.value?.notes.length ?? 0)
 const used = computed(() => store.catalog.flatMap((g) => g.items).find((i) => i.map === props.map)?.used ?? null)
 const busy = ref(false)

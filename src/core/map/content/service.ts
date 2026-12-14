@@ -19,6 +19,9 @@ const KEEP = 48
 /** 读取缓存不在 / 失效：要从原件重新读取（普通打开不偷偷重建，等用户点）。 */
 export class NeedsBuild extends Error {}
 
+/** 打开 / 建缓存的选项：build = 缓存不在就从原件建（只有导入和用户点「重新读取」给）；onProgress = 建的时候的真实进度。 */
+export interface BuildOpts { signal?: AbortSignal; build?: boolean; hints?: Record<string, unknown>; onProgress?: (p: { stage: string; done: number; total: number }) => void }
+
 export interface ItemState {
   key: string
   name: string
@@ -47,6 +50,7 @@ export class MapContentService {
   private client: ReaderClient | null = null
   private access: SourceAccess | null = null
   private loaded = new Map<string, Promise<LoadedSource>>()
+  private jobs = new Set<number>()
   /** 起过几次后台线程（验收：关窗重开不重复起）。 */
   workerStarts = 0
 
@@ -63,7 +67,7 @@ export class MapContentService {
    *   普通打开地图（build 不给）= 不偷偷重建，抛 NeedsBuild（界面写「读取缓存不在了，要从原件重新读取」，用户点了才建）；
    *   主动导入 / 用户点「重新读取」（build: true）= 从原件建（同批的来源一起交给读取器，工程能找到它引用的文件）。
    */
-  open(s: SourceDoc, all: readonly SourceDoc[], opts: { build?: boolean; hints?: Record<string, unknown> } = {}): Promise<LoadedSource> {
+  open(s: SourceDoc, all: readonly SourceDoc[], opts: BuildOpts = {}): Promise<LoadedSource> {
     if (s.reader === 'none') return Promise.reject(new Error('没有能读这个格式的读取器（原件已保存）'))
     const memo = `${s.id}|${s.reader}|${s.entry}|${JSON.stringify(s.open)}|${s.files.map((f) => f.hash).join(',')}`
     const hit = this.loaded.get(memo)
@@ -75,17 +79,23 @@ export class MapContentService {
     return p
   }
 
-  private async read(s: SourceDoc, all: readonly SourceDoc[], opts: { build?: boolean; hints?: Record<string, unknown> }): Promise<LoadedSource> {
+  private async read(s: SourceDoc, all: readonly SourceDoc[], opts: BuildOpts): Promise<LoadedSource> {
     const { files, sources } = batchOf(all, s.batch)
     let cat = await this.acc().catalog(s, files)
     if (!cat.ok) {
       if (!opts.build) throw new NeedsBuild(cat.message)
-      await this.reader().build(files, sources, s.id, undefined, opts.hints ? { [s.id]: opts.hints } : undefined).done
+      // 真实进度：后台线程每写一批对象报一次（阶段 = 子层名，done / total = 这一层的对象数）；建的过程中可以取消（cancelBuilds）
+      const job = this.reader().build(files, sources, s.id, opts.onProgress, opts.hints ? { [s.id]: opts.hints } : undefined)
+      const cancel = () => this.reader().cancel(job.job)
+      if (opts.signal?.aborted) cancel()
+      opts.signal?.addEventListener('abort', cancel, { once: true })
+      this.jobs.add(job.job)
+      try { await job.done } finally { this.jobs.delete(job.job); opts.signal?.removeEventListener('abort', cancel) }
       cat = await this.acc().catalog(s, files)
       if (!cat.ok) throw new Error(cat.message)
     }
     const { key, catalog } = cat.value
-    return markRaw({ key, items: catalog.items, objects: new Map(), problems: catalog.problems }) as LoadedSource
+    return markRaw({ key, items: catalog.items, objects: new Map(), root: catalog.root, problems: catalog.problems }) as LoadedSource
   }
 
   /** 一个子层的全部对象（只在要画它 / 拿它算位置链时读；冻结、不进响应式）。交回带上这一层的新读取结果。 */
@@ -102,6 +112,36 @@ export class MapContentService {
     const objects = new Map(l.objects).set(item, Object.freeze(rows.map((r) => Object.freeze(r))))
     return markRaw({ ...l, objects }) as LoadedSource
   }
+  /** 按编号取几个对象放进 pins（被修改 / 挂了笔记 / 被位置指着的；整层没读也能找到）。整层已读的不用取。交回带上它们的新读取结果。 */
+  async withObjects(l: LoadedSource, item: string, ids: readonly string[]): Promise<LoadedSource> {
+    if (l.objects.has(item)) return l
+    const have = new Set((l.pins?.get(item) ?? []).map((o) => o.id))
+    const want = ids.filter((id) => !have.has(id))
+    if (!want.length) return l
+    const got: SourceObject[] = []
+    for (const id of want) { const o = await this.get(l, item, id); if (o) got.push(Object.freeze(o)) }
+    if (!got.length) return l
+    const pins = new Map(l.pins ?? []).set(item, Object.freeze([...(l.pins?.get(item) ?? []), ...got]))
+    return markRaw({ ...l, pins }) as LoadedSource
+  }
+  /**
+   * 在一个子层里按条件找对象（搜索用）：按页扫缓存，不把整层留在内存里；最多交回 limit 个。
+   * 已整层读出的直接在内存里找（同一份结果）。
+   */
+  async find(l: LoadedSource, item: string, match: (o: SourceObject) => boolean, limit: number): Promise<SourceObject[]> {
+    const mem = l.objects.get(item)
+    if (mem) return mem.filter(match).slice(0, limit)
+    const out: SourceObject[] = []
+    for (let off = 0; out.length < limit; off += PAGE) {
+      const page = await this.page(l, item, off, PAGE)
+      for (const o of page) if (match(o)) { out.push(o); if (out.length >= limit) break }
+      if (page.length < PAGE) break
+    }
+    return out
+  }
+  /** 取消正在建的读取缓存（导入分析时）：后台线程停下，缓存里不留半成品（F1 实测）。 */
+  cancelBuilds(): void { for (const j of this.jobs) this.reader().cancel(j); this.jobs.clear() }
+
   /** 一个子层的一页对象（列表、属性预览用：按页读，不读整层）。 */
   async page(l: LoadedSource, item: string, offset: number, limit: number): Promise<SourceObject[]> {
     const it = l.items.find((x) => x.key === item)
@@ -118,7 +158,7 @@ export class MapContentService {
    * 四种状态逐项写清：已保存 / 已读取 / 可显示 / 问题（缺依赖、读法限制、暂不显示的原因）。读不出就如实写，不算成功。
    * 不读整份数据：几何看读取器报的结构，报不出的只看第一页对象。
    */
-  async state(s: SourceDoc, all: readonly SourceDoc[], opts: { build?: boolean; hints?: Record<string, unknown> } = {}): Promise<SourceState> {
+  async state(s: SourceDoc, all: readonly SourceDoc[], opts: BuildOpts = {}): Promise<SourceState> {
     const missing: string[] = []
     for (const f of s.files) if (!(await this.opts.hasAsset(f.hash))) missing.push(f.path)
     const base = { id: s.id, name: s.name, reader: s.reader, saved: { ok: !missing.length, missing } }

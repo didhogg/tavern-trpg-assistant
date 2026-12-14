@@ -19,6 +19,11 @@ export interface SourceUse {
   as: 'base' | 'data'
   scene?: string
   level?: string
+  /**
+   * 这张图上的子层设置（F3 收尾，驾驶员 12-14：地图用途设置默认只影响当前地图）：显示、显示名、样式、附近、位置链、名称字段、坐标解释、移除。
+   * 来源记录顶层的 view 是更早写的（来源级），读的时候当这一层的默认值，不丢、不覆盖。
+   */
+  view?: Record<string, LayerSetting>
 }
 
 export interface SourceRecord {
@@ -51,8 +56,14 @@ export interface LayerSetting {
   label?: string
   /** 显示样式（颜色、透明度…），只管画，不进原件。 */
   style?: Record<string, unknown>
-  /** 用户从这张图上删掉了这个子层（原件和其余子层不动，去掉这个标记 = 还原）。 */
+  /** 用户从这张图上删掉了这个子层（原件、其余子层、对原对象的修改、笔记挂接都不动，去掉这个标记 = 还原）。 */
   removed?: boolean
+  /**
+   * 坐标怎么解释（用户明确指定，不按数值大小猜）：
+   *   没写 / 'data' = 数据自己的坐标，经楼层配准换成像素（配准由图片自带、用户按范围或控制点指定）；
+   *   'pixel' = 数据坐标就是这张图的场景像素（左上角原点、向下为正）。原件坐标不改。
+   */
+  coords?: 'data' | 'pixel'
 }
 
 /** 一次导入：原件表 + 由它生成的来源记录。 */

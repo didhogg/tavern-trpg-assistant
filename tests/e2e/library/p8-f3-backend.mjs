@@ -36,6 +36,8 @@ const ctx = await browser.launchPersistentContext(freshFromBase(engine, 'p8-f3-b
 const page = await ctx.newPage()
 page.setDefaultTimeout(120_000)
 const pageErrors = []
+page.on('requestfailed', r => console.warn('请求失败', r.url().slice(0, 150), r.failure()?.errorText))
+page.on('pageerror', e => console.warn('页面异常', e.stack?.slice(0, 500)))
 page.on('pageerror', (e) => pageErrors.push(String(e.message ?? e).slice(0, 300)))
 const results = []
 const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra: ok ? '' : extra }); console.log(`${ok ? '✔' : '✘'} ${name}${ok ? '' : `  ${extra}`}`) }
@@ -96,12 +98,26 @@ try {
   check('恢复原位：形状回到原件的', !(await ev(`map.featureMoved(${JSON.stringify(key)})`)))
   await ev(`map.setSpatial([${JSON.stringify(L.id)}], { chain: true, name: 'name' })`)
   await ev('camp.flush()')
-  const stored = await J(`(() => { const s = camp.workspace.data.map.sources.find(x => x.reader === 'kml'); return { edits: s.edits, view: s.view } })()`)
+  const stored = await J(`(() => { const s = camp.workspace.data.map.sources.find(x => x.reader === 'kml'); return { edits: s.edits, view: s.uses.find(u => u.as === 'data').view } })()`)
   check('存档里只多了这条修改（属性差别）和子层设置，原件表没变', Object.keys(stored.edits ?? {}).length === 1 && JSON.stringify(Object.values(stored.edits)[0]) === JSON.stringify({ properties: { 跑团备注: '这里有间旅店' } }) && stored.view.placemarks?.chain === true, JSON.stringify(stored))
+  const report = await J(`(async () => {
+    const c = await map.campaignCounts(${JSON.stringify(scene1)})
+    const bytes = await map.exportOriginals(map.mapSources.filter(s=>s.reader==='kml').map(s=>s.id))
+    return { n:c.features, size:c.bytes, zip:Array.from(bytes) }
+  })()`)
+  const entries = (await import('fflate')).unzipSync(Uint8Array.from(report.zip))
+  check('统计与原件 ZIP 解包校验', report.n === 35 && report.size > 0 && Object.keys(entries).length === 1 && createHash('sha256').update(Object.values(entries)[0]).digest('hex') === want['places.kml'])
+  await ev(`map.removeLayer(${JSON.stringify(L.id)})`)
+  check('移除后有恢复记录', await ev(`map.removedLayers.some(l=>l.id===${JSON.stringify(L.id)})`))
+  await ev(`map.restoreLayer(${JSON.stringify(L.id)})`)
+  await ev('camp.flush()')
   const stat1 = await J('app.svc().mapContent.stats()')
 
   // ───── 4 刷新重开：读取缓存直接用 ─────
   const blobsBefore = await ev('app.svc().db.blobs.count()')
+  // 切层后先等存档写入及页面资源加载结束，避免刷新主动截断请求。
+  await ev('camp.flush()')
+  await page.waitForLoadState('networkidle')
   await page.reload(); await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`)
   await page.locator('.trpg-ball').click(); await settle(500)
   await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click()
@@ -115,6 +131,9 @@ try {
 
   // ───── 4b 缓存被清掉：普通打开不偷偷重建，写明要重新读取；用户点了才从原件建 ─────
   await ev(`(async () => { const dbs = await indexedDB.databases(); const n = dbs.map(d => d.name).find(x => x.endsWith('-map-cache')); await new Promise((ok, no) => { const r = indexedDB.open(n); r.onsuccess = () => { const db = r.result; const tx = db.transaction(['builds', 'objects', 'lists'], 'readwrite'); for (const t of ['builds', 'objects', 'lists']) tx.objectStore(t).clear(); tx.oncomplete = () => { db.close(); ok() }; tx.onerror = () => no(tx.error) } }) })()`)
+  // 切层后先等存档写入及页面资源加载结束，避免刷新主动截断请求。
+  await ev('camp.flush()')
+  await page.waitForLoadState('networkidle')
   await page.reload(); await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`)
   await page.locator('.trpg-ball').click(); await settle(500)
   await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click()
@@ -139,8 +158,8 @@ try {
   const a2 = await J(`(async () => { const a = await map.analyzeFiles(await ${fetchAll(set2)}); window.__a2 = a; return a.states.map(s => ({ reader: s.reader, read: s.read.ok })) })()`)
   const scene2 = await ev(`map.placeAnalysis(window.__a2, { mode: 'new', atlas: null, parent: null, name: '' })`)
   await ev('camp.flush()')
-  const u = await J(`(() => { const s = map.scenes.find(x => x._id === ${JSON.stringify(scene2)}); const src = map.mapSources.find(x => x.reader === 'uvtt'); return { walls: (s.walls ?? []).length, lights: (s.lights ?? []).length, levels: s.levels.length, bg: s.levels[0].background?.src ?? null, uses: src?.uses, hash: src?.files[0]?.hash } })()`)
-  check('UVTT：建出官方场景（墙 / 门 / 灯），原件作为来源挂在这张图（底图 + 数据），原件哈希一致', a2[0]?.read && u.walls > 0 && u.lights > 0 && !!u.bg && u.uses?.length === 2 && u.hash === await sha(set2[0][1]), JSON.stringify(u))
+  const u = await J(`(() => { const s = map.scenes.find(x => x._id === ${JSON.stringify(scene2)}); const src = map.mapSources.find(x => x.reader === 'uvtt'); return { doors: s.walls.filter(w => w.door > 0).length, walls: (s.walls ?? []).length, lights: (s.lights ?? []).length, levels: s.levels.length, bg: s.levels[0].background?.src ?? null, uses: src?.uses, hash: src?.files[0]?.hash } })()`)
+  check('UVTT：建出官方场景（墙 / 门 / 灯），原件作为来源挂在这张图（底图 + 数据），原件哈希一致', a2[0]?.read && u.doors > 0 && u.walls > 0 && u.lights > 0 && !!u.bg && u.uses?.length === 2 && u.hash === await sha(set2[0][1]), JSON.stringify(u))
   const notesBefore = await ev('map.notes.length')
   const set3 = [['journal.json', '/work/p8-f/f3/journal.json'], ['adventure.json', '/work/p8-f/f3/adventure.json'], ['scene.json', `${F2}fvtt/scene.json`]]
   const a3 = await J(`(async () => { const a = await map.analyzeFiles(await ${fetchAll(set3)}); window.__a3 = a; return a.states.map(s => ({ name: s.name, reader: s.reader, read: s.read.ok, items: s.items.map(i => i.key + ':' + i.kind) })) })()`)
@@ -201,12 +220,21 @@ try {
   await waitLayers(scene4, 10)
   const t = await J(`(() => { const ls = map.allLayers.filter(l => l.scene === ${JSON.stringify(scene4)}); const s = map.scenes.find(x => x._id === ${JSON.stringify(scene4)}); return { layers: ls.length, dup: ls.filter(l => l.source?.kind === 'gdal').length, georef: !!s.levels[0].flags?.['trpg-assistant']?.georef, drawn: map.featureItems.regions.length + map.featureItems.streets.length + map.featureItems.markers.length } })()`)
   check('Toril 落地：只有数据 → 空白画布按数据范围配准，工程图层能画；依赖文件不重复出一份图层', t.georef && t.layers > 10 && t.dup === 0 && t.drawn > 0, JSON.stringify(t))
-  const lazy = await J(`(() => { const ls = map.allLayers.filter(l => l.scene === ${JSON.stringify(scene4)}); return { hiddenLoaded: ls.filter(l => !l.visible && !l.spatial.chain && !l.pending).length, shownPending: ls.filter(l => l.visible && l.pending).length, hidden: ls.filter(l => !l.visible).length } })()`)
-  check('只读要画的：作者工程里没勾的层不读对象（只出图层），显示着的都读出来了', lazy.hiddenLoaded === 0 && lazy.shownPending === 0, JSON.stringify(lazy))
+  const groups = await J(`map.allLayers.filter(l=>l.scene===${JSON.stringify(scene4)}).map(l=>l.meta)`)
+  check('工程分组与互斥关系', groups.some(m=>m.group?.length && m.exclusive && Number.isInteger(m.order)))
+  const lazy = await J(`(() => { const ls = map.allLayers.filter(l => l.scene === ${JSON.stringify(scene4)}); return { hiddenLoaded: ls.filter(l => !l.visible && !l.spatial.chain && !l.spatial.nearby && !l.pending).length, shownPending: ls.filter(l => l.visible && l.pending).length, hidden: ls.filter(l => !l.visible).length } })()`)
+  check('只读要画的：作者工程里没勾的层不读对象（只出图层），显示着的都读出来了', lazy.hidden > 0 && lazy.hiddenLoaded === 0 && lazy.shownPending === 0, JSON.stringify(lazy))
   const set5 = [['height.png', `${F2}height/${(await import('node:fs')).readdirSync(`${root}work/p8-f/f2/samples/height`).find((n) => n.endsWith('.png'))}`], ['map.glb', `${F2}model/map.glb`]]
   const a5 = await J(`(async () => { const a = await map.analyzeFiles(await ${fetchAll(set5)}); return a.states.map(s => ({ reader: s.reader, read: s.read.ok, items: s.items.map(i => ({ display: i.display.ok, reason: i.display.reason ?? '' })) })) })()`)
   const glb = a5.find((x) => x.reader === 'gltf')
   check('glb：已保存、已读取，暂不显示如实写原因；16 位高度图按图片读出', glb?.read && glb.items.length && glb.items.every((i) => !i.display && /暂|不画/.test(i.reason)) && a5.find((x) => x.reader === 'image')?.read, JSON.stringify(a5))
+  const multi = await J(`(async () => {
+    const a = await map.analyzeFiles(await ${fetchAll([['first.png',set1[0][1]],['second.png',set1[0][1]]])})
+    const count = map.scenes.length
+    await map.placePlan(a, a.docs.map(d=>({sources:[d.id], target:{mode:'new',atlas:null,parent:null,name:d.name}})))
+    return map.scenes.length-count
+  })()`)
+  check('同批两图可分别新建', multi === 2)
 } catch (error) {
   check('流程没有中途出错', false, String(error?.stack ?? error).slice(0, 1500))
 } finally {
