@@ -30,6 +30,23 @@ const ADVENTURE = {
 await writeFile(`${out}/journal.json`, JSON.stringify(JOURNAL))
 await writeFile(`${out}/adventure.json`, JSON.stringify(ADVENTURE))
 await writeFile(`${out}/notes.xyz`, 'not a map format')
+// 导入地图树（12-15）：冒险两个场景（调成上下级）；另一份冒险第二个场景的底图是存不进图片表的类型（落地中途出错，测整段退回）
+const ADV2 = { ...ADVENTURE, _id: 'advF300000000002', name: '两层冒险', journal: [], actors: [], scenes: [
+  { _id: 'scnF300000000021', name: '城堡', width: 1000, height: 800, grid: { size: 100 }, levels: [{ _id: 'lvlF300000000021', name: '大厅' }, { _id: 'lvlF300000000022', name: '塔顶' }] },
+  { _id: 'scnF300000000022', name: '城堡地牢', width: 500, height: 400, grid: { size: 100 }, levels: [{ _id: 'lvlF300000000023', name: '牢房' }] },
+] }
+const BAD = { ...ADVENTURE, _id: 'advF300000000003', name: '坏冒险', journal: [], actors: [], scenes: [
+  { _id: 'scnF300000000031', name: '好场景', width: 100, height: 100, grid: { size: 100 }, levels: [{ _id: 'lvlF300000000031', name: '一层' }] },
+  { _id: 'scnF300000000032', name: '坏场景', width: 100, height: 100, grid: { size: 100 }, levels: [{ _id: 'lvlF300000000032', name: '一层', background: { src: 'worlds/x/odd.notimage' } }] },
+] }
+await writeFile(`${out}/adventure2.json`, JSON.stringify(ADV2))
+await writeFile(`${out}/bad-adventure.json`, JSON.stringify(BAD))
+await writeFile(`${out}/odd.notimage`, 'xx')
+// 每次跑都不一样的内容：保证是「这一批新存」的原件（用来验没分配就清掉）
+const RUN = `${Date.now()}-${Math.random()}`
+await writeFile(`${out}/loose-a.xyz`, `loose a ${RUN}`)
+await writeFile(`${out}/loose-b.xyz`, `loose b ${RUN}`)
+await writeFile(`${out}/journal-run.json`, JSON.stringify([{ ...JOURNAL, _id: 'jrnF300000000009', name: `只有日志 ${RUN}` }]))
 
 const { server, url } = await startStatic({ port: E2E_PORT })
 const ctx = await browser.launchPersistentContext(freshFromBase(engine, 'p8-f3-backend'), { ...options, viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
@@ -47,6 +64,8 @@ const J = async (code) => JSON.parse(await ev(`JSON.stringify(await (async () =>
 const settle = (ms = 400) => page.waitForTimeout(ms)
 const fetchAll = (paths) => `Promise.all(${JSON.stringify(paths)}.map(async ([path, at]) => ({ path, file: await (await fetch(at)).arrayBuffer() })))`
 /** 等新来源的子层读出来（打开图后按需读）。 */
+/** 自动解析 → 落地，交回第一张图。 */
+const place = (a, target) => `(async () => (await map.placePlan(${a}, map.autoPlan(${a}, ${target}))).first)()`
 const waitLayers = (scene, n) => page.waitForFunction(`(${pinia})._s.get('map').allLayers.filter(l => l.origin?.type === 'source' && l.scene === ${JSON.stringify(scene)}).length >= ${n}`, null, { timeout: 120_000 })
 
 try {
@@ -73,7 +92,11 @@ try {
   check('没有读取器的文件：已保存，读取失败如实写', st('notes.xyz')?.saved && !st('notes.xyz').read && /没有能读/.test(st('notes.xyz').reason ?? ''), JSON.stringify(st('notes.xyz')))
 
   // ───── 2 落地：新建一张图 ─────
-  const scene1 = await ev(`map.placeAnalysis(window.__a1, { mode: 'new', atlas: null, parent: null, name: 'F3 地理图' })`)
+  const r1 = await J(`map.placePlan(window.__a1, map.autoPlan(window.__a1, { mode: 'new', atlas: { name: 'F3 集' }, parent: null, name: 'F3 地理图' }))`)
+  const scene1 = r1.first, AT = Object.values(r1.atlases)[0]
+  // 放到当前空间第一个地图集（后面会换到另一个战役，那边的地图集不是 AT）
+  const target = (name) => `({ mode: 'new', atlas: map.atlasList[0] ? { id: map.atlasList[0]._id } : { name: '默认地图集' }, parent: null, name: ${JSON.stringify(name)} })`
+  void AT
   await ev('camp.flush()')
   await waitLayers(scene1, 1)
   const s1 = await J(`(() => { const s = map.scenes.find(x => x._id === ${JSON.stringify(scene1)}); const lv = s.levels[0]; const src = map.mapSources; return { name: s.name, bg: lv.background?.src, georef: lv.flags?.['trpg-assistant']?.georef ?? null, sources: src.map(x => ({ reader: x.reader, uses: x.uses, files: x.files.map(f => f.hash) })) } })()`)
@@ -156,7 +179,7 @@ try {
   // ───── 6 VTT：UVTT、FVTT 场景、日志、冒险 ─────
   const set2 = [['HouseOfRest_UVTT_Day_Lvl1_14x17.dd2vtt', `${F1}house/HouseOfRest_UVTT_Day_Lvl1_14x17.dd2vtt`]]
   const a2 = await J(`(async () => { const a = await map.analyzeFiles(await ${fetchAll(set2)}); window.__a2 = a; return a.states.map(s => ({ reader: s.reader, read: s.read.ok })) })()`)
-  const scene2 = await ev(`map.placeAnalysis(window.__a2, { mode: 'new', atlas: null, parent: null, name: '' })`)
+  const scene2 = await ev(place('window.__a2', target('')))
   await ev('camp.flush()')
   const u = await J(`(() => { const s = map.scenes.find(x => x._id === ${JSON.stringify(scene2)}); const src = map.mapSources.find(x => x.reader === 'uvtt'); return { doors: s.walls.filter(w => w.door > 0).length, walls: (s.walls ?? []).length, lights: (s.lights ?? []).length, levels: s.levels.length, bg: s.levels[0].background?.src ?? null, uses: src?.uses, hash: src?.files[0]?.hash } })()`)
   check('UVTT：建出官方场景（墙 / 门 / 灯），原件作为来源挂在这张图（底图 + 数据），原件哈希一致', a2[0]?.read && u.doors > 0 && u.walls > 0 && u.lights > 0 && !!u.bg && u.uses?.length === 2 && u.hash === await sha(set2[0][1]), JSON.stringify(u))
@@ -165,14 +188,18 @@ try {
   const a3 = await J(`(async () => { const a = await map.analyzeFiles(await ${fetchAll(set3)}); window.__a3 = a; return a.states.map(s => ({ name: s.name, reader: s.reader, read: s.read.ok, items: s.items.map(i => i.key + ':' + i.kind) })) })()`)
   check('FVTT 日志 / 冒险 / 场景都认成 FVTT 文档，冒险每个集合各一项', a3.every((s) => s.reader === 'fvtt' && s.read) && a3.find((s) => s.name === 'adventure.json')?.items.includes('actors:Actor'), JSON.stringify(a3))
   const scenesBefore = await ev('map.scenes.length')
-  // 中途出错：先建了冒险里的场景、导了日志，放进一张不存在的图时出错 → 地图段整个退回去
+  // 计划不对：确认前就拒绝，一点都不写
   const mapBefore = await ev('JSON.stringify(camp.workspace.data.map)')
-  const geo = [['extra.geojson', `${F1}town/Amzarbreach.geojson`]]
-  const failed = await ev(`(async () => { const extra = await map.analyzeFiles(await ${fetchAll(geo)}); const mix = { ...window.__a3, docs: [...window.__a3.docs, ...extra.docs], states: [...window.__a3.states, ...extra.states], loaded: { ...window.__a3.loaded, ...extra.loaded }, files: [...window.__a3.files, ...extra.files] }; try { await map.placeAnalysis(mix, { mode: 'into', scene: 'NOPE00000000000x', level: null, images: 'none' }); return 'no error' } catch (e) { return e.message } })()`)
+  const refused = await ev(`(async () => { const plan = map.autoPlan(window.__a3, ${target('')}); plan.maps[0].parent = { key: plan.maps[0].key }; try { await map.placePlan(window.__a3, plan); return 'no error' } catch (e) { return e.message } })()`)
+  check('计划有问题（上级是自己）：确认前拒绝，地图段一字不动', /导入计划有问题/.test(refused) && (await ev('JSON.stringify(camp.workspace.data.map)')) === mapBefore, refused)
+  // 落地中途出错：新地图集、第一张场景都建了，第二张场景的底图存不进图片表 → 地图段整个退回（含新建的地图集）
+  const failed = await ev(`(async () => { const a = await map.analyzeFiles(await ${fetchAll([['bad-adventure.json', '/work/p8-f/f3/bad-adventure.json'], ['odd.notimage', '/work/p8-f/f3/odd.notimage']])}); window.__bad = a; try { await map.placePlan(a, map.autoPlan(a, { mode: 'new', atlas: { name: '会退回的集' }, parent: null, name: '' })); return 'no error' } catch (e) { return e.message } })()`)
   await ev('camp.flush()')
   const mapAfter = await ev('JSON.stringify(camp.workspace.data.map)')
-  check('落地中途出错：地图段原样退回（没有半成品场景 / 日志 / 来源），报错写明', /导入没完成/.test(failed) && mapAfter === mapBefore && (await ev('map.scenes.length')) === scenesBefore, failed)
-  await ev(`map.placeAnalysis(window.__a3, { mode: 'new', atlas: null, parent: null, name: '' })`)
+  check('落地中途出错：地图段原样退回（没有新地图集、半成品场景、来源），报错写明', /导入没完成/.test(failed) && mapAfter === mapBefore && (await ev('map.scenes.length')) === scenesBefore && !(await ev(`map.atlasList.some(a => a.name === '会退回的集')`)), failed)
+  check('坏冒险：场景引用的底图被认成 FVTT 来源的依赖（不单独成一条图片来源）', await ev(`window.__bad.docs.length === 1 && window.__bad.docs[0].deps.includes('odd.notimage')`))
+  await ev('map.discardAnalysis(window.__bad)')
+  await ev(place('window.__a3', target('')))
   await ev('camp.flush()')
   const v = await J(`({ scenes: map.scenes.length, before: ${scenesBefore}, list: map.scenes.map(s => s.name), cave: !!map.scenes.find(s => s.name === '冒险的洞'), notes: map.notes.length, names: map.notes.map(n => n.name) })`)
   check('冒险里的场景 + 单独的场景导出 → 官方场景；日志 + 冒险里的日志 → 笔记库', v.scenes === scenesBefore + 2 && v.cave && v.notes === notesBefore + 2 && v.names.includes('城中传闻') && v.names.includes('冒险日志'), JSON.stringify(v))
@@ -215,7 +242,7 @@ try {
   const a4 = await J(`(async () => { const a = await map.analyzeFiles(await ${fetchAll(set4)}); window.__a4 = a; return a.states.map(s => ({ name: s.name, reader: s.reader, read: s.read.ok, n: s.items.length, shown: s.items.filter(i => i.display.ok).length })) })()`)
   const q = a4.find((x) => x.reader === 'qgis')
   check('Toril：QGIS 工程 44 层读出，GeoPackage 当工程的依赖', q?.read && q.n === 44 && a4.some((x) => x.reader === 'gdal' && x.read), JSON.stringify(a4))
-  const scene4 = await ev(`map.placeAnalysis(window.__a4, { mode: 'new', atlas: null, parent: null, name: 'Toril' })`)
+  const scene4 = await ev(place('window.__a4', target('Toril')))
   await ev('camp.flush()')
   await waitLayers(scene4, 10)
   const t = await J(`(() => { const ls = map.allLayers.filter(l => l.scene === ${JSON.stringify(scene4)}); const s = map.scenes.find(x => x._id === ${JSON.stringify(scene4)}); return { layers: ls.length, dup: ls.filter(l => l.source?.kind === 'gdal').length, georef: !!s.levels[0].flags?.['trpg-assistant']?.georef, drawn: map.featureItems.regions.length + map.featureItems.streets.length + map.featureItems.markers.length } })()`)
@@ -231,10 +258,79 @@ try {
   const multi = await J(`(async () => {
     const a = await map.analyzeFiles(await ${fetchAll([['first.png',set1[0][1]],['second.png',set1[0][1]]])})
     const count = map.scenes.length
-    await map.placePlan(a, a.docs.map(d=>({sources:[d.id], target:{mode:'new',atlas:null,parent:null,name:d.name}})))
+    await map.placePlan(a, map.autoPlan(a, ${target('')}))
     return map.scenes.length-count
   })()`)
-  check('同批两图可分别新建', multi === 2)
+  check('自动解析：两张没写明关系的图片 = 两张图（不合并）', multi === 2)
+
+  // ───── 10 导入地图树（12-15）：同批新建地图集、三级上下级、新图的两层各挂各的数据 ─────
+  const set6 = [['day.png', set1[0][1]], ['night.png', `${F1}town/Amzarbreach.png`], ['places.kml', `${F2}kml/places.kml`], ['town.geojson', `${F1}town/Amzarbreach.geojson`], ['loose-a.xyz', '/work/p8-f/f3/loose-a.xyz']]
+  const tree = await J(`(async () => {
+    const a = await map.analyzeFiles(await ${fetchAll(set6)}); window.__a6 = a
+    const id = (n) => a.docs.find(d => d.name === n).id
+    const plan = { atlases: [{ key: 'TMP-A', name: '深水城套图' }],
+      maps: [{ key: 'TMP-1', name: '深水城', atlas: { key: 'TMP-A' }, parent: null }, { key: 'TMP-2', name: '呵欠门旅店', atlas: { key: 'TMP-A' }, parent: { key: 'TMP-1' } }, { key: 'TMP-3', name: '地下室', atlas: { key: 'TMP-A' }, parent: { key: 'TMP-2' } }],
+      levels: [{ key: 'TMP-L0', map: { key: 'TMP-1' }, name: '全城', base: id('day.png') }, { key: 'TMP-D', map: { key: 'TMP-2' }, name: '白天', base: id('day.png') }, { key: 'TMP-N', map: { key: 'TMP-2' }, name: '夜晚', base: id('night.png') }],
+      puts: [{ source: id('places.kml'), as: 'data', map: { key: 'TMP-2' }, level: { key: 'TMP-D' } }, { source: id('town.geojson'), as: 'data', map: { key: 'TMP-3' }, level: null }] }
+    const view = map.planView(a, plan)
+    const pending = view.atlases.find(x => x.pending)
+    const r = await map.placePlan(a, plan)
+    return { r, unplaced: view.unplaced.map(s => a.docs.find(d => d.id === s).name), problems: view.problems, previewTree: pending.tree.map(n => [n.item.name, n.children.map(c => [c.item.name, c.item.levels.map(l => [l.name, l.data.length]), c.children.map(g => g.item.name)])]) }
+  })()`)
+  check('预览：右边是一棵三级树，白天层挂着 KML；左边 loose-a.xyz 没分配', JSON.stringify(tree.previewTree) === JSON.stringify([['深水城', [['呵欠门旅店', [['白天', 1], ['夜晚', 0]], ['地下室']]]]]) && JSON.stringify(tree.unplaced) === '["loose-a.xyz"]' && !tree.problems.length, JSON.stringify(tree))
+  await ev('camp.flush()')
+  const built = await J(`(() => {
+    const r = ${JSON.stringify(tree.r)}
+    const s = (k) => map.scenes.find(x => x._id === r.maps[k])
+    const par = (k) => s(k).flags['trpg-assistant'].parent ?? null
+    const src = (n) => map.mapSources.find(x => x.name === n && x.batch === window.__a6.batch)
+    const atlas = map.atlasList.find(a => a._id === r.atlases['TMP-A'])
+    return { atlas: atlas?.name, sameAtlas: ['TMP-1','TMP-2','TMP-3'].every(k => s(k).folder === atlas?._id), p2: par('TMP-2') === r.maps['TMP-1'], p3: par('TMP-3') === r.maps['TMP-2'], levels: s('TMP-2').levels.map(l => l.name),
+      kml: src('places.kml')?.uses, geo: src('town.geojson')?.uses, day: r.levels['TMP-D'], loose: !!src('loose-a.xyz'), dropped: r.dropped.length, leaked: JSON.stringify(camp.workspace.data.map).includes('TMP-') }
+  })()`)
+  check('写进存档：新地图集、三级上下级、旅店两层（白天 / 夜晚）', built.atlas === '深水城套图' && built.sameAtlas && built.p2 && built.p3 && JSON.stringify(built.levels) === '["白天","夜晚"]', JSON.stringify(built))
+  check('数据归属：KML 只挂白天层，GeoJSON 挂整张地下室；临时编号没落进存档', JSON.stringify(built.kml) === JSON.stringify([{ as: 'data', scene: tree.r.maps['TMP-2'], level: built.day }]) && JSON.stringify(built.geo) === JSON.stringify([{ as: 'data', scene: tree.r.maps['TMP-3'] }]) && !built.leaked, JSON.stringify(built))
+  const looseHash = await ev(`window.__a6.files.find(f => f.path === 'loose-a.xyz').hash`)
+  check('没分配的 loose-a.xyz：不写来源记录，这批新存的原件字节清掉', !built.loose && built.dropped === 1 && !(await ev(`app.svc().db.blobs.get(${JSON.stringify(looseHash)}).then(b => !!b)`)), JSON.stringify(built))
+  // FVTT 冒险两个场景：调成上下级；数据挂到场景自带的层级
+  const adv = await J(`(async () => {
+    const a = await map.analyzeFiles(await ${fetchAll([['adventure2.json', '/work/p8-f/f3/adventure2.json'], ['pts.geojson', `${F1}town/Amzarbreach.geojson`]])})
+    const plan = map.autoPlan(a, ${target('')})
+    const [castle, dungeon] = plan.maps
+    dungeon.parent = { key: castle.key }
+    plan.levels.push({ key: 'TMP-TOP', map: { key: castle.key }, name: '塔顶', native: 'lvlF300000000022' })
+    const geo = a.docs.find(d => d.reader === 'geojson').id
+    plan.puts = plan.puts.filter(p => p.source !== geo).concat([{ source: geo, as: 'data', map: { key: castle.key }, level: { key: 'TMP-TOP' } }])
+    const r = await map.placePlan(a, plan)
+    const s = (k) => map.scenes.find(x => x._id === r.maps[k])
+    return { names: [s(castle.key).name, s(dungeon.key).name], parent: s(dungeon.key).flags['trpg-assistant'].parent === r.maps[castle.key], top: r.levels['TMP-TOP'], topExists: s(castle.key).levels.some(l => l._id === r.levels['TMP-TOP'] && l.name === '塔顶'), geo: map.mapSources.find(x => x.id === geo)?.uses, adv: map.mapSources.find(x => x.reader === 'fvtt' && x.name === 'adventure2.json')?.uses.length }
+  })()`)
+  check('冒险两个场景各成一张图并调成上下级；GeoJSON 挂到场景自带的「塔顶」层；冒险原件挂在两张图上', JSON.stringify(adv.names) === '["城堡","城堡地牢"]' && adv.parent && adv.topExists && adv.geo?.[0]?.level === adv.top && adv.adv === 2, JSON.stringify(adv))
+  // 只有日志：进笔记库，不建图、不留来源记录，原件字节清掉
+  const jr = await J(`(async () => {
+    const a = await map.analyzeFiles(await ${fetchAll([['journal-run.json', '/work/p8-f/f3/journal-run.json']])})
+    const before = { notes: map.notes.length, sources: map.mapSources.length, scenes: map.scenes.length }
+    const plan = map.autoPlan(a, ${target('')})
+    const r = await map.placePlan(a, plan)
+    return { before, after: { notes: map.notes.length, sources: map.mapSources.length, scenes: map.scenes.length }, maps: plan.maps.length, dropped: r.dropped.length, blob: !!(await app.svc().db.blobs.get(a.files[0].hash)) }
+  })()`)
+  check('只有日志：进笔记库，不建空图、不写来源记录，原件字节清掉', jr.maps === 0 && jr.after.notes === jr.before.notes + 1 && jr.after.sources === jr.before.sources && jr.after.scenes === jr.before.scenes && jr.dropped === 1 && !jr.blob, JSON.stringify(jr))
+  // 放弃导入：这批新存的原件清掉，原来就有的不动
+  const ds = await J(`(async () => {
+    const a = await map.analyzeFiles(await ${fetchAll([['loose-b.xyz', '/work/p8-f/f3/loose-b.xyz'], ['places.kml', `${F2}kml/places.kml`]])})
+    const n = await map.discardAnalysis(a)
+    const has = async (p) => !!(await app.svc().db.blobs.get(a.files.find(f => f.path === p).hash))
+    return { fresh: a.fresh.length, n, loose: await has('loose-b.xyz'), kml: await has('places.kml') }
+  })()`)
+  check('放弃导入：只清这批新存的（loose-b），已经在用的 KML 原件不动', ds.fresh === 1 && ds.n === 1 && !ds.loose && ds.kml, JSON.stringify(ds))
+  // 刷新后结构还在
+  await ev('camp.flush()')
+  await page.waitForLoadState('networkidle')
+  await page.reload(); await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`)
+  await page.locator('.trpg-ball').click(); await settle(500)
+  await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click(); await settle(600)
+  const again = await J(`(() => { const r = ${JSON.stringify(tree.r)}; const s = (k) => map.scenes.find(x => x._id === r.maps[k]); return { p3: s('TMP-3')?.flags['trpg-assistant'].parent === r.maps['TMP-2'], levels: s('TMP-2')?.levels.map(l => l.name), kml: map.mapSources.find(x => x.name === 'places.kml' && x.uses.some(u => u.scene === r.maps['TMP-2']))?.uses[0]?.level === r.levels['TMP-D'] } })()`)
+  check('刷新后：地图树、层级、数据归属都在', again.p3 && JSON.stringify(again.levels) === '["白天","夜晚"]' && again.kml, JSON.stringify(again))
 } catch (error) {
   check('流程没有中途出错', false, String(error?.stack ?? error).slice(0, 1500))
 } finally {

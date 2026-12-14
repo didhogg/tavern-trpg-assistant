@@ -88,6 +88,27 @@ export function fvttKindOf(raw: unknown): 'Scene' | 'JournalEntry' | 'Adventure'
   return null
 }
 
+/**
+ * FVTT 场景自己写明的底图（每个 Level 的 background.src；没有 Level 时场景的 background.src）。
+ * 认领时按这些引用把同批选进来的图片认成 FVTT 来源的依赖（同 QGIS 工程认它引用的文件）；落地时同一份引用给场景配底图。
+ * 世界外的地址（http、data:、本插件资产地址）不是批内文件，不算。
+ */
+export function fvttBackgrounds(raw: unknown): Array<{ scene: string; level: string; src: string }> {
+  const scenes = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.scenes) ? raw.scenes : [raw]
+  const out: Array<{ scene: string; level: string; src: string }> = []
+  for (const s of scenes) {
+    if (!isFvttScene(s)) continue
+    const id = typeof s._id === 'string' ? s._id : ''
+    const levels = Array.isArray(s.levels) ? s.levels.filter(isObj) : []
+    for (const l of levels) { const src = isObj(l.background) ? l.background.src : undefined; if (typeof src === 'string' && src && typeof l._id === 'string') out.push({ scene: id, level: l._id, src }) }
+    const top = isObj(s.background) ? s.background.src : undefined
+    if (!levels.length && typeof top === 'string' && top) out.push({ scene: id, level: '', src: top })
+  }
+  return out.filter((x) => !/^(trpg-asset\/|https?:|data:)/.test(x.src))
+}
+/** 引用路径 → 文件名（Foundry 存的是世界里的路径，批内按文件名对上；大小写不敏感，同 Foundry 在大小写不敏感系统上的行为）。 */
+export const refFileName = (p: string): string => (p.split(/[\\/]/).pop() ?? p).toLowerCase()
+
 const withIds = (v: unknown): v is Array<{ _id: string }> => Array.isArray(v) && v.every((x) => isObj(x) && typeof x._id === 'string')
 /** 一组文档的每个嵌入集合（墙、灯、日志页…有 _id 的数组）各一项，编号仍是 _id。 */
 function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], objects: JsonRead['objects']): void {

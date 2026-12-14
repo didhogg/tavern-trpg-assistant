@@ -49,8 +49,11 @@ describe('原件入库', () => {
     const rows = new Map<string, unknown>()
     const db = { blobs: { get: async (h: string) => rows.get(h), put: async (r: { hash: string }) => { rows.set(r.hash, r) } } } as unknown as TrpgDatabase
     const out = await ingestFiles(db, [{ path: 'x/toril.qgs', file: new Blob(['<qgis/>']) }, { path: 'a.weird', file: new Blob([new Uint8Array([1, 2, 3])]) }], 0)
-    expect(out.map((f) => [f.path, f.mime, f.asset.split('.').pop()])).toEqual([['x/toril.qgs', 'application/x-qgis-project', 'qgs'], ['a.weird', 'application/octet-stream', 'weird']])
+    expect(out.files.map((f) => [f.path, f.mime, f.asset.split('.').pop()])).toEqual([['x/toril.qgs', 'application/x-qgis-project', 'qgs'], ['a.weird', 'application/octet-stream', 'weird']])
     expect(rows.size).toBe(2)
+    // 新存的才算这一批的：再存一次同样的内容 = 原来就有，不算新存
+    expect(out.added.length).toBe(2)
+    expect((await ingestFiles(db, [{ path: 'again.qgs', file: new Blob(['<qgis/>']) }], 1)).added).toEqual([])
   })
   it('空间不够：明确报错，不改存别的东西', async () => {
     const db = { blobs: { get: async () => undefined, put: async () => { throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' }) } } } as unknown as TrpgDatabase

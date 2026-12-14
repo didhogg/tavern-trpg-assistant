@@ -4,29 +4,44 @@ import { parentOf, type SceneData } from './data'
 
 export interface MapTreeNode { scene: SceneData; depth: number; children: MapTreeNode[] }
 
-/** 每张图实际挂在谁下面（孤儿、成环 → null）。 */
-export function effectiveParents(scenes: readonly SceneData[]): Map<string, string | null> {
-  const ids = new Set(scenes.map((s) => s._id))
-  const raw = new Map(scenes.map((s) => [s._id, parentOf(s)]))
+/** 树的通用节点（地图树、导入预览树共用这一份组织逻辑）：编号、上级编号、名字。 */
+export interface TreeItem { id: string; parent: string | null; name: string }
+
+/** 每一项实际挂在谁下面（孤儿、成环 → null）。 */
+export function effectiveParentsOf(items: readonly TreeItem[]): Map<string, string | null> {
+  const ids = new Set(items.map((s) => s.id))
+  const raw = new Map(items.map((s) => [s.id, s.parent]))
   const out = new Map<string, string | null>()
-  for (const s of scenes) {
-    let p = raw.get(s._id) ?? null
-    if (p && (!ids.has(p) || p === s._id)) p = null
+  for (const s of items) {
+    let p = raw.get(s.id) ?? null
+    if (p && (!ids.has(p) || p === s.id)) p = null
     // 顺着往上走，回到自己 = 成环
-    if (p) { const seen = new Set([s._id]); let cur: string | null = p; while (cur) { if (seen.has(cur)) { p = null; break } seen.add(cur); const next: string | null = raw.get(cur) ?? null; cur = next && ids.has(next) ? next : null } }
-    out.set(s._id, p)
+    if (p) { const seen = new Set([s.id]); let cur: string | null = p; while (cur) { if (seen.has(cur)) { p = null; break } seen.add(cur); const next: string | null = raw.get(cur) ?? null; cur = next && ids.has(next) ? next : null } }
+    out.set(s.id, p)
   }
   return out
 }
 
 /** 建树：同一层按名字排（中文按拼音序，localeCompare）。 */
-export function buildTree(scenes: readonly SceneData[]): MapTreeNode[] {
-  const parents = effectiveParents(scenes)
-  const kids = new Map<string | null, SceneData[]>()
-  for (const s of scenes) { const p = parents.get(s._id) ?? null; if (!kids.has(p)) kids.set(p, []); kids.get(p)!.push(s) }
-  const sort = (list: SceneData[]) => [...list].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
-  const walk = (p: string | null, depth: number): MapTreeNode[] => sort(kids.get(p) ?? []).map((scene) => ({ scene, depth, children: walk(scene._id, depth + 1) }))
+export interface TreeNode<T> { item: T; depth: number; children: TreeNode<T>[] }
+export function treeOf<T extends TreeItem>(items: readonly T[]): TreeNode<T>[] {
+  const parents = effectiveParentsOf(items)
+  const kids = new Map<string | null, T[]>()
+  for (const s of items) { const p = parents.get(s.id) ?? null; if (!kids.has(p)) kids.set(p, []); kids.get(p)!.push(s) }
+  const sort = (list: T[]) => [...list].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
+  const walk = (p: string | null, depth: number): TreeNode<T>[] => sort(kids.get(p) ?? []).map((item) => ({ item, depth, children: walk(item.id, depth + 1) }))
   return walk(null, 0)
+}
+
+const itemOf = (s: SceneData): TreeItem & { scene: SceneData } => ({ id: s._id, parent: parentOf(s), name: s.name, scene: s })
+
+/** 每张图实际挂在谁下面（孤儿、成环 → null）。 */
+export const effectiveParents = (scenes: readonly SceneData[]): Map<string, string | null> => effectiveParentsOf(scenes.map(itemOf))
+
+/** 建树：同一层按名字排（中文按拼音序，localeCompare）。 */
+export function buildTree(scenes: readonly SceneData[]): MapTreeNode[] {
+  const conv = (n: TreeNode<{ scene: SceneData }>): MapTreeNode => ({ scene: n.item.scene, depth: n.depth, children: n.children.map(conv) })
+  return treeOf(scenes.map(itemOf)).map(conv)
 }
 
 /** 某张图的全部下级（不含自己）。 */

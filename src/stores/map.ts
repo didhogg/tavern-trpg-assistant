@@ -1078,8 +1078,9 @@ export const useMapStore = defineStore('map', () => {
   const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t) })
   const importApi = useMapImport({
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原件「${f.path}」`); return b.bytes },
-    byId, sources, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importFvttJournal: (t) => noteApi.importFvttJournal(t), write, ensureSources, open,
+    byId, view, createAtlas, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importFvttJournal: (t) => noteApi.importFvttJournal(t), write, ensureSources, open,
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
+    discard: async (hashes) => { await app.svc().db.blobs.bulkDelete([...hashes]) },
   })
   const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
   /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */

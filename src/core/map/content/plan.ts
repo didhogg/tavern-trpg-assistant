@@ -1,32 +1,288 @@
+// 导入放置计划（P8-F3 导入地图树，驾驶员 12-15 批）：导入确认前的一份临时清单，只在导入窗口里存在，不进存档。
+//   四样东西分开表达、不互相冒充：地图集（Scene.folder）、地图树（Scene.flags 的 parent）、地图层级（Scene.levels）、数据（来源记录的用途）。
+//   指向谁一律用 Ref：已有的写真编号 { id }，这份计划里待建的写临时编号 { key }；确认时 store 按「先上级后下级」建出来，临时编号换成真编号，临时编号不落存档。
+//   分配了才存：没被分配到任何地图 / 层级（或笔记库）的来源不写存档，它这一批新存的原件字节也清掉（stores/map-import.ts）。
+//   自动解析只按文件自己写明的关系（UVTT 一份一张图、FVTT 场景自己的层级与底图、配准旁件、工程依赖）和用户选的入口（新建 / 放进已有图）排，不按文件名、文件夹名猜。
+import { atlasesOf, atlasOfScene } from '../atlas'
+import { levelsOf, parentOf, type MapView, type SceneData } from '../data'
+import { treeOf, type TreeNode } from '../tree'
 import { placementOf, type ImportAnalysis } from './import'
-export type PlaceTarget =
-  | { mode: 'new'; atlas: string | null; parent: string | null; name: string }
-  | { mode: 'into'; scene: string; level: string | null; images: 'replace' | 'level' | 'none' }
 
-// 每组复用现有落地动作。拆分组即独立建图，依赖不参与分配。
-export type ImportPlan = { sources: string[]; target: PlaceTarget }[]
-export function defaultPlan(a: ImportAnalysis, target: PlaceTarget): ImportPlan {
-  return [{ sources: a.docs.filter(d => !d.parent).map(d => d.id), target }]
+/** 指向一个地图集 / 地图 / 层级：已有的真编号，或本计划里待建的临时编号。 */
+export type Ref = { id: string } | { key: string }
+
+export interface PlanAtlas { key: string; name: string }
+export interface PlanMap {
+  key: string
+  name: string
+  atlas: Ref
+  /** 上级地图（同一地图集里）；null = 顶层。 */
+  parent: Ref | null
+  /** 由 FVTT 来源里的一个场景建出（场景自己就是一整张图，带它自己的层级）。 */
+  fvtt?: { source: string; scene: string }
 }
-export function validatePlan(a: ImportAnalysis, plan: ImportPlan) {
-  const remaining = new Set(a.docs.filter(d => !d.parent).map(d => d.id))
-  const replacements = new Set<string>()
-  const jobs = plan.map(({ sources, target }) => {
-    if (!sources.length || sources.some(id => !remaining.delete(id))) throw new Error('来源重复、为空或不能单独放置')
-    const ids = new Set(sources)
-    for (const d of a.docs) if (d.parent && ids.has(d.parent)) ids.add(d.id)
-    const part = { ...a, docs: a.docs.filter(d => ids.has(d.id)) }
-    const p = placementOf(part)
-    if (target.mode === 'into') {
-      if (p.scenes.length) throw new Error('场景需要新建地图')
-      if (p.levels.length && target.images === 'replace') {
-        const key = JSON.stringify([target.scene, target.level])
-        if (replacements.has(key)) throw new Error('同一层不能重复替换')
-        replacements.add(key)
-      }
+export interface PlanLevel {
+  key: string
+  /** 属于哪张图（已有的图上加层，或待建的图）。 */
+  map: Ref
+  name: string
+  /** 这一层的底图：图片 / SVG 来源。 */
+  base?: string
+  /** 这一层由一份 UVTT 建出（底图 + 墙门灯都在它里面；只能在待建的图上）。 */
+  uvtt?: string
+  /** FVTT 场景自己带的层级（场景层级编号）：不新建，只给它一个临时编号，好让数据指它。 */
+  native?: string
+}
+export type PlanPut =
+  /** 数据（矢量、栅格、工程、只保存不画的原件…）挂到一张图（level = null：整张图都有）或某一层。 */
+  | { source: string; as: 'data'; map: Ref; level: Ref | null }
+  /** 图片当一张已有图的已有层级的底图（原来有底图 = 换掉）。 */
+  | { source: string; as: 'base'; map: { id: string }; level: { id: string } }
+  /** FVTT 日志进笔记库。 */
+  | { source: string; as: 'notes' }
+
+export interface ImportPlan { atlases: PlanAtlas[]; maps: PlanMap[]; levels: PlanLevel[]; puts: PlanPut[] }
+
+const isKey = (r: Ref): r is { key: string } => 'key' in r
+const refStr = (r: Ref): string => (isKey(r) ? `key:${r.key}` : `id:${r.id}`)
+
+// ───────── 自动解析（默认计划） ─────────
+
+/** 用户选的入口：新建（放到哪个地图集、谁下面、叫什么）或放进已有的图（整张图 / 某一层）。 */
+export type AutoTarget =
+  | { mode: 'new'; atlas: { id: string } | { name: string }; parent: string | null; name: string }
+  | { mode: 'into'; scene: string; level: string | null }
+
+export function autoPlan(a: ImportAnalysis, target: AutoTarget, view: MapView): ImportPlan {
+  const plan: ImportPlan = { atlases: [], maps: [], levels: [], puts: [] }
+  const p = placementOf(a)
+  let n = 0
+  const key = (kind: string): string => `${kind}${++n}`
+  const docName = (id: string): string => a.docs.find((d) => d.id === id)?.name.replace(/\.[^.]+$/, '') ?? id
+  let atlas: Ref
+  let parent: Ref | null = null
+  if (target.mode === 'new') {
+    if ('name' in target.atlas) { const k = key('atlas'); plan.atlases.push({ key: k, name: target.atlas.name }); atlas = { key: k } } else atlas = { id: target.atlas.id }
+    parent = target.parent ? { id: target.parent } : null
+  } else {
+    const s = view.scenes.find((x) => x._id === target.scene)
+    const at = s ? atlasOfScene(view, s) : null
+    atlas = at ? { id: at } : { key: 'missing' } // 目标不在了 / 未归类：校验时报
+  }
+  const newMap = (name: string, extra: Partial<PlanMap> = {}): Ref => { const k = key('map'); plan.maps.push({ key: k, name, atlas, parent, ...extra }); return { key: k } }
+  // FVTT：每个场景一张图（场景自己的层级跟着来）；日志进笔记库
+  for (const id of p.scenes) {
+    const d = a.docs.find((x) => x.id === id)!
+    if (d.reader === 'fvtt') for (const sc of a.vtt[id]?.scenes ?? []) newMap(sc.name, { fvtt: { source: id, scene: sc.id } })
+    else { const m = newMap(docName(id)); plan.levels.push({ key: key('level'), map: m, name: docName(id), uvtt: id }) } // UVTT：一份一张图
+  }
+  for (const id of p.journal) plan.puts.push({ source: id, as: 'notes' })
+  const loose = [...p.data, ...p.saved]
+  if (target.mode === 'into') {
+    const scene = { id: target.scene }
+    for (const l of p.levels) plan.levels.push({ key: key('level'), map: scene, name: l.name, base: l.source })
+    for (const id of loose) plan.puts.push({ source: id, as: 'data', map: scene, level: target.level ? { id: target.level } : null })
+    return plan
+  }
+  // 图片：一张一张图（文件里没写它们之间的关系，不合并；用户在预览里拖到一起合成多层）
+  for (const l of p.levels) { const m = newMap(l.name); plan.levels.push({ key: key('level'), map: m, name: l.name, base: l.source }) }
+  // 数据：这次只出一张图 = 挂到它上面；一张图都不出 = 一张只有数据的图；出好几张图 = 不猜，留给用户分配
+  if (loose.length) {
+    const maps = plan.maps
+    if (maps.length === 1) for (const id of loose) plan.puts.push({ source: id, as: 'data', map: { key: maps[0]!.key }, level: null })
+    else if (!maps.length) { const m = newMap(target.name.trim() || docName(loose[0]!)); for (const id of loose) plan.puts.push({ source: id, as: 'data', map: m, level: null }) }
+  }
+  if (plan.maps.length === 1 && target.name.trim()) plan.maps[0]!.name = target.name.trim()
+  return plan
+}
+
+// ───────── 校验 ─────────
+
+/** 计划有没有问题：交回全部问题（预览里照样能显示）；落地前有一条就不写。 */
+export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView): string[] {
+  const out: string[] = []
+  const docs = new Map(a.docs.map((d) => [d.id, d]))
+  const p = placementOf(a)
+  const images = new Set(p.levels.map((l) => l.source))
+  const scenes = new Map(view.scenes.map((s) => [s._id, s]))
+  const atlasIds = new Set(atlasesOf(view).map((x) => x._id))
+  const keys = new Map<string, string>()
+  for (const [kind, list] of [['地图集', plan.atlases], ['地图', plan.maps], ['层级', plan.levels]] as const) for (const x of list) { if (keys.has(x.key)) out.push(`临时编号重复：${x.key}`); keys.set(x.key, kind) }
+  const pMaps = new Map(plan.maps.map((m) => [m.key, m]))
+  const pLevels = new Map(plan.levels.map((l) => [l.key, l]))
+  const name = (id: string): string => docs.get(id)?.name ?? id
+  const topSource = (id: string, what: string): boolean => {
+    const d = docs.get(id)
+    if (!d) { out.push(`${what}：这批里没有来源 ${id}`); return false }
+    if (d.parent) { out.push(`${what}：「${d.name}」是工程的依赖，只能跟着工程走`); return false }
+    return true
+  }
+  // 地图集
+  const atlasOfRef = (r: Ref): string | null => {
+    if (isKey(r)) return plan.atlases.some((x) => x.key === r.key) ? refStr(r) : null
+    return atlasIds.has(r.id) ? refStr(r) : null
+  }
+  for (const at of plan.atlases) if (!plan.maps.some((m) => isKey(m.atlas) && m.atlas.key === at.key)) out.push(`新地图集「${at.name}」里没有地图（导入不留空地图集）`)
+  // 地图：地图集、上级、成环
+  const mapAtlas = new Map<string, string | null>()
+  for (const m of plan.maps) {
+    const at = atlasOfRef(m.atlas)
+    if (!at) out.push(`地图「${m.name}」要放的地图集不存在`)
+    mapAtlas.set(m.key, at)
+  }
+  const sceneAtlas = (s: SceneData): string | null => { const at = atlasOfScene(view, s); return at ? `id:${at}` : null }
+  for (const m of plan.maps) {
+    if (!m.parent) continue
+    if (isKey(m.parent)) {
+      const pm = pMaps.get(m.parent.key)
+      if (!pm) { out.push(`地图「${m.name}」的上级不在这份计划里`); continue }
+      if (pm.key === m.key) { out.push(`地图「${m.name}」不能当自己的上级`); continue }
+      if (mapAtlas.get(pm.key) !== mapAtlas.get(m.key)) out.push(`地图「${m.name}」和上级「${pm.name}」不在同一个地图集`)
+    } else {
+      const ps = scenes.get(m.parent.id)
+      if (!ps) { out.push(`地图「${m.name}」的上级地图不存在`); continue }
+      if (sceneAtlas(ps) !== mapAtlas.get(m.key)) out.push(`地图「${m.name}」和上级「${ps.name}」不在同一个地图集`)
     }
-    return { part, target }
+  }
+  for (const m of plan.maps) {
+    const seen = new Set([m.key])
+    for (let cur = m.parent; cur && isKey(cur);) {
+      if (seen.has(cur.key)) { out.push(`地图「${m.name}」的上下级绕成了一个圈`); break }
+      seen.add(cur.key)
+      cur = pMaps.get(cur.key)?.parent ?? null
+    }
+  }
+  // FVTT 场景出图
+  const usedScenes = new Set<string>()
+  for (const m of plan.maps) {
+    if (!m.fvtt) continue
+    const d = docs.get(m.fvtt.source)
+    if (!d || d.reader !== 'fvtt' || !topSource(m.fvtt.source, `地图「${m.name}」`)) { if (d && d.reader !== 'fvtt') out.push(`地图「${m.name}」：「${d.name}」不是 FVTT 场景`); continue }
+    if (!a.vtt[d.id]?.scenes.some((s) => s.id === m.fvtt!.scene)) out.push(`地图「${m.name}」：「${d.name}」里没有这个场景`)
+    const k = `${d.id}/${m.fvtt.scene}`
+    if (usedScenes.has(k)) out.push(`地图「${m.name}」：同一个 FVTT 场景只能建一张图`)
+    usedScenes.add(k)
+  }
+  // 层级
+  const usedUvtt = new Set<string>()
+  const levelOwner = (l: PlanLevel): { pending?: PlanMap; scene?: SceneData } | null => {
+    if (isKey(l.map)) { const pm = pMaps.get(l.map.key); return pm ? { pending: pm } : null }
+    const s = scenes.get(l.map.id); return s ? { scene: s } : null
+  }
+  for (const l of plan.levels) {
+    const own = levelOwner(l)
+    if (!own) { out.push(`层级「${l.name}」要放的地图不存在`); continue }
+    const kinds = [l.base, l.uvtt, l.native].filter((x) => x !== undefined).length
+    if (kinds > 1) out.push(`层级「${l.name}」只能是一种：图片底图、UVTT、FVTT 场景自带层级`)
+    if (l.base !== undefined && topSource(l.base, `层级「${l.name}」`) && !images.has(l.base)) out.push(`层级「${l.name}」：「${name(l.base)}」不是能当底图的图片`)
+    if (l.uvtt !== undefined && topSource(l.uvtt, `层级「${l.name}」`)) {
+      if (docs.get(l.uvtt)!.reader !== 'uvtt') out.push(`层级「${l.name}」：「${name(l.uvtt)}」不是 UVTT`)
+      if (!own.pending || own.pending.fvtt) out.push(`层级「${l.name}」：UVTT 只能建在新建的地图上（不能并进已有的图或 FVTT 场景）`)
+      if (usedUvtt.has(l.uvtt)) out.push(`层级「${l.name}」：同一份 UVTT 只能建一层`)
+      usedUvtt.add(l.uvtt)
+    }
+    if (l.native !== undefined) {
+      const fv = own.pending?.fvtt
+      if (!fv || !a.vtt[fv.source]?.scenes.find((s) => s.id === fv.scene)?.levels.some((x) => x.id === l.native)) out.push(`层级「${l.name}」不是这张 FVTT 场景自己的层级`)
+    }
+  }
+  for (const m of plan.maps) {
+    const mine = plan.levels.filter((l) => isKey(l.map) && l.map.key === m.key)
+    if (mine.some((l) => l.uvtt) && mine.some((l) => !l.uvtt) && mine.findIndex((l) => !l.uvtt) < mine.map((l) => !!l.uvtt).lastIndexOf(true)) out.push(`地图「${m.name}」：UVTT 层级要排在其他层级前面（UVTT 一起建成场景，其余层级之后再加）`)
+  }
+  // 分配
+  const baseOn = new Set<string>()
+  for (const l of plan.levels) if (l.base) baseOn.add(`key:${l.key}`)
+  for (const put of plan.puts) {
+    const what = `「${name(put.source)}」`
+    if (!topSource(put.source, what)) continue
+    const d = docs.get(put.source)!
+    if (put.as === 'notes') { if (!p.journal.includes(d.id)) out.push(`${what}里没有能进笔记库的日志`); continue }
+    if (put.as === 'base') {
+      if (!images.has(d.id)) { out.push(`${what}不是能当底图的图片`); continue }
+      const s = scenes.get(put.map.id)
+      if (!s || !levelsOf(s).some((x) => x._id === put.level.id)) { out.push(`${what}要当底图的层级不存在`); continue }
+      const k = `id:${put.level.id}`
+      if (baseOn.has(k)) out.push(`${what}：这一层已经安排了别的底图（同一层不能换两次）`)
+      baseOn.add(k)
+      continue
+    }
+    if (d.reader === 'fvtt' || d.reader === 'uvtt' || images.has(d.id)) { out.push(`${what}按格式要建成地图 / 层级，不能当数据挂`); continue }
+    const m = isKey(put.map) ? pMaps.get(put.map.key) : scenes.get(put.map.id)
+    if (!m) { out.push(`${what}要挂的地图不存在`); continue }
+    if (!put.level) continue
+    if (isKey(put.level)) { const l = pLevels.get(put.level.key); if (!l || refStr(l.map) !== refStr(put.map)) out.push(`${what}要挂的层级不属于那张图`) }
+    else if (isKey(put.map) || !levelsOf(scenes.get(put.map.id)!).some((x) => x._id === (put.level as { id: string }).id)) out.push(`${what}要挂的层级不属于那张图`)
+  }
+  // 待建的地图 / 层级不能是空的（导入不留空图、空层）
+  for (const m of plan.maps) {
+    const mine = plan.levels.filter((l) => isKey(l.map) && l.map.key === m.key)
+    const data = plan.puts.some((x) => x.as === 'data' && isKey(x.map) && x.map.key === m.key)
+    if (!m.fvtt && !mine.length && !data) out.push(`地图「${m.name}」是空的（没有底图、层级和数据）`)
+  }
+  for (const l of plan.levels) {
+    if (l.base || l.uvtt || l.native) continue
+    if (!plan.puts.some((x) => x.as === 'data' && x.level && isKey(x.level) && x.level.key === l.key)) out.push(`层级「${l.name}」是空的（没有底图和数据）`)
+  }
+  return out
+}
+
+// ───────── 预览（左：文件清单；右：地图集 / 地图树 / 层级；两边互相对得上） ─────────
+
+/** 一个来源去了哪里。 */
+export type Placed =
+  | { as: 'level'; map: Ref; level: Ref }
+  | { as: 'map'; map: Ref }
+  | { as: 'data'; map: Ref; level: Ref | null }
+  | { as: 'base'; map: Ref; level: Ref }
+  | { as: 'notes' }
+
+export interface PlanFile {
+  source: string
+  name: string
+  reader: string
+  /** 按格式分的类别（placementOf）：底图图片 / 数据 / 场景 / 日志 / 只保存。 */
+  category: 'levels' | 'data' | 'scenes' | 'journal' | 'saved'
+  /** 跟着它走的依赖文件（工程引用的、配准旁件、场景引用的底图…）。 */
+  deps: string[]
+  placed: Placed[]
+}
+export interface PlanLevelView { ref: Ref; name: string; pending: boolean; base: string | null; uvtt: string | null; native: string | null; data: string[] }
+export interface PlanMapView { id: string; parent: string | null; name: string; ref: Ref; pending: boolean; fvtt: PlanMap['fvtt'] | null; levels: PlanLevelView[]; data: string[] }
+export interface PlanAtlasView { ref: Ref; name: string; pending: boolean; tree: TreeNode<PlanMapView>[] }
+export interface PlanView { files: PlanFile[]; atlases: PlanAtlasView[]; unplaced: string[]; problems: string[] }
+
+export function planView(a: ImportAnalysis, plan: ImportPlan, view: MapView): PlanView {
+  const p = placementOf(a)
+  const cat = (id: string): PlanFile['category'] => (p.levels.some((x) => x.source === id) ? 'levels' : p.scenes.includes(id) ? 'scenes' : p.journal.includes(id) ? 'journal' : p.data.includes(id) ? 'data' : 'saved')
+  const placedOf = new Map<string, Placed[]>()
+  const add = (id: string, x: Placed): void => { placedOf.set(id, [...(placedOf.get(id) ?? []), x]) }
+  for (const m of plan.maps) if (m.fvtt) add(m.fvtt.source, { as: 'map', map: { key: m.key } })
+  for (const l of plan.levels) { const id = l.base ?? l.uvtt; if (id) add(id, { as: 'level', map: l.map, level: { key: l.key } }) }
+  for (const put of plan.puts) add(put.source, put.as === 'notes' ? { as: 'notes' } : put.as === 'base' ? { as: 'base', map: put.map, level: put.level } : { as: 'data', map: put.map, level: put.level })
+  const top = a.docs.filter((d) => !d.parent)
+  const files: PlanFile[] = top.map((d) => ({ source: d.id, name: d.name, reader: d.reader, category: cat(d.id), deps: [...d.deps, ...a.docs.filter((x) => x.parent === d.id).map((x) => x.entry)], placed: placedOf.get(d.id) ?? [] }))
+  // 右边：已有的图 + 待建的图，按同一份树逻辑（tree.ts treeOf）排
+  const dataOn = (map: Ref, level: Ref | null): string[] => plan.puts.filter((x) => x.as === 'data' && refStr(x.map) === refStr(map) && (level ? !!x.level && refStr(x.level) === refStr(level) : !x.level)).map((x) => x.source)
+  const levelView = (map: Ref) => (l: PlanLevel): PlanLevelView => ({ ref: { key: l.key }, name: l.name, pending: !l.native, base: l.base ?? null, uvtt: l.uvtt ?? null, native: l.native ?? null, data: dataOn(map, { key: l.key }) })
+  const existing = (s: SceneData): PlanMapView => {
+    const ref = { id: s._id }
+    const own = levelsOf(s).map((l): PlanLevelView => ({ ref: { id: l._id }, name: l.name ?? '', pending: false, base: plan.puts.find((x) => x.as === 'base' && x.level.id === l._id)?.source ?? null, uvtt: null, native: null, data: dataOn(ref, { id: l._id }) }))
+    return { id: refStr(ref), parent: parentOf(s) ? `id:${parentOf(s)}` : null, name: s.name, ref, pending: false, fvtt: null, levels: [...own, ...plan.levels.filter((l) => !isKey(l.map) && l.map.id === s._id).map(levelView(ref))], data: dataOn(ref, null) }
+  }
+  const pending = (m: PlanMap): PlanMapView => {
+    const ref = { key: m.key }
+    return { id: refStr(ref), parent: m.parent ? refStr(m.parent) : null, name: m.name, ref, pending: true, fvtt: m.fvtt ?? null, levels: plan.levels.filter((l) => isKey(l.map) && l.map.key === m.key).map(levelView(ref)), data: dataOn(ref, null) }
+  }
+  const atlases: PlanAtlasView[] = [
+    ...atlasesOf(view).map((at) => ({ ref: { id: at._id } as Ref, name: at.name, pending: false })),
+    ...plan.atlases.map((at) => ({ ref: { key: at.key } as Ref, name: at.name, pending: true })),
+  ].map((at) => {
+    const mine = [
+      ...view.scenes.filter((s) => atlasOfScene(view, s) === (isKey(at.ref) ? '\0' : at.ref.id)).map(existing),
+      ...plan.maps.filter((m) => refStr(m.atlas) === refStr(at.ref)).map(pending),
+    ]
+    return { ...at, tree: treeOf(mine) }
   })
-  if (remaining.size || !jobs.length) throw new Error('有来源尚未安排')
-  return jobs
+  return { files, atlases, unplaced: top.filter((d) => !placedOf.has(d.id)).map((d) => d.id), problems: validatePlan(a, plan, view) }
 }

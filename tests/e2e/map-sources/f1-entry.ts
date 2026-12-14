@@ -45,7 +45,7 @@ const api = {
     const gaps = watchGaps()
     const t0 = performance.now()
     const c = getClient()
-    const files = await c.ingest(await fetchGroup(paths))
+    const { files } = await c.ingest(await fetchGroup(paths))
     const claim = await c.claim(files)
     const builds = await buildAll(c, files, claim.sources)
     const ms = Math.round(performance.now() - t0)
@@ -138,14 +138,14 @@ const api = {
   /** 缺依赖 / 坏文件：只给工程不给 gpkg；给一个截断的 gpkg。 */
   async faults() {
     const c = getClient()
-    const only = await c.ingest(await fetchGroup(['toril/toril_gis.qgs']))
+    const { files: only } = await c.ingest(await fetchGroup(['toril/toril_gis.qgs']))
     const claim1 = await c.claim(only)
     const b1 = await c.build(only, claim1.sources, claim1.sources[0]!.id).done
     const acc = new SourceAccess(DB)
     const cat = await acc.catalog(claim1.sources[0]!, only)
     acc.close()
     const full = await (await fetch(base.samples + 'toril/toril_gis_layers.gpkg')).arrayBuffer()
-    const bad = await c.ingest([{ path: 'broken.gpkg', file: new Blob([full.slice(0, 4096)]) }])
+    const { files: bad } = await c.ingest([{ path: 'broken.gpkg', file: new Blob([full.slice(0, 4096)]) }])
     const claim2 = await c.claim(bad)
     return { missing: { build: b1, problems: cat.ok ? cat.value.catalog.problems.slice(0, 6) : cat, problemCount: cat.ok ? cat.value.catalog.problems.length : null }, broken: claim2 }
   },

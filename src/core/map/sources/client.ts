@@ -6,7 +6,8 @@ import type { OriginalFile, SourceRecord } from './types'
 type Progress = (p: { stage: string; done: number; total: number }) => void
 
 export interface ReaderClient {
-  ingest(files: Array<{ path: string; file: Blob | ArrayBuffer }>): Promise<OriginalFile[]>
+  /** added = 这一批新存进资产库的哈希（原来就有的不在里面）。 */
+  ingest(files: Array<{ path: string; file: Blob | ArrayBuffer }>): Promise<{ files: OriginalFile[]; added: string[] }>
   claim(files: OriginalFile[]): Promise<ClaimResult>
   /** 建缓存；返回 job 编号用来取消。 */
   build(files: OriginalFile[], sources: SourceRecord[], source: string, onProgress?: Progress, hints?: Record<string, Record<string, unknown>>): { job: number; done: Promise<{ key: string; ms: number }> }

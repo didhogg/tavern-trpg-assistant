@@ -8,10 +8,10 @@ import { readUvtt, uvttCellSize, uvttScene, UVTT_LIMITS, type SceneDraft, type U
 import type { OriginalFile } from '../sources/types'
 import type { SourceDoc } from '../sources/records'
 import type { LoadedSource } from './views'
+import { refFileName as fileName } from '../sources/readers/json'
 
 type Bytes = (f: OriginalFile) => Promise<Uint8Array>
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-const fileName = (p: string): string => (p.split(/[\\/]/).pop() ?? p).toLowerCase()
 
 /** 一组 UVTT 来源 → 一张官方场景草稿（同一次导入的几份 = 几层楼）。 */
 export async function uvttDraft(docs: readonly SourceDoc[], bytes: Bytes): Promise<SceneDraft> {
@@ -33,8 +33,9 @@ export async function uvttDraft(docs: readonly SourceDoc[], bytes: Bytes): Promi
 }
 
 /** FVTT 场景来源（单独的场景导出 / 冒险里的场景）→ 场景草稿；楼层底图按文件名对同一批的图片。loaded 要已读出 scenes 这一项（MapContentService.withItem）。 */
-export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, batchFiles: readonly OriginalFile[], bytes: Bytes): Promise<SceneDraft[]> {
-  const images = new Map(batchFiles.filter((f) => /^image\//.test(f.mime)).map((f) => [fileName(f.path), f]))
+export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, bytes: Bytes): Promise<SceneDraft[]> {
+  // 场景引用的底图 = 认领时认成这条来源依赖的图片（json.ts fvttBackgrounds）
+  const images = new Map(d.files.filter((f) => f.path !== d.entry).map((f) => [fileName(f.path), f]))
   const out: SceneDraft[] = []
   for (const o of loaded.objects.get('scenes') ?? []) {
     const raw = structuredClone(o.value) as Record<string, unknown>

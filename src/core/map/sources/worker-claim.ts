@@ -4,7 +4,7 @@
 //   工程引用到的文件既当工程的依赖，也各自单独成一条来源（v2 §7）。
 import type { TrpgDatabase } from '../../db'
 import { sniffImageMime } from '../../files/images'
-import { fvttKindOf, isGeoJson, isUvttName, tilesetUris } from './readers/json'
+import { fvttBackgrounds, fvttKindOf, isGeoJson, isUvttName, refFileName, tilesetUris } from './readers/json'
 import { planLayer, projectText, readProject } from './readers/qgis'
 import { closeDataset, fileList, openDataset, startGdal, type Gdal } from './readers/gdal'
 import type { OriginalFile, SourceRecord } from './types'
@@ -46,12 +46,28 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
   const bytesOf = async (f: OriginalFile): Promise<Uint8Array> => new Uint8Array(await (await fileOf(f)).arrayBuffer())
   const add = (reader: string, f: OriginalFile, deps: string[] = []): void => { sources.push(source(reader, f.path, deps)); taken.add(f.path) }
   const free = (): OriginalFile[] => files.filter((x) => !taken.has(x.path))
+  /** 解析过的 JSON（同一份只解析一次）。 */
+  const json = new Map<string, unknown>()
 
   for (const f of files.filter((x) => /\.(qgs|qgz)$/i.test(x.name))) {
     try {
       const p = readProject(projectText(f.name, await bytesOf(f)).text)
       add('qgis', f, [...new Set(p.layers.map((l) => planLayer(f.path, l, has).file).filter((x): x is string => !!x))])
     } catch (error) { problems.push(`「${f.path}」当 QGIS 工程读不出：${error instanceof Error ? error.message : String(error)}`) }
+  }
+  // FVTT 场景 / 冒险：场景自己写明的底图图片归它当依赖（原件跟着它走，不再各自成一条图片来源）
+  for (const f of free().filter((x) => !isUvttName(x.name))) {
+    if (taken.has(f.path)) continue
+    const lead = new Uint8Array(await (await fileOf(f)).slice(0, 16).arrayBuffer())
+    const c = String.fromCharCode(...lead.filter((x) => x > 32).slice(0, 1))
+    if (c !== '{' && c !== '[') continue
+    let raw: unknown
+    try { raw = JSON.parse(new TextDecoder().decode(await bytesOf(f))) } catch { continue }
+    json.set(f.path, raw)
+    if (!fvttKindOf(raw)) continue
+    const want = new Set(fvttBackgrounds(raw).map((b) => refFileName(b.src)))
+    add('fvtt', f, files.filter((x) => x.path !== f.path && want.has(refFileName(x.path))).map((x) => x.path)) // 几份场景引用同一张图 = 各自都依赖它
+    for (const d of sources[sources.length - 1]!.deps) taken.add(d)
   }
   for (const f of free().filter((x) => isUvttName(x.name))) add('uvtt', f)
   // KML / KMZ：同一个读取核心（KMZ 是 zip，按 KMZ 规范找主文档）
@@ -67,10 +83,9 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
     const first = String.fromCharCode(...b.filter((c) => c > 32).slice(0, 1))
     if (first === '{' || first === '[') {
       let raw: Record<string, unknown>
-      try { raw = JSON.parse(new TextDecoder().decode(await bytesOf(f))) as Record<string, unknown> } catch { continue }
+      try { raw = (json.has(f.path) ? json.get(f.path) : JSON.parse(new TextDecoder().decode(await bytesOf(f)))) as Record<string, unknown> } catch { continue }
       const asset = raw && typeof raw === 'object' ? raw.asset as { version?: unknown } | undefined : undefined
-      if (fvttKindOf(raw)) add('fvtt', f)
-      else if (isGeoJson(raw)) add('geojson', f)
+      if (isGeoJson(raw)) add('geojson', f)
       else if (raw.type === 'Topology') add('topojson', f)
       else if (raw.type === 'CityJSON') add('cityjson', f)
       else if (asset?.version && raw.root) add('tileset3d', f, tilesetUris(raw).filter((u) => !/^[a-z]+:/i.test(u)).map((u) => join(dirOf(f.path), u)).filter(has))

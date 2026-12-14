@@ -1,29 +1,31 @@
-// 单一导入入口（P8-F F3，store 一侧）：分析（原件入库 → 认格式 → 读取 → 逐层状态）和落地（按「放到哪里」建图 / 加层 / 换底图，写来源记录）。
-//   落地全用地图 store 已有的动作（建图、加层、换底图、导入官方场景、导入日志），只多写一步来源记录；不另起存档结构。
+// 单一导入入口（P8-F F3，store 一侧）：分析（原件入库 → 认格式 → 读取 → 逐层状态）→ 放置计划（自动解析 / 用户调整 / 预览 / 校验，content/plan.ts）
+//   → 按计划落地（建地图集 / 图 / 层级、换底图、导入官方场景、导入日志，最后写来源记录）。落地全用地图 store 已有的动作；不另起存档结构。
+//   分配了才存（驾驶员 12-15）：计划里没分配到任何地图 / 层级 / 笔记库的来源不写存档，这一批新存的原件字节清掉。
 //   放到哪里沿用原来的归属规则：开着战役 = 只进当前战役；没开战役 = 地图库空间（进全局库要用户明确选，由外层入口决定 space）。
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
-import { levelsOf, type SceneData } from '../core/map/data'
-import { analyzeImport, attachDocs, placementOf, type ImportAnalysis, type ImportInput } from '../core/map/content/import'
+import { levelsOf, type MapView, type SceneData } from '../core/map/data'
+import { analyzeImport, placementOf, type ImportAnalysis, type ImportInput } from '../core/map/content/import'
 import { fvttDrafts, fvttJournal, uvttDraft } from '../core/map/content/vtt'
 import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
-import { putSources, type SourceDoc } from '../core/map/sources/records'
+import { putSources, useKeyOf, type SourceDoc } from '../core/map/sources/records'
 import { crsOf } from '../core/map/content/views'
+import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
 import type { ImageImport } from '../core/map/import-registry'
 import type { Georef } from '../core/map/georef'
 import type { SceneDraft } from '../core/map/uvtt-scene'
-import type { OriginalFile } from '../core/map/sources/types'
+import type { OriginalFile, SourceUse } from '../core/map/sources/types'
 import type { Feature } from 'geojson'
-
-/** 放到哪里：新建一张图（地图集 / 上级 / 名字）；或放进已有的图（数据挂到某层或每层；底图图片怎么用）。 */
-import { defaultPlan, validatePlan, type ImportPlan, type PlaceTarget } from '../core/map/content/plan'
-export type { PlaceTarget } from '../core/map/content/plan'
+import { autoPlan, planView, validatePlan, type AutoTarget, type ImportPlan, type PlanLevel, type PlanMap, type Ref } from '../core/map/content/plan'
+export type { AutoTarget, ImportPlan, PlanView } from '../core/map/content/plan'
 
 interface Deps {
   svc: () => MapContentService | undefined
   bytes: (f: OriginalFile) => Promise<Uint8Array>
   byId: ComputedRef<Map<string, SceneData>>
-  sources: ComputedRef<SourceDoc[]>
+  /** 当前空间的地图段视图（地图集、图、层级）。 */
+  view: ComputedRef<MapView>
+  createAtlas: (name: string) => Promise<string>
   create: (input: { name: string; parent: string | null; atlas?: string | null; image?: ImageImport | null; size?: { width: number; height: number } }) => Promise<string>
   addLevel: (id: string, image?: ImageImport | null) => Promise<string>
   setLevelImage: (id: string, levelId: string, image: ImageImport) => Promise<void>
@@ -37,15 +39,22 @@ interface Deps {
   /** 存档里地图段现在的样子（出错时整个退回去）。 */
   snapshot: () => unknown
   restore: (map: unknown) => void
+  /** 从资产库删掉这些原件字节（只交这一批新存、且确认没人引用的）。 */
+  discard: (hashes: readonly string[]) => Promise<void>
 }
 
 /** 只有数据、没有底图图片时空白画布的宽（像素）；高按数据范围的比例。 */
 const CANVAS = 4096
 
+/** 落地结果：临时编号 → 真编号（前端用它把预览里的节点对到建出来的图 / 层级）。 */
+export interface PlaceResult { first: string | null; maps: Record<string, string>; levels: Record<string, string>; atlases: Record<string, string>; sources: string[]; dropped: string[] }
+
+const isKey = (r: Ref): r is { key: string } => 'key' in r
+
 export function useMapImport(d: Deps) {
   const progress: ShallowRef<{ step: string; done: number; total: number } | null> = shallowRef(null)
 
-  /** 第一步：分析。原件这一步就进了资产库（同内容只存一份），存档还没写；放弃导入不留来源记录。 */
+  /** 第一步：分析。原件这一步进资产库（落地时没分配的、放弃导入时会清掉这一批新存的），存档还没写。 */
   let active: AbortController | null = null
   async function analyzeFiles(inputs: readonly ImportInput[]): Promise<ImportAnalysis> {
     const svc = d.svc()
@@ -55,128 +64,155 @@ export function useMapImport(d: Deps) {
     try { return await analyzeImport(svc, inputs, (step, done, total) => { progress.value = { step, done, total } }, active.signal) } finally { active = null; progress.value = null }
   }
 
-  /**
-   * 第二步：落地。先把要用的东西全部准备好（UVTT / FVTT 场景草稿、日志、空白画布范围；这一步只读，不写存档），
-   * 再按顺序写；中途任何一步出错 = 地图段整个退回导入前的样子（原件留在资产库，下次导入同内容不重复存），把原因交给调用方显示。
-   * 交回落到的地图编号（VTT 场景一份一张图时交回第一张）。
-   */
-  async function prepare(a: ImportAnalysis, target: PlaceTarget) {
-    const svc = d.svc()
-    if (!svc) throw new Error('这个环境没有地图读取后台线程')
-    const p = placementOf(a)
-    const docOf = (id: string): SourceDoc => a.docs.find((x) => x.id === id)!
-    // ── 准备（只读） ──
-    progress.value = { step: '准备', done: 0, total: 1 }
-    const uvtt = p.scenes.map(docOf).filter((x) => x.reader === 'uvtt')
-    const uvttScene = uvtt.length ? await uvttDraft(uvtt, d.bytes) : null
-    const fvtt: Array<{ doc: SourceDoc; drafts: SceneDraft[] }> = []
-    for (const doc of p.scenes.map(docOf).filter((x) => x.reader === 'fvtt')) fvtt.push({ doc, drafts: await fvttDrafts(doc, await svc.withItem(a.loaded[doc.id]!, 'scenes'), a.files, d.bytes) })
-    const journal: Array<{ doc: SourceDoc; entries: Record<string, unknown>[] }> = []
-    for (const doc of p.journal.map(docOf)) journal.push({ doc, entries: fvttJournal(await svc.withItem(a.loaded[doc.id]!, 'journal')) })
-    const vttDocs = new Set([...uvtt, ...fvtt.map((x) => x.doc), ...journal.map((x) => x.doc)].map((x) => x.id))
-    const rest = a.docs.filter((x) => !vttDocs.has(x.id))
-    const canvas = rest.length && target.mode === 'new' && !p.levels.length ? await dataCanvas(svc, a, p.data) : null
-    // ── 写 ──
-    return async (placed: SourceDoc[]) => {
-
-    let first: string | null = null
-      // VTT：UVTT 一起成一张图（几份 = 几层），FVTT 场景各自一张；来源挂到建出来的图上（既是底图也是数据）
-      const vttTarget = { atlas: target.mode === 'new' ? target.atlas : null, parent: target.mode === 'new' ? target.parent : null, name: target.mode === 'new' ? target.name : '' }
-      if (uvttScene) {
-        progress.value = { step: '建场景', done: 0, total: 1 }
-        const [id] = await d.importScenes([uvttScene], vttTarget)
-        if (!id) throw new Error('UVTT 场景没建出来')
-        first ??= id
-        placed.push(...uvtt.map((x) => ({ ...x, uses: [{ as: 'base' as const, scene: id }, { as: 'data' as const, scene: id }] })))
-      }
-      for (const { doc, drafts } of fvtt) {
-        if (!drafts.length) continue
-        const ids = await d.importScenes(drafts, vttTarget)
-        first ??= ids[0] ?? null
-        placed.push({ ...doc, uses: ids.map((scene) => ({ as: 'data' as const, scene })) })
-      }
-      for (const { doc, entries } of journal) {
-        if (entries.length) await d.importFvttJournal(JSON.stringify(entries))
-        // 日志原件跟着这次建出来的图走（随地图库 / 地图包带上）；同一来源里还有场景的（冒险）上面已经挂好了；
-        // 只导了日志、没建图 = 原件留在本战役的来源记录里（不为了放它另建一张空图）
-        if (!placed.some((x) => x.id === doc.id)) placed.push({ ...doc, uses: first ? [{ as: 'data', scene: first }] : [] })
-      }
-      if (rest.length && target.mode === 'new' && !p.levels.length && !p.data.length && !first) placed.push(...rest)
-      else if (rest.length) {
-        // 底图图片 + 数据：新建一张图，或放进已有的图
-        const bases = new Map<string, string>()
-        let scene: string
-        let level: string | null = null
-        if (target.mode === 'new') {
-          const [head, ...more] = p.levels
-          if (head) {
-            scene = await d.create({ name: target.name, parent: target.parent, atlas: target.atlas, image: head.image })
-            const lv = levelsOf(d.byId.value.get(scene)!)[0]!
-            bases.set(head.source, lv._id)
-            if (more.length) await d.renameLevel(scene, lv._id, head.name)
-            for (const m of more) { const id = await d.addLevel(scene, m.image); await d.renameLevel(scene, id, m.name); bases.set(m.source, id) }
-          } else {
-            // 只有数据：空白画布按数据范围配准（数据坐标原样，不换算）；没有可画的坐标 = 照旧建空白图
-            scene = await d.create({ name: target.name, parent: target.parent, atlas: target.atlas, ...(canvas ? { size: canvas.size } : {}) })
-            const lv = levelsOf(d.byId.value.get(scene)!)[0]
-            if (canvas && lv) await d.setLevelGeoref(scene, lv._id, canvas.georef)
-          }
-        } else {
-          scene = target.scene
-          level = target.level
-          const s = d.byId.value.get(scene)
-          if (!s) throw new Error('要放进的地图不在了')
-          if (target.images === 'replace' && p.levels[0]) {
-            const lv = target.level ?? levelsOf(s)[0]?._id
-            if (!lv) throw new Error('这张图没有楼层')
-            await d.setLevelImage(scene, lv, p.levels[0].image)
-            bases.set(p.levels[0].source, lv)
-            for (const m of p.levels.slice(1)) { const id = await d.addLevel(scene, m.image); await d.renameLevel(scene, id, m.name); bases.set(m.source, id) }
-          } else if (target.images === 'level') {
-            for (const m of p.levels) { const id = await d.addLevel(scene, m.image); await d.renameLevel(scene, id, m.name); bases.set(m.source, id) }
-          }
-        }
-        placed.push(...attachDocs({ ...a, docs: rest }, scene, level, bases))
-        first ??= scene
-      }
-      return first
-    }
+  /** 这批里新存、而地图段里没人引用的原件哈希（落地后 / 放弃时清掉它们）。 */
+  const unreferenced = (a: ImportAnalysis): string[] => {
+    const snap = d.snapshot()
+    const used = collectOriginalHashes(snap, collectAssetHashes(snap))
+    return a.fresh.filter((h) => !used.has(h))
+  }
+  /** 放弃这次导入：这批新存的原件字节清掉（原来就有的、已经被别处用上的不动）。 */
+  async function discardAnalysis(a: ImportAnalysis): Promise<number> {
+    const drop = unreferenced(a)
+    if (drop.length) await d.discard(drop)
+    return drop.length
   }
 
-  async function placePlan(a: ImportAnalysis, plan: ImportPlan): Promise<string> {
-    const placed: SourceDoc[] = []
-    let first: string | null = null
-    let rollback: (() => void) | undefined
+  const auto = (a: ImportAnalysis, target: AutoTarget): ImportPlan => autoPlan(a, target, d.view.value)
+  const preview = (a: ImportAnalysis, plan: ImportPlan) => planView(a, plan, d.view.value)
+  const check = (a: ImportAnalysis, plan: ImportPlan): string[] => validatePlan(a, plan, d.view.value)
+
+  /**
+   * 第二步：按计划落地。校验 → 准备（只读：UVTT / FVTT 场景草稿、日志、空白画布范围）→ 按顺序写：
+   *   新地图集 → 新地图（先上级后下级；FVTT 场景、UVTT 用官方场景导入，其余新建）→ 各图上的新层级 → 已有层级换底图 → 日志进笔记库 → 来源记录（最后一次写）。
+   * 中途任何一步出错 = 地图段整个退回导入前的样子（这次新建的地图集、图、层级、笔记一起退），原件留着可重试。
+   * 成功后：没分配到任何地图 / 层级的来源不进存档，它这一批新存的原件字节清掉。
+   */
+  async function placePlan(a: ImportAnalysis, plan: ImportPlan): Promise<PlaceResult> {
+    const svc = d.svc()
+    if (!svc) throw new Error('这个环境没有地图读取后台线程')
+    const problems = check(a, plan)
+    if (problems.length) throw new Error(`导入计划有问题：${problems.join('；')}`)
+    const doc = (id: string): SourceDoc => a.docs.find((x) => x.id === id)!
+    const p = placementOf(a)
+    const imageOf = (id: string): ImageImport => p.levels.find((x) => x.source === id)!.image
+    const levelsFor = (m: PlanMap): PlanLevel[] => plan.levels.filter((l) => isKey(l.map) && l.map.key === m.key)
+    // ── 准备（只读） ──
+    progress.value = { step: '准备', done: 0, total: 1 }
+    const uvtt = new Map<string, SceneDraft>()
+    for (const m of plan.maps) { const u = levelsFor(m).filter((l) => l.uvtt); if (u.length) uvtt.set(m.key, await uvttDraft(u.map((l) => doc(l.uvtt!)), d.bytes)) }
+    const fvtt = new Map<string, SceneDraft[]>()
+    for (const id of new Set(plan.maps.flatMap((m) => (m.fvtt ? [m.fvtt.source] : [])))) fvtt.set(id, await fvttDrafts(doc(id), await svc.withItem(a.loaded[id]!, 'scenes'), d.bytes))
+    const journal: Array<Record<string, unknown>[]> = []
+    for (const put of plan.puts) if (put.as === 'notes') journal.push(fvttJournal(await svc.withItem(a.loaded[put.source]!, 'journal')))
+    const canvas = new Map<string, Awaited<ReturnType<typeof dataCanvas>>>()
+    for (const m of plan.maps) {
+      if (m.fvtt || levelsFor(m).some((l) => l.base || l.uvtt)) continue
+      const data = plan.puts.flatMap((x) => (x.as === 'data' && isKey(x.map) && x.map.key === m.key ? [x.source] : []))
+      if (data.length) canvas.set(m.key, await dataCanvas(svc, a, data))
+    }
+    // ── 写 ──
+    const before = d.snapshot()
+    const res: PlaceResult = { first: null, maps: {}, levels: {}, atlases: {}, sources: [], dropped: [] }
+    const atlasId = (r: Ref): string => (isKey(r) ? res.atlases[r.key]! : r.id)
+    const mapId = (r: Ref): string => (isKey(r) ? res.maps[r.key]! : r.id)
+    const levelId = (r: Ref): string => (isKey(r) ? res.levels[r.key]! : r.id)
     try {
-      const jobs = []
-      for (const { part, target } of validatePlan(a, plan)) {
-        if (target.mode === 'into') {
-          const scene = d.byId.value.get(target.scene)
-          if (!scene || (target.level && !levelsOf(scene).some(l => l._id === target.level))) throw new Error('目标地图或层级不存在')
+      for (const at of plan.atlases) res.atlases[at.key] = await d.createAtlas(at.name)
+      // 先上级后下级
+      const order: PlanMap[] = []
+      const visit = (m: PlanMap): void => { if (order.includes(m)) return; if (m.parent && isKey(m.parent)) visit(plan.maps.find((x) => x.key === (m.parent as { key: string }).key)!); order.push(m) }
+      plan.maps.forEach(visit)
+      for (const [i, m] of order.entries()) {
+        progress.value = { step: '建地图', done: i, total: order.length }
+        const target = { atlas: atlasId(m.atlas), parent: m.parent ? mapId(m.parent) : null, name: m.name }
+        const mine = levelsFor(m)
+        let rest = mine
+        let id: string
+        if (m.fvtt) {
+          const draft = fvtt.get(m.fvtt.source)!.find((x) => x.data._id === m.fvtt!.scene)
+          if (!draft) throw new Error(`FVTT 场景「${m.name}」没读出来`)
+          ;[id] = await d.importScenes([draft], target) as [string]
+          const native = a.vtt[m.fvtt.source]!.scenes.find((x) => x.id === m.fvtt!.scene)!.levels
+          const got = levelsOf(d.byId.value.get(id)!)
+          for (const l of mine.filter((x) => x.native)) res.levels[l.key] = (got.find((x) => x._id === l.native) ?? got[native.findIndex((x) => x.id === l.native)])!._id
+          rest = mine.filter((x) => !x.native)
+        } else if (uvtt.has(m.key)) {
+          ;[id] = await d.importScenes([uvtt.get(m.key)!], target) as [string]
+          const got = levelsOf(d.byId.value.get(id)!)
+          const u = mine.filter((x) => x.uvtt)
+          u.forEach((l, n) => { res.levels[l.key] = got[n]!._id })
+          for (const [n, l] of u.entries()) if (l.name.trim()) await d.renameLevel(id, got[n]!._id, l.name.trim())
+          rest = mine.filter((x) => !x.uvtt)
+        } else {
+          const [head, ...more] = mine
+          const c = canvas.get(m.key)
+          id = await d.create({ name: m.name, parent: target.parent, atlas: target.atlas, image: head?.base ? imageOf(head.base) : null, ...(c ? { size: c.size } : {}) })
+          const lv = levelsOf(d.byId.value.get(id)!)[0]!
+          if (c) await d.setLevelGeoref(id, lv._id, c.georef)
+          if (head) { res.levels[head.key] = lv._id; if (head.name.trim()) await d.renameLevel(id, lv._id, head.name.trim()) }
+          rest = more
         }
-        jobs.push(await prepare(part, target))
+        res.maps[m.key] = id
+        res.first ??= id
+        for (const l of rest) {
+          const lv = await d.addLevel(id, l.base ? imageOf(l.base) : null)
+          if (l.name.trim()) await d.renameLevel(id, lv, l.name.trim())
+          res.levels[l.key] = lv
+        }
       }
-      const before = d.snapshot()
-      rollback = () => d.restore(before)
-      for (const run of jobs) {
-        const id = await run(placed)
-        first ??= id
+      // 已有的图上加层级
+      for (const l of plan.levels.filter((x) => !isKey(x.map))) {
+        const scene = mapId(l.map)
+        if (!d.byId.value.get(scene)) throw new Error('要放进的地图不在了')
+        const lv = await d.addLevel(scene, l.base ? imageOf(l.base) : null)
+        if (l.name.trim()) await d.renameLevel(scene, lv, l.name.trim())
+        res.levels[l.key] = lv
+        res.first ??= scene
       }
-      // 来源记录最后一次写进去：前面的图都建好了才写，写完才算导入成功
+      // 已有层级换底图
+      for (const put of plan.puts) if (put.as === 'base') { await d.setLevelImage(put.map.id, put.level.id, imageOf(put.source)); res.first ??= put.map.id }
+      for (const entries of journal) if (entries.length) await d.importFvttJournal(JSON.stringify(entries))
+      // 来源记录：每条来源的用途 = 它被分配到的地方；工程的依赖跟着工程的数据用途走；一处都没分配 = 不写
+      const uses = new Map<string, SourceUse[]>()
+      const use = (id: string, u: SourceUse): void => { const list = uses.get(id) ?? []; if (!list.some((x) => useKeyOf(x) === useKeyOf(u))) list.push(u); uses.set(id, list) }
+      for (const m of plan.maps) if (m.fvtt) use(m.fvtt.source, { as: 'data', scene: res.maps[m.key]! })
+      for (const l of plan.levels) {
+        const scene = mapId(l.map)
+        if (l.base) use(l.base, { as: 'base', scene, level: res.levels[l.key]! })
+        if (l.uvtt) { use(l.uvtt, { as: 'base', scene, level: res.levels[l.key]! }); use(l.uvtt, { as: 'data', scene }) }
+      }
+      for (const put of plan.puts) {
+        if (put.as === 'base') use(put.source, { as: 'base', scene: put.map.id, level: put.level.id })
+        if (put.as === 'data') use(put.source, { as: 'data', scene: mapId(put.map), ...(put.level ? { level: levelId(put.level) } : {}) })
+      }
+      for (const c of a.docs.filter((x) => x.parent)) for (const u of uses.get(c.parent!) ?? []) if (u.as === 'data') use(c.id, u)
+      const placed = a.docs.filter((x) => uses.has(x.id)).map((x) => ({ ...x, uses: uses.get(x.id)! }))
+      // 写之前核对：每个用途都指着真实存在的图和层级（临时编号不落存档）
+      for (const s of placed) for (const u of s.uses) {
+        const sc = u.scene ? d.byId.value.get(u.scene) : undefined
+        if (!sc || (u.level && !levelsOf(sc).some((x) => x._id === u.level))) throw new Error(`「${s.name}」要挂的地图或层级没建出来`)
+      }
       if (placed.length) d.write((map) => putSources(map, placed))
+      res.sources = placed.map((x) => x.id)
     } catch (error) {
-      rollback?.()
-      throw new Error(`导入没完成，地图已退回导入前的样子（原件留在资产库里）：${error instanceof Error ? error.message : String(error)}`, { cause: error })
+      d.restore(before)
+      throw new Error(`导入没完成，地图已退回导入前的样子（原件还在，可以改了计划再导）：${error instanceof Error ? error.message : String(error)}`, { cause: error })
     } finally {
       progress.value = null
     }
-    for (const s of new Set(placed.flatMap((x) => x.uses.map((u) => u.scene)).filter((x): x is string => !!x))) void d.ensureSources(s)
-    if (first) d.open(first)
-    return first ?? ''
+    // 没分配的：不进存档，这一批新存的原件字节清掉
+    const dropped = unreferenced(a)
+    if (dropped.length) await d.discard(dropped)
+    res.dropped = dropped
+    for (const s of new Set(Object.values(res.maps).concat(plan.puts.flatMap((x) => (x.as === 'notes' ? [] : [mapId(x.map)]))))) void d.ensureSources(s)
+    if (res.first) d.open(res.first)
+    return res
   }
 
-  const placeAnalysis = (a: ImportAnalysis, target: PlaceTarget) => placePlan(a, defaultPlan(a, target))
-  return { importStep: progress, analyzeFiles, placeAnalysis, defaultPlan, placePlan, cancelImport: () => active?.abort(new Error('已取消导入')) }
+  return {
+    importStep: progress, analyzeFiles, autoPlan: auto, planView: preview, validatePlan: check, placePlan, discardAnalysis,
+    cancelImport: () => { active?.abort(new Error('已取消导入')); d.svc()?.cancelBuilds() },
+  }
 }
 
 type Extent = [number, number, number, number]

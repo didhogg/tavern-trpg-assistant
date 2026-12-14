@@ -96,8 +96,13 @@ const listOf = (raw: unknown): unknown[] => (isObject(raw) && Array.isArray(raw.
 const withSources = (raw: unknown, sources: unknown[]): Doc => ({ ...(isObject(raw) ? raw : {}), sources })
 const idOf = (x: unknown): string | null => (isObject(x) && typeof x.id === 'string' ? x.id : null)
 
-/** 加几条来源（同编号的整条换掉，位置不变）。 */
+/**
+ * 加几条来源（同编号的整条换掉，位置不变）。
+ * 来源必须挂在至少一张图（一层）上（驾驶员 12-15「分配了才存」）：没挂的不许写进存档，免得成了没主的数据。
+ */
 export function putSources(raw: unknown, docs: readonly SourceDoc[]): Doc {
+  const loose = docs.filter((d) => !d.uses.length)
+  if (loose.length) throw new Error(`来源没挂到任何地图上，不能存：${loose.map((d) => d.name).join('、')}`)
   const list = [...listOf(raw)]
   for (const d of docs) { const i = list.findIndex((x) => idOf(x) === d.id); if (i >= 0) list[i] = d; else list.push(d) }
   return withSources(raw, list)

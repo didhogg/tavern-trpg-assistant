@@ -1,0 +1,131 @@
+// 导入放置计划（P8-F3 导入地图树，驾驶员 12-15）：自动解析只按文件写明的关系和入口排；校验每条规则各一个反例；预览两边对得上。
+import { describe, expect, it } from 'vitest'
+import { autoPlan, planView, validatePlan, type ImportPlan } from '../../src/core/map/content/plan'
+import type { ImportAnalysis } from '../../src/core/map/content/import'
+import type { SourceDoc } from '../../src/core/map/sources/records'
+import type { CatalogItem, OriginalFile } from '../../src/core/map/sources/types'
+import type { LoadedSource } from '../../src/core/map/content/views'
+import { atlasFolder, readMap } from '../../src/core/map/data'
+
+const file = (path: string): OriginalFile => ({ hash: path, name: path, path, size: 1, mime: 'application/octet-stream', asset: `trpg-asset/${path}` })
+const doc = (id: string, reader: string, entry: string, over: Partial<SourceDoc> = {}): SourceDoc => ({ id, reader, entry, deps: [], open: {}, uses: [], view: {}, name: entry, batch: 'B', files: [file(entry)], ...over })
+const item = (key: string, kind: string, family: 'base' | 'data', detail: Record<string, unknown> = {}): CatalogItem => ({ key, name: key, kind, family, count: 1, detail })
+const loaded = (items: CatalogItem[]): LoadedSource => ({ key: 'k', items, objects: new Map(), problems: [] })
+
+function analysis(): ImportAnalysis {
+  const docs = [
+    doc('IA', 'image', 'a.png'), doc('IB', 'image', 'b.png'), doc('G', 'geojson', 'towns.geojson'),
+    doc('Q', 'qgis', 'p.qgs', { deps: ['t.gpkg'] }), doc('T', 'gdal', 't.gpkg', { parent: 'Q' }), doc('N', 'none', 'z.xyz'),
+    doc('U', 'uvtt', 'floor.dd2vtt'), doc('F', 'fvtt', 'adv.json'), doc('J', 'fvtt', 'notes.json'),
+  ]
+  const img = loaded([item('image', 'image', 'base', { width: 100, height: 50 })])
+  const L: Record<string, LoadedSource> = {
+    IA: img, IB: img, G: loaded([item('features', 'vector', 'data')]), Q: loaded([item('lyr', 'vector', 'data')]), T: loaded([item('t', 'vector', 'data')]),
+    U: loaded([item('image', 'image', 'base')]), F: loaded([item('scenes', 'Scene', 'data'), item('journal', 'JournalEntry', 'data')]), J: loaded([item('journal', 'JournalEntry', 'data')]),
+  }
+  const state = (d: SourceDoc) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: L[d.id] ? { ok: true as const } : { ok: false as const, reason: '没有读取器' }, items: (L[d.id]?.items ?? []).map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
+  return {
+    batch: 'B', files: docs.flatMap((d) => d.files), docs, states: docs.map(state), loaded: L, problems: [], fresh: [],
+    vtt: { F: { scenes: [{ id: 's1', name: '城', levels: [{ id: 'L1', name: '地面' }, { id: 'L2', name: '地下' }] }, { id: 's2', name: '城外', levels: [] }], journal: 3 }, J: { scenes: [], journal: 2 } },
+  }
+}
+const view = readMap({ folders: [atlasFolder('AT1', '既有'), atlasFolder('AT2', '别处')], scenes: [
+  { _id: 'S0', name: '旧图', folder: 'AT1', levels: [{ _id: 'LV0', name: '一层' }], flags: {} },
+  { _id: 'S9', name: '别处的图', folder: 'AT2', levels: [{ _id: 'LV9', name: '一层' }], flags: {} },
+] }).view
+const only = (a: ImportAnalysis, ids: string[]): ImportAnalysis => ({ ...a, docs: a.docs.filter((d) => ids.includes(d.id) || ids.includes(d.parent ?? '')), states: a.states.filter((s) => ids.includes(s.id) || a.docs.find((d) => d.id === s.id)?.parent && ids.includes(a.docs.find((d) => d.id === s.id)!.parent!)) })
+
+describe('自动解析', () => {
+  it('新建到新地图集：图片、UVTT 各一张图，FVTT 每个场景一张图，日志进笔记库；出好几张图时数据不猜、留给用户', () => {
+    const a = analysis()
+    const plan = autoPlan(a, { mode: 'new', atlas: { name: '新集' }, parent: null, name: '' }, view)
+    expect(plan.atlases).toEqual([{ key: 'atlas1', name: '新集' }])
+    expect(plan.maps.map((m) => [m.name, m.fvtt?.scene ?? null])).toEqual([['城', 's1'], ['城外', 's2'], ['floor', null], ['a', null], ['b', null]])
+    expect(plan.levels.map((l) => [l.uvtt ?? l.base])).toEqual([['U'], ['IA'], ['IB']])
+    expect(plan.puts).toEqual([{ source: 'F', as: 'notes' }, { source: 'J', as: 'notes' }])
+    expect(validatePlan(a, plan, view)).toEqual([])
+    const v = planView(a, plan, view)
+    expect(v.unplaced.sort()).toEqual(['G', 'N', 'Q'])
+    expect(v.files.find((f) => f.source === 'Q')!.deps).toEqual(['t.gpkg', 't.gpkg'])
+    expect(v.files.some((f) => f.source === 'T')).toBe(false)
+  })
+  it('只出一张图：数据挂到它上面；一张都不出：建一张只有数据的图（用入口给的名字）', () => {
+    const a = analysis()
+    const one = only(a, ['IA', 'G', 'Q'])
+    const p1 = autoPlan(one, { mode: 'new', atlas: { id: 'AT1' }, parent: 'S0', name: '港口' }, view)
+    expect(p1.maps).toEqual([{ key: 'map1', name: '港口', atlas: { id: 'AT1' }, parent: { id: 'S0' } }])
+    expect(p1.puts.map((x) => x.source)).toEqual(['Q', 'G']) // 按文件名排
+    expect(validatePlan(one, p1, view)).toEqual([])
+    const data = only(a, ['G', 'N'])
+    const p2 = autoPlan(data, { mode: 'new', atlas: { id: 'AT1' }, parent: null, name: '' }, view)
+    expect(p2.maps.map((m) => m.name)).toEqual(['towns'])
+    expect(validatePlan(data, p2, view)).toEqual([])
+    const journal = only(a, ['J'])
+    const p3 = autoPlan(journal, { mode: 'new', atlas: { name: '空' }, parent: null, name: '' }, view)
+    expect(p3.maps).toEqual([])
+    expect(validatePlan(journal, p3, view)).toEqual(['新地图集「空」里没有地图（导入不留空地图集）'])
+  })
+  it('放进已有的图：图片成新层级，数据挂到指定层级', () => {
+    const a = only(analysis(), ['IA', 'G'])
+    const plan = autoPlan(a, { mode: 'into', scene: 'S0', level: 'LV0' }, view)
+    expect(plan.levels).toEqual([{ key: 'level1', map: { id: 'S0' }, name: 'a', base: 'IA' }])
+    expect(plan.puts).toEqual([{ source: 'G', as: 'data', map: { id: 'S0' }, level: { id: 'LV0' } }])
+    expect(validatePlan(a, plan, view)).toEqual([])
+  })
+})
+
+describe('同批新建的地图树和层级', () => {
+  const tree = (): ImportPlan => ({
+    atlases: [{ key: 'A', name: '深水城套图' }],
+    maps: [
+      { key: 'm1', name: '深水城', atlas: { key: 'A' }, parent: null },
+      { key: 'm2', name: '呵欠门旅店', atlas: { key: 'A' }, parent: { key: 'm1' } },
+      { key: 'm3', name: '地下室', atlas: { key: 'A' }, parent: { key: 'm2' } },
+    ],
+    levels: [
+      { key: 'd', map: { key: 'm2' }, name: '白天', base: 'IA' },
+      { key: 'n', map: { key: 'm2' }, name: '夜晚', base: 'IB' },
+      { key: 'c', map: { key: 'm1' }, name: '全城', base: 'IA' },
+      { key: 'b', map: { key: 'm3' }, name: '地下', base: 'IB' },
+    ],
+    puts: [
+      { source: 'G', as: 'data', map: { key: 'm2' }, level: null },
+      { source: 'Q', as: 'data', map: { key: 'm2' }, level: { key: 'd' } },
+    ],
+  })
+  it('三级上下级、层级各挂各的数据：校验通过，预览树和文件清单两边对得上', () => {
+    const a = only(analysis(), ['IA', 'IB', 'G', 'Q'])
+    expect(validatePlan(a, tree(), view)).toEqual([])
+    const v = planView(a, tree(), view)
+    const at = v.atlases.find((x) => x.pending)!
+    expect(at.tree.map((n) => n.item.name)).toEqual(['深水城'])
+    const inn = at.tree[0]!.children[0]!
+    expect([inn.item.name, inn.depth, inn.children[0]!.item.name]).toEqual(['呵欠门旅店', 1, '地下室'])
+    expect(inn.item.data).toEqual(['G'])
+    expect(inn.item.levels.map((l) => [l.name, l.base, l.data])).toEqual([['白天', 'IA', ['Q']], ['夜晚', 'IB', []]])
+    expect(v.files.find((f) => f.source === 'Q')!.placed).toEqual([{ as: 'data', map: { key: 'm2' }, level: { key: 'd' } }])
+    expect(v.files.find((f) => f.source === 'IA')!.placed.length).toBe(2)
+    expect(v.unplaced).toEqual([])
+    expect(v.atlases.find((x) => !x.pending && 'id' in x.ref && x.ref.id === 'AT1')!.tree.map((n) => n.item.name)).toEqual(['旧图'])
+  })
+  it('每条规则各一个反例', () => {
+    const a = analysis()
+    const bad = (fn: (p: ImportPlan) => void): string[] => { const p = tree(); fn(p); return validatePlan(a, p, view) }
+    expect(bad((p) => { p.maps[0]!.parent = { key: 'm3' } })).toContain('地图「深水城」的上下级绕成了一个圈')
+    expect(bad((p) => { p.maps[1]!.parent = { key: 'm2' } })).toContain('地图「呵欠门旅店」不能当自己的上级')
+    expect(bad((p) => { p.maps[0]!.parent = { id: 'S9' } })).toContain('地图「深水城」和上级「别处的图」不在同一个地图集')
+    expect(bad((p) => { p.maps[0]!.atlas = { id: 'NOPE' } }).join()).toContain('要放的地图集不存在')
+    expect(bad((p) => { p.puts.push({ source: 'T', as: 'data', map: { key: 'm1' }, level: null }) }).join()).toContain('是工程的依赖，只能跟着工程走')
+    expect(bad((p) => { p.puts.push({ source: 'G', as: 'data', map: { key: 'm1' }, level: { key: 'd' } }) }).join()).toContain('要挂的层级不属于那张图')
+    expect(bad((p) => { p.puts.push({ source: 'G', as: 'data', map: { id: 'S0' }, level: { id: 'LV9' } }) }).join()).toContain('要挂的层级不属于那张图')
+    expect(bad((p) => { p.puts.push({ source: 'IA', as: 'base', map: { id: 'S0' }, level: { id: 'LV0' } }, { source: 'IB', as: 'base', map: { id: 'S0' }, level: { id: 'LV0' } }) }).join()).toContain('同一层不能换两次')
+    expect(bad((p) => { p.puts.push({ source: 'IA', as: 'data', map: { key: 'm1' }, level: null }) }).join()).toContain('按格式要建成地图 / 层级')
+    expect(bad((p) => { p.levels.push({ key: 'u', map: { id: 'S0' }, name: 'U', uvtt: 'U' }) }).join()).toContain('UVTT 只能建在新建的地图上')
+    expect(bad((p) => { p.levels.push({ key: 'x', map: { key: 'm1' }, name: '空层' }) })).toContain('层级「空层」是空的（没有底图和数据）')
+    expect(bad((p) => { p.maps.push({ key: 'm4', name: '空图', atlas: { key: 'A' }, parent: null }) })).toContain('地图「空图」是空的（没有底图、层级和数据）')
+    expect(bad((p) => { p.maps.push({ key: 'f', name: '城', atlas: { key: 'A' }, parent: null, fvtt: { source: 'F', scene: 's1' } }); p.levels.push({ key: 'nv', map: { key: 'f' }, name: '?', native: 'L9' }) }).join()).toContain('不是这张 FVTT 场景自己的层级')
+    expect(bad((p) => { p.maps.push({ key: 'f1', name: '城', atlas: { key: 'A' }, parent: null, fvtt: { source: 'F', scene: 's1' } }, { key: 'f2', name: '城2', atlas: { key: 'A' }, parent: null, fvtt: { source: 'F', scene: 's1' } }) }).join()).toContain('同一个 FVTT 场景只能建一张图')
+    expect(bad((p) => { p.puts.push({ source: 'G', as: 'notes' }) }).join()).toContain('没有能进笔记库的日志')
+    expect(bad((p) => { p.levels.push({ key: 'm1', map: { key: 'm1' }, name: 'x', base: 'IA' }) })).toContain('临时编号重复：m1')
+  })
+})

@@ -6,7 +6,7 @@ import { entriesOf } from '../../src/core/map/library/merge'
 import { legacyViews, parseSourceLayerId, sourceLayerId, sourceViews, nameFieldOf, type LoadedSource } from '../../src/core/map/content/views'
 import { restoreLayer, setLayerVisible, deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial } from '../../src/core/map/content/write'
 import { batchOf, dropSceneSources, readSources, sourceDoc, type SourceDoc } from '../../src/core/map/sources/records'
-import { georefFromGdal, placementOf, attachDocs, type ImportAnalysis } from '../../src/core/map/content/import'
+import { georefFromGdal, placementOf, type ImportAnalysis } from '../../src/core/map/content/import'
 import { readFvtt, fvttKindOf } from '../../src/core/map/sources/readers/json'
 import { authorNameField, treeVisible, readProject } from '../../src/core/map/sources/readers/qgis'
 import { featureName } from '../../src/core/map/layers'
@@ -287,23 +287,17 @@ describe('导入落地方案', () => {
     const a: ImportAnalysis = {
       batch: 'B1', files, docs, problems: [],
       states: [ok('IB', img.items), ok('IA', img.items), ok('Q', [item('lyr')]), ok('T', [item('t')]), { id: 'N', name: 'N', reader: 'none', saved: { ok: true, missing: [] }, read: { ok: false, reason: '没有读取器' }, items: [], problems: [] }],
-      loaded: { IB: img, IA: img, Q: loaded([item('lyr')], {}), T: loaded([item('t')], {}) },
+      loaded: { IB: img, IA: img, Q: loaded([item('lyr')], {}), T: loaded([item('t')], {}) }, vtt: {}, fresh: [],
     }
     const p = placementOf(a)
     expect(p.levels.map((l) => l.source)).toEqual(['IA', 'IB'])
     expect(p.levels[0]!.image).toMatchObject({ width: 100, height: 50, src: files[1]!.asset })
     expect(p.data).toEqual(['Q'])
     expect(p.saved).toEqual(['N'])
-    const placed = attachDocs(a, 'SC', null, new Map([['IA', 'lv1'], ['IB', 'lv2']]))
-    expect(placed.map((d) => [d.id, d.uses])).toEqual([
-      ['IB', [{ as: 'base', scene: 'SC', level: 'lv2' }]], ['IA', [{ as: 'base', scene: 'SC', level: 'lv1' }]],
-      ['Q', [{ as: 'data', scene: 'SC' }]], ['T', [{ as: 'data', scene: 'SC' }]], ['N', [{ as: 'data', scene: 'SC' }]],
-    ])
   })
 })
 
 import { georefFromRanges, georefFromPoints } from '../../src/core/map/georef'
-import { validatePlan } from '../../src/core/map/content/plan'
 import { treePlace } from '../../src/core/map/sources/readers/qgis'
 
 it('同一来源两张图分开显隐、移除和还原；原件不变', () => {
@@ -324,13 +318,6 @@ it('范围映射和控制点给出相同的平面坐标', () => {
   const points = georefFromPoints(pairs)
   for (const g of [r, points.georef]) expect(g).toMatchObject({ a:expect.closeTo(0.5,13), c:expect.closeTo(-5,13), e:expect.closeTo(0.5,13), f:expect.closeTo(-5,13) })
   expect(() => georefFromPoints([...pairs.slice(0,2),pairs[0]!])).toThrow()
-})
-it('分组放置不能遗漏、重复或拆走依赖', () => {
-  const a: ImportAnalysis = { docs:[src(),src({id:'D',parent:'S-1'}),src({id:'B'})], batch:'B1', files:[], states:[], loaded:{}, problems:[] }
-  const group = (id:string) => ({ sources:[id], target:{ mode:'new' as const, atlas:null,parent:null,name:id } })
-  expect(validatePlan(a,[group('S-1'),group('B')]).map(j=>j.part.docs.map(d=>d.id))).toEqual([['S-1','D'],['B']])
-  for(const id of ['D','S-1','missing']) expect(()=>validatePlan(a,[group('S-1'),group(id)])).toThrow()
-  expect(()=>validatePlan(a,[group('B')])).toThrow()
 })
 it('工程组、互斥及原顺序', () => {
   const layer = (id:string) => ({type:'layer' as const,id,name:id,attrs:{}})

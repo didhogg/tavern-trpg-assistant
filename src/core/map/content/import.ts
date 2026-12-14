@@ -22,8 +22,14 @@ export interface ImportAnalysis {
   states: SourceState[]
   /** 读出来的内容（落地时要用：图片尺寸、配准、UVTT 原文）。 */
   loaded: Record<string, LoadedSource>
+  /** FVTT 来源里的场景（编号、名字、它自己的层级）和日志条数：放置计划按场景编号指它，不用整份文档。 */
+  vtt: Record<string, VttContent>
+  /** 这一批新存进资产库的原件哈希：确认导入后没分配到地图上的、或放弃导入时，只清这些。 */
+  fresh: string[]
   problems: string[]
 }
+
+export interface VttContent { scenes: Array<{ id: string; name: string; levels: Array<{ id: string; name: string }> }>; journal: number }
 
 /** 没有读取器的原件：照样保存，状态如实写。 */
 export const NO_READER = 'none'
@@ -31,7 +37,7 @@ export const NO_READER = 'none'
 export async function analyzeImport(svc: MapContentService, inputs: readonly ImportInput[], onStep?: (step: string, done: number, total: number) => void, signal?: AbortSignal): Promise<ImportAnalysis> {
   const batch = docId()
   onStep?.('保存原件', 0, inputs.length)
-  const files = await svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file })))
+  const { files, added } = await svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file })))
   signal?.throwIfAborted()
   onStep?.('认格式', 0, 1)
   const claim = await svc.reader().claim(files)
@@ -58,8 +64,18 @@ export async function analyzeImport(svc: MapContentService, inputs: readonly Imp
     states.push(st)
     if (st.read.ok) loaded[d.id] = await svc.open(d, docs)
   }
+  // FVTT：场景清单（编号、名字、层级）给放置计划用；FVTT 导出是一份 JSON，读整项 scenes 不是大读
+  const vtt: Record<string, VttContent> = {}
+  for (const d of docs.filter((x) => x.reader === 'fvtt' && loaded[x.id])) {
+    const l = loaded[d.id]!
+    const scenes = l.items.some((i) => i.key === 'scenes') ? ((await svc.withItem(l, 'scenes')).objects.get('scenes') ?? []) : []
+    vtt[d.id] = {
+      scenes: scenes.map((o) => { const v = o.value as { name?: unknown; levels?: unknown }; return { id: o.id, name: typeof v.name === 'string' ? v.name : o.id, levels: (Array.isArray(v.levels) ? v.levels : []).filter((x): x is { _id: string; name?: unknown } => !!x && typeof x === 'object' && typeof (x as { _id?: unknown })._id === 'string').map((x) => ({ id: x._id, name: typeof x.name === 'string' ? x.name : x._id })) } }),
+      journal: l.items.find((i) => i.key === 'journal')?.count ?? 0,
+    }
+  }
   signal?.throwIfAborted()
-  return { batch, files, docs, states, loaded, problems: claim.problems }
+  return { batch, files, docs, states, loaded, vtt, fresh: added, problems: claim.problems }
 }
 
 // ───────── 怎么放（纯函数） ─────────
@@ -115,16 +131,4 @@ export function placementOf(a: ImportAnalysis): Placement {
     else p.saved.push(d.id)
   }
   return p
-}
-
-/**
- * 落地时：这批来源挂到哪张图（这一层）。全部记下用途——只保存不显示的、工程引用的文件也挂上，存档 / 地图库 / 地图包才带得走它们的原件；
- * 工程引用的文件（有 parent）不单独出图层，图上只出工程自己的图层（content/views.ts）。
- */
-export function attachDocs(a: ImportAnalysis, scene: string, level: string | null, bases: ReadonlyMap<string, string> = new Map()): SourceDoc[] {
-  return a.docs.map((d) => {
-    const baseLevel = bases.get(d.id)
-    const uses = baseLevel ? [{ as: 'base' as const, scene, level: baseLevel }] : [{ as: 'data' as const, scene, ...(level ? { level } : {}) }]
-    return { ...d, uses }
-  })
 }

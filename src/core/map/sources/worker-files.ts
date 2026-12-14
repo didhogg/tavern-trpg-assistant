@@ -11,23 +11,27 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 
 export class StorageFullError extends Error {}
 
-/** 一组文件入库：返回原件表（原名、原相对路径、哈希、大小、类型、资产地址）。 */
-export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string; file: Blob | ArrayBuffer }>, now: number): Promise<OriginalFile[]> {
+/**
+ * 一组文件入库：返回原件表（原名、原相对路径、哈希、大小、类型、资产地址），
+ * 以及这一批新存进去的哈希（资产库里原来没有的）——导入确认时没分配到任何地图上的、取消导入时的，只清这些，原来就有的不动。
+ */
+export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string; file: Blob | ArrayBuffer }>, now: number): Promise<{ files: OriginalFile[]; added: string[] }> {
   const out: OriginalFile[] = []
+  const added = new Set<string>()
   for (const { path, file } of input) {
     const bytes = new Uint8Array(file instanceof ArrayBuffer ? file : await file.arrayBuffer())
     const hash = await sha256Hex(bytes)
     const name = path.split('/').pop() ?? path
     const mime = originalMime(name, file instanceof ArrayBuffer ? undefined : file.type || undefined)
     try {
-      if (!(await db.blobs.get(hash))) await db.blobs.put({ hash, bytes, mime, size: bytes.length, createdAt: now })
+      if (!(await db.blobs.get(hash))) { await db.blobs.put({ hash, bytes, mime, size: bytes.length, createdAt: now }); added.add(hash) }
     } catch (error) {
       if (error instanceof Error && /Quota/i.test(error.name + error.message)) throw new StorageFullError(`浏览器存储空间不够，「${path}」没存进去（${bytes.length} 字节）`)
       throw error
     }
     out.push({ hash, name, path, size: bytes.length, mime, asset: originalAssetPath(hash, name) })
   }
-  return out
+  return { files: out, added: [...added] }
 }
 
 /**
