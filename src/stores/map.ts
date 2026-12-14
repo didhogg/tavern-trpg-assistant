@@ -1078,7 +1078,7 @@ export const useMapStore = defineStore('map', () => {
   const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t) })
   const importApi = useMapImport({
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原件「${f.path}」`); return b.bytes },
-    byId, view, createAtlas, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importFvttJournal: (t) => noteApi.importFvttJournal(t), write, ensureSources, open,
+    byId, view, createAtlas, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importFvttJournal: (t, from) => noteApi.importFvttJournal(t, from), write, ensureSources, open,
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
     discard: async (hashes) => { await app.svc().db.blobs.bulkDelete([...hashes]) },
   })

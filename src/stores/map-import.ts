@@ -32,7 +32,8 @@ interface Deps {
   setLevelGeoref: (id: string, levelId: string, g: Georef | null) => Promise<void>
   renameLevel: (id: string, levelId: string, name: string) => Promise<void>
   importScenes: (drafts: readonly SceneDraft[], target: { atlas: string | null; parent: string | null; name: string }) => Promise<string[]>
-  importFvttJournal: (text: string) => Promise<number>
+  /** from = 日志来自哪条来源（笔记上记下，原件留在这条来源里）。 */
+  importFvttJournal: (text: string, from?: string) => Promise<number>
   write: (fn: (map: unknown) => Record<string, unknown>) => void
   ensureSources: (sceneId: string) => Promise<void>
   open: (id: string) => void
@@ -82,7 +83,7 @@ export function useMapImport(d: Deps) {
   const check = (a: ImportAnalysis, plan: ImportPlan): string[] => validatePlan(a, plan, d.view.value)
 
   /**
-   * 第二步：按计划落地。校验 → 准备（只读：UVTT / FVTT 场景草稿、日志、空白画布范围）→ 按顺序写：
+   * 第二步：按计划落地（日志进笔记库也算一个去处：原件留成来源记录，用途 notes）。校验 → 准备（只读：UVTT / FVTT 场景草稿、日志、空白画布范围）→ 按顺序写：
    *   新地图集 → 新地图（先上级后下级；FVTT 场景、UVTT 用官方场景导入，其余新建）→ 各图上的新层级 → 已有层级换底图 → 日志进笔记库 → 来源记录（最后一次写）。
    * 中途任何一步出错 = 地图段整个退回导入前的样子（这次新建的地图集、图、层级、笔记一起退），原件留着可重试。
    * 成功后：没分配到任何地图 / 层级的来源不进存档，它这一批新存的原件字节清掉。
@@ -102,8 +103,8 @@ export function useMapImport(d: Deps) {
     for (const m of plan.maps) { const u = levelsFor(m).filter((l) => l.uvtt); if (u.length) uvtt.set(m.key, await uvttDraft(u.map((l) => doc(l.uvtt!)), d.bytes)) }
     const fvtt = new Map<string, SceneDraft[]>()
     for (const id of new Set(plan.maps.flatMap((m) => (m.fvtt ? [m.fvtt.source] : [])))) fvtt.set(id, await fvttDrafts(doc(id), await svc.withItem(a.loaded[id]!, 'scenes'), d.bytes))
-    const journal: Array<Record<string, unknown>[]> = []
-    for (const put of plan.puts) if (put.as === 'notes') journal.push(fvttJournal(await svc.withItem(a.loaded[put.source]!, 'journal')))
+    const journal: Array<{ source: string; entries: Record<string, unknown>[] }> = []
+    for (const put of plan.puts) if (put.as === 'notes') journal.push({ source: put.source, entries: fvttJournal(await svc.withItem(a.loaded[put.source]!, 'journal')) })
     const canvas = new Map<string, Awaited<ReturnType<typeof dataCanvas>>>()
     for (const m of plan.maps) {
       if (m.fvtt || levelsFor(m).some((l) => l.base || l.uvtt)) continue
@@ -171,7 +172,7 @@ export function useMapImport(d: Deps) {
       }
       // 已有层级换底图
       for (const put of plan.puts) if (put.as === 'base') { await d.setLevelImage(put.map.id, put.level.id, imageOf(put.source)); res.first ??= put.map.id }
-      for (const entries of journal) if (entries.length) await d.importFvttJournal(JSON.stringify(entries))
+      for (const { source, entries } of journal) if (entries.length) await d.importFvttJournal(JSON.stringify(entries), source)
       // 来源记录：每条来源的用途 = 它被分配到的地方；工程的依赖跟着工程的数据用途走；一处都没分配 = 不写
       const uses = new Map<string, SourceUse[]>()
       const use = (id: string, u: SourceUse): void => { const list = uses.get(id) ?? []; if (!list.some((x) => useKeyOf(x) === useKeyOf(u))) list.push(u); uses.set(id, list) }
@@ -182,13 +183,14 @@ export function useMapImport(d: Deps) {
         if (l.uvtt) { use(l.uvtt, { as: 'base', scene, level: res.levels[l.key]! }); use(l.uvtt, { as: 'data', scene }) }
       }
       for (const put of plan.puts) {
+        if (put.as === 'notes') use(put.source, { as: 'notes' }) // 日志进笔记库：原件跟着这条来源留在本战役
         if (put.as === 'base') use(put.source, { as: 'base', scene: put.map.id, level: put.level.id })
         if (put.as === 'data') use(put.source, { as: 'data', scene: mapId(put.map), ...(put.level ? { level: levelId(put.level) } : {}) })
       }
       for (const c of a.docs.filter((x) => x.parent)) for (const u of uses.get(c.parent!) ?? []) if (u.as === 'data') use(c.id, u)
       const placed = a.docs.filter((x) => uses.has(x.id)).map((x) => ({ ...x, uses: uses.get(x.id)! }))
-      // 写之前核对：每个用途都指着真实存在的图和层级（临时编号不落存档）
-      for (const s of placed) for (const u of s.uses) {
+      // 写之前核对：每个地图用途都指着真实存在的图和层级（临时编号不落存档）；进笔记库的用途不挂图
+      for (const s of placed) for (const u of s.uses.filter((x) => x.as !== 'notes')) {
         const sc = u.scene ? d.byId.value.get(u.scene) : undefined
         if (!sc || (u.level && !levelsOf(sc).some((x) => x._id === u.level))) throw new Error(`「${s.name}」要挂的地图或层级没建出来`)
       }

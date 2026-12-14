@@ -62,8 +62,9 @@ describe('自动解析', () => {
     expect(validatePlan(data, p2, view)).toEqual([])
     const journal = only(a, ['J'])
     const p3 = autoPlan(journal, { mode: 'new', atlas: { name: '空' }, parent: null, name: '' }, view)
-    expect(p3.maps).toEqual([])
-    expect(validatePlan(journal, p3, view)).toEqual(['新地图集「空」里没有地图（导入不留空地图集）'])
+    expect(p3).toEqual({ atlases: [], maps: [], levels: [], puts: [{ source: 'J', as: 'notes' }] }) // 只有日志：进笔记库，不建空地图集
+    expect(validatePlan(journal, p3, view)).toEqual([])
+    expect(validatePlan(journal, { ...p3, atlases: [{ key: 'x', name: '空' }] }, view)).toEqual(['新地图集「空」里没有地图（导入不留空地图集）'])
   })
   it('放进已有的图：图片成新层级，数据挂到指定层级', () => {
     const a = only(analysis(), ['IA', 'G'])
@@ -127,5 +128,17 @@ describe('同批新建的地图树和层级', () => {
     expect(bad((p) => { p.maps.push({ key: 'f1', name: '城', atlas: { key: 'A' }, parent: null, fvtt: { source: 'F', scene: 's1' } }, { key: 'f2', name: '城2', atlas: { key: 'A' }, parent: null, fvtt: { source: 'F', scene: 's1' } }) }).join()).toContain('同一个 FVTT 场景只能建一张图')
     expect(bad((p) => { p.puts.push({ source: 'G', as: 'notes' }) }).join()).toContain('没有能进笔记库的日志')
     expect(bad((p) => { p.levels.push({ key: 'm1', map: { key: 'm1' }, name: 'x', base: 'IA' }) })).toContain('临时编号重复：m1')
+  })
+})
+
+import { putSources, readSources } from '../../src/core/map/sources/records'
+describe('来源的去处（12-15：日志原件进笔记库）', () => {
+  it('只进笔记库的来源能存、能读回；一个去处都没有的不许存', () => {
+    const notes = doc('J', 'fvtt', 'notes.json', { uses: [{ as: 'notes' }] })
+    const raw = putSources({}, [notes])
+    const back = readSources(raw)
+    expect(back.problems).toEqual([])
+    expect(back.sources[0]!.uses).toEqual([{ as: 'notes' }])
+    expect(() => putSources({}, [doc('N', 'none', 'z.xyz')])).toThrow(/没挂到任何地图上、也没进笔记库/)
   })
 })

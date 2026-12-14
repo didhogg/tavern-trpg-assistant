@@ -200,8 +200,9 @@ export function useMapNotes(d: MapNotesDeps) {
   /**
    * 导入 FVTT 日志（.json，FVTT 日志右键「导出数据」的文件；7b ⑩，U7 决定 3）：一条或一组 JournalEntry 原样收进来（多页、页权限、秘密段原样存），
    * 交官方 JournalEntry 类洗；编号撞了换新编号，放最外层，来源记「FVTT 日志」。v9 老格式（正文在 content、没有 pages）原样收成一页。交回导入了几条。
+   * from：从单一导入入口来时，日志原件所在的来源记录编号，记在插件扩展字段 sourceDoc 上（原件留在那条来源里，以后存进全局笔记库时一起带走）。
    */
-  async function importFvttJournal(text: string): Promise<number> {
+  async function importFvttJournal(text: string, from?: string): Promise<number> {
     guard()
     let data: unknown
     try { data = JSON.parse(text) } catch { throw new Error('不是 JSON 文件') }
@@ -218,7 +219,7 @@ export function useMapNotes(d: MapNotesDeps) {
       const mine = isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as Row : {}
       const { content: _c, folder: _f, ...rest } = j
       void _c; void _f
-      out.push(await d.kernelJournal({ ...rest, _id: id, folder: null, pages, flags: { ...flags, [MAP_FLAG]: { ...mine, source: 'FVTT 日志' } } }))
+      out.push(await d.kernelJournal({ ...rest, _id: id, folder: null, pages, flags: { ...flags, [MAP_FLAG]: { ...mine, source: 'FVTT 日志', ...(from ? { sourceDoc: from } : {}) } } }))
     }
     writeJournal((jn) => [...jn, ...out])
     return out.length

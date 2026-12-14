@@ -93,6 +93,8 @@ export function autoPlan(a: ImportAnalysis, target: AutoTarget, view: MapView): 
     else if (!maps.length) { const m = newMap(target.name.trim() || docName(loose[0]!)); for (const id of loose) plan.puts.push({ source: id, as: 'data', map: m, level: null }) }
   }
   if (plan.maps.length === 1 && target.name.trim()) plan.maps[0]!.name = target.name.trim()
+  // 一张图都不出（只有日志等）：不留空的新地图集
+  if (!plan.maps.length) plan.atlases = []
   return plan
 }
 

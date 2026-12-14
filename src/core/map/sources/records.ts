@@ -35,7 +35,7 @@ const sourceSchema = z.looseObject({
   entry: z.string().min(1),
   deps: z.array(z.string()),
   open: z.record(z.string(), z.unknown()),
-  uses: z.array(z.looseObject({ as: z.enum(['base', 'data']), scene: z.string().optional(), level: z.string().optional(), view: z.record(z.string(), z.looseObject({})).optional() })),
+  uses: z.array(z.looseObject({ as: z.enum(['base', 'data', 'notes']), scene: z.string().optional(), level: z.string().optional(), view: z.record(z.string(), z.looseObject({})).optional() })),
   view: z.record(z.string(), z.looseObject({})),
   name: z.string(),
   batch: z.string().min(1),
@@ -98,11 +98,11 @@ const idOf = (x: unknown): string | null => (isObject(x) && typeof x.id === 'str
 
 /**
  * 加几条来源（同编号的整条换掉，位置不变）。
- * 来源必须挂在至少一张图（一层）上（驾驶员 12-15「分配了才存」）：没挂的不许写进存档，免得成了没主的数据。
+ * 来源必须至少有一个去处（驾驶员 12-15「分配了才存」）：挂在某张图 / 某一层，或进笔记库；一个去处都没有的不许写进存档，免得成了没主的数据。
  */
 export function putSources(raw: unknown, docs: readonly SourceDoc[]): Doc {
   const loose = docs.filter((d) => !d.uses.length)
-  if (loose.length) throw new Error(`来源没挂到任何地图上，不能存：${loose.map((d) => d.name).join('、')}`)
+  if (loose.length) throw new Error(`来源没挂到任何地图上、也没进笔记库，不能存：${loose.map((d) => d.name).join('、')}`)
   const list = [...listOf(raw)]
   for (const d of docs) { const i = list.findIndex((x) => idOf(x) === d.id); if (i >= 0) list[i] = d; else list.push(d) }
   return withSources(raw, list)

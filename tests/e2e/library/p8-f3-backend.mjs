@@ -31,8 +31,11 @@ await writeFile(`${out}/journal.json`, JSON.stringify(JOURNAL))
 await writeFile(`${out}/adventure.json`, JSON.stringify(ADVENTURE))
 await writeFile(`${out}/notes.xyz`, 'not a map format')
 // 导入地图树（12-15）：冒险两个场景（调成上下级）；另一份冒险第二个场景的底图是存不进图片表的类型（落地中途出错，测整段退回）
-const ADV2 = { ...ADVENTURE, _id: 'advF300000000002', name: '两层冒险', journal: [], actors: [], scenes: [
-  { _id: 'scnF300000000021', name: '城堡', width: 1000, height: 800, grid: { size: 100 }, levels: [{ _id: 'lvlF300000000021', name: '大厅' }, { _id: 'lvlF300000000022', name: '塔顶' }] },
+// 城堡场景里放一个 FVTT 地图笔记标记（Note.entryId → 冒险里的日志）：导进来以后要还能指到那篇笔记
+const ADV2 = { ...ADVENTURE, _id: 'advF300000000002', name: '两层冒险', actors: [],
+  journal: [{ _id: 'jrnF300000000021', name: '城堡守卫', pages: [{ _id: 'pgF3000000000021', name: '守卫', type: 'text', text: { content: '<p>两名守卫</p>', format: 1 } }], folder: null, flags: {} }],
+  scenes: [
+  { _id: 'scnF300000000021', name: '城堡', width: 1000, height: 800, grid: { size: 100 }, levels: [{ _id: 'lvlF300000000021', name: '大厅' }, { _id: 'lvlF300000000022', name: '塔顶' }], notes: [{ _id: 'notF300000000021', entryId: 'jrnF300000000021', x: 300, y: 200 }] },
   { _id: 'scnF300000000022', name: '城堡地牢', width: 500, height: 400, grid: { size: 100 }, levels: [{ _id: 'lvlF300000000023', name: '牢房' }] },
 ] }
 const BAD = { ...ADVENTURE, _id: 'advF300000000003', name: '坏冒险', journal: [], actors: [], scenes: [
@@ -303,18 +306,23 @@ try {
     plan.puts = plan.puts.filter(p => p.source !== geo).concat([{ source: geo, as: 'data', map: { key: castle.key }, level: { key: 'TMP-TOP' } }])
     const r = await map.placePlan(a, plan)
     const s = (k) => map.scenes.find(x => x._id === r.maps[k])
-    return { names: [s(castle.key).name, s(dungeon.key).name], parent: s(dungeon.key).flags['trpg-assistant'].parent === r.maps[castle.key], top: r.levels['TMP-TOP'], topExists: s(castle.key).levels.some(l => l._id === r.levels['TMP-TOP'] && l.name === '塔顶'), geo: map.mapSources.find(x => x.id === geo)?.uses, adv: map.mapSources.find(x => x.reader === 'fvtt' && x.name === 'adventure2.json')?.uses.length }
+    const pin = (s(castle.key).notes ?? [])[0]
+    return { names: [s(castle.key).name, s(dungeon.key).name], parent: s(dungeon.key).flags['trpg-assistant'].parent === r.maps[castle.key], top: r.levels['TMP-TOP'], topExists: s(castle.key).levels.some(l => l._id === r.levels['TMP-TOP'] && l.name === '塔顶'), geo: map.mapSources.find(x => x.id === geo)?.uses, adv: map.mapSources.find(x => x.reader === 'fvtt' && x.name === 'adventure2.json')?.uses.map(u => u.as),
+      pin: pin?.entryId ?? null, pinNote: map.notes.find(n => n.id === pin?.entryId)?.name ?? null }
   })()`)
-  check('冒险两个场景各成一张图并调成上下级；GeoJSON 挂到场景自带的「塔顶」层；冒险原件挂在两张图上', JSON.stringify(adv.names) === '["城堡","城堡地牢"]' && adv.parent && adv.topExists && adv.geo?.[0]?.level === adv.top && adv.adv === 2, JSON.stringify(adv))
-  // 只有日志：进笔记库，不建图、不留来源记录，原件字节清掉
+  check('冒险两个场景各成一张图并调成上下级；GeoJSON 挂到场景自带的「塔顶」层；冒险原件挂在两张图上 + 进笔记库', JSON.stringify(adv.names) === '["城堡","城堡地牢"]' && adv.parent && adv.topExists && adv.geo?.[0]?.level === adv.top && JSON.stringify(adv.adv) === '["data","data","notes"]', JSON.stringify(adv))
+  check('FVTT 场景里的地图笔记标记：导入后仍指到冒险里的那篇日志（编号没变）', adv.pin === 'jrnF300000000021' && adv.pinNote === '城堡守卫', JSON.stringify(adv))
+  // 只有日志：进笔记库，不建图；日志原件留成来源记录（用途 = 进笔记库），笔记记下它来自哪条来源
   const jr = await J(`(async () => {
     const a = await map.analyzeFiles(await ${fetchAll([['journal-run.json', '/work/p8-f/f3/journal-run.json']])})
-    const before = { notes: map.notes.length, sources: map.mapSources.length, scenes: map.scenes.length }
-    const plan = map.autoPlan(a, ${target('')})
+    const before = { notes: map.notes.length, sources: map.mapSources.length, scenes: map.scenes.length, atlases: map.atlasList.length }
+    const plan = map.autoPlan(a, { mode: 'new', atlas: { name: '不该出现的集' }, parent: null, name: '' })
     const r = await map.placePlan(a, plan)
-    return { before, after: { notes: map.notes.length, sources: map.mapSources.length, scenes: map.scenes.length }, maps: plan.maps.length, dropped: r.dropped.length, blob: !!(await app.svc().db.blobs.get(a.files[0].hash)) }
+    const src = map.mapSources.find(x => x.id === a.docs[0].id)
+    const note = camp.workspace.data.map.journal.find(n => n.name.startsWith('只有日志'))
+    return { before, after: { notes: map.notes.length, sources: map.mapSources.length, scenes: map.scenes.length, atlases: map.atlasList.length }, maps: plan.maps.length, dropped: r.dropped.length, blob: !!(await app.svc().db.blobs.get(a.files[0].hash)), uses: src?.uses ?? null, from: note?.flags?.['trpg-assistant']?.sourceDoc ?? null, id: a.docs[0].id }
   })()`)
-  check('只有日志：进笔记库，不建空图、不写来源记录，原件字节清掉', jr.maps === 0 && jr.after.notes === jr.before.notes + 1 && jr.after.sources === jr.before.sources && jr.after.scenes === jr.before.scenes && jr.dropped === 1 && !jr.blob, JSON.stringify(jr))
+  check('只有日志：进笔记库，不建图、不建空地图集；日志原件留成来源（用途 = 进笔记库），笔记记下来源', jr.maps === 0 && jr.after.notes === jr.before.notes + 1 && jr.after.scenes === jr.before.scenes && jr.after.atlases === jr.before.atlases && jr.after.sources === jr.before.sources + 1 && jr.dropped === 0 && jr.blob && JSON.stringify(jr.uses) === '[{"as":"notes"}]' && jr.from === jr.id, JSON.stringify(jr))
   // 放弃导入：这批新存的原件清掉，原来就有的不动
   const ds = await J(`(async () => {
     const a = await map.analyzeFiles(await ${fetchAll([['loose-b.xyz', '/work/p8-f/f3/loose-b.xyz'], ['places.kml', `${F2}kml/places.kml`]])})

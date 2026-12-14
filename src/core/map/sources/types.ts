@@ -14,9 +14,13 @@ export interface OriginalFile {
   asset: string
 }
 
-/** 原件用作什么：一份原件可以有多种用途（同时当底图和数据，挂在不同的图 / 层级）。 */
+/**
+ * 原件用作什么：一份原件可以有多种用途（同时当底图和数据，挂在不同的图 / 层级）。
+ * notes（驾驶员 12-15）：日志这类独立内容进本战役笔记库（不挂地图，没有 scene / level）；日志原件靠这个用途留在战役里。
+ *   地图只「指向」笔记（要素属性 note、场景里的 FVTT 地图笔记标记），不把笔记搬进地图。
+ */
 export interface SourceUse {
-  as: 'base' | 'data'
+  as: 'base' | 'data' | 'notes'
   scene?: string
   level?: string
   /**
