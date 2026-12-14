@@ -6,7 +6,7 @@ import { useAppStore } from '../../../stores/app'
 import { MAP_CANVAS_LAYERS, MAP_DETAIL_KINDS, MAP_WORKBENCHES } from '../shell'
 import { MAP_LEFT_PANELS } from '../panels'
 import { MAP_SEARCH_SOURCES } from '../../../core/map/search-registry'
-import { LAYER_KINDS, categoriesOf, categoryName, featureCategory, featureName, featureTo, hiddenKey, isFeatureHidden } from '../../../core/map/layers'
+import { LAYER_KINDS, SOURCE_FEATURE, selectKindOf, categoriesOf, categoryName, featureCategory, featureName, featureTo, hiddenKey, isFeatureHidden } from '../../../core/map/layers'
 import type { LayerCategory } from '../../../core/map/tavern-map/layer-types'
 import { FeatureRenderer, type RenderData } from './renderer'
 import FeaturePanel from './FeaturePanel.vue'
@@ -19,7 +19,7 @@ import FeatureInfoTab from './FeatureInfoTab.vue'
 import FeatureBatch from './FeatureBatch.vue'
 import { openDataImport } from './actions'
 
-const FEATURE_KINDS = new Set(LAYER_KINDS.map((k) => k.kind))
+const FEATURE_KINDS = new Set<string>([...LAYER_KINDS.map((k) => k.kind), SOURCE_FEATURE.kind])
 
 // ───── 左栏「要素」标签（驾驶员 12-12 叫「要素」栏；标签右侧 [＋] = 导入数据） ─────
 MAP_LEFT_PANELS.push({
@@ -80,18 +80,18 @@ MAP_CANVAS_LAYERS.push({
           }
         }
         const kinds = new Map<string, string>()
-        for (const { layer } of map.drawable) for (const f of layer.features) kinds.set(`${layer.id}/${f.id}`, layer.kind)
+        for (const { layer } of map.drawable) for (const f of layer.features) kinds.set(`${layer.id}/${f.id}`, selectKindOf(layer))
         lastData = { ...items, categories, atlases, kinds }
         renderer.setData(withoutEditing(lastData))
       }, { immediate: true })
-      watch(() => map.selected, (sel) => renderer.setSelected(sel && FEATURE_KINDS.has(sel.kind as never) ? sel.id : null), { immediate: true })
+      watch(() => map.selected, (sel) => renderer.setSelected(sel && FEATURE_KINDS.has(sel.kind) ? sel.id : null), { immediate: true })
     })
     return {
       hit: (_p, c) => {
         const key = renderer.hit(c.x, c.y)
         if (key === 'consumed' || key === null) return key
         const found = map.featureAt(key)
-        return found ? { kind: found.layer.kind, id: key } : null
+        return found ? { kind: selectKindOf(found.layer), id: key } : null
       },
       dispose: () => { scope.stop(); renderer.dispose(); if (active === renderer) { active = null; refreshEditing = null } },
     }
@@ -116,7 +116,7 @@ function targets(id: string) {
   const hit = m.featureAt(id)
   return hit ? featureTo(hit.feature).filter(sid => m.scenes.some(s => s._id === sid)) : []
 }
-for (const k of LAYER_KINDS) {
+for (const k of [...LAYER_KINDS, SOURCE_FEATURE]) {
   MAP_DETAIL_KINDS.push({
     kind: k.kind,
     icon: k.icon,
@@ -192,7 +192,7 @@ MAP_SEARCH_SOURCES.push({
       const id = `${layer.id}/${f.id}`
       const cat = categoryName(layer, featureCategory(layer, f))
       const at = m.featurePoint(id)
-      return { id: `f:${id}`, label: featureName(layer, f), badge: cat ? `${layer.name} · ${cat}` : layer.name, select: { kind: layer.kind, id }, ...(at ? { at } : {}) }
+      return { id: `f:${id}`, label: featureName(layer, f), badge: cat ? `${layer.name} · ${cat}` : layer.name, select: { kind: selectKindOf(layer), id }, ...(at ? { at } : {}) }
     }))
   },
 })

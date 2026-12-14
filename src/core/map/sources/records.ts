@@ -1,0 +1,134 @@
+// 存档里的来源记录（F3，第 14 版；勘测 v2 §7，驾驶员 12-14 批）：地图块 map.sources[] 一条一个读取入口。
+//   原件表随来源走（files）：路径只在它那一批导入里有意义——两批导入里同名同路径的文件互不覆盖，
+//   依赖按同一批（batch）解析；字节在资产库按哈希只存一份（asset 地址让存档 / 地图库导出自动带上原件）。
+//   对原对象的修改在 edits 里（原子层 + 原编号 → 差别，jsonDiff 写法），原件和读取缓存都不改。
+//   读：坏的记录不进视图、列进 problems，原样留在存档里；写：只换按编号找到的那一条。
+import { z } from 'zod'
+import type { LayerSetting, OriginalFile, SourceRecord } from './types'
+
+export type Doc = Record<string, unknown>
+
+export interface SourceDoc extends SourceRecord {
+  /** 来源名字（默认 = 入口文件名）。 */
+  name: string
+  /** 一次导入一个批次编号；同批的来源共用一张原件表。 */
+  batch: string
+  /** 本来源用到的原件（入口 + 依赖；工程来源连同它引用的数据文件）。 */
+  files: OriginalFile[]
+  /** 被工程引用的文件指回工程。 */
+  parent?: string
+  /** 对原对象的修改：键 = editKey(子层, 原编号)。 */
+  edits?: Record<string, Doc>
+}
+
+/** 删掉原对象的标记（底本 / 原件里还在，可还原）。 */
+export const DELETED = '$deleted'
+export const editKey = (item: string, id: string): string => JSON.stringify([item, id])
+export function parseEditKey(k: string): { item: string; id: string } | null {
+  try { const v = JSON.parse(k) as unknown; return Array.isArray(v) && typeof v[0] === 'string' && typeof v[1] === 'string' ? { item: v[0], id: v[1] } : null } catch { return null }
+}
+
+const fileSchema = z.looseObject({ hash: z.string().min(1), name: z.string(), path: z.string().min(1), size: z.number(), mime: z.string(), asset: z.string() })
+const sourceSchema = z.looseObject({
+  id: z.string().min(1),
+  reader: z.string().min(1),
+  entry: z.string().min(1),
+  deps: z.array(z.string()),
+  open: z.record(z.string(), z.unknown()),
+  uses: z.array(z.looseObject({ as: z.enum(['base', 'data']), scene: z.string().optional(), level: z.string().optional() })),
+  view: z.record(z.string(), z.looseObject({})),
+  name: z.string(),
+  batch: z.string().min(1),
+  files: z.array(fileSchema),
+  parent: z.string().optional(),
+  edits: z.record(z.string(), z.looseObject({})).optional(),
+})
+
+const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** 存档 map.sources → 来源记录（坏的列进 problems，不改存档）。入口或依赖不在自己的原件表里 = 坏。 */
+export function readSources(block: unknown): { sources: SourceDoc[]; problems: string[] } {
+  const list = isObject(block) && Array.isArray(block.sources) ? block.sources : []
+  const sources: SourceDoc[] = [], problems: string[] = []
+  list.forEach((item, i) => {
+    const p = sourceSchema.safeParse(item)
+    if (!p.success) { problems.push(`map.sources.${i}`); return }
+    const d = p.data as unknown as SourceDoc
+    const paths = new Set(d.files.map((f) => f.path))
+    const lost = [d.entry, ...d.deps].filter((x) => !paths.has(x))
+    if (lost.length) { problems.push(`map.sources.${i}：原件表里没有 ${lost.join('、')}`); return }
+    sources.push(d)
+  })
+  return { sources, problems }
+}
+
+/** 一批导入的读取输入：这一批的全部来源 + 合起来的原件表（同批同路径 = 同一个文件）。 */
+export function batchOf(sources: readonly SourceDoc[], batch: string): { files: OriginalFile[]; sources: SourceDoc[] } {
+  const mine = sources.filter((s) => s.batch === batch)
+  const files = new Map<string, OriginalFile>()
+  for (const s of mine) for (const f of s.files) if (!files.has(f.path)) files.set(f.path, f)
+  return { files: [...files.values()], sources: mine }
+}
+
+/** 一条认领出来的来源 → 存档记录（files 只带它自己用到的原件）。 */
+export function sourceDoc(src: SourceRecord, all: readonly OriginalFile[], batch: string, extra: { name?: string; parent?: string } = {}): SourceDoc {
+  const want = new Set([src.entry, ...src.deps])
+  const files = all.filter((f) => want.has(f.path))
+  if (files.length !== want.size) throw new Error(`「${src.entry}」用到的原件不全`)
+  return { ...src, name: extra.name ?? src.entry.split('/').pop() ?? src.entry, batch, files, ...(extra.parent ? { parent: extra.parent } : {}) }
+}
+
+/** 挂在这张图（这一层）上的来源。level 没写的用途 = 每层都有。 */
+export const sourcesOn = (sources: readonly SourceDoc[], scene: string, level: string | null, as?: 'base' | 'data'): SourceDoc[] =>
+  sources.filter((s) => s.uses.some((u) => u.scene === scene && (!u.level || u.level === level) && (!as || u.as === as)))
+
+export const settingOf = (s: SourceDoc, item: string): LayerSetting => (s.view[item] ?? {}) as LayerSetting
+
+// ───────── 写（纯函数：交回新的 map 段） ─────────
+const listOf = (raw: unknown): unknown[] => (isObject(raw) && Array.isArray(raw.sources) ? raw.sources : [])
+const withSources = (raw: unknown, sources: unknown[]): Doc => ({ ...(isObject(raw) ? raw : {}), sources })
+const idOf = (x: unknown): string | null => (isObject(x) && typeof x.id === 'string' ? x.id : null)
+
+/** 加几条来源（同编号的整条换掉，位置不变）。 */
+export function putSources(raw: unknown, docs: readonly SourceDoc[]): Doc {
+  const list = [...listOf(raw)]
+  for (const d of docs) { const i = list.findIndex((x) => idOf(x) === d.id); if (i >= 0) list[i] = d; else list.push(d) }
+  return withSources(raw, list)
+}
+/** 改一条来源（找不到 = 报错，不静默新建）。 */
+export function patchSource(raw: unknown, id: string, fn: (s: SourceDoc) => SourceDoc): Doc {
+  let found = false
+  const next = listOf(raw).map((x) => { if (idOf(x) !== id) return x; found = true; return fn(x as SourceDoc) })
+  if (!found) throw new Error(`找不到来源：${id}`)
+  return withSources(raw, next)
+}
+export const deleteSources = (raw: unknown, ids: readonly string[]): Doc => { const want = new Set(ids); return withSources(raw, listOf(raw).filter((x) => !want.has(idOf(x) ?? ''))) }
+/** 删一张图时：只用在这张图上的来源一起删；还挂在别的图上的只去掉这张图的用途。 */
+export function dropSceneSources(raw: unknown, scene: string): Doc {
+  const out: unknown[] = []
+  for (const x of listOf(raw)) {
+    if (!isObject(x) || !Array.isArray(x.uses)) { out.push(x); continue }
+    const uses = (x.uses as Array<{ scene?: string }>).filter((u) => u.scene !== scene)
+    if (uses.length === x.uses.length) out.push(x)
+    else if (uses.length) out.push({ ...x, uses })
+  }
+  return withSources(raw, out)
+}
+/** 改子层设置（批量：同一组设置交给多条来源的多个子层）。值 = undefined 删掉这一项（回到默认）。 */
+export function setLayerSettings(raw: unknown, targets: ReadonlyArray<{ source: string; item: string }>, change: Partial<Record<keyof LayerSetting, unknown>>): Doc {
+  let next: Doc = isObject(raw) ? raw : {}
+  const bySource = new Map<string, string[]>()
+  for (const t of targets) bySource.set(t.source, [...(bySource.get(t.source) ?? []), t.item])
+  for (const [id, items] of bySource) {
+    next = patchSource(next, id, (s) => {
+      const view = { ...s.view }
+      for (const item of items) {
+        const cur: Doc = { ...(view[item] ?? {}) }
+        for (const [k, v] of Object.entries(change)) { if (v === undefined) delete cur[k]; else cur[k] = v }
+        if (Object.keys(cur).length) view[item] = cur as LayerSetting; else delete view[item]
+      }
+      return { ...s, view }
+    })
+  }
+  return next
+}

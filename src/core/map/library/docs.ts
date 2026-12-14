@@ -31,7 +31,9 @@ export function docsOfMap(block: Doc, sceneId: string): BaseDocs | null {
   const byId = new Map(folders.map((f) => [idOf(f), f]))
   const want = new Set<string>()
   for (const n of notes) for (let id = typeof n.folder === 'string' ? n.folder : null; id && !want.has(id); id = (byId.get(id)?.folder as string | null | undefined) ?? null) if (byId.has(id)) want.add(id)
-  return { scene, layers, notes, nfolders: folders.filter((f) => want.has(idOf(f))) }
+  // 来源记录（F3）：用途挂在这张图上的（一条来源同时挂几张图时，每张图的底本各带一份同编号的记录，合成时按编号只认一份）
+  const sources = list(block, 'sources').filter((s) => Array.isArray(s.uses) && (s.uses as unknown[]).some((u) => isObject(u) && u.scene === sceneId))
+  return { scene, layers, notes, nfolders: folders.filter((f) => want.has(idOf(f))), sources }
 }
 
 /** 一条东西里引用的本战役人物（笔记正文 {@link 名字|trpg:person/编号}，写法同 ui/map/notes/registry.ts trpgLinkTag）。补充第 10 条。 */
@@ -69,7 +71,14 @@ export function reIdDocs(d: BaseDocs, newId: () => string): BaseDocs {
     return { ...copy, _id: ids.get(String(n._id))!, ...(typeof n.folder === 'string' && ids.has(n.folder) ? { folder: ids.get(n.folder) } : {}) }
   })
   const nfolders = d.nfolders.map((f) => ({ ...structuredClone(f), _id: ids.get(String(f._id))!, ...(typeof f.folder === 'string' && ids.has(f.folder) ? { folder: ids.get(f.folder) } : {}) }))
-  return { scene, layers, notes, nfolders }
+  // 来源记录：换新编号，用途改挂新场景（楼层编号随场景原样保留），工程指向一并换；原件表（哈希、原路径）和读法原样，读取缓存照样共用
+  for (const s of d.sources) re(s.id)
+  const sources = d.sources.map((s) => {
+    const c = structuredClone(s) as Doc
+    const uses = (Array.isArray(c.uses) ? c.uses as Doc[] : []).filter((u) => u.scene === d.scene._id).map((u) => ({ ...u, scene: sceneId }))
+    return { ...c, id: ids.get(String(s.id))!, uses, ...(typeof c.parent === 'string' && ids.has(c.parent) ? { parent: ids.get(c.parent) } : {}) }
+  })
+  return { scene, layers, notes, nfolders, sources }
 }
 
 /** 存回地图库时勾掉的部分（P8-L1 L-B，设计稿 §8.3.2）：不带要素 = 图层只留图层头；不带笔记 = 笔记和笔记文件夹都不带。场景（设置、底图、楼层）总是带。 */
@@ -80,5 +89,7 @@ export function trimDocs(d: BaseDocs, include: PushInclude): BaseDocs {
     layers: include.features ? d.layers : d.layers.map((l) => ({ ...l, data: { ...(isObject(l.data) ? l.data : {}), features: [] } })),
     notes: include.notes ? d.notes : [],
     nfolders: include.notes ? d.nfolders : [],
+    // 不带要素 = 来源记录只留读法和原件，不带对原对象的修改（同图层只留图层头）
+    sources: include.features ? d.sources : d.sources.map((s) => { const { edits: _e, ...rest } = s; return rest }),
   }
 }

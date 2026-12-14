@@ -1,0 +1,66 @@
+// VTT 来源 → 官方场景 / 日志（P8-F F3）：单一入口导进来的 UVTT、FVTT 场景、FVTT 冒险，落地成插件里的官方 FVTT 场景和笔记。
+//   UVTT：照搬来的 atlas-vtt 读法 + FVTT-DD-Import 的字段换算（uvtt-scene.ts）出官方墙、门、灯；
+//     楼层高度不编（v2 §8：原件没写高度就是「未指定」），层名只当可改的建议。原件另外作为来源存着，场景里没有对应字段的内容都还在原件里。
+//   FVTT 场景 / 冒险里的场景：官方 Scene 原样；楼层底图指着 FVTT 世界里的文件时，同一批里有同名图片就用它，没有就如实写。
+//   FVTT 日志 / 冒险里的日志：JournalEntry 原样交笔记库的官方导入（stores/map-notes.ts importFvttJournal）。冒险里其余集合只保存在原件里。
+import { readImageInfo } from '../image-read'
+import { readUvtt, uvttCellSize, uvttScene, UVTT_LIMITS, type SceneDraft, type UvttRead } from '../uvtt-scene'
+import type { OriginalFile } from '../sources/types'
+import type { SourceDoc } from '../sources/records'
+import type { LoadedSource } from './views'
+
+type Bytes = (f: OriginalFile) => Promise<Uint8Array>
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const fileName = (p: string): string => (p.split(/[\\/]/).pop() ?? p).toLowerCase()
+
+/** 一组 UVTT 来源 → 一张官方场景草稿（同一次导入的几份 = 几层楼）。 */
+export async function uvttDraft(docs: readonly SourceDoc[], bytes: Bytes): Promise<SceneDraft> {
+  const reads: UvttRead[] = []
+  for (const d of docs) {
+    const f = d.files.find((x) => x.path === d.entry)!
+    const map = readUvtt(new TextDecoder().decode(await bytes(f)))
+    const ext = map.image.type.split('/')[1] ?? 'png'
+    const info = await readImageInfo(new Blob([map.image.bytes as Uint8Array<ArrayBuffer>], { type: map.image.type }), `map.${ext}`)
+    const cellSize = uvttCellSize(map, info)
+    if (cellSize === null) throw new Error(`「${d.name}」地图图片 ${info.width} × ${info.height} 像素，和 ${map.size.x} × ${map.size.y} 格对不上`)
+    if (cellSize < UVTT_LIMITS.cellPixels) throw new Error(`「${d.name}」地图图片太小，放不下它的网格`)
+    reads.push({ fileName: d.name, bytes: f.size, map, width: info.width, height: info.height, cellSize })
+  }
+  const draft = uvttScene(reads)
+  // 高度不编：原件没写楼层高度，不按「第几层」往上叠（去掉 floors）
+  const { floors: _floors, ...rest } = draft
+  return rest
+}
+
+/** FVTT 场景来源（单独的场景导出 / 冒险里的场景）→ 场景草稿；楼层底图按文件名对同一批的图片。loaded 要已读出 scenes 这一项（MapContentService.withItem）。 */
+export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, batchFiles: readonly OriginalFile[], bytes: Bytes): Promise<SceneDraft[]> {
+  const images = new Map(batchFiles.filter((f) => /^image\//.test(f.mime)).map((f) => [fileName(f.path), f]))
+  const out: SceneDraft[] = []
+  for (const o of loaded.objects.get('scenes') ?? []) {
+    const raw = structuredClone(o.value) as Record<string, unknown>
+    const levels = Array.isArray(raw.levels) ? raw.levels.filter(isObj) : []
+    const walls = Array.isArray(raw.walls) ? raw.walls.filter(isObj) : []
+    const doors = walls.filter((w) => Number(w.door) > 0).length
+    const draft: SceneDraft = { name: String(raw.name), data: raw, images: {}, counts: { levels: levels.length || 1, walls: walls.length - doors, doors, windows: 0, lights: Array.isArray(raw.lights) ? raw.lights.length : 0 }, notes: [] }
+    const srcs: Array<{ key: string; src: string }> = levels.flatMap((l) => {
+      const src = isObj(l.background) ? l.background.src : undefined
+      return typeof src === 'string' && src && typeof l._id === 'string' ? [{ key: l._id, src }] : []
+    })
+    const top = isObj(raw.background) ? raw.background.src : undefined
+    if (!levels.length && typeof top === 'string' && top) srcs.push({ key: '', src: top })
+    for (const { key, src } of srcs) {
+      if (/^(trpg-asset\/|https?:|data:)/.test(src)) continue
+      const img = images.get(fileName(src))
+      if (img) draft.images[key] = { bytes: await bytes(img), type: img.mime, name: img.name }
+      else draft.notes.push(`底图 ${src} 是 FVTT 世界里的文件，没一起选进来，导入后在楼层上换底图`)
+    }
+    out.push(draft)
+  }
+  if (d.reader === 'fvtt' && loaded.items.some((i) => i.kind !== 'Scene' && i.kind !== 'JournalEntry' && !i.key.includes('/'))) {
+    out[0]?.notes.push(`「${d.name}」里的其余内容（${loaded.items.filter((i) => !i.key.includes('/') && i.kind !== 'Scene' && i.kind !== 'JournalEntry').map((i) => `${i.kind} ${i.count ?? 0}`).join('、')}）原样保存在原件里，这次不导入`)
+  }
+  return out
+}
+
+/** FVTT 日志来源（单独的日志导出 / 冒险里的日志）→ JournalEntry 原样（交笔记库导入）。loaded 要已读出 journal 这一项。 */
+export const fvttJournal = (loaded: LoadedSource): Record<string, unknown>[] => (loaded.objects.get('journal') ?? []).map((o) => structuredClone(o.value) as Record<string, unknown>)

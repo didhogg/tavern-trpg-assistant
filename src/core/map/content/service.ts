@@ -1,0 +1,164 @@
+// 地图内容服务（P8-F F3，界面线程）：统一访问的读取一侧。
+//   读取后台线程整个插件只起一个（第一次真要读时才起，关窗重开不重复初始化 GDAL）；读取缓存按来源内容算键，存在用户库旁边的缓存库，
+//   各战役同一份原件 + 同一读法 = 同一份缓存（只共用读取结果，不共用任何修改：修改在各战役自己的来源记录里）。
+//   按需：只读用到的来源（打开哪张图读哪张图上的）；读出来的对象冻结、不进响应式；最近用过的留在内存里，多了按先进先出丢。
+//   缓存没有 / 失效 → 从原件重建（同一个来源同时只建一次）；原件缺了 → 如实报，不拿别的东西冒充。
+import { markRaw } from 'vue'
+import { readerClient, type ReaderClient } from '../sources/client'
+import { SourceAccess } from '../sources/access'
+import { batchOf, type SourceDoc } from '../sources/records'
+import type { CatalogItem, SourceObject } from '../sources/types'
+import { declaredGeometry, type LoadedSource } from './views'
+
+const PAGE = 5000
+/** 报不出有没有几何的子层，状态只看这么多个对象。 */
+const PEEK = 50
+/** 内存里最多留几条来源的读取结果（超出按最早读的丢；缓存库里还在，下次直接读缓存，不重新解析）。 */
+const KEEP = 48
+
+/** 读取缓存不在 / 失效：要从原件重新读取（普通打开不偷偷重建，等用户点）。 */
+export class NeedsBuild extends Error {}
+
+export interface ItemState {
+  key: string
+  name: string
+  kind: string
+  family: 'base' | 'data'
+  count: number | null
+  /** 已读取：读取器读出了这一项（目录里有）。 */
+  read: boolean
+  /** 可显示：现在的基础画法画得了（有几何的数据子层）。底图、3D、表格等暂不显示的如实写原因。 */
+  display: { ok: true } | { ok: false; reason: string }
+  problems: string[]
+}
+export interface SourceState {
+  id: string
+  name: string
+  reader: string
+  /** 已保存：原件全部在资产库里（缺的列出来）。 */
+  saved: { ok: boolean; missing: string[] }
+  /** 读取：成功 / 失败原因。 */
+  read: { ok: true } | { ok: false; reason: string }
+  items: ItemState[]
+  problems: string[]
+}
+
+export class MapContentService {
+  private client: ReaderClient | null = null
+  private access: SourceAccess | null = null
+  private loaded = new Map<string, Promise<LoadedSource>>()
+  /** 起过几次后台线程（验收：关窗重开不重复起）。 */
+  workerStarts = 0
+
+  constructor(private readonly opts: { dbName: string; worker: URL; hasAsset: (hash: string) => Promise<boolean> }) {}
+
+  reader(): ReaderClient {
+    if (!this.client) { this.workerStarts++; this.client = readerClient(this.opts.worker, this.opts.dbName) }
+    return this.client
+  }
+  private acc(): SourceAccess { return (this.access ??= new SourceAccess(this.opts.dbName)) }
+
+  /**
+   * 一条来源的读取目录（只有目录，不读对象）。缓存不在 / 失效：
+   *   普通打开地图（build 不给）= 不偷偷重建，抛 NeedsBuild（界面写「读取缓存不在了，要从原件重新读取」，用户点了才建）；
+   *   主动导入 / 用户点「重新读取」（build: true）= 从原件建（同批的来源一起交给读取器，工程能找到它引用的文件）。
+   */
+  open(s: SourceDoc, all: readonly SourceDoc[], opts: { build?: boolean; hints?: Record<string, unknown> } = {}): Promise<LoadedSource> {
+    if (s.reader === 'none') return Promise.reject(new Error('没有能读这个格式的读取器（原件已保存）'))
+    const memo = `${s.id}|${s.reader}|${s.entry}|${JSON.stringify(s.open)}|${s.files.map((f) => f.hash).join(',')}`
+    const hit = this.loaded.get(memo)
+    if (hit) return hit
+    const p = this.read(s, all, opts)
+    p.catch(() => this.loaded.delete(memo))
+    this.loaded.set(memo, p)
+    if (this.loaded.size > KEEP) this.loaded.delete(this.loaded.keys().next().value!)
+    return p
+  }
+
+  private async read(s: SourceDoc, all: readonly SourceDoc[], opts: { build?: boolean; hints?: Record<string, unknown> }): Promise<LoadedSource> {
+    const { files, sources } = batchOf(all, s.batch)
+    let cat = await this.acc().catalog(s, files)
+    if (!cat.ok) {
+      if (!opts.build) throw new NeedsBuild(cat.message)
+      await this.reader().build(files, sources, s.id, undefined, opts.hints ? { [s.id]: opts.hints } : undefined).done
+      cat = await this.acc().catalog(s, files)
+      if (!cat.ok) throw new Error(cat.message)
+    }
+    const { key, catalog } = cat.value
+    return markRaw({ key, items: catalog.items, objects: new Map(), problems: catalog.problems }) as LoadedSource
+  }
+
+  /** 一个子层的全部对象（只在要画它 / 拿它算位置链时读；冻结、不进响应式）。交回带上这一层的新读取结果。 */
+  async withItem(l: LoadedSource, item: string): Promise<LoadedSource> {
+    if (l.objects.has(item)) return l
+    const it = l.items.find((x) => x.key === item)
+    if (!it) throw new Error(`读取目录里没有「${item}」`)
+    const rows: SourceObject[] = []
+    for (let off = 0; ; off += PAGE) {
+      const page = await this.acc().objects(l.key, it, off, PAGE)
+      rows.push(...page)
+      if (page.length < PAGE) break
+    }
+    const objects = new Map(l.objects).set(item, Object.freeze(rows.map((r) => Object.freeze(r))))
+    return markRaw({ ...l, objects }) as LoadedSource
+  }
+  /** 一个子层的一页对象（列表、属性预览用：按页读，不读整层）。 */
+  async page(l: LoadedSource, item: string, offset: number, limit: number): Promise<SourceObject[]> {
+    const it = l.items.find((x) => x.key === item)
+    if (!it) throw new Error(`读取目录里没有「${item}」`)
+    return (await this.acc().objects(l.key, it, offset, limit)).map((r) => Object.freeze(r))
+  }
+  /** 按原编号取一个对象。 */
+  async get(l: LoadedSource, item: string, id: string): Promise<SourceObject | null> {
+    const it = l.items.find((x) => x.key === item)
+    return it ? this.acc().get(l.key, it, id) : null
+  }
+
+  /**
+   * 四种状态逐项写清：已保存 / 已读取 / 可显示 / 问题（缺依赖、读法限制、暂不显示的原因）。读不出就如实写，不算成功。
+   * 不读整份数据：几何看读取器报的结构，报不出的只看第一页对象。
+   */
+  async state(s: SourceDoc, all: readonly SourceDoc[], opts: { build?: boolean; hints?: Record<string, unknown> } = {}): Promise<SourceState> {
+    const missing: string[] = []
+    for (const f of s.files) if (!(await this.opts.hasAsset(f.hash))) missing.push(f.path)
+    const base = { id: s.id, name: s.name, reader: s.reader, saved: { ok: !missing.length, missing } }
+    if (missing.length) return { ...base, read: { ok: false, reason: `原件缺 ${missing.length} 个，读不了` }, items: [], problems: [] }
+    if (s.reader === 'none') return { ...base, read: { ok: false, reason: '没有能读这个格式的读取器（原件已保存）' }, items: [], problems: [] }
+    try {
+      const l = await this.open(s, all, opts)
+      const items: ItemState[] = []
+      for (const it of l.items) items.push(itemState(s.reader, it, it.family === 'data' && declaredGeometry(it) === null ? await this.page(l, it.key, 0, PEEK) : undefined))
+      return { ...base, read: { ok: true }, items, problems: l.problems }
+    } catch (error) {
+      return { ...base, read: { ok: false, reason: error instanceof Error ? error.message : String(error) }, items: [], problems: [] }
+    }
+  }
+
+  /** 原生几何（坐标原值，按需从原件读；显示缓存不能代替它）。 */
+  native(s: SourceDoc, all: readonly SourceDoc[], item: string, id: string): ReturnType<ReaderClient['native']> {
+    return this.reader().native(batchOf(all, s.batch).files, s, item, id)
+  }
+  /** 栅格像素原值（按需从原件读一个窗口）。 */
+  raster(s: SourceDoc, all: readonly SourceDoc[], x: number, y: number, w?: number, h?: number, band?: number): Promise<number[][]> {
+    return this.reader().raster(batchOf(all, s.batch).files, s, x, y, w, h, band)
+  }
+  /** 后台线程的计数（GDAL 初始化次数、建缓存次数）。没起过线程 = 不起，直接交 0。 */
+  async stats(): Promise<{ workerStarts: number; gdalInits: number; builds: number }> {
+    const s = this.client ? await this.client.stats() : { gdalInits: 0, builds: 0 }
+    return { workerStarts: this.workerStarts, ...s }
+  }
+  /** 只清内存里的读取结果（缓存库不动）。 */
+  forget(): void { this.loaded.clear() }
+  close(): void { this.client?.close(); this.client = null; this.access?.close(); this.access = null; this.loaded.clear() }
+}
+
+const GEOMETRY_TYPES = new Set(['Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon', 'GeometryCollection'])
+/** 现有底图画法画得了的读取器（图片当楼层底图：官方 Level.background.src）。其余底图类（PDF、视频、3D、高度图…）这一阶段只存不画。 */
+const BASE_DRAWN = new Set(['image', 'svg'])
+function itemState(reader: string, it: CatalogItem, objects: readonly SourceObject[] | undefined): ItemState {
+  const geo = declaredGeometry(it) ?? (objects ?? []).some((o) => { const v = o.value as { type?: unknown; geometry?: { type?: unknown } } | null; return v?.type === 'Feature' && GEOMETRY_TYPES.has(String(v.geometry?.type)) })
+  const display: ItemState['display'] = it.family === 'base'
+    ? BASE_DRAWN.has(reader) ? { ok: true } : { ok: false, reason: '底图类内容：已保存、已读取，这一阶段的基础画法还不画它' }
+    : geo ? { ok: true } : { ok: false, reason: (it.count ?? objects?.length) ? '没有可画的几何（能查资料，不做空间计算）' : '没有对象' }
+  return { key: it.key, name: it.name, kind: it.kind, family: it.family, count: it.count, read: true, display, problems: it.problems ?? [] }
+}

@@ -1,0 +1,126 @@
+// 单一导入入口的后端（P8-F F3）：拖进一组文件 → 原件全部进资产库（先存，后面哪一步出错都不丢）→ 后台线程按登记表认格式 →
+//   每条来源从原件建读取缓存 → 逐层写清 已保存 / 已读取 / 可显示 / 缺依赖 / 限制；然后由调用方（地图 store）按「放到哪里」落地。
+//   这里不建场景、不写存档：只交回分析结果和「怎么放」的方案（纯数据），落地时 store 用已有的建图 / 加层 / 换底图动作 + 写来源记录。
+//   谁都不认得的文件也照样保存成一条「没有读取器」的来源（原件随存档 / 地图包带走），不丢、不冒充读出来了。
+import { docId } from '../ids'
+import { probeVideo } from '../sources/client'
+import { sourceDoc, type SourceDoc } from '../sources/records'
+import type { OriginalFile, SourceRecord } from '../sources/types'
+import type { Georef } from '../georef'
+import type { ImageImport } from '../import-registry'
+import type { MapContentService, SourceState } from './service'
+import type { LoadedSource } from './views'
+
+export interface ImportInput { path: string; file: Blob | ArrayBuffer }
+
+export interface ImportAnalysis {
+  batch: string
+  files: OriginalFile[]
+  /** 这一批的来源记录（还没挂到任何图上：uses 空）。 */
+  docs: SourceDoc[]
+  /** 每条来源的状态（顺序同 docs）。 */
+  states: SourceState[]
+  /** 读出来的内容（落地时要用：图片尺寸、配准、UVTT 原文）。 */
+  loaded: Record<string, LoadedSource>
+  problems: string[]
+}
+
+/** 没有读取器的原件：照样保存，状态如实写。 */
+export const NO_READER = 'none'
+
+export async function analyzeImport(svc: MapContentService, inputs: readonly ImportInput[], onStep?: (step: string, done: number, total: number) => void): Promise<ImportAnalysis> {
+  const batch = docId()
+  onStep?.('保存原件', 0, inputs.length)
+  const files = await svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file })))
+  onStep?.('认格式', 0, 1)
+  const claim = await svc.reader().claim(files)
+  const records: SourceRecord[] = [...claim.sources, ...claim.unread.map((p): SourceRecord => ({ id: crypto.randomUUID(), reader: NO_READER, entry: p, deps: [], open: {}, uses: [], view: {} }))]
+  // 工程引用的文件：既当工程的依赖，也各自一条来源，指回工程（不单独挂到图上，图上只显示工程的图层）
+  const parentOf = new Map<string, string>()
+  for (const s of records) if (s.reader === 'qgis') for (const d of s.deps) for (const x of records) if (x !== s && x.entry === d) parentOf.set(x.id, s.id)
+  const docs = records.map((s) => sourceDoc(s, files, batch, parentOf.has(s.id) ? { parent: parentOf.get(s.id)! } : {}))
+  // 视频尺寸 / 时长只有界面线程的视频元素读得到：建缓存时随请求带过去
+  const hints: Record<string, Record<string, unknown>> = {}
+  for (const d of docs.filter((x) => x.reader === 'video')) {
+    const input = inputs.find((x) => x.path === d.entry)
+    if (input) hints[d.id] = await probeVideo(input.file instanceof Blob ? input.file : new Blob([input.file]))
+  }
+  const states: SourceState[] = []
+  const loaded: Record<string, LoadedSource> = {}
+  for (const [i, d] of docs.entries()) {
+    onStep?.('读取', i, docs.length)
+    if (d.reader === NO_READER) { states.push({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: { ok: false, reason: '没有能读这个格式的读取器（原件已保存）' }, items: [], problems: [] }); continue }
+    // 主动导入：缓存没有就从原件建（只在这里和用户点「重新读取」时建）；预览只用目录，不读整份对象
+    const st = await svc.state(d, docs, { build: true, ...(hints[d.id] ? { hints: hints[d.id] } : {}) })
+    states.push(st)
+    if (st.read.ok) loaded[d.id] = await svc.open(d, docs)
+  }
+  return { batch, files, docs, states, loaded, problems: claim.problems }
+}
+
+// ───────── 怎么放（纯函数） ─────────
+export interface Placement {
+  /** 当底图的图片（一份 = 一层，按文件名排；名字 = 文件名，只当可改的建议；高度不编）。 */
+  levels: Array<{ source: string; name: string; image: ImageImport }>
+  /** 挂到图上的数据来源。 */
+  data: string[]
+  /** VTT 场景（UVTT / FVTT 场景 / FVTT 冒险里的场景）：由 store 按官方场景导入。 */
+  scenes: string[]
+  /** FVTT 日志（单独的日志 / 冒险里的日志）：进笔记库。 */
+  journal: string[]
+  /** 只保存、这一阶段不画的（PDF、视频、3D、高度图、没有读取器的…），状态里写了原因。 */
+  saved: string[]
+}
+
+const IMAGE_READERS = new Set(['image', 'svg'])
+/** GDAL 的地理变换（[左上 x, 每像素 x, 旋转, 左上 y, 旋转, 每像素 y]，按像素格角）→ 插件的仿射配准（同 world file 写法）。 */
+export function georefFromGdal(gt: unknown, crs?: string): Georef | undefined {
+  if (!Array.isArray(gt) || gt.length !== 6 || !gt.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined
+  const [c, a, b, f, d, e] = gt as number[]
+  if (a === 1 && b === 0 && c === 0 && d === 0 && e === 1 && f === 0) return undefined // GDAL 没有配准时给的默认值
+  return { kind: 'affine', a: a!, b: b!, c: c!, d: d!, e: e!, f: f!, source: 'gdal', ...(crs ? { crs } : {}) }
+}
+
+export function placementOf(a: ImportAnalysis): Placement {
+  const p: Placement = { levels: [], data: [], scenes: [], journal: [], saved: [] }
+  const stateOf = new Map(a.states.map((s) => [s.id, s]))
+  const byName = [...a.docs].sort((x, y) => x.entry.localeCompare(y.entry, undefined, { numeric: true, sensitivity: 'base' }))
+  for (const d of byName) {
+    const st = stateOf.get(d.id)
+    const l = a.loaded[d.id]
+    if (d.parent || !st?.read.ok || !l) { if (!d.parent) p.saved.push(d.id); continue }
+    if (IMAGE_READERS.has(d.reader)) {
+      const it = l.items[0]
+      const det = (it?.detail ?? {}) as { width?: number; height?: number; mime?: string; gdal?: { size?: number[]; geoTransform?: unknown; coordinateSystem?: { wkt?: string } } }
+      const width = det.width ?? det.gdal?.size?.[0], height = det.height ?? det.gdal?.size?.[1]
+      const f = d.files.find((x) => x.path === d.entry)!
+      if (!width || !height) { p.saved.push(d.id); continue }
+      const georef = georefFromGdal(det.gdal?.geoTransform, det.gdal?.coordinateSystem?.wkt)
+      p.levels.push({ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), image: { kind: 'image', name: d.name, width, height, src: f.asset, bytes: f.size, type: f.mime, ...(georef ? { georef } : {}) } })
+      continue
+    }
+    if (d.reader === 'uvtt') { p.scenes.push(d.id); continue }
+    if (d.reader === 'fvtt') {
+      const kinds = new Set(l.items.map((i) => i.kind))
+      if (kinds.has('Scene')) p.scenes.push(d.id)
+      if (kinds.has('JournalEntry')) p.journal.push(d.id)
+      if (!kinds.has('Scene') && !kinds.has('JournalEntry')) p.saved.push(d.id)
+      continue
+    }
+    if (st.items.some((i) => i.family === 'data')) p.data.push(d.id)
+    else p.saved.push(d.id)
+  }
+  return p
+}
+
+/**
+ * 落地时：这批来源挂到哪张图（这一层）。全部记下用途——只保存不显示的、工程引用的文件也挂上，存档 / 地图库 / 地图包才带得走它们的原件；
+ * 工程引用的文件（有 parent）不单独出图层，图上只出工程自己的图层（content/views.ts）。
+ */
+export function attachDocs(a: ImportAnalysis, scene: string, level: string | null, bases: ReadonlyMap<string, string> = new Map()): SourceDoc[] {
+  return a.docs.map((d) => {
+    const baseLevel = bases.get(d.id)
+    const uses = baseLevel ? [{ as: 'base' as const, scene, level: baseLevel }] : [{ as: 'data' as const, scene, ...(level ? { level } : {}) }]
+    return { ...d, uses }
+  })
+}

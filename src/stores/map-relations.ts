@@ -2,7 +2,8 @@
 //   不建关系表；规则全在 core/map/relations.ts，这里只接 store 的数据和写入口。只在 useMapStore 的 setup 里调用一次。
 import { computed, type ComputedRef } from 'vue'
 import { MAP_FLAG, type SceneData } from '../core/map/data'
-import { featureName, findFeature, setFeatureProps, type MapLayer } from '../core/map/layers'
+import { featureName, findFeature, type MapLayer } from '../core/map/layers'
+import { setFeatureProps } from '../core/map/content/write'
 import { withSceneFlag } from '../core/map/ops'
 import type { Note, NoteHolder } from '../core/map/journal'
 import type { LayerLink } from '../core/map/tavern-map/layer-types'
@@ -51,7 +52,7 @@ export function useMapRelations(d: MapRelationsDeps) {
     const hit = feature(h.key)
     const at = d.featurePoint(h.key)
     if (!hit || !at || !d.regionLayers.value.some((l) => l.id === hit.layer.id || l.scene === hit.layer.scene)) return []
-    return containingRegions(d.regionLayers.value, at, hit.layer.kind === 'region' ? h.key : undefined)
+    return containingRegions(d.regionLayers.value, at, hit.layer.spatial?.chain ? h.key : undefined)
   }
   function relatedOf(h: Holder): RelRow[] {
     const selfScene = h.kind === 'scene' ? h.id : feature(h.key)?.layer.scene ?? null

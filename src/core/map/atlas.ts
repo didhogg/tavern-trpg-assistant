@@ -1,6 +1,7 @@
 // 地图集（UNIT 2a 补，执行文档 P8-U2a补_地图集 §2）：地图集 = 官方顶层场景文件夹（Folder，type = Scene，没有上级）。
 // 只做计算 + 交回要写回的新 map 段；场景 / 文件夹字段由调用方交官方类洗（stores/map.ts）。
 // FVTT 导入带来的子文件夹原样保存，归属按「往上找到顶层」算。
+import { dropSceneSources } from './sources/records'
 import { mapBlockOf, readMap, type FolderData, type MapView, type SceneData } from './data'
 import { descendantsOf, effectiveParents } from './tree'
 import { withSceneFlag } from './ops'
@@ -128,7 +129,9 @@ export function deleteAtlas(raw: unknown, atlas: string, moveTo: string | null):
   const scenes = block.scenes.filter((s) => { const id = idOf(s); return !id || !ids.has(id) })
   const positions = block.positions.filter((p) => !(isObject(p) && typeof p.scene === 'string' && ids.has(p.scene)))
   const layers = block.layers.filter((l) => !(isObject(l) && typeof l.scene === 'string' && ids.has(l.scene)))
-  return { map: patch(raw, { folders, scenes, positions, layers }), changed: [] }
+  let map: Record<string, unknown> = patch(raw, { folders, scenes, positions, layers })
+  for (const id of ids) map = dropSceneSources(map, id)
+  return { map, changed: [] }
 }
 
 /**

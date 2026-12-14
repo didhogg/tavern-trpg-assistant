@@ -23,7 +23,7 @@ export function systemsIn(docs: BaseDocs): string[] {
     if (isObject(v.flags)) for (const k of Object.keys(v.flags)) if (!CORE_FLAGS.has(k)) out.add(k)
     for (const x of Object.values(v)) if (x && typeof x === 'object') walk(x)
   }
-  walk([docs.scene, docs.layers, docs.notes, docs.nfolders])
+  walk([docs.scene, docs.layers, docs.notes, docs.nfolders, docs.sources])
   return [...out].sort()
 }
 
@@ -67,7 +67,7 @@ export class MapLibrary {
     return frozen
   }
   private async manifest(v: MapVersionRecord): Promise<BaseDocs | null> {
-    const hashes = [v.scene, ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders]
+    const hashes = [v.scene, ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders, ...(v.sources ?? [])]
     const got = await this.db.mapObjects.bulkGet([...new Set(hashes)])
     const by = new Map(got.filter((o): o is MapObjectRecord => !!o).map((o) => [o.hash, o.data]))
     if (hashes.some((h) => !by.has(h))) return null
@@ -76,6 +76,7 @@ export class MapLibrary {
       layers: v.layers.map((l) => { const head = by.get(l.head)!; return { ...head, data: { ...(isObject(head.data) ? head.data : {}), features: l.features.map((h) => by.get(h)!) } } }),
       notes: v.notes.map((h) => by.get(h)!),
       nfolders: v.nfolders.map((h) => by.get(h)!),
+      sources: (v.sources ?? []).map((h) => by.get(h)!),
     }
   }
 
@@ -107,6 +108,7 @@ export class MapLibrary {
       layers: docs.layers.map((l) => ({ head: put(headOf(l)), features: featuresOf(l).map(put) })),
       notes: docs.notes.map(put),
       nfolders: docs.nfolders.map(put),
+      sources: docs.sources.map(put),
     }
   }
 
@@ -118,7 +120,7 @@ export class MapLibrary {
     const c = this.collector()
     const at = this.now()
     const body = original
-      ? { layer: layerOf(original, docs, c.put), scene: '', layers: [], notes: [], nfolders: [] }
+      ? { layer: layerOf(original, docs, c.put), scene: '', layers: [], notes: [], nfolders: [], sources: [] }
       : this.manifestOf(docs, c.put)
     // 和原始版本一模一样 = 就是原始版本
     if (original && 'layer' in body && !body.layer.set.length && !body.layer.drop.length) return (await this.db.mapVersions.get(first!))!
@@ -151,7 +153,7 @@ export class MapLibrary {
     if (!isOriginal && !original) throw new TrpgError('E_NOT_FOUND', '这张图的原始版本在本机缺了，没法覆盖')
     const c = this.collector()
     const at = this.now()
-    const body = isOriginal ? { ...this.manifestOf(docs, c.put), layer: undefined } : { layer: layerOf(original!, docs, c.put), scene: '', layers: [], notes: [], nfolders: [] }
+    const body = isOriginal ? { ...this.manifestOf(docs, c.put), layer: undefined } : { layer: layerOf(original!, docs, c.put), scene: '', layers: [], notes: [], nfolders: [], sources: [] }
     const rec: MapVersionRecord = { ...v, ...body, editedAt: at, ...(opts.note !== undefined ? { note: opts.note } : {}) }
     if (!rec.layer) delete rec.layer
     await this.db.transaction('rw', this.db.mapObjects, this.db.mapVersions, this.db.mapBases, async () => {
@@ -265,5 +267,5 @@ export class MapLibrary {
   }
 }
 
-const hashesOf = (v: MapVersionRecord): string[] => [...(v.layer ? [] : [v.scene]), ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders, ...(v.layer?.set.map(([, h]) => h) ?? [])]
+const hashesOf = (v: MapVersionRecord): string[] => [...(v.layer ? [] : [v.scene]), ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders, ...(v.sources ?? []), ...(v.layer?.set.map(([, h]) => h) ?? [])]
 export { idOf as docId }

@@ -12,6 +12,8 @@ export type MapBase =
   | { kind: 'none' }
   | { kind: 'image'; src: string; georef?: Georef }
   | { kind: 'tiles'; tiles: LayerTileConfig }
+  /** 没有底图图片、但楼层有地理配准（F3：只有数据的导入）：空白画布按数据坐标画。 */
+  | { kind: 'canvas'; georef: Georef }
   | { kind: 'unknown'; label: string }
 
 interface BaseKind { id: string; label: string; spaces: readonly LayerSpace[]; test: (b: MapBase) => boolean }
@@ -19,6 +21,7 @@ interface BaseKind { id: string; label: string; spaces: readonly LayerSpace[]; t
 export const MAP_BASE_KINDS: readonly BaseKind[] = [
   { id: 'image-georef', label: '图片（带地理配准）', spaces: ['px', 'lnglat'], test: (b) => b.kind === 'image' && !!b.georef },
   { id: 'image', label: '图片', spaces: ['px'], test: (b) => b.kind === 'image' },
+  { id: 'canvas-georef', label: '空白画布（按数据坐标）', spaces: ['px', 'lnglat'], test: (b) => b.kind === 'canvas' },
   { id: 'tiles-mercator', label: '瓦片（网墨卡托）', spaces: ['px', 'lnglat'], test: (b) => b.kind === 'tiles' && b.tiles.projection === 'webmercator' && !!b.tiles.worldBounds },
 ]
 const VIDEO = /\.(webm|mp4|m4v|ogv|mov)(\?|#|$)/i
@@ -29,7 +32,7 @@ export function baseOf(level: LevelData | null): MapBase {
   const tiles = pluginFlags(level).tiles
   if (tiles && typeof tiles === 'object') return { kind: 'tiles', tiles: tiles as LayerTileConfig }
   const src = backgroundOf(level)
-  if (!src) return { kind: 'none' }
+  if (!src) { const g = readGeoref(pluginFlags(level).georef); return g ? { kind: 'canvas', georef: g } : { kind: 'none' } }
   if (VIDEO.test(src)) return { kind: 'unknown', label: '视频底图' }
   const georef = readGeoref(pluginFlags(level).georef)
   return { kind: 'image', src, ...(georef ? { georef } : {}) }
@@ -47,29 +50,34 @@ const SPACE_LABEL: Record<LayerSpace, string> = { px: '像素坐标', lnglat: '�
 
 /** 一层数据在这个底图上：ok = 画；no-base = 没底图不画（左栏照列，不算错）；mismatch = 对不上（横幅 + 感叹号）。 */
 export type DrawState = { state: 'ok' } | { state: 'no-base' } | { state: 'mismatch'; reason: string }
-export function drawState(base: MapBase, layer: Pick<MapLayer, 'space'>): DrawState {
+const isWkt = (s: string): boolean => /^[A-Z_]+\[/i.test(s.trim())
+const squash = (s: string): string => s.replace(/\s+/g, '')
+export function drawState(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'>): DrawState {
   if (base.kind === 'none') return { state: 'no-base' }
   const k = kindOf(base)
   if (!k) return { state: 'mismatch', reason: `底图是「${baseLabel(base)}」，画不了数据` }
   if (!k.spaces.includes(layer.space)) return { state: 'mismatch', reason: `数据是${SPACE_LABEL[layer.space]}，底图「${k.label}」画不了` }
+  // 新来源带着自己的坐标系：和底图配准的坐标系都是坐标定义原文（WKT）且不一样 = 对不上（这次不做投影换算，如实报，不硬画）
+  const g = base.kind === 'image' || base.kind === 'canvas' ? base.georef : undefined
+  if (layer.space === 'lnglat' && layer.crs && g?.crs && isWkt(layer.crs) && isWkt(g.crs) && squash(layer.crs) !== squash(g.crs)) return { state: 'mismatch', reason: '数据和底图的坐标系不同，这一阶段不做投影换算' }
   return { state: 'ok' }
 }
 
 /** 一层数据的坐标 → 场景像素（经纬度的数据在网墨卡托瓦片底图上换算；像素原样）。画不了的 = null。 */
-export function toScenePx(base: MapBase, layer: Pick<MapLayer, 'space'>): ((x: number, y: number) => [number, number]) | null {
+export function toScenePx(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'>): ((x: number, y: number) => [number, number]) | null {
   if (drawState(base, layer).state !== 'ok') return null
   if (layer.space === 'px') return (x, y) => [x, y]
-  if (base.kind === 'image' && base.georef) return geoToPx(base.georef)
+  if ((base.kind === 'image' || base.kind === 'canvas') && base.georef) return geoToPx(base.georef)
   if (base.kind !== 'tiles') return null
   const f = mercatorFrame(base.tiles)
   return (lng, lat) => { const w = lngLatToWorld(lng, lat); const p = worldToPixel(f, w.wx, w.wy); return [p.x, p.y] }
 }
 
 /** 反过来：场景像素 → 这一层数据自己的坐标（画图编辑写回用）。画不了的 = null。 */
-export function fromScenePx(base: MapBase, layer: Pick<MapLayer, 'space'>): ((x: number, y: number) => [number, number]) | null {
+export function fromScenePx(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'>): ((x: number, y: number) => [number, number]) | null {
   if (drawState(base, layer).state !== 'ok') return null
   if (layer.space === 'px') return (x, y) => [x, y]
-  if (base.kind === 'image' && base.georef) return pxToGeo(base.georef)
+  if ((base.kind === 'image' || base.kind === 'canvas') && base.georef) return pxToGeo(base.georef)
   if (base.kind !== 'tiles') return null
   const f = mercatorFrame(base.tiles)
   return (x, y) => { const w = pixelToWorld(f, x, y); return worldToLngLat(w.wx, w.wy) }

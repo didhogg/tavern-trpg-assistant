@@ -64,25 +64,75 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 
 /** FVTT 场景导出：有名字，且有场景才有的字段（楼层 / 墙 / 网格 + 底图）。单个或一组。 */
 export function fvttScenesOf(raw: unknown): Record<string, unknown>[] {
-  const isScene = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v.name === 'string' && (Array.isArray(v.levels) || Array.isArray(v.walls) || (isObj(v.grid) && ('background' in v || 'img' in v || 'width' in v)))
   const list = Array.isArray(raw) ? raw : [raw]
-  return list.length && list.every(isScene) ? list : []
+  return list.length && list.every(isFvttScene) ? list : []
+}
+const isFvttScene = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v.name === 'string' && (Array.isArray(v.levels) || Array.isArray(v.walls) || (isObj(v.grid) && ('background' in v || 'img' in v || 'width' in v)))
+/** FVTT 日志（JournalEntry）：有名字、有 pages 数组（v10 起的日志页）。 */
+const isFvttJournal = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v.name === 'string' && typeof v._id === 'string' && Array.isArray(v.pages)
+/** FVTT 冒险（Adventure 文档）：官方 Adventure 的嵌入集合字段（BaseAdventure 的 schema）。 */
+export const ADVENTURE_COLLECTIONS = ['scenes', 'journal', 'actors', 'items', 'tables', 'macros', 'cards', 'playlists', 'combats', 'folders'] as const
+const isFvttAdventure = (v: unknown): v is Record<string, unknown> => {
+  if (!isObj(v) || typeof v.name !== 'string' || isFvttScene(v)) return false
+  const d = v as Record<string, unknown>
+  return Array.isArray(d.scenes) || Array.isArray(d.journal)
 }
 
-/** FVTT 场景：场景本身一项（编号 _id）；每个场景里带 _id 的内嵌集合（walls、lights、tokens、levels…有什么列什么）各一项，编号仍是 _id。 */
-export function readFvtt(raw: unknown): JsonRead {
-  const scenes = fvttScenesOf(raw)
-  const items: CatalogItem[] = [{ key: 'scenes', name: 'scenes', kind: 'Scene', family: 'data', count: scenes.length, detail: {} }]
-  const objects = new Map<string, Array<{ id: string | number; value: unknown }>>([['scenes', scenes.map((s) => ({ id: s._id as string, value: s }))]])
-  for (const s of scenes) {
-    for (const [k, v] of Object.entries(s)) {
-      if (!Array.isArray(v) || !v.length || !v.every((x) => isObj(x) && typeof x._id === 'string')) continue
-      const item = `${String(s._id)}/${k}`
-      items.push({ key: item, name: `${String(s.name)} · ${k}`, kind: k, family: 'data', count: v.length, detail: { scene: s._id } })
-      objects.set(item, v.map((x) => ({ id: (x as { _id: string })._id, value: x })))
+/** 这份 JSON 是哪种 FVTT 文档导出（单个或一组同类）；都不是 = null。 */
+export function fvttKindOf(raw: unknown): 'Scene' | 'JournalEntry' | 'Adventure' | null {
+  const list = Array.isArray(raw) ? raw : [raw]
+  if (!list.length) return null
+  if (list.every(isFvttScene)) return 'Scene'
+  if (list.every(isFvttJournal)) return 'JournalEntry'
+  if (!Array.isArray(raw) && isFvttAdventure(raw)) return 'Adventure'
+  return null
+}
+
+const withIds = (v: unknown): v is Array<{ _id: string }> => Array.isArray(v) && v.every((x) => isObj(x) && typeof x._id === 'string')
+/** 一组文档的每个嵌入集合（墙、灯、日志页…有 _id 的数组）各一项，编号仍是 _id。 */
+function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], objects: JsonRead['objects']): void {
+  for (const d of docs) {
+    for (const [k, v] of Object.entries(d)) {
+      if (!withIds(v) || !v.length) continue
+      const item = `${String(d._id)}/${k}`
+      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, family: 'data', count: v.length, detail: { parent: d._id } })
+      objects.set(item, v.map((x) => ({ id: x._id, value: x })))
     }
   }
-  return { items, objects, root: Array.isArray(raw) ? { list: true } : {}, problems: [] }
+}
+
+/**
+ * FVTT 文档导出（场景 / 日志 / 冒险），按 Foundry 自己的文档结构分项：
+ *   场景 → scenes（Scene 原样，编号 _id）；日志 → journal（JournalEntry 原样）；冒险 → 它的每个嵌入集合各一项（scenes、journal、actors…），冒险自己的字段进 root。
+ *   每个场景 / 日志里带 _id 的内嵌集合（walls、lights、pages…）再各一项。名字字段 = Foundry 文档的 name（格式自己定义的名字）。
+ */
+export function readFvtt(raw: unknown): JsonRead {
+  const kind = fvttKindOf(raw)
+  const items: CatalogItem[] = []
+  const objects: JsonRead['objects'] = new Map()
+  const naming = { field: 'name', by: 'format' }
+  const collection = (key: string, docKind: string, docs: Array<Record<string, unknown>>): void => {
+    items.push({ key, name: key, kind: docKind, family: 'data', count: docs.length, detail: { naming } })
+    objects.set(key, docs.map((d) => ({ id: d._id as string, value: d })))
+  }
+  const list = (Array.isArray(raw) ? raw : [raw]) as Array<Record<string, unknown>>
+  if (kind === 'Scene') { collection('scenes', 'Scene', list); embedded(list, items, objects); return { items, objects, root: { documentName: 'Scene', ...(Array.isArray(raw) ? { list: true } : {}) }, problems: [] } }
+  if (kind === 'JournalEntry') { collection('journal', 'JournalEntry', list); embedded(list, items, objects); return { items, objects, root: { documentName: 'JournalEntry', ...(Array.isArray(raw) ? { list: true } : {}) }, problems: [] } }
+  if (kind === 'Adventure') {
+    const adv = raw as Record<string, unknown>
+    const problems: string[] = []
+    const root: Record<string, unknown> = { documentName: 'Adventure' }
+    for (const [k, v] of Object.entries(adv)) {
+      if ((ADVENTURE_COLLECTIONS as readonly string[]).includes(k) && Array.isArray(v)) {
+        if (!withIds(v)) { problems.push(`冒险的「${k}」里有没 _id 的文档，这一项原样留在原件里、没有分项`); root[k] = { count: v.length }; continue }
+        const docKind = { scenes: 'Scene', journal: 'JournalEntry', actors: 'Actor', items: 'Item', tables: 'RollTable', macros: 'Macro', cards: 'Cards', playlists: 'Playlist', combats: 'Combat', folders: 'Folder' }[k as (typeof ADVENTURE_COLLECTIONS)[number]]
+        collection(k, docKind, v as Array<Record<string, unknown>>)
+        if (k === 'scenes' || k === 'journal') embedded(v as Array<Record<string, unknown>>, items, objects)
+      } else root[k] = v
+    }
+    return { items, objects, root, problems }
+  }
+  return { items, objects, root: {}, problems: ['不是认得的 FVTT 文档导出（场景 / 日志 / 冒险）'] }
 }
 
 /** TopoJSON（规范 1.0）：每个命名对象一项；几何对象编号有 id 且不重复用 id，否则原顺序号；arcs / transform / bbox 原样进 root（拓扑不展开）。 */

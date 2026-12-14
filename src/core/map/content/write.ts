@@ -1,0 +1,131 @@
+// 统一写入（P8-F F3）：地图里改要素 / 删要素 / 改形状 / 撤销重做 / 改图层 / 删图层，旧导入、手画、新来源走同一组函数。
+//   旧导入、手画 = 存档 map.layers[]，照原来的纯函数改（core/map/layers.ts）；
+//   新来源 = 只写来源记录里对原对象的修改（edits：jsonDiff 写法的差别；删除 = 删除标记），原件、读取缓存一个字节不动，
+//   也绝不拿显示缓存整份覆盖原对象——差别只记改了的键，形状改了才记新形状。
+//   撤销 / 重做按「这条修改的原样」整条换回：新来源换回的是 edits 里这一格，不是缓存里的要素。
+import type { Geometry } from 'geojson'
+import { clone, isObject } from '../../saves/state'
+import * as legacy from '../layers'
+import type { LayerStyle } from '../layers'
+import { DELETED, editKey, patchSource, setLayerSettings, type Doc, type SourceDoc } from '../sources/records'
+import type { LayerSetting } from '../sources/types'
+import { parseSourceLayerId } from './views'
+
+/** 撤销记录里新来源要素的原样：这条修改本身（null = 没改过）。 */
+const EDIT = '$edit'
+
+function editsOf(raw: unknown, source: string): Record<string, Doc> {
+  const s = (isObject(raw) && Array.isArray(raw.sources) ? raw.sources : []).find((x) => isObject(x) && x.id === source) as SourceDoc | undefined
+  if (!s) throw new Error(`找不到来源：${source}`)
+  return s.edits ?? {}
+}
+/** 改一条来源里几个原对象的修改（fn 拿到当前这格、交回新的；交回 null / 空 = 去掉这格）。 */
+function editObjects(raw: unknown, source: string, item: string, ids: readonly string[], fn: (cur: Doc | undefined) => Doc | null): Record<string, unknown> {
+  return patchSource(raw, source, (s) => {
+    const edits = { ...(s.edits ?? {}) }
+    for (const id of ids) {
+      const k = editKey(item, id)
+      const next = fn(edits[k] ? clone(edits[k]) : undefined)
+      if (next && Object.keys(next).length) edits[k] = next; else delete edits[k]
+    }
+    const { edits: _e, ...rest } = s
+    return Object.keys(edits).length ? { ...rest, edits } : rest
+  })
+}
+
+/** 批量改要素属性（只改给的键；值 = undefined 删掉这个键）。新来源：记成属性差别，原属性不动。 */
+export function setFeatureProps(raw: unknown, layerId: string, ids: readonly string[], props: Record<string, unknown>): Record<string, unknown> {
+  const src = parseSourceLayerId(layerId)
+  if (!src) return legacy.setFeatureProps(raw, layerId, ids, props)
+  return editObjects(raw, src.source, src.item, ids, (cur) => {
+    const e: Doc = cur ?? {}
+    if (e[DELETED]) return e
+    const p: Doc = isObject(e.properties) ? { ...e.properties } : {}
+    for (const [k, v] of Object.entries(props)) {
+      delete p[k]; delete p[`-=${k}`]
+      // 整个值换掉（同旧数据 setFeatureProps）：值是对象时先记删除再记新值，叠的时候不会和原值逐键合并
+      if (v === undefined) p[`-=${k}`] = null
+      else { if (isObject(v)) p[`-=${k}`] = null; p[k] = clone(v) }
+    }
+    return { ...e, properties: p }
+  })
+}
+
+/** 批量删要素。新来源：记删除标记（原件里还在，[还原] = 去掉标记）。 */
+export function deleteFeatures(raw: unknown, layerId: string, ids: readonly string[]): Record<string, unknown> {
+  const src = parseSourceLayerId(layerId)
+  if (!src) return legacy.deleteFeatures(raw, layerId, ids)
+  return editObjects(raw, src.source, src.item, ids, (cur) => ({ ...(cur ?? {}), [DELETED]: true }))
+}
+
+/** 换一条要素的形状。旧数据：第一次改时把原形状记进要素（keepOrigin）；新来源：原形状本来就在原件里，只记新形状。 */
+export function setFeatureGeometry(raw: unknown, layerId: string, id: string, geometry: Geometry, keepOrigin: boolean): Record<string, unknown> {
+  const src = parseSourceLayerId(layerId)
+  if (!src) return legacy.setFeatureGeometry(raw, layerId, id, geometry, keepOrigin)
+  return editObjects(raw, src.source, src.item, [id], (cur) => ({ ...(cur ?? {}), geometry: clone(geometry) }))
+}
+
+/** 恢复原位。新来源：去掉记下的新形状（属性的修改留着）。 */
+export function restoreFeature(raw: unknown, layerId: string, id: string): Record<string, unknown> {
+  const src = parseSourceLayerId(layerId)
+  if (!src) return legacy.restoreFeature(raw, layerId, id)
+  return editObjects(raw, src.source, src.item, [id], (cur) => { if (!cur) return null; const { geometry: _g, ...rest } = cur; return rest })
+}
+
+/** 一条要素的原样（撤销记录用）。新来源：这条修改本身（没改过 = { $edit: null }）。 */
+export function rawFeature(raw: unknown, layerId: string, id: string): Record<string, unknown> | null {
+  const src = parseSourceLayerId(layerId)
+  if (!src) return legacy.rawFeature(raw, layerId, id)
+  const e = editsOf(raw, src.source)[editKey(src.item, id)]
+  return { [EDIT]: e ? clone(e) : null }
+}
+
+/** 撤销 / 重做：整条换回给的原样。新来源：这条修改整格换回（null = 去掉修改，回到原件的样子）。 */
+export function putRawFeature(raw: unknown, layerId: string, id: string, feature: Record<string, unknown> | null): Record<string, unknown> {
+  const src = parseSourceLayerId(layerId)
+  if (!src) return legacy.putRawFeature(raw, layerId, id, feature)
+  const e = feature && isObject(feature[EDIT]) ? feature[EDIT] as Doc : null
+  return editObjects(raw, src.source, src.item, [id], () => (e ? clone(e) : null))
+}
+
+/** 删一层。新来源：这张图上不再显示这个子层（删除标记，原件和来源里其他子层不动）。 */
+export function deleteLayer(raw: unknown, layerId: string): Record<string, unknown> {
+  const src = parseSourceLayerId(layerId)
+  if (!src) return legacy.deleteLayer(raw, layerId)
+  return setLayerSettings(raw, [src], { removed: true })
+}
+
+/** 改一层自己的字段（名字、样式）。新来源：记进子层设置（不改原件里的图层名）。 */
+export function patchLayer(raw: unknown, layerId: string, patch: { name?: string; style?: LayerStyle; level?: string | null }): Record<string, unknown> {
+  const src = parseSourceLayerId(layerId)
+  if (!src) return legacy.patchLayer(raw, layerId, patch)
+  if (patch.level !== undefined) throw new Error('新来源的子层挂在哪一层由来源的用途定，不在图层上改')
+  return setLayerSettings(raw, [src], { ...(patch.name !== undefined ? { label: patch.name } : {}), ...(patch.style !== undefined ? { style: patch.style } : {}) })
+}
+
+/** 子层的空间计算和名称字段（可以一次给多层）。旧数据记在图层自己身上（spatial / fields.name），新来源记在子层设置里。值 = undefined 回到默认。 */
+export type SpatialChange = Partial<Pick<LayerSetting, 'nearby' | 'chain' | 'name'>>
+export function setLayerSpatial(raw: unknown, layerIds: readonly string[], change: SpatialChange): Record<string, unknown> {
+  const sources = layerIds.map(parseSourceLayerId).filter((x): x is { source: string; item: string } => !!x)
+  let next: Record<string, unknown> = sources.length ? setLayerSettings(raw, sources, change) : { ...(isObject(raw) ? raw : {}) }
+  const others = new Set(layerIds.filter((id) => !parseSourceLayerId(id)))
+  if (!others.size) return next
+  const list = Array.isArray(next.layers) ? next.layers : []
+  let found = 0
+  next = {
+    ...next,
+    layers: list.map((l) => {
+      if (!isObject(l) || !others.has(String(l.id))) return l
+      found++
+      const spatial: Doc = isObject(l.spatial) ? { ...l.spatial } : {}
+      for (const k of ['nearby', 'chain'] as const) if (k in change) { if (change[k] === undefined) delete spatial[k]; else spatial[k] = change[k] }
+      const fields: Doc = isObject(l.fields) ? { ...l.fields } : {}
+      if ('name' in change) { if (change.name === undefined) delete fields.name; else fields.name = change.name }
+      const out: Doc = { ...l, fields }
+      if (Object.keys(spatial).length) out.spatial = spatial; else delete out.spatial
+      return out
+    }),
+  }
+  if (found !== others.size) throw new Error('有图层找不到，没有改')
+  return next
+}

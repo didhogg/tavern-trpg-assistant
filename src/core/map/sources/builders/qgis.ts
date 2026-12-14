@@ -65,7 +65,7 @@ export const buildQgis: Builder = async (ctx, key, src) => {
           }
         }
       }
-      const item = layerItem(l, plan, count, extra)
+      const item = layerItem(l, plan, count, extra, p.root.layerTree)
       if (target) item.detail.target = target
       items.push(item)
       await breathe(ctx)

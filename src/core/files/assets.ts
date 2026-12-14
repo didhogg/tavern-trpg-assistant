@@ -17,3 +17,16 @@ export function collectAssetHashes(value: unknown, out: Set<string> = new Set())
   }
   return out
 }
+
+/**
+ * 地图原件（P8-F F3）：来源记录原件表里的文件（{ hash, path, asset… }，asset 指着同一个哈希）。
+ * 原件可以是任何格式（GeoPackage、Shapefile、PDF…），不是图片；导入存档 / 地图包时这些文件按哈希校验内容，不按图片校验。
+ */
+export function collectOriginalHashes(value: unknown, out: Set<string> = new Set()): Set<string> {
+  if (Array.isArray(value)) { for (const item of value) collectOriginalHashes(item, out); return out }
+  if (!value || typeof value !== 'object') return out
+  const o = value as { hash?: unknown; path?: unknown; asset?: unknown }
+  if (typeof o.hash === 'string' && typeof o.path === 'string' && assetHashOf(o.asset) === o.hash) out.add(o.hash)
+  for (const item of Object.values(value)) if (item && typeof item === 'object') collectOriginalHashes(item, out)
+  return out
+}

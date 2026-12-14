@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useMapStore } from '../../../stores/map'
-import { categoryName, featureCategory, featureName, LAYER_KINDS } from '../../../core/map/layers'
+import { categoryName, featureCategory, featureName, LAYER_KINDS, SOURCE_FEATURE, selectKindOf } from '../../../core/map/layers'
 import Checkbox from '../../kit/Checkbox.vue'
 import Icon from '../../kit/Icon.vue'
 import { formatCellDistance } from '../../../core/map/grid'
@@ -29,11 +29,11 @@ const rows = computed(() => filtered.value.slice(0,limit.value).flatMap(row => {
   const hit = map.featureAt(row.key)
   if (!hit) return []
   const { layer, feature } = hit
-  const kind = LAYER_KINDS.find(k => k.kind === layer.kind)!
+  const kind = LAYER_KINDS.find(k => k.kind === layer.kind) ?? SOURCE_FEATURE
   const category = categoryName(layer,featureCategory(layer,feature)) ?? kind.label
   const cells = cellsOf(row.distancePercent / 100)
   const detail = [row.adjacent ? '相邻' + category : category, cells === null ? +row.distancePercent.toFixed(2) + '%' : formatCellDistance(cells, map.gridOn), row.direction]
-  return [{ key: row.key, name: featureName(layer, feature), detail: detail.join(' · '), icon: kind.icon, kind: layer.kind }]
+  return [{ key: row.key, name: featureName(layer, feature), detail: detail.join(' · '), icon: kind.icon, kind: selectKindOf(layer) }]
 }))
 function select(key: string, kind: string) {
   const p = map.nearby.find(row => row.key === key)?.location ?? map.featurePoint(key)

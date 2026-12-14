@@ -11,6 +11,7 @@ function base(over: { features?: Doc[]; notes?: Doc[]; sceneName?: string } = {}
     layers: [{ id: 'L1', scene: 'S1', name: '地点', kind: 'place', space: 'px', fields: { name: 'name' }, style: {}, data: { type: 'FeatureCollection', features: over.features ?? [feat('f1', '旅店', { note: 'N1' }), feat('f2', '铁匠铺'), feat('f3', '杂货店')] } }],
     notes: over.notes ?? [{ _id: 'N1', name: '旅店笔记', folder: 'F1', pages: [{ _id: 'p1', name: '', type: 'text', flags: { 'trpg-assistant': { entries: ['老板{@link 杜尔南|trpg:person/P7}'] } } }] }],
     nfolders: [{ _id: 'F1', name: '来源 · 城', type: 'JournalEntry', folder: null }],
+    sources: [],
   })
 }
 const V1 = base()

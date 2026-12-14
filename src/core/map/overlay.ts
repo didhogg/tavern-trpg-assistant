@@ -10,8 +10,8 @@ export type Doc = Record<string, unknown>
 /** 用了哪张底本的哪个版本（name：缺底本时给界面显示用）。 */
 export interface MapRef { map: string; version: string; name?: string }
 /** 一个底本版本读出来的条目（场景 / 图层（含要素）/ 笔记 / 笔记文件夹），都已深冻结。 */
-export interface BaseDocs { scene: Doc; layers: Doc[]; notes: Doc[]; nfolders: Doc[] }
-/** 一张底本图的修正。键：layer:编号 / feature:图层/要素 / note:编号 / nfolder:编号。 */
+export interface BaseDocs { scene: Doc; layers: Doc[]; notes: Doc[]; nfolders: Doc[]; sources: Doc[] }
+/** 一张底本图的修正。键：layer:编号 / feature:图层/要素 / note:编号 / nfolder:编号 / source:编号（来源记录，F3）。 */
 export interface MapPatch {
   /** 场景本身的差别。 */
   scene?: Doc
@@ -28,7 +28,7 @@ export interface MapPatch {
 }
 export type BaseLookup = (version: string) => BaseDocs | undefined
 
-const ARRAYS = ['scenes', 'layers', 'journal', 'folders'] as const
+const ARRAYS = ['scenes', 'layers', 'journal', 'folders', 'sources'] as const
 const idOf = (d: unknown): string | null => (isObject(d) && typeof d._id === 'string' ? d._id : isObject(d) && typeof d.id === 'string' ? d.id : null)
 const featuresOf = (layer: Doc): Doc[] => (isObject(layer.data) && Array.isArray(layer.data.features) ? layer.data.features as Doc[] : [])
 /** 要素编号：官方 id；没有 id 的老数据按位置（同 layers.ts readLayers 的 #序号）。 */
@@ -87,7 +87,7 @@ function ordered<T>(items: T[], key: (t: T) => string, order: string[] | undefin
 }
 
 /** 一张底本图合成后的条目。 */
-function composeOne(base: BaseDocs, patch: MapPatch): { scene: Doc; layers: Doc[]; notes: Doc[]; nfolders: Doc[] } {
+function composeOne(base: BaseDocs, patch: MapPatch): { scene: Doc; layers: Doc[]; notes: Doc[]; nfolders: Doc[]; sources: Doc[] } {
   const docs = patch.docs ?? {}
   const removed = new Set(patch.removed ?? [])
   const scene = applyDoc(base.scene, patch.scene)
@@ -104,7 +104,8 @@ function composeOne(base: BaseDocs, patch: MapPatch): { scene: Doc; layers: Doc[
   })
   const notes = ordered(base.notes.filter((n) => !removed.has(`note:${idOf(n)}`)), (n) => idOf(n) ?? '', patch.order?.notes).map((n) => applyDoc(n, docs[`note:${idOf(n)}`]))
   const nfolders = base.nfolders.filter((f) => !removed.has(`nfolder:${idOf(f)}`)).map((f) => applyDoc(f, docs[`nfolder:${idOf(f)}`]))
-  return { scene, layers, notes, nfolders }
+  const sources = (base.sources ?? []).filter((x) => !removed.has(`source:${idOf(x)}`)).map((x) => applyDoc(x, docs[`source:${idOf(x)}`]))
+  return { scene, layers, notes, nfolders, sources }
 }
 // 图层头 + 要素清单 → 合成的图层（同样按对象缓存，要素清单的每一项都相同就沿用上次的结果）
 const layerCache = new WeakMap<Doc, { features: Doc[]; out: Doc }>()
@@ -135,7 +136,7 @@ export function composeMap(stored: unknown, lookup: BaseLookup): Composed {
   if (!refs.length) { const { patches: _p, ...rest } = src; return { block: rest, missing: [], baseScenes } }
   const patches = patchesOf(src)
   const missing: MapRef[] = []
-  const scenes: Doc[] = [], layers: Doc[] = [], notes: Doc[] = [], nfolders: Doc[] = []
+  const scenes: Doc[] = [], layers: Doc[] = [], notes: Doc[] = [], nfolders: Doc[] = [], sources: Doc[] = []
   for (const ref of refs) {
     const base = lookup(ref.version)
     if (!base) { missing.push(ref); continue }
@@ -143,10 +144,10 @@ export function composeMap(stored: unknown, lookup: BaseLookup): Composed {
     if (patch.gone) continue
     const one = composeOne(base, patch)
     baseScenes.set(idOf(one.scene) ?? ref.map, ref.map)
-    scenes.push(one.scene); layers.push(...one.layers); notes.push(...one.notes); nfolders.push(...one.nfolders)
+    scenes.push(one.scene); layers.push(...one.layers); notes.push(...one.notes); nfolders.push(...one.nfolders); sources.push(...one.sources)
   }
   // 本分支里和底本同编号的条目不再重复列（例：整张图移出时笔记留成了本分支的，之后又还原了这张图）
-  const taken = new Set([...scenes, ...layers, ...notes].map(idOf))
+  const taken = new Set([...scenes, ...layers, ...notes, ...sources].map(idOf))
   const arr = (k: string): unknown[] => (Array.isArray(src[k]) ? (src[k] as unknown[]).filter((d) => k === 'folders' || !taken.has(idOf(d))) : [])
   const { patches: _p, ...rest } = src
   const branchFolderIds = new Set(arr('folders').map(idOf))
@@ -156,6 +157,7 @@ export function composeMap(stored: unknown, lookup: BaseLookup): Composed {
     layers: [...layers, ...arr('layers')],
     journal: [...notes, ...arr('journal')],
     folders: [...arr('folders'), ...nfolders.filter((f) => !branchFolderIds.has(idOf(f)))],
+    ...(sources.length || Array.isArray(src.sources) ? { sources: [...sources, ...arr('sources')] } : {}),
   }
   return { block, missing, baseScenes }
 }
@@ -170,7 +172,7 @@ export function splitMap(block: unknown, lookup: BaseLookup, prevPatches: Record
   if (!refs.length) { const { patches: _p, ...rest } = src; return rest }
   const arr = (k: string): Doc[] => (Array.isArray(src[k]) ? (src[k] as unknown[]).filter(isObject) as Doc[] : [])
   const byId = (list: Doc[]) => new Map(list.map((d) => [idOf(d) ?? '', d]))
-  const scenes = byId(arr('scenes')), layers = byId(arr('layers')), notes = byId(arr('journal')), folders = byId(arr('folders'))
+  const scenes = byId(arr('scenes')), layers = byId(arr('layers')), notes = byId(arr('journal')), folders = byId(arr('folders')), sources = byId(arr('sources'))
   const claimed = new Set<Doc>()
   const patches: Record<string, MapPatch> = {}
   for (const ref of refs) {
@@ -233,6 +235,15 @@ export function splitMap(block: unknown, lookup: BaseLookup, prevPatches: Record
       claimed.add(now)
       const d = diffOf(bf, now)
       if (Object.keys(d).length) docs[`nfolder:${id}`] = d
+    }
+    // 来源记录（F3）：子层设置、对原对象的修改都在记录里，按差别写
+    for (const bs of base.sources ?? []) {
+      const id = idOf(bs) ?? ''
+      const now = sources.get(id)
+      if (!now) { removed.push(`source:${id}`); continue }
+      claimed.add(now)
+      const d = diffOf(bs, now)
+      if (Object.keys(d).length) docs[`source:${id}`] = d
     }
     if (Object.keys(docs).length) p.docs = docs
     if (removed.length) p.removed = removed

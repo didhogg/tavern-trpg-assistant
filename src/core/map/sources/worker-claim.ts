@@ -4,7 +4,7 @@
 //   工程引用到的文件既当工程的依赖，也各自单独成一条来源（v2 §7）。
 import type { TrpgDatabase } from '../../db'
 import { sniffImageMime } from '../../files/images'
-import { fvttScenesOf, isGeoJson, isUvttName, tilesetUris } from './readers/json'
+import { fvttKindOf, isGeoJson, isUvttName, tilesetUris } from './readers/json'
 import { planLayer, projectText, readProject } from './readers/qgis'
 import { closeDataset, fileList, openDataset, startGdal, type Gdal } from './readers/gdal'
 import type { OriginalFile, SourceRecord } from './types'
@@ -69,7 +69,7 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
       let raw: Record<string, unknown>
       try { raw = JSON.parse(new TextDecoder().decode(await bytesOf(f))) as Record<string, unknown> } catch { continue }
       const asset = raw && typeof raw === 'object' ? raw.asset as { version?: unknown } | undefined : undefined
-      if (fvttScenesOf(raw).length) add('fvtt', f)
+      if (fvttKindOf(raw)) add('fvtt', f)
       else if (isGeoJson(raw)) add('geojson', f)
       else if (raw.type === 'Topology') add('topojson', f)
       else if (raw.type === 'CityJSON') add('cityjson', f)

@@ -32,8 +32,27 @@ export interface SourceRecord {
   /** 读法参数（只记怎么读：表名、筛选条件、CSV 经纬列…）；没有就是空。 */
   open: Record<string, unknown>
   uses: SourceUse[]
-  /** 子层显示状态（原子层编号 → 开关 / 顺序），用户改了才有；原件里的默认值不抄过来。 */
-  view: Record<string, { visible?: boolean; order?: number }>
+  /** 子层设置（原子层编号 → 设置），用户改了才有；原件里的默认值不抄过来。 */
+  view: Record<string, LayerSetting>
+}
+
+/**
+ * 一个子层的设置（F3，驾驶员 12-14 批）：显示开关和空间计算各管各的。
+ *   nearby：参与附近查询；chain：参与位置链（当「所在范围」）；name：名称字段（只指一列，不改原属性和字段名）。
+ *   没写 = 按默认（见 core/map/content/settings.ts）。
+ */
+export interface LayerSetting {
+  visible?: boolean
+  order?: number
+  nearby?: boolean
+  chain?: boolean
+  name?: string
+  /** 用户给这个子层起的名字（不改原件里的名字）。 */
+  label?: string
+  /** 显示样式（颜色、透明度…），只管画，不进原件。 */
+  style?: Record<string, unknown>
+  /** 用户从这张图上删掉了这个子层（原件和其余子层不动，去掉这个标记 = 还原）。 */
+  removed?: boolean
 }
 
 /** 一次导入：原件表 + 由它生成的来源记录。 */

@@ -2,7 +2,8 @@
 // 加上参考图（ref-images.ts：要素 properties.images / 地图 Scene flags / 没挂接的笔记自己）。只在 useMapStore 的 setup 里调用一次，交回的动作并进 map store。
 import { computed, type ComputedRef } from 'vue'
 import { MAP_FLAG, type SceneData } from '../core/map/data'
-import { featureName, findFeature, setFeatureProps, type MapLayer } from '../core/map/layers'
+import { featureName, findFeature, type MapLayer } from '../core/map/layers'
+import { setFeatureProps } from '../core/map/content/write'
 import { addFolder, replaceFolder } from '../core/map/atlas'
 import { withSceneFlag } from '../core/map/ops'
 import { docId } from '../core/map/ids'

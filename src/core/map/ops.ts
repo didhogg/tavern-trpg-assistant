@@ -1,6 +1,7 @@
 // 地图块的增删改（P8-1）：纯函数，输入存档里的原样 map 段，交回要写回的新 map 段。
 // 场景本身的字段由调用方先交结算小窗官方 Scene 类洗过（stores/map.ts）；这里只管放进去 / 拿出来 / 改插件 flags。
 // 只替换动到的那几个数组，map 段里其它键（包括读不懂的）原样留着。
+import { dropSceneSources } from './sources/records'
 import { MAP_FLAG, mapBlockOf, readMap, type MapGroup, type MapBlock, type SceneData } from './data'
 import { effectiveParents } from './tree'
 
@@ -57,7 +58,8 @@ export function deleteScene(raw: unknown, id: string): { map: Record<string, unk
   const positions = block.positions.filter((p) => !(isObject(p) && p.scene === id))
   // 这张图的要素图层一起删（UNIT 3；图层只属于一张图）
   const layers = block.layers.filter((l) => !(isObject(l) && l.scene === id))
-  return { map: patch(raw, { scenes, positions, layers }), movedUp }
+  // 来源记录（F3）：只用在这张图上的一起删；还挂在别的图上的只去掉这张图的用途（原件在资产库，别处还在用的不受影响）
+  return { map: dropSceneSources(patch(raw, { scenes, positions, layers }), id), movedUp }
 }
 
 /** 某人（who）的位置：替换原来那条（P8-1 修订 §8-4：记 图 + 层 + 点；point 没有 = 只知道在这张图里，旧数据）。 */

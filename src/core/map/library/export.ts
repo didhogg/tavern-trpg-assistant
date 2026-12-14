@@ -26,6 +26,7 @@ function withoutNotes(d: BaseDocs): BaseDocs {
     layers: d.layers.map((l) => ({ ...l, data: { ...(isObject(l.data) ? l.data : {}), features: (isObject(l.data) && Array.isArray(l.data.features) ? (l.data.features as Doc[]) : []).map(strip) } })),
     notes: [],
     nfolders: [],
+    sources: d.sources,
   }
 }
 
@@ -81,7 +82,7 @@ export function trimmedBundle(items: Array<{ base: MapBaseRecord; versions: Arra
     const ids: string[] = []
     for (const v of it.versions) {
       const d = withoutNotes(v.docs)
-      const content = { map: it.base.map, scene: put(d.scene), layers: d.layers.map((l) => ({ head: put({ ...l, data: { ...(isObject(l.data) ? l.data : {}), features: [] } }), features: (isObject(l.data) && Array.isArray(l.data.features) ? (l.data.features as Doc[]) : []).map(put) })), notes: [] as string[], nfolders: [] as string[] }
+      const content = { map: it.base.map, scene: put(d.scene), layers: d.layers.map((l) => ({ head: put({ ...l, data: { ...(isObject(l.data) ? l.data : {}), features: [] } }), features: (isObject(l.data) && Array.isArray(l.data.features) ? (l.data.features as Doc[]) : []).map(put) })), notes: [] as string[], nfolders: [] as string[], sources: d.sources.map(put) }
       const id = snapshotHash(content)
       ids.push(id)
       versions.push({ id, seq: v.rec.seq, createdAt: v.rec.createdAt, note: v.rec.note, ...content })

@@ -39,7 +39,7 @@ export const buildKml: Builder = async (ctx, key, src) => {
   const missing = refs.filter((r) => !r.external && pack && !r.inPack)
   if (missing.length) problems.push(`KMZ 里缺引用的文件：${missing.map((r) => r.href).slice(0, 5).join('、')}`)
   return {
-    items: [{ key: 'placemarks', name: 'placemarks', kind: 'KML Placemark', family: 'data', count: fc.features.length, detail: { idSource: own ? 'id' : 'index' } }],
+    items: [{ key: 'placemarks', name: 'placemarks', kind: 'KML Placemark', family: 'data', count: fc.features.length, detail: { idSource: own ? 'id' : 'index', naming: { field: 'name', by: 'format' } } }],
     problems,
     root: { folders: kmlWithFolders(doc as never), pack, refs },
   }

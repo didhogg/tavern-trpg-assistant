@@ -12,7 +12,7 @@ const feat = (id: string, name: string): Doc => ({ type: 'Feature', id, geometry
 const docs = (name = '城', n = 3): BaseDocs => ({
   scene: { _id: 'S1', name, width: 100, height: 100, levels: [], flags: { dnd5e: { x: 1 } } },
   layers: [{ id: 'L1', scene: 'S1', name: '地点', kind: 'place', data: { type: 'FeatureCollection', features: Array.from({ length: n }, (_, i) => feat(`f${i}`, `点${i}`)) } }],
-  notes: [], nfolders: [],
+  notes: [], nfolders: [], sources: [],
 })
 const NEW = { ...OWNER, ruleId: 'dnd5e2014', name: '龙金劫' }
 const code = async (p: Promise<unknown>) => { try { await p } catch (e) { return (e as TrpgError).code } return 'ok' }

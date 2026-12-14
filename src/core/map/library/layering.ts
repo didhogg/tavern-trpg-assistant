@@ -1,7 +1,7 @@
 // 地图库版本 = 原始版本 + 覆盖层（驾驶员 12-14，照【库】的覆盖做法）：
 //   原始版本存完整清单；v2、v3… 只记和原始版本按编号不一样的条目（改了 / 加了的条目内容摘要 + 删了的键），读的时候现盖到原始版本上。
 //   原始版本可以被「覆盖」改写，各版本的覆盖层原样不动，以后读出来就盖在新的原始版本上。
-//   条目的键和战役修正层一样（merge.ts 的 entriesOf：scene / layer:编号 / feature:图层/要素 / note:编号 / nfolder:编号）。
+//   条目的键和战役修正层一样（merge.ts 的 entriesOf：scene / layer:编号 / feature:图层/要素 / note:编号 / nfolder:编号 / source:编号）。
 import { isObject, jsonDiff } from '../../saves/state'
 import type { BaseDocs, Doc } from '../overlay'
 import { entriesOf, type Entry, type EntryKind } from './merge'
@@ -20,7 +20,7 @@ export function docsFromEntries(entries: Iterable<Entry>): BaseDocs {
     const lid = e.key.slice('layer:'.length)
     return { ...e.doc, data: { ...(isObject(e.doc.data) ? e.doc.data : {}), features: list.filter((x) => x.kind === 'feature' && x.layer === lid).map((x) => x.doc) } }
   })
-  return { scene, layers, notes: list.filter((e) => e.kind === 'note').map((e) => e.doc), nfolders: list.filter((e) => e.kind === 'nfolder').map((e) => e.doc) }
+  return { scene, layers, notes: list.filter((e) => e.kind === 'note').map((e) => e.doc), nfolders: list.filter((e) => e.kind === 'nfolder').map((e) => e.doc), sources: list.filter((e) => e.kind === 'source').map((e) => e.doc) }
 }
 
 /** 这一版和原始版本差在哪：put 把条目存进条目表并交回内容摘要。 */

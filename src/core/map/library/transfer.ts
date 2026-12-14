@@ -3,7 +3,7 @@ import { readMap } from '../data'
 import { readJson, readZip, writeZip } from '../../files/zip'
 import { assertImage } from '../../files/images'
 import { sha256Hex } from '../../hash'
-import { collectAssetHashes } from '../../files/assets'
+import { collectAssetHashes, collectOriginalHashes } from '../../files/assets'
 import { snapshotHash } from '../../snapshot-hash'
 import { FORMAT_VERSION } from '../../../schemas/common'
 import { composeMap, splitMap, refsOf, type BaseDocs, type Doc, type BaseLookup } from '../overlay'
@@ -22,6 +22,7 @@ export function installDocs(b: Doc, d: BaseDocs): Doc {
     layers: unique([...list(b, 'layers').filter((l) => l.scene !== id), ...d.layers]),
     journal: unique([...list(b, 'journal'), ...d.notes]),
     folders: unique([...list(b, 'folders'), ...d.nfolders]),
+    sources: unique([...list(b, 'sources').filter((s) => !(Array.isArray(s.uses) && (s.uses as unknown[]).some((u) => isObject(u) && u.scene === id))), ...d.sources]),
   }
 }
 export function sliceMaps(b: Doc, ids: string[], state: boolean, lookup: BaseLookup) {
@@ -49,9 +50,12 @@ export async function packMaps(db: TrpgDatabase, block: Doc, bundle: MapBundle, 
     'maps/work.json': JSON.stringify({ map: block }),
     'maps/bundle.json': JSON.stringify(bundle),
   }
-  if (images) for (const hash of collectAssetHashes([block, bundle.objects])) {
+  // 不带图片时也带地图原件（来源记录登记的原件是存档依据，不是可省的显示图）
+  const originals = collectOriginalHashes([block, bundle.objects])
+  for (const hash of collectAssetHashes([block, bundle.objects])) {
+    if (!images && !originals.has(hash)) continue
     const blob = await db.blobs.get(hash)
-    if (!blob) throw Error('地图图片缺失 ' + hash)
+    if (!blob) throw Error((originals.has(hash) ? '地图原件缺失 ' : '地图图片缺失 ') + hash)
     files['blobs/' + hash] = blob.bytes
   }
   return writeZip(files)
@@ -87,6 +91,7 @@ export function unpackMaps(bytes: Uint8Array, allowSave = false, fallback?: Base
     layers: v.layers.map((l) => { const h = get(l.head); return { ...h, data: { ...(isObject(h.data) ? h.data : {}), features: l.features.map(get) } } }),
     notes: v.notes.map(get),
     nfolders: v.nfolders.map(get),
+    sources: (v.sources ?? []).map(get),
   })
   const versions = new Map<string, BaseDocs>()
   for (const v of bundle.versions.filter((x) => !x.layer)) versions.set(v.id, manifest(v))
@@ -103,11 +108,13 @@ export function unpackMaps(bytes: Uint8Array, allowSave = false, fallback?: Base
   if (readMap(result.block).problems.length) throw Error('地图结构不完整，请检查文件')
   const images = new Map<string, Uint8Array>()
   const noImages = head.withImages === false
+  const originals = collectOriginalHashes([result.block, bundle.objects])
   for (const hash of collectAssetHashes([result.block, bundle.objects])) {
     const data = files['blobs/' + hash]
-    if (!data && noImages) continue
-    if (!data || sha256Hex(data) !== hash) throw Error('图片校验失败')
-    assertImage(hash, data)
+    if (!data && noImages && !originals.has(hash)) continue
+    if (!data || sha256Hex(data) !== hash) throw Error(originals.has(hash) ? '地图原件缺失或校验失败' : '图片校验失败')
+    // 图片按图片校验；地图原件（来源记录登记的）是什么格式都可以，只按哈希校验内容
+    if (!originals.has(hash)) assertImage(hash, data)
     images.set(hash, data)
   }
   return { block: result.block, images, versions, bundle }

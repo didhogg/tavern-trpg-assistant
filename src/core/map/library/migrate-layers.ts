@@ -10,7 +10,7 @@ import { layerOf } from './layering'
 
 export async function layerVersions(bases: Table<MapBaseRecord, string>, versions: Table<MapVersionRecord, string>, objects: Table<MapObjectRecord, string>): Promise<void> {
   const read = async (v: MapVersionRecord): Promise<BaseDocs | null> => {
-    const hashes = [v.scene, ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders]
+    const hashes = [v.scene, ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders, ...(v.sources ?? [])]
     const got = await objects.bulkGet([...new Set(hashes)])
     const by = new Map(got.filter((o): o is MapObjectRecord => !!o).map((o) => [o.hash, o.data]))
     if (hashes.some((h) => !by.has(h))) return null
@@ -19,6 +19,7 @@ export async function layerVersions(bases: Table<MapBaseRecord, string>, version
       layers: v.layers.map((l) => { const head = by.get(l.head)!; return { ...head, data: { ...(isObject(head.data) ? head.data : {}), features: l.features.map((h) => by.get(h)!) } } }),
       notes: v.notes.map((h) => by.get(h)!),
       nfolders: v.nfolders.map((h) => by.get(h)!),
+      sources: (v.sources ?? []).map((h) => by.get(h)!),
     }
   }
   for (const b of await bases.toArray()) {
@@ -35,7 +36,7 @@ export async function layerVersions(bases: Table<MapBaseRecord, string>, version
       const layer = layerOf(original, docs, (d) => { const h = snapshotHash(d); fresh.set(h, d); return h })
       const have = new Set((await objects.bulkGet([...fresh.keys()])).filter(Boolean).map((o) => o!.hash))
       await objects.bulkPut([...fresh].filter(([h]) => !have.has(h)).map(([hash, data]) => ({ hash, data: structuredClone(data) })))
-      await versions.put({ ...v, scene: '', layers: [], notes: [], nfolders: [], layer })
+      await versions.put({ ...v, scene: '', layers: [], notes: [], nfolders: [], sources: [], layer })
     }
   }
 }

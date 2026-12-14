@@ -20,6 +20,8 @@ export interface MapVersionRecord {
   layers: { head: string; features: string[] }[]
   notes: string[]
   nfolders: string[]
+  /** 来源记录（F3，第 14 版起；以前存的版本没有 = 空）。原件字节在资产库，记录里的 asset 地址让导出带上它们。 */
+  sources?: string[]
   /** 覆盖层（不是原始版本时才有）。 */
   layer?: VersionLayer
   /** 最近一次被「覆盖」改写的时间（没改写过 = 没有）。 */

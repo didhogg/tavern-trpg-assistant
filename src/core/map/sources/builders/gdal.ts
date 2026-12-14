@@ -8,6 +8,11 @@ import { parseXml } from '../readers/xml'
 import { unzipSync } from 'fflate'
 
 const XML_DRIVERS = new Set(['KML', 'GPX', 'GML'])
+/**
+ * 格式自己定义了「名字」元素的驱动 → GDAL 给出的字段名（GDAL 驱动文档：GPX 的 <name> → name；KML 的 <name> → Name）。
+ * 是格式定义，不是猜名字；没登记的格式没有「原格式明确名称」，名称字段交作者 / 用户定。
+ */
+const FORMAT_NAME_FIELD: Record<string, string> = { GPX: 'name', KML: 'Name', LIBKML: 'Name' }
 
 export const buildGdal: Builder = async (ctx, key, src) => {
   const g = await startGdal(ctx.gdalDir)
@@ -31,6 +36,8 @@ export const buildGdal: Builder = async (ctx, key, src) => {
       const text = kmz ? (() => { const z = unzipSync(raw); const k = Object.keys(z).find((n) => /\.kml$/i.test(n)); return k ? new TextDecoder().decode(z[k]) : '' })() : new TextDecoder().decode(raw)
       if (text) await ctx.cache.objects.put({ key, item: '#xml', id: 'root', seq: 0, value: parseXml(text) })
     }
+    const nameField = FORMAT_NAME_FIELD[v.driver]
+    if (nameField) for (const it of v.items) it.detail = { ...it.detail, naming: { field: nameField, by: 'format' } }
     return { items: v.items, problems: [], root: { driver: v.driver, ...v.info } }
   } finally { await closeDataset(g, ds) }
 }

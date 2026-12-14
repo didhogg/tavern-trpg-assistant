@@ -1,7 +1,7 @@
 // 地图库界面共用的显示字（条目种类）。
 import type { EntryKind } from '../../../core/map/library/merge'
 
-export const KIND_LABEL: Record<EntryKind, string> = { scene: '地图设置', layer: '图层', feature: '要素', note: '笔记', nfolder: '笔记文件夹' }
+export const KIND_LABEL: Record<EntryKind, string> = { scene: '地图设置', layer: '图层', feature: '要素', note: '笔记', nfolder: '笔记文件夹', source: '数据来源' }
 
 /** 版本的日期（被覆盖改写过的按改写时间）：2026-12-13。 */
 export function dayOf(v: { createdAt: number; editedAt?: number } | undefined): string {

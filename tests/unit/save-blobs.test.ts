@@ -78,7 +78,7 @@ describe('.trpgsave 带地图底本（P8-L0 补充第 2、3 条）', () => {
     try {
       const hash = sha256Hex(PNG)
       await from.db.blobs.put({ hash, bytes: PNG, mime: 'image/png', size: PNG.length, createdAt: 1 })
-      const docs = { scene: { _id: 'S1', name: '城', levels: [{ _id: 'lv', name: '地面', background: { src: `trpg-asset/${hash}.png` } }] }, layers: [], notes: [], nfolders: [] }
+      const docs = { scene: { _id: 'S1', name: '城', levels: [{ _id: 'lv', name: '地面', background: { src: `trpg-asset/${hash}.png` } }] }, layers: [], notes: [], nfolders: [], sources: [] }
       const v = await from.mapLibrary.createVersion('S1', docs)
       await from.db.saves.put({ ...save('s1'), snapshot: { map: { refs: [{ map: 'S1', version: v.id }] } } })
       const { bytes } = await exportSaves({ db: from.db, now: from.now, appVersion: '99.0.0', mapLibrary: from.mapLibrary }, { type: 'save', saveId: 's1' })

@@ -19,7 +19,7 @@ export function positionChain(scenes: SceneData[], layers: MapLayer[], position:
     const place = at && findFeature(local, at)
     if (place) append(featureName(place.layer, place.feature))
     if (point) {
-      const areas = local.filter(l => l.kind === 'region').flatMap(layer => {
+      const areas = local.filter(l => l.spatial ? l.spatial.chain : l.kind === 'region').flatMap(layer => {
         const convert = toScenePx(base, layer)
         if (!convert) return []
         return [projectLayer(layer, convert)]

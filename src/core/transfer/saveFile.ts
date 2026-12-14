@@ -4,6 +4,7 @@ import { strFromU8 } from 'fflate'
 import { z, type ZodIssue } from 'zod'
 import { TrpgError } from '../errors'
 import { assertImage } from '../files/images'
+import { collectOriginalHashes } from '../files/assets'
 import { readJson, readZip, type ZipFiles } from '../files/zip'
 import { sha256Hex } from '../hash'
 import { migrateRecord } from '../migrate'
@@ -88,15 +89,6 @@ export function readSaveFile(bytes: Uint8Array): RecognizedSaveFile {
     if (!r.success) throw badContent(`settings.json 的 ${field(r.error.issues[0])} 不合法`)
     settings = r.data
   }
-  const blobs = new Map<string, Uint8Array>()
-  for (const name of Object.keys(files).filter((n) => n.startsWith('blobs/') && !n.endsWith('/'))) {
-    const hash = name.slice('blobs/'.length)
-    if (!/^[a-f0-9]{64}$/.test(hash)) throw badContent(`图片「${hash}」的文件名不是哈希`)
-    const content = files[name]
-    if (sha256Hex(content) !== hash) throw badContent(`图片「${hash.slice(0, 12)}」的哈希不一致`)
-    assertImage(hash, content)
-    blobs.set(hash, content)
-  }
   const libraryFiles: Record<string, string> = {}
   for (const name of Object.keys(files).filter((n) => n.startsWith('library/') && !n.endsWith('/'))) {
     libraryFiles[name.slice('library/'.length)] = strFromU8(files[name])
@@ -106,5 +98,16 @@ export function readSaveFile(bytes: Uint8Array): RecognizedSaveFile {
   if (mapsRaw !== undefined && !(Array.isArray(mapsRaw?.versions) && Array.isArray(mapsRaw?.objects) && Array.isArray(mapsRaw?.bases))) throw badContent('maps/bundle.json 不是有效的地图底本包')
   const workRaw = readJson(files, 'maps/work.json') as MapWorkRecord | undefined
   if (workRaw !== undefined && !(workRaw && typeof workRaw === 'object' && typeof workRaw.map === 'object')) throw badContent('maps/work.json 不是有效的地图库草稿')
+  // 资产：哈希一致；图片按图片校验，地图原件（存档里来源记录的原件表登记过的）是什么格式都可以
+  const originals = collectOriginalHashes([saves, workspaces, mapsRaw, workRaw])
+  const blobs = new Map<string, Uint8Array>()
+  for (const name of Object.keys(files).filter((n) => n.startsWith('blobs/') && !n.endsWith('/'))) {
+    const hash = name.slice('blobs/'.length)
+    if (!/^[a-f0-9]{64}$/.test(hash)) throw badContent(`图片「${hash}」的文件名不是哈希`)
+    const content = files[name]
+    if (sha256Hex(content) !== hash) throw badContent(`图片「${hash.slice(0, 12)}」的哈希不一致`)
+    if (!originals.has(hash)) assertImage(hash, content)
+    blobs.set(hash, content)
+  }
   return { type: parsed.data.format === 'trpg-backup' ? 'backup' : 'save', manifest: parsed.data, saves, workspaces, settings, blobs, libraryFiles, ...(mapsRaw ? { maps: mapsRaw } : {}), ...(workRaw ? { mapWork: workRaw } : {}) }
 }

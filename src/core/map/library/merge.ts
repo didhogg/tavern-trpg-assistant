@@ -16,9 +16,9 @@ const nameOf = (d: Doc): string => {
   return typeof p.name === 'string' ? p.name : typeof p.title === 'string' ? p.title : idOf(d)
 }
 
-export type EntryKind = 'scene' | 'layer' | 'feature' | 'note' | 'nfolder'
+export type EntryKind = 'scene' | 'layer' | 'feature' | 'note' | 'nfolder' | 'source'
 export interface Entry { key: string; kind: EntryKind; doc: Doc; layer?: string }
-/** 一张图的全部条目，按键排（键同修正层：scene / layer:编号 / feature:图层/要素 / note:编号 / nfolder:编号）。 */
+/** 一张图的全部条目，按键排（键同修正层：scene / layer:编号 / feature:图层/要素 / note:编号 / nfolder:编号 / source:编号）。 */
 export function entriesOf(d: BaseDocs): Map<string, Entry> {
   const out = new Map<string, Entry>()
   out.set('scene', { key: 'scene', kind: 'scene', doc: d.scene })
@@ -29,6 +29,7 @@ export function entriesOf(d: BaseDocs): Map<string, Entry> {
   }
   for (const n of d.notes) out.set(`note:${idOf(n)}`, { key: `note:${idOf(n)}`, kind: 'note', doc: n })
   for (const f of d.nfolders) out.set(`nfolder:${idOf(f)}`, { key: `nfolder:${idOf(f)}`, kind: 'nfolder', doc: f })
+  for (const s of d.sources ?? []) out.set(`source:${idOf(s)}`, { key: `source:${idOf(s)}`, kind: 'source', doc: s })
   return out
 }
 const changed = (a: Doc, b: Doc): boolean => Object.keys(jsonDiff(a, b)).length > 0
@@ -59,11 +60,11 @@ export type RebaseChoice = 'mine' | 'theirs' | 'copy'
 export interface RebaseResult {
   patch: MapPatch
   /** 要变成本分支自己的条目（新版里已经没有了的、或另存的副本）：调用方追加进本分支数组。 */
-  promote: { layers: Doc[]; notes: Doc[]; nfolders: Doc[] }
+  promote: { layers: Doc[]; notes: Doc[]; nfolders: Doc[]; sources: Doc[] }
 }
 export function applyRebase(oldBase: BaseDocs, newBase: BaseDocs, patch: MapPatch, choices: Record<string, RebaseChoice>, newId: () => string, inUse: ReadonlySet<string> = new Set()): RebaseResult {
   const o = entriesOf(oldBase), n = entriesOf(newBase)
-  const promote: RebaseResult['promote'] = { layers: [], notes: [], nfolders: [] }
+  const promote: RebaseResult['promote'] = { layers: [], notes: [], nfolders: [], sources: [] }
   const next: MapPatch = {}
   const docs: Record<string, Doc> = {}
   const added: Record<string, Doc[]> = {}
@@ -72,6 +73,7 @@ export function applyRebase(oldBase: BaseDocs, newBase: BaseDocs, patch: MapPatc
     const e = o.get(key)!
     if (e.kind === 'note') promote.notes.push(doc)
     else if (e.kind === 'nfolder') promote.nfolders.push(doc)
+    else if (e.kind === 'source') promote.sources.push(doc)
     else if (e.kind === 'feature' && e.layer && n.has(`layer:${e.layer}`)) (added[e.layer] ??= []).push(doc)
     else if (e.kind === 'layer') {
       const lid = key.slice('layer:'.length)
@@ -165,5 +167,7 @@ export function applyPushBack(mine: BaseDocs, target: BaseDocs | null, choices: 
     const owner = foreign ? {scene:target.scene._id,...(e.doc.level && levels.length===1 ? {level:idOf(levels[0])} : {})} : {}
     return { ...e.doc, ...owner, data: { ...(isObject(e.doc.data) ? e.doc.data : {}), features: entries.filter((x) => x.kind === 'feature' && x.layer === lid).map((x) => x.doc) } }
   })
-  return clone({ scene, layers, notes: entries.filter((e) => e.kind === 'note').map((e) => e.doc), nfolders: entries.filter((e) => e.kind === 'nfolder').map((e) => e.doc) }) as BaseDocs
+  // 来源记录：合入另一张图时，挂在这张图上的用途改挂目标图（楼层只有一层时挂到那层）
+  const sources = entries.filter((e) => e.kind === 'source').map((e) => (foreign ? { ...e.doc, uses: (Array.isArray(e.doc.uses) ? e.doc.uses as Doc[] : []).map((u) => (u.scene === mine.scene._id ? { ...u, scene: target.scene._id, ...(u.level && levels.length === 1 ? { level: idOf(levels[0]) } : {}) } : u)) } : e.doc))
+  return clone({ scene, layers, notes: entries.filter((e) => e.kind === 'note').map((e) => e.doc), nfolders: entries.filter((e) => e.kind === 'nfolder').map((e) => e.doc), sources }) as BaseDocs
 }

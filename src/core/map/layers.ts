@@ -21,6 +21,9 @@ export const LAYER_KINDS: readonly { kind: LayerKind; label: string; icon: strin
   { kind: 'custom', label: '自定义', icon: 'stack' },
 ]
 export const kindLabel = (k: string): string => LAYER_KINDS.find((x) => x.kind === k)?.label ?? k
+/** 新来源的要素不带业务种类：选中 / 详情按这一个通用键走（不是数据分类，只是界面路由）。 */
+export const SOURCE_FEATURE = { kind: 'feature', label: '要素', icon: 'stack' } as const
+export const selectKindOf = (l: { kind?: LayerKind }): string => l.kind ?? SOURCE_FEATURE.kind
 
 /** 坐标是哪种：px = 场景像素（默认）；lnglat = 经纬度（只在网墨卡托瓦片底图上能画）。 */
 export type LayerSpace = 'px' | 'lnglat'
@@ -47,13 +50,38 @@ const layerSchema = z.looseObject({
   source: z.looseObject({ kind: z.string(), key: z.string(), label: z.string().optional(), url: z.string().optional() }).optional(),
 })
 
-/** 读出来的一层（坏要素已滤掉；编号统一成字符串）。 */
+/** 读出来的一层（坏要素已滤掉；编号统一成字符串）。统一视图见 content/views.ts（旧导入、手画、新来源同一形状）。 */
 export interface MapLayer {
-  id: string; scene: string; level?: string; name: string; kind: LayerKind; space: LayerSpace
+  id: string; scene: string; level?: string; name: string; space: LayerSpace
+  /** 旧数据（旧导入 / 手画）存着的种类；新来源没有（不给原始数据定业务类型）。 */
+  kind?: LayerKind
   fields: LayerFields; style: LayerStyle; source?: LayerSource
   features: MapFeature[]
+  /** 这层从哪来（content/views.ts 补；单独 readLayers 读出来的没有）。 */
+  origin?: LayerOrigin
+  /** 空间计算：参与附近查询 / 位置链（只看设置，不看几何以外的业务类型）。 */
+  spatial?: LayerSpatial
+  /** 数据自己的坐标系原文（新来源；和底图配准的坐标系对比用）。 */
+  crs?: string
+  /** 新来源：显不显示（存在来源记录的子层设置里；没设 = 作者工程里的默认）。旧数据的显示开关照旧在本机界面态。 */
+  visible?: boolean
+  /** 新来源：要素还没读出来（藏着的层不读整层，显示时再读）。 */
+  pending?: boolean
 }
-export interface MapFeature { id: string; geometry: Geometry | null; properties: Record<string, unknown> }
+export interface LayerOrigin {
+  type: 'legacy' | 'drawn' | 'source'
+  /** 新来源：来源记录编号 + 原子层编号。 */
+  source?: string
+  item?: string
+  /** 旧导入：有没有原件（has = 存档里指着资产库里的原件；none = 只有转换结果；unknown = 判断不了，保持原状）。 */
+  original?: 'has' | 'none' | 'unknown'
+}
+export interface LayerSpatial { nearby: boolean; chain: boolean }
+export interface MapFeature {
+  id: string; geometry: Geometry | null; properties: Record<string, unknown>
+  /** 新来源的要素被改过（edits 里有它）：geometry = 改过形状（[恢复原位] 用）。 */
+  edited?: { geometry: boolean }
+}
 /** 要写进存档的一层（新建 / 整层换）。 */
 export interface LayerInput {
   id: string; scene: string; level?: string; name: string; kind: LayerKind; space?: LayerSpace
@@ -88,7 +116,10 @@ export const layersOn = (layers: readonly MapLayer[], scene: string, level: stri
 
 // ───────── 字段读取（按图层登记的列） ─────────
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : typeof v === 'number' ? String(v) : null)
-export const featureName = (l: MapLayer, f: MapFeature): string => str(f.properties[l.fields.name ?? 'name']) ?? str(f.properties.name) ?? '（无名）'
+/** 名称字段的值：新来源只认定下来的名称字段（没定 = 没有，不猜字段名）；旧数据照旧（登记的列，没登记读 name）。 */
+export const nameValue = (l: MapLayer, f: MapFeature): string | null => (l.origin?.type === 'source' ? (l.fields.name ? str(f.properties[l.fields.name]) : null) : str(f.properties[l.fields.name ?? 'name']) ?? str(f.properties.name))
+/** 显示名：名称字段的值；新来源没有就显示原对象编号，旧数据显示「（无名）」。 */
+export const featureName = (l: MapLayer, f: MapFeature): string => nameValue(l, f) ?? (l.origin?.type === 'source' ? f.id : '（无名）')
 export const featureParent = (l: MapLayer, f: MapFeature): string | null => (l.fields.parent ? str(f.properties[l.fields.parent]) : null)
 export const featureCategory = (l: MapLayer, f: MapFeature): string | null => (l.fields.category ? str(f.properties[l.fields.category]) : null)
 /** ④ 通往：地图编号列表。 */
@@ -177,7 +208,7 @@ export function streetsOf(l: MapLayer): LayerStreet[] {
   return l.features.flatMap((f) => {
     const g = f.geometry
     const lines = g?.type === 'LineString' ? [g.coordinates] : g?.type === 'MultiLineString' ? g.coordinates : []
-    return lines.map((line, i) => ({ id: lines.length > 1 ? `${f.id}#${i}` : f.id, name: str(f.properties[l.fields.name ?? 'name']) ?? '', ...(featureCategory(l, f) ? { type: featureCategory(l, f)! } : {}), points: line.map((p) => [p[0]!, p[1]!] as [number, number]) }))
+    return lines.map((line, i) => ({ id: lines.length > 1 ? `${f.id}#${i}` : f.id, name: nameValue(l, f) ?? '', ...(featureCategory(l, f) ? { type: featureCategory(l, f)! } : {}), points: line.map((p) => [p[0]!, p[1]!] as [number, number]) }))
   })
 }
 /** 一个点在哪些区块里，按上级排成链（小 → 大，例「码头区 · 深水城」），用 tavern-map 的 regionsAtPoint + regionChain。 */
@@ -354,54 +385,5 @@ export function projectLayer(l: MapLayer, toPx: (x: number, y: number) => [numbe
 /** 新要素集合（导入转换用）。 */
 export const collection = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCollection', features })
 
-// ───────── 画布 / 详情 / 清单共用（UNIT 3）：要素的键 = 「图层编号/要素编号」 ─────────
-export const featureKey = (layerId: string, featureId: string): string => `${layerId}/${featureId}`
-/** 按键找要素（找不到 = null）。 */
-export function findFeature(layers: readonly MapLayer[], key: string): { layer: MapLayer; feature: MapFeature } | null {
-  const i = key.indexOf('/')
-  if (i < 0) return null
-  const layer = layers.find((l) => l.id === key.slice(0, i))
-  const feature = layer?.features.find((f) => f.id === key.slice(i + 1))
-  return layer && feature ? { layer, feature } : null
-}
-/** 藏起来的键：整层 = 图层编号；某分类 = 「图层编号|分类」。 */
-export const hiddenKey = (layerId: string, category?: string | null): string => (category ? `${layerId}|${category}` : layerId)
-export const isFeatureHidden = (hidden: ReadonlySet<string>, l: MapLayer, f: MapFeature): boolean => hidden.has(l.id) || (!!l.fields.category && hidden.has(hiddenKey(l.id, featureCategory(l, f))))
-
-export interface DrawItems {
-  regions: Array<{ key: string; layerId: string; id: string; name: string; parentId?: string; polygons: Array<Array<[number, number]>>; labelX?: number; labelY?: number; color: string; opacity: number }>
-  streets: Array<{ key: string; layerId: string; id: string; name: string; type?: string; points: Array<[number, number]>; river: boolean; opacity: number }>
-  markers: Array<{ key: string; layerId: string; id: string; name: string; categoryId: string; x: number; y: number; custom?: boolean; opacity: number }>
-}
-/** 要画的东西（场景像素）：藏起来的层 / 分类不出；toPx = 这一层的坐标换算（画不了的层调用方不传进来）。 */
-export function drawItems(layers: ReadonlyArray<{ layer: MapLayer; toPx: (x: number, y: number) => [number, number] }>, hidden: ReadonlySet<string>): DrawItems {
-  const out: DrawItems = { regions: [], streets: [], markers: [] }
-  for (const { layer: l, toPx } of layers) {
-    if (hidden.has(l.id)) continue
-    const opacity = typeof l.style.opacity === 'number' ? Math.min(1, Math.max(0.05, l.style.opacity)) : 1
-    const color = typeof l.style.color === 'string' ? l.style.color : ''
-    const pt = (p: Position): [number, number] => toPx(p[0]!, p[1]!)
-    for (const f of l.features) {
-      if (isFeatureHidden(hidden, l, f)) continue
-      const g = f.geometry
-      if (!g) continue
-      const key = featureKey(l.id, f.id)
-      const name = featureName(l, f)
-      if (g.type === 'Polygon' || g.type === 'MultiPolygon') {
-        const polys = g.type === 'Polygon' ? [g.coordinates[0] ?? []] : g.coordinates.map((p) => p[0] ?? [])
-        const lx = f.properties.labelX, ly = f.properties.labelY
-        const label = typeof lx === 'number' && typeof ly === 'number' ? toPx(lx, ly) : null
-        const parentId = featureParent(l, f)
-        out.regions.push({ key, layerId: l.id, id: f.id, name, ...(parentId ? { parentId } : {}), polygons: polys.map((r) => r.map(pt)), ...(label ? { labelX: label[0], labelY: label[1] } : {}), color, opacity })
-      } else if (g.type === 'LineString' || g.type === 'MultiLineString') {
-        const lines = g.type === 'LineString' ? [g.coordinates] : g.coordinates
-        const type = featureCategory(l, f) ?? undefined
-        lines.forEach((line, i) => out.streets.push({ key, layerId: l.id, id: lines.length > 1 ? `${f.id}#${i}` : f.id, name: str(f.properties[l.fields.name ?? 'name']) ?? '', ...(type ? { type } : {}), points: line.map(pt), river: l.kind === 'river', opacity }))
-      } else if (g.type === 'Point' || g.type === 'MultiPoint') {
-        const pts = g.type === 'Point' ? [g.coordinates] : g.coordinates
-        for (const p of pts) { const [x, y] = pt(p); out.markers.push({ key, layerId: l.id, id: f.id, name, categoryId: featureCategory(l, f) ?? '', x, y, ...(f.properties.custom === true ? { custom: true } : {}), opacity }) }
-      }
-    }
-  }
-  return out
-}
+// 画布 / 详情 / 清单共用的部分（要素键、找要素、藏起来的键、要画的东西）在 layer-draw.ts，这里原样转出（调用方不用改）
+export { featureKey, findFeature, hiddenKey, isFeatureHidden, drawItems, type DrawItems } from './layer-draw'

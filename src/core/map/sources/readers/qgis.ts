@@ -96,15 +96,41 @@ export function planLayer(projectPath: string, l: QgisProject['layers'][number],
   return { file: null, problems: [`数据接口「${l.provider || '未写明'}」这次不支持，图层原样保留`] }
 }
 
-/** 图层 → 目录项（原样节点放 raw；kind 用 QGIS 自己的「类型:数据接口」说法）。 */
-export function layerItem(l: QgisProject['layers'][number], plan: LayerPlan, count: number | null, extra: string[]): CatalogItem {
+/**
+ * 作者设的显示名字段（QGIS QgsVectorLayer::readXml：<previewExpression>，旧工程 <displayfield>）。
+ * 只认「就是一个字段」的写法（QgsExpression::quotedColumnRef 的 "字段"，或不带引号的单个字段名）；真表达式不跑，交回 null。
+ */
+export function authorNameField(node: Node): string | null {
+  const expr = textOf(child(node, 'previewExpression')).trim()
+  const quoted = /^"((?:[^"]|"")+)"$/.exec(expr)
+  if (quoted) return quoted[1]!.replace(/""/g, '"')
+  if (/^[\p{L}_][\p{L}\p{N}_]*$/u.test(expr)) return expr
+  if (!expr) { const legacy = textOf(child(node, 'displayfield')).trim(); if (legacy) return legacy }
+  return null
+}
+
+/** 图层树里这一层默认显不显示（QGIS QgsLayerTreeNode：自己和每一级上级的 checked 都是 Qt::Checked 才显示）。树里没有 = null。 */
+export function treeVisible(tree: QgisTreeNode | null, id: string): boolean | null {
+  const walk = (n: QgisTreeNode, up: boolean): boolean | null => {
+    const on = up && n.attrs.checked !== 'Qt::Unchecked'
+    if (n.type === 'layer') return n.id === id ? on : null
+    for (const c of n.children ?? []) { const r = walk(c, on); if (r !== null) return r }
+    return null
+  }
+  return tree ? walk(tree, true) : null
+}
+
+/** 图层 → 目录项（原样节点放 raw；kind 用 QGIS 自己的「类型:数据接口」说法）；作者的显示名字段、默认显示照工程原样读出。 */
+export function layerItem(l: QgisProject['layers'][number], plan: LayerPlan, count: number | null, extra: string[], tree: QgisTreeNode | null = null): CatalogItem {
+  const field = authorNameField(l.node)
+  const visible = treeVisible(tree, l.id)
   return {
     key: l.id,
     name: l.name,
     kind: `${l.type}:${l.provider}`,
     family: l.type === 'raster' ? 'base' : 'data',
     count,
-    detail: { type: l.type, provider: l.provider, datasource: l.datasource, file: plan.file, table: plan.table, filter: plan.filter, uri: plan.uri, raw: l.node },
+    detail: { type: l.type, provider: l.provider, datasource: l.datasource, file: plan.file, table: plan.table, filter: plan.filter, uri: plan.uri, raw: l.node, ...(field ? { naming: { field, by: 'author' } } : {}), ...(visible !== null ? { visible } : {}) },
     problems: [...plan.problems, ...extra],
   }
 }
