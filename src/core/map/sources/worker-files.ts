@@ -12,13 +12,13 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 export class StorageFullError extends Error {}
 
 /** 一组文件入库：返回原件表（原名、原相对路径、哈希、大小、类型、资产地址）。 */
-export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string; file: Blob & { name?: string } }>, now: number): Promise<OriginalFile[]> {
+export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string; file: Blob | ArrayBuffer }>, now: number): Promise<OriginalFile[]> {
   const out: OriginalFile[] = []
   for (const { path, file } of input) {
-    const bytes = new Uint8Array(await file.arrayBuffer())
+    const bytes = new Uint8Array(file instanceof ArrayBuffer ? file : await file.arrayBuffer())
     const hash = await sha256Hex(bytes)
     const name = path.split('/').pop() ?? path
-    const mime = originalMime(name, file.type || undefined)
+    const mime = originalMime(name, file instanceof ArrayBuffer ? undefined : file.type || undefined)
     try {
       if (!(await db.blobs.get(hash))) await db.blobs.put({ hash, bytes, mime, size: bytes.length, createdAt: now })
     } catch (error) {
@@ -30,9 +30,26 @@ export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string;
   return out
 }
 
-/** 按原件表取回一个文件；资产库里没有 = 报错（说清缺哪个）。 */
-export async function loadFile(db: TrpgDatabase, f: OriginalFile): Promise<File> {
+/**
+ * 原件字节（后台线程里用）：直接拿资产库里的字节，不包成 File / Blob——WebKit 读不了约 100 MB 以上的内存 Blob
+ * （实测 110 MB 的 OBJ 报 NotReadableError，界面线程和后台线程都一样）。只有库自己必须要 Blob 时才在那一处现包。
+ */
+export class OriginalBytes {
+  constructor(readonly name: string, readonly type: string, readonly bytes: Uint8Array) {}
+  get size(): number { return this.bytes.length }
+  async arrayBuffer(): Promise<ArrayBuffer> {
+    const b = this.bytes
+    return (b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? b.buffer : b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)) as ArrayBuffer
+  }
+  async text(): Promise<string> { return new TextDecoder().decode(this.bytes) }
+  slice(start?: number, end?: number): OriginalBytes { return new OriginalBytes(this.name, this.type, this.bytes.subarray(start ?? 0, end ?? this.bytes.length)) }
+  /** 给只收 Blob 的库（浏览器图片解码等）；大文件在 WebKit 可能读不了，调用处要接住错误。 */
+  blob(): Blob { return new Blob([this.bytes as Uint8Array<ArrayBuffer>], { type: this.type }) }
+}
+
+/** 按原件表取回一个原件；资产库里没有 = 报错（说清缺哪个）。 */
+export async function loadFile(db: TrpgDatabase, f: OriginalFile): Promise<OriginalBytes> {
   const rec = await db.blobs.get(f.hash)
   if (!rec) throw new Error(`资产库里找不到原件「${f.path}」（${f.hash.slice(0, 12)}…）`)
-  return new File([rec.bytes as Uint8Array<ArrayBuffer>], f.name, { type: rec.mime })
+  return new OriginalBytes(f.name, rec.mime, rec.bytes)
 }

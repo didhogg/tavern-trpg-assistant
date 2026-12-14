@@ -6,12 +6,14 @@ import type { OriginalFile, SourceRecord } from './types'
 type Progress = (p: { stage: string; done: number; total: number }) => void
 
 export interface ReaderClient {
-  ingest(files: Array<{ path: string; file: Blob }>): Promise<OriginalFile[]>
+  ingest(files: Array<{ path: string; file: Blob | ArrayBuffer }>): Promise<OriginalFile[]>
   claim(files: OriginalFile[]): Promise<ClaimResult>
   /** 建缓存；返回 job 编号用来取消。 */
   build(files: OriginalFile[], sources: SourceRecord[], source: string, onProgress?: Progress, hints?: Record<string, Record<string, unknown>>): { job: number; done: Promise<{ key: string; ms: number }> }
   cancel(job: number): void
   raster(files: OriginalFile[], source: SourceRecord, x: number, y: number, w?: number, h?: number, band?: number): Promise<number[][]>
+  /** 按需从原件取一个对象的原生几何（坐标原值；GeoJSON 缓存的坐标可能丢最后一位）。 */
+  native(files: OriginalFile[], source: SourceRecord, item: string, id: string): Promise<{ encoding: string; bytes: Uint8Array; geometry: unknown } | { unsupported: string }>
   stats(): Promise<{ gdalInits: number; builds: number }>
   /** 关掉后台线程（释放 GDAL 和它的内存）。 */
   close(): void
@@ -56,6 +58,7 @@ export function readerClient(workerUrl: URL, dbName: string): ReaderClient {
     },
     cancel: (job) => { void send({ op: 'cancel', job }) },
     raster: (files, source, x, y, w, h, band) => send({ op: 'raster', dbName, files, source, x, y, w, h, band }),
+    native: (files, source, item, id) => send({ op: 'native', dbName, files, source, item, objectId: id }),
     stats: () => send({ op: 'stats' }),
     close() {
       worker?.terminate()

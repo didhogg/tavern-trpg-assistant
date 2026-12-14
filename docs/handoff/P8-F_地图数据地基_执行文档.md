@@ -92,6 +92,55 @@ F3  接回现有功能 → 切换存档与入口 → 验证后删旧路
 
 **出口** 对每项分别填「已保存／已解析／独立核对依据／未验证内容」。保存比原文件及依赖哈希，解析比对象身份、字段类型、代表值、坐标、层级、引用和格式特有内容。用独立工具或原始结构作答案。缺样本可用作者工具生成最小样本。动态驱动清单只说明可发现，不为每个驱动开任务，也不能据此声称全部验证。v2 承诺项缺证据就列明阻断，不把跳过写成通过。
 
+### F2 交付表（12-14，Chrome / WebKit 各 57/57；F1 回归两内核各 29/29）
+
+证据脚本：`tests/e2e/map-sources/f2-samples.mjs`（样本：参考库只读复制 + 作者工具生成 + 官方公开样例）、`f2-run.mjs`（逐格式检查）、`f1-run.mjs`（F1 三组样本回归）；记录 `work/p8-f/f2/f2-report-*.json`、`run-*.log`。「已保存」= 资产库里的原件哈希逐个等于磁盘原文件；「已解析」只写真正核对过的内容。
+
+| 格式 | 已保存 | 已解析 | 独立核对依据 | 未验证内容 |
+|---|---|---|---|---|
+| GeoPackage | ✓ | ✓ 11 张表（要素 / 说明表）、字段集合与逐字段值（按文件声明的 BOOLEAN / JSON 子类型）、几何 | SQLite 直接查；GeoPackage 二进制自己拆 | GDAL 按声明给值，JSON 文本原来的空格写法只在原件里 |
+| GeoTIFF / DEM | ✓ | ✓ 波段、地理变换、无值、像素原值 | geotiff.js 独立读 |  |
+| QGIS .qgs | ✓ | ✓ 44 层、图层树、数据源、筛选（where 交 GDAL，编号全等 SQLite）、说明表 | 工程 XML 计数；SQLite | 渲染器 / 标注 / 表达式只原样保存，没解释 |
+| UVTT | ✓ | ✓ 全部数组字段原样（门旋转 / 独立、灯阴影、视线段） | 原 JSON | 墙门灯换成 FVTT 官方物件的映射在 F3 接回时验 |
+| GeoJSON | ✓ | ✓ 全部要素原样（6133 个） | 原 JSON |  |
+| 图片 PNG | ✓ | ✓ 尺寸、GDAL 波段信息 | 浏览器解码 + GDAL |  |
+| Shapefile | ✓ | ✓ 要素、字段、坐标系 | dbf 文件头自己拆；.prj 原文 | provenance.json 不是 GDAL 文件，保存但没读取器认 |
+| 图片 + 配准文件 | ✓ | ✓ 尺寸、地理变换、坐标系（GDAL 读 aux.xml） | world file 原文按 GDAL 规定换算 | — |
+| 灰度高度图 PNG | ✓ | ✓ 位深、像素原值 | PIL | 原件不带范围与高度单位（读法参数要用户填，界面在 F3） |
+| SVG | ✓ | ✓ 整份 XML 树、根属性 | 原文 | — |
+| PDF 地图页 | ✓ | ✓ 页、尺寸、可选内容组 | pdfinfo | 阻断：地理 PDF 的配准——gdal3.js 的 PDF 驱动只能写不能读，pdf.js 不解析配准 |
+| 视频 WebM | ✓ | ✓ 尺寸、时长（界面线程视频元素读） | ffprobe | MP4 没单测（同一读法） |
+| MBTiles | ✓ | ✓ 说明表、范围、栅格（GDAL） | SQLite metadata / tiles 表 | 矢量 MBTiles 没样本 |
+| PMTiles | ✓ | ✓ 头、目录每张瓦片编号、JSON 说明 | GDAL 生成时的参数 | 栅格 PMTiles 没样本 |
+| STL / OBJ / PLY | ✓ | ✓ 顶点、索引、属性、包围盒 | STL 文件头三角形数、PLY 头、OBJ 面行数 | — |
+| glTF / GLB | ✓ | ✓ 场景、节点、网格、材质、扩展 | glb 的 JSON 块 | — |
+| glTF + 外部 .bin | ✓ | ✓ 同 GLB，外部资源按依赖读 | 原 .gltf JSON | — |
+| KML | ✓ | ✓ Placemark、ExtendedData、文件夹树、原 XML 树 | SQLite 原表；原 KML 文本 | 样式只保存与 togeojson 给出的部分，没有 KML 渲染；不访问外部资源 |
+| KMZ | ✓ | ✓ Placemark、ExtendedData、文件夹树、原 XML 树、包内目录 | SQLite 原表；原 KML 文本 | 样式只保存与 togeojson 给出的部分，没有 KML 渲染；不访问外部资源 |
+| GPX | ✓ | ✓ 航点、扩展字段 | 原 GPX XML；SQLite 原表 | 轨迹 / 路线没样本 |
+| CSV | ✓ | ✓ 行、列 | SQLite 原表 | — |
+| FlatGeobuf | ✓ | ✓ 要素、属性、几何（坐标双精度原值） | SQLite 原表 + 自己拆的 GeoPackage 二进制 | 格式本身没有要素编号，编号 = 文件里的顺序号 |
+| TopoJSON | ✓ | ✓ 命名对象、几何（拓扑不展开） | 原 JSON | — |
+| CSV（指定经纬列） | ✓ | ✓ 点几何 | GDAL CSV 驱动打开选项 | 默认经纬列建议在 F3 导入预览 |
+| CityJSON | ✓ | ✓ 城市对象、顶点、元数据 | 原 JSON | — |
+| 3D Tiles | ✓ | ✓ 瓦片树、内容引用（glb 内容逐个读） | 原 tileset.json | b3dm / i3dm / pnts 旧内容格式没样本 |
+| FVTT 场景 JSON | ✓ | ✓ 场景、内嵌集合按 _id | Foundry 实测导出原文 | — |
+| QGIS .qgz | ✓ | ✓ 同 .qgs | 工程 XML | .qgd 等附带文件没样本 |
+| 坐标精度 | ✓ | ✓ 原生几何双精度原值；GeoJSON 显示缓存有 14357 个数末位变化 | GeoPackage 二进制自己拆 | 原生几何这次只接 GeoPackage；其他驱动用 GeoJSON 缓存 |
+| QGIS SQL 筛选 / 其他数据接口 | ✓ | ✓ 数量；不建关联；原样保留 | SQLite | SQL 结果编号对应原表的办法未定（照 QGIS 也不保证） |
+
+F2 期间查实并在共用层修掉的（不是逐格式补丁）：
+- 共用写入入口的编号检查（F1 收尾）；WebKit 读不了约 100 MB 以上的内存 Blob（110 MB OBJ 实测 NotReadableError）→ 后台线程里原件一律按字节用，只在库必须要 Blob 处现包。
+- 高精度坐标：GeoJSON 显示缓存的文本坐标会丢末位（Toril 海岸线 fid 886 的 74188 个数里 14357 个末位变化）→ 加原生几何读取：GDAL 对原件执行 SQL 取该要素的原始 GeoPackage Binary，头按 loaders.gl 读、WKB 按 wkx 读，逐位等于原值；表名、几何列、编号列都取 GDAL 报的结构，按需取一个对象，不复制全部几何。loaders.gl 的 convertWKBToGeometry 会把多面读成单面（结构变了），不用于原生读取。
+- KML / KMZ 换成同一个 KML 读取核心（@tmcw/togeojson + @xmldom/xmldom，驾驶员 12-14 批）：GDAL 的 KML 驱动没有 LIBKML，读不了 ExtendedData，也打不开 KMZ。原 XML 树、文件夹树、KMZ 包内目录、href 引用都保留可取。
+
+明确不支持 / 没验证（不写成通过）：
+- 地理 PDF 的内嵌配准：gdal3.js 的 PDF 驱动 isReadable = false；PDF 原件、页面读取保留，配准靠手动（驾驶员 12-14 定为本阶段不支持项）。
+- 原生几何这次只接 GeoPackage；其他驱动只有 GeoJSON 缓存（末位可能变）。
+- GDAL 能发现的其余驱动（矢量 53 / 栅格 128）只说明可发现，没逐个验证。
+- 没样本的：GeoJSON 白模专门样本（读法同 GeoJSON，属性原样已验）、MP4、栅格 PMTiles、矢量 MBTiles、3D Tiles 旧内容格式（b3dm / i3dm / pnts）、GPX 轨迹 / 路线、.qgz 附带的 .qgd。
+- UVTT 墙门灯 → FVTT 官方物件的映射、跨战役共用缓存、正式界面上的重复操作：F3。
+
 ## F3　一次切换与交验
 
 **交付一个能替换当前插件、原有操作仍正常的版本。**
@@ -112,7 +161,7 @@ F3  接回现有功能 → 切换存档与入口 → 验证后删旧路
 | 单元 | 状态 | 证据或阻断 | 唯一下一步 |
 |---|---|---|---|
 | F1 | 做完，驾驶员 12-14 认可 | 改良乙；e2e `tests/e2e/map-sources/f1-run.mjs` Chrome / WebKit 各 29/29（三组样本：原件哈希、重开、删缓存重建、对象一致），真机 `f1-host.mjs` 14/14 + 单独复测重建 3 次（界面最长卡 46 / 131 / 633 毫秒，没有复现 1.76 秒）；单元 9/9（含统一写入入口编号核对）；记录 `work/p8-f/f1/` | — |
-| F2 | 进行中 | — | 沿用同一入口对照 v2 §5–6 |
+| F2 | 做完，等驾驶员看 | Chrome / WebKit 各 57/57，F1 回归各 29/29；交付表见上「F2 交付表」 | 驾驶员看过后开 F3 |
 | F3 | 等 F2 | — | 用隔离旧档演练切换 |
 
 ---

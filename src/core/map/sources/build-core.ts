@@ -3,7 +3,7 @@
 import type { TrpgDatabase } from '../../db'
 import type { MapCacheDatabase, ObjectRecord } from './cache-db'
 import type { Catalog, OriginalFile, SourceRecord } from './types'
-import { loadFile } from './worker-files'
+import { loadFile, type OriginalBytes } from './worker-files'
 
 export class Cancelled extends Error { constructor() { super('已取消') } }
 
@@ -41,7 +41,7 @@ export const fileOf = (ctx: BuildCtx, path: string): OriginalFile => {
 }
 
 /** 入口文件 + 依赖文件（按原相对路径），给要连同旁边文件一起打开的读取器（GDAL、glTF…）。 */
-export async function entryFiles(ctx: BuildCtx, src: SourceRecord): Promise<{ entry: { path: string; file: File }; siblings: Array<{ path: string; file: File }> }> {
+export async function entryFiles(ctx: BuildCtx, src: SourceRecord): Promise<{ entry: { path: string; file: OriginalBytes }; siblings: Array<{ path: string; file: OriginalBytes }> }> {
   const entry = { path: src.entry, file: await loadFile(ctx.db, fileOf(ctx, src.entry)) }
   const siblings = await Promise.all(src.deps.map(async (p) => ({ path: p, file: await loadFile(ctx.db, fileOf(ctx, p)) })))
   return { entry, siblings }

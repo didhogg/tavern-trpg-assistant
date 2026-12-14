@@ -30,10 +30,27 @@ const json = (p) => JSON.parse(raw(p).toString('utf8'))
 const dbf = py(`import struct,sys,json;b=open(sys.argv[1],'rb').read();n=struct.unpack('<I',b[4:8])[0];hl=struct.unpack('<H',b[8:10])[0];rl=struct.unpack('<H',b[10:12])[0];f=[];o=32
 while b[o]!=0x0d: f.append((b[o:o+11].split(b'\\0')[0].decode(),b[o+11:o+12].decode(),b[o+16])); o+=32
 r=b[hl+1:hl+rl]; v={};p=0
-for name,t,l in f: v[name]=r[p:p+l].decode('utf8','replace').strip(); p+=l
-print(json.dumps({'n':n,'fields':[x[0] for x in f],'first':v}))`, path.join(S, 'shp/srf_civ_populated_places_pt.dbf'))
+for name,t,l in f: v[name]=r[p:p+l].decode('utf8','replace'); p+=l
+print(json.dumps({'n':n,'fields':[x[0] for x in f],'types':{x[0]:x[1] for x in f},'first':v}))`, path.join(S, 'shp/srf_civ_populated_places_pt.dbf'))
+const gpxXml = raw('gpx/places.gpx').toString('utf8')
+const gpxWpt = (gpxXml.match(/<wpt /g) ?? []).length
+const gpxNames = [...gpxXml.matchAll(/<ogr:name_en>([^<]*)<\/ogr:name_en>/g)].map((m) => m[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'"))
+// FlatGeobuf 的答案：SQLite 原表的属性 + 自己拆的 GeoPackage 二进制坐标（不能用 GDAL 写的 GeoJSON 当答案：它的文本坐标会丢末位）
+const fgbSource = py(`import sqlite3,struct,json,sys
+d=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True)
+out=[]
+for name,fc,lid,b in d.execute('select name_en,feature_class,layer_id,geog from "core.points_v" where "layer_id" = ? AND fid <= 60 order by fid',('srf_civ_populated_places_pt',)):
+  env=[0,32,48,48,64][(b[3]>>1)&7]; w=b[8+env:]; e='<' if w[0]==1 else '>'
+  n=struct.unpack(e+'I',w[5:9])[0]; o=9; pts=[]
+  for _ in range(n):
+    e2='<' if w[o]==1 else '>'; t=struct.unpack(e2+'I',w[o+1:o+5])[0]; dim=3 if t>1000 else 2; o+=5
+    pts.append(list(struct.unpack(e2+'d'*dim,w[o:o+8*dim]))); o+=8*dim
+  out.append({'type':'Feature','properties':{'name_en':name,'feature_class':fc,'layer_id':lid},'geometry':{'type':'MultiPoint','coordinates':pts}})
+print(json.dumps(out))`, GPKG)
 const wld = raw('geopng/geo.wld').toString().trim().split(/\s+/).map(Number) // A D B E C F
-const pil = py(`from PIL import Image;import sys,json;i=Image.open(sys.argv[1]);print(json.dumps({'mode':i.mode,'size':i.size,'p':i.getpixel((100,50))}))`, path.join(S, 'height/heightmap.png'))
+const pil = py(`from PIL import Image;import sys,json;i=Image.open(sys.argv[1]);w,h=i.size
+xy=next(((x,y) for y in range(h) for x in range(w) if i.getpixel((x,y))>255),None)
+print(json.dumps({'mode':i.mode,'size':i.size,'xy':xy,'p':i.getpixel(xy) if xy else None,'max':i.getextrema()[1]}))`, path.join(S, 'height/heightmap.png'))
 const pdfPages = Number(/Pages:\s+(\d+)/.exec(execFileSync('pdfinfo', [path.join(S, 'pdf/Jungle_Altar.pdf')]).toString())[1])
 const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', path.join(S, 'video/clip.webm')]).toString())
 const glbJson = (() => { const b = raw('model/map.glb'); const len = b.readUInt32LE(12); return JSON.parse(b.subarray(20, 20 + len).toString('utf8')) })()
@@ -59,7 +76,7 @@ print(json.dumps({'fid':fid,'coords':geom()}))`, GPKG)
 
 const checks = []
 const rows = [] // 交付表：格式 · 已保存 · 已解析 · 独立核对依据 · 未验证内容
-const ok = (name, pass, info = '') => { checks.push({ name, pass: !!pass, info }); console.log(`${pass ? '✔' : '✘'} ${name}${info ? `  ${info}` : ''}`) }
+const ok = (name, pass, info = '') => { checks.push({ name, pass: !!pass, info }); console.log(`${pass ? '✔' : '✘'} ${name}${info ? `  ${info}` : ''}`); return !!pass }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const engine = process.argv[2] ?? 'chrome'
 const browser = engine === 'chrome' ? await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true }) : await webkit.launch()
@@ -70,7 +87,7 @@ const call = (fn, ...a) => page.evaluate(([f, args]) => window.f1[f](...args), [
 const group = async (name, paths) => {
   const r = await call('importGroup', name, paths)
   const hashes = await call('hashes', name)
-  const saved = Object.entries(hashes).every(([p, v]) => v === disk(`${name}/${p}`)) && Object.keys(hashes).length === paths.length
+  const saved = ok(`${name}：原件哈希 = 磁盘原文件（${paths.length} 个）`, Object.entries(hashes).every(([p, v]) => v === disk(`${name}/${p}`)) && Object.keys(hashes).length === paths.length)
   return { r, saved }
 }
 const readers = (r) => r.claim.sources.map((s) => s.reader).sort()
@@ -83,10 +100,21 @@ try {
     const s = r.claim.sources.find((x) => x.reader === 'gdal')
     const cat = await call('catalog', 'shp', 'gdal'), f0 = await at('shp', 'gdal', { item: cat.items[0].key, id: '0' })
     const p = ok('Shapefile：GDAL 连 .shx/.dbf/.prj/.cpg 一起认（GDALGetFileList），要素数 = dbf 文件头', s && s.deps.length === 4 && cat.items[0].count === dbf.n, `${cat.items[0].count}/${dbf.n}，依赖 ${s?.deps.join(',')}，没认：${r.claim.unread.join(',')}`)
-    // dbf 原值是定宽文本；GDAL 按字段类型给（数字给数，空给 null）。逐字段列出不一致的
+    // dbf 原值是定宽文本，按字段类型比（空值语义照 OSGeo Shapelib dbfopen.c DBFIsValueNULL）：
+    //   N / F：全是 * 或全空白 = 空；否则按数比。D：全空白或 00000000 = 空，否则 YYYYMMDD 与 GDAL 的 YYYY-MM-DD 按日期比。
+    //   C：dbf 右侧补空格（定宽），去掉右侧空格后全等。L：原字符。
     const fp = f0.obj?.value?.properties ?? {}
-    const dd = dbf.fields.filter((k) => { const g = fp[k]; const d = dbf.first[k]; return !(g === null ? d === '' : typeof g === 'number' ? Number(d) === g : String(g).trim() === d) })
-    const q = ok('Shapefile：0 号要素逐字段 = 自己拆的 dbf 第一条', same(Object.keys(fp).sort(), [...dbf.fields].sort()) && dd.length === 0, dd.length ? `不同：${dd.map((k) => `${k}=${JSON.stringify(dbf.first[k]).slice(0, 30)}→${JSON.stringify(fp[k]).slice(0, 30)}`).join('；')}` : '')
+    const nullOf = (t, d) => ((t === 'N' || t === 'F') && /^(\*+|\s*)$/.test(d)) || (t === 'D' && /^(\s*|0{8})$/.test(d)) || (t === 'C' && /^\s*$/.test(d))
+    const sameField = (k) => {
+      const t = dbf.types[k], d = dbf.first[k], g = fp[k]
+      if (nullOf(t, d)) return g === null
+      if (t === 'N' || t === 'F') return typeof g === 'number' && Number(d.trim()) === g
+      if (t === 'D') return g === `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`
+      if (t === 'L') return String(g) === d.trim()
+      return g === d.replace(/ +$/, '')
+    }
+    const dd = dbf.fields.filter((k) => !sameField(k))
+    const q = ok('Shapefile：0 号要素逐字段 = 自己拆的 dbf 第一条', same(Object.keys(fp).sort(), [...dbf.fields].sort()) && dd.length === 0, dd.length ? `不同：${dd.map((k) => `${k}(${dbf.types[k]})=${JSON.stringify(dbf.first[k]).slice(0, 30)}→${JSON.stringify(fp[k]).slice(0, 30)}`).join('；')}` : '')
     const prj = raw('shp/srf_civ_populated_places_pt.prj').toString()
     ok('Shapefile：坐标系从 .prj 读到（.prj 写的 WGS 1984）', /WGS_1984/.test(prj) && /WGS 84/.test(JSON.stringify(cat.items[0].detail.geometryFields)))
     row('Shapefile', saved, p && q ? '✓ 要素、字段、坐标系' : '✘', 'dbf 文件头自己拆；.prj 原文', 'provenance.json 不是 GDAL 文件，保存但没读取器认') }
@@ -99,8 +127,8 @@ try {
   // 16 位高度图
   { const { r, saved } = await group('height', ['height/heightmap.png'])
     const cat = await call('catalog', 'height', 'image'), band = cat.items?.[0]?.detail?.gdal?.bands?.[0]
-    const v = await call('raster', 'height', 100, 50, 'image').catch((e) => String(e))
-    const p = ok('16 位高度图：GDAL 读出 UInt16，像素原值 = PIL', band?.type === 'UInt16' && v?.[0]?.[0] === pil.p, `${band?.type} ${JSON.stringify(v)} / PIL ${pil.mode} ${pil.p}`)
+    const v = await call('raster', 'height', pil.xy[0], pil.xy[1], 'image').catch((e) => String(e))
+    const p = ok('16 位高度图：GDAL 读出 UInt16，一个大于 255 的像素原值 = PIL（没被截成 8 位）', band?.type === 'UInt16' && pil.p > 255 && v?.[0]?.[0] === pil.p, `${band?.type} (${pil.xy}) ${JSON.stringify(v)} / PIL ${pil.mode} ${pil.p}，最大 ${pil.max}`)
     row('灰度高度图 PNG', saved, p ? '✓ 位深、像素原值' : '✘', 'PIL', '原件不带范围与高度单位（读法参数要用户填，界面在 F3）')
     ok('高度图认成图片读取器', readers(r)[0] === 'image') }
   // SVG
@@ -144,17 +172,40 @@ try {
     row('glTF / GLB', saved, '✓ 场景、节点、网格、材质、扩展', 'glb 的 JSON 块') }
   { const { saved } = await group('gltf', ['gltf/map.gltf', 'gltf/map.bin'])
     const c = await call('catalog', 'gltf', 'gltf'), gj = json('gltf/map.gltf')
-    ok('glTF（外部 .bin 当依赖）：网格数 = 原 JSON，无缺资源', c.items?.find((i) => i.key === 'meshes')?.count === gj.meshes.length && !(c.problems ?? []).length) }
-  // 矢量家族（GDAL 生成）
-  for (const [g, file, reader] of [['kml', 'kml/places.kml', 'gdal'], ['kmz', 'kmz/places.kmz', 'gdal'], ['gpx', 'gpx/places.gpx', 'gdal'], ['csv', 'csv/places.csv', 'gdal'], ['fgb', 'fgb/places.fgb', 'flatgeobuf'], ['topo', 'topo/places.topojson', 'topojson']]) {
+    const p = ok('glTF（外部 .bin 当依赖）：网格数 = 原 JSON，无缺资源', c.items?.find((i) => i.key === 'meshes')?.count === gj.meshes.length && !(c.problems ?? []).length)
+    row('glTF + 外部 .bin', saved, p ? '✓ 同 GLB，外部资源按依赖读' : '✘', '原 .gltf JSON') }
+  // 矢量家族（样本由 GDAL 从 SQLite 原表生成）：各按自己的原始结构和读取器实际给出的字段核
+  const objsOf = async (g, reader, item) => (await at(g, reader, { item, offset: 0, limit: 100000 })).obj ?? []
+  const wantNames = places.map((x) => x.name_en)
+  for (const g of ['kml', 'kmz']) {
+    const file = g === 'kml' ? 'kml/places.kml' : 'kmz/places.kmz'
     const { r, saved } = await group(g, [file])
-    const cat = await call('catalog', g, reader)
-    const it = cat.items?.find((i) => /waypoints|places|features/.test(i.key)) ?? cat.items?.[0]
-    const objs = it ? (await at(g, reader, { item: it.key, offset: 0, limit: 1000 })).obj ?? [] : []
-    const names = objs.map((o) => o.value?.properties?.name_en ?? o.value?.properties?.name ?? o.value?.properties?.Name)
-    const p = ok(`${g.toUpperCase()}：认成 ${reader}，要素数 / 名字 = SQLite 原表`, readers(r).includes(reader) && objs.length === places.length && same(names, places.map((x) => x.name_en)), `${objs.length}/${places.length}，没认：${r.claim.unread.join(',')}`)
-    row(g.toUpperCase(), saved, p ? '✓ 要素、属性' : '✘', 'SQLite 原表（样本由 GDAL 从它生成）', g === 'kml' || g === 'kmz' ? 'KML 样式：原 XML 树已存，未解释' : g === 'csv' ? '见下一行（经纬列）' : '')
+    const cat = await call('catalog', g, 'kml'), objs = await objsOf(g, 'kml', 'placemarks')
+    const xml = g === 'kml' ? raw(file).toString('utf8') : null
+    const p1 = ok(`${g.toUpperCase()}：KML 读取核心（togeojson）认领，Placemark 数 / 名字 = SQLite 原表`, readers(r)[0] === 'kml' && same(objs.map((o) => o.value?.properties?.name), wantNames), `${objs.length}/${places.length}`)
+    const p2 = ok(`${g.toUpperCase()}：ExtendedData 字段进属性（layer_id、feature_class 都在）`, objs.length > 0 && objs.every((o) => o.value.properties.layer_id === 'srf_civ_populated_places_pt' && typeof o.value.properties.feature_class === 'string'))
+    const p3 = ok(`${g.toUpperCase()}：原始结构可取（文件夹树、${g === 'kmz' ? '包内目录、' : ''}href 引用）`, !!cat.root?.folders && (g === 'kml' || cat.root?.pack?.some((x) => /\.kml$/.test(x.name))) && (xml === null || (xml.match(/<Placemark/g) ?? []).length === objs.length))
+    row(g.toUpperCase(), saved, p1 && p2 && p3 ? '✓ Placemark、ExtendedData、文件夹树、原 XML 树' + (g === 'kmz' ? '、包内目录' : '') : '✘', 'SQLite 原表；原 KML 文本', '样式只保存与 togeojson 给出的部分，没有 KML 渲染；不访问外部资源')
   }
+  { const { r, saved } = await group('gpx', ['gpx/places.gpx'])
+    const cat = await call('catalog', 'gpx', 'gdal'), wp = cat.items?.find((i) => i.key === 'waypoints'), objs = await objsOf('gpx', 'gdal', 'waypoints')
+    const p = ok('GPX：航点数 = 原 XML 的 <wpt> 数；GDAL 字段 ogr_name_en = 原 XML 的 <ogr:name_en>（顺序一致）= SQLite', readers(r)[0] === 'gdal' && wp?.count === gpxWpt && same(objs.map((o) => o.value?.properties?.ogr_name_en), gpxNames) && same(gpxNames, wantNames), `${objs.length}/${gpxWpt}`)
+    row('GPX', saved, p ? '✓ 航点、扩展字段' : '✘', '原 GPX XML；SQLite 原表', '轨迹 / 路线没样本') }
+  { const { r, saved } = await group('csv', ['csv/places.csv'])
+    const objs = await objsOf('csv', 'gdal', 'places')
+    const p = ok('CSV：行数、name_en 列 = SQLite（GDAL CSV 驱动，没指定经纬列时是属性表）', readers(r)[0] === 'gdal' && same(objs.map((o) => o.value?.properties?.name_en), wantNames), `${objs.length}`)
+    row('CSV', saved, p ? '✓ 行、列' : '✘', 'SQLite 原表', '') }
+  { const { r, saved } = await group('fgb', ['fgb/places.fgb'])
+    const objs = await objsOf('fgb', 'flatgeobuf', 'features')
+    // FlatGeobuf 写出时按空间索引重排，文件里的顺序不等于原表顺序：按完整对象内容（属性 + 几何）成多重集合比
+    const key = (f) => JSON.stringify({ p: Object.fromEntries(Object.entries(f.properties).sort()), g: f.geometry })
+    const got = objs.map((o) => key(o.value)).sort(), want = fgbSource.map(key).sort()
+    const p = ok('FlatGeobuf：要素多重集合（属性 + 几何全部内容）= SQLite 原表 + 原始二进制坐标，数量含重复一致', readers(r)[0] === 'flatgeobuf' && got.length === want.length && same(got, want), `${got.length}/${want.length}`)
+    row('FlatGeobuf', saved, p ? '✓ 要素、属性、几何（坐标双精度原值）' : '✘', 'SQLite 原表 + 自己拆的 GeoPackage 二进制', '格式本身没有要素编号，编号 = 文件里的顺序号') }
+  { const { r, saved } = await group('topo', ['topo/places.topojson'])
+    const tj = json('topo/places.topojson'), objs = await objsOf('topo', 'topojson', 'places')
+    const p = ok('TopoJSON：对象里几何逐个原样 = 原文件，arcs / transform 留在原文件结构里', readers(r)[0] === 'topojson' && same(objs.map((o) => o.value), tj.objects.places.geometries), `${objs.length}`)
+    row('TopoJSON', saved, p ? '✓ 命名对象、几何（拓扑不展开）' : '✘', '原 JSON') }
   { const c2 = await call('buildWith', 'csv', 'gdal', { openOptions: ['X_POSSIBLE_NAMES=X', 'Y_POSSIBLE_NAMES=Y'] })
     const p = ok('CSV：读法参数指定经纬列后 GDAL 给出点几何', c2.items?.[0]?.detail?.geometryFields?.length === 1, JSON.stringify(c2.items?.[0]?.detail?.geometryFields?.[0]?.type))
     row('CSV（指定经纬列）', true, p ? '✓ 点几何' : '✘', 'GDAL CSV 驱动打开选项', '默认经纬列建议在 F3 导入预览') }
@@ -177,10 +228,14 @@ try {
     const c = await call('catalog', 'qgz', 'qgis')
     const p = ok('.qgz：工程从 zip 里读出，44 层', readers(r).includes('qgis') && c.items?.length === 44, `${c.items?.length}`)
     row('QGIS .qgz', saved, p ? '✓ 同 .qgs' : '✘', '工程 XML', '.qgd 等附带文件没样本')
-    const coast = (await call('read', 'qgz', [{ reader: 'qgis', item: 'Coastlines', offset: 0, limit: 100000 }])).out[0]
-    const hit = coast.obj?.find((o) => o.id === String(poly.fid))
-    const p2 = ok('高精度坐标：最长海岸线多边形全部坐标 = 自己拆的 GeoPackage 二进制（逐位相等）', hit && same(hit.value.geometry.coordinates, poly.coords), `fid ${poly.fid}`)
-    row('坐标精度', true, p2 ? '✓ 双精度原值、维度' : '✘', 'GeoPackage 二进制自己拆') }
+    const hit = (await call('read', 'qgz', [{ reader: 'qgis', item: 'Coastlines', id: String(poly.fid) }])).out[0].obj
+    const flat = (c) => JSON.stringify(c).match(/-?[\d.e+-]+/g) ?? []
+    const a = flat(hit?.value?.geometry?.coordinates), b = flat(poly.coords)
+    const cacheDiff = a.filter((x, i) => x !== b[i]).length
+    const nat = await call('native', 'qgz', 'aux.coastlines_pg', String(poly.fid))
+    const p2 = ok('高精度坐标：原生几何（GDAL 取原始 GeoPackage Binary → loaders.gl 读）全部坐标 = 自己拆的二进制，逐位相等', nat.encoding === 'GeoPackage Binary' && same(nat.geometry?.coordinates, poly.coords), `fid ${poly.fid}，${b.length} 个数`)
+    ok('高精度坐标：GeoJSON 显示缓存的精度如实记录（不当作原值）', a.length === b.length, `缓存有 ${cacheDiff} 个数最后一位与原值不同`)
+    row('坐标精度', true, p2 ? `✓ 原生几何双精度原值；GeoJSON 显示缓存有 ${cacheDiff} 个数末位变化` : '✘', 'GeoPackage 二进制自己拆', '原生几何这次只接 GeoPackage；其他驱动用 GeoJSON 缓存') }
   { await group('qgis-variants', ['qgis-variants/toril_variants.qgs', 'qgis-variants/toril_gis_layers.gpkg', 'qgis-variants/data/dem_v4.tif'])
     const c = await call('catalog', 'qgis-variants', 'qgis')
     const pp = c.items?.find((i) => i.name === 'Populated Places'), rv = c.items?.find((i) => i.name === 'Rivers')

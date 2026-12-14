@@ -23,8 +23,9 @@ const mem = (): number | null => ((performance as { memory?: { usedJSHeapSize: n
 const save = (name: string, v: unknown): void => localStorage.setItem(`f1:${name}`, JSON.stringify(v))
 const load = <T>(name: string): T => JSON.parse(localStorage.getItem(`f1:${name}`) ?? 'null') as T
 
-async function fetchGroup(paths: string[]): Promise<Array<{ path: string; file: Blob }>> {
-  return Promise.all(paths.map(async (p) => { const path = p.split('/').slice(1).join('/'); const file = await (await fetch(base.samples + p)).blob(); blobs.set(path, file); return { path, file } }))
+async function fetchGroup(paths: string[]): Promise<Array<{ path: string; file: Blob | ArrayBuffer }>> {
+  // 按 ArrayBuffer 交给入库：WebKit 读不了约 100 MB 以上的内存 Blob；视频另包一份小 Blob 给视频元素读尺寸
+  return Promise.all(paths.map(async (p) => { const path = p.split('/').slice(1).join('/'); const file = await (await fetch(base.samples + p)).arrayBuffer(); if (/\.(webm|mp4|m4v)$/i.test(path)) blobs.set(path, new Blob([file])); return { path, file } }))
 }
 
 const blobs = new Map<string, Blob>()
@@ -85,6 +86,12 @@ const api = {
     return getClient().raster(files, s, x, y)
   },
   /** 只删隔离样本的缓存（清空缓存库的三张表；删整个库会被别的连接挡住，WebKit 实测卡住）。 */
+  async native(name: string, item: string, id: string) {
+    const { files, sources } = load<{ files: OriginalFile[]; sources: SourceRecord[] }>(name)
+    const s = sources.find((v) => v.reader === 'gdal' && /\.gpkg$/.test(v.entry))!
+    const r = await getClient().native(files, s, item, id)
+    return 'unsupported' in r ? r : { encoding: r.encoding, bytesLength: r.bytes.length, geometry: r.geometry }
+  },
   async dropCache() {
     client?.close(); client = null
     const acc = new SourceAccess(DB)

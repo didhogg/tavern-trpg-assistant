@@ -2,17 +2,19 @@
 //   构建时单独打包成 dist/map-reader-worker.js（vite.config.ts），GDAL 的 wasm / data 在 dist/gdal/。
 import { TrpgDatabase } from '../../db'
 import { MapCacheDatabase, cacheDbName } from './cache-db'
-import { closeDataset, gdalInits, lastTiming, openDataset, readWindow, startGdal } from './readers/gdal'
+import { closeDataset, gdalInits, lastTiming, nativeGeometry, openDataset, readWindow, startGdal } from './readers/gdal'
+import { cacheKey } from './registry'
 import { claim } from './worker-claim'
 import { buildSource, Cancelled, type BuildCtx } from './worker-build'
-import { ingestFiles, loadFile } from './worker-files'
+import { ingestFiles, loadFile, type OriginalBytes } from './worker-files'
 import type { OriginalFile, SourceRecord } from './types'
 
 export type ReaderRequest =
-  | { op: 'ingest'; dbName: string; files: Array<{ path: string; file: Blob }> }
+  | { op: 'ingest'; dbName: string; files: Array<{ path: string; file: Blob | ArrayBuffer }> }
   | { op: 'claim'; dbName: string; files: OriginalFile[] }
   | { op: 'build'; dbName: string; files: OriginalFile[]; sources: SourceRecord[]; source: string; hints?: Record<string, Record<string, unknown>> }
   | { op: 'raster'; dbName: string; files: OriginalFile[]; source: SourceRecord; x: number; y: number; w?: number; h?: number; band?: number }
+  | { op: 'native'; dbName: string; files: OriginalFile[]; source: SourceRecord; item: string; objectId: string }
   | { op: 'cancel'; job: number }
   | { op: 'stats' }
 
@@ -54,6 +56,18 @@ async function handle(id: number, req: ReaderRequest): Promise<unknown> {
       const ds = await openDataset(g, { path: f.path, file: await loadFile(open(req.dbName).db, f) }, await Promise.all(req.source.deps.map(async (p) => ({ path: p, file: await loadFile(open(req.dbName).db, req.files.find((x) => x.path === p)!) }))))
       if (!ds) throw new Error('GDAL 打不开这个栅格')
       try { return await readWindow(g, ds, req.x, req.y, req.w, req.h, req.band) } finally { await closeDataset(g, ds) }
+    }
+    case 'native': {
+      // 按需从原件取一个对象的原生几何（结构从已建好的缓存目录取：表名、几何列、编号列都是 GDAL 报的）
+      const { db, cache } = open(req.dbName)
+      const b = await cache.ready(await cacheKey(req.source, req.files))
+      const it = b?.catalog?.items.find((x) => x.key === req.item)
+      if (!b?.catalog || !it) throw new Error('缓存里没有这一项，要先建缓存')
+      const g = await startGdal(gdalDir)
+      const load = async (p: string): Promise<{ path: string; file: OriginalBytes }> => ({ path: p, file: await loadFile(db, req.files.find((x) => x.path === p)!) })
+      const ds = await openDataset(g, await load(req.source.entry), await Promise.all(req.source.deps.map(load)))
+      if (!ds) throw new Error('GDAL 打不开原件')
+      try { return await nativeGeometry(g, ds, String((b.catalog.root as { driver?: string })?.driver ?? ''), it.detail as never, req.objectId) } finally { await closeDataset(g, ds) }
     }
     case 'cancel': cancelled.add(req.job); return true
     case 'stats': return { gdalInits: gdalInits(), builds }

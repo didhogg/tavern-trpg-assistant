@@ -30,6 +30,7 @@ export const READERS: readonly ReaderSpec[] = [
   { id: 'mesh', lib: 'three（STL / OBJ / PLY 读取器）', version: '0.187.0', cacheVersion: 1, families: ['base'], label: '网格模型' },
   { id: 'pmtiles', lib: 'pmtiles', version: '4.5.0', cacheVersion: 1, families: ['base', 'data'], label: 'PMTiles' },
   { id: 'flatgeobuf', lib: 'flatgeobuf', version: '4.6.1', cacheVersion: 1, families: ['data'], label: 'FlatGeobuf' },
+  { id: 'kml', lib: '@tmcw/togeojson 7.1.4（要素）+ @xmldom/xmldom 0.9.12 + 原 XML 树', version: '7.1.4', cacheVersion: 1, families: ['data'], label: 'KML / KMZ' },
   { id: 'gdal', lib: GDAL_LIB, version: GDAL_VERSION, cacheVersion: 1, families: ['base', 'data'], label: 'GDAL' },
 ]
 

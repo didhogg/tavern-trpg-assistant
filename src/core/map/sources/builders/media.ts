@@ -11,10 +11,9 @@ import { fileOf } from '../build-core'
 
 export const buildImage: Builder = async (ctx, _key, src) => {
   const file = await loadFile(ctx.db, fileOf(ctx, src.entry))
-  const bmp = await createImageBitmap(file)
-  const detail: Record<string, unknown> = { mime: file.type, width: bmp.width, height: bmp.height }
-  bmp.close()
   const problems: string[] = []
+  const detail: Record<string, unknown> = { mime: file.type }
+  try { const bmp = await createImageBitmap(file.blob()); detail.width = bmp.width; detail.height = bmp.height; bmp.close() } catch (error) { problems.push(`浏览器解码不了这张图：${error instanceof Error ? error.message : String(error)}`) }
   // GDAL 看到的这张图（含旁边的配准文件）：原样的 gdalinfo（波段数值类型、地理变换、坐标系、元数据）
   const g = await startGdal(ctx.gdalDir)
   const { entry, siblings } = await entryFiles(ctx, src)

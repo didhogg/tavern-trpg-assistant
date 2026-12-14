@@ -8,7 +8,9 @@ import { fvttScenesOf, isGeoJson, isUvttName, tilesetUris } from './readers/json
 import { planLayer, projectText, readProject } from './readers/qgis'
 import { closeDataset, fileList, openDataset, startGdal, type Gdal } from './readers/gdal'
 import type { OriginalFile, SourceRecord } from './types'
-import { loadFile } from './worker-files'
+import { loadFile, type OriginalBytes } from './worker-files'
+import { unzipSync } from 'fflate'
+import { kmzMain } from './builders/kml'
 
 const newId = (): string => crypto.randomUUID()
 const source = (reader: string, entry: string, deps: string[] = []): SourceRecord => ({ id: newId(), reader, entry, deps, open: {}, uses: [], view: {} })
@@ -39,8 +41,8 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
   const problems: string[] = []
   const taken = new Set<string>()
   const has = (p: string): boolean => files.some((f) => f.path === p)
-  const loaded = new Map<string, File>()
-  const fileOf = async (f: OriginalFile): Promise<File> => { if (!loaded.has(f.path)) loaded.set(f.path, await loadFile(db, f)); return loaded.get(f.path)! }
+  const loaded = new Map<string, OriginalBytes>()
+  const fileOf = async (f: OriginalFile): Promise<OriginalBytes> => { if (!loaded.has(f.path)) loaded.set(f.path, await loadFile(db, f)); return loaded.get(f.path)! }
   const bytesOf = async (f: OriginalFile): Promise<Uint8Array> => new Uint8Array(await (await fileOf(f)).arrayBuffer())
   const add = (reader: string, f: OriginalFile, deps: string[] = []): void => { sources.push(source(reader, f.path, deps)); taken.add(f.path) }
   const free = (): OriginalFile[] => files.filter((x) => !taken.has(x.path))
@@ -52,6 +54,14 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
     } catch (error) { problems.push(`「${f.path}」当 QGIS 工程读不出：${error instanceof Error ? error.message : String(error)}`) }
   }
   for (const f of free().filter((x) => isUvttName(x.name))) add('uvtt', f)
+  // KML / KMZ：同一个读取核心（KMZ 是 zip，按 KMZ 规范找主文档）
+  for (const f of free().filter((x) => /\.km[lz]$/i.test(x.name))) {
+    try {
+      const b = await bytesOf(f)
+      const text = /\.kmz$/i.test(f.name) ? (() => { const z = unzipSync(b); const m = kmzMain(z); return m ? new TextDecoder().decode(z[m]!.slice(0, 2048)) : '' })() : new TextDecoder().decode(b.slice(0, 2048))
+      if (/<kml[\s>]/.test(text)) add('kml', f)
+    } catch { /* 不是 KML / KMZ，留给后面的读取器 */ }
+  }
   for (const f of free()) {
     const b = new Uint8Array(await (await fileOf(f)).slice(0, 16).arrayBuffer())
     const first = String.fromCharCode(...b.filter((c) => c > 32).slice(0, 1))

@@ -60,9 +60,11 @@ export const buildMesh: Builder = async (ctx, key, src) => {
 }
 
 export const buildPmtiles: Builder = async (ctx, key, src) => {
-  const { PMTiles, FileSource, tileIdToZxy } = await import('pmtiles')
+  const { PMTiles, tileIdToZxy } = await import('pmtiles')
   const { entry } = await entryFiles(ctx, src)
-  const source = new FileSource(entry.file as File)
+  // pmtiles 的 Source 接口（官方库定义）：按字节范围取；直接读原件字节，不包成 Blob
+  const bytes = new Uint8Array(await entry.file.arrayBuffer())
+  const source = { getKey: () => src.entry, getBytes: async (offset: number, length: number) => ({ data: bytes.slice(offset, offset + length).buffer as ArrayBuffer }) }
   const p = new PMTiles(source)
   const h = await p.getHeader()
   const tiles: Array<{ id: string; value: unknown }> = []

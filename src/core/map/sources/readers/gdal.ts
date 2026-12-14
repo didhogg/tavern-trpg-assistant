@@ -30,7 +30,8 @@ export const gdalInits = (): number => inits
  */
 const memDirs = new WeakMap<object, { dir: string; paths: string[] }>()
 let memSeq = 0
-export async function openDataset(g: Gdal, entry: { path: string; file: Blob }, siblings: Array<{ path: string; file: Blob }> = [], openOptions: string[] = []): Promise<Dataset | null> {
+type Bytes = { arrayBuffer(): Promise<ArrayBuffer> }
+export async function openDataset(g: Gdal, entry: { path: string; file: Bytes }, siblings: Array<{ path: string; file: Bytes }> = [], openOptions: string[] = []): Promise<Dataset | null> {
   const fs = g.Module?.FS
   if (!fs) throw new Error('gdal3.js 没开放内存文件系统，打不开原件')
   const dir = `/output/m${++memSeq}`
@@ -133,3 +134,35 @@ export async function readWindow(g: Gdal, ds: Dataset, x: number, y: number, w =
 }
 
 export type { Gdal, Dataset }
+
+/**
+ * 原生几何（P8-F F2）：GeoJSON 缓存的坐标是文本，双精度最后一位可能变（实测 Toril 海岸线）；要精确原值时从原件直接取。
+ *   GeoPackage Binary 的头按 loaders.gl 读，WKB 按 wkx 读（坐标按 Float64 原值、几何类型和嵌套原样）。
+ *   GeoPackage：用 GDAL 对原件执行 SQL 取该要素几何列的原始字节（GeoPackage Binary）。表名、几何列、编号列都从 GDAL 自己报的结构里取，不写死；只按需取一个对象，不把全部几何复制成文本。
+ *   其他驱动这次不提供（如实返回不支持）。
+ */
+export async function nativeGeometry(g: Gdal, ds: Dataset, driver: string, layer: { name: string; fidColumnName?: string; geometryFields?: Array<{ name: string }> }, id: string): Promise<{ encoding: string; bytes: Uint8Array; geometry: unknown } | { unsupported: string }> {
+  if (driver !== 'GPKG') return { unsupported: `${driver} 驱动的原生几何读取这次没有接（GeoJSON 缓存可用）` }
+  const geom = layer.geometryFields?.[0]?.name
+  const fidCol = layer.fidColumnName
+  if (!geom || !fidCol) return { unsupported: '这张表没有几何列或编号列' }
+  if (!/^-?\d+$/.test(id) || !Number.isSafeInteger(Number(id))) return { unsupported: `编号「${id}」不是 GeoPackage 的整数编号` }
+  const q = (s: string): string => `"${s.replace(/"/g, '""')}"`
+  const fc = await toGeoJson(g, ds, ['-nlt', 'NONE', '-sql', `SELECT hex(${q(geom)}) AS rawgeom FROM ${q(layer.name)} WHERE ${q(fidCol)} = ${Number(id)}`])
+  const hex = fc.features[0]?.properties as { rawgeom?: string } | undefined
+  if (!hex?.rawgeom) return { unsupported: `没找到编号 ${id} 的几何` }
+  const bytes = new Uint8Array(hex.rawgeom.length / 2)
+  for (let i = 0; i < bytes.length; i++) bytes[i] = Number.parseInt(hex.rawgeom.slice(i * 2, i * 2 + 2), 16)
+  // 头部（魔数、版本、标志、坐标系编号、外包框）按 loaders.gl 的 GeoPackage Binary 读法；
+  // 后面的 WKB 交 wkx（成熟的 WKB / WKT 读写库，MIT）：loaders.gl 的 convertWKBToGeometry 会把多面（MultiPolygon）读成
+  // 一个带全部环的单面，结构变了（F2 实测 Toril 海岸线），所以不用它读 WKB。wkx 按 Node Buffer 读字节，后台线程里先装上 buffer 包。
+  const { parseGeometryBitFlags } = await import('../../vendor/loaders-geopackage/geometry')
+  const flags = parseGeometryBitFlags(bytes[3]!)
+  if (flags.emptyGeometry) return { encoding: 'GeoPackage Binary', bytes, geometry: null }
+  const { Buffer } = await import('buffer')
+  const g0 = globalThis as { Buffer?: unknown }
+  g0.Buffer ??= Buffer
+  const wkx = (await import('wkx')).default
+  const geometry = wkx.Geometry.parse(Buffer.from(bytes.subarray(8 + flags.envelopeLength)) as never).toGeoJSON()
+  return { encoding: 'GeoPackage Binary', bytes, geometry }
+}
