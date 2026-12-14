@@ -1,6 +1,6 @@
 // P8-F F1 探针页入口（隔离测试库 trpg-f1-probe，不碰正式战役）：导入 → 认领 → 建缓存 → 按编号取对象 → 重开只读缓存 → 删缓存重建 → 故障。
 //   打包：f1-run.mjs 用 esbuild 打成一个文件挂到页面；样本和后台线程地址由页面全局 F1_BASE 给。
-import { readerClient, ReaderError, type ReaderClient } from '../../../src/core/map/sources/client'
+import { probeVideo, readerClient, ReaderError, type ReaderClient } from '../../../src/core/map/sources/client'
 import { SourceAccess } from '../../../src/core/map/sources/access'
 import { cacheKey } from '../../../src/core/map/sources/registry'
 import type { OriginalFile, SourceRecord } from '../../../src/core/map/sources/types'
@@ -24,13 +24,17 @@ const save = (name: string, v: unknown): void => localStorage.setItem(`f1:${name
 const load = <T>(name: string): T => JSON.parse(localStorage.getItem(`f1:${name}`) ?? 'null') as T
 
 async function fetchGroup(paths: string[]): Promise<Array<{ path: string; file: Blob }>> {
-  return Promise.all(paths.map(async (p) => ({ path: p.split('/').slice(1).join('/'), file: await (await fetch(base.samples + p)).blob() })))
+  return Promise.all(paths.map(async (p) => { const path = p.split('/').slice(1).join('/'); const file = await (await fetch(base.samples + p)).blob(); blobs.set(path, file); return { path, file } }))
 }
 
+const blobs = new Map<string, Blob>()
 async function buildAll(c: ReaderClient, files: OriginalFile[], sources: SourceRecord[]): Promise<Array<{ reader: string; entry: string; key: string; ms: number }>> {
   const order = [...sources].sort((a, b) => Number(a.reader === 'qgis') - Number(b.reader === 'qgis'))
+  // 视频的尺寸 / 时长只有界面线程的视频元素读得到：建缓存前读好，随请求交给后台
+  const hints: Record<string, Record<string, unknown>> = {}
+  for (const s of sources.filter((x) => x.reader === 'video')) { const b = blobs.get(s.entry); if (b) hints[s.id] = await probeVideo(b) }
   const out = []
-  for (const s of order) { const r = await c.build(files, sources, s.id).done; out.push({ reader: s.reader, entry: s.entry, ...r }) }
+  for (const s of order) { const r = await c.build(files, sources, s.id, undefined, hints).done; out.push({ reader: s.reader, entry: s.entry, ...r }) }
   return out
 }
 
@@ -48,14 +52,14 @@ const api = {
     return { ms, mainMaxGapMs: gaps(), memAfter: mem(), files, claim, builds, stats: await c.stats() }
   },
   /** 只读缓存（重开以后）：按条件取对象。q = [{ reader, item（键或名字）, id?, first? }] */
-  async read(name: string, q: Array<{ reader: string; item: string; id?: string; offset?: number; limit?: number }>) {
+  async read(name: string, q: Array<{ reader: string; entry?: string; item: string; id?: string; offset?: number; limit?: number }>) {
     const gaps = watchGaps()
     const t0 = performance.now()
     const { files, sources } = load<{ files: OriginalFile[]; sources: SourceRecord[] }>(name)
     const acc = new SourceAccess(DB)
     const out: unknown[] = []
     for (const x of q) {
-      const s = sources.find((y) => y.reader === x.reader)!
+      const s = sources.find((y) => y.reader === x.reader && (!x.entry || y.entry === x.entry))!
       const c = await acc.catalog(s, files)
       if (!c.ok) { out.push({ q: x, missing: c.message }); continue }
       const it = c.value.catalog.items.find((i) => i.key === x.item || i.name === x.item)
@@ -68,14 +72,16 @@ const api = {
   },
   async catalog(name: string, reader: string) {
     const { files, sources } = load<{ files: OriginalFile[]; sources: SourceRecord[] }>(name)
+    const src = sources.find((y) => y.reader === reader)
+    if (!src) return { missing: `没有 ${reader} 来源`, items: [], problems: [] }
     const acc = new SourceAccess(DB)
-    const c = await acc.catalog(sources.find((y) => y.reader === reader)!, files)
+    const c = await acc.catalog(src, files)
     acc.close()
-    return c.ok ? { problems: c.value.catalog.problems, items: c.value.catalog.items.map((i) => ({ key: i.key, name: i.name, kind: i.kind, family: i.family, count: i.count, problems: i.problems })), root: reader === 'qgis' ? undefined : c.value.catalog.root } : c
+    return c.ok ? { problems: c.value.catalog.problems, items: c.value.catalog.items.map((i) => ({ key: i.key, name: i.name, kind: i.kind, family: i.family, count: i.count, problems: i.problems, detail: reader === 'qgis' ? { ...i.detail, raw: undefined } : i.detail })), root: reader === 'qgis' ? undefined : c.value.catalog.root } : c
   },
-  async raster(name: string, x: number, y: number) {
+  async raster(name: string, x: number, y: number, reader = 'gdal') {
     const { files, sources } = load<{ files: OriginalFile[]; sources: SourceRecord[] }>(name)
-    const s = sources.find((v) => v.reader === 'gdal' && /\.tif$/.test(v.entry))!
+    const s = sources.find((v) => v.reader === reader && (reader !== 'gdal' || /\.tif$/.test(v.entry)))!
     return getClient().raster(files, s, x, y)
   },
   /** 只删隔离样本的缓存（清空缓存库的三张表；删整个库会被别的连接挡住，WebKit 实测卡住）。 */
@@ -135,6 +141,15 @@ const api = {
     const bad = await c.ingest([{ path: 'broken.gpkg', file: new Blob([full.slice(0, 4096)]) }])
     const claim2 = await c.claim(bad)
     return { missing: { build: b1, problems: cat.ok ? cat.value.catalog.problems.slice(0, 6) : cat, problemCount: cat.ok ? cat.value.catalog.problems.length : null }, broken: claim2 }
+  },
+  /** 用别的读法参数重建一条来源（例如 CSV 指定经纬列），返回新目录。 */
+  async buildWith(name: string, reader: string, open: Record<string, unknown>) {
+    const g = load<{ files: OriginalFile[]; sources: SourceRecord[] }>(name)
+    const s = g.sources.find((v) => v.reader === reader)!
+    s.open = open
+    save(name, g)
+    await getClient().build(g.files, g.sources, s.id).done
+    return api.catalog(name, reader)
   },
   async stats() { return { workersStarted: workers, ...(client ? await client.stats() : {}) } },
   async close() { client?.close(); client = null; return { memAfterClose: mem() } },

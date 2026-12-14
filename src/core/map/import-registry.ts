@@ -127,13 +127,8 @@ async function readTables(file: File): Promise<FileRead> {
   const tables = (await readOverlayParts(file, file.name)).map((table) => ({ table, name: table.part ? `${baseName(file.name)} · ${table.part}` : baseName(file.name) }))
   return { kind: 'tables', file, tables }
 }
-/** FVTT 场景导出：有名字，且有场景才有的字段（楼层 / 墙 / 网格 + 底图）。 */
-export function fvttScenesOf(raw: unknown): Record<string, unknown>[] {
-  const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-  const isScene = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v.name === 'string' && (Array.isArray(v.levels) || Array.isArray(v.walls) || (isObj(v.grid) && ('background' in v || 'img' in v || 'width' in v)))
-  const list = Array.isArray(raw) ? raw : [raw]
-  return list.length && list.every(isScene) ? list : []
-}
+import { fvttScenesOf } from './sources/readers/json'
+export { fvttScenesOf }
 /** GeoPackage：搬来的 loaders.gl 读法（vendor/loaders-geopackage，修了属性丢失），每张要素表一层；坐标系定义原文跟着表走（crs.ts 统一换算）。 */
 async function readGeoPackage(file: File): Promise<FileRead> {
   const { parseGeoPackage } = await import('./vendor/loaders-geopackage/parse-geopackage')

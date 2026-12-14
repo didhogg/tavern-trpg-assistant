@@ -24,34 +24,60 @@ export function startGdal(dir: URL): Promise<Gdal> {
 export const gdalInits = (): number => inits
 
 /**
- * GDAL 打开一个文件；GDAL 认不得 = null（不当错误）。
- * 字节写进 GDAL 自己的内存文件系统、各放一个目录再按路径打开：gdal3.js 在后台线程里直接打开 File 时每次都把上一次挂的目录卸掉
- * （同时开着的第二个文件会让第一个读不到），而且按块同步读 File 在 WebKit 很慢（F1 实测）。关的时候用 closeDataset 连文件一起删。
+ * GDAL 打开一个文件（连同它旁边的文件：.prj、.dbf、.aux.xml、world file…，按导入时的相对路径放进同一棵目录）；GDAL 认不得 = null。
+ * 字节写进 GDAL 自己的内存文件系统再按路径打开：gdal3.js 在后台线程里直接打开 File 时每次都把上一次挂的目录卸掉
+ * （同时开着的第二个文件会让第一个读不到），而且按块同步读 File 在 WebKit 很慢（F1 实测）。关的时候用 closeDataset 连目录一起删。
  */
-const memPaths = new WeakMap<object, string>()
+const memDirs = new WeakMap<object, { dir: string; paths: string[] }>()
 let memSeq = 0
-export async function openDataset(g: Gdal, file: File): Promise<Dataset | null> {
+export async function openDataset(g: Gdal, entry: { path: string; file: Blob }, siblings: Array<{ path: string; file: Blob }> = [], openOptions: string[] = []): Promise<Dataset | null> {
   const fs = g.Module?.FS
   if (!fs) throw new Error('gdal3.js 没开放内存文件系统，打不开原件')
   const dir = `/output/m${++memSeq}`
-  const path = `${dir}/${file.name}`
-  fs.mkdir(dir)
-  fs.writeFile(path, new Uint8Array(await file.arrayBuffer()))
+  const written: string[] = []
+  const mk = (p: string): void => { const parts = p.split('/'); for (let i = 1; i < parts.length; i++) { const d = parts.slice(0, i).join('/'); try { fs.mkdir(d) } catch { /* 已有 */ } } }
+  for (const f of [entry, ...siblings.filter((x) => x.path !== entry.path)]) {
+    const p = `${dir}/${f.path}`
+    mk(p)
+    fs.writeFile(p, new Uint8Array(await f.file.arrayBuffer()))
+    written.push(p)
+  }
   try {
-    const r = await g.open(path)
+    const r = await g.open(`${dir}/${entry.path}`, openOptions)
     const ds = r.datasets[0] ?? null
-    if (ds) { memPaths.set(ds, path); return ds }
+    if (ds) { memDirs.set(ds, { dir, paths: written }); return ds }
   } catch { /* GDAL 认不得 */ }
-  try { fs.unlink(path); fs.rmdir(dir) } catch { /* 已经没了 */ }
+  cleanDir(g, dir, written)
   return null
 }
 
-/** 关掉数据集并删掉它在内存文件系统里的那份字节。 */
+function cleanDir(g: Gdal, dir: string, paths: string[]): void {
+  const fs = g.Module?.FS
+  if (!fs) return
+  for (const p of paths) { try { fs.unlink(p) } catch { /* 已经没了 */ } }
+  const dirs = new Set<string>()
+  for (const p of paths) { const parts = p.split('/'); for (let i = parts.length - 1; i > 2; i--) dirs.add(parts.slice(0, i).join('/')) }
+  for (const d of [...dirs].sort((x, y) => y.length - x.length)) { try { fs.rmdir(d) } catch { /* 不空或已没 */ } }
+  try { fs.rmdir(dir) } catch { /* 已经没了 */ }
+}
+
+/** GDAL 自己报的「这个数据集用到了哪些文件」（官方 GDALGetFileList），换回导入时的相对路径。 */
+export function fileList(g: Gdal, ds: Dataset): string[] {
+  const m = g.Module as unknown as { ccall?: (n: string, r: string, t: string[], a: unknown[]) => number; getValue?: (p: number, t: string) => number; UTF8ToString?: (p: number) => string } | undefined
+  const info = memDirs.get(ds)
+  if (!m?.ccall || !m.getValue || !m.UTF8ToString || !info) return []
+  const list = m.ccall('GDALGetFileList', 'number', ['number'], [ds.pointer])
+  const out: string[] = []
+  for (let i = 0; list; i++) { const p = m.getValue(list + i * 4, 'i32'); if (!p) break; out.push(m.UTF8ToString(p)) }
+  const prefix = `${info.dir}/`
+  return out.filter((p) => p.startsWith(prefix)).map((p) => p.slice(prefix.length))
+}
+
+/** 关掉数据集并删掉它在内存文件系统里的那份目录。 */
 export async function closeDataset(g: Gdal, ds: Dataset): Promise<void> {
   await g.close(ds)
-  const path = memPaths.get(ds)
-  if (!path) return
-  try { g.Module?.FS?.unlink(path); g.Module?.FS?.rmdir(path.slice(0, path.lastIndexOf('/'))) } catch { /* 已经没了 */ }
+  const info = memDirs.get(ds)
+  if (info) cleanDir(g, info.dir, info.paths)
 }
 
 /** 读一个输出文件的字节，然后从 GDAL 的内存文件系统删掉（不然每次输出都留在内存里）。 */

@@ -3,25 +3,10 @@
 //   按 QGIS 的工程格式访问已有内容：图层树（组、名称、编号、顺序、默认显示、互斥）、图层（编号、名称、类型、数据接口、数据源、坐标定义）、
 //   依赖（数据源指向的文件，按 QGIS 的相对路径规矩对到导入的原件）、筛选条件（原样交 GDAL 执行，见 qgis-uri.ts）。
 //   渲染器、标注、表达式等其余节点不解释、不删、不改，原样留在每层的 raw 里。qgis-js 这次不运行（宿主没有它要的运行条件，驾驶员 12-14）。
-import { XMLParser } from 'fast-xml-parser'
 import { unzipSync } from 'fflate'
 import type { CatalogItem } from '../types'
 import { cleanSubset, decodeOgrUri, readPath, subsetIsSql } from './qgis-uri'
-
-type Node = Record<string, unknown>
-const ATTR = ':@'
-
-const parser = new XMLParser({
-  preserveOrder: true, ignoreAttributes: false, attributeNamePrefix: '', allowBooleanAttributes: true,
-  parseTagValue: false, parseAttributeValue: false, trimValues: false, processEntities: true, htmlEntities: true,
-  commentPropName: '#comment', cdataPropName: '#cdata',
-})
-
-const tagOf = (n: Node): string => Object.keys(n).find((k) => k !== ATTR) ?? ''
-const attrsOf = (n: Node): Record<string, string> => (n[ATTR] as Record<string, string> | undefined) ?? {}
-const kidsOf = (n: Node): Node[] => (Array.isArray(n[tagOf(n)]) ? n[tagOf(n)] as Node[] : [])
-const child = (n: Node, tag: string): Node | undefined => kidsOf(n).find((k) => tagOf(k) === tag)
-const textOf = (n: Node | undefined): string => (n ? kidsOf(n).map((k) => (typeof k['#text'] === 'string' ? k['#text'] : '')).join('') : '')
+import { attrsOf, child, kidsOf, parseXml, tagOf, textOf, type XmlNode as Node } from './xml'
 
 export interface QgisTreeNode { type: 'group' | 'layer'; id?: string; name: string; attrs: Record<string, string>; children?: QgisTreeNode[] }
 
@@ -48,7 +33,7 @@ export interface QgisProject {
 }
 
 export function readProject(text: string): QgisProject {
-  const tree = parser.parse(text) as Node[]
+  const tree = parseXml(text)
   const qgis = tree.find((n) => tagOf(n) === 'qgis')
   if (!qgis) throw new Error('不是 QGIS 工程（没有 <qgis> 根节点）')
   const top = child(qgis, 'layer-tree-group')

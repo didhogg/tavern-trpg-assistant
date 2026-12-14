@@ -11,12 +11,13 @@ import type { OriginalFile, SourceRecord } from './types'
 export type ReaderRequest =
   | { op: 'ingest'; dbName: string; files: Array<{ path: string; file: Blob }> }
   | { op: 'claim'; dbName: string; files: OriginalFile[] }
-  | { op: 'build'; dbName: string; files: OriginalFile[]; sources: SourceRecord[]; source: string }
+  | { op: 'build'; dbName: string; files: OriginalFile[]; sources: SourceRecord[]; source: string; hints?: Record<string, Record<string, unknown>> }
   | { op: 'raster'; dbName: string; files: OriginalFile[]; source: SourceRecord; x: number; y: number; w?: number; h?: number; band?: number }
   | { op: 'cancel'; job: number }
   | { op: 'stats' }
 
 const gdalDir = new URL('gdal/', self.location.href)
+const pdfWorker = new URL('pdf.worker.min.mjs', self.location.href)
 const dbs = new Map<string, { db: TrpgDatabase; cache: MapCacheDatabase }>()
 const open = (name: string): { db: TrpgDatabase; cache: MapCacheDatabase } => {
   let d = dbs.get(name)
@@ -34,7 +35,12 @@ async function handle(id: number, req: ReaderRequest): Promise<unknown> {
       const { db, cache } = open(req.dbName)
       const src = req.sources.find((s) => s.id === req.source)
       if (!src) throw new Error('来源记录里没有这一条')
-      const ctx: BuildCtx = { db, cache, files: req.files, gdalDir, sources: req.sources, timing: {}, cancelled: () => cancelled.has(id), progress: (stage, done, total) => self.postMessage({ id, progress: { stage, done, total } }) }
+      const ctx: BuildCtx = {
+        db, cache, files: req.files, gdalDir, pdfWorker, sources: req.sources, hints: req.hints, timing: {},
+        cancelled: () => cancelled.has(id),
+        progress: (stage, done, total) => self.postMessage({ id, progress: { stage, done, total } }),
+        buildDep: (dep) => buildSource(ctx, dep),
+      }
       builds++
       const t = performance.now()
       lastTiming.convert = 0; lastTiming.parse = 0
@@ -45,7 +51,7 @@ async function handle(id: number, req: ReaderRequest): Promise<unknown> {
       const g = await startGdal(gdalDir)
       const f = req.files.find((x) => x.path === req.source.entry)
       if (!f) throw new Error('原件表里没有这个栅格')
-      const ds = await openDataset(g, await loadFile(open(req.dbName).db, f))
+      const ds = await openDataset(g, { path: f.path, file: await loadFile(open(req.dbName).db, f) }, await Promise.all(req.source.deps.map(async (p) => ({ path: p, file: await loadFile(open(req.dbName).db, req.files.find((x) => x.path === p)!) }))))
       if (!ds) throw new Error('GDAL 打不开这个栅格')
       try { return await readWindow(g, ds, req.x, req.y, req.w, req.h, req.band) } finally { await closeDataset(g, ds) }
     }

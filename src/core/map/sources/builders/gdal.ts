@@ -1,0 +1,36 @@
+// GDAL 来源的读取（P8-F）：入口连同依赖文件一起打开（.prj / .dbf / .aux.xml / world file…）；
+//   打开选项（CSV 的经纬列等）来自来源记录的读法参数 open.openOptions，原样交 GDAL。
+//   矢量：每层一项，对象 = GDAL 按原坐标系给出的要素（FID 为编号）；栅格：gdalinfo 原样结构一项，像素按需从原件读。
+//   本身是 XML 的格式（KML）另把整棵原 XML 树存一份，GDAL 不读的样式等原始结构仍可取。
+import { bytesOf, entryFiles, putObjects, timed, type Builder } from '../build-core'
+import { closeDataset, openDataset, rasterCatalog, startGdal, toGeoJson, vectorCatalog } from '../readers/gdal'
+import { parseXml } from '../readers/xml'
+import { unzipSync } from 'fflate'
+
+const XML_DRIVERS = new Set(['KML', 'GPX', 'GML'])
+
+export const buildGdal: Builder = async (ctx, key, src) => {
+  const g = await startGdal(ctx.gdalDir)
+  const { entry, siblings } = await entryFiles(ctx, src)
+  const oo = Array.isArray(src.open.openOptions) ? (src.open.openOptions as string[]) : []
+  const ds = await openDataset(g, entry, siblings, oo)
+  if (!ds) throw new Error(`GDAL 打不开「${src.entry}」`)
+  try {
+    if (ds.type === 'raster') { const r = await rasterCatalog(g, ds); return { items: r.items, problems: [], root: { driver: r.driver } } }
+    const v = await vectorCatalog(g, ds)
+    for (const it of v.items) {
+      const fc = await timed(ctx, 'gdal', () => toGeoJson(g, ds, [it.key]))
+      // 对象编号 = GDAL 的要素编号（FID），由统一写入入口核对（没编号 / 精度丢失 / 重号都不发布）
+      const objs = fc.features.map((f) => ({ id: f.id, value: f }))
+      if (it.count !== null && it.count >= 0 && objs.length !== it.count) throw new Error(`「${it.key}」GDAL 报 ${it.count} 个，输出 ${objs.length} 个`)
+      await putObjects(ctx, key, it.key, objs)
+    }
+    if (XML_DRIVERS.has(v.driver)) {
+      const raw = await bytesOf(ctx, src.entry)
+      const kmz = /\.kmz$/i.test(src.entry)
+      const text = kmz ? (() => { const z = unzipSync(raw); const k = Object.keys(z).find((n) => /\.kml$/i.test(n)); return k ? new TextDecoder().decode(z[k]) : '' })() : new TextDecoder().decode(raw)
+      if (text) await ctx.cache.objects.put({ key, item: '#xml', id: 'root', seq: 0, value: parseXml(text) })
+    }
+    return { items: v.items, problems: [], root: { driver: v.driver, ...v.info } }
+  } finally { await closeDataset(g, ds) }
+}

@@ -9,7 +9,7 @@ export interface ReaderClient {
   ingest(files: Array<{ path: string; file: Blob }>): Promise<OriginalFile[]>
   claim(files: OriginalFile[]): Promise<ClaimResult>
   /** 建缓存；返回 job 编号用来取消。 */
-  build(files: OriginalFile[], sources: SourceRecord[], source: string, onProgress?: Progress): { job: number; done: Promise<{ key: string; ms: number }> }
+  build(files: OriginalFile[], sources: SourceRecord[], source: string, onProgress?: Progress, hints?: Record<string, Record<string, unknown>>): { job: number; done: Promise<{ key: string; ms: number }> }
   cancel(job: number): void
   raster(files: OriginalFile[], source: SourceRecord, x: number, y: number, w?: number, h?: number, band?: number): Promise<number[][]>
   stats(): Promise<{ gdalInits: number; builds: number }>
@@ -50,9 +50,9 @@ export function readerClient(workerUrl: URL, dbName: string): ReaderClient {
   return {
     ingest: (files) => send({ op: 'ingest', dbName, files }),
     claim: (files) => send({ op: 'claim', dbName, files }),
-    build(files, sources, source, onProgress) {
+    build(files, sources, source, onProgress, hints) {
       const job = ++seq
-      return { job, done: send({ op: 'build', dbName, files, sources, source }, onProgress, job) }
+      return { job, done: send({ op: 'build', dbName, files, sources, source, hints }, onProgress, job) }
     },
     cancel: (job) => { void send({ op: 'cancel', job }) },
     raster: (files, source, x, y, w, h, band) => send({ op: 'raster', dbName, files, source, x, y, w, h, band }),
@@ -65,4 +65,18 @@ export function readerClient(workerUrl: URL, dbName: string): ReaderClient {
       waiting.clear()
     },
   }
+}
+
+/** 视频的尺寸 / 时长：只有界面线程有视频元素，读元数据（不播放），结果随建缓存请求交给后台（ctx.hints）。 */
+export function probeVideo(file: Blob): Promise<Record<string, unknown>> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file)
+    const v = document.createElement('video')
+    v.muted = true
+    v.preload = 'metadata'
+    const done = (r: Record<string, unknown>): void => { URL.revokeObjectURL(url); v.removeAttribute('src'); v.load(); resolve(r) }
+    v.onloadedmetadata = () => done({ width: v.videoWidth, height: v.videoHeight, duration: v.duration })
+    v.onerror = () => done({ error: v.error?.message || `浏览器放不了这个视频（错误码 ${v.error?.code ?? '?'}）` })
+    v.src = url
+  })
 }

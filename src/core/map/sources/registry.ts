@@ -17,8 +17,19 @@ export interface ReaderSpec {
 export const READERS: readonly ReaderSpec[] = [
   { id: 'qgis', lib: 'fast-xml-parser（工程结构）+ GDAL（数据与筛选）', version: '5.12.1', cacheVersion: 1, families: ['base', 'data'], label: 'QGIS 工程' },
   { id: 'uvtt', lib: 'atlas-vtt（校验）', version: 'vendored', cacheVersion: 1, families: ['base', 'data'], label: 'Universal VTT' },
+  { id: 'fvtt', lib: 'Foundry 场景原样 JSON', version: '1', cacheVersion: 1, families: ['data'], label: 'FVTT 场景' },
   { id: 'geojson', lib: 'GeoJSON（RFC 7946，原样 JSON）', version: '1', cacheVersion: 1, families: ['data'], label: 'GeoJSON' },
-  { id: 'image', lib: '浏览器图片解码', version: '1', cacheVersion: 1, families: ['base'], label: '图片' },
+  { id: 'topojson', lib: 'TopoJSON（规范 1.0，原样 JSON；topojson-client 供显示时展开）', version: '1', cacheVersion: 1, families: ['data'], label: 'TopoJSON' },
+  { id: 'cityjson', lib: 'CityJSON（cityjson.org 规范，原样 JSON）', version: '1', cacheVersion: 1, families: ['base'], label: 'CityJSON' },
+  { id: 'tileset3d', lib: '3D Tiles（OGC 规范，tileset.json 原样）', version: '1', cacheVersion: 1, families: ['base'], label: '3D Tiles' },
+  { id: 'image', lib: '浏览器图片解码 + GDAL（配准、像素原值）', version: '1', cacheVersion: 2, families: ['base'], label: '图片' },
+  { id: 'svg', lib: 'fast-xml-parser（整份 SVG 文档）', version: '5.12.1', cacheVersion: 1, families: ['base'], label: 'SVG' },
+  { id: 'pdf', lib: 'pdf.js', version: '6.5.438', cacheVersion: 1, families: ['base'], label: 'PDF' },
+  { id: 'video', lib: '浏览器视频元素', version: '1', cacheVersion: 1, families: ['base'], label: '视频' },
+  { id: 'gltf', lib: 'glTF-Transform', version: '4.5.1', cacheVersion: 1, families: ['base'], label: 'glTF / GLB' },
+  { id: 'mesh', lib: 'three（STL / OBJ / PLY 读取器）', version: '0.187.0', cacheVersion: 1, families: ['base'], label: '网格模型' },
+  { id: 'pmtiles', lib: 'pmtiles', version: '4.5.0', cacheVersion: 1, families: ['base', 'data'], label: 'PMTiles' },
+  { id: 'flatgeobuf', lib: 'flatgeobuf', version: '4.6.1', cacheVersion: 1, families: ['data'], label: 'FlatGeobuf' },
   { id: 'gdal', lib: GDAL_LIB, version: GDAL_VERSION, cacheVersion: 1, families: ['base', 'data'], label: 'GDAL' },
 ]
 

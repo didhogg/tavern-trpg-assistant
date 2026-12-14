@@ -24,6 +24,8 @@ export default defineConfig({
         absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
         entryPoints: { 'workspace-worker': 'src/core/saves/workspace-worker.ts', 'map-reader-worker': 'src/core/map/sources/worker.ts' },
         bundle: true, minify: true, platform: 'browser', format: 'esm', target: 'es2022', outdir: options.dir!,
+        // glTF-Transform 的 NodeIO 动态引 node 模块；后台线程只用 WebIO，这两个永远不会被加载
+        external: ['node:fs', 'node:path'],
       })
     },
   }, {
