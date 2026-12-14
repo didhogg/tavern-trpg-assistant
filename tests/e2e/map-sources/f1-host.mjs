@@ -62,6 +62,20 @@ try {
   for (const p of ['toril/toril_gis.qgs', 'toril/toril_gis_layers.gpkg', 'toril/data/dem_v4.tif', 'house/HouseOfRest_UVTT_Day_Lvl1_14x17.dd2vtt', 'town/Amzarbreach.png', 'town/Amzarbreach.geojson']) put(path.join(S, p), path.join(PLUGIN, 'probe-f1/samples', p))
 
   log.toril = await f1('importGroup', 'toril', ['toril/toril_gis.qgs', 'toril/toril_gis_layers.gpkg', 'toril/data/dem_v4.tif'])
+  if (process.argv.includes('--rebuild-only')) {
+    // 只测缓存重建时的界面卡顿：宿主空闲、不刷新酒馆、插件早已开机（没有开机预热）
+    log.rebuilds = []
+    for (let i = 0; i < 3; i++) {
+      await idle()
+      await new Promise((x) => setTimeout(x, 5000))
+      await f1('dropCache')
+      const r = await f1('rebuild', 'toril')
+      log.rebuilds.push({ ms: r.ms, mainMaxGapMs: r.mainMaxGapMs })
+      console.log(`重建 #${i + 1}：${r.ms}ms，界面最长卡 ${r.mainMaxGapMs}ms`)
+    }
+    ok('真机 单独复测缓存重建（3 次）', log.rebuilds.length === 3, JSON.stringify(log.rebuilds))
+    throw Object.assign(new Error('done'), { done: true })
+  }
   log.house = await f1('importGroup', 'house', ['house/HouseOfRest_UVTT_Day_Lvl1_14x17.dd2vtt'])
   log.town = await f1('importGroup', 'town', ['town/Amzarbreach.png', 'town/Amzarbreach.geojson'])
   ok('真机 Toril 首次导入（认领 qgis + 2 个 GDAL）', same(log.toril.claim.sources.map((s) => s.reader).sort(), ['gdal', 'gdal', 'qgis']), `${log.toril.ms}ms，界面最长卡 ${log.toril.mainMaxGapMs}ms，${JSON.stringify(log.toril.builds.map((b) => [b.reader, b.ms]))}`)
@@ -98,7 +112,7 @@ try {
   ok('真机 取消无半成品', log.cancel.result === 'cancelled' && !log.cancel.left.build && log.cancel.left.objects === 0, JSON.stringify(log.cancel))
   log.faults = await f1('faults')
   ok('真机 缺依赖列出、坏文件列出', log.faults.missing.problems.some((p) => /缺依赖文件/.test(p)) && log.faults.broken.unread.includes('broken.gpkg'))
-} finally {
+} catch (e) { if (!e.done) throw e } finally {
   await f1('cleanup').catch((e) => console.log('清理测试库失败', e.message))
   await evalJs('JSON.stringify(delete window.f1 && delete window.F1_BASE && delete window.__f1r)').catch(() => null)
   for (const f of added.reverse()) fs.rmSync(f)

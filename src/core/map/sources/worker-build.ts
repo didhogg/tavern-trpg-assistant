@@ -41,14 +41,39 @@ async function breathe(ctx: BuildCtx): Promise<void> {
   if (ctx.cancelled()) throw new Cancelled()
 }
 
-async function putObjects(ctx: BuildCtx, key: string, item: string, objs: Array<{ id: string; value: unknown }>): Promise<void> {
+/**
+ * 原编号 → 缓存键里的编号（所有格式共用）：字符串原样；数字必须是安全整数（JSON 读大整数会丢精度，丢了就会撞号），
+ * 其他一律拒收（不拿顺序号冒充）。
+ */
+export function objectId(raw: unknown, where: string): string {
+  if (typeof raw === 'string' && raw !== '') return raw
+  if (typeof raw === 'number' && Number.isSafeInteger(raw)) return String(raw)
+  throw new Error(`「${where}」有对象的编号不可靠（${JSON.stringify(raw)}）：${typeof raw === 'number' ? '超出安全整数，精度已丢' : '没有编号'}，不能可靠对回原对象`)
+}
+
+/** 一组编号：逐个按 objectId 核对，再查重（同一项里两个对象同号会互相覆盖，直接报错不发布）。 */
+export function checkedIds(raws: unknown[], where: string): string[] {
+  const ids = raws.map((r) => objectId(r, where))
+  const seen = new Set<string>()
+  for (const id of ids) {
+    if (seen.has(id)) throw new Error(`「${where}」有两个对象编号都是「${id}」，写进缓存会互相覆盖，不发布`)
+    seen.add(id)
+  }
+  return ids
+}
+
+/** 统一写入入口：编号核对 + 查重 → 分批写 → 写完数一遍实际行数，对不上就失败。 */
+async function putObjects(ctx: BuildCtx, key: string, item: string, objs: Array<{ id: unknown; value: unknown }>): Promise<void> {
+  const ids = checkedIds(objs.map((o) => o.id), item)
   const BATCH = 500
   for (let i = 0; i < objs.length; i += BATCH) {
-    const rows: ObjectRecord[] = objs.slice(i, i + BATCH).map((o, j) => ({ key, item, id: o.id, seq: i + j, value: o.value }))
+    const rows: ObjectRecord[] = objs.slice(i, i + BATCH).map((o, j) => ({ key, item, id: ids[i + j]!, seq: i + j, value: o.value }))
     await timed(ctx, 'write', () => ctx.cache.objects.bulkPut(rows))
     ctx.progress(item, Math.min(i + BATCH, objs.length), objs.length)
     await breathe(ctx)
   }
+  const written = await ctx.cache.objects.where('[key+item+seq]').between([key, item, 0], [key, item, Infinity]).count()
+  if (written !== objs.length) throw new Error(`「${item}」应写 ${objs.length} 个，缓存里实际 ${written} 个`)
 }
 
 async function buildJson(ctx: BuildCtx, key: string, read: JsonRead): Promise<Omit<Catalog, 'reader' | 'readerVersion'>> {
@@ -66,9 +91,8 @@ async function buildGdal(ctx: BuildCtx, key: string, src: SourceRecord): Promise
     const problems: string[] = []
     for (const it of v.items) {
       const fc = await timed(ctx, 'gdal', () => toGeoJson(g, ds, [it.key]))
-      // 对象编号 = GDAL 的要素编号（FID）；GDAL 没给编号就不发布（不拿输出顺序冒充原编号）
-      if (fc.features.some((f) => f.id === undefined || f.id === null)) throw new Error(`「${it.key}」有要素 GDAL 没给编号（FID），不能可靠对回原对象`)
-      const objs = fc.features.map((f) => ({ id: String(f.id), value: f }))
+      // 对象编号 = GDAL 的要素编号（FID），由统一写入入口核对（没编号 / 精度丢失 / 重号都不发布）
+      const objs = fc.features.map((f) => ({ id: f.id, value: f }))
       // 核对：GDAL 报的要素数 = 写进缓存的数（对不上就不发布）
       if (it.count !== null && objs.length !== it.count) throw new Error(`「${it.key}」GDAL 报 ${it.count} 个，输出 ${objs.length} 个`)
       await putObjects(ctx, key, it.key, objs)
@@ -119,8 +143,11 @@ async function buildQgis(ctx: BuildCtx, key: string, src: SourceRecord): Promise
               count = fc.features.length
               // 只在编号可靠时建关联：where 筛选 = 原表的 FID；SQL 筛选的结果层编号不一定是原表的，不伪造对应
               if (plan.filter.kind === 'sql') extra.push('SQL 筛选的结果编号不一定对应原表要素，没有建关联（筛出数量照记）')
-              else if (fc.features.some((f) => f.id === undefined || f.id === null)) extra.push('筛选结果没有原编号，没有建关联')
-              else await ctx.cache.lists.put({ key, item: l.id, target, ids: fc.features.map((f) => String(f.id)) })
+              else {
+                let ids: string[] | null = null
+                try { ids = checkedIds(fc.features.map((f) => f.id), l.name) } catch (error) { extra.push(`筛选结果的编号不可靠，没有建关联：${error instanceof Error ? error.message : String(error)}`) }
+                if (ids) await ctx.cache.lists.put({ key, item: l.id, target, ids })
+              }
             } catch (error) {
               count = null
               extra.push(`筛选条件 GDAL 执行不了：${error instanceof Error ? error.message : JSON.stringify(error)}（原样保留，没有用整表代替）`)

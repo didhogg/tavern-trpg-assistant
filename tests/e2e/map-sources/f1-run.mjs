@@ -112,21 +112,37 @@ for (const engine of engines) {
   ok(`${engine} GeoJSON 第一个要素原样`, same(tx.out[0].obj?.[0]?.value, town.features[0]), `编号 ${tx.out[0].obj?.[0]?.id}`)
   const hc = await call('hashes', 'toril')
   ok(`${engine} 原件哈希 = 磁盘原文件`, Object.entries(hc).every(([p, v]) => v === diskHash(`toril/${p}`)))
+  const hh = await call('hashes', 'house'), ht = await call('hashes', 'town')
+  ok(`${engine} UVTT、图片 + GeoJSON 原件哈希 = 磁盘原文件`, Object.entries(hh).every(([p, v]) => v === diskHash(`house/${p}`)) && Object.entries(ht).every(([p, v]) => v === diskHash(`town/${p}`)) && Object.keys(ht).length === 2)
+  const QU = [{ reader: 'uvtt', item: 'portals', id: '3' }, { reader: 'uvtt', item: 'lights', id: '0' }, { reader: 'uvtt', item: 'line_of_sight', offset: 0, limit: 1000 }]
+  const QT = [{ reader: 'geojson', item: 'features', offset: 0, limit: 100000 }, { reader: 'image', item: 'image', offset: 0, limit: 1 }]
+  const u1 = await call('read', 'house', QU), t1 = await call('read', 'town', QT)
+  const imgCat = await call('catalog', 'town', 'image')
+  ok(`${engine} UVTT 全部视线段原样、个数 = 原 JSON`, same(u1.out[2].obj?.map((o) => o.value), uvtt.line_of_sight))
+  ok(`${engine} GeoJSON 全部要素原样、个数 = 原文件`, same(t1.out[0].obj?.map((o) => o.value), town.features), `${t1.out[0].obj?.length}/${town.features.length}`)
+  ok(`${engine} 图片尺寸读出`, imgCat.items?.[0]?.family === 'base')
   r.closeMem = await call('close')
 
   // —— 关掉重开：只读缓存，不起后台线程 ——
   await go()
   const again = await call('read', 'toril', Q)
   ok(`${engine} 重开后同一对象一致，后台线程启动 0 次`, same(again.out.map((x) => x.obj), first.out.map((x) => x.obj)) && again.workersStarted === 0, `读 ${again.ms}ms，卡 ${again.mainMaxGapMs}ms`)
+  const u2 = await call('read', 'house', QU), t2 = await call('read', 'town', QT)
+  ok(`${engine} 重开后 UVTT、GeoJSON 同一对象一致，后台线程启动 0 次`, same(u2.out, u1.out) && same(t2.out, t1.out) && u2.workersStarted === 0 && t2.workersStarted === 0)
 
   // —— 删缓存 → 说明要重建 → 重建 → 再命中 ——
   await call('dropCache')
   const gone = await call('read', 'toril', Q.slice(0, 1))
   ok(`${engine} 删缓存后明说要重建（不静默重读）`, !!gone.out[0].missing && gone.workersStarted === 0)
+  const goneU = await call('read', 'house', QU.slice(0, 1)), goneT = await call('read', 'town', QT.slice(0, 1))
+  ok(`${engine} 删缓存后 UVTT、GeoJSON 也明说要重建`, !!goneU.out[0].missing && !!goneT.out[0].missing)
   r.rebuild = await call('rebuild', 'toril')
+  r.rebuildHouse = await call('rebuild', 'house')
+  r.rebuildTown = await call('rebuild', 'town')
   const back = await call('read', 'toril', Q)
   ok(`${engine} 重建后同一对象一致`, same(back.out.map((x) => x.obj), first.out.map((x) => x.obj)), `重建 ${r.rebuild.ms}ms，卡 ${r.rebuild.mainMaxGapMs}ms`)
-  ok(`${engine} 重建后原件哈希不变`, same(await call('hashes', 'toril'), hc))
+  ok(`${engine} 重建后 UVTT、GeoJSON 同一对象一致`, same((await call('read', 'house', QU)).out, u1.out) && same((await call('read', 'town', QT)).out, t1.out), `UVTT ${r.rebuildHouse.ms}ms，图片+GeoJSON ${r.rebuildTown.ms}ms`)
+  ok(`${engine} 重建后三组原件哈希不变`, same(await call('hashes', 'toril'), hc) && same(await call('hashes', 'house'), hh) && same(await call('hashes', 'town'), ht))
 
   // —— 故障 ——
   r.cancel = await call('cancel', 'toril')

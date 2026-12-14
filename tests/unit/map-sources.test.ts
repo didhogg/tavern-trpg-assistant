@@ -57,3 +57,14 @@ describe('原件入库', () => {
     await expect(ingestFiles(db, [{ path: 'big.gpkg', file: new Blob([new Uint8Array(10)]) }], 0)).rejects.toBeInstanceOf(StorageFullError)
   })
 })
+
+describe('统一写入入口的编号核对（所有格式共用）', () => {
+  it('重号、精度丢失、没编号都拒收；正常编号原样', async () => {
+    const { checkedIds } = await import('../../src/core/map/sources/worker-build')
+    expect(checkedIds([1, '2', 'a'], 't')).toEqual(['1', '2', 'a'])
+    expect(() => checkedIds([1, '1'], 't')).toThrow(/互相覆盖/)
+    expect(() => checkedIds([2 ** 53 + 2], 't')).toThrow(/精度/)
+    expect(() => checkedIds([undefined], 't')).toThrow(/没有编号/)
+    expect(() => checkedIds([1.5], 't')).toThrow()
+  })
+})

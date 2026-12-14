@@ -9,7 +9,7 @@ const GEOJSON_TYPES = new Set(['FeatureCollection', 'Feature', 'Point', 'MultiPo
 
 export interface JsonRead {
   items: CatalogItem[]
-  objects: Map<string, Array<{ id: string; value: unknown }>>
+  objects: Map<string, Array<{ id: string | number; value: unknown }>>
   root: Record<string, unknown>
   problems: string[]
 }
@@ -32,8 +32,8 @@ export function readGeoJson(value: Record<string, unknown>): JsonRead {
   } else {
     items.push({ key: 'geometry', name: String(value.type), kind: String(value.type), family: 'data', count: 1, detail: {} })
   }
-  const objects = new Map<string, Array<{ id: string; value: unknown }>>()
-  objects.set(items[0]!.key, items[0]!.key === 'geometry' ? [{ id: '#0', value }] : features.map((f, i) => ({ id: own ? String(ids[i]) : `#${i}`, value: f })))
+  const objects = new Map<string, Array<{ id: string | number; value: unknown }>>()
+  objects.set(items[0]!.key, items[0]!.key === 'geometry' ? [{ id: '#0', value }] : features.map((f, i) => ({ id: own ? ids[i] as string | number : `#${i}`, value: f })))
   return { items, objects, root: value.type === 'FeatureCollection' ? root : { type: value.type }, problems: [] }
 }
 
@@ -46,7 +46,7 @@ export function readUvttJson(text: string): JsonRead {
   if (!checked.ok) problems.push(`atlas-vtt 校验没通过：${checked.problem}`)
   const value = JSON.parse(text) as Record<string, unknown>
   const items: CatalogItem[] = []
-  const objects = new Map<string, Array<{ id: string; value: unknown }>>()
+  const objects = new Map<string, Array<{ id: string | number; value: unknown }>>()
   const root: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(value)) {
     if (k === 'image' && typeof v === 'string') {
