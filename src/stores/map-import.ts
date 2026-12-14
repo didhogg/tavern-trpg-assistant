@@ -32,8 +32,8 @@ interface Deps {
   setLevelGeoref: (id: string, levelId: string, g: Georef | null) => Promise<void>
   renameLevel: (id: string, levelId: string, name: string) => Promise<void>
   importScenes: (drafts: readonly SceneDraft[], target: { atlas: string | null; parent: string | null; name: string }) => Promise<string[]>
-  /** from = 日志来自哪条来源（笔记上记下，原件留在这条来源里）。 */
-  importFvttJournal: (text: string, from?: string) => Promise<number>
+  /** 日志进笔记库；from = 日志来自哪条来源（笔记上记下）。交回「原编号 → 落地编号」。 */
+  importJournal: (text: string, from?: string) => Promise<{ count: number; ids: Record<string, string> }>
   write: (fn: (map: unknown) => Record<string, unknown>) => void
   ensureSources: (sceneId: string) => Promise<void>
   open: (id: string) => void
@@ -118,6 +118,14 @@ export function useMapImport(d: Deps) {
     const mapId = (r: Ref): string => (isKey(r) ? res.maps[r.key]! : r.id)
     const levelId = (r: Ref): string => (isKey(r) ? res.levels[r.key]! : r.id)
     try {
+      // 日志先进笔记库：编号撞了会换新编号，后面建 FVTT 场景时把场景里的地图笔记标记（Note.entryId）改指到落地编号
+      const noteIds: Record<string, string> = {}
+      for (const { source, entries } of journal) if (entries.length) Object.assign(noteIds, (await d.importJournal(JSON.stringify(entries), source)).ids)
+      const repin = (draft: SceneDraft): SceneDraft => {
+        const notes = Array.isArray(draft.data.notes) ? draft.data.notes as Array<Record<string, unknown>> : null
+        if (!notes?.some((n) => typeof n.entryId === 'string' && noteIds[n.entryId] && noteIds[n.entryId] !== n.entryId)) return draft
+        return { ...draft, data: { ...draft.data, notes: notes.map((n) => (typeof n.entryId === 'string' && noteIds[n.entryId] ? { ...n, entryId: noteIds[n.entryId] } : n)) } }
+      }
       for (const at of plan.atlases) res.atlases[at.key] = await d.createAtlas(at.name)
       // 先上级后下级
       const order: PlanMap[] = []
@@ -132,7 +140,7 @@ export function useMapImport(d: Deps) {
         if (m.fvtt) {
           const draft = fvtt.get(m.fvtt.source)!.find((x) => x.data._id === m.fvtt!.scene)
           if (!draft) throw new Error(`FVTT 场景「${m.name}」没读出来`)
-          ;[id] = await d.importScenes([draft], target) as [string]
+          ;[id] = await d.importScenes([repin(draft)], target) as [string]
           const native = a.vtt[m.fvtt.source]!.scenes.find((x) => x.id === m.fvtt!.scene)!.levels
           const got = levelsOf(d.byId.value.get(id)!)
           for (const l of mine.filter((x) => x.native)) res.levels[l.key] = (got.find((x) => x._id === l.native) ?? got[native.findIndex((x) => x.id === l.native)])!._id
@@ -172,7 +180,6 @@ export function useMapImport(d: Deps) {
       }
       // 已有层级换底图
       for (const put of plan.puts) if (put.as === 'base') { await d.setLevelImage(put.map.id, put.level.id, imageOf(put.source)); res.first ??= put.map.id }
-      for (const { source, entries } of journal) if (entries.length) await d.importFvttJournal(JSON.stringify(entries), source)
       // 来源记录：每条来源的用途 = 它被分配到的地方；工程的依赖跟着工程的数据用途走；一处都没分配 = 不写
       const uses = new Map<string, SourceUse[]>()
       const use = (id: string, u: SourceUse): void => { const list = uses.get(id) ?? []; if (!list.some((x) => useKeyOf(x) === useKeyOf(u))) list.push(u); uses.set(id, list) }

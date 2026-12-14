@@ -43,6 +43,11 @@ const BAD = { ...ADVENTURE, _id: 'advF300000000003', name: '坏冒险', journal:
   { _id: 'scnF300000000032', name: '坏场景', width: 100, height: 100, grid: { size: 100 }, levels: [{ _id: 'lvlF300000000032', name: '一层', background: { src: 'worlds/x/odd.notimage' } }] },
 ] }
 await writeFile(`${out}/adventure2.json`, JSON.stringify(ADV2))
+// 日志编号和已导入的撞了（同 ADV2 的日志编号）：落地换新编号，场景里的地图笔记标记要跟着改指
+const ADV3 = { ...ADVENTURE, _id: 'advF300000000004', name: '撞号冒险', actors: [],
+  journal: [{ _id: 'jrnF300000000021', name: '撞号日志', pages: [{ _id: 'pgF3000000000041', name: '页', type: 'text', text: { content: '<p>另一篇</p>', format: 1 } }], folder: null, flags: {} }],
+  scenes: [{ _id: 'scnF300000000041', name: '撞号场景', width: 100, height: 100, grid: { size: 100 }, levels: [{ _id: 'lvlF300000000041', name: '一层' }], notes: [{ _id: 'notF300000000041', entryId: 'jrnF300000000021', x: 10, y: 10 }] }] }
+await writeFile(`${out}/adventure3.json`, JSON.stringify(ADV3))
 await writeFile(`${out}/bad-adventure.json`, JSON.stringify(BAD))
 await writeFile(`${out}/odd.notimage`, 'xx')
 // 每次跑都不一样的内容：保证是「这一批新存」的原件（用来验没分配就清掉）
@@ -331,14 +336,49 @@ try {
     return { fresh: a.fresh.length, n, loose: await has('loose-b.xyz'), kml: await has('places.kml') }
   })()`)
   check('放弃导入：只清这批新存的（loose-b），已经在用的 KML 原件不动', ds.fresh === 1 && ds.n === 1 && !ds.loose && ds.kml, JSON.stringify(ds))
+  // 日志编号撞了：换新编号，场景里的标记跟着改指
+  const clash = await J(`(async () => {
+    const a = await map.analyzeFiles(await ${fetchAll([['adventure3.json', '/work/p8-f/f3/adventure3.json']])})
+    const r = await map.placePlan(a, map.autoPlan(a, ${target('')}))
+    const pin = map.scenes.find(x => x._id === r.first).notes[0]
+    return { pin: pin.entryId, name: map.notes.find(n => n.id === pin.entryId)?.name ?? null, old: map.notes.find(n => n.id === 'jrnF300000000021')?.name ?? null }
+  })()`)
+  check('日志编号和已有笔记撞了：落地换新编号，场景里的地图笔记标记跟着改指，原来那篇不受影响', clash.pin !== 'jrnF300000000021' && clash.name === '撞号日志' && clash.old === '城堡守卫', JSON.stringify(clash))
+
+  // ───── 11 搬层级（12-15）：拆成新图、单层图并入、一层搬到别的图 ─────
+  const mv = await J(`(async () => {
+    const r = ${JSON.stringify(tree.r)}
+    const s = (id) => map.scenes.find(x => x._id === id)
+    const kmlSrc = () => map.mapSources.find(x => x.name === 'places.kml' && x.batch === window.__a6.batch)
+    const geoSrc = () => map.mapSources.find(x => x.name === 'town.geojson' && x.batch === window.__a6.batch)
+    const day = r.levels['TMP-D'], inn = r.maps['TMP-2'], city = r.maps['TMP-1'], cellar = r.maps['TMP-3']
+    const split = await map.splitLevel(inn, day, { name: '白天的旅店' })
+    await map.ensureSources(split.id)
+    const kmlAfterSplit = kmlSrc().uses
+    const layer = map.allLayers.find(l => l.scene === split.id && l.origin?.type === 'source')
+    const merged = await map.mergeMap(cellar, inn)
+    const cellarLevel = merged.level, mergeWarn = merged.warnings
+    const geoAfterMerge = geoSrc().uses
+    const night = s(inn).levels.find(l => l.name === '夜晚')._id
+    const moveWarn = (await map.moveLevelTo(inn, night, city)).warnings
+    let refused = ''
+    try { await map.splitLevel(split.id, day, { name: 'x' }) } catch (e) { refused = e.message }
+    return { split: { levels: s(split.id).levels.map(l => [l._id, l.name]), atlas: s(split.id).folder === s(inn)?.folder, kml: kmlAfterSplit, layerKey: layer?.id ?? null }, day,
+      inn: s(inn).levels.map(l => l._id), cellarGone: !s(cellar), cellarLevel, geo: geoAfterMerge, city: s(city).levels.map(l => l.name), refused, warn: [mergeWarn, moveWarn], ids: { inn, city, split: split.id },
+      leaked: JSON.stringify(camp.workspace.data.map).includes(encodeURIComponent('data:' + inn + ':' + day)) }
+  })()`)
+  check('拆成新图：白天层带着 KML 成了新图（同一地图集），图层编号换成新图的；旧编号不留', JSON.stringify(mv.split.levels.map(l => l[0])) === JSON.stringify([mv.day]) && mv.split.atlas && JSON.stringify(mv.split.kml) === JSON.stringify([{ as: 'data', scene: mv.ids.split, level: mv.day }]) && mv.split.layerKey?.includes(encodeURIComponent('data:' + mv.ids.split + ':' + mv.day)) && !mv.leaked, JSON.stringify(mv))
+  check('单层图并入：地下室整张并成旅店的一层，GeoJSON 跟着挂到那一层，地下室这张图删掉', mv.cellarGone && JSON.stringify(mv.geo) === JSON.stringify([{ as: 'data', scene: mv.ids.inn, level: mv.cellarLevel }]), JSON.stringify(mv))
+  check('一层搬到别的图：夜晚层搬到深水城；只剩一层的图不能再拆', JSON.stringify(mv.city) === '["全城","夜晚"]' && JSON.stringify(mv.inn) === JSON.stringify([mv.cellarLevel]) && /只有这一层/.test(mv.refused), JSON.stringify(mv))
+
   // 刷新后结构还在
   await ev('camp.flush()')
   await page.waitForLoadState('networkidle')
   await page.reload(); await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`)
   await page.locator('.trpg-ball').click(); await settle(500)
   await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click(); await settle(600)
-  const again = await J(`(() => { const r = ${JSON.stringify(tree.r)}; const s = (k) => map.scenes.find(x => x._id === r.maps[k]); return { p3: s('TMP-3')?.flags['trpg-assistant'].parent === r.maps['TMP-2'], levels: s('TMP-2')?.levels.map(l => l.name), kml: map.mapSources.find(x => x.name === 'places.kml' && x.uses.some(u => u.scene === r.maps['TMP-2']))?.uses[0]?.level === r.levels['TMP-D'] } })()`)
-  check('刷新后：地图树、层级、数据归属都在', again.p3 && JSON.stringify(again.levels) === '["白天","夜晚"]' && again.kml, JSON.stringify(again))
+  const again = await J(`(() => { const r = ${JSON.stringify(tree.r)}; const ids = ${JSON.stringify(mv.ids)}; const s = (k) => map.scenes.find(x => x._id === k); return { split: s(ids.split)?.levels.map(l => l._id), city: s(ids.city)?.levels.map(l => l.name), kml: map.mapSources.find(x => x.name === 'places.kml' && x.uses.some(u => u.scene === ids.split))?.uses[0]?.level === r.levels['TMP-D'], cellar: !s(r.maps['TMP-3']) } })()`)
+  check('刷新后：搬过的层级、拆出的新图、并入后删掉的图、数据归属都在', JSON.stringify(again.split) === JSON.stringify([tree.r.levels['TMP-D']]) && JSON.stringify(again.city) === '["全城","夜晚"]' && again.kml && again.cellar, JSON.stringify(again))
 } catch (error) {
   check('流程没有中途出错', false, String(error?.stack ?? error).slice(0, 1500))
 } finally {

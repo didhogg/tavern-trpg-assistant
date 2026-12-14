@@ -202,7 +202,9 @@ export function useMapNotes(d: MapNotesDeps) {
    * 交官方 JournalEntry 类洗；编号撞了换新编号，放最外层，来源记「FVTT 日志」。v9 老格式（正文在 content、没有 pages）原样收成一页。交回导入了几条。
    * from：从单一导入入口来时，日志原件所在的来源记录编号，记在插件扩展字段 sourceDoc 上（原件留在那条来源里，以后存进全局笔记库时一起带走）。
    */
-  async function importFvttJournal(text: string, from?: string): Promise<number> {
+  async function importFvttJournal(text: string, from?: string): Promise<number> { return (await importJournal(text, from)).count }
+  /** 同上，交回「原编号 → 落地编号」（编号撞了换新编号时，场景里的 FVTT 地图笔记标记要跟着改指，见 stores/map-import.ts）。 */
+  async function importJournal(text: string, from?: string): Promise<{ count: number; ids: Record<string, string> }> {
     guard()
     let data: unknown
     try { data = JSON.parse(text) } catch { throw new Error('不是 JSON 文件') }
@@ -211,10 +213,12 @@ export function useMapNotes(d: MapNotesDeps) {
     if (!entries.length) throw new Error('文件里没有 FVTT 日志（要有 name 和 pages）')
     const taken = new Set(notes.value.map((n) => n.id))
     const out: Row[] = []
+    const ids: Record<string, string> = {}
     for (const j of entries) {
       const pages = Array.isArray(j.pages) ? j.pages : [{ _id: docId(), name: j.name, type: 'text', text: { content: j.content, format: 1 } }]
       const id = typeof j._id === 'string' && j._id && !taken.has(j._id) ? j._id : docId()
       taken.add(id)
+      ids[typeof j._id === 'string' && j._id ? j._id : id] = id
       const flags = isObject(j.flags) ? j.flags : {}
       const mine = isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as Row : {}
       const { content: _c, folder: _f, ...rest } = j
@@ -222,7 +226,7 @@ export function useMapNotes(d: MapNotesDeps) {
       out.push(await d.kernelJournal({ ...rest, _id: id, folder: null, pages, flags: { ...flags, [MAP_FLAG]: { ...mine, source: 'FVTT 日志', ...(from ? { sourceDoc: from } : {}) } } }))
     }
     writeJournal((jn) => [...jn, ...out])
-    return out.length
+    return { count: out.length, ids }
   }
 
   /** 本机图片存进存档图片库（参考图、正文里的图），交回 trpg-asset/… 编号。 */
@@ -235,7 +239,7 @@ export function useMapNotes(d: MapNotesDeps) {
 
   return {
     notes, noteById, noteFolders, holders, createNote, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteGroup, setNotePage, deleteNote,
-    createNoteFolder, editNoteFolder, deleteNoteFolder, fileSourceNotes, importFvttJournal, featureAnywhere, featureLabel, storeImage,
+    createNoteFolder, editNoteFolder, deleteNoteFolder, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, noteImages, collectNoteImage,
   }
 }
