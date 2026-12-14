@@ -10,7 +10,8 @@ import type { BackupPersonal } from './tavern-map/layer-backup'
 import type { ParsedTable } from './tavern-map/overlay-read'
 import { detectFields } from './tavern-map/overlay-detect'
 import { mercatorFrame, worldToLngLat, worldToPixel } from './mercator'
-import { boundsOf, collection, kindLabel, mapGeometry, type LayerFields, type LayerInput, type LayerKind, type LayerSpace, type LayerStyle } from './layers'
+import { boundsOf, collection, kindLabel, mapGeometry, type Bounds, type LayerFields, type LayerInput, type LayerKind, type LayerSpace, type LayerStyle } from './layers'
+import type { Georef } from './georef'
 
 /** tavern-map 自建图钉的分类 / 分组（tavern-map layer-pin-store.ts、layer-map.ts CUSTOM_PIN_CATEGORY / CUSTOM_PIN_GROUP 原值）：有自建图钉时补进分类表，同 tavern-map effectiveCategoryList。 */
 const CUSTOM_PIN_CATEGORY = { id: 'tavern-map:custom-pin', name: '我的图钉', groupId: 'tavern-map:custom-pin-group', color: '#e9a15b', order: 9999 }
@@ -123,7 +124,7 @@ export function packageToMap(pkg: LayerMapPackage, personal: BackupPersonal | nu
 
 // ───────── GIS 文件 ─────────
 
-/** 怎么对到底图上：raw = 原样（文件就是像素）；fit = 按外框等比铺满底图；geo = 按经纬度（只在网墨卡托瓦片底图上）。 */
+/** 怎么对到底图上：raw = 原样（文件就是像素）；fit = 按外框等比铺满底图（一次导入的所有表共用一个外框）；geo = 按经纬度原样存（底图是网墨卡托瓦片或带地理配准的图片，画时换算）。 */
 export type AlignMode = 'raw' | 'fit' | 'geo'
 export interface TableLayerPlan {
   name: string
@@ -159,7 +160,7 @@ export function planTable(table: ParsedTable, baseName: string): TableLayerPlan[
   geoms.forEach((g) => { const k = family(g); if (k) groups.set(k, (groups.get(k) ?? 0) + 1) })
   const { fields } = detectFields(table.columns, table.rows)
   const b = boundsOf(geoms.map((geometry) => ({ geometry })))
-  const geographic = (!!table.format && GEO_FORMATS.has(table.format)) || (!!b && b.minX >= -180 && b.maxX <= 180 && b.minY >= -90 && b.maxY <= 90 && (b.maxX - b.minX) < 360 && !(table.type === 'csv' && !fields.lng))
+  const geographic = (!!table.format && GEO_FORMATS.has(table.format)) || (!!b && b.minX >= -180 && b.maxX <= 180 && b.minY >= -90 && b.maxY <= 90 && (b.maxX - b.minX) <= 360 && !(table.type === 'csv' && !fields.lng))
   const many = groups.size > 1
   return [...groups].map(([kind, count]) => ({
     name: many ? `${baseName} · ${kindLabel(kind)}` : baseName, kind, count, geographic,
@@ -167,18 +168,18 @@ export function planTable(table: ParsedTable, baseName: string): TableLayerPlan[
   }))
 }
 
-/** 底图的范围（场景像素）和它是不是网墨卡托瓦片（能直接放经纬度）。null = 没底图（只要数据）。 */
-export interface AlignTarget { width: number; height: number; mercator: boolean }
+/** 底图的范围（场景像素）和它能不能直接放经纬度（网墨卡托瓦片 / 带地理配准的图片）。null = 没底图（只要数据）。 */
+export interface AlignTarget { width: number; height: number; mercator: boolean; georef?: Georef }
 
 /** 默认对齐方式：经纬度 + 网墨卡托底图 = 按经纬度；经纬度或没有底图以外的 = 铺满；像素 = 原样。 */
 export function defaultAlign(plan: Pick<TableLayerPlan, 'geographic'>, target: AlignTarget | null): AlignMode {
   if (!plan.geographic) return 'raw'
-  if (!target || target.mercator) return 'geo'
+  if (!target || target.mercator || target.georef) return 'geo'
   return 'fit'
 }
 
 /** 一张表 → 几层（按 planTable 的分法）。flip = 上下翻转（经纬度铺满时默认翻：北在上）。 */
-export function tableToLayers(table: ParsedTable, baseName: string, opts: { align: AlignMode; target: AlignTarget | null; flip?: boolean; sourceKey?: string }): LayerDraft[] {
+export function tableToLayers(table: ParsedTable, baseName: string, opts: { align: AlignMode; target: AlignTarget | null; flip?: boolean; sourceKey?: string; frame?: Bounds | null }): LayerDraft[] {
   const geoms = tableGeometries(table)
   const plans = planTable(table, baseName)
   const geographic = plans[0]?.geographic ?? false
@@ -188,16 +189,17 @@ export function tableToLayers(table: ParsedTable, baseName: string, opts: { alig
   let fn: ((p: Position) => Position) | null = null
   if (opts.align === 'geo') space = 'lnglat'
   else if (opts.align === 'fit' && opts.target) {
-    const b = boundsOf(geoms.map((geometry) => ({ geometry })))
+    // 一次导入的几张表共用一个外框（frame），各表自己铺满会互相错位（P8-F 勘测 §2：Toril 海岸线和城镇外框不同）
+    const b = opts.frame ?? boundsOf(geoms.map((geometry) => ({ geometry })))
     if (b) {
       const w = Math.max(b.maxX - b.minX, 1e-9), h = Math.max(b.maxY - b.minY, 1e-9)
       const s = Math.min(opts.target.width / w, opts.target.height / h)
       const ox = (opts.target.width - w * s) / 2, oy = (opts.target.height - h * s) / 2
       const flip = opts.flip ?? geographic
-      fn = (p) => [ox + (p[0]! - b.minX) * s, oy + (flip ? b.maxY - p[1]! : p[1]! - b.minY) * s]
+      fn = (p) => [ox + (p[0]! - b.minX) * s, oy + (flip ? b.maxY - p[1]! : p[1]! - b.minY) * s, ...p.slice(2)]
     }
   } else if (opts.flip) {
-    fn = (p) => [p[0]!, -p[1]!]
+    fn = (p) => [p[0]!, -p[1]!, ...p.slice(2)]
   }
   return plans.map((plan) => {
     const features: Feature[] = []
@@ -219,7 +221,32 @@ export function scaleDraft(d: LayerDraft, sx: number, sy: number): LayerDraft {
     data: collection(d.data.features.map((f) => {
       const p = { ...(f.properties ?? {}) }
       if (typeof p.labelX === 'number' && typeof p.labelY === 'number') { p.labelX *= sx; p.labelY *= sy }
-      return { ...f, geometry: mapGeometry(f.geometry, (q) => [q[0]! * sx, q[1]! * sy]) as Geometry, properties: p }
+      return { ...f, geometry: mapGeometry(f.geometry, (q) => [q[0]! * sx, q[1]! * sy, ...q.slice(2)]) as Geometry, properties: p }
     })),
   }
+}
+
+/** 导入页对 GIS 数据的选择（哪张表的哪一层要、当什么种类、用哪几列）。 */
+export interface GisChoice {
+  align: AlignMode; flip: boolean; target: AlignTarget | null; mode: 'new' | 'into'
+  plans: ReadonlyArray<{ table: number; name: string; kind: LayerKind; on: boolean }>
+  fields: Readonly<Record<number, LayerFields>>
+}
+/** 一组表 → 要写的几层（P8-F A4：共用一个外框；带地理配准 / 网墨卡托的底图上经纬度原样存）。size = 新建空白图时的场景尺寸（像素数据的外框）。 */
+export function gisDrafts(tables: ReadonlyArray<{ table: ParsedTable; name: string }>, c: GisChoice): { drafts: LayerDraft[]; size: { width: number; height: number } | null } {
+  const all = tables.flatMap((t) => tableGeometries(t.table).map((geometry) => ({ geometry })))
+  const frame = boundsOf(all)
+  let target = c.target, align = c.align
+  let size: { width: number; height: number } | null = null
+  if (c.mode === 'new' && !target && align !== 'geo') {
+    // 新建（没底图）：像素数据平移到左上角，场景尺寸 = 数据外框；以后放底图时数据按整张图跟着缩放
+    size = frame ? { width: Math.max(1, Math.ceil(frame.maxX - frame.minX)), height: Math.max(1, Math.ceil(frame.maxY - frame.minY)) } : null
+    if (size) { target = { ...size, mercator: false }; align = 'fit' }
+  }
+  const drafts = tables.flatMap((t, i) => tableToLayers(t.table, t.name, { align, target, flip: c.flip, frame }).flatMap((d) => {
+    const p = c.plans.find((x) => x.table === i && x.name === d.name)
+    if (p && !p.on) return []
+    return [{ ...d, name: p?.name ?? d.name, kind: p?.kind ?? d.kind, fields: c.fields[i] ?? d.fields }]
+  }))
+  return { drafts, size }
 }

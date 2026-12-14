@@ -9,6 +9,8 @@ import type { LayerCategory, LayerCategoryGroup, LayerRegion, LayerStreet } from
 import { regionChain, regionsAtPoint } from './tavern-map/layer-regions'
 
 export type LayerKind = 'region' | 'road' | 'river' | 'terrain' | 'place' | 'custom'
+/** layers[] 里的栅格层（P8-F）：不是要素层，readLayers 跳过、交 rasters.ts。 */
+export const RASTER_KIND = 'raster'
 /** 种类登记（界面名 + 默认几何）。顺序 = 左栏显示顺序。 */
 export const LAYER_KINDS: readonly { kind: LayerKind; label: string; icon: string }[] = [
   { kind: 'region', label: '区块', icon: 'squares-four' },
@@ -65,6 +67,7 @@ export function readLayers(raw: unknown): { layers: MapLayer[]; problems: string
   const list = isObject(raw) && Array.isArray(raw.layers) ? raw.layers : []
   const layers: MapLayer[] = [], problems: string[] = []
   list.forEach((item, i) => {
+    if (isObject(item) && item.kind === RASTER_KIND) return // 栅格层（高度 / 影像）另读：core/map/rasters.ts
     const p = layerSchema.safeParse(item)
     if (!p.success) { problems.push(`map.layers.${i}`); return }
     const d = p.data
@@ -261,7 +264,7 @@ export function setFeatureGeometry(raw: unknown, layerId: string, id: string, ge
     const p: Record<string, unknown> = { ...(isObject(f.properties) ? f.properties : {}) }
     const mine: Record<string, unknown> = isObject(p[FEATURE_FLAG]) ? { ...(p[FEATURE_FLAG] as Record<string, unknown>) } : {}
     if (keepOrigin && !isObject(mine.origin) && isObject(f.geometry)) { mine.origin = structuredClone(f.geometry); p[FEATURE_FLAG] = mine }
-    return { ...f, geometry: structuredClone(geometry), properties: p }
+    return { ...f, geometry: carryZ(isObject(f.geometry) ? (f.geometry as unknown as Geometry) : null, structuredClone(geometry)), properties: p }
   }))
 }
 /** 恢复原位：形状换回 origin，并删掉 origin。 */
@@ -316,6 +319,37 @@ export function scaleSceneLayers(raw: unknown, scene: string, sx: number, sy: nu
 export function layerGeoJson(raw: unknown, id: string): FeatureCollection | null {
   const x = layerList(raw).find((l) => idOf(l) === id)
   return isObject(x) && isObject(x.data) ? (structuredClone(x.data) as unknown as FeatureCollection) : null
+}
+/**
+ * 改形状时保住坐标第三位高度（P8-F）：编辑器只给平面坐标。
+ * 新顶点和旧顶点平面位置一样 → 用旧顶点的高度；结构（顶点数）没变 → 同位置序号的旧高度跟着走（拖动顶点）；新加的顶点没有高度。
+ */
+export function carryZ(old: Geometry | null, next: Geometry): Geometry {
+  const olds: Position[] = []
+  eachPosition(old, (p) => olds.push(p))
+  if (!olds.some((p) => p.length > 2)) return next
+  const byXY = new Map(olds.filter((p) => p.length > 2).map((p) => [`${p[0]},${p[1]}`, p.slice(2)]))
+  const count = (() => { let n = 0; eachPosition(next, () => { n++ }); return n })()
+  let i = 0
+  return mapGeometry(next, (p) => {
+    const same = byXY.get(`${p[0]},${p[1]}`)
+    const byIndex = count === olds.length ? olds[i]?.slice(2) : undefined
+    i++
+    const z = same ?? byIndex
+    return z?.length ? [p[0]!, p[1]!, ...z] : [p[0]!, p[1]!]
+  })!
+}
+/** 一层数据换到场景像素（只在内存，算所在区块 / 附近用；坐标第三位高度跟着走）。 */
+export function projectLayer(l: MapLayer, toPx: (x: number, y: number) => [number, number]): MapLayer {
+  if (l.space === 'px') return l
+  const fn = (p: Position): Position => [...toPx(p[0]!, p[1]!), ...p.slice(2)]
+  const label = (props: Record<string, unknown>): Record<string, unknown> => {
+    const { labelX: lx, labelY: ly } = props
+    if (typeof lx !== 'number' || typeof ly !== 'number') return props
+    const [x, y] = toPx(lx, ly)
+    return { ...props, labelX: x, labelY: y }
+  }
+  return { ...l, space: 'px', features: l.features.map((f) => ({ ...f, geometry: mapGeometry(f.geometry, fn), properties: label(f.properties) })) }
 }
 /** 新要素集合（导入转换用）。 */
 export const collection = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCollection', features })

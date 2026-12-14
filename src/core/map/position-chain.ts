@@ -1,5 +1,5 @@
 import { initialLevelOf, levelsOf, parentOf, type SceneData, type PositionData } from './data'
-import { anchorOf, featureName, featureTo, findFeature, layersOn, mapGeometry, placeChain, type MapLayer } from './layers'
+import { anchorOf, featureName, featureTo, findFeature, layersOn, placeChain, projectLayer, type MapLayer } from './layers'
 import { baseOf, toScenePx } from './base'
 
 /** scenes 只传位置所在地图集。顺上级关系找父图，在父图反查通往当前图的落点。 */
@@ -22,8 +22,7 @@ export function positionChain(scenes: SceneData[], layers: MapLayer[], position:
       const areas = local.filter(l => l.kind === 'region').flatMap(layer => {
         const convert = toScenePx(base, layer)
         if (!convert) return []
-        if (layer.space === 'px') return [layer]
-        return [{ ...layer, features: layer.features.map(f => ({ ...f, geometry: mapGeometry(f.geometry, p => convert(p[0], p[1])) })) }]
+        return [projectLayer(layer, convert)]
       })
       placeChain(areas, point).forEach(append)
     }

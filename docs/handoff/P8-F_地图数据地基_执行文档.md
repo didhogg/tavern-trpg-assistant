@@ -48,6 +48,7 @@
 │            高度用官方 elevation（Token / Tile / Note / Drawing / Light / Sound / Template；Region、Level 的 {bottom, top}）
 │            flags["trpg-assistant"].models[]：整块地形用的 3D 模型记录（见下）
 │            flags["trpg-assistant"].source：作者组织文件（.qgs / 清单）在资产库的地址
+│            level.flags["trpg-assistant"].georef：这层底图的地理配准（F-A 加；仿射六参数 = world file 写法，来源 svg-bounds / world-file / aux-xml；经纬度数据原样存、画时换算）
 ├ layers[]   每层 GeoJSON，坐标第三位 z 原样保留
 │   + 栅格层 { id, scene, level?, name, kind:'raster', role:'height'|'image',
 │              src: trpg-asset/<hash>（原文件）, bounds:{x,y,w,h}（场景像素）, crs?,
@@ -143,3 +144,23 @@
 ## 8. 实施记录
 
 （每个单元做完在这里记：改了什么、测试结果、截图路径、提交号、真机。）
+
+### 8.1 F-A 地基（12-14，0.6.65）
+
+做了什么：
+- 合同（A1）：`core/map/georef.ts` 楼层地理配准（仿射六参数，SVG 根节点经纬范围 / world file / .aux.xml 三种来源）；`core/map/rasters.ts` 栅格层（layers[] 里 kind = 'raster'，readLayers 跳过不算坏层）；`core/map/models.ts` 3D 模型记录（scene.flags.models）；`core/map/height.ts` 唯一的查高度函数 heightAt + 取样器登记（F-C 接上读像素）；存档第 13 版（只加空位，12 → 13 不改内容、已保存哈希不变）；坐标第三位高度在导入铺满 / 缩放、整图缩放、换到像素、改形状（`carryZ`：同位置用原高度，新加顶点没有）时都留着；`coords.ts`（Leaflet）挪到 `ui/map/`，core 不再依赖 Leaflet；外壳加视图登记表 `MAP_VIEWS`（现在只有「平面」）。
+- 底图（A1/A4）：`base.ts` 带配准的图片底图能画经纬度数据，补反向换算 `fromScenePx`；画图编辑经纬度图层改走它（原来只适用于网墨卡托瓦片）；所在 / 附近算区块时经纬度的层也换成像素一起算（`projectLayer`；原来只算像素层）。
+- 登记表（A2）：`import-registry.ts` 一张表，读取项是 loaders.gl Loader 形状，`loaderFor` 用 loaders.gl selectLoader 先按内容、再按扩展名挑；登记了图片（SVG 读经纬范围）、JSON（Fandom / MapGenie 交原读取器，其余当 GeoJSON）、zip、GIS 七种、world file、.aux.xml、.prj。loaders.gl 打成 17 KB 的按需小包，导入时才加载。
+- 拼图（A3）：`data-import.ts` 一组文件：tavern-map 包标记 / 互动地图 JSON → 原读取器；其余图片配同名配准当底图、数据表、.prj 原文，认不出的列进「跳过」（不报错）。文件夹不再一律当 tavern-map 包。多张图片拼多楼层留给 F-B。
+- 对齐（A4）：`feature-import.ts` `gisDrafts` 从导入页挪进 core；一次导入的所有表共用一个外框（原来各表各自铺满 → 互相错位）；底图带配准时默认「按经纬度」原样存；外框正好 360° 的表（经纬网）也认作经纬度。导入页只加「认出：…」「跳过：…」两行，有底图就显示对齐方式；存储 `create` / 换底图 / 加楼层时把图片配准写到那层楼（场景尺寸和图片不同时配准跟着缩放）。
+
+测试：
+- 单元 `tests/unit/map-foundation.test.ts` 18 项（配准换算、world file 格角、SVG 经纬范围、栅格 / 模型读写、heightAt、z 保留、carryZ、共用外框、按经纬度、登记表挑读取项、一组文件拼图、Fandom 仍走包、存档 13 版）；地图单元合计 144 项全过；`test:fast` 过。
+- e2e `tests/e2e/library/p8-f-a-registry.mjs` Chrome / WebKit 各 17/17：Toril 小样（运行时从参考库只读裁，不进仓库）SVG + 三层 GeoJSON 一次导入、经纬度原样存、楼层配准、城镇落点 = (经度+180)/360×4000；放进已有图再导一层对上；PNG + .pgw + GeoJSON 点落在 world file 算的像素。
+- 回归两内核全过：p8-u3-features 73、p8-1-map-shell、p8-u2a-atlas、p8-u0-shell 65、p8-u1-position 31、p8-u4-draw 44、p8-u7a-notes 55、p8-u7b-relations 46、p8-l0-overlay 26、p8-la-manage 63、p8-lc-transfer 32、p8-la-spike。p8-1 / u2a 各一条写死「存档第 12 版」的断言改成「第 12 版起」（有意升到 13）。u3 Chrome 第一次有一条「认出包和数量」读早了（新登记表第一次加载慢一点），重跑 73/73。
+- 截图：`work/p8-f/shots-chrome/`、`work/p8-f/shots-webkit/`（01 导入预览 / 02 Toril 画布 / 03 world file）。
+
+看到的、没在本单元改的：
+- 字段自动识别（tavern-map detectFields，UNIT 3 起就这样）把 Toril 的「分类列」选成 uuid、没认出 name_en 当名字列；F-B 读 QGIS 工程时按作者的标注列和分类配色来。
+- 经纬网按形状兜底成「道路」画；F-B 按 .qgs 分层。
+

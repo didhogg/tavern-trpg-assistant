@@ -221,7 +221,7 @@ try {
   // 存档 → 刷新 → 还在
   const saved = await ev(`camp.save()`)
   const snap = await ev(`({ schema: camp.workspace.schemaVersion, scenes: camp.workspace.data.map.scenes.length, dirty: camp.dirty })`)
-  check('保存存档：存档第 12 版、地图三张、存完不再显示「有改动」', saved !== false && snap.schema === 12 && snap.scenes === 3 && snap.dirty === false, JSON.stringify(snap))
+  check('保存存档：存档第 12 版起（P8-F 起 13）、地图三张、存完不再显示「有改动」', saved !== false && snap.schema >= 12 && snap.scenes === 3 && snap.dirty === false, JSON.stringify(snap))
   await page.reload(); await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`)
   await page.locator('.trpg-ball').click(); await settle(600)
   await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click(); await settle(1200)

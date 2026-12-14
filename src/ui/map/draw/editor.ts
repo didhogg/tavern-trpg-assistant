@@ -12,7 +12,8 @@ import { useMapStore } from '../../../stores/map'
 import { useToastStore } from '../../../stores/toast'
 import { snapToGrid, type Pt } from '../../../core/map/grid'
 import { templateOutline, templateShape } from '../../../core/map/objects'
-import { LAYER_KINDS, type MapLayer } from '../../../core/map/layers'
+import { LAYER_KINDS, carryZ, type MapLayer } from '../../../core/map/layers'
+import { fromScenePx, toScenePx } from '../../../core/map/base'
 import type { MapCanvasCtx, MapCanvasHandle } from '../shell'
 import { reportError } from '../actions'
 import { editingFeature, featureHitAt } from '../features/register'
@@ -224,8 +225,11 @@ export function mountEditor(ctx: MapCanvasCtx): MapCanvasHandle {
   let editLayer: L.Layer | null = null
   let editKey: string | null = null
   let written = ''
-  function geometryLatLngs(g: Geometry, space: MapLayer['space']): unknown {
-    const ll = (c: Position) => (space === 'lnglat' ? L.latLng(c[1]!, c[0]!) : toLL({ x: c[0]!, y: c[1]! }))
+  // 图层自己的坐标 ↔ 场景像素：统一走 core/map/base.ts（像素原样；经纬度按底图的瓦片或地理配准换，P8-F）
+  function geometryLatLngs(g: Geometry, layer: MapLayer): unknown {
+    const conv = toScenePx(store.base, layer)
+    if (!conv) return null
+    const ll = (c: Position) => { const [x, y] = conv(c[0]!, c[1]!); return toLL({ x, y }) }
     const open = (r: Position[]) => { const pts = r.map(ll); if (pts.length > 1 && pts[0]!.equals(pts[pts.length - 1]!)) pts.pop(); return pts }
     if (g.type === 'Point') return ll(g.coordinates)
     if (g.type === 'LineString') return g.coordinates.map(ll)
@@ -234,8 +238,10 @@ export function mountEditor(ctx: MapCanvasCtx): MapCanvasHandle {
     if (g.type === 'MultiPolygon') return g.coordinates.map((p) => p.map(open))
     return null
   }
-  function backToGeometry(type: Geometry['type'], layer: L.Layer, space: MapLayer['space']): Geometry | null {
-    const pos = (ll: L.LatLng): Position => { if (space === 'lnglat') return [ll.lng, ll.lat]; const p = toPt(ll); return [p.x, p.y] }
+  function backToGeometry(type: Geometry['type'], layer: L.Layer, data: MapLayer): Geometry | null {
+    const conv = fromScenePx(store.base, data)
+    if (!conv) return null
+    const pos = (ll: L.LatLng): Position => { const p = toPt(ll); return conv(p.x, p.y) }
     const closed = (r: L.LatLng[]): Position[] => { const pts = r.map(pos); if (pts.length) pts.push([...pts[0]!]); return pts }
     if (type === 'Point') return { type, coordinates: pos((layer as L.Marker).getLatLng()) }
     const lls = (layer as L.Polyline).getLatLngs()
@@ -253,8 +259,8 @@ export function mountEditor(ctx: MapCanvasCtx): MapCanvasHandle {
   function editFeature(key: string): void {
     const hit = store.featureAt(key)
     if (!hit?.feature.geometry || !store.drawable.some((d) => d.layer.id === hit.layer.id)) { clearEdit(); return }
-    const g = hit.feature.geometry, space = hit.layer.space
-    const lls = geometryLatLngs(g, space)
+    const g = hit.feature.geometry, data = hit.layer
+    const lls = geometryLatLngs(g, data)
     if (!lls) { clearEdit(); return }
     const sig = JSON.stringify(g)
     if (editKey === key && sig === written) return
@@ -264,9 +270,9 @@ export function mountEditor(ctx: MapCanvasCtx): MapCanvasHandle {
     editingFeature.set(key)
     const save = () => {
       if (!editLayer) return
-      const next = backToGeometry(g.type, editLayer, space)
+      const next = backToGeometry(g.type, editLayer, data)
       if (!next) return
-      written = JSON.stringify(next)
+      written = JSON.stringify(carryZ(g, next)) // 存下去的形状带着原来的高度（core setFeatureGeometry 同样补）
       try { store.reshapeFeature(key, next) } catch (err) { fail(err) }
     }
     if (g.type === 'Point') {

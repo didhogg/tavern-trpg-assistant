@@ -95,7 +95,7 @@ try {
     await db.workspaces.put({ ...ws, schemaVersion: 11, data: { ...ws.data, map: { ...m, folders: [], scenes: m.scenes.map(s => ({ ...s, folder: null })) } } })
   })()`)
   await page.reload(); await boot(); await toMap()
-  check('旧存档读进来：自动迁进「默认地图集」（第 12 版），三张图都在左栏', JSON.stringify(await atlasNames()) === '["默认地图集"]' && (await ev('camp.workspace.schemaVersion')) === 12 && (await treeNames()).length >= 1 && (await tid('map-atlas-switch').innerText()).trim() === '默认地图集', JSON.stringify(await atlasNames()))
+  check('旧存档读进来：自动迁进「默认地图集」（第 12 版起；P8-F 起是第 13 版），三张图都在左栏', JSON.stringify(await atlasNames()) === '["默认地图集"]' && (await ev('camp.workspace.schemaVersion')) >= 12 && (await treeNames()).length >= 1 && (await tid('map-atlas-switch').innerText()).trim() === '默认地图集', JSON.stringify(await atlasNames()))
   check('面包屑第一级是地图集名', (await crumbs())[0] === '默认地图集', (await crumbs()).join('>'))
   check('没有星标', (await page.locator('.map-row__star, [data-testid="map-stars"]').count()) === 0)
   await page.locator('[data-testid="map-tree"] .map-row__name', { hasText: '旅店' }).click().catch(async () => {

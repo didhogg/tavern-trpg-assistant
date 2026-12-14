@@ -11,9 +11,9 @@ import { useToastStore } from '../../../stores/toast'
 import { DEFAULT_ATLAS_NAME, levelsOf } from '../../../core/map/data'
 import { baseOf, baseLabel, drawState } from '../../../core/map/base'
 import { analyzeFiles, DATA_ACCEPT, type DataAnalysis } from '../../../core/map/data-import'
-import { defaultAlign, packageToMap, planTable, scaleDraft, tableToLayers, type AlignMode, type AlignTarget, type LayerDraft, type TableLayerPlan } from '../../../core/map/feature-import'
+import { defaultAlign, gisDrafts, packageToMap, planTable, scaleDraft, type AlignMode, type AlignTarget, type TableLayerPlan } from '../../../core/map/feature-import'
 import { removePreviewImage, useLocalImage } from '../../../core/map/tavern-map/layer-source'
-import { LAYER_KINDS, boundsOf, kindLabel, type LayerKind } from '../../../core/map/layers'
+import { LAYER_KINDS, kindLabel, type LayerFields, type LayerKind } from '../../../core/map/layers'
 import SelectField from '../../kit/SelectField.vue'
 import Segmented from '../../kit/Segmented.vue'
 import Checkbox from '../../kit/Checkbox.vue'
@@ -152,7 +152,7 @@ function setup(): void {
     nameCol.value = Object.fromEntries(r.tables.map((t, i) => [i, planTable(t.table, t.name)[0]?.fields.name ?? NONE]))
     catCol.value = Object.fromEntries(r.tables.map((t, i) => [i, planTable(t.table, t.name)[0]?.fields.category ?? NONE]))
     align.value = defaultAlign({ geographic: geographic.value }, alignTarget.value)
-    flip.value = false
+    flip.value = geographic.value // 经纬度的 y 朝上：铺满时默认翻（北在上）
   }
   if (r?.kind === 'package' && !name.value.trim()) name.value = r.preview.pkg.name
   if (r?.kind === 'gis' && !name.value.trim()) name.value = r.tables[0]?.name ?? ''
@@ -164,14 +164,17 @@ const columnOptions = (i: number) => [{ value: NONE, label: '（不用）' }, ..
 const KIND_OPTIONS = LAYER_KINDS.map((k) => ({ value: k.kind, label: k.label }))
 /** 对到哪个底图上（放进已有图 = 那张图的底图；新建 = 没底图）。 */
 const alignTarget = computed<AlignTarget | null>(() => {
-  const s = scene.value, b = targetBase.value
-  if (mode.value !== 'into' || !s || b.kind === 'none') return null
-  return { width: s.width ?? 1, height: s.height ?? 1, mercator: b.kind === 'tiles' && b.tiles.projection === 'webmercator' }
+  const r = result.value
+  // 新建：一起选进来的底图（带配准 = 经纬度原样放上去）
+  if (mode.value === 'new') { const b = r?.kind === 'gis' ? r.base : null; return b ? { width: b.preview.width, height: b.preview.height, mercator: false, ...(b.preview.georef ? { georef: b.preview.georef } : {}) } : null }
+  const s = intoScene.value, b = s ? baseOf(levelsOf(s).find((l) => baseOf(l).kind !== 'none') ?? null) : null
+  if (!s || !b || b.kind === 'none') return null
+  return { width: s.width ?? 1, height: s.height ?? 1, mercator: b.kind === 'tiles' && b.tiles.projection === 'webmercator', ...(b.kind === 'image' && b.georef ? { georef: b.georef } : {}) }
 })
 const ALIGN = computed(() => [
   { value: 'raw', label: '原样', hint: '文件本来就是这张图的像素坐标' },
   { value: 'fit', label: '按外框铺满底图', disabled: !alignTarget.value, hint: alignTarget.value ? '等比缩放到整张底图' : '没有底图，铺不了' },
-  { value: 'geo', label: '按经纬度', disabled: !geographic.value, hint: geographic.value ? '经纬度只在网墨卡托瓦片底图上画得出来' : '这个文件不像经纬度' },
+  { value: 'geo', label: '按经纬度', disabled: !geographic.value, hint: geographic.value ? '底图是网墨卡托瓦片、或带地理配准的图片时按经纬度对上' : '这个文件不像经纬度' },
 ])
 
 // ───── 导入方式 ─────
@@ -202,29 +205,10 @@ const canSubmit = computed(() => !!result.value && !busy.value && !reading.value
   && (result.value.kind !== 'gis' || plans.value.some((p) => p.on)))
 const progressText = computed(() => { const p = map.importProgress; return p ? `${p.step}${p.total > 1 ? ` ${p.done}/${p.total}` : ''}…` : null })
 
-function gisDrafts(): { drafts: LayerDraft[]; size: { width: number; height: number } | null } {
-  const r = result.value
-  if (r?.kind !== 'gis') return { drafts: [], size: null }
-  let target = alignTarget.value
-  let mode2: AlignMode = align.value
-  let size: { width: number; height: number } | null = null
-  if (mode.value === 'new' && mode2 !== 'geo') {
-    // 新建（没底图）：像素数据平移到左上角，场景尺寸 = 数据外框；以后放底图时数据按整张图跟着缩放
-    const all = r.tables.flatMap((t) => (t.table.geometries ?? []).map((geometry) => ({ geometry })))
-    const b = boundsOf(all)
-    size = b ? { width: Math.max(1, Math.ceil(b.maxX - b.minX)), height: Math.max(1, Math.ceil(b.maxY - b.minY)) } : null
-    if (size) { target = { ...size, mercator: false }; mode2 = 'fit' }
-  }
-  const drafts = r.tables.flatMap((t, i) => {
-    const used = (v: string | undefined) => (v && v !== NONE ? v : null)
-    const fields = { ...(used(nameCol.value[i]) ? { name: used(nameCol.value[i])! } : {}), ...(used(catCol.value[i]) ? { category: used(catCol.value[i])! } : {}) }
-    return tableToLayers(t.table, t.name, { align: mode2, target, flip: flip.value }).flatMap((d) => {
-      const p = plans.value.find((x) => x.table === i && x.name === d.name)
-      if (p && !p.on) return []
-      return [{ ...d, name: p?.name ?? d.name, kind: (p?.kind ?? d.kind) as LayerKind, fields }]
-    })
-  })
-  return { drafts, size }
+/** 各表用的名字列 / 分类列（「不用」= 不写）。 */
+function fieldsOf(): Record<number, LayerFields> {
+  const used = (v: string | undefined) => (v && v !== NONE ? v : null)
+  return Object.fromEntries(tables.value.map((_, i) => [i, { ...(used(nameCol.value[i]) ? { name: used(nameCol.value[i])! } : {}), ...(used(catCol.value[i]) ? { category: used(catCol.value[i])! } : {}) }]))
 }
 
 async function submit(): Promise<void> {
@@ -250,9 +234,11 @@ async function submit(): Promise<void> {
         await map.importPackage(pm, { mode: 'into', scene: s._id, level }, false)
       }
     } else {
-      const { drafts, size } = gisDrafts()
+      const { drafts, size } = gisDrafts(r.tables, { align: align.value, flip: flip.value, target: alignTarget.value, mode: mode.value, plans: plans.value, fields: fieldsOf() })
       if (mode.value === 'new') {
-        const id = await map.create({ name: name.value, parent: parent.value === TOP ? null : parent.value, atlas, size: size ?? { width: 4000, height: 3000 } })
+        // 底图的配准可能来自同名 world file（拼图时配上的），重新读图片只认得图片自己带的 → 用拼好的那份
+        const image = r.base ? { ...(await map.readFile(r.base.file)), ...(r.base.preview.georef ? { georef: r.base.preview.georef } : {}) } : null
+        const id = await map.create({ name: name.value, parent: parent.value === TOP ? null : parent.value, atlas, image, size: size ?? { width: 4000, height: 3000 } })
         map.addLayers(id, drafts)
         created.push(id)
       } else {
@@ -297,7 +283,7 @@ async function submit(): Promise<void> {
         <Icon name="upload-simple" /><span>{{ result ? '换一个文件' : '选择数据文件，或拖进来' }}</span>
       </div>
       <div class="map-recog">
-认得：tavern-map 包（.zip 或文件夹）· Fandom / MapGenie · GeoJSON · TopoJSON · KML / KMZ · GPX · Shapefile（zip）· FlatGeobuf · CSV
+认得：tavern-map 包（.zip 或文件夹）· Fandom / MapGenie · GeoJSON · TopoJSON · KML / KMZ · GPX · Shapefile（zip）· FlatGeobuf · CSV · 底图图片（同名 world file / .aux.xml 配准）
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="map-data-folder" @click="folderInput?.click()">选文件夹…</button>
       </div>
       <input ref="fileInput" type="file" multiple :accept="DATA_ACCEPT" hidden data-testid="map-data-file" @change="onPick">
@@ -331,6 +317,8 @@ async function submit(): Promise<void> {
     <!-- GIS -->
     <template v-if="result?.kind === 'gis'">
       <div class="map-form__row" data-testid="map-data-gis">
+        <div class="map-recog" data-testid="map-recog">认出：{{ result.recognized.join(' · ') }}</div>
+        <div v-if="result.skipped.length" class="map-recog" data-testid="map-data-skipped">跳过：{{ result.skipped.map((x) => `${x.name}（${x.reason}）`).join('；') }}</div>
         <span class="map-form__label">数据（{{ fileLabel }}）</span>
         <div v-for="(p, i) in plans" :key="i" class="map-gisrow" :data-kind="p.kind">
           <Checkbox v-model="p.on" :label="`导入 ${p.name}`" />
@@ -343,12 +331,12 @@ async function submit(): Promise<void> {
           <label><span class="map-form__label">分类列</span><SelectField v-model="catCol[i]" :options="columnOptions(i)" label="分类列" data-testid="map-data-catcol" /></label>
         </div>
       </div>
-      <div v-if="mode === 'into'" class="map-form__row">
+      <div v-if="alignTarget" class="map-form__row">
         <span class="map-form__label">怎么对到底图上</span>
         <Segmented v-model="align" :options="ALIGN" label="怎么对到底图上" data-testid="map-data-align" />
         <Checkbox v-model="flip" label="上下翻转">上下翻转（文件的 y 朝上时勾上）</Checkbox>
       </div>
-      <div v-else class="map-recog">新建地图：{{ geographic ? '经纬度数据先原样存着，放了网墨卡托瓦片底图才画得出来' : '数据平移到左上角，以后放底图时按整张图对上' }}</div>
+      <div v-else class="map-recog">新建地图：{{ geographic ? '经纬度数据先原样存着，放了网墨卡托瓦片或带地理配准的底图才画得出来' : '数据平移到左上角，以后放底图时按整张图对上' }}</div>
     </template>
 
     <p class="map-pos__hint">导入的数据将写入当前战役，不影响地图库书架</p>

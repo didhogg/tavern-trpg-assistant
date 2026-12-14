@@ -2,7 +2,7 @@
 // 左栏标签表在 panels.ts。工具 / 工作台 / 选中的开关都写进本机界面态（stores/map-view.ts 的 ui），切页面、关窗口再回来都在。
 import { computed, reactive, type Component } from 'vue'
 import type L from 'leaflet'
-import type { MapProjection } from '../../core/map/coords'
+import type { MapProjection } from './coords'
 import { useMapStore } from '../../stores/map'
 import MapPositionCard from './MapPositionCard.vue'
 import { registerShellFixture } from './shell-fixture'
@@ -81,6 +81,10 @@ export const MAP_DETAIL_KINDS = reactive<MapDetailKind[]>([])
 export const MAP_HOME_SECTIONS = reactive<MapSlot[]>([{ id: 'position', component: MapPositionCard, space: 'campaign' }])
 export const MAP_STATUS_ITEMS = reactive<MapSlot[]>([])
 export const MAP_CANVAS_LAYERS = reactive<MapCanvasLayer[]>([])
+/** 视图登记表（P8-F，勘测 §5.3 ⑦）：同一份地图数据的几种看法。现在只有「平面」（Leaflet，MapCanvas）；
+ *  以后的 3D 视图登记一项即可，数据（官方场景 + 图层 + 栅格 + 模型）和查高度函数不变。界面按 id 取，第一项是默认。 */
+export interface MapViewKind { id: string; label: string; component: Component }
+export const MAP_VIEWS = reactive<MapViewKind[]>([])
 
 // 测试用假登记：只在 e2e 的专用构建里打开（正式包里常量为假，整段删掉）
 if (__MAP_SHELL_FIXTURE__) registerShellFixture({ tools: MAP_TOOLS, workbenches: MAP_WORKBENCHES, kinds: MAP_DETAIL_KINDS, status: MAP_STATUS_ITEMS, canvas: MAP_CANVAS_LAYERS })

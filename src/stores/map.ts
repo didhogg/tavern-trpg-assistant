@@ -7,12 +7,13 @@ import { useCampaignStore } from './campaign'
 import { mapViewOf } from './map-view'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
 import { addFeatures, featureOrigin, kindLabel, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, type LayerKind } from '../core/map/layers'
-import { anchorOf, deleteFeatures, deleteLayer, drawItems, featureName, findFeature, layerGeoJson, layersOn, patchLayer, placeChain, putLayers, readLayers, regionParents, scaleSceneLayers, setFeatureProps, type LayerStyle, type MapLayer } from '../core/map/layers'
+import { anchorOf, deleteFeatures, deleteLayer, drawItems, featureName, findFeature, layerGeoJson, layersOn, patchLayer, placeChain, projectLayer, putLayers, readLayers, regionParents, scaleSceneLayers, setFeatureProps, type LayerStyle, type MapLayer } from '../core/map/layers'
 import { baseOf, drawState, toScenePx } from '../core/map/base'
 import type { LayerDraft, PackageMap } from '../core/map/feature-import'
 import type { LayerTileConfig } from '../core/map/tavern-map/layer-types'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps, subtreeOf } from '../core/map/tree'
 import { addScene, deleteScene, replaceScene, withSceneFlag } from '../core/map/ops'
+import { scaleGeoref, type Georef } from '../core/map/georef'
 import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
 import { importerFor, type ImportPreview, type MapImport } from '../core/map/import-registry'
@@ -300,6 +301,8 @@ export const useMapStore = defineStore('map', () => {
     const data: Record<string, unknown> = { _id, name: input.name.trim() || '新地图', folder, flags: flagsFor(input.parent, input.image ? input.image.name : null), ...(input.image ? { width: input.image.width, height: input.image.height } : input.size ? { width: Math.round(input.size.width), height: Math.round(input.size.height) } : {}) }
     const scene = await kernel({ kind: 'create', data, background: input.image?.src ?? null })
     write((map) => addScene(map, scene))
+    const lv = input.image?.georef ? levelsOf(scene as unknown as SceneData)[0] : undefined
+    if (lv && input.image?.georef) await setLevelGeoref(_id, lv._id, input.image.georef)
     open(_id)
     return _id
   }
@@ -332,6 +335,13 @@ export const useMapStore = defineStore('map', () => {
     }
     open(s._id)
     return s._id
+  }
+
+  /** 图片自带的配准换到这张图上（图片铺满整张场景；场景尺寸和图片不同 = 配准跟着缩放）。scene = null 表示场景就照图片尺寸建。 */
+  const georefFor = (scene: SceneData | null, image: MapImport): Georef | undefined => {
+    if (!image.georef) return undefined
+    if (!scene?.width || !scene.height) return image.georef
+    return scaleGeoref(image.georef, scene.width / image.width, scene.height / image.height)
   }
 
   /** 改一张图的原样对象 → 交官方洗 → 写回。 */
@@ -417,7 +427,7 @@ export const useMapStore = defineStore('map', () => {
     await edit(id, (s) => ({
       ...s,
       ...(wasBlank ? { width: image.width, height: image.height } : {}),
-      levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? withSceneFlag({ ...l, background: { ...(isObject(l.background) ? l.background : {}), src: image.src } }, 'tiles', undefined) : l)),
+      levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? withSceneFlag(withSceneFlag({ ...l, background: { ...(isObject(l.background) ? l.background : {}), src: image.src } }, 'tiles', undefined), 'georef', georefFor(wasBlank ? null : before, image)) : l)),
     }))
     // 空白图第一次放底图：场景尺寸变成图片尺寸，像素坐标的数据按整张图的范围跟着缩放（UNIT 3）
     if (wasBlank && before.width && before.height) rescaleLayers(id, image.width / before.width, image.height / before.height)
@@ -437,7 +447,14 @@ export const useMapStore = defineStore('map', () => {
     const scene = await kernel({ kind: 'addLevel', data: data as Record<string, unknown>, level: { _id: levelId, src: image?.src ?? null } })
     write((map) => replaceScene(map, scene))
     if (local.value) local.value.levels[id] = levelId
+    const g = image ? georefFor(wasBlank ? null : before, image) : undefined
+    if (g) await setLevelGeoref(id, levelId, g)
     return levelId
+  }
+
+  /** 设 / 清一层楼底图的地理配准（P8-F；null = 清掉）。 */
+  async function setLevelGeoref(id: string, levelId: string, g: Georef | null): Promise<void> {
+    await edit(id, (s) => ({ ...s, levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? withSceneFlag(l, 'georef', g ?? undefined) : l)) }))
   }
 
   /** 楼层改名（官方 Level.name 不能为空）。 */
@@ -497,6 +514,8 @@ export const useMapStore = defineStore('map', () => {
   const drawable = computed(() => sceneLayers.value.flatMap((layer) => { const toPx = toScenePx(base.value, layer); return toPx ? [{ layer, toPx }] : [] }))
   /** 画布要画的东西（场景像素）。 */
   const featureItems = computed(() => drawItems(drawable.value, hiddenKeys.value))
+  /** 这张图上的区块层，统一换成场景像素（经纬度的层也算所在 / 附近；P8-F）。 */
+  const regionLayersPx = computed(() => drawable.value.filter((d) => d.layer.kind === 'region').map((d) => projectLayer(d.layer, d.toPx)))
   /** 按键（图层编号/要素编号）找当前图上的要素。 */
   const featureAt = (key: string) => findFeature(sceneLayers.value, key)
   /** 要素的代表点（场景像素；画不了的层 = null）。 */
@@ -514,7 +533,7 @@ export const useMapStore = defineStore('map', () => {
     const hit = featureAt(key)
     const at = featurePoint(key)
     if (!hit || !at) return null
-    const regions = drawable.value.filter((d) => d.layer.kind === 'region' && d.layer.space === 'px').map((d) => d.layer)
+    const regions = regionLayersPx.value
     const chain = hit.layer.kind === 'region' ? regionParents(regions, hit.feature.id, at) : placeChain(regions, at).filter((n) => n !== featureName(hit.layer, hit.feature))
     return chain.length ? chain.join(' · ') : null
   }
@@ -951,7 +970,7 @@ export const useMapStore = defineStore('map', () => {
   // 底本目录（版本号、有没有新版）跟着引用变化重读
   watch(() => refsOf(stored.value).map((r) => r.version).join('|'), () => { void lib.refreshBases().catch((e: unknown) => console.error('[trpg-assistant] 读地图库目录失败', e)) }, { immediate: true })
   const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t) })
-  const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: computed(() => drawable.value.filter((x) => x.layer.kind === 'region' && x.layer.space === 'px').map((x) => x.layer)), featurePoint, write, edit })
+  const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
   function goToFeature(key: string): void {
     const h = noteApi.featureAnywhere(key)
     if (!h) throw new Error('这个东西已经不在图上了')
@@ -966,7 +985,7 @@ export const useMapStore = defineStore('map', () => {
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
-    open, loadAtlas, openLevel, setSight, create, inspectFile, readFile, placeImport, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels,
+    open, loadAtlas, openLevel, setSight, create, inspectFile, readFile, placeImport, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels,
     deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,

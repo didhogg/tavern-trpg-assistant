@@ -8,7 +8,7 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import L from 'leaflet'
 import { useAppStore } from '../../stores/app'
-import { mercatorFrame, mercatorProjection, pixelProjection, type MapProjection } from '../../core/map/coords'
+import { mercatorFrame, mercatorProjection, pixelProjection, type MapProjection } from './coords'
 import type { LayerTileConfig } from '../../core/map/tavern-map/layer-types'
 import type { MapCamera } from '../../stores/map-view'
 import Icon from '../kit/Icon.vue'

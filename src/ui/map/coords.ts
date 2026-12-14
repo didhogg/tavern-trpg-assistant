@@ -13,8 +13,8 @@ export const centerOf = (map: L.Map): { x: number; y: number; zoom: number } => 
 export interface MapProjection { toLatLng: (x: number, y: number) => L.LatLng; toPixel: (ll: L.LatLng) => { x: number; y: number } }
 export const pixelProjection: MapProjection = { toLatLng, toPixel }
 
-import { lngLatToWorld, pixelToWorld, worldToLngLat, worldToPixel, type MercatorFrame } from './mercator'
-export { mercatorFrame, worldToPixel, pixelToWorld, worldToLngLat, lngLatToWorld, type MercatorFrame } from './mercator'
+import { lngLatToWorld, pixelToWorld, worldToLngLat, worldToPixel, type MercatorFrame } from '../../core/map/mercator'
+export { mercatorFrame, worldToPixel, pixelToWorld, worldToLngLat, lngLatToWorld, type MercatorFrame } from '../../core/map/mercator'
 
 /** 网墨卡托瓦片底图的一套换算（Leaflet 地图用 CRS.EPSG3857）。 */
 export function mercatorProjection(f: MercatorFrame): MapProjection {

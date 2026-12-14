@@ -2,7 +2,7 @@
 //   场景像素 → 画布像素是线性的（图片图 = CRS.Simple；瓦片图 = 网墨卡托世界坐标的平移缩放），每次画 / 点中前用三个点算一次换算系数；
 //   缩放动画时画布跟着 CSS 缩放（照 Leaflet 自带画布 Renderer._updateTransform），动画完了再重画（12-13 提速）。
 import L from 'leaflet'
-import type { MapProjection } from '../../core/map/coords'
+import type { MapProjection } from './coords'
 
 export abstract class SceneCanvas {
   protected readonly canvas: HTMLCanvasElement

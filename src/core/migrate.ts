@@ -82,8 +82,9 @@ export const MIGRATIONS: MigrationTable = {
   // 第 10 版（P11-1 T1）：当前数据加可选的 AI 开关表 data.ai（src/ai/settings.ts）。旧数据没有 = 读成默认（总开关关、手动、仅存档池），这一步不改内容。
   // 第 11 版（P8-1）：当前数据加可选的地图块 data.map（src/core/map/data.ts；官方 Scene / Level 原样 + 插件 flags）。旧数据没有 = 空地图块，这一步不改内容。
   // 第 12 版（P8 UNIT 2a 补）：地图集 = 官方顶层场景文件夹。有地图没归属 → 放进固定编号的「默认地图集」（src/core/map/atlas.ts migrateAtlasV12）。
-  workspace: { 4: (record) => record, 5: (record) => kernelV6(record, 'data'), 6: (record) => kernelV7(record, 'data'), 7: (record) => kernelV8(record, 'data'), 8: (record) => record, 9: (record) => record, 10: (record) => record, 11: (record) => atlasV12(record, 'data') },
-  save: { 4: (record) => record, 5: (record) => kernelV6(record, 'snapshot'), 6: (record) => kernelV7(record, 'snapshot'), 7: (record) => kernelV8(record, 'snapshot'), 8: (record) => record, 9: (record) => record, 10: (record) => record, 11: (record) => atlasV12(record, 'snapshot') },
+  // 第 13 版（P8-F 地图数据地基）：地图块加可选的栅格层（layers[] 里 kind = 'raster'）、楼层地理配准（level.flags.georef）、场景 3D 模型记录（scene.flags.models）、要素坐标保留第三位高度。旧数据没有 = 空，这一步不改内容。
+  workspace: { 4: (record) => record, 5: (record) => kernelV6(record, 'data'), 6: (record) => kernelV7(record, 'data'), 7: (record) => kernelV8(record, 'data'), 8: (record) => record, 9: (record) => record, 10: (record) => record, 11: (record) => atlasV12(record, 'data'), 12: (record) => record },
+  save: { 4: (record) => record, 5: (record) => kernelV6(record, 'snapshot'), 6: (record) => kernelV7(record, 'snapshot'), 7: (record) => kernelV8(record, 'snapshot'), 8: (record) => record, 9: (record) => record, 10: (record) => record, 11: (record) => atlasV12(record, 'snapshot'), 12: (record) => record },
 }
 
 /**

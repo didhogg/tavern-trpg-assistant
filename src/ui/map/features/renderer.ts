@@ -10,7 +10,7 @@
 //   ⑥ 提速（12-13）：场景像素 → 画布像素是线性的（图片图 = CRS.Simple；瓦片图 = 网墨卡托世界坐标的平移缩放），
 //     每次画 / 点中前用三个点算一次换算系数，不再逐点经 Leaflet 换经纬度；缩放动画时画布跟着 CSS 缩放（Leaflet 自带画布的做法），不再先藏起来。
 import L from 'leaflet'
-import type { MapProjection } from '../../../core/map/coords'
+import type { MapProjection } from '../coords'
 import type { LayerCategory, LayerRegion, LayerStreet } from '../../../core/map/tavern-map/layer-types'
 import { pointInRing } from '../../../core/map/tavern-map/layer-regions'
 import { buildRoadIndex, nearestRoad, roadRank, roadsInRect, type RoadIndex } from '../../../core/map/tavern-map/layer-roads'

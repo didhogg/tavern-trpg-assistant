@@ -8,7 +8,7 @@
 // 收放只用耳标。用户自己收起的栏，换宽度、放位置、切地图都不会自己弹出来；宽度一换档，中 / 窄档里临时盖出来的左栏收回。
 // UNIT 0 外壳补完：顶栏②工具条、右栏默认 / 详情两态、底部工作台（窄档悬窗）、左下胶囊、顶中引导条、左栏标签统一搜索——全按登记表（shell.ts / panels.ts）画。
 // 界面态全在本机 store（map.ui）：切页面、关插件窗口再回来都停在上次的样子（驾驶员 12-12）。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, markRaw, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { backgroundOf, isBlank, playerImageOf } from '../../core/map/data'
@@ -22,7 +22,7 @@ import MapToolbar from './MapToolbar.vue'
 import MapWorkbenchHost from './MapWorkbenchHost.vue'
 import MapDetailPanel from './MapDetailPanel.vue'
 import { MAP_LEFT_PANELS } from './panels'
-import { useMapShell } from './shell'
+import { MAP_VIEWS, useMapShell } from './shell'
 import MapShelfView from './library/MapShelfView.vue'
 import MapStartCards from './library/MapStartCards.vue'
 import { openManage, transferPage } from './library/actions'
@@ -53,6 +53,9 @@ const map = useMapStore()
 useMapMembers()
 const modal = useModalStore()
 const shell = useMapShell()
+// 视图登记表（P8-F）：现在只有「平面」；没登记时退回平面画布
+if (!MAP_VIEWS.some((v) => v.id === 'plane')) MAP_VIEWS.unshift({ id: 'plane', label: '平面', component: markRaw(MapCanvas) })
+const viewComponent = computed(() => MAP_VIEWS[0]?.component ?? MapCanvas)
 const root = ref<HTMLElement | null>(null)
 /** 地图页宽度；第一次量到之前 = null（不算「换档」，免得一打开就把上次盖出来的左栏收掉）。 */
 const width = ref<number | null>(null)
@@ -248,17 +251,17 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
               <button class="trpg-btn" type="button" :disabled="map.readOnly" @click="openSettings(map.current!._id)">去地图设置放底图</button>
             </div>
           </div>
-          <MapCanvas
-            v-else-if="map.current && canvasOn" :key="`${map.current._id}:${shownTiles ? 'tiles' : 'image'}`" :src="shownTiles ? null : shownSrc" :tiles="shownTiles" :width="map.current.width ?? 4000" :height="map.current.height ?? 3000" :camera="camera"
+          <component
+            :is="viewComponent" v-else-if="map.current && canvasOn" :key="`${map.current._id}:${shownTiles ? 'tiles' : 'image'}`" :src="shownTiles ? null : shownSrc" :tiles="shownTiles" :width="map.current.width ?? 4000" :height="map.current.height ?? 3000" :camera="camera"
             :scene-key="`${map.current._id}:${level?._id}`" :scene-id="map.current._id" :level-id="level?._id ?? null" :picking="picking" :focus="map.focus"
-            @camera="saveCamera" @pick="onPick" @focused="map.focus = null" @blank="map.clearSelection()" @select="(h) => map.select(h.kind, h.id)" @bounds="(b) => (map.viewBounds = b)">
+            @camera="saveCamera" @pick="onPick" @focused="map.focus = null" @blank="map.clearSelection()" @select="(h: { kind: string; id: string }) => map.select(h.kind, h.id)" @bounds="(b: { minX: number; minY: number; maxX: number; maxY: number }) => (map.viewBounds = b)">
             <template #status>
               <template v-for="it in shell.statusItems.value" :key="it.id"><span class="map-status__sep" aria-hidden="true">│</span><component :is="it.component" /></template>
             </template>
             <template #missing>
               <button class="trpg-btn trpg-btn--primary" type="button" :disabled="map.readOnly" @click="openSettings(map.current!._id)">去地图设置重新放图</button>
             </template>
-          </MapCanvas>
+          </component>
           <!-- 画布顶上：横幅（画不出来的数据）+ 顶中引导条（统一位置：放位置、工具引导；以后召唤 / 传送 / 模板落位也用它） -->
           <div v-if="map.current && (banners.length || guide)" class="map-overhead">
             <div v-for="b in banners" :key="b.id" class="map-banner" role="alert" data-testid="map-banner">
