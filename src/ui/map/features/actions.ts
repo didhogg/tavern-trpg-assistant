@@ -5,17 +5,16 @@ import { useModalStore } from '../../../stores/modal'
 import { useToastStore } from '../../../stores/toast'
 import { askConfirm } from '../../kit/confirm'
 import { downloadBytes } from '../../download'
-import MapDataImportPage from './MapDataImportPage.vue'
+import { openImport, openSettings } from '../actions'
 import FeatureStylePage from './FeatureStylePage.vue'
 import { useMapShell } from '../shell'
 
-/** 数据导入页：into = 放进这张图（不给 = 新建地图）；files = 已经选好的文件（从导入弹窗转过来）；manage = 先看这张图现有的数据。push = 在当前弹窗里换页。 */
-export function openDataImport(into: string | null, opts: { owner?:'library'|'branch'|'shelf'; policy?:'merge'|'new'; newAtlas?:string; files?: File[]; manage?: boolean; atlas?: string | null; parent?: string | null; push?: boolean } = {}): void {
+/** 旧「数据导入 / 管理」入口（P8-F3 前端①）：导入统一走导入工作台；看这张图有哪些文件与数据 = 地图设置的「文件与数据」页。 */
+export function openDataImport(into: string | null, opts: { owner?: 'library' | 'branch' | 'shelf'; files?: File[]; manage?: boolean; atlas?: string | null; parent?: string | null; push?: boolean } = {}): void {
   const map = useMapStore()
   const s = into ? map.scenes.find((x) => x._id === into) : null
-  const title = s ? (opts.manage ? `${s.name} · 要素数据` : `给「${s.name}」导入数据`) : '导入地图数据'
-  const page = { key: `map-data:${into ?? 'new'}`, title, component: markRaw(MapDataImportPage), props: { into, owner:opts.owner,policy:opts.policy,newAtlas:opts.newAtlas,files: opts.files ?? null, atlas: opts.atlas ?? null, parent: opts.parent ?? null }, variant: 'dialog' as const, width: 620, height: 720 }
-  if (opts.push) useModalStore().push(page); else useModalStore().open(page)
+  if (opts.manage && s) { openSettings(s._id, !!opts.push, 'files'); return }
+  openImport({ into: s?._id ?? null, files: opts.files, atlas: opts.atlas, parent: opts.parent, push: opts.push, shelfOnly: opts.owner === 'shelf', title: s ? `给「${s.name}」导入` : '导入地图' })
 }
 
 /** 导出一层（GeoJSON 原样；经纬度的层就是经纬度）。 */

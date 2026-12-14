@@ -93,6 +93,15 @@ export interface Placement {
 }
 
 const IMAGE_READERS = new Set(['image', 'svg'])
+/** SVG 的尺寸（读取器把根元素属性原样记在 detail.attrs）：width / height 是数字或 px 就用；否则（百分比、没写）用 viewBox 的宽高；都没有 = 不知道尺寸。 */
+export function svgSize(attrs: unknown): { width: number; height: number } | null {
+  const a = (attrs && typeof attrs === 'object' ? attrs : {}) as Record<string, unknown>
+  const num = (v: unknown): number | undefined => { const m = typeof v === 'string' ? /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/.exec(v) : null; const n = m ? Number(m[1]) : typeof v === 'number' ? v : NaN; return Number.isFinite(n) && n > 0 ? n : undefined }
+  const vb = typeof a.viewBox === 'string' ? a.viewBox.trim().split(/[\s,]+/).map(Number) : []
+  const okVb = vb.length === 4 && vb.every(Number.isFinite) && vb[2]! > 0 && vb[3]! > 0
+  const width = num(a.width) ?? (okVb ? vb[2] : undefined), height = num(a.height) ?? (okVb ? vb[3] : undefined)
+  return width && height ? { width, height } : null
+}
 /** GDAL 的地理变换（[左上 x, 每像素 x, 旋转, 左上 y, 旋转, 每像素 y]，按像素格角）→ 插件的仿射配准（同 world file 写法）。 */
 export function georefFromGdal(gt: unknown, crs?: string): Georef | undefined {
   if (!Array.isArray(gt) || gt.length !== 6 || !gt.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined
@@ -111,8 +120,9 @@ export function placementOf(a: ImportAnalysis): Placement {
     if (d.parent || !st?.read.ok || !l) { if (!d.parent) p.saved.push(d.id); continue }
     if (IMAGE_READERS.has(d.reader)) {
       const it = l.items[0]
-      const det = (it?.detail ?? {}) as { width?: number; height?: number; mime?: string; gdal?: { size?: number[]; geoTransform?: unknown; coordinateSystem?: { wkt?: string } } }
-      const width = det.width ?? det.gdal?.size?.[0], height = det.height ?? det.gdal?.size?.[1]
+      const det = (it?.detail ?? {}) as { width?: number; height?: number; mime?: string; attrs?: unknown; gdal?: { size?: number[]; geoTransform?: unknown; coordinateSystem?: { wkt?: string } } }
+      const svg = d.reader === 'svg' ? svgSize(det.attrs) : null
+      const width = det.width ?? svg?.width ?? det.gdal?.size?.[0], height = det.height ?? svg?.height ?? det.gdal?.size?.[1]
       const f = d.files.find((x) => x.path === d.entry)!
       if (!width || !height) { p.saved.push(d.id); continue }
       const georef = georefFromGdal(det.gdal?.geoTransform, det.gdal?.coordinateSystem?.wkt)

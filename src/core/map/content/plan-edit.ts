@@ -1,0 +1,263 @@
+// 导入预览里用户调整放置计划（P8-F3 前端①，设计 P01 / M11）：拖文件到地图集 / 地图 / 层级、取消分配、建 / 改 / 删待建的地图集 / 地图 / 层级、
+//   待建图改上级 / 换集 / 合成多层。纯函数：只交回新的 ImportPlan（内存临时计划，确认导入时 placePlan 一次落地），不碰存档。
+//   放到哪里按格式定（placementOf 的类别），不猜：图片 → 层级底图；数据 / 只保存 → 挂整张图或某一层；FVTT 场景 → 每个场景一张图；
+//   UVTT → 一张图或待建图的一层；日志 → 笔记库。非法落点抛中文原因（界面原样提示），最终仍以 validatePlan 为准。
+import { atlasOfScene } from '../atlas'
+import type { MapView } from '../data'
+import { placementOf, type ImportAnalysis } from './import'
+import type { ImportPlan, PlanLevel, PlanMap, Ref } from './plan'
+
+export type DropTarget =
+  /** 拖到地图集：在这个集里新建顶层地图。 */
+  | { kind: 'atlas'; atlas: Ref }
+  /** 拖到一张图（已有或待建）：图片 = 加一层；数据 = 整张图都有；FVTT 场景 = 建成它的子图；UVTT = 待建图的一层。 */
+  | { kind: 'map'; map: Ref }
+  /** 拖到一层：图片 = 这层的底图；数据 = 只挂这一层。native = FVTT 场景自带层级（还没有计划层级时按它建一个临时层级）。 */
+  | { kind: 'level'; map: Ref; level: Ref | { native: string; name: string } }
+  /** 进本战役笔记库。 */
+  | { kind: 'notes' }
+
+export type FileKind = 'image' | 'data' | 'fvtt' | 'uvtt' | 'journal'
+
+const isKey = (r: Ref): r is { key: string } => 'key' in r
+const same = (a: Ref | null | undefined, b: Ref | null | undefined): boolean => !!a && !!b && (isKey(a) ? isKey(b) && a.key === b.key : !isKey(b) && a.id === b.id)
+const clone = (p: ImportPlan): ImportPlan => ({ atlases: [...p.atlases], maps: [...p.maps], levels: [...p.levels], puts: [...p.puts] })
+const docName = (a: ImportAnalysis, id: string): string => a.docs.find((d) => d.id === id)?.name.replace(/\.[^.]+$/, '') ?? id
+
+/** 下一个没用过的临时编号。 */
+function nextKey(p: ImportPlan, kind: string): string {
+  const used = new Set([...p.atlases, ...p.maps, ...p.levels].map((x) => x.key))
+  for (let n = used.size + 1; ; n++) if (!used.has(`${kind}${n}`)) return `${kind}${n}`
+}
+
+/** 一份来源按格式算哪一类（拖到哪里能放由它定）。FVTT 冒险既有场景又有日志：场景另算，日志走笔记库开关。 */
+export function fileKind(a: ImportAnalysis, source: string): FileKind {
+  const p = placementOf(a)
+  if (p.levels.some((l) => l.source === source)) return 'image'
+  if (p.scenes.includes(source)) return a.docs.find((d) => d.id === source)?.reader === 'fvtt' ? 'fvtt' : 'uvtt'
+  if (p.journal.includes(source)) return 'journal'
+  return 'data'
+}
+
+/** 待建图所在的地图集（已有的图看视图里的归属）。 */
+function atlasOfMap(p: ImportPlan, view: MapView, map: Ref): Ref | null {
+  if (isKey(map)) return p.maps.find((m) => m.key === map.key)?.atlas ?? null
+  const s = view.scenes.find((x) => x._id === map.id)
+  const at = s ? atlasOfScene(view, s) : null
+  return at ? { id: at } : null
+}
+
+/** 把一份来源从计划里拿掉（它建出的待建图 / 层级一起删；腾空了的待建层级 / 图跟着删，不留空的）。日志开关不动。 */
+export function unassign(plan: ImportPlan, source: string, keepNotes = true): ImportPlan {
+  const p = clone(plan)
+  const gone = new Set(p.maps.filter((m) => m.fvtt?.source === source).map((m) => m.key))
+  const touched = new Set<string>()
+  for (const put of p.puts) if (put.source === source && put.as === 'data') { if (put.level && isKey(put.level)) touched.add(`L${put.level.key}`); if (isKey(put.map)) touched.add(`M${put.map.key}`) }
+  for (const l of p.levels) if (l.base === source || l.uvtt === source) { touched.add(`L${l.key}`); if (isKey(l.map)) touched.add(`M${l.map.key}`) }
+  p.puts = p.puts.filter((x) => x.source !== source || (keepNotes && x.as === 'notes'))
+  p.levels = p.levels.map((l) => (l.base === source ? { ...l, base: undefined } : l)).filter((l) => l.uvtt !== source)
+  return removeMaps(prune(p, touched), gone)
+}
+
+/** 删掉这些待建图（层级、挂在上面的数据一起去掉；它们的下级挂到它的上级）。 */
+function removeMaps(p: ImportPlan, keys: Set<string>): ImportPlan {
+  if (!keys.size) return p
+  const parentOf = new Map(p.maps.map((m) => [m.key, m.parent]))
+  const lift = (r: Ref | null): Ref | null => { let cur = r; while (cur && isKey(cur) && keys.has(cur.key)) cur = parentOf.get(cur.key) ?? null; return cur }
+  const levelKeys = new Set(p.levels.filter((l) => isKey(l.map) && keys.has(l.map.key)).map((l) => l.key))
+  p.maps = p.maps.filter((m) => !keys.has(m.key)).map((m) => ({ ...m, parent: lift(m.parent) }))
+  p.levels = p.levels.filter((l) => !levelKeys.has(l.key))
+  p.puts = p.puts.filter((x) => x.as === 'notes' || !(isKey(x.map) && keys.has(x.map.key)))
+  p.atlases = p.atlases.filter((at) => p.maps.some((m) => isKey(m.atlas) && m.atlas.key === at.key))
+  return p
+}
+
+/** 被腾空的待建层级 / 地图（没有底图、UVTT、场景层级、数据）删掉；用户自己新建的空图不在 touched 里，不动。 */
+function prune(p: ImportPlan, touched: Set<string>): ImportPlan {
+  const hasData = (level: string) => p.puts.some((x) => x.as === 'data' && x.level && isKey(x.level) && x.level.key === level)
+  p.levels = p.levels.filter((l) => !touched.has(`L${l.key}`) || !!(l.base || l.uvtt || l.native) || hasData(l.key))
+  const empty = new Set(p.maps.filter((m) => touched.has(`M${m.key}`) && !m.fvtt && !p.levels.some((l) => isKey(l.map) && l.map.key === m.key) && !p.puts.some((x) => x.as === 'data' && isKey(x.map) && x.map.key === m.key)).map((m) => m.key))
+  return removeMaps(p, empty)
+}
+
+/** FVTT 场景自带的层级（预览里给待建的 FVTT 图画出来；数据拖上去时才按它建临时层级）。 */
+export function nativeLevels(a: ImportAnalysis, m: PlanMap): Array<{ native: string; name: string }> {
+  if (!m.fvtt) return []
+  return (a.vtt[m.fvtt.source]?.scenes.find((s) => s.id === m.fvtt!.scene)?.levels ?? []).map((l) => ({ native: l.id, name: l.name }))
+}
+
+/** 把一份来源放到 target（先拿掉它原来的位置）。非法落点抛错，原因写成人话。 */
+export function assign(a: ImportAnalysis, plan: ImportPlan, view: MapView, source: string, target: DropTarget): ImportPlan {
+  const kind = fileKind(a, source)
+  if (kind === 'journal') {
+    if (target.kind !== 'notes') throw new Error('日志是独立的笔记，只能放进笔记库')
+    return setNotes(plan, source, true)
+  }
+  if (target.kind === 'notes') {
+    if (!placementOf(a).journal.includes(source)) throw new Error('这份文件里没有日志，不能放进笔记库')
+    return setNotes(plan, source, true)
+  }
+  if ((target.kind === 'map' || target.kind === 'level') && (isKey(target.map) ? !plan.maps.some((m) => m.key === (target.map as { key: string }).key) : !view.scenes.some((x) => x._id === (target.map as { id: string }).id))) throw new Error('目标地图不存在')
+  if (target.kind === 'atlas' && (isKey(target.atlas) ? !plan.atlases.some((x) => x.key === (target.atlas as { key: string }).key) : false)) throw new Error('目标地图集不存在')
+  let p = unassign(plan, source)
+  const name = docName(a, source)
+  const newMap = (atlas: Ref, parent: Ref | null, nm: string, extra: Partial<PlanMap> = {}): { key: string } => { const k = nextKey(p, 'map'); p.maps.push({ key: k, name: nm, atlas, parent, ...extra }); return { key: k } }
+  const newLevel = (map: Ref, nm: string, extra: Partial<PlanLevel> = {}): { key: string } => { const k = nextKey(p, 'level'); p.levels.push({ key: k, map, name: nm, ...extra }); return { key: k } }
+  const placeAt = (t: DropTarget): { atlas: Ref; parent: Ref | null } => {
+    if (t.kind === 'atlas') return { atlas: t.atlas, parent: null }
+    const at = t.kind === 'map' || t.kind === 'level' ? atlasOfMap(p, view, t.map) : null
+    if (!at) throw new Error('目标地图不在任何地图集里')
+    return { atlas: at, parent: t.kind === 'map' ? t.map : null }
+  }
+  const levelRef = (t: Extract<DropTarget, { kind: 'level' }>): Ref => {
+    if (!('native' in t.level)) return t.level
+    const native = t.level.native
+    const have = p.levels.find((l) => same(l.map, t.map) && l.native === native)
+    return have ? { key: have.key } : newLevel(t.map, t.level.name, { native })
+  }
+  if (kind === 'fvtt') {
+    if (target.kind === 'level') throw new Error('FVTT 场景本身就是一整张图，只能放进地图集或作为某张图的子图')
+    const at = placeAt(target)
+    for (const sc of a.vtt[source]?.scenes ?? []) newMap(at.atlas, at.parent, sc.name, { fvtt: { source, scene: sc.id } })
+    return p
+  }
+  if (kind === 'uvtt') {
+    if (target.kind === 'atlas') { const m = newMap(target.atlas, null, name); newLevel(m, name, { uvtt: source }); return p }
+    if (target.kind === 'map' && isKey(target.map)) {
+      const m = p.maps.find((x) => x.key === (target.map as { key: string }).key)
+      if (m?.fvtt) throw new Error('UVTT 不能并进 FVTT 场景')
+      // UVTT 一起建成场景：排在这张图其他层级前面
+      const k = nextKey(p, 'level')
+      const at = p.levels.findIndex((l) => same(l.map, target.map) && !l.uvtt)
+      const lv: PlanLevel = { key: k, map: target.map, name, uvtt: source }
+      if (at < 0) p.levels.push(lv); else p.levels.splice(at, 0, lv)
+      return p
+    }
+    throw new Error('UVTT 只能新建成一张图，或作为新建地图的一层（不能并进已有的图或某一层）')
+  }
+  if (kind === 'image') {
+    if (target.kind === 'atlas') { const m = newMap(target.atlas, null, name); newLevel(m, name, { base: source }); return p }
+    if (target.kind === 'map') {
+      if (isKey(target.map) && p.maps.find((m) => m.key === (target.map as { key: string }).key)?.fvtt) throw new Error('FVTT 场景的层级是它自己带的，不能再加图片层；可以拖到场景的某一层上当底图')
+      newLevel(target.map, name, { base: source }); return p
+    }
+    const lv = levelRef(target)
+    if (isKey(lv)) {
+      const l = p.levels.find((x) => x.key === lv.key)!
+      if (l.uvtt || l.base) throw new Error(`「${l.name}」已经有底图了，拖到地图上会加成新的一层`)
+      if (l.native) throw new Error('FVTT 场景自带层级的底图跟着场景来，不能换')
+      p.levels = p.levels.map((x) => (x.key === lv.key ? { ...x, base: source } : x))
+      return p
+    }
+    if (isKey(target.map)) throw new Error('目标层级不在这张图上')
+    if (p.puts.some((x) => x.as === 'base' && x.level.id === lv.id)) throw new Error('这一层已经安排了别的底图')
+    p.puts.push({ source, as: 'base', map: target.map, level: { id: lv.id } })
+    return p
+  }
+  // 数据 / 只保存的原件
+  if (target.kind === 'atlas') { const m = newMap(target.atlas, null, name); p.puts.push({ source, as: 'data', map: m, level: null }); return p }
+  if (target.kind === 'map') { p.puts.push({ source, as: 'data', map: target.map, level: null }); return p }
+  p.puts.push({ source, as: 'data', map: target.map, level: levelRef(target) })
+  return p
+}
+
+/** 日志进 / 不进笔记库（勾选框）。 */
+export function setNotes(plan: ImportPlan, source: string, on: boolean): ImportPlan {
+  const p = clone(plan)
+  p.puts = p.puts.filter((x) => !(x.source === source && x.as === 'notes'))
+  if (on) p.puts.push({ source, as: 'notes' })
+  return p
+}
+
+export function addAtlas(plan: ImportPlan, name: string): { plan: ImportPlan; key: string } {
+  const p = clone(plan); const key = nextKey(p, 'atlas'); p.atlases.push({ key, name: name.trim() || '新地图集' }); return { plan: p, key }
+}
+/** 新建一张空的待建图（之后往里拖文件；空着确认会被校验拦下）。 */
+export function addMap(plan: ImportPlan, atlas: Ref, parent: Ref | null, name: string): { plan: ImportPlan; key: string } {
+  const p = clone(plan); const key = nextKey(p, 'map'); p.maps.push({ key, name: name.trim() || '新地图', atlas, parent }); return { plan: p, key }
+}
+export function addLevel(plan: ImportPlan, map: Ref, name: string): { plan: ImportPlan; key: string } {
+  const p = clone(plan)
+  if (isKey(map) && p.maps.find((m) => m.key === map.key)?.fvtt) throw new Error('FVTT 场景的层级是它自己带的')
+  const key = nextKey(p, 'level'); p.levels.push({ key, map, name: name.trim() || '新的一层' }); return { plan: p, key }
+}
+export function rename(plan: ImportPlan, key: string, name: string): ImportPlan {
+  const n = name.trim()
+  if (!n) return plan
+  const p = clone(plan)
+  p.atlases = p.atlases.map((x) => (x.key === key ? { ...x, name: n } : x))
+  p.maps = p.maps.map((x) => (x.key === key ? { ...x, name: n } : x))
+  p.levels = p.levels.map((x) => (x.key === key ? { ...x, name: n } : x))
+  return p
+}
+/** 删掉待建的地图集 / 地图 / 层级：里面的文件回到「未分配」。 */
+export function removePending(plan: ImportPlan, key: string): ImportPlan {
+  let p = clone(plan)
+  if (p.levels.some((l) => l.key === key)) {
+    p.levels = p.levels.filter((l) => l.key !== key)
+    p.puts = p.puts.filter((x) => !(x.as === 'data' && x.level && isKey(x.level) && x.level.key === key))
+    return p
+  }
+  if (p.atlases.some((x) => x.key === key)) {
+    const maps = new Set(p.maps.filter((m) => isKey(m.atlas) && m.atlas.key === key).map((m) => m.key))
+    p = removeMaps(p, maps)
+    p.atlases = p.atlases.filter((x) => x.key !== key)
+    return p
+  }
+  return removeMaps(p, new Set([key]))
+}
+/** 层级上下挪（只在同一张图里）。dir = -1 往前（下面的楼层）/ +1 往后。 */
+export function moveLevelOrder(plan: ImportPlan, key: string, dir: -1 | 1): ImportPlan {
+  const p = clone(plan)
+  const i = p.levels.findIndex((l) => l.key === key)
+  if (i < 0) return plan
+  const mine = p.levels.map((l, j) => [l, j] as const).filter(([l]) => same(l.map, p.levels[i]!.map)).map(([, j]) => j)
+  const at = mine.indexOf(i), j = mine[at + dir]
+  if (j === undefined) return plan
+  ;[p.levels[i], p.levels[j]] = [p.levels[j]!, p.levels[i]!]
+  return p
+}
+
+/** 待建图的下级（含自己）。 */
+const subtreeKeys = (p: ImportPlan, key: string): Set<string> => {
+  const out = new Set([key])
+  for (let grew = true; grew;) { grew = false; for (const m of p.maps) if (!out.has(m.key) && m.parent && isKey(m.parent) && out.has(m.parent.key)) { out.add(m.key); grew = true } }
+  return out
+}
+
+/** 待建图改上级（parent = null：所在地图集的顶层）。跨集 = 连同下级一起换集。不能挂到自己或自己的下级下面。 */
+export function setPendingParent(plan: ImportPlan, view: MapView, key: string, parent: Ref | null, atlas?: Ref): ImportPlan {
+  const p = clone(plan)
+  const m = p.maps.find((x) => x.key === key)
+  if (!m) throw new Error('只有这次新建的地图能在这里改上级')
+  const sub = subtreeKeys(p, key)
+  if (parent && isKey(parent) && sub.has(parent.key)) throw new Error('不能挂到自己或自己的下级下面')
+  const to = parent ? atlasOfMap(p, view, parent) : atlas ?? m.atlas
+  if (!to) throw new Error('目标地图不在任何地图集里')
+  p.maps = p.maps.map((x) => (x.key === key ? { ...x, parent, atlas: to } : sub.has(x.key) ? { ...x, atlas: to } : x))
+  p.atlases = p.atlases.filter((at) => p.maps.some((x) => isKey(x.atlas) && x.atlas.key === at.key))
+  return p
+}
+
+/** 待建图合进另一张图（已有或待建）当它的层级：图片层 / 空层照搬，数据跟着走，下级挂到目标图下。FVTT 场景、UVTT 层不能合。 */
+export function mergePending(plan: ImportPlan, view: MapView, key: string, into: Ref): ImportPlan {
+  const p = clone(plan)
+  const m = p.maps.find((x) => x.key === key)
+  if (!m) throw new Error('只有这次新建的地图能合成别的图的层级')
+  if (same({ key }, into)) throw new Error('不能合进它自己')
+  if (m.fvtt) throw new Error('FVTT 场景是一整张图，不能合成别的图的一层')
+  if (isKey(into) && p.maps.find((x) => x.key === into.key)?.fvtt) throw new Error('不能合进 FVTT 场景')
+  if (isKey(into) && subtreeKeys(p, key).has(into.key)) throw new Error('不能合进自己的下级')
+  const mine = p.levels.filter((l) => same(l.map, { key }))
+  if (mine.some((l) => l.uvtt)) throw new Error('UVTT 建出的层不能合进别的图（UVTT 要单独建成场景）')
+  const toAtlas = atlasOfMap(p, view, into)
+  if (!toAtlas) throw new Error('目标地图不在任何地图集里')
+  // 整张图都有的数据：合进去后只属于原来那一层（只有一层时）；多层的图整图数据挂到目标图整张
+  const whole = p.puts.filter((x) => x.as === 'data' && same(x.map, { key }) && !x.level)
+  p.levels = p.levels.map((l) => (same(l.map, { key }) ? { ...l, map: into } : l))
+  p.puts = p.puts.map((x) => (x.as === 'data' && same(x.map, { key }) ? { ...x, map: into, level: x.level ?? (mine.length === 1 ? { key: mine[0]!.key } : null) } : x))
+  if (!mine.length && !whole.length) throw new Error('这张图是空的，没有可以合进去的层级')
+  p.maps = p.maps.filter((x) => x.key !== key).map((x) => (x.parent && same(x.parent, { key }) ? { ...x, parent: into, atlas: toAtlas } : x))
+  p.atlases = p.atlases.filter((at) => p.maps.some((x) => isKey(x.atlas) && x.atlas.key === at.key))
+  return p
+}

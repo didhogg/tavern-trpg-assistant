@@ -11,9 +11,9 @@ import { boundsOf, featureName, type MapLayer } from '../core/map/layers'
 import { editIdsOf, legacyViews, nameFieldOf, parseSourceLayerId, sourceViews, type LoadedSource } from '../core/map/content/views'
 import { NeedsBuild } from '../core/map/content/service'
 import { READERS } from '../core/map/sources/registry'
-import { restoreLayer as restoreLayerOp } from '../core/map/content/write'
+import { purgeLayer as purgeLayerOp, restoreLayer as restoreLayerOp } from '../core/map/content/write'
 import { DELETED, editKey, readSources, type SourceDoc } from '../core/map/sources/records'
-import type { SourceObject } from '../core/map/sources/types'
+import type { LayerSetting, SourceObject } from '../core/map/sources/types'
 import { clone, isObject, mergeDiff } from '../core/saves/state'
 import type { PositionData, SceneData } from '../core/map/data'
 
@@ -234,13 +234,20 @@ export function useMapSources(d: Deps) {
   ])
   function removedOf(s: SourceDoc, l: LoadedSource): MapLayer[] {
     // 把删除标记临时去掉算一遍视图，挑出本来被删掉的那些（同一份视图规则，不另写一套）
-    const unmarked: SourceDoc = { ...s, uses: s.uses.map((u) => ({ ...u, ...(u.view ? { view: Object.fromEntries(Object.entries(u.view).map(([k, v]) => [k, { ...v, removed: undefined }])) } : {}) })), view: Object.fromEntries(Object.entries(s.view).map(([k, v]) => [k, { ...v, removed: undefined }])) }
+    // 彻底删除的（purged）不回收站里列，照样带着删除标记
+    const un = (v: LayerSetting): LayerSetting => (v.purged ? v : { ...v, removed: undefined })
+    const unmarked: SourceDoc = { ...s, uses: s.uses.map((u) => ({ ...u, ...(u.view ? { view: Object.fromEntries(Object.entries(u.view).map(([k, v]) => [k, un(v)])) } : {}) })), view: Object.fromEntries(Object.entries(s.view).map(([k, v]) => [k, un(v)])) }
     const shown = new Set(viewsOf(s, l).map((v) => v.id))
     return viewsOf(unmarked, l).filter((v) => !shown.has(v.id))
   }
   function restoreLayer(layerId: string): void {
     if (d.readOnly.value) throw new Error('只读')
     d.write((map) => restoreLayerOp(map, layerId))
+  }
+  /** 回收站里彻底删除一层（不能还原；原件和别处都不动，见 write.ts purgeLayer）。 */
+  function purgeLayer(layerId: string): void {
+    if (d.readOnly.value) throw new Error('只读')
+    d.write((map) => purgeLayerOp(map, layerId))
   }
 
   /** 一张图上全部来源的内容盘点：每条来源的每个子层（底图类、没几何的都在），读取器原样说法、数量、读到哪、问题。界面放哪由设计定。 */
@@ -258,5 +265,5 @@ export function useMapSources(d: Deps) {
     })
   }
 
-  return { dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, searchFeatures, ensureFeature, removedLayers, restoreLayer, contentOf }
+  return { dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer, contentOf }
 }

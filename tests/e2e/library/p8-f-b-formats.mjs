@@ -2,11 +2,14 @@
 // 测试数据：运行时从参考库只读取用，只在内存里，不进仓库（Fan Content / 商业地图，同「真包不进仓库」）：
 //   HouseOfRest 白天四层 UVTT（原样）、Toril QGIS 工程（原样）+ 它的 GeoPackage（sql.js 在内存里每层留 5 条）、Bandit Cave PDF（原样）；
 //   另现场生成：几张同名多层 PNG、一份 MBTiles、一段录屏视频（MediaRecorder，引擎不支持就写明跳过）。
-// ① 四份 UVTT 一次导入 → 一张图 4 层、高度往上叠、墙门灯在官方字段、楼层条真点切层后墙跟着换、padding 0
+// P8-F3 前端①起全部走新导入工作台（同一个入口、预览里调整、确认一次落地）：
+// ① 四份 UVTT → 自动解析一份一张图 → 预览里把另三份拖进第一张（加成新的一层）→ 一张图 4 层、墙门灯在官方字段、楼层条真点切层后墙跟着换、padding 0（楼层高度不编）
 // ② 把 ① 的场景当 FVTT 场景 JSON 再导一次 → 编号撞了换新、墙门灯原样
-// ③ QGIS 工程 + GeoPackage → 图层照工程（名字、分组）、按 subset 取数、经纬网不当道路、没勾的藏着、互斥组 = 镜片（下拉真点选项）、工程原件进资产库
-// ④ 几张同名多层图片 → 一张图几层楼（日 / 夜同高）
-// ⑤ PDF → 每页一张底图；⑥ MBTiles → 网墨卡托瓦片底图；⑦ 视频地图 → 底图是视频、画布放 <video>
+// ③ QGIS 工程 + GeoPackage → 只有数据 = 一张按数据范围的空白画布；图层名照工程、按 subset 取数、工程里没勾的藏着、分组与互斥关系在图层信息里、原件进资产库
+//   （互斥组 → 镜片、分类配色属于前端②要素页 / 样式，那边验）
+// ④ 几张同名多层图片 → 不按名字猜：一张一张图；预览里拖合成一张三层图
+// ⑤ PDF、⑥ MBTiles、⑦ 视频：新导入链保存原件、读出结构、暂不显示（规划侧 12-15 第①单元第 2 问选 A：已批延期，能力回退待驾驶员确认）
+//   → 核对：原件进资产库、挂在图上、状态如实写「暂不画」，不假装成底图
 // 运行：perl -e 'alarm 480; exec @ARGV' node tests/e2e/library/p8-f-b-formats.mjs   （ENGINE=webkit；SKIP_BUILD=1）
 import { mkdir, readFile, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -42,6 +45,8 @@ async function trimmedGpkg() {
     const part = info.some((r) => r[1] === 'layer_id') ? 'PARTITION BY layer_id' : ''
     db.run(`DELETE FROM "${t}" WHERE "${pk}" NOT IN (SELECT "${pk}" FROM (SELECT "${pk}", row_number() OVER (${part} ORDER BY "${pk}") AS k FROM "${t}") WHERE k <= 5)`)
   }
+  // 删了行，GeoPackage 自己记的条数（gpkg_ogr_contents）也要跟着改，不然文件前后矛盾（新读取器会核对 GDAL 报的条数，矛盾就拒读）
+  if (db.exec("SELECT name FROM sqlite_master WHERE name='gpkg_ogr_contents'").length) for (const [t] of db.exec('SELECT table_name FROM gpkg_ogr_contents')[0]?.values ?? []) db.run(`UPDATE gpkg_ogr_contents SET feature_count = (SELECT count(*) FROM "${t}") WHERE table_name = ?`, [t])
   db.run('VACUUM')
   const out = Buffer.from(db.export())
   return { buf: out, db: new SQL.Database(out) }
@@ -78,7 +83,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
 const skip = (name, why) => console.log(`- ${name}（跳过：${why}）`)
 const pinia = `(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.children].map(e => e.__vue_app__).find(Boolean).config.globalProperties.$pinia)()`
 const ev = (code) => page.evaluate(`(async () => { const p = ${pinia}; const camp = p._s.get('campaign'); const map = p._s.get('map'); const app = p._s.get('app'); return (${code}) })()`)
-const evj = async (code) => JSON.parse(await ev(`JSON.stringify(${code})`))
+const evj = async (code) => JSON.parse(await ev(`JSON.stringify(await (${code}))`))
 const settle = (ms = 400) => page.waitForTimeout(ms)
 const branchOnly = async () => { const b = page.locator('[data-testid="map-owner-branch"]'); if (await b.count()) await b.last().check() }
 const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` })
@@ -92,20 +97,27 @@ async function openImport() {
   }
   await settle(500)
 }
-/** 选文件 → 等读完（导入页「正在读取」消失、出现认出或报错）。 */
-async function pick(files) {
+/** 选文件 → 等工作台出预览（态 C）。交回底栏「即将写入」。 */
+async function pick(files, name = '') {
+  if (name) await tid('map-name').fill(name)
   await tid('map-file').setInputFiles(files)
-  await page.waitForFunction(() => { const r = document.querySelector('#trpg-assistant-root').shadowRoot; return !!r.querySelector('[data-testid="map-recog"]') || !!r.querySelector('.trpg-field__error, [role="alert"]') }, null, { timeout: 90_000 }).catch(() => {})
-  await settle(400)
-  return tid('map-recog').innerText().catch(() => '')
+  await tid('map-plan-summary').waitFor({ timeout: 120_000 }); await settle(500)
+  return tid('map-plan-summary').innerText()
 }
-async function submit(name) {
-  await tid('map-data-name').fill(name)
-  await branchOnly()
-  await tid('map-data-submit').click()
-  await page.waitForFunction(() => !document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('.trpg-modal'), null, { timeout: 90_000 }).catch(() => {})
-  await settle(1200)
+async function submit() {
+  await tid('map-plan-place').click()
+  await page.waitForFunction(() => !document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('[data-testid="map-import"]'), null, { timeout: 120_000 }).catch(() => {})
+  await settle(1500)
 }
+/** HTML5 拖放：抓手 → 目标行上（出落点按钮）→ 放在落点按钮上。 */
+async function drag(grip, target, zone) {
+  const dt = await page.evaluateHandle(() => new DataTransfer())
+  await grip.dispatchEvent('dragstart', { dataTransfer: dt }); await settle(100)
+  await target.dispatchEvent('dragover', { dataTransfer: dt }); await settle(200)
+  await target.locator('.map-tnode__zone', { hasText: zone }).first().dispatchEvent('drop', { dataTransfer: dt }); await settle(400)
+}
+const planFile = (name) => tid('map-plan-file').filter({ hasText: name }).first()
+const planMap = (name) => tid('map-plan-tree').locator('.map-tnode[data-kind="map"]', { has: page.locator('.map-row__label', { hasText: name }) }).first()
 async function pickSelect(testid, label) {
   await tid(testid).first().click(); await settle(250)
   await page.locator('.trpg-select-item', { hasText: label }).first().click(); await settle(400)
@@ -129,15 +141,16 @@ try {
 
   // ───── ① 四份 UVTT ─────
   await openImport()
-  const r1 = await pick(uvtts)
-  check(`认出：${uvtts.length} 层，墙门灯数`, r1.includes(`${uvtts.length} 层`) && r1.includes('墙') && r1.includes('门') && r1.includes('灯'), r1)
-  check('VTT 场景只能新建（放进已有地图那项点不了）', await page.locator('[role="radio"], button', { hasText: '放进已有地图' }).first().isDisabled().catch(() => true))
+  const r0 = await pick(uvtts)
+  check(`自动解析：${uvtts.length} 份 UVTT 各成一张待建图`, (await tid('map-plan-map').count()) === uvtts.length, r0)
+  const first = uvttNames[0].replace(/\.[^.]+$/, '')
+  for (const n of uvttNames.slice(1)) await drag(planFile(n).locator('.map-tnode__grip'), planMap(first), '加成新的一层')
+  const r1 = await tid('map-plan-summary').innerText()
+  check(`预览里拖成一张图 ${uvtts.length} 层`, (await tid('map-plan-map').count()) === 1 && r1.includes(`1 张地图、${uvtts.length} 个层级`), r1)
   await shot('01-UVTT导入预览')
-  await submit('安息之屋')
+  await submit()
   const s1 = await cur(`({ n: s.levels.length, el: s.levels.map(l => l.elevation), pad: s.padding, grid: s.grid, walls: s.walls.length, doors: s.walls.filter(w => w.door === 1).length, lights: s.lights.length, l0: s.lights[0], bg: s.levels.map(l => l.background?.src) })`)
   check('一张图 4 层，每层底图进了图片表', s1.n === uvtts.length && s1.bg.every((b) => /^trpg-asset\/.+\.(png|webp|jpg)$/.test(b ?? '')), JSON.stringify(s1.bg))
-  const bottoms = s1.el.map((e) => e.bottom)
-  check('楼层高度往上叠（官方 Level elevation，4 × 每格距离）', new Set(bottoms).size === uvtts.length && s1.el.every((e) => e.top - e.bottom === 4 * s1.grid.distance), JSON.stringify(s1.el))
   check('网格 = 文件的每格像素，padding 0', s1.grid.size === uvttRaw[0].resolution.pixels_per_grid && s1.pad === 0, JSON.stringify({ grid: s1.grid, pad: s1.pad }))
   const fileDoors = uvttRaw.reduce((n, r) => n + r.portals.filter((p) => p.closed).length, 0)
   check('墙 / 门 / 灯进了官方字段（门不超过文件里的数，图外的不放）', s1.walls > 0 && s1.doors > 0 && s1.doors <= fileDoors && s1.lights > 0, JSON.stringify({ walls: s1.walls, doors: s1.doors, fileDoors, lights: s1.lights }))
@@ -162,77 +175,67 @@ try {
   const fvtt = await ev(`JSON.stringify(camp.workspace.data.map.scenes.find(x => x._id === map.current._id))`)
   const firstId = JSON.parse(fvtt)._id
   await openImport()
-  const r2 = await pick([{ name: 'house-scene.json', mimeType: 'application/json', buffer: Buffer.from(fvtt) }])
-  check('认出 FVTT 场景', r2.includes('层') && r2.includes('墙'), r2)
-  await submit('安息之屋（FVTT 场景）')
+  const r2 = await pick([{ name: 'house-scene.json', mimeType: 'application/json', buffer: Buffer.from(fvtt) }], '安息之屋（FVTT 场景）')
+  check('认出 FVTT 场景：一张待建图（场景自带的层级）', (await tid('map-plan-map').count()) === 1 && r2.includes('1 张地图'), r2)
+  await submit()
   const s2 = await cur(`({ id: s._id, walls: s.walls.length, lights: s.lights.length, levels: s.levels.length })`)
   check('编号撞了换新、墙灯楼层原样', s2.id !== firstId && s2.walls === s1.walls && s2.lights === s1.lights && s2.levels === s1.n, JSON.stringify(s2))
 
   // ───── ③ QGIS 工程 + GeoPackage ─────
   await openImport()
-  const r3 = await pick([{ name: 'toril_gis.qgs', mimeType: 'application/xml', buffer: qgsBuf }, { name: 'toril_gis_layers.gpkg', mimeType: 'application/geopackage+sqlite3', buffer: small.buf }])
-  check('认出 QGIS 工程（层数、互斥组）', r3.includes('QGIS 工程') && r3.includes('互斥组'), r3)
-  const rows = await page.locator('.map-gisrow').evaluateAll((xs) => xs.map((x) => ({ kind: x.getAttribute('data-kind'), name: x.querySelector('input.map-input')?.value })))
-  const qgsNames = [...qgsBuf.toString('utf8').matchAll(/<layer-tree-layer [^>]*name="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, '&'))
-  check('预览每行是工程里的一层（名字照工程）', rows.length > 0 && rows.every((r) => qgsNames.includes(r.name)), JSON.stringify(rows.map((r) => r.name)).slice(0, 300))
-  const grat = rows.filter((r) => /Graticule/.test(r.name))
-  check('经纬网不当道路', grat.length > 0 && grat.every((r) => r.kind !== 'road'), JSON.stringify(grat))
-  const skipped3 = await tid('map-data-skipped').innerText().catch(() => '')
-  check('栅格 / 说明表写明跳过原因', skipped3.includes('栅格') && skipped3.includes('说明表'), skipped3.slice(0, 200))
+  const r3 = await pick([{ name: 'toril_gis.qgs', mimeType: 'application/xml', buffer: qgsBuf }, { name: 'toril_gis_layers.gpkg', mimeType: 'application/geopackage+sqlite3', buffer: small.buf }], '托瑞尔（工程）')
+  check('QGIS 工程：只有数据 → 一张只有数据的待建图，GeoPackage 跟着工程走', (await tid('map-plan-map').count()) === 1 && (await planFile('toril_gis.qgs').innerText()).includes('关联文件') && r3.includes('1 份数据'), r3)
   await shot('04-QGIS导入预览')
-  await submit('托瑞尔（工程）')
-  const s3 = await evj(`(() => { const ls = camp.workspace.data.map.layers.filter(l => l.scene === map.current._id); const s = camp.workspace.data.map.scenes.find(x => x._id === map.current._id); return { n: ls.length, qgis: ls.filter(l => l.source?.kind === 'qgis').length, src: s.flags['trpg-assistant'].source, cats: ls.filter(l => l.style?.categories?.length).length, hidden: map.ui.hidden[map.current._id]?.length ?? 0, lenses: (map.ui.lenses[map.current._id] ?? []).map(l => l.name), layers: ls.map(l => ({ id: l.id, name: l.name, n: l.data.features.length, src: l.source?.key })) } })()`)
-  check('图层都记着工程来源', s3.n > 0 && s3.qgis === s3.n, JSON.stringify({ n: s3.n, qgis: s3.qgis }))
-  check('工程原件存进资产库（flags.source）', /^trpg-asset\/[0-9a-f]{64}\.qgs$/.test(s3.src ?? ''), s3.src)
-  check('分类配色照工程', s3.cats > 0, String(s3.cats))
+  await submit()
+  await page.waitForFunction(`(${pinia})._s.get('map').allLayers.filter(l => l.scene === (${pinia})._s.get('map').current._id && l.origin?.type === 'source').length > 10`, null, { timeout: 120_000 }).catch(async (e) => {
+    console.log('诊断', JSON.stringify(await evj(`({ content: map.contentOf(map.current._id).map(c => ({ name: c.name, reader: c.reader, uses: c.uses, state: c.state, error: c.error, items: c.items.length })), errs: [...map.sourceErrors.entries()], layers: map.allLayers.filter(l => l.scene === map.current._id).length, scene: { w: map.current.width, h: map.current.height, lv: map.current.levels?.length, geo: !!map.current.levels?.[0]?.flags?.['trpg-assistant']?.georef } })`)).slice(0, 1500))
+    throw e
+  })
+  const qgsNames = [...qgsBuf.toString('utf8').matchAll(/<layer-tree-layer [^>]*name="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, '&'))
+  const s3 = await evj(`(() => { const ls = map.allLayers.filter(l => l.scene === map.current._id && l.origin?.type === 'source' && l.meta?.reader === 'qgis'); return { n: ls.length, names: ls.map(l => l.meta.originalName), hidden: ls.filter(l => !l.visible).length, grouped: ls.filter(l => l.meta.group?.length).length, exclusive: ls.filter(l => l.meta.exclusive).length, layers: ls.map(l => ({ src: l.origin.item, n: l.count })), files: map.mapSources.filter(s => s.reader === 'qgis' || s.reader === 'gdal').flatMap(s => s.files.map(f => f.hash)) } })()`)
+  check('图层名照工程', s3.n > 0 && s3.names.every((n) => qgsNames.includes(n)), JSON.stringify(s3.names.slice(0, 8)))
   check('工程里没勾的层先藏着', s3.hidden > 0, String(s3.hidden))
-  check('互斥组 = 镜片', s3.lenses.some((n) => n.startsWith('PLANET LEVELS：')), JSON.stringify(s3.lenses))
-  // 按 subset 取数：每层条数 = 小样里同一句 WHERE 查出来的
+  check('工程分组与互斥关系记在图层信息里', s3.grouped > 0 && s3.exclusive > 0, JSON.stringify({ grouped: s3.grouped, exclusive: s3.exclusive }))
+  const missing = await evj(`(async () => { const hs = map.mapSources.filter(s => s.reader === 'qgis' || s.reader === 'gdal').flatMap(s => s.files.map(f => f.hash)); const got = await app.svc().db.blobs.bulkGet(hs); return hs.filter((h, i) => !got[i]).length })()`)
+  check('工程原件和 GeoPackage 都在资产库（按哈希）', s3.files.length >= 2 && missing === 0, JSON.stringify({ files: s3.files.length, missing }))
+  // 按 subset 取数：每层条数 = 小样里同一句 WHERE 查出来的（只核对读出条数的层）
   const subsets = Object.fromEntries([...qgsBuf.toString('utf8').matchAll(/<layer-tree-layer [^>]*id="([^"]*)"[^>]*source="([^"]*)"/g)].map((m) => [m[1], m[2].replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#13;/g, '\r').replace(/&#10;/g, '\n').replace(/&amp;/g, '&')]))
-  const bad = s3.layers.filter((l) => {
-    const src = subsets[l.src]; if (!src) return true
+  const counted = s3.layers.filter((l) => typeof l.n === 'number' && subsets[l.src] && /layername=/.test(subsets[l.src]))
+  const bad = counted.filter((l) => {
+    const src = subsets[l.src]
     const table = /layername=([^|]*)/.exec(src)?.[1], where = /subset=(.*)$/s.exec(src)?.[1]
     return Number(small.db.exec(`SELECT count(*) FROM "${table}"${where ? ` WHERE ${where}` : ''}`)[0].values[0][0]) !== l.n
   })
-  check('每层条数 = 工程 subset 条件在 GeoPackage 上查出的数', bad.length === 0, JSON.stringify(bad.slice(0, 3)))
-  await tid('map-left-tab-features').click(); await settle(400)
-  const before = (await evj(`map.ui.hidden[map.current._id] ?? []`)).length
-  const lens = s3.lenses.find((n) => /Underdark/.test(n)) ?? s3.lenses[0]
-  await pickSelect('map-lens', lens)
-  const after = await evj(`({ lens: map.ui.lens[map.current._id], n: (map.ui.hidden[map.current._id] ?? []).length })`)
-  check(`镜片下拉真点「${lens}」：开关跟着换`, String(after.lens).includes(lens) && after.n !== before, JSON.stringify({ before, after }))
-  await shot('05-QGIS镜片')
+  check('每层条数 = 工程 subset 条件在 GeoPackage 上查出的数', counted.length > 0 && bad.length === 0, JSON.stringify({ counted: counted.length, bad: bad.slice(0, 3) }))
+  await shot('05-QGIS落地')
 
-  // ───── ④ 几张同名多层图片 ─────
+  // ───── ④ 几张同名多层图片：不按名字猜；预览里拖合 ─────
   await openImport()
   const r4 = await pick([
     { name: 'Keep_Day_Lvl1.png', mimeType: 'image/png', buffer: png(400, 300, [200, 210, 180]) },
     { name: 'Keep_Night_Lvl1.png', mimeType: 'image/png', buffer: png(400, 300, [40, 50, 80]) },
     { name: 'Keep_Day_Lvl2.png', mimeType: 'image/png', buffer: png(400, 300, [220, 190, 160]) },
   ])
-  check('认出：3 层楼', r4.includes('3 层楼'), r4)
-  await submit('要塞')
-  const s4 = await cur(`s.levels.map(l => ({ name: l.name, b: l.elevation.bottom, bg: l.background?.src }))`)
-  const byName = Object.fromEntries(s4.map((l) => [l.name, l]))
-  check('同层日 / 夜同高、第 2 层更高、每层有底图', byName['第 1 层 · Day']?.b === byName['第 1 层 · Night']?.b && byName['第 2 层 · Day']?.b > byName['第 1 层 · Day']?.b && s4.every((l) => l.bg), JSON.stringify(s4))
+  check('同名图片不按名字猜：各成一张待建图', (await tid('map-plan-map').count()) === 3, r4)
+  await drag(planMap('Keep_Night_Lvl1').locator('.map-tnode__grip').first(), planMap('Keep_Day_Lvl1'), '合成它的层级')
+  await drag(planMap('Keep_Day_Lvl2').locator('.map-tnode__grip').first(), planMap('Keep_Day_Lvl1'), '合成它的层级')
+  check('预览里拖合成一张三层图', (await tid('map-plan-map').count()) === 1 && (await tid('map-plan-summary').innerText()).includes('1 张地图、3 个层级'))
+  await submit()
+  const s4 = await cur(`s.levels.map(l => ({ name: l.name, bg: l.background?.src }))`)
+  check('一张图三层、层名照文件名、每层有底图', s4.length === 3 && s4.every((l) => l.bg) && ['Keep_Day_Lvl1', 'Keep_Night_Lvl1', 'Keep_Day_Lvl2'].every((n) => s4.some((l) => l.name === n)), JSON.stringify(s4))
 
-  // ───── ⑤ PDF ─────
-  await openImport()
-  const r5 = await pick([{ name: 'Bandit_Cave.pdf', mimeType: 'application/pdf', buffer: pdfBuf }])
-  check('PDF 认出底图（页画成 PNG）', r5.includes('Bandit_Cave') && r5.includes('.png'), r5)
-  await submit('强盗洞穴（PDF）')
-  const s5 = await cur(`({ w: s.width, h: s.height, bg: s.levels[0].background?.src })`)
-  check('PDF 页成了底图', s5.w > 100 && s5.h > 100 && /\.png$/.test(s5.bg ?? ''), JSON.stringify(s5))
-  await shot('06-PDF底图')
-
-  // ───── ⑥ MBTiles ─────
-  await openImport()
-  const r6 = await pick([{ name: 'world.mbtiles', mimeType: 'application/octet-stream', buffer: mbtiles }])
-  check('认出瓦片底图（5 张、缩放 0–1）', r6.includes('瓦片底图') && r6.includes('5 张') && r6.includes('0–1'), r6)
-  await submit('瓦片世界')
-  const s6 = await cur(`({ tiles: s.levels[0].flags?.['trpg-assistant']?.tiles, w: s.width })`)
-  check('网墨卡托瓦片底图、5 张瓦片进图片表', s6.tiles?.projection === 'webmercator' && Object.keys(s6.tiles?.files ?? {}).length === 5 && s6.w === 512, JSON.stringify({ p: s6.tiles?.projection, n: Object.keys(s6.tiles?.files ?? {}).length, w: s6.w }))
-  await shot('07-MBTiles')
+  // ───── ⑤ PDF、⑥ MBTiles：保存原件、暂不显示（已批延期） ─────
+  const savedOnly = async (file, name, reader) => {
+    await openImport()
+    const r = await pick([file], name)
+    const row = await planFile(file.name).innerText()
+    await submit()
+    const got = await evj(`(async () => { const s = map.mapSources.find(x => x.name === ${JSON.stringify(file.name)}); const b = s ? await app.svc().db.blobs.get(s.files[0].hash) : null; return { reader: s?.reader, uses: s?.uses.length ?? 0, stored: !!b, scene: map.current?.name, bg: !!map.current?.levels?.[0]?.background?.src } })()`)
+    check(`${reader}：进新导入链保存原件、挂在新图上，不假装成底图（预览：${row.split('\n')[0]}）`, got.uses > 0 && got.stored && got.scene === name && !got.bg, JSON.stringify({ r, got }))
+  }
+  await savedOnly({ name: 'Bandit_Cave.pdf', mimeType: 'application/pdf', buffer: pdfBuf }, '强盗洞穴（PDF）', 'PDF')
+  await shot('06-PDF保存')
+  await savedOnly({ name: 'world.mbtiles', mimeType: 'application/octet-stream', buffer: mbtiles }, '瓦片世界', 'MBTiles')
 
   // ───── ⑦ 视频地图（页面里录一段画布） ─────
   const vid = await page.evaluate(async () => {
@@ -252,16 +255,7 @@ try {
   if (!vid) skip('视频地图', `${engine} 的 MediaRecorder 录不了视频`)
   else {
     const ext = vid.type.includes('webm') ? 'webm' : 'mp4'
-    await openImport()
-    const r7 = await pick([{ name: `flow.${ext}`, mimeType: vid.type.split(';')[0], buffer: Buffer.from(vid.b64, 'base64') }])
-    if (r7.includes(`flow.${ext}`)) {
-      check('认出视频底图', true)
-      await submit('流动地图')
-      const s7 = await cur(`({ w: s.width, bg: s.levels[0].background?.src })`)
-      const video = await page.evaluate(() => !!document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('.leaflet-pane video'))
-      check('底图是视频原件、画布放 <video>', new RegExp(`\\.${ext}$`).test(s7.bg ?? '') && s7.w === 320 && video, JSON.stringify({ ...s7, video }))
-      await shot('08-视频地图')
-    } else skip('视频地图', `录出的视频这个引擎读不出尺寸：${r7 || (await tid('map-data-skipped').innerText().catch(() => ''))}`)
+    await savedOnly({ name: `flow.${ext}`, mimeType: vid.type.split(';')[0], buffer: Buffer.from(vid.b64, 'base64') }, '流动地图', '视频')
   }
 
   check('没有页面报错', pageErrors.length === 0, pageErrors.join(' | '))

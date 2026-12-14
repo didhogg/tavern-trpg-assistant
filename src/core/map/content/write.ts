@@ -118,6 +118,21 @@ export function restoreLayer(raw: unknown, layerId: string): Record<string, unkn
   return patchLegacy(sources.length ? setLayerSettings(raw, sources, { removed: undefined }) : base(raw), legacy, (l) => { const { removed: _r, ...rest } = l; return rest })
 }
 
+/**
+ * 回收站里彻底删除一层（驾驶员 12-15 批准）：不能还原。
+ *   旧数据 / 手画层：图层连同它的要素从地图块里去掉（挂在要素上的笔记留着，只是挂的对象没了）。
+ *   新来源子层：这张图上记「彻底删除」（removed + purged：不显示、不进回收站）。原件字节、同来源的其余子层、别的图、
+ *   同来源共用的修改（edits 是各图共用的）、笔记都不动——别的图可能还在用同一份数据。
+ */
+export function purgeLayer(raw: unknown, layerId: string): Record<string, unknown> {
+  const { sources, legacy } = split([layerId])
+  if (sources.length) return setLayerSettings(raw, sources, { removed: true, purged: true })
+  const r = base(raw)
+  const list = Array.isArray(r.layers) ? r.layers : []
+  if (!list.some((l) => isObject(l) && legacy.has(String(l.id)))) throw new Error('有图层找不到，没有改')
+  return { ...r, layers: list.filter((l) => !(isObject(l) && legacy.has(String(l.id)))) }
+}
+
 /** 改一层自己的字段（名字、样式）。新来源：记进这张图的子层设置（不改原件里的图层名）。 */
 export function patchLayer(raw: unknown, layerId: string, patch: { name?: string; style?: LayerStyle; level?: string | null }): Record<string, unknown> {
   const src = parseSourceLayerId(layerId)

@@ -142,3 +142,14 @@ describe('来源的去处（12-15：日志原件进笔记库）', () => {
     expect(() => putSources({}, [doc('N', 'none', 'z.xyz')])).toThrow(/没挂到任何地图上、也没进笔记库/)
   })
 })
+
+describe('SVG 当底图的尺寸（P8-F3 回归修：读取器把宽高记在 attrs）', async () => {
+  const { svgSize } = await import('../../src/core/map/content/import')
+  it('数字 / px 宽高直接用；百分比或没写用 viewBox；都没有 = 不知道', () => {
+    expect(svgSize({ width: '1200', height: '900', viewBox: '0 0 10 10' })).toEqual({ width: 1200, height: 900 })
+    expect(svgSize({ width: '640px', height: '480px' })).toEqual({ width: 640, height: 480 })
+    expect(svgSize({ width: '100%', height: '100%', viewBox: '0 0 800,600' })).toEqual({ width: 800, height: 600 })
+    expect(svgSize({ width: '10cm', height: '5cm' })).toBeNull()
+    expect(svgSize({})).toBeNull()
+  })
+})

@@ -9,9 +9,13 @@ import SelectField from '../kit/SelectField.vue'
 import Icon from '../kit/Icon.vue'
 import { askConfirm } from '../kit/confirm'
 import { reportError } from './actions'
+import Segmented from '../kit/Segmented.vue'
+import MapFilesTab from './settings/MapFilesTab.vue'
 
 // embedded = 嵌在右栏「地图编辑」[设置] 里（7b）：不出 [关闭]、不改弹窗标题
-const props = defineProps<{ sceneId: string; embedded?: boolean }>()
+const props = defineProps<{ sceneId: string; embedded?: boolean; tab?: 'basic' | 'files' }>()
+// 两个页签（设计 P05）：基本与层级 / 文件与数据（这张图挂了哪些文件，按层级看）
+const tab = ref<'basic' | 'files'>(props.tab ?? 'basic')
 const map = useMapStore()
 const modal = useModalStore()
 const TOP = '__top__'
@@ -98,6 +102,9 @@ function drop(target: string): void {
 
 <template>
   <div v-if="scene" class="map-form" data-testid="map-settings">
+    <Segmented v-model="tab" :options="[{ value: 'basic', label: '基本与层级' }, { value: 'files', label: '文件与数据' }]" label="地图设置页签" data-testid="map-settings-tab" />
+    <MapFilesTab v-if="tab === 'files'" :scene-id="sceneId" />
+    <template v-else>
     <label class="map-form__row">
       <span class="map-form__label">名字</span>
       <input v-model="name" class="map-input" type="text" maxlength="80" data-testid="map-settings-name" :disabled="map.readOnly" @blur="saveName" @keydown.enter.prevent="saveName">
@@ -130,6 +137,7 @@ v-for="l in levels" :key="l._id" class="map-level" :data-drag="overId === l._id 
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="map.readOnly || busy" data-testid="map-add-blank-level" @click="addBlankLevel">加一层空白</button>
       </div>
     </div>
+    </template>
     <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.avif,.gif,.svg" hidden data-testid="map-settings-file" @change="onPick">
     <div v-if="!embedded" class="map-actions">
       <button class="trpg-btn" type="button" @click="modal.close(true)">关闭</button>

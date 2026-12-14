@@ -76,12 +76,11 @@ await fixture('lc', async ({ page, ev, settle, tid, modal, row, closeModal, rowM
   await shot('导入同步')
   await widths('导入同步-')
   await tid('map-transfer-file').setInputFiles({ name: '灯塔.png', mimeType: 'image/png', buffer: PNG })
-  await settle(1500)
+  await tid('map-plan-summary').waitFor({ timeout: 60_000 }); await settle(500)
   check('「放到哪里」默认仅保存在当前战役', await tid('map-owner-branch').isChecked())
   await tid('map-owner-library').check(); await settle(300)
   await shot('导入-放到哪里')
-  await tid('map-name').fill('灯塔')
-  await tid('map-submit').click(); await settle(1800)
+  await tid('map-plan-place').click(); await settle(1800)
   check('选「存入地图库书架」= 进书架并放入本战役', await ev("lib.bases.some(b => b.name === '灯塔') && !!map.sceneMark(map.scenes.find(s => s.name === '灯塔')._id).map"), await toastText())
 
   // ── 导入战役地图数据（.trpgsave）：校验查重，只写本战役 ──

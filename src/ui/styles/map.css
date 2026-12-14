@@ -332,3 +332,72 @@
 .map-grid-handle--scale { font-size: 13px; }
 .map-edit-pin { border-radius: 50%; background: #ffd666; box-shadow: 0 0 0 2px rgba(20, 16, 12, 0.75); cursor: grab; }
 
+
+/* ── 同构地图树（P8-F3 前端①，设计 M09 / M11）── */
+.map-ttree__bar { display: flex; align-items: center; gap: 6px; justify-content: flex-end; padding: 2px 0 4px; }
+.map-tnode { position: relative; display: flex; align-items: center; gap: 2px; min-height: 34px; border-radius: var(--r-sm); }
+.map-tnode:hover { background: var(--bg-hover); }
+.map-tnode[data-current='true'] { background: var(--primary-tint); }
+.map-tnode[data-muted='true'] .map-tnode__name { color: var(--text3); }
+.map-tnode[data-over='true'] { outline: 2px dashed var(--primary); outline-offset: -2px; }
+.map-tnode[data-kind='file'] .map-tnode__name, .map-tnode[data-kind='note'] .map-tnode__name { font-size: var(--fs-sm); }
+.map-tnode__grip { flex: none; display: grid; place-items: center; width: 18px; height: 28px; color: var(--text3); cursor: grab; }
+.map-tnode__name { flex: 1 1 auto; min-width: 0; text-align: left; border: 0; background: none; color: var(--text); padding: 5px 4px; font: inherit; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.map-tnode__name > svg { flex: none; color: var(--text3); }
+.map-tnode__badge { flex: none; font-size: var(--fs-xs); padding: 1px 6px; border-radius: 999px; background: var(--bg-sunk); color: var(--text2); border: 1px solid var(--line); white-space: nowrap; }
+.map-tnode__badge[data-tone='new'] { color: var(--primary-text); border-color: var(--primary-tint-line); background: var(--primary-tint); }
+.map-tnode__badge[data-tone='warn'] { color: var(--danger-text); border-color: currentColor; background: none; }
+.map-tnode__badge[data-tone='ok'] { color: var(--text2); }
+.map-tnode__zones { position: absolute; right: 36px; top: 50%; transform: translateY(-50%); display: flex; gap: 4px; z-index: 2; }
+.map-tnode__zone { font-size: var(--fs-xs); padding: 4px 8px; border-radius: var(--r-sm); background: var(--primary); color: var(--surface); box-shadow: var(--shadow-sm, 0 1px 3px rgba(0,0,0,.2)); }
+
+/* ── 导入工作台（P8-F3 前端①，设计 P01）── */
+.map-wb { container-type: inline-size; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.map-wb > * { flex-shrink: 0; }
+.map-wb__banner { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; background: var(--bg-sunk); font-size: var(--fs-sm); }
+.map-wb__banner[data-tone='warn'] { border-color: var(--danger-text); }
+.map-wb__banner ul { margin: 4px 0 0; padding-left: 18px; }
+.map-wb__cols { display: grid; grid-template-columns: 42fr 58fr; gap: 10px; min-height: 0; }
+.map-wb__col { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px; }
+.map-wb__col h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text2); }
+.map-wb__head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.map-wb__list { overflow: auto; min-height: 120px; max-height: 52vh; }
+.map-wb__file { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 2px; border-radius: var(--r-sm); }
+.map-wb__file:hover { background: var(--bg-hover); }
+.map-wb__file-name { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
+.map-wb__file-sub { flex-basis: 100%; padding-left: 24px; color: var(--text3); font-size: var(--fs-xs); }
+.map-wb__group { margin: 6px 0 2px; font-size: var(--fs-xs); color: var(--text3); font-weight: 600; }
+.map-wb__foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 8px; font-size: var(--fs-sm); }
+.map-wb__tabs { display: none; }
+@container (max-width: 719px) {
+  .map-wb__cols { grid-template-columns: 1fr; }
+  .map-wb__tabs { display: block; }
+  .map-wb__cols[data-tab='files'] > .map-wb__col--tree, .map-wb__cols[data-tab='tree'] > .map-wb__col--files { display: none; }
+  .map-tnode__zones { right: 4px; }
+}
+.map-table-wrap { overflow: auto; max-height: 56vh; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.map-table { border-collapse: collapse; font-size: var(--fs-sm); min-width: 100%; }
+.map-table th, .map-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.map-table th { position: sticky; top: 0; background: var(--bg-sunk); }
+.map-wb__notes { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 6px; }
+.map-wb__notes[data-over='true'] { outline: 2px dashed var(--primary); }
+.map-tree__root { margin: 6px 4px; padding: 10px; border: 2px dashed var(--line); border-radius: var(--r-sm); color: var(--text2); font-size: var(--fs-sm); text-align: center; }
+.map-tree__root[data-over='true'] { border-color: var(--primary); color: var(--primary-text); }
+.map-pick { display: flex; flex-direction: column; max-height: 50vh; overflow: auto; }
+
+/* ── 要素栏 / 图层设置（P8-F3 前端②，设计 P02 / P03）── */
+.map-features__bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 4px 6px; }
+.map-features__group { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 4px 2px 8px; font-size: var(--fs-xs); color: var(--text3); font-weight: 600; }
+.map-layer__name[data-muted='true'] { color: var(--text3); }
+.map-layer[data-drawable='false'] .map-layer__row { opacity: 0.8; }
+.map-info { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; font-size: var(--fs-sm); }
+.map-info dt { color: var(--text3); }
+.map-info dd { margin: 0; overflow-wrap: anywhere; }
+.map-batch-pick { display: flex; flex-direction: column; gap: 2px; max-height: 32vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px; }
+.map-more { display: flex; flex-direction: column; gap: 4px; }
+.map-more__list { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px; }
+.map-search { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.map-search > svg { color: var(--text3); flex: none; }
+.map-search .map-input { min-width: 140px; flex: 1 1 200px; }
+.map-search__scope { font: inherit; font-size: var(--fs-xs); border: 1px solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface); color: var(--text2); padding: 3px 4px; }
+.map-search__list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; max-height: 360px; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: 0 6px 18px rgba(0,0,0,.18); padding: 4px; display: flex; flex-direction: column; }

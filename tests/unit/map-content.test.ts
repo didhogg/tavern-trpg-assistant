@@ -4,7 +4,7 @@ import { composeMap, deepFreeze, splitMap, type BaseDocs, type Doc } from '../..
 import { docsOfMap, reIdDocs, trimDocs } from '../../src/core/map/library/docs'
 import { entriesOf } from '../../src/core/map/library/merge'
 import { legacyViews, parseSourceLayerId, sourceLayerId, sourceViews, nameFieldOf, type LoadedSource } from '../../src/core/map/content/views'
-import { restoreLayer, setLayerVisible, deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial } from '../../src/core/map/content/write'
+import { purgeLayer, restoreLayer, setLayerVisible, deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial } from '../../src/core/map/content/write'
 import { batchOf, dropSceneSources, readSources, sourceDoc, type SourceDoc } from '../../src/core/map/sources/records'
 import { georefFromGdal, placementOf, type ImportAnalysis } from '../../src/core/map/content/import'
 import { readFvtt, fvttKindOf } from '../../src/core/map/sources/readers/json'
@@ -322,4 +322,18 @@ it('范围映射和控制点给出相同的平面坐标', () => {
 it('工程组、互斥及原顺序', () => {
   const layer = (id:string) => ({type:'layer' as const,id,name:id,attrs:{}})
   expect(treePlace({type:'group',name:'',attrs:{},children:[layer('one'),{type:'group',name:'世界',attrs:{'mutually-exclusive':'1'},children:[layer('two')]}]},'two')).toEqual({group:['世界'],order:1,exclusive:'世界'})
+})
+it('回收站彻底删除（驾驶员 12-15 批准）：新来源只在这张图上标「彻底删除」，别的图、原件、共用修改不动；旧图层整层去掉', () => {
+  const s = src({ uses: [{ as: 'data', scene: 'A' }, { as: 'data', scene: 'B' }], edits: { '["towns","1"]': { properties: { tag: 'x' } } } })
+  const id = sourceLayerId(s.id, 'data:A:', 'towns')
+  const views = (block: Doc) => sourceViews(readSources(block).sources[0]!, towns())
+  const purged = purgeLayer(deleteLayer({ sources: [s] }, id), id)
+  expect(views(purged).map(l => l.scene)).toEqual(['B'])
+  const after = readSources(purged).sources[0]!
+  expect(after.uses[0]!.view).toEqual({ towns: { removed: true, purged: true } })
+  expect(after.files).toEqual(s.files)
+  expect(after.edits).toEqual(s.edits)
+  const legacy = { layers: [{ id: 'G', scene: 'A', name: 'GIS', kind: 'place', data: { type: 'FeatureCollection', features: [] }, fields: {}, removed: true }, { id: 'H', scene: 'A', name: '留着', kind: 'place', data: { type: 'FeatureCollection', features: [] }, fields: {} }] }
+  expect((purgeLayer(legacy, 'G').layers as Doc[]).map(l => l.id)).toEqual(['H'])
+  expect(() => purgeLayer(legacy, 'nope')).toThrow(/找不到/)
 })

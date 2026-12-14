@@ -130,7 +130,7 @@ try {
   await tid('map-empty-blank').click(); await settle(500)
   check('导入页：所属地图集默认是当前集', (await tid('map-atlas-select').innerText()).includes('位面·深渊'))
   const parentsHere = await selectOptions('map-parent')
-  check('导入页：上级地图只列本集（空集 = 只有顶层）', JSON.stringify(parentsHere) === '["顶层"]', JSON.stringify(parentsHere))
+  check('导入页：上级地图只列本集（空集 = 只有顶层）', JSON.stringify(parentsHere) === '["顶层（无上级）"]', JSON.stringify(parentsHere))
   await shot('03-导入选集')
   await tid('map-name').fill('第一层')
   await branchOnly()

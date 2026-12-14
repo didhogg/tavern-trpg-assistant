@@ -4,19 +4,21 @@ import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
 import { askConfirm } from '../kit/confirm'
-import MapImportPage from './MapImportPage.vue'
+import MapImportWorkbench from './import/MapImportWorkbench.vue'
 import MapSettingsPage from './MapSettingsPage.vue'
 
 /** 新建 / 导入地图（同一个弹窗：选了文件 = 导入，没选 = 空白地图）。into = 放进已有的这张图；atlas = 默认所属地图集；push = 在当前弹窗里换页。 */
-export function openImport(opts: { blank?: boolean; parent?: string | null; into?: string; atlas?: string | null; title?: string; push?: boolean; files?: File[]; shelfOnly?: boolean } = {}): void {
-  const page = { key: `map-import:${opts.into ?? opts.parent ?? opts.atlas ?? 'top'}`, title: opts.title ?? '导入地图', component: markRaw(MapImportPage), props: { blank: opts.blank, parent: opts.parent ?? null, into: opts.into ?? null, atlas: opts.atlas ?? null, files: opts.files ?? null, shelfOnly: !!opts.shelfOnly }, variant: 'dialog' as const, width: 560, height: 760 }
+/** 所有导入入口共用一个导入工作台（P8-F3 前端①，设计 P01）。level = 放进已有图的哪一层（换底图 / 只挂这一层）。 */
+export function openImport(opts: { blank?: boolean; parent?: string | null; into?: string | null; level?: string | null; atlas?: string | null; title?: string; push?: boolean; files?: File[]; shelfOnly?: boolean } = {}): void {
+  const page = { key: `map-import:${opts.into ?? opts.parent ?? opts.atlas ?? 'top'}`, title: opts.title ?? (opts.blank ? '新建空白地图' : '导入地图'), component: markRaw(MapImportWorkbench), props: { blank: opts.blank, parent: opts.parent ?? null, into: opts.into ?? null, level: opts.level ?? null, atlas: opts.atlas ?? null, files: opts.files ?? null, shelfOnly: !!opts.shelfOnly }, variant: 'dialog' as const, width: opts.blank ? 560 : 980, height: 860 }
   if (opts.push) useModalStore().push(page); else useModalStore().open(page)
 }
 
-export function openSettings(sceneId: string, push = false): void {
+/** 地图设置（tab：基本与层级 / 文件与数据，设计 P05）。 */
+export function openSettings(sceneId: string, push = false, tab: 'basic' | 'files' = 'basic'): void {
   const map = useMapStore()
   const s = map.scenes.find((x) => x._id === sceneId)
-  const page = { key: `map-settings:${sceneId}`, title: `${s?.name ?? '地图'} · 地图设置`, component: markRaw(MapSettingsPage), props: { sceneId }, variant: 'dialog' as const, width: 560, height: 640 }
+  const page = { key: `map-settings:${sceneId}`, title: `${s?.name ?? '地图'} · 地图设置`, component: markRaw(MapSettingsPage), props: { sceneId, tab }, variant: 'dialog' as const, width: 640, height: 720 }
   if (push) useModalStore().push(page); else useModalStore().open(page)
 }
 
