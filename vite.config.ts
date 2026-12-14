@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
-import { readFileSync } from 'node:fs'
+import { copyFileSync, readFileSync } from 'node:fs'
 import { build as bundle } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 
@@ -25,6 +25,13 @@ export default defineConfig({
         entryPoints: { 'workspace-worker': 'src/core/saves/workspace-worker.ts' },
         bundle: true, minify: true, platform: 'browser', format: 'esm', target: 'es2022', outdir: options.dir!,
       })
+    },
+  }, {
+    name: 'pdf-worker',
+    apply: 'build',
+    // PDF 地图页（P8-F B5）：pdf.js 的后台线程文件原样拷进 dist，导入 PDF 时按地址加载（src/core/map/media-read.ts）。
+    writeBundle(options) {
+      copyFileSync(fileURLToPath(new URL('./node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url)), `${options.dir!}/pdf.worker.min.mjs`)
     },
   }],
   define: { 'process.env.NODE_ENV': JSON.stringify('production'), __APP_VERSION__: JSON.stringify(pkg.version), __MAP_SHELL_FIXTURE__: 'false' },

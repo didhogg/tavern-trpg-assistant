@@ -10,9 +10,11 @@ import { useModalStore } from '../../../stores/modal'
 import { useToastStore } from '../../../stores/toast'
 import { DEFAULT_ATLAS_NAME, levelsOf } from '../../../core/map/data'
 import { baseOf, baseLabel, drawState } from '../../../core/map/base'
-import { analyzeFiles, DATA_ACCEPT, type DataAnalysis } from '../../../core/map/data-import'
-import { defaultAlign, gisDrafts, packageToMap, planTable, scaleDraft, type AlignMode, type AlignTarget, type TableLayerPlan } from '../../../core/map/feature-import'
+import { analyzeFiles, DATA_ACCEPT, KNOWN_FORMATS, type DataAnalysis } from '../../../core/map/data-import'
+import { defaultAlign, gisDrafts, packageToMap, planTable, scaleDraft, type AlignMode, type AlignTarget, type LayerDraft, type TableLayerPlan } from '../../../core/map/feature-import'
 import { removePreviewImage, useLocalImage } from '../../../core/map/tavern-map/layer-source'
+import { afterGisImport, layerIdsOn } from './data-import-after'
+import { archiveSize, archiveToPackage } from '../../../core/map/tile-archives'
 import { LAYER_KINDS, kindLabel, type LayerFields, type LayerKind } from '../../../core/map/layers'
 import SelectField from '../../kit/SelectField.vue'
 import Segmented from '../../kit/Segmented.vue'
@@ -148,14 +150,17 @@ const geographic = computed(() => plans.value.some((p) => p.geographic))
 function setup(): void {
   const r = result.value
   if (r?.kind === 'gis') {
-    plans.value = r.tables.flatMap((t, i) => planTable(t.table, t.name).map((p) => ({ ...p, table: i, on: true })))
-    nameCol.value = Object.fromEntries(r.tables.map((t, i) => [i, planTable(t.table, t.name)[0]?.fields.name ?? NONE]))
-    catCol.value = Object.fromEntries(r.tables.map((t, i) => [i, planTable(t.table, t.name)[0]?.fields.category ?? NONE]))
+    // 工程（QGIS）给了种类 / 名字列 / 分类列就当默认，没给的照原自动识别
+    plans.value = r.tables.flatMap((t, i) => planTable(t.table, t.name).map((p) => ({ ...p, ...(t.hint?.kind ? { kind: t.hint.kind } : {}), table: i, on: true })))
+    nameCol.value = Object.fromEntries(r.tables.map((t, i) => [i, t.hint?.fields?.name ?? planTable(t.table, t.name)[0]?.fields.name ?? NONE]))
+    catCol.value = Object.fromEntries(r.tables.map((t, i) => [i, t.hint?.fields?.category ?? planTable(t.table, t.name)[0]?.fields.category ?? NONE]))
     align.value = defaultAlign({ geographic: geographic.value }, alignTarget.value)
     flip.value = geographic.value // 经纬度的 y 朝上：铺满时默认翻（北在上）
   }
   if (r?.kind === 'package' && !name.value.trim()) name.value = r.preview.pkg.name
   if (r?.kind === 'gis' && !name.value.trim()) name.value = r.tables[0]?.name ?? ''
+  // VTT 场景只能新建（一张场景自带网格 / 楼层 / 墙门灯）
+  if (r?.kind === 'scene') { mode.value = 'new'; if (!name.value.trim()) name.value = r.scenes[0]?.name ?? '' }
 }
 const tables = computed(() => (result.value?.kind === 'gis' ? result.value.tables : []))
 /** 「不用」用占位值（下拉组件不收空值）。 */
@@ -166,7 +171,11 @@ const KIND_OPTIONS = LAYER_KINDS.map((k) => ({ value: k.kind, label: k.label }))
 const alignTarget = computed<AlignTarget | null>(() => {
   const r = result.value
   // 新建：一起选进来的底图（带配准 = 经纬度原样放上去）
-  if (mode.value === 'new') { const b = r?.kind === 'gis' ? r.base : null; return b ? { width: b.preview.width, height: b.preview.height, mercator: false, ...(b.preview.georef ? { georef: b.preview.georef } : {}) } : null }
+  if (mode.value === 'new') {
+    if (r?.kind === 'gis' && r.tiles) return { ...archiveSize(r.tiles), mercator: true }
+    const b = r?.kind === 'gis' ? r.base : null
+    return b ? { width: b.preview.width, height: b.preview.height, mercator: false, ...(b.preview.georef ? { georef: b.preview.georef } : {}) } : null
+  }
   const s = intoScene.value, b = s ? baseOf(levelsOf(s).find((l) => baseOf(l).kind !== 'none') ?? null) : null
   if (!s || !b || b.kind === 'none') return null
   return { width: s.width ?? 1, height: s.height ?? 1, mercator: b.kind === 'tiles' && b.tiles.projection === 'webmercator', ...(b.kind === 'image' && b.georef ? { georef: b.georef } : {}) }
@@ -179,7 +188,7 @@ const ALIGN = computed(() => [
 
 // ───── 导入方式 ─────
 const mode = ref<'new' | 'into'>(props.into ? 'into' : 'new')
-const MODES = computed(() => [{ value: 'new', label: '新建地图' }, { value: 'into', label: '放进已有地图', disabled: !map.atlasScenes.length, hint: '这个地图集里还没有地图' }])
+const MODES = computed(() => [{ value: 'new', label: '新建地图' }, { value: 'into', label: '放进已有地图', disabled: !map.atlasScenes.length || result.value?.kind === 'scene', hint: result.value?.kind === 'scene' ? 'VTT 场景自带网格和楼层，只能新建' : '这个地图集里还没有地图' }])
 const name = ref('')
 const presetAtlas = props.atlas ?? map.atlasId
 const policy = ref<'merge'|'new'>(props.policy??'merge')
@@ -202,7 +211,7 @@ const levelOptions = computed(() => [{ value: ALL_LEVELS, label: '每层都显�
 const busy = ref(false)
 const canSubmit = computed(() => !!result.value && !busy.value && !reading.value && !map.readOnly
   && (mode.value === 'new' ? !!name.value.trim() && (atlasSel.value !== NEW_ATLAS || !!newAtlasName.value.trim()) : !!intoScene.value)
-  && (result.value.kind !== 'gis' || plans.value.some((p) => p.on)))
+  && (result.value.kind !== 'gis' || plans.value.some((p) => p.on) || (mode.value === 'new' && (!!result.value.base || !!result.value.tiles))))
 const progressText = computed(() => { const p = map.importProgress; return p ? `${p.step}${p.total > 1 ? ` ${p.done}/${p.total}` : ''}…` : null })
 
 /** 各表用的名字列 / 分类列（「不用」= 不写）。 */
@@ -210,6 +219,8 @@ function fieldsOf(): Record<number, LayerFields> {
   const used = (v: string | undefined) => (v && v !== NONE ? v : null)
   return Object.fromEntries(tables.value.map((_, i) => [i, { ...(used(nameCol.value[i]) ? { name: used(nameCol.value[i])! } : {}), ...(used(catCol.value[i]) ? { category: used(catCol.value[i])! } : {}) }]))
 }
+
+const afterGis = (sceneId: string, drafts: LayerDraft[], ids: string[]) => afterGisImport(map, result.value, mode.value === 'new', sceneId, drafts, ids)
 
 async function submit(): Promise<void> {
   if (!canSubmit.value || !result.value) return
@@ -233,16 +244,29 @@ async function submit(): Promise<void> {
         if (!mercator) pm.layers = pm.layers.map((d) => scaleDraft(d, (s.width ?? pm.width) / pm.width, (s.height ?? pm.height) / pm.height))
         await map.importPackage(pm, { mode: 'into', scene: s._id, level }, false)
       }
+    } else if (r.kind === 'scene') {
+      created.push(...await map.importScenes(r.scenes, { atlas, parent: parent.value === TOP ? null : parent.value, name: name.value }))
     } else {
       const { drafts, size } = gisDrafts(r.tables, { align: align.value, flip: flip.value, target: alignTarget.value, mode: mode.value, plans: plans.value, fields: fieldsOf() })
-      if (mode.value === 'new') {
+      const into = { atlas, parent: parent.value === TOP ? null : parent.value, name: name.value }
+      if (mode.value === 'new' && r.tiles) {
+        // 瓦片包：走原有瓦片包那条路（存瓦片、建图、数据按经纬度放上去）
+        const id = await map.importPackage(archiveToPackage(r.tiles, drafts), { mode: 'new', ...into }, true)
+        await afterGis(id, drafts, layerIdsOn(map, id, drafts.length))
+        created.push(id)
+      } else if (mode.value === 'new' && r.floors) {
+        // 几张图片 = 几层楼：整张图照草稿建好，数据再放上去
+        const [id] = await map.importScenes([r.floors], into)
+        await afterGis(id!, drafts, map.addLayers(id!, drafts))
+        created.push(id!)
+      } else if (mode.value === 'new') {
         // 底图的配准可能来自同名 world file（拼图时配上的），重新读图片只认得图片自己带的 → 用拼好的那份
         const image = r.base ? { ...(await map.readFile(r.base.file)), ...(r.base.preview.georef ? { georef: r.base.preview.georef } : {}) } : null
         const id = await map.create({ name: name.value, parent: parent.value === TOP ? null : parent.value, atlas, image, size: size ?? { width: 4000, height: 3000 } })
-        map.addLayers(id, drafts)
+        await afterGis(id, drafts, map.addLayers(id, drafts))
         created.push(id)
       } else {
-        map.addLayers(intoScene.value!._id, drafts, level)
+        await afterGis(intoScene.value!._id, drafts, map.addLayers(intoScene.value!._id, drafts, level))
         map.open(intoScene.value!._id)
       }
     }
@@ -283,7 +307,7 @@ async function submit(): Promise<void> {
         <Icon name="upload-simple" /><span>{{ result ? '换一个文件' : '选择数据文件，或拖进来' }}</span>
       </div>
       <div class="map-recog">
-认得：tavern-map 包（.zip 或文件夹）· Fandom / MapGenie · GeoJSON · TopoJSON · KML / KMZ · GPX · Shapefile（zip）· FlatGeobuf · CSV · 底图图片（同名 world file / .aux.xml 配准）
+认得：{{ KNOWN_FORMATS }}
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="map-data-folder" @click="folderInput?.click()">选文件夹…</button>
       </div>
       <input ref="fileInput" type="file" multiple :accept="DATA_ACCEPT" hidden data-testid="map-data-file" @change="onPick">
@@ -338,6 +362,12 @@ async function submit(): Promise<void> {
       </div>
       <div v-else class="map-recog">新建地图：{{ geographic ? '经纬度数据先原样存着，放了网墨卡托瓦片或带地理配准的底图才画得出来' : '数据平移到左上角，以后放底图时按整张图对上' }}</div>
     </template>
+
+    <!-- VTT 场景 -->
+    <div v-if="result?.kind === 'scene'" class="map-form__row" data-testid="map-data-scene">
+      <div class="map-recog" data-testid="map-recog">认出：{{ result.recognized.join(' · ') }}</div>
+      <div v-if="result.skipped.length" class="map-recog" data-testid="map-data-skipped">跳过：{{ result.skipped.map((x) => `${x.name}（${x.reason}）`).join('；') }}</div>
+    </div>
 
     <p class="map-pos__hint">导入的数据将写入当前战役，不影响地图库书架</p>
     <template v-if="result">

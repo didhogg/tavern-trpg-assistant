@@ -5,6 +5,6 @@
   "optional": [],
   "js": "dist/index.js",
   "author": "didhogg",
-  "version": "0.6.65",
+  "version": "0.6.66",
   "auto_update": true
 }

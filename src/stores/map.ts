@@ -10,6 +10,7 @@ import { addFeatures, featureOrigin, kindLabel, putRawFeature, rawFeature, resto
 import { anchorOf, deleteFeatures, deleteLayer, drawItems, featureName, findFeature, layerGeoJson, layersOn, patchLayer, placeChain, projectLayer, putLayers, readLayers, regionParents, scaleSceneLayers, setFeatureProps, type LayerStyle, type MapLayer } from '../core/map/layers'
 import { baseOf, drawState, toScenePx } from '../core/map/base'
 import type { LayerDraft, PackageMap } from '../core/map/feature-import'
+import type { SceneDraft } from '../core/map/uvtt-scene'
 import type { LayerTileConfig } from '../core/map/tavern-map/layer-types'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps, subtreeOf } from '../core/map/tree'
 import { addScene, deleteScene, replaceScene, withSceneFlag } from '../core/map/ops'
@@ -510,6 +511,20 @@ export const useMapStore = defineStore('map', () => {
     u.hidden[s._id] = [...new Set(keys)]
     if (lens) u.lens[s._id] = lens; else delete u.lens[s._id]
   }
+  /** 导入时照作者工程设一张图的开局显示（P8-F B4：QGIS 没勾的层藏着、互斥组 = 镜片）；镜片同名的换成新的。本机界面态，不进存档。 */
+  function setSceneView(sceneId: string, hidden: string[], lenses: Array<{ name: string; hidden: string[] }>): void {
+    const u = ui.value
+    if (!u) return
+    u.hidden[sceneId] = [...new Set(hidden)]
+    const names = new Set(lenses.map((l) => l.name))
+    if (lenses.length) u.lenses[sceneId] = [...(u.lenses[sceneId] ?? []).filter((l) => !names.has(l.name)), ...lenses]
+  }
+  /** 作者组织文件（.qgs 等）原件存进资产库，地址记在场景 flags.source（P8-F 执行文档 §3）。 */
+  async function setSceneSource(sceneId: string, file: File, mime: string): Promise<void> {
+    const src = await app.svc().assets.storeBytes(new Uint8Array(await file.arrayBuffer()), mime)
+    if (!src) throw new Error(`这个文件类型还不能存：${file.name}`)
+    await edit(sceneId, (s) => withSceneFlag(s, 'source', src))
+  }
   /** 能画的图层 + 各自的坐标换算（没底图、对不上的不在里面）。 */
   const drawable = computed(() => sceneLayers.value.flatMap((layer) => { const toPx = toScenePx(base.value, layer); return toPx ? [{ layer, toPx }] : [] }))
   /** 画布要画的东西（场景像素）。 */
@@ -623,6 +638,39 @@ export const useMapStore = defineStore('map', () => {
       open(sceneId)
       return sceneId
     } finally { importProgress.value = null }
+  }
+
+  /**
+   * 导入 VTT 场景（P8-F B1 / B2）：UVTT 拼好的 / FVTT 导出的官方场景，底图存进图片表后原样交官方 Scene 类洗（楼层高度、灯的范围在小窗里按官方每格距离算）。
+   * 编号撞了换新编号（同 7b FVTT 日志）；放进选的地图集；一个场景时用填的名字。交回新建的地图编号。
+   */
+  async function importScenes(drafts: readonly SceneDraft[], target: { atlas: string | null; parent: string | null; name: string }): Promise<string[]> {
+    const folder = target.atlas ?? atlasId.value ?? await createAtlas(DEFAULT_ATLAS_NAME)
+    const taken = new Set(scenes.value.map((s) => s._id))
+    const out: string[] = []
+    try {
+      for (const [n, d] of drafts.entries()) {
+        importProgress.value = { step: '存底图', done: n, total: drafts.length }
+        const srcs: Record<string, string> = {}
+        for (const [key, img] of Object.entries(d.images)) {
+          const src = await app.svc().assets.storeBytes(img.bytes, img.type)
+          if (!src) throw new Error(`这个图片类型还不能存：${img.type}（${img.name}）`)
+          srcs[key] = src
+        }
+        const raw = d.data
+        const _id = typeof raw._id === 'string' && raw._id && !taken.has(raw._id) ? raw._id : docId()
+        taken.add(_id)
+        const flags = isObject(raw.flags) ? raw.flags : {}
+        const mine = flagsFor(target.parent, d.name)[MAP_FLAG]
+        const levels = Array.isArray(raw.levels) ? (raw.levels as Record<string, unknown>[]).map((l) => (typeof l._id === 'string' && srcs[l._id] ? { ...l, background: { ...(isObject(l.background) ? l.background : {}), src: srcs[l._id] } } : l)) : undefined
+        const data = { ...raw, _id, folder, name: drafts.length === 1 && target.name.trim() ? target.name.trim() : d.name, flags: { ...flags, [MAP_FLAG]: { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] : {}), ...mine } }, ...(levels ? { levels } : {}) }
+        const scene = await kernel({ kind: 'create', data, background: srcs[''] ?? null, ...(d.floors ? { floors: d.floors } : {}), ...(d.lightCells ? { lightCells: d.lightCells } : {}) })
+        write((map) => addScene(map, scene))
+        out.push(_id)
+      }
+    } finally { importProgress.value = null }
+    if (out[0]) open(out[0])
+    return out
   }
 
   /** 删图影响（确认弹窗用）。 */
@@ -827,7 +875,7 @@ export const useMapStore = defineStore('map', () => {
   }
   /** 体系的测距规则（5e 地图模块登记；没有 = 直线 × 每格距离）。 */
   const measureRule = shallowRef<((grid: GridSpec, waypoints: readonly { x: number; y: number }[]) => Promise<number>) | null>(null)
-  const walls = computed(() => (current.value ? wallsOf(current.value) : []))
+  const walls = computed(() => (current.value ? wallsOf(current.value, level.value?._id) : []))
   const templates = computed(() => (current.value ? templatesOf(current.value) : []))
 
   /** 画图撤销历史（本机内存，[完成] 清空；驾驶员 12-13 第 3 条）。 */
@@ -891,7 +939,9 @@ export const useMapStore = defineStore('map', () => {
     const s = current.value
     if (!s || readOnly.value) throw new Error('只读')
     const id = docId()
-    await edit(s._id, (sc) => withEmbedded(sc, 'walls', id, { _id: id, c: c.map((n) => Math.round(n)), door, ds }))
+    // 多层楼的图：画的墙只属于当前这层（官方 Wall.levels；单层图照旧不写 = 每层都有）
+    const onLevel = levels.value.length > 1 && level.value ? { levels: [level.value._id] } : {}
+    await edit(s._id, (sc) => withEmbedded(sc, 'walls', id, { _id: id, c: c.map((n) => Math.round(n)), door, ds, ...onLevel }))
     remember({ type: 'wall', scene: s._id, id }, null, embeddedOf(sceneOrThrow(s._id), 'walls', id))
     return id
   }
@@ -990,6 +1040,6 @@ export const useMapStore = defineStore('map', () => {
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, goToFeature, enrichNoteHtml,
-    featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, setLevelTiles, importPackage, importProgress,
+    featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, setLevelTiles, importPackage, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })

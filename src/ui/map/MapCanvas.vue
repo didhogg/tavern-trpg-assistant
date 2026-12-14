@@ -14,6 +14,7 @@ import type { MapCamera } from '../../stores/map-view'
 import Icon from '../kit/Icon.vue'
 import { MAP_CANVAS_LAYERS, inSpace, type MapCanvasHandle } from './shell'
 import { useMapStore } from '../../stores/map'
+import { isVideoName } from '../../core/map/media-read'
 
 const props = defineProps<{
   /** 图片底图地址（瓦片底图时 = null）。 */
@@ -37,7 +38,7 @@ const map = shallowRef<L.Map | null>(null)
 const zoom = ref(0)
 const zoomBounds = ref<[number, number]>([0, 0])
 const missing = ref(false)
-let overlay: L.ImageOverlay | L.TileLayer | null = null
+let overlay: L.ImageOverlay | L.VideoOverlay | L.TileLayer | null = null
 /** 这张画布的坐标换算（建好不变：底图种类变了外面会换整个画布）。 */
 const proj: MapProjection = props.tiles ? mercatorProjection(mercatorFrame(props.tiles)) : pixelProjection
 const toLatLng = (x: number, y: number) => proj.toLatLng(x, y)
@@ -131,7 +132,8 @@ async function show(): Promise<void> {
     return
   }
   if (!url) { missing.value = true; emit('missing'); return }
-  overlay = L.imageOverlay(url, bounds, { interactive: false }).addTo(m)
+  // 视频地图（P8-F B5，atlas-vtt 做法：原件照放，静音循环）；其余是图片
+  overlay = (isVideoName(props.src ?? '') ? L.videoOverlay(url, bounds, { interactive: false, autoplay: true, loop: true, muted: true, playsInline: true }) : L.imageOverlay(url, bounds, { interactive: false })).addTo(m)
   emit('camera', cameraOf(m.getCenter(), m.getZoom()))
   emitBounds()
   overlay.once('error', () => { if (n === seq) { missing.value = true; emit('missing') } })

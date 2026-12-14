@@ -10,7 +10,7 @@ import type { BackupPersonal } from './tavern-map/layer-backup'
 import type { ParsedTable } from './tavern-map/overlay-read'
 import { detectFields } from './tavern-map/overlay-detect'
 import { mercatorFrame, worldToLngLat, worldToPixel } from './mercator'
-import { boundsOf, collection, kindLabel, mapGeometry, type Bounds, type LayerFields, type LayerInput, type LayerKind, type LayerSpace, type LayerStyle } from './layers'
+import { boundsOf, collection, kindLabel, mapGeometry, type Bounds, type LayerFields, type LayerInput, type LayerKind, type LayerSpace, type LayerStyle, type LayerSource } from './layers'
 import type { Georef } from './georef'
 
 /** tavern-map 自建图钉的分类 / 分组（tavern-map layer-pin-store.ts、layer-map.ts CUSTOM_PIN_CATEGORY / CUSTOM_PIN_GROUP 原值）：有自建图钉时补进分类表，同 tavern-map effectiveCategoryList。 */
@@ -233,7 +233,7 @@ export interface GisChoice {
   fields: Readonly<Record<number, LayerFields>>
 }
 /** 一组表 → 要写的几层（P8-F A4：共用一个外框；带地理配准 / 网墨卡托的底图上经纬度原样存）。size = 新建空白图时的场景尺寸（像素数据的外框）。 */
-export function gisDrafts(tables: ReadonlyArray<{ table: ParsedTable; name: string }>, c: GisChoice): { drafts: LayerDraft[]; size: { width: number; height: number } | null } {
+export function gisDrafts(tables: ReadonlyArray<{ table: ParsedTable; name: string; hint?: { style?: LayerStyle; source?: LayerSource } }>, c: GisChoice): { drafts: LayerDraft[]; size: { width: number; height: number } | null } {
   const all = tables.flatMap((t) => tableGeometries(t.table).map((geometry) => ({ geometry })))
   const frame = boundsOf(all)
   let target = c.target, align = c.align
@@ -243,10 +243,14 @@ export function gisDrafts(tables: ReadonlyArray<{ table: ParsedTable; name: stri
     size = frame ? { width: Math.max(1, Math.ceil(frame.maxX - frame.minX)), height: Math.max(1, Math.ceil(frame.maxY - frame.minY)) } : null
     if (size) { target = { ...size, mercator: false }; align = 'fit' }
   }
-  const drafts = tables.flatMap((t, i) => tableToLayers(t.table, t.name, { align, target, flip: c.flip, frame }).flatMap((d) => {
-    const p = c.plans.find((x) => x.table === i && x.name === d.name)
+  // 预览里一张表的几行和 tableToLayers 交回的几层同序（都出自 planTable）：按位置对，改了名字也对得上
+  const drafts = tables.flatMap((t, i) => tableToLayers(t.table, t.name, { align, target, flip: c.flip, frame }).flatMap((d, j) => {
+    const p = c.plans.filter((x) => x.table === i)[j]
     if (p && !p.on) return []
-    return [{ ...d, name: p?.name ?? d.name, kind: p?.kind ?? d.kind, fields: c.fields[i] ?? d.fields }]
+    // 工程（QGIS）给的配色 / 来源原样带上
+    const style = t.hint?.style ? { ...d.style, ...t.hint.style } : d.style
+    const source = t.hint?.source ?? d.source
+    return [{ ...d, name: p?.name ?? d.name, kind: p?.kind ?? d.kind, fields: c.fields[i] ?? d.fields, ...(style ? { style } : {}), ...(source ? { source } : {}) }]
   }))
   return { drafts, size }
 }

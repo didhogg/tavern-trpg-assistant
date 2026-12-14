@@ -164,3 +164,27 @@
 - 字段自动识别（tavern-map detectFields，UNIT 3 起就这样）把 Toril 的「分类列」选成 uuid、没认出 name_en 当名字列；F-B 读 QGIS 工程时按作者的标注列和分类配色来。
 - 经纬网按形状兜底成「道路」画；F-B 按 .qgs 分层。
 
+
+### 8.2 F-B 格式（12-14，0.6.66）
+
+做了什么：
+- B1 UVTT：atlas-vtt UVTT 读取整套搬进 `core/map/vendor/atlas-uvtt/`（AGPL-3.0，本插件同许可；只改 import 路径和拒收原因的中文，见目录 README）；出口换成官方场景 `core/map/uvtt-scene.ts`：墙 / 门 / 窗 / 灯照 FVTT-DD-Import 的字段（窗 = 光 / 视线「近距」+ 阈值，灯 dim = 格数 × 官方每格距离、bright 一半，图上已画光晕的灯关着放），图外一格以上的照 atlas 不放（Dungeondraft 导出整张画布的墙，图只截一块），padding 0；几份 = 几层楼（atlas floorNaming 排序命名），层号重复（Day / Night）= 同一层几份，名字「第 N 层 · Day」，同高；楼层高度和灯的范围在结算小窗里按官方每格距离算（`commands-map.ts` create 加 floors / lightCells）。画布只画当前层的墙（官方 Wall.levels），多层图上新画的墙只属于当前层。
+- B2 FVTT 场景 JSON：登记表认场景（单个 / 一组），原样交官方 Scene 类；编号撞了换新（同 7b FVTT 日志）；底图路径的文件名和一起选进来的图片同名就用那张，没有就写明。
+- B3 GeoPackage：loaders.gl 的读法搬进 `vendor/loaders-geopackage/`（MIT）。查明属性丢失的原因：loaders.gl 把 `gpkg_data_columns` 当白名单、拿可不填的显示名当属性名（Toril 全没填 → 属性挤成一个 "null"，每张表还少 5 列）→ 改成全部列、原列名；sql.js 用插件自带的 wasm 内嵌版（不联网）。坐标系统一在 `core/map/crs.ts`：地理坐标系（含 Toril GCS）原样用，投影坐标系交 proj4 换成经纬度，高度留着；GeoPackage 自带的定义和同名 .prj 都走这里。
+- B4 QGIS 工程：`core/map/qgis.ts`（fast-xml-parser 按原顺序读）+ `qgis-import.ts`：每层照工程的名字、分组、勾选；数据按工程数据源取，GeoPackage 的 subset 条件原样交 SQLite 执行（和 QGIS 自己一样）；单一配色 → 图层颜色，按字段分类配色 → 分类列 + 各类颜色，规则 / 表达式配色和标注不翻译、整段原样存进 style.qgis；线层默认「自定义」（经纬网不再当道路，可改）；栅格层（dem）、没有几何的说明表写明跳过；没勾的层导入后先藏着，互斥组每个选项 = 一个镜片（「PLANET LEVELS：Underdark」），工程原件存进资产库、地址记在 scene flags.source（§3）。
+- B5 底图补齐：PDF（pdfjs-dist legacy，每页画成 PNG，后台线程文件构建时拷进 dist）；视频地图（atlas-vtt 做法：原件按字节存，画布用 Leaflet 视频层静音循环）；MBTiles（sql.js，TMS 行号换 XYZ）/ PMTiles（pmtiles，按目录列出全部瓦片）→ 原有网墨卡托瓦片底图那条路；几张图片（含 PDF 多页）= 一张图几层楼（atlas 认楼层名；名字里都没层号 = 同一层几个版本、同高）。SVG 经纬范围 F-A 已做。
+- 导入页：「认得：」一行改成按登记表生成；VTT 场景只能新建（放进已有地图那项点不了）；改名后的图层设置不再丢（预览按位置对，原来按名字对，改了名就对不上——顺手修的老问题）。
+- 资产库（图片表）登记的类型加了视频（webm / mp4）和 QGIS 工程（qgs / qgz），给 §3「原件进资产库」用。
+
+测试：
+- 单元：`tests/unit/map-uvtt.test.ts`（HouseOfRest 真样本只读：网格、尺寸、门窗灯数全按文件自己数；日夜分组；四层）、`tests/unit/map-formats.test.ts`（Toril GeoPackage 每张表条数 / 列全对 SQLite 直接查；坐标系：自定义 GCS 原样、UTM 换经纬度留高度；FVTT 场景认法；QGIS 图层树 / 互斥组 / 配色，每层条数 = subset 条件查出的数；多层图片命名；MBTiles），两个文件 13 项全过（加 F-A 的 18 项共 31 项）；`test:fast` 过。全部单元一起跑时库模块有 5 条测试超时（和 e2e 同时跑、机器忙），单独跑 35/35 过，和地图无关。
+- e2e `tests/e2e/library/p8-f-b-formats.mjs` Chrome / WebKit 各 32/32：HouseOfRest 白天四份 UVTT 一次导入（4 层、高度往上叠、网格 = 每格像素、墙门灯进官方字段、灯的范围 = 格数 × 每格距离、画布只画当前层的墙、楼层条真点换层）；同一场景当 FVTT 场景 JSON 再导（编号换新、墙灯楼层原样）；Toril QGIS 工程 + GeoPackage（运行时只读裁成每层 5 条，不进仓库）：每行 = 工程一层、经纬网不当道路、栅格 / 说明表写明跳过、来源 / 分类配色 / 没勾的藏着 / 互斥组镜片、每层条数 = subset 条件查出的数、镜片下拉真点选项；三张同名多层图片 → 3 层楼日夜同高；Bandit Cave PDF → 底图；现场造的 MBTiles → 瓦片底图 5 张；页面现场录的视频 → 视频底图（两个引擎都录得出来）。
+- 回归两内核全过：p8-f-a-registry 17、p8-u3-features 73、p8-1-map-shell、p8-u2a-atlas、p8-u0-shell 65、p8-u1-position 31、p8-u4-draw 44、p8-u7a-notes 55、p8-u7b-relations 46、p8-l0-overlay 26、p8-la-manage 63、p8-lc-transfer 32、p8-la-spike。
+- 截图：`work/p8-f/shots-b-chrome/`、`work/p8-f/shots-b-webkit/`（01 UVTT 预览 / 02 第一层 / 03 换层 / 04 QGIS 预览 / 05 镜片 / 06 PDF / 07 MBTiles / 08 视频）。
+
+看到的、没在本单元做的：
+- Toril 工程本身没有底图（全是矢量层），导进来是「只要数据」的图，画不出来；要和 SVG 底图一起导，或以后定「没底图时按经纬度直接画」。
+- QGIS 的规则配色 / 表达式标注（Toril 18 层标注是 `eval(@tg_f_label_abb)`）原样存着没翻译，名字列交原自动识别。
+- PMTiles 没有样本，只测了 MBTiles（现场造的）。视频只测了浏览器现场录的一段。
+- HouseOfRest 文件夹里 `LEVELS/` 那几张透明楼层图：UVTT 自带底图，这几张列进「跳过」，放法等驾驶员定。
+- 构建：sql.js 内嵌版要用到主包里的一个小帮手，主程序挪进 `main-*.js`，`index.js` 只剩一行引它；开机加载的东西没变多，新库都是导入时才加载的分包。

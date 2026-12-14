@@ -23,12 +23,13 @@ export const DOOR_STATES: readonly { ds: DoorState; label: string }[] = [
   { ds: 0, label: '关着' }, { ds: 1, label: '开着' }, { ds: 2, label: '锁着' },
 ]
 
-/** 场景上的墙（坏的跳过，不改存档）。 */
-export function wallsOf(scene: unknown): WallItem[] {
+/** 场景上的墙（坏的跳过，不改存档）。levelId 给了 = 只要这层楼的（官方 Wall.levels：空 = 每层都有）。 */
+export function wallsOf(scene: unknown, levelId?: string | null): WallItem[] {
   if (!isObject(scene) || !Array.isArray(scene.walls)) return []
   const out: WallItem[] = []
   for (const w of scene.walls) {
     if (!isObject(w) || typeof w._id !== 'string' || !Array.isArray(w.c) || w.c.length !== 4) continue
+    if (levelId && Array.isArray(w.levels) && w.levels.length && !w.levels.includes(levelId)) continue
     const c = w.c.map(num)
     if (c.some((x) => x === null)) continue
     const door = num(w.door), ds = num(w.ds)

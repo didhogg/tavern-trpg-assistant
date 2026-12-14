@@ -11,7 +11,11 @@ export const ASSET_PREFIX = 'trpg-asset/'
 const PATH = /^trpg-asset\/([0-9a-f]{64})\.[a-z0-9]+$/
 const DATA = /^data:(image\/[a-z0-9.+-]+);base64,/i
 /** 图片类型 → 扩展名（Foundry 的图片扩展名表里都有）；没登记的类型不换出，原样留着。 */
-const EXTENSIONS: Record<string, string> = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/avif': 'avif', 'image/bmp': 'bmp', 'image/svg+xml': 'svg' }
+const EXTENSIONS: Record<string, string> = {
+  'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/avif': 'avif', 'image/bmp': 'bmp', 'image/svg+xml': 'svg',
+  // 地图原件（P8-F 执行文档 §3：作者组织文件 / 视频地图存原件）：视频走 Foundry 的视频扩展名；QGIS 工程用 QGIS 自己的扩展名
+  'video/webm': 'webm', 'video/mp4': 'mp4', 'application/x-qgis-project': 'qgs', 'application/x-qgis-project-zip': 'qgz',
+}
 
 /** 这行字是图片表地址就交回图片编号（sha256），否则 null。 */
 export function assetHashOf(value: unknown): string | null {

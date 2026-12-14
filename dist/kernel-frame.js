@@ -9002,6 +9002,26 @@ function uf() {
 	return {
 		mapScene: async (e) => {
 			let t = lf(), n = new t(structuredClone(e.data));
+			if (e.kind === "create" && (e.floors || e.lightCells)) {
+				let r = n.toObject(), i = Number(r.grid?.distance) || 1, a = 4 * i;
+				e.floors && (r.levels = r.levels.map((t, n) => e.floors[n] === void 0 ? t : {
+					...t,
+					elevation: {
+						bottom: e.floors[n] * a,
+						top: (e.floors[n] + 1) * a
+					}
+				})), e.lightCells && (r.lights = r.lights.map((t) => {
+					let n = e.lightCells[t._id];
+					return n === void 0 ? t : {
+						...t,
+						config: {
+							...t.config,
+							dim: n * i,
+							bright: n * i / 2
+						}
+					};
+				})), n = new t(r);
+			}
 			if (e.kind === "create") {
 				let t = {
 					...n.toObject(),

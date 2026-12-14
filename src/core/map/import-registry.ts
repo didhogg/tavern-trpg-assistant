@@ -9,6 +9,10 @@ import { OVERLAY_FORMATS, TABLE_FORMATS, zippedFormat } from './tavern-map/overl
 import { readOverlayParts, type ParsedTable } from './tavern-map/overlay-read'
 import { detectPackageJsonKind } from './tavern-map/layer-import'
 import { unzipSync } from 'fflate'
+import type { QgisProject } from './qgis'
+import type { TileArchive } from './tile-archives'
+import { isVideoName, videoMimeType, videoSize } from './media-read'
+import { readUvtt, uvttCellSize, UVTT_EXTENSIONS, UVTT_LIMITS, type UvttRead } from './uvtt-scene'
 
 // ───────── 单张图片（老接口：MapImportPage 用） ─────────
 /** 甲类：一张底图。src = 存好的图片地址（图片表 trpg-asset/… 或原链接）。georef = 文件自带的地理配准（SVG 根节点经纬范围）。 */
@@ -43,6 +47,12 @@ async function inspectImage(file: Blob & { name: string }): Promise<ImportPrevie
   return { name: baseName(file.name), width: info.width, height: info.height, bytes: info.bytes, type: info.type, ...(georef ? { georef } : {}) }
 }
 
+/** 视频地图（atlas-vtt 做法：原件按字节存；尺寸读元数据）。 */
+async function inspectVideo(file: Blob & { name: string }): Promise<ImportPreview> {
+  const size = await videoSize(file)
+  return { name: baseName(file.name), ...size, bytes: file.size, type: file.type || videoMimeType(file.name) }
+}
+
 export const MAP_IMPORTERS: readonly MapImporter[] = [
   {
     id: 'image',
@@ -53,6 +63,18 @@ export const MAP_IMPORTERS: readonly MapImporter[] = [
       const p = await inspectImage(file)
       const src = await ctx.storeBytes(new Uint8Array(await file.arrayBuffer()), p.type)
       if (!src) throw new Error(`这个图片类型还不能导入：${p.type || file.name}`)
+      return { kind: 'image', ...p, src }
+    },
+  },
+  {
+    id: 'video',
+    label: '视频地图',
+    accepts: (f) => isVideoName(f.name),
+    inspect: inspectVideo,
+    async read(file, ctx) {
+      const p = await inspectVideo(file)
+      const src = await ctx.storeBytes(new Uint8Array(await file.arrayBuffer()), p.type)
+      if (!src) throw new Error(`这个视频类型还不能导入：${p.type || file.name}`)
       return { kind: 'image', ...p, src }
     },
   },
@@ -68,13 +90,23 @@ export type FileRead =
   /** 一张图片（底图候选；georef = 自带配准）。 */
   | { kind: 'image'; file: File; preview: ImportPreview }
   /** 地理数据表（GIS 文件；一个文件可能有几张表，如 KML 的几个文件夹）。 */
-  | { kind: 'tables'; file: File; tables: Array<{ table: ParsedTable; name: string }> }
+  | { kind: 'tables'; file: File; tables: Array<{ table: ParsedTable; name: string; crs?: string }> }
   /** 互动地图包的一部分（tavern-map 包 / 备份、Fandom、MapGenie）：整组交给 tavern-map 原读取器。 */
   | { kind: 'package'; file: File }
   /** 地理配准边车文件（world file / GDAL .aux.xml）：同名图片的配准。 */
   | { kind: 'world-file'; file: File; stem: string; georef: Georef }
   /** 坐标系说明（.prj）：同名数据 / 图片用的投影，原文留着（换算在 F-B）。 */
   | { kind: 'prj'; file: File; stem: string; text: string }
+  /** 一份 UVTT（atlas parseUvtt 读好、图片量过尺寸）：几份一起 = 一张图的几层楼。 */
+  | { kind: 'uvtt'; file: File; uvtt: UvttRead }
+  /** QGIS 工程（作者的图层组织）：它引用的数据文件交工程按数据源读（qgis-import.ts）。 */
+  | { kind: 'qgis'; file: File; project: QgisProject }
+  /** PDF：每页画成一张图（之后同普通图片）。 */
+  | { kind: 'pages'; file: File; pages: Array<{ file: File; preview: ImportPreview }> }
+  /** 瓦片包（MBTiles / PMTiles）：网墨卡托瓦片底图。 */
+  | { kind: 'tile-archive'; file: File; archive: TileArchive }
+  /** FVTT 场景 JSON（场景右键「导出数据」，一个或一组）：原样交官方 Scene 类。 */
+  | { kind: 'fvtt-scene'; file: File; scenes: Record<string, unknown>[] }
 
 /** 一个读取项：loaders.gl Loader 的认文件部分 + 我们自己的 read。 */
 export interface MapFileLoader {
@@ -95,20 +127,48 @@ async function readTables(file: File): Promise<FileRead> {
   const tables = (await readOverlayParts(file, file.name)).map((table) => ({ table, name: table.part ? `${baseName(file.name)} · ${table.part}` : baseName(file.name) }))
   return { kind: 'tables', file, tables }
 }
+/** FVTT 场景导出：有名字，且有场景才有的字段（楼层 / 墙 / 网格 + 底图）。 */
+export function fvttScenesOf(raw: unknown): Record<string, unknown>[] {
+  const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+  const isScene = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v.name === 'string' && (Array.isArray(v.levels) || Array.isArray(v.walls) || (isObj(v.grid) && ('background' in v || 'img' in v || 'width' in v)))
+  const list = Array.isArray(raw) ? raw : [raw]
+  return list.length && list.every(isScene) ? list : []
+}
+/** GeoPackage：搬来的 loaders.gl 读法（vendor/loaders-geopackage，修了属性丢失），每张要素表一层；坐标系定义原文跟着表走（crs.ts 统一换算）。 */
+async function readGeoPackage(file: File): Promise<FileRead> {
+  const { parseGeoPackage } = await import('./vendor/loaders-geopackage/parse-geopackage')
+  const { featuresTable } = await import('./tavern-map/overlay-read')
+  const out = await parseGeoPackage(await file.arrayBuffer(), { geopackage: { shape: 'tables' } }) as { tables: Array<{ name: string; table: { features: Array<import('geojson').Feature>; schema?: { metadata?: Record<string, string> } } }> }
+  return {
+    kind: 'tables', file,
+    tables: out.tables.map(({ name, table }) => ({ table: featuresTable(table.features, { format: 'geopackage', part: name }), name: `${baseName(file.name)} · ${name}`, ...(table.schema?.metadata?.crs ? { crs: table.schema.metadata.crs } : {}) })),
+  }
+}
+async function readUvttFile(file: File): Promise<FileRead> {
+  const map = readUvtt(await file.text())
+  const ext = map.image.type.split('/')[1] ?? 'png'
+  const info = await readImageInfo(new Blob([map.image.bytes], { type: map.image.type }), `map.${ext}`)
+  const cellSize = uvttCellSize(map, info)
+  if (cellSize === null) throw new Error(`地图图片 ${info.width} × ${info.height} 像素，和 ${map.size.x} × ${map.size.y} 格对不上`)
+  if (cellSize < UVTT_LIMITS.cellPixels) throw new Error(`地图图片太小，放不下它的网格：${info.width} × ${info.height} 像素 ${map.size.x} × ${map.size.y} 格`)
+  return { kind: 'uvtt', file, uvtt: { fileName: file.name, bytes: file.size, map, width: info.width, height: info.height, cellSize } }
+}
 const loader = (x: Omit<MapFileLoader, 'module' | 'version' | 'name'> & { name?: string }): MapFileLoader => ({ module: 'trpg-map', version: '1', name: x.name ?? x.id, ...x })
 
 export const MAP_FILE_LOADERS: MapFileLoader[] = [
   loader({
-    id: 'image', label: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg'], mimeTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/gif', 'image/svg+xml'],
+    id: 'image', label: '底图图片（PNG / JPG / WebP / AVIF / GIF / SVG）', extensions: ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg'], mimeTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/gif', 'image/svg+xml'],
     read: async (file) => ({ kind: 'image', file, preview: await inspectImage(file) }),
   }),
   loader({
-    id: 'json', label: 'JSON（GeoJSON / 互动地图数据）', extensions: ['json', 'geojson'], mimeTypes: ['application/json', 'application/geo+json'],
+    id: 'json', label: 'JSON（GeoJSON / 互动地图数据 / FVTT 场景）', extensions: ['json', 'geojson'], mimeTypes: ['application/json', 'application/geo+json'],
     async read(file) {
       if (/\.geojson$/i.test(file.name)) return readTables(file)
       let raw: unknown
       try { raw = JSON.parse(await file.text()) } catch (e) { throw new Error(`${file.name} 不是有效的 JSON：${e instanceof Error ? e.message : String(e)}`, { cause: e }) }
-      return detectPackageJsonKind(raw) !== 'unknown' ? { kind: 'package', file } : readTables(file)
+      if (detectPackageJsonKind(raw) !== 'unknown') return { kind: 'package', file }
+      const scenes = fvttScenesOf(raw)
+      return scenes.length ? { kind: 'fvtt-scene', file, scenes } : readTables(file)
     },
   }),
   loader({
@@ -119,6 +179,26 @@ export const MAP_FILE_LOADERS: MapFileLoader[] = [
       return zippedFormat(names) ? readTables(file) : { kind: 'package', file }
     },
   }),
+  loader({ id: 'uvtt', label: 'Universal VTT（Dungeondraft / DungeonFog / Dungeon Alchemist 等）', extensions: [...UVTT_EXTENSIONS], mimeTypes: [], read: readUvttFile }),
+  loader({ id: 'video', label: '视频地图', extensions: ['webm', 'mp4', 'm4v'], mimeTypes: ['video/webm', 'video/mp4'], read: async (file) => ({ kind: 'image', file, preview: await inspectVideo(file) }) }),
+  loader({
+    id: 'pdf', label: 'PDF 地图页', extensions: ['pdf'], mimeTypes: ['application/pdf'],
+    async read(file) {
+      const { pdfPages } = await import('./media-read')
+      const files = await pdfPages(file)
+      return { kind: 'pages', file, pages: await Promise.all(files.map(async (f) => ({ file: f, preview: await inspectImage(f) }))) }
+    },
+  }),
+  loader({ id: 'mbtiles', label: 'MBTiles 瓦片包', extensions: ['mbtiles'], mimeTypes: [], read: async (file) => ({ kind: 'tile-archive', file, archive: await (await import('./tile-archives')).readMbtiles(file) }) }),
+  loader({ id: 'pmtiles', label: 'PMTiles 瓦片包', extensions: ['pmtiles'], mimeTypes: [], read: async (file) => ({ kind: 'tile-archive', file, archive: await (await import('./tile-archives')).readPmtiles(file) }) }),
+  loader({
+    id: 'qgis', label: 'QGIS 工程', extensions: ['qgs', 'qgz'], mimeTypes: [],
+    async read(file) {
+      const { readQgisProject, qgsTextOf } = await import('./qgis')
+      return { kind: 'qgis', file, project: await readQgisProject(await qgsTextOf(file)) }
+    },
+  }),
+  loader({ id: 'gpkg', label: 'GeoPackage', extensions: ['gpkg'], mimeTypes: ['application/geopackage+sqlite3'], read: readGeoPackage }),
   loader({ id: 'gis', label: 'GIS 数据', extensions: GIS_EXT, mimeTypes: [], read: readTables }),
   loader({
     id: 'world-file', label: '地理配准（world file）', extensions: WORLD_FILE_EXT, mimeTypes: [],

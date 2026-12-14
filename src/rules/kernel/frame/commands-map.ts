@@ -5,7 +5,8 @@ const g = globalThis as any
 
 export type MapSceneOp =
   /** 新建：官方建场景前的准备（Scene#_preCreate）——没有楼层时按官方建默认楼层（官方默认编号、官方默认名），background = 第一层底图。 */
-  | { kind: 'create'; data: Record<string, unknown>; background?: string | null }
+  /** 导入（P8-F）：floors = 每层楼第几层，按官方 Level 默认高度（4 × 每格距离）往上叠，同一层的几份同高；lightCells = 光源照几格，乘官方每格距离成 dim、一半成 bright（FVTT-DD-Import 写法）。 */
+  | { kind: 'create'; data: Record<string, unknown>; background?: string | null; floors?: number[]; lightCells?: Record<string, number> }
   /** 改动后清洗：字段按官方结构补默认、校验。 */
   | { kind: 'clean'; data: Record<string, unknown> }
   /** 加一层：官方 Level 默认名（Level.defaultName），底图可选。 */
@@ -25,7 +26,15 @@ export function createMapCommands() {
   return {
     mapScene: async (op: MapSceneOp): Promise<Record<string, unknown>> => {
       const Scene = sceneClass()
-      const doc = new Scene(structuredClone(op.data))
+      let doc = new Scene(structuredClone(op.data))
+      if (op.kind === 'create' && (op.floors || op.lightCells)) {
+        const source = doc.toObject()
+        const distance = Number(source.grid?.distance) || 1
+        const h = 4 * distance
+        if (op.floors) source.levels = source.levels.map((l: any, i: number) => (op.floors![i] === undefined ? l : { ...l, elevation: { bottom: op.floors![i]! * h, top: (op.floors![i]! + 1) * h } }))
+        if (op.lightCells) source.lights = source.lights.map((l: any) => { const n = op.lightCells![l._id]; return n === undefined ? l : { ...l, config: { ...l.config, dim: n * distance, bright: (n * distance) / 2 } } })
+        doc = new Scene(source)
+      }
       if (op.kind === 'create') {
         const creation = { ...doc.toObject(), ...(op.background ? { background: { src: op.background } } : {}) }
         await doc._preCreate(creation, {}, g.game.user)
