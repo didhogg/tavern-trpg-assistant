@@ -177,6 +177,20 @@ export function useMapSources(d: Deps) {
   const sourcePage = (layerId: string, offset: number, limit: number): Promise<Feat[]> => readerOrThrow(layerId).page(offset, limit)
   /** 按原编号取一个对象（叠上修改）。 */
   const sourceObject = (layerId: string, id: string): Promise<Feat | null> => readerOrThrow(layerId).get(id)
+  /**
+   * 一层数据从哪来（给界面直接用，不用再自己去翻来源记录）：来源（名字、读取器、入口、原件、位置）、这份来源当数据挂在哪几张图上、
+   * 读取出错、下载原件要交给 exportEntryOriginals 的那一项。存档里直接存的图层：source = null，原件指向在 originals.refs。
+   */
+  function layerInfo(l: MapLayer) {
+    const p = parseSourceLayerId(l.id)
+    const s = p ? sources.value.find((x) => x.id === p.source) : undefined
+    return {
+      source: s ? { id: s.id, name: s.name, reader: s.reader, entry: s.entry, deps: s.deps, files: s.files, location: s.location ?? { kind: 'asset' as const } } : null,
+      sharedOn: s ? [...new Set(s.uses.filter((u) => u.as === 'data' && u.scene).map((u) => u.scene!))] : [l.scene],
+      error: s ? sourceErrors.value.get(s.id) ?? null : null,
+      originals: { name: s?.name ?? l.source?.label ?? l.name, source: s ? { id: s.id } : null, refs: l.source },
+    }
+  }
   /** 一层用到的原件（导出 / 下载原文件；来源子层 = 来源的原件表；存档图层的原件在目录 refs 里，这里交 null）。 */
   const layerFiles = (layerId: string) => { const p = parseSourceLayerId(layerId); const s = p ? sources.value.find((x) => x.id === p.source) : undefined; return s ? s.files : null }
   /** 原生几何（坐标原值，从原件读；现在只接了 GeoPackage，其余交回 unsupported）。 */
@@ -310,5 +324,5 @@ export function useMapSources(d: Deps) {
     return mapCatalog({ scene, scenes: [scene], layers: docs.layers, sources: readSources(docs).sources, loaded: (id) => versionLoaded.value.get(`${version}|${id}`), error: (id) => versionErrors.value.get(`${version}|${id}`), fixedOf })
   }
 
-  return { layerFiles, catalog, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
+  return { layerInfo, layerFiles, catalog, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
 }

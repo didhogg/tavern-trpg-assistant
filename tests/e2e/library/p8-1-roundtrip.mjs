@@ -91,6 +91,8 @@ try {
   const lid = await a.J(`(() => { const c = map.mapContent(${JSON.stringify(id)}); const e = c.groups.flatMap((g) => g.entries).find((x) => x.format === 'geojson'); return e?.parts[0]?.layer ?? null })()`)
   const drawn = await a.J(`map.allLayers.find((l) => l.name === '手画路线')?.id ?? null`)
   check('甲：GeoJSON 来源层和手画层都在目录 / 图层里', !!lid && !!drawn, JSON.stringify({ lid, drawn }))
+  const info = await a.J(`({ src: map.layerInfo(${JSON.stringify(lid)}), drawn: map.layerInfo(${JSON.stringify(drawn)}) })`)
+  check('甲：一层从哪来（layerInfo）：来源层 = GeoJSON 来源、本机原件、挂在 1 张图上；手画层没有来源', info.src?.source?.reader === 'geojson' && info.src.source.files[0]?.hash === sha(GEO) && info.src.source.location.kind === 'asset' && info.src.sharedOn.length === 1 && info.drawn?.source === null, JSON.stringify(info).slice(0, 400))
   // 修改：改名、删一个；手画层移除 → 还原 → 再移除
   await a.ev(`(async () => { map.setFeatures(${JSON.stringify(lid)}, ['t1'], { name: '甲镇（改）' }); map.removeFeatures(${JSON.stringify(lid)}, ['t3']); map.removeLayer(${JSON.stringify(drawn)}) })()`)
   await a.page.waitForTimeout(600)
