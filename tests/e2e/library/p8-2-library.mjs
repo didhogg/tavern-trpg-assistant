@@ -138,6 +138,10 @@ try {
   const re = await J(`(async () => { const t = be.library.tasks.startAdventure(${JSON.stringify(SET)}, 'AitFR-AVT'); const st = await be.library.tasks.wait(t); return { status: st.status, areas: await map.libraryAreas(${JSON.stringify(SET)}, 'adventure', 'AitFR-AVT', ['037']), uses: (await map.libraryMapUses({ set: ${JSON.stringify(SET)}, prop: 'adventure', corpus: 'AitFR-AVT', map: '03d' })).uses.length } })()`)
   evidence.reinstalled = re
   check('重装后：图钉区块又能回到正文，仍认得本战役那张图', re.status === 'done' && re.areas.state === 'ok' && !!re.areas.found['037'] && re.uses === 1, JSON.stringify(re))
+  imageHits.length = 0
+  const status = await J(`(async () => { const st = await map.libraryMapStatus({ set: ${JSON.stringify(SET)}, prop: 'adventure', corpus: 'AitFR-AVT', map: '03d' }); const pv = await map.libraryMapImage(st.map); return { definition: st.definition, cached: st.imageCached, uses: st.uses.length, preview: pv.state } })()`)
+  evidence.status = status
+  check('一张图的状态分开报：定义可读、原图已在本机缓存、用在本战役 1 处；原图预览和正式打开共用缓存（不再联网）', status.definition === 'ok' && status.cached === true && status.uses === 1 && status.preview === 'cached' && imageHits.length === 0, JSON.stringify({ status, imageHits }))
   if (hbtd) {
     await page.locator('.trpg-window nav').getByRole('button', { name: '库', exact: true }).click(); await settle(800)
     imageHits.length = 0

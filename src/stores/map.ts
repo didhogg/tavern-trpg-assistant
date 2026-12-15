@@ -13,7 +13,7 @@ import { useMapSources } from './map-sources'
 import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
 import { libraryMapAccess } from './map-corpus-source'
-import { areasInCorpus, chapterMaps, corpusMaps, corpusRef, setMaps, type CorpusProp } from '../library/maps'
+import { areasInCorpus, chapterMaps, corpusMaps, corpusRef, setMaps, type CorpusProp, type LibraryMap } from '../library/maps'
 import { baseOf, drawState, toScenePx } from '../core/map/base'
 import type { LayerDraft } from '../core/map/feature-import'
 import type { SceneDraft } from '../core/map/uvtt-scene'
@@ -1091,6 +1091,24 @@ export const useMapStore = defineStore('map', () => {
       const here = scenes.value.filter((s) => same(s as { flags?: Record<string, unknown> })).map((s) => ({ where: space.value === 'library' ? 'library-draft' as const : 'campaign' as const, scene: s._id, name: s.name }))
       const shelf = lib.bases.flatMap((b) => b.versions.flatMap((v) => { const d = lib.lookup(v); return d && same(d.scene as { flags?: Record<string, unknown> }) ? [{ where: 'shelf' as const, map: b.map, version: v, name: b.name }] : [] }))
       return { uses: [...here, ...shelf], scope: '当前空间的地图、书架上已读进来的版本（别的战役存档不扫描）' }
+    },
+    /** 原图预览（P8-4 资料包地图列表 / 阅读器用）：和正式打开同一份链接底图缓存，用了才取。 */
+    libraryMapImage: (m: Pick<LibraryMap, 'urls'>, opts: { offline?: boolean } = {}) => {
+      const content = app.svc().mapContent
+      if (!content) throw new Error('这个环境没有地图读取服务')
+      return content.linkedImage(m.urls, opts.offline ? { offline: true } : {})
+    },
+    /**
+     * 一张库里的图现在怎么样（各项分开报，不拿「已下载」推断别的）：定义读不读得出（本没装 / 没解析 / 没有这张）、
+     * 原图在不在本机缓存（离线能不能显示；不联网判断）、用在哪了（libraryMapUses）。
+     */
+    libraryMapStatus: async (ref: { set: string; prop: CorpusProp; corpus: string; map: string }) => {
+      const dir = await corpusMaps(libSvc(), ref.set, ref.prop, ref.corpus)
+      const m = dir.maps.find((x) => x.ref.map === ref.map) ?? null
+      const content = app.svc().mapContent
+      const cached = m?.urls[0] && content ? await content.linkedCached(m.urls[0]) : false
+      const uses = await libraryMaps.libraryMapUses({ ...ref, map: m?.id ?? (ref.map.startsWith('href:') ? null : ref.map) })
+      return { definition: dir.state === 'ok' ? (m ? 'ok' as const : 'no-such-map' as const) : dir.state, message: 'message' in dir ? dir.message : null, map: m, imageCached: cached, uses: uses.uses, usesScope: uses.scope }
     },
     /** 库里这些图走统一导入（analyzeFrom 的资料库位置）。 */
     libraryLocation: (set: string, prop: CorpusProp, corpus: string, maps?: string[]) => ({ kind: 'library' as const, pack: set, ref: corpusRef(prop, corpus, maps) }),
