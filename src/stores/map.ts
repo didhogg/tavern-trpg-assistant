@@ -708,7 +708,15 @@ export const useMapStore = defineStore('map', () => {
           if (!src) throw new Error(`这个图片类型还不能存：${img.type}（${img.name}）`)
           srcs[key] = src
         }
-        const raw = d.data
+        // 场景里别处引用的文件（图钉图标、图块、棋子）：存进图片表，等于原引用路径的字符串改指存下的那份（只换整串相等的，不动别的）
+        const swap = new Map<string, string>()
+        for (const [ref, img] of Object.entries(d.files ?? {})) {
+          const src = await app.svc().assets.storeBytes(img.bytes, img.type)
+          if (!src) throw new Error(`这个图片类型还不能存：${img.type}（${img.name}）`)
+          swap.set(ref, src)
+        }
+        const exact = (v: unknown): unknown => (typeof v === 'string' ? swap.get(v) ?? v : Array.isArray(v) ? v.map(exact) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, exact(x)])) : v)
+        const raw = swap.size ? exact(d.data) as Record<string, unknown> : d.data
         const _id = typeof raw._id === 'string' && raw._id && !taken.has(raw._id) ? raw._id : docId()
         taken.add(_id)
         const flags = isObject(raw.flags) ? raw.flags : {}

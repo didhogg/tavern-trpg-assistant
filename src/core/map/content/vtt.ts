@@ -8,7 +8,7 @@ import { readUvtt, uvttCellSize, uvttScene, UVTT_LIMITS, type SceneDraft, type U
 import type { OriginalFile } from '../sources/types'
 import type { SourceDoc } from '../sources/records'
 import type { LoadedSource } from './views'
-import { refFileName as fileName } from '../sources/readers/json'
+import { fvttFileRefs, refFileName as fileName } from '../sources/readers/json'
 
 type Bytes = (f: OriginalFile) => Promise<Uint8Array>
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -35,7 +35,12 @@ export async function uvttDraft(docs: readonly SourceDoc[], bytes: Bytes): Promi
 /** FVTT 场景来源（单独的场景导出 / 冒险里的场景）→ 场景草稿；楼层底图按文件名对同一批的图片。loaded 要已读出 scenes 这一项（MapContentService.withItem）。 */
 export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, bytes: Bytes): Promise<SceneDraft[]> {
   // 场景引用的底图 = 认领时认成这条来源依赖的图片（json.ts fvttBackgrounds）
-  const images = new Map(d.files.filter((f) => f.path !== d.entry).map((f) => [fileName(f.path), f]))
+  const deps = d.files.filter((f) => f.path !== d.entry)
+  const images = new Map(deps.map((f) => [fileName(f.path), f]))
+  // 引用先按完整路径对，再按文件名对（同名不同路径的几份 = 按文件名分不清，不乱配）
+  const byPath = new Map(deps.map((f) => [f.path.replace(/^\/+/, '').toLowerCase(), f]))
+  const nameCount = new Map<string, number>(); for (const f of deps) nameCount.set(fileName(f.path), (nameCount.get(fileName(f.path)) ?? 0) + 1)
+  const fileOf = (src: string) => byPath.get(src.replace(/^\/+/, '').toLowerCase()) ?? (nameCount.get(fileName(src)) === 1 ? images.get(fileName(src)) : undefined)
   const out: SceneDraft[] = []
   for (const o of loaded.objects.get('scenes') ?? []) {
     const raw = structuredClone(o.value) as Record<string, unknown>
@@ -51,10 +56,19 @@ export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, bytes: Byte
     if (!levels.length && typeof top === 'string' && top) srcs.push({ key: '', src: top })
     for (const { key, src } of srcs) {
       if (/^(trpg-asset\/|https?:|data:)/.test(src)) continue
-      const img = images.get(fileName(src))
+      const img = fileOf(src)
       if (img) draft.images[key] = { bytes: await bytes(img), type: img.mime, name: img.name }
       else draft.notes.push(`底图 ${src} 是 FVTT 世界里的文件，没一起选进来，导入后在楼层上换底图`)
     }
+    // 图钉图标、图块、棋子引用的文件：同批选进来了就存下、改指；没选进来照实写（引用原样留着，FVTT 里显示缺图）
+    const missing = new Set<string>()
+    for (const r of fvttFileRefs(raw).filter((x) => x.where !== 'background')) {
+      if (draft.files?.[r.src]) continue
+      const f = fileOf(r.src)
+      if (f) (draft.files ??= {})[r.src] = { bytes: await bytes(f), type: f.mime, name: f.name }
+      else missing.add(`${r.where === 'note' ? '图钉图标' : r.where === 'tile' ? '图块' : '棋子'} ${r.src}`)
+    }
+    if (missing.size) draft.notes.push(`${[...missing].slice(0, 5).join('、')}${missing.size > 5 ? ` 等 ${missing.size} 个` : ''}是 FVTT 世界里的文件，没一起选进来（引用原样留着，显示为缺图）`)
     out.push(draft)
   }
   if (d.reader === 'fvtt' && loaded.items.some((i) => i.kind !== 'Scene' && i.kind !== 'JournalEntry' && !i.key.includes('/'))) {

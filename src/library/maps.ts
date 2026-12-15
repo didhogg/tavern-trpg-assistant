@@ -92,13 +92,23 @@ async function corpusLoader(lib: LibraryService, codeSet: string, view: LibraryV
   return { frame, loader: loader?.index ? loader : null }
 }
 
+/**
+ * 这本装了没有：安装记录写明了清单 = 看清单；书的清单是 null = 全装（安装时书默认全部解析）；
+ * 冒险的清单是 null = 照库页的规矩看这一本的正文解析下来没有（scoped-catalog adventuresOf 同一判断）。
+ */
+async function installedState(view: LibraryView, setId: string, prop: CorpusProp, corpus: string): Promise<'yes' | 'no'> {
+  const list = prop === 'book' ? await view.installedBooks(setId) : await view.installedAdventures(setId)
+  if (list) return list.some((x) => x.toLowerCase() === corpus.toLowerCase()) ? 'yes' : 'no'
+  if (prop === 'book') return 'yes'
+  return (await view.derivedGet(parsedKey(setId, prop, corpus))) ? 'yes' : 'no'
+}
+
 /** 一本书 / 冒险里的地图。按库版本记一份（派生表，可丢可重算）。 */
 export async function corpusMaps(lib: LibraryService, setId: string, prop: CorpusProp, corpus: string, viewArg?: LibraryView): Promise<CorpusMapsState> {
   let set
   try { set = getSource(setId) } catch { return { state: 'set-missing', message: `没有登记的资料「${setId}」`, maps: [] } }
   const view = viewArg ?? await lib.currentView()
-  const installed = prop === 'book' ? await view.installedBooks(setId) : await view.installedAdventures(setId)
-  if (installed && !installed.some((x) => x.toLowerCase() === corpus.toLowerCase())) return { state: 'not-installed', message: `${setId} 没有安装这本${prop === 'book' ? '书' : '冒险'}：${corpus}`, maps: [] }
+  if (await installedState(view, setId, prop, corpus) === 'no') return { state: 'not-installed', message: `${setId} 没有安装这本${prop === 'book' ? '书' : '冒险'}：${corpus}`, maps: [] }
   const cacheKey = `maps:${setId}:${prop}:${corpus.toLowerCase()}`
   const cacheable = view.published && !view.legacy
   if (cacheable) {
@@ -127,8 +137,17 @@ export async function setMaps(lib: LibraryService, setId: string, viewArg?: Libr
   const view = viewArg ?? await lib.currentView()
   const out: Array<{ prop: CorpusProp; corpus: string; result: CorpusMapsState }> = []
   for (const prop of ['adventure', 'book'] as const) {
-    const ids = prop === 'book' ? await view.installedBooks(setId) : await view.installedAdventures(setId)
-    for (const corpus of ids ?? []) out.push({ prop, corpus, result: await corpusMaps(lib, setId, prop, corpus, view) })
+    let ids = prop === 'book' ? await view.installedBooks(setId) : await view.installedAdventures(setId)
+    // 安装记录没写清单（null）：按作者书目列出这一版的全部，书 = 全装；冒险 = 只列正文解析下来的（同库页的判断）
+    if (ids === null) {
+      try {
+        const { frame, loader } = await corpusLoader(lib, getSource(setId).codeSet, view, prop)
+        const all = loader ? (await frame.call('corpusList', loader.index!, prop, loader.page!)).map((x) => x.id) : []
+        ids = []
+        for (const id of all) if (await installedState(view, setId, prop, id) === 'yes') ids.push(id)
+      } catch (error) { out.push({ prop, corpus: '*', result: { state: 'failed', message: `列不出这套资料的${prop === 'book' ? '书' : '冒险'}：${error instanceof Error ? error.message : String(error)}`, maps: [] } }); continue }
+    }
+    for (const corpus of ids) out.push({ prop, corpus, result: await corpusMaps(lib, setId, prop, corpus, view) })
   }
   return out
 }
@@ -145,8 +164,7 @@ export async function chapterMaps(lib: LibraryService, setId: string, prop: Corp
  */
 export async function areasInCorpus(lib: LibraryService, setId: string, prop: CorpusProp, corpus: string, areas: string[], viewArg?: LibraryView): Promise<{ state: 'ok'; found: Record<string, { chapter: number; name: string | null; depth: number | null }>; missing: string[] } | { state: 'not-installed' | 'not-parsed' | 'failed'; message: string }> {
   const view = viewArg ?? await lib.currentView()
-  const installed = prop === 'book' ? await view.installedBooks(setId) : await view.installedAdventures(setId)
-  if (installed && !installed.some((x) => x.toLowerCase() === corpus.toLowerCase())) return { state: 'not-installed', message: `${setId} 没有安装这本：${corpus}` }
+  if (await installedState(view, setId, prop, corpus) === 'no') return { state: 'not-installed', message: `${setId} 没有安装这本：${corpus}` }
   const rec = await view.derivedGet(parsedKey(setId, prop, corpus))
   if (!rec) return { state: 'not-parsed', message: `${setId} 里「${corpus}」的正文没有解析` }
   try {

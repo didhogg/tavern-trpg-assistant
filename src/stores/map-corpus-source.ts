@@ -1,7 +1,7 @@
 // 地图从库里来（P8-2 第二步，stores 一侧；文件 map-corpus-source.ts）：LocationAccess.library 的实现——资料库引用 { kind: 'library', pack: 资料编号, ref: 'adventure:编号[#图编号,…]' }
 //   → 库给作者原样（整条书目 + 已解析的正文，library/maps.ts corpusForImport）→ 结算小窗跑作者 Plutonium 的冒险地图导入（commands-map.ts mapCorpus）
 //   → 作者导出的场景（底图只存链接、图钉指回库里的区块编号）整份当一份 FVTT 场景文件，交给和本机文件同一个导入分析（认格式、计划、确认、回退都一样）。
-//   作者生成的图钉小圆图片不存（只是装饰，存了会被当成普通图片），图钉本身（位置、编号文字、正文引用）都在；分析结果里写明。
+//   作者生成的图钉小圆图片随场景一起交进分析，当 FVTT 场景的依赖存下（不单成一层），图钉图标改指存下的那份。
 import type { LocationAccess } from '../core/map/content/locations'
 import type { ImportInput } from '../core/map/content/import'
 import { corpusForImport, parseCorpusRef } from '../library/maps'
@@ -38,7 +38,8 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
       return { ...scene, levels, ...(scene.background && typeof scene.background === 'object' ? { background: { ...(scene.background as Record<string, unknown>), src: swap((scene.background as { src?: unknown }).src) } } : {}),
         flags: { ...flags, 'trpg-assistant': { ...(flags['trpg-assistant'] ?? {}), libraryMap: { set: pack, prop: r.prop, corpus: String(head.id), map: map.key, id: map.id, imageType: map.imageType, parent: map.parent, parentMap: map.parentKey, href: map.href, urls } } } }
     })
-    const problems = [...got.problems, ...missing, ...(got.files.length ? [`作者生成的 ${got.files.length} 个图钉小圆图片没有存：图钉以编号文字显示，位置和正文引用都在`] : [])]
-    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }], problems }
+    // 作者生成的图钉小圆图片（图钉图标）：和场景一起交进同一份分析——FVTT 场景引用的文件按依赖认领（不单成一层），落地时图钉改指存下的那份
+    const pucks = got.files.map((f) => ({ path: f.path, file: new Blob([f.bytes], { type: f.type || 'image/webp' }) }))
+    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks], problems: [...got.problems, ...missing] }
   }
 }

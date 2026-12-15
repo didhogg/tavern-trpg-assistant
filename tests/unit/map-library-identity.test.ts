@@ -89,3 +89,55 @@ describe('带密钥的地址（不分字段）', () => {
     expect(secretLinksInBytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new TextEncoder().encode(`https://h/a.png?token=${T}`)]))).toEqual([])
   })
 })
+
+import { fvttFileRefs } from '../../src/core/map/sources/readers/json'
+import { areasInCorpus, corpusMaps } from '../../src/library/maps'
+import type { LibraryService } from '../../src/library/service'
+import type { LibraryView } from '../../src/library/revision'
+
+describe('FVTT 场景引用的文件（图钉图标、图块、棋子）', () => {
+  it('底图之外的引用都列出来；网址、本机原件、Foundry 自带图标不算', () => {
+    const scene = { _id: 'S1', name: 'x', levels: [{ _id: 'L1', background: { src: 'worlds/w/bg.webp' } }], notes: [{ texture: { src: 'assets/srd5e/puck/11.webp' } }, { texture: { src: 'icons/svg/book.svg' } }], tiles: [{ texture: { src: 'https://h/t.png' } }, { texture: { src: 'worlds/w/tile.png' } }], tokens: [{ texture: { src: 'trpg-asset/abc.png' } }] }
+    expect(fvttFileRefs([scene]).map((r) => [r.where, r.src])).toEqual([['background', 'worlds/w/bg.webp'], ['note', 'assets/srd5e/puck/11.webp'], ['tile', 'worlds/w/tile.png']])
+  })
+})
+
+describe('库换版本（可控的两个版本样本：正式资料没有第二版，按机制测）', () => {
+  // 同一本冒险两个版本：v2 里 03d 换了尺寸、区块 b 没了、多一张 04x
+  const v1 = { chapters: [{ ix: 0, name: '一', images: [img({ id: '03d', href: href('a.webp'), width: 100, height: 100, mapRegions: [{ area: 'a', points: [[0, 0]] }, { area: 'b', points: [[1, 1]] }] })] }] }
+  const v2 = { chapters: [{ ix: 0, name: '一', images: [img({ id: '03d', href: href('a2.webp'), width: 200, height: 200, mapRegions: [{ area: 'a', points: [[0, 0]] }] }), img({ id: '04x', href: href('c.webp') })] }] }
+  const made = () => {
+    const calls: string[] = []
+    const derived = new Map<string, { fingerprint: string; value: unknown }>()
+    const view = (id: string, body: unknown): LibraryView => ({
+      id, published: true, legacy: false,
+      installedBooks: async () => null, installedAdventures: async () => ['T'],
+      derivedGet: async (k: string) => (k.startsWith('parsed:') ? { fingerprint: id, value: body } : derived.get(`${id}|${k}`)),
+      derivedPut: async (k: string, fp: string, value: unknown) => { derived.set(`${id}|${k}`, { fingerprint: fp, value }) },
+    }) as unknown as LibraryView
+    const lib = { frameOf: async (_cs: string, v: LibraryView) => ({ call: async (cmd: string, ...args: unknown[]) => {
+      calls.push(`${v.id}:${cmd}`)
+      if (cmd === 'loaders') return [{ kind: 'corpus', props: ['adventure', 'adventureData'], index: 'adventures.json', page: 'adventure.html' }]
+      if (cmd === 'corpusMaps') return { head: { id: 'T', name: 'T', source: 'T' }, chapters: (args[3] as { chapters: unknown }).chapters }
+      if (cmd === 'corpusAreas') { const areas = args[1] as string[]; const have = new Set(((args[0] as typeof v1).chapters[0]!.images[0] as unknown as { mapRegions: Array<{ area: string }> }).mapRegions.map((r) => r.area)); return Object.fromEntries(areas.filter((a) => have.has(a)).map((a) => [a, { chapter: 0, name: a, depth: 0 }])) }
+      throw new Error(cmd)
+    } }) } as unknown as LibraryService
+    return { calls, lib, a: view('rev-1', v1), b: view('rev-2', v2) }
+  }
+  it('目录按版本各算一份：换版本重算、尺寸和多出的图跟着新版本；切回旧版本读旧版本记下的', async () => {
+    const { calls, lib, a, b } = made()
+    const r1 = await corpusMaps(lib, 'en-official', 'adventure', 'T', a)
+    const r2 = await corpusMaps(lib, 'en-official', 'adventure', 'T', b)
+    expect(r1.maps.map((m) => [m.ref.map, m.width])).toEqual([['03d', 100]])
+    expect(r2.maps.map((m) => [m.ref.map, m.width])).toEqual([['03d', 200], ['04x', null]])
+    const n = calls.filter((c) => c.endsWith('corpusMaps')).length
+    await corpusMaps(lib, 'en-official', 'adventure', 'T', a)
+    expect(calls.filter((c) => c.endsWith('corpusMaps')).length).toBe(n) // 旧版本的目录直接读
+    expect(r1.maps[0]!.ref).toEqual(r2.maps[0]!.ref) // 同一张图在两个版本里身份不变：已导入的地图按身份仍能认出
+  })
+  it('区块回正文：新版本里没了的区块单列缺（版本变了），旧版本照样找得到', async () => {
+    const { lib, a, b } = made()
+    expect(await areasInCorpus(lib, 'en-official', 'adventure', 'T', ['a', 'b'], a)).toMatchObject({ state: 'ok', missing: [] })
+    expect(await areasInCorpus(lib, 'en-official', 'adventure', 'T', ['a', 'b'], b)).toMatchObject({ state: 'ok', missing: ['b'] })
+  })
+})

@@ -72,6 +72,23 @@ export function fvttBackgrounds(raw: unknown): Array<{ scene: string; level: str
   }
   return out.filter((x) => !/^(trpg-asset\/|https?:|data:)/.test(x.src))
 }
+/**
+ * FVTT 场景写明引用的全部文件（P8-2 复验）：底图（同 fvttBackgrounds），外加图钉图标（notes[].texture.src）、图块（tiles[].texture.src）、
+ *   棋子（tokens[].texture.src）。认领时同批选进来的这些文件都算这条 FVTT 来源的依赖（不单独成一层），落地时场景里的引用改指存下的那份。
+ *   世界外的地址（http、data:、本插件资产地址）和 Foundry 自带的图标（icons/…）不是批内文件，不算。
+ */
+export function fvttFileRefs(raw: unknown): Array<{ scene: string; where: 'background' | 'note' | 'tile' | 'token'; src: string }> {
+  const scenes = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.scenes) ? raw.scenes : [raw]
+  const out: Array<{ scene: string; where: 'background' | 'note' | 'tile' | 'token'; src: string }> = fvttBackgrounds(raw).map((b) => ({ scene: b.scene, where: 'background' as const, src: b.src }))
+  for (const s of scenes) {
+    if (!isFvttScene(s)) continue
+    const id = typeof s._id === 'string' ? s._id : ''
+    for (const [k, where] of [['notes', 'note'], ['tiles', 'tile'], ['tokens', 'token']] as const) {
+      for (const x of Array.isArray(s[k]) ? (s[k] as unknown[]).filter(isObj) : []) { const src = isObj(x.texture) ? x.texture.src : undefined; if (typeof src === 'string' && src) out.push({ scene: id, where, src }) }
+    }
+  }
+  return out.filter((x) => !/^(trpg-asset\/|https?:|data:|icons\/)/.test(x.src))
+}
 /** 引用路径 → 文件名（Foundry 存的是世界里的路径，批内按文件名对上；大小写不敏感，同 Foundry 在大小写不敏感系统上的行为）。 */
 export const refFileName = (p: string): string => (p.split(/[\\/]/).pop() ?? p).toLowerCase()
 

@@ -67,7 +67,7 @@ const contentOf = (J, id) => J(`(async () => {
 const getObj = (J, layer, ids) => J(`(async () => { const out = {}; for (const id of ${JSON.stringify(ids)}) { const f = await map.sourceObject(${JSON.stringify(layer)}, id); out[id] = f ? { geometry: f.geometry ?? null, properties: f.properties ?? null } : null } return out })()`)
 const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x))
 
-let A = null
+let A
 try {
   // ───── ① 收件 ─────
   const exp = JSON.parse(await readFile(EXPECT, 'utf8'))[BATCH]
@@ -229,7 +229,7 @@ try {
   check('脚本跑完', false, String(e?.stack ?? e).slice(0, 800))
 } finally {
   const pass = results.filter((r) => r.ok).length
-  let commit = ''; try { commit = execSync('git rev-parse --short HEAD', { cwd: root }).toString().trim() } catch { commit = '（读不到）' }
+  let commit; try { commit = execSync('git rev-parse --short HEAD', { cwd: root }).toString().trim() } catch { commit = '（读不到）' }
   await writeFile(`${out}/${BATCH}-${engine}.json`, JSON.stringify({ engine, batch: BATCH, head: commit, pass, total: results.length, results, evidence }, null, 1))
   console.log(`${engine} ${BATCH} 联合验收：${pass}/${results.length}${pass === results.length ? ' ALL PASS' : ''}`)
   clearTimeout(killer); server.close(); process.exit(pass === results.length ? 0 : 1)

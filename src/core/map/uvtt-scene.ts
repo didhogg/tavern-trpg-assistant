@@ -27,6 +27,8 @@ export interface SceneDraft {
   data: Record<string, unknown>
   /** 楼层编号 → 这层底图（存进图片表后写进 level.background.src）。 */
   images: Record<string, { bytes: Uint8Array; type: string; name: string }>
+  /** 场景里别处引用的文件（图钉图标、图块、棋子：原引用路径 → 同批选进来的那份）：存进图片表后，场景里等于这个路径的引用改指存下的那份。 */
+  files?: Record<string, { bytes: Uint8Array; type: string; name: string }>
   /** 每层楼的第几层（同一层的几份同一个数）：官方 Level 高度按它往上叠。没有 = 不改高度。 */
   floors?: number[]
   /** 光源编号 → 照亮几格：dim / bright 要乘官方每格距离（grid.distance，洗过才知道），交结算小窗洗时换算。 */
