@@ -1,5 +1,5 @@
 import { t as e } from "./rolldown-runtime-QGRDbDUS.js";
-import { t } from "./main-Dbp4DsS1.js";
+import { t } from "./main-BJKHGKkT.js";
 // node_modules/sql.js/dist/sql-wasm-inline.js
 var n = /* @__PURE__ */ e(((e, n) => {
 	var r = void 0, i = function(e) {

@@ -1,4 +1,4 @@
-import { openSqlite as e } from "./sqlite-BKTqu6ox.js";
+import { openSqlite as e } from "./sqlite-CvghluWy.js";
 // node_modules/@loaders.gl/gis/dist/lib/geometry-converters/convert-binary-geometry-to-geojson.js
 function t(e, t, a) {
 	switch (e.type) {
@@ -314,7 +314,7 @@ function O(e, t, n, r) {
 function k(e) {
 	return t(x(e));
 }
-// src/core/map/vendor/loaders-geopackage/parse-geopackage.ts
+// src/core/map/vendor/loaders-geopackage/geometry.ts
 var A = {
 	0: 0,
 	1: 32,
@@ -324,7 +324,24 @@ var A = {
 	5: 0,
 	6: 0,
 	7: 0
-}, j = {
+};
+function j(e) {
+	let { envelopeLength: t, emptyGeometry: n } = M(new DataView(e).getUint8(3));
+	if (n) return null;
+	let r = 8 + t;
+	return k(e.slice(r));
+}
+function M(e) {
+	let t = A[(e & 14) / 2];
+	return {
+		littleEndian: !!(e & 1),
+		envelopeLength: t,
+		emptyGeometry: !!(e & 16),
+		extendedGeometryType: !!(e & 32)
+	};
+}
+// src/core/map/vendor/loaders-geopackage/parse-geopackage.ts
+var N = {
 	BOOLEAN: "bool",
 	TINYINT: "int8",
 	SMALLINT: "int16",
@@ -347,10 +364,10 @@ var A = {
 	MULTIPOLYGON: "binary",
 	GEOMETRYCOLLECTION: "binary"
 };
-async function M(t, n) {
-	let r = "WGS84", i = await e(new Uint8Array(t)), a = N(i), o = F(i), s = a.find((e) => e.table_name === n?.geopackage?.table), c = s ? s.table_name : a[0].table_name, l = n?.geopackage?.shape;
+async function P(t, n) {
+	let r = "WGS84", i = await e(new Uint8Array(t)), a = F(i), o = L(i), s = a.find((e) => e.table_name === n?.geopackage?.table), c = s ? s.table_name : a[0].table_name, l = n?.geopackage?.shape;
 	switch (l) {
-		case "geojson-table": return P(i, c, o, {
+		case "geojson-table": return I(i, c, o, {
 			reproject: !1,
 			_targetCrs: r
 		});
@@ -363,7 +380,7 @@ async function M(t, n) {
 				let { table_name: n } = t;
 				e.tables.push({
 					name: n,
-					table: P(i, n, o, {
+					table: I(i, n, o, {
 						reproject: !1,
 						_targetCrs: r
 					})
@@ -373,7 +390,7 @@ async function M(t, n) {
 		default: throw Error(l);
 	}
 }
-function N(e) {
+function F(e) {
 	let t = e.prepare("SELECT * FROM gpkg_contents WHERE data_type='features';"), n = [];
 	for (; t.step();) {
 		let e = t.getAsObject();
@@ -381,13 +398,13 @@ function N(e) {
 	}
 	return n;
 }
-function P(e, t, n, { reproject: r, _targetCrs: i, where: a }) {
-	let o = V(e, t), s = B(e, t), c = L(e, t), { columns: l, values: u } = e.exec(`SELECT * FROM \`${t}\`${a ? ` WHERE ${a}` : ""};`)[0] ?? {
+function I(e, t, n, { reproject: r, _targetCrs: i, where: a }) {
+	let o = V(e, t), s = B(e, t), c = z(e, t), { columns: l, values: u } = e.exec(`SELECT * FROM \`${t}\`${a ? ` WHERE ${a}` : ""};`)[0] ?? {
 		columns: [],
 		values: []
 	}, d = [];
 	for (let e of u) {
-		let t = I(l, e, s, o, c);
+		let t = R(l, e, s, o, c);
 		d.push(t);
 	}
 	let f = H(e, t), p = n[s.srs_id];
@@ -401,7 +418,7 @@ function P(e, t, n, { reproject: r, _targetCrs: i, where: a }) {
 		features: d
 	};
 }
-function F(e) {
+function L(e) {
 	let t = e.prepare("SELECT * FROM gpkg_spatial_ref_sys;"), n = {};
 	for (; t.step();) {
 		let { srs_id: e, definition: r } = t.getAsObject();
@@ -409,8 +426,8 @@ function F(e) {
 	}
 	return n;
 }
-function I(e, t, n, r, i) {
-	let a = e.indexOf(i), o = t[a], s = e.indexOf(n.column_name), c = R(t[s].buffer), l = {};
+function R(e, t, n, r, i) {
+	let a = e.indexOf(i), o = t[a], s = e.indexOf(n.column_name), c = j(t[s].buffer), l = {};
 	for (let n = 0; n < e.length; n++) {
 		if (n === a || n === s) continue;
 		let r = e[n];
@@ -423,28 +440,13 @@ function I(e, t, n, r, i) {
 		properties: l
 	};
 }
-function L(e, t) {
+function z(e, t) {
 	let n = e.prepare(`PRAGMA table_info(\`${t}\`)`);
 	for (; n.step();) {
 		let { name: e, pk: t } = n.getAsObject();
 		if (t) return e;
 	}
 	return null;
-}
-function R(e) {
-	let { envelopeLength: t, emptyGeometry: n } = z(new DataView(e).getUint8(3));
-	if (n) return null;
-	let r = 8 + t;
-	return k(e.slice(r));
-}
-function z(e) {
-	let t = A[(e & 14) / 2];
-	return {
-		littleEndian: !!(e & 1),
-		envelopeLength: t,
-		emptyGeometry: !!(e & 16),
-		extendedGeometryType: !!(e & 32)
-	};
 }
 function B(e, t) {
 	let n = e.prepare("SELECT * FROM gpkg_geometry_columns WHERE table_name=:tableName;");
@@ -471,7 +473,7 @@ function H(e, t) {
 	for (; n.step();) {
 		let { name: e, type: t, notnull: i } = n.getAsObject(), a = {
 			name: e,
-			type: j[t],
+			type: N[t],
 			nullable: !i
 		};
 		r.push(a);
@@ -481,17 +483,4 @@ function H(e, t) {
 		metadata: {}
 	};
 }
-async function U(t, n) {
-	let r = await e(new Uint8Array(t));
-	try {
-		let e = new Set(N(r).map((e) => e.table_name)), t = F(r);
-		return n.map((n) => e.has(n.table) ? P(r, n.table, t, {
-			reproject: !1,
-			_targetCrs: "WGS84",
-			where: n.where
-		}) : null);
-	} finally {
-		r.close();
-	}
-}
-export { M as parseGeoPackage, U as readGeoPackageLayers };
+export { P as parseGeoPackage };
