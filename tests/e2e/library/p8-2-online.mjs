@@ -74,6 +74,25 @@ page.on('console', (m) => consoleText.push(m.text()))
 //   真机里插件文件由本机宿主提供，断外网不受影响。这里只认这一种来源：断网窗口里有页面报错、却没有本机文件取不到 = 别的原因，照样算失败。
 const selfFails = []
 page.on('requestfailed', (r) => { if (offline && r.url().startsWith(`http://127.0.0.1:${E2E_PORT}/`)) selfFails.push(r.url().replace(/\?.*/, '')) })
+// 断网前先等本机插件文件都取完（复验时查明：重开后结算小窗还在加载作者 Plutonium，这时断网，小窗一直起不来，后面要用它的一项会等 30 秒超时）。
+//   只等本机测试服务器的请求，不等受控服务器（那是要测的联网）
+const localInFlight = new Map()
+page.on('request', (r) => { if (r.url().startsWith(`http://127.0.0.1:${E2E_PORT}/`)) localInFlight.set(r, Date.now()) })
+page.on('requestfinished', (r) => localInFlight.delete(r))
+page.on('requestfailed', (r) => localInFlight.delete(r))
+const offlineWaits = []
+async function goOffline() {
+  const t0 = Date.now()
+  let quietSince = Date.now()
+  while (Date.now() - t0 < 20_000) {
+    // 15 秒前发起还没结束的不算（长连接 / 换页丢了结束事件的请求），只等正在加载的
+    const live = [...localInFlight.values()].filter((t) => Date.now() - t < 15_000).length
+    if (live) quietSince = Date.now(); else if (Date.now() - quietSince > 1500) break
+    await page.waitForTimeout(200)
+  }
+  offlineWaits.push(Date.now() - t0)
+  offline = true; await ctx.setOffline(true)
+}
 const results = []
 const evidence = { controlled: {}, external: {} }
 const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra: ok ? '' : extra }); console.log(`${ok ? '✔' : '✘'} ${name}${ok ? '' : `  ${extra}`}`) }
@@ -81,6 +100,7 @@ const pinia = `(() => [...document.querySelector('#trpg-assistant-root').shadowR
 const ev = (code) => page.evaluate(`(async () => { const p = ${pinia}; const camp = p._s.get('campaign'); const map = p._s.get('map'); const app = p._s.get('app'); return (${code}) })()`)
 const J = async (code) => JSON.parse(await ev(`JSON.stringify(await (async () => (${code}))())`))
 const settle = (ms = 400) => page.waitForTimeout(ms)
+const tid = (id) => page.getByTestId(id)
 const boot = async () => { await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`); await page.locator('.trpg-ball').click(); await settle(800) }
 const toMap = async () => { await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click(); await settle(800) }
 const brief = `(a) => ({ readers: a.docs.map(d => d.reader), entries: a.docs.map(d => d.entry), deps: a.docs.map(d => d.deps), hashes: a.docs.map(d => d.files.map(f => f.hash)), locations: a.docs.map(d => d.location ?? null), fresh: a.fresh.length, read: a.states.map(s => s.read), count: a.states.map(s => s.items.map(i => i.count)), problems: a.problems })`
@@ -127,7 +147,7 @@ try {
   })()`)
   slowRelease?.()
   check('取消：正在下载的请求停下、这次分析作废', /rejected/.test(cancel) && /取消|abort/i.test(cancel), cancel)
-  offline = true; await ctx.setOffline(true)
+  await goOffline()
   const off = await from({ kind: 'url', url: `${base}ok/towns.geojson` })
   await ctx.setOffline(false); offline = false
   check('断网：访问失败，写明这台设备没联网', off.kind === 'AccessError' && /没联网|连不上/.test(off.error), JSON.stringify(off))
@@ -175,7 +195,7 @@ try {
   check('离线：缓存里有的给、没有的列成缺块并写原因', wide.tiles.length === 16 && wide.tiles.filter((t) => t.state === 'missing').length === 16 && /离线/.test(wide.tiles[0].reason), JSON.stringify(wide).slice(0, 300))
   const tooBig = await J(`map.serviceTiles(${JSON.stringify(tileMap.src)}, { west: -180, south: -85, east: 180, north: 85 }, 6).then(() => null, (e) => e.message)`)
   check('没有范围限制的大请求：拒绝（不整站抓），写明上限', /上限/.test(tooBig ?? ''), String(tooBig))
-  offline = true; await ctx.setOffline(true)
+  await goOffline()
   const offRead = await read({ west: 10, south: 10, east: 20, north: 20 }, 3)
   const offMiss = await read({ west: -20, south: -20, east: -10, north: -10 }, 3)
   await ctx.setOffline(false); offline = false
@@ -227,7 +247,7 @@ try {
   // 断网重开：缓存过的照样有；没缓存的写明缺，联网后重试取到
   const D = linked.length ? await J(`(async () => { const a = await map.analyzeFiles([{ path: 'late.json', file: new Blob([${JSON.stringify(JSON.stringify([scene('scnLinkD00000000', `${base}img/late.png?v=d`)]))}]) }]); const r = await map.placePlan(a, map.autoPlan(a, { mode: 'new', atlas: { name: '链接底图' }, parent: null, name: '' })); await camp.flush(); const s = map.scenes.find((x) => x._id === r.first); return { id: s._id, level: s.levels[0]._id } })()`) : null
   await page.reload(); await boot()
-  offline = true; await ctx.setOffline(true)
+  await goOffline()
   await toMap()
   const offA = await img(A)
   const offD = await img(D)
@@ -295,6 +315,48 @@ try {
   check('内嵌地址不泄漏凭据：分析结果、场景、战役存档、导出报告、报错都没有令牌', !embLeaks.length, embLeaks.join('、'))
   check('原件自己写着令牌：导出拒绝带出，说明是哪个原件、为什么（不出包）', emb.zip === null && /令牌|临时授权|密钥/.test(emb.zipErr ?? '') && /embedded-secret/.test(emb.zipErr ?? ''), JSON.stringify({ zipErr: emb.zipErr, zip: emb.zip?.length ?? null }))
 
+  // ───── 普通存档 / 完整备份（复验阻断）：走存档抽屉里真的「导出…」页，和地图包同一道检查 ─────
+  //   同一份写着令牌的原件还在本战役里；两种范围都应拒绝、不出文件，报错说清是哪个原件、不带令牌
+  async function exportFromSaves(range) {
+    await tid('save-chip').click()
+    await tid('save-drawer').getByText('导出…', { exact: true }).first().click()
+    await settle(800)
+    if (range === 'backup') { await page.locator('.trpg-modal').getByText('全部（完整备份）', { exact: true }).click(); await settle(800) }
+    for (let i = 0; i < 10 && await page.locator('.trpg-toast').count(); i++) { await page.locator('.trpg-toast').first().click().catch(() => {}); await settle(300) }
+    // 提示条会自动消失：点之前就开始等，下载和「导出失败 / 已导出」提示条哪个先来都记下
+    let file = null, toast = ''
+    const download = page.waitForEvent('download', { timeout: 30_000 }).then(async (d) => { file = await readFile(await d.path()) }, () => {})
+    const note = page.locator('.trpg-toast', { hasText: /导出失败|已导出/ }).first()
+    const shown = note.waitFor({ timeout: 30_000 }).then(async () => { toast = await note.innerText() }, () => {})
+    await page.locator('.trpg-modal').getByRole('button', { name: '导出', exact: true }).click()
+    await shown
+    if (/已导出/.test(toast)) await download
+    if (await page.locator('.trpg-modal').count()) { await page.locator('.trpg-modal__close').last().click(); await settle(300) }
+    const text = file ? Object.entries(unzipSync(file)).map(([n, b]) => `${n}\n${Buffer.from(b).toString('latin1')}`).join('\n') : ''
+    return { file: file ? file.length : null, toast, leak: text.includes(SECRET) || toast.includes(SECRET), names: file ? Object.keys(unzipSync(file)) : [], b64: file ? file.toString('base64') : null }
+  }
+  const saveExp = await exportFromSaves('save')
+  const backupExp = await exportFromSaves('backup')
+  evidence.controlled.saveExports = { save: { ...saveExp, b64: undefined }, backup: { ...backupExp, b64: undefined } }
+  check('普通存档导出：写着令牌的原件不带出去，拒绝导出、说明哪个原件，报错不带令牌', saveExp.file === null && !saveExp.leak && /embedded-secret/.test(saveExp.toast) && /存档文件/.test(saveExp.toast), JSON.stringify(evidence.controlled.saveExports.save))
+  check('完整备份导出：同上，拒绝导出、说明哪个原件，报错不带令牌', backupExp.file === null && !backupExp.leak && /embedded-secret/.test(backupExp.toast) && /完整备份/.test(backupExp.toast), JSON.stringify(evidence.controlled.saveExports.backup))
+
+  // 正常原件不受影响：删掉那张写着令牌的图后，这个存档照样能导出，正常原件（towns.geojson 等）随档带上，读档校验通过
+  const kept = await J(`(async () => {
+    const s = map.scenes.find((x) => x.name === '内嵌令牌图')
+    if (s) await map.remove(s._id)
+    await camp.flush(); await camp.save()
+    const db = app.svc().db
+    const f = await import('/work/e2e-lib/harness.js')
+    const hashes = (await db.blobs.toArray()).map((b) => b.hash)
+    return { removed: !!s, hashes, towns: ${JSON.stringify(local?.hashes?.[0]?.[0] ?? null)} }
+  })()`)
+  const okExp = await exportFromSaves('save')
+  const reread = okExp.b64 ? await J(`(async () => { const h = await import('/work/e2e-lib/harness.js'); const bin = atob(${JSON.stringify(okExp.b64 ?? '')}); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i)
+    try { const r = h.readSaveFile(u); return { ok: true, saves: r.saves.length, blobs: [...r.blobs.keys()] } } catch (e) { return { ok: false, err: String(e.message ?? e) } } })()`) : null
+  evidence.controlled.saveExports.clean = { removed: kept.removed, file: okExp.file, toast: okExp.toast, leak: okExp.leak, reread }
+  check('正常原件照样随存档导出：删掉写着令牌的那张图后单档能导出，正常原件在包里，读档校验通过，没有令牌', kept.removed && okExp.file > 0 && !okExp.leak && reread?.ok && reread.saves === 1 && !!kept.towns && reread.blobs.includes(kept.towns), JSON.stringify(evidence.controlled.saveExports.clean).slice(0, 600))
+
   // ───── 外网（公开、无凭据） ─────
   if (external) {
     const pub = await from({ kind: 'url', url: 'https://raw.githubusercontent.com/johan/world.geo.json/master/countries/ITA.geo.json' })
@@ -310,7 +372,7 @@ try {
   }
   // WebKit 会把故意测的「对方不许跨站」那一次请求另记成页面报错（插件已接住并如实报告），只排除这一条
   const unexpected = pageErrors.filter((e) => !(/nocors\/towns\.geojson/.test(e) && /access control/i.test(e)))
-  evidence.offlineWindow = { pageErrors: offlineErrors, selfFails: [...new Set(selfFails)].slice(0, 30) }
+  evidence.offlineWindow = { pageErrors: offlineErrors, selfFails: [...new Set(selfFails)].slice(0, 30), waits: offlineWaits }
   check('断网窗口里的页面报错都来自本机测试服务器也被断开（插件自带的作者脚本取不到），没有别的原因', !offlineErrors.length || selfFails.length > 0, JSON.stringify(evidence.offlineWindow).slice(0, 600))
   check('没有中途出错', !unexpected.length, unexpected.join(' | '))
 } catch (e) {

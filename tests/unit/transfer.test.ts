@@ -8,6 +8,7 @@ import { backupStateSchema, settingsSchema } from '../../src/schemas/campaign'
 import { OTHER_OWNER, OWNER, setup, type Harness } from '../helpers/harness'
 import { withDb } from '../helpers/fixtures'
 import { TrpgDatabase } from '../../src/core/db'
+import { sha256Hex } from '../../src/core/hash'
 
 const NEW = { ...OWNER, ruleId: 'dnd5e2014', name: '龙金劫-2' }
 
@@ -240,6 +241,57 @@ describe('备份提醒', () => {
   it('宿主不支持持久存储时记录为未授予', async () => {
     await withDb(async (db) => {
       expect(await requestPersistence(db, {})).toMatchObject({ persistRequested: true, persistGranted: false })
+    })
+  })
+})
+
+describe('存档导出不带出写着令牌的地图原件（P8-2 复验阻断）', () => {
+  const TOKEN = 'FAKE-TOKEN-p82-recheck-0123456789'
+  const put = async (h: Harness, text: string) => {
+    const bytes = new TextEncoder().encode(text)
+    const hash = sha256Hex(bytes)
+    await h.db.blobs.put({ hash, bytes, mime: 'application/json', size: bytes.length, createdAt: 0 })
+    return hash
+  }
+  const withOriginal = (hash: string, name: string) => (d: Record<string, unknown>) => ({ ...d, map: { sources: [{ id: 'src1', name, files: [{ hash, path: name, asset: `trpg-asset/${hash}.json` }] }] } })
+
+  it('原件自己写着令牌：普通存档、完整备份都拒绝导出，说明是哪个原件，报错不带令牌，原件不动', async () => {
+    await withDb(async (db) => {
+      const h = await setup(db)
+      await h.campaign.startNewCampaign(NEW)
+      const text = JSON.stringify([{ name: '内嵌', background: { src: `https://h.example/emb.png?access_token=${TOKEN}` } }])
+      const hash = await put(h, text)
+      await h.campaign.updateData(OWNER.ownerKey, withOriginal(hash, 'embedded-secret.json'))
+      const { workspace } = await h.campaign.saveCurrent(OWNER.ownerKey)
+      for (const scope of [{ type: 'save', saveId: workspace.currentSaveId! }, { type: 'backup' }] as const) {
+        const err = await exportSaves(deps(h), scope).then(() => null, (e: Error) => e.message)
+        expect(err).toMatch(/embedded-secret\.json/)
+        expect(err).toMatch(/临时授权或密钥/)
+        expect(err).toMatch(scope.type === 'backup' ? /完整备份/ : /存档文件/)
+        expect(err).not.toContain(TOKEN)
+      }
+      expect(new TextDecoder().decode((await h.db.blobs.get(hash))!.bytes)).toBe(text)
+    })
+  })
+
+  it('正常原件照样随存档导出，换个空库导入后原件字节一样', async () => {
+    await withDb(async (db) => {
+      const h = await setup(db)
+      await h.campaign.startNewCampaign(NEW)
+      const text = JSON.stringify([{ name: '正常', background: { src: 'https://h.example/plain.png' } }])
+      const hash = await put(h, text)
+      await h.campaign.updateData(OWNER.ownerKey, withOriginal(hash, 'plain.json'))
+      const { workspace } = await h.campaign.saveCurrent(OWNER.ownerKey)
+      const { bytes } = await exportSaves(deps(h), { type: 'save', saveId: workspace.currentSaveId! })
+      const backup = await exportSaves(deps(h), { type: 'backup' })
+      expect(backup.bytes.length).toBeGreaterThan(0)
+      await withDb(async (db2) => {
+        const h2 = await setup(db2)
+        const rec = readSaveFile(bytes)
+        const r = await importSaves(importDeps(h2), rec, { owner: OTHER_OWNER, selectedIds: rec.saves.map((s) => s.id) })
+        expect(r.imported).toBe(1)
+        expect(new TextDecoder().decode((await h2.db.blobs.get(hash))!.bytes)).toBe(text)
+      })
     })
   })
 })

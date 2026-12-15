@@ -45,17 +45,32 @@ export function sliceMaps(b: Doc, ids: string[], state: boolean, lookup: BaseLoo
   }
   return splitMap(block, lookup)
 }
-/** 要带出去的原件里，哪些自己写着带密钥的地址（只给显示用的地址；导出前报告和打包共用）。 */
-export async function unsafeOriginals(db: TrpgDatabase, block: Doc, bundle: MapBundle): Promise<Array<{ hash: string; name: string; links: string[] }>> {
+/** 要带出去的原件里，哪些自己写着带密钥的地址（只给显示用的地址）。地图包、普通存档、完整备份、导出前报告共用这一处（P8-2）。
+ *  roots = 这次要带出去的全部内容（地图块、书架版本、存档、各卡当前数据……），在里面找来源登记的原件。 */
+export async function unsafeOriginals(db: TrpgDatabase, roots: unknown[]): Promise<Array<{ hash: string; name: string; links: string[] }>> {
   const names = new Map<string, string>()
-  for (const s of [...list(block, 'sources'), ...bundle.objects.map((o) => o.data)]) if (isObject(s) && Array.isArray(s.files)) for (const f of s.files) if (isObject(f) && typeof f.hash === 'string') names.set(f.hash, `${typeof s.name === 'string' ? s.name : ''}${typeof f.path === 'string' && f.path !== s.name ? `（${f.path}）` : ''}`)
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) { for (const x of v) walk(x); return }
+    if (!isObject(v)) return
+    if (Array.isArray(v.files)) for (const f of v.files) if (isObject(f) && typeof f.hash === 'string' && !names.has(f.hash)) names.set(f.hash, `${typeof v.name === 'string' ? v.name : ''}${typeof f.path === 'string' && f.path !== v.name ? `（${f.path}）` : ''}`)
+    for (const x of Object.values(v)) if (x && typeof x === 'object') walk(x)
+  }
+  walk(roots)
   const out: Array<{ hash: string; name: string; links: string[] }> = []
-  for (const hash of collectOriginalHashes([block, bundle.objects])) {
+  for (const hash of collectOriginalHashes(roots)) {
     const blob = await db.blobs.get(hash)
     const hit = blob ? secretLinksInBytes(blob.bytes) : []
     if (hit.length) out.push({ hash, name: names.get(hash) || hash, links: hit.map(shownUrl) })
   }
   return out
+}
+/** 共同导出边界：内容里有带密钥的地址、或原件自己写着带密钥的地址，就拒绝导出（不改原件、不悄悄删原件；报错只给去掉参数的地址）。
+ *  content = 要检查地址的地图内容；roots = 要找原件的全部内容；what = 导出成什么（写进报错）。 */
+export async function assertShareable(db: TrpgDatabase, content: unknown[], roots: unknown[], what: string): Promise<void> {
+  const inContent = secretLinksIn(content)
+  if (inContent.length) throw Error(`要导出的地图里有地址带了临时授权或密钥（${inContent.map(shownUrl).join('、')}），不能写进${what}`)
+  const unsafe = await unsafeOriginals(db, roots)
+  if (unsafe.length) throw Error(`${unsafe.map((u) => `原件「${u.name}」里写着带临时授权或密钥的地址（${u.links.join('、')}）`).join('；')}。原件按原样保存、插件不改它，所以不能带进${what}分享出去；本机的地图和原件都不受影响。要分享，请先在原文件里去掉令牌后重新导入`)
 }
 /** images false = 不带底图与参考图文件（书架侧导出可取消勾选；收的那边缺的图显示成「图片缺失」）。 */
 export async function packMaps(db: TrpgDatabase, block: Doc, bundle: MapBundle, appVersion: string, images = true) {
@@ -69,10 +84,7 @@ export async function packMaps(db: TrpgDatabase, block: Doc, bundle: MapBundle, 
   // 不带图片时也带地图原件（来源记录登记的原件是存档依据，不是可省的显示图）
   const originals = collectOriginalHashes([block, bundle.objects])
   // 内容里不许带密钥地址（P8-2：不分字段，场景、日志、来源都查）；原件自己写着密钥地址 = 不能安全拆开，不许带出去
-  const inBlock = secretLinksIn([block, bundle])
-  if (inBlock.length) throw Error(`要导出的地图里有地址带了临时授权或密钥（${inBlock.map(shownUrl).join('、')}），不能写进地图包`)
-  const unsafe = await unsafeOriginals(db, block, bundle)
-  if (unsafe.length) throw Error(`${unsafe.map((u) => `原件「${u.name}」里写着带临时授权或密钥的地址（${u.links.join('、')}）`).join('；')}。原件按原样保存、插件不改它，所以不能带进地图包分享出去；本机的地图和原件都不受影响。要分享，请先在原文件里去掉令牌后重新导入`)
+  await assertShareable(db, [block, bundle], [block, bundle.objects], '地图包')
   for (const hash of collectAssetHashes([block, bundle.objects])) {
     if (!images && !originals.has(hash)) continue
     const blob = await db.blobs.get(hash)

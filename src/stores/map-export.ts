@@ -152,7 +152,7 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string> }) {
   async function exportLinkReport(kind: 'campaign' | 'shelf', what: CampaignPick[] | string[], opts?: ShelfExportOpts): Promise<LinkReport> {
     const { block, bundle } = kind === 'campaign' ? await buildCampaign(what as CampaignPick[]) : await buildShelf(what as string[], opts!)
     // unsafe：原件自己写着带密钥的地址（不能带出去，导出会被拒绝；只给显示用的地址）
-    return { ...linkOnlyOf(block, bundle), unsafe: (await unsafeOriginals(app.svc().db, block, bundle)).map(({ name, links }) => ({ name, links })) }
+    return { ...linkOnlyOf(block, bundle), unsafe: (await unsafeOriginals(app.svc().db, [block, bundle.objects])).map(({ name, links }) => ({ name, links })) }
   }
   return { featureCount, exportOriginals, exportEntryOriginals, campaignCounts, exportCampaign, exportShelf, estimate, exportLinkReport }
 }

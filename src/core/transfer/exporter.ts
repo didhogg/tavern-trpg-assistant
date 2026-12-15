@@ -8,6 +8,7 @@ import type { SaveSlot, Workspace } from '../../schemas/campaign'
 import { refsOf } from '../map/overlay'
 import type { MapBundle, MapLibrary } from '../map/library/service'
 import type { MapWorkRecord } from '../map/library/records'
+import { assertShareable } from '../map/library/transfer'
 
 export type ExportScope = { type: 'save'; saveId: string } | { type: 'backup' }
 
@@ -128,7 +129,11 @@ export async function exportSaves(deps: ExportDeps, scope: ExportScope): Promise
   if (maps.bundle) files['maps/bundle.json'] = JSON.stringify(maps.bundle)
   if (maps.work) files['maps/work.json'] = JSON.stringify(maps.work)
   // 底本里的图片（底图、参考图）也一起带上
-  const hashes = collectAssetHashes([saves, workspaces, maps.bundle?.objects ?? [], maps.work ?? null])
+  const roots = [saves, workspaces, maps.bundle?.objects ?? [], maps.work ?? null]
+  // 和地图包同一道检查（P8-2）：地图内容里带密钥的地址、原件自己写着带密钥的地址，都不许带进存档文件
+  const mapContent = [...saves.map((s) => (s.snapshot as { map?: unknown }).map), ...workspaces.map((w) => (w.data as { map?: unknown }).map), maps.bundle, maps.work]
+  await assertShareable(deps.db, mapContent, roots, scope.type === 'backup' ? '完整备份' : '存档文件')
+  const hashes = collectAssetHashes(roots)
   for (const hash of [...hashes].sort()) {
     const blob = await deps.db.blobs.get(hash)
     if (blob) files[`blobs/${hash}`] = blob.bytes
