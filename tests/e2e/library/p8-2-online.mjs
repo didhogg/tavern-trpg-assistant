@@ -240,6 +240,25 @@ try {
   evidence.controlled.export = exp.report
   check('导出前报告：链接底图、瓦片服务都列成「只有链接」，离线不完整；包照样能导出', exp.report.offlineComplete === false && exp.report.links.some((x) => x.url === `${base}img/base.png`) && exp.report.services.length === 1 && exp.zip.startsWith('PK'), JSON.stringify(exp.report))
 
+  // ───── 确认落地后清理失败：地图已写好，结果写明「不要重试」，不抛错 ─────
+  const png = (tag) => Buffer.concat([PNG, Buffer.from(`${tag}-${Date.now()}-${Math.random()}`)]).toString('base64')
+  const cleanup = await J(`(async () => {
+    const files = [['keep.png', '${png('keep')}'], ['drop.png', '${png('drop')}']].map(([path, b]) => ({ path, file: new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], { type: 'image/png' }) }))
+    const a = await map.analyzeFiles(files)
+    const plan = map.autoPlan(a, { mode: 'new', atlas: { name: '清理测试' }, parent: null, name: '' })
+    const dropSrc = a.docs.find((d) => d.entry === 'drop.png').id
+    const lv = plan.levels.find((l) => l.base === dropSrc)
+    plan.levels = plan.levels.filter((l) => l !== lv); plan.maps = plan.maps.filter((m) => m.key !== lv.map.key)
+    const blobs = app.svc().db.blobs
+    const orig = blobs.bulkDelete
+    blobs.bulkDelete = async () => { throw new Error('模拟：删原件失败') }
+    let r = null, err = null
+    try { r = await map.placePlan(a, plan) } catch (e) { err = e.message } finally { blobs.bulkDelete = orig }
+    await camp.flush()
+    return { err, cleanup: r?.cleanup ?? null, problems: r?.problems ?? [], maps: r ? Object.values(r.maps).filter((id) => map.scenes.some((x) => x._id === id)).length : 0 }
+  })()`)
+  check('确认落地后清理原件失败：不抛错（免得重试重复），地图照样在，结果写明「不要重新导入」', !cleanup.err && cleanup.cleanup === 'failed' && cleanup.maps === 1 && /不要重新导入/.test(cleanup.problems.join()), JSON.stringify(cleanup))
+
   // ───── 外网（公开、无凭据） ─────
   if (external) {
     const pub = await from({ kind: 'url', url: 'https://raw.githubusercontent.com/johan/world.geo.json/master/countries/ITA.geo.json' })

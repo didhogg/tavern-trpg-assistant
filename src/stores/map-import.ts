@@ -55,7 +55,7 @@ interface Deps {
 const CANVAS = 4096
 
 /** 落地结果：临时编号 → 真编号（前端用它把预览里的节点对到建出来的图 / 层级）。 */
-export interface PlaceResult { first: string | null; maps: Record<string, string>; levels: Record<string, string>; atlases: Record<string, string>; sources: string[]; dropped: string[]; /** 落地时发现的问题（例：图钉指的日志分不清是哪一份）：照实写，不阻止落地。 */ problems: string[] }
+export interface PlaceResult { first: string | null; maps: Record<string, string>; levels: Record<string, string>; atlases: Record<string, string>; sources: string[]; dropped: string[]; /** 落地时发现的问题（例：图钉指的日志分不清是哪一份）：照实写，不阻止落地。 */ problems: string[]; /** 地图已写好、清理多余原件失败 = failed（不要重试导入）。 */ cleanup?: 'failed' }
 
 const isKey = (r: Ref): r is { key: string } => 'key' in r
 
@@ -254,10 +254,14 @@ export function useMapImport(d: Deps) {
     } finally {
       progress.value = null
     }
-    // 没分配的：不进存档，这一批新存的原件字节清掉
+    // 没分配的：不进存档，这一批新存的原件字节清掉。地图这时已经写好了：清理失败只照实写进结果，不抛错（抛了调用方会当成没导入、再导一次就重复）
     const dropped = unreferenced(a)
-    if (dropped.length) await d.discard(dropped)
-    res.dropped = dropped
+    if (dropped.length) {
+      try { await d.discard(dropped); res.dropped = dropped } catch (error) {
+        res.cleanup = 'failed'
+        res.problems.push(`地图已经导入完成，但清理这批没用上的 ${dropped.length} 个原件没成功（不影响地图，不要重新导入）：${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
     for (const s of new Set(Object.values(res.maps).concat(plan.puts.flatMap((x) => (x.as === 'notes' ? [] : [mapId(x.map)]))))) void d.ensureSources(s)
     if (res.first && opts.open !== false) d.open(res.first)
     return res
