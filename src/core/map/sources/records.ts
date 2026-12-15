@@ -4,7 +4,7 @@
 //   对原对象的修改在 edits 里（原子层 + 原编号 → 差别，jsonDiff 写法），原件和读取缓存都不改。
 //   读：坏的记录不进视图、列进 problems，原样留在存档里；写：只换按编号找到的那一条。
 import { z } from 'zod'
-import type { LayerSetting, OriginalFile, SourceRecord, SourceUse } from './types'
+import type { LayerSetting, OriginalFile, SourceLocation, SourceRecord, SourceUse } from './types'
 
 export type Doc = Record<string, unknown>
 
@@ -29,8 +29,15 @@ export function parseEditKey(k: string): { item: string; id: string } | null {
 }
 
 const fileSchema = z.looseObject({ hash: z.string().min(1), name: z.string(), path: z.string().min(1), size: z.number(), mime: z.string(), asset: z.string() })
+const locationSchema = z.discriminatedUnion('kind', [
+  z.looseObject({ kind: z.literal('asset') }),
+  z.looseObject({ kind: z.literal('url'), url: z.string().min(1), auth: z.looseObject({ ref: z.string().min(1) }).optional() }),
+  z.looseObject({ kind: z.literal('service'), protocol: z.string().min(1), url: z.string().min(1), auth: z.looseObject({ ref: z.string().min(1) }).optional(), options: z.record(z.string(), z.unknown()).optional() }),
+  z.looseObject({ kind: z.literal('library'), pack: z.string().min(1), ref: z.string().min(1) }),
+])
 const sourceSchema = z.looseObject({
   id: z.string().min(1),
+  location: locationSchema.optional(),
   reader: z.string().min(1),
   entry: z.string().min(1),
   deps: z.array(z.string()),
@@ -54,8 +61,9 @@ export function readSources(block: unknown): { sources: SourceDoc[]; problems: s
     const p = sourceSchema.safeParse(item)
     if (!p.success) { problems.push(`map.sources.${i}`); return }
     const d = p.data as unknown as SourceDoc
+    // 在线服务按需读，没有原件表；其余位置的入口和依赖都要在自己的原件表里
     const paths = new Set(d.files.map((f) => f.path))
-    const lost = [d.entry, ...d.deps].filter((x) => !paths.has(x))
+    const lost = d.location?.kind === 'service' ? [] : [d.entry, ...d.deps].filter((x) => !paths.has(x))
     if (lost.length) { problems.push(`map.sources.${i}：原件表里没有 ${lost.join('、')}`); return }
     sources.push(d)
   })
@@ -172,4 +180,20 @@ export function setLayerSettings(raw: unknown, targets: ReadonlyArray<{ source: 
     })
   }
   return next
+}
+
+/** 位置的统一说法（没写 = 本机资产库）。 */
+export const locationOf = (s: Pick<SourceRecord, 'location'>): SourceLocation => s.location ?? { kind: 'asset' }
+
+/**
+ * 位置能不能写进存档 / 地图包（存档和地图包都可能分享出去，所以同一条规矩）：地址只许 http(s)，地址里不许带用户名密码。
+ * 凭据只记本机凭据编号（auth.ref），编号不是密钥，收的那边没有这份凭据 = 访问失败（要凭据），不是格式不支持。
+ * 不合格 = 报错说明原因，不静默改写地址。临时授权链接（地址里自带签名）分不出来，P8-2 接在线来源时要求走本机凭据。
+ */
+export function checkLocation(loc: SourceLocation): void {
+  if (loc.kind !== 'url' && loc.kind !== 'service') return
+  let u: URL
+  try { u = new URL(loc.url) } catch { throw new Error(`地址「${loc.url}」不是合法网址`) }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error(`地址「${loc.url}」不是 http / https`)
+  if (u.username || u.password) throw new Error('地址里带了用户名或密码，不能写进存档或地图包；请改用本机凭据')
 }

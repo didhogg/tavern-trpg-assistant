@@ -30,8 +30,24 @@ export interface SourceUse {
   view?: Record<string, LayerSetting>
 }
 
+/**
+ * 数据在哪里（P8-1 架构 §3 第 8 条，驾驶员 12-15 批，可选）：和格式（reader）、用途（uses）互不决定。
+ *   没写 = asset：原件已在本机资产库（按哈希，原件表 files），这是现有全部来源的情况，不重复保存。
+ *   url：在线文件。拿到的字节照样按哈希进资产库成原件，这里记它从哪来（刷新 / 重新下载用）；交同一个读取器读。
+ *   service：在线地图服务（瓦片、按范围 / 缩放取的接口）。按需动态读，不强制下载成一个文件，原件表可以是空的。
+ *   library：资料库里已安装资料的引用（包 + 条目），原件取自资料库。
+ *   auth：访问凭据只记本机凭据的编号，密钥 / 临时授权本身不进存档和地图包（shareableLocation 去掉编号）。
+ */
+export type SourceLocation =
+  | { kind: 'asset' }
+  | { kind: 'url'; url: string; auth?: { ref: string } }
+  | { kind: 'service'; protocol: string; url: string; auth?: { ref: string }; options?: Record<string, unknown> }
+  | { kind: 'library'; pack: string; ref: string }
+
 export interface SourceRecord {
   id: string
+  /** 数据在哪里（见 SourceLocation；没写 = 本机资产库）。 */
+  location?: SourceLocation
   /** 读取器登记名（registry.ts）。 */
   reader: string
   /** 入口文件（按 path 指原件表）。 */

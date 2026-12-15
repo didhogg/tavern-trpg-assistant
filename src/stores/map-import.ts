@@ -4,6 +4,8 @@
 //   放到哪里沿用原来的归属规则：开着战役 = 只进当前战役；没开战役 = 地图库空间（进全局库要用户明确选，由外层入口决定 space）。
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
 import { levelsOf, type MapView, type SceneData } from '../core/map/data'
+import { analyzeLocation, type LocationAccess } from '../core/map/content/locations'
+import type { SourceLocation } from '../core/map/sources/types'
 import { analyzeImport, placementOf, type ImportAnalysis, type ImportInput } from '../core/map/content/import'
 import { fvttDrafts, fvttJournal, uvttDraft } from '../core/map/content/vtt'
 import type { MapContentService } from '../core/map/content/service'
@@ -65,6 +67,18 @@ export function useMapImport(d: Deps) {
     if (active) throw new Error('正在读取另一批原件')
     active = new AbortController()
     try { return await analyzeImport(svc, inputs, (step, done, total) => { progress.value = { step, done, total } }, active.signal) } finally { active = null; progress.value = null }
+  }
+
+  /**
+   * 从一个位置分析（P8-1 架构 §3 第 8 条）：在线文件、资料库引用拿到字节后和本机文件走同一个分析；在线服务按协议找读取器。
+   * access = 怎么联网 / 怎么取资料库（P8-2 接真的；现在只有测试注入模拟来源）。拿不到数据抛 AccessError，和「没有读取器」分开。
+   */
+  async function analyzeFrom(loc: SourceLocation, access: LocationAccess): Promise<ImportAnalysis> {
+    const svc = d.svc()
+    if (!svc) throw new Error('这个环境没有地图读取后台线程')
+    if (active) throw new Error('正在读取另一批原件')
+    active = new AbortController()
+    try { return await analyzeLocation(svc, loc, access, (step, done, total) => { progress.value = { step, done, total } }, active.signal) } finally { active = null; progress.value = null }
   }
 
   /** 这批里新存、而地图段里没人引用的原件哈希（落地后 / 放弃时清掉它们）。 */
@@ -249,7 +263,7 @@ export function useMapImport(d: Deps) {
   }
 
   return {
-    importStep: progress, analyzeFiles, autoPlan: auto, planView: preview, validatePlan: check, placePlan, placeFile, discardAnalysis,
+    importStep: progress, analyzeFiles, analyzeFrom, autoPlan: auto, planView: preview, validatePlan: check, placePlan, placeFile, discardAnalysis,
     cancelImport: () => { active?.abort(new Error('已取消导入')); d.svc()?.cancelBuilds() },
   }
 }

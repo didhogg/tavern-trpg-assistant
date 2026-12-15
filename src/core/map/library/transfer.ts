@@ -11,6 +11,8 @@ import { isObject } from '../../saves/state'
 import { docsOfMap } from './docs'
 import type { MapBundle } from './service'
 import type { TrpgDatabase } from '../../db'
+import { checkLocation } from '../sources/records'
+import type { SourceLocation } from '../sources/types'
 export const list = (d: Doc, k: string): Doc[] => (Array.isArray(d[k]) ? d[k].filter(isObject) : [])
 const uid = (d: Doc) => String(d._id ?? d.id)
 const unique = (rows: Doc[]) => [...new Map(rows.map((r) => [uid(r), r])).values()]
@@ -50,6 +52,8 @@ export async function packMaps(db: TrpgDatabase, block: Doc, bundle: MapBundle, 
     'maps/work.json': JSON.stringify({ map: block }),
     'maps/bundle.json': JSON.stringify(bundle),
   }
+  // 来源记录的位置不许带密钥（P8-1 架构 §3 第 8 条）：地图块和书架版本里的来源都查
+  for (const s of [...list(block, 'sources'), ...bundle.objects.map((o) => o.data)]) if (isObject(s) && isObject(s.location)) checkLocation(s.location as SourceLocation)
   // 不带图片时也带地图原件（来源记录登记的原件是存档依据，不是可省的显示图）
   const originals = collectOriginalHashes([block, bundle.objects])
   for (const hash of collectAssetHashes([block, bundle.objects])) {

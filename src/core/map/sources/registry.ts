@@ -38,6 +38,8 @@ export interface ReaderSpec {
    */
   fixedItems?: readonly string[]
   detect?: Detect
+  /** 能按需读的在线服务协议（来源位置 kind = service 时按协议找读取器）；P8-1 还没有登记任何服务读取器。 */
+  serves?: readonly string[]
 }
 
 const ascii = (b: Uint8Array, from: number, n: number): string => String.fromCharCode(...b.slice(from, from + n))
