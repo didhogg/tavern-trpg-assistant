@@ -58,6 +58,8 @@ try {
   for (const id of Object.keys(EXPECT)) {
     installed[id] = await J(`(async () => { try { const t = be.library.tasks.startAdventure(${JSON.stringify(SET)}, ${JSON.stringify(id)}); const st = await be.library.tasks.wait(t); return { status: st.status, error: st.error ?? null } } catch (e) { return { status: 'threw', error: String(e?.message ?? e) } } })()`)
   }
+  // 界面下载冒险是中英一起下（P7-7）；卸载也成对：中文那份也正式装上
+  installed.cnAVT = await J(`(async () => { try { const t = be.library.tasks.startAdventure('cn-official', 'AitFR-AVT'); const st = await be.library.tasks.wait(t); return { status: st.status, error: st.error ?? null } } catch (e) { return { status: 'threw', error: String(e?.message ?? e) } } })()`)
   evidence.install = { catalog, installed }
   check('AitFR-AVT：插件正式下载安装成功', installed['AitFR-AVT'].status === 'done', JSON.stringify(installed['AitFR-AVT']))
   const hbtd = installed.HBTD.status === 'done'
@@ -115,7 +117,29 @@ try {
   check('落地：11 个图钉都建出来了（冷启动、没预塞缓存），每个都指回 AitFR-AVT 的区块编号，不指日志', placed.notes.length === 11 && placed.notes.every((n) => n.ref?.corpus === 'AitFR-AVT' && areas.ids.includes(n.ref.area) && !n.entry), JSON.stringify(placed.notes.slice(0, 3)))
   check('落地：底图是网络链接（按库登记的图片根，和目录同一个地址），场景记着它是库里哪张图和全部候选地址', placed.bg.every((b) => b === avt.maps[0].url0) && placed.lib?.map === '03d' && placed.lib?.corpus === 'AitFR-AVT' && placed.lib?.urls?.length === avt.maps[0].urls, JSON.stringify({ bg: placed.bg, lib: placed.lib }))
   check('分析到确认落地：没下载地图大图（图片请求 0 次）', importHits === 0, imageHits.slice(0, 3).join(' | '))
+  // ───── 在哪用了 / 修改战役图 / 卸载 / 首次使用取图 / 重装 ─────
+  const uses = await J(`map.libraryMapUses({ set: ${JSON.stringify(SET)}, prop: 'adventure', corpus: 'AitFR-AVT', map: '03d' })`)
+  check('这张图在哪用了：按存档里记着的身份查到本战役这一张', uses.uses.length === 1 && uses.uses[0].where === 'campaign' && uses.uses[0].scene === placed.id, JSON.stringify(uses))
+  await ev(`(async () => { await map.rename(${JSON.stringify(placed.id)}, '翠墓（我改过名）'); await camp.flush(); await camp.save() })()`)
+  const removed = await J(`(async () => { const batch = await be.removalImpactMany([{ kind: 'official', setId: ${JSON.stringify(SET)}, adventureIds: ['AitFR-AVT'] }]); const r = await be.removalExecuteMany(batch); return { done: r.done } })()`)
+  await page.reload(); await boot(); await toMap()
+  const after = await J(`(async () => {
+    const s = map.scenes.find((x) => x._id === ${JSON.stringify(placed.id)})
+    return { name: s?.name ?? null, notes: (s?.notes ?? []).length, refs: (s?.notes ?? []).filter((n) => n.flags?.['trpg-assistant']?.libRef).length, bg: s?.levels?.[0]?.background?.src ?? null,
+      areas: await map.libraryAreas(${JSON.stringify(SET)}, 'adventure', 'AitFR-AVT', ['037']), dir: (await map.libraryCorpusMaps(${JSON.stringify(SET)}, 'adventure', 'AitFR-AVT')).state }
+  })()`)
+  evidence.uninstalled = { removed, after }
+  check('卸载冒险后：战役里的图、我的改名、11 个图钉和底图链接都还在', after.name === '翠墓（我改过名）' && after.notes === 11 && after.refs === 11 && after.bg === placed.bg[0], JSON.stringify(after))
+  check('卸载冒险后：图钉回正文如实报「没装」，库目录也报「没装」（不报没有地图）', after.areas.state === 'not-installed' && after.dir === 'not-installed', JSON.stringify(after))
+  imageHits.length = 0
+  const firstUse = await J(`(async () => { const s = map.scenes.find((x) => x._id === ${JSON.stringify(placed.id)}); const r = await map.levelImage(s._id, s.levels[0]._id); const again = await map.levelImage(s._id, s.levels[0]._id); return { state: r.state, type: r.blob?.type ?? null, from: r.from ?? null, reasons: r.reasons ?? null, again: again.state } })()`)
+  evidence.firstUse = { ...firstUse, hits: [...imageHits] }
+  check('第一次使用底图：自动从库登记的图片站取到图（真联网），再用读缓存', firstUse.state === 'fetched' && /^image\//.test(firstUse.type ?? '') && firstUse.again === 'cached', JSON.stringify(firstUse))
+  const re = await J(`(async () => { const t = be.library.tasks.startAdventure(${JSON.stringify(SET)}, 'AitFR-AVT'); const st = await be.library.tasks.wait(t); return { status: st.status, areas: await map.libraryAreas(${JSON.stringify(SET)}, 'adventure', 'AitFR-AVT', ['037']), uses: (await map.libraryMapUses({ set: ${JSON.stringify(SET)}, prop: 'adventure', corpus: 'AitFR-AVT', map: '03d' })).uses.length } })()`)
+  evidence.reinstalled = re
+  check('重装后：图钉区块又能回到正文，仍认得本战役那张图', re.status === 'done' && re.areas.state === 'ok' && !!re.areas.found['037'] && re.uses === 1, JSON.stringify(re))
   if (hbtd) {
+    await page.locator('.trpg-window nav').getByRole('button', { name: '库', exact: true }).click(); await settle(800)
     imageHits.length = 0
     const hb = await J(`(async () => {
       const a = await map.analyzeFrom(map.libraryLocation(${JSON.stringify(SET)}, 'adventure', 'HBTD'))

@@ -1079,6 +1079,19 @@ export const useMapStore = defineStore('map', () => {
     libraryChapterMaps: (set: string, prop: CorpusProp, corpus: string, chapter: number) => chapterMaps(libSvc(), set, prop, corpus, chapter),
     /** 区块编号回正文（图钉 / 区块跳到章节和小标题）。 */
     libraryAreas: (set: string, prop: CorpusProp, corpus: string, areas: string[]) => areasInCorpus(libSvc(), set, prop, corpus, areas),
+    /**
+     * 库里这张图已经在哪用了：按存档里实际记着的身份（场景 flags 的 libraryMap：资料、本、作者编号）查，不按图片哈希猜。
+     * 只查本机现在能读到的：当前空间（战役 / 地图库草稿）的地图 + 书架上已读进内存的版本；其余战役不扫描（返回里说明范围）。
+     */
+    libraryMapUses: async (ref: { set: string; prop: CorpusProp; corpus: string; map: string | null }) => {
+      const same = (s: { flags?: Record<string, unknown> } | undefined): boolean => {
+        const m = (s?.flags?.[MAP_FLAG] as { libraryMap?: { set?: unknown; prop?: unknown; corpus?: unknown; map?: unknown } } | undefined)?.libraryMap
+        return !!m && m.set === ref.set && m.prop === ref.prop && String(m.corpus).toLowerCase() === ref.corpus.toLowerCase() && (m.map ?? null) === ref.map
+      }
+      const here = scenes.value.filter((s) => same(s as { flags?: Record<string, unknown> })).map((s) => ({ where: space.value === 'library' ? 'library-draft' as const : 'campaign' as const, scene: s._id, name: s.name }))
+      const shelf = lib.bases.flatMap((b) => b.versions.flatMap((v) => { const d = lib.lookup(v); return d && same(d.scene as { flags?: Record<string, unknown> }) ? [{ where: 'shelf' as const, map: b.map, version: v, name: b.name }] : [] }))
+      return { uses: [...here, ...shelf], scope: '当前空间的地图、书架上已读进来的版本（别的战役存档不扫描）' }
+    },
     /** 库里这些图走统一导入（analyzeFrom 的资料库位置）。 */
     libraryLocation: (set: string, prop: CorpusProp, corpus: string, maps?: string[]) => ({ kind: 'library' as const, pack: set, ref: corpusRef(prop, corpus, maps) }),
   }
