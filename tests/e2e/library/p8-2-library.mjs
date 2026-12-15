@@ -104,7 +104,7 @@ try {
     return { ms: Math.round(performance.now() - t0), readers: a.docs.map((d) => d.reader), location: a.docs.map((d) => d.location ?? null), vtt: a.vtt, problems: a.problems, files: a.docs.map((d) => d.entry) }
   })()`)
   evidence.analyze = imp
-  check('从库分析：作者导出的场景当一份 FVTT 场景读出，来源位置 = 资料库这本', imp.readers.includes('fvtt') && imp.location.some((l) => l?.kind === 'library' && l.pack === SET && l.ref === 'adventure:AitFR-AVT') && Object.values(imp.vtt).some((v) => v.scenes.length === 1), JSON.stringify(imp).slice(0, 500))
+  check('从库分析：作者导出的场景当一份 FVTT 场景读出（只这一份，不造多余文件），来源位置 = 资料库这本，没存的图钉小图写在问题里', JSON.stringify(imp.readers) === '["fvtt"]' && imp.problems.some((x) => /图钉小圆图片没有存/.test(x)) && imp.location.some((l) => l?.kind === 'library' && l.pack === SET && l.ref === 'adventure:AitFR-AVT') && Object.values(imp.vtt).some((v) => v.scenes.length === 1), JSON.stringify(imp).slice(0, 500))
   const placed = await J(`(async () => {
     const r = await map.placePlan(window.__adv, map.autoPlan(window.__adv, { mode: 'new', atlas: { name: '冒险地图' }, parent: null, name: '' }))
     await camp.flush()

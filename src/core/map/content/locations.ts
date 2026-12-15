@@ -16,8 +16,8 @@ type ServiceLocation = Extract<SourceLocation, { kind: 'service' }>
 export interface LocationAccess {
   /** 在线文件：按地址取字节（凭据只给本机凭据编号，由注入方自己去取）。 */
   fetchFile?: (url: string, opts: { auth?: { ref: string }; signal?: AbortSignal }) => Promise<Blob | ArrayBuffer>
-  /** 资料库引用：取已安装资料里这一项的文件（相对路径 + 字节）。 */
-  library?: (pack: string, ref: string, signal?: AbortSignal) => Promise<ImportInput[]>
+  /** 资料库引用：取已安装资料里这一项的文件（相对路径 + 字节）；取的过程中作者那边报的问题可以一起交回（进分析结果的 problems，不造文件）。 */
+  library?: (pack: string, ref: string, signal?: AbortSignal) => Promise<ImportInput[] | { inputs: ImportInput[]; problems: string[] }>
 }
 
 /** 访问失败（拿不到数据）：和「格式不支持」分开。location 里的地址已换成显示用的（不带参数），可以放心写进日志。 */
@@ -34,19 +34,23 @@ const said = (error: unknown): string => error instanceof Error ? error.message 
 
 /** 文件型位置 → 导入输入（拿不到 = AccessError，写明是哪个位置、原因原话）。在线文件这里只取入口一份，依赖由 analyzeLocation 按入口写明的引用再取。 */
 export async function reachFiles(loc: Exclude<SourceLocation, ServiceLocation>, access: LocationAccess, signal?: AbortSignal): Promise<ImportInput[]> {
+  return (await reach(loc, access, signal)).inputs
+}
+async function reach(loc: Exclude<SourceLocation, ServiceLocation>, access: LocationAccess, signal?: AbortSignal): Promise<{ inputs: ImportInput[]; problems: string[] }> {
   if (loc.kind === 'asset') throw new Error('本机资产库里的原件已在来源记录的原件表里，直接读，不用再取')
   const where = shownLocation(loc)
   const fail = (error: unknown): never => { throw new AccessError(`${where}没取到：${said(error)}`, loc, { cause: error }) }
   if (loc.kind === 'url') {
     checkAddress(loc.url)
     if (!access.fetchFile) throw new AccessError(`${where}：这里还接不了网络`, loc)
-    try { return [{ path: fileNameOf(loc.url), file: await access.fetchFile(loc.url, { ...(loc.auth ? { auth: loc.auth } : {}), ...(signal ? { signal } : {}) }) }] } catch (error) { if (signal?.aborted) throw error; return fail(error) }
+    try { return { inputs: [{ path: fileNameOf(loc.url), file: await access.fetchFile(loc.url, { ...(loc.auth ? { auth: loc.auth } : {}), ...(signal ? { signal } : {}) }) }], problems: [] } } catch (error) { if (signal?.aborted) throw error; return fail(error) }
   }
   if (!access.library) throw new AccessError(`${where}：这里还接不了资料库`, loc)
-  let got: ImportInput[]
+  let got: ImportInput[] | { inputs: ImportInput[]; problems: string[] }
   try { got = await access.library(loc.pack, loc.ref, signal) } catch (error) { if (signal?.aborted) throw error; return fail(error) }
-  if (!got.length) throw new AccessError(`${where}里没有文件`, loc)
-  return got
+  const out = Array.isArray(got) ? { inputs: got, problems: [] } : got
+  if (!out.inputs.length) throw new AccessError(`${where}里没有文件`, loc)
+  return out
 }
 
 /** 在线文件按入口写明的相对引用补取依赖（claim 的 wanted）：只取同一网站下的相对路径，最多追三层（工程 → 数据 → 数据的附件）。 */
@@ -105,9 +109,10 @@ export async function analyzeLocation(svc: MapContentService, loc: SourceLocatio
     const loaded = state.read.ok ? { [doc.id]: await svc.open(doc, [doc]) } : {}
     return { batch, files: doc.files, docs: [doc], states: [state], loaded, vtt: {}, fresh, problems: [] }
   }
-  let inputs = await reachFiles(loc, access, signal)
+  const reached = await reach(loc, access, signal)
+  let inputs = reached.inputs
   const early: string[] = []
-  const extra: string[] = []
+  const extra: string[] = [...reached.problems]
   if (loc.kind === 'url') {
     onStep?.('取依赖', 0, 1)
     const d = await fetchDeps(svc, loc, inputs, access, signal)

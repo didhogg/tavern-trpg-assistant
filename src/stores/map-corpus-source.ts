@@ -17,7 +17,7 @@ export interface LibraryMapDeps {
 
 /** 最近一次从库里导入时作者那边报的问题（图钉对不上区块、某张图作者导入失败…）：analyzeFrom 的 problems 里也有。 */
 export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess['library']> {
-  return async (pack: string, ref: string, signal?: AbortSignal): Promise<ImportInput[]> => {
+  return async (pack: string, ref: string, signal?: AbortSignal): Promise<{ inputs: ImportInput[]; problems: string[] }> => {
     const r = parseCorpusRef(ref)
     if (!r) throw new Error(`资料库引用「${ref}」看不懂（写法：adventure:编号 或 book:编号，可加 #图编号）`)
     const { head, data } = await corpusForImport(d.lib(), pack, r.prop, r.corpus)
@@ -37,7 +37,7 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
       return { ...scene, levels, ...(scene.background && typeof scene.background === 'object' ? { background: { ...(scene.background as Record<string, unknown>), src: swap((scene.background as { src?: unknown }).src) } } : {}),
         flags: { ...flags, 'trpg-assistant': { ...(flags['trpg-assistant'] ?? {}), libraryMap: { set: pack, prop: r.prop, corpus: String(head.id), map: map.id, imageType: map.imageType, parent: map.parent, href: map.href, urls } } } }
     })
-    const note = [...got.problems, ...(got.files.length ? [`作者生成的 ${got.files.length} 个图钉小圆图片没有存：图钉以编号文字显示，位置和正文引用都在`] : [])]
-    return [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...(note.length ? [{ path: `${String(head.id)}.作者导入说明.txt`, file: new Blob([note.join('\n')], { type: 'text/plain' }) }] : [])]
+    const problems = [...got.problems, ...(got.files.length ? [`作者生成的 ${got.files.length} 个图钉小圆图片没有存：图钉以编号文字显示，位置和正文引用都在`] : [])]
+    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }], problems }
   }
 }
