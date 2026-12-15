@@ -3,8 +3,8 @@
 //   links[]（网页链接，tavern-map LayerLink 原形状）、libRefs[]（绑定库内容 = 作者原样的库标签 / 人物链接）。
 //   「相关地点」一行 = 一个目标，来源合并去重：手动关联 / 所属区域 / 笔记提及（{@area}）/ 被提及 / 被关联 / 父图入口（④ 反查）。
 import type { LayerLink, LayerLinkKind } from './tavern-map/layer-types'
-import { featureTo, regionsOf, type MapLayer } from './layers'
-import { regionChain, regionsAtPoint } from './tavern-map/layer-regions'
+import { areasOfLayers, featureTo, type MapLayer } from './layers'
+import { areaChain, areasAt } from './spatial'
 import { noteRefs, type NoteHolder } from './journal'
 import { MAP_FLAG } from './data'
 
@@ -39,13 +39,11 @@ export function areaMentions(entries: unknown): string[] {
   return [...out]
 }
 
-/** 一个点所在的区块（要素键，小 → 大，用 tavern-map regionsAtPoint + regionChain，同 placeChain）；selfId = 区块自己时只取它的上级。 */
+/** 一个点所在的区块（要素键，小 → 大，同 placeChain，含洞、多面）；self = 区块自己时只取它的上级。 */
 export function containingRegions(regionLayers: readonly MapLayer[], point: { x: number; y: number }, self?: string): string[] {
-  const keyOf = new Map<unknown, string>()
-  const regions = regionLayers.flatMap((l) => regionsOf(l).map((r) => { keyOf.set(r, `${l.id}/${r.id}`); return r }))
-  const start = self ? regions.find((r) => keyOf.get(r) === self) : regionsAtPoint(regions, point.x, point.y)[0]?.region
-  if (!start) return []
-  return regionChain(regions, start, point.x, point.y).map((r) => keyOf.get(r)!).filter((k) => k && k !== self)
+  const ix = areasOfLayers(regionLayers)
+  const start = self ? ix.areas.find((a) => a.key === self) : areasAt(ix, point.x, point.y)[0]
+  return areaChain(ix, start, point.x, point.y).map((a) => a.key).filter((k) => k !== self)
 }
 
 export type RelSource = 'manual' | 'region' | 'mention' | 'mentioned' | 'linked' | 'entrance'

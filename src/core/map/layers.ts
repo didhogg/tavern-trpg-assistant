@@ -2,11 +2,11 @@
 //   { id, scene, level?, name, kind, data: FeatureCollection（属性原样）, space?, fields, style?, source? }
 //   要素编号 = feature.id（tavern-map 的地点 / 区块 / 道路编号原样）；④ 通往 = properties.to（地图编号列表）。
 // 读：坏层不进视图、编号列进 problems，原样留在存档里；写：只改按编号找到的那一层，别的原样。
-// 计算（所在链、上级推断）交给原样搬入的 tavern-map 函数（tavern-map/layer-regions.ts），这里只在内存里转成它要的形状。
+// 计算（所在链、上级推断、附近）直接按要素原样几何算（spatial.ts，JSTS，含洞、多面）；regionsOf / streetsOf 只给现有画法用。
 import { z } from 'zod'
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 import type { LayerCategory, LayerCategoryGroup, LayerRegion, LayerStreet } from './tavern-map/layer-types'
-import { regionChain, regionsAtPoint } from './tavern-map/layer-regions'
+import { areaChain, areaIndex, areasAt, type AreaInput } from './spatial'
 
 export type LayerKind = 'region' | 'road' | 'river' | 'terrain' | 'place' | 'custom'
 /** layers[] 里的栅格层（P8-F）：不是要素层，readLayers 跳过、交 rasters.ts。 */
@@ -249,18 +249,32 @@ export function streetsOf(l: MapLayer): LayerStreet[] {
     return lines.map((line, i) => ({ id: lines.length > 1 ? `${f.id}#${i}` : f.id, name: nameValue(l, f) ?? '', ...(featureCategory(l, f) ? { type: featureCategory(l, f)! } : {}), points: line.map((p) => [p[0]!, p[1]!] as [number, number]) }))
   })
 }
-/** 一个点在哪些区块里，按上级排成链（小 → 大，例「码头区 · 深水城」），用 tavern-map 的 regionsAtPoint + regionChain。 */
-export function placeChain(regionLayers: readonly MapLayer[], point: { x: number; y: number }): string[] {
-  const regions = regionLayers.flatMap(regionsOf)
-  const hit = regionsAtPoint(regions, point.x, point.y)[0]?.region
-  if (!hit) return []
-  return regionChain(regions, hit, point.x, point.y).map((r) => r.name)
+/** 一组面图层 → 空间计算的面（要素原样几何，含洞、多面；键 = 图层编号/要素编号，上级写明的指同层要素）。同一组图层只建一次。 */
+const areaInputs = new WeakMap<MapLayer, AreaInput[]>()
+function areasOfLayer(l: MapLayer): AreaInput[] {
+  let a = areaInputs.get(l)
+  if (!a) {
+    a = l.features.map((f) => { const p = featureParent(l, f); return { key: `${l.id}/${f.id}`, name: featureName(l, f), ...(p ? { parent: `${l.id}/${p}` } : {}), geometry: f.geometry } })
+    areaInputs.set(l, a)
+  }
+  return a
 }
-/** 一个区块的上级链（不含自己，小 → 大）：写了上级列的按上级列，没写的按「大面包小面」（tavern-map regionChain 原规则）。 */
+const indexes = new WeakMap<readonly MapLayer[], ReturnType<typeof areaIndex>>()
+export function areasOfLayers(regionLayers: readonly MapLayer[]): ReturnType<typeof areaIndex> {
+  let ix = indexes.get(regionLayers)
+  if (!ix) { ix = areaIndex(regionLayers.flatMap(areasOfLayer)); indexes.set(regionLayers, ix) }
+  return ix
+}
+/** 一个点在哪些区块里，按上级排成链（小 → 大，例「码头区 · 深水城」）；洞里的点不在环绕它的面里（spatial.ts）。 */
+export function placeChain(regionLayers: readonly MapLayer[], point: { x: number; y: number }): string[] {
+  const ix = areasOfLayers(regionLayers)
+  return areaChain(ix, areasAt(ix, point.x, point.y)[0], point.x, point.y).map((r) => r.name)
+}
+/** 一个区块的上级链（不含自己，小 → 大）：写了上级列的按上级列，没写的按「大面包小面」（盖住这个点的更大的面）。 */
 export function regionParents(regionLayers: readonly MapLayer[], regionId: string, at: { x: number; y: number }): string[] {
-  const regions = regionLayers.flatMap(regionsOf)
-  const self = regions.find((r) => r.id === regionId)
-  return self ? regionChain(regions, self, at.x, at.y).slice(1).map((r) => r.name) : []
+  const ix = areasOfLayers(regionLayers)
+  const self = ix.areas.find((a) => a.key.slice(a.key.indexOf('/') + 1) === regionId)
+  return self ? areaChain(ix, self, at.x, at.y).slice(1).map((r) => r.name) : []
 }
 
 // ───────── 写（纯函数：交回新的 map 段） ─────────
