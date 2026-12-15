@@ -8,7 +8,7 @@ import { breadcrumbOf, buildTree, canSetParent, deleteImpactOf, descendantsOf, s
 import { addScene, clearPosition, deleteScene, replaceScene, setPosition, withSceneFlag } from '../../src/core/map/ops'
 import { searchItemsOf } from '../../src/core/map/search-registry'
 import { docId } from '../../src/core/map/ids'
-import { importerFor } from '../../src/core/map/import-registry'
+import { isImageFile } from '../../src/core/map/image-read'
 
 const scene = (id: string, name: string, parent?: string, extra: Record<string, unknown> = {}): SceneData =>
   ({ _id: id, name, levels: [{ _id: `${id}L`, name: '1', sort: 0, background: { src: null } }], flags: parent ? { [MAP_FLAG]: { parent } } : {}, ...extra }) as SceneData
@@ -126,10 +126,10 @@ describe('编号与导入登记表', () => {
     for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9]{16}$/)
   })
 
-  it('图片（含 SVG）认得；别的格式没登记就不认', () => {
-    expect(importerFor({ name: 'a.webp', type: '' })?.id).toBe('image')
-    expect(importerFor({ name: 'b.svg', type: 'image/svg+xml' })?.id).toBe('image')
-    expect(importerFor({ name: 'c.geojson', type: 'application/json' })).toBeNull()
+  it('图片（含 SVG）认得；别的格式不当图片', () => {
+    expect(isImageFile('a.webp', '')).toBe(true)
+    expect(isImageFile('b.svg', 'image/svg+xml')).toBe(true)
+    expect(isImageFile('c.geojson', 'application/json')).toBe(false)
   })
 })
 

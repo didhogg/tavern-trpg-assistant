@@ -99,7 +99,7 @@ export function assign(a: ImportAnalysis, plan: ImportPlan, view: MapView, sourc
   }
   if ((target.kind === 'map' || target.kind === 'level') && (isKey(target.map) ? !plan.maps.some((m) => m.key === (target.map as { key: string }).key) : !view.scenes.some((x) => x._id === (target.map as { id: string }).id))) throw new Error('目标地图不存在')
   if (target.kind === 'atlas' && (isKey(target.atlas) ? !plan.atlases.some((x) => x.key === (target.atlas as { key: string }).key) : false)) throw new Error('目标地图集不存在')
-  let p = unassign(plan, source)
+  const p = unassign(plan, source)
   const name = docName(a, source)
   const newMap = (atlas: Ref, parent: Ref | null, nm: string, extra: Partial<PlanMap> = {}): { key: string } => { const k = nextKey(p, 'map'); p.maps.push({ key: k, name: nm, atlas, parent, ...extra }); return { key: k } }
   const newLevel = (map: Ref, nm: string, extra: Partial<PlanLevel> = {}): { key: string } => { const k = nextKey(p, 'level'); p.levels.push({ key: k, map, name: nm, ...extra }); return { key: k } }

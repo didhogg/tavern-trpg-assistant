@@ -10,6 +10,7 @@ import type { useAppStore } from './app'
 import { boundsOf, featureName, type MapLayer } from '../core/map/layers'
 import { editIdsOf, legacyViews, nameFieldOf, parseSourceLayerId, sourceViews, type LoadedSource } from '../core/map/content/views'
 import { NeedsBuild } from '../core/map/content/service'
+import { mapCatalog, type MapCatalog } from '../core/map/content/catalog'
 import { READERS } from '../core/map/sources/registry'
 import { purgeLayer as purgeLayerOp, restoreLayer as restoreLayerOp } from '../core/map/content/write'
 import { DELETED, editKey, readSources, type SourceDoc } from '../core/map/sources/records'
@@ -120,6 +121,8 @@ export function useMapSources(d: Deps) {
     const l = s ? loadedSources.value.get(s.id) : undefined
     return p && s && l ? { s, l, item: p.item } : null
   }
+  /** 存档里直接存的图层（旧导入、手画）：要素就在存档里，按页 / 按编号取同一个入口。 */
+  const storedLayer = (layerId: string): MapLayer | undefined => (parseSourceLayerId(layerId) ? undefined : legacyViews(d.raw.value).layers.find((l) => l.id === layerId))
   /** 缓存对象 → 叠上修改的要素（删掉的 = null）。 */
   function composed(s: SourceDoc, item: string, o: SourceObject): { id: string; geometry: unknown; properties: Record<string, unknown> } | null {
     const e = (s.edits ?? {})[editKey(item, o.id)]
@@ -133,12 +136,16 @@ export function useMapSources(d: Deps) {
   }
   /** 一层的一页对象（列表、属性预览：按页读缓存，叠上修改；删掉的不出）。 */
   async function sourcePage(layerId: string, offset: number, limit: number) {
+    const own = storedLayer(layerId)
+    if (own) return own.features.slice(offset, offset + limit).map((f) => ({ id: f.id, geometry: f.geometry, properties: f.properties }))
     const x = layerSource(layerId)
     if (!x) throw new Error('这一层还没打开')
     return (await svc()!.page(x.l, x.item, offset, limit)).map((o) => composed(x.s, x.item, o)).filter(Boolean)
   }
   /** 按原编号取一个对象（叠上修改）。 */
   async function sourceObject(layerId: string, id: string) {
+    const own = storedLayer(layerId)
+    if (own) { const f = own.features.find((t) => t.id === id); return f ? { id: f.id, geometry: f.geometry, properties: f.properties } : null }
     const x = layerSource(layerId)
     if (!x) throw new Error('这一层还没打开')
     const o = await svc()!.get(x.l, x.item, id)
@@ -250,20 +257,47 @@ export function useMapSources(d: Deps) {
     d.write((map) => purgeLayerOp(map, layerId))
   }
 
-  /** 一张图上全部来源的内容盘点：每条来源的每个子层（底图类、没几何的都在），读取器原样说法、数量、读到哪、问题。界面放哪由设计定。 */
-  function contentOf(sceneId: string) {
-    return sources.value.filter((s) => s.uses.some((u) => u.scene === sceneId)).map((s) => {
-      const l = loadedSources.value.get(s.id)
-      const err = sourceErrors.value.get(s.id)
-      return {
-        id: s.id, name: s.name, reader: s.reader, entry: s.entry, deps: s.deps, parent: s.parent ?? null, uses: s.uses.filter((u) => u.scene === sceneId).map((u) => ({ as: u.as, level: u.level ?? null })),
-        files: s.files.map((f) => ({ path: f.path, size: f.size, hash: f.hash })),
-        state: err ? (err.needsBuild ? 'needs-build' : 'error') : l ? 'open' : 'closed', error: err?.message ?? null,
-        items: (l?.items ?? []).map((it) => ({ key: it.key, name: it.name, kind: it.kind, family: it.family, count: it.count ?? null, loaded: l!.objects.has(it.key) ? 'all' : (l!.pins?.get(it.key)?.length ? 'some' : 'none'), problems: it.problems ?? [] })),
-        root: l?.root ?? null,
+  // ───────── 整张图的内容目录（数据地基修复：所有页面只从这里问「这张图有什么」） ─────────
+  /** 打开一张图上全部来源的读取目录（只读目录，不读对象；缓存不在不偷偷重建）。任何一张图都能开，不限当前图。 */
+  async function openCatalog(sceneId: string): Promise<void> {
+    const s0 = svc()
+    if (!s0) return
+    const all = sources.value
+    for (const s of all.filter((x) => !x.parent && x.reader !== 'none' && x.uses.some((u) => u.scene === sceneId))) {
+      if (loadedSources.value.has(s.id)) continue
+      try {
+        const l = await s0.open(s, all)
+        if (!loadedSources.value.has(s.id)) loadedSources.value = new Map(loadedSources.value).set(s.id, l)
+        setError(s.id, null)
+      } catch (error) {
+        setError(s.id, { message: error instanceof Error ? error.message : String(error), needsBuild: error instanceof NeedsBuild })
       }
-    })
+    }
+  }
+  /** 本战役里一张图的内容目录（同步，按已打开的目录算；没打开的来源 state = closed）。 */
+  function catalog(sceneId: string): MapCatalog | null {
+    const scene = d.scenes.value.find((x) => x._id === sceneId)
+    if (!scene) return null
+    return mapCatalog({ scene, scenes: d.scenes.value, layers: isObject(d.raw.value) ? d.raw.value.layers : undefined, sources: sources.value, loaded: (id) => loadedSources.value.get(id), error: (id) => sourceErrors.value.get(id), fixedOf })
+  }
+  // 书架某一版：用那一版自己的文档；读取目录按「版本|来源」分开记，不和本战役、别的版本串
+  const versionLoaded = shallowRef(new Map<string, LoadedSource>())
+  const versionErrors = shallowRef(new Map<string, { message: string; needsBuild: boolean }>())
+  async function openVersionCatalog(version: string, docs: { sources?: unknown }): Promise<void> {
+    const s0 = svc()
+    if (!s0) return
+    const { sources: list } = readSources(docs)
+    for (const s of list.filter((x) => !x.parent && x.reader !== 'none')) {
+      const k = `${version}|${s.id}`
+      if (versionLoaded.value.has(k)) continue
+      try { const l = await s0.open(s, list); versionLoaded.value = new Map(versionLoaded.value).set(k, l) }
+      catch (error) { versionErrors.value = new Map(versionErrors.value).set(k, { message: error instanceof Error ? error.message : String(error), needsBuild: error instanceof NeedsBuild }) }
+    }
+  }
+  function versionCatalog(version: string, docs: { scene: unknown; layers?: unknown; sources?: unknown }): MapCatalog {
+    const scene = docs.scene as SceneData
+    return mapCatalog({ scene, scenes: [scene], layers: docs.layers, sources: readSources(docs).sources, loaded: (id) => versionLoaded.value.get(`${version}|${id}`), error: (id) => versionErrors.value.get(`${version}|${id}`), fixedOf })
   }
 
-  return { dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer, contentOf }
+  return { catalog, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
 }

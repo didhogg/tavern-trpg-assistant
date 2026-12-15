@@ -137,7 +137,7 @@ try {
     return { n:c.features, size:c.bytes, zip:Array.from(bytes) }
   })()`)
   const entries = (await import('fflate')).unzipSync(Uint8Array.from(report.zip))
-  check('统计与原件 ZIP 解包校验', report.n === 35 && report.size > 0 && Object.keys(entries).length === 1 && createHash('sha256').update(Object.values(entries)[0]).digest('hex') === want['places.kml'])
+  check('统计与原件 ZIP 解包校验', report.n === 35 && report.size > 0 && Object.keys(entries).length === 1 && createHash('sha256').update(Object.values(entries)[0]).digest('hex') === want['places.kml'], JSON.stringify({ n: report.n, size: report.size, files: Object.keys(entries) }))
   await ev(`map.removeLayer(${JSON.stringify(L.id)})`)
   check('移除后有恢复记录', await ev(`map.removedLayers.some(l=>l.id===${JSON.stringify(L.id)})`))
   await ev(`map.restoreLayer(${JSON.stringify(L.id)})`)

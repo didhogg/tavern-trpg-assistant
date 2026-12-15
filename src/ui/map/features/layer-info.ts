@@ -10,11 +10,11 @@ export function fieldNames(l: MapLayer): string[] {
   if (f && typeof f === 'object') return Object.keys(f)
   return [...new Set(l.features.slice(0, 200).flatMap((x) => Object.keys(x.properties ?? {})))]
 }
-/** 格式的人话名：新来源按读取器；手画 / 早期导入按旧种类。 */
+/** 格式的人话名：读取器登记的名字；手画；存档里直接存的图层用它存着的种类名（和「文件与数据」同一种说法）。 */
 export function layerFormat(l: MapLayer): string {
   if (l.meta) return formatOf(l.meta.reader, l.meta.deps[0] ?? l.meta.originalName)
   if (l.origin?.type === 'drawn') return '手画'
-  return l.kind ? `早期导入 · ${kindLabel(l.kind)}` : SOURCE_FEATURE.label
+  return l.kind ? kindLabel(l.kind) : SOURCE_FEATURE.label
 }
 /** 数量：读取器报不出 = 数量未知（不是 0）。 */
 export const countText = (l: MapLayer): string => (l.count === null ? '数量未知' : `${l.count ?? l.features.length} 项`)

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { openSqlite } from '../../src/core/map/sqlite'
 import { parseGeoPackage } from '../../src/core/map/vendor/loaders-geopackage/parse-geopackage'
-import { fvttScenesOf } from '../../src/core/map/import-registry'
+import { fvttScenesOf } from '../../src/core/map/sources/readers/json'
 
 const TORIL = '/Users/xxx/DND- reference（DO NO DELETE！）/地图数据/Toril GIS地图数据'
 const GPKG = `${TORIL}/toril_gis_layers.gpkg`

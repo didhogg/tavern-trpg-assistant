@@ -22,7 +22,7 @@ import { REL_FIELDS } from '../core/map/relations'
 import { georefFromPoints, georefFromRanges, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
 import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
-import { importerFor, type MapImport } from '../core/map/import-registry'
+import { readImageFile, type ImageImport } from '../core/map/image-file'
 import { buildNearby, nearbyIndex, nearbyRadiusFraction, landing } from '../core/map/nearby'
 import { positionChain } from '../core/map/position-chain'
 import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
@@ -280,7 +280,7 @@ export const useMapStore = defineStore('map', () => {
   const flagsFor = (parent: string | null, source: string | null) => ({ [MAP_FLAG]: { ...(parent ? { parent } : {}), ...(source ? { source } : {}), ...(space.value === 'campaign' ? { born: 'campaign' } : {}) } })
 
   /** 新建一张图（空白或带底图），交回新编号；建好就切过去。atlas 不给 = 当前地图集（一个集都没有 → 自动建「默认地图集」）。 */
-  async function create(input: { name: string; parent: string | null; atlas?: string | null; image?: MapImport | null; size?: { width: number; height: number } }): Promise<string> {
+  async function create(input: { name: string; parent: string | null; atlas?: string | null; image?: ImageImport | null; size?: { width: number; height: number } }): Promise<string> {
     const folder = input.atlas ?? atlasId.value ?? await createAtlas(DEFAULT_ATLAS_NAME)
     if (!atlasList.value.some((a) => a._id === folder)) throw new Error('地图集不存在')
     if (input.parent) {
@@ -300,15 +300,14 @@ export const useMapStore = defineStore('map', () => {
 
 
   /** 真正导入一个文件（存图片），交回合同要的东西。 */
-  async function readFile(file: File): Promise<MapImport> {
-    const importer = importerFor(file)
-    if (!importer) throw new Error(`这个格式还不能导入：${file.name}`)
-    return importer.read(file, { storeBytes: (bytes, mime) => app.svc().assets.storeBytes(bytes, mime) })
+  /** 一张图片直接当底图用（建空白图后放图、测试建图）：读尺寸、存进资产库。导入文件请走 placeFile / 导入工作台（会留原件记录）。 */
+  async function readFile(file: File): Promise<ImageImport> {
+    return readImageFile(file, (bytes, mime) => app.svc().assets.storeBytes(bytes, mime))
   }
 
 
   /** 图片自带的配准换到这张图上（图片铺满整张场景；场景尺寸和图片不同 = 配准跟着缩放）。scene = null 表示场景就照图片尺寸建。 */
-  const georefFor = (scene: SceneData | null, image: MapImport): Georef | undefined => {
+  const georefFor = (scene: SceneData | null, image: ImageImport): Georef | undefined => {
     if (!image.georef) return undefined
     if (!scene?.width || !scene.height) return image.georef
     return scaleGeoref(image.georef, scene.width / image.width, scene.height / image.height)
@@ -391,7 +390,7 @@ export const useMapStore = defineStore('map', () => {
   function setAtlasOrder(order: 'manual' | 'name'): void { if (local.value) local.value.atlasOrder = order }
 
   /** 换某层底图；空白图第一次放底图时顺带把场景尺寸设成图片尺寸。 */
-  async function setLevelImage(id: string, levelId: string, image: MapImport): Promise<void> {
+  async function setLevelImage(id: string, levelId: string, image: ImageImport): Promise<void> {
     const before = sceneOrThrow(id)
     const wasBlank = isBlank(before)
     await edit(id, (s) => ({
@@ -409,7 +408,7 @@ export const useMapStore = defineStore('map', () => {
   }
 
   /** 加一层（官方默认名），可带底图；加完切到新层。 */
-  async function addLevel(id: string, image?: MapImport | null): Promise<string> {
+  async function addLevel(id: string, image?: ImageImport | null): Promise<string> {
     const before = sceneOrThrow(id)
     const levelId = docId()
     const wasBlank = isBlank(before)
@@ -1057,7 +1056,7 @@ export const useMapStore = defineStore('map', () => {
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原件「${f.path}」`); return b.bytes },
     byId, view, createAtlas, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, open,
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
-    discard: async (hashes) => { await app.svc().db.blobs.bulkDelete([...hashes]) },
+    discard: async (hashes) => { await app.svc().db.blobs.bulkDelete([...hashes]) }, setPlayerImage,
   })
   const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
   /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */
@@ -1085,7 +1084,7 @@ export const useMapStore = defineStore('map', () => {
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,
-    setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, searchFeatures: src.searchFeatures, removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, contentOf: src.contentOf,
+    setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, searchFeatures: src.searchFeatures, removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })

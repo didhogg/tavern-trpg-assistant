@@ -19,7 +19,7 @@ const nearby = ref<'keep' | 'on' | 'off' | 'reset'>('keep')
 const coords = ref<'keep' | 'data' | 'pixel'>('keep')
 const nameField = ref('')
 const chosen = computed(() => layers.value.filter((l) => picked.value.has(l.id)))
-const hasLegacy = computed(() => chosen.value.some((l) => !l.id.startsWith('src.')))
+const hasLegacy = computed(() => chosen.value.some((l) => !l.caps?.coords))
 const changed = computed(() => nearby.value !== 'keep' || coords.value !== 'keep' || !!nameField.value.trim())
 function apply(): void {
   const ids = chosen.value.map((l) => l.id)
@@ -29,7 +29,7 @@ function apply(): void {
     if (nearby.value !== 'keep') patch.nearby = nearby.value === 'reset' ? undefined : nearby.value === 'on'
     if (nameField.value.trim()) patch.name = nameField.value.trim()
     if (Object.keys(patch).length || nearby.value === 'reset') map.setSpatial(ids, patch)
-    if (coords.value !== 'keep') map.setSpatial(ids.filter((x) => x.startsWith('src.')), { coords: coords.value === 'pixel' ? 'pixel' : undefined })
+    if (coords.value !== 'keep') map.setSpatial(chosen.value.filter((l) => l.caps?.coords).map((l) => l.id), { coords: coords.value === 'pixel' ? 'pixel' : undefined })
     toast.push('success', `已改 ${ids.length} 层`)
     modal.close(true)
   } catch (e) { reportError(e, '批量设置没成功') }
@@ -48,7 +48,7 @@ function apply(): void {
     </div>
     <p class="map-pos__hint">下面的设置只改已选的层；选「保持不变」的项不动各层原来的设置。</p>
     <div class="map-form__row"><span class="map-form__label">在「附近」列表里出现</span><Segmented v-model="nearby" :options="[{ value: 'keep', label: '保持不变' }, { value: 'on', label: '出现' }, { value: 'off', label: '不出现' }, { value: 'reset', label: '恢复默认' }]" label="附近" data-testid="map-batch-nearby" /></div>
-    <div class="map-form__row"><span class="map-form__label">坐标怎么对到底图上（只改导入的数据层{{ hasLegacy ? '；早期的层导入时已定，不改' : '' }}）</span><Segmented v-model="coords" :options="[{ value: 'keep', label: '保持不变' }, { value: 'data', label: '按数据坐标' }, { value: 'pixel', label: '直接按底图位置' }]" label="坐标" /></div>
+    <div class="map-form__row"><span class="map-form__label">坐标怎么对到底图上（只改导入的数据层{{ hasLegacy ? '；有的层坐标已按底图存好，不改' : '' }}）</span><Segmented v-model="coords" :options="[{ value: 'keep', label: '保持不变' }, { value: 'data', label: '按数据坐标' }, { value: 'pixel', label: '直接按底图位置' }]" label="坐标" /></div>
     <label class="map-form__row"><span class="map-form__label">显示名字用哪一列（留空 = 保持不变）</span><input v-model="nameField" class="map-input" type="text" maxlength="80" placeholder="例：name_zh"></label>
     <div class="map-actions">
       <button class="trpg-btn" type="button" @click="modal.close(true)">取消</button>

@@ -42,7 +42,7 @@ export async function purgeFromBin(layerId: string): Promise<void> {
   const map = useMapStore()
   const l = map.removedLayers.find((x) => x.id === layerId)
   if (!l) return
-  const src = layerId.startsWith('src.')
+  const src = l.caps?.original === 'has'
   const ok = await askConfirm({
     title: '彻底删除', danger: true, confirmLabel: '彻底删除',
     message: `彻底删除「${l.name}」？删除后不能从回收站找回。`,
@@ -55,10 +55,11 @@ export async function purgeFromBin(layerId: string): Promise<void> {
 /** 下载一层所在文件的原始文件（.zip，只含原件、不含修改）。 */
 export async function downloadOriginal(layerId: string): Promise<void> {
   const map = useMapStore()
-  const p = map.allLayers.find((x) => x.id === layerId)?.origin?.source
-  if (!p) return
-  const name = map.mapSources.find((s) => s.id === p)?.name ?? '原始文件'
-  try { downloadBytes(await map.exportOriginals([p]), `${name}-原始文件.zip`) } catch (e) { reportError(e, '下载原始文件没成功') }
+  const l = map.allLayers.find((x) => x.id === layerId)
+  if (!l || l.caps?.original !== 'has') return
+  const p = l.origin?.source
+  const name = (p ? map.mapSources.find((s) => s.id === p)?.name : l.source?.label) ?? l.name
+  try { downloadBytes(await map.exportEntryOriginals([{ name, source: p ? { id: p } : null, refs: l.source }]), `${name}-原始文件.zip`) } catch (e) { reportError(e, '下载原始文件没成功') }
 }
 
 /** 一层的表格（翻页看原对象 + 本战役的修改）。 */

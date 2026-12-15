@@ -188,7 +188,7 @@ try {
   await shot('04-QGIS导入预览')
   await submit()
   await page.waitForFunction(`(${pinia})._s.get('map').allLayers.filter(l => l.scene === (${pinia})._s.get('map').current._id && l.origin?.type === 'source').length > 10`, null, { timeout: 120_000 }).catch(async (e) => {
-    console.log('诊断', JSON.stringify(await evj(`({ content: map.contentOf(map.current._id).map(c => ({ name: c.name, reader: c.reader, uses: c.uses, state: c.state, error: c.error, items: c.items.length })), errs: [...map.sourceErrors.entries()], layers: map.allLayers.filter(l => l.scene === map.current._id).length, scene: { w: map.current.width, h: map.current.height, lv: map.current.levels?.length, geo: !!map.current.levels?.[0]?.flags?.['trpg-assistant']?.georef } })`)).slice(0, 1500))
+    console.log('诊断', JSON.stringify(await evj(`({ content: (map.mapContent(map.current._id)?.groups ?? []).flatMap(g => g.entries).map(e => ({ name: e.name, format: e.format, role: e.role, state: e.state, error: e.error, parts: e.parts.length })), errs: [...map.sourceErrors.entries()], layers: map.allLayers.filter(l => l.scene === map.current._id).length, scene: { w: map.current.width, h: map.current.height, lv: map.current.levels?.length, geo: !!map.current.levels?.[0]?.flags?.['trpg-assistant']?.georef } })`)).slice(0, 1500))
     throw e
   })
   const qgsNames = [...qgsBuf.toString('utf8').matchAll(/<layer-tree-layer [^>]*name="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, '&'))

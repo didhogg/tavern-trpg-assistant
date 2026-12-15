@@ -7,7 +7,7 @@ import { probeVideo } from '../sources/client'
 import { sourceDoc, type SourceDoc } from '../sources/records'
 import type { OriginalFile, SourceRecord } from '../sources/types'
 import type { Georef } from '../georef'
-import type { ImageImport } from '../import-registry'
+import type { ImageImport } from '../image-file'
 import type { MapContentService, SourceState } from './service'
 import type { LoadedSource } from './views'
 
@@ -34,13 +34,21 @@ export interface VttContent { scenes: Array<{ id: string; name: string; levels: 
 /** 没有读取器的原件：照样保存，状态如实写。 */
 export const NO_READER = 'none'
 
+/** 导入出错时写明停在哪一步（保存原件 / 认格式 / 读取），原因照原话；取消不改写。 */
+async function atStep<T>(step: string, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  try { return await run() } catch (error) {
+    if (signal?.aborted) throw error
+    throw new Error(`「${step}」这一步没成功：${error instanceof Error ? error.message : String(error)}`, { cause: error })
+  }
+}
+
 export async function analyzeImport(svc: MapContentService, inputs: readonly ImportInput[], onStep?: (step: string, done: number, total: number) => void, signal?: AbortSignal): Promise<ImportAnalysis> {
   const batch = docId()
   onStep?.('保存原件', 0, inputs.length)
-  const { files, added } = await svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file })))
+  const { files, added } = await atStep('保存原件', () => svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file }))), signal)
   signal?.throwIfAborted()
   onStep?.('认格式', 0, 1)
-  const claim = await svc.reader().claim(files)
+  const claim = await atStep('认格式', () => svc.reader().claim(files), signal)
   const records: SourceRecord[] = [...claim.sources, ...claim.unread.map((p): SourceRecord => ({ id: crypto.randomUUID(), reader: NO_READER, entry: p, deps: [], open: {}, uses: [], view: {} }))]
   // 工程引用的文件：既当工程的依赖，也各自一条来源，指回工程（不单独挂到图上，图上只显示工程的图层）
   const parentOf = new Map<string, string>()

@@ -8,10 +8,10 @@ import { analyzeImport, placementOf, type ImportAnalysis, type ImportInput } fro
 import { fvttDrafts, fvttJournal, uvttDraft } from '../core/map/content/vtt'
 import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
-import { putSources, useKeyOf, type SourceDoc } from '../core/map/sources/records'
+import { putSources, releaseBaseUse, useKeyOf, type SourceDoc } from '../core/map/sources/records'
 import { crsOf } from '../core/map/content/views'
 import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
-import type { ImageImport } from '../core/map/import-registry'
+import type { ImageImport } from '../core/map/image-file'
 import type { Georef } from '../core/map/georef'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import type { OriginalFile, SourceUse } from '../core/map/sources/types'
@@ -42,6 +42,8 @@ interface Deps {
   restore: (map: unknown) => void
   /** 从资产库删掉这些原件字节（只交这一批新存、且确认没人引用的）。 */
   discard: (hashes: readonly string[]) => Promise<void>
+  /** 设 / 清某层的玩家版（沿用现有玩家版字段）。 */
+  setPlayerImage: (id: string, levelId: string, src: string | null) => Promise<void>
 }
 
 /** 只有数据、没有底图图片时空白画布的宽（像素）；高按数据范围的比例。 */
@@ -88,7 +90,7 @@ export function useMapImport(d: Deps) {
    * 中途任何一步出错 = 地图段整个退回导入前的样子（这次新建的地图集、图、层级、笔记一起退），原件留着可重试。
    * 成功后：没分配到任何地图 / 层级的来源不进存档，它这一批新存的原件字节清掉。
    */
-  async function placePlan(a: ImportAnalysis, plan: ImportPlan): Promise<PlaceResult> {
+  async function placePlan(a: ImportAnalysis, plan: ImportPlan, opts: { open?: boolean } = {}): Promise<PlaceResult> {
     const svc = d.svc()
     if (!svc) throw new Error('这个环境没有地图读取后台线程')
     const problems = check(a, plan)
@@ -202,6 +204,9 @@ export function useMapImport(d: Deps) {
         if (!sc || (u.level && !levelsOf(sc).some((x) => x._id === u.level))) throw new Error(`「${s.name}」要挂的地图或层级没建出来`)
       }
       if (placed.length) d.write((map) => putSources(map, placed))
+      // 换底图：这一层原来那份底图的用途解除（只这一处），免得一层挂两份底图
+      const mine = new Set(placed.map((x) => x.id))
+      for (const put of plan.puts) if (put.as === 'base') d.write((map) => releaseBaseUse(map, put.map.id, put.level.id, mine))
       res.sources = placed.map((x) => x.id)
     } catch (error) {
       d.restore(before)
@@ -214,12 +219,37 @@ export function useMapImport(d: Deps) {
     if (dropped.length) await d.discard(dropped)
     res.dropped = dropped
     for (const s of new Set(Object.values(res.maps).concat(plan.puts.flatMap((x) => (x.as === 'notes' ? [] : [mapId(x.map)]))))) void d.ensureSources(s)
-    if (res.first) d.open(res.first)
+    if (res.first && opts.open !== false) d.open(res.first)
     return res
   }
 
+  /**
+   * 快捷选图（地图设置里的换图、加一层、玩家版）：和导入工作台同一套识别，不弹工作台。
+   *   base = 换这一层的底图（同一个放置事务：原件保存、来源记录、原来那份底图的用途解除）；add = 加一层并以它当底图；
+   *   player = 玩家版：同一套识别认出是图片后，只写现有的玩家版字段（不加用途类型、不动主底图）。
+   * 认不出能当底图的图片：如实说原因，这一批新存的原件清掉，地图不动。
+   */
+  async function placeFile(file: File, t: { scene: string; level: string | null; as: 'base' | 'add' | 'player' }): Promise<void> {
+    const a = await analyzeFiles([{ path: file.name, file }])
+    const img = placementOf(a).levels[0]
+    if (!img) {
+      await discardAnalysis(a)
+      const st = a.states[0]
+      throw new Error(st && !st.read.ok ? `「${file.name}」${st.read.reason}` : `「${file.name}」不是能当底图显示的图片（原件可以从「导入」挂到图上保存）`)
+    }
+    if (t.as === 'player') {
+      if (!t.level) throw new Error('要指定是哪一层的玩家版')
+      try { await d.setPlayerImage(t.scene, t.level, img.image.src) } catch (e) { await discardAnalysis(a); throw e }
+      return
+    }
+    const plan: ImportPlan = t.as === 'base'
+      ? { atlases: [], maps: [], levels: [], puts: [{ source: img.source, as: 'base', map: { id: t.scene }, level: { id: t.level! } }] }
+      : { atlases: [], maps: [], levels: [{ key: 'L1', map: { id: t.scene }, name: img.name, base: img.source }], puts: [] }
+    await placePlan(a, plan, { open: false })
+  }
+
   return {
-    importStep: progress, analyzeFiles, autoPlan: auto, planView: preview, validatePlan: check, placePlan, discardAnalysis,
+    importStep: progress, analyzeFiles, autoPlan: auto, planView: preview, validatePlan: check, placePlan, placeFile, discardAnalysis,
     cancelImport: () => { active?.abort(new Error('已取消导入')); d.svc()?.cancelBuilds() },
   }
 }

@@ -74,12 +74,8 @@ async function onPick(e: Event): Promise<void> {
   const f = (e.target as HTMLInputElement).files?.[0]
   const job = pending; pending = null
   if (!f || !job) return
-  await run('放图没成功', async () => {
-    const image = await map.readFile(f)
-    if (job.kind === 'add') await map.addLevel(props.sceneId, image)
-    else if (job.kind === 'image' && job.level) await map.setLevelImage(props.sceneId, job.level, image)
-    else if (job.level) await map.setPlayerImage(props.sceneId, job.level, image.src)
-  })
+  // 和导入同一套识别与放置（原件保存、进「文件与数据」；换图只解除被换掉的那一处）
+  await run('放图没成功', () => map.placeFile(f, { scene: props.sceneId, level: job.level, as: job.kind === 'add' ? 'add' : job.kind === 'image' ? 'base' : 'player' }))
 }
 const addBlankLevel = () => void run('加楼层没成功', () => map.addLevel(props.sceneId, null))
 const clearPlayer = (l: LevelData) => void run('清除玩家版没成功', () => map.setPlayerImage(props.sceneId, l._id, null))

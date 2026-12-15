@@ -6,7 +6,7 @@ import { useMapLibraryStore } from './map-library'
 import { TrpgError } from '../core/errors'
 import { isObject } from '../core/saves/state'
 import { patchesOf, refsOf, type BaseDocs, type Composed, type Doc, type MapPatch, type MapRef } from '../core/map/overlay'
-import { entriesOf, pushBlockers, type EntryKind, type RebaseConflict } from '../core/map/library/merge'
+import { ENTRY_KINDS, entriesOf, pushBlockers, type EntryKind, type RebaseConflict } from '../core/map/library/merge'
 import { baseOf } from '../core/map/base'
 import { initialLevelOf, type SceneData } from '../core/map/data'
 import type { MapHolder } from '../core/map/library/service'
@@ -21,7 +21,8 @@ export interface MapBaselineDeps {
 }
 
 /** 两个版本之间按条目种类数的变化（新增 / 修改 / 删除）。 */
-export type ChangeCounts = Record<EntryKind, { added: number; changed: number; removed: number }>
+/** file = 地图文件的原件内容（按来源里的路径和哈希比）；source = 地图文件这条记录本身（挂在哪、设置、名字）。 */
+export type ChangeCounts = Record<EntryKind | 'file', { added: number; changed: number; removed: number }>
 export interface BaselineInfo {
   map: string
   name: string
@@ -53,9 +54,17 @@ export interface RebindCheck {
 
 const arr = (d: Doc, k: string): Doc[] => (Array.isArray(d[k]) ? ((d[k] as unknown[]).filter(isObject) as Doc[]) : [])
 const idOf = (d: unknown): string => (isObject(d) ? String(d._id ?? d.id ?? '') : '')
-const KINDS: EntryKind[] = ['scene', 'layer', 'feature', 'note', 'nfolder']
+const KINDS: Array<EntryKind | 'file'> = [...ENTRY_KINDS, 'file']
 const same = (a: Doc, b: Doc): boolean => JSON.stringify(a) === JSON.stringify(b)
+type FileRow = { path: string; hash: string }
+const filesOf = (d: Doc): FileRow[] => (Array.isArray(d.files) ? (d.files as unknown[]).filter(isObject).map((f) => ({ path: String(f.path ?? ''), hash: String(f.hash ?? '') })) : [])
+/** 地图文件记录去掉原件表：原件的变化单算在 file 里，不重复算进记录。 */
+const withoutFiles = (d: Doc): Doc => { const { files: _f, ...rest } = d; return rest }
 
+/**
+ * 两版之间按官方编号 / 稳定编号数变化。地图文件分两层：记录本身（挂在哪、设置、名字）和它的原件（按路径 + 哈希）：
+ *   同路径换了内容 = 修改；同内容换了路径（改名、挪文件夹）= 修改，不算一删一增；只改挂的地方不算原件变化。
+ */
 export function countChanges(a: BaseDocs, b: BaseDocs): ChangeCounts {
   const out = Object.fromEntries(KINDS.map((k) => [k, { added: 0, changed: 0, removed: 0 }])) as ChangeCounts
   const o = entriesOf(a),
@@ -63,9 +72,20 @@ export function countChanges(a: BaseDocs, b: BaseDocs): ChangeCounts {
   for (const [key, e] of n) {
     const was = o.get(key)
     if (!was) out[e.kind].added++
-    else if (!same(was.doc, e.doc)) out[e.kind].changed++
+    else if (e.kind === 'source' ? !same(withoutFiles(was.doc), withoutFiles(e.doc)) : !same(was.doc, e.doc)) out[e.kind].changed++
   }
   for (const [key, e] of o) if (!n.has(key)) out[e.kind].removed++
+  // 原件：同一条地图文件记录里逐个比；新增 / 删掉的记录，它的原件整份算新增 / 删除
+  for (const key of new Set([...o.keys(), ...n.keys()])) {
+    if (!key.startsWith('source:')) continue
+    const before = o.get(key) ? filesOf(o.get(key)!.doc) : [], after = n.get(key) ? filesOf(n.get(key)!.doc) : []
+    const left = new Map(before.map((f) => [f.path, f.hash])), right = new Map(after.map((f) => [f.path, f.hash]))
+    const gone = before.filter((f) => !right.has(f.path)), added = after.filter((f) => !left.has(f.path))
+    for (const f of after) if (left.has(f.path) && left.get(f.path) !== f.hash) out.file.changed++
+    const goneHashes = gone.map((f) => f.hash)
+    for (const f of added) { const i = goneHashes.indexOf(f.hash); if (i >= 0) { goneHashes.splice(i, 1); out.file.changed++ } else out.file.added++ }
+    out.file.removed += goneHashes.length
+  }
   return out
 }
 

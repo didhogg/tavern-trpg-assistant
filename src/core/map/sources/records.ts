@@ -127,6 +127,20 @@ export function dropSceneSources(raw: unknown, scene: string): Doc {
   return withSources(raw, out)
 }
 /**
+ * 换底图时：别的来源在这一层上的「底图」用途解除（只这一处；同一来源挂在别的图 / 别的层的不动）。
+ * 解除后一处用途都不剩的来源记录照删一张图的同一规矩去掉；原件字节不在这里删（别处可能还在用）。keep = 新底图自己的来源。
+ */
+export function releaseBaseUse(raw: unknown, scene: string, level: string, keep: ReadonlySet<string>): Doc {
+  const out: unknown[] = []
+  for (const x of listOf(raw)) {
+    if (!isObject(x) || !Array.isArray(x.uses) || keep.has(idOf(x) ?? '')) { out.push(x); continue }
+    const uses = (x.uses as Array<{ as?: string; scene?: string; level?: string }>).filter((u) => !(u.as === 'base' && u.scene === scene && u.level === level))
+    if (uses.length === x.uses.length) out.push(x)
+    else if (uses.length) out.push({ ...x, uses })
+  }
+  return withSources(raw, out)
+}
+/**
  * 改子层设置（批量：同一组设置交给多条来源的多个子层）。值 = undefined 删掉这一项（回到默认）。
  * use 给了 = 只改这张图上的（地图用途设置，默认这样写）；没给 = 改来源级的（只给旧数据兼容用）。
  */

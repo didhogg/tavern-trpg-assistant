@@ -19,7 +19,10 @@ export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string;
   const out: OriginalFile[] = []
   const added = new Set<string>()
   for (const { path, file } of input) {
-    const bytes = new Uint8Array(file instanceof ArrayBuffer ? file : await file.arrayBuffer())
+    let bytes: Uint8Array
+    // 读不到字节（文件被移动 / 删除、浏览器不给读）：写明是哪个文件、浏览器报的原话，和「格式不认」分开
+    try { bytes = new Uint8Array(file instanceof ArrayBuffer ? file : await file.arrayBuffer()) }
+    catch (error) { throw new Error(`读不到文件「${path}」：${error instanceof Error ? `${error.name}：${error.message}` : String(error)}`, { cause: error }) }
     const hash = await sha256Hex(bytes)
     const name = path.split('/').pop() ?? path
     const mime = originalMime(name, file instanceof ArrayBuffer ? undefined : file.type || undefined)

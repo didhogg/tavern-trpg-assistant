@@ -19,7 +19,7 @@ const props = defineProps<{ layerId: string; tab?: 'basic' | 'style' | 'info' }>
 const map = useMapStore()
 const modal = useModalStore()
 const layer = computed(() => map.allLayers.find((l) => l.id === props.layerId) ?? null)
-const isSource = computed(() => props.layerId.startsWith('src.'))
+const isSource = computed(() => !!layer.value?.caps?.coords)
 const tab = ref<'basic' | 'style' | 'info'>(props.tab ?? 'basic')
 const name = ref(layer.value?.name ?? '')
 const color = ref(layer.value?.style.color ?? '')

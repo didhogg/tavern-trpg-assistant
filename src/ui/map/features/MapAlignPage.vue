@@ -23,7 +23,7 @@ const scene = computed(() => (layer.value ? map.scenes.find((s) => s._id === lay
 const level = computed(() => { const s = scene.value; if (!s) return null; const ls = levelsOf(s); return ls.find((l) => l._id === layer.value?.level) ?? ls.find((l) => l._id === map.level?._id) ?? ls[0] ?? null })
 const draw = computed(() => (layer.value ? map.layerDraw(layer.value) : null))
 const reason = computed(() => (draw.value?.state === 'mismatch' ? draw.value.reason : null))
-const isSource = computed(() => props.layerId.startsWith('src.'))
+const isSource = computed(() => !!map.allLayers.find((l) => l.id === props.layerId)?.caps?.coords)
 const d = alignDraft(props.layerId, () => ({ mode: 'ranges', data: { minX: 0, minY: 0, maxX: 0, maxY: 0 }, px: { x: 0, y: 0, width: scene.value?.width ?? 0, height: scene.value?.height ?? 0 }, yDown: false, crs: '', points: [] }))
 const draft = reactive(d)
 const extent = ref<{ minX: number; minY: number; maxX: number; maxY: number } | null>(null)
@@ -71,7 +71,7 @@ const MODES = [{ value: 'pixel', label: '直接按底图位置' }, { value: 'ran
   <div v-if="layer && scene" class="map-form" data-testid="map-align">
     <p v-if="reason" class="map-wb__banner" data-tone="warn" role="status">图层「{{ layer.name }}」的坐标和底图对不上，暂时没画出来：{{ reason }}</p>
     <p class="map-pos__hint">底图：{{ scene.name }}<template v-if="level"> · {{ level.name }}</template> · {{ scene.width }}×{{ scene.height }}<template v-if="extent"> ｜ 数据范围：横 {{ extent.minX }} 到 {{ extent.maxX }}，纵 {{ extent.minY }} 到 {{ extent.maxY }}</template></p>
-    <Segmented v-model="draft.mode" :options="MODES.map((m) => ({ ...m, disabled: m.value === 'pixel' && !isSource, hint: '早期导入的图层坐标在导入时已定' }))" label="对齐方式" data-testid="map-align-mode" />
+    <Segmented v-model="draft.mode" :options="MODES.map((m) => ({ ...m, disabled: m.value === 'pixel' && !isSource, hint: '这一层的坐标已按底图存好' }))" label="对齐方式" data-testid="map-align-mode" />
     <template v-if="draft.mode === 'pixel'">
       <p class="map-pos__hint">适合按图片尺寸生成的数据（例：奇幻地图生成器导出的）：直接把这一层的坐标当成底图上的位置来画，不影响其他图层。</p>
     </template>

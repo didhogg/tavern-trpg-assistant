@@ -16,7 +16,8 @@ const nameOf = (d: Doc): string => {
   return typeof p.name === 'string' ? p.name : typeof p.title === 'string' ? p.title : idOf(d)
 }
 
-export type EntryKind = 'scene' | 'layer' | 'feature' | 'note' | 'nfolder' | 'source'
+export const ENTRY_KINDS = ['scene', 'layer', 'feature', 'note', 'nfolder', 'source'] as const
+export type EntryKind = typeof ENTRY_KINDS[number]
 export interface Entry { key: string; kind: EntryKind; doc: Doc; layer?: string }
 /** 一张图的全部条目，按键排（键同修正层：scene / layer:编号 / feature:图层/要素 / note:编号 / nfolder:编号 / source:编号）。 */
 export function entriesOf(d: BaseDocs): Map<string, Entry> {

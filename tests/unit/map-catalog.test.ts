@@ -1,0 +1,98 @@
+// P8-F3 数据地基修复：整张图的内容目录（content/catalog.ts）。预期按下面手写的存档样子逐项写，不拿目录自己的输出当答案。
+import { describe, expect, it } from 'vitest'
+import { featureTotal, mapCatalog, type CatalogInput } from '../../src/core/map/content/catalog'
+import type { LoadedSource } from '../../src/core/map/content/views'
+import type { SourceDoc } from '../../src/core/map/sources/records'
+import type { CatalogItem, OriginalFile } from '../../src/core/map/sources/types'
+import type { SceneData } from '../../src/core/map/data'
+
+const H = (c: string) => c.repeat(64)
+const file = (path: string, c: string): OriginalFile => ({ hash: H(c), name: path.split('/').pop()!, path, size: 10, mime: 'application/octet-stream', asset: `trpg-asset/${H(c)}.${path.split('.').pop()}` })
+const pts = (n: number) => ({ type: 'FeatureCollection', features: Array.from({ length: n }, (_, i) => ({ type: 'Feature', id: `f${i}`, geometry: { type: 'Point', coordinates: [i, i] }, properties: { name: `p${i}` } })) })
+const input = (scene: SceneData, over: Partial<CatalogInput> = {}): CatalogInput => ({ scene, scenes: [scene], layers: [], sources: [], loaded: () => undefined, error: () => undefined, fixedOf: () => [], ...over })
+
+// 深水城那种：只有瓦片底图 + 存档里直接存的三层，来源记录为零
+const waterdeep = {
+  _id: 'WD', name: '深水城 Waterdeep',
+  levels: [{ _id: 'L0', name: '层级', sort: 0, background: {}, flags: { 'trpg-assistant': { tiles: { name: '深水城 Waterdeep', projection: 'webmercator', url: 'https://tiles.example/{z}/{x}/{y}.png' } } } }],
+} as unknown as SceneData
+const wdLayers = [
+  { id: 'P', scene: 'WD', name: '地点', kind: 'place', data: pts(716), source: { kind: 'mapgenie', key: 'wd' } },
+  { id: 'R', scene: 'WD', name: '道路', kind: 'road', data: pts(312), source: { kind: 'mapgenie', key: 'wd' } },
+  { id: 'B', scene: 'WD', name: '区块', kind: 'region', data: pts(8), source: { kind: 'mapgenie', key: 'wd' } },
+  { id: 'X', scene: 'OTHER', name: '别的图', kind: 'place', data: pts(3) },
+]
+
+describe('整张图的内容目录', () => {
+  it('没有来源记录的图：底图（瓦片）和存档里的三层都在，同一个目录，数量是真实数量', () => {
+    const c = mapCatalog(input(waterdeep, { layers: wdLayers }))
+    // 这三层存档里没写层级 = 整张图共用；底图在唯一的层级上
+    expect(c.groups.map((g) => g.level)).toEqual([null, 'L0'])
+    expect(c.groups[1]!.entries.map((x) => [x.role, x.name, x.format])).toEqual([['base', '深水城 Waterdeep', 'tiles']])
+    const e = c.groups[0]!.entries
+    expect(e.map((x) => [x.role, x.name, x.format])).toEqual([['data', '地点', 'mapgenie'], ['data', '道路', 'mapgenie'], ['data', '区块', 'mapgenie']])
+    expect(e.map((x) => x.parts[0]!.count)).toEqual([716, 312, 8])
+    expect(e.every((x) => x.parts[0]!.layer && x.ops.includes('table'))).toBe(true)
+    expect(featureTotal(c)).toBe(716 + 312 + 8)
+  })
+  it('本分支移除了的层不进目录，进 removed（能还原）', () => {
+    const c = mapCatalog(input(waterdeep, { layers: [...wdLayers.slice(0, 2), { ...wdLayers[2], removed: true }] }))
+    expect(c.groups[0]!.entries.map((x) => x.name)).toEqual(['地点', '道路'])
+    expect(c.removed).toEqual(['B'])
+  })
+
+  // 混合图：一层图片底图（有来源记录）+ 玩家版；整张图一份 GeoJSON 来源；一层手画；场景里 2 面墙；另有一条旧的底图用途（原件在，但不是现在显示的底图）
+  const png = file('town.png', 'a'), old = file('old.png', 'c'), gj = file('town.geojson', 'b')
+  const mixed = {
+    _id: 'M', name: '小镇',
+    walls: [{ _id: 'w1' }, { _id: 'w2' }],
+    levels: [
+      { _id: 'G', name: '一楼', sort: 0, background: { src: png.asset }, flags: { 'trpg-assistant': { playerImage: 'trpg-asset/' + H('d') + '.png' } } },
+      { _id: 'U', name: '二楼', sort: 1, background: {} },
+    ],
+  } as unknown as SceneData
+  const sBase: SourceDoc = { id: 'SB', reader: 'image', entry: 'town.png', deps: [], open: {}, uses: [{ as: 'base', scene: 'M', level: 'G' }], view: {}, name: 'town.png', batch: 'B1', files: [png] }
+  const sOld: SourceDoc = { id: 'SO', reader: 'image', entry: 'old.png', deps: [], open: {}, uses: [{ as: 'base', scene: 'M', level: 'G' }], view: {}, name: 'old.png', batch: 'B0', files: [old] }
+  const sData: SourceDoc = { id: 'SD', reader: 'geojson', entry: 'town.geojson', deps: [], open: {}, uses: [{ as: 'data', scene: 'M' }], view: {}, name: 'town.geojson', batch: 'B1', files: [gj] }
+  const drawn = { id: 'D', scene: 'M', level: 'U', name: '我画的', kind: 'custom', data: pts(2), source: { kind: 'drawn', key: 'd' } }
+  const items: CatalogItem[] = [{ key: 'features', name: 'features', kind: 'vector', family: 'data', count: 5, detail: { geometryFields: [{}] } }]
+  const lsd: LoadedSource = { key: 'k', items, objects: new Map(), problems: [] }
+
+  it('混合图：整张图共用的只列一次，每层只列挂在这层的；底图和它的来源记录合成一行；物件按场景实际集合计数', () => {
+    const c = mapCatalog(input(mixed, { layers: [drawn], sources: [sBase, sOld, sData], loaded: (id) => (id === 'SD' ? lsd : undefined), fixedOf: () => ['features'] }))
+    expect(c.groups.map((g) => g.level)).toEqual([null, 'U', 'G'])
+    expect(c.groups[0]!.entries.map((e) => [e.name, e.state, e.parts[0]?.count])).toEqual([['town.geojson', 'open', 5]])
+    expect(c.groups[1]!.entries.map((e) => [e.role, e.name, e.format])).toEqual([['data', '我画的', 'drawn']])
+    const g = c.groups[2]!.entries
+    expect(g.map((e) => [e.role, e.name, e.source?.id ?? null, e.base?.active])).toEqual([['base', 'town.png', 'SB', true], ['base', 'old.png', 'SO', false], ['player', '一楼', null, true]])
+    expect(c.objects).toEqual([{ kind: 'walls', count: 2 }])
+  })
+  it('来源目录还没打开：照样列出，数量未知、状态写明；打不开的写原因、给重新读取', () => {
+    const c = mapCatalog(input(mixed, { sources: [sData], error: () => ({ message: '读取缓存不在了', needsBuild: true }) }))
+    const e = c.groups[0]!.entries[0]!
+    expect([e.state, e.error, e.parts.length, e.ops.includes('rebuild')]).toEqual(['needs-build', '读取缓存不在了', 0, true])
+    expect(featureTotal(c)).toBeNull()
+  })
+  it('子地图单独列（只给跳转），不把它的内容混进来', () => {
+    const kid = { _id: 'K', name: '地下室', levels: [], flags: { 'trpg-assistant': { parent: 'M' } } } as unknown as SceneData
+    const c = mapCatalog(input(mixed, { scenes: [mixed, kid] }))
+    expect(c.children).toEqual([{ id: 'K', name: '地下室' }])
+  })
+})
+
+describe('版本摘要里的地图文件', async () => {
+  const { countChanges } = await import('../../src/stores/map-baseline')
+  const docs = (sources: unknown[]) => ({ scene: { _id: 'M', name: 'm' }, layers: [], notes: [], nfolders: [], sources }) as never
+  const rec = (id: string, files: Array<[string, string]>, uses: unknown[] = [{ as: 'data', scene: 'M' }]) => ({ id, name: id, reader: 'gdal', entry: files[0]?.[0] ?? '', deps: [], open: {}, uses, view: {}, batch: 'b', files: files.map(([path, c]) => ({ path, hash: H(c), name: path, size: 1, mime: 'x', asset: '' })) })
+  it('同路径换内容 = 修改；同内容换路径 = 修改（不算一删一增）；只改挂的地方 = 记录修改、原件不变', () => {
+    const a = docs([rec('A', [['a.gpkg', '1'], ['x/b.dbf', '2']]), rec('C', [['c.kml', '5']])])
+    const b = docs([rec('A', [['a.gpkg', '9'], ['y/b.dbf', '2']]), rec('C', [['c.kml', '5']], [{ as: 'data', scene: 'M', level: 'L1' }])])
+    const c = countChanges(a, b)
+    expect(c.file).toEqual({ added: 0, changed: 2, removed: 0 })
+    expect(c.source).toEqual({ added: 0, changed: 1, removed: 0 })
+  })
+  it('新增 / 去掉一份地图文件：记录和它的原件各算一次', () => {
+    const c = countChanges(docs([rec('A', [['a.png', '1']])]), docs([rec('B', [['b.png', '2'], ['b.pgw', '3']])]))
+    expect([c.source, c.file]).toEqual([{ added: 1, changed: 0, removed: 1 }, { added: 2, changed: 0, removed: 1 }])
+  })
+})

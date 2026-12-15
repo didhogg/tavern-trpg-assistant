@@ -3,7 +3,9 @@
 import type { Ref } from 'vue'
 import { writeZip } from '../core/files/zip'
 import { readSources } from '../core/map/sources/records'
-import { sourceViews } from '../core/map/content/views'
+import type { LoadedSource } from '../core/map/content/views'
+import { featureTotal, mapCatalog } from '../core/map/content/catalog'
+import { READERS } from '../core/map/sources/registry'
 import type { BaseDocs } from '../core/map/overlay'
 import { useAppStore } from './app'
 import { useMapLibraryStore } from './map-library'
@@ -20,49 +22,66 @@ import type { MapVersionRecord } from '../core/map/library/records'
 export interface ShelfExportOpts { all: boolean; images: boolean; notes: boolean }
 export interface MapExportCounts { features: number | '未知'; notes: number; state: number; images: number; bytes: number }
 
+const FIXED = new Map(READERS.map((r) => [r.id, r.fixedItems ?? []]))
+const readerFixed = (reader: string): readonly string[] => FIXED.get(reader) ?? []
+
+/** 资产地址里带的原文件名（trpg-asset/哈希/名字）；找不到 = undefined。 */
+function assetName(refs: unknown, hash: string): string | undefined {
+  const all: string[] = []
+  const walk = (v: unknown): void => { if (typeof v === 'string') all.push(v); else if (Array.isArray(v)) v.forEach(walk); else if (isObject(v)) Object.values(v).forEach(walk) }
+  walk(refs)
+  const hit = all.find((x) => x.includes(hash))
+  const name = hit?.split(/[?#]/)[0]!.split('/').pop()
+  return name && name !== hash ? decodeURIComponent(name) : undefined
+}
+
 export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string> }) {
   const app = useAppStore()
   const lib = useMapLibraryStore()
   const raw = () => (isObject(deps.raw.value) ? deps.raw.value : {}) as Doc
   const blobBytes = async (hashes: Set<string>): Promise<number> => (await app.svc().db.blobs.bulkGet([...hashes])).reduce((n, b) => n + (b?.size ?? 0), 0)
 
+  /** 一张图的要素总数：和「文件与数据」同一个目录算（只开读取目录，不读对象）；有一项报不出 = 未知。 */
   async function featureCount(d: BaseDocs): Promise<number | '未知'> {
-    let total = d.layers.reduce((n, l) => n + (!l.removed && isObject(l.data) && Array.isArray(l.data.features) ? l.data.features.length : 0), 0)
     const { sources, problems } = readSources(d)
     if (problems.length) return '未知'
     const svc = app.svc().mapContent
-    for (const s of sources) {
-      if (s.parent || s.reader === 'none' || !s.uses.some(u => u.as === 'data' && u.scene === d.scene._id)) continue
+    const loaded = new Map<string, LoadedSource>()
+    const errors = new Map<string, { message: string; needsBuild: boolean }>()
+    for (const s of sources.filter((x) => !x.parent && x.reader !== 'none' && x.uses.some((u) => u.scene === d.scene._id))) {
       if (!svc) return '未知'
-      try {
-        for (const l of sourceViews(s, await svc.open(s, sources))) {
-          if (l.scene !== d.scene._id || l.meta?.geometry === 'no') continue
-          if (l.count == null || l.meta?.problems.length) return '未知'
-          total += l.count
-        }
-      } catch { return '未知' }
+      try { loaded.set(s.id, await svc.open(s, sources)) } catch (e) { errors.set(s.id, { message: String(e), needsBuild: false }) }
     }
-    return total
+    const c = mapCatalog({ scene: d.scene as never, scenes: [d.scene as never], layers: d.layers, sources, loaded: (id) => loaded.get(id), error: (id) => errors.get(id), fixedOf: readerFixed })
+    return featureTotal(c) ?? '未知'
   }
 
+  /** 按来源编号打包原件（同 exportEntryOriginals，一条来源一个文件夹）。 */
   async function exportOriginals(ids: readonly string[]) {
     const { sources } = readSources(raw())
+    return exportEntryOriginals([...new Set(ids)].map((id) => { const s = sources.find((x) => x.id === id); if (!s) throw new Error('找不到来源'); return { name: s.name, source: { id } } }))
+  }
+
+  /**
+   * 目录里几行内容的原件打包（.zip）：来源 = 它的原件表；存档里直接存的（图层出处、层级底图、瓦片、玩家版）= 它指着的资产库文件。
+   * 缺的原件如实报错，不拿显示缓存冒充。
+   */
+  async function exportEntryOriginals(entries: ReadonlyArray<{ name: string; source: { id: string } | null; refs?: unknown }>): Promise<Uint8Array> {
+    const { sources } = readSources(raw())
     const files: Record<string, Uint8Array> = Object.create(null)
-    for (const [i,id] of [...new Set(ids)].entries()) {
-      const s = sources.find(x => x.id === id)
-      if (!s) throw new Error('找不到来源')
-      const folder = (i+1) + '-' + encodeURIComponent(s.name)
-      for (const f of s.files) {
-        const path = f.path.replaceAll('\\','/')
-        if (path.split('/').some(x => !x || x === '..' || x === '.')) throw new Error('原件路径无效')
+    for (const [i, e] of entries.entries()) {
+      const folder = `${i + 1}-${encodeURIComponent(e.name)}`
+      const s = e.source ? sources.find((x) => x.id === e.source!.id) : undefined
+      const list = s ? s.files.map((f) => ({ path: f.path.replaceAll('\\', '/'), hash: f.hash })) : [...collectAssetHashes(e.refs)].map((h, n) => ({ path: assetName(e.refs, h) ?? `${n + 1}`, hash: h }))
+      for (const f of list) {
+        if (f.path.split('/').some((x) => !x || x === '..' || x === '.')) throw new Error('原件路径无效')
         const b = await app.svc().db.blobs.get(f.hash)
-        if (!b) throw new Error('缺原件：' + path)
-        const key = folder + '/' + path
-        if (files[key]) throw new Error('原件路径重复：' + path)
-        files[key] = b.bytes
+        if (!b) throw new Error('缺原件：' + f.path)
+        const key = folder + '/' + f.path
+        if (!files[key]) files[key] = b.bytes
       }
     }
-    if (!Object.keys(files).length) throw new Error('没有选择原件')
+    if (!Object.keys(files).length) throw new Error('没有可下载的原件')
     return writeZip(files)
   }
 
@@ -124,5 +143,5 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string> }) {
     const text = JSON.stringify(block).length + JSON.stringify(bundle).length
     return text + (kind === 'shelf' && !opts!.images ? 0 : await blobBytes(collectAssetHashes([block, bundle.objects])))
   }
-  return { featureCount, exportOriginals, campaignCounts, exportCampaign, exportShelf, estimate }
+  return { featureCount, exportOriginals, exportEntryOriginals, campaignCounts, exportCampaign, exportShelf, estimate }
 }

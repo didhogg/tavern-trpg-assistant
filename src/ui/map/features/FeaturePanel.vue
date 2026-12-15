@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 左栏「要素」标签（P8-F3 前端②，设计 P02）：
 //   上面：物件层（网格 / 墙与门…）；工具条 [按层级与分组 | 按格式类别] + [⚙ 批量设置]。
-//   中间：这张图的全部图层（导入的数据、手画、早期导入的统一列，不另分区）。能画的有勾选框（显隐，写战役）；读取器明确说没几何的原位灰显、
+//   中间：这张图的全部图层（导入的数据、手画、存档里直接存的统一列，不另分区）。能画的有勾选框（显隐，写战役）；读取器明确说没几何的原位灰显、
 //         勾选框禁用，悬停写原因，[⋯] 里仍能查表 / 下载原件。和底图对不上、读取有问题的行尾 [!]：点开小窗看原因，直达对齐 / 文件与数据。
 //   底部：回收站（移除的层，[还原] / [⋯] → 彻底删除）。开关、数量、分类表都由 store / core 给，这里只排版和接线。
 import { computed, ref } from 'vue'
@@ -67,11 +67,13 @@ const open = ref<Set<string>>(new Set())
 const toggleOpen = (id: string) => { const s = new Set(open.value); if (s.has(id)) s.delete(id); else s.add(id); open.value = s }
 const off = computed(() => (map.readOnly ? { disabled: true, reason: '另一个窗口在改' } : {}))
 const menu = (r: Row) => {
-  const l = r.layer, src = l.id.startsWith('src.')
+  const l = r.layer
   return [
     { key: 'style', label: '图层设置…' },
     ...(r.drawable ? [{ key: 'align', label: '对齐位置…', ...off.value }] : []),
-    ...(src ? [{ key: 'table', label: '查看表格…' }, { key: 'download', label: '下载原始文件（.zip）' }] : [{ key: 'export', label: '导出 GeoJSON' }]),
+    { key: 'table', label: '查看表格…' },
+    ...(l.caps?.original === 'has' ? [{ key: 'download', label: '下载原始文件（.zip）' }] : []),
+    ...(l.caps?.geojson ? [{ key: 'export', label: '导出 GeoJSON' }] : []),
     ...(l.features.length ? [{ key: 'batch', label: '打开批量清单' }] : []),
     { key: 'bin', label: '移入回收站', sep: true, ...off.value },
   ]

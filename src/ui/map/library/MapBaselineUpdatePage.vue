@@ -83,8 +83,7 @@ async function adopt(): Promise<void> {
         <div data-testid="map-baseline-summary">
           <b>变化摘要（按官方编号比对）</b>
           <span v-if="!info.blockers.length">· 底图与坐标系：一致（无兼容问题）</span>
-          <span>· 书架变化：{{ summary.length ? summary.join(' · ') : '地图设置、图层、要素、笔记没有变化' }}</span>
-          <span class="trpg-field__hint" data-testid="map-baseline-files-note">· 地图文件的增减还没算进这份摘要（统计待后端补上，不代表没有变化）</span>
+          <span>· 书架变化：{{ summary.length ? summary.join(' · ') : '没有变化' }}</span>
         </div>
         <div data-testid="map-baseline-mine">
           <b>套用本战役修改预览（本战役共改了 {{ info.mine }} 项）</b>

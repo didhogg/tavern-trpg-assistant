@@ -5,7 +5,6 @@ import { baseOf, drawState, fromScenePx, toScenePx } from '../../src/core/map/ba
 import { carryZ, projectLayer, readLayers, setFeatureGeometry, type LayerInput } from '../../src/core/map/layers'
 import { defaultAlign, gisDrafts, planTable, tableToLayers } from '../../src/core/map/feature-import'
 import { featuresTable } from '../../src/core/map/tavern-map/overlay-read'
-import { loaderFor } from '../../src/core/map/import-registry'
 import { migrateRecord } from '../../src/core/migrate'
 import { snapshotHash } from '../../src/core/snapshot-hash'
 import { SCHEMA_VERSIONS } from '../../src/schemas/common'
@@ -98,19 +97,6 @@ describe('对齐：一次导入共用一个外框', () => {
   it('经度正好 -180..180 的表（经纬网）也认作经纬度', () => {
     const grid = featuresTable([{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[-180, 0], [180, 0]] }, properties: {} } as Feature], {})
     expect(planTable(grid, '网')[0]!.geographic).toBe(true)
-  })
-})
-
-describe('登记表', () => {
-  const f = (name: string, body: string) => new File([body], name)
-  it('按内容、再按扩展名挑读取项', async () => {
-    expect((await loaderFor(f('a.png', 'x')))?.id).toBe('image')
-    expect((await loaderFor(f('a.geojson', '{}')))?.id).toBe('json')
-    expect((await loaderFor(f('a.pgw', '1\n0\n0\n-1\n0\n0')))?.id).toBe('world-file')
-    expect((await loaderFor(f('a.prj', 'GEOGCS[]')))?.id).toBe('prj')
-    expect((await loaderFor(f('a.png.aux.xml', '<PAMDataset><GeoTransform>0,1,0,0,0,-1</GeoTransform></PAMDataset>')))?.id).toBe('aux-xml')
-    expect((await loaderFor(f('a.kml', '<kml/>')))?.id).toBe('gis')
-    expect(await loaderFor(f('a.xyz123', ''))).toBeNull()
   })
 })
 

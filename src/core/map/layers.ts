@@ -73,6 +73,16 @@ export interface MapLayer {
   loaded?: 'all' | 'some' | 'none'
   /** 读取器给出的原始组织和结构（新来源；旧数据没有）。 */
   meta?: LayerMeta
+  /** 这一层能做什么（content/views.ts 按数据实际存法给；界面只看它，不按编号猜来历）。 */
+  caps?: LayerCaps
+}
+export interface LayerCaps {
+  /** 坐标怎么对到底图可以改（数据带着自己的坐标；存档里直接存的图层坐标已按底图存好，不改）。 */
+  coords: boolean
+  /** 能导出成 GeoJSON（要素就在存档里）。 */
+  geojson: boolean
+  /** 原件：有 / 没有 / 判断不了。 */
+  original: 'has' | 'none' | 'unknown'
 }
 /** 新来源子层的原始组织和结构：都是读取器真实报出来的，不另编。 */
 export interface LayerMeta {

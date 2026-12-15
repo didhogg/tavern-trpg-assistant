@@ -46,7 +46,7 @@ export function legacyViews(block: unknown): { layers: MapLayer[]; removed: MapL
       ...(Object.keys(set).length ? { set } : {}),
     }
     const origin: LayerOrigin = l.source?.kind === DRAWN ? { type: 'drawn' } : { type: 'legacy', original: originalOf(l, scenes.get(l.scene)) }
-    const view: MapLayer = { ...l, origin, spatial, count: l.features.length, loaded: 'all', ...(typeof doc.visible === 'boolean' ? { visible: doc.visible } : {}) }
+    const view: MapLayer = { ...l, origin, spatial, count: l.features.length, loaded: 'all', caps: { coords: false, geojson: true, original: origin.type === 'legacy' ? origin.original! : 'none' }, ...(typeof doc.visible === 'boolean' ? { visible: doc.visible } : {}) }
     if (doc.removed === true) removed.push(view); else shown.push(view)
   }
   return { problems, layers: shown, removed }
@@ -162,6 +162,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         loaded: full ? 'all' : objs.length ? 'some' : 'none',
         visible: visibleOf(s, item, uk),
         origin: { type: 'source', source: s.id, item: item.key },
+        caps: { coords: true, geojson: false, original: s.files.length ? 'has' : 'none' },
         spatial: {
           // 附近默认：有可计算几何、且初始显示（作者默认）的层参与；之后隐藏不改变它（显示和附近各管各的）
           nearby: set.nearby ?? (authorVisible(item) && geometry !== 'no'),
