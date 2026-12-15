@@ -199,10 +199,15 @@ export const SECRET_PARAMS: ReadonlyArray<{ test: RegExp; by: string }> = [
   { test: /^(api[-_]?key|key|token|auth|password|secret)$/i, by: '接口密钥 / 令牌参数' },
 ]
 
+/** 瓦片地址模板的占位（{z} {x} {y} {s} {-y}）先换成合法字符再解析，显示时换回来。 */
+const TPL = /\{(-?[a-z]+)\}/gi
+const parseUrl = (url: string): URL => new URL(url.replace(TPL, (_, k: string) => `tpl${k.replace('-', 'neg')}tpl`))
+const unTpl = (s: string): string => s.replace(/tpl(neg)?([a-z]+)tpl/gi, (_, n: string | undefined, k: string) => `{${n ? '-' : ''}${k}}`)
+
 /** 地址里命中的密钥参数（名字 + 依据）；地址不合法 = 空。 */
 export function secretsIn(url: string): Array<{ param: string; by: string }> {
   let u: URL
-  try { u = new URL(url) } catch { return [] }
+  try { u = parseUrl(url) } catch { return [] }
   const out: Array<{ param: string; by: string }> = []
   for (const k of new Set(u.searchParams.keys())) { const hit = SECRET_PARAMS.find((x) => x.test.test(k)); if (hit) out.push({ param: k, by: hit.by }) }
   // 片段（#…）里的令牌（OAuth 隐式授权）同样不行
@@ -214,8 +219,8 @@ export function secretsIn(url: string): Array<{ param: string; by: string }> {
 /** 报告 / 报错里显示的地址：只到路径，参数和片段换成「?…」，用户名密码去掉（没登记的密钥写法也不会露出来）。 */
 export function shownUrl(url: string): string {
   try {
-    const u = new URL(url)
-    return `${u.protocol}//${u.host}${decodeURI(u.pathname)}${u.search || u.hash ? '?…' : ''}`
+    const u = parseUrl(url)
+    return unTpl(`${u.protocol}//${u.host}${decodeURI(u.pathname)}`) + (u.search || u.hash ? '?…' : '')
   } catch { return '（不合法的地址）' }
 }
 
@@ -241,7 +246,7 @@ export function checkLocation(loc: SourceLocation): void {
 /** 能不能去访问（不管存不存）：只许 http(s)、不许带用户名密码（带了浏览器会当凭据发出去）。 */
 export function checkAddress(url: string): void {
   let u: URL
-  try { u = new URL(url) } catch { throw new Error('地址不是合法网址') }
+  try { u = parseUrl(url) } catch { throw new Error('地址不是合法网址') }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error(`地址「${shownUrl(url)}」不是 http / https`)
   if (u.username || u.password) throw new Error(`地址「${shownUrl(url)}」里带了用户名或密码，不能写进存档或地图包；请改用本机凭据`)
 }

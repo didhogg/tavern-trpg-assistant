@@ -5,6 +5,7 @@
 //     其余子层只按编号取几个：被修改过的、挂了笔记 / 关联的（都记在 edits 里）、被位置指着的——
 //     所以笔记、关联、跨图跳转、位置所在地点不受「这层恰好读没读」影响；搜索按页扫缓存，也不受影响。
 //   数量：目录里的真实数量；读取器报不出 = null（未知），不显示成 0。
+import type { LngLatBox } from '../core/map/content/tiles'
 import { computed, shallowRef, watch, type ComputedRef } from 'vue'
 import type { useAppStore } from './app'
 import { boundsOf, featureName, type Bounds, type MapLayer } from '../core/map/layers'
@@ -210,6 +211,12 @@ export function useMapSources(d: Deps) {
     if (!s) throw new Error('找不到这条来源')
     return svc()!.raster(s, sources.value, x, y, w, h, band)
   }
+  /** 在线瓦片服务按范围取瓦片（content/service.ts serviceTiles）：只取要的几块，已缓存的不联网；offline = 只看缓存。 */
+  async function serviceTiles(sourceId: string, view: LngLatBox, z: number, opts: { offline?: boolean; signal?: AbortSignal } = {}) {
+    const s = sources.value.find((t) => t.id === sourceId)
+    if (!s) throw new Error('找不到这条来源')
+    return svc()!.serviceTiles(s, sources.value, view, z, opts)
+  }
 
   /**
    * 搜要素：按名称（名称字段的值；没定名称字段 = 原编号）找，scope = 这张图 / 全部图。
@@ -324,5 +331,5 @@ export function useMapSources(d: Deps) {
     return mapCatalog({ scene, scenes: [scene], layers: docs.layers, sources: readSources(docs).sources, loaded: (id) => versionLoaded.value.get(`${version}|${id}`), error: (id) => versionErrors.value.get(`${version}|${id}`), fixedOf })
   }
 
-  return { layerInfo, layerFiles, catalog, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
+  return { layerInfo, layerFiles, catalog, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, serviceTiles, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
 }

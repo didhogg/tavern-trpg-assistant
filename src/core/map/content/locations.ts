@@ -90,11 +90,20 @@ export async function analyzeLocation(svc: MapContentService, loc: SourceLocatio
     checkLocation(loc)
     const reader = serviceReader(loc.protocol)
     const batch = docId()
-    const doc: SourceDoc = { id: crypto.randomUUID(), location: loc, reader, entry: loc.url, deps: [], open: {}, uses: [], view: {}, name: fileNameOf(loc.url), batch, files: [] }
+    let doc: SourceDoc = { id: crypto.randomUUID(), location: loc, reader, entry: loc.url, deps: [], open: {}, uses: [], view: {}, name: fileNameOf(loc.url), batch, files: [] }
+    let fresh: string[] = []
+    // 服务自己的描述文档（TileJSON）：导入时取一次、按原件保存，之后从原件读，重开不联网
+    if (reader !== NO_READER && loc.protocol === 'tilejson') {
+      const [input] = await reachFiles({ kind: 'url', url: loc.url, ...(loc.auth ? { auth: loc.auth } : {}) }, access, signal)
+      const got = await svc.reader().ingest([{ path: input!.path, file: input!.file }])
+      fresh = got.added
+      doc = { ...doc, entry: input!.path, files: got.files }
+    }
     const state = reader === NO_READER
       ? { id: doc.id, name: doc.name, reader, saved: { ok: true, missing: [] }, read: { ok: false as const, reason: `还没有能读「${loc.protocol}」在线服务的读取器（位置已记下）` }, items: [], problems: [] }
       : await svc.state(doc, [doc], { build: true, ...(signal ? { signal } : {}) })
-    return { batch, files: [], docs: [doc], states: [state], loaded: {}, vtt: {}, fresh: [], problems: [] }
+    const loaded = state.read.ok ? { [doc.id]: await svc.open(doc, [doc]) } : {}
+    return { batch, files: doc.files, docs: [doc], states: [state], loaded, vtt: {}, fresh, problems: [] }
   }
   let inputs = await reachFiles(loc, access, signal)
   const early: string[] = []

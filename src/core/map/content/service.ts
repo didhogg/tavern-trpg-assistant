@@ -10,6 +10,14 @@ import { batchOf, type SourceDoc } from '../sources/records'
 import type { CatalogItem, SourceObject } from '../sources/types'
 import { declaredGeometry, type LoadedSource } from './views'
 import { drawerOf } from './drawing'
+import { fetchBytes, type NetOptions } from './net'
+import { shownUrl } from '../sources/records'
+import { tileKey, tilesIn, tileUrl, type LngLatBox, type TileId } from './tiles'
+import type { TileService } from '../sources/builders/tiles'
+
+/** 一块瓦片的结果：已缓存 / 刚取到（已存进读取缓存）/ 缺（离线没缓存、取不到），缺的写原因。 */
+export interface TileResult { id: string; tile: TileId; state: 'cached' | 'fetched' | 'missing'; bytes?: Blob; reason?: string; url: string }
+export interface TilesRead { service: TileService; attribution: string | null; tiles: TileResult[]; problems: string[] }
 
 const PAGE = 5000
 /** 报不出有没有几何的子层，状态只看这么多个对象。 */
@@ -187,6 +195,39 @@ export class MapContentService {
   async stats(): Promise<{ workerStarts: number; gdalInits: number; builds: number }> {
     const s = this.client ? await this.client.stats() : { gdalInits: 0, builds: 0 }
     return { workerStarts: this.workerStarts, ...s }
+  }
+  /**
+   * 在线瓦片服务按范围取瓦片（P8-2 第二步）：只取这个范围、这个缩放要的那几块；已在读取缓存里的直接用（重开不联网），
+   * offline = 只看缓存（离线可用的部分）；其余联网取，取到存进读取缓存（缓存库，不进存档、不进导出包）。缺的块列出原因，不拿别的块冒充。
+   * 报告里的地址只用 shownUrl（模板可能带没登记的密钥参数）。
+   */
+  async serviceTiles(s: SourceDoc, all: readonly SourceDoc[], view: LngLatBox, z: number, opts: { offline?: boolean; signal?: AbortSignal; net?: NetOptions } = {}): Promise<TilesRead> {
+    const l = await this.open(s, all)
+    const it = l.items.find((x) => x.key === 'tiles')
+    const service = it?.detail.service as TileService | undefined
+    if (!service) throw new Error(`「${s.name}」不是在线瓦片服务`)
+    const { tiles, problems } = tilesIn(service, view, z)
+    const auth = s.location?.kind === 'service' ? s.location.auth : undefined
+    const cache = this.acc().cache
+    const out: TileResult[] = []
+    for (const t of tiles) {
+      opts.signal?.throwIfAborted()
+      const id = tileKey(t), url = tileUrl(service, t)
+      const hit = await cache.objects.get([l.key, 'tiles', id])
+      // 存成字节 + 类型（各浏览器内核的数据库都能存），读出来再包成 Blob
+      const v = hit?.value as { data?: ArrayBuffer; type?: string } | undefined
+      if (v?.data) { out.push({ id, tile: t, state: 'cached', bytes: new Blob([v.data], { type: v.type ?? '' }), url: shownUrl(url) }); continue }
+      if (opts.offline) { out.push({ id, tile: t, state: 'missing', reason: '离线，读取缓存里没有这一块', url: shownUrl(url) }); continue }
+      try {
+        const bytes = await fetchBytes(url, { ...(opts.net ?? {}), ...(auth ? { auth } : {}), ...(opts.signal ? { signal: opts.signal } : {}) })
+        await cache.objects.put({ key: l.key, item: 'tiles', id, seq: Date.now(), value: { data: await bytes.arrayBuffer(), type: bytes.type, at: Date.now() } })
+        out.push({ id, tile: t, state: 'fetched', bytes, url: shownUrl(url) })
+      } catch (error) {
+        if (opts.signal?.aborted) throw error
+        out.push({ id, tile: t, state: 'missing', reason: error instanceof Error ? error.message : String(error), url: shownUrl(url) })
+      }
+    }
+    return { service, attribution: service.attribution, tiles: out, problems: [...(it?.problems ?? []), ...problems] }
   }
   /** 只清内存里的读取结果（缓存库不动）。 */
   forget(): void { this.loaded.clear() }

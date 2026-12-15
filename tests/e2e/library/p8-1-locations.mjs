@@ -74,8 +74,8 @@ try {
   check('取到了但谁都不认得：没有读取器（原件已保存），不是访问失败', junk.readers[0] === 'none' && junk.read[0].ok === false && /没有能读/.test(junk.read[0].reason) && junk.locations[0]?.kind === 'url', JSON.stringify(junk))
   const noLib = await inPage(`(async () => { try { await map.analyzeFrom({ kind: 'library', pack: 'adv-test', ref: 'nope' }, lib); return null } catch (e) { return e.message } })()`)
   check('资料库里没有这一项：访问失败，写明包和条目', !!noLib && /adv-test/.test(noLib) && /nope/.test(noLib), String(noLib))
-  const svc = await inPage(`(async () => { window.__fetched = []; const a = await map.analyzeFrom({ kind: 'service', protocol: 'xyz', url: 'https://tiles.example.test/{z}/{x}/{y}.png' }, netOk); return { ...brief(a), fetched: window.__fetched.length, files: a.docs[0].files.length } })()`)
-  check('在线服务：还没有服务读取器 = 如实写「没有读取器」，不下载、不建原件', svc.readers[0] === 'none' && svc.fetched === 0 && svc.files === 0 && /在线服务的读取器/.test(svc.read[0].reason), JSON.stringify(svc))
+  const svc = await inPage(`(async () => { window.__fetched = []; const a = await map.analyzeFrom({ kind: 'service', protocol: 'wms', url: 'https://tiles.example.test/wms' }, netOk); return { ...brief(a), fetched: window.__fetched.length, files: a.docs[0].files.length } })()`)
+  check('在线服务：没登记读取器的协议（这里用 WMS）= 如实写「没有读取器」，不下载、不建原件', svc.readers[0] === 'none' && svc.fetched === 0 && svc.files === 0 && /在线服务的读取器/.test(svc.read[0].reason), JSON.stringify(svc))
   const secret = await inPage(`(async () => { try { await map.analyzeFrom({ kind: 'url', url: 'https://me:pw@example.test/a.geojson' }, netOk); return null } catch (e) { return e.message } })()`)
   check('地址里带用户名密码：拒收（不写进存档 / 地图包）', !!secret && /用户名或密码/.test(secret), String(secret))
 

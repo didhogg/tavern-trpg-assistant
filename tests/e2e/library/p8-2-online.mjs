@@ -1,0 +1,213 @@
+// P8-2 第二步 在线来源（Chrome / WebKit，真实插件构建，隔离测试资料目录，不碰真实存档）：
+//   用真的浏览器联网（插件默认的 analyzeFrom 取法，不注入模拟），对一台本机受控服务器（另一个端口 = 跨站）测：
+//     在线文件 → 同一个读取器、同一个哈希；相对依赖（3D Tiles 的 tileset.json → 两个 .glb）按入口写明的引用补取；
+//     跳转、404、限流、登录页伪成功、对方不许跨站、断网、取消，各报各的原因；
+//     地址里的假令牌（FAKE-SECRET）不进分析结果、存档、书架、地图包、报错和控制台；
+//     在线瓦片（XYZ + TileJSON）：只取要的范围、瓦片内容和编号对得上（每块瓦片带自己的 z/x/y 标记）、TMS 行序、署名、
+//     重开不联网、离线只给缓存里有的、缺块写原因；
+//   外网（EXTERNAL=0 关掉）：公开无凭据的 GeoJSON 与 OSM 瓦片各取一次，证据单独记，不和本机受控服务器混。
+//   预期按这里放进去的东西手写，不拿读取结果自己当答案。
+// 运行：perl -e 'alarm 480; exec @ARGV' node tests/e2e/library/p8-2-online.mjs   （ENGINE=webkit；SKIP_BUILD=1；EXTERNAL=0）
+import { createServer } from 'node:http'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { startStatic, root } from './static.mjs'
+import { buildAll, E2E_PORT, engines, freshFromBase } from './chain-common.mjs'
+
+if (!process.env.SKIP_BUILD) await buildAll()
+const engine = process.env.ENGINE === 'webkit' ? 'webkit' : 'chrome'
+const external = process.env.EXTERNAL !== '0'
+const [, browser, options] = engines.find(([name]) => name === engine)
+const out = `${root}work/p8-2/online`
+await mkdir(out, { recursive: true })
+const killer = setTimeout(() => { console.error('超时 8 分钟'); process.exit(2) }, 8 * 60_000)
+
+// ───── 本机受控服务器（跨站：和插件页面不同端口） ─────
+const TOWNS = JSON.stringify({ type: 'FeatureCollection', features: [
+  { type: 'Feature', id: 't1', properties: { name: '甲镇' }, geometry: { type: 'Point', coordinates: [1, 1] } },
+  { type: 'Feature', id: 't2', properties: { name: '乙镇' }, geometry: { type: 'Point', coordinates: [2, 2] } },
+  { type: 'Feature', id: 't3', properties: { name: '丙镇' }, geometry: { type: 'Point', coordinates: [3, 1] } },
+] })
+const T3D = `${root}work/p8-f/f2/samples/3dtiles/`
+// 1×1 PNG，后面接上「TILE z/x/y」标记（PNG 在 IEND 之后的字节不影响解码），用来核对取到的是哪一块
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+const hits = []
+let slowRelease = null
+const ctl = createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x')
+  hits.push(u.pathname + u.search)
+  const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'retry-after' }
+  const send = (status, body, type, extra = {}) => res.writeHead(status, { ...cors, ...(type ? { 'content-type': type } : {}), ...extra }).end(body)
+  const p = u.pathname
+  if (p === '/ok/towns.geojson') return send(200, TOWNS, 'application/geo+json')
+  if (p === '/nocors/towns.geojson') return res.writeHead(200, { 'content-type': 'application/geo+json' }).end(TOWNS)
+  if (p === '/redir/towns.geojson') return send(302, '', null, { location: '/ok/towns.geojson' })
+  if (p === '/gone.geojson') return send(404, 'nope', 'text/plain')
+  if (p === '/busy.geojson') return send(429, 'slow down', 'text/plain', { 'retry-after': '30' })
+  if (p === '/login.geojson') return send(200, '<!doctype html><html><body><form>请登录</form></body></html>', 'text/html; charset=utf-8')
+  if (p === '/slow.geojson') { await new Promise((r) => { slowRelease = r; setTimeout(r, 20_000) }); return send(200, TOWNS, 'application/geo+json') }
+  if (p === '/secret/towns.geojson') return send(200, TOWNS, 'application/geo+json')
+  if (p.startsWith('/t3d/')) { try { return send(200, await readFile(T3D + p.slice(5)), p.endsWith('.json') ? 'application/json' : 'model/gltf-binary') } catch { return send(404, '', null) } }
+  const m = /^\/tiles\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(p)
+  if (m) return send(200, Buffer.concat([PNG, Buffer.from(`TILE ${m[1]}/${m[2]}/${m[3]}`)]), 'image/png')
+  if (p === '/tiles/tilejson.json') return send(200, JSON.stringify({ tilejson: '3.0.0', tiles: [`${base}tiles/{z}/{x}/{y}.png`], minzoom: 0, maxzoom: 6, bounds: [-180, -85, 180, 85], attribution: '© 受控测试瓦片' }), 'application/json')
+  send(404, '', null)
+})
+await new Promise((r) => ctl.listen(0, '127.0.0.1', r))
+const base = `http://127.0.0.1:${ctl.address().port}/`
+const SECRET = 'FAKE-SECRET-7f3a9c'
+
+const { server, url } = await startStatic({ port: E2E_PORT })
+const ctx = await browser.launchPersistentContext(freshFromBase(engine, 'p8-2-online'), { ...options, viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce' })
+const page = await ctx.newPage()
+page.setDefaultTimeout(90_000)
+const pageErrors = [], consoleText = []
+page.on('pageerror', (e) => pageErrors.push(String(e.message ?? e).slice(0, 300)))
+page.on('console', (m) => consoleText.push(m.text()))
+const results = []
+const evidence = { controlled: {}, external: {} }
+const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra: ok ? '' : extra }); console.log(`${ok ? '✔' : '✘'} ${name}${ok ? '' : `  ${extra}`}`) }
+const pinia = `(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.children].map(e => e.__vue_app__).find(Boolean).config.globalProperties.$pinia)()`
+const ev = (code) => page.evaluate(`(async () => { const p = ${pinia}; const camp = p._s.get('campaign'); const map = p._s.get('map'); const app = p._s.get('app'); return (${code}) })()`)
+const J = async (code) => JSON.parse(await ev(`JSON.stringify(await (async () => (${code}))())`))
+const settle = (ms = 400) => page.waitForTimeout(ms)
+const boot = async () => { await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`); await page.locator('.trpg-ball').click(); await settle(800) }
+const toMap = async () => { await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click(); await settle(800) }
+const brief = `(a) => ({ readers: a.docs.map(d => d.reader), entries: a.docs.map(d => d.entry), deps: a.docs.map(d => d.deps), hashes: a.docs.map(d => d.files.map(f => f.hash)), locations: a.docs.map(d => d.location ?? null), fresh: a.fresh.length, read: a.states.map(s => s.read), count: a.states.map(s => s.items.map(i => i.count)), problems: a.problems })`
+const from = (loc) => J(`(async () => { try { const a = await map.analyzeFrom(${JSON.stringify(loc)}); window.__last = a; return (${brief})(a) } catch (e) { return { error: e.message, kind: e.location ? 'AccessError' : 'other', loc: e.location ?? null } } })()`)
+
+try {
+  await page.goto(url)
+  await boot()
+  await ev(`(async () => {
+    const h = await import('/work/e2e-lib/harness.js')
+    for (const id of ['cn-official', 'en-official']) { const a = await h.offlineAudit(id); if (a.set?.status !== 'installed' || a.ok !== a.planFiles) await h.install(id) }
+    await camp.startWith(s => s.backend.starter.startCampaign({ ...camp.owner, ruleId: 'dnd5e2014', name: 'P8-2 在线来源', codeSet: 'cn' }))
+    await app.svc().backend.kernel.enter(camp.owner.ownerKey)
+  })()`)
+  await toMap()
+
+  // ───── 在线文件：同一个读取器、同一个哈希 ─────
+  const local = await J(`(async () => { const a = await map.analyzeFiles([{ path: 'towns.geojson', file: new Blob([${JSON.stringify(TOWNS)}]) }]); window.__local = a; return (${brief})(a) })()`)
+  const web = await from({ kind: 'url', url: `${base}ok/towns.geojson` })
+  evidence.controlled.file = web
+  check('在线文件（真联网，受控服务器）：GeoJSON 读取器读出 3 个镇子', web.readers?.[0] === 'geojson' && web.count?.[0]?.[0] === 3, JSON.stringify(web))
+  check('在线文件：原件哈希和本机那份一样，资产库不重复存', web.hashes?.[0]?.[0] === local.hashes[0][0] && web.fresh === 0, JSON.stringify([local.hashes, web.hashes, web.fresh]))
+  const redir = await from({ kind: 'url', url: `${base}redir/towns.geojson` })
+  check('跳转：跟随到真实文件，来源记的仍是用户给的地址', redir.readers?.[0] === 'geojson' && redir.locations?.[0]?.url === `${base}redir/towns.geojson`, JSON.stringify(redir))
+
+  // ───── 相对依赖 ─────
+  hits.length = 0
+  const t3d = await from({ kind: 'url', url: `${base}t3d/tileset.json` })
+  evidence.controlled.deps = { ...t3d, requests: [...hits] }
+  check('相对依赖：3D Tiles 入口写明的两个 .glb 按相对地址补取，归到同一条来源', t3d.readers?.[0] === 'tileset3d' && [...(t3d.deps?.[0] ?? [])].sort().join() === 'planePoints.glb,planeTriangles.glb' && hits.includes('/t3d/planePoints.glb') && hits.includes('/t3d/planeTriangles.glb'), JSON.stringify({ t3d, hits }))
+
+  // ───── 各种失败：各报各的原因 ─────
+  const fails = {}
+  for (const [k, path] of Object.entries({ gone: 'gone.geojson', busy: 'busy.geojson', login: 'login.geojson', nocors: 'nocors/towns.geojson' })) fails[k] = await from({ kind: 'url', url: base + path })
+  evidence.controlled.failures = fails
+  check('404：访问失败，写明 HTTP 404', fails.gone.kind === 'AccessError' && /HTTP 404/.test(fails.gone.error), JSON.stringify(fails.gone))
+  check('限流：写明 429 和要等多久', fails.busy.kind === 'AccessError' && /429/.test(fails.busy.error) && /30/.test(fails.busy.error), JSON.stringify(fails.busy))
+  check('登录页伪成功（HTTP 200 网页）：不当原件，写明拿到的是网页', fails.login.kind === 'AccessError' && /网页/.test(fails.login.error), JSON.stringify(fails.login))
+  check('对方不许跨站读取：访问失败，写明连不上或不许跨站，带浏览器原话', fails.nocors.kind === 'AccessError' && /跨站/.test(fails.nocors.error), JSON.stringify(fails.nocors))
+  const cancel = await J(`(async () => {
+    const p = map.analyzeFrom({ kind: 'url', url: '${base}slow.geojson' }).then(() => 'done', (e) => 'rejected: ' + e.message)
+    await new Promise((r) => setTimeout(r, 500)); map.cancelImport()
+    return await p
+  })()`)
+  slowRelease?.()
+  check('取消：正在下载的请求停下、这次分析作废', /rejected/.test(cancel) && /取消|abort/i.test(cancel), cancel)
+  await ctx.setOffline(true)
+  const off = await from({ kind: 'url', url: `${base}ok/towns.geojson` })
+  await ctx.setOffline(false)
+  check('断网：访问失败，写明这台设备没联网', off.kind === 'AccessError' && /没联网|连不上/.test(off.error), JSON.stringify(off))
+
+  // ───── 假令牌：哪里都不出现 ─────
+  const sec = await from({ kind: 'url', url: `${base}secret/towns.geojson?token=${SECRET}` })
+  check('带令牌的地址：照样取到原件，但来源不记地址、写明原因', sec.readers?.[0] === 'geojson' && sec.locations?.[0] === null && /没有记下这个地址/.test(sec.problems?.[0] ?? ''), JSON.stringify(sec))
+  const placed = await J(`(async () => { const r = await map.placePlan(window.__last, map.autoPlan(window.__last, { mode: 'new', atlas: { name: '在线集' }, parent: null, name: '令牌图' })); await camp.flush(); await camp.save(); return r.first })()`)
+  await settle(1200)
+  const svcSecret = await from({ kind: 'service', protocol: 'xyz', url: `${base}tiles/{z}/{x}/{y}.png?access_token=${SECRET}` })
+  check('带令牌的瓦片服务：拒收（服务没有原件可留），报错里没有令牌', !!svcSecret.error && /临时授权/.test(svcSecret.error) && !svcSecret.error.includes(SECRET), JSON.stringify(svcSecret))
+  const errSecret = await from({ kind: 'url', url: `${base}gone.geojson?weird=${SECRET}` })
+  check('没登记的参数里的秘密：报错和错误对象里的位置也不带', !JSON.stringify(errSecret).includes(SECRET), JSON.stringify(errSecret))
+  await J(`map.adoptIntoLibrary([${JSON.stringify(placed)}], '令牌测试')`); await ev('camp.flush()'); await settle(800)
+  const dump = await J(`(async () => {
+    const pkg = await map.exportCampaign([{ id: ${JSON.stringify(placed)}, base: true, notes: true, state: false }])
+    let s = ''; for (const x of pkg) s += String.fromCharCode(x)
+    const db = app.svc().db
+    const tables = {}
+    for (const t of db.tables) { try { tables[t.name] = JSON.stringify(await t.toArray()).length } catch { tables[t.name] = -1 } }
+    const all = []
+    for (const t of db.tables) { try { all.push(JSON.stringify(await t.toArray())) } catch {} }
+    return { work: JSON.stringify(camp.workspace.data), pkg: s, db: all.join('\\n'), analysis: JSON.stringify(window.__last) }
+  })()`)
+  const leaks = Object.entries({ ...dump, console: consoleText.join('\n'), errors: pageErrors.join('\n') }).filter(([, v]) => v.includes(SECRET)).map(([k]) => k)
+  check('假令牌不在：分析结果、存档、用户数据库（含书架、原件表）、地图包、控制台、页面报错', !leaks.length, leaks.join('、'))
+
+  // ───── 在线瓦片 ─────
+  hits.length = 0
+  const xyz = await from({ kind: 'service', protocol: 'xyz', url: `${base}tiles/{z}/{x}/{y}.png`, options: { maxzoom: 6, attribution: '© 受控测试瓦片' } })
+  check('XYZ 服务：瓦片读取器认得，建目录不下载任何瓦片', xyz.readers?.[0] === 'tiles' && xyz.read?.[0]?.ok === true && hits.length === 0, JSON.stringify({ xyz, hits }))
+  const tileMap = await J(`(async () => { const r = await map.placePlan(window.__last, map.autoPlan(window.__last, { mode: 'new', atlas: { name: '在线集' }, parent: null, name: '瓦片图' })); await camp.flush(); return { id: r.first, src: r.sources[0] } })()`)
+  await settle(1000)
+  const read = (view, z, opts = {}) => J(`(async () => { const r = await map.serviceTiles(${JSON.stringify(tileMap.src)}, ${JSON.stringify(view)}, ${z}, ${JSON.stringify(opts)}); const t = await Promise.all(r.tiles.map(async (x) => ({ id: x.id, state: x.state, reason: x.reason ?? null, mark: x.bytes ? (await x.bytes.text()).split('TILE ')[1] ?? null : null }))); return { attribution: r.attribution, tiles: t, problems: r.problems } })()`)
+  hits.length = 0
+  const ne = await read({ west: 10, south: 10, east: 20, north: 20 }, 3)
+  evidence.controlled.tiles = { first: ne, requests: [...hits] }
+  // 经度 10–20、纬度 10–20 在缩放 3：x = floor((lon+180)/360·8) = 4；y 按墨卡托 = 3（手算：纬 20° → 3.55，纬 10° → 3.77）
+  check('按范围取：缩放 3 下这片区域只要 3/4/3 一块，只发了这一个请求', ne.tiles.map((t) => t.id).join() === '3/4/3' && hits.length === 1 && hits[0] === '/tiles/3/4/3.png', JSON.stringify({ ne, hits }))
+  check('瓦片内容和编号对得上（瓦片里的标记 = 3/4/3），署名带上', ne.tiles[0]?.mark === '3/4/3' && ne.attribution === '© 受控测试瓦片', JSON.stringify(ne))
+  hits.length = 0
+  const again = await read({ west: 10, south: 10, east: 20, north: 20 }, 3)
+  check('再取同一块：从读取缓存拿，不联网', again.tiles[0]?.state === 'cached' && hits.length === 0, JSON.stringify({ again, hits }))
+  const wide = await read({ west: -180, south: -85, east: 180, north: 85 }, 2, { offline: true })
+  check('离线：缓存里有的给、没有的列成缺块并写原因', wide.tiles.length === 16 && wide.tiles.filter((t) => t.state === 'missing').length === 16 && /离线/.test(wide.tiles[0].reason), JSON.stringify(wide).slice(0, 300))
+  const tooBig = await J(`map.serviceTiles(${JSON.stringify(tileMap.src)}, { west: -180, south: -85, east: 180, north: 85 }, 6).then(() => null, (e) => e.message)`)
+  check('没有范围限制的大请求：拒绝（不整站抓），写明上限', /上限/.test(tooBig ?? ''), String(tooBig))
+  await ctx.setOffline(true)
+  const offRead = await read({ west: 10, south: 10, east: 20, north: 20 }, 3)
+  const offMiss = await read({ west: -20, south: -20, east: -10, north: -10 }, 3)
+  await ctx.setOffline(false)
+  check('真断网：缓存过的一块照样有，没缓存的缺块写明没联网', offRead.tiles[0]?.state === 'cached' && offMiss.tiles[0]?.state === 'missing' && /没联网|连不上/.test(offMiss.tiles[0].reason), JSON.stringify([offRead, offMiss]))
+
+  hits.length = 0
+  const tj = await from({ kind: 'service', protocol: 'tilejson', url: `${base}tiles/tilejson.json` })
+  check('TileJSON：描述文档取一次、按原件保存，瓦片一块没下', tj.readers?.[0] === 'tiles' && tj.hashes?.[0]?.length === 1 && hits.join() === '/tiles/tilejson.json', JSON.stringify({ tj, hits }))
+  const tms = await from({ kind: 'service', protocol: 'tms', url: `${base}tiles/{z}/{x}/{y}.png`, options: { attribution: 'tms' } })
+  const tmsMap = await J(`(async () => { const r = await map.placePlan(window.__last, map.autoPlan(window.__last, { mode: 'new', atlas: { name: '在线集' }, parent: null, name: 'TMS 图' })); await camp.flush(); return r.sources[0] })()`)
+  await settle(800)
+  const tmsRead = await J(`(async () => { const r = await map.serviceTiles(${JSON.stringify(tmsMap)}, { west: 10, south: 10, east: 20, north: 20 }, 3); return Promise.all(r.tiles.map(async (x) => (await x.bytes.text()).split('TILE ')[1])) })()`)
+  check('TMS 行序：同一片区域要的是南起第 4 行（3/4/4），不是 XYZ 的 3/4/3', tms.readers?.[0] === 'tiles' && tmsRead.join() === '3/4/4', JSON.stringify({ tms: tms.readers, tmsRead }))
+
+  // ───── 重开：不联网、瓦片缓存还在 ─────
+  await page.reload(); await boot(); await toMap()
+  hits.length = 0
+  await J(`(async () => { map.open(${JSON.stringify(tileMap.id)}); await new Promise((r) => setTimeout(r, 1500)); return true })()`)
+  const reopened = await read({ west: 10, south: 10, east: 20, north: 20 }, 3)
+  check('刷新后打开瓦片图：不联网，之前取过的瓦片从缓存拿', hits.length === 0 && reopened.tiles[0]?.state === 'cached', JSON.stringify({ hits, reopened }))
+
+  // ───── 外网（公开、无凭据） ─────
+  if (external) {
+    const pub = await from({ kind: 'url', url: 'https://raw.githubusercontent.com/johan/world.geo.json/master/countries/ITA.geo.json' })
+    evidence.external.file = pub
+    check('外网公开 GeoJSON（raw.githubusercontent.com，无凭据）：同一个 GeoJSON 读取器读出 1 个国家', pub.readers?.[0] === 'geojson' && pub.count?.[0]?.[0] === 1, JSON.stringify(pub))
+    const osm = await from({ kind: 'service', protocol: 'xyz', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', options: { maxzoom: 19, attribution: '© OpenStreetMap contributors' } })
+    const osmMap = await J(`(async () => { const r = await map.placePlan(window.__last, map.autoPlan(window.__last, { mode: 'new', atlas: { name: '外网集' }, parent: null, name: 'OSM' })); await camp.flush(); return r.sources[0] })()`)
+    await settle(800)
+    const osmRead = await J(`(async () => { const r = await map.serviceTiles(${JSON.stringify(osmMap)}, { west: 12.4, south: 41.85, east: 12.55, north: 41.95 }, 10); return { tiles: await Promise.all(r.tiles.map(async (x) => ({ id: x.id, state: x.state, type: x.bytes?.type ?? null, size: x.bytes?.size ?? 0, reason: x.reason ?? null }))), attribution: r.attribution } })()`)
+    evidence.external.tiles = { osm, osmRead }
+    // 罗马城区在缩放 10：x = floor((12.4+180)/360·1024) = 547，y 按墨卡托手算 = 380
+    check('外网 OSM 瓦片：罗马城区缩放 10 只取 547/380 附近几块，都是 PNG，署名带上', osm.readers?.[0] === 'tiles' && osmRead.tiles.length >= 1 && osmRead.tiles.length <= 4 && osmRead.tiles.some((t) => t.id === '10/547/380') && osmRead.tiles.every((t) => t.state === 'fetched' && /png/.test(t.type)) && /OpenStreetMap/.test(osmRead.attribution), JSON.stringify(osmRead))
+  }
+  // WebKit 会把故意测的「对方不许跨站」那一次请求另记成页面报错（插件已接住并如实报告），只排除这一条
+  const unexpected = pageErrors.filter((e) => !(/nocors\/towns\.geojson/.test(e) && /access control/i.test(e)))
+  check('没有中途出错', !unexpected.length, unexpected.join(' | '))
+} catch (e) {
+  check('脚本跑完', false, String(e?.stack ?? e).slice(0, 800))
+  await page.screenshot({ path: `${out}/${engine}-error.png` }).catch(() => {})
+} finally {
+  const pass = results.filter((r) => r.ok).length
+  await writeFile(`${out}/result-${engine}.json`, JSON.stringify({ engine, external, pass, total: results.length, results, evidence }, null, 1))
+  console.log(`${engine} 在线来源：${pass}/${results.length}${pass === results.length ? ' ALL PASS' : ''}`)
+  clearTimeout(killer); slowRelease?.(); await ctx.close(); server.close(); ctl.close(); process.exit(pass === results.length ? 0 : 1)
+}

@@ -9,6 +9,7 @@ import { buildCityJson, buildFvtt, buildGeoJson, buildTileset, buildTopoJson, bu
 import { buildImage, buildPdf, buildSvg, buildVideo } from './media'
 import { buildFlatgeobuf, buildGltf, buildMesh, buildPmtiles } from './models'
 import { buildQgis } from './qgis'
+import { buildTiles } from './tiles'
 import { fvttBackgrounds, refFileName, tilesetUris } from '../readers/json'
 import { planLayer, projectText, readProject } from '../readers/qgis'
 
@@ -42,6 +43,7 @@ export const READER_IMPLS: Record<string, ReaderImpl> = {
   image: { build: buildImage },
   mesh: { build: buildMesh },
   svg: { build: buildSvg },
+  tiles: { build: buildTiles },
   gdal: { build: buildGdal },
 }
 

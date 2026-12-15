@@ -38,7 +38,7 @@ export interface ReaderSpec {
    */
   fixedItems?: readonly string[]
   detect?: Detect
-  /** 能按需读的在线服务协议（来源位置 kind = service 时按协议找读取器）；P8-1 还没有登记任何服务读取器。 */
+  /** 能按需读的在线服务协议（来源位置 kind = service 时按协议找读取器）。 */
   serves?: readonly string[]
 }
 
@@ -81,6 +81,8 @@ export const READERS: readonly ReaderSpec[] = [
   // PLY 有文件头；STL 二进制、OBJ 没有文件头标志，三维软件都按扩展名认
   { id: 'mesh', lib: 'three（STL / OBJ / PLY 读取器）', version: '0.187.0', cacheVersion: 1, families: ['base'], label: '网格模型', fixedItems: ['meshes'], detect: { test: (p) => ascii(p.head, 0, 4) === 'ply\n' || ascii(p.head, 0, 5) === 'ply\r\n' || ext(p.name, 'stl', 'obj') } },
   { id: 'svg', lib: 'fast-xml-parser（整份 SVG 文档）', version: '5.12.1', cacheVersion: 1, families: ['base'], label: 'SVG', fixedItems: ['svg'], detect: { test: async (p) => SVG_ROOT.test(await p.text()) } },
+  // 在线瓦片服务：不是文件，不参与认文件；按位置的协议找到它（content/locations.ts serviceReader）
+  { id: 'tiles', lib: 'XYZ / TMS 瓦片约定 + TileJSON 3.0.0 服务描述', version: '1', cacheVersion: 1, families: ['base'], label: '在线瓦片服务', fixedItems: ['tiles'], serves: ['xyz', 'tms', 'tilejson'] },
   /** 谁都不认得的原件：照样保存成一条来源（原件随存档带走），没有读取器、不建缓存。 */
   { id: 'none', lib: '（没有读取器）', version: '0', cacheVersion: 0, families: [], label: '没有读取器' },
   // 剩下的交 GDAL：每个都试，用到文件多的先认（例如 .shp 连 .dbf / .prj 一起认走，不让 .dbf 单独成表）
@@ -94,11 +96,13 @@ export const readerSpec = (id: string): ReaderSpec => {
 }
 
 /** 缓存键：读取器 + 版本 + 缓存版本 + 入口与依赖的（路径, 哈希）+ 读法参数。同样输入 = 同一键，各战役共享。 */
-export async function cacheKey(source: Pick<SourceRecord, 'reader' | 'entry' | 'deps' | 'open'>, files: OriginalFile[]): Promise<string> {
+export async function cacheKey(source: Pick<SourceRecord, 'reader' | 'entry' | 'deps' | 'open' | 'location'>, files: OriginalFile[]): Promise<string> {
   const spec = readerSpec(source.reader)
   const byPath = new Map(files.map((f) => [f.path, f.hash]))
   const part = (p: string): [string, string] => [p, byPath.get(p) ?? '']
-  const input = JSON.stringify([spec.id, spec.version, spec.cacheVersion, part(source.entry), [...source.deps].sort().map(part), canonical(source.open)])
+  // 在线服务没有原件哈希：同一地址换协议 / 参数（XYZ 与 TMS、不同缩放范围）是不同的读法，协议和参数算进键（凭据编号不算）
+  const loc = source.location?.kind === 'service' ? [canonical({ protocol: source.location.protocol, options: source.location.options ?? {} })] : []
+  const input = JSON.stringify([spec.id, spec.version, spec.cacheVersion, part(source.entry), [...source.deps].sort().map(part), canonical(source.open), ...loc])
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }

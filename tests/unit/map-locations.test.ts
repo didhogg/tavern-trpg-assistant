@@ -45,9 +45,9 @@ describe('拿数据：访问失败单独写', () => {
     await expect(reachFiles({ kind: 'library', pack: 'p', ref: 'r' }, { library: async () => [] })).rejects.toBeInstanceOf(AccessError)
   })
   it('在线服务：没登记能读它的读取器 = 没有读取器（不是访问失败），位置照样记下', async () => {
-    expect(serviceReader('xyz')).toBe('none')
-    const a = await analyzeLocation({} as MapContentService, { kind: 'service', protocol: 'xyz', url: 'https://tiles.example.test/{z}/{x}/{y}.png' }, {})
-    expect(a.docs[0]).toMatchObject({ reader: 'none', files: [], location: { kind: 'service', protocol: 'xyz' } })
+    expect(serviceReader('wms')).toBe('none')
+    const a = await analyzeLocation({} as MapContentService, { kind: 'service', protocol: 'wms', url: 'https://tiles.example.test/wms' }, {})
+    expect(a.docs[0]).toMatchObject({ reader: 'none', files: [], location: { kind: 'service', protocol: 'wms' } })
     expect(a.states[0]!.read).toMatchObject({ ok: false })
     expect(a.states[0]!.saved.ok).toBe(true)
   })
