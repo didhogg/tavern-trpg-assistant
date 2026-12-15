@@ -1,6 +1,7 @@
 // 四处同构的「地图集 → 地图树 → 层级 → 文件与数据」树（设计 M09 / M11，执行规划 §2）：各入口把自己的只读资料转成这些节点，
 //   传入合法动作（菜单、能放下的落点），树本身只管展开、选择、键盘与拖放手势，不认格式、不存状态、不写数据。
 import type { MenuItem } from '../../kit/MoreMenu.vue'
+import type { Issue } from '../../kit/IssuePopover.vue'
 
 export type TreeKind = 'atlas' | 'map' | 'level' | 'file' | 'group' | 'note'
 
@@ -18,8 +19,9 @@ export interface TreeNode {
   badges?: TreeBadge[]
   /** 当前打开的这一项（高亮）。 */
   current?: boolean
-  /** 异常原因（行尾 [!]）。 */
+  /** 异常原因（行尾 [!]，点开问题小窗）；issues 给了就用它（可带直达修复的按钮）。 */
   warn?: string | null
+  issues?: Issue[]
   /** 灰显（暂不支持显示、跟随文件…）。 */
   muted?: boolean
   /** 勾选框（独立素材进不进笔记库等）。 */

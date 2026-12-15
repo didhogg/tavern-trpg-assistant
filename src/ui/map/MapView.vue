@@ -11,11 +11,10 @@
 import { computed, markRaw, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
-import { backgroundOf, isBlank, playerImageOf } from '../../core/map/data'
+import { backgroundOf, isBlank, levelHasBase, playerImageOf } from '../../core/map/data'
 import type { MapCamera } from '../../stores/map-view'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
-import Combobox from '../kit/Combobox.vue'
 import Segmented from '../kit/Segmented.vue'
 import MapCanvas from './MapCanvas.vue'
 import MapToolbar from './MapToolbar.vue'
@@ -33,6 +32,8 @@ import { missingView } from './library/missing'
 import MapRemovedList from './library/MapRemovedList.vue'
 import { useKeepScroll } from './keep-scroll'
 import { openImport, openSettings, reportError } from './actions'
+import MapSearch from './MapSearch.vue'
+import IssuePopover from '../kit/IssuePopover.vue'
 // UNIT 3 要素层：往外壳的登记表里登记（左栏「要素」、画布图层、详情、批量清单、搜索来源）
 import './features/register'
 import './position/register'
@@ -101,18 +102,8 @@ useKeepScroll(bottomBody, () => (shell.detail.value ? 'bottom:detail' : 'bottom:
 const crumbs = computed(() => (narrow.value ? map.breadcrumb.slice(-1) : map.breadcrumb))
 const upTo = computed(() => map.breadcrumb[map.breadcrumb.length - 2] ?? null)
 const subItems = computed(() => map.subtree.map((n) => ({ key: n.scene._id, label: `${'　'.repeat(n.depth - 1)}${n.scene.name}` })))
-// 顶栏搜索：只搜这张图里的东西（来源登记表 core/map/search-registry.ts）；没有可搜的就不显示。选中 → 画布居中 + 右栏详情。
-const searchOptions = computed(() => map.searchItems.map((x) => ({ value: x.id, label: x.label, badge: x.badge })))
-const searchPick = computed({
-  get: () => '',
-  set: (v: string) => {
-    const it = map.searchItems.find((x) => x.id === v)
-    if (!it) return
-    if (it.select) map.select(it.select.kind, it.select.id)
-    if (it.at) map.focusOn(it.at)
-    it.run?.()
-  },
-})
+// 顶栏搜索（P8-F3 前端②，设计 P07）：MapSearch 按名字搜要素（含隐藏、还没读出的层）+ 登记表里的其他来源；这张图上还没有可搜的东西就不显示。
+const searchable = computed(() => map.sceneLayers.length > 0 || map.searchItems.length > 0)
 const SIGHT = [{ value: 'full', label: '全知' }, { value: 'limited', label: '限知' }]
 const sight = computed({ get: () => map.local?.sight ?? 'full', set: (v: string) => map.setSight(v === 'limited' ? 'limited' : 'full') })
 
@@ -126,9 +117,13 @@ const shownSrc = computed(() => {
 })
 /** 瓦片底图（UNIT 3；全知 / 限知都看它，瓦片没有玩家版）。 */
 const shownTiles = computed(() => (map.base.kind === 'tiles' ? (map.base.tiles as typeof map.base.tiles & { files?: Record<string, string> }) : null))
-const canvasOn = computed(() => !!shownSrc.value || !!shownTiles.value)
+/** 没有底图、但这张图有数据层：照样开画布（按场景尺寸 / 数据范围配准画数据）。 */
+const dataCanvas = computed(() => !!map.current && !!level.value && !levelHasBase(level.value) && map.sceneLayers.length > 0)
+const canvasOn = computed(() => !!shownSrc.value || !!shownTiles.value || dataCanvas.value)
 const noPlayerNote = computed(() => sight.value === 'limited' && canvasOn.value && !player.value)
-const blank = computed(() => (map.current ? isBlank(map.current) : false))
+const blank = computed(() => (map.current ? isBlank(map.current) && !dataCanvas.value : false))
+/** 只有数据、没底图的画布（设计 P08：底角轻标「无底图画布 [添加底图…]」）。 */
+const noBaseCanvas = computed(() => dataCanvas.value)
 const levelBlank = computed(() => !!map.current && !blank.value && !canvasOn.value)
 const camera = computed<MapCamera | null>(() => (map.current ? map.local?.cameras[map.current._id] ?? null : null))
 function saveCamera(c: MapCamera): void { const s = map.current; if (s && map.local) map.local.cameras[s._id] = c }
@@ -193,7 +188,7 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
         </template>
         <MoreMenu v-if="subItems.length" label="这张图下面的子地图" :items="subItems" icon="caret-down" testid="map-subtree" @select="map.open" />
       </nav>
-      <div v-if="searchOptions.length && !narrow" class="map-top__search"><Combobox v-model="searchPick" :options="searchOptions" label="搜这张图" placeholder="搜这张图里的地点 / 区域…" /></div>
+      <div v-if="searchable && !narrow" class="map-top__search"><MapSearch /></div>
       <div class="map-top__tools">
         <Segmented v-if="map.hasAny" v-model="sight" :options="SIGHT" label="全知或限知视角" />
         <!-- 全地图页唯一的地图管理入口（设计稿 §8.1.1）；窄屏只留书架图标 + 短字 -->
@@ -263,10 +258,15 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
             </template>
           </component>
           <!-- 画布顶上：横幅（画不出来的数据）+ 顶中引导条（统一位置：放位置、工具引导；以后召唤 / 传送 / 模板落位也用它） -->
-          <div v-if="map.current && (banners.length || guide)" class="map-overhead">
-            <div v-for="b in banners" :key="b.id" class="map-banner" role="alert" data-testid="map-banner">
-              <Icon name="warning" :size="14" /><span>{{ b.text }}</span>
-              <button v-if="b.action" class="trpg-btn trpg-btn--small" type="button" data-testid="map-banner-action" @click="b.action.run()">{{ b.action.label }}</button>
+          <div v-if="map.current && (banners.length || guide || noBaseCanvas)" class="map-overhead">
+            <!-- 设计 P08 / M10：紧凑的 [!] 胶囊，点开小窗看全部异常与直达修复按钮（鼠标移进小窗不消失） -->
+            <div v-if="banners.length" class="map-banner map-banner--chip" role="alert" data-testid="map-banner">
+              <IssuePopover :title="`这张图有 ${banners.length} 项异常`" :issues="banners.map((b) => ({ text: b.text, actions: b.action ? [{ label: b.action.label, run: b.action.run, testid: 'map-banner-action' }] : [] }))" test-id="map-banner-open" />
+              <span class="map-banner__text">{{ banners.length > 1 ? `有 ${banners.length} 项异常：` : '' }}{{ banners[0]!.text }}</span>
+            </div>
+            <div v-if="noBaseCanvas" class="map-banner map-banner--chip map-banner--info" role="status" data-testid="map-nobase">
+              <Icon name="info" :size="14" /><span class="map-banner__text">无底图画布（按数据范围画）</span>
+              <button class="trpg-btn trpg-btn--small" type="button" :disabled="map.readOnly" data-testid="map-nobase-add" @click="openImport({ into: map.current!._id, level: level?._id ?? null, title: `给「${map.current!.name}」添加底图` })">添加底图…</button>
             </div>
             <div v-if="guide" class="map-guide" role="status" data-testid="map-guide">
               <span>{{ guide.text }}</span>

@@ -64,7 +64,7 @@ const hint = computed(() => {
     <div class="map-draw__aux">
       <MoreMenu label="吸附" :text="snapText" :items="snapItems" testid="map-draw-snap" @select="toggleSnap" />
       <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="!hasSelection || map.readOnly" data-testid="map-draw-delete" @click="removeSelected"><Icon name="trash" :size="14" /> 删除选中</button>
-      <button v-if="moved" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="map.readOnly" data-testid="map-draw-restore" @click="restore"><Icon name="arrow-counter-clockwise" :size="14" /> 恢复原位</button>
+      <button v-if="moved" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="map.readOnly" data-testid="map-draw-restore" title="只还原位置和形状，不撤销文字属性的修改" @click="restore"><Icon name="arrow-counter-clockwise" :size="14" /> 恢复原位</button>
     </div>
     <div class="map-draw__row" role="group" aria-label="地理要素">
       <span class="map-draw__label">地理要素</span>

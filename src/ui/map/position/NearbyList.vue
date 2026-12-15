@@ -8,23 +8,28 @@ import { formatCellDistance } from '../../../core/map/grid'
 import { reportError } from '../actions'
 
 const map = useMapStore()
-const filter = ref('all')
+// 按图层筛（P8-F3 前端②，设计 P07）：参与「附近」的层 ≤ 3 个用按钮，多了用可搜索的多选；不选 = 全部。
+//   半径内 0 个结果时保留筛选，给 [清除图层筛选] [扩大附近范围]。筛选只在这一页记着（本机界面态，不进存档）。
 const limit = ref(50)
-const kinds = computed(() => [
-  { key: 'all', name: '全部', show: true },
-  { key: 'place', name: '地点', show: map.featureItems.markers.length > 0 },
-  { key: 'road', name: '道路', show: map.featureItems.streets.length > 0 },
-  { key: 'region', name: '区块', show: map.featureItems.regions.length > 0 },
-].filter(k => k.show))
-watch(kinds, list => { if (!list.some(k => k.key === filter.value)) filter.value = 'all' })
-watch(filter, () => { limit.value = 50 })
+const layerOf = (key: string) => key.slice(0, key.lastIndexOf('/'))
+/** 这张图上参与附近的层（按设置算，和显隐无关）。 */
+const nearLayers = computed(() => map.sceneLayers.filter((l) => l.spatial?.nearby !== false).map((l) => ({ id: l.id, name: l.name })))
+const picked = ref<Set<string>>(new Set())
+watch(nearLayers, (list) => { const ids = new Set(list.map((l) => l.id)); if ([...picked.value].some((x) => !ids.has(x))) picked.value = new Set([...picked.value].filter((x) => ids.has(x))) })
+watch(picked, () => { limit.value = 50 })
+const togglePick = (id: string) => { const s = new Set(picked.value); if (s.has(id)) s.delete(id); else s.add(id); picked.value = s }
+const pickQ = ref('')
+const pickOpen = ref(false)
+const pickList = computed(() => { const t = pickQ.value.trim().toLowerCase(); return t ? nearLayers.value.filter((l) => l.name.toLowerCase().includes(t)) : nearLayers.value })
+const pickedNames = computed(() => nearLayers.value.filter((l) => picked.value.has(l.id)).map((l) => l.name))
+function widen(): void { try { map.setRadius(Math.min(0.8, map.radius * 1.5)) } catch (error) { reportError(error, '调整半径没成功') } }
 // 有网格（UNIT 4）：半径和距离按格与换算单位（骨架 §7.2.2）；存的仍是「占图宽的比例」（UNIT 1 数据不变）
 const sceneW = computed(() => map.current?.width ?? 0)
 const perCell = computed(() => (map.gridOn && sceneW.value ? map.gridOn.size / sceneW.value : null))
 const cellsOf = (fraction: number) => (perCell.value ? fraction / perCell.value : null)
 const radiusValue = computed(() => { const c = cellsOf(map.radius); return c === null ? +(map.radius * 100).toFixed(4) : +c.toFixed(2) })
 const radiusText = computed(() => { const c = cellsOf(map.radius); return c === null ? (map.radius * 100).toFixed(1) + '% 图宽' : formatCellDistance(c, map.gridOn) })
-const filtered = computed(() => map.nearby.filter(r => filter.value === 'all' || r.kind === filter.value))
+const filtered = computed(() => map.nearby.filter(r => !picked.value.size || picked.value.has(layerOf(r.key))))
 const rows = computed(() => filtered.value.slice(0,limit.value).flatMap(row => {
   const hit = map.featureAt(row.key)
   if (!hit) return []
@@ -100,10 +105,23 @@ onBeforeUnmount(reset)
     </div>
     <Checkbox v-model="map.local.ringWhileAdjusting" label="附近圈只在调整范围时显示" @update:model-value="reset">附近圈只在调整范围时显示</Checkbox>
     <Checkbox v-model="map.local.snapPlaces" label="拖动时吸附地点">拖动时吸附地点（Alt 自由放）</Checkbox>
-    <div v-if="kinds.length > 1" class="map-filters" aria-label="附近类别">
-      <button v-for="k in kinds" :key="k.key" type="button" :aria-pressed="filter === k.key" :data-testid="'near-' + k.key" @click="filter = k.key">{{ k.name }}</button>
+    <div v-if="nearLayers.length > 1 && nearLayers.length <= 3" class="map-filters" aria-label="按图层筛选附近" data-testid="map-near-filter">
+      <button type="button" :aria-pressed="!picked.size" @click="picked = new Set()">全部</button>
+      <button v-for="l in nearLayers" :key="l.id" type="button" :aria-pressed="picked.has(l.id)" :data-layer="l.id" @click="togglePick(l.id)">{{ l.name }}</button>
     </div>
-    <div v-if="!rows.length" class="map-pos__hint">半径内没有东西，把半径调大试试</div>
+    <div v-else-if="nearLayers.length > 3" class="map-near-pick" data-testid="map-near-filter">
+      <button class="trpg-btn trpg-btn--small" type="button" :aria-expanded="pickOpen" data-testid="map-near-filter-open" @click="pickOpen = !pickOpen">筛选图层：{{ picked.size ? `已选 ${picked.size} 层` : `全部 (${nearLayers.length})` }} ▾</button>
+      <div v-if="pickOpen" class="map-near-pick__list">
+        <input v-model="pickQ" class="map-input" type="search" placeholder="搜图层…" aria-label="搜图层">
+        <Checkbox v-for="l in pickList" :key="l.id" :model-value="picked.has(l.id)" :label="`只看「${l.name}」`" @update:model-value="togglePick(l.id)">{{ l.name }}</Checkbox>
+        <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="!picked.size" @click="picked = new Set()">清除图层筛选</button>
+      </div>
+    </div>
+    <div v-if="!rows.length && picked.size" class="map-pos__hint" data-testid="map-near-empty-filtered">
+      已筛选「{{ pickedNames.join('、') }}」（当前半径内暂无结果）
+      <span class="map-form__inline"><button class="trpg-btn trpg-btn--small" type="button" @click="picked = new Set()">清除图层筛选</button><button class="trpg-btn trpg-btn--small" type="button" :disabled="map.readOnly" @click="widen">扩大附近范围</button></span>
+    </div>
+    <div v-else-if="!rows.length" class="map-pos__hint">半径内没有东西，把半径调大试试</div>
     <div v-else class="map-near-list">
       <button v-for="r in rows" :key="r.key" type="button" :data-key="r.key" @click="select(r.key,r.kind)">
         <Icon :name="r.icon" :size="16" /><span>{{ r.name }}</span><small>{{ r.detail }}</small>

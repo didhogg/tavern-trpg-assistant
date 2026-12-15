@@ -131,6 +131,8 @@ async function show(): Promise<void> {
     emitBounds()
     return
   }
+  // 只有数据、没底图（设计 P08 无底图画布）：按场景尺寸给一块空画布，数据照画
+  if (!props.src) { emit('camera', cameraOf(m.getCenter(), m.getZoom())); emitBounds(); return }
   if (!url) { missing.value = true; emit('missing'); return }
   // 视频地图（P8-F B5，atlas-vtt 做法：原件照放，静音循环）；其余是图片
   overlay = (isVideoName(props.src ?? '') ? L.videoOverlay(url, bounds, { interactive: false, autoplay: true, loop: true, muted: true, playsInline: true }) : L.imageOverlay(url, bounds, { interactive: false })).addTo(m)

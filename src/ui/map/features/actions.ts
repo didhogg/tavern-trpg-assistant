@@ -5,7 +5,9 @@ import { useModalStore } from '../../../stores/modal'
 import { useToastStore } from '../../../stores/toast'
 import { askConfirm } from '../../kit/confirm'
 import { downloadBytes } from '../../download'
-import { openImport, openSettings } from '../actions'
+import { openImport, openSettings, reportError } from '../actions'
+import MapSourceTablePage from '../settings/MapSourceTablePage.vue'
+import FeatureBatchSettings from './FeatureBatchSettings.vue'
 import FeatureStylePage from './FeatureStylePage.vue'
 import { useMapShell } from '../shell'
 
@@ -26,15 +28,49 @@ export function exportLayer(layerId: string): void {
   downloadBytes(new TextEncoder().encode(JSON.stringify(data, null, 1)), `${l.name}.geojson`)
 }
 
-/** 删一层（先确认）。 */
-export async function confirmDeleteLayer(layerId: string): Promise<void> {
+/** 移入回收站（不用确认：回收站里随时还原）。旧入口名 confirmDeleteLayer 留着给别处调用。 */
+export function moveToBin(layerId: string): void {
   const map = useMapStore()
   const l = map.allLayers.find((x) => x.id === layerId)
   if (!l) return
-  const ok = await askConfirm({ title: '删除图层', message: `删除「${l.name}」这一层（${l.features.length} 个要素）？删了可以重新导入。`, confirmLabel: '删除', danger: true })
+  try { map.removeLayer(layerId); useToastStore().push('success', `「${l.name}」已移入回收站，要素栏底部可以还原`) } catch (e) { reportError(e, '移除没成功') }
+}
+export const confirmDeleteLayer = async (layerId: string): Promise<void> => moveToBin(layerId)
+
+/** 回收站里彻底删除（驾驶员 12-15 批准）：先写清楚影响。 */
+export async function purgeFromBin(layerId: string): Promise<void> {
+  const map = useMapStore()
+  const l = map.removedLayers.find((x) => x.id === layerId)
+  if (!l) return
+  const src = layerId.startsWith('src.')
+  const ok = await askConfirm({
+    title: '彻底删除', danger: true, confirmLabel: '彻底删除',
+    message: `彻底删除「${l.name}」？删除后不能从回收站找回。`,
+    sections: [{ title: '不受影响', tone: 'keep' as const, items: src ? ['原始文件（仍可在「文件与数据」下载）', '同一份文件里的其他图层', '用到同一份数据的其他地图', '挂在这一层要素上的笔记（笔记还在，只是挂的地方没了）'] : ['挂在这一层要素上的笔记（笔记还在，只是挂的地方没了）'] }],
+  })
   if (!ok) return
-  map.removeLayer(layerId)
-  useToastStore().push('success', `已删除「${l.name}」`)
+  try { map.purgeLayer(layerId); useToastStore().push('success', `已彻底删除「${l.name}」`) } catch (e) { reportError(e, '彻底删除没成功') }
+}
+
+/** 下载一层所在文件的原始文件（.zip，只含原件、不含修改）。 */
+export async function downloadOriginal(layerId: string): Promise<void> {
+  const map = useMapStore()
+  const p = map.allLayers.find((x) => x.id === layerId)?.origin?.source
+  if (!p) return
+  const name = map.mapSources.find((s) => s.id === p)?.name ?? '原始文件'
+  try { downloadBytes(await map.exportOriginals([p]), `${name}-原始文件.zip`) } catch (e) { reportError(e, '下载原始文件没成功') }
+}
+
+/** 一层的表格（翻页看原对象 + 本战役的修改）。 */
+export function openLayerTable(layerId: string): void {
+  const l = useMapStore().allLayers.find((x) => x.id === layerId)
+  if (!l) return
+  useModalStore().open({ key: `map-table:${layerId}`, title: `${l.name} · 表格`, component: markRaw(MapSourceTablePage), props: { layerId, total: l.count ?? null }, variant: 'dialog', width: 720, height: 720 })
+}
+
+/** 批量设置图层（设计 P03-B）。 */
+export function openBatchSettings(): void {
+  useModalStore().open({ key: 'map-batch-settings', title: '批量设置图层', component: markRaw(FeatureBatchSettings), variant: 'dialog', width: 600, height: 720 })
 }
 
 /** 打开某一层的批量清单（底部工作台，不经工具）。 */
@@ -46,9 +82,9 @@ export function openBatch(layerId: string): void {
   useMapShell().openWorkbench('feature-batch')
 }
 
-/** 一层的样式与透明度（弹窗）。 */
-export function openLayerStyle(layerId: string): void {
+/** 图层设置（设计 P03-A：基本 / 外观样式 / 图层信息）。 */
+export function openLayerStyle(layerId: string, tab: 'basic' | 'style' | 'info' = 'basic'): void {
   const l = useMapStore().allLayers.find((x) => x.id === layerId)
   if (!l) return
-  useModalStore().open({ key: `map-layer-style:${layerId}`, title: `${l.name} · 样式与透明度`, component: markRaw(FeatureStylePage), props: { layerId }, variant: 'dialog', width: 420, height: 360 })
+  useModalStore().open({ key: `map-layer-style:${layerId}`, title: `图层设置 · ${l.name}`, component: markRaw(FeatureStylePage), props: { layerId, tab }, variant: 'dialog', width: 560, height: 680 })
 }

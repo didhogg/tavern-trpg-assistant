@@ -49,10 +49,12 @@ export function baseLabel(b: MapBase): string {
 const SPACE_LABEL: Record<LayerSpace, string> = { px: '像素坐标', lnglat: '经纬度坐标' }
 
 /** 一层数据在这个底图上：ok = 画；no-base = 没底图不画（左栏照列，不算错）；mismatch = 对不上（横幅 + 感叹号）。 */
-export type DrawState = { state: 'ok' } | { state: 'no-base' } | { state: 'mismatch'; reason: string }
+/** no-geometry：读取器明确说这一层没有几何（属性表等），本来就不画，也谈不上和底图对不上。 */
+export type DrawState = { state: 'ok' } | { state: 'no-base' } | { state: 'no-geometry' } | { state: 'mismatch'; reason: string }
 const isWkt = (s: string): boolean => /^[A-Z_]+\[/i.test(s.trim())
 const squash = (s: string): string => s.replace(/\s+/g, '')
-export function drawState(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'>): DrawState {
+export function drawState(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'> & { meta?: Pick<NonNullable<MapLayer['meta']>, 'geometry'> }): DrawState {
+  if (layer.meta?.geometry === 'no') return { state: 'no-geometry' }
   if (base.kind === 'none') return { state: 'no-base' }
   const k = kindOf(base)
   if (!k) return { state: 'mismatch', reason: `底图是「${baseLabel(base)}」，画不了数据` }

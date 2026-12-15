@@ -64,11 +64,26 @@ const rows = computed(() => {
   const out: Array<[string, string]> = []
   if (Array.isArray(p.properties)) for (const pair of p.properties) if (Array.isArray(pair) && pair.length >= 2) out.push([String(pair[0]), String(pair[1])])
   for (const [k, v] of Object.entries(p)) {
-    if (SKIP.has(k.toLowerCase()) || v === null || v === undefined || v === '') continue
-    out.push([k, typeof v === 'object' ? JSON.stringify(v) : String(v)])
+    if (SKIP.has(k.toLowerCase()) || v === undefined) continue
+    out.push([k, cell(v)])
   }
   return out
 })
+/** 属性值照原样分清：空（null）、空字符串、否、0 都不一样，不合并成「空」。 */
+function cell(v: unknown): string {
+  if (v === null) return '（空）'
+  if (v === '') return '（空字符串）'
+  if (v === true) return '是'
+  if (v === false) return '否'
+  if (Array.isArray(v)) return v.length ? `含 ${v.length} 项：${JSON.stringify(v).slice(0, 120)}` : '（空列表）'
+  if (typeof v === 'object') return JSON.stringify(v).slice(0, 160)
+  return String(v)
+}
+const moreOpen = ref(false)
+const moreQ = ref('')
+const more = computed(() => { const t = moreQ.value.trim().toLowerCase(); return t ? visible.value.filter(([k, v]) => k.toLowerCase().includes(t) || v.toLowerCase().includes(t)) : visible.value })
+/** 同一份导入数据挂在几张图上：改属性 / 形状是这份数据共用的修改，几张图一起变。 */
+const sharedMaps = computed(() => { const src = hit.value?.layer.origin?.source; const s = src ? map.mapSources.find((x) => x.id === src) : null; return s ? new Set(s.uses.filter((u) => u.as === 'data' && u.scene).map((u) => u.scene)).size : 0 })
 // 上面已经显示过的不再重复：字段名不分大小写比（tavern-map 成对属性里常是 Name / Type），值和标题、分类一样的也不重复列
 const shown = computed(() => (hit.value ? [featureName(hit.value.layer, hit.value.feature), categoryName(hit.value.layer, featureCategory(hit.value.layer, hit.value.feature))].filter(Boolean).map((v) => String(v).trim()) : []))
 const visible = computed(() => {
@@ -87,8 +102,19 @@ import { REL_FIELDS } from '../../../core/map/relations'
       <dt>图层</dt><dd>{{ hit.layer.name }}</dd>
       <dt>分类</dt><dd data-testid="map-feature-cat">{{ categoryName(hit.layer, featureCategory(hit.layer, hit.feature)) ?? '未分类' }}</dd>
       <template v-if="where"><dt>所在</dt><dd class="map-detail__where">{{ where }}</dd></template>
-      <template v-for="([key,value],i) in visible" :key="i"><dt>{{ key }}</dt><dd>{{ value }}</dd></template>
     </dl>
+    <p v-if="sharedMaps > 1" class="map-notice" role="note" data-testid="map-feature-shared">这份数据同时用在 {{ sharedMaps }} 张地图上，修改内容会同步到这 {{ sharedMaps }} 张图</p>
+    <p v-if="hit.feature.edited?.geometry" class="map-pos__hint" data-testid="map-feature-moved">位置 / 形状改过。画图工具里的 [恢复原位] 只还原位置和形状，不撤销文字属性的修改。</p>
+    <div v-if="visible.length" class="map-more" data-testid="map-feature-more">
+      <button class="map-removed__toggle" type="button" :aria-expanded="moreOpen" data-testid="map-feature-more-toggle" @click="moreOpen = !moreOpen">{{ moreOpen ? '▾' : '▸' }} 更多属性 ({{ visible.length }})</button>
+      <template v-if="moreOpen">
+        <input v-if="visible.length > 6" v-model="moreQ" class="map-input" type="search" placeholder="搜属性名或内容…" aria-label="搜属性">
+        <dl class="map-finfo__meta map-more__list">
+          <template v-for="([key, value], i) in more" :key="i"><dt>{{ key }}</dt><dd>{{ value }}</dd></template>
+        </dl>
+        <div v-if="!more.length" class="map-empty-note">没有符合的属性</div>
+      </template>
+    </div>
     <div class="map-entity-tags">
       标签
       <button v-for="t in tags" :key="t" type="button" class="trpg-btn trpg-btn--small" :disabled="map.readOnly" :aria-label="'移除标签' + t" @click="updateTags(t)">{{ t }} ×</button>

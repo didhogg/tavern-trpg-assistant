@@ -18,6 +18,7 @@ import FeatureTriggersTab from './FeatureTriggersTab.vue'
 import FeatureInfoTab from './FeatureInfoTab.vue'
 import FeatureBatch from './FeatureBatch.vue'
 import { openDataImport } from './actions'
+import { openAlign } from './align'
 
 const FEATURE_KINDS = new Set<string>([...LAYER_KINDS.map((k) => k.kind), SOURCE_FEATURE.kind])
 
@@ -98,14 +99,15 @@ MAP_CANVAS_LAYERS.push({
   },
   problems: () => {
     const map = useMapStore()
-    const bad = map.sceneLayers.filter((l) => map.layerDraw(l).state === 'mismatch')
+    // 读取器说没有几何的层本来就不画（要素栏原位灰显），不算「对不上」
+    const bad = map.sceneLayers.filter((l) => l.meta?.geometry !== 'no' && map.layerDraw(l).state === 'mismatch')
     if (!bad.length) return []
     const first = map.layerDraw(bad[0]!)
     const reason = first.state === 'mismatch' ? first.reason : ''
     return [{
       id: 'features-mismatch',
       text: bad.length === 1 ? `「${bad[0]!.name}」和底图格式对不上，没画出来：${reason}` : `${bad.length} 层数据和底图格式对不上，没画出来（例：「${bad[0]!.name}」${reason}）`,
-      action: { label: '管理数据', run: () => { const sid = map.current?._id; if (sid) openDataImport(sid, { manage: true }) } },
+      action: { label: '手动对齐位置…', run: () => openAlign(bad[0]!.id) },
     }]
   },
 })

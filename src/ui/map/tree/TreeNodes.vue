@@ -6,6 +6,7 @@ import { computed, ref } from 'vue'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'
 import Checkbox from '../../kit/Checkbox.vue'
+import IssuePopover from '../../kit/IssuePopover.vue'
 import type { DropZone, TreeNode } from './types'
 import { dragging } from './drag'
 
@@ -55,7 +56,7 @@ class="map-tnode map-row" role="treeitem" v-bind="n.attrs ?? {}" :aria-level="de
         <button v-if="b.action" class="map-tnode__badge" type="button" :data-tone="b.tone ?? 'muted'" :title="b.title" :data-testid="b.testid" @click="emit('badge', n, b.action)">{{ b.text }}</button>
         <span v-else class="map-tnode__badge" :data-tone="b.tone ?? 'muted'" :title="b.title" :aria-label="b.title" :data-testid="b.testid">{{ b.text }}</span>
       </template>
-      <span v-if="n.warn" class="map-row__bad" role="img" :aria-label="n.warn" :title="n.warn" :data-testid="n.warnTestid ?? 'map-tnode-warn'"><Icon name="warning" :size="14" /></span>
+      <IssuePopover v-if="n.warn || n.issues?.length" :title="`「${n.name}」有问题`" :issues="n.issues?.length ? n.issues : [{ text: n.warn! }]" :label="n.warn ?? undefined" :test-id="n.warnTestid ?? 'map-tnode-warn'" />
       <MoreMenu v-if="n.menu?.length" :label="n.name" :items="n.menu" :testid="n.menuTestid ?? 'map-tnode-more'" @select="emit('menu', n, $event)" />
       <span v-if="over === n.id && zonesFor(n).length" class="map-tnode__zones">
         <span v-for="z in zonesFor(n)" :key="z.key" class="map-tnode__zone" :data-zone="z.key" @dragover.prevent.stop @drop.prevent.stop="onDrop(n, z.key)">{{ z.label }}</span>

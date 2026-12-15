@@ -79,6 +79,9 @@ describe('底图和数据对不对得上', () => {
     expect(drawState(baseOf(lv({})), { space: 'px' }).state).toBe('no-base')
     expect(drawState(baseOf(lv({ background: { src: 'trpg-asset/x' } })), { space: 'px' }).state).toBe('ok')
     expect(drawState(baseOf(lv({ background: { src: 'trpg-asset/x' } })), { space: 'lnglat' }).state).toBe('mismatch')
+    // P8-F3 ②：读取器说没有几何的层（属性表）不画，也不算「对不上」
+    expect(drawState(baseOf(lv({ background: { src: 'trpg-asset/x' } })), { space: 'lnglat', meta: { geometry: 'no' } }).state).toBe('no-geometry')
+    expect(drawState(baseOf(lv({ background: { src: 'trpg-asset/x' } })), { space: 'lnglat', meta: { geometry: 'yes' } }).state).toBe('mismatch')
     const merc = lv({ flags: { [MAP_FLAG]: { tiles: { template: '', minZoom: 1, maxZoom: 3, xMin: 0, yMin: 0, count: 1, projection: 'webmercator', worldBounds: { minX: 0.1, maxX: 0.2, minY: 0.3, maxY: 0.4 } } } } })
     expect(drawState(baseOf(merc), { space: 'lnglat' }).state).toBe('ok')
     expect(drawState(baseOf(lv({ flags: { [MAP_FLAG]: { tiles: { projection: 'grid' } } } })), { space: 'px' }).state).toBe('mismatch')

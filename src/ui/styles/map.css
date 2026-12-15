@@ -401,3 +401,7 @@
 .map-search .map-input { min-width: 140px; flex: 1 1 200px; }
 .map-search__scope { font: inherit; font-size: var(--fs-xs); border: 1px solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface); color: var(--text2); padding: 3px 4px; }
 .map-search__list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; max-height: 360px; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: 0 6px 18px rgba(0,0,0,.18); padding: 4px; display: flex; flex-direction: column; }
+.map-banner--chip { display: inline-flex; align-items: center; gap: 4px; max-width: min(520px, 100%); padding: 2px 10px 2px 4px; border-radius: 999px; }
+.map-banner__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.map-near-pick { position: relative; }
+.map-near-pick__list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; max-height: 240px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px; background: var(--surface); }

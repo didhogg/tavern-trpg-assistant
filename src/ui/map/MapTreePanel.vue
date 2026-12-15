@@ -35,7 +35,8 @@ function mapNode(n: MapTreeNode): TreeNode {
   })) : []
   return {
     id: `S|${s._id}`, kind: 'map', name: s.name, meta: isBlank(s) ? '（空白）' : many ? `· ${levels.length} 层` : '', current: map.current?._id === s._id, drag: !map.readOnly,
-    attrs: { 'data-scene': s._id }, warn: bad ? `数据和底图对不上：${bad}` : null, warnTestid: 'map-row-bad', menuTestid: 'map-row-more',
+    attrs: { 'data-scene': s._id }, warn: bad ? `数据和底图对不上：${bad}` : null, warnTestid: 'map-row-bad',
+    issues: bad ? [{ text: `这张图有数据的坐标和底图对不上，暂时没画出来：${bad}`, actions: [{ label: '打开这张图看图层', run: () => { map.open(s._id); if (map.ui) map.ui.leftTab = 'features' } }, { label: '查看文件与数据…', run: () => openSettings(s._id, false, 'files') }] }] : undefined, menuTestid: 'map-row-more',
     badges: [
       ...(mark.kind === 'changed' ? [{ text: '●', title: `相对书架 v${mark.seq ?? '?'} 有 ${mark.changes} 处改动`, testid: 'map-row-changed' }] : []),
       ...(newer ? [{ text: '有新版', action: 'newer', tone: 'new' as const, title: `书架上已有新版 v${newer.seq}`, testid: 'map-row-newer' }] : []),

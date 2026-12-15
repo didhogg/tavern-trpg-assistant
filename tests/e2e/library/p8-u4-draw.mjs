@@ -171,7 +171,7 @@ try {
   // ───── 6 墙 / 门 / 模板 ─────
   await ev(`map.clearSelection()`)
   await tid('map-draw-kind-wall').click(); await settle(200)
-  await clickAt(860, 160); await clickAt(1110, 160); await settle(900)
+  await clickAt(860, 160); await clickAt(1050, 160); await settle(900)
   check('单段实墙 = 官方 Wall（门 0）', await ev(`map.walls.length === 1 && map.walls[0].door === 0 && map.current.walls[0].move !== undefined`))
   await tid('map-draw-kind-door').click(); await settle(200)
   check('门态下拉：真点「锁着」', await pickSelect('map-draw-door', '锁着'))
