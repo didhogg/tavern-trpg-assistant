@@ -11,7 +11,7 @@
 // 运行（仓库根）：BATCH=waterdeep-fandom RESTORE_DIR=/Users/xxx/map-restore-out RESTORE_EXPECT=/Users/xxx/map-restore-work/reports/verification.json \
 //   E2E_DIST="$PWD/work/p8-2/restore-build/dist" perl -e 'alarm 560; exec @ARGV' node tests/e2e/library/p8-2-restore-joint.mjs   （ENGINE=webkit；SKIP_BUILD=1）
 // 报告写在 work/p8-2/restore-joint/（可能含真实数据，不提交）。
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join, relative } from 'node:path'
 import { unzipSync } from 'fflate'
@@ -32,6 +32,10 @@ const results = [], evidence = { batch: BATCH, restoreDir: DIR, expect: EXPECT }
 const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra: ok ? '' : String(extra).slice(0, 1500) }); console.log(`${ok ? '✔' : '✘'} ${name}${ok ? '' : `  ${String(extra).slice(0, 600)}`}`) }
 const pinia = `(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.children].map(e => e.__vue_app__).find(Boolean).config.globalProperties.$pinia)()`
 const pageErrors = []
+// 文件进出浏览器不走整串 base64，也不走测试路由回应（天际一批约 253 MiB，两种都要经调试通道整段转码，会把渲染进程撑崩）：
+//   进：页面里的文件选择框选中交付目录里的原文件（和用户操作一样）；
+//   出：浏览器下载到测试这边存进 work/，收包时同样用文件选择框选它。work/ 不进 Git，跑完删掉包文件。
+const pkgPath = `${root}work/p8-2/restore-joint/pkg-${BATCH}-${engine}.trpgsave`
 const { server, url } = await startStatic({ port: E2E_PORT })
 
 async function open(label) {
@@ -104,8 +108,11 @@ try {
 
   // ───── ② 预览、③ 取消 ─────
   const a = await open(`p8-2-joint-${BATCH}-a`)
-  const payload = Object.entries(bytes).map(([path, b]) => ({ path, b64: b.toString('base64') }))
-  await a.ev(`(window.__files = ${JSON.stringify(payload)}.map((f) => ({ path: f.path, file: new Blob([Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0))]) })), 0)`)
+  // 和用户一样从文件选择框选磁盘上的交付文件（磁盘文件，不是内存 Blob：WebKit 读不了约 100 MB 以上的内存 Blob，见 worker-files.ts）
+  await a.ev(`(() => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.id = '__restore_input'; document.body.appendChild(i); return 0 })()`)
+  await a.page.locator('#__restore_input').setInputFiles(files)
+  const fetched = await a.J(`(() => { const i = document.getElementById('__restore_input'); window.__files = [...i.files].map((f) => ({ path: f.name, file: f })); return window.__files.map((f) => [f.path, f.file.size]) })()`)
+  check(`${BATCH}：从文件选择框选到全部 ${Object.keys(bytes).length} 个交付文件（名字、字节数一致）`, fetched.length === Object.keys(bytes).length && fetched.every(([n, size]) => bytes[n]?.length === size), JSON.stringify(fetched))
   const pre = await a.J(`(async () => {
     const before = JSON.stringify(camp.workspace.data.map ?? null)
     const an = await map.analyzeFiles(window.__files)
@@ -122,7 +129,10 @@ try {
       viewOk: !!view, brokenProblems, fresh, dropped, blobsLeft, unchanged: JSON.stringify(camp.workspace.data.map ?? null) === before, problems: an.problems }
   })()`)
   evidence.preview = pre
-  check(`${BATCH}：预览里每份文件都有读取器、都分配到图上（没有漏项）`, pre.docs.every((d) => d.reader !== 'none') && !pre.unassigned.length && pre.maps === 1 && pre.viewOk, JSON.stringify(pre).slice(0, 800))
+  // 每个交付文件都要在分析结果里：是一条来源，或是某条来源的依赖（复验发现：只看分析结果自己有没有未分配项，整份文件读失败没进分析也会算过）
+  const analyzed = new Set(pre.docs.flatMap((d) => [d.entry, ...d.deps]))
+  const notAnalyzed = Object.keys(bytes).filter((p) => !analyzed.has(p) && !pre.docs.some((d) => d.deps.some((x) => p.endsWith('/' + x) || p === x)))
+  check(`${BATCH}：预览里每份交付文件都进了分析、都有读取器、都分配到图上（没有漏项、没有读取问题）`, !notAnalyzed.length && !pre.problems.length && pre.docs.every((d) => d.reader !== 'none') && !pre.unassigned.length && pre.maps === 1 && pre.viewOk, JSON.stringify({ notAnalyzed, problems: pre.problems, pre }).slice(0, 800))
   check(`${BATCH}：故意给错落点的调整被校验拒绝`, pre.brokenProblems.length > 0, JSON.stringify(pre.brokenProblems))
   check(`${BATCH}：取消 = 存档没写、这批新存的原件全清掉`, pre.unchanged && pre.fresh > 0 && pre.dropped === pre.fresh && pre.blobsLeft === 0, JSON.stringify({ unchanged: pre.unchanged, fresh: pre.fresh, dropped: pre.dropped, left: pre.blobsLeft }))
 
@@ -147,6 +157,26 @@ try {
   if (exp.georefGridCorner) {
     const g = c1.georef, e = exp.georefGridCorner
     check(`${BATCH}：底图是本机原件，楼层配准 = 报告值（a=${e.a} e=${e.e} c=${e.c} f=${e.f}）`, /^trpg-asset\//.test(c1.background ?? '') && !!g && ['a', 'b', 'c', 'd', 'e', 'f'].every((k) => Math.abs(g[k] - e[k]) < 1e-9), JSON.stringify(g))
+  }
+
+  // 底图瓦片（报告里有 pmtiles 节才测）：每份由 PMTiles 读取器读，目录里的瓦片数 = 报告数；几份都落在同一张图上（同一地图的连续缩放范围，不拆成几张图）；
+  //   按原包坐标（键 z/y/x，读回用 z/x/y）抽几块：目录里有，翻转行号的没有
+  if (exp.pmtiles) {
+    const pm = Object.keys(exp.files).filter((k) => k.endsWith('.pmtiles')).map((k) => `${BATCH}-${k}`)
+    const pmRows = Object.fromEntries(pm.map((p) => [p, { reader: c1.sources.find((s) => s.entry === p)?.reader ?? null, count: partOf(p)?.parts.reduce((n, x) => n + (x.count ?? 0), 0) ?? null, layer: partOf(p)?.parts[0]?.layer ?? null, state: partOf(p)?.state ?? null }]))
+    evidence.pmtiles = pmRows
+    check(`${BATCH}：${pm.length} 份 PMTiles 都由 PMTiles 读取器读，目录瓦片数 = 报告数（${pm.map((p) => exp.pmtiles[p.slice(BATCH.length + 1)].addressedTiles).join(' / ')}）`, pm.every((p) => pmRows[p].reader === 'pmtiles' && pmRows[p].count === exp.pmtiles[p.slice(BATCH.length + 1)].addressedTiles && !/error|failed/.test(String(pmRows[p].state))), JSON.stringify(pmRows))
+    // 底图用途的瓦片目录不在图层列表里（它是底图，不是数据层），按来源 + 用途 + 子层拼出编号去读（拼法同 content/views.ts sourceLayerId）
+    const uses = await a.J(`Object.fromEntries(map.mapSources.filter((s) => ${JSON.stringify(pm)}.includes(s.entry)).map((s) => [s.entry, s.uses.map((u) => ({ as: u.as, scene: u.scene, level: u.level ?? null, layer: 'src.' + s.id + '.' + encodeURIComponent(u.as + ':' + (u.scene ?? '') + ':' + (u.level ?? '')) + '.tiles' }))]))`)
+    evidence.pmtilesUses = uses
+    check(`${BATCH}：几份 PMTiles 落在同一张图上（不拆成几张图）`, pm.every((p) => uses[p]?.length === 1 && uses[p][0].scene === placed.id), JSON.stringify(uses))
+    for (const p of pm) if (!pmRows[p].layer) pmRows[p].layer = uses[p]?.[0]?.layer ?? null
+    const probe = { [pm.find((p) => p.includes('z6-10'))]: ['6/32/30', '10/512/483', '10/546/511'], [pm.find((p) => p.includes('z11-12'))]: ['11/1024/966', '12/2048/1932', '12/2187/2047'] }
+    const flipped = { [pm.find((p) => p.includes('z6-10'))]: ['6/32/33'], [pm.find((p) => p.includes('z11-12'))]: ['12/2187/2048'] }
+    const got = {}, gone = {}
+    for (const [p, ids] of Object.entries(probe)) if (p && pmRows[p]?.layer) got[p] = await getObj(a.J, pmRows[p].layer, ids)
+    for (const [p, ids] of Object.entries(flipped)) if (p && pmRows[p]?.layer) gone[p] = await getObj(a.J, pmRows[p].layer, ids)
+    check(`${BATCH}：按原包坐标抽的瓦片（两份各三块，含每级边角）目录里都有，翻转行号的没有（行方向没反）`, Object.values(got).length === 2 && Object.values(got).every((o) => Object.values(o).every(Boolean)) && Object.values(gone).every((o) => Object.values(o).every((x) => !x)), JSON.stringify({ got: Object.fromEntries(Object.entries(got).map(([p, o]) => [p, Object.keys(o).filter((k) => o[k])])), gone }))
   }
 
   // ───── ⑤ 原值 ─────
@@ -196,21 +226,32 @@ try {
   const rep = await a.J(`map.exportLinkReport('campaign', [{ id: ${JSON.stringify(placed.id)}, base: true, notes: true, state: false }])`)
   evidence.linkReport = rep
   check(`${BATCH}：导出前报告：没有只有链接的内容（底图在本机）、没有不能带出的原件 → 离线完整`, rep.offlineComplete === true && !rep.unsafe.length, JSON.stringify(rep).slice(0, 400))
-  const pkg = Buffer.from(await a.J(`(async () => { const b = await map.exportCampaign([{ id: ${JSON.stringify(placed.id)}, base: true, notes: true, state: false }]); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s) })()`), 'base64')
+  const download = a.page.waitForEvent('download', { timeout: 240_000 })
+  await a.ev(`(async () => { const b = await map.exportCampaign([{ id: ${JSON.stringify(placed.id)}, base: true, notes: true, state: false }]); const u = URL.createObjectURL(new Blob([b])); const el = document.createElement('a'); el.href = u; el.download = 'joint.trpgsave'; document.body.appendChild(el); el.click(); el.remove(); return b.length })()`)
+  const pkg = await readFile(await (await download).path())
+  await writeFile(pkgPath, pkg)
   const members = unzipSync(new Uint8Array(pkg))
   const inPkg = Object.keys(members).filter((k) => k.startsWith('blobs/')).map((k) => k.slice(6))
   const origHashes = Object.values(exp.files).map((v) => v.sha256)
   check(`${BATCH}：地图包里按哈希带着全部 ${origHashes.length} 份原件`, origHashes.every((h) => inPkg.includes(h)) && origHashes.every((h) => sha(Buffer.from(members[`blobs/${h}`])) === h), JSON.stringify({ inPkg: inPkg.length }))
   evidence.package = { bytes: pkg.length, members: Object.keys(members).length }
+  // 原件导出（用户把这张图的原件下载回去）：压缩包里每份原件的名字和 SHA-256 = 交付文件
+  const odl = a.page.waitForEvent('download', { timeout: 240_000 })
+  await a.ev(`(async () => { const ids = map.mapSources.filter((s) => s.uses.some((u) => u.scene === ${JSON.stringify(placed.id)})).map((s) => s.id); const b = await map.exportOriginals(ids); const u = URL.createObjectURL(new Blob([b])); const el = document.createElement('a'); el.href = u; el.download = 'originals.zip'; document.body.appendChild(el); el.click(); el.remove(); return b.length })()`)
+  const oz = unzipSync(new Uint8Array(await readFile(await (await odl).path())))
+  const byName = Object.fromEntries(Object.entries(oz).filter(([k]) => !k.endsWith('/')).map(([k, v]) => [k.split('/').pop(), sha(Buffer.from(v))]))
+  const origMismatch = Object.entries(exp.files).filter(([k, v]) => byName[`${BATCH}-${k}`] !== v.sha256).map(([k]) => k)
+  evidence.originalsExport = { members: Object.keys(oz).length, mismatch: origMismatch }
+  check(`${BATCH}：原件导出的压缩包里 ${Object.keys(exp.files).length} 份原件名字和 SHA-256 都和交付文件一样`, !origMismatch.length && Object.keys(byName).length === Object.keys(exp.files).length, JSON.stringify(evidence.originalsExport))
   await a.ctx.close()
 
   const b = await open(`p8-2-joint-${BATCH}-b`)
   const empty = await b.J(`(async () => (await app.svc().db.blobs.bulkGet(${JSON.stringify(origHashes)})).every((x) => !x))()`)
   check(`${BATCH}：乙开始时资产库里没有这批原件（只能从包里来）`, empty)
-  await b.ev(`(window.__pkg = ${JSON.stringify(pkg.toString('base64'))}, 0)`)
+  await b.ev(`(() => { const i = document.createElement('input'); i.type = 'file'; i.id = '__pkg_input'; document.body.appendChild(i); return 0 })()`)
+  await b.page.locator('#__pkg_input').setInputFiles(pkgPath)
   const took = await b.J(`(async () => {
-    const s = atob(window.__pkg); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i)
-    try { const data = await map.incoming(new File([u], 'map.trpgsave')); const jobs = map.planIncoming(data.block); await map.acceptIncoming(data, jobs, {}, [], false); return { ok: true, jobs: jobs.length, blockers: jobs.flatMap((j) => j.plan.blockers) } } catch (e) { return { ok: false, error: String(e?.stack ?? e).slice(0, 600) } }
+    try { const data = await map.incoming(document.getElementById('__pkg_input').files[0]); const jobs = map.planIncoming(data.block); await map.acceptIncoming(data, jobs, {}, [], false); return { ok: true, jobs: jobs.length, blockers: jobs.flatMap((j) => j.plan.blockers) } } catch (e) { return { ok: false, error: String(e?.stack ?? e).slice(0, 600) } }
   })()`)
   check(`${BATCH}：乙收进地图包`, took.ok && took.jobs === 1 && !took.blockers.length, JSON.stringify(took))
   await b.page.waitForTimeout(1500)
@@ -228,6 +269,8 @@ try {
 } catch (e) {
   check('脚本跑完', false, String(e?.stack ?? e).slice(0, 800))
 } finally {
+  // 导出的包含私人资料：跑完就删
+  await rm(pkgPath, { force: true }).catch(() => {})
   const pass = results.filter((r) => r.ok).length
   let commit; try { commit = execSync('git rev-parse --short HEAD', { cwd: root }).toString().trim() } catch { commit = '（读不到）' }
   await writeFile(`${out}/${BATCH}-${engine}.json`, JSON.stringify({ engine, batch: BATCH, head: commit, pass, total: results.length, results, evidence }, null, 1))
