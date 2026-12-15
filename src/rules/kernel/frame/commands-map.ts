@@ -1,7 +1,25 @@
 // 地图（P8-1）：场景字段交官方 FVTT Scene 类洗一遍再存（执行文档 §0 第 4 条），存进存档的就是官方形状。
 // 只在内存里构造文档，不建进世界、不记变更计划（不经 operate）；编号由插件主线程给（src/core/map/ids.ts）。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方全局对象没有类型声明。 */
+import { plutoniumBuild } from './plutonium-build'
 const g = globalThis as any
+
+/**
+ * 库里一本冒险 / 书的地图（P8-2）：照作者 Plutonium 冒险导入按钮背后的顺序（ImportListAdventureBook._pHandleRunButtonClick）：
+ *   图钉图缓存 → 正文导成日志（只为得到「区块编号 → 日志页 + 小标题」对照表）→ 取冒险里的地图（CorpusMapImageExtractorFvtt）→
+ *   每张图 ImporterMap.pImportEntry（网格、缩放、区块图钉、作者场景库补墙都是作者自己做的）。
+ *   小窗里的写入不进存档（server.ts：写入只记变更计划，这里不记）。导完把作者建的日志、场景、文件夹删掉，只交回场景原样（toObject）。
+ *   图钉不指小窗里的临时日志：改成「这本的作者编号 + 区块编号 + 作者给的小标题锚点」（库里的正文，不复制全书）。
+ *   作者存图钉图片要 Foundry 文件服务器：这里只在本次命令里给一个内存里的「data」文件源，且只收作者图钉图片那个目录；
+ *   别的目录一律答不了，作者照它自己的规则退回原链接（地图大图只存链接，驾驶员 12-15）。
+ */
+export interface MapCorpusOp { prop: 'adventure' | 'book'; head: Record<string, unknown>; data: unknown[]; maps?: string[] }
+export interface MapCorpusResult {
+  scenes: Array<{ map: { id: string | null; imageType: string; name: string | null; href: unknown; parent: unknown }; scene: Record<string, unknown> }>
+  files: Array<{ path: string; bytes: ArrayBuffer; type: string }>
+  problems: string[]
+}
+const PUCK_DIR = /(^|\/)puck$/
 
 export type MapSceneOp =
   /** 新建：官方建场景前的准备（Scene#_preCreate）——没有楼层时按官方建默认楼层（官方默认编号、官方默认名），background = 第一层底图。 */
@@ -22,8 +40,93 @@ export type MapJournalOp = { kind: 'clean'; data: Record<string, unknown> }
 
 function sceneClass(): any { return g.CONFIG.Scene.documentClass }
 
+/** 本次命令期间的内存文件源（只收作者图钉图片目录）；结束换回原来的。 */
+async function withPuckFiles<T>(run: (files: Map<string, File>) => Promise<T>): Promise<T> {
+  const FP = g.foundry.applications.apps.FilePicker.implementation
+  const saved = { browse: FP.browse, upload: FP.upload, createDirectory: FP.createDirectory }
+  const files = new Map<string, File>()
+  const dirs = new Set<string>()
+  const clean = (p: string): string => String(p ?? '').replace(/^\/+|\/+$/g, '')
+  FP.browse = async (source: string, target: string) => {
+    const dir = clean(target)
+    if (source !== 'data' || !PUCK_DIR.test(dir)) throw new Error('这个小窗没有文件服务器（只收作者图钉图片）')
+    if (!dirs.has(dir)) throw new Error(`Directory ${dir} does not exist`)
+    return { target: dir, dirs: [], files: [...files.keys()].filter((k) => k.startsWith(dir + '/')) }
+  }
+  FP.createDirectory = async (source: string, target: string) => { const dir = clean(target); if (source !== 'data') throw new Error('只有 data'); dirs.add(dir); return { path: dir } }
+  FP.upload = async (source: string, target: string, file: File) => {
+    const dir = clean(target)
+    if (source !== 'data' || !PUCK_DIR.test(dir)) throw new Error('这个小窗只收作者图钉图片')
+    const path = `${dir}/${file.name}`
+    files.set(path, file)
+    return { status: 'success', path }
+  }
+  try { return await run(files) } finally { Object.assign(FP, saved) }
+}
+
 export function createMapCommands() {
   return {
+    mapCorpus: async (op: MapCorpusOp): Promise<MapCorpusResult> => {
+      const P = plutoniumBuild
+      if (!P?.ImporterMap) throw new Error('这一版 Plutonium 没有对过指纹，接不了作者的地图导入')
+      const problems: string[] = []
+      const head = structuredClone(op.head)
+      const tuple = { source: head.source, _contentMetadata: head, id: head.id, data: structuredClone(op.data), __prop: `${op.prop}Tuple` }
+      const runInfo = new P.ImportListAdventureBook._RunInfo()
+      const taskRunner = { addLogLine: () => ({}), isCancelled: false }
+      const before = { scenes: new Set<string>(g.game.scenes.keys()), journal: new Set<string>(g.game.journal.keys()), folders: new Set<string>(g.game.folders.keys()) }
+      return withPuckFiles(async (files) => {
+        await P.NoteImageCreator.pBuildCache()
+        try {
+          const Corpus = op.prop === 'book' ? P.ImporterBook : P.ImporterAdventure
+          const corpus = new Corpus(); await corpus.pInit()
+          await corpus.pImportJournalEntryData({ tuple, runInfo, taskRunner })
+          const { availableMaps } = new P.CorpusMapImageExtractorFvtt().getMutMapMeta({ body: tuple, head, corpusType: op.prop })
+          const want = op.maps ? new Set(op.maps) : null
+          const entries = Object.values(availableMaps as Record<string, Record<string, any>>).flatMap((x) => Object.values(x)).filter((e: any) => !want || want.has(String(e.id)))
+          // 小窗里临时日志 → 区块编号：只在这张图自己的区块里反查作者对照表（作者按 mapRegion.area 查表建图钉；几个区块编号可能共用同一页同一锚点，不能整表反查）
+          const meta = runInfo.vetAreaIdToFoundryJournalMeta as Record<string, any>
+          const areaOfEntry = (ent: any): Map<string, string> => {
+            const out = new Map<string, string>()
+            for (const g of (ent.mapRegions ?? ent._parentEntry?.mapRegions ?? []) as any[]) {
+              const m = g?.area ? meta[g.area] : null
+              if (!m) continue
+              const k = `${m.idJournalEntry}|${m.idPage}|${m.uuidPartAnchor ?? ''}`
+              out.set(k, out.has(k) ? '' : g.area) // 同一张图里两个区块指同一处 = 分不清，空着报出来
+            }
+            return out
+          }
+          const out: MapCorpusResult['scenes'] = []
+          const importer = new P.ImporterMap(); await importer.pInit()
+          for (const ent of entries) {
+            const had = new Set(g.game.scenes.keys())
+            try { await importer.pImportEntry(ent, new P.ImportOpts({ vetAreaIdToFoundryJournalMeta: runInfo.vetAreaIdToFoundryJournalMeta })) } catch (e) { problems.push(`作者导入「${ent.name ?? ent.id}」没成功：${e instanceof Error ? e.message : String(e)}`); continue }
+            const areaOf = areaOfEntry(ent)
+            for (const scene of g.game.scenes.contents.filter((x: any) => !had.has(x.id))) {
+              const obj = scene.toObject()
+              obj.notes = (obj.notes ?? []).map((n: any) => {
+                const anchor = n.flags?.plutonium?.journalPageHeaderAnchor ?? ''
+                const area = areaOf.get(`${n.entryId}|${n.pageId}|${anchor}`)
+                if (!area) { problems.push(`「${obj.name}」的图钉「${n.text}」找不到作者对照表里的区块`); return n }
+                const { entryId: _e, pageId: _p, ...rest } = n
+                return { ...rest, entryId: null, pageId: null, flags: { ...(n.flags ?? {}), 'trpg-assistant': { ...(n.flags?.['trpg-assistant'] ?? {}), libRef: { prop: op.prop, corpus: head.id, source: head.source, area, anchor } } } }
+              })
+              out.push({ map: { id: ent.id ?? null, imageType: String(ent.imageType), name: ent.name ?? null, href: ent.href ?? null, parent: ent.mapParent ?? null }, scene: obj })
+            }
+          }
+          const bytes = await Promise.all([...files].map(async ([path, f]) => ({ path, bytes: await f.arrayBuffer(), type: f.type })))
+          return { scenes: out, files: bytes, problems }
+        } finally {
+          P.NoteImageCreator.flushCache()
+          // 作者建的场景、日志、文件夹都删掉（小窗是共用的，不留下临时文档）
+          const gone = (coll: any, had: Set<string>) => coll.contents.filter((x: any) => !had.has(x.id)).map((x: any) => x.id)
+          const del = async (cls: any, ids: string[]) => { if (ids.length) await cls.deleteDocuments(ids).catch((e: unknown) => problems.push(`清理小窗临时文档没成功：${String(e)}`)) }
+          await del(g.CONFIG.Scene.documentClass, gone(g.game.scenes, before.scenes))
+          await del(g.CONFIG.JournalEntry.documentClass, gone(g.game.journal, before.journal))
+          await del(g.CONFIG.Folder.documentClass, gone(g.game.folders, before.folders))
+        }
+      })
+    },
     mapScene: async (op: MapSceneOp): Promise<Record<string, unknown>> => {
       const Scene = sceneClass()
       let doc = new Scene(structuredClone(op.data))

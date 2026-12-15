@@ -16,6 +16,7 @@ import { tableRoll, tableRow } from './table-roll-commands'
 import { aiRolls } from './ai-roll-commands'
 import { tagMeta, tagRefs, checkOptions, refTag } from './tag-commands'
 import { tokenPath } from './image-commands'
+import { corpusAreas, corpusHead, corpusMaps } from './map-commands'
 import { extractTables } from './table-extract-commands'
 import { brewDocIndex, brewExport, brewItemsByHash, corpusFile, brewRaw, editableAddDependencies, editableDoc, cleanEntity, editableExport, sourceTaken, editableEnsureSource, editablePut, editableRemove, editableRetargetCopies, editionOf, excludeList, fluffOf, fluffOfMany, sourceNames } from './edit-commands'
 import { converters, converterSample, convertText, corpusPairs, entryTemplate, entryTypes, rawProp } from './entry-types-commands'
@@ -139,5 +140,5 @@ export async function storageFlush(): Promise<string[]> {
 export const COMMANDS = { frameErrors, init, loaders, parseProp, corpusList, parseCorpus, searchIndexHashes, setSourceExcluded, isExcluded, excludedFlags, detail, search, searchIndexDump, searchIndexLoad, searchSettings, englishLocators, englishMatch, variantTemplateNames, versionOrder,
   brewCatalog, brewInstalled, brewStorage, brewAddUrl, brewAddSources, brewAddFiles, brewDelete, brewPull, brewCheckUpdates, brewCorpusList, brewPackRows, parseBrewProp, rawHashes, storageFlush,
   editionOf, sourceNames, corpusFile, brewDocIndex, brewItemsByHash, brewRaw, brewExport, fluffOf, fluffOfMany, excludeList, editableDoc, editableEnsureSource, editablePut, editableRemove, editableRetargetCopies, editableAddDependencies, cleanEntity, editableExport, sourceTaken, converters, converterSample, convertText, entryTemplate, entryTypes, corpusPairs, rawProp, autoFieldProbe, autoTag, packChildren, linkParent, packEntity, packPut, packRemove, packRetargetCopies, packRenameSource, packExport, packExportEntry, authorDataFiles, packAddDependencies, officialSourcesOf, editableTake, packFixOldCopy, flattenCopies, packFlattenCopies, mergeOne, valueLabels, authorAt, authorTexts, prerequisiteText, blockMarkdown, markdownBlocks, aiMarkdown, aiEntries,
-  diceTag, diceStats, diceRead, diceRoll, dicePlan, diceResolve, aiRolls, tableRow, tableRoll, tagMeta, tagRefs, checkOptions, refTag, brewDependencyPreview, brewMergeCheck, sortColumns, sortRanks, listCells, authorFields, displayName, renderText, renderContent, renderEntity, statblockMeta, tokenPath, extractTables, directory, sourceFiles, traceStart, traceTake, brewPropPrints }
+  diceTag, diceStats, diceRead, diceRoll, dicePlan, diceResolve, aiRolls, tableRow, tableRoll, tagMeta, tagRefs, checkOptions, refTag, brewDependencyPreview, brewMergeCheck, sortColumns, sortRanks, listCells, authorFields, displayName, renderText, renderContent, renderEntity, statblockMeta, tokenPath, corpusMaps, corpusAreas, corpusHead, extractTables, directory, sourceFiles, traceStart, traceTake, brewPropPrints }
 export type CommandName = keyof typeof COMMANDS

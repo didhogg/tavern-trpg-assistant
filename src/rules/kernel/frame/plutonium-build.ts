@@ -55,6 +55,15 @@ const EXPORTS = [
   'Vetools',
   // 作者给库里物品算「导入后是哪一类官方物品」（武器 / 装备 / 消耗品 / 工具 / 容器 / 战利品；作者物品浏览的「类型」筛选就用它）：背包「＋ 从库添加」按组过滤
   'UtilsFoundryItem',
+  // P8-2 库里的冒险 / 书地图：作者冒险导入按钮背后的整条流程（frame/commands-map.ts mapCorpus）——
+  // 正文 → 区块对照表（ImporterAdventure / ImporterBook + ImportListAdventureBook._RunInfo）→ 取地图（CorpusMapImageExtractorFvtt）→ 导成场景（ImporterMap + ImportOpts）
+  'ImporterMap',
+  'ImporterAdventure',
+  'ImporterBook',
+  'ImportListAdventureBook',
+  'CorpusMapImageExtractorFvtt',
+  'ImportOpts',
+  'NoteImageCreator',
 ]
 
 export let plutoniumBuild: Record<string, any> | null = null

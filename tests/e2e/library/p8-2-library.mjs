@@ -1,0 +1,128 @@
+// P8-2 库里的地图（Chrome / WebKit，真实插件构建，隔离测试资料目录，不碰真实存档；联网：作者数据下载、作者场景库补墙）：
+//   正式下载安装（library.tasks.startAdventure，和界面下载同一个任务）AitFR-AVT、HBTD（en-official）→ 刷新重开 →
+//   列地图目录（作者 MapsUtil）：主图 / 玩家版 / 区块数 / 网格 / 章节 / 图片候选地址，列目录期间图片请求为 0 →
+//   区块编号回正文（作者 getEntryIdLookup）→ 从库导入（作者 Plutonium 冒险地图导入，冷启动、不预塞图钉缓存）：
+//   网格、图钉位置、图钉指回区块编号、底图是链接、导入到确认落地图片请求为 0。
+//   预期按参考库作者文件独立数出来（AitFR-AVT：1 张图 03d、11 个区块；HBTD：6 张主图 + 1 张玩家版，玩家版指 011），
+//   插件安装后读到的另记一份；HBTD 不在正式书目里就照实报，不拿参考库冒充。
+// 运行：perl -e 'alarm 480; exec @ARGV' node tests/e2e/library/p8-2-library.mjs   （ENGINE=webkit；SKIP_BUILD=1）
+import { mkdir, writeFile } from 'node:fs/promises'
+import { startStatic, root } from './static.mjs'
+import { buildAll, E2E_PORT, engines, freshFromBase } from './chain-common.mjs'
+
+if (!process.env.SKIP_BUILD) await buildAll()
+const engine = process.env.ENGINE === 'webkit' ? 'webkit' : 'chrome'
+const [, browser, options] = engines.find(([name]) => name === engine)
+const out = `${root}work/p8-2/library`
+await mkdir(out, { recursive: true })
+const killer = setTimeout(() => { console.error('超时 8 分钟'); process.exit(2) }, 8 * 60_000)
+const SET = 'en-official'
+const EXPECT = { 'AitFR-AVT': { maps: 1, players: 0, regions: { '03d': 11 } }, HBTD: { maps: 6, players: 1, regions: { '011': 5 }, playerOf: '011' } }
+
+const { server, url } = await startStatic({ port: E2E_PORT })
+const ctx = await browser.launchPersistentContext(freshFromBase(engine, 'p8-2-library'), { ...options, viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce' })
+const page = await ctx.newPage()
+page.setDefaultTimeout(240_000)
+const pageErrors = []
+page.on('pageerror', (e) => pageErrors.push(String(e.message ?? e).slice(0, 300)))
+// 地图图片请求（库登记的图片根 + 作者自己的图片站）：列目录 / 导入时都应该是 0
+const imageHits = []
+let watchImages = false
+const IMG = /5etools-img|cdn\.5e\.tools|5e\.kiwee\.top\/img/
+ctx.on('request', (r) => { if (watchImages && IMG.test(r.url()) && /\.(webp|png|jpe?g)(\?|$)/i.test(r.url())) { let f = ''; try { f = r.frame()?.url() ?? '' } catch { f = '(无窗口)' } imageHits.push(`${r.url()} 〔${r.resourceType()} @ ${f.split('?')[0].slice(-60)}〕`) } })
+const results = []
+const evidence = {}
+const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra: ok ? '' : extra }); console.log(`${ok ? '✔' : '✘'} ${name}${ok ? '' : `  ${extra}`}`) }
+const pinia = `(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.children].map(e => e.__vue_app__).find(Boolean).config.globalProperties.$pinia)()`
+const ev = (code) => page.evaluate(`(async () => { const p = ${pinia}; const camp = p._s.get('campaign'); const map = p._s.get('map'); const app = p._s.get('app'); const be = app.svc().backend; return (${code}) })()`)
+const J = async (code) => JSON.parse(await ev(`JSON.stringify(await (async () => (${code}))())`))
+const settle = (ms = 400) => page.waitForTimeout(ms)
+const boot = async () => { await page.waitForFunction(`!!(${pinia})._s.get('app')?.booted`); await page.locator('.trpg-ball').click(); await settle(800) }
+const toMap = async () => { await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click(); await settle(800) }
+const summary = (r) => r.state === 'ok' ? { state: r.state, maps: r.maps.map((m) => ({ id: m.id, type: m.imageType, regions: m.regions.length, grid: !!m.grid, chapters: m.chapters.map((c) => c.ix), urls: m.urls.length, url0: m.urls[0] ?? null, w: m.width, h: m.height, parent: m.parent, title: m.title })) } : { state: r.state, message: r.message ?? null }
+
+try {
+  await page.goto(url)
+  await boot()
+  await ev(`(async () => {
+    const h = await import('/work/e2e-lib/harness.js')
+    for (const id of ['cn-official', 'en-official']) { const a = await h.offlineAudit(id); if (a.set?.status !== 'installed' || a.ok !== a.planFiles) await h.install(id) }
+    await camp.startWith(s => s.backend.starter.startCampaign({ ...camp.owner, ruleId: 'dnd5e2014', name: 'P8-2 库地图', codeSet: 'cn' }))
+    await app.svc().backend.kernel.enter(camp.owner.ownerKey)
+  })()`)
+  await settle(800)
+
+  // ───── 正式书目里有没有这两本，正式下载安装 ─────
+  const catalog = await J(`(async () => { const v = await be.library.currentView(); const rows = await be.library.scoped.adventures?.(${JSON.stringify(SET)}).catch(() => null); return { rows: rows?.map?.((r) => r.id) ?? null } })()`)
+  const installed = {}
+  for (const id of Object.keys(EXPECT)) {
+    installed[id] = await J(`(async () => { try { const t = be.library.tasks.startAdventure(${JSON.stringify(SET)}, ${JSON.stringify(id)}); const st = await be.library.tasks.wait(t); return { status: st.status, error: st.error ?? null } } catch (e) { return { status: 'threw', error: String(e?.message ?? e) } } })()`)
+  }
+  evidence.install = { catalog, installed }
+  check('AitFR-AVT：插件正式下载安装成功', installed['AitFR-AVT'].status === 'done', JSON.stringify(installed['AitFR-AVT']))
+  const hbtd = installed.HBTD.status === 'done'
+  console.log(hbtd ? 'HBTD 正式安装成功' : `HBTD 正式安装没成功：${JSON.stringify(installed.HBTD)}`)
+
+  // ───── 关掉重开 ─────
+  await page.reload(); await boot(); await toMap()
+  watchImages = true; imageHits.length = 0
+  const set = await J(`(async () => (await map.librarySetMaps(${JSON.stringify(SET)})).map((x) => ({ prop: x.prop, corpus: x.corpus, r: (${summary.toString()})(x.result) })))()`)
+  const listHits = imageHits.length
+  evidence.setMaps = set
+  const avt = set.find((x) => x.corpus.toLowerCase() === 'aitfr-avt')?.r
+  check('重开后列出整套资料里已装的书 / 冒险各自的地图（每本各报状态）', Array.isArray(set) && set.length >= 1 && set.every((x) => typeof x.r.state === 'string'), JSON.stringify(set).slice(0, 300))
+  check('AitFR-AVT 目录：1 张主图（作者编号 03d）、11 个区块、有网格和尺寸、在第 1 章', avt?.state === 'ok' && avt.maps.length === 1 && avt.maps[0].id === '03d' && avt.maps[0].regions === 11 && avt.maps[0].grid && avt.maps[0].w > 0 && avt.maps[0].chapters.includes(1), JSON.stringify(avt))
+  check('AitFR-AVT 目录：图片候选地址按库登记的图片根解析出来', /^https:\/\/raw\.githubusercontent\.com\/5etools-mirror-3\/5etools-img\/main\/adventure\/AitFR-AVT\//.test(avt?.maps?.[0]?.url0 ?? ''), String(avt?.maps?.[0]?.url0))
+  if (hbtd) {
+    const h = set.find((x) => x.corpus.toLowerCase() === 'hbtd')?.r
+    const mains = h?.maps?.filter((m) => m.type === 'map') ?? [], players = h?.maps?.filter((m) => m.type === 'mapPlayer') ?? []
+    check('HBTD 目录：6 张主图 + 1 张玩家版，玩家版指主图 011（作者 mapParent），011 有 5 个区块', h?.state === 'ok' && mains.length === 6 && players.length === 1 && players[0].parent?.id === '011' && mains.find((m) => m.id === '011')?.regions === 5, JSON.stringify(h))
+  }
+  check('列目录不取图片（图片请求 0 次）', listHits === 0, imageHits.slice(0, 3).join(' | '))
+  const again = await J(`(async () => { const t0 = performance.now(); await map.libraryCorpusMaps(${JSON.stringify(SET)}, 'adventure', 'AitFR-AVT'); return Math.round(performance.now() - t0) })()`)
+  evidence.cachedMs = again
+  check('第二次查同一本：按库版本记下的目录直接读（≤ 300 毫秒）', again <= 300, `${again} ms`)
+  const chap = await J(`map.libraryChapterMaps(${JSON.stringify(SET)}, 'adventure', 'AitFR-AVT', 1).then((m) => m.map((x) => x.id))`)
+  check('按章节查：第 1 章有 03d', JSON.stringify(chap) === '["03d"]', JSON.stringify(chap))
+  const notIn = await J(`map.libraryCorpusMaps(${JSON.stringify(SET)}, 'adventure', 'LMoP').then((r) => r.state)`)
+  check('没装的冒险：如实报「没装」，不报「没有地图」', notIn === 'not-installed', String(notIn))
+
+  // ───── 区块回正文 ─────
+  const areas = await J(`(async () => { const r = await map.libraryCorpusMaps(${JSON.stringify(SET)}, 'adventure', 'AitFR-AVT'); const ids = r.maps[0].regions.map((g) => g.area); return { ids, got: await map.libraryAreas(${JSON.stringify(SET)}, 'adventure', 'AitFR-AVT', [...ids, 'no-such-area']) } })()`)
+  evidence.areas = areas
+  check('11 个区块编号都在正文里找到章节和小标题（作者查表），不存在的编号单独列缺', areas.got.state === 'ok' && areas.ids.every((a) => areas.got.found[a] && typeof areas.got.found[a].chapter === 'number' && areas.got.found[a].name) && JSON.stringify(areas.got.missing) === '["no-such-area"]', JSON.stringify(areas).slice(0, 400))
+
+  // ───── 从库导入（作者 Plutonium，冷启动）：先切到别的页（地图界面不显示这张图），只量导入本身 ─────
+  await page.locator('.trpg-window nav').getByRole('button', { name: '库', exact: true }).click(); await settle(800)
+  imageHits.length = 0
+  const imp = await J(`(async () => {
+    const t0 = performance.now()
+    const a = await map.analyzeFrom(map.libraryLocation(${JSON.stringify(SET)}, 'adventure', 'AitFR-AVT'))
+    window.__adv = a
+    return { ms: Math.round(performance.now() - t0), readers: a.docs.map((d) => d.reader), location: a.docs.map((d) => d.location ?? null), vtt: a.vtt, problems: a.problems, files: a.docs.map((d) => d.entry) }
+  })()`)
+  evidence.analyze = imp
+  check('从库分析：作者导出的场景当一份 FVTT 场景读出，来源位置 = 资料库这本', imp.readers.includes('fvtt') && imp.location.some((l) => l?.kind === 'library' && l.pack === SET && l.ref === 'adventure:AitFR-AVT') && Object.values(imp.vtt).some((v) => v.scenes.length === 1), JSON.stringify(imp).slice(0, 500))
+  const placed = await J(`(async () => {
+    const r = await map.placePlan(window.__adv, map.autoPlan(window.__adv, { mode: 'new', atlas: { name: '冒险地图' }, parent: null, name: '' }))
+    await camp.flush()
+    const s = map.scenes.find((x) => x._id === r.first)
+    return { id: r.first, problems: r.problems, name: s?.name, grid: s?.grid, width: s?.width, height: s?.height, bg: s?.levels?.map((l) => l.background?.src ?? null), notes: (s?.notes ?? []).map((n) => ({ text: n.text, x: n.x, y: n.y, entry: n.entryId ?? null, ref: n.flags?.['trpg-assistant']?.libRef ?? null })), walls: s?.walls?.length ?? 0, lib: s?.flags?.['trpg-assistant']?.libraryMap ?? null }
+  })()`)
+  evidence.placed = placed
+  const importHits = imageHits.length
+  check('落地：网格照作者（方格 50，缩放后场景比原图大）', placed.grid?.size === 50 && placed.width > 633, JSON.stringify({ grid: placed.grid, w: placed.width }))
+  check('落地：11 个图钉都建出来了（冷启动、没预塞缓存），每个都指回 AitFR-AVT 的区块编号，不指日志', placed.notes.length === 11 && placed.notes.every((n) => n.ref?.corpus === 'AitFR-AVT' && areas.ids.includes(n.ref.area) && !n.entry), JSON.stringify(placed.notes.slice(0, 3)))
+  check('落地：底图是网络链接（按库登记的图片根，和目录同一个地址），场景记着它是库里哪张图和全部候选地址', placed.bg.every((b) => b === avt.maps[0].url0) && placed.lib?.map === '03d' && placed.lib?.corpus === 'AitFR-AVT' && placed.lib?.urls?.length === avt.maps[0].urls, JSON.stringify({ bg: placed.bg, lib: placed.lib }))
+  check('分析到确认落地：没下载地图大图（图片请求 0 次）', importHits === 0, imageHits.slice(0, 3).join(' | '))
+  evidence.walls = placed.walls
+  console.log(`作者场景库补墙：${placed.walls} 道`)
+  check('没有中途出错', !pageErrors.length, pageErrors.join(' | '))
+} catch (e) {
+  check('脚本跑完', false, String(e?.stack ?? e).slice(0, 800))
+} finally {
+  const pass = results.filter((r) => r.ok).length
+  await writeFile(`${out}/result-${engine}.json`, JSON.stringify({ engine, pass, total: results.length, results, evidence }, null, 1))
+  console.log(`${engine} 库里的地图：${pass}/${results.length}${pass === results.length ? ' ALL PASS' : ''}`)
+  clearTimeout(killer); await ctx.close(); server.close(); process.exit(pass === results.length ? 0 : 1)
+}

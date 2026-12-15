@@ -12,6 +12,8 @@ import { deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, res
 import { useMapSources } from './map-sources'
 import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
+import { libraryMapAccess } from './map-corpus-source'
+import { areasInCorpus, chapterMaps, corpusMaps, corpusRef, setMaps, type CorpusProp } from '../library/maps'
 import { baseOf, drawState, toScenePx } from '../core/map/base'
 import type { LayerDraft } from '../core/map/feature-import'
 import type { SceneDraft } from '../core/map/uvtt-scene'
@@ -1050,6 +1052,7 @@ export const useMapStore = defineStore('map', () => {
     byId, view, createAtlas, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, open,
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
     discard: async (hashes) => { await app.svc().db.blobs.bulkDelete([...hashes]) }, setPlayerImage,
+    library: libraryMapAccess({ lib: () => app.svc().backend.library.service, kernel: kernelSession }),
   })
   const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
   /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */
@@ -1065,7 +1068,23 @@ export const useMapStore = defineStore('map', () => {
     select(selectKindOf(h.layer), key)
   }
 
+  // 库里的地图（P8-2，给 P8-4 的资料包地图列表、阅读器、导入工作台共用；只查目录，不取图、不写存档）
+  const libSvc = () => app.svc().backend.library.service
+  const libraryMaps = {
+    /** 一套资料里已安装的书 / 冒险各自的地图目录（每本各报状态）。 */
+    librarySetMaps: (set: string) => setMaps(libSvc(), set),
+    /** 一本书 / 冒险的地图目录。 */
+    libraryCorpusMaps: (set: string, prop: CorpusProp, corpus: string) => corpusMaps(libSvc(), set, prop, corpus),
+    /** 某一章里的地图（阅读器定位当前图）。 */
+    libraryChapterMaps: (set: string, prop: CorpusProp, corpus: string, chapter: number) => chapterMaps(libSvc(), set, prop, corpus, chapter),
+    /** 区块编号回正文（图钉 / 区块跳到章节和小标题）。 */
+    libraryAreas: (set: string, prop: CorpusProp, corpus: string, areas: string[]) => areasInCorpus(libSvc(), set, prop, corpus, areas),
+    /** 库里这些图走统一导入（analyzeFrom 的资料库位置）。 */
+    libraryLocation: (set: string, prop: CorpusProp, corpus: string, maps?: string[]) => ({ kind: 'library' as const, pack: set, ref: corpusRef(prop, corpus, maps) }),
+  }
+
   return {
+    ...libraryMaps,
     ...useMapTransfers({raw,write,space,readOnly}), ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...shelf, ...pick, ...baseline, ...push, newerShown, kernelKey, editorState, editorPending, warmEditor,
     grid, gridOn, setGrid, measureRule, flushGrid, walls, templates, drawHistory, clearDrawHistory, drawFeature, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, radius, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,

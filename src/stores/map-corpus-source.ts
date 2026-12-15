@@ -1,0 +1,43 @@
+// 地图从库里来（P8-2 第二步，stores 一侧；文件 map-corpus-source.ts）：LocationAccess.library 的实现——资料库引用 { kind: 'library', pack: 资料编号, ref: 'adventure:编号[#图编号,…]' }
+//   → 库给作者原样（整条书目 + 已解析的正文，library/maps.ts corpusForImport）→ 结算小窗跑作者 Plutonium 的冒险地图导入（commands-map.ts mapCorpus）
+//   → 作者导出的场景（底图只存链接、图钉指回库里的区块编号）整份当一份 FVTT 场景文件，交给和本机文件同一个导入分析（认格式、计划、确认、回退都一样）。
+//   作者生成的图钉小圆图片不存（只是装饰，存了会被当成普通图片），图钉本身（位置、编号文字、正文引用）都在；分析结果里写明。
+import type { LocationAccess } from '../core/map/content/locations'
+import type { ImportInput } from '../core/map/content/import'
+import { corpusForImport, parseCorpusRef } from '../library/maps'
+import { imageUrls, type ImageHref } from '../library/images'
+import type { LibraryService } from '../library/service'
+import type { KernelSession } from '../rules/kernel/host'
+
+export interface LibraryMapDeps {
+  lib: () => LibraryService
+  /** 结算小窗（作者 Plutonium 在里面）。 */
+  kernel: () => Promise<{ session: KernelSession }>
+}
+
+/** 最近一次从库里导入时作者那边报的问题（图钉对不上区块、某张图作者导入失败…）：analyzeFrom 的 problems 里也有。 */
+export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess['library']> {
+  return async (pack: string, ref: string, signal?: AbortSignal): Promise<ImportInput[]> => {
+    const r = parseCorpusRef(ref)
+    if (!r) throw new Error(`资料库引用「${ref}」看不懂（写法：adventure:编号 或 book:编号，可加 #图编号）`)
+    const { head, data } = await corpusForImport(d.lib(), pack, r.prop, r.corpus)
+    signal?.throwIfAborted()
+    const { session } = await d.kernel()
+    const got = await session.call('mapCorpus', { prop: r.prop, head, data, ...(r.maps ? { maps: r.maps } : {}) })
+    signal?.throwIfAborted()
+    if (!got.scenes.length) throw new Error(`${pack} 的「${r.corpus}」${r.maps ? `里没有图 ${r.maps.join('、')}` : '里作者没给出能导入的地图'}${got.problems.length ? `（${got.problems.join('；')}）` : ''}`)
+    // 一份 FVTT 场景数组：每个场景带上作者地图的身份（作者编号、主图 / 玩家版、玩家版指向的主图），放进场景 flags，导入后能回到库里这张图
+    // 底图地址：作者 Plutonium 按它自己的图片站拼；插件里 5etools 的相对图片路径统一按库登记的图片根解析（和库的地图目录同一规则），候选地址一起记下
+    const scenes = got.scenes.map(({ map, scene }) => {
+      const urls = imageUrls(pack, map.href as ImageHref)
+      const rel = map.href && typeof map.href === 'object' && (map.href as { type?: string }).type === 'internal' ? String((map.href as { path?: string }).path ?? '') : ''
+      const swap = (src: unknown): unknown => (typeof src === 'string' && rel && urls[0] && decodeURI(src).endsWith(rel) ? urls[0] : src)
+      const levels = Array.isArray(scene.levels) ? (scene.levels as Array<Record<string, unknown>>).map((l) => (l.background && typeof l.background === 'object' ? { ...l, background: { ...(l.background as Record<string, unknown>), src: swap((l.background as { src?: unknown }).src) } } : l)) : scene.levels
+      const flags = (scene.flags as Record<string, Record<string, unknown>> | undefined) ?? {}
+      return { ...scene, levels, ...(scene.background && typeof scene.background === 'object' ? { background: { ...(scene.background as Record<string, unknown>), src: swap((scene.background as { src?: unknown }).src) } } : {}),
+        flags: { ...flags, 'trpg-assistant': { ...(flags['trpg-assistant'] ?? {}), libraryMap: { set: pack, prop: r.prop, corpus: String(head.id), map: map.id, imageType: map.imageType, parent: map.parent, href: map.href, urls } } } }
+    })
+    const note = [...got.problems, ...(got.files.length ? [`作者生成的 ${got.files.length} 个图钉小圆图片没有存：图钉以编号文字显示，位置和正文引用都在`] : [])]
+    return [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...(note.length ? [{ path: `${String(head.id)}.作者导入说明.txt`, file: new Blob([note.join('\n')], { type: 'text/plain' }) }] : [])]
+  }
+}
