@@ -33,7 +33,10 @@ export interface ImportAnalysis {
 }
 
 /** player：这个场景是同一份里另一个场景的玩家版（作者在库里明确写的 mapParent，导入时记在场景 flags 的 libraryMap 上），值 = 主图场景编号。 */
-export interface VttContent { scenes: Array<{ id: string; name: string; levels: Array<{ id: string; name: string }>; player?: string }>; journal: number }
+/** playerOf：玩家版的主图不在这一份里时，主图在库里的身份（set / prop / corpus / map = library/map-identity.ts 的身份），计划按它去找本空间里已有的那张主图。
+ *  library：这个场景自己是库里哪张图（同一身份；玩家版落地时记到主图上，好反查用途）。 */
+export interface LibraryMapId { set: string; prop: string; corpus: string; map: string }
+export interface VttContent { scenes: Array<{ id: string; name: string; levels: Array<{ id: string; name: string }>; player?: string; playerOf?: LibraryMapId; library?: LibraryMapId }>; journal: number }
 
 /** 没有读取器的原件：照样保存，状态如实写。 */
 export const NO_READER = 'none'
@@ -84,14 +87,25 @@ export async function analyzeImport(svc: MapContentService, inputs: readonly Imp
   for (const d of docs.filter((x) => x.reader === 'fvtt' && loaded[x.id])) {
     const l = loaded[d.id]!
     const scenes = l.items.some((i) => i.key === 'scenes') ? ((await svc.withItem(l, 'scenes')).objects.get('scenes') ?? []) : []
-    const libOf = (v: unknown): { map?: unknown; imageType?: unknown; parent?: unknown } | null => { const f = (v as { flags?: Record<string, { libraryMap?: unknown }> }).flags?.['trpg-assistant']?.libraryMap; return f && typeof f === 'object' ? f as { map?: unknown; imageType?: unknown; parent?: unknown } : null }
+    type Lib = { set?: unknown; prop?: unknown; corpus?: unknown; map?: unknown; imageType?: unknown; parent?: unknown; parentMap?: unknown }
+    const libOf = (v: unknown): Lib | null => { const f = (v as { flags?: Record<string, { libraryMap?: unknown }> }).flags?.['trpg-assistant']?.libraryMap; return f && typeof f === 'object' ? f as Lib : null }
+    const idOf = (lib: Lib | null, map: unknown): LibraryMapId | undefined => (lib && typeof lib.set === 'string' && typeof lib.prop === 'string' && typeof lib.corpus === 'string' && typeof map === 'string' && map ? { set: lib.set, prop: lib.prop, corpus: lib.corpus, map } : undefined)
+    // 玩家版指的主图身份（作者 mapParent，按同一身份函数算好记在 parentMap 上）
+    const parentOf = (lib: Lib | null): string | undefined => (lib?.imageType === 'mapPlayer' && typeof lib.parentMap === 'string' && lib.parentMap ? lib.parentMap : undefined)
     const mainOf = (v: unknown): string | undefined => {
-      const lib = libOf(v)
-      const parent = lib?.imageType === 'mapPlayer' && lib.parent && typeof lib.parent === 'object' ? (lib.parent as { id?: unknown }).id : undefined
-      return typeof parent === 'string' ? scenes.find((o) => libOf(o.value)?.imageType === 'map' && libOf(o.value)?.map === parent)?.id : undefined
+      const lib = libOf(v); const parent = parentOf(lib)
+      return parent ? scenes.find((o) => { const m = libOf(o.value); return m?.imageType !== 'mapPlayer' && m?.map === parent && m?.set === lib!.set && m?.corpus === lib!.corpus })?.id : undefined
     }
     vtt[d.id] = {
-      scenes: scenes.map((o) => { const v = o.value as { name?: unknown; levels?: unknown }; const main = mainOf(v); return { id: o.id, name: typeof v.name === 'string' ? v.name : o.id, levels: (Array.isArray(v.levels) ? v.levels : []).filter((x): x is { _id: string; name?: unknown } => !!x && typeof x === 'object' && typeof (x as { _id?: unknown })._id === 'string').map((x) => ({ id: x._id, name: typeof x.name === 'string' ? x.name : x._id })), ...(main ? { player: main } : {}) } }),
+      scenes: scenes.map((o) => {
+        const v = o.value as { name?: unknown; levels?: unknown }
+        const lib = libOf(v)
+        const main = mainOf(v)
+        const parent = parentOf(lib)
+        const self = idOf(lib, lib?.map)
+        return { id: o.id, name: typeof v.name === 'string' ? v.name : o.id, levels: (Array.isArray(v.levels) ? v.levels : []).filter((x): x is { _id: string; name?: unknown } => !!x && typeof x === 'object' && typeof (x as { _id?: unknown })._id === 'string').map((x) => ({ id: x._id, name: typeof x.name === 'string' ? x.name : x._id })),
+          ...(main ? { player: main } : {}), ...(!main && parent && idOf(lib, parent) ? { playerOf: idOf(lib, parent)! } : {}), ...(self ? { library: self } : {}) }
+      }),
       journal: l.items.find((i) => i.key === 'journal')?.count ?? 0,
     }
   }

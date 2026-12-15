@@ -4,7 +4,8 @@
 //   分配了才存：没被分配到任何地图 / 层级（或笔记库）的来源不写存档，它这一批新存的原件字节也清掉（stores/map-import.ts）。
 //   自动解析只按文件自己写明的关系（UVTT 一份一张图、FVTT 场景自己的层级与底图、配准旁件、工程依赖）和用户选的入口（新建 / 放进已有图）排，不按文件名、文件夹名猜。
 import { atlasesOf, atlasOfScene } from '../atlas'
-import { levelsOf, parentOf, type MapView, type SceneData } from '../data'
+import { MAP_FLAG, levelsOf, parentOf, type MapView, type SceneData } from '../data'
+import { libraryFlagHas } from '../../../library/map-identity'
 import { treeOf, type TreeNode } from '../tree'
 import { placementOf, type ImportAnalysis } from './import'
 
@@ -78,8 +79,17 @@ export function autoPlan(a: ImportAnalysis, target: AutoTarget, view: MapView): 
     if (d.reader === 'fvtt') {
       const made = new Map<string, Ref>()
       const list = a.vtt[id]?.scenes ?? []
-      for (const sc of list) if (!sc.player || !list.some((x) => x.id === sc.player)) made.set(sc.id, newMap(sc.name, { fvtt: { source: id, scene: sc.id } }))
-      for (const sc of list) if (sc.player && made.has(sc.player)) plan.puts.push({ source: id, as: 'player', scene: sc.id, map: made.get(sc.player)! })
+      // 玩家版的主图不在这一份里（只选了玩家版）：本空间里恰好有一张记着那个身份的主图 = 默认并进它；没有或几张都像 = 单独建图（预览里可改落点）
+      const existing = (sc: (typeof list)[number]): string | null => {
+        if (!sc.playerOf) return null
+        const hits = view.scenes.filter((s) => libraryFlagHas((s.flags as Record<string, Record<string, unknown>> | undefined)?.[MAP_FLAG]?.libraryMap, sc.playerOf!, { players: false }) === 'map')
+        return hits.length === 1 ? hits[0]!._id : null
+      }
+      for (const sc of list) if (!(sc.player && list.some((x) => x.id === sc.player)) && !existing(sc)) made.set(sc.id, newMap(sc.name, { fvtt: { source: id, scene: sc.id } }))
+      for (const sc of list) {
+        if (sc.player && made.has(sc.player)) plan.puts.push({ source: id, as: 'player', scene: sc.id, map: made.get(sc.player)! })
+        else { const into = existing(sc); if (into) plan.puts.push({ source: id, as: 'player', scene: sc.id, map: { id: into } }) }
+      }
     }
     else { const m = newMap(docName(id)); plan.levels.push({ key: key('level'), map: m, name: docName(id), uvtt: id }) } // UVTT：一份一张图
   }

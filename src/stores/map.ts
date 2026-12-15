@@ -13,6 +13,9 @@ import { useMapSources } from './map-sources'
 import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
 import { libraryMapAccess } from './map-corpus-source'
+import { secretLinksIn, shownUrl } from '../core/map/sources/records'
+import { libraryFlagHas } from '../library/map-identity'
+import type { LibraryMapId } from '../core/map/content/import'
 import { areasInCorpus, chapterMaps, corpusMaps, corpusRef, setMaps, type CorpusProp, type LibraryMap } from '../library/maps'
 import { baseOf, drawState, toScenePx } from '../core/map/base'
 import type { LayerDraft } from '../core/map/feature-import'
@@ -269,8 +272,22 @@ export const useMapStore = defineStore('map', () => {
   }
   /** 地图的唯一写入口：在合成块上改 → 拆回「引用 + 修正 + 本分支新建」再存（战役写当前数据；地图库空间写草稿）。改动永不回写底本。 */
   function write(fn: (map: unknown) => Record<string, unknown>): void {
-    if (space.value === 'library') { lib.setWork(splitMap(fn(raw.value), lib.lookup, patchesOf(lib.work?.map))); return }
-    campaign.updateData((data) => ({ ...data, map: splitMap(fn(raw.value), lib.lookup, patchesOf(data.map)) }))
+    const next = fn(raw.value)
+    noNewSecretLinks(raw.value, next)
+    if (space.value === 'library') { lib.setWork(splitMap(next, lib.lookup, patchesOf(lib.work?.map))); return }
+    campaign.updateData((data) => ({ ...data, map: splitMap(next, lib.lookup, patchesOf(data.map)) }))
+  }
+  /**
+   * 存档 / 书架草稿的最后一道（P8-2）：这次写入不许新带进任何带密钥的网址（不分字段：底图、玩家版、图块、图钉、正文…）。
+   *   导入时已把内嵌的带密钥地址换成本机原件（map-import secureLinks）；别的路子带进来 = 拒绝写、说明原因（报错里不出现完整地址）。
+   *   以前就在存档里的不拦（免得旧档一改就报错），只拦新的。
+   */
+  function noNewSecretLinks(before: unknown, next: unknown): void {
+    const now = secretLinksIn(next)
+    if (!now.length) return
+    const had = new Set(secretLinksIn(before))
+    const added = now.filter((u) => !had.has(u))
+    if (added.length) throw new Error(`地址${added.map((u) => `「${shownUrl(u)}」`).join('、')}带了临时授权或密钥，不能写进存档、书架或地图包（这次没有写）`)
   }
   /** 直接改存的 map 段（引用、修正本身），地图库动作用。 */
   function writeStored(fn: (stored: Record<string, unknown>) => Record<string, unknown>): void {
@@ -398,8 +415,18 @@ export const useMapStore = defineStore('map', () => {
   }
 
   /** 设 / 清某层的玩家版（src = null 清掉）。 */
-  async function setPlayerImage(id: string, levelId: string, src: string | null): Promise<void> {
-    await edit(id, (s) => ({ ...s, levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? withSceneFlag(l, 'playerImage', src ?? undefined) : l)) }))
+  async function setPlayerImage(id: string, levelId: string, src: string | null, from?: LibraryMapId): Promise<void> {
+    await edit(id, (s) => {
+      const next = { ...s, levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? withSceneFlag(l, 'playerImage', src ?? undefined) : l)) }
+      // 库里来的玩家版（P8-2）：这一层的玩家版是库里哪张图，记在主图的库地图标记 players 里（换掉 / 清掉这一层的玩家版时这一条跟着换 / 清），用途反查靠它
+      const lm = (s.flags as Record<string, Record<string, unknown>> | undefined)?.[MAP_FLAG]?.libraryMap
+      if (!isObject(lm)) return next
+      const players = (Array.isArray(lm.players) ? lm.players : []).filter((p) => !(isObject(p) && p.level === levelId))
+      const same = from && from.set === lm.set && from.prop === lm.prop && String(from.corpus).toLowerCase() === String(lm.corpus).toLowerCase()
+      if (src && from && same) players.push({ map: from.map, level: levelId })
+      const { players: _old, ...rest } = lm
+      return withSceneFlag(next, 'libraryMap', players.length ? { ...rest, players } : rest)
+    })
   }
 
   /** 加一层（官方默认名），可带底图；加完切到新层。 */
@@ -1051,7 +1078,7 @@ export const useMapStore = defineStore('map', () => {
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原件「${f.path}」`); return b.bytes },
     byId, view, createAtlas, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, open,
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
-    discard: async (hashes) => { await app.svc().db.blobs.bulkDelete([...hashes]) }, setPlayerImage,
+    discard: async (hashes) => { await app.svc().db.blobs.bulkDelete([...hashes]) }, setPlayerImage, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
     library: libraryMapAccess({ lib: () => app.svc().backend.library.service, kernel: kernelSession }),
   })
   const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
@@ -1083,11 +1110,9 @@ export const useMapStore = defineStore('map', () => {
      * 库里这张图已经在哪用了：按存档里实际记着的身份（场景 flags 的 libraryMap：资料、本、作者编号）查，不按图片哈希猜。
      * 只查本机现在能读到的：当前空间（战役 / 地图库草稿）的地图 + 书架上已读进内存的版本；其余战役不扫描（返回里说明范围）。
      */
-    libraryMapUses: async (ref: { set: string; prop: CorpusProp; corpus: string; map: string | null }) => {
-      const same = (s: { flags?: Record<string, unknown> } | undefined): boolean => {
-        const m = (s?.flags?.[MAP_FLAG] as { libraryMap?: { set?: unknown; prop?: unknown; corpus?: unknown; map?: unknown } } | undefined)?.libraryMap
-        return !!m && m.set === ref.set && m.prop === ref.prop && String(m.corpus).toLowerCase() === ref.corpus.toLowerCase() && (m.map ?? null) === ref.map
-      }
+    /** 身份照 library/map-identity.ts：主图看场景标记的 map，并进主图的玩家版看 players。 */
+    libraryMapUses: async (ref: { set: string; prop: CorpusProp; corpus: string; map: string }) => {
+      const same = (s: { flags?: Record<string, unknown> } | undefined): boolean => !!libraryFlagHas((s?.flags?.[MAP_FLAG] as { libraryMap?: unknown } | undefined)?.libraryMap, ref)
       const here = scenes.value.filter((s) => same(s as { flags?: Record<string, unknown> })).map((s) => ({ where: space.value === 'library' ? 'library-draft' as const : 'campaign' as const, scene: s._id, name: s.name }))
       const shelf = lib.bases.flatMap((b) => b.versions.flatMap((v) => { const d = lib.lookup(v); return d && same(d.scene as { flags?: Record<string, unknown> }) ? [{ where: 'shelf' as const, map: b.map, version: v, name: b.name }] : [] }))
       return { uses: [...here, ...shelf], scope: '当前空间的地图、书架上已读进来的版本（别的战役存档不扫描）' }
@@ -1107,7 +1132,7 @@ export const useMapStore = defineStore('map', () => {
       const m = dir.maps.find((x) => x.ref.map === ref.map) ?? null
       const content = app.svc().mapContent
       const cached = m?.urls[0] && content ? await content.linkedCached(m.urls[0]) : false
-      const uses = await libraryMaps.libraryMapUses({ ...ref, map: m?.id ?? (ref.map.startsWith('href:') ? null : ref.map) })
+      const uses = await libraryMaps.libraryMapUses(ref)
       return { definition: dir.state === 'ok' ? (m ? 'ok' as const : 'no-such-map' as const) : dir.state, message: 'message' in dir ? dir.message : null, map: m, imageCached: cached, uses: uses.uses, usesScope: uses.scope }
     },
     /** 库里这些图走统一导入（analyzeFrom 的资料库位置）。 */

@@ -2,6 +2,7 @@
 // 只在内存里构造文档，不建进世界、不记变更计划（不经 operate）；编号由插件主线程给（src/core/map/ids.ts）。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方全局对象没有类型声明。 */
 import { plutoniumBuild } from './plutonium-build'
+import { authorMapKey } from '../../../library/map-identity'
 const g = globalThis as any
 
 /**
@@ -13,9 +14,12 @@ const g = globalThis as any
  *   作者存图钉图片要 Foundry 文件服务器：这里只在本次命令里给一个内存里的「data」文件源，且只收作者图钉图片那个目录；
  *   别的目录一律答不了，作者照它自己的规则退回原链接（地图大图只存链接，驾驶员 12-15）。
  */
+/** maps = 只要这几张（身份照 library/map-identity.ts authorMapKey：作者编号，没有 = href:图片路径）。 */
 export interface MapCorpusOp { prop: 'adventure' | 'book'; head: Record<string, unknown>; data: unknown[]; maps?: string[] }
 export interface MapCorpusResult {
-  scenes: Array<{ map: { id: string | null; imageType: string; name: string | null; href: unknown; parent: unknown }; scene: Record<string, unknown> }>
+  scenes: Array<{ map: { key: string | null; id: string | null; imageType: string; name: string | null; href: unknown; parent: unknown; parentKey: string | null }; scene: Record<string, unknown> }>
+  /** 要的图里作者导入没给出的（身份）。 */
+  missing: string[]
   files: Array<{ path: string; bytes: ArrayBuffer; type: string }>
   problems: string[]
 }
@@ -83,7 +87,7 @@ export function createMapCommands() {
           await corpus.pImportJournalEntryData({ tuple, runInfo, taskRunner })
           const { availableMaps } = new P.CorpusMapImageExtractorFvtt().getMutMapMeta({ body: tuple, head, corpusType: op.prop })
           const want = op.maps ? new Set(op.maps) : null
-          const entries = Object.values(availableMaps as Record<string, Record<string, any>>).flatMap((x) => Object.values(x)).filter((e: any) => !want || want.has(String(e.id)))
+          const entries = Object.values(availableMaps as Record<string, Record<string, any>>).flatMap((x) => Object.values(x)).filter((e: any) => !want || want.has(authorMapKey(e) ?? ''))
           // 小窗里临时日志 → 区块编号：只在这张图自己的区块里反查作者对照表（作者按 mapRegion.area 查表建图钉；几个区块编号可能共用同一页同一锚点，不能整表反查）
           const meta = runInfo.vetAreaIdToFoundryJournalMeta as Record<string, any>
           const areaOfEntry = (ent: any): Map<string, string> => {
@@ -111,11 +115,12 @@ export function createMapCommands() {
                 const { entryId: _e, pageId: _p, ...rest } = n
                 return { ...rest, entryId: null, pageId: null, flags: { ...(n.flags ?? {}), 'trpg-assistant': { ...(n.flags?.['trpg-assistant'] ?? {}), libRef: { prop: op.prop, corpus: head.id, source: head.source, area, anchor } } } }
               })
-              out.push({ map: { id: ent.id ?? null, imageType: String(ent.imageType), name: ent.name ?? null, href: ent.href ?? null, parent: ent.mapParent ?? null }, scene: obj })
+              out.push({ map: { key: authorMapKey(ent), id: ent.id ?? null, imageType: String(ent.imageType), name: ent.name ?? null, href: ent.href ?? null, parent: ent.mapParent ?? null, parentKey: authorMapKey(ent.mapParent) }, scene: obj })
             }
           }
           const bytes = await Promise.all([...files].map(async ([path, f]) => ({ path, bytes: await f.arrayBuffer(), type: f.type })))
-          return { scenes: out, files: bytes, problems }
+          const got = new Set(entries.map((e: any) => authorMapKey(e)))
+          return { scenes: out, files: bytes, problems, missing: want ? [...want].filter((k) => !got.has(k)) : [] }
         } finally {
           P.NoteImageCreator.flushCache()
           // 作者建的场景、日志、文件夹都删掉（小窗是共用的，不留下临时文档）

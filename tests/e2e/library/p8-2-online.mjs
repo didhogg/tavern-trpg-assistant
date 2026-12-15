@@ -8,6 +8,7 @@
 //   外网（EXTERNAL=0 关掉）：公开无凭据的 GeoJSON 与 OSM 瓦片各取一次，证据单独记，不和本机受控服务器混。
 //   预期按这里放进去的东西手写，不拿读取结果自己当答案。
 // 运行：perl -e 'alarm 480; exec @ARGV' node tests/e2e/library/p8-2-online.mjs   （ENGINE=webkit；SKIP_BUILD=1；EXTERNAL=0）
+import { unzipSync } from 'fflate'
 import { createServer } from 'node:http'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { startStatic, root } from './static.mjs'
@@ -50,6 +51,7 @@ const ctl = createServer(async (req, res) => {
   const m = /^\/tiles\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(p)
   if (m) return send(200, Buffer.concat([PNG, Buffer.from(`TILE ${m[1]}/${m[2]}/${m[3]}`)]), 'image/png')
   if (p === '/img/base.png' || p === '/img/late.png') return send(200, PNG, 'image/png')
+  if (p === '/secret/emb.png' || p === '/secret/tile.png') return send(200, PNG, 'image/png')
   if (p === '/img/fake.png') return send(200, 'not an image', 'image/png')
   if (p === '/tiles/tilejson.json') return send(200, JSON.stringify({ tilejson: '3.0.0', tiles: [`${base}tiles/{z}/{x}/{y}.png`], minzoom: 0, maxzoom: 6, bounds: [-180, -85, 180, 85], attribution: '© 受控测试瓦片' }), 'application/json')
   send(404, '', null)
@@ -67,6 +69,11 @@ let offline = false
 const offlineErrors = []
 page.on('pageerror', (e) => (offline ? offlineErrors : pageErrors).push(String(e.message ?? e).slice(0, 300)))
 page.on('console', (m) => consoleText.push(m.text()))
+// 断网窗口里的页面报错单独记、带原因核对（首验 WebKit 报过）：Playwright 的 setOffline 在 WebKit 里连本机测试服务器也断了，
+//   这时才启动的库 / 结算小窗取不到插件自带的作者脚本（p8-2-offline-probe.mjs 定位：requestfailed 在本机 /vendor/…，随后作者全局变量缺失 / 作者取 JSON 报网络错误）。
+//   真机里插件文件由本机宿主提供，断外网不受影响。这里只认这一种来源：断网窗口里有页面报错、却没有本机文件取不到 = 别的原因，照样算失败。
+const selfFails = []
+page.on('requestfailed', (r) => { if (offline && r.url().startsWith(`http://127.0.0.1:${E2E_PORT}/`)) selfFails.push(r.url().replace(/\?.*/, '')) })
 const results = []
 const evidence = { controlled: {}, external: {} }
 const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra: ok ? '' : extra }); console.log(`${ok ? '✔' : '✘'} ${name}${ok ? '' : `  ${extra}`}`) }
@@ -259,6 +266,35 @@ try {
   })()`)
   check('确认落地后清理原件失败：不抛错（免得重试重复），地图照样在，结果写明「不要重新导入」', !cleanup.err && cleanup.cleanup === 'failed' && cleanup.maps === 1 && /不要重新导入/.test(cleanup.problems.join()), JSON.stringify(cleanup))
 
+  // ───── 场景里内嵌的地址带令牌（首验退回问题一）：不进存档、报告、导出包；原件自带令牌 = 不许带出去 ─────
+  const embSrc = `${base}secret/emb.png?access_token=${SECRET}`
+  const EMB = JSON.stringify([{ _id: 'scnEmbed00000000', name: '内嵌令牌图', width: 1000, height: 800, grid: { size: 100 }, background: { src: embSrc },
+    levels: [{ _id: 'lvlEmbed00000000', name: '一层', background: { src: embSrc } }],
+    tiles: [{ _id: 'tilEmbed00000000', x: 0, y: 0, width: 100, height: 100, texture: { src: `${base}secret/tile.png?X-Amz-Signature=${SECRET}` } }] }])
+  hits.length = 0
+  const emb = await J(`(async () => {
+    const a = await map.analyzeFiles([{ path: 'embedded-secret.json', file: new Blob([${JSON.stringify(EMB)}]) }])
+    const plan = map.autoPlan(a, { mode: 'new', atlas: { name: '内嵌令牌' }, parent: null, name: '' })
+    let r = null, err = null
+    try { r = await map.placePlan(a, plan) } catch (e) { err = String(e.message ?? e) }
+    await camp.flush(); await camp.save()
+    const s = r ? map.scenes.find((x) => x._id === r.first) : null
+    const picks = s ? [{ id: s._id, base: true, notes: true, state: false }] : []
+    let report = null, reportErr = null, zip = null, zipErr = null
+    try { report = await map.exportLinkReport('campaign', picks) } catch (e) { reportErr = String(e.message ?? e) }
+    try { const pkg = await map.exportCampaign(picks); let t = ''; for (const x of pkg) t += String.fromCharCode(x); zip = btoa(t) } catch (e) { zipErr = String(e.message ?? e) }
+    return { err, problems: r?.problems ?? [], analysis: JSON.stringify({ states: a.states, problems: a.problems, vtt: a.vtt }), scene: s ? JSON.stringify(s) : null,
+      bg: s?.levels?.[0]?.background?.src ?? null, tile: s?.tiles?.[0]?.texture?.src ?? null, work: JSON.stringify(camp.workspace.data),
+      report: JSON.stringify(report), reportErr, zip, zipErr }
+  })()`)
+  // 包解压后逐个成员（含原件和嵌套内容）查令牌：压缩后的字节里直接搜不到
+  if (emb.zip) { const members = unzipSync(Buffer.from(emb.zip, 'base64')); emb.zip = Object.entries(members).map(([n, b]) => `${n}\n${Buffer.from(b).toString('latin1')}`).join('\n') }
+  const embLeaks = ['analysis', 'scene', 'work', 'report', 'reportErr', 'zip', 'zipErr', 'err'].filter((k) => String(emb[k] ?? '').includes(SECRET))
+  evidence.controlled.embedded = { err: emb.err, problems: emb.problems, bg: emb.bg, tile: emb.tile, reportErr: emb.reportErr, zipErr: emb.zipErr, zip: emb.zip ? emb.zip.length : null, leaks: embLeaks, hits: hits.map((h) => h.split('?')[0]) }
+  check('内嵌带令牌的底图 / 图块地址：导入时取一次存成本机原件，场景里改指本机原件，不留带令牌的地址', !emb.err && /^trpg-asset\//.test(emb.bg ?? '') && /^trpg-asset\//.test(emb.tile ?? '') && hits.some((h) => h.startsWith('/secret/emb.png')) && hits.some((h) => h.startsWith('/secret/tile.png')), JSON.stringify(evidence.controlled.embedded))
+  check('内嵌地址不泄漏凭据：分析结果、场景、战役存档、导出报告、报错都没有令牌', !embLeaks.length, embLeaks.join('、'))
+  check('原件自己写着令牌：导出拒绝带出，说明是哪个原件、为什么（不出包）', emb.zip === null && /令牌|临时授权|密钥/.test(emb.zipErr ?? '') && /embedded-secret/.test(emb.zipErr ?? ''), JSON.stringify({ zipErr: emb.zipErr, zip: emb.zip?.length ?? null }))
+
   // ───── 外网（公开、无凭据） ─────
   if (external) {
     const pub = await from({ kind: 'url', url: 'https://raw.githubusercontent.com/johan/world.geo.json/master/countries/ITA.geo.json' })
@@ -274,6 +310,8 @@ try {
   }
   // WebKit 会把故意测的「对方不许跨站」那一次请求另记成页面报错（插件已接住并如实报告），只排除这一条
   const unexpected = pageErrors.filter((e) => !(/nocors\/towns\.geojson/.test(e) && /access control/i.test(e)))
+  evidence.offlineWindow = { pageErrors: offlineErrors, selfFails: [...new Set(selfFails)].slice(0, 30) }
+  check('断网窗口里的页面报错都来自本机测试服务器也被断开（插件自带的作者脚本取不到），没有别的原因', !offlineErrors.length || selfFails.length > 0, JSON.stringify(evidence.offlineWindow).slice(0, 600))
   check('没有中途出错', !unexpected.length, unexpected.join(' | '))
 } catch (e) {
   check('脚本跑完', false, String(e?.stack ?? e).slice(0, 800))

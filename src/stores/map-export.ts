@@ -15,7 +15,10 @@ import { isObject } from '../core/saves/state'
 import { patchesOf, refsOf, type Doc } from '../core/map/overlay'
 import { docsOfMap } from '../core/map/library/docs'
 import { linkOnlyOf, sliceForExport, trimmedBundle, type CampaignPick } from '../core/map/library/export'
-import { packMaps, list } from '../core/map/library/transfer'
+import { packMaps, list, unsafeOriginals } from '../core/map/library/transfer'
+
+/** 导出前报告：只有链接的内容（linkOnlyOf）+ 自己写着密钥地址、不许带出去的原件。 */
+export type LinkReport = ReturnType<typeof linkOnlyOf> & { unsafe: Array<{ name: string; links: string[] }> }
 import type { MapBundle } from '../core/map/library/service'
 import type { MapVersionRecord } from '../core/map/library/records'
 
@@ -144,11 +147,12 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string> }) {
     return text + (kind === 'shelf' && !opts!.images ? 0 : await blobBytes(collectAssetHashes([block, bundle.objects])))
   }
   /** 导出前看一眼：这次导出里哪些只有链接（底图 / 玩家版网址、在线服务），收的那边要联网；没有 = 离线完整（P8-2）。 */
-  async function exportLinkReport(kind: 'campaign', picks: CampaignPick[]): Promise<ReturnType<typeof linkOnlyOf>>
-  async function exportLinkReport(kind: 'shelf', maps: string[], opts: ShelfExportOpts): Promise<ReturnType<typeof linkOnlyOf>>
-  async function exportLinkReport(kind: 'campaign' | 'shelf', what: CampaignPick[] | string[], opts?: ShelfExportOpts): Promise<ReturnType<typeof linkOnlyOf>> {
+  async function exportLinkReport(kind: 'campaign', picks: CampaignPick[]): Promise<LinkReport>
+  async function exportLinkReport(kind: 'shelf', maps: string[], opts: ShelfExportOpts): Promise<LinkReport>
+  async function exportLinkReport(kind: 'campaign' | 'shelf', what: CampaignPick[] | string[], opts?: ShelfExportOpts): Promise<LinkReport> {
     const { block, bundle } = kind === 'campaign' ? await buildCampaign(what as CampaignPick[]) : await buildShelf(what as string[], opts!)
-    return linkOnlyOf(block, bundle)
+    // unsafe：原件自己写着带密钥的地址（不能带出去，导出会被拒绝；只给显示用的地址）
+    return { ...linkOnlyOf(block, bundle), unsafe: (await unsafeOriginals(app.svc().db, block, bundle)).map(({ name, links }) => ({ name, links })) }
   }
   return { featureCount, exportOriginals, exportEntryOriginals, campaignCounts, exportCampaign, exportShelf, estimate, exportLinkReport }
 }

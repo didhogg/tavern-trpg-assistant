@@ -250,3 +250,47 @@ export function checkAddress(url: string): void {
   if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error(`地址「${shownUrl(url)}」不是 http / https`)
   if (u.username || u.password) throw new Error(`地址「${shownUrl(url)}」里带了用户名或密码，不能写进存档或地图包；请改用本机凭据`)
 }
+
+// ───────── 任意内容里的带密钥地址（P8-2 首验退回问题一：场景、日志里内嵌的地址同样不许进存档、书架、地图包） ─────────
+const LINK_IN_TEXT = /https?:\/\/[^\s"'<>()\\]+/gi
+
+/** 一段文字里出现的、带了登记密钥参数的网址（原样，调用方只拿来替换或判断，报告里用 shownUrl）。 */
+export function secretLinksInText(text: string): string[] {
+  if (!/https?:/i.test(text)) return []
+  const out = new Set<string>()
+  for (const m of text.matchAll(LINK_IN_TEXT)) { const u = m[0].replace(/&amp;/g, '&'); if (secretsIn(u).length) out.add(m[0]) }
+  return [...out]
+}
+
+/** 任意 JSON 值（场景、日志、地图段…）里所有带密钥的网址：不分字段（底图、玩家版、图块、图钉图片、正文里的图都算）。 */
+export function secretLinksIn(value: unknown): string[] {
+  const out = new Set<string>()
+  const walk = (v: unknown): void => {
+    if (typeof v === 'string') { for (const u of secretLinksInText(v)) out.add(u); return }
+    if (Array.isArray(v)) { for (const x of v) walk(x); return }
+    if (v && typeof v === 'object') for (const x of Object.values(v)) walk(x)
+  }
+  walk(value)
+  return [...out]
+}
+
+/** 把值里出现的这些地址换成别的（整串等于地址 = 整串换；正文里夹着的 = 就地换）；不改别的字段。 */
+export function swapLinks<T>(value: T, swap: ReadonlyMap<string, string>): T {
+  if (!swap.size) return value
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') { let s = v; for (const [from, to] of swap) if (s.includes(from)) s = s.split(from).join(to); return s }
+    if (Array.isArray(v)) return v.map(walk)
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
+    return v
+  }
+  return walk(value) as T
+}
+
+/** 原件字节里写着的带密钥地址（只看文本类原件：JSON / XML / HTML / 纯文字；图片等二进制不看）。 */
+export function secretLinksInBytes(bytes: Uint8Array): string[] {
+  let i = 0
+  while (i < bytes.length && i < 64 && (bytes[i] === 0x20 || bytes[i] === 0x0a || bytes[i] === 0x0d || bytes[i] === 0x09 || bytes[i] === 0xef || bytes[i] === 0xbb || bytes[i] === 0xbf)) i++
+  const c = bytes[i]
+  if (c !== 0x7b && c !== 0x5b && c !== 0x3c && !(bytes.length && bytes.subarray(0, 512).every((b) => b === 0x09 || b === 0x0a || b === 0x0d || (b >= 0x20 && b !== 0x7f) ))) return []
+  return secretLinksInText(new TextDecoder('utf-8', { fatal: false }).decode(bytes))
+}

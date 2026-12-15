@@ -11,7 +11,7 @@ import { isObject } from '../../saves/state'
 import { docsOfMap } from './docs'
 import type { MapBundle } from './service'
 import type { TrpgDatabase } from '../../db'
-import { checkLocation } from '../sources/records'
+import { checkLocation, secretLinksIn, secretLinksInBytes, shownUrl } from '../sources/records'
 import type { SourceLocation } from '../sources/types'
 export const list = (d: Doc, k: string): Doc[] => (Array.isArray(d[k]) ? d[k].filter(isObject) : [])
 const uid = (d: Doc) => String(d._id ?? d.id)
@@ -45,6 +45,18 @@ export function sliceMaps(b: Doc, ids: string[], state: boolean, lookup: BaseLoo
   }
   return splitMap(block, lookup)
 }
+/** 要带出去的原件里，哪些自己写着带密钥的地址（只给显示用的地址；导出前报告和打包共用）。 */
+export async function unsafeOriginals(db: TrpgDatabase, block: Doc, bundle: MapBundle): Promise<Array<{ hash: string; name: string; links: string[] }>> {
+  const names = new Map<string, string>()
+  for (const s of [...list(block, 'sources'), ...bundle.objects.map((o) => o.data)]) if (isObject(s) && Array.isArray(s.files)) for (const f of s.files) if (isObject(f) && typeof f.hash === 'string') names.set(f.hash, `${typeof s.name === 'string' ? s.name : ''}${typeof f.path === 'string' && f.path !== s.name ? `（${f.path}）` : ''}`)
+  const out: Array<{ hash: string; name: string; links: string[] }> = []
+  for (const hash of collectOriginalHashes([block, bundle.objects])) {
+    const blob = await db.blobs.get(hash)
+    const hit = blob ? secretLinksInBytes(blob.bytes) : []
+    if (hit.length) out.push({ hash, name: names.get(hash) || hash, links: hit.map(shownUrl) })
+  }
+  return out
+}
 /** images false = 不带底图与参考图文件（书架侧导出可取消勾选；收的那边缺的图显示成「图片缺失」）。 */
 export async function packMaps(db: TrpgDatabase, block: Doc, bundle: MapBundle, appVersion: string, images = true) {
   const files: Record<string, string | Uint8Array> = {
@@ -56,6 +68,11 @@ export async function packMaps(db: TrpgDatabase, block: Doc, bundle: MapBundle, 
   for (const s of [...list(block, 'sources'), ...bundle.objects.map((o) => o.data)]) if (isObject(s) && isObject(s.location)) checkLocation(s.location as SourceLocation)
   // 不带图片时也带地图原件（来源记录登记的原件是存档依据，不是可省的显示图）
   const originals = collectOriginalHashes([block, bundle.objects])
+  // 内容里不许带密钥地址（P8-2：不分字段，场景、日志、来源都查）；原件自己写着密钥地址 = 不能安全拆开，不许带出去
+  const inBlock = secretLinksIn([block, bundle])
+  if (inBlock.length) throw Error(`要导出的地图里有地址带了临时授权或密钥（${inBlock.map(shownUrl).join('、')}），不能写进地图包`)
+  const unsafe = await unsafeOriginals(db, block, bundle)
+  if (unsafe.length) throw Error(`${unsafe.map((u) => `原件「${u.name}」里写着带临时授权或密钥的地址（${u.links.join('、')}）`).join('；')}。原件按原样保存、插件不改它，所以不能带进地图包分享出去；本机的地图和原件都不受影响。要分享，请先在原文件里去掉令牌后重新导入`)
   for (const hash of collectAssetHashes([block, bundle.objects])) {
     if (!images && !originals.has(hash)) continue
     const blob = await db.blobs.get(hash)

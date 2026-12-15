@@ -26,6 +26,7 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     const got = await session.call('mapCorpus', { prop: r.prop, head, data, ...(r.maps ? { maps: r.maps } : {}) })
     signal?.throwIfAborted()
     if (!got.scenes.length) throw new Error(`${pack} 的「${r.corpus}」${r.maps ? `里没有图 ${r.maps.join('、')}` : '里作者没给出能导入的地图'}${got.problems.length ? `（${got.problems.join('；')}）` : ''}`)
+    const missing = (got.missing ?? []).map((k) => `要的图「${k}」作者导入没给出（这一版里可能没有这张图），这次没导它`)
     // 一份 FVTT 场景数组：每个场景带上作者地图的身份（作者编号、主图 / 玩家版、玩家版指向的主图），放进场景 flags，导入后能回到库里这张图
     // 底图地址：作者 Plutonium 按它自己的图片站拼；插件里 5etools 的相对图片路径统一按库登记的图片根解析（和库的地图目录同一规则），候选地址一起记下
     const scenes = got.scenes.map(({ map, scene }) => {
@@ -35,9 +36,9 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
       const levels = Array.isArray(scene.levels) ? (scene.levels as Array<Record<string, unknown>>).map((l) => (l.background && typeof l.background === 'object' ? { ...l, background: { ...(l.background as Record<string, unknown>), src: swap((l.background as { src?: unknown }).src) } } : l)) : scene.levels
       const flags = (scene.flags as Record<string, Record<string, unknown>> | undefined) ?? {}
       return { ...scene, levels, ...(scene.background && typeof scene.background === 'object' ? { background: { ...(scene.background as Record<string, unknown>), src: swap((scene.background as { src?: unknown }).src) } } : {}),
-        flags: { ...flags, 'trpg-assistant': { ...(flags['trpg-assistant'] ?? {}), libraryMap: { set: pack, prop: r.prop, corpus: String(head.id), map: map.id, imageType: map.imageType, parent: map.parent, href: map.href, urls } } } }
+        flags: { ...flags, 'trpg-assistant': { ...(flags['trpg-assistant'] ?? {}), libraryMap: { set: pack, prop: r.prop, corpus: String(head.id), map: map.key, id: map.id, imageType: map.imageType, parent: map.parent, parentMap: map.parentKey, href: map.href, urls } } } }
     })
-    const problems = [...got.problems, ...(got.files.length ? [`作者生成的 ${got.files.length} 个图钉小圆图片没有存：图钉以编号文字显示，位置和正文引用都在`] : [])]
+    const problems = [...got.problems, ...missing, ...(got.files.length ? [`作者生成的 ${got.files.length} 个图钉小圆图片没有存：图钉以编号文字显示，位置和正文引用都在`] : [])]
     return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }], problems }
   }
 }

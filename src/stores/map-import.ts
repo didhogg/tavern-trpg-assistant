@@ -5,13 +5,14 @@
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
 import { levelsOf, type MapView, type SceneData } from '../core/map/data'
 import { analyzeLocation, type LocationAccess } from '../core/map/content/locations'
-import { browserNet } from '../core/map/content/net'
+import { browserNet, fetchBytes } from '../core/map/content/net'
+import { sniffImageMime } from '../core/files/images'
 import type { SourceLocation } from '../core/map/sources/types'
-import { analyzeImport, placementOf, type ImportAnalysis, type ImportInput } from '../core/map/content/import'
+import { analyzeImport, placementOf, type ImportAnalysis, type ImportInput, type LibraryMapId } from '../core/map/content/import'
 import { fvttDrafts, fvttJournal, uvttDraft } from '../core/map/content/vtt'
 import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
-import { putSources, releaseBaseUse, useKeyOf, type SourceDoc } from '../core/map/sources/records'
+import { putSources, releaseBaseUse, secretLinksIn, shownUrl, swapLinks, useKeyOf, type SourceDoc } from '../core/map/sources/records'
 import { crsOf } from '../core/map/content/views'
 import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
 import type { ImageImport } from '../core/map/image-file'
@@ -46,9 +47,13 @@ interface Deps {
   /** 从资产库删掉这些原件字节（只交这一批新存、且确认没人引用的）。 */
   discard: (hashes: readonly string[]) => Promise<void>
   /** 设 / 清某层的玩家版（沿用现有玩家版字段）。 */
-  setPlayerImage: (id: string, levelId: string, src: string | null) => Promise<void>
+  setPlayerImage: (id: string, levelId: string, src: string | null, from?: LibraryMapId) => Promise<void>
   /** 资料库引用怎么取已安装资料里的文件（没有 = 这个环境接不了资料库）。 */
   library?: LocationAccess['library']
+  /** 图片字节存进图片表（交回 trpg-asset/… 地址；类型没登记 = null）。 */
+  storeBytes: (bytes: Uint8Array, mime: string) => Promise<string | null>
+  /** 取一个网址的字节（默认浏览器联网 content/net.ts；测试可换）。 */
+  fetchLink?: (url: string) => Promise<Blob>
 }
 
 /** 只有数据、没有底图图片时空白画布的宽（像素）；高按数据范围的比例。 */
@@ -99,6 +104,27 @@ export function useMapImport(d: Deps) {
     return drop.length
   }
 
+  /** 带密钥的地址 → 本机原件地址（stored 收这次新存的图片哈希，失败时清）。 */
+  async function secureLinks(values: unknown[], stored: string[]): Promise<Map<string, string>> {
+    const swap = new Map<string, string>()
+    const links = [...new Set(values.flatMap((v) => secretLinksIn(v)))]
+    for (const [i, url] of links.entries()) {
+      progress.value = { step: '取带密钥的图片', done: i, total: links.length }
+      const why = `内嵌地址「${shownUrl(url)}」带了临时授权或密钥，不能写进存档、书架或地图包`
+      let blob: Blob
+      try { blob = await (d.fetchLink ?? ((u: string) => fetchBytes(u)))(url.replace(/&amp;/g, '&')) } catch (error) {
+        throw new Error(`${why}；导入时去取它、存成本机原件没成功（${error instanceof Error ? error.message : String(error)}）。这次没有落地：去掉令牌、换成可公开的地址，或联网后再导`, { cause: error })
+      }
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      const mime = sniffImageMime(bytes.subarray(0, 32))
+      const src = mime ? await d.storeBytes(bytes, mime) : null
+      if (!src) throw new Error(`${why}；取到的不是能存的图片，这次没有落地`)
+      stored.push(...collectAssetHashes(src))
+      swap.set(url, src)
+    }
+    return swap
+  }
+
   const auto = (a: ImportAnalysis, target: AutoTarget): ImportPlan => autoPlan(a, target, d.view.value)
   const preview = (a: ImportAnalysis, plan: ImportPlan) => planView(a, plan, d.view.value)
   const check = (a: ImportAnalysis, plan: ImportPlan): string[] => validatePlan(a, plan, d.view.value)
@@ -123,9 +149,26 @@ export function useMapImport(d: Deps) {
     const uvtt = new Map<string, SceneDraft>()
     for (const m of plan.maps) { const u = levelsFor(m).filter((l) => l.uvtt); if (u.length) uvtt.set(m.key, await uvttDraft(u.map((l) => doc(l.uvtt!)), d.bytes)) }
     const fvtt = new Map<string, SceneDraft[]>()
-    for (const id of new Set(plan.maps.flatMap((m) => (m.fvtt ? [m.fvtt.source] : [])))) fvtt.set(id, await fvttDrafts(doc(id), await svc.withItem(a.loaded[id]!, 'scenes'), d.bytes))
+    // 场景草稿：建成图的场景，和只当玩家版用的场景（单选玩家版时它的来源里没有别的场景建图）
+    for (const id of new Set([...plan.maps.flatMap((m) => (m.fvtt ? [m.fvtt.source] : [])), ...plan.puts.flatMap((x) => (x.as === 'player' ? [x.source] : []))])) fvtt.set(id, await fvttDrafts(doc(id), await svc.withItem(a.loaded[id]!, 'scenes'), d.bytes))
     const journal: Array<{ source: string; entries: Record<string, unknown>[] }> = []
     for (const put of plan.puts) if (put.as === 'notes') journal.push({ source: put.source, entries: fvttJournal(await svc.withItem(a.loaded[put.source]!, 'journal')) })
+    // 场景 / 日志里内嵌的带密钥地址（不分字段：底图、玩家版、图块、图钉图片、正文里的图）：导入时取一次存成本机原件，草稿里改指本机原件；
+    //   取不到或不是图片 = 这次整批不落地（不写带密钥的地址，也不留半张图）。原件本身不改（导出时另有一道：原件里写着密钥 = 不许带出去）
+    const stored: string[] = []
+    try {
+      const swap = await secureLinks([...[...fvtt.values()].flat().map((x) => x.data), ...journal.flatMap((j) => j.entries)], stored)
+      if (swap.size) {
+        for (const [id, list] of fvtt) fvtt.set(id, list.map((x) => ({ ...x, data: swapLinks(x.data, swap) })))
+        for (const j of journal) j.entries = swapLinks(j.entries, swap)
+      }
+    } catch (error) {
+      const used = collectAssetHashes(d.snapshot())
+      const drop = stored.filter((h) => !used.has(h))
+      if (drop.length) await d.discard(drop).catch((e: unknown) => console.warn('[trpg-assistant] 清理没用上的图片没成功', e))
+      progress.value = null
+      throw error
+    }
     const canvas = new Map<string, Awaited<ReturnType<typeof dataCanvas>>>()
     for (const m of plan.maps) {
       if (m.fvtt || levelsFor(m).some((l) => l.base || l.uvtt)) continue
@@ -220,7 +263,8 @@ export function useMapImport(d: Deps) {
         const first = levelsOf(d.byId.value.get(id)!)[0]
         if (typeof src !== 'string' || !src || !first) { res.problems.push(`玩家版「${String(draft?.data.name ?? put.scene)}」没有底图，没写`); continue }
         if (!/^(https?:|trpg-asset\/)/.test(src)) { res.problems.push(`玩家版「${String(draft?.data.name)}」的底图 ${src} 是 FVTT 世界里的文件，没一起选进来`); continue }
-        await d.setPlayerImage(id, first._id, src)
+        await d.setPlayerImage(id, first._id, src, a.vtt[put.source]?.scenes.find((x) => x.id === put.scene)?.library)
+        res.first ??= id
       }
       // 来源记录：每条来源的用途 = 它被分配到的地方；工程的依赖跟着工程的数据用途走；一处都没分配 = 不写
       const uses = new Map<string, SourceUse[]>()

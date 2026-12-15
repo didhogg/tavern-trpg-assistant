@@ -7,6 +7,7 @@ import { imageUrls, type ImageHref } from './images'
 import { getSource } from './sources'
 import { parsedKey } from './install'
 import { chaptersOf, headOf } from './corpus-shape'
+import { authorMapKey } from './map-identity'
 import type { LibraryService } from './service'
 import type { LibraryView } from './revision'
 
@@ -39,6 +40,8 @@ export interface LibraryMap {
   grid: unknown
   regions: Array<{ area: string; points: number[][]; name?: string }>
   parent: unknown
+  /** 玩家版指向的主图的身份（authorMapKey(mapParent)；不是玩家版 / 作者没写 = null）。 */
+  parentKey: string | null
   credit: string | null
   /** 有区块的图作者带了回正文的页面和编号（page / hash）。 */
   page: string | null
@@ -52,19 +55,14 @@ export type CorpusMapsState =
   | { state: 'no-maps'; head: { id: string; name: string; source: string; parentSource: string | null }; maps: [] }
   | { state: 'set-missing' | 'not-installed' | 'not-parsed' | 'failed'; message: string; maps: [] }
 
-const hrefPath = (h: unknown): string | null => {
-  if (!h || typeof h !== 'object') return typeof h === 'string' ? h : null
-  const o = h as { path?: unknown; url?: unknown }
-  return typeof o.path === 'string' ? o.path : typeof o.url === 'string' ? o.url : null
-}
-
 /** 作者提取结果 → 目录（同一身份合并成一条、章节各记一处；同名不同图不合并）。 */
 export function mapsFromChapters(setId: string, prop: CorpusProp, corpus: string, chapters: Array<{ ix: number; name: string; images: Array<Record<string, unknown>> }>): LibraryMap[] {
   const out = new Map<string, LibraryMap>()
   for (const ch of chapters) {
     for (const img of ch.images) {
       const id = typeof img.id === 'string' && img.id ? img.id : null
-      const map = id ?? `href:${hrefPath(img.href) ?? ''}`
+      const map = authorMapKey(img)
+      if (!map) continue // 既没编号也没图片引用：作者数据里认不出是哪张图，不进目录（不拿数组序号顶）
       const key = mapRefKey({ set: setId, prop, corpus, map })
       const hit = out.get(key)
       if (hit) { if (!hit.chapters.some((c) => c.ix === ch.ix)) hit.chapters.push({ ix: ch.ix, name: ch.name }); continue }
@@ -78,6 +76,7 @@ export function mapsFromChapters(setId: string, prop: CorpusProp, corpus: string
         grid: img.grid ?? null,
         regions: Array.isArray(img.mapRegions) ? img.mapRegions as LibraryMap['regions'] : [],
         parent: img.mapParent ?? null,
+        parentKey: authorMapKey(img.mapParent as { id?: unknown; href?: unknown } | undefined),
         credit: typeof img.credit === 'string' ? img.credit : null,
         page: typeof img.page === 'string' ? img.page : null, hash: typeof img.hash === 'string' ? img.hash : null,
         raw: img,
@@ -174,6 +173,7 @@ export async function corpusForImport(lib: LibraryService, setId: string, prop: 
 /** 资料库引用的写法：「adventure:AitFR-AVT」整本的地图，「adventure:HBTD#图编号,图编号」只要这几张。 */
 export function parseCorpusRef(ref: string): { prop: CorpusProp; corpus: string; maps: string[] | null } | null {
   const m = /^(adventure|book):([^#]+)(?:#(.+))?$/.exec(ref)
-  return m ? { prop: m[1] as CorpusProp, corpus: m[2]!, maps: m[3] ? m[3].split(',').map((x) => x.trim()).filter(Boolean) : null } : null
+  return m ? { prop: m[1] as CorpusProp, corpus: m[2]!, maps: m[3] ? m[3].split(',').map((x) => decodeURIComponent(x.trim())).filter(Boolean) : null } : null
 }
-export const corpusRef = (prop: CorpusProp, corpus: string, maps?: readonly string[]): string => `${prop}:${corpus}${maps?.length ? `#${maps.join(',')}` : ''}`
+/** 图的身份可能是图片路径（里面可能有逗号、#、%）：每个身份各自转义再拼。 */
+export const corpusRef = (prop: CorpusProp, corpus: string, maps?: readonly string[]): string => `${prop}:${corpus}${maps?.length ? `#${maps.map((x) => encodeURIComponent(x)).join(',')}` : ''}`

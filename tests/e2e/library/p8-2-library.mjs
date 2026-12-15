@@ -157,6 +157,36 @@ try {
     check('HBTD 从库导入：6 张主图各一张地图，玩家版不单建图', hb.maps.length === 6 && hb.maps.every((m) => m.type === 'map'), JSON.stringify(hb).slice(0, 600))
     check('HBTD 主图 011：5 个图钉都指回区块编号；玩家版写进它第一层的玩家版字段（也是链接）', main?.notes.length === 5 && main.notes.every(Boolean) && /^https?:/.test(main.player ?? '') && main.player !== main.bg, JSON.stringify(main))
     check('HBTD 导入到落地：没下载地图大图', imageHits.length === 0, imageHits.slice(0, 3).join(' | '))
+
+    // 地图身份（首验退回问题二）：玩家版没有作者编号，目录给的身份是图片路径；选哪几张、落到哪、反查用途都按同一个身份
+    const pick = await J(`(async () => {
+      const dir = await map.libraryCorpusMaps(${JSON.stringify(SET)}, 'adventure', 'HBTD')
+      const player = dir.maps.find((m) => m.imageType === 'mapPlayer')
+      const scenesOf = (r) => Object.values(r.maps).map((id) => map.scenes.find((x) => x._id === id)).map((s) => ({ id: s._id, lib: s.flags?.['trpg-assistant']?.libraryMap?.map ?? null, players: s.flags?.['trpg-assistant']?.libraryMap?.players ?? [], player: s.levels?.[0]?.flags?.['trpg-assistant']?.playerImage ?? null }))
+      const run = async (maps, target) => {
+        try {
+          const a = await map.analyzeFrom(map.libraryLocation(${JSON.stringify(SET)}, 'adventure', 'HBTD', maps))
+          const plan = map.autoPlan(a, target ?? { mode: 'new', atlas: { name: 'HBTD 选图' }, parent: null, name: '' })
+          const puts = plan.puts.filter((p) => p.as === 'player').map((p) => p.map)
+          const r = await map.placePlan(a, plan)
+          await camp.flush()
+          return { maps: plan.maps.length, playerPuts: puts, placed: scenesOf(r), problems: r.problems }
+        } catch (e) { return { error: String(e).slice(0, 300) } }
+      }
+      const usesBefore = (await map.libraryMapUses(player.ref)).uses
+      const onlyPlayer = await run([player.ref.map])
+      const both = await run(['011', player.ref.map])
+      const onlyMain = await run(['011'])
+      const usesAfter = (await map.libraryMapUses(player.ref)).uses
+      const status = await map.libraryMapStatus(player.ref)
+      return { player: player.ref.map, usesBefore: usesBefore.length, onlyPlayer, both, onlyMain, usesAfter: usesAfter.map((u) => u.scene), status: { definition: status.definition, uses: status.uses.length } }
+    })()`)
+    evidence.pick = pick
+    check('已合并的玩家版能查到用途（整本导入后在主图 011 那一张）', pick.usesBefore === 1, JSON.stringify(pick).slice(0, 400))
+    check('单选玩家版：不报没有图；主图已在本战役 → 默认并进那张已有的主图，不新建图', !pick.onlyPlayer.error && pick.onlyPlayer.maps === 0 && pick.onlyPlayer.playerPuts.length === 1 && 'id' in pick.onlyPlayer.playerPuts[0], JSON.stringify(pick.onlyPlayer))
+    check('主图 011 和玩家版一起选：建 1 张图，玩家版随主图落进它第一层，身份记在主图上', !pick.both.error && pick.both.maps === 1 && pick.both.placed.length === 1 && pick.both.placed[0].lib === '011' && /^https?:/.test(pick.both.placed[0].player ?? '') && pick.both.placed[0].players.some((p) => p.map === pick.player), JSON.stringify(pick.both))
+    check('只选主图 011：只建主图，不带玩家版', !pick.onlyMain.error && pick.onlyMain.maps === 1 && pick.onlyMain.playerPuts.length === 0 && !pick.onlyMain.placed[0]?.player, JSON.stringify(pick.onlyMain))
+    check('玩家版用途反查：整本那张 + 一起选那张，共 2 处；状态报定义可读', pick.usesAfter.length === 2 && pick.status.definition === 'ok' && pick.status.uses === 2, JSON.stringify({ uses: pick.usesAfter, status: pick.status }))
   }
   evidence.walls = placed.walls
   console.log(`作者场景库补墙：${placed.walls} 道`)
