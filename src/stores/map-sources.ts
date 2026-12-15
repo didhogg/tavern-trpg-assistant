@@ -7,8 +7,8 @@
 //   数量：目录里的真实数量；读取器报不出 = null（未知），不显示成 0。
 import { computed, shallowRef, watch, type ComputedRef } from 'vue'
 import type { useAppStore } from './app'
-import { boundsOf, featureName, type MapLayer } from '../core/map/layers'
-import { editIdsOf, legacyViews, nameFieldOf, parseSourceLayerId, sourceViews, type LoadedSource } from '../core/map/content/views'
+import { boundsOf, featureName, type Bounds, type MapLayer } from '../core/map/layers'
+import { editIdsOf, legacyViews, parseSourceLayerId, sourceViews, type LoadedSource } from '../core/map/content/views'
 import { NeedsBuild } from '../core/map/content/service'
 import { mapCatalog, type MapCatalog } from '../core/map/content/catalog'
 import { READERS } from '../core/map/sources/registry'
@@ -31,6 +31,8 @@ interface Deps {
   write: (fn: (map: unknown) => Record<string, unknown>) => void
   readOnly: ComputedRef<boolean>
 }
+
+type Feat = { id: string; geometry: unknown; properties: Record<string, unknown> }
 
 export interface FeatureHit { key: string; label: string; layer: string; layerName: string; scene: string }
 
@@ -121,10 +123,8 @@ export function useMapSources(d: Deps) {
     const l = s ? loadedSources.value.get(s.id) : undefined
     return p && s && l ? { s, l, item: p.item } : null
   }
-  /** 存档里直接存的图层（旧导入、手画）：要素就在存档里，按页 / 按编号取同一个入口。 */
-  const storedLayer = (layerId: string): MapLayer | undefined => (parseSourceLayerId(layerId) ? undefined : legacyViews(d.raw.value).layers.find((l) => l.id === layerId))
   /** 缓存对象 → 叠上修改的要素（删掉的 = null）。 */
-  function composed(s: SourceDoc, item: string, o: SourceObject): { id: string; geometry: unknown; properties: Record<string, unknown> } | null {
+  function composed(s: SourceDoc, item: string, o: SourceObject): Feat | null {
     const e = (s.edits ?? {})[editKey(item, o.id)]
     if (e?.[DELETED]) return null
     const v = o.value as { type?: string; geometry?: unknown; properties?: Record<string, unknown> } | null
@@ -134,23 +134,51 @@ export function useMapSources(d: Deps) {
     mergeDiff(c, e)
     return c as unknown as typeof f
   }
-  /** 一层的一页对象（列表、属性预览：按页读缓存，叠上修改；删掉的不出）。 */
-  async function sourcePage(layerId: string, offset: number, limit: number) {
-    const own = storedLayer(layerId)
-    if (own) return own.features.slice(offset, offset + limit).map((f) => ({ id: f.id, geometry: f.geometry, properties: f.properties }))
+
+  /**
+   * 一层数据的统一读法（P8-1 架构 §3 第 2、11 条）：存档里直接存的图层（旧导入、手画）和来源子层（读取缓存 + 本战役修改）
+   * 的差别只在这里；按页、按编号、按条件找、量范围都走它，调用方不分新旧。不在 = null（来源子层的目录还没打开）。
+   */
+  interface LayerReader { page(offset: number, limit: number): Promise<Feat[]>; get(id: string): Promise<Feat | null>; find(match: (f: Feat) => boolean, limit: number): Promise<Feat[]>; extent(): Promise<Bounds | null> }
+  function readerOf(layerId: string): LayerReader | null {
+    if (!parseSourceLayerId(layerId)) {
+      const own = legacyViews(d.raw.value).layers.find((l) => l.id === layerId)
+      if (!own) return null
+      const all = own.features.map((f) => ({ id: f.id, geometry: f.geometry, properties: f.properties }))
+      return {
+        page: async (o, n) => all.slice(o, o + n),
+        get: async (id) => all.find((f) => f.id === id) ?? null,
+        find: async (m, n) => all.filter(m).slice(0, n),
+        extent: async () => boundsOf(own.features),
+      }
+    }
     const x = layerSource(layerId)
-    if (!x) throw new Error('这一层还没打开')
-    return (await svc()!.page(x.l, x.item, offset, limit)).map((o) => composed(x.s, x.item, o)).filter(Boolean)
+    if (!x) return null
+    const s0 = svc()!
+    const det = x.l.items.find((i) => i.key === x.item)?.detail ?? {}
+    return {
+      page: async (o, n) => (await s0.page(x.l, x.item, o, n)).map((r) => composed(x.s, x.item, r)).filter((f): f is Feat => !!f),
+      get: async (id) => { const r = await s0.get(x.l, x.item, id); return r ? composed(x.s, x.item, r) : null },
+      find: async (m, n) => (await s0.find(x.l, x.item, (r) => { const f = composed(x.s, x.item, r); return !!f && m(f) }, n)).map((r) => composed(x.s, x.item, r)!),
+      extent: async () => {
+        // 读取器报了外框的用它（GDAL 图层外框）；工程图层 / 没报的读出这一层再算
+        const tgt = isObject(det.target)
+        const gf = Array.isArray(det.geometryFields) ? det.geometryFields as Array<{ extent?: number[] }> : []
+        const e = gf.map((g) => g.extent).find((v) => Array.isArray(v) && v.length >= 4)
+        if (e && !tgt) return { minX: e[0]!, minY: e[1]!, maxX: e[2]!, maxY: e[3]! }
+        const l = await s0.withItem(x.l, x.item)
+        loadedSources.value = new Map(loadedSources.value).set(x.s.id, l)
+        return boundsOf((l.objects.get(x.item) ?? []).map((o) => composed(x.s, x.item, o)).filter((f): f is Feat => !!f).map((f) => ({ geometry: f.geometry as never })))
+      },
+    }
   }
+  const readerOrThrow = (layerId: string): LayerReader => { const r = readerOf(layerId); if (!r) throw new Error('这一层还没打开'); return r }
+  /** 一层的一页对象（列表、属性预览：按页读，叠上修改；删掉的不出）。 */
+  const sourcePage = (layerId: string, offset: number, limit: number): Promise<Feat[]> => readerOrThrow(layerId).page(offset, limit)
   /** 按原编号取一个对象（叠上修改）。 */
-  async function sourceObject(layerId: string, id: string) {
-    const own = storedLayer(layerId)
-    if (own) { const f = own.features.find((t) => t.id === id); return f ? { id: f.id, geometry: f.geometry, properties: f.properties } : null }
-    const x = layerSource(layerId)
-    if (!x) throw new Error('这一层还没打开')
-    const o = await svc()!.get(x.l, x.item, id)
-    return o ? composed(x.s, x.item, o) : null
-  }
+  const sourceObject = (layerId: string, id: string): Promise<Feat | null> => readerOrThrow(layerId).get(id)
+  /** 一层用到的原件（导出 / 下载原文件；来源子层 = 来源的原件表；存档图层的原件在目录 refs 里，这里交 null）。 */
+  const layerFiles = (layerId: string) => { const p = parseSourceLayerId(layerId); const s = p ? sources.value.find((x) => x.id === p.source) : undefined; return s ? s.files : null }
   /** 原生几何（坐标原值，从原件读；现在只接了 GeoPackage，其余交回 unsupported）。 */
   async function nativeGeometry(layerId: string, id: string) {
     const x = layerSource(layerId)
@@ -171,7 +199,7 @@ export function useMapSources(d: Deps) {
 
   /**
    * 搜要素：按名称（名称字段的值；没定名称字段 = 原编号）找，scope = 这张图 / 全部图。
-   * 已读出的在内存里找，没整层读出的按页扫读取缓存——结果不受「这层恰好读没读」影响。旧数据照它自己的名字规则。
+   * 每层都走同一个读法（readerOf）：没整层读出的按页扫读取缓存——结果不受「这层恰好读没读」影响。
    */
   async function searchFeatures(text: string, opts: { scene?: string | null; limit?: number } = {}): Promise<FeatureHit[]> {
     const q = text.trim().toLowerCase()
@@ -179,25 +207,21 @@ export function useMapSources(d: Deps) {
     const limit = opts.limit ?? 200
     const out: FeatureHit[] = []
     const inScope = (scene: string) => !opts.scene || scene === opts.scene
-    const hit = (l: MapLayer, key: string, label: string) => out.push({ key: `${l.id}/${key}`, label, layer: l.id, layerName: l.name, scene: l.scene })
-    for (const l of legacyViews(d.raw.value).layers) if (inScope(l.scene)) for (const f of l.features) { const n = featureName(l, f); if (n.toLowerCase().includes(q)) hit(l, f.id, n) }
+    // 要搜的来源先打开目录（只读目录，不整层读）
     for (const s of sources.value) {
-      if (s.parent || !s.uses.some((u) => u.scene && inScope(u.scene))) continue
-      let l = loadedSources.value.get(s.id)
-      if (!l) { try { l = await svc()?.open(s, sources.value) } catch { continue } }
-      if (!l) continue
-      for (const v of viewsOf(s, l)) {
-        if (!inScope(v.scene) || out.length >= limit) continue
-        const item = l.items.find((i) => i.key === v.origin!.item)!
-        const field = nameFieldOf(s, item, parseSourceLayerId(v.id)!.use)
-        const nameOf = (o: SourceObject): string => { const f = composed(s, item.key, o); const n = field && f ? f.properties[field] : undefined; return typeof n === 'string' || typeof n === 'number' ? String(n) : o.id }
-        const found = await svc()!.find(l, item.key, (o) => !!composed(s, item.key, o) && nameOf(o).toLowerCase().includes(q), limit - out.length)
-        for (const o of found) hit(v, o.id, nameOf(o))
-      }
+      if (s.parent || s.reader === 'none' || loadedSources.value.has(s.id) || !s.uses.some((u) => u.scene && inScope(u.scene))) continue
+      try { const l = await svc()?.open(s, sources.value); if (l && !loadedSources.value.has(s.id)) loadedSources.value = new Map(loadedSources.value).set(s.id, l) } catch (error) { setError(s.id, { message: error instanceof Error ? error.message : String(error), needsBuild: error instanceof NeedsBuild }) }
+    }
+    const layers = [...legacyViews(d.raw.value).layers, ...sourceLayerViews.value].filter((l) => inScope(l.scene))
+    for (const l of layers) {
+      if (out.length >= limit) break
+      const r = readerOf(l.id)
+      if (!r) continue
+      const nameOf = (f: Feat): string => featureName(l, f as never)
+      for (const f of await r.find((f) => nameOf(f).toLowerCase().includes(q), limit - out.length)) out.push({ key: `${l.id}/${f.id}`, label: nameOf(f), layer: l.id, layerName: l.name, scene: l.scene })
     }
     return out.slice(0, limit)
   }
-
   /** 确保一个要素在视图里（跨图跳转、搜索结果打开前）：没整层读的按编号取出来。 */
   async function ensureFeature(key: string): Promise<void> {
     const i = key.indexOf('/')
@@ -215,23 +239,10 @@ export function useMapSources(d: Deps) {
    * 给「数据范围映射到图上」用；只量范围，不改数据。
    */
   async function dataExtent(layerIds: readonly string[]): Promise<{ minX: number; minY: number; maxX: number; maxY: number } | null> {
-    const boxes: number[][] = []
-    for (const id of layerIds) {
-      const x = layerSource(id)
-      if (!x) { const l = legacyViews(d.raw.value).layers.find((t) => t.id === id); const b = l ? boundsOf(l.features) : null; if (b) boxes.push([b.minX, b.minY, b.maxX, b.maxY]); continue }
-      const det = x.l.items.find((i) => i.key === x.item)?.detail ?? {}
-      const tgt = isObject(det.target) ? (det.target as { key: string; item: string }) : null
-      const gf = Array.isArray(det.geometryFields) ? det.geometryFields as Array<{ extent?: number[] }> : []
-      const e = gf.map((g) => g.extent).find((v) => Array.isArray(v) && v.length >= 4)
-      if (e && !tgt) { boxes.push(e); continue }
-      const l = await svc()!.withItem(x.l, x.item)
-      loadedSources.value = new Map(loadedSources.value).set(x.s.id, l)
-      const feats = (l.objects.get(x.item) ?? []).map((o) => composed(x.s, x.item, o)).filter((f): f is NonNullable<typeof f> => !!f).map((f) => ({ geometry: f.geometry as never }))
-      const b = boundsOf(feats)
-      if (b) boxes.push([b.minX, b.minY, b.maxX, b.maxY])
-    }
+    const boxes: Bounds[] = []
+    for (const id of layerIds) { const b = await readerOf(id)?.extent(); if (b) boxes.push(b) }
     if (!boxes.length) return null
-    return { minX: Math.min(...boxes.map((b) => b[0]!)), minY: Math.min(...boxes.map((b) => b[1]!)), maxX: Math.max(...boxes.map((b) => b[2]!)), maxY: Math.max(...boxes.map((b) => b[3]!)) }
+    return { minX: Math.min(...boxes.map((b) => b.minX)), minY: Math.min(...boxes.map((b) => b.minY)), maxX: Math.max(...boxes.map((b) => b.maxX)), maxY: Math.max(...boxes.map((b) => b.maxY)) }
   }
 
   /** 这张图上删掉（移除）的图层：旧数据 + 新来源，都能还原。 */
@@ -299,5 +310,5 @@ export function useMapSources(d: Deps) {
     return mapCatalog({ scene, scenes: [scene], layers: docs.layers, sources: readSources(docs).sources, loaded: (id) => versionLoaded.value.get(`${version}|${id}`), error: (id) => versionErrors.value.get(`${version}|${id}`), fixedOf })
   }
 
-  return { catalog, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
+  return { layerFiles, catalog, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
 }

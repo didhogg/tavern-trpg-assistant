@@ -69,7 +69,8 @@ try {
   // ───── 夹具：旧城 = 层级上直接放的底图 + 存档 layers 里三层（没有任何来源记录）；另建一张「当前图」让旧城不是当前图 ─────
   await ev(`(async () => {
     const blob = new Blob([Uint8Array.from(atob('${png(1000, 800, [222, 205, 170]).toString('base64')}'), (c) => c.charCodeAt(0))], { type: 'image/png' })
-    const image = await map.readFile(new File([blob], 'city.png', { type: 'image/png' }))
+    // 模拟旧存档：底图字节直接进资产库、放在层级上，不经导入、没有来源记录（以前的存档就是这样）
+    const image = { kind: 'image', name: 'city', width: 1000, height: 800, src: await app.svc().assets.storeBytes(new Uint8Array(await blob.arrayBuffer()), 'image/png'), bytes: blob.size, type: 'image/png' }
     const id = await map.create({ name: '旧城', parent: null, image })
     const pt = (fid, name, x, y) => ({ type: 'Feature', id: fid, properties: { name }, geometry: { type: 'Point', coordinates: [x, y] } })
     map.addLayers(id, [

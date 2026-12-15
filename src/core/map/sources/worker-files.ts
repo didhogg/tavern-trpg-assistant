@@ -11,18 +11,23 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 
 export class StorageFullError extends Error {}
 
+/** 一个读不到字节的文件（访问失败，不是格式不认）：路径 + 浏览器报的原话。 */
+export interface UnreadFile { path: string; reason: string }
+
 /**
  * 一组文件入库：返回原件表（原名、原相对路径、哈希、大小、类型、资产地址），
  * 以及这一批新存进去的哈希（资产库里原来没有的）——导入确认时没分配到任何地图上的、取消导入时的，只清这些，原来就有的不动。
+ * 读不到字节的文件（被移动 / 删除、浏览器不给读，例如文件夹里的系统文件）单独列进 unreadable，其余照常入库：一个文件读不到不拖垮整批。
  */
-export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string; file: Blob | ArrayBuffer }>, now: number): Promise<{ files: OriginalFile[]; added: string[] }> {
+export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string; file: Blob | ArrayBuffer }>, now: number): Promise<{ files: OriginalFile[]; added: string[]; unreadable: UnreadFile[] }> {
   const out: OriginalFile[] = []
   const added = new Set<string>()
+  const unreadable: UnreadFile[] = []
   for (const { path, file } of input) {
     let bytes: Uint8Array
-    // 读不到字节（文件被移动 / 删除、浏览器不给读）：写明是哪个文件、浏览器报的原话，和「格式不认」分开
+    // 读不到字节：写明是哪个文件、浏览器报的原话，和「格式不认」分开
     try { bytes = new Uint8Array(file instanceof ArrayBuffer ? file : await file.arrayBuffer()) }
-    catch (error) { throw new Error(`读不到文件「${path}」：${error instanceof Error ? `${error.name}：${error.message}` : String(error)}`, { cause: error }) }
+    catch (error) { unreadable.push({ path, reason: error instanceof Error ? `${error.name}：${error.message}` : String(error) }); continue }
     const hash = await sha256Hex(bytes)
     const name = path.split('/').pop() ?? path
     const mime = originalMime(name, file instanceof ArrayBuffer ? undefined : file.type || undefined)
@@ -34,7 +39,7 @@ export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string;
     }
     out.push({ hash, name, path, size: bytes.length, mime, asset: originalAssetPath(hash, name) })
   }
-  return { files: out, added: [...added] }
+  return { files: out, added: [...added], unreadable }
 }
 
 /**

@@ -22,7 +22,7 @@ import { REL_FIELDS } from '../core/map/relations'
 import { georefFromPoints, georefFromRanges, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
 import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
-import { readImageFile, type ImageImport } from '../core/map/image-file'
+import type { ImageImport } from '../core/map/image-file'
 import { buildNearby, nearbyIndex, nearbyRadiusFraction, landing } from '../core/map/nearby'
 import { positionChain } from '../core/map/position-chain'
 import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
@@ -296,13 +296,6 @@ export const useMapStore = defineStore('map', () => {
     if (lv && input.image?.georef) await setLevelGeoref(_id, lv._id, input.image.georef)
     open(_id)
     return _id
-  }
-
-
-  /** 真正导入一个文件（存图片），交回合同要的东西。 */
-  /** 一张图片直接当底图用（建空白图后放图、测试建图）：读尺寸、存进资产库。导入文件请走 placeFile / 导入工作台（会留原件记录）。 */
-  async function readFile(file: File): Promise<ImageImport> {
-    return readImageFile(file, (bytes, mime) => app.svc().assets.storeBytes(bytes, mime))
   }
 
 
@@ -657,10 +650,10 @@ export const useMapStore = defineStore('map', () => {
     if (change.name !== undefined && !change.name.trim()) throw new Error('图层名字不能为空')
     write((map) => patchLayer(map, layerId, { ...change, ...(change.name !== undefined ? { name: change.name.trim() } : {}) }))
   }
-  /** 一层的 GeoJSON 原样（导出用）。新来源不从这里导：显示缓存的坐标可能丢末位，导出给原件（sourceFiles）。 */
-  const layerExport = (id: string) => (parseSourceLayerId(id) ? null : layerGeoJson(raw.value, id))
-  /** 新来源子层的原件（导出 / 下载原文件用；字节在资产库按哈希取）。 */
-  const sourceFiles = (layerId: string) => { const p = parseSourceLayerId(layerId); const s = p ? sources.value.find((x) => x.id === p.source) : undefined; return s ? s.files : null }
+  /** 一层的 GeoJSON 原样（导出用）：按这一层的能力（caps.geojson）——来源子层不从这里导（显示缓存的坐标可能丢末位），导出给原件（sourceFiles）。 */
+  const layerExport = (id: string) => (allLayers.value.find((l) => l.id === id)?.caps?.geojson === false ? null : layerGeoJson(raw.value, id))
+  /** 一层用到的原件（导出 / 下载原文件用；字节在资产库按哈希取）。 */
+  const sourceFiles = (layerId: string) => src.layerFiles(layerId)
   /** 子层的空间计算 / 名称字段（可批量）。 */
   function setSpatial(layerIds: readonly string[], change: SpatialChange): void { for (const id of layerIds) layerOrThrow(id); write((map) => setLayerSpatial(map, layerIds, change)) }
   function rescaleLayers(sceneId: string, sx: number, sy: number): void { if (allLayers.value.some((l) => l.scene === sceneId)) write((map) => scaleSceneLayers(map, sceneId, sx, sy)) }
@@ -1062,7 +1055,7 @@ export const useMapStore = defineStore('map', () => {
   /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */
   function goToFeature(key: string): void {
     const h = noteApi.featureAnywhere(key)
-    if (!h && parseSourceLayerId(key.slice(0, Math.max(0, key.indexOf('/'))))) {
+    if (!h && parseSourceLayerId(key.slice(0, Math.max(0, key.indexOf('/'))))) { // 来源子层没读出的要素：先按编号取
       void src.ensureFeature(key).then(() => { if (noteApi.featureAnywhere(key)) goToFeature(key); else useToastStore().push('error', '这个东西已经不在图上了') })
         .catch((e: unknown) => useToastStore().push('error', `没能打开：${e instanceof Error ? e.message : String(e)}`))
       return
@@ -1079,7 +1072,7 @@ export const useMapStore = defineStore('map', () => {
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
-    open, loadAtlas, openLevel, setSight, create, readFile, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
+    open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,

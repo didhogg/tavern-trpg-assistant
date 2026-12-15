@@ -27,6 +27,8 @@ export interface ImportAnalysis {
   vtt: Record<string, VttContent>
   /** 这一批新存进资产库的原件哈希：确认导入后没分配到地图上的、或放弃导入时，只清这些。 */
   fresh: string[]
+  /** 读不到字节的文件（访问失败：被移动 / 删除、浏览器不给读）：没保存、没认格式，和「没有读取器」分开列。 */
+  unreadable?: Array<{ path: string; reason: string }>
   problems: string[]
 }
 
@@ -46,8 +48,11 @@ async function atStep<T>(step: string, run: () => Promise<T>, signal?: AbortSign
 export async function analyzeImport(svc: MapContentService, inputs: readonly ImportInput[], onStep?: (step: string, done: number, total: number) => void, signal?: AbortSignal): Promise<ImportAnalysis> {
   const batch = docId()
   onStep?.('保存原件', 0, inputs.length)
-  const { files, added } = await atStep('保存原件', () => svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file }))), signal)
+  const { files, added, unreadable } = await atStep('保存原件', () => svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file }))), signal)
   signal?.throwIfAborted()
+  // 一个都读不到：整批没法继续，写明是访问失败、哪些文件、浏览器原话
+  if (!files.length && unreadable.length) throw new Error(`「保存原件」这一步没成功：${unreadable.length} 个文件都读不到（访问失败，不是格式不支持）。${unreadable.slice(0, 3).map((u) => `「${u.path}」${u.reason}`).join('；')}`)
+  const unreadNote = unreadable.map((u) => `读不到文件「${u.path}」（访问失败，不是格式不支持）：${u.reason}`)
   onStep?.('认格式', 0, 1)
   const claim = await atStep('认格式', () => svc.reader().claim(files), signal)
   const records: SourceRecord[] = [...claim.sources, ...claim.unread.map((p): SourceRecord => ({ id: crypto.randomUUID(), reader: NO_READER, entry: p, deps: [], open: {}, uses: [], view: {} }))]
@@ -84,7 +89,7 @@ export async function analyzeImport(svc: MapContentService, inputs: readonly Imp
     }
   }
   signal?.throwIfAborted()
-  return { batch, files, docs, states, loaded, vtt, fresh: added, problems: claim.problems }
+  return { batch, files, docs, states, loaded, vtt, fresh: added, ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
 }
 
 // ───────── 怎么放（纯函数） ─────────

@@ -79,10 +79,11 @@ try {
   // ───── 准备：三张图（托瑞尔 › 深水城 › 旅店，旅店有底图）；第一张自动建「默认地图集」 ─────
   await ev(`(async () => {
     const blob = await (await fetch('/tests/fixtures/p8-1-floor.svg')).blob()
-    const img = await map.readFile(new File([blob], 'floor.svg', { type: 'image/svg+xml' }))
+    const mapWithImage = async (input, file) => { const id = await map.create(input); await map.placeFile(file, { scene: id, level: map.scenes.find((s) => s._id === id).levels[0]._id, as: 'base' }); map.open(id); return id } // 正式入口：建图 + 放底图（和地图设置同一条路）
+    const img = new File([blob], 'floor.svg', { type: 'image/svg+xml' })
     const t = await map.create({ name: '托瑞尔', parent: null })
     const w = await map.create({ name: '深水城', parent: t })
-    await map.create({ name: '旅店', parent: w, image: img })
+    await mapWithImage({ name: '旅店', parent: w }, img)
   })()`)
   await settle(600)
   check('第一张图自动建「默认地图集」，三张都在里面', JSON.stringify(await atlasNames()) === '["默认地图集"]' && (await sceneAtlas('旅店')) === '默认地图集', JSON.stringify(await atlasNames()))

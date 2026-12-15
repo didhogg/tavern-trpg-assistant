@@ -60,11 +60,12 @@ try {
   await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click(); await settle(800)
   await ev(`(async () => {
     const blob = await (await fetch('/tests/fixtures/p8-1-floor.svg')).blob()
-    const img = () => map.readFile(new File([blob], 'floor.svg', { type: 'image/svg+xml' }))
+    const mapWithImage = async (input, file) => { const id = await map.create(input); await map.placeFile(file, { scene: id, level: map.scenes.find((s) => s._id === id).levels[0]._id, as: 'base' }); map.open(id); return id } // 正式入口：建图 + 放底图（和地图设置同一条路）
+    const img = () => new File([blob], 'floor.svg', { type: 'image/svg+xml' })
     const item = (name, type, coordinates, props = {}) => ({ type: 'Feature', id: name, properties: { name, ...props }, geometry: { type, coordinates } })
-    const world = await map.create({ name: '托瑞尔', parent: null, image: await img() })
-    const city = await map.create({ name: '深水城', parent: world, image: await img() })
-    const sewer = await map.create({ name: '下水道', parent: city, image: await img() })
+    const world = await mapWithImage({ name: '托瑞尔', parent: null }, img())
+    const city = await mapWithImage({ name: '深水城', parent: world }, img())
+    const sewer = await mapWithImage({ name: '下水道', parent: city }, img())
     map.open(world)
     map.addLayers(world, [{ name: '地点', kind: 'place', space: 'px', fields: { name: 'name' }, data: { type: 'FeatureCollection', features: [item('深水城入口', 'Point', [400, 400], { to: [city] })] } }])
     map.open(city)

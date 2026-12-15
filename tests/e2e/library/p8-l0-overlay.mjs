@@ -50,8 +50,9 @@ try {
   // ───── 1 旧数据（本分支新建）：和以前一模一样 ─────
   await ev(`(async () => {
     const blob = await (await fetch('/tests/fixtures/p8-1-floor.svg')).blob()
-    const img = await map.readFile(new File([blob], 'floor.svg', { type: 'image/svg+xml' }))
-    const id = await map.create({ name: '城', parent: null, image: img })
+    const mapWithImage = async (input, file) => { const id = await map.create(input); await map.placeFile(file, { scene: id, level: map.scenes.find((s) => s._id === id).levels[0]._id, as: 'base' }); map.open(id); return id } // 正式入口：建图 + 放底图（和地图设置同一条路）
+    const img = new File([blob], 'floor.svg', { type: 'image/svg+xml' })
+    const id = await mapWithImage({ name: '城', parent: null }, img)
     map.open(id)
     map.drawFeature('place', { type: 'Point', coordinates: [100, 100] }, { name: '甲' })
     map.drawFeature('place', { type: 'Point', coordinates: [200, 200] }, { name: '乙' })

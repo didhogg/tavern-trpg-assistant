@@ -12,6 +12,10 @@ import { APP_VERSION } from '../core/services'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { useMapLibraryStore } from './map-library'
+import { isObject } from '../core/saves/state'
+
+/** 还没有地图段时的空地图段（同一个对象：收图前后比对「目标变没变」靠它）。 */
+const EMPTY: Doc = Object.freeze({}) as Doc
 interface Deps {
   raw: Ref<unknown>
   space: Ref<string>
@@ -25,7 +29,8 @@ export function useMapTransfers(d: Deps) {
   const app = useAppStore(),
     lib = useMapLibraryStore(),
     camp = useCampaignStore()
-  const raw = () => d.raw.value as Doc
+  /** 地图段（新战役还没建过图时存档里没有地图段：当空的地图段，收地图包不因此出错）。 */
+  const raw = (): Doc => (isObject(d.raw.value) ? d.raw.value as Doc : EMPTY)
   async function exportMaps(ids: string[], state: boolean) {
     const b = sliceMaps(raw(), ids, state && d.space.value === 'campaign', lib.lookup)
     const bundle = await app.svc().mapLibrary.bundle(refsOf(b).map((r) => r.version))
@@ -124,7 +129,7 @@ export function useMapTransfers(d: Deps) {
     await storeImages(data.images)
     if (raw() !== before || d.readOnly.value) throw Error('目标已切换')
     d.write((m) => {
-      let b = m as Doc
+      let b = (isObject(m) ? m : {}) as Doc // 新战役还没有地图段
       for (const j of jobs) {
         const prefix = j.id + '|'
         // 没逐条选的重复项按界面上显示的默认「覆盖」处理（MapConflictList 默认值，和存到书架一致）

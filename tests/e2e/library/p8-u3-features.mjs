@@ -140,8 +140,9 @@ try {
   // ───── 1 旧存档里的三层要素（P8-F3：tavern-map 包专用导入入口已按 D5 移除；这里把旧导入当时存下的图层原样放进存档当夹具） ─────
   await ev(`(async () => {
     const blob = new Blob([Uint8Array.from(atob('${png(1000, 800, [222, 205, 170]).toString('base64')}'), (c) => c.charCodeAt(0))], { type: 'image/png' })
-    const image = await map.readFile(new File([blob], 'city.png', { type: 'image/png' }))
-    const id = await map.create({ name: '测试城', parent: null, image })
+    const mapWithImage = async (input, file) => { const id = await map.create(input); await map.placeFile(file, { scene: id, level: map.scenes.find((s) => s._id === id).levels[0]._id, as: 'base' }); map.open(id); return id } // 正式入口：建图 + 放底图（和地图设置同一条路）
+    const image = new File([blob], 'city.png', { type: 'image/png' })
+    const id = await mapWithImage({ name: '测试城', parent: null }, image)
     const pt = (fid, name, x, y, props = {}) => ({ type: 'Feature', id: fid, properties: { name, ...props }, geometry: { type: 'Point', coordinates: [x, y] } })
     const cats = [{ id: 'inn', name: '旅店', color: '#c0392b' }, { id: 'shop', name: '商店', color: '#2980b9' }, { id: 'tavern-map:custom-pin', name: '自建图钉', color: '#8e44ad' }]
     map.addLayers(id, [

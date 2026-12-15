@@ -1,3 +1,5 @@
+> P8-1（2026-12-15，驾驶员批）：旧的整库读取 parse-geopackage.ts 已删（GeoPackage 现在由 GDAL 读取器读）；这里只留 geometry.ts（GeoPackage 几何头解析，原生几何读取用）和它的类型。下文是当初搬入时的说明。
+
 # loaders-geopackage（搬自 @loaders.gl/geopackage 4.5.5，MIT）
 
 来源：`@loaders.gl/geopackage@4.5.5` 的 `src/lib/parse-geopackage.ts`、`src/lib/types.ts`（vis.gl contributors，MIT，许可原文见同目录 LICENSE；npm 包里没带 LICENSE 文件，这份是 MIT 标准原文 + 包里写的版权人）。

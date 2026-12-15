@@ -95,4 +95,23 @@ describe('版本摘要里的地图文件', async () => {
     const c = countChanges(docs([rec('A', [['a.png', '1']])]), docs([rec('B', [['b.png', '2'], ['b.pgw', '3']])]))
     expect([c.source, c.file]).toEqual([{ added: 1, changed: 0, removed: 1 }, { added: 2, changed: 0, removed: 1 }])
   })
+
+  it('笔记链接：地图自己的笔记、存档图层要素上的笔记、来源图层要素在修改里挂的笔记、场景里的地图笔记标记，都在目录里', () => {
+    const scene = { _id: 'M', name: '小镇', journal: 'N-map', notes: [{ _id: 'mk1', entryId: 'N-mark' }, { _id: 'mk2' }], levels: [{ _id: 'G', name: '一楼', sort: 0, background: {} }] } as unknown as SceneData
+    const sData: SourceDoc = { id: 'SD', reader: 'geojson', entry: 'town.geojson', deps: [], open: {}, uses: [{ as: 'data', scene: 'M' }], view: {}, name: 'town.geojson', batch: 'B1', files: [file('town.geojson', 'b')] }
+    const withNote = { id: 'D', scene: 'M', level: 'G', name: '我画的', kind: 'custom', source: { kind: 'drawn', key: 'd' }, data: { type: 'FeatureCollection', features: [{ type: 'Feature', id: 'f0', geometry: { type: 'Point', coordinates: [1, 1] }, properties: { name: 'p0', note: ['N-a', 'N-b'] } }] } }
+    const edited: SourceDoc = { ...sData, edits: { '["features","7"]': { properties: { note: ['N-src'] } }, '["features","8"]': { $deleted: true, properties: { note: ['N-gone'] } } } }
+    const c = mapCatalog(input(scene, { layers: [withNote], sources: [edited] }))
+    expect(c.notes).toEqual(expect.arrayContaining([
+      { note: 'N-map', on: 'map' },
+      { note: 'N-a', on: 'feature', layer: 'D', feature: 'f0' },
+      { note: 'N-b', on: 'feature', layer: 'D', feature: 'f0' },
+      { note: 'N-mark', on: 'object', kind: 'notes', id: 'mk1' },
+    ]))
+    const src = c.notes.filter((n) => n.on === 'feature' && n.note === 'N-src')
+    expect(src).toHaveLength(1)
+    expect(src[0]).toMatchObject({ feature: '7' })
+    expect(c.notes.some((n) => n.note === 'N-gone')).toBe(false) // 删掉的对象上的笔记不算
+    expect(c.notes).toHaveLength(5)
+  })
 })

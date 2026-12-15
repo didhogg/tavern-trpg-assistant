@@ -68,8 +68,9 @@ try {
   await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click(); await settle(800)
   await ev(`(async () => {
     const blob = await (await fetch('/tests/fixtures/p8-1-floor.svg')).blob()
-    const image = await map.readFile(new File([blob], 'floor.svg', { type: 'image/svg+xml' }))
-    const city = await map.create({ name: '深水城', parent: null, image })
+    const mapWithImage = async (input, file) => { const id = await map.create(input); await map.placeFile(file, { scene: id, level: map.scenes.find((s) => s._id === id).levels[0]._id, as: 'base' }); map.open(id); return id } // 正式入口：建图 + 放底图（和地图设置同一条路）
+    const image = new File([blob], 'floor.svg', { type: 'image/svg+xml' })
+    const city = await mapWithImage({ name: '深水城', parent: null }, image)
     map.open(city)
     const item = (name, type, coordinates, props = {}) => ({ type: 'Feature', id: name, properties: { name, ...props }, geometry: { type, coordinates } })
     map.addLayers(city, [

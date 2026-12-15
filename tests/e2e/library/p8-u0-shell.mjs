@@ -90,9 +90,10 @@ try {
   await toMap()
   await ev(`(async () => {
     const blob = await (await fetch('/tests/fixtures/p8-1-floor.svg')).blob()
-    const img = await map.readFile(new File([blob], 'floor.svg', { type: 'image/svg+xml' }))
+    const mapWithImage = async (input, file) => { const id = await map.create(input); await map.placeFile(file, { scene: id, level: map.scenes.find((s) => s._id === id).levels[0]._id, as: 'base' }); map.open(id); return id } // 正式入口：建图 + 放底图（和地图设置同一条路）
+    const img = new File([blob], 'floor.svg', { type: 'image/svg+xml' })
     await map.create({ name: '空白图', parent: null })
-    await map.create({ name: '城', parent: null, image: img })
+    await mapWithImage({ name: '城', parent: null }, img)
   })()`)
   await settle(900)
   check('准备：打开「城」（有底图）', (await ev('map.current?.name')) === '城')

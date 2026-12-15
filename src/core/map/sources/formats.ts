@@ -12,12 +12,15 @@ export const isUvttName = (name: string): boolean => (UVTT_EXTENSIONS as readonl
 
 export const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
-/** FVTT 场景导出：有名字，且有场景才有的字段（楼层 / 墙 / 网格 + 底图）。单个或一组。 */
+/**
+ * FVTT 场景导出：Foundry 文档自己的编号（_id，每个文档导出都有）+ 名字，且有场景才有的字段（楼层 / 墙 / 网格 + 底图）。单个或一组。
+ * 没有 _id 的不是 Foundry 文档（例如别的工具自造的地图包碰巧也有 name / grid / width），不认。
+ */
 export function fvttScenesOf(raw: unknown): Record<string, unknown>[] {
   const list = Array.isArray(raw) ? raw : [raw]
   return list.length && list.every(isFvttScene) ? list : []
 }
-export const isFvttScene = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v.name === 'string' && (Array.isArray(v.levels) || Array.isArray(v.walls) || (isObj(v.grid) && ('background' in v || 'img' in v || 'width' in v)))
+export const isFvttScene = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v._id === 'string' && !!v._id && typeof v.name === 'string' && (Array.isArray(v.levels) || Array.isArray(v.walls) || (isObj(v.grid) && ('background' in v || 'img' in v || 'width' in v)))
 /** FVTT 日志（JournalEntry）：有名字、有 pages 数组（v10 起的日志页）。 */
 const isFvttJournal = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v.name === 'string' && typeof v._id === 'string' && Array.isArray(v.pages)
 /** FVTT 冒险（Adventure 文档）：官方 Adventure 的嵌入集合字段（BaseAdventure 的 schema）。 */

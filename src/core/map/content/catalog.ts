@@ -9,7 +9,8 @@ import { levelsOf, playerImageOf, type LevelData, type SceneData } from '../data
 import { effectiveParents } from '../tree'
 import { kindLabel, type MapLayer } from '../layers'
 import { legacyViews, sourceViews, sourceLayerId, type LoadedSource } from './views'
-import { settingOf, useKeyOf, type SourceDoc } from '../sources/records'
+import { DELETED, parseEditKey, settingOf, useKeyOf, type SourceDoc } from '../sources/records'
+import { noteRefs } from '../journal'
 type SourceUse = SourceDoc['uses'][number]
 import { isObject } from '../../saves/state'
 
@@ -63,7 +64,14 @@ export interface MapCatalog {
   children: Array<{ id: string; name: string }>
   /** 本分支移除了的（能在回收站还原的）图层。 */
   removed: string[]
+  /**
+   * 这张图上指向笔记的地方（笔记本身在战役笔记库，地图只指它）：map = 地图自己的笔记（Scene.journal）；
+   * feature = 要素属性 note（存档图层的要素原样；来源图层的要素在本战役的修改里），layer = 统一视图的图层编号；
+   * object = 场景里的官方地图笔记标记（Scene.notes 的 entryId）。
+   */
+  notes: CatalogNote[]
 }
+export type CatalogNote = { note: string; on: 'map' } | { note: string; on: 'feature'; layer: string; feature: string } | { note: string; on: 'object'; kind: string; id: string }
 
 export interface CatalogInput {
   scene: SceneData
@@ -163,6 +171,31 @@ function levelBases(scene: SceneData, lv: LevelData, inp: CatalogInput, used: Se
   return out
 }
 
+/** 这张图上指向笔记的地方（只看存档里的指向，不读笔记、不读整层对象）。 */
+function noteLinks(scene: SceneData, mine: readonly MapLayer[], sources: readonly SourceDoc[]): CatalogNote[] {
+  const out: CatalogNote[] = []
+  const own = (scene as unknown as { journal?: unknown }).journal
+  if (typeof own === 'string' && own) out.push({ note: own, on: 'map' })
+  for (const l of mine) for (const f of l.features) for (const note of noteRefs(f.properties.note)) out.push({ note, on: 'feature', layer: l.id, feature: f.id })
+  for (const s of sources) {
+    if (s.parent) continue
+    const edits = Object.entries(s.edits ?? {})
+    for (const u of s.uses) {
+      if (u.as !== 'data' || u.scene !== scene._id) continue
+      const uk = useKeyOf(u)
+      for (const [k, e] of edits) {
+        const at = parseEditKey(k)
+        if (!at || e[DELETED] || settingOf(s, at.item, uk).removed) continue
+        const props = isObject(e.properties) ? e.properties : {}
+        for (const note of noteRefs(props.note)) out.push({ note, on: 'feature', layer: sourceLayerId(s.id, uk, at.item), feature: at.id })
+      }
+    }
+  }
+  const marks = (scene as unknown as { notes?: unknown }).notes
+  if (Array.isArray(marks)) for (const m of marks) if (isObject(m) && typeof m.entryId === 'string' && m.entryId) out.push({ note: m.entryId, on: 'object', kind: 'notes', id: String(m._id ?? '') })
+  return out
+}
+
 /** 一张图的整份内容目录。 */
 export function mapCatalog(inp: CatalogInput): MapCatalog {
   const scene = inp.scene
@@ -194,6 +227,7 @@ export function mapCatalog(inp: CatalogInput): MapCatalog {
   return {
     scene: { id: scene._id, name: scene.name },
     groups,
+    notes: noteLinks(scene, mine, inp.sources),
     objects: sceneObjects(scene),
     children: inp.scenes.filter((x) => parents.get(x._id) === scene._id).map((x) => ({ id: x._id, name: x.name })),
     removed: [...legacy.removed.filter((l) => l.scene === scene._id).map((l) => l.id), ...removedSrc],
