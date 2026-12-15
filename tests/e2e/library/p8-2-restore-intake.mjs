@@ -91,11 +91,20 @@ try {
   // ───── 二、还原输出目录（可选） ─────
   const dir = process.env.RESTORE_DIR
   if (dir) {
+    // 不许空测试通过（首验 6/6 只跑了自带样本）：目录下至少一批；给了 RESTORE_EXPECT（还原 agent 的独立核对报告）= 批次必须正好是报告里那几批
+    const subs = (await readdir(dir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name).sort()
+    check('还原目录里至少有一批', subs.length > 0, dir)
+    if (process.env.RESTORE_EXPECT) {
+      const want = Object.keys(JSON.parse(await readFile(process.env.RESTORE_EXPECT, 'utf8'))).filter((k) => !k.startsWith('_')).sort()
+      check(`批次 = 独立核对报告列的 ${want.length} 批（不缺、不多）`, JSON.stringify(subs) === JSON.stringify(want), JSON.stringify({ subs, want }))
+    }
     for (const sub of (await readdir(dir, { withFileTypes: true })).filter((d) => d.isDirectory())) {
       const at = join(dir, sub.name)
       const files = []
       const walk = async (p) => { for (const e of await readdir(p, { withFileTypes: true })) { const q = join(p, e.name); if (e.isDirectory()) await walk(q); else if (!e.name.startsWith('.') && !/\.(md|txt)$/i.test(e.name)) files.push(q) } }
       await walk(at)
+      check(`${sub.name}：这一批不是空的`, files.length > 0, at)
+      if (!files.length) continue
       const total = (await Promise.all(files.map((f) => stat(f)))).reduce((n, x) => n + x.size, 0)
       if (total > 400 * 1024 * 1024) { check(`${sub.name}：一批不超过 400 MB`, false, `${Math.round(total / 1048576)} MB`); continue }
       const r = await intake(sub.name, await Promise.all(files.map(async (f) => ({ path: relative(at, f).split('\\').join('/'), b64: await b64(f) }))))
@@ -104,6 +113,7 @@ try {
       check(`${sub.name}：没有读不到的文件、没有缺依赖`, !r.unreadable.length && r.states.every((x) => !x.missing.length), JSON.stringify([r.unreadable, r.states.filter((x) => x.missing.length)]))
       check(`${sub.name}：每条来源都读出来了`, r.states.every((x) => x.read.ok), JSON.stringify(r.states.filter((x) => !x.read.ok)))
       check(`${sub.name}：有几何的数据层都能画在底图上`, r.layers.every((l) => l.draw.state === 'ok' || l.draw.state === 'no-geometry'), JSON.stringify(r.layers.filter((l) => !['ok', 'no-geometry'].includes(l.draw.state)).map((l) => [l.name, l.draw])))
+      check(`${sub.name}：读出的数据层不是空的（每层至少一个要素）；这批每个文件都归了来源（入口或依赖）`, r.layers.length > 0 && r.layers.every((l) => l.count > 0) && new Set(r.files.flatMap((f) => [f.entry, ...f.deps])).size === files.length, JSON.stringify({ files: files.length, docs: r.files.length, layers: r.layers.map((l) => [l.name, l.count]) }))
       check(`${sub.name}：每层要素的原编号唯一`, r.layers.every((l) => new Set(l.ids).size === l.ids.length), JSON.stringify(r.layers.map((l) => [l.name, l.ids.length, new Set(l.ids).size])))
     }
   }
