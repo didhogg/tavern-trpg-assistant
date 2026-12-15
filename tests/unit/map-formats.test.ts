@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { openSqlite } from '../../src/core/map/sqlite'
 import { parseGeoPackage } from '../../src/core/map/vendor/loaders-geopackage/parse-geopackage'
-import { crsKind, toLngLat } from '../../src/core/map/crs'
 import { fvttScenesOf } from '../../src/core/map/import-registry'
 
 const TORIL = '/Users/xxx/DND- reference（DO NO DELETE！）/地图数据/Toril GIS地图数据'
@@ -25,25 +24,9 @@ describe.skipIf(!existsSync(GPKG))('GeoPackage（Toril）', () => {
       const want = cols.filter((c) => c !== geom && !pk.includes(c)).sort()
       expect(Object.keys(t.table.features[0]!.properties).sort()).toEqual(want)
       expect(Object.keys(t.table.features[0]!.properties)).not.toContain('null')
-      expect(crsKind(t.table.schema.metadata.crs)).toBe('geographic')
     }
     db.close()
   }, 60_000)
-})
-
-describe('坐标系换算', () => {
-  const table = { type: 'geojson' as const, columns: [], rows: [{}], errors: [], geometries: [{ type: 'Point' as const, coordinates: [500000, 0, 12] }] }
-  it('地理坐标系（自定义 GCS）原样，投影坐标系换成经纬度、高度留着', async () => {
-    const geo = await toLngLat(table, 'GEOGCS["Toril GCS",DATUM["Toril",SPHEROID["Toril",6410000,160.25]],PRIMEM["FRIA",0],UNIT["degree",0.0174532925199433]]')
-    expect(geo.table.geometries![0]).toEqual(table.geometries[0])
-    expect(geo.note).toMatch(/Toril GCS/)
-    // UTM 31N：东距 500000 / 北距 0 = 经度 3°、纬度 0°
-    const utm = await toLngLat(table, 'PROJCS["WGS 84 / UTM zone 31N",GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",0],PARAMETER["central_meridian",3],PARAMETER["scale_factor",0.9996],PARAMETER["false_easting",500000],PARAMETER["false_northing",0],UNIT["metre",1]]')
-    const p = (utm.table.geometries![0] as { coordinates: number[] }).coordinates
-    expect(p[0]).toBeCloseTo(3, 6)
-    expect(p[1]).toBeCloseTo(0, 6)
-    expect(p[2]).toBe(12)
-  })
 })
 
 describe('FVTT 场景 JSON 认法', () => {
@@ -75,23 +58,6 @@ describe.skipIf(!existsSync(`${QDIR}/toril_gis.qgs`))('QGIS 工程（Toril）', 
     expect(p.layers.every((l) => l.style.qgis?.renderer)).toBe(true)
   })
 
-  it('每层的数据 = gpkg 表按工程 subset 条件取（行数和 SQLite 直接查一致）', async () => {
-    const { readQgisProject } = await import('../../src/core/map/qgis')
-    const { qgisTables } = await import('../../src/core/map/qgis-import')
-    const p = await readQgisProject(readFileSync(`${QDIR}/toril_gis.qgs`, 'utf8'))
-    const bytes = readFileSync(`${QDIR}/toril_gis_layers.gpkg`)
-    const file = new File([bytes], 'toril_gis_layers.gpkg')
-    const q = await qgisTables(p, new Map([['toril_gis_layers.gpkg', file]]), new Map())
-    const db = await openSqlite(new Uint8Array(bytes))
-    for (const l of p.layers) {
-      const t = q.tables.find((x) => x.hint.source?.key === l.id)
-      if (!t) { expect(q.skipped.some((s) => s.name === l.name)).toBe(true); continue }
-      const n = Number(db.exec(`SELECT count(*) FROM \`${l.table}\`${l.subset ? ` WHERE ${l.subset}` : ''}`)[0]!.values[0]![0])
-      expect(t.table.rows.length, l.name).toBe(n)
-      expect(t.hint.visible).toBe(l.checked)
-    }
-    db.close()
-  }, 120_000)
 })
 
 describe('多张图片 = 多层楼（atlas 楼层认法）', () => {

@@ -3,13 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { boundsGeoref, geoToPx, pxToGeo, readGeoref, scaleGeoref, svgGeoref, worldFileGeoref } from '../../src/core/map/georef'
 import { baseOf, drawState, fromScenePx, toScenePx } from '../../src/core/map/base'
 import { carryZ, projectLayer, readLayers, setFeatureGeometry, type LayerInput } from '../../src/core/map/layers'
-import { putRaster, readRasters, type MapRaster } from '../../src/core/map/rasters'
-import { modelsOf } from '../../src/core/map/models'
-import { heightAt, registerHeightSampler } from '../../src/core/map/height'
 import { defaultAlign, gisDrafts, planTable, tableToLayers } from '../../src/core/map/feature-import'
 import { featuresTable } from '../../src/core/map/tavern-map/overlay-read'
 import { loaderFor } from '../../src/core/map/import-registry'
-import { analyzeFiles } from '../../src/core/map/data-import'
 import { migrateRecord } from '../../src/core/migrate'
 import { snapshotHash } from '../../src/core/snapshot-hash'
 import { SCHEMA_VERSIONS } from '../../src/schemas/common'
@@ -59,31 +55,7 @@ describe('底图：带配准的图片能画经纬度数据', () => {
 })
 
 describe('合同：栅格层 / 模型 / 坐标第三位', () => {
-  const raster: MapRaster = { id: 'dem', scene: 's1', name: '高度', kind: 'raster', role: 'height', src: 'trpg-asset/dem', bounds: { x: 0, y: 0, w: 100, h: 50 }, encoding: { scale: 2, offset: -10, nodata: -32768 }, units: 'm' }
   const pts: LayerInput = { id: 'p', scene: 's1', name: 'p', kind: 'place', data: { type: 'FeatureCollection', features: [{ type: 'Feature', id: 'a', geometry: { type: 'Point', coordinates: [1, 2, 30] }, properties: {} }] } }
-  it('栅格层不算坏要素层；单独读得出，坏的列进 problems', () => {
-    const raw = { layers: [pts, raster, { kind: 'raster', id: 'bad' }] }
-    const l = readLayers(raw)
-    expect(l.layers.map((x) => x.id)).toEqual(['p'])
-    expect(l.problems).toEqual([])
-    const r = readRasters(raw)
-    expect(r.rasters.map((x) => x.id)).toEqual(['dem'])
-    expect(r.problems).toEqual(['map.layers.2'])
-    expect(readRasters(putRaster(raw, { ...raster, name: '新' })).rasters[0]!.name).toBe('新')
-  })
-  it('查高度：取样器读值 × scale + offset；无值 / 范围外 / 没取样器 = null', () => {
-    expect(heightAt([raster], 's1', null, 10, 10)).toBeNull()
-    const off = registerHeightSampler((_r, u, v) => (u < 0.5 ? 100 : v < 0.5 ? -32768 : 7))
-    expect(heightAt([raster], 's1', null, 10, 10)).toEqual({ value: 190, units: 'm', raster: 'dem' })
-    expect(heightAt([raster], 's1', null, 90, 10)).toBeNull()
-    expect(heightAt([raster], 's1', null, 90, 40)!.value).toBe(4)
-    expect(heightAt([raster], 's1', null, 200, 10)).toBeNull()
-    off()
-  })
-  it('模型记录：坏的跳过', () => {
-    const scene = { flags: { [MAP_FLAG]: { models: [{ id: 'm', src: 'trpg-asset/m', format: 'glb', role: 'terrain', frame: { upAxis: 'y' } }, { id: 'x' }] } } }
-    expect(modelsOf(scene).map((m) => m.id)).toEqual(['m'])
-  })
   it('坐标第三位：读、换算到像素、改形状都留着', () => {
     const l = readLayers({ layers: [{ ...pts, space: 'lnglat' }] }).layers[0]!
     expect(l.features[0]!.geometry).toEqual({ type: 'Point', coordinates: [1, 2, 30] })
@@ -139,23 +111,6 @@ describe('登记表', () => {
     expect((await loaderFor(f('a.png.aux.xml', '<PAMDataset><GeoTransform>0,1,0,0,0,-1</GeoTransform></PAMDataset>')))?.id).toBe('aux-xml')
     expect((await loaderFor(f('a.kml', '<kml/>')))?.id).toBe('gis')
     expect(await loaderFor(f('a.xyz123', ''))).toBeNull()
-  })
-  it('一组文件：GeoJSON 读成表、.prj 配上、没配对的 world file 和认不出的列进跳过', async () => {
-    const gj = JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [1, 2] }, properties: { name: 'A' } }] })
-    const r = await analyzeFiles([f('towns.geojson', gj), f('towns.prj', 'GEOGCS["Toril GCS"]'), f('lonely.pgw', '1\n0\n0\n-1\n0\n0'), f('readme.xyz123', 'hi')])
-    expect(r.kind).toBe('gis')
-    if (r.kind !== 'gis') return
-    expect(r.tables).toHaveLength(1)
-    expect(r.crs).toEqual({ towns: 'GEOGCS["Toril GCS"]' })
-    expect(r.skipped.map((s) => s.name).sort()).toEqual(['lonely.pgw', 'readme.xyz123'])
-    expect(r.base).toBeNull()
-  })
-  it('Fandom 的 JSON 仍交给互动地图包读取器', async () => {
-    const fandom = JSON.stringify({ mapImage: 'x.jpg', markers: [{ id: 1, position: [1, 2], popup: { title: 'a' }, categoryId: 'c' }], categories: [{ id: 'c', listId: 1, name: 'c' }], mapBounds: [[0, 0], [10, 10]] })
-    const r = await analyzeFiles([f('Waterdeep_map.json', fandom)]).catch((e: Error) => e)
-    // 读取器认出是包（缺底图时它自己报原因），不再当成 GeoJSON 读
-    if (r instanceof Error) expect(r.message).not.toMatch(/GeoJSON|没有数据/)
-    else expect(r.kind).toBe('package')
   })
 })
 

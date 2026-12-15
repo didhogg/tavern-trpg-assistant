@@ -22,7 +22,7 @@ await fixture('lc', async ({ page, ev, settle, tid, modal, row, closeModal, rowM
 
   // 准备：码头存入书架并让本战役改用它，再画一笔（本战役有改动）
   await newBlank('码头')
-  await openManage(); await mrow('码头').locator('.map-mrow__line').click(); await settle(400)
+  await openManage(); await mrow('码头').locator('.map-mrow__line').click(); await settle(400); await mrow('码头').locator('[data-testid="map-manage-tab"]').getByText('版本').click(); await settle(300)
   await tid('map-manage-push-new').click(); await settle(900)
   for (let i = 0; i < 2; i++) { await tid('push-next').click(); await settle(900) }
   await tid('map-push-switch').click(); await tid('push-next').click(); await settle(1300)

@@ -19,6 +19,7 @@ import { openImport, openSettings, reportError } from '../actions'
 import { formatOf } from '../import/import-tree'
 import MapSourceTablePage from './MapSourceTablePage.vue'
 import MapRasterValuePage from './MapRasterValuePage.vue'
+import { chooseMoveLevel, splitOut } from '../tree/map-moves'
 
 const props = defineProps<{ sceneId: string }>()
 const map = useMapStore()
@@ -70,7 +71,7 @@ const nodes = computed<TreeNode[]>(() => {
   const out: TreeNode[] = whole.length ? [{ id: 'W', kind: 'group', name: '整张图共用', meta: `本图所有层级共用 · ${whole.length} 份`, children: whole }] : []
   for (const l of [...levelsOf(s)].reverse()) {
     const kids = list.flatMap((c) => c.uses.filter((u) => u.level === l._id).map((u) => fileNode(c, u)))
-    out.push({ id: `L|${l._id}`, kind: 'level', name: l.name || '（没起名的层）', meta: kids.length ? `${kids.length} 份` : '这一层没有挂文件', current: map.level?._id === l._id && map.current?._id === s._id, children: kids, menu: [{ key: 'add', label: '往这一层导入…' }] })
+    out.push({ id: `L|${l._id}`, kind: 'level', name: l.name || '（没起名的层）', meta: kids.length ? `${kids.length} 份` : '这一层没有挂文件', current: map.level?._id === l._id && map.current?._id === s._id, children: kids, menu: [{ key: 'add', label: '往这一层导入…' }, { key: 'moveLevel', label: '搬到其他地图…', disabled: map.readOnly }, { key: 'split', label: '拆成独立地图…', disabled: map.readOnly || levelsOf(s).length <= 1 }] })
   }
   return out
 })
@@ -83,6 +84,8 @@ async function download(ids: string[], name: string): Promise<void> {
 function onMenu(n: TreeNode, key: string): void {
   const [k, id, , lv] = n.id.split('|')
   if (k === 'L' && key === 'add') { openImport({ into: props.sceneId, level: id, push: true, title: `往「${n.name}」导入` }); return }
+  if (k === 'L' && key === 'moveLevel') { void chooseMoveLevel(props.sceneId, id!); return }
+  if (k === 'L' && key === 'split') { void splitOut(props.sceneId, id!); return }
   const c = content.value.find((x) => x.id === id)
   if (!c) return
   const level = k === 'I' ? (n.id.split('|')[2] || null) : (lv || null)

@@ -2,7 +2,7 @@
 // 地图管理 · 本战役地图 的一行（设计稿 §8.2.1）：44×32 缩略图 + 名 + 规格与书架状态 + [加载|当前] [▾]，点行或 [▾] 原地手风琴展开。
 //   展开区三种：引自书架且有改动 / 引自书架原样 / 仅本战役（按钮照稿）；版本列表；底行 [地图编辑] [移至其他集] [导出…] [从本战役移出]。
 //   存回地图库永远用当前数据的最新样子（驾驶员 12-14）。
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useMapStore } from '../../../stores/map'
 import { useMapLibraryStore } from '../../../stores/map-library'
 import { useModalStore } from '../../../stores/modal'
@@ -15,6 +15,10 @@ import { confirmDelete } from '../actions'
 import { openMapEdit } from '../scene-edit/actions'
 import { exportPage, pushPage, updatePage } from './actions'
 import { dayOf } from './labels'
+import Segmented from '../../kit/Segmented.vue'
+import MapFilesTab from '../settings/MapFilesTab.vue'
+import { levelsOf } from '../../../core/map/data'
+import { chooseMerge, chooseParent } from '../tree/map-moves'
 
 const props = defineProps<{ scene: SceneData; depth: number; kids: number; open: boolean; moving: { target: string; withChildren: boolean } | null; busy: boolean }>()
 const emit = defineEmits<{ toggle: []; move: []; moveCancel: []; moveOk: []; moveSet: [value: { target: string; withChildren: boolean }] }>()
@@ -32,6 +36,9 @@ const otherAtlases = computed(() => map.atlasList.filter((a) => a._id !== map.at
 function load(): void { map.open(props.scene._id); modal.close(true) }
 const moveTarget = computed({ get: () => props.moving?.target ?? '', set: (v: string) => { if (props.moving) emit('moveSet', { ...props.moving, target: v }) } })
 const moveKids = computed({ get: () => props.moving?.withChildren ?? true, set: (v: boolean) => { if (props.moving) emit('moveSet', { ...props.moving, withChildren: v }) } })
+// 展开后两个页签（设计 P09-A）：数据（和地图设置「文件与数据」同一棵树，层级 [⋯] 可搬层 / 拆图）/ 版本（存回书架、切换版本）
+const tab = ref<'data' | 'versions'>('data')
+const single = computed(() => levelsOf(props.scene).length === 1)
 const push = (mode: 'new' | 'overwrite' | 'copy', version?: string) => pushPage({ scene: props.scene._id, mode, ...(version ? { version } : {}) })
 </script>
 
@@ -48,7 +55,9 @@ const push = (mode: 'new' | 'overwrite' | 'copy', version?: string) => pushPage(
       </span>
     </div>
     <div v-if="open" class="map-mrow__body" data-testid="map-manage-body">
-      <template v-if="mark.kind === 'new'">
+      <Segmented v-model="tab" :options="[{ value: 'data', label: '数据' }, { value: 'versions', label: '版本' }]" label="展开内容" data-testid="map-manage-tab" />
+      <MapFilesTab v-if="tab === 'data'" :scene-id="scene._id" />
+      <template v-else-if="mark.kind === 'new'">
         <p class="map-mrow__lead">这张地图目前只存在当前战役中，尚未存入全局地图库书架。</p>
         <div class="map-mrow__btns"><button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="off" data-testid="map-manage-push-new" @click="push('copy')">存入地图库书架…</button></div>
       </template>
@@ -81,6 +90,8 @@ const push = (mode: 'new' | 'overwrite' | 'copy', version?: string) => pushPage(
       </template>
       <div class="map-mrow__btns map-mrow__btns--foot">
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="map-manage-settings" @click="openMapEdit(scene._id)">地图编辑</button>
+        <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="off" data-testid="map-manage-parent" @click="chooseParent(scene._id)">改上级…</button>
+        <button v-if="single" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="off" data-testid="map-manage-merge" @click="chooseMerge(scene._id)">并入其他地图…</button>
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="off || !otherAtlases.length" :title="otherAtlases.length ? undefined : '没有别的地图集可以移，先新建一个'" data-testid="map-manage-move" @click="emit('move')">移至其他集</button>
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="map-manage-export" @click="exportPage({ side: 'campaign', scene: scene._id })">导出…</button>
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet map-mrow__danger" type="button" :disabled="off" data-testid="map-manage-remove" @click="confirmDelete(scene._id)">从本战役移出</button>

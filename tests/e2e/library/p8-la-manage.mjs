@@ -9,7 +9,7 @@ await fixture('la', async ({ page, ev, settle, tid, row, seg, toastText, closeMo
   const srow = (name) => tid('map-shelf-row').filter({ has: page.locator('.map-mrow__name', { hasText: new RegExp(`^${name}$`) }) })
   const sceneId = (name) => ev(`map.scenes.find(s => s.name === ${JSON.stringify(name)})?._id`)
   async function openManage() { if (!(await tid('map-manage').count())) { await tid('map-manage-btn').click(); await settle(900) } }
-  async function expand(name) { await mrow(name).locator('.map-mrow__line').click(); await settle(400) }
+  async function expand(name) { await mrow(name).locator('.map-mrow__line').click(); await settle(400); await mrow(name).locator('[data-testid="map-manage-tab"]').getByText('版本').click().catch(() => {}); await settle(200) }  // P8-F3 ③：展开默认「数据」页签
   async function wizard(steps = 3) { for (let i = 0; i < steps; i++) { await tid('push-next').click(); await settle(900) } }
 
   // ── 新地图默认只放当前战役；左栏不再有 (新建) 后缀 ──
@@ -96,7 +96,7 @@ await fixture('la', async ({ page, ev, settle, tid, row, seg, toastText, closeMo
   await openManage(); await seg('地图库书架').click(); await settle(1000)
   check('书架视角', await tid('map-manage-shelf').isVisible())
   check('本战役已用最新版：已放入(v2)', (await srow('城门').innerText()).includes('已放入(v2)'))
-  await srow('城门').locator('.map-mrow__line').click(); await settle(600)
+  await srow('城门').locator('.map-mrow__line').click(); await settle(600); await srow('城门').locator('[data-testid="map-shelf-tab"]').getByText('版本').click(); await settle(300)
   check('书架版本两行', (await tid('map-shelf-versions').locator('li').count()) === 2)
   await shot('管理-书架')
   await widths('管理-书架-')
@@ -122,7 +122,7 @@ await fixture('la', async ({ page, ev, settle, tid, row, seg, toastText, closeMo
   await tid('map-hidden-restore').first().click(); await settle(1200)
   check('恢复显示', await ev(`lib.shownBases.some(b => b.map === ${JSON.stringify(gate)})`))
   await tid('map-hidden-back').click(); await settle(800)
-  await srow('营地').locator('.map-mrow__line').click(); await settle(400)
+  await srow('营地').locator('.map-mrow__line').click(); await settle(400); await srow('营地').locator('[data-testid="map-shelf-tab"]').getByText('版本').click(); await settle(300)
   await tid('map-shelf-remove').click(); await settle(1300)
   check('没人用：可以彻底删除', (await tid('map-base-delete-free').count()) === 1)
   await tid('map-base-purge').click(); await settle(300)

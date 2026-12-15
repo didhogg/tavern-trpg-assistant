@@ -14,6 +14,8 @@ import { sceneFacts } from '../facts'
 import { reportError } from '../actions'
 import { deletePage, exportPage, holdersPage, previewPage, updatePage } from './actions'
 import { dayOf } from './labels'
+import Segmented from '../../kit/Segmented.vue'
+import MapVersionFiles from './MapVersionFiles.vue'
 
 const props = defineProps<{ item: PickItem; group: PickGroup; open: boolean }>()
 const emit = defineEmits<{ toggle: [] }>()
@@ -32,6 +34,12 @@ watch(() => props.open, async (on) => {
   if (!on) return
   try { const hs = await lib.holdersOf(props.item.map); counts.value = Object.fromEntries(versions.value.map((v) => [v.id, hs.filter((h) => h.versions.includes(v.id)).length])) } catch (e) { reportError(e, '读存档引用没成功') }
 }, { immediate: true })
+
+// 展开后两个页签（设计 P09-B）：数据（只读看某一版各层的文件，默认最新版）/ 版本
+const tab = ref<'data' | 'versions'>('data')
+const viewVersion = ref('')
+const viewOptions = computed(() => versions.value.map((v) => ({ value: v.id, label: `v${v.seq}${v.id === latest.value?.id ? '（最新）' : ''}` })))
+watch(() => props.open, (on) => { if (on && !viewVersion.value) viewVersion.value = latest.value?.id ?? '' }, { immediate: true })
 
 // ───────── 放入本战役 ─────────
 const AUTO = 'auto'
@@ -84,8 +92,13 @@ async function doMove(): Promise<void> {
       <div class="map-actions"><button class="trpg-btn" type="button" @click="choosing = null">取消</button><button class="trpg-btn trpg-btn--primary" type="button" :disabled="busy" data-testid="map-shelf-target-ok" @click="doPut(choosing)">确认放入</button></div>
     </div>
     <div v-if="open" class="map-mrow__body" data-testid="map-shelf-body">
-      <div class="map-mrow__sub">书架版本（可任选一版放入本战役，或查看引用存档）</div>
-      <ul class="map-vers" data-testid="map-shelf-versions">
+      <Segmented v-model="tab" :options="[{ value: 'data', label: '数据' }, { value: 'versions', label: '版本' }]" label="展开内容" data-testid="map-shelf-tab" />
+      <template v-if="tab === 'data'">
+        <div class="map-form__inline"><span>查看版本</span><SelectField v-model="viewVersion" :options="viewOptions" label="查看哪一版" data-testid="map-shelf-view-version" /></div>
+        <MapVersionFiles v-if="viewVersion" :version="viewVersion" />
+      </template>
+      <div v-if="tab === 'versions'" class="map-mrow__sub">书架版本（可任选一版放入本战役，或查看引用存档）</div>
+      <ul v-if="tab === 'versions'" class="map-vers" data-testid="map-shelf-versions">
         <li v-for="v in versions" :key="v.id" class="map-vers__row">
           <span class="map-vers__seq">v{{ v.seq }}<template v-if="v.id === latest?.id">（最新）</template></span>
           <span class="map-vers__day">{{ dayOf(v) }}</span>

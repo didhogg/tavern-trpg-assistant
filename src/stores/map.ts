@@ -13,9 +13,8 @@ import { useMapSources } from './map-sources'
 import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
 import { baseOf, drawState, toScenePx } from '../core/map/base'
-import type { LayerDraft, PackageMap } from '../core/map/feature-import'
+import type { LayerDraft } from '../core/map/feature-import'
 import type { SceneDraft } from '../core/map/uvtt-scene'
-import type { LayerTileConfig } from '../core/map/tavern-map/layer-types'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps, subtreeOf } from '../core/map/tree'
 import { addScene, deleteScene, replaceScene, withSceneFlag } from '../core/map/ops'
 import { moveLevel, pinToOnlyLevel } from '../core/map/level-move'
@@ -23,7 +22,7 @@ import { REL_FIELDS } from '../core/map/relations'
 import { georefFromPoints, georefFromRanges, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
 import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
-import { importerFor, type ImportPreview, type MapImport } from '../core/map/import-registry'
+import { importerFor, type MapImport } from '../core/map/import-registry'
 import { buildNearby, nearbyIndex, nearbyRadiusFraction, landing } from '../core/map/nearby'
 import { positionChain } from '../core/map/position-chain'
 import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
@@ -44,28 +43,13 @@ import { useMapExport } from './map-export'
 import { MAP_LIBRARY_KEY } from '../core/map/library/service'
 import { composeMap, patchesOf, refsOf, splitMap } from '../core/map/overlay'
 import { docId } from '../core/map/ids'
-import { gridFromTavernMap, gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
+import { gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
 import { embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
 import { emptyHistory, pushStep, redoStep, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
 import type { Feature, Geometry } from 'geojson'
 import type { MapFolderOp, MapSceneOp } from '../rules/kernel/frame/commands-map'
 
-/** 导入放到哪里（导入弹窗「放到哪里」）。 */
-export type ImportTarget =
-  | { mode: 'new'; atlas: string; parent: string | null; name: string }
-  | { mode: 'into'; scene: string; how: 'replace'; level: string }
-  | { mode: 'into'; scene: string; how: 'level' }
-  | { mode: 'into'; scene: string; how: 'player'; level: string }
-
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-/** 包里文件没带类型时按开头几个字节认图片（瓦片多是 jpg / png / webp）。 */
-function sniffImage(b: Uint8Array): string {
-  if (b[0] === 0xff && b[1] === 0xd8) return 'image/jpeg'
-  if (b[0] === 0x89 && b[1] === 0x50) return 'image/png'
-  if (b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp'
-  if (b[0] === 0x47 && b[1] === 0x49) return 'image/gif'
-  return 'image/png'
-}
 
 interface PickRequest {
   hint: string
@@ -314,12 +298,6 @@ export const useMapStore = defineStore('map', () => {
     return _id
   }
 
-  /** 看文件（导入登记表认格式、读尺寸），给弹窗预览；不存任何东西。不认的格式 = null。 */
-  async function inspectFile(file: File): Promise<{ label: string; preview: ImportPreview } | null> {
-    const importer = importerFor(file)
-    if (!importer) return null
-    return { label: importer.label, preview: await importer.inspect(file) }
-  }
 
   /** 真正导入一个文件（存图片），交回合同要的东西。 */
   async function readFile(file: File): Promise<MapImport> {
@@ -328,21 +306,6 @@ export const useMapStore = defineStore('map', () => {
     return importer.read(file, { storeBytes: (bytes, mime) => app.svc().assets.storeBytes(bytes, mime) })
   }
 
-  /** 按「放到哪里」落地一次导入。 */
-  async function placeImport(image: MapImport, target: ImportTarget): Promise<string> {
-    if (target.mode === 'new') return create({ name: target.name, parent: target.parent, atlas: target.atlas, image })
-    const s = sceneOrThrow(target.scene)
-    if (target.how === 'level') {
-      await addLevel(s._id, image)
-    } else {
-      const level = levelsOf(s).find((l) => l._id === target.level)
-      if (!level) throw new Error('找不到这一层')
-      if (target.how === 'replace') await setLevelImage(s._id, level._id, image)
-      else await setPlayerImage(s._id, level._id, image.src)
-    }
-    open(s._id)
-    return s._id
-  }
 
   /** 图片自带的配准换到这张图上（图片铺满整张场景；场景尺寸和图片不同 = 配准跟着缩放）。scene = null 表示场景就照图片尺寸建。 */
   const georefFor = (scene: SceneData | null, image: MapImport): Georef | undefined => {
@@ -703,63 +666,9 @@ export const useMapStore = defineStore('map', () => {
   function setSpatial(layerIds: readonly string[], change: SpatialChange): void { for (const id of layerIds) layerOrThrow(id); write((map) => setLayerSpatial(map, layerIds, change)) }
   function rescaleLayers(sceneId: string, sx: number, sy: number): void { if (allLayers.value.some((l) => l.scene === sceneId)) write((map) => scaleSceneLayers(map, sceneId, sx, sy)) }
 
-  /** 某层底图设成瓦片（tavern-map 瓦片配置原样放 level.flags；本机瓦片文件已存进图片表，files 记 z/y/x → 地址）。size 给了 = 场景尺寸（空白图第一次放底图时）。 */
-  async function setLevelTiles(id: string, levelId: string, tiles: LayerTileConfig & { files?: Record<string, string> }, size?: { width: number; height: number }): Promise<void> {
-    const wasBlank = isBlank(sceneOrThrow(id))
-    await edit(id, (s) => ({
-      ...s,
-      ...(wasBlank && size ? { width: size.width, height: size.height } : {}),
-      levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? withSceneFlag({ ...l, background: { ...(isObject(l.background) ? l.background : {}), src: null } }, 'tiles', tiles) : l)),
-    }))
-  }
 
   /** 导入进度（包里瓦片多时一张张存）。 */
   const importProgress = ref<{ step: string; done: number; total: number } | null>(null)
-  /** 把包里的东西落地：新建一张图（底图 + 数据），或放进已有的图（只放数据，底图不动）。交回地图编号。 */
-  async function importPackage(pm: PackageMap, target: { mode: 'new'; atlas: string | null; parent: string | null; name: string } | { mode: 'into'; scene: string; level: string | null }, keepBase: boolean): Promise<string> {
-    const putBlob = async (blob: Blob): Promise<string> => {
-      const bytes = new Uint8Array(await blob.arrayBuffer())
-      const src = await app.svc().assets.storeBytes(bytes, blob.type || sniffImage(bytes))
-      if (!src) throw new Error(`这个图片类型还不能存：${blob.type || '未知'}`)
-      return src
-    }
-    try {
-      // 图标（MapGenie 原图标）存进图片表，样式里记地址
-      const icons: NonNullable<LayerStyle['icons']> = {}
-      if (pm.icons.atlas) { importProgress.value = { step: '存图标', done: 0, total: 1 }; icons.atlas = await putBlob(pm.icons.atlas.blob); icons.frames = pm.icons.atlas.frames }
-      // 图标字体（MapGenie 没图集时的备用）：图片表只收图片，字体这次不存；没图集的包地点画成分类色圆点
-      const drafts = pm.layers.map((d) => (d.kind === 'place' && icons.atlas ? { ...d, style: { ...d.style, icons } } : d))
-      let sceneId: string
-      if (target.mode === 'new') {
-        const base = keepBase ? pm.base : null
-        let image: MapImport | null = null
-        if (base?.kind === 'image') {
-          importProgress.value = { step: '存底图', done: 0, total: 1 }
-          const src = await putBlob(base.blob)
-          image = { kind: 'image', name: base.name, width: pm.width, height: pm.height, src, bytes: base.blob.size, type: base.blob.type }
-        }
-        sceneId = await create({ name: target.name, parent: target.parent, atlas: target.atlas, image, size: { width: pm.width, height: pm.height } })
-        if (base?.kind === 'tiles') {
-          const keys = Object.keys(base.files)
-          const files: Record<string, string> = {}
-          for (const [i, k] of keys.entries()) {
-            if (i % 50 === 0) importProgress.value = { step: '存瓦片', done: i, total: keys.length }
-            files[k] = await putBlob(base.files[k]!)
-          }
-          const lv = levelsOf(sceneOrThrow(sceneId))[0]
-          if (lv) await setLevelTiles(sceneId, lv._id, { ...base.tiles, ...(keys.length ? { files } : {}) }, { width: pm.width, height: pm.height })
-        }
-      } else {
-        sceneId = sceneOrThrow(target.scene)._id
-      }
-      importProgress.value = { step: '写数据', done: 0, total: 1 }
-      addLayers(sceneId, drafts, target.mode === 'into' ? target.level : null)
-      // 包里校准过的网格 → 官方 Scene.grid（UNIT 4；只在新建的图上读，放进已有的图不改那张图的网格）
-      if (pm.grid && target.mode === 'new') { const g = pm.grid; await edit(sceneId, (sc) => withGrid(sc, gridFromTavernMap(g, pm.width, pm.height))) }
-      open(sceneId)
-      return sceneId
-    } finally { importProgress.value = null }
-  }
 
   /**
    * 导入 VTT 场景（P8-F B1 / B2）：UVTT 拼好的 / FVTT 导出的官方场景，底图存进图片表后原样交官方 Scene 类洗（楼层高度、灯的范围在小窗里按官方每格距离算）。
@@ -1171,12 +1080,12 @@ export const useMapStore = defineStore('map', () => {
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
-    open, loadAtlas, openLevel, setSight, create, inspectFile, readFile, placeImport, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
+    open, loadAtlas, openLevel, setSight, create, readFile, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, searchFeatures: src.searchFeatures, removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, contentOf: src.contentOf,
-    featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, setLevelTiles, importPackage, importScenes, setSceneView, setSceneSource, importProgress,
+    featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })
