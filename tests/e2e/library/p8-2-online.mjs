@@ -229,6 +229,16 @@ try {
   check('断网重开：取过的底图从缓存显示；没取过的写明缺（地图还在），联网后再要就取到', offA.state === 'cached' && offD.state === 'missing' && onD.state === 'fetched', JSON.stringify({ offA, offD, onD }))
   const stillThere = await J(`map.scenes.some((x) => x._id === ${JSON.stringify(D.id)})`)
   check('取图失败不影响地图本身', stillThere)
+  // 导出：只有链接的底图和在线服务如实列出，包里不带它们的图片字节，不算离线完整
+  const exp = await J(`(async () => {
+    const picks = [${JSON.stringify(A.id)}, ${JSON.stringify(tileMap.id)}].map((id) => ({ id, base: true, notes: true, state: false }))
+    const report = await map.exportLinkReport('campaign', picks)
+    const pkg = await map.exportCampaign(picks)
+    let s = ''; for (const x of pkg.slice(0, 4)) s += String.fromCharCode(x)
+    return { report, size: pkg.length, zip: s }
+  })()`)
+  evidence.controlled.export = exp.report
+  check('导出前报告：链接底图、瓦片服务都列成「只有链接」，离线不完整；包照样能导出', exp.report.offlineComplete === false && exp.report.links.some((x) => x.url === `${base}img/base.png`) && exp.report.services.length === 1 && exp.zip.startsWith('PK'), JSON.stringify(exp.report))
 
   // ───── 外网（公开、无凭据） ─────
   if (external) {

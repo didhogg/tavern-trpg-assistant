@@ -91,3 +91,28 @@ export function trimmedBundle(items: Array<{ base: MapBaseRecord; versions: Arra
   }
   return { bases, versions, objects: [...objects.values()] }
 }
+
+/**
+ * 这次导出里只有链接、没有原件的东西（P8-2：链接底图、在线服务）：楼层底图 / 玩家版是网址、来源位置是在线服务（没有原件表）。
+ * 导出包照样能做（链接原样写进去），但收的那边要联网才能显示这些；offlineComplete = 没有这类东西。不读网、不改包。
+ */
+export function linkOnlyOf(block: Doc, bundle: { objects: Array<{ data: unknown }> }): { links: Array<{ scene: string; level: string | null; kind: 'background' | 'player'; url: string }>; services: Array<{ source: string; url: string }>; offlineComplete: boolean } {
+  const links: Array<{ scene: string; level: string | null; kind: 'background' | 'player'; url: string }> = []
+  const web = (v: unknown): v is string => typeof v === 'string' && /^https?:/i.test(v)
+  const scenes = [...list(block, 'scenes'), ...bundle.objects.map((o) => o.data).filter((d): d is Doc => isObject(d) && Array.isArray((d as Doc).levels))]
+  for (const sc of scenes) {
+    const id = String(sc._id ?? '')
+    if (isObject(sc.background) && web(sc.background.src)) links.push({ scene: id, level: null, kind: 'background', url: sc.background.src })
+    for (const l of Array.isArray(sc.levels) ? sc.levels.filter(isObject) : []) {
+      if (isObject(l.background) && web(l.background.src)) links.push({ scene: id, level: String(l._id ?? ''), kind: 'background', url: l.background.src })
+      const pf = isObject(l.flags) && isObject(l.flags[MAP_FLAG]) ? (l.flags[MAP_FLAG] as Doc).playerImage : undefined
+      if (web(pf)) links.push({ scene: id, level: String(l._id ?? ''), kind: 'player', url: pf })
+    }
+  }
+  const services = [...list(block, 'sources'), ...bundle.objects.map((o) => o.data).filter(isObject)]
+    .filter((s) => isObject(s.location) && (s.location as Doc).kind === 'service')
+    .map((s) => ({ source: String(s.id ?? ''), url: String((s.location as Doc).url ?? '') }))
+  const seen = new Set<string>()
+  const uniq = links.filter((x) => { const k = `${x.scene}|${x.level}|${x.kind}|${x.url}`; if (seen.has(k)) return false; seen.add(k); return true })
+  return { links: uniq, services, offlineComplete: !uniq.length && !services.length }
+}
