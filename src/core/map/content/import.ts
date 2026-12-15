@@ -10,6 +10,7 @@ import type { Georef } from '../georef'
 import type { ImageImport } from '../image-file'
 import type { MapContentService, SourceState } from './service'
 import type { LoadedSource } from './views'
+import { drawerOf } from './drawing'
 
 export interface ImportInput { path: string; file: Blob | ArrayBuffer }
 
@@ -100,7 +101,6 @@ export interface Placement {
   saved: string[]
 }
 
-const IMAGE_READERS = new Set(['image', 'svg'])
 /** SVG 的尺寸（读取器把根元素属性原样记在 detail.attrs）：width / height 是数字或 px 就用；否则（百分比、没写）用 viewBox 的宽高；都没有 = 不知道尺寸。 */
 export function svgSize(attrs: unknown): { width: number; height: number } | null {
   const a = (attrs && typeof attrs === 'object' ? attrs : {}) as Record<string, unknown>
@@ -126,23 +126,24 @@ export function placementOf(a: ImportAnalysis): Placement {
     const st = stateOf.get(d.id)
     const l = a.loaded[d.id]
     if (d.parent || !st?.read.ok || !l) { if (!d.parent) p.saved.push(d.id); continue }
-    if (IMAGE_READERS.has(d.reader)) {
-      const it = l.items[0]
-      const det = (it?.detail ?? {}) as { width?: number; height?: number; mime?: string; attrs?: unknown; gdal?: { size?: number[]; geoTransform?: unknown; coordinateSystem?: { wkt?: string } } }
-      const svg = d.reader === 'svg' ? svgSize(det.attrs) : null
-      const width = det.width ?? svg?.width ?? det.gdal?.size?.[0], height = det.height ?? svg?.height ?? det.gdal?.size?.[1]
-      const f = d.files.find((x) => x.path === d.entry)!
-      if (!width || !height) { p.saved.push(d.id); continue }
-      const georef = georefFromGdal(det.gdal?.geoTransform, det.gdal?.coordinateSystem?.wkt)
-      p.levels.push({ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), image: { kind: 'image', name: d.name, width, height, src: f.asset, bytes: f.size, type: f.mime, ...(georef ? { georef } : {}) } })
-      continue
-    }
+    // VTT 场景自带的地图图片随场景导入（场景按官方结构建图），不单独当一层底图
     if (d.reader === 'uvtt') { p.scenes.push(d.id); continue }
     if (d.reader === 'fvtt') {
       const kinds = new Set(l.items.map((i) => i.kind))
       if (kinds.has('Scene')) p.scenes.push(d.id)
       if (kinds.has('JournalEntry')) p.journal.push(d.id)
       if (!kinds.has('Scene') && !kinds.has('JournalEntry')) p.saved.push(d.id)
+      continue
+    }
+    const it = l.items.find((x) => drawerOf(x)?.levelBackground)
+    if (it) {
+      const det = (it.detail ?? {}) as { width?: number; height?: number; mime?: string; attrs?: unknown; gdal?: { size?: number[]; geoTransform?: unknown; coordinateSystem?: { wkt?: string } } }
+      const svg = it.kind === 'image/svg+xml' ? svgSize(det.attrs) : null
+      const width = det.width ?? svg?.width ?? det.gdal?.size?.[0], height = det.height ?? svg?.height ?? det.gdal?.size?.[1]
+      const f = d.files.find((x) => x.path === d.entry)!
+      if (!width || !height) { p.saved.push(d.id); continue }
+      const georef = georefFromGdal(det.gdal?.geoTransform, det.gdal?.coordinateSystem?.wkt)
+      p.levels.push({ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), image: { kind: 'image', name: d.name, width, height, src: f.asset, bytes: f.size, type: f.mime, ...(georef ? { georef } : {}) } })
       continue
     }
     if (st.items.some((i) => i.family === 'data')) p.data.push(d.id)

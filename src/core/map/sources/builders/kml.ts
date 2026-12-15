@@ -7,12 +7,8 @@ import { kml, kmlWithFolders } from '@tmcw/togeojson'
 import { unzipSync } from 'fflate'
 import { bytesOf, putObjects, type Builder } from '../build-core'
 import { parseXml } from '../readers/xml'
+import { kmzMain } from '../registry'
 
-/** KMZ 规范：包里第一个 .kml（通常是根目录的 doc.kml）是主文档。 */
-export function kmzMain(files: Record<string, Uint8Array>): string | null {
-  const names = Object.keys(files).filter((n) => /\.kml$/i.test(n))
-  return names.find((n) => !n.includes('/')) ?? names[0] ?? null
-}
 
 export const buildKml: Builder = async (ctx, key, src) => {
   const bytes = await bytesOf(ctx, src.entry)

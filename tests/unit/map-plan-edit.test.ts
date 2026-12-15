@@ -19,10 +19,10 @@ function analysis(): ImportAnalysis {
     doc('Q', 'qgis', 'p.qgs', { deps: ['t.gpkg'] }), doc('T', 'gdal', 't.gpkg', { parent: 'Q' }), doc('N', 'none', 'z.xyz'),
     doc('U', 'uvtt', 'floor.dd2vtt'), doc('F', 'fvtt', 'adv.json'), doc('J', 'fvtt', 'notes.json'),
   ]
-  const img = loaded([item('image', 'image', 'base', { width: 100, height: 50 })])
+  const img = loaded([item('image', 'image/png', 'base', { width: 100, height: 50 })])
   const L: Record<string, LoadedSource> = {
     IA: img, IB: img, G: loaded([item('features', 'vector', 'data')]), Q: loaded([item('lyr', 'vector', 'data')]), T: loaded([item('t', 'vector', 'data')]),
-    U: loaded([item('image', 'image', 'base')]), F: loaded([item('scenes', 'Scene', 'data'), item('journal', 'JournalEntry', 'data')]), J: loaded([item('journal', 'JournalEntry', 'data')]),
+    U: loaded([item('image', 'image/png', 'base')]), F: loaded([item('scenes', 'Scene', 'data'), item('journal', 'JournalEntry', 'data')]), J: loaded([item('journal', 'JournalEntry', 'data')]),
   }
   const state = (d: SourceDoc) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: L[d.id] ? { ok: true as const } : { ok: false as const, reason: '没有读取器' }, items: (L[d.id]?.items ?? []).map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
   return {

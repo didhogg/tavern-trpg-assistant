@@ -3,19 +3,15 @@
 //   UVTT 每个数组字段一项，对象编号 = 原数组下标。顶层其余字段原样进 root。
 import type { CatalogItem } from '../types'
 import { parseUvtt } from '../../vendor/atlas-uvtt/parseUvtt'
-import { UVTT_EXTENSIONS } from '../../vendor/atlas-uvtt/uvttTypes'
+import { ADVENTURE_COLLECTIONS, fvttKindOf, isFvttScene, isObj } from '../formats'
+export { ADVENTURE_COLLECTIONS, fvttKindOf, fvttScenesOf, isGeoJson, isUvttName } from '../formats'
 
-const GEOJSON_TYPES = new Set(['FeatureCollection', 'Feature', 'Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon', 'GeometryCollection'])
 
 export interface JsonRead {
   items: CatalogItem[]
   objects: Map<string, Array<{ id: string | number; value: unknown }>>
   root: Record<string, unknown>
   problems: string[]
-}
-
-export function isGeoJson(value: unknown): boolean {
-  return !!value && typeof value === 'object' && !Array.isArray(value) && GEOJSON_TYPES.has((value as { type?: unknown }).type as string)
 }
 
 export function readGeoJson(value: Record<string, unknown>): JsonRead {
@@ -37,8 +33,6 @@ export function readGeoJson(value: Record<string, unknown>): JsonRead {
   return { items, objects, root: value.type === 'FeatureCollection' ? root : { type: value.type }, problems: [] }
 }
 
-export const isUvttName = (name: string): boolean => (UVTT_EXTENSIONS as readonly string[]).includes(name.split('.').pop()?.toLowerCase() ?? '')
-
 /** UVTT：顶层每个数组字段一项（line_of_sight、objects_line_of_sight、portals、lights…，有什么列什么）；内嵌图片 = 底图一项。 */
 export function readUvttJson(text: string): JsonRead {
   const problems: string[] = []
@@ -58,34 +52,6 @@ export function readUvttJson(text: string): JsonRead {
     } else root[k] = v
   }
   return { items, objects, root, problems }
-}
-
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-
-/** FVTT 场景导出：有名字，且有场景才有的字段（楼层 / 墙 / 网格 + 底图）。单个或一组。 */
-export function fvttScenesOf(raw: unknown): Record<string, unknown>[] {
-  const list = Array.isArray(raw) ? raw : [raw]
-  return list.length && list.every(isFvttScene) ? list : []
-}
-const isFvttScene = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v.name === 'string' && (Array.isArray(v.levels) || Array.isArray(v.walls) || (isObj(v.grid) && ('background' in v || 'img' in v || 'width' in v)))
-/** FVTT 日志（JournalEntry）：有名字、有 pages 数组（v10 起的日志页）。 */
-const isFvttJournal = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v.name === 'string' && typeof v._id === 'string' && Array.isArray(v.pages)
-/** FVTT 冒险（Adventure 文档）：官方 Adventure 的嵌入集合字段（BaseAdventure 的 schema）。 */
-export const ADVENTURE_COLLECTIONS = ['scenes', 'journal', 'actors', 'items', 'tables', 'macros', 'cards', 'playlists', 'combats', 'folders'] as const
-const isFvttAdventure = (v: unknown): v is Record<string, unknown> => {
-  if (!isObj(v) || typeof v.name !== 'string' || isFvttScene(v)) return false
-  const d = v as Record<string, unknown>
-  return Array.isArray(d.scenes) || Array.isArray(d.journal)
-}
-
-/** 这份 JSON 是哪种 FVTT 文档导出（单个或一组同类）；都不是 = null。 */
-export function fvttKindOf(raw: unknown): 'Scene' | 'JournalEntry' | 'Adventure' | null {
-  const list = Array.isArray(raw) ? raw : [raw]
-  if (!list.length) return null
-  if (list.every(isFvttScene)) return 'Scene'
-  if (list.every(isFvttJournal)) return 'JournalEntry'
-  if (!Array.isArray(raw) && isFvttAdventure(raw)) return 'Adventure'
-  return null
 }
 
 /**

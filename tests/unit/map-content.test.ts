@@ -283,7 +283,7 @@ describe('导入落地方案', () => {
       src({ id: 'N', reader: 'none', entry: 'z.xyz', files: [files[4]!], uses: [] }),
     ]
     const ok = (id: string, items: CatalogItem[]) => ({ id, name: id, reader: '', saved: { ok: true, missing: [] }, read: { ok: true as const }, items: items.map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
-    const img = loaded([item('image', { width: 100, height: 50 }, 'base')], {})
+    const img = loaded([{ ...item('image', { width: 100, height: 50 }, 'base'), kind: 'image/png' }], {})
     const a: ImportAnalysis = {
       batch: 'B1', files, docs, problems: [],
       states: [ok('IB', img.items), ok('IA', img.items), ok('Q', [item('lyr')]), ok('T', [item('t')]), { id: 'N', name: 'N', reader: 'none', saved: { ok: true, missing: [] }, read: { ok: false, reason: '没有读取器' }, items: [], problems: [] }],

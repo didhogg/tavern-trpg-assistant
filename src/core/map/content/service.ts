@@ -9,6 +9,7 @@ import { SourceAccess } from '../sources/access'
 import { batchOf, type SourceDoc } from '../sources/records'
 import type { CatalogItem, SourceObject } from '../sources/types'
 import { declaredGeometry, type LoadedSource } from './views'
+import { drawerOf } from './drawing'
 
 const PAGE = 5000
 /** 报不出有没有几何的子层，状态只看这么多个对象。 */
@@ -167,7 +168,7 @@ export class MapContentService {
     try {
       const l = await this.open(s, all, opts)
       const items: ItemState[] = []
-      for (const it of l.items) items.push(itemState(s.reader, it, it.family === 'data' && declaredGeometry(it) === null ? await this.page(l, it.key, 0, PEEK) : undefined))
+      for (const it of l.items) items.push(itemState(it, it.family === 'data' && declaredGeometry(it) === null ? await this.page(l, it.key, 0, PEEK) : undefined))
       return { ...base, read: { ok: true }, items, problems: l.problems }
     } catch (error) {
       return { ...base, read: { ok: false, reason: error instanceof Error ? error.message : String(error) }, items: [], problems: [] }
@@ -193,12 +194,11 @@ export class MapContentService {
 }
 
 const GEOMETRY_TYPES = new Set(['Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon', 'GeometryCollection'])
-/** 现有底图画法画得了的读取器（图片当楼层底图：官方 Level.background.src）。其余底图类（PDF、视频、3D、高度图…）这一阶段只存不画。 */
-const BASE_DRAWN = new Set(['image', 'svg'])
-function itemState(reader: string, it: CatalogItem, objects: readonly SourceObject[] | undefined): ItemState {
+/** 能不能显示问绘制能力登记（content/drawing.ts），不按读取器名单判断。 */
+function itemState(it: CatalogItem, objects: readonly SourceObject[] | undefined): ItemState {
   const geo = declaredGeometry(it) ?? (objects ?? []).some((o) => { const v = o.value as { type?: unknown; geometry?: { type?: unknown } } | null; return v?.type === 'Feature' && GEOMETRY_TYPES.has(String(v.geometry?.type)) })
-  const display: ItemState['display'] = it.family === 'base'
-    ? BASE_DRAWN.has(reader) ? { ok: true } : { ok: false, reason: '底图类内容：已保存、已读取，这一阶段的基础画法还不画它' }
-    : geo ? { ok: true } : { ok: false, reason: (it.count ?? objects?.length) ? '没有可画的几何（能查资料，不做空间计算）' : '没有对象' }
+  const display: ItemState['display'] = drawerOf(it, geo) ? { ok: true }
+    : it.family === 'base' ? { ok: false, reason: '底图类内容：已保存、已读取，这一阶段的基础画法还不画它' }
+    : { ok: false, reason: (it.count ?? objects?.length) ? '没有可画的几何（能查资料，不做空间计算）' : '没有对象' }
   return { key: it.key, name: it.name, kind: it.kind, family: it.family, count: it.count, read: true, display, problems: it.problems ?? [] }
 }
