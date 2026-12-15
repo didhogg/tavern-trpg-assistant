@@ -29,7 +29,7 @@ page.on('pageerror', (e) => pageErrors.push(String(e.message ?? e).slice(0, 300)
 const imageHits = []
 let watchImages = false
 const IMG = /5etools-img|cdn\.5e\.tools|5e\.kiwee\.top\/img/
-ctx.on('request', (r) => { if (watchImages && IMG.test(r.url()) && /\.(webp|png|jpe?g)(\?|$)/i.test(r.url())) { let f = ''; try { f = r.frame()?.url() ?? '' } catch { f = '(无窗口)' } imageHits.push(`${r.url()} 〔${r.resourceType()} @ ${f.split('?')[0].slice(-60)}〕`) } })
+ctx.on('request', (r) => { if (watchImages && IMG.test(r.url()) && /\.(webp|png|jpe?g)(\?|$)/i.test(r.url())) { let f; try { f = r.frame()?.url() ?? '' } catch { f = '(无窗口)' } imageHits.push(`${r.url()} 〔${r.resourceType()} @ ${f.split('?')[0].slice(-60)}〕`) } })
 const results = []
 const evidence = {}
 const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra: ok ? '' : extra }); console.log(`${ok ? '✔' : '✘'} ${name}${ok ? '' : `  ${extra}`}`) }
