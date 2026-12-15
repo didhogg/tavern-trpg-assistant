@@ -186,14 +186,62 @@ export function setLayerSettings(raw: unknown, targets: ReadonlyArray<{ source: 
 export const locationOf = (s: Pick<SourceRecord, 'location'>): SourceLocation => s.location ?? { kind: 'asset' }
 
 /**
- * 位置能不能写进存档 / 地图包（存档和地图包都可能分享出去，所以同一条规矩）：地址只许 http(s)，地址里不许带用户名密码。
- * 凭据只记本机凭据编号（auth.ref），编号不是密钥，收的那边没有这份凭据 = 访问失败（要凭据），不是格式不支持。
- * 不合格 = 报错说明原因，不静默改写地址。临时授权链接（地址里自带签名）分不出来，P8-2 接在线来源时要求走本机凭据。
+ * 地址里的临时授权 / 接口密钥参数（P8-2 第一步）：按各家公开的签名链接 / 令牌写法登记，不在别处另写名单。
+ *   命中 = 这条地址不能写进存档、书架和地图包（它们都可能分享出去）；凭据只能放本机凭据（auth.ref），请求时由本机加上。
+ *   没登记的写法分不出来：所以报告、报错一律只显示 shownUrl（不带参数），不显示完整地址。
+ */
+export const SECRET_PARAMS: ReadonlyArray<{ test: RegExp; by: string }> = [
+  { test: /^access_token$/i, by: 'OAuth 2.0 访问令牌（RFC 6750 §2.3）' },
+  { test: /^x-amz-(signature|credential|security-token)$/i, by: 'AWS 签名链接（SigV4）' },
+  { test: /^x-goog-(signature|credential)$/i, by: 'Google Cloud 签名链接' },
+  { test: /^(sig|se|skoid)$/i, by: 'Azure 共享访问签名（SAS）' },
+  { test: /^(signature|key-pair-id|policy)$/i, by: 'CloudFront 签名链接' },
+  { test: /^(api[-_]?key|key|token|auth|password|secret)$/i, by: '接口密钥 / 令牌参数' },
+]
+
+/** 地址里命中的密钥参数（名字 + 依据）；地址不合法 = 空。 */
+export function secretsIn(url: string): Array<{ param: string; by: string }> {
+  let u: URL
+  try { u = new URL(url) } catch { return [] }
+  const out: Array<{ param: string; by: string }> = []
+  for (const k of new Set(u.searchParams.keys())) { const hit = SECRET_PARAMS.find((x) => x.test.test(k)); if (hit) out.push({ param: k, by: hit.by }) }
+  // 片段（#…）里的令牌（OAuth 隐式授权）同样不行
+  const frag = new URLSearchParams(u.hash.replace(/^#/, ''))
+  for (const k of new Set(frag.keys())) { const hit = SECRET_PARAMS.find((x) => x.test.test(k)); if (hit && !out.some((o) => o.param === k)) out.push({ param: k, by: hit.by }) }
+  return out
+}
+
+/** 报告 / 报错里显示的地址：只到路径，参数和片段换成「?…」，用户名密码去掉（没登记的密钥写法也不会露出来）。 */
+export function shownUrl(url: string): string {
+  try {
+    const u = new URL(url)
+    return `${u.protocol}//${u.host}${decodeURI(u.pathname)}${u.search || u.hash ? '?…' : ''}`
+  } catch { return '（不合法的地址）' }
+}
+
+/** 位置的显示用说法（同 shownUrl：报告、报错、进度里只用它）。 */
+export function shownLocation(loc: SourceLocation): string {
+  if (loc.kind === 'asset') return '本机资产库'
+  if (loc.kind === 'library') return `资料库「${loc.pack}」的「${loc.ref}」`
+  return `${loc.kind === 'service' ? `在线服务（${loc.protocol}）` : '在线文件'}「${shownUrl(loc.url)}」`
+}
+
+/**
+ * 位置能不能写进存档 / 书架 / 地图包（它们都可能分享出去，所以同一条规矩）：地址只许 http(s)，不许带用户名密码，
+ * 不许带登记了的临时授权 / 密钥参数（SECRET_PARAMS）。凭据只记本机凭据编号（auth.ref），编号不是密钥，
+ * 收的那边没有这份凭据 = 访问失败（要凭据），不是格式不支持。不合格 = 报错说明原因（报错里不出现完整地址），不静默改写地址。
  */
 export function checkLocation(loc: SourceLocation): void {
   if (loc.kind !== 'url' && loc.kind !== 'service') return
+  checkAddress(loc.url)
+  const s = secretsIn(loc.url)
+  if (s.length) throw new Error(`地址「${shownUrl(loc.url)}」里带了临时授权或密钥（${s.map((x) => `${x.param}：${x.by}`).join('；')}），不能写进存档、书架或地图包；请改用本机凭据`)
+}
+
+/** 能不能去访问（不管存不存）：只许 http(s)、不许带用户名密码（带了浏览器会当凭据发出去）。 */
+export function checkAddress(url: string): void {
   let u: URL
-  try { u = new URL(loc.url) } catch { throw new Error(`地址「${loc.url}」不是合法网址`) }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error(`地址「${loc.url}」不是 http / https`)
-  if (u.username || u.password) throw new Error('地址里带了用户名或密码，不能写进存档或地图包；请改用本机凭据')
+  try { u = new URL(url) } catch { throw new Error('地址不是合法网址') }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error(`地址「${shownUrl(url)}」不是 http / https`)
+  if (u.username || u.password) throw new Error(`地址「${shownUrl(url)}」里带了用户名或密码，不能写进存档或地图包；请改用本机凭据`)
 }

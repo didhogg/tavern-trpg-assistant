@@ -5,6 +5,7 @@
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
 import { levelsOf, type MapView, type SceneData } from '../core/map/data'
 import { analyzeLocation, type LocationAccess } from '../core/map/content/locations'
+import { browserNet } from '../core/map/content/net'
 import type { SourceLocation } from '../core/map/sources/types'
 import { analyzeImport, placementOf, type ImportAnalysis, type ImportInput } from '../core/map/content/import'
 import { fvttDrafts, fvttJournal, uvttDraft } from '../core/map/content/vtt'
@@ -46,6 +47,8 @@ interface Deps {
   discard: (hashes: readonly string[]) => Promise<void>
   /** 设 / 清某层的玩家版（沿用现有玩家版字段）。 */
   setPlayerImage: (id: string, levelId: string, src: string | null) => Promise<void>
+  /** 资料库引用怎么取已安装资料里的文件（没有 = 这个环境接不了资料库）。 */
+  library?: LocationAccess['library']
 }
 
 /** 只有数据、没有底图图片时空白画布的宽（像素）；高按数据范围的比例。 */
@@ -71,14 +74,16 @@ export function useMapImport(d: Deps) {
 
   /**
    * 从一个位置分析（P8-1 架构 §3 第 8 条）：在线文件、资料库引用拿到字节后和本机文件走同一个分析；在线服务按协议找读取器。
-   * access = 怎么联网 / 怎么取资料库（P8-2 接真的；现在只有测试注入模拟来源）。拿不到数据抛 AccessError，和「没有读取器」分开。
+   * access = 怎么联网 / 怎么取资料库：默认用浏览器联网（content/net.ts）和这里登记的资料库取法（Deps.library）；测试可以整份换掉。
+   * 拿不到数据抛 AccessError，和「没有读取器」分开。
    */
-  async function analyzeFrom(loc: SourceLocation, access: LocationAccess): Promise<ImportAnalysis> {
+  async function analyzeFrom(loc: SourceLocation, access?: LocationAccess): Promise<ImportAnalysis> {
     const svc = d.svc()
     if (!svc) throw new Error('这个环境没有地图读取后台线程')
     if (active) throw new Error('正在读取另一批原件')
     active = new AbortController()
-    try { return await analyzeLocation(svc, loc, access, (step, done, total) => { progress.value = { step, done, total } }, active.signal) } finally { active = null; progress.value = null }
+    const via: LocationAccess = access ?? { ...browserNet(), ...(d.library ? { library: d.library } : {}) }
+    try { return await analyzeLocation(svc, loc, via, (step, done, total) => { progress.value = { step, done, total } }, active.signal) } finally { active = null; progress.value = null }
   }
 
   /** 这批里新存、而地图段里没人引用的原件哈希（落地后 / 放弃时清掉它们）。 */

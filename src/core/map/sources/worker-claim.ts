@@ -13,7 +13,11 @@ import { unzipSync } from 'fflate'
 const newId = (): string => crypto.randomUUID()
 const source = (reader: string, entry: string, deps: string[] = []): SourceRecord => ({ id: newId(), reader, entry, deps, open: {}, uses: [], view: {} })
 
-export interface ClaimResult { sources: SourceRecord[]; unread: string[]; problems: string[] }
+/**
+ * wanted：入口按自己格式写明引用、但这批里没有的相对路径（入口路径 → 它要的路径）。同一个依赖查找换成「什么都算有」再问一遍得来，
+ *   不另写格式名单；在线文件据此按相对地址去取依赖（P8-2 第二步）。绝对路径、别的网站不在里面（查找本身就排除了）。
+ */
+export interface ClaimResult { sources: SourceRecord[]; unread: string[]; problems: string[]; wanted?: Record<string, string[]> }
 
 const dirOf = (p: string): string => p.split('/').slice(0, -1).join('/')
 /** 同一目录、同一文件名主干（第一个点之前）的文件：给 GDAL 当候选旁件，实际用了哪些由 GDAL 自己报。 */
@@ -51,6 +55,8 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
     },
   })
   const deps: DepsCtx = { files, has, bytes: bytesOf, json: jsonOf }
+  const wish: DepsCtx = { ...deps, has: () => true }
+  const wanted: Record<string, string[]> = {}
 
   // 一、按登记的条件认（登记表顺序 = 认领顺序：先认的把自己的依赖拿走，后面的读取器看不到）
   const probes = new Map<string, Probe>()
@@ -62,6 +68,11 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
       const impl = READER_IMPLS[spec.id]
       let found: string[]
       try { found = (await impl?.deps?.(deps, f)) ?? [] } catch (error) { problems.push(`「${f.path}」当${spec.label}读不出：${error instanceof Error ? error.message : String(error)}`); continue }
+      if (impl?.deps) {
+        let want: string[] = []
+        try { want = (await impl.deps(wish, f)).filter((p) => !has(p)) } catch (error) { problems.push(`「${f.path}」引用的文件列不出：${error instanceof Error ? error.message : String(error)}`) }
+        if (want.length) wanted[f.path] = [...new Set(want)]
+      }
       sources.push(source(spec.id, f.path, found))
       taken.add(f.path)
       if (impl?.take) for (const d of found) taken.add(d)
@@ -100,5 +111,5 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
   }
   for (const s of sources.filter((x) => x.reader === 'qgis')) for (const d of s.deps) if (!sources.some((x) => x.entry === d || x.deps.includes(d))) problems.push(`工程依赖「${d}」没有读取器认得`)
   const unread = files.filter((x) => !taken.has(x.path) && !sources.some((s) => s.deps.includes(x.path))).map((x) => x.path)
-  return { sources, unread, problems }
+  return { sources, unread, problems, ...(Object.keys(wanted).length ? { wanted } : {}) }
 }

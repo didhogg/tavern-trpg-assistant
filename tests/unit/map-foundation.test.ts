@@ -1,6 +1,6 @@
 // P8-F 地图数据地基 F-A（执行文档 §4 F-A）：地理配准、栅格层 / 模型 / 高度合同、坐标第三位、共用外框对齐、登记表挑读取项、存档第 13 版。
 import { describe, expect, it } from 'vitest'
-import { boundsGeoref, geoToPx, pxToGeo, readGeoref, scaleGeoref, svgGeoref, worldFileGeoref } from '../../src/core/map/georef'
+import { boundsGeoref, geoToPx, pxToGeo, readGeoref, scaleGeoref, worldFileGeoref } from '../../src/core/map/georef'
 import { baseOf, drawState, fromScenePx, toScenePx } from '../../src/core/map/base'
 import { carryZ, projectLayer, readLayers, setFeatureGeometry, type LayerInput } from '../../src/core/map/layers'
 import { defaultAlign, gisDrafts, planTable, tableToLayers } from '../../src/core/map/feature-import'
@@ -12,8 +12,6 @@ import { MAP_FLAG, type LevelData } from '../../src/core/map/data'
 import type { Feature } from 'geojson'
 
 const close = (a: number[], b: number[], eps = 1e-6) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, -Math.log10(eps)))
-// Toril SVG 导出的根节点写法（data-map-* + 4000×2000）
-const TORIL_SVG = '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="2000" viewBox="0 0 4000 2000" data-layer-id="coastlines_pg" data-map-west="-180.0" data-map-south="-90.0" data-map-east="180.0" data-map-north="90.0"></svg>'
 const level = (flags: Record<string, unknown>): LevelData => ({ _id: 'L1', name: '1', background: { src: 'trpg-asset/x' }, flags: { [MAP_FLAG]: flags } })
 
 describe('地理配准', () => {
@@ -21,12 +19,6 @@ describe('地理配准', () => {
     const g = boundsGeoref({ west: -180, south: -90, east: 180, north: 90 }, 4000, 2000, 't')!
     close(geoToPx(g)(-180, 90), [0, 0]); close(geoToPx(g)(180, -90), [4000, 2000]); close(geoToPx(g)(0, 0), [2000, 1000])
     close(pxToGeo(g)(1000, 500), [-90, 45])
-  })
-  it('Toril SVG 根节点的经纬范围认得出；没写就是 null', () => {
-    const g = svgGeoref(TORIL_SVG, 4000, 2000)!
-    expect(g.source).toBe('svg-bounds')
-    close(geoToPx(g)(-77.3153, 16.873), [(-77.3153 + 180) / 360 * 4000, (90 - 16.873) / 180 * 2000])
-    expect(svgGeoref('<svg width="10" height="10"></svg>', 10, 10)).toBeNull()
   })
   it('world file：C / F 是左上像素中心，换成格角', () => {
     const g = worldFileGeoref('0.5\n0\n0\n-0.5\n100.25\n49.75\n')!

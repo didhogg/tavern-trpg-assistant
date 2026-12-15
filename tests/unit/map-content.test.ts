@@ -295,6 +295,21 @@ describe('导入落地方案', () => {
     expect(p.data).toEqual(['Q'])
     expect(p.saved).toEqual(['N'])
   })
+  it('SVG 根元素的 data-map-*（作者自定义）原样留着、不当配准；有 GDAL 明确配准的照用（驾驶员 12-15 裁决）', () => {
+    const f = file('w.svg', 'w')
+    const d = { ...src({ id: 'S', reader: 'svg', entry: 'w.svg', files: [f], uses: [] }), name: 'w.svg' }
+    const st = (items: CatalogItem[]) => ({ id: 'S', name: 'S', reader: 'svg', saved: { ok: true, missing: [] }, read: { ok: true as const }, items: items.map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
+    const run = (attrs: Record<string, string>, gdal?: unknown) => {
+      const l = loaded([{ ...item('svg', { attrs, ...(gdal ? { gdal } : {}) }, 'base'), kind: 'image/svg+xml' }], {})
+      return placementOf({ batch: 'B', files: [f], docs: [d], problems: [], states: [st(l.items)], loaded: { S: l }, vtt: {}, fresh: [] }).levels[0]!.image
+    }
+    const full = { width: '4000', height: '2000', 'data-map-west': '-180', 'data-map-south': '-90', 'data-map-east': '180', 'data-map-north': '90' }
+    expect(run({ width: '4000', height: '2000' }).georef).toBeUndefined()
+    expect(run(full).georef).toBeUndefined()
+    expect(run({ width: '4000', height: '2000', 'data-map-west': '-180' }).georef).toBeUndefined()
+    // 与既有（GDAL 读出的）明确配准冲突：照用明确配准，data-map-* 不参与
+    expect(run(full, { size: [4000, 2000], geoTransform: [0, 10, 0, 0, 0, -10] }).georef).toMatchObject({ a: 10, e: -10, source: 'gdal' })
+  })
 })
 
 import { georefFromRanges, georefFromPoints } from '../../src/core/map/georef'

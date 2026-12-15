@@ -1,7 +1,7 @@
 // 地理配准（P8-F，执行文档 §3 / §4 A4）：一层楼的底图像素 ↔ 经纬度（或文件自己的地理坐标）。
 //   存在 level.flags["trpg-assistant"].georef，一种形状：仿射六参数（同 world file 的写法，GDAL / QGIS 通用）：
 //     地理 x = a·像素x + b·像素y + c ；地理 y = d·像素x + e·像素y + f      （像素 = 场景像素，左上角为原点、按格角算）
-//   来源只记一笔（svg 根节点经纬范围 / world file / 以后的 GeoTIFF），不改原文件。crs 原样留着（.prj 文本或 EPSG 编号），换算投影是 F-B 的事。
+//   来源只记一笔（world file / GDAL 读出的地理变换 / 用户明确指定；SVG 的 data-map-* 是作者自定义信息，不当配准，驾驶员 12-15），不改原文件。crs 原样留着（.prj 文本或 EPSG 编号），换算投影是 F-B 的事。
 // 有了它，经纬度的数据原样存（layer.space = 'lnglat'），画的时候再换成像素；不再「按外框铺满」去猜。
 import { z } from 'zod'
 
@@ -50,19 +50,6 @@ export function worldFileGeoref(text: string): Georef | null {
 
 /** world file 的扩展名（图片扩展名的变体 + 通用的 wld）。 */
 export const WORLD_FILE_EXT = ['wld', 'pgw', 'pngw', 'jgw', 'jpgw', 'jpegw', 'tfw', 'tifw', 'gfw', 'gifw', 'wpw', 'webpw', 'svgw']
-
-/**
- * SVG 根节点上作者写的经纬范围（Toril GIS 导出：data-map-west / south / east / north + viewBox）。
- * 没写 = null。只认根节点属性，不猜。
- */
-export function svgGeoref(svgText: string, width: number, height: number): Georef | null {
-  const root = /<svg\b[^>]*>/i.exec(svgText)?.[0]
-  if (!root) return null
-  const attr = (k: string): number | null => { const m = new RegExp(`\\b${k}\\s*=\\s*"([^"]*)"`, 'i').exec(root); const v = m ? Number(m[1]) : NaN; return Number.isFinite(v) ? v : null }
-  const west = attr('data-map-west'), south = attr('data-map-south'), east = attr('data-map-east'), north = attr('data-map-north')
-  if (west === null || south === null || east === null || north === null) return null
-  return boundsGeoref({ west, south, east, north }, width, height, 'svg-bounds')
-}
 
 // ───────── 用户明确指定的配准（F3 收尾，驾驶员 12-14：不按数值大小猜坐标，不无依据地拉伸到图片） ─────────
 export interface DataRect { minX: number; minY: number; maxX: number; maxY: number }

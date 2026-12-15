@@ -8,6 +8,8 @@ import { isObject } from '../../saves/state'
 import { deepFreeze, type BaseDocs, type Doc } from '../overlay'
 import type { MapBaseRecord, MapObjectRecord, MapVersionRecord, MapWorkRecord } from './records'
 import { applyLayer, layerOf } from './layering'
+import { checkLocation } from '../sources/records'
+import type { SourceLocation } from '../sources/types'
 
 const idOf = (d: unknown): string => (isObject(d) ? String(d._id ?? d.id ?? '') : '')
 const featuresOf = (layer: Doc): Doc[] => (isObject(layer.data) && Array.isArray(layer.data.features) ? layer.data.features as Doc[] : [])
@@ -114,6 +116,8 @@ export class MapLibrary {
 
   /** 存成这张图的一个版本：库里还没有这张图 = 原始版本（完整清单）；已有 = 新加一个覆盖层版本。内容和已有版本完全一样 = 直接交回那个版本（不重复存）。 */
   async createVersion(map: string, docs: BaseDocs, opts: { note?: string; parent?: string } = {}): Promise<MapVersionRecord> {
+    // 书架会被导出 / 分享：来源位置同存档、地图包一样不许带密钥（P8-1 架构 §3 第 8 条）
+    for (const s of docs.sources) if (s && typeof s === 'object' && s.location && typeof s.location === 'object') checkLocation(s.location as SourceLocation)
     const first = (await this.db.mapBases.get(map))?.versions[0]
     const original = first ? await this.load(first) : null
     if (first && !original) throw new TrpgError('E_NOT_FOUND', '这张图的原始版本在本机缺了，没法存新版本')
