@@ -344,6 +344,14 @@ try {
     return { pin: pin.entryId, name: map.notes.find(n => n.id === pin.entryId)?.name ?? null, old: map.notes.find(n => n.id === 'jrnF300000000021')?.name ?? null }
   })()`)
   check('日志编号和已有笔记撞了：落地换新编号，场景里的地图笔记标记跟着改指，原来那篇不受影响', clash.pin !== 'jrnF300000000021' && clash.name === '撞号日志' && clash.old === '城堡守卫', JSON.stringify(clash))
+  // P8-2：同一批两份冒险，内部日志编号相同（ADV2、ADV3 都是 jrnF300000000021）：各自的图钉只指回自己那份
+  const same = await J(`(async () => {
+    const a = await map.analyzeFiles(await ${fetchAll([['adventure2.json', '/work/p8-f/f3/adventure2.json'], ['adventure3.json', '/work/p8-f/f3/adventure3.json']])})
+    const r = await map.placePlan(a, map.autoPlan(a, ${target('')}))
+    const pinOf = (name) => { const s = map.scenes.filter(x => Object.values(r.maps).includes(x._id)).find(x => x.name === name); const n = s?.notes?.[0]; return n ? map.notes.find(x => x.id === n.entryId)?.name ?? '（指空）' : null }
+    return { castle: pinOf('城堡'), clash: pinOf('撞号场景'), problems: r.problems }
+  })()`)
+  check('同批两份冒险内部日志编号相同：城堡的图钉指「城堡守卫」，撞号场景的图钉指「撞号日志」，互不覆盖', same.castle === '城堡守卫' && same.clash === '撞号日志', JSON.stringify(same))
 
   // ───── 11 搬层级（12-15）：拆成新图、单层图并入、一层搬到别的图 ─────
   const mv = await J(`(async () => {

@@ -55,7 +55,7 @@ interface Deps {
 const CANVAS = 4096
 
 /** 落地结果：临时编号 → 真编号（前端用它把预览里的节点对到建出来的图 / 层级）。 */
-export interface PlaceResult { first: string | null; maps: Record<string, string>; levels: Record<string, string>; atlases: Record<string, string>; sources: string[]; dropped: string[] }
+export interface PlaceResult { first: string | null; maps: Record<string, string>; levels: Record<string, string>; atlases: Record<string, string>; sources: string[]; dropped: string[]; /** 落地时发现的问题（例：图钉指的日志分不清是哪一份）：照实写，不阻止落地。 */ problems: string[] }
 
 const isKey = (r: Ref): r is { key: string } => 'key' in r
 
@@ -134,18 +134,28 @@ export function useMapImport(d: Deps) {
     }
     // ── 写 ──
     const before = d.snapshot()
-    const res: PlaceResult = { first: null, maps: {}, levels: {}, atlases: {}, sources: [], dropped: [] }
+    const res: PlaceResult = { first: null, maps: {}, levels: {}, atlases: {}, sources: [], dropped: [], problems: [] }
     const atlasId = (r: Ref): string => (isKey(r) ? res.atlases[r.key]! : r.id)
     const mapId = (r: Ref): string => (isKey(r) ? res.maps[r.key]! : r.id)
     const levelId = (r: Ref): string => (isKey(r) ? res.levels[r.key]! : r.id)
     try {
-      // 日志先进笔记库：编号撞了会换新编号，后面建 FVTT 场景时把场景里的地图笔记标记（Note.entryId）改指到落地编号
-      const noteIds: Record<string, string> = {}
-      for (const { source, entries } of journal) if (entries.length) Object.assign(noteIds, (await d.importJournal(JSON.stringify(entries), source)).ids)
-      const repin = (draft: SceneDraft): SceneDraft => {
+      // 日志先进笔记库：编号撞了会换新编号，后面建 FVTT 场景时把场景里的地图笔记标记（Note.entryId）改指到落地编号。
+      // 对照表按来源各记一份：同批两份冒险内部编号相同时，各自的图钉只指回自己那份的日志（P8-2 第三步）。
+      const noteIds = new Map<string, Record<string, string>>()
+      for (const { source, entries } of journal) if (entries.length) noteIds.set(source, (await d.importJournal(JSON.stringify(entries), source)).ids)
+      /** 图钉指的日志落地编号：先找同一来源（FVTT 冒险 / 同一份文件）；没有再找本批别的来源，只在恰好一份有这个编号时用；几份都有 = 分不清，不乱指。 */
+      const landed = (scene: string, entry: string): string | undefined => {
+        const own = noteIds.get(scene)?.[entry]
+        if (own) return own
+        const hits = [...noteIds].filter(([src]) => src !== scene).map(([, ids]) => ids[entry]).filter((x): x is string => !!x)
+        if (hits.length > 1) res.problems.push(`图钉指的日志「${entry}」在本批几份日志里都有，分不清是哪一份，没有改指`)
+        return hits.length === 1 ? hits[0] : undefined
+      }
+      const repin = (draft: SceneDraft, source: string): SceneDraft => {
         const notes = Array.isArray(draft.data.notes) ? draft.data.notes as Array<Record<string, unknown>> : null
-        if (!notes?.some((n) => typeof n.entryId === 'string' && noteIds[n.entryId] && noteIds[n.entryId] !== n.entryId)) return draft
-        return { ...draft, data: { ...draft.data, notes: notes.map((n) => (typeof n.entryId === 'string' && noteIds[n.entryId] ? { ...n, entryId: noteIds[n.entryId] } : n)) } }
+        if (!notes) return draft
+        const next = notes.map((n) => { const to = typeof n.entryId === 'string' ? landed(source, n.entryId) : undefined; return to && to !== n.entryId ? { ...n, entryId: to } : n })
+        return next.some((n, i) => n !== notes[i]) ? { ...draft, data: { ...draft.data, notes: next } } : draft
       }
       for (const at of plan.atlases) res.atlases[at.key] = await d.createAtlas(at.name)
       // 先上级后下级
@@ -161,7 +171,7 @@ export function useMapImport(d: Deps) {
         if (m.fvtt) {
           const draft = fvtt.get(m.fvtt.source)!.find((x) => x.data._id === m.fvtt!.scene)
           if (!draft) throw new Error(`FVTT 场景「${m.name}」没读出来`)
-          ;[id] = await d.importScenes([repin(draft)], target) as [string]
+          ;[id] = await d.importScenes([repin(draft, m.fvtt.source)], target) as [string]
           const native = a.vtt[m.fvtt.source]!.scenes.find((x) => x.id === m.fvtt!.scene)!.levels
           const got = levelsOf(d.byId.value.get(id)!)
           for (const l of mine.filter((x) => x.native)) res.levels[l.key] = (got.find((x) => x._id === l.native) ?? got[native.findIndex((x) => x.id === l.native)])!._id
