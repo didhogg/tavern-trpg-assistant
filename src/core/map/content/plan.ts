@@ -40,6 +40,8 @@ export type PlanPut =
   | { source: string; as: 'base'; map: { id: string }; level: { id: string } }
   /** FVTT 日志进笔记库。 */
   | { source: string; as: 'notes' }
+  /** FVTT 来源里一个场景是另一张图的玩家版（作者 mapParent）：它的底图写进那张图第一层的玩家版字段，不单建一张图。 */
+  | { source: string; as: 'player'; scene: string; map: Ref }
 
 export interface ImportPlan { atlases: PlanAtlas[]; maps: PlanMap[]; levels: PlanLevel[]; puts: PlanPut[] }
 
@@ -73,7 +75,12 @@ export function autoPlan(a: ImportAnalysis, target: AutoTarget, view: MapView): 
   // FVTT：每个场景一张图（场景自己的层级跟着来）；日志进笔记库
   for (const id of p.scenes) {
     const d = a.docs.find((x) => x.id === id)!
-    if (d.reader === 'fvtt') for (const sc of a.vtt[id]?.scenes ?? []) newMap(sc.name, { fvtt: { source: id, scene: sc.id } })
+    if (d.reader === 'fvtt') {
+      const made = new Map<string, Ref>()
+      const list = a.vtt[id]?.scenes ?? []
+      for (const sc of list) if (!sc.player || !list.some((x) => x.id === sc.player)) made.set(sc.id, newMap(sc.name, { fvtt: { source: id, scene: sc.id } }))
+      for (const sc of list) if (sc.player && made.has(sc.player)) plan.puts.push({ source: id, as: 'player', scene: sc.id, map: made.get(sc.player)! })
+    }
     else { const m = newMap(docName(id)); plan.levels.push({ key: key('level'), map: m, name: docName(id), uvtt: id }) } // UVTT：一份一张图
   }
   for (const id of p.journal) plan.puts.push({ source: id, as: 'notes' })
@@ -200,6 +207,11 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
     if (!topSource(put.source, what)) continue
     const d = docs.get(put.source)!
     if (put.as === 'notes') { if (!p.journal.includes(d.id)) out.push(`${what}里没有能进笔记库的日志`); continue }
+    if (put.as === 'player') {
+      if (!a.vtt[d.id]?.scenes.some((x) => x.id === put.scene)) { out.push(`${what}里没有这个玩家版场景`); continue }
+      if (!(isKey(put.map) ? pMaps.has(put.map.key) : scenes.has(put.map.id))) out.push(`${what}的玩家版要放的地图不存在`)
+      continue
+    }
     if (put.as === 'base') {
       if (!images.has(d.id)) { out.push(`${what}不是能当底图的图片`); continue }
       const s = scenes.get(put.map.id)
@@ -261,7 +273,7 @@ export function planView(a: ImportAnalysis, plan: ImportPlan, view: MapView): Pl
   const add = (id: string, x: Placed): void => { placedOf.set(id, [...(placedOf.get(id) ?? []), x]) }
   for (const m of plan.maps) if (m.fvtt) add(m.fvtt.source, { as: 'map', map: { key: m.key } })
   for (const l of plan.levels) { const id = l.base ?? l.uvtt; if (id) add(id, { as: 'level', map: l.map, level: { key: l.key } }) }
-  for (const put of plan.puts) add(put.source, put.as === 'notes' ? { as: 'notes' } : put.as === 'base' ? { as: 'base', map: put.map, level: put.level } : { as: 'data', map: put.map, level: put.level })
+  for (const put of plan.puts) add(put.source, put.as === 'notes' ? { as: 'notes' } : put.as === 'player' ? { as: 'map', map: put.map } : put.as === 'base' ? { as: 'base', map: put.map, level: put.level } : { as: 'data', map: put.map, level: put.level })
   const top = a.docs.filter((d) => !d.parent)
   const files: PlanFile[] = top.map((d) => ({ source: d.id, name: d.name, reader: d.reader, category: cat(d.id), deps: [...d.deps, ...a.docs.filter((x) => x.parent === d.id).map((x) => x.entry)], placed: placedOf.get(d.id) ?? [] }))
   // 右边：已有的图 + 待建的图，按同一份树逻辑（tree.ts treeOf）排

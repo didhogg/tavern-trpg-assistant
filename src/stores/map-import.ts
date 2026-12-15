@@ -211,6 +211,17 @@ export function useMapImport(d: Deps) {
       }
       // 已有层级换底图
       for (const put of plan.puts) if (put.as === 'base') { await d.setLevelImage(put.map.id, put.level.id, imageOf(put.source)); res.first ??= put.map.id }
+      // 玩家版（作者 mapParent）：那个场景的底图写进主图第一层的玩家版字段（链接 / 已在图片表的原样写；只在 FVTT 世界里的文件写明没带上）
+      for (const put of plan.puts) if (put.as === 'player') {
+        const draft = fvtt.get(put.source)?.find((x) => x.data._id === put.scene)
+        const lv = Array.isArray(draft?.data.levels) ? (draft!.data.levels as Array<{ background?: { src?: unknown } }>)[0] : undefined
+        const src = lv?.background?.src ?? (draft?.data.background as { src?: unknown } | undefined)?.src
+        const id = mapId(put.map)
+        const first = levelsOf(d.byId.value.get(id)!)[0]
+        if (typeof src !== 'string' || !src || !first) { res.problems.push(`玩家版「${String(draft?.data.name ?? put.scene)}」没有底图，没写`); continue }
+        if (!/^(https?:|trpg-asset\/)/.test(src)) { res.problems.push(`玩家版「${String(draft?.data.name)}」的底图 ${src} 是 FVTT 世界里的文件，没一起选进来`); continue }
+        await d.setPlayerImage(id, first._id, src)
+      }
       // 来源记录：每条来源的用途 = 它被分配到的地方；工程的依赖跟着工程的数据用途走；一处都没分配 = 不写
       const uses = new Map<string, SourceUse[]>()
       const use = (id: string, u: SourceUse): void => { const list = uses.get(id) ?? []; if (!list.some((x) => useKeyOf(x) === useKeyOf(u))) list.push(u); uses.set(id, list) }

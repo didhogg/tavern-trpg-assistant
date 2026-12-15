@@ -115,6 +115,21 @@ try {
   check('落地：11 个图钉都建出来了（冷启动、没预塞缓存），每个都指回 AitFR-AVT 的区块编号，不指日志', placed.notes.length === 11 && placed.notes.every((n) => n.ref?.corpus === 'AitFR-AVT' && areas.ids.includes(n.ref.area) && !n.entry), JSON.stringify(placed.notes.slice(0, 3)))
   check('落地：底图是网络链接（按库登记的图片根，和目录同一个地址），场景记着它是库里哪张图和全部候选地址', placed.bg.every((b) => b === avt.maps[0].url0) && placed.lib?.map === '03d' && placed.lib?.corpus === 'AitFR-AVT' && placed.lib?.urls?.length === avt.maps[0].urls, JSON.stringify({ bg: placed.bg, lib: placed.lib }))
   check('分析到确认落地：没下载地图大图（图片请求 0 次）', importHits === 0, imageHits.slice(0, 3).join(' | '))
+  if (hbtd) {
+    imageHits.length = 0
+    const hb = await J(`(async () => {
+      const a = await map.analyzeFrom(map.libraryLocation(${JSON.stringify(SET)}, 'adventure', 'HBTD'))
+      const r = await map.placePlan(a, map.autoPlan(a, { mode: 'new', atlas: { name: 'HBTD' }, parent: null, name: '' }))
+      await camp.flush()
+      const made = Object.values(r.maps).map((id) => map.scenes.find((x) => x._id === id))
+      return { problems: r.problems, maps: made.map((s) => ({ name: s.name, lib: s.flags?.['trpg-assistant']?.libraryMap?.map ?? null, type: s.flags?.['trpg-assistant']?.libraryMap?.imageType ?? null, bg: s.levels?.[0]?.background?.src ?? null, player: s.levels?.[0]?.flags?.['trpg-assistant']?.playerImage ?? s.levels?.[0]?.flags?.['trpg-assistant']?.player ?? null, levelFlags: s.levels?.[0]?.flags?.['trpg-assistant'] ?? null, notes: (s.notes ?? []).map((n) => n.flags?.['trpg-assistant']?.libRef?.area ?? null) })) }
+    })()`)
+    evidence.hbtd = hb
+    const main = hb.maps.find((m) => m.lib === '011')
+    check('HBTD 从库导入：6 张主图各一张地图，玩家版不单建图', hb.maps.length === 6 && hb.maps.every((m) => m.type === 'map'), JSON.stringify(hb).slice(0, 600))
+    check('HBTD 主图 011：5 个图钉都指回区块编号；玩家版写进它第一层的玩家版字段（也是链接）', main?.notes.length === 5 && main.notes.every(Boolean) && /^https?:/.test(main.player ?? '') && main.player !== main.bg, JSON.stringify(main))
+    check('HBTD 导入到落地：没下载地图大图', imageHits.length === 0, imageHits.slice(0, 3).join(' | '))
+  }
   evidence.walls = placed.walls
   console.log(`作者场景库补墙：${placed.walls} 道`)
   check('没有中途出错', !pageErrors.length, pageErrors.join(' | '))

@@ -32,7 +32,8 @@ export interface ImportAnalysis {
   problems: string[]
 }
 
-export interface VttContent { scenes: Array<{ id: string; name: string; levels: Array<{ id: string; name: string }> }>; journal: number }
+/** player：这个场景是同一份里另一个场景的玩家版（作者在库里明确写的 mapParent，导入时记在场景 flags 的 libraryMap 上），值 = 主图场景编号。 */
+export interface VttContent { scenes: Array<{ id: string; name: string; levels: Array<{ id: string; name: string }>; player?: string }>; journal: number }
 
 /** 没有读取器的原件：照样保存，状态如实写。 */
 export const NO_READER = 'none'
@@ -83,8 +84,14 @@ export async function analyzeImport(svc: MapContentService, inputs: readonly Imp
   for (const d of docs.filter((x) => x.reader === 'fvtt' && loaded[x.id])) {
     const l = loaded[d.id]!
     const scenes = l.items.some((i) => i.key === 'scenes') ? ((await svc.withItem(l, 'scenes')).objects.get('scenes') ?? []) : []
+    const libOf = (v: unknown): { map?: unknown; imageType?: unknown; parent?: unknown } | null => { const f = (v as { flags?: Record<string, { libraryMap?: unknown }> }).flags?.['trpg-assistant']?.libraryMap; return f && typeof f === 'object' ? f as { map?: unknown; imageType?: unknown; parent?: unknown } : null }
+    const mainOf = (v: unknown): string | undefined => {
+      const lib = libOf(v)
+      const parent = lib?.imageType === 'mapPlayer' && lib.parent && typeof lib.parent === 'object' ? (lib.parent as { id?: unknown }).id : undefined
+      return typeof parent === 'string' ? scenes.find((o) => libOf(o.value)?.imageType === 'map' && libOf(o.value)?.map === parent)?.id : undefined
+    }
     vtt[d.id] = {
-      scenes: scenes.map((o) => { const v = o.value as { name?: unknown; levels?: unknown }; return { id: o.id, name: typeof v.name === 'string' ? v.name : o.id, levels: (Array.isArray(v.levels) ? v.levels : []).filter((x): x is { _id: string; name?: unknown } => !!x && typeof x === 'object' && typeof (x as { _id?: unknown })._id === 'string').map((x) => ({ id: x._id, name: typeof x.name === 'string' ? x.name : x._id })) } }),
+      scenes: scenes.map((o) => { const v = o.value as { name?: unknown; levels?: unknown }; const main = mainOf(v); return { id: o.id, name: typeof v.name === 'string' ? v.name : o.id, levels: (Array.isArray(v.levels) ? v.levels : []).filter((x): x is { _id: string; name?: unknown } => !!x && typeof x === 'object' && typeof (x as { _id?: unknown })._id === 'string').map((x) => ({ id: x._id, name: typeof x.name === 'string' ? x.name : x._id })), ...(main ? { player: main } : {}) } }),
       journal: l.items.find((i) => i.key === 'journal')?.count ?? 0,
     }
   }

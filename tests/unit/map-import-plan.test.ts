@@ -153,3 +153,23 @@ describe('SVG 当底图的尺寸（P8-F3 回归修：读取器把宽高记在 at
     expect(svgSize({})).toBeNull()
   })
 })
+
+describe('玩家版（P8-2：作者 mapParent）', () => {
+  it('FVTT 来源里一个场景是另一个的玩家版：不单建图，计划成「玩家版放到主图」；主图不在这批 = 照样单建一张', () => {
+    const a = analysis()
+    a.vtt.F = { scenes: [{ id: 's1', name: '主图', levels: [{ id: 'L1', name: '地面' }] }, { id: 'sp', name: '主图（玩家版）', levels: [{ id: 'LP', name: '地面' }], player: 's1' }], journal: 0 }
+    const plan = autoPlan(only(a, ['F']), { mode: 'new', atlas: { name: '冒险' }, parent: null, name: '' }, view)
+    expect(plan.maps.map((m) => m.fvtt?.scene)).toEqual(['s1'])
+    const main = plan.maps[0]!.key
+    expect(plan.puts.filter((x) => x.as === 'player')).toEqual([{ source: 'F', as: 'player', scene: 'sp', map: { key: main } }])
+    expect(validatePlan(only(a, ['F']), plan, view)).toEqual([])
+    a.vtt.F = { scenes: [{ id: 'sp', name: '只有玩家版', levels: [], player: 's-missing' }], journal: 0 }
+    expect(autoPlan(only(a, ['F']), { mode: 'new', atlas: { name: '冒险' }, parent: null, name: '' }, view).maps.map((m) => m.fvtt?.scene)).toEqual(['sp'])
+  })
+  it('校验：玩家版场景不存在、主图不存在都报出来', () => {
+    const a = only(analysis(), ['F'])
+    const base = autoPlan(a, { mode: 'new', atlas: { name: '冒险' }, parent: null, name: '' }, view)
+    expect(validatePlan(a, { ...base, puts: [...base.puts, { source: 'F', as: 'player', scene: 'nope', map: { key: base.maps[0]!.key } }] }, view).join()).toContain('没有这个玩家版场景')
+    expect(validatePlan(a, { ...base, puts: [...base.puts, { source: 'F', as: 'player', scene: 's2', map: { id: 'gone' } }] }, view).join()).toContain('玩家版要放的地图不存在')
+  })
+})
