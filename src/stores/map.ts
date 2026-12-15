@@ -5,7 +5,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { mapViewOf } from './map-view'
-import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
+import { backgroundOf, playerImageOf, DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
 import { addFeatures, featureOrigin, kindLabel, selectKindOf, type LayerKind } from '../core/map/layers'
 import { anchorOf, drawItems, featureName, findFeature, layerGeoJson, layersOn, placeChain, projectLayer, putLayers, regionParents, scaleSceneLayers, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
 import { deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, setLayerVisible, type SpatialChange } from '../core/map/content/write'
@@ -1083,8 +1083,27 @@ export const useMapStore = defineStore('map', () => {
     libraryLocation: (set: string, prop: CorpusProp, corpus: string, maps?: string[]) => ({ kind: 'library' as const, pack: set, ref: corpusRef(prop, corpus, maps) }),
   }
 
+  /**
+   * 一层楼底图（或玩家版）实际要显示的图（P8-2：链接底图用的时候才取、取到缓存，P8-4/5 界面接它）：
+   *   图片表里的原件 = asset（原件在本机）；网址 = 按候选地址取（库里来的图带着库登记的全部候选地址），见 MapContentService.linkedImage；
+   *   没有底图 = none。不改存档。
+   */
+  async function levelImage(sceneId: string, levelId: string, opts: { player?: boolean; offline?: boolean } = {}) {
+    const s = byId.value.get(sceneId)
+    const l = s ? levelsOf(s).find((x) => x._id === levelId) : undefined
+    if (!s || !l) throw new Error('找不到这张图或这一层')
+    const src = opts.player ? playerImageOf(l) : backgroundOf(l)
+    if (!src) return { state: 'none' as const }
+    if (!/^https?:/i.test(src)) return { state: 'asset' as const, src }
+    const lib = (s.flags?.[MAP_FLAG] as { libraryMap?: { urls?: unknown } } | undefined)?.libraryMap
+    const more = lib && Array.isArray(lib.urls) ? lib.urls.filter((u): u is string => typeof u === 'string' && u !== src) : []
+    const content = app.svc().mapContent
+    if (!content) throw new Error('这个环境没有地图读取服务')
+    return content.linkedImage([src, ...(opts.player ? [] : more)], opts.offline ? { offline: true } : {})
+  }
+
   return {
-    ...libraryMaps,
+    ...libraryMaps, levelImage,
     ...useMapTransfers({raw,write,space,readOnly}), ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...shelf, ...pick, ...baseline, ...push, newerShown, kernelKey, editorState, editorPending, warmEditor,
     grid, gridOn, setGrid, measureRule, flushGrid, walls, templates, drawHistory, clearDrawHistory, drawFeature, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, radius, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,

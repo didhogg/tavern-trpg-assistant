@@ -49,6 +49,8 @@ const ctl = createServer(async (req, res) => {
   if (p.startsWith('/t3d/')) { try { return send(200, await readFile(T3D + p.slice(5)), p.endsWith('.json') ? 'application/json' : 'model/gltf-binary') } catch { return send(404, '', null) } }
   const m = /^\/tiles\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(p)
   if (m) return send(200, Buffer.concat([PNG, Buffer.from(`TILE ${m[1]}/${m[2]}/${m[3]}`)]), 'image/png')
+  if (p === '/img/base.png' || p === '/img/late.png') return send(200, PNG, 'image/png')
+  if (p === '/img/fake.png') return send(200, 'not an image', 'image/png')
   if (p === '/tiles/tilejson.json') return send(200, JSON.stringify({ tilejson: '3.0.0', tiles: [`${base}tiles/{z}/{x}/{y}.png`], minzoom: 0, maxzoom: 6, bounds: [-180, -85, 180, 85], attribution: '© 受控测试瓦片' }), 'application/json')
   send(404, '', null)
 })
@@ -61,7 +63,9 @@ const ctx = await browser.launchPersistentContext(freshFromBase(engine, 'p8-2-on
 const page = await ctx.newPage()
 page.setDefaultTimeout(90_000)
 const pageErrors = [], consoleText = []
-page.on('pageerror', (e) => pageErrors.push(String(e.message ?? e).slice(0, 300)))
+let offline = false
+const offlineErrors = []
+page.on('pageerror', (e) => (offline ? offlineErrors : pageErrors).push(String(e.message ?? e).slice(0, 300)))
 page.on('console', (m) => consoleText.push(m.text()))
 const results = []
 const evidence = { controlled: {}, external: {} }
@@ -116,9 +120,9 @@ try {
   })()`)
   slowRelease?.()
   check('取消：正在下载的请求停下、这次分析作废', /rejected/.test(cancel) && /取消|abort/i.test(cancel), cancel)
-  await ctx.setOffline(true)
+  offline = true; await ctx.setOffline(true)
   const off = await from({ kind: 'url', url: `${base}ok/towns.geojson` })
-  await ctx.setOffline(false)
+  await ctx.setOffline(false); offline = false
   check('断网：访问失败，写明这台设备没联网', off.kind === 'AccessError' && /没联网|连不上/.test(off.error), JSON.stringify(off))
 
   // ───── 假令牌：哪里都不出现 ─────
@@ -164,10 +168,10 @@ try {
   check('离线：缓存里有的给、没有的列成缺块并写原因', wide.tiles.length === 16 && wide.tiles.filter((t) => t.state === 'missing').length === 16 && /离线/.test(wide.tiles[0].reason), JSON.stringify(wide).slice(0, 300))
   const tooBig = await J(`map.serviceTiles(${JSON.stringify(tileMap.src)}, { west: -180, south: -85, east: 180, north: 85 }, 6).then(() => null, (e) => e.message)`)
   check('没有范围限制的大请求：拒绝（不整站抓），写明上限', /上限/.test(tooBig ?? ''), String(tooBig))
-  await ctx.setOffline(true)
+  offline = true; await ctx.setOffline(true)
   const offRead = await read({ west: 10, south: 10, east: 20, north: 20 }, 3)
   const offMiss = await read({ west: -20, south: -20, east: -10, north: -10 }, 3)
-  await ctx.setOffline(false)
+  await ctx.setOffline(false); offline = false
   check('真断网：缓存过的一块照样有，没缓存的缺块写明没联网', offRead.tiles[0]?.state === 'cached' && offMiss.tiles[0]?.state === 'missing' && /没联网|连不上/.test(offMiss.tiles[0].reason), JSON.stringify([offRead, offMiss]))
 
   hits.length = 0
@@ -185,6 +189,46 @@ try {
   await J(`(async () => { map.open(${JSON.stringify(tileMap.id)}); await new Promise((r) => setTimeout(r, 1500)); return true })()`)
   const reopened = await read({ west: 10, south: 10, east: 20, north: 20 }, 3)
   check('刷新后打开瓦片图：不联网，之前取过的瓦片从缓存拿', hits.length === 0 && reopened.tiles[0]?.state === 'cached', JSON.stringify({ hits, reopened }))
+
+  // ───── 链接底图：确认导入不取图，用的时候才取、缓存、离线可用（驾驶员 12-15） ─────
+  const scene = (id, src) => ({ _id: id, name: `链接底图 ${id}`, width: 1000, height: 800, grid: { size: 100 }, levels: [{ _id: `lvl${id}`.padEnd(16, '0').slice(0, 16), name: '一层', background: { src } }] })
+  const LINK = JSON.stringify([scene('scnLinkA00000000', `${base}img/base.png`), scene('scnLinkB00000000', `${base}img/late.png`), scene('scnLinkC00000000', `${base}img/fake.png`)])
+  // 只量后端：导入期间切到别的页（地图树缩略图是界面在「用」图，P8-4 再核对）
+  await page.locator('.trpg-window nav').getByRole('button', { name: '库', exact: true }).click(); await settle(600)
+  hits.length = 0
+  const linked = await J(`(async () => {
+    const a = await map.analyzeFiles([{ path: 'linked-scenes.json', file: new Blob([${JSON.stringify(LINK)}]) }])
+    const r = await map.placePlan(a, map.autoPlan(a, { mode: 'new', atlas: { name: '链接底图' }, parent: null, name: '' }))
+    await camp.flush()
+    const ids = Object.values(r.maps)
+    const sc = ids.map((id) => map.scenes.find((x) => x._id === id))
+    return sc.map((s) => ({ id: s._id, name: s.name, level: s.levels[0]._id, src: s.levels[0].background?.src ?? null, w: s.width }))
+  })()`)
+  const byName = (n) => linked.find((x) => x.name === n)
+  const A = byName('链接底图 scnLinkA00000000'), B = byName('链接底图 scnLinkB00000000'), C = byName('链接底图 scnLinkC00000000')
+  check('链接底图直接导入：底图就是网址，场景尺寸照原件，分析到确认落地原图请求 0 次', linked.length === 3 && A?.src === `${base}img/base.png` && A.w === 1000 && !hits.some((h) => h.startsWith('/img/')), JSON.stringify({ linked, hits }))
+  const img = (s, opts = {}) => J(`map.levelImage(${JSON.stringify(s.id)}, ${JSON.stringify(s.level)}, ${JSON.stringify(opts)}).then(async (r) => ({ state: r.state, size: r.blob?.size ?? null, type: r.blob?.type ?? null, reasons: r.reasons ?? null }))`)
+  hits.length = 0
+  const first = await img(A)
+  check('第一次使用：自动联网取图（1 次请求），确认是图片后进缓存', first.state === 'fetched' && first.type === 'image/png' && hits.filter((h) => h === '/img/base.png').length === 1, JSON.stringify({ first, hits }))
+  hits.length = 0
+  const again2 = await img(A)
+  const many = await J(`Promise.all([1, 2, 3].map(() => map.levelImage(${JSON.stringify(B.id)}, ${JSON.stringify(B.level)}))).then((rs) => rs.map((r) => r.state))`)
+  check('再用：从缓存拿不联网；同一张图同时要三次只取一次', again2.state === 'cached' && hits.filter((h) => h === '/img/base.png').length === 0 && hits.filter((h) => h === '/img/late.png').length === 1 && many.filter((x) => x === 'fetched').length >= 1, JSON.stringify({ again2, many, hits }))
+  const fake = await img(C)
+  check('返回的不是图片：不存，写明原因（下次再要会重试）', fake.state === 'missing' && /不是图片/.test(fake.reasons?.join() ?? ''), JSON.stringify(fake))
+  // 断网重开：缓存过的照样有；没缓存的写明缺，联网后重试取到
+  const D = linked.length ? await J(`(async () => { const a = await map.analyzeFiles([{ path: 'late.json', file: new Blob([${JSON.stringify(JSON.stringify([scene('scnLinkD00000000', `${base}img/late.png?v=d`)]))}]) }]); const r = await map.placePlan(a, map.autoPlan(a, { mode: 'new', atlas: { name: '链接底图' }, parent: null, name: '' })); await camp.flush(); const s = map.scenes.find((x) => x._id === r.first); return { id: s._id, level: s.levels[0]._id } })()`) : null
+  await page.reload(); await boot()
+  offline = true; await ctx.setOffline(true)
+  await toMap()
+  const offA = await img(A)
+  const offD = await img(D)
+  await ctx.setOffline(false); offline = false
+  const onD = await img(D)
+  check('断网重开：取过的底图从缓存显示；没取过的写明缺（地图还在），联网后再要就取到', offA.state === 'cached' && offD.state === 'missing' && onD.state === 'fetched', JSON.stringify({ offA, offD, onD }))
+  const stillThere = await J(`map.scenes.some((x) => x._id === ${JSON.stringify(D.id)})`)
+  check('取图失败不影响地图本身', stillThere)
 
   // ───── 外网（公开、无凭据） ─────
   if (external) {
@@ -207,7 +251,7 @@ try {
   await page.screenshot({ path: `${out}/${engine}-error.png` }).catch(() => {})
 } finally {
   const pass = results.filter((r) => r.ok).length
-  await writeFile(`${out}/result-${engine}.json`, JSON.stringify({ engine, external, pass, total: results.length, results, evidence }, null, 1))
+  await writeFile(`${out}/result-${engine}.json`, JSON.stringify({ engine, external, pass, total: results.length, results, evidence, offlineErrors }, null, 1))
   console.log(`${engine} 在线来源：${pass}/${results.length}${pass === results.length ? ' ALL PASS' : ''}`)
   clearTimeout(killer); slowRelease?.(); await ctx.close(); server.close(); ctl.close(); process.exit(pass === results.length ? 0 : 1)
 }

@@ -13,11 +13,16 @@ import { drawerOf } from './drawing'
 import { fetchBytes, type NetOptions } from './net'
 import { shownUrl } from '../sources/records'
 import { tileKey, tilesIn, tileUrl, type LngLatBox, type TileId } from './tiles'
+import { sniffImageMime } from '../../files/images'
 import type { TileService } from '../sources/builders/tiles'
 
 /** 一块瓦片的结果：已缓存 / 刚取到（已存进读取缓存）/ 缺（离线没缓存、取不到），缺的写原因。 */
 export interface TileResult { id: string; tile: TileId; state: 'cached' | 'fetched' | 'missing'; bytes?: Blob; reason?: string; url: string }
 export interface TilesRead { service: TileService; attribution: string | null; tiles: TileResult[]; problems: string[] }
+/** 链接底图取到的结果：cached = 读取缓存里就有（不联网）；fetched = 刚联网取到并存进缓存；missing = 没有（离线没缓存、地址失效、不是图片），写原因、可重试。 */
+export type LinkedImage = { state: 'cached' | 'fetched'; blob: Blob; url: string; from: string } | { state: 'missing'; url: string; reasons: string[] }
+/** 链接底图在读取缓存里的位置（缓存库 objects 表，可整个删掉；不进存档、不进导出包）。 */
+const LINKED = { key: 'linked-images', item: 'image' }
 
 const PAGE = 5000
 /** 报不出有没有几何的子层，状态只看这么多个对象。 */
@@ -60,6 +65,7 @@ export class MapContentService {
   private access: SourceAccess | null = null
   private loaded = new Map<string, Promise<LoadedSource>>()
   private jobs = new Set<number>()
+  private linking = new Map<string, Promise<LinkedImage>>()
   /** 起过几次后台线程（验收：关窗重开不重复起）。 */
   workerStarts = 0
 
@@ -229,6 +235,39 @@ export class MapContentService {
     }
     return { service, attribution: service.attribution, tiles: out, problems: [...(it?.problems ?? []), ...problems] }
   }
+  /**
+   * 链接底图（P8-2，驾驶员 12-15：底图可以只是链接，用的时候联网取、缓存到本地）：urls = 一张图的候选地址（第一个 = 存档里记的那个）。
+   *   先看读取缓存（按第一个地址记），有就直接用、不联网；没有再按顺序联网取，确认真是图片（看文件头，不信服务器自报类型）后存进缓存。
+   *   同一张图同时被要几次只取一次。offline = 只看缓存。都取不到 = missing，原因逐个写，地图定义和用户修改不受影响，下次再要会重试。
+   */
+  linkedImage(urls: readonly string[], opts: { offline?: boolean; net?: NetOptions } = {}): Promise<LinkedImage> {
+    const key = urls[0]
+    if (!key) return Promise.resolve({ state: 'missing', url: '', reasons: ['没有图片地址'] })
+    const live = this.linking.get(key)
+    if (live && !opts.offline) return live
+    const run = (async (): Promise<LinkedImage> => {
+      const cache = this.acc().cache
+      const hit = (await cache.objects.get([LINKED.key, LINKED.item, key]))?.value as { data?: ArrayBuffer; type?: string; from?: string } | undefined
+      if (hit?.data) return { state: 'cached', blob: new Blob([hit.data], { type: hit.type ?? '' }), url: key, from: hit.from ?? key }
+      if (opts.offline) return { state: 'missing', url: key, reasons: ['离线，读取缓存里没有这张图'] }
+      const reasons: string[] = []
+      for (const u of urls) {
+        try {
+          const blob = await fetchBytes(u, { ...(opts.net ?? {}), accept: 'any' })
+          const data = await blob.arrayBuffer()
+          const type = sniffImageMime(new Uint8Array(data.slice(0, 32)))
+          if (!type) { reasons.push(`「${shownUrl(u)}」返回的不是图片（${blob.type || '类型不明'}）`); continue }
+          await cache.objects.put({ key: LINKED.key, item: LINKED.item, id: key, seq: Date.now(), value: { data, type, from: u, at: Date.now() } })
+          return { state: 'fetched', blob: new Blob([data], { type }), url: key, from: u }
+        } catch (error) { reasons.push(`「${shownUrl(u)}」：${error instanceof Error ? error.message : String(error)}`) }
+      }
+      return { state: 'missing', url: key, reasons }
+    })()
+    if (!opts.offline) { this.linking.set(key, run); void run.finally(() => this.linking.delete(key)) }
+    return run
+  }
+  /** 链接底图在不在读取缓存里（不联网）。 */
+  async linkedCached(url: string): Promise<boolean> { return !!(await this.acc().cache.objects.get([LINKED.key, LINKED.item, url])) }
   /** 只清内存里的读取结果（缓存库不动）。 */
   forget(): void { this.loaded.clear() }
   close(): void { this.client?.close(); this.client = null; this.access?.close(); this.access = null; this.loaded.clear() }
