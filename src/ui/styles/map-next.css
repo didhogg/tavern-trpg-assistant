@@ -104,6 +104,16 @@ button.mn-card:disabled span { color: inherit; }
 .mn-locate { position: absolute; z-index: 4; right: 10px; bottom: 8px; border-radius: var(--r-pill); }
 .mn-scale { position: absolute; z-index: 4; left: 10px; bottom: 8px; height: 26px; display: inline-flex; align-items: center; padding: 0 var(--sp-3); border-radius: var(--r-pill); font-size: var(--fs-xs); color: var(--text2); background: color-mix(in srgb, var(--surface) 94%, transparent); border: var(--border) solid var(--line); }
 
+/* 画布宿主（1B-①）：铺满画布区，压在药丸、缩放柱、比例胶囊之下 */
+.mn-canvas { position: absolute; inset: 0; z-index: 1; background: var(--bg-sunk); }
+.mn-canvas__leaflet { position: absolute; inset: 0; background: var(--bg-sunk); outline: none; }
+.mn-canvas__loading { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: var(--sp-3); color: var(--text2); font-size: var(--fs-sm); pointer-events: none; }
+.mn-canvas__fail { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; padding: var(--sp-4); }
+.mn-canvas__fail .mn-card { max-width: 340px; }
+.mn-spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--primary); animation: mn-spin var(--dur-spin) linear infinite; }
+@keyframes mn-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mn-spin { animation-duration: 3s; } }
+
 /* 左栏平铺清单（Q1） */
 .mn-left { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .mn-left__tabs { flex: none; display: flex; align-items: center; justify-content: space-between; padding: var(--sp-2) var(--sp-2) 0 var(--sp-3); border-bottom: var(--border) solid var(--line); }
