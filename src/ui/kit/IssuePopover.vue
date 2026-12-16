@@ -5,7 +5,7 @@ import Icon from './Icon.vue'
 
 /**
  * 弹窗外的 `[!]` 问题小窗（P8-F3 设计 M10，全插件统一）：点 [!] 打开；鼠标移进小窗不消失、可点里面的按钮；
- * 鼠标离开 [!] 和小窗两处才收起；Esc 立刻收起；触屏点 [!] 开 / 关，点小窗外关。每条问题可带直达修复的按钮。
+ * 鼠标离开 [!] 和小窗两处才收起；Esc 立刻收起并把焦点还给 [!]；触屏点 [!] 开 / 关，点小窗外或右上 × 关（设计 v6 §5.3 C1）。每条问题可带直达修复的按钮。
  */
 export interface IssueAction { label: string; run: () => void; testid?: string }
 export interface Issue { text: string; actions?: IssueAction[] }
@@ -33,7 +33,9 @@ function act(a: IssueAction): void { open.value = false; a.run() }
     </PopoverTrigger>
     <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
       <PopoverContent class="trpg-help-card trpg-issue-card" :side="side ?? 'bottom'" align="start" :side-offset="6" :collision-padding="10" data-testid="issue-popover" @pointerenter="stay" @pointerleave="leave">
-        <div class="trpg-help-card__title"><Icon name="warning" :size="14" /> {{ title }}</div>
+        <div class="trpg-help-card__title trpg-issue-card__head"><Icon name="warning" :size="14" /> <span>{{ title }}</span>
+          <button class="trpg-icon-btn trpg-issue-card__x" type="button" aria-label="关闭" data-testid="issue-popover-close" @click="open = false"><Icon name="x" :size="14" /></button>
+        </div>
         <div class="trpg-help-card__body">
           <div v-for="(x, i) in issues" :key="i" class="trpg-issue">
             <p>{{ x.text }}</p>

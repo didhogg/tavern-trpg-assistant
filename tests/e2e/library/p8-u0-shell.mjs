@@ -158,7 +158,7 @@ try {
   const shown = await tid('fx-tab-body').locator('div').count()
   check('标签内容收到搜索字（只剩含 1 的项）', shown > 0 && shown < 40, String(shown))
   await tid('map-left-tab-maps').click(); await settle(300)
-  check('切回 [地图]：搜索框是空的（各标签各记各的），头部是集名', (await tid('map-left-search').inputValue()) === '' && (await has('map-atlas-switch')))
+  check('切回 [地图]：搜索框是空的（各标签各记各的），树里有集行', (await tid('map-left-search').inputValue()) === '' && (await has('map-atlas-row')))
   await tid('map-left-tab-fx-tab').click(); await settle(300)
   check('再回假标签：搜索字还在', (await tid('map-left-search').inputValue()) === '1')
   await tid('map-left-search').fill(''); await settle(300)

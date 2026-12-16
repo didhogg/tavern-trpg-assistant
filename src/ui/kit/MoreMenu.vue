@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { inject, ref } from 'vue'
 import {
-  DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from 'reka-ui'
 import Icon from './Icon.vue'
 
@@ -19,6 +19,8 @@ export interface MenuItem {
   hint?: string
   /** 这一项前面画一条分隔线（分组）。 */
   sep?: boolean
+  /** 二级菜单（「整理层级位置 ▸」那种）：给了就是一组子项，选子项时交回子项的 key。 */
+  children?: MenuItem[]
 }
 
 /** text：触发按钮写字（「换一种写法 ▾」）；不给就是 ⋯ 图标。 */
@@ -44,7 +46,25 @@ function onCloseAutoFocus(event: Event): void {
       <DropdownMenuContent class="trpg-dropdown" align="end" :side-offset="4" :collision-padding="8" @close-auto-focus="onCloseAutoFocus">
         <template v-for="item in items" :key="item.key">
         <DropdownMenuSeparator v-if="item.sep" class="trpg-dropdown__sep" />
+        <DropdownMenuSub v-if="item.children?.length">
+          <DropdownMenuSubTrigger class="trpg-dropdown__item" :disabled="item.disabled" :data-testid="testid ? `${testid}-${item.key}` : undefined">
+            <span class="trpg-dropdown__label"><Icon v-if="item.icon" :name="item.icon" :size="15" />{{ item.label }}</span>
+            <Icon name="caret-right" :size="14" />
+          </DropdownMenuSubTrigger>
+          <DropdownMenuPortal :to="portalTarget">
+            <DropdownMenuSubContent class="trpg-dropdown" :side-offset="2" :collision-padding="8">
+              <template v-for="sub in item.children" :key="sub.key">
+                <DropdownMenuSeparator v-if="sub.sep" class="trpg-dropdown__sep" />
+                <DropdownMenuItem class="trpg-dropdown__item" :class="{ 'trpg-dropdown__item--danger': sub.danger }" :disabled="sub.disabled" @select="$emit('select', sub.key)">
+                  <span class="trpg-dropdown__label"><Icon v-if="sub.icon" :name="sub.icon" :size="15" />{{ sub.label }}</span>
+                  <span v-if="sub.disabled && sub.reason" class="trpg-dropdown__reason">{{ sub.reason }}</span>
+                </DropdownMenuItem>
+              </template>
+            </DropdownMenuSubContent>
+          </DropdownMenuPortal>
+        </DropdownMenuSub>
         <DropdownMenuItem
+          v-else
           class="trpg-dropdown__item"
           :class="{ 'trpg-dropdown__item--danger': item.danger }"
           :disabled="item.disabled"

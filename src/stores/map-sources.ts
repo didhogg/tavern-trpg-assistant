@@ -11,7 +11,7 @@ import type { useAppStore } from './app'
 import { boundsOf, featureName, type Bounds, type MapLayer } from '../core/map/layers'
 import { editIdsOf, legacyViews, parseSourceLayerId, sourceViews, type LoadedSource } from '../core/map/content/views'
 import { NeedsBuild } from '../core/map/content/service'
-import { mapCatalog, type MapCatalog } from '../core/map/content/catalog'
+import { mapCatalog, mapCatalogs, type MapCatalog } from '../core/map/content/catalog'
 import { READERS } from '../core/map/sources/registry'
 import { purgeLayer as purgeLayerOp, restoreLayer as restoreLayerOp } from '../core/map/content/write'
 import { DELETED, editKey, readSources, type SourceDoc } from '../core/map/sources/records'
@@ -308,12 +308,10 @@ export function useMapSources(d: Deps) {
       }
     }
   }
-  /** 本战役里一张图的内容目录（同步，按已打开的目录算；没打开的来源 state = closed）。 */
-  function catalog(sceneId: string): MapCatalog | null {
-    const scene = d.scenes.value.find((x) => x._id === sceneId)
-    if (!scene) return null
-    return mapCatalog({ scene, scenes: d.scenes.value, layers: isObject(d.raw.value) ? d.raw.value.layers : undefined, sources: sources.value, loaded: (id) => loadedSources.value.get(id), error: (id) => sourceErrors.value.get(id), fixedOf })
-  }
+  /** 本战役全部图的内容目录（同步，按已打开的目录算；没打开的来源 state = closed）。左栏树的份数 / 状态和「文件与数据」都读这一份。 */
+  const catalogs = computed(() => mapCatalogs({ scenes: d.scenes.value, layers: isObject(d.raw.value) ? d.raw.value.layers : undefined, sources: sources.value, loaded: (id) => loadedSources.value.get(id), error: (id) => sourceErrors.value.get(id), fixedOf }))
+  /** 本战役里一张图的内容目录。 */
+  const catalog = (sceneId: string): MapCatalog | null => catalogs.value.get(sceneId) ?? null
   // 书架某一版：用那一版自己的文档；读取目录按「版本|来源」分开记，不和本战役、别的版本串
   const versionLoaded = shallowRef(new Map<string, LoadedSource>())
   const versionErrors = shallowRef(new Map<string, { message: string; needsBuild: boolean }>())
@@ -333,5 +331,5 @@ export function useMapSources(d: Deps) {
     return mapCatalog({ scene, scenes: [scene], layers: docs.layers, sources: readSources(docs).sources, loaded: (id) => versionLoaded.value.get(`${version}|${id}`), error: (id) => versionErrors.value.get(`${version}|${id}`), fixedOf })
   }
 
-  return { layerInfo, layerFiles, catalog, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, serviceTiles, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
+  return { layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, serviceTiles, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
 }

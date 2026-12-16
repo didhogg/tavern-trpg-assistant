@@ -55,6 +55,10 @@
 .map-side__body { flex: 1 1 auto; min-height: 0; overflow: auto; } /* 栏里唯一的滚动区：滚动位置按标签记本机（UNIT 0） */
 .map-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px 4px; color: var(--text2); font-size: var(--fs-sm); }
 .map-input.map-filter { margin: 8px 10px 0; width: calc(100% - 20px); } /* .map-input 在后面写了 width:100%，要压过它 */
+/* P8-3 B1：搜索框和右边的 [⇅] 一行（设计 v6 D05）；没有右侧按钮的标签照旧占满 */
+.map-filter-row { display: flex; align-items: center; gap: 2px; margin: 8px 10px 0; }
+.map-filter-row > .map-input.map-filter { margin: 0; flex: 1 1 auto; width: auto; min-width: 0; }
+.map-filter__aside { flex: none; }
 .map-tree { padding: 0 4px 6px; }
 .map-row { display: flex; align-items: center; gap: 2px; min-height: 36px; border-radius: var(--r-sm); }
 .map-row:hover { background: var(--bg-hover); }
@@ -372,7 +376,7 @@
 
 /* ── 同构地图树（P8-F3 前端①，设计 M09 / M11）── */
 .map-ttree__bar { display: flex; align-items: center; gap: 6px; justify-content: flex-end; padding: 2px 0 4px; }
-.map-tnode { position: relative; display: flex; align-items: center; gap: 2px; min-height: 34px; border-radius: var(--r-sm); }
+.map-tnode { position: relative; display: flex; align-items: center; gap: 2px; min-height: 34px; border-radius: var(--r-sm); padding-left: calc(var(--depth, 0) * var(--tree-indent)); }
 .map-tnode:hover { background: var(--bg-hover); }
 .map-tnode[data-current='true'] { background: var(--primary-tint); }
 .map-tnode[data-muted='true'] .map-tnode__name { color: var(--text3); }
@@ -387,6 +391,42 @@
 .map-tnode__badge[data-tone='ok'] { color: var(--text2); }
 .map-tnode__zones { position: absolute; right: 36px; top: 50%; transform: translateY(-50%); display: flex; gap: 4px; z-index: 2; }
 .map-tnode__zone { font-size: var(--fs-xs); padding: 4px 8px; border-radius: var(--r-sm); background: var(--primary); color: var(--surface); box-shadow: var(--shadow-sm, 0 1px 3px rgba(0,0,0,.2)); }
+/* P8-3 B1（设计 v6 §5.3 C1–C2）：份数 / 当前 = 不画框的小灰字；三分区落点指示；超过 4 级的浅竖线；拖起来的那一行半透明 */
+.map-tnode__badge[data-tone='quiet'] { padding: 0 2px; border: 0; background: none; color: var(--text3); font-size: 11px; }
+button.map-tnode__badge[data-tone='quiet'] { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+button.map-tnode__badge[data-tone='quiet']:hover { color: var(--text); }
+.map-tnode[data-dragging='true'] { opacity: .45; }
+.map-tnode[data-drop='inside'] { background: var(--primary-tint); box-shadow: inset 0 0 0 1px var(--primary); }
+.map-tnode[data-drop='before']::before, .map-tnode[data-drop='after']::after {
+  content: ''; position: absolute; left: calc(var(--depth, 0) * var(--tree-indent) + 22px); right: 4px; height: 2px; background: var(--primary); border-radius: 1px; pointer-events: none; z-index: 2;
+}
+.map-tnode[data-drop='before']::before { top: -1px; }
+.map-tnode[data-drop='after']::after { bottom: -1px; }
+.map-tnode__drop-hint { position: absolute; right: 36px; top: 50%; transform: translateY(-50%); padding: 1px 6px; border-radius: var(--r-sm); background: var(--surface); color: var(--primary-text); border: 1px solid var(--primary-tint-line); font-size: 11px; white-space: nowrap; pointer-events: none; z-index: 3; }
+.map-tnode[data-drop='before'] .map-tnode__drop-hint { top: 0; }
+.map-tnode[data-drop='after'] .map-tnode__drop-hint { top: 100%; }
+.map-tnode__deep { flex: none; align-self: stretch; margin: 2px 0; background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 4px); }
+/* 挤的时候谁先让位（P8-3 B1）：份数小字先缩（可以缩没）；名字按钮至少留图标 + 两三个字，长名在里面省略、不把行撑宽；
+   状态字在名字外面：左栏地图树里都是短字（N层 / 仅数据 / 空白 / 缺少原版 / N图）不截断，别的树（文件与数据）里的长说明可以省略 */
+.map-tnode { --tree-indent: 10px; }
+.map-tnode > .map-row__twist { width: 18px; }
+.map-tnode__grip { width: 14px; }
+.map-tnode .map-row__label { min-width: 2em; }
+.map-tnode__name { min-width: calc(2em + 20px); overflow: hidden; }
+.map-tnode__meta { flex: 0 1 auto; min-width: 0; padding-right: 2px; }
+.map-tree .map-tnode__meta { flex: none; } /* 左栏地图树的状态字都很短，名字先省略 */
+.map-tnode__badge[data-tone='quiet'] { flex: none; } /* 份数和当前圆点不让位（名字先省略） */
+.map-tnode > .trpg-issue-btn, .map-tnode > .trpg-more, .map-tnode__grip { flex: none; }
+/* 窄屏：每级缩进、展开箭头、名字最小宽都收窄（左栏是盖层，宽度有限；名字悬停仍看完整路径） */
+.trpg-window[data-layout='narrow'] .map-tnode { --tree-indent: 9px; }
+.trpg-window[data-layout='narrow'] .map-tnode > .map-row__twist { width: 16px; }
+/* 触屏拖不了（浏览器拖放不支持触摸）：拖动柄不占地方，整理全走 [⋯]（设计 v6 §5.3 C2 / 红线 8） */
+@media (pointer: coarse) { .map-tnode__grip { display: none; } }
+/* 鼠标操作的窄窗：树行里的 [!] 和 [⋯] 不必撑到触控 44 宽（触屏仍是 44） */
+@media (pointer: fine) {
+  .trpg-window[data-layout='narrow'] .map-tnode .trpg-issue-btn { min-width: 26px; }
+  .trpg-window[data-layout='narrow'] .map-tnode .trpg-more { width: 30px; }
+}
 
 /* ── 导入工作台（P8-F3 前端①，设计 P01）── */
 .map-wb { container-type: inline-size; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
@@ -519,3 +559,8 @@
 /* ── P8-3 A2：半成品离开确认（D03-0，严格两键） ── */
 .map-leave .trpg-confirm__message { display: flex; gap: 8px; align-items: flex-start; }
 .map-leave__icon { flex: none; margin-top: 2px; color: var(--warn-text); }
+/* P8-3 B1：从左栏「2份」/ 整图共用点进地图设置「文件与数据」时，定位的那一组 */
+.map-tnode[data-focus='true'] { box-shadow: inset 3px 0 0 var(--primary); background: var(--primary-tint); }
+.map-tnode__hit { background: var(--primary-tint); color: var(--primary-text); border-radius: 2px; padding: 0 1px; }
+/* 当前看的这一层：整行底色 + 左边一道主色竖条（D05 画的 ● 在 208 宽的左栏里放不下，改成竖条，不占宽度） */
+.map-tnode[data-kind='level'][data-current='true'] { box-shadow: inset 3px 0 0 var(--primary); }

@@ -48,6 +48,15 @@ const menuPick = async (trigger, label) => { await trigger.click(); await settle
 const planFile = (name) => tid('map-plan-file').filter({ hasText: name }).first()
 const planNode = (name) => tid('map-plan-tree').locator('.map-tnode', { has: page.locator('.map-row__label', { hasText: new RegExp(`^${name}$`) }) }).first()
 const treeRow = (name) => tid('map-tree').locator('.map-tnode', { has: page.locator('.map-row__label', { hasText: new RegExp(`^${name}$`) }) }).first()
+/** 左栏树的三分区拖放（B1）：拖到目标行的 frac 高度处（0.5 = 中段）放下。 */
+async function dragTo(grip, target, frac = 0.5) {
+  const dt = await page.evaluateHandle(() => new DataTransfer())
+  const b = await target.boundingBox()
+  const at = { dataTransfer: dt, clientX: b.x + b.width / 2, clientY: b.y + b.height * frac }
+  await grip.dispatchEvent('dragstart', { dataTransfer: dt }); await settle(100)
+  await target.dispatchEvent('dragover', at); await settle(200)
+  await target.dispatchEvent('drop', at); await settle(500)
+}
 /** HTML5 拖放：按下抓手 → 拖到目标行上（出落点按钮）→ 放在落点按钮上（zone 不给 = 放在行上）。 */
 async function drag(grip, target, zone) {
   const dt = await page.evaluateHandle(() => new DataTransfer())
@@ -203,16 +212,22 @@ try {
 
   // ───── V20 左栏树：搬层级 / 拆成新图 / 并入（拖放 + 菜单），刷新后还在 ─────
   check('左栏：多层图展开出层级行', (await treeRow('夜晚').count()) === 1)
-  await drag(treeRow('夜晚').locator('.map-tnode__grip'), treeRow('深水城'), '搬到这张图')
+  await dragTo(treeRow('夜晚').locator('.map-tnode__grip'), treeRow('深水城'))
   const v20a = await J(`(() => ({ a: map.scenes.find(s => s.name === 'Amzarbreach')?.levels?.length, d: map.scenes.find(s => s.name === '深水城')?.levels?.map(l => l.name) }))()`)
   check('V20 拖「夜晚」层到「深水城」：原图剩 1 层，深水城多一层', v20a.a === 1 && v20a.d?.includes('夜晚'), JSON.stringify(v20a))
   await menuPick(treeRow('夜晚').locator('[data-testid="map-level-more"]'), '拆成独立地图…')
   await tid('map-name-input').fill('夜之城'); await tid('map-name-ok').click(); await settle(1200)
   check('V20 菜单「拆成独立地图」：出现新图「夜之城」，深水城回到 1 层', !!(await byName('夜之城')) && (await byName('深水城'))?.levels.length === 1)
-  await drag(treeRow('夜之城').locator('.map-tnode__grip'), treeRow('深水城'), '并成一层')
+  // B1：并成一层不再是拖放浮按钮，只走 [⋯] → 整理层级位置 ▸ → 并入其他地图作为一层…
+  await treeRow('夜之城').locator('[data-testid="map-row-more"]').click(); await settle(250)
+  await page.getByRole('menuitem', { name: '整理层级位置' }).click(); await settle(300)
+  await page.getByRole('menuitem', { name: '并入其他地图作为一层…' }).click(); await settle(500)
+  await tid('map-pick-option').filter({ hasText: '深水城' }).first().click(); await settle(500)
   await tid('confirm-ok').or(page.getByRole('button', { name: '并进去' })).first().click(); await settle(1200)
   check('V20 拖单层图「夜之城」并成深水城的一层（确认后原图移除）', !(await byName('夜之城')) && (await byName('深水城'))?.levels.length === 2)
-  await menuPick(treeRow('城堡地牢').locator('[data-testid="map-row-more"]'), '改上级…')
+  await treeRow('城堡地牢').locator('[data-testid="map-row-more"]').click(); await settle(250)
+  await page.getByRole('menuitem', { name: '整理层级位置' }).click(); await settle(300)
+  await page.getByRole('menuitem', { name: '改上级…' }).click(); await settle(500)
   await tid('map-pick-option').filter({ hasText: '托瑞尔' }).click(); await settle(800)
   check('V20 菜单「改上级」：城堡地牢挂到托瑞尔下面', (await J(`map.scenes.find(s => s.name === '城堡地牢')?.flags?.['trpg-assistant']?.parent`)) === (await byName('托瑞尔')).id)
   await ev(`camp.save?.()`).catch(() => {})

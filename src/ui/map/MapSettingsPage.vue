@@ -13,7 +13,7 @@ import Segmented from '../kit/Segmented.vue'
 import MapFilesTab from './settings/MapFilesTab.vue'
 
 // embedded = 嵌在右栏「地图编辑」[设置] 里（7b）：不出 [关闭]、不改弹窗标题
-const props = defineProps<{ sceneId: string; embedded?: boolean; tab?: 'basic' | 'files' }>()
+const props = defineProps<{ sceneId: string; embedded?: boolean; tab?: 'basic' | 'files'; focus?: string | null }>()
 // 两个页签（设计 P05）：基本与层级 / 文件与数据（这张图挂了哪些文件，按层级看）
 const tab = ref<'basic' | 'files'>(props.tab ?? 'basic')
 const map = useMapStore()
@@ -99,7 +99,7 @@ function drop(target: string): void {
 <template>
   <div v-if="scene" class="map-form" data-testid="map-settings">
     <Segmented v-model="tab" :options="[{ value: 'basic', label: '基本与层级' }, { value: 'files', label: '文件与数据' }]" label="地图设置页签" data-testid="map-settings-tab" />
-    <MapFilesTab v-if="tab === 'files'" :scene-id="sceneId" />
+    <MapFilesTab v-if="tab === 'files'" :scene-id="sceneId" :focus="focus ?? null" />
     <template v-else>
     <label class="map-form__row">
       <span class="map-form__label">名字</span>

@@ -96,7 +96,7 @@ try {
     await db.workspaces.put({ ...ws, schemaVersion: 11, data: { ...ws.data, map: { ...m, folders: [], scenes: m.scenes.map(s => ({ ...s, folder: null })) } } })
   })()`)
   await page.reload(); await boot(); await toMap()
-  check('旧存档读进来：自动迁进「默认地图集」（第 12 版起；P8-F 起是第 13 版），三张图都在左栏', JSON.stringify(await atlasNames()) === '["默认地图集"]' && (await ev('camp.workspace.schemaVersion')) >= 12 && (await treeNames()).length >= 1 && (await tid('map-atlas-switch').innerText()).trim() === '默认地图集', JSON.stringify(await atlasNames()))
+  check('旧存档读进来：自动迁进「默认地图集」（第 12 版起；P8-F 起是第 13 版），三张图都在左栏', JSON.stringify(await atlasNames()) === '["默认地图集"]' && (await ev('camp.workspace.schemaVersion')) >= 12 && (await treeNames()).length >= 1 && (await page.locator('[data-testid="map-atlas-row"]:has([data-testid="map-atlas-current"]) > .map-tnode__name .map-row__label').innerText()).trim() === '默认地图集', JSON.stringify(await atlasNames()))
   check('面包屑第一级是地图集名', (await crumbs())[0] === '默认地图集', (await crumbs()).join('>'))
   check('没有星标', (await page.locator('.map-row__star, [data-testid="map-stars"]').count()) === 0)
   await page.locator('[data-testid="map-tree"] .map-row__name', { hasText: '旅店' }).click().catch(async () => {
@@ -124,7 +124,7 @@ try {
   await tid('map-atlas-form-save').click(); await settle(800)
   check('原位表单新建地图集「位面·深渊」', (await group('位面·深渊').count()) === 1 && (await atlasNames()).includes('位面·深渊'))
   await group('位面·深渊').locator('[data-testid="map-atlas-load"]').click(); await settle(800)
-  check('[加载地图集]：弹窗关掉，进入空集画面', (await modal.count()) === 0 && (await tid('map-atlas-empty').count()) === 1 && (await tid('map-atlas-switch').innerText()).trim() === '位面·深渊' && (await page.locator('[data-testid="map-tree"] .map-row').count()) === 0)
+  check('[加载地图集]：弹窗关掉，进入空集画面', (await modal.count()) === 0 && (await tid('map-atlas-empty').count()) === 1 && (await page.locator('[data-testid="map-atlas-row"]:has([data-testid="map-atlas-current"]) > .map-tnode__name .map-row__label').innerText()).trim() === '位面·深渊' && (await page.locator('[data-testid="map-tree"] [data-node^="S|"]').count()) === 0)
   await shot('02-空地图集')
 
   // ───── 空集里新建：导入页「所属地图集」默认当前集，上级只列本集 ─────
@@ -144,7 +144,7 @@ try {
   await group('默认地图集').locator('[data-testid="map-atlas-load"]').click(); await settle(800)
   check('切回默认地图集：回到上次看的旅店；左栏只有本集的图', (await ev('map.current?.name')) === '旅店' && !(await treeNames()).includes('第一层'), JSON.stringify(await treeNames()))
   await tid('map-left-search').fill('第一'); await settle(400)
-  check('左栏搜索只搜本集（搜不到别的集的图，给出去管理弹窗的入口）', (await page.locator('[data-testid="map-tree-found"] .map-line').count()) === 0 && (await page.locator('[data-testid="map-tree-found"] .map-link').count()) === 1)
+  check('左栏搜索搜全部地图集（B1）：别的集里的图也列出来、那个集展开，当前集不变', (await page.locator('[data-testid="map-tree"] [data-node^="S|"] .map-row__label', { hasText: '第一层' }).count()) === 1 && (await ev('map.atlasId')) === (await ev(`map.atlasList.find(a => a.name === '默认地图集')._id`)))
   await tid('map-left-search').fill(''); await settle(300)
 
   // ───── 管理弹窗：搜图自动展开 + 高亮；排序 ─────

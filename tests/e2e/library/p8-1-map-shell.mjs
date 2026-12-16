@@ -195,8 +195,9 @@ try {
   // 星标 12-12 晚去掉（地图集管理接替跨图快切，见 p8-u2a-atlas）
   check('没有星标按钮和星标区', (await page.locator('.map-row__star, [data-testid="map-stars"]').count()) === 0)
   await page.locator('[data-testid="map-left-search"]').fill('深水'); await settle(400)
-  const found = await page.locator('[data-testid="map-tree-found"] .map-line').allInnerTexts()
-  check('地图树顶部搜地图名', found.length === 1 && found[0].startsWith('深水城') && (await page.locator('[data-testid="map-tree"]').count()) === 0, found.join(' | '))
+  // B1：搜索 = 在树里过滤，命中的图高亮、连同上级一起展开
+  const found = await page.locator('[data-testid="map-tree"] .map-tnode__hit').allInnerTexts()
+  check('地图树里搜地图名：命中的字高亮，命中的是深水城', found.length === 1 && found[0] === '深水' && (await page.locator('[data-testid="map-tree"] [data-node^="S|"] .map-row__label', { hasText: '深水城' }).count()) === 1, found.join(' | '))
   await page.locator('[data-testid="map-left-search"]').fill(''); await settle(300)
 
   // 切页面再回来：当前图、楼层还在

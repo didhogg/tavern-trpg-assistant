@@ -30,7 +30,6 @@ import MapShelfView from './library/MapShelfView.vue'
 import MapStartCards from './library/MapStartCards.vue'
 import { openManage, transferPage } from './library/actions'
 import MapMissingBar from './library/MapMissingBar.vue'
-import MapMissingRows from './library/MapMissingRows.vue'
 import MapMissingCard from './library/MapMissingCard.vue'
 import { missingView } from './library/missing'
 import MapRemovedList from './library/MapRemovedList.vue'
@@ -300,10 +299,12 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
           <component :is="leftPanel.actions" v-if="leftPanel.actions" />
         </div>
         <component :is="leftPanel.head" v-if="leftPanel.head" />
-        <input v-if="leftPanel.search" v-model="leftQuery" class="map-input map-filter" type="search" :placeholder="leftPanel.search" :aria-label="leftPanel.search" data-testid="map-left-search">
+        <div v-if="leftPanel.search" class="map-filter-row">
+          <input v-model="leftQuery" class="map-input map-filter" type="search" :placeholder="leftPanel.search" :aria-label="leftPanel.search" data-testid="map-left-search">
+          <component :is="leftPanel.searchAside" v-if="leftPanel.searchAside" />
+        </div>
         <div ref="leftBody" class="map-side__body" data-testid="map-left-body">
           <component :is="leftPanel.component" :query="leftQuery" />
-          <MapMissingRows v-if="leftPanel === MAP_LEFT_PANELS[0]" />
           <MapRemovedList v-if="leftPanel.removed" :group="leftPanel.removed" />
         </div>
         <MapSash v-if="!leftOverlay" side="left" :value="widths.left" :min="range('left').min" :max="range('left').max" :def="SIDE_LIMITS.left.def" label="调整地图目录宽度" @dragging="(on: boolean) => (sashDrag = on)" @resize="(px: number) => resizeSide('left', px)" />

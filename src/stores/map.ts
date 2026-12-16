@@ -21,6 +21,7 @@ import { baseOf, drawState, toScenePx } from '../core/map/base'
 import type { LayerDraft } from '../core/map/feature-import'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps, subtreeOf } from '../core/map/tree'
+import { missingPlaceOf, sceneRowFacts, siblingParentOf, treeMatches } from '../core/map/tree-rows'
 import { addScene, deleteScene, replaceScene, withSceneFlag } from '../core/map/ops'
 import { moveLevel, pinToOnlyLevel } from '../core/map/level-move'
 import { REL_FIELDS } from '../core/map/relations'
@@ -579,15 +580,28 @@ export const useMapStore = defineStore('map', () => {
   const base = computed(() => baseOf(level.value))
   /** 一层数据在当前底图上画不画得了。 */
   const layerDraw = (l: MapLayer) => drawState(base.value, l)
-  /** 有数据和底图对不上的图（地图树感叹号）：逐层看这张图每层楼上的图层。 */
-  const mismatchScenes = computed(() => {
-    const out = new Map<string, string>()
+  /**
+   * 每张图每一层上和底图对不上、画不出来的数据（地图树层级行和图行的 [!]，P8-3 B1）：图编号 → 层级编号 → 对不上的图层。
+   * level = 图层自己挂在哪（null = 整张图共用，每层都会画它）：树把整图共用的问题报在「整图共用」行，不在每层重复。
+   * 和画布的问题提示同一个判断（drawState）；读取器说没有几何的层本来就不画，不算对不上。
+   */
+  const mismatchLevels = computed(() => {
+    const out = new Map<string, Map<string, Array<{ layer: string; name: string; reason: string; level: string | null }>>>()
     for (const s of scenes.value) {
       for (const lv of levelsOf(s)) {
         const b = baseOf(lv)
-        for (const l of layersOn(allLayers.value, s._id, lv._id)) { const d = drawState(b, l); if (d.state === 'mismatch' && !out.has(s._id)) out.set(s._id, `「${l.name}」${d.reason}`) }
+        const bad = layersOn(allLayers.value, s._id, lv._id).flatMap((l) => { if (l.meta?.geometry === 'no') return []; const d = drawState(b, l); return d.state === 'mismatch' ? [{ layer: l.id, name: l.name, reason: d.reason, level: l.level ?? null }] : [] })
+        if (!bad.length) continue
+        if (!out.has(s._id)) out.set(s._id, new Map())
+        out.get(s._id)!.set(lv._id, bad)
       }
     }
+    return out
+  })
+  /** 有数据和底图对不上的图（每张图第一条，给一句话原因）。 */
+  const mismatchScenes = computed(() => {
+    const out = new Map<string, string>()
+    for (const [id, lv] of mismatchLevels.value) { const first = [...lv.values()][0]?.[0]; if (first) out.set(id, `「${first.name}」${first.reason}`) }
     return out
   })
   /** 画布视野（场景像素；画布移动后告诉 store，给批量清单「只看视野内」）。 */
@@ -903,6 +917,25 @@ export const useMapStore = defineStore('map', () => {
 
   /** 左栏搜索：只搜当前地图集。 */
   const search = (text: string) => searchMaps(atlasScenes.value, text)
+  // ───────── 左栏地图树的行（P8-3 B1，设计 v6 D05）：全部地图集一棵树，每行的状态 / 份数 / 搜索命中都在这里算 ─────────
+  /** 某个地图集里的图（null = 未归类）。 */
+  const scenesOf = (atlasId: string | null) => scenesIn(view.value, atlasId)
+  /** 一张图的状态（有底图 / 仅数据 / 空白）与份数，和地图设置「文件与数据」同一个目录。 */
+  const rowFacts = (sceneId: string) => { const s = byId.value.get(sceneId); return s ? sceneRowFacts(s, src.catalog(sceneId)) : null }
+  /** 树里搜图名（全部地图集，每个集各自按它自己的树找上级）：null = 没有搜索字。 */
+  const treeMatch = (text: string) => {
+    if (!text.trim()) return null
+    const hits = new Set<string>(), keep = new Set<string>()
+    for (const a of [...atlasList.value.map((x) => x._id), null]) { const r = treeMatches(scenesIn(view.value, a), text); if (r) { r.hits.forEach((x) => hits.add(x)); r.keep.forEach((x) => keep.add(x)) } }
+    return { hits, keep }
+  }
+  /** 拖到一行上方 / 下方 = 移到和它同一级：交回新上级，或不行的原因（只在同一个地图集里）。 */
+  const siblingParent = (id: string, target: string) => {
+    const s = byId.value.get(id), t = byId.value.get(target)
+    if (!s || !t) return { why: '找不到这张图' }
+    if (atlasOf(s) !== atlasOf(t)) return { why: '不在同一个地图集' }
+    return siblingParentOf(scenesIn(view.value, atlasOf(s)), id, target)
+  }
   /** 我的位置所在的地图集（显示「集 · 图 · 层」用）。 */
   const partyAtlas = computed(() => { const s = party.value ? byId.value.get(party.value.scene) : null; return s ? atlasList.value.find((a) => a._id === atlasOf(s)) ?? null : null })
   const partyScene = computed(() => (party.value ? byId.value.get(party.value.scene) ?? null : null))
@@ -1097,6 +1130,8 @@ export const useMapStore = defineStore('map', () => {
   const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value })
   const pick = useMapPick({ stored: () => stored.value ?? {}, atlasList, createAtlas, addFromLibrary: overlay.addFromLibrary, shelfAtlasOf: shelf.shelfAtlasOf, shelfAtlases: shelf.shelfAtlases })
   const baseline = useMapBaseline({ composition, space, stored: () => stored.value ?? {}, writeStored, patchCount: overlay.patchCount, rebasePlan: overlay.rebasePlan })
+  /** 缺少原版的图在树里排在哪（P8-3 B1，驾驶员 12-16）：本战役改过它的集 / 上级就放回去；atlas = undefined = 不知道原来在哪个集。 */
+  const missingRows = computed(() => { const p = patchesOf(stored.value); return baseline.missingBases.value.map((m) => ({ ...m, place: missingPlaceOf(view.value, p[m.ref.map]?.scene) })) })
   const push = useMapPush({ loadCatalog: pick.loadCatalog, scenes, atlasList, atlasOf, sceneMark: marks.sceneMark, shelfAtlases: shelf.shelfAtlases, shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), planPush: overlay.planPush, pushBack: overlay.pushBack })
   /** 这张图的 [新版] 要不要显示：有新版、且没点过「不再提醒这一版」。 */
   const newerShown = (sceneId: string) => { const m = marks.sceneMark(sceneId); return m.newer && local.value?.skipNewer[m.map!] !== m.newer.id ? m.newer : null }
@@ -1211,6 +1246,6 @@ export const useMapStore = defineStore('map', () => {
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, serviceTiles: src.serviceTiles, searchFeatures,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
-    featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
+    featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, missingRows, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })

@@ -198,8 +198,22 @@ function noteLinks(scene: SceneData, mine: readonly MapLayer[], sources: readonl
 
 /** 一张图的整份内容目录。 */
 export function mapCatalog(inp: CatalogInput): MapCatalog {
+  return catalogOne(inp, legacyViews({ layers: inp.layers, scenes: [inp.scene] }))
+}
+
+/**
+ * 一批图的内容目录（P8-3 B1：左栏树每行的份数 / 状态和地图设置「文件与数据」用同一个目录）：和逐张调 mapCatalog 结果相同，
+ * 只是存档图层只读一遍。scenes = 要算的图（也用来找子地图）。
+ */
+export function mapCatalogs(inp: Omit<CatalogInput, 'scene'>): Map<string, MapCatalog> {
+  const legacy = legacyViews({ layers: inp.layers, scenes: inp.scenes })
+  const out = new Map<string, MapCatalog>()
+  for (const scene of inp.scenes) out.set(scene._id, catalogOne({ ...inp, scene }, legacy))
+  return out
+}
+
+function catalogOne(inp: CatalogInput, legacy: ReturnType<typeof legacyViews>): MapCatalog {
   const scene = inp.scene
-  const legacy = legacyViews({ layers: inp.layers, scenes: [scene] })
   const mine = legacy.layers.filter((l) => l.scene === scene._id)
   const used = new Set<string>()
   const levels = [...levelsOf(scene)].reverse()

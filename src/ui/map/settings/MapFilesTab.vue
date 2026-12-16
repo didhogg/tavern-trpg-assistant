@@ -2,7 +2,7 @@
 // 地图设置 ·「文件与数据」（P8-F3 前端①，设计 P05）：只看这一张图。按层级（整张图共用的只列一次，每层只列挂在这层的）或按格式类别浏览，
 //   和导入工作台右栏同一棵树。子地图只给跳转，不把整棵树的数据混在一起。数据全来自整张图的内容目录（mapContent：底图、存档里的图层、来源记录，同一个入口），这里只排版和接目录给的操作：
 //   查看表格（sourcePage）、读取数值（rasterWindow）、下载原始文件（exportEntryOriginals，只含原文件、不含修改）、重新读取（rebuildSource，手动）。
-import { computed, markRaw, ref, watch } from 'vue'
+import { computed, markRaw, nextTick, onMounted, ref, watch } from 'vue'
 import { useMapStore } from '../../../stores/map'
 import { useModalStore } from '../../../stores/modal'
 import { useToastStore } from '../../../stores/toast'
@@ -19,7 +19,7 @@ import MapSourceTablePage from './MapSourceTablePage.vue'
 import MapRasterValuePage from './MapRasterValuePage.vue'
 import { chooseMoveLevel, splitOut } from '../tree/map-moves'
 
-const props = defineProps<{ sceneId: string }>()
+const props = defineProps<{ sceneId: string; focus?: string | null }>()
 const map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()
@@ -30,7 +30,11 @@ watch(() => props.sceneId, (id) => { void map.openMapContent(id) }, { immediate:
 const view = ref<'level' | 'kind'>('level')
 const hasContent = computed(() => !!catalog.value?.groups.some((g) => g.entries.length))
 const levelMenu = () => [{ key: 'add', label: '往这一层导入…' }, { key: 'moveLevel', label: '搬到其他地图…', disabled: map.readOnly }, { key: 'split', label: '拆成独立地图…', disabled: map.readOnly || levelsOf(scene.value!).length <= 1 }]
-const nodes = computed<TreeNode[]>(() => (catalog.value ? catalogNodes(catalog.value, view.value, { levelMenu, current: map.current?._id === props.sceneId ? map.level?._id ?? null : null }) : []))
+/** 从左栏「2份」/ 整图共用点进来：定位的那一组（'W' 或层级编号）加一个高亮并滚到眼前。 */
+const focusId = computed(() => (props.focus ? (props.focus === 'W' ? 'W' : `L|${props.focus}`) : null))
+const nodes = computed<TreeNode[]>(() => (catalog.value ? catalogNodes(catalog.value, view.value, { levelMenu, current: map.current?._id === props.sceneId ? map.level?._id ?? null : null }) : []).map((n) => (n.id === focusId.value ? { ...n, attrs: { ...n.attrs, 'data-focus': 'true' } } : n)))
+const root = ref<HTMLElement | null>(null)
+onMounted(() => { if (focusId.value) void nextTick(() => root.value?.querySelector('[data-focus="true"]')?.scrollIntoView({ block: 'nearest' })) })
 const expanded = ref(new Set<string>(['W', ...levelsOf(scene.value ?? { levels: [] } as never).map((l) => `L|${l._id}`)]))
 const kids = computed(() => catalog.value?.children ?? [])
 
@@ -56,7 +60,7 @@ function onMenu(n: TreeNode, key: string): void {
 </script>
 
 <template>
-  <div v-if="scene" class="map-form" data-testid="map-files">
+  <div v-if="scene" ref="root" class="map-form" data-testid="map-files">
     <TreeView v-model:expanded="expanded" :nodes="nodes" label="这张图的文件与数据" toolbar testid="map-files-tree" @menu="onMenu" @activate="(n) => { if (n.children.length) { const s = new Set(expanded); s.has(n.id) ? s.delete(n.id) : s.add(n.id); expanded = s } }">
       <template #bar>
         <Segmented v-model="view" :options="[{ value: 'level', label: '按地图层级' }, { value: 'kind', label: '按数据类别' }]" label="浏览方式" />

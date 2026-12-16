@@ -17,12 +17,12 @@ await fixture('la', async ({ page, ev, settle, tid, row, seg, toastText, closeMo
   check('新建空白图默认仅本战役', !(await ev("lib.bases.some(b => b.name === '营地')")))
   check('左栏没有 (新建) 后缀', !(await row('营地').innerText()).includes('新建'))
   const menu = await rowMenu('营地')
-  check('行菜单照稿 7 项（无「更换底图」重复项）', menu.includes('版本与存到书架…') && menu[0] === '地图编辑' && !menu.some((t) => t.includes('更换底图')), menu.join('/'))
+  check('行菜单照 D05 顺序（B1；无「更换底图」重复项，「地图编辑」B3 前留着）', menu.includes('版本记录…') && menu[0] === '地图设置…' && menu.includes('地图编辑') && !menu.some((t) => t.includes('更换底图')), menu.join('/'))
 
   // ── 地图管理：唯一入口、两个视角、紧凑行 ──
-  await tid('map-atlas-switch').click(); await settle(300)
-  await item(page, '打开地图管理…').click(); await settle(900)
-  check('左栏地图集下拉能打开地图管理', await tid('map-manage-campaign').isVisible())
+  await page.locator('[data-testid="map-atlas-row"][aria-expanded="true"] > [data-testid="map-atlas-more"]').click(); await settle(300)
+  await item(page, '编辑名称与简介…').click(); await settle(900)
+  check('左栏集行菜单能打开地图管理（B1：原来的「当前集 ▾」下拉取消）', await tid('map-manage-campaign').isVisible())
   check('顶部两个视角', (await tid('map-manage-switch').innerText()).includes('地图库书架'))
   const box = await mrow('营地').locator('.map-thumb').boundingBox()
   check('缩略图 44×32（BUG-1）', box && Math.round(box.width) === 44 && Math.round(box.height) === 32, JSON.stringify(box))

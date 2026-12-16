@@ -14,11 +14,14 @@ export function openImport(opts: { blank?: boolean; parent?: string | null; into
   if (opts.push) useModalStore().push(page); else useModalStore().open(page)
 }
 
-/** 地图设置（tab：基本与层级 / 文件与数据，设计 P05）。 */
-export function openSettings(sceneId: string, push = false, tab: 'basic' | 'files' = 'basic'): void {
+/**
+ * 地图设置（tab：基本与层级 / 文件与数据，设计 P05）。focus = 打开「文件与数据」时定位到哪一组：层级编号，或 'W' = 整张图共用
+ * （左栏层级行的「2份」、整图共用行，P8-3 B1 / 设计 v6 §5.2）。
+ */
+export function openSettings(sceneId: string, push = false, tab: 'basic' | 'files' = 'basic', focus: string | null = null): void {
   const map = useMapStore()
   const s = map.scenes.find((x) => x._id === sceneId)
-  const page = { key: `map-settings:${sceneId}`, title: `${s?.name ?? '地图'} · 地图设置`, component: markRaw(MapSettingsPage), props: { sceneId, tab }, variant: 'dialog' as const, width: 640, height: 720 }
+  const page = { key: `map-settings:${sceneId}`, title: `${s?.name ?? '地图'} · 地图设置`, component: markRaw(MapSettingsPage), props: { sceneId, tab, focus }, variant: 'dialog' as const, width: 640, height: 720 }
   if (push) useModalStore().push(page); else useModalStore().open(page)
 }
 

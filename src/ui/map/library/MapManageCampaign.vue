@@ -13,8 +13,9 @@ import Segmented from '../../kit/Segmented.vue'
 import SelectField from '../../kit/SelectField.vue'
 import MapManageSceneRow from './MapManageSceneRow.vue'
 import { reportError } from '../actions'
-import { exportPage, migrationPage, pushPage, transferPage } from './actions'
-import { manageExpand, manageMove } from './manage-state'
+import { migrationPage, transferPage } from './actions'
+import { manageAtlasAct, manageExpand, manageMove } from './manage-state'
+import { atlasMenu, runAtlasMenu } from './atlas-menu'
 
 const map = useMapStore()
 const modal = useModalStore()
@@ -116,16 +117,13 @@ async function doDelete(): Promise<void> {
   const ok = await run('移出地图集没成功', () => map.removeAtlas(d.id, impact.scenes.length && d.mode === 'move' ? d.target : null))
   if (ok) { toast.push('success', `已从本战役移出地图集「${impact.atlas.name}」`); deleting.value = null }
 }
-const ATLAS_MENU = computed(() => {
-  const off = map.readOnly ? { disabled: true, reason: '另一个窗口在改' } : {}
-  return [{ key: 'edit', label: '编辑名称与简介', ...off }, { key: 'push', label: '将整集存入书架…', ...off }, { key: 'export', label: '导出地图集…' }, { key: 'delete', label: '从本战役移出地图集…', danger: true, sep: true, ...off }]
-})
-function onAtlasMenu(f: FolderData, key: string): void {
-  if (key === 'edit') startEdit(f)
-  else if (key === 'push') pushPage({ atlas: f._id })
-  else if (key === 'export') exportPage({ side: 'campaign', atlas: f._id })
-  else if (key === 'delete') startDelete(f)
-}
+// 集行 [⋯]：和左栏地图树同一份菜单（atlas-menu.ts，设计 v6 D05 四段语法）；编辑 / 移出在这一页就地展开
+watch(manageAtlasAct, (a) => {
+  if (!a) return
+  const f = map.atlasList.find((x) => x._id === a.id)
+  if (f) { openSet.add(f._id); if (a.act === 'edit') startEdit(f); else startDelete(f) }
+  manageAtlasAct.value = null
+}, { immediate: true })
 async function adoptLoose(): Promise<void> {
   const list = [...map.loose]
   await run('转为新地图集没成功', async () => {
@@ -175,7 +173,7 @@ watch(manageExpand, (id) => {
           <span class="map-atlas__acts">
             <template v-if="g.folder">
               <button v-if="g.id !== map.atlasId" class="trpg-btn trpg-btn--small" type="button" data-testid="map-atlas-load" @click="loadAtlas(g.folder._id)">切换本集</button>
-              <MoreMenu :label="g.folder.name" :items="ATLAS_MENU" testid="map-atlas-more" @select="(k: string) => onAtlasMenu(g.folder!, k)" />
+              <MoreMenu :label="g.folder.name" :items="atlasMenu(g.folder._id)" testid="map-atlas-more" @select="(k: string) => runAtlasMenu(g.folder!._id, k, true)" />
             </template>
             <button v-else class="trpg-btn trpg-btn--small" type="button" :disabled="map.readOnly || busy" data-testid="map-atlas-adopt" @click="adoptLoose">转为新地图集</button>
           </span>
