@@ -243,7 +243,8 @@ try {
   await shot('08-中档-工作台')
   w = await mapWidthTo(400)
   check('窄档（约 400）：工作台变成浮在画布上的悬窗，带 ⌄ 和 ×，没有 [完成]', (await lay()) === 'stack' && (await tid('map-workbench').getAttribute('data-float')) === 'true' && (await has('map-workbench-close')) && !(await has('map-workbench-done')), `${await lay()} ${w}`)
-  check('窄档：工具条只显示图标', (await tid('map-tool-fx-draw').innerText()).trim() === '')
+  // 药丸常驻带字（驾驶员 12-16，取代 A1 预览的「窄档只图标」）；放不下时缩放列挪到药丸下面，两者不叠
+  check('窄档：工具药丸仍带字，且不叠右上缩放列', (await tid('map-tool-fx-draw').innerText()).trim().length > 0 && await page.evaluate(() => { const r = document.querySelector('#trpg-assistant-root').shadowRoot; const a = r.querySelector('[data-testid="map-toolbar"]').getBoundingClientRect(); const z = r.querySelector('.map-zoom')?.getBoundingClientRect(); return !z || !(a.left < z.right && z.left < a.right && a.top < z.bottom && z.top < a.bottom) }))
   await shot('09-窄档-悬窗')
   await tid('map-workbench-fold').click(); await settle(300)
   const hf = (await tid('map-workbench').boundingBox()).height

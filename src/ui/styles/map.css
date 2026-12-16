@@ -196,6 +196,10 @@
 .map-toolbar { pointer-events: auto; display: flex; align-items: center; gap: 2px; height: 34px; max-width: 100%; box-sizing: border-box; padding: 0 3px; border: 1px solid var(--line-ctrl); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-1); overflow-x: auto; scrollbar-width: none; }
 .map-toolbar__exit { margin-right: 2px; border-color: var(--primary-tint-line); }
 .map-stage[data-pill='true'] .map-overhead { top: 50px; } /* 异常胶囊、引导条排在药丸下面 */
+.map-stage[data-pill='true'] .map-note-float { top: 50px; } /* 「这层没有玩家版」也排在药丸下面 */
+/* 药丸常驻带字（驾驶员 12-16）：画布窄到药丸放不进左边与缩放列之间时，药丸用满顶宽，缩放列挪到药丸下面 */
+.map-stage[data-pill-tight='true'] .map-pillbar { right: 8px; }
+.map-stage[data-pill-tight='true'] .map-corner--tr { top: 50px; }
 .map-tool { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; min-width: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-pill); background: none; color: var(--text2); font: inherit; font-size: var(--fs-sm); cursor: pointer; white-space: nowrap; }
 .map-tool:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
 .map-tool[aria-pressed='true'] { background: var(--primary-tint); border-color: var(--primary-tint-line); color: var(--primary-text); font-weight: 600; }
@@ -445,3 +449,24 @@
 .map-banner__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .map-near-pick { position: relative; }
 .map-near-pick__list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; max-height: 240px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px; background: var(--surface); }
+
+/* 触控尺寸（设计 v5 红线 8、§7.3：窄屏 / 触屏可点范围 ≥44×44；照全站做法按插件窗口窄排版或触屏判断） */
+.trpg-window[data-layout='narrow'] .map-top .trpg-btn, .trpg-window[data-layout='narrow'] .map-top .trpg-select-trigger,
+.trpg-window[data-layout='narrow'] .map-crumb, .trpg-window[data-layout='narrow'] .map-top__search-btn, .trpg-window[data-layout='narrow'] .map-crumbs .trpg-more { min-height: var(--hit-touch); }
+.trpg-window[data-layout='narrow'] .map-crumbs .trpg-more { min-width: var(--hit-touch); }
+.trpg-window[data-layout='narrow'] .map-top__search-btn, .trpg-window[data-layout='narrow'] .map-crumb--up, .trpg-window[data-layout='narrow'] .map-top .trpg-btn--primary { min-width: var(--hit-touch); }
+.trpg-window[data-layout='narrow'] .map-search { height: var(--hit-touch); }
+.trpg-window[data-layout='narrow'] .map-search .trpg-more, .trpg-window[data-layout='narrow'] .map-search__close { width: var(--hit-touch); height: 40px; }
+.trpg-window[data-layout='narrow'] .map-search-float { top: 56px; }
+.trpg-window[data-layout='narrow'] .map-zoom button, .trpg-window[data-layout='narrow'] .map-locate { width: var(--hit-touch); height: var(--hit-touch); }
+.trpg-window[data-layout='narrow'] .map-floors button { min-height: var(--hit-touch); }
+.trpg-window[data-layout='narrow'] .map-bottom__toggle { min-height: var(--hit-touch); }
+@media (pointer: coarse) {
+  .map-top .trpg-btn, .map-top .trpg-select-trigger, .map-crumb, .map-top__search-btn, .map-crumbs .trpg-more { min-height: var(--hit-touch); }
+  .map-top__search-btn, .map-crumb--up, .map-crumbs .trpg-more { min-width: var(--hit-touch); }
+  .map-search { height: var(--hit-touch); }
+  .map-search .trpg-more, .map-search__close { width: var(--hit-touch); height: 40px; }
+  .map-search-float { top: 56px; }
+  .map-zoom button, .map-locate { width: var(--hit-touch); height: var(--hit-touch); }
+  .map-floors button, .map-bottom__toggle { min-height: var(--hit-touch); }
+}

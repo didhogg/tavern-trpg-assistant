@@ -35,7 +35,10 @@ const measure = (page) => page.evaluate(() => {
     top: box('.map-top'), left: box('[data-testid="map-left"]'), leftOverlay: r.querySelector('[data-testid="map-left"]')?.getAttribute('data-overlay') === 'true',
     right: box('[data-testid="map-right"]'), bottom: box('[data-testid="map-bottom"]'), stage: box('.map-stage'),
     pill: box('[data-testid="map-toolbar"]'), zoom: box('.map-zoom'), overhead: box('.map-overhead'), search: box('[data-testid="map-search-pop"]'), searchBar: box('.map-top__search'), crumbs: box('.map-crumbs'), sight: box('[data-testid="map-sight"]'),
-    pillLabels: r.querySelector('[data-testid="map-toolbar"]')?.getAttribute('data-labels') === 'true',
+    pillText: (() => { const ts = [...r.querySelectorAll('[data-testid="map-toolbar"] .map-tool')]; return ts.length > 0 && ts.every((b) => { const sp = b.querySelector('span'); return !!sp && sp.textContent.trim().length > 0 && sp.getBoundingClientRect().width > 0 }) })(),
+    pillTight: r.querySelector('.map-stage')?.getAttribute('data-pill-tight') === 'true',
+    /** 触控尺寸：顶栏按钮与画布角上按钮的高 / 宽（窄屏 ≥44）。 */
+    hits: [...r.querySelectorAll('.map-top button, .map-zoom button, [data-testid="map-locate"]')].filter((e) => e.getBoundingClientRect().width > 0 && !e.closest('.map-search')).map((e) => ({ id: e.getAttribute('data-testid') ?? e.getAttribute('aria-label') ?? e.className, w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) })),
   }
 })
 const overlap = (a, b) => !!a && !!b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -100,6 +103,8 @@ async function main({ page, ev, settle, shot, tid, check }) {
   check('画布宽 ≥ 326（≈328）且比改前 298 宽', m2.stage?.w >= 326, String(m2.stage?.w))
   check('画布高 = 顶栏以下全部（没有工具行）', m2.stage && m2.top && m2.stage.y === m2.top.y + m2.top.h + 0 || Math.abs(m2.stage.y - (m2.top.y + m2.top.h)) <= 1, `${m2.stage?.y} vs ${m2.top?.y + m2.top?.h}`)
   check('工具药丸浮在画布里、不和右上缩放键重叠', !!m2.pill && m2.pill.y >= m2.stage.y && m2.pill.y + m2.pill.h <= m2.stage.y + 60 && !overlap(m2.pill, m2.zoom), JSON.stringify({ pill: m2.pill, zoom: m2.zoom }))
+  check('默认窗口：药丸常驻带字（画图 / 网格 / 测距 都显示名字），放得下就居中、缩放列不挪', m2.pillText && !m2.pillTight, JSON.stringify({ pill: m2.pill, tight: m2.pillTight }))
+  check('桌面宽窗：顶栏按钮保持紧凑（没有被触控尺寸撑高）', m2.hits.filter((x) => /map-(manage|import)-btn/.test(x.id)).every((x) => x.h < 40), JSON.stringify(m2.hits))
   check('药丸里是原来三个工具（画图 / 网格 / 测距）', (await page.locator('[data-testid="map-toolbar"] .map-tool').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).join(',') === '画图,网格,测距')
   check('顶栏：宽屏搜索框常驻（没有 [搜] 按钮）+ [全知 ▾] 下拉，没有两段按钮、没有模式控件', !!m2.searchBar && (await tid('map-search-btn').count()) === 0 && !!m2.sight && (await page.locator('.map-top .trpg-seg').count()) === 0 && !(await page.locator('.map-top').innerText()).includes('跑团'))
   check('队伍图钉与 ◎ 仍在', (await page.locator('.map-pin').count()) >= 1 && (await tid('map-locate').count()) === 1)
@@ -234,26 +239,42 @@ async function main({ page, ev, settle, shot, tid, check }) {
   await page.locator('.map-stage [data-testid="map-ear-left"]').click(); await settle(400)
   const peek = await snap('A1-05c-地图页719-左栏临时盖出')
   check('中档左栏是盖层（不挤画布），宽度跟记住的值', peek.leftOverlay && Math.abs(peek.left.w - saved.l) <= 1 && Math.abs(peek.stage.w - t719.stage.w) <= 1, `${peek.left?.w}`)
-  await page.keyboard.press('Escape'); await settle(200)
-  await page.locator('[data-testid="map-left"] [data-testid="map-ear-left"]').click().catch(() => undefined); await settle(300)
+  // 盖层自动收起（设计 v5 §4.1-2、D01③）：Esc 关并把焦点还给耳标；点盖层里面不关；点外面（画布）关；在盖层里选图后自动收回
+  const leftShown = async () => (await tid('map-left').count()) === 1
+  const earInStage = page.locator('.map-stage [data-testid="map-ear-left"]')
+  await page.keyboard.press('Escape'); await settle(300)
+  check('盖层：Esc 收起，焦点回到左耳标', !(await leftShown()) && await page.evaluate(() => document.querySelector('#trpg-assistant-root').shadowRoot.activeElement?.getAttribute('data-testid') === 'map-ear-left'))
+  await earInStage.click(); await settle(400)
+  await tid('map-left-tab-features').click(); await settle(300)
+  check('盖层：点盖层里面（切页签）不收', await leftShown())
+  await tid('map-left-tab-maps').click(); await settle(300)
+  { const sb = (await measure(page)).stage; await page.mouse.click(sb.x + sb.w - 60, sb.y + sb.h - 60) }
+  await settle(400)
+  check('盖层：点外面（画布）收起，左栏收起状态不被记成「用户收起」', !(await leftShown()) && (await ev('map.local.left')) !== false)
+  await earInStage.click(); await settle(400)
+  await page.locator('[data-testid="map-left"]').getByText('北地全图', { exact: true }).first().click(); await settle(700)
+  await shot('A1-05d-地图页719-盖层选图后收回')
+  check('盖层：在左栏里选了另一张图 → 打开那张图并自动收回', !(await leftShown()) && (await ev('map.current?.name')) === '北地全图', String(await ev('map.current?.name')))
+  await ev(`(map.open(${JSON.stringify(ids.city)}), 0)`); await settle(700)
 
   // ── A1-06 500 / 499 / 440 / 439 ──
   const rows = []
   for (const t of [501, 500, 499, 440, 439]) {
     const got = await pageWidth(t)
     const m = await snap(`A1-06-地图页${t}`)
-    rows.push({ t, got, layout: m.layout, right: m.right?.w ?? null, stage: m.stage?.w, bottom: !!m.bottom })
+    rows.push({ t, got, layout: m.layout, right: m.right?.w ?? null, stage: m.stage?.w, bottom: !!m.bottom, pillText: m.pillText, tight: m.pillTight, pillZoom: overlap(m.pill, m.zoom), pillIn: !!m.pill && m.pill.x >= m.stage.x && m.pill.x + m.pill.w <= m.stage.x + m.stage.w })
   }
   const R = Object.fromEntries(rows.map((x) => [x.t, x]))
   check('501：右栏 200、画布 300', R[501].right <= 201 && R[501].stage >= 299, JSON.stringify(R[501]))
   check('500 / 499 / 440：右栏保持 200（最小），画布让步', [500, 499, 440].every((t) => R[t].layout === 'mid' && R[t].right >= 200 && R[t].right <= 201 && R[t].stage === R[t].got - R[t].right), JSON.stringify([R[500], R[499], R[440]]))
   check('439：窄档，右栏挪到画布下面，画布全宽', R[439].layout === 'stack' && R[439].bottom && R[439].stage >= 438, JSON.stringify(R[439]))
-  check('窄档药丸只显示图标', (await page.locator('[data-testid="map-toolbar"]').getAttribute('data-labels')) === null)
+  check('501–439 每一档：药丸都带字、在画布内、不叠缩放列（画布放不下时缩放列挪到药丸下面）', rows.every((x) => x.pillText && x.pillIn && !x.pillZoom), JSON.stringify(rows.map(({ t, stage, tight, pillZoom, pillIn }) => ({ t, stage, tight, pillZoom, pillIn }))))
+  await pageWidth(440); await shot('A1-06b-地图页440-药丸带字缩放列下移')
 
   // ── A1-07 大窗口 ──
   await reloadAt({ x: 20, y: 20, w: 1640, h: 1000 }, { width: 1700, height: 1080 })
   const big = await snap('A1-07-大窗口')
-  check('大窗口：两栏回到记住的宽度，药丸带文字', Math.abs(big.left.w - saved.l) <= 1 && Math.abs(big.right.w - saved.r) <= 1 && big.pillLabels, `${big.left?.w}/${big.right?.w} labels=${big.pillLabels}`)
+  check('大窗口：两栏回到记住的宽度，药丸带文字', Math.abs(big.left.w - saved.l) <= 1 && Math.abs(big.right.w - saved.r) <= 1 && big.pillText, `${big.left?.w}/${big.right?.w} labels=${big.pillText}`)
   await drag('left', 400); await drag('right', -400)
   const max = await measure(page)
   check('大窗口拖到上限：左 340、右 360', Math.abs(max.left.w - 340) <= 1 && Math.abs(max.right.w - 360) <= 1, `${max.left.w}/${max.right.w}`)
@@ -273,7 +294,9 @@ async function main({ page, ev, settle, shot, tid, check }) {
   // ── 窄档（手机竖屏 390）──
   await page.setViewportSize({ width: 390, height: 844 }); await settle(800)
   const n = await snap('A1-附-窄档390')
-  check('窄 390：右栏在下面、药丸只图标且不叠缩放键', n.layout === 'stack' && !!n.bottom && !n.pillLabels && !overlap(n.pill, n.zoom), JSON.stringify({ pill: n.pill, zoom: n.zoom }))
+  check('窄 390：右栏在下面、药丸带字且不叠缩放键', n.layout === 'stack' && !!n.bottom && n.pillText && !overlap(n.pill, n.zoom), JSON.stringify({ pill: n.pill, zoom: n.zoom }))
+  check('窄屏触控：顶栏按钮、缩放键、◎ 可点范围都 ≥44×44（面包屑当前图名只要求高 ≥44）', n.hits.length >= 6 && n.hits.every((x) => x.h >= 44 && (x.w >= 44 || x.id === 'map-crumb')), JSON.stringify(n.hits))
+  check('窄屏触控：顶栏变高后，画布顶仍紧接顶栏、页面不横向溢出', Math.abs(n.stage.y - (n.top.y + n.top.h)) <= 1 && n.top.w <= n.page.w + 1, JSON.stringify({ top: n.top, stage: n.stage }))
   check('窄屏：顶栏只有 [放大镜]，没有常驻搜索框', (await tid('map-search-btn').count()) === 1 && !n.searchBar)
   await tid('map-search-btn').click(); await settle(400)
   const ns = await snap('A1-附-窄档390-搜索浮层')

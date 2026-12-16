@@ -65,7 +65,7 @@ const width = ref<number | null>(null)
 let ro: ResizeObserver | null = null
 // 没开战役时显示书架页（没有画布）；开了战役才有这个根节点：节点出现 / 换了就重新量宽度
 watch(root, (el) => { ro?.disconnect(); ro = null; if (el) { ro = new ResizeObserver((e) => { const w = e[0]?.contentRect.width; if (w) width.value = w }); ro.observe(el) } })
-/** 画布区实际宽度（工具药丸放不放得下文字按它判断）。 */
+/** 画布区实际宽度（工具药丸放不放得下、要不要让缩放列挪下去按它判断）。 */
 const stage = ref<HTMLElement | null>(null)
 const stageWidth = ref(0)
 let stageRo: ResizeObserver | null = null
@@ -108,6 +108,16 @@ function setSide(side: 'left' | 'right' | 'bottom', open: boolean): void {
 }
 const tier = computed(() => (width.value === null ? null : layout.value))
 watch(tier, (_now, before) => { if (before !== null && map.ui) map.ui.peek = false })
+/** 中 / 窄档盖出来的左栏现在开着（设计 v5 §4.1-2、D01③：选完图自动收回，点外面或 Esc 关掉）。 */
+const peekOpen = computed(() => leftOverlay.value && leftOpen.value)
+const leftAside = ref<HTMLElement | null>(null)
+function closePeek(refocus: boolean): void {
+  if (!peekOpen.value) return
+  setSide('left', false)
+  if (refocus) void nextTick(() => root.value?.querySelector<HTMLElement>('[data-testid="map-ear-left"]')?.focus())
+}
+// 在盖层里点了图或层 = 选完了，收回去（换图换层不管从哪儿触发，盖层都不该继续挡着新图）
+watch(() => `${map.current?._id ?? ''}:${map.level?._id ?? ''}`, () => closePeek(false))
 const leftPanel = computed(() => MAP_LEFT_PANELS.find((p) => p.id === map.ui?.leftTab) ?? MAP_LEFT_PANELS[0])
 function pickTab(id: string): void { if (map.ui) map.ui.leftTab = id }
 /** 当前左栏标签的搜索字（每个标签各记各的）。 */
@@ -140,13 +150,21 @@ function closeSearch(refocus = true): void {
   if (refocus) void nextTick(() => searchBtn.value?.focus())
 }
 function onOutside(e: PointerEvent): void {
-  if (!searchOpen.value) return
   const path = e.composedPath()
+  if (peekOpen.value) outsidePeek(path)
+  if (!searchOpen.value) return
   if (searchPop.value && path.includes(searchPop.value)) return
   // 范围 ▾ 的菜单挂在弹层根上，不在浮层里：点它不算点外面
   if (path.some((el) => el instanceof HTMLElement && el.classList.contains('trpg-dropdown'))) return
   if (searchBtn.value && path.includes(searchBtn.value)) return
   closeSearch(false)
+}
+/** 点盖层外面关左栏：只算地图页里面的点击；左栏自己、耳标、弹出的菜单 / 小窗都不算外面；有弹窗时不管（插件窗口本身就是 role=dialog，不能拿它判断）。 */
+function outsidePeek(path: EventTarget[]): void {
+  if (modal.visible || !root.value || !path.includes(root.value)) return
+  if (leftAside.value && path.includes(leftAside.value)) return
+  if (path.some((el) => el instanceof HTMLElement && (el.dataset.testid === 'map-ear-left' || el.matches('.trpg-dropdown, [role="menu"], [role="listbox"], [data-reka-popper-content-wrapper]')))) return
+  closePeek(false)
 }
 watch([searchable, narrow], ([v, n]) => { if (!v || !n) searchOpen.value = false })
 const sight = computed({ get: () => map.local?.sight ?? 'full', set: (v: string) => map.setSight(v === 'limited' ? 'limited' : 'full') })
@@ -204,6 +222,7 @@ function onKey(e: KeyboardEvent): void {
   const host = root.value?.getRootNode() as ParentNode | undefined
   if (host?.querySelector('[role="listbox"], [role="menu"]')) return
   if (searchOpen.value) closeSearch()
+  else if (peekOpen.value) closePeek(true)
   else if (picking.value) map.stopPicking()
   else if (map.ui?.tool) shell.exitTool()
   else if (map.selected) map.clearSelection()
@@ -216,8 +235,18 @@ function onKey(e: KeyboardEvent): void {
  */
 const issueHere = computed(() => !!map.current && (shell.canvasLayers.value.some((l) => (l.problems?.() ?? []).length > 0) || !!map.mismatchScenes.get(map.current._id)))
 const hasTools = computed(() => shell.tools.value.length > 0 && !!map.current)
-/** 药丸带不带文字：窄档一律只图标（A1 预览）；宽 / 中档画布宽减去右上缩放列两边各 56，放得下「退出工具 + 各工具名」才带。 */
-const pillLabels = computed(() => layout.value !== 'stack' && stageWidth.value - 112 >= (shell.tool.value ? 104 : 0) + shell.tools.value.length * 76 + 12)
+/**
+ * 药丸常驻带字（驾驶员 12-16）。量药丸实际要多宽：画布左边到右上缩放列之间放得下就居中在那；
+ * 放不下（窄画布）= 药丸用满画布顶宽，右上缩放列挪到药丸下面，两者不叠。
+ */
+const pillBar = ref<HTMLElement | null>(null)
+const pillNeed = ref(0)
+function measurePill(): void {
+  const bar = pillBar.value?.firstElementChild
+  pillNeed.value = bar instanceof HTMLElement ? bar.scrollWidth + 2 : 0
+}
+watch([stageWidth, () => shell.tools.value.map((t) => t.id).join(), () => shell.tool.value?.id ?? '', hasTools], () => void nextTick(measurePill), { flush: 'post' })
+const pillTight = computed(() => hasTools.value && pillNeed.value > stageWidth.value - 64)
 const detailName = computed(() => shell.detail.value?.name ?? null)
 </script>
 
@@ -252,7 +281,7 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
 
     <div class="map-body">
       <!-- 左栏（中 / 窄档打开时盖在画布上） -->
-      <aside v-if="leftOpen" class="map-side map-side--left" :data-overlay="leftOverlay ? 'true' : undefined" :style="{ width: `${widths.left}px` }" aria-label="地图目录" data-testid="map-left">
+      <aside v-if="leftOpen" ref="leftAside" class="map-side map-side--left" :data-overlay="leftOverlay ? 'true' : undefined" :style="{ width: `${widths.left}px` }" aria-label="地图目录" data-testid="map-left">
         <div class="map-tabs" role="tablist">
           <button v-for="p in MAP_LEFT_PANELS" :key="p.id" class="map-tab" type="button" role="tab" :aria-selected="p.id === leftPanel.id" :data-testid="`map-left-tab-${p.id}`" @click="pickTab(p.id)">{{ p.label }}</button>
           <button v-if="leftPanel.action" class="trpg-btn trpg-btn--small trpg-btn--quiet map-tabs__action" type="button" :data-testid="leftPanel.action.testid" @click="leftPanel.action.run()">{{ leftPanel.action.label }}</button>
@@ -271,7 +300,7 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
 
       <div class="map-mid">
         <!-- 画布 -->
-        <section ref="stage" class="map-stage" aria-label="地图画布" :data-pill="hasTools ? 'true' : undefined">
+        <section ref="stage" class="map-stage" aria-label="地图画布" :data-pill="hasTools ? 'true' : undefined" :data-pill-tight="pillTight ? 'true' : undefined">
           <MapMissingCard />
           <MapStartCards v-if="!map.hasAny" />
           <div v-else-if="!map.current" class="map-center" data-testid="map-atlas-empty">
@@ -309,7 +338,7 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
             </template>
           </component>
           <!-- 画布顶部悬浮工具药丸（A1；原顶栏②）：居中在左边缘与右上缩放列之间 -->
-          <div v-if="hasTools" class="map-pillbar"><MapToolbar :labels="pillLabels" :locked="!!missingView" /></div>
+          <div v-if="hasTools" ref="pillBar" class="map-pillbar"><MapToolbar :locked="!!missingView" /></div>
           <!-- 画布顶上（药丸下面）：无底图提示（画不出来的数据）+ 顶中引导条（统一位置：放位置、工具引导；以后召唤 / 传送 / 模板落位也用它） -->
           <div v-if="map.current && (guide || noBaseCanvas)" class="map-overhead">
             <div v-if="noBaseCanvas" class="map-banner map-banner--chip map-banner--info" role="status" data-testid="map-nobase">
