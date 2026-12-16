@@ -222,12 +222,14 @@ export function useMapSources(d: Deps) {
    * 搜要素：按名称（名称字段的值；没定名称字段 = 原编号）找，scope = 这张图 / 全部图。
    * 每层都走同一个读法（readerOf）：没整层读出的按页扫读取缓存——结果不受「这层恰好读没读」影响。
    */
-  async function searchFeatures(text: string, opts: { scene?: string | null; limit?: number } = {}): Promise<FeatureHit[]> {
+  /** scene = 只搜这张图；scenes = 只搜这些图（例：一个地图集里的全部图，P8-3 A1）；都不给 = 全部地图。 */
+  async function searchFeatures(text: string, opts: { scene?: string | null; scenes?: readonly string[] | null; limit?: number } = {}): Promise<FeatureHit[]> {
     const q = text.trim().toLowerCase()
     if (!q) return []
     const limit = opts.limit ?? 200
     const out: FeatureHit[] = []
-    const inScope = (scene: string) => !opts.scene || scene === opts.scene
+    const only = opts.scenes ? new Set(opts.scenes) : null
+    const inScope = (scene: string) => (!opts.scene || scene === opts.scene) && (!only || only.has(scene))
     // 要搜的来源先打开目录（只读目录，不整层读）
     for (const s of sources.value) {
       if (s.parent || s.reader === 'none' || loadedSources.value.has(s.id) || !s.uses.some((u) => u.scene && inScope(u.scene))) continue

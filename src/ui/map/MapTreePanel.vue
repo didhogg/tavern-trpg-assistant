@@ -14,12 +14,29 @@ import { canChild, canMerge, chooseMerge, chooseMoveLevel, chooseParent, mergeIn
 import { confirmDelete, openImport, openSettings } from './actions'
 import { openMapEdit } from './scene-edit/actions'
 import { exportPage, openManage, updatePage } from './library/actions'
+import { useMapShell } from './shell'
 
 const props = defineProps<{ query: string }>()
 const map = useMapStore()
+const shell = useMapShell()
+/**
+ * 当前这张图的画布图层报的问题（P8-3 A1，驾驶员 12-16：警告不出现在画布上，只在左栏这张图的 [!] 小窗里）。
+ * 按画布图层登记表的 problems 取，和树自己算的问题合并：同一张图一个 [!]，动作都在小窗里。
+ */
+const canvasProblems = computed(() => (map.current ? shell.canvasLayers.value.flatMap((l) => l.problems?.() ?? []) : []))
 const found = computed(() => map.search(props.query))
 const parentName = (id: string) => { const chain = breadcrumbOf(map.atlasScenes, id); return chain.length > 1 ? chain[chain.length - 2].name : '顶层' }
 const off = computed(() => (map.readOnly ? { disabled: true, reason: '另一个窗口在改' } : {}))
+
+/** 一张图的 [!]：树自己查出的「对不上」+（当前图）画布图层报的问题；画布问题的修复动作排在前面。 */
+function issuesOf(id: string, bad: string | null): Pick<TreeNode, 'warn' | 'issues'> {
+  const own = bad ? [{ text: `这张图有数据的坐标和底图对不上，暂时没画出来：${bad}`, actions: [{ label: '打开这张图看图层', run: () => { map.open(id); if (map.ui) map.ui.leftTab = 'features' } }, { label: '查看文件与数据…', run: () => openSettings(id, false, 'files') }] }] : []
+  const probs = map.current?._id === id ? canvasProblems.value : []
+  if (!own.length && !probs.length) return { warn: null, issues: undefined }
+  const fix = probs.flatMap((p) => (p.action ? [{ label: p.action.label, run: p.action.run, testid: 'map-issue-fix' }] : []))
+  const issues = own.length ? [{ ...own[0]!, actions: [...fix, ...own[0]!.actions] }] : probs.map((p) => ({ text: p.text, actions: p.action ? [{ label: p.action.label, run: p.action.run, testid: 'map-issue-fix' }] : [] }))
+  return { warn: bad ? `数据和底图对不上：${bad}` : probs[0]!.text, issues }
+}
 
 function mapNode(n: MapTreeNode): TreeNode {
   const s = n.scene
@@ -35,8 +52,7 @@ function mapNode(n: MapTreeNode): TreeNode {
   })) : []
   return {
     id: `S|${s._id}`, kind: 'map', name: s.name, meta: isBlank(s) ? '（空白）' : many ? `· ${levels.length} 层` : '', current: map.current?._id === s._id, drag: !map.readOnly,
-    attrs: { 'data-scene': s._id }, warn: bad ? `数据和底图对不上：${bad}` : null, warnTestid: 'map-row-bad',
-    issues: bad ? [{ text: `这张图有数据的坐标和底图对不上，暂时没画出来：${bad}`, actions: [{ label: '打开这张图看图层', run: () => { map.open(s._id); if (map.ui) map.ui.leftTab = 'features' } }, { label: '查看文件与数据…', run: () => openSettings(s._id, false, 'files') }] }] : undefined, menuTestid: 'map-row-more',
+    attrs: { 'data-scene': s._id }, ...issuesOf(s._id, bad), warnTestid: 'map-row-bad', menuTestid: 'map-row-more',
     badges: [
       ...(mark.kind === 'changed' ? [{ text: '●', title: `相对书架 v${mark.seq ?? '?'} 有 ${mark.changes} 处改动`, testid: 'map-row-changed' }] : []),
       ...(newer ? [{ text: '有新版', action: 'newer', tone: 'new' as const, title: `书架上已有新版 v${newer.seq}`, testid: 'map-row-newer' }] : []),

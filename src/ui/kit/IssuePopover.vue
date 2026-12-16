@@ -9,7 +9,8 @@ import Icon from './Icon.vue'
  */
 export interface IssueAction { label: string; run: () => void; testid?: string }
 export interface Issue { text: string; actions?: IssueAction[] }
-const props = defineProps<{ title: string; issues: Issue[]; label?: string; testId?: string; size?: number }>()
+/** side：小窗从图标哪一边弹出（默认下方）。 */
+const props = defineProps<{ title: string; issues: Issue[]; label?: string; testId?: string; size?: number; side?: 'top' | 'bottom' }>()
 
 const open = ref(false)
 const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
@@ -31,7 +32,7 @@ function act(a: IssueAction): void { open.value = false; a.run() }
       </button>
     </PopoverTrigger>
     <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
-      <PopoverContent class="trpg-help-card trpg-issue-card" side="bottom" align="start" :side-offset="6" :collision-padding="10" data-testid="issue-popover" @pointerenter="stay" @pointerleave="leave">
+      <PopoverContent class="trpg-help-card trpg-issue-card" :side="side ?? 'bottom'" align="start" :side-offset="6" :collision-padding="10" data-testid="issue-popover" @pointerenter="stay" @pointerleave="leave">
         <div class="trpg-help-card__title"><Icon name="warning" :size="14" /> {{ title }}</div>
         <div class="trpg-help-card__body">
           <div v-for="(x, i) in issues" :key="i" class="trpg-issue">

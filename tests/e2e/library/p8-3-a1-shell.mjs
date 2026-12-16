@@ -34,7 +34,7 @@ const measure = (page) => page.evaluate(() => {
     window: box('.trpg-window'), page: box('[data-testid="map-page"]'), layout: p?.getAttribute('data-layout') ?? null,
     top: box('.map-top'), left: box('[data-testid="map-left"]'), leftOverlay: r.querySelector('[data-testid="map-left"]')?.getAttribute('data-overlay') === 'true',
     right: box('[data-testid="map-right"]'), bottom: box('[data-testid="map-bottom"]'), stage: box('.map-stage'),
-    pill: box('[data-testid="map-toolbar"]'), zoom: box('.map-zoom'), overhead: box('.map-overhead'), search: box('[data-testid="map-search-pop"]'), sight: box('[data-testid="map-sight"]'),
+    pill: box('[data-testid="map-toolbar"]'), zoom: box('.map-zoom'), overhead: box('.map-overhead'), search: box('[data-testid="map-search-pop"]'), searchBar: box('.map-top__search'), crumbs: box('.map-crumbs'), sight: box('[data-testid="map-sight"]'),
     pillLabels: r.querySelector('[data-testid="map-toolbar"]')?.getAttribute('data-labels') === 'true',
   }
 })
@@ -101,9 +101,21 @@ async function main({ page, ev, settle, shot, tid, check }) {
   check('画布高 = 顶栏以下全部（没有工具行）', m2.stage && m2.top && m2.stage.y === m2.top.y + m2.top.h + 0 || Math.abs(m2.stage.y - (m2.top.y + m2.top.h)) <= 1, `${m2.stage?.y} vs ${m2.top?.y + m2.top?.h}`)
   check('工具药丸浮在画布里、不和右上缩放键重叠', !!m2.pill && m2.pill.y >= m2.stage.y && m2.pill.y + m2.pill.h <= m2.stage.y + 60 && !overlap(m2.pill, m2.zoom), JSON.stringify({ pill: m2.pill, zoom: m2.zoom }))
   check('药丸里是原来三个工具（画图 / 网格 / 测距）', (await page.locator('[data-testid="map-toolbar"] .map-tool').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).join(',') === '画图,网格,测距')
-  check('顶栏：[搜] 图标 + [全知 ▾] 下拉，没有两段按钮、没有模式控件', (await tid('map-search-btn').count()) === 1 && !!m2.sight && (await page.locator('.map-top .trpg-seg').count()) === 0 && !(await page.locator('.map-top').innerText()).includes('跑团'))
+  check('顶栏：宽屏搜索框常驻（没有 [搜] 按钮）+ [全知 ▾] 下拉，没有两段按钮、没有模式控件', !!m2.searchBar && (await tid('map-search-btn').count()) === 0 && !!m2.sight && (await page.locator('.map-top .trpg-seg').count()) === 0 && !(await page.locator('.map-top').innerText()).includes('跑团'))
   check('队伍图钉与 ◎ 仍在', (await page.locator('.map-pin').count()) >= 1 && (await tid('map-locate').count()) === 1)
   check('刷新后停在原图（深水城）', (await ev('map.current?.name')) === '深水城（白天 / 夜晚两层）')
+
+  // ── 警告不上画布：左栏这张图的 [!]，点开从图标上方弹出小窗（驾驶员 12-16）──
+  check('画布上没有异常胶囊', (await tid('map-banner').count()) === 0)
+  const warnBtn = page.locator('[data-testid="map-left"] [data-testid="map-row-bad"]').first()
+  check('左栏深水城行有 [!]', (await warnBtn.count()) === 1)
+  await warnBtn.click(); await settle(400)
+  const pop = await page.evaluate(() => { const r = document.querySelector('#trpg-assistant-root').shadowRoot; const b = r.querySelector('[data-testid="map-left"] [data-testid="map-row-bad"]').getBoundingClientRect(); const c = r.querySelector('[data-testid="issue-popover"]')?.getBoundingClientRect(); return c ? { above: c.bottom <= b.top + 1, btnTop: Math.round(b.top), popBottom: Math.round(c.bottom) } : null })
+  const fixes = (await page.locator('[data-testid="issue-popover"] button').allInnerTexts()).map((x) => x.trim())
+  await shot('A1-附-左栏警告小窗')
+  check('[!] 小窗在图标上方弹出', !!pop?.above, JSON.stringify(pop))
+  check('小窗里带原画布胶囊的修复动作「手动对齐位置…」，原有动作也在', fixes.includes('手动对齐位置…') && fixes.includes('查看文件与数据…'), fixes.join(','))
+  await page.keyboard.press('Escape'); await settle(300)
 
   // 引导条排在药丸下面（放位置引导）
   await tid('map-locate').evaluate((e) => e.click()).catch(() => undefined)
@@ -113,21 +125,37 @@ async function main({ page, ev, settle, shot, tid, check }) {
   await shot('A1-附-引导条在药丸下')
   await ev(`(map.stopPicking(), 0)`); await settle(300)
 
-  // ── 搜索浮层 ──
-  await tid('map-search-btn').click(); await settle(400)
-  const ms = await snap('A1-附-搜索浮层')
-  check('点 [搜]：浮层在顶栏下方，不压住视角下拉', !!ms.search && ms.search.y >= ms.top.y + ms.top.h - 1 && !overlap(ms.search, ms.sight), JSON.stringify({ search: ms.search, sight: ms.sight }))
-  check('浮层打开时焦点在搜索框', await page.evaluate(() => document.querySelector('#trpg-assistant-root').shadowRoot.activeElement?.getAttribute('data-testid') === 'map-search-input'))
-  // 浮层里是原来那套搜索：打字后出结果列表（本测试数据的图层没选名称字段，按名字命中由 p8-u3「搜铁匠 → 选中」覆盖）
-  await page.keyboard.type('呵欠')
-  await tid('map-search-list').waitFor({ timeout: 8000 }).catch(() => undefined)
-  check('浮层里打字出结果列表（原搜索照常工作）', (await tid('map-search-list').count()) === 1, await tid('map-search-list').innerText().catch(() => '无列表'))
+  // ── 宽屏搜索框（驾驶员 12-16：[放大镜]▾ 搜…，点 ▾ 下面列范围）──
+  check('宽屏搜索框在顶栏一行里，不压视角下拉、不压面包屑', !!m2.searchBar && Math.abs((m2.searchBar.y + m2.searchBar.h / 2) - (m2.top.y + m2.top.h / 2)) <= 2 && !overlap(m2.searchBar, m2.sight) && !overlap(m2.searchBar, m2.crumbs), JSON.stringify({ bar: m2.searchBar, sight: m2.sight }))
+  const inner = await page.evaluate(() => {
+    const r = document.querySelector('#trpg-assistant-root').shadowRoot
+    const bar = r.querySelector('.map-top__search .map-search').getBoundingClientRect()
+    const icon = r.querySelector('.map-top__search .map-search__icon').getBoundingClientRect()
+    const caret = r.querySelector('[data-testid="map-search-scope"]').getBoundingClientRect()
+    const input = r.querySelector('.map-top__search [data-testid="map-search-input"]')
+    const cs = getComputedStyle(input)
+    return { inside: icon.left >= bar.left && icon.right <= caret.left + 1 && caret.right <= input.getBoundingClientRect().left + 1, inputBorder: cs.borderTopWidth, selects: r.querySelectorAll('.map-top select').length }
+  })
+  check('放大镜、▾ 都在框内左边，输入框本身无边框，没有原生下拉框', inner.inside && inner.inputBorder === '0px' && inner.selects === 0, JSON.stringify(inner))
+  await tid('map-search-input').click(); await settle(200)
+  const ring = await page.evaluate(() => { const r = document.querySelector('#trpg-assistant-root').shadowRoot; return { input: getComputedStyle(r.querySelector('.map-top__search [data-testid="map-search-input"]')).boxShadow, bar: getComputedStyle(r.querySelector('.map-top__search .map-search')).borderTopColor } })
+  check('聚焦：输入框没有焦点圈，只有外框变主色', ring.input === 'none', JSON.stringify(ring))
+  await shot('A1-附-搜索框聚焦')
+  await tid('map-search-scope').click(); await settle(300)
+  const items = (await page.locator('.trpg-dropdown__item').allInnerTexts()).map((x) => x.trim())
+  await shot('A1-附-搜索范围菜单')
+  check('点 ▾：下面列出 本图 / 当前地图集 / 全部地图', items.join(',') === '本图,当前地图集,全部地图', items.join(','))
+  await page.locator('.trpg-dropdown__item', { hasText: '当前地图集' }).click(); await settle(300)
+  check('选「当前地图集」：占位字换成「在当前地图集里搜…」，▾ 变主色提示非默认范围', (await tid('map-search-input').getAttribute('placeholder')) === '在当前地图集里搜…' && (await tid('map-search').first().getAttribute('data-scope')) === 'atlas')
+  // 当前地图集范围走后端筛选：只搜本集图（另一个地图集的图搜不到）
+  const atlasHits = await ev(`(async () => { const other = await map.createAtlas('别的集'); const f = (n, b) => ({ path: n, file: new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], { type: 'image/png' }) }); const an = await map.analyzeFiles([f('far.png', '${IMG.world}')]); await map.placePlan(an, map.autoPlan(an, { mode: 'new', atlas: { id: other }, parent: null, name: '别集远方' })); map.loadAtlas(${JSON.stringify('__ATLAS__')}); map.open(${JSON.stringify('__CITY__')}); const scenes = map.scenes.filter((s) => map.atlasOf(s) === ${JSON.stringify('__ATLAS__')}).map((s) => s._id); return { other, inAtlas: scenes.length, otherAtlasScene: map.scenes.some((s) => map.atlasOf(s) === other) } })()`.replace(/__ATLAS__/g, ids.atlas).replace(/__CITY__/g, ids.city))
+  await settle(900)
+  // 测试数据的图层没选名称字段，要素名按编号显示（p1）：用编号搜
+  const scoped = await ev(`(async () => { const a = await map.searchFeatures('p1', { atlas: ${JSON.stringify(ids.atlas)} }); const o = await map.searchFeatures('p1', { atlas: ${JSON.stringify(atlasHits.other)} }); const all = await map.searchFeatures('p1', {}); return { a: a.map((h) => h.scene), o: o.length, all: all.length } })()`)
+  check('后端：地图集范围只搜本集——本集搜到深水城的点，别的集 0 条，全部地图照常', atlasHits.otherAtlasScene && scoped.a.length >= 1 && scoped.a.every((sc) => sc === ids.city) && scoped.o === 0 && scoped.all >= 1, JSON.stringify({ atlasHits, scoped }))
+  await tid('map-search-scope').click(); await settle(300)
+  await page.locator('.trpg-dropdown__item', { hasText: '本图' }).click(); await settle(300)
   await page.keyboard.press('Escape'); await settle(200)
-  await page.keyboard.press('Escape'); await settle(300)
-  check('Esc 关闭浮层、焦点回到 [搜]', (await tid('map-search-pop').count()) === 0 && await page.evaluate(() => document.querySelector('#trpg-assistant-root').shadowRoot.activeElement?.getAttribute('data-testid') === 'map-search-btn'))
-  await tid('map-search-btn').click(); await settle(300)
-  await page.mouse.click(m2.stage.x + 60, m2.stage.y + m2.stage.h - 120); await settle(300)
-  check('点浮层外面也会关', (await tid('map-search-pop').count()) === 0)
 
   // ── 视角下拉：真点选项 ──
   await tid('map-sight').click(); await settle(300)
@@ -139,9 +167,22 @@ async function main({ page, ev, settle, shot, tid, check }) {
   // ── A1-03 拖宽极限与复位 ──
   const sash = async (side) => (await tid(`map-sash-${side}`).boundingBox())
   async function drag(side, dx) {
-    const b = await sash(side); const x = b.x + b.width / 2, y = b.y + b.height / 2
+    const b = await sash(side); const x = b.x + b.width / 2, y = b.y + 80 /* 竖向正中被耳标盖着，从偏上处拖 */
     await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y, { steps: 4 }); await page.mouse.move(x + dx, y, { steps: 4 }); await page.mouse.up(); await settle(350)
   }
+  // 拖动中两侧耳标让位；松手后分隔线不留焦点（不出金框）
+  { const b = await sash('left'); const x = b.x + b.width / 2, y = b.y + 80 /* 竖向正中被耳标盖着，从偏上处拖 */
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 20, y, { steps: 3 })
+    await settle(250) // 耳标淡出有 0.12s 过渡
+    const mid = await page.evaluate(() => { const r = document.querySelector('#trpg-assistant-root').shadowRoot; return { drag: r.querySelector('[data-testid="map-page"]').getAttribute('data-sash-drag'), ear: getComputedStyle(r.querySelector('[data-testid="map-ear-right"]')).opacity } })
+    await shot('A1-03-拖动中耳标让位')
+    await page.mouse.up(); await settle(400)
+    const after = await page.evaluate(() => { const r = document.querySelector('#trpg-assistant-root').shadowRoot; const s = r.querySelector('[data-testid="map-sash-left"]'); return { focused: r.activeElement === s, shadow: getComputedStyle(s).boxShadow, ear: getComputedStyle(r.querySelector('[data-testid="map-ear-right"]')).opacity } })
+    check('拖动中两侧耳标隐藏，松手恢复', mid.drag === 'true' && mid.ear === '0' && after.ear === '1', JSON.stringify({ mid, after }))
+    check('鼠标拖完分隔线不留焦点、不出框', !after.focused && after.shadow === 'none', JSON.stringify(after))
+    await page.mouse.move(10, 10); await settle(300); await shot('A1-03-松手后') }
+  const sashLine = await page.evaluate(() => { const r = document.querySelector('#trpg-assistant-root').shadowRoot; const s = r.querySelector('[data-testid="map-sash-left"]'); return { opacity: getComputedStyle(s, '::after').opacity, width: s.getBoundingClientRect().width, left: r.querySelector('[data-testid="map-left"]').getBoundingClientRect().width } })
+  check('平时分隔线不可见（只剩原来 1px 边线）', sashLine.opacity === '0', JSON.stringify(sashLine))
   await drag('left', 400)
   const a = await measure(page)
   check('左栏往右拖到底：画布停在 ≥300（左栏被画布保底挡住）', a.stage.w >= 299 && a.stage.w <= 302, `左 ${a.left.w} 画布 ${a.stage.w}`)
@@ -150,7 +191,7 @@ async function main({ page, ev, settle, shot, tid, check }) {
   const b1 = await measure(page)
   check('左栏往左拖到底：180', Math.abs(b1.left.w - 180) <= 1, String(b1.left.w))
   await shot('A1-03b-左栏拖到最窄')
-  await tid('map-sash-left').dblclick(); await settle(350)
+  { const b = await sash('left'); await page.mouse.dblclick(b.x + b.width / 2, b.y + 80) }; await settle(350)
   check('双击左分隔：回默认 208', Math.abs((await measure(page)).left.w - 208) <= 1)
   await tid('map-sash-left').focus(); await page.keyboard.press('ArrowRight'); await settle(250)
   check('键盘 → ：左栏 +16（224）', Math.abs((await measure(page)).left.w - 224) <= 1)
@@ -159,7 +200,7 @@ async function main({ page, ev, settle, shot, tid, check }) {
   const r1 = await measure(page)
   check('右栏往左拖到底：画布停在 ≥300', r1.stage.w >= 299 && r1.stage.w <= 302, `右 ${r1.right.w} 画布 ${r1.stage.w}`)
   await shot('A1-03c-右栏拖到最宽')
-  await tid('map-sash-right').dblclick(); await settle(350)
+  { const b = await sash('right'); await page.mouse.dblclick(b.x + b.width / 2, b.y + 80) }; await settle(350)
   check('双击右分隔：回默认 220', Math.abs((await measure(page)).right.w - 220) <= 1)
   await shot('A1-03d-双击复位')
   check('分隔线有键盘名与范围（role=separator）', (await tid('map-sash-left').getAttribute('role')) === 'separator' && !!(await tid('map-sash-left').getAttribute('aria-valuemax')))
@@ -172,6 +213,7 @@ async function main({ page, ev, settle, shot, tid, check }) {
   await shot('A1-04a-拖好宽度')
   await page.locator('[data-testid="map-left"] [data-testid="map-ear-left"]').click(); await settle(400)
   await shot('A1-04b-收起左栏')
+  check('左栏收起时：左耳标带警告小点（这张图有问题）', (await tid('map-ear-warn').count()) === 1)
   await reloadAt()
   const c1 = await measure(page)
   check('刷新后：左栏仍收起，画布占满左侧', !c1.left && c1.stage.x <= c1.page.x + 1, JSON.stringify(c1.left))
@@ -232,10 +274,23 @@ async function main({ page, ev, settle, shot, tid, check }) {
   await page.setViewportSize({ width: 390, height: 844 }); await settle(800)
   const n = await snap('A1-附-窄档390')
   check('窄 390：右栏在下面、药丸只图标且不叠缩放键', n.layout === 'stack' && !!n.bottom && !n.pillLabels && !overlap(n.pill, n.zoom), JSON.stringify({ pill: n.pill, zoom: n.zoom }))
+  check('窄屏：顶栏只有 [放大镜]，没有常驻搜索框', (await tid('map-search-btn').count()) === 1 && !n.searchBar)
   await tid('map-search-btn').click(); await settle(400)
   const ns = await snap('A1-附-窄档390-搜索浮层')
-  check('窄档也能搜（原来窄档没有搜索）', !!ns.search && ns.search.x >= ns.page.x && ns.search.x + ns.search.w <= ns.page.x + ns.page.w + 1)
+  check('点 [放大镜]：同一个搜索框浮在顶栏下面、在页面内，焦点在输入框', !!ns.search && ns.search.y >= ns.top.y + ns.top.h - 1 && ns.search.x >= ns.page.x && ns.search.x + ns.search.w <= ns.page.x + ns.page.w + 1 && await page.evaluate(() => document.querySelector('#trpg-assistant-root').shadowRoot.activeElement?.getAttribute('data-testid') === 'map-search-input'), JSON.stringify(ns.search))
+  await tid('map-search-scope').click(); await settle(300)
+  check('浮出的搜索框里 ▾ 同样能选范围（点菜单不会把浮层关掉）', (await page.locator('.trpg-dropdown__item').count()) === 3)
+  await page.locator('.trpg-dropdown__item', { hasText: '全部地图' }).click(); await settle(300)
+  check('选完范围浮层还在', (await tid('map-search-pop').count()) === 1)
+  check('选完范围焦点回到输入框，可以接着打字', await page.evaluate(() => document.querySelector('#trpg-assistant-root').shadowRoot.activeElement?.getAttribute('data-testid') === 'map-search-input'))
+  await page.keyboard.type('呵'); await settle(300)
+  await tid('map-search-close').click(); await settle(200)
+  check('[×] 先清空文字', (await tid('map-search-input').inputValue()) === '' && (await tid('map-search-pop').count()) === 1)
+  await tid('map-search-close').click(); await settle(300)
+  check('再点 [×] 收起，焦点回 [放大镜]', (await tid('map-search-pop').count()) === 0 && await page.evaluate(() => document.querySelector('#trpg-assistant-root').shadowRoot.activeElement?.getAttribute('data-testid') === 'map-search-btn'))
+  await tid('map-search-btn').click(); await settle(300)
   await page.keyboard.press('Escape'); await settle(300)
+  check('Esc 也能收起', (await tid('map-search-pop').count()) === 0)
 }
 
 await fixture('3-a1', async (a) => {

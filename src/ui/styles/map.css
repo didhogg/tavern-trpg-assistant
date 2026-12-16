@@ -10,11 +10,15 @@
 .map-crumb-sep { color: var(--text3); }
 .map-crumb--up { color: var(--text3); flex: none; max-width: none; display: grid; place-items: center; }
 .map-crumb { flex: 0 1 auto; min-width: 2.5em; }
-/* 顶栏 [搜]（P8-3 A1）：点开在顶栏下方右侧弹出原来那套搜索，不挤顶栏 */
+/* 顶栏搜索（P8-3 A1，驾驶员 12-16）：宽屏常驻顶栏；窄屏点 [放大镜] 在顶栏下面浮出同一个搜索框 */
+.map-top__search { flex: 0 1 260px; min-width: 170px; }
 .map-top__search-btn { width: 32px; padding: 0; justify-content: center; }
 .map-top__search-btn[aria-expanded='true'] { background: var(--primary-tint); border-color: var(--primary-tint-line); color: var(--primary-text); }
-.map-top__search { position: absolute; top: 44px; right: 8px; z-index: 40; width: min(380px, calc(100% - 16px)); box-sizing: border-box; padding: 8px; background: var(--surface); border: 1px solid var(--line-ctrl); border-radius: var(--r-md); box-shadow: var(--shadow-2); }
-.map-top__search .map-search { width: 100%; }
+.map-search-float { position: absolute; top: 44px; left: 8px; right: 8px; z-index: 40; }
+.map-search-float .map-search { box-shadow: var(--shadow-2); }
+/* 窄屏浮出搜索框时，画布顶部工具药丸暂时淡出，不和搜索框叠在一起 */
+.map-pillbar { transition: opacity 0.12s; }
+.map-page[data-search-open] .map-pillbar { opacity: 0; pointer-events: none; }
 /* 视角：单个下拉 [眼 全知 ▾] */
 .map-top__sight.trpg-select-trigger { width: auto; min-height: 30px; padding: 0 8px; font-size: var(--fs-sm); }
 .trpg-select-trigger__icon { flex: none; margin-right: 4px; vertical-align: -2px; color: var(--text2); }
@@ -197,16 +201,22 @@
 .map-tool[aria-pressed='true'] { background: var(--primary-tint); border-color: var(--primary-tint-line); color: var(--primary-text); font-weight: 600; }
 .map-tool:disabled { color: var(--text3); opacity: 0.55; cursor: not-allowed; }
 .map-toolbar:not([data-labels]) .map-tool { padding: 0 6px; }
-/* 侧栏拖宽分隔（A1）：贴侧栏靠画布的内边缘，不额外占宽；悬停 / 拖动 / 键盘聚焦亮 2px 主色线 */
-.map-sash { position: absolute; top: 0; bottom: 0; z-index: 3; width: 6px; cursor: col-resize; touch-action: none; outline: none; }
-.map-sash--left { right: 0; }
-.map-sash--right { left: 0; }
-.map-sash::after { content: ''; position: absolute; top: 0; bottom: 0; width: 2px; background: transparent; transition: background 0.12s; }
-.map-sash--left::after { right: -1px; }
-.map-sash--right::after { left: -1px; }
-.map-sash:hover::after, .map-sash[data-dragging='true']::after, .map-sash:focus-visible::after { background: var(--primary); }
-@media (pointer: coarse) { .map-sash { width: 16px; } }
+/* 侧栏拖宽分隔（A1，驾驶员 12-16 修订）：平时 0 存在感，只有原来那条 1px 淡线；透明热区骑在线上、不占宽。
+   悬停 120ms 后淡入一条 2px 半透明主色细线，拖动时实色；鼠标点过不留焦点框，只有键盘 Tab 聚焦才亮线。 */
+.map-sash { position: absolute; top: 0; bottom: 0; z-index: 3; width: 8px; cursor: col-resize; touch-action: none; outline: none; background: none; }
+.map-sash--left { right: -4px; }
+.map-sash--right { left: -4px; }
+.map-sash:focus, .map-sash:focus-visible { outline: none; box-shadow: none; border-radius: 0; }
+.map-sash::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: var(--primary); opacity: 0; transition: opacity 0.15s ease 0s; }
+.map-sash:hover::after { opacity: 0.45; transition-delay: 0.12s; }
+.map-sash:focus-visible::after { opacity: 0.45; transition-delay: 0s; }
+.map-sash[data-dragging='true']::after { opacity: 0.9; transition-delay: 0s; }
+/* 拖动期间两侧耳标让位，松手恢复 */
+.map-ear { transition: opacity 0.12s; }
+.map-page[data-sash-drag] .map-ear { opacity: 0; pointer-events: none; }
+@media (pointer: coarse) { .map-sash { width: 16px; } .map-sash--left { right: -8px; } .map-sash--right { left: -8px; } .map-sash::after { left: 7px; } }
 .map-ear__dot { position: absolute; top: 4px; left: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface); }
+.map-ear__dot--warn { background: var(--danger-text); } /* 左耳标：这张图有问题，打开左栏点 [!] 看原因 */
 .map-status__sep { margin: 0 6px; color: var(--text3); }
 .map-pin { cursor: pointer; }
 .map-pin--selected path { stroke: var(--focus); stroke-width: 5px; paint-order: stroke; } /* 选中 = 描边高亮（驾驶员 12-12）。不用模糊滤镜：WebKit 拖动时滤镜会留拖影 */
@@ -418,11 +428,19 @@
 .map-batch-pick { display: flex; flex-direction: column; gap: 2px; max-height: 32vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px; }
 .map-more { display: flex; flex-direction: column; gap: 4px; }
 .map-more__list { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px; }
-.map-search { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; }
-.map-search > svg { color: var(--text3); flex: none; }
-.map-search .map-input { min-width: 140px; flex: 1 1 200px; }
-.map-search__scope { font: inherit; font-size: var(--fs-xs); border: 1px solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface); color: var(--text2); padding: 3px 4px; }
-.map-search__list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; max-height: 360px; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: 0 6px 18px rgba(0,0,0,.18); padding: 4px; display: flex; flex-direction: column; }
+/* 搜索框：一道外框，放大镜和范围 ▾ 在框内左边，输入框本身无框、无焦点圈；聚焦时外框变 1.5px 主色 */
+.map-search { position: relative; display: flex; align-items: center; gap: 0; min-width: 0; height: 32px; box-sizing: border-box; padding: 0 4px 0 8px; border: 1px solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface); }
+.map-search:focus-within { border-color: var(--primary); box-shadow: inset 0 0 0 0.5px var(--primary); }
+.map-search__icon { color: var(--text3); flex: none; }
+.map-search .trpg-more { flex: none; width: 22px; height: 26px; min-width: 22px; min-height: 0; padding: 0; color: var(--text3); border: 0; background: none; }
+.map-search .trpg-more:hover, .map-search .trpg-more[data-state='open'] { color: var(--text); background: var(--bg-hover); }
+.map-search[data-scope='atlas'] .trpg-more, .map-search[data-scope='all'] .trpg-more { color: var(--primary-text); }
+.map-search__input { flex: 1 1 auto; min-width: 0; height: 100%; border: 0; outline: none; background: none; color: var(--text); font: inherit; padding: 0 4px; }
+.map-search__input:focus, .map-search__input:focus-visible { outline: none; box-shadow: none; }
+.map-search__input::-webkit-search-cancel-button { display: none; }
+.map-search__close { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: var(--r-xs); background: none; color: var(--text3); cursor: pointer; padding: 0; }
+.map-search__close:hover { color: var(--text); background: var(--bg-hover); }
+.map-search__list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 45; min-width: 260px; max-height: 360px; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: 0 6px 18px rgba(0,0,0,.18); padding: 4px; display: flex; flex-direction: column; }
 .map-banner--chip { display: inline-flex; align-items: center; gap: 4px; max-width: min(520px, 100%); padding: 2px 10px 2px 4px; border-radius: 999px; }
 .map-banner__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .map-near-pick { position: relative; }

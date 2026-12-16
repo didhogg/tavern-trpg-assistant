@@ -76,7 +76,7 @@ try {
   check('存的是官方 Scene：有官方默认楼层（没有底图）', blankScene.levels?.length === 1 && !blankScene.levels[0].background?.src && blankScene.initialLevel === blankScene.levels[0]._id, JSON.stringify(blankScene.levels))
   check('官方默认楼层名是中文（小窗核心中文已加载）', /[一-鿿]/.test(blankScene.levels?.[0]?.name ?? ''), blankScene.levels?.[0]?.name)
   check('空白地图：没有 [队伍在这张图里]；我的位置放置按钮是灰的并说明要先导入底图', (await page.locator('[data-testid="map-party-here"]').count()) === 0 && await page.locator('[data-testid="map-position-place"]').isDisabled() && (await page.locator('[data-testid="map-position-blocker"]').innerText()).includes('导入底图'))
-  check('顶栏没有 [搜]（这张图里还没有可搜的东西）', (await page.locator('[data-testid="map-search-btn"]').count()) === 0)
+  check('顶栏没有搜索框（这张图里还没有可搜的东西）', (await page.locator('.map-search').count()) === 0)
   await shot('02-空白地图-不能放位置')
 
   // 导入图片 → 顶层「深水城」

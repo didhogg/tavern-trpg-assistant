@@ -272,14 +272,18 @@ try {
   check('点方块外的空白：取消选中', (await ev('map.ui.selected')) === null)
   check('没有横幅', !(await has('map-banner')))
   await page.evaluate(() => { window.__mapShellFixture.banner = true }); await settle(300)
-  // 横幅已是 [!] 胶囊（设计 P08 / M10）：修复按钮在点开的小窗里
-  await tid('map-banner-open').click(); await settle(300)
-  check('图层报画不出来：画布顶上横幅（[!] 小窗里带按钮）', (await tid('map-banner').innerText()).includes('画不出来') && (await has('map-banner-action')))
-  await shot('12-横幅')
-  await tid('map-banner-action').click(); await settle(300)
-  check('点横幅按钮：动作执行、横幅消失', !(await has('map-banner')))
-  check('顶栏 [搜] 出现（登记了来源）', (await page.locator('[data-testid="map-search-btn"]').count()) === 1)
-  await page.locator('[data-testid="map-search-btn"]').click(); await settle(300)
+  // P8-3 A1（驾驶员 12-16）：图层报的问题不再上画布，只在左栏这张图的 [!] 小窗里；左栏收着时左耳标带警告点
+  check('图层报画不出来：画布上不出横幅', !(await has('map-banner')))
+  if (!(await page.locator('[data-testid="map-left"]').count())) { check('左栏收着：左耳标带警告点', await has('map-ear-warn')); await tid('map-ear-left').first().click(); await settle(400) }
+  const prevTab = await ev('map.ui.leftTab')
+  await tid('map-left-tab-maps').click(); await settle(300) // [!] 在「地图」标签的树里
+  await page.locator('[data-testid="map-left"] [data-testid="map-row-bad"]').first().click(); await settle(400)
+  check('左栏这张图的 [!] 小窗：写明画不出来，带图层登记的按钮', (await tid('issue-popover').innerText()).includes('画不出来') && (await page.locator('[data-testid="issue-popover"] [data-testid="map-issue-fix"]').count()) === 1)
+  await shot('12-左栏警告小窗')
+  await page.locator('[data-testid="issue-popover"] [data-testid="map-issue-fix"]').click(); await settle(300)
+  check('点小窗按钮：动作执行、[!] 消失', (await page.evaluate(() => window.__mapShellFixture.banner)) === false && !(await page.locator('[data-testid="map-left"] [data-testid="map-row-bad"]').count()))
+  await ev(`(map.ui.leftTab = ${JSON.stringify(prevTab)}, 0)`); await settle(200)
+  check('顶栏搜索框出现（登记了来源）', (await page.locator('.map-top__search').count()) === 1)
   await page.locator('.map-top__search input').click(); await page.locator('.map-top__search input').fill('测试地点'); await settle(400)
   await page.getByRole('option', { name: /测试地点甲/ }).click(); await settle(600)
   // 居中到 (90, 90)：靠近图边时 Leaflet 按图边界限位，只要求那个点进了画布可见范围（假方块 40–140 包着它）
