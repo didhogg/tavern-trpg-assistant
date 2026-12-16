@@ -46,7 +46,7 @@ export default defineConfig({
       for (const f of ['gdal3WebAssembly.wasm', 'gdal3WebAssembly.data']) copyFileSync(fileURLToPath(new URL(`./node_modules/gdal3.js/dist/package/${f}`, import.meta.url)), `${options.dir!}/gdal/${f}`)
     },
   }],
-  define: { 'process.env.NODE_ENV': JSON.stringify('production'), __APP_VERSION__: JSON.stringify(pkg.version), __MAP_SHELL_FIXTURE__: 'false' },
+  define: { 'process.env.NODE_ENV': JSON.stringify('production'), __APP_VERSION__: JSON.stringify(pkg.version) },
   build: {
     // frame / frame-early 是作者小窗页面（vendor/<套>/frame.html）引用的两段胶水；kernel-frame 是结算小窗（vendor/foundry/frame.html）的接线。
     lib: {
