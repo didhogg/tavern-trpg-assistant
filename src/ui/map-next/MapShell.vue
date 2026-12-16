@@ -2,7 +2,6 @@
 // D01 地图主壳（P8-3 1A）：顶栏 + 左栏 + 画布 + 右栏 / 极窄下栏。宽度量地图页自己（不是整个窗口），三档按设计 §4.2 切。
 // 左右栏开合与宽度、工具丸开合、下栏三态都只记本机（trpg-assistant:map-view-v1），用户收起的栏程序不擅自弹出。
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { isBlank } from '../../core/map/data'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import MapBottomSheet from './MapBottomSheet.vue'
@@ -30,8 +29,8 @@ const local = computed(() => map.local)
 const ready = computed(() => size.w > 0 && !!local.value) // 窗口宽为 0 时延后排版，不把坏镜头 / 坏宽度存下来
 const sides = computed(() => sideLayout({ w: size.w, left: local.value?.left ?? null, right: local.value?.right ?? null, leftWidth: local.value?.leftWidth ?? null, rightWidth: local.value?.rightWidth ?? null }))
 const tier = computed(() => sides.value.tier)
-/** none = 一张图都没有；blank = 空白图；base = 有底图（画布显示归 1B）。 */
-const mode = computed<'none' | 'blank' | 'base'>(() => (!map.current ? 'none' : isBlank(map.current) ? 'blank' : 'base'))
+/** none = 一张图都没有；blank = 空白图（无底图也无数据）；base = 有底图或仅数据（按 rowFacts 的三种形态，画布都要画）。 */
+const mode = computed<'none' | 'blank' | 'base'>(() => (!map.current ? 'none' : map.rowFacts(map.current._id)?.state === 'blank' ? 'blank' : 'base'))
 
 function setLeftWidth(px: number): void { if (local.value) local.value.leftWidth = px }
 function setRightWidth(px: number): void { if (local.value) local.value.rightWidth = px }

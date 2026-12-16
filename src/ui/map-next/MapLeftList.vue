@@ -3,7 +3,6 @@
 // 1B 原位升级为 D05 的 4 层归一化树；这里不做折叠、搜图、拖放、[⋯] 菜单。
 import { computed } from 'vue'
 import { scenesIn } from '../../core/map/atlas'
-import { isBlank } from '../../core/map/data'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import { openNewBlank } from './open-new-blank'
@@ -17,6 +16,11 @@ const groups = computed(() => {
   if (loose.length) out.push({ id: '__loose__', name: '未归类', scenes: loose })
   return out
 })
+/** 行尾状态标签：只有「空白」「仅数据」两种需要标，有底图是常态不标。 */
+function tagOf(id: string): { text: string; tip: string } | null {
+  const st = map.rowFacts(id)?.state
+  return st === 'blank' ? { text: '空白', tip: '空白图：还没有底图或数据' } : st === 'data' ? { text: '仅数据', tip: '只有数据，没有底图图片' } : null
+}
 function pick(id: string): void { map.open(id); emit('picked') }
 </script>
 
@@ -33,7 +37,7 @@ function pick(id: string): void { map.open(id); emit('picked') }
         <ul>
           <li v-for="s in g.scenes" :key="s._id">
             <button class="mn-left__row" type="button" :aria-current="map.current?._id === s._id ? 'true' : undefined" :title="s.name" :data-testid="`map-row-${s._id}`" @click="pick(s._id)">
-              <Icon name="map-trifold" :size="16" /><span class="mn-left__name">{{ s.name }}</span><em v-if="isBlank(s)" class="mn-left__tag" title="空白图：还没有底图或数据" data-testid="map-tag-blank">空白</em>
+              <Icon name="map-trifold" :size="16" /><span class="mn-left__name">{{ s.name }}</span><em v-if="tagOf(s._id)" class="mn-left__tag" :title="tagOf(s._id)!.tip" data-testid="map-tag-state">{{ tagOf(s._id)!.text }}</em>
             </button>
           </li>
         </ul>

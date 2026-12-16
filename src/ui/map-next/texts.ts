@@ -10,6 +10,8 @@ export const BLANK_SUB = '后续单元可在此添加底图或地图数据'
 export const NOT_PLACED_BLANK = '尚未放置（暂无底图）'
 export const NOT_PLACED = '尚未放置'
 export const NEARBY_EMPTY = '当前地图还没有地点与数据'
+/** 顶栏全知 / 限知：VTT 迷雾与 AI 接线完成前不接任何后端，保持灰禁占位 */
+export const EYE_TIP = '将在 VTT 迷雾与 AI 接线阶段开放'
 /** 有底图但队伍还没放置时，[◎] 灰禁的原因（放置归后面的右栏小单元） */
 export const LOCATE_TIP = '放置队伍后可用'
 // C1 战役完全没有地图
