@@ -97,7 +97,7 @@ export const useMapLibraryStore = defineStore('mapLibrary', () => {
       work.value = w; savedRev = w.rev
     })
   }
-  function guard(): void { if (campaign.readOnly) throw new TrpgError('E_READ_ONLY', '另一个窗口正在使用助手，此窗口为只读') }
+  function guard(): void { if (campaign.readOnly) throw new TrpgError('E_READ_ONLY', '插件在另一个窗口里已打开，这个窗口只能查看，不能新建或修改。') }
   /** 改草稿（地图库空间里的地图写入口）：先记撤销，再持久化（修订号防两个窗口互相覆盖，补充第 6 条）。 */
   function setWork(map: Doc): void {
     guard()

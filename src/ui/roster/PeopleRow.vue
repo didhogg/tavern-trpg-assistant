@@ -46,7 +46,7 @@ const image = useImageSrc(() => props.row.img)
 const src = computed(() => (broken.value ? null : image.value))
 
 const items = computed<MenuItem[]>(() => {
-  const off = props.readOnly ? { disabled: true, reason: '另一个窗口在改' } : {}
+  const off = props.readOnly ? { disabled: true, reason: '插件在另一个窗口里已打开，这个窗口只能查看' } : {}
   return [
     { key: isPinned(props.row) ? 'unpin' : 'pin', label: isPinned(props.row) ? '取消置顶' : '置顶', ...off },
     ...CATEGORIES.filter((c) => c.id !== categoryOf(props.row)).map((c) => ({ key: `move:${c.id}`, label: `移到${c.label}`, ...off })),

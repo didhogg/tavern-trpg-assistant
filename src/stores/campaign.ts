@@ -34,7 +34,7 @@ export const useCampaignStore = defineStore('campaign', () => {
   }
 
   function guardWrite(): void {
-    if (readOnly.value) throw new TrpgError('E_READ_ONLY', '另一个窗口正在使用助手，此窗口为只读')
+    if (readOnly.value) throw new TrpgError('E_READ_ONLY', '插件在另一个窗口里已打开，这个窗口只能查看，不能新建或修改。')
   }
 
   /**

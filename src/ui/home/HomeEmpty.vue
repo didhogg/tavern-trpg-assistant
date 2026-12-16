@@ -27,7 +27,7 @@ useOnShow(() => { void (async () => {
         <span class="trpg-hero__sub">为「{{ campaign.owner.ownerLabel }}」建立一个战役：选规则、资料与冒险，再起个名字。</span>
         <span class="trpg-hero__go" aria-hidden="true">开始新冒险<Icon name="caret-right" :size="14" /></span>
       </button>
-      <p v-if="campaign.readOnly" class="trpg-field__hint" data-testid="readonly-note">另一个窗口正在使用这份数据，这里只能查看。</p>
+      <p v-if="campaign.readOnly" class="trpg-field__hint" data-testid="readonly-note">插件在另一个窗口里已打开，这个窗口只能查看，不能新建或修改。</p>
       <button v-if="count > 0" class="trpg-linkcard" type="button" data-testid="load-existing" @click="openSaveDrawer">
         <span class="trpg-linkcard__icon" aria-hidden="true"><Icon name="arrow-counter-clockwise" :size="20" /></span>
         <span class="trpg-linkcard__text"><b>读取已有存档</b><small>接着玩以前的战役</small></span>

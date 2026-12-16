@@ -1,9 +1,9 @@
 // 1A 地图页里设计稿明确写定的提示文字（D04 全空态区分总规范 · Q2/Q4）：只在这里写一份。
 export const PHASE_1B = '下一阶段（1B）开放'
 export const NO_BASE_TIP = '添加底图或数据后可用'
-export const READ_ONLY_TIP = '另一个窗口正在使用助手，此窗口为只读'
+export const READ_ONLY_TIP = '插件在另一个窗口里已打开，这个窗口只能查看'
 /** R0：写入类方框下方的 1 行提示 */
-export const READ_ONLY_LINES = ['另一个窗口正在使用助手，', '当前为只读，无法新建或修改'] as const
+export const READ_ONLY_LINES = ['插件在另一个窗口里已打开，', '这个窗口只能查看，不能新建或修改。'] as const
 // C5 空白图（1A/1B 静默方框）
 export const BLANK_TITLE = '这张地图还没有底图'
 export const BLANK_SUB = '后续单元可在此添加底图或地图数据'

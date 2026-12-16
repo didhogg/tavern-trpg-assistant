@@ -26,7 +26,7 @@ function onMenu(key: string): void {
   if (key === 'saves') openSaveDrawer()
   else ui.windowOpen = false
 }
-const explainReadOnly = () => toast.info('另一个窗口正在使用这份数据，这里只能查看')
+const explainReadOnly = () => toast.info('插件在另一个窗口里已打开，这个窗口只能查看，不能新建或修改。')
 </script>
 
 <template>

@@ -112,7 +112,9 @@ button.mn-card:disabled span { color: inherit; }
 .mn-left__head { margin: var(--sp-3) var(--sp-3) 2px; font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text2); }
 .mn-left ul { list-style: none; margin: 0; padding: 0; }
 .mn-left__row { width: 100%; min-height: 32px; display: flex; align-items: center; gap: var(--sp-2); padding: 4px var(--sp-3); border: 0; background: transparent; color: var(--text); text-align: left; font-size: var(--fs-sm); }
-.mn-left__row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-left__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 行尾状态标签（空白 / 以后的仅数据）：固定在行右端、垂直居中、不挤名字；名字过长时只省略名字，标签永远完整 */
+.mn-left__tag { flex: none; margin-left: 2px; padding: 0 7px; font-style: normal; font-size: 11px; line-height: 17px; color: var(--text2); background: var(--bg-sunk); border: var(--border) solid var(--line); border-radius: var(--r-pill); white-space: nowrap; }
 .mn-left__row:hover { background: var(--bg-hover); }
 .mn-left__row[aria-current='true'] { background: var(--primary-tint); font-weight: var(--fw-semibold); }
 

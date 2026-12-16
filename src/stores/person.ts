@@ -172,7 +172,7 @@ export const usePersonStore = defineStore('person', () => {
    * quiet = 不出「撤销」提示条（文字框自动存太吵）；照样进撤销栈，页头 ↺ 能撤回。 */
   async function write(label: string, action: (ownerKey: string) => Promise<{ outcome?: { status: string; error?: string } } | unknown>, soon = false, quiet = false): Promise<boolean> {
     if (!ownerKey() || !id.value) return false
-    if (campaign.readOnly) { toast.error('另一个窗口正在使用助手，这里只能查看'); return false }
+    if (campaign.readOnly) { toast.error('插件在另一个窗口里已打开，这个窗口只能查看'); return false }
     try {
       const done = await serial(() => campaign.backendWrite(action)) as { outcome?: { status: string; error?: string } } | undefined
       const status = done?.outcome?.status

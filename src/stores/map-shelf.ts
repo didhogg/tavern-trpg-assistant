@@ -28,7 +28,7 @@ export function useMapShelf(deps: MapShelfDeps) {
   const shelfAtlases = computed<FolderData[]>(() => atlasesOf(shelfView.value, 'manual'))
   /** 书架上这张图放在哪个集（图编号 = 原始版本的场景编号）。 */
   const shelfAtlasOf = (map: string): string | null => { const s = shelfView.value.scenes.find((x) => x._id === map); return s ? atlasOfScene(shelfView.value, s) : null }
-  function guard(): void { if (deps.readOnly()) throw new Error('另一个窗口正在使用助手，此窗口为只读') }
+  function guard(): void { if (deps.readOnly()) throw new Error('插件在另一个窗口里已打开，这个窗口只能查看，不能新建或修改。') }
   async function ready(): Promise<Doc> { if (!lib.work) await lib.loadWork(); return lib.work!.map }
   /** 写书架整理记录：在合成块上改 → 拆回引用 + 修正（只改了放在哪个集 / 文件夹）。 */
   async function writeShelf(fn: (block: Record<string, unknown>) => Record<string, unknown>): Promise<void> {

@@ -3,6 +3,7 @@
 // 1B 原位升级为 D05 的 4 层归一化树；这里不做折叠、搜图、拖放、[⋯] 菜单。
 import { computed } from 'vue'
 import { scenesIn } from '../../core/map/atlas'
+import { isBlank } from '../../core/map/data'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import { openNewBlank } from './open-new-blank'
@@ -32,7 +33,7 @@ function pick(id: string): void { map.open(id); emit('picked') }
         <ul>
           <li v-for="s in g.scenes" :key="s._id">
             <button class="mn-left__row" type="button" :aria-current="map.current?._id === s._id ? 'true' : undefined" :title="s.name" :data-testid="`map-row-${s._id}`" @click="pick(s._id)">
-              <Icon name="map-trifold" :size="16" /><span>{{ s.name }}</span>
+              <Icon name="map-trifold" :size="16" /><span class="mn-left__name">{{ s.name }}</span><em v-if="isBlank(s)" class="mn-left__tag" title="空白图：还没有底图或数据" data-testid="map-tag-blank">空白</em>
             </button>
           </li>
         </ul>

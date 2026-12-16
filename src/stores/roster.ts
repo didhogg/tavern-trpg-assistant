@@ -227,7 +227,7 @@ export const useRosterStore = defineStore('people', () => {
   const selectAllVisible = (): void => { selected.value = visible.value.map((r) => r.id) }
 
   // ---- 写：每一步都经存档层 backendWrite（先写掉未写入的改动，后端写完读回当前数据），再刷新列表，提示条带 [撤销] ----
-  const readOnlyReason = '另一个窗口正在使用助手，这里只能查看'
+  const readOnlyReason = '插件在另一个窗口里已打开，这个窗口只能查看'
   async function undoSteps(n: number): Promise<void> {
     const key = ownerKey()
     if (!key) return

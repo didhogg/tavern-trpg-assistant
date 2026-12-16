@@ -81,9 +81,9 @@ describe('campaign store', () => {
     await store.init(services, OWNER)
     await store.startNew({ ruleId: 'dnd5e2014', name: 'A' })
     store.readOnly = true
-    expect(() => store.updateData((d) => ({ ...d, x: 1 }))).toThrow('此窗口为只读')
-    await expect(store.save()).rejects.toThrow('此窗口为只读')
-    await expect(store.branch()).rejects.toThrow('此窗口为只读')
+    expect(() => store.updateData((d) => ({ ...d, x: 1 }))).toThrow('这个窗口只能查看')
+    await expect(store.save()).rejects.toThrow('这个窗口只能查看')
+    await expect(store.branch()).rejects.toThrow('这个窗口只能查看')
     await store.flush()
     expect((await services.campaign.getWorkspace(OWNER.ownerKey))?.data.x).toBeUndefined()
   })

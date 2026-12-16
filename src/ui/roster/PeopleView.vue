@@ -67,11 +67,11 @@ function openGroupRest(kind: RestKind, actorIds: string[], clearSelection = fals
   })
 }
 
-const off = computed(() => (readOnly.value ? { disabled: true, reason: '另一个窗口在改' } : {}))
+const off = computed(() => (readOnly.value ? { disabled: true, reason: '插件在另一个窗口里已打开，这个窗口只能查看' } : {}))
 const NEW_ITEMS = computed(() => [{ key: 'blank', label: '直接新建（空白人物卡）', ...off.value }, { key: 'template', label: '从库里加…', ...off.value }])
 const PARTY_REST_ITEMS = computed(() => [
-  { key: 'short', label: '全队短休', ...(readOnly.value || !partyIds.value.length ? { disabled: true, reason: readOnly.value ? '另一个窗口在改' : '队伍里还没有人物' } : {}) },
-  { key: 'long', label: '全队长休', ...(readOnly.value || !partyIds.value.length ? { disabled: true, reason: readOnly.value ? '另一个窗口在改' : '队伍里还没有人物' } : {}) },
+  { key: 'short', label: '全队短休', ...(readOnly.value || !partyIds.value.length ? { disabled: true, reason: readOnly.value ? '插件在另一个窗口里已打开，这个窗口只能查看' : '队伍里还没有人物' } : {}) },
+  { key: 'long', label: '全队长休', ...(readOnly.value || !partyIds.value.length ? { disabled: true, reason: readOnly.value ? '插件在另一个窗口里已打开，这个窗口只能查看' : '队伍里还没有人物' } : {}) },
 ])
 const creating = ref(false)
 async function onNew(key: string): Promise<void> {
@@ -113,7 +113,7 @@ const headerMenu = computed(() => [trash.value ? { key: 'back', label: '回到�
     <label class="pp-search"><Icon name="magnifying-glass" :size="16" /><input v-model="store.query" class="trpg-input" type="search" placeholder="搜名字、职业、种族、标签（只在这个分类里找）" aria-label="搜人物" data-testid="pp-search" /></label>
 
     <p v-if="store.error" class="pp-error" role="alert"><Icon name="warning" :size="16" />读取人物失败：{{ store.error }}<button class="trpg-btn trpg-btn--small" type="button" @click="store.load()">重试</button></p>
-    <p v-if="readOnly" class="pp-note"><Icon name="lock" :size="14" />另一个窗口正在使用助手，这里只能查看，增删改都先停用。</p>
+    <p v-if="readOnly" class="pp-note"><Icon name="lock" :size="14" />插件在另一个窗口里已打开，这个窗口只能查看，增删改都先停用。</p>
 
     <ul v-if="first" class="pp-list" aria-busy="true"><li v-for="n in 3" :key="n" class="pp-row"><span class="trpg-skeleton pp-skel" /></li></ul>
     <div v-else-if="empty" class="pp-empty"><b>这个战役里还没有人物</b></div>

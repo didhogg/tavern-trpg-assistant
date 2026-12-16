@@ -249,7 +249,7 @@ export async function savesSuite(page, label, { width, url }) {
   await second.locator('.trpg-ball').click()
   await second.getByRole('button', { name: '只读' }).waitFor({ timeout: 30000 }).catch(() => undefined)
   const roBadge = await second.getByRole('button', { name: '只读' }).count()
-  const roToast = await second.getByText('另一个窗口正在使用助手，这里只能查看').count()
+  const roToast = await second.getByText('插件在另一个窗口里已打开，这个窗口只能查看，不能新建或修改。').count()
   check(`[${label}] 第二个窗口进入只读：页头有「只读」徽章并提示一次`, roBadge === 1 && roToast >= 1, `徽章 ${roBadge}，提示 ${roToast}`)
   await second.close()
   await gotoPage(page, '首页')

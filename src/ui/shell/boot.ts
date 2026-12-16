@@ -135,7 +135,7 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
   const stop = watch(
     () => campaign.readOnly,
     (readOnly) => {
-      if (readOnly) toast.status('另一个窗口正在使用助手，这里只能查看')
+      if (readOnly) toast.status('插件在另一个窗口里已打开，这个窗口只能查看，不能新建或修改。')
     },
     { immediate: true },
   )
