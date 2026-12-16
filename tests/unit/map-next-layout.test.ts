@@ -56,11 +56,16 @@ describe('工具丸与比例尺', () => {
     expect(toolCollapsed('narrow', null, false)).toBe(false)
     expect(toolCollapsed('wide', true, false)).toBe(true)
   })
-  it('比例尺文字：空白图未设底图；<380 精简', () => {
-    expect(scaleText(1, { kind: 'none' }, 758)).toBe('未设底图')
+  it('比例胶囊：空白图未设底图；就绪显「倍数 │ 刻度」；加载 / 失败只显刻度；<380 精简', () => {
+    expect(scaleText(null, { kind: 'none' }, 758)).toBe('未设底图')
     expect(scaleText(0.65, { kind: 'uncalibrated' }, 758)).toBe('0.65× │ 比例未校准')
     expect(scaleText(0.65, { kind: 'grid', label: '5尺/格' }, 758)).toBe('0.65× │ 5尺/格')
     expect(scaleText(0.65, { kind: 'grid', label: '5尺/格' }, 370)).toBe('0.65× │ 5尺')
+    expect(scaleText(null, { kind: 'uncalibrated' }, 758)).toBe('比例未校准')
+    expect(scaleText(null, { kind: 'grid', label: '5尺/格' }, 758)).toBe('5尺/格')
+    expect(scaleText(null, { kind: 'grid', label: '5尺/格' }, 370)).toBe('5尺')
+    expect(scaleText(0.65, { kind: 'no-ratio' }, 758)).toBe('0.65× │ 未设比例')
+    expect(scaleText(null, { kind: 'unsupported' }, 758)).toBe('暂不可绘')
   })
 })
 

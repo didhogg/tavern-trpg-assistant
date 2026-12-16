@@ -100,10 +100,19 @@ export function toolCollapsed(tier: Tier, wide: boolean | null, narrow: boolean 
   return tier === 'narrow' ? (narrow ?? true) : (wide ?? false)
 }
 
-/** 左下比例尺文字：空白图 = 未设底图；有底图未校准 = 比例未校准；已校准 = 5尺/格（<380 精简成 5尺）。 */
-export function scaleText(zoom: number, scale: { kind: 'none' } | { kind: 'uncalibrated' } | { kind: 'grid'; label: string }, w: number): string {
+/**
+ * 左下比例胶囊文字（设计 §3.3）：
+ *  - 视口可缩放（底图已就绪 / 仅数据矢量已居中 / 底图失败但画布仍有可画要素）→ 「倍数 │ 刻度」；
+ *  - 加载中，或失败且没有可画要素 → 隐去倍数，只显示本图真实刻度（不显虚假的 1×）；
+ *  - 空白图 = 未设底图；暂不可绘的底图 = 暂不可绘；仅数据没有比例 = 未设比例。
+ * 刻度：已校准显「5尺/格」（<380 精简成「5尺」），未校准显「比例未校准」。
+ */
+export type ScaleKind = { kind: 'none' } | { kind: 'unsupported' } | { kind: 'no-ratio' } | { kind: 'uncalibrated' } | { kind: 'grid'; label: string }
+export function scaleText(factor: number | null, scale: ScaleKind, w: number): string {
   if (scale.kind === 'none') return '未设底图'
-  const z = `${zoom.toFixed(2).replace(/\.?0+$/, '')}×`
-  if (scale.kind === 'uncalibrated') return `${z} │ 比例未校准`
-  return `${z} │ ${w < BREAK_SCALE_SHORT ? scale.label.replace(/\/格$/, '') : scale.label}`
+  if (scale.kind === 'unsupported') return '暂不可绘'
+  const label = scale.kind === 'grid' ? (w < BREAK_SCALE_SHORT ? scale.label.replace(/\/格$/, '') : scale.label) : scale.kind === 'no-ratio' ? '未设比例' : '比例未校准'
+  if (factor === null) return label
+  const z = `${factor.toFixed(2).replace(/\.?0+$/, '')}×`
+  return `${z} │ ${label}`
 }

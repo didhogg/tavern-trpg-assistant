@@ -1,0 +1,66 @@
+// 画布矢量绘制的纯计算（P8-3 1B M1，设计 a5fe6510 「仅数据画布最小绘制样式」）：颜色轮换、数据范围、大数据抽稀、(多)面转环。
+// 完整制图规则（聚合、避让、标注、样式面板）归 P8-5，这里只管「最小可看」。
+import type { DrawItems } from '../../core/map/layer-draw'
+
+/** 羊皮纸协调色盘：图层自己没有颜色时，按图层顺序轮换。 */
+export const PALETTE = ['#8A3529', '#3A5A78', '#3E6B48', '#A6752B', '#6B4C7A', '#5B4B3E'] as const
+/** 单层超过这个对象数才抽稀；抽稀格 8px×8px。 */
+export const THIN_OVER = 2000
+export const THIN_CELL = 8
+/** 数据范围四周留白比例（12%）。 */
+export const DATA_PAD = 0.12
+
+export const layerColor = (style: { color?: unknown }, index: number): string =>
+  typeof style.color === 'string' && style.color ? style.color : PALETTE[index % PALETTE.length]!
+
+export function colorMap(layers: ReadonlyArray<{ id: string; style: { color?: unknown } }>): Map<string, string> {
+  return new Map(layers.map((l, i) => [l.id, layerColor(l.style, i)]))
+}
+
+export interface Extent { minX: number; minY: number; maxX: number; maxY: number }
+
+/** 要画的东西在场景像素里的外框；一样都没有 = null。 */
+export function extentOf(items: Pick<DrawItems, 'regions' | 'streets' | 'markers'>): Extent | null {
+  let e: Extent | null = null
+  const add = (x: number, y: number): void => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return
+    e = e ? { minX: Math.min(e.minX, x), minY: Math.min(e.minY, y), maxX: Math.max(e.maxX, x), maxY: Math.max(e.maxY, y) } : { minX: x, minY: y, maxX: x, maxY: y }
+  }
+  for (const r of items.regions) for (const ring of r.polygons) for (const [x, y] of ring) add(x, y)
+  for (const s of items.streets) for (const [x, y] of s.points) add(x, y)
+  for (const m of items.markers) add(m.x, m.y)
+  return e
+}
+
+/** 四周各留 ratio 比例的白；宽或高几乎为 0（只有一个点 / 一条横线）时撑成 minSize 的方块，避免缩成一点。 */
+export function padExtent(e: Extent, ratio = DATA_PAD, minSize = 200): Extent {
+  const w = Math.max(e.maxX - e.minX, minSize * 0.2), h = Math.max(e.maxY - e.minY, minSize * 0.2)
+  const sw = Math.max(w, minSize), sh = Math.max(h, minSize)
+  const cx = (e.minX + e.maxX) / 2, cy = (e.minY + e.maxY) / 2
+  return { minX: cx - sw / 2 - sw * ratio, maxX: cx + sw / 2 + sw * ratio, minY: cy - sh / 2 - sh * ratio, maxY: cy + sh / 2 + sh * ratio }
+}
+
+/**
+ * 点太多时按屏幕格抽稀：scale = 屏幕像素 / 场景像素。每个 cell×cell 的屏幕格只画第一个点；
+ * 不丢数据（放大后格子变细，自动完整显现），数量没超过 over 时原样返回。
+ */
+export function thin<T extends { x: number; y: number }>(pts: readonly T[], scale: number, over = THIN_OVER, cell = THIN_CELL): readonly T[] {
+  if (pts.length <= over || !(scale > 0)) return pts
+  const seen = new Set<string>()
+  const out: T[] = []
+  for (const p of pts) {
+    const k = `${Math.floor((p.x * scale) / cell)},${Math.floor((p.y * scale) / cell)}`
+    if (seen.has(k)) continue
+    seen.add(k)
+    out.push(p)
+  }
+  return out
+}
+
+type Ring = ReadonlyArray<readonly [number, number]>
+/** (多)面 → 每个面一组环（第一个是外环，其余是洞），坐标仍是场景像素 [x, y]。 */
+export function ringsOf(g: { type: string; coordinates: unknown }): Ring[][] {
+  if (g.type === 'Polygon') return [g.coordinates as Ring[]]
+  if (g.type === 'MultiPolygon') return g.coordinates as Ring[][]
+  return []
+}
