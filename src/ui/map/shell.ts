@@ -22,6 +22,26 @@ export interface MapTool {
   readOnlyOk?: boolean
   /** 只在这个空间出现（不给 = 两个空间都有；P8-L1）。 */
   space?: MapSpace
+  /** 进工具后画布顶部药丸变成的控制条（设计 v5 D03：[‹ 退出] 后面的部分）；不给 = 只显示工具名 + 引导字。 */
+  pill?: Component
+  /** 控制条的状态（变了 = 药丸重新量放不放得下；例：画图落笔后多出两个按钮）。 */
+  pillKey?: () => string
+  /** 药丸下面那行提示（随状态变；不给 = 用 hint）。返回 null = 不显示。 */
+  liveHint?: () => string | null
+  /** 有没有半成品（设计 v5 D03-0）：有 = 离开前要问的话；null = 可以直接走。 */
+  pending?: () => ToolPending | null
+  /** 放弃半成品（不写存档）。退出工具时总会调一次。 */
+  discard?: () => void
+  /** Esc 先交给工具：返回 true = 工具自己处理了（例：先取消没画完的一笔），不退出工具。 */
+  escape?: () => boolean
+}
+/** 离开工具前要问的话（严格两键：放弃并离开 / 继续留下）。 */
+export interface ToolPending {
+  title: string
+  message: string
+  /** 放弃键的字，{verb} 换成「退出 / 切换 / 离开」。 */
+  leave: string
+  stay: string
 }
 /** 地图页的两个空间：本战役 / 地图库（P8-L1）。 */
 export type MapSpace = 'campaign' | 'library'
@@ -115,6 +135,7 @@ export function useMapShell() {
   function exitTool(): void {
     const u = ui.value
     if (!u) return
+    tool.value?.discard?.()
     if (u.tool && u.workbench === tool.value?.workbench) u.workbench = null
     u.tool = null
   }
@@ -124,7 +145,7 @@ export function useMapShell() {
   function closeWorkbench(): void {
     const u = ui.value
     if (!u) return
-    if (u.tool && tool.value?.workbench === u.workbench) u.tool = null
+    if (u.tool && tool.value?.workbench === u.workbench) { tool.value.discard?.(); u.tool = null }
     u.workbench = null
   }
   function setFolded(v: boolean): void { if (ui.value) ui.value.folded = v }

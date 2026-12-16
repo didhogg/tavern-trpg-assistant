@@ -25,7 +25,7 @@ export interface GridSpec {
   type: GridType; size: number; distance: number; units: string
   shiftX: number; shiftY: number
   color?: string; alpha?: number; thickness?: number
-  /** 退出网格工作台后仍画网格。 */
+  /** 存档里网格自带的显示设置（导入的包带来的；P8-3 A2 起界面不再改它，只当本机还没开关过时的默认，见 stores/map.ts hiddenKeys）。 */
   visible: boolean
   /** 用户校准过（或从带网格的包导入）；官方默认网格 = false。 */
   calibrated: boolean

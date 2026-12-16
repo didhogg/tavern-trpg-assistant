@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // 底部「# 网格校准」工作台（UNIT 4，骨架 §7.5.2 的控件；排法照 tavern-map 0.4.5 网格面板）：
 //   类型（无 / 方格 / 4 种六角 = 官方 GRID_TYPES 0–5）· 格宽 [−][数][+] + 滑杆 · X / Y 偏移 · 1 格 ≈ [数][单位]（单位照 tavern-map 输入框 + 候选）· ☑ 退出后仍显示网格。
-//   画布上「0,0」/「↘」拉手和 Alt+滚轮见 grid-handles.ts。改动先画草稿，停手 0.3 秒写存档；关工作台时马上写（stores/map.ts setGrid / flushGrid）。
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+//   画布上「0,0」/「↘」拉手和 Alt+滚轮见 grid-handles.ts。改动只在画布预览（stores/map.ts 网格草稿），药丸 [应用校准] 才写一次存档、[取消调整] 回到进入前（P8-3 A2，设计 v5 T4）。
+//   「退出后仍显示网格」已删（驾驶员 12-16）：网格显不显示只看左下 [#] 和药丸里的「网格显示」这一个本机开关。
+import { computed, reactive, ref, watch } from 'vue'
 import { useMapStore } from '../../../stores/map'
 import { GRID_TYPES, gridOrigin, type GridSpec, type GridType } from '../../../core/map/grid'
 import Stepper from '../../kit/Stepper.vue'
-import Checkbox from '../../kit/Checkbox.vue'
 
 const map = useMapStore()
 const g = computed<GridSpec | null>(() => map.grid)
@@ -24,7 +24,6 @@ const origin = computed(() => (g.value ? gridOrigin(g.value) : { x: 0, y: 0 }))
 const num = (e: Event) => (e.target as HTMLInputElement).valueAsNumber
 /** 回车 = 提交（WebKit 的数字框按回车不一定发 change，失焦一定发）。 */
 const blurBox = (e: KeyboardEvent) => (e.target as HTMLInputElement).blur()
-onBeforeUnmount(() => { void map.flushGrid() })
 // 输入框各自一份草稿：存档写回时组件重画，直接 :value 会把正在打的字盖掉（Vue 每次重画都把 value 设回去）。
 // 没在打字的框跟着网格走；正在打的那个框不动，失焦 / 回车才提交。
 type Field = 'size' | 'x' | 'y' | 'distance' | 'units'
@@ -67,9 +66,8 @@ function commit(k: Field): void {
         <label class="map-draw__size">1 格 ≈ <input class="map-input map-grid-bench__num" type="number" @keydown.enter.prevent="blurBox" min="0" step="any" v-model="box.distance" :disabled="off" aria-label="每格距离" data-testid="map-grid-distance" @focus="typing = 'distance'" @blur="typing = null; Object.assign(box, fromGrid())" @change="commit('distance')"></label>
         <input class="map-input map-grid-bench__unit" type="text" list="map-grid-units" v-model="box.units" placeholder="尺" :disabled="off" aria-label="换算单位" data-testid="map-grid-units" @focus="typing = 'units'" @blur="typing = null; Object.assign(box, fromGrid())" @keydown.enter.prevent="blurBox" @change="commit('units')">
         <datalist id="map-grid-units"><option v-for="u in UNITS" :key="u" :value="u" /></datalist>
-        <Checkbox :model-value="g.visible" label="退出后仍显示网格" :disabled="off" data-testid="map-grid-visible" @update:model-value="(v: boolean) => set({ visible: v })">退出后仍显示网格</Checkbox>
       </div>
-      <div v-if="type !== 0" class="map-draw__hint">提示：拖画布上的「0,0」挪网格、拖「↘」改格宽；Alt+滚轮细调格宽</div>
+      <div v-if="type !== 0" class="map-draw__hint">提示：拖画布上的「0,0」挪网格、拖「↘」改格宽；Alt+滚轮细调格宽；方向键挪 1 像素（Shift 5 像素），+ / − 调格宽</div>
     </template>
   </div>
 </template>

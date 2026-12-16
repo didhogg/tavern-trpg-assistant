@@ -61,5 +61,22 @@ export const draw = reactive({
   object: null as { type: 'wall' | 'template'; id: string } | null,
   /** 正在画一笔（打了第一个点还没完成）。 */
   busy: false,
+  /** 这一笔已经点了几个点（药丸提示「已点 N 处」、半成品确认「丢掉 N 个点」）。 */
+  points: 0,
+  /** 这一笔现在能不能直接完成（折线 ≥2 点、多边形 ≥3 点）。 */
+  canFinish: false,
 })
+/** 画布上的画图编辑器挂上时填进来（editor.ts）：药丸的 [取消本笔] / [完成本笔]、Esc、半成品保护都走这里。 */
+export const drawControls = { cancel: (): void => {}, finish: (): void => {} }
+/** 当前种类 / 画法下的操作提示（药丸下面那一行）。 */
+export function drawHint(gridOk: boolean): string {
+  const k = drawKind(draw.kind), mode = modeOf(k)
+  if (k.id === 'place') return '单击放图钉；拖动已有图钉改位置'
+  if (k.id === 'template') return gridOk ? (draw.template.type === 'circle' ? '单击放圆心' : '单击定起点，再单击定方向') : '范围模板按网格的尺寸算：先在 [网格] 校准'
+  if (mode === 'free') return '按住拖动画，松手完成；按住空格拖地图'
+  if (mode === 'rect' || mode === 'circle') return '单击起点，再单击终点'
+  if (mode === 'single') return '单击两点画一段'
+  if (draw.busy) return `已点 ${draw.points} 处 · 双击或回车${k.layer === 'road' || k.layer === 'river' || k.group === 'tactic' ? '结束' : '闭合'} · Backspace 退一点 · 按住空格拖图`
+  return '单击打点、双击结束；按住空格拖地图不断笔，Backspace 撤上一点'
+}
 export const modeOf = (k: DrawKind): DrawMode | null => draw.modes[k.id] ?? k.modes[0]?.id ?? null

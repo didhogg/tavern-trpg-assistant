@@ -36,7 +36,8 @@ async function toMap() {
   if (!(await windowOpen())) { await page.locator('.trpg-ball').click(); await settle(600) }
   await page.locator('.trpg-window nav').getByRole('button', { name: '地图', exact: true }).click(); await settle(900)
 }
-const pressed = (id) => tid(`map-tool-${id}`).getAttribute('aria-pressed')
+/** 进了工具后药丸变成该工具的控制条（P8-3 A2）：看药丸上标的是哪个工具。 */
+const activeTool = () => tid('map-toolbar').getAttribute('data-active')
 const disabled = (id) => tid(`map-tool-${id}`).isDisabled()
 const pos = () => ev(`JSON.stringify(camp.workspace.data.map.positions)`)
 const lay = () => tid('map-page').getAttribute('data-layout')
@@ -67,7 +68,7 @@ const canvasBox = () => tid('map-canvas').boundingBox()
 const uiSnap = async () => ({
   store: await ev(`JSON.stringify({ tool: map.ui.tool, workbench: map.ui.workbench, folded: map.ui.folded, selected: map.ui.selected, tab: map.ui.detailTab, leftTab: map.ui.leftTab, q: map.ui.queries })`),
   dom: {
-    tool: await pressed('fx-draw'), folded: await tid('map-workbench').getAttribute('data-folded'),
+    tool: (await activeTool()) === 'fx-draw' ? 'true' : 'false', folded: await tid('map-workbench').getAttribute('data-folded'),
     detail: (await has('map-detail')) ? await tid('map-detail-name').innerText() : null,
     tab: (await has('fx-tab-links')) ? 'links' : (await has('fx-tab-notes')) ? 'notes' : null,
     search: (await has('map-left-search')) ? await tid('map-left-search').inputValue() : null,
@@ -101,22 +102,16 @@ try {
   // ───── 1 工具条：互斥 + 三种退出 ─────
   check('顶栏②工具条出现（两个测试工具均已登记），没有 [退出工具]', (await has('map-toolbar')) && (await page.locator('.map-tool[data-testid^="map-tool-fx-"]').count()) === 2 && !(await has('map-tool-exit')))
   await tid('map-tool-fx-draw').click(); await settle(400)
-  check('选「测试画图」：它亮、另一个变灰、最左出现 [退出工具]', (await pressed('fx-draw')) === 'true' && (await disabled('fx-ruler')) && (await has('map-tool-exit')))
+  check('选「测试画图」：药丸变成它的控制条「‹ 退出 │ 测试画图」（P8-3 A2），其他工具按钮收起', (await activeTool()) === 'fx-draw' && (await tid('map-pill-label').innerText()).includes('测试画图') && !(await has('map-tool-fx-ruler')) && (await has('map-tool-exit')))
   check('工作台贴画布底升起（不是悬窗），带标题右侧按钮', (await has('map-workbench')) && !(await tid('map-workbench').getAttribute('data-float')) && (await has('fx-bench-actions')))
-  check('顶中引导条显示工具的引导字和 [完成]', (await tid('map-guide').innerText()).includes('测试工具') && (await has('map-guide-done')))
+  check('工具的引导字在药丸下面那一行，顶中引导条只给放位置用；工具开的工作台没有 [完成]', (await tid('map-pill-hint').innerText()).includes('测试工具') && !(await has('map-guide')) && !(await has('map-workbench-done')))
   await shot('01-工具开着-工作台')
   await page.keyboard.press('Escape'); await settle(400)
-  check('Esc 退出工具：工作台收起、两个工具都可选', (await pressed('fx-draw')) === 'false' && !(await has('map-workbench')) && !(await disabled('fx-ruler')) && !(await has('map-tool-exit')))
-  await tid('map-tool-fx-draw').click(); await settle(300)
-  await tid('map-workbench-done').click(); await settle(300)
-  check('工作台 [完成] 退出工具', (await ev('map.ui.tool')) === null && !(await has('map-workbench')))
+  check('Esc 退出工具（没有半成品，不弹窗）：工作台收起、两个工具都可选', !(await activeTool()) && !(await has('map-workbench')) && (await has('map-tool-fx-draw')) && !(await disabled('fx-ruler')) && !(await has('map-tool-exit')))
   await tid('map-tool-fx-ruler').click(); await settle(300)
-  check('「测试测距」没有工作台：不升起工作台，也没有引导条', !(await has('map-workbench')) && !(await has('map-guide')))
+  check('「测试测距」没有工作台：不升起工作台，也没有提示行', !(await has('map-workbench')) && !(await has('map-guide')) && !(await has('map-pill-hint')))
   await tid('map-tool-exit').click(); await settle(300)
   check('[退出工具] 退出', (await ev('map.ui.tool')) === null)
-  await tid('map-tool-fx-draw').click(); await settle(300)
-  await tid('map-guide-done').click(); await settle(300)
-  check('引导条 [完成] 退出', (await ev('map.ui.tool')) === null)
 
   // 压条
   await tid('map-tool-fx-draw').click(); await settle(300)
@@ -244,7 +239,7 @@ try {
   w = await mapWidthTo(400)
   check('窄档（约 400）：工作台变成浮在画布上的悬窗，带 ⌄ 和 ×，没有 [完成]', (await lay()) === 'stack' && (await tid('map-workbench').getAttribute('data-float')) === 'true' && (await has('map-workbench-close')) && !(await has('map-workbench-done')), `${await lay()} ${w}`)
   // 药丸常驻带字（驾驶员 12-16，取代 A1 预览的「窄档只图标」）；放不下时缩放列挪到药丸下面，两者不叠
-  check('窄档：工具药丸仍带字，且不叠右上缩放列', (await tid('map-tool-fx-draw').innerText()).trim().length > 0 && await page.evaluate(() => { const r = document.querySelector('#trpg-assistant-root').shadowRoot; const a = r.querySelector('[data-testid="map-toolbar"]').getBoundingClientRect(); const z = r.querySelector('.map-zoom')?.getBoundingClientRect(); return !z || !(a.left < z.right && z.left < a.right && a.top < z.bottom && z.top < a.bottom) }))
+  check('窄档：工具药丸仍带字，且不叠右上缩放列', (await tid('map-pill-label').innerText()).trim().length > 0 && await page.evaluate(() => { const r = document.querySelector('#trpg-assistant-root').shadowRoot; const a = r.querySelector('[data-testid="map-toolbar"]').getBoundingClientRect(); const z = r.querySelector('.map-zoom')?.getBoundingClientRect(); return !z || !(a.left < z.right && z.left < a.right && a.top < z.bottom && z.top < a.bottom) }))
   await shot('09-窄档-悬窗')
   await tid('map-workbench-fold').click(); await settle(300)
   const hf = (await tid('map-workbench').boundingBox()).height

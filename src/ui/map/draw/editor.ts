@@ -17,7 +17,7 @@ import { fromScenePx, toScenePx } from '../../../core/map/base'
 import type { MapCanvasCtx, MapCanvasHandle } from '../shell'
 import { reportError } from '../actions'
 import { editingFeature, featureHitAt } from '../features/register'
-import { draw, drawKind, modeOf } from './state'
+import { draw, drawControls, drawKind, modeOf } from './state'
 import { preview } from './objects-layer'
 
 L.PM.setOptIn(true)
@@ -45,6 +45,8 @@ export function mountEditor(ctx: MapCanvasCtx): MapCanvasHandle {
   const { map: lmap, proj } = ctx
   // optIn 下地图本身也要明说才装 Geoman（地图是外壳建的，这里补上，不改外壳）
   if (!lmap.pm) (lmap as unknown as { pm: unknown }).pm = new (L.PM as unknown as { Map: new (m: L.Map) => unknown }).Map(lmap)
+  // 画图时跟着鼠标的提示用 Geoman 自带的简体中文（界面一律中文；照作者做法用它的翻译表，不自己换字）
+  lmap.pm.setLang('zh')
   const store = useMapStore()
   const toast = useToastStore()
   const scope = effectScope()
@@ -88,10 +90,20 @@ export function mountEditor(ctx: MapCanvasCtx): MapCanvasHandle {
     hint.setLatLng(toLL(snapToGrid(g, toPt(hint.getLatLng()), 'vertex')))
     hint._snapped = true
   }
+  /** 正在画的那条线 / 面（Geoman 的工作图层）：数点数给药丸和半成品确认用。 */
+  let working: L.Polyline | null = null
+  function countPoints(): void {
+    const n = working ? (working.getLatLngs() as L.LatLng[]).length : 0
+    draw.points = n
+    draw.canFinish = shape === 'Line' ? n >= 2 : shape === 'Polygon' ? n >= 3 : false
+  }
   function stopDrawing(): void {
     if (shape) lmap.pm.disableDraw()
     shape = null
+    working = null
     draw.busy = false
+    draw.points = 0
+    draw.canFinish = false
     lmap.off('mousemove', onMove)
   }
   function startShape(next: Shape, first: Pt, e: L.LeafletMouseEvent): void {
@@ -160,11 +172,11 @@ export function mountEditor(ctx: MapCanvasCtx): MapCanvasHandle {
     if (draw.template.type === 'circle' || templateFrom) {
       const from = templateFrom ?? p
       const s = templateShape(draw.template.type, from, templateFrom ? p : { x: from.x + 1, y: from.y }, px.size, px.width)
-      templateFrom = null; preview.template = null; draw.busy = false
+      templateFrom = null; preview.template = null; draw.busy = false; draw.points = 0
       void store.addTemplate(s, `${draw.template.size} 尺${({ circle: '圆形', cone: '锥形', rectangle: '方形', line: '射线' })[s.type]}`).then((id) => { draw.object = { type: 'template', id } }).catch(fail)
       return
     }
-    templateFrom = p; draw.busy = true
+    templateFrom = p; draw.busy = true; draw.points = 1
   }
   function templateMove(e: L.LeafletMouseEvent): void {
     if (!on() || draw.kind !== 'template' || !templateFrom) return
@@ -218,8 +230,18 @@ export function mountEditor(ctx: MapCanvasCtx): MapCanvasHandle {
       if (t instanceof HTMLElement && t.closest('input,textarea,[contenteditable]')) return
       e.preventDefault()
       geomanDraw()?._removeLastVertex?.()
+      countPoints()
+    }
+    // 回车 = 完成本笔（设计 v5 T2：双击或 Enter 闭合）
+    if (e.type === 'keydown' && e.key === 'Enter' && shape && on() && draw.canFinish) {
+      const t = e.composedPath()[0]
+      if (t instanceof HTMLElement && t.closest('input,textarea,[contenteditable],button')) return
+      e.preventDefault()
+      drawControls.finish()
     }
   }
+  drawControls.cancel = () => { stopDrawing(); templateFrom = null; preview.template = null; preview.stroke = []; draw.points = 0 }
+  drawControls.finish = () => { if (shape && draw.canFinish) geomanDraw()?._finishShape?.() }
 
   // ───── 选中要素 → 亮出顶点（Geoman 编辑），改完写回 ─────
   let editLayer: L.Layer | null = null
@@ -353,6 +375,9 @@ export function mountEditor(ctx: MapCanvasCtx): MapCanvasHandle {
   // 单段墙：打到第二个点就收
   const onDrawStart = (e: unknown) => {
     const wl = (e as { workingLayer?: L.Polyline }).workingLayer
+    working = wl ?? null
+    wl?.on('pm:vertexadded', countPoints)
+    wl?.on('pm:vertexremoved', countPoints)
     wl?.on('pm:vertexadded', () => { const k = drawKind(draw.kind); if (k.group === 'tactic' && modeOf(k) === 'single' && (wl.getLatLngs() as L.LatLng[]).length >= 2) geomanDraw()?._finishShape?.() })
   }
   lmap.on('pm:drawstart', onDrawStart)
@@ -390,6 +415,8 @@ export function mountEditor(ctx: MapCanvasCtx): MapCanvasHandle {
     },
     dispose: () => {
       syncActive(false)
+      drawControls.cancel = () => {}
+      drawControls.finish = () => {}
       scope.stop()
       lmap.off('pm:create', onCreateEvt)
       lmap.off('pm:drawstart', onDrawStart)

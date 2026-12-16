@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 底部「✎ 画图」工作台（UNIT 4，骨架 §7.5.1 定稿）：上辅助（吸附 ▾、删除选中）+ 中两行（地理要素 / 战术要素）+ 下栏按所选种类展开 + 提示一行。
-// [↶][↷] 在工作台标题右侧（DrawActions，外壳 actions 位），[完成] 外壳画。界面不算数据：种类 / 画法 / 门态都是登记表，分类从本图图层读。
+// [↶][↷]、[取消本笔] / [完成本笔] 和操作提示在画布顶部药丸（DrawPill，P8-3 A2）。界面不算数据：种类 / 画法 / 门态都是登记表，分类从本图图层读。
 import { computed } from 'vue'
 import { useMapStore } from '../../../stores/map'
 import { categoriesOf, featureCategory } from '../../../core/map/layers'
@@ -49,14 +49,6 @@ const doorOptions = DOOR_STATES.map((d) => ({ value: String(d.ds), label: d.labe
 const doorState = computed({ get: () => String(draw.ds), set: (v: string) => { draw.ds = Number(v) as 0 | 1 | 2 } })
 const templateOk = computed(() => !!map.gridOn)
 const units = computed(() => map.gridOn?.units?.trim() || '尺')
-const hint = computed(() => {
-  if (kind.value.id === 'place') return '单击放图钉；拖动已有图钉改位置'
-  if (kind.value.id === 'template') return templateOk.value ? (draw.template.type === 'circle' ? '单击放圆心' : '单击定起点，再单击定方向') : '范围模板按网格的尺寸算：先在 [# 网格] 校准'
-  if (mode.value === 'free') return '按住拖动画，松手完成；按住空格拖地图'
-  if (mode.value === 'rect' || mode.value === 'circle') return '单击起点，再单击终点'
-  if (mode.value === 'single') return '单击两点画一段'
-  return '单击打点、双击闭合；按住空格拖地图不断笔，Backspace 撤上一点'
-})
 </script>
 
 <template>
@@ -92,6 +84,5 @@ const hint = computed(() => {
         <SelectField v-if="kind.door" v-model="doorState" :options="doorOptions" label="门态" prefix="门态" data-testid="map-draw-door" />
       </template>
     </div>
-    <div class="map-draw__hint" data-testid="map-draw-hint">提示：{{ hint }}</div>
   </div>
 </template>

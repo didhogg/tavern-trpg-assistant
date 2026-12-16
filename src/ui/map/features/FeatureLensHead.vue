@@ -2,27 +2,18 @@
 // 左栏「要素」标签的头部：镜片（UNIT 3，骨架 §7.4.1）= 一组图层 / 分类开关的快照；内置 + 自己存的（本机界面态，按图记）。
 import { computed, ref } from 'vue'
 import { useMapStore } from '../../../stores/map'
-import { MAP_LENSES, MAP_OBJECT_ROWS, objectKey } from './object-rows'
 import SelectField from '../../kit/SelectField.vue'
+import { useLenses } from './lenses'
 
 const map = useMapStore()
 const hidden = computed(() => map.hiddenKeys)
-/** 内置镜片（登记表 object-rows.ts MAP_LENSES；UNIT 4 加了「仅地理」「战术格子」）。 */
-const LENSES = MAP_LENSES
-/** 这张图上有的物件层行（隐藏键）。 */
-const objects = computed(() => MAP_OBJECT_ROWS.filter((r) => r.label() !== null).map((r) => objectKey(r.id)))
-const saved = computed(() => (map.current ? map.ui?.lenses[map.current._id] ?? [] : []))
+/** 内置镜片（登记表 object-rows.ts MAP_LENSES；UNIT 4 加了「仅地理」「战术格子」）；套用逻辑和左下 [☰ 显示] 小窗共用（lenses.ts）。 */
+const { builtin: LENSES, objects, saved, current, apply } = useLenses()
 const CUSTOM = '__custom__'
 const lensOptions = computed(() => [...LENSES.map((l) => ({ value: l.name, label: l.name })), ...saved.value.map((l) => ({ value: `my:${l.name}`, label: `${l.name}（我的）` })), ...(lensName.value === CUSTOM ? [{ value: CUSTOM, label: '自定（改过开关）' }] : [])])
 const lensName = computed({
-  get: () => { const n = map.current ? map.ui?.lens[map.current._id] : undefined; return n ?? (hidden.value.size ? CUSTOM : '跑团默认') },
-  set: (v: string) => {
-    if (v === CUSTOM) return
-    const mine = v.startsWith('my:') ? saved.value.find((l) => l.name === v.slice(3)) : null
-    const builtin = LENSES.find((l) => l.name === v)
-    if (mine) map.setHidden(mine.hidden, v)
-    else if (builtin) map.setHidden(builtin.hidden(map.sceneLayers, objects.value), v)
-  },
+  get: () => current.value ?? CUSTOM,
+  set: (v: string) => { if (v !== CUSTOM) apply(v) },
 })
 const saving = ref(false)
 const lensDraft = ref('')

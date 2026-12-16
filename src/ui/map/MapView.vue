@@ -25,6 +25,7 @@ import MapWorkbenchHost from './MapWorkbenchHost.vue'
 import MapDetailPanel from './MapDetailPanel.vue'
 import { MAP_LEFT_PANELS } from './panels'
 import { MAP_VIEWS, useMapShell } from './shell'
+import { useToolExit } from './tool-exit'
 import MapShelfView from './library/MapShelfView.vue'
 import MapStartCards from './library/MapStartCards.vue'
 import { openManage, transferPage } from './library/actions'
@@ -200,8 +201,12 @@ function onPick(p: { x: number; y: number }, scale: number): void {
 /** ◎：有位置 = 跳过去居中；还没放 = 进入放位置（和右栏 [在地图上放置] 同一个动作）。 */
 const locateBlocker = computed(() => (map.partyScene ? null : map.readOnly ? '只读' : map.placeBlocker))
 function onLocate(): void { if (map.partyScene) map.locateParty(); else map.startPicking() }
-// 顶中引导条：放位置优先；否则当前工具登记的引导字
-const guide = computed(() => (picking.value ? { text: map.pickHint, done: false } : shell.tool.value?.hint ? { text: shell.tool.value.hint, done: true } : null))
+// 顶中引导条：只给放位置用（工具的提示在药丸下面那一行，P8-3 A2）
+const guide = computed(() => (picking.value ? { text: map.pickHint } : null))
+/** 离开工具的统一判断（设计 v5 D03-0）：[‹ 退出]、Esc、窄屏 ×、切图切层、放位置、换页都走这里。 */
+const toolExit = useToolExit()
+/** 窄屏工作台 [×]：工具开的 = 退出工具（先查半成品）；单独开的 = 只关工作台。 */
+function closeBench(): void { if (map.ui?.tool && shell.tool.value?.workbench === map.ui.workbench) toolExit.leaveTool(); else shell.closeWorkbench() }
 // 工具：换图换层后当前层没底图了 = 要底图的工具退出
 watch(() => map.placeBlocker, (b) => { if (b && shell.tool.value?.needsImage) shell.exitTool() })
 /** Esc：放位置 → 工具 → 选中，一次退一样（有弹窗时交给弹窗）。 */
@@ -211,7 +216,8 @@ function onKey(e: KeyboardEvent): void {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && k === 'z') {
     const target = e.composedPath()[0]
     if (!(target instanceof HTMLElement) || !root.value?.contains(target) || target.closest('input,textarea,[contenteditable]')) return
-    if (!map.local?.posHistory.length || map.readOnly) return
+    // 用工具时 Ctrl+Z 不碰队伍位置（P8-3 A2：画图的撤销只在药丸 [↶]）
+    if (map.ui?.tool || !map.local?.posHistory.length || map.readOnly) return
     e.preventDefault()
     e.stopPropagation()
     try { map.undoPosition() } catch (error) { reportError(error, '撤销位置没成功') }
@@ -224,7 +230,7 @@ function onKey(e: KeyboardEvent): void {
   if (searchOpen.value) closeSearch()
   else if (peekOpen.value) closePeek(true)
   else if (picking.value) map.stopPicking()
-  else if (map.ui?.tool) shell.exitTool()
+  else if (map.ui?.tool) toolExit.escape()
   else if (map.selected) map.clearSelection()
   else return
   e.stopPropagation()
@@ -242,10 +248,16 @@ const hasTools = computed(() => shell.tools.value.length > 0 && !!map.current)
 const pillBar = ref<HTMLElement | null>(null)
 const pillNeed = ref(0)
 function measurePill(): void {
-  const bar = pillBar.value?.firstElementChild
+  const bar = pillBar.value?.querySelector('.map-toolbar')
   pillNeed.value = bar instanceof HTMLElement ? bar.scrollWidth + 2 : 0
 }
-watch([stageWidth, () => shell.tools.value.map((t) => t.id).join(), () => shell.tool.value?.id ?? '', hasTools], () => void nextTick(measurePill), { flush: 'post' })
+// 量完再改布局放到下一帧（同一帧里改会让 ResizeObserver 报「循环没送完」）
+const measureSoon = (): void => { requestAnimationFrame(measurePill) }
+watch([stageWidth, () => shell.tools.value.map((t) => t.id).join(), () => shell.tool.value?.id ?? '', hasTools], () => void nextTick(measureSoon), { flush: 'post' })
+// 药丸内容变了（进工具、落笔后多出 [取消本笔] 等）也重量：盯住药丸本身的大小
+let pillRo: ResizeObserver | null = null
+watch(pillBar, (el) => { pillRo?.disconnect(); pillRo = null; const bar = el?.querySelector('.map-toolbar'); if (bar) { pillRo = new ResizeObserver(measureSoon); pillRo.observe(bar) } })
+onBeforeUnmount(() => pillRo?.disconnect())
 const pillTight = computed(() => hasTools.value && pillNeed.value > stageWidth.value - 64)
 const detailName = computed(() => shell.detail.value?.name ?? null)
 </script>
@@ -338,7 +350,7 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
             </template>
           </component>
           <!-- 画布顶部悬浮工具药丸（A1；原顶栏②）：居中在左边缘与右上缩放列之间 -->
-          <div v-if="hasTools" ref="pillBar" class="map-pillbar"><MapToolbar :locked="!!missingView" /></div>
+          <div v-if="hasTools" ref="pillBar" class="map-pillbar"><MapToolbar :locked="!!missingView" :room="Math.max(0, stageWidth - 16)" @exit="toolExit.leaveTool()" /></div>
           <!-- 画布顶上（药丸下面）：无底图提示（画不出来的数据）+ 顶中引导条（统一位置：放位置、工具引导；以后召唤 / 传送 / 模板落位也用它） -->
           <div v-if="map.current && (guide || noBaseCanvas)" class="map-overhead">
             <div v-if="noBaseCanvas" class="map-banner map-banner--chip map-banner--info" role="status" data-testid="map-nobase">
@@ -347,8 +359,7 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
             </div>
             <div v-if="guide" class="map-guide" role="status" data-testid="map-guide">
               <span>{{ guide.text }}</span>
-              <button v-if="guide.done" class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="map-guide-done" @click="shell.exitTool()">完成</button>
-              <button v-else class="trpg-btn trpg-btn--small" type="button" data-testid="map-guide-cancel" @click="map.stopPicking()">取消</button>
+              <button class="trpg-btn trpg-btn--small" type="button" data-testid="map-guide-cancel" @click="map.stopPicking()">取消</button>
             </div>
           </div>
           <div v-if="!guide && noPlayerNote" class="map-note-float" data-testid="map-no-player">这层没有玩家版，显示的是底图</div>
@@ -363,10 +374,10 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
             <button v-if="layout !== 'stack' && !rightOpen" class="map-ear map-ear--right" type="button" :aria-label="detailName ? `展开右栏（选中了：${detailName}）` : '展开右栏'" data-testid="map-ear-right" @click="setSide('right', true)"><Icon name="caret-left" :size="14" /><span v-if="detailName" class="map-ear__dot" data-testid="map-ear-dot" /></button>
           </template>
           <!-- 窄档：工作台浮在画布上（照 tavern-map 网格悬窗） -->
-          <MapWorkbenchHost v-if="layout === 'stack' && map.current" float />
+          <MapWorkbenchHost v-if="layout === 'stack' && map.current" float @close="closeBench" />
         </section>
         <!-- 宽 / 中档：工作台贴画布底 -->
-        <MapWorkbenchHost v-if="layout !== 'stack' && map.current" :float="false" />
+        <MapWorkbenchHost v-if="layout !== 'stack' && map.current" :float="false" @close="closeBench" />
 
         <!-- 窄档：右栏挪到画布下面 -->
         <section v-if="layout === 'stack' && map.hasAny" class="map-bottom" :data-open="bottomOpen ? 'true' : 'false'" aria-label="我的位置" data-testid="map-bottom">

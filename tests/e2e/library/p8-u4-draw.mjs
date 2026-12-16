@@ -93,7 +93,8 @@ try {
   await tid('map-grid-y').fill('10'); await tid('map-grid-y').press('Enter'); await settle(200)
   await tid('map-grid-distance').fill('5'); await tid('map-grid-distance').press('Enter'); await settle(200)
   await tid('map-grid-units').fill('尺'); await tid('map-grid-units').press('Enter'); await settle(700)
-  check('网格写进官方 Scene.grid + shiftX/Y', await ev(`(() => { const s = map.current; return s.grid.type === 1 && s.grid.size === 50 && s.grid.distance === 5 && s.grid.units === '尺' && s.shiftX === -10 && s.shiftY === -10 })()`), await ev(`JSON.stringify({ g: map.current.grid, x: map.current.shiftX, y: map.current.shiftY })`))
+  // P8-3 A2（设计 v5 T4）：校准时只在画布预览，药丸 [应用校准] 才写存档 —— 这里先核对草稿，最后应用时再核对存档
+  check('网格草稿：方格 50 像素、1 格 5 尺、偏移 10（还没写存档）', await ev(`(() => { const g = map.grid; return g.type === 1 && g.size === 50 && g.distance === 5 && g.units === '尺' && g.shiftX === -10 && g.shiftY === -10 && map.gridDirty })()`), await ev(`JSON.stringify(map.grid)`))
   await tid('map-left-tab-features').click(); await settle(300)
   check('左下状态：5尺/格；物件层出现网格那一行', (await tid('map-scale').innerText()) === '5尺/格' && (await tid('map-object-row').first().innerText()).includes('网格 · 方格 5尺/格'))
   await shot('01-网格校准')
@@ -105,17 +106,18 @@ try {
   const handle = page.locator('.map-grid-handle--origin')
   const hb = await handle.boundingBox()
   await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await page.mouse.down(); await page.mouse.move(hb.x + hb.width / 2 + 20, hb.y + hb.height / 2 + 20, { steps: 6 }); await page.mouse.up(); await settle(700)
-  const moved = await ev(`map.current.shiftX`)
+  const moved = await ev(`map.grid.shiftX`)
   check('拖「0,0」拉手 = 挪网格', moved < -10, String(moved))
   await tid('map-grid-x').fill('10'); await tid('map-grid-x').press('Enter'); await tid('map-grid-y').fill('10'); await tid('map-grid-y').press('Enter'); await settle(600)
   const cb = await tid('map-canvas').boundingBox()
   await page.mouse.move(cb.x + 200, cb.y + 200); await page.keyboard.down('Alt'); await page.mouse.wheel(0, -200); await page.keyboard.up('Alt'); await settle(700)
-  const sz = await ev(`map.current.grid.size`)
+  const sz = await ev(`map.grid.size`)
   check('Alt+滚轮细调格宽（地图不缩放）', sz > 50, String(sz))
   await tid('map-grid-size').fill('50'); await tid('map-grid-size').press('Enter'); await settle(200)
-  await tid('map-grid-visible').click(); await settle(200)
-  await tid('map-workbench-done').click(); await settle(700)
-  check('完成：网格写好、退出后仍显示（插件 flags）', await ev(`map.current.grid.size === 50 && map.current.flags['trpg-assistant'].gridVisible === true && !map.ui.tool`))
+  await settle(300)
+  if (!(await ev('map.gridShown'))) { await tid('map-grid-shown').click(); await settle(200) }
+  await tid('map-grid-apply').click(); await settle(900)
+  check('[应用校准]：网格写进官方 Scene.grid + shiftX/Y、退出工具；退出后显示网格（本机开关）', await ev(`(() => { const s = map.current; return s.grid.type === 1 && s.grid.size === 50 && s.grid.distance === 5 && s.grid.units === '尺' && s.shiftX === -10 && s.shiftY === -10 && !map.ui.tool && map.gridShown })()`), await ev(`JSON.stringify({ g: map.current.grid, x: map.current.shiftX, y: map.current.shiftY, tool: map.ui.tool, shown: map.gridShown })`))
 
   // ───── 4 画图：区块（多边形 + 吸附格点） ─────
   await tid('map-tool-draw').click(); await settle(400)
@@ -195,8 +197,8 @@ try {
   check('删除选中的墙', await ev(`map.walls.length === 2`))
   await tid('map-draw-undo').click(); await settle(900)
   check('撤销删除 = 墙回来', await ev(`map.walls.length === 3`))
-  await tid('map-workbench-done').click(); await settle(500)
-  check('[完成]：退出画图、撤销记录清空', await ev(`!map.ui.tool && map.drawHistory.past.length === 0`))
+  await tid('map-tool-exit').click(); await settle(500)
+  check('药丸 [‹ 退出]：退出画图（没有半成品不弹窗）、撤销记录清空', await ev(`!map.ui.tool && map.drawHistory.past.length === 0`) && (await tid('map-leave-confirm').count()) === 0)
 
   // ───── 7 物件层行 + 镜片 ─────
   await page.locator('[data-testid="map-left-tab-features"]').click(); await settle(400)

@@ -18,9 +18,15 @@ export const useUiStore = defineStore('ui', () => {
   /** 主窗口现在的宽度档（MainWindow 量出来写进来）：库页弹窗（编辑器左右 / 上下两栏）按它排。 */
   const layout = ref<'wide' | 'mid' | 'narrow'>('wide')
 
+  /**
+   * 离开当前页前问一下（P8-3 A2，驾驶员 12-16：地图上画到一半时换页要拦）。页面自己登记；
+   * 返回 false = 那一页去问了，玩家确认后它自己再调 go。没有登记的页面照旧直接换。
+   */
+  const leaveGuards = new Set<(next: PageId) => boolean>()
   function go(next: PageId): void {
+    if (next !== page.value) for (const guard of leaveGuards) if (!guard(next)) return
     page.value = next
   }
 
-  return { windowOpen, windowMounted, rulesStarting, page, diceOpen, layout, go }
+  return { windowOpen, windowMounted, rulesStarting, page, diceOpen, layout, go, leaveGuards }
 })

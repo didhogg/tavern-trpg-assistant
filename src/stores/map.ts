@@ -49,7 +49,7 @@ import { MAP_LIBRARY_KEY } from '../core/map/library/service'
 import { composeMap, patchesOf, refsOf, splitMap } from '../core/map/overlay'
 import { docId } from '../core/map/ids'
 import { gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
-import { embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
+import { OBJECT_KEYS, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
 import { emptyHistory, pushStep, redoStep, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
 import type { Feature, Geometry } from 'geojson'
 import type { MapFolderOp, MapSceneOp } from '../rules/kernel/frame/commands-map'
@@ -151,10 +151,17 @@ export const useMapStore = defineStore('map', () => {
 
   // ───────── 看（只改本机状态） ─────────
   /** 打开一张图（在别的地图集 = 顺带切过去）。 */
+  /**
+   * 切图 / 切层 / 放位置前先问当前工具（P8-3 A2，设计 v5 D03-0）：外壳（ui/map/tool-exit.ts）登记。
+   * 返回 true = 可以马上做（没在用工具，或工具没有半成品、已退出）；false = 外壳去问了，玩家确认后它会再跑一遍 run。
+   */
+  const toolGate = shallowRef<((run: () => void) => boolean) | null>(null)
+  const gated = (run: () => void): boolean => { const g = toolGate.value; return !g || !ui.value?.tool || g(run) }
   function open(sceneId: string): void {
     const st = local.value
     const s = byId.value.get(sceneId)
     if (!st || !s) return
+    if (sceneId !== current.value?._id && !gated(() => open(sceneId))) return
     const a = atlasOf(s)
     st.scene = sceneId
     st.atlas = a
@@ -164,6 +171,7 @@ export const useMapStore = defineStore('map', () => {
   function loadAtlas(id: string): void {
     const st = local.value
     if (!st || !atlasList.value.some((a) => a._id === id)) return
+    if (id !== atlasId.value && !gated(() => loadAtlas(id))) return
     // 先记下当前集正在看的图（旧存档迁移来的、或从没点过树的，本机还没记过）
     if (atlasId.value && current.value) st.lastScene[atlasId.value] = current.value._id
     const list = scenesIn(view.value, id)
@@ -176,7 +184,9 @@ export const useMapStore = defineStore('map', () => {
   const atlasName = (id: string | null) => atlasList.value.find((a) => a._id === id)?.name ?? '未归类'
   function openLevel(levelId: string): void {
     const st = local.value, s = current.value
-    if (st && s) st.levels[s._id] = levelId
+    if (!st || !s) return
+    if (levelId !== level.value?._id && !gated(() => openLevel(levelId))) return
+    st.levels[s._id] = levelId
   }
   function setSight(sight: 'full' | 'limited'): void { if (local.value) local.value.sight = sight }
 
@@ -212,6 +222,8 @@ export const useMapStore = defineStore('map', () => {
   const pickHint = computed(() => (request.value?.hint ?? '点地图放置“我的位置”') + ' · Esc 取消')
   function startPicking(next?: PickRequest): void {
     if (!ui.value || placeBlocker.value || readOnly.value) return
+    // 正在用工具 = 当成「切换」：先过半成品检查（驾驶员 12-16），放位置和工具不同时接收点击
+    if (!gated(() => startPicking(next))) return
     stopPicking()
     request.value = next ?? null
     ui.value.picking = true
@@ -587,8 +599,11 @@ export const useMapStore = defineStore('map', () => {
   const hiddenKeys = computed(() => {
     const s = current.value
     if (!s) return new Set<string>()
-    const local = new Set(ui.value?.hidden[s._id] ?? [])
+    const mine = ui.value?.hidden[s._id]
+    const local = new Set(mine ?? [])
     const out = new Set([...local].filter((k) => !allLayers.value.some((l) => l.id === k)))
+    // 网格显不显示是本机观看开关（设计 v5 §3.3 / D24；左下 [#] 和校准药丸里的开关）；这张图本机还没开关过 = 照存档里网格自带的显示设置
+    if (mine === undefined && gridOf(s)?.visible === false) out.add(OBJECT_KEYS.grid)
     for (const l of allLayers.value) if (l.scene === s._id && (l.visible === false || (l.visible === undefined && local.has(l.id)))) out.add(l.id)
     return out
   })
@@ -911,9 +926,10 @@ export const useMapStore = defineStore('map', () => {
   })
   /** 校准过的网格（用户校准过且 type ≠ 0；官方建图时补的默认网格不算）；没有 = null（附近半径、测距按 % 图宽）。 */
   const gridOn = computed(() => (grid.value && grid.value.calibrated && grid.value.type !== 0 ? grid.value : null))
-  let gridTimer: ReturnType<typeof setTimeout> | undefined
   let gridSaving: Promise<void> = Promise.resolve()
-  /** 改网格：画布马上按草稿画，存档稍后写。 */
+  /** 网格有没应用的调整（P8-3 A2，设计 v5 T4：校准时只在画布预览，[应用校准] 才写一次，[取消调整] 回到进入前）。 */
+  const gridDirty = computed(() => !!gridDraft.value && gridDraft.value.scene === current.value?._id)
+  /** 改网格：只改草稿（画布马上按草稿画），不写存档。 */
   function setGrid(patch: Partial<GridSpec>): void {
     const s = current.value
     if (!s || readOnly.value) return
@@ -921,18 +937,24 @@ export const useMapStore = defineStore('map', () => {
     // 第一次校准：单位按骨架 §7.5.2 的「1 格 ≈ 5 尺」起（官方默认是 5 ft）
     const first = now.calibrated ? {} : { distance: 5, units: '尺' }
     gridDraft.value = { scene: s._id, spec: { ...now, ...first, ...patch, calibrated: true } }
-    clearTimeout(gridTimer)
-    gridTimer = setTimeout(() => { void flushGrid() }, 300)
   }
-  /** 草稿马上写进存档（退出网格工作台时）。 */
+  /** [应用校准]：草稿一次写进存档。 */
   async function flushGrid(): Promise<void> {
-    clearTimeout(gridTimer)
     const d = gridDraft.value
     if (!d) return gridSaving
     gridSaving = gridSaving.then(async () => {
       try { await edit(d.scene, (sc) => withGrid(sc, d.spec)) } finally { if (gridDraft.value === d) gridDraft.value = null }
     })
     return gridSaving
+  }
+  /** [取消调整] / 放弃离开：丢掉草稿，画布回到存档里的网格（不写存档）。 */
+  function discardGrid(): void { gridDraft.value = null }
+  /** 网格现在显不显示（本机观看开关；只读也能改，不写存档）。 */
+  const gridShown = computed(() => !hiddenKeys.value.has(OBJECT_KEYS.grid))
+  function setGridShown(on: boolean): void {
+    const keys = new Set(hiddenKeys.value)
+    if (on) keys.delete(OBJECT_KEYS.grid); else keys.add(OBJECT_KEYS.grid)
+    setHidden([...keys])
   }
   /** 体系的测距规则（5e 地图模块登记；没有 = 直线 × 每格距离）。 */
   const measureRule = shallowRef<((grid: GridSpec, waypoints: readonly { x: number; y: number }[]) => Promise<number>) | null>(null)
@@ -1178,7 +1200,7 @@ export const useMapStore = defineStore('map', () => {
   return {
     ...libraryMaps, levelImage,
     ...useMapTransfers({raw,write,space,readOnly}), ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...shelf, ...pick, ...baseline, ...push, newerShown, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, walls, templates, drawHistory, clearDrawHistory, drawFeature, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, radius, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

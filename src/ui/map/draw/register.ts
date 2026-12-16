@@ -7,7 +7,12 @@ import { GRID_TYPES, scaleShort } from '../../../core/map/grid'
 import { MAP_CANVAS_LAYERS, MAP_STATUS_ITEMS, MAP_TOOLS, MAP_WORKBENCHES } from '../shell'
 import { MAP_LENSES, MAP_OBJECT_ROWS } from '../features/object-rows'
 import DrawBench from './DrawBench.vue'
-import DrawActions from './DrawActions.vue'
+import DrawPill from './DrawPill.vue'
+import GridPill from './GridPill.vue'
+import RulerPill from './RulerPill.vue'
+import DisplayStatus from './DisplayStatus.vue'
+import { draw, drawControls, drawHint } from './state'
+import { preview } from './objects-layer'
 import GridBench from './GridBench.vue'
 import ScaleStatus from './ScaleStatus.vue'
 import { mountObjects } from './objects-layer'
@@ -15,13 +20,36 @@ import { mountGridHandles } from './grid-handles'
 import { mountRuler } from './ruler'
 import { mountEditor } from './editor'
 
+// 进工具后的药丸控制条、半成品判断、Esc 阶梯（P8-3 A2，设计 v5 D03 / D03-0）
 MAP_TOOLS.push(
-  { id: 'draw', label: '画图', icon: 'pencil-simple', needsImage: true, workbench: 'draw' },
-  { id: 'grid', label: '网格', icon: 'grid-four', needsImage: true, workbench: 'grid' },
-  { id: 'ruler', label: '测距', icon: 'ruler', needsImage: true, hint: '点画布开始量；单击加折点，双击结束', readOnlyOk: true },
+  {
+    id: 'draw', label: '画图', icon: 'pencil-simple', needsImage: true, workbench: 'draw', pill: markRaw(DrawPill),
+    liveHint: () => drawHint(!!useMapStore().gridOn),
+    pillKey: () => (draw.busy ? 'busy' : 'idle'),
+    pending: () => (draw.busy ? {
+      title: '有未完成的绘制',
+      message: `你正在画的这一笔还没有完成（此前画完的形状都已自动保存）。现在离开会丢弃还没画完的 ${draw.points} 个点，且无法找回。`,
+      leave: '放弃未完成部分并{verb}', stay: '继续编辑',
+    } : null),
+    discard: () => drawControls.cancel(),
+    escape: () => { if (!draw.busy) return false; drawControls.cancel(); return true },
+  },
+  {
+    id: 'grid', label: '网格', icon: 'grid-four', needsImage: true, workbench: 'grid', pill: markRaw(GridPill),
+    pending: () => (useMapStore().gridDirty ? {
+      title: '网格调整还没应用',
+      message: '你调整的网格还没有应用。现在离开会回到调整前的网格，这次的调整不会保存。',
+      leave: '放弃调整并{verb}', stay: '继续校准',
+    } : null),
+    discard: () => useMapStore().discardGrid(),
+  },
+  {
+    id: 'ruler', label: '测距', icon: 'ruler', needsImage: true, hint: '点画布开始量；单击加折点，双击结束', readOnlyOk: true, pill: markRaw(RulerPill),
+    liveHint: () => (preview.ruler.length ? null : '点画布开始量；单击加折点，双击结束'),
+  },
 )
 MAP_WORKBENCHES.push(
-  { id: 'draw', label: '画图', icon: 'pencil-simple', component: markRaw(DrawBench), actions: markRaw(DrawActions) },
+  { id: 'draw', label: '画图', icon: 'pencil-simple', component: markRaw(DrawBench) },
   { id: 'grid', label: '网格校准', icon: 'grid-four', component: markRaw(GridBench) },
 )
 MAP_CANVAS_LAYERS.push(
@@ -30,7 +58,8 @@ MAP_CANVAS_LAYERS.push(
   { id: 'ruler', mount: mountRuler },
   { id: 'draw-editor', mount: mountEditor },
 )
-MAP_STATUS_ITEMS.push({ id: 'scale', component: markRaw(ScaleStatus) })
+// 左下视图胶囊（设计 v5 D01）：「0.65× │ [#] 5尺/格 │ [☰ 显示]」
+MAP_STATUS_ITEMS.push({ id: 'scale', component: markRaw(ScaleStatus) }, { id: 'display', component: markRaw(DisplayStatus) })
 
 MAP_OBJECT_ROWS.push(
   { id: 'grid', icon: 'grid-four', label: () => { const g = useMapStore().gridOn; return g ? `网格 · ${GRID_TYPES.find((t) => t.type === g.type)?.label ?? ''} ${scaleShort(g) ?? ''}`.trim() : null } },

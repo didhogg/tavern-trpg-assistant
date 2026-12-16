@@ -17,7 +17,8 @@ export const preview = reactive({
   ruler: [] as Pt[],
   rulerText: '',
 })
-export const OBJECT_KEYS = { grid: 'obj:grid', walls: 'obj:walls', templates: 'obj:templates' } as const
+import { OBJECT_KEYS } from '../../../core/map/objects'
+export { OBJECT_KEYS }
 
 interface ObjectData { grid: GridSpec | null; calibrating: boolean; walls: WallItem[]; templates: TemplateItem[]; hidden: ReadonlySet<string>; selected: { type: string; id: string } | null }
 
@@ -40,7 +41,7 @@ class ObjectRenderer extends SceneCanvas {
   }
   protected paint(c: CanvasRenderingContext2D, width: number, height: number): void {
     const d = this.data
-    if (d.grid && d.grid.type !== 0 && (d.calibrating || (d.grid.visible && !d.hidden.has(OBJECT_KEYS.grid)))) this.drawGrid(c, d.grid, width, height, d.calibrating)
+    if (d.grid && d.grid.type !== 0 && (d.calibrating || !d.hidden.has(OBJECT_KEYS.grid))) this.drawGrid(c, d.grid, width, height, d.calibrating)
     if (!d.hidden.has(OBJECT_KEYS.templates)) for (const t of d.templates) this.drawTemplate(c, t.shape, d.selected?.type === 'template' && d.selected.id === t.id)
     if (!d.hidden.has(OBJECT_KEYS.walls)) for (const w of d.walls) this.drawWall(c, w, d.selected?.type === 'wall' && d.selected.id === w.id)
     if (preview.template) this.drawTemplate(c, preview.template, true)

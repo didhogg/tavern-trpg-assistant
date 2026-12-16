@@ -200,6 +200,7 @@
 /* 药丸常驻带字（驾驶员 12-16）：画布窄到药丸放不进左边与缩放列之间时，药丸用满顶宽，缩放列挪到药丸下面 */
 .map-stage[data-pill-tight='true'] .map-pillbar { right: 8px; }
 .map-stage[data-pill-tight='true'] .map-corner--tr { top: 50px; }
+.map-stage[data-pill-tight='true']:has(.map-pill-hint) .map-corner--tr { top: 78px; } /* 药丸下面还有一行提示（A2）：缩放列再让一行 */
 .map-tool { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; min-width: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-pill); background: none; color: var(--text2); font: inherit; font-size: var(--fs-sm); cursor: pointer; white-space: nowrap; }
 .map-tool:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
 .map-tool[aria-pressed='true'] { background: var(--primary-tint); border-color: var(--primary-tint-line); color: var(--primary-text); font-weight: 600; }
@@ -470,3 +471,51 @@
   .map-zoom button, .map-locate { width: var(--hit-touch); height: var(--hit-touch); }
   .map-floors button, .map-bottom__toggle { min-height: var(--hit-touch); }
 }
+
+/* ── P8-3 A2：进工具后的药丸控制条（设计 v5 D03）── */
+.map-toolbar-wrap { pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
+.map-toolbar-wrap > * { pointer-events: auto; }
+.map-toolbar__exit { border-color: transparent; }
+.map-pill__label { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 5px; color: var(--text); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.map-pill__sep { flex: none; width: 1px; height: 16px; margin: 0; background: var(--line); }
+.map-toolbar[data-active] .map-tool:not(.map-tool--icon) { padding: 0 7px; }
+.map-toolbar[data-active] .map-toolbar__exit { padding: 0 7px 0 5px; gap: 3px; }
+.map-pill__switch { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; }
+.map-pill__switch .trpg-switch-wrap { min-height: 0; }
+.map-tool--primary { background: var(--primary); border-color: var(--primary); color: var(--surface); font-weight: 600; }
+.map-tool--primary:hover:not(:disabled) { background: var(--primary); color: var(--surface); filter: brightness(1.06); }
+.map-tool--primary:disabled { background: var(--surface); border-color: var(--line-ctrl); color: var(--text3); }
+.map-tool--icon { padding: 0; width: 28px; }
+.map-toolbar .trpg-more { flex: none; width: 28px; height: 28px; min-width: 28px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--text2); }
+/* 药丸下面那一行提示（落笔后「已点 3 处 · 双击或回车闭合…」） */
+.map-pill-hint { pointer-events: none !important; max-width: 100%; box-sizing: border-box; padding: 2px 10px; border: 1px solid var(--line-ctrl); border-radius: var(--r-pill); background: var(--surface); color: var(--text2); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--shadow-1); }
+
+/* ── P8-3 A2：贴底工作台上沿拖高（平时不可见，悬停稍后淡亮，拖动实色；同左右分隔线的做法） ── */
+.map-bench__grip { position: absolute; z-index: 2; left: 0; right: 0; top: -4px; height: 8px; cursor: row-resize; touch-action: none; outline: none; }
+.map-bench__grip::after { content: ''; position: absolute; left: 0; right: 0; top: 3px; height: 2px; background: var(--primary); opacity: 0; transition: opacity 0.12s; }
+.map-bench__grip:hover::after { opacity: 0.45; transition-delay: 0.12s; }
+.map-bench__grip[data-dragging='true']::after, .map-bench__grip:focus-visible::after { opacity: 0.9; transition-delay: 0s; }
+.map-bench__grip:focus, .map-bench__grip:focus-visible { box-shadow: none; outline: none; }
+@media (pointer: coarse) { .map-bench__grip { top: -8px; height: 16px; } .map-bench__grip::after { top: 7px; } }
+.map-bench:not([data-float])[data-folded='true'] .map-bench__head { min-height: 30px; }
+
+/* ── P8-3 A2：左下视图胶囊里的 [#] 网格键和 [☰ 显示]（设计 v5 D01 / §3.3 方案 G-A） ── */
+.map-status__key { display: inline-grid; place-items: center; width: 26px; height: 26px; margin: -3px 4px -3px -4px; padding: 0; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--text3); cursor: pointer; }
+.map-status__key:hover { background: var(--bg-hover); color: var(--text); }
+.map-status__key[aria-pressed='true'] { background: var(--primary-tint); border-color: var(--primary-tint-line); color: var(--primary-text); }
+.map-status__key[aria-expanded='true'] { background: var(--bg-hover); color: var(--text); }
+.map-corner--bl .map-status { pointer-events: auto; }
+.trpg-window[data-layout='narrow'] .map-status__key { width: var(--hit-touch); height: var(--hit-touch); margin-top: -10px; margin-bottom: -10px; }
+@media (pointer: coarse) { .map-status__key { width: var(--hit-touch); height: var(--hit-touch); margin-top: -10px; margin-bottom: -10px; } }
+.map-display { width: min(300px, calc(100vw - 24px)); gap: 10px; }
+.map-display__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.map-display__note { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text2); font-size: var(--fs-xs); }
+.map-display__row { display: grid; gap: 6px; }
+.map-display__row:has(.trpg-switch-wrap) { grid-template-columns: 1fr auto; align-items: center; }
+.map-display__label { color: var(--text2); font-size: var(--fs-sm); }
+.map-display__lenses { display: flex; flex-wrap: wrap; gap: 6px; }
+.map-display__link { justify-self: start; font-size: var(--fs-sm); }
+
+/* ── P8-3 A2：半成品离开确认（D03-0，严格两键） ── */
+.map-leave .trpg-confirm__message { display: flex; gap: 8px; align-items: flex-start; }
+.map-leave__icon { flex: none; margin-top: 2px; color: var(--warn-text); }

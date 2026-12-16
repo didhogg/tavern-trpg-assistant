@@ -62,11 +62,12 @@ export function mountPositions({ map, proj }: MapCanvasCtx) {
     const selected = () => store.selected?.kind === 'party' && store.selected.id === who
     const enabled = () => !store.ui?.picking && !store.ui?.tool && !store.readOnly
     const draggable = () => enabled() && (subject.members.length > 0 || selected())
-    watch(() => [selected(), draggable(), store.focused.who, store.ui?.picking], () => {
+    watch(() => [selected(), draggable(), store.focused.who, store.ui?.picking, store.ui?.tool], () => {
       el.classList.toggle('map-pin--selected', selected())
       el.classList.toggle('map-pin--draggable', draggable())
       el.classList.toggle('map-stamp--focused', store.focused.who === who)
-      el.style.pointerEvents = store.ui?.picking ? 'none' : ''
+      // 放位置、用工具时图章照常显示，但点和拖都穿透给画布（P8-3 A2：工具激活时图章不抢点击、不能拖）
+      el.style.pointerEvents = store.ui?.picking || store.ui?.tool ? 'none' : ''
     }, { immediate: true })
     let drag: { id: number; x: number; y: number; origin: L.Point; moved: boolean } | null = null
     let touch = false
