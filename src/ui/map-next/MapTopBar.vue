@@ -6,7 +6,7 @@ import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import type { Tier } from './layout'
 import { openNewBlank } from './open-new-blank'
-import { PHASE_1B, READ_ONLY_TIP } from './texts'
+import { NO_MAPS_CRUMB, PHASE_1B, READ_ONLY_TIP } from './texts'
 
 defineProps<{ tier: Tier }>()
 const map = useMapStore()
@@ -27,9 +27,12 @@ defineExpose({ closeSearch, isSearching: () => searching.value })
         <button v-if="tier !== 'narrow'" class="mn-iconbtn" type="button" disabled :title="PHASE_1B" aria-label="前进（下一阶段开放）"><Icon name="arrow-right" :size="16" /></button>
       </div>
       <nav class="mn-crumb" aria-label="当前位置" data-testid="map-crumb">
-        <template v-if="tier === 'wide'"><span class="mn-crumb__seg">{{ map.atlas?.name ?? '未归类' }}</span><span class="mn-crumb__sep">›</span></template>
-        <template v-else-if="tier === 'mid'"><span class="mn-crumb__seg mn-crumb__more">⋯</span><span class="mn-crumb__sep">›</span></template>
-        <span class="mn-crumb__cur" :title="map.current?.name">{{ map.current?.name }}</span>
+        <template v-if="map.current">
+          <template v-if="tier === 'wide'"><span class="mn-crumb__seg">{{ map.atlas?.name ?? '未归类' }}</span><span class="mn-crumb__sep">›</span></template>
+          <template v-else-if="tier === 'mid'"><span class="mn-crumb__seg mn-crumb__more">⋯</span><span class="mn-crumb__sep">›</span></template>
+          <span class="mn-crumb__cur" :title="map.current.name">{{ map.current.name }}</span>
+        </template>
+        <span v-else class="mn-crumb__cur" data-testid="map-crumb-none">{{ NO_MAPS_CRUMB }}</span>
       </nav>
       <div class="mn-top__tools">
         <label v-if="tier === 'wide'" class="mn-search is-disabled" :title="PHASE_1B"><Icon name="magnifying-glass" :size="14" /><input type="text" disabled placeholder="搜地点…" aria-label="搜索（下一阶段开放）" /></label>

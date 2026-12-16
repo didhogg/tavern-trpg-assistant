@@ -30,7 +30,8 @@ const local = computed(() => map.local)
 const ready = computed(() => size.w > 0 && !!local.value) // 窗口宽为 0 时延后排版，不把坏镜头 / 坏宽度存下来
 const sides = computed(() => sideLayout({ w: size.w, left: local.value?.left ?? null, right: local.value?.right ?? null, leftWidth: local.value?.leftWidth ?? null, rightWidth: local.value?.rightWidth ?? null }))
 const tier = computed(() => sides.value.tier)
-const blank = computed(() => !map.current || isBlank(map.current))
+/** none = 一张图都没有；blank = 空白图；base = 有底图（画布显示归 1B）。 */
+const mode = computed<'none' | 'blank' | 'base'>(() => (!map.current ? 'none' : isBlank(map.current) ? 'blank' : 'base'))
 
 function setLeftWidth(px: number): void { if (local.value) local.value.leftWidth = px }
 function setRightWidth(px: number): void { if (local.value) local.value.rightWidth = px }
@@ -76,15 +77,15 @@ const rightStyle = computed(() => ({ width: sides.value.rightW + 'px' }))
         <aside v-if="tier === 'wide' && sides.leftOpen" class="mn-col mn-col--left" :style="{ width: sides.leftW + 'px' }"><MapLeftList /></aside>
         <MapSash v-if="tier === 'wide' && sides.leftOpen" side="left" :width="sides.leftW" :min="leftRange.min" :max="leftRange.max" label="拖动调整左栏宽度" @resize="setLeftWidth" @reset="resetLeft" />
         <div class="mn-main">
-          <MapStage :tier="tier" :width="sides.canvasW" :blank="blank" :tool-collapsed="pillCollapsed" @toggle-tools="togglePill" />
+          <MapStage :tier="tier" :width="sides.canvasW" :mode="mode" :tool-collapsed="pillCollapsed" @toggle-tools="togglePill" />
           <button v-if="tier === 'wide'" class="mn-ear mn-ear--left" :class="sides.leftOpen ? 'is-open' : 'is-closed'" type="button" :aria-label="sides.leftOpen ? '收起左栏' : '展开左栏'" data-testid="map-ear-left" @click="toggleLeft"><Icon :name="sides.leftOpen ? 'caret-left' : 'caret-right'" :size="10" /></button>
           <button v-else class="mn-ear mn-ear--left is-closed" type="button" aria-label="展开地图清单" data-testid="map-ear-left" @click="drawer = true"><Icon name="caret-right" :size="10" /></button>
           <button v-if="tier === 'wide'" class="mn-ear mn-ear--right" :class="sides.rightOpen ? 'is-open' : 'is-closed'" type="button" :aria-label="sides.rightOpen ? '收起右栏' : '展开右栏'" data-testid="map-ear-right" @click="toggleRight"><Icon :name="sides.rightOpen ? 'caret-right' : 'caret-left'" :size="10" /></button>
         </div>
         <MapSash v-if="tier !== 'narrow' && sides.rightOpen" side="right" :width="sides.rightW" :min="rightRange.min" :max="rightRange.max" label="拖动调整右栏宽度" @resize="setRightWidth" @reset="resetRight" />
-        <aside v-if="tier !== 'narrow' && sides.rightOpen" class="mn-col mn-col--right" :style="rightStyle"><MapRightPanel :blank="blank" /></aside>
+        <aside v-if="tier !== 'narrow' && sides.rightOpen" class="mn-col mn-col--right" :style="rightStyle"><MapRightPanel :mode="mode" /></aside>
       </div>
-      <MapBottomSheet v-if="tier === 'narrow'" :state="sheetState" :height="sheetH" :total="size.h" :blank="blank" @state="setSheet" @ratio="setRatio" />
+      <MapBottomSheet v-if="tier === 'narrow'" :state="sheetState" :height="sheetH" :total="size.h" :mode="mode" @state="setSheet" @ratio="setRatio" />
       <Transition name="mn-drawer">
         <div v-if="drawer && tier !== 'wide'" class="mn-drawer-wrap" data-testid="map-drawer">
           <div class="mn-scrim" data-testid="map-scrim" @click="drawer = false" />

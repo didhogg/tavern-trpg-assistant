@@ -20,6 +20,11 @@ export const RIGHT_DEFAULT = 220
 export const LEFT_RANGE = { min: 180, max: 340 } as const
 export const RIGHT_RANGE = { min: 200, max: 360 } as const
 export const CANVAS_MIN = 300
+/** 中窄 440–499 过渡带：右栏下限放宽到 180，画布保底 min(300, w-180)。设计 1A 单元卡·正常 */
+export const MID_NARROW_BAND = 500
+export const RIGHT_MIN_BAND = 180
+export const rightMin = (w: number): number => (w >= BREAK_MID && w < MID_NARROW_BAND ? RIGHT_MIN_BAND : RIGHT_RANGE.min)
+export const canvasMin = (w: number): number => Math.min(CANVAS_MIN, w - RIGHT_MIN_BAND)
 /** 分隔线隐形拖宽热区 8px（左右各 4px）；键盘微调步长 16px。§4.1、§4.4 */
 export const SASH_HOT = 8
 export const SASH_KEY_STEP = 16
@@ -55,10 +60,10 @@ export function sideLayout(i: SideInput): Sides {
   const tier = tierOf(i.w)
   if (tier === 'narrow') return { tier, leftW: 0, rightW: 0, leftOpen: false, rightOpen: false, canvasW: i.w }
   let rightOpen = i.right !== false
-  let rightW = rightOpen ? clamp(i.rightWidth ?? RIGHT_DEFAULT, RIGHT_RANGE.min, RIGHT_RANGE.max) : 0
+  let rightW = rightOpen ? clamp(i.rightWidth ?? RIGHT_DEFAULT, rightMin(i.w), RIGHT_RANGE.max) : 0
   if (tier === 'mid') {
     // 中窄：左栏恒为抽屉；右栏常驻，宽度只在画布还能保持保底时放大
-    if (rightOpen) rightW = clamp(rightW, RIGHT_RANGE.min, Math.max(RIGHT_RANGE.min, i.w - CANVAS_MIN))
+    if (rightOpen) rightW = clamp(rightW, rightMin(i.w), Math.max(rightMin(i.w), i.w - canvasMin(i.w)))
     return { tier, leftW: 0, rightW, leftOpen: false, rightOpen, canvasW: i.w - rightW }
   }
   const leftOpen = i.left !== false
@@ -74,7 +79,8 @@ export function sideLayout(i: SideInput): Sides {
 /** 拖宽时某一侧允许的范围（另一侧按当前实际宽，画布保底 300）。 */
 export function dragRange(side: 'left' | 'right', w: number, other: number): { min: number; max: number } {
   const r = side === 'left' ? LEFT_RANGE : RIGHT_RANGE
-  return { min: r.min, max: Math.max(r.min, Math.min(r.max, w - other - CANVAS_MIN)) }
+  const min = side === 'right' ? rightMin(w) : r.min
+  return { min, max: Math.max(min, Math.min(r.max, w - other - (tierOf(w) === 'mid' ? canvasMin(w) : CANVAS_MIN))) }
 }
 
 /** 左栏覆盖抽屉宽（中窄 / 极窄）。 */

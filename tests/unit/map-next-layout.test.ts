@@ -23,6 +23,13 @@ describe('地图页三档', () => {
     expect(sideLayout({ w: 558, ...base })).toMatchObject({ leftW: 0, rightW: RIGHT_DEFAULT, canvasW: 338 })
     expect(sideLayout({ w: 390, ...base })).toMatchObject({ leftW: 0, rightW: 0, canvasW: 390 })
   })
+  it('中窄 440–499 过渡带：右栏下限 180，画布保底 min(300, w-180)', () => {
+    expect(sideLayout({ w: 440, ...base })).toMatchObject({ rightW: 180, canvasW: 260 })
+    expect(sideLayout({ w: 470, ...base })).toMatchObject({ rightW: 180, canvasW: 290 })
+    expect(sideLayout({ w: 499, ...base })).toMatchObject({ rightW: 199, canvasW: 300 })
+    expect(sideLayout({ w: 500, ...base })).toMatchObject({ rightW: 200, canvasW: 300 })
+    expect(dragRange('right', 450, 0).min).toBe(180)
+  })
   it('拖宽范围受画布保底限制', () => {
     expect(dragRange('left', 758, 220)).toEqual({ min: 180, max: 238 })
     expect(dragRange('right', 1200, 208)).toEqual({ min: 200, max: 360 })

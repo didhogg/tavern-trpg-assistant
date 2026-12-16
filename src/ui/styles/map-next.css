@@ -1,13 +1,18 @@
 /* P8-3 Greenfield 地图页（1A）：只读设计令牌，尺寸来自设计稿 §4.2–4.5、D01、§3.3（数值常量在 ui/map-next/layout.ts）。 */
 .mn-page { height: 100%; min-height: 0; min-width: 0; }
-.mn-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--sp-5); padding: var(--sp-6); text-align: center; }
-.mn-empty__title { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
-.mn-empty__cards { display: flex; flex-wrap: wrap; gap: var(--sp-4); justify-content: center; }
-.mn-card { width: 200px; min-height: 132px; padding: var(--sp-4); display: grid; justify-items: center; align-content: center; gap: var(--sp-2); border: var(--border) solid var(--line-ctrl); border-radius: var(--r-lg); background: var(--surface); color: var(--text); transition: background var(--dur-fast) var(--ease-std), border-color var(--dur-fast) var(--ease-std); }
-.mn-card:hover:not(:disabled) { background: var(--primary-tint); border-color: var(--primary-tint-line); }
-.mn-card:disabled { background: var(--disabled-bg); color: var(--disabled-text); cursor: not-allowed; }
+.mn-start { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--sp-5); padding: var(--sp-6); text-align: center; background: var(--bg); }
+.mn-start__title, .mn-stage__start h2 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.mn-start__cards { display: flex; flex-wrap: wrap; gap: var(--sp-4); justify-content: center; }
+.mn-start__note { margin: 0; font-size: var(--fs-xs); color: var(--text3); }
+.mn-card { width: max-content; min-width: 200px; max-width: min(320px, 100%); min-height: 132px; padding: var(--sp-4); display: grid; justify-items: center; align-content: center; gap: var(--sp-2); border: var(--border) solid var(--line-ctrl); border-radius: var(--r-lg); background: var(--surface); color: var(--text); transition: background var(--dur-fast) var(--ease-std), border-color var(--dur-fast) var(--ease-std); }
+button.mn-card:hover:not(:disabled) { background: var(--primary-tint); border-color: var(--primary-tint-line); }
+button.mn-card:disabled { background: var(--disabled-bg); color: var(--disabled-text); cursor: not-allowed; }
+.mn-card.is-static { cursor: default; }
+.mn-card strong { font-weight: var(--fw-semibold); }
 .mn-card span { font-size: var(--fs-sm); color: var(--text2); }
-.mn-card:disabled span { color: inherit; }
+button.mn-card:disabled span { color: inherit; }
+.mn-stage__start { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--sp-4); padding: var(--sp-4); text-align: center; }
+.mn-left__none { margin: var(--sp-4) var(--sp-3); font-size: var(--fs-sm); color: var(--text3); }
 
 .mn-shell { position: relative; height: 100%; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
 .mn-shell button:focus-visible, .mn-shell [tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -57,7 +62,7 @@
 .mn-ear.is-closed::before { content: ''; position: absolute; top: 0; bottom: 0; width: 44px; }
 .mn-ear--left.is-closed::before { left: 0; }
 .mn-ear--right.is-closed::before { right: 0; }
-.mn-ear--drawer { top: 50%; right: -14px; left: auto; border-left: var(--border) solid var(--line); border-radius: 0 8px 8px 0; }
+.mn-ear--drawer { top: 50%; right: -14px; left: auto; border-left: var(--border) solid var(--line); border-radius: 0 8px 8px 0; background: var(--surface); opacity: 1; }
 
 /* 中窄 / 极窄左栏覆盖抽屉（§4.4） */
 .mn-drawer-wrap { position: absolute; z-index: 20; left: 0; right: 0; bottom: 0; top: 40px; }
@@ -69,7 +74,7 @@
 .mn-drawer-enter-from .mn-drawer, .mn-drawer-leave-to .mn-drawer { transform: translateX(-100%); }
 
 /* 画布区 */
-.mn-stage { position: absolute; inset: 0; overflow: hidden; container-type: inline-size; }
+.mn-stage { position: absolute; inset: 0; overflow: hidden; }
 .mn-stage__hint { position: absolute; inset: 0; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--text2); pointer-events: none; padding: 0 var(--sp-6); }
 .mn-stage__hint strong { color: var(--text); font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
 .mn-stage__hint span { font-size: var(--fs-sm); }
@@ -79,16 +84,19 @@
 .mn-shell[data-tier='narrow'] .mn-pill { max-width: calc(100% - 56px); }
 .mn-shell[data-tier='narrow'] .mn-pill.is-collapsed { width: 48px; height: 32px; }
 .mn-pill__open { flex: 1; height: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 var(--sp-2); border: 0; background: transparent; color: var(--text); font-size: var(--fs-sm); }
-.mn-pill__body { display: flex; align-items: center; height: 100%; min-width: 0; animation: mn-pill-in 200ms cubic-bezier(0.22, 1, 0.36, 1); }
-.mn-pill__close { flex: none; width: 28px; height: 100%; display: grid; place-items: center; border: 0; border-right: var(--border) solid var(--line); background: var(--bg-sunk); color: var(--text2); }
-.mn-pill__tools { display: flex; align-items: center; gap: 2px; padding: 0 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.mn-pill__btn { flex: none; height: 26px; padding: 0 6px; display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text); font-size: var(--fs-sm); white-space: nowrap; }
-.mn-pill__btn:disabled { color: var(--text3); opacity: 0.75; }
-/* 药丸里的图标：极窄只有图标（常显）；其余档画布够宽（≥440）才在文字前加图标，否则只显文字，保证 330px 画布里整条药丸放得下 */
-.mn-pill__ico { display: none; }
-.mn-pill__body[data-narrow='true'] .mn-pill__ico { display: block; }
-@container (min-width: 440px) { .mn-pill__ico { display: block; } }
-.mn-pill__sep { flex: none; width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
+.mn-pill__body { display: flex; align-items: center; height: 100%; min-width: 0; padding: 0 1px; animation: mn-pill-in 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+/* 工具项：高 26（在 34 的外胶囊里上下各留 3px），微深轻底托；悬停加深；1A 未开放项降对比但保留图标+文字+底托 */
+.mn-pod { flex: none; height: 26px; min-width: 24px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--bg-sunk) 55%, transparent); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; }
+.mn-pod:hover:not(:disabled) { background: var(--bg-sunk); }
+.mn-pod:disabled { opacity: 0.48; }
+.mn-pod--close { width: 24px; padding: 0; color: var(--text2); }
+.mn-pod--set { padding: 0 3px; }
+.mn-pod--icon { width: 26px; padding: 0; }
+.mn-pill__tools { display: flex; align-items: center; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* 分隔：相邻工具之间 1×14 短竖线；分组之间 1×16 略深短竖线；都不触顶底 */
+.mn-pill__tsep { flex: none; width: 1px; height: 14px; margin: 0 1px; background: color-mix(in srgb, var(--line) 75%, transparent); }
+.mn-pill__gsep { flex: none; width: 1px; height: 16px; margin: 0 1px; background: var(--line-ctrl); }
+.mn-pill__body[data-narrow='true'] .mn-pod--tool { width: 28px; padding: 0; }
 @keyframes mn-pill-in { from { clip-path: inset(0 100% 0 0 round 999px); } to { clip-path: inset(0 0 0 0 round 999px); } }
 .mn-zoom { position: absolute; z-index: 4; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
 .mn-zoom__btn, .mn-locate { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border-radius: var(--r-md); color: var(--text); background: color-mix(in srgb, var(--surface) 94%, transparent); border: var(--border) solid var(--line); }
