@@ -4,12 +4,12 @@
 import { computed } from 'vue'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
-import { NEARBY_EMPTY, NOT_PLACED, NOT_PLACED_BLANK, NO_MAPS, NO_MAPS_NEARBY, PHASE_1B } from './texts'
+import { NEARBY_EMPTY, NOT_PLACED, NOT_PLACED_BLANK, NO_MAPS_NEARBY, NO_MAPS_WHERE, PHASE_1B } from './texts'
 
 const props = defineProps<{ mode: 'none' | 'blank' | 'base' }>()
 const map = useMapStore()
 const count = computed(() => map.members.length)
-const where = computed(() => (props.mode === 'none' ? NO_MAPS : props.mode === 'blank' ? NOT_PLACED_BLANK : NOT_PLACED))
+const where = computed(() => (props.mode === 'none' ? NO_MAPS_WHERE : props.mode === 'blank' ? NOT_PLACED_BLANK : NOT_PLACED))
 const nearby = computed(() => (props.mode === 'none' ? NO_MAPS_NEARBY : NEARBY_EMPTY))
 </script>
 

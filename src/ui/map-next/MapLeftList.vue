@@ -23,7 +23,7 @@ function pick(id: string): void { map.open(id); emit('picked') }
   <div class="mn-left" data-testid="map-left">
     <div class="mn-left__tabs">
       <span class="mn-left__tab" aria-current="true">地图</span>
-      <button class="mn-iconbtn" type="button" aria-label="新建空白地图" :title="map.readOnly ? READ_ONLY_TIP : '新建空白地图'" :disabled="map.readOnly" data-testid="map-left-new" @click="openNewBlank({ atlas: map.atlasId })"><Icon name="plus" :size="16" /></button>
+      <button class="mn-iconbtn" type="button" aria-label="添加地图" :title="map.readOnly ? READ_ONLY_TIP : '添加地图'" :disabled="map.readOnly" data-testid="map-left-new" @click="openNewBlank({ atlas: map.atlasId })"><Icon name="plus" :size="16" /></button>
     </div>
     <div class="mn-left__scroll">
       <p v-if="!groups.length" class="mn-left__none" data-testid="map-left-none">{{ NO_MAPS }}</p>

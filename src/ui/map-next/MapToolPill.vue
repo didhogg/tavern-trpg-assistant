@@ -23,7 +23,7 @@ const TOOLS = [['pencil-simple', '画图'], ['grid-four', '网格'], ['ruler', '
       <div class="mn-pill__tools" data-testid="map-toolpill-tools">
         <template v-for="(t, i) in TOOLS" :key="t[1]">
           <i v-if="i" class="mn-pill__tsep" />
-          <button class="mn-pod mn-pod--tool" type="button" disabled :title="PHASE_1B" :aria-label="`${t[1]}（下一阶段开放）`"><Icon :name="t[0]" :size="13" /><span v-if="!narrow">{{ t[1] }}</span></button>
+          <button class="mn-pod mn-pod--tool" type="button" disabled :title="PHASE_1B" :aria-label="`${t[1]}（下一阶段开放）`"><Icon :name="t[0]" :size="15" /><span v-if="!narrow">{{ t[1] }}</span></button>
         </template>
       </div>
       <i class="mn-pill__gsep" />

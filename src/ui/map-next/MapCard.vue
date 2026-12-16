@@ -9,9 +9,9 @@ defineEmits<{ pick: [] }>()
 
 <template>
   <div v-if="static" class="mn-card is-static" :data-testid="testid">
-    <Icon :name="icon" :size="28" /><strong>{{ title }}</strong><span>{{ sub }}</span>
+    <Icon :name="icon" :size="24" /><strong>{{ title }}</strong><span>{{ sub }}</span>
   </div>
   <button v-else class="mn-card" type="button" :disabled="disabled" :title="disabled ? reason : undefined" :data-testid="testid" @click="$emit('pick')">
-    <Icon :name="icon" :size="28" /><strong>{{ title }}</strong><span>{{ sub }}</span>
+    <Icon :name="icon" :size="24" /><strong>{{ title }}</strong><span>{{ sub }}</span>
   </button>
 </template>

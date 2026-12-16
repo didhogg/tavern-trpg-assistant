@@ -6,7 +6,7 @@ import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import type { Tier } from './layout'
 import { openNewBlank } from './open-new-blank'
-import { NO_MAPS_CRUMB, PHASE_1B, READ_ONLY_TIP } from './texts'
+import { ADD_MAP, NO_MAPS_CRUMB, PHASE_1B, READ_ONLY_TIP } from './texts'
 
 defineProps<{ tier: Tier }>()
 const map = useMapStore()
@@ -38,7 +38,7 @@ defineExpose({ closeSearch, isSearching: () => searching.value })
         <label v-if="tier === 'wide'" class="mn-search is-disabled" :title="PHASE_1B"><Icon name="magnifying-glass" :size="14" /><input type="text" disabled placeholder="搜地点…" aria-label="搜索（下一阶段开放）" /></label>
         <button v-else class="mn-iconbtn" type="button" aria-label="搜索" title="搜索" data-testid="map-search-open" @click="openSearch"><Icon name="magnifying-glass" :size="16" /></button>
         <button class="mn-ghost" type="button" disabled :title="PHASE_1B" :aria-label="`视野：${sightLabel()}（下一阶段开放）`"><Icon :name="map.local?.sight === 'limited' ? 'eye-slash' : 'eye'" :size="16" /><span v-if="tier !== 'narrow'">{{ sightLabel() }}</span><Icon name="caret-down" :size="12" /></button>
-        <button class="mn-add" type="button" :disabled="map.readOnly" :title="map.readOnly ? READ_ONLY_TIP : '新建空白地图'" aria-label="新建空白地图" data-testid="map-top-new" @click="openNewBlank({ atlas: map.atlasId })"><Icon name="plus" :size="16" /><span v-if="tier === 'wide'">新建</span></button>
+        <button class="mn-add" type="button" :disabled="map.readOnly" :title="map.readOnly ? READ_ONLY_TIP : ADD_MAP" :aria-label="ADD_MAP" data-testid="map-top-new" @click="openNewBlank({ atlas: map.atlasId })"><Icon name="plus" :size="16" /><span v-if="tier === 'wide'">{{ ADD_MAP }}</span></button>
       </div>
     </template>
     <template v-else>
