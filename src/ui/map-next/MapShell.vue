@@ -93,7 +93,7 @@ const rightStyle = computed(() => ({ width: sides.value.rightW + 'px' }))
           <MapStage :tier="tier" :width="sides.canvasW" :mode="mode" :tool-collapsed="pillCollapsed" @toggle-tools="togglePill" />
           <button v-if="tier === 'wide'" class="mn-ear mn-ear--left" :class="sides.leftOpen ? 'is-open' : 'is-closed'" type="button" :aria-label="sides.leftOpen ? '收起左栏' : '展开左栏'" data-testid="map-ear-left" @click="toggleLeft"><Icon :name="sides.leftOpen ? 'caret-left' : 'caret-right'" :size="10" /></button>
           <button v-else class="mn-ear mn-ear--left is-closed" type="button" aria-label="展开地图清单" data-testid="map-ear-left" @click="drawer = true"><Icon name="caret-right" :size="10" /></button>
-          <button v-if="tier === 'wide'" class="mn-ear mn-ear--right" :class="sides.rightOpen ? 'is-open' : 'is-closed'" type="button" :aria-label="sides.rightOpen ? '收起右栏' : '展开右栏'" data-testid="map-ear-right" @click="toggleRight"><Icon :name="sides.rightOpen ? 'caret-right' : 'caret-left'" :size="10" /></button>
+          <button v-if="tier !== 'narrow'" class="mn-ear mn-ear--right" :class="sides.rightOpen ? 'is-open' : 'is-closed'" type="button" :aria-label="sides.rightOpen ? '收起右栏' : '展开右栏'" data-testid="map-ear-right" @click="toggleRight"><Icon :name="sides.rightOpen ? 'caret-right' : 'caret-left'" :size="10" /></button>
         </div>
         <MapSash v-if="tier !== 'narrow' && sides.rightOpen" side="right" :width="sides.rightW" :min="rightRange.min" :max="rightRange.max" label="拖动调整右栏宽度" @resize="setRightWidth" @reset="resetRight" />
         <aside v-if="tier !== 'narrow' && sides.rightOpen" class="mn-col mn-col--right" :style="rightStyle"><MapRightPanel :mode="mode" /></aside>

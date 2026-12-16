@@ -82,7 +82,7 @@ function onMenu(key: string): void {
 const pathTip = (r: Extract<TreeRow, { kind: 'scene' }>): string => (r.depth > 4 ? breadcrumbOf(byAtlas.value.get(r.atlas) ?? [], r.id).map((s) => s.name).join(' › ') : r.name)
 
 // ───────── 拖放（设计 C2 / M2-3 / M2-6）─────────
-interface DragState { id: string; name: string; kids: number; atlas: string; x: number; y: number; over: { key: string; zone: Zone } | null; plan: DropPlan | null; live: boolean }
+interface DragState { id: string; name: string; kids: number; atlas: string; x: number; y: number; gw: number; gh: number; dx: number; dy: number; icon: string; over: { key: string; zone: Zone } | null; plan: DropPlan | null; live: boolean }
 const drag = ref<DragState | null>(null)
 const ctxOf = (id: string, atlas: string) => ({ dragId: id, dragAtlas: atlas, scenesOf: (a: string) => byAtlas.value.get(a) ?? [] })
 let start: { x: number; y: number } | null = null
@@ -102,7 +102,9 @@ function beginDrag(e: PointerEvent, r: Extract<TreeRow, { kind: 'scene' }>): voi
   e.preventDefault()
   start = { x: e.clientX, y: e.clientY }
   const scenes = byAtlas.value.get(r.atlas) ?? []
-  drag.value = { id: r.id, name: r.name, kids: kidsOf(scenes, r.id), atlas: r.atlas, x: e.clientX, y: e.clientY, over: null, plan: null, live: false }
+  const rowEl = (e.currentTarget as HTMLElement).closest<HTMLElement>('.mn-tree__row')
+  const box = rowEl?.getBoundingClientRect()
+  drag.value = { id: r.id, name: r.name, kids: kidsOf(scenes, r.id), atlas: r.atlas, x: e.clientX, y: e.clientY, gw: Math.min(box?.width ?? 200, 340), gh: box?.height ?? 32, dx: box ? e.clientX - box.left : 12, dy: box ? e.clientY - box.top : 12, icon: factsOf(r.id)?.state === 'data' ? 'stack' : 'map-trifold', over: null, plan: null, live: false }
   window.addEventListener('pointermove', onMove, true); window.addEventListener('pointerup', onUp, true); window.addEventListener('pointercancel', cancel, true)
   window.addEventListener('blur', cancel); window.addEventListener('keydown', onKey, true); document.addEventListener('visibilitychange', cancel)
 }
@@ -213,8 +215,8 @@ const rowStyle = (depth: number) => ({ paddingLeft: `${4 + indentOf(depth) * 12}
       </div>
     </template>
     <Teleport :to="portalTarget" :disabled="!portalTarget">
-      <div v-if="drag?.live" class="mn-dragghost" :style="{ left: `${drag.x + 12}px`, top: `${drag.y + 10}px` }" data-testid="map-ghost">
-        <span class="mn-dragghost__pill"><Icon name="map-trifold" :size="14" /><span class="mn-dragghost__name">{{ drag.name }}</span><em v-if="drag.kids > 0">(+{{ drag.kids }} 子图)</em></span>
+      <div v-if="drag?.live" class="mn-dragghost" :style="{ left: `${drag.x - drag.dx}px`, top: `${drag.y + 8}px`, width: `${drag.gw}px`, height: `${drag.gh}px` }" data-testid="map-ghost">
+        <span class="mn-dragghost__rect"><Icon :name="drag.icon" :size="16" /><span class="mn-dragghost__name">{{ drag.name }}</span><em v-if="drag.kids > 0">(+{{ drag.kids }} 子图)</em></span>
         <span v-if="hint" class="mn-dragghost__hint" :data-bad="drag.plan && !drag.plan.ok ? 'true' : undefined" data-testid="map-ghost-hint">{{ hint }}</span>
       </div>
     </Teleport>

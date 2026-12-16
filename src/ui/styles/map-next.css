@@ -219,11 +219,12 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-tree__row.is-drop-before::before, .mn-tree__row.is-drop-after::after { content: ''; position: absolute; left: var(--mn-line-x, 24px); right: 6px; height: 2px; background: var(--primary); border-radius: 1px; pointer-events: none; z-index: 2; }
 .mn-tree__row.is-drop-before::before { top: -1px; }
 .mn-tree__row.is-drop-after::after { bottom: -1px; }
-.mn-dragghost { position: fixed; z-index: 100010; pointer-events: none; display: grid; gap: 4px; }
-.mn-dragghost__pill { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; padding: 3px 10px; border: var(--border) solid var(--primary); border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 95%, transparent); box-shadow: var(--shadow-2); font-size: var(--fs-sm); color: var(--text); }
-.mn-dragghost__name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mn-dragghost__pill em { font-style: normal; font-size: 11px; color: var(--text2); white-space: nowrap; }
-.mn-dragghost__hint { justify-self: start; padding: 2px 8px; border-radius: var(--r-sm); background: var(--text); color: var(--bg); font-size: 11px; white-space: nowrap; }
+.mn-dragghost { position: fixed; z-index: 100010; pointer-events: none; }
+/* 原行的样子：同宽同高的半透明长方形，只留图标 + 名称（不带空白 / 仅数据 / N层 / N份 等标签） */
+.mn-dragghost__rect { box-sizing: border-box; width: 100%; height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: var(--border) solid color-mix(in srgb, var(--primary) 55%, transparent); border-radius: var(--r-sm); background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(2px); box-shadow: var(--shadow-2); font-size: var(--fs-sm); color: var(--text); }
+.mn-dragghost__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-dragghost__rect em { flex: none; font-style: normal; font-size: 11px; color: var(--text2); white-space: nowrap; }
+.mn-dragghost__hint { position: absolute; left: 0; top: calc(100% + 4px); padding: 2px 8px; border-radius: var(--r-sm); background: var(--text); color: var(--bg); font-size: 11px; white-space: nowrap; }
 
 /* ───────── 小弹窗（编辑地图集 / 改上级 / 移至其他集）───────── */
 .mn-form__fail { margin: 0 0 var(--sp-3); }
