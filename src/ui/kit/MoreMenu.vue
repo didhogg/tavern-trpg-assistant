@@ -35,7 +35,7 @@ function onCloseAutoFocus(event: Event): void {
 <template>
   <DropdownMenuRoot>
     <DropdownMenuTrigger v-if="text" ref="trigger" :data-testid="testid" class="trpg-btn trpg-btn--small" :class="primary ? 'trpg-btn--primary' : 'trpg-btn--quiet'" :aria-label="label">
-      {{ text }}<Icon name="caret-down" :size="14" />
+      <span class="trpg-more__text">{{ text }}</span><Icon name="caret-down" :size="14" />
     </DropdownMenuTrigger>
     <DropdownMenuTrigger v-else ref="trigger" :data-testid="testid" class="trpg-icon-btn trpg-more" :class="{ 'trpg-gear-menu': icon }" :aria-label="icon ? label : `${label} 的更多操作`">
       <Icon :name="icon ?? 'dots-three'" :size="icon ? 16 : 20" />

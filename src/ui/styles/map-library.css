@@ -83,7 +83,6 @@
 
 /* 空战役起手三张卡 */
 .map-start .map-center__box { max-width: 600px; }
-.map-page[data-narrow='true'] .map-top .trpg-seg button { padding-left: 8px; padding-right: 8px; }
 [data-testid="map-position-where"] { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 
 /* 地图集分组（两个视角共用 .map-atlas 外壳，按抽屉宽度排） */

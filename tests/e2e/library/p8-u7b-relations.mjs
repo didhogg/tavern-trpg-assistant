@@ -209,6 +209,7 @@ try {
   await tid('map-batch-cancel').click().catch(() => {}); await ev(`map.ui.workbench = null`); await settle(400)
 
   // ───── 9 顶栏搜到笔记 ─────
+  await page.locator('[data-testid="map-search-btn"]').click(); await settle(300)
   await page.locator('.map-top__search input').click(); await page.locator('.map-top__search input').fill('客栈旧'); await settle(400)
   await page.getByRole('option', { name: /客栈旧笔记/ }).click(); await settle(900)
   const modalText = [await page.locator('.trpg-modal').innerText().catch(() => ''), ...(await page.locator('.trpg-modal input').evaluateAll((els) => els.map((e) => e.value)).catch(() => []))].join(' ')

@@ -10,18 +10,24 @@
 .map-crumb-sep { color: var(--text3); }
 .map-crumb--up { color: var(--text3); flex: none; max-width: none; display: grid; place-items: center; }
 .map-crumb { flex: 0 1 auto; min-width: 2.5em; }
-.map-top__search { flex: 0 1 220px; min-width: 120px; }
+/* 顶栏 [搜]（P8-3 A1）：点开在顶栏下方右侧弹出原来那套搜索，不挤顶栏 */
+.map-top__search-btn { width: 32px; padding: 0; justify-content: center; }
+.map-top__search-btn[aria-expanded='true'] { background: var(--primary-tint); border-color: var(--primary-tint-line); color: var(--primary-text); }
+.map-top__search { position: absolute; top: 44px; right: 8px; z-index: 40; width: min(380px, calc(100% - 16px)); box-sizing: border-box; padding: 8px; background: var(--surface); border: 1px solid var(--line-ctrl); border-radius: var(--r-md); box-shadow: var(--shadow-2); }
+.map-top__search .map-search { width: 100%; }
+/* 视角：单个下拉 [眼 全知 ▾] */
+.map-top__sight.trpg-select-trigger { width: auto; min-height: 30px; padding: 0 8px; font-size: var(--fs-sm); }
+.trpg-select-trigger__icon { flex: none; margin-right: 4px; vertical-align: -2px; color: var(--text2); }
 .map-top__tools { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
 
 /* 主体：左栏 / 画布 / 右栏 */
 .map-body { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
 .map-side { position: relative; z-index: 26; display: flex; flex-direction: column; min-height: 0; background: var(--surface); } /* 在画布区上面一层：贴边耳标伸到画布上 */
-.map-side--left { width: 240px; border-right: 1px solid var(--line); }
-.map-side--right { width: 220px; border-left: 1px solid var(--line); }
+.map-side--left { width: 208px; flex: none; border-right: 1px solid var(--line); } /* 实际宽度由 MapView 按记住的宽度写行内样式（side-widths.ts） */
+.map-side--right { width: 220px; flex: none; border-left: 1px solid var(--line); }
 .map-mid { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
-.map-page[data-layout='mid'] .map-side--right { width: 200px; }
 /* 中 / 窄档：左栏默认收成耳标；点开时盖在画布上（不挤画布），宽度一换档就收回 */
-.map-side--left[data-overlay='true'] { position: absolute; top: 0; bottom: 0; left: 0; z-index: 30; width: min(240px, calc(100% - 40px)); box-shadow: var(--shadow-2); border-right: 1px solid var(--line-ctrl); }
+.map-side--left[data-overlay='true'] { position: absolute; top: 0; bottom: 0; left: 0; z-index: 30; box-shadow: var(--shadow-2); border-right: 1px solid var(--line-ctrl); }
 .map-bottom { position: relative; flex: none; max-height: 43%; overflow: auto; border-top: 1px solid var(--line-ctrl); background: var(--surface); box-shadow: var(--shadow-2); z-index: 25; }
 .map-bottom__toggle { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 24px; border: 0; background: none; color: var(--text2); cursor: pointer; font: inherit; font-size: var(--fs-sm); padding: 2px 10px; }
 .map-bottom[data-open='false'] .map-bottom__toggle { min-height: 32px; justify-content: flex-start; }
@@ -52,8 +58,8 @@
 .map-row__twist { width: 22px; height: 28px; flex: none; display: grid; place-items: center; border: 0; background: none; color: var(--text3); cursor: pointer; padding: 0; }
 .map-row__twist[aria-hidden='true'] { visibility: hidden; }
 .map-row__name { flex: 1 1 auto; min-width: 0; text-align: left; border: 0; background: none; color: var(--text); padding: 6px 4px; font: inherit; cursor: pointer; display: flex; align-items: baseline; gap: 6px; }
-.map-row__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.map-row__meta { flex: none; color: var(--text3); font-size: var(--fs-xs); }
+.map-row__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 3em; } /* A1：左栏拖到最窄 180 时图名至少留两三个字，「· N 层」先让位 */
+.map-row__meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text3); font-size: var(--fs-xs); }
 .map-line { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 12px; cursor: pointer; font: inherit; color: var(--text); }
 .map-line:hover { background: var(--bg-hover); }
 .map-line__sub { display: block; color: var(--text3); font-size: var(--fs-xs); }
@@ -145,6 +151,10 @@
 /* 地图集（UNIT 2a 补）：左栏顶部集名、标签栏右侧按钮、面包屑第一级、地图集管理弹窗 */
 .map-tabs__action { margin-left: auto; align-self: center; }
 .map-atlas-head { padding-top: 10px; }
+/* 超长地图集名在侧栏内截断，不伸进画布（A1：左栏可拖窄到 180） */
+.map-atlas-head > .trpg-btn { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.map-atlas-head .trpg-more__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-atlas-head > .trpg-more { flex: none; }
 .map-atlas-head__name { color: var(--text); font-weight: 600; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .map-crumb--atlas { color: var(--text3); }
 .map-link { border: 0; background: none; padding: 0; color: var(--primary-text); text-decoration: underline; cursor: pointer; font: inherit; }
@@ -177,13 +187,25 @@
 .map-thumb img { width: 100%; height: 100%; object-fit: cover; }
 
 /* UNIT 0 外壳补完：顶栏②工具条、引导条、工作台、详情、耳标小圆点、图钉选中、胶囊分隔 */
-.map-toolbar { display: flex; align-items: center; gap: 4px; min-height: 36px; padding: 2px var(--sp-3); border-bottom: 1px solid var(--line); background: var(--surface); overflow-x: auto; scrollbar-width: thin; }
-.map-toolbar__exit { flex: none; margin-right: 6px; border-color: var(--primary-tint-line); }
-.map-tool { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--text2); font: inherit; font-size: var(--fs-sm); cursor: pointer; white-space: nowrap; }
+/* 画布顶部悬浮工具药丸（P8-3 A1，原顶栏②整行取消）：居中在画布左边缘与右上缩放列之间，不占画布高度 */
+.map-pillbar { position: absolute; z-index: 22; top: 8px; left: 8px; right: 56px; display: flex; justify-content: center; pointer-events: none; }
+.map-toolbar { pointer-events: auto; display: flex; align-items: center; gap: 2px; height: 34px; max-width: 100%; box-sizing: border-box; padding: 0 3px; border: 1px solid var(--line-ctrl); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-1); overflow-x: auto; scrollbar-width: none; }
+.map-toolbar__exit { margin-right: 2px; border-color: var(--primary-tint-line); }
+.map-stage[data-pill='true'] .map-overhead { top: 50px; } /* 异常胶囊、引导条排在药丸下面 */
+.map-tool { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; min-width: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-pill); background: none; color: var(--text2); font: inherit; font-size: var(--fs-sm); cursor: pointer; white-space: nowrap; }
 .map-tool:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
 .map-tool[aria-pressed='true'] { background: var(--primary-tint); border-color: var(--primary-tint-line); color: var(--primary-text); font-weight: 600; }
 .map-tool:disabled { color: var(--text3); opacity: 0.55; cursor: not-allowed; }
-.map-page[data-narrow='true'] .map-tool { padding: 0 8px; }
+.map-toolbar:not([data-labels]) .map-tool { padding: 0 6px; }
+/* 侧栏拖宽分隔（A1）：贴侧栏靠画布的内边缘，不额外占宽；悬停 / 拖动 / 键盘聚焦亮 2px 主色线 */
+.map-sash { position: absolute; top: 0; bottom: 0; z-index: 3; width: 6px; cursor: col-resize; touch-action: none; outline: none; }
+.map-sash--left { right: 0; }
+.map-sash--right { left: 0; }
+.map-sash::after { content: ''; position: absolute; top: 0; bottom: 0; width: 2px; background: transparent; transition: background 0.12s; }
+.map-sash--left::after { right: -1px; }
+.map-sash--right::after { left: -1px; }
+.map-sash:hover::after, .map-sash[data-dragging='true']::after, .map-sash:focus-visible::after { background: var(--primary); }
+@media (pointer: coarse) { .map-sash { width: 16px; } }
 .map-ear__dot { position: absolute; top: 4px; left: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface); }
 .map-status__sep { margin: 0 6px; color: var(--text3); }
 .map-pin { cursor: pointer; }

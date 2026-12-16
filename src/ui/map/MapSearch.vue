@@ -7,6 +7,8 @@ import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import IssuePopover from '../kit/IssuePopover.vue'
 
+/** picked：点了一条结果（P8-3 A1：顶栏 [搜] 浮层据此收起）。 */
+const emit = defineEmits<{ picked: [] }>()
 const map = useMapStore()
 const text = ref('')
 const scope = ref<'scene' | 'all'>('scene')
@@ -32,9 +34,10 @@ onBeforeUnmount(() => clearTimeout(timer))
 /** 搜索登记表里的其他来源（分类、笔记…）；要素本身由上面的 searchFeatures 管。 */
 const others = computed(() => { const t = text.value.trim().toLowerCase(); return t ? map.searchItems.filter((x) => !x.id.startsWith('f:') && x.label.toLowerCase().includes(t)).slice(0, 30) : [] })
 const sceneName = (id: string) => map.scenes.find((s) => s._id === id)?.name ?? ''
-function pick(key: string): void { open.value = false; try { map.goToFeature(key) } catch (e) { error.value = e instanceof Error ? e.message : String(e) } }
+function pick(key: string): void { open.value = false; try { map.goToFeature(key); emit('picked') } catch (e) { error.value = e instanceof Error ? e.message : String(e) } }
 function pickOther(id: string): void {
   open.value = false
+  emit('picked')
   const it = map.searchItems.find((x) => x.id === id)
   if (!it) return
   if (it.run) it.run(); else if (it.select) { if (it.at) map.focusOn(it.at); map.select(it.select.kind, it.select.id) }

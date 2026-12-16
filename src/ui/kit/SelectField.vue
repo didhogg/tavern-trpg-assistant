@@ -7,7 +7,7 @@ import Icon from './Icon.vue'
 
 type Option = string | { value: string; label: string; disabled?: boolean }
 
-const props = defineProps<{ selectedLabel?: string; options: Option[]; placeholder?: string; label: string; prefix?: string; disabled?: boolean }>()
+const props = defineProps<{ selectedLabel?: string; options: Option[]; placeholder?: string; label: string; prefix?: string; disabled?: boolean; icon?: string }>()
 // 最外层 SelectRoot 不产生页面元素：外面给的属性（测试编号、样式类）转给真正画出来的按钮
 defineOptions({ inheritAttrs: false })
 const model = defineModel<string>()
@@ -18,7 +18,7 @@ const normalized = computed(() => props.options.map((o) => (typeof o === 'string
 <template>
   <SelectRoot v-model="model" :disabled="disabled">
     <SelectTrigger class="trpg-select-trigger" :disabled="disabled" :aria-label="label" v-bind="$attrs">
-      <span class="trpg-select-trigger__text"><span v-if="prefix" class="trpg-select-trigger__prefix">{{ prefix }}</span><span v-if="selectedLabel">{{ selectedLabel }}</span><SelectValue v-else :placeholder="placeholder ?? '请选择'" /></span>
+      <span class="trpg-select-trigger__text"><Icon v-if="icon" :name="icon" :size="14" class="trpg-select-trigger__icon" /><span v-if="prefix" class="trpg-select-trigger__prefix">{{ prefix }}</span><span v-if="selectedLabel">{{ selectedLabel }}</span><SelectValue v-else :placeholder="placeholder ?? '请选择'" /></span>
       <Icon name="caret-down" :size="14" />
     </SelectTrigger>
     <SelectPortal :to="portalTarget">

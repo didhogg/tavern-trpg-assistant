@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 地图页外壳（P8-1；骨架 UNIT 0 + UNIT 2 的地图树 / 楼层 / 双底图，执行文档 §3；12-12 修订 §8）。
-// 顶栏①：面包屑（▾ 只列当前图下面的子图）· 搜这张图（有可搜的才出现）· 全知/限知 · ＋导入。
+// 顶栏（P8-3 A1 起只有一行）：面包屑（▾ 只列当前图下面的子图）· [搜]（有可搜的才出现，点开浮层）· [全知 ▾] · 地图管理 · ＋导入。
+// 原顶栏②工具条取消，工具搬到画布顶部悬浮药丸（设计 v5 D01）。左右栏边缘可拖宽，宽度记本机（side-widths.ts）。
 // 只按地图页自己的宽度分三档（驾驶员 12-12 第二次修订）：
 //   宽 ≥720：左栏 / 画布 / 右栏三栏；
 //   中 440–719：左栏默认收成贴边耳标（点耳标盖在画布上打开），右栏照旧在右边；
@@ -8,14 +9,16 @@
 // 收放只用耳标。用户自己收起的栏，换宽度、放位置、切地图都不会自己弹出来；宽度一换档，中 / 窄档里临时盖出来的左栏收回。
 // UNIT 0 外壳补完：顶栏②工具条、右栏默认 / 详情两态、底部工作台（窄档悬窗）、左下胶囊、顶中引导条、左栏标签统一搜索——全按登记表（shell.ts / panels.ts）画。
 // 界面态全在本机 store（map.ui）：切页面、关插件窗口再回来都停在上次的样子（驾驶员 12-12）。
-import { computed, markRaw, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { backgroundOf, isBlank, levelHasBase, playerImageOf } from '../../core/map/data'
 import type { MapCamera } from '../../stores/map-view'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
-import Segmented from '../kit/Segmented.vue'
+import SelectField from '../kit/SelectField.vue'
+import MapSash from './MapSash.vue'
+import { SIDE_LIMITS, dragRange, sideWidths, type MapLayout, type Side } from './side-widths'
 import MapCanvas from './MapCanvas.vue'
 import MapToolbar from './MapToolbar.vue'
 import MapWorkbenchHost from './MapWorkbenchHost.vue'
@@ -63,10 +66,15 @@ const width = ref<number | null>(null)
 let ro: ResizeObserver | null = null
 // 没开战役时显示书架页（没有画布）；开了战役才有这个根节点：节点出现 / 换了就重新量宽度
 watch(root, (el) => { ro?.disconnect(); ro = null; if (el) { ro = new ResizeObserver((e) => { const w = e[0]?.contentRect.width; if (w) width.value = w }); ro.observe(el) } })
-onMounted(() => { window.addEventListener('keydown', onKey, true) })
-onBeforeUnmount(() => { ro?.disconnect(); window.removeEventListener('keydown', onKey, true) })
+/** 画布区实际宽度（工具药丸放不放得下文字按它判断）。 */
+const stage = ref<HTMLElement | null>(null)
+const stageWidth = ref(0)
+let stageRo: ResizeObserver | null = null
+watch(stage, (el) => { stageRo?.disconnect(); stageRo = null; if (el) { stageRo = new ResizeObserver((e) => { stageWidth.value = e[0]?.contentRect.width ?? 0 }); stageRo.observe(el) } })
+onMounted(() => { window.addEventListener('keydown', onKey, true); document.addEventListener('pointerdown', onOutside, true) })
+onBeforeUnmount(() => { ro?.disconnect(); stageRo?.disconnect(); window.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', onOutside, true) })
 const w = computed(() => width.value ?? 1000)
-const layout = computed(() => (w.value >= LEFT_AUTO_WIDTH ? 'wide' : w.value >= STACK_WIDTH ? 'mid' : 'stack'))
+const layout = computed<MapLayout>(() => (w.value >= LEFT_AUTO_WIDTH ? 'wide' : w.value >= STACK_WIDTH ? 'mid' : 'stack'))
 const narrow = computed(() => w.value < NARROW_WIDTH)
 
 // 栏目：map.local.left / right / bottom 记本机，false = 用户自己收起的（谁都不会再自己打开）。
@@ -76,6 +84,18 @@ const leftOverlay = computed(() => layout.value !== 'wide')
 const leftOpen = computed(() => map.local?.left !== false && (!leftOverlay.value || peek.value))
 const rightOpen = computed(() => map.local?.right ?? true)
 const bottomOpen = computed(() => map.local?.bottom ?? true)
+// 左右栏宽度（A1）：记住的是用户亲手拖出的宽度；窗口变窄只临时压窄显示（不写回）。
+const sideInput = computed(() => ({
+  page: w.value, layout: layout.value,
+  saved: { left: map.local?.leftWidth ?? null, right: map.local?.rightWidth ?? null },
+  docked: { left: leftOpen.value && !leftOverlay.value, right: layout.value !== 'stack' && rightOpen.value },
+}))
+const widths = computed(() => sideWidths(sideInput.value))
+const range = (side: Side) => dragRange(side, sideInput.value, side === 'left' ? widths.value.right : widths.value.left)
+function resizeSide(side: Side, px: number): void {
+  if (!map.local) return
+  if (side === 'left') map.local.leftWidth = px; else map.local.rightWidth = px
+}
 function setSide(side: 'left' | 'right' | 'bottom', open: boolean): void {
   if (side === 'left') {
     if (map.ui) map.ui.peek = open && leftOverlay.value
@@ -105,6 +125,27 @@ const subItems = computed(() => map.subtree.map((n) => ({ key: n.scene._id, labe
 // 顶栏搜索（P8-F3 前端②，设计 P07）：MapSearch 按名字搜要素（含隐藏、还没读出的层）+ 登记表里的其他来源；这张图上还没有可搜的东西就不显示。
 const searchable = computed(() => map.sceneLayers.length > 0 || map.searchItems.length > 0)
 const SIGHT = [{ value: 'full', label: '全知' }, { value: 'limited', label: '限知' }]
+// 顶栏 [搜]（A1，设计 v5 §0.1-4）：点开在顶栏下方弹出原来那套搜索（含「本图 ▾」），不再挤压视角。
+const searchOpen = ref(false)
+const searchBtn = ref<HTMLElement | null>(null)
+const searchPop = ref<HTMLElement | null>(null)
+function toggleSearch(): void {
+  searchOpen.value = !searchOpen.value
+  if (searchOpen.value) void nextTick(() => searchPop.value?.querySelector('input')?.focus())
+}
+function closeSearch(refocus = true): void {
+  if (!searchOpen.value) return
+  searchOpen.value = false
+  if (refocus) void nextTick(() => searchBtn.value?.focus())
+}
+function onOutside(e: PointerEvent): void {
+  if (!searchOpen.value) return
+  const path = e.composedPath()
+  if (searchPop.value && path.includes(searchPop.value)) return
+  if (searchBtn.value && path.includes(searchBtn.value)) return
+  closeSearch(false)
+}
+watch(searchable, (v) => { if (!v) searchOpen.value = false })
 const sight = computed({ get: () => map.local?.sight ?? 'full', set: (v: string) => map.setSight(v === 'limited' ? 'limited' : 'full') })
 
 // 画布用哪张图
@@ -159,7 +200,8 @@ function onKey(e: KeyboardEvent): void {
   // 有展开着的下拉 / 菜单：Esc 只交给它收起（7b：右栏「地图编辑」[设置] 里有下拉，收下拉不该把整个右栏关掉）
   const host = root.value?.getRootNode() as ParentNode | undefined
   if (host?.querySelector('[role="listbox"], [role="menu"]')) return
-  if (picking.value) map.stopPicking()
+  if (searchOpen.value) closeSearch()
+  else if (picking.value) map.stopPicking()
   else if (map.ui?.tool) shell.exitTool()
   else if (map.selected) map.clearSelection()
   else return
@@ -168,6 +210,8 @@ function onKey(e: KeyboardEvent): void {
 /** 画布顶上横幅：各画布图层报的画不出来的原因（只在画布显示时有）。 */
 const banners = computed(() => (map.current && canvasOn.value ? shell.canvasLayers.value.flatMap((l) => l.problems?.() ?? []) : []))
 const hasTools = computed(() => shell.tools.value.length > 0 && !!map.current)
+/** 药丸带不带文字：窄档一律只图标（A1 预览）；宽 / 中档画布宽减去右上缩放列两边各 56，放得下「退出工具 + 各工具名」才带。 */
+const pillLabels = computed(() => layout.value !== 'stack' && stageWidth.value - 112 >= (shell.tool.value ? 104 : 0) + shell.tools.value.length * 76 + 12)
 const detailName = computed(() => shell.detail.value?.name ?? null)
 </script>
 
@@ -188,21 +232,20 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
         </template>
         <MoreMenu v-if="subItems.length" label="这张图下面的子地图" :items="subItems" icon="caret-down" testid="map-subtree" @select="map.open" />
       </nav>
-      <div v-if="searchable && !narrow" class="map-top__search"><MapSearch /></div>
       <div class="map-top__tools">
-        <Segmented v-if="map.hasAny" v-model="sight" :options="SIGHT" label="全知或限知视角" />
+        <button v-if="searchable" ref="searchBtn" class="trpg-btn trpg-btn--small map-top__search-btn" type="button" aria-label="搜这张图" title="搜地点、区域或编号" :aria-expanded="searchOpen" aria-haspopup="dialog" data-testid="map-search-btn" @click="toggleSearch"><Icon name="magnifying-glass" :size="14" /></button>
+        <SelectField v-if="map.hasAny" v-model="sight" :options="SIGHT" icon="eye" label="全知或限知视角" class="map-top__sight" data-testid="map-sight" />
         <!-- 全地图页唯一的地图管理入口（设计稿 §8.1.1）；窄屏只留书架图标 + 短字 -->
         <button class="trpg-btn trpg-btn--small" type="button" aria-haspopup="dialog" aria-label="地图管理" data-testid="map-manage-btn" @click="openManage({ view: 'campaign' })"><Icon name="books" :size="14" /> {{ narrow ? '管理' : '地图管理' }}</button>
         <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="map-import-btn" aria-label="导入" :disabled="map.readOnly" @click="transferPage('file')"><Icon name="plus" :size="14" /><template v-if="!narrow"> 导入</template></button>
       </div>
     </div>
-    <!-- 顶栏②：工具条（登记了工具、打开了地图才有） -->
+    <div v-if="searchOpen && searchable" ref="searchPop" class="map-top__search" role="dialog" aria-label="搜这张图" data-testid="map-search-pop"><MapSearch @picked="closeSearch(false)" /></div>
     <MapMissingBar />
-    <MapToolbar v-if="hasTools" :narrow="narrow" :compact="layout !== 'wide'" :locked="!!missingView" />
 
     <div class="map-body">
       <!-- 左栏（中 / 窄档打开时盖在画布上） -->
-      <aside v-if="leftOpen" class="map-side map-side--left" :data-overlay="leftOverlay ? 'true' : undefined" aria-label="地图目录" data-testid="map-left">
+      <aside v-if="leftOpen" class="map-side map-side--left" :data-overlay="leftOverlay ? 'true' : undefined" :style="{ width: `${widths.left}px` }" aria-label="地图目录" data-testid="map-left">
         <div class="map-tabs" role="tablist">
           <button v-for="p in MAP_LEFT_PANELS" :key="p.id" class="map-tab" type="button" role="tab" :aria-selected="p.id === leftPanel.id" :data-testid="`map-left-tab-${p.id}`" @click="pickTab(p.id)">{{ p.label }}</button>
           <button v-if="leftPanel.action" class="trpg-btn trpg-btn--small trpg-btn--quiet map-tabs__action" type="button" :data-testid="leftPanel.action.testid" @click="leftPanel.action.run()">{{ leftPanel.action.label }}</button>
@@ -215,12 +258,13 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
           <MapMissingRows v-if="leftPanel === MAP_LEFT_PANELS[0]" />
           <MapRemovedList v-if="leftPanel.removed" :group="leftPanel.removed" />
         </div>
+        <MapSash v-if="!leftOverlay" side="left" :value="widths.left" :min="range('left').min" :max="range('left').max" :def="SIDE_LIMITS.left.def" label="调整地图目录宽度" @resize="(px: number) => resizeSide('left', px)" />
         <button class="map-ear map-ear--left" type="button" aria-label="收起地图目录" data-testid="map-ear-left" @click="setSide('left', false)"><Icon name="caret-left" :size="14" /></button>
       </aside>
 
       <div class="map-mid">
         <!-- 画布 -->
-        <section class="map-stage" aria-label="地图画布">
+        <section ref="stage" class="map-stage" aria-label="地图画布" :data-pill="hasTools ? 'true' : undefined">
           <MapMissingCard />
           <MapStartCards v-if="!map.hasAny" />
           <div v-else-if="!map.current" class="map-center" data-testid="map-atlas-empty">
@@ -257,7 +301,9 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
               <button class="trpg-btn trpg-btn--primary" type="button" :disabled="map.readOnly" @click="openSettings(map.current!._id)">去地图设置重新放图</button>
             </template>
           </component>
-          <!-- 画布顶上：横幅（画不出来的数据）+ 顶中引导条（统一位置：放位置、工具引导；以后召唤 / 传送 / 模板落位也用它） -->
+          <!-- 画布顶部悬浮工具药丸（A1；原顶栏②）：居中在左边缘与右上缩放列之间 -->
+          <div v-if="hasTools" class="map-pillbar"><MapToolbar :labels="pillLabels" :locked="!!missingView" /></div>
+          <!-- 画布顶上（药丸下面）：横幅（画不出来的数据）+ 顶中引导条（统一位置：放位置、工具引导；以后召唤 / 传送 / 模板落位也用它） -->
           <div v-if="map.current && (banners.length || guide || noBaseCanvas)" class="map-overhead">
             <!-- 设计 P08 / M10：紧凑的 [!] 胶囊，点开小窗看全部异常与直达修复按钮（鼠标移进小窗不消失） -->
             <div v-if="banners.length" class="map-banner map-banner--chip" role="alert" data-testid="map-banner">
@@ -305,7 +351,8 @@ const detailName = computed(() => shell.detail.value?.name ?? null)
       </div>
 
       <!-- 右栏（宽 / 中档） -->
-      <aside v-if="layout !== 'stack' && rightOpen && map.hasAny" class="map-side map-side--right" :data-state="detailName ? 'detail' : 'home'" aria-label="我的位置" data-testid="map-right">
+      <aside v-if="layout !== 'stack' && rightOpen && map.hasAny" class="map-side map-side--right" :data-state="detailName ? 'detail' : 'home'" :style="{ width: `${widths.right}px` }" aria-label="我的位置" data-testid="map-right">
+        <MapSash side="right" :value="widths.right" :min="range('right').min" :max="range('right').max" :def="SIDE_LIMITS.right.def" label="调整右栏宽度" @resize="(px: number) => resizeSide('right', px)" />
         <div ref="rightBody" class="map-side__body" data-testid="map-right-body">
           <MapDetailPanel v-if="detailName" />
           <template v-else><component :is="sec.component" v-for="sec in shell.homeSections.value" :key="sec.id" /></template>

@@ -266,7 +266,8 @@ try {
   await ev(`map.ui.workbench = null`); await settle(300)
 
   // ───── 4 搜这张图 ─────
-  check('顶栏「搜这张图」出现', (await page.locator('.map-top__search').count()) === 1)
+  check('顶栏 [搜] 出现', (await page.locator('[data-testid="map-search-btn"]').count()) === 1)
+  await page.locator('[data-testid="map-search-btn"]').click(); await settle(300)
   await page.locator('.map-top__search input').click(); await page.locator('.map-top__search input').fill('铁匠'); await settle(400)
   await page.getByRole('option', { name: /铁匠铺/ }).click(); await settle(600)
   check('搜「铁匠」选中：右栏详情 = 铁匠铺', (await tid('map-detail-name').innerText()) === '铁匠铺')

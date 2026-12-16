@@ -272,11 +272,14 @@ try {
   check('点方块外的空白：取消选中', (await ev('map.ui.selected')) === null)
   check('没有横幅', !(await has('map-banner')))
   await page.evaluate(() => { window.__mapShellFixture.banner = true }); await settle(300)
-  check('图层报画不出来：画布顶上横幅（带按钮）', (await tid('map-banner').innerText()).includes('画不出来') && (await has('map-banner-action')))
+  // 横幅已是 [!] 胶囊（设计 P08 / M10）：修复按钮在点开的小窗里
+  await tid('map-banner-open').click(); await settle(300)
+  check('图层报画不出来：画布顶上横幅（[!] 小窗里带按钮）', (await tid('map-banner').innerText()).includes('画不出来') && (await has('map-banner-action')))
   await shot('12-横幅')
   await tid('map-banner-action').click(); await settle(300)
   check('点横幅按钮：动作执行、横幅消失', !(await has('map-banner')))
-  check('顶栏「搜这张图」出现（登记了来源）', (await page.locator('.map-top__search').count()) === 1)
+  check('顶栏 [搜] 出现（登记了来源）', (await page.locator('[data-testid="map-search-btn"]').count()) === 1)
+  await page.locator('[data-testid="map-search-btn"]').click(); await settle(300)
   await page.locator('.map-top__search input').click(); await page.locator('.map-top__search input').fill('测试地点'); await settle(400)
   await page.getByRole('option', { name: /测试地点甲/ }).click(); await settle(600)
   // 居中到 (90, 90)：靠近图边时 Leaflet 按图边界限位，只要求那个点进了画布可见范围（假方块 40–140 包着它）
