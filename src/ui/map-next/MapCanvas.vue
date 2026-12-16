@@ -8,6 +8,7 @@ import { baseOf } from '../../core/map/base'
 import type { LevelData, SceneData } from '../../core/map/data'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
+import { useMapNav } from './nav'
 import Icon from '../kit/Icon.vue'
 import { THIN_OVER, colorMap, extentOf, padExtent, ringsOf, thin } from './vector'
 
@@ -17,6 +18,7 @@ type Phase = 'loading' | 'ready' | 'file-missing' | 'net-failed' | 'unsupported'
 
 const map = useMapStore()
 const app = useAppStore()
+const nav = useMapNav()
 const host = ref<HTMLElement | null>(null)
 const phase = ref<Phase>('loading')
 const slow = ref(false)
@@ -63,7 +65,12 @@ function zoomIn(): void { lf?.zoomIn(0.5) }
 function zoomOut(): void { lf?.zoomOut(0.5) }
 defineExpose({ zoomIn, zoomOut, fit })
 
-function setPhase(p: Phase): void { phase.value = p; emit('phase', p) }
+function setPhase(p: Phase): void {
+  phase.value = p; emit('phase', p)
+  // 读底图失败的层记到导航里：左栏树的 [!] 小窗据此说明原因（只有看过的层才知道）
+  if (p === 'file-missing' || p === 'net-failed') nav.setFailure(props.scene._id, props.level._id, p)
+  else if (p === 'ready' || p === 'unsupported') nav.setFailure(props.scene._id, props.level._id, null)
+}
 
 /** 定下「适应窗口」的范围、缩放上下限；第一次（或没有要保留的视角）时恢复上次镜头或适应窗口；切层 keep = 保持中心和缩放。 */
 function setHome(bounds: L.LatLngBounds, margin: number, keep: boolean): void {
@@ -81,6 +88,7 @@ function setHome(bounds: L.LatLngBounds, margin: number, keep: boolean): void {
     viewSet = true
   }
   report()
+  takeFocus()
 }
 
 // ───────── 矢量（最小可看样式：设计 a5fe6510 M1-1）─────────
@@ -203,6 +211,20 @@ watch(() => map.featureItems, () => {
   if (kind === 'image' && phase.value !== 'loading') drawVector()
   else if (kind !== 'image') drawVector()
 })
+// 历史：离开前读当前镜头；同一张图内后退 / 前进恢复镜头；顶栏搜索选中后居中
+const readCamera = (): { x: number; y: number; zoom: number } | null => { if (!lf || !viewSet) return null; const c = lf.getCenter(); return { x: Math.round(c.lng * 100) / 100, y: Math.round(-c.lat * 100) / 100, zoom: Math.round(lf.getZoom() * 1000) / 1000 } }
+watch(() => nav.cameraRequest?.n, () => { const r = nav.cameraRequest; if (lf && r && Number.isFinite(r.zoom)) lf.setView(toLL(r.x, r.y), clamp(r.zoom), { animate: false }) })
+watch(() => nav.retryN, () => { if (phase.value === 'net-failed') void load() })
+function takeFocus(): void {
+  const f = nav.pendingFocus
+  if (!lf || !viewSet || !f || f.scene !== sceneId.value) return
+  nav.pendingFocus = null
+  lf.setView(toLL(f.x, f.y), lf.getZoom(), { animate: true })
+}
+watch(() => nav.pendingFocus, takeFocus)
+watch(() => map.focus?.n, () => { const f = map.focus; if (lf && f) lf.panTo(toLL(f.x, f.y), { animate: true }) })
+onMounted(() => { nav.cameraGetter = readCamera })
+onBeforeUnmount(() => { if (nav.cameraGetter === readCamera) nav.cameraGetter = null })
 onBeforeUnmount(() => { token++; clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); ro?.disconnect(); tip.remove(); lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
 </script>
 

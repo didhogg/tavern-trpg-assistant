@@ -10,9 +10,13 @@ import MapRightPanel from './MapRightPanel.vue'
 import MapSash from './MapSash.vue'
 import MapStage from './MapStage.vue'
 import MapTopBar from './MapTopBar.vue'
+import { useMapNav } from './nav'
+import { useModalStore } from '../../stores/modal'
 import { dragRange, drawerWidth, sheetHeight, sideLayout, toolCollapsed, type SheetState } from './layout'
 
 const map = useMapStore()
+const nav = useMapNav()
+const modal = useModalStore()
 const root = ref<HTMLElement | null>(null)
 const top = ref<InstanceType<typeof MapTopBar> | null>(null)
 const size = reactive({ w: 0, h: 0 })
@@ -23,7 +27,17 @@ onMounted(() => {
   ro = new ResizeObserver(read)
   if (root.value) ro.observe(root.value)
 })
-onBeforeUnmount(() => ro?.disconnect())
+// 导航历史快捷键：Alt+← / Alt+→；焦点在输入框里一律让位给输入编辑；弹窗开着不响应
+function onHistoryKey(e: KeyboardEvent): void {
+  if (!e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+  const t = (e.composedPath()[0] ?? e.target) as HTMLElement | null // 插件在 Shadow DOM 里，e.target 会被改成宿主元素
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+  if (modal.isOpen || !root.value?.isConnected) return
+  e.preventDefault()
+  if (e.key === 'ArrowLeft') nav.back(); else nav.forward()
+}
+onMounted(() => window.addEventListener('keydown', onHistoryKey))
+onBeforeUnmount(() => { ro?.disconnect(); window.removeEventListener('keydown', onHistoryKey) })
 
 const local = computed(() => map.local)
 const ready = computed(() => size.w > 0 && !!local.value) // 窗口宽为 0 时延后排版，不把坏镜头 / 坏宽度存下来

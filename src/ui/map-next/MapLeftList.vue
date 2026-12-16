@@ -1,27 +1,27 @@
 <script setup lang="ts">
-// 1A 左栏：极简平铺地图清单（设计 Q1 方案 A）。顶部只有 [地图●] 与 [＋]；按地图集名作静默小标题，平铺列出每张图，单击切图。
-// 1B 原位升级为 D05 的 4 层归一化树；这里不做折叠、搜图、拖放、[⋯] 菜单。
-import { computed } from 'vue'
-import { scenesIn } from '../../core/map/atlas'
+// 左栏「地图」（设计 D05，1B M2）：顶部 [地图●] 与 [＋]；搜地图名框 + [⇅] 全部展开 / 收起；下面是一棵可裁剪树（MapTree）。
+import { computed, ref } from 'vue'
+import { LOOSE_ID, allOpen } from './tree-model'
+import { closedScene, openAtlas } from './tree-state'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
+import type { SceneData } from '../../core/map/data'
+import MapTree from './MapTree.vue'
 import { openNewBlank } from './open-new-blank'
 import { NO_MAPS, READ_ONLY_TIP } from './texts'
 
 const emit = defineEmits<{ picked: [] }>()
 const map = useMapStore()
-const groups = computed(() => {
-  const out = map.atlasList.map((a) => ({ id: a._id, name: a.name, scenes: scenesIn(map.mapView, a._id) })).filter((g) => g.scenes.length)
-  const loose = map.loose
-  if (loose.length) out.push({ id: '__loose__', name: '未归类', scenes: loose })
-  return out
-})
-/** 行尾状态标签：只有「空白」「仅数据」两种需要标，有底图是常态不标。 */
-function tagOf(id: string): { text: string; tip: string } | null {
-  const st = map.rowFacts(id)?.state
-  return st === 'blank' ? { text: '空白', tip: '空白图：还没有底图或数据' } : st === 'data' ? { text: '仅数据', tip: '只有数据，没有底图图片' } : null
+const query = ref('')
+const hasAnything = computed(() => map.atlasList.length > 0 || map.loose.length > 0)
+const atlasIds = computed(() => [...map.atlasList.map((a) => a._id), ...(map.loose.length ? [LOOSE_ID] : [])])
+const scenesByAtlas = computed(() => { const m = new Map<string, readonly SceneData[]>(); for (const a of map.atlasList) m.set(a._id, map.scenesOf(a._id)); m.set(LOOSE_ID, map.loose); return m })
+/** 现在是不是「全部展开」：所有集都开着、没有折叠的图。 */
+const everythingOpen = computed(() => atlasIds.value.every((id) => openAtlas.value.has(id)) && closedScene.value.size === 0)
+function toggleAll(): void {
+  const r = allOpen(atlasIds.value, scenesByAtlas.value, !everythingOpen.value)
+  openAtlas.value = r.openAtlas; closedScene.value = r.closedScene
 }
-function pick(id: string): void { map.open(id); emit('picked') }
 </script>
 
 <template>
@@ -30,18 +30,13 @@ function pick(id: string): void { map.open(id); emit('picked') }
       <span class="mn-left__tab" aria-current="true">地图</span>
       <button class="mn-iconbtn" type="button" aria-label="添加地图" :title="map.readOnly ? READ_ONLY_TIP : '添加地图'" :disabled="map.readOnly" data-testid="map-left-new" @click="openNewBlank({ atlas: map.atlasId })"><Icon name="plus" :size="16" /></button>
     </div>
+    <div v-if="hasAnything" class="mn-left__find">
+      <label class="mn-search mn-search--tree"><Icon name="magnifying-glass" :size="14" /><input v-model="query" type="text" placeholder="搜地图名…" aria-label="搜地图名" data-testid="map-tree-search" autocomplete="off" /><button v-if="query" class="mn-iconbtn" type="button" aria-label="清除搜索" data-testid="map-tree-search-x" @click="query = ''"><Icon name="x" :size="12" /></button></label>
+      <button class="mn-iconbtn" type="button" :aria-label="everythingOpen ? '全部收起' : '全部展开'" :title="everythingOpen ? '全部收起' : '全部展开'" data-testid="map-tree-toggle-all" @click="toggleAll"><Icon name="arrows-down-up" :size="16" /></button>
+    </div>
     <div class="mn-left__scroll">
-      <p v-if="!groups.length" class="mn-left__none" data-testid="map-left-none">{{ NO_MAPS }}</p>
-      <section v-for="g in groups" :key="g.id" class="mn-left__group">
-        <h3 class="mn-left__head">{{ g.name }}</h3>
-        <ul>
-          <li v-for="s in g.scenes" :key="s._id">
-            <button class="mn-left__row" type="button" :aria-current="map.current?._id === s._id ? 'true' : undefined" :title="s.name" :data-testid="`map-row-${s._id}`" @click="pick(s._id)">
-              <Icon name="map-trifold" :size="16" /><span class="mn-left__name">{{ s.name }}</span><em v-if="tagOf(s._id)" class="mn-left__tag" :title="tagOf(s._id)!.tip" data-testid="map-tag-state">{{ tagOf(s._id)!.text }}</em>
-            </button>
-          </li>
-        </ul>
-      </section>
+      <p v-if="!hasAnything" class="mn-left__none" data-testid="map-left-none">{{ NO_MAPS }}</p>
+      <MapTree v-else :query="query" @picked="emit('picked')" @clear="query = ''" />
     </div>
   </div>
 </template>

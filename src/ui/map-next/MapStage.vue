@@ -12,6 +12,7 @@ import MapCanvas from './MapCanvas.vue'
 import MapCard from './MapCard.vue'
 import MapFloorStrip from './MapFloorStrip.vue'
 import MapNotices from './MapNotices.vue'
+import { useMapNav } from './nav'
 import MapToolPill from './MapToolPill.vue'
 import { scaleText, type ScaleKind, type Tier, BREAK_SCALE_SHORT } from './layout'
 import { openNewBlank } from './open-new-blank'
@@ -20,6 +21,7 @@ import { ADD_MAP, ADD_MAP_SUB, BLANK_SUB, BLANK_TITLE, LOCATE_TIP, NO_BASE_TIP, 
 const props = defineProps<{ tier: Tier; width: number; mode: 'none' | 'blank' | 'base'; toolCollapsed: boolean }>()
 defineEmits<{ toggleTools: [] }>()
 const map = useMapStore()
+const nav = useMapNav()
 const canvasOn = computed(() => props.mode === 'base' && !!map.current && !!map.level)
 const canvas = ref<InstanceType<typeof MapCanvas> | null>(null)
 const phase = ref<'loading' | 'ready' | 'file-missing' | 'net-failed' | 'unsupported'>('loading')
@@ -60,7 +62,7 @@ const zoomBtns = computed(() => [
     <div class="mn-zoom" data-testid="map-zoom">
       <button v-for="z in zoomBtns" :key="z.label" class="mn-zoom__btn" type="button" :disabled="!z.on" :title="noBase ? NO_BASE_TIP : z.label" :aria-label="z.label" :data-testid="`map-zoom-${z.icon}`" @click="z.run()"><Icon :name="z.icon" :size="16" /></button>
     </div>
-    <MapFloorStrip v-if="canvasOn && map.level && map.levels.length >= 2" :levels="map.levels" :current="map.level._id" @pick="map.openLevel($event)" />
+    <MapFloorStrip v-if="canvasOn && map.level && map.levels.length >= 2" :levels="map.levels" :current="map.level._id" @pick="nav.go({ scene: map.current!._id, level: $event }, 'floor')" />
     <div class="mn-scale" :class="{ 'is-short': short }" data-testid="map-scale"><span>{{ scale }}</span></div>
     <button class="mn-locate" type="button" disabled :title="noBase ? NO_BASE_TIP : LOCATE_TIP" aria-label="居中" data-testid="map-locate"><Icon name="crosshair-simple" :size="18" /></button>
   </div>
