@@ -8,7 +8,7 @@ import { PAGE_TITLES, useUiStore, type PageId } from '../../stores/ui'
 import { useCheckTrayStore } from '../../stores/check-tray'
 import Icon from '../kit/Icon.vue'
 import ModalHost from '../kit/ModalHost.vue'
-import MapRebuilding from '../map-next/MapRebuilding.vue'
+import MapPage from '../map-next/MapPage.vue'
 import LibraryView from '../libview/LibraryView.vue'
 import HomeView from '../views/HomeView.vue'
 import SettingsView from '../views/SettingsView.vue'
@@ -39,7 +39,7 @@ const NAV = computed<NavItem[]>(() => [
   { id: 'library', label: '库', icon: 'books', bottom: true },
   { id: 'settings', label: '设置', icon: 'gear', bottom: true },
 ])
-const activeView = computed(() => (ui.page === 'people' ? activePeopleView.value : ui.page === 'map' ? MapRebuilding : VIEWS[ui.page as Exclude<PageId, 'people' | 'map'>]))
+const activeView = computed(() => (ui.page === 'people' ? activePeopleView.value : ui.page === 'map' ? MapPage : VIEWS[ui.page as Exclude<PageId, 'people' | 'map'>]))
 const VIEWS = { home: HomeView, settings: SettingsView, library: LibraryView }
 
 const vw = ref(window.innerWidth)

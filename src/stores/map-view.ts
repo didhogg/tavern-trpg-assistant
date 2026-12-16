@@ -43,6 +43,13 @@ export interface MapViewState {
   rightWidth: number | null
   /** 贴底工作台用户拖出的高度（P8-3 A2；null = 默认）。 */
   benchHeight: number | null
+  /** 顶左工具丸收起了没有（P8-3 1A，设计 §3.3）：宽 / 中窄档与极窄档分别记；null = 按档默认（宽 / 中窄展开，极窄收起）。 */
+  toolCollapsedWide: boolean | null
+  toolCollapsedNarrow: boolean | null
+  /** 极窄档下栏三态（设计 §4.5）：collapsed = 40px 摘要条，half = 默认半展，expanded = 高展；null = 默认半展。 */
+  sheetState: 'collapsed' | 'half' | 'expanded' | null
+  /** 下栏用户拖出的高度占地图页高的比例（0.1–0.65）；null = 默认 36%。 */
+  sheetRatio: number | null
   /** 地图页界面态（UNIT 0，驾驶员 12-12：切页面 / 关插件窗口再回来，界面停在上次的样子）。 */
   ui: MapUiState
   /** 地图页看本战役还是地图库（P8-L1 L-A；每个战役各记各的，切页面、刷新都记得）。 */
@@ -87,7 +94,7 @@ export interface MapUiState {
 const STORAGE_KEY = 'trpg-assistant:map-view-v1'
 
 const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {}, hidden: {}, lenses: {}, lens: {}, batch: {} })
-const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, posHistory: [], scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null, leftWidth: null, rightWidth: null, benchHeight: null, ui: blankUi(), space: 'campaign', skipNewer: {}, skipMigrate: false })
+const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, posHistory: [], scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null, leftWidth: null, rightWidth: null, benchHeight: null, toolCollapsedWide: null, toolCollapsedNarrow: null, sheetState: null, sheetRatio: null, ui: blankUi(), space: 'campaign', skipNewer: {}, skipMigrate: false })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 function strings<T>(v: unknown, keep: (x: unknown) => x is T): Record<string, T> {
@@ -142,6 +149,10 @@ function sanitize(raw: unknown): MapViewState {
   if (typeof raw.leftWidth === 'number' && Number.isFinite(raw.leftWidth) && raw.leftWidth > 0) out.leftWidth = raw.leftWidth
   if (typeof raw.rightWidth === 'number' && Number.isFinite(raw.rightWidth) && raw.rightWidth > 0) out.rightWidth = raw.rightWidth
   if (typeof raw.benchHeight === 'number' && Number.isFinite(raw.benchHeight) && raw.benchHeight > 0) out.benchHeight = raw.benchHeight
+  if (typeof raw.toolCollapsedWide === 'boolean') out.toolCollapsedWide = raw.toolCollapsedWide
+  if (typeof raw.toolCollapsedNarrow === 'boolean') out.toolCollapsedNarrow = raw.toolCollapsedNarrow
+  if (raw.sheetState === 'collapsed' || raw.sheetState === 'half' || raw.sheetState === 'expanded') out.sheetState = raw.sheetState
+  if (typeof raw.sheetRatio === 'number' && Number.isFinite(raw.sheetRatio) && raw.sheetRatio >= 0.1 && raw.sheetRatio <= 0.65) out.sheetRatio = raw.sheetRatio
   out.ui = sanitizeUi(raw.ui)
   if (raw.space === 'library') out.space = 'library'
   out.skipNewer = strings(raw.skipNewer, (x): x is string => typeof x === 'string' && !!x)
