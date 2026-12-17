@@ -49,7 +49,7 @@ import { useMapExport } from './map-export'
 import { MAP_LIBRARY_KEY } from '../core/map/library/service'
 import { composeMap, patchesOf, refsOf, splitMap } from '../core/map/overlay'
 import { docId } from '../core/map/ids'
-import { gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
+import { DEFAULT_SCALE, gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
 import { OBJECT_KEYS, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
 import { emptyHistory, pushStep, redoStep, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
 import type { Feature, Geometry } from 'geojson'
@@ -970,7 +970,7 @@ export const useMapStore = defineStore('map', () => {
     if (!s || readOnly.value) return
     const now = grid.value ?? gridOf({ grid: {} })!
     // 第一次校准：单位按骨架 §7.5.2 的「1 格 ≈ 5 尺」起（官方默认是 5 ft）
-    const first = now.calibrated ? {} : { distance: 5, units: '尺' }
+    const first = now.calibrated ? {} : { ...DEFAULT_SCALE }
     gridDraft.value = { scene: s._id, spec: { ...now, ...first, ...patch, calibrated: true } }
   }
   /** [应用校准]：草稿一次写进存档。 */

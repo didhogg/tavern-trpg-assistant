@@ -1,6 +1,6 @@
 // UNIT 4 网格（core/map/grid.ts）：官方字段读写、六角排法对照官方 getTopLeftPoint、吸附、距离文字、tavern-map 网格换算。
 import { describe, expect, it } from 'vitest'
-import { cellAt, cellBox, cellCenter, cellCorners, formatCellDistance, gridFromTavernMap, gridOf, hexCellsIn, officialHexTopLeft, pathCells, scaleShort, snapToGrid, withGrid, type GridSpec, type GridType } from '../../src/core/map/grid'
+import { cellAt, cellBox, cellCenter, cellCorners, formatCellDistance, gridFromTavernMap, DEFAULT_SCALE, gridOf, hexCellsIn, parseGridFromFilename, officialHexTopLeft, pathCells, scaleShort, snapToGrid, withGrid, type GridSpec, type GridType } from '../../src/core/map/grid'
 
 const spec = (type: GridType, extra: Partial<GridSpec> = {}): GridSpec => ({ type, size: 100, distance: 5, units: '尺', shiftX: 0, shiftY: 0, visible: false, calibrated: true, ...extra })
 const close = (a: { x: number; y: number }, b: { x: number; y: number }) => { expect(a.x).toBeCloseTo(b.x, 6); expect(a.y).toBeCloseTo(b.y, 6) }
@@ -83,5 +83,38 @@ describe('距离文字（tavern-map 原样）', () => {
   it('tavern-map 网格（0..1）→ 官方字段', () => {
     expect(gridFromTavernMap({ originX: 0.01, originY: 0.02, cellW: 0.05, cellH: 0.1, unitValue: 5, unitLabel: '米', visible: true }, 2000, 1000))
       .toEqual({ type: 1, size: 100, distance: 5, units: '米', shiftX: -20, shiftY: -20, visible: true, calibrated: true })
+  })
+})
+
+describe('文件名里认网格规格（parseGridFromFilename）', () => {
+  it('ppi / dpi / px 明写的每格像素：16..512', () => {
+    expect(parseGridFromFilename('Cave_140ppi.webp', 3360, 2240)).toEqual({ size: 140, cols: 24, rows: 16, via: 'ppi' })
+    expect(parseGridFromFilename('Inn map 70 px.png', 1400, 1050)).toMatchObject({ size: 70, cols: 20, rows: 15, via: 'ppi' })
+    expect(parseGridFromFilename('a-72DPI.jpg', 1440, 1440)).toMatchObject({ size: 72, via: 'ppi' })
+    expect(parseGridFromFilename('x_10ppi.png', 1000, 1000)).toBeNull() // 10 < 16
+    expect(parseGridFromFilename('x_600ppi.png', 6000, 6000)).toBeNull() // 600 > 512
+    expect(parseGridFromFilename('x_140ppi.png', 100, 100)).toBeNull() // 一格比整张图还大
+  })
+  it('WxH 格数：每边 2..199，且和底图长宽比对得上', () => {
+    expect(parseGridFromFilename('Tavern_24x16.jpg', 3360, 2240)).toEqual({ size: 140, cols: 24, rows: 16, via: 'cells' })
+    expect(parseGridFromFilename('Hall [30×20].png', 2100, 1400)).toMatchObject({ size: 70, cols: 30, rows: 20 })
+    expect(parseGridFromFilename('Hall 30X20.png', 2000, 1334)).toMatchObject({ cols: 30, rows: 20 })
+    expect(parseGridFromFilename('Tavern_24x16.jpg', 1000, 1000)).toBeNull() // 24:16 ≠ 1:1
+    expect(parseGridFromFilename('Tavern_24x16.jpg', 3360, 1800)).toBeNull() // 1.87 vs 1.5：差 20%，超 15%
+  })
+  it('1920x1080 这类分辨率不当格数；认不出 = null', () => {
+    expect(parseGridFromFilename('wallpaper_1920x1080.jpg', 1920, 1080)).toBeNull()
+    expect(parseGridFromFilename('map_3840x2160_final.png', 3840, 2160)).toBeNull()
+    expect(parseGridFromFilename('1x1.png', 100, 100)).toBeNull()
+    expect(parseGridFromFilename('酒馆一层.png', 1000, 800)).toBeNull()
+    expect(parseGridFromFilename('x_140ppi.png', 0, 0)).toBeNull()
+  })
+  it('明写的 ppi 优先于 WxH；路径和扩展名里的数字不算', () => {
+    expect(parseGridFromFilename('maps/2024-12/Cave_24x16_140ppi.webp', 3360, 2240)).toMatchObject({ size: 140, via: 'ppi' })
+    expect(parseGridFromFilename('C:\\maps\\40x30\\cave.png', 1000, 800)).toBeNull()
+    expect(parseGridFromFilename('Cave 70.5px.png', 1400, 1050)).toBeNull()
+  })
+  it('第一次校准 / UVTT 导入共用同一个默认比例', () => {
+    expect(DEFAULT_SCALE).toEqual({ distance: 5, units: '尺' })
   })
 })

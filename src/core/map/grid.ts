@@ -201,6 +201,45 @@ export function scaleShort(g: GridSpec | null | undefined): string | null {
   return hasDistanceUnit(g) ? `${roundAmount(g.distance)}${g.units.trim()}/格` : '已校准'
 }
 
+/** 第一次校准 / 带网格的导入没写比例时的起点：1 格 ≈ 5 尺（骨架 §7.5.2；官方默认是 5 ft）。界面首次校准、UVTT 导入共用这一处。 */
+export const DEFAULT_SCALE = { distance: 5, units: '尺' } as const
+
+/** 文件名里认格数 / 像素的范围（设计 D03-M3 T4 / D09）：ppi·dpi·px 数字 16..512；格数 WxH 每边 2..199（1920x1080 这类分辨率不会被当成格数）。 */
+export const FILENAME_GRID = { ppi: { min: 16, max: 512 }, cells: { min: 2, max: 199 }, ratioTol: 0.15 } as const
+export interface FilenameGrid {
+  /** 每格像素（1 位小数）。 */
+  size: number
+  /** 整图格数（列 × 行，1 位小数）。 */
+  cols: number; rows: number
+  /** 从哪认出来的：明写的 ppi / dpi / px，还是 WxH 格数。 */
+  via: 'ppi' | 'cells'
+}
+const round1 = (v: number): number => Math.round(v * 10) / 10
+/**
+ * 从底图文件名认网格规格（纯函数，T4 未校准图的「一键套用」轻条与 D09 导入预览预填共用）。
+ *   「Cave_140ppi.webp」「map-70px」→ 每格 140 / 70 像素；「Tavern_24x16.jpg」「[30×20]」→ 24 × 16 格，每格 = 图宽 ÷ 24。
+ *   格数还要和底图长宽比对得上（误差 ≤ 15%），对不上 = 不是格数（可能是别的规格）→ 不认。认不出 = null，不猜。
+ */
+export function parseGridFromFilename(fileName: string, imgW: number, imgH: number): FilenameGrid | null {
+  if (!(imgW > 0) || !(imgH > 0)) return null
+  const base = fileName.replace(/^.*[\\/]/, '').replace(/\.[A-Za-z0-9]{1,5}$/, '')
+  const fits = (size: number): boolean => size >= 1 && size < Math.min(imgW, imgH)
+  const build = (size: number, via: FilenameGrid['via']): FilenameGrid => ({ size: round1(size), cols: round1(imgW / size), rows: round1(imgH / size), via })
+  const { ppi, cells, ratioTol } = FILENAME_GRID
+  for (const m of base.matchAll(/(?<![\d.])(\d{2,3})\s*[-_ ]?(?:ppi|dpi|px)(?![A-Za-z])/gi)) {
+    const n = Number(m[1])
+    if (n >= ppi.min && n <= ppi.max && fits(n)) return build(n, 'ppi')
+  }
+  const ratio = imgW / imgH
+  for (const m of base.matchAll(/(?<![\d.])(\d{1,3})\s*[x×X]\s*(\d{1,3})(?![\d.])/g)) {
+    const w = Number(m[1]), h = Number(m[2])
+    if (w < cells.min || w > cells.max || h < cells.min || h > cells.max) continue
+    if (Math.abs(w / h - ratio) / ratio > ratioTol) continue
+    return build(imgW / w, 'cells')
+  }
+  return null
+}
+
 /** tavern-map 地图包的网格（LayerGridConfig：0..1 坐标）→ 官方字段（场景宽高 w × h 像素）。 */
 export function gridFromTavernMap(grid: { originX: number; originY: number; cellW: number; cellH: number; unitValue: number; unitLabel: string; visible?: boolean }, w: number, h: number): Partial<GridSpec> {
   const size = grid.cellW * w

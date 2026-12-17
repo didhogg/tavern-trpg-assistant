@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { DEFAULT_SCALE, gridOf } from '../../src/core/map/grid'
+import { MAP_FLAG } from '../../src/core/map/data'
 import { readUvtt, uvttCellSize, uvttFloorGroups, uvttScene, type UvttRead } from '../../src/core/map/uvtt-scene'
 
 const DIR = '/Users/xxx/DND- reference（DO NO DELETE！）/地图数据/HouseOfRest/UVTT'
@@ -32,7 +34,12 @@ describe.skipIf(!has)('UVTT → 官方场景（HouseOfRest）', () => {
     const d = uvttScene([r])
     const ppg = raw.resolution.pixels_per_grid
     expect(r.cellSize).toBe(ppg)
-    expect(d.data.grid).toEqual({ type: 1, size: ppg })
+    expect(d.data.grid).toEqual({ type: 1, size: ppg, ...DEFAULT_SCALE })
+    // 自带网格 = 导进来就是校准过的；图片左上角就是格线，不设 shiftX / shiftY（map_origin 只用来摆楼层）
+    expect((d.data.flags as Record<string, unknown>)[MAP_FLAG]).toEqual({ gridCalibrated: true })
+    expect(d.data.shiftX).toBeUndefined()
+    expect(d.data.shiftY).toBeUndefined()
+    expect(gridOf(d.data)).toMatchObject({ type: 1, size: ppg, distance: DEFAULT_SCALE.distance, units: DEFAULT_SCALE.units, shiftX: 0, shiftY: 0, calibrated: true })
     expect(d.data.width).toBe(raw.resolution.map_size.x * ppg)
     expect(d.data.height).toBe(raw.resolution.map_size.y * ppg)
     expect(d.data.padding).toBe(0)

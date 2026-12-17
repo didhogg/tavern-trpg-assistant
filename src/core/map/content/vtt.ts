@@ -1,13 +1,14 @@
 // VTT 来源 → 官方场景 / 日志（P8-F F3）：单一入口导进来的 UVTT、FVTT 场景、FVTT 冒险，落地成插件里的官方 FVTT 场景和笔记。
 //   UVTT：照搬来的 atlas-vtt 读法 + FVTT-DD-Import 的字段换算（uvtt-scene.ts）出官方墙、门、灯；
 //     楼层高度不编（v2 §8：原件没写高度就是「未指定」），层名只当可改的建议。原件另外作为来源存着，场景里没有对应字段的内容都还在原件里。
-//   FVTT 场景 / 冒险里的场景：官方 Scene 原样；楼层底图指着 FVTT 世界里的文件时，同一批里有同名图片就用它，没有就如实写。
+//   FVTT 场景 / 冒险里的场景：官方 Scene 原样（自带网格的另外标「已校准」）；楼层底图指着 FVTT 世界里的文件时，同一批里有同名图片就用它，没有就如实写。
 //   FVTT 日志 / 冒险里的日志：JournalEntry 原样交笔记库的官方导入（stores/map-notes.ts importFvttJournal）。冒险里其余集合只保存在原件里。
 import { readImageInfo } from '../image-read'
 import { readUvtt, uvttCellSize, uvttScene, UVTT_LIMITS, type SceneDraft, type UvttRead } from '../uvtt-scene'
 import type { OriginalFile } from '../sources/types'
 import type { SourceDoc } from '../sources/records'
 import type { LoadedSource } from './views'
+import { MAP_FLAG } from '../data'
 import { fvttFileRefs, refFileName as fileName } from '../sources/readers/json'
 
 type Bytes = (f: OriginalFile) => Promise<Uint8Array>
@@ -47,6 +48,12 @@ export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, bytes: Byte
     const levels = Array.isArray(raw.levels) ? raw.levels.filter(isObj) : []
     const walls = Array.isArray(raw.walls) ? raw.walls.filter(isObj) : []
     const doors = walls.filter((w) => Number(w.door) > 0).length
+    // 场景自带网格（官方 grid.size > 0 且不是「无」）= 导进来就是校准过的：只标 gridCalibrated，distance / units / shiftX / shiftY / color / alpha 一个字不动
+    const g = isObj(raw.grid) ? raw.grid : null
+    if (g && Number(g.size) > 0 && Number(g.type) !== 0) {
+      const flags = isObj(raw.flags) ? raw.flags : {}
+      raw.flags = { ...flags, [MAP_FLAG]: { ...(isObj(flags[MAP_FLAG]) ? flags[MAP_FLAG] : {}), gridCalibrated: true } }
+    }
     const draft: SceneDraft = { name: String(raw.name), data: raw, images: {}, counts: { levels: levels.length || 1, walls: walls.length - doors, doors, windows: 0, lights: Array.isArray(raw.lights) ? raw.lights.length : 0 }, notes: [] }
     const srcs: Array<{ key: string; src: string }> = levels.flatMap((l) => {
       const src = isObj(l.background) ? l.background.src : undefined

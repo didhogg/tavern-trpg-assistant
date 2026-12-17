@@ -7,6 +7,8 @@ import { legacyViews, parseSourceLayerId, sourceLayerId, sourceViews, nameFieldO
 import { purgeLayer, restoreLayer, setLayerVisible, deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial } from '../../src/core/map/content/write'
 import { batchOf, dropSceneSources, readSources, sourceDoc, type SourceDoc } from '../../src/core/map/sources/records'
 import { georefFromGdal, placementOf, type ImportAnalysis } from '../../src/core/map/content/import'
+import { fvttDrafts } from '../../src/core/map/content/vtt'
+import { gridOf } from '../../src/core/map/grid'
 import { readFvtt, fvttKindOf } from '../../src/core/map/sources/readers/json'
 import { authorNameField, treeVisible, readProject } from '../../src/core/map/sources/readers/qgis'
 import { featureName } from '../../src/core/map/layers'
@@ -253,6 +255,26 @@ describe('FVTT 日志 / 冒险', () => {
   it('场景导出照旧', () => {
     expect(fvttKindOf({ _id: 'S', name: '洞', levels: [], walls: [] })).toBe('Scene')
     expect(fvttKindOf({ name: 'x' })).toBeNull()
+  })
+})
+
+describe('FVTT 场景自带网格 → 导入即已校准（D03-M3 T4 / D09 后端补齐）', () => {
+  const draftsOf = (scenes: Record<string, unknown>[]) => fvttDrafts(src({ reader: 'fvtt', entry: 'scenes.json', files: [file('scenes.json', 'f')] }), loaded([], { scenes: scenes.map((v) => ({ id: String(v._id), value: v })) }), async () => new Uint8Array())
+  it('有格宽、不是「无网格」：标 gridCalibrated，distance / units / shiftX / shiftY / color / alpha 与别的模块的 flags 原样', async () => {
+    const scene = { _id: 'S1', name: '洞', grid: { type: 1, size: 140, distance: 10, units: 'm', color: '#112233', alpha: 0.4 }, shiftX: 12, shiftY: -4, flags: { other: { keep: 1 } } }
+    const [d] = await draftsOf([scene])
+    expect(d!.data.flags).toEqual({ other: { keep: 1 }, 'trpg-assistant': { gridCalibrated: true } })
+    expect(d!.data.grid).toEqual(scene.grid)
+    expect([d!.data.shiftX, d!.data.shiftY]).toEqual([12, -4])
+    expect(gridOf(d!.data)).toMatchObject({ size: 140, distance: 10, units: 'm', shiftX: 12, shiftY: -4, color: '#112233', alpha: 0.4, calibrated: true })
+  })
+  it('六角网格也是自带网格；原来就有 trpg-assistant flags 时并进去不覆盖', async () => {
+    const [d] = await draftsOf([{ _id: 'S2', name: '蜂巢', grid: { type: 4, size: 80 }, flags: { 'trpg-assistant': { gridVisible: true } } }])
+    expect(d!.data.flags).toEqual({ 'trpg-assistant': { gridVisible: true, gridCalibrated: true } })
+  })
+  it('无网格（type 0）、格宽 0 / 缺失、没有 grid：不标，保持「比例未校准」', async () => {
+    const ds = await draftsOf([{ _id: 'A', name: 'a', grid: { type: 0, size: 100 } }, { _id: 'B', name: 'b', grid: { type: 1, size: 0 } }, { _id: 'C', name: 'c' }, { _id: 'D', name: 'd', grid: { type: 1 } }])
+    for (const d of ds) expect(gridOf(d.data)?.calibrated ?? false).toBe(false)
   })
 })
 

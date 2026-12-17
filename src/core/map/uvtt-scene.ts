@@ -5,6 +5,8 @@
 //   灯 = AmbientLight { x, y, config:{ angle 360, color, dim = 格数 × 每格距离（官方 grid.distance，结算小窗洗时乘）, bright = dim / 2, alpha = 0.05 × 强度 } }；
 //   图上已画好光晕（baked_lighting）→ 灯照 atlas 关着放（hidden）；没写环境光或已烘焙 = 白天（darknessLevel 0），否则 = 1 − 环境光亮度（atlas brightnessOf）。
 //   一张图多份 = 多楼层（atlas floorNaming 排序、命名）；同一层几份（Day / Night）= 同一高度的几层楼，名字带上各自那个词（官方没有「同层几张底图」字段，不另造）。
+//   网格：文件自带 = 已校准（flags gridCalibrated），比例 UVTT 不带，按默认 1 格 5 尺；格宽官方要整数像素（Scene.grid.size integer，实测小数会被取整），所以取整。
+//     图片左上角就是格线（图宽 = 格数 × 每格像素），map_origin 只用来摆楼层，所以 shiftX / shiftY 不用设（设了反而把网格错开）。
 //   场景 padding = 0：墙 / 灯坐标就是底图像素（和本插件其余数据同一套），官方读也不偏。
 import { parseUvtt } from './vendor/atlas-uvtt/parseUvtt'
 import { clipSegment, isWithin, placeableRect } from './vendor/atlas-uvtt/uvttClip'
@@ -15,6 +17,7 @@ import { t } from './vendor/atlas-uvtt/atlas-shims'
 import type { UvttMap, UvttPoint } from './vendor/atlas-uvtt/uvttTypes'
 import { docId } from './ids'
 import { MAP_FLAG } from './data'
+import { DEFAULT_SCALE } from './grid'
 
 export { UVTT_EXTENSIONS, UVTT_LIMITS } from './vendor/atlas-uvtt/uvttTypes'
 
@@ -157,7 +160,7 @@ export function uvttScene(files: readonly UvttRead[]): SceneDraft {
   if (unlit) notes.push(`${unlit} 个范围为 0 的光源没放`)
   return {
     name: sceneName,
-    data: { name: sceneName, width, height, padding: 0, grid: { type: 1, size: Math.round(cell) }, environment: { darknessLevel: darkness }, levels, walls, lights },
+    data: { name: sceneName, width, height, padding: 0, grid: { type: 1, size: Math.round(cell), ...DEFAULT_SCALE }, flags: { [MAP_FLAG]: { gridCalibrated: true } }, environment: { darknessLevel: darkness }, levels, walls, lights },
     images,
     floors: plan.map((p) => p.floor),
     lightCells,
