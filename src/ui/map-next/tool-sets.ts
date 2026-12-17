@@ -6,7 +6,7 @@ export interface ToolDef { id: ToolId; label: string; icon: string; key: string;
 export const TOOLS: readonly ToolDef[] = [
   { id: 'draw', label: '画图', icon: 'pencil-simple', key: 'D', desc: '绘制点标记、线要素与面区域' },
   { id: 'grid', label: '网格', icon: 'grid-four', key: 'G', desc: '对齐网格与校准比例尺' },
-  { id: 'measure', label: '测距', icon: 'ruler', key: 'M', desc: '测量直线/折线距离与格数' },
+  { id: 'measure', label: '测距', icon: 'ruler', key: 'M', desc: '测量距离与格数（直线、折线共用一把尺）' },
 ]
 export const toolDef = (id: ToolId): ToolDef => TOOLS.find((t) => t.id === id)!
 

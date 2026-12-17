@@ -70,7 +70,6 @@ export const useMapTools = defineStore('map-tools', () => {
   const toggleBench = (): void => { if (active.value) benchFolded[active.value] = !benchFolded[active.value] }
 
   // ── T1 测距
-  const mMode = ref<'line' | 'poly'>('line')
   const mPts = ref<Pt[]>([])
   const mRedo = ref<Pt[]>([])
   const mDone = ref(false)
@@ -86,26 +85,29 @@ export const useMapTools = defineStore('map-tools', () => {
   function mSnapPt(p: Pt): Pt { const g = gridOn.value; return mSnapEff.value === 'free' || !g || g.type !== 1 ? p : snapToGrid(g, p, mSnapEff.value) }
   const mLive = computed<Pt[]>(() => (!mDone.value && hover.value && mPts.value.length ? [...mPts.value, hover.value] : mPts.value))
   const mText = computed(() => measureText(mLive.value, gridOn.value, sceneW.value, mDist.value))
-  /** 正在打点（还没测完）；折线打点中顶栏换成 [↶][↷] [取消][结束测量●]。 */
+  /** 正在打点（还没定格）：顶栏换成 [↶][↷] [取消][结束●]。12-18：直线 / 折线合并成一把尺子——点 A 再点 B 立刻出读数，继续点就累加，双击 / Enter / [结束] 定格。 */
   const mPending = computed(() => active.value === 'measure' && mPts.value.length > 0 && !mDone.value)
-  const mPlacing = computed(() => mPending.value && mMode.value === 'poly')
+  /** 已量出的段数（定格后 = 点数 − 1；打点中不含跟着鼠标的那一段）。 */
+  const mSegs = computed(() => Math.max(0, mPts.value.length - 1))
   let rule = 0
   watch([mLive, gridOn], async () => {
     const my = ++rule, g = gridOn.value, r = map.measureRule
     if (!g || !r || mLive.value.length < 2) { mDist.value = undefined; return }
     try { const d = await r(g, mLive.value); if (my === rule) mDist.value = d } catch { if (my === rule) mDist.value = undefined }
   })
-  function setMeasureMode(m: 'line' | 'poly'): void { if (mMode.value !== m) { mMode.value = m; clearMeasure() } }
   function clearMeasure(): void { mPts.value = []; mRedo.value = []; mDone.value = false; hover.value = null; mDist.value = undefined }
   /** 鼠标跟随的预览点（按当前吸附）。 */
   const measureHover = (raw: Pt): void => { hover.value = mSnapPt(raw) }
   function measureClick(raw: Pt): void {
     const p = mSnapPt(raw)
     mRedo.value = []
-    if (mDone.value || (mMode.value === 'line' && mPts.value.length >= 2)) { mPts.value = [p]; mDone.value = false; return }
+    if (mDone.value) { mPts.value = [p]; mDone.value = false; return } // 定格后再点画布任意处：直接清掉旧线，从这里起新测量
     mPts.value = [...mPts.value, p]
-    if (mMode.value === 'line' && mPts.value.length === 2) mDone.value = true
   }
+  /** 按住拖（鼠标，超过 8px）开始量：起点落在按下那一点。 */
+  function measureBegin(raw: Pt): void { mRedo.value = []; mDone.value = false; mPts.value = [mSnapPt(raw)] }
+  /** 拖到松手：直接定格成 1 段直线。 */
+  function measureDragEnd(raw: Pt): void { if (!mPts.value.length) return; const p = mSnapPt(raw); mPts.value = [mPts.value[0]!, p]; mRedo.value = []; mDone.value = true; hover.value = null }
   function measureUndo(): void {
     const last = mPts.value[mPts.value.length - 1]
     if (!last) return
@@ -117,7 +119,6 @@ export const useMapTools = defineStore('map-tools', () => {
     if (!p) return
     mRedo.value = mRedo.value.slice(0, -1)
     mPts.value = [...mPts.value, p]
-    if (mMode.value === 'line' && mPts.value.length === 2) mDone.value = true
   }
   const finishMeasure = (): void => { if (mPts.value.length >= 2) { mDone.value = true; mRedo.value = []; hover.value = null } }
   const canMeasureUndo = computed(() => mPts.value.length > 0)
@@ -514,12 +515,12 @@ export const useMapTools = defineStore('map-tools', () => {
       if (customOpen.value) { customOpen.value = null; return true }
       if (t === 'draw' && strokeN.value) cancelStroke()
       else if (t === 'draw' && sel.value) { sel.value = null; map.clearSelection() }
-      else if (t === 'measure' && mPending.value) clearMeasure()
+      else if (t === 'measure' && mPts.value.length) clearMeasure() // 打点中 → 取消这条线；定格后 → 清掉；待测 → 退出工具
       else forceExit()
       return true
     }
     if (k === 'Enter') {
-      if (t === 'measure' && mPlacing.value) { finishMeasure(); return true }
+      if (t === 'measure' && mPending.value) { finishMeasure(); return true }
       if (t === 'draw' && strokeN.value) { finishStroke(); return true }
       if (t === 'grid') { if (canApply.value) void applyCalib(); return true }
       return false
@@ -561,7 +562,7 @@ export const useMapTools = defineStore('map-tools', () => {
 
   return {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
-    mMode, mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mPlacing, canMeasureUndo, canMeasureRedo, setMeasureMode, setMeasureSnap, clearMeasure, measureHover, measureClick, measureUndo, measureRedo, finishMeasure,
+    mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
     dMode, dKind, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, openCustom, closeCustom, addDrawType, selTypeNames, setSelType, addSelType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
     sel, selInfo, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing, lastOp,
     calib, calib0, calibText, calibErrors, calibTouched, canApply, preview, previewStyle, lineColorId, moreOpen, img, filenameGrid, gridShown, setGridShown, setCalibField, setCalib, dragAnchor, setLineColor, cycleLineColor, toggleMore, resetCalib, applyFilenameGrid, applyCalib,

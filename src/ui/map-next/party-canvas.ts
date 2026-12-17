@@ -15,8 +15,10 @@ import { calibratedGrid, radiusUnit, unitValueText } from './nearby-view'
 import { useMapNav } from './nav'
 import { hoverRow } from './party-hover'
 import { snapPlace } from './party-snap'
+import { softSelectLayers } from './point-select'
 import { hitFeature } from './tool-select'
 import { useMapTools } from './tools'
+import { colorMap, pointLook } from './vector'
 
 const ll = (p: Pt): L.LatLngExpression => [-p.y, p.x]
 const pt = (l: L.LatLng): Pt => ({ x: l.lng, y: -l.lat })
@@ -145,6 +147,12 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
     if (tools.active === 'draw' && tools.dMode === 'select') return // T2 [选择] 有自己的选中画法
     const h = map.featureAt(s.id)
     if (!h || map.hiddenKeys.has(h.layer.id)) return // 图层在左栏被藏起来：画布上没有这个对象，也不画选中环
+    const m = map.featureItems.markers.find((x) => x.key === s.id)
+    if (m) { // 点：本体放大 + 柔和光晕（不套同心环）
+      const color = pointLook(colorMap(map.sceneLayers).get(m.layerId) ?? '#8A3529', m.style, 1).fillColor
+      for (const l of softSelectLayers(ll({ x: m.x, y: m.y }), color, m.style?.pointSize, lf.getZoom(), selSvg, selSvg.options.pane)) l.addTo(selGroup)
+      return
+    }
     outline(selGroup, selSvg, s.id, 'mn-selring mn-selring--outer'); outline(selGroup, selSvg, s.id, 'mn-selring mn-selring--inner')
   }
   function syncPulse(): void {
@@ -187,6 +195,7 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
     showSnap(s.at ? s.point : null)
   }
   const onOut = (): void => { if (!dragging) showSnap(null) }
+  lf.on('zoomend', syncSelection) // 点的选中画法跟缩放档（低缩放时点会缩小）
   lf.on('click', onClick).on('dblclick', onDbl).on('mousemove', onMove).on('mouseout', onOut)
 
   scope.run(() => {
@@ -203,7 +212,7 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
   return {
     destroy() {
       scope.stop()
-      lf.off('click', onClick).off('dblclick', onDbl).off('mousemove', onMove).off('mouseout', onOut)
+      lf.off('click', onClick).off('dblclick', onDbl).off('mousemove', onMove).off('mouseout', onOut).off('zoomend', syncSelection)
       window.removeEventListener('keydown', onAlt); window.removeEventListener('keyup', onAlt); host.removeEventListener('pointermove', onPointer, true)
       pin?.remove(); pin = null; snapMark.remove()
       host.classList.remove('is-placing', 'is-placing-pick')

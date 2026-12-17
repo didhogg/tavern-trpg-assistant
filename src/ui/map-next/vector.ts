@@ -66,7 +66,12 @@ export function ringsOf(g: { type: string; coordinates: unknown }): Ring[][] {
 }
 
 // ───────── 单个要素的外观（设计 D03 T2，c22835b4）：_style 的档位 → 画布上的具体数值 ─────────
-export const POINT_PX = { sm: 5, md: 7, lg: 10 } as const
+/** 点的半径（屏幕像素）：12-18 驾驶员改，比原来（5 / 7 / 10）整体缩小约 30%，不挡房间结构。 */
+export const POINT_PX = { sm: 3.5, md: 5, lg: 7 } as const
+/** 点的细边：暖白 1.5px（不是死白粗边），配合底部柔和投影让它「钉在地图上」。 */
+export const POINT_EDGE = '#F8F5EE'
+/** 低缩放倍率（< 0.6×）时点跟着等比缩小，最小到 60%，别把整张图糊满。k = 地图当前缩放倍数（比例胶囊上写的那个数）。 */
+export function pointScale(k: number): number { return 0.6 + 0.4 * Math.min(1, Math.max(0, k) / 0.6) }
 export const STROKE_PX = { sm: 2, md: 3.5, lg: 5.5 } as const
 export const DASH = '8 6'
 /** 没写外观的要素（导入的、旧的）按这一档画：点半径 5、线宽 2、面填充 15%、实线边。 */
@@ -74,7 +79,7 @@ export const FALLBACK = { pointSize: 'sm', strokeWidth: 'sm', fillOpacity: 0.15,
 export interface PathLook { color: string; weight: number; opacity: number; dashArray?: string; fillColor?: string; fillOpacity?: number; stroke?: boolean }
 
 export function pointLook(color: string, st: FeatureStyle | undefined, opacity: number): { radius: number; color: string; weight: number; fillColor: string; fillOpacity: number; opacity: number } {
-  return { radius: POINT_PX[st?.pointSize ?? FALLBACK.pointSize], color: '#FFF9F0', weight: 1.5, fillColor: st?.color ?? color, fillOpacity: 1, opacity: Math.max(0.3, opacity) }
+  return { radius: POINT_PX[st?.pointSize ?? FALLBACK.pointSize], color: POINT_EDGE, weight: 1.5, fillColor: st?.color ?? color, fillOpacity: 1, opacity: Math.max(0.3, opacity) }
 }
 export function lineLook(color: string, st: FeatureStyle | undefined, opacity: number): PathLook {
   return { color: st?.color ?? color, weight: STROKE_PX[st?.strokeWidth ?? FALLBACK.strokeWidth], opacity: Math.min(0.85, Math.max(0.3, opacity)), ...((st?.strokeStyle ?? FALLBACK.strokeStyle) === 'dashed' ? { dashArray: DASH } : {}) }

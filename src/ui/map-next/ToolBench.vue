@@ -42,7 +42,7 @@ const title = computed(() => {
 })
 const icon = computed(() => (tools.active === 'draw' && tools.dMode === 'select' ? 'cursor' : def.value.icon))
 const summary = computed(() => {
-  if (tools.active === 'measure') return `${tools.mMode === 'line' ? '直线' : '折线'}${tools.mPts.length >= 2 ? ` · ${tools.mPts.length - 1}段 · ${tools.mText}` : ''}`
+  if (tools.active === 'measure') return tools.mPts.length >= 2 ? `${tools.mSegs} 段 · ${tools.mText}` : '点击地图设起点'
   if (tools.active === 'draw') return tools.dMode === 'select' ? '选择' : `${kindText.value} · ${tools.dType[tools.dKind]} · 吸附${tools.snapOn ? '开' : '关'}`
   const c = tools.calib
   return c ? `${c.size} px/格` : ''
@@ -91,7 +91,7 @@ void BENCH_MIN
           <button v-if="!tools.snapAvail" class="mn-link" type="button" data-testid="map-bench-calibrate" @click="tools.select('grid')">去校准</button>
           <span class="mn-bench__hint">计距：自动随战役体系（未校准显 % 图宽）</span>
         </div>
-        <ol v-if="tools.mMode === 'poly' && lines.length >= 2" class="mn-bench__segs" data-testid="map-bench-segs"><li v-for="l in lines" :key="l">{{ l }}</li></ol>
+        <ol v-if="lines.length >= 2" class="mn-bench__segs" data-testid="map-bench-segs"><li v-for="l in lines" :key="l">{{ l }}</li></ol>
       </template>
       <!-- T2 画图：严格跟随顶栏子操作（不重复放 [选择/点/线/面]）；点 / 线 / 面 / 选择四态各摆自己的参数 -->
       <ToolDrawBody v-else-if="tools.active === 'draw'" />

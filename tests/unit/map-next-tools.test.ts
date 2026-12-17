@@ -3,7 +3,7 @@ import type { Geometry } from 'geojson'
 import { describe, expect, it } from 'vitest'
 import type { GridSpec } from '../../src/core/map/grid'
 import { DRAW_MODES, DRAW_TYPES, canFinish, cleanTypeName, defaultName, defaultStyle, kindOfGeometry, layerOfType, snapDraw, swatches, toGeometry, typePrefix, usedCustomTypes } from '../../src/ui/map-next/tool-draw'
-import { areaLook, lineLook, pointLook } from '../../src/ui/map-next/vector'
+import { areaLook, lineLook, pointLook, pointScale } from '../../src/ui/map-next/vector'
 import { drawItems, readFeatureStyle } from '../../src/core/map/layers'
 import { hitFeature, nearestVertex, pxShape, shifted, vertexList, withVertex } from '../../src/ui/map-next/tool-select'
 import { anchorPt, calibRevealBox, ERR, initialCalib, lineColor, nextLineColor, nudge, resizeByHandle, resizeByRail, sameCalib, shiftOf, SIZE_MAX, SIZE_MIN, spanCells, textOf, toPatch, validate, withField, withFilenameGrid, type Calib } from '../../src/ui/map-next/tool-calibrate'
@@ -278,10 +278,14 @@ describe('单个要素外观 _style（读取与画布数值）', () => {
     expect(readFeatureStyle({ fillOpacity: 0, borderStyle: 'none' })).toEqual({ fillOpacity: 0, borderStyle: 'none' })
     expect(readFeatureStyle(null)).toBeUndefined(); expect(readFeatureStyle('x')).toBeUndefined(); expect(readFeatureStyle([])).toBeUndefined()
   })
-  it('档位 → 画布数值：点 5/7/10、线 2/3.5/5.5、虚线、面填充与边线', () => {
-    expect([pointLook('#000', { pointSize: 'sm' }, 1).radius, pointLook('#000', { pointSize: 'md' }, 1).radius, pointLook('#000', { pointSize: 'lg' }, 1).radius]).toEqual([5, 7, 10])
+  it('点的低缩放缩小：≥ 0.6× 原大小；越小越缩，最小 60%', () => {
+    expect(pointScale(1)).toBe(1); expect(pointScale(0.6)).toBe(1)
+    expect(pointScale(0.3)).toBeCloseTo(0.8, 5); expect(pointScale(0)).toBe(0.6); expect(pointScale(0.05)).toBeGreaterThanOrEqual(0.6)
+  })
+  it('档位 → 画布数值：点 3.5/5/7（12-18 缩小 30%）、线 2/3.5/5.5、虚线、面填充与边线', () => {
+    expect([pointLook('#000', { pointSize: 'sm' }, 1).radius, pointLook('#000', { pointSize: 'md' }, 1).radius, pointLook('#000', { pointSize: 'lg' }, 1).radius]).toEqual([3.5, 5, 7])
     expect(pointLook('#111', { color: '#222' }, 1).fillColor).toBe('#222')
-    expect(pointLook('#111', undefined, 1)).toMatchObject({ radius: 5, fillColor: '#111', color: '#FFF9F0', weight: 1.5 })
+    expect(pointLook('#111', undefined, 1)).toMatchObject({ radius: 3.5, fillColor: '#111', color: '#F8F5EE', weight: 1.5 })
     expect([lineLook('#000', { strokeWidth: 'sm' }, 1).weight, lineLook('#000', { strokeWidth: 'md' }, 1).weight, lineLook('#000', { strokeWidth: 'lg' }, 1).weight]).toEqual([2, 3.5, 5.5])
     expect(lineLook('#000', { strokeStyle: 'dashed' }, 1).dashArray).toBe('8 6'); expect(lineLook('#000', { strokeStyle: 'solid' }, 1).dashArray).toBeUndefined()
     expect(areaLook('#000', { fillOpacity: 0.5, borderStyle: 'dashed' })).toMatchObject({ fillOpacity: 0.5, dashArray: '8 6' })

@@ -11,6 +11,7 @@ import { useMapStore } from '../../stores/map'
 import { useMapNav } from './nav'
 import Icon from '../kit/Icon.vue'
 import { THIN_OVER, areaLook, colorMap, extentOf, lineLook, padExtent, pointLook, ringsOf, thin } from './vector'
+import { DotCanvas } from './dot-canvas'
 import { attachToolCanvas, type ToolCanvas } from './tool-canvas'
 import { attachPartyCanvas, type PartyCanvas } from './party-canvas'
 
@@ -227,7 +228,7 @@ function bindWheel(m: L.Map, el: HTMLElement): void {
 onMounted(() => {
   if (!host.value) return
   lf = L.map(host.value, { crs: L.CRS.Simple, zoomControl: false, attributionControl: false, zoomSnap: 0, zoomDelta: 0.5, minZoom: -20, maxZoom: 20, // 先放宽上下限，适应窗口的缩放级才不会被默认的 0 截住
-    scrollWheelZoom: false, maxBoundsViscosity: 0.85, doubleClickZoom: true, preferCanvas: true, renderer: L.canvas({ padding: 0.5, tolerance: 12 }) })
+    scrollWheelZoom: false, maxBoundsViscosity: 0.85, doubleClickZoom: true, preferCanvas: true, renderer: new DotCanvas({ padding: 0.5, tolerance: 12 }) })
   lf.setView([0, 0], 0)
   bindWheel(lf, host.value)
   toolCanvas = attachToolCanvas(lf, rootEl.value ?? host.value)

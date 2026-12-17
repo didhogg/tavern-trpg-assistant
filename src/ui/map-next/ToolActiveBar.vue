@@ -24,7 +24,7 @@ function measure(): void { const el = scroller.value; can.value = el ? { left: e
 function step(d: -1 | 1): void { scroller.value?.scrollBy({ left: d * 96, behavior: 'smooth' }) }
 onMounted(() => { ro = new ResizeObserver(measure); if (scroller.value) ro.observe(scroller.value); measure() })
 onBeforeUnmount(() => ro?.disconnect())
-watch(() => [tools.active, tools.strokeN > 0, tools.mPlacing, tools.dMode, compact.value, tools.mText], async () => { await nextTick(); measure() })
+watch(() => [tools.active, tools.strokeN > 0, tools.mPending, tools.mDone, tools.dMode, compact.value, tools.mText], async () => { await nextTick(); measure() })
 const uncalibrated = computed(() => !tools.snapAvail)
 const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : Object.keys(tools.calibErrors).length ? '有参数没填对，先改正' : '尚未修改参数'))
 </script>
@@ -35,10 +35,10 @@ const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : 
     <i class="mn-pill__gsep" />
     <button v-if="can.left" class="mn-pill__arrow" type="button" aria-label="向左滚动" @click="step(-1)"><Icon name="caret-left" :size="12" /></button>
     <div ref="scroller" class="mn-pill__tools mn-pill__tools--scroll" data-testid="map-toolbar-mid" @scroll.passive="measure">
-      <!-- T1 测距 -->
+      <!-- T1 测距：一把尺子（12-18 直线 / 折线合并）——待测 → 打点中（N 段 + 读数 + ↶ ↷ + 取消 + 结束）→ 定格（读数 + 清除） -->
       <template v-if="tools.active === 'measure'">
-        <template v-if="tools.mPlacing">
-          <span v-if="roomy" class="mn-read" data-testid="map-measure-read">折线 · {{ Math.max(0, tools.mPts.length - 1) }} 段{{ tools.mText ? ` · ${tools.mText}` : '' }}</span>
+        <template v-if="tools.mPending">
+          <span v-if="roomy" class="mn-read" data-testid="map-measure-read">{{ tools.mSegs > 0 ? `${tools.mSegs} 段 · ${tools.mText}` : (tools.mText || '点击下一点') }}</span>
           <i v-if="roomy" class="mn-pill__gsep" />
           <button class="mn-pod mn-pod--icon" type="button" :disabled="!tools.canMeasureUndo" title="撤销上一点 (Ctrl+Z / Backspace)" aria-label="撤销上一点" data-testid="map-measure-undo" @click="tools.measureUndo()"><Icon name="arrow-counter-clockwise" :size="14" /></button>
           <button class="mn-pod mn-pod--icon" type="button" :disabled="!tools.canMeasureRedo" title="重做这一点 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做这一点" data-testid="map-measure-redo" @click="tools.measureRedo()"><Icon name="arrow-clockwise" :size="14" /></button>
@@ -47,17 +47,14 @@ const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : 
           <i class="mn-pill__tsep" />
           <button class="mn-pod mn-pod--tool is-primary" type="button" :disabled="tools.mPts.length < 2" data-testid="map-measure-finish" @click="tools.finishMeasure()">{{ compact ? '结束' : '结束测量' }}</button>
         </template>
-        <template v-else>
-          <button class="mn-pod mn-pod--tool" :class="{ 'is-on': tools.mMode === 'line' }" type="button" :aria-pressed="tools.mMode === 'line'" data-testid="map-measure-line" @click="tools.setMeasureMode('line')">直线</button>
-          <i class="mn-pill__tsep" />
-          <button class="mn-pod mn-pod--tool" :class="{ 'is-on': tools.mMode === 'poly' }" type="button" :aria-pressed="tools.mMode === 'poly'" data-testid="map-measure-poly" @click="tools.setMeasureMode('poly')">折线</button>
-          <template v-if="!compact">
-            <i class="mn-pill__gsep" />
-            <span class="mn-read" data-testid="map-measure-read">{{ tools.mText || '点击地图设起点' }}</span>
-            <button v-if="!tools.snapAvail && !tools.mText" class="mn-link" type="button" data-testid="map-measure-calibrate" @click="tools.select('grid')">去校准</button>
-          </template>
+        <template v-else-if="tools.mDone">
+          <span class="mn-read" data-testid="map-measure-read">{{ tools.mText }}</span>
           <i class="mn-pill__gsep" />
-          <button class="mn-pod mn-pod--tool" type="button" :disabled="!tools.mPts.length" data-testid="map-measure-clear" @click="tools.clearMeasure()">清除</button>
+          <button class="mn-pod mn-pod--tool" type="button" data-testid="map-measure-clear" @click="tools.clearMeasure()">清除</button>
+        </template>
+        <template v-else>
+          <span class="mn-read" data-testid="map-measure-read">点击起点测距</span>
+          <button v-if="!tools.snapAvail" class="mn-link" type="button" data-testid="map-measure-calibrate" @click="tools.select('grid')">去校准</button>
         </template>
       </template>
       <!-- T2 画图 -->
