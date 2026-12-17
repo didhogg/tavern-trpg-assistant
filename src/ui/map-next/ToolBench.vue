@@ -5,11 +5,11 @@
 //   极窄（<440）：画布内底部悬浮小窗（float），收起 = 整个收进药丸的 [详情]。
 import { computed, ref } from 'vue'
 import { useMapStore } from '../../stores/map'
-import { kindLabel } from '../../core/map/layers'
 import Icon from '../kit/Icon.vue'
 import { BENCH_DEFAULT, BENCH_FOLDED, BENCH_MIN, benchMax, clampBench } from './layout'
 import { ERR_LABEL } from './texts'
-import { DRAW_CATS, DRAW_KINDS } from './tool-draw'
+import { DRAW_KINDS } from './tool-draw'
+import ToolDrawBody from './ToolDrawBody.vue'
 import { UNITS, type CalibText } from './tool-calibrate'
 import { segmentLines } from './tool-measure'
 import { toolDef } from './tool-sets'
@@ -26,8 +26,10 @@ const GRID_ONE_ROW = 580
 // [▸更多] = 偏移行 + 方向键提示（宽画布上提示也要折到下一行）约 62；出错文案每行放两条，一条约 18
 const gridH = computed(() => { const n = Object.keys(tools.calibErrors).length; return (tools.env.canvasW >= GRID_ONE_ROW ? 74 : 112) + (tools.moreOpen ? 62 : 0) + (n ? 8 + 18 * Math.ceil(n / 2) : 0) })
 const gridMin = 72
-const defaultH = computed(() => (tools.active === 'grid' ? gridH.value : BENCH_DEFAULT))
-const minH = computed(() => (tools.active === 'grid' ? gridMin : BENCH_MIN))
+/** 画图底栏默认高：头栏 30 + 最满那一态（线 / 面）的行数 × 约 30。四态共用一个高度，选中对象时底栏不跳、画布不跟着伸缩；宽画布（≥600）3 行；窄一点类型 + 吸附、填充 + 边线都会折行，最多 5 行，封顶 200。 */
+const drawH = computed(() => Math.min(200, 30 + 12 + (tools.env.canvasW >= 600 ? 3 : 5) * 30))
+const defaultH = computed(() => (tools.active === 'grid' ? gridH.value : tools.active === 'draw' ? drawH.value : BENCH_DEFAULT))
+const minH = computed(() => (tools.active === 'grid' ? gridMin : tools.active === 'draw' ? 72 : BENCH_MIN))
 const height = computed(() => (folded.value ? BENCH_FOLDED : clampBench(map.local?.benchHeight ?? defaultH.value, props.mainH, minH.value)))
 const kindText = computed(() => DRAW_KINDS.find((k) => k.kind === tools.dKind)!.label)
 const lines = computed(() => segmentLines(tools.mPts, map.gridOn, map.current?.width ?? 0))
@@ -35,13 +37,13 @@ const MSNAPS = [{ v: 'center', label: '格心' }, { v: 'vertex', label: '格点'
 const title = computed(() => {
   if (tools.active === 'measure') return '测距参数'
   if (tools.active === 'grid') return '网格校准'
-  if (tools.dMode === 'select') return tools.selInfo ? `已选：${tools.selInfo.name}（${tools.selInfo.layerName}）` : '选择与调整'
-  return `画图 · ${({ point: '点标记', line: '线要素', area: '面区域' } as const)[tools.dKind]}`
+  if (tools.dMode === 'select') { const i = tools.selInfo; return i ? `调整${i.kind ? DRAW_KINDS.find((k) => k.kind === i.kind)!.label : '要素'} · ${i.name}${i.typeName ? `（${i.typeName}）` : ''}` : '选择与调整' }
+  return `画图 · ${kindText.value}`
 })
 const icon = computed(() => (tools.active === 'draw' && tools.dMode === 'select' ? 'cursor' : def.value.icon))
 const summary = computed(() => {
   if (tools.active === 'measure') return `${tools.mMode === 'line' ? '直线' : '折线'}${tools.mPts.length >= 2 ? ` · ${tools.mPts.length - 1}段 · ${tools.mText}` : ''}`
-  if (tools.active === 'draw') return tools.dMode === 'select' ? '选择' : `${kindText.value} · ${kindLabel(tools.dCat[tools.dKind])} · 吸附${tools.snapOn ? '开' : '关'}`
+  if (tools.active === 'draw') return tools.dMode === 'select' ? '选择' : `${kindText.value} · ${tools.dType[tools.dKind]} · 吸附${tools.snapOn ? '开' : '关'}`
   const c = tools.calib
   return c ? `${c.size} px/格` : ''
 })
@@ -86,24 +88,8 @@ void BENCH_MIN
         </div>
         <ol v-if="tools.mMode === 'poly' && lines.length >= 2" class="mn-bench__segs" data-testid="map-bench-segs"><li v-for="l in lines" :key="l">{{ l }}</li></ol>
       </template>
-      <!-- T2 画图：严格跟随顶栏子操作（不重复放 [选择/点/线/面]） -->
-      <template v-else-if="tools.active === 'draw'">
-        <div v-if="tools.dMode === 'point'" class="mn-bench__row"><b>写入图层</b><span data-testid="map-bench-layer">手画 · 地点</span></div>
-        <div v-else-if="tools.dMode !== 'select'" class="mn-bench__row">
-          <b>写入图层</b>
-          <span class="mn-seg" role="group" aria-label="写入图层"><button v-for="c in DRAW_CATS[tools.dKind]" :key="c" class="mn-seg__b" :class="{ 'is-on': tools.dCat[tools.dKind] === c }" type="button" :disabled="tools.strokeN > 0" :aria-pressed="tools.dCat[tools.dKind] === c" :data-testid="`map-bench-cat-${c}`" @click="tools.dCat[tools.dKind] = c">手画 · {{ kindLabel(c) }}</button></span>
-        </div>
-        <div class="mn-bench__row">
-          <b>吸附</b>
-          <span class="mn-seg" role="group" aria-label="吸附" data-testid="map-bench-snap"><button class="mn-seg__b" :class="{ 'is-on': tools.snapOn }" type="button" :disabled="!tools.snapAvail" :aria-pressed="tools.snapOn" data-testid="map-bench-snap-grid" @click="tools.setSnap(true)">吸附网格</button><button class="mn-seg__b" :class="{ 'is-on': !tools.snapOn }" type="button" :aria-pressed="!tools.snapOn" data-testid="map-bench-snap-free" @click="tools.setSnap(false)">自由</button></span>
-          <button v-if="!tools.snapAvail" class="mn-link" type="button" data-testid="map-bench-snap-calibrate" @click="tools.select('grid')">去校准</button>
-          <template v-if="tools.dMode === 'select' && tools.selInfo">
-            <button v-if="tools.selInfo.moved" class="mn-pod mn-pod--tool" type="button" data-testid="map-bench-restore" @click="tools.restoreSelected()">恢复原位</button>
-            <button class="mn-pod mn-pod--tool is-danger" type="button" data-testid="map-bench-delete" @click="tools.deleteSelected()">删除</button>
-          </template>
-          <span v-else-if="tools.dMode === 'select'" class="mn-bench__hint" data-testid="map-bench-selhint">提示：单击画布上的点、线或面以移动、调顶点或删除</span>
-        </div>
-      </template>
+      <!-- T2 画图：严格跟随顶栏子操作（不重复放 [选择/点/线/面]）；点 / 线 / 面 / 选择四态各摆自己的参数 -->
+      <ToolDrawBody v-else-if="tools.active === 'draw'" />
       <!-- T4 网格：1 行（整图格数 × 每格 px · 比例）+ [▸更多]（偏移 X / Y） -->
       <template v-else-if="tools.active === 'grid' && tools.calibText">
         <div class="mn-bench__g1" data-testid="map-bench-grid">

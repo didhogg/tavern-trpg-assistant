@@ -1,6 +1,6 @@
 // 画布矢量绘制的纯计算（P8-3 1B M1，设计 a5fe6510 「仅数据画布最小绘制样式」）：颜色轮换、数据范围、大数据抽稀、(多)面转环。
 // 完整制图规则（聚合、避让、标注、样式面板）归 P8-5，这里只管「最小可看」。
-import type { DrawItems } from '../../core/map/layer-draw'
+import type { DrawItems, FeatureStyle } from '../../core/map/layer-draw'
 
 /** 羊皮纸协调色盘：图层自己没有颜色时，按图层顺序轮换。 */
 export const PALETTE = ['#8A3529', '#3A5A78', '#3E6B48', '#A6752B', '#6B4C7A', '#5B4B3E'] as const
@@ -63,4 +63,23 @@ export function ringsOf(g: { type: string; coordinates: unknown }): Ring[][] {
   if (g.type === 'Polygon') return [g.coordinates as Ring[]]
   if (g.type === 'MultiPolygon') return g.coordinates as Ring[][]
   return []
+}
+
+// ───────── 单个要素的外观（设计 D03 T2，c22835b4）：_style 的档位 → 画布上的具体数值 ─────────
+export const POINT_PX = { sm: 5, md: 7, lg: 10 } as const
+export const STROKE_PX = { sm: 2, md: 3.5, lg: 5.5 } as const
+export const DASH = '8 6'
+/** 没写外观的要素（导入的、旧的）按这一档画：点半径 5、线宽 2、面填充 15%、实线边。 */
+export const FALLBACK = { pointSize: 'sm', strokeWidth: 'sm', fillOpacity: 0.15, strokeStyle: 'solid', borderStyle: 'solid' } as const
+export interface PathLook { color: string; weight: number; opacity: number; dashArray?: string; fillColor?: string; fillOpacity?: number; stroke?: boolean }
+
+export function pointLook(color: string, st: FeatureStyle | undefined, opacity: number): { radius: number; color: string; weight: number; fillColor: string; fillOpacity: number; opacity: number } {
+  return { radius: POINT_PX[st?.pointSize ?? FALLBACK.pointSize], color: '#FFF9F0', weight: 1.5, fillColor: st?.color ?? color, fillOpacity: 1, opacity: Math.max(0.3, opacity) }
+}
+export function lineLook(color: string, st: FeatureStyle | undefined, opacity: number): PathLook {
+  return { color: st?.color ?? color, weight: STROKE_PX[st?.strokeWidth ?? FALLBACK.strokeWidth], opacity: Math.min(0.85, Math.max(0.3, opacity)), ...((st?.strokeStyle ?? FALLBACK.strokeStyle) === 'dashed' ? { dashArray: DASH } : {}) }
+}
+export function areaLook(color: string, st: FeatureStyle | undefined): PathLook {
+  const c = st?.color ?? color, border = st?.borderStyle ?? FALLBACK.borderStyle
+  return { color: c, weight: 1.5, opacity: 0.72, fillColor: c, fillOpacity: st?.fillOpacity ?? FALLBACK.fillOpacity, ...(border === 'dashed' ? { dashArray: DASH } : {}), ...(border === 'none' ? { stroke: false } : {}) }
 }

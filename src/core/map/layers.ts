@@ -438,4 +438,4 @@ export function projectLayer(l: MapLayer, toPx: (x: number, y: number) => [numbe
 export const collection = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCollection', features })
 
 // 画布 / 详情 / 清单共用的部分（要素键、找要素、藏起来的键、要画的东西）在 layer-draw.ts，这里原样转出（调用方不用改）
-export { featureKey, findFeature, hiddenKey, isFeatureHidden, drawItems, type DrawItems } from './layer-draw'
+export { featureKey, findFeature, hiddenKey, isFeatureHidden, drawItems, readFeatureStyle, FEATURE_STYLE_KEY, POINT_SIZES, STROKE_WIDTHS, STROKE_STYLES, FILL_OPACITIES, BORDER_STYLES, type DrawItems, type FeatureStyle } from './layer-draw'

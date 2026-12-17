@@ -15,11 +15,41 @@ export function findFeature(layers: readonly MapLayer[], key: string): { layer: 
 export const hiddenKey = (layerId: string, category?: string | null): string => (category ? `${layerId}|${category}` : layerId)
 export const isFeatureHidden = (hidden: ReadonlySet<string>, l: MapLayer, f: MapFeature): boolean => hidden.has(l.id) || (!!l.fields.category && hidden.has(hiddenKey(l.id, featureCategory(l, f))))
 
+/** 单个手画要素的基础外观（设计 D03 T2，c22835b4）：放在要素属性 _style 里；没有 = 回退图层默认色与默认粗细。 */
+export const FEATURE_STYLE_KEY = '_style'
+export const POINT_SIZES = ['sm', 'md', 'lg'] as const
+export const STROKE_WIDTHS = ['sm', 'md', 'lg'] as const
+export const STROKE_STYLES = ['solid', 'dashed'] as const
+export const FILL_OPACITIES = [0, 0.15, 0.3, 0.5] as const
+export const BORDER_STYLES = ['solid', 'dashed', 'none'] as const
+export interface FeatureStyle {
+  color?: string
+  pointSize?: (typeof POINT_SIZES)[number]
+  strokeWidth?: (typeof STROKE_WIDTHS)[number]
+  strokeStyle?: (typeof STROKE_STYLES)[number]
+  fillOpacity?: (typeof FILL_OPACITIES)[number]
+  borderStyle?: (typeof BORDER_STYLES)[number]
+}
+const oneOf = <T extends string | number>(list: readonly T[], v: unknown): T | undefined => list.find((x) => x === v)
+/** 读要素的 _style：只认设计列出的键和值，别的（导入数据里碰巧同名的）一律忽略；一项都没有 = undefined。 */
+export function readFeatureStyle(v: unknown): FeatureStyle | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
+  const o = v as Record<string, unknown>
+  const out: FeatureStyle = {}
+  if (typeof o.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(o.color)) out.color = o.color
+  const ps = oneOf(POINT_SIZES, o.pointSize); if (ps) out.pointSize = ps
+  const sw = oneOf(STROKE_WIDTHS, o.strokeWidth); if (sw) out.strokeWidth = sw
+  const ss = oneOf(STROKE_STYLES, o.strokeStyle); if (ss) out.strokeStyle = ss
+  const fo = oneOf(FILL_OPACITIES, o.fillOpacity); if (fo !== undefined) out.fillOpacity = fo
+  const bs = oneOf(BORDER_STYLES, o.borderStyle); if (bs) out.borderStyle = bs
+  return Object.keys(out).length ? out : undefined
+}
+
 export interface DrawItems {
   /** polygons = 每个面的外环（现有画法用）；geometry = 完整的面（含洞、多面，场景像素；空间计算用）。 */
-  regions: Array<{ key: string; layerId: string; id: string; name: string; parentId?: string; polygons: Array<Array<[number, number]>>; geometry: Polygon | MultiPolygon; labelX?: number; labelY?: number; color: string; opacity: number }>
-  streets: Array<{ key: string; layerId: string; id: string; name: string; type?: string; points: Array<[number, number]>; river: boolean; opacity: number }>
-  markers: Array<{ key: string; layerId: string; id: string; name: string; categoryId: string; x: number; y: number; custom?: boolean; opacity: number }>
+  regions: Array<{ key: string; layerId: string; id: string; name: string; parentId?: string; polygons: Array<Array<[number, number]>>; geometry: Polygon | MultiPolygon; labelX?: number; labelY?: number; color: string; opacity: number; style?: FeatureStyle }>
+  streets: Array<{ key: string; layerId: string; id: string; name: string; type?: string; points: Array<[number, number]>; river: boolean; opacity: number; style?: FeatureStyle }>
+  markers: Array<{ key: string; layerId: string; id: string; name: string; categoryId: string; x: number; y: number; custom?: boolean; opacity: number; style?: FeatureStyle }>
 }
 /** 要画的东西（场景像素）：藏起来的层 / 分类不出；toPx = 这一层的坐标换算（画不了的层调用方不传进来）。 */
 export function drawItems(layers: ReadonlyArray<{ layer: MapLayer; toPx: (x: number, y: number) => [number, number] }>, hidden: ReadonlySet<string>): DrawItems {
@@ -36,19 +66,21 @@ export function drawItems(layers: ReadonlyArray<{ layer: MapLayer; toPx: (x: num
       const key = featureKey(l.id, f.id)
       const name = featureName(l, f)
       const area = areaGeometry(g)
+      const st = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])
+      const style = st ? { style: st } : {}
       if (area) {
         const polys = area.type === 'Polygon' ? [area.coordinates[0] ?? []] : area.coordinates.map((p) => p[0] ?? [])
         const lx = f.properties.labelX, ly = f.properties.labelY
         const label = typeof lx === 'number' && typeof ly === 'number' ? toPx(lx, ly) : null
         const parentId = featureParent(l, f)
-        out.regions.push({ key, layerId: l.id, id: f.id, name, ...(parentId ? { parentId } : {}), polygons: polys.map((r) => r.map(pt)), geometry: mapArea(area, (p) => pt(p)), ...(label ? { labelX: label[0], labelY: label[1] } : {}), color, opacity })
+        out.regions.push({ key, layerId: l.id, id: f.id, name, ...(parentId ? { parentId } : {}), polygons: polys.map((r) => r.map(pt)), geometry: mapArea(area, (p) => pt(p)), ...(label ? { labelX: label[0], labelY: label[1] } : {}), color, opacity, ...style })
       } else if (g.type === 'LineString' || g.type === 'MultiLineString') {
         const lines = g.type === 'LineString' ? [g.coordinates] : g.coordinates
         const type = featureCategory(l, f) ?? undefined
-        lines.forEach((line, i) => out.streets.push({ key, layerId: l.id, id: lines.length > 1 ? `${f.id}#${i}` : f.id, name: nameValue(l, f) ?? '', ...(type ? { type } : {}), points: line.map(pt), river: l.kind === 'river', opacity }))
+        lines.forEach((line, i) => out.streets.push({ key, layerId: l.id, id: lines.length > 1 ? `${f.id}#${i}` : f.id, name: nameValue(l, f) ?? '', ...(type ? { type } : {}), points: line.map(pt), river: l.kind === 'river', opacity, ...style }))
       } else if (g.type === 'Point' || g.type === 'MultiPoint') {
         const pts = g.type === 'Point' ? [g.coordinates] : g.coordinates
-        for (const p of pts) { const [x, y] = pt(p); out.markers.push({ key, layerId: l.id, id: f.id, name, categoryId: featureCategory(l, f) ?? '', x, y, ...(f.properties.custom === true ? { custom: true } : {}), opacity }) }
+        for (const p of pts) { const [x, y] = pt(p); out.markers.push({ key, layerId: l.id, id: f.id, name, categoryId: featureCategory(l, f) ?? '', x, y, ...(f.properties.custom === true ? { custom: true } : {}), opacity, ...style }) }
       }
     }
   }

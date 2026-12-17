@@ -5,7 +5,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '../kit/Icon.vue'
 import Switch from '../kit/Switch.vue'
-import { kindLabel } from '../../core/map/layers'
 import { DRAW_MODES, canFinish } from './tool-draw'
 import { LINE_COLORS, lineColor } from './tool-calibrate'
 import { toolDef } from './tool-sets'
@@ -64,7 +63,7 @@ const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : 
       <!-- T2 画图 -->
       <template v-else-if="tools.active === 'draw'">
         <template v-if="tools.strokeN > 0">
-          <span v-if="roomy" class="mn-read" data-testid="map-draw-read">画{{ kindLabel(tools.dCat[tools.dKind]) }} · 已点 {{ tools.strokeN }} 处</span>
+          <span v-if="roomy" class="mn-read" data-testid="map-draw-read">画{{ tools.dType[tools.dKind] }} · 已点 {{ tools.strokeN }} 处</span>
           <i v-if="roomy" class="mn-pill__gsep" />
           <button class="mn-pod mn-pod--icon" type="button" :disabled="!tools.canUndo" title="撤销上一点 (Ctrl+Z / Backspace)" aria-label="撤销上一点" data-testid="map-draw-undo" @click="tools.undoStep()"><Icon name="arrow-counter-clockwise" :size="14" /></button>
           <button class="mn-pod mn-pod--icon" type="button" :disabled="!tools.canRedo" title="重做这一点 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做这一点" data-testid="map-draw-redo" @click="tools.redoStep()"><Icon name="arrow-clockwise" :size="14" /></button>

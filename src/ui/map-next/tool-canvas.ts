@@ -2,13 +2,14 @@
 // 颜色、线宽全交给 CSS（类名 mn-*），这里只管几何。坐标：场景像素 x 向右 y 向下；Leaflet 简单坐标系用 [-y, x]。
 import L from 'leaflet'
 import type { Geometry } from 'geojson'
-import { effectScope, shallowRef, watch, watchEffect } from 'vue'
+import { effectScope, shallowRef, watchEffect } from 'vue'
 import type { Pt } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
 import { toolDef } from './tool-sets'
 import { hitFeature, nearestVertex, pxShape, shifted, vertexList, withVertex, type Ref } from './tool-select'
 import { anchorPt, resizeByHandle, resizeByRail, spanCells, type Calib } from './tool-calibrate'
 import { segmentText } from './tool-measure'
+import { POINT_PX, areaLook, lineLook } from './vector'
 import { useMapTools } from './tools'
 
 const ll = (p: Pt): L.LatLngExpression => [-p.y, p.x]
@@ -292,9 +293,6 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
       else if (t === 'draw') { if (tools.dMode === 'select') drawSelection(); else drawStroke() }
       else if (t === 'grid') drawRuler()
     })
-
-    // 命名条要跟着画布走
-    watch(() => [tools.viewTick, tools.rename?.pt] as const, () => { const r = tools.rename; if (r) { const s = scr(r.pt); r.screen = { x: s.x, y: s.y } } })
   })
 
   const path = (pts: Pt[], cls: string, extra: L.PolylineOptions = {}): L.Polyline => L.polyline(pts.map(ll), { renderer: svg, interactive: false, className: cls, ...extra })
@@ -327,19 +325,37 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     }
   }
 
+  /** 落笔预览跟着当前选的外观走：线 / 面的颜色、线宽、虚实、填充，所见即所得（类名只管形状层级，具体数值走行内样式）。 */
+  function tint(l: L.Path, css: Record<string, string>): L.Path {
+    const el = l.getElement() as SVGElement | undefined
+    if (el) for (const [k, v] of Object.entries(css)) el.style.setProperty(k, v)
+    return l
+  }
   function drawStroke(): void {
     const pts = tools.dPts, h = tools.hover
     const area = tools.dKind === 'area'
-    if (area && pts.length >= 3) group.addLayer(L.polygon(pts.map(ll), { renderer: svg, interactive: false, className: 'mn-poly' }))
-    if (pts.length >= 2) { group.addLayer(path(pts, 'mn-sh mn-sh--draw')); group.addLayer(path(pts, 'mn-ln')) }
-    if (pts.length && h) group.addLayer(path([pts[pts.length - 1]!, h], 'mn-rb'))
+    const st = tools.dStyle[tools.dKind]
+    const color = st.color ?? '#8A3529'
+    const line = tools.dKind === 'line' ? lineLook(color, st, 1) : areaLook(color, st)
+    const stroke: Record<string, string> = { stroke: color, 'stroke-width': `${tools.dKind === 'line' ? line.weight : 3}px` }
+    if (line.dashArray) stroke['stroke-dasharray'] = line.dashArray
+    if (area && pts.length >= 3) {
+      const poly = L.polygon(pts.map(ll), { renderer: svg, interactive: false, className: 'mn-poly' })
+      group.addLayer(poly)
+      tint(poly, { fill: color, 'fill-opacity': String(st.fillOpacity ?? 0.3) })
+    }
+    if (pts.length >= 2) {
+      group.addLayer(path(pts, 'mn-sh mn-sh--draw'))
+      const ln = path(pts, 'mn-ln'); group.addLayer(ln); tint(ln, stroke)
+    }
+    if (pts.length && h) { const rb = path([pts[pts.length - 1]!, h], 'mn-rb'); group.addLayer(rb); tint(rb, { stroke: color }) }
     pts.forEach((p, i) => {
       if (i === pts.length - 1) group.addLayer(dot(p, 8, 'mn-halo'))
       group.addLayer(dot(p, i === pts.length - 1 ? 5 : 4, 'mn-vx'))
     })
     if (area && pts.length >= 3 && h && dist(scr(pts[0]!), scr(h)) <= 12) group.addLayer(dot(pts[0]!, 8, 'mn-close'))
     if (h && tools.snapHit) { group.addLayer(dot(h, 7, 'mn-snap')); group.addLayer(dot(h, 2, 'mn-snapdot')) }
-    else if (h && tools.dKind === 'point') group.addLayer(dot(h, 5, 'mn-ghostpin'))
+    else if (h && tools.dKind === 'point') { const g = dot(h, POINT_PX[st.pointSize ?? 'md'], 'mn-ghostpin'); group.addLayer(g); tint(g, { fill: color }) }
   }
 
   function drawSelection(): void {

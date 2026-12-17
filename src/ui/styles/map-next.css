@@ -405,10 +405,6 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-tl--total.is-left { transform: translate(-100%, -100%) translate(var(--dx, 0), var(--dy, 0)); }
 .mn-tl--total.is-below { transform: translate(0, 0) translate(var(--dx, 0), var(--dy, 0)); }
 .mn-tl--total.is-left.is-below { transform: translate(-100%, 0) translate(var(--dx, 0), var(--dy, 0)); }
-.mn-rename { position: absolute; z-index: 6; transform: translate(-50%, -100%); display: flex; align-items: center; gap: 2px; padding: 3px 4px 3px 6px; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-2); }
-.mn-rename__in { width: 128px; height: 24px; border: 0; background: transparent; color: var(--text); font-size: var(--fs-sm); outline: none; }
-.mn-rename__btn { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text2); }
-.mn-rename__btn:hover { background: var(--bg-hover); }
 
 /* 工具总设置弹窗 */
 .mn-tset { gap: var(--sp-2); }
@@ -432,3 +428,17 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-stage input { user-select: text; -webkit-user-select: text; }
 /* Leaflet 自己的图层 z-index 最高到 1000：关在画布自己的层叠上下文里，命名条等画布浮件才不会被盖住 */
 .mn-canvas__leaflet { isolation: isolate; }
+/* T2 画图底栏（点 / 线 / 面 / 选择四态，设计 D03 T2 c22835b4）：类型药丸可折行、色点、自选取色、[＋自定义…] 原地输入 */
+.mn-seg--wrap { flex-wrap: wrap; border-radius: 14px; }
+.mn-bench__sub { flex: none; margin-left: 4px; font-weight: var(--fw-semibold); color: var(--text2); }
+
+.mn-bench__custom { display: inline-flex; align-items: center; gap: 2px; }
+.mn-bench__custom-in { width: 148px; height: 26px; padding: 0 8px; font-size: var(--fs-sm); }
+.mn-colorpick { position: relative; overflow: hidden; cursor: pointer; }
+.mn-colorpick.is-on { box-shadow: 0 0 0 2px var(--primary); }
+.mn-colorpick__in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
+.mn-bench__row > .mn-bench__sp { flex: 1; min-width: 0; }
+.mn-snapgrp { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
+.mn-snapgrp > b { font-weight: var(--fw-semibold); color: var(--text2); }
+.mn-bench__snap { margin-left: auto; }
+.mn-bench__sel { flex: none; width: 124px; }

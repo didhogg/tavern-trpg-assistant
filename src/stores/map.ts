@@ -6,7 +6,7 @@ import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { mapViewOf } from './map-view'
 import { backgroundOf, playerImageOf, DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
-import { addFeatures, featureOrigin, kindLabel, selectKindOf, type LayerKind } from '../core/map/layers'
+import { addFeatures, featureOrigin, FEATURE_STYLE_KEY, kindLabel, selectKindOf, type LayerKind } from '../core/map/layers'
 import { anchorOf, drawItems, featureName, findFeature, layerGeoJson, layersOn, placeChain, projectLayer, putLayers, regionParents, scaleSceneLayers, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
 import { deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, setLayerVisible, type SpatialChange } from '../core/map/content/write'
 import { useMapSources } from './map-sources'
@@ -1003,7 +1003,8 @@ export const useMapStore = defineStore('map', () => {
   }
   function clearDrawHistory(): void { drawHistory.value = emptyHistory() }
 
-  /** 这张图（当前楼层）上某种要素的「手画」层：没有就建（驾驶员 12-13 第 5 条）。 */
+  /** 手画层里「类型名」存在哪个属性（道路 / 河流层叫 type，其余叫 category）；界面一律传 category，由这里换成层自己的字段。 */
+  const drawnCategoryField = (kind: LayerKind): string => (kind === 'road' || kind === 'river' ? 'type' : 'category')
   /** 手画图层：有就用；没有 = 交回新层的写法（和第一笔一起写，一次画图 = 一步撤销）。 */
   function drawnLayer(kind: LayerKind): { id: string; put: ((map: unknown) => Record<string, unknown>) | null } {
     const s = current.value, lv = level.value
@@ -1014,17 +1015,41 @@ export const useMapStore = defineStore('map', () => {
     const hit = allLayers.value.find((l) => l.scene === s._id && l.level === want && l.source?.key === key)
     if (hit) return { id: hit.id, put: null }
     const id = docId()
-    return { id, put: (map) => putLayers(map, [{ id, scene: s._id, ...(want ? { level: want } : {}), name: `手画 · ${kindLabel(kind)}`, kind, space: 'px', fields: { name: 'name', category: kind === 'road' || kind === 'river' ? 'type' : 'category' }, data: { type: 'FeatureCollection', features: [] }, source: { kind: 'drawn', key, label: '手画' } }]) }
+    return { id, put: (map) => putLayers(map, [{ id, scene: s._id, ...(want ? { level: want } : {}), name: `手画 · ${kindLabel(kind)}`, kind, space: 'px', fields: { name: 'name', category: drawnCategoryField(kind) }, data: { type: 'FeatureCollection', features: [] }, source: { kind: 'drawn', key, label: '手画' } }]) }
   }
   /** 画一条新要素（场景像素），交回键「图层编号/要素编号」；右栏进它的详情。 */
   function drawFeature(kind: LayerKind, geometry: Geometry, properties: Record<string, unknown> = {}): string {
     if (readOnly.value) throw new Error('只读')
     const { id: layer, put } = drawnLayer(kind)
     const id = docId()
-    const feature: Feature = { type: 'Feature', id, geometry, properties: { name: '', ...properties } }
+    const { category, ...rest } = properties
+    const feature: Feature = { type: 'Feature', id, geometry, properties: { name: '', ...rest, ...(typeof category === 'string' && category ? { [drawnCategoryField(kind)]: category } : {}) } }
     write((map) => addFeatures(put ? put(map) : map, layer, [feature]))
     remember({ type: 'feature', layer, id }, null, rawFeature(raw.value, layer, id))
     return `${layer}/${id}`
+  }
+  /**
+   * 改一条要素的类型 / 外观（选择态的下拉与外观行）：和拖顶点、删除同走一套撤销栈。
+   * patch.category = 类型名（换成这一层自己的类型字段；这层没有类型字段 = 报错，不替导入数据加字段）；patch._style = 外观（和原来的外观逐项合并，值为 undefined 的项去掉）。
+   */
+  function editFeatureProps(key: string, patch: Record<string, unknown>): void {
+    const hit = featureAt(key)
+    if (!hit || readOnly.value) return
+    const { category, ...rest } = patch
+    const props: Record<string, unknown> = { ...rest }
+    if (category !== undefined) {
+      const field = hit.layer.fields.category
+      if (!field) throw new Error('这个图层没有类型字段')
+      props[field] = category
+    }
+    if (isObject(rest[FEATURE_STYLE_KEY])) {
+      const merged: Record<string, unknown> = { ...(isObject(hit.feature.properties[FEATURE_STYLE_KEY]) ? hit.feature.properties[FEATURE_STYLE_KEY] : {}), ...rest[FEATURE_STYLE_KEY] }
+      for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k]
+      props[FEATURE_STYLE_KEY] = Object.keys(merged).length ? merged : undefined
+    }
+    const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
+    write((map) => setFeatureProps(map, hit.layer.id, [hit.feature.id], props))
+    remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
   }
   /** 改一条要素的形状（拖顶点、拖图钉）。导入的要素第一次改记下原形状。 */
   function reshapeFeature(key: string, geometry: Geometry): void {
@@ -1237,7 +1262,7 @@ export const useMapStore = defineStore('map', () => {
   return {
     ...libraryMaps, levelImage,
     ...useMapTransfers({raw,write,space,readOnly}), ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...shelf, ...pick, ...baseline, ...push, newerShown, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, editFeatureProps, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, radius, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

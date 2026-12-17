@@ -1,6 +1,7 @@
 // T2 画图的纯计算（设计 D03 T2、D03-M3 第 4 条）：1B 只有点 / 折线 / 多边形；吸附只吸已校准网格的格点与格心。
 import type { Geometry } from 'geojson'
-import type { LayerKind } from '../../core/map/layers'
+import type { FeatureStyle, LayerKind } from '../../core/map/layers'
+import { PALETTE } from './vector'
 import { cellAt, cellCenter, snapToGrid, type GridSpec, type Pt } from '../../core/map/grid'
 
 export type DrawKind = 'point' | 'line' | 'area'
@@ -9,18 +10,42 @@ export const DRAW_KINDS: readonly { kind: DrawKind; label: string; icon: string 
   { kind: 'line', label: '线', icon: 'path' },
   { kind: 'area', label: '面', icon: 'polygon' },
 ]
-/** 每种几何能写进的真实图层类别（drawFeature 的 kind）；第一个是默认。 */
-export const DRAW_CATS: Record<DrawKind, readonly LayerKind[]> = { point: ['place'], line: ['road', 'river'], area: ['region', 'terrain'] }
 /** T2 的子操作：最左固定是 [选择]（快捷键 V），后面才是点 / 线 / 面。 */
 export type DrawMode = 'select' | DrawKind
 export const DRAW_MODES: readonly { mode: DrawMode; label: string; icon: string }[] = [{ mode: 'select', label: '选择', icon: 'cursor' }, ...DRAW_KINDS.map((k) => ({ mode: k.kind as DrawMode, label: k.label, icon: k.icon }))]
 export const MIN_POINTS: Record<DrawKind, number> = { point: 1, line: 2, area: 3 }
-const NAME_PREFIX: Record<DrawKind, Partial<Record<LayerKind, string>>> = {
-  point: { place: '新地点' },
-  line: { road: '新道路', river: '新河流' },
-  area: { region: '新区块', terrain: '新地势' },
+/**
+ * 要素类型登记（设计 D03 T2「自由要素类型」，c22835b4）：每种几何 4 个预设 + 用户自建；类型名就是写进要素的真实中文类型名。
+ * layer = 这个预设落进哪一层手画图层（drawFeature 的 kind）；自建类型：点进「地点」层，线 / 面进「自定义」层。
+ */
+export interface DrawType { name: string; layer: LayerKind }
+export const DRAW_TYPES: Record<DrawKind, readonly DrawType[]> = {
+  point: [{ name: '地点', layer: 'place' }, { name: '入口', layer: 'place' }, { name: '危险', layer: 'place' }, { name: '线索', layer: 'place' }],
+  line: [{ name: '道路', layer: 'road' }, { name: '河流', layer: 'river' }, { name: '边界', layer: 'custom' }, { name: '通道', layer: 'custom' }],
+  area: [{ name: '区块', layer: 'region' }, { name: '房间', layer: 'custom' }, { name: '地势', layer: 'terrain' }, { name: '势力', layer: 'custom' }],
 }
-export const prefixOf = (kind: DrawKind, cat: LayerKind): string => NAME_PREFIX[kind][cat] ?? '新要素'
+export const CUSTOM_LAYER: Record<DrawKind, LayerKind> = { point: 'place', line: 'custom', area: 'custom' }
+export const TYPE_NAME_MAX = 16
+/** 类型名落进哪层手画图层。 */
+export const layerOfType = (kind: DrawKind, name: string): LayerKind => DRAW_TYPES[kind].find((t) => t.name === name)?.layer ?? CUSTOM_LAYER[kind]
+/** 自建类型名：去首尾空格、1–16 字；不合格 = null。 */
+export function cleanTypeName(raw: string): string | null { const n = raw.trim(); return n && [...n].length <= TYPE_NAME_MAX ? n : null }
+/** 这条要素的几何是点 / 线 / 面。 */
+export const kindOfGeometry = (g: Geometry | null): DrawKind | null => (!g ? null : g.type === 'Point' || g.type === 'MultiPoint' ? 'point' : g.type === 'LineString' || g.type === 'MultiLineString' ? 'line' : g.type === 'Polygon' || g.type === 'MultiPolygon' ? 'area' : null)
+/** 本图已用过的自建类型（从手画图层里已有的类型名读，不另存一份清单）：该几何里、不是预设的类型名，按出现先后。 */
+export function usedCustomTypes(kind: DrawKind, found: ReadonlyArray<{ kind: DrawKind | null; category: string | null }>): string[] {
+  const preset = new Set(DRAW_TYPES[kind].map((t) => t.name))
+  const out: string[] = []
+  for (const f of found) if (f.kind === kind && f.category && !preset.has(f.category) && !out.includes(f.category)) out.push(f.category)
+  return out
+}
+/** 6 色板（羊皮纸协调色，同 vector.ts PALETTE）：点 / 面从朱红起，线从暖棕起（设计稿的顺序）。 */
+const SWATCH_ORDER: Record<DrawKind, readonly number[]> = { point: [0, 1, 2, 3, 4, 5], line: [5, 1, 0, 2, 3, 4], area: [0, 1, 2, 3, 4, 5] }
+export const swatches = (kind: DrawKind): string[] => SWATCH_ORDER[kind].map((i) => PALETTE[i]!)
+/** 一笔画下去的默认外观（工作台第一次出现时选中的那一档）。 */
+export const defaultStyle = (kind: DrawKind): FeatureStyle => (kind === 'point' ? { color: swatches('point')[0]!, pointSize: 'md' } : kind === 'line' ? { color: swatches('line')[0]!, strokeWidth: 'md', strokeStyle: 'solid' } : { color: swatches('area')[0]!, fillOpacity: 0.3, borderStyle: 'solid' })
+/** 默认名：新 + 类型名（新地点 1、新房间 1）。 */
+export const typePrefix = (name: string): string => `新${name}`
 /** 默认名：同层里「前缀 N」的最大 N + 1（允许重名，不拦截）。 */
 export function defaultName(prefix: string, existing: readonly string[]): string {
   let max = 0

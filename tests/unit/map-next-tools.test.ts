@@ -2,7 +2,9 @@
 import type { Geometry } from 'geojson'
 import { describe, expect, it } from 'vitest'
 import type { GridSpec } from '../../src/core/map/grid'
-import { DRAW_CATS, DRAW_MODES, canFinish, defaultName, prefixOf, snapDraw, toGeometry } from '../../src/ui/map-next/tool-draw'
+import { DRAW_MODES, DRAW_TYPES, canFinish, cleanTypeName, defaultName, defaultStyle, kindOfGeometry, layerOfType, snapDraw, swatches, toGeometry, typePrefix, usedCustomTypes } from '../../src/ui/map-next/tool-draw'
+import { areaLook, lineLook, pointLook } from '../../src/ui/map-next/vector'
+import { drawItems, readFeatureStyle } from '../../src/core/map/layers'
 import { hitFeature, nearestVertex, pxShape, shifted, vertexList, withVertex } from '../../src/ui/map-next/tool-select'
 import { anchorPt, ERR, initialCalib, lineColor, nextLineColor, nudge, resizeByHandle, resizeByRail, sameCalib, shiftOf, SIZE_MAX, SIZE_MIN, spanCells, textOf, toPatch, validate, withField, withFilenameGrid, type Calib } from '../../src/ui/map-next/tool-calibrate'
 import { measureText, segmentLines } from '../../src/ui/map-next/tool-measure'
@@ -237,14 +239,75 @@ describe('T2 选择：命中、顶点、拖移（设计 D03 T2 分支 0）', () 
   })
 })
 
-describe('T2 / T1 设计对齐 5e2d5469', () => {
-  it('画图类别只有手画·地点 / 道路·河流 / 区块·地势，不再有「自定义」，默认名前缀对应', () => {
-    expect(DRAW_CATS.point).toEqual(['place'])
-    expect(DRAW_CATS.line).toEqual(['road', 'river'])
-    expect(DRAW_CATS.area).toEqual(['region', 'terrain'])
-    expect(prefixOf('point', 'place')).toBe('新地点')
-    expect(prefixOf('line', 'river')).toBe('新河流')
-    expect(prefixOf('area', 'terrain')).toBe('新地势')
+describe('T2 自由要素类型与外观（设计 c22835b4）', () => {
+  it('每种几何 4 个预设；道路 / 河流 / 区块 / 地势进各自的层，其余预设与自建进自定义层（点全进地点层）', () => {
+    expect(DRAW_TYPES.point.map((t) => t.name)).toEqual(['地点', '入口', '危险', '线索'])
+    expect(DRAW_TYPES.line.map((t) => t.name)).toEqual(['道路', '河流', '边界', '通道'])
+    expect(DRAW_TYPES.area.map((t) => t.name)).toEqual(['区块', '房间', '地势', '势力'])
+    expect(DRAW_TYPES.point.every((t) => t.layer === 'place')).toBe(true)
+    expect([layerOfType('line', '道路'), layerOfType('line', '河流'), layerOfType('line', '边界'), layerOfType('line', '通道'), layerOfType('line', '国界')]).toEqual(['road', 'river', 'custom', 'custom', 'custom'])
+    expect([layerOfType('area', '区块'), layerOfType('area', '地势'), layerOfType('area', '房间'), layerOfType('area', '势力'), layerOfType('area', '帮派领地')]).toEqual(['region', 'terrain', 'custom', 'custom', 'custom'])
+    expect(layerOfType('point', '酒馆')).toBe('place')
+  })
+  it('默认名 = 新 + 类型名 + 序号，允许重名不拦截', () => {
+    expect(defaultName(typePrefix('房间'), [])).toBe('新房间 1')
+    expect(defaultName(typePrefix('房间'), ['新房间 1', '新房间 3', '别的'])).toBe('新房间 4')
+    expect(defaultName(typePrefix('地点'), ['新地点 1', '新地点 1'])).toBe('新地点 2')
+  })
+  it('自建类型名：去首尾空格、1–16 字，空 / 超长不收', () => {
+    expect(cleanTypeName('  酒馆 ')).toBe('酒馆')
+    expect(cleanTypeName('   ')).toBeNull()
+    expect(cleanTypeName('一二三四五六七八九十一二三四五六')).not.toBeNull()
+    expect(cleanTypeName('一二三四五六七八九十一二三四五六七')).toBeNull()
+  })
+  it('自建类型药丸从已画的要素里读（不是预设、同几何、不重复），不另存清单', () => {
+    const found = [{ kind: 'point' as const, category: '酒馆' }, { kind: 'point' as const, category: '地点' }, { kind: 'line' as const, category: '国界' }, { kind: 'point' as const, category: '酒馆' }, { kind: 'area' as const, category: null }, { kind: 'point' as const, category: '陷阱' }]
+    expect(usedCustomTypes('point', found)).toEqual(['酒馆', '陷阱'])
+    expect(usedCustomTypes('line', found)).toEqual(['国界'])
+    expect(usedCustomTypes('area', found)).toEqual([])
+  })
+  it('几何 → 点 / 线 / 面', () => {
+    expect(kindOfGeometry({ type: 'Point', coordinates: [0, 0] })).toBe('point')
+    expect(kindOfGeometry({ type: 'MultiLineString', coordinates: [] })).toBe('line')
+    expect(kindOfGeometry({ type: 'Polygon', coordinates: [] })).toBe('area')
+    expect(kindOfGeometry(null)).toBeNull()
+  })
+  it('6 色板：点 / 面从朱红起，线从暖棕起；默认外观带全档位', () => {
+    expect(swatches('point')[0]).toBe('#8A3529'); expect(swatches('area')[0]).toBe('#8A3529'); expect(swatches('line')[0]).toBe('#5B4B3E')
+    expect(swatches('line')).toHaveLength(6)
+    expect(defaultStyle('point')).toEqual({ color: '#8A3529', pointSize: 'md' })
+    expect(defaultStyle('line')).toEqual({ color: '#5B4B3E', strokeWidth: 'md', strokeStyle: 'solid' })
+    expect(defaultStyle('area')).toEqual({ color: '#8A3529', fillOpacity: 0.3, borderStyle: 'solid' })
   })
   it('T2 子操作最左固定是选择', () => { expect(DRAW_MODES.map((m) => m.mode)).toEqual(['select', 'point', 'line', 'area']) })
+})
+
+describe('单个要素外观 _style（读取与画布数值）', () => {
+  it('只认设计列的键和值，别的忽略；一项都没有 = 不带', () => {
+    expect(readFeatureStyle({ color: '#3A5A78', pointSize: 'lg', junk: 1 })).toEqual({ color: '#3A5A78', pointSize: 'lg' })
+    expect(readFeatureStyle({ color: 'red', pointSize: 'huge', fillOpacity: 0.4 })).toBeUndefined()
+    expect(readFeatureStyle({ fillOpacity: 0, borderStyle: 'none' })).toEqual({ fillOpacity: 0, borderStyle: 'none' })
+    expect(readFeatureStyle(null)).toBeUndefined(); expect(readFeatureStyle('x')).toBeUndefined(); expect(readFeatureStyle([])).toBeUndefined()
+  })
+  it('档位 → 画布数值：点 5/7/10、线 2/3.5/5.5、虚线、面填充与边线', () => {
+    expect([pointLook('#000', { pointSize: 'sm' }, 1).radius, pointLook('#000', { pointSize: 'md' }, 1).radius, pointLook('#000', { pointSize: 'lg' }, 1).radius]).toEqual([5, 7, 10])
+    expect(pointLook('#111', { color: '#222' }, 1).fillColor).toBe('#222')
+    expect(pointLook('#111', undefined, 1)).toMatchObject({ radius: 5, fillColor: '#111', color: '#FFF9F0', weight: 1.5 })
+    expect([lineLook('#000', { strokeWidth: 'sm' }, 1).weight, lineLook('#000', { strokeWidth: 'md' }, 1).weight, lineLook('#000', { strokeWidth: 'lg' }, 1).weight]).toEqual([2, 3.5, 5.5])
+    expect(lineLook('#000', { strokeStyle: 'dashed' }, 1).dashArray).toBe('8 6'); expect(lineLook('#000', { strokeStyle: 'solid' }, 1).dashArray).toBeUndefined()
+    expect(areaLook('#000', { fillOpacity: 0.5, borderStyle: 'dashed' })).toMatchObject({ fillOpacity: 0.5, dashArray: '8 6' })
+    expect(areaLook('#000', { borderStyle: 'none' }).stroke).toBe(false)
+    expect(areaLook('#000', undefined)).toMatchObject({ fillOpacity: 0.15, color: '#000' })
+  })
+  it('drawItems 把 _style 带给点 / 线 / 面，没写的不带', () => {
+    const layer = (id: string, kind: 'place' | 'road' | 'region', geometry: object, props: object) => ({ layer: { id, scene: 'S', name: id, kind, space: 'px', style: {}, fields: { name: 'name' }, features: [{ id: 'f', geometry, properties: { name: 'x', ...props } }] } as never, toPx: (x: number, y: number): [number, number] => [x, y] })
+    const out = drawItems([
+      layer('P', 'place', { type: 'Point', coordinates: [1, 1] }, { _style: { color: '#3A5A78', pointSize: 'lg' } }),
+      layer('R', 'road', { type: 'LineString', coordinates: [[0, 0], [5, 5]] }, { _style: { strokeStyle: 'dashed' } }),
+      layer('G', 'region', { type: 'Polygon', coordinates: [[[0, 0], [4, 0], [4, 4], [0, 0]]] }, {}),
+    ], new Set())
+    expect(out.markers[0]!.style).toEqual({ color: '#3A5A78', pointSize: 'lg' })
+    expect(out.streets[0]!.style).toEqual({ strokeStyle: 'dashed' })
+    expect(out.regions[0]!.style).toBeUndefined()
+  })
 })

@@ -10,9 +10,8 @@ import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
 import { useMapNav } from './nav'
 import Icon from '../kit/Icon.vue'
-import { THIN_OVER, colorMap, extentOf, padExtent, ringsOf, thin } from './vector'
+import { THIN_OVER, areaLook, colorMap, extentOf, lineLook, padExtent, pointLook, ringsOf, thin } from './vector'
 import { attachToolCanvas, type ToolCanvas } from './tool-canvas'
-import ToolRename from './ToolRename.vue'
 
 const props = defineProps<{ scene: SceneData; level: LevelData }>()
 const emit = defineEmits<{ zoom: [state: { factor: number; canIn: boolean; canOut: boolean }]; phase: [p: Phase] }>()
@@ -113,7 +112,7 @@ function drawDots(): void {
   dots = L.layerGroup().addTo(lf)
   for (const m of pts) {
     const c = colors.get(m.layerId) ?? '#8A3529'
-    const d = L.circleMarker(toLL(m.x, m.y), { radius: 5, color: '#FFF9F0', weight: 1.5, fillColor: c, fillOpacity: 1, opacity: Math.max(0.3, m.opacity) })
+    const d = L.circleMarker(toLL(m.x, m.y), pointLook(c, m.style, m.opacity))
     bindName(d, m.name)
     dots.addLayer(d)
   }
@@ -128,13 +127,13 @@ function drawVector(): void {
     const c = colors.get(r.layerId) ?? '#8A3529'
     const polys = ringsOf(r.geometry).map((rings) => rings.map((ring) => ring.map(([x, y]) => toLL(x, y))))
     if (!polys.length) continue
-    const p = L.polygon(polys as L.LatLngExpression[][][], { color: c, weight: 1.5, opacity: 0.72, fillColor: c, fillOpacity: 0.14, fillRule: 'evenodd' })
+    const p = L.polygon(polys as L.LatLngExpression[][][], { ...areaLook(c, r.style), fillRule: 'evenodd' })
     bindName(p, r.name)
     vec.addLayer(p)
   }
   for (const s of items.streets) {
     const c = colors.get(s.layerId) ?? '#8A3529'
-    const l = L.polyline(s.points.map(([x, y]) => toLL(x, y)), { color: c, weight: 2, opacity: Math.min(0.85, Math.max(0.3, s.opacity)) })
+    const l = L.polyline(s.points.map(([x, y]) => toLL(x, y)), lineLook(c, s.style, s.opacity))
     bindName(l, s.name)
     vec.addLayer(l)
   }
@@ -235,7 +234,6 @@ onBeforeUnmount(() => { token++; clearTimeout(slowTimer); clearTimeout(saveTimer
 <template>
   <div ref="rootEl" class="mn-canvas" :class="{ 'is-data': !overlayOn }" :data-phase="phase" :data-scene="sceneId" :data-vector="hasVector ? 'true' : 'false'" data-testid="map-canvas">
     <div ref="host" class="mn-canvas__leaflet" />
-    <ToolRename />
     <div v-if="phase === 'loading' && slow" class="mn-canvas__loading" role="status" data-testid="map-canvas-loading"><span class="mn-spin" aria-hidden="true" />正在加载地图底图…</div>
     <div v-if="phase === 'file-missing' || phase === 'net-failed'" class="mn-canvas__fail" data-testid="map-canvas-fail" :data-kind="phase">
       <div class="mn-card is-static">
