@@ -14,7 +14,7 @@ const count = computed(() => map.members.length)
 const placed = computed(() => !!map.party?.point)
 const where = computed(() => {
   if (props.mode === 'none') return NO_MAPS_WHERE
-  if (map.party && placed.value) { const c = map.chain; if (c.length) return [...c].reverse().join(' › ') }
+  if ((map.party && placed.value) || map.dragPreview) { const c = map.liveChain; if (c.length) return [...c].reverse().join(' › ') }
   return props.mode === 'blank' ? NOT_PLACED_BLANK : NOT_PLACED
 })
 const placeTip = computed(() => (map.readOnly ? RO_PLACE : map.placeBlocker ?? '点地图放置队伍位置'))
@@ -33,7 +33,7 @@ function clear(): void { if (!canClear.value) return; try { map.clearParty() } c
       <span class="mn-right__title"><Icon name="map-pin" :size="16" />队伍（{{ count }}人）</span>
       <span class="mn-chip" data-testid="map-move-mode">移动：自由落点</span>
     </div>
-    <p class="mn-right__where" data-testid="map-where">在：{{ where }}</p>
+    <p class="mn-right__where" :class="{ 'is-live': !!map.dragPreview?.at }" data-testid="map-where">在：{{ where }}</p>
     <div class="mn-right__acts">
       <button class="trpg-btn mn-small" type="button" :disabled="!placed || mode !== 'base' || paused" :title="placed ? '居中到队伍' : LOCATE_TIP" data-testid="map-party-center" @click="map.locateParty()">居中</button>
       <button class="trpg-btn mn-small" :class="{ 'trpg-btn--primary': canPlace && !placed }" type="button" :disabled="!canPlace" :title="placeTip" data-testid="map-party-place" @click="place">放置</button>

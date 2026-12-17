@@ -90,9 +90,9 @@ const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : 
         <i class="mn-pill__gsep" />
         <template v-if="!compact">
           <span class="mn-pod mn-pod--label">线色</span>
-          <span class="mn-dots" role="group" aria-label="预览线色" data-testid="map-grid-colors"><button v-for="c in LINE_COLORS" :key="c.id" class="mn-dotbtn" :class="{ 'is-on': tools.lineColorId === c.id }" type="button" :style="{ '--dot': c.color }" :title="`预览线色：${c.label}`" :aria-label="`预览线色：${c.label}`" :aria-pressed="tools.lineColorId === c.id" :data-testid="`map-grid-color-${c.id}`" @click="tools.setLineColor(c.id)"><i /></button></span>
+          <span class="mn-dots" role="group" aria-label="预览线色" data-testid="map-grid-colors"><button v-for="c in LINE_COLORS" :key="c.id" class="mn-dotbtn" :class="{ 'is-on': tools.lineColorId === c.id }" type="button" :style="{ '--dot': c.swatch }" :title="`预览线色：${c.label}`" :aria-label="`预览线色：${c.label}`" :aria-pressed="tools.lineColorId === c.id" :data-testid="`map-grid-color-${c.id}`" @click="tools.setLineColor(c.id)"><i /></button></span>
         </template>
-        <button v-else class="mn-pod mn-pod--tool" type="button" :title="`预览线色：${lineColor(tools.lineColorId).label}（点一下换色）`" aria-label="预览线色" data-testid="map-grid-color" @click="tools.cycleLineColor()"><span class="mn-dotbtn is-on" :style="{ '--dot': lineColor(tools.lineColorId).color }"><i /></span><Icon name="caret-down" :size="9" /></button>
+        <button v-else class="mn-pod mn-pod--tool" type="button" :title="`预览线色：${lineColor(tools.lineColorId).label}（点一下换色）`" aria-label="预览线色" data-testid="map-grid-color" @click="tools.cycleLineColor()"><span class="mn-dotbtn is-on" :style="{ '--dot': lineColor(tools.lineColorId).swatch }"><i /></span><Icon name="caret-down" :size="9" /></button>
         <i class="mn-pill__gsep" />
         <template v-if="!compact">
           <button class="mn-pod mn-pod--tool" type="button" :disabled="!tools.calibTouched" title="回到刚进来时的数值" data-testid="map-grid-reset" @click="tools.resetCalib()">重置</button>

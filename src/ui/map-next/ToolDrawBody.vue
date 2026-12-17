@@ -47,13 +47,12 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
   <template v-if="!sel">
     <div v-if="kind" class="mn-bench__row" data-testid="map-bench-typerow">
       <b>要素类型</b>
-      <span class="mn-seg mn-seg--wrap" role="group" aria-label="要素类型" data-testid="map-bench-types"><button v-for="n in names" :key="n" class="mn-seg__b" :class="{ 'is-on': typeName === n }" type="button" :aria-pressed="typeName === n" :data-testid="`map-bench-type-${n}`" @click="pickType(n)">{{ n }}</button></span>
+      <span class="mn-seg mn-seg--wrap" role="group" aria-label="要素类型" data-testid="map-bench-types"><button v-for="n in names" :key="n" class="mn-seg__b" :class="{ 'is-on': typeName === n }" type="button" :aria-pressed="typeName === n" :data-testid="`map-bench-type-${n}`" @click="pickType(n)">{{ n }}</button><button v-if="!open" class="mn-seg__b mn-seg__b--add" type="button" data-testid="map-bench-custom-open" @click="tools.openCustom('draw')">＋ 自定义…</button></span>
       <span v-if="open" class="mn-bench__custom" data-testid="map-bench-custom">
         <input ref="input" v-model="draft" class="trpg-input mn-bench__custom-in" type="text" :maxlength="TYPE_NAME_MAX" placeholder="类型名（最多 16 字）" aria-label="自定义要素类型名" data-testid="map-bench-custom-input" autocomplete="off" @keydown.enter.prevent.stop="commit()" @keydown.esc.prevent.stop="tools.closeCustom()" />
         <button class="mn-iconbtn" type="button" aria-label="确定" title="确定 (Enter)" data-testid="map-bench-custom-ok" @click="commit()"><Icon name="check" :size="14" /></button>
         <button class="mn-iconbtn" type="button" aria-label="取消" title="取消 (Esc)" data-testid="map-bench-custom-cancel" @click="tools.closeCustom()"><Icon name="x" :size="14" /></button>
       </span>
-      <button v-else class="mn-link" type="button" data-testid="map-bench-custom-open" @click="tools.openCustom('draw')">＋ 自定义…</button>
       <ToolSnap class="mn-bench__snap" />
     </div>
     <div v-else class="mn-bench__row" data-testid="map-bench-nosel">

@@ -21,9 +21,9 @@ export const ERR = {
 
 /** 校准会话内本机切换的 3 个高对比预览线色（不存档、不进偏好）。 */
 export const LINE_COLORS = [
-  { id: 'orange', label: '橙', color: '#E85D2A', alpha: 0.72 },
-  { id: 'white', label: '白', color: '#FFFFFF', alpha: 0.78 },
-  { id: 'black', label: '黑', color: '#1C1917', alpha: 0.65 },
+  { id: 'orange', label: '橙', color: '#E85D2A', swatch: '#E85D2A', alpha: 0.72 },
+  { id: 'white', label: '白', color: '#FFFFFF', swatch: '#FFFFFF', alpha: 0.78 },
+  { id: 'black', label: '黑', color: '#1C1917', swatch: '#2B2520', alpha: 0.65 },
 ] as const
 export type LineColor = (typeof LINE_COLORS)[number]['id']
 export const lineColor = (id: LineColor): (typeof LINE_COLORS)[number] => LINE_COLORS.find((c) => c.id === id) ?? LINE_COLORS[0]

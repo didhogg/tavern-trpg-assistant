@@ -361,7 +361,11 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-canvas[data-tool='measure'] .leaflet-container, .mn-canvas[data-tool='draw'] .leaflet-container { cursor: crosshair; }
 .mn-canvas[data-tool='draw'][data-mode='select'] .leaflet-container { cursor: default; }
 .mn-canvas[data-tool='draw'][data-cursor='pointer'] .leaflet-container, .mn-canvas[data-tool='draw'][data-cursor='pointer'] .leaflet-interactive { cursor: pointer !important; }
-.mn-hotpt { fill: color-mix(in srgb, var(--primary) 26%, transparent); stroke: none; }
+/* 点的「临时聚焦」（悬停画布 / 悬停列表 / 拖图钉吸中 / 画点命中已有点，同一套）：本体放大 1.2× + 贴身 2px 暖金边 + 加深投影，150ms 进入 */
+.mn-focus-shadow { fill: rgba(0, 0, 0, 0.5); stroke: none; translate: 0 2px; transform-box: fill-box; transform-origin: center; animation: mn-focus-in 150ms ease-out 1; }
+.mn-focus-body { transform-box: fill-box; transform-origin: center; animation: mn-focus-in 150ms ease-out 1; }
+@keyframes mn-focus-in { from { scale: 0.83; } to { scale: 1; } }
+@media (prefers-reduced-motion: reduce) { .mn-focus-shadow, .mn-focus-body { animation: none; } }
 .mn-canvas[data-space='true'] .leaflet-container { cursor: grab; }
 .mn-canvas[data-tool='grid'][data-cursor='move'] .leaflet-container { cursor: move; }
 .mn-canvas[data-tool='grid'][data-cursor='ew'] .leaflet-container { cursor: ew-resize; }
@@ -374,26 +378,25 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-vx { fill: var(--surface); stroke: var(--primary); stroke-width: 2px; }
 .mn-vx-end { fill: var(--primary); stroke: var(--surface); stroke-width: 2px; }
 .mn-halo { fill: color-mix(in srgb, var(--primary) 20%, transparent); stroke: none; }
-.mn-close { fill: color-mix(in srgb, var(--accent) 20%, transparent); stroke: var(--accent); stroke-width: 2px; }
-.mn-snap { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-dasharray: 3 2; }
-.mn-snapdot { fill: var(--accent); stroke: none; }
+.mn-close { fill: color-mix(in srgb, var(--primary) 26%, transparent); stroke: none; }
 .mn-sel-area { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 2.5px; stroke-linejoin: round; }
 .mn-sel-ln { stroke: var(--accent); stroke-width: 3px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .mn-sel-ring { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 2px; }
 .mn-selvx { fill: var(--surface); stroke: var(--accent); stroke-width: 2px; }
 .mn-ghostpin { fill-opacity: 1; opacity: 0.6; stroke: #F8F5EE; stroke-width: 1.5px; }
 .mn-ghostpin-shadow { fill: rgba(0, 0, 0, 0.34); stroke: none; opacity: 0.6; }
-.mn-ghostring { fill: none; stroke: #F8F5EE; stroke-width: 1px; stroke-dasharray: 3 3; opacity: 0.85; }
 /* 选中光晕：主题色提亮一档（深色底图上纯主题色几乎看不见），两层低不透明度叠出柔和渐隐 */
 .mn-sel-glow { fill: color-mix(in srgb, color-mix(in srgb, var(--primary) 62%, #ffffff) 50%, transparent); stroke: none; }
 .mn-sel-glow--out { fill: color-mix(in srgb, color-mix(in srgb, var(--primary) 62%, #ffffff) 26%, transparent); }
 .mn-sel-body { fill-opacity: 1; stroke: #F8F5EE; stroke-width: 1.5px; }
 /* T4 顶栏：线色三点 */
-.mn-dots { display: inline-flex; gap: 2px; }
-.mn-dotbtn { flex: none; width: 22px; height: 22px; padding: 0; display: inline-grid; place-items: center; border: 0; border-radius: 50%; background: transparent; }
-.mn-dotbtn > i { width: 14px; height: 14px; border-radius: 50%; background: var(--dot); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.6); }
-.mn-dotbtn.is-on { box-shadow: 0 0 0 2px var(--primary); }
-.mn-dotbtn:hover:not(.is-on) { background: var(--bg-hover); }
+.mn-dots { display: inline-flex; align-items: center; height: 26px; padding: 0 3px; border-radius: var(--r-pill); background: var(--bg-sunk); }
+.mn-dotbtn { flex: none; width: 22px; height: 22px; padding: 0; display: inline-grid; place-items: center; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.mn-dotbtn > i { width: 15px; height: 15px; border-radius: 50%; background: var(--dot); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); transition: transform var(--dur-fast, 120ms) ease-out; }
+.mn-dotbtn:hover:not(.is-on) > i { transform: scale(1.12); }
+.mn-dotbtn.is-on > i { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15), 0 0 0 1px var(--bg-sunk), 0 0 0 2.5px var(--text); }
+.mn-pod .mn-dotbtn.is-on > i { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
+.mn-dotbtn:focus-visible { outline: 2px solid var(--primary); outline-offset: 0; }
 /* T4 底栏：1 行字段 */
 .mn-bench__g1, .mn-bench__g2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .mn-gf { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--text2); white-space: nowrap; }
@@ -452,8 +455,10 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 
 .mn-bench__custom { display: inline-flex; align-items: center; gap: 2px; }
 .mn-bench__custom-in { width: 148px; height: 26px; padding: 0 8px; font-size: var(--fs-sm); }
-.mn-colorpick { position: relative; overflow: hidden; cursor: pointer; }
-.mn-colorpick.is-on { box-shadow: 0 0 0 2px var(--primary); }
+.mn-colorpick { position: relative; overflow: hidden; cursor: pointer; flex: none; height: 22px; margin-left: 2px; padding: 0 8px; display: inline-flex; align-items: center; gap: 4px; border-radius: var(--r-pill); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; }
+.mn-colorpick.is-on { background: var(--surface); color: var(--primary-text); font-weight: var(--fw-semibold); box-shadow: var(--shadow-1); }
+.mn-colorpick__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dot); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
+.mn-seg__b--add { color: var(--text2); }
 .mn-colorpick__in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
 .mn-bench__row > .mn-bench__sp { flex: 1; min-width: 0; }
 .mn-snapgrp { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
@@ -467,14 +472,24 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 button.mn-left__tab { border: 0; background: transparent; color: var(--text2); border-bottom: 2px solid transparent; cursor: pointer; font-size: var(--fs-sm); }
 button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-color: var(--primary); }
 .mn-feat { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.mn-feat__bar { flex: none; display: flex; align-items: center; padding: var(--sp-2) var(--sp-2) 0 var(--sp-3); }
+.mn-feat__bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 var(--sp-2) var(--sp-1) var(--sp-3); }
+.mn-feat__sp { flex: 1; }
+.mn-feat__reset { flex: none; height: 26px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text2); font-size: var(--fs-sm); cursor: pointer; }
+.mn-feat__reset:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
+.mn-feat__reset:disabled { color: var(--text3); cursor: default; }
 .mn-feat__group { padding-top: var(--sp-1); }
 .mn-feat__head { display: flex; align-items: center; gap: 2px; padding: 4px var(--sp-2) 2px var(--sp-2); font-weight: var(--fw-semibold); }
 .mn-feat__fold { flex: none; width: 20px; height: 24px; display: grid; place-items: center; border: 0; background: transparent; color: var(--text2); border-radius: var(--r-sm); }
 .mn-feat__fold:hover { background: var(--bg-hover); }
-.mn-feat__row { display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 var(--sp-3) 0 28px; }
-.mn-feat__row .trpg-check { flex: 1; min-width: 0; }
-.mn-feat__row .trpg-check__text { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mn-feat__row { display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 var(--sp-3) 0 18px; }
+.mn-feat__check { flex: none; }
+.mn-feat__lbl { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.mn-feat__item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0 var(--sp-3) 0 70px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.mn-feat__item:hover { background: var(--bg-hover); }
+.mn-feat__item.is-sel { background: var(--primary-tint); font-weight: var(--fw-semibold); }
+.mn-feat__item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.mn-feat__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; }
+.mn-feat__empty, .mn-feat__more { margin: 0; padding: 4px var(--sp-3) 6px 70px; font-size: var(--fs-xs); color: var(--text3); }
 .mn-feat__row.is-blocked .mn-feat__name { color: var(--text3); }
 .mn-feat__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-feat__glyph { flex: none; width: 14px; height: 14px; display: inline-block; }
@@ -553,11 +568,16 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-pin__core { fill: var(--on-primary); }
 .mn-pin__tag { position: absolute; left: 32px; top: 6px; padding: 1px 7px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--side) 90%, transparent); color: var(--side-ink); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 18px; white-space: nowrap; pointer-events: none; }
 .mn-pin.is-selected { transform: scale(1.12); }
-.mn-pin.is-selected .mn-pin__drop { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--primary) 55%, transparent)); }
-.mn-pin.is-selected::before { content: ''; position: absolute; left: 50%; bottom: -3px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: color-mix(in srgb, var(--primary) 25%, transparent); z-index: -1; }
+/* 拖图钉：水滴上抬 5px + 针尖下一个浅灰落地小影；吸中点 = 小影消失、水滴下沉 2px 贴近圆点；松手回落 120ms 轻微回弹 */
+.mn-pin__svg, .mn-pin__tag { transition: transform 120ms cubic-bezier(0.3, 1.7, 0.5, 1); }
+.mn-pin__shadow { position: absolute; left: 50%; bottom: -2px; width: 6px; height: 3px; margin-left: -3px; border-radius: 50%; background: rgba(0, 0, 0, 0.28); opacity: 0; transition: opacity 120ms ease-out; pointer-events: none; }
+.mn-pin.is-lifted .mn-pin__svg, .mn-pin.is-lifted .mn-pin__tag { transform: translateY(-5px); }
+.mn-pin.is-lifted .mn-pin__shadow { opacity: 1; }
+.mn-pin.is-lifted.is-snapped .mn-pin__svg, .mn-pin.is-lifted.is-snapped .mn-pin__tag { transform: translateY(-3px); }
+.mn-pin.is-lifted.is-snapped .mn-pin__shadow { opacity: 0; }
+.mn-right__where.is-live { color: var(--primary-text); font-weight: var(--fw-semibold); }
 .mn-pin.is-readonly { cursor: pointer; }
 .mn-canvas.is-placing .leaflet-container, .mn-canvas.is-placing .leaflet-interactive, .mn-canvas.is-placing-pick .leaflet-container { cursor: crosshair !important; }
-.mn-snap { stroke: var(--primary); stroke-width: 2.5px; fill: color-mix(in srgb, var(--primary) 18%, transparent); }
 path.mn-ring { stroke: var(--mn-ruler); stroke-width: 1.5px; stroke-dasharray: 6 4; fill: none; }
 path.mn-ring.is-ref { stroke: var(--mn-rail); stroke-dasharray: none; transition: stroke var(--dur-slow) ease-out; }
 path.mn-ring-line { stroke: var(--mn-ruler); stroke-width: 1.5px; fill: none; }

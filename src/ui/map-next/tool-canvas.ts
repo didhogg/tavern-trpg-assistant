@@ -9,7 +9,7 @@ import { toolDef } from './tool-sets'
 import { hitFeature, hitMarker, nearestVertex, pxShape, shifted, vertexList, withVertex, type Ref } from './tool-select'
 import { anchorPt, resizeByHandle, resizeByRail, spanCells, type Calib } from './tool-calibrate'
 import { segmentText } from './tool-measure'
-import { softSelectLayers } from './point-select'
+import { focusLayers, softSelectLayers } from './point-select'
 import { POINT_PX, areaLook, colorMap, lineLook, pointLook, pointScale } from './vector'
 import { useMapTools } from './tools'
 
@@ -344,7 +344,10 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     watchEffect(() => {
       const box = sceneBox()
       const g = map.grid
-      if (tools.preview) { const st = tools.previewStyle; grid.set(tools.preview, box, true, st.color, st.alpha); return }
+      if (tools.preview) { // 「网格显示」关着：校准时只留标尺不画预览线
+        if (tools.gridShown) { const st = tools.previewStyle; grid.set(tools.preview, box, true, st.color, st.alpha) } else grid.set(null, box, false)
+        return
+      }
       if (g && g.type === 1 && tools.gridShown) grid.set(g, box, false, g.color, g.alpha)
       else grid.set(null, box, false)
     })
@@ -422,13 +425,15 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     })
     if (area && pts.length >= 3 && h && dist(scr(pts[0]!), scr(h)) <= 12) group.addLayer(dot(pts[0]!, 8, 'mn-close'))
     const hk = tools.hoverPointKey
-    if (hk && tools.dKind === 'point') { const m = map.featureItems.markers.find((x) => x.key === hk); if (m) group.addLayer(dot({ x: m.x, y: m.y }, pointR(m.style?.pointSize ?? 'sm') + 4, 'mn-hotpt')) }
-    if (h && tools.dKind === 'point') { // 落笔前的预览 = 落笔后真实点的样子（同大小、同颜色、同细边和投影）× 60% 透明 + 一圈细虚线；吸不吸附都一样，吸附只决定位置
-      const r = pointR(st.pointSize ?? 'md'), k = 2 ** lf.getZoom()
+    if (hk && tools.dKind === 'point') { // 画点模式压在已有点上：和别处完全一样的临时聚焦
+      const m = map.featureItems.markers.find((x) => x.key === hk)
+      if (m) { const color = pointLook(colorMap(map.sceneLayers).get(m.layerId) ?? '#8A3529', m.style, 1).fillColor; for (const l of focusLayers(ll({ x: m.x, y: m.y }), color, m.style?.pointSize, lf.getZoom(), svg)) group.addLayer(l) }
+    }
+    if (h) { // 落笔前的预览（点 / 线 / 面一个样）：一个半透明的实心点，不带圈、不带虚线；点 = 落笔后真实点的大小和颜色，线 / 面 = 顶点大小；吸不吸附都一样，吸附只决定位置
+      const point = tools.dKind === 'point', r = point ? pointR(st.pointSize ?? 'md') : 4, k = 2 ** lf.getZoom()
       group.addLayer(dot({ x: h.x, y: h.y + 1.5 / k }, r + 0.5, 'mn-ghostpin-shadow'))
       const g = dot(h, r, 'mn-ghostpin'); group.addLayer(g); tint(g, { fill: color })
-      group.addLayer(dot(h, r + 4, 'mn-ghostring'))
-    } else if (h && tools.snapHit) { group.addLayer(dot(h, 7, 'mn-snap')); group.addLayer(dot(h, 2, 'mn-snapdot')) }
+    }
   }
 
   function drawSelection(): void {
@@ -446,8 +451,6 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
       for (const part of shape.parts) for (const p of part) for (const l of softSelectLayers(ll(p), color, m?.style?.pointSize, lf.getZoom(), svg)) group.addLayer(l)
     }
     if (shape.kind !== 'point') for (const v of vertexList(g, f.toPx)) group.addLayer(dot(v.pt, 5, 'mn-selvx'))
-    const h = tools.hover
-    if (dragView.value && tools.snapHit && h) { group.addLayer(dot(h, 7, 'mn-snap')); group.addLayer(dot(h, 2, 'mn-snapdot')) }
   }
 
   const svgIcon = (cls: string, inner: string, size: number): L.DivIcon => L.divIcon({ className: cls, html: `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`, iconSize: [size, size] })

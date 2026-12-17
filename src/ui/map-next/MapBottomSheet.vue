@@ -30,7 +30,7 @@ const picked = computed(() => {
 })
 const nearN = computed(() => nearbyGroups(map.nearbyVisible, map.sceneLayers.map((l) => ({ id: l.id, name: l.name })), { width: width.value, grid: grid.value }, { off: new Set(map.ui?.nearby[map.current?._id ?? '']?.off ?? []), query: '' }).total)
 const radiusText = computed(() => { const u = radiusUnit(grid.value); return `${unitValueText(radiusToDisplay(map.radiusSaved, width.value, map.cellPx, map.current?.height ?? undefined), u.per)}${u.label === '% 图宽' ? '%' : u.label}` })
-const where = computed(() => map.chain[0] ?? '')
+const where = computed(() => map.liveChain[0] ?? '')
 const locked = computed(() => (tools.active ? PARTY_PAUSED(toolDef(tools.active).label) : ''))
 const canMove = computed(() => !map.readOnly && !tools.active && !map.placeBlocker && !!picked.value)
 let startY = 0

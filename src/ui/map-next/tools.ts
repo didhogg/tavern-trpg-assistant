@@ -197,7 +197,7 @@ export const useMapTools = defineStore('map-tools', () => {
   function drawClick(raw: Pt, o: { alt: boolean; touch: boolean; toFirst: number | null }): void {
     if (dMode.value === 'select') return
     const p = snapped(raw, o.alt)
-    if (dKind.value === 'point') { write('point', [p]); return }
+    if (dKind.value === 'point') { finished(write('point', [p])); return }
     if (dKind.value === 'area' && dPts.value.length >= 3 && o.toFirst !== null && nearStart(o.toFirst, o.touch)) { finishStroke(); return }
     dRedo.value = []
     dPts.value = [...dPts.value, p]
@@ -214,8 +214,16 @@ export const useMapTools = defineStore('map-tools', () => {
   function finishStroke(): void {
     const kind = dKind.value
     if (kind === 'point' || dMode.value === 'select' || !canFinish(kind, dPts.value.length)) return
-    write(kind, dPts.value)
+    const key = write(kind, dPts.value)
     dPts.value = []; dRedo.value = []
+    finished(key)
+  }
+  /** 画完一个要素（点 / 线 / 面一视同仁）：自动切到 [选择] 并选中刚画好的这一个，顶栏 / 下栏 / 右栏和在 [选择] 里点它完全一样。 */
+  function finished(key: string | null): void {
+    if (!key) return
+    hover.value = null; snapHit.value = false; hoverPointKey.value = null
+    setDrawMode('select')
+    selectFeature(key)
   }
   /** [取消本笔] / 第 1 次 Esc：静默清掉未闭合的点，留在工具里。 */
   const cancelStroke = (): void => { dPts.value = []; dRedo.value = [] }

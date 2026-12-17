@@ -802,6 +802,14 @@ export const useMapStore = defineStore('map', () => {
     return s ? positionChain(scenesIn(view.value, atlasOf(s)), allLayers.value, p!) : []
   }
   const chain = computed(() => chainFor(party.value ?? undefined))
+  /** 拖队伍图钉时「现在松手会落在哪」（只是界面瞬时状态，不写任何东西）：右栏「在：…」据此实时回显。 */
+  const dragPreview = ref<{ point: Point; at?: string } | null>(null)
+  /** 右栏 / 下栏摘要显示的位置链：拖图钉中 = 假如松手会在哪；平时 = 真实位置。 */
+  const liveChain = computed(() => {
+    const d = dragPreview.value, s = current.value, lv = level.value
+    if (!d || !s || !lv) return chain.value
+    return chainFor({ scene: s._id, level: lv._id, point: { x: d.point.x, y: d.point.y }, ...(d.at ? { at: d.at } : {}) } as PositionData)
+  })
   function choose(who: string, jump = false) {
     if (!local.value || !subjects.value.some(s => s.who === who)) return
     stopPicking()
@@ -1308,6 +1316,6 @@ export const useMapStore = defineStore('map', () => {
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
-    featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, missingRows, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
+    dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, missingRows, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })

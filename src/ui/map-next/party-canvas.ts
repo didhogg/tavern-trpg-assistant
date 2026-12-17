@@ -13,10 +13,10 @@ import { useToastStore } from '../../stores/toast'
 import { useMapStore } from '../../stores/map'
 import { calibratedGrid, radiusUnit, unitValueText } from './nearby-view'
 import { useMapNav } from './nav'
-import { hoverRow } from './party-hover'
+import { focusKey, hoverRow } from './party-hover'
 import { snapPlace } from './party-snap'
-import { softSelectLayers } from './point-select'
-import { hitFeature } from './tool-select'
+import { focusLayers, softSelectLayers } from './point-select'
+import { hitFeature, hitMarker } from './tool-select'
 import { useMapTools } from './tools'
 import { colorMap, pointLook } from './vector'
 
@@ -29,7 +29,7 @@ function pinIcon(): L.DivIcon {
   const el = document.createElement('span')
   el.className = 'mn-pin'
   const d = /d="([^"]+)"/.exec(ICONS['map-pin-fill'] ?? '')?.[1] ?? ''
-  el.innerHTML = `<svg class="mn-pin__svg" viewBox="40 16 176 224" width="${PIN_W}" height="${PIN_H}" aria-hidden="true"><circle class="mn-pin__core" cx="128" cy="104" r="34"/><path class="mn-pin__drop" d="${d}"/></svg><span class="mn-pin__tag">队伍</span>`
+  el.innerHTML = `<svg class="mn-pin__svg" viewBox="40 16 176 224" width="${PIN_W}" height="${PIN_H}" aria-hidden="true"><circle class="mn-pin__core" cx="128" cy="104" r="34"/><path class="mn-pin__drop" d="${d}"/></svg><span class="mn-pin__tag">队伍</span><i class="mn-pin__shadow"></i>`
   return L.divIcon({ html: el, className: 'mn-pin-wrap', iconSize: [PIN_W, PIN_H], iconAnchor: [PIN_W / 2, PIN_H] })
 }
 const bubbleIcon = (text: string): L.DivIcon => {
@@ -71,8 +71,7 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
   const ringGroup = L.layerGroup().addTo(lf)
   const selGroup = L.layerGroup().addTo(lf)
   const pulseGroup = L.layerGroup().addTo(lf)
-  const snapMark = L.circleMarker([0, 0], { renderer: pulseSvg, interactive: false, radius: 13, className: 'mn-snap', pane: 'mn-pulse' })
-  const sceneW = (): number => map.current?.width ?? 0
+    const sceneW = (): number => map.current?.width ?? 0
   const scale = (): number => 2 ** lf.getZoom()
   let alt = false
   const onAlt = (e: KeyboardEvent): void => { alt = e.altKey }
@@ -84,19 +83,32 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
   let dragging = false
   /** 工具激活时画布上不显示任何代表队伍位置的东西（图钉、参考圈、磁吸高亮）；退出工具后回来。 */
   const pinPoint = (): Pt | null => (map.partyMarker && !tools.active ? map.partyMarker : null)
-  const showSnap = (p: Pt | null): void => { if (p) { snapMark.setLatLng(ll(p)); if (!lf.hasLayer(snapMark)) snapMark.addTo(lf) } else snapMark.remove() }
+  const pinEl = (): Element | null | undefined => pin?.getElement()?.querySelector('.mn-pin')
+  /** 被吸中的点 = 走统一的「临时聚焦」样式；图钉“咔哒”下沉贴近；右栏「在：…」实时回显。at 空 = 取消。 */
+  function showSnap(p: Pt | null, at?: string): void {
+    const on = !!(p && at && map.featureItems.markers.some((x) => x.key === at))
+    hoverRow.snap = on ? at! : null
+    pinEl()?.classList.toggle('is-snapped', on)
+  }
   const candidate = (p: Pt, free: boolean) => snapPlace(map.featureItems.markers, p, scale(), free)
   function ensurePin(p: Pt): void {
     if (!pin) {
       pin = L.marker(ll(p), { icon: pinIcon(), pane: 'mn-party', draggable: true, keyboard: false, riseOnHover: false, autoPan: false }).addTo(lf)
       pin.on('click', () => { map.clearSelection(); map.select('party', map.focused.who) })
-      pin.on('dragstart', () => { dragging = true })
-      pin.on('drag', () => { if (pin) showSnap(candidate(pt(pin.getLatLng()), alt).at ? candidate(pt(pin.getLatLng()), alt).point : null) })
+      pin.on('dragstart', () => { dragging = true; pinEl()?.classList.add('is-lifted') })
+      pin.on('drag', () => {
+        if (!pin) return
+        const s = candidate(pt(pin.getLatLng()), alt)
+        if (s.at) pin.setLatLng(ll(s.point)) // 针尖吸到圆心
+        map.dragPreview = { point: s.point, ...(s.at ? { at: s.at } : {}) }
+        showSnap(s.at ? s.point : null, s.at)
+      })
       pin.on('dragend', () => {
         if (!pin) return
         dragging = false
         const raw = pt(pin.getLatLng()), s = candidate(raw, alt)
-        showSnap(null)
+        showSnap(null); map.dragPreview = null
+        pinEl()?.classList.remove('is-lifted')
         try { map.placeParty(s.point, s.at) } catch (e) { toast.push('error', `没能移动队伍：${e instanceof Error ? e.message : String(e)}`) }
         const cur = pinPoint(); if (cur && pin) pin.setLatLng(ll(cur)) // 成功 = 已是新位置；失败 = 弹回原处
       })
@@ -157,7 +169,13 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
   }
   function syncPulse(): void {
     pulseGroup.clearLayers()
-    if (hoverRow.key) outline(pulseGroup, pulseSvg, hoverRow.key, 'mn-pulse')
+    const key = focusKey()
+    if (!key) return
+    const m = map.featureItems.markers.find((x) => x.key === key)
+    if (m) { // 点：统一的临时聚焦（不画脉冲环）
+      const color = pointLook(colorMap(map.sceneLayers).get(m.layerId) ?? '#8A3529', m.style, 1).fillColor
+      for (const l of focusLayers(ll({ x: m.x, y: m.y }), color, m.style?.pointSize, lf.getZoom(), pulseSvg, pulseSvg.options.pane)) l.addTo(pulseGroup)
+    } else outline(pulseGroup, pulseSvg, key, 'mn-pulse') // 线 / 面：沿用轮廓脉冲
   }
 
   // ───────── 输入：放置、单击选中、双击进子图 ─────────
@@ -190,12 +208,23 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
     lf.setZoomAround(e.latlng, Math.min(lf.getMaxZoom(), lf.getZoom() + (e.originalEvent.shiftKey ? -1 : 1)))
   }
   function onMove(e: L.LeafletMouseEvent): void {
-    if (!map.local?.ui.picking || map.pickRequest || tools.active) { if (!dragging) showSnap(null); return }
+    if (!map.local?.ui.picking || map.pickRequest || tools.active) {
+      if (!dragging) showSnap(null)
+      // 平时（没有工具、不在放置）：鼠标指着点 = 统一的临时聚焦 + 手型光标
+      if (!tools.active && !map.local?.ui.picking && !dragging) {
+        const h = hitMarker(map.featureItems, pt(e.latlng), scale(), touch(e))
+        const k = h?.key ?? null
+        if (hoverRow.cv !== k) { hoverRow.cv = k; host.dataset.cursor = k ? 'pointer' : '' }
+      } else if (hoverRow.cv) hoverRow.cv = null
+      return
+    }
+    hoverRow.cv = null
     const s = candidate(pt(e.latlng), e.originalEvent.altKey)
-    showSnap(s.at ? s.point : null)
+    showSnap(s.at ? s.point : null, s.at)
   }
-  const onOut = (): void => { if (!dragging) showSnap(null) }
-  lf.on('zoomend', syncSelection) // 点的选中画法跟缩放档（低缩放时点会缩小）
+  const onOut = (): void => { if (!dragging) showSnap(null); if (hoverRow.cv) { hoverRow.cv = null; if (!tools.active) host.dataset.cursor = '' } }
+  const onZoom = (): void => { syncSelection(); syncPulse() }
+  lf.on('zoomend', onZoom) // 点的选中画法跟缩放档（低缩放时点会缩小）
   lf.on('click', onClick).on('dblclick', onDbl).on('mousemove', onMove).on('mouseout', onOut)
 
   scope.run(() => {
@@ -203,7 +232,7 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
     watch([() => map.partyMarker, () => map.selected, () => tools.active, () => map.readOnly, () => tools.placing, () => map.current?._id, () => map.level?._id], syncPin, { immediate: true, flush: 'post' })
     watch([() => map.partyMarker, () => tools.active, () => map.radius, () => map.adjusting, () => map.fadeRing, () => map.cellPx, () => map.current?._id], syncRing, { immediate: true, flush: 'post' })
     watch([() => map.selected, () => map.featureItems, () => map.hiddenKeys, () => tools.active, () => tools.dMode, () => map.sceneLayers], syncSelection, { immediate: true, flush: 'post' })
-    watch(() => [hoverRow.key, map.featureItems], syncPulse, { immediate: true, flush: 'post' })
+    watch(() => [hoverRow.key, hoverRow.cv, hoverRow.snap, map.featureItems], syncPulse, { immediate: true, flush: 'post' })
     // 切图 / 选中别的对象：参考圈收掉（设计：一直留到选中他物或切图）
     watch(() => map.current?._id, () => { map.adjusting = false; map.fadeRing = false; map.radiusPreview = null })
     watch(() => map.selected, (s) => { if (s && s.kind !== 'party') map.fadeRing = false })
@@ -212,9 +241,9 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
   return {
     destroy() {
       scope.stop()
-      lf.off('click', onClick).off('dblclick', onDbl).off('mousemove', onMove).off('mouseout', onOut).off('zoomend', syncSelection)
+      lf.off('click', onClick).off('dblclick', onDbl).off('mousemove', onMove).off('mouseout', onOut).off('zoomend', onZoom)
       window.removeEventListener('keydown', onAlt); window.removeEventListener('keyup', onAlt); host.removeEventListener('pointermove', onPointer, true)
-      pin?.remove(); pin = null; snapMark.remove()
+      pin?.remove(); pin = null; hoverRow.snap = null; hoverRow.cv = null
       host.classList.remove('is-placing', 'is-placing-pick')
     },
   }

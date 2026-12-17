@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 右栏 / 极窄下栏里的内容（设计 D01、D20、§4.5）：平时 = 队伍卡 + 附近区；点了画布上的对象 = 对象详情（点空白 / [×] 回来）。
+// 右栏 / 极窄下栏里的内容（设计 D01、D20、§4.5）：队伍卡永远在最上面；它下面平时 = 附近区，点了画布上的对象 = 对象详情顶替附近区（点空白 / [×] 回来）。
 import { computed } from 'vue'
 import { useMapStore } from '../../stores/map'
 import NearbyPanel from './NearbyPanel.vue'
@@ -14,10 +14,8 @@ const detailKey = computed(() => { const s = map.selected; return s && s.kind !=
 
 <template>
   <div class="mn-right" data-testid="map-right">
+    <PartyCard :mode="mode" />
     <ObjectDetail v-if="detailKey" :key="detailKey" :feature-key="detailKey" />
-    <template v-else>
-      <PartyCard :mode="mode" />
-      <NearbyPanel :mode="mode" />
-    </template>
+    <NearbyPanel v-else :mode="mode" />
   </div>
 </template>

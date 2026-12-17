@@ -12,3 +12,13 @@ export function softSelectLayers(center: L.LatLngExpression, color: string, size
     L.circleMarker(center, { ...base, radius: r, className: 'mn-sel-body', color: POINT_EDGE, weight: 1.5, fillColor: color, fillOpacity: 1 }),
   ]
 }
+
+/** 点的「临时聚焦」（悬停画布 / 悬停列表 / 拖图钉吸中 / 画点命中已有点，全部共用）：本体 ×1.2 放大 + 贴身 2px 暖金细边（外边缘 = 本体边，零外扩）+ 加深投影；150ms 缩放进入。 */
+export function focusLayers(center: L.LatLngExpression, color: string, size: keyof typeof POINT_PX | undefined, zoom: number, renderer: L.Renderer, pane?: string): L.Layer[] {
+  const r = POINT_PX[size ?? 'sm'] * pointScale(2 ** zoom) * 1.2
+  const base = { renderer, interactive: false, ...(pane ? { pane } : {}) }
+  return [
+    L.circleMarker(center, { ...base, radius: r + 1, className: 'mn-focus-shadow', stroke: false }),
+    L.circleMarker(center, { ...base, radius: Math.max(1, r - 1), className: 'mn-focus-body', color: '#FFD36B', weight: 2, fillColor: color, fillOpacity: 1 }),
+  ]
+}

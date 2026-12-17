@@ -9,8 +9,8 @@ import { drawItems, featureName, nameColumnTaken, readLayers, type MapLayer } fr
 import { ICONS } from '../../src/ui/kit/icons'
 import { sanitizeUi } from '../../src/stores/map-view'
 import { categoryLabel, distanceOnly, distanceText, nearbyGroups, parseUnitValue, radiusUnit, unitValueText, type NearbyCtx } from '../../src/ui/map-next/nearby-view'
-import { geomOfLayer, matchRows, triOf } from '../../src/ui/map-next/feature-model'
-import { snapPlace } from '../../src/ui/map-next/party-snap'
+import { ITEM_PAGE, geomOfLayer, itemsOf, matchItems, matchRows, nameHit, triOf } from '../../src/ui/map-next/feature-model'
+import { SNAP_PX, snapPlace, snapPx } from '../../src/ui/map-next/party-snap'
 import { detailProps } from '../../src/ui/map-next/detail-props'
 import type { NearbyRow } from '../../src/core/map/nearby'
 import type { GridSpec } from '../../src/core/map/grid'
@@ -174,6 +174,18 @@ describe('左栏要素：几何、搜索、组头三态', () => {
     expect(triOf(['a', 'b'], new Set(['a', 'b']))).toBe('off')
     expect(triOf(['a', 'b'], new Set(['a']))).toBe('mixed')
   })
+  it('图层下面的要素行：键 = 图层/要素编号，空名字叫「未命名」，按名字搜', () => {
+    const layer = { id: 'L1', name: '手画 · 地点', kind: 'place', fields: { name: 'name' }, features: [{ id: 'f1', geometry: null, properties: { name: '呵欠门旅店' } }, { id: 'f2', geometry: null, properties: {} }, { id: 'f3', geometry: null, properties: { name: '黑杖塔' } }] } as unknown as Parameters<typeof itemsOf>[0]
+    const items = itemsOf(layer)
+    expect(items.map((i) => i.key)).toEqual(['L1/f1', 'L1/f2', 'L1/f3'])
+    expect(items[0]!.name).toBe('呵欠门旅店')
+    expect(items[1]!.name.length).toBeGreaterThan(0)
+    expect(matchItems(items, '塔').map((i) => i.key)).toEqual(['L1/f3'])
+    expect(matchItems(items, '  ').length).toBe(3)
+    expect(nameHit('酒馆与旅店', '旅')).toBe(true)
+    expect(nameHit('道路', '旅')).toBe(false)
+    expect(ITEM_PAGE).toBe(50)
+  })
 })
 
 describe('半径框外的单位', () => {
@@ -200,6 +212,12 @@ describe('队伍落点磁吸', () => {
   it('≤16 屏幕像素吸到最近的地点，更远不吸；缩放不同，吸附的场景距离不同', () => {
     expect(snapPlace(ms, { x: 104, y: 100 }, 1, false)).toEqual({ point: { x: 100, y: 100 }, at: 'L/a' })
     expect(snapPlace(ms, { x: 107, y: 100 }, 1, false)).toEqual({ point: { x: 110, y: 100 }, at: 'L/b' })
+    // 远景（< 0.3×）收紧到 9px、只吸最近的那一个；≥ 0.6× 仍是 16px
+    expect(snapPx(1)).toBe(SNAP_PX); expect(snapPx(0.6)).toBe(SNAP_PX); expect(snapPx(0.3)).toBe(9); expect(snapPx(0.16)).toBe(9)
+    expect(snapPx(0.45)).toBeGreaterThan(9); expect(snapPx(0.45)).toBeLessThan(SNAP_PX)
+    const dense = [{ key: 'L/a', x: 100, y: 100 }, { key: 'L/b', x: 106, y: 100 }]
+    expect(snapPlace(dense, { x: 105, y: 100 }, 0.16, false).at).toBe('L/b')
+    expect(snapPlace(dense, { x: 175, y: 100 }, 0.16, false).at).toBeUndefined() // 9px / 0.16 = 56 场景像素以外不吸
     expect(snapPlace(ms, { x: 130, y: 100 }, 1, false)).toEqual({ point: { x: 130, y: 100 } })
     expect(snapPlace(ms, { x: 130, y: 100 }, 0.5, false).at).toBe('L/b') // 缩小一半：16 屏幕像素 = 32 场景像素
   })

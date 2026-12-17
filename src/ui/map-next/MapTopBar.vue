@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 地图顶栏（设计 §4.3 / D06）：40px 单行，宽 / 中窄 / 极窄三档降级。
 // [←][→] 导航历史（纯内存 50 步）、面包屑（直属一层下拉）、搜地点（范围 ▾）、[eye 全知▾]（灰禁占位）、[＋ 添加地图]。[地图管理] 属 3A，不画。
-import { nextTick, ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import MapCrumb from './MapCrumb.vue'
@@ -11,13 +11,15 @@ import { useMapNav } from './nav'
 import { openNewBlank } from './open-new-blank'
 import { ADD_MAP, EYE_TIP, READ_ONLY_TIP } from './texts'
 
-defineProps<{ tier: Tier }>()
+const props = defineProps<{ tier: Tier }>()
 const map = useMapStore()
 const nav = useMapNav()
 const searching = ref(false)
 const box = ref<InstanceType<typeof MapSearchBox> | null>(null)
 async function openSearch(): Promise<void> { searching.value = true; await nextTick(); box.value?.focus() }
 function closeSearch(): void { searching.value = false }
+// 窗口拉宽到宽屏档（搜索框本来就摆在顶栏里的档位）：窄屏的整行搜索形态自动退回宽屏的正常顶栏，不停留在整行搜索里
+watch(() => props.tier, (t) => { if (t === 'wide' && searching.value) closeSearch() })
 const sightLabel = (): string => (map.local?.sight === 'limited' ? '限知' : '全知')
 defineExpose({ closeSearch, isSearching: () => searching.value })
 </script>
