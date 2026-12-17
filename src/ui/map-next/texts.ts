@@ -21,3 +21,16 @@ export const NO_MAPS = '当前战役还没有地图'
 export const NO_MAPS_CRUMB = '暂无地图'
 export const NO_MAPS_WHERE = '暂无地图'
 export const NO_MAPS_NEARBY = '添加地图后查看'
+// M3 工具（D03-M3 第 9 条）：灰禁提示与半成品保护文案，只在这里写一份
+export const TOOL_NO_BASE = '添加底图后可用'
+export const TOOL_UNSUPPORTED = '当前格式暂不支持画布显示'
+export const TOOL_RO_DRAW = '只读模式下无法画图（另一个窗口正在使用助手）'
+export const TOOL_RO_GRID = '只读模式下无法校准网格（另一个窗口正在使用助手）'
+export const TOOL_DATA_DRAW = '添加底图后可画图'
+export const TOOL_DATA_GRID = '添加底图后可校准网格'
+/** 六边形网格 1B 不开放校准（设计只规定方格；文案待设计确认） */
+export const TOOL_HEX_GRID = '当前是六边形网格，暂不支持在此校准'
+export const SNAP_NEED_GRID = '当前地图未校准网格，无法开启吸附'
+export const PROTECT_STROKE = { title: '有未完成的绘制', discard: '放弃未完成部分并离开', keep: '继续编辑' } as const
+export const PROTECT_GRID = { title: '网格校准尚未应用', body: '你调整的网格位置和比例还没有应用。现在离开会放弃这次调整，恢复到调整前的设置。', discard: '放弃调整并离开', keep: '继续校准' } as const
+export const protectStrokeBody = (n: number): string => `你正在画的这一笔还没有完成（此前画完的内容都已自动保存）。现在离开会丢弃还没画完的 ${n} 个点，且无法找回。`

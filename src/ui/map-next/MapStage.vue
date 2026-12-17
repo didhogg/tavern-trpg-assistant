@@ -3,7 +3,7 @@
 //   none  = C1 战役完全没有地图 → 可点主方框「添加地图」
 //   blank = C5 空白图 → 静默方框「这张地图还没有底图」
 //   base  = 有底图 / 仅数据 / 暂不可绘 → 画布宿主（图片、矢量、C9 提示卡），楼层条（≥2 层）与顶左轻条
-import { computed, ref } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
 import { baseOf } from '../../core/map/base'
 import { gridOf } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
@@ -14,6 +14,8 @@ import MapFloorStrip from './MapFloorStrip.vue'
 import MapNotices from './MapNotices.vue'
 import { useMapNav } from './nav'
 import MapToolPill from './MapToolPill.vue'
+import ToolBench from './ToolBench.vue'
+import { useMapTools } from './tools'
 import { scaleText, type ScaleKind, type Tier, BREAK_SCALE_SHORT } from './layout'
 import { openNewBlank } from './open-new-blank'
 import { ADD_MAP, ADD_MAP_SUB, BLANK_SUB, BLANK_TITLE, LOCATE_TIP, NO_BASE_TIP, READ_ONLY_LINES, READ_ONLY_TIP } from './texts'
@@ -22,6 +24,7 @@ const props = defineProps<{ tier: Tier; width: number; mode: 'none' | 'blank' | 
 defineEmits<{ toggleTools: [] }>()
 const map = useMapStore()
 const nav = useMapNav()
+const tools = useMapTools()
 const canvasOn = computed(() => props.mode === 'base' && !!map.current && !!map.level)
 const canvas = ref<InstanceType<typeof MapCanvas> | null>(null)
 const phase = ref<'loading' | 'ready' | 'file-missing' | 'net-failed' | 'unsupported'>('loading')
@@ -38,6 +41,8 @@ const scaleKind = computed<ScaleKind>(() => {
   if (g?.calibrated) return { kind: 'grid', label: `${g.distance}${g.units}/格` }
   return map.level && baseOf(map.level).kind === 'canvas' ? { kind: 'no-ratio' } : { kind: 'uncalibrated' }
 })
+watchEffect(() => tools.setEnv({ mode: props.mode, phase: phase.value, viewportReady: viewportReady.value, hasVector: hasVec.value, canvasW: props.width, narrow: props.tier === 'narrow' }))
+const gridLink = computed(() => !tools.active && tools.availability('grid').ok)
 const scale = computed(() => scaleText(viewportReady.value ? zoom.value.factor : null, scaleKind.value, props.width))
 const short = computed(() => props.width < BREAK_SCALE_SHORT)
 const zoomBtns = computed(() => [
@@ -48,7 +53,7 @@ const zoomBtns = computed(() => [
 </script>
 
 <template>
-  <div class="mn-stage" data-testid="map-stage" :data-mode="mode">
+  <div class="mn-stage" data-testid="map-stage" :data-mode="mode" :data-bench="tier === 'narrow' && tools.active && tools.benchOpen ? 'float' : undefined">
     <div v-if="mode !== 'base'" class="mn-stage__center">
       <template v-if="mode === 'none'">
         <MapCard icon="map-trifold" :title="ADD_MAP" :sub="ADD_MAP_SUB" :disabled="map.readOnly" :reason="READ_ONLY_TIP" testid="map-card-add" @pick="openNewBlank()" />
@@ -63,7 +68,8 @@ const zoomBtns = computed(() => [
       <button v-for="z in zoomBtns" :key="z.label" class="mn-zoom__btn" type="button" :disabled="!z.on" :title="noBase ? NO_BASE_TIP : z.label" :aria-label="z.label" :data-testid="`map-zoom-${z.icon}`" @click="z.run()"><Icon :name="z.icon" :size="16" /></button>
     </div>
     <MapFloorStrip v-if="canvasOn && map.level && map.levels.length >= 2" :levels="map.levels" :current="map.level._id" @pick="nav.go({ scene: map.current!._id, level: $event }, 'floor')" />
-    <div class="mn-scale" :class="{ 'is-short': short }" data-testid="map-scale"><span>{{ scale }}</span></div>
+    <div class="mn-scale" :class="{ 'is-short': short, 'is-link': gridLink }" :role="gridLink ? 'button' : undefined" :tabindex="gridLink ? 0 : undefined" :title="gridLink ? '校准网格（G）' : undefined" data-testid="map-scale" @click="gridLink && tools.select('grid')" @keydown.enter="gridLink && tools.select('grid')"><span>{{ scale }}</span></div>
+    <ToolBench v-if="tier === 'narrow' && tools.active && tools.benchOpen" float :main-h="0" />
     <button class="mn-locate" type="button" disabled :title="noBase ? NO_BASE_TIP : LOCATE_TIP" aria-label="居中" data-testid="map-locate"><Icon name="crosshair-simple" :size="18" /></button>
   </div>
 </template>

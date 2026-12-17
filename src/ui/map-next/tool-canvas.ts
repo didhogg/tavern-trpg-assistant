@@ -1,0 +1,289 @@
+// 画布上的工具层（设计 D03-M3 第 3–5 条）：网格线、测距线与名牌、落笔过程、网格校准样格框；以及这些工具的鼠标 / 触屏输入。
+// 颜色、线宽全交给 CSS（类名 mn-*），这里只管几何。坐标：场景像素 x 向右 y 向下；Leaflet 简单坐标系用 [-y, x]。
+import L from 'leaflet'
+import { effectScope, watch, watchEffect } from 'vue'
+import type { Pt } from '../../core/map/grid'
+import { useMapStore } from '../../stores/map'
+import { toolDef } from './tool-sets'
+import { boxSide } from './tool-calibrate'
+import { segmentText } from './tool-measure'
+import { useMapTools } from './tools'
+
+const ll = (p: Pt): L.LatLngExpression => [-p.y, p.x]
+const pt = (l: L.LatLng): Pt => ({ x: l.lng, y: -l.lat })
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y)
+
+/** 方格线图层：按视口只画看得见的线，格子太密（<3px）不画。 */
+class GridLines extends L.Layer {
+  private canvas: HTMLCanvasElement | null = null
+  private spec: { size: number; shiftX: number; shiftY: number } | null = null
+  private bounds = { w: 0, h: 0 }
+  private preview = false
+  constructor(private paneName: string) { super() }
+  set(spec: { size: number; shiftX: number; shiftY: number } | null, bounds: { w: number; h: number }, preview: boolean, color?: string, alpha?: number): void {
+    this.spec = spec; this.bounds = bounds; this.preview = preview; this.color = color; this.alpha = alpha
+    this.draw()
+  }
+  private color?: string
+  private alpha?: number
+  onAdd(map: L.Map): this {
+    const c = L.DomUtil.create('canvas', 'mn-gridlines') as HTMLCanvasElement
+    c.style.position = 'absolute'; c.style.pointerEvents = 'none'
+    map.getPane(this.paneName)!.appendChild(c)
+    this.canvas = c
+    map.on('move zoom resize viewreset', this.draw, this)
+    this.draw()
+    return this
+  }
+  onRemove(map: L.Map): this {
+    map.off('move zoom resize viewreset', this.draw, this)
+    this.canvas?.remove(); this.canvas = null
+    return this
+  }
+  private draw = (): void => {
+    const map = this._map, c = this.canvas
+    if (!map || !c) return
+    const sz = map.getSize(), dpr = window.devicePixelRatio || 1
+    c.width = Math.round(sz.x * dpr); c.height = Math.round(sz.y * dpr)
+    c.style.width = `${sz.x}px`; c.style.height = `${sz.y}px`
+    L.DomUtil.setPosition(c, map.containerPointToLayerPoint([0, 0]))
+    const ctx = c.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, c.width, c.height)
+    const s = this.spec, { w, h } = this.bounds
+    if (!s || !w || !h) return
+    const k = 2 ** map.getZoom()
+    if (s.size * k < 3) return
+    const css = getComputedStyle(map.getContainer())
+    const stroke = this.preview ? css.getPropertyValue('--primary').trim() || '#8a3529' : this.color || css.getPropertyValue('--text').trim() || '#3a2c1c'
+    ctx.scale(dpr, dpr)
+    ctx.strokeStyle = stroke
+    ctx.globalAlpha = this.preview ? 0.45 : this.alpha ?? 0.3
+    ctx.lineWidth = 1
+    const a = map.latLngToContainerPoint([0, 0]), b = map.latLngToContainerPoint([-h, w])
+    ctx.beginPath()
+    const ox = -s.shiftX, oy = -s.shiftY
+    const first = (o: number): number => o + Math.ceil((0 - o) / s.size) * s.size
+    for (let x = first(ox); x <= w; x += s.size) { const px = Math.round(a.x + x * k) + 0.5; ctx.moveTo(px, Math.max(0, a.y)); ctx.lineTo(px, Math.min(sz.y, b.y)) }
+    for (let y = first(oy); y <= h; y += s.size) { const py = Math.round(a.y + y * k) + 0.5; ctx.moveTo(Math.max(0, a.x), py); ctx.lineTo(Math.min(sz.x, b.x), py) }
+    ctx.stroke()
+  }
+}
+
+const label = (text: string, cls: string, dx: number, dy: number): L.DivIcon => {
+  const el = document.createElement('span')
+  el.className = `mn-tl ${cls}`
+  el.textContent = text
+  el.style.setProperty('--dx', `${dx}px`); el.style.setProperty('--dy', `${dy}px`)
+  return L.divIcon({ html: el, className: 'mn-tl-wrap', iconSize: [0, 0] })
+}
+
+export interface ToolCanvas { destroy(): void }
+
+export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
+  const tools = useMapTools()
+  const map = useMapStore()
+  const scope = effectScope()
+  lf.createPane('mn-base').style.zIndex = '300' // 底图图片（比 Leaflet 默认的 overlayPane 低，网格线才能夹在底图和要素之间）
+  const gridPane = lf.createPane('mn-grid'); gridPane.style.zIndex = '350'; gridPane.style.pointerEvents = 'none'
+  const toolPane = lf.createPane('mn-tools'); toolPane.style.zIndex = '450'; toolPane.style.pointerEvents = 'none'
+  const svg = L.svg({ pane: 'mn-tools', padding: 0.5 })
+  const grid = new GridLines('mn-grid').addTo(lf)
+  const group = L.layerGroup().addTo(lf)
+
+  const sceneBox = (): { w: number; h: number } => ({ w: map.current?.width ?? 0, h: map.current?.height ?? 0 })
+  const scr = (p: Pt): L.Point => lf.latLngToContainerPoint(ll(p))
+  const inScene = (p: Pt): Pt => { const { w, h } = sceneBox(); return w && h ? { x: Math.min(w, Math.max(0, p.x)), y: Math.min(h, Math.max(0, p.y)) } : p }
+
+  tools.registerBridge({ center: () => pt(lf.getCenter()), toScreen: (p) => { const c = scr(p); return { x: c.x, y: c.y } } })
+
+  // ───────── 视口变化 → 重算屏幕相关标注 ─────────
+  let raf = 0
+  const bump = (): void => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; tools.viewTick += 1 }) }
+  lf.on('move zoom resize', bump)
+
+  // ───────── 输入：点击 / 悬停 / 双击（测距与画图） ─────────
+  let last: { x: number; y: number; t: number } | null = null
+  const onClick = (e: L.LeafletMouseEvent): void => {
+    const t = tools.active
+    if (!t || t === 'grid' || tools.spaceDown) return
+    const oe = e.originalEvent as MouseEvent & { pointerType?: string }
+    const now = Date.now()
+    const dbl = !!last && now - last.t < 450 && dist(last, e.containerPoint) < 6
+    last = { x: e.containerPoint.x, y: e.containerPoint.y, t: now }
+    if (dbl) return // 双击的第二下：不再加点，由 dblclick 收尾
+    const p = inScene(pt(e.latlng))
+    if (t === 'measure') { tools.measureClick(p); return }
+    const first = tools.dPts[0]
+    const toFirst = first && tools.dKind === 'area' ? dist(scr(first), e.containerPoint) : null
+    tools.drawClick(p, { alt: oe.altKey, touch: oe.pointerType === 'touch' || matchMedia('(pointer: coarse)').matches, toFirst })
+  }
+  const onDbl = (): void => {
+    if (tools.spaceDown) return
+    if (tools.active === 'measure' && tools.mMode === 'poly') tools.finishMeasure()
+    else if (tools.active === 'draw') tools.finishStroke()
+  }
+  let mv: { p: Pt; alt: boolean } | null = null
+  let mraf = 0
+  const onMove = (e: L.LeafletMouseEvent): void => {
+    const t = tools.active
+    if (t !== 'measure' && t !== 'draw') return
+    mv = { p: inScene(pt(e.latlng)), alt: (e.originalEvent as MouseEvent).altKey }
+    if (!mraf) mraf = requestAnimationFrame(() => { mraf = 0; if (!mv) return; tools.hover = t === 'draw' ? tools.snapped(mv.p, mv.alt) : mv.p })
+  }
+  const onOut = (): void => { mv = null; tools.hover = null; tools.snapHit = false }
+  lf.on('click', onClick).on('dblclick', onDbl).on('mousemove', onMove).on('mouseout', onOut)
+
+  // ───────── T4：拖样格框 / 拖四角 ─────────
+  type Hit = { kind: 'move' } | { kind: 'corner'; i: 0 | 1 | 2 | 3 } | null
+  const corners = (): L.Point[] | null => {
+    const c = tools.calib
+    if (!c) return null
+    const s = boxSide(c)
+    return [{ x: c.boxX, y: c.boxY }, { x: c.boxX + s, y: c.boxY }, { x: c.boxX + s, y: c.boxY + s }, { x: c.boxX, y: c.boxY + s }].map(scr)
+  }
+  const hitTest = (cp: L.Point, touch: boolean): Hit => {
+    const cs = corners()
+    if (!cs) return null
+    const r = touch ? 18 : 12
+    for (let i = 0; i < 4; i++) if (dist(cs[i]!, cp) <= r) return { kind: 'corner', i: i as 0 | 1 | 2 | 3 }
+    const xs = cs.map((c) => c.x), ys = cs.map((c) => c.y)
+    if (cp.x >= Math.min(...xs) && cp.x <= Math.max(...xs) && cp.y >= Math.min(...ys) && cp.y <= Math.max(...ys)) return { kind: 'move' }
+    return null
+  }
+  const container = lf.getContainer()
+  const rel = (e: PointerEvent): L.Point => { const r = container.getBoundingClientRect(); return L.point(e.clientX - r.left, e.clientY - r.top) }
+  let drag: { hit: NonNullable<Hit>; from: Pt; id: number } | null = null
+  const onDown = (e: PointerEvent): void => {
+    if (tools.active !== 'grid' || tools.spaceDown || e.button > 0) return
+    const hit = hitTest(rel(e), e.pointerType === 'touch')
+    if (!hit) return
+    e.stopPropagation(); e.preventDefault() // 不让地图把它当平移
+    lf.dragging.disable()
+    drag = { hit, from: pt(lf.containerPointToLatLng(rel(e))), id: e.pointerId }
+    window.addEventListener('pointermove', onDragMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp)
+  }
+  const onDragMove = (e: PointerEvent): void => {
+    if (!drag || e.pointerId !== drag.id) return
+    const p = pt(lf.containerPointToLatLng(rel(e)))
+    if (drag.hit.kind === 'move') { tools.dragBox(p.x - drag.from.x, p.y - drag.from.y); drag.from = p } else tools.dragCorner(drag.hit.i, p)
+  }
+  const onUp = (): void => {
+    drag = null; lf.dragging.enable()
+    window.removeEventListener('pointermove', onDragMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp)
+  }
+  const onHoverBox = (e: PointerEvent): void => {
+    if (tools.active !== 'grid' || drag) return
+    const h = hitTest(rel(e), false)
+    host.dataset.cursor = !h ? '' : h.kind === 'move' ? 'move' : h.i % 2 === 0 ? 'nwse' : 'nesw'
+  }
+  container.addEventListener('pointerdown', onDown, true)
+  container.addEventListener('pointermove', onHoverBox)
+
+  scope.run(() => {
+    watchEffect(() => { // 激活工具时双击不再缩放地图（双击留给「完成本笔」）
+      if (tools.active === 'measure' || tools.active === 'draw') lf.doubleClickZoom.disable(); else lf.doubleClickZoom.enable()
+      host.dataset.tool = tools.active ?? ''
+      host.dataset.space = tools.spaceDown ? 'true' : ''
+      if (tools.active !== 'grid') host.dataset.cursor = ''
+    })
+
+    // 网格线：T4 里画预览，平时画存档里的方格（本图「网格显示」开着才画）
+    watchEffect(() => {
+      const box = sceneBox()
+      const g = map.grid
+      if (tools.preview) { grid.set(tools.preview, box, true); return }
+      if (g && g.type === 1 && tools.gridShown) grid.set(g, box, false, g.color, g.alpha)
+      else grid.set(null, box, false)
+    })
+
+    // 测距 + 落笔：每次状态变化整组重画（点很少）
+    watchEffect(() => {
+      void tools.viewTick
+      group.clearLayers()
+      const t = tools.active
+      if (t === 'measure') drawMeasure()
+      else if (t === 'draw') drawStroke()
+      else if (t === 'grid') drawBox()
+    })
+
+    // 命名条要跟着画布走
+    watch(() => [tools.viewTick, tools.rename?.pt] as const, () => { const r = tools.rename; if (r) { const s = scr(r.pt); r.screen = { x: s.x, y: s.y } } })
+  })
+
+  const path = (pts: Pt[], cls: string, extra: L.PolylineOptions = {}): L.Polyline => L.polyline(pts.map(ll), { renderer: svg, interactive: false, className: cls, ...extra })
+  const dot = (p: Pt, r: number, cls: string): L.CircleMarker => L.circleMarker(ll(p), { renderer: svg, interactive: false, radius: r, className: cls })
+  const sizeNow = (): L.Point => lf.getSize()
+
+  function drawMeasure(): void {
+    const pts = tools.mPts
+    if (!pts.length) return
+    if (pts.length >= 2) { group.addLayer(path(pts, 'mn-sh')); group.addLayer(path(pts, 'mn-ln')) }
+    const h = tools.hover
+    if (!tools.mDone && h) { group.addLayer(path([pts[pts.length - 1]!, h], 'mn-rb')) }
+    pts.forEach((p, i) => group.addLayer(dot(p, tools.mDone && i === pts.length - 1 ? 5 : 4, tools.mDone && i === pts.length - 1 ? 'mn-vx-end' : 'mn-vx')))
+    if (pts.length >= 3) { // ≥2 段：每段中点偏 10px 标短读数（段太短 <42px 隐去）
+      for (let i = 1; i < pts.length; i++) {
+        const a = scr(pts[i - 1]!), b = scr(pts[i]!)
+        const len = dist(a, b)
+        if (len < 42) continue
+        const nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len
+        const mid = { x: (pts[i - 1]!.x + pts[i]!.x) / 2, y: (pts[i - 1]!.y + pts[i]!.y) / 2 }
+        group.addLayer(L.marker(ll(mid), { interactive: false, keyboard: false, pane: 'mn-tools', icon: label(segmentText(pts[i - 1]!, pts[i]!, map.gridOn, map.current?.width ?? 0), 'mn-tl--seg', nx * 10, ny * 10) }))
+      }
+    }
+    const live = tools.mLive
+    if (live.length >= 2 && tools.mText) { // 总长气泡：终点右上偏 (12,-12)，贴边翻转
+      const end = live[live.length - 1]!
+      const c = scr(end), s = sizeNow()
+      const flipX = c.x > s.x - 150, flipY = c.y < 44
+      group.addLayer(L.marker(ll(end), { interactive: false, keyboard: false, pane: 'mn-tools', icon: label(tools.mText, `mn-tl--total${flipX ? ' is-left' : ''}${flipY ? ' is-below' : ''}`, flipX ? -12 : 12, flipY ? 12 : -12) }))
+    }
+  }
+
+  function drawStroke(): void {
+    const pts = tools.dPts, h = tools.hover
+    const area = tools.dKind === 'area'
+    if (area && pts.length >= 3) group.addLayer(L.polygon(pts.map(ll), { renderer: svg, interactive: false, className: 'mn-poly' }))
+    if (pts.length >= 2) { group.addLayer(path(pts, 'mn-sh mn-sh--draw')); group.addLayer(path(pts, 'mn-ln')) }
+    if (pts.length && h) group.addLayer(path([pts[pts.length - 1]!, h], 'mn-rb'))
+    pts.forEach((p, i) => {
+      if (i === pts.length - 1) group.addLayer(dot(p, 8, 'mn-halo'))
+      group.addLayer(dot(p, i === pts.length - 1 ? 5 : 4, 'mn-vx'))
+    })
+    if (area && pts.length >= 3 && h && dist(scr(pts[0]!), scr(h)) <= 12) group.addLayer(dot(pts[0]!, 8, 'mn-close'))
+    if (h && tools.snapHit) { group.addLayer(dot(h, 7, 'mn-snap')); group.addLayer(dot(h, 2, 'mn-snapdot')) }
+    else if (h && tools.dKind === 'point') group.addLayer(dot(h, 5, 'mn-ghostpin'))
+  }
+
+  function drawBox(): void {
+    const c = tools.calib
+    if (!c) return
+    const s = boxSide(c)
+    const ring = [{ x: c.boxX, y: c.boxY }, { x: c.boxX + s, y: c.boxY }, { x: c.boxX + s, y: c.boxY + s }, { x: c.boxX, y: c.boxY + s }]
+    group.addLayer(L.polygon(ring.map(ll), { renderer: svg, interactive: false, className: 'mn-box-sh' }))
+    group.addLayer(L.polygon(ring.map(ll), { renderer: svg, interactive: false, className: 'mn-box' }))
+    const mid = { x: c.boxX + s / 2, y: c.boxY + s / 2 }, arm = Math.min(s / 2, 24 / 2 ** lf.getZoom())
+    group.addLayer(path([{ x: mid.x - arm, y: mid.y }, { x: mid.x + arm, y: mid.y }], 'mn-cross'))
+    group.addLayer(path([{ x: mid.x, y: mid.y - arm }, { x: mid.x, y: mid.y + arm }], 'mn-cross'))
+    if (c.box === 3) for (const k of [1, 2]) {
+      group.addLayer(path([{ x: c.boxX + (s / 3) * k, y: c.boxY }, { x: c.boxX + (s / 3) * k, y: c.boxY + s }], 'mn-box-guide'))
+      group.addLayer(path([{ x: c.boxX, y: c.boxY + (s / 3) * k }, { x: c.boxX + s, y: c.boxY + (s / 3) * k }], 'mn-box-guide'))
+    }
+    for (const p of ring) group.addLayer(L.marker(ll(p), { interactive: false, keyboard: false, pane: 'mn-tools', icon: L.divIcon({ className: 'mn-handle', iconSize: [12, 12] }) }))
+  }
+  void toolDef
+
+  return {
+    destroy(): void {
+      scope.stop()
+      lf.off('move zoom resize', bump).off('click', onClick).off('dblclick', onDbl).off('mousemove', onMove).off('mouseout', onOut)
+      container.removeEventListener('pointerdown', onDown, true)
+      container.removeEventListener('pointermove', onHoverBox)
+      onUp()
+      cancelAnimationFrame(raf); cancelAnimationFrame(mraf)
+      tools.registerBridge(null)
+      group.remove(); grid.remove()
+    },
+  }
+}

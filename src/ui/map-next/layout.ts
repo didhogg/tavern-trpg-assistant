@@ -116,3 +116,11 @@ export function scaleText(factor: number | null, scale: ScaleKind, w: number): s
   const z = `${factor.toFixed(2).replace(/\.?0+$/, '')}×`
   return `${z} │ ${label}`
 }
+
+/** 底部工具工作台（D03-M3 第 2 条）：展开默认 136px，可拖高 96 ~ min(260, 45% 主区高)，且上方画布保底 140；收起条 30px。 */
+export const BENCH_DEFAULT = 136
+export const BENCH_MIN = 96
+export const BENCH_FOLDED = 30
+export const BENCH_STAGE_MIN = 140
+export const benchMax = (mainH: number): number => Math.max(BENCH_MIN, Math.min(260, Math.floor(mainH * 0.45), mainH - BENCH_STAGE_MIN))
+export const clampBench = (h: number, mainH: number): number => Math.min(benchMax(mainH), Math.max(BENCH_MIN, Math.round(h)))

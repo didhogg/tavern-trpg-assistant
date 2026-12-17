@@ -5,8 +5,10 @@ import { computed, ref } from 'vue'
 import { baseOf } from '../../core/map/base'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
+import { useMapTools } from './tools'
 
 const map = useMapStore()
+const tools = useMapTools()
 const busy = ref(false)
 const failed = ref('')
 const hasVector = computed(() => { const i = map.featureItems; return i.regions.length + i.streets.length + i.markers.length > 0 })
@@ -18,6 +20,9 @@ const needBuild = computed(() => {
   if (!sc) return [] as string[]
   return [...map.sourceErrors.entries()].filter(([id, e]) => e.needsBuild && map.mapSources.some((s) => s.id === id && s.uses.some((u) => u.scene === sc))).map(([id]) => id)
 })
+/** 工具轻提示（D03-M3 第 1 条）：画线 / 面落笔中的操作提示；窄画布上 T1 的读数与 [去校准] 移到这里。 */
+const strokeHint = computed(() => (tools.strokeN > 0 ? `已点 ${tools.strokeN} 处 · 双击/Enter 完成 · Backspace 退点` : ''))
+const measureHint = computed(() => (tools.active === 'measure' && tools.env.canvasW < 460 && tools.mText ? `总长 ${tools.mText}${tools.snapAvail ? '' : '（比例未校准）'}` : ''))
 const misaligned = computed(() => !!map.current && !!map.level && (map.mismatchLevels.get(map.current._id)?.get(map.level._id)?.length ?? 0) > 0)
 
 async function rebuild(): Promise<void> {
@@ -28,7 +33,9 @@ async function rebuild(): Promise<void> {
 </script>
 
 <template>
-  <div v-if="dataOnly || needBuild.length || misaligned" class="mn-notices" data-testid="map-notices">
+  <div v-if="dataOnly || needBuild.length || misaligned || strokeHint || measureHint" class="mn-notices" data-testid="map-notices">
+    <p v-if="strokeHint" class="mn-notice" data-testid="map-notice-stroke"><Icon name="info" :size="14" />{{ strokeHint }}</p>
+    <p v-if="measureHint" class="mn-notice" data-testid="map-notice-measure"><Icon name="ruler" :size="14" />{{ measureHint }}<button v-if="!tools.snapAvail" class="mn-notice__btn" type="button" data-testid="map-notice-calibrate" @click="tools.select('grid')">去校准</button></p>
     <p v-if="dataOnly" class="mn-notice" data-testid="map-notice-data"><Icon name="info" :size="14" />仅数据画布（共 {{ dataCount }} 份数据）</p>
     <p v-if="needBuild.length" class="mn-notice is-warn" data-testid="map-notice-cache">
       <Icon name="warning" :size="14" /><span>{{ busy ? '正在重新读取…' : failed ? `读取失败：${failed}` : '部分原始图层需要重新读取后才能在画布显示' }}</span>

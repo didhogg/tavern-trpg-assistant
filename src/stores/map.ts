@@ -156,13 +156,14 @@ export const useMapStore = defineStore('map', () => {
    * 切图 / 切层 / 放位置前先问当前工具（P8-3 A2，设计 v5 D03-0）：外壳（ui/map/tool-exit.ts）登记。
    * 返回 true = 可以马上做（没在用工具，或工具没有半成品、已退出）；false = 外壳去问了，玩家确认后它会再跑一遍 run。
    */
-  const toolGate = shallowRef<((run: () => void) => boolean) | null>(null)
-  const gated = (run: () => void): boolean => { const g = toolGate.value; return !g || !ui.value?.tool || g(run) }
+  type GateKind = 'scene' | 'level' | 'atlas' | 'pick'
+  const toolGate = shallowRef<((run: () => void, kind: GateKind) => boolean) | null>(null)
+  const gated = (run: () => void, kind: GateKind = 'scene'): boolean => { const g = toolGate.value; return !g || !ui.value?.tool || g(run, kind) }
   function open(sceneId: string): void {
     const st = local.value
     const s = byId.value.get(sceneId)
     if (!st || !s) return
-    if (sceneId !== current.value?._id && !gated(() => open(sceneId))) return
+    if (sceneId !== current.value?._id && !gated(() => open(sceneId), 'scene')) return
     const a = atlasOf(s)
     st.scene = sceneId
     st.atlas = a
@@ -172,7 +173,7 @@ export const useMapStore = defineStore('map', () => {
   function loadAtlas(id: string): void {
     const st = local.value
     if (!st || !atlasList.value.some((a) => a._id === id)) return
-    if (id !== atlasId.value && !gated(() => loadAtlas(id))) return
+    if (id !== atlasId.value && !gated(() => loadAtlas(id), 'atlas')) return
     // 先记下当前集正在看的图（旧存档迁移来的、或从没点过树的，本机还没记过）
     if (atlasId.value && current.value) st.lastScene[atlasId.value] = current.value._id
     const list = scenesIn(view.value, id)
@@ -186,7 +187,7 @@ export const useMapStore = defineStore('map', () => {
   function openLevel(levelId: string): void {
     const st = local.value, s = current.value
     if (!st || !s) return
-    if (levelId !== level.value?._id && !gated(() => openLevel(levelId))) return
+    if (levelId !== level.value?._id && !gated(() => openLevel(levelId), 'level')) return
     st.levels[s._id] = levelId
   }
   function setSight(sight: 'full' | 'limited'): void { if (local.value) local.value.sight = sight }
@@ -224,7 +225,7 @@ export const useMapStore = defineStore('map', () => {
   function startPicking(next?: PickRequest): void {
     if (!ui.value || placeBlocker.value || readOnly.value) return
     // 正在用工具 = 当成「切换」：先过半成品检查（驾驶员 12-16），放位置和工具不同时接收点击
-    if (!gated(() => startPicking(next))) return
+    if (!gated(() => startPicking(next), 'pick')) return
     stopPicking()
     request.value = next ?? null
     ui.value.picking = true
@@ -806,6 +807,7 @@ export const useMapStore = defineStore('map', () => {
   function movePosition(change: PositionChange, who: string, mode: 'move' | 'radius' | 'undo' = 'move') {
     const state = local.value
     if (!state || readOnly.value) throw new Error('当前无法修改位置')
+    if (ui.value?.tool) throw new Error('正在使用工具，队伍已锁定')
     for (const p of change.positions) {
       const scene = sceneOrThrow(p.scene)
       const floor = p.level ? levelsOf(scene).find(l => l._id === p.level) : initialLevelOf(scene)

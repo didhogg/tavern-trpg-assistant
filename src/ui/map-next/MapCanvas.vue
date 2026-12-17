@@ -11,6 +11,8 @@ import { useMapStore } from '../../stores/map'
 import { useMapNav } from './nav'
 import Icon from '../kit/Icon.vue'
 import { THIN_OVER, colorMap, extentOf, padExtent, ringsOf, thin } from './vector'
+import { attachToolCanvas, type ToolCanvas } from './tool-canvas'
+import ToolRename from './ToolRename.vue'
 
 const props = defineProps<{ scene: SceneData; level: LevelData }>()
 const emit = defineEmits<{ zoom: [state: { factor: number; canIn: boolean; canOut: boolean }]; phase: [p: Phase] }>()
@@ -20,6 +22,8 @@ const map = useMapStore()
 const app = useAppStore()
 const nav = useMapNav()
 const host = ref<HTMLElement | null>(null)
+const rootEl = ref<HTMLElement | null>(null)
+let toolCanvas: ToolCanvas | null = null
 const phase = ref<Phase>('loading')
 const slow = ref(false)
 const overlayOn = ref(false)
@@ -153,8 +157,7 @@ async function show(url: string, w: number, h: number, keep: boolean): Promise<v
   if (!lf) return
   overlay?.remove()
   const b = L.latLngBounds([-h, 0], [0, w])
-  overlay = L.imageOverlay(url, b, { interactive: false }).addTo(lf)
-  overlay.bringToBack()
+  overlay = L.imageOverlay(url, b, { interactive: false, pane: 'mn-base' }).addTo(lf)
   overlayOn.value = true
   setHome(b, MARGIN, keep)
   drawVector()
@@ -194,6 +197,7 @@ onMounted(() => {
   lf = L.map(host.value, { crs: L.CRS.Simple, zoomControl: false, attributionControl: false, zoomSnap: 0, zoomDelta: 0.5, minZoom: -20, maxZoom: 20, // 先放宽上下限，适应窗口的缩放级才不会被默认的 0 截住
     wheelPxPerZoomLevel: 140, maxBoundsViscosity: 0.85, doubleClickZoom: true, preferCanvas: true, renderer: L.canvas({ padding: 0.5, tolerance: 12 }) })
   lf.setView([0, 0], 0)
+  toolCanvas = attachToolCanvas(lf, rootEl.value ?? host.value)
   lf.on('zoom', report)
   lf.on('zoomend', () => { if (map.featureItems.markers.length > THIN_OVER) drawDots() })
   lf.on('moveend zoomend', () => { report(); saveCamera() })
@@ -225,12 +229,13 @@ watch(() => nav.pendingFocus, takeFocus)
 watch(() => map.focus?.n, () => { const f = map.focus; if (lf && f) lf.panTo(toLL(f.x, f.y), { animate: true }) })
 onMounted(() => { nav.cameraGetter = readCamera })
 onBeforeUnmount(() => { if (nav.cameraGetter === readCamera) nav.cameraGetter = null })
-onBeforeUnmount(() => { token++; clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); ro?.disconnect(); tip.remove(); lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
+onBeforeUnmount(() => { token++; clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); ro?.disconnect(); tip.remove(); toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
 </script>
 
 <template>
-  <div class="mn-canvas" :class="{ 'is-data': !overlayOn }" :data-phase="phase" :data-scene="sceneId" :data-vector="hasVector ? 'true' : 'false'" data-testid="map-canvas">
+  <div ref="rootEl" class="mn-canvas" :class="{ 'is-data': !overlayOn }" :data-phase="phase" :data-scene="sceneId" :data-vector="hasVector ? 'true' : 'false'" data-testid="map-canvas">
     <div ref="host" class="mn-canvas__leaflet" />
+    <ToolRename />
     <div v-if="phase === 'loading' && slow" class="mn-canvas__loading" role="status" data-testid="map-canvas-loading"><span class="mn-spin" aria-hidden="true" />正在加载地图底图…</div>
     <div v-if="phase === 'file-missing' || phase === 'net-failed'" class="mn-canvas__fail" data-testid="map-canvas-fail" :data-kind="phase">
       <div class="mn-card is-static">
