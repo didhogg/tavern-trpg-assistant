@@ -520,7 +520,7 @@ export const useMapTools = defineStore('map-tools', () => {
       if (t === 'measure' && k === 'Backspace' && mPending.value) { measureUndo(); return true }
       if (t === 'draw' && strokeN.value && k === 'Backspace') { popPoint(); return true }
       if (t === 'draw' && dMode.value === 'select' && sel.value) { deleteSelected(); return true }
-      return false
+      return k === 'Backspace' // 工具在用时 Backspace 归工具：没有可撤的点也吞掉（WebKit 里它会触发浏览器「后退」，把整个插件页卸掉）
     }
     if (mod && k.toLowerCase() === 'z') {
       const redo = e.shiftKey
