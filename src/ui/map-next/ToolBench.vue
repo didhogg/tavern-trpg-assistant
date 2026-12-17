@@ -19,8 +19,8 @@ const tools = useMapTools()
 const def = computed(() => toolDef(tools.active!))
 const folded = computed(() => !tools.benchOpen)
 const max = computed(() => benchMax(props.mainH))
-/** 默认高：多数工具 136；网格参数两行字段要 150 才不裁（设计：内容自适应 116–160 附近）。 */
-const defaultH = computed(() => (tools.active === 'grid' ? 150 : BENCH_DEFAULT))
+/** 默认高：多数工具 136；网格参数宽画布两行字段要 150、窄画布（字段折成三行）要 204 才不裁（设计：内容自适应 116–160 附近）。 */
+const defaultH = computed(() => (tools.active === 'grid' ? (tools.env.canvasW < 460 ? 204 : 150) : BENCH_DEFAULT))
 const height = computed(() => (folded.value ? BENCH_FOLDED : clampBench(map.local?.benchHeight ?? defaultH.value, props.mainH)))
 const kindText = computed(() => DRAW_KINDS.find((k) => k.kind === tools.dKind)!.label)
 const lines = computed(() => segmentLines(tools.mPts, map.gridOn, map.current?.width ?? 0))
