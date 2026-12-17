@@ -1,7 +1,9 @@
 // M3 工具的纯计算：工具集、测距读数、画图、网格校准（设计 D02-C / D03 / D03-M3）。
+import type { Geometry } from 'geojson'
 import { describe, expect, it } from 'vitest'
 import type { GridSpec } from '../../src/core/map/grid'
-import { canFinish, defaultName, snapDraw, toGeometry } from '../../src/ui/map-next/tool-draw'
+import { DRAW_CATS, DRAW_MODES, canFinish, defaultName, prefixOf, snapDraw, toGeometry } from '../../src/ui/map-next/tool-draw'
+import { hitFeature, nearestVertex, pxShape, shifted, vertexList, withVertex } from '../../src/ui/map-next/tool-select'
 import { ERR, initialCalib, nudge, resizeBox, shiftOf, textOf, toPatch, validate, withBox, withField } from '../../src/ui/map-next/tool-calibrate'
 import { measureText, segmentLines } from '../../src/ui/map-next/tool-measure'
 import { BUILTIN_SETS, MIN_ONE_TOOL, blankPrefs, copySet, createSet, deleteSet, moveTool, renameSet, sanitizePrefs, setNameError, toggleTool } from '../../src/ui/map-next/tool-sets'
@@ -113,4 +115,61 @@ describe('网格校准', () => {
     expect(nudge(c, '-', false)!.size).toBe(69.5)
     expect(nudge(c, 'a', false)).toBeNull()
   })
+})
+
+describe('T2 选择：命中、顶点、拖移（设计 D03 T2 分支 0）', () => {
+  const items = {
+    markers: [{ key: 'L/m', layerId: 'L', id: 'm', name: '酒馆', categoryId: '', x: 100, y: 100, opacity: 1 }],
+    streets: [{ key: 'L/r', layerId: 'L', id: 'r', name: '路', points: [[0, 200], [300, 200]] as Array<[number, number]>, river: false, opacity: 1 }],
+    regions: [
+      { key: 'L/big', layerId: 'L', id: 'big', name: '大', polygons: [[[0, 0], [400, 0], [400, 400], [0, 400], [0, 0]] as Array<[number, number]>], geometry: { type: 'Polygon' as const, coordinates: [[[0, 0], [400, 0], [400, 400], [0, 400], [0, 0]]] }, color: '', opacity: 1 },
+      { key: 'L/small', layerId: 'L', id: 'small', name: '小', polygons: [[[250, 250], [350, 250], [350, 350], [250, 350], [250, 250]] as Array<[number, number]>], geometry: { type: 'Polygon' as const, coordinates: [[[250, 250], [350, 250], [350, 350], [250, 350], [250, 250]]] }, color: '', opacity: 1 },
+    ],
+  }
+  const id = (x: number, y: number): [number, number] => [x, y]
+  it('点标记优先于线，线优先于面，叠着的面取最小的；点空白什么也不中', () => {
+    expect(hitFeature(items, { x: 104, y: 103 }, 1)).toBe('L/m')
+    expect(hitFeature(items, { x: 50, y: 203 }, 1)).toBe('L/r')
+    expect(hitFeature(items, { x: 300, y: 300 }, 1)).toBe('L/small')
+    expect(hitFeature(items, { x: 50, y: 50 }, 1)).toBe('L/big')
+    expect(hitFeature(items, { x: 500, y: 500 }, 1)).toBeNull()
+  })
+  it('命中半径按屏幕像素算：放大 2 倍后同样的屏幕距离对应更小的场景距离', () => {
+    expect(hitFeature(items, { x: 100, y: 108 }, 1)).toBe('L/m')
+    expect(hitFeature(items, { x: 100, y: 108 }, 4)).not.toBe('L/m')
+  })
+  const poly: Geometry = { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]] }
+  it('面的闭合收尾点不单列顶点；拖起点时收尾点一起动', () => {
+    const vs = vertexList(poly, id)
+    expect(vs.map((v) => v.ref.join())).toEqual(['0,0', '0,1', '0,2', '0,3'])
+    const g = withVertex(poly, [0, 0], [-5, -5]) as Extract<Geometry, { type: 'Polygon' }>
+    expect(g.coordinates[0]![0]).toEqual([-5, -5])
+    expect(g.coordinates[0]![4]).toEqual([-5, -5])
+    expect((poly as Extract<Geometry, { type: 'Polygon' }>).coordinates[0]![0]).toEqual([0, 0]) // 原几何不被改
+  })
+  it('整体平移经图层坐标换算：经纬度图层也按场景像素移动', () => {
+    const toPx = (lng: number, lat: number): [number, number] => [lng * 10, -lat * 10]
+    const fromPx = (x: number, y: number): [number, number] => [x / 10, 0 - y / 10]
+    const line: Geometry = { type: 'LineString', coordinates: [[1, 1], [2, 2]] }
+    const moved = shifted(line, 20, 10, toPx, fromPx) as Extract<Geometry, { type: 'LineString' }>
+    expect(moved.coordinates).toEqual([[3, 0], [4, 1]])
+    expect(pxShape(line, toPx).parts[0]).toEqual([{ x: 10, y: -10 }, { x: 20, y: -20 }])
+  })
+  it('最近顶点只在屏幕半径内才算', () => {
+    const vs = vertexList(poly, id)
+    expect(nearestVertex(vs, { x: 9, y: 1 }, 4)?.ref.join()).toBe('0,1') // 放大 4 倍：屏幕 12px = 场景 3px
+    expect(nearestVertex(vs, { x: 5, y: 5 }, 4)).toBeNull()
+  })
+})
+
+describe('T2 / T1 设计对齐 5e2d5469', () => {
+  it('画图类别只有手画·地点 / 道路·河流 / 区块·地势，不再有「自定义」，默认名前缀对应', () => {
+    expect(DRAW_CATS.point).toEqual(['place'])
+    expect(DRAW_CATS.line).toEqual(['road', 'river'])
+    expect(DRAW_CATS.area).toEqual(['region', 'terrain'])
+    expect(prefixOf('point', 'place')).toBe('新地点')
+    expect(prefixOf('line', 'river')).toBe('新河流')
+    expect(prefixOf('area', 'terrain')).toBe('新地势')
+  })
+  it('T2 子操作最左固定是选择', () => { expect(DRAW_MODES.map((m) => m.mode)).toEqual(['select', 'point', 'line', 'area']) })
 })

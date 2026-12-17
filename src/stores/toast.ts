@@ -41,12 +41,12 @@ export const useToastStore = defineStore('toast', () => {
     timers.set(id, timer)
   }
 
-  function push(kind: ToastKind, message: string, undoOrOptions?: (() => void | Promise<void>) | { undo?: () => void | Promise<void>; actions?: ToastAction[] }): number {
+  function push(kind: ToastKind, message: string, undoOrOptions?: (() => void | Promise<void>) | { undo?: () => void | Promise<void>; actions?: ToastAction[]; ms?: number }): number {
     const id = nextId++
-    const options = typeof undoOrOptions === 'function' ? { undo: undoOrOptions } : (undoOrOptions ?? {})
+    const { ms, ...options } = typeof undoOrOptions === 'function' ? { undo: undoOrOptions } : (undoOrOptions ?? {}) as { undo?: () => void | Promise<void>; actions?: ToastAction[]; ms?: number }
     toasts.value = [...toasts.value, { id, kind, message, ...options }]
     while (toasts.value.length > MAX_TOASTS) dismiss(toasts.value[0].id)
-    start(id, TOAST_MS[kind])
+    start(id, ms ?? TOAST_MS[kind])
     return id
   }
 

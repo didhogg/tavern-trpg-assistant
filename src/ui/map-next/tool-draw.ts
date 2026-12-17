@@ -10,12 +10,15 @@ export const DRAW_KINDS: readonly { kind: DrawKind; label: string; icon: string 
   { kind: 'area', label: '面', icon: 'polygon' },
 ]
 /** 每种几何能写进的真实图层类别（drawFeature 的 kind）；第一个是默认。 */
-export const DRAW_CATS: Record<DrawKind, readonly LayerKind[]> = { point: ['place', 'custom'], line: ['road', 'river', 'custom'], area: ['region', 'terrain', 'custom'] }
+export const DRAW_CATS: Record<DrawKind, readonly LayerKind[]> = { point: ['place'], line: ['road', 'river'], area: ['region', 'terrain'] }
+/** T2 的子操作：最左固定是 [选择]（快捷键 V），后面才是点 / 线 / 面。 */
+export type DrawMode = 'select' | DrawKind
+export const DRAW_MODES: readonly { mode: DrawMode; label: string; icon: string }[] = [{ mode: 'select', label: '选择', icon: 'cursor' }, ...DRAW_KINDS.map((k) => ({ mode: k.kind as DrawMode, label: k.label, icon: k.icon }))]
 export const MIN_POINTS: Record<DrawKind, number> = { point: 1, line: 2, area: 3 }
 const NAME_PREFIX: Record<DrawKind, Partial<Record<LayerKind, string>>> = {
-  point: { place: '新地点', custom: '新标记' },
-  line: { road: '新道路', river: '新河流', custom: '新线条' },
-  area: { region: '新区块', terrain: '新地势', custom: '新区域' },
+  point: { place: '新地点' },
+  line: { road: '新道路', river: '新河流' },
+  area: { region: '新区块', terrain: '新地势' },
 }
 export const prefixOf = (kind: DrawKind, cat: LayerKind): string => NAME_PREFIX[kind][cat] ?? '新要素'
 /** 默认名：同层里「前缀 N」的最大 N + 1（允许重名，不拦截）。 */

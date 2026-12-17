@@ -38,7 +38,7 @@ function onHistoryKey(e: KeyboardEvent): void {
   if (modal.isOpen || !root.value?.isConnected) return
   e.preventDefault()
   const dir = e.key === 'ArrowLeft' ? nav.back : nav.forward
-  void tools.guardLeave().then((ok) => { if (ok) dir() }) // 工具里有半成品：先过 D03-0
+  dir() // 工具里有半成品：由 store 的 gated 放行并闪轻提示，不弹窗
 }
 // 工具快捷键（M / D / G、Esc 阶梯、Enter、Backspace、Ctrl+Z、方向键、Space）；输入框 / 弹窗 / 下拉里一律让位
 function onToolKey(e: KeyboardEvent): void { if (root.value?.isConnected && tools.onKey(e)) { e.preventDefault(); e.stopPropagation() } }
@@ -80,10 +80,14 @@ function togglePill(): void {
 }
 
 // 极窄下栏三态
-const sheetState = computed<SheetState>(() => local.value?.sheetState ?? 'half')
+// 极窄悬浮工作台展开期间，下栏临时折成 40px 摘要条（不写记忆）：退出工具 / 收起小窗后自动恢复；用户亲手展开下栏就不再强折
+const squeeze = computed(() => tier.value === 'narrow' && !!tools.active && tools.benchOpen)
+const sheetOverride = ref(false)
+watch(squeeze, (v) => { sheetOverride.value = v }, { immediate: true })
+const sheetState = computed<SheetState>(() => (sheetOverride.value ? 'collapsed' : local.value?.sheetState ?? 'half'))
 const sheetH = computed(() => sheetHeight(sheetState.value, size.h, local.value?.sheetRatio ?? null))
-function setSheet(s: SheetState): void { if (local.value) local.value.sheetState = s }
-function setRatio(r: number): void { if (local.value) { local.value.sheetRatio = Math.round(r * 1000) / 1000; local.value.sheetState = r >= 0.64 ? 'expanded' : 'half' } }
+function setSheet(s: SheetState): void { sheetOverride.value = false; if (local.value) local.value.sheetState = s }
+function setRatio(r: number): void { sheetOverride.value = false; if (local.value) { local.value.sheetRatio = Math.round(r * 1000) / 1000; local.value.sheetState = r >= 0.64 ? 'expanded' : 'half' } }
 
 // 工具工作台的高度上限要量主区自己的高度；极窄悬浮小窗展开时把下栏折回 40px，给画布留视野（D03-M3 第 2 条）
 const mainEl = ref<HTMLElement | null>(null)
@@ -92,7 +96,6 @@ let mro: ResizeObserver | undefined
 onMounted(() => { mro = new ResizeObserver(() => { mainH.value = Math.round(mainEl.value?.clientHeight ?? 0) }) })
 watch(mainEl, (el) => { mro?.disconnect(); if (el) mro?.observe(el) })
 onBeforeUnmount(() => mro?.disconnect())
-watch(() => tier.value === 'narrow' && !!tools.active && tools.benchOpen, (open) => { if (open && sheetState.value === 'expanded') setSheet('collapsed') })
 
 const rightStyle = computed(() => ({ width: sides.value.rightW + 'px' }))
 </script>

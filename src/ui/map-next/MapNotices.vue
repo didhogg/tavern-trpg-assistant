@@ -21,7 +21,7 @@ const needBuild = computed(() => {
   return [...map.sourceErrors.entries()].filter(([id, e]) => e.needsBuild && map.mapSources.some((s) => s.id === id && s.uses.some((u) => u.scene === sc))).map(([id]) => id)
 })
 /** 工具轻提示（D03-M3 第 1 条）：画线 / 面落笔中的操作提示；窄画布上 T1 的读数与 [去校准] 移到这里。 */
-const strokeHint = computed(() => (tools.strokeN > 0 ? `已点 ${tools.strokeN} 处 · 双击/Enter 完成 · Backspace 退点` : ''))
+const strokeHint = computed(() => (tools.strokeN > 0 ? `已点 ${tools.strokeN} 处 · 双击/Enter 完成 · Backspace/Ctrl+Z 撤上一点` : ''))
 const measureHint = computed(() => (tools.active === 'measure' && tools.env.canvasW < 460 && tools.mText ? `总长 ${tools.mText}${tools.snapAvail ? '' : '（比例未校准）'}` : ''))
 const misaligned = computed(() => !!map.current && !!map.level && (map.mismatchLevels.get(map.current._id)?.get(map.level._id)?.length ?? 0) > 0)
 

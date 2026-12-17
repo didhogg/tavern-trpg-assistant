@@ -96,6 +96,7 @@ button.mn-card:disabled span { color: inherit; }
 /* 分隔：相邻工具之间 1×14 短竖线；分组之间 1×16 略深短竖线；都不触顶底 */
 .mn-pill__tsep { flex: none; width: 1px; height: 14px; margin: 0 1px; background: color-mix(in srgb, var(--line) 75%, transparent); }
 .mn-pill__gsep { flex: none; width: 1px; height: 16px; margin: 0 1px; background: var(--line-ctrl); }
+.mn-pill__dot { flex: none; width: 1px; height: 12px; margin: 0 3px; background: var(--line-ctrl); }
 .mn-pill__body[data-narrow='true'] .mn-pod--tool { width: 28px; padding: 0; }
 @keyframes mn-pill-in { from { clip-path: inset(0 100% 0 0 round 999px); } to { clip-path: inset(0 0 0 0 round 999px); } }
 .mn-zoom { position: absolute; z-index: 4; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
@@ -305,6 +306,7 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-pod.is-primary { background: var(--primary); color: var(--on-primary, #fff9f0); box-shadow: none; font-weight: var(--fw-semibold); }
 .mn-pod.is-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, black); }
 .mn-pod.is-dim { opacity: 0.6; }
+.mn-pod.is-danger { color: var(--danger-text, var(--danger, #a3352a)); }
 .mn-pill__arrow { flex: none; width: 14px; height: 26px; display: inline-grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--text2); }
 .mn-pill__body--active .mn-pod--tool { padding: 0 8px; }
 .mn-pill__body--active[data-compact='true'] .mn-pod--tool { padding: 0 6px; }
@@ -332,8 +334,6 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-bench__row > b { flex: none; min-width: 4.5em; font-weight: var(--fw-semibold); color: var(--text2); }
 .mn-bench__hint, .mn-bench__empty { margin: 0; color: var(--text2); font-size: var(--fs-xs); }
 .mn-bench__segs { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
-.mn-bench__chk { display: inline-flex; align-items: center; gap: 6px; }
-.mn-bench__chk.is-dim { color: var(--text3); }
 .mn-bench__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px 8px; }
 .mn-bench__fld { display: grid; gap: 2px; align-content: start; font-size: var(--fs-xs); color: var(--text2); }
 .mn-bench__fld .trpg-input { height: 26px; padding: 0 8px; font-size: var(--fs-sm); }
@@ -349,6 +349,7 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 
 /* 画布上的工具层：颜色全走语义令牌，明 / 暗底图都可读 */
 .mn-canvas[data-tool='measure'] .leaflet-container, .mn-canvas[data-tool='draw'] .leaflet-container { cursor: crosshair; }
+.mn-canvas[data-tool='draw'][data-mode='select'] .leaflet-container { cursor: default; }
 .mn-canvas[data-space='true'] .leaflet-container { cursor: grab; }
 .mn-canvas[data-tool='grid'][data-cursor='move'] .leaflet-container { cursor: move; }
 .mn-canvas[data-tool='grid'][data-cursor='nwse'] .leaflet-container { cursor: nwse-resize; }
@@ -364,6 +365,10 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-close { fill: color-mix(in srgb, var(--accent) 20%, transparent); stroke: var(--accent); stroke-width: 2px; }
 .mn-snap { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-dasharray: 3 2; }
 .mn-snapdot { fill: var(--accent); stroke: none; }
+.mn-sel-area { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 2.5px; stroke-linejoin: round; }
+.mn-sel-ln { stroke: var(--accent); stroke-width: 3px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.mn-sel-ring { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 2px; }
+.mn-selvx { fill: var(--surface); stroke: var(--accent); stroke-width: 2px; }
 .mn-ghostpin { fill: color-mix(in srgb, var(--primary) 55%, transparent); stroke: var(--surface); stroke-width: 1.5px; }
 .mn-box-sh { fill: none; stroke: color-mix(in srgb, var(--surface) 90%, transparent); stroke-width: 5px; }
 .mn-box { fill: color-mix(in srgb, var(--primary) 10%, transparent); stroke: var(--primary); stroke-width: 2px; }

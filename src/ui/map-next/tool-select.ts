@@ -1,0 +1,123 @@
+// T2 [选择] 的纯计算（设计 D03 T2 分支 0、D03-M3 第 4 条）：点中哪条要素、它有哪些可拖顶点、拖完怎么换回图层自己的坐标。
+// 要素的几何在「图层自己的坐标」里（导入的可能是经纬度），显示和命中都在场景像素里；两边靠 toPx / fromPx 互转。
+import type { Geometry, Position } from 'geojson'
+import type { DrawItems } from '../../core/map/layer-draw'
+import type { Pt } from '../../core/map/grid'
+
+export type Ref = number[]
+export interface Vtx { ref: Ref; pt: Pt }
+type Conv = (x: number, y: number) => [number, number]
+
+const isPos = (n: unknown): n is Position => Array.isArray(n) && typeof n[0] === 'number'
+const ringy = (g: Geometry): boolean => g.type === 'Polygon' || g.type === 'MultiPolygon'
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
+
+/** 把几何里每个坐标走一遍（回调给坐标引用与「是否环的收尾点」）。GeometryCollection 不支持。 */
+function walk(g: Geometry, fn: (pos: Position, ref: Ref, closing: boolean) => void): void {
+  if (g.type === 'GeometryCollection') return
+  const rec = (node: unknown, ref: Ref, parentLen: number, idx: number): void => {
+    if (isPos(node)) { fn(node, ref, ringy(g) && parentLen >= 4 && idx === parentLen - 1); return }
+    if (Array.isArray(node)) node.forEach((c, i) => rec(c, [...ref, i], node.length, i))
+  }
+  rec(g.coordinates, [], 0, 0)
+}
+
+/** 可拖的顶点（场景像素）；面的闭合收尾点不单列。 */
+export function vertexList(g: Geometry, toPx: Conv): Vtx[] {
+  const out: Vtx[] = []
+  walk(g, (pos, ref, closing) => { if (closing) return; const [x, y] = toPx(pos[0]!, pos[1]!); out.push({ ref, pt: { x, y } }) })
+  return out
+}
+
+function setAt(root: unknown, ref: Ref, pos: Position): unknown {
+  if (!ref.length) return pos
+  let node = root as unknown[]
+  for (let i = 0; i < ref.length - 1; i++) node = node[ref[i]!] as unknown[]
+  node[ref[ref.length - 1]!] = pos
+  return root
+}
+const at = (root: unknown, ref: Ref): unknown => ref.reduce<unknown>((n, i) => (n as unknown[])[i], root)
+
+/** 把某个顶点换成新位置（图层自己的坐标）；面的起点顺手把收尾点也换了。 */
+export function withVertex(g: Geometry, ref: Ref, native: Position): Geometry {
+  if (g.type === 'GeometryCollection') return g
+  const out = clone(g)
+  const coords = out.coordinates as unknown
+  const next = [...native]
+  setAt(coords, ref, next)
+  if (ringy(g) && ref.length && ref[ref.length - 1] === 0) {
+    const ring = at(coords, ref.slice(0, -1)) as Position[]
+    if (ring.length >= 4) ring[ring.length - 1] = [...native]
+  }
+  return { ...out, coordinates: coords } as Geometry
+}
+
+/** 整体平移：dx、dy 是场景像素；每个坐标 → 像素 → 平移 → 换回图层坐标。 */
+export function shifted(g: Geometry, dx: number, dy: number, toPx: Conv, fromPx: Conv): Geometry {
+  if (g.type === 'GeometryCollection') return g
+  const out = clone(g)
+  const root = out.coordinates as unknown
+  const edits: Array<[Ref, Position]> = []
+  walk(g, (pos, ref) => { const [x, y] = toPx(pos[0]!, pos[1]!); const [nx, ny] = fromPx(x + dx, y + dy); edits.push([ref, [nx, ny, ...pos.slice(2)]]) })
+  let res: unknown = root
+  for (const [ref, pos] of edits) res = setAt(res, ref, pos)
+  return { ...out, coordinates: res } as Geometry
+}
+
+/** 场景像素里的几何（画高亮用）：点 / 折线 / 面（环，含洞）。 */
+export interface PxShape { kind: 'point' | 'line' | 'area'; parts: Pt[][] }
+export function pxShape(g: Geometry, toPx: Conv): PxShape {
+  const conv = (p: Position): Pt => { const [x, y] = toPx(p[0]!, p[1]!); return { x, y } }
+  switch (g.type) {
+    case 'Point': return { kind: 'point', parts: [[conv(g.coordinates)]] }
+    case 'MultiPoint': return { kind: 'point', parts: g.coordinates.map((c) => [conv(c)]) }
+    case 'LineString': return { kind: 'line', parts: [g.coordinates.map(conv)] }
+    case 'MultiLineString': return { kind: 'line', parts: g.coordinates.map((l) => l.map(conv)) }
+    case 'Polygon': return { kind: 'area', parts: g.coordinates.map((r) => r.map(conv)) }
+    case 'MultiPolygon': return { kind: 'area', parts: g.coordinates.flatMap((p) => p.map((r) => r.map(conv))) }
+    default: return { kind: 'point', parts: [] }
+  }
+}
+
+const segDist = (p: Pt, a: [number, number], b: [number, number]): number => {
+  const dx = b[0] - a[0], dy = b[1] - a[1]
+  const l2 = dx * dx + dy * dy
+  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.y - a[1]) * dy) / l2)) : 0
+  return Math.hypot(p.x - (a[0] + t * dx), p.y - (a[1] + t * dy))
+}
+const inRings = (p: Pt, rings: ReadonlyArray<ReadonlyArray<readonly [number, number]>>): boolean => {
+  let inside = false // 奇偶规则：洞自然被排除
+  for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i]!, [xj, yj] = r[j]!
+    if ((yi > p.y) !== (yj > p.y) && p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+const areaOf = (r: ReadonlyArray<readonly [number, number]>): number => { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += (r[j]![0] + r[i]![0]) * (r[j]![1] - r[i]![1]); return Math.abs(s / 2) }
+
+/** 点中哪条要素：点标记 > 线 > 面（多个面取最小的）；scale = 屏幕像素 / 场景像素。 */
+export function hitFeature(items: Pick<DrawItems, 'regions' | 'streets' | 'markers'>, p: Pt, scale: number, touch = false): string | null {
+  const k = scale || 1
+  const rPoint = (touch ? 20 : 12) / k, rLine = (touch ? 14 : 8) / k
+  let best: { key: string; d: number } | null = null
+  for (const m of items.markers) { const d = Math.hypot(m.x - p.x, m.y - p.y); if (d <= rPoint && (!best || d < best.d)) best = { key: m.key, d } }
+  if (best) return best.key
+  for (const s of items.streets) for (let i = 1; i < s.points.length; i++) { const d = segDist(p, s.points[i - 1]!, s.points[i]!); if (d <= rLine && (!best || d < best.d)) best = { key: s.key, d } }
+  if (best) return best.key
+  let small: { key: string; a: number } | null = null
+  for (const r of items.regions) {
+    const rings = r.geometry.type === 'Polygon' ? r.geometry.coordinates : r.geometry.coordinates.flat()
+    if (!inRings(p, rings as Array<Array<[number, number]>>)) continue
+    const a = Math.min(...r.polygons.map((o) => areaOf(o)).filter((x) => x > 0), Infinity)
+    if (!small || a < small.a) small = { key: r.key, a }
+  }
+  return small?.key ?? null
+}
+
+/** 离某点最近的可拖顶点（屏幕半径内）。 */
+export function nearestVertex(vs: readonly Vtx[], p: Pt, scale: number, touch = false): Vtx | null {
+  const r = (touch ? 18 : 12) / (scale || 1)
+  let best: { v: Vtx; d: number } | null = null
+  for (const v of vs) { const d = Math.hypot(v.pt.x - p.x, v.pt.y - p.y); if (d <= r && (!best || d < best.d)) best = { v, d } }
+  return best?.v ?? null
+}

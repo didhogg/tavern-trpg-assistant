@@ -1,19 +1,18 @@
-// 地图工具中枢（设计 D02 / D03 / D03-M3）：当前工具、三个工具的内存状态、半成品保护（D03-0）、快捷键、可用性。
+// 地图工具中枢（设计 D02 / D03 / D03-M3）：当前工具、三个工具的内存状态、零弹窗退出与 2 秒轻提示、快捷键、可用性。
 // 只管状态与动作；画布上怎么画在 tool-canvas.ts，药丸 / 工作台是组件。队伍锁拖：工具激活 = map.local.ui.tool 非空，store 的 movePosition 直接拒绝。
+import type { Geometry } from 'geojson'
 import { defineStore } from 'pinia'
 import { computed, markRaw, reactive, ref, shallowRef, watch } from 'vue'
-import { baseOf } from '../../core/map/base'
-import type { LayerKind } from '../../core/map/layers'
-import type { Pt } from '../../core/map/grid'
+import { baseOf, fromScenePx, toScenePx } from '../../core/map/base'
+import { noteRefs } from '../../core/map/journal'
+import { featureName, type LayerKind } from '../../core/map/layers'
+import { snapToGrid, type Pt } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
-import { askChoice } from '../kit/choice'
-import { useMapNav } from './nav'
-import ToolProtectPage from './ToolProtectPage.vue'
 import { clearGridChoice, gridChoice, setGridChoice, setToolPrefs, toolPrefs } from './local-prefs'
-import { PROTECT_GRID, PROTECT_STROKE, SNAP_NEED_GRID, TOOL_DATA_DRAW, TOOL_DATA_GRID, TOOL_HEX_GRID, TOOL_NO_BASE, TOOL_RO_DRAW, TOOL_RO_GRID, TOOL_UNSUPPORTED, protectStrokeBody } from './texts'
-import { canFinish, defaultName, nearStart, prefixOf, snapDraw, toGeometry, type DrawKind } from './tool-draw'
+import { DROP_GRID, DROP_STROKE, SNAP_NEED_GRID, TOOL_DATA_DRAW, TOOL_DATA_GRID, TOOL_HEX_GRID, TOOL_NO_BASE, TOOL_RO_DRAW, TOOL_RO_GRID, TOOL_UNSUPPORTED, deletedText } from './texts'
+import { canFinish, defaultName, nearStart, prefixOf, snapDraw, toGeometry, type DrawKind, type DrawMode } from './tool-draw'
 import { initialCalib, moveBox, nudge, previewSpec, resizeBox, sameCalib, textOf, toPatch, validate, withBox, withField, type Calib, type CalibText } from './tool-calibrate'
 import { measureText } from './tool-measure'
 import { allSets, setById, toolDef, type ToolDef, type ToolId } from './tool-sets'
@@ -30,7 +29,6 @@ type GateKind = 'scene' | 'level' | 'atlas' | 'pick'
 
 export const useMapTools = defineStore('map-tools', () => {
   const map = useMapStore()
-  const nav = useMapNav()
   const modal = useModalStore()
   const toast = useToastStore()
 
@@ -69,12 +67,23 @@ export const useMapTools = defineStore('map-tools', () => {
   // ── T1 测距
   const mMode = ref<'line' | 'poly'>('line')
   const mPts = ref<Pt[]>([])
+  const mRedo = ref<Pt[]>([])
   const mDone = ref(false)
   const hover = ref<Pt | null>(null)
   const mDist = ref<number | undefined>(undefined)
+  /** 吸附：格心 / 格点 / 自由，互斥三选一；没校准网格时只能自由。 */
+  type MSnap = 'center' | 'vertex' | 'free'
+  const mSnap = ref<MSnap>('center')
   const gridOn = computed(() => map.gridOn)
+  const snapAvail = computed(() => !!gridOn.value && gridOn.value.type === 1)
+  const mSnapEff = computed<MSnap>(() => (snapAvail.value ? mSnap.value : 'free'))
+  function setMeasureSnap(v: MSnap): void { if (v !== 'free' && !snapAvail.value) { toast.push('info', SNAP_NEED_GRID); return } mSnap.value = v }
+  function mSnapPt(p: Pt): Pt { const g = gridOn.value; return mSnapEff.value === 'free' || !g || g.type !== 1 ? p : snapToGrid(g, p, mSnapEff.value) }
   const mLive = computed<Pt[]>(() => (!mDone.value && hover.value && mPts.value.length ? [...mPts.value, hover.value] : mPts.value))
   const mText = computed(() => measureText(mLive.value, gridOn.value, sceneW.value, mDist.value))
+  /** 正在打点（还没测完）；折线打点中顶栏换成 [↶][↷] [取消][结束测量●]。 */
+  const mPending = computed(() => active.value === 'measure' && mPts.value.length > 0 && !mDone.value)
+  const mPlacing = computed(() => mPending.value && mMode.value === 'poly')
   let rule = 0
   watch([mLive, gridOn], async () => {
     const my = ++rule, g = gridOn.value, r = map.measureRule
@@ -82,30 +91,60 @@ export const useMapTools = defineStore('map-tools', () => {
     try { const d = await r(g, mLive.value); if (my === rule) mDist.value = d } catch { if (my === rule) mDist.value = undefined }
   })
   function setMeasureMode(m: 'line' | 'poly'): void { if (mMode.value !== m) { mMode.value = m; clearMeasure() } }
-  function clearMeasure(): void { mPts.value = []; mDone.value = false; hover.value = null; mDist.value = undefined }
-  function measureClick(p: Pt): void {
+  function clearMeasure(): void { mPts.value = []; mRedo.value = []; mDone.value = false; hover.value = null; mDist.value = undefined }
+  /** 鼠标跟随的预览点（按当前吸附）。 */
+  const measureHover = (raw: Pt): void => { hover.value = mSnapPt(raw) }
+  function measureClick(raw: Pt): void {
+    const p = mSnapPt(raw)
+    mRedo.value = []
     if (mDone.value || (mMode.value === 'line' && mPts.value.length >= 2)) { mPts.value = [p]; mDone.value = false; return }
     mPts.value = [...mPts.value, p]
     if (mMode.value === 'line' && mPts.value.length === 2) mDone.value = true
   }
-  const finishMeasure = (): void => { if (mPts.value.length >= 2) { mDone.value = true; hover.value = null } }
+  function measureUndo(): void {
+    const last = mPts.value[mPts.value.length - 1]
+    if (!last) return
+    mRedo.value = [...mRedo.value, last]
+    mPts.value = mPts.value.slice(0, -1); mDone.value = false; hover.value = null
+  }
+  function measureRedo(): void {
+    const p = mRedo.value[mRedo.value.length - 1]
+    if (!p) return
+    mRedo.value = mRedo.value.slice(0, -1)
+    mPts.value = [...mPts.value, p]
+    if (mMode.value === 'line' && mPts.value.length === 2) mDone.value = true
+  }
+  const finishMeasure = (): void => { if (mPts.value.length >= 2) { mDone.value = true; mRedo.value = []; hover.value = null } }
+  const canMeasureUndo = computed(() => mPts.value.length > 0)
+  const canMeasureRedo = computed(() => mRedo.value.length > 0)
 
   // ── T2 画图
+  const dMode = ref<DrawMode>('area')
+  /** 最近一次选的几何（点 / 线 / 面）；[选择] 时保持不变，切回画笔时还是它。 */
   const dKind = ref<DrawKind>('area')
   const dCat = reactive<Record<DrawKind, LayerKind>>({ point: 'place', line: 'road', area: 'region' })
   const snapPref = ref(true)
   const dPts = ref<Pt[]>([])
+  const dRedo = ref<Pt[]>([])
   const snapHit = ref(false)
   const rename = ref<RenameBar | null>(null)
-  const snapAvail = computed(() => !!gridOn.value && gridOn.value.type === 1)
   const snapOn = computed(() => snapPref.value && snapAvail.value)
-  const strokeN = computed(() => (active.value === 'draw' && dKind.value !== 'point' ? dPts.value.length : 0))
+  const strokeN = computed(() => (active.value === 'draw' && dMode.value !== 'select' && dKind.value !== 'point' ? dPts.value.length : 0))
   const drawLayerName = computed(() => `手画 · ${({ region: '区块', road: '道路', river: '河流', terrain: '地势', place: '地点', custom: '自定义' } as Record<LayerKind, string>)[dCat[dKind.value]]}`)
-  function toggleSnap(): void {
-    if (!snapAvail.value) { toast.push('info', SNAP_NEED_GRID); return }
-    snapPref.value = !snapPref.value
+  /** 吸附两选一：[吸附网格 | 自由]。没校准网格时点「吸附网格」只给提示。 */
+  function setSnap(on: boolean): void {
+    if (on && !snapAvail.value) { toast.push('info', SNAP_NEED_GRID); return }
+    snapPref.value = on
   }
-  function setDrawKind(k: DrawKind): void { if (dKind.value !== k && !strokeN.value) { commitRename(); dKind.value = k; dPts.value = [] } }
+  const toggleSnap = (): void => setSnap(!snapOn.value)
+  function setDrawMode(m: DrawMode): void {
+    if (dMode.value === m) return
+    commitRename()
+    if (strokeN.value > 0) { dPts.value = []; dRedo.value = []; notice(DROP_STROKE) }
+    dPts.value = []; dRedo.value = []; sel.value = null
+    dMode.value = m
+    if (m !== 'select') dKind.value = m
+  }
   function namesIn(cat: LayerKind): string[] {
     const s = map.current, lv = map.level
     if (!s) return []
@@ -114,12 +153,14 @@ export const useMapTools = defineStore('map-tools', () => {
     return layer ? layer.features.map((f) => String(f.properties?.name ?? '')) : []
   }
   function snapped(p: Pt, alt: boolean): Pt { const r = snapDraw(gridOn.value, p, snapOn.value, alt); snapHit.value = r.snapped; return r.pt }
-  /** 落点 / 落笔：raw = 场景像素；screenFirst = 起点到指针的屏幕距离（面闭合环判断）；alt = 临时自由落点。 */
+  /** 落点 / 落笔：raw = 场景像素；toFirst = 起点到指针的屏幕距离（面闭合环判断）；alt = 临时自由落点。 */
   function drawClick(raw: Pt, o: { alt: boolean; touch: boolean; toFirst: number | null }): void {
+    if (dMode.value === 'select') return
     const p = snapped(raw, o.alt)
     if (dKind.value === 'point') { placePoint(p); return }
     commitRename()
     if (dKind.value === 'area' && dPts.value.length >= 3 && o.toFirst !== null && nearStart(o.toFirst, o.touch)) { finishStroke(); return }
+    dRedo.value = []
     dPts.value = [...dPts.value, p]
   }
   function write(kind: DrawKind, pts: Pt[], name: string): string | null {
@@ -137,13 +178,25 @@ export const useMapTools = defineStore('map-tools', () => {
   }
   function finishStroke(): void {
     const kind = dKind.value
-    if (kind === 'point' || !canFinish(kind, dPts.value.length)) return
+    if (kind === 'point' || dMode.value === 'select' || !canFinish(kind, dPts.value.length)) return
     const cat = dCat[kind]
     write(kind, dPts.value, defaultName(prefixOf(kind, cat), namesIn(cat)))
-    dPts.value = []
+    dPts.value = []; dRedo.value = []
   }
-  const cancelStroke = (): void => { dPts.value = [] }
-  function popPoint(): void { if (dPts.value.length) dPts.value = dPts.value.slice(0, -1) }
+  /** [取消本笔] / 第 1 次 Esc：静默清掉未闭合的点，留在工具里。 */
+  const cancelStroke = (): void => { dPts.value = []; dRedo.value = [] }
+  function popPoint(): void {
+    const last = dPts.value[dPts.value.length - 1]
+    if (!last) return
+    dRedo.value = [...dRedo.value, last]
+    dPts.value = dPts.value.slice(0, -1)
+  }
+  function redoPoint(): void {
+    const p = dRedo.value[dRedo.value.length - 1]
+    if (!p) return
+    dRedo.value = dRedo.value.slice(0, -1)
+    dPts.value = [...dPts.value, p]
+  }
   /** 命名条：有改动才写；写一次就收。 */
   function commitRename(): void {
     const r = rename.value
@@ -153,10 +206,43 @@ export const useMapTools = defineStore('map-tools', () => {
     if (name && name !== r.initial) { try { map.setFeatures(r.layer, [r.id], { name }) } catch (e) { toast.push('error', `没能改名：${e instanceof Error ? e.message : String(e)}`) } }
   }
   const dismissRename = (): void => { rename.value = null }
-  async function undoStep(): Promise<void> { rename.value = null; if (dPts.value.length) popPoint(); else await map.undoDraw() }
-  async function redoStep(): Promise<void> { rename.value = null; if (!dPts.value.length) await map.redoDraw() }
+  /** 落笔中 = 撤 / 重做刚落的顶点；空闲 = 撤 / 重做已完成的一笔、删除、拖动（顶栏、下栏、轻提示、Ctrl+Z 四路同一套）。 */
+  async function undoStep(): Promise<void> { rename.value = null; if (dPts.value.length) popPoint(); else { dRedo.value = []; await map.undoDraw() } }
+  async function redoStep(): Promise<void> { rename.value = null; if (dRedo.value.length) redoPoint(); else if (!dPts.value.length) await map.redoDraw() }
   const canUndo = computed(() => dPts.value.length > 0 || map.drawHistory.past.length > 0)
-  const canRedo = computed(() => dPts.value.length === 0 && map.drawHistory.future.length > 0)
+  const canRedo = computed(() => dRedo.value.length > 0 || (dPts.value.length === 0 && map.drawHistory.future.length > 0))
+
+  // ── T2 [选择]：点中已有要素，拖移 / 拖顶点 / 恢复原位 / 删除
+  const sel = ref<string | null>(null)
+  const selInfo = computed(() => {
+    const key = sel.value
+    const h = key ? map.featureAt(key) : null
+    return key && h ? { key, name: featureName(h.layer, h.feature) || '未命名', layerName: h.layer.name, moved: map.featureMoved(key), hasNote: noteRefs(h.feature.properties.note).length > 0 } : null
+  })
+  watch(selInfo, (i) => { if (sel.value && !i) sel.value = null }) // 撤销 / 换图让它不在了
+  const selectFeature = (key: string | null): void => { if (active.value === 'draw' && dMode.value === 'select') { commitRename(); sel.value = key } }
+  /** 选中的要素在图层自己的坐标 ↔ 场景像素的换算（拖动用）。 */
+  function selFrame(key: string): { geometry: Geometry; toPx: (x: number, y: number) => [number, number]; fromPx: ((x: number, y: number) => [number, number]) | null } | null {
+    const h = map.featureAt(key), b = map.base
+    if (!h || !b || !h.feature.geometry) return null
+    const toPx = toScenePx(b, h.layer)
+    return toPx ? { geometry: h.feature.geometry, toPx, fromPx: fromScenePx(b, h.layer) } : null
+  }
+  function commitReshape(key: string, geometry: Geometry): void {
+    try { map.reshapeFeature(key, geometry) } catch (e) { toast.push('error', `没能保存：${e instanceof Error ? e.message : String(e)}`) }
+  }
+  function restoreSelected(): void { const k = sel.value; if (k && selInfo.value?.moved) { try { map.restoreFeatureAt(k) } catch (e) { toast.push('error', `没能恢复：${e instanceof Error ? e.message : String(e)}`) } } }
+  let delToast = 0
+  const dropDeleteToast = (): void => { if (delToast) { toast.dismiss(delToast); delToast = 0 } }
+  /** 0 弹窗立即删，6 秒轻提示带 [撤销]；挂了笔记的，笔记留在笔记库。 */
+  function deleteSelected(): void {
+    const i = selInfo.value
+    if (!i || map.readOnly) return
+    try { map.deleteFeatureAt(i.key) } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
+    sel.value = null
+    dropDeleteToast()
+    delToast = toast.push('undo', deletedText(i.name, i.hasNote), () => { delToast = 0; return map.undoDraw() })
+  }
 
   // ── T4 网格校准
   const calib = ref<Calib | null>(null)
@@ -164,7 +250,8 @@ export const useMapTools = defineStore('map-tools', () => {
   const calibText = ref<CalibText | null>(null)
   const calibErrors = computed(() => (calibText.value ? validate(calibText.value) : {}))
   const calibTouched = computed(() => !!calib.value && !!calib0.value && !sameCalib(calib.value, calib0.value))
-  const canApply = computed(() => !!calib.value && Object.keys(calibErrors.value).length === 0)
+  /** 没改任何参数时灰禁（设计 D03 预览-应用类）。 */
+  const canApply = computed(() => !!calib.value && calibTouched.value && Object.keys(calibErrors.value).length === 0)
   /** 预览网格（T4 里画布按它画线；退出后回到存档里的网格）。 */
   const preview = computed(() => (active.value === 'grid' && calib.value ? previewSpec(calib.value) : null))
   const defaultShown = (): boolean => { const g = map.grid; return !!g && g.type !== 0 && (g.calibrated || g.visible) }
@@ -182,7 +269,6 @@ export const useMapTools = defineStore('map-tools', () => {
   function setBoxMode(n: 1 | 3): void { if (calib.value) setCalib(withBox(calib.value, n)) }
   const dragBox = (dx: number, dy: number): void => { if (calib.value) setCalib(moveBox(calib.value, dx, dy)) }
   const dragCorner = (corner: 0 | 1 | 2 | 3, p: Pt): void => { if (calib.value) setCalib(resizeBox(calib.value, corner, p)) }
-  const cancelCalib = (): void => { if (calib0.value) setCalib({ ...calib0.value }) }
   async function applyCalib(): Promise<void> {
     if (!calib.value || !canApply.value || map.readOnly) return
     try {
@@ -209,39 +295,27 @@ export const useMapTools = defineStore('map-tools', () => {
     calib.value = null; calib0.value = null; calibText.value = null
   }
 
-  // ───────── 半成品保护（D03-0） ─────────
-  const hasPending = computed(() => strokeN.value > 0 || (active.value === 'grid' && calibTouched.value))
+    // ───────── 零弹窗退出与 2 秒轻提示（设计 D03 铁律 5、D03-M3 第 6 条） ─────────
+  /** 未闭合的画线 / 面点 = 'stroke'；网格校准有未应用的改动 = 'grid'；其余没有半成品（测距不写存档，不提示）。 */
   const pendingKind = computed<'stroke' | 'grid' | null>(() => (strokeN.value > 0 ? 'stroke' : active.value === 'grid' && calibTouched.value ? 'grid' : null))
-  function discardPending(): void {
-    if (pendingKind.value === 'stroke') dPts.value = []
-    else if (pendingKind.value === 'grid') cancelCalib()
-  }
-  let askN = 0
-  /** 有半成品就弹双键确认；true = 可以离开（半成品已丢弃），false = 留在原地。 */
-  async function confirmLeave(): Promise<boolean> {
-    const kind = pendingKind.value
-    if (!kind) return true
-    const grid = kind === 'grid'
-    const r = await askChoice<'keep' | 'discard'>({
-      key: `confirm:tool-${++askN}`,
-      title: grid ? PROTECT_GRID.title : PROTECT_STROKE.title,
-      component: markRaw(ToolProtectPage),
-      props: (answer) => ({ message: grid ? PROTECT_GRID.body : protectStrokeBody(strokeN.value), discardLabel: grid ? PROTECT_GRID.discard : PROTECT_STROKE.discard, keepLabel: grid ? PROTECT_GRID.keep : PROTECT_STROKE.keep, onAnswer: answer }),
-    }, 'keep')
-    if (r !== 'discard') return false
-    discardPending()
-    return true
+  const notice = (msg: string): void => { toast.push('info', msg, { ms: 2000 }) }
+  /** 被动丢弃（换工具 / 切图 / 点 [放置] / 切导航页）：直接退出，有半成品只闪一条 2 秒轻提示，不挡操作。 */
+  function leavePassive(): void {
+    const k = pendingKind.value
+    forceExit()
+    if (k === 'stroke') notice(DROP_STROKE); else if (k === 'grid') notice(DROP_GRID)
   }
 
   // ───────── 进入 / 退出 ─────────
   function clearAll(): void {
-    clearMeasure(); dPts.value = []; rename.value = null; snapHit.value = false; spaceDown.value = false
+    clearMeasure(); dPts.value = []; dRedo.value = []; sel.value = null; rename.value = null; snapHit.value = false; spaceDown.value = false
     if (active.value === 'grid') leaveGrid()
   }
   function forceExit(): void {
     if (!active.value) return
     commitRename()
     clearAll()
+    dropDeleteToast()
     active.value = null
     map.clearDrawHistory()
     if (map.local) map.local.ui.tool = null
@@ -256,34 +330,36 @@ export const useMapTools = defineStore('map-tools', () => {
     map.toolGate = gate
     if (t === 'grid') enterGrid()
   }
-  /** 药丸 / 快捷键 / 左下比例胶囊进工具；已有半成品先问。 */
-  async function select(t: ToolId): Promise<void> {
+  /** 药丸 / 快捷键 / 左下比例胶囊进工具；已在别的工具里就直接换（半成品被动丢弃，闪轻提示）。 */
+  function select(t: ToolId): void {
     if (active.value === t || !availability(t).ok) return
-    if (!(await confirmLeave())) return
-    if (active.value) { commitRename(); clearAll(); active.value = null }
+    const k = pendingKind.value
+    if (active.value) { commitRename(); clearAll(); dropDeleteToast(); active.value = null }
     map.clearDrawHistory()
     enter(t)
+    if (k === 'stroke') notice(DROP_STROKE); else if (k === 'grid') notice(DROP_GRID)
   }
-  async function exit(): Promise<void> { if (await confirmLeave()) forceExit() }
-  /** store 在切图 / 换层 / 放位置前问我（设计 D03-M3 第 9 条）。true = 马上做；false = 我去问了，确认后会自己再跑 run。 */
-  function gate(run: () => void, kind: GateKind): boolean {
-    if (!active.value) return true
-    if (kind === 'level') {
-      if (active.value === 'grid') return true // T4：保持校准，预览网格叠到新楼层，不弹确认
-      if (!hasPending.value) { if (active.value === 'measure') clearMeasure(); return true }
-    } else if (!hasPending.value) { forceExit(); return true }
-    void confirmLeave().then((ok) => {
-      if (!ok) return
-      if (kind !== 'level') forceExit()
-      run()
-      if (kind === 'scene' || kind === 'atlas') nav.sync()
-    })
-    return false
+  /** [← 退出]：画图落笔中的半成品被动丢弃（闪轻提示）；网格校准 = 静默还原退出；其余直接退。 */
+  function exit(): void {
+    const k = pendingKind.value
+    forceExit()
+    if (k === 'stroke') notice(DROP_STROKE)
+  }
+  /** store 在切图 / 换层 / 放位置前问我（设计 D03-M3 第 9 条）：一律放行，我先把该清的清掉。 */
+  function gate(_run: () => void, kind: GateKind): boolean {
+    const t = active.value
+    if (!t) return true
+    if (kind !== 'level') { leavePassive(); return true }
+    if (t === 'grid') return true // T4：同图切楼层保持校准，预览网格叠到新楼层
+    if (t === 'measure') { clearMeasure(); return true }
+    commitRename(); sel.value = null
+    if (strokeN.value > 0) { dPts.value = []; dRedo.value = []; notice(DROP_STROKE) }
+    return true
   }
   /** 其他原因换了图（例如切战役）：工具不跟过去，半成品随旧图丢掉。 */
-  watch(() => map.current?._id, () => { if (active.value) forceExit() })
+  watch(() => map.current?._id, () => { if (active.value) leavePassive() })
   // 换层时底图要重新读，短暂「加载中」不算不可用，不能把工具踢出去
-watch(() => (active.value && env.phase !== 'loading' ? availability(active.value) : null), (a) => { if (a && !a.ok) forceExit() })
+  watch(() => (active.value && env.phase !== 'loading' ? availability(active.value) : null), (a) => { if (a && !a.ok) leavePassive() })
 
   // ───────── 快捷键（D03-M3 第 8 条） ─────────
   const typing = (e: KeyboardEvent): boolean => {
@@ -305,45 +381,54 @@ watch(() => (active.value && env.phase !== 'loading' ? availability(active.value
     const mod = e.ctrlKey || e.metaKey
     const t = active.value
     if (!mod && !e.altKey) {
-      const hot = k.length === 1 ? ({ m: 'measure', d: 'draw', g: 'grid' } as Record<string, ToolId>)[k.toLowerCase()] : undefined
+      const low = k.length === 1 ? k.toLowerCase() : ''
+      const hot = low ? ({ m: 'measure', d: 'draw', g: 'grid' } as Record<string, ToolId>)[low] : undefined
       if (hot) {
         if (!visibleTools.value.some((x) => x.id === hot) || !availability(hot).ok) return false
-        if (t === hot) void exit(); else void select(hot)
+        if (t === hot) exit(); else select(hot)
         return true
       }
+      if (low === 'v' && t === 'draw') { setDrawMode('select'); return true }
     }
     if (!t) return false
     if (e.code === 'Space' && !mod) { spaceDown.value = true; return true }
-    if (k === 'Escape') {
+    if (k === 'Escape') { // 阶梯：命名条 → 落笔中取消本笔 / 取消选中 → 退出；T4 直接放弃预览退出
       if (rename.value) { rename.value = null; return true }
-      if (t === 'draw' && strokeN.value) cancelStroke(); else void exit()
+      if (t === 'draw' && strokeN.value) cancelStroke()
+      else if (t === 'draw' && sel.value) sel.value = null
+      else if (t === 'measure' && mPending.value) clearMeasure()
+      else forceExit()
       return true
     }
     if (k === 'Enter') {
-      if (t === 'measure' && mMode.value === 'poly') { finishMeasure(); return true }
+      if (t === 'measure' && mPlacing.value) { finishMeasure(); return true }
       if (t === 'draw' && strokeN.value) { finishStroke(); return true }
+      if (t === 'grid') { if (canApply.value) void applyCalib(); return true }
       return false
     }
-    if (k === 'Backspace') {
-      if (t === 'measure' && !mDone.value && mPts.value.length) { mPts.value = mPts.value.slice(0, -1); return true }
-      if (t === 'draw' && strokeN.value) { popPoint(); return true }
+    if (k === 'Backspace' || k === 'Delete') {
+      if (t === 'measure' && k === 'Backspace' && mPending.value) { measureUndo(); return true }
+      if (t === 'draw' && strokeN.value && k === 'Backspace') { popPoint(); return true }
+      if (t === 'draw' && dMode.value === 'select' && sel.value) { deleteSelected(); return true }
       return false
     }
     if (mod && k.toLowerCase() === 'z') {
       const redo = e.shiftKey
       if (t === 'draw') { void (redo ? redoStep() : undoStep()); return true }
-      if (t === 'measure' && !redo) { if (mPts.value.length) { mPts.value = mPts.value.slice(0, -1); mDone.value = false } return true }
-      return t === 'grid' // T4 忽略，防误撤背后的要素
+      if (t === 'measure') { if (redo) measureRedo(); else measureUndo(); return true }
+      return true // T4 忽略，防误撤背后的要素
     }
-    if (mod && k.toLowerCase() === 'y') { if (t === 'draw') { void redoStep(); return true } return false }
+    if (mod && k.toLowerCase() === 'y') {
+      if (t === 'draw') { void redoStep(); return true }
+      if (t === 'measure') { measureRedo(); return true }
+      return false
+    }
     if (t === 'grid' && !mod && calib.value) {
       const next = nudge(calib.value, k, e.shiftKey)
       if (next) { setCalib(next); return true }
     }
     return false
   }
-  /** 在地图页里按 Alt+← / → 之类要换图的操作前先过保护。 */
-  const guardLeave = confirmLeave
 
   /** 工具激活时队伍锁定（可见不可拖）；M4 的队伍图章据此半透明并忽略拖动。 */
   const partyLocked = computed(() => !!active.value)
@@ -352,9 +437,10 @@ watch(() => (active.value && env.phase !== 'loading' ? availability(active.value
 
   return {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
-    mMode, mPts, mDone, hover, mLive, mText, setMeasureMode, clearMeasure, measureClick, finishMeasure,
-    dKind, dCat, snapOn, snapAvail, snapHit, dPts, rename, strokeN, drawLayerName, toggleSnap, setDrawKind, drawClick, finishStroke, cancelStroke, popPoint, commitRename, dismissRename, undoStep, redoStep, canUndo, canRedo, snapped,
-    calib, calibText, calibErrors, calibTouched, canApply, preview, gridShown, setGridShown, setCalibField, setBoxMode, dragBox, dragCorner, cancelCalib, applyCalib,
-    hasPending, pendingKind, confirmLeave, guardLeave, select, exit, forceExit, onKey, onKeyUp,
+    mMode, mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mPlacing, canMeasureUndo, canMeasureRedo, setMeasureMode, setMeasureSnap, clearMeasure, measureHover, measureClick, measureUndo, measureRedo, finishMeasure,
+    dMode, dKind, dCat, snapOn, snapAvail, snapHit, dPts, rename, strokeN, drawLayerName, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, commitRename, dismissRename, undoStep, redoStep, canUndo, canRedo, snapped,
+    sel, selInfo, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected,
+    calib, calibText, calibErrors, calibTouched, canApply, preview, gridShown, setGridShown, setCalibField, setBoxMode, dragBox, dragCorner, applyCalib,
+    pendingKind, select, exit, forceExit, onKey, onKeyUp,
   }
 })

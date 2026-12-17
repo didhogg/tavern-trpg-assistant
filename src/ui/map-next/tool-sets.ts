@@ -4,7 +4,7 @@ export type ToolId = 'draw' | 'grid' | 'measure'
 export interface ToolDef { id: ToolId; label: string; icon: string; key: string; desc: string }
 /** 登记顺序 = 药丸里从左到右的固定顺序：画图 → 网格 → 测距（1B 只有这三项，不画未实装的空按钮）。 */
 export const TOOLS: readonly ToolDef[] = [
-  { id: 'draw', label: '画图', icon: 'pencil-simple', key: 'D', desc: '绘制图钉、区块、道路、河川' },
+  { id: 'draw', label: '画图', icon: 'pencil-simple', key: 'D', desc: '绘制点标记、线要素与面区域' },
   { id: 'grid', label: '网格', icon: 'grid-four', key: 'G', desc: '对齐网格与校准比例尺' },
   { id: 'measure', label: '测距', icon: 'ruler', key: 'M', desc: '测量直线/折线距离与格数' },
 ]
