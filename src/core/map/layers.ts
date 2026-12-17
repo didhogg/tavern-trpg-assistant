@@ -158,8 +158,10 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? 
 /** 这层没有名称字段、却有对象的属性里已经占着 `name`（没被识别成名称列）：改名时不能替它定，要停手上报（M4 B1）。 */
 export const nameColumnTaken = (l: MapLayer): boolean => !l.fields.name && l.features.some((f) => Object.prototype.hasOwnProperty.call(f.properties, 'name'))
 export const nameValue = (l: MapLayer, f: MapFeature): string | null => (l.origin?.type === 'source' ? (l.fields.name ? str(f.properties[l.fields.name]) : null) : str(f.properties[l.fields.name ?? 'name']) ?? str(f.properties.name))
-/** 显示名：名称字段的值；新来源没有就显示原对象编号，旧数据显示「（无名）」。 */
-export const featureName = (l: MapLayer, f: MapFeature): string => nameValue(l, f) ?? (l.origin?.type === 'source' ? f.id : '（无名）')
+/** 没有名称的对象叫「无名称#数字」：编号本身是数字（或「#数字」）就用它，其它（很长的编号）用它在本层里的序号。 */
+const unnamed = (l: MapLayer, f: MapFeature): string => `无名称#${/^#?(\d+)$/.exec(f.id)?.[1] ?? l.features.indexOf(f) + 1}`
+/** 显示名：名称字段的值；没有名称 = 「无名称#数字」。 */
+export const featureName = (l: MapLayer, f: MapFeature): string => nameValue(l, f) ?? unnamed(l, f)
 export const featureParent = (l: MapLayer, f: MapFeature): string | null => (l.fields.parent ? str(f.properties[l.fields.parent]) : null)
 export const featureCategory = (l: MapLayer, f: MapFeature): string | null => (l.fields.category ? str(f.properties[l.fields.category]) : null)
 /** ④ 通往：地图编号列表。 */

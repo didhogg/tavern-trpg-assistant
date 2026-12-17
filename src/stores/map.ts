@@ -30,7 +30,7 @@ import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, m
 import { searchItemsOf } from '../core/map/search-registry'
 import type { ImageImport } from '../core/map/image-file'
 import { buildNearby, nearbyIndex, nearbyRadiusFraction, landing } from '../core/map/nearby'
-import { clampRadius, radiusOf } from '../core/map/nearby-radius'
+import { clampRadius, maxRadius, radiusOf } from '../core/map/nearby-radius'
 import { effectiveHidden } from '../core/map/visibility'
 import { positionChain } from '../core/map/position-chain'
 import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
@@ -773,7 +773,7 @@ export const useMapStore = defineStore('map', () => {
   /** 这张图一格的场景像素（没校准 = null，半径按 % 图宽算）。 */
   const cellPx = computed(() => { const g = gridOf(current.value); return g && g.calibrated && g.type === 1 ? g.size : null })
   /** 附近半径（占图宽的比例）：本机按图记忆，没记过 = 默认 8% 图宽（已校准折合整格）；不读写 positions.radius（M4 B3）。 */
-  const radiusSaved = computed(() => nearbyRadiusFraction(radiusOf(ui.value?.nearby[current.value?._id ?? '']?.radius, current.value?.width ?? 0, cellPx.value)))
+  const radiusSaved = computed(() => nearbyRadiusFraction(radiusOf(ui.value?.nearby[current.value?._id ?? '']?.radius, current.value?.width ?? 0, cellPx.value, current.value?.height ?? undefined)))
   /** 画布上的参考圈用：拖动中跟着拇指（预览值），松手后 = 记下的半径。列表只认记下的半径（拖动中不乱跳）。 */
   const radius = computed(() => nearbyRadiusFraction(radiusPreview.value ?? radiusSaved.value))
   const ringVisible = computed(() => !local.value?.ringWhileAdjusting || adjusting.value)
@@ -783,6 +783,8 @@ export const useMapStore = defineStore('map', () => {
   // 附近只看「参与附近」，不看显示开关（显示、附近、位置链各管各的：藏着但参与附近的照样算）
   const index = computed(() => nearbyIndex(drawItems(drawable.value.filter((d) => d.layer.spatial?.nearby !== false), new Set())))
   const nearby = computed(() => partyMarker.value ? buildNearby(index.value, partyMarker.value, current.value!.width ?? 0, radiusSaved.value, current.value!.name) : [])
+  /** 右栏附近实际列出的行：左栏已藏起来的图层不列（12-17 驾驶员定；后端 nearby 原样保留，供以后送 AI）。 */
+  const nearbyVisible = computed(() => nearby.value.filter((r) => !hiddenKeys.value.has(r.layerId)))
   function chainFor(p?: PositionData) {
     const s = p && byId.value.get(p.scene)
     return s ? positionChain(scenesIn(view.value, atlasOf(s)), allLayers.value, p!) : []
@@ -845,7 +847,7 @@ export const useMapStore = defineStore('map', () => {
   function setRadius(value: number): void {
     const u = ui.value, id = current.value?._id
     if (!u || !id) return
-    u.nearby[id] = { ...(u.nearby[id] ?? {}), radius: clampRadius(value) }
+    u.nearby[id] = { ...(u.nearby[id] ?? {}), radius: clampRadius(value, maxRadius(current.value?.width ?? 0, current.value?.height ?? undefined)) }
   }
   /** 右栏附近的类别筛选 / 折叠（本机按图记忆）。 */
   function setNearbyView(change: { off?: string[]; fold?: string[] }): void {
@@ -1284,7 +1286,7 @@ export const useMapStore = defineStore('map', () => {
     ...libraryMaps, levelImage,
     ...useMapTransfers({raw,write,space,readOnly}), ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...shelf, ...pick, ...baseline, ...push, newerShown, kernelKey, editorState, editorPending, warmEditor,
     grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, editFeatureProps, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
-    members, subjects, focused, onMap, sceneScale, nearby, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
+    members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,

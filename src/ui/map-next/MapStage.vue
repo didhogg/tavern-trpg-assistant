@@ -42,6 +42,8 @@ const scaleKind = computed<ScaleKind>(() => {
   return map.level && baseOf(map.level).kind === 'canvas' ? { kind: 'no-ratio' } : { kind: 'uncalibrated' }
 })
 watchEffect(() => tools.setEnv({ mode: props.mode, phase: phase.value, viewportReady: viewportReady.value, hasVector: hasVec.value, canvasW: props.width, narrow: props.tier === 'narrow' }))
+/** 已校准的方格网格才有显隐可切（网格线只画方格）；没有就不出现这一段。 */
+const gridSeg = computed(() => { const g = map.current ? gridOf(map.current) : null; return !!g && g.calibrated && g.type === 1 })
 const gridLink = computed(() => !tools.active && tools.availability('grid').ok)
 const scale = computed(() => scaleText(viewportReady.value ? zoom.value.factor : null, scaleKind.value, props.width))
 const short = computed(() => props.width < BREAK_SCALE_SHORT)
@@ -68,7 +70,10 @@ const zoomBtns = computed(() => [
       <button v-for="z in zoomBtns" :key="z.label" class="mn-zoom__btn" type="button" :disabled="!z.on" :title="noBase ? NO_BASE_TIP : z.label" :aria-label="z.label" :data-testid="`map-zoom-${z.icon}`" @click="z.run()"><Icon :name="z.icon" :size="16" /></button>
     </div>
     <MapFloorStrip v-if="canvasOn && map.level && map.levels.length >= 2" :levels="map.levels" :current="map.level._id" @pick="nav.go({ scene: map.current!._id, level: $event }, 'floor')" />
-    <div class="mn-scale" :class="{ 'is-short': short, 'is-link': gridLink }" :role="gridLink ? 'button' : undefined" :tabindex="gridLink ? 0 : undefined" :title="gridLink ? '校准网格（G）' : undefined" data-testid="map-scale" @click="gridLink && tools.select('grid')" @keydown.enter="gridLink && tools.select('grid')"><span>{{ scale }}</span></div>
+    <div class="mn-scalebar">
+      <div class="mn-scale" :class="{ 'is-short': short, 'is-link': gridLink, 'is-joined': gridSeg }" :role="gridLink ? 'button' : undefined" :tabindex="gridLink ? 0 : undefined" :title="gridLink ? '校准网格（G）' : undefined" data-testid="map-scale" @click="gridLink && tools.select('grid')" @keydown.enter="gridLink && tools.select('grid')"><span>{{ scale }}</span></div>
+      <button v-if="gridSeg" class="mn-scale__grid" :class="{ 'is-on': tools.gridShown }" type="button" :aria-pressed="tools.gridShown" :title="tools.gridShown ? '隐藏网格' : '显示网格'" :aria-label="tools.gridShown ? '隐藏网格' : '显示网格'" data-testid="map-grid-toggle" @click="tools.setGridShown(!tools.gridShown)"><Icon name="grid-four" :size="14" /></button>
+    </div>
     <ToolBench v-if="tier === 'narrow' && tools.active && tools.benchOpen" float :main-h="0" />
     <button class="mn-locate" type="button" :disabled="noBase || !map.partyMarker" :title="noBase ? NO_BASE_TIP : map.partyMarker ? '居中到队伍' : LOCATE_TIP" aria-label="居中" data-testid="map-locate" @click="map.locateParty()"><Icon name="crosshair-simple" :size="18" /></button>
   </div>

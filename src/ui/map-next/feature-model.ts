@@ -2,7 +2,6 @@
 //   上组「VTT 战术要素」= 地图自带的场景对象（队伍位置、网格），没有 layer 记录；下组 = 本图当前层级的全部数据图层。
 import { drawState, type MapBase } from '../../core/map/base'
 import type { MapLayer } from '../../core/map/layers'
-export { OBJECT_KEYS } from '../../core/map/objects'
 
 export type Geom = 'point' | 'line' | 'area'
 export interface FeatureRow { id: string; name: string; geom: Geom | null; color: string; count: number | null; blocked: boolean }
@@ -24,7 +23,8 @@ export function geomOfLayer(l: Pick<MapLayer, 'kind' | 'features'>): Geom | null
 export function rowOf(l: MapLayer, color: string, base: MapBase): FeatureRow {
   return { id: l.id, name: l.name, geom: geomOfLayer(l), color, count: l.count === undefined ? l.features.length : l.count, blocked: drawState(base, l).state === 'no-geometry' }
 }
-export const GEOM_GLYPH: Record<Geom, string> = { point: '●', line: '╱', area: '▭' }
+/** 要素行的图标：和工具栏 T2 点 / 线 / 面同一套图标（tool-draw 的 DRAW_KINDS）。 */
+export const GEOM_ICON: Record<Geom, string> = { point: 'map-pin', line: 'path', area: 'polygon' }
 /** 搜索：层名包含即留（空串全留）。 */
 export const matchRows = (rows: readonly FeatureRow[], q: string): FeatureRow[] => { const k = q.normalize('NFKC').trim().toLowerCase(); return k ? rows.filter((r) => r.name.normalize('NFKC').toLowerCase().includes(k)) : [...rows] }
 export type Tri = 'on' | 'off' | 'mixed'

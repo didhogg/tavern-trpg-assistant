@@ -62,7 +62,7 @@ function setType(v: string | undefined): void {
 const close = (): void => map.clearSelection()
 const center = (): void => { if (point.value) map.focusOn(point.value) }
 const moveHere = (): void => { try { map.moveToFeature(props.featureKey) } catch (e) { toast.push('error', `没能移动：${e instanceof Error ? e.message : String(e)}`) } }
-const moveTip = computed(() => (map.readOnly ? RO_MOVE_HERE : tools.active ? '工具使用中，队伍已锁定' : map.placeBlocker ?? '把队伍移到这里'))
+const moveTip = computed(() => (map.readOnly ? RO_MOVE_HERE : tools.active ? '先退出当前工具，再移动队伍' : map.placeBlocker ?? '把队伍移到这里'))
 const canMove = computed(() => !map.readOnly && !tools.active && !map.placeBlocker && !!point.value)
 const sceneName = (id: string): string => map.scenes.find((s) => s._id === id)?.name ?? id
 const childItems = computed<MenuItem[]>(() => targets.value.map((id) => ({ key: id, label: sceneName(id) })))

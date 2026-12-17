@@ -103,7 +103,8 @@ button.mn-card:disabled span { color: inherit; }
 .mn-zoom__btn, .mn-locate { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border-radius: var(--r-md); color: var(--text); background: color-mix(in srgb, var(--surface) 94%, transparent); border: var(--border) solid var(--line); }
 .mn-zoom__btn:disabled, .mn-locate:disabled { color: var(--text3); opacity: 0.7; }
 .mn-locate { position: absolute; z-index: 4; right: 10px; bottom: 8px; border-radius: var(--r-pill); }
-.mn-scale { position: absolute; z-index: 4; left: 10px; bottom: 8px; height: 26px; display: inline-flex; align-items: center; padding: 0 var(--sp-3); border-radius: var(--r-pill); font-size: var(--fs-xs); color: var(--text2); background: color-mix(in srgb, var(--surface) 94%, transparent); border: var(--border) solid var(--line); }
+.mn-scalebar { position: absolute; z-index: 4; left: 10px; bottom: 8px; display: inline-flex; align-items: center; }
+.mn-scale { position: relative; height: 26px; display: inline-flex; align-items: center; padding: 0 var(--sp-3); border-radius: var(--r-pill); font-size: var(--fs-xs); color: var(--text2); background: color-mix(in srgb, var(--surface) 94%, transparent); border: var(--border) solid var(--line); }
 
 /* 画布宿主（1B-①）：铺满画布区，压在药丸、缩放柱、比例胶囊之下 */
 .mn-canvas { position: absolute; inset: 0; z-index: 1; background: var(--bg-sunk); }
@@ -347,6 +348,12 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-bench--float { position: absolute; z-index: 5; left: 10px; right: 10px; bottom: 42px; max-height: min(200px, calc(100% - 96px)); border: var(--border) solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); }
 .mn-stage[data-bench='float'] .mn-floors { display: none; }
 .mn-scale.is-link { cursor: pointer; }
+.mn-scale.is-joined { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: 0; }
+/* 三段式的第三段：网格显 / 隐开关（开 = 主题深红 + 极浅红褐底，关 = 浅灰） */
+.mn-scale__grid { height: 26px; width: 30px; display: inline-grid; place-items: center; padding: 0; border: var(--border) solid var(--line); border-left-color: var(--line); border-radius: 0 var(--r-pill) var(--r-pill) 0; background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--text3); cursor: pointer; }
+.mn-scale__grid.is-on { color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, var(--surface)); }
+.mn-scale__grid:hover { background: var(--bg-hover); }
+.mn-scale__grid.is-on:hover { background: color-mix(in srgb, var(--primary) 16%, var(--surface)); }
 .mn-scale.is-link:hover { background: var(--bg-hover); }
 
 /* 画布上的工具层：颜色全走语义令牌，明 / 暗底图都可读 */
@@ -457,17 +464,16 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-feat__fold { flex: none; width: 20px; height: 24px; display: grid; place-items: center; border: 0; background: transparent; color: var(--text2); border-radius: var(--r-sm); }
 .mn-feat__fold:hover { background: var(--bg-hover); }
 .mn-feat__row { display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 var(--sp-3) 0 28px; }
-.mn-feat__row:hover { background: var(--bg-hover); }
 .mn-feat__row .trpg-check { flex: 1; min-width: 0; }
 .mn-feat__row .trpg-check__text { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.mn-feat__row.is-off .mn-feat__name, .mn-feat__row.is-off .mn-feat__glyph { opacity: 0.45; }
 .mn-feat__row.is-blocked .mn-feat__name { color: var(--text3); }
 .mn-feat__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mn-feat__glyph { flex: none; font-style: normal; font-size: 14px; line-height: 1; width: 14px; text-align: center; }
+.mn-feat__glyph { flex: none; width: 14px; height: 14px; display: inline-block; }
 .mn-feat__count { flex: none; font-size: 11px; color: var(--text3); }
 
 /* ───────── M4：右栏队伍卡 / 附近 / 对象详情（设计 D20） ───────── */
 .mn-party { display: grid; gap: var(--sp-2); }
+.mn-party.is-paused { opacity: 0.45; pointer-events: none; }
 .mn-chip { flex: none; padding: 2px 8px; border: var(--border) solid var(--line); border-radius: var(--r-pill); background: var(--bg-sunk); color: var(--text2); font-size: 11px; white-space: nowrap; }
 .mn-near { display: flex; flex-direction: column; gap: var(--sp-2); border-top: var(--border) solid var(--line); padding-top: var(--sp-2); }
 .mn-near__ctl { flex: none; display: grid; gap: var(--sp-2); }
@@ -476,8 +482,9 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-near__mode { flex: none; min-width: 0; width: 72px; height: 28px; padding: 0 3px 0 6px; gap: 2px; font-size: 11px; white-space: nowrap; }
 .mn-near__mode .trpg-select-trigger__text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mn-near__slider { position: relative; flex: 1 1 36px; min-width: 36px; height: 28px; cursor: pointer; touch-action: none; outline-offset: 2px; }
-.mn-near__track { position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--line-ctrl); overflow: hidden; }
+.mn-near__track { position: absolute; left: 8px; right: 8px; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--line-ctrl); overflow: hidden; }
 .mn-near__track b { display: block; height: 100%; background: var(--primary); }
+.mn-near__fold { flex: none; padding: 0 6px; font-size: 11px; white-space: nowrap; }
 .mn-near__thumb { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface), var(--shadow-1); }
 .mn-near__slider.is-drag .mn-near__thumb { transform: scale(1.12); }
 .mn-near__bubble { position: absolute; bottom: calc(100% - 2px); transform: translateX(-50%); padding: 1px 7px; border-radius: var(--r-sm); background: var(--mn-ruler, rgba(43, 37, 32, 0.82)); color: var(--mn-ruler-ink, #fffaf2); font-size: 12px; font-weight: var(--fw-semibold); white-space: nowrap; pointer-events: none; box-shadow: var(--shadow-1); }
@@ -508,9 +515,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-near__item { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 var(--sp-2) 0 20px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .mn-near__item:hover { background: var(--bg-hover); }
 .mn-near__item.is-sel { background: var(--primary-tint); }
-.mn-near__item.is-dim .mn-near__iname { color: var(--text3); }
 .mn-near__iname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mn-near__eye { flex: none; color: var(--text3); }
 .mn-near__dist { flex: none; font-size: 11px; color: var(--text2); white-space: nowrap; }
 @media (pointer: coarse) { .mn-near__item, .mn-near__ghead { min-height: 44px; } .mn-near__slider { height: 44px; } }
 
@@ -518,7 +523,8 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-detail__head { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .mn-detail__icon { flex: none; color: var(--primary); }
 .mn-detail__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md, 15px); }
-.mn-detail__name-input { flex: 1; min-width: 0; height: 28px; padding: 0 var(--sp-2); border: var(--border) solid var(--primary-tint-line, var(--line-ctrl)); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font-size: var(--fs-sm); }
+.mn-detail__name-input { flex: 1; min-width: 0; height: 26px; padding: 0 var(--sp-2); border: 0; border-bottom: 1px solid transparent; border-radius: var(--r-sm); background: #fff; color: var(--text); font-size: var(--fs-sm); outline: none; box-shadow: none; }
+.mn-detail__name-input:focus, .mn-detail__name-input:focus-visible { outline: none; box-shadow: none; border-bottom-color: var(--primary); }
 .mn-detail[data-editing='true'] .mn-detail__head { flex-wrap: wrap; row-gap: 6px; }
 .mn-detail[data-editing='true'] .mn-detail__name-input { order: 9; flex: 1 1 100%; }
 .mn-detail[data-editing='true'] .mn-detail__head > .trpg-btn { margin-left: auto; }
@@ -540,7 +546,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-pin.is-selected { transform: scale(1.12); }
 .mn-pin.is-selected .mn-pin__drop { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--primary) 55%, transparent)); }
 .mn-pin.is-selected::before { content: ''; position: absolute; left: 50%; bottom: -3px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: color-mix(in srgb, var(--primary) 25%, transparent); z-index: -1; }
-.mn-pin.is-locked { opacity: 0.85; pointer-events: none; cursor: default; }
 .mn-pin.is-readonly { cursor: pointer; }
 .mn-canvas.is-placing .leaflet-container, .mn-canvas.is-placing .leaflet-interactive, .mn-canvas.is-placing-pick .leaflet-container { cursor: crosshair !important; }
 .mn-snap { stroke: var(--primary); stroke-width: 2.5px; fill: color-mix(in srgb, var(--primary) 18%, transparent); }

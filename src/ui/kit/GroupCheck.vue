@@ -19,6 +19,6 @@ function click(): void { if (!props.disabled && props.total > 0) emit('change', 
     :aria-label="any ? `取消「${label}」这一组的全部选择` : `全选「${label}」这一组`" :title="any ? '取消这一组全部' : '全选这一组'"
     :disabled="disabled || total === 0" data-testid="group-check" @click.stop="click"
   >
-    <span class="trpg-groupcheck__box" aria-hidden="true">{{ any ? '−' : '' }}</span>
+    <span class="trpg-groupcheck__box" aria-hidden="true" />
   </button>
 </template>

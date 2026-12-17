@@ -2,9 +2,9 @@
 import { describe, expect, it } from 'vitest'
 import { OBJECT_KEYS } from '../../src/core/map/objects'
 import { defaultHidden, effectiveHidden, withShown } from '../../src/core/map/visibility'
-import { RADIUS_DEFAULT, RADIUS_MAX, clampRadius, defaultRadius, displayToRadius, radiusOf, radiusRange, radiusToDisplay, sliderToValue, valueToSlider } from '../../src/core/map/nearby-radius'
+import { RADIUS_DEFAULT, RADIUS_MAX, clampRadius, maxRadius, defaultRadius, displayToRadius, radiusOf, radiusRange, radiusToDisplay, sliderToValue, valueToSlider } from '../../src/core/map/nearby-radius'
 import { buildNearby, nearbyIndex } from '../../src/core/map/nearby'
-import { drawItems, nameColumnTaken, readLayers, type MapLayer } from '../../src/core/map/layers'
+import { drawItems, featureName, nameColumnTaken, readLayers, type MapLayer } from '../../src/core/map/layers'
 import { ICONS } from '../../src/ui/kit/icons'
 import { sanitizeUi } from '../../src/stores/map-view'
 import { categoryLabel, distanceOnly, distanceText, nearbyGroups, parseUnitValue, radiusUnit, unitValueText, type NearbyCtx } from '../../src/ui/map-next/nearby-view'
@@ -219,5 +219,39 @@ describe('对象详情属性清单', () => {
     expect(r.long).toBe(true); expect(r.short.length).toBe(121); expect(r.text).toBe(long)
     const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`k${i}`, i + 1]))
     expect(detailProps(layer, { properties: many }).length).toBe(12)
+  })
+})
+
+describe('半径最大值 = 整张图（12-17 修正）', () => {
+  it('最大半径 = 图对角线 ÷ 图宽；没给高 = 旧口径半张图宽', () => {
+    expect(maxRadius(800, 600)).toBeCloseTo(1.25) // 4:3 → 对角线 1000
+    expect(maxRadius(1000, 1000)).toBeCloseTo(Math.SQRT2)
+    expect(maxRadius(800)).toBe(RADIUS_MAX)
+  })
+  it('未校准：% 图宽范围到整张图；超出的夹回对角线', () => {
+    expect(radiusRange(800, null, 600)).toEqual({ unit: 'pct', lo: 1, hi: 125 })
+    expect(displayToRadius(999, 800, null, 600)).toBeCloseTo(1.25)
+    expect(radiusToDisplay(1.25, 800, null, 600)).toBe(125)
+    expect(radiusOf(9, 800, null, 600)).toBeCloseTo(1.25)
+    expect(radiusOf(1.0, 800, null, 600)).toBeCloseTo(1.0) // 以前会被夹到 0.5
+  })
+  it('已校准：格数范围到整张图对角线折合', () => {
+    expect(radiusRange(800, 50, 600)).toEqual({ unit: 'cell', lo: 1, hi: 20 }) // 1000 ÷ 50
+    expect(defaultRadius(800, 50, 600)).toBeCloseTo(0.0625 * 1) // 8% = 64 像素 → 1.28 格 → 1 格 = 50 像素
+  })
+  it('拉满 = 整张图：滑到最右 t=1 就是上限', () => {
+    const r = radiusRange(800, null, 600)
+    expect(sliderToValue(1, r)).toBe(125)
+  })
+})
+
+describe('没有名称的对象叫「无名称#数字」', () => {
+  const l = (ids: string[]) => readLayers({ layers: [{ id: 'L', name: 'L', kind: 'place', scene: 's', space: 'px', fields: {}, data: { type: 'FeatureCollection', features: ids.map((id) => ({ type: 'Feature', id, properties: {}, geometry: null })) } }] }).layers[0]!
+  it('纯数字编号用编号本身；很长的编号用本层里的序号', () => {
+    const layer = l(['0', '7', 'a1b2c3d4e5f60718', '#5'])
+    expect(featureName(layer, layer.features[0]!)).toBe('无名称#0')
+    expect(featureName(layer, layer.features[1]!)).toBe('无名称#7')
+    expect(featureName(layer, layer.features[2]!)).toBe('无名称#3')
+    expect(featureName(layer, layer.features[3]!)).toBe('无名称#5') // GeoJSON 导入的编号形如「#5」
   })
 })

@@ -11,7 +11,6 @@ import { gridOf } from '../../core/map/grid'
 import { ICONS } from '../kit/icons'
 import { useToastStore } from '../../stores/toast'
 import { useMapStore } from '../../stores/map'
-import { OBJECT_KEYS } from './feature-model'
 import { calibratedGrid, radiusUnit, unitValueText } from './nearby-view'
 import { useMapNav } from './nav'
 import { hoverRow } from './party-hover'
@@ -81,7 +80,8 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
   // ───────── 队伍图钉 ─────────
   let pin: L.Marker | null = null
   let dragging = false
-  const pinPoint = (): Pt | null => (map.partyMarker && !map.hiddenKeys.has(OBJECT_KEYS.party) ? map.partyMarker : null)
+  /** 工具激活时画布上不显示任何代表队伍位置的东西（图钉、参考圈、磁吸高亮）；退出工具后回来。 */
+  const pinPoint = (): Pt | null => (map.partyMarker && !tools.active ? map.partyMarker : null)
   const showSnap = (p: Pt | null): void => { if (p) { snapMark.setLatLng(ll(p)); if (!lf.hasLayer(snapMark)) snapMark.addTo(lf) } else snapMark.remove() }
   const candidate = (p: Pt, free: boolean) => snapPlace(map.featureItems.markers, p, scale(), free)
   function ensurePin(p: Pt): void {
@@ -100,7 +100,7 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
       })
     } else pin.setLatLng(ll(p))
   }
-  const locked = (): boolean => !!tools.active || map.readOnly || tools.placing
+  const locked = (): boolean => map.readOnly || tools.placing
   function syncPin(): void {
     const p = pinPoint()
     if (!p) { pin?.remove(); pin = null; showSnap(null); return }
@@ -108,7 +108,6 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
     if (!pin!.getElement()) return
     const el = pin!.getElement()!.querySelector('.mn-pin')
     el?.classList.toggle('is-selected', map.selected?.kind === 'party')
-    el?.classList.toggle('is-locked', !!tools.active)
     el?.classList.toggle('is-readonly', map.readOnly)
     if (locked()) pin!.dragging?.disable(); else pin!.dragging?.enable()
   }
@@ -144,6 +143,8 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
     const s = map.selected
     if (!s || s.kind === 'party' || !s.id.includes('/')) return
     if (tools.active === 'draw' && tools.dMode === 'select') return // T2 [选择] 有自己的选中画法
+    const h = map.featureAt(s.id)
+    if (!h || map.hiddenKeys.has(h.layer.id)) return // 图层在左栏被藏起来：画布上没有这个对象，也不画选中环
     outline(selGroup, selSvg, s.id, 'mn-selring mn-selring--outer'); outline(selGroup, selSvg, s.id, 'mn-selring mn-selring--inner')
   }
   function syncPulse(): void {
@@ -190,9 +191,9 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
 
   scope.run(() => {
     watchEffect(() => { host.classList.toggle('is-placing', tools.placing && !map.pickRequest) ; host.classList.toggle('is-placing-pick', tools.placing && !!map.pickRequest) })
-    watch([() => map.partyMarker, () => map.hiddenKeys, () => map.selected, () => tools.active, () => map.readOnly, () => tools.placing, () => map.current?._id, () => map.level?._id], syncPin, { immediate: true, flush: 'post' })
-    watch([() => map.partyMarker, () => map.hiddenKeys, () => map.radius, () => map.adjusting, () => map.fadeRing, () => map.cellPx, () => map.current?._id], syncRing, { immediate: true, flush: 'post' })
-    watch([() => map.selected, () => map.featureItems, () => tools.active, () => tools.dMode, () => map.sceneLayers], syncSelection, { immediate: true, flush: 'post' })
+    watch([() => map.partyMarker, () => map.selected, () => tools.active, () => map.readOnly, () => tools.placing, () => map.current?._id, () => map.level?._id], syncPin, { immediate: true, flush: 'post' })
+    watch([() => map.partyMarker, () => tools.active, () => map.radius, () => map.adjusting, () => map.fadeRing, () => map.cellPx, () => map.current?._id], syncRing, { immediate: true, flush: 'post' })
+    watch([() => map.selected, () => map.featureItems, () => map.hiddenKeys, () => tools.active, () => tools.dMode, () => map.sceneLayers], syncSelection, { immediate: true, flush: 'post' })
     watch(() => [hoverRow.key, map.featureItems], syncPulse, { immediate: true, flush: 'post' })
     // 切图 / 选中别的对象：参考圈收掉（设计：一直留到选中他物或切图）
     watch(() => map.current?._id, () => { map.adjusting = false; map.fadeRing = false; map.radiusPreview = null })

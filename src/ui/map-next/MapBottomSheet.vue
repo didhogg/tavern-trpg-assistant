@@ -8,7 +8,7 @@ import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import MapRightPanel from './MapRightPanel.vue'
 import { calibratedGrid, distanceOnly, nearbyGroups, radiusUnit, unitValueText } from './nearby-view'
-import { NOT_PLACED, PARTY_LOCKED, RO_MOVE_HERE } from './texts'
+import { NOT_PLACED, PARTY_PAUSED, RO_MOVE_HERE } from './texts'
 import { toolDef } from './tool-sets'
 import { useMapTools } from './tools'
 import { SHEET_MAX_RATIO, SHEET_MIN_RATIO, type SheetState } from './layout'
@@ -28,10 +28,10 @@ const picked = computed(() => {
   const dist = at && p && width.value > 0 ? distanceOnly({ kind: 'place', distancePercent: (Math.hypot(at.x - p.x, at.y - p.y) / width.value) * 100 }, { width: width.value, grid: grid.value }) : ''
   return { key: s.id, name: featureName(h.layer, h.feature) || '未命名', dist }
 })
-const nearN = computed(() => nearbyGroups(map.nearby, map.sceneLayers.map((l) => ({ id: l.id, name: l.name })), { width: width.value, grid: grid.value }, { off: new Set(map.ui?.nearby[map.current?._id ?? '']?.off ?? []), query: '' }).total)
-const radiusText = computed(() => { const u = radiusUnit(grid.value); return `${unitValueText(radiusToDisplay(map.radiusSaved, width.value, map.cellPx), u.per)}${u.label === '% 图宽' ? '%' : u.label}` })
+const nearN = computed(() => nearbyGroups(map.nearbyVisible, map.sceneLayers.map((l) => ({ id: l.id, name: l.name })), { width: width.value, grid: grid.value }, { off: new Set(map.ui?.nearby[map.current?._id ?? '']?.off ?? []), query: '' }).total)
+const radiusText = computed(() => { const u = radiusUnit(grid.value); return `${unitValueText(radiusToDisplay(map.radiusSaved, width.value, map.cellPx, map.current?.height ?? undefined), u.per)}${u.label === '% 图宽' ? '%' : u.label}` })
 const where = computed(() => map.chain[0] ?? '')
-const locked = computed(() => (tools.active ? PARTY_LOCKED(toolDef(tools.active).label) : ''))
+const locked = computed(() => (tools.active ? PARTY_PAUSED(toolDef(tools.active).label) : ''))
 const canMove = computed(() => !map.readOnly && !tools.active && !map.placeBlocker && !!picked.value)
 let startY = 0
 let startH = 0

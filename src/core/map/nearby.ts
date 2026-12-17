@@ -5,7 +5,8 @@ import type { Point } from './positions'
 import { buildRoadIndex, roadsNearPoint, nearestSegment } from './tavern-map/layer-roads'
 import { areaChain, areaIndex, areaNeighborhood, areasAt, nearestOnBoundary } from './spatial'
 
-export const nearbyRadiusFraction = (radius = 0.08) => Math.min(0.8, Math.max(0.001, radius))
+/** 半径是占图宽的比例；上限放开到 3（够盖住很扁的图的整张对角线），真正的「整张图」上限由界面按图的尺寸算（nearby-radius.ts）。 */
+export const nearbyRadiusFraction = (radius = 0.08) => Math.min(3, Math.max(0.001, radius))
 export function directionFor(dx: number, dy: number) {
   if (Math.hypot(dx, dy) <= 1e-10) return '原地'
   const directions = ['东', '东南', '南', '西南', '西', '西北', '北', '东北']

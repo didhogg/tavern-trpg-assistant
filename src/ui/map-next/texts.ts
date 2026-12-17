@@ -51,5 +51,5 @@ export const NEARBY_WAIT = '放置队伍后显示附近'
 export const NEARBY_NONE_IN_RANGE = '附近范围内暂无地点，可调大范围'
 export const nearbyFiltered = (n: number): string => `已筛选 ${n} 个类别，范围内暂无结果`
 export const nearbyNoMatch = (q: string): string => `附近没有「${q}」`
-export const HIDDEN_LAYER_TIP = '这一层在地图上已隐藏'
-export const PARTY_LOCKED = (tool: string): string => `队伍已锁定（退出${tool}后可移动）`
+/** 极窄摘要条：工具使用时队伍位置不显示（不是锁定态）。 */
+export const PARTY_PAUSED = (tool: string): string => `${tool}使用中 · 队伍位置暂不显示`
