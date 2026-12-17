@@ -6,20 +6,23 @@ import { computed, markRaw, reactive, ref, shallowRef, watch } from 'vue'
 import { baseOf, fromScenePx, toScenePx } from '../../core/map/base'
 import { noteRefs } from '../../core/map/journal'
 import { featureName, type LayerKind } from '../../core/map/layers'
-import { snapToGrid, type Pt } from '../../core/map/grid'
+import { parseGridFromFilename, snapToGrid, type FilenameGrid, type Pt } from '../../core/map/grid'
+import { sourcesOn } from '../../core/map/sources/records'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
 import { clearGridChoice, gridChoice, setGridChoice, setToolPrefs, toolPrefs } from './local-prefs'
 import { DROP_GRID, DROP_STROKE, SNAP_NEED_GRID, TOOL_DATA_DRAW, TOOL_DATA_GRID, TOOL_HEX_GRID, TOOL_NO_BASE, TOOL_RO_DRAW, TOOL_RO_GRID, TOOL_UNSUPPORTED, deletedText } from './texts'
 import { canFinish, defaultName, nearStart, prefixOf, snapDraw, toGeometry, type DrawKind, type DrawMode } from './tool-draw'
-import { initialCalib, moveBox, nudge, previewSpec, resizeBox, sameCalib, textOf, toPatch, validate, withBox, withField, type Calib, type CalibText } from './tool-calibrate'
+import { initialCalib, lineColor, moveAnchor, nextLineColor, nudge, previewSpec, sameCalib, textOf, toPatch, validate, withField, withFilenameGrid, type Calib, type CalibText, type Img, type LineColor, type View } from './tool-calibrate'
 import { measureText } from './tool-measure'
 import { allSets, setById, toolDef, type ToolDef, type ToolId } from './tool-sets'
 
 export interface CanvasBridge {
   /** 视口中心（场景像素）。 */
   center(): Pt | null
+  /** 视野（场景像素）；还没量好 = null。 */
+  view(): View | null
   /** 场景像素 → 画布容器内的屏幕坐标。 */
   toScreen(p: Pt): { x: number; y: number } | null
 }
@@ -244,16 +247,22 @@ export const useMapTools = defineStore('map-tools', () => {
     delToast = toast.push('undo', deletedText(i.name, i.hasNote), () => { delToast = 0; return map.undoDraw() })
   }
 
-  // ── T4 网格校准
+  // ── T4 网格校准（零步骤：L 型标尺 + 精密导轨 + 预览网格 + 1 行底栏；设计 D03 T4 / D03-M3 第 5 条）
   const calib = ref<Calib | null>(null)
   const calib0 = ref<Calib | null>(null)
   const calibText = ref<CalibText | null>(null)
+  /** 预览网格线色（校准会话内本机切换，进来默认橙红，不存档不进偏好）。 */
+  const lineColorId = ref<LineColor>('orange')
+  /** 底栏第 2 行（偏移 X/Y、[重置初始]）展开了没。 */
+  const moreOpen = ref(false)
+  const img = computed<Img>(() => ({ w: sceneW.value, h: map.current?.height ?? 0 }))
   const calibErrors = computed(() => (calibText.value ? validate(calibText.value) : {}))
   const calibTouched = computed(() => !!calib.value && !!calib0.value && !sameCalib(calib.value, calib0.value))
-  /** 没改任何参数时灰禁（设计 D03 预览-应用类）。 */
-  const canApply = computed(() => !!calib.value && calibTouched.value && Object.keys(calibErrors.value).length === 0)
+  /** [应用校准●]：未校准的图随时可点（首次标定）；已校准的图没改任何参数时灰禁（title「尚未修改参数」）。 */
+  const canApply = computed(() => !!calib.value && (!map.gridOn || calibTouched.value) && Object.keys(calibErrors.value).length === 0)
   /** 预览网格（T4 里画布按它画线；退出后回到存档里的网格）。 */
   const preview = computed(() => (active.value === 'grid' && calib.value ? previewSpec(calib.value) : null))
+  const previewStyle = computed(() => lineColor(lineColorId.value))
   const defaultShown = (): boolean => { const g = map.grid; return !!g && g.type !== 0 && (g.calibrated || g.visible) }
   const gridShown = computed(() => { const id = map.current?._id; return id ? (gridChoice[id] ?? defaultShown()) : false })
   let prevChoice: boolean | undefined
@@ -263,12 +272,25 @@ export const useMapTools = defineStore('map-tools', () => {
     if (!calib.value || !calibText.value) return
     const next = { ...calibText.value, [key]: raw }
     calibText.value = next
-    if (!validate(next)[key]) { calib.value = withField(calib.value, key, raw); calibText.value = { ...textOf(calib.value), [key]: raw } }
+    if (!validate(next)[key]) { calib.value = withField(calib.value, key, raw, img.value); calibText.value = { ...textOf(calib.value, img.value), [key]: raw } }
   }
-  const setCalib = (c: Calib): void => { calib.value = c; calibText.value = textOf(c) }
-  function setBoxMode(n: 1 | 3): void { if (calib.value) setCalib(withBox(calib.value, n)) }
-  const dragBox = (dx: number, dy: number): void => { if (calib.value) setCalib(moveBox(calib.value, dx, dy)) }
-  const dragCorner = (corner: 0 | 1 | 2 | 3, p: Pt): void => { if (calib.value) setCalib(resizeBox(calib.value, corner, p)) }
+  const setCalib = (c: Calib): void => { calib.value = c; calibText.value = textOf(c, img.value) }
+  const dragAnchor = (dx: number, dy: number): void => { if (calib.value) setCalib(moveAnchor(calib.value, dx, dy)) }
+  const setLineColor = (id: LineColor): void => { lineColorId.value = id }
+  const cycleLineColor = (): void => { lineColorId.value = nextLineColor(lineColorId.value) }
+  const toggleMore = (): void => { moreOpen.value = !moreOpen.value }
+  /** [重置] / [重置初始]：回到刚进来时的数值，仍留在工具里。 */
+  const resetCalib = (): void => { if (calib0.value) setCalib({ ...calib0.value }) }
+  /** 底图原文件名里认出的规格（只在图未校准、还没动过参数时给；没有来源记录的图——手动新建等——不猜）。 */
+  const filenameGrid = computed<(FilenameGrid & { fileName: string }) | null>(() => {
+    const s = map.current, lv = map.level
+    if (active.value !== 'grid' || !s || !lv || map.gridOn || calibTouched.value) return null
+    const src = sourcesOn(map.mapSources, s._id, lv._id, 'base').find((x) => x.reader === 'image')
+    if (!src || !img.value.w || !img.value.h) return null
+    const g = parseGridFromFilename(src.name, img.value.w, img.value.h)
+    return g ? { ...g, fileName: src.name } : null
+  })
+  function applyFilenameGrid(): void { const g = filenameGrid.value; if (g && calib.value) setCalib(withFilenameGrid(calib.value, g)) }
   async function applyCalib(): Promise<void> {
     if (!calib.value || !canApply.value || map.readOnly) return
     try {
@@ -281,10 +303,11 @@ export const useMapTools = defineStore('map-tools', () => {
   }
   function enterGrid(): void {
     const id = map.current?._id
-    const c = bridge.value?.center() ?? { x: sceneW.value / 2, y: (map.current?.height ?? 0) / 2 }
-    const init = initialCalib({ w: sceneW.value, h: map.current?.height ?? 0 }, c, map.grid)
+    const view = bridge.value?.view() ?? { x0: 0, y0: 0, x1: img.value.w, y1: img.value.h }
+    const init = initialCalib(img.value, view, map.grid)
     calib0.value = init
     setCalib({ ...init })
+    lineColorId.value = 'orange'; moreOpen.value = false
     switchTouched = false
     prevChoice = id ? gridChoice[id] : undefined
     if (id && !gridShown.value) setGridChoice(id, true) // 进入即预览：原来藏着也暂时显出来
@@ -292,7 +315,7 @@ export const useMapTools = defineStore('map-tools', () => {
   function leaveGrid(): void {
     const id = map.current?._id
     if (id && !switchTouched) { if (prevChoice === undefined) clearGridChoice(id); else setGridChoice(id, prevChoice) }
-    calib.value = null; calib0.value = null; calibText.value = null
+    calib.value = null; calib0.value = null; calibText.value = null; moreOpen.value = false
   }
 
     // ───────── 零弹窗退出与 2 秒轻提示（设计 D03 铁律 5、D03-M3 第 6 条） ─────────
@@ -440,7 +463,7 @@ export const useMapTools = defineStore('map-tools', () => {
     mMode, mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mPlacing, canMeasureUndo, canMeasureRedo, setMeasureMode, setMeasureSnap, clearMeasure, measureHover, measureClick, measureUndo, measureRedo, finishMeasure,
     dMode, dKind, dCat, snapOn, snapAvail, snapHit, dPts, rename, strokeN, drawLayerName, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, commitRename, dismissRename, undoStep, redoStep, canUndo, canRedo, snapped,
     sel, selInfo, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected,
-    calib, calibText, calibErrors, calibTouched, canApply, preview, gridShown, setGridShown, setCalibField, setBoxMode, dragBox, dragCorner, applyCalib,
+    calib, calib0, calibText, calibErrors, calibTouched, canApply, preview, previewStyle, lineColorId, moreOpen, img, filenameGrid, gridShown, setGridShown, setCalibField, setCalib, dragAnchor, setLineColor, cycleLineColor, toggleMore, resetCalib, applyFilenameGrid, applyCalib,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,
   }
 })

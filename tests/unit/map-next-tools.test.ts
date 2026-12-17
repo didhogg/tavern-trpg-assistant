@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { GridSpec } from '../../src/core/map/grid'
 import { DRAW_CATS, DRAW_MODES, canFinish, defaultName, prefixOf, snapDraw, toGeometry } from '../../src/ui/map-next/tool-draw'
 import { hitFeature, nearestVertex, pxShape, shifted, vertexList, withVertex } from '../../src/ui/map-next/tool-select'
-import { ERR, initialCalib, nudge, resizeBox, shiftOf, textOf, toPatch, validate, withBox, withField } from '../../src/ui/map-next/tool-calibrate'
+import { anchorPt, ERR, initialCalib, lineColor, nextLineColor, nudge, resizeByHandle, resizeByRail, sameCalib, shiftOf, SIZE_MAX, SIZE_MIN, spanCells, textOf, toPatch, validate, withField, withFilenameGrid, type Calib } from '../../src/ui/map-next/tool-calibrate'
 import { measureText, segmentLines } from '../../src/ui/map-next/tool-measure'
 import { BUILTIN_SETS, MIN_ONE_TOOL, blankPrefs, copySet, createSet, deleteSet, moveTool, renameSet, sanitizePrefs, setNameError, toggleTool } from '../../src/ui/map-next/tool-sets'
 
@@ -77,43 +77,118 @@ describe('画图', () => {
   })
 })
 
-describe('网格校准', () => {
-  it('官方默认格宽合理就沿用；不合理按公式', () => {
-    expect(initialCalib({ w: 1600, h: 1000 }, { x: 800, y: 500 }, grid({ calibrated: false, size: 100 })).size).toBe(100)
-    expect(initialCalib({ w: 1600, h: 1000 }, { x: 800, y: 500 }, grid({ calibrated: false, size: 400 })).size).toBe(63) // round(1000/16 = 62.5)
-    expect(initialCalib({ w: 400, h: 400 }, { x: 200, y: 200 }, null).size).toBe(32)
-    expect(initialCalib({ w: 8000, h: 8000 }, { x: 0, y: 0 }, null).size).toBe(120)
+describe('网格校准（锚点模型，整数格宽）', () => {
+  const IMG = { w: 1680, h: 1120 }
+  const full = { x0: 0, y0: 0, x1: 1680, y1: 1120 }
+  const cal = (o: Partial<Calib> = {}): Calib => ({ size: 70, ax: 0, ay: 0, distance: 5, units: '尺', ...o })
+  it('官方默认格宽合理就沿用；不合理按公式；已校准的方格原样', () => {
+    expect(initialCalib({ w: 1600, h: 1000 }, full, grid({ calibrated: false, size: 100 })).size).toBe(100)
+    expect(initialCalib({ w: 1600, h: 1000 }, full, grid({ calibrated: false, size: 400 })).size).toBe(63) // round(1000/16 = 62.5)
+    expect(initialCalib({ w: 400, h: 400 }, full, null).size).toBe(32)
+    expect(initialCalib({ w: 8000, h: 8000 }, full, null).size).toBe(120)
+    expect(initialCalib({ w: 1600, h: 1000 }, full, grid({ calibrated: true, size: 400, shiftX: 0, shiftY: 0 })).size).toBe(400)
   })
-  it('小底图回落 1×1；框边长 = 格宽 × 倍数', () => {
-    expect(initialCalib({ w: 280, h: 280 }, { x: 140, y: 140 }, null).box).toBe(1)
-    expect(initialCalib({ w: 1000, h: 1000 }, { x: 500, y: 500 }, null).box).toBe(3)
+  it('标尺落点：看得见左上角贴左上角；看不见落在视野左上角往里 1 格的最近网格交点；已校准的贴网格原点', () => {
+    expect(initialCalib(IMG, full, grid({ calibrated: false, size: 70 }))).toMatchObject({ ax: 0, ay: 0 })
+    const far = { x0: 800, y0: 500, x1: 1400, y1: 900 }
+    const c = initialCalib(IMG, far, grid({ calibrated: false, size: 70 }))
+    expect([c.ax, c.ay]).toEqual([840, 560]) // 视野左上 (800,500) 往里 1 格 = (870,570)，最近的 70 的倍数 = (840,560)
   })
-  it('偏移由框位置推出：线在 -shift + k·size', () => {
-    const c = { size: 70, boxX: 152, boxY: -20, box: 1 as const, distance: 5, units: '尺' }
+  it('视野左上角在图外的空白里：标尺只落在视野里属于底图的那块，不落到图外', () => {
+    const g = grid({ calibrated: false, size: 70 })
+    // 视野从图上方的空白伸进来，左边刚好切在图里（图左上角不在视野里）
+    const c = initialCalib(IMG, { x0: 12, y0: -300, x1: 900, y1: 500 }, g)
+    expect(c.ax).toBeGreaterThanOrEqual(0); expect(c.ay).toBeGreaterThanOrEqual(0)
+    expect([c.ax, c.ay]).toEqual([70, 70]) // (12+70 → 70)、(0+70 → 70)
+    // 视野把图的左上角整个包进去（含外面的空白）：贴原点
+    expect(initialCalib(IMG, { x0: -40, y0: -40, x1: 900, y1: 700 }, g)).toMatchObject({ ax: 0, ay: 0 })
+  })
+  it('已校准：网格原点 = 第一个落在图内的格线交点', () => {
+    const c = initialCalib(IMG, full, grid({ calibrated: true, size: 70, shiftX: -12, shiftY: 0 }))
+    expect([c.ax, c.ay]).toEqual([12, 0]) // 线在 -shift + k·size = 12 + 70k
+    const g = initialCalib(IMG, { x0: 800, y0: 500, x1: 1400, y1: 900 }, grid({ calibrated: true, size: 70, shiftX: -12, shiftY: 0 }))
+    expect((g.ax - 12) % 70).toBe(0)
+    expect(g.ay % 70).toBe(0)
+  })
+  it('偏移由锚点推出：线在 -shift + k·size；锚点落在印出来的格线上', () => {
+    const c = cal({ ax: 152, ay: -20 })
     expect(shiftOf(c)).toEqual({ x: -12, y: -50 }) // 152 mod 70 = 12；-20 mod 70 = 50
     expect(toPatch(c)).toMatchObject({ type: 1, size: 70, shiftX: -12, shiftY: -50, distance: 5, units: '尺' })
+    expect(anchorPt(c)).toEqual({ x: 152, y: -20 })
+    expect(anchorPt(cal({ ax: 152.4, ay: 0 })).x).toBe(152) // 偏移取整，锚点跟印出的格线对齐
+    expect(shiftOf(cal())).toEqual({ x: 0, y: 0 }) // 不出 -0
   })
-  it('校验文案：四项出错各一句，合法无错', () => {
-    expect(validate(textOf({ size: 70, boxX: 0, boxY: 0, box: 1, distance: 5, units: '尺' }))).toEqual({})
-    expect(validate({ size: '9', shiftX: '1.5', shiftY: 'a', distance: '0', units: ' ' })).toEqual({ size: ERR.size, shiftX: ERR.shift, shiftY: ERR.shift, distance: ERR.distance, units: ERR.units })
-    expect(validate({ size: '70.25', shiftX: '0', shiftY: '0', distance: '5.123', units: '一二三四五六七' }).size).toBe(ERR.size)
-    expect(validate({ size: '70.5', shiftX: '-3', shiftY: '0', distance: '2.5', units: '米' })).toEqual({})
+  it('改格宽锚点原地不动：拖 [→|] 取整(跨度÷格数)，不把角点带偏', () => {
+    const c = cal({ ax: 200, ay: 150 })
+    const r = resizeByHandle(c, 'x', { x: 200 + 4 * 90, y: 150 }, 4)
+    expect([r.size, r.ax, r.ay]).toEqual([90, 200, 150])
+    expect(anchorPt(r).x).toBeCloseTo(200, 0)
+    expect(resizeByHandle(c, 'y', { x: 0, y: 150 + 4 * 55.4 }, 4).size).toBe(55)
+    expect(resizeByHandle(c, 'x', { x: 205, y: 0 }, 4).size).toBe(SIZE_MIN) // 夹到 10
+    expect(resizeByHandle(c, 'x', { x: 99999, y: 0 }, 4).size).toBe(SIZE_MAX)
   })
-  it('改格宽框中心不动；1×1↔3×3 中心不动；拖角锚定对角；键盘微调', () => {
-    const c = { size: 70, boxX: 100, boxY: 100, box: 1 as const, distance: 5, units: '尺' }
-    const w = withField(c, 'size', '90')
-    expect(w.boxX + 45).toBe(135)
-    const b = withBox(c, 3)
-    expect([b.boxX + 105, b.boxY + 105]).toEqual([135, 135])
-    const r = resizeBox(c, 2, { x: 270, y: 240 }) // 右下角拖：锚点左上 (100,100)，边长取 170
-    expect([r.size, r.boxX, r.boxY]).toEqual([170, 100, 100])
-    const r0 = resizeBox(c, 0, { x: 30, y: 60 }) // 左上角拖：锚点右下 (170,170)，边长取 140
-    expect([r0.size, r0.boxX, r0.boxY]).toEqual([140, 30, 30])
-    expect(nudge(c, 'ArrowRight', false)!.boxX).toBe(101)
-    expect(nudge(c, 'ArrowDown', true)!.boxY).toBe(105)
-    expect(nudge(c, '+', false)!.size).toBe(70.5)
-    expect(nudge(c, '-', false)!.size).toBe(69.5)
+  it('标尺跨 4 格；底图宽或高不足 4 格降 2、再降 1', () => {
+    expect(spanCells(70, IMG)).toBe(4)
+    expect(spanCells(300, IMG)).toBe(2) // 1120 ≥ 600 但 < 1200
+    expect(spanCells(700, IMG)).toBe(1)
+  })
+  it('精密导轨：以锚点为支点按距离等比改格宽（整数）；离锚点越远越灵敏；抓得离锚点不到一格不动', () => {
+    const c = cal({ ax: 0, ay: 0 })
+    // 抓在 40 格远（2800px）处往外推 50px：70·2850/2800 = 71.25 → 71
+    expect(resizeByRail(c, 'x', { x: 2800, y: 0 }, { x: 2850, y: 0 }).size).toBe(71)
+    // 推 1px：70·2801/2800 = 70.025 → 仍是 70（整数格宽的精度下限：这一推看不见）
+    expect(resizeByRail(c, 'x', { x: 2800, y: 0 }, { x: 2801, y: 0 }).size).toBe(70)
+    // 往里拉
+    expect(resizeByRail(c, 'y', { x: 0, y: 1400 }, { x: 0, y: 1330 }).size).toBe(67) // 70·1330/1400 = 66.5 → 67
+    expect(resizeByRail(c, 'x', { x: 30, y: 0 }, { x: 90, y: 0 })).toBe(c)
+    // 从拖动开始的状态算，不累计：同一抓取点反复算结果一样
+    expect(resizeByRail(c, 'x', { x: 2800, y: 0 }, { x: 2850, y: 0 }).size).toBe(resizeByRail(c, 'x', { x: 2800, y: 0 }, { x: 2850, y: 0 }).size)
+  })
+  it('整图格数 × 双向联动：改列数 / 行数按图宽 / 图高反算格宽（整数）并偏移归 0；格宽回显列行', () => {
+    const c = cal({ ax: 33, ay: 41 })
+    const a = withField(c, 'cols', '24', IMG)
+    expect([a.size, a.ax, a.ay]).toEqual([70, 0, 0])
+    expect(textOf(a, IMG)).toMatchObject({ cols: '24.0', rows: '16.0', size: '70', shiftX: '0', shiftY: '0' })
+    const b = withField(c, 'rows', '10.5', IMG) // 1120 / 10.5 = 106.67 → 107
+    expect(b.size).toBe(107)
+    expect(textOf(b, IMG).cols).toBe('15.7') // 1680 / 107 = 15.70
+    expect(textOf(withField(c, 'size', '80', IMG), IMG).cols).toBe('21.0')
+    expect(withField(c, 'size', '80', IMG)).toMatchObject({ ax: 33, ay: 41 }) // 改格宽锚点不动
+  })
+  it('偏移输入：移动锚点到最近的网格交点', () => {
+    const c = cal({ ax: 152, ay: 0 })
+    const r = withField(c, 'shiftX', '-12', IMG)
+    expect(shiftOf(r).x).toBe(-12)
+  })
+  it('校验文案：各项出错各一句，合法无错；格宽只收整数', () => {
+    const ok = textOf(cal(), IMG)
+    expect(validate(ok)).toEqual({})
+    expect(validate({ ...ok, size: '9', shiftX: '1.5', shiftY: 'a', distance: '0', units: ' ' })).toEqual({ size: ERR.size, shiftX: ERR.shift, shiftY: ERR.shift, distance: ERR.distance, units: ERR.units })
+    expect(validate({ ...ok, size: '70.5' }).size).toBe(ERR.size)
+    expect(validate({ ...ok, size: '70' }).size).toBeUndefined()
+    expect(validate({ ...ok, cols: '0', rows: '501' })).toEqual({ cols: ERR.cells, rows: ERR.cells })
+    expect(validate({ ...ok, cols: '24.55' }).cols).toBe(ERR.cells)
+    expect(validate({ ...ok, cols: '24.5', rows: '1', distance: '2.5', units: '米', shiftX: '-3' })).toEqual({})
+    expect(ERR.cells).toBe('请输入 1 到 500 之间的数字')
+  })
+  it('键盘微调：方向键移锚点 1px / Shift 5px；+ - 格宽 1px（整数）', () => {
+    const c = cal({ ax: 100, ay: 100 })
+    expect(nudge(c, 'ArrowRight', false)!.ax).toBe(101)
+    expect(nudge(c, 'ArrowDown', true)!.ay).toBe(105)
+    expect(nudge(c, '+', false)).toMatchObject({ size: 71, ax: 100 })
+    expect(nudge(c, '-', false)!.size).toBe(69)
     expect(nudge(c, 'a', false)).toBeNull()
+  })
+  it('有没有改：锚点动了但网格线没变 = 没改；线色循环橙→白→黑', () => {
+    const c = cal({ ax: 12, ay: 0 })
+    expect(sameCalib(c, { ...c, ax: c.ax + 70 })).toBe(true)
+    expect(sameCalib(c, { ...c, ax: c.ax + 1 })).toBe(false)
+    expect(sameCalib(c, { ...c, size: 71 })).toBe(false)
+    expect(nextLineColor('orange')).toBe('white'); expect(nextLineColor('white')).toBe('black'); expect(nextLineColor('black')).toBe('orange')
+    expect(lineColor('black')).toMatchObject({ color: '#1C1917', alpha: 0.65 })
+  })
+  it('文件名规格一键套用：格宽取整，锚点回左上角', () => {
+    expect(withFilenameGrid(cal({ ax: 50, ay: 50 }), { size: 139.6, cols: 24, rows: 16, via: 'cells' })).toMatchObject({ size: 140, ax: 0, ay: 0 })
   })
 })
 

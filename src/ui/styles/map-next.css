@@ -352,8 +352,8 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-canvas[data-tool='draw'][data-mode='select'] .leaflet-container { cursor: default; }
 .mn-canvas[data-space='true'] .leaflet-container { cursor: grab; }
 .mn-canvas[data-tool='grid'][data-cursor='move'] .leaflet-container { cursor: move; }
-.mn-canvas[data-tool='grid'][data-cursor='nwse'] .leaflet-container { cursor: nwse-resize; }
-.mn-canvas[data-tool='grid'][data-cursor='nesw'] .leaflet-container { cursor: nesw-resize; }
+.mn-canvas[data-tool='grid'][data-cursor='ew'] .leaflet-container { cursor: ew-resize; }
+.mn-canvas[data-tool='grid'][data-cursor='ns'] .leaflet-container { cursor: ns-resize; }
 .mn-sh { stroke: color-mix(in srgb, var(--surface) 88%, transparent); stroke-width: 5px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .mn-sh--draw { stroke: color-mix(in srgb, var(--surface) 85%, transparent); stroke-width: 4.5px; }
 .mn-ln { stroke: var(--primary); stroke-width: 2.5px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -370,12 +370,34 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-sel-ring { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 2px; }
 .mn-selvx { fill: var(--surface); stroke: var(--accent); stroke-width: 2px; }
 .mn-ghostpin { fill: color-mix(in srgb, var(--primary) 55%, transparent); stroke: var(--surface); stroke-width: 1.5px; }
-.mn-box-sh { fill: none; stroke: color-mix(in srgb, var(--surface) 90%, transparent); stroke-width: 5px; }
-.mn-box { fill: color-mix(in srgb, var(--primary) 10%, transparent); stroke: var(--primary); stroke-width: 2px; }
-.mn-cross { stroke: color-mix(in srgb, var(--primary) 55%, transparent); stroke-width: 1.5px; fill: none; }
-.mn-box-guide { stroke: color-mix(in srgb, var(--primary) 70%, transparent); stroke-width: 1px; stroke-dasharray: 4 3; fill: none; }
-.mn-handle { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 3px; background: var(--surface); border: 2px solid var(--primary); box-sizing: border-box; }
-@media (pointer: coarse) { .mn-handle { width: 28px !important; height: 28px !important; margin: -14px 0 0 -14px !important; border-radius: 6px; } }
+/* T4 顶栏：线色三点 */
+.mn-dots { display: inline-flex; gap: 2px; }
+.mn-dotbtn { flex: none; width: 22px; height: 22px; padding: 0; display: inline-grid; place-items: center; border: 0; border-radius: 50%; background: transparent; }
+.mn-dotbtn > i { width: 14px; height: 14px; border-radius: 50%; background: var(--dot); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.6); }
+.mn-dotbtn.is-on { box-shadow: 0 0 0 2px var(--primary); }
+.mn-dotbtn:hover:not(.is-on) { background: var(--bg-hover); }
+/* T4 底栏：1 行字段 */
+.mn-bench__g1, .mn-bench__g2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.mn-gf { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--text2); white-space: nowrap; }
+.mn-gf > i { font-style: normal; }
+.mn-gf .trpg-input { height: 26px; padding: 0 4px; font-size: var(--fs-sm); text-align: center; }
+.mn-gf__n { width: 56px; }
+.mn-gf__d { width: 44px; }
+.mn-gf__u { width: 56px; }
+.mn-gf .trpg-input[aria-invalid='true'] { box-shadow: 0 0 0 1.5px var(--danger-text, var(--danger, #a3352a)); }
+.mn-gf__more { margin-left: auto; }
+.mn-bench__errs { margin: 0; display: flex; flex-wrap: wrap; gap: 0 12px; }
+/* T4 网格校准：L 型标尺（深暖半透带 + 白刻度）、精密导轨（更淡）、角点靶心与末端手柄；数值取自设计 D03-M3 第 5 条 */
+.mn-canvas { --mn-ruler: rgba(43, 37, 32, 0.82); --mn-rail: rgba(43, 37, 32, 0.28); --mn-rail-hot: rgba(43, 37, 32, 0.58); --mn-ruler-ink: #fffaf2; }
+.mn-ruler { stroke: var(--mn-ruler); fill: none; }
+.mn-rail { stroke: var(--mn-rail); fill: none; }
+.mn-rail.is-hot { stroke: var(--mn-rail-hot); }
+.mn-rtick { stroke: #fff; fill: none; stroke-linecap: butt; }
+.mn-rhandle, .mn-ranchor { display: grid; place-items: center; color: var(--mn-ruler-ink); background: var(--mn-ruler); border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
+.mn-rhandle.is-hot { background: rgba(43, 37, 32, 0.95); box-shadow: 0 0 0 2px #fff; }
+.mn-ranchor { background: transparent; box-shadow: none; color: #fff; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9)); }
+.mn-tl--bubble.is-left { transform: translate(-100%, -100%) translate(var(--dx, 0), var(--dy, 0)); }
+.mn-tl--bubble { padding: 2px 7px; font-size: 12px; font-weight: var(--fw-semibold); background: var(--mn-ruler); color: var(--mn-ruler-ink); border: 0; box-shadow: var(--shadow-1); transform: translate(0, -100%) translate(var(--dx, 0), var(--dy, 0)); }
 .mn-tl-wrap { background: transparent; border: 0; }
 .mn-tl { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%) translate(var(--dx, 0), var(--dy, 0)); white-space: nowrap; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--surface) 92%, transparent); border: var(--border) solid var(--line); border-radius: var(--r-sm); color: var(--text2); }
 .mn-tl--seg { padding: 1px 6px; font-size: 11px; }

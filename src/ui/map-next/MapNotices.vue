@@ -23,6 +23,13 @@ const needBuild = computed(() => {
 /** 工具轻提示（D03-M3 第 1 条）：画线 / 面落笔中的操作提示；窄画布上 T1 的读数与 [去校准] 移到这里。 */
 const strokeHint = computed(() => (tools.strokeN > 0 ? `已点 ${tools.strokeN} 处 · 双击/Enter 完成 · Backspace/Ctrl+Z 撤上一点` : ''))
 const measureHint = computed(() => (tools.active === 'measure' && tools.env.canvasW < 460 && tools.mText ? `总长 ${tools.mText}${tools.snapAvail ? '' : '（比例未校准）'}` : ''))
+/** 文件名里认出的网格规格（T4 未校准图的一键套用）：「24×16（约 140 px/格）」/「140 ppi（约 140 px/格）」。 */
+const fnText = computed(() => {
+  const g = tools.filenameGrid
+  if (!g) return ''
+  const n = (v: number): string => (Number.isInteger(v) ? String(v) : v.toFixed(1))
+  return `${g.via === 'ppi' ? `${Math.round(g.size)} ppi` : `${n(g.cols)}×${n(g.rows)}`}（约 ${Math.round(g.size)} px/格）`
+})
 const misaligned = computed(() => !!map.current && !!map.level && (map.mismatchLevels.get(map.current._id)?.get(map.level._id)?.length ?? 0) > 0)
 
 async function rebuild(): Promise<void> {
@@ -33,7 +40,8 @@ async function rebuild(): Promise<void> {
 </script>
 
 <template>
-  <div v-if="dataOnly || needBuild.length || misaligned || strokeHint || measureHint" class="mn-notices" data-testid="map-notices">
+  <div v-if="dataOnly || needBuild.length || misaligned || strokeHint || measureHint || fnText" class="mn-notices" data-testid="map-notices">
+    <p v-if="fnText" class="mn-notice" data-testid="map-notice-filename"><Icon name="info" :size="14" />检测到文件名标注 {{ fnText }}<button class="mn-notice__btn" type="button" data-testid="map-notice-filename-apply" @click="tools.applyFilenameGrid()">一键套用</button></p>
     <p v-if="strokeHint" class="mn-notice" data-testid="map-notice-stroke"><Icon name="info" :size="14" />{{ strokeHint }}</p>
     <p v-if="measureHint" class="mn-notice" data-testid="map-notice-measure"><Icon name="ruler" :size="14" />{{ measureHint }}<button v-if="!tools.snapAvail" class="mn-notice__btn" type="button" data-testid="map-notice-calibrate" @click="tools.select('grid')">去校准</button></p>
     <p v-if="dataOnly" class="mn-notice" data-testid="map-notice-data"><Icon name="info" :size="14" />仅数据画布（共 {{ dataCount }} 份数据）</p>

@@ -1,18 +1,21 @@
 <script setup lang="ts">
 // 激活态控制条（设计 D03 双段骨架、D03-M3 第 1 条）：单行 34px「左固定 [←退出] ╷ 中部横滑 ╷ 右固定 [详情⌄]」。
 // 画布宽 <460 时左右端与 T2 几何三选收为纯图标；T1 长读数移到终点气泡与药丸下轻条；T4 删静态文字，网格显隐收成眼睛。
+//   T4 整行（退出 + 网格显示 + 线色三点 + 重置 + 取消 + 应用校准 + 参数）按现有按钮宽度算约要 520px，放不进设计稿写的 460，所以 T4 的紧凑档阈值是 540（实测定）。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '../kit/Icon.vue'
 import Switch from '../kit/Switch.vue'
 import { kindLabel } from '../../core/map/layers'
 import { DRAW_MODES, canFinish } from './tool-draw'
+import { LINE_COLORS, lineColor } from './tool-calibrate'
 import { toolDef } from './tool-sets'
 import { useMapTools } from './tools'
 
 defineProps<{ narrow: boolean }>()
 const tools = useMapTools()
 const def = computed(() => toolDef(tools.active!))
-const compact = computed(() => tools.env.canvasW < 460)
+const GRID_FULL = 540
+const compact = computed(() => tools.env.canvasW < (tools.active === 'grid' ? GRID_FULL : 460))
 /** 落笔 / 打点中的状态文字：画布够宽（≥600）才放得下，放不下就让位给 [取消][完成]，保证主按钮始终看得见。 */
 const roomy = computed(() => tools.env.canvasW >= 600)
 const scroller = ref<HTMLElement | null>(null)
@@ -24,6 +27,7 @@ onMounted(() => { ro = new ResizeObserver(measure); if (scroller.value) ro.obser
 onBeforeUnmount(() => ro?.disconnect())
 watch(() => [tools.active, tools.strokeN > 0, tools.mPlacing, tools.dMode, compact.value, tools.mText], async () => { await nextTick(); measure() })
 const uncalibrated = computed(() => !tools.snapAvail)
+const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : Object.keys(tools.calibErrors).length ? '有参数没填对，先改正' : '尚未修改参数'))
 </script>
 
 <template>
@@ -82,15 +86,25 @@ const uncalibrated = computed(() => !tools.snapAvail)
         <i class="mn-pill__gsep" />
         <button class="mn-pod mn-pod--tool" :class="{ 'is-on': tools.snapOn, 'is-dim': uncalibrated }" type="button" :aria-pressed="tools.snapOn" :title="uncalibrated ? '当前地图未校准网格，无法开启吸附' : tools.snapOn ? '吸附网格已开（按住 Alt 临时自由落点）' : '吸附网格已关（自由落点）'" aria-label="吸附网格" data-testid="map-draw-snap" @click="tools.toggleSnap()"><Icon name="magnet" :size="14" /><span v-if="!compact">吸附</span></button>
       </template>
-      <!-- T4 网格 -->
+      <!-- T4 网格：零步骤，进来就是标尺 + 预览网格；顶栏只放显隐 / 线色 / 重置 / 取消 / 应用 -->
       <template v-else-if="tools.active === 'grid'">
         <span v-if="!compact" class="mn-pod mn-pod--label">网格显示</span>
         <Switch v-if="!compact" :model-value="tools.gridShown" label="网格显示" data-testid="map-grid-show" @update:model-value="tools.setGridShown($event)" />
         <button v-else class="mn-pod mn-pod--icon" type="button" :title="tools.gridShown ? '隐藏网格' : '显示网格'" :aria-label="tools.gridShown ? '隐藏网格' : '显示网格'" data-testid="map-grid-show" @click="tools.setGridShown(!tools.gridShown)"><Icon :name="tools.gridShown ? 'eye' : 'eye-slash'" :size="14" /></button>
         <i class="mn-pill__gsep" />
-        <button class="mn-pod mn-pod--tool" type="button" title="放弃调整并退出 (Esc)" data-testid="map-grid-cancel" @click="tools.forceExit()">{{ compact ? '取消' : '取消调整' }}</button>
+        <template v-if="!compact">
+          <span class="mn-pod mn-pod--label">线色</span>
+          <span class="mn-dots" role="group" aria-label="预览线色" data-testid="map-grid-colors"><button v-for="c in LINE_COLORS" :key="c.id" class="mn-dotbtn" :class="{ 'is-on': tools.lineColorId === c.id }" type="button" :style="{ '--dot': c.color }" :title="`预览线色：${c.label}`" :aria-label="`预览线色：${c.label}`" :aria-pressed="tools.lineColorId === c.id" :data-testid="`map-grid-color-${c.id}`" @click="tools.setLineColor(c.id)"><i /></button></span>
+        </template>
+        <button v-else class="mn-pod mn-pod--tool" type="button" :title="`预览线色：${lineColor(tools.lineColorId).label}（点一下换色）`" aria-label="预览线色" data-testid="map-grid-color" @click="tools.cycleLineColor()"><span class="mn-dotbtn is-on" :style="{ '--dot': lineColor(tools.lineColorId).color }"><i /></span><Icon name="caret-down" :size="9" /></button>
+        <i class="mn-pill__gsep" />
+        <template v-if="!compact">
+          <button class="mn-pod mn-pod--tool" type="button" :disabled="!tools.calibTouched" title="回到刚进来时的数值" data-testid="map-grid-reset" @click="tools.resetCalib()">重置</button>
+          <i class="mn-pill__gsep" />
+        </template>
+        <button class="mn-pod mn-pod--tool" type="button" title="放弃调整并退出 (Esc)" data-testid="map-grid-cancel" @click="tools.forceExit()">取消</button>
         <i class="mn-pill__tsep" />
-        <button class="mn-pod mn-pod--tool is-primary" type="button" :disabled="!tools.canApply" title="应用并退出 (Enter)" data-testid="map-grid-apply" @click="tools.applyCalib()">{{ compact ? '应用' : '应用校准' }}</button>
+        <button class="mn-pod mn-pod--tool is-primary" type="button" :disabled="!tools.canApply" :title="applyTitle" data-testid="map-grid-apply" @click="tools.applyCalib()">{{ compact ? '应用' : '应用校准' }}</button>
       </template>
     </div>
     <button v-if="can.right" class="mn-pill__arrow" type="button" aria-label="向右滚动" @click="step(1)"><Icon name="caret-right" :size="12" /></button>

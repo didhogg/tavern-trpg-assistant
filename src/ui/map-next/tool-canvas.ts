@@ -1,4 +1,4 @@
-// 画布上的工具层（设计 D03-M3 第 3–5 条）：网格线、测距线与名牌、落笔过程、网格校准样格框；以及这些工具的鼠标 / 触屏输入。
+// 画布上的工具层（设计 D03-M3 第 3–5 条）：网格线、测距线与名牌、落笔过程、网格校准的 L 型标尺与精密导轨；以及这些工具的鼠标 / 触屏输入。
 // 颜色、线宽全交给 CSS（类名 mn-*），这里只管几何。坐标：场景像素 x 向右 y 向下；Leaflet 简单坐标系用 [-y, x]。
 import L from 'leaflet'
 import type { Geometry } from 'geojson'
@@ -7,7 +7,7 @@ import type { Pt } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
 import { toolDef } from './tool-sets'
 import { hitFeature, nearestVertex, pxShape, shifted, vertexList, withVertex, type Ref } from './tool-select'
-import { boxSide } from './tool-calibrate'
+import { anchorPt, resizeByHandle, resizeByRail, spanCells, type Calib } from './tool-calibrate'
 import { segmentText } from './tool-measure'
 import { useMapTools } from './tools'
 
@@ -57,10 +57,10 @@ class GridLines extends L.Layer {
     const k = 2 ** map.getZoom()
     if (s.size * k < 3) return
     const css = getComputedStyle(map.getContainer())
-    const stroke = this.preview ? css.getPropertyValue('--primary').trim() || '#8a3529' : this.color || css.getPropertyValue('--text').trim() || '#3a2c1c'
+    const stroke = this.color || (this.preview ? css.getPropertyValue('--primary').trim() || '#8a3529' : css.getPropertyValue('--text').trim() || '#3a2c1c')
     ctx.scale(dpr, dpr)
     ctx.strokeStyle = stroke
-    ctx.globalAlpha = this.preview ? 0.45 : this.alpha ?? 0.3
+    ctx.globalAlpha = this.alpha ?? (this.preview ? 0.45 : 0.3)
     ctx.lineWidth = 1
     const a = map.latLngToContainerPoint([0, 0]), b = map.latLngToContainerPoint([-h, w])
     ctx.beginPath()
@@ -97,7 +97,11 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
   const scr = (p: Pt): L.Point => lf.latLngToContainerPoint(ll(p))
   const inScene = (p: Pt): Pt => { const { w, h } = sceneBox(); return w && h ? { x: Math.min(w, Math.max(0, p.x)), y: Math.min(h, Math.max(0, p.y)) } : p }
 
-  tools.registerBridge({ center: () => pt(lf.getCenter()), toScreen: (p) => { const c = scr(p); return { x: c.x, y: c.y } } })
+  tools.registerBridge({
+    center: () => pt(lf.getCenter()),
+    view: () => { const b = lf.getBounds(); return { x0: b.getWest(), y0: -b.getNorth(), x1: b.getEast(), y1: -b.getSouth() } },
+    toScreen: (p) => { const c = scr(p); return { x: c.x, y: c.y } },
+  })
 
   // ───────── 视口变化 → 重算屏幕相关标注 ─────────
   let raf = 0
@@ -141,26 +145,37 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
   const onOut = (): void => { mv = null; tools.hover = null; tools.snapHit = false }
   lf.on('click', onClick).on('dblclick', onDbl).on('mousemove', onMove).on('mouseout', onOut)
 
-  // ───────── T4：拖样格框 / 拖四角 ─────────
-  type Hit = { kind: 'move' } | { kind: 'corner'; i: 0 | 1 | 2 | 3 } | null
-  const corners = (): L.Point[] | null => {
+  // ───────── T4：L 型标尺 + 延伸精密导轨（设计 D03-M3 第 5 条）：命中、拖动、读数 ─────────
+  // 几何都在场景像素里；标尺带 18px、导轨 12px 是屏幕宽度，所以偏移 / 刻度长度按 1/k 换回场景像素（k = 2^缩放）。
+  type Hit = { kind: 'anchor' } | { kind: 'hx' } | { kind: 'hy' } | { kind: 'rx' } | { kind: 'ry' }
+  const BAND = 18, RAIL = 12, TICK = 10
+  interface Ruler { A: Pt; H: Pt; V: Pt; n: number; size: number; endX: Pt; endY: Pt }
+  const rulerOf = (c: Calib): Ruler => {
+    const A = anchorPt(c), n = spanCells(c.size, tools.img)
+    const H = { x: A.x + n * c.size, y: A.y }, V = { x: A.x, y: A.y + n * c.size }
+    return { A, H, V, n, size: c.size, endX: { x: Math.max(H.x, tools.img.w), y: A.y }, endY: { x: A.x, y: Math.max(V.y, tools.img.h) } }
+  }
+  const hitTest = (cp: L.Point, touch: boolean): Hit | null => {
     const c = tools.calib
     if (!c) return null
-    const s = boxSide(c)
-    return [{ x: c.boxX, y: c.boxY }, { x: c.boxX + s, y: c.boxY }, { x: c.boxX + s, y: c.boxY + s }, { x: c.boxX, y: c.boxY + s }].map(scr)
-  }
-  const hitTest = (cp: L.Point, touch: boolean): Hit => {
-    const cs = corners()
-    if (!cs) return null
-    const r = touch ? 18 : 12
-    for (let i = 0; i < 4; i++) if (dist(cs[i]!, cp) <= r) return { kind: 'corner', i: i as 0 | 1 | 2 | 3 }
-    const xs = cs.map((c) => c.x), ys = cs.map((c) => c.y)
-    if (cp.x >= Math.min(...xs) && cp.x <= Math.max(...xs) && cp.y >= Math.min(...ys) && cp.y <= Math.max(...ys)) return { kind: 'move' }
+    const r = rulerOf(c), A = scr(r.A), H = scr(r.H), V = scr(r.V), ex = scr(r.endX), ey = scr(r.endY)
+    const rh = touch ? 22 : 14, tol = touch ? 14 : 9
+    if (dist(H, cp) <= rh) return { kind: 'hx' }
+    if (dist(V, cp) <= rh) return { kind: 'hy' }
+    if (dist(A, cp) <= (touch ? 22 : 12)) return { kind: 'anchor' }
+    const inX = (a: L.Point, b: L.Point, off: number): boolean => cp.x >= a.x && cp.x <= b.x && Math.abs(cp.y - (a.y - off)) <= tol
+    const inY = (a: L.Point, b: L.Point, off: number): boolean => cp.y >= a.y && cp.y <= b.y && Math.abs(cp.x - (a.x - off)) <= tol
+    if (inX(H, ex, RAIL / 2)) return { kind: 'rx' }
+    if (inY(V, ey, RAIL / 2)) return { kind: 'ry' }
+    if (inX(A, H, BAND / 2) || inY(A, V, BAND / 2)) return { kind: 'anchor' } // 粗尺本体 = 平移整张网格
     return null
   }
+  /** 拖动中的读数气泡（鼠标旁「70 px」）。 */
+  const bubble = shallowRef<{ p: Pt; text: string } | null>(null)
+  const hot = shallowRef<Hit['kind'] | null>(null)
   const container = lf.getContainer()
   const rel = (e: PointerEvent): L.Point => { const r = container.getBoundingClientRect(); return L.point(e.clientX - r.left, e.clientY - r.top) }
-  let drag: { hit: NonNullable<Hit>; from: Pt; id: number } | null = null
+  let drag: { hit: Hit; c0: Calib; grab: Pt; eff: Pt; last: Pt; n: number; id: number } | null = null
   // T2 [选择]：拖顶点 / 拖整条；拖的过程只预览（dragView），松手才写一次 reshapeFeature（入撤销栈）
   type Frame = NonNullable<ReturnType<typeof tools.selFrame>>
   type SelDrag = { id: number; key: string; frame: Frame; start: Pt; startScreen: L.Point; moved: boolean; vertex: Ref | null; anchor: Pt | null }
@@ -190,10 +205,15 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     if (tools.active === 'draw' && tools.dMode === 'select') { onSelectDown(e); return }
     if (tools.active !== 'grid') return
     const hit = hitTest(rel(e), e.pointerType === 'touch')
-    if (!hit) return
+    const c = tools.calib
+    if (!hit || !c) return
     e.stopPropagation(); e.preventDefault() // 不让地图把它当平移
     lf.dragging.disable()
-    drag = { hit, from: pt(lf.containerPointToLatLng(rel(e))), id: e.pointerId }
+    const p = pt(lf.containerPointToLatLng(rel(e))), r = rulerOf(c)
+    // 手柄拖动从手柄中心起算（不让点歪了的那一点点偏差变成格宽的跳变）；导轨从抓取点起算
+    const eff = hit.kind === 'hx' ? r.H : hit.kind === 'hy' ? r.V : p
+    drag = { hit, c0: { ...c }, grab: p, eff, last: p, n: r.n, id: e.pointerId }
+    hot.value = hit.kind
     listen()
   }
   const onDragMove = (e: PointerEvent): void => {
@@ -219,19 +239,28 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
       return
     }
     if (!drag || e.pointerId !== drag.id) return
-    const p = pt(lf.containerPointToLatLng(rel(e)))
-    if (drag.hit.kind === 'move') { tools.dragBox(p.x - drag.from.x, p.y - drag.from.y); drag.from = p } else tools.dragCorner(drag.hit.i, p)
+    const d = drag, p = pt(lf.containerPointToLatLng(rel(e)))
+    const f = e.ctrlKey || e.metaKey ? 0.2 : 1 // Ctrl / Cmd：灵敏度降为 1/5
+    const dx = (p.x - d.last.x) * f, dy = (p.y - d.last.y) * f
+    d.last = p
+    if (d.hit.kind === 'anchor') { tools.dragAnchor(dx, dy); return }
+    d.eff = { x: d.eff.x + dx, y: d.eff.y + dy }
+    const axis = d.hit.kind === 'hx' || d.hit.kind === 'rx' ? 'x' : 'y'
+    const next = d.hit.kind === 'hx' || d.hit.kind === 'hy' ? resizeByHandle(d.c0, axis, d.eff, d.n) : resizeByRail(d.c0, axis, d.grab, d.eff)
+    tools.setCalib(next)
+    bubble.value = { p, text: `${next.size} px` }
   }
   const onUp = (): void => {
     if (sdrag?.moved && dragView.value) { tools.commitReshape(dragView.value.key, dragView.value.geometry); suppressClick = true; setTimeout(() => { suppressClick = false }, 80) }
     sdrag = null; dragView.value = null; tools.hover = null
-    drag = null; lf.dragging.enable(); tools.snapHit = false
+    drag = null; bubble.value = null; hot.value = null; lf.dragging.enable(); tools.snapHit = false
     window.removeEventListener('pointermove', onDragMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp)
   }
   const onHoverBox = (e: PointerEvent): void => {
     if (tools.active !== 'grid' || drag) return
     const h = hitTest(rel(e), false)
-    host.dataset.cursor = !h ? '' : h.kind === 'move' ? 'move' : h.i % 2 === 0 ? 'nwse' : 'nesw'
+    hot.value = h?.kind ?? null
+    host.dataset.cursor = !h ? '' : h.kind === 'anchor' ? 'move' : h.kind === 'hx' || h.kind === 'rx' ? 'ew' : 'ns'
   }
   container.addEventListener('pointerdown', onDown, true)
   container.addEventListener('pointermove', onHoverBox)
@@ -249,7 +278,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     watchEffect(() => {
       const box = sceneBox()
       const g = map.grid
-      if (tools.preview) { grid.set(tools.preview, box, true); return }
+      if (tools.preview) { const st = tools.previewStyle; grid.set(tools.preview, box, true, st.color, st.alpha); return }
       if (g && g.type === 1 && tools.gridShown) grid.set(g, box, false, g.color, g.alpha)
       else grid.set(null, box, false)
     })
@@ -261,7 +290,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
       const t = tools.active
       if (t === 'measure') drawMeasure()
       else if (t === 'draw') { if (tools.dMode === 'select') drawSelection(); else drawStroke() }
-      else if (t === 'grid') drawBox()
+      else if (t === 'grid') drawRuler()
     })
 
     // 命名条要跟着画布走
@@ -328,21 +357,40 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     if (dragView.value && tools.snapHit && h) { group.addLayer(dot(h, 7, 'mn-snap')); group.addLayer(dot(h, 2, 'mn-snapdot')) }
   }
 
-  function drawBox(): void {
+  const svgIcon = (cls: string, inner: string, size: number): L.DivIcon => L.divIcon({ className: cls, html: `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`, iconSize: [size, size] })
+  const ICON_X = '<path d="M4 10h9M10 6.5 13.5 10 10 13.5M16 5v10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
+  const ICON_Y = '<path d="M10 4v9M6.5 10 10 13.5 13.5 10M5 16h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
+  const ICON_A = '<circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v17M1.5 10h17" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/>'
+
+  /** L 型粗标尺 + 延伸精密导轨 + 角点 / 末端手柄（设计 D03-M3 第 5 条）。都画在网格线外侧，不挡格内画面。 */
+  function drawRuler(): void {
     const c = tools.calib
     if (!c) return
-    const s = boxSide(c)
-    const ring = [{ x: c.boxX, y: c.boxY }, { x: c.boxX + s, y: c.boxY }, { x: c.boxX + s, y: c.boxY + s }, { x: c.boxX, y: c.boxY + s }]
-    group.addLayer(L.polygon(ring.map(ll), { renderer: svg, interactive: false, className: 'mn-box-sh' }))
-    group.addLayer(L.polygon(ring.map(ll), { renderer: svg, interactive: false, className: 'mn-box' }))
-    const mid = { x: c.boxX + s / 2, y: c.boxY + s / 2 }, arm = Math.min(s / 2, 24 / 2 ** lf.getZoom())
-    group.addLayer(path([{ x: mid.x - arm, y: mid.y }, { x: mid.x + arm, y: mid.y }], 'mn-cross'))
-    group.addLayer(path([{ x: mid.x, y: mid.y - arm }, { x: mid.x, y: mid.y + arm }], 'mn-cross'))
-    if (c.box === 3) for (const k of [1, 2]) {
-      group.addLayer(path([{ x: c.boxX + (s / 3) * k, y: c.boxY }, { x: c.boxX + (s / 3) * k, y: c.boxY + s }], 'mn-box-guide'))
-      group.addLayer(path([{ x: c.boxX, y: c.boxY + (s / 3) * k }, { x: c.boxX + s, y: c.boxY + (s / 3) * k }], 'mn-box-guide'))
+    const k = 2 ** lf.getZoom(), r = rulerOf(c)
+    const up = (v: number): number => v / k // 屏幕 px → 场景 px
+    const bandY = r.A.y - up(BAND / 2), bandX = r.A.x - up(BAND / 2), railY = r.A.y - up(RAIL / 2), railX = r.A.x - up(RAIL / 2)
+    const line = (a: Pt, b: Pt, cls: string, weight: number): L.Polyline => path([a, b], cls, { weight, lineCap: 'butt' })
+    // 导轨（淡，悬停 / 拖动时加深）
+    if (r.endX.x > r.H.x) group.addLayer(line({ x: r.H.x, y: railY }, { x: r.endX.x, y: railY }, `mn-rail${hot.value === 'rx' ? ' is-hot' : ''}`, RAIL))
+    if (r.endY.y > r.V.y) group.addLayer(line({ x: railX, y: r.V.y }, { x: railX, y: r.endY.y }, `mn-rail${hot.value === 'ry' ? ' is-hot' : ''}`, RAIL))
+    // 粗标尺带
+    group.addLayer(line({ x: r.A.x - up(BAND), y: bandY }, { x: r.H.x, y: bandY }, 'mn-ruler', BAND))
+    group.addLayer(line({ x: bandX, y: r.A.y - up(BAND) }, { x: bandX, y: r.V.y }, 'mn-ruler', BAND))
+    // 每 1 格一道白刻度（内缘 10px 长）
+    for (let i = 0; i <= r.n; i++) {
+      const o = i * c.size
+      group.addLayer(path([{ x: r.A.x + o, y: r.A.y }, { x: r.A.x + o, y: r.A.y - up(TICK) }], 'mn-rtick', { weight: 1.5 }))
+      group.addLayer(path([{ x: r.A.x, y: r.A.y + o }, { x: r.A.x - up(TICK), y: r.A.y + o }], 'mn-rtick', { weight: 1.5 }))
     }
-    for (const p of ring) group.addLayer(L.marker(ll(p), { interactive: false, keyboard: false, pane: 'mn-tools', icon: L.divIcon({ className: 'mn-handle', iconSize: [12, 12] }) }))
+    const mark = (p: Pt, icon: L.DivIcon): void => { group.addLayer(L.marker(ll(p), { interactive: false, keyboard: false, pane: 'mn-tools', icon })) }
+    mark(r.H, svgIcon(`mn-rhandle${hot.value === 'hx' ? ' is-hot' : ''}`, ICON_X, 20))
+    mark(r.V, svgIcon(`mn-rhandle${hot.value === 'hy' ? ' is-hot' : ''}`, ICON_Y, 20))
+    mark(r.A, svgIcon('mn-ranchor', ICON_A, 14))
+    const b = bubble.value
+    if (b) { // 贴着右边缘时气泡翻到指针左边，不被画布边裁掉
+      const left = scr(b.p).x > lf.getSize().x - 90
+      group.addLayer(L.marker(ll(b.p), { interactive: false, keyboard: false, pane: 'mn-tools', icon: label(b.text, `mn-tl--bubble${left ? ' is-left' : ''}`, left ? -14 : 14, -22) }))
+    }
   }
   void toolDef
 
