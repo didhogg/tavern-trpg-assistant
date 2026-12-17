@@ -4,7 +4,7 @@ import { composeMap, deepFreeze, splitMap, type BaseDocs, type Doc } from '../..
 import { docsOfMap, reIdDocs, trimDocs } from '../../src/core/map/library/docs'
 import { entriesOf } from '../../src/core/map/library/merge'
 import { legacyViews, parseSourceLayerId, sourceLayerId, sourceViews, nameFieldOf, type LoadedSource } from '../../src/core/map/content/views'
-import { purgeLayer, restoreLayer, setLayerVisible, deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial } from '../../src/core/map/content/write'
+import { purgeLayer, restoreLayer, setLayerVisible, deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, renameFeatureWrite, setFeatureGeometry, setFeatureProps, setLayerSpatial } from '../../src/core/map/content/write'
 import { batchOf, dropSceneSources, readSources, sourceDoc, type SourceDoc } from '../../src/core/map/sources/records'
 import { georefFromGdal, placementOf, type ImportAnalysis } from '../../src/core/map/content/import'
 import { fvttDrafts } from '../../src/core/map/content/vtt'
@@ -188,6 +188,28 @@ describe('统一写入：新来源只记修改，原件和缓存不动', () => {
     const b2 = setLayerSpatial(b1, [lid, 'G'], { chain: undefined })
     expect(view(b2).spatial!.chain).toBe(false)
     expect((b2.layers as Doc[])[0]!.spatial).toBeUndefined()
+  })
+  it('改名（M4 B1）：导入层没有名称字段时同一步先设名称字段再写值；有字段时只写该字段；对象的原名不被改动', () => {
+    // 这份来源里「label」没被识别成名称列（view 里没有 name 设置）：名称字段为空
+    expect(view(block()).fields.name).toBeUndefined()
+    const b1 = renameFeatureWrite(block(), lid, '1', view(block()).fields.name, '新名字')
+    const v1 = view(b1)
+    expect(v1.fields.name).toBe('name')
+    expect(v1.features.find((f) => f.id === '1')!.properties.name).toBe('新名字')
+    expect(v1.features.find((f) => f.id === '2')!.properties).not.toHaveProperty('name')
+    // 已有名称字段：只写那一列，不动图层设置
+    const named = setLayerSpatial(block(), [lid], { name: 'label' })
+    const b2 = renameFeatureWrite(named, lid, '2', 'label', '无冬堡')
+    expect(view(b2).fields.name).toBe('label')
+    expect(view(b2).features.find((f) => f.id === '2')!.properties.label).toBe('无冬堡')
+    expect(featureName(view(b2), view(b2).features.find((f) => f.id === '2')!)).toBe('无冬堡')
+  })
+  it('改名（旧层）：没有名称字段的旧层同一步设上 fields.name', () => {
+    const b = { layers: [{ id: 'G', scene: 'SC1', name: 'GIS', kind: 'place', data: { type: 'FeatureCollection', features: [feat('a', { x: 1 })] }, fields: {} }] }
+    const b1 = renameFeatureWrite(b, 'G', 'a', undefined, '酒馆')
+    const l = (b1.layers as Doc[])[0]!
+    expect(l.fields).toEqual({ name: 'name' })
+    expect(((l.data as { features: Doc[] }).features[0]!.properties as Doc).name).toBe('酒馆')
   })
   it('旧导入 / 手画的层照原来的写法改（不经来源）', () => {
     const b = { layers: [{ id: 'G', scene: 'SC1', name: 'GIS', kind: 'place', data: { type: 'FeatureCollection', features: [feat('a', { name: 'x' })] } }] }

@@ -1,0 +1,110 @@
+<script setup lang="ts">
+// 右栏「对象详情」（设计 M4 第 5 条 / D20-A 1B 部分）：头栏 [‹] 图标 名称 [编辑|完成] [⋯] [×]；类型（图层有类型字段才画）；[居中][移到这里][进子图▸]；图层、所在；基础只读属性。
+//   手画 / 导入一视同仁：能不能改只看图层有没有名称 / 类型字段。编辑没有保存按钮：名称 Enter / 失焦即存、Esc 撤回，类型选中即存，都是 1 步撤销。
+//   T2 [选择] 态选中对象直接进编辑态；平时单击对象是查看态。
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { categoryName, featureCategory, featureName, featureTo } from '../../core/map/layers'
+import { useMapStore } from '../../stores/map'
+import { useToastStore } from '../../stores/toast'
+import Icon from '../kit/Icon.vue'
+import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
+import SelectField from '../kit/SelectField.vue'
+import { useMapNav } from './nav'
+import { detailProps } from './detail-props'
+import { RO_DELETE, RO_EDIT, RO_MOVE_HERE } from './texts'
+import { kindOfGeometry } from './tool-draw'
+import { useMapTools } from './tools'
+
+const props = defineProps<{ featureKey: string }>()
+const map = useMapStore()
+const tools = useMapTools()
+const nav = useMapNav()
+const toast = useToastStore()
+
+const hit = computed(() => map.featureAt(props.featureKey))
+const name = computed(() => (hit.value ? featureName(hit.value.layer, hit.value.feature) || '未命名' : ''))
+const typeField = computed(() => !!hit.value?.layer.fields.category)
+const typeValue = computed(() => { const h = hit.value; const c = h ? featureCategory(h.layer, h.feature) : null; return h && c ? categoryName(h.layer, c) ?? c : '' })
+const typeOptions = computed(() => {
+  const k = kindOfGeometry(hit.value?.feature.geometry ?? null)
+  const names = k ? tools.typeNames(k) : []
+  return typeValue.value && !names.includes(typeValue.value) ? [typeValue.value, ...names] : names
+})
+const where = computed(() => map.featureWhere(props.featureKey))
+const attrs = computed(() => (hit.value ? detailProps(hit.value.layer, hit.value.feature) : []))
+const expanded = reactive(new Set<string>())
+const targets = computed(() => (hit.value ? featureTo(hit.value.feature).filter((id) => map.scenes.some((s) => s._id === id)) : []))
+const point = computed(() => map.featurePoint(props.featureKey))
+
+// ── 编辑态
+const manual = ref(false)
+const editing = computed(() => !map.readOnly && (manual.value || (tools.active === 'draw' && tools.dMode === 'select')))
+const draft = ref('')
+const nameInput = ref<HTMLInputElement | null>(null)
+watch(() => props.featureKey, () => { manual.value = false; expanded.clear() })
+watch([editing, name], () => { draft.value = name.value }, { immediate: true })
+function startEdit(): void { if (map.readOnly) return; manual.value = true; void nextTick(() => nameInput.value?.focus()) }
+function commitName(): void {
+  const next = draft.value.trim()
+  if (!next || next === name.value) { draft.value = name.value; return }
+  try { map.renameFeature(props.featureKey, next) } catch (e) { draft.value = name.value; toast.push('error', `没能改名：${e instanceof Error ? e.message : String(e)}`) }
+}
+function onNameKey(e: KeyboardEvent): void {
+  if (e.key === 'Enter') { e.preventDefault(); commitName(); (e.target as HTMLElement).blur() }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); draft.value = name.value; (e.target as HTMLElement).blur() }
+}
+function setType(v: string | undefined): void {
+  if (!v || v === typeValue.value) return
+  try { map.editFeatureProps(props.featureKey, { category: v }) } catch (e) { toast.push('error', `没能改类型：${e instanceof Error ? e.message : String(e)}`) }
+}
+
+// ── 动作
+const close = (): void => map.clearSelection()
+const center = (): void => { if (point.value) map.focusOn(point.value) }
+const moveHere = (): void => { try { map.moveToFeature(props.featureKey) } catch (e) { toast.push('error', `没能移动：${e instanceof Error ? e.message : String(e)}`) } }
+const moveTip = computed(() => (map.readOnly ? RO_MOVE_HERE : tools.active ? '工具使用中，队伍已锁定' : map.placeBlocker ?? '把队伍移到这里'))
+const canMove = computed(() => !map.readOnly && !tools.active && !map.placeBlocker && !!point.value)
+const sceneName = (id: string): string => map.scenes.find((s) => s._id === id)?.name ?? id
+const childItems = computed<MenuItem[]>(() => targets.value.map((id) => ({ key: id, label: sceneName(id) })))
+const enterChild = (id: string): void => { nav.go({ scene: id }, 'pin') }
+const menu = computed<MenuItem[]>(() => [{ key: 'delete', label: '删除此对象', danger: true, disabled: map.readOnly, reason: map.readOnly ? RO_DELETE : undefined }])
+function onMenu(k: string): void { if (k === 'delete') tools.deleteFeature(props.featureKey) }
+const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.layer.id))
+</script>
+
+<template>
+  <section v-if="hit" class="mn-detail" :data-editing="editing ? 'true' : undefined" data-testid="map-detail">
+    <div class="mn-detail__head">
+      <button v-if="map.detailHistory.length" class="mn-iconbtn" type="button" aria-label="返回上一个对象" data-testid="map-detail-back" @click="map.previousDetail()"><Icon name="arrow-left" :size="16" /></button>
+      <Icon name="map-pin" :size="16" class="mn-detail__icon" />
+      <input v-if="editing" ref="nameInput" v-model="draft" class="mn-detail__name-input" type="text" maxlength="80" aria-label="名称" data-testid="map-detail-name-input" @keydown="onNameKey" @blur="commitName" />
+      <strong v-else class="mn-detail__name" :title="name" data-testid="map-detail-name">{{ name }}</strong>
+      <button v-if="editing" class="trpg-btn trpg-btn--primary mn-small" type="button" data-testid="map-detail-done" @click="manual = false">完成</button>
+      <button v-else class="trpg-btn mn-small" type="button" :disabled="map.readOnly" :title="map.readOnly ? RO_EDIT : '编辑名称与类型'" data-testid="map-detail-edit" @click="startEdit">编辑</button>
+      <MoreMenu label="对象菜单" :items="menu" testid="map-detail-menu" @select="onMenu" />
+      <button class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="close"><Icon name="x" :size="16" /></button>
+    </div>
+    <dl class="mn-detail__rows">
+      <div v-if="typeField" class="mn-detail__row">
+<dt>类型</dt><dd>
+        <SelectField v-if="editing" :model-value="typeValue" label="类型" :options="typeOptions" class="mn-detail__sel" data-testid="map-detail-type-sel" @update:model-value="setType" />
+        <span v-else data-testid="map-detail-type">{{ typeValue || '—' }}</span>
+</dd>
+</div>
+    </dl>
+    <div class="mn-right__acts mn-detail__acts">
+      <button class="trpg-btn mn-small" type="button" :disabled="!point" data-testid="map-detail-center" @click="center">居中</button>
+      <button class="trpg-btn mn-small" type="button" :disabled="!canMove" :title="moveTip" data-testid="map-detail-move" @click="moveHere">移到这里</button>
+      <button v-if="targets.length === 1" class="trpg-btn mn-small" type="button" data-testid="map-detail-enter" @click="enterChild(targets[0]!)">进子图 ▸</button>
+      <MoreMenu v-else-if="targets.length > 1" label="进子图" text="进子图 ▸" :items="childItems" testid="map-detail-enter" @select="enterChild" />
+    </div>
+    <dl class="mn-detail__rows">
+      <div class="mn-detail__row"><dt>图层</dt><dd>{{ hit.layer.name }}<span v-if="hiddenLayer" class="mn-detail__muted">（地图上已隐藏）</span></dd></div>
+      <div v-if="where" class="mn-detail__row"><dt>所在</dt><dd data-testid="map-detail-where">{{ where }}</dd></div>
+      <div v-for="a in attrs" :key="a.key" class="mn-detail__row">
+<dt :title="a.key">{{ a.key }}</dt>
+        <dd><template v-if="a.long && !expanded.has(a.key)">{{ a.short }}<button class="mn-link" type="button" @click="expanded.add(a.key)">展开</button></template><template v-else>{{ a.text }}</template></dd>
+</div>
+    </dl>
+  </section>
+</template>

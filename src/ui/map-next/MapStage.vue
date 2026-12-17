@@ -70,6 +70,6 @@ const zoomBtns = computed(() => [
     <MapFloorStrip v-if="canvasOn && map.level && map.levels.length >= 2" :levels="map.levels" :current="map.level._id" @pick="nav.go({ scene: map.current!._id, level: $event }, 'floor')" />
     <div class="mn-scale" :class="{ 'is-short': short, 'is-link': gridLink }" :role="gridLink ? 'button' : undefined" :tabindex="gridLink ? 0 : undefined" :title="gridLink ? '校准网格（G）' : undefined" data-testid="map-scale" @click="gridLink && tools.select('grid')" @keydown.enter="gridLink && tools.select('grid')"><span>{{ scale }}</span></div>
     <ToolBench v-if="tier === 'narrow' && tools.active && tools.benchOpen" float :main-h="0" />
-    <button class="mn-locate" type="button" disabled :title="noBase ? NO_BASE_TIP : LOCATE_TIP" aria-label="居中" data-testid="map-locate"><Icon name="crosshair-simple" :size="18" /></button>
+    <button class="mn-locate" type="button" :disabled="noBase || !map.partyMarker" :title="noBase ? NO_BASE_TIP : map.partyMarker ? '居中到队伍' : LOCATE_TIP" aria-label="居中" data-testid="map-locate" @click="map.locateParty()"><Icon name="crosshair-simple" :size="18" /></button>
   </div>
 </template>

@@ -37,3 +37,19 @@ export const deletedText = (name: string, withNotes: boolean): string => (withNo
 
 /** T4 底栏出错文案前的字段名（「整图列数：请输入 1 到 500 之间的数字」）。 */
 export const ERR_LABEL = { cols: '整图列数', rows: '整图行数', size: '每格 px', shiftX: '偏移 X', shiftY: '偏移 Y', distance: '每格距离', units: '单位' } as const
+
+// M4 要素与右栏（设计 M4 第 9 条只读文案总表 + D20-B / C12 空态）：只在这里写一份
+export const RO_PLACE = '只读模式下无法放置队伍（另一个窗口正在使用助手）'
+export const RO_CLEAR = '只读模式下无法清除队伍位置（另一个窗口正在使用助手）'
+export const RO_MOVE_HERE = '只读模式下无法移动队伍（另一个窗口正在使用助手）'
+export const RO_EDIT = '只读模式下无法修改（另一个窗口正在使用助手）'
+export const RO_DELETE = '只读模式下无法删除（另一个窗口正在使用助手）'
+export const PLACE_HINT = '点击地图放置队伍（按住 Alt 自由落点）'
+export const PLACE_HINT_SHORT = '点击地图放置队伍'
+export const NO_FEATURE_LAYERS = '这张地图还没有要素图层'
+export const NEARBY_WAIT = '放置队伍后显示附近'
+export const NEARBY_NONE_IN_RANGE = '附近范围内暂无地点，可调大范围'
+export const nearbyFiltered = (n: number): string => `已筛选 ${n} 个类别，范围内暂无结果`
+export const nearbyNoMatch = (q: string): string => `附近没有「${q}」`
+export const HIDDEN_LAYER_TIP = '这一层在地图上已隐藏'
+export const PARTY_LOCKED = (tool: string): string => `队伍已锁定（退出${tool}后可移动）`

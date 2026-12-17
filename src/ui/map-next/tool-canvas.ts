@@ -268,7 +268,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
 
   scope.run(() => {
     watchEffect(() => { // 激活工具时双击不再缩放地图（双击留给「完成本笔」）
-      if (tools.active === 'measure' || tools.active === 'draw') lf.doubleClickZoom.disable(); else lf.doubleClickZoom.enable()
+      if (tools.active !== 'grid') lf.doubleClickZoom.disable(); else lf.doubleClickZoom.enable() // 平时双击由队伍与对象层处理（进子图 / 缩放居中）；工具里留给「完成本笔」
       host.dataset.tool = tools.active ?? ''
       host.dataset.mode = tools.active === 'draw' ? tools.dMode : ''
       host.dataset.space = tools.spaceDown ? 'true' : ''

@@ -89,11 +89,14 @@ export interface MapUiState {
   lens: Record<string, string>
   /** 批量清单在看哪一层（每张图各记各的）。 */
   batch: Record<string, string>
+  /** 右栏「附近」每张图各记各的看法（M4 B3，只在本机，不进存档）：半径（占图宽的比例）、不看的图层（类别筛选）、折起的组（图层编号）。 */
+  nearby: Record<string, NearbyView>
 }
+export interface NearbyView { radius?: number; off?: string[]; fold?: string[] }
 
 const STORAGE_KEY = 'trpg-assistant:map-view-v1'
 
-const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {}, hidden: {}, lenses: {}, lens: {}, batch: {} })
+const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {}, hidden: {}, lenses: {}, lens: {}, batch: {}, nearby: {} })
 const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, posHistory: [], scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null, leftWidth: null, rightWidth: null, benchHeight: null, toolCollapsedWide: null, toolCollapsedNarrow: null, sheetState: null, sheetRatio: null, ui: blankUi(), space: 'campaign', skipNewer: {}, skipMigrate: false })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -103,7 +106,7 @@ function strings<T>(v: unknown, keep: (x: unknown) => x is T): Record<string, T>
   return out
 }
 
-function sanitizeUi(raw: unknown): MapUiState {
+export function sanitizeUi(raw: unknown): MapUiState {
   const out = blankUi()
   if (!isObject(raw)) return out
   out.leftTab = str(raw.leftTab)
@@ -123,6 +126,14 @@ function sanitizeUi(raw: unknown): MapUiState {
   if (isObject(raw.lenses)) for (const [k, v] of Object.entries(raw.lenses)) if (Array.isArray(v)) out.lenses[k] = v.filter((x): x is { name: string; hidden: string[] } => isObject(x) && !!str(x.name) && keys(x.hidden)).map((x) => ({ name: x.name, hidden: [...x.hidden] }))
   out.lens = strings(raw.lens, (x): x is string => typeof x === 'string' && !!x)
   out.batch = strings(raw.batch, (x): x is string => typeof x === 'string' && !!x)
+  if (isObject(raw.nearby)) for (const [k, v] of Object.entries(raw.nearby)) {
+    if (!isObject(v)) continue
+    const item: NearbyView = {}
+    if (typeof v.radius === 'number' && Number.isFinite(v.radius) && v.radius > 0 && v.radius <= 1) item.radius = v.radius
+    if (keys(v.off)) item.off = [...v.off]
+    if (keys(v.fold)) item.fold = [...v.fold]
+    out.nearby[k] = item
+  }
   return out
 }
 

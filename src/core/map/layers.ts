@@ -155,6 +155,8 @@ export const layersOn = (layers: readonly MapLayer[], scene: string, level: stri
 // ───────── 字段读取（按图层登记的列） ─────────
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : typeof v === 'number' ? String(v) : null)
 /** 名称字段的值：新来源只认定下来的名称字段（没定 = 没有，不猜字段名）；旧数据照旧（登记的列，没登记读 name）。 */
+/** 这层没有名称字段、却有对象的属性里已经占着 `name`（没被识别成名称列）：改名时不能替它定，要停手上报（M4 B1）。 */
+export const nameColumnTaken = (l: MapLayer): boolean => !l.fields.name && l.features.some((f) => Object.prototype.hasOwnProperty.call(f.properties, 'name'))
 export const nameValue = (l: MapLayer, f: MapFeature): string | null => (l.origin?.type === 'source' ? (l.fields.name ? str(f.properties[l.fields.name]) : null) : str(f.properties[l.fields.name ?? 'name']) ?? str(f.properties.name))
 /** 显示名：名称字段的值；新来源没有就显示原对象编号，旧数据显示「（无名）」。 */
 export const featureName = (l: MapLayer, f: MapFeature): string => nameValue(l, f) ?? (l.origin?.type === 'source' ? f.id : '（无名）')

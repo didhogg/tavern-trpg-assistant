@@ -7,7 +7,11 @@ export type DrawTarget =
   | { type: 'feature'; layer: string; id: string }
   | { type: 'wall' | 'template'; scene: string; id: string }
 /** 一步：before = 改前原样（null = 原来没有），after = 改后原样（null = 删掉了）。 */
-export interface DrawStep { target: DrawTarget; before: Record<string, unknown> | null; after: Record<string, unknown> | null }
+export interface DrawStep {
+  target: DrawTarget; before: Record<string, unknown> | null; after: Record<string, unknown> | null
+  /** 这一步同时改了图层的名称字段（改名时导入层原来没有名称字段，M4 B1）：撤销 / 重做把它一起换回，仍是 1 步。 */
+  layerName?: { layer: string; before: string | undefined; after: string | undefined }
+}
 export interface DrawHistory { past: DrawStep[]; future: DrawStep[] }
 
 export const emptyHistory = (): DrawHistory => ({ past: [], future: [] })

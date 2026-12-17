@@ -6,9 +6,9 @@ import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { mapViewOf } from './map-view'
 import { backgroundOf, playerImageOf, DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
-import { addFeatures, featureOrigin, FEATURE_STYLE_KEY, kindLabel, selectKindOf, type LayerKind } from '../core/map/layers'
+import { addFeatures, featureOrigin, FEATURE_STYLE_KEY, kindLabel, nameColumnTaken, nameValue, selectKindOf, type LayerKind } from '../core/map/layers'
 import { anchorOf, drawItems, featureName, findFeature, layerGeoJson, layersOn, placeChain, projectLayer, putLayers, regionParents, scaleSceneLayers, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
-import { deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, setLayerVisible, type SpatialChange } from '../core/map/content/write'
+import { deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
 import { useMapSources } from './map-sources'
 import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
@@ -30,6 +30,8 @@ import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, m
 import { searchItemsOf } from '../core/map/search-registry'
 import type { ImageImport } from '../core/map/image-file'
 import { buildNearby, nearbyIndex, nearbyRadiusFraction, landing } from '../core/map/nearby'
+import { clampRadius, radiusOf } from '../core/map/nearby-radius'
+import { effectiveHidden } from '../core/map/visibility'
 import { positionChain } from '../core/map/position-chain'
 import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
 import { useToastStore } from './toast'
@@ -608,39 +610,24 @@ export const useMapStore = defineStore('map', () => {
   /** 画布视野（场景像素；画布移动后告诉 store，给批量清单「只看视野内」）。 */
   const viewBounds = ref<{ minX: number; minY: number; maxX: number; maxY: number } | null>(null)
   /**
-   * 当前图藏起来的图层 / 分类。图层的显示开关存在存档里（新来源 = 这张图的子层设置；旧数据 = 图层自己身上），跟战役走；
-   * 旧数据没存过开关的，照旧看本机界面态（以前藏的不丢）；分类的开关是临时界面态，在本机。
+   * 当前图藏起来的图层 / 分类 / 对象（M4 B2：只存本机，按图各记各的，绝不写战役存档）。
+   * 本机有这张图的记录 = 完全按记录；没有 = 按数据原样（文件里 visible:false 的层藏着、网格自带的显示设置）。只管画布画不画，附近、位置链不看它。
    */
   const hiddenKeys = computed(() => {
     const s = current.value
     if (!s) return new Set<string>()
-    const mine = ui.value?.hidden[s._id]
-    const local = new Set(mine ?? [])
-    const out = new Set([...local].filter((k) => !allLayers.value.some((l) => l.id === k)))
-    // 网格显不显示是本机观看开关（设计 v5 §3.3 / D24；左下 [#] 和校准药丸里的开关）；这张图本机还没开关过 = 照存档里网格自带的显示设置
-    if (mine === undefined && gridOf(s)?.visible === false) out.add(OBJECT_KEYS.grid)
-    for (const l of allLayers.value) if (l.scene === s._id && (l.visible === false || (l.visible === undefined && local.has(l.id)))) out.add(l.id)
-    return out
+    return effectiveHidden(allLayers.value.filter((l) => l.scene === s._id), ui.value?.hidden[s._id], gridOf(s)?.visible === false)
   })
-  /** 改藏起来的键（整组换）；手动改了 = 当前镜片名清掉（显示「自定」）。图层开关变了的写进存档（只这张图上的这一层），分类键照旧在本机。 */
-  function setHidden(keys: string[], lens: string | null = null): void {
+  /** 改藏起来的键（整组换，本机）；不写存档，不触发「未保存修改」，只读窗也能改。 */
+  function setHidden(keys: string[]): void {
     const u = ui.value, s = current.value
     if (!u || !s) return
-    const want = new Set(keys)
-    const mine = allLayers.value.filter((l) => l.scene === s._id)
-    const ids = new Set(mine.map((l) => l.id))
-    const flips = mine.filter((l) => hiddenKeys.value.has(l.id) !== want.has(l.id))
-    // 本机只留分类键，和没变过、存档里也没存过开关的旧图层（以前的本机状态原样留着）
-    u.hidden[s._id] = [...want].filter((k) => !ids.has(k) || (!flips.some((l) => l.id === k) && mine.find((l) => l.id === k)?.visible === undefined && !parseSourceLayerId(k)))
-    if (lens) u.lens[s._id] = lens; else delete u.lens[s._id]
-    if (!flips.length || readOnly.value) return
-    write((map) => {
-      let m = map as Record<string, unknown>
-      const show = flips.filter((l) => !want.has(l.id)).map((l) => l.id), hide = flips.filter((l) => want.has(l.id)).map((l) => l.id)
-      if (show.length) m = setLayerVisible(m, show, true)
-      if (hide.length) m = setLayerVisible(m, hide, false)
-      return m
-    })
+    u.hidden[s._id] = [...new Set(keys)]
+  }
+  /** 回到数据原样的勾选（清掉这张图的本机记录）。 */
+  function resetHidden(): void {
+    const u = ui.value, s = current.value
+    if (u && s) delete u.hidden[s._id]
   }
   /** 导入时照作者工程设一张图的开局显示（P8-F B4：QGIS 没勾的层藏着、互斥组 = 镜片）；镜片同名的换成新的。本机界面态，不进存档。 */
   function setSceneView(sceneId: string, hidden: string[], lenses: Array<{ name: string; hidden: string[] }>): void {
@@ -783,14 +770,19 @@ export const useMapStore = defineStore('map', () => {
   const onMap = computed(() => subjects.value.filter(({ position: p }) =>
     p?.point && p.scene === current.value?._id && (!p.level || p.level === level.value?._id)))
   const radiusPreview = ref<number | null>(null)
-  const radius = computed(() => nearbyRadiusFraction(radiusPreview.value ?? party.value?.radius))
+  /** 这张图一格的场景像素（没校准 = null，半径按 % 图宽算）。 */
+  const cellPx = computed(() => { const g = gridOf(current.value); return g && g.calibrated && g.type === 1 ? g.size : null })
+  /** 附近半径（占图宽的比例）：本机按图记忆，没记过 = 默认 8% 图宽（已校准折合整格）；不读写 positions.radius（M4 B3）。 */
+  const radiusSaved = computed(() => nearbyRadiusFraction(radiusOf(ui.value?.nearby[current.value?._id ?? '']?.radius, current.value?.width ?? 0, cellPx.value)))
+  /** 画布上的参考圈用：拖动中跟着拇指（预览值），松手后 = 记下的半径。列表只认记下的半径（拖动中不乱跳）。 */
+  const radius = computed(() => nearbyRadiusFraction(radiusPreview.value ?? radiusSaved.value))
   const ringVisible = computed(() => !local.value?.ringWhileAdjusting || adjusting.value)
   const adjusting = ref(false)
   const fadeRing = ref(false)
   // 附近查询只算设成「参与附近」的层（几何只决定能不能算，不决定参不参与）
   // 附近只看「参与附近」，不看显示开关（显示、附近、位置链各管各的：藏着但参与附近的照样算）
   const index = computed(() => nearbyIndex(drawItems(drawable.value.filter((d) => d.layer.spatial?.nearby !== false), new Set())))
-  const nearby = computed(() => partyMarker.value ? buildNearby(index.value, partyMarker.value, current.value!.width ?? 0, radius.value, current.value!.name) : [])
+  const nearby = computed(() => partyMarker.value ? buildNearby(index.value, partyMarker.value, current.value!.width ?? 0, radiusSaved.value, current.value!.name) : [])
   function chainFor(p?: PositionData) {
     const s = p && byId.value.get(p.scene)
     return s ? positionChain(scenesIn(view.value, atlasOf(s)), allLayers.value, p!) : []
@@ -839,8 +831,7 @@ export const useMapStore = defineStore('map', () => {
     return { scene: current.value._id, level: level.value._id, point: { x: point.x, y: point.y }, at }
   }
   function placeParty(point: Point, at?: string, who = focused.value.who) {
-    const old = subjects.value.find(s => s.who === who)?.position
-    movePosition(movement(who, { ...here(point, at), radius: old?.radius }), who)
+    movePosition(movement(who, here(point, at)), who)
     clearSelection()
     if (!request.value) stopPicking()
   }
@@ -850,9 +841,18 @@ export const useMapStore = defineStore('map', () => {
     stopPicking()
     clearSelection()
   }
-  function setRadius(value: number) {
-    const p = party.value
-    if (p && value !== nearbyRadiusFraction(p.radius)) movePosition(movement(focused.value.who, { ...p, radius: nearbyRadiusFraction(value) }), focused.value.who, 'radius')
+  /** 改附近半径（占图宽的比例；本机按图记忆，不写存档，只读窗也能改）。 */
+  function setRadius(value: number): void {
+    const u = ui.value, id = current.value?._id
+    if (!u || !id) return
+    u.nearby[id] = { ...(u.nearby[id] ?? {}), radius: clampRadius(value) }
+  }
+  /** 右栏附近的类别筛选 / 折叠（本机按图记忆）。 */
+  function setNearbyView(change: { off?: string[]; fold?: string[] }): void {
+    const u = ui.value, id = current.value?._id
+    if (!u || !id) return
+    const next = { ...(u.nearby[id] ?? {}), ...(change.off ? { off: [...new Set(change.off)] } : {}), ...(change.fold ? { fold: [...new Set(change.fold)] } : {}) }
+    u.nearby[id] = next
   }
   function moveToFeature(key: string) {
     const point = featurePoint(key)
@@ -998,8 +998,8 @@ export const useMapStore = defineStore('map', () => {
 
   /** 画图撤销历史（本机内存，[完成] 清空；驾驶员 12-13 第 3 条）。 */
   const drawHistory = shallowRef<DrawHistory>(emptyHistory())
-  function remember(target: DrawTarget, before: Record<string, unknown> | null, after: Record<string, unknown> | null): void {
-    drawHistory.value = pushStep(drawHistory.value, { target, before, after })
+  function remember(target: DrawTarget, before: Record<string, unknown> | null, after: Record<string, unknown> | null, layerName?: DrawStep['layerName']): void {
+    drawHistory.value = pushStep(drawHistory.value, { target, before, after, ...(layerName ? { layerName } : {}) })
   }
   function clearDrawHistory(): void { drawHistory.value = emptyHistory() }
 
@@ -1050,6 +1050,23 @@ export const useMapStore = defineStore('map', () => {
     const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
     write((map) => setFeatureProps(map, hit.layer.id, [hit.feature.id], props))
     remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
+  }
+  /**
+   * 改一条要素的名字（M4 B1；手画 / 导入一视同仁）：图层有名称字段 = 写该字段；没有 = 同一步先把这层的名称字段设成 `name` 再写值，撤销时一起换回（仍是 1 步）。
+   * 这层已有对象的属性里占着 `name` 却没被识别成名称列 = 报错停手（不猜别的列）。空名不保存。只读拦截。
+   */
+  function renameFeature(key: string, name: string): void {
+    const hit = featureAt(key)
+    if (!hit) throw new Error('找不到这个对象')
+    if (readOnly.value) throw new Error('只读')
+    const next = name.trim()
+    if (!next) throw new Error('名称不能为空')
+    const field = hit.layer.fields.name
+    if (!field && nameColumnTaken(hit.layer)) throw new Error('这个图层已有叫 name 的属性，但没有被识别为名称列，没有改')
+    if (field && nameValue(hit.layer, hit.feature) === next) return
+    const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
+    write((map) => renameFeatureWrite(map, hit.layer.id, hit.feature.id, field, next))
+    remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id), field ? undefined : { layer: hit.layer.id, before: undefined, after: 'name' })
   }
   /** 改一条要素的形状（拖顶点、拖图钉）。导入的要素第一次改记下原形状。 */
   function reshapeFeature(key: string, geometry: Geometry): void {
@@ -1124,7 +1141,11 @@ export const useMapStore = defineStore('map', () => {
   /** 把一步换回去（撤销用 before，重做用 after）。 */
   async function applyStep(step: DrawStep, which: 'before' | 'after'): Promise<void> {
     const value = step[which], t = step.target
-    if (t.type === 'feature') { write((map) => putRawFeature(map, t.layer, t.id, value)); return }
+    if (t.type === 'feature') {
+      const ln = step.layerName // 改名时同一步设过名称字段：一起换回（撤销 → 回到没设过，重做 → 再设上）
+      write((map) => { const m = putRawFeature(map, t.layer, t.id, value); return ln ? setLayerSpatial(m, [ln.layer], { name: ln[which] }) : m })
+      return
+    }
     await edit(t.scene, (sc) => withEmbedded(sc, t.type === 'wall' ? 'walls' : 'regions', t.id, value))
   }
   async function undoDraw(): Promise<void> {
@@ -1263,16 +1284,16 @@ export const useMapStore = defineStore('map', () => {
     ...libraryMaps, levelImage,
     ...useMapTransfers({raw,write,space,readOnly}), ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...shelf, ...pick, ...baseline, ...push, newerShown, kernelKey, editorState, editorPending, warmEditor,
     grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, editFeatureProps, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
-    members, subjects, focused, onMap, sceneScale, nearby, radius, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
+    members, subjects, focused, onMap, sceneScale, nearby, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
-    ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, acceptPick,
+    ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
-    featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, missingRows, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
+    featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, missingRows, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })

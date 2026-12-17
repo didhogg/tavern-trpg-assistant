@@ -5,7 +5,7 @@ import { defineStore } from 'pinia'
 import { computed, markRaw, reactive, ref, shallowRef, watch } from 'vue'
 import { baseOf, fromScenePx, toScenePx } from '../../core/map/base'
 import { noteRefs } from '../../core/map/journal'
-import { FEATURE_STYLE_KEY, categoryName, featureCategory, featureName, readFeatureStyle, type FeatureStyle, type LayerKind } from '../../core/map/layers'
+import { FEATURE_STYLE_KEY, categoryName, featureCategory, featureName, readFeatureStyle, selectKindOf, type FeatureStyle, type LayerKind } from '../../core/map/layers'
 import { parseGridFromFilename, snapToGrid, type FilenameGrid, type Pt } from '../../core/map/grid'
 import { sourcesOn } from '../../core/map/sources/records'
 import { useMapStore } from '../../stores/map'
@@ -253,7 +253,18 @@ export const useMapTools = defineStore('map-tools', () => {
     }
   })
   watch(selInfo, (i) => { if (sel.value && !i) sel.value = null }) // 撤销 / 换图让它不在了
-  const selectFeature = (key: string | null): void => { if (active.value === 'draw' && dMode.value === 'select') sel.value = key }
+  const selectFeature = (key: string | null): void => {
+    if (active.value !== 'draw' || dMode.value !== 'select') return
+    sel.value = key
+    const h = key ? map.featureAt(key) : null
+    if (key && h) map.select(selectKindOf(h.layer), key); else map.clearSelection() // 右栏跟着：[选择] 态选中 = 右栏直接进编辑态
+  }
+  // 右栏 / 附近列表 / 详情 [×] 改了选中：[选择] 态里底栏跟着（同一个选中，两个入口）
+  watch(() => map.selected?.id ?? null, (id) => {
+    if (active.value !== 'draw' || dMode.value !== 'select') return
+    const key = id && id.includes('/') && map.featureAt(id) ? id : null
+    if (sel.value !== key) sel.value = key
+  })
   /** 选中的要素能选的类型名：该几何的预设 + 自建，当前的类型（导入的也算）排进去。 */
   const selTypeNames = computed<string[]>(() => {
     const i = selInfo.value
@@ -287,15 +298,18 @@ export const useMapTools = defineStore('map-tools', () => {
   function restoreSelected(): void { const k = sel.value; if (k && selInfo.value?.moved) { try { map.restoreFeatureAt(k) } catch (e) { toast.push('error', `没能恢复：${e instanceof Error ? e.message : String(e)}`) } } }
   let delToast = 0
   const dropDeleteToast = (): void => { if (delToast) { toast.dismiss(delToast); delToast = 0 } }
-  /** 0 弹窗立即删，6 秒轻提示带 [撤销]；挂了笔记的，笔记留在笔记库。 */
-  function deleteSelected(): void {
-    const i = selInfo.value
-    if (!i || map.readOnly) return
-    try { map.deleteFeatureAt(i.key) } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
-    sel.value = null
+  /** 0 弹窗立即删，6 秒轻提示带 [撤销]；挂了笔记的，笔记留在笔记库。T2 选择态、右栏 [⋯]、平时按 Delete 三个入口同一规则（手画 / 导入一视同仁）。 */
+  function deleteFeature(key: string): void {
+    const h = map.featureAt(key)
+    if (!h || map.readOnly) return
+    const name = featureName(h.layer, h.feature) || '未命名'
+    const hasNote = noteRefs(h.feature.properties.note).length > 0
+    try { map.deleteFeatureAt(key) } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
+    if (sel.value === key) sel.value = null
     dropDeleteToast()
-    delToast = toast.push('undo', deletedText(i.name, i.hasNote), () => { delToast = 0; return map.undoDraw() })
+    delToast = toast.push('undo', deletedText(name, hasNote), () => { delToast = 0; return map.undoDraw() })
   }
+  function deleteSelected(): void { if (sel.value) deleteFeature(sel.value) }
 
   // ── T4 网格校准（零步骤：L 型标尺 + 精密导轨 + 预览网格 + 1 行底栏；设计 D03 T4 / D03-M3 第 5 条）
   const calib = ref<Calib | null>(null)
@@ -447,6 +461,29 @@ export const useMapTools = defineStore('map-tools', () => {
     return false
   }
   function onKeyUp(e: KeyboardEvent): void { if (e.code === 'Space') spaceDown.value = false }
+  /** 平时（没开任何工具）的键：Esc 阶梯（放置 → 取消选中）、Delete 删选中的对象（只读 / 没选中 = 不响应不提示）、Ctrl+Z 撤销最近一次（改名 / 改类型 / 删除 / 队伍移动清除）。 */
+  function dailyKey(e: KeyboardEvent, k: string, mod: boolean): boolean {
+    if (k === 'Escape') {
+      if (map.local?.ui.picking) { map.stopPicking(); return true }
+      if (map.selected) { map.clearSelection(); return true }
+      return false
+    }
+    if (k === 'Delete' && !mod) {
+      const s = map.selected
+      if (!s || s.kind === 'party' || !s.id.includes('/') || !map.featureAt(s.id) || map.readOnly) return false
+      deleteFeature(s.id)
+      return true
+    }
+    if (mod && k.toLowerCase() === 'z') {
+      if (e.shiftKey) { if (map.drawHistory.future.length) { void map.redoDraw().then(dropStaleSelection); return true } return false }
+      const draw = map.drawHistory.past.length > 0, party = (map.local?.posHistory.length ?? 0) > 0
+      if (draw && (lastOp.value === 'draw' || !party)) { void map.undoDraw().then(dropStaleSelection); return true }
+      if (party) { try { map.undoPosition() } catch { /* 只读等拒绝：不响应 */ } return true }
+      return false
+    }
+    if (mod && k.toLowerCase() === 'y' && map.drawHistory.future.length) { void map.redoDraw().then(dropStaleSelection); return true }
+    return false
+  }
   /** 返回 true = 我处理了（调用方不必再管）。 */
   function onKey(e: KeyboardEvent): boolean {
     if (e.defaultPrevented || modal.isOpen || typing(e)) return false
@@ -463,12 +500,12 @@ export const useMapTools = defineStore('map-tools', () => {
       }
       if (low === 'v' && t === 'draw') { setDrawMode('select'); return true }
     }
-    if (!t) return false
+    if (!t) return dailyKey(e, k, mod)
     if (e.code === 'Space' && !mod) { spaceDown.value = true; return true }
     if (k === 'Escape') { // 阶梯：自定义类型输入 → 落笔中取消本笔 / 取消选中 → 退出；T4 直接放弃预览退出
       if (customOpen.value) { customOpen.value = null; return true }
       if (t === 'draw' && strokeN.value) cancelStroke()
-      else if (t === 'draw' && sel.value) sel.value = null
+      else if (t === 'draw' && sel.value) { sel.value = null; map.clearSelection() }
       else if (t === 'measure' && mPending.value) clearMeasure()
       else forceExit()
       return true
@@ -503,6 +540,12 @@ export const useMapTools = defineStore('map-tools', () => {
     return false
   }
 
+  /** 点地图放置队伍中（M4 第 3 条：放置也是一种工具激活态，药丸原位换成放置条）。 */
+  const placing = computed(() => !!map.local?.ui.picking)
+  /** 平时 Ctrl+Z 撤销哪一边：谁最近多了一步就撤谁（要素编辑栈和队伍位置栈是两份历史）。 */
+  const lastOp = ref<'draw' | 'party'>('draw')
+  watch(() => map.drawHistory.past.length, (n, o) => { if (n > o) lastOp.value = 'draw' })
+  watch(() => map.local?.posHistory.length ?? 0, (n, o) => { if (n > o) lastOp.value = 'party' })
   /** 工具激活时队伍锁定（可见不可拖）；M4 的队伍图章据此半透明并忽略拖动。 */
   const partyLocked = computed(() => !!active.value)
   const setEnv = (v: Partial<typeof env>): void => { Object.assign(env, v) }
@@ -512,7 +555,7 @@ export const useMapTools = defineStore('map-tools', () => {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mMode, mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mPlacing, canMeasureUndo, canMeasureRedo, setMeasureMode, setMeasureSnap, clearMeasure, measureHover, measureClick, measureUndo, measureRedo, finishMeasure,
     dMode, dKind, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, openCustom, closeCustom, addDrawType, selTypeNames, setSelType, addSelType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
-    sel, selInfo, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected,
+    sel, selInfo, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing, lastOp,
     calib, calib0, calibText, calibErrors, calibTouched, canApply, preview, previewStyle, lineColorId, moreOpen, img, filenameGrid, gridShown, setGridShown, setCalibField, setCalib, dragAnchor, setLineColor, cycleLineColor, toggleMore, resetCalib, applyFilenameGrid, applyCalib,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,
   }

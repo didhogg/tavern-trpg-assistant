@@ -164,3 +164,13 @@ export function setLayerSpatial(raw: unknown, layerIds: readonly string[], chang
     return out
   })
 }
+
+/**
+ * 改一条要素的名字（M4 B1，一次写入）：图层有名称字段 = 直接写该字段；没有 = 同一步先把这层的名称字段设成 `name` 再写值
+ * （导入的层用这张图的子层设置，旧层写 fields.name，都是现成的写法，不新增存档结构）。
+ */
+export function renameFeatureWrite(raw: unknown, layerId: string, id: string, nameField: string | undefined, name: string): Record<string, unknown> {
+  const field = nameField ?? 'name'
+  const base = nameField ? (raw as Record<string, unknown>) : setLayerSpatial(raw, [layerId], { name: field })
+  return setFeatureProps(base, layerId, [id], { [field]: name })
+}

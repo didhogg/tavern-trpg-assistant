@@ -19,6 +19,8 @@ export function nearbyIndex(items: DrawItems) {
 type Index = ReturnType<typeof nearbyIndex>
 export interface NearbyRow {
   key: string; name: string; kind: 'place' | 'road' | 'region'
+  /** 所属图层（右栏附近按图层分组，组名、组序取自左栏同一份图层列表；M4 B4）。 */
+  layerId: string
   distancePercent: number; direction: string; location?: Point; areas?: string[]; adjacent?: boolean
 }
 
@@ -40,18 +42,19 @@ export function buildNearby(index: Index, anchor: Point, width: number, radius?:
   }
   for (const marker of index.markers) {
     if (Math.hypot(marker.x - anchor.x, marker.y - anchor.y) > range) continue
-    rows.push({ key: marker.key, name: marker.name, kind: 'place', ...metrics(marker), areas: poiAreaNames(index, marker, sceneName) })
+    rows.push({ key: marker.key, name: marker.name, kind: 'place', layerId: marker.layerId, ...metrics(marker), areas: poiAreaNames(index, marker, sceneName) })
   }
   for (const hit of roadsNearPoint(index.roads, anchor.x, anchor.y, range)) {
     const road = index.streets[hit.streetIndex]
-    rows.push({ key: road.key, name: road.name, kind: 'road', location: { x: hit.x, y: hit.y }, ...metrics(hit) })
+    rows.push({ key: road.key, name: road.name, kind: 'road', layerId: road.layerId, location: { x: hit.x, y: hit.y }, ...metrics(hit) })
   }
   const { adjacent, nearby } = areaNeighborhood(index.areas, anchor.x, anchor.y, range)
   const neighbors = new Set(adjacent.flatMap(row => row.neighbors))
+  const regionLayer = new Map(index.regions.map(r => [r.key, r.layerId]))
   for (const region of [...neighbors, ...nearby]) {
     // 距离取到边界（含洞的边界）的最短距离，避免狭长区块中心远在半径外。
     const closest = nearestOnBoundary(index.areas, region.key, anchor.x, anchor.y)
-    if (closest) rows.push({ key: region.key, name: region.name, kind: 'region', ...metrics(closest), adjacent: neighbors.has(region) })
+    if (closest) rows.push({ key: region.key, name: region.name, kind: 'region', layerId: regionLayer.get(region.key) ?? '', ...metrics(closest), adjacent: neighbors.has(region) })
   }
   const seen = new Set<string>()
   return rows.sort((a, b) => a.distancePercent - b.distancePercent).filter(row => {

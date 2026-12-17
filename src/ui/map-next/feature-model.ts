@@ -1,0 +1,35 @@
+// 左栏「要素」的纯计算（设计 D17 + M4 第 5 条判定口径）：分组按「对象从哪来」判定，不看文件格式。
+//   上组「VTT 战术要素」= 地图自带的场景对象（队伍位置、网格），没有 layer 记录；下组 = 本图当前层级的全部数据图层。
+import { drawState, type MapBase } from '../../core/map/base'
+import type { MapLayer } from '../../core/map/layers'
+export { OBJECT_KEYS } from '../../core/map/objects'
+
+export type Geom = 'point' | 'line' | 'area'
+export interface FeatureRow { id: string; name: string; geom: Geom | null; color: string; count: number | null; blocked: boolean }
+
+const KIND_GEOM: Record<string, Geom> = { place: 'point', road: 'line', river: 'line', region: 'area', terrain: 'area' }
+/** 图层画出来是点 / 线 / 面：手画层按种类，其余看第一个有几何的对象。 */
+export function geomOfLayer(l: Pick<MapLayer, 'kind' | 'features'>): Geom | null {
+  if (l.kind && KIND_GEOM[l.kind]) return KIND_GEOM[l.kind]!
+  for (const f of l.features) {
+    const t = f.geometry?.type
+    if (!t) continue
+    if (t === 'Point' || t === 'MultiPoint') return 'point'
+    if (t === 'LineString' || t === 'MultiLineString') return 'line'
+    if (t === 'Polygon' || t === 'MultiPolygon') return 'area'
+  }
+  return null
+}
+/** 一行：「暂不画」= 读取器说这层没有几何（栅格、纯属性表）。 */
+export function rowOf(l: MapLayer, color: string, base: MapBase): FeatureRow {
+  return { id: l.id, name: l.name, geom: geomOfLayer(l), color, count: l.count === undefined ? l.features.length : l.count, blocked: drawState(base, l).state === 'no-geometry' }
+}
+export const GEOM_GLYPH: Record<Geom, string> = { point: '●', line: '╱', area: '▭' }
+/** 搜索：层名包含即留（空串全留）。 */
+export const matchRows = (rows: readonly FeatureRow[], q: string): FeatureRow[] => { const k = q.normalize('NFKC').trim().toLowerCase(); return k ? rows.filter((r) => r.name.normalize('NFKC').toLowerCase().includes(k)) : [...rows] }
+export type Tri = 'on' | 'off' | 'mixed'
+/** 组头框的状态：全显 / 全隐 / 部分（灰禁不可勾的不算）。 */
+export function triOf(keys: readonly string[], hidden: ReadonlySet<string>): Tri {
+  const n = keys.filter((k) => !hidden.has(k)).length
+  return keys.length === 0 || n === keys.length ? 'on' : n === 0 ? 'off' : 'mixed'
+}

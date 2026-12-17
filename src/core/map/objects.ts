@@ -10,7 +10,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 /** 物件层的显示键（本机隐藏键；左栏「要素」眼睛、镜片、左下 [#] 网格键都改这一份）。 */
-export const OBJECT_KEYS = { grid: 'obj:grid', walls: 'obj:walls', templates: 'obj:templates' } as const
+export const OBJECT_KEYS = { grid: 'obj:grid', walls: 'obj:walls', templates: 'obj:templates', party: 'obj:party' } as const
 
 export type DoorType = 0 | 1 | 2
 export type DoorState = 0 | 1 | 2

@@ -12,6 +12,7 @@ import { useMapNav } from './nav'
 import Icon from '../kit/Icon.vue'
 import { THIN_OVER, areaLook, colorMap, extentOf, lineLook, padExtent, pointLook, ringsOf, thin } from './vector'
 import { attachToolCanvas, type ToolCanvas } from './tool-canvas'
+import { attachPartyCanvas, type PartyCanvas } from './party-canvas'
 
 const props = defineProps<{ scene: SceneData; level: LevelData }>()
 const emit = defineEmits<{ zoom: [state: { factor: number; canIn: boolean; canOut: boolean }]; phase: [p: Phase] }>()
@@ -23,6 +24,7 @@ const nav = useMapNav()
 const host = ref<HTMLElement | null>(null)
 const rootEl = ref<HTMLElement | null>(null)
 let toolCanvas: ToolCanvas | null = null
+let partyCanvas: PartyCanvas | null = null
 const phase = ref<Phase>('loading')
 const slow = ref(false)
 const overlayOn = ref(false)
@@ -96,12 +98,18 @@ function setHome(bounds: L.LatLngBounds, margin: number, keep: boolean): void {
 
 // ───────── 矢量（最小可看样式：设计 a5fe6510 M1-1）─────────
 function bindName(layer: L.Path, name: string): void {
-  if (!name) return
+  // 悬停：80ms 后线宽 / 点圈微微加粗（微高亮），180ms 后出轻名牌；移开立刻还原
+  const o = layer.options as L.PathOptions
+  const w = o.weight ?? 1
+  let hl: ReturnType<typeof setTimeout> | undefined
   layer.on('mouseover', (e: L.LeafletMouseEvent) => {
+    clearTimeout(hl)
+    hl = setTimeout(() => layer.setStyle({ weight: w + 1.5 }), 80)
+    if (!name) return
     clearTimeout(tipTimer)
     tipTimer = setTimeout(() => { const el = document.createElement('span'); el.textContent = name; tip.setLatLng(e.latlng).setContent(el); if (lf) tip.addTo(lf) }, 180)
   })
-  layer.on('mouseout', () => { clearTimeout(tipTimer); tip.remove() })
+  layer.on('mouseout', () => { clearTimeout(hl); layer.setStyle({ weight: w }); clearTimeout(tipTimer); tip.remove() })
 }
 function drawDots(): void {
   if (!lf) return
@@ -197,6 +205,7 @@ onMounted(() => {
     wheelPxPerZoomLevel: 140, maxBoundsViscosity: 0.85, doubleClickZoom: true, preferCanvas: true, renderer: L.canvas({ padding: 0.5, tolerance: 12 }) })
   lf.setView([0, 0], 0)
   toolCanvas = attachToolCanvas(lf, rootEl.value ?? host.value)
+  partyCanvas = attachPartyCanvas(lf, rootEl.value ?? host.value)
   lf.on('zoom', report)
   lf.on('zoomend', () => { if (map.featureItems.markers.length > THIN_OVER) drawDots() })
   lf.on('moveend zoomend', () => { report(); saveCamera() })
@@ -228,7 +237,7 @@ watch(() => nav.pendingFocus, takeFocus)
 watch(() => map.focus?.n, () => { const f = map.focus; if (lf && f) lf.panTo(toLL(f.x, f.y), { animate: true }) })
 onMounted(() => { nav.cameraGetter = readCamera })
 onBeforeUnmount(() => { if (nav.cameraGetter === readCamera) nav.cameraGetter = null })
-onBeforeUnmount(() => { token++; clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); ro?.disconnect(); tip.remove(); toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
+onBeforeUnmount(() => { token++; clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
 </script>
 
 <template>

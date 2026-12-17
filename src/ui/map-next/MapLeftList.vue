@@ -6,6 +6,7 @@ import { closedScene, openAtlas } from './tree-state'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import type { SceneData } from '../../core/map/data'
+import MapFeatureList from './MapFeatureList.vue'
 import MapTree from './MapTree.vue'
 import { openNewBlank } from './open-new-blank'
 import { NO_MAPS, READ_ONLY_TIP } from './texts'
@@ -13,6 +14,8 @@ import { NO_MAPS, READ_ONLY_TIP } from './texts'
 const emit = defineEmits<{ picked: [] }>()
 const map = useMapStore()
 const query = ref('')
+/** 左栏两个标签：地图（树）/ 要素（勾选列表）；记在本机界面态里。 */
+const tab = computed<'maps' | 'features'>({ get: () => (map.local?.ui.leftTab === 'features' ? 'features' : 'maps'), set: (v) => { if (map.local) map.local.ui.leftTab = v } })
 const hasAnything = computed(() => map.atlasList.length > 0 || map.loose.length > 0)
 const atlasIds = computed(() => [...map.atlasList.map((a) => a._id), ...(map.loose.length ? [LOOSE_ID] : [])])
 const scenesByAtlas = computed(() => { const m = new Map<string, readonly SceneData[]>(); for (const a of map.atlasList) m.set(a._id, map.scenesOf(a._id)); m.set(LOOSE_ID, map.loose); return m })
@@ -27,9 +30,14 @@ function toggleAll(): void {
 <template>
   <div class="mn-left" data-testid="map-left">
     <div class="mn-left__tabs">
-      <span class="mn-left__tab" aria-current="true">地图</span>
+      <div class="mn-left__tablist" role="tablist" aria-label="左栏内容">
+        <button class="mn-left__tab" type="button" role="tab" :aria-selected="tab === 'maps'" :aria-current="tab === 'maps' ? 'true' : undefined" data-testid="map-left-tab-maps" @click="tab = 'maps'">地图</button>
+        <button class="mn-left__tab" type="button" role="tab" :aria-selected="tab === 'features'" :aria-current="tab === 'features' ? 'true' : undefined" data-testid="map-left-tab-features" @click="tab = 'features'">要素</button>
+      </div>
       <button class="mn-iconbtn" type="button" aria-label="添加地图" :title="map.readOnly ? READ_ONLY_TIP : '添加地图'" :disabled="map.readOnly" data-testid="map-left-new" @click="openNewBlank({ atlas: map.atlasId })"><Icon name="plus" :size="16" /></button>
     </div>
+    <MapFeatureList v-if="tab === 'features'" />
+    <template v-else>
     <div v-if="hasAnything" class="mn-left__find">
       <label class="mn-search mn-search--tree"><Icon name="magnifying-glass" :size="14" /><input v-model="query" type="text" placeholder="搜地图名…" aria-label="搜地图名" data-testid="map-tree-search" autocomplete="off" /><button v-if="query" class="mn-iconbtn" type="button" aria-label="清除搜索" data-testid="map-tree-search-x" @click="query = ''"><Icon name="x" :size="12" /></button></label>
       <button class="mn-iconbtn" type="button" :aria-label="everythingOpen ? '全部收起' : '全部展开'" :title="everythingOpen ? '全部收起' : '全部展开'" data-testid="map-tree-toggle-all" @click="toggleAll"><Icon name="arrows-down-up" :size="16" /></button>
@@ -38,5 +46,6 @@ function toggleAll(): void {
       <p v-if="!hasAnything" class="mn-left__none" data-testid="map-left-none">{{ NO_MAPS }}</p>
       <MapTree v-else :query="query" @picked="emit('picked')" @clear="query = ''" />
     </div>
+    </template>
   </div>
 </template>
