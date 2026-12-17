@@ -51,27 +51,29 @@ export const toPatch = (c: Calib): Partial<GridSpec> => { const s = shiftOf(c); 
 /** 预览网格的参数（和 GridSpec 同形，只给画线用）。 */
 export const previewSpec = (c: Calib): { size: number; shiftX: number; shiftY: number } => { const s = shiftOf(c); return { size: c.size, shiftX: s.x, shiftY: s.y } }
 
-/** 视野（场景像素）：初始落点用。 */
+/** 视野（场景像素）。 */
 export interface View { x0: number; y0: number; x1: number; y1: number }
-const inView = (p: Pt, v: View): boolean => p.x >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y <= v.y1
 /**
- * 进入时的初值（设计 D03-M3 第 5 条）。格宽：已校准的方格网格原样；未校准时场景已有合理格宽（24 ~ min(W,H)/4）沿用，否则 clamp(round(min(W,H)/16), 32, 120)。
- * 标尺：网格原点（未校准 = 图左上角 (0,0)；已校准 = 第一个落在图内的格线交点）在视野里就贴在那儿；
- * 看不见（放大到别处了）就落在视野里底图那一块的左上角往里 1 格附近最近的网格交点（视野伸到图外的空白时只算图内那部分，不落到图外）。
+ * 进入时的初值（设计 D03-M3 第 5 条；12-18 驾驶员改）。格宽：已校准的方格网格原样；未校准时场景已有合理格宽（24 ~ min(W,H)/4）沿用，否则 clamp(round(min(W,H)/16), 32, 120)。
+ * 标尺：永远放在地图自己的左上角——未校准 = 图左上角 (0,0)；已校准 = 第一个落在图内的格线交点。不再看当前视野；
+ * 角点不在视野里时由进入工具那一次把镜头平移过去（tools.enterGrid → bridge.reveal）。
  */
-export function initialCalib(img: Img, view: View, grid: GridSpec | null): Calib {
+export function initialCalib(img: Img, grid: GridSpec | null): Calib {
   const m = Math.min(img.w, img.h)
   const calibrated = !!grid && grid.calibrated && grid.type === 1
   const okSize = !!grid && grid.size >= 24 && grid.size <= Math.max(24, m / 4)
   const size = calibrated ? clampSize(grid!.size) : clampSize(okSize ? grid!.size : Math.min(120, Math.max(32, Math.round(m / 16))))
   const o = calibrated ? { x: mod(-grid!.shiftX, size), y: mod(-grid!.shiftY, size) } : { x: 0, y: 0 }
-  const base = { size, distance: calibrated ? grid!.distance : 5, units: calibrated && grid!.units.trim() ? grid!.units.trim() : '尺' }
-  // 视野盖住图的左上角（图左上角在视野里，或视野从它的上 / 左伸出去）→ 贴原点
-  if (inView(o, view) || (view.x0 <= 0 && view.y0 <= 0)) return { ...base, ax: o.x, ay: o.y }
-  // 否则落在「视野里属于底图的那块」的左上角往里 1 格（视野左上角常在图外的空白里，标尺不能落到图外）
-  const near = (v: number, origin: number): number => origin + Math.round((v - origin) / size) * size
-  return { ...base, ax: near(Math.max(view.x0, 0) + size, o.x), ay: near(Math.max(view.y0, 0) + size, o.y) }
+  return { size, distance: calibrated ? grid!.distance : 5, units: calibrated && grid!.units.trim() ? grid!.units.trim() : '尺', ax: o.x, ay: o.y }
 }
+
+/** 进入网格工具时要保证看得见的那块（场景像素）：标尺的横竖两条 L 臂。 */
+export function calibRevealBox(c: Calib, img: Img): View {
+  const A = anchorPt(c), n = spanCells(c.size, img)
+  return { x0: A.x, y0: A.y, x1: A.x + n * c.size, y1: A.y + n * c.size }
+}
+/** 安全边距（屏幕像素）：上面让开顶左工具药丸和 18px 标尺带，四周别把角点贴死在画布边上。 */
+export const REVEAL_PAD = { top: 76, left: 44, bottom: 28, right: 44 } as const
 
 export const colsOf = (c: Calib, img: Img): number => r1(img.w / c.size)
 export const rowsOf = (c: Calib, img: Img): number => r1(img.h / c.size)

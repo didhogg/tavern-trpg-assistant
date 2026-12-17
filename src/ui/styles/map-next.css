@@ -236,6 +236,7 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-form__filter { margin-bottom: var(--sp-2); }
 .mn-form__count { justify-self: end; font-size: var(--fs-xs); color: var(--text3); }
 .mn-form__check { margin: var(--sp-3) 0 0; }
+.mn-form__newname { margin: 0 0 var(--sp-3); }
 .mn-pick { list-style: none; margin: 0 0 var(--sp-3); padding: 2px; max-height: 260px; overflow: auto; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
 .mn-pick__row { width: 100%; min-height: 34px; display: flex; align-items: center; gap: var(--sp-2); padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); text-align: left; font-size: var(--fs-sm); }
 .mn-pick__row:hover:not(:disabled) { background: var(--bg-hover); }
@@ -359,6 +360,8 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 /* 画布上的工具层：颜色全走语义令牌，明 / 暗底图都可读 */
 .mn-canvas[data-tool='measure'] .leaflet-container, .mn-canvas[data-tool='draw'] .leaflet-container { cursor: crosshair; }
 .mn-canvas[data-tool='draw'][data-mode='select'] .leaflet-container { cursor: default; }
+.mn-canvas[data-tool='draw'][data-cursor='pointer'] .leaflet-container, .mn-canvas[data-tool='draw'][data-cursor='pointer'] .leaflet-interactive { cursor: pointer !important; }
+.mn-hotpt { fill: color-mix(in srgb, var(--primary) 26%, transparent); stroke: none; }
 .mn-canvas[data-space='true'] .leaflet-container { cursor: grab; }
 .mn-canvas[data-tool='grid'][data-cursor='move'] .leaflet-container { cursor: move; }
 .mn-canvas[data-tool='grid'][data-cursor='ew'] .leaflet-container { cursor: ew-resize; }
@@ -561,3 +564,9 @@ path.mn-pulse { fill: none; stroke: color-mix(in srgb, var(--primary) 50%, trans
 
 /* ───────── M4：放置条（药丸里，沿用工具激活条外观）与摘要条 ───────── */
 .mn-pill__pinico { flex: none; margin: 0 4px 0 2px; color: var(--primary); }
+
+/* 下栏标题行：删除 | 撤销 重做 | 收起（删除用插件同款 trash 图标，危险色；没选中时灰） */
+.mn-bench__del { flex: none; height: 28px; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--danger-text, var(--danger, #a3352a)); font-size: var(--fs-sm); }
+.mn-bench__del:hover:not(:disabled) { background: color-mix(in srgb, var(--danger-text, #a3352a) 10%, transparent); }
+.mn-bench__del:disabled { color: var(--text3); opacity: 0.7; cursor: not-allowed; }
+.mn-bench__vsep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line, var(--border-color, rgba(0, 0, 0, 0.14))); opacity: 0.7; }

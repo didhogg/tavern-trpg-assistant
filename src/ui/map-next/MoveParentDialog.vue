@@ -2,8 +2,7 @@
 // 「改上级…」小弹窗（设计 a5fe6510 M2-2）：同集缩进单选树，首项「放在集顶层（无上级）」；> 8 项带筛选；自身 / 子孙 / 当前上级灰禁并写原因。双键 [取消] [确认移动]。
 import { computed, ref } from 'vue'
 import { atlasOfScene, scenesIn } from '../../core/map/atlas'
-import { parentOf } from '../../core/map/data'
-import { buildTree, canSetParent, descendantsOf, flattenTree } from '../../core/map/tree'
+import { parentChoices } from '../../core/map/tree'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import Icon from '../kit/Icon.vue'
@@ -14,14 +13,9 @@ const map = useMapStore()
 const modal = useModalStore()
 const me = computed(() => map.scenes.find((s) => s._id === props.scene) ?? null)
 const inAtlas = computed(() => (me.value ? scenesIn(map.mapView, atlasOfScene(map.mapView, me.value)) : []))
-const nowParent = computed(() => { const p = me.value ? parentOf(me.value) : null; return p && inAtlas.value.some((s) => s._id === p) ? p : null })
-const kids = computed(() => descendantsOf(inAtlas.value, props.scene))
 const TOP = '__top__'
 interface Opt { id: string; name: string; depth: number; why: string }
-const all = computed<Opt[]>(() => [
-  { id: TOP, name: '放在集顶层（无上级）', depth: 0, why: nowParent.value === null ? '当前上级' : '' },
-  ...flattenTree(buildTree(inAtlas.value)).map(({ scene, depth }) => ({ id: scene._id, name: scene.name, depth, why: scene._id === props.scene ? '当前地图' : kids.value.has(scene._id) ? '不能挂到子地图下，会形成循环' : scene._id === nowParent.value ? '当前上级' : !canSetParent(inAtlas.value, props.scene, scene._id) ? '不能选这张图' : '' })),
-])
+const all = computed<Opt[]>(() => parentChoices(inAtlas.value, props.scene).map((c) => ({ id: c.id ?? TOP, name: c.name, depth: c.depth, why: c.why })))
 const filter = ref('')
 const shown = computed(() => { const q = filter.value.trim().toLowerCase(); return q ? all.value.filter((o) => o.id === TOP || o.name.toLowerCase().includes(q)) : all.value })
 const choice = ref<string | null>(null)

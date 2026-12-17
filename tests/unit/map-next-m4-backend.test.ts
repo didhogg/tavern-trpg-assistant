@@ -1,3 +1,4 @@
+import type { Geometry } from 'geojson'
 // M4 后端 B2–B5 的纯计算：要素显示只存本机（visibility）、附近半径本机记忆与换算（nearby-radius）、附近每行带图层、改名撞列判定、map-pin-fill 图标。
 import { describe, expect, it } from 'vitest'
 import { OBJECT_KEYS } from '../../src/core/map/objects'
@@ -253,5 +254,32 @@ describe('没有名称的对象叫「无名称#数字」', () => {
     expect(featureName(layer, layer.features[1]!)).toBe('无名称#7')
     expect(featureName(layer, layer.features[2]!)).toBe('无名称#3')
     expect(featureName(layer, layer.features[3]!)).toBe('无名称#5') // GeoJSON 导入的编号形如「#5」
+  })
+})
+
+// ───── 12-18 驾驶员反馈批次 1：点能拖 / 改上级候选 ─────
+import { withVertex } from '../../src/ui/map-next/tool-select'
+import { noParentChoice, parentChoices } from '../../src/core/map/tree'
+describe('点拖动：withVertex 对点（路径为空）也要换位置', () => {
+  it('点：返回新坐标，不改原对象', () => {
+    const g: Geometry = { type: 'Point', coordinates: [700, 700] }
+    const out = withVertex(g, [], [760, 740]) as { coordinates: number[] }
+    expect(out.coordinates).toEqual([760, 740])
+    expect((g as { coordinates: number[] }).coordinates).toEqual([700, 700])
+  })
+  it('线 / 面照旧', () => {
+    expect((withVertex({ type: 'LineString', coordinates: [[0, 0], [10, 0]] }, [1], [10, 5]) as { coordinates: number[][] }).coordinates).toEqual([[0, 0], [10, 5]])
+    const ring: Geometry = { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 10], [0, 0]]] }
+    expect((withVertex(ring, [0, 0], [1, 1]) as { coordinates: number[][][] }).coordinates[0]).toEqual([[1, 1], [10, 0], [10, 10], [1, 1]])
+  })
+})
+describe('改上级的候选', () => {
+  const sc = (id: string, parent: string | null) => ({ _id: id, name: id, flags: parent ? { 'trpg-assistant': { parent } } : {} }) as never
+  it('集里只有 1 张图、已在顶层：没有能选的上级', () => { expect(noParentChoice([sc('a', null)], 'a')).toBe(true) })
+  it('已在顶层、其余的图全是它的子孙：也没有', () => { expect(noParentChoice([sc('a', null), sc('b', 'a'), sc('c', 'b')], 'a')).toBe(true) })
+  it('已在顶层、集里还有一张不相干的图：可以挂到它下面', () => { expect(noParentChoice([sc('a', null), sc('x', null)], 'a')).toBe(false) })
+  it('不在顶层：至少能退回集顶层', () => {
+    expect(noParentChoice([sc('a', null), sc('b', 'a')], 'b')).toBe(false)
+    expect(parentChoices([sc('a', null), sc('b', 'a')], 'b')[0]).toMatchObject({ id: null, why: '' })
   })
 })

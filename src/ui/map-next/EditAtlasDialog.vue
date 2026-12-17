@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import Icon from '../kit/Icon.vue'
-import { NAME_MAX } from './new-blank'
+import { NAME_MAX, atlasNameError } from './new-blank'
 
 const DESC_MAX = 300
 const props = defineProps<{ atlas: string }>()
@@ -16,13 +16,7 @@ const name = ref(was.name)
 const desc = ref(was.desc)
 const busy = ref(false)
 const failure = ref('')
-const nameErr = computed(() => {
-  const n = name.value.trim()
-  if (!n) return '请输入地图集名称'
-  if (n.length > NAME_MAX) return `地图集名称最多 ${NAME_MAX} 个字符`
-  if (map.atlasList.some((a) => a._id !== props.atlas && a.name.trim() === n)) return '已有同名地图集，请换个名称'
-  return ''
-})
+const nameErr = computed(() => atlasNameError(name.value, map.atlasList, props.atlas))
 const changed = computed(() => name.value.trim() !== was.name.trim() || desc.value !== was.desc)
 const canSave = computed(() => !nameErr.value && desc.value.length <= DESC_MAX && changed.value && !busy.value && !map.readOnly)
 

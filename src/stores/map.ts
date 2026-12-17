@@ -399,6 +399,18 @@ export const useMapStore = defineStore('map', () => {
     for (const id of ids) { const s = after.find((x) => x._id === id); if (s) next = replaceScene(next, await kernel({ kind: 'clean', data: s as Record<string, unknown> })) }
     return next
   }
+  /** 挪到「新建的」地图集（弹窗里原地新建并移入）：先建集再挪；挪失败就把刚建的空集删掉，不留空集。 */
+  async function moveToNewAtlas(id: string, name: string, withChildren: boolean): Promise<string> {
+    const atlas = await createAtlas(name)
+    try { await moveToAtlas(id, atlas, withChildren) } catch (e) {
+      const why = e instanceof Error ? e.message : String(e)
+      let undoWhy = ''
+      try { await removeAtlas(atlas, null) } catch (undoErr) { undoWhy = undoErr instanceof Error ? undoErr.message : String(undoErr) }
+      if (undoWhy) throw new Error(`${why}（刚新建的地图集「${name.trim()}」没能自动删除：${undoWhy}）`, { cause: e })
+      throw e
+    }
+    return atlas
+  }
   /** 挪到别的地图集：withChildren = 连子图一起（父子不变）；false = 只挪本张（子图留原集、上移一级）。 */
   async function moveToAtlas(id: string, target: string, withChildren: boolean): Promise<void> {
     const { map, changed } = moveSceneToAtlas(raw.value, id, target, withChildren)
@@ -1293,7 +1305,7 @@ export const useMapStore = defineStore('map', () => {
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
-    createAtlas, editAtlas, orderAtlases, moveToAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
+    createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, missingRows, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,

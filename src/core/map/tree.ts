@@ -109,3 +109,19 @@ export function flattenTree(nodes: readonly MapTreeNode[]): Array<{ scene: Scene
   walk(nodes)
   return out
 }
+
+/** 「改上级」的候选：首项 = 集顶层，其后是同集的树（缩进用 depth）；每项带不能选的原因（空 = 能选）。菜单层和弹窗共用这一份，菜单才能提前判断「一个能选的都没有」。 */
+export interface ParentChoice { id: string | null; name: string; depth: number; why: string }
+export const PARENT_TOP_NAME = '放在集顶层（无上级）'
+export function parentChoices(scenes: readonly SceneData[], id: string): ParentChoice[] {
+  const me = scenes.find((s) => s._id === id)
+  const p = me ? parentOf(me) : null
+  const now = p && scenes.some((s) => s._id === p) ? p : null
+  const kids = descendantsOf(scenes, id)
+  return [
+    { id: null, name: PARENT_TOP_NAME, depth: 0, why: now === null ? '当前上级' : '' },
+    ...flattenTree(buildTree(scenes)).map(({ scene, depth }): ParentChoice => ({ id: scene._id, name: scene.name, depth, why: scene._id === id ? '当前地图' : kids.has(scene._id) ? '不能挂到子地图下，会形成循环' : scene._id === now ? '当前上级' : !canSetParent(scenes, id, scene._id) ? '不能选这张图' : '' })),
+  ]
+}
+/** 一个能选的上级都没有（已在集顶层，且集里其余的图不是自己就是自己的子孙）。 */
+export const noParentChoice = (scenes: readonly SceneData[], id: string): boolean => parentChoices(scenes, id).every((c) => !!c.why)

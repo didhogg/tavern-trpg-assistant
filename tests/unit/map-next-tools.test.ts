@@ -6,7 +6,7 @@ import { DRAW_MODES, DRAW_TYPES, canFinish, cleanTypeName, defaultName, defaultS
 import { areaLook, lineLook, pointLook } from '../../src/ui/map-next/vector'
 import { drawItems, readFeatureStyle } from '../../src/core/map/layers'
 import { hitFeature, nearestVertex, pxShape, shifted, vertexList, withVertex } from '../../src/ui/map-next/tool-select'
-import { anchorPt, ERR, initialCalib, lineColor, nextLineColor, nudge, resizeByHandle, resizeByRail, sameCalib, shiftOf, SIZE_MAX, SIZE_MIN, spanCells, textOf, toPatch, validate, withField, withFilenameGrid, type Calib } from '../../src/ui/map-next/tool-calibrate'
+import { anchorPt, calibRevealBox, ERR, initialCalib, lineColor, nextLineColor, nudge, resizeByHandle, resizeByRail, sameCalib, shiftOf, SIZE_MAX, SIZE_MIN, spanCells, textOf, toPatch, validate, withField, withFilenameGrid, type Calib } from '../../src/ui/map-next/tool-calibrate'
 import { measureText, segmentLines } from '../../src/ui/map-next/tool-measure'
 import { BUILTIN_SETS, MIN_ONE_TOOL, blankPrefs, copySet, createSet, deleteSet, moveTool, renameSet, sanitizePrefs, setNameError, toggleTool } from '../../src/ui/map-next/tool-sets'
 
@@ -81,36 +81,25 @@ describe('画图', () => {
 
 describe('网格校准（锚点模型，整数格宽）', () => {
   const IMG = { w: 1680, h: 1120 }
-  const full = { x0: 0, y0: 0, x1: 1680, y1: 1120 }
   const cal = (o: Partial<Calib> = {}): Calib => ({ size: 70, ax: 0, ay: 0, distance: 5, units: '尺', ...o })
   it('官方默认格宽合理就沿用；不合理按公式；已校准的方格原样', () => {
-    expect(initialCalib({ w: 1600, h: 1000 }, full, grid({ calibrated: false, size: 100 })).size).toBe(100)
-    expect(initialCalib({ w: 1600, h: 1000 }, full, grid({ calibrated: false, size: 400 })).size).toBe(63) // round(1000/16 = 62.5)
-    expect(initialCalib({ w: 400, h: 400 }, full, null).size).toBe(32)
-    expect(initialCalib({ w: 8000, h: 8000 }, full, null).size).toBe(120)
-    expect(initialCalib({ w: 1600, h: 1000 }, full, grid({ calibrated: true, size: 400, shiftX: 0, shiftY: 0 })).size).toBe(400)
+    expect(initialCalib({ w: 1600, h: 1000 }, grid({ calibrated: false, size: 100 })).size).toBe(100)
+    expect(initialCalib({ w: 1600, h: 1000 }, grid({ calibrated: false, size: 400 })).size).toBe(63) // round(1000/16 = 62.5)
+    expect(initialCalib({ w: 400, h: 400 }, null).size).toBe(32)
+    expect(initialCalib({ w: 8000, h: 8000 }, null).size).toBe(120)
+    expect(initialCalib({ w: 1600, h: 1000 }, grid({ calibrated: true, size: 400, shiftX: 0, shiftY: 0 })).size).toBe(400)
   })
-  it('标尺落点：看得见左上角贴左上角；看不见落在视野左上角往里 1 格的最近网格交点；已校准的贴网格原点', () => {
-    expect(initialCalib(IMG, full, grid({ calibrated: false, size: 70 }))).toMatchObject({ ax: 0, ay: 0 })
-    const far = { x0: 800, y0: 500, x1: 1400, y1: 900 }
-    const c = initialCalib(IMG, far, grid({ calibrated: false, size: 70 }))
-    expect([c.ax, c.ay]).toEqual([840, 560]) // 视野左上 (800,500) 往里 1 格 = (870,570)，最近的 70 的倍数 = (840,560)
-  })
-  it('视野左上角在图外的空白里：标尺只落在视野里属于底图的那块，不落到图外', () => {
-    const g = grid({ calibrated: false, size: 70 })
-    // 视野从图上方的空白伸进来，左边刚好切在图里（图左上角不在视野里）
-    const c = initialCalib(IMG, { x0: 12, y0: -300, x1: 900, y1: 500 }, g)
-    expect(c.ax).toBeGreaterThanOrEqual(0); expect(c.ay).toBeGreaterThanOrEqual(0)
-    expect([c.ax, c.ay]).toEqual([70, 70]) // (12+70 → 70)、(0+70 → 70)
-    // 视野把图的左上角整个包进去（含外面的空白）：贴原点
-    expect(initialCalib(IMG, { x0: -40, y0: -40, x1: 900, y1: 700 }, g)).toMatchObject({ ax: 0, ay: 0 })
-  })
-  it('已校准：网格原点 = 第一个落在图内的格线交点', () => {
-    const c = initialCalib(IMG, full, grid({ calibrated: true, size: 70, shiftX: -12, shiftY: 0 }))
+  it('标尺落点：永远在地图左上角（未校准 0,0），不看当前视野；已校准 = 第一个落在图内的格线交点', () => {
+    expect(initialCalib(IMG, grid({ calibrated: false, size: 70 }))).toMatchObject({ ax: 0, ay: 0 })
+    const c = initialCalib(IMG, grid({ calibrated: true, size: 70, shiftX: -12, shiftY: 0 }))
     expect([c.ax, c.ay]).toEqual([12, 0]) // 线在 -shift + k·size = 12 + 70k
-    const g = initialCalib(IMG, { x0: 800, y0: 500, x1: 1400, y1: 900 }, grid({ calibrated: true, size: 70, shiftX: -12, shiftY: 0 }))
-    expect((g.ax - 12) % 70).toBe(0)
-    expect(g.ay % 70).toBe(0)
+    expect(initialCalib(IMG, grid({ calibrated: true, size: 70, shiftX: -12, shiftY: -30 }))).toMatchObject({ ax: 12, ay: 30 })
+  })
+  it('进入时要看见的那块：以锚点为角的 L 臂（小图自动缩成 2 / 1 格）', () => {
+    const c = initialCalib(IMG, grid({ calibrated: false, size: 70 }))
+    expect(calibRevealBox(c, IMG)).toEqual({ x0: 0, y0: 0, x1: 70 * spanCells(70, IMG), y1: 70 * spanCells(70, IMG) })
+    const small = { w: 150, h: 150 }
+    expect(calibRevealBox({ ...c, size: 70 }, small)).toEqual({ x0: 0, y0: 0, x1: 140, y1: 140 }) // 150 放不下 4 格，缩成 2 格
   })
   it('偏移由锚点推出：线在 -shift + k·size；锚点落在印出来的格线上', () => {
     const c = cal({ ax: 152, ay: -20 })

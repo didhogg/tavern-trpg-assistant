@@ -2,6 +2,8 @@
 export const PHASE_1B = '下一阶段（1B）开放'
 export const NO_BASE_TIP = '添加底图或数据后可用'
 export const READ_ONLY_TIP = '插件在另一个窗口里已打开，这个窗口只能查看'
+/** 「改上级」一个能选的上级都没有时，菜单项灰禁并在名字下面写这句（不靠悬停，触屏看得到）。 */
+export const NO_PARENT_TIP = '本集无其他可选上级'
 /** R0：写入类方框下方的 1 行提示 */
 export const READ_ONLY_LINES = ['插件在另一个窗口里已打开，', '这个窗口只能查看，不能新建或修改。'] as const
 // C5 空白图（1A/1B 静默方框）

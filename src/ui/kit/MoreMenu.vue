@@ -51,17 +51,16 @@ function onCloseAutoFocus(event: Event): void {
             <span class="trpg-dropdown__label"><Icon v-if="item.icon" :name="item.icon" :size="15" />{{ item.label }}</span>
             <Icon name="caret-right" :size="14" />
           </DropdownMenuSubTrigger>
-          <DropdownMenuPortal :to="portalTarget">
-            <DropdownMenuSubContent class="trpg-dropdown" :side-offset="2" :collision-padding="8">
-              <template v-for="sub in item.children" :key="sub.key">
-                <DropdownMenuSeparator v-if="sub.sep" class="trpg-dropdown__sep" />
-                <DropdownMenuItem class="trpg-dropdown__item" :class="{ 'trpg-dropdown__item--danger': sub.danger }" :disabled="sub.disabled" @select="$emit('select', sub.key)">
-                  <span class="trpg-dropdown__label"><Icon v-if="sub.icon" :name="sub.icon" :size="15" />{{ sub.label }}</span>
-                  <span v-if="sub.disabled && sub.reason" class="trpg-dropdown__reason">{{ sub.reason }}</span>
-                </DropdownMenuItem>
-              </template>
-            </DropdownMenuSubContent>
-          </DropdownMenuPortal>
+          <!-- 子菜单内容不再单独包一层 Portal：多包一层时鼠标 / 触屏按下被当成「点在菜单外」，整个菜单先关了、选择事件发不出来（只有键盘能用） -->
+          <DropdownMenuSubContent class="trpg-dropdown" :side-offset="2" :collision-padding="8">
+            <template v-for="sub in item.children" :key="sub.key">
+              <DropdownMenuSeparator v-if="sub.sep" class="trpg-dropdown__sep" />
+              <DropdownMenuItem class="trpg-dropdown__item" :class="{ 'trpg-dropdown__item--danger': sub.danger, 'trpg-dropdown__item--stack': sub.disabled && sub.reason }" :disabled="sub.disabled" :data-testid="testid ? `${testid}-${sub.key}` : undefined" @select="$emit('select', sub.key)">
+                <span class="trpg-dropdown__label"><Icon v-if="sub.icon" :name="sub.icon" :size="15" />{{ sub.label }}</span>
+                <span v-if="sub.disabled && sub.reason" class="trpg-dropdown__reason">{{ sub.reason }}</span>
+              </DropdownMenuItem>
+            </template>
+          </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuItem
           v-else

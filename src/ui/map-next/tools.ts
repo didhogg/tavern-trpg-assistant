@@ -15,7 +15,7 @@ import { clearGridChoice, gridChoice, setGridChoice, setToolPrefs, toolPrefs } f
 import { DROP_GRID, DROP_STROKE, SNAP_NEED_GRID, TOOL_DATA_DRAW, TOOL_DATA_GRID, TOOL_HEX_GRID, TOOL_NO_BASE, TOOL_RO_DRAW, TOOL_RO_GRID, TOOL_UNSUPPORTED, deletedText } from './texts'
 import { DRAW_TYPES, canFinish, cleanTypeName, defaultName, defaultStyle, kindOfGeometry, layerOfType, nearStart, snapDraw, toGeometry, typePrefix, usedCustomTypes, type DrawKind, type DrawMode } from './tool-draw'
 import { colorMap, PALETTE } from './vector'
-import { initialCalib, lineColor, moveAnchor, nextLineColor, nudge, previewSpec, sameCalib, textOf, toPatch, validate, withField, withFilenameGrid, type Calib, type CalibText, type Img, type LineColor, type View } from './tool-calibrate'
+import { REVEAL_PAD, calibRevealBox, initialCalib, lineColor, moveAnchor, nextLineColor, nudge, previewSpec, sameCalib, textOf, toPatch, validate, withField, withFilenameGrid, type Calib, type CalibText, type Img, type LineColor, type View } from './tool-calibrate'
 import { measureText } from './tool-measure'
 import { allSets, setById, toolDef, type ToolDef, type ToolId } from './tool-sets'
 
@@ -26,6 +26,8 @@ export interface CanvasBridge {
   view(): View | null
   /** 场景像素 → 画布容器内的屏幕坐标。 */
   toScreen(p: Pt): { x: number; y: number } | null
+  /** 让这个场景像素框完整落在「画布内缩 pad 屏幕像素」的安全区里：已在就不动；不在就平移，放大太多放不下才温和缩小（不会放大）。 */
+  reveal(box: { x0: number; y0: number; x1: number; y1: number }, pad: { top: number; left: number; bottom: number; right: number }): void
 }
 type Avail = { ok: boolean; reason: string }
 type GateKind = 'scene' | 'level' | 'atlas' | 'pick'
@@ -137,6 +139,8 @@ export const useMapTools = defineStore('map-tools', () => {
   const dPts = ref<Pt[]>([])
   const dRedo = ref<Pt[]>([])
   const snapHit = ref(false)
+  /** 「点」落笔态下鼠标正压在哪个已有的点上（有 = 不显示落笔预览、光标手型、该点轻微放大；点下去 = 选中它而不是再新建）。 */
+  const hoverPointKey = ref<string | null>(null)
   const snapOn = computed(() => snapPref.value && snapAvail.value)
   const strokeN = computed(() => (active.value === 'draw' && dMode.value !== 'select' && dKind.value !== 'point' ? dPts.value.length : 0))
   /** 本图手画图层里已有的要素（几何 + 类型名）：自建类型药丸的来源。 */
@@ -185,6 +189,8 @@ export const useMapTools = defineStore('map-tools', () => {
     const layer = map.allLayers.find((l) => l.scene === s._id && l.level === want && l.source?.key === `drawn:${cat}`)
     return layer ? layer.features.map((f) => String(f.properties?.name ?? '')) : []
   }
+  /** 「点」落笔态点中了已有的点：直接切到 [选择] 并选中它（顶栏 / 下栏 / 右栏和 [选择] 点一个点完全一样）。 */
+  function pickExistingPoint(key: string): void { setDrawMode('select'); hoverPointKey.value = null; hover.value = null; snapHit.value = false; selectFeature(key) }
   function snapped(p: Pt, alt: boolean): Pt { const r = snapDraw(gridOn.value, p, snapOn.value, alt); snapHit.value = r.snapped; return r.pt }
   /** 落点 / 落笔：raw = 场景像素；toFirst = 起点到指针的屏幕距离（面闭合环判断）；alt = 临时自由落点。 */
   function drawClick(raw: Pt, o: { alt: boolean; touch: boolean; toFirst: number | null }): void {
@@ -367,10 +373,12 @@ export const useMapTools = defineStore('map-tools', () => {
   }
   function enterGrid(): void {
     const id = map.current?._id
-    const view = bridge.value?.view() ?? { x0: 0, y0: 0, x1: img.value.w, y1: img.value.h }
-    const init = initialCalib(img.value, view, map.grid)
+    const init = initialCalib(img.value, map.grid)
     calib0.value = init
     setCalib({ ...init })
+    // 标尺在地图左上角：不在视野（含安全边距）里就平移过去，只在进入工具这一次；等下栏工作台占好位、画布尺寸稳了再量
+    const box = calibRevealBox(init, img.value)
+    setTimeout(() => { if (active.value === 'grid') bridge.value?.reveal(box, REVEAL_PAD) }, 240)
     lineColorId.value = 'orange'; moreOpen.value = false
     switchTouched = false
     prevChoice = id ? gridChoice[id] : undefined
@@ -395,7 +403,7 @@ export const useMapTools = defineStore('map-tools', () => {
 
   // ───────── 进入 / 退出 ─────────
   function clearAll(): void {
-    clearMeasure(); dPts.value = []; dRedo.value = []; sel.value = null; customOpen.value = null; freshTypes.point = []; freshTypes.line = []; freshTypes.area = []; snapHit.value = false; spaceDown.value = false
+    clearMeasure(); dPts.value = []; dRedo.value = []; sel.value = null; customOpen.value = null; freshTypes.point = []; freshTypes.line = []; freshTypes.area = []; snapHit.value = false; hoverPointKey.value = null; spaceDown.value = false
     if (active.value === 'grid') leaveGrid()
   }
   function forceExit(): void {
@@ -554,7 +562,7 @@ export const useMapTools = defineStore('map-tools', () => {
   return {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mMode, mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mPlacing, canMeasureUndo, canMeasureRedo, setMeasureMode, setMeasureSnap, clearMeasure, measureHover, measureClick, measureUndo, measureRedo, finishMeasure,
-    dMode, dKind, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, openCustom, closeCustom, addDrawType, selTypeNames, setSelType, addSelType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
+    dMode, dKind, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, openCustom, closeCustom, addDrawType, selTypeNames, setSelType, addSelType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
     sel, selInfo, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing, lastOp,
     calib, calib0, calibText, calibErrors, calibTouched, canApply, preview, previewStyle, lineColorId, moreOpen, img, filenameGrid, gridShown, setGridShown, setCalibField, setCalib, dragAnchor, setLineColor, cycleLineColor, toggleMore, resetCalib, applyFilenameGrid, applyCalib,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,

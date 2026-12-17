@@ -6,7 +6,7 @@ import { effectScope, shallowRef, watchEffect } from 'vue'
 import type { Pt } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
 import { toolDef } from './tool-sets'
-import { hitFeature, nearestVertex, pxShape, shifted, vertexList, withVertex, type Ref } from './tool-select'
+import { hitFeature, hitMarker, nearestVertex, pxShape, shifted, vertexList, withVertex, type Ref } from './tool-select'
 import { anchorPt, resizeByHandle, resizeByRail, spanCells, type Calib } from './tool-calibrate'
 import { segmentText } from './tool-measure'
 import { POINT_PX, areaLook, lineLook } from './vector'
@@ -30,29 +30,48 @@ class GridLines extends L.Layer {
   private color?: string
   private alpha?: number
   onAdd(map: L.Map): this {
-    const c = L.DomUtil.create('canvas', 'mn-gridlines') as HTMLCanvasElement
-    c.style.position = 'absolute'; c.style.pointerEvents = 'none'
+    // leaflet-zoom-animated：缩放动画时这张画布也跟着 CSS 缩放（和底图、要素同步，不再等动画完才跳一下）
+    const c = L.DomUtil.create('canvas', 'mn-gridlines leaflet-zoom-animated') as HTMLCanvasElement
+    c.style.position = 'absolute'; c.style.pointerEvents = 'none'; c.style.transformOrigin = '0 0'
     map.getPane(this.paneName)!.appendChild(c)
     this.canvas = c
-    map.on('move zoom resize viewreset', this.draw, this)
+    map.on('move zoom resize viewreset zoomend', this.request, this)
+    map.on('zoomanim', this.onAnim, this)
     this.draw()
     return this
   }
   onRemove(map: L.Map): this {
-    map.off('move zoom resize viewreset', this.draw, this)
+    map.off('move zoom resize viewreset zoomend', this.request, this)
+    map.off('zoomanim', this.onAnim, this)
+    cancelAnimationFrame(this.frame)
     this.canvas?.remove(); this.canvas = null
     return this
+  }
+  private frame = 0
+  private drawnAt: { center: L.LatLng; zoom: number } | null = null
+  /** 每帧最多重画一次（平移 / 连续缩放时事件一帧里会来很多个）。 */
+  private request = (): void => { if (!this.frame) this.frame = requestAnimationFrame(() => { this.frame = 0; this.draw() }) }
+  /** 缩放动画：把上次画好的整张画布缩放到动画终点（照旧版 043a10e0 对要素画布的做法）；动画完再重画一次。 */
+  private onAnim = (e: L.ZoomAnimEvent): void => {
+    const map = this._map, c = this.canvas
+    if (!map || !c || !this.drawnAt) return
+    const scale = map.getZoomScale(e.zoom, this.drawnAt.zoom)
+    const internal = map as unknown as { _getNewPixelOrigin(center: L.LatLng, zoom: number): L.Point }
+    const offset = map.getSize().multiplyBy(-0.5 * scale).add(map.project(this.drawnAt.center, e.zoom)).subtract(internal._getNewPixelOrigin(e.center, e.zoom))
+    L.DomUtil.setTransform(c, offset, scale)
   }
   private draw = (): void => {
     const map = this._map, c = this.canvas
     if (!map || !c) return
     const sz = map.getSize(), dpr = window.devicePixelRatio || 1
-    c.width = Math.round(sz.x * dpr); c.height = Math.round(sz.y * dpr)
-    c.style.width = `${sz.x}px`; c.style.height = `${sz.y}px`
+    // 只在尺寸真的变了才重设画布大小（重设会清空整张画布、还很贵）
+    const cw = Math.round(sz.x * dpr), ch = Math.round(sz.y * dpr)
+    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; c.style.width = `${sz.x}px`; c.style.height = `${sz.y}px` }
     L.DomUtil.setPosition(c, map.containerPointToLayerPoint([0, 0]))
+    this.drawnAt = { center: map.getCenter(), zoom: map.getZoom() }
     const ctx = c.getContext('2d')
     if (!ctx) return
-    ctx.clearRect(0, 0, c.width, c.height)
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height)
     const s = this.spec, { w, h } = this.bounds
     if (!s || !w || !h) return
     const k = 2 ** map.getZoom()
@@ -102,6 +121,18 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     center: () => pt(lf.getCenter()),
     view: () => { const b = lf.getBounds(); return { x0: b.getWest(), y0: -b.getNorth(), x1: b.getEast(), y1: -b.getSouth() } },
     toScreen: (p) => { const c = scr(p); return { x: c.x, y: c.y } },
+    reveal: (b, pad) => {
+      const size = lf.getSize(), tl = scr({ x: b.x0, y: b.y0 }), br = scr({ x: b.x1, y: b.y1 })
+      // 放不下（放大太多、标尺比安全区还大）：温和缩小到刚好露出完整标尺（maxZoom = 当前缩放，不会放大）
+      if (br.x - tl.x > size.x - pad.left - pad.right || br.y - tl.y > size.y - pad.top - pad.bottom) {
+        lf.fitBounds(L.latLngBounds(ll({ x: b.x0, y: b.y0 }), ll({ x: b.x1, y: b.y1 })), { paddingTopLeft: [pad.left, pad.top], paddingBottomRight: [pad.right, pad.bottom], maxZoom: lf.getZoom(), animate: true })
+        return
+      }
+      // 否则只做最小平移：哪边出了安全区就往回推多少，已经在里面就不动镜头
+      const need = (lo: number, hi: number, min: number, max: number): number => (lo < min ? min - lo : hi > max ? max - hi : 0)
+      const dx = need(tl.x, br.x, pad.left, size.x - pad.right), dy = need(tl.y, br.y, pad.top, size.y - pad.bottom)
+      if (dx || dy) lf.panBy([-dx, -dy], { animate: true }) // panBy 是「视野」往哪边走；内容要往 +dx 走，视野就往 -dx 走
+    },
   })
 
   // ───────── 视口变化 → 重算屏幕相关标注 ─────────
@@ -126,6 +157,10 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     if (dbl) return // 双击的第二下：不再加点，由 dblclick 收尾
     const p = inScene(pt(e.latlng))
     if (t === 'measure') { tools.measureClick(p); return }
+    if (t === 'draw' && tools.dKind === 'point') { // 点中已有的点 = 选中它（不再叠新点）
+      const hit = hitMarker(map.featureItems, pt(e.latlng), 2 ** lf.getZoom(), oe.pointerType === 'touch')
+      if (hit) { tools.pickExistingPoint(hit.key); return }
+    }
     const first = tools.dPts[0]
     const toFirst = first && tools.dKind === 'area' ? dist(scr(first), e.containerPoint) : null
     tools.drawClick(p, { alt: oe.altKey, touch: oe.pointerType === 'touch' || matchMedia('(pointer: coarse)').matches, toFirst })
@@ -141,9 +176,18 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     const t = tools.active
     if (t !== 'measure' && (t !== 'draw' || tools.dMode === 'select')) return
     mv = { p: inScene(pt(e.latlng)), alt: (e.originalEvent as MouseEvent).altKey }
-    if (!mraf) mraf = requestAnimationFrame(() => { mraf = 0; if (!mv) return; if (t === 'draw') tools.hover = tools.snapped(mv.p, mv.alt); else tools.measureHover(mv.p) })
+    if (!mraf) mraf = requestAnimationFrame(() => {
+      mraf = 0
+      if (!mv) return
+      if (t === 'draw') {
+        const over = tools.dKind === 'point' ? hitMarker(map.featureItems, mv.p, 2 ** lf.getZoom()) : null
+        tools.hoverPointKey = over?.key ?? null
+        host.dataset.cursor = over ? 'pointer' : ''
+        if (over) { tools.hover = null; tools.snapHit = false } else tools.hover = tools.snapped(mv.p, mv.alt)
+      } else tools.measureHover(mv.p)
+    })
   }
-  const onOut = (): void => { mv = null; tools.hover = null; tools.snapHit = false }
+  const onOut = (): void => { mv = null; tools.hover = null; tools.snapHit = false; tools.hoverPointKey = null; if (tools.active !== 'grid') host.dataset.cursor = '' }
   lf.on('click', onClick).on('dblclick', onDbl).on('mousemove', onMove).on('mouseout', onOut)
 
   // ───────── T4：L 型标尺 + 延伸精密导轨（设计 D03-M3 第 5 条）：命中、拖动、读数 ─────────
@@ -354,6 +398,8 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
       group.addLayer(dot(p, i === pts.length - 1 ? 5 : 4, 'mn-vx'))
     })
     if (area && pts.length >= 3 && h && dist(scr(pts[0]!), scr(h)) <= 12) group.addLayer(dot(pts[0]!, 8, 'mn-close'))
+    const hk = tools.hoverPointKey
+    if (hk && tools.dKind === 'point') { const m = map.featureItems.markers.find((x) => x.key === hk); if (m) group.addLayer(dot({ x: m.x, y: m.y }, POINT_PX.lg + 3, 'mn-hotpt')) }
     if (h && tools.snapHit) { group.addLayer(dot(h, 7, 'mn-snap')); group.addLayer(dot(h, 2, 'mn-snapdot')) }
     else if (h && tools.dKind === 'point') { const g = dot(h, POINT_PX[st.pointSize ?? 'md'], 'mn-ghostpin'); group.addLayer(g); tint(g, { fill: color }) }
   }

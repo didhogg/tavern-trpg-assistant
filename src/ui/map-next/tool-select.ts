@@ -42,9 +42,9 @@ const at = (root: unknown, ref: Ref): unknown => ref.reduce<unknown>((n, i) => (
 export function withVertex(g: Geometry, ref: Ref, native: Position): Geometry {
   if (g.type === 'GeometryCollection') return g
   const out = clone(g)
-  const coords = out.coordinates as unknown
   const next = [...native]
-  setAt(coords, ref, next)
+  // 点的坐标本身就是顶点（路径为空）：setAt 不能原地改，要用它的返回值，否则点拖了等于没拖
+  const coords = setAt(out.coordinates as unknown, ref, next)
   if (ringy(g) && ref.length && ref[ref.length - 1] === 0) {
     const ring = at(coords, ref.slice(0, -1)) as Position[]
     if (ring.length >= 4) ring[ring.length - 1] = [...native]
@@ -96,12 +96,20 @@ const inRings = (p: Pt, rings: ReadonlyArray<ReadonlyArray<readonly [number, num
 const areaOf = (r: ReadonlyArray<readonly [number, number]>): number => { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += (r[j]![0] + r[i]![0]) * (r[j]![1] - r[i]![1]); return Math.abs(s / 2) }
 
 /** 点中哪条要素：点标记 > 线 > 面（多个面取最小的）；scale = 屏幕像素 / 场景像素。 */
+/** 只找点（可见的点；「点」落笔态判断「点下去是选中它，不是新建」用）。 */
+export function hitMarker(items: Pick<DrawItems, 'markers'>, p: Pt, scale: number, touch = false): { key: string; x: number; y: number } | null {
+  const rPoint = (touch ? 20 : 12) / (scale || 1)
+  let best: { m: (typeof items.markers)[number]; d: number } | null = null
+  for (const m of items.markers) { const d = Math.hypot(m.x - p.x, m.y - p.y); if (d <= rPoint && (!best || d < best.d)) best = { m, d } }
+  return best ? { key: best.m.key, x: best.m.x, y: best.m.y } : null
+}
+
 export function hitFeature(items: Pick<DrawItems, 'regions' | 'streets' | 'markers'>, p: Pt, scale: number, touch = false): string | null {
   const k = scale || 1
-  const rPoint = (touch ? 20 : 12) / k, rLine = (touch ? 14 : 8) / k
+  const rLine = (touch ? 14 : 8) / k
   let best: { key: string; d: number } | null = null
-  for (const m of items.markers) { const d = Math.hypot(m.x - p.x, m.y - p.y); if (d <= rPoint && (!best || d < best.d)) best = { key: m.key, d } }
-  if (best) return best.key
+  const mk = hitMarker(items, p, scale, touch)
+  if (mk) return mk.key
   for (const s of items.streets) for (let i = 1; i < s.points.length; i++) { const d = segDist(p, s.points[i - 1]!, s.points[i]!); if (d <= rLine && (!best || d < best.d)) best = { key: s.key, d } }
   if (best) return best.key
   let small: { key: string; a: number } | null = null

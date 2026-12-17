@@ -37,6 +37,8 @@ let objectUrl: string | null = null
 let slowTimer: ReturnType<typeof setTimeout> | undefined
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 let tipTimer: ReturnType<typeof setTimeout> | undefined
+let dotsTimer: ReturnType<typeof setTimeout> | undefined
+let unbindWheel: (() => void) | null = null
 let ro: ResizeObserver | undefined
 let home: { bounds: L.LatLngBounds; margin: number } | null = null
 let viewSet = false
@@ -199,15 +201,40 @@ async function load(keep = false): Promise<void> {
   }
 }
 
+/**
+ * 滚轮 / 触控板缩放（照 043a10e0 旧版 onWheel / zoomAt）：关掉 Leaflet 自带滚轮（它在缩放动画进行中会丢掉后来的滚轮——实测 12 格只放大 ×1.09），
+ * 每次滚轮按 exp(−deltaY × 0.0015) 连续缩放、同一帧里的合成一次、围着指针缩、不排动画。触控板双指捏合（ctrl + 滚轮）的 deltaY 很小，放大 10 倍。
+ */
+function bindWheel(m: L.Map, el: HTMLElement): void {
+  let delta = 0, at: L.Point | null = null, frame = 0
+  const onWheel = (e: WheelEvent): void => {
+    e.preventDefault()
+    delta += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 10 : 1)
+    at = m.mouseEventToContainerPoint(e)
+    if (frame) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      if (lf !== m) return
+      const z = Math.max(m.getMinZoom(), Math.min(m.getMaxZoom(), m.getZoom() - (delta * 0.0015) / Math.LN2))
+      delta = 0
+      if (at && z !== m.getZoom()) m.setZoomAround(at, z, { animate: false })
+    })
+  }
+  el.addEventListener('wheel', onWheel, { passive: false })
+  unbindWheel = () => { cancelAnimationFrame(frame); el.removeEventListener('wheel', onWheel) }
+}
+
 onMounted(() => {
   if (!host.value) return
   lf = L.map(host.value, { crs: L.CRS.Simple, zoomControl: false, attributionControl: false, zoomSnap: 0, zoomDelta: 0.5, minZoom: -20, maxZoom: 20, // 先放宽上下限，适应窗口的缩放级才不会被默认的 0 截住
-    wheelPxPerZoomLevel: 140, maxBoundsViscosity: 0.85, doubleClickZoom: true, preferCanvas: true, renderer: L.canvas({ padding: 0.5, tolerance: 12 }) })
+    scrollWheelZoom: false, maxBoundsViscosity: 0.85, doubleClickZoom: true, preferCanvas: true, renderer: L.canvas({ padding: 0.5, tolerance: 12 }) })
   lf.setView([0, 0], 0)
+  bindWheel(lf, host.value)
   toolCanvas = attachToolCanvas(lf, rootEl.value ?? host.value)
   partyCanvas = attachPartyCanvas(lf, rootEl.value ?? host.value)
   lf.on('zoom', report)
-  lf.on('zoomend', () => { if (map.featureItems.markers.length > THIN_OVER) drawDots() })
+  // 连续缩放时每一帧都有 zoomend：疏点重画合并到「停手 120ms 后」一次，不在每帧重建几千个点
+  lf.on('zoomend', () => { if (map.featureItems.markers.length <= THIN_OVER) return; clearTimeout(dotsTimer); dotsTimer = setTimeout(drawDots, 120) })
   lf.on('moveend zoomend', () => { report(); saveCamera() })
   ro = new ResizeObserver(() => { lf?.invalidateSize({ animate: false }); report() })
   ro.observe(host.value)
@@ -237,7 +264,7 @@ watch(() => nav.pendingFocus, takeFocus)
 watch(() => map.focus?.n, () => { const f = map.focus; if (lf && f) lf.panTo(toLL(f.x, f.y), { animate: true }) })
 onMounted(() => { nav.cameraGetter = readCamera })
 onBeforeUnmount(() => { if (nav.cameraGetter === readCamera) nav.cameraGetter = null })
-onBeforeUnmount(() => { token++; clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
+onBeforeUnmount(() => { token++; clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
 </script>
 
 <template>

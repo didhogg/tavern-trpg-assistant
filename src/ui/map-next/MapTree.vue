@@ -3,7 +3,8 @@
 // 行：[展开箭头] [⋮⋮ 拖柄] [!] 图标 名称 标签/份数 [⋯]。拖放三分区、触屏禁用拖放（走 [⋯] 等价操作）、0 卡死兜底、搜索高亮在这里。
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { levelsOf, type SceneData } from '../../core/map/data'
-import { breadcrumbOf } from '../../core/map/tree'
+import { atlasOfScene, scenesIn } from '../../core/map/atlas'
+import { breadcrumbOf, noParentChoice } from '../../core/map/tree'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
 import IssuePopover from '../kit/IssuePopover.vue'
@@ -16,7 +17,7 @@ import { ancestorsOf, defaultOpenAtlas, indentOf, LOOSE_ID, treeRows, type TreeR
 import { openEditAtlas, openMoveAtlas, openMoveParent } from './tree-dialogs'
 import { closedScene, initialised, openAtlas, showScene, toggleAtlas, toggleScene } from './tree-state'
 import { useTreeIssues } from './tree-issues'
-import { READ_ONLY_TIP } from './texts'
+import { NO_PARENT_TIP, READ_ONLY_TIP } from './texts'
 
 const props = defineProps<{ query: string }>()
 const emit = defineEmits<{ picked: []; clear: [] }>()
@@ -59,13 +60,15 @@ function atlasMenu(r: Extract<TreeRow, { kind: 'atlas' }>): MenuItem[] {
     { key: 'new-in-atlas', label: '新建空白地图…', icon: 'plus', disabled: ro, reason: ro ? READ_ONLY_TIP : undefined },
   ].map((m) => ({ ...m, key: `${m.key}:${r.id}` }))
 }
+/** 这张图在它所在的集里一个能选的上级都没有（和「改上级」弹窗用同一份候选）。 */
+function noParent(id: string): boolean { const s = sceneById(id); return !!s && noParentChoice(scenesIn(map.mapView, atlasOfScene(map.mapView, s)), id) }
 function sceneMenu(r: Extract<TreeRow, { kind: 'scene' }>): MenuItem[] {
   const ro = map.readOnly
   const reason = ro ? READ_ONLY_TIP : undefined
   return [
     { key: `new-child:${r.id}`, label: '新建子地图…', icon: 'plus', disabled: ro, reason },
     { key: `tidy:${r.id}`, label: '整理层级位置', icon: 'arrows-down-up', disabled: ro, reason, children: [
-      { key: `reparent:${r.id}`, label: '改上级…', disabled: ro, reason },
+      { key: `reparent:${r.id}`, label: '改上级…', disabled: ro || noParent(r.id), reason: ro ? reason : noParent(r.id) ? NO_PARENT_TIP : undefined },
       { key: `to-atlas:${r.id}`, label: '移至其他集…', disabled: ro, reason },
     ] },
   ]
@@ -76,7 +79,7 @@ function onMenu(key: string): void {
   if (op === 'edit-atlas') openEditAtlas(id)
   else if (op === 'new-in-atlas') openNewBlank({ atlas: id })
   else if (op === 'new-child') { const s = sceneById(id); openNewBlank({ atlas: s ? (atlasOfId(id) === LOOSE_ID ? null : atlasOfId(id)) : map.atlasId, parent: id }) }
-  else if (op === 'reparent') openMoveParent(id)
+  else if (op === 'reparent') { if (!noParent(id)) openMoveParent(id) }
   else if (op === 'to-atlas') openMoveAtlas(id)
 }
 const pathTip = (r: Extract<TreeRow, { kind: 'scene' }>): string => (r.depth > 4 ? breadcrumbOf(byAtlas.value.get(r.atlas) ?? [], r.id).map((s) => s.name).join(' › ') : r.name)

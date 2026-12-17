@@ -5,6 +5,15 @@ import { parentOf, type SceneData } from '../../core/map/data'
 export const NAME_MAX = 60
 export const DUP_MESSAGE = '当前位置已有同名地图，请换个名称'
 
+/** 地图集名称的校验（「编辑地图集」「移至其他集 · 新建并移入」共用）：必填、首尾 trim、≤60 字、同战役不重名。 */
+export function atlasNameError(name: string, atlases: ReadonlyArray<{ _id: string; name: string }>, exceptId?: string): string {
+  const n = name.trim()
+  if (!n) return '请输入地图集名称'
+  if (n.length > NAME_MAX) return `地图集名称最多 ${NAME_MAX} 个字符`
+  if (atlases.some((a) => a._id !== exceptId && a.name.trim() === n)) return '已有同名地图集，请换个名称'
+  return ''
+}
+
 export interface BlankForm {
   name: string
   /** 现有地图集编号；null = 默认地图集（后端自动建）；'__new__' = 原地新建，名字在 newAtlasName。 */

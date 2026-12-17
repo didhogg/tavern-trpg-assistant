@@ -112,7 +112,6 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
       <ToolSnap />
       <span class="mn-bench__sp" />
       <button v-if="sel.moved" class="mn-pod mn-pod--tool" type="button" data-testid="map-bench-restore" @click="tools.restoreSelected()">恢复原位</button>
-      <button class="mn-pod mn-pod--tool is-danger" type="button" data-testid="map-bench-delete" @click="tools.deleteSelected()">删除</button>
     </div>
   </template>
 </template>
