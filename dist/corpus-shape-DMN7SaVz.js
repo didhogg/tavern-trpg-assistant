@@ -381,5 +381,19 @@ function Y(e, t, n) {
 		return !c || n.table === "full" ? s : n.table === "result" ? c : `${s.replace(/\s+$/, "")}\n${c}`;
 	})).replaceAll(z, "");
 }
-var X = (e) => e.includes("T");
-export { p as A, a as B, N as C, y as D, _ as E, d as F, u as I, r as L, t as M, n as N, j as O, i as P, o as R, w as S, v as T, k as _, U as a, P as b, W as c, R as d, h as f, T as g, E as h, J as i, f as j, m as k, H as l, D as m, z as n, q as o, C as p, Y as r, X as s, B as t, L as u, b as v, x as w, S as x, A as y, l as z };
+var X = (e) => e.includes("T"), Z = (e) => {
+	if (Array.isArray(e)) return e;
+	if (Array.isArray(e?.data)) return e.data;
+	for (let t of ["adventureData", "bookData"]) {
+		let n = e?.[t], r = Array.isArray(n) ? n[0]?.data : n?.data;
+		if (Array.isArray(r)) return r;
+	}
+	return null;
+}, Q = (e) => {
+	for (let t of ["adventure", "book"]) {
+		let n = e?.[t], r = Array.isArray(n) ? n[0] : n;
+		if (r && typeof r == "object" && typeof r.id == "string") return r;
+	}
+	return null;
+};
+export { j as A, o as B, S as C, v as D, x as E, n as F, a as H, i as I, d as L, p as M, f as N, _ as O, t as P, u as R, P as S, N as T, l as V, E as _, Y as a, b, q as c, H as d, L as f, D as g, C as h, z as i, m as j, y as k, X as l, h as m, Q as n, J as o, R as p, B as r, U as s, Z as t, W as u, T as v, w, A as x, k as y, r as z };
