@@ -6,7 +6,7 @@ import { useMapLibraryStore } from './map-library'
 import { TrpgError } from '../core/errors'
 import { DEFAULT_ATLAS_NAME, parentOf, type FolderData, type SceneData } from '../core/map/data'
 import { docId } from '../core/map/ids'
-import { patchesOf, refsOf, type Doc } from '../core/map/overlay'
+import { patchesOf, refsOf, type BaseDocs, type Doc } from '../core/map/overlay'
 import { docsOfMap, trimDocs, type PushInclude } from '../core/map/library/docs'
 import { buildSave, planSave, sourceKeyOf, type SaveEntry, type SaveItem, type SaveRow, type ShelfEntry } from '../core/map/library/save'
 import { buildSavesToShelf, mapsOfSaves, type SaveMaps } from '../core/map/library/save-saves'
@@ -51,10 +51,10 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
   }
 
   /** D12：这几张战役地图存到书架，每张有哪些可更新的候选、默认怎么存（目标集 = null 时只按来源认候选）。 */
-  async function plan(sceneIds: readonly string[], atlas: string | null, include: PushInclude = ALL_INCLUDE): Promise<{ items: SaveItem[]; rows: SaveRow[] }> {
+  async function plan(sceneIds: readonly string[], atlas: string | null, include: PushInclude = ALL_INCLUDE, source?: (id: string) => BaseDocs | null): Promise<{ items: SaveItem[]; rows: SaveRow[] }> {
     await loadShelf()
     const items = sceneIds.map((id) => {
-      const d = docsOfMap(isObject(deps.raw()) ? deps.raw() as Doc : {}, id)
+      const d = source ? source(id) : docsOfMap(isObject(deps.raw()) ? deps.raw() as Doc : {}, id)
       if (!d) throw new TrpgError('E_NOT_FOUND', `找不到地图：${id}`)
       return { scene: id, docs: trimDocs(d, include) }
     })

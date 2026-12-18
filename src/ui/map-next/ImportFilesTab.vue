@@ -19,6 +19,8 @@ import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 import Segmented from '../kit/Segmented.vue'
 import ImportPreview from './ImportPreview.vue'
+import PackageImportPanel from './PackageImportPanel.vue'
+import type { MapPackage } from '../../stores/map'
 import {
   DEFAULT_ATLAS_CHOICE, NEW_ATLAS_CHOICE, NEW_MAP_CHOICE, SERVICE_OPTIONS, TOP_PARENT, autoTargetOf, inputsFromDrop, inputsFromFiles, locationOf, uvttVersionNotes, type AddIntent, type ServiceKind, type TargetForm,
 } from './import-flow'
@@ -39,6 +41,8 @@ const phase = ref<'idle' | 'analyzing' | 'preview' | 'placing'>('idle')
 const failure = ref('')
 const analysis = shallowRef<ImportAnalysis | null>(null)
 const plan = shallowRef<ImportPlan | null>(null)
+/** 读到的是地图包（.trpgsave）：同一个入口，走勾选 + 落点的包预览（设计 M6）。 */
+const pkg = shallowRef<{ pkg: MapPackage; file: File } | null>(null)
 let abort: AbortController | null = null
 let landed = false
 // 导入到地图库（M6）：整个导入先落在地图库草稿里，落好后接着进 D12 存到书架；没走到那一步（取消 / 关窗）就把写入口切回战役
@@ -114,6 +118,8 @@ async function run(read: (signal: AbortSignal) => Promise<ImportAnalysis>): Prom
 }
 async function readInputs(inputs: ReturnType<typeof inputsFromFiles>): Promise<void> {
   if (!inputs.length) { failure.value = '没有读到文件：请选择地图文件、压缩包或文件夹'; return }
+  const only = inputs.length === 1 ? inputs[0]!.file : null
+  if (only instanceof File && /\.trpgsave$/i.test(only.name)) { await readPackage(only); return }
   await run((signal) => map.analyzeFiles(inputs, signal))
 }
 function onPick(e: Event, folder = false): void {
@@ -122,6 +128,17 @@ function onPick(e: Event, folder = false): void {
   el.value = ''
   if (folder && !files.length) { failure.value = '这个文件夹里没有读到文件'; return }
   void readInputs(files)
+}
+/** 地图包：读出来看；是存档 / 备份文件就指路去存档页，不在这里处理。 */
+async function readPackage(file: File): Promise<void> {
+  if (busy.value) return
+  failure.value = ''; phase.value = 'analyzing'
+  try {
+    const got = await map.readMapPackage(file)
+    if (!got) { phase.value = 'idle'; failure.value = '这是存档或完整备份文件，不是地图包：请到「存档」里导入'; return }
+    pkg.value = { pkg: got, file }
+    phase.value = 'preview'
+  } catch (e) { phase.value = 'idle'; failure.value = `没能读取这个地图包：${said(e)}` }
 }
 async function onDrop(e: DragEvent): Promise<void> {
   dragging.value = false
@@ -213,7 +230,7 @@ async function cancel(): Promise<void> {
   // 从地图设置里点「添加文件…」进来的：取消回到设置页（设计 D09：取消返回原位）；其余入口直接关闭
   if (modal.depth > 1) modal.pop(); else modal.close(true)
 }
-async function again(): Promise<void> { await dropAnalysis(); phase.value = 'idle'; failure.value = '' }
+async function again(): Promise<void> { await dropAnalysis(); pkg.value = null; phase.value = 'idle'; failure.value = '' }
 onBeforeUnmount(() => { abort?.abort(); void dropAnalysis(); if (toShelf && !handedOff) map.endShelfImport() })
 const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in document.createElement('input')
 </script>
@@ -224,6 +241,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
     <p v-if="map.readOnly" class="trpg-field__hint mn-form__hint" data-testid="import-readonly"><Icon name="lock" :size="14" />{{ READ_ONLY_TIP }}，无法导入。</p>
 
     <template v-if="phase === 'idle' || phase === 'analyzing'">
+      <div v-if="intent.recover" class="lib-banner" data-testid="import-recover-note"><Icon name="info" :size="16" /><span>找回模式：选一个带有缺失地图原版的地图包（.trpgsave），只补缺的部分，已有修改保留。</span></div>
       <Segmented v-model="mode" label="来源方式" :options="[{ value: 'local', label: '本地文件与文件夹' }, { value: 'online', label: '在线地址与地图服务' }]" class="mn-import__seg" :class="{ 'is-busy': busy }" data-testid="import-mode" />
       <div v-if="mode === 'local'" class="mn-drop" :class="{ 'is-over': dragging, 'is-busy': busy }" data-testid="import-drop" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="onDrop">
         <Icon name="upload-simple" :size="24" />
@@ -253,6 +271,8 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
       </div>
     </template>
 
+    <PackageImportPanel v-else-if="pkg" :pkg="pkg.pkg" :file="pkg.file" :to-shelf="toShelf" :recover="!!intent.recover" @cancel="cancel" />
+
     <template v-else>
       <div class="mn-import__target" data-testid="import-target">
         <div class="trpg-field">
@@ -279,7 +299,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
       <div v-if="phase === 'placing'" class="mn-import__busy" role="status" data-testid="import-placing"><Icon name="circle-notch" :size="16" class="mn-spin" /><span>{{ step ? `${step.step}（${step.done}/${step.total}）` : '正在导入…' }}</span></div>
     </template>
 
-    <div class="mn-form__actions">
+    <div v-if="!pkg" class="mn-form__actions">
       <button v-if="phase === 'preview'" class="trpg-btn trpg-btn--quiet mn-import__again" type="button" data-testid="import-again" @click="again">重新选择</button>
       <button class="trpg-btn" type="button" :disabled="phase === 'placing'" data-testid="import-cancel" @click="cancel">取消</button>
       <button class="trpg-btn trpg-btn--primary" type="button" :disabled="!canConfirm" :title="map.readOnly ? READ_ONLY_TIP : phase !== 'preview' ? '先选择要导入的文件' : undefined" data-testid="import-confirm" @click="confirm">确认导入</button>

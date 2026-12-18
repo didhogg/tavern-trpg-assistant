@@ -129,17 +129,25 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     await lib.ensure(items.map((i) => i.version))
     if (!lib.work) await lib.loadWork()
     const picked: PlaceItem[] = []
-    const folders: Doc[] = []
     for (const it of items) {
       const docs = lib.lookup(it.version)
       if (!docs) throw new TrpgError('E_NOT_FOUND', '地图库里找不到这个版本')
-      if (!target.atlas) folders.push(...atlasFolderOf(docs.scene, lib.work!.map))
       picked.push({ map: it.map, version: it.version, docs })
     }
+    return addCopies(picked, target, lib.work!.map)
+  }
+
+  /**
+   * 一批地图条目放进本战役 = 各自独立的一份（书架来的、地图包来的同一条路）：整份换新编号、父子关系保留、同名自动（2）。
+   * from = 带着地图集文件夹的那份地图块（书架整理记录 / 地图包的地图块）：没给 target.atlas 时，把原来的地图集文件夹带过来。
+   */
+  function addCopies(picked: PlaceItem[], target: { atlas?: string; parent?: string | null }, from: Doc): MapRef[] {
     if (!picked.length) return []
+    const folders: Doc[] = []
+    if (!target.atlas) for (const it of picked) folders.push(...atlasFolderOf(it.docs.scene, from))
     const view = readMap(block()).view
     const existing = view.scenes.map((s) => ({ name: s.name, atlas: typeof s.folder === 'string' ? s.folder : null, parent: parentOf(s) }))
-    // 没指定地图集：各图沿用书架上那个地图集的编号（上面把它的文件夹一起带过来）；同一个集的图一起落点，批里的父子关系才对得上
+    // 没指定地图集：各图沿用原来那个地图集的编号（上面把它的文件夹一起带过来）；同一个集的图一起落点，批里的父子关系才对得上
     const groups = new Map<string, PlaceItem[]>()
     for (const it of picked) {
       const atlas = target.atlas ?? (typeof it.docs.scene.folder === 'string' ? it.docs.scene.folder : '')
@@ -324,5 +332,5 @@ export function useMapOverlay(deps: MapOverlayDeps) {
   /** 读出某张图底本里的全部条目（界面「已在本分支删除」列表、对比页用）。 */
   const baseDocs = (version: string): BaseDocs | undefined => lib.lookup(version)
 
-  return { unrefMaps, publish, pushCounts, missing, baseOfScene, patchCount, adoptIntoLibrary, addFromLibrary, detachFromShelf, planPush, pushBack, rebasePlan, rebase, restoreBase, baseDocs }
+  return { unrefMaps, publish, pushCounts, missing, baseOfScene, patchCount, adoptIntoLibrary, addFromLibrary, addCopies, detachFromShelf, planPush, pushBack, rebasePlan, rebase, restoreBase, baseDocs }
 }

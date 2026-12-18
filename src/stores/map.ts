@@ -43,6 +43,10 @@ import { useMapRelations } from './map-relations'
 import { useMapNotes } from './map-notes'
 import { useMapLibraryStore } from './map-library'
 import { useMapTransfers } from './map-transfers'
+import { refsInPackage, unpackMaps } from '../core/map/library/transfer'
+import { docsOfMap } from '../core/map/library/docs'
+import type { MapCatalog } from '../core/map/content/catalog'
+import type { BaseDocs, MapRef } from '../core/map/overlay'
 import { useMapOverlay } from './map-overlay'
 import { useMapShelfSave } from './map-shelf-save'
 import { useMapMarks } from './map-marks'
@@ -69,6 +73,9 @@ interface PickRequest {
   accept(point: { x: number; y: number }, scale: number): boolean
   cancel?(): void
 }
+
+/** 读出来的地图包（M6）：块 + 原件图片 + 每张图的条目。 */
+export interface MapPackage { block: Record<string, unknown>; images: Map<string, Uint8Array>; items: Array<{ id: string; docs: BaseDocs }> }
 
 export const useMapStore = defineStore('map', () => {
   const app = useAppStore()
@@ -880,6 +887,29 @@ export const useMapStore = defineStore('map', () => {
   /** 删图影响（确认弹窗用）。 */
   const deleteImpact = (id: string) => deleteImpactOf(scenes.value, read.value.view.positions, id)
 
+  // ───────── 地图包（.trpgsave，format: trpg-map；设计 M6）：读出来 → 勾选 → 放入本战役 / 存到地图库 / 找回缺的原版 ─────────
+  /** 读一个地图包：不是地图包（存档 / 备份）= null；不完整 / 损坏抛错。不写任何东西。 */
+  async function readMapPackage(file: File): Promise<MapPackage | null> {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    // 带「书架引用」的旧式地图包先把本机书架里有的版本读进来；不是这种包（读不出引用）就不用
+    let versions: string[]
+    try { versions = refsInPackage(bytes) } catch { versions = [] }
+    await lib.ensure(versions)
+    const got = unpackMaps(bytes, true, lib.lookup)
+    if (!got) return null
+    const items = readMap(got.block).view.scenes.flatMap((s) => { const docs = docsOfMap(got.block, s._id); return docs ? [{ id: s._id, docs }] : [] })
+    return { block: got.block, images: got.images, items }
+  }
+  /** 地图包里选定的图放进本战役：原件先进资产库，再各自独立的一份放入（同名自动加（2），父子关系保留）。 */
+  async function placeMapPackage(pkg: MapPackage, ids: readonly string[], target: { atlas?: string; parent?: string | null } = {}): Promise<MapRef[]> {
+    versionWritable('导入地图包')
+    const picked = pkg.items.filter((i) => ids.includes(i.id)).map((i) => ({ map: i.id, version: 'package', docs: i.docs }))
+    await transfers.storeImages(pkg.images)
+    return overlay.addCopies(picked, target, pkg.block)
+  }
+  /** 地图包里一张图的内容目录（和别处同一个算法；读取目录没打开的数量报未知）。 */
+  const docsContent = (key: string, d: BaseDocs): MapCatalog => src.versionCatalog(`pkg:${key}`, d)
+
   function beginShelfImport(): void {
     if (readOnly.value) throw new Error('插件在另一个窗口里已打开，这个窗口只能查看，不能导入')
     shelfImport.value = true
@@ -1342,6 +1372,7 @@ export const useMapStore = defineStore('map', () => {
     const { session } = await kernelSession()
     return await session.call('mapEnrich', html) as string
   }
+  const transfers = useMapTransfers({ raw, write, space, readOnly })
   const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {} })
   const marks = useMapMarks({ composition, stored: () => stored.value ?? {}, writeStored, patchCount: overlay.patchCount })
   const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value })
@@ -1468,14 +1499,14 @@ export const useMapStore = defineStore('map', () => {
 
   return {
     ...libraryMaps, levelImage, levelImageOf,
-    ...useMapTransfers({raw,write,space,readOnly}), ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...shelf, ...pick, ...baseline, ...push, newerShown, kernelKey, editorState, editorPending, warmEditor,
+    ...transfers, ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...shelf, ...pick, ...baseline, ...push, newerShown, kernelKey, editorState, editorPending, warmEditor,
     grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, editFeatureProps, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
-    deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
+    readMapPackage, placeMapPackage, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,

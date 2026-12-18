@@ -176,5 +176,5 @@ export function useMapTransfers(d: Deps) {
     if (camp.workspace !== ws) throw Error('战役已变更，请重新打开')
     return app.svc().campaign.writeAutoSave(ws, '迁移前')
   }
-  return { absorbToShelf, recoverMapFile, legacy, migrationKey, migrationPref, backupMigration, exportMaps, sources, incoming, planIncoming, acceptIncoming }
+  return { storeImages, absorbToShelf, recoverMapFile, legacy, migrationKey, migrationPref, backupMigration, exportMaps, sources, incoming, planIncoming, acceptIncoming }
 }

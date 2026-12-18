@@ -4,6 +4,7 @@
 //   界面只说「更新」，不出现「版本」二字（版本专指层级版本）；数据层每次追加一份、旧的不删。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { atlasOfScene } from '../../core/map/atlas'
+import type { BaseDocs } from '../../core/map/overlay'
 import type { SaveCandidate, SaveDecision, SaveItem, SaveRow } from '../../core/map/library/save'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
@@ -14,7 +15,7 @@ import SelectField from '../kit/SelectField.vue'
 import { NAME_MAX, NEW_ATLAS } from './new-blank'
 import { READ_ONLY_TIP } from './texts'
 
-const props = defineProps<{ scenes: string[]; /** 整集存时：campaign 地图集名（新建书架地图集默认用它）。 */ atlasName?: string; /** 从「导入到地图库」来：这些图现在在地图库草稿里，页面关掉（存好 / 取消）就从草稿清掉，写入口切回战役。 */ fromImport?: boolean }>()
+const props = defineProps<{ scenes: string[]; /** 整集存时：campaign 地图集名（新建书架地图集默认用它）。 */ atlasName?: string; /** 从「导入到地图库」来：这些图现在在地图库草稿里，页面关掉（存好 / 取消）就从草稿清掉，写入口切回战役。 */ fromImport?: boolean; /** 地图包导入到地图库：这些图不在本战役里，内容从这里取。 */ source?: (id: string) => BaseDocs | null }>()
 const map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()
@@ -28,7 +29,7 @@ const withFeatures = ref(true)
 const withNotes = ref(true)
 const atlasChoice = ref<string>(NEW)
 const newAtlasName = ref(props.atlasName ?? '')
-const nameOf = (id: string): string => map.scenes.find((s) => s._id === id)?.name ?? ''
+const nameOf = (id: string): string => (props.source ? String(props.source(id)?.scene.name ?? '') : map.scenes.find((s) => s._id === id)?.name ?? '')
 onBeforeUnmount(() => { if (props.fromImport) map.endShelfImport(props.scenes) })
 const firstName = computed(() => nameOf(props.scenes[0] ?? ''))
 const atlasOptions = computed(() => [...map.shelfAtlases.map((a) => ({ value: a._id, label: a.name })), { value: NEW, label: '＋ 新建地图集…' }])
@@ -40,7 +41,7 @@ const dateOf = (t: number): string => { const d = new Date(t); return `${d.getMo
 async function replan(): Promise<void> {
   loading.value = true; failure.value = ''
   try {
-    const p = await map.shelfSave.plan(props.scenes, atlasId.value, { features: withFeatures.value, notes: withNotes.value })
+    const p = await map.shelfSave.plan(props.scenes, atlasId.value, { features: withFeatures.value, notes: withNotes.value }, props.source)
     const was = new Map(rows.value.map((r) => [r.scene, r.decision]))
     items.value = p.items
     rows.value = p.rows.map((r) => { const d = was.get(r.scene); return d && (d.kind !== 'update' || r.candidates.some((c) => c.map === d.target)) ? { ...r, decision: d } : r })
@@ -49,7 +50,7 @@ async function replan(): Promise<void> {
 onMounted(async () => {
   // 默认目标集：书架里有同名集就用它，否则新建同名
   await map.shelfSave.loadShelf()
-  const s = map.scenes.find((x) => x._id === props.scenes[0])
+  const s = props.source ? null : map.scenes.find((x) => x._id === props.scenes[0])
   const atlasNameNow = props.atlasName ?? (s ? map.atlasList.find((a) => a._id === atlasOfScene(map.mapView, s))?.name : '') ?? ''
   newAtlasName.value = atlasNameNow || '默认地图集'
   atlasChoice.value = map.shelfAtlases.find((a) => a.name === atlasNameNow)?._id ?? NEW
