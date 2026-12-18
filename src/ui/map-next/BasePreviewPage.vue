@@ -20,10 +20,11 @@ const lv = computed(() => levels.value.find((l) => l._id === levelId.value) ?? l
 const versions = computed(() => (lv.value ? versionsOf(lv.value) : []))
 const versionId = ref('')
 const player = ref(false)
-watch(lv, (l) => { const v = l ? versionsOf(l) : []; if (!v.some((x) => x.id === versionId.value)) versionId.value = (l ? currentVersionOf(l)?.id : undefined) ?? v[0]?.id ?? ''; if (!hasPlayer.value) player.value = false }, { immediate: true })
 const picked = computed(() => versions.value.find((v) => v.id === versionId.value) ?? null)
 const hasPlayer = computed(() => !!(picked.value ? picked.value.player : lv.value && versions.value.length === 0 && playerOfLevel()))
 function playerOfLevel(): string | null { const p = (lv.value?.flags?.['trpg-assistant'] as { playerImage?: unknown } | undefined)?.playerImage; return typeof p === 'string' && p ? p : null }
+watch(lv, (l) => { const v = l ? versionsOf(l) : []; if (!v.some((x) => x.id === versionId.value)) versionId.value = (l ? currentVersionOf(l)?.id : undefined) ?? v[0]?.id ?? ''; if (!hasPlayer.value) player.value = false }, { immediate: true })
+watch(hasPlayer, (h) => { if (!h) player.value = false })
 const levelOptions = computed(() => levels.value.map((l) => ({ value: l._id, label: l.name })))
 const versionOptions = computed(() => versions.value.map((v) => ({ value: v.id, label: v.name })))
 const labelOf = (v: string, o: Array<{ value: string; label: string }>): string => o.find((x) => x.value === v)?.label ?? ''
