@@ -26,10 +26,10 @@ export async function loadPackListing(map: MapStore, readers: readonly Reader[],
   return last
 }
 
-/** 一整套资料已装的全部书 / 冒险（全局搜索用；已算过的读后端版本缓存，没算过的算一次并记下）。 */
-export async function loadSetListing(map: MapStore, set: string): Promise<MapListing> {
-  const got = await map.librarySetMaps(set)
-  return listingOf(got.map((g) => ({ prop: g.prop, corpus: g.corpus, name: g.result.state === 'ok' || g.result.state === 'no-maps' ? g.result.head.name : g.corpus, state: g.result })))
+/** 一整套资料已装的全部书 / 冒险（全局搜索 / 页签④ 用；已算过的读后端版本缓存，没算过的算一次并记下）。官方包和这套资料对应的自制包一起列，格式正确的地图数据不分来源都读得出来。 */
+export async function loadSetListing(map: MapStore, set: string | readonly string[]): Promise<MapListing> {
+  const parts = await Promise.all((Array.isArray(set) ? set : [set]).map((id) => map.librarySetMaps(id).catch((e: unknown) => [{ prop: 'book' as const, corpus: '*', result: { state: 'failed' as const, message: e instanceof Error ? e.message : String(e), maps: [] as [] } }])))
+  return listingOf(parts.flat().map((g) => ({ prop: g.prop, corpus: g.corpus, name: g.result.state === 'ok' || g.result.state === 'no-maps' ? g.result.head.name : g.corpus, state: g.result })))
 }
 
 /** 一批行的使用状态：按存档里记着的身份查，只查当前战役与已读进来的书架（范围由后端 usesScope 写明）；原图是否已缓存分开报。 */

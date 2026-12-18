@@ -139,7 +139,10 @@ export async function setMaps(lib: LibraryService, setId: string, viewArg?: Libr
   for (const prop of ['adventure', 'book'] as const) {
     let ids = prop === 'book' ? await view.installedBooks(setId) : await view.installedAdventures(setId)
     // 安装记录没写清单（null）：按作者书目列出这一版的全部，书 = 全装；冒险 = 只列正文解析下来的（同库页的判断）
-    if (ids === null) {
+    if (ids === null && getSource(setId).kind === 'brew') {
+      // 自制：书 / 冒险的目录是已装自制合并出来的那份（不在官方书目里）
+      ids = ((await lib.brewCorpora(setId, view))[prop] ?? []).map((x) => x.id)
+    } else if (ids === null) {
       try {
         const { frame, loader } = await corpusLoader(lib, getSource(setId).codeSet, view, prop)
         const all = loader ? (await frame.call('corpusList', loader.index!, prop, loader.page!)).map((x) => x.id) : []

@@ -6,7 +6,7 @@ import ErrorBanner from './ErrorBanner.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useVirtual } from './useVirtual'
 import type { ScopedSearchHit } from '../../library/scoped-search'
-import { CODE_SETS, getSource, officialSourceOf } from '../../library/sources'
+import { CODE_SETS, brewSourceOf, getSource, officialSourceOf } from '../../library/sources'
 import { libraryHasMaps } from '../../rules/system-modules'
 import { matchRows, type MapListing } from '../../library/map-view'
 import { useMapStore } from '../../stores/map'
@@ -47,7 +47,7 @@ async function loadMaps(): Promise<void> {
   if (!mapsOn.value || !codeSet) return
   mapLoading.value = true
   mapError.value = null
-  try { mapListing.value = await loadSetListing(mapStore, officialSourceOf(codeSet).id) } catch (e) {
+  try { mapListing.value = await loadSetListing(mapStore, [officialSourceOf(codeSet).id, brewSourceOf(codeSet).id]) } catch (e) {
     console.error('[trpg-assistant] 读取地图目录失败', e)
     mapError.value = e instanceof Error ? e.message : String(e)
   } finally { mapLoading.value = false }

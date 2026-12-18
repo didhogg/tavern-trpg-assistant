@@ -41,11 +41,12 @@ const scrollEl = ref<HTMLElement | null>(null)
 const sorted = ref<PackRow[] | null>(null)
 const codeSet = computed(() => getSource(props.set).codeSet)
 
-// 地图（设计 D16，2B）：书 / 冒险里作者标成地图的图，列在包页里当一个类别；目录来自后端按本取的地图目录（不取图）。自制包没有。
+// 地图（设计 D16，2B）：书 / 冒险里作者标成地图的图，列在包页里当一个类别；目录来自后端按本取的地图目录（不取图）。官方包和自制包同一条路。
 const MAPCAT = '__map'
 const mapStore = useMapStore()
 const libMaps = useLibMapsStore()
-const mapsOn = computed(() => !props.mine && !props.docIdLocal && !!props.kind && libraryHasMaps(CODE_SETS[codeSet.value]?.format))
+// 官方包 / 自制包同一条路：只要这一包里有书 / 冒险、数据格式登记了地图（dnd5e 的 5etools 格式），就读它的地图目录
+const mapsOn = computed(() => (!!props.kind || !!props.mine || !!props.docIdLocal) && libraryHasMaps(CODE_SETS[codeSet.value]?.format))
 const mapListing = ref<MapListing | null>(null)
 const mapError = ref<string | null>(null)
 let mapSeq = 0

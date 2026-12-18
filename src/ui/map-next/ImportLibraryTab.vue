@@ -6,7 +6,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { atlasesOf, scenesIn } from '../../core/map/atlas'
 import { emptyStateOf, matchRows, stateText, type MapListing, type MapRow } from '../../library/map-view'
-import { officialSourceOf } from '../../library/sources'
+import { brewSourceOf, officialSourceOf } from '../../library/sources'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useLibViewStore } from '../../stores/libview'
@@ -61,7 +61,7 @@ async function loadFull(): Promise<void> {
   if (!codeSet) { if (!lib.loading) loadError.value = lib.error ? `读取本战役的资料库设置失败：${lib.error}` : '还没有读到本战役的资料库'; return }
   fullLoading.value = true
   try {
-    listing.value = await loadSetListing(map, officialSourceOf(codeSet).id)
+    listing.value = await loadSetListing(map, [officialSourceOf(codeSet).id, brewSourceOf(codeSet).id])
     fullLoaded = true
   } catch (e) { console.error('[trpg-assistant] 读取资料库地图失败', e); loadError.value = e instanceof Error ? e.message : String(e) } finally { fullLoading.value = false }
 }

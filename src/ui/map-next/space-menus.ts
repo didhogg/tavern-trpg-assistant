@@ -30,7 +30,7 @@ export function useSpaceMenus() {
   function sceneMenu(id: string, shelf: boolean, main?: { label: string; disabled?: boolean; reason?: string } | null): MenuItem[] {
     const reason = why()
     const first: MenuItem[] = main ? [{ key: `main:${id}`, label: main.label, disabled: !!main.disabled, ...(main.reason ? { reason: main.reason } : {}) }] : []
-    const tidy = (k: string): MenuItem => ({ key: `tidy:${id}`, label: '整理位置', icon: 'arrows-down-up', disabled: ro(), ...(reason ? { reason } : {}), children: [
+    const tidy = (k: string): MenuItem => ({ key: `tidy:${id}`, label: shelf ? '整理位置' : '整理层级位置', icon: 'arrows-down-up', disabled: ro(), ...(reason ? { reason } : {}), children: [
       { key: `${k}reparent:${id}`, label: '改上级…', disabled: ro() || noParent(id, shelf), ...(ro() ? { reason: reason! } : noParent(id, shelf) ? { reason: NO_PARENT_TIP } : {}) },
       { key: `${k}to-atlas:${id}`, label: '移至其他集…', disabled: ro(), ...(reason ? { reason } : {}) },
     ] })

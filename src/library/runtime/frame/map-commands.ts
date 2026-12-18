@@ -4,8 +4,25 @@
 //   mapRegions 的区块编号与多边形、作者编号 id、玩家版的 mapParent、缩略图 hrefThumbnail、credit；有区块的另带 page / source / hash 回正文）。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 作者程序是没有类型的 JS，这里只做转调 */
 import { A, init } from './author'
-import { chaptersOf } from '../../corpus-shape'
+import { chaptersOf, headOf } from '../../corpus-shape'
 const shapeOf = (v: any, d = 0): string => (Array.isArray(v) ? `[${v.length}]${v.length && d < 2 ? shapeOf(v[0], d + 1) : ''}` : v && typeof v === 'object' ? `{${Object.keys(v).slice(0, 8).map((k) => (d < 2 ? `${k}:${shapeOf(v[k], d + 1)}` : k)).join(',')}}` : typeof v)
+
+
+/**
+ * 这一本的书目条目（带章节目录 contents）：先取正文里随附的那份（安装 / 解析时作者 DataLoader 一起给的——官方书、自制书 / 冒险都有），
+ * 没有再去作者的官方书目（data/<index>）找，再没有去已装自制合并后的书目（作者 BrewUtil2.pGetBrewProcessed）找。
+ * 自制书 / 冒险不在官方书目里，所以不能只认官方书目。
+ */
+async function headFor(index: string, prop: string, id: string, body?: any): Promise<any> {
+  const mine = body ? headOf(body) : null
+  if (mine && String(mine.id).toLowerCase() === id.toLowerCase()) return mine
+  const same = (h: any): boolean => String(h?.id).toLowerCase() === id.toLowerCase()
+  const official = ((await A.DataUtil.loadJSON(`data/${index}`))?.[prop] ?? []).find(same)
+  if (official) return official
+  const brew = ((await A.BrewUtil2.pGetBrewProcessed())?.[prop] ?? []).find(same)
+  if (brew) return brew
+  throw new Error(`作者书目 ${index} 和已装自制里都没有「${id}」`)
+}
 
 let mapsUtil: Promise<any> | null = null
 
@@ -18,9 +35,7 @@ const loadMapsUtil = (): Promise<any> => (mapsUtil ??= import(/* @vite-ignore */
  */
 export async function corpusMaps(index: string, prop: string, id: string, body: any): Promise<{ head: any; chapters: any[] }> {
   await init()
-  const json = await A.DataUtil.loadJSON(`data/${index}`)
-  const head = (json[prop] ?? []).find((h: any) => String(h.id).toLowerCase() === id.toLowerCase())
-  if (!head) throw new Error(`作者书目 ${index} 里没有「${id}」`)
+  const head = await headFor(index, prop, id, body)
   const data = chaptersOf(body)
   if (!data) throw new Error(`「${id}」的正文不是作者的章节数组（外形：${shapeOf(body)}）`)
   const out = (await loadMapsUtil()).getImageData({ prop, head, body: data })
@@ -31,10 +46,7 @@ export async function corpusMaps(index: string, prop: string, id: string, body: 
 /** 作者书目里这一本的整条书目（导入地图时作者冒险导入要的 _contentMetadata 就是它，不删字段）。 */
 export async function corpusHead(index: string, prop: string, id: string): Promise<any> {
   await init()
-  const json = await A.DataUtil.loadJSON(`data/${index}`)
-  const head = (json[prop] ?? []).find((h: any) => String(h.id).toLowerCase() === id.toLowerCase())
-  if (!head) throw new Error(`作者书目 ${index} 里没有「${id}」`)
-  return structuredClone(head)
+  return structuredClone(await headFor(index, prop, id))
 }
 
 /**
