@@ -93,3 +93,28 @@ export function trimDocs(d: BaseDocs, include: PushInclude): BaseDocs {
     sources: include.features ? d.sources : d.sources.map((s) => { const { edits: _e, ...rest } = s; return rest }),
   }
 }
+
+/**
+ * 放入本战役 = 一份独立副本（P8-3 单元③ 3A，D11「放入本战役」）：整份换新编号，来源记录编号换了，
+ * 图层 / 笔记里凭「src.<来源编号>.」写成的引用（来源图层编号、笔记里的区块链接）一并跟着换，所以同一张书架图放几次、几个战役各放一次，都互不串改。
+ * 作者原编号（场景 flags 里的库图身份）、图片 / 原件哈希、条目内容原样保留；传进来的 docs 不被改动。
+ */
+export function instantiateDocs(d: BaseDocs, newId: () => string): BaseDocs {
+  const oldSources = d.sources.map((s) => String(s.id ?? ''))
+  const out = reIdDocs(d, newId)
+  const pairs: Array<[string, string]> = oldSources.map((old, i) => [`src.${old}.`, `src.${String(out.sources[i]?.id ?? old)}.`] as [string, string]).filter(([a, b]) => a !== b)
+  // 凭来源编号推出来的图层编号（src.<来源>.…）不能换成随机编号，要保持「来源编号 + 后缀」的写法：把 reIdDocs 给的随机编号换回改写后的原编号
+  d.layers.forEach((l, i) => {
+    const old = String(l.id ?? '')
+    const hit = pairs.find(([a]) => old.startsWith(a))
+    if (hit) pairs.push([String(out.layers[i]?.id ?? ''), old.replace(hit[0], hit[1])])
+  })
+  if (!pairs.length) return out
+  const rewrite = (v: unknown): unknown => {
+    if (typeof v === 'string') { let s = v; for (const [a, b] of pairs) if (s.includes(a)) s = s.split(a).join(b); return s }
+    if (Array.isArray(v)) return v.map(rewrite)
+    if (isObject(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rewrite(x)]))
+    return v
+  }
+  return rewrite(out) as BaseDocs
+}

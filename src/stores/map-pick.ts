@@ -1,8 +1,8 @@
 // 从地图库加入本战役（P8-L1 L-A，设计稿 §8.2.3）：目录（按库里的地图集分组）+ 整集加入 / 勾选单图加入 + 同名地图集冲突两选一。
-//   只写引用（overlay.addFromLibrary），不复制图片；已在本战役的跳过（用旧版的只标出来，升级走 L-B 的对比页）。
+//   放入 = 一份独立副本（overlay.addFromLibrary，3A）：整份换新编号放进本战役，不复制图片；同一张图可以反复放，各份互不串改，不再有「已在本战役」这回事。
 import { computed, type ComputedRef } from 'vue'
 import { useMapLibraryStore } from './map-library'
-import { refsOf, type Doc, type MapRef } from '../core/map/overlay'
+import type { Doc, MapRef } from '../core/map/overlay'
 import type { FolderData, SceneData } from '../core/map/data'
 
 export interface MapPickDeps {
@@ -31,8 +31,7 @@ export function useMapPick(deps: MapPickDeps) {
   const clashOf = (atlas: string | null, name: string): FolderData | null => (atlas ? deps.atlasList.value.find((a) => a._id === atlas || a.name === name) ?? null : null)
 
   const catalog = computed<PickGroup[]>(() => {
-    const used = new Map(refsOf(deps.stored()).map((r) => [r.map, r.version]))
-    const groups = new Map<string, PickGroup>()
+        const groups = new Map<string, PickGroup>()
     for (const b of lib.shownBases) {
       const version = b.versions.at(-1)
       const docs = version ? lib.lookup(version) : undefined
@@ -42,9 +41,7 @@ export function useMapPick(deps: MapPickDeps) {
       const key = f ? folder! : '__loose__'
       const name = f ? String(f.name ?? '') : '未归类'
       if (!groups.has(key)) groups.set(key, { atlas: f ? folder : null, name, items: [], clash: clashOf(f ? folder : null, name) })
-      const u = used.get(b.map)
-      const useSeq = u ? lib.versionOf(u)?.seq : undefined
-      groups.get(key)!.items.push({ map: b.map, version, seq: lib.versionOf(version)?.seq ?? b.versions.length, scene: docs.scene as unknown as SceneData, used: u ? { version: u, ...(useSeq !== undefined ? { seq: useSeq } : {}) } : null })
+      groups.get(key)!.items.push({ map: b.map, version, seq: lib.versionOf(version)?.seq ?? b.versions.length, scene: docs.scene as unknown as SceneData, used: null })
     }
     // 书架上的空地图集也列出来（书架页能看到、能往里挪）
     for (const a of deps.shelfAtlases.value) if (!groups.has(a._id)) groups.set(a._id, { atlas: a._id, name: a.name, items: [], clash: clashOf(a._id, a.name) })

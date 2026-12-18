@@ -10,7 +10,7 @@ import { collectAssetHashes } from '../core/files/assets'
 import { docId } from '../core/map/ids'
 import { isObject } from '../core/saves/state'
 import { patchesOf, refsOf, splitMap, type BaseDocs, type Composed, type Doc, type MapPatch, type MapRef } from '../core/map/overlay'
-import { docsOfMap, reIdDocs, trimDocs, type PushInclude } from '../core/map/library/docs'
+import { docsOfMap, instantiateDocs, reIdDocs, trimDocs, type PushInclude } from '../core/map/library/docs'
 import { applyPushBack, applyRebase, planPushBack, planRebase, type PushChoice, type PushPlan, type RebaseChoice, type RebaseConflict } from '../core/map/library/merge'
 import type { MapVersionRecord } from '../core/map/library/records'
 
@@ -118,33 +118,40 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     return out
   }
 
-  /** 从地图库加入本战役（只写引用 + 复制它的地图集文件夹；atlas 给了 = 放进本战役的这个地图集，记成场景的修正）。已经在的跳过。 */
+  /**
+   * 从地图库书架放入本战役（P8-3 3A，D11）：读出选定版本的完整内容，整份换新编号放进本战役 = 一份独立副本（不写 refs、不留补丁，不跟书架挂钩）。
+   * 同一张书架图可以反复放，各份互不串改；放入不动书架、不复制图片文件（哈希原样）。atlas 给了 = 放进本战役的这个地图集，没给 = 沿用书架那个地图集（本战役没有就把它的文件夹带过来）。
+   * 交回每张新图的 { map: 新图编号, version: 来自书架哪个版本 }。
+   */
   async function addFromLibrary(items: { map: string; version: string }[], atlas?: string): Promise<MapRef[]> {
     await lib.ensure(items.map((i) => i.version))
-    const have = new Set(refsOf(deps.stored()).map((r) => r.map))
-    const add: MapRef[] = []
-    const folders: Doc[] = []
     if (!lib.work) await lib.loadWork()
+    const copies: Array<{ docs: BaseDocs; from: { map: string; version: string } }> = []
+    const folders: Doc[] = []
     for (const it of items) {
-      if (have.has(it.map)) continue
-      if (arr(block(),'scenes').some(s=>idOf(s)===it.map))throw new TrpgError('E_BAD_CONTENT','本分支已有同编号独立地图，不能重复加载。可以通过存回向导比较两份地图。')
       const docs = lib.lookup(it.version)
       if (!docs) throw new TrpgError('E_NOT_FOUND', '地图库里找不到这个版本')
-      add.push({ map: it.map, version: it.version, name: String(docs.scene.name ?? '') })
       if (!atlas) folders.push(...atlasFolderOf(docs.scene, lib.work!.map))
+      copies.push({ docs: instantiateDocs(plain(docs) as BaseDocs, docId), from: it })
     }
-    if (!add.length) return []
-    deps.writeStored((s) => {
-      const fids = new Set(arr(s, 'folders').map(idOf))
+    if (!copies.length) return []
+    const out: MapRef[] = copies.map((c) => ({ map: idOf(c.docs.scene), version: c.from.version, name: String(c.docs.scene.name ?? '') }))
+    deps.write((m) => {
+      const b = m as Doc
+      const fids = new Set(arr(b, 'folders').map(idOf))
       // 同一个地图集的几张图各带一份地图集文件夹：按编号只留一份
       const fresh = [...new Map(folders.filter((f) => !fids.has(idOf(f))).map((f) => [idOf(f), f])).values()]
-      return { ...s, refs: [...refsOf(s), ...add], folders: [...arr(s, 'folders'), ...fresh.map(plain)] }
+      const scenes = copies.map((c) => (atlas ? { ...plain(c.docs.scene), folder: atlas } : plain(c.docs.scene)))
+      return {
+        ...b,
+        scenes: [...arr(b, 'scenes'), ...scenes],
+        layers: [...arr(b, 'layers'), ...copies.flatMap((c) => c.docs.layers.map(plain))],
+        journal: [...arr(b, 'journal'), ...copies.flatMap((c) => c.docs.notes.map(plain))],
+        folders: [...arr(b, 'folders'), ...fresh.map(plain), ...copies.flatMap((c) => c.docs.nfolders.map(plain)).filter((f) => !fids.has(idOf(f)))],
+        ...(copies.some((c) => c.docs.sources.length) || Array.isArray(b.sources) ? { sources: [...arr(b, 'sources'), ...copies.flatMap((c) => c.docs.sources.map(plain))] } : {}),
+      }
     })
-    if (atlas) {
-      const ids = new Set(add.map((r) => idOf(lib.lookup(r.version)!.scene)))
-      deps.write((m) => ({ ...(m as Doc), scenes: arr(m as Doc, 'scenes').map((s) => (ids.has(idOf(s)) ? { ...s, folder: atlas } : s)) }))
-    }
-    return add
+    return out
   }
 
   // ───────── 存回地图库（U-L3） ─────────
