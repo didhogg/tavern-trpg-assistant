@@ -35,6 +35,7 @@ const typeOptions = computed(() => {
 const where = computed(() => map.featureWhere(props.featureKey))
 const attrs = computed(() => (hit.value ? detailProps(hit.value.layer, hit.value.feature) : []))
 const expanded = reactive(new Set<string>())
+const moreOpen = ref(false)
 const targets = computed(() => (hit.value ? featureTo(hit.value.feature).filter((id) => map.scenes.some((s) => s._id === id)) : []))
 const point = computed(() => map.featurePoint(props.featureKey))
 
@@ -70,10 +71,13 @@ function openSource(): void {
 const manual = ref(false)
 const editing = computed(() => !map.readOnly && (manual.value || (tools.active === 'draw' && tools.dMode === 'select')))
 const draft = ref('')
-const nameInput = ref<HTMLInputElement | null>(null)
-watch(() => props.featureKey, () => { manual.value = false; expanded.clear() })
+const nameInput = ref<HTMLTextAreaElement | null>(null)
+/** 名称输入框随内容撑高（长名字折行看全）。 */
+function fitName(): void { const el = nameInput.value; if (!el) return; el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px` }
+watch(() => props.featureKey, () => { manual.value = false; moreOpen.value = false; expanded.clear() })
 watch([editing, name], () => { draft.value = name.value }, { immediate: true })
 function startEdit(): void { if (map.readOnly) return; manual.value = true; void nextTick(() => nameInput.value?.focus()) }
+watch(editing, (on) => { if (on) void nextTick(fitName) })
 function commitName(): void {
   const next = draft.value.trim()
   if (!next || next === name.value) { draft.value = name.value; return }
@@ -104,15 +108,18 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
 
 <template>
   <section v-if="hit" class="mn-detail" :data-editing="editing ? 'true' : undefined" data-testid="map-detail">
-    <div class="mn-detail__head">
+    <div class="mn-detail__bar">
       <button v-if="map.detailHistory.length" class="mn-iconbtn" type="button" aria-label="返回上一个对象" data-testid="map-detail-back" @click="map.previousDetail()"><Icon name="arrow-left" :size="16" /></button>
-      <Icon name="map-pin" :size="16" class="mn-detail__icon" />
-      <input v-if="editing" ref="nameInput" v-model="draft" class="mn-detail__name-input" type="text" maxlength="80" aria-label="名称" data-testid="map-detail-name-input" @keydown="onNameKey" @blur="commitName" />
-      <strong v-else class="mn-detail__name" :title="name" data-testid="map-detail-name">{{ name }}</strong>
+      <span class="mn-detail__gap" />
       <button v-if="editing" class="trpg-btn trpg-btn--primary mn-small" type="button" data-testid="map-detail-done" @click="manual = false">完成</button>
       <button v-else class="trpg-btn mn-small" type="button" :disabled="map.readOnly" :title="map.readOnly ? RO_EDIT : '编辑名称与类型'" data-testid="map-detail-edit" @click="startEdit">编辑</button>
       <MoreMenu label="对象菜单" :items="menu" testid="map-detail-menu" @select="onMenu" />
       <button class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="close"><Icon name="x" :size="16" /></button>
+    </div>
+    <div class="mn-detail__head">
+      <Icon name="map-pin" :size="16" class="mn-detail__icon" />
+      <textarea v-if="editing" ref="nameInput" v-model="draft" class="mn-detail__name-input" rows="1" maxlength="80" aria-label="名称" data-testid="map-detail-name-input" @input="fitName" @keydown="onNameKey" @blur="commitName" />
+      <strong v-else class="mn-detail__name" :title="name" data-testid="map-detail-name">{{ name }}</strong>
     </div>
     <dl class="mn-detail__rows">
       <div v-if="typeField" class="mn-detail__row">
@@ -122,22 +129,27 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
 </dd>
 </div>
     </dl>
-    <div class="mn-right__acts mn-detail__acts">
-      <button class="trpg-btn mn-small" type="button" :disabled="!point" data-testid="map-detail-center" @click="center">居中</button>
-      <button class="trpg-btn mn-small" type="button" :disabled="!canMove" :title="moveTip" data-testid="map-detail-move" @click="moveHere">移到这里</button>
-      <button v-if="targets.length === 1" class="trpg-btn mn-small" type="button" data-testid="map-detail-enter" @click="enterChild(targets[0]!)">进子图 ▸</button>
-      <MoreMenu v-else-if="targets.length > 1" label="进子图" text="进子图 ▸" :items="childItems" testid="map-detail-enter" @select="enterChild" />
-    </div>
     <dl v-if="libRef" class="mn-detail__rows" data-testid="map-detail-source">
       <div class="mn-detail__row"><dt>资料来源</dt><dd>{{ source.text }} <button class="trpg-btn mn-small" type="button" :disabled="!source.ok" data-testid="map-detail-open-source" @click="openSource">在阅读器打开 ▸</button><span v-if="source.note" class="mn-detail__muted" data-testid="map-detail-source-note"> {{ source.note }}</span></dd></div>
     </dl>
     <dl class="mn-detail__rows">
       <div class="mn-detail__row"><dt>图层</dt><dd>{{ hit.layer.name }}<span v-if="hiddenLayer" class="mn-detail__muted">（地图上已隐藏）</span></dd></div>
       <div v-if="where" class="mn-detail__row"><dt>所在</dt><dd data-testid="map-detail-where">{{ where }}</dd></div>
+    </dl>
+    <div v-if="attrs.length" class="mn-detail__more" data-testid="map-detail-more">
+      <button class="mn-detail__more-btn" type="button" :aria-expanded="moreOpen" data-testid="map-detail-more-toggle" @click="moreOpen = !moreOpen"><span class="mn-detail__caret" :data-open="moreOpen ? 'true' : undefined" aria-hidden="true">▸</span> 更多参数</button>
+      <dl v-if="moreOpen" class="mn-detail__rows" data-testid="map-detail-more-rows">
       <div v-for="a in attrs" :key="a.key" class="mn-detail__row">
 <dt :title="a.key">{{ a.key }}</dt>
         <dd><template v-if="a.long && !expanded.has(a.key)">{{ a.short }}<button class="mn-link" type="button" @click="expanded.add(a.key)">展开</button></template><template v-else>{{ a.text }}</template></dd>
 </div>
-    </dl>
+      </dl>
+    </div>
+    <div class="mn-right__acts mn-detail__acts">
+      <button class="trpg-btn mn-small" type="button" :disabled="!point" data-testid="map-detail-center" @click="center">居中</button>
+      <button class="trpg-btn mn-small" type="button" :disabled="!canMove" :title="moveTip" data-testid="map-detail-move" @click="moveHere">移到这里</button>
+      <button v-if="targets.length === 1" class="trpg-btn mn-small" type="button" data-testid="map-detail-enter" @click="enterChild(targets[0]!)">进子图 ▸</button>
+      <MoreMenu v-else-if="targets.length > 1" label="进子图" text="进子图 ▸" :items="childItems" testid="map-detail-enter" @select="enterChild" />
+    </div>
   </section>
 </template>

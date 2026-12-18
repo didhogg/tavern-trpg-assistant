@@ -545,15 +545,18 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-near__dist { flex: none; font-size: 11px; color: var(--text2); white-space: nowrap; }
 @media (pointer: coarse) { .mn-near__item, .mn-near__ghead { min-height: 44px; } .mn-near__slider { height: 44px; } }
 
-.mn-detail { display: grid; gap: var(--sp-2); align-content: start; min-height: 0; overflow: auto; }
-.mn-detail__head { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.mn-detail__icon { flex: none; color: var(--primary); }
-.mn-detail__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md, 15px); }
-.mn-detail__name-input { flex: 1; min-width: 0; height: 26px; padding: 0 var(--sp-2); border: 0; border-bottom: 1px solid transparent; border-radius: var(--r-sm); background: #fff; color: var(--text); font-size: var(--fs-sm); outline: none; box-shadow: none; }
+.mn-detail { display: grid; gap: var(--sp-2); align-content: start; min-height: 0; overflow: auto; padding-top: 9px; }
+.mn-detail__bar { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 24px; }
+.mn-detail__gap { flex: 1; }
+@media (pointer: fine) {
+  .mn-detail__bar .mn-small { height: 24px; min-height: 24px; padding-top: 0; padding-bottom: 0; }
+  .mn-detail__bar .mn-iconbtn, .mn-detail__bar .trpg-icon-btn { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
+}
+.mn-detail__head { display: flex; align-items: flex-start; gap: 6px; min-width: 0; margin-top: -3px; }
+.mn-detail__icon { flex: none; margin-top: 2px; color: var(--primary); }
+.mn-detail__name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; font-size: var(--fs-md, 15px); }
+.mn-detail__name-input { flex: 1; min-width: 0; resize: none; overflow: hidden; display: block; box-sizing: border-box; padding: 0 var(--sp-2); border: 0; border-bottom: 1px solid transparent; border-radius: var(--r-sm); background: #fff; color: var(--text); font: inherit; font-size: var(--fs-md, 15px); line-height: 1.35; overflow-wrap: anywhere; outline: none; box-shadow: none; }
 .mn-detail__name-input:focus, .mn-detail__name-input:focus-visible { outline: none; box-shadow: none; border-bottom-color: var(--primary); }
-.mn-detail[data-editing='true'] .mn-detail__head { flex-wrap: wrap; row-gap: 6px; }
-.mn-detail[data-editing='true'] .mn-detail__name-input { order: 9; flex: 1 1 100%; }
-.mn-detail[data-editing='true'] .mn-detail__head > .trpg-btn { margin-left: auto; }
 .mn-detail__rows { margin: 0; display: grid; gap: 4px; }
 .mn-detail__row { display: grid; grid-template-columns: 56px 1fr; gap: var(--sp-2); align-items: baseline; }
 .mn-detail__row dt { color: var(--text2); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -561,6 +564,11 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-detail__muted { color: var(--text3); font-size: var(--fs-xs); }
 .mn-detail__sel { height: 28px; max-width: 100%; }
 .mn-detail__acts { flex-wrap: wrap; }
+.mn-detail__more { display: grid; gap: 4px; }
+.mn-detail__more-btn { justify-self: start; display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--text2); font-size: var(--fs-sm); cursor: pointer; }
+.mn-detail__more-btn:hover { color: var(--text); }
+.mn-detail__caret { display: inline-block; transition: transform .12s; }
+.mn-detail__caret[data-open='true'] { transform: rotate(90deg); }
 
 /* ───────── M4：画布上的队伍图钉 / 参考圈 / 选中环 / 脉冲（设计 M4 第 2 条、D26） ───────── */
 .mn-pin-wrap { background: transparent; border: 0; }
