@@ -1,6 +1,6 @@
 // P8-L0：地图修正层（合成 / 拆分 / 采用新版 / 存回）纯函数。
 import { describe, expect, it } from 'vitest'
-import { composeMap, deepFreeze, splitMap, type BaseDocs, type Doc } from '../../src/core/map/overlay'
+import { composeMap, deepFreeze, detachRefs, splitMap, type BaseDocs, type Doc } from '../../src/core/map/overlay'
 import { docsOfMap, personRefs, reIdDocs } from '../../src/core/map/library/docs'
 import { applyPushBack, applyRebase, planPushBack, planRebase } from '../../src/core/map/library/merge'
 
@@ -148,5 +148,35 @@ describe('存回地图库', () => {
     expect(planPushBack(tiles, V1).blockers.length).toBe(1)
     expect(planPushBack({ ...V1, scene: { ...V1.scene, width: 500 } } as BaseDocs, V1).blockers.length).toBe(1)
     expect(planPushBack(V1, null).blockers).toEqual([])
+  })
+})
+
+describe('旧存档里「书架引用 + 补丁」转成独立图（detachRefs）', () => {
+  const edited = (): Doc => { const b = block(stored0()); return splitMap({ ...b, scenes: [{ ...(b.scenes as Doc[])[0], name: '我改过的城' }] }, lookup) }
+  it('底本读得到：本战役的修改带着，变成独立图——引用、补丁都去掉，之后书架删了也照常', () => {
+    const r = detachRefs(edited(), lookup)
+    expect(r.missing).toEqual([])
+    expect(r.detached.map((x) => x.map)).toEqual(['S1'])
+    expect(r.stored.refs).toBeUndefined()
+    expect(r.stored.patches).toBeUndefined()
+    expect(((r.stored.scenes as Doc[])[0]!).name).toBe('我改过的城')
+    expect(features(r.stored).map((f) => f.id)).toEqual(['f1', 'f2', 'f3'])
+    // 再用「书架里什么都没有」读回，图还在、内容一样（不再依赖书架）
+    expect(composeMap(r.stored, () => undefined).block).toEqual(r.stored)
+  })
+  it('底本缺（版本读不到）：引用和补丁原样留着，不丢本战役的修改，交回缺的清单', () => {
+    const s = edited()
+    const r = detachRefs(s, () => undefined)
+    expect(r.detached).toEqual([])
+    expect(r.missing.map((x) => x.map)).toEqual(['S1'])
+    expect(r.stored.refs).toEqual(s.refs)
+    expect(r.stored.patches).toEqual(s.patches)
+  })
+  it('没有引用的存档原样交回；不改传进来的对象', () => {
+    const legacy = { scenes: [{ _id: 'X' }], layers: [], journal: [], folders: [] }
+    expect(detachRefs(legacy, lookup).stored).toBe(legacy)
+    const s = edited(); const before = JSON.stringify(s)
+    detachRefs(s, lookup)
+    expect(JSON.stringify(s)).toBe(before)
   })
 })

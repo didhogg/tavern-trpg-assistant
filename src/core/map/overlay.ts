@@ -162,6 +162,25 @@ export function composeMap(stored: unknown, lookup: BaseLookup): Composed {
   return { block, missing, baseScenes }
 }
 
+/**
+ * 旧存档里「书架引用 + 补丁」的图转成独立图（P8-3 3A，兼容只放在读存档的边界）：版本读得到的，底本 + 修正合成后直接当本战役自己的图（引用、补丁去掉）；
+ * 版本读不到（缺底本）的保持原样：引用和补丁都留着、不丢修改，交回清单让界面说明缺什么。没有 refs 的存档原样交回。不改传进来的对象。
+ */
+export function detachRefs(stored: unknown, lookup: BaseLookup): { stored: Doc; detached: MapRef[]; missing: MapRef[] } {
+  const src = isObject(stored) ? stored : {}
+  const refs = refsOf(src)
+  if (!refs.length) return { stored: src, detached: [], missing: [] }
+  const { block, missing } = composeMap(src, lookup)
+  const gone = new Set(missing.map((r) => r.map))
+  const detached = refs.filter((r) => !gone.has(r.map))
+  const patches = patchesOf(src)
+  const keepPatches = Object.fromEntries(Object.entries(patches).filter(([m]) => gone.has(m)))
+  // 缺底本的图：合成块里没有它们，引用 + 补丁继续放在存档里；其余全部变成块里的独立条目
+  const { refs: _r, patches: _p, ...rest } = block
+  const out: Doc = { ...rest, ...(missing.length ? { refs: missing } : {}), ...(Object.keys(keepPatches).length ? { patches: keepPatches } : {}) }
+  return { stored: out, detached, missing }
+}
+
 // ───────── 拆分：写 ─────────
 const sameOrder = (a: string[], b: string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i])
 

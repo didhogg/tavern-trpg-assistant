@@ -9,7 +9,7 @@ import { MAP_FLAG } from '../core/map/data'
 import { collectAssetHashes } from '../core/files/assets'
 import { docId } from '../core/map/ids'
 import { isObject } from '../core/saves/state'
-import { patchesOf, refsOf, splitMap, type BaseDocs, type Composed, type Doc, type MapPatch, type MapRef } from '../core/map/overlay'
+import { detachRefs, patchesOf, refsOf, splitMap, type BaseDocs, type Composed, type Doc, type MapPatch, type MapRef } from '../core/map/overlay'
 import { docsOfMap, instantiateDocs, reIdDocs, trimDocs, type PushInclude } from '../core/map/library/docs'
 import { applyPushBack, applyRebase, planPushBack, planRebase, type PushChoice, type PushPlan, type RebaseChoice, type RebaseConflict } from '../core/map/library/merge'
 import type { MapVersionRecord } from '../core/map/library/records'
@@ -152,6 +152,19 @@ export function useMapOverlay(deps: MapOverlayDeps) {
       }
     })
     return out
+  }
+
+  /**
+   * 旧存档里「书架引用 + 补丁」的图转成本战役自己的独立图（3A 兼容边界）：版本读得到的整份变独立（修改带着）；缺底本的原样留着引用和补丁、不丢修改，交回缺的清单。
+   * 没有引用 = 什么都不做。一次写入（撤销栈照旧）。
+   */
+  async function detachFromShelf(): Promise<{ detached: MapRef[]; missing: MapRef[] }> {
+    const refs = refsOf(deps.stored())
+    if (!refs.length) return { detached: [], missing: [] }
+    await lib.ensure(refs.map((r) => r.version))
+    const r = detachRefs(deps.stored(), (v) => lib.lookup(v))
+    if (r.detached.length) deps.writeStored(() => r.stored)
+    return { detached: r.detached, missing: r.missing }
   }
 
   // ───────── 存回地图库（U-L3） ─────────
@@ -301,5 +314,5 @@ export function useMapOverlay(deps: MapOverlayDeps) {
   /** 读出某张图底本里的全部条目（界面「已在本分支删除」列表、对比页用）。 */
   const baseDocs = (version: string): BaseDocs | undefined => lib.lookup(version)
 
-  return { unrefMaps, publish, pushCounts, missing, baseOfScene, patchCount, adoptIntoLibrary, addFromLibrary, planPush, pushBack, rebasePlan, rebase, restoreBase, baseDocs }
+  return { unrefMaps, publish, pushCounts, missing, baseOfScene, patchCount, adoptIntoLibrary, addFromLibrary, detachFromShelf, planPush, pushBack, rebasePlan, rebase, restoreBase, baseDocs }
 }
