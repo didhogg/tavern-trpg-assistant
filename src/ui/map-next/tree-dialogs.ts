@@ -7,6 +7,7 @@ import MergeVersionDialog from './MergeVersionDialog.vue'
 import MoveParentDialog from './MoveParentDialog.vue'
 import PlayerFromLevelDialog from './PlayerFromLevelDialog.vue'
 import DeleteMapsDialog from './DeleteMapsDialog.vue'
+import SaveToShelfPage from './SaveToShelfPage.vue'
 
 export const openEditAtlas = (atlas: string, shelf = false): void => useModalStore().open({ key: 'map-edit-atlas', title: '编辑地图集', component: markRaw(EditAtlasDialog), props: { atlas, shelf }, variant: 'dialog', width: 440, height: 420 })
 export const openMoveParent = (scene: string, shelf = false): void => useModalStore().open({ key: 'map-move-parent', title: '改上级', component: markRaw(MoveParentDialog), props: { scene, shelf }, variant: 'dialog', width: 440, height: 520 })
@@ -18,3 +19,6 @@ export type DeleteKind = 'campaign-map' | 'campaign-atlas' | 'shelf-map' | 'shel
 const DELETE_TITLE: Record<DeleteKind, string> = { 'campaign-map': '删除地图', 'campaign-atlas': '删除地图集', 'shelf-map': '删除地图库地图', 'shelf-atlas': '删除地图库地图集' }
 /** 删除确认（D13 / D14，双键）：只开放已过 S1–S3 隔离验证的这四种。 */
 export const openDelete = (kind: DeleteKind, id: string, name: string): void => useModalStore().open({ key: `map-delete-${kind}`, title: `${DELETE_TITLE[kind]} · ${name}`, component: markRaw(DeleteMapsDialog), props: { kind, id }, variant: 'dialog', width: 460, height: 460 })
+
+/** 存到地图库（D12）：单张 / 多张 / 整集同一页；整集给 atlasName，新建的书架地图集默认同名。 */
+export const openSaveToShelf = (scenes: string[], title: string, atlasName?: string): void => useModalStore().open({ key: 'map-save-shelf', title: `存到地图库 · ${title}`, component: markRaw(SaveToShelfPage), props: { scenes, ...(atlasName ? { atlasName } : {}) }, variant: 'dialog', width: 560, height: 640 })
