@@ -2,7 +2,7 @@
 // D12「存到地图库」（设计 §5.4 M4）：单张 / 整集 / 多张同一页。绝不静默更新：有可更新的书架图就列出来让用户选「更新 / 另存为新地图 / 跳过」；
 //   默认不带队伍位置、棋子状态、跑团记录、当前视野（它们不属于一张图的内容）；取消 0 写入，失败整批回退并保留选择可重试。
 //   界面只说「更新」，不出现「版本」二字（版本专指层级版本）；数据层每次追加一份、旧的不删。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { atlasOfScene } from '../../core/map/atlas'
 import type { BaseDocs } from '../../core/map/overlay'
 import type { SaveCandidate, SaveDecision, SaveItem, SaveRow } from '../../core/map/library/save'
@@ -23,7 +23,8 @@ const NEW = NEW_ATLAS
 const loading = ref(true)
 const busy = ref(false)
 const failure = ref('')
-const items = ref<SaveItem[]>([])
+// 条目文档很大、还要整份克隆：用浅层引用，别包成响应式代理（代理不能 structuredClone）
+const items = shallowRef<SaveItem[]>([])
 const rows = ref<SaveRow[]>([])
 const withFeatures = ref(true)
 const withNotes = ref(true)

@@ -4,7 +4,7 @@
 //   三种空态：加载（骨架）、读不出（原因 + 重试）、只有数据（无底图，无按钮）。切楼层 / 版本丢弃晚到的图。
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { levelsOf, type SceneData } from '../../core/map/data'
-import { versionsOf } from '../../core/map/versions'
+import { currentVersionOf, versionsOf } from '../../core/map/versions'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
@@ -20,7 +20,7 @@ const lv = computed(() => levels.value.find((l) => l._id === levelId.value) ?? l
 const versions = computed(() => (lv.value ? versionsOf(lv.value) : []))
 const versionId = ref('')
 const player = ref(false)
-watch(lv, (l) => { const v = l ? versionsOf(l) : []; if (!v.some((x) => x.id === versionId.value)) versionId.value = v.find((x) => x.id === (l?.flags?.['trpg-assistant'] as { version?: string } | undefined)?.version)?.id ?? v[0]?.id ?? ''; if (!hasPlayer.value) player.value = false }, { immediate: true })
+watch(lv, (l) => { const v = l ? versionsOf(l) : []; if (!v.some((x) => x.id === versionId.value)) versionId.value = (l ? currentVersionOf(l)?.id : undefined) ?? v[0]?.id ?? ''; if (!hasPlayer.value) player.value = false }, { immediate: true })
 const picked = computed(() => versions.value.find((v) => v.id === versionId.value) ?? null)
 const hasPlayer = computed(() => !!(picked.value ? picked.value.player : lv.value && versions.value.length === 0 && playerOfLevel()))
 function playerOfLevel(): string | null { const p = (lv.value?.flags?.['trpg-assistant'] as { playerImage?: unknown } | undefined)?.playerImage; return typeof p === 'string' && p ? p : null }

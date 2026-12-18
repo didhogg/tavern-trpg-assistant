@@ -82,7 +82,7 @@ function levelText(scene: string, level: string, files: number): { title: string
         <Checkbox v-if="mode === 'select'" :model-value="atlasCheck(r.id) === 'all'" :indeterminate="atlasCheck(r.id) === 'some'" :label="`选整个地图集 ${r.name}`" :data-testid="`mm-pick-atlas-${r.id}`" @update:model-value="pickAtlas(r.id, $event)" />
         <button class="mm-main" type="button" @click="flipAtlas(r.id)"><Icon name="folder-simple" :size="16" /><span class="mm-name">{{ r.name }}</span><em class="mm-meta">{{ r.count }}图</em></button>
         <button v-if="mode === 'manage' && atlasMainOf?.(r.id) && !r.loose" class="trpg-btn trpg-btn--small mm-act" type="button" :data-testid="`mm-atlas-main-${r.id}`" @click="emit('atlas-main', r.id)">{{ atlasMainOf(r.id)!.label }}</button>
-        <MoreMenu v-if="mode === 'manage' && !r.loose && menuOfAtlas" :label="`${r.name} 的更多操作`" :items="menuOfAtlas(r.id)" :testid="`mm-atlas-menu-${r.id}`" @select="emit('menu', $event)" />
+        <MoreMenu v-if="mode === 'manage' && !r.loose && menuOfAtlas" :label="r.name" :items="menuOfAtlas(r.id)" :testid="`mm-atlas-menu-${r.id}`" @select="emit('menu', $event)" />
       </div>
       <p v-else-if="r.kind === 'empty'" class="mm-empty" data-testid="mm-empty">这个地图集里还没有地图</p>
       <!-- 地图 -->
@@ -98,7 +98,7 @@ function levelText(scene: string, level: string, files: number): { title: string
         </button>
         <template v-if="mode === 'manage'">
           <button v-if="mainOf?.(sceneById(r.id)!)" class="trpg-btn trpg-btn--small mm-act" type="button" :disabled="mainOf(sceneById(r.id)!)!.disabled" :title="mainOf(sceneById(r.id)!)!.reason" :data-testid="`mm-main-${r.id}`" @click="emit('main', r.id)">{{ mainOf(sceneById(r.id)!)!.label }}</button>
-          <MoreMenu v-if="menuOfScene" :label="`${r.name} 的更多操作`" :items="menuOfScene(sceneById(r.id)!)" :testid="`mm-menu-${r.id}`" @select="emit('menu', $event)" />
+          <MoreMenu v-if="menuOfScene" :label="r.name" :items="menuOfScene(sceneById(r.id)!)" :testid="`mm-menu-${r.id}`" @select="emit('menu', $event)" />
         </template>
       </div>
       <!-- 整图共用 -->
@@ -107,15 +107,15 @@ function levelText(scene: string, level: string, files: number): { title: string
         <span class="mm-main is-plain"><Icon name="table" :size="14" /><span class="mm-text"><span class="mm-name">整图共用</span></span><em class="mm-meta">{{ r.entries.length }}份</em></span>
       </div>
       <!-- 楼层 -->
-      <div v-else-if="r.kind === 'level'" class="mm-row is-level" :style="stripes(r)" :data-testid="`mm-level-${r.id}`">
+      <div v-else-if="r.kind === 'level'" class="mm-row is-level" :style="stripes(r)" :data-testid="`mm-level-${r.scene}-${r.id}`">
         <button v-if="r.entries.length" class="mm-caret" type="button" :aria-label="r.open ? '收起' : '展开'" @click="togLevel(`${r.scene}:${r.id}`)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
         <span v-else class="mm-caret is-blank" />
         <span class="mm-main is-plain"><Icon name="stack" :size="14" />
-          <span class="mm-text"><span class="mm-name" :data-testid="`mm-level-title-${r.id}`">{{ levelText(r.scene, r.id, r.entries.length).title }}</span><em v-if="levelText(r.scene, r.id, r.entries.length).detail" class="mm-sub" :data-testid="`mm-level-detail-${r.id}`">{{ levelText(r.scene, r.id, r.entries.length).detail }}</em></span>
+          <span class="mm-text"><span class="mm-name" :data-testid="`mm-level-title-${r.scene}-${r.id}`">{{ levelText(r.scene, r.id, r.entries.length).title }}</span><em v-if="levelText(r.scene, r.id, r.entries.length).detail" class="mm-sub" :data-testid="`mm-level-detail-${r.scene}-${r.id}`">{{ levelText(r.scene, r.id, r.entries.length).detail }}</em></span>
           <em class="mm-meta">{{ r.entries.length }}份</em>
         </span>
-        <button v-if="previewable" class="trpg-btn trpg-btn--small mm-act" type="button" :data-testid="`mm-preview-${r.id}`" @click="emit('preview', r.scene, r.id)">预览底图</button>
-        <MoreMenu v-if="mode === 'manage' && menuOfLevel && menuOfLevel(sceneById(r.scene)!, r.id).length" :label="`${r.name} 的更多操作`" :items="menuOfLevel(sceneById(r.scene)!, r.id)" :testid="`mm-level-menu-${r.id}`" @select="emit('menu', $event)" />
+        <button v-if="previewable" class="trpg-btn trpg-btn--small mm-act" type="button" :data-testid="`mm-preview-${r.scene}-${r.id}`" @click="emit('preview', r.scene, r.id)">预览底图</button>
+        <MoreMenu v-if="mode === 'manage' && menuOfLevel && menuOfLevel(sceneById(r.scene)!, r.id).length" :label="r.name" :items="menuOfLevel(sceneById(r.scene)!, r.id)" :testid="`mm-level-menu-${r.scene}-${r.id}`" @select="emit('menu', $event)" />
       </div>
       <!-- 文件 -->
       <div v-else class="mm-row is-file" :style="stripes(r)" :data-testid="`mm-file-${r.entry.key}`">
