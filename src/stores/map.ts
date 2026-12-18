@@ -25,7 +25,7 @@ import type { LayerDraft } from '../core/map/feature-import'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps, subtreeOf } from '../core/map/tree'
 import { missingPlaceOf, sceneRowFacts, siblingParentOf, treeMatches } from '../core/map/tree-rows'
-import { addScene, deleteScene, replaceScene, withSceneFlag } from '../core/map/ops'
+import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withSceneFlag } from '../core/map/ops'
 import { moveLevel, pinToOnlyLevel } from '../core/map/level-move'
 import { REL_FIELDS } from '../core/map/relations'
 import { georefFromPoints, georefFromRanges, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
@@ -44,6 +44,7 @@ import { useMapNotes } from './map-notes'
 import { useMapLibraryStore } from './map-library'
 import { useMapTransfers } from './map-transfers'
 import { useMapOverlay } from './map-overlay'
+import { useMapShelfSave } from './map-shelf-save'
 import { useMapMarks } from './map-marks'
 import { useMapDraft } from './map-draft'
 import { useMapPick } from './map-pick'
@@ -877,17 +878,32 @@ export const useMapStore = defineStore('map', () => {
   /** 删图影响（确认弹窗用）。 */
   const deleteImpact = (id: string) => deleteImpactOf(scenes.value, read.value.view.positions, id)
 
-  /** 删图（下级上移一级；队伍在这张图上 → 变「还没放」）。上移的下级逐张交官方洗。 */
-  async function remove(id: string): Promise<void> {
-    const { map, movedUp } = deleteScene(raw.value, id)
-    const after = readMap(map).view.scenes
-    let next: Record<string, unknown> = map
-    for (const child of movedUp) {
-      const s = after.find((x) => x._id === child)
-      if (s) next = replaceScene(next, await kernel({ kind: 'clean', data: s as Record<string, unknown> }))
+  /**
+   * 删图（D13-A，只删当前战役这一份，不动书架、别的战役、历史存档）：默认下级上移一级、队伍在这张图上 → 变「还没放」，上移的下级逐张交官方洗；
+   * withChildren = 连下级一起删；saveFirst = 删之前先把要删的图存到地图库（同名地图集沿用，没有就新建；重复的另存），存不成功就整个中止，一张都不删。
+   */
+  async function remove(id: string, opts: { withChildren?: boolean; saveFirst?: boolean } = {}): Promise<void> {
+    versionWritable('删除地图')
+    const doomed = opts.withChildren ? [...descendantsOf(raw.value, id), id] : [id]
+    if (opts.saveFirst) {
+      const s = byId.value.get(id)
+      const atlas = s ? atlasList.value.find((a) => a._id === atlasOf(s))?.name : undefined
+      await shelfSave.saveBeforeDelete(doomed, atlas ?? DEFAULT_ATLAS_NAME)
     }
-    write(() => next)
-    if (local.value?.scene === id) local.value.scene = null
+    if (opts.withChildren) {
+      const { map } = deleteSceneTree(raw.value, id)
+      write(() => map)
+    } else {
+      const { map, movedUp } = deleteScene(raw.value, id)
+      const after = readMap(map).view.scenes
+      let next: Record<string, unknown> = map
+      for (const child of movedUp) {
+        const s = after.find((x) => x._id === child)
+        if (s) next = replaceScene(next, await kernel({ kind: 'clean', data: s as Record<string, unknown> }))
+      }
+      write(() => next)
+    }
+    if (local.value?.scene && doomed.includes(local.value.scene)) local.value.scene = null
   }
 
   // ───────── 我的位置（P8-1 修订 §8-4：只有两个入口——右栏「我的位置」点地图放置；P8-2 起详情页 [移动到这里]） ─────────
@@ -1312,6 +1328,7 @@ export const useMapStore = defineStore('map', () => {
   const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {} })
   const marks = useMapMarks({ composition, stored: () => stored.value ?? {}, writeStored, patchCount: overlay.patchCount })
   const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value })
+  const shelfSave = useMapShelfSave({ raw: () => raw.value, shelfScenes: () => shelf.shelfView.value.scenes, shelfAtlases: () => shelf.shelfAtlases.value, shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), shelfRemoveAtlas: (id, moveTo) => shelf.shelfRemoveAtlas(id, moveTo) })
   const pick = useMapPick({ stored: () => stored.value ?? {}, atlasList, createAtlas, addFromLibrary: overlay.addFromLibrary, shelfAtlasOf: shelf.shelfAtlasOf, shelfAtlases: shelf.shelfAtlases })
   const baseline = useMapBaseline({ composition, space, stored: () => stored.value ?? {}, writeStored, patchCount: overlay.patchCount, rebasePlan: overlay.rebasePlan })
   /** 缺少原版的图在树里排在哪（P8-3 B1，驾驶员 12-16）：本战役改过它的集 / 上级就放回去；atlas = undefined = 不知道原来在哪个集。 */
@@ -1436,7 +1453,7 @@ export const useMapStore = defineStore('map', () => {
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
-    deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
+    deleteImpact, remove, shelfSave, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,

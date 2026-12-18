@@ -3,7 +3,7 @@
 // 行：[展开箭头] [⋮⋮ 拖柄] [!] 图标 名称 标签/份数 [⋯]。拖放三分区、触屏禁用拖放（走 [⋯] 等价操作）、0 卡死兜底、搜索高亮在这里。
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { levelsOf, type SceneData } from '../../core/map/data'
-import { currentVersionOf } from '../../core/map/versions'
+import { levelLine, sceneSecondary } from '../../core/map/row-info'
 import { atlasOfScene, scenesIn } from '../../core/map/atlas'
 import { breadcrumbOf, noParentChoice } from '../../core/map/tree'
 import { useMapStore } from '../../stores/map'
@@ -35,11 +35,13 @@ const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 const byAtlas = computed(() => { const m = new Map<string, readonly SceneData[]>(); for (const a of map.atlasList) m.set(a._id, map.scenesOf(a._id)); m.set(LOOSE_ID, map.loose); return m })
 const atlasName = (id: string): string => (id === LOOSE_ID ? '未归类' : map.atlasList.find((a) => a._id === id)?.name ?? '')
 const sceneById = (id: string): SceneData | undefined => map.scenes.find((s) => s._id === id)
-/** 层级版本灰字（D05 / D08-V）：这一层有 ≥2 个版本时 = 当前版本名；levelId 不给 = 只有一层楼的图，看它唯一的那层。 */
-function verOf(sceneId: string, levelId?: string): string {
-  const s = sceneById(sceneId)
-  const lv = s ? levelsOf(s).find((l) => (levelId ? l._id === levelId : true)) : undefined
-  return lv ? currentVersionOf(lv)?.name ?? '' : ''
+/** 统一的灰字（设计 §5.4 M1，六处地图行共用一个算法 core/map/row-info.ts）。 */
+function secondaryOf(sceneId: string): string { const s = sceneById(sceneId); return s ? sceneSecondary(s) : '' }
+function levelDetail(sceneId: string, levelId: string): string {
+  const l = levelsOf(sceneById(sceneId) ?? ({ _id: '', name: '' } as SceneData)).find((x) => x._id === levelId)
+  if (!l) return ''
+  const ln = levelLine(l, 0)
+  return [ln.title.slice(l.name.length).trim(), ln.detail].filter(Boolean).join(' · ')
 }
 const atlasOfId = (id: string): string => { for (const [a, list] of byAtlas.value) if (list.some((s) => s._id === id)) return a; return LOOSE_ID }
 
@@ -228,8 +230,7 @@ const rowStyle = (depth: number) => ({ paddingLeft: `${4 + indentOf(depth) * 12}
           <Icon :name="factsOf(r.id)?.state === 'data' ? 'stack' : 'map-trifold'" :size="16" />
           <span class="mn-tree__name" :class="{ 'is-hit': r.hit }">{{ r.name }}</span>
           <em v-if="tagOf(r.id)" class="mn-left__tag" :title="tagOf(r.id)!.tip" data-testid="map-tag-state">{{ tagOf(r.id)!.text }}</em>
-          <em v-if="r.levelCount >= 2" class="mn-tree__meta">{{ r.levelCount }}层</em>
-          <em v-else-if="verOf(r.id)" class="mn-tree__ver" :title="`当前版本：${verOf(r.id)}`" :data-testid="`map-ver-${r.id}`">{{ verOf(r.id) }}</em>
+          <em v-if="secondaryOf(r.id)" class="mn-tree__meta mn-tree__sub" :title="secondaryOf(r.id)" :data-testid="`map-sub-${r.id}`">{{ secondaryOf(r.id) }}</em>
         </button>
         <MoreMenu :label="r.name" :items="sceneMenu(r)" :testid="`map-menu-${r.id}`" @select="onMenu" />
       </div>
@@ -239,7 +240,7 @@ const rowStyle = (depth: number) => ({ paddingLeft: `${4 + indentOf(depth) * 12}
         <IssuePopover v-if="levelIssues(r.scene, r.id, r.name).length" :title="r.name" :issues="levelIssues(r.scene, r.id, r.name)" :test-id="`map-issue-level-${r.id}`" :size="13" />
         <button class="mn-tree__main" type="button" :title="r.name" :data-testid="`map-level-main-${r.id}`" @click="pickLevel(r.scene, r.id)">
           <Icon name="stack" :size="14" /><span class="mn-tree__name">{{ r.name }}</span>
-          <em v-if="verOf(r.scene, r.id)" class="mn-tree__ver" :title="`当前版本：${verOf(r.scene, r.id)}`" :data-testid="`map-ver-${r.id}`">{{ verOf(r.scene, r.id) }}</em>
+          <em v-if="levelDetail(r.scene, r.id)" class="mn-tree__ver mn-tree__sub" :title="levelDetail(r.scene, r.id)" :data-testid="`map-ver-${r.id}`">{{ levelDetail(r.scene, r.id) }}</em>
           <i v-if="map.current?._id === r.scene && map.level?._id === r.id" class="mn-tree__dot" aria-hidden="true" />
         </button>
         <button v-if="factsOf(r.scene)?.levels.get(r.id)" class="mn-tree__meta mn-tree__share" type="button" title="查看这一层的文件与数据" :data-testid="`map-level-share-${r.id}`" @click="openSettings({ scene: r.scene, level: r.id, tab: 'files' })">{{ factsOf(r.scene)!.levels.get(r.id) }}份</button>
