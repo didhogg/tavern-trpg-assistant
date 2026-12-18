@@ -12,7 +12,8 @@ function fakeMap(opts: { analyze: (corpus: string, maps: string[]) => Analysis |
   const map = {
     libraryLocation: (set: string, prop: string, corpus: string, maps?: string[]) => ({ kind: 'library', pack: set, ref: `${prop}:${corpus}`, maps, corpus }),
     analyzeFrom: vi.fn(async (loc: { corpus: string; maps: string[] }) => { const r = opts.analyze(loc.corpus, loc.maps); if (r instanceof Error) throw r; return r }),
-    autoPlan: vi.fn((_a: unknown, target: unknown) => { targets.push(target); return {} }),
+    scenes: [] as unknown[],
+    autoPlan: vi.fn((_a: unknown, target: unknown) => { targets.push(target); return { atlases: [], maps: [], levels: [], puts: [] } }),
     validatePlan: vi.fn(() => [] as string[]),
     placePlan: vi.fn(async () => { n++; return opts.place ? opts.place(n) : { first: `scene${n}`, atlases: { atlas1: 'A-1' }, problems: [] } }),
     discardAnalysis: vi.fn(async () => 0),
