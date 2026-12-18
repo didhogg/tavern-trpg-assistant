@@ -6,13 +6,17 @@ import ErrorBanner from './ErrorBanner.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useVirtual } from './useVirtual'
 import type { ScopedSearchHit } from '../../library/scoped-search'
-import { getSource } from '../../library/sources'
+import { CODE_SETS, getSource, officialSourceOf } from '../../library/sources'
+import { libraryHasMaps } from '../../rules/system-modules'
+import { matchRows, type MapListing } from '../../library/map-view'
+import { useMapStore } from '../../stores/map'
+import { loadSetListing } from './map-actions'
 import { useAppStore } from '../../stores/app'
 import { useLibViewStore } from '../../stores/libview'
 import Checkbox from '../kit/Checkbox.vue'
 import GroupCheck from '../kit/GroupCheck.vue'
 import Icon from '../kit/Icon.vue'
-import { openEntry, openReader } from './open'
+import { openEntry, openMapDetail, openReader } from './open'
 import { useCategoryNames } from './useCategoryNames'
 import { isRegisteredCategory } from './registry'
 import { hitCategories, hitCategoryKey, hitName, hitSource, loadAllHits, searchScopeGroups, withoutUnchecked, type ScopeRow } from './search-data'
@@ -31,6 +35,23 @@ const failed = ref<string | null>(null)
 const cat = ref('all')
 const scrollEl = ref<HTMLElement | null>(null)
 const unchecked = ref<Set<string>>(new Set())
+// 地图（设计 D16-A2，2B）：搜的是全部已装资料里的地图。后端按本记目录（版本缓存），已算过的秒回；第一次整理期间药丸显 …、提示行说明。
+const MAPCAT = '__map'
+const mapStore = useMapStore()
+const mapsOn = computed(() => !!lib.campaignLib && libraryHasMaps(CODE_SETS[lib.campaignLib.codeSet]?.format))
+const mapListing = ref<MapListing | null>(null)
+const mapLoading = ref(false)
+const mapError = ref<string | null>(null)
+async function loadMaps(): Promise<void> {
+  const codeSet = lib.campaignLib?.codeSet
+  if (!mapsOn.value || !codeSet) return
+  mapLoading.value = true
+  mapError.value = null
+  try { mapListing.value = await loadSetListing(mapStore, officialSourceOf(codeSet).id) } catch (e) {
+    console.error('[trpg-assistant] 读取地图目录失败', e)
+    mapError.value = e instanceof Error ? e.message : String(e)
+  } finally { mapLoading.value = false }
+}
 const expanded = computed(() => (app.settings?.library.collapsed ?? []).includes(OPEN_KEY))
 
 async function setExpanded(open: boolean): Promise<void> {
@@ -87,15 +108,20 @@ async function run(): Promise<void> {
   }
 }
 watch(q, () => { clearTimeout(timer); cat.value = 'all'; toTop(); timer = setTimeout(() => void run(), 100) })
-onMounted(() => void run())
+onMounted(() => { void run(); void loadMaps() })
 onBeforeUnmount(() => clearTimeout(timer))
 
 const visibleHits = computed(() => withoutUnchecked(hits.value, unchecked.value))
 const pills = computed(() => hitCategories(visibleHits.value, categoryLabel))
-const list = computed(() => (cat.value === 'all' ? visibleHits.value : visibleHits.value.filter((h) => hitCategoryKey(h) === cat.value)))
+const list = computed(() => (cat.value === 'all' ? visibleHits.value : cat.value === MAPCAT ? [] : visibleHits.value.filter((h) => hitCategoryKey(h) === cat.value)))
 const { range, toTop } = useVirtual(scrollEl, computed(() => list.value.length))
 const windowed = computed(() => list.value.slice(range.value.start, range.value.end))
 const blocked = computed(() => hits.value.length - visibleHits.value.length)
+// 地图行：只留已开启并勾选的书 / 冒险的来源（和条目搜索同一份范围）
+const mapAllowed = computed(() => new Set(sourcesOf(allRows.value).filter((x) => !unchecked.value.has(x))))
+const mapMatched = computed(() => matchRows((mapListing.value?.rows ?? []).filter((r) => mapAllowed.value.has(r.source)), q.value))
+const shownMaps = computed(() => (cat.value === 'all' || cat.value === MAPCAT ? mapMatched.value : []))
+const mapPill = computed<string | null>(() => (!mapsOn.value ? null : mapLoading.value ? '…' : mapMatched.value.length ? String(mapMatched.value.length) : null))
 
 function open(h: ScopedSearchHit): void {
   if (h.target.kind === 'entry') openEntry(h.ref, hitName(h), h.variant?.docIdLocal ? { docIdLocal: h.variant.docIdLocal } : h.variant?.kind === 'base' ? { original: true } : undefined)
@@ -126,18 +152,22 @@ const aiOn = (h: { ref: { set: string; prop: string; hash: string } }): boolean 
         <p v-if="!groups.length" class="lib-muted" style="margin: 0">还没有已开启的书。</p>
       </div>
     </details>
-    <div v-if="pills.length" class="lib-pills" role="group" aria-label="类别">
-      <button class="trpg-pill" type="button" :aria-pressed="cat === 'all'" @click="cat = 'all'">全部<small>{{ visibleHits.length }}</small></button>
+    <div v-if="pills.length || mapPill" class="lib-pills" role="group" aria-label="类别">
+      <button class="trpg-pill" type="button" :aria-pressed="cat === 'all'" @click="cat = 'all'">全部<small>{{ visibleHits.length + mapMatched.length }}</small></button>
+      <button v-if="mapPill" class="trpg-pill" type="button" :aria-pressed="cat === MAPCAT" data-testid="pill-map" @click="cat = MAPCAT">地图<small>{{ mapPill }}</small></button>
       <button v-for="p in pills" :key="p.key" class="trpg-pill" type="button" :aria-pressed="cat === p.key" @click="cat = p.key">{{ p.label }}<small>{{ p.n }}</small></button>
     </div>
     <div v-if="blocked" class="lib-banner" style="margin: 0 var(--sp-4) var(--sp-2)"><Icon name="info" :size="16" /><span>已屏蔽 {{ blocked }} 条（取消勾选的书）。</span></div>
+    <div v-if="mapLoading && (cat === MAPCAT || cat === 'all')" class="lib-banner" style="margin: 0 var(--sp-4) var(--sp-2)" data-testid="map-organizing"><Icon name="info" :size="16" /><span>正在整理地图目录…（第一次整理后永久秒出）</span></div>
+    <ErrorBanner v-if="mapError" :text="`地图目录没读出来：${mapError}`" what="读取地图目录" :actions="[{ label: '重试', run: loadMaps }]" />
+    <ErrorBanner v-else-if="mapListing?.problems.length && (cat === MAPCAT || cat === 'all')" :text="`有 ${mapListing.problems.length} 本资料的地图目录未能读取（${mapListing.problems.map((p) => p.name).join('、')}）`" what="读取地图目录" :actions="[{ label: '重试', run: loadMaps }]" />
     <div ref="scrollEl" class="lib-mscroll">
       <template v-if="failed">
         <ErrorBanner :text="`搜索没有成功：${failed}`" what="搜索" :actions="[{ label: '重试', run }]" />
         <div class="lib-state"><h3>这次没搜出来</h3><p class="lib-muted">点顶部提示里的【重试】再搜一次；上次的结果还在。</p></div>
       </template>
  <div v-else-if="searching && !hits.length" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /></div>
-      <div v-else-if="!list.length" class="lib-state"><h3>{{ q.trim() ? `没找到「${q.trim()}」` : '还没有可显示的条目' }}</h3><button v-if="q.trim()" class="trpg-btn" type="button" @click="q = ''">清空</button></div>
+      <div v-else-if="!list.length && !shownMaps.length" class="lib-state"><h3>{{ q.trim() ? `没找到「${q.trim()}」` : '还没有可显示的条目' }}</h3><button v-if="q.trim()" class="trpg-btn" type="button" @click="q = ''">清空</button></div>
       <div v-else class="lib-list" role="list" data-testid="search-results" :style="{ paddingTop: `${range.padTop}px`, paddingBottom: `${range.padBottom}px` }">
         <div v-for="(h, i) in windowed" :key="`${h.ref.set}:${h.ref.prop}:${h.ref.hash}:${h.variant?.altId ?? ''}:${range.start + i}`" class="lib-list__row lib-list__row--ai" role="listitem" :data-ai-on="aiOn(h) ? 'true' : undefined">
           <button class="lib-list__open" type="button" @click="open(h)">
@@ -148,8 +178,11 @@ const aiOn = (h: { ref: { set: string; prop: string; hash: string } }): boolean 
           </button>
           <span class="lib-list__ai"><AiEye :target="entryNodeId(h.ref)" :name="hitName(h)" /></span>
         </div>
+        <button v-for="r in shownMaps" :key="`map:${r.key}`" class="lib-list__row" type="button" role="listitem" data-testid="map-list-row" @click="openMapDetail({ ...r.map.ref, name: r.name })">
+          <span class="lib-name">{{ r.name }}</span><span class="trpg-badge">地图</span><span class="lib-src lib-end">{{ r.source }}</span>
+        </button>
       </div>
     </div>
-    <div class="lib-count">{{ searching ? '正在读取…' : `共 ${list.length} 条` }}</div>
+    <div class="lib-count">{{ searching ? '正在读取…' : `共 ${list.length + shownMaps.length} 条` }}<span v-if="cat === MAPCAT" class="lib-end lib-faint" data-testid="map-scope">使用状态仅核对当前战役与已读地图库，不扫描其他存档</span></div>
   </div>
 </template>

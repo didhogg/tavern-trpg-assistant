@@ -3,14 +3,20 @@ import ErrorBanner from './ErrorBanner.vue'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useVirtual } from './useVirtual'
 import type { ListCells, SortDir } from '../../library/sorting'
-import { getSource } from '../../library/sources'
+import { CODE_SETS, getSource } from '../../library/sources'
 import { useAppStore } from '../../stores/app'
 import { useLibViewStore } from '../../stores/libview'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
 import { askConfirm } from '../kit/confirm'
 import { loadPackRows, matchName, type PackRow } from './pack-data'
-import { openEntry, openReader } from './open'
+import { openEntry, openMapDetail, openManage, openReader } from './open'
+import PackMapTable from './PackMapTable.vue'
+import { libraryHasMaps } from '../../rules/system-modules'
+import { listingOf, matchRows, type MapListing } from '../../library/map-view'
+import { useMapStore } from '../../stores/map'
+import { useLibMapsStore } from '../../stores/libmaps'
+import { loadPackListing } from './map-actions'
 import { openEditMine, openNewEntry } from './edit-flow'
 import { usePending } from './mine'
 import { useToastStore } from '../../stores/toast'
@@ -34,6 +40,40 @@ const cells = ref<ListCells | null>(null)
 const scrollEl = ref<HTMLElement | null>(null)
 const sorted = ref<PackRow[] | null>(null)
 const codeSet = computed(() => getSource(props.set).codeSet)
+
+// 地图（设计 D16，2B）：书 / 冒险里作者标成地图的图，列在包页里当一个类别；目录来自后端按本取的地图目录（不取图）。自制包没有。
+const MAPCAT = '__map'
+const mapStore = useMapStore()
+const libMaps = useLibMapsStore()
+const mapsOn = computed(() => !props.mine && !props.docIdLocal && !!props.kind && libraryHasMaps(CODE_SETS[codeSet.value]?.format))
+const mapListing = ref<MapListing | null>(null)
+const mapError = ref<string | null>(null)
+let mapSeq = 0
+async function loadMaps(): Promise<void> {
+  if (!mapsOn.value) return
+  const mine = ++mapSeq
+  mapError.value = null
+  const total = readers.value.filter((r) => r.prop === 'adventure' || r.prop === 'book').length
+  if (!total) { mapListing.value = null; return }
+  mapListing.value = listingOf([], total)
+  try {
+    const l = await loadPackListing(mapStore, readers.value, (part) => { if (mine === mapSeq) mapListing.value = part }, () => mine === mapSeq)
+    if (mine === mapSeq) { mapListing.value = l; libMaps.setPack(libMaps.packKey(props.set, props.source, props.docIdLocal), l) }
+  } catch (e) {
+    console.error('[trpg-assistant] 读取地图目录失败', e)
+    if (mine === mapSeq) mapError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+const mapPill = computed<string | null>(() => {
+  const l = mapListing.value
+  if (!mapsOn.value || !l) return null
+  if (l.loaded < l.total) return '…'
+  if (l.rows.length) return String(l.rows.length)
+  return l.problems.length ? '!' : null
+})
+const mapMatched = computed(() => matchRows(mapListing.value?.rows ?? [], q.value))
+const shownMapRows = computed(() => (cat.value === 'all' ? mapMatched.value : []))
+const packRef = computed(() => ({ set: props.set, source: props.source, name: props.name }))
 
 // 书 / 冒险本身是"书"类别里的一条条目（点进去是阅读器，不在包外壳上放按钮）；官方的从书目索引找，自制的用包里带的正文
 const readers = ref<Array<{ set: string; prop: string; id: string; name: string; hash?: string }>>([])
@@ -80,6 +120,7 @@ async function load(): Promise<void> {
 const pending = usePending(() => app.svc(), () => (props.mine ? [props.mine.codeSet] : []), () => { void load(); void loadReaders() })
 const packPending = computed(() => !!props.mine && pending.packs.value.has(props.mine.id))
 watch(() => lib.pairs, () => { if (props.mine) void pending.check() })
+watch(readers, () => void loadMaps())
 onMounted(() => { void load(); void loadReaders(); if (props.mine) void pending.check() })
 
 const pills = computed(() => {
@@ -164,8 +205,9 @@ async function removeRow(prop: string, hash: string | undefined, name: string): 
       <button v-if="mine" class="trpg-btn trpg-btn--primary" type="button" data-testid="pack-new-entry" @click="openNewEntry(mine.codeSet, { id: mine.id, name })"><Icon name="plus" :size="16" />新建条目</button>
     </div>
     <div class="lib-pills" role="group" aria-label="类别">
-      <button class="trpg-pill" type="button" :aria-pressed="cat === 'all'" @click="cat = 'all'">全部<small>{{ rows.length + readers.length }}</small></button>
+      <button class="trpg-pill" type="button" :aria-pressed="cat === 'all'" @click="cat = 'all'">全部<small>{{ rows.length + readers.length + (mapListing?.rows.length ?? 0) }}</small></button>
       <button v-if="readers.length" class="trpg-pill" type="button" :aria-pressed="cat === 'book'" @click="cat = 'book'">书<small>{{ readers.length }}</small></button>
+      <button v-if="mapPill" class="trpg-pill" type="button" :aria-pressed="cat === MAPCAT" data-testid="pill-map" @click="cat = MAPCAT">地图<small>{{ mapPill }}</small></button>
       <button v-for="p in pills" :key="p.prop" class="trpg-pill" type="button" :aria-pressed="cat === p.prop" @click="cat = p.prop">{{ categoryLabel(p.prop) }}<small>{{ p.n }}</small></button>
     </div>
     <ErrorBanner v-if="sortError && !failed" :text="`排序没有成功，先按原顺序显示：${sortError}`" what="排序" dismissible @dismiss="sortError = null" />
@@ -176,7 +218,8 @@ async function removeRow(prop: string, hash: string | undefined, name: string): 
     </template>
     <div v-else-if="loading && !rows.length" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /><i style="width:60%" /></div>
     <div v-else ref="scrollEl" class="lib-mscroll">
-      <div v-if="!filtered.length && !shownReaders.length" class="lib-state"><h3>{{ q ? '没有符合的' : packPending ? '刚存的条目正在整理' : '这个包里没有可显示的条目' }}</h3><p v-if="!q && packPending" class="lib-muted">整理完就出现在这里，一般十几秒。</p><button v-if="q" class="trpg-btn" type="button" @click="q = ''">清空筛选</button></div>
+      <PackMapTable v-if="cat === MAPCAT && mapListing" :listing="mapListing" :rows="mapMatched" :pack="packRef" @retry="loadMaps" @manage="openManage({ set, source, name, ...(kind ? { kind } : {}) })" />
+      <div v-else-if="!filtered.length && !shownReaders.length && !shownMapRows.length" class="lib-state"><h3>{{ q ? '没有符合的' : packPending ? '刚存的条目正在整理' : '这个包里没有可显示的条目' }}</h3><p v-if="!q && packPending" class="lib-muted">整理完就出现在这里，一般十几秒。</p><button v-if="q" class="trpg-btn" type="button" @click="q = ''">清空筛选</button></div>
       <div v-else-if="cat === 'book'" class="lib-list" role="list">
         <div v-for="r in shownReaders" :key="`r${r.prop}:${r.id}`" :class="['lib-list__row', mine && 'lib-list__row--edit']" role="listitem" data-testid="book-row">
           <button class="lib-list__open" type="button" @click="openReader(r)"><span class="lib-name">{{ r.name }}</span><span class="trpg-badge">{{ r.prop === 'adventure' ? '冒险' : '书' }}</span></button>
@@ -213,6 +256,9 @@ async function removeRow(prop: string, hash: string | undefined, name: string): 
           <button v-if="mine" class="trpg-icon-btn lib-end" type="button" :aria-label="`编辑 ${r.name}`" data-testid="book-edit" @click="edit(r.prop, r.hash)"><Icon name="pencil-simple" :size="18" /></button>
           <MoreMenu v-if="mine" :label="r.name" :items="ROW_MENU" @select="(key: string) => onReaderMenu(r, key)" />
         </div>
+        <button v-for="r in shownMapRows" :key="`map:${r.key}`" class="lib-list__row" type="button" role="listitem" data-testid="map-list-row" @click="openMapDetail({ ...r.map.ref, name: r.name, pack: packRef })">
+          <span class="lib-name">{{ r.name }}</span><span class="trpg-badge">地图</span><span class="lib-src lib-end">{{ r.source }}</span>
+        </button>
         <template v-if="mine">
           <div v-for="r in visible" :key="`${r.ref.prop}:${r.ref.hash}`" class="lib-list__row lib-list__row--edit" role="listitem" data-testid="mine-row">
             <button class="lib-list__open" type="button" :data-off="r.off" @click="openEntry(r.ref, r.name, r.selection)"><span class="lib-name">{{ r.name }}</span><span v-if="cat === 'all'" class="trpg-badge">{{ categoryLabel(r.prop) }}</span></button>
@@ -227,6 +273,7 @@ async function removeRow(prop: string, hash: string | undefined, name: string): 
         </button>
       </div>
     </div>
-    <div class="lib-count">{{ loading ? '正在读取…' : `共 ${filtered.length + shownReaders.length} 条` }}<span v-if="packPending" class="lib-pending" data-testid="pack-pending"> · <Icon name="arrow-clockwise" :size="12" />整理中：刚存的条目整理完就出现在列表里</span></div>
+    <ErrorBanner v-if="mapError" :text="`地图目录没读出来：${mapError}`" what="读取地图目录" :actions="[{ label: '重试', run: loadMaps }]" />
+    <div class="lib-count">{{ loading ? '正在读取…' : cat === MAPCAT ? `共 ${mapMatched.length} 条` : `共 ${filtered.length + shownReaders.length + shownMapRows.length} 条` }}<span v-if="cat === MAPCAT" class="lib-end lib-faint" data-testid="map-scope">使用状态仅核对当前战役与已读地图库，不扫描其他存档</span><span v-if="packPending" class="lib-pending" data-testid="pack-pending"> · <Icon name="arrow-clockwise" :size="12" />整理中：刚存的条目整理完就出现在列表里</span></div>
   </div>
 </template>

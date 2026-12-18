@@ -75,6 +75,8 @@ export interface MapLayer {
   meta?: LayerMeta
   /** 这一层能做什么（content/views.ts 按数据实际存法给；界面只看它，不按编号猜来历）。 */
   caps?: LayerCaps
+  /** 只读视图层：由存档里别处的官方数据现算（例：场景自带的资料图钉），不存在 layers[] 里，不能改名 / 移动 / 删除。 */
+  readonly?: true
 }
 export interface LayerCaps {
   /** 坐标怎么对到底图可以改（数据带着自己的坐标；存档里直接存的图层坐标已按底图存好，不改）。 */

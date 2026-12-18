@@ -4,6 +4,9 @@
 //   T2 [选择] 态选中对象直接进编辑态；平时单击对象是查看态。
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { categoryName, featureCategory, featureName, featureTo } from '../../core/map/layers'
+import { LIB_REF_KEY, type PinLibRef } from '../../core/map/scene-pins'
+import { stateText } from '../../library/map-view'
+import { openReader } from '../libview/open'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
@@ -36,14 +39,43 @@ const expanded = reactive(new Set<string>())
 const targets = computed(() => (hit.value ? featureTo(hit.value.feature).filter((id) => map.scenes.some((s) => s._id === id)) : []))
 const point = computed(() => map.featurePoint(props.featureKey))
 
+// ── 资料来源（设计 D16-E）：从【库】导入的冒险图钉，指回库里的区块；点 [在阅读器打开] 用阅读器看对应章节小标题，关闭后回到原画布
+const pinRO = computed(() => !!hit.value?.layer.readonly)
+const libRef = computed<PinLibRef | null>(() => { const r = hit.value?.feature.properties[LIB_REF_KEY]; return r && typeof r === 'object' ? r as PinLibRef : null })
+const source = ref<{ text: string; note: string; ok: boolean; chapter: number; section: string | null; corpusName: string }>({ text: '', note: '', ok: false, chapter: 0, section: null, corpusName: '' })
+watch(libRef, async (r) => {
+  if (!r) return
+  const base = { chapter: 0, section: null as string | null, corpusName: r.source || r.corpus }
+  source.value = { text: base.corpusName, note: '', ok: false, ...base }
+  try {
+    const dir = await map.libraryCorpusMaps(r.set, r.prop, r.corpus)
+    if (dir.state !== 'ok' && dir.state !== 'no-maps') {
+      const note = dir.state === 'failed' ? stateText('failed', dir.message).body : dir.state === 'not-parsed' ? '对应资料的正文尚未解析，请在【库】中重新安装。' : '对应资料未安装，请先在【库】中下载此冒险。'
+      source.value = { text: base.corpusName, note, ok: false, ...base }
+      return
+    }
+    const name = dir.head.name
+    const got = await map.libraryAreas(r.set, r.prop, r.corpus, [r.area])
+    const found = got.state === 'ok' ? got.found[r.area] : undefined
+    source.value = { text: `${name} · ${r.anchor || `区块 ${r.area}`}`, note: '', ok: true, chapter: found?.chapter ?? 0, section: found?.name ?? null, corpusName: name }
+  } catch (e) { source.value = { text: base.corpusName, note: e instanceof Error ? e.message : String(e), ok: false, ...base } }
+}, { immediate: true })
+function openSource(): void {
+  const r = libRef.value
+  if (!r || !source.value.ok) return
+  const s = source.value
+  openReader({ set: r.set, prop: r.prop, id: r.corpus, name: s.corpusName, part: { chapter: s.chapter, section: s.section } })
+  if (!s.section) toast.push('info', '当前资料版本中找不到该区块，已打开所在资料', { ms: 3000 })
+}
+
 // ── 编辑态
 const manual = ref(false)
-const editing = computed(() => !map.readOnly && (manual.value || (tools.active === 'draw' && tools.dMode === 'select')))
+const editing = computed(() => !map.readOnly && !pinRO.value && (manual.value || (tools.active === 'draw' && tools.dMode === 'select')))
 const draft = ref('')
 const nameInput = ref<HTMLInputElement | null>(null)
 watch(() => props.featureKey, () => { manual.value = false; expanded.clear() })
 watch([editing, name], () => { draft.value = name.value }, { immediate: true })
-function startEdit(): void { if (map.readOnly) return; manual.value = true; void nextTick(() => nameInput.value?.focus()) }
+function startEdit(): void { if (map.readOnly || pinRO.value) return; manual.value = true; void nextTick(() => nameInput.value?.focus()) }
 function commitName(): void {
   const next = draft.value.trim()
   if (!next || next === name.value) { draft.value = name.value; return }
@@ -67,7 +99,7 @@ const canMove = computed(() => !map.readOnly && !tools.active && !map.placeBlock
 const sceneName = (id: string): string => map.scenes.find((s) => s._id === id)?.name ?? id
 const childItems = computed<MenuItem[]>(() => targets.value.map((id) => ({ key: id, label: sceneName(id) })))
 const enterChild = (id: string): void => { nav.go({ scene: id }, 'pin') }
-const menu = computed<MenuItem[]>(() => [{ key: 'delete', label: '删除此对象', danger: true, disabled: map.readOnly, reason: map.readOnly ? RO_DELETE : undefined }])
+const menu = computed<MenuItem[]>(() => [{ key: 'delete', label: '删除此对象', danger: true, disabled: map.readOnly || pinRO.value, reason: map.readOnly ? RO_DELETE : pinRO.value ? '来自【库】的资料图钉不能删' : undefined }])
 function onMenu(k: string): void { if (k === 'delete') tools.deleteFeature(props.featureKey) }
 const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.layer.id))
 </script>
@@ -80,7 +112,7 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
       <input v-if="editing" ref="nameInput" v-model="draft" class="mn-detail__name-input" type="text" maxlength="80" aria-label="名称" data-testid="map-detail-name-input" @keydown="onNameKey" @blur="commitName" />
       <strong v-else class="mn-detail__name" :title="name" data-testid="map-detail-name">{{ name }}</strong>
       <button v-if="editing" class="trpg-btn trpg-btn--primary mn-small" type="button" data-testid="map-detail-done" @click="manual = false">完成</button>
-      <button v-else class="trpg-btn mn-small" type="button" :disabled="map.readOnly" :title="map.readOnly ? RO_EDIT : '编辑名称与类型'" data-testid="map-detail-edit" @click="startEdit">编辑</button>
+      <button v-else class="trpg-btn mn-small" type="button" :disabled="map.readOnly || pinRO" :title="map.readOnly ? RO_EDIT : pinRO ? '来自【库】的资料图钉不能改' : '编辑名称与类型'" data-testid="map-detail-edit" @click="startEdit">编辑</button>
       <MoreMenu label="对象菜单" :items="menu" testid="map-detail-menu" @select="onMenu" />
       <button class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="close"><Icon name="x" :size="16" /></button>
     </div>
@@ -98,6 +130,9 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
       <button v-if="targets.length === 1" class="trpg-btn mn-small" type="button" data-testid="map-detail-enter" @click="enterChild(targets[0]!)">进子图 ▸</button>
       <MoreMenu v-else-if="targets.length > 1" label="进子图" text="进子图 ▸" :items="childItems" testid="map-detail-enter" @select="enterChild" />
     </div>
+    <dl v-if="libRef" class="mn-detail__rows" data-testid="map-detail-source">
+      <div class="mn-detail__row"><dt>资料来源</dt><dd>{{ source.text }} <button class="trpg-btn mn-small" type="button" :disabled="!source.ok" data-testid="map-detail-open-source" @click="openSource">在阅读器打开 ▸</button><span v-if="source.note" class="mn-detail__muted" data-testid="map-detail-source-note"> {{ source.note }}</span></dd></div>
+    </dl>
     <dl class="mn-detail__rows">
       <div class="mn-detail__row"><dt>图层</dt><dd>{{ hit.layer.name }}<span v-if="hiddenLayer" class="mn-detail__muted">（地图上已隐藏）</span></dd></div>
       <div v-if="where" class="mn-detail__row"><dt>所在</dt><dd data-testid="map-detail-where">{{ where }}</dd></div>

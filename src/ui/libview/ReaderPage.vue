@@ -12,6 +12,7 @@ import { corpusExportTarget } from './corpus-export'
 import { useLibraryExport } from './export-menu'
 import EntryBody from './EntryBody.vue'
 import ReinstallBlock from './ReinstallBlock.vue'
+import ReaderMaps from './ReaderMaps.vue'
 import { ownerByCorpus, ownerFromOpenPack } from './reinstall'
 import { headingKey, headingText, readerChapters, type ReaderHeading } from '../../library/reader-content'
 import type { ReaderPart, ReaderTarget } from './open'
@@ -194,6 +195,7 @@ function openSection(i: number, j: number, h: ReaderHeading): void { void go(i, 
         <b class="lib-name">{{ chapters[cur]?.name }}</b>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="cur === 0" @click="go(cur - 1)">上一章</button>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="cur >= chapters.length - 1" @click="go(cur + 1)">下一章</button>
+        <ReaderMaps v-if="prop !== 'document'" :id="id" :set="set" :prop="prop" :name="name" :chapter="cur" :narrow="narrow()" @area="(ch: number, section: string | null) => go(ch, section, 0, { smooth: true })" />
         <span v-if="aiShown" class="lib-rbar__ai"><span v-if="aiCount" data-testid="reader-ai-count">AI {{ aiCount }} 节</span><AiEye :target="aiBookId" :name="`《${name}》`" /></span>
         <MoreMenu v-if="menuItems.length" :label="name" :items="menuItems" data-testid="reader-more" @select="onMenu" />
       </div>

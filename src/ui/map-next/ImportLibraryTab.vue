@@ -1,0 +1,213 @@
+<script setup lang="ts">
+// D09 页签④「从资料库选取」（设计 D09-4，2B-04）：按资料（书 / 冒险）→ 章节选图，多选，主图自动带玩家版，落点与页签② 同构，页签内一步 [确认导入]。
+//   管线固定：libraryLocation → analyzeFrom → autoPlan → validatePlan → placePlan（libview/map-actions.ts importPicks，和 2A 同一条）；
+//   列目录不取图，没有缩略图；取消 = 中断读取，0 写入；出错整批退回，保留勾选与落点可重试。
+//   从【库】带预选进来（态 B）只显示预选那几张，[更改所选] 才展开完整选择。
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { atlasesOf, scenesIn } from '../../core/map/atlas'
+import { matchRows, type MapListing, type MapRow } from '../../library/map-view'
+import { officialSourceOf } from '../../library/sources'
+import { useLibViewStore } from '../../stores/libview'
+import { useMapStore } from '../../stores/map'
+import { useModalStore } from '../../stores/modal'
+import { useToastStore } from '../../stores/toast'
+import { useUiStore } from '../../stores/ui'
+import Icon from '../kit/Icon.vue'
+import SelectField from '../kit/SelectField.vue'
+import { importBlocker, importPicks, loadPackListing, loadSetListing, type ImportOutcome, type MapPick } from '../libview/map-actions'
+import { NAME_MAX } from './new-blank'
+import type { AddIntent } from './import-flow'
+
+const props = defineProps<{ intent: AddIntent }>()
+const map = useMapStore()
+const lib = useLibViewStore()
+const modal = useModalStore()
+const toast = useToastStore()
+const ui = useUiStore()
+
+const pre = computed(() => props.intent.library ?? null)
+const blocker = computed(() => importBlocker())
+const listing = shallowRef<MapListing | null>(null)
+const loadError = ref('')
+const expanded = ref(!pre.value)
+const corpusChoice = ref('')
+const chapterChoice = ref('__all__')
+const q = ref('')
+const picked = ref<Set<string>>(new Set())
+const withPlayer = ref<Record<string, boolean>>({})
+const phase = ref<'idle' | 'placing' | 'done'>('idle')
+const failure = ref('')
+const result = shallowRef<ImportOutcome | null>(null)
+const NEW = '__new__'
+const TOP = '__top__'
+const atlasChoice = ref(NEW)
+const newAtlasName = ref(pre.value?.atlasName ?? '')
+const parentChoice = ref(TOP)
+let ctl: AbortController | null = null
+
+// ── 目录：从【库】带预选进来只读预选那几本的目录（库页刚读过，后端有缓存，秒开）；[更改所选] 或没有预选时才读整套已装资料
+//   （算过的读后端缓存，没算过的第一次要几秒）。预选进来也用同一份目录找行，保证身份和主图 / 玩家版配对一致。
+const fullLoading = ref(false)
+let fullLoaded = false
+async function loadFull(): Promise<void> {
+  if (fullLoaded) return
+  loadError.value = ''
+  fullLoading.value = true
+  try {
+    const codeSet = lib.campaignLib?.codeSet
+    if (!codeSet) throw new Error('还没有读到本战役的资料库')
+    listing.value = await loadSetListing(map, officialSourceOf(codeSet).id)
+    fullLoaded = true
+  } catch (e) { console.error('[trpg-assistant] 读取资料库地图失败', e); loadError.value = e instanceof Error ? e.message : String(e) } finally { fullLoading.value = false }
+}
+async function loadPicked(): Promise<void> {
+  loadError.value = ''
+  try {
+    const readers = (pre.value?.picks ?? []).map((p) => ({ set: p.set, prop: p.prop, id: p.corpus, name: p.corpusName }))
+    listing.value = await loadPackListing(map, readers, () => undefined, () => true)
+  } catch (e) { console.error('[trpg-assistant] 读取预选地图目录失败', e); loadError.value = e instanceof Error ? e.message : String(e) }
+}
+const load = (): Promise<void> => (pre.value && !expanded.value ? loadPicked() : loadFull())
+watch(expanded, (on) => {
+  if (!on) return
+  const first = pre.value?.picks[0]
+  if (first && !corpusChoice.value) corpusChoice.value = `${first.prop}:${first.corpus}`
+  void loadFull()
+})
+onMounted(async () => {
+  await (pre.value ? loadPicked() : loadFull())
+  if (pre.value) {
+    for (const pick of pre.value.picks) for (const r of rowsOf(pick)) { picked.value.add(r.key); withPlayer.value[r.key] = true }
+    picked.value = new Set(picked.value)
+    await markUsed()
+  } else if (options.value[0]) corpusChoice.value = options.value[0].value
+})
+onBeforeUnmount(() => ctl?.abort())
+
+const allRows = computed(() => listing.value?.rows ?? [])
+const rowsOf = (pick: MapPick): MapRow[] => allRows.value.filter((r) => r.map.ref.prop === pick.prop && r.map.ref.corpus === pick.corpus && pick.maps.includes(r.map.ref.map))
+const corpusKey = (r: MapRow): string => `${r.map.ref.prop}:${r.map.ref.corpus}`
+const options = computed(() => {
+  const m = new Map<string, { value: string; label: string; n: number }>()
+  for (const r of allRows.value) { const k = corpusKey(r); const e = m.get(k) ?? { value: k, label: '', n: 0 }; e.n++; e.label = `${r.corpusName}（${r.map.ref.prop === 'adventure' ? '冒险' : '书'} · ${e.n} 图）`; m.set(k, e) }
+  return [...m.values()]
+})
+const chapterOptions = computed(() => {
+  const seen = new Map<number, string>()
+  for (const r of allRows.value) if (corpusKey(r) === corpusChoice.value && !seen.has(r.chapterIx)) seen.set(r.chapterIx, r.chapterName)
+  return [{ value: '__all__', label: '全部章节' }, ...[...seen].sort((a, b) => a[0] - b[0]).map(([ix, name]) => ({ value: String(ix), label: name || '（无章节）' }))]
+})
+const chooserRows = computed(() => matchRows(allRows.value.filter((r) => corpusKey(r) === corpusChoice.value && (chapterChoice.value === '__all__' || String(r.chapterIx) === chapterChoice.value)), q.value))
+const shownRows = computed(() => (expanded.value ? chooserRows.value : allRows.value.filter((r) => picked.value.has(r.key))))
+const labelOf = (v: string, list: Array<{ value: string; label: string }>): string => list.find((o) => o.value === v)?.label ?? ''
+
+const pickedRows = computed(() => allRows.value.filter((r) => picked.value.has(r.key)))
+const count = computed(() => pickedRows.value.reduce((n, r) => n + 1 + (r.players.length && withPlayer.value[r.key] !== false ? r.players.length : 0), 0))
+const playerCount = computed(() => pickedRows.value.reduce((n, r) => n + (r.players.length && withPlayer.value[r.key] !== false ? r.players.length : 0), 0))
+const reimport = computed(() => (pre.value && pickedRows.value.length === 1 ? usedNames.value[pickedRows.value[0]!.key] : null))
+const usedNames = ref<Record<string, string>>({})
+async function markUsed(): Promise<void> { for (const r of pickedRows.value) { const u = (await map.libraryMapUses(r.map.ref)).uses.find((x) => x.where === 'campaign'); if (u) usedNames.value[r.key] = r.name } }
+const toggle = (r: MapRow, on: boolean): void => { const next = new Set(picked.value); if (on) { next.add(r.key); withPlayer.value[r.key] ??= true } else next.delete(r.key); picked.value = next }
+const allOn = computed(() => chooserRows.value.length > 0 && chooserRows.value.every((r) => picked.value.has(r.key)))
+function toggleAll(on: boolean): void { const next = new Set(picked.value); for (const r of chooserRows.value) { if (on) { next.add(r.key); withPlayer.value[r.key] ??= true } else next.delete(r.key) } picked.value = next }
+
+// ── 落点（和页签② 同一套：地图集 + 上级地图）
+const atlases = computed(() => atlasesOf(map.mapView))
+const defaultName = computed(() => (pre.value?.atlasName || options.value.find((o) => o.value === corpusChoice.value)?.label.replace(/（.*$/, '') || '资料库地图').slice(0, NAME_MAX))
+const atlasOptions = computed(() => [{ value: NEW, label: `新建地图集「${(newAtlasName.value || defaultName.value)}」（默认）` }, ...atlases.value.map((a) => ({ value: a._id, label: a.name }))])
+const inAtlas = computed(() => (atlasChoice.value === NEW ? [] : scenesIn(map.mapView, atlasChoice.value)))
+const parentOptions = computed(() => [{ value: TOP, label: '放在集顶层（无上级）' }, ...inAtlas.value.map((s) => ({ value: s._id, label: s.name }))])
+const atlasNameErr = computed(() => (atlasChoice.value === NEW && !(newAtlasName.value || defaultName.value).trim() ? '请填写地图集名称' : ''))
+
+function picksOfSelection(only?: ImportOutcome['failed']): MapPick[] {
+  const byCorpus = new Map<string, MapPick>()
+  for (const r of pickedRows.value) {
+    const ref = r.map.ref
+    const maps = [ref.map, ...(withPlayer.value[r.key] !== false ? r.players.map((p) => p.ref.map) : [])].filter((m) => !only || only.some((f) => f.pick.corpus === ref.corpus && f.map === m))
+    if (!maps.length) continue
+    const k = `${ref.prop}:${ref.corpus}`
+    const got = byCorpus.get(k) ?? { set: ref.set, prop: ref.prop, corpus: ref.corpus, corpusName: r.corpusName, maps: [] }
+    got.maps.push(...maps)
+    byCorpus.set(k, got)
+  }
+  return [...byCorpus.values()]
+}
+
+async function confirm(only?: ImportOutcome['failed']): Promise<void> {
+  if (blocker.value || phase.value === 'placing') return
+  failure.value = ''
+  phase.value = 'placing'
+  ctl = new AbortController()
+  try {
+    const atlas = atlasChoice.value === NEW ? { name: (newAtlasName.value || defaultName.value).trim() } : { id: atlasChoice.value }
+    const target = { atlas: result.value?.atlasId && only ? { id: result.value.atlasId } : atlas, parent: atlasChoice.value === NEW || parentChoice.value === TOP ? null : parentChoice.value }
+    const out = await importPicks(map, picksOfSelection(only), target, ctl.signal)
+    const prev = result.value
+    result.value = only && prev ? { ...out, landed: prev.landed + out.landed, firstScene: prev.firstScene ?? out.firstScene, atlasId: prev.atlasId ?? out.atlasId } : out
+    if (out.landed === 0 && out.failed.length) { failure.value = out.failed[0]!.reason; phase.value = 'idle'; return }
+    phase.value = 'done'
+    if (!out.failed.length) finish(result.value)
+  } catch (e) {
+    if (ctl.signal.aborted) { phase.value = 'idle'; return }
+    console.error('[trpg-assistant] 从资料库导入没成功', e)
+    failure.value = e instanceof Error ? e.message : String(e)
+    phase.value = 'idle'
+  }
+}
+/** 完成：从【库】来的回原位并给轻提示（带「去看地图」）；从地图页来的直接打开第一张新地图。 */
+function finish(out: ImportOutcome): void {
+  const first = out.firstScene
+  const msg = pickedRows.value.length === 1 ? `已导入「${pickedRows.value[0]!.name}」到当前战役` : `已导入 ${out.landed} 张地图到「${(newAtlasName.value || defaultName.value).trim()}」`
+  const goMap = (): void => { modal.close(true); ui.go('map'); if (first) void map.open(first) }
+  if (pre.value?.from === 'library' && modal.depth > 1) {
+    modal.pop()
+    toast.push('success', msg, { actions: [{ label: '去看地图', run: goMap }], ms: 6000 })
+  } else { modal.close(true); if (first) void map.open(first) }
+}
+function cancel(): void { ctl?.abort(); if (modal.depth > 1) modal.pop(); else modal.close(true) }
+function retryFailed(): void { if (result.value) void confirm(result.value.failed) }
+const gotoImported = (): void => { if (result.value) finish(result.value) }
+</script>
+
+<template>
+  <div class="mn-importlib" data-testid="map-add-library">
+    <template v-if="phase === 'done' && result && result.failed.length">
+      <div class="lib-banner lib-banner--warn" data-testid="lib-import-result"><Icon name="warning" :size="16" /><span>已导入 {{ result.landed }} 张地图，{{ result.failed.length }} 张未能导入</span></div>
+      <ul class="mn-importlib__fail"><li v-for="f in result.failed" :key="`${f.pick.corpus}:${f.map}`">{{ f.pick.corpusName }} · {{ f.map.replace('href:', '') }}：{{ f.reason }}</li></ul>
+      <div class="mn-importlib__foot"><button class="trpg-btn" type="button" @click="cancel">返回原处</button><button class="trpg-btn" type="button" data-testid="lib-retry" @click="retryFailed">重试失败项</button><button class="trpg-btn trpg-btn--primary" type="button" :disabled="!result.landed" @click="gotoImported">查看已导入地图</button></div>
+    </template>
+    <template v-else>
+      <div v-if="blocker" class="lib-banner" data-testid="lib-import-blocked"><Icon name="info" :size="16" /><span>{{ blocker }}</span></div>
+      <div v-if="loadError" class="lib-banner lib-banner--warn"><Icon name="warning" :size="16" /><span>读取资料库地图失败：{{ loadError }}</span><button class="trpg-btn" type="button" @click="load">重试</button></div>
+      <div v-if="!listing && !loadError" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /><i style="width:60%" /></div>
+      <template v-else-if="listing">
+        <div v-if="pre && !expanded" class="lib-banner" data-testid="lib-preselected"><Icon name="info" :size="16" /><span>已预选 {{ pickedRows.length }} 张地图{{ playerCount ? `（含 ${playerCount} 份玩家版）` : '' }}</span><button class="trpg-btn" type="button" data-testid="lib-change" @click="expanded = true">更改所选</button></div>
+        <div v-if="reimport" class="lib-banner" data-testid="lib-reimport"><Icon name="info" :size="16" /><span>当前战役中已导入过这张地图（{{ reimport }}），本次将作为新地图独立放入。</span></div>
+        <div v-if="expanded && fullLoading" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /></div>
+        <div v-if="expanded" class="mn-importlib__filters">
+          <SelectField v-model="corpusChoice" label="资料" :options="options" :selected-label="labelOf(corpusChoice, options)" data-testid="lib-corpus" />
+          <SelectField v-model="chapterChoice" label="章节" :options="chapterOptions" :selected-label="labelOf(chapterChoice, chapterOptions)" data-testid="lib-chapter" />
+          <input v-model="q" class="trpg-input" type="search" placeholder="搜图名…" aria-label="搜图名" />
+        </div>
+        <div v-if="expanded" class="mn-importlib__all"><label><input type="checkbox" :checked="allOn" @change="toggleAll(($event.target as HTMLInputElement).checked)" /> 全选当前（{{ chooserRows.length }}）</label><span class="lib-muted">已选 {{ pickedRows.length }} 张{{ playerCount ? `（含 ${playerCount} 份玩家版）` : '' }}</span></div>
+        <div v-if="listing.problems.length && expanded" class="lib-muted" data-testid="lib-problems">有 {{ listing.problems.length }} 本资料的地图目录未能读取，没有列在这里。</div>
+        <div class="mn-importlib__list" role="list">
+          <div v-for="r in shownRows" :key="r.key" class="mn-importlib__row" role="listitem" data-testid="lib-row">
+            <label><input type="checkbox" :checked="picked.has(r.key)" :data-testid="`lib-pick-${r.map.ref.map}`" @change="toggle(r, ($event.target as HTMLInputElement).checked)" /> <span class="mn-importlib__name">{{ r.name }}</span><span v-if="r.orphanPlayer" class="trpg-badge">玩家版</span></label>
+            <small class="lib-muted">{{ r.chapterName }}{{ r.regions ? ` · ${r.regions} 区块` : '' }}{{ r.players.length ? ' · 含玩家版' : '' }}</small>
+            <label v-if="r.players.length && picked.has(r.key)" class="mn-importlib__player"><input type="checkbox" :checked="withPlayer[r.key] !== false" @change="withPlayer[r.key] = ($event.target as HTMLInputElement).checked" /> 同时导入玩家版（{{ r.name }} · 玩家版）</label>
+          </div>
+          <div v-if="!shownRows.length" class="lib-state"><h3>{{ options.length ? '没有符合的地图' : '已装的资料里没有收录地图' }}</h3></div>
+        </div>
+        <div class="mn-importlib__target">
+          <SelectField v-model="atlasChoice" label="放到地图集" :options="atlasOptions" :selected-label="labelOf(atlasChoice, atlasOptions)" data-testid="lib-atlas" />
+          <input v-if="atlasChoice === NEW" v-model="newAtlasName" class="trpg-input" type="text" :maxlength="NAME_MAX" :placeholder="defaultName" aria-label="新地图集的名称" data-testid="lib-atlas-name" />
+          <span v-if="atlasNameErr" class="trpg-field__err"><Icon name="warning" :size="14" />{{ atlasNameErr }}</span>
+          <SelectField v-model="parentChoice" label="上级地图" :options="parentOptions" :selected-label="labelOf(parentChoice, parentOptions) || '放在集顶层（无上级）'" :disabled="atlasChoice === NEW || !inAtlas.length" data-testid="lib-parent" />
+        </div>
+        <div v-if="failure" class="lib-banner lib-banner--warn" data-testid="lib-import-error"><Icon name="warning" :size="16" /><span>{{ failure }}</span></div>
+        <div class="mn-importlib__foot"><button class="trpg-btn" type="button" data-testid="lib-cancel" @click="cancel">取消</button><button class="trpg-btn trpg-btn--primary" type="button" data-testid="lib-confirm" :disabled="!!blocker || !count || !!atlasNameErr || phase === 'placing'" :title="blocker ?? undefined" @click="confirm()">{{ phase === 'placing' ? '正在导入…' : `确认导入（${count} 张）` }}</button></div>
+      </template>
+    </template>
+  </div>
+</template>

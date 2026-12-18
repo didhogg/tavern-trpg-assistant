@@ -40,6 +40,8 @@ import { useToastStore } from './toast'
 import { collectNotes, noteIndex } from '../core/map/feature-notes'
 import { useMapRelations } from './map-relations'
 import { useMapNotes } from './map-notes'
+import { scenePinLayers } from '../core/map/scene-pins'
+const PIN_RO = '这是【库】里冒险资料带来的图钉，在地图上只能看，不能改名、移动或删除'
 import { useMapLibraryStore } from './map-library'
 import { useMapTransfers } from './map-transfers'
 import { useMapOverlay } from './map-overlay'
@@ -659,7 +661,7 @@ export const useMapStore = defineStore('map', () => {
   const src = useMapSources({ app, raw, wanted, positions: computed(() => view.value.positions), scenes, write, readOnly })
   const { sources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource } = src
   /** 全部图层（所有图；新来源只含已打开目录的；没整层读的子层只有按编号取出的几个要素，count 是真实总数）。 */
-  const allLayers = computed(() => [...layerRead.value.layers, ...sourceLayerViews.value])
+  const allLayers = computed(() => [...layerRead.value.layers, ...sourceLayerViews.value, ...scenePinLayers(Array.isArray(rawScenes.value) ? rawScenes.value : [])])
   /** 当前图当前层上的图层。 */
   const sceneLayers = computed<MapLayer[]>(() => (current.value ? layersOn(allLayers.value, current.value._id, level.value?._id ?? null) : []))
   /** 当前层的底图。 */
@@ -1146,6 +1148,7 @@ export const useMapStore = defineStore('map', () => {
   function editFeatureProps(key: string, patch: Record<string, unknown>): void {
     const hit = featureAt(key)
     if (!hit || readOnly.value) return
+    if (hit.layer.readonly) throw new Error(PIN_RO)
     const { category, ...rest } = patch
     const props: Record<string, unknown> = { ...rest }
     if (category !== undefined) {
@@ -1170,6 +1173,7 @@ export const useMapStore = defineStore('map', () => {
     const hit = featureAt(key)
     if (!hit) throw new Error('找不到这个对象')
     if (readOnly.value) throw new Error('只读')
+    if (hit.layer.readonly) throw new Error(PIN_RO)
     const next = name.trim()
     if (!next) throw new Error('名称不能为空')
     const field = hit.layer.fields.name
@@ -1183,6 +1187,7 @@ export const useMapStore = defineStore('map', () => {
   function reshapeFeature(key: string, geometry: Geometry): void {
     const hit = featureAt(key)
     if (!hit || readOnly.value) return
+    if (hit.layer.readonly) throw new Error(PIN_RO)
     const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
     write((map) => setFeatureGeometry(map, hit.layer.id, hit.feature.id, geometry, hit.layer.source?.kind !== 'drawn'))
     remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
@@ -1192,7 +1197,7 @@ export const useMapStore = defineStore('map', () => {
   const featureMoved = (key: string): boolean => { const hit = featureAt(key); return !!hit && movedOf(hit.feature) }
   function restoreFeatureAt(key: string): void {
     const hit = featureAt(key)
-    if (!hit || readOnly.value || !movedOf(hit.feature)) return
+    if (!hit || readOnly.value || hit.layer.readonly || !movedOf(hit.feature)) return
     const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
     write((map) => restoreFeature(map, hit.layer.id, hit.feature.id))
     remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
@@ -1200,6 +1205,7 @@ export const useMapStore = defineStore('map', () => {
   function deleteFeatureAt(key: string): void {
     const hit = featureAt(key)
     if (!hit || readOnly.value) return
+    if (hit.layer.readonly) throw new Error(PIN_RO)
     const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
     write((map) => deleteFeatures(map, hit.layer.id, [hit.feature.id]))
     remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, null)

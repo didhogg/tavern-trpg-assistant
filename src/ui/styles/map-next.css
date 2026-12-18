@@ -727,3 +727,17 @@ path.mn-pulse { fill: none; stroke: color-mix(in srgb, var(--primary) 50%, trans
 .mn-ver__name-input { height: 28px; max-width: 220px; }
 @media (max-width: 560px) { .mn-ver__row { flex-wrap: wrap; } }
 .mn-top .mn-crumb__cur.is-ver { min-width: 0; flex: 0 1 auto; max-width: 40%; }
+
+/* ── D09 页签④ 从资料库选取（P8-3 2B-04） ── */
+.mn-importlib { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; flex: 1; padding: var(--sp-3) var(--sp-4); overflow: auto; }
+.mn-importlib__filters { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.mn-importlib__filters .trpg-input { flex: 1 1 140px; min-width: 0; }
+.mn-importlib__all { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); }
+.mn-importlib__list { display: grid; gap: var(--sp-2); min-height: 0; overflow: auto; }
+.mn-importlib__row { display: grid; gap: 2px; padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.mn-importlib__row label { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.mn-importlib__name { min-width: 0; overflow-wrap: anywhere; font-weight: var(--fw-semibold); }
+.mn-importlib__player { padding-left: var(--sp-5); color: var(--text2); font-size: var(--fs-sm); }
+.mn-importlib__target { display: grid; gap: var(--sp-2); }
+.mn-importlib__foot { display: flex; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; position: sticky; bottom: 0; padding-top: var(--sp-2); background: var(--surface); }
+.mn-importlib__fail { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }

@@ -64,11 +64,19 @@ export interface SystemAiSpec {
   holderLevel?: (actorDoc: Record<string, unknown>, itemId: string) => number | null
 }
 
+/**
+ * 体系能给地图的资料来源（P8-3 2B，设计 D09-4 / D16）：「资料库」= 作者资料里标成地图的图（书 / 冒险的 map / mapPlayer）。
+ * formats = 这个体系的资料库用哪些数据格式（library/formats.ts 登记的编号）；格式不在登记里的资料集，库页不出现地图类别、工作台不出现页签④。
+ */
+export interface SystemMapSource { kind: 'library'; formats: readonly string[] }
+
 export interface SystemModuleSpec {
   family: string
   modules: ReadonlyArray<SystemModuleId>
   people?: SystemPeopleSpec
   ai?: SystemAiSpec
+  /** modules 含 map 时，这个体系能从哪些来源选地图导入。没登记 = 地图页只有文件 / 空白图这两种添加方式。 */
+  mapSources?: ReadonlyArray<SystemMapSource>
 }
 
 const DND5E_TABS: readonly PersonTabSpec[] = [
@@ -127,6 +135,7 @@ const REGISTRY: Record<string, SystemModuleSpec> = {
   dnd5e: {
     family: 'dnd5e',
     modules: ['people', 'diceCheck', 'map'],
+    mapSources: [{ kind: 'library', formats: ['5etools'] }],
     people: { tabs: DND5E_TABS },
     ai: { sources: ['people'], people: DND5E_AI_PEOPLE, presets: DND5E_PRESETS, starter: 'balanced', partDefaults: { fluff: 'names', overLevel: 'names' }, holderLevel: dnd5eHolderLevel },
   },
@@ -149,4 +158,15 @@ export function hasSystemModule(family: string | null | undefined, kernelReady: 
 /** 体系的整份登记（人物页分页、给 AI 的部分）；没登记的体系 = null。 */
 export function systemSpec(family: string | null | undefined): SystemModuleSpec | null {
   return family ? REGISTRY[family] ?? null : null
+}
+
+/** 这个数据格式的资料库里有没有可选的地图（任一体系登记了它）。库页的地图类别、阅读器的地图按钮按它决定出不出现，未开战役也一样。 */
+export function libraryHasMaps(format: string | null | undefined): boolean {
+  return !!format && Object.values(REGISTRY).some((spec) => spec.modules.includes('map') && !!spec.mapSources?.some((m) => m.kind === 'library' && m.formats.includes(format)))
+}
+
+/** 这个体系的地图页要不要有「从资料库选取」页签：体系登记了资料库来源，且战役当前的资料集格式在登记里。 */
+export function mapLibraryTab(family: string | null | undefined, format: string | null | undefined): boolean {
+  const spec = family ? REGISTRY[family] : null
+  return !!spec && spec.modules.includes('map') && !!format && !!spec.mapSources?.some((m) => m.kind === 'library' && m.formats.includes(format))
 }

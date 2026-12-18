@@ -1,0 +1,102 @@
+// 【库】地图的读取与导入编排（P8-3 2B）：只调 map store 已有的库接口（libraryCorpusMaps / librarySetMaps / libraryMapUses / libraryLocation）
+//   和 2A 同一条导入管线（analyzeFrom → autoPlan → validatePlan → placePlan）。不取图、不新建数据格式；这里不画界面。
+import { listingOf, type CorpusOutcome, type MapListing, type MapRow } from '../../library/map-view'
+import type { LibraryMapRef } from '../../library/maps'
+import type { useMapStore } from '../../stores/map'
+import { useCampaignStore } from '../../stores/campaign'
+import { useAppStore } from '../../stores/app'
+
+type MapStore = ReturnType<typeof useMapStore>
+export interface Reader { set: string; prop: string; id: string; name: string }
+const isCorpus = (prop: string): prop is 'adventure' | 'book' => prop === 'adventure' || prop === 'book'
+
+/** 一个包里的各本（阅读器条目）逐本取地图目录；每取完一本交一次中间结果（药丸计数、列表边取边显）。 */
+export async function loadPackListing(map: MapStore, readers: readonly Reader[], onPart: (l: MapListing) => void, alive: () => boolean): Promise<MapListing> {
+  const list = readers.filter((r) => isCorpus(r.prop))
+  const outcomes: CorpusOutcome[] = []
+  let last = listingOf(outcomes, list.length)
+  for (const r of list) {
+    if (!alive()) return last
+    const state = await map.libraryCorpusMaps(r.set, r.prop as 'adventure' | 'book', r.id)
+    outcomes.push({ prop: r.prop as 'adventure' | 'book', corpus: r.id, name: r.name, state })
+    last = listingOf(outcomes, list.length)
+    onPart(last)
+  }
+  return last
+}
+
+/** 一整套资料已装的全部书 / 冒险（全局搜索用；已算过的读后端版本缓存，没算过的算一次并记下）。 */
+export async function loadSetListing(map: MapStore, set: string): Promise<MapListing> {
+  const got = await map.librarySetMaps(set)
+  return listingOf(got.map((g) => ({ prop: g.prop, corpus: g.corpus, name: g.result.state === 'ok' || g.result.state === 'no-maps' ? g.result.head.name : g.corpus, state: g.result })))
+}
+
+/** 一批行的使用状态：按存档里记着的身份查，只查当前战役与已读进来的书架（范围由后端 usesScope 写明）；原图是否已缓存分开报。 */
+export async function rowStatuses(map: MapStore, rows: readonly MapRow[]): Promise<Record<string, { uses: Array<{ where: 'campaign' | 'library-draft' | 'shelf' }>; cached: boolean }>> {
+  const content = useAppStore().svc().mapContent
+  const out: Record<string, { uses: Array<{ where: 'campaign' | 'library-draft' | 'shelf' }>; cached: boolean }> = {}
+  for (const r of rows) {
+    const uses = (await map.libraryMapUses(r.map.ref)).uses
+    const cached = r.map.urls[0] && content ? await content.linkedCached(r.map.urls[0]) : false
+    out[r.key] = { uses, cached }
+  }
+  return out
+}
+
+/** 能不能把库里的图导进当前战役（不能 = 原因；按钮灰禁并写这句，不隐藏）。 */
+export function importBlocker(): string | null {
+  const camp = useCampaignStore()
+  if (!camp.workspace) return '请先打开一个战役后再导入地图'
+  if (camp.readOnly) return '当前窗口为只读状态，不能导入地图'
+  return null
+}
+
+/** 要导入的一批：同一本里的若干张图（身份用目录里的 ref.map，含玩家版）。 */
+export interface MapPick { set: string; prop: 'adventure' | 'book'; corpus: string; corpusName: string; maps: string[] }
+export interface ImportTarget { atlas: { id: string } | { name: string }; parent: string | null }
+export interface ImportOutcome {
+  /** 落地的图（含并进主图的玩家版）张数。 */
+  landed: number
+  /** 没能导入的图（作者这一版没给出 / 本批读取失败）。 */
+  failed: Array<{ pick: MapPick; map: string; reason: string }>
+  firstScene: string | null
+  atlasId: string | null
+  problems: string[]
+}
+
+/**
+ * 导入：逐本走 libraryLocation → analyzeFrom → autoPlan → validatePlan → placePlan，一本一次落地（后端一次确认的同一条管线）。
+ * 第一本新建地图集（名字由调用方给），之后的本落到这个集里，不重复建集。出错（读不到资料、计划不合法）= 这一本整批记为失败，不留半成品；
+ * 已落地的本不回退，调用方按 failed 重试时只传没成功的。
+ */
+export async function importPicks(map: MapStore, picks: readonly MapPick[], target: ImportTarget, signal?: AbortSignal): Promise<ImportOutcome> {
+  const out: ImportOutcome = { landed: 0, failed: [], firstScene: null, atlasId: 'id' in target.atlas ? target.atlas.id : null, problems: [] }
+  for (const pick of picks) {
+    signal?.throwIfAborted()
+    const atlas = out.atlasId ? { id: out.atlasId } : target.atlas
+    const a = await map.analyzeFrom(map.libraryLocation(pick.set, pick.prop, pick.corpus, pick.maps), undefined, signal).catch((e: unknown) => e as Error)
+    if (a instanceof Error) {
+      if (signal?.aborted) throw a
+      for (const m of pick.maps) out.failed.push({ pick, map: m, reason: a.message })
+      continue
+    }
+    try {
+      const plan = map.autoPlan(a, { mode: 'new', atlas, parent: target.parent, name: '' })
+      const bad = map.validatePlan(a, plan)
+      if (bad.length) throw new Error(bad.join('；'))
+      const placed = await map.placePlan(a, plan, { open: false })
+      const got = new Set(Object.values(a.vtt).flatMap((v) => v.scenes.map((s) => s.library?.map)).filter((x): x is string => !!x))
+      for (const m of pick.maps) if (!got.has(m)) out.failed.push({ pick, map: m, reason: '这一版资料里没有给出这张图，这次没导入' })
+      out.landed += pick.maps.filter((m) => got.has(m)).length
+      out.firstScene ??= placed.first
+      out.atlasId ??= Object.values(placed.atlases)[0] ?? null
+      out.problems.push(...placed.problems, ...(a.problems ?? []))
+    } catch (e) {
+      await map.discardAnalysis(a)
+      for (const m of pick.maps) out.failed.push({ pick, map: m, reason: e instanceof Error ? e.message : String(e) })
+    }
+  }
+  return out
+}
+
+export type { LibraryMapRef }

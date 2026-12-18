@@ -265,3 +265,16 @@
 .lib-list__ai { flex: none; opacity: 0; transition: opacity var(--dur-fast) var(--ease-std); }
 .lib-list__row--ai:hover .lib-list__ai, .lib-list__row--ai:focus-within .lib-list__ai, .lib-list__row--ai[data-ai-on='true'] .lib-list__ai { opacity: 1; }
 @media (hover: none) { .lib-list__ai { opacity: 0.7; } }
+
+/* ── 库地图（P8-3 2B）：详情页的原图预览区、事实列表、行内链接 ── */
+.lib-mapview { min-height: 160px; max-height: 46vh; display: grid; place-items: center; align-content: center; gap: var(--sp-2); padding: var(--sp-3); border: var(--border) dashed var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text2); text-align: center; overflow: auto; }
+.lib-mapview img { max-width: 100%; height: auto; display: block; border-radius: var(--r-sm); }
+.lib-mapfacts { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-2) var(--sp-4); margin: 0; font-size: var(--fs-sm); }
+.lib-mapfacts dt { color: var(--text2); font-weight: var(--fw-semibold); }
+.lib-mapfacts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.lib-link { background: none; border: 0; padding: 0; color: var(--primary-text); text-decoration: underline; cursor: pointer; font: inherit; }
+.lib-link:disabled { color: var(--text3); text-decoration: none; cursor: default; }
+.lib-mapsmenu { width: min(340px, calc(100vw - 16px)); max-height: 60vh; overflow: auto; display: grid; gap: var(--sp-2); padding: var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-md, 0 6px 20px rgba(0, 0, 0, 0.18)); }
+.lib-mapsmenu__row { display: grid; gap: var(--sp-1); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
+.lib-mapsmenu__acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.lib-mapsmenu__areas { font-size: var(--fs-sm); overflow-wrap: anywhere; }

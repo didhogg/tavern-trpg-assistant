@@ -12,6 +12,8 @@ import PackHeader from './PackHeader.vue'
 import PackPage from './PackPage.vue'
 import ReaderPage from './ReaderPage.vue'
 import SearchPage from './SearchPage.vue'
+import MapDetailPage from './MapDetailPage.vue'
+import MapDetailHeader from './MapDetailHeader.vue'
 
 export interface PackProps {
   set: string
@@ -69,4 +71,12 @@ export function replaceEntry(ref: EntryRef, title = '', selection?: EntrySelecti
   const modal = useModalStore()
   const key = `${entryPageKey(ref, selection)}:page:${Math.max(0, modal.depth - 1)}`
   modal.replace({ key, title, component: EntryPage, header: EntryLangSwitch, props: { entryRef: ref, selection, pageKey: key }, variant: 'sheet' })
+}
+
+/** 库里一张地图的详情（设计 D16-C）：弹窗里前进一页；from = 从哪进来（阅读器浮层「看原图与详情」进来时自动取原图）。 */
+export interface MapDetailTarget { set: string; prop: 'adventure' | 'book'; corpus: string; map: string; name: string; pack?: { set: string; source: string; name: string }; from?: 'reader' }
+export function openMapDetail(t: MapDetailTarget): void {
+  const modal = useModalStore()
+  const key = `mapdetail:${t.set}:${t.prop}:${t.corpus}:${t.map}:${modal.depth}`
+  modal.push({ key, title: t.name, component: MapDetailPage, header: MapDetailHeader, props: { ...t }, variant: 'sheet' })
 }
