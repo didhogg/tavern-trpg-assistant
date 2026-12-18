@@ -282,3 +282,19 @@ describe('导入来的图钉 / 区块可以改（和手画一视同仁）：改�
     expect(ld.objects.get('A/notes')![0]!.value).toMatchObject({ x: 10, y: 20, text: '旧名' })
   })
 })
+
+describe('旧缓存（0.6.76 读出来的）不用重建就能改', () => {
+  it('区块名字字段登记成 area、对象里没有 name：按显示名 name 处理，改名不碰 area', () => {
+    const r = readFiveToolsMaps(author())
+    const items = r.items.map((i) => (i.kind === 'mapRegions' ? { ...i, detail: { ...i.detail, naming: { field: 'area', by: 'format' }, viewOnly: true } } : i))
+    const objects = new Map([...r.objects].map(([k, v]) => [k, v.map((o) => { const val = o.value as { properties?: Record<string, unknown> }; if (k.endsWith('/mapRegions') && val.properties) { const { name: _n, ...rest } = val.properties; return { item: k, ...o, value: { ...val, properties: rest } } } return { item: k, ...o } })]))
+    const ld = { key: 'k', items, objects, problems: [] } as unknown as LoadedSource
+    const s: SourceDoc = { id: 'S1', reader: '5etools-maps', entry: 'x', deps: [], open: {}, uses: [{ as: 'data', scene: 'SC1' }], view: {}, name: 'x', batch: 'B', files: [] }
+    const l = sourceViews(s, ld, [], () => facts({ width: 9600, height: 6400 })).find((x) => x.meta?.readerKind === 'mapRegions')!
+    expect(l.fields.name).toBe('name')
+    expect(l.features[0]!.properties.name).toBe('126')
+    const next = renameFeatureWrite({ sources: [s] }, l.id, '#0', l.fields.name, '新名') as unknown as { sources: SourceDoc[] }
+    const f = sourceViews(next.sources[0]!, ld, [], () => facts({ width: 9600, height: 6400 })).find((x) => x.meta?.readerKind === 'mapRegions')!.features[0]!
+    expect(f.properties).toMatchObject({ name: '新名', area: '126' })
+  })
+})

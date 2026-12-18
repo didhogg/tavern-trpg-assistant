@@ -166,7 +166,9 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
     for (const raw of items) {
       if (use.part && ((typeof raw.detail.parent === 'string' && raw.detail.parent !== use.part) || (raw.detail.parent === undefined && raw.kind === 'Scene'))) continue
       const blind = !use.part && parents.size > 1 && (Array.isArray(raw.detail.pointFields))
-      const item: CatalogItem = blind ? { ...raw, detail: Object.fromEntries(Object.entries(raw.detail).filter(([k]) => !['pointFields', 'geometryFields', 'coords'].includes(k))) } : raw
+      const picked: CatalogItem = blind ? { ...raw, detail: Object.fromEntries(Object.entries(raw.detail).filter(([k]) => !['pointFields', 'geometryFields', 'coords'].includes(k))) } : raw
+      // 0.6.76 以前读出来的缓存里，作者区块的名字字段登记成 area（正文关联编号）：改名会盖掉编号。这里统一当成显示名 name 处理（缓存不用重建，用户不用重新导入）
+      const item: CatalogItem = picked.kind === 'mapRegions' && isObject(picked.detail.naming) && picked.detail.naming.field === 'area' ? { ...picked, detail: { ...picked.detail, naming: { ...picked.detail.naming, field: 'name' } } } : picked
       const set = settingOf(s, item.key, uk)
       if (set.removed) continue
       // 读取器写明坐标是「某张原图的像素」（作者区块）：按场景宽 ÷ 原图宽换算成场景像素再画，原件坐标不改；作者放大过的图（2 倍 4 倍）自动对上
@@ -183,6 +185,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         const e = edits[editKey(item.key, o.id)]
         if (e?.[DELETED]) continue
         let f = featureOf(o, item)
+        if (item.kind === 'mapRegions' && f.properties.name === undefined && typeof f.properties.area === 'string') f = { ...f, properties: { ...f.properties, name: f.properties.area } }
         // 原件坐标先换算成场景像素，再叠用户的修改：修改记的就是用户在地图上看到 / 拖出来的场景像素，读和写不再各换算一遍（1 倍 2 倍 4 倍的图都不会被重复缩放）
         f = { geometry: drawProblems.length ? null : scaled(f.geometry, k), properties: f.properties }
         if (e) { const c = clone(f) as unknown as Doc; mergeDiff(c, e); f = c as unknown as typeof f }
