@@ -76,7 +76,10 @@ export function locationOf(address: string, kind: ServiceKind): LocationResult {
 
 /** 各入口只传这些（设计 D09 入口路由收敛表）：目标集 / 图 / 层、默认页签、取消后回到哪里。 */
 export interface AddIntent {
-  tab?: 'import' | 'blank' | 'library'
+  tab?: 'import' | 'blank' | 'library' | 'shelf'
+  /** 页签③「从地图库选取」带进来的预选（书架图编号）；预选图的下级一起勾上。 */
+  shelfPicks?: string[]
+  /** 地图包文件（.trpgsave）放进页签①时用：找回模式 / 导入到地图库。 */
   /** 页签④ 「从资料库选取」带进来的预选（【库】包页 / 详情 / 阅读器「导入到地图…」）；from = 取消 / 完成后回哪里（library = 回弹出它的库页，map = 地图页）。 */
   library?: { picks: MapPick[]; atlasName: string; from: 'library' | 'map'; fromPack?: boolean }
   atlas?: string | null

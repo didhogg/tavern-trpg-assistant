@@ -805,3 +805,22 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-save__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-save__state { font-style: normal; font-size: var(--fs-xs); color: var(--text2); grid-column: 3; }
 @media (max-width: 480px) { .mn-save__row { grid-template-columns: auto minmax(0, 1fr); } .mn-save__row > :nth-child(3) { grid-column: 1 / -1; } }
+
+/* 底图预览页（M2） */
+.mn-bp { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--sp-3); height: 100%; min-height: 360px; }
+.mn-bp__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.mn-bp__view { position: relative; overflow: hidden; border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); touch-action: none; cursor: grab; display: grid; place-items: center; min-height: 280px; }
+.mn-bp__view img { max-width: 100%; max-height: 100%; user-select: none; transform-origin: center; }
+.mn-bp__state { display: grid; justify-items: center; gap: var(--sp-2); color: var(--text2); font-size: var(--fs-sm); padding: var(--sp-4); text-align: center; }
+
+/* 地图库地图详情（M2） */
+.mn-shelf__place { display: flex; align-items: center; gap: var(--sp-2); }
+.mn-shelf__place > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-shelf__place .trpg-field__label { flex: none; min-width: 3em; }
+.mn-shelf__levels, .mn-shelf__notes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.mn-shelf__level { display: flex; align-items: center; gap: var(--sp-3); min-height: 48px; }
+.mn-shelf__ltext { flex: 1; min-width: 0; display: grid; }
+.mn-shelf__ltext em { font-style: normal; font-size: var(--fs-xs); color: var(--text2); }
+
+/* 页签③ 从地图库选取 */
+.mn-shelfpick__tree { max-height: 340px; overflow: auto; border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); }

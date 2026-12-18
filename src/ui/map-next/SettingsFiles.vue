@@ -12,14 +12,15 @@ import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import { openAddMap } from './add-map'
 import { countText, formatName, roleName, stateText } from './entry-text'
 
-const props = defineProps<{ scene: string; focusLevel: string | null }>()
+/** shelfVersion 给了 = 地图库里这一版的只读文件树（M2：内容类只看，没有添加 / 下载 / 重新读取）。 */
+const props = defineProps<{ scene: string; focusLevel: string | null; shelfVersion?: string }>()
 const map = useMapStore()
 const toast = useToastStore()
-const cat = computed<MapCatalog | null>(() => map.mapContent(props.scene))
+const cat = computed<MapCatalog | null>(() => (props.shelfVersion ? map.versionContent(props.shelfVersion) : map.mapContent(props.scene)))
 const by = ref<'level' | 'kind'>('level')
 const failure = ref('')
 const busy = ref(false)
-const ro = computed(() => map.readOnly)
+const ro = computed(() => map.readOnly || !!props.shelfVersion)
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 const count = countText
 const groups = computed(() => {
@@ -66,8 +67,8 @@ onMounted(() => { void nextTick(() => document.querySelector(`[data-group-level=
         <button type="button" :aria-pressed="by === 'kind'" data-testid="set-by-kind" @click="by = 'kind'">按数据类别</button>
       </div>
       <span class="mn-setf__sp" />
-      <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" :title="ro ? '只读模式下不能添加' : undefined" data-testid="set-add-files" @click="addFiles"><Icon name="plus" :size="14" />添加文件…</button>
-      <button class="trpg-btn trpg-btn--small" type="button" :disabled="busy || !sourceIds.length && !total" data-testid="set-download-all" @click="downloadAll"><Icon name="download-simple" :size="14" />下载原始文件.zip</button>
+      <button v-if="!shelfVersion" class="trpg-btn trpg-btn--small" type="button" :disabled="ro" :title="ro ? '只读模式下不能添加' : undefined" data-testid="set-add-files" @click="addFiles"><Icon name="plus" :size="14" />添加文件…</button>
+      <button v-if="!shelfVersion" class="trpg-btn trpg-btn--small" type="button" :disabled="busy || !sourceIds.length && !total" data-testid="set-download-all" @click="downloadAll"><Icon name="download-simple" :size="14" />下载原始文件.zip</button>
     </div>
     <div v-if="!total" class="mn-setf__empty" data-testid="set-files-empty"><Icon name="file" :size="20" /><p>还没有文件</p><p class="trpg-field__hint">这张地图还没有底图或数据。</p></div>
     <ul v-else class="mn-setf__list">
@@ -81,7 +82,7 @@ onMounted(() => { void nextTick(() => document.querySelector(`[data-group-level=
             <span class="mn-setf__name" :title="e.name">{{ e.name }}</span>
             <span class="mn-setf__kind">{{ roleName(e) }} · {{ formatName(e) }}{{ count(e) ? ` · ${count(e)}` : '' }}</span>
             <span v-if="stateText(e)" class="mn-setf__state" :class="{ 'is-bad': e.state === 'error' || e.original === 'none' }" data-testid="set-file-state">{{ stateText(e) }}</span>
-            <MoreMenu v-if="entryMenu(e).length" :label="`${e.name} 的更多操作`" :items="entryMenu(e)" :testid="`set-file-menu-${e.key}`" @select="onMenu" />
+            <MoreMenu v-if="!shelfVersion && entryMenu(e).length" :label="`${e.name} 的更多操作`" :items="entryMenu(e)" :testid="`set-file-menu-${e.key}`" @select="onMenu" />
           </li>
         </ul>
       </li>

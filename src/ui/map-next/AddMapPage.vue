@@ -10,6 +10,7 @@ import { useLibViewStore } from '../../stores/libview'
 import type { AddIntent } from './import-flow'
 import ImportFilesTab from './ImportFilesTab.vue'
 import ImportLibraryTab from './ImportLibraryTab.vue'
+import ImportShelfTab from './ImportShelfTab.vue'
 import NewBlankPage from './NewBlankPage.vue'
 
 const props = defineProps<{ intent: AddIntent }>()
@@ -23,10 +24,10 @@ const family = computed(() => (campaign.workspace ? app.svc().rules.get(campaign
 const loaded = computed(() => !!lib.campaignLib)
 const hasLibrary = computed(() => (loaded.value ? mapLibraryTab(family.value, CODE_SETS[lib.campaignLib?.codeSet ?? '']?.format) : familyHasLibraryMaps(family.value)))
 onMounted(() => { if (!lib.campaignLib && !lib.loading) void lib.load(app.svc(), campaign.owner?.ownerKey ?? null) })
-type TabId = 'import' | 'blank' | 'library'
+type TabId = 'import' | 'blank' | 'shelf' | 'library'
 const tab = ref<TabId>(props.intent.tab === 'library' && !hasLibrary.value ? 'import' : props.intent.tab ?? 'import')
 watch(hasLibrary, (on) => { if (!on && tab.value === 'library') tab.value = 'import' })
-const tabs = computed<Array<{ value: TabId; label: string }>>(() => [{ value: 'import', label: '从文件导入' }, { value: 'blank', label: '新建空白图' }, ...(hasLibrary.value ? [{ value: 'library' as const, label: '从资料库选取' }] : [])])
+const tabs = computed<Array<{ value: TabId; label: string }>>(() => [{ value: 'import', label: '从文件导入' }, { value: 'blank', label: '新建空白图' }, { value: 'shelf', label: '从地图库选取' }, ...(hasLibrary.value ? [{ value: 'library' as const, label: '从资料库选取' }] : [])])
 </script>
 
 <template>
@@ -35,6 +36,7 @@ const tabs = computed<Array<{ value: TabId; label: string }>>(() => [{ value: 'i
       <button v-for="t in tabs" :key="t.value" class="mn-addmap__tab" :class="{ 'is-on': tab === t.value }" type="button" role="tab" :aria-selected="tab === t.value" :data-testid="`add-tab-${t.value}`" @click="tab = t.value">{{ t.label }}</button>
     </div>
     <ImportFilesTab v-if="tab === 'import'" :intent="intent" />
+    <ImportShelfTab v-else-if="tab === 'shelf'" :intent="intent" />
     <ImportLibraryTab v-else-if="tab === 'library'" :intent="intent" />
     <NewBlankPage v-else :atlas="intent.atlas ?? null" :parent="intent.parent ?? null" />
   </div>
