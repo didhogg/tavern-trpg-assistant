@@ -330,7 +330,8 @@ function F(e, t) {
 	return t ? typeof t == "string" ? e.map((e) => e + encodeURI(t.replace(/^\/+/, ""))) : t.type === "external" || t.url && !t.path ? t.url ? [t.url] : [] : t.path ? e.map((e) => e + encodeURI(t.path.replace(/^\/+/, ""))) : [] : [];
 }
 function I(e) {
-	return r(e).imageRoots ?? [];
+	let t = r(e);
+	return t.imageRoots ?? (t.kind === "brew" ? a(t.codeSet).imageRoots ?? [] : []);
 }
 function L(e, t) {
 	return F(I(e), t);
