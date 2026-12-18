@@ -37,9 +37,12 @@ export function useShelfSpace(): ComputedRef<MapSpace> {
     const scenes = new Map<string, SceneData[]>()
     for (const a of map.shelfAtlases) scenes.set(a._id, [])
     scenes.set(LOOSE_ID, [])
-    for (const s of view.scenes) { const a = atlasOfScene(view, s) ?? LOOSE_ID; (scenes.get(a) ?? scenes.get(LOOSE_ID)!).push(s) }
+    // 只列书架上真有这张图（有保存记录、没隐藏）的：地图库草稿里还没存的临时图不算
+    const shown = new Set(lib.shownBases.map((b) => b.map))
+    const own = view.scenes.filter((s) => shown.has(s._id))
+    for (const s of own) { const a = atlasOfScene(view, s) ?? LOOSE_ID; (scenes.get(a) ?? scenes.get(LOOSE_ID)!).push(s) }
     return {
-      kind: 'shelf', atlases: map.shelfAtlases.map((a) => ({ id: a._id, name: a.name })), scenes, all: view.scenes,
+      kind: 'shelf', atlases: map.shelfAtlases.map((a) => ({ id: a._id, name: a.name })), scenes, all: own,
       catalogOf: (id) => { const v = lib.baseOf(id)?.versions.at(-1); return v ? map.versionContent(v) : null },
     }
   })

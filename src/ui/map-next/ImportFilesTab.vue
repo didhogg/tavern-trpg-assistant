@@ -4,6 +4,7 @@
 //   取消 = 中断读取 + discardAnalysis，0 写入；失败整批退回，输入保留可重试；战役只读时整页灰禁。
 //   预览里用户的改动只改内存里的计划（plan-edit.ts 纯函数），落点表单一变就按新目标重新排一遍。
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { openSaveToShelf } from './tree-dialogs'
 import { atlasesOf, scenesIn } from '../../core/map/atlas'
 import type { ImportAnalysis } from '../../core/map/content/import'
 import { assign, rename, setPendingParent, unassign } from '../../core/map/content/plan-edit'
@@ -40,6 +41,10 @@ const analysis = shallowRef<ImportAnalysis | null>(null)
 const plan = shallowRef<ImportPlan | null>(null)
 let abort: AbortController | null = null
 let landed = false
+// 导入到地图库（M6）：整个导入先落在地图库草稿里，落好后接着进 D12 存到书架；没走到那一步（取消 / 关窗）就把写入口切回战役
+const toShelf = props.intent.target === 'shelf'
+let handedOff = false
+if (toShelf) map.beginShelfImport()
 
 // ───────── 放到哪里 ─────────
 const atlases = computed(() => atlasesOf(map.mapView))
@@ -183,6 +188,14 @@ async function confirm(): Promise<void> {
   try {
     const res = await map.placePlan(a, p)
     landed = true
+    if (toShelf) {
+      const ids = [...new Set(Object.values(res.maps))]
+      handedOff = true
+      if (res.problems.length) toast.push('info', res.problems.join('；'))
+      modal.pop()
+      openSaveToShelf(ids, '导入的地图', undefined, true)
+      return
+    }
     if (res.problems.length) toast.push('info', res.problems.join('；'))
     else toast.push('success', '已导入')
     modal.close(true)
@@ -201,7 +214,7 @@ async function cancel(): Promise<void> {
   if (modal.depth > 1) modal.pop(); else modal.close(true)
 }
 async function again(): Promise<void> { await dropAnalysis(); phase.value = 'idle'; failure.value = '' }
-onBeforeUnmount(() => { abort?.abort(); void dropAnalysis() })
+onBeforeUnmount(() => { abort?.abort(); void dropAnalysis(); if (toShelf && !handedOff) map.endShelfImport() })
 const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in document.createElement('input')
 </script>
 

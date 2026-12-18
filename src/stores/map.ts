@@ -81,7 +81,9 @@ export const useMapStore = defineStore('map', () => {
   const campaignLocal = computed(() => (inCampaign.value && ownerKey.value ? mapViewOf(ownerKey.value) : null))
   /** 开着战役 = 只编辑本战役（唯一画布）；没开战役 = 地图库书架页（P8-L1 重构：不再有双空间切换）。
    *  地图库空间在内部只给「没开战役时往书架导入」用：导进地图库的内部工作区、马上存成库里的原始版本，界面上不显示画布。 */
-  const space = computed<'campaign' | 'library'>(() => (inCampaign.value ? 'campaign' : 'library'))
+  /** 「导入到地图库」进行中（设计 M6）：开着战役也临时把地图写入口切到地图库草稿，导入的图落在草稿里，再走 D12 存到书架，战役不受影响。 */
+  const shelfImport = ref(false)
+  const space = computed<'campaign' | 'library'>(() => (inCampaign.value && !shelfImport.value ? 'campaign' : 'library'))
   watch(space, (sp) => { if (sp === 'library' && !lib.work) void lib.loadWork().catch((e: unknown) => console.error('[trpg-assistant] 读地图库草稿失败', e)) }, { immediate: true })
   const stored = computed(() => (space.value === 'library' ? lib.work?.map : campaign.workspace?.data.map) as Record<string, unknown> | undefined)
   // 底本版本 + 本分支修正 + 本分支新建 → 地图块（P8-L0 §3）；没引用底本的旧存档原样交回，和以前一模一样
@@ -878,6 +880,21 @@ export const useMapStore = defineStore('map', () => {
   /** 删图影响（确认弹窗用）。 */
   const deleteImpact = (id: string) => deleteImpactOf(scenes.value, read.value.view.positions, id)
 
+  function beginShelfImport(): void {
+    if (readOnly.value) throw new Error('插件在另一个窗口里已打开，这个窗口只能查看，不能导入')
+    shelfImport.value = true
+    if (!lib.work) void lib.loadWork().catch((e: unknown) => console.error('[trpg-assistant] 读地图库草稿失败', e))
+  }
+  /** 导入到地图库结束：草稿里这次导入的图去掉（存好了的已在书架，取消的就丢掉），写入口切回战役。 */
+  function endShelfImport(discard: readonly string[] = []): void {
+    if (shelfImport.value && discard.length) {
+      let next: Record<string, unknown> = (isObject(raw.value) ? raw.value : {}) as Record<string, unknown>
+      for (const id of discard) if (next.scenes && Array.isArray(next.scenes) && (next.scenes as Array<{ _id?: string }>).some((x) => x._id === id)) next = deleteScene(next, id).map
+      write(() => next)
+    }
+    shelfImport.value = false
+  }
+
   /**
    * 删图（D13-A，只删当前战役这一份，不动书架、别的战役、历史存档）：默认下级上移一级、队伍在这张图上 → 变「还没放」，上移的下级逐张交官方洗；
    * withChildren = 连下级一起删；saveFirst = 删之前先把要删的图存到地图库（同名地图集沿用，没有就新建；重复的另存），存不成功就整个中止，一张都不删。
@@ -1342,7 +1359,7 @@ export const useMapStore = defineStore('map', () => {
   // 旧存档里「书架引用 + 补丁」的图：开战役 / 读档后在后台转成本战役自己的独立图（P8-3 3A，设计 §5.4 M7）：静默、不弹窗、不挂横幅。
   // 版本读得到的整份变独立（修改带着），转完存档里不再有这些引用，再开不重复；缺底本的原样留着引用和补丁（不丢修改），行前 [!] 走 M7。只读窗口不写。
   let detaching = false
-  watch(() => (inCampaign.value && stored.value !== undefined ? `${ownerKey.value}|${refsOf(stored.value).map((r) => r.version).join('|')}` : ''), (key) => {
+  watch(() => (space.value === 'campaign' && stored.value !== undefined ? `${ownerKey.value}|${refsOf(stored.value).map((r) => r.version).join('|')}` : ''), (key) => {
     if (!key || detaching || readOnly.value || !refsOf(stored.value).length) return
     detaching = true
     void overlay.detachFromShelf()
@@ -1458,7 +1475,7 @@ export const useMapStore = defineStore('map', () => {
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
-    deleteImpact, remove, shelfSave, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
+    deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,

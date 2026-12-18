@@ -27,7 +27,8 @@ onMounted(() => { if (!lib.campaignLib && !lib.loading) void lib.load(app.svc(),
 type TabId = 'import' | 'blank' | 'shelf' | 'library'
 const tab = ref<TabId>(props.intent.tab === 'library' && !hasLibrary.value ? 'import' : props.intent.tab ?? 'import')
 watch(hasLibrary, (on) => { if (!on && tab.value === 'library') tab.value = 'import' })
-const tabs = computed<Array<{ value: TabId; label: string }>>(() => [{ value: 'import', label: '从文件导入' }, { value: 'blank', label: '新建空白图' }, { value: 'shelf', label: '从地图库选取' }, ...(hasLibrary.value ? [{ value: 'library' as const, label: '从资料库选取' }] : [])])
+const toShelf = props.intent.target === 'shelf'
+const tabs = computed<Array<{ value: TabId; label: string }>>(() => toShelf ? [{ value: 'import', label: '导入到地图库' }] : [{ value: 'import', label: '从文件导入' }, { value: 'blank', label: '新建空白图' }, { value: 'shelf', label: '从地图库选取' }, ...(hasLibrary.value ? [{ value: 'library' as const, label: '从资料库选取' }] : [])])
 </script>
 
 <template>

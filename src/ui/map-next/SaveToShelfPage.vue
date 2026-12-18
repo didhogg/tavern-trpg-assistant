@@ -2,7 +2,7 @@
 // D12「存到地图库」（设计 §5.4 M4）：单张 / 整集 / 多张同一页。绝不静默更新：有可更新的书架图就列出来让用户选「更新 / 另存为新地图 / 跳过」；
 //   默认不带队伍位置、棋子状态、跑团记录、当前视野（它们不属于一张图的内容）；取消 0 写入，失败整批回退并保留选择可重试。
 //   界面只说「更新」，不出现「版本」二字（版本专指层级版本）；数据层每次追加一份、旧的不删。
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { atlasOfScene } from '../../core/map/atlas'
 import type { SaveCandidate, SaveDecision, SaveItem, SaveRow } from '../../core/map/library/save'
 import { useMapStore } from '../../stores/map'
@@ -14,7 +14,7 @@ import SelectField from '../kit/SelectField.vue'
 import { NAME_MAX, NEW_ATLAS } from './new-blank'
 import { READ_ONLY_TIP } from './texts'
 
-const props = defineProps<{ scenes: string[]; /** 整集存时：campaign 地图集名（新建书架地图集默认用它）。 */ atlasName?: string }>()
+const props = defineProps<{ scenes: string[]; /** 整集存时：campaign 地图集名（新建书架地图集默认用它）。 */ atlasName?: string; /** 从「导入到地图库」来：这些图现在在地图库草稿里，页面关掉（存好 / 取消）就从草稿清掉，写入口切回战役。 */ fromImport?: boolean }>()
 const map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()
@@ -29,6 +29,7 @@ const withNotes = ref(true)
 const atlasChoice = ref<string>(NEW)
 const newAtlasName = ref(props.atlasName ?? '')
 const nameOf = (id: string): string => map.scenes.find((s) => s._id === id)?.name ?? ''
+onBeforeUnmount(() => { if (props.fromImport) map.endShelfImport(props.scenes) })
 const firstName = computed(() => nameOf(props.scenes[0] ?? ''))
 const atlasOptions = computed(() => [...map.shelfAtlases.map((a) => ({ value: a._id, label: a.name })), { value: NEW, label: '＋ 新建地图集…' }])
 const labelOf = (v: string, opts: Array<{ value: string; label: string }>): string => opts.find((o) => o.value === v)?.label ?? ''
