@@ -8,7 +8,7 @@ import MapCrumb from './MapCrumb.vue'
 import MapSearchBox from './MapSearchBox.vue'
 import type { Tier } from './layout'
 import { useMapNav } from './nav'
-import { openNewBlank } from './open-new-blank'
+import { openAddMap } from './add-map'
 import { ADD_MAP, EYE_TIP, READ_ONLY_TIP } from './texts'
 
 const props = defineProps<{ tier: Tier }>()
@@ -36,7 +36,7 @@ defineExpose({ closeSearch, isSearching: () => searching.value })
         <MapSearchBox v-if="tier === 'wide'" ref="box" :tier="tier" />
         <button v-else class="mn-iconbtn" type="button" aria-label="搜索" title="搜索" data-testid="map-search-open" @click="openSearch"><Icon name="magnifying-glass" :size="16" /></button>
         <button class="mn-ghost" type="button" disabled :title="EYE_TIP" :aria-label="`视野：${sightLabel()}（${EYE_TIP}）`" data-testid="map-eye"><Icon :name="map.local?.sight === 'limited' ? 'eye-slash' : 'eye'" :size="16" /><span v-if="tier !== 'narrow'">{{ sightLabel() }}</span><Icon name="caret-down" :size="12" /></button>
-        <button class="mn-add" type="button" :disabled="map.readOnly" :title="map.readOnly ? READ_ONLY_TIP : ADD_MAP" :aria-label="ADD_MAP" data-testid="map-top-new" @click="openNewBlank({ atlas: map.atlasId })"><Icon name="plus" :size="16" /><span v-if="tier === 'wide'">{{ ADD_MAP }}</span></button>
+        <button class="mn-add" type="button" :disabled="map.readOnly" :title="map.readOnly ? READ_ONLY_TIP : ADD_MAP" :aria-label="ADD_MAP" data-testid="map-top-new" @click="openAddMap({ atlas: map.atlasId })"><Icon name="plus" :size="16" /><span v-if="tier === 'wide'">{{ ADD_MAP }}</span></button>
       </div>
     </template>
     <template v-else>

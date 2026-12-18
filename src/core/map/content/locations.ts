@@ -89,7 +89,7 @@ export const serviceReader = (protocol: string): string => READERS.find((r) => r
  * 在线服务建一条按需读的来源（没有原件表），状态如实写。
  * 地址里带临时授权 / 密钥（secretsIn）：在线文件照样取一次，但来源不记这个地址（只留原件），problems 写明；在线服务没有原件可留 = 拒收，要改用本机凭据。
  */
-export async function analyzeLocation(svc: MapContentService, loc: SourceLocation, access: LocationAccess, onStep?: (step: string, done: number, total: number) => void, signal?: AbortSignal): Promise<ImportAnalysis> {
+export async function analyzeLocation(svc: MapContentService, loc: SourceLocation, access: LocationAccess, onStep?: (step: string, done: number, total: number) => void, signal?: AbortSignal, onFail?: (added: string[]) => Promise<void>): Promise<ImportAnalysis> {
   if (loc.kind === 'service') {
     checkLocation(loc)
     const reader = serviceReader(loc.protocol)
@@ -118,7 +118,7 @@ export async function analyzeLocation(svc: MapContentService, loc: SourceLocatio
     const d = await fetchDeps(svc, loc, inputs, access, signal)
     inputs = d.inputs; early.push(...d.added); extra.push(...d.problems)
   }
-  const a = await analyzeImport(svc, inputs, onStep, signal)
+  const a = await analyzeImport(svc, inputs, onStep, signal, onFail)
   const url = loc.kind === 'url' ? loc.url : ''
   const secrets = url ? secretsIn(url) : []
   if (secrets.length) extra.unshift(`在线文件「${shownUrl(url)}」的地址带了临时授权或密钥（${secrets.map((x) => x.param).join('、')}），没有记下这个地址，只保存了原件；要能重新下载请改用本机凭据`)

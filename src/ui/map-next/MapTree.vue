@@ -12,7 +12,9 @@ import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import { planDrop, zoneOf, type DropPlan, type DropTarget, type Zone } from './drop-plan'
 import { useMapNav } from './nav'
+import { openAddMap } from './add-map'
 import { openNewBlank } from './open-new-blank'
+import { openSettings } from './open-settings'
 import { ancestorsOf, defaultOpenAtlas, indentOf, LOOSE_ID, treeRows, type TreeRow } from './tree-model'
 import { openEditAtlas, openMoveAtlas, openMoveParent } from './tree-dialogs'
 import { closedScene, initialised, openAtlas, showScene, toggleAtlas, toggleScene } from './tree-state'
@@ -57,6 +59,7 @@ function atlasMenu(r: Extract<TreeRow, { kind: 'atlas' }>): MenuItem[] {
   const ro = map.readOnly
   return [
     { key: 'edit-atlas', label: '编辑名称与简介…', icon: 'pencil-simple', disabled: ro, reason: ro ? READ_ONLY_TIP : undefined },
+    { key: 'import-in-atlas', label: '导入到此集…', icon: 'upload-simple', disabled: ro, reason: ro ? READ_ONLY_TIP : undefined },
     { key: 'new-in-atlas', label: '新建空白地图…', icon: 'plus', disabled: ro, reason: ro ? READ_ONLY_TIP : undefined },
   ].map((m) => ({ ...m, key: `${m.key}:${r.id}` }))
 }
@@ -66,6 +69,8 @@ function sceneMenu(r: Extract<TreeRow, { kind: 'scene' }>): MenuItem[] {
   const ro = map.readOnly
   const reason = ro ? READ_ONLY_TIP : undefined
   return [
+    { key: `settings:${r.id}`, label: '地图设置…', icon: 'gear' },
+    { key: `import-in-scene:${r.id}`, label: '导入到此图…', icon: 'upload-simple', disabled: ro, reason },
     { key: `new-child:${r.id}`, label: '新建子地图…', icon: 'plus', disabled: ro, reason },
     { key: `tidy:${r.id}`, label: '整理层级位置', icon: 'arrows-down-up', disabled: ro, reason, children: [
       { key: `reparent:${r.id}`, label: '改上级…', disabled: ro || noParent(r.id), reason: ro ? reason : noParent(r.id) ? NO_PARENT_TIP : undefined },
@@ -73,11 +78,18 @@ function sceneMenu(r: Extract<TreeRow, { kind: 'scene' }>): MenuItem[] {
     ] },
   ]
 }
+function levelMenu(r: Extract<TreeRow, { kind: 'level' }>): MenuItem[] {
+  return [{ key: `settings-level:${r.scene}|${r.id}`, label: '地图设置（本层与文件）…', icon: 'gear' }]
+}
 function onMenu(key: string): void {
   const [op, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
+  if (op === 'settings') { openSettings({ scene: id }); return }
+  if (op === 'settings-level') { const [sc, lv] = id.split('|'); openSettings({ scene: sc!, level: lv!, tab: 'files' }); return }
   if (map.readOnly) return
   if (op === 'edit-atlas') openEditAtlas(id)
   else if (op === 'new-in-atlas') openNewBlank({ atlas: id })
+  else if (op === 'import-in-atlas') openAddMap({ atlas: id === LOOSE_ID ? null : id })
+  else if (op === 'import-in-scene') openAddMap({ scene: id })
   else if (op === 'new-child') { const s = sceneById(id); openNewBlank({ atlas: s ? (atlasOfId(id) === LOOSE_ID ? null : atlasOfId(id)) : map.atlasId, parent: id }) }
   else if (op === 'reparent') { if (!noParent(id)) openMoveParent(id) }
   else if (op === 'to-atlas') openMoveAtlas(id)
@@ -212,9 +224,10 @@ const rowStyle = (depth: number) => ({ paddingLeft: `${4 + indentOf(depth) * 12}
         <IssuePopover v-if="levelIssues(r.scene, r.id, r.name).length" :title="r.name" :issues="levelIssues(r.scene, r.id, r.name)" :test-id="`map-issue-level-${r.id}`" :size="13" />
         <button class="mn-tree__main" type="button" :title="r.name" :data-testid="`map-level-main-${r.id}`" @click="pickLevel(r.scene, r.id)">
           <Icon name="stack" :size="14" /><span class="mn-tree__name">{{ r.name }}</span>
-          <em v-if="factsOf(r.scene)?.levels.get(r.id)" class="mn-tree__meta" data-testid="map-level-share">{{ factsOf(r.scene)!.levels.get(r.id) }}份</em>
           <i v-if="map.current?._id === r.scene && map.level?._id === r.id" class="mn-tree__dot" aria-hidden="true" />
         </button>
+        <button v-if="factsOf(r.scene)?.levels.get(r.id)" class="mn-tree__meta mn-tree__share" type="button" title="查看这一层的文件与数据" :data-testid="`map-level-share-${r.id}`" @click="openSettings({ scene: r.scene, level: r.id, tab: 'files' })">{{ factsOf(r.scene)!.levels.get(r.id) }}份</button>
+        <MoreMenu :label="`${r.name} 的更多操作`" :items="levelMenu(r)" :testid="`map-level-menu-${r.id}`" @select="onMenu" />
       </div>
     </template>
     <Teleport :to="portalTarget" :disabled="!portalTarget">

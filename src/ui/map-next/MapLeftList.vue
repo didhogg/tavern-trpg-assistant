@@ -8,7 +8,7 @@ import Icon from '../kit/Icon.vue'
 import type { SceneData } from '../../core/map/data'
 import MapFeatureList from './MapFeatureList.vue'
 import MapTree from './MapTree.vue'
-import { openNewBlank } from './open-new-blank'
+import { openAddMap } from './add-map'
 import { NO_MAPS, READ_ONLY_TIP } from './texts'
 
 const emit = defineEmits<{ picked: [] }>()
@@ -34,7 +34,7 @@ function toggleAll(): void {
         <button class="mn-left__tab" type="button" role="tab" :aria-selected="tab === 'maps'" :aria-current="tab === 'maps' ? 'true' : undefined" data-testid="map-left-tab-maps" @click="tab = 'maps'">地图</button>
         <button class="mn-left__tab" type="button" role="tab" :aria-selected="tab === 'features'" :aria-current="tab === 'features' ? 'true' : undefined" data-testid="map-left-tab-features" @click="tab = 'features'">要素</button>
       </div>
-      <button class="mn-iconbtn" type="button" aria-label="添加地图" :title="map.readOnly ? READ_ONLY_TIP : '添加地图'" :disabled="map.readOnly" data-testid="map-left-new" @click="openNewBlank({ atlas: map.atlasId })"><Icon name="plus" :size="16" /></button>
+      <button class="mn-iconbtn" type="button" aria-label="添加地图" :title="map.readOnly ? READ_ONLY_TIP : '添加地图'" :disabled="map.readOnly" data-testid="map-left-new" @click="openAddMap({ atlas: map.atlasId })"><Icon name="plus" :size="16" /></button>
     </div>
     <MapFeatureList v-if="tab === 'features'" />
     <template v-else>

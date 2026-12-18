@@ -12,6 +12,8 @@ import { useMapNav } from './nav'
 import Icon from '../kit/Icon.vue'
 import { THIN_OVER, areaLook, colorMap, extentOf, lineLook, padExtent, pointLook, ringsOf, thin } from './vector'
 import { DotCanvas } from './dot-canvas'
+import { openAddMap } from './add-map'
+import { openSettings } from './open-settings'
 import { attachToolCanvas, type ToolCanvas } from './tool-canvas'
 import { attachPartyCanvas, type PartyCanvas } from './party-canvas'
 
@@ -277,7 +279,10 @@ onBeforeUnmount(() => { token++; clearTimeout(slowTimer); clearTimeout(saveTimer
         <Icon name="warning" :size="24" />
         <strong>{{ phase === 'file-missing' ? '底图文件找不到或已损坏' : '底图加载失败' }}</strong>
         <span>{{ phase === 'net-failed' ? '网络已断开或地址暂不可访问' : '请检查文件是否仍在本机' }}{{ kept ? `（本图已存的 ${kept} 个地点与笔记完好）` : '' }}</span>
-        <button v-if="phase === 'net-failed'" class="trpg-btn" type="button" data-testid="map-canvas-retry" @click="load()">重试加载</button>
+        <div class="mn-card__acts">
+          <button v-if="phase === 'net-failed'" class="trpg-btn" type="button" data-testid="map-canvas-retry" @click="load()">重试加载</button>
+          <button class="trpg-btn" type="button" data-testid="map-canvas-change-base" @click="openSettings({ scene: props.scene._id, level: props.level._id })">更换底图…</button>
+        </div>
       </div>
     </div>
     <div v-if="phase === 'unsupported'" class="mn-canvas__fail" data-testid="map-canvas-unsupported">
@@ -285,6 +290,10 @@ onBeforeUnmount(() => { token++; clearTimeout(slowTimer); clearTimeout(saveTimer
         <Icon name="stack" :size="24" />
         <strong>暂不支持在画布直接显示</strong>
         <span>原始文件已完整保留</span>
+        <div class="mn-card__acts">
+          <button class="trpg-btn" type="button" data-testid="map-canvas-view-files" @click="openSettings({ scene: props.scene._id, level: props.level._id, tab: 'files' })">查看文件与数据…</button>
+          <button class="trpg-btn" type="button" :disabled="map.readOnly" data-testid="map-canvas-add-base" @click="openAddMap({ scene: props.scene._id, level: props.level._id })">添加底图…</button>
+        </div>
       </div>
     </div>
   </div>

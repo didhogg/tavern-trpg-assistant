@@ -38,6 +38,23 @@ const only = (a: ImportAnalysis, ids: string[]): ImportAnalysis => ({ ...a, docs
 
 const empty = (): ImportPlan => ({ atlases: [], maps: [], levels: [], puts: [] })
 
+describe('不同图的层级编号相同（空白图的默认层都叫同一个编号）', () => {
+  const twin = readMap({ folders: [atlasFolder('AT1', '既有')], scenes: [
+    { _id: 'SA', name: '甲', folder: 'AT1', levels: [{ _id: 'defaultLevel0000', name: '一层' }], flags: {} },
+    { _id: 'SB', name: '乙', folder: 'AT1', levels: [{ _id: 'defaultLevel0000', name: '一层' }], flags: {} },
+  ] }).view
+  it('放进甲的底图不会显示在乙的同名层上；两张图各安排一张底图不互相冲突', () => {
+    const a = analysis()
+    let p = assign(a, empty(), twin, 'IA', { kind: 'level', map: { id: 'SA' }, level: { id: 'defaultLevel0000' } })
+    const v = planView(a, p, twin)
+    const levelsOf = (name: string) => v.atlases[0]!.tree.map((n) => n.item).find((m) => m.name === name)!.levels
+    expect(levelsOf('甲')[0]!.base).toBe('IA')
+    expect(levelsOf('乙')[0]!.base).toBeNull()
+    p = assign(a, p, twin, 'IB', { kind: 'level', map: { id: 'SB' }, level: { id: 'defaultLevel0000' } })
+    expect(validatePlan(a, p, twin)).toEqual([])
+  })
+})
+
 describe('调整放置计划', () => {
   it('图片拖到地图集 = 新图一层；再拖一张到这张图 = 加一层；拖到已有图的层 = 换底图', () => {
     const a = analysis()

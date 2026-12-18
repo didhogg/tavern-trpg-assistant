@@ -6,6 +6,7 @@ import { baseOf } from '../../core/map/base'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import { useMapTools } from './tools'
+import { openAddMap } from './add-map'
 
 const map = useMapStore()
 const tools = useMapTools()
@@ -44,7 +45,7 @@ async function rebuild(): Promise<void> {
     <p v-if="fnText" class="mn-notice" data-testid="map-notice-filename"><Icon name="info" :size="14" />检测到文件名标注 {{ fnText }}<button class="mn-notice__btn" type="button" data-testid="map-notice-filename-apply" @click="tools.applyFilenameGrid()">一键套用</button></p>
     <p v-if="strokeHint" class="mn-notice" data-testid="map-notice-stroke"><Icon name="info" :size="14" />{{ strokeHint }}</p>
     <p v-if="measureHint" class="mn-notice" data-testid="map-notice-measure"><Icon name="ruler" :size="14" />{{ measureHint }}<button v-if="!tools.snapAvail" class="mn-notice__btn" type="button" data-testid="map-notice-calibrate" @click="tools.select('grid')">去校准</button></p>
-    <p v-if="dataOnly" class="mn-notice" data-testid="map-notice-data"><Icon name="info" :size="14" />仅数据画布（共 {{ dataCount }} 份数据）</p>
+    <p v-if="dataOnly" class="mn-notice" data-testid="map-notice-data"><Icon name="info" :size="14" />仅数据画布（共 {{ dataCount }} 份数据）<button v-if="!map.readOnly && map.current && map.level" class="mn-notice__btn" type="button" data-testid="map-notice-add-base" @click="openAddMap({ scene: map.current._id, level: map.level._id })">添加底图…</button></p>
     <p v-if="needBuild.length" class="mn-notice is-warn" data-testid="map-notice-cache">
       <Icon name="warning" :size="14" /><span>{{ busy ? '正在重新读取…' : failed ? `读取失败：${failed}` : '部分原始图层需要重新读取后才能在画布显示' }}</span>
       <button class="mn-notice__btn" type="button" :disabled="busy" data-testid="map-notice-rebuild" @click="rebuild">重新读取数据</button>

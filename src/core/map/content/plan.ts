@@ -226,7 +226,7 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
       if (!images.has(d.id)) { out.push(`${what}不是能当底图的图片`); continue }
       const s = scenes.get(put.map.id)
       if (!s || !levelsOf(s).some((x) => x._id === put.level.id)) { out.push(`${what}要当底图的层级不存在`); continue }
-      const k = `id:${put.level.id}`
+      const k = `id:${put.map.id}/${put.level.id}` // 层级编号只在自己的图里唯一（空白图的默认层编号都一样）
       if (baseOn.has(k)) out.push(`${what}：这一层已经安排了别的底图（同一层不能换两次）`)
       baseOn.add(k)
       continue
@@ -291,7 +291,7 @@ export function planView(a: ImportAnalysis, plan: ImportPlan, view: MapView): Pl
   const levelView = (map: Ref) => (l: PlanLevel): PlanLevelView => ({ ref: { key: l.key }, name: l.name, pending: !l.native, base: l.base ?? null, uvtt: l.uvtt ?? null, native: l.native ?? null, data: dataOn(map, { key: l.key }) })
   const existing = (s: SceneData): PlanMapView => {
     const ref = { id: s._id }
-    const own = levelsOf(s).map((l): PlanLevelView => ({ ref: { id: l._id }, name: l.name ?? '', pending: false, base: plan.puts.find((x) => x.as === 'base' && x.level.id === l._id)?.source ?? null, uvtt: null, native: null, data: dataOn(ref, { id: l._id }) }))
+    const own = levelsOf(s).map((l): PlanLevelView => ({ ref: { id: l._id }, name: l.name ?? '', pending: false, base: plan.puts.find((x) => x.as === 'base' && x.map.id === s._id && x.level.id === l._id)?.source ?? null, uvtt: null, native: null, data: dataOn(ref, { id: l._id }) }))
     return { id: refStr(ref), parent: parentOf(s) ? `id:${parentOf(s)}` : null, name: s.name, ref, pending: false, fvtt: null, levels: [...own, ...plan.levels.filter((l) => !isKey(l.map) && l.map.id === s._id).map(levelView(ref))], data: dataOn(ref, null) }
   }
   const pending = (m: PlanMap): PlanMapView => {

@@ -150,7 +150,7 @@ export function assign(a: ImportAnalysis, plan: ImportPlan, view: MapView, sourc
       return p
     }
     if (isKey(target.map)) throw new Error('目标层级不在这张图上')
-    if (p.puts.some((x) => x.as === 'base' && x.level.id === lv.id)) throw new Error('这一层已经安排了别的底图')
+    if (p.puts.some((x) => x.as === 'base' && x.map.id === (target.map as { id: string }).id && x.level.id === lv.id)) throw new Error('这一层已经安排了别的底图')
     p.puts.push({ source, as: 'base', map: target.map, level: { id: lv.id } })
     return p
   }

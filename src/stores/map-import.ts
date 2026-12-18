@@ -69,12 +69,29 @@ export function useMapImport(d: Deps) {
 
   /** 第一步：分析。原件这一步进资产库（落地时没分配的、放弃导入时会清掉这一批新存的），存档还没写。 */
   let active: AbortController | null = null
-  async function analyzeFiles(inputs: readonly ImportInput[]): Promise<ImportAnalysis> {
+  /** 分析中途出错 / 取消：这一批新存的原件里没人引用的清掉（和放弃导入同一规则）。 */
+  async function dropFresh(added: string[]): Promise<void> {
+    const snap = d.snapshot()
+    const used = collectOriginalHashes(snap, collectAssetHashes(snap))
+    const drop = added.filter((h) => !used.has(h))
+    if (drop.length) await d.discard(drop)
+  }
+  /** 外面给的取消信号 → 这次分析自己的取消（已经取消过的信号一进来就取消）。 */
+  function linkAbort(ctl: AbortController, outer?: AbortSignal): () => void {
+    if (!outer) return () => undefined
+    if (outer.aborted) { ctl.abort(); return () => undefined }
+    const on = (): void => ctl.abort()
+    outer.addEventListener('abort', on, { once: true })
+    return () => outer.removeEventListener('abort', on)
+  }
+  /** signal：2A 添加工作台的「取消」，分析中点取消 = 中断读取（原件已存的清理走 discardAnalysis，由调用方在拿到结果前不需要）。 */
+  async function analyzeFiles(inputs: readonly ImportInput[], signal?: AbortSignal): Promise<ImportAnalysis> {
     const svc = d.svc()
     if (!svc) throw new Error('这个环境没有地图读取后台线程')
     if (active) throw new Error('正在读取另一批原件')
-    active = new AbortController()
-    try { return await analyzeImport(svc, inputs, (step, done, total) => { progress.value = { step, done, total } }, active.signal) } finally { active = null; progress.value = null }
+    const ctl = (active = new AbortController())
+    const unlink = linkAbort(ctl, signal)
+    try { return await analyzeImport(svc, inputs, (step, done, total) => { progress.value = { step, done, total } }, ctl.signal, dropFresh) } finally { unlink(); active = null; progress.value = null }
   }
 
   /**
@@ -82,13 +99,14 @@ export function useMapImport(d: Deps) {
    * access = 怎么联网 / 怎么取资料库：默认用浏览器联网（content/net.ts）和这里登记的资料库取法（Deps.library）；测试可以整份换掉。
    * 拿不到数据抛 AccessError，和「没有读取器」分开。
    */
-  async function analyzeFrom(loc: SourceLocation, access?: LocationAccess): Promise<ImportAnalysis> {
+  async function analyzeFrom(loc: SourceLocation, access?: LocationAccess, signal?: AbortSignal): Promise<ImportAnalysis> {
     const svc = d.svc()
     if (!svc) throw new Error('这个环境没有地图读取后台线程')
     if (active) throw new Error('正在读取另一批原件')
-    active = new AbortController()
+    const ctl = (active = new AbortController())
+    const unlink = linkAbort(ctl, signal)
     const via: LocationAccess = access ?? { ...browserNet(), ...(d.library ? { library: d.library } : {}) }
-    try { return await analyzeLocation(svc, loc, via, (step, done, total) => { progress.value = { step, done, total } }, active.signal) } finally { active = null; progress.value = null }
+    try { return await analyzeLocation(svc, loc, via, (step, done, total) => { progress.value = { step, done, total } }, ctl.signal, dropFresh) } finally { unlink(); active = null; progress.value = null }
   }
 
   /** 这批里新存、而地图段里没人引用的原件哈希（落地后 / 放弃时清掉它们）。 */

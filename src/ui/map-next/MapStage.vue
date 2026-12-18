@@ -17,8 +17,9 @@ import MapToolPill from './MapToolPill.vue'
 import ToolBench from './ToolBench.vue'
 import { useMapTools } from './tools'
 import { scaleText, type ScaleKind, type Tier, BREAK_SCALE_SHORT } from './layout'
-import { openNewBlank } from './open-new-blank'
-import { ADD_MAP, ADD_MAP_SUB, BLANK_SUB, BLANK_TITLE, LOCATE_TIP, NO_BASE_TIP, READ_ONLY_LINES, READ_ONLY_TIP } from './texts'
+import { openAddMap } from './add-map'
+import { openSettings } from './open-settings'
+import { ADD_BASE, ADD_BASE_SUB, ADD_MAP, ADD_MAP_SUB, LOCATE_TIP, NO_BASE_TIP, READ_ONLY_LINES, READ_ONLY_TIP } from './texts'
 
 const props = defineProps<{ tier: Tier; width: number; mode: 'none' | 'blank' | 'base'; toolCollapsed: boolean }>()
 defineEmits<{ toggleTools: [] }>()
@@ -33,6 +34,10 @@ const hasVec = computed(() => { const i = map.featureItems; return i.regions.len
 /** 视口可缩放：底图就绪 / 仅数据矢量已居中 / 底图失败但画布仍有可画要素。 */
 const viewportReady = computed(() => canvasOn.value && ((phase.value === 'ready' && (hasVec.value || (!!map.level && baseOf(map.level).kind === 'image'))) || ((phase.value === 'file-missing' || phase.value === 'net-failed') && hasVec.value)))
 const noBase = computed(() => props.mode !== 'base')
+/** C5 整张图空白 / C6 多层图里这一层空白：C6 的标题写层级名，设计 D04。 */
+const multi = computed(() => map.levels.length >= 2 && !!map.level)
+const blankTitle = computed(() => (multi.value ? `为「${map.level!.name ?? ''}」添加底图或数据` : ADD_BASE))
+const blankSub = computed(() => (multi.value ? '也可以从右下切到其他层级' : ADD_BASE_SUB))
 
 const scaleKind = computed<ScaleKind>(() => {
   if (props.mode !== 'base') return { kind: 'none' }
@@ -58,10 +63,14 @@ const zoomBtns = computed(() => [
   <div class="mn-stage" data-testid="map-stage" :data-mode="mode" :data-bench="tier === 'narrow' && tools.active && tools.benchOpen ? 'float' : undefined">
     <div v-if="mode !== 'base'" class="mn-stage__center">
       <template v-if="mode === 'none'">
-        <MapCard icon="map-trifold" :title="ADD_MAP" :sub="ADD_MAP_SUB" :disabled="map.readOnly" :reason="READ_ONLY_TIP" testid="map-card-add" @pick="openNewBlank()" />
+        <MapCard icon="map-trifold" :title="ADD_MAP" :sub="ADD_MAP_SUB" :disabled="map.readOnly" :reason="READ_ONLY_TIP" testid="map-card-add" @pick="openAddMap()" />
         <p v-if="map.readOnly" class="mn-lock" data-testid="map-readonly-note"><Icon name="lock" :size="14" /><span><span v-for="s in READ_ONLY_LINES" :key="s" class="mn-lock__s">{{ s }}</span></span></p>
       </template>
-      <MapCard v-else static icon="map-trifold" :title="BLANK_TITLE" :sub="BLANK_SUB" testid="map-blank-hint" />
+      <template v-else>
+        <MapCard icon="upload-simple" :title="blankTitle" :sub="blankSub" :disabled="map.readOnly || !map.current" :reason="READ_ONLY_TIP" testid="map-blank-hint" @pick="map.current && openAddMap({ scene: map.current._id, level: map.level?._id ?? null })" />
+        <button v-if="map.current" class="mn-stage__link" type="button" data-testid="map-blank-settings" @click="openSettings({ scene: map.current._id, level: map.level?._id ?? null })">或在地图设置中管理</button>
+        <p v-if="map.readOnly" class="mn-lock" data-testid="map-readonly-note"><Icon name="lock" :size="14" /><span><span v-for="s in READ_ONLY_LINES" :key="s" class="mn-lock__s">{{ s }}</span></span></p>
+      </template>
     </div>
     <MapCanvas v-if="canvasOn && map.current && map.level" :key="map.current._id" ref="canvas" :scene="map.current" :level="map.level" @zoom="zoom = $event" @phase="phase = $event" />
     <MapToolPill :collapsed="toolCollapsed" :narrow="tier === 'narrow'" @toggle="$emit('toggleTools')" />

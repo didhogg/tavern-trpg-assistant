@@ -7,8 +7,9 @@ export const NO_PARENT_TIP = '本集无其他可选上级'
 /** R0：写入类方框下方的 1 行提示 */
 export const READ_ONLY_LINES = ['插件在另一个窗口里已打开，', '这个窗口只能查看，不能新建或修改。'] as const
 // C5 空白图（1A/1B 静默方框）
-export const BLANK_TITLE = '这张地图还没有底图'
-export const BLANK_SUB = '后续单元可在此添加底图或地图数据'
+/** 2A 起 C5 / C6 变成可点主方框（设计 D04）：点整卡进添加工作台并预填本图本层。 */
+export const ADD_BASE = '添加底图或数据'
+export const ADD_BASE_SUB = '导入图片或地图文件，也可以粘贴在线地址'
 export const NOT_PLACED_BLANK = '尚未放置（暂无底图）'
 export const NOT_PLACED = '尚未放置'
 export const NEARBY_EMPTY = '当前地图还没有地点与数据'

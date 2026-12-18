@@ -49,10 +49,22 @@ async function atStep<T>(step: string, run: () => Promise<T>, signal?: AbortSign
   }
 }
 
-export async function analyzeImport(svc: MapContentService, inputs: readonly ImportInput[], onStep?: (step: string, done: number, total: number) => void, signal?: AbortSignal): Promise<ImportAnalysis> {
+/**
+ * 分析一批输入。出错或被取消时，这一步已经新存进资产库、却没人引用的原件交给 onFail 清掉（没有结果可交，调用方没法走 discardAnalysis）。
+ */
+export async function analyzeImport(svc: MapContentService, inputs: readonly ImportInput[], onStep?: (step: string, done: number, total: number) => void, signal?: AbortSignal, onFail?: (added: string[]) => Promise<void>): Promise<ImportAnalysis> {
+  const seen = { added: [] as string[] }
+  try { return await analyzeCore(svc, inputs, onStep, signal, seen) } catch (error) {
+    if (seen.added.length) await onFail?.(seen.added).catch((e: unknown) => console.warn('[trpg-assistant] 清理没用上的原件没成功', e))
+    throw error
+  }
+}
+
+async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[], onStep: ((step: string, done: number, total: number) => void) | undefined, signal: AbortSignal | undefined, seen: { added: string[] }): Promise<ImportAnalysis> {
   const batch = docId()
   onStep?.('保存原件', 0, inputs.length)
   const { files, added, unreadable } = await atStep('保存原件', () => svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file }))), signal)
+  seen.added = added
   signal?.throwIfAborted()
   // 一个都读不到：整批没法继续，写明是访问失败、哪些文件、浏览器原话
   if (!files.length && unreadable.length) throw new Error(`「保存原件」这一步没成功：${unreadable.length} 个文件都读不到（访问失败，不是格式不支持）。${unreadable.slice(0, 3).map((u) => `「${u.path}」${u.reason}`).join('；')}`)

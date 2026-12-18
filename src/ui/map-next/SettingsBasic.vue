@@ -1,0 +1,192 @@
+<script setup lang="ts">
+// D08 页签①「基本与层级」（2A）：地图名、所属地图集、上级地图；层级清单（高的在上，⋮⋮ 拖动排序）、换底图、设 / 换玩家版。
+//   改了就存，没有「确定」；失败在原地写原因。1B 之后「层级版本」归 2V：层级行右边预留 [＋版本] 的位置，现在不渲染。
+import { computed, nextTick, ref, watch } from 'vue'
+import { atlasesOf, atlasOfScene } from '../../core/map/atlas'
+import { levelsOf, playerImageOf, type LevelData } from '../../core/map/data'
+import { baseLabel, baseOf } from '../../core/map/base'
+import { parentChoices } from '../../core/map/tree'
+import { parentOf } from '../../core/map/data'
+import { scenesIn } from '../../core/map/atlas'
+import { useMapStore } from '../../stores/map'
+import { useToastStore } from '../../stores/toast'
+import Icon from '../kit/Icon.vue'
+import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
+import SelectField from '../kit/SelectField.vue'
+import { DUP_MESSAGE, NAME_MAX } from './new-blank'
+
+const props = defineProps<{ scene: string; focusLevel: string | null }>()
+const map = useMapStore()
+const toast = useToastStore()
+const sc = computed(() => map.scenes.find((s) => s._id === props.scene)!)
+const ro = computed(() => map.readOnly)
+const failure = ref('')
+const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+async function guarded(fn: () => Promise<unknown>): Promise<boolean> {
+  failure.value = ''
+  try { await fn(); return true } catch (e) { failure.value = said(e); return false }
+}
+
+// ───────── 基本 ─────────
+const name = ref(sc.value.name)
+watch(() => sc.value.name, (n) => { name.value = n })
+const atlasId = computed(() => atlasOfScene(map.mapView, sc.value))
+const siblings = computed(() => scenesIn(map.mapView, atlasId.value).filter((s) => s._id !== props.scene && (parentOf(s) ?? null) === (parentOf(sc.value) ?? null)))
+const nameErr = computed(() => {
+  const n = name.value.trim()
+  if (!n) return '请输入地图名称'
+  if (n.length > NAME_MAX) return `地图名称最多 ${NAME_MAX} 个字符`
+  return siblings.value.some((s) => s.name.trim() === n) ? DUP_MESSAGE : ''
+})
+async function commitName(): Promise<void> {
+  const n = name.value.trim()
+  if (n === sc.value.name) return
+  if (nameErr.value) return
+  await guarded(() => map.rename(props.scene, n))
+}
+const atlasOptions = computed(() => atlasesOf(map.mapView).map((a) => ({ value: a._id, label: a.name })))
+const atlasLabel = computed(() => atlasOptions.value.find((o) => o.value === atlasId.value)?.label ?? '未归类')
+async function onAtlas(to: string | undefined): Promise<void> { if (to && to !== atlasId.value) await guarded(() => map.moveToAtlas(props.scene, to, true)) }
+const TOP = '__top__'
+const choices = computed(() => parentChoices(scenesIn(map.mapView, atlasId.value), props.scene))
+const parentOptions = computed(() => choices.value.map((c) => ({ value: c.id ?? TOP, label: `${'　'.repeat(c.depth)}${c.name}`, disabled: !!c.why && c.why !== '当前上级' })))
+const parentNow = computed(() => { const p = parentOf(sc.value); return p && scenesIn(map.mapView, atlasId.value).some((s) => s._id === p) ? p : TOP })
+const parentLabel = computed(() => (parentNow.value === TOP ? '放在集顶层（无上级）' : (map.scenes.find((s) => s._id === parentNow.value)?.name ?? '')))
+async function onParent(to: string | undefined): Promise<void> { if (to && to !== parentNow.value) await guarded(() => map.setParent(props.scene, to === TOP ? null : to)) }
+
+// ───────── 层级 ─────────
+/** 高的在上：后端按 sort 从低到高，这里倒过来画。 */
+const levels = computed<LevelData[]>(() => [...levelsOf(sc.value)].reverse())
+const renaming = ref<string | null>(null)
+const draft = ref('')
+const busyLevel = ref<string | null>(null)
+/** 底图写原文件名（目录里这一层底图那一行的名字）；目录里没有（存档里直接存的旧图）只写种类，不露哈希路径。 */
+const baseText = (l: LevelData): string => {
+  const b = baseOf(l)
+  if (b.kind === 'none') return '没有底图'
+  const entry = map.mapContent(props.scene)?.groups.find((g) => g.level === l._id)?.entries.find((e) => e.role === 'base')
+  return entry?.name ? `${baseLabel(b)} · ${entry.name}` : baseLabel(b)
+}
+const playerText = (l: LevelData): string => (playerImageOf(l) ? '玩家版 已设' : '玩家版 未设')
+async function addLevel(): Promise<void> { await guarded(async () => { await map.addLevel(props.scene) }) }
+function startRename(l: LevelData): void { renaming.value = l._id; draft.value = l.name ?? ''; void nextTick(() => document.querySelector<HTMLInputElement>('[data-testid="set-level-rename"]')?.focus()) }
+async function commitRename(): Promise<void> {
+  const id = renaming.value
+  renaming.value = null
+  const n = draft.value.trim()
+  if (!id || !n || n === (levelsOf(sc.value).find((l) => l._id === id)?.name ?? '')) return
+  await guarded(() => map.renameLevel(props.scene, id, n))
+}
+async function reorder(id: string, dir: -1 | 1): Promise<void> {
+  const order = levelsOf(sc.value).map((l) => l._id) // 低 → 高
+  const i = order.indexOf(id), j = i + dir
+  if (i < 0 || j < 0 || j >= order.length) return
+  ;[order[i], order[j]] = [order[j]!, order[i]!]
+  await guarded(() => map.orderLevels(props.scene, order))
+}
+async function pickFile(e: Event, l: LevelData, as: 'base' | 'player'): Promise<void> {
+  const el = e.target as HTMLInputElement
+  const file = el.files?.[0]
+  el.value = ''
+  if (!file || ro.value) return
+  busyLevel.value = l._id
+  await guarded(() => map.placeFile(file, { scene: props.scene, level: l._id, as }))
+  busyLevel.value = null
+}
+async function clearPlayer(l: LevelData): Promise<void> { await guarded(() => map.setPlayerImage(props.scene, l._id, null)) }
+function levelMenu(l: LevelData, i: number): MenuItem[] {
+  return [
+    { key: `rename:${l._id}`, label: '重命名…', icon: 'pencil-simple', disabled: ro.value },
+    { key: `up:${l._id}`, label: '上移一层', disabled: ro.value || i === 0, sep: true },
+    { key: `down:${l._id}`, label: '下移一层', disabled: ro.value || i === levels.value.length - 1 },
+    ...(playerImageOf(l) ? [{ key: `clear:${l._id}`, label: '清除玩家版', disabled: ro.value, sep: true }] : []),
+  ]
+}
+function onMenu(key: string): void {
+  const [op, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
+  const l = levelsOf(sc.value).find((x) => x._id === id)
+  if (!l) return
+  if (op === 'rename') startRename(l)
+  else if (op === 'up') void reorder(id, 1) // 画面上的「上」= 更高一层
+  else if (op === 'down') void reorder(id, -1)
+  else if (op === 'clear') void clearPlayer(l)
+}
+
+// ⋮⋮ 拖动排序：只在这一页内、纵向、等高行；松手一次写入。
+const drag = ref<{ id: string; over: number } | null>(null)
+const listEl = ref<HTMLElement | null>(null)
+function rowIndexAt(y: number): number {
+  const rows = [...(listEl.value?.querySelectorAll<HTMLElement>('[data-level-row]') ?? [])]
+  const i = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2 })
+  return i < 0 ? rows.length - 1 : i
+}
+function beginDrag(e: PointerEvent, l: LevelData): void {
+  if (ro.value || e.pointerType === 'touch') return
+  e.preventDefault()
+  drag.value = { id: l._id, over: levels.value.findIndex((x) => x._id === l._id) }
+  const move = (ev: PointerEvent): void => { if (drag.value) drag.value = { ...drag.value, over: rowIndexAt(ev.clientY) } }
+  const end = async (ev: PointerEvent, commit: boolean): Promise<void> => {
+    window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', cancel, true); window.removeEventListener('blur', blur); window.removeEventListener('keydown', key, true)
+    const d = drag.value
+    drag.value = null
+    if (!commit || !d) return
+    const shown = levels.value.map((x) => x._id)
+    const from = shown.indexOf(d.id)
+    const to = rowIndexAt(ev.clientY)
+    if (from < 0 || to === from) return
+    shown.splice(to, 0, shown.splice(from, 1)[0]!)
+    await guarded(() => map.orderLevels(props.scene, [...shown].reverse()))
+  }
+  const up = (ev: PointerEvent): void => { void end(ev, true) }
+  const cancel = (ev: PointerEvent): void => { void end(ev, false) }
+  const blur = (): void => { void end(new PointerEvent('pointercancel'), false) }
+  const key = (ev: KeyboardEvent): void => { if (ev.key === 'Escape') { ev.stopPropagation(); void end(new PointerEvent('pointercancel'), false) } }
+  window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', cancel, true); window.addEventListener('blur', blur); window.addEventListener('keydown', key, true)
+}
+void toast
+</script>
+
+<template>
+  <div class="mn-form mn-setb" data-testid="set-basic">
+    <p v-if="failure" class="trpg-field__err mn-form__fail" role="alert" data-testid="set-failure"><Icon name="warning" :size="14" />{{ failure }}</p>
+    <div class="trpg-field">
+      <label class="trpg-field__label" for="mn-set-name">地图名称</label>
+      <input id="mn-set-name" v-model="name" class="trpg-input" type="text" :maxlength="NAME_MAX" :disabled="ro" autocomplete="off" :aria-invalid="nameErr ? 'true' : undefined" data-testid="set-name" @blur="commitName" @keydown.enter.prevent="commitName" />
+      <span v-if="nameErr" class="trpg-field__err" data-testid="set-name-err"><Icon name="warning" :size="14" />{{ nameErr }}</span>
+    </div>
+    <div class="mn-setb__pair">
+      <div class="trpg-field">
+        <span class="trpg-field__label">所属地图集</span>
+        <SelectField :model-value="atlasId ?? undefined" label="所属地图集" :options="atlasOptions" :selected-label="atlasLabel" :disabled="ro" data-testid="set-atlas" @update:model-value="onAtlas" />
+      </div>
+      <div class="trpg-field">
+        <span class="trpg-field__label">上级地图</span>
+        <SelectField :model-value="parentNow" label="上级地图" :options="parentOptions" :selected-label="parentLabel" :disabled="ro" data-testid="set-parent" @update:model-value="onParent" />
+      </div>
+    </div>
+
+    <div class="mn-setb__levels-head">
+      <span class="trpg-field__label">地图层级（拖动 ⋮⋮ 排序，高的在上）</span>
+      <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="set-add-level" @click="addLevel"><Icon name="plus" :size="14" />添加层级</button>
+    </div>
+    <ul ref="listEl" class="mn-lv" data-testid="set-levels">
+      <li v-for="(l, i) in levels" :key="l._id" class="mn-lv__row" :class="{ 'is-focus': focusLevel === l._id, 'is-drag': drag?.id === l._id, 'is-over': drag && drag.over === i && drag.id !== l._id }" data-level-row :data-testid="`set-level-${l._id}`">
+        <button class="mn-lv__grip" type="button" tabindex="-1" aria-label="拖动排序" :disabled="ro || levels.length < 2" :data-testid="`set-grip-${l._id}`" @pointerdown="beginDrag($event, l)"><Icon name="dots-six-vertical" :size="14" /></button>
+        <div class="mn-lv__main">
+          <template v-if="renaming === l._id">
+            <input v-model="draft" class="trpg-input mn-lv__edit" type="text" :maxlength="NAME_MAX" aria-label="层级名称" data-testid="set-level-rename" @keydown.enter.prevent="commitRename" @keydown.esc.stop.prevent="renaming = null" @blur="commitRename" />
+          </template>
+          <strong v-else class="mn-lv__name">{{ l.name || '（未命名层）' }}</strong>
+          <span class="mn-lv__meta" :title="baseText(l)">底图：{{ baseText(l) }}</span>
+          <span class="mn-lv__meta">{{ playerText(l) }}</span>
+        </div>
+        <div class="mn-lv__btns">
+          <label class="trpg-btn trpg-btn--small" :class="{ 'is-disabled': ro || busyLevel === l._id }"><input class="mn-drop__input" type="file" accept="image/*" :disabled="ro || busyLevel === l._id" :data-testid="`set-base-input-${l._id}`" @change="pickFile($event, l, 'base')" />换底图</label>
+          <label class="trpg-btn trpg-btn--small" :class="{ 'is-disabled': ro || busyLevel === l._id }"><input class="mn-drop__input" type="file" accept="image/*" :disabled="ro || busyLevel === l._id" :data-testid="`set-player-input-${l._id}`" @change="pickFile($event, l, 'player')" />{{ playerImageOf(l) ? '换玩家版' : '设玩家版' }}</label>
+          <MoreMenu :label="`${l.name || '层级'} 的更多操作`" :items="levelMenu(l, i)" :testid="`set-level-menu-${l._id}`" @select="onMenu" />
+        </div>
+      </li>
+    </ul>
+    <p v-if="!levels.length" class="trpg-field__hint" data-testid="set-no-levels"><Icon name="info" :size="14" />还没有层级。添加层级后，可以为它换底图。</p>
+  </div>
+</template>
