@@ -4,7 +4,7 @@
 import { useAppStore } from './app'
 import { useMapLibraryStore } from './map-library'
 import { TrpgError } from '../core/errors'
-import { parentOf, type FolderData, type SceneData } from '../core/map/data'
+import { DEFAULT_ATLAS_NAME, parentOf, type FolderData, type SceneData } from '../core/map/data'
 import { docId } from '../core/map/ids'
 import { patchesOf, refsOf, type Doc } from '../core/map/overlay'
 import { docsOfMap, trimDocs, type PushInclude } from '../core/map/library/docs'
@@ -123,14 +123,20 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
     await lib.refreshBases()
     return r
   }
-  /** D14-B 删书架地图集：moveTo = 集里的图转去那个集 / 未归类（只删空集）；null = 连集里的图一起从书架移除。 */
+  /**
+   * D14-B 删书架地图集：move = 集里的图转去「默认地图集」（没有就在书架上建一个），只删这个空集；delete = 连集里的图一起从书架移除（战役里的不动）。
+   * 要删的就是默认地图集本身时没有别的集可转，move 不可用（界面灰禁并写原因）。
+   */
   async function removeShelfAtlas(id: string, inside: 'move' | 'delete'): Promise<void> {
+    await loadShelf()
     if (inside === 'delete') {
-      await loadShelf()
-      const maps = shelfEntries().filter((e) => e.atlas === id).map((e) => e.map)
-      for (const m of maps) await removeFromShelf(m)
+      for (const m of shelfEntries().filter((e) => e.atlas === id).map((e) => e.map)) await removeFromShelf(m)
+      await deps.shelfRemoveAtlas(id, null)
+      return
     }
-    await deps.shelfRemoveAtlas(id, null)
+    const home = deps.shelfAtlases().find((a) => a.name === DEFAULT_ATLAS_NAME && a._id !== id)?._id ?? (deps.shelfAtlases().some((a) => a._id === id && a.name === DEFAULT_ATLAS_NAME) ? null : await deps.shelfCreateAtlas(DEFAULT_ATLAS_NAME))
+    if (!home) throw new TrpgError('E_BAD_CONTENT', '这就是默认地图集，没有别的集可转，请选「连同里面的图一起删除」')
+    await deps.shelfRemoveAtlas(id, home)
   }
 
   return { loadShelf, shelfEntries, plan, apply, saveBeforeDelete, saveSavesBeforePurge, removeFromShelf, removeShelfAtlas }

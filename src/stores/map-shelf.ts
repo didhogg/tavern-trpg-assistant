@@ -97,7 +97,7 @@ export function useMapShelf(deps: MapShelfDeps) {
     const clean = await deps.kernel({ kind: 'clean', data: next })
     await writeShelf((full) => ({ ...full, scenes: (full.scenes as Doc[]).map((x) => (x._id === map ? clean : x)) }))
   }
-  /** 删书架地图集：里面的图挪去 moveTo（不给 = 挪到未归类）。书架上的图本身不删（删图走「从书架移除」）。 */
+  /** 删书架地图集（只动整理记录）：moveTo = 里面的图转去那个集；null = 整理记录里这些图一并去掉（地图本身要不要从书架移除由调用方先处理，见 map-shelf-save）。 */
   async function shelfRemoveAtlas(id: string, moveTo: string | null): Promise<void> {
     await ready()
     const { map: next, changed } = deleteAtlas(shelfBlock.value ?? {}, id, moveTo)

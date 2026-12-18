@@ -160,6 +160,26 @@ describe('S2 书架移除', () => {
   })
 })
 
+describe('S2 删书架地图集（move）', () => {
+  it('集里的图转去默认地图集（没有就在书架上建一个）；删的就是默认集时不能转', async () => {
+    await withDb(async (db) => {
+      const app = useAppStore()
+      app.setServices({ db, mapLibrary: new MapLibrary(db), now: () => 1 } as never)
+      const calls: Array<[string, string | null]> = []
+      const created: string[] = []
+      const atlases: Array<{ _id: string; name: string }> = []
+      const api = useMapShelfSave({ raw: () => ({}), shelfScenes: () => [], shelfAtlases: () => atlases as never, shelfCreateAtlas: async (n) => { created.push(n); const _id = `new-${n}`; atlases.push({ _id, name: n }); return _id }, shelfRemoveAtlas: async (id, to) => { calls.push([id, to]) } })
+      await api.removeShelfAtlas('A1', 'move')
+      expect(created).toEqual(['默认地图集'])
+      expect(calls).toEqual([['A1', 'new-默认地图集']])
+      await api.removeShelfAtlas('A2', 'move')
+      expect(created).toEqual(['默认地图集'])
+      expect(calls[1]).toEqual(['A2', 'new-默认地图集'])
+      await expect(api.removeShelfAtlas('new-默认地图集', 'move')).rejects.toThrow('默认地图集')
+    })
+  })
+})
+
 describe('S3 删存档前留库', () => {
   const saveRow = (id: string, name: string, doc: BaseDocs, extra: Doc = {}) => ({ id, name, snapshot: { map: campaign(doc, 'v').map, ...extra } })
   it('每个存档一个以存档名命名的书架地图集；重名的图各自另存；整批原子，任一失败整批不写；重试不重复', async () => {
