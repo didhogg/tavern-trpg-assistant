@@ -23,7 +23,7 @@ try {
     check(`${kind} 存好后台整理完`, await settled())
   }
   // 地图 store 到地图页才建：先去一趟（只为建 store，不动数据）
-  await page.evaluate(async ([P]) => { eval(P)._s.get('ui').go('map'); for (let i = 0; i < 50 && !eval(P)._s.get('map'); i++) await new Promise((r) => setTimeout(r, 100)); eval(P)._s.get('map') ?? (await import('/dist/index.js')) }, [(await import('./p55-ui-common.mjs')).P])
+  await page.evaluate(async ([P]) => { eval(P)._s.get('ui').go('map'); for (let i = 0; i < 50 && !eval(P)._s.get('map'); i++) await new Promise((r) => setTimeout(r, 100))}, [(await import('./p55-ui-common.mjs')).P])
   const corpora = await svc((s) => s.backend.library.service.brewCorpora('cn-brew'))
   for (const kind of ['book', 'adventure']) {
     const row = (corpora[kind] ?? [])[0]
