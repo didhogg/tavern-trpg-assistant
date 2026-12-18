@@ -126,9 +126,13 @@ export class MapLibrary {
     const body = original
       ? { layer: layerOf(original, docs, c.put), scene: '', layers: [], notes: [], nfolders: [], sources: [] }
       : this.manifestOf(docs, c.put)
-    // 和原始版本一模一样 = 就是原始版本
-    if (original && 'layer' in body && !body.layer.set.length && !body.layer.drop.length) return (await this.db.mapVersions.get(first!))!
-    const id = snapshotHash(original ? { map, layer: (body as { layer: unknown }).layer } : { map, ...body })
+    const base0 = await this.db.mapBases.get(map)
+    const latestId = base0?.versions.at(-1)
+    // 和原始版本一模一样 = 就是原始版本（原始版本正好是最新一份时）；原始版本之后又更新过、这次内容回到原始版本的样子 = 照样追加一份，让「最新一份」确实是这次的内容
+    if (original && 'layer' in body && !body.layer.set.length && !body.layer.drop.length && (!latestId || latestId === first)) return (await this.db.mapVersions.get(first!))!
+    let id = snapshotHash(original ? { map, layer: (body as { layer: unknown }).layer } : { map, ...body })
+    // 内容和某个较早的版本一样、但不是最新一份：作为新的一份追加（身份带上「接在谁后面」），不把最新一份原地改回去
+    if (original && base0 && latestId && id !== latestId && base0.versions.includes(id)) id = snapshotHash({ map, layer: (body as { layer: unknown }).layer, after: latestId })
     return this.db.transaction('rw', this.db.mapObjects, this.db.mapVersions, this.db.mapBases, async () => {
       const base = await this.db.mapBases.get(map)
       const existing = await this.db.mapVersions.get(id)
@@ -144,6 +148,18 @@ export class MapLibrary {
         systems: [...new Set([...(base?.systems ?? []), ...systemsIn(docs)])].sort(), createdAt: base?.createdAt ?? at, updatedAt: at,
       })
       return rec
+    })
+  }
+
+  /**
+   * 一批图一起存（存到地图库 D12 / 删存档前留库 S3）：全部写成功才算，中途任何一张失败整批回滚（库里一个字节都不多）。
+   * 每项 = 这张书架图的新一份内容：库里没有这个编号 = 新增一张；已有 = 追加一份（旧的不删）。
+   */
+  async saveBatch(entries: ReadonlyArray<{ map: string; docs: BaseDocs; note?: string }>): Promise<MapVersionRecord[]> {
+    return this.db.transaction('rw', this.db.mapObjects, this.db.mapVersions, this.db.mapBases, async () => {
+      const out: MapVersionRecord[] = []
+      for (const e of entries) out.push(await this.createVersion(e.map, e.docs, e.note ? { note: e.note } : {}))
+      return out
     })
   }
 

@@ -1,0 +1,99 @@
+// 存到地图库（P8-3 3B，设计 §5.4 M4 / D12，整集同款清单）：纯函数，算「哪些书架图可以更新」「每张存成什么」，不读库、不写库。
+//   一张战役地图存到书架只有三种：更新（书架那张追加一份，界面只显示最新）、另存为新地图、跳过。
+//   查重只列候选，绝不静默更新：候选 = 同来源（作者地图身份相同）优先，其次目标集里同名；认不出来源就只看同名，不拿名字冒充同源。
+//   默认不带队伍位置和运行记录（它们不在一张图的条目里，本来就不会进来）；「绘制与要素」「地图笔记」由调用方先用 trimDocs 勾掉。
+import { isObject } from '../../saves/state'
+import { MAP_FLAG } from '../data'
+import type { BaseDocs, Doc } from '../overlay'
+import { instantiateDocs } from './docs'
+import { uniqueName } from './place'
+
+const flagsOf = (scene: Doc): Doc => (isObject(scene.flags) && isObject(scene.flags[MAP_FLAG]) ? scene.flags[MAP_FLAG] as Doc : {})
+
+/** 一张图的「作者地图身份」（场景 flags 里的库图标记，【库】导入时写的）；没有 = null。 */
+export function sourceKeyOf(scene: Doc): string | null {
+  const m = flagsOf(scene).libraryMap
+  if (!isObject(m) || typeof m.set !== 'string' || typeof m.prop !== 'string' || typeof m.corpus !== 'string' || typeof m.map !== 'string') return null
+  return [m.set, m.prop, m.corpus.toLowerCase(), m.map].join('|')
+}
+
+/** 书架上一张图现在（最新一份）的样子，查重和更新时保持摆放用。 */
+export interface ShelfEntry { map: string; name: string; atlas: string | null; parent: string | null; sort: unknown; updatedAt: number; sourceKey: string | null }
+export interface SaveCandidate { map: string; name: string; updatedAt: number; reason: 'source' | 'name' }
+
+/** 这张图在目标地图集里能更新哪些书架图：同来源的排前面（任何集里都算），再是目标集里同名的。按更新时间新的在前。 */
+export function candidatesOf(scene: Doc, shelf: readonly ShelfEntry[], atlas: string | null): SaveCandidate[] {
+  const key = sourceKeyOf(scene)
+  const name = String(scene.name ?? '').trim()
+  const bySource = key ? shelf.filter((e) => e.sourceKey === key) : []
+  const byName = shelf.filter((e) => e.atlas === atlas && e.name.trim() === name && !bySource.includes(e))
+  const row = (e: ShelfEntry, reason: SaveCandidate['reason']): SaveCandidate => ({ map: e.map, name: e.name, updatedAt: e.updatedAt, reason })
+  const recent = (a: ShelfEntry, b: ShelfEntry) => b.updatedAt - a.updatedAt
+  return [...bySource.sort(recent).map((e) => row(e, 'source')), ...byName.sort(recent).map((e) => row(e, 'name'))]
+}
+
+export type SaveDecision = { kind: 'update'; target: string } | { kind: 'new'; name?: string } | { kind: 'skip' }
+export interface SaveRow { scene: string; name: string; candidates: SaveCandidate[]; decision: SaveDecision }
+export interface SaveItem { scene: string; docs: BaseDocs }
+
+/** 每张图的候选和默认选法：有候选 = 更新第一个候选；没有 = 新增。alwaysNew（删存档前留库）：重复的一律另存，不更新书架里已有的。 */
+export function planSave(items: readonly SaveItem[], shelf: readonly ShelfEntry[], atlas: string | null, alwaysNew = false): SaveRow[] {
+  return items.map((it) => {
+    const candidates = candidatesOf(it.docs.scene, shelf, atlas)
+    const first = candidates[0]
+    return { scene: it.scene, name: String(it.docs.scene.name ?? ''), candidates, decision: !alwaysNew && first ? { kind: 'update', target: first.map } : { kind: 'new' } }
+  })
+}
+
+/** 一项要写进地图库的内容：map = 书架图编号（新增 = 新编号）。 */
+export interface SaveEntry { map: string; kind: 'new' | 'update'; from: string; docs: BaseDocs }
+
+/**
+ * 按选定的做法生成要写的内容。新增：整份换新编号放进目标集，批里的父子关系换成新书架编号（上级没存 = 放集顶层），同级同名自动「名（2）」；
+ * 更新：整份换新编号、场景编号用被更新那张的，摆放（所属集、上级、排序）和书架里的名字保持书架现在的样子，只换内容。
+ * newId 可以给确定的序列（删存档前留库：重试时同一批内容得到同一批编号，库里不会多出重复的）。
+ */
+export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], shelf: readonly ShelfEntry[], atlas: string, newId: () => string): SaveEntry[] {
+  const by = new Map(items.map((i) => [i.scene, i]))
+  const chosen = rows.filter((r) => r.decision.kind !== 'skip' && by.has(r.scene))
+  // 战役图编号 → 它在书架上的编号（更新 = 被更新那张，新增 = 新编号），批里的子图靠它找上级
+  const baseOf = new Map(chosen.map((r) => [r.scene, r.decision.kind === 'update' ? r.decision.target : newId()]))
+  const taken = new Map<string, Set<string>>()
+  const key = (a: string | null, p: string | null): string => `${a ?? ''}|${p ?? ''}`
+  for (const e of shelf) { const k = key(e.atlas, e.parent); taken.set(k, (taken.get(k) ?? new Set()).add(e.name.trim())) }
+  return chosen.map((r) => {
+    const it = by.get(r.scene)!
+    const map = baseOf.get(r.scene)!
+    const docs = instantiateDocs(structuredClone(it.docs) as BaseDocs, newId, { sceneId: map })
+    const { parent: _old, ...pf } = flagsOf(docs.scene)
+    const flags = isObject(docs.scene.flags) ? docs.scene.flags : {}
+    if (r.decision.kind === 'update') {
+      const was = shelf.find((e) => e.map === map)
+      const scene = { ...docs.scene, ...(was ? { name: was.name, folder: was.atlas, sort: was.sort } : {}), flags: { ...flags, [MAP_FLAG]: { ...pf, ...(was?.parent ? { parent: was.parent } : {}) } } }
+      return { map, kind: 'update' as const, from: r.scene, docs: { ...docs, scene } }
+    }
+    const oldParent = flagsOf(it.docs.scene).parent
+    const parent = typeof oldParent === 'string' && baseOf.has(oldParent) ? baseOf.get(oldParent)! : null
+    const names = taken.get(key(atlas, parent)) ?? new Set<string>()
+    const name = uniqueName((r.decision.name ?? String(docs.scene.name ?? '')).trim() || '新地图', names)
+    names.add(name); taken.set(key(atlas, parent), names)
+    const scene = { ...docs.scene, name, folder: atlas, flags: { ...flags, [MAP_FLAG]: { ...pf, ...(parent ? { parent } : {}) } } }
+    return { map, kind: 'new' as const, from: r.scene, docs: { ...docs, scene } }
+  })
+}
+
+/** 确定的编号序列（官方 16 位字母数字格式）：同一个种子 + 同样的调用顺序 = 同样的编号，重试时同一批内容得到同一批编号，库里不会多出重复的。 */
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+export function seededIds(seed: string): () => string {
+  let n = 0
+  return () => {
+    n++
+    let out = ''
+    for (let i = 0; i < 16; i++) {
+      let h = 2166136261
+      for (const ch of `${seed}#${n}#${i}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) }
+      out += ALPHABET[(h >>> 0) % 62]
+    }
+    return out
+  }
+}
