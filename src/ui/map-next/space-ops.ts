@@ -8,6 +8,7 @@ export interface SpaceOps {
   readOnly: ComputedRef<boolean>
   atlases: ComputedRef<FolderData[]>
   view: ComputedRef<MapView>
+  createAtlas: (name: string, description?: string) => Promise<string>
   editAtlas: (id: string, change: { name?: string; description?: string }) => Promise<void>
   setParent: (scene: string, parent: string | null) => Promise<void>
   moveToAtlas: (scene: string, target: string, withKids: boolean) => Promise<void>
@@ -20,13 +21,13 @@ export function useSpaceOps(shelf: boolean): SpaceOps {
   if (!shelf) {
     return {
       readOnly, atlases: computed(() => map.atlasList), view: computed(() => map.mapView),
-      editAtlas: (id, c) => map.editAtlas(id, c), setParent: (s, p) => map.setParent(s, p),
+      createAtlas: (n, d) => map.createAtlas(n, d), editAtlas: (id, c) => map.editAtlas(id, c), setParent: (s, p) => map.setParent(s, p),
       moveToAtlas: (s, t, k) => map.moveToAtlas(s, t, k), moveToNewAtlas: (s, n, k) => map.moveToNewAtlas(s, n, k),
     }
   }
   return {
     readOnly, atlases: computed(() => map.shelfAtlases), view: computed(() => map.shelfView),
-    editAtlas: (id, c) => map.shelfEditAtlas(id, c), setParent: (s, p) => map.shelfEdit(s, { parent: p }),
+    createAtlas: (n, d) => map.shelfCreateAtlas(n, d), editAtlas: (id, c) => map.shelfEditAtlas(id, c), setParent: (s, p) => map.shelfEdit(s, { parent: p }),
     moveToAtlas: (s, t, k) => map.shelfMove(s, t, k), moveToNewAtlas: (s, n, k) => map.shelfMoveToNewAtlas(s, n, k),
   }
 }

@@ -8,6 +8,7 @@ import MoveParentDialog from './MoveParentDialog.vue'
 import PlayerFromLevelDialog from './PlayerFromLevelDialog.vue'
 import DeleteMapsDialog from './DeleteMapsDialog.vue'
 import SaveToShelfPage from './SaveToShelfPage.vue'
+import NewAtlasDialog from './NewAtlasDialog.vue'
 
 export const openEditAtlas = (atlas: string, shelf = false): void => useModalStore().open({ key: 'map-edit-atlas', title: '编辑地图集', component: markRaw(EditAtlasDialog), props: { atlas, shelf }, variant: 'dialog', width: 440, height: 420 })
 export const openMoveParent = (scene: string, shelf = false): void => useModalStore().open({ key: 'map-move-parent', title: '改上级', component: markRaw(MoveParentDialog), props: { scene, shelf }, variant: 'dialog', width: 440, height: 520 })
@@ -22,3 +23,5 @@ export const openDelete = (kind: DeleteKind, id: string, name: string): void => 
 
 /** 存到地图库（D12）：单张 / 多张 / 整集同一页；整集给 atlasName，新建的书架地图集默认同名。 */
 export const openSaveToShelf = (scenes: string[], title: string, atlasName?: string, fromImport = false): void => useModalStore().open({ key: 'map-save-shelf', title: `存到地图库 · ${title}`, component: markRaw(SaveToShelfPage), props: { scenes, ...(atlasName ? { atlasName } : {}), ...(fromImport ? { fromImport } : {}) }, variant: 'dialog', width: 560, height: 640 })
+
+export const openNewAtlas = (shelf = false): void => useModalStore().open({ key: 'map-new-atlas', title: '新建地图集', component: markRaw(NewAtlasDialog), props: { shelf }, variant: 'dialog', width: 440, height: 420 })

@@ -39,7 +39,8 @@ describe('生成要写的内容', () => {
     const items = [mk('P', '北地'), mk('C', '深水城', { parent: 'P' }), mk('X', '外来', { parent: 'NOT-SAVED' })]
     const rows = planSave(items, [shelf({ map: 'Z', name: '北地', atlas: 'SH1' })], 'SH1', true)
     const out = buildSave(items, rows, [shelf({ map: 'Z', name: '北地', atlas: 'SH1' })], 'SH1', seededIds('t'))
-    const [p, c, x] = out.map((e) => e.docs.scene as Record<string, any>)
+    const sceneOf = (i: number) => out[i]!.docs.scene as { name: string; folder: string; _id: string; flags: { 'trpg-assistant': { parent?: string } } }
+    const [p, c, x] = [sceneOf(0), sceneOf(1), sceneOf(2)]
     expect(p.name).toBe('北地（2）')
     expect(p.folder).toBe('SH1')
     expect(p._id).toBe(out[0]!.map)
@@ -52,7 +53,7 @@ describe('生成要写的内容', () => {
     const before = JSON.stringify(items)
     const sh = [shelf({ map: 'B', name: '深水城', atlas: 'SH1', parent: 'UP', sort: 7 })]
     const out = buildSave(items, [{ scene: 'C1', name: '', candidates: [], decision: { kind: 'update', target: 'B' } }], sh, 'SH1', seededIds('t'))
-    const sc = out[0]!.docs.scene as Record<string, any>
+    const sc = out[0]!.docs.scene as { _id: string; name: string; folder: string; sort: number; flags: { 'trpg-assistant': { parent?: string } } }
     expect(out[0]!.map).toBe('B')
     expect(sc._id).toBe('B')
     expect([sc.name, sc.folder, sc.sort, sc.flags['trpg-assistant'].parent]).toEqual(['深水城', 'SH1', 7, 'UP'])

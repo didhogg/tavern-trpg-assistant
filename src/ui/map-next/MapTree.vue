@@ -4,8 +4,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { levelsOf, type SceneData } from '../../core/map/data'
 import { levelLine, sceneSecondary } from '../../core/map/row-info'
-import { atlasOfScene, scenesIn } from '../../core/map/atlas'
-import { breadcrumbOf, noParentChoice } from '../../core/map/tree'
+import { breadcrumbOf } from '../../core/map/tree'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
 import IssuePopover from '../kit/IssuePopover.vue'
@@ -13,14 +12,13 @@ import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import { planDrop, zoneOf, type DropPlan, type DropTarget, type Zone } from './drop-plan'
 import { useMapNav } from './nav'
-import { openAddMap } from './add-map'
-import { openNewBlank } from './open-new-blank'
 import { openSettings } from './open-settings'
 import { ancestorsOf, defaultOpenAtlas, indentOf, LOOSE_ID, treeRows, type TreeRow } from './tree-model'
-import { openEditAtlas, openMergeVersion, openMoveAtlas, openMoveParent } from './tree-dialogs'
+import { openMergeVersion } from './tree-dialogs'
 import { closedScene, initialised, openAtlas, showScene, toggleAtlas, toggleScene } from './tree-state'
 import { useTreeIssues } from './tree-issues'
-import { NO_PARENT_TIP, READ_ONLY_TIP } from './texts'
+import { useSpaceMenus } from './space-menus'
+import { READ_ONLY_TIP } from './texts'
 
 const props = defineProps<{ query: string }>()
 const emit = defineEmits<{ picked: []; clear: [] }>()
@@ -28,6 +26,7 @@ const map = useMapStore()
 const nav = useMapNav()
 const toast = useToastStore()
 const { levelIssues, sceneIssues } = useTreeIssues()
+const menus = useSpaceMenus()
 const root = ref<HTMLElement | null>(null)
 const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 
@@ -64,29 +63,9 @@ watch(() => map.current?._id, async (id) => {
 // ───────── 行操作 ─────────
 function pickScene(id: string): void { if (nav.go({ scene: id }, 'tree')) emit('picked') }
 function pickLevel(scene: string, level: string): void { if (nav.go({ scene, level }, 'tree')) emit('picked') }
-function atlasMenu(r: Extract<TreeRow, { kind: 'atlas' }>): MenuItem[] {
-  const ro = map.readOnly
-  return [
-    { key: 'edit-atlas', label: '编辑名称与简介…', icon: 'pencil-simple', disabled: ro, reason: ro ? READ_ONLY_TIP : undefined },
-    { key: 'import-in-atlas', label: '导入到此集…', icon: 'upload-simple', disabled: ro, reason: ro ? READ_ONLY_TIP : undefined },
-    { key: 'new-in-atlas', label: '新建空白地图…', icon: 'plus', disabled: ro, reason: ro ? READ_ONLY_TIP : undefined },
-  ].map((m) => ({ ...m, key: `${m.key}:${r.id}` }))
-}
-/** 这张图在它所在的集里一个能选的上级都没有（和「改上级」弹窗用同一份候选）。 */
-function noParent(id: string): boolean { const s = sceneById(id); return !!s && noParentChoice(scenesIn(map.mapView, atlasOfScene(map.mapView, s)), id) }
-function sceneMenu(r: Extract<TreeRow, { kind: 'scene' }>): MenuItem[] {
-  const ro = map.readOnly
-  const reason = ro ? READ_ONLY_TIP : undefined
-  return [
-    { key: `settings:${r.id}`, label: '地图设置…', icon: 'gear' },
-    { key: `import-in-scene:${r.id}`, label: '导入到此图…', icon: 'upload-simple', disabled: ro, reason },
-    { key: `new-child:${r.id}`, label: '新建子地图…', icon: 'plus', disabled: ro, reason },
-    { key: `tidy:${r.id}`, label: '整理层级位置', icon: 'arrows-down-up', disabled: ro, reason, children: [
-      { key: `reparent:${r.id}`, label: '改上级…', disabled: ro || noParent(r.id), reason: ro ? reason : noParent(r.id) ? NO_PARENT_TIP : undefined },
-      { key: `to-atlas:${r.id}`, label: '移至其他集…', disabled: ro, reason },
-    ] },
-  ]
-}
+/** 集 / 图的 [⋯] 菜单和执行与地图管理共用（space-menus.ts，设计 §5.4 行尾菜单统一表）。 */
+const atlasMenu = (r: Extract<TreeRow, { kind: 'atlas' }>): MenuItem[] => menus.atlasMenu(r.id, false)
+const sceneMenu = (r: Extract<TreeRow, { kind: 'scene' }>): MenuItem[] => menus.sceneMenu(r.id, false)
 function levelMenu(r: Extract<TreeRow, { kind: 'level' }>): MenuItem[] {
   const others = levelsOf(sceneById(r.scene) ?? ({ _id: '', name: '' } as SceneData)).filter((l) => l._id !== r.id)
   return [
@@ -98,17 +77,10 @@ function levelMenu(r: Extract<TreeRow, { kind: 'level' }>): MenuItem[] {
 }
 function onMenu(key: string): void {
   const [op, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
-  if (op === 'settings') { openSettings({ scene: id }); return }
   if (op === 'settings-level') { const [sc, lv] = id.split('|'); openSettings({ scene: sc!, level: lv!, tab: 'files' }); return }
-  if (map.readOnly) return
-  if (op === 'merge-into') { const [sc, from, into] = id.split('|'); openMergeVersion(sc!, from!, into!); return }
-  if (op === 'edit-atlas') openEditAtlas(id)
-  else if (op === 'new-in-atlas') openNewBlank({ atlas: id })
-  else if (op === 'import-in-atlas') openAddMap({ atlas: id === LOOSE_ID ? null : id })
-  else if (op === 'import-in-scene') openAddMap({ scene: id })
-  else if (op === 'new-child') { const s = sceneById(id); openNewBlank({ atlas: s ? (atlasOfId(id) === LOOSE_ID ? null : atlasOfId(id)) : map.atlasId, parent: id }) }
-  else if (op === 'reparent') { if (!noParent(id)) openMoveParent(id) }
-  else if (op === 'to-atlas') openMoveAtlas(id)
+  if (op === 'merge-into') { if (map.readOnly) return; const [sc, from, into] = id.split('|'); openMergeVersion(sc!, from!, into!); return }
+  if (op === 'merge') return
+  menus.run(key, () => emit('picked'))
 }
 const pathTip = (r: Extract<TreeRow, { kind: 'scene' }>): string => (r.depth > 4 ? breadcrumbOf(byAtlas.value.get(r.atlas) ?? [], r.id).map((s) => s.name).join(' › ') : r.name)
 

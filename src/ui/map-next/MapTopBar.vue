@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 地图顶栏（设计 §4.3 / D06）：40px 单行，宽 / 中窄 / 极窄三档降级。
-// [←][→] 导航历史（纯内存 50 步）、面包屑（直属一层下拉）、搜地点（范围 ▾）、[eye 全知▾]（灰禁占位）、[＋ 添加地图]。[地图管理] 属 3A，不画。
+// [←][→] 导航历史（纯内存 50 步）、面包屑（直属一层下拉）、搜地点（范围 ▾）、[eye 全知▾]（灰禁占位）、[books 地图管理]（宽 / 中窄 / 极窄三档：地图管理 / 管理 / 只留图标）、[＋ 添加地图]。
 import { computed, inject, nextTick, ref, watch } from 'vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { shownPlayerOf } from '../../core/map/versions'
@@ -11,6 +11,7 @@ import MapSearchBox from './MapSearchBox.vue'
 import type { Tier } from './layout'
 import { useMapNav } from './nav'
 import { openAddMap } from './add-map'
+import { openManage } from './open-manage'
 import { openSettings } from './open-settings'
 import { ADD_MAP, READ_ONLY_TIP } from './texts'
 
@@ -58,6 +59,7 @@ defineExpose({ closeSearch, isSearching: () => searching.value })
             </PopoverContent>
           </PopoverPortal>
         </PopoverRoot>
+        <button class="mn-ghost mn-manage-btn" type="button" title="地图管理" aria-label="地图管理" data-testid="map-top-manage" @click="openManage()"><Icon name="books" :size="16" /><span v-if="tier !== 'narrow'">{{ tier === 'wide' ? '地图管理' : '管理' }}</span></button>
         <button class="mn-add" type="button" :disabled="map.readOnly" :title="map.readOnly ? READ_ONLY_TIP : ADD_MAP" :aria-label="ADD_MAP" data-testid="map-top-new" @click="openAddMap({ atlas: map.atlasId })"><Icon name="plus" :size="16" /><span v-if="tier === 'wide'">{{ ADD_MAP }}</span></button>
       </div>
     </template>

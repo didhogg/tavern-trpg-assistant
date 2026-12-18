@@ -16,14 +16,14 @@ const app = useAppStore()
 const doc = computed<SceneData | null>(() => (props.shelf ? map.shelfView : map.mapView).scenes.find((s) => s._id === props.scene) ?? null)
 const levels = computed(() => (doc.value ? levelsOf(doc.value) : []))
 const levelId = ref(props.level ?? levels.value[0]?._id ?? '')
-const level = computed(() => levels.value.find((l) => l._id === levelId.value) ?? levels.value[0])
-const versions = computed(() => (level.value ? versionsOf(level.value) : []))
+const lv = computed(() => levels.value.find((l) => l._id === levelId.value) ?? levels.value[0])
+const versions = computed(() => (lv.value ? versionsOf(lv.value) : []))
 const versionId = ref('')
 const player = ref(false)
-watch(level, (l) => { const v = l ? versionsOf(l) : []; if (!v.some((x) => x.id === versionId.value)) versionId.value = v.find((x) => x.id === (l?.flags?.['trpg-assistant'] as { version?: string } | undefined)?.version)?.id ?? v[0]?.id ?? ''; if (!hasPlayer.value) player.value = false }, { immediate: true })
+watch(lv, (l) => { const v = l ? versionsOf(l) : []; if (!v.some((x) => x.id === versionId.value)) versionId.value = v.find((x) => x.id === (l?.flags?.['trpg-assistant'] as { version?: string } | undefined)?.version)?.id ?? v[0]?.id ?? ''; if (!hasPlayer.value) player.value = false }, { immediate: true })
 const picked = computed(() => versions.value.find((v) => v.id === versionId.value) ?? null)
-const hasPlayer = computed(() => !!(picked.value ? picked.value.player : level.value && versions.value.length === 0 && playerOfLevel()))
-function playerOfLevel(): string | null { const p = (level.value?.flags?.['trpg-assistant'] as { playerImage?: unknown } | undefined)?.playerImage; return typeof p === 'string' && p ? p : null }
+const hasPlayer = computed(() => !!(picked.value ? picked.value.player : lv.value && versions.value.length === 0 && playerOfLevel()))
+function playerOfLevel(): string | null { const p = (lv.value?.flags?.['trpg-assistant'] as { playerImage?: unknown } | undefined)?.playerImage; return typeof p === 'string' && p ? p : null }
 const levelOptions = computed(() => levels.value.map((l) => ({ value: l._id, label: l.name })))
 const versionOptions = computed(() => versions.value.map((v) => ({ value: v.id, label: v.name })))
 const labelOf = (v: string, o: Array<{ value: string; label: string }>): string => o.find((x) => x.value === v)?.label ?? ''
@@ -35,10 +35,10 @@ const release = (): void => { if (blobUrl) { URL.revokeObjectURL(blobUrl); blobU
 async function load(): Promise<void> {
   const n = ++seq
   const d = doc.value
-  if (!d || !level.value) { state.value = { kind: 'none' }; return }
+  if (!d || !lv.value) { state.value = { kind: 'none' }; return }
   state.value = { kind: 'loading' }
   try {
-    const r = await map.levelImageOf(d, level.value._id, { player: player.value && hasPlayer.value, ...(versions.value.length ? { version: versionId.value } : {}) })
+    const r = await map.levelImageOf(d, lv.value._id, { player: player.value && hasPlayer.value, ...(versions.value.length ? { version: versionId.value } : {}) })
     if (n !== seq) return
     release()
     if (r.state === 'none') state.value = { kind: 'none' }
