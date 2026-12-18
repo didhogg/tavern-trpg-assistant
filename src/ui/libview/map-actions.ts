@@ -2,6 +2,7 @@
 //   和 2A 同一条导入管线（analyzeFrom → autoPlan → validatePlan → placePlan）。不取图、不新建数据格式；这里不画界面。
 import { listingOf, type CorpusOutcome, type MapListing, type MapRow } from '../../library/map-view'
 import type { LibraryMapRef } from '../../library/maps'
+import { uniqueMapNames } from '../../core/map/content/plan-edit'
 import type { useMapStore } from '../../stores/map'
 import { useCampaignStore } from '../../stores/campaign'
 import { useAppStore } from '../../stores/app'
@@ -81,7 +82,8 @@ export async function importPicks(map: MapStore, picks: readonly MapPick[], targ
       continue
     }
     try {
-      const plan = map.autoPlan(a, { mode: 'new', atlas, parent: target.parent, name: '' })
+      // 落点同一集同一上级下同名的自动改成「名（2）」（设计 §5.4 M3，和页签③ 同一条规则）
+      const plan = uniqueMapNames(map.autoPlan(a, { mode: 'new', atlas, parent: target.parent, name: '' }), map.scenes)
       const bad = map.validatePlan(a, plan)
       if (bad.length) throw new Error(bad.join('；'))
       const placed = await map.placePlan(a, plan, { open: false })

@@ -2,6 +2,7 @@
 //   待建图改上级 / 换集 / 合成多层。纯函数：只交回新的 ImportPlan（内存临时计划，确认导入时 placePlan 一次落地），不碰存档。
 //   放到哪里按格式定（placementOf 的类别），不猜：图片 → 层级底图；数据 / 只保存 → 挂整张图或某一层；FVTT 场景 → 每个场景一张图；
 //   UVTT → 一张图或待建图的一层；日志 → 笔记库。非法落点抛中文原因（界面原样提示），最终仍以 validatePlan 为准。
+import { uniqueName } from '../library/place'
 import { atlasOfScene } from '../atlas'
 import type { MapView } from '../data'
 import { placementOf, type ImportAnalysis } from './import'
@@ -260,4 +261,23 @@ export function mergePending(plan: ImportPlan, view: MapView, key: string, into:
   p.maps = p.maps.filter((x) => x.key !== key).map((x) => (x.parent && same(x.parent, { key }) ? { ...x, parent: into, atlas: toAtlas } : x))
   p.atlases = p.atlases.filter((at) => p.maps.some((x) => isKey(x.atlas) && x.atlas.key === at.key))
   return p
+}
+
+/**
+ * 同一集同一上级下重名的图自动改名「名（2）」「名（3）」（设计 §5.4 M3，页签③④ 共用一条规则；页签②手动新建仍由界面拦重名）。
+ * scenes = 本战役现有的图；批里先后落的同名图也互相算。纯函数，不改传进来的计划。
+ */
+export function uniqueMapNames(plan: ImportPlan, scenes: ReadonlyArray<{ name: string; folder?: unknown; flags?: unknown }>): ImportPlan {
+  const refKey = (r: Ref | null): string => (r === null ? '' : 'key' in r ? `k:${r.key}` : `i:${r.id}`)
+  const parentOfScene = (s: { flags?: unknown }): string | null => { const f = (s.flags as Record<string, { parent?: unknown }> | undefined)?.['trpg-assistant']; return typeof f?.parent === 'string' && f.parent ? f.parent : null }
+  const taken = new Map<string, Set<string>>()
+  for (const s of scenes) { const k = `i:${String(s.folder ?? '')}|${parentOfScene(s) ? `i:${parentOfScene(s)}` : ''}`; taken.set(k, (taken.get(k) ?? new Set()).add(s.name.trim())) }
+  const maps = plan.maps.map((m) => {
+    const k = `${refKey(m.atlas)}|${refKey(m.parent)}`
+    const set = taken.get(k) ?? new Set<string>()
+    const name = uniqueName(m.name.trim() || '新地图', set)
+    set.add(name); taken.set(k, set)
+    return name === m.name ? m : { ...m, name }
+  })
+  return { ...plan, maps }
 }
