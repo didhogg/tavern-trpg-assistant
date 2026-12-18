@@ -103,9 +103,9 @@ function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], ob
     for (const [k, v] of Object.entries(d)) {
       if (!withIds(v) || !v.length) continue
       const item = `${String(d._id)}/${k}`
-      // 几何登记（FVTT 格式自己的）：图钉 notes 的位置在 x / y 两个字段里，坐标就是场景像素；只能看（来自资料 / 导出，不在地图上改）
+      // 几何登记（FVTT 格式自己的）：图钉 notes 的位置在 x / y 两个字段里，坐标就是场景像素；和别的要素一样可以改名、移动、删除（改动记在这张图自己的来源修改里，原件不动）
       const geo = FVTT_POINT_COLLECTIONS[k]
-      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, family: 'data', count: v.length, detail: { parent: d._id, ...(geo ? { pointFields: geo.fields, geometryFields: [{ name: geo.fields.join(','), type: 'Point' }], coords: 'pixel', viewOnly: true, levelField: 'levels', naming: { field: geo.name, by: 'format' } } : {}) } })
+      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, family: 'data', count: v.length, detail: { parent: d._id, ...(geo ? { pointFields: geo.fields, geometryFields: [{ name: geo.fields.join(','), type: 'Point' }], coords: 'pixel', levelField: 'levels', naming: { field: geo.name, by: 'format' } } : {}) } })
       objects.set(item, v.map((x) => ({ id: x._id, value: x })))
     }
   }
@@ -237,14 +237,15 @@ export function readFiveToolsMaps(raw: Record<string, unknown>): JsonRead {
           const { points: _p, ...fields } = r
           const area = typeof r.area === 'string' ? r.area : ''
           const id = `#${i}`
-          feats.push({ id, value: { type: 'Feature', id, geometry: { type: 'Polygon', coordinates: [ring] }, properties: { ...fields, libRef: { prop: entry.prop, corpus: String(entry.id), source: String(entry.source ?? ''), area, anchor: '' } } } })
+          // 显示名 name：区块自己没写名字就用 area 的文字；area 是作者给的正文关联编号，改名只改 name，绝不动 area
+          feats.push({ id, value: { type: 'Feature', id, geometry: { type: 'Polygon', coordinates: [ring] }, properties: { ...(typeof fields.name === 'string' && fields.name ? {} : { name: area }), ...fields, libRef: { prop: entry.prop, corpus: String(entry.id), source: String(entry.source ?? ''), area, anchor: '' } } } })
         }
         if (!feats.length) continue
         const width = typeof img.width === 'number' ? img.width : null, height = typeof img.height === 'number' ? img.height : null
         items.push({
           key: regionKey, name: '区块', kind: 'mapRegions', family: 'data', count: feats.length,
           detail: {
-            ...base, idSource: 'index', geometryFields: [{ name: 'mapRegions', type: 'Polygon' }], naming: { field: 'area', by: 'format' }, coords: 'pixel', viewOnly: true,
+            ...base, idSource: 'index', geometryFields: [{ name: 'mapRegions', type: 'Polygon' }], naming: { field: 'name', by: 'format' }, coords: 'pixel',
             ...(width && height ? { pixelFrame: { width, height } } : {}), propertyKeys: ['area'],
           },
         })

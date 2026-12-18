@@ -99,9 +99,6 @@ function pointOf(v: unknown, fields: unknown): Geometry | null {
   const x = v[String(fields[0])], y = v[String(fields[1])]
   return typeof x === 'number' && typeof y === 'number' ? { type: 'Point', coordinates: [x, y] } : null
 }
-/** 来自资料的图钉 / 区块目前不能直接改的原因（原件不动；回写在 P8-5 接入）。 */
-export const LOCKED_REASON = '这是资料带来的图钉 / 区块：原件始终不改，几何是读取时按场景换算出来的，现在还不能在地图上直接改名、移动或删除（修改回写之后再接入）。你可以另画自己的点和区块。'
-
 /** 这张图的场景事实（换算坐标要先证明对得上）：尺寸、留白、各层级底图的变换。 */
 export interface SceneFacts { width: number; height: number; padding: number; levels: Array<{ id: string; background?: Record<string, unknown> }> }
 
@@ -169,7 +166,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
     for (const raw of items) {
       if (use.part && ((typeof raw.detail.parent === 'string' && raw.detail.parent !== use.part) || (raw.detail.parent === undefined && raw.kind === 'Scene'))) continue
       const blind = !use.part && parents.size > 1 && (Array.isArray(raw.detail.pointFields))
-      const item: CatalogItem = blind ? { ...raw, detail: Object.fromEntries(Object.entries(raw.detail).filter(([k]) => !['pointFields', 'geometryFields', 'coords', 'viewOnly'].includes(k))) } : raw
+      const item: CatalogItem = blind ? { ...raw, detail: Object.fromEntries(Object.entries(raw.detail).filter(([k]) => !['pointFields', 'geometryFields', 'coords'].includes(k))) } : raw
       const set = settingOf(s, item.key, uk)
       if (set.removed) continue
       // 读取器写明坐标是「某张原图的像素」（作者区块）：按场景宽 ÷ 原图宽换算成场景像素再画，原件坐标不改；作者放大过的图（2 倍 4 倍）自动对上
@@ -186,11 +183,12 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         const e = edits[editKey(item.key, o.id)]
         if (e?.[DELETED]) continue
         let f = featureOf(o, item)
-        if (drawProblems.length) f = { geometry: null, properties: f.properties }
+        // 原件坐标先换算成场景像素，再叠用户的修改：修改记的就是用户在地图上看到 / 拖出来的场景像素，读和写不再各换算一遍（1 倍 2 倍 4 倍的图都不会被重复缩放）
+        f = { geometry: drawProblems.length ? null : scaled(f.geometry, k), properties: f.properties }
         if (e) { const c = clone(f) as unknown as Doc; mergeDiff(c, e); f = c as unknown as typeof f }
         if (f.geometry) geo = true
         const lv = typeof item.detail.levelField === 'string' && isObject(o.value) && Array.isArray(o.value[item.detail.levelField]) ? (o.value[item.detail.levelField] as unknown[]).filter((x): x is string => typeof x === 'string') : []
-        features.push({ id: o.id, geometry: scaled(f.geometry, k), ...(lv.length ? { levels: lv } : {}), properties: f.properties, ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
+        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), properties: f.properties, ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
       }
       const declared = declaredGeometry(item)
       const geometry: LayerMeta['geometry'] = declared === true || geo ? 'yes' : declared === false || (full && !geo) ? 'no' : 'unknown'
@@ -214,8 +212,6 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         count: typeof item.count === 'number' ? item.count : full ? full.length : null,
         loaded: full ? 'all' : objs.length ? 'some' : 'none',
         visible: visibleOf(s, item, uk),
-        // 读取器写明只能看（作者的图钉 / 区块：来自资料，不在这里改名、移动、删除）
-        ...(item.detail.viewOnly === true ? { locked: LOCKED_REASON } : {}),
         origin: { type: 'source', source: s.id, item: item.key },
         caps: { coords: true, geojson: false, original: s.files.length ? 'has' : 'none' },
         spatial: {

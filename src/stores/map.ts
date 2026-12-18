@@ -1169,7 +1169,6 @@ export const useMapStore = defineStore('map', () => {
   function editFeatureProps(key: string, patch: Record<string, unknown>): void {
     const hit = featureAt(key)
     if (!hit || readOnly.value) return
-    if (hit.layer.locked) throw new Error(hit.layer.locked)
     const { category, ...rest } = patch
     const props: Record<string, unknown> = { ...rest }
     if (category !== undefined) {
@@ -1194,7 +1193,6 @@ export const useMapStore = defineStore('map', () => {
     const hit = featureAt(key)
     if (!hit) throw new Error('找不到这个对象')
     if (readOnly.value) throw new Error('只读')
-    if (hit.layer.locked) throw new Error(hit.layer.locked)
     const next = name.trim()
     if (!next) throw new Error('名称不能为空')
     const field = hit.layer.fields.name
@@ -1208,7 +1206,6 @@ export const useMapStore = defineStore('map', () => {
   function reshapeFeature(key: string, geometry: Geometry): void {
     const hit = featureAt(key)
     if (!hit || readOnly.value) return
-    if (hit.layer.locked) throw new Error(hit.layer.locked)
     const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
     write((map) => setFeatureGeometry(map, hit.layer.id, hit.feature.id, geometry, hit.layer.source?.kind !== 'drawn'))
     remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
@@ -1218,7 +1215,7 @@ export const useMapStore = defineStore('map', () => {
   const featureMoved = (key: string): boolean => { const hit = featureAt(key); return !!hit && movedOf(hit.feature) }
   function restoreFeatureAt(key: string): void {
     const hit = featureAt(key)
-    if (!hit || readOnly.value || hit.layer.locked || !movedOf(hit.feature)) return
+    if (!hit || readOnly.value || !movedOf(hit.feature)) return
     const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
     write((map) => restoreFeature(map, hit.layer.id, hit.feature.id))
     remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
@@ -1226,10 +1223,10 @@ export const useMapStore = defineStore('map', () => {
   function deleteFeatureAt(key: string): void {
     const hit = featureAt(key)
     if (!hit || readOnly.value) return
-    if (hit.layer.locked) throw new Error(hit.layer.locked)
     const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
     write((map) => deleteFeatures(map, hit.layer.id, [hit.feature.id]))
-    remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, null)
+    // 手画 / 旧图层：删掉后要素不在了（after = null）；导入来源：删除是一格「删除标记」的修改，重做要把这格原样放回去（放 null 会把标记清掉 = 重做变成恢复）
+    remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, parseSourceLayerId(hit.layer.id) ? rawFeature(raw.value, hit.layer.id, hit.feature.id) : null)
     clearSelection()
   }
 

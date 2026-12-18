@@ -75,11 +75,6 @@ export interface MapLayer {
   meta?: LayerMeta
   /** 这一层能做什么（content/views.ts 按数据实际存法给；界面只看它，不按编号猜来历）。 */
   caps?: LayerCaps
-  /**
-   * 现在还不能在地图上直接改名 / 移动 / 删除这一层的要素，值 = 原因（原件始终不改；这和「战役以后能不能建自己的修改」是两回事）。
-   * 例：来自资料的图钉 / 区块，几何是读取时换算出来的，修改回写要等 P8-5 接入。
-   */
-  locked?: string
 }
 export interface LayerCaps {
   /** 坐标怎么对到底图可以改（数据带着自己的坐标；存档里直接存的图层坐标已按底图存好，不改）。 */
