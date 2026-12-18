@@ -6,6 +6,7 @@ import type { PlanFile, PlanLevelView, PlanMapView, PlanView } from '../../core/
 import { checkLocation } from '../../core/map/sources/records'
 import type { SourceLocation } from '../../core/map/sources/types'
 import type { TreeNode } from '../../core/map/tree'
+import { uvttFloorGroups } from '../../core/map/uvtt-scene'
 
 // ───────── 本地文件与文件夹 ─────────
 
@@ -152,4 +153,31 @@ export function previewRows(view: PlanView): { rows: PreviewRow[]; unplaced: Pla
   }
   const unplaced = view.files.filter((f) => view.unplaced.includes(f.source))
   return { rows, unplaced }
+}
+
+// ───────── 同层号的几份 UVTT = 一层楼的几个版本（2V，D08-V）─────────
+
+/**
+ * 同一张图里的几份 UVTT 怎么排：和落地时 uvttDraft 用同一个分法（uvttFloorGroups）。同一层号的几份（Day_Lvl1 / Night_Lvl1）会并成一层楼的几个版本，
+ * 预览里在每一份旁边写明，并告诉地图行「实际只会有几层」（merged = 每张图里被并掉的层数，和 byMap 同序）；单独一份或每份各一层的不写。
+ * docs = 每份的名字（和落地时一样用来源名），byMap = 每张图里的 UVTT 来源编号。
+ */
+export function uvttVersionNotes(docs: ReadonlyArray<{ id: string; name: string }>, byMap: ReadonlyArray<readonly string[]>): { notes: Record<string, string>; merged: number[] } {
+  const notes: Record<string, string> = {}
+  const merged: number[] = []
+  const name = new Map(docs.map((d) => [d.id, d.name]))
+  for (const ids of byMap) {
+    merged.push(0)
+    if (ids.length < 2) continue
+    let groups: ReturnType<typeof uvttFloorGroups<{ fileName: string; id: string }>>
+    try { groups = uvttFloorGroups(ids.map((id) => ({ fileName: name.get(id) ?? id, id }))) } catch { continue } // 排不出楼层（落地时校验会报原因）：预览不写
+    const byFloor = new Map<number, Array<{ id: string; variant: string | null }>>()
+    for (const l of groups.levels) byFloor.set(l.floor, [...(byFloor.get(l.floor) ?? []), { id: l.file.id, variant: l.variant ?? null }])
+    for (const [floor, members] of byFloor) {
+      if (members.length < 2) continue
+      merged[merged.length - 1]! += members.length - 1
+      members.forEach((m, i) => { notes[m.id] = `第 ${floor + 1} 层楼的版本「${m.variant ?? `版本 ${i + 1}`}」，同层 ${members.length} 份并成一层` })
+    }
+  }
+  return { notes, merged }
 }

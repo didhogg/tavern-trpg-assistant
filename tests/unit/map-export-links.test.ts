@@ -23,3 +23,12 @@ describe('导出：只有链接的内容', () => {
     expect(r.links).toHaveLength(1)
   })
 })
+
+describe('层级版本的链接（2V）', () => {
+  it('其余版本的底图 / 玩家版是网址：导出时一并列为只有链接', () => {
+    const block = { scenes: [{ _id: 'S', name: 'x', levels: [{ _id: 'L', name: '1F', background: { src: 'trpg-asset/a.png' }, flags: { 'trpg-assistant': { versions: [{ id: 'a', name: '白天' }, { id: 'b', name: '夜晚', src: 'https://example.org/night.png', playerImage: 'https://example.org/nightp.png' }] } } }] }] }
+    const r = linkOnlyOf(block as never, { objects: [] })
+    expect(r.links.map((x) => [x.kind, x.url])).toEqual([['background', 'https://example.org/night.png'], ['player', 'https://example.org/nightp.png']])
+    expect(r.offlineComplete).toBe(false)
+  })
+})

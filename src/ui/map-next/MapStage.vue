@@ -5,6 +5,7 @@
 //   base  = 有底图 / 仅数据 / 暂不可绘 → 画布宿主（图片、矢量、C9 提示卡），楼层条（≥2 层）与顶左轻条
 import { computed, ref, watchEffect } from 'vue'
 import { baseOf } from '../../core/map/base'
+import { versionsOf } from '../../core/map/versions'
 import { gridOf } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
@@ -14,6 +15,7 @@ import MapFloorStrip from './MapFloorStrip.vue'
 import MapNotices from './MapNotices.vue'
 import { useMapNav } from './nav'
 import MapToolPill from './MapToolPill.vue'
+import VersionMenu from './VersionMenu.vue'
 import ToolBench from './ToolBench.vue'
 import { useMapTools } from './tools'
 import { scaleText, type ScaleKind, type Tier, BREAK_SCALE_SHORT } from './layout'
@@ -32,6 +34,8 @@ const phase = ref<'loading' | 'ready' | 'file-missing' | 'net-failed' | 'unsuppo
 const zoom = ref({ factor: 1, canIn: false, canOut: false })
 const hasVec = computed(() => { const i = map.featureItems; return i.regions.length + i.streets.length + i.markers.length > 0 })
 /** 视口可缩放：底图就绪 / 仅数据矢量已居中 / 底图失败但画布仍有可画要素。 */
+/** 当前层有 ≥2 个层级版本：右下出版本胶囊（D08-V）。 */
+const hasVersions = computed(() => !!map.level && versionsOf(map.level).length >= 2)
 const viewportReady = computed(() => canvasOn.value && ((phase.value === 'ready' && (hasVec.value || (!!map.level && baseOf(map.level).kind === 'image'))) || ((phase.value === 'file-missing' || phase.value === 'net-failed') && hasVec.value)))
 const noBase = computed(() => props.mode !== 'base')
 /** C5 整张图空白 / C6 多层图里这一层空白：C6 的标题写层级名，设计 D04。 */
@@ -78,7 +82,10 @@ const zoomBtns = computed(() => [
     <div class="mn-zoom" data-testid="map-zoom">
       <button v-for="z in zoomBtns" :key="z.label" class="mn-zoom__btn" type="button" :disabled="!z.on" :title="noBase ? NO_BASE_TIP : z.label" :aria-label="z.label" :data-testid="`map-zoom-${z.icon}`" @click="z.run()"><Icon :name="z.icon" :size="16" /></button>
     </div>
-    <MapFloorStrip v-if="canvasOn && map.level && map.levels.length >= 2" :levels="map.levels" :current="map.level._id" @pick="nav.go({ scene: map.current!._id, level: $event }, 'floor')" />
+    <div v-if="canvasOn && map.level && (map.levels.length >= 2 || hasVersions)" class="mn-dock" data-testid="map-dock">
+      <VersionMenu v-if="hasVersions" variant="pill" />
+      <MapFloorStrip v-if="map.levels.length >= 2" :levels="map.levels" :current="map.level._id" @pick="nav.go({ scene: map.current!._id, level: $event }, 'floor')" />
+    </div>
     <div class="mn-scalebar">
       <div class="mn-scale" :class="{ 'is-short': short, 'is-link': gridLink, 'is-joined': gridSeg }" :role="gridLink ? 'button' : undefined" :tabindex="gridLink ? 0 : undefined" :title="gridLink ? '校准网格（G）' : undefined" data-testid="map-scale" @click="gridLink && tools.select('grid')" @keydown.enter="gridLink && tools.select('grid')"><span>{{ scale }}</span></div>
       <button v-if="gridSeg" class="mn-scale__grid" :class="{ 'is-on': tools.gridShown }" type="button" :aria-pressed="tools.gridShown" :title="tools.gridShown ? '隐藏网格' : '显示网格'" :aria-label="tools.gridShown ? '隐藏网格' : '显示网格'" data-testid="map-grid-toggle" @click="tools.setGridShown(!tools.gridShown)"><Icon name="grid-four" :size="14" /></button>

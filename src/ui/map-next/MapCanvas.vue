@@ -5,6 +5,7 @@
 import L from 'leaflet'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { baseOf } from '../../core/map/base'
+import { shownBackgroundOf } from '../../core/map/versions'
 import type { LevelData, SceneData } from '../../core/map/data'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
@@ -244,7 +245,8 @@ onMounted(() => {
   void load()
 })
 // 换层：不重建画布，只换内容，保持中心与缩放
-watch(() => props.level._id, () => { void load(true) })
+// 换层、或这一层显示的底图换了（层级版本切换、换底图）：不重建画布，只换内容，保持中心与缩放
+watch(() => `${props.level._id}|${shownBackgroundOf(props.level) ?? ''}`, () => { void load(true) })
 // 数据读出来 / 变了：重画矢量；还没定下视角（例如来源是后读完的）就按数据定
 watch(() => map.featureItems, () => {
   if (!lf) return

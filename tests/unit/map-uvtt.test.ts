@@ -83,6 +83,31 @@ describe.skipIf(!has)('UVTT → 官方场景（HouseOfRest）', () => {
     expect(g.sceneName).toBe('HouseOfRest_UVTT') // atlas 取文件名原样那段
   })
 
+  it('八份（日 / 夜 × 四层）→ 2V：4 个楼层 × 每层 2 个版本（Day 第一、Night 其余），墙灯只取第一份的', () => {
+    const d = uvttScene(files.map((f) => read(f).read))
+    const levels = d.data.levels as Array<{ _id: string; name: string }>
+    expect(levels.map((l) => l.name)).toEqual(['第 1 层', '第 2 层', '第 3 层', '第 4 层'])
+    expect(Object.keys(d.images)).toHaveLength(4)
+    expect(Object.keys(d.versionImages ?? {})).toHaveLength(4)
+    for (const l of levels) {
+      const v = d.versionImages![l._id]!
+      expect(v.first).toBe('Day')
+      expect(v.others.map((o) => o.name)).toEqual(['Night'])
+      expect(d.images[l._id]!.name).toMatch(/Day/)
+      expect(v.others[0]!.image.name).toMatch(/Night/)
+    }
+    expect(d.counts).toMatchObject({ levels: 4, versions: 4 })
+    // 墙只属于 4 个楼层（夜晚版没有另算一份），都指着存在的楼层
+    const ids = new Set(levels.map((l) => l._id))
+    expect((d.data.walls as Array<{ levels: string[] }>).every((w) => ids.has(w.levels[0]!))).toBe(true)
+    const day = uvttScene(files.filter((f) => /Day/.test(f)).map((f) => read(f).read))
+    // 日夜两套的墙灯一样时不报「不一样」；不一样时如实记
+    const diff = d.notes.filter((n) => /不一样/.test(n))
+    expect(diff.length).toBeLessThanOrEqual(4)
+    expect(d.counts.walls).toBe(day.counts.walls)
+    expect(d.counts.lights).toBe(day.counts.lights)
+  })
+
   it('四份白天：普通多层（atlas 原排法），floors 0..3', () => {
     const day = files.filter((f) => /Day/.test(f))
     const d = uvttScene(day.map((f) => read(f).read))

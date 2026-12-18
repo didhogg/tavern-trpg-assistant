@@ -7,6 +7,7 @@ import type { LayerTileConfig } from './tavern-map/layer-types'
 import type { LayerSpace, MapLayer } from './layers'
 import { lngLatToWorld, mercatorFrame, pixelToWorld, worldToLngLat, worldToPixel } from './mercator'
 import { geoToPx, pxToGeo, readGeoref, type Georef } from './georef'
+import { shownBackgroundOf } from './versions'
 
 export type MapBase =
   | { kind: 'none' }
@@ -26,12 +27,12 @@ export const MAP_BASE_KINDS: readonly BaseKind[] = [
 ]
 const VIDEO = /\.(webm|mp4|m4v|ogv|mov)(\?|#|$)/i
 
-/** 这一层的底图是什么。 */
-export function baseOf(level: LevelData | null): MapBase {
+/** 这一层的底图是什么（有层级版本 = 当前版本的；official = 第一个版本，也就是官方 level.background.src 那一处）。 */
+export function baseOf(level: LevelData | null, opts: { official?: boolean } = {}): MapBase {
   if (!level) return { kind: 'none' }
   const tiles = pluginFlags(level).tiles
   if (tiles && typeof tiles === 'object') return { kind: 'tiles', tiles: tiles as LayerTileConfig }
-  const src = backgroundOf(level)
+  const src = opts.official ? backgroundOf(level) : shownBackgroundOf(level) // 有层级版本 = 当前版本的底图（versions.ts）
   if (!src) { const g = readGeoref(pluginFlags(level).georef); return g ? { kind: 'canvas', georef: g } : { kind: 'none' } }
   if (VIDEO.test(src)) return { kind: 'unknown', label: '视频底图' }
   const georef = readGeoref(pluginFlags(level).georef)

@@ -1,6 +1,6 @@
 // 2A 添加工作台的纯逻辑：地址识别与拦截、入口意图 → 放置目标、预览树压成行。
 import { describe, expect, it } from 'vitest'
-import { autoTargetOf, detectService, inputsFromFiles, locationOf, NEW_ATLAS_CHOICE, NEW_MAP_CHOICE, previewRows, TOP_PARENT, type TargetForm } from '../../src/ui/map-next/import-flow'
+import { autoTargetOf, detectService, inputsFromFiles, locationOf, NEW_ATLAS_CHOICE, NEW_MAP_CHOICE, previewRows, TOP_PARENT, uvttVersionNotes, type TargetForm } from '../../src/ui/map-next/import-flow'
 import type { PlanView } from '../../src/core/map/content/plan'
 
 describe('locationOf', () => {
@@ -64,5 +64,21 @@ describe('previewRows', () => {
     expect(rows.map((r) => `${r.kind}:${r.name}`)).toEqual(['atlas:剑湾', 'map:地窖', 'level:一层', 'file:floor1.png', 'file:rooms.geojson'])
     expect(rows.find((r) => r.kind === 'map')).toMatchObject({ levels: 1, files: 2 })
     expect(unplaced.map((f) => f.name)).toEqual(['spare.txt'])
+  })
+})
+
+describe('同层号的几份 UVTT = 版本（2V）', () => {
+  it('Day_Lvl1 + Night_Lvl1 + Day_Lvl2 + Night_Lvl2：同一层的两份各写版本说明；单份不写', () => {
+    const docs = ['House_Day_Lvl1.dd2vtt', 'House_Night_Lvl1.dd2vtt', 'House_Day_Lvl2.dd2vtt', 'House_Night_Lvl2.dd2vtt'].map((name, i) => ({ id: `d${i}`, name }))
+    const { notes: n, merged } = uvttVersionNotes(docs, [docs.map((d) => d.id)])
+    expect(merged).toEqual([2]) // 四份只会有两层楼
+    expect(Object.keys(n).sort()).toEqual(['d0', 'd1', 'd2', 'd3'])
+    expect(n.d0).toContain('第 1 层楼的版本「Day」')
+    expect(n.d1).toContain('「Night」')
+    expect(n.d3).toContain('第 2 层楼')
+    // 一张图只有一份 / 每份各一层：不写
+    expect(uvttVersionNotes(docs, [['d0']])).toEqual({ notes: {}, merged: [0] })
+    const floors = ['Inn_Lvl1.dd2vtt', 'Inn_Lvl2.dd2vtt'].map((name, i) => ({ id: `f${i}`, name }))
+    expect(uvttVersionNotes(floors, [['f0', 'f1']])).toEqual({ notes: {}, merged: [0] })
   })
 })

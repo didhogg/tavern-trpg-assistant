@@ -3,6 +3,7 @@
 // 行：[展开箭头] [⋮⋮ 拖柄] [!] 图标 名称 标签/份数 [⋯]。拖放三分区、触屏禁用拖放（走 [⋯] 等价操作）、0 卡死兜底、搜索高亮在这里。
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { levelsOf, type SceneData } from '../../core/map/data'
+import { currentVersionOf } from '../../core/map/versions'
 import { atlasOfScene, scenesIn } from '../../core/map/atlas'
 import { breadcrumbOf, noParentChoice } from '../../core/map/tree'
 import { useMapStore } from '../../stores/map'
@@ -16,7 +17,7 @@ import { openAddMap } from './add-map'
 import { openNewBlank } from './open-new-blank'
 import { openSettings } from './open-settings'
 import { ancestorsOf, defaultOpenAtlas, indentOf, LOOSE_ID, treeRows, type TreeRow } from './tree-model'
-import { openEditAtlas, openMoveAtlas, openMoveParent } from './tree-dialogs'
+import { openEditAtlas, openMergeVersion, openMoveAtlas, openMoveParent } from './tree-dialogs'
 import { closedScene, initialised, openAtlas, showScene, toggleAtlas, toggleScene } from './tree-state'
 import { useTreeIssues } from './tree-issues'
 import { NO_PARENT_TIP, READ_ONLY_TIP } from './texts'
@@ -34,6 +35,12 @@ const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 const byAtlas = computed(() => { const m = new Map<string, readonly SceneData[]>(); for (const a of map.atlasList) m.set(a._id, map.scenesOf(a._id)); m.set(LOOSE_ID, map.loose); return m })
 const atlasName = (id: string): string => (id === LOOSE_ID ? '未归类' : map.atlasList.find((a) => a._id === id)?.name ?? '')
 const sceneById = (id: string): SceneData | undefined => map.scenes.find((s) => s._id === id)
+/** 层级版本灰字（D05 / D08-V）：这一层有 ≥2 个版本时 = 当前版本名；levelId 不给 = 只有一层楼的图，看它唯一的那层。 */
+function verOf(sceneId: string, levelId?: string): string {
+  const s = sceneById(sceneId)
+  const lv = s ? levelsOf(s).find((l) => (levelId ? l._id === levelId : true)) : undefined
+  return lv ? currentVersionOf(lv)?.name ?? '' : ''
+}
 const atlasOfId = (id: string): string => { for (const [a, list] of byAtlas.value) if (list.some((s) => s._id === id)) return a; return LOOSE_ID }
 
 if (!initialised.value) { openAtlas.value = defaultOpenAtlas(map.atlasId); initialised.value = true }
@@ -79,13 +86,20 @@ function sceneMenu(r: Extract<TreeRow, { kind: 'scene' }>): MenuItem[] {
   ]
 }
 function levelMenu(r: Extract<TreeRow, { kind: 'level' }>): MenuItem[] {
-  return [{ key: `settings-level:${r.scene}|${r.id}`, label: '地图设置（本层与文件）…', icon: 'gear' }]
+  const others = levelsOf(sceneById(r.scene) ?? ({ _id: '', name: '' } as SceneData)).filter((l) => l._id !== r.id)
+  return [
+    { key: `settings-level:${r.scene}|${r.id}`, label: '地图设置（本层与文件）…', icon: 'gear' },
+    // 合并到其他楼层作为版本（D08-V）：给旧存档里「日夜被导成两层」的用；选完目标层再弹确认
+    { key: `merge:${r.scene}|${r.id}`, label: '合并到其他楼层作为版本…', icon: 'stack', sep: true, disabled: map.readOnly || !others.length, ...(map.readOnly ? { reason: READ_ONLY_TIP } : {}),
+      children: others.map((l) => { const why = map.mergeFloorBlocker(r.scene, r.id, l._id); return { key: `merge-into:${r.scene}|${r.id}|${l._id}`, label: `并入「${l.name}」`, disabled: !!why, ...(why ? { reason: why } : {}) } }) },
+  ]
 }
 function onMenu(key: string): void {
   const [op, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
   if (op === 'settings') { openSettings({ scene: id }); return }
   if (op === 'settings-level') { const [sc, lv] = id.split('|'); openSettings({ scene: sc!, level: lv!, tab: 'files' }); return }
   if (map.readOnly) return
+  if (op === 'merge-into') { const [sc, from, into] = id.split('|'); openMergeVersion(sc!, from!, into!); return }
   if (op === 'edit-atlas') openEditAtlas(id)
   else if (op === 'new-in-atlas') openNewBlank({ atlas: id })
   else if (op === 'import-in-atlas') openAddMap({ atlas: id === LOOSE_ID ? null : id })
@@ -215,6 +229,7 @@ const rowStyle = (depth: number) => ({ paddingLeft: `${4 + indentOf(depth) * 12}
           <span class="mn-tree__name" :class="{ 'is-hit': r.hit }">{{ r.name }}</span>
           <em v-if="tagOf(r.id)" class="mn-left__tag" :title="tagOf(r.id)!.tip" data-testid="map-tag-state">{{ tagOf(r.id)!.text }}</em>
           <em v-if="r.levelCount >= 2" class="mn-tree__meta">{{ r.levelCount }}层</em>
+          <em v-else-if="verOf(r.id)" class="mn-tree__ver" :title="`当前版本：${verOf(r.id)}`" :data-testid="`map-ver-${r.id}`">{{ verOf(r.id) }}</em>
         </button>
         <MoreMenu :label="r.name" :items="sceneMenu(r)" :testid="`map-menu-${r.id}`" @select="onMenu" />
       </div>
@@ -224,6 +239,7 @@ const rowStyle = (depth: number) => ({ paddingLeft: `${4 + indentOf(depth) * 12}
         <IssuePopover v-if="levelIssues(r.scene, r.id, r.name).length" :title="r.name" :issues="levelIssues(r.scene, r.id, r.name)" :test-id="`map-issue-level-${r.id}`" :size="13" />
         <button class="mn-tree__main" type="button" :title="r.name" :data-testid="`map-level-main-${r.id}`" @click="pickLevel(r.scene, r.id)">
           <Icon name="stack" :size="14" /><span class="mn-tree__name">{{ r.name }}</span>
+          <em v-if="verOf(r.scene, r.id)" class="mn-tree__ver" :title="`当前版本：${verOf(r.scene, r.id)}`" :data-testid="`map-ver-${r.id}`">{{ verOf(r.scene, r.id) }}</em>
           <i v-if="map.current?._id === r.scene && map.level?._id === r.id" class="mn-tree__dot" aria-hidden="true" />
         </button>
         <button v-if="factsOf(r.scene)?.levels.get(r.id)" class="mn-tree__meta mn-tree__share" type="button" title="查看这一层的文件与数据" :data-testid="`map-level-share-${r.id}`" @click="openSettings({ scene: r.scene, level: r.id, tab: 'files' })">{{ factsOf(r.scene)!.levels.get(r.id) }}份</button>

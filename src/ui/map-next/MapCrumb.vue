@@ -6,11 +6,13 @@ import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka
 import { inject } from 'vue'
 import { atlasOfScene } from '../../core/map/atlas'
 import { levelsOf } from '../../core/map/data'
+import { versionsOf } from '../../core/map/versions'
 import { buildTree } from '../../core/map/tree'
 import { scenesIn } from '../../core/map/atlas'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import CrumbMenu from './CrumbMenu.vue'
+import VersionMenu from './VersionMenu.vue'
 import type { Tier } from './layout'
 import { NO_MAPS_CRUMB } from './texts'
 
@@ -27,6 +29,9 @@ const curHasMenu = computed(() => curKids.value > 0 || (cur.value ? levelsOf(cur
 const path = computed(() => [{ atlas: map.atlasId, name: atlasName.value }, ...chain.value.map((s) => ({ scene: s._id, name: s.name }))])
 const folded = computed(() => path.value.length >= 4)
 const mids = computed(() => path.value.slice(1, -1))
+/** 当前层有 ≥2 个版本：当前图后面接「楼层 · 版本名▾」（楼层 ≥2 才写楼层；D06 / D08-V）。 */
+const hasVersions = computed(() => !!map.level && versionsOf(map.level).length >= 2)
+const floorName = computed(() => (cur.value && levelsOf(cur.value).length >= 2 ? map.level?.name ?? '' : ''))
 const done = (): void => { openKey.value = null }
 const ancestors = computed(() => chain.value.slice(0, -1))
 </script>
@@ -68,10 +73,14 @@ const ancestors = computed(() => chain.value.slice(0, -1))
       </template>
       <!-- 当前图（所有档位）：有可点开的内容才画 ▾ -->
       <PopoverRoot v-if="curHasMenu || tier === 'narrow'" :open="openKey === 'cur'" @update:open="(v: boolean) => (openKey = v ? 'cur' : null)">
-        <PopoverTrigger as-child><button type="button" class="mn-crumb__cur mn-crumb__btn" :title="cur.name" data-testid="map-crumb-cur"><span>{{ cur.name }}</span><Icon name="caret-down" :size="10" /></button></PopoverTrigger>
+        <PopoverTrigger as-child><button type="button" class="mn-crumb__cur mn-crumb__btn" :class="{ 'is-ver': hasVersions }" :title="cur.name" data-testid="map-crumb-cur"><span>{{ cur.name }}</span><Icon name="caret-down" :size="10" /></button></PopoverTrigger>
         <PopoverPortal :to="portalTarget" :disabled="!portalTarget"><PopoverContent class="trpg-popover mn-cm__pop" side="bottom" align="start" :side-offset="4" :collision-padding="8"><CrumbMenu :node="{ kind: 'scene', id: cur._id }" :with-path="tier === 'narrow' ? path.slice(0, -1) : undefined" @done="done" /></PopoverContent></PopoverPortal>
       </PopoverRoot>
-      <span v-else class="mn-crumb__cur" :title="cur.name" data-testid="map-crumb-cur">{{ cur.name }}</span>
+      <span v-else class="mn-crumb__cur" :class="{ 'is-ver': hasVersions }" :title="cur.name" data-testid="map-crumb-cur">{{ cur.name }}</span>
+      <template v-if="hasVersions">
+        <span v-if="floorName" class="mn-crumb__sep">·</span><span v-if="floorName" class="mn-crumb__floor" :title="floorName" data-testid="map-crumb-floor">{{ floorName }}</span>
+        <span class="mn-crumb__sep">·</span><VersionMenu variant="crumb" />
+      </template>
     </template>
     <span v-else class="mn-crumb__cur" data-testid="map-crumb-none">{{ NO_MAPS_CRUMB }}</span>
   </nav>

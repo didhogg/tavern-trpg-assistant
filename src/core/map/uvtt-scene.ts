@@ -30,6 +30,10 @@ export interface SceneDraft {
   data: Record<string, unknown>
   /** 楼层编号 → 这层底图（存进图片表后写进 level.background.src）。 */
   images: Record<string, { bytes: Uint8Array; type: string; name: string }>
+  /** 输入的第 n 份文件落在第几层（同一层几份落在同一层）；落地时把来源用途对到楼层用。 */
+  fileLevels?: number[]
+  /** 同一层楼的其余版本（楼层编号 → 它们的名字和底图，第一个版本的底图在 images 里）：存图后写进这层的 flags 版本清单（versions.ts）。 */
+  versionImages?: Record<string, { first: string; others: Array<{ name: string; image: { bytes: Uint8Array; type: string; name: string } }> }>
   /** 场景里别处引用的文件（图钉图标、图块、棋子：原引用路径 → 同批选进来的那份）：存进图片表后，场景里等于这个路径的引用改指存下的那份。 */
   files?: Record<string, { bytes: Uint8Array; type: string; name: string }>
   /** 每层楼的第几层（同一层的几份同一个数）：官方 Level 高度按它往上叠。没有 = 不改高度。 */
@@ -37,7 +41,7 @@ export interface SceneDraft {
   /** 光源编号 → 照亮几格：dim / bright 要乘官方每格距离（grid.distance，洗过才知道），交结算小窗洗时换算。 */
   lightCells?: Record<string, number>
   /** 给导入页「认出：…」用。 */
-  counts: { levels: number; walls: number; doors: number; windows: number; lights: number }
+  counts: { levels: number; walls: number; doors: number; windows: number; lights: number; /** 同层几份并成的额外版本数（没有 = 0 或不写）。 */ versions?: number }
   /** 没放进场景的东西和原因。 */
   notes: string[]
 }
@@ -65,7 +69,7 @@ function brightnessOf(color: string): number {
  * 几份 UVTT 怎么排成楼层：atlas floorNaming 的认法（共同开头 / 结尾是楼名，中间是层号和名字）。
  * 层号有重复（Day_Lvl1 / Night_Lvl1）= 同一层的几份：按层号分组，组里按名字排，名字 = 「第 N 层 · 那个词」。
  */
-export function uvttFloorGroups<T extends { fileName: string }>(files: readonly T[], opts: { unnumbered?: 'floors' | 'variants' } = {}): { sceneName: string; levels: Array<{ file: T; name: string; floor: number }> } {
+export function uvttFloorGroups<T extends { fileName: string }>(files: readonly T[], opts: { unnumbered?: 'floors' | 'variants' } = {}): { sceneName: string; levels: Array<{ file: T; name: string; floor: number; /** 同一层几份时这一份的名字（Day / Night）；没有 = null。 */ variant?: string | null }> } {
   if (files.length === 1) return { sceneName: uvttSceneName(files[0]!.fileName), levels: [{ file: files[0]!, name: t('levels.newName', { n: 1 }), floor: 0 }] }
   const naming = floorNaming(files)
   const words = files.map((f) => wordsOf(uvttSceneName(f.fileName)))
@@ -87,7 +91,7 @@ export function uvttFloorGroups<T extends { fileName: string }>(files: readonly 
     levels: order.map((i) => {
       const floor = distinct.indexOf(ranks[i]!)
       const base = t('levels.newName', { n: floor + 1 })
-      return { file: files[i]!, name: labels[i]!.name ? `${base} · ${labels[i]!.name}` : base, floor }
+      return { file: files[i]!, name: labels[i]!.name ? `${base} · ${labels[i]!.name}` : base, floor, variant: labels[i]!.name || null }
     }),
   }
 }
@@ -108,12 +112,11 @@ export function uvttScene(files: readonly UvttRead[]): SceneDraft {
   const lights: Record<string, unknown>[] = []
   const levels: Record<string, unknown>[] = []
   const images: SceneDraft['images'] = {}
-  const counts = { levels: plan.length, walls: 0, doors: 0, windows: 0, lights: 0 }
-  let outside = 0, unlit = 0
-  const lightCells: Record<string, number> = {}
-  plan.forEach((p, i) => {
+  const counts = { levels: plan.length, walls: 0, doors: 0, windows: 0, lights: 0, versions: 0 }
+  // 同一层号的几份（Day_Lvl1 / Night_Lvl1）= 一层楼的几个版本（D08-V）：一个官方 Level，第一份是第一版本；
+  // 墙 / 门 / 灯只取第一份的（本层数据各版本共用）；其余份只带底图和名字，和第一份的墙灯不一样就如实记一条说明，不静默丢。
+  const emit = (p: (typeof plan)[number], i: number, levelId: string): { walls: Record<string, unknown>[]; lights: Record<string, unknown>[]; offset: Record<string, number>; lightCells: Record<string, number>; counts: { levels: number; walls: number; doors: number; windows: number; lights: number }; outside: number; unlit: number } => {
     const { map } = p.file
-    const levelId = docId()
     const place = at[i]!
     const rect = placeableRect(map.size)
     const fromCorner = (pt: UvttPoint): UvttPoint => ({ x: pt.x - map.origin.x, y: pt.y - map.origin.y })
@@ -122,48 +125,85 @@ export function uvttScene(files: readonly UvttRead[]): SceneDraft {
       const [x0, y0] = px(a), [x1, y1] = px(b)
       return x0 === x1 && y0 === y1 ? null : [x0, y0, x1, y1]
     }
+    const out = { walls: [] as Record<string, unknown>[], lights: [] as Record<string, unknown>[], lightCells: {} as Record<string, number>, counts: { levels: 0, walls: 0, doors: 0, windows: 0, lights: 0 }, outside: 0, unlit: 0 }
     for (const line of map.polylines) {
       const cells = line.map(fromCorner)
       for (let k = 1; k < cells.length; k++) {
         const inside = clipSegment(cells[k - 1]!, cells[k]!, rect)
-        if (!inside) { outside++; continue }
+        if (!inside) { out.outside++; continue }
         const c = seg(inside[0], inside[1])
-        if (c) { walls.push({ _id: docId(), c, levels: [levelId] }); counts.walls++ }
+        if (c) { out.walls.push({ _id: docId(), c, levels: [levelId] }); out.counts.walls++ }
       }
     }
     for (const portal of map.portals) {
       const [a, b] = [fromCorner(portal.bounds[0]), fromCorner(portal.bounds[1])]
-      if (!isWithin(a, rect) || !isWithin(b, rect)) { outside++; continue }
+      if (!isWithin(a, rect) || !isWithin(b, rect)) { out.outside++; continue }
       const c = seg(a, b)
       if (!c) continue
-      if (portal.closed) { walls.push({ _id: docId(), c, door: 1, ds: 0, levels: [levelId] }); counts.doors++ }
-      else { walls.push({ _id: docId(), c, door: 0, light: 30, sight: 30, threshold: { attenuation: true, light: 10, sight: 10 }, levels: [levelId] }); counts.windows++ }
+      if (portal.closed) { out.walls.push({ _id: docId(), c, door: 1, ds: 0, levels: [levelId] }); out.counts.doors++ }
+      else { out.walls.push({ _id: docId(), c, door: 0, light: 30, sight: 30, threshold: { attenuation: true, light: 10, sight: 10 }, levels: [levelId] }); out.counts.windows++ }
     }
     for (const light of map.lights) {
       const pos = fromCorner(light.position)
-      if (!isWithin(pos, rect)) { outside++; continue }
-      if (light.range === 0) { unlit++; continue }
+      if (!isWithin(pos, rect)) { out.outside++; continue }
+      if (light.range === 0) { out.unlit++; continue }
       const [x, y] = px(pos)
       const id = docId()
-      lightCells[id] = light.range
-      lights.push({ _id: id, x, y, ...(map.bakedLighting ? { hidden: true } : {}), levels: [levelId], config: { angle: 360, color: light.color, alpha: Math.min(1, 0.05 * light.intensity) } })
-      counts.lights++
+      out.lightCells[id] = light.range
+      out.lights.push({ _id: id, x, y, ...(map.bakedLighting ? { hidden: true } : {}), levels: [levelId], config: { angle: 360, color: light.color, alpha: Math.min(1, 0.05 * light.intensity) } })
+      out.counts.lights++
     }
-    const offset = place.x || place.y ? { offsetX: Math.round(place.x * cell), offsetY: Math.round(place.y * cell) } : {}
-    levels.push({ _id: levelId, name: p.name, sort: i, background: { src: null, ...offset } })
-    images[levelId] = { bytes: map.image.bytes, type: map.image.type, name: p.file.fileName }
-  })
+    return { ...out, offset: place.x || place.y ? { offsetX: Math.round(place.x * cell), offsetY: Math.round(place.y * cell) } : {} }
+  }
+  const sig = (e: { walls: Record<string, unknown>[]; lights: Record<string, unknown>[] }): string => JSON.stringify([e.walls.map(({ _id, levels, ...w }) => w), e.lights.map(({ _id, levels, ...l }) => l)])
+  const floors: number[] = []
+  const fileLevels: number[] = []
+  const versionImages: NonNullable<SceneDraft['versionImages']> = {}
+  const byFloor = new Map<number, number[]>()
+  plan.forEach((p, i) => byFloor.set(p.floor, [...(byFloor.get(p.floor) ?? []), i]))
+  let outside = 0, unlit = 0
+  const lightCells: Record<string, number> = {}
+  const notes: string[] = []
+  const nameOfVersion = (i: number, k: number): string => plan[i]!.variant || `版本 ${k + 1}`
+  for (const members of byFloor.values()) {
+    const i0 = members[0]!
+    const levelId = docId()
+    const e = emit(plan[i0]!, i0, levelId)
+    walls.push(...e.walls); lights.push(...e.lights); Object.assign(lightCells, e.lightCells)
+    counts.walls += e.counts.walls; counts.doors += e.counts.doors; counts.windows += e.counts.windows; counts.lights += e.counts.lights
+    outside += e.outside; unlit += e.unlit
+    const base = members.length > 1 ? t('levels.newName', { n: plan[i0]!.floor + 1 }) : plan[i0]!.name
+    levels.push({ _id: levelId, name: base, sort: levels.length, background: { src: null, ...e.offset } })
+    images[levelId] = { bytes: plan[i0]!.file.map.image.bytes, type: plan[i0]!.file.map.image.type, name: plan[i0]!.file.fileName }
+    floors.push(plan[i0]!.floor)
+    for (const i of members) fileLevels[files.indexOf(plan[i]!.file)] = levels.length - 1
+    if (members.length > 1) {
+      const taken = new Set<string>([nameOfVersion(i0, 0).toLowerCase()])
+      const others = members.slice(1).map((i, k) => {
+        let name = nameOfVersion(i, k + 1), n = 2
+        while (taken.has(name.toLowerCase())) name = `${nameOfVersion(i, k + 1)} ${n++}`
+        taken.add(name.toLowerCase())
+        const other = emit(plan[i]!, i, 'x')
+        if (sig(other) !== sig(e)) notes.push(`「${name}」版的墙、门、灯和「${nameOfVersion(i0, 0)}」版不一样：同一层楼的版本共用一份数据，只导入了它的底图`)
+        return { name, image: { bytes: plan[i]!.file.map.image.bytes, type: plan[i]!.file.map.image.type, name: plan[i]!.file.fileName } }
+      })
+      versionImages[levelId] = { first: nameOfVersion(i0, 0), others }
+      counts.versions += others.length
+    }
+  }
+  counts.levels = levels.length
   const bottom = plan[0]!.file.map
   const darkness = bottom.bakedLighting || bottom.ambientLight === null ? 0 : Math.round((1 - brightnessOf(bottom.ambientLight)) * 100) / 100
-  const notes: string[] = []
   if (outside) notes.push(`${outside} 处墙 / 门 / 灯在图片范围外（导出时整张画布的墙都带上了，图只截了其中一块），没放`)
   if (unlit) notes.push(`${unlit} 个范围为 0 的光源没放`)
   return {
     name: sceneName,
     data: { name: sceneName, width, height, padding: 0, grid: { type: 1, size: Math.round(cell), ...DEFAULT_SCALE }, flags: { [MAP_FLAG]: { gridCalibrated: true } }, environment: { darknessLevel: darkness }, levels, walls, lights },
     images,
-    floors: plan.map((p) => p.floor),
+    floors,
+    fileLevels,
     lightCells,
+    ...(Object.keys(versionImages).length ? { versionImages } : {}),
     counts,
     notes,
   }

@@ -6,6 +6,7 @@
 import { collectAssetHashes } from '../../files/assets'
 import { baseLabel, baseOf } from '../base'
 import { levelsOf, playerImageOf, type LevelData, type SceneData } from '../data'
+import { currentVersionOf, versionsOf } from '../versions'
 import { effectiveParents } from '../tree'
 import { kindLabel, type MapLayer } from '../layers'
 import { legacyViews, sourceViews, sourceLayerId, type LoadedSource } from './views'
@@ -45,6 +46,8 @@ export interface CatalogEntry {
   /** 读取状态：open = 目录已读；closed = 还没打开；needs-build = 读取缓存不在，要用户点重新读取；error = 打开失败；no-reader = 没有读取器（原件已保存）。 */
   state: 'open' | 'closed' | 'needs-build' | 'error' | 'no-reader'
   error: string | null
+  /** 这一层有层级版本（≥2 张底图）时，这一行是哪个版本的（active = 现在显示的）。 */
+  version?: { name: string; active: boolean }
   /** 底图（role = base / player）：种类和地址。 */
   base?: { kind: string; label?: string; src?: string; active: boolean }
   parts: CatalogPart[]
@@ -143,30 +146,51 @@ function sourceEntry(s: SourceDoc, use: SourceUse, inp: CatalogInput, base?: Cat
 /** 一层的底图 / 玩家版：有来源记录的底图用途、且指同一份原件 = 合成一行（带来源）；否则是存档里直接存的底图。 */
 function levelBases(scene: SceneData, lv: LevelData, inp: CatalogInput, used: Set<string>): CatalogEntry[] {
   const out: CatalogEntry[] = []
-  const b = baseOf(lv)
+  const b = baseOf(lv, { official: true }) // 第一个版本（官方 background.src）；其余版本在下面各列一行
+  const versions = versionsOf(lv)
+  const cur = versions.length ? currentVersionOf(lv) : null
   const uses = inp.sources.filter((s) => !s.parent).flatMap((s) => s.uses.filter((u) => u.as === 'base' && u.scene === scene._id && u.level === lv._id).map((u) => ({ s, u })))
   const src = b.kind === 'image' ? b.src : undefined
   const hashes = src ? collectAssetHashes(src) : new Set<string>()
   const match = uses.find(({ s }) => s.files.some((f) => hashes.has(f.hash)))
   if (b.kind !== 'none' && b.kind !== 'canvas') {
-    const base = { kind: b.kind === 'unknown' ? b.label : b.kind, label: baseLabel(b), ...(src ? { src } : {}), active: true }
+    const base = { kind: b.kind === 'unknown' ? b.label : b.kind, label: baseLabel(b), ...(src ? { src } : {}), active: !cur || cur.first }
     if (match) { used.add(useKeyOf(match.u) + match.s.id); out.push(sourceEntry(match.s, match.u, inp, base)) }
     else {
       const tiles = b.kind === 'tiles' ? b.tiles : null
       out.push({
-        key: `base:${lv._id}`, role: 'base', name: tiles ? (typeof (tiles as { name?: unknown }).name === 'string' ? String((tiles as { name?: unknown }).name) : scene.name) : src && !hashes.size ? fileName(src) : (lv.name || scene.name),
+        key: `base:${lv._id}`, role: 'base', name: tiles ? (typeof (tiles as { name?: unknown }).name === 'string' ? String((tiles as { name?: unknown }).name) : scene.name) : src && !hashes.size ? fileName(src) : (versions.length ? `${lv.name || scene.name} · ${versions[0]!.name}` : (lv.name || scene.name)),
         format: tiles ? 'tiles' : (src ? extOf(src) || 'image' : b.kind), source: null,
         original: tiles ? (collectAssetHashes(tiles).size ? 'has' : 'none') : hashes.size ? 'has' : src ? 'none' : 'unknown',
         state: 'open', error: null, base, parts: [], refs: tiles ?? src, ops: (tiles ? collectAssetHashes(tiles).size : hashes.size) ? ['download'] : [],
       })
     }
   }
+  if (versions.length && out[0]) out[0].version = { name: versions[0]!.name, active: !!cur?.first }
+  // 层级版本（2V）：第一个版本是上面那一行；其余每个版本各一行（底图）。导入时来源（例：夜晚那份 UVTT）已记着这张底图的 = 合成一行（带来源）；否则是存档里直接存的图
+  const claimed = new Set<string>()
+  if (match) claimed.add(useKeyOf(match.u) + match.s.id)
+  for (const v of versions.filter((x) => !x.first)) {
+    const h = collectAssetHashes(v.src)
+    const at = uses.find(({ s, u }) => !claimed.has(useKeyOf(u) + s.id) && s.files.some((f) => h.has(f.hash)))
+    const tag = { name: v.name, active: cur?.id === v.id }
+    if (at) {
+      claimed.add(useKeyOf(at.u) + at.s.id); used.add(useKeyOf(at.u) + at.s.id)
+      out.push({ ...sourceEntry(at.s, at.u, inp, { kind: at.s.reader, label: '图片', src: v.src!, active: tag.active }), version: tag })
+      continue
+    }
+    out.push({ key: `version:${lv._id}:${v.id}`, role: 'base', name: `${lv.name || scene.name} · ${v.name}`, format: extOf(v.src!) || 'image', source: null, original: h.size ? 'has' : 'none', state: 'open', error: null, version: tag, base: { kind: 'image', label: '图片', src: v.src!, active: tag.active }, parts: [], refs: v.src, ops: h.size ? ['download'] : [] })
+  }
   // 其余挂在这一层的底图用途（原件在、但不是这一层现在显示的底图）：如实列出，标「不在显示」
-  for (const { s, u } of uses) if (!(match && match.s === s && match.u === u)) { used.add(useKeyOf(u) + s.id); out.push(sourceEntry(s, u, inp, { kind: s.reader, active: false })) }
+  for (const { s, u } of uses) if (!claimed.has(useKeyOf(u) + s.id) && !(match && match.s === s && match.u === u)) { used.add(useKeyOf(u) + s.id); out.push(sourceEntry(s, u, inp, { kind: s.reader, active: false })) }
   const player = playerImageOf(lv)
   if (player) {
     const h = collectAssetHashes(player)
-    out.push({ key: `player:${lv._id}`, role: 'player', name: h.size ? (lv.name || scene.name) : fileName(player), format: extOf(player) || 'image', source: null, original: h.size ? 'has' : 'none', state: 'open', error: null, base: { kind: 'image', src: player, active: true }, parts: [], refs: player, ops: h.size ? ['download'] : [] })
+    out.push({ key: `player:${lv._id}`, role: 'player', name: h.size ? (lv.name || scene.name) : fileName(player), format: extOf(player) || 'image', source: null, original: h.size ? 'has' : 'none', state: 'open', error: null, ...(versions.length ? { version: { name: versions[0]!.name, active: !!cur?.first } } : {}), base: { kind: 'image', src: player, active: !cur || cur.first }, parts: [], refs: player, ops: h.size ? ['download'] : [] })
+  }
+  for (const v of versions.filter((x) => !x.first && x.player)) {
+    const h = collectAssetHashes(v.player)
+    out.push({ key: `player:${lv._id}:${v.id}`, role: 'player', name: h.size ? `${lv.name || scene.name} · ${v.name}` : fileName(v.player!), format: extOf(v.player!) || 'image', source: null, original: h.size ? 'has' : 'none', state: 'open', error: null, version: { name: v.name, active: cur?.id === v.id }, base: { kind: 'image', src: v.player!, active: cur?.id === v.id }, parts: [], refs: v.player, ops: h.size ? ['download'] : [] })
   }
   return out
 }

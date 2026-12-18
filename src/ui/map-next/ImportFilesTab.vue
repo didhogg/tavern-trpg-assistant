@@ -19,7 +19,7 @@ import SelectField from '../kit/SelectField.vue'
 import Segmented from '../kit/Segmented.vue'
 import ImportPreview from './ImportPreview.vue'
 import {
-  DEFAULT_ATLAS_CHOICE, NEW_ATLAS_CHOICE, NEW_MAP_CHOICE, SERVICE_OPTIONS, TOP_PARENT, autoTargetOf, inputsFromDrop, inputsFromFiles, locationOf, type AddIntent, type ServiceKind, type TargetForm,
+  DEFAULT_ATLAS_CHOICE, NEW_ATLAS_CHOICE, NEW_MAP_CHOICE, SERVICE_OPTIONS, TOP_PARENT, autoTargetOf, inputsFromDrop, inputsFromFiles, locationOf, uvttVersionNotes, type AddIntent, type ServiceKind, type TargetForm,
 } from './import-flow'
 import { NAME_MAX } from './new-blank'
 import { READ_ONLY_TIP } from './texts'
@@ -148,6 +148,16 @@ function onMove(source: string, to: { kind: 'map'; map: Ref } | { kind: 'atlas' 
     return assign(a, p, map.mapView, source, { kind: 'atlas', atlas: first })
   })
 }
+/** 同一张图里同层号的几份 UVTT（2V）：每份旁的说明 + 每张待建图实际会少几层。 */
+const versionInfo = computed(() => {
+  const a = analysis.value
+  const byMap = new Map<string, string[]>()
+  for (const l of plan.value?.levels ?? []) if (l.uvtt && 'key' in l.map) byMap.set(l.map.key, [...(byMap.get(l.map.key) ?? []), l.uvtt])
+  if (!a) return { notes: {} as Record<string, string>, merged: {} as Record<string, number> }
+  const keys = [...byMap.keys()]
+  const r = uvttVersionNotes(a.docs, keys.map((k) => byMap.get(k)!))
+  return { notes: r.notes, merged: Object.fromEntries(keys.map((k, i) => [k, r.merged[i]!])) as Record<string, number> }
+})
 /** 图片文件名里认出的网格规格：只提示，导入后在画布上由「一键套用」轻条接手；UVTT 自带网格导入后自动标为已校准。 */
 const notes = computed<Record<string, string>>(() => {
   const a = analysis.value
@@ -159,6 +169,8 @@ const notes = computed<Record<string, string>>(() => {
     if (g) out[l.source] = `检测到文件名网格 ${g.via === 'ppi' ? `${Math.round(g.size)} ppi` : `${g.cols}×${g.rows}`}（约 ${Math.round(g.size)} px/格），导入后可在画布上一键套用`
   }
   for (const s of placementOf(a).scenes) if (a.docs.find((d) => d.id === s)?.reader === 'uvtt') out[s] = '自带网格，导入后自动标为已校准'
+  // 同一张图里同层号的几份 UVTT 会并成一层楼的几个版本（和落地同一个分法）
+  for (const [id, text] of Object.entries(versionInfo.value.notes)) out[id] = out[id] ? `${out[id]}；${text}` : text
   return out
 })
 
@@ -249,7 +261,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
       </div>
       <p v-if="analysis?.problems.length" class="trpg-field__hint mn-form__hint" data-testid="import-problems"><Icon name="info" :size="14" />{{ analysis.problems.join('；') }}</p>
       <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
-      <ImportPreview v-if="view" :view="view" :notes="notes" :read-only="map.readOnly || phase === 'placing'" @rename="onRename" @reparent="onReparent" @move-file="onMove" @drop="onDrop1" />
+      <ImportPreview v-if="view" :view="view" :notes="notes" :merged="versionInfo.merged" :read-only="map.readOnly || phase === 'placing'" @rename="onRename" @reparent="onReparent" @move-file="onMove" @drop="onDrop1" />
       <p v-if="nothing" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件没有可导入的内容。</p>
       <div v-if="phase === 'placing'" class="mn-import__busy" role="status" data-testid="import-placing"><Icon name="circle-notch" :size="16" class="mn-spin" /><span>{{ step ? `${step.step}（${step.done}/${step.total}）` : '正在导入…' }}</span></div>
     </template>

@@ -107,6 +107,12 @@ export function linkOnlyOf(block: Doc, bundle: { objects: Array<{ data: unknown 
       if (isObject(l.background) && web(l.background.src)) links.push({ scene: id, level: String(l._id ?? ''), kind: 'background', url: l.background.src })
       const pf = isObject(l.flags) && isObject(l.flags[MAP_FLAG]) ? (l.flags[MAP_FLAG] as Doc).playerImage : undefined
       if (web(pf)) links.push({ scene: id, level: String(l._id ?? ''), kind: 'player', url: pf })
+      // 层级版本（2V）：其余版本的底图和玩家版也可能是网址
+      const vs = isObject(l.flags) && isObject(l.flags[MAP_FLAG]) && Array.isArray((l.flags[MAP_FLAG] as Doc).versions) ? ((l.flags[MAP_FLAG] as Doc).versions as unknown[]).filter(isObject) : []
+      for (const v of vs) {
+        if (web(v.src)) links.push({ scene: id, level: String(l._id ?? ''), kind: 'background', url: v.src })
+        if (web(v.playerImage)) links.push({ scene: id, level: String(l._id ?? ''), kind: 'player', url: v.playerImage })
+      }
     }
   }
   const services = [...list(block, 'sources'), ...bundle.objects.map((o) => o.data).filter(isObject)]

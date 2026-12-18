@@ -8,7 +8,8 @@ import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import { previewRows, type PreviewRow } from './import-flow'
 
-const props = defineProps<{ view: PlanView; notes: Record<string, string>; readOnly?: boolean }>()
+const props = defineProps<{ view: PlanView; notes: Record<string, string>; /** 待建图 key → 同层几份并成版本后少掉的层数（2V）。 */ merged?: Record<string, number>; readOnly?: boolean }>()
+const mergedOf = (r: Extract<PreviewRow, { kind: 'map' }>): number => ('key' in r.ref ? props.merged?.[r.ref.key] ?? 0 : 0)
 const emit = defineEmits<{
   rename: [key: string, name: string]
   reparent: [key: string, parent: Ref | null]
@@ -76,7 +77,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
           <span class="mn-prev__name" :title="r.name">{{ r.name }}</span>
           <span v-if="r.kind === 'file'" class="mn-prev__tag">{{ whereText(r.where) }}</span>
           <span v-else-if="'pending' in r && r.pending" class="mn-prev__tag is-new">新建</span>
-          <span v-if="r.kind === 'map'" class="mn-prev__meta">{{ r.levels }} 层 · {{ r.files }} 份文件</span>
+          <span v-if="r.kind === 'map'" class="mn-prev__meta">{{ r.levels - mergedOf(r) }} 层{{ mergedOf(r) ? `（另有 ${mergedOf(r)} 份并成版本）` : '' }} · {{ r.files }} 份文件</span>
           <span v-if="r.kind === 'file' && notes[r.source]" class="mn-prev__note" :data-testid="`import-note-${r.source}`"><Icon name="info" :size="12" />{{ notes[r.source] }}</span>
         </template>
         <MoreMenu v-if="r.kind === 'map' && r.pending && !readOnly" :label="`改落点：${r.name}`" :items="mapMenu(r)" text="改落点" :testid="`import-menu-${r.key}`" @select="onMenu" />

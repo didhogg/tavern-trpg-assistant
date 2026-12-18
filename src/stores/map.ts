@@ -5,7 +5,9 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { mapViewOf } from './map-view'
-import { backgroundOf, playerImageOf, DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
+import { addVersion, currentVersionOf, removeVersion, renameVersion, setCurrentVersion, setVersionPlayer, setVersionSrc, shownBackgroundOf, shownPlayerOf, versionNameFromFile, versionsOf } from '../core/map/versions'
+import { mergeBlocker, mergeImpact, mergeLevelAsVersion } from '../core/map/version-merge'
+import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
 import { addFeatures, featureOrigin, FEATURE_STYLE_KEY, kindLabel, nameColumnTaken, nameValue, selectKindOf, type LayerKind } from '../core/map/layers'
 import { anchorOf, drawItems, featureName, findFeature, layerGeoJson, layersOn, placeChain, projectLayer, putLayers, regionParents, scaleSceneLayers, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
 import { deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
@@ -457,6 +459,75 @@ export const useMapStore = defineStore('map', () => {
     })
   }
 
+  // ───────── 层级版本（2V，设计 D08-V；存法见 core/map/versions.ts）─────────
+  // 只改这一层的底图 / 玩家版 / 版本清单这几个字符串字段，不需要交官方类洗整张图（切版本是高频操作）；一次写入 = 一步。
+  function versionWritable(what: string): void { if (readOnly.value) throw new Error(`只读模式下无法${what}（另一个窗口正在使用助手）`) }
+  function levelDocOrThrow(id: string, levelId: string): Record<string, unknown> {
+    const l = ((sceneOrThrow(id) as Record<string, unknown>).levels as Record<string, unknown>[] | undefined)?.find((x) => x._id === levelId)
+    if (!l) throw new Error('找不到这一层')
+    return l
+  }
+  function writeLevelDoc(id: string, levelId: string, next: Record<string, unknown>): void {
+    const s = sceneOrThrow(id)
+    write((map) => replaceScene(map, { ...s, levels: ((s.levels ?? []) as Record<string, unknown>[]).map((l) => (l._id === levelId ? next : l)) }))
+  }
+  /** 给这一层加一个版本（成为最后一个并切过去）；name 不给 = 文件名末词。交回新版本编号。 */
+  async function addLevelVersion(id: string, levelId: string, image: { src: string; name: string }, name?: string): Promise<string> {
+    versionWritable('添加版本')
+    const l = levelDocOrThrow(id, levelId)
+    const n = versionsOf(l as unknown as LevelData).length || 1
+    const r = addVersion(l, { name: name?.trim() || versionNameFromFile(image.name, n + 1), src: image.src })
+    writeLevelDoc(id, levelId, r.level)
+    return r.id
+  }
+  async function renameLevelVersion(id: string, levelId: string, versionId: string, name: string): Promise<void> {
+    versionWritable('改版本名')
+    writeLevelDoc(id, levelId, renameVersion(levelDocOrThrow(id, levelId), versionId, name))
+  }
+  /** 换某个版本的底图：第一个版本 = 原来的换底图（连带配准）；其余只换那张图。 */
+  async function setLevelVersionImage(id: string, levelId: string, versionId: string, image: ImageImport): Promise<void> {
+    versionWritable('换版本底图')
+    const v = versionsOf(levelDocOrThrow(id, levelId) as unknown as LevelData).find((x) => x.id === versionId)
+    if (!v) throw new Error('这一层没有这个版本')
+    if (v.first) { await setLevelImage(id, levelId, image); return }
+    writeLevelDoc(id, levelId, setVersionSrc(levelDocOrThrow(id, levelId), versionId, image.src))
+  }
+  async function setLevelVersionPlayer(id: string, levelId: string, versionId: string, src: string | null): Promise<void> {
+    versionWritable('改玩家版')
+    const v = versionsOf(levelDocOrThrow(id, levelId) as unknown as LevelData).find((x) => x.id === versionId)
+    if (!v) throw new Error('这一层没有这个版本')
+    if (v.first) { await setPlayerImage(id, levelId, src); return }
+    writeLevelDoc(id, levelId, setVersionPlayer(levelDocOrThrow(id, levelId), versionId, src))
+  }
+  /** 切版本（战役事实：存在存档里，读档回到当时的版本；只换底图和玩家版，队伍、视口、要素、笔记都不动）。 */
+  async function switchLevelVersion(id: string, levelId: string, versionId: string): Promise<void> {
+    versionWritable('切换版本')
+    const l = levelDocOrThrow(id, levelId)
+    if (currentVersionOf(l as unknown as LevelData)?.id === versionId) return
+    writeLevelDoc(id, levelId, setCurrentVersion(l, versionId))
+  }
+  /** 删一个版本：立即删，6 秒内可撤销（撤销 = 这一层原样换回）。图片文件由全插件共用的回收入口认引用后回收，这里不删。 */
+  async function removeLevelVersion(id: string, levelId: string, versionId: string): Promise<void> {
+    versionWritable('删除版本')
+    const before = structuredClone(levelDocOrThrow(id, levelId))
+    const r = removeVersion(before, versionId)
+    writeLevelDoc(id, levelId, r.level)
+    useToastStore().undoable(`已删除版本「${r.removed.name || '未命名'}」`, () => { if (readOnly.value) return; try { writeLevelDoc(id, levelId, before) } catch (e) { useToastStore().error(`撤销没成功：${e instanceof Error ? e.message : String(e)}`) } })
+  }
+  const mergeFloorBlocker = (id: string, from: string, into: string): string | null => { try { return mergeBlocker(raw.value, id, from, into) } catch (e) { return e instanceof Error ? e.message : String(e) } }
+  const mergeFloorImpact = (id: string, from: string, into: string) => mergeImpact(raw.value, id, from, into)
+  /** 合并到其他楼层作为版本：整段先算好交官方洗，一次写入；6 秒内可撤销（整个地图块原样换回）。交回提示和并进来的版本名。 */
+  async function mergeFloorAsVersion(id: string, from: string, into: string): Promise<{ warnings: string[]; added: string[] }> {
+    versionWritable('合并楼层')
+    const snapshot = structuredClone(raw.value) as Record<string, unknown>
+    const r = mergeLevelAsVersion(raw.value, id, from, into)
+    const next = await settleScenes(r.map, [id])
+    write(() => next)
+    if (local.value?.levels[id] === from) local.value.levels[id] = into
+    useToastStore().undoable(`已把楼层并成版本：${r.added.join('、')}`, () => { if (readOnly.value) return; write(() => snapshot) })
+    return { warnings: r.warnings, added: r.added }
+  }
+
   /** 加一层（官方默认名），可带底图；加完切到新层。 */
   async function addLevel(id: string, image?: ImageImport | null): Promise<string> {
     const before = sceneOrThrow(id)
@@ -750,7 +821,25 @@ export const useMapStore = defineStore('map', () => {
         taken.add(_id)
         const flags = isObject(raw.flags) ? raw.flags : {}
         const mine = flagsFor(target.parent, d.name)[MAP_FLAG]
-        const levels = Array.isArray(raw.levels) ? (raw.levels as Record<string, unknown>[]).map((l) => (typeof l._id === 'string' && srcs[l._id] ? { ...l, background: { ...(isObject(l.background) ? l.background : {}), src: srcs[l._id] } } : l)) : undefined
+        // 同一层楼的其余版本（Day / Night）：图存进图片表，写进这一层的版本清单（versions.ts）；当前版本 = 第一个
+        const extra = new Map<string, Array<{ name: string; src: string }>>()
+        for (const [lid, v] of Object.entries(d.versionImages ?? {})) {
+          const list: Array<{ name: string; src: string }> = []
+          for (const o of v.others) {
+            const src = await app.svc().assets.storeBytes(o.image.bytes, o.image.type)
+            if (!src) throw new Error(`这个图片类型还不能存：${o.image.type}（${o.image.name}）`)
+            list.push({ name: o.name, src })
+          }
+          extra.set(lid, list)
+        }
+        const withVersions = (l: Record<string, unknown>): Record<string, unknown> => {
+          const more = typeof l._id === 'string' ? extra.get(l._id) : undefined
+          if (!more?.length) return l
+          let next = l
+          for (const o of more) next = addVersion(next, { name: o.name, src: o.src, firstName: d.versionImages![String(l._id)]!.first }).level
+          return setCurrentVersion(next, versionsOf(next as unknown as LevelData)[0]!.id)
+        }
+        const levels = Array.isArray(raw.levels) ? (raw.levels as Record<string, unknown>[]).map((l) => withVersions(typeof l._id === 'string' && srcs[l._id] ? { ...l, background: { ...(isObject(l.background) ? l.background : {}), src: srcs[l._id] } } : l)) : undefined
         const data = { ...raw, _id, folder, name: drafts.length === 1 && target.name.trim() ? target.name.trim() : d.name, flags: { ...flags, [MAP_FLAG]: { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] : {}), ...mine } }, ...(levels ? { levels } : {}) }
         const scene = await kernel({ kind: 'create', data, background: srcs[''] ?? null, ...(d.floors ? { floors: d.floors } : {}), ...(d.lightCells ? { lightCells: d.lightCells } : {}) })
         write((map) => addScene(map, scene))
@@ -1213,7 +1302,7 @@ export const useMapStore = defineStore('map', () => {
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原件「${f.path}」`); return b.bytes },
     byId, view, createAtlas, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, open,
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
-    discard: async (hashes) => { await app.svc().db.blobs.bulkDelete([...hashes]) }, setPlayerImage, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
+    discard: async (hashes) => { await app.svc().db.blobs.bulkDelete([...hashes]) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
     library: libraryMapAccess({ lib: () => app.svc().backend.library.service, kernel: kernelSession }),
   })
   const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
@@ -1283,11 +1372,11 @@ export const useMapStore = defineStore('map', () => {
     const s = byId.value.get(sceneId)
     const l = s ? levelsOf(s).find((x) => x._id === levelId) : undefined
     if (!s || !l) throw new Error('找不到这张图或这一层')
-    const src = opts.player ? playerImageOf(l) : backgroundOf(l)
+    const src = opts.player ? shownPlayerOf(l) : shownBackgroundOf(l) // 有层级版本 = 当前版本的图
     if (!src) return { state: 'none' as const }
     if (!/^https?:/i.test(src)) return { state: 'asset' as const, src }
     const lib = (s.flags?.[MAP_FLAG] as { libraryMap?: { urls?: unknown } } | undefined)?.libraryMap
-    const more = lib && Array.isArray(lib.urls) ? lib.urls.filter((u): u is string => typeof u === 'string' && u !== src) : []
+    const more = lib && Array.isArray(lib.urls) && (currentVersionOf(l)?.first ?? true) ? lib.urls.filter((u): u is string => typeof u === 'string' && u !== src) : []
     const content = app.svc().mapContent
     if (!content) throw new Error('这个环境没有地图读取服务')
     return content.linkedImage([src, ...(opts.player ? [] : more)], opts.offline ? { offline: true } : {})
@@ -1310,7 +1399,7 @@ export const useMapStore = defineStore('map', () => {
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
-    open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
+    open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,

@@ -48,6 +48,9 @@ interface Deps {
   discard: (hashes: readonly string[]) => Promise<void>
   /** 设 / 清某层的玩家版（沿用现有玩家版字段）。 */
   setPlayerImage: (id: string, levelId: string, src: string | null, from?: LibraryMapId) => Promise<void>
+  addLevelVersion: (id: string, levelId: string, image: { src: string; name: string }, name?: string) => Promise<string>
+  setLevelVersionImage: (id: string, levelId: string, versionId: string, image: ImageImport) => Promise<void>
+  setLevelVersionPlayer: (id: string, levelId: string, versionId: string, src: string | null) => Promise<void>
   /** 资料库引用怎么取已安装资料里的文件（没有 = 这个环境接不了资料库）。 */
   library?: LocationAccess['library']
   /** 图片字节存进图片表（交回 trpg-asset/… 地址；类型没登记 = null）。 */
@@ -241,8 +244,19 @@ export function useMapImport(d: Deps) {
           ;[id] = await d.importScenes([uvtt.get(m.key)!], target) as [string]
           const got = levelsOf(d.byId.value.get(id)!)
           const u = mine.filter((x) => x.uvtt)
-          u.forEach((l, n) => { res.levels[l.key] = got[n]!._id })
-          for (const [n, l] of u.entries()) if (l.name.trim()) await d.renameLevel(id, got[n]!._id, l.name.trim())
+          // 同层号的几份 UVTT 落在同一层楼里（层级版本）：fileLevels[n] = 第 n 份落在第几层
+          const at = (n: number): number => uvtt.get(m.key)!.fileLevels?.[n] ?? n
+          u.forEach((l, n) => { res.levels[l.key] = got[at(n)]!._id })
+          const seen = new Set<number>()
+          for (const [n, l] of u.entries()) {
+            const li = at(n)
+            const members = u.filter((_, k) => at(k) === li)
+            if (seen.has(li)) continue
+            // 几份并成一层时，层名不用某一份的文件名；只有用户在预览里改过名才采用（改过 = 和默认文件名不同）
+            const named = members.length > 1 ? members.find((x) => x.name.trim() && x.name.trim() !== doc(x.uvtt!).name.replace(/\.[^.]+$/, '')) : l
+            if (named?.name.trim()) await d.renameLevel(id, got[li]!._id, named.name.trim())
+            seen.add(li)
+          }
           rest = mine.filter((x) => !x.uvtt)
         } else {
           const [head, ...more] = mine
@@ -335,13 +349,23 @@ export function useMapImport(d: Deps) {
    *   player = 玩家版：同一套识别认出是图片后，只写现有的玩家版字段（不加用途类型、不动主底图）。
    * 认不出能当底图的图片：如实说原因，这一批新存的原件清掉，地图不动。
    */
-  async function placeFile(file: File, t: { scene: string; level: string | null; as: 'base' | 'add' | 'player' }): Promise<void> {
+  async function placeFile(file: File, t: { scene: string; level: string | null; as: 'base' | 'add' | 'player' | 'version'; version?: string }): Promise<void> {
     const a = await analyzeFiles([{ path: file.name, file }])
     const img = placementOf(a).levels[0]
     if (!img) {
       await discardAnalysis(a)
       const st = a.states[0]
       throw new Error(st && !st.read.ok ? `「${file.name}」${st.read.reason}` : `「${file.name}」不是能当底图显示的图片（原件可以从「导入」挂到图上保存）`)
+    }
+    // 层级版本（2V）：新增一个版本 / 换某个（不是第一个的）版本的底图或玩家版；图只存进图片表，不另记来源用途（和玩家版同一种存法）
+    if (t.as === 'version' || t.version) {
+      if (!t.level) throw new Error('要指定是哪一层的版本')
+      try {
+        if (t.as === 'version') await d.addLevelVersion(t.scene, t.level, { src: img.image.src, name: file.name })
+        else if (t.as === 'player') await d.setLevelVersionPlayer(t.scene, t.level, t.version!, img.image.src)
+        else await d.setLevelVersionImage(t.scene, t.level, t.version!, img.image)
+      } catch (e) { await discardAnalysis(a); throw e }
+      return
     }
     if (t.as === 'player') {
       if (!t.level) throw new Error('要指定是哪一层的玩家版')
