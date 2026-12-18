@@ -23,6 +23,8 @@ export interface ManageInput {
   openScene: ReadonlySet<string>
   openLevel: ReadonlySet<string>
   match: { hits: ReadonlySet<string>; keep: ReadonlySet<string> } | null
+  /** 只到地图一级（导出勾选树）：不展开楼层和文件。 */
+  scenesOnly?: boolean
 }
 
 export function manageRows(inp: ManageInput): ManageRow[] {
@@ -41,8 +43,8 @@ export function manageRows(inp: ManageInput): ManageRow[] {
         const s = n.scene
         if (searching && !inp.match!.keep.has(s._id)) continue
         const cat = inp.catalogOf(s._id)
-        const shared = cat?.groups.find((g) => g.level === null)?.entries ?? []
-        const lv = levelsOf(s)
+        const shared = inp.scenesOnly ? [] : cat?.groups.find((g) => g.level === null)?.entries ?? []
+        const lv = inp.scenesOnly ? [] : levelsOf(s)
         const kids = searching ? n.children.filter((c) => inp.match!.keep.has(c.scene._id)) : n.children
         const expandable = lv.length > 0 || shared.length > 0 || kids.length > 0
         const isOpen = expandable && (searching || inp.openScene.has(s._id))

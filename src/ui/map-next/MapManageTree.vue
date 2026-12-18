@@ -36,6 +36,8 @@ const props = withDefaults(defineProps<{
   issueOf?: (scene: SceneData) => boolean
   /** 默认展开的集（不给 = 全展开）。 */
   openAtlases?: ReadonlySet<string>
+  /** 只到地图一级（导出勾选树）。 */
+  scenesOnly?: boolean
 }>(), { query: '', selected: () => new Set<string>(), currentId: null })
 const emit = defineEmits<{
   open: [scene: string]
@@ -52,7 +54,7 @@ const openScene = ref(new Set<string>())
 const openLevel = ref(new Set<string>())
 const openAtlas = computed(() => new Set(props.space.atlases.map((a) => a.id).concat(props.space.scenes.has(LOOSE_ID) ? [LOOSE_ID] : []).filter((id) => (props.openAtlases ? props.openAtlases.has(id) : true) && !closedAtlas.value.has(id))))
 const match = computed(() => treeMatches(props.space.all, props.query ?? ''))
-const rows = computed(() => manageRows({ atlases: props.space.atlases, scenes: props.space.scenes, catalogOf: props.space.catalogOf, openAtlas: openAtlas.value, openScene: openScene.value, openLevel: openLevel.value, match: match.value }))
+const rows = computed(() => manageRows({ atlases: props.space.atlases, scenes: props.space.scenes, catalogOf: props.space.catalogOf, openAtlas: openAtlas.value, openScene: openScene.value, openLevel: openLevel.value, match: match.value, scenesOnly: !!props.scenesOnly }))
 const sceneById = (id: string): SceneData | undefined => props.space.all.find((s) => s._id === id)
 const togScene = (key: string): void => { const n = new Set(openScene.value); if (n.has(key)) n.delete(key); else n.add(key); openScene.value = n }
 const togLevel = (key: string): void => { const n = new Set(openLevel.value); if (n.has(key)) n.delete(key); else n.add(key); openLevel.value = n }

@@ -14,14 +14,14 @@ import {refsOf} from '../../core/map/overlay'
 import {collectAssetHashes} from '../../core/files/assets'
 import Segmented from '../kit/Segmented.vue'
 
-const props = defineProps<{ saveId?: string }>()
+const props = defineProps<{ saveId?: string; mode?: 'backup' }>()
 const app = useAppStore()
 const campaign = useCampaignStore()
 const modal = useModalStore()
 const toast = useToastStore()
 
 const target = ref(props.saveId ?? campaign.currentSave?.id ?? '')
-const mode = ref<'save' | 'backup'>(props.saveId || campaign.currentSave ? 'save' : 'backup')
+const mode = ref<'save' | 'backup'>(props.mode === 'backup' ? 'backup' : props.saveId || campaign.currentSave ? 'save' : 'backup')
 const saveName = ref('存档')
 const estimate = ref<{ saveBytes: number } | null>(null)
 const withMaps=ref(true)
