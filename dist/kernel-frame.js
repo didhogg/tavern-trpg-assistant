@@ -9069,8 +9069,8 @@ function pf() {
 						for (let n of e.mapRegions ?? e._parentEntry?.mapRegions ?? []) {
 							let e = n?.area ? f[n.area] : null;
 							if (!e) continue;
-							let r = `${e.idJournalEntry}|${e.idPage}|${e.uuidPartAnchor ?? ""}`;
-							t.set(r, t.has(r) ? "" : n.area);
+							let r = `${e.idJournalEntry}|${e.idPage}|${e.uuidPartAnchor ?? ""}`, i = t.get(r) ?? [];
+							i.includes(n.area) || i.push(n.area), t.set(r, i);
 						}
 						return t;
 					}, m = [], h = new t.ImporterMap();
@@ -9088,7 +9088,7 @@ function pf() {
 							let a = t.toObject();
 							a.notes = (a.notes ?? []).map((t) => {
 								let i = t.flags?.plutonium?.journalPageHeaderAnchor ?? "", o = s.get(`${t.entryId}|${t.pageId}|${i}`);
-								if (!o) return n.push(`「${a.name}」的图钉「${t.text}」找不到作者对照表里的区块`), t;
+								if (!o?.length) return n.push(`「${a.name}」的图钉「${t.text}」找不到作者对照表里的区块`), t;
 								let { entryId: c, pageId: l, ...u } = t;
 								return {
 									...u,
@@ -9102,8 +9102,9 @@ function pf() {
 												prop: e.prop,
 												corpus: r.id,
 												source: r.source,
-												area: o,
-												anchor: i
+												area: o[0],
+												anchor: i,
+												...o.length > 1 ? { sameAnchorAreas: o } : {}
 											}
 										}
 									}
