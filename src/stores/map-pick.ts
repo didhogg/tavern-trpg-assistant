@@ -9,7 +9,7 @@ export interface MapPickDeps {
   stored: () => Doc
   atlasList: ComputedRef<FolderData[]>
   createAtlas: (name: string) => Promise<string>
-  addFromLibrary: (items: { map: string; version: string }[], atlas?: string) => Promise<MapRef[]>
+  addFromLibrary: (items: { map: string; version: string }[], target?: { atlas?: string; parent?: string | null }) => Promise<MapRef[]>
   /** 书架上这张图放在哪个集 / 书架地图集（map-shelf：整理记录里挪过集的以整理记录为准）。 */
   shelfAtlasOf: (map: string) => string | null
   shelfAtlases: ComputedRef<FolderData[]>
@@ -52,20 +52,20 @@ export function useMapPick(deps: MapPickDeps) {
   /** 整集加入：合并进本战役同名 / 同编号的地图集（已在的跳过）或新建「名字 (2)」。 */
   async function addAtlas(group: PickGroup, mode: 'merge' | 'new' = 'merge'): Promise<MapRef[]> {
     const items = group.items.filter((i) => !i.used).map(({ map, version }) => ({ map, version }))
-    if (mode === 'new') return deps.addFromLibrary(items, await deps.createAtlas(nextName(group.name)))
+    if (mode === 'new') return deps.addFromLibrary(items, { atlas: await deps.createAtlas(nextName(group.name)) })
     // 同编号 = 加入时复制过来的库地图集文件夹直接对上；只同名 = 放进本战役那个地图集
-    if (group.clash && group.clash._id !== group.atlas) return deps.addFromLibrary(items, group.clash._id)
+    if (group.clash && group.clash._id !== group.atlas) return deps.addFromLibrary(items, { atlas: group.clash._id })
     return deps.addFromLibrary(items)
   }
   /** 勾选单图加入：target = 'auto'（沿用原地图集名：本战役有同名 / 同编号的就放进去，没有就把库里的地图集带过来）或本战役地图集编号。 */
   async function addMaps(picked: PickItem[], target: 'auto' | string = 'auto'): Promise<MapRef[]> {
     const items = picked.filter((i) => !i.used)
-    if (target !== 'auto') return deps.addFromLibrary(items.map(({ map, version }) => ({ map, version })), target)
+    if (target !== 'auto') return deps.addFromLibrary(items.map(({ map, version }) => ({ map, version })), { atlas: target })
     const out: MapRef[] = []
     for (const g of catalog.value) {
       const mine = items.filter((i) => g.items.some((x) => x.map === i.map)).map(({ map, version }) => ({ map, version }))
       if (!mine.length) continue
-      out.push(...await deps.addFromLibrary(mine, g.clash && g.clash._id !== g.atlas ? g.clash._id : undefined))
+      out.push(...await deps.addFromLibrary(mine, g.clash && g.clash._id !== g.atlas ? { atlas: g.clash._id } : {}))
     }
     return out
   }

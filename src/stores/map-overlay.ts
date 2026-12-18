@@ -5,12 +5,13 @@ import type { ComputedRef } from 'vue'
 import { useAppStore } from './app'
 import { useMapLibraryStore } from './map-library'
 import { TrpgError } from '../core/errors'
-import { MAP_FLAG } from '../core/map/data'
+import { MAP_FLAG, parentOf, readMap } from '../core/map/data'
 import { collectAssetHashes } from '../core/files/assets'
 import { docId } from '../core/map/ids'
 import { isObject } from '../core/saves/state'
 import { detachRefs, patchesOf, refsOf, splitMap, type BaseDocs, type Composed, type Doc, type MapPatch, type MapRef } from '../core/map/overlay'
-import { docsOfMap, instantiateDocs, reIdDocs, trimDocs, type PushInclude } from '../core/map/library/docs'
+import { docsOfMap, reIdDocs, trimDocs, type PushInclude } from '../core/map/library/docs'
+import { placeCopies, type PlaceItem } from '../core/map/library/place'
 import { applyPushBack, applyRebase, planPushBack, planRebase, type PushChoice, type PushPlan, type RebaseChoice, type RebaseConflict } from '../core/map/library/merge'
 import type { MapVersionRecord } from '../core/map/library/records'
 
@@ -119,32 +120,41 @@ export function useMapOverlay(deps: MapOverlayDeps) {
   }
 
   /**
-   * 从地图库书架放入本战役（P8-3 3A，D11）：读出选定版本的完整内容，整份换新编号放进本战役 = 一份独立副本（不写 refs、不留补丁，不跟书架挂钩）。
-   * 同一张书架图可以反复放，各份互不串改；放入不动书架、不复制图片文件（哈希原样）。atlas 给了 = 放进本战役的这个地图集，没给 = 沿用书架那个地图集（本战役没有就把它的文件夹带过来）。
-   * 交回每张新图的 { map: 新图编号, version: 来自书架哪个版本 }。
+   * 从地图库书架放入本战役（P8-3 3A，D09 页签③ / M3）：读出选定版本的完整内容，整份换新编号放进本战役 = 一份独立副本（不写 refs、不留补丁，不跟书架挂钩）。
+   * 同一张书架图可以反复放，各份互不串改；放入不动书架、不复制图片文件（哈希原样）。
+   * target.atlas = 放进本战役的这个地图集（没给 = 把书架那个地图集的文件夹带过来）；target.parent = 批里没有上级的图放在哪张图下面（没给 = 集顶层）。
+   * 批里的父子关系保留；落点同一集同一上级下同名时自动改名「名（2）」。交回每张新图的 { map: 新图编号, version: 来自书架哪个版本 }。
    */
-  async function addFromLibrary(items: { map: string; version: string }[], atlas?: string): Promise<MapRef[]> {
+  async function addFromLibrary(items: { map: string; version: string }[], target: { atlas?: string; parent?: string | null } = {}): Promise<MapRef[]> {
     await lib.ensure(items.map((i) => i.version))
     if (!lib.work) await lib.loadWork()
-    const copies: Array<{ docs: BaseDocs; from: { map: string; version: string } }> = []
+    const picked: PlaceItem[] = []
     const folders: Doc[] = []
     for (const it of items) {
       const docs = lib.lookup(it.version)
       if (!docs) throw new TrpgError('E_NOT_FOUND', '地图库里找不到这个版本')
-      if (!atlas) folders.push(...atlasFolderOf(docs.scene, lib.work!.map))
-      copies.push({ docs: instantiateDocs(plain(docs) as BaseDocs, docId), from: it })
+      if (!target.atlas) folders.push(...atlasFolderOf(docs.scene, lib.work!.map))
+      picked.push({ map: it.map, version: it.version, docs })
     }
-    if (!copies.length) return []
+    if (!picked.length) return []
+    const view = readMap(block()).view
+    const existing = view.scenes.map((s) => ({ name: s.name, atlas: typeof s.folder === 'string' ? s.folder : null, parent: parentOf(s) }))
+    // 没指定地图集：各图沿用书架上那个地图集的编号（上面把它的文件夹一起带过来）；同一个集的图一起落点，批里的父子关系才对得上
+    const groups = new Map<string, PlaceItem[]>()
+    for (const it of picked) {
+      const atlas = target.atlas ?? (typeof it.docs.scene.folder === 'string' ? it.docs.scene.folder : '')
+      groups.set(atlas, [...(groups.get(atlas) ?? []), it])
+    }
+    const copies = [...groups].flatMap(([atlas, group]) => placeCopies(group, { atlas, parent: target.parent ?? null }, existing, docId))
     const out: MapRef[] = copies.map((c) => ({ map: idOf(c.docs.scene), version: c.from.version, name: String(c.docs.scene.name ?? '') }))
     deps.write((m) => {
       const b = m as Doc
       const fids = new Set(arr(b, 'folders').map(idOf))
       // 同一个地图集的几张图各带一份地图集文件夹：按编号只留一份
       const fresh = [...new Map(folders.filter((f) => !fids.has(idOf(f))).map((f) => [idOf(f), f])).values()]
-      const scenes = copies.map((c) => (atlas ? { ...plain(c.docs.scene), folder: atlas } : plain(c.docs.scene)))
       return {
         ...b,
-        scenes: [...arr(b, 'scenes'), ...scenes],
+        scenes: [...arr(b, 'scenes'), ...copies.map((c) => plain(c.docs.scene))],
         layers: [...arr(b, 'layers'), ...copies.flatMap((c) => c.docs.layers.map(plain))],
         journal: [...arr(b, 'journal'), ...copies.flatMap((c) => c.docs.notes.map(plain))],
         folders: [...arr(b, 'folders'), ...fresh.map(plain), ...copies.flatMap((c) => c.docs.nfolders.map(plain)).filter((f) => !fids.has(idOf(f)))],

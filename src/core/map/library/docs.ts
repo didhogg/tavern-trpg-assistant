@@ -44,10 +44,11 @@ export function personRefs(doc: unknown): string[] {
 }
 
 /** 另存成新底本：整份换新编号（场景、图层、笔记、笔记文件夹），挂接和文件夹指向一并换过来；要素编号在新图层里不会撞，保留。 */
-export function reIdDocs(d: BaseDocs, newId: () => string): BaseDocs {
+export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: string } = {}): BaseDocs {
   const ids = new Map<string, string>()
   const re = (id: unknown): string => { const k = String(id ?? ''); let v = ids.get(k); if (!v) { v = newId(); ids.set(k, v) } return v }
-  const sceneId = re(d.scene._id)
+  const sceneId = opts.sceneId ?? re(d.scene._id)
+  ids.set(String(d.scene._id ?? ''), sceneId)
   for (const n of d.notes) re(n._id)
   for (const f of d.nfolders) re(f._id)
   const mapNote = (v: unknown): unknown => (Array.isArray(v) ? v.map(mapNote) : typeof v === 'string' && ids.has(v) ? ids.get(v) : v)
@@ -99,9 +100,9 @@ export function trimDocs(d: BaseDocs, include: PushInclude): BaseDocs {
  * 图层 / 笔记里凭「src.<来源编号>.」写成的引用（来源图层编号、笔记里的区块链接）一并跟着换，所以同一张书架图放几次、几个战役各放一次，都互不串改。
  * 作者原编号（场景 flags 里的库图身份）、图片 / 原件哈希、条目内容原样保留；传进来的 docs 不被改动。
  */
-export function instantiateDocs(d: BaseDocs, newId: () => string): BaseDocs {
+export function instantiateDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: string } = {}): BaseDocs {
   const oldSources = d.sources.map((s) => String(s.id ?? ''))
-  const out = reIdDocs(d, newId)
+  const out = reIdDocs(d, newId, opts)
   const pairs: Array<[string, string]> = oldSources.map((old, i) => [`src.${old}.`, `src.${String(out.sources[i]?.id ?? old)}.`] as [string, string]).filter(([a, b]) => a !== b)
   // 凭来源编号推出来的图层编号（src.<来源>.…）不能换成随机编号，要保持「来源编号 + 后缀」的写法：把 reIdDocs 给的随机编号换回改写后的原编号
   d.layers.forEach((l, i) => {
