@@ -88,6 +88,7 @@ export function useSpaceMenus() {
     const op = key.slice(0, at)
     const id = key.slice(at + 1)
     if (op === 'settings') { openSettings({ scene: id }); return }
+    if (op === 'settings-level') { const [sc, lv] = id.split('|'); openSettings({ scene: sc!, level: lv!, tab: 'files' }); return }
     if (op === 'detail') { openShelfMap(id, sceneNameOf(id, true)); return }
     if (op === 'export' || op === 'export-shelf') { openExportMaps(op === 'export' ? 'campaign' : 'shelf', withKids(id, op === 'export-shelf'), `导出 · ${sceneNameOf(id, op === 'export-shelf')}`); return }
     if (op === 'export-atlas' || op === 's-export-atlas') { const sh = op === 's-export-atlas'; openExportMaps(sh ? 'shelf' : 'campaign', scenesOfAtlas(id, sh), `导出地图集 · ${atlasNameOf(id, sh)}`); return }

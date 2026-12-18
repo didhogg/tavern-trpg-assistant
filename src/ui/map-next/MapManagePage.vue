@@ -13,7 +13,9 @@ import { openAddMap } from './add-map'
 import MapManageTree from './MapManageTree.vue'
 import MissingMapRows from './MissingMapRows.vue'
 import { useCampaignSpace, useShelfSpace, type MapSpace } from './manage-space'
+import { levelsOf, type SceneData } from '../../core/map/data'
 import { useMapNav } from './nav'
+import { useTreeIssues } from './tree-issues'
 import { openBasePreview } from './open-preview'
 import { useSpaceMenus } from './space-menus'
 import { openNewAtlas } from './tree-dialogs'
@@ -25,6 +27,9 @@ const campaign = useCampaignStore()
 const modal = useModalStore()
 const nav = useMapNav()
 const menus = useSpaceMenus()
+const { sceneIssues } = useTreeIssues()
+const issuesOf = (s: SceneData) => (isShelf.value ? [] : sceneIssues(s._id, levelsOf(s)))
+const levelMenu = (s: SceneData, level: string): ReturnType<typeof menus.sceneMenu> => (isShelf.value ? [] : [{ key: `settings-level:${s._id}|${level}`, label: '地图设置（本层与文件）…', icon: 'gear' }])
 const campaignSpace = useCampaignSpace()
 const shelfSpace = useShelfSpace()
 const hasCampaign = computed(() => map.inCampaign && !props.inline)
@@ -86,7 +91,7 @@ const footAdd = (): void => { if (isShelf.value) openAddMap({ tab: 'import', tar
       </div>
       <template v-else>
       <MissingMapRows v-if="!isShelf" />
-      <MapManageTree :space="space" mode="manage" :query="q" :current-id="isShelf ? null : map.current?._id ?? null" :main-of="mainOf" :atlas-main-of="atlasMainOf" :menu-of-scene="sceneMenu" :menu-of-atlas="atlasMenu" previewable
+      <MapManageTree :space="space" mode="manage" :query="q" :current-id="isShelf ? null : map.current?._id ?? null" :main-of="mainOf" :atlas-main-of="atlasMainOf" :menu-of-scene="sceneMenu" :menu-of-atlas="atlasMenu" :menu-of-level="levelMenu" :issues-of="issuesOf" previewable
         @open="onOpen" @main="onMain" @atlas-main="onAtlasMain" @menu="menus.run($event, close)" @preview="(s, l) => openBasePreview(s, isShelf, l)" />
       </template>
     </div>

@@ -8,6 +8,7 @@ import { levelsOf, type SceneData } from '../../core/map/data'
 import { levelLine, sceneSecondary } from '../../core/map/row-info'
 import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
+import IssuePopover, { type Issue } from '../kit/IssuePopover.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import { countText, formatName, roleName, stateText } from './entry-text'
 import type { MapSpace } from './manage-space'
@@ -32,8 +33,8 @@ const props = withDefaults(defineProps<{
   tagOf?: (scene: SceneData) => string
   /** 楼层行是否有 [预览]（地图库只读预览）。 */
   previewable?: boolean
-  /** 异常行（M7）：有 = 前置 [!]，点它由调用方弹小窗。 */
-  issueOf?: (scene: SceneData) => boolean
+  /** 异常（M7 / C1）：有 = 前置 [!]，点开小窗写缺什么 + 直达修复 / [处理…]；和左栏树同一份。 */
+  issuesOf?: (scene: SceneData) => Issue[]
   /** 默认展开的集（不给 = 全展开）。 */
   openAtlases?: ReadonlySet<string>
   /** 只到地图一级（导出勾选树）。 */
@@ -45,7 +46,6 @@ const emit = defineEmits<{
   'atlas-main': [atlas: string]
   menu: [key: string]
   preview: [scene: string, level: string]
-  issue: [scene: string]
   'update:selected': [value: Set<string>]
 }>()
 
@@ -90,7 +90,7 @@ function levelText(scene: string, level: string, files: number): { title: string
         <button v-if="r.expandable" class="mm-caret" type="button" :aria-label="r.open ? '收起' : '展开'" :data-testid="`mm-tog-${r.id}`" @click="togScene(r.id)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
         <span v-else class="mm-caret is-blank" />
         <Checkbox v-if="mode === 'select'" :model-value="selected.has(r.id)" :label="`选 ${r.name}`" :data-testid="`mm-pick-${r.id}`" @update:model-value="pickScene(r.id, $event)" />
-        <button v-if="issueOf?.(sceneById(r.id)!)" class="mm-issue" type="button" aria-label="这张地图有问题，点开看" :data-testid="`mm-issue-${r.id}`" @click="emit('issue', r.id)"><Icon name="warning" :size="14" /></button>
+        <IssuePopover v-if="issuesOf?.(sceneById(r.id)!).length" :title="r.name" :issues="issuesOf(sceneById(r.id)!)" :test-id="`mm-issue-${r.id}`" :size="13" />
         <button class="mm-main" type="button" :title="r.name" @click="mode === 'select' ? pickScene(r.id, !selected.has(r.id)) : emit('open', r.id)">
           <Icon name="map-trifold" :size="16" />
           <span class="mm-text"><span class="mm-name" :class="{ 'is-hit': r.hit }">{{ r.name }}</span><em v-if="sub(r.id)" class="mm-sub" :data-testid="`mm-sub-${r.id}`">{{ sub(r.id) }}</em></span>
