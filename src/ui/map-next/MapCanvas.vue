@@ -5,7 +5,7 @@
 import L from 'leaflet'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { baseOf } from '../../core/map/base'
-import { shownBackgroundOf } from '../../core/map/versions'
+import { shownBackgroundOf, shownPlayerOf } from '../../core/map/versions'
 import type { LevelData, SceneData } from '../../core/map/data'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
@@ -184,7 +184,7 @@ async function load(keep = false): Promise<void> {
   slowTimer = setTimeout(() => { if (mine === token) slow.value = true }, 300)
   const failed = (p: Phase, why: string[] = []): void => { clearTimeout(slowTimer); slow.value = false; reasons.value = why; setPhase(p); if (hasVector.value) { const e = extentOf(map.featureItems); if (e) { const x = padExtent(e); setHome(L.latLngBounds([-x.maxY, x.minX], [-x.minY, x.maxX]), 0, keep); drawVector() } } }
   try {
-    const r = await map.levelImage(sceneId.value, props.level._id)
+    const r = await map.levelImage(sceneId.value, props.level._id, { player: wantPlayer() })
     if (mine !== token) return
     let url: string | null = null
     if (r.state === 'asset') url = await app.svc().assets.url(r.src)
@@ -246,7 +246,9 @@ onMounted(() => {
 })
 // 换层：不重建画布，只换内容，保持中心与缩放
 // 换层、或这一层显示的底图换了（层级版本切换、换底图）：不重建画布，只换内容，保持中心与缩放
-watch(() => `${props.level._id}|${shownBackgroundOf(props.level) ?? ''}`, () => { void load(true) })
+// 限知 + 这一层（当前版本）设了玩家底图 = 画布显示玩家底图（设计 §4.3 限知轻提示）；没设就仍显示原底图，顶栏 [i] 如实说明
+const wantPlayer = (): boolean => map.local?.sight === 'limited' && !!shownPlayerOf(props.level)
+watch(() => `${props.level._id}|${wantPlayer() ? 'p:' + shownPlayerOf(props.level) : 'b:' + (shownBackgroundOf(props.level) ?? '')}`, () => { void load(true) })
 // 数据读出来 / 变了：重画矢量；还没定下视角（例如来源是后读完的）就按数据定
 watch(() => map.featureItems, () => {
   if (!lf) return

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // 地图顶栏（设计 §4.3 / D06）：40px 单行，宽 / 中窄 / 极窄三档降级。
 // [←][→] 导航历史（纯内存 50 步）、面包屑（直属一层下拉）、搜地点（范围 ▾）、[eye 全知▾]（灰禁占位）、[＋ 添加地图]。[地图管理] 属 3A，不画。
-import { nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch } from 'vue'
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
+import { shownPlayerOf } from '../../core/map/versions'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import MapCrumb from './MapCrumb.vue'
@@ -9,7 +11,8 @@ import MapSearchBox from './MapSearchBox.vue'
 import type { Tier } from './layout'
 import { useMapNav } from './nav'
 import { openAddMap } from './add-map'
-import { ADD_MAP, EYE_TIP, READ_ONLY_TIP } from './texts'
+import { openSettings } from './open-settings'
+import { ADD_MAP, READ_ONLY_TIP } from './texts'
 
 const props = defineProps<{ tier: Tier }>()
 const map = useMapStore()
@@ -20,7 +23,14 @@ async function openSearch(): Promise<void> { searching.value = true; await nextT
 function closeSearch(): void { searching.value = false }
 // 窗口拉宽到宽屏档（搜索框本来就摆在顶栏里的档位）：窄屏的整行搜索形态自动退回宽屏的正常顶栏，不停留在整行搜索里
 watch(() => props.tier, (t) => { if (t === 'wide' && searching.value) closeSearch() })
-const sightLabel = (): string => (map.local?.sight === 'limited' ? '限知' : '全知')
+const limited = computed(() => map.local?.sight === 'limited')
+const sightLabel = computed(() => (limited.value ? '限知' : '全知'))
+/** 限知下真正显示的是不是玩家底图：本层（或当前 2V 版本）设了玩家底图才是；没设仍是完整底图。 */
+const hasPlayer = computed(() => !!(map.level && shownPlayerOf(map.level)))
+const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
+const infoOpen = ref(false)
+function toggleSight(): void { map.setSight(limited.value ? 'full' : 'limited'); infoOpen.value = false }
+function setPlayerBase(): void { infoOpen.value = false; if (map.current && map.level) openSettings({ scene: map.current._id, level: map.level._id, tab: 'basic' }) }
 defineExpose({ closeSearch, isSearching: () => searching.value })
 </script>
 
@@ -35,7 +45,19 @@ defineExpose({ closeSearch, isSearching: () => searching.value })
       <div class="mn-top__tools">
         <MapSearchBox v-if="tier === 'wide'" ref="box" :tier="tier" />
         <button v-else class="mn-iconbtn" type="button" aria-label="搜索" title="搜索" data-testid="map-search-open" @click="openSearch"><Icon name="magnifying-glass" :size="16" /></button>
-        <button class="mn-ghost" type="button" disabled :title="EYE_TIP" :aria-label="`视野：${sightLabel()}（${EYE_TIP}）`" data-testid="map-eye"><Icon :name="map.local?.sight === 'limited' ? 'eye-slash' : 'eye'" :size="16" /><span v-if="tier !== 'narrow'">{{ sightLabel() }}</span><Icon name="caret-down" :size="12" /></button>
+        <button class="mn-ghost" type="button" :disabled="!map.local || !map.current" :title="`${sightLabel}（点一下切到${limited ? '全知' : '限知'}，Alt+V）`" :aria-label="`视野：${sightLabel}，点一下切到${limited ? '全知' : '限知'}`" data-testid="map-eye" :data-sight="limited ? 'limited' : 'full'" @click="toggleSight"><Icon :name="limited ? 'eye-slash' : 'eye'" :size="16" /><span v-if="tier !== 'narrow'">{{ sightLabel }}</span></button>
+        <PopoverRoot v-if="limited" v-model:open="infoOpen">
+          <PopoverTrigger as-child><button class="mn-iconbtn" type="button" aria-label="限知说明" title="限知说明" data-testid="map-eye-info"><Icon name="info" :size="16" /></button></PopoverTrigger>
+          <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
+            <PopoverContent class="trpg-popover mn-eyeinfo" side="bottom" align="end" :side-offset="6" :collision-padding="8" data-testid="map-eye-info-pop">
+              <template v-if="hasPlayer"><b>当前显示：玩家底图</b><p>限知视角下已自动切换为本层的玩家版地图</p></template>
+              <template v-else>
+                <b>当前显示：原底图</b><p>本层未设玩家底图，仍显示完整底图</p>
+                <button v-if="!map.readOnly" class="trpg-btn trpg-btn--small" type="button" data-testid="map-eye-set-player" @click="setPlayerBase">设玩家底图…</button>
+              </template>
+            </PopoverContent>
+          </PopoverPortal>
+        </PopoverRoot>
         <button class="mn-add" type="button" :disabled="map.readOnly" :title="map.readOnly ? READ_ONLY_TIP : ADD_MAP" :aria-label="ADD_MAP" data-testid="map-top-new" @click="openAddMap({ atlas: map.atlasId })"><Icon name="plus" :size="16" /><span v-if="tier === 'wide'">{{ ADD_MAP }}</span></button>
       </div>
     </template>

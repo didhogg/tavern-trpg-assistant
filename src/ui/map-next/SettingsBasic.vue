@@ -4,7 +4,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { atlasesOf, atlasOfScene } from '../../core/map/atlas'
 import { levelsOf, playerImageOf, type LevelData } from '../../core/map/data'
-import { currentVersionOf, versionBlocker, versionsOf, type LevelVersion } from '../../core/map/versions'
+import { currentVersionOf, shownPlayerOf, versionBlocker, versionsOf, type LevelVersion } from '../../core/map/versions'
 import { baseLabel, baseOf } from '../../core/map/base'
 import { parentChoices } from '../../core/map/tree'
 import { parentOf } from '../../core/map/data'
@@ -15,7 +15,8 @@ import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import SelectField from '../kit/SelectField.vue'
 import { DUP_MESSAGE, NAME_MAX } from './new-blank'
-import { openMergeVersion } from './tree-dialogs'
+import PlayerPair from './PlayerPair.vue'
+import { openMergeVersion, openPlayerFromLevel } from './tree-dialogs'
 
 const props = defineProps<{ scene: string; focusLevel: string | null }>()
 const map = useMapStore()
@@ -69,7 +70,29 @@ const baseText = (l: LevelData): string => {
   const entry = map.mapContent(props.scene)?.groups.find((g) => g.level === l._id)?.entries.find((e) => e.role === 'base')
   return entry?.name ? `${baseLabel(b)} · ${entry.name}` : baseLabel(b)
 }
-const playerText = (l: LevelData): string => (playerImageOf(l) ? '玩家版 已设' : '玩家版 未设')
+// ───────── 玩家底图（12-18 定案）：未设 = 单行 [玩家版：未设 ▾]（点开 2 项轻菜单，不直接弹文件框）；已设 = 两行双槽 ─────────
+const playerNote = computed(() => { const n = levels.value.filter((l) => !!shownPlayerOf(l)).length; return n > 0 && n < levels.value.length ? `已配玩家底图 ${n} / ${levels.value.length} 层` : '' })
+const entryName = (l: LevelData, key: string, fallback: string): string => map.mapContent(props.scene)?.groups.find((g) => g.level === l._id)?.entries.find((e) => e.key === key)?.name ?? fallback
+const playerFile = (l: LevelData, v: LevelVersion | null): string => entryName(l, v && !v.first ? `player:${l._id}:${v.id}` : `player:${l._id}`, '玩家底图')
+const playerMenu = (): MenuItem[] => [
+  { key: 'local', label: '从本地选择图片…', disabled: ro.value },
+  { key: 'other', label: '从本战役其他地图/楼层选取…', disabled: ro.value },
+]
+const localInput = ref<HTMLInputElement | null>(null)
+const localFor = ref<{ l: LevelData; v: LevelVersion | null } | null>(null)
+function onPlayerMenu(key: string, l: LevelData, v: LevelVersion | null): void {
+  if (ro.value) return
+  if (key === 'local') { localFor.value = { l, v }; localInput.value?.click() }
+  else if (key === 'other') openPlayerFromLevel(props.scene, l._id, v && !v.first ? v.id : undefined)
+}
+function onLocalPlayer(e: Event): void {
+  const t = localFor.value
+  localFor.value = null
+  if (!t) { (e.target as HTMLInputElement).value = ''; return }
+  void (t.v ? onVersionFile(e, t.l, t.v, 'player') : pickFile(e, t.l, 'player'))
+}
+const swapWhy = (l: LevelData, v: LevelVersion | null): string | null => map.swapPlayerBlocker(props.scene, l._id, v && !v.first ? v.id : undefined)
+async function swapPair(l: LevelData, v: LevelVersion | null): Promise<void> { await guarded(() => map.swapBaseAndPlayer(props.scene, l._id, v && !v.first ? v.id : undefined)) }
 // ───────── 层级版本（2V）─────────
 const verDraft = reactive<Record<string, string>>({})
 const verErr = reactive<Record<string, string>>({})
@@ -97,15 +120,6 @@ async function commitVersionName(l: LevelData, v: LevelVersion): Promise<void> {
 }
 const resetVersionName = (v: LevelVersion): void => { delete verDraft[v.id]; delete verErr[v.id] }
 async function deleteVersion(l: LevelData, v: LevelVersion): Promise<void> { await guarded(() => map.removeLevelVersion(props.scene, l._id, v.id)) }
-async function clearVersionPlayer(l: LevelData, v: LevelVersion): Promise<void> { await guarded(() => map.setLevelVersionPlayer(props.scene, l._id, v.id, null)) }
-const versionMenu = (l: LevelData, v: LevelVersion): MenuItem[] => (v.player ? [{ key: `vclear:${l._id}|${v.id}`, label: '清除玩家版', disabled: ro.value }] : [])
-function onVersionMenu(key: string): void {
-  const [op, rest] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
-  const [lid, vid] = rest.split('|')
-  const l = levelsOf(sc.value).find((x) => x._id === lid)
-  const v = l ? versionsOf(l).find((x) => x.id === vid) : undefined
-  if (l && v && op === 'vclear') void clearVersionPlayer(l, v)
-}
 
 async function addLevel(): Promise<void> { await guarded(async () => { await map.addLevel(props.scene) }) }
 function startRename(l: LevelData): void { renaming.value = l._id; draft.value = l.name ?? ''; void nextTick(() => document.querySelector<HTMLInputElement>('[data-testid="set-level-rename"]')?.focus()) }
@@ -132,13 +146,12 @@ async function pickFile(e: Event, l: LevelData, as: 'base' | 'player'): Promise<
   await guarded(() => map.placeFile(file, { scene: props.scene, level: l._id, as }))
   busyLevel.value = null
 }
-async function clearPlayer(l: LevelData): Promise<void> { await guarded(() => map.setPlayerImage(props.scene, l._id, null)) }
+async function clearPair(l: LevelData, v: LevelVersion | null): Promise<void> { await guarded(() => (v ? map.setLevelVersionPlayer(props.scene, l._id, v.id, null) : map.setPlayerImage(props.scene, l._id, null))) }
 function levelMenu(l: LevelData, i: number): MenuItem[] {
   return [
     { key: `rename:${l._id}`, label: '重命名…', icon: 'pencil-simple', disabled: ro.value },
     { key: `up:${l._id}`, label: '上移一层', disabled: ro.value || i === 0, sep: true },
     { key: `down:${l._id}`, label: '下移一层', disabled: ro.value || i === levels.value.length - 1 },
-    ...(playerImageOf(l) ? [{ key: `clear:${l._id}`, label: '清除玩家版', disabled: ro.value, sep: true }] : []),
     // 合并到其他楼层作为版本（D08-V）：给旧存档里「日夜被导成两层」的用
     { key: `merge:${l._id}`, label: '合并到其他楼层作为版本…', icon: 'stack', sep: true, disabled: ro.value || levels.value.length < 2,
       children: levels.value.filter((x) => x._id !== l._id).map((x) => { const why = map.mergeFloorBlocker(props.scene, l._id, x._id); return { key: `merge-into:${l._id}|${x._id}`, label: `并入「${x.name}」`, disabled: !!why, ...(why ? { reason: why } : {}) } }) },
@@ -152,7 +165,6 @@ function onMenu(key: string): void {
   if (op === 'rename') startRename(l)
   else if (op === 'up') void reorder(id, 1) // 画面上的「上」= 更高一层
   else if (op === 'down') void reorder(id, -1)
-  else if (op === 'clear') void clearPlayer(l)
 }
 
 // ⋮⋮ 拖动排序：只在这一页内、纵向、等高行；松手一次写入。
@@ -209,7 +221,7 @@ void toast
     </div>
 
     <div class="mn-setb__levels-head">
-      <span class="trpg-field__label">地图层级（拖动 ⋮⋮ 排序，高的在上）</span>
+      <span class="trpg-field__label">地图层级（拖动 ⋮⋮ 排序，高的在上）<span v-if="playerNote" class="mn-setb__note" data-testid="set-player-note">{{ playerNote }}</span></span>
       <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="set-add-level" @click="addLevel"><Icon name="plus" :size="14" />添加层级</button>
     </div>
     <ul ref="listEl" class="mn-lv" data-testid="set-levels">
@@ -223,19 +235,19 @@ void toast
           <template v-if="versionsOf(l).length >= 2">
             <span class="mn-lv__meta" :data-testid="`set-versions-count-${l._id}`">共 {{ versionsOf(l).length }} 个版本（本层要素与笔记各版本共用）</span>
           </template>
-          <template v-else>
+          <template v-else-if="!playerImageOf(l)">
             <span class="mn-lv__meta" :title="baseText(l)">底图：{{ baseText(l) }}</span>
-            <span class="mn-lv__meta">{{ playerText(l) }}</span>
           </template>
         </div>
         <div class="mn-lv__btns">
-          <template v-if="versionsOf(l).length < 2">
-            <label class="trpg-btn trpg-btn--small" :class="{ 'is-disabled': ro || busyLevel === l._id }"><input class="mn-drop__input" type="file" accept="image/*" :disabled="ro || busyLevel === l._id" :data-testid="`set-base-input-${l._id}`" @change="pickFile($event, l, 'base')" />换底图</label>
-            <label class="trpg-btn trpg-btn--small" :class="{ 'is-disabled': ro || busyLevel === l._id }"><input class="mn-drop__input" type="file" accept="image/*" :disabled="ro || busyLevel === l._id" :data-testid="`set-player-input-${l._id}`" @change="pickFile($event, l, 'player')" />{{ playerImageOf(l) ? '换玩家版' : '设玩家版' }}</label>
+          <template v-if="versionsOf(l).length < 2 && !playerImageOf(l)">
+            <label class="trpg-btn trpg-btn--small" :class="{ 'is-disabled': ro || busyLevel === l._id }"><input class="mn-drop__input" type="file" accept="image/*" :disabled="ro || busyLevel === l._id" :data-testid="`set-base-input-${l._id}`" @change="pickFile($event, l, 'base')" />换图</label>
+            <MoreMenu label="设玩家版" text="玩家版：未设" :items="playerMenu()" :testid="`set-player-menu-${l._id}`" @select="onPlayerMenu($event, l, null)" />
           </template>
           <label class="trpg-btn trpg-btn--small" :class="{ 'is-disabled': ro || busyLevel === l._id || !!addBlocker(l) }" :title="addBlocker(l) ?? '再加一张底图，作为这一层的另一个版本'"><input class="mn-drop__input" type="file" accept="image/*" :disabled="ro || busyLevel === l._id || !!addBlocker(l)" :data-testid="`set-version-add-${l._id}`" @change="onVersionFile($event, l, null, 'base')" /><Icon name="plus" :size="14" />版本</label>
           <MoreMenu :label="`${l.name || '层级'} 的更多操作`" :items="levelMenu(l, i)" :testid="`set-level-menu-${l._id}`" @select="onMenu" />
         </div>
+        <PlayerPair v-if="versionsOf(l).length < 2 && playerImageOf(l)" :scene="scene" :level="l._id" :base-name="baseText(l)" :player-name="playerFile(l, null)" :disabled="ro" :busy="busyLevel === l._id" :swap-why="swapWhy(l, null)" :ids="l._id" :base-input-id="`set-base-input-${l._id}`" @base="pickFile($event, l, 'base')" @menu="onPlayerMenu($event, l, null)" @swap="swapPair(l, null)" @clear="clearPair(l, null)" />
         <ul v-if="versionsOf(l).length >= 2" class="mn-ver__list" :aria-label="`${l.name} 的版本`" :data-testid="`set-versions-${l._id}`">
           <li v-for="v in versionsOf(l)" :key="v.id" class="mn-ver__row" :data-testid="`set-version-${v.id}`">
             <button class="mn-ver__radio" type="button" role="radio" :aria-checked="currentVersionOf(l)?.id === v.id" :disabled="ro" :aria-label="`切换到版本：${v.name}`" :data-testid="`set-version-radio-${v.id}`" @click="switchTo(l, v)"><i aria-hidden="true" /></button>
@@ -245,15 +257,18 @@ void toast
               <span v-if="verErr[v.id]" class="trpg-field__err" :data-testid="`set-version-err-${v.id}`"><Icon name="warning" :size="14" />{{ verErr[v.id] }}</span>
             </div>
             <div class="mn-lv__btns">
-              <label class="trpg-btn trpg-btn--small" :class="{ 'is-disabled': ro || busyLevel === l._id }"><input class="mn-drop__input" type="file" accept="image/*" :disabled="ro || busyLevel === l._id" :data-testid="`set-version-base-${v.id}`" @change="onVersionFile($event, l, v, 'base')" />换图</label>
-              <label class="trpg-btn trpg-btn--small" :class="{ 'is-disabled': ro || busyLevel === l._id }"><input class="mn-drop__input" type="file" accept="image/*" :disabled="ro || busyLevel === l._id" :data-testid="`set-version-player-${v.id}`" @change="onVersionFile($event, l, v, 'player')" />玩家版：{{ v.player ? '已设' : '未设' }}</label>
-              <MoreMenu v-if="v.player" :label="`${v.name} 的更多操作`" :items="versionMenu(l, v)" :testid="`set-version-menu-${v.id}`" @select="onVersionMenu" />
+              <template v-if="!v.player">
+                <label class="trpg-btn trpg-btn--small" :class="{ 'is-disabled': ro || busyLevel === l._id }"><input class="mn-drop__input" type="file" accept="image/*" :disabled="ro || busyLevel === l._id" :data-testid="`set-version-base-${v.id}`" @change="onVersionFile($event, l, v, 'base')" />换图</label>
+                <MoreMenu label="设玩家版" text="玩家版：未设" :items="playerMenu()" :testid="`set-version-player-menu-${v.id}`" @select="onPlayerMenu($event, l, v)" />
+              </template>
               <button class="trpg-icon-btn" type="button" :disabled="ro" :aria-label="`删除版本：${v.name}`" :title="`删除版本「${v.name}」`" :data-testid="`set-version-del-${v.id}`" @click="deleteVersion(l, v)"><Icon name="x" :size="16" /></button>
             </div>
+            <PlayerPair v-if="v.player" :scene="scene" :level="l._id" :version="v.first ? undefined : v.id" :base-name="verFile(l, v)" :player-name="playerFile(l, v)" :disabled="ro" :busy="busyLevel === l._id" :swap-why="swapWhy(l, v)" :ids="`${l._id}-${v.id}`" :base-input-id="`set-version-base-${v.id}`" @base="onVersionFile($event, l, v, 'base')" @menu="onPlayerMenu($event, l, v)" @swap="swapPair(l, v)" @clear="clearPair(l, v)" />
           </li>
         </ul>
       </li>
     </ul>
+    <input ref="localInput" hidden type="file" accept="image/*" data-testid="set-player-local-input" @change="onLocalPlayer" />
     <p v-if="!levels.length" class="trpg-field__hint" data-testid="set-no-levels"><Icon name="info" :size="14" />还没有层级。添加层级后，可以为它换底图。</p>
   </div>
 </template>

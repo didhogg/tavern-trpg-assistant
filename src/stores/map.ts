@@ -5,6 +5,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { mapViewOf } from './map-view'
+import { assignBlocker, assignImpact, assignPlayerFromLevel as assignPlayer, swapBaseAndPlayer as swapPlayerBase, swapBlocker, type LevelRef } from '../core/map/player-base'
 import { addVersion, currentVersionOf, removeVersion, renameVersion, setCurrentVersion, setVersionPlayer, setVersionSrc, shownBackgroundOf, shownPlayerOf, versionNameFromFile, versionsOf } from '../core/map/versions'
 import { mergeBlocker, mergeImpact, mergeLevelAsVersion } from '../core/map/version-merge'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
@@ -514,6 +515,28 @@ export const useMapStore = defineStore('map', () => {
     writeLevelDoc(id, levelId, r.level)
     useToastStore().undoable(`已删除版本「${r.removed.name || '未命名'}」`, () => { if (readOnly.value) return; try { writeLevelDoc(id, levelId, before) } catch (e) { useToastStore().error(`撤销没成功：${e instanceof Error ? e.message : String(e)}`) } })
   }
+  // ───────── 玩家底图管理（D08 页签①，12-18 定案）：两个原子操作，一次写入 = 一步撤销 ─────────
+  /** 完整底图 ⇄ 玩家底图对调（这一层，或这一层的某个版本）。 */
+  async function swapBaseAndPlayer(id: string, levelId: string, versionId?: string): Promise<void> {
+    versionWritable('互换底图')
+    const snapshot = structuredClone(raw.value) as Record<string, unknown>
+    write(() => swapPlayerBase(raw.value, id, levelId, versionId))
+    useToastStore().undoable('已互换完整底图和玩家底图', () => { if (readOnly.value) return; write(() => snapshot) })
+  }
+  /** 拿本战役另一层的底图当这一层的玩家底图；removeSource = 设好后把原楼层 / 原地图移除（影响先给用户看，见 assignImpact）。 */
+  async function assignPlayerFromLevel(target: LevelRef, from: LevelRef, removeSource = false): Promise<{ removed: 'none' | 'level' | 'scene' }> {
+    versionWritable('设玩家底图')
+    const snapshot = structuredClone(raw.value) as Record<string, unknown>
+    const r = assignPlayer(raw.value, target, from, removeSource)
+    write(() => r.map)
+    if (r.removed === 'scene' && local.value?.scene === from.scene) local.value.scene = null
+    if (r.removed === 'level' && local.value?.levels[from.scene] === from.level) delete local.value.levels[from.scene]
+    useToastStore().undoable(r.removed === 'none' ? '已设玩家底图' : r.removed === 'level' ? '已设玩家底图，并移除了原楼层' : '已设玩家底图，并移除了原地图', () => { if (readOnly.value) return; write(() => snapshot) })
+    return { removed: r.removed }
+  }
+  const assignPlayerBlocker = (target: LevelRef, from: LevelRef, remove: boolean): string | null => { try { return assignBlocker(raw.value, target, from, remove) } catch (e) { return e instanceof Error ? e.message : String(e) } }
+  const assignPlayerImpact = (from: LevelRef) => assignImpact(raw.value, from)
+  const swapPlayerBlocker = (id: string, levelId: string, versionId?: string): string | null => { try { return swapBlocker(raw.value, id, levelId, versionId) } catch (e) { return e instanceof Error ? e.message : String(e) } }
   const mergeFloorBlocker = (id: string, from: string, into: string): string | null => { try { return mergeBlocker(raw.value, id, from, into) } catch (e) { return e instanceof Error ? e.message : String(e) } }
   const mergeFloorImpact = (id: string, from: string, into: string) => mergeImpact(raw.value, id, from, into)
   /** 合并到其他楼层作为版本：整段先算好交官方洗，一次写入；6 秒内可撤销（整个地图块原样换回）。交回提示和并进来的版本名。 */
@@ -1372,15 +1395,16 @@ export const useMapStore = defineStore('map', () => {
    *   图片表里的原件 = asset（原件在本机）；网址 = 按候选地址取（库里来的图带着库登记的全部候选地址），见 MapContentService.linkedImage；
    *   没有底图 = none。不改存档。
    */
-  async function levelImage(sceneId: string, levelId: string, opts: { player?: boolean; offline?: boolean } = {}) {
+  async function levelImage(sceneId: string, levelId: string, opts: { player?: boolean; offline?: boolean; version?: string } = {}) {
     const s = byId.value.get(sceneId)
     const l = s ? levelsOf(s).find((x) => x._id === levelId) : undefined
     if (!s || !l) throw new Error('找不到这张图或这一层')
-    const src = opts.player ? shownPlayerOf(l) : shownBackgroundOf(l) // 有层级版本 = 当前版本的图
+    const ver = opts.version ? versionsOf(l).find((v) => v.id === opts.version) : undefined // 指定版本 = 那个版本的图（设置页缩略图用）
+    const src = ver ? (opts.player ? ver.player : ver.src) : opts.player ? shownPlayerOf(l) : shownBackgroundOf(l) // 有层级版本 = 当前版本的图
     if (!src) return { state: 'none' as const }
     if (!/^https?:/i.test(src)) return { state: 'asset' as const, src }
     const lib = (s.flags?.[MAP_FLAG] as { libraryMap?: { urls?: unknown } } | undefined)?.libraryMap
-    const more = lib && Array.isArray(lib.urls) && (currentVersionOf(l)?.first ?? true) ? lib.urls.filter((u): u is string => typeof u === 'string' && u !== src) : []
+    const more = lib && Array.isArray(lib.urls) && (ver ? ver.first : currentVersionOf(l)?.first ?? true) ? lib.urls.filter((u): u is string => typeof u === 'string' && u !== src) : []
     const content = app.svc().mapContent
     if (!content) throw new Error('这个环境没有地图读取服务')
     return content.linkedImage([src, ...(opts.player ? [] : more)], opts.offline ? { offline: true } : {})
@@ -1403,7 +1427,7 @@ export const useMapStore = defineStore('map', () => {
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
-    open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
+    open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     deleteImpact, remove, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
