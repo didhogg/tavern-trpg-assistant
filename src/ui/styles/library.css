@@ -278,3 +278,6 @@
 .lib-mapsmenu__row { display: grid; gap: var(--sp-1); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
 .lib-mapsmenu__acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .lib-mapsmenu__areas { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+/* 详情页内容放在滚动容器里面的一个普通块里：滚动容器自己不做网格，否则内容比窗口高时带 overflow 的几行（药丸栏、预览框）会被压扁、互相盖住 */
+.lib-mapdetail { display: grid; gap: var(--sp-3); align-content: start; padding: var(--sp-3) var(--sp-4); }
+.lib-mapdetail > * { min-width: 0; }

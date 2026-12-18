@@ -96,7 +96,8 @@ function openUsed(scene: string | undefined): void { if (!scene) return; modal.c
     <template v-else-if="problem">
       <div class="lib-state" data-testid="map-state"><h3>{{ stateText(problem.state, problem.message).title }}</h3><p class="lib-muted">{{ stateText(problem.state, problem.message).body }}</p><button class="trpg-btn" type="button" @click="load"><Icon name="arrow-clockwise" :size="14" />重试</button></div>
     </template>
-    <div v-else-if="row && shown" class="lib-mscroll" style="padding: var(--sp-3) var(--sp-4); display: grid; gap: var(--sp-3); align-content: start">
+    <div v-else-if="row && shown" class="lib-mscroll">
+      <div class="lib-mapdetail">
       <div class="lib-pills" role="group" aria-label="主图或玩家版">
         <template v-if="row.players.length">
           <button class="trpg-pill" type="button" :aria-pressed="which === 'main'" @click="pickWhich('main')">主图</button>
@@ -126,6 +127,7 @@ function openUsed(scene: string | undefined): void { if (!scene) return; modal.c
         </template>
         <template v-if="shown.credit"><dt>署名</dt><dd>{{ shown.credit }}</dd></template>
       </dl>
+      </div>
     </div>
   </div>
 </template>
