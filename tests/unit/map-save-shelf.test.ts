@@ -1,4 +1,5 @@
 // 存到地图库（P8-3 3B，设计 §5.4 M4）：查重候选、默认选法、生成要写的内容、整批原子写入、重试不重复。
+import { reactive } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { buildSave, candidatesOf, planSave, seededIds, sourceKeyOf, type ShelfEntry } from '../../src/core/map/library/save'
 import { MapLibrary } from '../../src/core/map/library/service'
@@ -69,6 +70,14 @@ describe('生成要写的内容', () => {
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
     expect(a[0]!.map).toMatch(/^[A-Za-z0-9]{16}$/)
     expect(JSON.stringify(buildSave(items, rows, [], 'SH1', seededIds('save-10')))).not.toBe(JSON.stringify(a))
+  })
+})
+
+describe('界面里的响应式数据', () => {
+  it('条目文档是响应式代理时也能克隆生成（不抛 DataCloneError）', () => {
+    const items = reactive([mk('C1', '深水城')]) as unknown as ReturnType<typeof mk>[]
+    const out = buildSave(items, planSave(items, [], 'SH1'), [], 'SH1', seededIds('p'))
+    expect(out[0]!.docs.layers.length).toBe(1)
   })
 })
 

@@ -5,7 +5,7 @@
 import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
-import { instantiateDocs } from './docs'
+import { clonePlain, instantiateDocs } from './docs'
 import { uniqueName } from './place'
 
 const flagsOf = (scene: Doc): Doc => (isObject(scene.flags) && isObject(scene.flags[MAP_FLAG]) ? scene.flags[MAP_FLAG] as Doc : {})
@@ -65,7 +65,7 @@ export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], 
   return chosen.map((r) => {
     const it = by.get(r.scene)!
     const map = baseOf.get(r.scene)!
-    const docs = instantiateDocs(structuredClone(it.docs) as BaseDocs, newId, { sceneId: map })
+    const docs = instantiateDocs(clonePlain(it.docs) as BaseDocs, newId, { sceneId: map })
     const { parent: _old, ...pf } = flagsOf(docs.scene)
     const flags = isObject(docs.scene.flags) ? docs.scene.flags : {}
     if (r.decision.kind === 'update') {

@@ -36,6 +36,11 @@ export function docsOfMap(block: Doc, sceneId: string): BaseDocs | null {
   return { scene, layers, notes, nfolders: folders.filter((f) => want.has(idOf(f))), sources }
 }
 
+/** 整份克隆一份纯数据。界面里的响应式代理 structuredClone 不认（抛 DataCloneError），退回 JSON 克隆：地图文档本来就是纯 JSON。 */
+export function clonePlain<T>(v: T): T {
+  try { return structuredClone(v) } catch { return JSON.parse(JSON.stringify(v)) as T }
+}
+
 /** 一条东西里引用的本战役人物（笔记正文 {@link 名字|trpg:person/编号}，写法同 ui/map/notes/registry.ts trpgLinkTag）。补充第 10 条。 */
 export function personRefs(doc: unknown): string[] {
   const out = new Set<string>()

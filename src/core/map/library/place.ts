@@ -5,7 +5,7 @@
 import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
-import { instantiateDocs } from './docs'
+import { clonePlain, instantiateDocs } from './docs'
 
 /** 「名字（2）」：taken 里没有的第一个序号（全角括号，同设计稿）。 */
 export function uniqueName(name: string, taken: ReadonlySet<string>): string {
@@ -22,7 +22,7 @@ export interface Placed { from: { map: string; version: string }; docs: BaseDocs
 const flagsOf = (scene: Doc): Doc => (isObject(scene.flags) && isObject(scene.flags[MAP_FLAG]) ? scene.flags[MAP_FLAG] as Doc : {})
 
 export function placeCopies(items: readonly PlaceItem[], target: PlaceTarget, existing: readonly Sibling[], newId: () => string): Placed[] {
-  const copies = items.map((it) => ({ it, docs: instantiateDocs(structuredClone(it.docs) as BaseDocs, newId) }))
+  const copies = items.map((it) => ({ it, docs: instantiateDocs(clonePlain(it.docs) as BaseDocs, newId) }))
   // 书架图编号（场景编号）→ 新编号：批里的子图指向批里的父图
   const renamed = new Map(copies.map((c) => [String(c.it.docs.scene._id ?? c.it.map), String(c.docs.scene._id)]))
   const taken = new Map<string, Set<string>>()
