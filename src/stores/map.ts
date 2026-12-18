@@ -53,6 +53,7 @@ import { useMapShelf } from './map-shelf'
 import { useMapExport } from './map-export'
 import { MAP_LIBRARY_KEY } from '../core/map/library/service'
 import { composeMap, patchesOf, refsOf, splitMap } from '../core/map/overlay'
+import { referencedAnywhere } from '../core/files/blob-refs'
 import { docId } from '../core/map/ids'
 import { DEFAULT_SCALE, gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
 import { OBJECT_KEYS, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
@@ -1336,7 +1337,7 @@ export const useMapStore = defineStore('map', () => {
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原件「${f.path}」`); return b.bytes },
     byId, view, createAtlas, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, open,
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
-    discard: async (hashes) => { await app.svc().db.blobs.bulkDelete([...hashes]) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
+    discard: async (hashes) => { const db = app.svc().db; const used = await referencedAnywhere(db, hashes); const drop = hashes.filter((h) => !used.has(h)); if (drop.length) await db.blobs.bulkDelete(drop) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
     library: libraryMapAccess({ lib: () => app.svc().backend.library.service, kernel: kernelSession }),
   })
   const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
