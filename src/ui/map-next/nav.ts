@@ -3,6 +3,7 @@
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowRef } from 'vue'
 import { scenesIn } from '../../core/map/atlas'
+import { levelsOf } from '../../core/map/data'
 import { selectKindOf } from '../../core/map/layers'
 import { buildTree } from '../../core/map/tree'
 import { useMapStore } from '../../stores/map'
@@ -70,7 +71,7 @@ export const useMapNav = defineStore('map-nav', () => {
   function goAtlas(id: string): boolean {
     const list = scenesIn(map.mapView, id)
     const last = map.local?.lastScene[id]
-    const target = last && list.some((s) => s._id === last) ? last : buildTree(list)[0]?.scene._id
+    const target = last && list.some((s) => s._id === last) ? last : buildTree(list, map.sceneOrder)[0]?.scene._id
     if (target) return go({ scene: target }, 'crumb')
     sync(); map.loadAtlas(id); return true
   }
@@ -107,7 +108,8 @@ export const useMapNav = defineStore('map-nav', () => {
     sync()
     token.value += 1
     const before = history.value
-    const r = step(before, dir, (e) => sceneExists(e.scene))
+    // 历史里的项指向已经不存在的图、或已经被搬走 / 并掉的楼层 = 跳过（设计 A7：任一处指向已消失的对象就是 bug）
+    const r = step(before, dir, (e) => { const sc = map.scenes.find((s) => s._id === e.scene); return !!sc && (!e.level || levelsOf(sc).some((l) => l._id === e.level)) })
     if (!r.entry) {
       if (r.dropped) { history.value = r.history; toast.push('info', '历史记录中的地图已不存在') }
       return

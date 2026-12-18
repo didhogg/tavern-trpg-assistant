@@ -37,7 +37,7 @@ const space = computed<MapSpace>(() => {
   for (const f of folders.value) by.set(f._id, [])
   by.set(LOOSE_ID, [])
   for (const s of scenes.value) (by.get(String(s.folder)) ?? by.get(LOOSE_ID)!).push(s)
-  return { kind: 'package', atlases: folders.value.map((f) => ({ id: f._id, name: f.name })), scenes: by, all: scenes.value, catalogOf: (id) => { const it = props.pkg.items.find((x) => x.id === id); return it ? map.docsContent(id, it.docs) : null } }
+  return { kind: 'package', atlases: folders.value.map((f) => ({ id: f._id, name: f.name })), scenes: by, all: scenes.value, order: 'name', catalogOf: (id) => { const it = props.pkg.items.find((x) => x.id === id); return it ? map.docsContent(id, it.docs) : null } }
 })
 const selected = ref<Set<string>>(new Set(props.recover ? [] : scenes.value.map((s) => s._id)))
 const count = computed(() => selected.value.size)

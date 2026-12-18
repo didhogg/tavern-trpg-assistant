@@ -23,11 +23,11 @@ import { areasInCorpus, chapterMaps, corpusMaps, corpusRef, setMaps, type Corpus
 import { baseOf, drawState, toScenePx } from '../core/map/base'
 import type { LayerDraft } from '../core/map/feature-import'
 import type { SceneDraft } from '../core/map/uvtt-scene'
-import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps, subtreeOf } from '../core/map/tree'
+import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, descendantsOf as treeDescendants, effectiveParents, flattenTree, searchMaps, subtreeOf, type SortMode } from '../core/map/tree'
 import { sceneRowFacts, siblingParentOf, treeMatches } from '../core/map/tree-rows'
 import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withSceneFlag } from '../core/map/ops'
-import { moveLevel, pinToOnlyLevel } from '../core/map/level-move'
-import { REL_FIELDS } from '../core/map/relations'
+import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
+import { atlasOrderWith, atlasStepOrder, placeScene as placeSceneOp, stepSlot, type Slot, type Step } from '../core/map/order'
 import { georefFromPoints, georefFromRanges, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
 import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
@@ -117,10 +117,15 @@ export const useMapStore = defineStore('map', () => {
   const local = computed(() => (space.value === 'library' ? mapViewOf(MAP_LIBRARY_KEY) : campaignLocal.value))
 
   // ───────── 地图集（UNIT 2a 补：官方顶层场景文件夹；地图树、面包屑、搜索、位置链都只在当前集里算） ─────────
-  /** 地图集（官方 sort 顺序）。 */
-  const atlasList = computed(() => atlasesOf(view.value))
-  /** 管理弹窗里的顺序（手动 / 按名称，本机记）。 */
-  const atlasesShown = computed(() => atlasesOf(view.value, local.value?.atlasOrder ?? 'manual'))
+  /** 「手动 / 按名称」开关（P8-4 A0 规则 4）：每个空间一个，记在本机（本战役一份、地图库一份），同时管地图集和同级地图；楼层永远按高低排。 */
+  const campaignOrder = computed<SortMode>(() => campaignLocal.value?.atlasOrder ?? 'manual')
+  const libraryOrder = computed<SortMode>(() => mapViewOf(MAP_LIBRARY_KEY).atlasOrder)
+  /** 当前看的空间的排法。 */
+  const sceneOrder = computed<SortMode>(() => (space.value === 'library' ? libraryOrder.value : campaignOrder.value))
+  /** 地图集（跟着开关：手动 = 官方 Folder.sort，按名称 = 名字）。找「有没有这个集」之类的逻辑不受顺序影响。 */
+  const atlasList = computed(() => atlasesOf(view.value, sceneOrder.value))
+  /** 手动顺序下的地图集（重排算位置用，不管现在怎么看）。 */
+  const atlasListManual = computed(() => atlasesOf(view.value, 'manual'))
   const atlasOf = (s: SceneData): string | null => atlasOfScene(view.value, s)
   /** 未归类（兜底：folder 空或指向不存在的文件夹）。 */
   const loose = computed(() => scenesIn(view.value, null))
@@ -134,7 +139,7 @@ export const useMapStore = defineStore('map', () => {
   })
   const atlas = computed<FolderData | null>(() => atlasList.value.find((a) => a._id === atlasId.value) ?? null)
   const atlasScenes = computed(() => scenesIn(view.value, atlasId.value))
-  const tree = computed(() => buildTree(atlasScenes.value))
+  const tree = computed(() => buildTree(atlasScenes.value, sceneOrder.value))
   /** 有没有任何地图或地图集（起手态判断）。 */
   const hasAny = computed(() => scenes.value.length > 0 || atlasList.value.length > 0)
 
@@ -157,7 +162,7 @@ export const useMapStore = defineStore('map', () => {
   })
   const breadcrumb = computed(() => (current.value ? breadcrumbOf(atlasScenes.value, current.value._id) : []))
   /** 面包屑 ▾：当前图下面的全部子图（缩进用 depth）。 */
-  const subtree = computed(() => (current.value ? subtreeOf(atlasScenes.value, current.value._id) : []))
+  const subtree = computed(() => (current.value ? subtreeOf(atlasScenes.value, current.value._id, sceneOrder.value) : []))
   /** 顶栏搜索：当前图里可搜的东西（来源登记表；P8-1 为空 → 顶栏不显示搜索）。 */
   const searchItems = computed(() => searchItemsOf(current.value, level.value))
   const readOnly = computed(() => campaign.readOnly)
@@ -191,10 +196,10 @@ export const useMapStore = defineStore('map', () => {
     const list = scenesIn(view.value, id)
     const last = st.lastScene[id]
     st.atlas = id
-    st.scene = last && list.some((s) => s._id === last) ? last : buildTree(list)[0]?.scene._id ?? null
+    st.scene = last && list.some((s) => s._id === last) ? last : buildTree(list, sceneOrder.value)[0]?.scene._id ?? null
   }
   /** 某个地图集里的树（导入页 / 设置页的下拉按所选集过滤）。 */
-  const flatIn = (id: string | null) => flattenTree(buildTree(scenesIn(view.value, id)))
+  const flatIn = (id: string | null) => flattenTree(buildTree(scenesIn(view.value, id), sceneOrder.value))
   const atlasName = (id: string | null) => atlasList.value.find((a) => a._id === id)?.name ?? '未归类'
   function openLevel(levelId: string): void {
     const st = local.value, s = current.value
@@ -411,8 +416,9 @@ export const useMapStore = defineStore('map', () => {
   }
   /** 挪到「新建的」地图集（弹窗里原地新建并移入）：先建集再挪；挪失败就把刚建的空集删掉，不留空集。 */
   async function moveToNewAtlas(id: string, name: string, withChildren: boolean): Promise<string> {
+    const snapshot = structuredClone(raw.value) as Record<string, unknown>
     const atlas = await createAtlas(name)
-    try { await moveToAtlas(id, atlas, withChildren) } catch (e) {
+    try { await moveToAtlas(id, atlas, withChildren, snapshot) } catch (e) {
       const why = e instanceof Error ? e.message : String(e)
       let undoWhy = ''
       try { await removeAtlas(atlas, null) } catch (undoErr) { undoWhy = undoErr instanceof Error ? undoErr.message : String(undoErr) }
@@ -422,11 +428,20 @@ export const useMapStore = defineStore('map', () => {
     return atlas
   }
   /** 挪到别的地图集：withChildren = 连子图一起（父子不变）；false = 只挪本张（子图留原集、上移一级）。 */
-  async function moveToAtlas(id: string, target: string, withChildren: boolean): Promise<void> {
+  async function moveToAtlas(id: string, target: string, withChildren: boolean, undoTo?: Record<string, unknown>): Promise<void> {
+    const snapshot = undoTo ?? structuredClone(raw.value) as Record<string, unknown>
+    const me = sceneOrThrow(id)
+    const kids = treeDescendants(scenesIn(view.value, atlasOfScene(view.value, me)), id).size
     const { map, changed } = moveSceneToAtlas(raw.value, id, target, withChildren)
     const next = await cleanScenes(map, changed)
+    const before = local.value?.atlas ?? null
     write(() => next)
     if (local.value?.scene === id && withChildren) local.value.atlas = target
+    // A6：成功提示条写清子地图的去向，带 [撤销]（一步回到移动前）
+    const to = atlasList.value.find((a) => a._id === target)?.name ?? ''
+    const tail = kids === 0 ? '' : withChildren ? `连同 ${kids} 张子地图` : ''
+    const stay = kids > 0 && !withChildren ? `，${kids} 张子地图留在原集` : ''
+    useToastStore().undoable(`已将「${me.name}」${tail}移到「${to}」${stay}`, () => { if (readOnly.value) return; try { write(() => snapshot); if (local.value) local.value.atlas = before } catch (e) { useToastStore().error(`撤销没成功：${e instanceof Error ? e.message : String(e)}`) } })
   }
   const atlasDeleteImpact = (id: string) => atlasDeleteImpactOf(view.value, id)
   /** 删地图集：moveTo = 图转去这个集；null = 连图一起删。 */
@@ -437,7 +452,37 @@ export const useMapStore = defineStore('map', () => {
     const st = local.value
     if (st) { delete st.lastScene[id]; if (st.atlas === id) { st.atlas = moveTo ?? null } }
   }
-  function setAtlasOrder(order: 'manual' | 'name'): void { if (local.value) local.value.atlasOrder = order }
+  /** 切「手动 / 按名称」（只改本机记的开关，不动数据）：本战役 / 地图库各一个。 */
+  function setSceneOrder(which: 'campaign' | 'library', mode: SortMode): void { const st = which === 'library' ? mapViewOf(MAP_LIBRARY_KEY) : campaignLocal.value; if (st) st.atlasOrder = mode }
+  function setAtlasOrder(order: SortMode): void { setSceneOrder(space.value === 'library' ? 'library' : 'campaign', order) }
+  // ───────── 手动顺序（P8-4 4A）：同级地图和地图集的前后，写官方 Scene.sort / Folder.sort，一次写入 ─────────
+  /** 把一张图放到某一级的某个位置（拖动松手 / 菜单上移下移 / 指定位置共用）。没有变化 = 什么都不写。 */
+  async function placeScene(id: string, slot: Slot): Promise<boolean> {
+    const { map, changed } = placeSceneOp(raw.value, id, slot)
+    if (!changed.length) return false
+    const next = await cleanScenes(map, changed)
+    write(() => next)
+    return true
+  }
+  /** 上移 / 下移 / 最前 / 最后：按完整同级列表算（含被搜索隐藏的）。到头 = false。 */
+  async function stepScene(id: string, step: Step): Promise<boolean> {
+    const me = sceneOrThrow(id)
+    const slot = stepSlot(scenesIn(view.value, atlasOfScene(view.value, me)), id, step)
+    return slot ? placeScene(id, slot) : false
+  }
+  /** 地图集放到某集之前（before = null = 末尾）。 */
+  async function placeAtlas(id: string, before: string | null): Promise<boolean> {
+    const order = atlasOrderWith(atlasListManual.value, id, before)
+    if (!order) return false
+    await orderAtlases(order)
+    return true
+  }
+  async function stepAtlas(id: string, step: Step): Promise<boolean> {
+    const order = atlasStepOrder(atlasListManual.value, id, step)
+    if (!order) return false
+    await orderAtlases(order)
+    return true
+  }
 
   /** 换某层底图；空白图第一次放底图时顺带把场景尺寸设成图片尺寸。 */
   async function setLevelImage(id: string, levelId: string, image: ImageImport): Promise<void> {
@@ -608,64 +653,92 @@ export const useMapStore = defineStore('map', () => {
     for (const id of ids) { const s = readMap(next).view.scenes.find((x) => x._id === id); if (s) next = replaceScene(next, await kernel({ kind: 'clean', data: s as Record<string, unknown> })) }
     return next
   }
-  /** 把一张图的一层搬到另一张已有的图。交回这一层在目标图里的编号（撞号时换新）和提示（例：两张图尺寸不同）。 */
-  async function moveLevelTo(from: string, levelId: string, to: string): Promise<{ level: string; warnings: string[] }> {
+  const undoWith = (msg: string, snapshot: Record<string, unknown>, after?: () => void): void => {
+    useToastStore().undoable(msg, () => { if (readOnly.value) return; try { write(() => snapshot); after?.() } catch (e) { useToastStore().error(`撤销没成功：${e instanceof Error ? e.message : String(e)}`) } })
+  }
+  const levelNameOf = (sceneId: string, levelId: string): string => levelsOf(sceneOrThrow(sceneId)).find((l) => l._id === levelId)?.name ?? ''
+  /** 现在画布正看着这一层吗（搬走后要跟过去，不黑屏）。 */
+  const viewingLevel = (sceneId: string, levelId: string): boolean => current.value?._id === sceneId && level.value?._id === levelId
+  /** 搬 / 拆 / 并 前的「只算不写」（设计 A5「会发生什么」）：数字和拦截原因就是真搬时算的那一次。 */
+  const levelMoveImpactOf = (from: string, levelId: string, to: string) => levelMoveImpact(raw.value, from, levelId, to)
+  const splitImpactOf = (from: string, levelId: string) => splitImpact(raw.value, from, levelId)
+  const mergeMapBlockerOf = (from: string, into: string): string | null => mergeMapBlocker(raw.value, from, into)
+  function mergeMapImpactOf(from: string, into: string) {
+    const why = mergeMapBlocker(raw.value, from, into)
+    if (why) return { ok: false as const, why }
+    try { return { ok: true as const, plan: mergeMapPlan(raw.value, from, into) } } catch (e) { return { ok: false as const, why: e instanceof Error ? e.message : String(e) } }
+  }
+  /** 同一集同一上级下有没有叫这个名字的图（用户自己填的名字重名就拦；系统起的名字自动加（2））。 */
+  function nameTakenUnder(atlas: string | null, parent: string | null, name: string): boolean {
+    const list = scenesIn(view.value, atlas)
+    const parents = effectiveParents(list)
+    const n = name.trim()
+    return list.some((s) => s.name === n && (parents.get(s._id) ?? null) === parent)
+  }
+  /** 把一张图的一层搬到另一张已有的图。交回这一层在目标图里的编号、提示、自动改名；一次写入，6 秒内可撤销。 */
+  async function moveLevelTo(from: string, levelId: string, to: string): Promise<{ level: string; warnings: string[]; renamed: { from: string; to: string } | null; followed: boolean }> {
+    const snapshot = structuredClone(raw.value) as Record<string, unknown>
+    const levelName = levelNameOf(from, levelId), toName = sceneOrThrow(to).name
+    const viewing = viewingLevel(from, levelId)
     const r = moveLevel(raw.value, from, levelId, to)
     const next = await settleScenes(r.map, r.touched)
+    const was = local.value ? { scene: local.value.scene, atlas: local.value.atlas, levels: { ...local.value.levels } } : null
     write(() => next)
-    if (local.value?.levels[from] === levelId) delete local.value.levels[from]
-    return { level: r.level, warnings: r.warnings }
+    if (local.value) {
+      if (local.value.levels[from] === levelId) delete local.value.levels[from]
+      if (viewing) { open(to); local.value.levels[to] = r.level }
+    }
+    undoWith(`已把「${levelName}」搬到「${toName}」`, snapshot, () => { if (was && local.value) { local.value.scene = was.scene; local.value.atlas = was.atlas; local.value.levels = was.levels } })
+    return { level: r.level, warnings: r.warnings, renamed: r.renamed, followed: viewing }
   }
-  /** 把一层拆出来成一张新图（默认同一地图集、顶层；网格、尺寸照原图）。交回新图编号和提示。 */
-  async function splitLevel(from: string, levelId: string, target: { name: string; atlas?: string | null; parent?: string | null }): Promise<{ id: string; warnings: string[] }> {
+  /** 把一层拆出来成一张新图（默认同一地图集、顶层；网格、尺寸照原图）。名字必填、同一上级下不能重名。交回新图编号和提示；一次写入，可撤销。 */
+  async function splitLevel(from: string, levelId: string, target: { name: string; atlas?: string | null; parent?: string | null }): Promise<{ id: string; warnings: string[]; followed: boolean }> {
+    const snapshot = structuredClone(raw.value) as Record<string, unknown>
     const src = sceneOrThrow(from)
     const folder = target.atlas ?? atlasOf(src)
     if (!folder || !atlasList.value.some((a) => a._id === folder)) throw new Error('地图集不存在')
     const parent = target.parent ?? null
     if (parent) { const p = byId.value.get(parent); if (!p || atlasOf(p) !== folder) throw new Error('上级地图要在同一个地图集里') }
+    const name = target.name.trim()
+    if (!name) throw new Error('新地图名称不能为空')
+    if (name.length > 60) throw new Error('新地图名称最多 60 个字')
+    if (nameTakenUnder(folder, parent, name)) throw new Error(`同一上级下已经有叫「${name}」的地图`)
+    const levelName = levelNameOf(from, levelId)
+    const viewing = viewingLevel(from, levelId)
     const _id = docId()
-    const lv = levelsOf(src).find((l) => l._id === levelId)
-    const data: Record<string, unknown> = { _id, name: target.name.trim() || lv?.name || src.name, folder, flags: flagsFor(parent, null), ...(src.width ? { width: src.width, height: src.height } : {}), ...(isObject((src as Record<string, unknown>).grid) ? { grid: structuredClone((src as Record<string, unknown>).grid) } : {}) }
+    const data: Record<string, unknown> = { _id, name, folder, flags: flagsFor(parent, null), ...(src.width ? { width: src.width, height: src.height } : {}), ...(isObject((src as Record<string, unknown>).grid) ? { grid: structuredClone((src as Record<string, unknown>).grid) } : {}) }
     const fresh = await kernel({ kind: 'create', data, background: null })
     // 新图建出来自带的那一层空层先去掉（编号是官方固定的，和原图第一层同号），只留搬过来的那一层
     const r = moveLevel(addScene(raw.value, { ...fresh, levels: [] }), from, levelId, _id)
     const scenes = (r.map.scenes as Record<string, unknown>[]).map((s) => (s._id === _id ? { ...s, initialLevel: r.level } : s))
     const next = await settleScenes({ ...r.map, scenes }, r.touched)
+    const was = local.value ? { scene: local.value.scene, atlas: local.value.atlas, levels: { ...local.value.levels } } : null
     write(() => next)
-    return { id: _id, warnings: r.warnings }
+    if (local.value) {
+      if (local.value.levels[from] === levelId) delete local.value.levels[from]
+      if (viewing) { open(_id); local.value.levels[_id] = r.level }
+    }
+    undoWith(`已把「${levelName}」拆成独立地图「${name}」`, snapshot, () => { if (was && local.value) { local.value.scene = was.scene; local.value.atlas = was.atlas; local.value.levels = was.levels } })
+    return { id: _id, warnings: r.warnings, followed: viewing }
   }
   /**
-   * 单层图整张并进另一张图，成为它的一层：这张图上整张都有的东西（数据、物件、位置）归到这一层一起搬过去，
-   * 指着这张图的关联改指目标图，这张图自己的相关地点 / 链接 / 库条目 / 参考图并进目标图；然后删掉空了的这张图（它的下级上移一级，同删图）。
+   * 单层图整张并进另一张图，成为它的一层（core/map/level-move.ts mergeMapPlan：整张图共用的归到这一层，关联改指目标图，
+   * 这张图自己的相关地点 / 链接 / 库条目 / 参考图并进目标图，然后删掉空了的这张图，它的下级上移一级）。一次写入，可撤销。
    */
-  async function mergeMap(from: string, into: string): Promise<{ level: string; warnings: string[] }> {
-    if (from === into) throw new Error('不能并进自己')
-    const src = sceneOrThrow(from), dst = sceneOrThrow(into)
-    const only = levelsOf(src)
-    if (only.length !== 1) throw new Error('只有一层的图才能整张并成另一张图的一层')
-    const pinned = pinToOnlyLevel(raw.value, from, into)
-    const r = moveLevel(pinned, from, only[0]!._id, into, true)
-    // 这张图自己身上的关联轻字段并进目标图（去重）；官方 Scene.journal 目标没有才带过去
-    const mineOf = (s: unknown): Record<string, unknown> => { const f = isObject((s as Record<string, unknown>).flags) ? (s as Record<string, unknown>).flags as Record<string, unknown> : {}; return isObject(f[MAP_FLAG]) ? f[MAP_FLAG] as Record<string, unknown> : {} }
-    const a = mineOf(src), b = mineOf(dst)
-    const scenes = (r.map.scenes as Record<string, unknown>[]).map((s) => {
-      if (s._id !== into) return s
-      let next = s
-      for (const k of [REL_FIELDS.places, REL_FIELDS.links, REL_FIELDS.lib, 'images']) {
-        const add = Array.isArray(a[k]) ? a[k] as unknown[] : []
-        if (!add.length) continue
-        const cur = Array.isArray(b[k]) ? b[k] as unknown[] : []
-        const seen = new Set(cur.map((x) => JSON.stringify(x)))
-        next = withSceneFlag(next, k, [...cur, ...add.filter((x) => !seen.has(JSON.stringify(x)) && x !== `scene:${into}`)])
-      }
-      const j = (src as Record<string, unknown>).journal
-      return j && !next.journal ? { ...next, journal: j } : next
-    })
-    const { map, movedUp } = deleteScene({ ...r.map, scenes }, from)
-    const next = await settleScenes(map, [into, ...movedUp])
+  async function mergeMap(from: string, into: string): Promise<{ level: string; warnings: string[]; renamed: { from: string; to: string } | null }> {
+    const snapshot = structuredClone(raw.value) as Record<string, unknown>
+    const fromName = sceneOrThrow(from).name, intoName = sceneOrThrow(into).name
+    const r = mergeMapPlan(raw.value, from, into)
+    const next = await settleScenes(r.map, [into, ...r.movedUp])
+    const was = local.value ? { scene: local.value.scene, atlas: local.value.atlas, levels: { ...local.value.levels } } : null
+    const viewing = current.value?._id === from
     write(() => next)
-    if (local.value?.scene === from) local.value.scene = into
-    return { level: r.level, warnings: r.warnings }
+    if (local.value) {
+      if (viewing) { open(into); local.value.levels[into] = r.level }
+      delete local.value.levels[from]
+    }
+    undoWith(`已把「${fromName}」并入「${intoName}」，成为它的一层`, snapshot, () => { if (was && local.value) { local.value.scene = was.scene; local.value.atlas = was.atlas; local.value.levels = was.levels } })
+    return { level: r.level, warnings: r.warnings, renamed: r.renamed }
   }
 
   /** 楼层排序：按给的编号顺序重排官方 sort（下面的在前）。 */
@@ -1127,7 +1200,7 @@ export const useMapStore = defineStore('map', () => {
   }
 
   /** 左栏搜索：只搜当前地图集。 */
-  const search = (text: string) => searchMaps(atlasScenes.value, text)
+  const search = (text: string) => searchMaps(atlasScenes.value, text, sceneOrder.value)
   // ───────── 左栏地图树的行（P8-3 B1，设计 v6 D05）：全部地图集一棵树，每行的状态 / 份数 / 搜索命中都在这里算 ─────────
   /** 某个地图集里的图（null = 未归类）。 */
   const scenesOf = (atlasId: string | null) => scenesIn(view.value, atlasId)
@@ -1385,7 +1458,7 @@ export const useMapStore = defineStore('map', () => {
   }
   const transfers = useMapTransfers({ raw, write, space, readOnly })
   const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {} })
-  const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value })
+  const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value, order: () => libraryOrder.value })
   const shelfSave = useMapShelfSave({ raw: () => raw.value, shelfScenes: () => shelf.shelfView.value.scenes, shelfAtlases: () => shelf.shelfAtlases.value, shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), shelfRemoveAtlas: (id, moveTo) => shelf.shelfRemoveAtlas(id, moveTo) })
   const missingApi = useMapMissing({ composition, space, stored: () => stored.value ?? {}, patchCount: overlay.patchCount })
   /** 缺少原版的图在树里排在哪（P8-3 B1，驾驶员 12-16）：本战役改过它的集 / 上级就放回去；atlas = undefined = 不知道原来在哪个集。 */
@@ -1509,11 +1582,11 @@ export const useMapStore = defineStore('map', () => {
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
-    atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
+    atlasList, atlasListManual, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     adoptMissingAsBlank, readMapPackage, placeMapPackage, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
-    createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
+    createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,

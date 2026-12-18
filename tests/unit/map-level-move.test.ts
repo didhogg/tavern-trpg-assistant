@@ -1,6 +1,6 @@
 // 搬层级（驾驶员 12-15）：一层连同只属于它的物件、图层、位置、来源用途一起搬；整张图都有的留下；旧图层编号处处换新。
 import { describe, expect, it } from 'vitest'
-import { moveLevel, pinToOnlyLevel } from '../../src/core/map/level-move'
+import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, pinToOnlyLevel, splitImpact } from '../../src/core/map/level-move'
 import { sourceLayerId } from '../../src/core/map/content/views'
 
 const S = '11111111-2222-3333-4444-555555555555'
@@ -71,3 +71,75 @@ describe('搬层级', () => {
     expect(() => pinToOnlyLevel({ ...raw, scenes: [{ ...raw.scenes[0]!, levels: [{ _id: 'K' }, { _id: 'K2' }] }, raw.scenes[1]!] }, 'C', 'B')).toThrow(/只有一层/)
   })
 })
+
+// ───────── P8-4 4A（设计 A5）：同名自动加序号、带走 / 留下的数字、拦截原因、只算不写、并入 ─────────
+describe('搬层：同名自动加序号与「会发生什么」的数字', () => {
+  it('目标图已有同名的层：搬过去自动叫「名（2）」，再来一次叫「名（3）」', () => {
+    const b1 = block(); b1.scenes[1]!.levels.push({ _id: 'M2', name: '二楼', sort: 4 })
+    const r = moveLevel(b1, 'A', 'L2', 'B')
+    expect(r.renamed).toEqual({ from: '二楼', to: '二楼（2）' })
+    const bB = (r.map as ReturnType<typeof block>).scenes.find((s) => s._id === 'B')!
+    expect(bB.levels.map((l) => l.name)).toEqual(['大厅', '二楼', '二楼（2）'])
+    const b2 = block(); b2.scenes[1]!.levels.push({ _id: 'M2', name: '二楼', sort: 4 }, { _id: 'M3', name: '二楼（2）', sort: 5 })
+    expect(moveLevel(b2, 'A', 'L2', 'B').renamed).toEqual({ from: '二楼', to: '二楼（3）' })
+    expect(moveLevel(block(), 'A', 'L2', 'B').renamed).toBeNull()
+  })
+  it('数字：带走的物件按类、图层与要素、位置、来源用途；留下的整张共用和跨层各一份', () => {
+    const b = block(); (b.layers[0] as Record<string, unknown>).data = { features: [{}, {}, {}] }
+    const f = moveLevel(b, 'A', 'L2', 'B').facts
+    expect(f).toMatchObject({ versions: 1, player: false, georef: false, layers: 1, features: 3, positions: 1, sources: 1, keptSplit: 1 })
+    expect(f.objects).toEqual([{ kind: 'walls', label: '墙', n: 2 }])
+    expect(f.keptShared).toBe(3) // 没写层的墙 w3 + 整张图的旧图层 + 整张图的来源用途
+  })
+  it('只算不写：同编号物件冲突 = 红字原因（写明是哪一类）；只有一层 = 引导文字；能搬 = 带结果', () => {
+    const clash = block(); (clash.scenes[1] as Record<string, unknown>).walls = [{ _id: 'w1', c: [0, 0, 9, 9], levels: ['M1'] }]
+    const bad = levelMoveImpact(clash, 'A', 'L2', 'B')
+    expect(bad).toEqual({ ok: false, why: '目标图里已经有同编号的墙，无法搬过去' })
+    const one = levelMoveImpact(block(), 'B', 'M1', 'A')
+    expect(one.ok).toBe(false)
+    expect(!one.ok && one.why).toMatch(/只有这一层.*并入.*改上级或移至其他集/)
+    const ok = levelMoveImpact(block(), 'A', 'L2', 'B')
+    expect(ok.ok && ok.move.warnings.length).toBe(1)
+    expect(JSON.stringify(block().scenes[1])).not.toContain('二楼') // 预览不改原数据
+  })
+  it('拆成独立地图的预览：搬进同尺寸的临时空图，没有尺寸提醒、没有同名，数字照常', () => {
+    const r = splitImpact(block(), 'A', 'L2')
+    expect(r.ok && r.move.warnings).toEqual([])
+    expect(r.ok && r.move.facts.positions).toBe(1)
+    const only = splitImpact(block(), 'B', 'M1')
+    expect(only.ok).toBe(false)
+  })
+})
+
+describe('并入其他地图作为一层（A5-3）', () => {
+  const raw = () => ({
+    scenes: [
+      { _id: 'P', name: '北地全图', levels: [{ _id: 'P1', name: '1F' }], flags: {} },
+      { _id: 'C', name: '旧仓库', width: 100, height: 100, levels: [{ _id: 'K', name: '1F' }], walls: [{ _id: 'w', c: [0, 0, 1, 1], levels: [] }], flags: { 'trpg-assistant': { parent: 'P' } } },
+      { _id: 'D', name: '子地图', levels: [{ _id: 'D1', name: '1F' }], flags: { 'trpg-assistant': { parent: 'C' } } },
+      { _id: 'T', name: '深水城', width: 100, height: 100, levels: [{ _id: 'T1', name: '1F' }, { _id: 'T2', name: '旧仓库' }], flags: {} },
+    ],
+    layers: [{ id: 'l', scene: 'C' }], positions: [{ who: 'party', scene: 'C' }], journal: [], folders: [], groups: [], sources: [],
+  })
+  it('拦：多层的图、并进自己、并进自己的子地图、目标不存在', () => {
+    expect(mergeMapBlocker(raw(), 'T', 'P')).toMatch(/只有一层的图才能并成别的图的一层/)
+    expect(mergeMapBlocker(raw(), 'C', 'C')).toBe('不能并进自己')
+    expect(mergeMapBlocker(raw(), 'C', 'D')).toBe('不能并进自己的子地图')
+    expect(mergeMapBlocker(raw(), 'C', 'X')).toBe('目标图不存在')
+    expect(mergeMapBlocker(raw(), 'C', 'T')).toBeNull()
+  })
+  it('整张并入：层名 = 原地图名（同名加（2））、整张共用的归到这一层、位置跟着走、原图消失、子地图上移一级', () => {
+    const r = mergeMapPlan(raw(), 'C', 'T')
+    const m = r.map as ReturnType<typeof raw>
+    expect(m.scenes.map((s) => s._id)).toEqual(['P', 'D', 'T'])
+    const t = m.scenes.find((s) => s._id === 'T')!
+    expect(t.levels.map((l) => l.name)).toEqual(['1F', '旧仓库', '旧仓库（2）'])
+    expect(r.renamed).toEqual({ from: '旧仓库', to: '旧仓库（2）' })
+    expect(m.positions[0]).toMatchObject({ scene: 'T', level: r.level })
+    expect(m.layers[0]).toMatchObject({ scene: 'T', level: r.level })
+    expect(r.movedUp).toEqual(['D'])
+    expect(r.newParent).toEqual({ id: 'P', name: '北地全图' })
+    expect((m.scenes.find((s) => s._id === 'D')!.flags as Record<string, { parent?: string }>)['trpg-assistant']?.parent).toBe('P')
+  })
+})
+

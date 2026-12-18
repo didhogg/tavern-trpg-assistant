@@ -8,6 +8,7 @@ import Icon from '../kit/Icon.vue'
 import type { SceneData } from '../../core/map/data'
 import MapFeatureList from './MapFeatureList.vue'
 import MapTree from './MapTree.vue'
+import SortMenu from './SortMenu.vue'
 import MissingMapRows from './MissingMapRows.vue'
 import { openAddMap } from './add-map'
 import { NO_MAPS, READ_ONLY_TIP } from './texts'
@@ -41,6 +42,7 @@ function toggleAll(): void {
     <template v-else>
     <div v-if="hasAnything" class="mn-left__find">
       <label class="mn-search mn-search--tree"><Icon name="magnifying-glass" :size="14" /><input v-model="query" type="text" placeholder="搜地图名…" aria-label="搜地图名" data-testid="map-tree-search" autocomplete="off" /><button v-if="query" class="mn-iconbtn" type="button" aria-label="清除搜索" data-testid="map-tree-search-x" @click="query = ''"><Icon name="x" :size="12" /></button></label>
+      <SortMenu :mode="map.sceneOrder" testid="map-sort" @pick="map.setAtlasOrder($event)" />
       <button class="mn-iconbtn" type="button" :aria-label="everythingOpen ? '全部收起' : '全部展开'" :title="everythingOpen ? '全部收起' : '全部展开'" data-testid="map-tree-toggle-all" @click="toggleAll"><Icon name="arrows-down-up" :size="16" /></button>
     </div>
     <div class="mn-left__scroll">

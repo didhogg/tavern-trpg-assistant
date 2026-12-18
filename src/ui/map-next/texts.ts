@@ -55,3 +55,9 @@ export const nearbyFiltered = (n: number): string => `已筛选 ${n} 个类别�
 export const nearbyNoMatch = (q: string): string => `附近没有「${q}」`
 /** 极窄摘要条：工具使用时队伍位置不显示（不是锁定态）。 */
 export const PARTY_PAUSED = (tool: string): string => `${tool}使用中 · 队伍位置暂不显示`
+/** 手动顺序相关菜单项灰显的原因（P8-4 A3）。 */
+export const NAME_ORDER_TIP = '按名称排列中，先切到手动顺序'
+/** 只有一层的图不能搬层 / 拆出（P8-4 A5）。 */
+export const ONE_LEVEL_TIP = '这张图只有这一层：整张并进别的图用「并入…」，挪位置用改上级或移至其他集'
+/** 多层的图不能整张并入（P8-4 A5）。 */
+export const MANY_LEVELS_TIP = '只有一层的图才能并成别的图的一层，可以先把其他层拆出去'

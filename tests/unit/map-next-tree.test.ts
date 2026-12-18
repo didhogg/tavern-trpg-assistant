@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SceneData } from '../../src/core/map/data'
 import { HISTORY_MAX, canBack, canForward, emptyHistory, pushEntry, refreshCurrent, step, type NavEntry } from '../../src/ui/map-next/nav-history'
-import { WHY_LOOSE, WHY_OTHER_ATLAS, WHY_SAME_ATLAS, planDrop, zoneOf } from '../../src/ui/map-next/drop-plan'
+import { WHY_HERE, WHY_LOOSE, WHY_NAME_ORDER, WHY_OTHER_ATLAS, WHY_SAME_ATLAS, WHY_SEARCHING, halfOf, planAtlasDrop, planDrop, planLevelDrop, zoneOf } from '../../src/ui/map-next/drop-plan'
 import { LOOSE_ID, allOpen, ancestorsOf, defaultOpenAtlas, indentOf, treeRows } from '../../src/ui/map-next/tree-model'
 
 const scene = (id: string, name: string, parent?: string, nLevels = 1): SceneData => ({
@@ -74,22 +74,53 @@ describe('拖放分区与判断', () => {
     expect([zoneOf(0, 32), zoneOf(7, 32), zoneOf(8, 32), zoneOf(24, 32), zoneOf(25, 32), zoneOf(31, 32)]).toEqual(['before', 'before', 'into', 'into', 'after', 'after'])
   })
   const ctx = (dragId: string, dragAtlas = 'A1') => ({ dragId, dragAtlas, scenesOf: (a: string) => (a === 'A1' ? A : a === LOOSE_ID ? [scene('X', '游离图')] : []) })
-  it('上 / 下 = 移到目标的同一级；已经在这一级、自己 = 不行', () => {
-    expect(planDrop(ctx('O'), { kind: 'scene', id: 'S', atlas: 'A1' }, 'before')).toEqual({ ok: true, op: 'parent', parent: 'W', zone: 'before' })
-    expect(planDrop(ctx('O'), { kind: 'scene', id: 'N', atlas: 'A1' }, 'after')).toEqual({ ok: false, why: '已经在这一级' })
-    expect(planDrop(ctx('O'), { kind: 'scene', id: 'O', atlas: 'A1' }, 'before')).toEqual({ ok: false, why: '就是这张图自己' })
+  it('手动顺序：上 / 下 = 放在目标同级的之前 / 之后（算出放在谁之前）；原地、自己 = 不行', () => {
+    const m = (id: string) => ({ ...ctx(id), order: 'manual' as const })
+    // 北地全图下按手动顺序（sort 全 0 = 按名字起步）：博德之门、深水城
+    expect(planDrop(m('O'), { kind: 'scene', id: 'S', atlas: 'A1' }, 'before')).toEqual({ ok: true, op: 'place', parent: 'W', before: 'S', zone: 'before', hint: '放在「下水道」之前' })
+    expect(planDrop(m('O'), { kind: 'scene', id: 'B', atlas: 'A1' }, 'after')).toEqual({ ok: true, op: 'place', parent: 'N', before: 'W', zone: 'after', hint: '放在「博德之门」之后' })
+    expect(planDrop(m('W'), { kind: 'scene', id: 'B', atlas: 'A1' }, 'after')).toEqual({ ok: false, why: WHY_HERE, soft: true })
+    expect(planDrop(m('O'), { kind: 'scene', id: 'O', atlas: 'A1' }, 'before')).toEqual({ ok: false, why: '就是这张图自己' })
+    expect(planDrop(m('N'), { kind: 'scene', id: 'R', atlas: 'A1' }, 'before')).toEqual({ ok: false, why: '不能挂到自己的子地图下' })
+  })
+  it('按名称 / 搜索中：上 / 下不能放（不是错，soft）；中间照常', () => {
+    expect(planDrop({ ...ctx('O'), order: 'name' }, { kind: 'scene', id: 'S', atlas: 'A1' }, 'before')).toEqual({ ok: false, why: WHY_NAME_ORDER, soft: true })
+    expect(planDrop({ ...ctx('O'), order: 'manual', searching: true }, { kind: 'scene', id: 'S', atlas: 'A1' }, 'after')).toEqual({ ok: false, why: WHY_SEARCHING, soft: true })
+    expect(planDrop({ ...ctx('O'), order: 'name' }, { kind: 'scene', id: 'B', atlas: 'A1' }, 'into')).toMatchObject({ ok: true, op: 'into', parent: 'B', hint: '成为「博德之门」的子地图' })
+    expect(planDrop({ ...ctx('W'), order: 'manual', searching: true }, { kind: 'atlas', id: 'A2' }, 'into')).toMatchObject({ ok: true, op: 'atlas' })
   })
   it('中间 = 成为子地图；循环、已是子图都禁', () => {
     expect(planDrop(ctx('O'), { kind: 'scene', id: 'B', atlas: 'A1' }, 'into')).toMatchObject({ ok: true, parent: 'B' })
     expect(planDrop(ctx('W'), { kind: 'scene', id: 'R', atlas: 'A1' }, 'into')).toEqual({ ok: false, why: '不能挂到自己的子地图下' })
     expect(planDrop(ctx('W'), { kind: 'scene', id: 'W', atlas: 'A1' }, 'into')).toEqual({ ok: false, why: '就是这张图自己' })
-    expect(planDrop(ctx('W'), { kind: 'scene', id: 'N', atlas: 'A1' }, 'into')).toEqual({ ok: false, why: '已经是它的子地图' })
+    expect(planDrop(ctx('W'), { kind: 'scene', id: 'N', atlas: 'A1' }, 'into')).toEqual({ ok: false, why: '已经是它的子地图', soft: true })
   })
   it('经过别的集里的地图行：禁放并提示拖到集名上；拖到别的集集头 = 连子图一起移', () => {
     expect(planDrop(ctx('W'), { kind: 'scene', id: 'Z', atlas: 'A2' }, 'into')).toEqual({ ok: false, why: WHY_OTHER_ATLAS })
-    expect(planDrop(ctx('W'), { kind: 'atlas', id: 'A2' }, 'into')).toEqual({ ok: true, op: 'atlas', atlas: 'A2', withChildren: 2 })
+    expect(planDrop(ctx('W'), { kind: 'atlas', id: 'A2' }, 'into')).toEqual({ ok: true, op: 'atlas', atlas: 'A2', withChildren: 2, hint: '' })
     expect(planDrop(ctx('W'), { kind: 'atlas', id: 'A1' }, 'into')).toEqual({ ok: false, why: WHY_SAME_ATLAS })
     expect(planDrop(ctx('W'), { kind: 'atlas', id: LOOSE_ID }, 'into')).toEqual({ ok: false, why: WHY_LOOSE })
+  })
+  it('地图集：集行上半 / 下半 = 之前 / 之后；按名称、搜索、原地、未归类都不行', () => {
+    expect([halfOf(3, 32), halfOf(16, 32), halfOf(30, 32)]).toEqual(['before', 'after', 'after'])
+    const atl = [{ id: 'a', name: '甲' }, { id: 'b', name: '乙' }, { id: 'c', name: '丙' }]
+    const c = { dragId: 'c', atlases: atl, order: 'manual' as const, searching: false }
+    expect(planAtlasDrop(c, 'a', 'before')).toEqual({ ok: true, before: 'a', zone: 'before', hint: '放在集「甲」之前' })
+    expect(planAtlasDrop(c, 'a', 'after')).toEqual({ ok: true, before: 'b', zone: 'after', hint: '放在集「甲」之后' })
+    expect(planAtlasDrop(c, 'b', 'after')).toEqual({ ok: false, why: WHY_HERE, soft: true })
+    expect(planAtlasDrop({ ...c, order: 'name' }, 'a', 'before')).toMatchObject({ ok: false, soft: true })
+    expect(planAtlasDrop({ ...c, searching: true }, 'a', 'before')).toEqual({ ok: false, why: WHY_SEARCHING, soft: true })
+    expect(planAtlasDrop(c, LOOSE_ID, 'before')).toMatchObject({ ok: false })
+  })
+  it('楼层：同图里上 / 下 = 调高低（松手即写）；拖到别的地图 = 只打开确认窗；不能拖到集名', () => {
+    const lv = [{ id: 'l1', name: '一层' }, { id: 'l2', name: '二层' }, { id: 'l3', name: '三层' }]
+    const c = { scene: 'S1', level: 'l1', sceneName: '深水城', levelName: '一层', levels: lv, nameOf: (id: string) => (id === 'S2' ? '下水道' : '深水城') }
+    expect(planLevelDrop(c, { kind: 'level', scene: 'S1', id: 'l3' }, 'after')).toEqual({ ok: true, op: 'order', order: ['l2', 'l3', 'l1'], zone: 'after', hint: '放在「三层」之后' })
+    expect(planLevelDrop(c, { kind: 'level', scene: 'S1', id: 'l2' }, 'before')).toEqual({ ok: false, why: WHY_HERE, soft: true })
+    expect(planLevelDrop(c, { kind: 'scene', id: 'S2' }, 'into')).toEqual({ ok: true, op: 'move', scene: 'S2', hint: '搬到「下水道」…（松手后确认）' })
+    expect(planLevelDrop(c, { kind: 'level', scene: 'S2', id: 'x' }, 'before')).toMatchObject({ ok: true, op: 'move', scene: 'S2' })
+    expect(planLevelDrop(c, { kind: 'atlas', id: 'A' }, 'into')).toMatchObject({ ok: false })
+    expect(planLevelDrop(c, { kind: 'scene', id: 'S1' }, 'into')).toMatchObject({ ok: false, soft: true })
   })
   it('未归类的图可以拖往真集集头', () => {
     expect(planDrop(ctx('X', LOOSE_ID), { kind: 'atlas', id: 'A1' }, 'into')).toMatchObject({ ok: true, op: 'atlas', atlas: 'A1' })

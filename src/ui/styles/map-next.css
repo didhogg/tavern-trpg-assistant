@@ -186,6 +186,8 @@ button.mn-card:disabled span { color: inherit; }
 }
 
 /* ───────── 1B M2：左栏树（D05）───────── */
+.mn-sortbtn { position: relative; width: 32px; height: 32px; }
+.mn-sortbtn__dot { position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg-panel, var(--bg)); }
 .mn-left__find { flex: none; display: flex; align-items: center; gap: 4px; padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-3); }
 .mn-search--tree { flex: 1; width: auto; min-width: 0; }
 .mn-tree { display: block; padding-bottom: var(--sp-3); }
@@ -230,6 +232,7 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-dragghost__rect { box-sizing: border-box; width: 100%; height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: var(--border) solid color-mix(in srgb, var(--primary) 55%, transparent); border-radius: var(--r-sm); background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(2px); box-shadow: var(--shadow-2); font-size: var(--fs-sm); color: var(--text); }
 .mn-dragghost__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-dragghost__rect em { flex: none; font-style: normal; font-size: 11px; color: var(--text2); white-space: nowrap; }
+.mn-dragghost__hint[data-bad='true'] { background: var(--danger, #b3261e); color: #fff; }
 .mn-dragghost__hint { position: absolute; left: 0; top: calc(100% + 4px); padding: 2px 8px; border-radius: var(--r-sm); background: var(--text); color: var(--bg); font-size: 11px; white-space: nowrap; }
 
 /* ───────── 小弹窗（编辑地图集 / 改上级 / 移至其他集）───────── */
@@ -772,6 +775,16 @@ path.mn-pulse { fill: none; stroke: color-mix(in srgb, var(--primary) 50%, trans
 .mm-tree { container-type: inline-size; display: block; padding-bottom: var(--sp-3); }
 .mm-row { position: relative; display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 2px var(--sp-2) 2px calc(var(--sp-2) + var(--mm-depth, 0) * 14px); color: var(--text); font-size: var(--fs-sm); }
 .mm-row:hover { background: var(--bg-hover); }
+.mm-grip { flex: none; width: 14px; height: 28px; margin-left: -4px; display: inline-grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--text3); cursor: grab; touch-action: none; opacity: 0; }
+.mm-row:hover .mm-grip, .mm-grip:focus-visible { opacity: 1; }
+@media (pointer: coarse) { .mm-grip { display: none; } }
+.mm-tree.is-dragging, .mm-tree.is-dragging * { cursor: grabbing; user-select: none; }
+.mm-tree.is-dragging.is-bad, .mm-tree.is-dragging.is-bad * { cursor: not-allowed; }
+.mm-row.is-src { opacity: 0.4; }
+.mm-row.is-drop-into, .mm-empty.is-drop-into { background: var(--primary-tint); box-shadow: inset 0 0 0 1px var(--primary); }
+.mm-row.is-drop-before::before, .mm-row.is-drop-after::after { content: ''; position: absolute; left: calc(var(--sp-2) + var(--mm-depth, 0) * 14px + 22px); right: 6px; height: 2px; background: var(--primary); border-radius: 1px; pointer-events: none; z-index: 2; }
+.mm-row.is-drop-before::before { top: -1px; }
+.mm-row.is-drop-after::after { bottom: -1px; }
 .mm-row.is-cur { background: var(--primary-tint); }
 .mm-row.is-dim .mm-name { opacity: 0.62; }
 .mm-row.is-atlas { min-height: 42px; font-weight: var(--fw-medium); padding-left: var(--sp-2); }
@@ -861,3 +874,18 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-recover__list, .mn-recover__kept { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .mn-recover__list li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); font-size: var(--fs-sm); }
 .mn-recover__kept { padding-left: var(--sp-4); font-size: var(--fs-sm); color: var(--text2); list-style: disc; }
+
+/* 楼层三件事确认窗（P8-4 A5）：选目标 + 「会发生什么」 */
+.mn-levelop { gap: 0; }
+.mn-levelop__pick { max-height: 220px; }
+.mn-levelop__group { margin: 6px 8px 2px; font-size: 11px; color: var(--text3); letter-spacing: 0.02em; }
+.mn-levelop__blocked { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 var(--sp-3); padding: 8px 10px; border-radius: var(--r-sm); color: var(--danger-text); background: color-mix(in srgb, var(--danger, #b3261e) 10%, transparent); font-size: var(--fs-sm); }
+.mn-impact { margin: 0 0 var(--sp-3); padding: 8px 10px; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-hover); font-size: var(--fs-sm); color: var(--text2); }
+.mn-impact__head { margin: 0 0 4px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: var(--fw-medium); color: var(--text); }
+.mn-impact__tog { border: 0; background: transparent; color: var(--primary); font-size: 12px; cursor: pointer; }
+.mn-impact__body { display: grid; gap: 6px; }
+.mn-impact__line { margin: 0; line-height: 1.5; }
+.mn-impact__line b { display: inline-block; min-width: 2.2em; margin-right: 8px; color: var(--text); font-weight: var(--fw-medium); }
+.mn-impact__note { display: flex; align-items: flex-start; gap: 6px; margin: 0; line-height: 1.45; }
+.mn-impact__note.is-warn { color: var(--warn-text, var(--text)); }
+.mn-levelop__actions { position: sticky; bottom: 0; background: var(--bg-panel, var(--bg)); padding-top: var(--sp-2); }

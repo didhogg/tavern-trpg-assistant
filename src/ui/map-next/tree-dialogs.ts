@@ -5,6 +5,8 @@ import EditAtlasDialog from './EditAtlasDialog.vue'
 import MoveAtlasDialog from './MoveAtlasDialog.vue'
 import MergeVersionDialog from './MergeVersionDialog.vue'
 import MoveParentDialog from './MoveParentDialog.vue'
+import LevelOpDialog from './LevelOpDialog.vue'
+import PlaceAtDialog from './PlaceAtDialog.vue'
 import PlayerFromLevelDialog from './PlayerFromLevelDialog.vue'
 import DeleteMapsDialog from './DeleteMapsDialog.vue'
 import type { BaseDocs } from '../../core/map/overlay'
@@ -13,7 +15,12 @@ import NewAtlasDialog from './NewAtlasDialog.vue'
 
 export const openEditAtlas = (atlas: string, shelf = false): void => useModalStore().open({ key: 'map-edit-atlas', title: '编辑地图集', component: markRaw(EditAtlasDialog), props: { atlas, shelf }, variant: 'dialog', width: 440, height: 420 })
 export const openMoveParent = (scene: string, shelf = false): void => useModalStore().open({ key: 'map-move-parent', title: '改上级', component: markRaw(MoveParentDialog), props: { scene, shelf }, variant: 'dialog', width: 440, height: 520 })
-export const openMoveAtlas = (scene: string, shelf = false): void => useModalStore().open({ key: 'map-move-atlas', title: '移至其他集', component: markRaw(MoveAtlasDialog), props: { scene, shelf }, variant: 'dialog', width: 440, height: 440 })
+export const openMoveAtlas = (scene: string, shelf = false, target?: string): void => useModalStore().open({ key: 'map-move-atlas', title: '移至其他集', component: markRaw(MoveAtlasDialog), props: { scene, shelf, ...(target ? { target } : {}) }, variant: 'dialog', width: 440, height: 500 })
+/** 楼层三件事的确认窗（P8-4 A5）：搬到其他地图 / 拆成独立地图 / 并入其他地图作为一层；三个窗长一个样。 */
+const LEVELOP_TITLE = { move: '搬到其他地图', split: '拆成独立地图', merge: '并入其他地图作为一层' } as const
+export const openLevelOp = (mode: 'move' | 'split' | 'merge', scene: string, level?: string, target?: string): void => useModalStore().open({ key: 'map-levelop', title: LEVELOP_TITLE[mode], component: markRaw(LevelOpDialog), props: { mode, scene, ...(level ? { level } : {}), ...(target ? { target } : {}) }, variant: 'dialog', width: 500, height: 680 })
+/** 移到指定位置…（P8-4 A3）：同一上级下的全部同级（含被搜索隐藏的），选「放在最前」或「放在 X 之后」。 */
+export const openPlaceAt = (kind: 'scene' | 'atlas', id: string, shelf = false): void => useModalStore().open({ key: 'map-place-at', title: '移到指定位置', component: markRaw(PlaceAtDialog), props: { kind, id, shelf }, variant: 'dialog', width: 440, height: 500 })
 export const openMergeVersion = (scene: string, from: string, into: string): void => useModalStore().open({ key: 'map-merge-version', title: '合并为版本', component: markRaw(MergeVersionDialog), props: { scene, from, into }, variant: 'dialog', width: 460, height: 330 })
 export const openPlayerFromLevel = (scene: string, level: string, version?: string): void => useModalStore().open({ key: 'map-player-from', title: '设玩家底图', component: markRaw(PlayerFromLevelDialog), props: { scene, level, ...(version ? { version } : {}) }, variant: 'dialog', width: 480, height: 460 })
 

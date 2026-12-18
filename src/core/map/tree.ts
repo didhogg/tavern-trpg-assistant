@@ -5,7 +5,12 @@ import { parentOf, type SceneData } from './data'
 export interface MapTreeNode { scene: SceneData; depth: number; children: MapTreeNode[] }
 
 /** 树的通用节点（地图树、导入预览树共用这一份组织逻辑）：编号、上级编号、名字。 */
-export interface TreeItem { id: string; parent: string | null; name: string }
+export interface TreeItem { id: string; parent: string | null; name: string; /** 手动顺序（官方 Scene.sort）；按名称排时不看。 */ sort?: number }
+
+/** 同级怎么排：手动 = 先看 sort 再看名字（sort 全相同 = 先按名字排好当起点）；按名称 = 只看名字。 */
+export type SortMode = 'manual' | 'name'
+const byName = (a: string, b: string): number => a.localeCompare(b, 'zh-Hans-CN')
+export const siblingCmp = (mode: SortMode) => (a: { name: string; sort?: number }, b: { name: string; sort?: number }): number => (mode === 'name' ? byName(a.name, b.name) : (a.sort ?? 0) - (b.sort ?? 0) || byName(a.name, b.name))
 
 /** 每一项实际挂在谁下面（孤儿、成环 → null）。 */
 export function effectiveParentsOf(items: readonly TreeItem[]): Map<string, string | null> {
@@ -22,26 +27,27 @@ export function effectiveParentsOf(items: readonly TreeItem[]): Map<string, stri
   return out
 }
 
-/** 建树：同一层按名字排（中文按拼音序，localeCompare）。 */
+/** 建树：同一层按名字排（中文按拼音序，localeCompare）；order = 'manual' 时按手动顺序。 */
 export interface TreeNode<T> { item: T; depth: number; children: TreeNode<T>[] }
-export function treeOf<T extends TreeItem>(items: readonly T[]): TreeNode<T>[] {
+export function treeOf<T extends TreeItem>(items: readonly T[], order: SortMode = 'name'): TreeNode<T>[] {
   const parents = effectiveParentsOf(items)
   const kids = new Map<string | null, T[]>()
   for (const s of items) { const p = parents.get(s.id) ?? null; if (!kids.has(p)) kids.set(p, []); kids.get(p)!.push(s) }
-  const sort = (list: T[]) => [...list].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
+  const cmp = siblingCmp(order)
+  const sort = (list: T[]) => [...list].sort(cmp)
   const walk = (p: string | null, depth: number): TreeNode<T>[] => sort(kids.get(p) ?? []).map((item) => ({ item, depth, children: walk(item.id, depth + 1) }))
   return walk(null, 0)
 }
 
-const itemOf = (s: SceneData): TreeItem & { scene: SceneData } => ({ id: s._id, parent: parentOf(s), name: s.name, scene: s })
+const itemOf = (s: SceneData): TreeItem & { scene: SceneData } => ({ id: s._id, parent: parentOf(s), name: s.name, ...(typeof s.sort === 'number' ? { sort: s.sort } : {}), scene: s })
 
 /** 每张图实际挂在谁下面（孤儿、成环 → null）。 */
 export const effectiveParents = (scenes: readonly SceneData[]): Map<string, string | null> => effectiveParentsOf(scenes.map(itemOf))
 
-/** 建树：同一层按名字排（中文按拼音序，localeCompare）。 */
-export function buildTree(scenes: readonly SceneData[]): MapTreeNode[] {
+/** 建树：同一层默认按名字排（中文按拼音序，localeCompare）；order = 'manual' 按手动顺序（官方 Scene.sort，P8-4）。 */
+export function buildTree(scenes: readonly SceneData[], order: SortMode = 'name'): MapTreeNode[] {
   const conv = (n: TreeNode<{ scene: SceneData }>): MapTreeNode => ({ scene: n.item.scene, depth: n.depth, children: n.children.map(conv) })
-  return treeOf(scenes.map(itemOf)).map(conv)
+  return treeOf(scenes.map(itemOf), order).map(conv)
 }
 
 /** 某张图的全部下级（不含自己）。 */
@@ -54,9 +60,9 @@ export function descendantsOf(scenes: readonly SceneData[], id: string): Set<str
 }
 
 /** 面包屑 ▾：某张图下面的全部子图，按树的显示顺序，depth 从 1 起（直接下级 = 1，给缩进）。 */
-export function subtreeOf(scenes: readonly SceneData[], id: string): Array<{ scene: SceneData; depth: number }> {
+export function subtreeOf(scenes: readonly SceneData[], id: string, order: SortMode = 'name'): Array<{ scene: SceneData; depth: number }> {
   const find = (nodes: readonly MapTreeNode[]): MapTreeNode | null => { for (const n of nodes) { if (n.scene._id === id) return n; const hit = find(n.children); if (hit) return hit } return null }
-  const node = find(buildTree(scenes))
+  const node = find(buildTree(scenes, order))
   return node ? flattenTree(node.children).map((x) => ({ scene: x.scene, depth: x.depth - node.depth })) : []
 }
 
@@ -93,12 +99,12 @@ export function deleteImpactOf(scenes: readonly SceneData[], positions: Readonly
 }
 
 /** 按名字搜地图（不分大小写，含有即中）；结果按树的顺序。 */
-export function searchMaps(scenes: readonly SceneData[], text: string): SceneData[] {
+export function searchMaps(scenes: readonly SceneData[], text: string, mode: SortMode = 'name'): SceneData[] {
   const q = text.trim().toLowerCase()
   if (!q) return []
   const order: SceneData[] = []
   const walk = (nodes: MapTreeNode[]) => { for (const n of nodes) { order.push(n.scene); walk(n.children) } }
-  walk(buildTree(scenes))
+  walk(buildTree(scenes, mode))
   return order.filter((s) => s.name.toLowerCase().includes(q))
 }
 
@@ -113,14 +119,14 @@ export function flattenTree(nodes: readonly MapTreeNode[]): Array<{ scene: Scene
 /** 「改上级」的候选：首项 = 集顶层，其后是同集的树（缩进用 depth）；每项带不能选的原因（空 = 能选）。菜单层和弹窗共用这一份，菜单才能提前判断「一个能选的都没有」。 */
 export interface ParentChoice { id: string | null; name: string; depth: number; why: string }
 export const PARENT_TOP_NAME = '放在集顶层（无上级）'
-export function parentChoices(scenes: readonly SceneData[], id: string): ParentChoice[] {
+export function parentChoices(scenes: readonly SceneData[], id: string, mode: SortMode = 'name'): ParentChoice[] {
   const me = scenes.find((s) => s._id === id)
   const p = me ? parentOf(me) : null
   const now = p && scenes.some((s) => s._id === p) ? p : null
   const kids = descendantsOf(scenes, id)
   return [
     { id: null, name: PARENT_TOP_NAME, depth: 0, why: now === null ? '当前上级' : '' },
-    ...flattenTree(buildTree(scenes)).map(({ scene, depth }): ParentChoice => ({ id: scene._id, name: scene.name, depth, why: scene._id === id ? '当前地图' : kids.has(scene._id) ? '不能挂到子地图下，会形成循环' : scene._id === now ? '当前上级' : !canSetParent(scenes, id, scene._id) ? '不能选这张图' : '' })),
+    ...flattenTree(buildTree(scenes, mode)).map(({ scene, depth }): ParentChoice => ({ id: scene._id, name: scene.name, depth, why: scene._id === id ? '当前地图' : kids.has(scene._id) ? '不能挂到子地图下，会形成循环' : scene._id === now ? '当前上级' : !canSetParent(scenes, id, scene._id) ? '不能选这张图' : '' })),
   ]
 }
 /** 一个能选的上级都没有（已在集顶层，且集里其余的图不是自己就是自己的子孙）。 */

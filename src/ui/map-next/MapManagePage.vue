@@ -29,21 +29,19 @@ const nav = useMapNav()
 const menus = useSpaceMenus()
 const { sceneIssues } = useTreeIssues()
 const issuesOf = (s: SceneData) => (isShelf.value ? [] : sceneIssues(s._id, levelsOf(s)))
-const levelMenu = (s: SceneData, level: string): ReturnType<typeof menus.sceneMenu> => (isShelf.value ? [] : [{ key: `settings-level:${s._id}|${level}`, label: '地图设置（本层与文件）…', icon: 'gear' }])
+const levelMenu = (s: SceneData, level: string): ReturnType<typeof menus.sceneMenu> => (isShelf.value ? [] : menus.levelMenuItems(s._id, level))
 const campaignSpace = useCampaignSpace()
 const shelfSpace = useShelfSpace()
 const hasCampaign = computed(() => map.inCampaign && !props.inline)
 const tab = ref<'campaign' | 'shelf'>(props.inline || !map.inCampaign ? 'shelf' : props.tab ?? 'campaign')
 const q = ref('')
-const order = ref<'manual' | 'name'>('manual')
+/** 排序（P8-4 A1）：本战役一个、地图库一个，同时管地图集和同级地图；和左栏的开关是同一个。 */
+const order = computed(() => (isShelf.value ? map.libraryOrder : map.sceneOrder))
+const setOrder = (m: 'manual' | 'name'): void => (isShelf.value ? map.setSceneOrder('library', m) : map.setAtlasOrder(m))
 const loading = ref(false)
 onMounted(async () => { loading.value = true; try { await map.shelfSave.loadShelf() } finally { loading.value = false } })
 const isShelf = computed(() => tab.value === 'shelf')
-/** 排序：手动 = 地图集原来的顺序，按名称 = 按名字排；只排地图集（同一集里的图本来就按名字排）。 */
-const space = computed<MapSpace>(() => {
-  const s = isShelf.value ? shelfSpace.value : campaignSpace.value
-  return order.value === 'name' ? { ...s, atlases: [...s.atlases].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN')) } : s
-})
+const space = computed<MapSpace>(() => (isShelf.value ? shelfSpace.value : campaignSpace.value))
 const ro = computed(() => map.readOnly)
 const empty = computed(() => !space.value.all.length && !space.value.atlases.length && (isShelf.value || !map.missingBases.length))
 const close = (): void => { modal.close(true) }
@@ -80,7 +78,7 @@ const footAdd = (): void => { if (isShelf.value) openAddMap({ tab: 'import', tar
     </div>
     <div class="mn-manage__bar">
       <label class="mn-search mn-search--tree"><Icon name="magnifying-glass" :size="14" /><input v-model="q" type="text" :placeholder="isShelf ? '搜地图库或地图名…' : '搜地图集或地图名…'" aria-label="搜地图" data-testid="manage-search" autocomplete="off" /></label>
-      <div class="trpg-seg" role="group" aria-label="地图集排序"><button type="button" :aria-pressed="order === 'manual'" data-testid="manage-order-manual" @click="order = 'manual'">手动</button><button type="button" :aria-pressed="order === 'name'" data-testid="manage-order-name" @click="order = 'name'">按名称</button></div>
+      <div class="trpg-seg" role="group" aria-label="地图集和地图排序"><button type="button" :aria-pressed="order === 'manual'" data-testid="manage-order-manual" @click="setOrder('manual')">手动</button><button type="button" :aria-pressed="order === 'name'" data-testid="manage-order-name" @click="setOrder('name')">按名称</button></div>
       <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" :title="ro ? READ_ONLY_TIP : undefined" data-testid="manage-new-atlas" @click="openNewAtlas(isShelf)"><Icon name="plus" :size="14" />新建集</button>
     </div>
     <div class="mn-manage__body">

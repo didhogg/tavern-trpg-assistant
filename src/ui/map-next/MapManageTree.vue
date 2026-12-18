@@ -4,6 +4,11 @@
 //   和左栏树同一个算法；这里只排版。manage = 行尾主操作 + [⋯]；select = 行首勾选（勾父带子、集头半选）。
 //   窄屏 <440px（容器宽）：行上只留 [⋯]，主操作进菜单第一项由调用方给，灰字降到第二行，行高 ≥ 44px。
 import { computed, ref } from 'vue'
+import { useMapStore } from '../../stores/map'
+import DragGhost from './DragGhost.vue'
+import { openMoveAtlas } from './tree-dialogs'
+import { useSpaceOps, type SpaceOps } from './space-ops'
+import { useTreeDrag } from './tree-drag'
 import { levelsOf, type SceneData } from '../../core/map/data'
 import { levelLine, sceneSecondary } from '../../core/map/row-info'
 import Checkbox from '../kit/Checkbox.vue'
@@ -49,12 +54,31 @@ const emit = defineEmits<{
   'update:selected': [value: Set<string>]
 }>()
 
+const map = useMapStore()
+const root = ref<HTMLElement | null>(null)
+// 拖动整理（P8-4 A2）：只在「管理」模式（勾选树不拖）；和左栏树同一个拖动引擎，地图库里只能整理顺序 / 上级 / 跨集，楼层行不能拖
+// 本战役 / 地图库两个页签共用这棵树的同一个实例：每次动手时按当前 space 取对应的一套（不能在 setup 时定死）
+const campOps = useSpaceOps(false), shelfOps = useSpaceOps(true)
+const ops = new Proxy({} as SpaceOps, { get: (_t, k) => (props.space.kind === 'shelf' ? shelfOps : campOps)[k as keyof SpaceOps] })
+const dnd = useTreeDrag({
+  root, ops, shelf: props.space.kind === 'shelf',
+  scenesOf: (a) => props.space.scenes.get(a) ?? [],
+  atlases: () => props.space.atlases,
+  searching: () => !!props.query?.trim(),
+  sceneName: (id) => props.space.all.find((s) => s._id === id)?.name ?? '',
+  levelsOf: () => [],
+  autoOpen: (kind, id, atlas) => { if (kind === 'scene') { if (!openScene.value.has(id)) togScene(id) } else if (closedAtlas.value.has(atlas)) flipAtlas(atlas) },
+  openMoveAtlas: (scene, target) => openMoveAtlas(scene, props.space.kind === 'shelf', target),
+})
+const { drag, dropClass } = dnd
+const hint = computed(() => dnd.hint())
+const canDrag = computed(() => props.mode === 'manage' && !map.readOnly && props.space.kind !== 'package')
 const closedAtlas = ref(new Set<string>())
 const openScene = ref(new Set<string>())
 const openLevel = ref(new Set<string>())
 const openAtlas = computed(() => new Set(props.space.atlases.map((a) => a.id).concat(props.space.scenes.has(LOOSE_ID) ? [LOOSE_ID] : []).filter((id) => (props.openAtlases ? props.openAtlases.has(id) : true) && !closedAtlas.value.has(id))))
 const match = computed(() => treeMatches(props.space.all, props.query ?? ''))
-const rows = computed(() => manageRows({ atlases: props.space.atlases, scenes: props.space.scenes, catalogOf: props.space.catalogOf, openAtlas: openAtlas.value, openScene: openScene.value, openLevel: openLevel.value, match: match.value, scenesOnly: !!props.scenesOnly }))
+const rows = computed(() => manageRows({ atlases: props.space.atlases, scenes: props.space.scenes, catalogOf: props.space.catalogOf, openAtlas: openAtlas.value, openScene: openScene.value, openLevel: openLevel.value, match: match.value, scenesOnly: !!props.scenesOnly, order: props.space.order }))
 const sceneById = (id: string): SceneData | undefined => props.space.all.find((s) => s._id === id)
 const togScene = (key: string): void => { const n = new Set(openScene.value); if (n.has(key)) n.delete(key); else n.add(key); openScene.value = n }
 const togLevel = (key: string): void => { const n = new Set(openLevel.value); if (n.has(key)) n.delete(key); else n.add(key); openLevel.value = n }
@@ -73,20 +97,22 @@ function levelText(scene: string, level: string, files: number): { title: string
 </script>
 
 <template>
-  <div class="mm-tree" role="tree" :data-testid="`mm-tree-${space.kind}`" :data-mode="mode">
+  <div ref="root" class="mm-tree" :class="{ 'is-dragging': drag?.live, 'is-bad': dnd.bad() }" role="tree" :data-testid="`mm-tree-${space.kind}`" :data-mode="mode">
     <p v-if="match && !match.keep.size" class="mm-none" data-testid="mm-none">没有找到匹配地图</p>
     <template v-for="r in rows" :key="r.key">
       <!-- 集 -->
-      <div v-if="r.kind === 'atlas'" class="mm-row is-atlas" role="treeitem" :aria-expanded="r.open" :data-testid="`mm-atlas-${r.id}`">
+      <div v-if="r.kind === 'atlas'" class="mm-row is-atlas" :class="[dropClass(`a:${r.id}`), { 'is-src': drag?.live && drag.src.kind === 'atlas' && drag.src.id === r.id }]" role="treeitem" :aria-expanded="r.open" :data-row-key="`a:${r.id}`" data-row-kind="atlas" :data-row-id="r.id" :data-row-atlas="r.id" :data-row-open="r.open" :data-testid="`mm-atlas-${r.id}`">
+        <button v-if="canDrag && !r.loose" class="mm-grip" type="button" tabindex="-1" aria-label="拖动调整地图集的先后" title="拖动调整地图集的先后" :data-testid="`mm-atlas-grip-${r.id}`" @pointerdown="dnd.beginAtlas($event, r)"><Icon name="dots-six-vertical" :size="14" /></button>
         <button class="mm-caret" type="button" :aria-label="r.open ? '收起' : '展开'" @click="flipAtlas(r.id)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
         <Checkbox v-if="mode === 'select'" :model-value="atlasCheck(r.id) === 'all'" :indeterminate="atlasCheck(r.id) === 'some'" :label="`选整个地图集 ${r.name}`" :data-testid="`mm-pick-atlas-${r.id}`" @update:model-value="pickAtlas(r.id, $event)" />
         <button class="mm-main" type="button" @click="flipAtlas(r.id)"><Icon name="folder-simple" :size="16" /><span class="mm-name">{{ r.name }}</span><em class="mm-meta">{{ r.count }}图</em></button>
         <button v-if="mode === 'manage' && atlasMainOf?.(r.id) && !r.loose" class="trpg-btn trpg-btn--small mm-act" type="button" :data-testid="`mm-atlas-main-${r.id}`" @click="emit('atlas-main', r.id)">{{ atlasMainOf(r.id)!.label }}</button>
         <MoreMenu v-if="mode === 'manage' && !r.loose && menuOfAtlas" :label="r.name" :items="menuOfAtlas(r.id)" :testid="`mm-atlas-menu-${r.id}`" @select="emit('menu', $event)" />
       </div>
-      <p v-else-if="r.kind === 'empty'" class="mm-empty" data-testid="mm-empty">这个地图集里还没有地图</p>
+      <p v-else-if="r.kind === 'empty'" class="mm-empty" :class="dropClass(`a:${r.atlas}`)" :data-row-key="`a:${r.atlas}`" data-row-kind="atlas" :data-row-id="r.atlas" :data-row-atlas="r.atlas" data-row-open="true" data-testid="mm-empty">这个地图集里还没有地图</p>
       <!-- 地图 -->
-      <div v-else-if="r.kind === 'scene'" class="mm-row is-scene" :class="{ 'is-cur': currentId === r.id, 'is-dim': r.dim }" role="treeitem" :aria-expanded="r.expandable ? r.open : undefined" :style="stripes(r)" :data-testid="`mm-scene-${r.id}`">
+      <div v-else-if="r.kind === 'scene'" class="mm-row is-scene" :class="[dropClass(r.key), { 'is-cur': currentId === r.id, 'is-dim': r.dim, 'is-src': drag?.live && drag.src.kind === 'scene' && drag.src.id === r.id }]" role="treeitem" :aria-expanded="r.expandable ? r.open : undefined" :style="stripes(r)" :data-row-key="r.key" data-row-kind="scene" :data-row-id="r.id" :data-row-atlas="r.atlas" :data-row-open="r.open" :data-row-expandable="r.expandable" :data-testid="`mm-scene-${r.id}`">
+        <button v-if="canDrag" class="mm-grip" type="button" tabindex="-1" aria-label="拖动调整位置" title="拖动调整位置" :data-testid="`mm-grip-${r.id}`" @pointerdown="dnd.beginScene($event, r)"><Icon name="dots-six-vertical" :size="14" /></button>
         <button v-if="r.expandable" class="mm-caret" type="button" :aria-label="r.open ? '收起' : '展开'" :data-testid="`mm-tog-${r.id}`" @click="togScene(r.id)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
         <span v-else class="mm-caret is-blank" />
         <Checkbox v-if="mode === 'select'" :model-value="selected.has(r.id)" :label="`选 ${r.name}`" :data-testid="`mm-pick-${r.id}`" @update:model-value="pickScene(r.id, $event)" />
@@ -126,5 +152,6 @@ function levelText(scene: string, level: string, files: number): { title: string
         </span>
       </div>
     </template>
+    <DragGhost :drag="drag" :hint="hint" />
   </div>
 </template>

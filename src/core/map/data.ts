@@ -27,6 +27,8 @@ const sceneSchema = z.looseObject({
   levels: z.array(z.unknown()).optional(),
   initialLevel: z.string().nullable().optional(),
   folder: z.string().nullable().optional(),
+  /** 官方 Scene.sort：同一上级下「手动顺序」（P8-4 4A；整数，官方类洗保留）。 */
+  sort: z.number().optional(),
   flags: z.record(z.string(), z.unknown()).optional(),
 })
 const folderSchema = z.looseObject({

@@ -65,7 +65,7 @@ export function replaceFolder(raw: unknown, folder: Record<string, unknown>): Re
 }
 
 /** 改一批场景（按编号，交回新 map 段 + 改了的编号；调用方再逐张交官方洗）。 */
-function mapScenes(raw: unknown, fn: (scene: Record<string, unknown>, id: string) => Record<string, unknown> | null): { map: Record<string, unknown>; changed: string[] } {
+export function mapScenes(raw: unknown, fn: (scene: Record<string, unknown>, id: string) => Record<string, unknown> | null): { map: Record<string, unknown>; changed: string[] } {
   const { block } = mapBlockOf(raw)
   const changed: string[] = []
   const scenes = block.scenes.map((s) => {
@@ -93,8 +93,12 @@ export function moveSceneToAtlas(raw: unknown, id: string, atlas: string, withCh
   const parents = effectiveParents(inFrom)
   const up = parents.get(id) ?? null
   const kids = withChildren ? descendantsOf(inFrom, id) : new Set<string>()
+  // 手动顺序（P8-4 A6）：移过去放在目标集顶层最后；按名称看时 sort 不起作用，照样写（切回手动时就在最后）
+  const inTo = scenesIn(view, atlas)
+  const toParents = effectiveParents(inTo)
+  const end = Math.max(0, ...inTo.filter((x) => (toParents.get(x._id) ?? null) === null).map((x) => x.sort ?? 0)) + 100
   return mapScenes(raw, (s, sid) => {
-    if (sid === id) return withSceneFlag({ ...s, folder: atlas }, 'parent', undefined)
+    if (sid === id) return withSceneFlag({ ...s, folder: atlas, sort: end }, 'parent', undefined)
     if (kids.has(sid)) return { ...s, folder: atlas }
     if (!withChildren && parents.get(sid) === id) return withSceneFlag(s, 'parent', up ?? undefined)
     return null

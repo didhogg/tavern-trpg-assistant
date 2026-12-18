@@ -1,7 +1,7 @@
 // 左栏树的行模型（设计 D05 / §5.2，纯计算）：集 → 递归地图 → 层级。只算出「现在看得见的行」，界面只排版。
 import type { SceneData } from '../../core/map/data'
 import { parentOf } from '../../core/map/data'
-import { buildTree, type MapTreeNode } from '../../core/map/tree'
+import { buildTree, type MapTreeNode, type SortMode } from '../../core/map/tree'
 
 export const LOOSE_ID = '__loose__'
 /** 缩进封顶：超过 4 级只加浅竖导引线，不再继续右移（设计 D05）。 */
@@ -25,6 +25,8 @@ export interface TreeInput {
   closedScene: ReadonlySet<string>
   /** 搜索：命中 + 保留（命中的图连同上级）；null = 没有搜索字。搜索时忽略折叠，只留保留的行。 */
   match: { hits: ReadonlySet<string>; keep: ReadonlySet<string> } | null
+  /** 同级怎么排（P8-4 A1）：手动 = 官方 Scene.sort；按名称。不给 = 按名称。集的顺序由调用方排好再传进来。 */
+  order?: SortMode
 }
 
 export const indentOf = (depth: number): number => Math.min(depth, INDENT_CAP)
@@ -34,7 +36,7 @@ export function treeRows(inp: TreeInput): TreeRow[] {
   const list = [...inp.atlases.map((a) => ({ id: a.id, name: a.name, loose: false })), ...((inp.scenes.get(LOOSE_ID)?.length ?? 0) > 0 ? [{ id: LOOSE_ID, name: '未归类', loose: true }] : [])]
   for (const a of list) {
     const scenes = inp.scenes.get(a.id) ?? []
-    const nodes = buildTree(scenes)
+    const nodes = buildTree(scenes, inp.order ?? 'name')
     const searching = !!inp.match
     const anyKeep = searching && scenes.some((s) => inp.match!.keep.has(s._id))
     if (searching && !anyKeep) continue

@@ -3,7 +3,7 @@
 import type { SceneData } from '../../core/map/data'
 import { levelsOf } from '../../core/map/data'
 import type { CatalogEntry, MapCatalog } from '../../core/map/content/catalog'
-import { buildTree, descendantsOf, type MapTreeNode } from '../../core/map/tree'
+import { buildTree, descendantsOf, type MapTreeNode, type SortMode } from '../../core/map/tree'
 import { LOOSE_ID, type AtlasLite } from './tree-model'
 
 export type ManageRow =
@@ -25,6 +25,8 @@ export interface ManageInput {
   match: { hits: ReadonlySet<string>; keep: ReadonlySet<string> } | null
   /** 只到地图一级（导出勾选树）：不展开楼层和文件。 */
   scenesOnly?: boolean
+  /** 同级怎么排（P8-4 A1）；不给 = 按名称。 */
+  order?: SortMode
 }
 
 export function manageRows(inp: ManageInput): ManageRow[] {
@@ -61,7 +63,7 @@ export function manageRows(inp: ManageInput): ManageRow[] {
         walk(kids, depth + 1)
       }
     }
-    walk(buildTree(scenes), 1)
+    walk(buildTree(scenes, inp.order ?? 'name'), 1)
   }
   return rows
 }
