@@ -57,7 +57,7 @@ import { useMapPush } from './map-push'
 import { useMapShelf } from './map-shelf'
 import { useMapExport } from './map-export'
 import { MAP_LIBRARY_KEY } from '../core/map/library/service'
-import { composeMap, patchesOf, refsOf, splitMap } from '../core/map/overlay'
+import { composeMap, detachRefs, patchesOf, refsOf, splitMap } from '../core/map/overlay'
 import { referencedAnywhere } from '../core/files/blob-refs'
 import { docId } from '../core/map/ids'
 import { DEFAULT_SCALE, gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
@@ -910,6 +910,21 @@ export const useMapStore = defineStore('map', () => {
   /** 地图包里一张图的内容目录（和别处同一个算法；读取目录没打开的数量报未知）。 */
   const docsContent = (key: string, d: BaseDocs): MapCatalog => src.versionCatalog(`pkg:${key}`, d)
 
+  /**
+   * 缺地图库原版的旧图（M7 D15-A 「重新选择替代底图」）：用一张空白底图接管，本战役自己的修改、图层、笔记、位置原样保留（不丢），
+   * 接管后是普通的独立图，再用地图设置里的 [换图] 选新的底图。不动历史存档。
+   */
+  async function adoptMissingAsBlank(mapId: string): Promise<void> {
+    versionWritable('接管缺失的地图')
+    const ref = refsOf(stored.value).find((r) => r.map === mapId)
+    if (!ref) throw new Error('这张地图不在缺失清单里')
+    const scene = await kernel({ kind: 'create', data: { _id: mapId, name: ref.name || '地图' }, background: null }) as unknown as Record<string, unknown>
+    const blank = { scene, layers: [], notes: [], nfolders: [], sources: [] } as unknown as BaseDocs
+    const r = detachRefs(stored.value ?? {}, (v) => (v === ref.version ? blank : lib.lookup(v)))
+    if (!r.detached.some((d) => d.map === mapId)) throw new Error('没能接管这张地图')
+    writeStored(() => r.stored)
+  }
+
   function beginShelfImport(): void {
     if (readOnly.value) throw new Error('插件在另一个窗口里已打开，这个窗口只能查看，不能导入')
     shelfImport.value = true
@@ -1506,7 +1521,7 @@ export const useMapStore = defineStore('map', () => {
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasesShown, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
-    readMapPackage, placeMapPackage, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
+    adoptMissingAsBlank, readMapPackage, placeMapPackage, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,

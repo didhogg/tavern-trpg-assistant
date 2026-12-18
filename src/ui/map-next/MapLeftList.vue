@@ -8,6 +8,7 @@ import Icon from '../kit/Icon.vue'
 import type { SceneData } from '../../core/map/data'
 import MapFeatureList from './MapFeatureList.vue'
 import MapTree from './MapTree.vue'
+import MissingMapRows from './MissingMapRows.vue'
 import { openAddMap } from './add-map'
 import { NO_MAPS, READ_ONLY_TIP } from './texts'
 
@@ -16,7 +17,7 @@ const map = useMapStore()
 const query = ref('')
 /** 左栏两个标签：地图（树）/ 要素（勾选列表）；记在本机界面态里。 */
 const tab = computed<'maps' | 'features'>({ get: () => (map.local?.ui.leftTab === 'features' ? 'features' : 'maps'), set: (v) => { if (map.local) map.local.ui.leftTab = v } })
-const hasAnything = computed(() => map.atlasList.length > 0 || map.loose.length > 0)
+const hasAnything = computed(() => map.atlasList.length > 0 || map.loose.length > 0 || map.missingBases.length > 0)
 const atlasIds = computed(() => [...map.atlasList.map((a) => a._id), ...(map.loose.length ? [LOOSE_ID] : [])])
 const scenesByAtlas = computed(() => { const m = new Map<string, readonly SceneData[]>(); for (const a of map.atlasList) m.set(a._id, map.scenesOf(a._id)); m.set(LOOSE_ID, map.loose); return m })
 /** 现在是不是「全部展开」：所有集都开着、没有折叠的图。 */
@@ -43,8 +44,9 @@ function toggleAll(): void {
       <button class="mn-iconbtn" type="button" :aria-label="everythingOpen ? '全部收起' : '全部展开'" :title="everythingOpen ? '全部收起' : '全部展开'" data-testid="map-tree-toggle-all" @click="toggleAll"><Icon name="arrows-down-up" :size="16" /></button>
     </div>
     <div class="mn-left__scroll">
-      <p v-if="!hasAnything" class="mn-left__none" data-testid="map-left-none">{{ NO_MAPS }}</p>
-      <MapTree v-else :query="query" @picked="emit('picked')" @clear="query = ''" />
+      <MissingMapRows />
+      <p v-if="!hasAnything && !map.missingBases.length" class="mn-left__none" data-testid="map-left-none">{{ NO_MAPS }}</p>
+      <MapTree v-else-if="map.atlasList.length || map.loose.length" :query="query" @picked="emit('picked')" @clear="query = ''" />
     </div>
     </template>
   </div>

@@ -6,6 +6,7 @@ import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
 import { useMapNav } from './nav'
 import { openSettings } from './open-settings'
+import { openRecover } from './open-recover'
 
 export function useTreeIssues() {
   const map = useMapStore()
@@ -19,7 +20,7 @@ export function useTreeIssues() {
     const need = [...map.sourceErrors.entries()].filter(([id, e]) => e.needsBuild && map.mapSources.some((s) => s.id === id && s.uses.some((u) => u.scene === scene && (!u.level || u.level === level))))
     if (need.length) out.push({ text: '这一层的原始数据需要重新读取后才能在画布显示。', actions: [{ label: '重新读取数据', testid: 'map-issue-rebuild', run: () => { void rebuild(need.map(([id]) => id)) } }] })
     const f = nav.failureOf(scene, level)
-    if (f === 'file-missing') out.push({ text: '这一层的底图文件找不到或已损坏。可以在地图设置里更换底图。', actions: [{ label: '去地图设置换图…', testid: 'map-issue-change-base', run: () => openSettings({ scene, level }) }] })
+    if (f === 'file-missing') out.push({ text: '这一层的底图文件找不到或已损坏。可以在地图设置里更换底图。', actions: [{ label: '去地图设置换图…', testid: 'map-issue-change-base', run: () => openSettings({ scene, level }) }, { label: '处理…', testid: 'map-issue-recover', run: () => openRecover({ scene, level }) }] })
     if (f === 'net-failed') out.push({ text: '这一层的在线底图加载失败：网络已断开或地址暂时不可访问。', actions: [{ label: '重试加载', testid: 'map-issue-retry', run: () => nav.retry(scene, level) }] })
     return out
   }

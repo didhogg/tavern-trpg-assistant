@@ -11,6 +11,7 @@ import Icon from '../kit/Icon.vue'
 import { openSaveDrawer, openWizard } from '../saves/actions'
 import { openAddMap } from './add-map'
 import MapManageTree from './MapManageTree.vue'
+import MissingMapRows from './MissingMapRows.vue'
 import { useCampaignSpace, useShelfSpace, type MapSpace } from './manage-space'
 import { useMapNav } from './nav'
 import { openBasePreview } from './open-preview'
@@ -39,7 +40,7 @@ const space = computed<MapSpace>(() => {
   return order.value === 'name' ? { ...s, atlases: [...s.atlases].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN')) } : s
 })
 const ro = computed(() => map.readOnly)
-const empty = computed(() => !space.value.all.length && !space.value.atlases.length)
+const empty = computed(() => !space.value.all.length && !space.value.atlases.length && (isShelf.value || !map.missingBases.length))
 const close = (): void => { modal.close(true) }
 const canPlace = computed(() => map.inCampaign && !props.inline)
 
@@ -83,8 +84,11 @@ const footAdd = (): void => { if (isShelf.value) openAddMap({ tab: 'import', tar
         <h3>{{ isShelf ? '地图库里还没有地图' : '当前战役还没有地图' }}</h3>
         <p class="lib-muted">{{ isShelf ? '把战役里的地图「存到地图库…」，或导入到地图库，就会出现在这里。' : '点下面的「添加地图…」新建空白图或导入地图。' }}</p>
       </div>
-      <MapManageTree v-else :space="space" mode="manage" :query="q" :current-id="isShelf ? null : map.current?._id ?? null" :main-of="mainOf" :atlas-main-of="atlasMainOf" :menu-of-scene="sceneMenu" :menu-of-atlas="atlasMenu" previewable
+      <template v-else>
+      <MissingMapRows v-if="!isShelf" />
+      <MapManageTree :space="space" mode="manage" :query="q" :current-id="isShelf ? null : map.current?._id ?? null" :main-of="mainOf" :atlas-main-of="atlasMainOf" :menu-of-scene="sceneMenu" :menu-of-atlas="atlasMenu" previewable
         @open="onOpen" @main="onMain" @atlas-main="onAtlasMain" @menu="menus.run($event, close)" @preview="(s, l) => openBasePreview(s, isShelf, l)" />
+      </template>
     </div>
     <div class="mn-manage__foot">
       <span class="mn-set__note" data-testid="manage-note">{{ isShelf ? '地图库用于收藏与跨战役复用，放入战役后可独立编辑，不影响地图库。' : '本战役地图独立保存，修改不会影响地图库或其他战役。' }}</span>
