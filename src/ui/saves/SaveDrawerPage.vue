@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, markRaw, onMounted, ref } from 'vue'
 import type { CampaignNode } from '../../core/saves/view'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
@@ -7,6 +7,8 @@ import { useSavesStore } from '../../stores/saves'
 import { useMissingPacksStore } from '../../stores/missing-packs'
 import { useToastStore } from '../../stores/toast'
 import { askConfirm } from '../kit/confirm'
+import { askChoice } from '../kit/choice'
+import PurgeSavesPage from './PurgeSavesPage.vue'
 import Icon from '../kit/Icon.vue'
 import { errorText } from '../format'
 import { openLoadConfirm, openWizard, saveNow } from './actions'
@@ -70,14 +72,19 @@ async function onRemove(node: CampaignNode, members: CampaignNode[]): Promise<vo
   if (removed) toast.undoable(`已删除「${node.name}」`, async () => void (await guarded(() => saves.restore(node.id), '撤销失败')))
 }
 
+/** 彻底删除 / 清空最近删除：存档里有地图时多一个「删除前存到地图库」选项（设计 §5.4 M5），其余仍是双键确认。 */
+function askPurge(title: string, message: string, rows: Array<{ id: string; name: string; snapshot: unknown }>): Promise<boolean> {
+  return askChoice<boolean>({ key: `confirm:purge:${rows.length}:${rows[0]?.id ?? ''}`, title, component: markRaw(PurgeSavesPage), props: (answer) => ({ title, message, saves: rows, onAnswer: answer }) }, false)
+}
 async function onPurge(id: string, name: string): Promise<void> {
-  const ok = await askConfirm({ title: '彻底删除存档', message: `「${name}」将被永久删除，无法恢复。`, confirmLabel: '彻底删除', danger: true })
+  const row = saves.deleted.find((s) => s.id === id)
+  const ok = await askPurge('彻底删除存档', `「${name}」将被永久删除，无法恢复。`, row ? [{ id, name, snapshot: row.snapshot }] : [{ id, name, snapshot: null }])
   if (ok) await guarded(() => saves.purge([id]), '删除失败')
 }
 
 async function onPurgeAll(): Promise<void> {
   const n = saves.deleted.length
-  const ok = await askConfirm({ title: '清空最近删除', message: `最近删除中的 ${n} 个存档将被永久删除，无法恢复。`, confirmLabel: '彻底删除', danger: true })
+  const ok = await askPurge('清空最近删除', `最近删除中的 ${n} 个存档将被永久删除，无法恢复。`, saves.deleted.map((s) => ({ id: s.id, name: s.name, snapshot: s.snapshot })))
   if (ok) await guarded(() => saves.purge(saves.deleted.map((s) => s.id)), '清空失败')
 }
 

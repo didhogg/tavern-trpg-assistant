@@ -10,6 +10,8 @@ import { patchesOf, refsOf, type Doc } from '../core/map/overlay'
 import { docsOfMap, trimDocs, type PushInclude } from '../core/map/library/docs'
 import { buildSave, planSave, sourceKeyOf, type SaveEntry, type SaveItem, type SaveRow, type ShelfEntry } from '../core/map/library/save'
 import { buildSavesToShelf, mapsOfSaves, type SaveMaps } from '../core/map/library/save-saves'
+import { checkLocation } from '../core/map/sources/records'
+import type { SourceLocation } from '../core/map/sources/types'
 
 export interface ShelfSaveDeps {
   /** 本战役地图块（合成后）。 */
@@ -104,6 +106,8 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
         const id = await deps.shelfCreateAtlas(g.name)
         created.push(id); atlasIds.set(g.id, id)
       }
+      // 哪个存档存不进去要说清楚：先逐个存档检查来源地址（带密钥的不能进书架），报错带上存档名
+      for (const g of groups) for (const it of g.items) for (const src of it.docs.sources) { const loc = (src as { location?: SourceLocation }).location; if (loc && typeof loc === 'object') { try { checkLocation(loc) } catch (e) { throw new Error(`存档「${g.name}」里的地图「${String(it.docs.scene.name ?? '')}」：${e instanceof Error ? e.message : String(e)}`, { cause: e }) } } }
       const entries = buildSavesToShelf(groups, (g) => atlasIds.get(g.id)!, shelfEntries())
       await service().saveBatch(entries.map((e) => ({ map: e.map, docs: e.docs })))
       await loadShelf()
