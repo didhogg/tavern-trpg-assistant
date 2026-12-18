@@ -24,7 +24,7 @@ import { baseOf, drawState, toScenePx } from '../core/map/base'
 import type { LayerDraft } from '../core/map/feature-import'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, flattenTree, searchMaps, subtreeOf } from '../core/map/tree'
-import { missingPlaceOf, sceneRowFacts, siblingParentOf, treeMatches } from '../core/map/tree-rows'
+import { sceneRowFacts, siblingParentOf, treeMatches } from '../core/map/tree-rows'
 import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withSceneFlag } from '../core/map/ops'
 import { moveLevel, pinToOnlyLevel } from '../core/map/level-move'
 import { REL_FIELDS } from '../core/map/relations'
@@ -48,12 +48,8 @@ import { docsOfMap } from '../core/map/library/docs'
 import type { MapCatalog } from '../core/map/content/catalog'
 import type { BaseDocs, MapRef } from '../core/map/overlay'
 import { useMapOverlay } from './map-overlay'
+import { useMapMissing } from './map-missing'
 import { useMapShelfSave } from './map-shelf-save'
-import { useMapMarks } from './map-marks'
-import { useMapDraft } from './map-draft'
-import { useMapPick } from './map-pick'
-import { useMapBaseline } from './map-baseline'
-import { useMapPush } from './map-push'
 import { useMapShelf } from './map-shelf'
 import { useMapExport } from './map-export'
 import { MAP_LIBRARY_KEY } from '../core/map/library/service'
@@ -1389,17 +1385,11 @@ export const useMapStore = defineStore('map', () => {
   }
   const transfers = useMapTransfers({ raw, write, space, readOnly })
   const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {} })
-  const marks = useMapMarks({ composition, stored: () => stored.value ?? {}, writeStored, patchCount: overlay.patchCount })
   const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value })
   const shelfSave = useMapShelfSave({ raw: () => raw.value, shelfScenes: () => shelf.shelfView.value.scenes, shelfAtlases: () => shelf.shelfAtlases.value, shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), shelfRemoveAtlas: (id, moveTo) => shelf.shelfRemoveAtlas(id, moveTo) })
-  const pick = useMapPick({ stored: () => stored.value ?? {}, atlasList, createAtlas, addFromLibrary: overlay.addFromLibrary, shelfAtlasOf: shelf.shelfAtlasOf, shelfAtlases: shelf.shelfAtlases })
-  const baseline = useMapBaseline({ composition, space, stored: () => stored.value ?? {}, writeStored, patchCount: overlay.patchCount, rebasePlan: overlay.rebasePlan })
+  const missingApi = useMapMissing({ composition, space, stored: () => stored.value ?? {}, patchCount: overlay.patchCount })
   /** 缺少原版的图在树里排在哪（P8-3 B1，驾驶员 12-16）：本战役改过它的集 / 上级就放回去；atlas = undefined = 不知道原来在哪个集。 */
-  const missingRows = computed(() => { const p = patchesOf(stored.value); return baseline.missingBases.value.map((m) => ({ ...m, place: missingPlaceOf(view.value, p[m.ref.map]?.scene) })) })
-  const push = useMapPush({ loadCatalog: pick.loadCatalog, scenes, atlasList, atlasOf, sceneMark: marks.sceneMark, shelfAtlases: shelf.shelfAtlases, shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), planPush: overlay.planPush, pushBack: overlay.pushBack })
   /** 这张图的 [新版] 要不要显示：有新版、且没点过「不再提醒这一版」。 */
-  const newerShown = (sceneId: string) => { const m = marks.sceneMark(sceneId); return m.newer && local.value?.skipNewer[m.map!] !== m.newer.id ? m.newer : null }
-  const draftApi = useMapDraft({ space, publish: overlay.publish, adoptIntoLibrary: overlay.adoptIntoLibrary, unrefMaps: overlay.unrefMaps })
   // 底本目录（版本号、有没有新版）跟着引用变化重读
   watch(() => refsOf(stored.value).map((r) => r.version).join('|'), () => { void lib.refreshBases().catch((e: unknown) => console.error('[trpg-assistant] 读地图库目录失败', e)) }, { immediate: true })
   // 旧存档里「书架引用 + 补丁」的图：开战役 / 读档后在后台转成本战役自己的独立图（P8-3 3A，设计 §5.4 M7）：静默、不弹窗、不挂横幅。
@@ -1514,7 +1504,7 @@ export const useMapStore = defineStore('map', () => {
 
   return {
     ...libraryMaps, levelImage, levelImageOf,
-    ...transfers, ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...shelf, ...pick, ...baseline, ...push, newerShown, kernelKey, editorState, editorPending, warmEditor,
+    ...transfers, ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
     grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, editFeatureProps, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
@@ -1526,6 +1516,6 @@ export const useMapStore = defineStore('map', () => {
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
-    dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, missingRows, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
+    dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })

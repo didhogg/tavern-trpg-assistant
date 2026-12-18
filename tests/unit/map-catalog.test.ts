@@ -80,22 +80,7 @@ describe('整张图的内容目录', () => {
   })
 })
 
-describe('版本摘要里的地图文件', async () => {
-  const { countChanges } = await import('../../src/stores/map-baseline')
-  const docs = (sources: unknown[]) => ({ scene: { _id: 'M', name: 'm' }, layers: [], notes: [], nfolders: [], sources }) as never
-  const rec = (id: string, files: Array<[string, string]>, uses: unknown[] = [{ as: 'data', scene: 'M' }]) => ({ id, name: id, reader: 'gdal', entry: files[0]?.[0] ?? '', deps: [], open: {}, uses, view: {}, batch: 'b', files: files.map(([path, c]) => ({ path, hash: H(c), name: path, size: 1, mime: 'x', asset: '' })) })
-  it('同路径换内容 = 修改；同内容换路径 = 修改（不算一删一增）；只改挂的地方 = 记录修改、原件不变', () => {
-    const a = docs([rec('A', [['a.gpkg', '1'], ['x/b.dbf', '2']]), rec('C', [['c.kml', '5']])])
-    const b = docs([rec('A', [['a.gpkg', '9'], ['y/b.dbf', '2']]), rec('C', [['c.kml', '5']], [{ as: 'data', scene: 'M', level: 'L1' }])])
-    const c = countChanges(a, b)
-    expect(c.file).toEqual({ added: 0, changed: 2, removed: 0 })
-    expect(c.source).toEqual({ added: 0, changed: 1, removed: 0 })
-  })
-  it('新增 / 去掉一份地图文件：记录和它的原件各算一次', () => {
-    const c = countChanges(docs([rec('A', [['a.png', '1']])]), docs([rec('B', [['b.png', '2'], ['b.pgw', '3']])]))
-    expect([c.source, c.file]).toEqual([{ added: 1, changed: 0, removed: 1 }, { added: 2, changed: 0, removed: 1 }])
-  })
-
+describe('地图笔记链接目录', () => {
   it('笔记链接：地图自己的笔记、存档图层要素上的笔记、来源图层要素在修改里挂的笔记、场景里的地图笔记标记，都在目录里', () => {
     const scene = { _id: 'M', name: '小镇', journal: 'N-map', notes: [{ _id: 'mk1', entryId: 'N-mark' }, { _id: 'mk2' }], levels: [{ _id: 'G', name: '一楼', sort: 0, background: {} }] } as unknown as SceneData
     const sData: SourceDoc = { id: 'SD', reader: 'geojson', entry: 'town.geojson', deps: [], open: {}, uses: [{ as: 'data', scene: 'M' }], view: {}, name: 'town.geojson', batch: 'B1', files: [file('town.geojson', 'b')] }
