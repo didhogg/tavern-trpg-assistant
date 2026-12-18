@@ -759,3 +759,35 @@ path.mn-pulse { fill: none; stroke: color-mix(in srgb, var(--primary) 50%, trans
 
 /* ───────── 3A/3B：地图行统一灰字（设计 §5.4 M1，core/map/row-info.ts） ───────── */
 .mn-tree__sub { flex: 0 20 auto; min-width: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; margin-left: 6px; }
+
+/* ───────── 3A/3B：地图管理树（MapManageTree，六处共用；设计 §5.4 M1） ───────── */
+.mm-tree { container-type: inline-size; display: block; padding-bottom: var(--sp-3); }
+.mm-row { position: relative; display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 2px var(--sp-2) 2px calc(var(--sp-2) + var(--mm-depth, 0) * 14px); color: var(--text); font-size: var(--fs-sm); }
+.mm-row:hover { background: var(--bg-hover); }
+.mm-row.is-cur { background: var(--primary-tint); }
+.mm-row.is-dim .mm-name { opacity: 0.62; }
+.mm-row.is-atlas { min-height: 42px; font-weight: var(--fw-medium); padding-left: var(--sp-2); }
+.mm-row.is-file, .mm-row.is-shared { color: var(--text2); }
+.mm-caret { flex: none; width: 22px; height: 28px; display: inline-grid; place-items: center; border: 0; background: transparent; color: var(--text2); border-radius: var(--r-sm); }
+.mm-caret.is-blank { visibility: hidden; }
+button.mm-caret:hover { background: var(--bg-hover); }
+.mm-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 2px 4px; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; }
+.mm-main.is-plain { cursor: default; }
+.mm-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; }
+.mm-name { min-width: 2.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-name.is-hit { font-weight: var(--fw-semibold); background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 3px; }
+.mm-sub, .mm-meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: var(--fs-xs); color: var(--text2); }
+.mm-meta { flex: none; }
+.mm-tag { flex: none; font-style: normal; font-size: 10.5px; padding: 0 6px; border-radius: 999px; background: var(--primary-tint); color: var(--text2); white-space: nowrap; }
+.mm-tag.is-bad { background: transparent; color: var(--danger, #b3261e); }
+.mm-act { flex: none; }
+.mm-issue { flex: none; width: 24px; height: 24px; border: 0; background: transparent; color: var(--warn, #b26a00); padding: 0; }
+.mm-empty, .mm-none { margin: 0; padding: 6px var(--sp-3) 8px 34px; font-size: var(--fs-xs); color: var(--text3); }
+.mm-row .trpg-more { flex: none; width: 28px; height: 28px; min-width: 0; padding: 0; }
+/* 窄（容器宽 <440px）：行上只留 [⋯]，主操作由调用方放进菜单第一项；灰字降到第二行；行高 ≥ 44px */
+@container (max-width: 439px) {
+  .mm-row { min-height: 44px; }
+  .mm-text { flex-direction: column; align-items: flex-start; gap: 0; }
+  .mm-act { display: none; }
+  .mm-main { min-height: 40px; }
+}

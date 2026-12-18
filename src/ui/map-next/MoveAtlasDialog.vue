@@ -5,21 +5,21 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { descendantsOf } from '../../core/map/tree'
 import { atlasOfScene, scenesIn } from '../../core/map/atlas'
-import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
 import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
 import { NAME_MAX, NEW_ATLAS, atlasNameError } from './new-blank'
+import { useSpaceOps } from './space-ops'
 
-const props = defineProps<{ scene: string }>()
-const map = useMapStore()
+const props = defineProps<{ scene: string; shelf?: boolean }>()
+const ops = useSpaceOps(!!props.shelf)
 const modal = useModalStore()
 const toast = useToastStore()
-const me = computed(() => map.scenes.find((s) => s._id === props.scene) ?? null)
-const from = computed(() => (me.value ? atlasOfScene(map.mapView, me.value) : null))
-const others = computed(() => map.atlasList.filter((a) => a._id !== from.value))
-const kids = computed(() => (me.value ? descendantsOf(scenesIn(map.mapView, from.value), props.scene).size : 0))
+const me = computed(() => ops.view.value.scenes.find((s) => s._id === props.scene) ?? null)
+const from = computed(() => (me.value ? atlasOfScene(ops.view.value, me.value) : null))
+const others = computed(() => ops.atlases.value.filter((a) => a._id !== from.value))
+const kids = computed(() => (me.value ? descendantsOf(scenesIn(ops.view.value, from.value), props.scene).size : 0))
 // 没有别的集可选 = 直接是「新建并移入」
 const target = ref<string | null>(others.value.length ? null : NEW_ATLAS)
 const isNew = computed(() => target.value === NEW_ATLAS)
@@ -29,9 +29,9 @@ const nameInput = ref<HTMLInputElement | null>(null)
 const withKids = ref(true)
 const busy = ref(false)
 const failure = ref('')
-const nameErr = computed(() => atlasNameError(newName.value, map.atlasList))
+const nameErr = computed(() => atlasNameError(newName.value, ops.atlases.value))
 const showErr = computed(() => !!nameErr.value && (touched.value || newName.value.length > 0))
-const canGo = computed(() => !busy.value && !map.readOnly && (isNew.value ? !nameErr.value : !!target.value))
+const canGo = computed(() => !busy.value && !ops.readOnly.value && (isNew.value ? !nameErr.value : !!target.value))
 watch(isNew, (v) => { if (v) void nextTick(() => nameInput.value?.focus()) })
 async function go(): Promise<void> {
   touched.value = true
@@ -41,12 +41,12 @@ async function go(): Promise<void> {
   try {
     if (isNew.value) {
       const n = newName.value.trim()
-      await map.moveToNewAtlas(props.scene, n, kids.value > 0 ? withKids.value : true)
-      modal.close(true); toast.push('success', `已将「${name}」移至新地图集「${n}」`)
+      await ops.moveToNewAtlas(props.scene, n, kids.value > 0 ? withKids.value : true)
+      modal.done(); toast.push('success', `已将「${name}」移至新地图集「${n}」`)
     } else {
-      const to = map.atlasList.find((a) => a._id === target.value)?.name ?? ''
-      await map.moveToAtlas(props.scene, target.value!, kids.value > 0 ? withKids.value : true)
-      modal.close(true); toast.push('success', `已将「${name}」移至「${to}」`)
+      const to = ops.atlases.value.find((a) => a._id === target.value)?.name ?? ''
+      await ops.moveToAtlas(props.scene, target.value!, kids.value > 0 ? withKids.value : true)
+      modal.done(); toast.push('success', `已将「${name}」移至「${to}」`)
     }
   } catch (e) { failure.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
 }
@@ -72,7 +72,7 @@ async function go(): Promise<void> {
     </div>
     <Checkbox v-if="kids > 0" v-model="withKids" class="mn-form__check" data-testid="map-move-with-kids">连同下级 {{ kids }} 张子地图一起移过去</Checkbox>
     <div class="mn-form__actions">
-      <button class="trpg-btn" type="button" data-testid="map-move-cancel" @click="modal.close(true)">取消</button>
+      <button class="trpg-btn" type="button" data-testid="map-move-cancel" @click="modal.done()">取消</button>
       <button class="trpg-btn trpg-btn--primary" type="submit" :disabled="!canGo" data-testid="map-move-go">{{ isNew ? '新建并移动' : '确认移动' }}</button>
     </div>
   </form>

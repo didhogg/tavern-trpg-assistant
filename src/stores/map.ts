@@ -1422,8 +1422,13 @@ export const useMapStore = defineStore('map', () => {
    */
   async function levelImage(sceneId: string, levelId: string, opts: { player?: boolean; offline?: boolean; version?: string } = {}) {
     const s = byId.value.get(sceneId)
-    const l = s ? levelsOf(s).find((x) => x._id === levelId) : undefined
-    if (!s || !l) throw new Error('找不到这张图或这一层')
+    if (!s) throw new Error('找不到这张图或这一层')
+    return levelImageOf(s, levelId, opts)
+  }
+  /** 同上，直接给场景文档（地图库里的图、地图包里的图也能取，不要求在本战役里）。 */
+  async function levelImageOf(s: SceneData, levelId: string, opts: { player?: boolean; offline?: boolean; version?: string } = {}) {
+    const l = levelsOf(s).find((x) => x._id === levelId)
+    if (!l) throw new Error('找不到这张图或这一层')
     const ver = opts.version ? versionsOf(l).find((v) => v.id === opts.version) : undefined // 指定版本 = 那个版本的图（设置页缩略图用）
     const src = ver ? (opts.player ? ver.player : ver.src) : opts.player ? shownPlayerOf(l) : shownBackgroundOf(l) // 有层级版本 = 当前版本的图
     if (!src) return { state: 'none' as const }
@@ -1445,7 +1450,7 @@ export const useMapStore = defineStore('map', () => {
   }
 
   return {
-    ...libraryMaps, levelImage,
+    ...libraryMaps, levelImage, levelImageOf,
     ...useMapTransfers({raw,write,space,readOnly}), ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...marks, ...draftApi, ...shelf, ...pick, ...baseline, ...push, newerShown, kernelKey, editorState, editorPending, warmEditor,
     grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, editFeatureProps, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,

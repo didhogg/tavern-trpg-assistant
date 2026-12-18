@@ -4,13 +4,13 @@
 //   行 ⋯ 只开真能做的：下载原件、重新读取（缓存缺失时由用户点，绝不自动重建）。高级整理（替换、拆合、对齐、查看表格）归 P8-4，现在不画。
 import { computed, nextTick, onMounted, ref } from 'vue'
 import type { CatalogEntry, MapCatalog } from '../../core/map/content/catalog'
-import { READERS } from '../../core/map/sources/registry'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
 import { downloadBytes } from '../download'
 import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import { openAddMap } from './add-map'
+import { countText, formatName, roleName, stateText } from './entry-text'
 
 const props = defineProps<{ scene: string; focusLevel: string | null }>()
 const map = useMapStore()
@@ -21,10 +21,7 @@ const failure = ref('')
 const busy = ref(false)
 const ro = computed(() => map.readOnly)
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-const formatName = (e: CatalogEntry): string => READERS.find((r) => r.id === e.format)?.label ?? ({ image: '图片', video: '视频', tiles: '瓦片', canvas: '空白画布' } as Record<string, string>)[e.format] ?? e.format
-const roleName = (e: CatalogEntry): string => `${e.role === 'base' ? '底图' : e.role === 'player' ? '玩家版' : '数据'}${e.version ? ` · ${e.version.name}` : ''}`
-const count = (e: CatalogEntry): string => { const n = e.parts.reduce((s, p) => s + (p.count ?? 0), 0); return n > 0 ? `${n} 项` : '' }
-const stateText = (e: CatalogEntry): string => (e.state === 'needs-build' ? '需要重新读取' : e.state === 'error' ? `读取失败：${e.error ?? ''}` : e.state === 'no-reader' ? '已保存 · 暂不能在画布显示' : e.original === 'none' ? '原件缺失' : '')
+const count = countText
 const groups = computed(() => {
   const c = cat.value
   if (!c) return []

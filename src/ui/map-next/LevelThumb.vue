@@ -3,9 +3,11 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
+import type { SceneData } from '../../core/map/data'
 import Icon from '../kit/Icon.vue'
 
-const props = defineProps<{ scene: string; level: string; player?: boolean; version?: string | undefined; size?: number }>()
+/** doc 给了 = 用这份场景文档（地图库 / 地图包里的图）；不给 = 按 scene 编号在本战役里找。 */
+const props = defineProps<{ scene: string; level: string; player?: boolean; version?: string | undefined; size?: number; doc?: SceneData | undefined }>()
 const map = useMapStore()
 const app = useAppStore()
 const url = ref<string | null>(null)
@@ -15,7 +17,8 @@ const release = (): void => { if (objectUrl) { URL.revokeObjectURL(objectUrl); o
 async function load(): Promise<void> {
   const mine = ++token
   try {
-    const r = await map.levelImage(props.scene, props.level, { player: !!props.player, offline: true, ...(props.version ? { version: props.version } : {}) })
+    const o = { player: !!props.player, offline: true, ...(props.version ? { version: props.version } : {}) }
+    const r = props.doc ? await map.levelImageOf(props.doc, props.level, o) : await map.levelImage(props.scene, props.level, o)
     if (mine !== token) return
     release()
     if (r.state === 'asset') url.value = await app.svc().assets.url(r.src)

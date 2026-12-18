@@ -7,6 +7,8 @@ import { atlasFolder, readMap, type FolderData, type SceneData } from '../core/m
 import { addFolder, atlasesOf, atlasOfScene, deleteAtlas, moveSceneToAtlas, replaceFolder } from '../core/map/atlas'
 import { composeMap, patchesOf, refsOf, splitMap, type Doc } from '../core/map/overlay'
 import { docId } from '../core/map/ids'
+import { descendantsOf as treeDescendants } from '../core/map/tree'
+import { withSceneFlag } from '../core/map/ops'
 import type { MapFolderOp, MapSceneOp } from '../rules/kernel/frame/commands-map'
 
 export interface MapShelfDeps {
@@ -65,11 +67,35 @@ export function useMapShelf(deps: MapShelfDeps) {
     return next
   }
   /** 把书架上的一张图挪到另一个书架地图集（只改整理记录，地图版本内容不动）。 */
-  async function shelfMove(map: string, target: string): Promise<void> {
+  async function shelfMove(map: string, target: string, withChildren = false): Promise<void> {
     await ready()
-    const { map: next, changed } = moveSceneToAtlas(shelfBlock.value ?? {}, map, target, false)
+    const { map: next, changed } = moveSceneToAtlas(shelfBlock.value ?? {}, map, target, withChildren)
     const cleaned = await cleanScenes(next, changed)
     await writeShelf((full) => ({ ...full, scenes: (full.scenes as Doc[]).map((s) => (cleaned.scenes as Doc[]).find((c) => c._id === s._id) ?? s), folders: cleaned.folders }))
+  }
+  /**
+   * 改书架上一张图的名字 / 上级（M2：整理类，地图库里能改；内容类只读）。只改整理记录，不动任何版本的内容。
+   * 上级必须在同一个书架地图集里、不能是自己或自己的下级；null = 放集顶层。
+   */
+  async function shelfEdit(map: string, change: { name?: string; parent?: string | null }): Promise<void> {
+    await ready()
+    const scenes = shelfView.value.scenes
+    const me = scenes.find((s) => s._id === map)
+    if (!me) throw new Error('书架上找不到这张图')
+    if (change.name !== undefined && !change.name.trim()) throw new Error('地图名字不能为空')
+    let next: Record<string, unknown> = { ...(me as unknown as Record<string, unknown>), ...(change.name !== undefined ? { name: change.name.trim() } : {}) }
+    if ('parent' in change) {
+      const p = change.parent ?? null
+      if (p) {
+        const up = scenes.find((s) => s._id === p)
+        if (!up) throw new Error('上级地图不存在')
+        if (p === map || treeDescendants(scenes, map).has(p)) throw new Error('上级不能是它自己或它的下级')
+        if (up.folder !== me.folder) throw new Error('上级地图要在同一个地图集里')
+      }
+      next = withSceneFlag(next, 'parent', p ?? undefined)
+    }
+    const clean = await deps.kernel({ kind: 'clean', data: next })
+    await writeShelf((full) => ({ ...full, scenes: (full.scenes as Doc[]).map((x) => (x._id === map ? clean : x)) }))
   }
   /** 删书架地图集：里面的图挪去 moveTo（不给 = 挪到未归类）。书架上的图本身不删（删图走「从书架移除」）。 */
   async function shelfRemoveAtlas(id: string, moveTo: string | null): Promise<void> {
@@ -77,6 +103,12 @@ export function useMapShelf(deps: MapShelfDeps) {
     const { map: next, changed } = deleteAtlas(shelfBlock.value ?? {}, id, moveTo)
     const cleaned = await cleanScenes(next, changed)
     await writeShelf((full) => ({ ...full, scenes: (full.scenes as Doc[]).map((s) => (cleaned.scenes as Doc[]).find((c) => c._id === s._id) ?? s), folders: cleaned.folders }))
+  }
+  /** 新建一个书架地图集并把这张图挪进去；挪不成就把刚建的空集删掉。 */
+  async function shelfMoveToNewAtlas(map: string, name: string, withChildren: boolean): Promise<string> {
+    const atlas = await shelfCreateAtlas(name)
+    try { await shelfMove(map, atlas, withChildren) } catch (e) { await shelfRemoveAtlas(atlas, null).catch((u: unknown) => console.warn('[trpg-assistant] 撤销刚建的书架地图集没成功', u)); throw e }
+    return atlas
   }
   /** 书架地图集手动排序。 */
   async function shelfOrder(ids: string[]): Promise<void> {
@@ -87,5 +119,5 @@ export function useMapShelf(deps: MapShelfDeps) {
     }
     await writeShelf((m) => folders.reduce((acc, f) => replaceFolder(acc, f), m))
   }
-  return { shelfOrder, shelfView, shelfAtlases, shelfAtlasOf, shelfCreateAtlas, shelfEditAtlas, shelfMove, shelfRemoveAtlas }
+  return { shelfMoveToNewAtlas, shelfEdit, shelfOrder, shelfView, shelfAtlases, shelfAtlasOf, shelfCreateAtlas, shelfEditAtlas, shelfMove, shelfRemoveAtlas }
 }

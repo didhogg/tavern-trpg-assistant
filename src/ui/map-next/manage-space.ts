@@ -1,0 +1,46 @@
+// 地图管理 / 地图库 / 选取 / 导出树读的「一个空间」（设计 §5.4 规则 1：到哪都长一个样，空间只决定能不能改）：
+//   本战役、地图库书架、地图包三种来源统一成同一个形状，树组件只认这个形状。
+import { computed, type ComputedRef } from 'vue'
+import { atlasOfScene } from '../../core/map/atlas'
+import type { MapCatalog } from '../../core/map/content/catalog'
+import type { SceneData } from '../../core/map/data'
+import { useMapLibraryStore } from '../../stores/map-library'
+import { useMapStore } from '../../stores/map'
+import { LOOSE_ID, type AtlasLite } from './tree-model'
+
+export interface MapSpace {
+  kind: 'campaign' | 'shelf' | 'package'
+  atlases: AtlasLite[]
+  /** 地图集编号 → 里面的图（未归类 = LOOSE_ID）。 */
+  scenes: ReadonlyMap<string, readonly SceneData[]>
+  all: readonly SceneData[]
+  catalogOf: (scene: string) => MapCatalog | null
+}
+
+/** 本战役：和左栏树同一份数据。 */
+export function useCampaignSpace(): ComputedRef<MapSpace> {
+  const map = useMapStore()
+  return computed(() => {
+    const scenes = new Map<string, readonly SceneData[]>()
+    for (const a of map.atlasList) scenes.set(a._id, map.scenesOf(a._id))
+    scenes.set(LOOSE_ID, map.loose)
+    return { kind: 'campaign', atlases: map.atlasList.map((a) => ({ id: a._id, name: a.name })), scenes, all: map.scenes, catalogOf: (id) => map.mapContent(id) }
+  })
+}
+
+/** 地图库书架：每张图按最新一份显示，名字 / 所属集 / 上级以整理记录为准。 */
+export function useShelfSpace(): ComputedRef<MapSpace> {
+  const map = useMapStore()
+  const lib = useMapLibraryStore()
+  return computed(() => {
+    const view = map.shelfView
+    const scenes = new Map<string, SceneData[]>()
+    for (const a of map.shelfAtlases) scenes.set(a._id, [])
+    scenes.set(LOOSE_ID, [])
+    for (const s of view.scenes) { const a = atlasOfScene(view, s) ?? LOOSE_ID; (scenes.get(a) ?? scenes.get(LOOSE_ID)!).push(s) }
+    return {
+      kind: 'shelf', atlases: map.shelfAtlases.map((a) => ({ id: a._id, name: a.name })), scenes, all: view.scenes,
+      catalogOf: (id) => { const v = lib.baseOf(id)?.versions.at(-1); return v ? map.versionContent(v) : null },
+    }
+  })
+}

@@ -3,16 +3,16 @@
 import { computed, ref } from 'vue'
 import { atlasOfScene, scenesIn } from '../../core/map/atlas'
 import { parentChoices } from '../../core/map/tree'
-import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import Icon from '../kit/Icon.vue'
+import { useSpaceOps } from './space-ops'
 import { indentOf } from './tree-model'
 
-const props = defineProps<{ scene: string }>()
-const map = useMapStore()
+const props = defineProps<{ scene: string; shelf?: boolean }>()
+const ops = useSpaceOps(!!props.shelf)
 const modal = useModalStore()
-const me = computed(() => map.scenes.find((s) => s._id === props.scene) ?? null)
-const inAtlas = computed(() => (me.value ? scenesIn(map.mapView, atlasOfScene(map.mapView, me.value)) : []))
+const me = computed(() => ops.view.value.scenes.find((s) => s._id === props.scene) ?? null)
+const inAtlas = computed(() => (me.value ? scenesIn(ops.view.value, atlasOfScene(ops.view.value, me.value)) : []))
 const TOP = '__top__'
 interface Opt { id: string; name: string; depth: number; why: string }
 const all = computed<Opt[]>(() => parentChoices(inAtlas.value, props.scene).map((c) => ({ id: c.id ?? TOP, name: c.name, depth: c.depth, why: c.why })))
@@ -21,11 +21,11 @@ const shown = computed(() => { const q = filter.value.trim().toLowerCase(); retu
 const choice = ref<string | null>(null)
 const busy = ref(false)
 const failure = ref('')
-const canGo = computed(() => choice.value !== null && !busy.value && !map.readOnly)
+const canGo = computed(() => choice.value !== null && !busy.value && !ops.readOnly.value)
 async function go(): Promise<void> {
   if (!canGo.value) return
   busy.value = true; failure.value = ''
-  try { await map.setParent(props.scene, choice.value === TOP ? null : choice.value); modal.close(true) } catch (e) { failure.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
+  try { await ops.setParent(props.scene, choice.value === TOP ? null : choice.value); modal.done() } catch (e) { failure.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
 }
 </script>
 
@@ -43,7 +43,7 @@ async function go(): Promise<void> {
       <li v-if="!shown.length" class="mn-pick__none">没有匹配的地图</li>
     </ul>
     <div class="mn-form__actions">
-      <button class="trpg-btn" type="button" data-testid="map-move-cancel" @click="modal.close(true)">取消</button>
+      <button class="trpg-btn" type="button" data-testid="map-move-cancel" @click="modal.done()">取消</button>
       <button class="trpg-btn trpg-btn--primary" type="submit" :disabled="!canGo" data-testid="map-move-go">确认移动</button>
     </div>
   </form>
