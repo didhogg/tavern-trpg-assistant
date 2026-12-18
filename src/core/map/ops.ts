@@ -62,6 +62,23 @@ export function deleteScene(raw: unknown, id: string): { map: Record<string, unk
   return { map: dropSceneSources(patch(raw, { scenes, positions, layers }), id), movedUp }
 }
 
+/** 一张图名下所有下级（孙图也算），不含它自己。 */
+export function descendantsOf(raw: unknown, id: string): string[] {
+  const parents = effectiveParents(readMap(raw).view.scenes)
+  const out: string[] = []
+  const walk = (at: string): void => { for (const [sid, up] of parents) if (up === at && !out.includes(sid)) { out.push(sid); walk(sid) } }
+  walk(id)
+  return out
+}
+
+/** 连同下级一起删（D13-A「同时删除下级 N 张子地图」）：这张图和它名下所有图一并去掉，位置、图层、来源记录同 deleteScene；别的图不动。 */
+export function deleteSceneTree(raw: unknown, id: string): { map: Record<string, unknown>; removed: string[] } {
+  const all = [...descendantsOf(raw, id).reverse(), id]
+  let map: Record<string, unknown> = isObject(raw) ? raw : {}
+  for (const sid of all) map = deleteScene(map, sid).map
+  return { map, removed: all }
+}
+
 /** 某人（who）的位置：替换原来那条（P8-1 修订 §8-4：记 图 + 层 + 点；point 没有 = 只知道在这张图里，旧数据）。 */
 export function setPosition(raw: unknown, who: string, at: { at?: string; radius?: number; scene: string; level?: string; point?: { x: number; y: number } }): Record<string, unknown> {
   const { block } = mapBlockOf(raw)

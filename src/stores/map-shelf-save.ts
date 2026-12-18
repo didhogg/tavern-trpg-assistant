@@ -1,0 +1,137 @@
+// 存到地图库 / 从地图库移除（P8-3 3B：D12、D13-A 删前留库、D14 书架移除、M5 删存档前留库）：书架上的写操作都在这里，界面只调这些。
+//   写书架 = 追加（更新）或新增，从不改旧的；整批原子（core/map/library/service.ts saveBatch），失败回退，连刚建的书架地图集一起撤销。
+//   战役这一侧只读出地图条目，不改战役；删地图本身仍走 map store 的 remove，它先调这里留库、成功才删。
+import { useAppStore } from './app'
+import { useMapLibraryStore } from './map-library'
+import { TrpgError } from '../core/errors'
+import { parentOf, type FolderData, type SceneData } from '../core/map/data'
+import { docId } from '../core/map/ids'
+import { patchesOf, refsOf, type Doc } from '../core/map/overlay'
+import { docsOfMap, trimDocs, type PushInclude } from '../core/map/library/docs'
+import { buildSave, planSave, sourceKeyOf, type SaveEntry, type SaveItem, type SaveRow, type ShelfEntry } from '../core/map/library/save'
+import { buildSavesToShelf, mapsOfSaves, type SaveMaps } from '../core/map/library/save-saves'
+
+export interface ShelfSaveDeps {
+  /** 本战役地图块（合成后）。 */
+  raw: () => unknown
+  /** 书架整理后的全部图（map-shelf 的 shelfView）。 */
+  shelfScenes: () => SceneData[]
+  shelfAtlases: () => FolderData[]
+  shelfCreateAtlas: (name: string) => Promise<string>
+  /** 删书架地图集：里面的图挪去 moveTo（null = 挪到未归类）。 */
+  shelfRemoveAtlas: (id: string, moveTo: string | null) => Promise<void>
+}
+
+export type SaveTarget = { atlas: string } | { newAtlas: string }
+export const ALL_INCLUDE: PushInclude = { features: true, notes: true }
+const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
+
+export function useMapShelfSave(deps: ShelfSaveDeps) {
+  const app = useAppStore()
+  const lib = useMapLibraryStore()
+  const service = () => app.svc().mapLibrary
+
+  /** 书架每张图最新一份读进内存（查重、更新要用场景名、来源身份）。 */
+  async function loadShelf(): Promise<void> {
+    await lib.refreshBases()
+    await lib.ensure(lib.shownBases.map((b) => b.versions.at(-1)!).filter(Boolean))
+  }
+  /** 书架上每张图现在的样子（名字、所属集、上级以整理记录为准）。 */
+  function shelfEntries(): ShelfEntry[] {
+    const scenes = new Map(deps.shelfScenes().map((s) => [s._id, s]))
+    return lib.shownBases.flatMap((b) => {
+      const v = b.versions.at(-1)
+      const d = v ? lib.lookup(v) : undefined
+      if (!d) return []
+      const s = scenes.get(b.map)
+      return [{ map: b.map, name: s?.name ?? String(d.scene.name ?? b.name), atlas: typeof (s?.folder ?? d.scene.folder) === 'string' ? String(s?.folder ?? d.scene.folder) : null, parent: s ? parentOf(s) : null, sort: s?.sort ?? d.scene.sort, updatedAt: b.updatedAt, sourceKey: sourceKeyOf(d.scene as Doc) }]
+    })
+  }
+
+  /** D12：这几张战役地图存到书架，每张有哪些可更新的候选、默认怎么存（目标集 = null 时只按来源认候选）。 */
+  async function plan(sceneIds: readonly string[], atlas: string | null, include: PushInclude = ALL_INCLUDE): Promise<{ items: SaveItem[]; rows: SaveRow[] }> {
+    await loadShelf()
+    const items = sceneIds.map((id) => {
+      const d = docsOfMap(isObject(deps.raw()) ? deps.raw() as Doc : {}, id)
+      if (!d) throw new TrpgError('E_NOT_FOUND', `找不到地图：${id}`)
+      return { scene: id, docs: trimDocs(d, include) }
+    })
+    return { items, rows: planSave(items, shelfEntries(), atlas) }
+  }
+
+  /** 新建的书架地图集失败时一起撤销（取消 / 失败 = 书架上什么都没多）。 */
+  async function undoAtlas(id: string | null): Promise<void> {
+    if (id) await deps.shelfRemoveAtlas(id, null).catch((e: unknown) => console.warn('[trpg-assistant] 撤销刚建的书架地图集没成功', e))
+  }
+  async function resolveAtlas(target: SaveTarget): Promise<{ id: string; created: string | null }> {
+    if ('atlas' in target) return { id: target.atlas, created: null }
+    const id = await deps.shelfCreateAtlas(target.newAtlas)
+    return { id, created: id }
+  }
+
+  /** D12 确认保存：整批原子；全部跳过 = 什么都不写。交回写进去的内容（含新编号 / 被更新的书架图编号）。 */
+  async function apply(items: readonly SaveItem[], rows: readonly SaveRow[], target: SaveTarget): Promise<SaveEntry[]> {
+    if (!rows.some((r) => r.decision.kind !== 'skip')) return []
+    await loadShelf()
+    const at = await resolveAtlas(target)
+    try {
+      const entries = buildSave(items, rows, shelfEntries(), at.id, docId)
+      await service().saveBatch(entries.map((e) => ({ map: e.map, docs: e.docs })))
+      await loadShelf()
+      return entries
+    } catch (e) { await undoAtlas(at.created); throw e }
+  }
+
+  /** 删战役地图前留库（D13-A 勾选）：同名书架地图集沿用，没有就新建；重复的一律另存，不更新书架里已有的。成功才交回，失败抛错（调用方不得再删）。 */
+  async function saveBeforeDelete(sceneIds: readonly string[], atlasName: string): Promise<SaveEntry[]> {
+    const { items, rows } = await plan(sceneIds, null)
+    const same = deps.shelfAtlases().find((a) => a.name === atlasName)
+    return apply(items, rows.map((r) => ({ ...r, decision: { kind: 'new' as const } })), same ? { atlas: same._id } : { newAtlas: atlasName })
+  }
+
+  /** M5：这些存档（彻底删除前）的地图各存成新地图，每个存档一个以存档名命名的书架地图集（同名沿用）；整批原子，任一失败整批不写。 */
+  async function saveSavesBeforePurge(saves: ReadonlyArray<{ id: string; name: string; snapshot: unknown }>): Promise<SaveEntry[]> {
+    await lib.ensure(saves.flatMap((s) => (isObject(s.snapshot) ? refsOf(s.snapshot.map).map((r) => r.version) : [])))
+    const groups: SaveMaps[] = mapsOfSaves(saves, lib.lookup)
+    if (!groups.length) return []
+    await loadShelf()
+    const atlasIds = new Map<string, string>()
+    const created: string[] = []
+    try {
+      for (const g of groups) {
+        const same = deps.shelfAtlases().find((a) => a.name === g.name)
+        if (same) { atlasIds.set(g.id, same._id); continue }
+        const id = await deps.shelfCreateAtlas(g.name)
+        created.push(id); atlasIds.set(g.id, id)
+      }
+      const entries = buildSavesToShelf(groups, (g) => atlasIds.get(g.id)!, shelfEntries())
+      await service().saveBatch(entries.map((e) => ({ map: e.map, docs: e.docs })))
+      await loadShelf()
+      return entries
+    } catch (e) { for (const id of created) await undoAtlas(id); throw e }
+  }
+
+  /** D14-A 删书架地图（S2）：只动书架，不连删战役；旧档还在读它的版本 = 只隐藏。成功后把整理记录里关于它的改动也去掉（不留死引用）。 */
+  async function removeFromShelf(map: string): Promise<'purged' | 'hidden' | 'absent'> {
+    const r = await service().removeFromShelf(map)
+    if (r === 'purged') {
+      if (!lib.work) await lib.loadWork()
+      const w = lib.work!.map
+      const patches = patchesOf(w)
+      if (patches[map]) { const { [map]: _gone, ...rest } = patches; lib.setWork({ ...w, patches: rest }) }
+    }
+    await lib.refreshBases()
+    return r
+  }
+  /** D14-B 删书架地图集：moveTo = 集里的图转去那个集 / 未归类（只删空集）；null = 连集里的图一起从书架移除。 */
+  async function removeShelfAtlas(id: string, inside: 'move' | 'delete'): Promise<void> {
+    if (inside === 'delete') {
+      await loadShelf()
+      const maps = shelfEntries().filter((e) => e.atlas === id).map((e) => e.map)
+      for (const m of maps) await removeFromShelf(m)
+    }
+    await deps.shelfRemoveAtlas(id, null)
+  }
+
+  return { loadShelf, shelfEntries, plan, apply, saveBeforeDelete, saveSavesBeforePurge, removeFromShelf, removeShelfAtlas }
+}

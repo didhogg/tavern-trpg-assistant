@@ -58,9 +58,10 @@ export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], 
   const chosen = rows.filter((r) => r.decision.kind !== 'skip' && by.has(r.scene))
   // 战役图编号 → 它在书架上的编号（更新 = 被更新那张，新增 = 新编号），批里的子图靠它找上级
   const baseOf = new Map(chosen.map((r) => [r.scene, r.decision.kind === 'update' ? r.decision.target : newId()]))
-  const taken = new Map<string, Set<string>>()
+  // 同一批里已经起好的名字；书架上已有的名字查重时跳过「就是这一张自己」（同一批内容重试 = 同样的编号，名字不能因为上次已经存进去了就变成（2））
+  const inBatch = new Map<string, Set<string>>()
   const key = (a: string | null, p: string | null): string => `${a ?? ''}|${p ?? ''}`
-  for (const e of shelf) { const k = key(e.atlas, e.parent); taken.set(k, (taken.get(k) ?? new Set()).add(e.name.trim())) }
+  const namesAt = (a: string | null, p: string | null, self: string): Set<string> => new Set([...shelf.filter((e) => e.map !== self && key(e.atlas, e.parent) === key(a, p)).map((e) => e.name.trim()), ...(inBatch.get(key(a, p)) ?? [])])
   return chosen.map((r) => {
     const it = by.get(r.scene)!
     const map = baseOf.get(r.scene)!
@@ -74,9 +75,8 @@ export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], 
     }
     const oldParent = flagsOf(it.docs.scene).parent
     const parent = typeof oldParent === 'string' && baseOf.has(oldParent) ? baseOf.get(oldParent)! : null
-    const names = taken.get(key(atlas, parent)) ?? new Set<string>()
-    const name = uniqueName((r.decision.name ?? String(docs.scene.name ?? '')).trim() || '新地图', names)
-    names.add(name); taken.set(key(atlas, parent), names)
+    const name = uniqueName(((r.decision.kind === 'new' ? r.decision.name : undefined) ?? String(docs.scene.name ?? '')).trim() || '新地图', namesAt(atlas, parent, map))
+    inBatch.set(key(atlas, parent), (inBatch.get(key(atlas, parent)) ?? new Set<string>()).add(name))
     const scene = { ...docs.scene, name, folder: atlas, flags: { ...flags, [MAP_FLAG]: { ...pf, ...(parent ? { parent } : {}) } } }
     return { map, kind: 'new' as const, from: r.scene, docs: { ...docs, scene } }
   })

@@ -210,6 +210,18 @@ export class MapLibrary {
     await this.db.mapBases.put({ ...b, hidden, updatedAt: this.now() })
   }
 
+  /**
+   * 从书架移除一张图（D14-A / S2）：只动书架，不连删战役，也不因为「来源」记录锁住。
+   * 还有旧存档的「书架引用」读着它的版本 = 只从列表隐藏（数据留着，旧档照常打开）；没人读 = 删掉这张图在书架上的记录。
+   * 底层图片等共用文件一个字节都不动（回收另有共用核查入口，本轮只列候选）。
+   */
+  async removeFromShelf(map: string): Promise<'purged' | 'hidden' | 'absent'> {
+    if (!(await this.db.mapBases.get(map))) return 'absent'
+    if ((await this.holders(map)).length) { await this.setHidden(map, true); return 'hidden' }
+    await this.purge(map)
+    return 'purged'
+  }
+
   /** 真删一张底本：还有存档在用就拒绝（只能隐藏）。别的版本还用着的条目留着。 */
   async purge(map: string): Promise<void> {
     if ((await this.holders(map)).length) throw new TrpgError('E_SAVE_IN_USE', '还有存档在用这张图，只能从列表隐藏')
