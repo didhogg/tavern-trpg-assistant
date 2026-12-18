@@ -174,6 +174,63 @@ export async function areasInCorpus(lib: LibraryService, setId: string, prop: Co
   } catch (error) { return { state: 'failed', message: error instanceof Error ? error.message : String(error) } }
 }
 
+/**
+ * 作者原样的地图数据（P8-3 2B 修）：作者自己的 MapsUtil.getImageData 的返回，和作者网站「Maps」页读的 data/generated/gendata-maps.json 同一个格式：
+ *   { 书 / 冒险编号: { id, name, source, prop, parentSource, chapters: [{ name, ix, images: [作者图条目原样（含 mapRegions 区块多边形、grid、玩家版指向…）] }] } }
+ * 只留 keys 指的那几张图（图的身份 = authorMapKey）和指向它们的玩家版；字段一个不改，一个不加。导入时当「原件」存进战役，卸载资料后还在。
+ * 这本没装 / 没解析 / 没有这几张图 = null（不抛错，调用方照样导别的）。
+ */
+export async function authorMapsOf(lib: LibraryService, setId: string, prop: CorpusProp, corpus: string, keys: readonly string[], viewArg?: LibraryView): Promise<Record<string, unknown> | null> {
+  const view = viewArg ?? await lib.currentView()
+  if (await installedState(view, setId, prop, corpus) === 'no') return null
+  const rec = await view.derivedGet(parsedKey(setId, prop, corpus))
+  if (!rec) return null
+  const { frame, loader } = await corpusLoader(lib, getSource(setId).codeSet, view, prop)
+  if (!loader) return null
+  const got = await frame.call('corpusMaps', loader.index!, prop, corpus, rec.value)
+  const want = new Set(keys)
+  const mine = (img: Record<string, unknown>): boolean => {
+    const k = authorMapKey(img as { id?: unknown; href?: unknown })
+    const parent = authorMapKey(img.mapParent as { id?: unknown; href?: unknown } | undefined)
+    return (!!k && want.has(k)) || (!!parent && want.has(parent))
+  }
+  const chapters = (got.chapters as Array<{ name: string; ix: number; images: Array<Record<string, unknown>> }>)
+    .map((c) => ({ ...c, images: c.images.filter(mine) })).filter((c) => c.images.length)
+  if (!chapters.length) return null
+  const h = got.head as { id: string; name: string; source: string; parentSource: string | null }
+  return { [h.id]: { id: h.id, name: h.name, source: h.source, prop, ...(h.parentSource ? { parentSource: h.parentSource } : {}), chapters } }
+}
+
+/**
+ * 把一份作者原样的地图数据拆成每张图一份（仍是作者的格式）：一张主图连同指向它的玩家版一份；没有主图的玩家版各自一份。
+ * 每张图的条目一字不改、章节结构照旧；没有区块的图、玩家版也各有自己的一份（原件不能因为「没有可画的东西」就不存）。
+ */
+export function splitAuthorMaps(obj: Record<string, unknown>): Array<{ key: string; data: Record<string, unknown> }> {
+  type Img = Record<string, unknown>
+  const groups = new Map<string, { head: Record<string, unknown>; chapters: Array<{ name: unknown; ix: unknown; images: Img[] }> }>()
+  const entries = Object.values(obj).filter((e): e is Record<string, unknown> => !!e && typeof e === 'object' && !Array.isArray(e))
+  const mains = new Set<string>()
+  for (const e of entries) for (const c of (e.chapters as Array<{ images: Img[] }>) ?? []) for (const img of c.images) { const k = authorMapKey(img as { id?: unknown; href?: unknown }); if (k && img.imageType !== 'mapPlayer') mains.add(k) }
+  for (const e of entries) {
+    const { chapters, ...head } = e
+    for (const c of (chapters as Array<{ name: unknown; ix: unknown; images: Img[] }>) ?? []) {
+      for (const img of c.images) {
+        const own = authorMapKey(img as { id?: unknown; href?: unknown })
+        if (!own) continue
+        const parent = authorMapKey(img.mapParent as { id?: unknown; href?: unknown } | undefined)
+        const owner = img.imageType === 'mapPlayer' && parent && mains.has(parent) ? parent : own
+        const gk = `${String(e.id)}|${owner}`
+        const g = groups.get(gk) ?? { head, chapters: [] }
+        let ch = g.chapters.find((x) => x.ix === c.ix)
+        if (!ch) { ch = { name: c.name, ix: c.ix, images: [] }; g.chapters.push(ch) }
+        ch.images.push(img)
+        groups.set(gk, g)
+      }
+    }
+  }
+  return [...groups].map(([gk, g]) => ({ key: gk.slice(gk.indexOf('|') + 1), data: { [String(g.head.id)]: { ...g.head, chapters: g.chapters } } }))
+}
+
 /** 导入地图要的作者原样：整条书目和正文章节（安装时解析存下的那份）。 */
 export async function corpusForImport(lib: LibraryService, setId: string, prop: CorpusProp, corpus: string, viewArg?: LibraryView): Promise<{ head: Record<string, unknown>; data: unknown[] }> {
   const view = viewArg ?? await lib.currentView()

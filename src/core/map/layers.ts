@@ -75,8 +75,11 @@ export interface MapLayer {
   meta?: LayerMeta
   /** 这一层能做什么（content/views.ts 按数据实际存法给；界面只看它，不按编号猜来历）。 */
   caps?: LayerCaps
-  /** 只读视图层：由存档里别处的官方数据现算（例：场景自带的资料图钉），不存在 layers[] 里，不能改名 / 移动 / 删除。 */
-  readonly?: true
+  /**
+   * 现在还不能在地图上直接改名 / 移动 / 删除这一层的要素，值 = 原因（原件始终不改；这和「战役以后能不能建自己的修改」是两回事）。
+   * 例：来自资料的图钉 / 区块，几何是读取时换算出来的，修改回写要等 P8-5 接入。
+   */
+  locked?: string
 }
 export interface LayerCaps {
   /** 坐标怎么对到底图可以改（数据带着自己的坐标；存档里直接存的图层坐标已按底图存好，不改）。 */
@@ -119,6 +122,8 @@ export interface LayerOrigin {
 export interface LayerSpatial { nearby: boolean; chain: boolean; set?: { nearby?: boolean; chain?: boolean } }
 export interface MapFeature {
   id: string; geometry: Geometry | null; properties: Record<string, unknown>
+  /** 这个要素只属于这几个层级（FVTT 图钉的 levels）；没写 = 每层都有。 */
+  levels?: string[]
   /** 新来源的要素被改过（edits 里有它）：geometry = 改过形状（[恢复原位] 用）。 */
   edited?: { geometry: boolean }
 }
@@ -153,6 +158,8 @@ export function readLayers(raw: unknown): { layers: MapLayer[]; problems: string
 /** 这张图这一层上的图层（level 没填 = 每层都有）。 */
 export const layersOn = (layers: readonly MapLayer[], scene: string, level: string | null): MapLayer[] =>
   layers.filter((l) => l.scene === scene && (!l.level || l.level === level))
+    // 要素自己写明只属于某几层的（图钉）：看别的层级时不出（同一张图不同层级不串）
+    .map((l) => (level && l.features.some((f) => f.levels?.length) ? { ...l, features: l.features.filter((f) => !f.levels?.length || f.levels.includes(level)) } : l))
 
 // ───────── 字段读取（按图层登记的列） ─────────
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : typeof v === 'number' ? String(v) : null)

@@ -146,3 +146,17 @@ export function stateText(state: MapProblemState, message = ''): { title: string
     case 'no-maps': return { title: '这本资料里没有收录地图', body: '仅含文字与规则条目，没有可供导入的地图。', action: null }
   }
 }
+
+/** 地图上一个要素指回库里哪个区块（P8-3 2B）：图钉（作者导入给的 FVTT 笔记，libRef 在 flags 里）和区块多边形（5etools 地图数据读取器给的，libRef 在属性里）同一个写法。资料编号取自这张图落地时记的库身份。 */
+export interface FeatureLibRef { set: string; prop: 'adventure' | 'book'; corpus: string; source: string; area: string; anchor: string }
+export function featureLibRef(properties: Record<string, unknown> | null | undefined, set: string | null | undefined): FeatureLibRef | null {
+  if (!properties || !set) return null
+  const o = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null)
+  const flagged = o(o(o(properties.flags)?.['trpg-assistant'])?.libRef)
+  const ref = o(properties.libRef) ?? flagged
+  if (!ref) return null
+  const prop = ref.prop === 'adventure' || ref.prop === 'book' ? ref.prop : null
+  const corpus = typeof ref.corpus === 'string' ? ref.corpus : ''
+  const area = typeof ref.area === 'string' ? ref.area : ''
+  return prop && corpus && area ? { set, prop, corpus, source: typeof ref.source === 'string' ? ref.source : '', area, anchor: typeof ref.anchor === 'string' ? ref.anchor : '' } : null
+}

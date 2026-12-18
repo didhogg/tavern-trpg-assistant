@@ -4,6 +4,7 @@
 import type { CatalogItem } from '../types'
 import { parseUvtt } from '../../vendor/atlas-uvtt/parseUvtt'
 import { ADVENTURE_COLLECTIONS, fvttKindOf, isFvttScene, isObj } from '../formats'
+import { authorMapKey } from '../../../../library/map-identity'
 export { ADVENTURE_COLLECTIONS, fvttKindOf, fvttScenesOf, isGeoJson, isUvttName } from '../formats'
 
 
@@ -94,12 +95,17 @@ export const refFileName = (p: string): string => (p.split(/[\\/]/).pop() ?? p).
 
 const withIds = (v: unknown): v is Array<{ _id: string }> => Array.isArray(v) && v.every((x) => isObj(x) && typeof x._id === 'string')
 /** 一组文档的每个嵌入集合（墙、灯、日志页…有 _id 的数组）各一项，编号仍是 _id。 */
+/** FVTT 内嵌集合里「位置是一个点」的：集合名 → 位置字段、名字字段。要加灯、棋子等，在这里加一行（各自的单元再开）。 */
+const FVTT_POINT_COLLECTIONS: Record<string, { fields: [string, string]; name: string }> = { notes: { fields: ['x', 'y'], name: 'text' } }
+
 function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], objects: JsonRead['objects']): void {
   for (const d of docs) {
     for (const [k, v] of Object.entries(d)) {
       if (!withIds(v) || !v.length) continue
       const item = `${String(d._id)}/${k}`
-      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, family: 'data', count: v.length, detail: { parent: d._id } })
+      // 几何登记（FVTT 格式自己的）：图钉 notes 的位置在 x / y 两个字段里，坐标就是场景像素；只能看（来自资料 / 导出，不在地图上改）
+      const geo = FVTT_POINT_COLLECTIONS[k]
+      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, family: 'data', count: v.length, detail: { parent: d._id, ...(geo ? { pointFields: geo.fields, geometryFields: [{ name: geo.fields.join(','), type: 'Point' }], coords: 'pixel', viewOnly: true, levelField: 'levels', naming: { field: geo.name, by: 'format' } } : {}) } })
       objects.set(item, v.map((x) => ({ id: x._id, value: x })))
     }
   }
@@ -192,4 +198,59 @@ export function tilesetUris(raw: Record<string, unknown>): string[] {
   }
   if (isObj(raw.root)) walk(raw.root)
   return out
+}
+
+/**
+ * 5etools 地图数据（作者 MapsUtil 的返回，原样）：
+ *   · 每个作者图条目（map / mapPlayer）一项「条目」：作者条目整份原样（href、尺寸、grid、玩家版指向 mapParent、署名…），不画，只是原件的读出，身份 = authorMapKey；
+ *   · 带区块（mapRegions）的 map 再多一项「区块」：每个区块一个面要素。对象编号 = 区块在作者 mapRegions 数组里的原位置「#序号」（技术定位，不是作者编号；
+ *     作者的 area 不唯一——CoS 巴洛维亚 28 个区块只有 26 个不同的 area），属性 = 作者区块的原字段（area 照旧是属性，用来回正文）+ 指回库的 libRef，几何 = 作者的点串。
+ *   作者的点串只在显示时补成闭合的面（GeoJSON 要求首尾相接），原件一个字不改；区块点数不够的不画、写进问题，但序号不顺延（不用过滤后的顺序改身份）。
+ *   item.detail.pixelFrame = 这些坐标所在原图的宽高：画的时候要证明场景和原图是等比例、没有偏移，才换算（content/views.ts），证明不了就如实提示、不画。
+ */
+export function readFiveToolsMaps(raw: Record<string, unknown>): JsonRead {
+  const items: CatalogItem[] = []
+  const objects = new Map<string, Array<{ id: string | number; value: unknown }>>()
+  const problems: string[] = []
+  const root: Record<string, unknown> = {}
+  for (const [corpus, entry] of Object.entries(raw)) {
+    if (!isObj(entry)) continue
+    root[corpus] = { id: entry.id, name: entry.name, source: entry.source, prop: entry.prop }
+    for (const ch of Array.isArray(entry.chapters) ? entry.chapters : []) {
+      const chapter = ch as { name?: unknown; ix?: unknown; images?: unknown }
+      for (const [n, img] of (Array.isArray(chapter.images) ? chapter.images : []).entries()) {
+        if (!isObj(img)) continue
+        const key = authorMapKey(img as { id?: unknown; href?: unknown })
+        if (!key) { problems.push(`第 ${String(chapter.ix)} 章第 ${n + 1} 张图既没有作者编号也没有图片引用，认不出是哪一张，没读`); continue }
+        const base = { libraryMap: key, corpus: String(entry.id), prop: entry.prop, source: entry.source, chapterIx: chapter.ix }
+        const entryKey = `${String(entry.id)}/${key}/entry`
+        items.push({ key: entryKey, name: String(img.title ?? key), kind: 'mapEntry', family: 'data', count: 1, detail: { ...base, imageType: img.imageType, visible: false, geometryFields: [] } })
+        objects.set(entryKey, [{ id: '#entry', value: img }])
+        if (img.imageType !== 'map' || !Array.isArray(img.mapRegions) || !img.mapRegions.length) continue
+        const regionKey = `${String(entry.id)}/${key}/mapRegions`
+        const feats: Array<{ id: string | number; value: unknown }> = []
+        for (const [i, r] of (img.mapRegions as unknown[]).entries()) {
+          if (!isObj(r) || !Array.isArray(r.points) || r.points.length < 3) { problems.push(`「${String(img.title ?? key)}」第 ${i + 1} 个区块没有够三个点，没画（原件里还在）`); continue }
+          const ring = (r.points as number[][]).map((p) => [p[0], p[1]])
+          const [f, l] = [ring[0]!, ring[ring.length - 1]!]
+          if (f[0] !== l[0] || f[1] !== l[1]) ring.push([f[0]!, f[1]!])
+          const { points: _p, ...fields } = r
+          const area = typeof r.area === 'string' ? r.area : ''
+          const id = `#${i}`
+          feats.push({ id, value: { type: 'Feature', id, geometry: { type: 'Polygon', coordinates: [ring] }, properties: { ...fields, libRef: { prop: entry.prop, corpus: String(entry.id), source: String(entry.source ?? ''), area, anchor: '' } } } })
+        }
+        if (!feats.length) continue
+        const width = typeof img.width === 'number' ? img.width : null, height = typeof img.height === 'number' ? img.height : null
+        items.push({
+          key: regionKey, name: '区块', kind: 'mapRegions', family: 'data', count: feats.length,
+          detail: {
+            ...base, idSource: 'index', geometryFields: [{ name: 'mapRegions', type: 'Polygon' }], naming: { field: 'area', by: 'format' }, coords: 'pixel', viewOnly: true,
+            ...(width && height ? { pixelFrame: { width, height } } : {}), propertyKeys: ['area'],
+          },
+        })
+        objects.set(regionKey, feats)
+      }
+    }
+  }
+  return { items, objects, root, problems }
 }

@@ -301,7 +301,7 @@ export function useMapImport(d: Deps) {
       // 来源记录：每条来源的用途 = 它被分配到的地方；工程的依赖跟着工程的数据用途走；一处都没分配 = 不写
       const uses = new Map<string, SourceUse[]>()
       const use = (id: string, u: SourceUse): void => { const list = uses.get(id) ?? []; if (!list.some((x) => useKeyOf(x) === useKeyOf(u))) list.push(u); uses.set(id, list) }
-      for (const m of plan.maps) if (m.fvtt) use(m.fvtt.source, { as: 'data', scene: res.maps[m.key]! })
+      for (const m of plan.maps) if (m.fvtt) use(m.fvtt.source, { as: 'data', scene: res.maps[m.key]!, part: m.fvtt.scene })
       for (const l of plan.levels) {
         const scene = mapId(l.map)
         if (l.base) use(l.base, { as: 'base', scene, level: res.levels[l.key]! })

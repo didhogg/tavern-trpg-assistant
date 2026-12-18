@@ -68,7 +68,12 @@ export interface SystemAiSpec {
  * 体系能给地图的资料来源（P8-3 2B，设计 D09-4 / D16）：「资料库」= 作者资料里标成地图的图（书 / 冒险的 map / mapPlayer）。
  * formats = 这个体系的资料库用哪些数据格式（library/formats.ts 登记的编号）；格式不在登记里的资料集，库页不出现地图类别、工作台不出现页签④。
  */
-export interface SystemMapSource { kind: 'library'; formats: readonly string[] }
+export interface SystemMapSource {
+  kind: 'library'
+  formats: readonly string[]
+  /** 这个体系的地图数据格式读取器（core/map/sources/registry.ts 里写了 system 的读取器，都要在这里列出，单元测试核对不许漏）。 */
+  dataReaders: readonly string[]
+}
 
 export interface SystemModuleSpec {
   family: string
@@ -135,7 +140,7 @@ const REGISTRY: Record<string, SystemModuleSpec> = {
   dnd5e: {
     family: 'dnd5e',
     modules: ['people', 'diceCheck', 'map'],
-    mapSources: [{ kind: 'library', formats: ['5etools'] }],
+    mapSources: [{ kind: 'library', formats: ['5etools'], dataReaders: ['5etools-maps'] }],
     people: { tabs: DND5E_TABS },
     ai: { sources: ['people'], people: DND5E_AI_PEOPLE, presets: DND5E_PRESETS, starter: 'balanced', partDefaults: { fluff: 'names', overLevel: 'names' }, holderLevel: dnd5eHolderLevel },
   },
@@ -170,3 +175,8 @@ export function mapLibraryTab(family: string | null | undefined, format: string 
   const spec = family ? REGISTRY[family] : null
   return !!spec && spec.modules.includes('map') && !!format && !!spec.mapSources?.some((m) => m.kind === 'library' && m.formats.includes(format))
 }
+
+/** 一个体系登记了的全部地图数据读取器。 */
+export const systemMapReaders = (family: string): readonly string[] => REGISTRY[family]?.mapSources?.flatMap((m) => m.dataReaders) ?? []
+/** 所有登记了地图来源的体系编号。 */
+export const mapSystemFamilies = (): string[] => Object.entries(REGISTRY).filter(([, spec]) => spec.mapSources?.length).map(([family]) => family)

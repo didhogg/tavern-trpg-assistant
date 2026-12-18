@@ -6,7 +6,7 @@
 //   cacheVersion：读取器的读法或缓存内容改了就加一，旧缓存自动作废、从原件重建。
 import { sniffImageMime } from '../../files/images'
 import { GDAL_LIB, GDAL_VERSION } from './readers/gdal'
-import { fvttKindOf, isGeoJson, isUvttName } from './formats'
+import { fvttKindOf, isFiveToolsMaps, isGeoJson, isUvttName } from './formats'
 import type { OriginalFile, SourceRecord } from './types'
 
 /** 认领时看一个文件：名字、开头 16 字节，按需取前 2 KB 文字、整份 JSON（不是 JSON = undefined）、zip 包内文件（不是 zip = null）。 */
@@ -40,6 +40,8 @@ export interface ReaderSpec {
   detect?: Detect
   /** 能按需读的在线服务协议（来源位置 kind = service 时按协议找读取器）。 */
   serves?: readonly string[]
+  /** 这个格式属于哪个游戏体系（rules/system-modules.ts 的体系编号）；体系自己的登记要把它列进去（单元测试核对，不许漏）。通用格式不写。 */
+  system?: string
 }
 
 const ascii = (b: Uint8Array, from: number, n: number): string => String.fromCharCode(...b.slice(from, from + n))
@@ -57,6 +59,8 @@ export const READERS: readonly ReaderSpec[] = [
   { id: 'qgis', lib: 'fast-xml-parser（工程结构）+ GDAL（数据与筛选）', version: '5.12.1', cacheVersion: 3, families: ['base', 'data'], label: 'QGIS 工程', detect: { test: (p) => ext(p.name, 'qgs', 'qgz') } },
   // FVTT 场景 / 冒险：场景自己写明的底图图片归它当依赖（排在图片前面认）
   { id: 'fvtt', lib: 'Foundry 文档原样 JSON（场景 / 日志 / 冒险）', version: '1', cacheVersion: 2, families: ['data'], label: 'FVTT 场景 / 日志 / 冒险', detect: { test: async (p) => !isUvttName(p.name) && !!fvttKindOf(await p.json()) } },
+  // DND 5e 体系：作者 MapsUtil 的地图数据（区块多边形）。体系登记见 rules/system-modules.ts 的 dnd5e.mapSources.dataReaders
+  { id: '5etools-maps', lib: '作者 MapsUtil.getImageData 返回（gendata-maps.json 同格式，原样 JSON）', version: '1', cacheVersion: 1, families: ['data'], label: '5etools 地图数据', system: 'dnd5e', detect: { test: async (p) => isFiveToolsMaps(await p.json()) } },
   { id: 'uvtt', lib: 'atlas-vtt（校验）', version: 'vendored', cacheVersion: 1, families: ['base', 'data'], label: 'Universal VTT', detect: { test: (p) => isUvttName(p.name) } },
   // KML 与 KMZ 同一个读取核心（KMZ 是 zip，按 KMZ 规范找主文档）
   { id: 'kml', lib: '@tmcw/togeojson 7.1.4（要素）+ @xmldom/xmldom 0.9.12 + 原 XML 树', version: '7.1.4', cacheVersion: 2, families: ['data'], label: 'KML / KMZ', fixedItems: ['placemarks'], detect: { test: async (p) => {

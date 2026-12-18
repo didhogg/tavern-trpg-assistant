@@ -4,8 +4,7 @@
 //   T2 [选择] 态选中对象直接进编辑态；平时单击对象是查看态。
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { categoryName, featureCategory, featureName, featureTo } from '../../core/map/layers'
-import { LIB_REF_KEY, type PinLibRef } from '../../core/map/scene-pins'
-import { stateText } from '../../library/map-view'
+import { featureLibRef, stateText, type FeatureLibRef } from '../../library/map-view'
 import { openReader } from '../libview/open'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
@@ -40,8 +39,8 @@ const targets = computed(() => (hit.value ? featureTo(hit.value.feature).filter(
 const point = computed(() => map.featurePoint(props.featureKey))
 
 // ── 资料来源（设计 D16-E）：从【库】导入的冒险图钉，指回库里的区块；点 [在阅读器打开] 用阅读器看对应章节小标题，关闭后回到原画布
-const pinRO = computed(() => !!hit.value?.layer.readonly)
-const libRef = computed<PinLibRef | null>(() => { const r = hit.value?.feature.properties[LIB_REF_KEY]; return r && typeof r === 'object' ? r as PinLibRef : null })
+const pinRO = computed(() => !!hit.value?.layer.locked)
+const libRef = computed<FeatureLibRef | null>(() => featureLibRef(hit.value?.feature.properties, (map.current?.flags?.['trpg-assistant'] as { libraryMap?: { set?: string } } | undefined)?.libraryMap?.set))
 const source = ref<{ text: string; note: string; ok: boolean; chapter: number; section: string | null; corpusName: string }>({ text: '', note: '', ok: false, chapter: 0, section: null, corpusName: '' })
 watch(libRef, async (r) => {
   if (!r) return
@@ -99,7 +98,7 @@ const canMove = computed(() => !map.readOnly && !tools.active && !map.placeBlock
 const sceneName = (id: string): string => map.scenes.find((s) => s._id === id)?.name ?? id
 const childItems = computed<MenuItem[]>(() => targets.value.map((id) => ({ key: id, label: sceneName(id) })))
 const enterChild = (id: string): void => { nav.go({ scene: id }, 'pin') }
-const menu = computed<MenuItem[]>(() => [{ key: 'delete', label: '删除此对象', danger: true, disabled: map.readOnly || pinRO.value, reason: map.readOnly ? RO_DELETE : pinRO.value ? '来自【库】的资料图钉不能删' : undefined }])
+const menu = computed<MenuItem[]>(() => [{ key: 'delete', label: '删除此对象', danger: true, disabled: map.readOnly || pinRO.value, reason: map.readOnly ? RO_DELETE : pinRO.value ? (hit.value?.layer.locked ?? '现在不能直接删') : undefined }])
 function onMenu(k: string): void { if (k === 'delete') tools.deleteFeature(props.featureKey) }
 const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.layer.id))
 </script>
@@ -112,7 +111,7 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
       <input v-if="editing" ref="nameInput" v-model="draft" class="mn-detail__name-input" type="text" maxlength="80" aria-label="名称" data-testid="map-detail-name-input" @keydown="onNameKey" @blur="commitName" />
       <strong v-else class="mn-detail__name" :title="name" data-testid="map-detail-name">{{ name }}</strong>
       <button v-if="editing" class="trpg-btn trpg-btn--primary mn-small" type="button" data-testid="map-detail-done" @click="manual = false">完成</button>
-      <button v-else class="trpg-btn mn-small" type="button" :disabled="map.readOnly || pinRO" :title="map.readOnly ? RO_EDIT : pinRO ? '来自【库】的资料图钉不能改' : '编辑名称与类型'" data-testid="map-detail-edit" @click="startEdit">编辑</button>
+      <button v-else class="trpg-btn mn-small" type="button" :disabled="map.readOnly || pinRO" :title="map.readOnly ? RO_EDIT : pinRO ? (hit.layer.locked ?? '这个要素现在不能直接改') : '编辑名称与类型'" data-testid="map-detail-edit" @click="startEdit">编辑</button>
       <MoreMenu label="对象菜单" :items="menu" testid="map-detail-menu" @select="onMenu" />
       <button class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="close"><Icon name="x" :size="16" /></button>
     </div>

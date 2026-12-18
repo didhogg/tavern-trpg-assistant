@@ -90,13 +90,13 @@ export function createMapCommands() {
           const entries = Object.values(availableMaps as Record<string, Record<string, any>>).flatMap((x) => Object.values(x)).filter((e: any) => !want || want.has(authorMapKey(e) ?? ''))
           // 小窗里临时日志 → 区块编号：只在这张图自己的区块里反查作者对照表（作者按 mapRegion.area 查表建图钉；几个区块编号可能共用同一页同一锚点，不能整表反查）
           const meta = runInfo.vetAreaIdToFoundryJournalMeta as Record<string, any>
-          const areaOfEntry = (ent: any): Map<string, string> => {
-            const out = new Map<string, string>()
+          const areaOfEntry = (ent: any): Map<string, string[]> => {
+            const out = new Map<string, string[]>()
             for (const g of (ent.mapRegions ?? ent._parentEntry?.mapRegions ?? []) as any[]) {
               const m = g?.area ? meta[g.area] : null
               if (!m) continue
               const k = `${m.idJournalEntry}|${m.idPage}|${m.uuidPartAnchor ?? ''}`
-              out.set(k, out.has(k) ? '' : g.area) // 同一张图里两个区块指同一处 = 分不清，空着报出来
+              const cur = out.get(k) ?? []; if (!cur.includes(g.area)) cur.push(g.area); out.set(k, cur) // 同一处正文可以有好几个区块（作者数据里同一个 area 可以有好几个多边形，每个多边形一个图钉）；不同 area 指同一处才分不清
             }
             return out
           }
@@ -110,10 +110,10 @@ export function createMapCommands() {
               const obj = scene.toObject()
               obj.notes = (obj.notes ?? []).map((n: any) => {
                 const anchor = n.flags?.plutonium?.journalPageHeaderAnchor ?? ''
-                const area = areaOf.get(`${n.entryId}|${n.pageId}|${anchor}`)
-                if (!area) { problems.push(`「${obj.name}」的图钉「${n.text}」找不到作者对照表里的区块`); return n }
+                const areas = areaOf.get(`${n.entryId}|${n.pageId}|${anchor}`)
+                if (!areas?.length) { problems.push(`「${obj.name}」的图钉「${n.text}」找不到作者对照表里的区块`); return n }
                 const { entryId: _e, pageId: _p, ...rest } = n
-                return { ...rest, entryId: null, pageId: null, flags: { ...(n.flags ?? {}), 'trpg-assistant': { ...(n.flags?.['trpg-assistant'] ?? {}), libRef: { prop: op.prop, corpus: head.id, source: head.source, area, anchor } } } }
+                return { ...rest, entryId: null, pageId: null, flags: { ...(n.flags ?? {}), 'trpg-assistant': { ...(n.flags?.['trpg-assistant'] ?? {}), libRef: { prop: op.prop, corpus: head.id, source: head.source, area: areas[0], anchor, ...(areas.length > 1 ? { sameAnchorAreas: areas } : {}) } } } }
               })
               out.push({ map: { key: authorMapKey(ent), id: ent.id ?? null, imageType: String(ent.imageType), name: ent.name ?? null, href: ent.href ?? null, parent: ent.mapParent ?? null, parentKey: authorMapKey(ent.mapParent) }, scene: obj })
             }

@@ -41,3 +41,17 @@ export function fvttKindOf(raw: unknown): 'Scene' | 'JournalEntry' | 'Adventure'
   return null
 }
 
+
+/**
+ * 5etools 地图数据（DND 5e 体系）：作者 MapsUtil.getImageData 的返回，和作者网站「Maps」页读的 data/generated/gendata-maps.json 同一个格式：
+ *   { 书 / 冒险编号: { id, name, source, prop: 'adventure' | 'book', chapters: [{ name, ix, images: [{ type: 'image', imageType: 'map' | 'mapPlayer', href, mapRegions?, grid?, … }] }] } }
+ * 只看作者结构自己的标志（chapters[].images[] 里是作者的 image 条目），不看文件名。
+ */
+export const FIVETOOLS_MAP_TYPES = ['map', 'mapPlayer'] as const
+export function isFiveToolsMaps(raw: unknown): boolean {
+  if (!isObj(raw)) return false
+  const entries = Object.values(raw)
+  if (!entries.length) return false
+  return entries.every((e) => isObj(e) && typeof e.id === 'string' && (e.prop === 'adventure' || e.prop === 'book') && Array.isArray(e.chapters) && e.chapters.length > 0
+    && e.chapters.every((c) => isObj(c) && Array.isArray(c.images) && c.images.length > 0 && c.images.every((i) => isObj(i) && i.type === 'image' && (FIVETOOLS_MAP_TYPES as readonly unknown[]).includes(i.imageType))))
+}

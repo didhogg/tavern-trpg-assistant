@@ -74,6 +74,10 @@ export function autoPlan(a: ImportAnalysis, target: AutoTarget, view: MapView): 
   }
   const newMap = (name: string, extra: Partial<PlanMap> = {}): Ref => { const k = key('map'); plan.maps.push({ key: k, name, atlas, parent, ...extra }); return { key: k } }
   // FVTT：每个场景一张图（场景自己的层级跟着来）；日志进笔记库
+  // 库里来的图：作者图身份 → 这次新建的那张图（作者原样的地图数据按身份挂到自己那张图上，不按标题、不按顺序）
+  const byLibrary = new Map<string, Ref>()
+  // 身份 = 资料包（set）+ 资料类型 + 书 / 冒险编号 + 作者图身份；不同资料包里同编号的图不串
+  const libKey = (l: { set: string; prop: string; corpus: string; map: string }): string => `${l.set}|${l.prop}|${l.corpus.toLowerCase()}|${l.map}`
   for (const id of p.scenes) {
     const d = a.docs.find((x) => x.id === id)!
     if (d.reader === 'fvtt') {
@@ -85,7 +89,11 @@ export function autoPlan(a: ImportAnalysis, target: AutoTarget, view: MapView): 
         const hits = view.scenes.filter((s) => libraryFlagHas((s.flags as Record<string, Record<string, unknown>> | undefined)?.[MAP_FLAG]?.libraryMap, sc.playerOf!, { players: false }) === 'map')
         return hits.length === 1 ? hits[0]!._id : null
       }
-      for (const sc of list) if (!(sc.player && list.some((x) => x.id === sc.player)) && !existing(sc)) made.set(sc.id, newMap(sc.name, { fvtt: { source: id, scene: sc.id } }))
+      for (const sc of list) if (!(sc.player && list.some((x) => x.id === sc.player)) && !existing(sc)) {
+        const ref = newMap(sc.name, { fvtt: { source: id, scene: sc.id } })
+        made.set(sc.id, ref)
+        if (sc.library) byLibrary.set(libKey(sc.library), ref)
+      }
       for (const sc of list) {
         if (sc.player && made.has(sc.player)) plan.puts.push({ source: id, as: 'player', scene: sc.id, map: made.get(sc.player)! })
         else { const into = existing(sc); if (into) plan.puts.push({ source: id, as: 'player', scene: sc.id, map: { id: into } }) }
@@ -94,7 +102,22 @@ export function autoPlan(a: ImportAnalysis, target: AutoTarget, view: MapView): 
     else { const m = newMap(docName(id)); plan.levels.push({ key: key('level'), map: m, name: docName(id), uvtt: id }) } // UVTT：一份一张图
   }
   for (const id of p.journal) plan.puts.push({ source: id, as: 'notes' })
-  const loose = [...p.data, ...p.saved]
+  // 作者原样地图数据（读取器给每一项写了它是哪张库图）：整份只对着一张图，且这张图这次新建了 = 直接挂上；对不上的照旧走下面的「散数据」
+  const paired = new Set<string>()
+  for (const id of p.data) {
+    const doc = a.docs.find((x) => x.id === id)
+    const pack = doc?.location?.kind === 'library' ? doc.location.pack : null
+    const items = (a.loaded[id]?.items ?? []).filter((i) => i.family === 'data')
+    const declared = items.filter((i) => typeof i.detail.libraryMap === 'string')
+    if (!declared.length) continue
+    // 整份只对着一张图（一张主图连它的玩家版）：用资料包 + 类型 + 书编号 + 作者图身份对上这次新建的那张图（玩家版的身份指向主图：同一份条目里的主图）
+    const keys = new Set(declared.filter((i) => i.detail.imageType !== 'mapPlayer' || !declared.some((x) => x.detail.imageType !== 'mapPlayer')).map((i) => (pack && typeof i.detail.corpus === 'string' && typeof i.detail.prop === 'string' ? libKey({ set: pack, prop: i.detail.prop, corpus: i.detail.corpus, map: i.detail.libraryMap as string }) : '')))
+    const ref = keys.size === 1 ? byLibrary.get([...keys][0]!) : undefined
+    if (ref) plan.puts.push({ source: id, as: 'data', map: ref, level: null })
+    // 写明了是哪张库图的数据：挂上了就挂上了；没挂上（这次没导那张图）也不当散数据乱挂到别的图（只有一张图时散数据会自动挂上去），留给用户在预览里分配
+    paired.add(id)
+  }
+  const loose = [...p.data.filter((id) => !paired.has(id)), ...p.saved]
   if (target.mode === 'into') {
     const scene = { id: target.scene }
     for (const l of p.levels) plan.levels.push({ key: key('level'), map: scene, name: l.name, base: l.source })

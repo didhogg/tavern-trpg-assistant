@@ -4,7 +4,7 @@
 //   作者生成的图钉小圆图片随场景一起交进分析，当 FVTT 场景的依赖存下（不单成一层），图钉图标改指存下的那份。
 import type { LocationAccess } from '../core/map/content/locations'
 import type { ImportInput } from '../core/map/content/import'
-import { corpusForImport, parseCorpusRef } from '../library/maps'
+import { authorMapsOf, corpusForImport, parseCorpusRef, splitAuthorMaps } from '../library/maps'
 import { imageUrls, type ImageHref } from '../library/images'
 import type { LibraryService } from '../library/service'
 import type { KernelSession } from '../rules/kernel/host'
@@ -40,6 +40,13 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     })
     // 作者生成的图钉小圆图片（图钉图标）：和场景一起交进同一份分析——FVTT 场景引用的文件按依赖认领（不单成一层），落地时图钉改指存下的那份
     const pucks = got.files.map((f) => ({ path: f.path, file: new Blob([f.bytes], { type: f.type || 'image/webp' }) }))
-    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks], problems: [...got.problems, ...missing] }
+    // 作者原样的地图数据（区块多边形、网格、玩家版指向…，作者 MapsUtil 的返回、gendata-maps.json 同一格式）：每张图一份，当原件存进战役——
+    // 作者导入只把区块变成图钉，多边形不留；原件留着，卸载资料后地图里还在，由登记的读取器读出来画（sources/registry.ts 的「5etools 地图数据」）
+    // 一次导入同一本资料，作者地图数据只取一次，再按图拆开（一张主图连玩家版一份；没有区块的图、玩家版也各有一份）
+    const originals: ImportInput[] = []
+    const keys = got.scenes.map((x) => x.map.key).filter((k): k is string => !!k)
+    const whole = keys.length ? await authorMapsOf(d.lib(), pack, r.prop, String(head.id), keys) : null
+    for (const [i, part] of (whole ? splitAuthorMaps(whole) : []).entries()) originals.push({ path: `${String(head.id)}.maps.${i + 1}.json`, file: new Blob([JSON.stringify(part.data)], { type: 'application/json' }) })
+    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing] }
   }
 }

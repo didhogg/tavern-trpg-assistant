@@ -112,3 +112,14 @@ describe('体系登记：资料库来源', () => {
     expect(mapLibraryTab(null, '5etools')).toBe(false)
   })
 })
+
+describe('体系登记不许漏（DND 5e）', () => {
+  it('读取器登记里标了体系的格式，都在这个体系自己的地图来源里列出；体系列出的读取器都真有', async () => {
+    const { READERS } = await import('../../src/core/map/sources/registry')
+    const { mapSystemFamilies, systemMapReaders } = await import('../../src/rules/system-modules')
+    const tagged = READERS.filter((r) => r.system)
+    for (const r of tagged) expect(systemMapReaders(r.system!), `${r.id} 没在 ${r.system} 的 mapSources.dataReaders 里登记`).toContain(r.id)
+    for (const family of mapSystemFamilies()) for (const id of systemMapReaders(family)) expect(READERS.find((r) => r.id === id)?.system, `${family} 列的读取器 ${id} 没有标 system`).toBe(family)
+    expect(tagged.map((r) => r.id)).toContain('5etools-maps')
+  })
+})

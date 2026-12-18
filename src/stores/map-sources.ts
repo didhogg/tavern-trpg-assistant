@@ -9,7 +9,7 @@ import type { LngLatBox } from '../core/map/content/tiles'
 import { computed, shallowRef, watch, type ComputedRef } from 'vue'
 import type { useAppStore } from './app'
 import { boundsOf, featureName, type Bounds, type MapLayer } from '../core/map/layers'
-import { editIdsOf, legacyViews, parseSourceLayerId, sourceViews, type LoadedSource } from '../core/map/content/views'
+import { editIdsOf, legacyViews, parseSourceLayerId, sourceViews, type LoadedSource, type SceneFacts } from '../core/map/content/views'
 import { NeedsBuild } from '../core/map/content/service'
 import { mapCatalog, mapCatalogs, type MapCatalog } from '../core/map/content/catalog'
 import { READERS } from '../core/map/sources/registry'
@@ -17,7 +17,7 @@ import { purgeLayer as purgeLayerOp, restoreLayer as restoreLayerOp } from '../c
 import { DELETED, editKey, readSources, type SourceDoc } from '../core/map/sources/records'
 import type { LayerSetting, SourceObject } from '../core/map/sources/types'
 import { clone, isObject, mergeDiff } from '../core/saves/state'
-import type { PositionData, SceneData } from '../core/map/data'
+import { levelsOf, type PositionData, type SceneData } from '../core/map/data'
 
 const FIXED = new Map(READERS.map((r) => [r.id, r.fixedItems ?? []]))
 const fixedOf = (reader: string): readonly string[] => FIXED.get(reader) ?? []
@@ -44,7 +44,12 @@ export function useMapSources(d: Deps) {
   const loadedSources = shallowRef(new Map<string, LoadedSource>())
   /** 读不出来的来源（编号 → 原因；needsBuild = 读取缓存不在了，要用户点「重新读取」才从原件重建）。 */
   const sourceErrors = shallowRef(new Map<string, { message: string; needsBuild: boolean }>())
-  const viewsOf = (s: SourceDoc, l: LoadedSource) => sourceViews(s, l, fixedOf(s.reader))
+  const sceneOf = (scene: string): SceneFacts | null => {
+    const sc = d.scenes.value.find((x) => x._id === scene)
+    if (!sc || typeof sc.width !== 'number' || typeof sc.height !== 'number') return null
+    return { width: sc.width, height: sc.height, padding: typeof (sc as { padding?: unknown }).padding === 'number' ? (sc as unknown as { padding: number }).padding : 0, levels: levelsOf(sc).map((l) => ({ id: l._id, ...(l.background && typeof l.background === 'object' ? { background: l.background as Record<string, unknown> } : {}) })) }
+  }
+  const viewsOf = (s: SourceDoc, l: LoadedSource) => sourceViews(s, l, fixedOf(s.reader), sceneOf)
   const sourceLayerViews = computed(() => sources.value.flatMap((s) => { const l = loadedSources.value.get(s.id); return l ? viewsOf(s, l) : [] }))
   const setError = (id: string, e: { message: string; needsBuild: boolean } | null): void => {
     if (!e && !sourceErrors.value.has(id)) return
@@ -60,7 +65,14 @@ export function useMapSources(d: Deps) {
   })
 
   /** 打开一张图上挂着的来源：目录 → 要整层用的子层整层读 → 其余子层按编号取被修改 / 挂接 / 被位置指着的对象。 */
-  async function ensureSources(sceneId: string, opts: { build?: boolean } = {}): Promise<void> {
+  // 一份来源挂在好几张图上时（一批导入多张图），每张图各读各的子层；几处同时读会互相覆盖已读好的内容，所以排队一个一个读
+  let ensureChain: Promise<void> = Promise.resolve()
+  function ensureSources(sceneId: string, opts: { build?: boolean } = {}): Promise<void> {
+    const run = (): Promise<void> => ensureSourcesNow(sceneId, opts)
+    ensureChain = ensureChain.then(run, run)
+    return ensureChain
+  }
+  async function ensureSourcesNow(sceneId: string, opts: { build?: boolean } = {}): Promise<void> {
     const s0 = svc()
     if (!s0) return
     const all = sources.value

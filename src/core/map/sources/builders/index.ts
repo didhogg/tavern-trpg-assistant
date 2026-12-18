@@ -5,7 +5,7 @@ import type { Builder } from '../build-core'
 import type { OriginalFile } from '../types'
 import { buildGdal } from './gdal'
 import { buildKml } from './kml'
-import { buildCityJson, buildFvtt, buildGeoJson, buildTileset, buildTopoJson, buildUvtt } from './json'
+import { buildCityJson, buildFiveToolsMaps, buildFvtt, buildGeoJson, buildTileset, buildTopoJson, buildUvtt } from './json'
 import { buildImage, buildPdf, buildSvg, buildVideo } from './media'
 import { buildFlatgeobuf, buildGltf, buildMesh, buildPmtiles } from './models'
 import { buildQgis } from './qgis'
@@ -24,6 +24,7 @@ export const READER_IMPLS: Record<string, ReaderImpl> = {
   qgis: { build: buildQgis, deps: async (c, f) => { const p = readProject(projectText(f.name, await c.bytes(f)).text); return [...new Set(p.layers.map((l) => planLayer(f.path, l, c.has).file).filter((x): x is string => !!x))] } },
   // 几份场景引用同一张图 = 各自都依赖它
   fvtt: { build: buildFvtt, take: true, deps: async (c, f) => { const want = new Set(fvttFileRefs(await c.json(f)).map((b) => refFileName(b.src))); return c.files.filter((x) => x.path !== f.path && want.has(refFileName(x.path))).map((x) => x.path) } },
+  '5etools-maps': { build: buildFiveToolsMaps },
   uvtt: { build: buildUvtt },
   kml: { build: buildKml },
   geojson: { build: buildGeoJson },

@@ -93,8 +93,48 @@ export function crsOf(item: CatalogItem): string | undefined {
 
 const GEOMETRY_TYPES = new Set(['Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon', 'GeometryCollection'])
 /** 缓存对象 → 要素：GeoJSON 要素照原样取几何和属性；别的文档（FVTT 日志、UVTT 数组项…）没有几何，整份当资料（能查不能画）。 */
-function featureOf(o: SourceObject): { geometry: Geometry | null; properties: Doc } {
+/** 读取器写明「几何在 x / y 两个字段里」的文档（FVTT 图钉 notes）：显示时取成点，文档本身原样不动。 */
+function pointOf(v: unknown, fields: unknown): Geometry | null {
+  if (!isObject(v) || !Array.isArray(fields) || fields.length !== 2) return null
+  const x = v[String(fields[0])], y = v[String(fields[1])]
+  return typeof x === 'number' && typeof y === 'number' ? { type: 'Point', coordinates: [x, y] } : null
+}
+/** 来自资料的图钉 / 区块目前不能直接改的原因（原件不动；回写在 P8-5 接入）。 */
+export const LOCKED_REASON = '这是资料带来的图钉 / 区块：原件始终不改，几何是读取时按场景换算出来的，现在还不能在地图上直接改名、移动或删除（修改回写之后再接入）。你可以另画自己的点和区块。'
+
+/** 这张图的场景事实（换算坐标要先证明对得上）：尺寸、留白、各层级底图的变换。 */
+export interface SceneFacts { width: number; height: number; padding: number; levels: Array<{ id: string; background?: Record<string, unknown> }> }
+
+/**
+ * 作者原图像素 → 场景像素：只有证明「等比例、没有偏移」才换算（原件坐标始终不改）。证明不了 = 不画，写明原因（不默认成 1 倍后声称位置对）。
+ *   证明项：场景宽高 ÷ 原图宽高 x、y 一致；场景没有留白（padding，Foundry 的图钉坐标从留白后的原点算起）；底图在层级上没有挪位 / 缩放（offsetX / offsetY / scaleX / scaleY）。
+ */
+export function pixelScale(frame: { width: number; height: number }, scene: SceneFacts | null): { k: number } | { problem: string } {
+  if (!scene) return { problem: '找不到这张图的场景尺寸，没法把作者原图像素换算到场景上，区块没画（原件还在）' }
+  const kx = scene.width / frame.width, ky = scene.height / frame.height
+  if (!Number.isFinite(kx) || !Number.isFinite(ky) || kx <= 0 || ky <= 0) return { problem: '场景或原图的尺寸不对，区块没画（原件还在）' }
+  if (Math.abs(kx - ky) / kx > 0.002) return { problem: `场景（${scene.width}×${scene.height}）和作者原图（${frame.width}×${frame.height}）不是等比例，区块没画（原件还在）` }
+  if (Math.abs(scene.padding) > 1e-9) return { problem: `场景有留白（padding ${scene.padding}），作者坐标的原点对不上，没画（原件还在）` }
+  for (const l of scene.levels) {
+    const b = l.background ?? {}
+    const moved = (['offsetX', 'offsetY'] as const).some((n) => typeof b[n] === 'number' && b[n] !== 0) || (['scaleX', 'scaleY'] as const).some((n) => typeof b[n] === 'number' && b[n] !== 1)
+    if (moved) return { problem: '底图在层级上有位移或缩放，作者坐标对不上，没画（原件还在）' }
+  }
+  return { k: kx }
+}
+/** 场景自己的坐标（图钉 notes 等）：有留白时原点对不上，没画。 */
+const sceneOriginOk = (scene: SceneFacts | null): string | null => (!scene ? '找不到这张图的场景，没法确认图钉坐标的原点，没画（原件还在）' : Math.abs(scene.padding) > 1e-9 ? `场景有留白（padding ${scene.padding}），图钉坐标的原点对不上，没画（原件还在）` : null)
+
+/** 几何整体乘一个比例（作者原图像素 → 场景像素）。 */
+function scaled(g: Geometry | null, k: number): Geometry | null {
+  if (!g || k === 1) return g
+  const walk = (c: unknown): unknown => (Array.isArray(c) ? (typeof c[0] === 'number' ? c.map((n: number) => n * k) : c.map(walk)) : c)
+  return 'coordinates' in g ? { ...g, coordinates: walk(g.coordinates) } as Geometry : g
+}
+function featureOf(o: SourceObject, item?: CatalogItem): { geometry: Geometry | null; properties: Doc } {
   const v = o.value
+  const pt = item ? pointOf(v, item.detail.pointFields) : null
+  if (pt) return { geometry: pt, properties: v as Doc }
   if (isObject(v) && v.type === 'Feature') {
     const g = isObject(v.geometry) && GEOMETRY_TYPES.has(String(v.geometry.type)) ? v.geometry as unknown as Geometry : null
     return { geometry: g, properties: isObject(v.properties) ? v.properties : {} }
@@ -115,7 +155,7 @@ export const editIdsOf = (s: SourceDoc, item: string): string[] => Object.keys(s
  * 没有几何的子层（表、FVTT 文档、UVTT 数组…）照样出，meta.geometry 写明，不在这里删。
  * fixed：读取器登记的格式定死容器名（registry.ts fixedItems）。
  */
-export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly string[] = []): MapLayer[] {
+export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly string[] = [], sceneOf: (scene: string) => SceneFacts | null = () => null): MapLayer[] {
   const out: MapLayer[] = []
   if (s.parent) return out // 工程引用的文件：图上只出工程自己的图层（指向这份文件的缓存），不重复出一份
   const edits = s.edits ?? {}
@@ -124,9 +164,20 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
   for (const use of s.uses) {
     if (use.as !== 'data' || !use.scene) continue
     const uk = useKeyOf(use)
-    for (const item of items) {
+    // 同一份 FVTT 来源挂到好几张图（一批导入多张）：各图只出自己场景名下的内嵌集合；没写 part（旧导入）= 照旧全出，但这时图钉不画（分不清是哪张图的）
+    const parents = new Set(items.map((x) => (typeof x.detail.parent === 'string' ? x.detail.parent : '')).filter(Boolean))
+    for (const raw of items) {
+      if (use.part && ((typeof raw.detail.parent === 'string' && raw.detail.parent !== use.part) || (raw.detail.parent === undefined && raw.kind === 'Scene'))) continue
+      const blind = !use.part && parents.size > 1 && (Array.isArray(raw.detail.pointFields))
+      const item: CatalogItem = blind ? { ...raw, detail: Object.fromEntries(Object.entries(raw.detail).filter(([k]) => !['pointFields', 'geometryFields', 'coords', 'viewOnly'].includes(k))) } : raw
       const set = settingOf(s, item.key, uk)
       if (set.removed) continue
+      // 读取器写明坐标是「某张原图的像素」（作者区块）：按场景宽 ÷ 原图宽换算成场景像素再画，原件坐标不改；作者放大过的图（2 倍 4 倍）自动对上
+      const frame = isObject(item.detail.pixelFrame) && typeof item.detail.pixelFrame.width === 'number' && typeof item.detail.pixelFrame.height === 'number' ? { width: item.detail.pixelFrame.width, height: item.detail.pixelFrame.height } : null
+      const sceneNow = sceneOf(use.scene)
+      const proof = frame ? pixelScale(frame, sceneNow) : item.detail.coords === 'pixel' && Array.isArray(item.detail.pointFields) ? ((): { k: number } | { problem: string } => { const p = sceneOriginOk(sceneNow); return p ? { problem: p } : { k: 1 } })() : { k: 1 }
+      const k = 'k' in proof ? proof.k : 1
+      const drawProblems = 'problem' in proof ? [proof.problem] : []
       const full = loaded.objects.get(item.key)
       const objs = full ?? loaded.pins?.get(item.key) ?? []
       const features: MapFeature[] = []
@@ -134,10 +185,12 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       for (const o of objs) {
         const e = edits[editKey(item.key, o.id)]
         if (e?.[DELETED]) continue
-        let f = featureOf(o)
+        let f = featureOf(o, item)
+        if (drawProblems.length) f = { geometry: null, properties: f.properties }
         if (e) { const c = clone(f) as unknown as Doc; mergeDiff(c, e); f = c as unknown as typeof f }
         if (f.geometry) geo = true
-        features.push({ id: o.id, geometry: f.geometry, properties: f.properties, ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
+        const lv = typeof item.detail.levelField === 'string' && isObject(o.value) && Array.isArray(o.value[item.detail.levelField]) ? (o.value[item.detail.levelField] as unknown[]).filter((x): x is string => typeof x === 'string') : []
+        features.push({ id: o.id, geometry: scaled(f.geometry, k), ...(lv.length ? { levels: lv } : {}), properties: f.properties, ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
       }
       const declared = declaredGeometry(item)
       const geometry: LayerMeta['geometry'] = declared === true || geo ? 'yes' : declared === false || (full && !geo) ? 'no' : 'unknown'
@@ -152,7 +205,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         ...(use.level ? { level: use.level } : {}),
         name: label,
         // 坐标：默认 = 数据自己的坐标，经楼层配准换成像素；用户明确指定「就是像素」才按场景像素画（不按数值猜）
-        space: set.coords === 'pixel' ? 'px' : 'lnglat',
+        space: (set.coords ?? (item.detail.coords === 'pixel' ? 'pixel' : undefined)) === 'pixel' ? 'px' : 'lnglat',
         fields: name ? { name } : {},
         style: (set.style ?? {}) as MapLayer['style'],
         source: { kind: s.reader, key: `${s.id}/${item.key}`, label: s.name },
@@ -161,6 +214,8 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         count: typeof item.count === 'number' ? item.count : full ? full.length : null,
         loaded: full ? 'all' : objs.length ? 'some' : 'none',
         visible: visibleOf(s, item, uk),
+        // 读取器写明只能看（作者的图钉 / 区块：来自资料，不在这里改名、移动、删除）
+        ...(item.detail.viewOnly === true ? { locked: LOCKED_REASON } : {}),
         origin: { type: 'source', source: s.id, item: item.key },
         caps: { coords: true, geojson: false, original: s.files.length ? 'has' : 'none' },
         spatial: {
@@ -177,7 +232,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
           ...(item.detail.fields !== undefined ? { fields: item.detail.fields } : item.detail.propertyKeys !== undefined ? { fields: item.detail.propertyKeys } : {}),
           deps: target && typeof target.file === 'string' ? [target.file] : [s.entry, ...s.deps],
           geometry,
-          problems: item.problems ?? [],
+          problems: [...(item.problems ?? []), ...drawProblems],
         },
         ...(crs ? { crs } : {}),
       })
