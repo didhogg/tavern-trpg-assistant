@@ -21,20 +21,29 @@ export const useMapLibraryStore = defineStore('mapLibrary', () => {
   const pending = ref(new Set<string>())
   /** 合成用（同步）：读过的版本；读这个值的 computed 会在新版本读进来后重算。 */
   function lookup(version: string): BaseDocs | undefined { void tick.value; return lib().peek(version) }
-  /** 把这些版本读进内存（读不到的记进 failed = 缺底本）。 */
+  /** 正在读的版本 → 同一个读取过程；后来的调用等同一个过程结束，不会在没读完时就当「缺底本」往下走（旧存档转独立图靠这个判断）。 */
+  const inflight = new Map<string, Promise<void>>()
+  /** 把这些版本读进内存（读不到的记进 failed = 缺底本）。交回时这些版本都已有结果：读到了 = lookup 有，读不到 = 在 failed 里。 */
   async function ensure(versions: readonly string[]): Promise<void> {
-    const need = [...new Set(versions)].filter((v) => !lib().peek(v) && !pending.value.has(v))
-    if (!need.length) return
-    pending.value = new Set([...pending.value, ...need])
-    try {
-      const got = await Promise.all(need.map(async (v) => [v, await lib().load(v)] as const))
-      const miss = got.filter(([, d]) => !d).map(([v]) => v)
-      const ok = new Set(got.filter(([, d]) => !!d).map(([v]) => v))
-      failed.value = new Set([...[...failed.value].filter((v) => !ok.has(v)), ...miss])
-    } finally {
-      pending.value = new Set([...pending.value].filter((v) => !need.includes(v)))
-      tick.value++
+    const all = [...new Set(versions)]
+    const need = all.filter((v) => !lib().peek(v) && !inflight.has(v))
+    if (need.length) {
+      pending.value = new Set([...pending.value, ...need])
+      const run = (async () => {
+        try {
+          const got = await Promise.all(need.map(async (v) => [v, await lib().load(v)] as const))
+          const miss = got.filter(([, d]) => !d).map(([v]) => v)
+          const ok = new Set(got.filter(([, d]) => !!d).map(([v]) => v))
+          failed.value = new Set([...[...failed.value].filter((v) => !ok.has(v)), ...miss])
+        } finally {
+          pending.value = new Set([...pending.value].filter((v) => !need.includes(v)))
+          for (const v of need) inflight.delete(v)
+          tick.value++
+        }
+      })()
+      for (const v of need) inflight.set(v, run)
     }
+    await Promise.all([...new Set(all.map((v) => inflight.get(v)).filter((p): p is Promise<void> => !!p))])
   }
   const loading = computed(() => pending.value.size > 0)
   /** 版本加载状态：ok / loading / missing。 */

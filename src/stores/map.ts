@@ -1321,6 +1321,16 @@ export const useMapStore = defineStore('map', () => {
   const draftApi = useMapDraft({ space, publish: overlay.publish, adoptIntoLibrary: overlay.adoptIntoLibrary, unrefMaps: overlay.unrefMaps })
   // 底本目录（版本号、有没有新版）跟着引用变化重读
   watch(() => refsOf(stored.value).map((r) => r.version).join('|'), () => { void lib.refreshBases().catch((e: unknown) => console.error('[trpg-assistant] 读地图库目录失败', e)) }, { immediate: true })
+  // 旧存档里「书架引用 + 补丁」的图：开战役 / 读档后在后台转成本战役自己的独立图（P8-3 3A，设计 §5.4 M7）：静默、不弹窗、不挂横幅。
+  // 版本读得到的整份变独立（修改带着），转完存档里不再有这些引用，再开不重复；缺底本的原样留着引用和补丁（不丢修改），行前 [!] 走 M7。只读窗口不写。
+  let detaching = false
+  watch(() => (inCampaign.value && stored.value !== undefined ? `${ownerKey.value}|${refsOf(stored.value).map((r) => r.version).join('|')}` : ''), (key) => {
+    if (!key || detaching || readOnly.value || !refsOf(stored.value).length) return
+    detaching = true
+    void overlay.detachFromShelf()
+      .catch((e: unknown) => console.error('[trpg-assistant] 旧存档的书架引用转独立图没成功（图保持原样）', e))
+      .finally(() => { detaching = false })
+  }, { immediate: true })
   const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t) })
   const importApi = useMapImport({
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原件「${f.path}」`); return b.bytes },
