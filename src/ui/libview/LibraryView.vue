@@ -3,6 +3,7 @@ import { shelfFirst } from '../../stores/library-first'
 import { ref, watch } from 'vue'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
+import { useUiStore } from '../../stores/ui'
 import { useLibViewStore } from '../../stores/libview'
 import { useDownloadsStore } from '../../stores/downloads'
 import { officialSourceOf } from '../../library/sources'
@@ -20,6 +21,8 @@ const app = useAppStore()
 const campaign = useCampaignStore()
 const lib = useLibViewStore()
 const tab = ref('shelf')
+const ui = useUiStore()
+watch(() => ui.libraryTabRequest, (t) => { if (t) { tab.value = t; ui.libraryTabRequest = null } }, { immediate: true })
 
 function reload(): void {
   if (app.booted) void lib.refresh(app.svc())

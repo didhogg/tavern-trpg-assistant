@@ -14,6 +14,8 @@ export const useUiStore = defineStore('ui', () => {
   /** 结算内核正在开机（刷新后头几秒）：人物页页头显示「规则准备中」，改动排队、准备好马上生效（P7-7 ⑦）。 */
   const rulesStarting = ref(false)
   const page = ref<PageId>('home')
+  /** 从别处（例：地图页添加地图的「去下载」）要求库页打开哪一页；库页读到后清掉。 */
+  const libraryTabRequest = ref<'shelf' | 'mine' | 'download' | null>(null)
   const diceOpen = ref(false)
   /** 主窗口现在的宽度档（MainWindow 量出来写进来）：库页弹窗（编辑器左右 / 上下两栏）按它排。 */
   const layout = ref<'wide' | 'mid' | 'narrow'>('wide')
@@ -28,5 +30,5 @@ export const useUiStore = defineStore('ui', () => {
     page.value = next
   }
 
-  return { windowOpen, windowMounted, rulesStarting, page, diceOpen, layout, go, leaveGuards }
+  return { windowOpen, windowMounted, rulesStarting, page, libraryTabRequest, diceOpen, layout, go, leaveGuards }
 })

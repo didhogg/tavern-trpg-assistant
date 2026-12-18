@@ -102,6 +102,16 @@ export function listingState(l: MapListing): { kind: 'rows' } | { kind: 'loading
   return { kind: 'none' }
 }
 
+/** 没有可选的图时是哪一种情况（设计 D16-E 六类）：整套资料没装 > 有读不出的本（取第一个）> 一本都没装 > 装了确无地图。有图 = null。 */
+export function emptyStateOf(l: MapListing, setMissing: boolean): { state: MapProblemState; message: string } | null {
+  if (l.rows.length) return null
+  if (setMissing) return { state: 'set-missing', message: '' }
+  const st = listingState(l)
+  if (st.kind === 'broken') return { state: st.outcome.state.state as MapProblemState, message: 'message' in st.outcome.state ? st.outcome.state.message : '' }
+  if (st.kind === 'none') return { state: l.total === 0 ? 'not-installed' : 'no-maps', message: '' }
+  return null
+}
+
 export type MapSortKey = 'name' | 'chapter'
 /** 排序：默认章节序号升序、同章按目录先后；点列头切名称 / 章节（key 空 = 默认）。 */
 export function sortRows(rows: readonly MapRow[], key: MapSortKey | null, dir: 'asc' | 'desc'): MapRow[] {

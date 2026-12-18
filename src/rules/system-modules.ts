@@ -176,6 +176,12 @@ export function mapLibraryTab(family: string | null | undefined, format: string 
   return !!spec && spec.modules.includes('map') && !!format && !!spec.mapSources?.some((m) => m.kind === 'library' && m.formats.includes(format))
 }
 
+/** 这个体系登记了资料库地图来源（不看战役当前的资料集格式）：资料集还没读出来时先按它决定页签④出不出现。 */
+export function familyHasLibraryMaps(family: string | null | undefined): boolean {
+  const spec = family ? REGISTRY[family] : null
+  return !!spec && spec.modules.includes('map') && !!spec.mapSources?.some((m) => m.kind === 'library')
+}
+
 /** 一个体系登记了的全部地图数据读取器。 */
 export const systemMapReaders = (family: string): readonly string[] => REGISTRY[family]?.mapSources?.flatMap((m) => m.dataReaders) ?? []
 /** 所有登记了地图来源的体系编号。 */

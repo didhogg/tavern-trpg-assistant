@@ -123,3 +123,26 @@ describe('体系登记不许漏（DND 5e）', () => {
     expect(tagged.map((r) => r.id)).toContain('5etools-maps')
   })
 })
+
+describe('页签④空态（设计 D16-E 六类分开）', async () => {
+  const { emptyStateOf, listingOf } = await import('../../src/library/map-view')
+  const { familyHasLibraryMaps } = await import('../../src/rules/system-modules')
+  const head = { id: 'X', name: 'X', source: 'X', parentSource: null }
+  const outcome = (state: Record<string, unknown>) => ({ prop: 'adventure' as const, corpus: 'X', name: 'X', state: state as never })
+  it('整套资料没装 → set-missing（优先于别的）', () => { expect(emptyStateOf(listingOf([]), true)?.state).toBe('set-missing') })
+  it('一本都没装 → not-installed；装了确无地图 → no-maps', () => {
+    expect(emptyStateOf(listingOf([]), false)?.state).toBe('not-installed')
+    expect(emptyStateOf(listingOf([outcome({ state: 'no-maps', head, maps: [] })]), false)?.state).toBe('no-maps')
+  })
+  it('未解析 / 未下载 / 读取失败各自分开，失败带原因', () => {
+    expect(emptyStateOf(listingOf([outcome({ state: 'not-parsed', message: 'm', maps: [] })]), false)?.state).toBe('not-parsed')
+    expect(emptyStateOf(listingOf([outcome({ state: 'not-installed', message: 'm', maps: [] })]), false)?.state).toBe('not-installed')
+    expect(emptyStateOf(listingOf([outcome({ state: 'failed', message: '坏了', maps: [] })]), false)).toEqual({ state: 'failed', message: '坏了' })
+  })
+  it('有图 = 没有空态；页签④按体系登记：dnd5e 有、别的体系没有', () => {
+    expect(emptyStateOf(listingOf([outcome({ state: 'ok', head, maps: [{ imageType: 'map', ref: {}, chapters: [], regions: [], key: 'k' }] })]), false)).toBeNull()
+    expect(familyHasLibraryMaps('dnd5e')).toBe(true)
+    expect(familyHasLibraryMaps('coc7')).toBe(false)
+    expect(familyHasLibraryMaps(null)).toBe(false)
+  })
+})

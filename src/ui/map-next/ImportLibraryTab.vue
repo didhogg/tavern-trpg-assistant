@@ -5,8 +5,10 @@
 //   从【库】带预选进来（态 B）只显示预选那几张，[更改所选] 才展开完整选择。
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { atlasesOf, scenesIn } from '../../core/map/atlas'
-import { matchRows, type MapListing, type MapRow } from '../../library/map-view'
+import { emptyStateOf, matchRows, stateText, type MapListing, type MapRow } from '../../library/map-view'
 import { officialSourceOf } from '../../library/sources'
+import { useAppStore } from '../../stores/app'
+import { useCampaignStore } from '../../stores/campaign'
 import { useLibViewStore } from '../../stores/libview'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
@@ -20,6 +22,8 @@ import type { AddIntent } from './import-flow'
 
 const props = defineProps<{ intent: AddIntent }>()
 const map = useMapStore()
+const app = useAppStore()
+const campaign = useCampaignStore()
 const lib = useLibViewStore()
 const modal = useModalStore()
 const toast = useToastStore()
@@ -52,10 +56,11 @@ let fullLoaded = false
 async function loadFull(): Promise<void> {
   if (fullLoaded) return
   loadError.value = ''
+  const codeSet = lib.campaignLib?.codeSet
+  // 刷新后直接从地图页进来：本战役的资料库设置还在读（AddMapPage 打开时补读），读完由下面的 watch 再来；读不出来才报错
+  if (!codeSet) { if (!lib.loading) loadError.value = lib.error ? `读取本战役的资料库设置失败：${lib.error}` : '还没有读到本战役的资料库'; return }
   fullLoading.value = true
   try {
-    const codeSet = lib.campaignLib?.codeSet
-    if (!codeSet) throw new Error('还没有读到本战役的资料库')
     listing.value = await loadSetListing(map, officialSourceOf(codeSet).id)
     fullLoaded = true
   } catch (e) { console.error('[trpg-assistant] 读取资料库地图失败', e); loadError.value = e instanceof Error ? e.message : String(e) } finally { fullLoading.value = false }
@@ -67,7 +72,7 @@ async function loadPicked(): Promise<void> {
     listing.value = await loadPackListing(map, readers, () => undefined, () => true)
   } catch (e) { console.error('[trpg-assistant] 读取预选地图目录失败', e); loadError.value = e instanceof Error ? e.message : String(e) }
 }
-const load = (): Promise<void> => (pre.value && !expanded.value ? loadPicked() : loadFull())
+const load = (): Promise<void> => { if (!(pre.value && !expanded.value)) { fullLoaded = false; if (!lib.campaignLib && !lib.loading) void lib.load(app.svc(), campaign.owner?.ownerKey ?? null) } return pre.value && !expanded.value ? loadPicked() : loadFull() }
 watch(expanded, (on) => {
   if (!on) return
   const first = pre.value?.picks[0]
@@ -80,10 +85,17 @@ onMounted(async () => {
     for (const pick of pre.value.picks) for (const r of rowsOf(pick)) { picked.value.add(r.key); withPlayer.value[r.key] = true }
     picked.value = new Set(picked.value)
     await markUsed()
-  } else if (options.value[0]) corpusChoice.value = options.value[0].value
+  }
 })
+// 资料库设置读出来（或读失败）后再来读目录；预选进来只读预选那几本，不等它
+watch(() => [lib.campaignLib, lib.loading] as const, () => { if (!fullLoaded && !fullLoading.value && !(pre.value && !expanded.value)) void loadFull() })
 onBeforeUnmount(() => ctl?.abort())
 
+// 没有可选的图时按原因分开说（设计 D16-E 文案表）：资料没装 / 这本没下载 / 没整理完 / 读取失败 / 确无地图；列表有图但被筛光了才写「没有符合的地图」
+const emptyView = computed(() => (listing.value ? emptyStateOf(listing.value, lib.officialMissing && !(pre.value && !expanded.value)) : null))
+const emptyText = computed(() => (emptyView.value ? stateText(emptyView.value.state, emptyView.value.message) : null))
+/** 「去下载 / 去重新安装」：回【库】的下载页（设计 D16-E：资料没装跳下载页；这本没下载 / 没整理完在这里没有具体的包可指，同样去下载页补装）。 */
+function goDownload(): void { modal.close(true); ui.libraryTabRequest = 'download'; ui.go('library') }
 const allRows = computed(() => listing.value?.rows ?? [])
 const rowsOf = (pick: MapPick): MapRow[] => allRows.value.filter((r) => r.map.ref.prop === pick.prop && r.map.ref.corpus === pick.corpus && pick.maps.includes(r.map.ref.map))
 const corpusKey = (r: MapRow): string => `${r.map.ref.prop}:${r.map.ref.corpus}`
@@ -92,6 +104,7 @@ const options = computed(() => {
   for (const r of allRows.value) { const k = corpusKey(r); const e = m.get(k) ?? { value: k, label: '', n: 0 }; e.n++; e.label = `${r.corpusName}（${r.map.ref.prop === 'adventure' ? '冒险' : '书'} · ${e.n} 图）`; m.set(k, e) }
   return [...m.values()]
 })
+watch(options, (o) => { if (!pre.value && !corpusChoice.value && o[0]) corpusChoice.value = o[0].value }, { immediate: true })
 const chapterOptions = computed(() => {
   const seen = new Map<number, string>()
   for (const r of allRows.value) if (corpusKey(r) === corpusChoice.value && !seen.has(r.chapterIx)) seen.set(r.chapterIx, r.chapterName)
@@ -197,7 +210,14 @@ const gotoImported = (): void => { if (result.value) finish(result.value) }
             <small class="lib-muted">{{ r.chapterName }}{{ r.regions ? ` · ${r.regions} 区块` : '' }}{{ r.players.length ? ' · 含玩家版' : '' }}</small>
             <label v-if="r.players.length && picked.has(r.key)" class="mn-importlib__player"><input type="checkbox" :checked="withPlayer[r.key] !== false" @change="withPlayer[r.key] = ($event.target as HTMLInputElement).checked" /> 同时导入玩家版（{{ r.name }} · 玩家版）</label>
           </div>
-          <div v-if="!shownRows.length" class="lib-state"><h3>{{ options.length ? '没有符合的地图' : '已装的资料里没有收录地图' }}</h3></div>
+          <div v-if="!shownRows.length" class="lib-state" data-testid="lib-state" :data-state="emptyView?.state ?? 'filtered'">
+            <template v-if="emptyText">
+              <h3>{{ emptyText.title }}</h3><p class="lib-muted">{{ emptyText.body }}</p>
+              <button v-if="emptyText.action === 'retry'" class="trpg-btn" type="button" data-testid="lib-state-retry" @click="load"><Icon name="arrow-clockwise" :size="14" />重试</button>
+              <button v-else-if="emptyText.action" class="trpg-btn" type="button" data-testid="lib-state-go" @click="goDownload">{{ emptyText.action === 'download' ? '去下载' : '去重新安装' }}</button>
+            </template>
+            <h3 v-else>没有符合的地图</h3>
+          </div>
         </div>
         <div class="mn-importlib__target">
           <SelectField v-model="atlasChoice" label="放到地图集" :options="atlasOptions" :selected-label="labelOf(atlasChoice, atlasOptions)" data-testid="lib-atlas" />
