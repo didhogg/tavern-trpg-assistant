@@ -5,6 +5,7 @@ import type { Issue } from '../kit/IssuePopover.vue'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
 import { useMapNav } from './nav'
+import { openAlign } from './open-b2'
 import { openSettings } from './open-settings'
 import { openRecover } from './open-recover'
 
@@ -16,7 +17,7 @@ export function useTreeIssues() {
   function levelIssues(scene: string, level: string, levelName: string): Issue[] {
     const out: Issue[] = []
     const bad = map.mismatchLevels.get(scene)?.get(level) ?? []
-    if (bad.length) out.push({ text: `层级「${levelName}」有 ${bad.length} 份数据位置没有对齐：${bad.map((b) => `「${b.name}」`).join('')}的坐标与当前底图对不上，暂时不能在画布显示。`, actions: [{ label: '查看文件与数据…', testid: 'map-issue-files', run: () => openSettings({ scene, level, tab: 'files' }) }] })
+    if (bad.length) out.push({ text: `层级「${levelName}」有 ${bad.length} 份数据位置没有对齐：${bad.map((b) => `「${b.name}」`).join('')}的坐标与当前底图对不上，暂时不能在画布显示。`, actions: [{ label: '手动对齐位置…', testid: 'map-issue-align', run: () => openAlign(scene, level) }, { label: '查看文件与数据…', testid: 'map-issue-files', run: () => openSettings({ scene, level, tab: 'files' }) }] })
     const need = [...map.sourceErrors.entries()].filter(([id, e]) => e.needsBuild && map.mapSources.some((s) => s.id === id && s.uses.some((u) => u.scene === scene && (!u.level || u.level === level))))
     if (need.length) out.push({ text: '这一层的原始数据需要重新读取后才能在画布显示。', actions: [{ label: '重新读取数据', testid: 'map-issue-rebuild', run: () => { void rebuild(need.map(([id]) => id)) } }] })
     const f = nav.failureOf(scene, level)

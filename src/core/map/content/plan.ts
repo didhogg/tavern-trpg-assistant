@@ -4,7 +4,8 @@
 //   分配了才存：没被分配到任何地图 / 层级（或笔记库）的来源不写存档，它这一批新存的原件字节也清掉（stores/map-import.ts）。
 //   自动解析只按文件自己写明的关系（UVTT 一份一张图、FVTT 场景自己的层级与底图、配准旁件、工程依赖）和用户选的入口（新建 / 放进已有图）排，不按文件名、文件夹名猜。
 import { atlasesOf, atlasOfScene } from '../atlas'
-import { MAP_FLAG, levelsOf, parentOf, type MapView, type SceneData } from '../data'
+import { MAP_FLAG, levelHasBase, levelsOf, parentOf, type MapView, type SceneData } from '../data'
+import { versionBlocker } from '../versions'
 import { libraryFlagHas } from '../../../library/map-identity'
 import { treeOf, type TreeNode } from '../tree'
 import { placementOf, type ImportAnalysis } from './import'
@@ -39,6 +40,8 @@ export type PlanPut =
   | { source: string; as: 'data'; map: Ref; level: Ref | null }
   /** 图片当一张已有图的已有层级的底图（原来有底图 = 换掉）。 */
   | { source: string; as: 'base'; map: { id: string }; level: { id: string } }
+  /** 图片放到一张已有图的已有层级上：当作玩家版 / 当作新版本（P8-4 B1-1；不另记来源用途，图只存进图片表，和换文件窗里的玩家版 / 版本同一种存法）。 */
+  | { source: string; as: 'extra'; kind: 'player' | 'version'; map: { id: string }; level: { id: string } }
   /** FVTT 日志进笔记库。 */
   | { source: string; as: 'notes' }
   /** FVTT 来源里一个场景是另一张图的玩家版（作者 mapParent）：它的底图写进那张图第一层的玩家版字段，不单建一张图。 */
@@ -245,6 +248,15 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
       if (!(isKey(put.map) ? pMaps.has(put.map.key) : scenes.has(put.map.id))) out.push(`${what}的玩家版要放的地图不存在`)
       continue
     }
+    if (put.as === 'extra') {
+      if (!images.has(d.id)) { out.push(`${what}不是能当${put.kind === 'player' ? '玩家版' : '版本'}的图片`); continue }
+      const s = scenes.get(put.map.id)
+      const lv = s ? levelsOf(s).find((x) => x._id === put.level.id) : undefined
+      if (!s || !lv) { out.push(`${what}要放的层级不存在`); continue }
+      if (put.kind === 'version') { const why = versionBlocker(lv); if (why) out.push(`${what}：${why}`) }
+      else if (!levelHasBase(lv)) out.push(`${what}：这一层还没有底图，不能先放玩家版`)
+      continue
+    }
     if (put.as === 'base') {
       if (!images.has(d.id)) { out.push(`${what}不是能当底图的图片`); continue }
       const s = scenes.get(put.map.id)
@@ -306,7 +318,7 @@ export function planView(a: ImportAnalysis, plan: ImportPlan, view: MapView): Pl
   const add = (id: string, x: Placed): void => { placedOf.set(id, [...(placedOf.get(id) ?? []), x]) }
   for (const m of plan.maps) if (m.fvtt) add(m.fvtt.source, { as: 'map', map: { key: m.key } })
   for (const l of plan.levels) { const id = l.base ?? l.uvtt; if (id) add(id, { as: 'level', map: l.map, level: { key: l.key } }) }
-  for (const put of plan.puts) add(put.source, put.as === 'notes' ? { as: 'notes' } : put.as === 'player' ? { as: 'map', map: put.map } : put.as === 'base' ? { as: 'base', map: put.map, level: put.level } : { as: 'data', map: put.map, level: put.level })
+  for (const put of plan.puts) add(put.source, put.as === 'notes' ? { as: 'notes' } : put.as === 'extra' ? { as: 'base', map: put.map, level: put.level } : put.as === 'player' ? { as: 'map', map: put.map } : put.as === 'base' ? { as: 'base', map: put.map, level: put.level } : { as: 'data', map: put.map, level: put.level })
   const top = a.docs.filter((d) => !d.parent)
   const files: PlanFile[] = top.map((d) => ({ source: d.id, name: d.name, reader: d.reader, category: cat(d.id), deps: [...d.deps, ...a.docs.filter((x) => x.parent === d.id).map((x) => x.entry)], placed: placedOf.get(d.id) ?? [] }))
   // 右边：已有的图 + 待建的图，按同一份树逻辑（tree.ts treeOf）排
@@ -314,7 +326,7 @@ export function planView(a: ImportAnalysis, plan: ImportPlan, view: MapView): Pl
   const levelView = (map: Ref) => (l: PlanLevel): PlanLevelView => ({ ref: { key: l.key }, name: l.name, pending: !l.native, base: l.base ?? null, uvtt: l.uvtt ?? null, native: l.native ?? null, data: dataOn(map, { key: l.key }) })
   const existing = (s: SceneData): PlanMapView => {
     const ref = { id: s._id }
-    const own = levelsOf(s).map((l): PlanLevelView => ({ ref: { id: l._id }, name: l.name ?? '', pending: false, base: plan.puts.find((x) => x.as === 'base' && x.map.id === s._id && x.level.id === l._id)?.source ?? null, uvtt: null, native: null, data: dataOn(ref, { id: l._id }) }))
+    const own = levelsOf(s).map((l): PlanLevelView => ({ ref: { id: l._id }, name: l.name ?? '', pending: false, base: plan.puts.find((x) => (x.as === 'base' || x.as === 'extra') && x.map.id === s._id && x.level.id === l._id)?.source ?? null, uvtt: null, native: null, data: dataOn(ref, { id: l._id }) }))
     return { id: refStr(ref), parent: parentOf(s) ? `id:${parentOf(s)}` : null, name: s.name, ref, pending: false, fvtt: null, levels: [...own, ...plan.levels.filter((l) => !isKey(l.map) && l.map.id === s._id).map(levelView(ref))], data: dataOn(ref, null) }
   }
   const pending = (m: PlanMap): PlanMapView => {

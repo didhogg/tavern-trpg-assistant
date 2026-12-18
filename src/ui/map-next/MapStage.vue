@@ -13,6 +13,7 @@ import MapCanvas from './MapCanvas.vue'
 import MapCard from './MapCard.vue'
 import MapFloorStrip from './MapFloorStrip.vue'
 import MapNotices from './MapNotices.vue'
+import AlignGuideBar from './AlignGuideBar.vue'
 import { useMapNav } from './nav'
 import MapToolPill from './MapToolPill.vue'
 import VersionMenu from './VersionMenu.vue'
@@ -79,6 +80,7 @@ const zoomBtns = computed(() => [
     <MapCanvas v-if="canvasOn && map.current && map.level" :key="map.current._id" ref="canvas" :scene="map.current" :level="map.level" @zoom="zoom = $event" @phase="phase = $event" />
     <MapToolPill :collapsed="toolCollapsed" :narrow="tier === 'narrow'" @toggle="$emit('toggleTools')" />
     <MapNotices v-if="canvasOn" />
+    <AlignGuideBar />
     <div class="mn-zoom" data-testid="map-zoom">
       <button v-for="z in zoomBtns" :key="z.label" class="mn-zoom__btn" type="button" :disabled="!z.on" :title="noBase ? NO_BASE_TIP : z.label" :aria-label="z.label" :data-testid="`map-zoom-${z.icon}`" @click="z.run()"><Icon :name="z.icon" :size="16" /></button>
     </div>

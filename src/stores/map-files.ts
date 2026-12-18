@@ -1,0 +1,349 @@
+// 文件放在哪里 + 对齐位置 + 数据表（P8-4 4B，store 一侧；规则和纯函数见 core/map/file-ops.ts、file-replace.ts、georef.ts）。
+//   每个会改存档的动作都是：写之前留一份地图块快照 → 纯函数算出新的地图块 → 逐张交官方类洗 → 一次写入 → 6 秒提示条带 [撤销]（整块原样换回）。
+//   失败什么都不写；换文件失败时这一批新存的原件字节清掉。
+import type { ComputedRef, ShallowRef } from 'vue'
+import { levelsOf, type LevelData, type SceneData } from '../core/map/data'
+import { fileFacts, fileRefOf, placeText, putBlocker, putFile, removeBlocker, removeFile, rowKindOf, versionIdOf, type RowKind, type FileFacts, type FileRef, type Place, type PutMode, type PutTarget } from '../core/map/file-ops'
+import { defaultDecisions, planReplace, replaceData, type Decisions, type NewItem, type OldItem, type ReplacePlan } from '../core/map/file-replace'
+import { georefFromPoints, georefFromRanges, readGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
+import { placementOf, type ImportAnalysis } from '../core/map/content/import'
+import { MAP_FLAG, pluginFlags } from '../core/map/data'
+import { nameFieldOf, parseSourceLayerId, type LoadedSource } from '../core/map/content/views'
+import { useKeyOf, type SourceDoc } from '../core/map/sources/records'
+import type { MapContentService } from '../core/map/content/service'
+import { boundsOf } from '../core/map/layers'
+import type { Feature } from 'geojson'
+import type { MapLayer } from '../core/map/layers'
+import type { useMapImport, PlaceFileTarget } from './map-import'
+import type { Feat } from './map-sources'
+import { useToastStore } from './toast'
+
+type Doc = Record<string, unknown>
+const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
+
+interface Deps {
+  raw: ComputedRef<unknown>
+  readOnly: ComputedRef<boolean>
+  write: (fn: (map: unknown) => Record<string, unknown>) => void
+  /** 把改过的几张图逐张交官方类洗。 */
+  settle: (map: Record<string, unknown>, ids: readonly string[]) => Promise<Record<string, unknown>>
+  addLevel: (id: string) => Promise<string>
+  renameLevel: (id: string, levelId: string, name: string) => Promise<void>
+  sceneOrThrow: (id: string) => SceneData
+  setLevelGeoref: (id: string, levelId: string, g: Georef | null) => Promise<void>
+  ensureSources: (id: string) => Promise<void>
+  importApi: ReturnType<typeof useMapImport>
+  svc: () => MapContentService | undefined
+  loadedSources: () => ReadonlyMap<string, LoadedSource>
+  sources: () => readonly SourceDoc[]
+  allLayers: ComputedRef<MapLayer[]>
+  sourcePage: (layerId: string, offset: number, limit: number) => Promise<Feat[]>
+  openCatalog: (scene: string) => Promise<void>
+  dataExtent: (layerIds: readonly string[]) => Promise<{ minX: number; minY: number; maxX: number; maxY: number } | null>
+  setSpatial: (layerIds: readonly string[], change: { coords?: 'data' | 'pixel' | undefined }) => void
+  /** 对齐预览（不写存档）：当前层的配准暂时换成这一份，画布按它画；null = 没有预览。map.ts 的当前楼层读它。 */
+  preview: ShallowRef<AlignPreview | null>
+  guide: ShallowRef<Guide | null>
+}
+export interface AlignPreview { scene: string; level: string; georef: Georef | null }
+
+/**
+ * 画布顶部的引导条（设计 B0 规则 10；对点选点、预览对齐、读数值点选共用）：窗口先收起，画布顶部出这一条，做完或取消回到原窗口，已填内容都在。
+ * pick 给了 = 画布上点一下就把场景像素位置交给它（引导条期间其他工具暂停，队伍可见不可拖）。
+ */
+export interface Guide {
+  kind: 'pick' | 'preview' | 'read'
+  /** 一句话说明（「对点校准 · 第 3 组：先点底图上的位置」「正在预览对齐结果，还没保存 · 平均误差 2.6 像素」）。 */
+  text: string
+  /** 画布上点一下：交回场景像素位置。 */
+  pick?: (p: { x: number; y: number }) => void
+  /** 撤销 / 重做（画布上点的点）；不给 = 不显示这两个钮。 */
+  undo?: { can: () => boolean; run: () => void }
+  redo?: { can: () => boolean; run: () => void }
+  /** 右边的按钮：done = 完成 / 应用对齐（主），cancel = 取消 / 返回调整。 */
+  done?: { label: string; disabled?: () => boolean; run: () => void }
+  cancel?: { label: string; run: () => void }
+}
+
+const clone = <T>(v: T): T => structuredClone(v)
+
+/** 换文件窗里要用的一次分析结果（确认前不写任何东西；取消 / 失败 = 这批新存的原件清掉）。 */
+export interface ReplaceDraft {
+  id: number
+  kind: 'data' | 'image'
+  analysis: ImportAnalysis
+  fileName: string
+  /** 旧文件 / 新文件的显示名。 */
+  oldName: string
+  newName: string
+  plan: ReplacePlan | null
+  decisions: Decisions
+  /** 图片：新旧尺寸。 */
+  size: { from: { width: number; height: number } | null; to: { width: number; height: number } | null } | null
+  /** 数据：新文件有哪些子层、新旧坐标范围是不是对得上（黄色提醒）。 */
+  coordsChanged: boolean
+}
+
+export function useMapFiles(d: Deps) {
+  const toast = useToastStore()
+  const writable = (what: string): void => { if (d.readOnly.value) throw new Error(`只读模式下无法${what}（另一个窗口正在使用助手）`) }
+  const snapshotOf = (): Record<string, unknown> => clone(d.raw.value) as Record<string, unknown>
+  const undo = (msg: string, snapshot: Record<string, unknown>, after?: () => void): void => {
+    toast.undoable(msg, () => { if (d.readOnly.value) return; try { d.write(() => snapshot); after?.() } catch (e) { toast.error(`撤销没成功：${e instanceof Error ? e.message : String(e)}`) } })
+  }
+  const place = (p: Place): string => placeText(d.raw.value, p)
+
+  // ───────── 放到哪 ─────────
+  /** 这一步做不了的原因（确认窗里直接显示）；能 = null。 */
+  function blockerOf(key: string, at: Place, to: PutTarget, mode: PutMode): string | null {
+    const ref = fileRefOf(key)
+    if (!ref) return '认不出这一行是什么文件'
+    return putBlocker(d.raw.value, ref, at, to, mode)
+  }
+  /** 移到 / 同时放到：一次写入，一步撤销。as = 'level' 时先建出新楼层。 */
+  async function putTo(key: string, at: Place, to: PutTarget, mode: PutMode, name: string): Promise<{ scene: string; level: string | null }> {
+    writable(mode === 'move' ? '移动文件' : '放置文件')
+    const ref = fileRefOf(key)
+    if (!ref) throw new Error('认不出这一行是什么文件')
+    const snapshot = snapshotOf()
+    let target = to
+    try {
+      if (to.as === 'level') {
+        const why = putBlocker(d.raw.value, ref, at, to, mode)
+        if (why) throw new Error(why)
+        const lv = await d.addLevel(to.scene)
+        const stem = name.replace(/\.[^.]+$/, '').trim()
+        if (stem) await d.renameLevel(to.scene, lv, stem)
+        target = { scene: to.scene, level: lv, as: 'base' }
+      }
+      const next = putFile(d.raw.value, ref, at, target, mode, name)
+      const settled = await d.settle(next as Record<string, unknown>, [...new Set([at.scene, target.scene])])
+      d.write(() => settled)
+    } catch (e) {
+      d.write(() => snapshot)
+      throw e
+    }
+    void d.ensureSources(target.scene)
+    const where = place({ scene: target.scene, level: target.level })
+    undo(mode === 'move' ? `已把「${name}」移到「${where}」` : `已把「${name}」同时放到「${where}」`, snapshot)
+    return { scene: target.scene, level: target.level }
+  }
+
+  // ───────── 从这一层移除 ─────────
+  const rowKindOfKey = (key: string, at: Place): RowKind => { const ref = fileRefOf(key); return ref ? rowKindOf(d.raw.value, ref, at) : 'data' }
+  const removeBlockerOf = (key: string, at: Place): string | null => { const ref = fileRefOf(key); return ref ? removeBlocker(d.raw.value, ref, at) : '认不出这一行是什么文件' }
+  const factsOf = (key: string): FileFacts => { const ref = fileRefOf(key); return ref ? fileFacts(d.raw.value, ref) : { others: [], last: true, edited: 0 } }
+  async function removeFrom(key: string, at: Place, name: string): Promise<void> {
+    writable('移除文件')
+    const ref = fileRefOf(key)
+    if (!ref) throw new Error('认不出这一行是什么文件')
+    const snapshot = snapshotOf()
+    try {
+      const next = removeFile(d.raw.value, ref, at)
+      const settled = await d.settle(next as Record<string, unknown>, [at.scene])
+      d.write(() => settled)
+    } catch (e) { d.write(() => snapshot); throw e }
+    undo(`已从「${place(at)}」移除「${name}」（文件没有删除）`, snapshot)
+  }
+
+  // ───────── 换成别的文件 ─────────
+  let draftSeq = 0
+  const drafts = new Map<number, ReplaceDraft & { ref: FileRef; at: Place; source?: { old: SourceDoc; use: string }; items: string[] }>()
+
+  /** 子层的尺寸签名：栅格 = 宽×高；矢量 = 外框取整（读取器报了就用它的，没报就读这一层的对象自己算）；读不出 = null（读不出就证明不了一致，不自动接）。 */
+  async function sizeSig(l: LoadedSource | undefined, it: { key: string; kind: string; detail: Record<string, unknown> }): Promise<string | null> {
+    const size = it.detail.size
+    if (Array.isArray(size) && size.length >= 2 && size.every((n) => typeof n === 'number')) return `${size[0]}x${size[1]}`
+    const g = Array.isArray(it.detail.geometryFields) ? it.detail.geometryFields as Array<{ extent?: unknown }> : []
+    const e = g.map((x) => x.extent).find((x): x is number[] => Array.isArray(x) && x.length >= 4 && x.every((n) => typeof n === 'number'))
+    const round = (a: readonly number[]): string => a.slice(0, 4).map((n) => Math.round(n * 1000) / 1000).join(',')
+    if (e) return round(e)
+    if (!l || !d.svc() || it.kind === 'raster') return null
+    const full = await d.svc()!.withItem(l, it.key)
+    const b = boundsOf((full.objects.get(it.key) ?? []).map((o) => (o.value as { geometry?: Feature['geometry'] } | null)).filter((v): v is { geometry: Feature['geometry'] } => !!v?.geometry).map((v) => ({ geometry: v.geometry })) as never)
+    return b ? round([b.minX, b.minY, b.maxX, b.maxY]) : null
+  }
+  const objectName = (f: { id: string; properties?: Record<string, unknown> }, field: string | undefined): string => {
+    const v = f.properties?.[field ?? 'name']
+    return typeof v === 'string' && v ? v : f.id
+  }
+
+  /**
+   * 换文件第一步：把新文件读进来（只读，不写存档），对号，交给确认窗。
+   * 数据文件：只认作者编号 + 尺寸都一致的自动接上；图片：只比尺寸。
+   */
+  async function prepareReplace(key: string, at: Place, file: File, oldName: string): Promise<ReplaceDraft> {
+    writable('换文件')
+    const ref = fileRefOf(key)
+    if (!ref) throw new Error('认不出这一行是什么文件')
+    const a = await d.importApi.analyzeFiles([{ path: file.name, file }])
+    const id = ++draftSeq
+    try {
+      if (ref.kind === 'layer') throw new Error('旧版导入或手画的数据不能换文件')
+      const isImage = ref.kind !== 'source' || sourceUse(ref)?.as === 'base'
+      if (isImage) {
+        const img = placementOf(a).levels[0]
+        if (!img) { const st = a.states[0]; throw new Error(st && !st.read.ok ? `「${file.name}」${st.read.reason}` : `「${file.name}」不是能当底图显示的图片`) }
+        const sc = d.sceneOrThrow(at.scene)
+        const draft: ReplaceDraft & { ref: FileRef; at: Place; items: string[] } = { id, kind: 'image', analysis: a, fileName: file.name, oldName, newName: file.name, plan: null, decisions: {}, size: { from: sc.width && sc.height ? { width: sc.width, height: sc.height } : null, to: { width: img.image.width, height: img.image.height } }, coordsChanged: false, ref, at, items: [] }
+        drafts.set(id, draft)
+        return draft
+      }
+      const top = a.docs.filter((x) => !x.parent)
+      if (top.length !== 1) throw new Error(`这次选的文件读出了 ${top.length} 份，一次只能换成一份文件`)
+      const p = placementOf(a)
+      if (p.levels.some((x) => x.source === top[0]!.id) || p.scenes.includes(top[0]!.id) || p.journal.includes(top[0]!.id)) throw new Error(`「${file.name}」是底图、场景或日志，不能换成数据文件`)
+      const old = d.sources().find((s) => s.id === ref.source)!
+      const oldLoaded = d.loadedSources().get(old.id)
+      const loaded = a.loaded[top[0]!.id]
+      const newItems: NewItem[] = []
+      const editedItems = new Set(Object.keys(old.edits ?? {}).map((k) => { try { return (JSON.parse(k) as string[])[0]! } catch { return '' } }))
+      for (const it of loaded?.items.filter((x) => x.family === 'data') ?? []) {
+        let objects: Array<{ id: string; name: string }> = []
+        if (editedItems.has(it.key) && loaded && d.svc()) {
+          const l = await d.svc()!.withItem(loaded, it.key)
+          const field = nameFieldOf(top[0]!, it)
+          objects = (l.objects.get(it.key) ?? []).map((o) => { const v = o.value as { properties?: Record<string, unknown> } | null; return { id: o.id, name: objectName({ id: o.id, ...(v?.properties ? { properties: v.properties } : {}) }, field) } })
+        }
+        newItems.push({ key: it.key, kind: it.kind, size: editedItems.has(it.key) || it.kind === 'raster' ? await sizeSig(loaded, it) : null, objects })
+      }
+      const oldItems: OldItem[] = []
+      for (const it of (oldLoaded?.items ?? []).filter((x) => x.family === 'data')) oldItems.push({ key: it.key, kind: it.kind, size: editedItems.has(it.key) || it.kind === 'raster' ? await sizeSig(oldLoaded, it) : null })
+      const names: Record<string, string> = {}
+      for (const k of Object.keys(old.edits ?? {})) {
+        try {
+          const [item, oid] = JSON.parse(k) as string[]
+          const layer = d.allLayers.value.find((l) => { const q = parseSourceLayerId(l.id); return q?.source === old.id && q.item === item && q.use === ref.use })
+          const f = layer ? (await d.sourcePage(layer.id, 0, 1e9)).find((x) => x.id === oid) : null
+          if (f) names[k] = objectName(f as never, layer?.fields.name)
+        } catch { /* 读不出名字就用编号 */ }
+      }
+      const plan = planReplace({ edits: old.edits, items: oldItems, names }, newItems)
+      const draft: ReplaceDraft & { ref: FileRef; at: Place; items: string[] } = { id, kind: 'data', analysis: a, fileName: file.name, oldName, newName: file.name, plan, decisions: defaultDecisions(plan), size: null, coordsChanged: plan.resized.length > 0, ref, at, items: newItems.map((x) => x.key) }
+      drafts.set(id, draft)
+      return draft
+    } catch (e) { await d.importApi.discardAnalysis(a).catch((err: unknown) => console.warn('[trpg-assistant] 清理没用上的文件没成功', err)); throw e }
+  }
+  const sourceUse = (ref: { source: string; use: string }) => d.sources().find((s) => s.id === ref.source)?.uses.find((u) => useKeyOf(u) === ref.use)
+
+  /** 换文件第二步：写入（一次写入，一步撤销）。失败 = 地图退回、原件清掉、窗口不关（再点就是重试）。 */
+  async function commitReplace(draftId: number, decisions: Decisions): Promise<void> {
+    writable('换文件')
+    const dr = drafts.get(draftId)
+    if (!dr) throw new Error('这次换文件已经取消了')
+    const snapshot = snapshotOf()
+    const ref = dr.ref
+    try {
+      if (dr.kind === 'image') {
+        const vid = versionIdOf(d.raw.value, ref, dr.at)
+        const t: PlaceFileTarget = ref.kind === 'player' ? { scene: dr.at.scene, level: dr.at.level, as: 'player', ...(ref.version ? { version: ref.version } : {}) }
+          : vid ? { scene: dr.at.scene, level: dr.at.level, as: 'base', version: vid }
+            : { scene: dr.at.scene, level: dr.at.level, as: 'base' }
+        await d.importApi.placeAnalyzedImage(dr.analysis, dr.fileName, t)
+      } else {
+        if (ref.kind !== 'source') throw new Error('这一行不能换数据文件')
+        const a = dr.analysis
+        const docs = a.docs.map((x) => ({ ...x, uses: [] })) as SourceDoc[]
+        const next = replaceData(d.raw.value, ref, docs, dr.plan!, decisions, dr.items)
+        d.write(() => next)
+      }
+    } catch (e) {
+      d.write(() => snapshot)
+      await d.importApi.discardAnalysis(dr.analysis).catch((err: unknown) => console.warn('[trpg-assistant] 清理没用上的文件没成功', err))
+      throw e
+    }
+    drafts.delete(draftId)
+    void d.ensureSources(dr.at.scene)
+    undo(`已把「${dr.oldName}」换成「${dr.newName}」（${place(dr.at)}）`, snapshot)
+  }
+  /** 不换掉旧的：把新文件同时放到这一处（两份都留）。数据 = 再挂一份；图片 = 加成新版本（整图共用 = 新楼层）。 */
+  async function commitAlso(draftId: number): Promise<void> {
+    writable('放置文件')
+    const dr = drafts.get(draftId)
+    if (!dr) throw new Error('这次换文件已经取消了')
+    const snapshot = snapshotOf()
+    try {
+      if (dr.kind === 'data') {
+        const top = dr.analysis.docs.filter((x) => !x.parent)
+        await d.importApi.placePlan(dr.analysis, { atlases: [], maps: [], levels: [], puts: top.map((t) => ({ source: t.id, as: 'data' as const, map: { id: dr.at.scene }, level: dr.at.level ? { id: dr.at.level } : null })) }, { open: false })
+      } else {
+        await d.importApi.placeAnalyzedImage(dr.analysis, dr.fileName, dr.at.level ? { scene: dr.at.scene, level: dr.at.level, as: 'version' } : { scene: dr.at.scene, level: null, as: 'add' })
+      }
+    } catch (e) {
+      d.write(() => snapshot)
+      await d.importApi.discardAnalysis(dr.analysis).catch((err: unknown) => console.warn('[trpg-assistant] 清理没用上的文件没成功', err))
+      throw e
+    }
+    drafts.delete(draftId)
+    void d.ensureSources(dr.at.scene)
+    undo(`已把「${dr.newName}」同时放到「${place(dr.at)}」`, snapshot)
+  }
+  /** 取消换文件：这一批新存的原件清掉，什么都不留。 */
+  async function cancelReplace(draftId: number): Promise<void> {
+    const dr = drafts.get(draftId)
+    if (!dr) return
+    drafts.delete(draftId)
+    await d.importApi.discardAnalysis(dr.analysis)
+  }
+
+  // ───────── 对齐位置 ─────────
+  const alignPreview = d.preview
+  /** 这一层现在的对齐、受影响的数据、场景尺寸。 */
+  function alignInfo(scene: string, levelId: string): { georef: Georef | null; size: { width: number; height: number } | null; layers: Array<{ id: string; name: string; coords: 'data' | 'pixel' }>; levelName: string; sceneName: string } {
+    const sc = d.sceneOrThrow(scene)
+    const lv = levelsOf(sc).find((l) => l._id === levelId)
+    if (!lv) throw new Error('这一层不存在')
+    const layers = d.allLayers.value.filter((l) => l.scene === scene && (l.level === levelId || !l.level) && l.caps?.coords).map((l) => ({ id: l.id, name: l.name, coords: l.space === 'px' ? 'pixel' as const : 'data' as const }))
+    return { georef: readGeoref(pluginFlags(lv).georef), size: sc.width && sc.height ? { width: sc.width, height: sc.height } : null, layers, levelName: lv.name ?? '', sceneName: sc.name }
+  }
+  const dataExtentOf = (layerIds: readonly string[]) => d.dataExtent(layerIds)
+
+  type AlignInput =
+    | { method: 'range'; data: DataRect; px: PxRect; yDown: boolean; crs?: string }
+    | { method: 'points'; pairs: ReadonlyArray<{ px: { x: number; y: number }; data: { x: number; y: number } }>; crs?: string }
+  /** 算出这次对齐的配准（预览和真应用是同一次计算；不对就抛原因）。points 同时交回每个点的误差。 */
+  function alignResult(i: AlignInput): { georef: Georef; residuals: number[] } {
+    if (i.method === 'range') return { georef: georefFromRanges(i.data, i.px, i.yDown, i.crs), residuals: [] }
+    return georefFromPoints(i.pairs, i.crs)
+  }
+  /** 应用对齐：替换现有的（按原始坐标重算，不在原来的基础上再缩放）；一次写入，一步撤销。 */
+  async function applyAlign(scene: string, levelId: string, i: AlignInput): Promise<void> {
+    writable('对齐位置')
+    const { georef } = alignResult(i)
+    const snapshot = snapshotOf()
+    const info = alignInfo(scene, levelId)
+    try { await d.setLevelGeoref(scene, levelId, georef) } catch (e) { d.write(() => snapshot); throw e }
+    alignPreview.value = null
+    const n = info.layers.filter((l) => l.coords === 'data').length
+    undo(`已对齐「${info.levelName}」，${n} 份数据已按新位置显示`, snapshot)
+  }
+  /** 直接按底图位置：只改选中的这一份数据（其他数据不动）。 */
+  function applyPixel(scene: string, levelId: string, layerId: string): void {
+    writable('对齐位置')
+    const snapshot = snapshotOf()
+    const name = alignInfo(scene, levelId).layers.find((l) => l.id === layerId)?.name ?? '这份数据'
+    d.setSpatial([layerId], { coords: 'pixel' })
+    undo(`已让「${name}」直接按底图位置显示`, snapshot)
+  }
+  /** 清除对齐：数据回到对不上的状态，数据本身不删。 */
+  async function clearAlign(scene: string, levelId: string): Promise<void> {
+    writable('清除对齐')
+    const snapshot = snapshotOf()
+    const info = alignInfo(scene, levelId)
+    try { await d.setLevelGeoref(scene, levelId, null) } catch (e) { d.write(() => snapshot); throw e }
+    alignPreview.value = null
+    undo(`已清除「${info.levelName}」的对齐`, snapshot)
+  }
+  const setAlignPreview = (p: { scene: string; level: string; georef: Georef | null } | null): void => { alignPreview.value = p }
+  /** 预览用：把一层的配准换成预览里的那一份（当前层的 computed 用）。 */
+  function withPreview(scene: string, lv: LevelData | null): LevelData | null {
+    const p = alignPreview.value
+    if (!p || !lv || p.scene !== scene || p.level !== lv._id) return lv
+    const flags = isObject(lv.flags) ? lv.flags : {}
+    const mine: Doc = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as Doc : {}) }
+    if (p.georef) mine.georef = p.georef; else delete mine.georef
+    return { ...lv, flags: { ...flags, [MAP_FLAG]: mine } } as LevelData
+  }
+
+  return { blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place }
+}

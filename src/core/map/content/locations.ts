@@ -37,7 +37,7 @@ export async function reachFiles(loc: Exclude<SourceLocation, ServiceLocation>, 
   return (await reach(loc, access, signal)).inputs
 }
 async function reach(loc: Exclude<SourceLocation, ServiceLocation>, access: LocationAccess, signal?: AbortSignal): Promise<{ inputs: ImportInput[]; problems: string[] }> {
-  if (loc.kind === 'asset') throw new Error('本机资产库里的原件已在来源记录的原件表里，直接读，不用再取')
+  if (loc.kind === 'asset') throw new Error('本机资产库里的原始文件已在来源记录的原始文件表里，直接读，不用再取')
   const where = shownLocation(loc)
   const fail = (error: unknown): never => { throw new AccessError(`${where}没取到：${said(error)}`, loc, { cause: error }) }
   if (loc.kind === 'url') {

@@ -107,7 +107,7 @@ async function doRecover(): Promise<void> {
         <input v-if="atlasChoice === NEW" v-model="newAtlasName" class="trpg-input" type="text" :maxlength="NAME_MAX" aria-label="新地图集的名称" data-testid="pkg-atlas-name" />
         <SelectField v-model="parentChoice" label="上级地图" :options="parentOptions" :selected-label="labelOf(parentChoice, parentOptions) || '放在集顶层（无上级）'" :disabled="atlasChoice === NEW || !inAtlas.length" data-testid="pkg-parent" />
       </div>
-      <p class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />{{ toShelf ? '下一步选存到哪个地图集；地图库里已有的会列出来让你选更新、另存或跳过。' : '放入后是本战役独立的一份，原件按内容进资产库，不重复占空间。' }}</p>
+      <p class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />{{ toShelf ? '下一步选存到哪个地图集；地图库里已有的会列出来让你选更新、另存或跳过。' : '放入后是本战役独立的一份，文件按内容只存一份，不重复占空间。' }}</p>
       <div class="mn-form__actions">
         <button class="trpg-btn" type="button" data-testid="pkg-cancel" @click="emit('cancel')">取消</button>
         <button class="trpg-btn trpg-btn--primary" type="button" :disabled="!canGo" data-testid="pkg-go" @click="go">{{ busy ? '正在导入…' : toShelf ? `下一步（${count} 张）` : `放入本战役（${count} 张）` }}</button>

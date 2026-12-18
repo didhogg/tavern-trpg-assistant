@@ -11,10 +11,11 @@ import { mergeBlocker, mergeImpact, mergeLevelAsVersion } from '../core/map/vers
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
 import { addFeatures, featureOrigin, FEATURE_STYLE_KEY, kindLabel, nameColumnTaken, nameValue, selectKindOf, type LayerKind } from '../core/map/layers'
 import { anchorOf, drawItems, featureName, findFeature, layerGeoJson, layersOn, placeChain, projectLayer, putLayers, regionParents, scaleSceneLayers, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
-import { deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
+import { deleteFeatures, deleteLayer, editedProps, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, resetFeatureProp, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
 import { useMapSources } from './map-sources'
 import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
+import { useMapFiles, type AlignPreview, type Guide } from './map-files'
 import { libraryMapAccess } from './map-corpus-source'
 import { secretLinksIn, shownUrl } from '../core/map/sources/records'
 import { libraryFlagHas } from '../library/map-identity'
@@ -27,7 +28,7 @@ import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, descendantsOf as
 import { sceneRowFacts, siblingParentOf, treeMatches } from '../core/map/tree-rows'
 import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withSceneFlag } from '../core/map/ops'
 import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
-import { atlasOrderWith, atlasStepOrder, placeScene as placeSceneOp, stepSlot, type Slot, type Step } from '../core/map/order'
+import { atlasOrderWith, atlasStepOrder, endSort, placeScene as placeSceneOp, stepSlot, type Slot, type Step } from '../core/map/order'
 import { georefFromPoints, georefFromRanges, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
 import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
@@ -154,11 +155,21 @@ export const useMapStore = defineStore('map', () => {
   })
   const levels = computed<LevelData[]>(() => (current.value ? levelsOf(current.value) : []))
   /** 当前楼层：本机记的那层还在就用它，否则官方 initialLevel。 */
+  const alignPreview = shallowRef<AlignPreview | null>(null)
+  /** 画布顶部的引导条（对点选点 / 预览对齐 / 读数值点选，设计 B0 规则 10）。 */
+  const guide = shallowRef<Guide | null>(null)
   const level = computed<LevelData | null>(() => {
     const s = current.value
     if (!s) return null
     const id = local.value?.levels[s._id]
-    return levels.value.find((l) => l._id === id) ?? initialLevelOf(s)
+    const l = levels.value.find((x) => x._id === id) ?? initialLevelOf(s)
+    // 对齐预览（设计 B2-1，不写存档）：这一层的配准暂时换成预览里的那一份，画布、点击、附近都按它算
+    const p = alignPreview.value
+    if (!p || !l || p.scene !== s._id || p.level !== l._id) return l
+    const flags = isObject(l.flags) ? l.flags : {}
+    const mine: Record<string, unknown> = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as Record<string, unknown> : {}) }
+    if (p.georef) mine.georef = p.georef; else delete mine.georef
+    return { ...l, flags: { ...flags, [MAP_FLAG]: mine } } as LevelData
   })
   const breadcrumb = computed(() => (current.value ? breadcrumbOf(atlasScenes.value, current.value._id) : []))
   /** 面包屑 ▾：当前图下面的全部子图（缩进用 depth）。 */
@@ -301,6 +312,7 @@ export const useMapStore = defineStore('map', () => {
     const { session } = await kernelSession()
     return await session.call('mapFolder', op) as Record<string, unknown>
   }
+  const stateRaw = (): unknown => raw.value
   /** 地图的唯一写入口：在合成块上改 → 拆回「引用 + 修正 + 本分支新建」再存（战役写当前数据；地图库空间写草稿）。改动永不回写底本。 */
   function write(fn: (map: unknown) => Record<string, unknown>): void {
     const next = fn(raw.value)
@@ -339,7 +351,7 @@ export const useMapStore = defineStore('map', () => {
       if (atlasOf(p) !== folder) throw new Error('上级地图要在同一个地图集里')
     }
     const _id = docId()
-    const data: Record<string, unknown> = { _id, name: input.name.trim() || '新地图', folder, flags: flagsFor(input.parent, input.image ? input.image.name : null), ...(input.image ? { width: input.image.width, height: input.image.height } : input.size ? { width: Math.round(input.size.width), height: Math.round(input.size.height) } : {}) }
+    const data: Record<string, unknown> = { _id, name: input.name.trim() || '新地图', folder, sort: endSort(raw.value, folder, input.parent), flags: flagsFor(input.parent, input.image ? input.image.name : null), ...(input.image ? { width: input.image.width, height: input.image.height } : input.size ? { width: Math.round(input.size.width), height: Math.round(input.size.height) } : {}) }
     const scene = await kernel({ kind: 'create', data, background: input.image?.src ?? null })
     write((map) => addScene(map, scene))
     const lv = input.image?.georef ? levelsOf(scene as unknown as SceneData)[0] : undefined
@@ -706,7 +718,7 @@ export const useMapStore = defineStore('map', () => {
     const levelName = levelNameOf(from, levelId)
     const viewing = viewingLevel(from, levelId)
     const _id = docId()
-    const data: Record<string, unknown> = { _id, name, folder, flags: flagsFor(parent, null), ...(src.width ? { width: src.width, height: src.height } : {}), ...(isObject((src as Record<string, unknown>).grid) ? { grid: structuredClone((src as Record<string, unknown>).grid) } : {}) }
+    const data: Record<string, unknown> = { _id, name, folder, sort: endSort(raw.value, folder, parent), flags: flagsFor(parent, null), ...(src.width ? { width: src.width, height: src.height } : {}), ...(isObject((src as Record<string, unknown>).grid) ? { grid: structuredClone((src as Record<string, unknown>).grid) } : {}) }
     const fresh = await kernel({ kind: 'create', data, background: null })
     // 新图建出来自带的那一层空层先去掉（编号是官方固定的，和原图第一层同号），只留搬过来的那一层
     const r = moveLevel(addScene(raw.value, { ...fresh, levels: [] }), from, levelId, _id)
@@ -943,7 +955,7 @@ export const useMapStore = defineStore('map', () => {
           return setCurrentVersion(next, versionsOf(next as unknown as LevelData)[0]!.id)
         }
         const levels = Array.isArray(raw.levels) ? (raw.levels as Record<string, unknown>[]).map((l) => withVersions(typeof l._id === 'string' && srcs[l._id] ? { ...l, background: { ...(isObject(l.background) ? l.background : {}), src: srcs[l._id] } } : l)) : undefined
-        const data = { ...raw, _id, folder, name: drafts.length === 1 && target.name.trim() ? target.name.trim() : d.name, flags: { ...flags, [MAP_FLAG]: { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] : {}), ...mine } }, ...(levels ? { levels } : {}) }
+        const data = { ...raw, _id, folder, sort: endSort(stateRaw(), folder, target.parent), name: drafts.length === 1 && target.name.trim() ? target.name.trim() : d.name, flags: { ...flags, [MAP_FLAG]: { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] : {}), ...mine } }, ...(levels ? { levels } : {}) }
         const scene = await kernel({ kind: 'create', data, background: srcs[''] ?? null, ...(d.floors ? { floors: d.floors } : {}), ...(d.lightCells ? { lightCells: d.lightCells } : {}) })
         write((map) => addScene(map, scene))
         out.push(_id)
@@ -1333,6 +1345,42 @@ export const useMapStore = defineStore('map', () => {
     write((map) => setFeatureProps(map, hit.layer.id, [hit.feature.id], props))
     remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
   }
+  // ───────── 数据表（P8-4 4B，设计 B2-2）：不依赖「当前图」的单元格写入，和右栏同一组写函数、同一份撤销记录 ─────────
+  /** 数据表里改一个格子（和 editFeatureProps 同一个写函数 setFeatureProps、同一份撤销记录；表页开在哪张图都能用）。 */
+  function editCell(layerId: string, id: string, patch: Record<string, unknown>): void {
+    if (readOnly.value) throw new Error('只读')
+    layerOrThrow(layerId)
+    const before = rawFeature(raw.value, layerId, id)
+    write((map) => setFeatureProps(map, layerId, [id], patch))
+    remember({ type: 'feature', layer: layerId, id }, before, rawFeature(raw.value, layerId, id))
+  }
+  /** 一个格子回到原文件里的值（只去掉这一个格子的修改）。旧导入 / 手画没有原值，抛原因。 */
+  function resetCell(layerId: string, id: string, prop: string): void {
+    if (readOnly.value) throw new Error('只读')
+    layerOrThrow(layerId)
+    const before = rawFeature(raw.value, layerId, id)
+    write((map) => resetFeatureProp(map, layerId, id, prop))
+    remember({ type: 'feature', layer: layerId, id }, before, rawFeature(raw.value, layerId, id))
+  }
+  /** 数据表里删一条（同右栏「删除此对象」：删除是一格修改，可撤销）。 */
+  function deleteCell(layerId: string, id: string): void {
+    if (readOnly.value) throw new Error('只读')
+    layerOrThrow(layerId)
+    const before = rawFeature(raw.value, layerId, id)
+    write((map) => deleteFeatures(map, layerId, [id]))
+    remember({ type: 'feature', layer: layerId, id }, before, parseSourceLayerId(layerId) ? rawFeature(raw.value, layerId, id) : null)
+  }
+  /** 一个对象里被你改过的属性名（表里给改过的格子标 [↺ 重置]）。 */
+  const editedCells = (layerId: string, id: string): string[] => editedProps(raw.value, layerId, id)
+  /** 栅格文件的事实（读数值窗用）：宽高、数值层数、无数据值、单位。读不出 = null（不猜）。 */
+  function rasterInfo(sourceId: string): { width: number; height: number; bands: Array<{ noData: number | null; unit: string | null }> } | null {
+    const l = src.loadedSources.value.get(sourceId)
+    const it = l?.items.find((x) => x.kind === 'raster')
+    const size = it?.detail.size
+    if (!it || !Array.isArray(size) || typeof size[0] !== 'number' || typeof size[1] !== 'number') return null
+    const bands = Array.isArray(it.detail.bands) ? it.detail.bands as Array<Record<string, unknown>> : []
+    return { width: size[0], height: size[1], bands: bands.map((b) => ({ noData: typeof b.noDataValue === 'number' ? b.noDataValue : null, unit: typeof b.unit === 'string' && b.unit ? b.unit : null })) }
+  }
   /**
    * 改一条要素的名字（M4 B1；手画 / 导入一视同仁）：图层有名称字段 = 写该字段；没有 = 同一步先把这层的名称字段设成 `name` 再写值，撤销时一起换回（仍是 1 步）。
    * 这层已有对象的属性里占着 `name` 却没被识别成名称列 = 报错停手（不猜别的列）。空名不保存。只读拦截。
@@ -1477,11 +1525,16 @@ export const useMapStore = defineStore('map', () => {
   }, { immediate: true })
   const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t) })
   const importApi = useMapImport({
-    svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原件「${f.path}」`); return b.bytes },
+    svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原始文件「${f.path}」`); return b.bytes },
     byId, view, createAtlas, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, open,
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
     discard: async (hashes) => { const db = app.svc().db; const used = await referencedAnywhere(db, hashes); const drop = hashes.filter((h) => !used.has(h)); if (drop.length) await db.blobs.bulkDelete(drop) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
     library: libraryMapAccess({ lib: () => app.svc().backend.library.service, kernel: kernelSession }),
+  })
+  const fileApi = useMapFiles({
+    raw, readOnly, write, settle: settleScenes, addLevel: (id) => addLevel(id), renameLevel, sceneOrThrow, setLevelGeoref, ensureSources, importApi,
+    svc: () => app.svc().mapContent, loadedSources: () => src.loadedSources.value, sources: () => src.sources.value, allLayers, sourcePage: src.sourcePage, openCatalog: src.openCatalog, dataExtent: src.dataExtent,
+    setSpatial: (ids, change) => setSpatial(ids, change), preview: alignPreview, guide,
   })
   const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
   /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */
@@ -1578,7 +1631,7 @@ export const useMapStore = defineStore('map', () => {
   return {
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, editFeatureProps, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, editFeatureProps, editCell, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
@@ -1588,6 +1641,7 @@ export const useMapStore = defineStore('map', () => {
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,
+    fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, removeFileFrom: fileApi.removeFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }

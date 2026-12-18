@@ -7,6 +7,7 @@ import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import { useMapTools } from './tools'
 import { openAddMap } from './add-map'
+import { openAlign } from './open-b2'
 
 const map = useMapStore()
 const tools = useMapTools()
@@ -50,6 +51,6 @@ async function rebuild(): Promise<void> {
       <Icon name="warning" :size="14" /><span>{{ busy ? '正在重新读取…' : failed ? `读取失败：${failed}` : '部分原始图层需要重新读取后才能在画布显示' }}</span>
       <button class="mn-notice__btn" type="button" :disabled="busy" data-testid="map-notice-rebuild" @click="rebuild">重新读取数据</button>
     </p>
-    <p v-if="misaligned" class="mn-notice is-warn" data-testid="map-notice-mismatch"><Icon name="warning" :size="14" />部分图层坐标与底图对不上，暂未显示</p>
+    <p v-if="misaligned" class="mn-notice is-warn" data-testid="map-notice-mismatch"><Icon name="warning" :size="14" />部分图层坐标与底图对不上，暂未显示<button v-if="!map.readOnly && map.current && map.level" class="mn-notice__btn" type="button" data-testid="map-notice-align" @click="openAlign(map.current._id, map.level._id)">手动对齐位置…</button></p>
   </div>
 </template>

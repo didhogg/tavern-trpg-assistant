@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { openSaveToShelf } from './tree-dialogs'
 import { atlasesOf, scenesIn } from '../../core/map/atlas'
 import type { ImportAnalysis } from '../../core/map/content/import'
-import { assign, rename, setPendingParent, unassign } from '../../core/map/content/plan-edit'
+import { assign, fileKind, rename, setPendingParent, unassign, type DropTarget } from '../../core/map/content/plan-edit'
 import type { ImportPlan, Ref } from '../../core/map/content/plan'
 import { levelsOf } from '../../core/map/data'
 import { parseGridFromFilename } from '../../core/map/grid'
@@ -19,6 +19,7 @@ import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 import Segmented from '../kit/Segmented.vue'
 import ImportPreview from './ImportPreview.vue'
+import { openPlace, type PlaceChoice } from './open-files'
 import PackageImportPanel from './PackageImportPanel.vue'
 import type { MapPackage } from '../../stores/map'
 import {
@@ -90,6 +91,8 @@ function replan(): void {
         }
       }
     }
+    // 读不了的文件不进计划（预览里单独列出来，不会导入）
+    for (const u of unreadableDocs.value) p = unassign(p, u.id)
     plan.value = p
     failure.value = ''
   } catch (e) { failure.value = said(e) }
@@ -152,7 +155,7 @@ async function onParse(): Promise<void> {
 }
 
 // ───────── 预览里的改动（只改内存计划） ─────────
-const view = computed(() => (analysis.value && plan.value ? map.planView(analysis.value, plan.value) : null))
+const view = computed(() => { if (!analysis.value || !plan.value) return null; const v = map.planView(analysis.value, plan.value); const bad = new Set(unreadableDocs.value.map((u) => u.id)); return bad.size ? { ...v, unplaced: v.unplaced.filter((id) => !bad.has(id)) } : v })
 const problems = computed(() => view.value?.problems ?? [])
 const nothing = computed(() => !plan.value || (!plan.value.maps.length && !plan.value.levels.length && !plan.value.puts.length))
 const canConfirm = computed(() => phase.value === 'preview' && !map.readOnly && !nothing.value && !problems.value.length && !atlasNameBad.value)
@@ -168,6 +171,34 @@ function onMove(source: string, to: { kind: 'map'; map: Ref } | { kind: 'atlas' 
     if (to.kind === 'map') return assign(a, p, map.mapView, source, { kind: 'map', map: to.map })
     const first = p.maps.find((m) => 'key' in m.atlas)?.atlas ?? ({ id: form.value.atlas } as Ref)
     return assign(a, p, map.mapView, source, { kind: 'atlas', atlas: first })
+  })
+}
+
+/** 读不了的文件（不会导入）：读不到字节的 + 读取器读到一半失败的；每份写一句人话原因，不写术语。 */
+const plain = (reason: string): string => (/不完整|截断|unexpected end|EOF|truncat/i.test(reason) ? '文件不完整，读到一半就结束了' : /密码|权限|permission|encrypt|denied/i.test(reason) ? '需要密码或权限，打不开' : /格式|format|no reader|不认识|unsupported/i.test(reason) ? '不认识的格式' : /网址|http|network|fetch|地址/i.test(reason) ? '网址读不到' : '没能读出内容')
+const unreadableDocs = computed(() => {
+  const a = analysis.value
+  if (!a) return [] as Array<{ id: string; name: string; reason: string }>
+  return a.states.flatMap((st) => (!st.read.ok && st.reader !== 'none' && !st.read.reason.includes('读取器') ? [{ id: st.id, name: st.name, reason: plain(st.read.reason) }] : []))
+})
+const unreadable = computed(() => [
+  ...(analysis.value?.unreadable ?? []).map((u) => ({ name: u.path.split('/').pop() ?? u.path, reason: '打不开，读不到这个文件' })),
+  ...unreadableDocs.value.map((u) => ({ name: u.name, reason: u.reason })),
+])
+/** 放到…：进「放到哪」选择页；选好后改内存里的计划（非法落点把原因交回选择页红字显示）。 */
+function onPlace(source: string): void {
+  const a = analysis.value, v = view.value
+  if (!a || !v) return
+  const file = v.files.find((f) => f.source === source)
+  const image = fileKind(a, source) === 'image'
+  openPlace({
+    fileName: file?.name ?? '这份文件', kind: image ? 'image' : 'data', plan: v,
+    onPick: (c: PlaceChoice) => {
+      const to: DropTarget = c.level ? { kind: 'level', map: c.map, level: c.level, ...(c.as === 'player' || c.as === 'version' ? { as: c.as } : {}) } : { kind: 'map', map: c.map }
+      if (!analysis.value || !plan.value) return
+      plan.value = assign(analysis.value, plan.value, map.mapView, source, to)
+      failure.value = ''
+    },
   })
 }
 /** 同一张图里同层号的几份 UVTT（2V）：每份旁的说明 + 每张待建图实际会少几层。 */
@@ -221,7 +252,7 @@ async function confirm(): Promise<void> {
 async function dropAnalysis(): Promise<void> {
   const a = analysis.value
   analysis.value = null; plan.value = null
-  if (a && !landed) { try { await map.discardAnalysis(a) } catch (e) { toast.push('error', `清理这次读到的原件没成功：${said(e)}`) } }
+  if (a && !landed) { try { await map.discardAnalysis(a) } catch (e) { toast.push('error', `清理这次读到的文件没成功：${said(e)}`) } }
 }
 async function cancel(): Promise<void> {
   if (phase.value === 'placing') return
@@ -294,7 +325,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
       </div>
       <p v-if="analysis?.problems.length" class="trpg-field__hint mn-form__hint" data-testid="import-problems"><Icon name="info" :size="14" />{{ analysis.problems.join('；') }}</p>
       <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
-      <ImportPreview v-if="view" :view="view" :notes="notes" :merged="versionInfo.merged" :read-only="map.readOnly || phase === 'placing'" @rename="onRename" @reparent="onReparent" @move-file="onMove" @drop="onDrop1" />
+      <ImportPreview v-if="view" :view="view" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :read-only="map.readOnly || phase === 'placing'" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" />
       <p v-if="nothing" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件没有可导入的内容。</p>
       <div v-if="phase === 'placing'" class="mn-import__busy" role="status" data-testid="import-placing"><Icon name="circle-notch" :size="16" class="mn-spin" /><span>{{ step ? `${step.step}（${step.done}/${step.total}）` : '正在导入…' }}</span></div>
     </template>

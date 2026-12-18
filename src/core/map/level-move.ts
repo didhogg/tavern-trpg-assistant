@@ -21,10 +21,10 @@ const idOf = (v: unknown): string | null => (isObject(v) && typeof v._id === 'st
 const embeddedKeys = (s: Doc): string[] => Object.keys(s).filter((k) => k !== 'levels' && Array.isArray(s[k]) && (s[k] as unknown[]).length > 0 && (s[k] as unknown[]).every((x) => isObject(x) && typeof x._id === 'string'))
 
 /** 一个来源图层编号前缀（content/views.ts sourceLayerId 的写法：src.<来源>.<编码后的用途键>.<子层>）。 */
-const layerPrefix = (source: string, use: SourceUse): string => `src.${source}.${encodeURIComponent(useKeyOf(use))}.`
+export const layerPrefix = (source: string, use: SourceUse): string => `src.${source}.${encodeURIComponent(useKeyOf(use))}.`
 
 /** 把地图块里所有字符串中的旧前缀换成新前缀（来源编号是 uuid，前缀不会误中别的东西）。 */
-function rewrite(v: unknown, pairs: ReadonlyArray<[string, string]>): unknown {
+export function rewrite(v: unknown, pairs: ReadonlyArray<[string, string]>): unknown {
   if (!pairs.length) return v
   if (typeof v === 'string') { let s = v; for (const [a, b] of pairs) if (s.includes(a)) s = s.split(a).join(b); return s }
   if (Array.isArray(v)) return v.map((x) => rewrite(x, pairs))

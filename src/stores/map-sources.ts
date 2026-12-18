@@ -33,7 +33,7 @@ interface Deps {
   readOnly: ComputedRef<boolean>
 }
 
-type Feat = { id: string; geometry: unknown; properties: Record<string, unknown> }
+export type Feat = { id: string; geometry: unknown; properties: Record<string, unknown> }
 
 export interface FeatureHit { key: string; label: string; layer: string; layerName: string; scene: string }
 

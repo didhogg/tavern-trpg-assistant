@@ -174,3 +174,26 @@ export function renameFeatureWrite(raw: unknown, layerId: string, id: string, na
   const base = nameField ? (raw as Record<string, unknown>) : setLayerSpatial(raw, [layerId], { name: field })
   return setFeatureProps(base, layerId, [id], { [field]: name })
 }
+
+// ───────── 数据表：看哪些格子改过、把一个格子回到原文件里的值（P8-4 4B，设计 B2-2） ─────────
+/** 一个对象里哪些属性被你改过（来源的修改里记着的属性名；旧导入 / 手画没有记原值，交空）。 */
+export function editedProps(raw: unknown, layerId: string, id: string): string[] {
+  const src = parseSourceLayerId(layerId)
+  if (!src) return []
+  const e = editsOf(raw, src.source)[editKey(src.item, id)]
+  if (!e || e[DELETED] || !isObject(e.properties)) return []
+  return [...new Set(Object.keys(e.properties).map((k) => (k.startsWith('-=') ? k.slice(2) : k)))]
+}
+
+/** 一个格子回到原文件里的值：只去掉这个属性的修改，别的修改留着；这个对象的修改去光了就整条去掉。 */
+export function resetFeatureProp(raw: unknown, layerId: string, id: string, prop: string): Record<string, unknown> {
+  const src = parseSourceLayerId(layerId)
+  if (!src) throw new Error('这份数据是旧版导入或手画的，没有记原来的值，不能重置')
+  return editObjects(raw, src.source, src.item, [id], (cur) => {
+    if (!cur) return null
+    const p: Doc = isObject(cur.properties) ? { ...cur.properties } : {}
+    delete p[prop]; delete p[`-=${prop}`]
+    const { properties: _p, ...rest } = cur
+    return Object.keys(p).length ? { ...rest, properties: p } : rest
+  })
+}

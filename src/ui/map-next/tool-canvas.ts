@@ -145,6 +145,8 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
   let last: { x: number; y: number; t: number } | null = null
   let suppressClick = false
   const onClick = (e: L.LeafletMouseEvent): void => {
+    // 画布顶部的引导条正在等一个点（对点校准选点 / 读数值点选，设计 B0 规则 10）：这一下点击只交给它，别的工具暂停
+    if (map.guide?.pick) { map.guide.pick(inScene(pt(e.latlng))); return }
     const t = tools.active
     if (!t || t === 'grid' || tools.spaceDown) return
     const oe = e.originalEvent as MouseEvent & { pointerType?: string }

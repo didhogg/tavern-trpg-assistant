@@ -55,19 +55,19 @@ async function atStep<T>(step: string, run: () => Promise<T>, signal?: AbortSign
 export async function analyzeImport(svc: MapContentService, inputs: readonly ImportInput[], onStep?: (step: string, done: number, total: number) => void, signal?: AbortSignal, onFail?: (added: string[]) => Promise<void>): Promise<ImportAnalysis> {
   const seen = { added: [] as string[] }
   try { return await analyzeCore(svc, inputs, onStep, signal, seen) } catch (error) {
-    if (seen.added.length) await onFail?.(seen.added).catch((e: unknown) => console.warn('[trpg-assistant] 清理没用上的原件没成功', e))
+    if (seen.added.length) await onFail?.(seen.added).catch((e: unknown) => console.warn('[trpg-assistant] 清理没用上的原始文件没成功', e))
     throw error
   }
 }
 
 async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[], onStep: ((step: string, done: number, total: number) => void) | undefined, signal: AbortSignal | undefined, seen: { added: string[] }): Promise<ImportAnalysis> {
   const batch = docId()
-  onStep?.('保存原件', 0, inputs.length)
-  const { files, added, unreadable } = await atStep('保存原件', () => svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file }))), signal)
+  onStep?.('保存原始文件', 0, inputs.length)
+  const { files, added, unreadable } = await atStep('保存原始文件', () => svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file }))), signal)
   seen.added = added
   signal?.throwIfAborted()
   // 一个都读不到：整批没法继续，写明是访问失败、哪些文件、浏览器原话
-  if (!files.length && unreadable.length) throw new Error(`「保存原件」这一步没成功：${unreadable.length} 个文件都读不到（访问失败，不是格式不支持）。${unreadable.slice(0, 3).map((u) => `「${u.path}」${u.reason}`).join('；')}`)
+  if (!files.length && unreadable.length) throw new Error(`「保存原始文件」这一步没成功：${unreadable.length} 个文件都读不到（访问失败，不是格式不支持）。${unreadable.slice(0, 3).map((u) => `「${u.path}」${u.reason}`).join('；')}`)
   const unreadNote = unreadable.map((u) => `读不到文件「${u.path}」（访问失败，不是格式不支持）：${u.reason}`)
   onStep?.('认格式', 0, 1)
   const claim = await atStep('认格式', () => svc.reader().claim(files), signal)
@@ -87,7 +87,7 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   for (const [i, d] of docs.entries()) {
     signal?.throwIfAborted()
     onStep?.('读取', i, docs.length)
-    if (d.reader === NO_READER) { states.push({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: { ok: false, reason: '没有能读这个格式的读取器（原件已保存）' }, items: [], problems: [] }); continue }
+    if (d.reader === NO_READER) { states.push({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: { ok: false, reason: '没有能读这个格式的读取器（原始文件已保存）' }, items: [], problems: [] }); continue }
     // 主动导入：缓存没有就从原件建（只在这里和用户点「重新读取」时建）；预览只用目录，不读整份对象
     const st = await svc.state(d, docs, { build: true, signal, onProgress: p => onStep?.(p.stage, p.done, p.total), ...(hints[d.id] ? { hints: hints[d.id] } : {}) })
     signal?.throwIfAborted()

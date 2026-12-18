@@ -77,14 +77,14 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string> }) {
       const s = e.source ? sources.find((x) => x.id === e.source!.id) : undefined
       const list = s ? s.files.map((f) => ({ path: f.path.replaceAll('\\', '/'), hash: f.hash })) : [...collectAssetHashes(e.refs)].map((h, n) => ({ path: assetName(e.refs, h) ?? `${n + 1}`, hash: h }))
       for (const f of list) {
-        if (f.path.split('/').some((x) => !x || x === '..' || x === '.')) throw new Error('原件路径无效')
+        if (f.path.split('/').some((x) => !x || x === '..' || x === '.')) throw new Error('原始文件路径无效')
         const b = await app.svc().db.blobs.get(f.hash)
-        if (!b) throw new Error('缺原件：' + f.path)
+        if (!b) throw new Error('缺原始文件：' + f.path)
         const key = folder + '/' + f.path
         if (!files[key]) files[key] = b.bytes
       }
     }
-    if (!Object.keys(files).length) throw new Error('没有可下载的原件')
+    if (!Object.keys(files).length) throw new Error('没有可下载的原始文件')
     return writeZip(files)
   }
 

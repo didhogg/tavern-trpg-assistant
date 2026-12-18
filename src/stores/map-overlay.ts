@@ -9,6 +9,7 @@ import { docId } from '../core/map/ids'
 import { isObject } from '../core/saves/state'
 import { detachRefs, patchesOf, refsOf, type Composed, type Doc, type MapRef } from '../core/map/overlay'
 import { placeCopies, type PlaceItem } from '../core/map/library/place'
+import { endSort } from '../core/map/order'
 
 export interface MapOverlayDeps {
   raw: ComputedRef<unknown>
@@ -82,12 +83,24 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     const out: MapRef[] = copies.map((c) => ({ map: idOf(c.docs.scene), version: c.from.version, name: String(c.docs.scene.name ?? '') }))
     deps.write((m) => {
       const b = m as Doc
+      // 放进来的图在同级排最后（设计 B3）：落在目标上级名下的顶层图，按它们原来的先后接在现有同级后面；批里的子图保持原来的相对顺序
+      const tail = new Map<string, number>()
+      const placed = copies.map((c) => {
+        const sc = plain(c.docs.scene)
+        const atlas = typeof sc.folder === 'string' ? sc.folder : null
+        const parent = parentOf(sc as never)
+        if (parent !== (target.parent ?? null)) return sc
+        const key = `${atlas ?? ''}\n${parent ?? ''}`
+        const next = tail.get(key) ?? endSort(b, atlas, parent)
+        tail.set(key, next + 100)
+        return { ...sc, sort: next }
+      })
       const fids = new Set(arr(b, 'folders').map(idOf))
       // 同一个地图集的几张图各带一份地图集文件夹：按编号只留一份
       const fresh = [...new Map(folders.filter((f) => !fids.has(idOf(f))).map((f) => [idOf(f), f])).values()]
       return {
         ...b,
-        scenes: [...arr(b, 'scenes'), ...copies.map((c) => plain(c.docs.scene))],
+        scenes: [...arr(b, 'scenes'), ...placed],
         layers: [...arr(b, 'layers'), ...copies.flatMap((c) => c.docs.layers.map(plain))],
         journal: [...arr(b, 'journal'), ...copies.flatMap((c) => c.docs.notes.map(plain))],
         folders: [...arr(b, 'folders'), ...fresh.map(plain), ...copies.flatMap((c) => c.docs.nfolders.map(plain)).filter((f) => !fids.has(idOf(f)))],

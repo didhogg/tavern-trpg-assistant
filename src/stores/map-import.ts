@@ -67,6 +67,8 @@ export interface PlaceResult { first: string | null; maps: Record<string, string
 
 const isKey = (r: Ref): r is { key: string } => 'key' in r
 
+export interface PlaceFileTarget { scene: string; level: string | null; as: 'base' | 'add' | 'player' | 'version'; version?: string }
+
 export function useMapImport(d: Deps) {
   const progress: ShallowRef<{ step: string; done: number; total: number } | null> = shallowRef(null)
 
@@ -91,7 +93,7 @@ export function useMapImport(d: Deps) {
   async function analyzeFiles(inputs: readonly ImportInput[], signal?: AbortSignal): Promise<ImportAnalysis> {
     const svc = d.svc()
     if (!svc) throw new Error('这个环境没有地图读取后台线程')
-    if (active) throw new Error('正在读取另一批原件')
+    if (active) throw new Error('正在读取另一批原始文件')
     const ctl = (active = new AbortController())
     const unlink = linkAbort(ctl, signal)
     try { return await analyzeImport(svc, inputs, (step, done, total) => { progress.value = { step, done, total } }, ctl.signal, dropFresh) } finally { unlink(); active = null; progress.value = null }
@@ -105,7 +107,7 @@ export function useMapImport(d: Deps) {
   async function analyzeFrom(loc: SourceLocation, access?: LocationAccess, signal?: AbortSignal): Promise<ImportAnalysis> {
     const svc = d.svc()
     if (!svc) throw new Error('这个环境没有地图读取后台线程')
-    if (active) throw new Error('正在读取另一批原件')
+    if (active) throw new Error('正在读取另一批原始文件')
     const ctl = (active = new AbortController())
     const unlink = linkAbort(ctl, signal)
     const via: LocationAccess = access ?? { ...browserNet(), ...(d.library ? { library: d.library } : {}) }
@@ -134,7 +136,7 @@ export function useMapImport(d: Deps) {
       const why = `内嵌地址「${shownUrl(url)}」带了临时授权或密钥，不能写进存档、书架或地图包`
       let blob: Blob
       try { blob = await (d.fetchLink ?? ((u: string) => fetchBytes(u)))(url.replace(/&amp;/g, '&')) } catch (error) {
-        throw new Error(`${why}；导入时去取它、存成本机原件没成功（${error instanceof Error ? error.message : String(error)}）。这次没有落地：去掉令牌、换成可公开的地址，或联网后再导`, { cause: error })
+        throw new Error(`${why}；导入时去取它、存成本机原始文件没成功（${error instanceof Error ? error.message : String(error)}）。这次没有落地：去掉令牌、换成可公开的地址，或联网后再导`, { cause: error })
       }
       const bytes = new Uint8Array(await blob.arrayBuffer())
       const mime = sniffImageMime(bytes.subarray(0, 32))
@@ -286,6 +288,12 @@ export function useMapImport(d: Deps) {
       }
       // 已有层级换底图
       for (const put of plan.puts) if (put.as === 'base') { await d.setLevelImage(put.map.id, put.level.id, imageOf(put.source)); res.first ??= put.map.id }
+      // 图片放到已有层级上当玩家版 / 新版本（B1-1）：只写那一层的玩家版字段 / 版本清单，图已在图片表里
+      for (const put of plan.puts) if (put.as === 'extra') {
+        if (put.kind === 'player') await d.setPlayerImage(put.map.id, put.level.id, imageOf(put.source).src)
+        else await d.addLevelVersion(put.map.id, put.level.id, { src: imageOf(put.source).src, name: doc(put.source).name })
+        res.first ??= put.map.id
+      }
       // 玩家版（作者 mapParent）：那个场景的底图写进主图第一层的玩家版字段（链接 / 已在图片表的原样写；只在 FVTT 世界里的文件写明没带上）
       for (const put of plan.puts) if (put.as === 'player') {
         const draft = fvtt.get(put.source)?.find((x) => x.data._id === put.scene)
@@ -326,7 +334,7 @@ export function useMapImport(d: Deps) {
       res.sources = placed.map((x) => x.id)
     } catch (error) {
       d.restore(before)
-      throw new Error(`导入没完成，地图已退回导入前的样子（原件还在，可以改了计划再导）：${error instanceof Error ? error.message : String(error)}`, { cause: error })
+      throw new Error(`导入没完成，地图已退回导入前的样子（原始文件还在，可以改了计划再导）：${error instanceof Error ? error.message : String(error)}`, { cause: error })
     } finally {
       progress.value = null
     }
@@ -335,7 +343,7 @@ export function useMapImport(d: Deps) {
     if (dropped.length) {
       try { await d.discard(dropped); res.dropped = dropped } catch (error) {
         res.cleanup = 'failed'
-        res.problems.push(`地图已经导入完成，但清理这批没用上的 ${dropped.length} 个原件没成功（不影响地图，不要重新导入）：${error instanceof Error ? error.message : String(error)}`)
+        res.problems.push(`地图已经导入完成，但清理这批没用上的 ${dropped.length} 个原始文件没成功（不影响地图，不要重新导入）：${error instanceof Error ? error.message : String(error)}`)
       }
     }
     for (const s of new Set(Object.values(res.maps).concat(plan.puts.flatMap((x) => (x.as === 'notes' ? [] : [mapId(x.map)]))))) void d.ensureSources(s)
@@ -349,19 +357,24 @@ export function useMapImport(d: Deps) {
    *   player = 玩家版：同一套识别认出是图片后，只写现有的玩家版字段（不加用途类型、不动主底图）。
    * 认不出能当底图的图片：如实说原因，这一批新存的原件清掉，地图不动。
    */
-  async function placeFile(file: File, t: { scene: string; level: string | null; as: 'base' | 'add' | 'player' | 'version'; version?: string }): Promise<void> {
+  async function placeFile(file: File, t: PlaceFileTarget): Promise<void> {
     const a = await analyzeFiles([{ path: file.name, file }])
+    await placeAnalyzedImage(a, file.name, t)
+  }
+
+  /** 已经分析好的图片落到目标层（换文件窗先分析、给用户看尺寸，确认后走这里；失败 = 这一批新存的原件清掉）。 */
+  async function placeAnalyzedImage(a: ImportAnalysis, fileName: string, t: PlaceFileTarget): Promise<void> {
     const img = placementOf(a).levels[0]
     if (!img) {
       await discardAnalysis(a)
       const st = a.states[0]
-      throw new Error(st && !st.read.ok ? `「${file.name}」${st.read.reason}` : `「${file.name}」不是能当底图显示的图片（原件可以从「导入」挂到图上保存）`)
+      throw new Error(st && !st.read.ok ? `「${fileName}」${st.read.reason}` : `「${fileName}」不是能当底图显示的图片（原始文件可以从「导入」挂到图上保存）`)
     }
     // 层级版本（2V）：新增一个版本 / 换某个（不是第一个的）版本的底图或玩家版；图只存进图片表，不另记来源用途（和玩家版同一种存法）
     if (t.as === 'version' || t.version) {
       if (!t.level) throw new Error('要指定是哪一层的版本')
       try {
-        if (t.as === 'version') await d.addLevelVersion(t.scene, t.level, { src: img.image.src, name: file.name })
+        if (t.as === 'version') await d.addLevelVersion(t.scene, t.level, { src: img.image.src, name: fileName })
         else if (t.as === 'player') await d.setLevelVersionPlayer(t.scene, t.level, t.version!, img.image.src)
         else await d.setLevelVersionImage(t.scene, t.level, t.version!, img.image)
       } catch (e) { await discardAnalysis(a); throw e }
@@ -379,7 +392,7 @@ export function useMapImport(d: Deps) {
   }
 
   return {
-    importStep: progress, analyzeFiles, analyzeFrom, autoPlan: auto, planView: preview, validatePlan: check, placePlan, placeFile, discardAnalysis,
+    importStep: progress, analyzeFiles, analyzeFrom, autoPlan: auto, planView: preview, validatePlan: check, placePlan, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { active?.abort(new Error('已取消导入')); d.svc()?.cancelBuilds() },
   }
 }

@@ -8,12 +8,14 @@ import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import { previewRows, type PreviewRow } from './import-flow'
 
-const props = defineProps<{ view: PlanView; notes: Record<string, string>; /** 待建图 key → 同层几份并成版本后少掉的层数（2V）。 */ merged?: Record<string, number>; readOnly?: boolean }>()
+const props = defineProps<{ view: PlanView; notes: Record<string, string>; /** 读不了的文件（不会导入）：文件名 + 一句人话原因。 */ unreadable?: Array<{ name: string; reason: string }>; /** 待建图 key → 同层几份并成版本后少掉的层数（2V）。 */ merged?: Record<string, number>; readOnly?: boolean }>()
 const mergedOf = (r: Extract<PreviewRow, { kind: 'map' }>): number => ('key' in r.ref ? props.merged?.[r.ref.key] ?? 0 : 0)
 const emit = defineEmits<{
   rename: [key: string, name: string]
   reparent: [key: string, parent: Ref | null]
   moveFile: [source: string, to: { kind: 'map'; map: Ref } | { kind: 'atlas' }]
+  /** 放到…（进「放到哪」选择页）。 */
+  place: [source: string]
   drop: [source: string]
 }>()
 
@@ -44,9 +46,9 @@ function mapMenu(r: Extract<PreviewRow, { kind: 'map' }>): MenuItem[] {
 }
 function fileMenu(r: Extract<PreviewRow, { kind: 'file' }>): MenuItem[] {
   return [
-    ...mapRows.value.map((m) => ({ key: `move:${r.source}:${'key' in m.ref ? `key:${m.ref.key}` : `id:${(m.ref as { id: string }).id}`}`, label: `移到「${m.name}」` })),
+    { key: `place:${r.source}`, label: '放到…', icon: 'arrows-left-right' },
     { key: `alone:${r.source}`, label: '单独成一张新地图', sep: true },
-    { key: `drop:${r.source}`, label: '不导入这份', danger: true },
+    { key: `drop:${r.source}`, label: '不导入这份', danger: true, sep: true },
   ]
 }
 function onMenu(key: string): void {
@@ -54,13 +56,14 @@ function onMenu(key: string): void {
   const tail = rest.join(':')
   if (op === 'rename') { const row = rows.value.find((r) => (r.kind === 'map' || r.kind === 'level') && 'key' in r.ref && r.ref.key === a); if (row && (row.kind === 'map' || row.kind === 'level')) startRename(row) }
   else if (op === 'parent') emit('reparent', a!, tail ? refOf(tail) : null)
+  else if (op === 'place') emit('place', a!)
   else if (op === 'move') emit('moveFile', a!, { kind: 'map', map: refOf(tail) })
   else if (op === 'alone') emit('moveFile', a!, { kind: 'atlas' })
   else if (op === 'drop') emit('drop', a!)
 }
 const whereText = (w: Extract<PreviewRow, { kind: 'file' }>['where']): string => (w === 'base' ? '底图' : w === 'scene' ? '场景' : w === 'player' ? '玩家版' : '数据')
 const unplacedMenu = (f: PlanFile): MenuItem[] => [
-  ...mapRows.value.map((m) => ({ key: `move:${f.source}:${'key' in m.ref ? `key:${m.ref.key}` : `id:${(m.ref as { id: string }).id}`}`, label: `放到「${m.name}」` })),
+  { key: `place:${f.source}`, label: '放到…', icon: 'arrows-left-right' },
   { key: `alone:${f.source}`, label: '单独成一张新地图', sep: true },
 ]
 </script>
@@ -84,6 +87,10 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
         <MoreMenu v-else-if="r.kind === 'file' && !readOnly" :label="`移动：${r.name}`" :items="fileMenu(r)" :testid="`import-menu-${r.key}`" @select="onMenu" />
       </li>
     </ul>
+    <div v-if="unreadable?.length" class="mn-prev__unread" role="alert" data-testid="import-unreadable">
+      <p class="mn-prev__lead is-warn"><Icon name="warning" :size="14" />这 {{ unreadable.length }} 份文件读不了，不会导入：</p>
+      <ul><li v-for="u in unreadable" :key="u.name" class="mn-prev__row is-file" style="--d: 0"><Icon name="file" :size="14" /><span class="mn-prev__name" :title="u.name">{{ u.name }}</span><span class="mn-prev__note">{{ u.reason }}</span></li></ul>
+    </div>
     <div v-if="unplaced.length" class="mn-prev__unplaced" data-testid="import-unplaced">
       <p class="mn-prev__lead"><Icon name="info" :size="14" />这些文件还没有安排去处，确认导入时不会写入：</p>
       <ul>
@@ -93,5 +100,6 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
         </li>
       </ul>
     </div>
+    <p class="mn-prev__keep" data-testid="import-keep-note"><Icon name="info" :size="12" />取消后不会留下任何地图、楼层或文件。</p>
   </div>
 </template>

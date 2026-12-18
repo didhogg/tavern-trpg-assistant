@@ -14,7 +14,7 @@ export type DropTarget =
   /** 拖到一张图（已有或待建）：图片 = 加一层；数据 = 整张图都有；FVTT 场景 = 建成它的子图；UVTT = 待建图的一层。 */
   | { kind: 'map'; map: Ref }
   /** 拖到一层：图片 = 这层的底图；数据 = 只挂这一层。native = FVTT 场景自带层级（还没有计划层级时按它建一个临时层级）。 */
-  | { kind: 'level'; map: Ref; level: Ref | { native: string; name: string } }
+  | { kind: 'level'; map: Ref; level: Ref | { native: string; name: string }; /** 图片放到一张已有图的已有层级上当作什么（不给 = 底图）；目标层已有底图时界面默认「新版本」（B1-1）。 */ as?: 'base' | 'player' | 'version' }
   /** 进本战役笔记库。 */
   | { kind: 'notes' }
 
@@ -151,6 +151,7 @@ export function assign(a: ImportAnalysis, plan: ImportPlan, view: MapView, sourc
       return p
     }
     if (isKey(target.map)) throw new Error('目标层级不在这张图上')
+    if (target.as === 'player' || target.as === 'version') { p.puts.push({ source, as: 'extra', kind: target.as, map: { id: target.map.id }, level: { id: lv.id } }); return p }
     if (p.puts.some((x) => x.as === 'base' && x.map.id === (target.map as { id: string }).id && x.level.id === lv.id)) throw new Error('这一层已经安排了别的底图')
     p.puts.push({ source, as: 'base', map: target.map, level: { id: lv.id } })
     return p

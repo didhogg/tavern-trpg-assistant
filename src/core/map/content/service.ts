@@ -83,7 +83,7 @@ export class MapContentService {
    *   主动导入 / 用户点「重新读取」（build: true）= 从原件建（同批的来源一起交给读取器，工程能找到它引用的文件）。
    */
   open(s: SourceDoc, all: readonly SourceDoc[], opts: BuildOpts = {}): Promise<LoadedSource> {
-    if (s.reader === 'none') return Promise.reject(new Error('没有能读这个格式的读取器（原件已保存）'))
+    if (s.reader === 'none') return Promise.reject(new Error('没有能读这个格式的读取器（原始文件已保存）'))
     const memo = `${s.id}|${s.reader}|${s.entry}|${JSON.stringify(s.open)}|${s.files.map((f) => f.hash).join(',')}`
     const hit = this.loaded.get(memo)
     if (hit) return hit
@@ -177,8 +177,8 @@ export class MapContentService {
     const missing: string[] = []
     for (const f of s.files) if (!(await this.opts.hasAsset(f.hash))) missing.push(f.path)
     const base = { id: s.id, name: s.name, reader: s.reader, saved: { ok: !missing.length, missing } }
-    if (missing.length) return { ...base, read: { ok: false, reason: `原件缺 ${missing.length} 个，读不了` }, items: [], problems: [] }
-    if (s.reader === 'none') return { ...base, read: { ok: false, reason: '没有能读这个格式的读取器（原件已保存）' }, items: [], problems: [] }
+    if (missing.length) return { ...base, read: { ok: false, reason: `原始文件缺 ${missing.length} 个，读不了` }, items: [], problems: [] }
+    if (s.reader === 'none') return { ...base, read: { ok: false, reason: '没有能读这个格式的读取器（原始文件已保存）' }, items: [], problems: [] }
     try {
       const l = await this.open(s, all, opts)
       const items: ItemState[] = []

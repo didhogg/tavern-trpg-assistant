@@ -101,3 +101,10 @@ export function atlasPositionChoices(atlases: readonly FolderData[], id: string)
   const at = ids.indexOf(id)
   return [{ label: '放在最前', before: rest[0]?._id ?? null, here: at === 0 }, ...rest.map((a, i) => ({ label: `放在「${a.name}」之后`, before: rest[i + 1]?._id ?? null, here: at === i + 1 }))]
 }
+
+/** 新建 / 导入 / 拆出 / 放入的地图在这个集、这个上级名下排最后用的 sort（设计 B3）：现有同级里最大的 sort + 100。按名称模式下 sort 不起作用，照样写，切回手动就在最后。 */
+export function endSort(raw: unknown, atlas: string | null, parent: string | null): number {
+  const list = scenesIn(readMap(raw).view, atlas)
+  const parents = effectiveParents(list)
+  return Math.max(0, ...list.filter((s) => (parents.get(s._id) ?? null) === parent).map((s) => s.sort ?? 0)) + 100
+}
