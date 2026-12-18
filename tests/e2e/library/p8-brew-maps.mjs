@@ -22,6 +22,8 @@ try {
     await svc((s, [pack, blank, chapters, kind]) => s.backend.library.custom.saveEntry('cn', kind, { ...blank, name: kind === 'book' ? '港口手册' : '港口冒险' }, { pack, rule: 'dnd5e2014', attached: { data: chapters } }), [pack, blank, chapters, kind])
     check(`${kind} 存好后台整理完`, await settled())
   }
+  // 地图 store 到地图页才建：先去一趟（只为建 store，不动数据）
+  await page.evaluate(async ([P]) => { eval(P)._s.get('ui').go('map'); for (let i = 0; i < 50 && !eval(P)._s.get('map'); i++) await new Promise((r) => setTimeout(r, 100)); eval(P)._s.get('map') ?? (await import('/dist/index.js')) }, [(await import('./p55-ui-common.mjs')).P])
   const corpora = await svc((s) => s.backend.library.service.brewCorpora('cn-brew'))
   for (const kind of ['book', 'adventure']) {
     const row = (corpora[kind] ?? [])[0]
@@ -36,6 +38,8 @@ try {
   // 整套资料列表（页签④ / 全局搜索）：官方 + 自制一起列
   const all = await page.evaluate(async ([P]) => { const map = eval(P)._s.get('map'); const a = await map.librarySetMaps('cn-brew'); return a.map((x) => `${x.prop}:${x.corpus}:${x.result.state}`) }, [(await import('./p55-ui-common.mjs')).P])
   check('整套自制资料列表：书和冒险各一本，状态 ok', all.filter((x) => x.endsWith(':ok')).length === 2, JSON.stringify(all))
+} catch (e) {
+  check('脚本没有抛错', false, String(e?.stack ?? e).slice(0, 600))
 } finally {
   const bad = realErrors()
   check('没有页面报错', bad.length === 0, bad.join(' | '))
