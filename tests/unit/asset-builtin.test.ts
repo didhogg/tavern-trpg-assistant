@@ -167,3 +167,32 @@ describe('素材包：带内置图标的改动差别，不带原始 SVG；任意
     })
   })
 })
+
+describe('整棵树一次读出：每个节点的数字 = 点它之后「共 N 张」；上段四行张数；按编号取卡', () => {
+  it('树上每个节点的 count 和同一节点的查询 total 一致（含内置、嵌套、未分类）；get 取得到内置和我加的', async () => {
+    await withDb(async (db) => {
+      const { center, catalog, manager } = await make(db)
+      const a = await manager.createCategory('icon', null, '甲', await catalog.categoryNodes('icon'))
+      const b = await manager.createCategory('icon', a.id, '乙', await catalog.categoryNodes('icon'))
+      const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7])
+      const mine = await center.store.create({ name: '我的', source: { kind: 'local' }, format: 'image', uses: [{ use: 'icon', category: b.id, settings: {} }] }, { file: { bytes: png } })
+      await manager.moveToCategory([castle], 'icon', a.id)
+      for (const use of ['icon', 'all'] as const) {
+        const t = await catalog.tree({ use })
+        expect(t.nodes.length).toBeGreaterThan(18)
+        for (const n of t.nodes.filter((x) => x.count !== null)) {
+          const r = await catalog.query({ scope: 'mine', use }, n.id, { limit: 1 })
+          expect(r.total, `${n.label}`).toBe(n.count)
+        }
+        expect(t.quick.all).toBe((await catalog.query({ scope: 'mine', use }, null, { limit: 1 })).total)
+      }
+      const t = await catalog.tree({ use: 'icon' })
+      expect(t.nodes.find((n) => n.label === '甲')).toMatchObject({ count: 2, expandable: true }) // 内置城堡 + 子分类里我的那张
+      expect(t.nodes.find((n) => n.label === '乙')).toMatchObject({ count: 1, parent: `u:icon/c:${a.id}` })
+      expect((await catalog.get(mine.id))!.card.name).toBe('我的')
+      expect((await catalog.get(castle))).toMatchObject({ card: { name: 'castle-turret' }, item: { badge: 'builtin' } })
+      expect((await catalog.get(builtinCardId('game-icons', 'broadsword')))!.author).toMatchObject({ license: expect.stringMatching(/CC/) })
+      expect(await catalog.get('nope')).toBeNull()
+    })
+  })
+})
