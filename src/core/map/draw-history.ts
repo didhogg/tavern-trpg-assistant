@@ -6,6 +6,8 @@ import { MAX_PIN_HISTORY } from './positions'
 export type DrawTarget =
   | { type: 'feature'; layer: string; id: string }
   | { type: 'wall' | 'template'; scene: string; id: string }
+  /** 图层设置里的名称列 / 分类列 / 图标列（设计 §4A.6：和地图 ↶↷ 同一份历史）；keys = 这一步动过的那几项，撤销只换回这几项。 */
+  | { type: 'layer-fields'; layer: string; keys: string[] }
 /** 一步：before = 改前原样（null = 原来没有），after = 改后原样（null = 删掉了）。 */
 export interface DrawStep {
   target: DrawTarget; before: Record<string, unknown> | null; after: Record<string, unknown> | null

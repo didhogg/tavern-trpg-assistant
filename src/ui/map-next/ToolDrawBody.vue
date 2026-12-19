@@ -11,8 +11,14 @@ import PointSize from './ToolPointSize.vue'
 import { TYPE_NAME_MAX, swatches } from './tool-draw'
 import { STROKE_PX } from './vector'
 import { useMapTools } from './tools'
+import PointIconImg from '../assets/PointIconImg.vue'
+import { useIconActions } from './icon-actions'
 
 const tools = useMapTools()
+const iconActions = useIconActions()
+/** 点「图标」：以前选过图就直接换回；没选过 = 打开选图标页，取消则外观仍是圆点。 */
+const lookIcon = (): void => { if (!tools.usePenIcon()) pickPen() }
+const pickPen = (): void => iconActions.choosePen((ic) => tools.setPenIcon(ic))
 const kind = computed(() => tools.benchKind)
 const sel = computed(() => (tools.dMode === 'select' ? tools.selInfo : null))
 const scope = computed<'draw' | 'select'>(() => (sel.value ? 'select' : 'draw'))
@@ -60,6 +66,21 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
       <span class="mn-bench__hint" data-testid="map-bench-selhint">单击画布上的点、线或面以移动、改外观、调顶点或删除</span>
     </div>
     <template v-if="kind">
+      <div v-if="kind === 'point'" class="mn-bench__row" data-testid="map-bench-appearance">
+        <b>外观</b>
+        <template v-if="tools.penFollow && tools.penLook === 'dot'">
+          <span class="mn-bench__follow" data-testid="map-bench-follow">跟随「{{ tools.penFollow.name }}」<PointIconImg :icon="tools.penFollow.icon" :color="color" :size="18" /></span>
+          <button class="mn-ghost mn-small" type="button" data-testid="map-bench-follow-change" @click="pickPen()">换一个</button>
+        </template>
+        <template v-else>
+          <span class="mn-seg" role="group" aria-label="外观" data-testid="map-bench-look-seg">
+            <button class="mn-seg__b" :class="{ 'is-on': tools.penLook === 'dot' }" type="button" :aria-pressed="tools.penLook === 'dot'" data-testid="map-bench-look-dot" @click="tools.setPenIcon(null)">● 圆点</button>
+            <button class="mn-seg__b" :class="{ 'is-on': tools.penLook === 'icon' }" type="button" :aria-pressed="tools.penLook === 'icon'" data-testid="map-bench-look-icon" @click="lookIcon()">▣ 图标</button>
+          </span>
+          <button v-if="tools.dStyle.point.icon" class="mn-penicon" type="button" :title="tools.dStyle.point.icon.origin?.label || '换一个图标'" aria-label="换一个图标" data-testid="map-bench-pen-icon" @click="pickPen()"><PointIconImg :icon="tools.dStyle.point.icon" :color="color" :size="20" /><Icon name="caret-down" :size="12" /></button>
+          <span v-if="tools.dStyle.point.icon && tools.penRecent.length" class="mn-bench__recent" data-testid="map-bench-recent"><b class="mn-bench__sub">最近</b><button v-for="ic in tools.penRecent" :key="ic.src" class="mn-recent" :class="{ 'is-on': tools.dStyle.point.icon.src === ic.src }" type="button" :title="ic.origin?.label || '图标'" :aria-label="`用「${ic.origin?.label || '图标'}」`" data-testid="map-bench-recent-item" @click="tools.setPenIcon(ic)"><PointIconImg :icon="ic" :color="color" :size="20" /></button></span>
+        </template>
+      </div>
       <div class="mn-bench__row" data-testid="map-bench-look">
         <b>颜色</b>
         <ToolColors :palette="palette" :color="color" @pick="pick" />

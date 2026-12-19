@@ -2,6 +2,7 @@
 import { readPointIcon, type PointIcon } from './point-icon'
 import type { MultiPolygon, Polygon, Position } from 'geojson'
 import { areaGeometry, mapArea } from './spatial'
+import { effectiveIcon, type IconLevel } from './icon-resolve'
 import { featureCategory, featureName, featureParent, nameValue, type MapFeature, type MapLayer } from './layers'
 export const featureKey = (layerId: string, featureId: string): string => `${layerId}/${featureId}`
 /** 按键找要素（找不到 = null）。 */
@@ -14,7 +15,9 @@ export function findFeature(layers: readonly MapLayer[], key: string): { layer: 
 }
 /** 藏起来的键：整层 = 图层编号；某分类 = 「图层编号|分类」。 */
 export const hiddenKey = (layerId: string, category?: string | null): string => (category ? `${layerId}|${category}` : layerId)
-export const isFeatureHidden = (hidden: ReadonlySet<string>, l: MapLayer, f: MapFeature): boolean => hidden.has(l.id) || (!!l.fields.category && hidden.has(hiddenKey(l.id, featureCategory(l, f))))
+/** 「未分类」在本机勾选记录里的内部分类名（有分类列的层里没有分类值的点；不会和真实分类撞）。 */
+export const UNCATEGORIZED = '\u0001未分类'
+export const isFeatureHidden = (hidden: ReadonlySet<string>, l: MapLayer, f: MapFeature): boolean => hidden.has(l.id) || (!!l.fields.category && hidden.has(hiddenKey(l.id, featureCategory(l, f) ?? UNCATEGORIZED)))
 
 /** 单个手画要素的基础外观（设计 D03 T2，c22835b4）：放在要素属性 _style 里；没有 = 回退图层默认色与默认粗细。 */
 export const FEATURE_STYLE_KEY = '_style'
@@ -27,6 +30,8 @@ export interface FeatureStyle {
   color?: string
   /** 点的自定义图标（P8-ASSET-1，point-icon.ts）；线和面没有。 */
   icon?: PointIcon
+  /** 这个点「明确不用图标」（B8，`_style.icon = { none: true }`）：只画圆点，不再往下一级找。5A 只认，写入归 5D。 */
+  noIcon?: true
   pointSize?: (typeof POINT_SIZES)[number]
   strokeWidth?: (typeof STROKE_WIDTHS)[number]
   strokeStyle?: (typeof STROKE_STYLES)[number]
@@ -46,6 +51,7 @@ export function readFeatureStyle(v: unknown): FeatureStyle | undefined {
   const fo = oneOf(FILL_OPACITIES, o.fillOpacity); if (fo !== undefined) out.fillOpacity = fo
   const bs = oneOf(BORDER_STYLES, o.borderStyle); if (bs) out.borderStyle = bs
   const ic = readPointIcon(o.icon); if (ic) out.icon = ic
+  else if (o.icon && typeof o.icon === 'object' && (o.icon as Record<string, unknown>).none === true) out.noIcon = true
   return Object.keys(out).length ? out : undefined
 }
 
@@ -63,7 +69,7 @@ export interface DrawItems {
   /** polygons = 每个面的外环（现有画法用）；geometry = 完整的面（含洞、多面，场景像素；空间计算用）。 */
   regions: Array<{ key: string; layerId: string; id: string; name: string; parentId?: string; polygons: Array<Array<[number, number]>>; geometry: Polygon | MultiPolygon; labelX?: number; labelY?: number; color: string; opacity: number; style?: FeatureStyle }>
   streets: Array<{ key: string; layerId: string; id: string; name: string; type?: string; points: Array<[number, number]>; river: boolean; opacity: number; style?: FeatureStyle }>
-  markers: Array<{ key: string; layerId: string; id: string; name: string; categoryId: string; x: number; y: number; custom?: boolean; opacity: number; style?: FeatureStyle }>
+  markers: Array<{ key: string; layerId: string; id: string; name: string; categoryId: string; x: number; y: number; custom?: boolean; opacity: number; style?: FeatureStyle; /** 统一有效图标（icon-resolve.ts）：画布只认它，不自己翻 _style。 */ icon?: PointIcon; iconLevel?: IconLevel }>
 }
 /** 要画的东西（场景像素）：藏起来的层 / 分类不出；toPx = 这一层的坐标换算（画不了的层调用方不传进来）。 */
 export function drawItems(layers: ReadonlyArray<{ layer: MapLayer; toPx: (x: number, y: number) => [number, number] }>, hidden: ReadonlySet<string>): DrawItems {
@@ -94,7 +100,9 @@ export function drawItems(layers: ReadonlyArray<{ layer: MapLayer; toPx: (x: num
         lines.forEach((line, i) => out.streets.push({ key, layerId: l.id, id: lines.length > 1 ? `${f.id}#${i}` : f.id, name: nameValue(l, f) ?? '', ...(type ? { type } : {}), points: line.map(pt), river: l.kind === 'river', opacity, ...style }))
       } else if (g.type === 'Point' || g.type === 'MultiPoint') {
         const pts = g.type === 'Point' ? [g.coordinates] : g.coordinates
-        for (const p of pts) { const [x, y] = pt(p); out.markers.push({ key, layerId: l.id, id: f.id, name, categoryId: featureCategory(l, f) ?? '', x, y, ...(f.properties.custom === true ? { custom: true } : {}), opacity, ...style }) }
+        const eff = effectiveIcon(l, f)
+        const iconPart = eff ? { icon: eff.icon, iconLevel: eff.level } : {}
+        for (const p of pts) { const [x, y] = pt(p); out.markers.push({ key, layerId: l.id, id: f.id, name, categoryId: featureCategory(l, f) ?? '', x, y, ...(f.properties.custom === true ? { custom: true } : {}), opacity, ...style, ...iconPart }) }
       }
     }
   }

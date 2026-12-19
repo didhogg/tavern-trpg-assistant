@@ -6,6 +6,7 @@ import type { Picked } from '../../core/assets/center'
 import type { IncomingFile } from '../../core/assets/card-store'
 import type { AssetSource } from '../../core/assets/records'
 import { featureName, readFeatureStyle, FEATURE_STYLE_KEY } from '../../core/map/layers'
+import { effectiveIcon, iconDependencies, layerRuleIcons, ownIcons } from '../../core/map/icon-resolve'
 import type { IconView, PointIcon } from '../../core/map/point-icon'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
@@ -15,7 +16,7 @@ import AssetCropPage from '../assets/AssetCropPage.vue'
 import AssetSavePage from '../assets/AssetSavePage.vue'
 import AssetPickerPage from '../assets/AssetPickerPage.vue'
 import AssetViewPage from '../assets/AssetViewPage.vue'
-import type { CampaignUse } from '../../core/assets/catalog'
+import type { CampaignUse, OwnUse } from '../../core/assets/catalog'
 import { colorMap } from './vector'
 
 const isDefaultView = (v: IconView | undefined): boolean => !v || (v.scale === 1 && v.x === 0 && v.y === 0)
@@ -37,14 +38,22 @@ export function useIconActions() {
   /** 这个点的颜色（跟随配色用）：自己的颜色，没有就是图层颜色。 */
   const colorAt = (key: string): string => { const h = hit(key); return readFeatureStyle(h?.feature.properties[FEATURE_STYLE_KEY])?.color ?? colorMap(map.sceneLayers).get(h?.layer.id ?? '') ?? '#8A3529' }
 
-  /** 本战役在用：当前战役所有点图标，同一张只列一次。 */
+  /** 这个点现在显示的图标 + 来自哪一级（统一有效图标；右栏、左栏、画布同一个结果）。 */
+  const effectiveAt = (key: string) => { const h = hit(key); return h ? effectiveIcon(h.layer, h.feature) : null }
+
+  /** 本战役在用：当前战役所有图标——含被单点盖掉的分类图标、地图自带、图层默认（完整依赖，不只是画面上那一张），同一张只列一次。 */
   function campaignIcons(): CampaignUse[] {
     const seen = new Map<string, CampaignUse>()
-    for (const layer of map.allLayers) for (const f of layer.features) {
-      const ic = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])?.icon
-      if (ic && !seen.has(ic.src)) seen.set(ic.src, { src: ic.src, ...(ic.copy ? { copy: ic.copy } : {}), name: ic.origin?.label || featureName(layer, f) || '图标', origin: ic.origin ?? { kind: ic.src.startsWith('trpg-asset/') ? 'local' : 'online' } })
+    const add = (ic: PointIcon, fallback: string): void => { if (!seen.has(ic.src)) seen.set(ic.src, { src: ic.src, ...(ic.copy ? { copy: ic.copy } : {}), name: ic.origin?.label || fallback || '图标', origin: ic.origin ?? { kind: ic.src.startsWith('trpg-asset/') ? 'local' : 'online' } }) }
+    for (const layer of map.allLayers) {
+      for (const ic of layerRuleIcons(layer)) add(ic, layer.name)
+      for (const f of layer.features) for (const ic of iconDependencies(layer, f)) add(ic, featureName(layer, f))
     }
     return [...seen.values()]
+  }
+  /** 本图自带：当前这张图所属来源带的全部图片（按来源文件分组；没有就为空，选图标页里这一项不出现）。 */
+  function ownList(): OwnUse[] {
+    return ownIcons(map.sceneLayers).map((o) => ({ src: o.icon.src, name: o.name, source: o.source }))
   }
 
   function set(key: string, next: PointIcon | null, say?: string): void {
@@ -56,8 +65,16 @@ export function useIconActions() {
   function choose(key: string): void {
     if (map.readOnly) return
     modal.open({ key: 'asset-picker', title: '选择图标', component: markRaw(AssetPickerPage), variant: 'dialog', width: 840, height: 600, props: {
-      use: 'icon', inCampaign: campaignIcons, failPrefix: '图标没换成',
+      use: 'icon', inCampaign: campaignIcons, inOwn: ownList, failPrefix: '图标没换成',
       onPick: (picked: Picked) => set(key, iconFromPicked(picked), iconAt(key) ? '已换图标' : '已设置图标'),
+    } })
+  }
+  /** 画图 → 点：给画笔选图标（设计 §3；只改本机画笔状态，不写任何点）。取消 = 什么都不变（外观仍是圆点）。 */
+  function choosePen(apply: (icon: PointIcon) => void): void {
+    if (map.readOnly) return
+    modal.open({ key: 'asset-picker', title: '选择地图图标 · 画点用', component: markRaw(AssetPickerPage), variant: 'dialog', width: 840, height: 600, props: {
+      use: 'icon', inCampaign: campaignIcons, inOwn: ownList, failPrefix: '图标没选成',
+      onPick: (picked: Picked) => apply(iconFromPicked(picked)),
     } })
   }
   function adjust(key: string): void {
@@ -102,5 +119,5 @@ export function useIconActions() {
       onSaved: (cards: Array<{ id: string }>) => { const card = cards[0]; const cur = iconAt(key); if (card && cur) { try { map.setFeatureIcon(key, { ...cur, origin: { ...(cur.origin ?? { kind: 'local' as const }), card: card.id } }) } catch (e) { toast.error(`图标已存好，但没能记下来源：${e instanceof Error ? e.message : String(e)}`) } } },
     } })
   }
-  return { iconAt, colorAt, campaignIcons, choose, adjust, view, clear, save }
+  return { iconAt, effectiveAt, colorAt, campaignIcons, ownList, choose, choosePen, adjust, view, clear, save }
 }

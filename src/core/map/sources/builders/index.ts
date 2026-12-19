@@ -10,7 +10,7 @@ import { buildImage, buildPdf, buildSvg, buildVideo } from './media'
 import { buildFlatgeobuf, buildGltf, buildMesh, buildPmtiles } from './models'
 import { buildQgis } from './qgis'
 import { buildTiles } from './tiles'
-import { fvttFileRefs, refFileName, tilesetUris } from '../readers/json'
+import { fvttFileRefs, geojsonFileRefs, refFileName, tilesetUris } from '../readers/json'
 import { planLayer, projectText, readProject } from '../readers/qgis'
 
 /** 找依赖时能用的：同批原件、某个原件的字节 / JSON。 */
@@ -27,7 +27,8 @@ export const READER_IMPLS: Record<string, ReaderImpl> = {
   '5etools-maps': { build: buildFiveToolsMaps },
   uvtt: { build: buildUvtt },
   kml: { build: buildKml },
-  geojson: { build: buildGeoJson },
+  // 要素属性里的相对路径正好是同批真实文件（≥2 个要素共用）= 依赖（图标等）；归它所有，不再各自成底图
+  geojson: { build: buildGeoJson, take: true, deps: async (c, f) => geojsonFileRefs(await c.json(f), f.path, c.files) },
   topojson: { build: buildTopoJson },
   cityjson: { build: buildCityJson },
   tileset3d: { build: buildTileset, deps: async (c, f) => tilesetUris(await c.json(f) as Record<string, unknown>).filter((u) => !/^[a-z]+:/i.test(u)).map((u) => join(dirOf(f.path), u)).filter(c.has) },

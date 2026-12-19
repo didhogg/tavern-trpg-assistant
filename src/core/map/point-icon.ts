@@ -39,6 +39,11 @@ export const ICON_PX = { sm: 16, md: 20, lg: 28 } as const
 /** 图标在屏幕上的边长（像素）：跟点的大小档位走；没写档位按最小一档（和圆点的默认一致）。 */
 export const iconPx = (style: { pointSize?: keyof typeof ICON_PX } | undefined): number => ICON_PX[style?.pointSize ?? 'sm']
 
+/** 这个点的图标屏幕边长：地图自带的图标没写大小档位时默认「中」20px（驾驶员 12-20 裁决，不改原件样式），别的级别按原规则（没写 = 小）。 */
+export const iconPxOf = (style: { pointSize?: keyof typeof ICON_PX } | undefined, level?: string): number => ICON_PX[style?.pointSize ?? (level === 'origin' ? 'md' : 'sm')]
+/** 图标的点击范围半径（屏幕像素）：和实际画出来的图标边长同一个数，不另给一个大小（B7）。 */
+export const iconHitRadius = (px: number): number => px / 2
+
 /** 取景缩放范围：下限 = 整张放进方框，上限先按 400%（设计 §10.5）。 */
 export const ICON_SCALE = { min: 1, max: 4 } as const
 

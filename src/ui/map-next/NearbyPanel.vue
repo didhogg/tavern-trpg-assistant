@@ -8,6 +8,7 @@ import { selectKindOf } from '../../core/map/layers'
 import { gridOf } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
 import Checkbox from '../kit/Checkbox.vue'
+import FeatureMark from './FeatureMark.vue'
 import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 import { calibratedGrid, categoryLabel, nearbyGroups, parseUnitValue, radiusUnit, unitValueText } from './nearby-view'
@@ -159,7 +160,7 @@ const hoverOut = (key: string): void => { if (hoverRow.key === key) hoverRow.key
           <ul v-if="isOpen(g.id)">
             <li v-for="it in g.items" :key="it.key">
               <button class="mn-near__item" :class="{ 'is-sel': map.selected?.id === it.key }" type="button" :data-testid="`map-near-item-${it.key}`" @click="pick(it.key, g.id)" @pointerenter="hoverIn(it.key)" @pointerleave="hoverOut(it.key)" @focus="hoverIn(it.key)" @blur="hoverOut(it.key)">
-                <span class="mn-near__iname" :title="it.name">{{ it.name }}</span>
+                <FeatureMark :feature-key="it.key" :layer-id="g.id" /><span class="mn-near__iname" :title="it.name">{{ it.name }}</span>
                 <span class="mn-near__dist">{{ it.text }}</span>
               </button>
             </li>

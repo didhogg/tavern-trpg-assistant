@@ -58,12 +58,12 @@ const SVG_ROOT = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*
 export const READERS: readonly ReaderSpec[] = [
   { id: 'qgis', lib: 'fast-xml-parser（工程结构）+ GDAL（数据与筛选）', version: '5.12.1', cacheVersion: 3, families: ['base', 'data'], label: 'QGIS 工程', detect: { test: (p) => ext(p.name, 'qgs', 'qgz') } },
   // FVTT 场景 / 冒险：场景自己写明的底图图片归它当依赖（排在图片前面认）
-  { id: 'fvtt', lib: 'Foundry 文档原样 JSON（场景 / 日志 / 冒险）', version: '1', cacheVersion: 2, families: ['data'], label: 'FVTT 场景 / 日志 / 冒险', detect: { test: async (p) => !isUvttName(p.name) && !!fvttKindOf(await p.json()) } },
+  { id: 'fvtt', lib: 'Foundry 文档原样 JSON（场景 / 日志 / 冒险）', version: '1', cacheVersion: 3, families: ['data'], label: 'FVTT 场景 / 日志 / 冒险', detect: { test: async (p) => !isUvttName(p.name) && !!fvttKindOf(await p.json()) } },
   // DND 5e 体系：作者 MapsUtil 的地图数据（区块多边形）。体系登记见 rules/system-modules.ts 的 dnd5e.mapSources.dataReaders
   { id: '5etools-maps', lib: '作者 MapsUtil.getImageData 返回（gendata-maps.json 同格式，原样 JSON）', version: '1', cacheVersion: 1, families: ['data'], label: '5etools 地图数据', system: 'dnd5e', detect: { test: async (p) => isFiveToolsMaps(await p.json()) } },
   { id: 'uvtt', lib: 'atlas-vtt（校验）', version: 'vendored', cacheVersion: 1, families: ['base', 'data'], label: 'Universal VTT', detect: { test: (p) => isUvttName(p.name) } },
   // KML 与 KMZ 同一个读取核心（KMZ 是 zip，按 KMZ 规范找主文档）
-  { id: 'kml', lib: '@tmcw/togeojson 7.1.4（要素）+ @xmldom/xmldom 0.9.12 + 原 XML 树', version: '7.1.4', cacheVersion: 2, families: ['data'], label: 'KML / KMZ', fixedItems: ['placemarks'], detect: { test: async (p) => {
+  { id: 'kml', lib: '@tmcw/togeojson 7.1.4（要素）+ @xmldom/xmldom 0.9.12 + 原 XML 树', version: '7.1.4', cacheVersion: 3, families: ['data'], label: 'KML / KMZ', fixedItems: ['placemarks'], detect: { test: async (p) => {
     if (ext(p.name, 'kml')) return /<kml[\s>]/.test(await p.text())
     if (!ext(p.name, 'kmz')) return false
     const z = await p.zip()

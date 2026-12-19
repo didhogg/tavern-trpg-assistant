@@ -22,6 +22,16 @@ export function assetHashOf(value: unknown): string | null {
   return typeof value === 'string' ? PATH.exec(value)?.[1] ?? null : null
 }
 
+// ───────── 包内文件的运行时地址（P8-5A）：KMZ 等原件包里的某个文件。只在画图 / 缩略图时用，不存档；
+//   用户把它用到自己的点上时，提取这个文件的原始字节存成上面的 trpg-asset 哈希文件（不转码，同内容只存一份）。
+const PACK_MARK = '#pack:'
+export const packSrc = (asset: string, path: string): string => `${asset}${PACK_MARK}${path}`
+export function parsePackSrc(src: unknown): { asset: string; path: string } | null {
+  if (typeof src !== 'string') return null
+  const i = src.indexOf(PACK_MARK)
+  return i > 0 && PATH.test(src.slice(0, i)) ? { asset: src.slice(0, i), path: src.slice(i + PACK_MARK.length) } : null
+}
+
 export const isDataImage = (value: unknown): value is string => typeof value === 'string' && value.length > 32 && value.startsWith('data:image/')
 
 /** data:image 文字 → 图片表的一行 + 地址；不是 base64 图片或类型没登记 = null。 */

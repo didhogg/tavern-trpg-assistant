@@ -902,6 +902,19 @@ export const useMapStore = defineStore('map', () => {
   /** 一层用到的原件（导出 / 下载原文件用；字节在资产库按哈希取）。 */
   const sourceFiles = (layerId: string) => src.layerFiles(layerId)
   /** 子层的空间计算 / 名称字段（可批量）。 */
+  /**
+   * 图层设置页改名称列 / 分类列 / 图标列（P8-5A §4A.6）：一次写入，进地图 ↶↷ 历史；值 undefined = 回到作者设定，空串 = 明确不用。
+   */
+  function setLayerFields(layerId: string, change: { name?: string | undefined; category?: string | undefined; icon?: string | undefined }): void {
+    if (readOnly.value) throw new Error('只读')
+    const l = layerOrThrow(layerId)
+    const keys = (['name', 'category', 'icon'] as const).filter((k) => k in change)
+    const cur = (k: (typeof keys)[number]): string | undefined => (l.meta ? l.meta.fieldSet?.[k] : (l.fields as Record<string, string | undefined>)[k])
+    const before: Record<string, unknown> = {}, after: Record<string, unknown> = {}
+    for (const k of keys) { if (cur(k) !== undefined) before[k] = cur(k); if (change[k] !== undefined) after[k] = change[k] }
+    write((map) => setLayerSpatial(map, [layerId], change))
+    remember({ type: 'layer-fields', layer: layerId, keys }, before, after)
+  }
   function setSpatial(layerIds: readonly string[], change: SpatialChange): void { for (const id of layerIds) layerOrThrow(id); write((map) => setLayerSpatial(map, layerIds, change)) }
   function rescaleLayers(sceneId: string, sx: number, sy: number): void { if (allLayers.value.some((l) => l.scene === sceneId)) write((map) => scaleSceneLayers(map, sceneId, sx, sy)) }
 
@@ -1483,6 +1496,7 @@ export const useMapStore = defineStore('map', () => {
   /** 把一步换回去（撤销用 before，重做用 after）。 */
   async function applyStep(step: DrawStep, which: 'before' | 'after'): Promise<void> {
     const value = step[which], t = step.target
+    if (t.type === 'layer-fields') { write((map) => setLayerSpatial(map, [t.layer], Object.fromEntries(t.keys.map((k) => [k, value?.[k] as string | undefined])))); return }
     if (t.type === 'feature') {
       const ln = step.layerName // 改名时同一步设过名称字段：一起换回（撤销 → 回到没设过，重做 → 再设上）
       write((map) => { const m = putRawFeature(map, t.layer, t.id, value); return ln ? setLayerSpatial(m, [ln.layer], { name: ln[which] }) : m })
@@ -1655,7 +1669,7 @@ export const useMapStore = defineStore('map', () => {
     adoptMissingAsBlank, readMapPackage, placeMapPackage, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
-    ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,
+    ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields,
     fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,

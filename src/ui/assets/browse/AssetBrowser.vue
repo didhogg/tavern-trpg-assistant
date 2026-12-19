@@ -15,6 +15,7 @@ defineProps<{
   manage?: boolean
   readOnly?: boolean
   campaign?: boolean
+  own?: boolean
   pickedKey?: string | null
   missing?: ReadonlySet<string>
   sourceOf: (it: CatalogItem) => string
@@ -43,7 +44,7 @@ onBeforeUnmount(up)
     <div class="as-browser__rail" :class="{ 'is-open': drawer }">
       <button class="as-browser__close trpg-icon-btn" type="button" aria-label="收起分类" @click="drawer = false"><Icon name="x" :size="16" /></button>
       <BrowseTree
-:b="b" :manage="manage" :campaign="campaign" :read-only="readOnly" :menu-of="nodeMenuOf" :head-menu="headMenu"
+:b="b" :manage="manage" :campaign="campaign" :own="own" :read-only="readOnly" :menu-of="nodeMenuOf" :head-menu="headMenu"
         @new-category="emit('newCategory')" @menu="(k: string, n: CatalogNode) => emit('nodeMenu', k, n)" @head-menu="(k: string) => emit('headMenu', k)"
         @drop-category="(s: string, t: string, z: 'before' | 'into' | 'after') => emit('dropCategory', s, t, z)" @drop-cards="(k: string[], t: string) => emit('dropCards', k, t)" @picked="drawer = false" />
     </div>

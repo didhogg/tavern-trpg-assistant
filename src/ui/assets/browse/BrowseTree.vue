@@ -15,6 +15,8 @@ const props = defineProps<{
   manage?: boolean
   /** 本战役在用这一行要不要有（调用方给了战役在用才有）。 */
   campaign?: boolean
+  /** 本图自带这一行要不要有（调用方给了本图自带、并且有图标才有）。 */
+  own?: boolean
   readOnly?: boolean
   menuOf?: (n: CatalogNode) => MenuItem[]
   headMenu?: MenuItem[]
@@ -32,6 +34,7 @@ const views = computed(() => [
   { id: 'all' as ViewId, label: '全部', icon: null as string | null, count: b.quick.value.all, show: true },
   { id: 'recent' as ViewId, label: '最近用过', icon: 'clock' as string | null, count: b.quick.value.recent, show: true },
   { id: 'campaign' as ViewId, label: '本战役在用', icon: 'bookmark' as string | null, count: b.quick.value.campaign, show: !!props.campaign },
+  { id: 'own' as ViewId, label: '本图自带', icon: 'map-trifold' as string | null, count: b.quick.value.own, show: !!props.own && b.quick.value.own > 0 },
   { id: 'unreachable' as ViewId, label: '读不到的在线素材', icon: 'warning' as string | null, count: b.quick.value.unreachable, show: b.quick.value.unreachable > 0 },
 ].filter((v) => v.show))
 const isViewSel = (v: ViewId): boolean => b.sel.value.kind === 'view' && b.sel.value.view === v

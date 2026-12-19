@@ -4,7 +4,7 @@
 //   [＋ 添加]：电脑 / 网址默认只用于本次（不进我的素材），勾「同时存到我的素材」才存；从资料库导入走「导入并使用」（存卡并立即用）。
 //   取不到图：底部原位提示 [换一张] [仍然使用]；头像类（选完先取景）只给 [换一张]；取景框是同一个弹窗的下一页。
 import { computed, markRaw, onMounted, ref, toRef } from 'vue'
-import type { CatalogItem, CampaignUse } from '../../core/assets/catalog'
+import type { CatalogItem, CampaignUse, OwnUse } from '../../core/assets/catalog'
 import type { Picked } from '../../core/assets/center'
 import type { AssetCard } from '../../core/assets/records'
 import { useDef, type UseId } from '../../core/assets/registry/uses'
@@ -24,7 +24,7 @@ import { useBrowse } from './browse/use-browse'
 import { svgUrl } from './tiles'
 import { useAdd } from './use-add'
 
-const props = defineProps<{ use: UseId; onPick: (picked: Picked) => void; inCampaign?: () => CampaignUse[]; readOnly?: boolean; /** 写入失败时红字的开头（图标没换成 / 没有用上）。 */ failPrefix?: string }>()
+const props = defineProps<{ use: UseId; onPick: (picked: Picked) => void; inCampaign?: () => CampaignUse[]; /** 本图自带（当前地图原件带的图标；有才出现「本图自带」）。 */ inOwn?: () => OwnUse[]; readOnly?: boolean; /** 写入失败时红字的开头（图标没换成 / 没有用上）。 */ failPrefix?: string }>()
 const app = useAppStore()
 const modal = useModalStore()
 const toast = useToastStore()
@@ -32,7 +32,7 @@ const svc = app.svc()
 const center = svc.assetCenter
 const add = useAdd()
 const def = useDef(props.use)!
-const b = useBrowse({ tab: toRef(() => props.use) as never, scope: `picker:${props.use}`, ...(props.inCampaign ? { campaign: props.inCampaign } : {}), picker: true })
+const b = useBrowse({ tab: toRef(() => props.use) as never, scope: `picker:${props.use}`, ...(props.inCampaign ? { campaign: props.inCampaign } : {}), ...(props.inOwn ? { own: props.inOwn } : {}), picker: true })
 const myDepth = modal.depth
 const selected = ref<CatalogItem | null>(null)
 const alsoSave = ref(false)
@@ -116,7 +116,7 @@ const sourceOf = (it: CatalogItem): string => (it.card ? (it.card.source.kind ==
 
 <template>
   <div class="as-pick2" data-testid="asset-picker" @keydown.enter="onEnter">
-    <AssetBrowser :b="b" :picked-key="selected?.key ?? null" :campaign="!!inCampaign" :source-of="sourceOf" :menu-of="menuOf" @open="select" @use="(it: CatalogItem) => doUse(it)" @menu="onMenu" />
+    <AssetBrowser :b="b" :picked-key="selected?.key ?? null" :campaign="!!inCampaign" :own="!!inOwn" :source-of="sourceOf" :menu-of="menuOf" @open="select" @use="(it: CatalogItem) => doUse(it)" @menu="onMenu" />
     <div v-if="warn" class="as-pick__warn" role="alert" data-testid="asset-picker-warn">
       <p>这张图现在读不到：{{ warn }}</p>
       <span><button class="trpg-btn trpg-btn--small" type="button" data-testid="asset-picker-other" @click="warn = null; selected = null">换一张</button><button v-if="!def.cropFirst" class="trpg-btn trpg-btn--small" type="button" data-testid="asset-picker-force" @click="doUse(selected, true)">仍然使用</button></span>

@@ -15,7 +15,8 @@ import { sourceKey, type AssetCard, type AssetSource, type AssetUse, type Author
 import type { TrpgDatabase } from '../db'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { ASSET_PREFIX } from '../files/asset-ref'
+import { unzipSync } from 'fflate'
+import { ASSET_PREFIX, assetHashOf, parsePackSrc } from '../files/asset-ref'
 import type { IconOrigin } from '../map/point-icon'
 
 export type PickInput =
@@ -61,6 +62,17 @@ export class AssetCenter {
     this.recent = new RecentStore(db, this.now)
   }
 
+  /** 原件包（KMZ）里一个文件的原始字节；包或文件不在 = null。 */
+  private async packFile(src: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+    const p = parsePackSrc(src)
+    const hash = p ? assetHashOf(p.asset) : null
+    if (!p || !hash) return null
+    const rec = await this.db.blobs.get(hash)
+    if (!rec) return null
+    const bytes = unzipSync(new Uint8Array(rec.bytes))[p.path]
+    return bytes ? { bytes, mime: '' } : null
+  }
+
   net(): AcquireOptions { const { now: _n, ...net } = this.opts; return net }
 
   /** 把字节放进图片表（已有同内容就不重复放），交回地址。 */
@@ -94,6 +106,13 @@ export class AssetCenter {
         return fin({ src: f.src, origin: { kind: 'builtin', pack: input.pack, id: input.id, label: input.name }, name: input.name, format: 'image', mime: f.mime, ...(f.sniffed.monochrome !== undefined ? { monochrome: f.sniffed.monochrome } : {}) }, { source })
       }
       case 'stored': {
+        // 地图原件包（KMZ）里的图标：用到自己的点上时，提取这个文件的原始字节存成哈希文件（不转码、不批量解包、不自动收藏；同内容只存一份）
+        if (parsePackSrc(input.src)) {
+          const f = await this.packFile(input.src)
+          if (!f) return { ok: false, state: 'missing', why: '地图原件里找不到这个图标文件' }
+          const stored = await this.putFile({ bytes: f.bytes, mime: f.mime, name: input.name })
+          return fin({ src: stored.src, origin: { ...input.origin, kind: 'local' }, name: input.name, format: stored.sniffed.format, mime: stored.mime, ...(stored.sniffed.monochrome !== undefined ? { monochrome: stored.sniffed.monochrome } : {}) }, {})
+        }
         const hash = /([0-9a-f]{64})/.exec(input.copy ?? input.src)?.[1]
         const rec = hash ? await this.db.blobs.get(hash) : undefined
         if (!rec && !/^https?:/.test(input.src)) return { ok: false, state: 'missing', why: '本机找不到这个文件' }

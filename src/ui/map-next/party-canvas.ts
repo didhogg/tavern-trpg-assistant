@@ -18,7 +18,7 @@ import { snapPlace } from './party-snap'
 import { focusLayers, softSelectLayers } from './point-select'
 import { hitFeature, hitMarker } from './tool-select'
 import { useMapTools } from './tools'
-import { iconPx } from '../../core/map/point-icon'
+import { iconPxOf } from '../../core/map/point-icon'
 import { colorMap, pointLook } from './vector'
 
 const ll = (p: Pt): L.LatLngExpression => [-p.y, p.x]
@@ -163,7 +163,7 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
     const m = map.featureItems.markers.find((x) => x.key === s.id)
     if (m) { // 点：本体放大 + 柔和光晕（不套同心环）
       const color = pointLook(colorMap(map.sceneLayers).get(m.layerId) ?? '#8A3529', m.style, 1).fillColor
-      for (const l of softSelectLayers(ll({ x: m.x, y: m.y }), color, m.style?.pointSize, lf.getZoom(), selSvg, selSvg.options.pane, m.style?.icon ? iconPx(m.style) : undefined)) l.addTo(selGroup)
+      for (const l of softSelectLayers(ll({ x: m.x, y: m.y }), color, m.style?.pointSize, lf.getZoom(), selSvg, selSvg.options.pane, m.icon ? iconPxOf(m.style, m.iconLevel) : undefined)) l.addTo(selGroup)
       return
     }
     outline(selGroup, selSvg, s.id, 'mn-selring mn-selring--outer'); outline(selGroup, selSvg, s.id, 'mn-selring mn-selring--inner')
@@ -175,7 +175,7 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
     const m = map.featureItems.markers.find((x) => x.key === key)
     if (m) { // 点：统一的临时聚焦（不画脉冲环）
       const color = pointLook(colorMap(map.sceneLayers).get(m.layerId) ?? '#8A3529', m.style, 1).fillColor
-      for (const l of focusLayers(ll({ x: m.x, y: m.y }), color, m.style?.pointSize, lf.getZoom(), pulseSvg, pulseSvg.options.pane, m.style?.icon ? iconPx(m.style) : undefined)) l.addTo(pulseGroup)
+      for (const l of focusLayers(ll({ x: m.x, y: m.y }), color, m.style?.pointSize, lf.getZoom(), pulseSvg, pulseSvg.options.pane, m.icon ? iconPxOf(m.style, m.iconLevel) : undefined)) l.addTo(pulseGroup)
     } else outline(pulseGroup, pulseSvg, key, 'mn-pulse') // 线 / 面：沿用轮廓脉冲
   }
 

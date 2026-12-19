@@ -5,7 +5,7 @@ import type { RecentEntry } from '../recent'
 import type { AssetCard } from '../records'
 import { builtinCardId } from './builtin'
 import { cardItem, type MineData } from './mine'
-import type { CampaignUse, CatalogFilter, CatalogItem, QueryPage, QueryResult } from './types'
+import type { CampaignUse, CatalogFilter, CatalogItem, OwnUse, QueryPage, QueryResult } from './types'
 import { DEFAULT_LIMIT } from './types'
 
 export const RECENT_DAYS = 30
@@ -26,6 +26,11 @@ const campaignItem = (u: CampaignUse, i: number): CatalogItem => ({
   ...(u.origin.kind === 'library' ? { badge: 'library' as const } : u.origin.kind === 'builtin' ? { badge: 'builtin' as const } : u.origin.kind === 'online' ? { badge: 'link' as const } : {}),
 })
 
+const ownItem = (u: OwnUse): CatalogItem => ({
+  key: `own:${u.src}`, name: u.name, sub: u.source, srcs: [u.src], origin: { kind: 'local', label: u.name }, badge: 'own',
+  input: { kind: 'stored', src: u.src, name: u.name, origin: { kind: 'local', label: u.name } },
+})
+
 export interface ViewDeps { recent: (use?: string) => Promise<RecentEntry[]>; now: () => number }
 
 const matchUse = (c: AssetCard, use: string): boolean => c.uses.some((u) => u.use === use)
@@ -34,6 +39,7 @@ const matchUse = (c: AssetCard, use: string): boolean => c.uses.some((u) => u.us
 export async function viewItems(d: MineData, f: CatalogFilter, deps: ViewDeps): Promise<CatalogItem[]> {
   const use = f.use === 'all' ? null : f.use
   if (f.view === 'campaign') return (f.campaign ?? []).map(campaignItem)
+  if (f.view === 'own') return (f.own ?? []).map(ownItem)
   if (f.view === 'unreachable') {
     return d.cards.filter((c) => c.health?.ok === false && (c.source.kind === 'online' || c.source.kind === 'library') && (!use || matchUse(c, use))).map((c) => cardItem(d, c, use))
   }

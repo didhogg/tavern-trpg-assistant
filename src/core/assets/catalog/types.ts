@@ -13,11 +13,14 @@ import type { UseId } from '../registry/uses'
 export type ScopeId = 'mine' | 'library'
 export type SortKey = 'used' | 'name' | 'added'
 /** 左栏上段的固定视图：全部 / 最近用过（30 天）/ 本战役在用 / 读不到的在线素材。 */
-export type ViewId = 'all' | 'recent' | 'campaign' | 'unreachable'
+export type ViewId = 'all' | 'recent' | 'campaign' | 'unreachable' | 'own'
 /** 资料库图的作者角色筛：全部 / 棋子图 / 肖像 / 插图。 */
 export type RoleFilter = 'all' | 'token' | 'portrait' | 'art'
 /** 本战役里正在用的一张素材（由调用方——知道战役里放了什么的模块——提供）。 */
 export interface CampaignUse { src: string; copy?: string; name: string; origin: IconOrigin }
+
+/** 当前地图原件自带的一张图标（地图里取图标时的「本图自带」，不用先存成素材卡就能选）。 */
+export interface OwnUse { src: string; name: string; /** 来自哪个来源文件。 */ source: string }
 
 export interface CatalogFilter {
   scope: ScopeId
@@ -35,6 +38,8 @@ export interface CatalogFilter {
   view?: ViewId
   /** view = 'campaign' 时由调用方给出本战役在用的素材。 */
   campaign?: readonly CampaignUse[]
+  /** view = 'own' 时由调用方给出当前地图原件自带的图标。 */
+  own?: readonly OwnUse[]
   /** 搜索：整个节点范围内搜，不只是已加载的。 */
   q?: string
   format?: string
@@ -75,7 +80,7 @@ export interface CatalogItem {
   input: PickInput
   card?: AssetCard
   disabled?: string
-  badge?: 'link' | 'library' | 'builtin'
+  badge?: 'link' | 'library' | 'builtin' | 'own'
   corner?: string
   saved?: boolean
   /** 作者角色（资料库图）：token / portrait / art；界面据此标「棋子图 / 肖像 / 插图」。 */

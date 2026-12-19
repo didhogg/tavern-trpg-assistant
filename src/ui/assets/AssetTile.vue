@@ -31,7 +31,7 @@ watch(failed, (f) => { if (f && idx.value < props.tile.srcs.length - 1) idx.valu
 const allFailed = computed(() => failed.value && idx.value >= props.tile.srcs.length - 1)
 const shape = computed(() => props.use.shape)
 // 来源不再画在图上：悬停灰色提示里写（名字 + 来源）；不能用时写原因
-const SRC: Record<string, string> = { link: '网址', library: '资料库', builtin: '内置' }
+const SRC: Record<string, string> = { link: '网址', library: '资料库', builtin: '内置', own: '地图自带' }
 const tip = computed(() => [props.tile.name, props.tile.badge ? SRC[props.tile.badge] : '', props.tile.disabled ? `不能用：${props.tile.disabled}` : ''].filter(Boolean).join('\n'))
 </script>
 

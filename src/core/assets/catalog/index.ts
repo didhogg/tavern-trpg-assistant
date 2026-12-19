@@ -15,7 +15,7 @@ import type { CatalogFilter, CatalogItem, CatalogNode, ChildrenResult, QueryPage
 
 /** 树 / 上段张数的条件（范围固定是我的素材，scope 给不给都行）。 */
 export type TreeFilter = Omit<CatalogFilter, 'view' | 'q' | 'scope'> & { scope?: 'mine' }
-export interface QuickCounts { all: number; recent: number; campaign: number; unreachable: number }
+export interface QuickCounts { all: number; recent: number; campaign: number; unreachable: number; own: number }
 
 export * from './types'
 export { parseNode, nodeId, parentOf } from './path'
@@ -146,6 +146,7 @@ export class AssetCatalog {
       all: use ? d.cards.filter((c) => c.uses.some((u) => u.use === use)).length : d.cards.length,
       recent: (await viewItems(d, { ...f, view: 'recent' }, vd)).length,
       campaign: f.campaign?.length ?? 0,
+      own: f.own?.length ?? 0,
       unreachable: (await viewItems(d, { ...f, view: 'unreachable' }, vd)).length,
     }
   }

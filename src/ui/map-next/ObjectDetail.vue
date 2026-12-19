@@ -31,7 +31,10 @@ const hit = computed(() => map.featureAt(props.featureKey))
 // 点的自定义图标（P8-ASSET-1，设计 §10.10）：右栏左上原来固定的 map-pin 换成素材格（紧凑款），点开出菜单；只有点有，线和面仍是原图标
 const icons = useIconActions()
 const isPoint = computed(() => { const t = hit.value?.feature.geometry?.type; return t === 'Point' || t === 'MultiPoint' })
-const icon = computed(() => (isPoint.value ? icons.iconAt(props.featureKey) : null))
+/** 右栏左上显示统一有效图标（和画布、左栏同一个）；不是这个点自己的（来自分类 / 地图自带 / 图层默认）时只能看、能换，调整和清除等 5D 的正式操作。 */
+const eff = computed(() => (isPoint.value ? icons.effectiveAt(props.featureKey) : null))
+const icon = computed(() => eff.value?.icon ?? null)
+const inheritedLabel = computed(() => (eff.value && eff.value.level !== 'point' ? ({ category: `来自「${eff.value.category ?? ''}」分类`, origin: '地图自带', layer: '图层默认' } as const)[eff.value.level] : undefined))
 const name = computed(() => (hit.value ? featureName(hit.value.layer, hit.value.feature) || '未命名' : ''))
 const typeField = computed(() => !!hit.value?.layer.fields.category)
 const typeValue = computed(() => { const h = hit.value; const c = h ? featureCategory(h.layer, h.feature) : null; return h && c ? categoryName(h.layer, c) ?? c : '' })
@@ -125,7 +128,7 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
       <button v-if="!embedded" class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="close"><Icon name="x" :size="16" /></button>
     </div>
     <div class="mn-detail__head">
-      <AssetCell v-if="isPoint" class="mn-detail__icon" :value="icon" use="icon" size="compact" :read-only="map.readOnly" :color="icons.colorAt(featureKey)" :saved="!!icon?.origin?.card" empty-icon="map-pin" choose-label="选择图标…" clear-label="清除自定义图标" testid="map-detail-icon"
+      <AssetCell v-if="isPoint" class="mn-detail__icon" :value="icon" :inherited-label="inheritedLabel" use="icon" size="compact" :read-only="map.readOnly" :color="icons.colorAt(featureKey)" :saved="!!icon?.origin?.card" empty-icon="map-pin" choose-label="选择图标…" clear-label="清除自定义图标" testid="map-detail-icon"
         @choose="icons.choose(featureKey)" @adjust="icons.adjust(featureKey)" @view="icons.view(featureKey)" @save="icons.save(featureKey)" @clear="icons.clear(featureKey)" />
       <Icon v-else name="map-pin" :size="16" class="mn-detail__icon" />
       <textarea v-if="editing" ref="nameInput" v-model="draft" class="mn-detail__name-input" rows="1" maxlength="80" aria-label="名称" data-testid="map-detail-name-input" @input="fitName" @keydown="onNameKey" @blur="commitName" />

@@ -28,6 +28,8 @@ const props = withDefaults(defineProps<{
   /** 空格子里画什么小图标（默认 ＋；地图点用 map-pin，和原来右栏左上的样子一致）。 */
   emptyIcon?: string
   clearLabel?: string
+  /** 这张图不是这个点自己的（来自分类 / 地图自带 / 图层默认）：只能看、能换，调整、存到素材、清除要等 5D 的正式操作。值 = 来自哪一级的说法。 */
+  inheritedLabel?: string
   /** 读不到图、在画布上先画圆点时，格子里的说明（地图用）。 */
   testid?: string
 }>(), { size: 'std', chooseLabel: '更换…', clearLabel: '清除' })
@@ -39,18 +41,19 @@ const shape = computed(() => def.value?.shape ?? 'square')
 const display = useAssetDisplay(() => (props.value ? { src: props.value.src, ...(props.value.copy ? { copy: props.value.copy } : {}) } : null))
 const has = computed(() => !!props.value)
 const kind = computed(() => props.value?.origin?.kind ?? (props.value?.src.startsWith('trpg-asset/') ? 'local' : 'online'))
-const canAdjust = computed(() => has.value && !props.readOnly && !!def.value?.fields.some((f) => f.kind === 'crop') && display.state.value === 'ok')
-const canSave = computed(() => has.value && !props.readOnly && !props.saved && !props.value?.origin?.card && (kind.value === 'local' || kind.value === 'online' || kind.value === 'library' || kind.value === 'builtin') && display.state.value !== 'file-missing')
+const canAdjust = computed(() => has.value && !props.readOnly && !props.inheritedLabel && !!def.value?.fields.some((f) => f.kind === 'crop') && display.state.value === 'ok')
+const canSave = computed(() => has.value && !props.readOnly && !props.inheritedLabel && !props.saved && !props.value?.origin?.card && (kind.value === 'local' || kind.value === 'online' || kind.value === 'library' || kind.value === 'builtin') && display.state.value !== 'file-missing')
 const items = computed(() => [
   ...(props.readOnly ? [] : [{ key: 'choose', label: props.chooseLabel }]),
   ...(canAdjust.value ? [{ key: 'adjust', label: '调整显示…' }] : []),
   ...(has.value && display.state.value !== 'file-missing' && display.state.value !== 'unreadable' ? [{ key: 'view', label: '看大图' }] : []),
   ...(canSave.value ? [{ key: 'save', label: '存到我的素材…' }] : []),
-  ...(has.value && !props.readOnly ? [{ key: 'clear', label: props.clearLabel, danger: true, sep: true }] : []),
+  ...(has.value && !props.readOnly && !props.inheritedLabel ? [{ key: 'clear', label: props.clearLabel, danger: true, sep: true }] : []),
 ])
 const badge = computed(() => {
   if (!has.value) return ''
   if (props.sourceGone) return '资料包已卸载'
+  if (props.inheritedLabel) return props.inheritedLabel
   if (display.state.value === 'offline-copy') return '离线副本'
   return kind.value === 'library' ? '资料库' : kind.value === 'builtin' ? '内置' : ''
 })

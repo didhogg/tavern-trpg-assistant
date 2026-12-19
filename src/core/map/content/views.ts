@@ -6,7 +6,7 @@
 import type { Geometry } from 'geojson'
 import { clone, isObject, mergeDiff } from '../../saves/state'
 import { collectAssetHashes } from '../../files/assets'
-import { readLayers, type LayerMeta, type LayerOrigin, type LayerSpatial, type MapFeature, type MapLayer } from '../layers'
+import { readLayers, type IconSourceInfo, type LayerMeta, type LayerOrigin, type LayerSpatial, type MapFeature, type MapLayer } from '../layers'
 import { DELETED, editKey, parseEditKey, settingOf, useKeyOf, type Doc, type SourceDoc } from '../sources/records'
 import type { CatalogItem, SourceObject } from '../sources/types'
 
@@ -75,7 +75,7 @@ export function declaredGeometry(it: CatalogItem): boolean | null {
 /** 名称字段：用户指定 → 原格式明确名称 → 作者显示字段 → 可靠的读取器建议；都没有 = 不定（显示原对象编号）。不改原属性和字段名。 */
 export function nameFieldOf(s: SourceDoc, item: CatalogItem, use?: string): string | undefined {
   const own = settingOf(s, item.key, use).name
-  if (own) return own
+  if (own !== undefined) return own || undefined // 空串 = 用户明确选了「不用」（不回到作者设定）
   const n = isObject(item.detail.naming) ? item.detail.naming : null
   return n && typeof n.field === 'string' && ['format', 'author', 'reader'].includes(String(n.by)) ? n.field : undefined
 }
@@ -90,6 +90,32 @@ export function crsOf(item: CatalogItem): string | undefined {
   const cs = isObject(g) && isObject(g.coordinateSystem) ? g.coordinateSystem : null
   return cs && typeof cs.wkt === 'string' ? cs.wkt : undefined
 }
+
+/** 来源自带图标的写法（读取器在目录项 detail 里声明的 iconStyles / iconInline / iconPath；没声明也要有文件表，GeoJSON 图标列要用）。 */
+function iconInfoOf(s: SourceDoc, item: CatalogItem, root?: unknown): IconSourceInfo | null {
+  const d = item.detail
+  const styles = isObject(d.iconStyles) ? d.iconStyles as IconSourceInfo['styles'] : undefined
+  const inline = isObject(d.iconInline) ? d.iconInline as IconSourceInfo['inline'] : undefined
+  const path = Array.isArray(d.iconPath) ? d.iconPath.filter((x): x is string => typeof x === 'string') : undefined
+  const pk = isObject(root) && Array.isArray(root.pack) ? root.pack : null
+  const packNames = pk ? pk.map((x) => (isObject(x) && typeof x.name === 'string' ? x.name : '')).filter((n) => IMAGE_EXT.test(n)) : undefined
+  const kmz = /\.kmz$/i.test(s.entry) ? s.files.find((f) => f.path === s.entry)?.asset : undefined
+  return {
+    dir: s.entry.split('/').slice(0, -1).join('/'),
+    files: s.files.map((f) => ({ path: f.path, asset: f.asset })),
+    ...(kmz ? { pack: kmz, ...(typeof d.iconPackDir === 'string' ? { packDir: d.iconPackDir } : {}), ...(packNames ? { packNames } : {}) } : {}), ...(styles ? { styles } : {}), ...(inline ? { inline } : {}), ...(path?.length ? { path } : {}),
+  }
+}
+
+/** 作者 / 读取器写明的设定（不含用户改的）：名称列、图标写法。 */
+function authorOf(item: CatalogItem): LayerMeta['author'] | null {
+  const n = isObject(item.detail.naming) ? item.detail.naming : null
+  const name = n && typeof n.field === 'string' && ['format', 'author', 'reader'].includes(String(n.by)) ? n.field : undefined
+  const icon = isObject(item.detail.iconStyles) || isObject(item.detail.iconInline) ? 'kml' as const : Array.isArray(item.detail.iconPath) ? 'path' as const : undefined
+  return name || icon ? { ...(name ? { name } : {}), ...(icon ? { icon } : {}) } : null
+}
+
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i
 
 const GEOMETRY_TYPES = new Set(['Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon', 'GeometryCollection'])
 /** 缓存对象 → 要素：GeoJSON 要素照原样取几何和属性；别的文档（FVTT 日志、UVTT 数组项…）没有几何，整份当资料（能查不能画）。 */
@@ -196,6 +222,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       const declared = declaredGeometry(item)
       const geometry: LayerMeta['geometry'] = declared === true || geo ? 'yes' : declared === false || (full && !geo) ? 'no' : 'unknown'
       const name = nameFieldOf(s, item, uk)
+      const iconInfo = iconInfoOf(s, item, loaded.root)
       const crs = crsOf(item)
       const { name: label, fixedName } = layerNameOf(s, item, fixed, uk)
       const target = isObject(item.detail.target) ? item.detail : null
@@ -207,7 +234,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         name: label,
         // 坐标：默认 = 数据自己的坐标，经楼层配准换成像素；用户明确指定「就是像素」才按场景像素画（不按数值猜）
         space: (set.coords ?? (item.detail.coords === 'pixel' ? 'pixel' : undefined)) === 'pixel' ? 'px' : 'lnglat',
-        fields: name ? { name } : {},
+        fields: { ...(name ? { name } : {}), ...(set.category ? { category: set.category } : {}), ...(set.icon !== undefined ? { icon: set.icon } : {}) },
         style: (set.style ?? {}) as MapLayer['style'],
         source: { kind: s.reader, key: `${s.id}/${item.key}`, label: s.name },
         features,
@@ -232,6 +259,9 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
           deps: target && typeof target.file === 'string' ? [target.file] : [s.entry, ...s.deps],
           geometry,
           problems: [...(item.problems ?? []), ...drawProblems],
+          ...(iconInfo ? { icons: iconInfo } : {}),
+          ...(set.name !== undefined || set.category !== undefined || set.icon !== undefined ? { fieldSet: { ...(set.name !== undefined ? { name: set.name } : {}), ...(set.category !== undefined ? { category: set.category } : {}), ...(set.icon !== undefined ? { icon: set.icon } : {}) } } : {}),
+          ...(authorOf(item) ? { author: authorOf(item)! } : {}),
         },
         ...(crs ? { crs } : {}),
       })

@@ -5,6 +5,7 @@ import { defineStore } from 'pinia'
 import { computed, markRaw, reactive, ref, shallowRef, watch } from 'vue'
 import { baseOf, fromScenePx, toScenePx } from '../../core/map/base'
 import { noteRefs } from '../../core/map/journal'
+import { readPointIcon, type PointIcon } from '../../core/map/point-icon'
 import { FEATURE_STYLE_KEY, categoryName, featureCategory, featureName, readFeatureStyle, selectKindOf, type FeatureStyle, type LayerKind } from '../../core/map/layers'
 import { parseGridFromFilename, snapToGrid, type FilenameGrid, type Pt } from '../../core/map/grid'
 import { sourcesOn } from '../../core/map/sources/records'
@@ -132,6 +133,32 @@ export const useMapTools = defineStore('map-tools', () => {
   const dType = reactive<Record<DrawKind, string>>({ point: DRAW_TYPES.point[0]!.name, line: DRAW_TYPES.line[0]!.name, area: DRAW_TYPES.area[0]!.name })
   /** 每种几何当前选的外观；落笔时整份写进要素的 _style，所见即所得。 */
   const dStyle = reactive<Record<DrawKind, FeatureStyle>>({ point: defaultStyle('point'), line: defaultStyle('line'), area: defaultStyle('area') })
+  /**
+   * 画点的外观（P8-5A 设计 §3）：圆点 / 图标。图标放在 dStyle.point.icon，落笔时和位置一起整份写进 _style（一次写入、一步撤销，不先画后换）。
+   * 图标设置只存本机画笔状态（和类型、颜色一样），不写存档。选「圆点」时去掉 icon、记住上一次的图标，再点「图标」直接换回。
+   */
+  const penLook = computed<'dot' | 'icon'>(() => (dStyle.point.icon ? 'icon' : 'dot'))
+  let lastPenIcon: PointIcon | null = null
+  const RECENT_KEY = 'trpg-map-pen-icons'
+  const readRecent = (): PointIcon[] => { try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as unknown; return Array.isArray(v) ? v.map(readPointIcon).filter((x): x is PointIcon => !!x).slice(0, 5) : [] } catch { return [] } }
+  /** 最近用过的 5 个画笔图标（快捷键；完整列表在选图标页）。 */
+  const penRecent = ref<PointIcon[]>(readRecent())
+  function setPenIcon(icon: PointIcon | null): void {
+    if (!icon) { if (dStyle.point.icon) lastPenIcon = dStyle.point.icon; delete dStyle.point.icon; return }
+    dStyle.point.icon = icon; lastPenIcon = icon
+    penRecent.value = [icon, ...penRecent.value.filter((x) => x.src !== icon.src)].slice(0, 5)
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(penRecent.value)) } catch { /* 本机存不了最近图标就算了，不影响使用 */ }
+  }
+  /** 选「图标」：以前选过就直接换回；没选过 = false（调用方打开选图标页，取消则外观仍是圆点）。 */
+  function usePenIcon(): boolean { if (lastPenIcon) { dStyle.point.icon = lastPenIcon; return true } return false }
+  /** 这个类型已经绑了分类图标（B3）：画出的点不单独写图标，自动跟随它；null = 没绑。 */
+  const penFollow = computed<{ name: string; icon: PointIcon } | null>(() => {
+    const type = dType.point
+    const cat = layerOfType('point', type)
+    const l = map.sceneLayers.find((x) => x.origin?.type === 'drawn' && x.kind === cat)
+    const icon = l ? readPointIcon(l.style.categoryIcons?.[type]) : undefined
+    return icon ? { name: type, icon } : null
+  })
   /** 这次进工具后新建、还没画过的自建类型（画过的从手画图层里读，不另存）。 */
   const freshTypes = reactive<Record<DrawKind, string[]>>({ point: [], line: [], area: [] })
   /** [＋ 自定义…] 的输入框开在哪（画笔底栏 / 选择态的类型下拉旁）。 */
@@ -202,11 +229,13 @@ export const useMapTools = defineStore('map-tools', () => {
     dRedo.value = []
     dPts.value = [...dPts.value, p]
   }
+  /** 落笔写进去的外观：整份当前画笔外观（点带图标 = 位置和图标同一次写入）。 */
+  const styleOf = (kind: DrawKind): FeatureStyle => { const st = JSON.parse(JSON.stringify(dStyle[kind])) as FeatureStyle; if (!st.icon) delete st.icon; return st } // 纯数据副本（响应式代理不能 structuredClone）
   /** 落盘：默认名「新{类型名} N」，类型名与外观一起写进去；落完自动选中（右栏详情 M4 接通），画布上不弹任何东西。 */
   function write(kind: DrawKind, pts: Pt[]): string | null {
     const type = dType[kind], cat = layerOfType(kind, type)
     try {
-      const key = map.drawFeature(cat, toGeometry(kind, pts), { name: defaultName(typePrefix(type), namesIn(cat)), category: type, [FEATURE_STYLE_KEY]: { ...dStyle[kind] } })
+      const key = map.drawFeature(cat, toGeometry(kind, pts), { name: defaultName(typePrefix(type), namesIn(cat)), category: type, [FEATURE_STYLE_KEY]: styleOf(kind) })
       map.select(cat, key)
       return key
     } catch (e) { toast.push('error', `没能保存：${e instanceof Error ? e.message : String(e)}`); return null }
@@ -571,7 +600,7 @@ export const useMapTools = defineStore('map-tools', () => {
   return {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
-    dMode, dKind, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, openCustom, closeCustom, addDrawType, selTypeNames, setSelType, addSelType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
+    dMode, dKind, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, selTypeNames, setSelType, addSelType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
     sel, selInfo, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing, lastOp,
     calib, calib0, calibText, calibErrors, calibTouched, canApply, preview, previewStyle, lineColorId, moreOpen, img, filenameGrid, gridShown, setGridShown, setCalibField, setCalib, dragAnchor, setLineColor, cycleLineColor, toggleMore, resetCalib, applyFilenameGrid, applyCalib,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,

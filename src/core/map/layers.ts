@@ -27,8 +27,14 @@ export const selectKindOf = (l: { kind?: LayerKind }): string => l.kind ?? SOURC
 
 /** 坐标是哪种：px = 场景像素（默认）；lnglat = 经纬度（只在网墨卡托瓦片底图上能画）。 */
 export type LayerSpace = 'px' | 'lnglat'
-export interface LayerFields { name?: string; parent?: string; category?: string }
-export interface LayerStyle { color?: string; opacity?: number; categories?: LayerCategory[]; groups?: LayerCategoryGroup[]; icons?: { atlas?: string; frames?: Record<string, unknown>; font?: string; family?: string; glyphs?: Record<string, string> } }
+/** 字段登记：名称列 / 上级列 / 分类列 / 图标列（图标列 = 值是图标图片路径或网址；用户指定，不猜列名）。 */
+export interface LayerFields { name?: string; parent?: string; category?: string; icon?: string }
+export interface LayerStyle { color?: string; opacity?: number;
+  /** 图层默认图标（P8-5A B3）：只补给「到这一级还没有图标」的点（设计 §2 ④）。形状同点自己的 _style.icon。 */
+  defaultIcon?: unknown
+  /** 分类图标（B3）：分类值 → 图标，一条规则管一类，不摊写进每个点（设计 §2 ②）。 */
+  categoryIcons?: Record<string, unknown>
+  categories?: LayerCategory[]; groups?: LayerCategoryGroup[]; icons?: { atlas?: string; frames?: Record<string, unknown>; font?: string; family?: string; glyphs?: Record<string, string> } }
 export interface LayerSource { kind: string; key: string; label?: string; url?: string }
 
 const featureSchema = z.looseObject({
@@ -45,7 +51,7 @@ const layerSchema = z.looseObject({
   kind: z.enum(['region', 'road', 'river', 'terrain', 'place', 'custom']),
   data: z.looseObject({ type: z.literal('FeatureCollection'), features: z.array(z.unknown()) }),
   space: z.enum(['px', 'lnglat']).optional(),
-  fields: z.looseObject({ name: z.string().optional(), parent: z.string().optional(), category: z.string().optional() }).optional(),
+  fields: z.looseObject({ name: z.string().optional(), parent: z.string().optional(), category: z.string().optional(), icon: z.string().optional() }).optional(),
   style: z.record(z.string(), z.unknown()).optional(),
   source: z.looseObject({ kind: z.string(), key: z.string(), label: z.string().optional(), url: z.string().optional() }).optional(),
 })
@@ -104,6 +110,31 @@ export interface LayerMeta {
   geometry: 'yes' | 'no' | 'unknown'
   /** 读取器写明的这个子层的问题（缺依赖、筛选执行不了…）。 */
   problems: string[]
+  /** 图标来源（P8-5A B1）：读取器声明的原件图标写法 + 这份来源的文件，统一解析（icon-resolve.ts）按它找图。 */
+  icons?: IconSourceInfo
+  /** 用户在这张图上改过的列设置（名称列 / 分类列 / 图标列）；没改 = 没有这一项（图层设置页的「恢复作者设置」靠它）。 */
+  fieldSet?: { name?: string; category?: string; icon?: string }
+  /** 作者 / 读取器自己写明的设定：名称列（格式或作者指定）、图标（KML 图标样式 / 读取器写明的图标路径）。 */
+  author?: { name?: string; icon?: 'kml' | 'path' }
+}
+/** 一个来源怎么找到自己带的图标文件（都来自读取器真实声明，不猜列名）。 */
+export interface IconSourceInfo {
+  /** 入口文件所在目录（相对路径按它解析）。 */
+  dir: string
+  /** 这份来源的原件（入口 + 依赖）：路径 → 资产地址。 */
+  files: Array<{ path: string; asset: string }>
+  /** KMZ：包本身的资产地址；包内图标 = 这个包里的某条路径。 */
+  pack?: string
+  /** KMZ：主文档在包里的目录（图标列里的相对路径按它找）。 */
+  packDir?: string
+  /** KMZ：包里全部图片文件的路径（本图自带清单用）。 */
+  packNames?: string[]
+  /** KML：样式编号（styleUrl 去掉 #）→ 图标写法；inPack = 包里有这个文件。 */
+  styles?: Record<string, { href: string; scale?: number; pack?: string }>
+  /** KML：Placemark 自己写的内联样式（要素编号 → 图标）。 */
+  inline?: Record<string, { href: string; scale?: number; pack?: string }>
+  /** 读取器写明「图标路径在要素属性的哪个位置」（FVTT 图钉：texture.src）。 */
+  path?: string[]
 }
 export interface LayerOrigin {
   type: 'legacy' | 'drawn' | 'source'

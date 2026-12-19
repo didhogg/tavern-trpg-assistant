@@ -2,7 +2,9 @@
 // 每张图只做一次、留到页面关掉；别的地址（网址、data:image、blob:）原样交回。
 // 写入：上传 / 截取得到的 data:image 先存进图片表，交回图片表地址，人物数据里只放这一行（asset-ref.ts）。
 import type { TrpgDatabase } from '../db'
-import { assetFromBytes, assetFromDataUrl, assetHashOf, isDataImage } from './asset-ref'
+import { unzipSync } from 'fflate'
+import { assetFromBytes, assetFromDataUrl, assetHashOf, isDataImage, parsePackSrc } from './asset-ref'
+import { sniffImageMime } from './images'
 
 export class AssetUrls {
   private readonly urls = new Map<string, Promise<string | null>>()
@@ -11,6 +13,16 @@ export class AssetUrls {
   /** 能直接给 <img src> 的地址；图片表里没有这张 = null（界面显示「没有头像」）。 */
   url(src: string | null | undefined): Promise<string | null> {
     if (!src) return Promise.resolve(null)
+    const pack = parsePackSrc(src)
+    if (pack) {
+      let hit = this.urls.get(src)
+      if (!hit) {
+        hit = this.packFile(src).then((f) => (f ? URL.createObjectURL(new Blob([f.bytes as BlobPart], { type: f.mime })) : null))
+        hit.catch(() => this.urls.delete(src))
+        this.urls.set(src, hit)
+      }
+      return hit
+    }
     const hash = assetHashOf(src)
     if (!hash) return Promise.resolve(src)
     let hit = this.urls.get(hash)
@@ -20,6 +32,23 @@ export class AssetUrls {
       this.urls.set(hash, hit)
     }
     return hit
+  }
+
+  private readonly packs = new Map<string, Promise<Record<string, Uint8Array> | null>>()
+  /** 原件包（KMZ）里的一个文件的原始字节（不转码）；包或文件不在 = null。一个包只解一次。 */
+  async packFile(src: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+    const p = parsePackSrc(src)
+    const hash = p ? assetHashOf(p.asset) : null
+    if (!p || !hash) return null
+    let z = this.packs.get(hash)
+    if (!z) {
+      z = this.db.blobs.get(hash).then((rec) => (rec ? unzipSync(new Uint8Array(rec.bytes)) : null))
+      z.catch(() => this.packs.delete(hash))
+      this.packs.set(hash, z)
+    }
+    const bytes = (await z)?.[p.path]
+    if (!bytes) return null
+    return { bytes, mime: sniffImageMime(bytes) ?? 'application/octet-stream' }
   }
 
   /** data:image 存进图片表，交回图片表地址；别的地址（网址、已经是图片表地址）原样交回。 */

@@ -10,7 +10,9 @@ import { hitFeature, hitMarker, nearestVertex, pxShape, shifted, vertexList, wit
 import { anchorPt, resizeByHandle, resizeByRail, spanCells, type Calib } from './tool-calibrate'
 import { segmentText } from './tool-measure'
 import { focusLayers, softSelectLayers } from './point-select'
-import { iconPx } from '../../core/map/point-icon'
+import { iconPxOf } from '../../core/map/point-icon'
+import { useAppStore } from '../../stores/app'
+import { createIconImages, iconMarker } from './point-icons'
 import { POINT_PX, areaLook, colorMap, lineLook, pointLook, pointScale } from './vector'
 import { useMapTools } from './tools'
 
@@ -104,6 +106,8 @@ const label = (text: string, cls: string, dx: number, dy: number): L.DivIcon => 
 
 export interface ToolCanvas { destroy(): void }
 
+/** 画点预览用的图标图片：读到了就让画笔预览重画一次。 */
+const iconTick = shallowRef(0)
 export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
   const tools = useMapTools()
   const map = useMapStore()
@@ -114,6 +118,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
   const svg = L.svg({ pane: 'mn-tools', padding: 0.5 })
   const grid = new GridLines('mn-grid').addTo(lf)
   const group = L.layerGroup().addTo(lf)
+  const penImages = createIconImages((src) => useAppStore().svc().assets.url(src), () => { iconTick.value++ })
 
   const sceneBox = (): { w: number; h: number } => ({ w: map.current?.width ?? 0, h: map.current?.height ?? 0 })
   const scr = (p: Pt): L.Point => lf.latLngToContainerPoint(ll(p))
@@ -430,12 +435,16 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     const hk = tools.hoverPointKey
     if (hk && tools.dKind === 'point') { // 画点模式压在已有点上：和别处完全一样的临时聚焦
       const m = map.featureItems.markers.find((x) => x.key === hk)
-      if (m) { const color = pointLook(colorMap(map.sceneLayers).get(m.layerId) ?? '#8A3529', m.style, 1).fillColor; for (const l of focusLayers(ll({ x: m.x, y: m.y }), color, m.style?.pointSize, lf.getZoom(), svg, undefined, m.style?.icon ? iconPx(m.style) : undefined)) group.addLayer(l) }
+      if (m) { const color = pointLook(colorMap(map.sceneLayers).get(m.layerId) ?? '#8A3529', m.style, 1).fillColor; for (const l of focusLayers(ll({ x: m.x, y: m.y }), color, m.style?.pointSize, lf.getZoom(), svg, undefined, m.icon ? iconPxOf(m.style, m.iconLevel) : undefined)) group.addLayer(l) }
     }
     if (h) { // 落笔前的预览（点 / 线 / 面一个样）：一个半透明的实心点，不带圈、不带虚线；点 = 落笔后真实点的大小和颜色，线 / 面 = 顶点大小；吸不吸附都一样，吸附只决定位置
       const point = tools.dKind === 'point', r = point ? pointR(st.pointSize ?? 'md') : 4, k = 2 ** lf.getZoom()
       group.addLayer(dot({ x: h.x, y: h.y + 1.5 / k }, r + 0.5, 'mn-ghostpin-shadow'))
-      const g = dot(h, r, 'mn-ghostpin'); group.addLayer(g); tint(g, { fill: color })
+      // 外观选了图标：落点预览就是真实图标的样子 × 60% 透明（设计 §3）；图还没读到先用半透明圆点
+      const img = point && st.icon ? penImages.get(st.icon) : null
+      void iconTick.value
+      if (point && st.icon && img) group.addLayer(iconMarker(ll(h), st.icon, img, iconPxOf(st), st.color ?? color, 0.6))
+      else { const g = dot(h, r, 'mn-ghostpin'); group.addLayer(g); tint(g, { fill: color }) }
     }
   }
 
@@ -451,7 +460,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     else { // 点：本体 ×1.15 + 一圈柔和主题色光晕（没有硬边、不套同心环、里面不再嵌别的点）
       const m = map.featureItems.markers.find((x) => x.key === i.key)
       const color = pointLook(colorMap(map.sceneLayers).get(m?.layerId ?? '') ?? '#8A3529', m?.style, 1).fillColor
-      for (const part of shape.parts) for (const p of part) for (const l of softSelectLayers(ll(p), color, m?.style?.pointSize, lf.getZoom(), svg, undefined, m?.style?.icon ? iconPx(m.style) : undefined)) group.addLayer(l)
+      for (const part of shape.parts) for (const p of part) for (const l of softSelectLayers(ll(p), color, m?.style?.pointSize, lf.getZoom(), svg, undefined, m?.icon ? iconPxOf(m.style, m.iconLevel) : undefined)) group.addLayer(l)
     }
     if (shape.kind !== 'point') for (const v of vertexList(g, f.toPx)) group.addLayer(dot(v.pt, 5, 'mn-selvx'))
   }

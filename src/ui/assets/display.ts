@@ -2,7 +2,7 @@
 //   本机文件（trpg-asset）从图片表取；网址有离线副本就直接用副本（不为每次显示联网），后台试一次网址，通了没通决定角标；
 //   没有副本就试网址；读不到写清是「这张图读不到了」还是「本机找不到这个文件」。读取超过 300ms 才显示骨架（设计 §9.6）。
 import { onScopeDispose, ref, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue'
-import { assetHashOf } from '../../core/files/asset-ref'
+import { assetHashOf, parsePackSrc } from '../../core/files/asset-ref'
 import { useAppStore } from '../../stores/app'
 
 export type DisplayState = 'empty' | 'loading' | 'ok' | 'offline-copy' | 'unreadable' | 'file-missing'
@@ -44,7 +44,7 @@ export function useAssetDisplay(value: MaybeRefOrGetter<Displayable | null | und
     const set = (u: string | null, s: DisplayState, w = ''): void => { if (mine !== token) return; clearTimeout(timer); skeleton.value = false; url.value = u; state.value = s; why.value = w }
     const assets = app.svc().assets
     try {
-      if (assetHashOf(v.src)) {
+      if (assetHashOf(v.src) || parsePackSrc(v.src)) {
         const u = await assets.url(v.src)
         set(u, u ? 'ok' : 'file-missing', u ? '' : '本机找不到这个文件')
         return

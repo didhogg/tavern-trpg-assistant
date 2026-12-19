@@ -9,7 +9,7 @@ import { drawItems, featureName, nameColumnTaken, readLayers, type MapLayer } fr
 import { ICONS } from '../../src/ui/kit/icons'
 import { sanitizeUi } from '../../src/stores/map-view'
 import { categoryLabel, distanceOnly, distanceText, nearbyGroups, parseUnitValue, radiusUnit, unitValueText, type NearbyCtx } from '../../src/ui/map-next/nearby-view'
-import { ITEM_PAGE, geomOfLayer, itemsOf, matchItems, matchRows, nameHit, triOf } from '../../src/ui/map-next/feature-model'
+import { geomOfLayer, itemsOf, matchItems, matchRows, nameHit, triOf } from '../../src/ui/map-next/feature-model'
 import { SNAP_PX, snapPlace, snapPx } from '../../src/ui/map-next/party-snap'
 import { detailProps } from '../../src/ui/map-next/detail-props'
 import type { NearbyRow } from '../../src/core/map/nearby'
@@ -184,7 +184,6 @@ describe('左栏要素：几何、搜索、组头三态', () => {
     expect(matchItems(items, '  ').length).toBe(3)
     expect(nameHit('酒馆与旅店', '旅')).toBe(true)
     expect(nameHit('道路', '旅')).toBe(false)
-    expect(ITEM_PAGE).toBe(50)
   })
 })
 

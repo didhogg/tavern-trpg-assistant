@@ -77,6 +77,10 @@ export interface LayerSetting {
   nearby?: boolean
   chain?: boolean
   name?: string
+  /** 分类列（P8-5A B4）：用户指定哪一列当分类；只记列名，不改原属性。没写 = 不分类（不猜列名）。 */
+  category?: string
+  /** 图标列（P8-5A B4）：用户指定哪一列的值是图标图片路径 / 网址；只记列名。没写 = 不从列取图标（不猜列名）。 */
+  icon?: string
   /** 用户给这个子层起的名字（不改原件里的名字）。 */
   label?: string
   /** 显示样式（颜色、透明度…），只管画，不进原件。 */

@@ -4,8 +4,9 @@
 //   能定位的只有当前打开的那张地图上的点（[定位]）；别的只查到存档一级，照实写「要打开存档才能看」，不假装能跳。
 import { computed, markRaw, onMounted, ref } from 'vue'
 import { usageOfCard, type UsageReport } from '../../core/assets/usage'
+import { iconDependencies } from '../../core/map/icon-resolve'
 import { assetHashOf } from '../../core/files/asset-ref'
-import { featureName, readFeatureStyle, FEATURE_STYLE_KEY, selectKindOf } from '../../core/map/layers'
+import { featureName, selectKindOf } from '../../core/map/layers'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useMapStore } from '../../stores/map'
@@ -45,8 +46,8 @@ function scanMap(hash: string | null): void {
   if (!hash) return
   try {
     for (const layer of map.allLayers) for (const f of layer.features) {
-      const ic = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])?.icon
-      if (ic && [ic.src, ic.copy].some((s) => assetHashOf(s) === hash)) objects.value.push({ key: `${layer.id}/${f.id}`, layer: layer.name ?? '', name: featureName(layer, f) || '未命名', ...(layer.scene ? { scene: layer.scene } : {}) })
+      // 用到这份文件的点 = 持有它的任何一级（单点 / 分类 / 地图自带 / 图层默认），不只是画面上显示的那一张
+      if (iconDependencies(layer, f).some((ic) => [ic.src, ic.copy].some((s) => assetHashOf(s) === hash))) objects.value.push({ key: `${layer.id}/${f.id}`, layer: layer.name ?? '', name: featureName(layer, f) || '未命名', ...(layer.scene ? { scene: layer.scene } : {}) })
     }
   } catch { objects.value = [] }
 }

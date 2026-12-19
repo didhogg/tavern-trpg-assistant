@@ -3,7 +3,7 @@
 import type { Geometry, Position } from 'geojson'
 import type { DrawItems } from '../../core/map/layer-draw'
 import type { Pt } from '../../core/map/grid'
-import { iconPx } from '../../core/map/point-icon'
+import { iconHitRadius, iconPxOf } from '../../core/map/point-icon'
 
 export type Ref = number[]
 export interface Vtx { ref: Ref; pt: Pt }
@@ -102,7 +102,7 @@ export function hitMarker(items: Pick<DrawItems, 'markers'>, p: Pt, scale: numbe
   const rPoint = (touch ? 20 : 12) / (scale || 1)
   let best: { m: (typeof items.markers)[number]; d: number } | null = null
   // 自定义图标比圆点大（屏幕边长固定）：命中半径取图标半边 + 3px
-  for (const m of items.markers) { const d = Math.hypot(m.x - p.x, m.y - p.y); const r = m.style?.icon ? Math.max(rPoint, (iconPx(m.style) / 2 + 3) / (scale || 1)) : rPoint; if (d <= r && (!best || d < best.d)) best = { m, d } }
+  for (const m of items.markers) { const d = Math.hypot(m.x - p.x, m.y - p.y); const r = m.icon ? Math.max(rPoint, (iconHitRadius(iconPxOf(m.style, m.iconLevel)) + 3) / (scale || 1)) : rPoint; if (d <= r && (!best || d < best.d)) best = { m, d } }
   return best ? { key: best.m.key, x: best.m.x, y: best.m.y } : null
 }
 

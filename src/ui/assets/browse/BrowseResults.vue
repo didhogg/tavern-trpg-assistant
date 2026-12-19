@@ -74,7 +74,7 @@ const emptyText = computed(() => {
   if (b.q.value.trim()) return '没有找到'
   if (b.note.value) return b.note.value
   const v = b.sel.value
-  if (v.kind === 'view') return ({ all: b.tab.value === 'all' ? '还没有素材。可以从电脑选，也可以从资料库导入' : `还没有${b.useLabel.value}。可以从电脑选，也可以从资料库导入`, recent: '最近 30 天没有用过素材', campaign: '这个战役还没有用到素材', unreachable: '没有读不到的在线素材' })[v.view]
+  if (v.kind === 'view') return ({ all: b.tab.value === 'all' ? '还没有素材。可以从电脑选，也可以从资料库导入' : `还没有${b.useLabel.value}。可以从电脑选，也可以从资料库导入`, recent: '最近 30 天没有用过素材', campaign: '这个战役还没有用到素材', own: '这张图没有自带图标', unreachable: '没有读不到的在线素材' })[v.view]
   return '这里还没有素材'
 })
 const countText = computed(() => (b.loading.value || b.total.value === null ? '' : `共 ${b.total.value} 张`))

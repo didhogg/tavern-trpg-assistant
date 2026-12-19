@@ -149,7 +149,7 @@ export function setLayerVisible(raw: unknown, layerIds: readonly string[], visib
 }
 
 /** 子层的空间计算、名称字段、坐标解释（可一次设多层）。旧数据记在图层自己身上（spatial / fields.name），新来源记在这张图的子层设置里。值 = undefined 回到默认。 */
-export type SpatialChange = Partial<Pick<LayerSetting, 'nearby' | 'chain' | 'name' | 'coords'>>
+export type SpatialChange = Partial<Pick<LayerSetting, 'nearby' | 'chain' | 'name' | 'category' | 'icon' | 'coords'>>
 export function setLayerSpatial(raw: unknown, layerIds: readonly string[], change: SpatialChange): Record<string, unknown> {
   const { sources, legacy } = split(layerIds)
   if (legacy.size && 'coords' in change) throw new Error('旧图层的坐标在导入时已经定了，这里只改新来源的')
@@ -158,7 +158,7 @@ export function setLayerSpatial(raw: unknown, layerIds: readonly string[], chang
     const spatial: Doc = isObject(l.spatial) ? { ...l.spatial } : {}
     for (const k of ['nearby', 'chain'] as const) if (k in change) { if (change[k] === undefined) delete spatial[k]; else spatial[k] = change[k] }
     const fields: Doc = isObject(l.fields) ? { ...l.fields } : {}
-    if ('name' in change) { if (change.name === undefined) delete fields.name; else fields.name = change.name }
+    for (const k of ['name', 'category', 'icon'] as const) if (k in change) { if (change[k] === undefined) delete fields[k]; else fields[k] = change[k] }
     const out: Doc = { ...l, fields }
     if (Object.keys(spatial).length) out.spatial = spatial; else delete out.spatial
     return out

@@ -2,7 +2,7 @@
 //   全部数据都来自 AssetCatalog 一套接口（tree / query），这里不拼装后端能给的东西；晚到的旧请求一律作废（序号 + AbortController）。
 //   每个页签各记自己的「选中 + 展开」（只在内存里，切页签、开关窗口保留；重启插件回默认，设计 §R4.4）。
 import { computed, reactive, ref, shallowRef, watch, type Ref } from 'vue'
-import type { CampaignUse, CatalogItem, CatalogNode, QuickCounts, SortKey, ViewId } from '../../../core/assets/catalog'
+import type { CampaignUse, OwnUse, CatalogItem, CatalogNode, QuickCounts, SortKey, ViewId } from '../../../core/assets/catalog'
 import { activeUses, useDef, type UseId } from '../../../core/assets/registry/uses'
 import { useAppStore } from '../../../stores/app'
 
@@ -27,6 +27,8 @@ export interface BrowseOptions {
   scope: string
   /** 本战役在用（调用方知道战役里放了什么）。 */
   campaign?: () => CampaignUse[]
+  /** 本图自带（当前地图原件带的图标；没有 = 这一项不出现）。 */
+  own?: () => OwnUse[]
   /** 选择器里格式不合的灰禁由后端按 use 给出；这里只需要知道是不是选择器。 */
   picker?: boolean
 }
@@ -45,7 +47,7 @@ export function useBrowse(o: BrowseOptions) {
   const treeFilter = ref('')
 
   const nodes = shallowRef<CatalogNode[]>([])
-  const quick = ref<QuickCounts>({ all: 0, recent: 0, campaign: 0, unreachable: 0 })
+  const quick = ref<QuickCounts>({ all: 0, recent: 0, campaign: 0, unreachable: 0, own: 0 })
   const treeLoading = ref(true)
   const treeError = ref('')
   const sel = ref<Sel>({ kind: 'view', view: 'all' })
@@ -109,7 +111,7 @@ export function useBrowse(o: BrowseOptions) {
   const selNode = computed(() => (sel.value.kind === 'node' ? byId.value.get(sel.value.id) ?? null : null))
   const crumbs = computed<Array<{ label: string; sel: Sel }>>(() => {
     const head = { label: useLabel.value, sel: { kind: 'view', view: 'all' } as Sel }
-    if (sel.value.kind === 'view') return [head, ...(sel.value.view === 'all' ? [] : [{ label: ({ recent: '最近用过', campaign: '本战役在用', unreachable: '读不到的在线素材', all: '' })[sel.value.view], sel: sel.value }])]
+    if (sel.value.kind === 'view') return [head, ...(sel.value.view === 'all' ? [] : [{ label: ({ recent: '最近用过', campaign: '本战役在用', unreachable: '读不到的在线素材', own: '本图自带', all: '' })[sel.value.view], sel: sel.value }])]
     const chain: CatalogNode[] = []
     let c = selNode.value
     while (c) { chain.unshift(c); c = c.parent ? byId.value.get(c.parent) ?? null : null }
@@ -120,7 +122,7 @@ export function useBrowse(o: BrowseOptions) {
   async function reloadTree(): Promise<void> {
     treeLoading.value = true
     try {
-      const r = await catalog.tree({ use: o.tab.value, ...(o.campaign ? { campaign: o.campaign() } : {}) })
+      const r = await catalog.tree({ use: o.tab.value, ...(o.campaign ? { campaign: o.campaign() } : {}), ...(o.own ? { own: o.own() } : {}) })
       nodes.value = r.nodes
       quick.value = r.quick
       treeError.value = ''
@@ -137,6 +139,7 @@ export function useBrowse(o: BrowseOptions) {
     ...(q.value.trim() ? { q: q.value.trim() } : {}), ...(format.value !== 'all' ? { format: format.value } : {}),
     ...(sel.value.kind === 'view' && sel.value.view !== 'all' ? { view: sel.value.view } : {}),
     ...(o.campaign ? { campaign: o.campaign() } : {}),
+    ...(o.own ? { own: o.own() } : {}),
   })
   const nodeArg = (): string | null => (sel.value.kind === 'node' ? sel.value.id : null)
 

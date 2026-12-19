@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // 顶栏搜地点 / 要素（设计 D06 / a5fe6510 M2-1、M2-2）：范围 ▾ = 本图（默认）/ 本集 / 全战役，直接对应 searchFeatures；
-// 180ms 防抖 + 递增序号丢弃晚到结果；结果行 36px（触屏 44px），最多 50 条；↑/↓/Enter/Esc；点结果跨图记历史 → 选中并居中。
+// 180ms 防抖 + 递增序号丢弃晚到结果；结果行 36px（触屏 44px），一次读 100 条、滚到底接着读（不截断）；↑/↓/Enter/Esc；点结果跨图记历史 → 选中并居中。
 // 左栏的搜图框只搜地图集与地图名，两个框互不相干。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { atlasOfScene } from '../../core/map/atlas'
 import { useMapStore } from '../../stores/map'
 import type { FeatureHit } from '../../stores/map-sources'
 import Icon from '../kit/Icon.vue'
+import FeatureMark from './FeatureMark.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import type { Tier } from './layout'
 import { useMapNav } from './nav'
@@ -15,7 +16,10 @@ const props = defineProps<{ tier: Tier; expanded?: boolean }>()
 const emit = defineEmits<{ done: []; close: [] }>()
 const map = useMapStore()
 const nav = useMapNav()
-const LIMIT = 50
+/** 一次读多少条；滚到底还有就接着读（不截断、不要求改关键词，设计 §12）。 */
+const BATCH = 100
+const want = ref(BATCH)
+const more = ref(false)
 type Scope = 'scene' | 'atlas' | 'all'
 const query = ref('')
 const picked = ref<Scope>('scene')
@@ -44,8 +48,7 @@ const placeholder = computed(() => (props.expanded ? '搜地点、区域或要�
 const visible = computed(() => focused.value && query.value.trim() !== '')
 const sceneName = (id: string): string => map.scenes.find((s) => s._id === id)?.name ?? ''
 const rightText = (h: FeatureHit): string => (scope.value === 'scene' ? h.layerName : `${sceneName(h.scene)} · ${h.layerName}`)
-const shown = computed(() => hits.value.slice(0, LIMIT))
-const capped = computed(() => hits.value.length > LIMIT)
+const shown = computed(() => hits.value)
 
 async function run(): Promise<void> {
   const text = query.value.trim()
@@ -55,13 +58,15 @@ async function run(): Promise<void> {
   busy.value = true
   slowTimer = setTimeout(() => { if (mine === seq) slow.value = true }, 150)
   try {
-    const r = await map.searchFeatures(text, { scene: scope.value === 'scene' ? map.current?._id ?? null : null, atlas: scope.value === 'atlas' ? map.atlasId : null, limit: LIMIT + 1 })
+    const r = await map.searchFeatures(text, { scene: scope.value === 'scene' ? map.current?._id ?? null : null, atlas: scope.value === 'atlas' ? map.atlasId : null, limit: want.value })
     if (mine !== seq) return
-    hits.value = r; active.value = r.length ? 0 : -1
+    const keep = active.value
+    hits.value = r; active.value = want.value > BATCH && keep >= 0 ? keep : r.length ? 0 : -1
+    more.value = r.length >= want.value
   } catch (e) { if (mine === seq) { hits.value = []; failure.value = e instanceof Error ? e.message : String(e) } }
   finally { if (mine === seq) { busy.value = false; slow.value = false; clearTimeout(slowTimer) } }
 }
-watch([query, scope], () => { clearTimeout(timer); if (!query.value.trim()) { seq++; hits.value = []; busy.value = false; slow.value = false; return } busy.value = true; timer = setTimeout(() => { void run() }, 180) })
+watch([query, scope], () => { want.value = BATCH; more.value = false; clearTimeout(timer); if (!query.value.trim()) { seq++; hits.value = []; busy.value = false; slow.value = false; return } busy.value = true; timer = setTimeout(() => { void run() }, 180) })
 onBeforeUnmount(() => { clearTimeout(timer); clearTimeout(slowTimer); seq++ })
 
 async function choose(h: FeatureHit): Promise<void> {
@@ -78,6 +83,13 @@ function onKey(e: KeyboardEvent): void {
 }
 function focusOut(e: FocusEvent): void { const root = (e.currentTarget as HTMLElement); if (!root.contains(e.relatedTarget as Node | null)) focused.value = false }
 function pickScope(k: string): void { picked.value = k as Scope; void nextTick(() => input.value?.focus()) }
+/** 结果列表滚到底、上一批读满了 = 接着读下一批。 */
+function onResScroll(e: Event): void {
+  const el = e.currentTarget as HTMLElement
+  if (!more.value || busy.value || el.scrollTop + el.clientHeight < el.scrollHeight - 40) return
+  want.value *= 2
+  void run()
+}
 defineExpose({ focus: () => input.value?.focus() })
 </script>
 
@@ -87,7 +99,7 @@ defineExpose({ focus: () => input.value?.focus() })
       <Icon name="magnifying-glass" :size="14" /><input ref="input" v-model="query" type="text" :placeholder="placeholder" :aria-label="placeholder.replace('…', '')" role="combobox" :aria-expanded="visible" data-testid="map-search-input" autocomplete="off" /><button v-if="query" class="mn-iconbtn" type="button" aria-label="清除" data-testid="map-search-x" @click="query = ''; input?.focus()"><Icon name="x" :size="14" /></button>
       <MoreMenu :label="`搜索范围：${SCOPE_LABEL[scope]}`" :items="scopeItems" :text="SCOPE_LABEL[scope]" testid="map-search-scope" @select="pickScope" />
     </div>
-    <div v-if="visible" class="mn-sres" role="listbox" data-testid="map-search-results">
+    <div v-if="visible" class="mn-sres" role="listbox" data-testid="map-search-results" @scroll.passive="onResScroll">
       <p v-if="busy && slow" class="mn-sres__note" data-testid="map-search-busy">正在搜索…</p>
       <p v-else-if="failure" class="mn-sres__note is-bad" data-testid="map-search-failure">搜索没有成功：{{ failure }}</p>
       <template v-else-if="!busy && !hits.length">
@@ -95,10 +107,10 @@ defineExpose({ focus: () => input.value?.focus() })
         <button v-if="scope === 'scene'" type="button" class="mn-sres__link" data-testid="map-search-widen" @mousedown.prevent @click="picked = 'all'">在全战役中搜索</button>
       </template>
       <template v-else>
-        <button v-for="(h, i) in shown" :key="h.key" type="button" class="mn-sres__row" role="option" :aria-selected="i === active" :class="{ 'is-active': i === active }" :title="`${h.label} · ${sceneName(h.scene)} · ${h.layerName}`" :data-testid="`map-search-hit-${i}`" @mousedown.prevent @mouseenter="active = i" @click="choose(h)">
-          <Icon name="map-pin" :size="14" /><span class="mn-sres__label">{{ h.label }}</span><span class="mn-sres__where">{{ rightText(h) }}</span>
+        <button v-for="(h, i) in hits" :key="h.key" type="button" class="mn-sres__row" role="option" :aria-selected="i === active" :class="{ 'is-active': i === active }" :title="`${h.label} · ${sceneName(h.scene)} · ${h.layerName}`" :data-testid="`map-search-hit-${i}`" @mousedown.prevent @mouseenter="active = i" @click="choose(h)">
+          <FeatureMark :feature-key="h.key" :layer-id="h.layer" /><span class="mn-sres__label">{{ h.label }}</span><span class="mn-sres__where">{{ rightText(h) }}</span>
         </button>
-        <p v-if="capped" class="mn-sres__note" data-testid="map-search-cap">仅显示前 {{ LIMIT }} 条，请输入更精确关键词</p>
+        <p v-if="more" class="mn-sres__note" data-testid="map-search-more">正在接着读…</p>
       </template>
     </div>
   </div>

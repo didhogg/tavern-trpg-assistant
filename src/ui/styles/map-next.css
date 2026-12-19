@@ -489,7 +489,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-feat__row { display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 var(--sp-3) 0 18px; }
 .mn-feat__check { flex: none; }
 .mn-feat__lbl { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.mn-feat__item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0 var(--sp-3) 0 70px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.mn-feat__item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0 var(--sp-3) 0 56px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .mn-feat__item:hover { background: var(--bg-hover); }
 .mn-feat__item.is-sel { background: var(--primary-tint); font-weight: var(--fw-semibold); }
 .mn-feat__item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
@@ -1034,3 +1034,44 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-addmap__more { flex: none; width: 28px; min-height: 44px; background: none; border: 0; color: var(--text2); font: inherit; font-size: var(--fs-lg); cursor: pointer; }
 .mn-addmap__more:hover { color: var(--text); background: var(--bg-side); }
 .mn-addmap__more:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+/* P8-5A 左栏：固定行高的连续滚动列表（只画看得见的一段）+ 分类一级 + 图层行 [⋯] */
+.mn-feat__list { position: relative; }
+.mn-feat__win { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+.mn-feat__v { box-sizing: border-box; height: 30px; min-height: 30px; }
+.mn-feat__cat { display: flex; align-items: center; gap: 4px; padding: 0 var(--sp-3) 0 34px; }
+.mn-feat__item--deep { padding-left: 84px; }
+.mn-feat__count { flex: none; margin-left: auto; padding-left: 6px; font-size: var(--fs-xs); color: var(--text3); font-variant-numeric: tabular-nums; }
+.mn-feat__more-btn { flex: none; width: 24px; height: 24px; }
+.mn-feat__empty.mn-feat__v { display: flex; align-items: center; padding-top: 0; padding-bottom: 0; }
+
+/* P8-5A 图层设置 · 字段与信息（左栏原位页） */
+.mn-set { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.mn-set__head { flex: none; display: flex; align-items: center; gap: 4px; padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-2); }
+.mn-set__crumb { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-sm); }
+.mn-set__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-semibold); }
+.mn-set__sec { margin: var(--sp-3) var(--sp-3) var(--sp-1); font-size: var(--fs-xs); color: var(--text3); font-weight: var(--fw-semibold); }
+.mn-set__row { padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: 4px; }
+.mn-set__label { font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.mn-set__sel { width: 100%; }
+.mn-set__samples, .mn-set__stat, .mn-set__fixed, .mn-set__err, .mn-set__note { margin: 0; font-size: var(--fs-xs); color: var(--text2); }
+.mn-set__samples { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text3); }
+.mn-set__stat { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.mn-set__stat.is-bad, .mn-set__err { color: var(--danger, #b3261e); }
+.mn-set__fixed { padding: 6px 0; color: var(--text2); }
+.mn-set__restore { align-self: flex-end; }
+.mn-set__info { margin: 0 var(--sp-3); display: grid; grid-template-columns: 3em 1fr; gap: 4px 8px; font-size: var(--fs-sm); }
+.mn-set__info dt { color: var(--text3); }
+.mn-set__info dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.mn-set__table { margin: var(--sp-2) var(--sp-3) 0; }
+.mn-set__note { padding: var(--sp-2) var(--sp-3); color: var(--text3); }
+
+/* P8-5A 画点：外观（圆点 / 图标）、画笔图标按钮、最近用过的 5 个 */
+.mn-bench__follow { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+.mn-penicon { flex: none; height: 28px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text2); cursor: pointer; }
+.mn-penicon:hover { background: var(--bg-hover); }
+.mn-bench__recent { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.mn-recent { flex: none; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; }
+.mn-recent:hover { background: var(--bg-hover); }
+.mn-recent.is-on { border-color: var(--primary); background: var(--primary-tint); }
+@media (pointer: fine) { .mn-recent { width: 30px; height: 30px; } }

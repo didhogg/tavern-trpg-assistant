@@ -1,7 +1,7 @@
 // 画布上的点图标（P8-ASSET-1，设计 §10.10.3 / §10.14 缺口 3）：屏幕边长固定（小 16 / 中 20 / 大 28，不随地图缩放），跟这个点原来的大小档位走；
 //   图读不到画回原来的圆点；跟随配色 = 单色 SVG 染成这个点自己的颜色 + 暖白细边；选中时图标不变色，只加外围光晕。
 import L from 'leaflet'
-import { assetHashOf } from '../../core/files/asset-ref'
+import { assetHashOf, parsePackSrc } from '../../core/files/asset-ref'
 import type { PointIcon } from '../../core/map/point-icon'
 import { POINT_EDGE } from './vector'
 import { viewBox } from '../assets/crop'
@@ -17,7 +17,7 @@ export function createIconImages(resolveUrl: (src: string) => Promise<string | n
     const candidates = [icon.copy, icon.src].filter((s): s is string => !!s)
     for (const c of candidates) {
       try {
-        const url = assetHashOf(c) ? await resolveUrl(c) : c
+        const url = assetHashOf(c) || parsePackSrc(c) ? await resolveUrl(c) : c
         if (!url) continue
         const img = await new Promise<IconImage>((resolve, reject) => { const i = new Image(); i.onload = () => resolve({ url, w: i.naturalWidth || 1, h: i.naturalHeight || 1 }); i.onerror = () => reject(new Error('读不到')); i.src = url })
         cache.set(key, { state: 'ok', img }); onChange(); return
