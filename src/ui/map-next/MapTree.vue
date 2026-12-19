@@ -92,7 +92,8 @@ const dnd = useTreeDrag({
 })
 const { drag, dropClass } = dnd
 const hint = computed(() => dnd.hint())
-const rowStyle = (depth: number) => ({ paddingLeft: `${4 + indentOf(depth) * 12}px`, '--mn-line-x': `${4 + indentOf(depth) * 12 + 16}px` })
+// 每行左边先留一条放拖动柄的窄边（--mn-gut），展开箭头和图标从它右边开始，不会和拖动柄叠在一起；触屏没有拖动柄，窄边为 0
+const rowStyle = (depth: number) => ({ paddingLeft: `calc(var(--mn-gut, 14px) + ${4 + indentOf(depth) * 12}px)`, '--mn-line-x': `calc(var(--mn-gut, 14px) + ${4 + indentOf(depth) * 12 + 16}px)` })
 </script>
 
 <template>
