@@ -1,6 +1,6 @@
 // 文件放在哪里（P8-4 4B）：移到其他位置 / 同时放到其他位置 / 从这一层移除，换文件的对号，数据表的重置格子，新建地图排最后。
 import { describe, expect, it } from 'vitest'
-import { fileFacts, fileRefOf, putBlocker, putFile, removeBlocker, removeFile, type FileRef } from '../../src/core/map/file-ops'
+import { deleteFile, fileFacts, fileRefOf, putBlocker, putFile, removeBlocker, removeFile, type FileRef } from '../../src/core/map/file-ops'
 import { carryEdits, defaultDecisions, planReplace, replaceData } from '../../src/core/map/file-replace'
 import { editedProps, resetFeatureProp, setFeatureProps } from '../../src/core/map/content/write'
 import { sourceLayerId } from '../../src/core/map/content/views'
@@ -64,6 +64,25 @@ describe('文件放在哪里：数据文件', () => {
     const gone = removeFile(m, ref('data:B:'), { scene: 'B', level: null }) as B
     expect(gone.sources).toEqual([])
     expect(removeBlocker(gone, ref('data:B:'), { scene: 'B', level: null })).toMatch(/已经没有/)
+  })
+})
+
+describe('文件放在哪里：删除', () => {
+  it('同一份数据放在两处：删除把全部位置和修改一起去掉；别的来源不动', () => {
+    const b = block(); b.sources.push(source(C, [{ as: 'data', scene: 'B' }]))
+    expect(fileFacts(b, ref('data:A:L1')).everywhere).toEqual([{ scene: 'B', level: null }])
+    const m = deleteFile(b, ref('data:A:L1'), { scene: 'A', level: 'L1' }) as B
+    expect(m.sources.map((x) => x.id)).toEqual([C])
+  })
+  it('只有一处：删除 = 整条去掉；找不到的拦截', () => {
+    const b = block(); const one = removeFile(b, ref('data:A:L1'), { scene: 'A', level: 'L1' })
+    const m = deleteFile(one, ref('data:B:'), { scene: 'B', level: null }) as B
+    expect(m.sources).toEqual([])
+    expect(() => deleteFile(m, ref('data:B:'), { scene: 'B', level: null })).toThrow(/已经没有/)
+  })
+  it('旧图层 / 底图的删除和移除是同一个动作', () => {
+    const l = { kind: 'layer' as const, layer: 'old' }
+    expect(JSON.stringify(deleteFile(block(), l, { scene: 'A', level: 'L1' }))).toEqual(JSON.stringify(removeFile(block(), l, { scene: 'A', level: 'L1' })))
   })
 })
 

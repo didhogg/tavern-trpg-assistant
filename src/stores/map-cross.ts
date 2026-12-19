@@ -1,0 +1,85 @@
+// 从其他战役复制地图（P8-4 4C，store 一侧；规则和纯函数见 core/map/library/campaign-copy.ts）。
+//   只读：列存档、读一次保存里的地图块，不走 loadSave（不写自动存档、不换当前数据）；
+//   写：一次写入（落点地图集 + 地图），整批失败原样退回；重复点击只产生一份；成功 6 秒提示条带 [撤销]（整批一步）。
+import type { ComputedRef } from 'vue'
+import { pickGroupsOf, readSourceMaps, checkCopy, withoutPersonLinks, type CopyCheck, type PickGroups, type SourceMaps, type SourceRead } from '../core/map/library/campaign-copy'
+import { readSave } from '../core/saves/helpers'
+import type { MapRef } from '../core/map/overlay'
+import { useAppStore } from './app'
+import { useCampaignStore } from './campaign'
+import { useToastStore } from './toast'
+
+type Doc = Record<string, unknown>
+interface Deps {
+  raw: ComputedRef<unknown>
+  readOnly: ComputedRef<boolean>
+  write: (fn: (map: unknown) => Record<string, unknown>) => void
+  addCopies: (picked: Array<{ map: string; version: string; docs: SourceMaps['items'][number]['docs'] }>, target: { atlas?: string; parent?: string | null }, from: Doc) => MapRef[]
+  createAtlas: (name: string) => Promise<string>
+  /** 本战役里某本书 / 冒险装没装（'ok' / 'no-maps' = 装了）。 */
+  corpusState: (set: string, prop: 'adventure' | 'book', corpus: string) => Promise<string>
+}
+export interface CopyTarget { /** 'new' = 新建一个地图集（名字在 newName）。 */ atlas: 'new' | string; newName: string; parent: string | null }
+
+export function useMapCross(d: Deps) {
+  const app = useAppStore()
+  const camp = useCampaignStore()
+  const toast = useToastStore()
+  let inflight: Promise<MapRef[]> | null = null
+
+  /** 列出能选的战役和存档（不带存档内容：读出整行后立刻丢掉快照，只留名字时间这些）。 */
+  async function list(): Promise<PickGroups> {
+    const rows: ReturnType<typeof readSave>[] = []
+    await app.svc().db.saves.toCollection().each((r) => { const s = readSave(r); rows.push({ ...s, snapshot: {} }) })
+    const ws = camp.workspace
+    return pickGroupsOf(rows, { ownerKey: ws?.ownerKey ?? '', ruleId: ws?.ruleId ?? '', currentSaveId: ws?.currentSaveId ?? null })
+  }
+  const ruleName = (id: string): string => app.svc().rules.get(id)?.name ?? id
+
+  /** 只读取出一次保存里的地图（不写任何东西）。 */
+  async function read(saveId: string, campaignName: string): Promise<SourceRead> {
+    try {
+      const row = await app.svc().db.saves.get(saveId)
+      return readSourceMaps(row ? readSave(row) : null, campaignName)
+    } catch (e) { return { state: 'failed', why: e instanceof Error ? e.message : String(e) } }
+  }
+
+  /** 只算不写的检查结果：缺的图片按本机资产库查，缺的书按本战役的资料查。 */
+  async function check(src: SourceMaps, ids: readonly string[]): Promise<CopyCheck> {
+    const db = app.svc().db
+    const have = new Set<string>()
+    // 先收集这批图用到的全部哈希，再一次查本机资产库
+    const want = new Set<string>()
+    checkCopy(src, ids, { hasFile: (h) => { want.add(h); return true }, targetRuleId: camp.workspace?.ruleId ?? '' })
+    for (const h of want) if (await db.blobs.get(h)) have.add(h)
+    const books = new Map<string, string>()
+    const refs = new Map<string, { set: string; prop: 'adventure' | 'book'; corpus: string; source: string }>()
+    checkCopy(src, ids, { hasFile: () => true, targetRuleId: '', missingBook: (r) => { refs.set(`${r.set}|${r.prop}|${r.corpus}`, r as never); return null } })
+    for (const [k, r] of refs) { const st = await d.corpusState(r.set, r.prop, r.corpus).catch(() => 'failed'); if (st !== 'ok' && st !== 'no-maps') books.set(k, r.source || r.corpus) }
+    return checkCopy(src, ids, { hasFile: (h) => have.has(h), targetRuleId: camp.workspace?.ruleId ?? '', missingBook: (r) => books.get(`${r.set}|${r.prop}|${r.corpus}`) ?? null })
+  }
+
+  /** 复制进本战役：一次写入，整批失败退回，重复点击只产生一份。 */
+  function copyIn(src: SourceMaps, ids: readonly string[], target: CopyTarget): Promise<MapRef[]> {
+    if (inflight) return inflight
+    inflight = (async () => {
+      if (d.readOnly.value) throw new Error('只读模式下不能复制地图（另一个窗口正在使用助手）')
+      const snapshot = structuredClone(d.raw.value) as Doc
+      let touched = false
+      try {
+        const picked = src.items.filter((i) => ids.includes(i.id)).map((i) => ({ map: i.id, version: 'campaign', docs: withoutPersonLinks(i.docs) }))
+        if (!picked.length) throw new Error('还没有选要复制的地图')
+        touched = true
+        const atlas = target.atlas === 'new' ? await d.createAtlas(target.newName.trim() || src.campaignName) : target.atlas
+        const placed = d.addCopies(picked, { atlas, parent: target.atlas === 'new' ? null : target.parent }, src.block)
+        toast.undoable(`已复制 ${placed.length} 张地图`, () => { if (d.readOnly.value) return; try { d.write(() => snapshot) } catch (e) { toast.error(`撤销没成功：${e instanceof Error ? e.message : String(e)}`) } })
+        return placed
+      } catch (e) {
+        if (touched) d.write(() => snapshot)
+        throw e
+      }
+    })().finally(() => { inflight = null })
+    return inflight
+  }
+  return { list, read, check, copyIn, ruleName }
+}

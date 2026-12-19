@@ -17,7 +17,9 @@ import { RO_DELETE, RO_EDIT, RO_MOVE_HERE } from './texts'
 import { kindOfGeometry } from './tool-draw'
 import { useMapTools } from './tools'
 
-const props = defineProps<{ featureKey: string }>()
+/** embedded = 放在数据表页里（同一个属性块，不管右栏的选中和返回）：不画返回 / 关闭 / 对象菜单和居中、移到这里、进子图。 */
+const props = defineProps<{ featureKey: string; embedded?: boolean }>()
+const emit = defineEmits<{ edited: [] }>()
 const map = useMapStore()
 const tools = useMapTools()
 const nav = useMapNav()
@@ -81,7 +83,7 @@ watch(editing, (on) => { if (on) void nextTick(fitName) })
 function commitName(): void {
   const next = draft.value.trim()
   if (!next || next === name.value) { draft.value = name.value; return }
-  try { map.renameFeature(props.featureKey, next) } catch (e) { draft.value = name.value; toast.push('error', `没能改名：${e instanceof Error ? e.message : String(e)}`) }
+  try { map.renameFeature(props.featureKey, next); emit('edited') } catch (e) { draft.value = name.value; toast.push('error', `没能改名：${e instanceof Error ? e.message : String(e)}`) }
 }
 function onNameKey(e: KeyboardEvent): void {
   if (e.key === 'Enter') { e.preventDefault(); commitName(); (e.target as HTMLElement).blur() }
@@ -89,7 +91,7 @@ function onNameKey(e: KeyboardEvent): void {
 }
 function setType(v: string | undefined): void {
   if (!v || v === typeValue.value) return
-  try { map.editFeatureProps(props.featureKey, { category: v }) } catch (e) { toast.push('error', `没能改类型：${e instanceof Error ? e.message : String(e)}`) }
+  try { map.editFeatureProps(props.featureKey, { category: v }); emit('edited') } catch (e) { toast.push('error', `没能改类型：${e instanceof Error ? e.message : String(e)}`) }
 }
 
 // ── 动作
@@ -109,12 +111,12 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
 <template>
   <section v-if="hit" class="mn-detail" :data-editing="editing ? 'true' : undefined" data-testid="map-detail">
     <div class="mn-detail__bar">
-      <button v-if="map.detailHistory.length" class="mn-iconbtn" type="button" aria-label="返回上一个对象" data-testid="map-detail-back" @click="map.previousDetail()"><Icon name="arrow-left" :size="16" /></button>
+      <button v-if="!embedded && map.detailHistory.length" class="mn-iconbtn" type="button" aria-label="返回上一个对象" data-testid="map-detail-back" @click="map.previousDetail()"><Icon name="arrow-left" :size="16" /></button>
       <span class="mn-detail__gap" />
       <button v-if="editing" class="trpg-btn trpg-btn--primary mn-small" type="button" data-testid="map-detail-done" @click="manual = false">完成</button>
       <button v-else class="trpg-btn mn-small" type="button" :disabled="map.readOnly" :title="map.readOnly ? RO_EDIT : '编辑名称与类型'" data-testid="map-detail-edit" @click="startEdit">编辑</button>
-      <MoreMenu label="对象菜单" :items="menu" testid="map-detail-menu" @select="onMenu" />
-      <button class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="close"><Icon name="x" :size="16" /></button>
+      <MoreMenu v-if="!embedded" label="对象菜单" :items="menu" testid="map-detail-menu" @select="onMenu" />
+      <button v-if="!embedded" class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="close"><Icon name="x" :size="16" /></button>
     </div>
     <div class="mn-detail__head">
       <Icon name="map-pin" :size="16" class="mn-detail__icon" />
@@ -145,7 +147,7 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
 </div>
       </dl>
     </div>
-    <div class="mn-right__acts mn-detail__acts">
+    <div v-if="!embedded" class="mn-right__acts mn-detail__acts">
       <button class="trpg-btn mn-small" type="button" :disabled="!point" data-testid="map-detail-center" @click="center">居中</button>
       <button class="trpg-btn mn-small" type="button" :disabled="!canMove" :title="moveTip" data-testid="map-detail-move" @click="moveHere">移到这里</button>
       <button v-if="targets.length === 1" class="trpg-btn mn-small" type="button" data-testid="map-detail-enter" @click="enterChild(targets[0]!)">进子图 ▸</button>

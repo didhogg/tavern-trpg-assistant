@@ -690,7 +690,7 @@ path.mn-pulse { fill: none; stroke: color-mix(in srgb, var(--primary) 50%, trans
 .mn-setf__empty p { margin: 0; }
 .mn-setf__list, .mn-setf__rows { list-style: none; margin: 0; padding: 0; }
 .mn-setf__group.is-focus > .mn-setf__gh { background: var(--primary-tint); }
-.mn-setf__gh { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 2px var(--sp-2); background: var(--bg-sunk); border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.mn-setf__gh { box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 2px var(--sp-2); background: var(--bg-sunk); border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .mn-setf__gh em { margin-left: auto; color: var(--text3); font-size: var(--fs-xs); font-style: normal; }
 .mn-setf__row { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 2px var(--sp-2) 2px calc(var(--sp-2) + 20px); font-size: var(--fs-sm); }
 .mn-setf__name { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -995,3 +995,42 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-prev__unread ul { list-style: none; margin: 4px 0 0; padding: 0; }
 .mn-prev__lead.is-warn { color: var(--warn-text, var(--text)); }
 .mn-prev__keep { display: flex; align-items: center; gap: 6px; margin: var(--sp-2) 0 0; font-size: 12px; color: var(--text3); }
+
+/* ───────── 页签⑤ 从其他战役复制（P8-4 C） ───────── */
+.mn-cross { display: grid; gap: var(--sp-2); container-type: inline-size; }
+.mn-cross__lead { margin: 0; color: var(--text2); font-size: var(--fs-sm); }
+.mn-cross .mn-importlib__foot { position: static; }
+.mn-cross__list { display: grid; gap: var(--sp-3); max-height: 380px; overflow: auto; }
+.mn-cross__group { display: grid; gap: 2px; }
+.mn-cross__group h4 { margin: 0 0 2px; font-size: var(--fs-sm); color: var(--text3); font-weight: var(--fw-semibold); }
+.mn-cross__camp, .mn-cross__save, .mn-cross__fold { box-sizing: border-box; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; width: 100%; text-align: left; background: none; border: 0; border-radius: var(--r-sm); padding: 8px 12px; min-height: 36px; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.mn-cross__camp:hover, .mn-cross__save:hover, .mn-cross__fold:hover { background: var(--bg-side); }
+.mn-cross__camp:focus-visible, .mn-cross__save:focus-visible, .mn-cross__fold:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.mn-cross__camp em, .mn-cross__save em { color: var(--text3); font-style: normal; font-size: var(--fs-xs, 12px); }
+.mn-cross__fold { color: var(--text2); }
+.mn-cross__tag { font-size: var(--fs-xs, 12px); padding: 0 6px; border-radius: 999px; background: var(--primary-soft, var(--bg-side)); color: var(--text); }
+.mn-cross__src { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 10px; border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--bg-side); }
+.mn-cross__srctext { flex: 1; min-width: 0; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-cross__check { display: grid; gap: 6px; padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); font-size: var(--fs-sm); }
+.mn-cross__check h4 { margin: 0; font-size: var(--fs-sm); }
+.mn-cross__check p { margin: 0; }
+.mn-cross__note { display: block; color: var(--text2); }
+.mn-cross__note > :first-child { display: inline-block; vertical-align: -2px; margin-right: 6px; }
+.mn-cross__note .trpg-btn { margin-left: 6px; }
+.mn-cross__note.is-warn { color: var(--text); }
+.mn-cross__done { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mn-cross__done li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: 6px 10px; border: var(--border) solid var(--line); border-radius: var(--r-sm); }
+@container (max-width: 519px) {
+  .mn-cross__camp, .mn-cross__save, .mn-cross__fold { min-height: 44px; }
+  .mn-cross__list { max-height: none; }
+  .mn-cross .mn-importlib__foot { position: sticky; bottom: calc(-1 * var(--sp-5)); margin-bottom: calc(-1 * var(--sp-5)); padding: var(--sp-2) 0 var(--sp-3); }
+}
+.mn-addmap__tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+.mn-addmap__tabs::-webkit-scrollbar { display: none; }
+.mn-addmap__tab { white-space: nowrap; flex: 0 0 auto; }
+
+.mn-addmap__tabwrap { display: flex; align-items: stretch; min-width: 0; border-bottom: var(--border) solid var(--line); }
+.mn-addmap__tabwrap > .mn-addmap__tabs { flex: 1; min-width: 0; border-bottom: 0; }
+.mn-addmap__more { flex: none; width: 28px; min-height: 44px; background: none; border: 0; color: var(--text2); font: inherit; font-size: var(--fs-lg); cursor: pointer; }
+.mn-addmap__more:hover { color: var(--text); background: var(--bg-side); }
+.mn-addmap__more:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }

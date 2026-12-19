@@ -1,8 +1,9 @@
 // 文件放在哪里（P8-4 4B，设计 B0–B1）：地图设置「文件与数据」里一行文件的五个动作的后端——全是纯函数，输入存档里的原样地图块，交回新的地图块。
-//   规则 8：文件本身永远不改、不删，动的是「这份文件放在哪、当作什么」。
+//   规则 8（12-19 修订）：能放、能挪、能换，也能删。文件字节由全插件统一回收入口清，这里只改存档里的放置关系。
 //     移到其他位置   这里不放了，改放到别处（同一份文件，位置变了）
 //     同时放到其他位置   这里照旧，别处也放一份（共用同一份文件，改一处两处都变）
-//     从这一层移除   这里不再显示；不是删除文件。别的地方还在用就只去掉这一处，这是最后一处就整条来源记录去掉（撤销靠写入前的快照）
+//     只从这一层移除   同一份数据还放在别处时，这里不再显示、别处照常（撤销靠写入前的快照）
+//     删除   从本战役删掉这份数据（它放过的每一处、修改一起走）
 //   一行文件有五种来路（和 content/catalog.ts 的键对得上）：
 //     source:<来源>:<用途键>   导入来的文件在一张图（一层）上的一处用途（数据 / 底图）
 //     layer:<图层>             旧导入 / 手画：图层直接存在存档里，只属于一张图
@@ -80,6 +81,8 @@ export function placeText(raw: unknown, p: Place): string {
 export interface FileFacts {
   /** 这份文件在别的地方还用在哪（不含这一处）。 */
   others: Place[]
+  /** 同一份数据还放在哪些地方（不含这一处，不分当作什么）：「删除」会把这些位置一起删。 */
+  everywhere: Place[]
   /** 这是不是它最后一处（移除后整条来源记录去掉）。 */
   last: boolean
   /** 你对这份文件里的对象改过几个（含删掉的；修改记在来源上，各处共用）。 */
@@ -93,7 +96,8 @@ export function sourceFacts(raw: unknown, ref: { source: string; use: string }):
   if (!s || !here) return null
   const others = s.uses.filter((u) => u !== here && u.as === here.as && u.scene).map((u) => ({ scene: u.scene!, level: u.level ?? null }))
   const edits = Object.values(s.edits ?? {})
-  return { as: here.as, others, last: s.uses.filter((u) => u !== here).length === 0, edited: edits.length }
+  const everywhere = s.uses.filter((u) => u !== here && u.scene).map((u) => ({ scene: u.scene!, level: u.level ?? null }))
+  return { as: here.as, others, everywhere, last: everywhere.length === 0 && s.uses.filter((u) => u !== here).length === 0, edited: edits.length }
 }
 
 /** 把一处用途改到别处 / 再加一处：数据来源的写法（依赖文件的记录跟着改）。 */
@@ -321,7 +325,7 @@ export function removeBlocker(raw: unknown, ref: FileRef, at: Place): string | n
   if (ref.kind === 'layer') return mapBlockOf(raw).block.layers.some((x) => isObject(x) && x.id === ref.layer) ? null : '这份数据在这里已经没有了'
   const l = levelIn(sceneIn(raw, at.scene), ref.kind === 'base' ? at.level ?? '' : (ref as { level: string }).level)
   if (!l) return '这一层不存在'
-  if (ref.kind === 'version' && versionsOf(asLevel(l)).length < 2) return '只有一个版本，不能再移除'
+  if (ref.kind === 'version' && versionsOf(asLevel(l)).length < 2) return '只有一个版本，不能删除'
   return null
 }
 
@@ -357,10 +361,25 @@ export function removeFile(raw: unknown, ref: FileRef, at: Place): Doc {
   return replaceScene(raw, withLevel(s0, (ref as { level: string }).level, next) as unknown as SceneData)
 }
 
+/**
+ * 删除：从本战役删掉这份数据。数据 = 它放过的每一处都去掉（修改、笔记挂接随来源记录一起走，文件由统一回收入口清）；
+ * 其余（旧图层、底图、玩家版、版本）= 这一处就是它的全部，和「从这一层移除」是同一个动作。只动本战役这一块，地图库、其他战役、历史存档不碰。
+ */
+export function deleteFile(raw: unknown, ref: FileRef, at: Place): Doc {
+  if (ref.kind !== 'source') return removeFile(raw, ref, at)
+  const s = sourceIn(raw, ref.source)
+  if (!s || !s.uses.some((u) => useKeyOf(u) === ref.use)) throw new Error('这份文件在这里已经没有了')
+  let next: unknown = raw
+  // 先删别处，最后删这一处：这一处是它的 at，别处各用自己的场景和层
+  const order = [...s.uses.filter((u) => useKeyOf(u) !== ref.use), ...s.uses.filter((u) => useKeyOf(u) === ref.use)]
+  for (const u of order) next = removeFile(next, { kind: 'source', source: ref.source, use: useKeyOf(u) }, useKeyOf(u) === ref.use ? at : { scene: u.scene ?? at.scene, level: u.level ?? null })
+  return next as Doc
+}
+
 /** 确认窗用的事实：这份文件别处还用在哪、是不是最后一处、改过几个对象（旧图层 / 层级图片没有「别处」）。 */
 export function fileFacts(raw: unknown, ref: FileRef): FileFacts {
-  if (ref.kind === 'source') return sourceFacts(raw, ref) ?? { others: [], last: true, edited: 0 }
-  return { others: [], last: true, edited: 0 }
+  if (ref.kind === 'source') return sourceFacts(raw, ref) ?? { others: [], everywhere: [], last: true, edited: 0 }
+  return { others: [], everywhere: [], last: true, edited: 0 }
 }
 
 /** 删掉的来源是否整条没了（测试和确认窗文案用：没有别的地方用 = 这一处是最后一处）。 */

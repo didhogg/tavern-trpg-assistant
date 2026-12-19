@@ -16,6 +16,7 @@ import { useMapSources } from './map-sources'
 import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
 import { useMapFiles, type AlignPreview, type Guide } from './map-files'
+import { useMapCross } from './map-cross'
 import { libraryMapAccess } from './map-corpus-source'
 import { secretLinksIn, shownUrl } from '../core/map/sources/records'
 import { libraryFlagHas } from '../library/map-identity'
@@ -848,7 +849,8 @@ export const useMapStore = defineStore('map', () => {
   /** 这张图上的区块层，统一换成场景像素（经纬度的层也算所在 / 附近；P8-F）。 */
   const regionLayersPx = computed(() => drawable.value.filter((d) => d.layer.spatial?.chain).map((d) => projectLayer(d.layer, d.toPx)))
   /** 按键（图层编号/要素编号）找当前图上的要素。 */
-  const featureAt = (key: string) => findFeature(sceneLayers.value, key)
+  //   当前层上没有时再找本战役别的图 / 别的层（数据表页的「详情」看的可能不是当前层上的数据）。
+  const featureAt = (key: string) => findFeature(sceneLayers.value, key) ?? findFeature(allLayers.value, key)
   /** 要素的代表点（场景像素；画不了的层 = null）。 */
   function featurePoint(key: string): { x: number; y: number } | null {
     const hit = featureAt(key)
@@ -1536,6 +1538,10 @@ export const useMapStore = defineStore('map', () => {
     svc: () => app.svc().mapContent, loadedSources: () => src.loadedSources.value, sources: () => src.sources.value, allLayers, sourcePage: src.sourcePage, openCatalog: src.openCatalog, dataExtent: src.dataExtent,
     setSpatial: (ids, change) => setSpatial(ids, change), preview: alignPreview, guide,
   })
+  const crossApi = useMapCross({
+    raw, readOnly, write, addCopies: overlay.addCopies, createAtlas: (name) => createAtlas(name),
+    corpusState: async (set, prop, corpus) => (await corpusMaps(app.svc().backend.library.service, set, prop, corpus)).state,
+  })
   const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
   /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */
   function goToFeature(key: string): void {
@@ -1641,7 +1647,7 @@ export const useMapStore = defineStore('map', () => {
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial,
-    fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, removeFileFrom: fileApi.removeFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf,
+    fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }

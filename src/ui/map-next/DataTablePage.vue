@@ -9,6 +9,7 @@ import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
+import ObjectDetail from './ObjectDetail.vue'
 
 const props = defineProps<{ layer: string; name: string; needsBuild?: boolean; sourceId?: string | null; shelf?: boolean }>()
 const map = useMapStore()
@@ -123,6 +124,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 // ───────── 行尾 ⋯、详情 ─────────
 const detail = ref<Row | null>(null)
+const detailKey = computed(() => (detail.value && map.featureAt(`${props.layer}/${detail.value.id}`) ? `${props.layer}/${detail.value.id}` : null))
+function onDetailEdited(): void { done.value++; undone.value = 0 }
 const rowMenu = (r: Row) => [
   { key: `detail:${r.id}`, label: '详情…', icon: 'info' },
   ...(r.geometry ? [{ key: `locate:${r.id}`, label: '在地图上定位', icon: 'crosshair' }] : []),
@@ -132,7 +135,7 @@ function onRow(key: string): void {
   const [op, ...rest] = key.split(':')
   const r = rows.value.find((x) => x.id === rest.join(':'))
   if (!r) return
-  if (op === 'detail') detail.value = r
+  if (op === 'detail') void map.ensureFeature(`${props.layer}/${r.id}`).catch((e: unknown) => console.warn('[trpg-assistant] 详情取这一条没成功', e)).finally(() => { detail.value = r })
   else if (op === 'locate') { try { map.goToFeature(`${props.layer}/${r.id}`); modal.close(true) } catch (e) { toast.error(e instanceof Error ? e.message : String(e)) } }
   else if (op === 'delete') void del(r)
 }
@@ -156,23 +159,13 @@ onBeforeUnmount(() => obs?.disconnect())
 <template>
   <div ref="root" class="mn-table" data-testid="data-table">
     <template v-if="detail">
-      <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="table-detail-back" @click="detail = null"><Icon name="caret-left" :size="14" />回到表</button>
-      <h3 class="mn-table__dh">{{ nameOf(detail) }}</h3>
-      <dl class="mn-table__dl" data-testid="table-detail">
-        <template v-for="(v, k) in detail.props" :key="k"><template v-if="!hidden(String(k))">
-          <dt>{{ k }}</dt>
-          <dd>
-            <template v-if="!ro && isPlain(v) && !isIdent(String(k))">
-              <input v-if="editing && editing.id === detail.id && editing.col === String(k)" v-model="draft" class="trpg-input" data-cell-input @keydown.enter.prevent="commit(detail, String(k))" @keydown.esc.stop.prevent="cancelEdit" @blur="commit(detail, String(k))" />
-              <button v-else type="button" class="mn-table__cell" @click="begin(detail, String(k))">{{ cellText(v) }}</button>
-            </template>
-            <span v-else :class="{ 'is-ident': isIdent(String(k)) }">{{ cellText(v) }}</span>
-            <button v-if="!ro && detail.edited.includes(String(k))" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" title="回到原始文件里的值" @click="reset(detail, String(k))"><Icon name="arrow-counter-clockwise" :size="12" />重置</button>
-          </dd>
-        </template></template>
-      </dl>
+      <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="table-detail-back" @click="detail = null; void load()"><Icon name="caret-left" :size="14" />回到表</button>
+      <!-- 详情 = 右栏同一个属性块（规则 1：同一个对象到哪都长一个样）；改名称 / 类型和右栏同一组写函数，其他字段回表里单击格子改 -->
+      <ObjectDetail v-if="detailKey" :key="detailKey" :feature-key="detailKey" embedded data-testid="table-detail" @edited="onDetailEdited" />
+      <p v-else class="trpg-field__hint" data-testid="table-detail-missing">{{ nameOf(detail) }}：这一条现在不在画布上，先打开这张地图再看详情。</p>
       <p v-if="detail.geometry" class="mn-table__actions"><button class="trpg-btn trpg-btn--small" type="button" data-testid="table-detail-locate" @click="onRow(`locate:${detail.id}`)"><Icon name="crosshair" :size="14" />在地图上定位</button></p>
       <p v-else class="trpg-field__hint">这一条没有位置，只有属性。</p>
+      <p class="trpg-field__hint">其他字段回到表里单击格子修改。</p>
     </template>
 
     <template v-else>

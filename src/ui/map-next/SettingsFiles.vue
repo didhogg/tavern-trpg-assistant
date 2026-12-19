@@ -14,7 +14,7 @@ import type { Place, RowKind } from '../../core/map/file-ops'
 import { openAddMap } from './add-map'
 import { openAlign, openDataTable, openRasterRead } from './open-b2'
 import { openBasePreview } from './open-preview'
-import { openPlace, openRemoveFile, openReplace } from './open-files'
+import { openDeleteFile, openPlace, openRemoveFile, openReplace } from './open-files'
 import { countText, formatName, roleName, stateText } from './entry-text'
 
 /** shelfVersion 给了 = 地图库里这一版的只读文件树（M2：内容类只看，没有添加 / 下载 / 重新读取）。 */
@@ -45,6 +45,7 @@ const atOf = (e: CatalogEntry): Place => ({ scene: props.scene, level: levelOfEn
 const kindOf = (e: CatalogEntry): RowKind => (e.role === 'player' ? 'player' : map.fileRowKind(e.key, atOf(e)))
 const alignLevel = (e: CatalogEntry): string | null => atOf(e).level ?? props.focusLevel ?? levelsOf(map.scenes.find((s) => s._id === props.scene) ?? ({} as never))[0]?._id ?? null
 const layersOf = (e: CatalogEntry): Array<{ id: string; name: string }> => e.parts.flatMap((p) => (p.layer ? [{ id: p.layer, name: p.name }] : []))
+const LAYER_WHY = '这一层是在本图上画的（或旧版导入的），只能在这张图里换楼层'
 function entryMenu(e: CatalogEntry): MenuItem[] {
   const kind = kindOf(e)
   const layers = layersOf(e)
@@ -63,13 +64,15 @@ function entryMenu(e: CatalogEntry): MenuItem[] {
   const isLayer = e.key.startsWith('layer:')
   if (kind === 'data' || kind === 'base') {
     items.push({ key: `move@@${e.key}`, label: '移到其他位置…', icon: 'arrows-left-right', disabled: ro.value, reason: off, sep: sepNeeded })
-    items.push({ key: `also@@${e.key}`, label: '同时放到其他位置…', icon: 'copy', disabled: ro.value || isLayer, reason: ro.value ? off : isLayer ? '旧版导入或手画的数据只能放在一处' : undefined })
+    items.push({ key: `also@@${e.key}`, label: '同时放到其他位置…', icon: 'copy', disabled: ro.value || isLayer, reason: ro.value ? off : isLayer ? LAYER_WHY : undefined })
   }
-  items.push({ key: `replace@@${e.key}`, label: '换成别的文件…', icon: 'swap', disabled: ro.value || isLayer, reason: ro.value ? off : isLayer ? '旧版导入或手画的数据不能换文件' : undefined, sep: kind === 'player' || kind === 'version' ? sepNeeded : false })
+  items.push({ key: `replace@@${e.key}`, label: '换成别的文件…', icon: 'swap', disabled: ro.value || isLayer, reason: ro.value ? off : isLayer ? LAYER_WHY : undefined, sep: kind === 'player' || kind === 'version' ? sepNeeded : false })
   // 导出
   items.push({ key: `download@@${e.key}`, label: '下载原始文件', icon: 'download-simple', disabled: !e.ops.includes('download'), reason: e.ops.includes('download') ? undefined : '这份文件没有保存原始文件（可能是在线链接）', sep: true })
-  // 移除
-  items.push({ key: `remove@@${e.key}`, label: kind === 'data' && !atOf(e).level ? '从这张图移除…' : '从这一层移除…', danger: true, disabled: ro.value, reason: off, sep: true })
+  // 删除 / 只从这一层移除（同一份数据还放在别处才有后者）
+  const shared = e.source ? map.fileFacts(e.key).everywhere.length > 0 : false
+  if (shared) items.push({ key: `remove@@${e.key}`, label: atOf(e).level ? '只从这一层移除…' : '只从这张图移除…', disabled: ro.value, reason: off, sep: true })
+  items.push({ key: `delete@@${e.key}`, label: '删除…', danger: true, disabled: ro.value, reason: off, sep: !shared })
   return items
 }
 const entryOf = (key: string): CatalogEntry | undefined => cat.value?.groups.flatMap((g) => g.entries).find((e) => e.key === key)
@@ -109,7 +112,8 @@ function onMenu(key: string): void {
     openPlace({ fileName: e.name, kind: kind === 'data' ? 'data' : 'image', live: { mode, key: e.key, at }, onPick: async (c) => { await map.putFileTo(e.key, at, { scene: 'id' in c.map ? c.map.id : '', level: c.level && 'id' in c.level ? c.level.id : null, as: c.as }, mode, e.name) } })
   }
   else if (op === 'replace') { replaceFor = e; picker.value?.click() }
-  else if (op === 'remove') openRemoveFile({ entryKey: e.key, name: e.name, role: kind, at, count: e.parts.reduce((s, p) => s + (p.count ?? 0), 0) || null })
+  else if (op === 'remove') openRemoveFile({ entryKey: e.key, name: e.name, at })
+  else if (op === 'delete') openDeleteFile({ entryKey: e.key, name: e.name, role: kind, at, count: e.parts.reduce((s, p) => s + (p.count ?? 0), 0) || null })
 }
 const downloadAll = (): void => { void run(async () => { downloadBytes(await map.exportEntryOriginals((cat.value?.groups.flatMap((g) => g.entries) ?? []).map((e) => ({ name: e.name, source: e.source ? { id: e.source.id } : null, ...(e.refs ? { refs: e.refs } : {}) }))), `${map.scenes.find((s) => s._id === props.scene)?.name ?? '地图'}-原始文件.zip`) }) }
 const addFiles = (): void => openAddMap({ scene: props.scene, level: props.focusLevel })

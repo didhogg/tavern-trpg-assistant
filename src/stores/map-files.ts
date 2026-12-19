@@ -3,7 +3,7 @@
 //   失败什么都不写；换文件失败时这一批新存的原件字节清掉。
 import type { ComputedRef, ShallowRef } from 'vue'
 import { levelsOf, type LevelData, type SceneData } from '../core/map/data'
-import { fileFacts, fileRefOf, placeText, putBlocker, putFile, removeBlocker, removeFile, rowKindOf, versionIdOf, type RowKind, type FileFacts, type FileRef, type Place, type PutMode, type PutTarget } from '../core/map/file-ops'
+import { fileFacts, fileRefOf, placeText, putBlocker, putFile, removeBlocker, removeFile, deleteFile, rowKindOf, versionIdOf, type RowKind, type FileFacts, type FileRef, type Place, type PutMode, type PutTarget } from '../core/map/file-ops'
 import { defaultDecisions, planReplace, replaceData, type Decisions, type NewItem, type OldItem, type ReplacePlan } from '../core/map/file-replace'
 import { georefFromPoints, georefFromRanges, readGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
 import { placementOf, type ImportAnalysis } from '../core/map/content/import'
@@ -132,7 +132,7 @@ export function useMapFiles(d: Deps) {
   // ───────── 从这一层移除 ─────────
   const rowKindOfKey = (key: string, at: Place): RowKind => { const ref = fileRefOf(key); return ref ? rowKindOf(d.raw.value, ref, at) : 'data' }
   const removeBlockerOf = (key: string, at: Place): string | null => { const ref = fileRefOf(key); return ref ? removeBlocker(d.raw.value, ref, at) : '认不出这一行是什么文件' }
-  const factsOf = (key: string): FileFacts => { const ref = fileRefOf(key); return ref ? fileFacts(d.raw.value, ref) : { others: [], last: true, edited: 0 } }
+  const factsOf = (key: string): FileFacts => { const ref = fileRefOf(key); return ref ? fileFacts(d.raw.value, ref) : { others: [], everywhere: [], last: true, edited: 0 } }
   async function removeFrom(key: string, at: Place, name: string): Promise<void> {
     writable('移除文件')
     const ref = fileRefOf(key)
@@ -143,7 +143,22 @@ export function useMapFiles(d: Deps) {
       const settled = await d.settle(next as Record<string, unknown>, [at.scene])
       d.write(() => settled)
     } catch (e) { d.write(() => snapshot); throw e }
-    undo(`已从「${place(at)}」移除「${name}」（文件没有删除）`, snapshot)
+    undo(`已从「${place(at)}」移除「${name}」`, snapshot)
+  }
+  /** 删除：这份数据从本战役整个去掉（它放过的每一处、修改一起走）。 */
+  async function deleteFrom(key: string, at: Place, name: string): Promise<void> {
+    writable('删除')
+    const ref = fileRefOf(key)
+    if (!ref) throw new Error('认不出这一行是什么文件')
+    const snapshot = snapshotOf()
+    const scenes = new Set<string>([at.scene])
+    if (ref.kind === 'source') for (const p of fileFacts(d.raw.value, ref).everywhere) scenes.add(p.scene)
+    try {
+      const next = deleteFile(d.raw.value, ref, at)
+      const settled = await d.settle(next as Record<string, unknown>, [...scenes])
+      d.write(() => settled)
+    } catch (e) { d.write(() => snapshot); throw e }
+    undo(`已删除「${name}」`, snapshot)
   }
 
   // ───────── 换成别的文件 ─────────
@@ -345,5 +360,5 @@ export function useMapFiles(d: Deps) {
     return { ...lv, flags: { ...flags, [MAP_FLAG]: mine } } as LevelData
   }
 
-  return { blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place }
+  return { blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place }
 }

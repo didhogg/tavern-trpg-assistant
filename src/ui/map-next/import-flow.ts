@@ -76,7 +76,7 @@ export function locationOf(address: string, kind: ServiceKind): LocationResult {
 
 /** 各入口只传这些（设计 D09 入口路由收敛表）：目标集 / 图 / 层、默认页签、取消后回到哪里。 */
 export interface AddIntent {
-  tab?: 'import' | 'blank' | 'library' | 'shelf'
+  tab?: 'import' | 'blank' | 'library' | 'shelf' | 'campaign'
   /** 页签③「从地图库选取」带进来的预选（书架图编号）；预选图的下级一起勾上。 */
   shelfPicks?: string[]
   /** 页签①的落点：shelf = 导入到地图库（锁定地图库为目标，没有战役也能用，遇重复走 D12 同一张清单）。 */

@@ -79,7 +79,7 @@ const solved = computed<{ ok: true; georef: ReturnType<typeof map.alignResult>['
 const worst = computed(() => { const e = form.method === 'points' && solved.value.ok ? solved.value.errors : []; const m = Math.max(...e.filter((x): x is number => x !== null), -1); return e.findIndex((x) => x === m) })
 const fix = (n: number | null): string => (n === null ? '' : `${(Math.round(n * 10) / 10).toFixed(1)} 像素`)
 const problem = computed(() => (form.method === 'pixel' ? (form.pixelLayer ? '' : '没有可以改的数据') : solved.value.ok ? '' : solved.value.why))
-const previewOff = computed(() => form.method === 'pixel' ? '直接按底图位置不需要预览，应用后随时可以撤销' : problem.value)
+const previewOff = computed(() => form.method === 'pixel' ? '这种方式没有预览，应用后可撤销' : problem.value)
 
 // ───────── 填数 ─────────
 async function autoFill(): Promise<void> {
@@ -98,7 +98,7 @@ function pickOnMap(): void {
   const before = form.points.length
   const bar = (): void => {
     map.guide = {
-      kind: 'pick', text: `对点校准 · 第 ${before + added.length + 1} 组：先点底图上的位置，再填它对应的数据位置`,
+      kind: 'pick', text: `对点校准 · 第 ${before + added.length + 1} 组：点底图上的位置（数据位置回窗口里填）`,
       pick: (p) => { const row = { px: str(p.x), py: str(p.y), dx: '', dy: '' }; added.push(row); undone.length = 0; form.points = [...form.points, row]; bar() },
       undo: { can: () => added.length > 0, run: () => { const r = added.pop(); if (r) { undone.push(r); form.points = form.points.slice(0, -1) } bar() } },
       redo: { can: () => undone.length > 0, run: () => { const r = undone.pop(); if (r) { added.push(r); form.points = [...form.points, { ...r }] } bar() } },
@@ -211,6 +211,7 @@ function clearIt(): void {
       <button class="trpg-btn mn-align__clear" type="button" :disabled="!info.georef || map.readOnly" data-testid="align-clear" @click="clearIt">清除对齐…</button>
       <span class="mn-setf__sp" />
       <button class="trpg-btn" type="button" :disabled="!!previewOff" :title="previewOff || undefined" data-testid="align-preview" @click="preview">预览</button>
+      <span v-if="method === 'pixel'" class="trpg-field__hint" data-testid="align-nopreview">这种方式没有预览，应用后可撤销</span>
       <button class="trpg-btn" type="button" data-testid="align-cancel" @click="modal.done()">取消</button>
       <button class="trpg-btn trpg-btn--primary" type="submit" :disabled="!!problem || busy || map.readOnly" data-testid="align-apply">应用对齐</button>
     </div>
