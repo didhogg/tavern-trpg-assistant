@@ -1,6 +1,7 @@
 // 四张登记表（P8-ASSET-1 步骤 3）：来源、用途、默认分类。
 import { describe, expect, it } from 'vitest'
-import { categoryPath, defaultCategoryId, mergeCategories } from '../../src/core/assets/registry/categories'
+import { canonicalCategoryId, categoryNodes, categoryPath, defaultCategoryId, systemCategoryId } from '../../src/core/assets/registry/categories'
+import { systemAssetSpecs } from '../../src/rules/system-modules'
 import { formatOf } from '../../src/core/assets/registry/formats'
 import { sourceDef } from '../../src/core/assets/registry/sources'
 import { acceptCheck, activeUses, defaultSettings, useDef } from '../../src/core/assets/registry/uses'
@@ -35,20 +36,41 @@ describe('来源登记', () => {
 })
 
 describe('默认分类', () => {
-  const subs = [{ value: 'humanoid', label: '类人生物' }, { value: 'giant', label: '巨人' }]
-  it('棋子：队伍 / NPC / 敌人 / 其他，「敌人」下面是规则体系给的生物类型；用户改名、隐藏只记差别', () => {
-    const t = mergeCategories('token', 'people', subs, [])
-    expect(t.map((n) => n.name)).toEqual(['队伍', 'NPC', '敌人', '类人生物', '巨人', '其他'])
-    expect(categoryPath(t, defaultCategoryId('token', 'enemy', 'giant'))).toBe('敌人 › 巨人')
+  const dnd5e = systemAssetSpecs().find((s) => s.family === 'dnd5e')!
+  const subs = { creatureTypes: [{ value: 'humanoid', label: '类人生物' }, { value: 'giant', label: '巨人' }] }
+  const giant = systemCategoryId('dnd5e', 'token', 'creature', 'giant')
+  it('棋子：体系登记的 生物（再按体系生物类型分）/ 载具 / 物件；没有队伍 / NPC / 敌人；用户改名、隐藏只记差别', () => {
+    const t = categoryNodes({ use: 'token', system: dnd5e, allSystems: [dnd5e], dynamic: subs, rows: [] })
+    expect(t.map((n) => n.name)).toEqual(['生物', '类人生物', '巨人', '载具', '物件'])
+    expect(categoryPath(t, giant)).toBe('生物 › 巨人')
     expect(categoryPath(t, null)).toBe('未分类')
-    const edited = mergeCategories('token', 'people', subs, [{ id: defaultCategoryId('token', 'enemy', 'giant'), use: 'token', parent: null, name: '大块头', order: 9, hidden: true }])
-    expect(edited.find((n) => n.id === defaultCategoryId('token', 'enemy', 'giant'))).toMatchObject({ name: '大块头', hidden: true, fromDefault: true, parent: defaultCategoryId('token', 'enemy') })
+    const edited = categoryNodes({ use: 'token', system: dnd5e, allSystems: [dnd5e], dynamic: subs, rows: [{ id: giant, use: 'token', parent: null, name: '大块头', order: 9, hidden: true }] })
+    expect(edited.find((n) => n.id === giant)).toMatchObject({ name: '大块头', hidden: true, fromDefault: true, parent: systemCategoryId('dnd5e', 'token', 'creature'), ruleId: 'dnd5e' })
   })
-  it('音乐音效三分；其余用途只有未分类 + 用户自建；别的用途 / 别的规则体系的行不串', () => {
-    expect(mergeCategories('audio', 'music', [], []).map((n) => n.name)).toEqual(['音乐', '环境音', '音效'])
-    expect(mergeCategories('icon', 'plain', [], [])).toEqual([])
-    const mine = mergeCategories('icon', 'plain', [], [{ id: 'u1', use: 'icon', parent: null, name: '城镇', order: 1 }, { id: 'u2', use: 'token', parent: null, name: '别的用途', order: 1 }, { id: 'u3', use: 'icon', parent: null, name: '别的体系', order: 2, ruleId: 'coc7' }], 'dnd5e')
+  it('没有体系 / 没有资料：只有通用默认 + 自建；生物类型读不到就没有子类，不编', () => {
+    expect(categoryNodes({ use: 'token', rows: [] })).toEqual([])
+    expect(categoryNodes({ use: 'token', system: dnd5e, allSystems: [dnd5e], rows: [] }).map((n) => n.name)).toEqual(['生物', '载具', '物件'])
+  })
+  it('音乐音效三分；地图图标按地图用途分组；别的用途 / 别的体系的行不串', () => {
+    expect(categoryNodes({ use: 'audio', rows: [] }).map((n) => n.name)).toEqual(['音乐', '环境音', '音效'])
+    expect(categoryNodes({ use: 'icon', rows: [] }).map((n) => n.name)).toEqual(['城镇与聚落', '建筑与设施', '自然与地形', '道路与通行', '探索与冒险', '危险与事件', '人物与生物'])
+    const mine = categoryNodes({ use: 'illustration', rows: [{ id: 'u1', use: 'illustration', parent: null, name: '城镇', order: 1 }, { id: 'u2', use: 'token', parent: null, name: '别的用途', order: 1 }, { id: 'u3', use: 'illustration', parent: null, name: '别的体系', order: 2, ruleId: 'coc7' }] , system: dnd5e })
     expect(mine.map((n) => n.name)).toEqual(['城镇'])
+  })
+  it('体系隔离：同名分类的编号带体系，不会和别的体系串号', () => {
+    expect(systemCategoryId('dnd5e', 'token', 'creature')).not.toBe(systemCategoryId('coc7', 'token', 'creature'))
+    expect(defaultCategoryId('audio', 'music')).toBe('default:audio:music')
+  })
+  it('旧默认分类：敌人下的生物类型映射到生物下的同一类型；队伍 / NPC / 敌人本身只在有素材在用或用户改过时才出现，不批量丢进未分类', () => {
+    const legacyType = 'default:token:enemy:giant'
+    expect(canonicalCategoryId(legacyType, [dnd5e])).toBe(giant)
+    expect(canonicalCategoryId('default:token:party', [dnd5e])).toBe('default:token:party')
+    const empty = categoryNodes({ use: 'token', system: dnd5e, allSystems: [dnd5e], dynamic: subs, rows: [] })
+    expect(empty.some((n) => n.legacy)).toBe(false)
+    const used = categoryNodes({ use: 'token', system: dnd5e, allSystems: [dnd5e], dynamic: subs, rows: [], used: new Set(['default:token:party', 'default:token:enemy', legacyType]) })
+    expect(used.filter((n) => n.legacy).map((n) => n.name)).toEqual(['队伍', '敌人'])
+    const renamed = categoryNodes({ use: 'token', system: dnd5e, allSystems: [dnd5e], dynamic: subs, rows: [{ id: 'default:token:npc', use: 'token', parent: null, name: '路人', order: 2 }] })
+    expect(renamed.find((n) => n.id === 'default:token:npc')).toMatchObject({ name: '路人', legacy: true })
   })
 })
 

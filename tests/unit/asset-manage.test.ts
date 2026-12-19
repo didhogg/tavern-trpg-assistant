@@ -4,13 +4,13 @@ import { AssetCenter } from '../../src/core/assets/center'
 import { AssetManager } from '../../src/core/assets/manage'
 import { AssetRecovery } from '../../src/core/assets/recover'
 import { usageOfCard } from '../../src/core/assets/usage'
-import { mergeCategories } from '../../src/core/assets/registry/categories'
+import { nodesOf } from '../helpers/categories'
 import { withDb } from '../helpers/fixtures'
 
 const png = (n: number): Uint8Array => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n, n, n])
 const mp3 = new Uint8Array([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0])
 const hashOf = (src: string): string => /([0-9a-f]{64})/.exec(src)![1]!
-const mk = (id: string) => ({ id, name: id, source: { kind: 'local' as const }, format: 'image', uses: [{ use: 'icon', category: null, settings: {} }] })
+const mk = (id: string) => ({ id, name: id, source: { kind: 'local' as const }, format: 'image', uses: [{ use: 'illustration', category: null, settings: {} }] })
 
 describe('批量改用途与移分类', () => {
   it('加用途：格式不合的跳过并写原因；撤销原样放回；索引跟着变', async () => {
@@ -27,14 +27,14 @@ describe('批量改用途与移分类', () => {
       expect((await c.store.get(a.id))!.uses.find((u) => u.use === 'token')!.settings).toMatchObject({ width: 1, height: 1 })
       await m.undo(r.undo)
       expect((await c.store.byUse('token')).length).toBe(0)
-      expect((await c.store.get(a.id))!.uses.map((u) => u.use)).toEqual(['icon'])
+      expect((await c.store.get(a.id))!.uses.map((u) => u.use)).toEqual(['illustration'])
     })
   })
   it('去掉用途只去掉用途和它的设置，素材和文件还在', async () => {
     await withDb(async (db) => {
       const c = new AssetCenter(db)
       const a = await c.store.create(mk('甲'), { file: { bytes: png(1) } })
-      const r = await new AssetManager(db).changeUses([a.id], { remove: ['icon'] })
+      const r = await new AssetManager(db).changeUses([a.id], { remove: ['illustration'] })
       expect(r.changed).toBe(1)
       const now = await c.store.get(a.id)
       expect(now!.uses).toEqual([])
@@ -46,8 +46,8 @@ describe('批量改用途与移分类', () => {
     await withDb(async (db) => {
       const c = new AssetCenter(db)
       const a = await c.store.create(mk('甲'), { file: { bytes: png(1) } })
-      const b = await c.store.create({ ...mk('乙'), uses: [{ use: 'illustration', category: null, settings: {} }] }, { file: { bytes: png(2) } })
-      const r = await new AssetManager(db).moveToCategory([a.id, b.id], 'icon', 'x')
+      const b = await c.store.create({ ...mk('乙'), uses: [{ use: 'token', category: null, settings: {} }] }, { file: { bytes: png(2) } })
+      const r = await new AssetManager(db).moveToCategory([a.id, b.id], 'illustration', 'x')
       expect(r.changed).toBe(1)
       expect(r.skipped[0]!.id).toBe(b.id)
       expect((await c.store.get(a.id))!.uses[0]!.category).toBe('x')
@@ -59,49 +59,49 @@ describe('分类管理', () => {
   it('新建、重名拦截、两层上限、改名、上移下移、隐藏', async () => {
     await withDb(async (db) => {
       const m = new AssetManager(db, Date.now, (() => { let n = 0; return () => `c${++n}` })())
-      const nodes = () => db.assetCategories.toArray().then((rows) => mergeCategories('icon', 'plain', [], rows))
-      const a = await m.createCategory('icon', null, '地点', await nodes())
-      const b = await m.createCategory('icon', null, '危险', await nodes())
-      await expect(m.createCategory('icon', null, '地点', await nodes())).rejects.toThrow(/已经有叫/)
-      const sub = await m.createCategory('icon', a.id, '城镇', await nodes())
-      await expect(m.createCategory('icon', sub.id, '街道', await nodes())).rejects.toThrow(/最多两层/)
+      const nodes = () => db.assetCategories.toArray().then((rows) => nodesOf('illustration', rows))
+      const a = await m.createCategory('illustration', null, '地点', await nodes())
+      const b = await m.createCategory('illustration', null, '危险', await nodes())
+      await expect(m.createCategory('illustration', null, '地点', await nodes())).rejects.toThrow(/已经有叫/)
+      const sub = await m.createCategory('illustration', a.id, '城镇', await nodes())
+      await expect(m.createCategory('illustration', sub.id, '街道', await nodes())).rejects.toThrow(/最多两层/)
       expect((await nodes()).map((n) => n.name)).toEqual(['地点', '城镇', '危险'])
       const dangerNode = (await nodes()).find((n) => n.id === b.id)!
-      await m.moveCategory('icon', dangerNode, -1, await nodes())
+      await m.moveCategory('illustration', dangerNode, -1, await nodes())
       expect((await nodes()).filter((n) => !n.parent).map((n) => n.name)).toEqual(['危险', '地点'])
-      await m.renameCategory('icon', (await nodes()).find((n) => n.id === a.id)!, '去处', await nodes())
+      await m.renameCategory('illustration', (await nodes()).find((n) => n.id === a.id)!, '去处', await nodes())
       expect((await nodes()).find((n) => n.id === a.id)!.name).toBe('去处')
-      await m.setHidden('icon', (await nodes()).find((n) => n.id === a.id)!, true)
+      await m.setHidden('illustration', (await nodes()).find((n) => n.id === a.id)!, true)
       expect((await nodes()).find((n) => n.id === a.id)!.hidden).toBe(true)
     })
   })
   it('默认分类：能隐藏、能改名，不能删；改默认顺序只记差别', async () => {
     await withDb(async (db) => {
       const m = new AssetManager(db)
-      const nodes = () => db.assetCategories.toArray().then((rows) => mergeCategories('token', 'people', [], rows))
-      const enemy = (await nodes()).find((n) => n.name === '敌人')!
-      await expect(m.deleteCategory('token', enemy, await nodes())).rejects.toThrow(/默认分类/)
-      await m.setHidden('token', enemy, true)
-      expect((await nodes()).find((n) => n.name === '敌人')!.hidden).toBe(true)
-      await m.moveCategory('token', (await nodes()).find((n) => n.name === '队伍')!, 1, await nodes())
-      expect((await nodes()).filter((n) => !n.parent).map((n) => n.name).slice(0, 2)).toEqual(['NPC', '队伍'])
+      const nodes = () => db.assetCategories.toArray().then((rows) => nodesOf('audio', rows))
+      const music = (await nodes()).find((n) => n.name === '音乐')!
+      await expect(m.deleteCategory('audio', music, await nodes())).rejects.toThrow(/默认分类/)
+      await m.setHidden('audio', music, true)
+      expect((await nodes()).find((n) => n.name === '音乐')!.hidden).toBe(true)
+      await m.moveCategory('audio', (await nodes()).find((n) => n.name === '音乐')!, 1, await nodes())
+      expect((await nodes()).filter((n) => !n.parent).map((n) => n.name).slice(0, 2)).toEqual(['环境音', '音乐'])
     })
   })
   it('删分类：里面的素材（含子分类）移到上一级；撤销全部放回', async () => {
     await withDb(async (db) => {
       const c = new AssetCenter(db)
       const m = new AssetManager(db, Date.now, (() => { let n = 0; return () => `k${++n}` })())
-      const nodes = () => db.assetCategories.toArray().then((rows) => mergeCategories('icon', 'plain', [], rows))
-      const main = await m.createCategory('icon', null, '地点', await nodes())
-      const sub = await m.createCategory('icon', main.id, '城镇', await nodes())
-      const a = await c.store.create({ ...mk('甲'), uses: [{ use: 'icon', category: sub.id, settings: {} }] }, { file: { bytes: png(1) } })
-      const b = await c.store.create({ ...mk('乙'), uses: [{ use: 'icon', category: main.id, settings: {} }] }, { file: { bytes: png(2) } })
+      const nodes = () => db.assetCategories.toArray().then((rows) => nodesOf('illustration', rows))
+      const main = await m.createCategory('illustration', null, '地点', await nodes())
+      const sub = await m.createCategory('illustration', main.id, '城镇', await nodes())
+      const a = await c.store.create({ ...mk('甲'), uses: [{ use: 'illustration', category: sub.id, settings: {} }] }, { file: { bytes: png(1) } })
+      const b = await c.store.create({ ...mk('乙'), uses: [{ use: 'illustration', category: main.id, settings: {} }] }, { file: { bytes: png(2) } })
       // 删子分类 → 上移到主分类
-      const r1 = await m.deleteCategory('icon', (await nodes()).find((n) => n.id === sub.id)!, await nodes())
+      const r1 = await m.deleteCategory('illustration', (await nodes()).find((n) => n.id === sub.id)!, await nodes())
       expect(r1.moved).toBe(1)
       expect((await c.store.get(a.id))!.uses[0]!.category).toBe(main.id)
       // 删主分类 → 未分类
-      const r2 = await m.deleteCategory('icon', (await nodes()).find((n) => n.id === main.id)!, await nodes())
+      const r2 = await m.deleteCategory('illustration', (await nodes()).find((n) => n.id === main.id)!, await nodes())
       expect(r2.moved).toBe(2)
       expect((await c.store.get(b.id))!.uses[0]!.category).toBeNull()
       expect((await nodes()).length).toBe(0)

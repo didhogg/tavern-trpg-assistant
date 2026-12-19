@@ -31,7 +31,7 @@ import { reclaimLibrary, type ReclaimReport } from '../library/reclaim'
 import { impactOfEntries, impactOfRemoval, type RemovalImpact, type RemovalTarget } from './removal-impact'
 import { Counterparts } from '../library/counterpart'
 import { DocumentStore } from '../library/documents'
-import { bookImages, booksOf, imageProps, type BookImageItem, type BookImagesDeps } from '../library/book-images'
+import { bookImageCounts, bookImages, booksOf, imageProps, type BookImageItem, type BookImagesDeps, type ImageProp, type LibSet } from '../library/book-images'
 import { describeEntryImages, type EntryImageList, type TokenInfo } from '../library/entry-images'
 import { imageUrls, type ImageHref } from '../library/images'
 import { EntryLinks } from '../library/entry-links'
@@ -95,8 +95,15 @@ export interface LibraryBackend {
     /** 一个条目的作者图按角色分组（条目页和素材库读同一份；界面不判来源）。set = 条目所在数据源。 */
     ofEntry: (input: { set: string; codeSet: string; prop: string; entry: string; item: unknown; fluff?: { entries?: unknown; images?: unknown } | null }) => Promise<EntryImageList>
     /** 资料库图片区（素材选择器）：哪些类别有图 → 一个类别有哪几本 → 一本里的图。点开才读，不整库复制。 */
-    categories: (set: string, codeSet: string) => Promise<Array<{ prop: string; count: number }>>
+    /** 这套作者程序下已装、读得出来的数据源（官方 + 自制）；没装的不在里面。 */
+    sets: (codeSet: string) => Promise<LibSet[]>
+    /** 有图的类别（count = 条目数，不是图数；tokens = 有棋子图规则，图数要逐条问作者程序）。 */
+    categories: (set: string, codeSet: string) => Promise<ImageProp[]>
     books: (set: string, prop: string) => Promise<Array<{ source: string; count: number }>>
+    /** 每本书的作者图数（不含棋子图）。 */
+    bookCounts: (set: string, prop: string) => Promise<Record<string, number>>
+    /** 来源编号（小写）→ 书名；官方读书目缓存，自制读包自带的来源信息；读不到的不在里面。 */
+    bookNames: (set: string, codeSet: string) => Promise<Record<string, string>>
     ofBook: (set: string, codeSet: string, prop: string, source: string, signal?: AbortSignal) => Promise<BookImageItem[]>
   }
   /** 整套官方资料删除（释放空间，之后可在下载页重新下载）（P5 B-07）。 */
@@ -328,7 +335,15 @@ export function createBackend(opts: BackendOptions): Backend {
     brewInstallSources: (id, sources, signal) => service.brewInstallSources(id, sources, signal),
     brewInstalledUrls: async (id) => new Set((await brewPacks.list(id)).flatMap((p) => (p.url ? [p.url] : []))),
   })
-  const bookDeps = (): BookImagesDeps => ({ service, tokenInfo: async (codeSet, prop, item) => (await service.frameOf(codeSet)).call('tokenInfo', prop, JSON.parse(JSON.stringify(item ?? {}))), tokenProps: async (codeSet) => (await service.frameOf(codeSet)).call('tokenProps') })
+  const librarySets = async (codeSet: string): Promise<LibSet[]> => {
+    const out: LibSet[] = []
+    const official = SOURCES.find((x) => x.kind === 'official' && x.codeSet === codeSet)
+    if (official && await service.officialInstalled(codeSet).catch(() => false)) out.push({ id: official.id, kind: 'official', label: '官方资料' })
+    const brew = SOURCES.find((x) => x.kind === 'brew' && x.codeSet === codeSet)
+    if (brew && (await brewPacks.list(brew.id).catch(() => [])).length) out.push({ id: brew.id, kind: 'brew', label: '我的库（自制包）' })
+    return out
+  }
+  const bookDeps = (): BookImagesDeps => ({ sets: librarySets, stamp: async () => (await revisions.published()).id, service, tokenInfo: async (codeSet, prop, item) => (await service.frameOf(codeSet)).call('tokenInfo', prop, JSON.parse(JSON.stringify(item ?? {}))), tokenProps: async (codeSet) => (await service.frameOf(codeSet)).call('tokenProps') })
   const images: LibraryBackend['images'] = {
     urls: imageUrls,
     token: async (codeSet, prop, ent) => (await service.frameOf(codeSet)).call('tokenPath', prop, ent),
@@ -337,8 +352,19 @@ export function createBackend(opts: BackendOptions): Backend {
       const token = await (await service.frameOf(codeSet)).call('tokenInfo', rest.prop, JSON.parse(JSON.stringify(rest.item ?? {}))).catch((e: unknown): TokenInfo => ({ state: 'failed', reason: `读取棋子图时出错（${e instanceof Error ? e.message : String(e)}）` }))
       return describeEntryImages({ ...rest, token })
     },
+    sets: librarySets,
     categories: (set, codeSet) => imageProps(bookDeps(), set, codeSet),
     books: (set, prop) => booksOf(bookDeps(), set, prop),
+    bookCounts: async (set, prop) => Object.fromEntries(await bookImageCounts(bookDeps(), set, prop)),
+    bookNames: async (set, codeSet) => {
+      const names: Record<string, string> = {}
+      const src = SOURCES.find((x) => x.id === set)
+      if (src?.kind === 'brew') { for (const [k, v] of await brewPacks.sourceInfoMap(set)) names[k] = v.full ?? v.abbreviation ?? v.json } else {
+        const dir = await directory.peek(codeSet).catch(() => null)
+        for (const b of dir?.books ?? []) if (b?.source) names[String(b.source).toLowerCase()] = String(b.name ?? b.id ?? b.source)
+      }
+      return names
+    },
     ofBook: (set, codeSet, prop, source, signal) => bookImages(bookDeps(), set, codeSet, prop, source, signal),
   }
   const uninstall = (setId: string | string[]): Promise<UninstallReport> => uninstallOfficial({

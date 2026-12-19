@@ -23,6 +23,9 @@ const BLOCK_ROLES: ReadonlyArray<{ role: ImageRole; test: (block: Block) => bool
   { role: 'map', test: (b) => b.imageType === 'map' || b.imageType === 'mapPlayer' },
 ]
 
+/** 作者有没有声明「肖像」：登记表里没有一行肖像规则 = 资料里没有任何图能确定是肖像（5etools 现在就是这样）。 */
+export const portraitDeclared = (): boolean => BLOCK_ROLES.some((r) => r.role === 'portrait')
+
 /** 条目里作者的全部图块（{type:'image'}），不论放在哪个字段：正文、背景、表格里，或条目自己的字段（卡牌的 face / back 等）；按地址、标题、署名去重。 */
 export function imageBlocksOf(content: unknown): Block[] {
   const images = new Map<string, Block>()

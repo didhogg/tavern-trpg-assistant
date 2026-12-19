@@ -4,7 +4,7 @@
 //   编辑（选择器里素材小卡 [⋯] → 编辑…）：改动就地生效、不设保存键，每项可撤销（页头 ↶）；两个用途就上下排两块，各自取景互不影响。
 //   同一张图已经存过：提示「用已有的 / 另建一张」；两张卡可以重名，只提示不拦。
 import { computed, onMounted, ref, shallowRef } from 'vue'
-import { defaultCategoryId, mergeCategories, type CategoryNode } from '../../core/assets/registry/categories'
+import type { CategoryNode } from '../../core/assets/registry/categories'
 import { activeUses, defaultSettings, useDef, type UseId } from '../../core/assets/registry/uses'
 import { formatOf, type FormatId } from '../../core/assets/registry/formats'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -17,7 +17,7 @@ import { useToastStore } from '../../stores/toast'
 import { markRaw } from 'vue'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
-import { loadCreatureTypes } from '../person/trait-options'
+import type { AddContext, DraftHints } from '../../core/assets/target'
 import AssetCropPage from './AssetCropPage.vue'
 import AssetPic from './AssetPic.vue'
 import UseBlock from './UseBlock.vue'
@@ -43,6 +43,10 @@ export interface NewDraft {
   /** 默认分类提示：条目是怪物时它的生物类型值（匹配规则体系的生物类型表就预填「敌人 › 类型」）。 */
   creatureType?: string
   enemy?: boolean
+  /** 条目类别等有依据的信息（登记建议默认分类用）；没给时按 enemy / creatureType 推。 */
+  hints?: DraftHints
+  /** 用户从哪里点的添加（用途页签 + 当前分类）：默认落在那里。 */
+  ctx?: AddContext
   /** 来源里给人看的出处（条目名 · 图题）；没有就不写。 */
   sourceLabel?: string
 }
@@ -61,7 +65,6 @@ const busy = ref(false)
 const dup = ref<AssetCard[] | null>(null)
 const sameName = ref(false)
 const history = ref<AssetCard[]>([])
-const subs = shallowRef<Array<{ value: string; label: string }>>([])
 const nodes = shallowRef<Record<string, CategoryNode[]>>({})
 const isNew = computed(() => !props.cardId)
 const src = computed(() => (card.value?.file?.src ?? card.value?.copy?.src ?? (card.value?.source.kind === 'online' ? card.value.source.url : card.value?.source.kind === 'library' ? card.value.source.candidates[0] : undefined)) ?? props.draft?.srcs[0] ?? '')
@@ -76,32 +79,26 @@ const sourceText = computed(() => {
 })
 
 async function categoriesFor(use: string): Promise<CategoryNode[]> {
-  const d = useDef(use)
-  if (!d) return []
-  return mergeCategories(use, d.categories, subs.value, await center.store.categoriesOf(use))
+  return useDef(use) ? app.svc().assetCatalog.categoryNodes(use) : []
 }
 async function refreshNodes(): Promise<void> {
   const out: Record<string, CategoryNode[]> = {}
   for (const u of uses.value) out[u.use] = await categoriesFor(u.use)
   nodes.value = out
 }
-/** 新建时的默认分类：条目是怪物 = 敌人（有生物类型表就细到类型）。 */
-function defaultCategory(use: string, d: NewDraft): string | null {
-  const set = useDef(use)?.categories
-  if (set !== 'people' || !d.enemy) return null
-  const t = d.creatureType?.toLowerCase()
-  const hit = t ? subs.value.find((s) => s.value.toLowerCase() === t) : undefined
-  return defaultCategoryId(use, 'enemy', hit?.value)
+/** 新建时的默认分类：明确 → 当前入口 → 有数据依据的登记建议 → 未分类（core/assets/target.ts，单个、批量、网址、另存同一套）。 */
+async function defaultCategory(use: string, d: NewDraft): Promise<string | null> {
+  const hints = d.hints ?? (d.enemy ? { prop: 'monster', ...(d.creatureType ? { creatureType: d.creatureType } : {}) } : undefined)
+  return (await app.svc().assetTargets.resolve(use as UseId, d.ctx ?? {}, hints ? { hints } : {})).category
 }
 const readOnly = computed(() => props.readOnly)
 onMounted(async () => {
-  subs.value = await loadCreatureTypes().catch(() => [])
   if (props.cardId) {
     const c = await center.store.get(props.cardId)
     if (c) { card.value = c; name.value = c.name; uses.value = structuredClone(c.uses) } else error.value = '这个素材已经不在了'
   } else if (props.draft) {
     const d = props.draft
-    uses.value = d.uses.map((u) => ({ use: u, category: defaultCategory(u, d), settings: defaultSettings(u) }))
+    uses.value = await Promise.all(d.uses.map(async (u) => ({ use: u, category: await defaultCategory(u, d), settings: defaultSettings(u) })))
     sameName.value = (await center.store.all()).some((c) => c.name === d.name)
   }
   await refreshNodes()

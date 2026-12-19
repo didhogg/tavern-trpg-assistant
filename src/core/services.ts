@@ -7,6 +7,11 @@ import { AssetUrls } from './files/asset-urls'
 import { AssetCenter } from './assets/center'
 import { AssetManager } from './assets/manage'
 import { AssetRecovery } from './assets/recover'
+import { AssetCatalog } from './assets/catalog'
+import { AssetTargets } from './assets/target'
+import { sourceKey } from './assets/records'
+import { systemAssetSpecs } from '../rules/system-modules'
+import { creatureTypesOf } from '../rules/creature-types'
 import { SaveMissingPacks } from './saves/missing-packs'
 import { MapLibrary } from './map/library/service'
 import { MapContentService } from './map/content/service'
@@ -29,6 +34,10 @@ export interface Services {
   /** 我的素材的整理（批量、分类）与在线恢复（P8-ASSET-2）。 */
   assetManager: AssetManager
   assetRecovery: AssetRecovery
+  /** 素材目录（返修 §0.3-2）：素材页 / 选择器 / 添加页 / 批量移动共用的「列子项 / 查节点及后代」。 */
+  assetCatalog: AssetCatalog
+  /** 统一添加 / 移动写入：目标解析、批量预览、校验、写入（返修 §0.3-5）。 */
+  assetTargets: AssetTargets
   /** 【库】、结算内核、内核存档：界面只从这里取。 */
   backend: Backend
   /** 存档缺包（存档页 ⚠，saves/missing-packs.ts）：读档前检查的结果按版本记住。 */
@@ -58,7 +67,27 @@ export function createServices(opts: {
   const mapContent = typeof Worker === 'undefined' ? undefined
     : new MapContentService({ dbName: db.name, worker: new URL('dist/map-reader-worker.js', opts.backend?.pluginRoot ?? new URL('../', import.meta.url)), hasAsset: async (hash) => (await db.blobs.where('hash').equals(hash).count()) > 0 })
   const assetCenter = new AssetCenter(db, { now, probe: probeImage })
-  return { db, rules, campaign, backgroundSave, assets: new AssetUrls(db, now), assetCenter, assetManager: new AssetManager(db, now), assetRecovery: new AssetRecovery(assetCenter, db), lock: new WindowLock(), now, backend, missingPacks, mapLibrary: new MapLibrary(db, now), ...(mapContent ? { mapContent } : {}) }
+  const assetRecovery = new AssetRecovery(assetCenter, db)
+  const assetManager = new AssetManager(db, now)
+  const libImages = backend.library.images
+  const assetCatalog = new AssetCatalog({
+    store: assetCenter.store,
+    systems: systemAssetSpecs(),
+    dynamic: {
+      // 生物类型：读这个体系的种族格式表（和人物特征页同一份），不依赖有没有当前战役
+      creatureTypes: async ({ codeSet, system }) => {
+        const rule = system.ruleFor ?? rules.list().find((r) => r.family === system.family)?.id
+        return codeSet && rule ? creatureTypesOf(backend.library.custom, codeSet, rule) : []
+      },
+    },
+    library: {
+      images: { sets: libImages.sets, categories: libImages.categories, books: libImages.books, bookCounts: libImages.bookCounts, bookNames: libImages.bookNames, ofBook: libImages.ofBook, entryTypes: (codeSet) => backend.library.custom.entryTypes(codeSet) },
+      defaultCodeSet: async () => { for (const cs of ['cn', 'en']) if ((await libImages.sets(cs).catch(() => [])).length) return cs; return null },
+      savedKeys: async () => new Set((await assetCenter.store.all()).flatMap((c) => (c.source.kind === 'library' ? [sourceKey(c.source) ?? ''] : []))),
+    },
+    missing: (cards) => assetRecovery.missingFiles(cards),
+  })
+  return { db, rules, campaign, backgroundSave, assets: new AssetUrls(db, now), assetCenter, assetManager, assetRecovery, assetCatalog, assetTargets: new AssetTargets({ catalog: assetCatalog, center: assetCenter, manager: assetManager }), lock: new WindowLock(), now, backend, missingPacks, mapLibrary: new MapLibrary(db, now), ...(mapContent ? { mapContent } : {}) }
 }
 
 /** 图能不能显示（读不到字节时区分「只是不让读」和「真打不开」）：用 <img> 试一下，15 秒没动静算打不开。 */

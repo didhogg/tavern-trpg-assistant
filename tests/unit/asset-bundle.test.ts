@@ -4,7 +4,7 @@ import { strToU8 } from 'fflate'
 import { AssetCenter } from '../../src/core/assets/center'
 import { AssetManager } from '../../src/core/assets/manage'
 import { estimateAssetExport, exportAssetBundle, importAssetBundle, previewAssetImport, readAssetBundle, sameCard } from '../../src/core/assets/bundle'
-import { mergeCategories } from '../../src/core/assets/registry/categories'
+import { nodesOf } from '../helpers/categories'
 import { readZip, writeZip } from '../../src/core/files/zip'
 import { exportSaves } from '../../src/core/transfer/exporter'
 import { importSaves } from '../../src/core/transfer/importer'
@@ -15,7 +15,7 @@ import { withDb } from '../helpers/fixtures'
 
 const png = (n: number): Uint8Array => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n, n, n])
 const hashOf = (src: string): string => /([0-9a-f]{64})/.exec(src)![1]!
-const mk = (id: string, _n?: number) => ({ id, name: id, source: { kind: 'local' as const, fileName: id + '.png' }, format: 'image', uses: [{ use: 'icon', category: null as string | null, settings: {} }] })
+const mk = (id: string, _n?: number) => ({ id, name: id, source: { kind: 'local' as const, fileName: id + '.png' }, format: 'image', uses: [{ use: 'illustration', category: null as string | null, settings: {} }] })
 const deps = (db: Parameters<typeof exportAssetBundle>[0]['db']) => ({ db, now: () => 1_700_000_000_000, appVersion: '9.9.9' })
 const ALL = { range: { type: 'all' as const }, withCategories: true, withFiles: true }
 
@@ -25,8 +25,8 @@ describe('导出再导入（换电脑）', () => {
       await withDb(async (b) => {
         const c = new AssetCenter(a)
         const m = new AssetManager(a, Date.now, () => 'cat1')
-        const cat = await m.createCategory('icon', null, '地点', mergeCategories('icon', 'plain', [], []))
-        const local = await c.store.create({ ...mk('甲', 1), uses: [{ use: 'icon', category: cat.id, settings: { tint: false } }] }, { file: { bytes: png(1) } })
+        const cat = await m.createCategory('illustration', null, '地点', nodesOf('illustration', []))
+        const local = await c.store.create({ ...mk('甲', 1), uses: [{ use: 'illustration', category: cat.id, settings: { tint: false } }] }, { file: { bytes: png(1) } })
         const online = await c.store.create({ name: '在线', source: { kind: 'online', url: 'https://a.example/x.png' }, format: 'image', uses: [], health: { at: 1, ok: false, why: '404' } }, { copy: { bytes: png(2) } })
         const est = await estimateAssetExport(a, ALL)
         expect(est).toMatchObject({ cards: 2, files: 1, online: 1, unreachable: [{ id: online.id, name: '在线' }] })
@@ -58,10 +58,10 @@ describe('导出再导入（换电脑）', () => {
       await withDb(async (b) => {
         const c = new AssetCenter(a)
         const x = await c.store.create(mk('甲', 1), { file: { bytes: png(1) } })
-        const y = await c.store.create({ ...mk('乙', 2), uses: [{ use: 'illustration', category: null, settings: {} }] }, { file: { bytes: png(2) } })
-        expect((await estimateAssetExport(a, { ...ALL, range: { type: 'use', use: 'icon' } })).cards).toBe(1)
+        const y = await c.store.create({ ...mk('乙', 2), uses: [{ use: 'token', category: null, settings: {} }] }, { file: { bytes: png(2) } })
+        expect((await estimateAssetExport(a, { ...ALL, range: { type: 'use', use: 'illustration' } })).cards).toBe(1)
         expect((await estimateAssetExport(a, { ...ALL, range: { type: 'ids', ids: [y.id] } })).cards).toBe(1)
-        expect((await estimateAssetExport(a, { ...ALL, range: { type: 'category', use: 'icon', category: null } })).cards).toBe(1)
+        expect((await estimateAssetExport(a, { ...ALL, range: { type: 'category', use: 'illustration', category: null } })).cards).toBe(1)
         const noFiles = readAssetBundle((await exportAssetBundle(deps(a), { ...ALL, withFiles: false })).bytes)
         expect(noFiles.blobs.size).toBe(0)
         const pre = await previewAssetImport(b, noFiles)
@@ -110,16 +110,16 @@ describe('导入冲突：按同一张卡判断', () => {
       await withDb(async (b) => {
         const ma = new AssetManager(a, Date.now, (() => { let n = 0; return () => `A${++n}` })())
         const mb = new AssetManager(b, Date.now, (() => { let n = 0; return () => `B${++n}` })())
-        const nodesA = async () => mergeCategories('icon', 'plain', [], await a.assetCategories.toArray())
-        const nodesB = async () => mergeCategories('icon', 'plain', [], await b.assetCategories.toArray())
-        const p1 = await ma.createCategory('icon', null, '地点', await nodesA())
-        const s1 = await ma.createCategory('icon', p1.id, '城镇', await nodesA())
-        const p2 = await ma.createCategory('icon', null, '危险', await nodesA())
+        const nodesA = async () => nodesOf('illustration', await a.assetCategories.toArray())
+        const nodesB = async () => nodesOf('illustration', await b.assetCategories.toArray())
+        const p1 = await ma.createCategory('illustration', null, '地点', await nodesA())
+        const s1 = await ma.createCategory('illustration', p1.id, '城镇', await nodesA())
+        const p2 = await ma.createCategory('illustration', null, '危险', await nodesA())
         const ca = new AssetCenter(a)
-        await ca.store.create({ ...mk('甲', 1), uses: [{ use: 'icon', category: s1.id, settings: {} }] }, { file: { bytes: png(1) } })
-        await ca.store.create({ ...mk('乙', 2), uses: [{ use: 'icon', category: p2.id, settings: {} }, { use: 'token', category: 'default:token:enemy', settings: {} }] }, { file: { bytes: png(2) } })
+        await ca.store.create({ ...mk('甲', 1), uses: [{ use: 'illustration', category: s1.id, settings: {} }] }, { file: { bytes: png(1) } })
+        await ca.store.create({ ...mk('乙', 2), uses: [{ use: 'illustration', category: p2.id, settings: {} }, { use: 'token', category: 'default:token:enemy', settings: {} }] }, { file: { bytes: png(2) } })
         // 本机已有「地点」，编号不同
-        const mine = await mb.createCategory('icon', null, '地点', await nodesB())
+        const mine = await mb.createCategory('illustration', null, '地点', await nodesB())
         const parsed = readAssetBundle((await exportAssetBundle(deps(a), ALL)).bytes)
         const pre = await previewAssetImport(b, parsed)
         expect(pre.newCategories).toBe(2) // 城镇、危险
@@ -208,8 +208,8 @@ describe('完整备份带我的素材', () => {
         await h1.campaign.startNewCampaign({ ...OWNER, ruleId: 'dnd5e2014', name: '战役' })
         const c = new AssetCenter(db1)
         const m = new AssetManager(db1, Date.now, () => 'cat9')
-        const cat = await m.createCategory('icon', null, '地点', mergeCategories('icon', 'plain', [], []))
-        const card = await c.store.create({ ...mk('甲', 1), uses: [{ use: 'icon', category: cat.id, settings: {} }] }, { file: { bytes: png(1) } })
+        const cat = await m.createCategory('illustration', null, '地点', nodesOf('illustration', []))
+        const card = await c.store.create({ ...mk('甲', 1), uses: [{ use: 'illustration', category: cat.id, settings: {} }] }, { file: { bytes: png(1) } })
         await c.store.create({ name: '在线', source: { kind: 'online', url: 'https://a.example/x.png' }, format: 'image', uses: [] }, { copy: { bytes: png(2) } })
         const { bytes } = await exportSaves({ db: db1, now: h1.clock, appVersion: '1' }, { type: 'backup' })
         const rec = readSaveFile(bytes)

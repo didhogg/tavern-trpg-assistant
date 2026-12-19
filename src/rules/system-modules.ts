@@ -1,5 +1,6 @@
 import type { AiPartMode, AiPool, AiSendMode } from '../ai/settings'
 import { dnd5eHolderLevel } from './dnd5e-ai'
+import type { SystemAssets } from '../core/assets/registry/categories'
 
 /**
  * 规则体系模块登记表（按 rule.family 归组）：
@@ -82,6 +83,30 @@ export interface SystemModuleSpec {
   ai?: SystemAiSpec
   /** modules 含 map 时，这个体系能从哪些来源选地图导入。没登记 = 地图页只有文件 / 空白图这两种添加方式。 */
   mapSources?: ReadonlyArray<SystemMapSource>
+  /** 素材库的默认分类与旧分类映射（返修 §0.3-3）：分类由体系登记，素材系统不再自己带「队伍 / NPC / 敌人」。 */
+  assets?: SystemAssets
+}
+
+/**
+ * dnd5e 的素材分类。依据（返修 §0.4）：Foundry dnd5e 的角色 / 载具类型、DND5E.creatureTypes（生物类型由资料格式表给中文名，见 rules/creature-types.ts）、
+ * 5etools 的作者类别（怪物 / 载具 / 物件都有棋子图规则）。这是产品导航分类，不是 5e 官方分类；最终分组等设计稿定，改这里一处即可。
+ */
+const DND5E_ASSETS: SystemAssets = {
+  family: 'dnd5e',
+  label: 'D&D 5e',
+  formats: ['5etools'],
+  categories: {
+    portrait: [{ id: 'creature', name: '生物', dynamic: 'creatureTypes' }, { id: 'vehicle', name: '载具' }, { id: 'object', name: '物件' }],
+    token: [{ id: 'creature', name: '生物', dynamic: 'creatureTypes' }, { id: 'vehicle', name: '载具' }, { id: 'object', name: '物件' }],
+  },
+  // 作者的条目类别（5etools 的 monster / vehicle / object 都有棋子图规则）→ 默认落点；怪物再按生物类型细到子分类
+  suggest: [
+    { props: ['monster'], uses: ['portrait', 'token'], category: 'creature', typeFrom: 'creatureType' },
+    { props: ['vehicle'], uses: ['portrait', 'token'], category: 'vehicle' },
+    { props: ['object'], uses: ['portrait', 'token'], category: 'object' },
+  ],
+  // 旧默认「敌人 › 某生物类型」= 现在「生物 › 同一生物类型」（类型值同一份资料）；队伍 / NPC / 敌人本身 / 其他无法确定等价，保留为旧分类
+  legacy: [{ from: '^default:(portrait|token):enemy:(.+)$', to: 'sys:dnd5e:$1:creature:$2' }],
 }
 
 const DND5E_TABS: readonly PersonTabSpec[] = [
@@ -142,6 +167,7 @@ const REGISTRY: Record<string, SystemModuleSpec> = {
     modules: ['people', 'diceCheck', 'map'],
     mapSources: [{ kind: 'library', formats: ['5etools'], dataReaders: ['5etools-maps'] }],
     people: { tabs: DND5E_TABS },
+    assets: DND5E_ASSETS,
     ai: { sources: ['people'], people: DND5E_AI_PEOPLE, presets: DND5E_PRESETS, starter: 'balanced', partDefaults: { fluff: 'names', overLevel: 'names' }, holderLevel: dnd5eHolderLevel },
   },
 }
@@ -186,3 +212,8 @@ export function familyHasLibraryMaps(family: string | null | undefined): boolean
 export const systemMapReaders = (family: string): readonly string[] => REGISTRY[family]?.mapSources?.flatMap((m) => m.dataReaders) ?? []
 /** 所有登记了地图来源的体系编号。 */
 export const mapSystemFamilies = (): string[] => Object.entries(REGISTRY).filter(([, spec]) => spec.mapSources?.length).map(([family]) => family)
+
+/** 全部已登记体系的素材分类（素材目录 AssetCatalog 用）。 */
+export function systemAssetSpecs(): SystemAssets[] {
+  return Object.values(REGISTRY).flatMap((spec) => (spec.assets ? [spec.assets] : []))
+}

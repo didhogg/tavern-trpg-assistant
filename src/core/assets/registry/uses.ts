@@ -24,8 +24,6 @@ export interface UseDef {
   /** 选完图要不要先进取景框（头像：是；其余直接用默认取景，事后再调）。 */
   cropFirst: boolean
   fields: readonly FieldDef[]
-  /** 缺省分类登记（categories.ts 里的 id）。 */
-  categories: 'people' | 'music' | 'plain'
   /** 这一单元就有真实接入吗（没有的用途先登记，界面里不出现假入口）。 */
   active: boolean
 }
@@ -33,24 +31,24 @@ export interface UseDef {
 const crop = (): FieldDef => ({ key: 'view', label: '显示哪一块', kind: 'crop', default: { x: 0, y: 0, scale: 1 } })
 
 export const USES: readonly UseDef[] = [
-  { id: 'portrait', label: '头像', accepts: ['image', 'animated'], shape: 'portrait', cropFirst: true, categories: 'people', active: true, fields: [crop()] },
-  { id: 'token', label: '棋子', accepts: ['image', 'animated', 'video'], shape: 'round', cropFirst: false, categories: 'people', active: true, fields: [
+  { id: 'portrait', label: '头像', accepts: ['image', 'animated'], shape: 'portrait', cropFirst: true, active: true, fields: [crop()] },
+  { id: 'token', label: '棋子', accepts: ['image', 'animated', 'video'], shape: 'round', cropFirst: false, active: true, fields: [
     { key: 'size', label: '占格', kind: 'number-pair', keys: ['width', 'height'], min: 0.5, max: 12, default: [1, 1], unit: '格' }, // 字段名照 Foundry 棋子 width / height
     { key: 'shape', label: '形状', kind: 'choice', options: [{ value: 'round', label: '圆' }, { value: 'square', label: '方' }, { value: 'none', label: '不加框' }], default: 'round' }, // ring.enabled（不加框 = 关）
     { key: 'ring', label: '框色', kind: 'color-or-auto', autoLabel: '按阵营', default: null }, // ring.colors.ring（按阵营 = 留空）
     { key: 'back', label: '底色', kind: 'color-or-auto', autoLabel: '无', default: null }, // ring.colors.background
     crop(), // texture 缩放与对齐
   ] },
-  { id: 'marker', label: '战术标记', accepts: ['image', 'animated', 'video'], shape: 'round', cropFirst: false, categories: 'plain', active: false, fields: [] }, // P8-6 加字段
-  { id: 'icon', label: '地图图标', accepts: ['image', 'animated'], shape: 'square', cropFirst: false, categories: 'plain', active: true, fields: [
+  { id: 'marker', label: '战术标记', accepts: ['image', 'animated', 'video'], shape: 'round', cropFirst: false, active: false, fields: [] }, // P8-6 加字段
+  { id: 'icon', label: '地图图标', accepts: ['image', 'animated'], shape: 'square', cropFirst: false, active: true, fields: [
     { key: 'tint', label: '跟随配色', kind: 'toggle', default: false, needsMonochrome: true, whyNot: '这张图不是单色的，不能跟随配色' },
     crop(),
   ] },
-  { id: 'reference', label: '参考图', accepts: ['image'], shape: 'original', cropFirst: false, categories: 'plain', active: false, fields: [] },
-  { id: 'illustration', label: '插图', accepts: ['image', 'animated'], shape: 'original', cropFirst: false, categories: 'plain', active: true, fields: [] },
-  { id: 'attachment', label: '附件', accepts: 'all', shape: 'square', cropFirst: false, categories: 'plain', active: false, fields: [] },
-  { id: 'audio', label: '音乐音效', accepts: ['audio'], shape: 'square', cropFirst: false, categories: 'music', active: false, fields: [] }, // P8-7 加循环、音量
-  { id: 'model3d', label: '3D 模型', accepts: ['model3d'], shape: 'square', cropFirst: false, categories: 'plain', active: false, fields: [] },
+  { id: 'reference', label: '参考图', accepts: ['image'], shape: 'original', cropFirst: false, active: false, fields: [] },
+  { id: 'illustration', label: '插图', accepts: ['image', 'animated'], shape: 'original', cropFirst: false, active: true, fields: [] },
+  { id: 'attachment', label: '附件', accepts: 'all', shape: 'square', cropFirst: false, active: false, fields: [] },
+  { id: 'audio', label: '音乐音效', accepts: ['audio'], shape: 'square', cropFirst: false, active: false, fields: [] }, // P8-7 加循环、音量
+  { id: 'model3d', label: '3D 模型', accepts: ['model3d'], shape: 'square', cropFirst: false, active: false, fields: [] },
 ]
 
 export const useDef = (id: string): UseDef | undefined => USES.find((u) => u.id === id)
@@ -73,3 +71,10 @@ export function defaultSettings(use: UseId): Record<string, unknown> {
   }
   return out
 }
+
+/**
+ * 作者图的角色 → 用途（返修 §0.2）：棋子图（作者的 token）→ 棋子，肖像（作者明确标注）→ 头像，插图 → 插图。
+ * 没有对应角色的用途（地图图标等）在资料库里没有专属图，只能「兼容选图」显式选别的角色，原角色照实标出。
+ */
+export const ROLE_USE: Readonly<Record<string, UseId>> = { token: 'token', portrait: 'portrait', art: 'illustration' }
+export const rolesOfUse = (use: string): string[] => Object.entries(ROLE_USE).filter(([, u]) => u === use).map(([r]) => r)

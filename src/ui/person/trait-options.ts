@@ -12,7 +12,8 @@ import { useCampaignStore } from '../../stores/campaign'
 import { cleanSubtype, subtypeKey, subtypeNamePath } from '../../rules/kernel/creature-subtype'
 import type { TextReader } from '../../library/texts'
 
-export interface Choice { value: string; label: string }
+import { choices, firstList, type Choice, type Shape } from '../../library/format-choices'
+export type { Choice }
 /** 一条库里的感官：key = 人物上对应的感官种类（作者：5etools 感官名和 dnd5e 感官键一致），对不上 = null（写进特殊感官）。 */
 export interface SenseChoice { name: string; english: string; ref: EntryRef; /** 来源书（同名的感官按它分开）。 */ source: string }
 export interface TraitOptions { sizes: Choice[]; types: Choice[]; subtypes: Record<string, Choice[]>; speeds: Choice[]; align: Record<string, string>; senses: SenseChoice[] }
@@ -52,20 +53,6 @@ async function subtypesByType(races: Array<{ item: unknown }>, monsters: Array<{
     const choices = [...group].map(([key, value]) => ({ value, label: labels.get(key) ?? value }))
     return [type, [...new Map(choices.map(c => [subtypeKey(c.label), c])).values()].sort((a, b) => a.label.localeCompare(b.label, 'zh'))]
   }))
-}
-
-type Shape = { c?: string; enum?: unknown[]; suggest?: unknown[]; labels?: Record<string, string>; of?: Shape; branches?: Array<{ shape: Shape }>; props?: Array<{ name: string; shape: Shape }>; ref?: string }
-const choices = (s: Shape | undefined): Choice[] => {
-  const values = (s?.enum ?? s?.suggest ?? []).filter((v): v is string => typeof v === 'string')
-  return values.map((v) => ({ value: v, label: s?.labels?.[v] ?? v }))
-}
-/** 选项清单在作者格式里的位置（格式表的写法，不是名单）：一层层往下找第一处有选项的。 */
-function firstList(s: Shape | undefined, depth = 0): Shape | undefined {
-  if (!s || depth > 6) return undefined
-  if ((s.enum?.length || s.suggest?.length) && s.labels) return s
-  for (const b of s.branches ?? []) { const hit = firstList(b.shape, depth + 1); if (hit) return hit }
-  if (s.of) return firstList(s.of, depth + 1)
-  return undefined
 }
 
 export function useTraitOptions(opts: { subtypes?: boolean } = {}) {

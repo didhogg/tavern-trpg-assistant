@@ -3,7 +3,7 @@
 //   快捷 / 资料库 / 内置三个只读分区直接复用选择器的数据（use-picker.ts，同一套目录与「已存」判断），不另写第二份。
 //   整理动作（批量改用途 / 移分类 / 删除 / 分类管理）都走 AssetManager / AssetStore，成功后提示条 6 秒内可撤销。
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
-import { categoryPath, mergeCategories, type CategoryNode } from '../../core/assets/registry/categories'
+import { categoryPath, type CategoryNode } from '../../core/assets/registry/categories'
 import { formatOf } from '../../core/assets/registry/formats'
 import { activeUses, defaultSettings, useDef, type UseId } from '../../core/assets/registry/uses'
 import type { Undo } from '../../core/assets/manage'
@@ -12,7 +12,6 @@ import { assetHashOf } from '../../core/files/asset-ref'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useToastStore } from '../../stores/toast'
-import { loadCreatureTypes } from '../person/trait-options'
 import type { Tile } from './tiles'
 import { usePicker, type CampaignUse } from './use-picker'
 
@@ -53,7 +52,7 @@ export function useAssetLib(inCampaign: () => CampaignUse[]) {
   const uses = activeUses()
 
   // 只读分区：每个有真实接入的用途各一个选择器数据（「全部」页签借「插图」那份，接受面最宽）
-  const pickers = Object.fromEntries(uses.map((u) => [u.id, usePicker(u.id, { ...(u.id === 'icon' ? { inCampaign } : {}), subCategories: loadCreatureTypes })])) as Record<string, ReturnType<typeof usePicker>>
+  const pickers = Object.fromEntries(uses.map((u) => [u.id, usePicker(u.id, { ...(u.id === 'icon' ? { inCampaign } : {}), subCategories: async () => [] })])) as Record<string, ReturnType<typeof usePicker>>
   const pickerUse = computed<UseId>(() => (tab.value === 'all' ? 'illustration' : (tab.value as UseId)))
   const picker = computed(() => pickers[pickerUse.value]!)
   const useOfTab = computed(() => (tab.value === 'all' ? null : useDef(tab.value) ?? null))
@@ -63,9 +62,8 @@ export function useAssetLib(inCampaign: () => CampaignUse[]) {
       const all = await center.store.all()
       cards.value = all
       missing.value = await svc.assetRecovery.missingFiles(all)
-      const subs = await loadCreatureTypes().catch(() => [])
       const out: Record<string, CategoryNode[]> = {}
-      for (const u of uses) out[u.id] = mergeCategories(u.id, u.categories, subs, await center.store.categoriesOf(u.id))
+      for (const u of uses) out[u.id] = await svc.assetCatalog.categoryNodes(u.id, { cards: all.filter((c) => c.uses.some((x) => x.use === u.id)) })
       nodes.value = out
       error.value = ''
     } catch (e) { error.value = e instanceof Error ? e.message : String(e) } finally { loading.value = false }
@@ -76,7 +74,7 @@ export function useAssetLib(inCampaign: () => CampaignUse[]) {
   const curNodes = computed<CategoryNode[]>(() => (useOfTab.value ? nodes.value[useOfTab.value.id] ?? [] : []))
   const visibleNodes = computed(() => curNodes.value.filter((n) => !n.hidden))
   const hiddenNodes = computed(() => curNodes.value.filter((n) => n.hidden))
-  const catOf = (c: AssetCard, use: string): string | null => c.uses.find((x) => x.use === use)?.category ?? null
+  const catOf = (c: AssetCard, use: string): string | null => svc.assetCatalog.canon(c.uses.find((x) => x.use === use)?.category ?? null)
   const inCategory = (c: AssetCard): boolean => {
     const u = useOfTab.value
     if (!u || category.value === 'all') return true

@@ -4,7 +4,7 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { formatByExtension, formatOf } from '../../core/assets/registry/formats'
 import { loadPhosphor, PHOSPHOR_PACK, searchBuiltin, type PhosphorCatalog } from '../../core/assets/builtin/phosphor'
-import { mergeCategories, categoryPath, type CategoryNode } from '../../core/assets/registry/categories'
+import { categoryPath, type CategoryNode } from '../../core/assets/registry/categories'
 import { acceptCheck, useDef, type UseId } from '../../core/assets/registry/uses'
 import { sourceKey, type AssetCard, type AuthorHref } from '../../core/assets/records'
 import { ROLE_LABEL, type ImageRole } from '../../library/entry-images'
@@ -53,8 +53,7 @@ export function usePicker(use: UseId, opts: { inCampaign?: () => CampaignUse[]; 
   let seq = 0
 
   async function loadCategories(): Promise<void> {
-    const subs = (await opts.subCategories?.().catch(() => [])) ?? []
-    cats.value = mergeCategories(use, def.categories, subs, await center.store.categoriesOf(use))
+    cats.value = await app.svc().assetCatalog.categoryNodes(use)
   }
   const sectionLabel = computed(() => ({ recent: '最近用过', campaign: '本战役在用', mine: '我的素材', library: '资料库', builtin: '内置' }[section.value]))
 
@@ -63,7 +62,7 @@ export function usePicker(use: UseId, opts: { inCampaign?: () => CampaignUse[]; 
     const ck = acceptCheck(use, c.format as never, fmtLabel)
     const src = c.file?.src ?? (c.source.kind === 'online' ? c.source.url : c.source.kind === 'library' ? c.source.candidates[0] ?? '' : '')
     return {
-      key: `card:${c.id}`, name: c.name, sub: categoryPath(cats.value, u?.category ?? null), srcs: [src].filter(Boolean), ...(c.copy ? { copy: c.copy.src } : {}),
+      key: `card:${c.id}`, name: c.name, sub: categoryPath(cats.value, app.svc().assetCatalog.canon(u?.category ?? null)), srcs: [src].filter(Boolean), ...(c.copy ? { copy: c.copy.src } : {}),
       input: { kind: 'card', id: c.id }, card: c, ...(ck.ok ? {} : { disabled: ck.why }),
       ...(c.source.kind === 'online' ? { badge: 'link' as const } : c.source.kind === 'library' ? { badge: 'library' as const } : {}),
       ...(use === 'token' && u ? { corner: `${u.settings.width ?? 1}×${u.settings.height ?? 1}` } : {}),
@@ -88,7 +87,7 @@ export function usePicker(use: UseId, opts: { inCampaign?: () => CampaignUse[]; 
         const want = sub.category
         const inCat = (c: AssetCard): boolean => {
           if (want === 'all') return true
-          const cid = c.uses.find((x) => x.use === use)?.category ?? null
+          const cid = app.svc().assetCatalog.canon(c.uses.find((x) => x.use === use)?.category ?? null)
           if (want === null) return cid === null
           const node = cats.value.find((n) => n.id === want)
           return cid === want || (!!node && !node.parent && cats.value.some((n) => n.id === cid && n.parent === want))
