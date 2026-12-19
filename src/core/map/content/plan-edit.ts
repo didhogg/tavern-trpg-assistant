@@ -18,11 +18,11 @@ export type DropTarget =
   /** 进本战役笔记库。 */
   | { kind: 'notes' }
 
-export type FileKind = 'image' | 'data' | 'fvtt' | 'uvtt' | 'journal'
+export type FileKind = 'image' | 'base' | 'data' | 'fvtt' | 'uvtt' | 'journal'
 
 const isKey = (r: Ref): r is { key: string } => 'key' in r
 const same = (a: Ref | null | undefined, b: Ref | null | undefined): boolean => !!a && !!b && (isKey(a) ? isKey(b) && a.key === b.key : !isKey(b) && a.id === b.id)
-const clone = (p: ImportPlan): ImportPlan => ({ atlases: [...p.atlases], maps: [...p.maps], levels: [...p.levels], puts: [...p.puts] })
+const clone = (p: ImportPlan): ImportPlan => ({ atlases: [...p.atlases], maps: [...p.maps], levels: [...p.levels], puts: [...p.puts], ...(p.attach ? { attach: p.attach.map((x) => ({ to: x.to, resources: [...x.resources] })) } : {}) })
 const docName = (a: ImportAnalysis, id: string): string => a.docs.find((d) => d.id === id)?.name.replace(/\.[^.]+$/, '') ?? id
 
 /** 下一个没用过的临时编号。 */
@@ -35,6 +35,7 @@ function nextKey(p: ImportPlan, kind: string): string {
 export function fileKind(a: ImportAnalysis, source: string): FileKind {
   const p = placementOf(a)
   if (p.levels.some((l) => l.source === source)) return 'image'
+  if (p.bases.some((b) => b.source === source)) return 'base'
   if (p.scenes.includes(source)) return a.docs.find((d) => d.id === source)?.reader === 'fvtt' ? 'fvtt' : 'uvtt'
   if (p.journal.includes(source)) return 'journal'
   return 'data'
@@ -48,15 +49,21 @@ function atlasOfMap(p: ImportPlan, view: MapView, map: Ref): Ref | null {
   return at ? { id: at } : null
 }
 
+/** bases 变空就去掉这个字段（空数组不当「有底图」）。 */
+const withBases = (l: PlanLevel, bases: string[]): PlanLevel => { const { bases: _drop, ...rest } = l; return bases.length ? { ...rest, bases } : rest }
+
 /** 把一份来源从计划里拿掉（它建出的待建图 / 层级一起删；腾空了的待建层级 / 图跟着删，不留空的）。日志开关不动。 */
 export function unassign(plan: ImportPlan, source: string, keepNotes = true): ImportPlan {
   const p = clone(plan)
   const gone = new Set(p.maps.filter((m) => m.fvtt?.source === source).map((m) => m.key))
   const touched = new Set<string>()
   for (const put of p.puts) if (put.source === source && put.as === 'data') { if (put.level && isKey(put.level)) touched.add(`L${put.level.key}`); if (isKey(put.map)) touched.add(`M${put.map.key}`) }
-  for (const l of p.levels) if (l.base === source || l.uvtt === source) { touched.add(`L${l.key}`); if (isKey(l.map)) touched.add(`M${l.map.key}`) }
+  for (const l of p.levels) if (l.base === source || l.uvtt === source || l.bases?.includes(source)) { touched.add(`L${l.key}`); if (isKey(l.map)) touched.add(`M${l.map.key}`) }
   p.puts = p.puts.filter((x) => x.source !== source || (keepNotes && x.as === 'notes'))
-  p.levels = p.levels.map((l) => (l.base === source ? { ...l, base: undefined } : l)).filter((l) => l.uvtt !== source)
+  p.levels = p.levels.map((l) => (l.base === source ? { ...l, base: undefined } : l.bases?.includes(source) ? withBases(l, l.bases.filter((x) => x !== source)) : l)).filter((l) => l.uvtt !== source)
+  // 它自己被拿掉：交给它的资源回到「没有归属」；它自己是被随附的资源：从那份来源里去掉
+  if (p.attach) p.attach = p.attach.filter((x) => x.to !== source).map((x) => ({ ...x, resources: x.resources.filter((r) => r !== source) })).filter((x) => x.resources.length)
+  if (!p.attach?.length) delete p.attach
   return removeMaps(prune(p, touched), gone)
 }
 
@@ -76,7 +83,7 @@ function removeMaps(p: ImportPlan, keys: Set<string>): ImportPlan {
 /** 被腾空的待建层级 / 地图（没有底图、UVTT、场景层级、数据）删掉；用户自己新建的空图不在 touched 里，不动。 */
 function prune(p: ImportPlan, touched: Set<string>): ImportPlan {
   const hasData = (level: string) => p.puts.some((x) => x.as === 'data' && x.level && isKey(x.level) && x.level.key === level)
-  p.levels = p.levels.filter((l) => !touched.has(`L${l.key}`) || !!(l.base || l.uvtt || l.native) || hasData(l.key))
+  p.levels = p.levels.filter((l) => !touched.has(`L${l.key}`) || !!(l.base || l.uvtt || l.native || l.bases?.length) || hasData(l.key))
   const empty = new Set(p.maps.filter((m) => touched.has(`M${m.key}`) && !m.fvtt && !p.levels.some((l) => isKey(l.map) && l.map.key === m.key) && !p.puts.some((x) => x.as === 'data' && isKey(x.map) && x.map.key === m.key)).map((m) => m.key))
   return removeMaps(p, empty)
 }
@@ -135,6 +142,25 @@ export function assign(a: ImportAnalysis, plan: ImportPlan, view: MapView, sourc
       return p
     }
     throw new Error('UVTT 只能新建成一张图，或作为新建地图的一层（不能并进已有的图或某一层）')
+  }
+  if (kind === 'base') {
+    // 瓦片 / 视频底图：放到地图集 = 新建一张图；放到图 = 加一层；放到一层 = 加进这一层的底图（≥2 份 = 合成一层）
+    if (target.kind === 'atlas') { const m = newMap(target.atlas, null, name); newLevel(m, name, { bases: [source] }); return p }
+    if (target.kind === 'map') {
+      if (isKey(target.map) && p.maps.find((m) => m.key === (target.map as { key: string }).key)?.fvtt) throw new Error('FVTT 场景的层级是它自己带的，不能再加底图层')
+      newLevel(target.map, name, { bases: [source] }); return p
+    }
+    const lv = levelRef(target)
+    if (isKey(lv)) {
+      const l = p.levels.find((x) => x.key === lv.key)!
+      if (l.uvtt || l.base) throw new Error(`「${l.name}」已经有图片底图了，瓦片 / 视频底图请放成新的一层`)
+      if (l.native) throw new Error('FVTT 场景自带层级的底图跟着场景来，不能换')
+      p.levels = p.levels.map((x) => (x.key === lv.key ? { ...x, bases: [...(x.bases ?? []), source] } : x))
+      return p
+    }
+    if (isKey(target.map)) throw new Error('目标层级不在这张图上')
+    p.puts.push({ source, as: 'base', map: target.map, level: { id: lv.id } })
+    return p
   }
   if (kind === 'image') {
     if (target.kind === 'atlas') { const m = newMap(target.atlas, null, name); newLevel(m, name, { base: source }); return p }
@@ -281,4 +307,84 @@ export function uniqueMapNames(plan: ImportPlan, scenes: ReadonlyArray<{ name: s
     return name === m.name ? m : { ...m, name }
   })
   return { ...plan, maps }
+}
+
+// ───────── 底图组合（同一层几份瓦片 / 视频底图）与随附资源 ─────────
+
+/** 合成一层：把同一张待建图里这几层的底图并进第一层（顺序 = 重叠时谁在上，下标 0 在最上面），其余的层去掉。只有瓦片 / 视频底图能合。 */
+export function combineLevels(plan: ImportPlan, keys: readonly string[]): ImportPlan {
+  if (keys.length < 2) return plan
+  const p = clone(plan)
+  const mine = keys.map((k) => p.levels.find((l) => l.key === k))
+  if (mine.some((l) => !l)) throw new Error('要合成的层级不在这份计划里')
+  const levels = mine as PlanLevel[]
+  if (levels.some((l) => !l.bases?.length)) throw new Error('只有瓦片或视频底图能合成一层')
+  if (levels.some((l) => !same(l.map, levels[0]!.map))) throw new Error('只能合并同一张图里的层级')
+  const head = levels[0]!
+  const all = levels.flatMap((l) => l.bases!)
+  p.levels = p.levels.filter((l) => !keys.includes(l.key) || l.key === head.key).map((l) => (l.key === head.key ? { ...l, bases: all } : l))
+  // 挂在被合并掉的那些层上的数据，改挂合成后的这一层
+  p.puts = p.puts.map((x) => (x.as === 'data' && x.level && isKey(x.level) && keys.includes(x.level.key) ? { ...x, level: { key: head.key } } : x))
+  return p
+}
+
+/** 拆开：一层里 ≥2 份底图，第一份留在原层，其余每份各放一层（名字取它自己的文件名）。 */
+export function splitLevel(a: ImportAnalysis, plan: ImportPlan, key: string): ImportPlan {
+  const p = clone(plan)
+  const l = p.levels.find((x) => x.key === key)
+  if (!l?.bases || l.bases.length < 2) return plan
+  const [first, ...rest] = l.bases
+  const at = p.levels.indexOf(l)
+  const added: PlanLevel[] = []
+  for (const src of rest) { const k = nextKey({ ...p, levels: [...p.levels, ...added] }, 'level'); added.push({ key: k, map: l.map, name: docName(a, src), bases: [src] }) }
+  // 层名还是文件名（没改过）= 跟着留下的那份改回它自己的名字；用户改过的名字不动
+  const auto = l.bases.some((b) => docName(a, b) === l.name)
+  p.levels.splice(at, 1, { ...l, ...(auto ? { name: docName(a, first!) } : {}), bases: [first!] }, ...added)
+  return p
+}
+
+/** 重叠时谁在上：同一层里把一份底图往上（-1）或往下（+1）挪一格。 */
+export function moveBase(plan: ImportPlan, key: string, source: string, dir: -1 | 1): ImportPlan {
+  const p = clone(plan)
+  const l = p.levels.find((x) => x.key === key)
+  const i = l?.bases?.indexOf(source) ?? -1
+  if (!l?.bases || i < 0) return plan
+  const j = i + dir
+  if (j < 0 || j >= l.bases.length) return plan
+  const next = [...l.bases];
+  [next[i], next[j]] = [next[j]!, next[i]!]
+  p.levels = p.levels.map((x) => (x.key === key ? { ...x, bases: next } : x))
+  return p
+}
+
+/** 把一些来源当资源随附给另一份来源（图标目录等）。一份资源可以随附给几份；重复加不会重复记。 */
+export function attachResources(plan: ImportPlan, to: string, resources: readonly string[]): ImportPlan {
+  const p = clone(plan)
+  const list = p.attach ?? []
+  const at = list.find((x) => x.to === to)
+  const merged = [...new Set([...(at?.resources ?? []), ...resources])]
+  p.attach = at ? list.map((x) => (x.to === to ? { to, resources: merged } : x)) : [...list, { to, resources: merged }]
+  return p
+}
+/** 取消随附：这份资源不再交给那份来源。 */
+export function detachResource(plan: ImportPlan, to: string, resource: string): ImportPlan {
+  const p = clone(plan)
+  p.attach = (p.attach ?? []).map((x) => (x.to === to ? { ...x, resources: x.resources.filter((r) => r !== resource) } : x)).filter((x) => x.resources.length)
+  if (!p.attach.length) delete p.attach
+  return p
+}
+/** 随附给整张图：交给这张图上目前放着的每一份数据（文件只存一份，每份数据的原件表里都有它）。这张图上没有数据 = 抛错。 */
+export function attachToMap(plan: ImportPlan, map: Ref, resources: readonly string[]): ImportPlan {
+  const hosts = [...new Set(plan.puts.flatMap((x) => (x.as === 'data' && same(x.map, map) ? [x.source] : [])))]
+  if (!hosts.length) throw new Error('这张图上还没有放数据，资源没有可以随附的对象')
+  return hosts.reduce((acc, h) => attachResources(acc, h, resources), plan)
+}
+
+/** 重叠时谁在上：按给定的顺序整个重排同一层里的底图（下标 0 在最上面）。给的必须正好是这一层现有的那几份。 */
+export function reorderBases(plan: ImportPlan, key: string, order: readonly string[]): ImportPlan {
+  const l = plan.levels.find((x) => x.key === key)
+  if (!l?.bases || order.length !== l.bases.length || !order.every((s) => l.bases!.includes(s)) || new Set(order).size !== order.length) throw new Error('排序里的底图和这一层现有的对不上')
+  const p = clone(plan)
+  p.levels = p.levels.map((x) => (x.key === key ? { ...x, bases: [...order] } : x))
+  return p
 }

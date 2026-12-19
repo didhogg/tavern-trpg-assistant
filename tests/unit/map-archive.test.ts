@@ -1,0 +1,90 @@
+// P8-5B0：普通压缩包展开的门卫（core/map/content/archive.ts）。压缩包全部现场用 fflate 造出来，预期按造包时写的内容逐项核对。
+import { strToU8, zipSync } from 'fflate'
+import { describe, expect, it } from 'vitest'
+import { ARCHIVE_LIMITS, expandZip, inspectZip, isPlainZipName, isZipBlob, prepareInputs } from '../../src/core/map/content/archive'
+
+const zip = (files: Record<string, string | Uint8Array>, level: 0 | 6 = 6): Uint8Array => zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, typeof v === 'string' ? strToU8(v) : v])), { level })
+const small = { ...ARCHIVE_LIMITS, entries: 5, entryBytes: 1000, totalBytes: 1500, ratioFloor: 1000, ratio: 50 }
+const text = (b: Uint8Array): string => new TextDecoder().decode(b)
+const blob = (z: Uint8Array): Blob => new Blob([z as BlobPart])
+
+describe('展开普通压缩包', () => {
+  it('每个文件展开成「压缩包路径 + 包内路径」，字节和造包时一模一样；目录条目不算文件', async () => {
+    const z = zip({ 'a/x.txt': 'hello', 'a/b/y.json': '{"k":1}', 'z.bin': new Uint8Array([1, 2, 3]) }, 0)
+    const r = await expandZip(blob(z), 'p.zip/')
+    expect(r.ok && r.files.map((f) => f.path).sort()).toEqual(['p.zip/a/b/y.json', 'p.zip/a/x.txt', 'p.zip/z.bin'])
+    const bytes = async (p: string): Promise<Uint8Array> => new Uint8Array(await (r.ok ? r.files.find((f) => f.path === p)! : (undefined as never)).blob.arrayBuffer())
+    expect(text(await bytes('p.zip/a/x.txt'))).toBe('hello')
+    expect([...await bytes('p.zip/z.bin')]).toEqual([1, 2, 3])
+  })
+  it('同名文件在不同压缩包里互不串（路径带各自的压缩包路径）', async () => {
+    const out = await prepareInputs([{ path: 'one.zip', file: new Blob([zip({ 'map.json': '1' }) as BlobPart]) }, { path: 'two.zip', file: new Blob([zip({ 'map.json': '2' }) as BlobPart]) }])
+    expect(out.inputs.map((x) => x.path)).toEqual(['one.zip/map.json', 'two.zip/map.json'])
+    expect(out.archives).toEqual([{ path: 'one.zip', entries: 1 }, { path: 'two.zip', entries: 1 }])
+  })
+  it('只看目录就把条目数、总量、单文件超限挡在展开之前', async () => {
+    expect(await inspectZip(blob(zip({ a: '1', b: '1', c: '1', d: '1', e: '1', f: '1' })), small)).toMatchObject({ ok: false, refusal: { code: 'too-many' } })
+    expect(await inspectZip(blob(zip({ a: 'x'.repeat(1200) })), small)).toMatchObject({ ok: false, refusal: { code: 'too-large' } })
+    expect(await inspectZip(blob(zip({ a: 'x'.repeat(900), b: 'y'.repeat(900) })), small)).toMatchObject({ ok: false, refusal: { code: 'too-large' } })
+    expect(await inspectZip(blob(zip({ a: 'x'.repeat(900) })), small)).toMatchObject({ ok: true, listing: { total: 900 } }) // 没超限的照常放行
+  })
+  it('压缩比异常（疑似压缩炸弹）拒收；小文件压缩比高不算', async () => {
+    const bomb = zip({ a: new Uint8Array(900_000) })
+    expect(await inspectZip(blob(bomb), { ...small, entryBytes: 5e6, totalBytes: 5e6, ratioFloor: 100_000 })).toMatchObject({ ok: false, refusal: { code: 'ratio' } })
+    expect(await inspectZip(blob(zip({ a: new Uint8Array(900) })), { ...small, entryBytes: 5e6 })).toMatchObject({ ok: true })
+  })
+  it('路径不安全（绝对路径、..、盘符）或大小写重名：整个包不展开，零输出', async () => {
+    expect(await inspectZip(blob(zip({ '../evil.txt': 'x' })))).toMatchObject({ ok: false, refusal: { code: 'unsafe-path', message: '里面有不安全的路径，整个包没有展开' } })
+    expect(await inspectZip(blob(zip({ 'C:/x.txt': 'x' })))).toMatchObject({ ok: false, refusal: { code: 'unsafe-path' } })
+    expect(await inspectZip(blob(zip({ 'a/X.txt': '1', 'a/x.txt': '2' })))).toMatchObject({ ok: false, refusal: { code: 'unsafe-path' } })
+    const out = await prepareInputs([{ path: 'bad.zip', file: new Blob([zip({ '../evil.txt': 'x', 'ok.txt': 'y' }) as BlobPart]) }])
+    expect(out.inputs).toEqual([])
+    expect(out.refused).toEqual([{ path: 'bad.zip', code: 'unsafe-path', reason: '里面有不安全的路径，整个包没有展开' }])
+  })
+  it('损坏的包：「压缩包不完整」，不是别的原因', async () => {
+    const z = zip({ a: 'hello world'.repeat(50) })
+    expect(await inspectZip(blob(z.slice(0, z.length - 30)))).toMatchObject({ ok: false, refusal: { code: 'corrupt', message: '压缩包不完整' } })
+    const out = await prepareInputs([{ path: 'half.zip', file: new Blob([z.slice(0, 40) as BlobPart]) }])
+    expect(out.refused[0]).toMatchObject({ path: 'half.zip', code: 'corrupt' })
+  })
+  it('加密条目（库读出的加密标志）：写「需要密码，打不开」；没加密的不误报', async () => {
+    const plain = zip({ a: 'x' })
+    expect(await inspectZip(blob(plain))).toMatchObject({ ok: true })
+    // 把中央目录里第一条的通用标志位第 0 位置 1（造一个「加密」的头；条目内容不动）
+    const enc = plain.slice()
+    const v = new DataView(enc.buffer)
+    for (let i = enc.length - 22; i >= 0; i--) if (v.getUint32(i, true) === 0x06054b50) { const cd = v.getUint32(i + 16, true); v.setUint16(cd + 8, v.getUint16(cd + 8, true) | 1, true); break }
+    expect(await inspectZip(blob(enc))).toMatchObject({ ok: false, refusal: { code: 'encrypted', message: '需要密码，打不开' } })
+  })
+  it('嵌套：里面再套一层普通压缩包可以展开；再多一层拒收', async () => {
+    const inner = zip({ 'm.json': '1' })
+    const mid = zip({ 'inner.zip': inner })
+    const ok = await prepareInputs([{ path: 'top.zip', file: new Blob([zip({ 'mid.zip': mid, 'x.txt': 'x' }) as BlobPart]) }], { limits: { ...ARCHIVE_LIMITS, depth: 3 } })
+    expect(ok.inputs.map((x) => x.path).sort()).toEqual(['top.zip/mid.zip/inner.zip/m.json', 'top.zip/x.txt'])
+    const deep = await prepareInputs([{ path: 'top.zip', file: new Blob([zip({ 'mid.zip': mid }) as BlobPart]) }], { limits: { ...ARCHIVE_LIMITS, depth: 2 } })
+    expect(deep.refused).toEqual([{ path: 'top.zip', code: 'too-deep', reason: '压缩包套得太深，整个包没有展开' }])
+  })
+  it('地图包不展开：.trpgsave 一律、改名成 .zip 的看包里有没有 trpg-manifest.json；专用工程包（.kmz）原样留给读取器', async () => {
+    const pkg = zip({ 'trpg-manifest.json': '{}', 'maps/work.json': '{}' })
+    const out = await prepareInputs([
+      { path: 'a.trpgsave', file: new Blob(['x']) },
+      { path: 'renamed.zip', file: new Blob([pkg as BlobPart]) },
+      { path: 'tour.kmz', file: new Blob([zip({ 'doc.kml': '<kml/>' }) as BlobPart]) },
+      { path: 'loose.geojson', file: new Blob(['{}']) },
+    ])
+    expect(out.packages.map((x) => x.path)).toEqual(['a.trpgsave', 'renamed.zip'])
+    expect(out.inputs.map((x) => x.path)).toEqual(['tour.kmz', 'loose.geojson'])
+    expect(out.refused).toEqual([])
+  })
+  it('取消：展开过程中被取消就抛出，不留半截结果', async () => {
+    const ctl = new AbortController()
+    ctl.abort(new Error('已取消'))
+    await expect(prepareInputs([{ path: 'a.zip', file: new Blob([zip({ a: 'x' }) as BlobPart]) }], { signal: ctl.signal })).rejects.toThrow('已取消')
+  })
+  it('名字和头的判断', async () => {
+    expect(isPlainZipName('A.ZIP')).toBe(true)
+    expect(isPlainZipName('a.kmz')).toBe(false)
+    expect(await isZipBlob(blob(zip({ a: 'x' })))).toBe(true)
+    expect(await isZipBlob(blob(new Uint8Array([1, 2, 3, 4])))).toBe(false)
+  })
+})

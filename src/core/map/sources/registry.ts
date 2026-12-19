@@ -37,6 +37,11 @@ export interface ReaderSpec {
    * 作者起的名字（QGIS 图层名、GeoPackage 表名…）照原名显示。
    */
   fixedItems?: readonly string[]
+  /**
+   * 这个格式本身就能当一层楼的二维底图，但不是「一张图片」（图片走 level-image 绘制登记）：tiles = 瓦片包（PMTiles…），video = 视频。
+   * 导入放置按它把这类来源放成层级的底图用途（可多份合成一层）；真正画出来由 B1 的绘制登记负责，画不了的照样保存、能管理。
+   */
+  baseAs?: 'tiles' | 'video'
   detect?: Detect
   /** 能按需读的在线服务协议（来源位置 kind = service 时按协议找读取器）。 */
   serves?: readonly string[]
@@ -75,11 +80,11 @@ export const READERS: readonly ReaderSpec[] = [
   { id: 'cityjson', lib: 'CityJSON（cityjson.org 规范，原样 JSON）', version: '1', cacheVersion: 1, families: ['base'], label: 'CityJSON', detect: { test: async (p) => (await jsonOf(p))?.type === 'CityJSON' } },
   { id: 'tileset3d', lib: '3D Tiles（OGC 规范，tileset.json 原样）', version: '1', cacheVersion: 1, families: ['base'], label: '3D Tiles', fixedItems: ['tiles'], detect: { test: async (p) => { const r = await jsonOf(p); return hasAsset(r) && !!r?.root } } },
   { id: 'gltf', lib: 'glTF-Transform', version: '4.5.1', cacheVersion: 1, families: ['base'], label: 'glTF / GLB', fixedItems: ['meshes', 'nodes'], detect: { test: async (p) => ascii(p.head, 0, 4) === 'glTF' || (ext(p.name, 'gltf') && hasAsset(await jsonOf(p))) } },
-  { id: 'pmtiles', lib: 'pmtiles', version: '4.5.0', cacheVersion: 1, families: ['base', 'data'], label: 'PMTiles', fixedItems: ['tiles'], detect: { test: (p) => ascii(p.head, 0, 7) === 'PMTiles' } },
+  { id: 'pmtiles', lib: 'pmtiles', version: '4.5.0', cacheVersion: 1, families: ['base', 'data'], baseAs: 'tiles', label: 'PMTiles', fixedItems: ['tiles'], detect: { test: (p) => ascii(p.head, 0, 7) === 'PMTiles' } },
   { id: 'flatgeobuf', lib: 'flatgeobuf', version: '4.6.1', cacheVersion: 1, families: ['data'], label: 'FlatGeobuf', fixedItems: ['features'], detect: { test: (p) => p.head[0] === 0x66 && p.head[1] === 0x67 && p.head[2] === 0x62 } },
   { id: 'pdf', lib: 'pdf.js', version: '6.5.438', cacheVersion: 1, families: ['base'], label: 'PDF', fixedItems: ['pages', 'layers'], detect: { test: (p) => ascii(p.head, 0, 4) === '%PDF' } },
   // WebM / Matroska 的 EBML 头；MP4 / MOV 的 ftyp 盒
-  { id: 'video', lib: '浏览器视频元素', version: '1', cacheVersion: 1, families: ['base'], label: '视频', fixedItems: ['video'], detect: { test: (p) => (p.head[0] === 0x1a && p.head[1] === 0x45 && p.head[2] === 0xdf && p.head[3] === 0xa3) || ascii(p.head, 4, 4) === 'ftyp' } },
+  { id: 'video', lib: '浏览器视频元素', version: '1', cacheVersion: 1, families: ['base'], baseAs: 'video', label: '视频', fixedItems: ['video'], detect: { test: (p) => (p.head[0] === 0x1a && p.head[1] === 0x45 && p.head[2] === 0xdf && p.head[3] === 0xa3) || ascii(p.head, 4, 4) === 'ftyp' } },
   // 图片的配准旁件：图片连同同名主干的文件交 GDAL，GDAL 说用了哪些就是哪些
   { id: 'image', lib: '浏览器图片解码 + GDAL（配准、像素原值）', version: '1', cacheVersion: 2, families: ['base'], label: '图片', fixedItems: ['image'], detect: { test: (p) => !!sniffImageMime(p.head), gdal: 'sidecars' } },
   // PLY 有文件头；STL 二进制、OBJ 没有文件头标志，三维软件都按扩展名认

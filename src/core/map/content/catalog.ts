@@ -12,6 +12,7 @@ import { kindLabel, type MapLayer } from '../layers'
 import { legacyViews, sourceViews, sourceLayerId, type LoadedSource } from './views'
 import { DELETED, parseEditKey, settingOf, useKeyOf, type SourceDoc } from '../sources/records'
 import { noteRefs } from '../journal'
+import { tileFactOf } from './facts'
 type SourceUse = SourceDoc['uses'][number]
 import { isObject } from '../../saves/state'
 
@@ -53,6 +54,10 @@ export interface CatalogEntry {
   parts: CatalogPart[]
   /** 存档里直接存的内容指着的资产（下载原件用；来源的原件在 source.files）。 */
   refs?: unknown
+  /** 同一层几份瓦片 / 视频底图时，这份在重叠顺序里排第几（0 = 最上面）；只有一份 / 没记 = 没有。 */
+  baseOrder?: number
+  /** 瓦片包的缩放范围和编码（读取目录里的真实字段）。 */
+  tile?: { min: number; max: number; format: string }
   /** 这一行现在能做的操作（由真实数据和读取能力决定）。 */
   ops: Array<'table' | 'raster' | 'download' | 'rebuild'>
 }
@@ -73,6 +78,18 @@ export interface MapCatalog {
    * object = 场景里的官方地图笔记标记（Scene.notes 的 entryId）。
    */
   notes: CatalogNote[]
+  /** 需要处理的历史异常（空 = 没有）。 */
+  attention: CatalogAttention[]
+}
+/**
+ * 需要处理的历史异常（P8-5B0，设计 §5「需要处理」块）：只列「能确定属于这张图」的——以前导入时没认出是什么就按数据存下的、指着已经不在的层级的、
+ *   读取缓存不在 / 读不出来的。每条都指回目录里的那一行（entry），按钮由界面按 kind 决定；确定不了归属的不在这里（不做猜测入口）。
+ */
+export interface CatalogAttention {
+  entry: string
+  kind: 'no-purpose' | 'stale-level' | 'needs-build' | 'error'
+  name: string
+  reason: string
 }
 export type CatalogNote = { note: string; on: 'map' } | { note: string; on: 'feature'; layer: string; feature: string } | { note: string; on: 'object'; kind: string; id: string }
 
@@ -136,8 +153,12 @@ function sourceEntry(s: SourceDoc, use: SourceUse, inp: CatalogInput, base?: Cat
   if (l?.items.some((i) => i.kind === 'raster')) ops.push('raster')
   if (s.files.length) ops.push('download')
   if (st.state === 'needs-build' || st.state === 'error') ops.push('rebuild')
+  const tile = l ? tileFactOf(l.items) : undefined
+  const baseItem = l?.items.find((i) => i.family === 'base')?.key
+  const order = use.as === 'base' && baseItem ? settingOf(s, baseItem, useKeyOf(use)).order : undefined
   return {
     key: `source:${s.id}:${useKeyOf(use)}`, role: use.as === 'base' ? 'base' : 'data', name: s.name, format: s.reader,
+    ...(typeof order === 'number' ? { baseOrder: order } : {}), ...(tile ? { tile: { min: tile.min, max: tile.max, format: tile.format } } : {}),
     source: { id: s.id, name: s.name, entry: s.entry, deps: s.deps, files: s.files.map((f) => ({ path: f.path, size: f.size, hash: f.hash })) },
     original: s.files.length ? 'has' : 'none', ...st, ...(base ? { base } : {}), parts, ops,
   }
@@ -259,7 +280,17 @@ function catalogOne(inp: CatalogInput, legacy: ReturnType<typeof legacyViews>): 
   for (const lv of levels) groups.push({ level: lv._id, name: lv.name, entries: [...levelBases(scene, lv, inp, used), ...dataEntries(lv._id)] })
   // 底图用途指着已经不在的层级：照样列在整张图下，不丢
   const orphan = inp.sources.filter((s) => !s.parent).flatMap((s) => s.uses.filter((u) => u.as === 'base' && u.scene === scene._id && !levels.some((l) => l._id === u.level) && !used.has(useKeyOf(u) + s.id)).map((u) => sourceEntry(s, u, inp, { kind: s.reader, active: false })))
-  if (orphan.length) { if (groups[0]?.level === null) groups[0].entries.push(...orphan); else groups.unshift({ level: null, name: '', entries: orphan }) }
+  // 数据用途指着已经不在的层级：以前这类行哪个层级分组下都没有、整个从目录里消失；照样列在整张图下，并进「需要处理」
+  const staleData = inp.sources.filter((s) => !s.parent).flatMap((s) => s.uses.filter((u) => u.as === 'data' && u.scene === scene._id && !!u.level && !levels.some((l) => l._id === u.level)).map((u) => sourceEntry(s, u, inp)))
+  const stale = new Set([...orphan, ...staleData].map((e) => e.key))
+  if (orphan.length || staleData.length) { if (groups[0]?.level === null) groups[0].entries.push(...orphan, ...staleData); else groups.unshift({ level: null, name: '', entries: [...orphan, ...staleData] }) }
+  const attention: CatalogAttention[] = []
+  for (const g of groups) for (const e of g.entries) {
+    if (stale.has(e.key)) attention.push({ entry: e.key, kind: 'stale-level', name: e.name, reason: '原来挂在已经不在的层级上' })
+    else if (e.state === 'no-reader' && e.source && e.role === 'data') attention.push({ entry: e.key, kind: 'no-purpose', name: e.name, reason: '以前导入时没认出这是什么，当时按数据存下了' })
+    else if (e.state === 'needs-build') attention.push({ entry: e.key, kind: 'needs-build', name: e.name, reason: '需要重新读取才能显示' })
+    else if (e.state === 'error') attention.push({ entry: e.key, kind: 'error', name: e.name, reason: e.error ?? '读取出错' })
+  }
   const parents = effectiveParents(inp.scenes)
   const removedSrc = inp.sources.flatMap((s) => s.uses.filter((u) => u.scene === scene._id).flatMap((u) => Object.entries({ ...s.view, ...(u.view ?? {}) }).filter(([, v]) => v.removed && !v.purged).map(([item]) => sourceLayerId(s.id, useKeyOf(u), item))))
   return {
@@ -267,6 +298,7 @@ function catalogOne(inp: CatalogInput, legacy: ReturnType<typeof legacyViews>): 
     groups,
     notes: noteLinks(scene, mine, inp.sources),
     objects: sceneObjects(scene),
+    attention,
     children: inp.scenes.filter((x) => parents.get(x._id) === scene._id).map((x) => ({ id: x._id, name: x.name })),
     removed: [...legacy.removed.filter((l) => l.scene === scene._id).map((l) => l.id), ...removedSrc],
   }

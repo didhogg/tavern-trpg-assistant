@@ -133,14 +133,14 @@ const refKey = (r: Ref): string => ('key' in r ? `key:${r.key}` : `id:${r.id}`)
 export function previewRows(view: PlanView): { rows: PreviewRow[]; unplaced: PlanFile[] } {
   const nameOf = new Map(view.files.map((f) => [f.source, f.name]))
   const rows: PreviewRow[] = []
-  const touched = (n: TreeNode<PlanMapView>): boolean => n.item.pending || n.item.data.length > 0 || n.item.levels.some((l) => l.pending || !!l.base || l.data.length > 0) || n.children.some(touched)
+  const touched = (n: TreeNode<PlanMapView>): boolean => n.item.pending || n.item.data.length > 0 || n.item.levels.some((l) => l.pending || !!l.base || l.bases.length > 0 || l.data.length > 0) || n.children.some(touched)
   const fileRow = (source: string, depth: number, where: 'base' | 'data' | 'scene' | 'player', map: Ref, level: Ref | null): PreviewRow => ({ kind: 'file', key: `file:${source}:${refKey(map)}:${level ? refKey(level) : ''}:${where}`, depth, name: nameOf.get(source) ?? source, source, where, map, level })
   const levelRows = (m: PlanMapView, depth: number): void => {
     for (const l of m.levels) {
-      const mine = l.pending || !!l.base || l.data.length > 0
+      const mine = l.pending || !!l.base || l.bases.length > 0 || l.data.length > 0
       if (!mine && !m.pending) continue
       rows.push({ kind: 'level', key: `level:${refKey(l.ref)}`, depth, name: l.name || '（未命名层）', pending: l.pending, ref: l.ref, map: m.ref })
-      for (const src of [l.uvtt, l.base].filter((x): x is string => !!x)) rows.push(fileRow(src, depth + 1, 'base', m.ref, l.ref))
+      for (const src of [l.uvtt, l.base, ...l.bases].filter((x): x is string => !!x)) rows.push(fileRow(src, depth + 1, 'base', m.ref, l.ref))
       for (const src of l.data) rows.push(fileRow(src, depth + 1, 'data', m.ref, l.ref))
     }
     for (const src of m.data) rows.push(fileRow(src, depth, 'data', m.ref, null))
@@ -150,7 +150,7 @@ export function previewRows(view: PlanView): { rows: PreviewRow[]; unplaced: Pla
     for (const n of nodes) {
       if (!touched(n)) continue
       const m: PlanMapView = n.item
-      const files = m.data.length + m.levels.reduce((s: number, l: PlanLevelView) => s + l.data.length + (l.base ? 1 : 0) + (l.uvtt ? 1 : 0), 0) + (m.fvtt ? 1 : 0)
+      const files = m.data.length + m.levels.reduce((s: number, l: PlanLevelView) => s + l.data.length + (l.base ? 1 : 0) + l.bases.length + (l.uvtt ? 1 : 0), 0) + (m.fvtt ? 1 : 0)
       rows.push({ kind: 'map', key: `map:${refKey(m.ref)}`, depth, name: m.name, pending: m.pending, ref: m.ref, levels: m.levels.length, files })
       levelRows(m, depth + 1)
       walk(n.children, depth + 1)
@@ -190,4 +190,128 @@ export function uvttVersionNotes(docs: ReadonlyArray<{ id: string; name: string 
     }
   }
   return { notes, merged }
+}
+
+// ───────── 5B0：预览里每份文件的「去向灰字」、能力受限、可选区分组 ─────────
+
+const MB = 1024 * 1024
+const zoomText = (t: { min: number; max: number }): string => (t.min === t.max ? `z${t.min}` : `z${t.min}–${t.max}`)
+const n = (v: number): string => v.toLocaleString('zh-CN')
+
+/**
+ * 地图树里一份文件的去向灰字（预览用将来时：「将导入」「将保留原件」，写入后才写「已保存」）。
+ * 数量分开写：数据项数、能画的对象数分别写；报不出写「读不出数量」，不写 0。
+ */
+export function placeText(f: PlanFile, where: 'base' | 'data' | 'scene' | 'player'): string {
+  const x = f.fact
+  if (where === 'scene') return '场景'
+  if (f.category === 'limited') return '将保留原件'
+  if (where === 'base' || f.category === 'bases' || f.category === 'levels') {
+    const kind = f.reader === 'video' ? '视频' : f.category === 'bases' ? '瓦片' : '图片'
+    return ['底图', kind, x?.tile ? `${zoomText(x.tile)} · ${x.tile.format}` : x?.size ? `${x.size.width}×${x.size.height}` : ''].filter(Boolean).join(' · ')
+  }
+  if (!x) return '数据'
+  if (x.geometry === 'no') return `表 · ${x.count == null ? '读不出行数' : `${n(x.count)} 行`} · 没有位置，只能查表`
+  const total = x.count == null ? '读不出数量' : `将导入 ${n(x.count)} 项`
+  return `数据 · ${total}${x.drawn != null && x.count != null && x.drawn !== x.count ? ` · 能画 ${n(x.drawn)}` : ''}`
+}
+
+export interface Limit { kind: 'undrawable' | 'missing' | 'partial'; text: string; detail: string[] }
+/** 识别成功但能力受限（设计 §1.1）：缺配套文件 / 只能读出一部分 / 能读取但暂不能画。三种都不拦确认，这份文件的原件照样保留。 */
+export function limitOf(f: PlanFile): Limit | null {
+  const x = f.fact
+  if (!x) return null
+  if (x.missing.length) return { kind: 'missing', text: `缺 ${x.missing.length} 个配套文件 · 将保留原件，补齐后可读`, detail: x.missing }
+  if (x.partial) return { kind: 'partial', text: `只能读出一部分（${x.partial.read} / ${x.partial.total} 个图层）· 将保留原件`, detail: x.partial.problems }
+  if (f.category === 'limited' || (f.category === 'bases' && !x.draws)) return { kind: 'undrawable', text: f.category === 'limited' ? '将保留原件 · 能查看数据，暂不能在画布显示' : '将保留原件 · 暂不能在画布显示', detail: x.why ? [x.why] : [] }
+  return null
+}
+
+const dirOf = (p: string): string => p.split('/').slice(0, -1).join('/')
+export interface OptionalGroup {
+  /** 稳定键：目录（文件夹行）或来源编号（单个文件行）。 */
+  key: string
+  folder: boolean
+  /** 文件夹行显示的目录；单个文件行 = 文件名。 */
+  name: string
+  dir: string
+  files: PlanFile[]
+}
+/**
+ * 可选区（归属不明、默认不导入）按目录分行：一个目录里有 ≥2 份 = 一行文件夹（勾上后按整组处理，不逐张确认）；只有 1 份 = 单个文件一行。
+ * 子目录各自一行（树的箭头只表示上下级，全部列出）。顺序 = 文件在批里出现的顺序。
+ */
+export function optionalGroups(view: PlanView): OptionalGroup[] {
+  const mine = view.files.filter((f) => f.candidate)
+  const byDir = new Map<string, PlanFile[]>()
+  for (const f of mine) byDir.set(dirOf(f.entry), [...(byDir.get(dirOf(f.entry)) ?? []), f])
+  const out: OptionalGroup[] = []
+  for (const [dir, files] of byDir) {
+    if (files.length >= 2 && dir) out.push({ key: `dir:${dir}`, folder: true, name: `${dir.split('/').pop()}/`, dir, files })
+    else for (const f of files) out.push({ key: `file:${f.source}`, folder: false, name: f.name, dir, files: [f] })
+  }
+  return out
+}
+/** 一组可选文件现在的去向：全部随附给同一批来源 / 单独成图 / 还没选（null）。 */
+export function groupChoice(g: OptionalGroup): { on: boolean; hosts: string[] } {
+  const placed = g.files.filter((f) => f.placed.length > 0)
+  const hosts = [...new Set(g.files.flatMap((f) => f.attachedTo))]
+  return { on: placed.length > 0, hosts }
+}
+/**
+ * 「随附给…」能选的来源：这一批里已经放到地图上的数据 / 工程。默认只在「恰好有一份」时替用户选：
+ *   和这组文件同一个目录、或者在它上面最近的一层目录里的那一份（图标放在数据所在目录的子目录里很常见）；同一层有好几份 = 分不清，不替他选。
+ */
+export function attachHosts(view: PlanView, dir: string): { options: Array<{ source: string; name: string }>; preferred: string | null } {
+  const hosts = view.files.filter((f) => f.category === 'data' && f.placed.some((p) => p.as === 'data'))
+  const above = hosts.filter((f) => { const d = dirOf(f.entry); return d === dir || d === '' || dir.startsWith(`${d}/`) })
+  const near = above.reduce((n, f) => Math.max(n, dirOf(f.entry).length), -1)
+  const closest = above.filter((f) => dirOf(f.entry).length === near)
+  return { options: hosts.map((f) => ({ source: f.source, name: f.name })), preferred: (closest.length === 1 ? closest[0] : hosts.length === 1 ? hosts[0] : undefined)?.source ?? null }
+}
+export const sizeLabel = (bytes: number): string => (bytes >= MB ? `${(bytes / MB).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
+
+// ───────── 同一张图里几份瓦片 / 视频底图：分开还是组合（设计 §4）─────────
+export interface BaseCombo {
+  /** 这张待建图。 */
+  map: Ref
+  /** 现在是不是组合成了一层（某一层里有 ≥2 份底图）。 */
+  combined: boolean
+  /** 含底图的层级（计划里的顺序）。 */
+  levels: Array<{ key: string; name: string; bases: string[] }>
+  /** 全部底图来源，按现在的顺序（组合时下标 0 在最上面）。 */
+  sources: string[]
+  /** 文件里没有正式写明是一套，但范围相同、缩放正好接上时的提示（只是提示，不拿来自动组合）。 */
+  hint: string | null
+  /** 组合后缺的缩放级（中间断档）：放大到这一级时用下面一级拉伸显示。 */
+  gaps: string[]
+}
+const sameBox = (a?: [number, number, number, number], b?: [number, number, number, number]): boolean => !!a && !!b && a.every((v, i) => Math.abs(v - b[i]!) < 1e-6)
+
+/** 每张待建图里的底图组合情况（只有 ≥2 份瓦片 / 视频底图的图才有）。 */
+export function baseCombos(view: PlanView): BaseCombo[] {
+  const fileOf = new Map(view.files.map((f) => [f.source, f]))
+  const out: BaseCombo[] = []
+  const walk = (nodes: TreeNode<PlanMapView>[]): void => {
+    for (const nd of nodes) {
+      const m = nd.item
+      const levels = m.levels.filter((l) => l.bases.length > 0).map((l) => ({ key: 'key' in l.ref ? l.ref.key : '', name: l.name, bases: l.bases }))
+      const sources = levels.flatMap((l) => l.bases)
+      if (m.pending && sources.length >= 2 && levels.every((l) => !!l.key)) {
+        const tiles = sources.map((s) => fileOf.get(s)?.fact?.tile).filter((t): t is NonNullable<typeof t> => !!t)
+        const ordered = [...tiles].sort((a, b) => a.min - b.min)
+        const adjacent = ordered.length === sources.length && ordered.every((t, i) => i === 0 || t.min === ordered[i - 1]!.max + 1)
+        const same = ordered.length === sources.length && ordered.every((t) => sameBox(t.bounds, ordered[0]!.bounds))
+        const gaps: string[] = []
+        for (let i = 1; i < ordered.length; i++) {
+          const prev = ordered[i - 1]!, next = ordered[i]!
+          if (next.min > prev.max + 1) gaps.push(`${zoomText({ min: prev.max + 1, max: next.min - 1 })} 没有，放大到这一级时用 z${prev.max} 拉伸显示`)
+        }
+        out.push({ map: m.ref, combined: levels.some((l) => l.bases.length > 1), levels, sources, hint: same && adjacent ? '两份范围相同，缩放正好接上，可能是同一套；文件里没有正式写明。' : null, gaps })
+      }
+      walk(nd.children)
+    }
+  }
+  for (const at of view.atlases) walk(at.tree)
+  return out
 }

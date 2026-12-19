@@ -57,6 +57,10 @@ import { useMapExport } from './map-export'
 import { MAP_LIBRARY_KEY } from '../core/map/library/service'
 import { composeMap, detachRefs, patchesOf, refsOf, splitMap } from '../core/map/overlay'
 import { deleteUnreferencedBlobs } from '../core/files/blob-refs'
+import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
+import type { ImportAnalysis } from '../core/map/content/import'
+import type { ImportPlan } from '../core/map/content/plan'
+import type { PlaceResult } from './map-import'
 import { readPointIcon, type PointIcon } from '../core/map/point-icon'
 import { docId } from '../core/map/ids'
 import { DEFAULT_SCALE, gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
@@ -997,12 +1001,45 @@ export const useMapStore = defineStore('map', () => {
     const items = readMap(got.block).view.scenes.flatMap((s) => { const docs = docsOfMap(got.block, s._id); return docs ? [{ id: s._id, docs }] : [] })
     return { block: got.block, images: got.images, items }
   }
-  /** 地图包里选定的图放进本战役：原件先进资产库，再各自独立的一份放入（同名自动加（2），父子关系保留）。 */
-  async function placeMapPackage(pkg: MapPackage, ids: readonly string[], target: { atlas?: string; parent?: string | null } = {}): Promise<MapRef[]> {
+  /**
+   * 地图包里选定的图放进本战役：只把选中的图用到的原件存进资产库（没选的图的图片不存，不留孤件），再各自独立的一份放入（同名自动加（2），父子关系保留）。
+   * 不指定地图集 = 按包里原来的地图集各新建一个同名集（不并进已有的集）。fresh 给了 = 把这一次新存的哈希记进去（整批失败要退回时清）。
+   */
+  async function placeMapPackage(pkg: MapPackage, ids: readonly string[], target: { atlas?: string; parent?: string | null } = {}, fresh?: string[]): Promise<MapRef[]> {
     versionWritable('导入地图包')
-    const picked = pkg.items.filter((i) => ids.includes(i.id)).map((i) => ({ map: i.id, version: 'package', docs: i.docs }))
-    await transfers.storeImages(pkg.images)
+    const chosen = pkg.items.filter((i) => ids.includes(i.id))
+    const picked = chosen.map((i) => ({ map: i.id, version: 'package', docs: i.docs }))
+    const docs = chosen.map((i) => i.docs)
+    const need = collectOriginalHashes(docs, collectAssetHashes(docs))
+    const added = await transfers.storeImages(new Map([...pkg.images].filter(([hash]) => need.has(hash))))
+    fresh?.push(...added)
     return overlay.addCopies(picked, target, pkg.block)
+  }
+  /**
+   * 一次确认写入：地图包（可以几个）+ 散文件的导入计划放在同一个事务里。任何一块失败 = 地图段整个退回导入前的样子、这次新存的原件字节一起清掉，
+   * 不会只成功一半再被重复导入。散文件那块自己的失败（placePlan）同样先退回、再由这里退到更早的状态。
+   * 提交成功后清理多余原件失败只记在 place.cleanup 里（地图已经好了，不要重试导入）。
+   */
+  async function placeAll(batch: { packages: ReadonlyArray<{ pkg: MapPackage; ids: readonly string[]; /** newAtlas = 新建一个地图集放进去（也在这个事务里，失败一起退回）；都不给 = 按包里原来的地图集。 */ target?: { atlas?: string; newAtlas?: string; parent?: string | null } }>; files?: { analysis: ImportAnalysis; plan: ImportPlan } }): Promise<{ maps: MapRef[]; place: PlaceResult | null }> {
+    versionWritable('导入地图')
+    const before = structuredClone(stored.value ?? {})
+    const fresh: string[] = []
+    try {
+      const maps: MapRef[] = []
+      for (const p of batch.packages) {
+        const t = p.target ?? {}
+        const atlas = t.newAtlas ? await createAtlas(t.newAtlas) : t.atlas
+        maps.push(...await placeMapPackage(p.pkg, p.ids, { ...(atlas ? { atlas } : {}), ...(t.parent !== undefined ? { parent: t.parent } : {}) }, fresh))
+      }
+      const place = batch.files ? await importApi.placePlan(batch.files.analysis, batch.files.plan, { open: false }) : null
+      return { maps, place }
+    } catch (e) {
+      writeStored(() => before)
+      const snap = structuredClone(stored.value ?? {})
+      const used = collectOriginalHashes(snap, collectAssetHashes(snap))
+      await deleteUnreferencedBlobs(app.svc().db, fresh.filter((h) => !used.has(h))).catch((u: unknown) => console.warn('[trpg-assistant] 退回导入时清理新存的原件没成功', u))
+      throw e
+    }
   }
   /** 地图包里一张图的内容目录（和别处同一个算法；读取目录没打开的数量报未知）。 */
   const docsContent = (key: string, d: BaseDocs): MapCatalog => src.versionCatalog(`pkg:${key}`, d)
@@ -1557,7 +1594,7 @@ export const useMapStore = defineStore('map', () => {
     library: libraryMapAccess({ lib: () => app.svc().backend.library.service, kernel: kernelSession }),
   })
   const fileApi = useMapFiles({
-    raw, readOnly, write, settle: settleScenes, addLevel: (id) => addLevel(id), renameLevel, sceneOrThrow, setLevelGeoref, ensureSources, importApi,
+    raw, readOnly, write, settle: settleScenes, addLevel: (id) => addLevel(id), renameLevel, removeLevel, sceneOrThrow, setLevelGeoref, ensureSources, importApi,
     svc: () => app.svc().mapContent, loadedSources: () => src.loadedSources.value, sources: () => src.sources.value, allLayers, sourcePage: src.sourcePage, openCatalog: src.openCatalog, dataExtent: src.dataExtent,
     setSpatial: (ids, change) => setSpatial(ids, change), preview: alignPreview, guide,
   })
@@ -1666,11 +1703,11 @@ export const useMapStore = defineStore('map', () => {
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasListManual, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
-    adoptMissingAsBlank, readMapPackage, placeMapPackage, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
+    adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields,
-    fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf,
+    fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }

@@ -8,7 +8,8 @@ import { parentOf, readMap } from '../core/map/data'
 import { docId } from '../core/map/ids'
 import { isObject } from '../core/saves/state'
 import { detachRefs, patchesOf, refsOf, type Composed, type Doc, type MapRef } from '../core/map/overlay'
-import { placeCopies, type PlaceItem } from '../core/map/library/place'
+import { placeAtlases, placeCopies, type PlaceItem } from '../core/map/library/place'
+import { atlasesOf } from '../core/map/atlas'
 import { endSort } from '../core/map/order'
 
 export interface MapOverlayDeps {
@@ -43,8 +44,6 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     return (sceneKeys.length ? 1 : 0) + Object.keys(p.docs ?? {}).length + (p.removed?.length ?? 0) + Object.values(p.added ?? {}).reduce((n, a) => n + a.length, 0) + (p.gone ? 1 : 0) + newLayers
   }
 
-  const atlasFolderOf = (scene: Doc, from: Doc): Doc[] => arr(from, 'folders').filter((f) => f.type === 'Scene' && idOf(f) === scene.folder)
-
   /**
    * 从地图库书架放入本战役（P8-3 3A，D09 页签③ / M3）：读出选定版本的完整内容，整份换新编号放进本战役 = 一份独立副本（不写 refs、不留补丁，不跟书架挂钩）。
    * 同一张书架图可以反复放，各份互不串改；放入不动书架、不复制图片文件（哈希原样）。
@@ -65,18 +64,20 @@ export function useMapOverlay(deps: MapOverlayDeps) {
 
   /**
    * 一批地图条目放进本战役 = 各自独立的一份（书架来的、地图包来的同一条路）：整份换新编号、父子关系保留、同名自动（2）。
-   * from = 带着地图集文件夹的那份地图块（书架整理记录 / 地图包的地图块）：没给 target.atlas 时，把原来的地图集文件夹带过来。
+   * from = 带着地图集文件夹的那份地图块（书架整理记录 / 地图包的地图块）：没给 target.atlas 时，按原来的地图集各新建一个同名集（编号换新、重名「（2）」，不并进已有的集）。
    */
   function addCopies(picked: PlaceItem[], target: { atlas?: string; parent?: string | null }, from: Doc): MapRef[] {
     if (!picked.length) return []
-    const folders: Doc[] = []
-    if (!target.atlas) for (const it of picked) folders.push(...atlasFolderOf(it.docs.scene, from))
+    // 没指定地图集 = 按包里原来的地图集：每个原集在本战役新建一个同名集（重名「（2）」，编号一律换新，绝不并进已有的集）
     const view = readMap(block()).view
     const existing = view.scenes.map((s) => ({ name: s.name, atlas: typeof s.folder === 'string' ? s.folder : null, parent: parentOf(s) }))
-    // 没指定地图集：各图沿用原来那个地图集的编号（上面把它的文件夹一起带过来）；同一个集的图一起落点，批里的父子关系才对得上
+    const made = target.atlas ? { folders: [] as Doc[], renamed: new Map<string, string>() } : placeAtlases(picked, from, atlasesOf(view), docId)
+    const folders: Doc[] = made.folders
+    // 同一个原集的图一起落点，批里的父子关系才对得上
     const groups = new Map<string, PlaceItem[]>()
     for (const it of picked) {
-      const atlas = target.atlas ?? (typeof it.docs.scene.folder === 'string' ? it.docs.scene.folder : '')
+      const old = typeof it.docs.scene.folder === 'string' ? it.docs.scene.folder : ''
+      const atlas = target.atlas ?? made.renamed.get(old) ?? old
       groups.set(atlas, [...(groups.get(atlas) ?? []), it])
     }
     const copies = [...groups].flatMap(([atlas, group]) => placeCopies(group, { atlas, parent: target.parent ?? null }, existing, docId))

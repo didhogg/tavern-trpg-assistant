@@ -1,6 +1,6 @@
 // 地图库的图放进本战役的落点（P8-3 3A，设计 §5.4 M3）：父子关系、同名自动改名、重复放入互不串。
 import { describe, expect, it } from 'vitest'
-import { placeCopies, uniqueName, type PlaceItem } from '../../src/core/map/library/place'
+import { placeAtlases, placeCopies, uniqueName, type PlaceItem } from '../../src/core/map/library/place'
 import type { BaseDocs } from '../../src/core/map/overlay'
 
 const mk = (id: string, name: string, parent?: string): PlaceItem => ({
@@ -49,5 +49,27 @@ describe('placeCopies', () => {
   it('批里重名也依次改名', () => {
     const out = placeCopies([mk('A', '同名'), mk('B', '同名')], { atlas: 'A1', parent: null }, [], newId)
     expect(out.map((o) => o.docs.scene.name)).toEqual(['同名', '同名（2）'])
+  })
+})
+
+describe('placeAtlases：地图包默认按原来的地图集放入', () => {
+  const pk = (id: string, atlas: string): PlaceItem => ({ map: id, version: 'package', docs: { scene: { _id: id, name: id, folder: atlas, flags: {} }, layers: [], notes: [], nfolders: [], sources: [] } as BaseDocs })
+  const from = { folders: [{ _id: 'A1', name: '剑湾北地', type: 'Scene', folder: null, sort: 3, color: '#abc', flags: { x: 1 } }, { _id: 'A2', name: '冰风谷', type: 'Scene', folder: null }, { _id: 'N1', name: '笔记夹', type: 'JournalEntry' }] }
+  it('每个用到的原集新建一个同名集：编号换新、其余字段原样；没用到的集不带；同一个集只建一次', () => {
+    let n = 0
+    const r = placeAtlases([pk('m1', 'A1'), pk('m2', 'A1'), pk('m3', 'A2')], from, [], () => `new${++n}`)
+    expect(r.folders.map((f) => [f._id, f.name])).toEqual([['new1', '剑湾北地'], ['new2', '冰风谷']])
+    expect(r.folders[0]).toMatchObject({ color: '#abc', sort: 3, folder: null, flags: { x: 1 } })
+    expect([...r.renamed]).toEqual([['A1', 'new1'], ['A2', 'new2']])
+  })
+  it('本战役已有同名集（哪怕编号相同）：新建「名（2）」，不并进去', () => {
+    const r = placeAtlases([pk('m1', 'A1')], from, [{ name: '剑湾北地' }, { name: '剑湾北地（2）' }], () => 'z')
+    expect(r.folders[0]!.name).toBe('剑湾北地（3）')
+    expect(r.folders[0]!._id).toBe('z')
+  })
+  it('图没写明集 / 集文件夹不在包里：不新建，仍放在未归类', () => {
+    const r = placeAtlases([pk('m1', ''), pk('m2', 'GONE')], from, [], () => 'z')
+    expect(r.folders).toEqual([])
+    expect(r.renamed.size).toBe(0)
   })
 })

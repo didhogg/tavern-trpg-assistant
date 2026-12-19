@@ -8,48 +8,6 @@ import { authorMapKey } from '../../../../library/map-identity'
 export { ADVENTURE_COLLECTIONS, fvttKindOf, fvttScenesOf, isGeoJson, isUvttName } from '../formats'
 
 
-/**
- * GeoJSON 要素属性里「指向同批文件的相对路径」（P8-5A，驾驶员 12-20 有条件批准）：
- *   不猜列名：看每个属性值是不是一个相对路径、并且正好是这批原件里真实存在的文件。
- *   不独占认领：同一个文件要被至少 2 个要素的值引用才算依赖（共用资源），只被 1 个要素引用的不拿，免得吞掉真正的底图；
- *   与已确认依赖同目录、同扩展名的文件一并归入（同一套资源，例如用了 35 个图标、目录里放着 76 个，其余 41 个也跟着走，原件关系不丢）。
- *   只看 files，不看 has：「想要但没有」的依赖列表由 has 全放行时也不会凭空多出来。
- */
-export function geojsonFileRefs(raw: unknown, entry: string, files: ReadonlyArray<{ path: string }>): string[] {
-  if (!isObj(raw)) return []
-  const feats: unknown[] = raw.type === 'FeatureCollection' ? (Array.isArray(raw.features) ? raw.features : []) : raw.type === 'Feature' ? [raw] : []
-  if (!feats.length) return []
-  const dir = entry.split('/').slice(0, -1)
-  const norm = (rel: string): string => [...dir, ...rel.split('/')].reduce<string[]>((a, x) => (x === '..' ? a.slice(0, -1) : x === '.' || x === '' ? a : [...a, x]), []).join('/')
-  const byLower = new Map<string, string>()
-  for (const f of files) if (f.path !== entry) byLower.set(f.path.toLowerCase(), f.path)
-  const seen = new Map<string, number>()
-  const cache = new Map<string, string | null>()
-  const lookup = (v: string): string | null => {
-    if (cache.has(v)) return cache.get(v)!
-    let hit: string | null = null
-    if (v.length < 300 && !/^([a-z][a-z0-9+.-]*:|\/|#)/i.test(v) && /\.[a-z0-9]{2,5}$/i.test(v)) {
-      let rel = v
-      try { rel = decodeURIComponent(v) } catch { /* 原样 */ }
-      hit = byLower.get(norm(rel).toLowerCase()) ?? null
-    }
-    cache.set(v, hit)
-    return hit
-  }
-  for (const f of feats) {
-    const props = isObj(f) && isObj(f.properties) ? f.properties : null
-    if (!props) continue
-    const mine = new Set<string>()
-    for (const v of Object.values(props)) { if (typeof v !== 'string') continue; const hit = lookup(v); if (hit) mine.add(hit) }
-    for (const hit of mine) seen.set(hit, (seen.get(hit) ?? 0) + 1)
-  }
-  const used = [...seen].filter(([, n]) => n >= 2).map(([p]) => p)
-  if (!used.length) return []
-  const ext = (p: string): string => (/\.([^./]+)$/.exec(p)?.[1] ?? '').toLowerCase()
-  const sets = new Set(used.map((p) => `${p.split('/').slice(0, -1).join('/')}|${ext(p)}`))
-  return files.map((f) => f.path).filter((p) => p !== entry && sets.has(`${p.split('/').slice(0, -1).join('/')}|${ext(p)}`))
-}
-
 export interface JsonRead {
   items: CatalogItem[]
   objects: Map<string, Array<{ id: string | number; value: unknown }>>

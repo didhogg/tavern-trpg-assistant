@@ -6,7 +6,7 @@ import type { MapCatalog, CatalogEntry } from '../../src/core/map/content/catalo
 
 const sc = (id: string, name: string, parent?: string, levels = 1): SceneData => ({ _id: id, name, levels: Array.from({ length: levels }, (_, i) => ({ _id: `${id}-L${i}`, name: `${i + 1}F` })), flags: { 'trpg-assistant': parent ? { parent } : {} } } as unknown as SceneData)
 const entry = (key: string): CatalogEntry => ({ key, role: 'data', name: key, format: 'x', source: null, original: 'has', state: 'open', error: null, parts: [], ops: [] })
-const cat = (id: string, levels: number): MapCatalog => ({ scene: { id, name: id }, groups: [{ level: null, name: '整图共用', entries: [entry('shared')] }, ...Array.from({ length: levels }, (_, i) => ({ level: `${id}-L${i}`, name: `${i + 1}F`, entries: [entry(`f${i}`)] }))], objects: [], children: [], removed: [], notes: [] })
+const cat = (id: string, levels: number): MapCatalog => ({ scene: { id, name: id }, groups: [{ level: null, name: '整图共用', entries: [entry('shared')] }, ...Array.from({ length: levels }, (_, i) => ({ level: `${id}-L${i}`, name: `${i + 1}F`, entries: [entry(`f${i}`)] }))], objects: [], children: [], removed: [], notes: [], attention: [] })
 const scenes = new Map([['A1', [sc('P', '北地'), sc('C', '深水城', 'P', 2), sc('X', '矿坑')]], ['__loose__', []]])
 const base = { atlases: [{ id: 'A1', name: '剑湾' }], scenes, catalogOf: (id: string) => cat(id, id === 'C' ? 2 : 1), openAtlas: new Set(['A1']), openScene: new Set<string>(), openLevel: new Set<string>(), match: null }
 const kinds = (r: ReturnType<typeof manageRows>): string[] => r.map((x) => `${x.kind}:${'id' in x ? x.id : x.kind === 'shared' ? x.scene : ''}`)

@@ -1,0 +1,77 @@
+// 导入预览里每份来源的「实际读出了什么」（P8-5B0，设计 §1「数量分开写」）：数据项数、可画对象数、有没有位置、瓦片的缩放范围和编码、缺的配套文件、只读出一部分。
+//   全部来自读取器这次读出来的目录（和少量对象的核对），不按文件名、不凭格式印象写；读不出的写 null（未知），不写 0。
+import { declaredGeometry, type LoadedSource } from './views'
+import type { MapContentService, SourceState } from './service'
+import type { CatalogItem } from '../sources/types'
+import { isObject } from '../../saves/state'
+
+export interface ImportFact {
+  /** 数据项数合计（表的行数也算）；报不出 = null。 */
+  count: number | null
+  /** 其中有位置、能画的对象数；没核对过 = null。 */
+  drawn: number | null
+  geometry: 'yes' | 'no' | 'unknown'
+  /** 现在能不能在画布上显示（读取器报的「可显示」，按项合并）。 */
+  draws: boolean
+  /** 不能显示时读取器给的原因。 */
+  why?: string
+  /** 瓦片包：缩放范围、编码（来自瓦片头里的真实字段）。 */
+  tile?: { min: number; max: number; format: string; /** 瓦片头里的范围（经纬度，西南东北）；头里没写 = 没有。 */ bounds?: [number, number, number, number] }
+  /** 图片 / SVG 底图的尺寸。 */
+  size?: { width: number; height: number }
+  /** 缺的配套文件（原件没存全）。 */
+  missing: string[]
+  /** 只读出一部分：子层里有读不全的（read = 读得完整的子层数，total = 全部子层数）。 */
+  partial?: { read: number; total: number; problems: string[] }
+}
+
+/** PMTiles 头里的瓦片类型编号（PMTiles 规范 v3：1 = MVT，2 = PNG，3 = JPEG，4 = WebP，5 = AVIF）。 */
+const TILE_FORMATS: Readonly<Record<number, string>> = { 1: 'MVT 矢量', 2: 'PNG', 3: 'JPEG', 4: 'WebP', 5: 'AVIF' }
+/** 逐个核对对象有没有几何的上限：超过就不核（预览要快），写「没核对」。 */
+const PROBE_MAX = 50_000
+
+const hasGeometry = (v: unknown): boolean => isObject(v) && isObject(v.geometry) && typeof v.geometry.type === 'string'
+
+/** 一份来源的事实（geometry 核对要读对象，所以是异步；只读目录能回答的不读）。 */
+export async function factOf(svc: Pick<MapContentService, 'withItem'>, st: SourceState, l: LoadedSource | undefined): Promise<ImportFact> {
+  const items: CatalogItem[] = l?.items ?? []
+  const data = items.filter((i) => i.family === 'data')
+  const counts = data.map((i) => i.count)
+  const count = data.length && counts.every((n): n is number => typeof n === 'number') ? counts.reduce((s, n) => s + n, 0) : null
+  const declared = data.map(declaredGeometry)
+  let geometry: ImportFact['geometry'] = 'unknown'
+  let drawn: number | null = null
+  if (data.length) {
+    if (declared.every((g) => g === false)) { geometry = 'no'; drawn = 0 }
+    else if (declared.some((g) => g === true)) { geometry = 'yes'; drawn = null }
+    else if (l && data.every((i) => typeof i.count === 'number' && i.count <= PROBE_MAX)) {
+      let n = 0
+      for (const it of data) { const got = await svc.withItem(l, it.key); n += (got.objects.get(it.key) ?? []).filter((o) => hasGeometry(o.value)).length }
+      drawn = n
+      geometry = n > 0 ? 'yes' : 'no'
+    }
+  }
+  const shown = st.items.filter((i) => i.display.ok)
+  const firstWhy = st.items.map((i) => (i.display.ok ? '' : i.display.reason)).find(Boolean)
+  const tile = tileFactOf(items)
+  const img = items.find((i) => typeof i.detail.width === 'number' && typeof i.detail.height === 'number')
+  const bad = st.items.filter((i) => i.problems.length)
+  return {
+    count, drawn, geometry,
+    draws: shown.length > 0,
+    ...(!shown.length && firstWhy ? { why: firstWhy } : {}),
+    ...(tile ? { tile } : {}),
+    ...(img ? { size: { width: img.detail.width as number, height: img.detail.height as number } } : {}),
+    missing: st.saved.missing,
+    ...(bad.length ? { partial: { read: st.items.length - bad.length, total: st.items.length, problems: bad.flatMap((i) => i.problems) } } : {}),
+  }
+}
+
+/** 瓦片包的缩放范围、编码、范围框（来自读取目录里瓦片头的真实字段）；不是瓦片包 = undefined。 */
+export function tileFactOf(items: readonly CatalogItem[]): NonNullable<ImportFact['tile']> | undefined {
+  const it = items.find((i) => i.family === 'base' && isObject(i.detail.header) && typeof (i.detail.header as Record<string, unknown>).tileType === 'number')
+  const h = it ? it.detail.header as { minZoom?: number; maxZoom?: number; tileType: number; minLon?: number; minLat?: number; maxLon?: number; maxLat?: number } : null
+  if (!h || typeof h.minZoom !== 'number' || typeof h.maxZoom !== 'number') return undefined
+  const box = [h.minLon, h.minLat, h.maxLon, h.maxLat].every((v) => typeof v === 'number') ? [h.minLon!, h.minLat!, h.maxLon!, h.maxLat!] as [number, number, number, number] : undefined
+  return { min: h.minZoom, max: h.maxZoom, format: TILE_FORMATS[h.tileType] ?? `类型 ${h.tileType}`, ...(box ? { bounds: box } : {}) }
+}

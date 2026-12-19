@@ -1,11 +1,10 @@
-// P8-5A：统一有效图标（设计 §2）、KML 作者图标样式（B1）、GeoJSON 依赖认领、图标写法 → 文件、驾驶员 12-20 裁决的默认大小。
+// P8-5A：统一有效图标（设计 §2）、KML 作者图标样式（B1）、GeoJSON 随批图标（不扫描认领，只认用户随附的）、图标写法 → 文件、驾驶员 12-20 裁决的默认大小。
 //   真实样本（深水城 KMZ / GeoJSON）在就对账，期望数字从原始输入现算，不写死；样本不在就跳过那几条。
 import fs from 'node:fs'
 import { DOMParser } from '@xmldom/xmldom'
 import { unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { kmlIcons } from '../../src/core/map/sources/builders/kml'
-import { geojsonFileRefs } from '../../src/core/map/sources/readers/json'
 import { drawItems } from '../../src/core/map/layer-draw'
 import { effectiveIcon, iconDependencies, layerRuleIcons, missingIcons, originIcon, packSrc, parsePackSrc, resolveHref } from '../../src/core/map/icon-resolve'
 import { iconHitRadius, iconPxOf } from '../../src/core/map/point-icon'
@@ -115,29 +114,45 @@ describe.skipIf(!fs.existsSync(`${SAMPLE}/waterdeep-enhanced-pois.kmz`))('深水
     expect(new Set(withIcon.map((u) => r.styles[u]!.href))).toEqual(expected)
     expect(Object.values(r.styles).every((s) => !!s.pack)).toBe(true)
   })
-  it('GeoJSON：图标文件整批依赖，没被引用的同目录同类文件也跟着走', () => {
-    const raw = JSON.parse(fs.readFileSync(`${SAMPLE}/waterdeep-enhanced-places.geojson`, 'utf8'))
-    const files = [{ path: 'waterdeep-enhanced-places.geojson' }, ...fs.readdirSync(`${SAMPLE}/icons`).map((n) => ({ path: `icons/${n}` })), { path: '图标链接说明.md' }]
-    const got = geojsonFileRefs(raw, 'waterdeep-enhanced-places.geojson', files)
-    const used = new Set(raw.features.map((f: { properties: { icon?: string } }) => f.properties.icon).filter(Boolean))
-    expect(got.length).toBe(fs.readdirSync(`${SAMPLE}/icons`).length)
-    expect([...used].every((u) => got.includes(u as string))).toBe(true)
-    expect(got).not.toContain('图标链接说明.md')
+  it('GeoJSON 随批图标：用户把图标目录随附给这份数据后，选了图标列，每个点都按相对路径找到自己那一张（单次引用也算）', () => {
+    const raw = JSON.parse(fs.readFileSync(`${SAMPLE}/waterdeep-enhanced-places.geojson`, 'utf8')) as { features: Array<{ id?: string; properties: { icon?: string } }> }
+    const names = fs.readdirSync(`${SAMPLE}/icons`)
+    const bound = names.map((n) => ({ path: `icons/${n}`, asset: asset(n.length.toString(16)) }))
+    const lay = layer({ fields: { icon: 'icon' }, meta: { icons: { dir: '', files: bound } } as unknown as MapLayer['meta'] })
+    const withIcon = raw.features.filter((f) => f.properties.icon)
+    expect(withIcon.length).toBeGreaterThan(0)
+    const found = withIcon.filter((f, i) => originIcon(lay, pt(String(f.id ?? i), { icon: f.properties.icon }))?.ok)
+    expect(found.length).toBe(withIcon.length)
   })
 })
 
-describe('GeoJSON 依赖认领的边界', () => {
-  const fc = (props: Array<Record<string, unknown>>) => ({ type: 'FeatureCollection', features: props.map((p, i) => ({ type: 'Feature', id: i, geometry: null, properties: p })) })
-  const files = [{ path: 'a.geojson' }, { path: 'img/x.png' }, { path: 'img/y.png' }, { path: 'img/z.jpg' }, { path: 'map.png' }]
-  it('只被 1 个要素引用的不拿（可能是真正的底图）；网址、绝对路径、普通文字不算', () => {
-    expect(geojsonFileRefs(fc([{ k: 'map.png' }, { t: 'http://a/b.png' }, { t: '/img/x.png' }, { t: '说明.txt' }]), 'a.geojson', files)).toEqual([])
+describe('GeoJSON 随批图标：只认「已随附」的文件，不扫描属性去认领', () => {
+  const lay = (files: Array<{ path: string; asset: string }>, dir = '') => layer({ fields: { icon: 'p' }, meta: { icons: { dir, files } } as unknown as MapLayer['meta'] })
+  it('只被 1 个点引用的随附文件照样有效（单次引用）', () => {
+    expect(originIcon(lay([{ path: 'img/x.png', asset: asset('1', 'png') }]), pt('1', { p: 'img/x.png' }))).toMatchObject({ ok: true })
   })
-  it('被 ≥2 个要素共用的算依赖，与它同目录同类型的一起走；列名随意，不猜', () => {
-    expect(geojsonFileRefs(fc([{ 随便: 'img/x.png' }, { 另一个: 'img/x.png' }]), 'a.geojson', files)).toEqual(['img/x.png', 'img/y.png'])
+  it('同目录里没随附的图片不会被当成依赖：找不到就是找不到，不凭同目录同类型替它认', () => {
+    expect(originIcon(lay([{ path: 'img/x.png', asset: asset('1', 'png') }]), pt('1', { p: 'img/y.png' }))).toMatchObject({ ok: false })
   })
-  it('相对入口所在目录解析', () => {
-    const f2 = [{ path: 'd/a.geojson' }, { path: 'd/i/x.png' }]
-    expect(geojsonFileRefs(fc([{ p: 'i/x.png' }, { p: 'i/x.png' }]), 'd/a.geojson', f2)).toEqual(['d/i/x.png'])
+  it('同名不同路径：按完整相对路径对，不按文件名', () => {
+    const l = lay([{ path: 'a/icon.png', asset: asset('1', 'png') }, { path: 'b/icon.png', asset: asset('2', 'png') }])
+    const r = originIcon(l, pt('1', { p: 'b/icon.png' }))
+    expect(r).toMatchObject({ ok: true, icon: { src: asset('2', 'png') } })
+  })
+  it('相对入口所在目录解析；大小写不同、百分号编码照样对上', () => {
+    const l = lay([{ path: 'd/i/Hero Icon.png', asset: asset('3', 'png') }], 'd')
+    expect(originIcon(l, pt('1', { p: 'i/hero%20icon.png' }))).toMatchObject({ ok: true })
+  })
+  it('缺依赖：写了路径但没随附 = 找不到（图层 [!] 计数），网址和绝对路径不当文件', () => {
+    const l = lay([])
+    expect(originIcon(l, pt('1', { p: 'img/x.png' }))).toMatchObject({ ok: false, href: 'img/x.png' })
+    expect(originIcon(l, pt('2', { p: '/img/x.png' }))).toMatchObject({ ok: false })
+    expect(missingIcons({ ...l, features: [pt('1', { p: 'img/x.png' })] } as MapLayer)).toHaveLength(1)
+  })
+  it('一份资源可以随附给几份数据：两个图层各自能找到同一个文件（共享资源）', () => {
+    const shared = [{ path: 'icons/s.png', asset: asset('5', 'png') }]
+    expect(originIcon(lay(shared), pt('1', { p: 'icons/s.png' }))).toMatchObject({ ok: true })
+    expect(originIcon(lay(shared), pt('2', { p: 'icons/s.png' }))).toMatchObject({ ok: true })
   })
 })
 

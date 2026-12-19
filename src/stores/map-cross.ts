@@ -45,13 +45,13 @@ export function useMapCross(d: Deps) {
   }
 
   /** 只算不写的检查结果：缺的图片按本机资产库查，缺的书按本战役的资料查。 */
-  async function check(src: SourceMaps, ids: readonly string[]): Promise<CopyCheck> {
+  async function check(src: SourceMaps, ids: readonly string[], included?: ReadonlyMap<string, unknown>): Promise<CopyCheck> {
     const db = app.svc().db
     const have = new Set<string>()
     // 先收集这批图用到的全部哈希，再一次查本机资产库
     const want = new Set<string>()
     checkCopy(src, ids, { hasFile: (h) => { want.add(h); return true }, targetRuleId: camp.workspace?.ruleId ?? '' })
-    for (const h of want) if (await db.blobs.get(h)) have.add(h)
+    for (const h of want) if (included?.has(h) || await db.blobs.get(h)) have.add(h)
     const books = new Map<string, string>()
     const refs = new Map<string, { set: string; prop: 'adventure' | 'book'; corpus: string; source: string }>()
     checkCopy(src, ids, { hasFile: () => true, targetRuleId: '', missingBook: (r) => { refs.set(`${r.set}|${r.prop}|${r.corpus}`, r as never); return null } })
@@ -81,5 +81,8 @@ export function useMapCross(d: Deps) {
     })().finally(() => { inflight = null })
     return inflight
   }
-  return { list, read, check, copyIn, ruleName }
+  /** 地图包里选定的图的检查结果（和「从其他战役复制」同一个算法）：包里自带的文件算有，不去本机资产库找。 */
+  const checkPackage = (pkg: { block: Doc; images: ReadonlyMap<string, unknown>; items: Array<{ id: string; docs: SourceMaps['items'][number]['docs'] }> }, ids: readonly string[]): Promise<CopyCheck> =>
+    check({ saveId: '', saveName: '', campaignName: '', ruleId: camp.workspace?.ruleId ?? '', at: 0, block: pkg.block, items: pkg.items }, ids, pkg.images)
+  return { list, read, check, checkPackage, copyIn, ruleName }
 }

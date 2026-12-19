@@ -11,6 +11,9 @@ import type { ImageImport } from '../image-file'
 import type { MapContentService, SourceState } from './service'
 import type { LoadedSource } from './views'
 import { drawerOf } from './drawing'
+import { READERS } from '../sources/registry'
+import { skipReasonOf } from './skip-reasons'
+import { factOf, type ImportFact } from './facts'
 
 export interface ImportInput { path: string; file: Blob | ArrayBuffer }
 
@@ -29,6 +32,12 @@ export interface ImportAnalysis {
   fresh: string[]
   /** 读不到字节的文件（访问失败：被移动 / 删除、浏览器不给读）：没保存、没认格式，和「没有读取器」分开列。 */
   unreadable?: Array<{ path: string; reason: string }>
+  /** 每份来源这次实际读出了什么（预览的去向灰字用）。 */
+  facts?: Record<string, ImportFact>
+  /** 拒收的普通压缩包（太大、加密、路径不安全、损坏…）：整个包没有展开、没有任何原件落库；预览的「读不了」区里写原因。 */
+  refused?: Array<{ path: string; reason: string; code: string }>
+  /** 展开了的普通压缩包：预览里写「压缩包 · 展开 N 份」，条目路径 = 压缩包路径 + 包内路径。 */
+  archives?: Array<{ path: string; entries: number }>
   problems: string[]
 }
 
@@ -121,22 +130,36 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
       journal: l.items.find((i) => i.key === 'journal')?.count ?? 0,
     }
   }
+  // 预览要写的实际数量：数据项数、有位置的对象数、瓦片范围、缺的配套文件（只读目录和少量对象核对，读不出的写未知）
+  const facts: Record<string, ImportFact> = {}
+  for (const st of states) if (!docs.find((x) => x.id === st.id)?.parent) facts[st.id] = await factOf(svc, st, loaded[st.id])
   signal?.throwIfAborted()
-  return { batch, files, docs, states, loaded, vtt, fresh: added, ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
+  return { batch, files, docs, states, loaded, vtt, facts, fresh: added, ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
 }
 
 // ───────── 怎么放（纯函数） ─────────
 export interface Placement {
-  /** 当底图的图片（一份 = 一层，按文件名排；名字 = 文件名，只当可改的建议；高度不编）。 */
+  /** 能当底图的图片（一份 = 一层，按文件名排；名字 = 文件名，只当可改的建议；高度不编）。 */
   levels: Array<{ source: string; name: string; image: ImageImport }>
+  /** 本身就是二维底图、但不是一张图片的来源（瓦片包、视频；读取器登记 baseAs）：放成层级的底图用途，可多份合成一层。 */
+  bases: Array<{ source: string; name: string; kind: 'tiles' | 'video' }>
   /** 挂到图上的数据来源。 */
   data: string[]
   /** VTT 场景（UVTT / FVTT 场景 / FVTT 冒险里的场景）：由 store 按官方场景导入。 */
   scenes: string[]
   /** FVTT 日志（单独的日志 / 冒险里的日志）：进笔记库。 */
   journal: string[]
-  /** 只保存、这一阶段不画的（PDF、视频、3D、高度图、没有读取器的…），状态里写了原因。 */
-  saved: string[]
+  /** 认得是地图资料（或普通媒体），但现在画不出 / 只能读出一部分：保留可管理的原件，不冒充成功解析。 */
+  limited: string[]
+  /**
+   * 归属不明、默认不导入的（可选区）：同一批里已经有明确的地图资料（数据、场景、瓦片底图、带配准的图片）时，
+   * 没有配准的普通图片、视频、PDF、模型等不知道属于哪张图。用户明确选了才接收。（levels / bases / limited 里仍然列出它们，好让用户选了以后放得下。）
+   */
+  candidates: string[]
+  /** 不是地图资料（没有读取器认的说明文档、系统文件…）：不导入，写一句原因。 */
+  skipped: Array<{ source: string; reason: string }>
+  /** 认得格式但读不出来（损坏、缺密码…）：不导入，原因照读取结果。 */
+  failed: Array<{ source: string; reason: string }>
 }
 
 /** SVG 的尺寸（读取器把根元素属性原样记在 detail.attrs）：width / height 是数字或 px 就用；否则（百分比、没写）用 viewBox 的宽高；都没有 = 不知道尺寸。 */
@@ -156,21 +179,36 @@ export function georefFromGdal(gt: unknown, crs?: string): Georef | undefined {
   return { kind: 'affine', a: a!, b: b!, c: c!, d: d!, e: e!, f: f!, source: 'gdal', ...(crs ? { crs } : {}) }
 }
 
+const READER_OF = new Map(READERS.map((r) => [r.id, r]))
+/** 只有「底图」一族、又不是瓦片 / 视频底图的读取器 = 普通媒体（图片、SVG、PDF、模型…）：归属要看同批有没有明确的地图资料。 */
+const isMedia = (reader: string): boolean => { const r = READER_OF.get(reader); return !!r && r.families.length === 1 && r.families[0] === 'base' }
+
 export function placementOf(a: ImportAnalysis): Placement {
-  const p: Placement = { levels: [], data: [], scenes: [], journal: [], saved: [] }
+  const p: Placement = { levels: [], bases: [], data: [], scenes: [], journal: [], limited: [], candidates: [], skipped: [], failed: [] }
   const stateOf = new Map(a.states.map((s) => [s.id, s]))
   const byName = [...a.docs].sort((x, y) => x.entry.localeCompare(y.entry, undefined, { numeric: true, sensitivity: 'base' }))
+  /** 带配准的图片：文件自己写明了它在地球上的位置（配准旁件 / 地理变换），算明确的地图资料，不算归属不明。 */
+  const georeferenced = new Set<string>()
+  const media = new Set<string>()
   for (const d of byName) {
+    if (d.parent) continue
     const st = stateOf.get(d.id)
     const l = a.loaded[d.id]
-    if (d.parent || !st?.read.ok || !l) { if (!d.parent) p.saved.push(d.id); continue }
+    if (d.reader === NO_READER) { p.skipped.push({ source: d.id, reason: skipReasonOf(d.entry) }); continue }
+    if (!st?.read.ok || !l) { p.failed.push({ source: d.id, reason: st?.read.ok === false ? st.read.reason : '没有读出内容' }); continue }
     // VTT 场景自带的地图图片随场景导入（场景按官方结构建图），不单独当一层底图
     if (d.reader === 'uvtt') { p.scenes.push(d.id); continue }
     if (d.reader === 'fvtt') {
       const kinds = new Set(l.items.map((i) => i.kind))
       if (kinds.has('Scene')) p.scenes.push(d.id)
       if (kinds.has('JournalEntry')) p.journal.push(d.id)
-      if (!kinds.has('Scene') && !kinds.has('JournalEntry')) p.saved.push(d.id)
+      if (!kinds.has('Scene') && !kinds.has('JournalEntry')) p.limited.push(d.id)
+      continue
+    }
+    const spec = READER_OF.get(d.reader)
+    if (spec?.baseAs) {
+      p.bases.push({ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), kind: spec.baseAs })
+      if (spec.baseAs === 'video') media.add(d.id)
       continue
     }
     const it = l.items.find((x) => drawerOf(x)?.levelBackground)
@@ -179,13 +217,18 @@ export function placementOf(a: ImportAnalysis): Placement {
       const svg = it.kind === 'image/svg+xml' ? svgSize(det.attrs) : null
       const width = det.width ?? svg?.width ?? det.gdal?.size?.[0], height = det.height ?? svg?.height ?? det.gdal?.size?.[1]
       const f = d.files.find((x) => x.path === d.entry)!
-      if (!width || !height) { p.saved.push(d.id); continue }
+      if (!width || !height) { p.limited.push(d.id); if (isMedia(d.reader)) media.add(d.id); continue }
       const georef = georefFromGdal(det.gdal?.geoTransform, det.gdal?.coordinateSystem?.wkt)
       p.levels.push({ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), image: { kind: 'image', name: d.name, width, height, src: f.asset, bytes: f.size, type: f.mime, ...(georef ? { georef } : {}) } })
+      if (georef || d.deps.length) georeferenced.add(d.id)
+      else media.add(d.id)
       continue
     }
     if (st.items.some((i) => i.family === 'data')) p.data.push(d.id)
-    else p.saved.push(d.id)
+    else { p.limited.push(d.id); if (isMedia(d.reader)) media.add(d.id) }
   }
+  // 同批里有明确的地图资料 = 其余没有配准的普通媒体不知道属于哪张图 → 可选（默认不导入）。只有媒体、没有别的（直接选图片当底图）= 照旧一张一张放。
+  const anchored = p.data.length > 0 || p.scenes.length > 0 || p.bases.some((b) => b.kind === 'tiles') || georeferenced.size > 0
+  if (anchored) p.candidates = [...media]
   return p
 }

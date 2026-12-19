@@ -100,3 +100,27 @@ describe('地图笔记链接目录', () => {
     expect(c.notes).toHaveLength(5)
   })
 })
+
+// ───────── 5B0：需要处理的历史异常 ─────────
+describe('目录：需要处理（旧 none、指着已删层级、读取缓存不在 / 出错）', () => {
+  const scene = { _id: 'M', name: '小镇', levels: [{ _id: 'G', name: '一楼', sort: 0, background: {} }] } as unknown as SceneData
+  const f1 = file('a.xyz', 'a'), f2 = file('t.geojson', 'b'), f3 = file('ok.geojson', 'c'), f4 = file('bad.geojson', 'd')
+  const src = (id: string, reader: string, f: OriginalFile, uses: SourceDoc['uses']): SourceDoc => ({ id, reader, entry: f.path, deps: [], open: {}, uses, view: {}, name: f.name, batch: 'B', files: [f] })
+  const sources = [
+    src('NONE', 'none', f1, [{ as: 'data', scene: 'M' }]),
+    src('STALE', 'geojson', f2, [{ as: 'data', scene: 'M', level: 'GONE' }]),
+    src('OK', 'geojson', f3, [{ as: 'data', scene: 'M', level: 'G' }]),
+    src('BAD', 'geojson', f4, [{ as: 'data', scene: 'M' }]),
+  ]
+  const err = (id: string) => (id === 'BAD' ? { message: '读取缓存不在', needsBuild: true } : undefined)
+  it('各自指出原因；正常的不进；指着已删层级的数据以前整个从目录里消失，现在照样列出', () => {
+    const c = mapCatalog(input(scene, { sources, error: err, loaded: (id) => (id === 'OK' ? { key: 'k', items: [], objects: new Map(), problems: [] } : undefined) }))
+    expect(c.attention.map((a) => [a.entry.split(':')[1], a.kind]).sort()).toEqual([['BAD', 'needs-build'], ['NONE', 'no-purpose'], ['STALE', 'stale-level']])
+    const all = c.groups.flatMap((g) => g.entries.map((e) => e.source?.id))
+    expect(all).toContain('STALE')
+    expect(c.attention.find((a) => a.kind === 'needs-build')!.reason).toBe('需要重新读取才能显示')
+  })
+  it('一切正常 = 没有需要处理的', () => {
+    expect(mapCatalog(input(scene, { sources: [sources[2]!] })).attention).toEqual([])
+  })
+})

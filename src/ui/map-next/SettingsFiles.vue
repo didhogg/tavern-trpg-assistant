@@ -2,8 +2,11 @@
 // D08 页签②「文件与数据」（2A）：和左栏树同一份目录（stores/map-sources 的 catalog）：整图共用 + 各层级，层级下是底图和数据文件。
 //   [按地图层级 | 按数据类别]；[＋ 添加文件…] 进添加工作台并预填本图（有定位层则预填那一层）；[下载原始文件.zip]。
 //   行 ⋯ 只开真能做的：下载原件、重新读取（缓存缺失时由用户点，绝不自动重建）。高级整理（替换、拆合、对齐、查看表格）归 P8-4，现在不画。
-import { computed, nextTick, onMounted, ref } from 'vue'
-import type { CatalogEntry, MapCatalog } from '../../core/map/content/catalog'
+import { computed, markRaw, nextTick, onMounted, ref } from 'vue'
+import type { CatalogAttention, CatalogEntry, MapCatalog } from '../../core/map/content/catalog'
+import { READERS } from '../../core/map/sources/registry'
+import { useModalStore } from '../../stores/modal'
+import BaseOrderPage from './BaseOrderPage.vue'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
 import { downloadBytes } from '../download'
@@ -21,6 +24,7 @@ import { countText, formatName, roleName, stateText } from './entry-text'
 const props = defineProps<{ scene: string; focusLevel: string | null; shelfVersion?: string }>()
 const map = useMapStore()
 const toast = useToastStore()
+const modal = useModalStore()
 const cat = computed<MapCatalog | null>(() => (props.shelfVersion ? map.versionContent(props.shelfVersion) : map.mapContent(props.scene)))
 const by = ref<'level' | 'kind'>('level')
 const failure = ref('')
@@ -36,6 +40,37 @@ const groups = computed(() => {
   return (['base', 'player', 'data'] as const).map((r) => ({ id: r, name: r === 'base' ? '底图' : r === 'player' ? '玩家版' : '数据', level: null as string | null, entries: all.filter((e) => e.role === r) })).filter((g) => g.entries.length)
 })
 const total = computed(() => groups.value.reduce((s, g) => s + g.entries.length, 0))
+// ───────── 同一层几份底图 = 底图组合（设计 §4.4）：有重叠顺序的几份瓦片 / 视频底图收成一组；单独一份照普通行 ─────────
+const isTileBase = (e: CatalogEntry): boolean => e.role === 'base' && !!READERS.find((r) => r.id === e.format)?.baseAs
+const comboOf = (entries: CatalogEntry[]): CatalogEntry[] => { const c = entries.filter((e) => isTileBase(e) && typeof e.baseOrder === 'number'); return c.length >= 2 ? [...c].sort((a, b) => a.baseOrder! - b.baseOrder!) : [] }
+const restOf = (entries: CatalogEntry[]): CatalogEntry[] => { const c = new Set(comboOf(entries).map((e) => e.key)); return entries.filter((e) => !c.has(e.key)) }
+const zoomRange = (es: CatalogEntry[]): string => { const t = es.flatMap((e) => (e.tile ? [e.tile] : [])); return t.length ? `z${Math.min(...t.map((x) => x.min))}–${Math.max(...t.map((x) => x.max))}` : '' }
+const tileText = (e: CatalogEntry): string => (e.tile ? `${e.tile.min === e.tile.max ? `z${e.tile.min}` : `z${e.tile.min}–${e.tile.max}`} · ${e.tile.format}` : '')
+
+// ───────── 需要处理（设计 §5）：只列能确定属于这张图的旧异常，处理完一行少一行 ─────────
+const attention = computed<CatalogAttention[]>(() => (props.shelfVersion ? [] : cat.value?.attention ?? []))
+/** 异常行指着的那一处用途（来源 + 它挂的层级；层级可能已经不在）：目录键 source:来源:as:图:层级。 */
+function attentionAt(e: CatalogEntry): Place { const k = e.key.split(':'); return { scene: props.scene, level: k[4] ? k[4] : null } }
+function fixAttention(a: CatalogAttention, op: 'place' | 'delete' | 'rebuild'): void {
+  const e = entryOf(a.entry)
+  if (!e) return
+  const at = attentionAt(e)
+  if (op === 'rebuild' && e.source) void run(async () => { await map.rebuildSource(e.source!.id); toast.push('success', '已重新读取') })
+  else if (op === 'place') openPlace({ fileName: e.name, kind: 'data', live: { mode: 'move', key: e.key, at }, onPick: async (c) => { await map.putFileTo(e.key, at, { scene: 'id' in c.map ? c.map.id : '', level: c.level && 'id' in c.level ? c.level.id : null, as: c.as }, 'move', e.name) } })
+  else if (op === 'delete') openDeleteFile({ entryKey: e.key, name: e.name, role: 'data', at, count: e.parts.reduce((s, p) => s + (p.count ?? 0), 0) || null })
+}
+// ───────── 底图组合的整理 ─────────
+function openOrder(level: string, members: CatalogEntry[]): void {
+  const sources = map.basesOn(props.scene, level)
+  const items = sources.map((s) => ({ source: s.id, name: s.name, sub: tileText(members.find((m) => m.source?.id === s.id) ?? ({} as CatalogEntry)) }))
+  modal.open({ key: 'set-base-order', title: '重叠时谁在上', component: markRaw(BaseOrderPage), props: { items, onDone: (order: string[]) => map.reorderBases(props.scene, level, order) }, variant: 'dialog', width: 460, height: 420 })
+}
+/** 同一张图里别的层上有瓦片 / 视频底图的：可以并进来（设计 §4.4「和「X」组合成一张底图…」）。 */
+function otherBaseLevels(e: CatalogEntry): Array<{ level: string; name: string }> {
+  const here = levelOfEntry.value.get(e.key)
+  return (cat.value?.groups ?? []).filter((g) => g.level && g.level !== here && g.entries.some(isTileBase)).map((g) => ({ level: g.level!, name: g.name }))
+}
+const READ_AS_BASE = (e: CatalogEntry): boolean => e.role === 'data' && e.state !== 'no-reader' && !!READERS.find((r) => r.id === e.format)?.baseAs
 const open = ref<Record<string, boolean>>({})
 const isOpen = (id: string): boolean => open.value[id] ?? true
 const sourceIds = computed(() => [...new Set((cat.value?.groups.flatMap((g) => g.entries) ?? []).flatMap((e) => (e.source ? [e.source.id] : [])))])
@@ -59,6 +94,17 @@ function entryMenu(e: CatalogEntry): MenuItem[] {
     if (e.ops.includes('raster') && e.source) items.push({ key: `raster@@${e.key}`, label: '读取数值…', icon: 'crosshair' })
     if (layers.length && e.source) items.push({ key: `align@@${e.key}`, label: '对齐位置…', icon: 'ruler', disabled: ro.value, reason: off })
   } else items.push({ key: `preview@@${e.key}`, label: '预览', icon: 'eye' })
+  // 底图组合（同一层几份瓦片 / 视频底图）：改顺序、拆开成新的一层、和别的层的底图组合；旧数据里误挂成数据的瓦片：改当这一层的底图
+  const here = atOf(e).level
+  if (here && isTileBase(e) && !ro.value) {
+    const members = comboOf((cat.value?.groups.find((g) => g.level === here)?.entries) ?? [])
+    if (members.some((m) => m.key === e.key)) {
+      items.push({ key: `order@@${e.key}`, label: '重叠时谁在上…', icon: 'arrows-down-up' })
+      items.push({ key: `split@@${e.key}`, label: '拆开（放成这张图的新一层）' })
+    }
+    for (const o of otherBaseLevels(e)) items.push({ key: `join@@${e.key}@@${o.level}`, label: `和「${o.name}」的底图组合成一张…` })
+  }
+  if (READ_AS_BASE(e) && atOf(e).level && !ro.value) items.push({ key: `adopt@@${e.key}`, label: '当这一层的底图用…', icon: 'image' })
   // 整理
   const sepNeeded = items.length > 0
   const isLayer = e.key.startsWith('layer:')
@@ -111,6 +157,10 @@ function onMenu(key: string): void {
     const mode = op === 'move' ? 'move' as const : 'also' as const
     openPlace({ fileName: e.name, kind: kind === 'data' ? 'data' : 'image', live: { mode, key: e.key, at }, onPick: async (c) => { await map.putFileTo(e.key, at, { scene: 'id' in c.map ? c.map.id : '', level: c.level && 'id' in c.level ? c.level.id : null, as: c.as }, mode, e.name) } })
   }
+  else if (op === 'order' && at.level) openOrder(at.level, comboOf(cat.value?.groups.find((g) => g.level === at.level)?.entries ?? []))
+  else if (op === 'split' && at.level && e.source) void run(async () => { await map.splitBase(props.scene, at.level!, e.source!.id, e.name) })
+  else if (op === 'join' && at.level && e.source && layerId) void run(async () => { await map.joinBase(props.scene, at.level!, layerId, e.source!.id, e.name) })
+  else if (op === 'adopt' && at.level && e.source) void run(async () => { await map.adoptAsBase(e.source!.id, { scene: props.scene, level: at.level! }, e.name) })
   else if (op === 'replace') { replaceFor = e; picker.value?.click() }
   else if (op === 'remove') openRemoveFile({ entryKey: e.key, name: e.name, at })
   else if (op === 'delete') openDeleteFile({ entryKey: e.key, name: e.name, role: kind, at, count: e.parts.reduce((s, p) => s + (p.count ?? 0), 0) || null })
@@ -124,6 +174,22 @@ onMounted(() => { void nextTick(() => document.querySelector(`[data-group-level=
   <div class="mn-form mn-setf" data-testid="set-files">
     <input ref="picker" class="mn-setf__picker" type="file" tabindex="-1" aria-hidden="true" data-testid="set-replace-input" @change="onPicked" />
     <p v-if="failure" class="trpg-field__err mn-form__fail" role="alert" data-testid="set-files-failure"><Icon name="warning" :size="14" />{{ failure }}</p>
+    <div v-if="attention.length" class="mn-setf__attn" role="region" aria-label="需要处理" data-testid="set-attention">
+      <p class="mn-setf__attn-head"><Icon name="warning" :size="14" />需要处理（{{ attention.length }}）</p>
+      <ul class="mn-setf__attn-list">
+        <li v-for="a in attention" :key="a.entry" class="mn-setf__attn-row" :data-testid="`set-attention-row`" :data-kind="a.kind">
+          <span class="mn-setf__attn-name" :title="a.name">{{ a.name }}</span>
+          <span class="mn-setf__attn-why">{{ a.reason }}</span>
+          <span v-if="!ro" class="mn-setf__attn-btns">
+            <button v-if="a.kind === 'needs-build' || a.kind === 'error'" class="trpg-btn trpg-btn--small" type="button" :disabled="busy" data-testid="set-attention-rebuild" @click="fixAttention(a, 'rebuild')">重新读取数据</button>
+            <template v-else>
+              <button class="trpg-btn trpg-btn--small" type="button" :disabled="busy" data-testid="set-attention-place" @click="fixAttention(a, 'place')">放到…</button>
+              <button class="trpg-btn trpg-btn--small" type="button" :disabled="busy" data-testid="set-attention-delete" @click="fixAttention(a, 'delete')">删除…</button>
+            </template>
+          </span>
+        </li>
+      </ul>
+    </div>
     <div class="mn-setf__bar">
       <div class="trpg-seg" role="group" aria-label="分组方式">
         <button type="button" :aria-pressed="by === 'level'" data-testid="set-by-level" @click="by = 'level'">按地图层级</button>
@@ -140,10 +206,21 @@ onMounted(() => { void nextTick(() => document.querySelector(`[data-group-level=
           <Icon :name="isOpen(g.id) ? 'caret-down' : 'caret-right'" :size="12" /><Icon :name="g.level ? 'stack' : 'file'" :size="14" /><strong>{{ g.name }}</strong><em>{{ g.entries.length }} 份</em>
         </button>
         <ul v-if="isOpen(g.id)" class="mn-setf__rows">
-          <li v-for="e in g.entries" :key="e.key" class="mn-setf__row" :data-testid="`set-file-${e.key}`">
+          <li v-if="comboOf(g.entries).length" class="mn-setf__combo" data-testid="set-combo">
+            <p class="mn-setf__combo-head"><Icon name="stack" :size="14" /><strong>底图组合 · 按缩放切换 {{ zoomRange(comboOf(g.entries)) }}</strong></p>
+            <ul class="mn-setf__rows">
+              <li v-for="e in comboOf(g.entries)" :key="e.key" class="mn-setf__row" :data-testid="`set-file-${e.key}`">
+                <b class="mn-setf__n">{{ e.baseOrder! + 1 }}</b><span class="mn-setf__name" :title="e.name">{{ e.name }}</span>
+                <span class="mn-setf__kind">{{ tileText(e) }}{{ count(e) ? ` · ${count(e)}` : '' }}</span>
+                <span v-if="stateText(e)" class="mn-setf__state" :class="{ 'is-bad': e.state === 'error' || e.original === 'none' }" data-testid="set-file-state">{{ stateText(e) }}</span>
+                <MoreMenu v-if="!shelfVersion && entryMenu(e).length" :label="`${e.name} 的更多操作`" :items="entryMenu(e)" :testid="`set-file-menu-${e.key}`" @select="onMenu" />
+              </li>
+            </ul>
+          </li>
+          <li v-for="e in restOf(g.entries)" :key="e.key" class="mn-setf__row" :data-testid="`set-file-${e.key}`">
             <Icon :name="e.role === 'data' ? 'table' : 'image'" :size="14" />
             <span class="mn-setf__name" :title="e.name">{{ e.name }}</span>
-            <span class="mn-setf__kind">{{ roleName(e) }} · {{ formatName(e) }}{{ count(e) ? ` · ${count(e)}` : '' }}</span>
+            <span class="mn-setf__kind">{{ roleName(e) }} · {{ formatName(e) }}{{ tileText(e) ? ` · ${tileText(e)}` : '' }}{{ count(e) ? ` · ${count(e)}` : '' }}</span>
             <span v-if="stateText(e)" class="mn-setf__state" :class="{ 'is-bad': e.state === 'error' || e.original === 'none' }" data-testid="set-file-state">{{ stateText(e) }}</span>
              <Icon v-if="e.state === 'needs-build'" name="warning" :size="14" class="mn-setf__bang" data-testid="set-file-bang" /><MoreMenu v-if="!shelfVersion && entryMenu(e).length" :label="`${e.name} 的更多操作`" :items="entryMenu(e)" :testid="`set-file-menu-${e.key}`" @select="onMenu" />
           </li>

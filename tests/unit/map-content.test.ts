@@ -300,6 +300,23 @@ describe('FVTT 场景自带网格 → 导入即已校准（D03-M3 T4 / D09 后�
   })
 })
 
+describe('FVTT 只有图块、没有整张背景的场景（5B0：有效场景能入库，对象与资源依赖原样）', () => {
+  const tile = { _id: 't1', x: 100, y: 200, width: 300, height: 150, rotation: 30, alpha: 0.5, hidden: false, texture: { src: 'tex/floor.png' } }
+  const withDeps = (files: ReturnType<typeof file>[], scenes: Record<string, unknown>[]) => fvttDrafts(src({ reader: 'fvtt', entry: 'scenes.json', files: [file('scenes.json', 'f'), ...files] }), loaded([], { scenes: scenes.map((v) => ({ id: String(v._id), value: v })) }), async () => new Uint8Array([7]))
+  it('没有 background、levels 为空：照样出草稿；图块的位置 / 尺寸 / 旋转 / 透明度原样，图块用到的图片文件随场景存下，不写「底图没选进来」', async () => {
+    const [d] = await withDeps([file('tex/floor.png', 'a')], [{ _id: 'S', name: '拼图场景', levels: [], walls: [], tiles: [tile] }])
+    expect(d!.data.tiles).toEqual([tile])
+    expect(Object.keys(d!.files ?? {})).toEqual(['tex/floor.png'])
+    expect(d!.notes.join('')).not.toContain('底图')
+    expect(d!.images).toEqual({})
+  })
+  it('图块引用的文件这批里没有：引用原样留着，照实写「没一起选进来」，不丢图块', async () => {
+    const [d] = await withDeps([], [{ _id: 'S', name: '拼图场景', levels: [], walls: [], tiles: [tile] }])
+    expect(d!.data.tiles).toEqual([tile])
+    expect(d!.notes.join('')).toContain('tex/floor.png')
+  })
+})
+
 describe('QGIS 作者设置', () => {
   const qgs = `<qgis><layer-tree-group><layer-tree-group name="g" checked="Qt::Unchecked"><layer-tree-layer id="a" name="A" checked="Qt::Checked"/></layer-tree-group><layer-tree-layer id="b" name="B" checked="Qt::Checked"/></layer-tree-group>
 <projectlayers><maplayer type="vector"><id>a</id><layername>A</layername><previewExpression>"Town Name"</previewExpression></maplayer><maplayer type="vector"><id>b</id><layername>B</layername><previewExpression>concat(a, b)</previewExpression></maplayer></projectlayers></qgis>`
@@ -337,7 +354,10 @@ describe('导入落地方案', () => {
     expect(p.levels.map((l) => l.source)).toEqual(['IA', 'IB'])
     expect(p.levels[0]!.image).toMatchObject({ width: 100, height: 50, src: files[1]!.asset })
     expect(p.data).toEqual(['Q'])
-    expect(p.saved).toEqual(['N'])
+    // 没有读取器的文件：不当数据落库，进「跳过」并写原因；同批已有明确的地图资料（数据）时，没有配准的普通图片归属不明 = 可选，默认不导入
+    expect(p.skipped.map((x) => x.source)).toEqual(['N'])
+    expect(p.skipped[0]!.reason).toBeTruthy()
+    expect(p.candidates.sort()).toEqual(['IA', 'IB'])
   })
   it('SVG 根元素的 data-map-*（作者自定义）原样留着、不当配准；有 GDAL 明确配准的照用（驾驶员 12-15 裁决）', () => {
     const f = file('w.svg', 'w')

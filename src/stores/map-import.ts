@@ -9,17 +9,19 @@ import { browserNet, fetchBytes } from '../core/map/content/net'
 import { sniffImageMime } from '../core/files/images'
 import type { SourceLocation } from '../core/map/sources/types'
 import { analyzeImport, placementOf, type ImportAnalysis, type ImportInput, type LibraryMapId } from '../core/map/content/import'
+import { prepareInputs } from '../core/map/content/archive'
 import { fvttDrafts, fvttJournal, uvttDraft } from '../core/map/content/vtt'
 import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
-import { putSources, releaseBaseUse, secretLinksIn, shownUrl, swapLinks, useKeyOf, type SourceDoc } from '../core/map/sources/records'
+import { putSources, releaseBaseUse, secretLinksIn, shownUrl, swapLinks, type SourceDoc } from '../core/map/sources/records'
 import { crsOf } from '../core/map/content/views'
 import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
 import type { ImageImport } from '../core/map/image-file'
 import type { Georef } from '../core/map/georef'
 import type { SceneDraft } from '../core/map/uvtt-scene'
-import type { OriginalFile, SourceUse } from '../core/map/sources/types'
+import type { OriginalFile } from '../core/map/sources/types'
 import type { Feature } from 'geojson'
+import { sourceUses, withResources } from '../core/map/content/plan-uses'
 import { autoPlan, planView, validatePlan, type AutoTarget, type ImportPlan, type PlanLevel, type PlanMap, type Ref } from '../core/map/content/plan'
 export type { AutoTarget, ImportPlan, PlanView } from '../core/map/content/plan'
 
@@ -100,6 +102,19 @@ export function useMapImport(d: Deps) {
   }
 
   /**
+   * 一批输入的统一入口（文件、文件夹、压缩包、地图包混选）：普通压缩包展开成带包内路径的输入（拒收的单列原因，零写入），
+   * 地图包（.trpgsave / 内含 trpg-manifest 的压缩包）不展开、原样交回给地图包的读法，其余走同一个 analyzeFiles。
+   * analysis = null：这批里没有任何要识别的散文件（只有地图包，或压缩包全被拒收）。
+   */
+  async function analyzeBatch(inputs: readonly ImportInput[], signal?: AbortSignal): Promise<{ analysis: ImportAnalysis | null; packages: ImportInput[]; refused: NonNullable<ImportAnalysis['refused']> }> {
+    const prepared = await prepareInputs(inputs, { ...(signal ? { signal } : {}), onStep: (path, done, total) => { progress.value = { step: `展开 ${path.split('/').pop()}`, done, total } } })
+    progress.value = null
+    if (!prepared.inputs.length) return { analysis: null, packages: prepared.packages, refused: prepared.refused }
+    const a = await analyzeFiles(prepared.inputs, signal)
+    return { analysis: { ...a, ...(prepared.refused.length ? { refused: prepared.refused } : {}), ...(prepared.archives.length ? { archives: prepared.archives } : {}) }, packages: prepared.packages, refused: prepared.refused }
+  }
+
+  /**
    * 从一个位置分析（P8-1 架构 §3 第 8 条）：在线文件、资料库引用拿到字节后和本机文件走同一个分析；在线服务按协议找读取器。
    * access = 怎么联网 / 怎么取资料库：默认用浏览器联网（content/net.ts）和这里登记的资料库取法（Deps.library）；测试可以整份换掉。
    * 拿不到数据抛 AccessError，和「没有读取器」分开。
@@ -166,6 +181,9 @@ export function useMapImport(d: Deps) {
     const doc = (id: string): SourceDoc => a.docs.find((x) => x.id === id)!
     const p = placementOf(a)
     const imageOf = (id: string): ImageImport => p.levels.find((x) => x.source === id)!.image
+    const isImage = (id: string): boolean => p.levels.some((x) => x.source === id)
+    /** 瓦片 / 视频底图的子层编号（用途的子层设置 order 记的是这一项）。 */
+    const baseItem = (id: string): string => a.loaded[id]?.items.find((i) => i.family === 'base')?.key ?? 'tiles'
     const levelsFor = (m: PlanMap): PlanLevel[] => plan.levels.filter((l) => isKey(l.map) && l.map.key === m.key)
     // ── 准备（只读） ──
     progress.value = { step: '准备', done: 0, total: 1 }
@@ -286,8 +304,8 @@ export function useMapImport(d: Deps) {
         res.levels[l.key] = lv
         res.first ??= scene
       }
-      // 已有层级换底图
-      for (const put of plan.puts) if (put.as === 'base') { await d.setLevelImage(put.map.id, put.level.id, imageOf(put.source)); res.first ??= put.map.id }
+      // 已有层级换底图（图片）；瓦片 / 视频底图只是给这一层多记一条底图用途，不动原来的底图
+      for (const put of plan.puts) if (put.as === 'base') { if (isImage(put.source)) await d.setLevelImage(put.map.id, put.level.id, imageOf(put.source)); res.first ??= put.map.id }
       // 图片放到已有层级上当玩家版 / 新版本（B1-1）：只写那一层的玩家版字段 / 版本清单，图已在图片表里
       for (const put of plan.puts) if (put.as === 'extra') {
         if (put.kind === 'player') await d.setPlayerImage(put.map.id, put.level.id, imageOf(put.source).src)
@@ -307,21 +325,9 @@ export function useMapImport(d: Deps) {
         res.first ??= id
       }
       // 来源记录：每条来源的用途 = 它被分配到的地方；工程的依赖跟着工程的数据用途走；一处都没分配 = 不写
-      const uses = new Map<string, SourceUse[]>()
-      const use = (id: string, u: SourceUse): void => { const list = uses.get(id) ?? []; if (!list.some((x) => useKeyOf(x) === useKeyOf(u))) list.push(u); uses.set(id, list) }
-      for (const m of plan.maps) if (m.fvtt) use(m.fvtt.source, { as: 'data', scene: res.maps[m.key]!, part: m.fvtt.scene })
-      for (const l of plan.levels) {
-        const scene = mapId(l.map)
-        if (l.base) use(l.base, { as: 'base', scene, level: res.levels[l.key]! })
-        if (l.uvtt) { use(l.uvtt, { as: 'base', scene, level: res.levels[l.key]! }); use(l.uvtt, { as: 'data', scene }) }
-      }
-      for (const put of plan.puts) {
-        if (put.as === 'notes') use(put.source, { as: 'notes' }) // 日志进笔记库：原件跟着这条来源留在本战役
-        if (put.as === 'base') use(put.source, { as: 'base', scene: put.map.id, level: put.level.id })
-        if (put.as === 'data') use(put.source, { as: 'data', scene: mapId(put.map), ...(put.level ? { level: levelId(put.level) } : {}) })
-      }
-      for (const c of a.docs.filter((x) => x.parent)) for (const u of uses.get(c.parent!) ?? []) if (u.as === 'data') use(c.id, u)
-      const placed = a.docs.filter((x) => uses.has(x.id)).map((x) => ({ ...x, uses: uses.get(x.id)! }))
+      const uses = sourceUses(a, plan, { map: mapId, level: levelId, fvttMap: (k) => res.maps[k]!, baseItem })
+      // 随附资源：交给某份来源的文件进它的原件表和依赖；资源自己没有别的去处就不单独成来源（不写存档）
+      const placed = a.docs.filter((x) => uses.has(x.id)).map((x) => ({ ...withResources(a, plan, x), uses: uses.get(x.id)! }))
       // 写之前核对：每个地图用途都指着真实存在的图和层级（临时编号不落存档）；进笔记库的用途不挂图
       for (const s of placed) for (const u of s.uses.filter((x) => x.as !== 'notes')) {
         const sc = u.scene ? d.byId.value.get(u.scene) : undefined
@@ -330,7 +336,7 @@ export function useMapImport(d: Deps) {
       if (placed.length) d.write((map) => putSources(map, placed))
       // 换底图：这一层原来那份底图的用途解除（只这一处），免得一层挂两份底图
       const mine = new Set(placed.map((x) => x.id))
-      for (const put of plan.puts) if (put.as === 'base') d.write((map) => releaseBaseUse(map, put.map.id, put.level.id, mine))
+      for (const put of plan.puts) if (put.as === 'base' && isImage(put.source)) d.write((map) => releaseBaseUse(map, put.map.id, put.level.id, mine))
       res.sources = placed.map((x) => x.id)
     } catch (error) {
       d.restore(before)
@@ -392,7 +398,7 @@ export function useMapImport(d: Deps) {
   }
 
   return {
-    importStep: progress, analyzeFiles, analyzeFrom, autoPlan: auto, planView: preview, validatePlan: check, placePlan, placeFile, placeAnalyzedImage, discardAnalysis,
+    importStep: progress, analyzeFiles, analyzeBatch, analyzeFrom, autoPlan: auto, planView: preview, validatePlan: check, placePlan, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { active?.abort(new Error('已取消导入')); d.svc()?.cancelBuilds() },
   }
 }

@@ -19,12 +19,16 @@ export function useMapTransfers(d: Deps) {
   const app = useAppStore(),
     lib = useMapLibraryStore(),
     camp = useCampaignStore()
-  /** 原件 / 图片按内容哈希进资产库（已有的不重复存）。 */
-  async function storeImages(images: ReadonlyMap<string, Uint8Array>): Promise<void> {
+  /** 原件 / 图片按内容哈希进资产库（已有的不重复存）。交回这一次新存进去的哈希（整批失败要退回时，只清这些）。 */
+  async function storeImages(images: ReadonlyMap<string, Uint8Array>): Promise<string[]> {
     const db = app.svc().db
+    const fresh: string[] = []
     for (const [hash, bytes] of images)
-      if (!(await db.blobs.get(hash)))
+      if (!(await db.blobs.get(hash))) {
         await db.blobs.put({ hash, bytes, mime: blobMimeOf(bytes), size: bytes.length, createdAt: app.svc().now() })
+        fresh.push(hash)
+      }
+    return fresh
   }
   /** 找回（M7 找回模式）：从地图包里把本战役缺的地图原版补进地图库，本战役自己的修改不动；补上之后旧图按「静默转独立图」接上。 */
   async function recoverMapFile(file: File): Promise<boolean> {

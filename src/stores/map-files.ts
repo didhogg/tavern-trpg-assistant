@@ -10,6 +10,7 @@ import { placementOf, type ImportAnalysis } from '../core/map/content/import'
 import { MAP_FLAG, pluginFlags } from '../core/map/data'
 import { nameFieldOf, parseSourceLayerId, type LoadedSource } from '../core/map/content/views'
 import { useKeyOf, type SourceDoc } from '../core/map/sources/records'
+import { baseUsesOn, dataUseToBase, moveBase, orderedBases, setBaseOrder } from '../core/map/base-combo'
 import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
 import type { Feature } from 'geojson'
@@ -29,6 +30,7 @@ interface Deps {
   settle: (map: Record<string, unknown>, ids: readonly string[]) => Promise<Record<string, unknown>>
   addLevel: (id: string) => Promise<string>
   renameLevel: (id: string, levelId: string, name: string) => Promise<void>
+  removeLevel: (id: string, levelId: string) => Promise<void>
   sceneOrThrow: (id: string) => SceneData
   setLevelGeoref: (id: string, levelId: string, g: Georef | null) => Promise<void>
   ensureSources: (id: string) => Promise<void>
@@ -360,5 +362,56 @@ export function useMapFiles(d: Deps) {
     return { ...lv, flags: { ...flags, [MAP_FLAG]: mine } } as LevelData
   }
 
-  return { blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place }
+  // ───────── 同一层的几份瓦片 / 视频底图（5B0，设计 §4.3 / §4.4）：重叠顺序、拆开、并入、旧数据改当底图。一次写入，6 秒可撤销（整块原样换回） ─────────
+  /** 一份底图来源的子层编号（瓦片 / 视频包里那一项底图）；读不到目录时按瓦片约定。 */
+  const itemOf = (s: SourceDoc): string => d.loadedSources().get(s.id)?.items.find((i) => i.family === 'base')?.key ?? 'tiles'
+  /** 这一层现在的底图，按重叠顺序（最上面在前）。 */
+  const basesOn = (scene: string, level: string): SourceDoc[] => orderedBases(d.sources(), scene, level, itemOf)
+  const levelEmpty = (scene: string, level: string): boolean => {
+    const lv = levelsOf(d.sceneOrThrow(scene)).find((x) => x._id === level)
+    return !!lv && !lv.background?.src && !pluginFlags(lv).tiles && !d.sources().some((s) => !s.parent && s.uses.some((u) => u.scene === scene && u.level === level))
+  }
+  async function reorderBases(scene: string, level: string, order: readonly string[]): Promise<void> {
+    writable('调整底图顺序')
+    const snapshot = snapshotOf()
+    d.write(() => setBaseOrder(snapshot, scene, level, order, itemOf) as Record<string, unknown>)
+    undo('已调整底图顺序', snapshot)
+  }
+  /** 拆开：这一份放到这张图的新一层（层名 = 文件名），原来那一层留下其余的。 */
+  async function splitBase(scene: string, level: string, source: string, name: string): Promise<string> {
+    writable('拆开底图组合')
+    const snapshot = snapshotOf()
+    try {
+      const created = await d.addLevel(scene)
+      const stem = name.replace(/\.[^.]+$/, '').trim()
+      if (stem) await d.renameLevel(scene, created, stem)
+      const next = moveBase(d.raw.value, source, { scene, level }, { scene, level: created }, itemOf)
+      d.write(() => next as Record<string, unknown>)
+      undo(`已拆开「${name}」，放成这张图的新一层`, snapshot)
+      return created
+    } catch (e) { d.write(() => snapshot); throw e }
+  }
+  /** 并入：这一份换到另一层（排在最下面），腾空的那一层去掉。 */
+  async function joinBase(scene: string, from: string, to: string, source: string, name: string): Promise<void> {
+    writable('组合底图')
+    const snapshot = snapshotOf()
+    try {
+      const n = baseUsesOn(d.sources(), scene, to).length
+      const next = moveBase(d.raw.value, source, { scene, level: from }, { scene, level: to }, itemOf, n)
+      d.write(() => next as Record<string, unknown>)
+      // 原来那一层腾空了（没有底图、没有数据）就去掉；还有别的内容就留着
+      if (levelEmpty(scene, from)) await d.removeLevel(scene, from)
+    } catch (e) { d.write(() => snapshot); throw e }
+    undo(`已把「${name}」和这一层的底图组合`, snapshot)
+  }
+  /** 旧数据里误挂成「数据 · 瓦片」的：就地改成这一层的底图用途（修改、引用、原件都不动），不用重导。 */
+  async function adoptAsBase(source: string, at: { scene: string; level: string }, name: string): Promise<void> {
+    writable('改当底图')
+    const snapshot = snapshotOf()
+    const n = baseUsesOn(d.sources(), at.scene, at.level).length
+    d.write(() => dataUseToBase(snapshot, source, at, itemOf, n > 0 ? n : undefined) as Record<string, unknown>)
+    undo(`已把「${name}」改成这一层的底图`, snapshot)
+  }
+
+  return { blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place, basesOn, reorderBases, splitBase, joinBase, adoptAsBase }
 }

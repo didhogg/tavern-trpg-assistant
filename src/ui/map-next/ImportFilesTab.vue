@@ -3,7 +3,7 @@
 //   管线固定：analyzeFiles / analyzeFrom → autoPlan → planView / validatePlan → placePlan（stores/map-import.ts）。
 //   取消 = 中断读取 + discardAnalysis，0 写入；失败整批退回，输入保留可重试；战役只读时整页灰禁。
 //   预览里用户的改动只改内存里的计划（plan-edit.ts 纯函数），落点表单一变就按新目标重新排一遍。
-import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, markRaw, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { openSaveToShelf } from './tree-dialogs'
 import { atlasesOf, scenesIn } from '../../core/map/atlas'
 import type { ImportAnalysis } from '../../core/map/content/import'
@@ -20,8 +20,10 @@ import SelectField from '../kit/SelectField.vue'
 import Segmented from '../kit/Segmented.vue'
 import ImportPreview from './ImportPreview.vue'
 import { openPlace, type PlaceChoice } from './open-files'
-import PackageImportPanel from './PackageImportPanel.vue'
+import PackageImportPanel, { type PackageChoice } from './PackageImportPanel.vue'
+import MoreMenu from '../kit/MoreMenu.vue'
 import type { MapPackage } from '../../stores/map'
+import type { ImportInput } from '../../core/map/content/import'
 import {
   DEFAULT_ATLAS_CHOICE, NEW_ATLAS_CHOICE, NEW_MAP_CHOICE, SERVICE_OPTIONS, TOP_PARENT, autoTargetOf, inputsFromDrop, inputsFromFiles, locationOf, uvttVersionNotes, type AddIntent, type ServiceKind, type TargetForm,
 } from './import-flow'
@@ -42,8 +44,14 @@ const phase = ref<'idle' | 'analyzing' | 'preview' | 'placing'>('idle')
 const failure = ref('')
 const analysis = shallowRef<ImportAnalysis | null>(null)
 const plan = shallowRef<ImportPlan | null>(null)
-/** 读到的是地图包（.trpgsave）：同一个入口，走勾选 + 落点的包预览（设计 M6）。 */
-const pkg = shallowRef<{ pkg: MapPackage; file: File } | null>(null)
+/** 读到的地图包（.trpgsave，或内含 trpg-manifest 的压缩包）：同一个入口，走勾选 + 落点的包预览（设计 M6）；几个包、加散文件都在同一个预览里（设计 §2.1），一次确认。 */
+interface PkgBlock { pkg: MapPackage; file: File; choice: PackageChoice | null; skip: boolean }
+/** pkg（整包内容、文件字节）不进响应式；选择（choice）和「这一块不导入」（skip）要响应式。 */
+const pkgs = ref<PkgBlock[]>([])
+/** 拒收的压缩包、不能当地图包拆的存档备份：整个不导入，只在「读不了」里写原因。 */
+const refused = ref<Array<{ name: string; reason: string }>>([])
+let lastInputs: ImportInput[] = []
+const addInput = ref<HTMLInputElement | null>(null)
 let abort: AbortController | null = null
 let landed = false
 // 导入到地图库（M6）：整个导入先落在地图库草稿里，落好后接着进 D12 存到书架；没走到那一步（取消 / 关窗）就把写入口切回战役
@@ -85,14 +93,16 @@ function replan(): void {
     let p = map.autoPlan(a, autoTargetOf(form.value, '默认地图集'))
     // 从空白层 / 指定层进来（设计 C5 / C6）：图片直接当那一层的底图，不再另加一层
     if (form.value.into !== NEW_MAP_CHOICE && form.value.level) {
-      for (const l of placementOf(a).levels) {
+      // 归属不明的图片（同批还有数据等明确的地图资料）默认不导入；指定了层就只有一张图的时候才直接当这层的底图，好几张不猜
+      const pl = placementOf(a)
+      const maybe = new Set(pl.candidates)
+      const pick = pl.levels.filter((l) => !maybe.has(l.source) || pl.levels.filter((x) => maybe.has(x.source)).length === 1)
+      for (const l of pick) {
         try { p = assign(a, p, map.mapView, l.source, { kind: 'level', map: { id: form.value.into }, level: { id: form.value.level } }) } catch {
           // 这一层已经有底图 / 已安排了别的图：这份保留自动排的新层
         }
       }
     }
-    // 读不了的文件不进计划（预览里单独列出来，不会导入）
-    for (const u of unreadableDocs.value) p = unassign(p, u.id)
     plan.value = p
     failure.value = ''
   } catch (e) { failure.value = said(e) }
@@ -102,6 +112,7 @@ const said = (e: unknown): string => (e instanceof Error ? e.message : String(e)
 // ───────── 读取 ─────────
 const busy = computed(() => phase.value === 'analyzing' || phase.value === 'placing')
 const step = computed(() => map.importStep)
+/** 在线地址 / 服务：只有散文件这一种预览。 */
 async function run(read: (signal: AbortSignal) => Promise<ImportAnalysis>): Promise<void> {
   if (busy.value || map.readOnly) return
   await dropAnalysis()
@@ -113,17 +124,40 @@ async function run(read: (signal: AbortSignal) => Promise<ImportAnalysis>): Prom
     analysis.value = a
     replan()
     phase.value = 'preview'
-    if (a.problems.length) failure.value = ''
   } catch (e) {
     phase.value = 'idle'
     if (!abort?.signal.aborted) failure.value = `没能读取：${said(e)}`
   } finally { abort = null }
 }
-async function readInputs(inputs: ReturnType<typeof inputsFromFiles>): Promise<void> {
+/** 本地一批输入（文件、文件夹、压缩包、地图包混选）：普通压缩包展开、地图包不展开，其余走同一套识别，进同一个预览。 */
+async function readInputs(inputs: ImportInput[]): Promise<void> {
   if (!inputs.length) { failure.value = '没有读到文件：请选择地图文件、压缩包或文件夹'; return }
-  const only = inputs.length === 1 ? inputs[0]!.file : null
-  if (only instanceof File && /\.trpgsave$/i.test(only.name)) { await readPackage(only); return }
-  await run((signal) => map.analyzeFiles(inputs, signal))
+  if (busy.value || map.readOnly) return
+  lastInputs = inputs
+  await dropAnalysis()
+  pkgs.value = []; refused.value = []
+  failure.value = ''; phase.value = 'analyzing'
+  abort = new AbortController()
+  try {
+    const r = await map.analyzeBatch(inputs, abort.signal)
+    refused.value = r.refused.map((x) => ({ name: x.path.split('/').pop() ?? x.path, reason: x.reason }))
+    const blocks: PkgBlock[] = []
+    for (const pk of r.packages) {
+      const file = pk.file instanceof File ? pk.file : new File([pk.file], pk.path.split('/').pop() ?? pk.path)
+      try {
+        const got = await map.readMapPackage(file)
+        if (!got) refused.value = [...refused.value, { name: file.name, reason: '是存档或完整备份，不是地图包；要恢复存档请到「存档」里导入' }]
+        else blocks.push({ pkg: markRaw(got), file: markRaw(file), choice: null, skip: false })
+      } catch (e) { refused.value = [...refused.value, { name: file.name, reason: `没能读取这个地图包：${said(e)}` }] }
+    }
+    pkgs.value = blocks
+    analysis.value = r.analysis
+    if (r.analysis) replan()
+    phase.value = 'preview'
+  } catch (e) {
+    phase.value = 'idle'
+    if (!abort?.signal.aborted) failure.value = `没能读取：${said(e)}`
+  } finally { abort = null }
 }
 function onPick(e: Event, folder = false): void {
   const el = e.target as HTMLInputElement
@@ -132,16 +166,13 @@ function onPick(e: Event, folder = false): void {
   if (folder && !files.length) { failure.value = '这个文件夹里没有读到文件'; return }
   void readInputs(files)
 }
-/** 地图包：读出来看；是存档 / 备份文件就指路去存档页，不在这里处理。 */
-async function readPackage(file: File): Promise<void> {
-  if (busy.value) return
-  failure.value = ''; phase.value = 'analyzing'
-  try {
-    const got = await map.readMapPackage(file)
-    if (!got) { phase.value = 'idle'; failure.value = '这是存档或完整备份文件，不是地图包：请到「存档」里导入'; return }
-    pkg.value = { pkg: got, file }
-    phase.value = 'preview'
-  } catch (e) { phase.value = 'idle'; failure.value = `没能读取这个地图包：${said(e)}` }
+/** 补上缺的配套文件：选到的加进这一批，整批重新分析（预览原位刷新）。 */
+function onAddFiles(_source: string): void { addInput.value?.click() }
+function onAdded(e: Event): void {
+  const el = e.target as HTMLInputElement
+  const more = el.files ? inputsFromFiles(el.files) : []
+  el.value = ''
+  if (more.length) void readInputs([...lastInputs, ...more.filter((m) => !lastInputs.some((x) => x.path === m.path))])
 }
 async function onDrop(e: DragEvent): Promise<void> {
   dragging.value = false
@@ -155,10 +186,19 @@ async function onParse(): Promise<void> {
 }
 
 // ───────── 预览里的改动（只改内存计划） ─────────
-const view = computed(() => { if (!analysis.value || !plan.value) return null; const v = map.planView(analysis.value, plan.value); const bad = new Set(unreadableDocs.value.map((u) => u.id)); return bad.size ? { ...v, unplaced: v.unplaced.filter((id) => !bad.has(id)) } : v })
+const view = computed(() => (analysis.value && plan.value ? map.planView(analysis.value, plan.value) : null))
 const problems = computed(() => view.value?.problems ?? [])
 const nothing = computed(() => !plan.value || (!plan.value.maps.length && !plan.value.levels.length && !plan.value.puts.length))
-const canConfirm = computed(() => phase.value === 'preview' && !map.readOnly && !nothing.value && !problems.value.length && !atlasNameBad.value)
+/** 要写的地图包块（没被「这一块不导入」去掉、至少选了一张图）。 */
+const packs = computed(() => pkgs.value.filter((b) => !b.skip && !!b.choice && b.choice.ids.length > 0))
+const packsBad = computed(() => pkgs.value.some((b) => !b.skip && !!b.choice && b.choice.ids.length > 0 && !b.choice.ok))
+const packMaps = computed(() => packs.value.reduce((n, b) => n + b.choice!.ids.length, 0))
+/** 散文件这一块会建几张图（放进已有的图时按加几层算）。 */
+const fileMaps = computed(() => (plan.value ? (plan.value.maps.length || plan.value.levels.length) : 0))
+const canConfirm = computed(() => phase.value === 'preview' && !map.readOnly && !packsBad.value && (packMaps.value > 0 || (!nothing.value && !problems.value.length && !atlasNameBad.value)) && !(problems.value.length && !nothing.value))
+const mixed = computed(() => pkgs.value.length > 0 && !!analysis.value)
+/** 只有一个地图包、又是「找回」或「导入到地图库」：包自己带完整的确认流程。 */
+const soloPanel = computed(() => pkgs.value.length === 1 && !analysis.value && (toShelf || !!props.intent.recover))
 function edit(fn: (a: ImportAnalysis, p: ImportPlan) => ImportPlan): void {
   if (!analysis.value || !plan.value) return
   try { plan.value = fn(analysis.value, plan.value); failure.value = '' } catch (e) { failure.value = said(e) }
@@ -166,6 +206,9 @@ function edit(fn: (a: ImportAnalysis, p: ImportPlan) => ImportPlan): void {
 const onRename = (key: string, name: string): void => edit((_a, p) => rename(p, key, name))
 const onReparent = (key: string, parent: Ref | null): void => edit((_a, p) => setPendingParent(p, map.mapView, key, parent))
 const onDrop1 = (source: string): void => edit((_a, p) => unassign(p, source))
+const onEdit = (fn: (a: ImportAnalysis, p: ImportPlan) => ImportPlan): void => edit(fn)
+/** 单个文件勾上 = 单独成一张新地图（放到第一个待建图所在的地图集，或表单里选的地图集）。 */
+const onAlone = (source: string): void => onMove(source, { kind: 'atlas' })
 function onMove(source: string, to: { kind: 'map'; map: Ref } | { kind: 'atlas' }): void {
   edit((a, p) => {
     if (to.kind === 'map') return assign(a, p, map.mapView, source, { kind: 'map', map: to.map })
@@ -174,16 +217,12 @@ function onMove(source: string, to: { kind: 'map'; map: Ref } | { kind: 'atlas' 
   })
 }
 
-/** 读不了的文件（不会导入）：读不到字节的 + 读取器读到一半失败的；每份写一句人话原因，不写术语。 */
-const plain = (reason: string): string => (/不完整|截断|unexpected end|EOF|truncat/i.test(reason) ? '文件不完整，读到一半就结束了' : /密码|权限|permission|encrypt|denied/i.test(reason) ? '需要密码或权限，打不开' : /格式|format|no reader|不认识|unsupported/i.test(reason) ? '不认识的格式' : /网址|http|network|fetch|地址/i.test(reason) ? '网址读不到' : '没能读出内容')
-const unreadableDocs = computed(() => {
-  const a = analysis.value
-  if (!a) return [] as Array<{ id: string; name: string; reason: string }>
-  return a.states.flatMap((st) => (!st.read.ok && st.reader !== 'none' && !st.read.reason.includes('读取器') ? [{ id: st.id, name: st.name, reason: plain(st.read.reason) }] : []))
-})
+/** 读不了的文件（不会导入）：读不到字节的、读取器读到一半失败的、拒收的压缩包 / 不能拆的存档备份；每份写一句人话原因，不写术语。原因文字只用来显示，能不能导入由读取结果的结构决定。 */
+const plain = (reason: string): string => (/不完整|截断|unexpected end|EOF|truncat/i.test(reason) ? '文件不完整，读到一半就结束了' : /密码|权限|permission|encrypt|denied/i.test(reason) ? '打不开：需要密码或权限' : /格式|format|no reader|不认识|unsupported/i.test(reason) ? '不认识的格式' : /网址|http|network|fetch|地址/i.test(reason) ? '访问不了，网址读不到' : '没能读出内容')
 const unreadable = computed(() => [
-  ...(analysis.value?.unreadable ?? []).map((u) => ({ name: u.path.split('/').pop() ?? u.path, reason: '打不开，读不到这个文件' })),
-  ...unreadableDocs.value.map((u) => ({ name: u.name, reason: u.reason })),
+  ...refused.value,
+  ...(analysis.value?.unreadable ?? []).map((u) => ({ name: u.path.split('/').pop() ?? u.path, reason: '访问不了：读不到这个文件' })),
+  ...(analysis.value ? placementOf(analysis.value).failed.map((u) => ({ name: analysis.value!.docs.find((d) => d.id === u.source)?.name ?? u.source, reason: plain(u.reason) })) : []),
 ])
 /** 放到…：进「放到哪」选择页；选好后改内存里的计划（非法落点把原因交回选择页红字显示）。 */
 function onPlace(source: string): void {
@@ -230,24 +269,31 @@ const notes = computed<Record<string, string>>(() => {
 // ───────── 确认 / 取消 ─────────
 async function confirm(): Promise<void> {
   const a = analysis.value, p = plan.value
-  if (!a || !p || !canConfirm.value) return
+  if (!canConfirm.value) return
+  const files = a && p && !nothing.value ? { analysis: a, plan: p } : undefined
+  if (toShelf && packs.value.length && files) { failure.value = '导入到地图库一次只能选地图包，或者只选散文件；请分两次导入'; return }
   phase.value = 'placing'
   failure.value = ''
   try {
-    const res = await map.placePlan(a, p)
+    const res = await map.placeAll({ packages: packs.value.map((b) => ({ pkg: b.pkg, ids: b.choice!.ids, target: b.choice!.target })), ...(files ? { files } : {}) })
     landed = true
+    const note: string[] = []
+    if (res.place?.problems.length) note.push(res.place.problems.join('；'))
+    if (unreadable.value.length) note.push(`另有 ${unreadable.value.length} 份读不了的没有导入`)
+    const total = res.maps.length + Object.keys(res.place?.maps ?? {}).length
+    const first = res.place?.first ?? res.maps[0]?.map ?? null
     if (toShelf) {
-      const ids = [...new Set(Object.values(res.maps))]
+      const ids = [...new Set(Object.values(res.place?.maps ?? {}))]
       handedOff = true
-      if (res.problems.length) toast.push('info', res.problems.join('；'))
+      if (note.length) toast.push('info', note.join('；'))
       modal.pop()
       openSaveToShelf(ids, '导入的地图', undefined, true)
       return
     }
-    if (res.problems.length) toast.push('info', res.problems.join('；'))
-    else toast.push('success', '已导入')
+    toast.push(note.length ? 'info' : 'success', `已导入 ${total} 张地图${note.length ? `，${note.join('；')}` : ''}`)
     modal.close(true)
-  } catch (e) { phase.value = 'preview'; failure.value = said(e) }
+    if (first) void map.open(first)
+  } catch (e) { phase.value = 'preview'; failure.value = `没有导入成功，本战役没有任何改动：${said(e).replace(/^导入没完成[^：]*：/, '')}` }
 }
 async function dropAnalysis(): Promise<void> {
   const a = analysis.value
@@ -261,7 +307,7 @@ async function cancel(): Promise<void> {
   // 从地图设置里点「添加文件…」进来的：取消回到设置页（设计 D09：取消返回原位）；其余入口直接关闭
   if (modal.depth > 1) modal.pop(); else modal.close(true)
 }
-async function again(): Promise<void> { await dropAnalysis(); pkg.value = null; phase.value = 'idle'; failure.value = '' }
+async function again(): Promise<void> { await dropAnalysis(); pkgs.value = []; refused.value = []; phase.value = 'idle'; failure.value = '' }
 onBeforeUnmount(() => { abort?.abort(); void dropAnalysis(); if (toShelf && !handedOff) map.endShelfImport() })
 const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in document.createElement('input')
 </script>
@@ -302,38 +348,60 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
       </div>
     </template>
 
-    <PackageImportPanel v-else-if="pkg" :pkg="pkg.pkg" :file="pkg.file" :to-shelf="toShelf" :recover="!!intent.recover" @cancel="cancel" />
+    <!-- 只有一个地图包、而且是「找回」或「导入到地图库」：包自己带完整的确认流程 -->
+    <PackageImportPanel v-else-if="soloPanel" :pkg="pkgs[0]!.pkg" :file="pkgs[0]!.file" :to-shelf="toShelf" :recover="!!intent.recover" @cancel="cancel" />
 
     <template v-else>
-      <div class="mn-import__target" data-testid="import-target">
-        <div class="trpg-field">
-          <span class="trpg-field__label">放到</span>
-          <SelectField v-model="form.into" label="放到" :options="intoOptions" :selected-label="labelOf(form.into, intoOptions)" :disabled="phase === 'placing'" data-testid="import-into" @update:model-value="replan()" />
-        </div>
-        <template v-if="isNew">
-          <div class="trpg-field">
-            <span class="trpg-field__label">地图集</span>
-            <SelectField v-model="form.atlas" label="地图集" :options="atlasOptions" :selected-label="labelOf(form.atlas, atlasOptions)" :disabled="phase === 'placing'" data-testid="import-atlas" @update:model-value="form.parent = TOP_PARENT; replan()" />
-            <input v-if="form.atlas === NEW_ATLAS_CHOICE" v-model="form.newAtlasName" class="trpg-input" type="text" :maxlength="NAME_MAX" placeholder="新地图集的名称" aria-label="新地图集的名称" data-testid="import-atlas-name" @change="replan()" />
-          </div>
-          <div class="trpg-field">
-            <span class="trpg-field__label">上级地图</span>
-            <SelectField v-model="form.parent" label="上级地图" :options="parentOptions" :selected-label="labelOf(form.parent, parentOptions)" :disabled="phase === 'placing' || !inAtlas.length" data-testid="import-parent" @update:model-value="replan()" />
-          </div>
-        </template>
-        <p class="mn-import__where" data-testid="import-where"><Icon name="map-pin" :size="14" />放到：{{ whereText }}</p>
+      <div v-if="!analysis && unreadable.length" class="mn-prev__unread" role="alert" data-testid="import-unreadable">
+        <p class="mn-prev__lead is-warn"><Icon name="warning" :size="14" />这 {{ unreadable.length }} 份读不了，不会导入：</p>
+        <ul><li v-for="u in unreadable" :key="u.name" class="mn-prev__row is-file" style="--d: 0"><Icon name="file" :size="14" /><span class="mn-prev__name" :title="u.name">{{ u.name }}</span><span class="mn-prev__note">{{ u.reason }}</span></li></ul>
       </div>
-      <p v-if="analysis?.problems.length" class="trpg-field__hint mn-form__hint" data-testid="import-problems"><Icon name="info" :size="14" />{{ analysis.problems.join('；') }}</p>
-      <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
-      <ImportPreview v-if="view" :view="view" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :read-only="map.readOnly || phase === 'placing'" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" />
-      <p v-if="nothing" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件没有可导入的内容。</p>
-      <div v-if="phase === 'placing'" class="mn-import__busy" role="status" data-testid="import-placing"><Icon name="circle-notch" :size="16" class="mn-spin" /><span>{{ step ? `${step.step}（${step.done}/${step.total}）` : '正在导入…' }}</span></div>
+      <section v-for="(b, i) in pkgs" :key="b.file.name + i" class="mn-blk" :class="{ 'is-framed': mixed || pkgs.length > 1 }" :data-testid="`import-block-pkg`">
+        <header v-if="mixed || pkgs.length > 1" class="mn-blk__head">
+          <h4>{{ mixed || pkgs.length > 1 ? ['①', '②', '③', '④', '⑤', '⑥'][i] : '' }} 地图包 · {{ b.file.name }}（{{ b.pkg.items.length }} 张地图）</h4>
+          <MoreMenu v-if="!map.readOnly && phase === 'preview'" :label="`地图包：${b.file.name}`" :items="[b.skip ? { key: 'back', label: '恢复导入这一块' } : { key: 'skip', label: '这一块不导入' }]" :testid="`import-block-menu`" @select="b.skip = $event === 'skip'" />
+        </header>
+        <p v-if="b.skip" class="mn-blk__off" data-testid="import-block-off">{{ b.file.name }} · 不导入 <button class="mn-link" type="button" @click="b.skip = false">恢复</button></p>
+        <PackageImportPanel v-else :pkg="b.pkg" :file="b.file" embedded @cancel="cancel" @change="b.choice = $event" />
+      </section>
+      <section v-if="analysis" class="mn-blk" :class="{ 'is-framed': pkgs.length > 0 }" data-testid="import-block-files">
+        <header v-if="pkgs.length" class="mn-blk__head"><h4>{{ ['①', '②', '③', '④', '⑤', '⑥', '⑦'][pkgs.length] }} 其他文件{{ analysis.archives?.length ? `（${analysis.archives.map((z) => `${z.path.split('/').pop()} 展开 ${z.entries} 份`).join('、')}）` : '' }}</h4></header>
+        <div class="mn-import__target" data-testid="import-target">
+          <div class="trpg-field">
+            <span class="trpg-field__label">放到</span>
+            <SelectField v-model="form.into" label="放到" :options="intoOptions" :selected-label="labelOf(form.into, intoOptions)" :disabled="phase === 'placing'" data-testid="import-into" @update:model-value="replan()" />
+          </div>
+          <template v-if="isNew">
+            <div class="trpg-field">
+              <span class="trpg-field__label">地图集</span>
+              <SelectField v-model="form.atlas" label="地图集" :options="atlasOptions" :selected-label="labelOf(form.atlas, atlasOptions)" :disabled="phase === 'placing'" data-testid="import-atlas" @update:model-value="form.parent = TOP_PARENT; replan()" />
+              <input v-if="form.atlas === NEW_ATLAS_CHOICE" v-model="form.newAtlasName" class="trpg-input" type="text" :maxlength="NAME_MAX" placeholder="新地图集的名称" aria-label="新地图集的名称" data-testid="import-atlas-name" @change="replan()" />
+            </div>
+            <div class="trpg-field">
+              <span class="trpg-field__label">上级地图</span>
+              <SelectField v-model="form.parent" label="上级地图" :options="parentOptions" :selected-label="labelOf(form.parent, parentOptions)" :disabled="phase === 'placing' || !inAtlas.length" data-testid="import-parent" @update:model-value="replan()" />
+            </div>
+          </template>
+          <p class="mn-import__where" data-testid="import-where"><Icon name="map-pin" :size="14" />放到：{{ whereText }}</p>
+        </div>
+        <p v-if="analysis?.problems.length" class="trpg-field__hint mn-form__hint" data-testid="import-problems"><Icon name="info" :size="14" />{{ analysis.problems.join('；') }}</p>
+        <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
+        <ImportPreview v-if="view" :view="view" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
+        <p v-if="nothing" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
+      </section>
+      <p v-else-if="!pkgs.length" class="trpg-field__hint mn-form__hint" data-testid="import-nothing"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
+      <p v-if="mixed" class="trpg-field__hint mn-form__hint" data-testid="import-all-or-none"><Icon name="info" :size="14" />两块一起导入：任何一块没写成功，两块都不会写入。</p>
+      <div v-if="phase === 'placing'" class="mn-import__busy" role="status" data-testid="import-placing"><Icon name="circle-notch" :size="16" class="mn-spin" /><span>{{ step ? `${step.step}（${step.done}/${step.total}）` : '正在导入…' }}</span><small>写入中不能取消；如果失败会整批退回，不会留下一半</small></div>
     </template>
 
-    <div v-if="!pkg" class="mn-form__actions">
-      <button v-if="phase === 'preview'" class="trpg-btn trpg-btn--quiet mn-import__again" type="button" data-testid="import-again" @click="again">重新选择</button>
-      <button class="trpg-btn" type="button" :disabled="phase === 'placing'" data-testid="import-cancel" @click="cancel">取消</button>
-      <button class="trpg-btn trpg-btn--primary" type="button" :disabled="!canConfirm" :title="map.readOnly ? READ_ONLY_TIP : phase !== 'preview' ? '先选择要导入的文件' : undefined" data-testid="import-confirm" @click="confirm">确认导入</button>
+    <input ref="addInput" class="mn-setf__picker" type="file" multiple tabindex="-1" aria-hidden="true" data-testid="import-add-input" @change="onAdded" />
+    <div v-if="!soloPanel" class="mn-form__footer">
+      <p v-if="phase === 'preview' && (pkgs.length || analysis)" class="mn-form__sum" data-testid="import-sum">将导入：{{ [packMaps ? `地图包 ${packMaps} 张` : '', analysis && !nothing ? `其他文件 ${fileMaps} 张` : ''].filter(Boolean).join(' + ') || '没有' }}</p>
+      <div class="mn-form__actions">
+        <button v-if="phase === 'preview'" class="trpg-btn trpg-btn--quiet mn-import__again" type="button" data-testid="import-again" @click="again">重新选择</button>
+        <button class="trpg-btn" type="button" :disabled="phase === 'placing'" :title="phase === 'placing' ? '写入中不能取消；如果失败会整批退回，不会留下一半' : undefined" data-testid="import-cancel" @click="cancel">取消</button>
+        <button class="trpg-btn trpg-btn--primary" type="button" :disabled="!canConfirm || phase === 'placing'" :title="map.readOnly ? READ_ONLY_TIP : phase !== 'preview' ? '先选择要导入的文件' : undefined" data-testid="import-confirm" @click="confirm">{{ phase === 'placing' ? '正在导入…' : `确认导入${packMaps + (analysis && !nothing ? fileMaps : 0) ? `（${packMaps + (analysis && !nothing ? fileMaps : 0)} 张图）` : ''}` }}</button>
+      </div>
     </div>
   </div>
 </template>

@@ -1,7 +1,7 @@
 // 导入放置计划（P8-F3 导入地图树，驾驶员 12-15）：自动解析只按文件写明的关系和入口排；校验每条规则各一个反例；预览两边对得上。
 import { describe, expect, it } from 'vitest'
 import { autoPlan, planView, validatePlan, type ImportPlan } from '../../src/core/map/content/plan'
-import type { ImportAnalysis } from '../../src/core/map/content/import'
+import { placementOf, type ImportAnalysis } from '../../src/core/map/content/import'
 import type { SourceDoc } from '../../src/core/map/sources/records'
 import type { CatalogItem, OriginalFile } from '../../src/core/map/sources/types'
 import type { LoadedSource } from '../../src/core/map/content/views'
@@ -14,7 +14,8 @@ const loaded = (items: CatalogItem[]): LoadedSource => ({ key: 'k', items, objec
 
 function analysis(): ImportAnalysis {
   const docs = [
-    doc('IA', 'image', 'a.png'), doc('IB', 'image', 'b.png'), doc('G', 'geojson', 'towns.geojson'),
+    // 图片带配准旁件（.pgw）= 文件自己写明了位置，算明确的地图资料；没有配准的图片在混合批里是可选（见下面「归属不明」）
+    doc('IA', 'image', 'a.png', { deps: ['a.pgw'] }), doc('IB', 'image', 'b.png', { deps: ['b.pgw'] }), doc('G', 'geojson', 'towns.geojson'),
     doc('Q', 'qgis', 'p.qgs', { deps: ['t.gpkg'] }), doc('T', 'gdal', 't.gpkg', { parent: 'Q' }), doc('N', 'none', 'z.xyz'),
     doc('U', 'uvtt', 'floor.dd2vtt'), doc('F', 'fvtt', 'adv.json'), doc('J', 'fvtt', 'notes.json'),
   ]
@@ -45,7 +46,8 @@ describe('自动解析', () => {
     expect(plan.puts).toEqual([{ source: 'F', as: 'notes' }, { source: 'J', as: 'notes' }])
     expect(validatePlan(a, plan, view)).toEqual([])
     const v = planView(a, plan, view)
-    expect(v.unplaced.sort()).toEqual(['G', 'N', 'Q'])
+    expect(v.unplaced.sort()).toEqual(['G', 'Q']) // N 没有读取器：进「跳过」，不算没分配
+    expect(v.files.find((f) => f.source === 'N')).toMatchObject({ category: 'skipped', reason: expect.any(String) })
     expect(v.files.find((f) => f.source === 'Q')!.deps).toEqual(['t.gpkg', 't.gpkg'])
     expect(v.files.some((f) => f.source === 'T')).toBe(false)
   })
@@ -72,6 +74,43 @@ describe('自动解析', () => {
     expect(plan.levels).toEqual([{ key: 'level1', map: { id: 'S0' }, name: 'a', base: 'IA' }])
     expect(plan.puts).toEqual([{ source: 'G', as: 'data', map: { id: 'S0' }, level: { id: 'LV0' } }])
     expect(validatePlan(a, plan, view)).toEqual([])
+  })
+})
+
+describe('准入：谁默认导入、谁默认不导入', () => {
+  const plain = (extra: SourceDoc[] = []): ImportAnalysis => {
+    const a = analysis()
+    // 没有配准的普通图片 + 一份视频 + 一份 PDF，和明确的地图资料（数据）放在同一批
+    const docs = [...a.docs.filter((d) => ['G', 'N'].includes(d.id)), doc('P', 'image', 'preview.jpg'), doc('V', 'video', 'intro.mp4'), doc('PDF', 'pdf', 'handout.pdf'), ...extra]
+    const L = { ...a.loaded, P: loaded([item('image', 'image/jpeg', 'base', { width: 1200, height: 800 })]), V: loaded([item('video', 'video', 'base')]), PDF: loaded([item('pages', 'pdf', 'base')]) }
+    const st = (d: SourceDoc) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: L[d.id as keyof typeof L] ? { ok: true as const } : { ok: false as const, reason: '没有读取器' }, items: (L[d.id as keyof typeof L]?.items ?? []).map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
+    return { ...a, docs, states: docs.map(st), loaded: L as ImportAnalysis['loaded'] }
+  }
+  it('同批已有明确的地图资料：没有配准的图片 / 视频 / PDF 归属不明 = 可选，默认不进计划；没有读取器的跳过并写原因', () => {
+    const a = plain()
+    const p = placementOf(a)
+    expect(p.candidates.sort()).toEqual(['P', 'PDF', 'V'])
+    expect(p.skipped).toEqual([{ source: 'N', reason: expect.any(String) }])
+    const plan = autoPlan(a, { mode: 'new', atlas: { name: '新集' }, parent: null, name: '港口' }, view)
+    expect(plan.levels).toEqual([])
+    expect(plan.puts.map((x) => x.source)).toEqual(['G']) // 只有数据；N、P、V、PDF 都没进计划
+    expect(validatePlan(a, plan, view)).toEqual([])
+  })
+  it('只选了图片（同批没有别的地图资料）：照旧直接当底图，不进可选', () => {
+    const a = plain()
+    const only1 = { ...a, docs: a.docs.filter((d) => d.id === 'P'), states: a.states.filter((s) => s.id === 'P') }
+    expect(placementOf(only1).candidates).toEqual([])
+    const plan = autoPlan(only1, { mode: 'new', atlas: { name: '新集' }, parent: null, name: '' }, view)
+    expect(plan.levels.map((l) => l.base)).toEqual(['P'])
+  })
+  it('跳过的、读不了的：不管从哪个入口（直接构造计划）都放不进来', () => {
+    const a = plain()
+    const bad: ImportPlan = { atlases: [{ key: 'A', name: '集' }], maps: [{ key: 'M', name: '图', atlas: { key: 'A' }, parent: null }], levels: [], puts: [{ source: 'N', as: 'data', map: { key: 'M' }, level: null }, { source: 'G', as: 'data', map: { key: 'M' }, level: null }] }
+    const problems = validatePlan(a, bad, view)
+    expect(problems.some((x) => x.includes('z.xyz') && x.includes('不能导入'))).toBe(true)
+    // 读不了（读取器认得、读取失败）同理
+    const broken = { ...a, states: a.states.map((s) => (s.id === 'P' ? { ...s, read: { ok: false as const, reason: '文件不完整' } } : s)), loaded: Object.fromEntries(Object.entries(a.loaded).filter(([k]) => k !== 'P')) }
+    expect(placementOf(broken).failed).toEqual([{ source: 'P', reason: '文件不完整' }])
   })
 })
 

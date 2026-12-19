@@ -41,3 +41,28 @@ export function placeCopies(items: readonly PlaceItem[], target: PlaceTarget, ex
     return { from: { map: it.map, version: it.version }, docs: { ...docs, scene } }
   })
 }
+
+/**
+ * 地图包默认「按包里原来的地图集」放入（P8-5B0，设计 §3）：包里用到的每个地图集在本战役里新建一个同名的集（重名 = 「名（2）」），
+ *   图挂到新建的集上。绝不并进本战役已有的集 —— 哪怕编号相同（同一份包再导一次、从本战役导出又导回来）：编号一律换新，名字撞了换名。
+ * picked = 要放入的图（带包里原来的场景）；from = 包里的地图块（folders 里有地图集文件夹）；existing = 本战役现有的地图集（名字查重用）。
+ * 交回：新建的集文件夹（要写进存档）、包里原集编号 → 新集编号（没写明集 / 找不到集文件夹的图不在里面，仍放在「未归类」）。
+ */
+export function placeAtlases(picked: readonly PlaceItem[], from: Doc, existing: ReadonlyArray<{ name: string }>, newId: () => string): { folders: Doc[]; renamed: Map<string, string> } {
+  const folderDocs = (Array.isArray(from.folders) ? from.folders : []).filter(isObject) as Doc[]
+  const byId = new Map(folderDocs.filter((f) => f.type === 'Scene').map((f) => [String(f._id ?? ''), f]))
+  const taken = new Set(existing.map((x) => x.name.trim()))
+  const renamed = new Map<string, string>()
+  const folders: Doc[] = []
+  for (const it of picked) {
+    const old = typeof it.docs.scene.folder === 'string' ? it.docs.scene.folder : ''
+    const src = old ? byId.get(old) : undefined
+    if (!src || renamed.has(old)) continue
+    const name = uniqueName(String(src.name ?? '').trim() || '地图集', taken)
+    taken.add(name)
+    const id = newId()
+    renamed.set(old, id)
+    folders.push({ ...clonePlain(src), _id: id, name, folder: null })
+  }
+  return { folders, renamed }
+}

@@ -1075,3 +1075,75 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-recent:hover { background: var(--bg-hover); }
 .mn-recent.is-on { border-color: var(--primary); background: var(--primary-tint); }
 @media (pointer: fine) { .mn-recent { width: 30px; height: 30px; } }
+
+/* ───────── 5B0：导入预览（四区、能力受限、可选、底图组合、地图包 + 散文件分块；设计 §1–§4）───────── */
+.mn-blk { display: grid; gap: var(--sp-2); min-width: 0; }
+.mn-blk.is-framed { padding: var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-md); }
+.mn-blk__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.mn-blk__head h4 { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-medium); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-blk__off { margin: 0; color: var(--text3); font-size: var(--fs-sm); }
+.mn-form__footer { position: sticky; bottom: 0; z-index: 1; display: grid; gap: var(--sp-1); margin-top: var(--sp-2); padding: var(--sp-2) 0 0; background: var(--surface); border-top: var(--border) solid var(--line); }
+.mn-form__sum { margin: 0; color: var(--text2); font-size: var(--fs-sm); text-align: right; }
+.mn-form__footer .mn-form__actions { margin-top: 0; }
+.mn-prev__row.is-attached { color: var(--text3); }
+.mn-prev__limit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; color: var(--text2); font-size: var(--fs-xs); }
+.mn-prev__limit.is-missing, .mn-prev__limit.is-partial { color: var(--warn-text, var(--text)); }
+.mn-prev__combo { list-style: none; display: grid; gap: 4px; margin: 4px var(--sp-2) 6px calc(var(--sp-2) + var(--d, 0) * 16px); padding: var(--sp-2); border: var(--border) dashed var(--line); border-radius: var(--r-md); background: var(--bg-sunk); }
+.mn-prev__combolist { list-style: none; margin: 0; padding: 0; }
+.mn-prev__combolist .mn-prev__row { padding-left: 0; min-height: 28px; }
+.mn-prev__n { flex: none; width: 18px; color: var(--text3); font-size: var(--fs-xs); text-align: center; }
+.mn-prev__choice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-3); font-size: var(--fs-sm); }
+.mn-prev__radio { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+.mn-prev__skiplist { list-style: none; margin: 0; padding: 0; max-height: 156px; overflow-y: auto; border: var(--border) solid var(--line); border-radius: var(--r-md); }
+.mn-prev__skipped { display: grid; gap: 2px; }
+.mn-opt { display: grid; gap: 4px; }
+.mn-opt__list { list-style: none; margin: 0; padding: 0; border: var(--border) solid var(--line); border-radius: var(--r-md); }
+.mn-opt__row { display: grid; gap: 4px; padding: 4px var(--sp-2); }
+.mn-opt__row + .mn-opt__row { border-top: var(--border) solid var(--line); }
+.mn-opt__main { display: flex; align-items: center; flex-wrap: wrap; gap: 6px var(--sp-2); min-width: 0; }
+.mn-opt__place { margin-left: auto; }
+.mn-opt__use { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding-left: 26px; }
+.mn-opt__lbl { color: var(--text3); font-size: var(--fs-xs); flex: none; }
+.mn-opt__use > :where(.trpg-select, [data-testid='import-optional-use']) { min-width: 200px; max-width: 100%; }
+.mn-import__busy small { display: block; color: var(--text3); font-size: var(--fs-xs); margin-left: auto; }
+.mn-order__lead { margin: 0 0 var(--sp-2); color: var(--text2); font-size: var(--fs-sm); }
+.mn-order__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
+.mn-order__row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.mn-order__grip { flex: none; color: var(--text3); cursor: grab; }
+.mn-order__n { flex: none; width: 18px; text-align: center; color: var(--text2); }
+.mn-order__name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-order__sub { flex: none; color: var(--text3); font-size: var(--fs-xs); }
+.mn-order__btns { flex: none; display: flex; gap: 2px; }
+@media (max-width: 520px), (pointer: coarse) {
+  /* 窄屏（设计 §2.2、§4.5）：树行去向灰字换到名字下一行，行高 ≥ 44；底部确认区吸底；排序小窗不拖，只用 ↑↓（按钮 44px） */
+  .mn-prev__row { flex-wrap: wrap; min-height: 44px; row-gap: 0; }
+  .mn-prev__row > .mn-prev__tag, .mn-prev__row > .mn-prev__limit { flex-basis: 100%; margin-left: calc(14px + 6px); }
+  .mn-prev__note { display: inline-flex; }
+  .mn-prev__combo { margin-left: var(--sp-2); }
+  .mn-prev__radio { min-height: 44px; }
+  .mn-opt__row { padding: 6px var(--sp-2); }
+  .mn-opt__use { padding-left: 0; }
+  .mn-order__grip { display: none; }
+  .mn-order__row { min-height: 52px; }
+  .mn-order__btns .trpg-btn { min-width: 44px; min-height: 44px; }
+  .mn-form__sum { text-align: left; }
+}
+
+/* ───────── 5B0：地图设置 · 文件与数据（需要处理块、底图组合行；设计 §4.4、§5）───────── */
+.mn-setf__attn { display: grid; gap: 4px; padding: var(--sp-2); border-radius: var(--r-md); background: color-mix(in srgb, var(--warn, #b26a00) 12%, transparent); }
+.mn-setf__attn-head { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--warn-text, var(--text)); }
+.mn-setf__attn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mn-setf__attn-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--sp-2); font-size: var(--fs-sm); }
+.mn-setf__attn-name { min-width: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-setf__attn-why { flex: 1; min-width: 0; color: var(--text2); font-size: var(--fs-xs); }
+.mn-setf__attn-btns { display: inline-flex; gap: var(--sp-1); margin-left: auto; }
+.mn-setf__combo { list-style: none; margin: 0; padding: 2px 0 2px calc(var(--sp-2) + 12px); }
+.mn-setf__combo-head { display: flex; align-items: center; gap: 6px; margin: 0; min-height: 30px; font-size: var(--fs-sm); }
+.mn-setf__n { flex: none; width: 16px; text-align: center; color: var(--text3); font-size: var(--fs-xs); }
+@media (max-width: 520px), (pointer: coarse) {
+  /* 窄屏（设计 §5.1）：原因换到下一行，按钮在原因下面、44px；「需要处理」不限高不折叠 */
+  .mn-setf__attn-row { display: grid; gap: 2px; padding: 6px 0; border-top: var(--border) solid var(--line); }
+  .mn-setf__attn-name { max-width: 100%; }
+  .mn-setf__attn-btns { margin-left: 0; }
+  .mn-setf__attn-btns .trpg-btn { min-height: 44px; }
+}

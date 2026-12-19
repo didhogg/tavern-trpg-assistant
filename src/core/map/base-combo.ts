@@ -1,0 +1,65 @@
+// 同一层的几份瓦片 / 视频底图的整理（P8-5B0，设计 §4.3 / §4.4）：重叠顺序、拆开成另一层、并进一层、旧数据里误挂成「数据」的改当底图。纯函数，只交回新的地图段。
+//   存法没有新字段：每份底图 = 一条挂在这一层的底图用途（SourceUse as = base）；重叠顺序（0 = 最上面）记在这条用途的子层设置 order 上。
+//   关系只按来源编号 / 图 / 层级编号存，改文件名、复制、存回地图库、导出再导入都不会断。
+import { patchSource, settingOf, useKeyOf, type SourceDoc } from './sources/records'
+import type { SourceUse } from './sources/types'
+
+type Doc = Record<string, unknown>
+const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
+
+export interface BaseUseRef { source: string; use: string }
+/** 一层上全部的底图用途（顶层来源，不含工程的依赖）。 */
+export function baseUsesOn(sources: readonly SourceDoc[], scene: string, level: string): Array<{ source: SourceDoc; use: SourceUse }> {
+  return sources.filter((s) => !s.parent).flatMap((s) => s.uses.filter((u) => u.as === 'base' && u.scene === scene && u.level === level).map((u) => ({ source: s, use: u })))
+}
+/** 顺序：有 order 的按 order；没有的排在后面，保持来源在存档里的先后。 */
+export function orderedBases(sources: readonly SourceDoc[], scene: string, level: string, itemOf: (s: SourceDoc) => string): SourceDoc[] {
+  const rows = baseUsesOn(sources, scene, level).map(({ source, use }, i) => ({ source, i, order: settingOf(source, itemOf(source), useKeyOf(use)).order }))
+  return rows.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.i - b.i).map((r) => r.source)
+}
+
+const listOf = (raw: unknown): SourceDoc[] => (isObject(raw) && Array.isArray(raw.sources) ? raw.sources as SourceDoc[] : [])
+
+/** 重叠时谁在上：按给定顺序（来源编号，下标 0 在最上面）写 order。给的必须正好是这一层现有的底图。 */
+export function setBaseOrder(raw: unknown, scene: string, level: string, order: readonly string[], itemOf: (s: SourceDoc) => string): Doc {
+  const here = baseUsesOn(listOf(raw), scene, level)
+  if (order.length !== here.length || !order.every((id) => here.some((h) => h.source.id === id)) || new Set(order).size !== order.length) throw new Error('排序里的底图和这一层现有的对不上')
+  let next = isObject(raw) ? raw : {}
+  for (const [i, id] of order.entries()) {
+    next = patchSource(next, id, (s) => {
+      const use = s.uses.find((u) => u.as === 'base' && u.scene === scene && u.level === level)!
+      const item = itemOf(s)
+      return { ...s, uses: s.uses.map((u) => (u === use ? { ...u, view: { ...(u.view ?? {}), [item]: { ...(u.view?.[item] ?? {}), order: i } } } : u)) }
+    })
+  }
+  return next
+}
+
+/** 把一份底图的用途换到另一层（拆开成新的一层 / 并进别的层）。from 这一层上那条底图用途改指 to；order 给了就写，不给就去掉（单独一份不需要顺序）。 */
+export function moveBase(raw: unknown, source: string, from: { scene: string; level: string }, to: { scene: string; level: string }, itemOf: (s: SourceDoc) => string, order?: number): Doc {
+  return patchSource(raw, source, (s) => {
+    const use = s.uses.find((u) => u.as === 'base' && u.scene === from.scene && u.level === from.level)
+    if (!use) throw new Error(`「${s.name}」不在这一层上`)
+    if (s.uses.some((u) => u !== use && u.as === 'base' && u.scene === to.scene && u.level === to.level)) throw new Error(`「${s.name}」已经在目标这一层上了`)
+    const item = itemOf(s)
+    const view = { ...(use.view ?? {}) }
+    const own = { ...(view[item] ?? {}) }
+    if (order === undefined) delete own.order; else own.order = order
+    if (Object.keys(own).length) view[item] = own; else delete view[item]
+    const moved: SourceUse = { as: 'base', scene: to.scene, level: to.level, ...(Object.keys(view).length ? { view } : {}) }
+    return { ...s, uses: s.uses.map((u) => (u === use ? moved : u)) }
+  })
+}
+
+/** 旧数据里误挂成「数据」的底图来源（原用途能核实 = 读取器登记它能当底图）：这条数据用途改成同一层的底图用途。 */
+export function dataUseToBase(raw: unknown, source: string, at: { scene: string; level: string }, itemOf: (s: SourceDoc) => string, order?: number): Doc {
+  return patchSource(raw, source, (s) => {
+    const use = s.uses.find((u) => u.as === 'data' && u.scene === at.scene && (u.level ?? null) === at.level)
+    if (!use) throw new Error(`「${s.name}」不是挂在这一层上的数据`)
+    if (s.uses.some((u) => u.as === 'base' && u.scene === at.scene && u.level === at.level)) throw new Error(`「${s.name}」已经是这一层的底图了`)
+    const item = itemOf(s)
+    const { view: _drop, part: _part, ...rest } = use
+    const view = order === undefined ? undefined : { [item]: { order } }
+    return { ...s, uses: s.uses.map((u) => (u === use ? { ...rest, as: 'base' as const, scene: at.scene, level: at.level, ...(view ? { view } : {}) } : u)) }
+  })
+}
