@@ -10,7 +10,7 @@ import { placementOf, type ImportAnalysis } from '../core/map/content/import'
 import { MAP_FLAG, pluginFlags } from '../core/map/data'
 import { nameFieldOf, parseSourceLayerId, type LoadedSource } from '../core/map/content/views'
 import { useKeyOf, type SourceDoc } from '../core/map/sources/records'
-import { baseUsesOn, dataUseToBase, moveBase, orderedBases, setBaseOrder } from '../core/map/base-combo'
+import { baseUsesOn, dataUseToBase, levelLeftovers, moveBase, orderedBases, setBaseOrder } from '../core/map/base-combo'
 import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
 import type { Feature } from 'geojson'
@@ -367,10 +367,6 @@ export function useMapFiles(d: Deps) {
   const itemOf = (s: SourceDoc): string => d.loadedSources().get(s.id)?.items.find((i) => i.family === 'base')?.key ?? 'tiles'
   /** 这一层现在的底图，按重叠顺序（最上面在前）。 */
   const basesOn = (scene: string, level: string): SourceDoc[] => orderedBases(d.sources(), scene, level, itemOf)
-  const levelEmpty = (scene: string, level: string): boolean => {
-    const lv = levelsOf(d.sceneOrThrow(scene)).find((x) => x._id === level)
-    return !!lv && !lv.background?.src && !pluginFlags(lv).tiles && !d.sources().some((s) => !s.parent && s.uses.some((u) => u.scene === scene && u.level === level))
-  }
   async function reorderBases(scene: string, level: string, order: readonly string[]): Promise<void> {
     writable('调整底图顺序')
     const snapshot = snapshotOf()
@@ -400,7 +396,7 @@ export function useMapFiles(d: Deps) {
       const next = moveBase(d.raw.value, source, { scene, level: from }, { scene, level: to }, itemOf, n)
       d.write(() => next as Record<string, unknown>)
       // 原来那一层腾空了（没有底图、没有数据）就去掉；还有别的内容就留着
-      if (levelEmpty(scene, from)) await d.removeLevel(scene, from)
+      if (!levelLeftovers(d.raw.value, scene, from).length) await d.removeLevel(scene, from)
     } catch (e) { d.write(() => snapshot); throw e }
     undo(`已把「${name}」和这一层的底图组合`, snapshot)
   }

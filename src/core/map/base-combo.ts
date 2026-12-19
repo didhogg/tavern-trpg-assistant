@@ -1,6 +1,8 @@
 // 同一层的几份瓦片 / 视频底图的整理（P8-5B0，设计 §4.3 / §4.4）：重叠顺序、拆开成另一层、并进一层、旧数据里误挂成「数据」的改当底图。纯函数，只交回新的地图段。
 //   存法没有新字段：每份底图 = 一条挂在这一层的底图用途（SourceUse as = base）；重叠顺序（0 = 最上面）记在这条用途的子层设置 order 上。
 //   关系只按来源编号 / 图 / 层级编号存，改文件名、复制、存回地图库、导出再导入都不会断。
+import { levelsOf, mapBlockOf, pluginFlags, backgroundOf, playerImageOf } from './data'
+import { versionsOf } from './versions'
 import { patchSource, settingOf, useKeyOf, type SourceDoc } from './sources/records'
 import type { SourceUse } from './sources/types'
 
@@ -62,4 +64,32 @@ export function dataUseToBase(raw: unknown, source: string, at: { scene: string;
     const view = order === undefined ? undefined : { [item]: { order } }
     return { ...s, uses: s.uses.map((u) => (u === use ? { ...rest, as: 'base' as const, scene: at.scene, level: at.level, ...(view ? { view } : {}) } : u)) }
   })
+}
+
+/**
+ * 这一层上还留着什么（并入后判断原层能不能去掉）：只要还有任何一样就不能删——图片 / 瓦片底图、玩家版、几个版本、对齐设置、
+ * 场景物件（墙、灯、棋子…，官方 level 或 levels 含这一层）、手画 / 要素图层、位置、挂在这一层的任何来源用途（含笔记）。
+ * 空的 = 返回空数组。写成「留着什么」而不是 true / false，给提示用。
+ */
+export function levelLeftovers(raw: unknown, scene: string, level: string): string[] {
+  const { block } = mapBlockOf(raw)
+  const sc = block.scenes.find((x) => isObject(x) && x._id === scene) as Doc | undefined
+  const lv = sc ? levelsOf(sc as never).find((l) => l._id === level) : undefined
+  if (!sc || !lv) return []
+  const out: string[] = []
+  const flags = pluginFlags(lv)
+  if (backgroundOf(lv)) out.push('底图图片')
+  if (isObject(flags.tiles)) out.push('瓦片底图')
+  if (playerImageOf(lv)) out.push('玩家版')
+  if (versionsOf(lv).length) out.push('几个版本')
+  if (flags.georef != null) out.push('对齐设置')
+  for (const [k, v] of Object.entries(sc)) {
+    if (k === 'levels' || !Array.isArray(v)) continue
+    if (v.some((o) => isObject(o) && (o.level === level || (Array.isArray(o.levels) && o.levels.includes(level))))) out.push(`场景物件（${k}）`)
+  }
+  const on = (x: unknown): boolean => isObject(x) && x.scene === scene && x.level === level
+  if (block.layers.some(on)) out.push('手画 / 要素图层')
+  if (block.positions.some(on)) out.push('位置')
+  if (listOf(raw).some((s) => s.uses.some((u) => u.scene === scene && u.level === level))) out.push('来源用途')
+  return out
 }

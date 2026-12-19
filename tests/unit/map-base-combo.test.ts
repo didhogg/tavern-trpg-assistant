@@ -1,6 +1,6 @@
 // P8-5B0：同一层几份瓦片 / 视频底图的整理（core/map/base-combo.ts）：顺序、拆开、并入、旧数据改当底图。预期按造数据时写的内容核对。
 import { describe, expect, it } from 'vitest'
-import { baseUsesOn, dataUseToBase, moveBase, orderedBases, setBaseOrder } from '../../src/core/map/base-combo'
+import { baseUsesOn, dataUseToBase, levelLeftovers, moveBase, orderedBases, setBaseOrder } from '../../src/core/map/base-combo'
 import { readSources, useKeyOf, type SourceDoc } from '../../src/core/map/sources/records'
 
 const f = (path: string) => ({ hash: path, name: path, path, size: 1, mime: 'x', asset: `trpg-asset/${path}` })
@@ -49,5 +49,26 @@ describe('同一层的几份底图', () => {
     expect(z.edits).toEqual({ k: { a: 1 } })
     expect(z.files).toEqual(old.files)
     expect(() => dataUseToBase(raw([z]), 'Z', at, item)).toThrow(/不是挂在这一层上的数据/)
+  })
+})
+
+describe('并入后原层还能不能去掉（levelLeftovers）', () => {
+  const MAP_FLAG = 'trpg-assistant'
+  const scene = (lv: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ _id: 'M', name: 'Map', levels: [{ _id: 'L1', name: '1' }, { _id: 'L2', name: '2', ...lv }], ...extra })
+  const rawOf = (sc: Record<string, unknown>, rest: Record<string, unknown> = {}) => ({ scenes: [sc], layers: [], positions: [], folders: [], sources: [], ...rest })
+  it('什么都没有 = 空；同一张图别的层上的东西不算', () => {
+    expect(levelLeftovers(rawOf(scene({})), 'M', 'L2')).toEqual([])
+    expect(levelLeftovers(rawOf(scene({}), { layers: [{ id: 'h', scene: 'M', level: 'L1' }] }), 'M', 'L2')).toEqual([])
+  })
+  it('玩家版、几个版本、手画图层、位置、场景物件、别的来源用途、笔记用途：只要有一样就列出来，不许删层', () => {
+    expect(levelLeftovers(rawOf(scene({ flags: { [MAP_FLAG]: { playerImage: 'p.png' } } })), 'M', 'L2')).toEqual(['玩家版'])
+    expect(levelLeftovers(rawOf(scene({ flags: { [MAP_FLAG]: { versions: [{ id: 'a', name: 'a' }, { id: 'b', name: 'b', src: 'b.png' }] } } })), 'M', 'L2')).toContain('几个版本')
+    expect(levelLeftovers(rawOf(scene({}), { layers: [{ id: 'h', scene: 'M', level: 'L2' }] }), 'M', 'L2')).toEqual(['手画 / 要素图层'])
+    expect(levelLeftovers(rawOf(scene({}), { positions: [{ scene: 'M', level: 'L2' }] }), 'M', 'L2')).toEqual(['位置'])
+    expect(levelLeftovers(rawOf(scene({}, { walls: [{ _id: 'w', levels: ['L2'] }] })), 'M', 'L2')).toEqual(['场景物件（walls）'])
+    const other = src('D', [{ as: 'data', scene: 'M', level: 'L2' }], { reader: 'geojson' })
+    expect(levelLeftovers(rawOf(scene({}), { sources: [other] }), 'M', 'L2')).toEqual(['来源用途'])
+    const note = src('N', [{ as: 'notes', scene: 'M', level: 'L2' }], { reader: 'markdown' })
+    expect(levelLeftovers(rawOf(scene({}), { sources: [note] }), 'M', 'L2')).toEqual(['来源用途'])
   })
 })

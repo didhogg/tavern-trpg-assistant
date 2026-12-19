@@ -64,6 +64,18 @@ describe('展开普通压缩包', () => {
     const deep = await prepareInputs([{ path: 'top.zip', file: new Blob([zip({ 'mid.zip': mid }) as BlobPart]) }], { limits: { ...ARCHIVE_LIMITS, depth: 2 } })
     expect(deep.refused).toEqual([{ path: 'top.zip', code: 'too-deep', reason: '压缩包套得太深，整个包没有展开' }])
   })
+  it('外层压缩包被拒收时，里面已经认出的地图包也不留在候选清单里；外层成功才带出里面的地图包', async () => {
+    const pkg = zip({ 'trpg-manifest.json': '{}', 'maps/work.json': '{}' })
+    const mid = zip({ 'inner.zip': zip({ 'm.json': '1' }) })
+    const bad = await prepareInputs([{ path: 'top.zip', file: new Blob([zip({ 'a-pkg.zip': pkg, 'mid.zip': mid }) as BlobPart]) }], { limits: { ...ARCHIVE_LIMITS, depth: 2 } })
+    expect(bad.refused.map((x) => x.code)).toEqual(['too-deep'])
+    expect(bad.packages).toEqual([])
+    expect(bad.inputs).toEqual([])
+    const good = await prepareInputs([{ path: 'top.zip', file: new Blob([zip({ 'a-pkg.zip': pkg, 'x.txt': 'x' }) as BlobPart]) }])
+    expect(good.refused).toEqual([])
+    expect(good.packages.map((x) => x.path)).toEqual(['top.zip/a-pkg.zip'])
+    expect(good.inputs.map((x) => x.path)).toEqual(['top.zip/x.txt'])
+  })
   it('地图包不展开：.trpgsave 一律、改名成 .zip 的看包里有没有 trpg-manifest.json；专用工程包（.kmz）原样留给读取器', async () => {
     const pkg = zip({ 'trpg-manifest.json': '{}', 'maps/work.json': '{}' })
     const out = await prepareInputs([

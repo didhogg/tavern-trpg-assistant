@@ -106,29 +106,32 @@ export async function prepareInputs(list: readonly ImportInput[], opts: { limits
     if (!isPlainZipName(name) || !(await isZipBlob(blob))) { out.inputs.push(input); continue } // 扩展名是 .zip 但不是压缩包：当普通文件交给识别（会如实写不认识）
     const r = await expandNested({ path: input.path, file: blob }, 1)
     if (r === 'package') { out.packages.push(input); continue }
-    if (r.ok) { out.inputs.push(...r.files); out.archives.push({ path: input.path, entries: r.files.length }) } else out.refused.push({ path: input.path, reason: r.refusal.message, code: r.refusal.code })
+    if (r.ok) { out.inputs.push(...r.files); out.packages.push(...r.packages); out.archives.push({ path: input.path, entries: r.files.length }) } else out.refused.push({ path: input.path, reason: r.refusal.message, code: r.refusal.code })
   }
   return out
 
-  async function expandNested(input: { path: string; file: Blob }, depth: number): Promise<'package' | { ok: true; files: ImportInput[] } | { ok: false; refusal: Refusal }> {
+  async function expandNested(input: { path: string; file: Blob }, depth: number): Promise<'package' | { ok: true; files: ImportInput[]; packages: ImportInput[] } | { ok: false; refusal: Refusal }> {
     const seen = await inspectZip(input.file, limits)
     if (!seen.ok) return seen
     if (seen.listing.entries.some((x) => x.path === PACKAGE_MANIFEST)) return 'package'
     const got = await expandZip(input.file, `${input.path}/`, { limits, ...(opts.signal ? { signal: opts.signal } : {}), onProgress: (d, t) => opts.onStep?.(input.path, d, t) })
     if (!got.ok) return got
+    // 里面的地图包先记在这一层的局部清单里：整个外层包成功才并入总清单；外层被拒收，里面的地图包不能留在候选里
     const files: ImportInput[] = []
+    const packages: ImportInput[] = []
     for (const f of got.files) {
       // 压缩包里再套一层普通压缩包：同样展开，层数有限
       if (isPlainZipName(f.path) && await isZipBlob(f.blob)) {
         if (depth + 1 > limits.depth) return { ok: false, refusal: { code: 'too-deep', message: '压缩包套得太深，整个包没有展开' } }
         const inner = await expandNested({ path: f.path, file: f.blob }, depth + 1)
-        if (inner === 'package') { out.packages.push({ path: f.path, file: f.blob }); continue }
+        if (inner === 'package') { packages.push({ path: f.path, file: f.blob }); continue }
         if (!inner.ok) return inner
         files.push(...inner.files)
+        packages.push(...inner.packages)
         continue
       }
       files.push({ path: f.path, file: f.blob })
     }
-    return { ok: true, files }
+    return { ok: true, files, packages }
   }
 }
