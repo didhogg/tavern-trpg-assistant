@@ -19,6 +19,8 @@ export interface CategoryDef {
   match?: readonly string[]
   /** 内置包自带分类整类映射到这个分类（如 Phosphor 的 games → 游戏与娱乐）。 */
   native?: readonly string[]
+  /** 名字词序自由的包（Game-icons）里，名字中任一个词等于它就算。 */
+  words?: readonly string[]
 }
 
 /** 一个规则体系的素材登记（rules/system-modules.ts 的体系登记里写；family = 体系编号如 dnd5e）。 */
@@ -42,49 +44,51 @@ export interface SystemAssets {
 
 // ───────── 通用默认分类 ─────────
 /**
- * 地图图标的 18 个互斥内容分类（设计 §R8.1；一个图标只落一组，不重复）：1–7 地图常用组在前，8–18 其余内容，品牌标志最末。
- *   落位四步（placeIcon，全靠这张登记表，不逐个图标手写）：
- *     ① 1–7 组按 match 关键词整词匹配，按组序命中第一组；② 没命中的，按内置包自带分类整类映射（native，多分类的图标取组序最靠前的）；
- *     ③ 内置包没有自带分类、但有英文标签的（如以后的 Game-icons），按 8–18 组的 match 关键词整词匹配；④ 都没命中 = 不进任何组（未分类）。
- *   整词匹配：图标名 = 关键词，或以「关键词-」开头（名字是名词在前，如 tree-palm 属于 tree；computer-tower 不属于 tower）；英文标签整条等于关键词。绝不做子串匹配。
- *   1–7 组的关键词参照 Foundry JournalEntry.noteIcons 的概念，不复制图形；8–18 组的 match 暂空——等 Game-icons 标签来源报批通过后再补。
+ * 地图图标的 18 个互斥内容分类（设计 §R8.1；一个图标只落一组，不重复）。落位优先级（驾驶员 12-19 批准的修正，placeIcon）：
+ *   ① 用户自己指定的分类（用户改动差别，不在这里）→ ② 名称 / 语义关键词 / 官方标签（本表 match、words，按组序命中第一组）
+ *   → ③ 资源包自带分类的整类映射（native，只留内容单一、可靠的分类）→ ④ 没有可靠依据 = 未分类（不硬塞）。
+ *   match：图标名 = 关键词、或以「关键词-」开头（名词在前的包，如 Phosphor：computer-tower 不会因为含 tower 进建筑），或官方英文标签整条相等。
+ *   words：名字里任一个词等于它（名字词序自由的包，如 Game-icons：stone-tower、crossed-swords）；名词在前的包不用，免得 shield-check 这种安全图标进武器。
+ *   一律整词，不做子串匹配。关键词参照 Foundry JournalEntry.noteIcons 的概念，不复制图形；全按登记表批量落位，不逐个图标处理。
  */
 export const ICON_GROUPS: readonly CategoryDef[] = [
-  { id: 'settlement', name: '城镇与聚落', match: ['city', 'town', 'village', 'house', 'houses', 'buildings', 'castle', 'tent', 'campfire'] },
-  { id: 'building', name: '建筑与设施', match: ['building', 'bank', 'church', 'mosque', 'synagogue', 'barn', 'factory', 'warehouse', 'storefront', 'lighthouse', 'tower', 'temple', 'door'] },
-  { id: 'terrain', name: '自然与地形', match: ['mountains', 'tree', 'trees', 'plant', 'leaf', 'flower', 'cactus', 'waves', 'water', 'drop', 'island', 'cloud', 'sun', 'moon', 'snowflake', 'volcano'], native: ['nature', 'weather'] },
-  { id: 'route', name: '道路与通行', match: ['road', 'bridge', 'path', 'signpost', 'compass', 'map-trifold', 'boat', 'sailboat', 'horse', 'train', 'cart', 'car', 'airplane'], native: ['maps & travel'] },
-  { id: 'explore', name: '探索与冒险', match: ['flag', 'map-pin', 'target', 'binoculars', 'treasure', 'key', 'scroll', 'book', 'books', 'backpack', 'lantern'] },
-  { id: 'danger', name: '危险与事件', match: ['warning', 'skull', 'bomb', 'fire', 'lightning', 'siren', 'prohibit', 'trap', 'biohazard', 'radioactive'] },
-  { id: 'people', name: '人物与生物', match: ['user', 'users', 'person', 'baby', 'paw-print', 'bird', 'cat', 'dog', 'fish', 'bug', 'butterfly', 'ghost', 'alien', 'robot'], native: ['people'] },
-  { id: 'weapon', name: '武器与战斗' },
-  { id: 'magic', name: '魔法与符号' },
-  { id: 'item', name: '物品与道具', native: ['objects'] },
-  { id: 'game', name: '游戏与娱乐', native: ['games'] },
-  { id: 'money', name: '钱财与商业', native: ['finances', 'commerce'] },
-  { id: 'health', name: '健康与医疗', native: ['health & wellness'] },
-  { id: 'comms', name: '通讯与媒体', native: ['communications', 'media'] },
-  { id: 'writing', name: '文书与创作', native: ['office', 'editor', 'design'] },
-  { id: 'device', name: '设备与技术', native: ['system', 'technology & development'] },
-  { id: 'arrow', name: '箭头与方向', native: ['arrows'] },
-  { id: 'brand', name: '品牌标志', native: ['brands'] },
+  { id: 'settlement', name: '城镇与聚落', match: ['city', 'town', 'village', 'house', 'houses', 'buildings', 'castle', 'tent', 'campfire', 'tipi', 'windmill'], words: ['city', 'town', 'village', 'castle', 'fortress', 'citadel', 'tent', 'campfire', 'camp', 'palace', 'cabin', 'hut', 'houses', 'watchtower', 'house', 'home', 'village-hall'] },
+  { id: 'building', name: '建筑与设施', match: ['building', 'bank', 'church', 'mosque', 'synagogue', 'barn', 'factory', 'warehouse', 'storefront', 'lighthouse', 'tower', 'temple', 'door', 'hospital', 'garage'], words: ['tower', 'temple', 'church', 'door', 'gate', 'portcullis', 'fountain', 'well', 'bridge-gate', 'altar', 'tomb', 'tombstone', 'pyramid', 'lighthouse', 'windmill', 'barn', 'forge', 'anvil', 'stable', 'shop', 'tavern', 'prison', 'dungeon', 'ruins', 'obelisk', 'colosseum', 'stairs', 'ladder', 'wall', 'walls', 'fence', 'fort', 'ruin', 'monument', 'statue'] },
+  { id: 'terrain', name: '自然与地形', match: ['mountains', 'tree', 'trees', 'plant', 'leaf', 'flower', 'cactus', 'waves', 'water', 'drop', 'island', 'cloud', 'sun', 'moon', 'snowflake', 'volcano'], words: ['mountain', 'mountains', 'tree', 'trees', 'forest', 'leaf', 'flower', 'cactus', 'wave', 'waves', 'water', 'island', 'cloud', 'sun', 'moon', 'snow', 'snowflake', 'volcano', 'cave', 'river', 'lake', 'desert', 'swamp', 'rock', 'stone', 'grass', 'oak', 'pine', 'palm', 'mushroom', 'hill', 'cliff', 'beach', 'waterfall', 'star', 'rainbow', 'wind', 'tornado', 'tsunami', 'meteor', 'comet', 'planet', 'earth', 'sea', 'ocean', 'ice', 'frozen', 'sand', 'dust', 'mud', 'coral', 'seaweed', 'branch', 'branches', 'vine', 'wood-log', 'bamboo'] },
+  { id: 'route', name: '道路与通行', match: ['road', 'bridge', 'path', 'signpost', 'compass', 'map-trifold', 'boat', 'sailboat', 'horse', 'train', 'cart', 'car', 'airplane', 'bus', 'bicycle', 'ambulance'], words: ['road', 'bridge', 'path', 'signpost', 'compass', 'boat', 'ship', 'sailboat', 'galleon', 'horse', 'cart', 'carriage', 'wagon', 'train', 'anchor', 'raft', 'canoe', 'sled', 'caravan', 'crossroad', 'crossroads', 'milestone', 'paved', 'truck', 'traffic', 'road-sign', 'sign-post', 'trail', 'footprint', 'footprints', 'bus', 'taxi', 'subway', 'tram', 'plane', 'airplane', 'rocket-ship', 'ufo'] },
+  { id: 'explore', name: '探索与冒险', match: ['flag', 'map-pin', 'target', 'binoculars', 'treasure', 'key', 'scroll', 'book', 'books', 'backpack', 'lantern'], words: ['flag', 'banner', 'treasure', 'chest', 'key', 'keys', 'scroll', 'map', 'telescope', 'binoculars', 'backpack', 'lantern', 'torch', 'compass-rose', 'quest', 'trophy', 'coin-pouch', 'treasure-map', 'spyglass', 'meeple', 'target', 'bullseye', 'finish', 'start', 'goal', 'journey', 'quest-scroll', 'hourglass-quest'] },
+  { id: 'danger', name: '危险与事件', match: ['warning', 'skull', 'bomb', 'fire', 'lightning', 'siren', 'prohibit', 'trap', 'biohazard', 'radioactive', 'flame', 'fallout-shelter'], words: ['skull', 'skulls', 'bomb', 'fire', 'flame', 'lightning', 'trap', 'danger', 'poison', 'skeleton', 'bones', 'death', 'grave', 'explosion', 'acid', 'spikes', 'skull-crossed-bones', 'cursed', 'curse', 'warning', 'blood', 'bleeding', 'bolt', 'burning', 'explosive', 'nuclear', 'radioactive', 'toxic', 'virus', 'wound', 'wounded', 'shock', 'electric-shock', 'spiky', 'thorny', 'spikes', 'falling'] },
+  { id: 'people', name: '人物与生物', match: ['user', 'users', 'person', 'baby', 'paw-print', 'bird', 'cat', 'dog', 'fish', 'bug', 'butterfly', 'ghost', 'alien', 'robot', 'detective'], words: ['dragon', 'wolf', 'bear', 'horse-head', 'bird', 'cat', 'dog', 'fish', 'snake', 'spider', 'bat', 'rat', 'ghost', 'goblin', 'orc', 'elf', 'dwarf', 'knight', 'wizard', 'witch', 'king', 'queen', 'monk', 'ninja', 'pirate', 'viking', 'soldier', 'archer', 'person', 'people', 'human', 'face', 'head', 'beast', 'monster', 'demon', 'angel', 'vampire', 'zombie', 'troll', 'giant', 'unicorn', 'griffin', 'phoenix', 'kraken', 'hydra', 'lizard', 'frog', 'owl', 'eagle', 'raven', 'crow', 'lion', 'tiger', 'boar', 'deer', 'fox', 'rabbit', 'cow', 'pig', 'sheep', 'goat', 'insect', 'ant', 'bee', 'scorpion', 'crab', 'octopus', 'squid', 'shark', 'whale', 'dinosaur', 'skeleton-warrior', 'barbarian', 'druid', 'cleric', 'rogue', 'bard', 'paladin', 'assassin', 'thief', 'jester', 'gnome', 'halfling', 'centaur', 'mermaid', 'minotaur', 'golem', 'imp', 'wraith', 'lich', 'mummy', 'werewolf', 'yeti', 'wing', 'wings', 'tentacle', 'tentacles', 'claw', 'egg', 'eggs', 'eye-monster', 'beetle', 'worm', 'hive', 'mouth', 'tail', 'paw', 'bull', 'mouse', 'dove', 'chicken', 'bone', 'fighter', 'man', 'body', 'dress-person'], native: ['people'] },
+  { id: 'weapon', name: '武器与战斗', match: ['sword', 'axe', 'bow', 'crossbow', 'dagger', 'knife', 'spear', 'helmet', 'baseball-bat', 'boxing-glove'], words: ['sword', 'swords', 'broadsword', 'longsword', 'shortsword', 'saber', 'sabre', 'scimitar', 'rapier', 'katana', 'dagger', 'knife', 'axe', 'battleaxe', 'hatchet', 'bow', 'crossbow', 'arrow', 'arrows', 'quiver', 'spear', 'javelin', 'lance', 'halberd', 'pike', 'trident', 'mace', 'flail', 'hammer', 'warhammer', 'club', 'staff-weapon', 'whip', 'scythe', 'sickle', 'shield', 'armor', 'armour', 'helmet', 'gauntlet', 'gauntlets', 'breastplate', 'cannon', 'catapult', 'ballista', 'gun', 'pistol', 'rifle', 'musket', 'shotgun', 'bullet', 'bullets', 'grenade', 'sling', 'shuriken', 'nunchaku', 'boomerang', 'claws', 'fangs', 'battle', 'war', 'combat', 'duel', 'fist', 'punch', 'kick', 'slash', 'stab', 'pierce', 'parry', 'riposte', 'tank', 'rocket', 'missile', 'laser', 'blade', 'blades', 'spiked', 'helm', 'heavy-armor', 'strike', 'striking', 'bolas', 'ram', 'shot', 'target-practice', 'burning-blade', 'crossed'] },
+  { id: 'magic', name: '魔法与符号', match: ['pentagram', 'sparkle', 'magic-wand', 'wand', 'crystal-ball', 'moon-stars', 'hexagon'], words: ['magic', 'magical', 'spell', 'rune', 'runes', 'wand', 'staff', 'orb', 'crystal', 'gem', 'amulet', 'talisman', 'potion', 'elixir', 'cauldron', 'grimoire', 'spellbook', 'pentacle', 'pentagram', 'sigil', 'glyph', 'ankh', 'yin', 'yang', 'triquetra', 'ritual', 'summon', 'summoning', 'sorcerer', 'sorcery', 'wizard-staff', 'enchanted', 'enchantment', 'curse-symbol', 'aura', 'halo', 'sparkles', 'sparkle', 'mystic', 'arcane', 'divine', 'holy', 'cross', 'ouroboros', 'all-seeing-eye', 'third-eye', 'portal', 'vortex', 'swirl', 'rune-stone', 'crown', 'ring', 'scepter', 'sceptre', 'mirror', 'tarot', 'eye', 'eyes', 'light', 'lights', 'glowing', 'shining', 'star-sparkle', 'hex', 'hexagram', 'pentacle', 'zodiac', 'astrolabe', 'sun-moon', 'moon-phase', 'spiral-magic', 'soul', 'spirit', 'mana', 'spellcaster'] },
+  { id: 'item', name: '物品与道具', match: ['food', 'fruit', 'vegetable', 'groceries', 'drink', 'drinks', 'beverage', 'beverages', 'alcohol', 'cooking', 'cuisine', 'restaurant', 'dessert', 'snack', 'bread', 'cookie', 'cake', 'beer-bottle', 'beer-stein', 'wine', 'coffee', 'cheese', 'hamburger', 'pizza', 'fork-knife', 'cooking-pot', 'bowl-food', 'brandy', 'champagne', 'cheers', 'cup', 'bag', 'backpack', 'basket', 'bell', 'bottle', 'candle', 'lamp'], words: ['bread', 'cake', 'cheese', 'meat', 'apple', 'beer', 'wine', 'mug', 'cup', 'bottle', 'flask', 'food', 'drink', 'barrel', 'bag', 'sack', 'basket', 'bell', 'candle', 'lamp', 'rope', 'chain', 'box', 'crate', 'chest', 'book', 'books', 'paper', 'letter', 'parchment', 'bandage', 'tool', 'tools', 'pickaxe', 'shovel', 'saw', 'hook', 'pot', 'pan', 'spoon', 'fork', 'plate', 'bowl', 'jug', 'jar', 'vase', 'dice', 'torch', 'tent-kit', 'coin', 'coins', 'gold', 'gems', 'jewel', 'necklace', 'clothes', 'boots', 'boot', 'hat', 'cloak', 'robe', 'gloves', 'belt', 'pouch', 'purse', 'key-ring', 'lock', 'padlock', 'clock', 'hourglass', 'compass', 'telescope', 'spyglass', 'lantern', 'brazier', 'brick', 'bucket', 'wood', 'wooden', 'glass', 'glasses', 'needle', 'knot', 'pin', 'cage', 'pipe', 'chair', 'table', 'medal', 'soap', 'pile', 'banana', 'orange', 'chicken-leg', 'fishing', 'tube', 'can', 'cup-tea', 'kitchen', 'shoes', 'jacket', 'shirt', 'dress', 'suit', 'cap', 'hat-wizard', 'ball', 'bowling', 'egg-cooked'], native: ['objects'] },
+  { id: 'game', name: '游戏与娱乐', match: ['dice-five', 'dice-six', 'dice-four', 'dice-three', 'dice-two', 'dice-one', 'poker-chip', 'puzzle-piece', 'checkerboard', 'spade', 'club', 'diamond', 'heart', 'cards', 'game-controller'], words: ['dice', 'die', 'cards', 'card', 'chess', 'pawn', 'rook', 'bishop', 'game', 'puzzle', 'joker', 'domino', 'dominoes', 'roulette', 'lottery', 'music', 'drum', 'flute', 'lute', 'harp', 'horn', 'trumpet', 'violin', 'guitar', 'piano', 'mask', 'theater', 'theatre', 'party', 'toy', 'balloon', 'gift', 'ticket', 'meeple', 'player', 'bowling', 'podium', 'ball-game', 'soccer', 'football', 'basketball', 'baseball', 'golf', 'tennis', 'video-game', 'arcade', 'joystick'], native: ['games'] },
+  { id: 'money', name: '钱财与商业', match: ['coin', 'coins', 'money', 'wallet', 'credit-card', 'currency-dollar', 'bank', 'receipt', 'shopping-cart', 'shopping-bag', 'storefront', 'tag', 'barcode', 'scales'], words: ['money', 'coin', 'coins', 'gold', 'treasury', 'wallet', 'purse', 'bank', 'trade', 'trading', 'market', 'merchant', 'price', 'scales', 'cash', 'bill', 'bills', 'banknote', 'receive-money', 'pay-money', 'bribe'], native: ['finances', 'commerce'] },
+  { id: 'health', name: '健康与医疗', match: ['heart', 'heartbeat', 'pill', 'syringe', 'first-aid', 'first-aid-kit', 'stethoscope', 'bandaids', 'virus', 'tooth', 'thermometer'], words: ['health', 'heal', 'healing', 'medical', 'medicine', 'first-aid', 'bandage', 'syringe', 'pill', 'pills', 'herbs', 'herb', 'remedy', 'cure', 'lungs', 'heart', 'heartbeat', 'organ', 'brain', 'stethoscope', 'thermometer', 'hospital', 'doctor', 'nurse', 'plague'], native: ['health & wellness'] },
+  { id: 'comms', name: '通讯与媒体', match: ['chat', 'envelope', 'phone', 'megaphone', 'broadcast', 'newspaper', 'camera', 'video-camera', 'microphone', 'radio', 'television', 'speaker-high', 'rss', 'at', 'share', 'bell-ringing'], words: ['message', 'messages', 'chat', 'letter-mail', 'mail', 'envelope', 'phone', 'telephone', 'megaphone', 'broadcast', 'newspaper', 'camera', 'microphone', 'radio', 'speaker', 'rss', 'signal', 'antenna', 'pigeon-message', 'speech', 'talk', 'talking', 'conversation', 'whisper', 'shout'], native: ['communications', 'media'] },
+  { id: 'writing', name: '文书与创作', match: ['pencil', 'pen', 'pen-nib', 'notebook', 'note', 'notepad', 'file', 'file-text', 'article', 'clipboard', 'folder', 'paint-brush', 'palette', 'text-aa', 'highlighter', 'eraser', 'stamp', 'certificate', 'books'], words: ['pen', 'pencil', 'quill', 'ink', 'inkwell', 'notebook', 'note', 'notes', 'paper', 'papers', 'page', 'document', 'documents', 'file', 'clipboard', 'folder', 'brush', 'palette', 'paint', 'canvas', 'stamp', 'seal', 'certificate', 'diploma', 'contract', 'edit', 'write', 'writing', 'draw', 'drawing', 'sketch', 'calligraphy', 'text', 'typewriter'], native: ['office', 'editor', 'design'] },
+  { id: 'device', name: '设备与技术', match: ['gear', 'gear-six', 'wrench', 'screwdriver', 'cpu', 'computer-tower', 'desktop', 'laptop', 'monitor', 'hard-drive', 'battery', 'plug', 'plugs', 'wifi', 'bluetooth', 'usb', 'database', 'code', 'terminal', 'cloud-arrow-up', 'cloud-arrow-down'], words: ['gear', 'gears', 'cog', 'cogs', 'cogwheel', 'wrench', 'screwdriver', 'computer', 'laptop', 'monitor', 'chip', 'circuit', 'battery', 'plug', 'robot-arm', 'engine', 'machine', 'mechanism', 'mechanical', 'steam', 'lever', 'switch', 'button', 'power', 'electric', 'electricity', 'generator', 'drone', 'satellite', 'radar', 'sensor', 'tesla', 'coil', 'magnet', 'magnetic', 'electrical', 'drill', 'cube', 'wheel', 'disc', 'glider', 'tap', 'pipe-valve', 'valve', 'telescope-tech', 'laser-tech', 'nuclear-plant', 'pump', 'tank-fuel', 'oil', 'fuel', 'crane', 'piston', 'conveyor'], native: ['system', 'technology & development'] },
+  { id: 'arrow', name: '箭头与方向', match: ['arrow', 'arrows', 'caret', 'chevron', 'compass-tool', 'navigation-arrow', 'cursor', 'direction', 'directions'], words: ['direction', 'directions', 'north', 'south', 'east', 'west', 'up', 'down', 'left', 'right', 'forward', 'backward', 'turn', 'u-turn', 'spiral', 'rotate'], native: ['arrows'] },
+  { id: 'brand', name: '品牌标志', match: [], native: ['brands'] },
 ]
-/** 内置图标的最小形状（名字 + 包自带分类 + 英文标签）。 */
-export interface IconFacts { name: string; categories: readonly string[]; tags: readonly string[] }
+
+/** 内置图标的最小形状（名字 + 包自带分类 + 英文标签）。match = 名字是否名词在前（Phosphor）；any = 名字词序自由（Game-icons）。 */
+export interface IconFacts { name: string; categories: readonly string[]; tags: readonly string[]; naming?: 'head' | 'any' }
 const norm = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, '-')
-/** 整词匹配：名字 = 关键词，或以「关键词-」开头；英文标签整条等于关键词。 */
+/** 整词匹配：名字 = 关键词，或以「关键词-」开头；官方英文标签整条等于关键词。 */
 export function matchesKeyword(icon: Pick<IconFacts, 'name' | 'tags'>, kw: string): boolean {
   const n = norm(icon.name)
   return n === kw || n.startsWith(`${kw}-`) || icon.tags.some((t) => norm(t) === kw)
 }
-/** 一个内置图标落在哪一组（组编号）；没有 = 未分类。 */
+/** 名字里任一个词（或连续的几个词）等于关键词。 */
+const hasWord = (name: string, w: string): boolean => `-${norm(name)}-`.includes(`-${w}-`)
+/** 一个内置图标落在哪一组（组编号）；没有可靠依据 = null（未分类）。 */
 export function placeIcon(icon: IconFacts): string | null {
-  for (const g of ICON_GROUPS.slice(0, 7)) if (g.match?.some((kw) => matchesKeyword(icon, kw))) return g.id
-  if (icon.categories.length) {
-    for (const g of ICON_GROUPS) if ((g.native ?? []).some((c) => icon.categories.includes(c))) return g.id
-    return null
+  for (const g of ICON_GROUPS) {
+    if (g.match?.some((kw) => matchesKeyword(icon, kw))) return g.id
+    if (icon.naming === 'any' && g.words?.some((w) => hasWord(icon.name, w))) return g.id
   }
-  for (const g of ICON_GROUPS.slice(7)) if (g.match?.some((kw) => matchesKeyword(icon, kw))) return g.id
+  for (const g of ICON_GROUPS) if ((g.native ?? []).some((c) => icon.categories.includes(c))) return g.id
   return null
 }
 const AUDIO: readonly CategoryDef[] = [

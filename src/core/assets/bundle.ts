@@ -1,6 +1,7 @@
 // 素材库的导出 / 导入（A08 旁的 §11.6）：复用存档导出的整套打包（.zip + 说明文件 + blobs/<哈希> + 哈希校验），不另造包格式。
 //   文件里：assets/cards.json（素材卡）、assets/categories.json（用户自建 / 改过的分类行）、blobs/<哈希>（本机文件）；说明文件 format = 'trpg-assets'。
 //   完整备份里放同样的两个 JSON（assets/ 目录）+ 同一个 blobs/，导入走同一套冲突规则。
+//   内置图标不打包原始 SVG，只带用户对它们的改动差别（assets/builtin-diffs.json：改名 / 挪分类 / 设置 / 已删除），对方插件自带同样的图标。
 //   在线 / 资料库素材只带网址和出处，不带离线副本（缓存，对方打开时重新取）；本机素材带原件。
 //   冲突按「同一张卡」（卡片编号）判断，不按同一个文件；两张卡用同一文件不算冲突。默认「两张都留」。整批原子：失败整批退回。
 import { sha256Hex } from '../hash'
@@ -13,6 +14,7 @@ import { readJson, readZip, writeZip, type ZipFiles } from '../files/zip'
 import { FORMAT_VERSION } from '../../schemas/common'
 import { normalizeCard, type AssetCard, type AssetCategory } from './records'
 import { useDef } from './registry/uses'
+import { BuiltinDiffStore, type DiffMap } from './builtin/diffs'
 
 export type ExportRange =
   | { type: 'all' }
@@ -53,19 +55,31 @@ export async function estimateAssetExport(db: TrpgDatabase, opts: AssetExportOpt
 }
 
 /** 备份 / 素材文件共用：把要带的卡片、分类整理成「放进 zip 的文件」，并交回涉及的文件哈希（调用方去 blobs 里取）。 */
-export async function assetFilesFor(db: TrpgDatabase, opts: AssetExportOptions): Promise<{ files: Record<string, string>; cards: AssetCard[]; categories: AssetCategory[] }> {
+async function pickDiffs(db: TrpgDatabase, range: ExportRange): Promise<DiffMap> {
+  const all = (await db.getMeta<DiffMap>('assets.builtinDiffs')) ?? {}
+  switch (range.type) {
+    case 'all': return all
+    case 'use': return range.use === 'icon' ? all : {}
+    case 'category': return range.use === 'icon' ? Object.fromEntries(Object.entries(all).filter(([, d]) => d.category === range.category)) : {}
+    case 'ids': return Object.fromEntries(Object.entries(all).filter(([id]) => range.ids.includes(id)))
+  }
+}
+
+export async function assetFilesFor(db: TrpgDatabase, opts: AssetExportOptions): Promise<{ files: Record<string, string>; cards: AssetCard[]; categories: AssetCategory[]; builtinDiffs: DiffMap }> {
   const picked = await pickCards(db, opts.range)
+  const builtinDiffs = await pickDiffs(db, opts.range)
   const cards = picked.map((c) => cardForExport(c, opts.withFiles))
   const uses = new Set(cards.flatMap((c) => c.uses.map((u) => u.use)))
+  if (Object.keys(builtinDiffs).length) uses.add('icon') // 内置图标的差别指向地图图标的分类
   const wantCats = opts.withCategories ? (await db.assetCategories.toArray()).filter((r) => uses.has(r.use)) : []
-  return { files: { 'assets/cards.json': JSON.stringify(cards), 'assets/categories.json': JSON.stringify(wantCats) }, cards, categories: wantCats }
+  return { files: { 'assets/cards.json': JSON.stringify(cards), 'assets/categories.json': JSON.stringify(wantCats), ...(Object.keys(builtinDiffs).length ? { 'assets/builtin-diffs.json': JSON.stringify(builtinDiffs) } : {}) }, cards, categories: wantCats, builtinDiffs }
 }
 
 const stamp = (ms: number): string => { const d = new Date(ms); return `${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}` }
 
 export async function exportAssetBundle(deps: { db: TrpgDatabase; now: () => number; appVersion: string }, opts: AssetExportOptions): Promise<{ bytes: Uint8Array; filename: string; count: number }> {
-  const { files, cards } = await assetFilesFor(deps.db, opts)
-  if (!cards.length) throw new TrpgError('E_NOT_FOUND', '没有可以导出的素材')
+  const { files, cards, builtinDiffs } = await assetFilesFor(deps.db, opts)
+  if (!cards.length && !Object.keys(builtinDiffs).length) throw new TrpgError('E_NOT_FOUND', '没有可以导出的素材')
   const out: Record<string, Uint8Array | string> = { ...files }
   for (const h of new Set(cards.map((c) => assetHashOf(c.file?.src)).filter((x): x is string => !!x))) {
     const blob = await deps.db.blobs.get(h)
@@ -79,6 +93,8 @@ export async function exportAssetBundle(deps: { db: TrpgDatabase; now: () => num
 export interface ParsedAssets {
   cards: AssetCard[]
   categories: AssetCategory[]
+  /** 对内置图标的改动差别。 */
+  builtinDiffs: DiffMap
   blobs: Map<string, Uint8Array>
   /** 记录读不懂、不会导入的素材。 */
   invalid: Array<{ name: string; why: string }>
@@ -130,7 +146,9 @@ export function parseAssetFiles(files: ZipFiles): ParsedAssets {
     try { assertImage(hash, content) } catch { brokenFiles.add(hash); continue }
     blobs.set(hash, content)
   }
-  return { cards, categories, blobs, invalid, brokenFiles }
+  const rawDiffs = readJson(files, 'assets/builtin-diffs.json')
+  const builtinDiffs: DiffMap = isObject(rawDiffs) ? Object.fromEntries(Object.entries(rawDiffs).filter(([id, d]) => id.startsWith('builtin:') && isObject(d)).map(([id, d]) => [id, d as DiffMap[string]])) : {}
+  return { cards, categories, builtinDiffs, blobs, invalid, brokenFiles }
 }
 
 /** 读一个素材导出文件。 */
@@ -193,37 +211,46 @@ export async function previewAssetImport(db: TrpgDatabase, p: ParsedAssets): Pro
 }
 
 /** 分类对应：默认分类编号到处一样，原样用；用户自建的，同用途同路径同名合并到已有的，其余新建（编号被占了换新编号）。 */
+const isDefaultId = (id: string): boolean => id.startsWith('default:') || id.startsWith('sys:')
 async function mapCategories(db: TrpgDatabase, p: ParsedAssets, write: boolean, newId: () => string = () => crypto.randomUUID()): Promise<{ map: Map<string, string>; created: AssetCategory[] }> {
   const local = await db.assetCategories.toArray()
   const map = new Map<string, string>()
   const created: AssetCategory[] = []
-  const incoming = p.categories.filter((r) => !r.id.startsWith('default:'))
-  const mains = incoming.filter((r) => !r.parent).concat(incoming.filter((r) => r.parent))
-  for (const r of mains) {
-    const parentId = r.parent ? (r.parent.startsWith('default:') ? r.parent : map.get(r.parent) ?? null) : null
-    if (r.parent && !parentId) continue
-    const same = local.concat(created).find((x) => x.use === r.use && x.name === r.name && x.parent === parentId)
-    if (same) { map.set(r.id, same.id); continue }
-    const id = local.some((x) => x.id === r.id) || created.some((x) => x.id === r.id) ? newId() : r.id
-    map.set(r.id, id)
-    created.push({ ...r, id, parent: parentId })
+  // 默认分类（编号到处一样）的改动行：本机没有这一行才补（本机已经改过的以本机为准）；用户自建的：任意层，先上级后下级
+  for (const r of p.categories.filter((x) => isDefaultId(x.id))) {
+    if (!local.some((x) => x.id === r.id)) created.push({ ...r })
+  }
+  let pending = p.categories.filter((r) => !isDefaultId(r.id))
+  while (pending.length) {
+    const next: AssetCategory[] = []
+    for (const r of pending) {
+      const parentId = r.parent ? (isDefaultId(r.parent) ? r.parent : map.get(r.parent) ?? null) : null
+      if (r.parent && !parentId) { next.push(r); continue } // 上级还没处理，下一轮
+      const same = local.concat(created).find((x) => x.use === r.use && x.name === r.name && x.parent === parentId)
+      if (same) { map.set(r.id, same.id); continue }
+      const id = local.some((x) => x.id === r.id) || created.some((x) => x.id === r.id) ? newId() : r.id
+      map.set(r.id, id)
+      created.push({ ...r, id, parent: parentId })
+    }
+    if (next.length === pending.length) break // 上级在文件里找不到的：不导入这些分类（素材放到未分类）
+    pending = next
   }
   if (write) for (const row of created) await db.assetCategories.put(row)
   return { map, created }
 }
 
 export type Choice = 'both' | 'replace' | 'skip'
-export interface ImportOutcome { added: number; replaced: number; skipped: number; identical: number; broken: number; categories: number; /** 分类读不到、放到未分类的卡数。 */ uncategorized: number }
+export interface ImportOutcome { /** 补进来的内置图标改动差别条数。 */ builtinDiffs: number; added: number; replaced: number; skipped: number; identical: number; broken: number; categories: number; /** 分类读不到、放到未分类的卡数。 */ uncategorized: number }
 
 /** 导入：整批一个事务，任何一步失败整批退回。choices 按卡片编号；没写的用 fallback（默认「两张都留」）。 */
 export async function importAssetBundle(db: TrpgDatabase, p: ParsedAssets, o: { choices?: Record<string, Choice>; fallback?: Choice; now?: () => number; newId?: () => string } = {}): Promise<ImportOutcome> {
   const now = o.now ?? Date.now
   const newId = o.newId ?? (() => crypto.randomUUID())
   const broken = new Set(brokenCards(p).map((c) => c.id))
-  return db.transaction('rw', [db.blobs, db.assetCards, db.assetCategories], async () => {
+  return db.transaction('rw', [db.blobs, db.assetCards, db.assetCategories, db.meta], async () => {
     const { map } = await mapCategories(db, p, true, newId)
     const known = new Set((await db.assetCategories.toArray()).map((r) => r.id))
-    const out: ImportOutcome = { added: 0, replaced: 0, skipped: 0, identical: 0, broken: broken.size, categories: [...map.values()].length, uncategorized: 0 }
+    const out: ImportOutcome = { builtinDiffs: 0, added: 0, replaced: 0, skipped: 0, identical: 0, broken: broken.size, categories: [...map.values()].length, uncategorized: 0 }
     const used = new Set<string>()
     const prepared: Array<{ card: AssetCard }> = []
     for (const c of p.cards) {
@@ -239,7 +266,7 @@ export async function importAssetBundle(db: TrpgDatabase, p: ParsedAssets, o: { 
       let lost = false
       const uses = c.uses.map((u) => {
         if (!u.category) return u
-        const to = u.category.startsWith('default:') ? u.category : map.get(u.category) ?? (known.has(u.category) ? u.category : null)
+        const to = isDefaultId(u.category) ? u.category : map.get(u.category) ?? (known.has(u.category) ? u.category : null)
         if (!to) lost = true
         return { ...u, category: to }
       })
@@ -252,6 +279,7 @@ export async function importAssetBundle(db: TrpgDatabase, p: ParsedAssets, o: { 
       if (bytes && !(await db.blobs.get(h))) { const s = assertImage(h, bytes); await db.blobs.put({ hash: h, bytes, mime: s, size: bytes.length, createdAt: now() }) }
     }
     for (const x of prepared) await db.assetCards.put(x.card)
+    out.builtinDiffs = await new BuiltinDiffStore(db).merge(p.builtinDiffs, (c) => (!c ? c : isDefaultId(c) ? c : map.get(c) ?? (known.has(c) ? c : null)))
     return out
   })
 }

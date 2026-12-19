@@ -17,14 +17,14 @@
 | papaparse 5.7.1 | 读 CSV / TSV（UNIT 3） | MIT |
 | @dice-roller/rpg-dice-roller | 自由骰纯 JS 掷骰与公式解析引擎（支持骰池取舍、爆炸、重骰、成功数与 Fate 骰） | MIT |
 | tsx | 开发期直接运行 TypeScript 构建脚本（`tools/data/`） | MIT |
-| Phosphor Icons（Regular） | 界面图标，以内联 SVG 路径写入 `src/ui/kit/icons.ts`；素材库「内置」分区用 `@phosphor-icons/core` 的全部 Regular 图标（`src/core/assets/builtin/phosphor-regular.generated.ts`，懒加载，由 `npm run assets:phosphor` 生成） | MIT |
+| Phosphor Icons（Regular） | 界面图标，以内联 SVG 路径写入 `src/ui/kit/icons.ts`；素材库「内置」预置 `@phosphor-icons/core` 的全部 Regular 图标（`src/core/assets/builtin/phosphor-regular.generated.ts`，懒加载，由 `npm run assets:phosphor` 生成） | MIT |
 | Foundry dnd5e 6.1.0 | 2014 SRD 结构化字段的交叉校验、部分 uses/effects/activities | 系统代码 MIT；SRD 5.1 内容 CC BY 4.0 |
 | 5e-bits/5e-database | 2014 法术位/职业资源值的公开 API 对照，不导入 | MIT（底层 SRD OGL 1.0a） |
 | Open5e | 公开 SRD 数据对照，不导入 | 修改版 MIT（SRD OGL 1.0a） |
 | sharp | 开发期头像解码、缩放、灰度（`art:focus`） | Apache-2.0 |
 | @techstark/opencv-js | 开发期 token 模板匹配（`art:focus`） | Apache-2.0 |
 | smartcrop-sharp | 开发期头像画面重心裁切（`art:focus`） | MIT |
-| game-icons.net | 生物类型图标（`src/ui/kit/creatureIcons.ts`） | CC BY 3.0；作者：Lorc（beast-eye、flat-paw-print、flat-star、gear-hammer、dragon-head、flame-tunnel、fairy、daemon-skull、monster-grasp、goo-skull、flamed-leaf、crowned-skull、uncertainty）、Delapouite（giant、person） |
+| Game-icons（game-icons.net，官方仓库 game-icons/icons，提交 82d9488） | ① 素材库「内置」整包预置 4180 个图标（`src/core/assets/builtin/game-icons.generated.ts`，懒加载，由 `npm run assets:gameicons` 从官方仓库整包生成，每个图标的作者 = 官方仓库里它所在的作者文件夹）；② 生物类型图标（`src/ui/kit/creatureIcons.ts`） | CC BY 3.0（Viscious Speed、Zeromancer 为 CC0）；全部作者名单见 设置 › 关于 › 第三方资源与许可（来自官方 license.txt）；②的作者：Lorc（beast-eye、flat-paw-print、flat-star、gear-hammer、dragon-head、flame-tunnel、fairy、daemon-skull、monster-grasp、goo-skull、flamed-leaf、crowned-skull、uncertainty）、Delapouite（giant、person）。修改：去掉原图的黑色底方块，颜色改为跟随界面配色 |
 | js-yaml | 开发期把 dnd5e 作者 YAML 资料包原样转 JSON（`tools/vendor-kernel-data.mjs`） | MIT |
 | ajv 8.18.0 | 自制 JSON 结构校验：开发期把作者结构定义预编译成独立校验器（`tools/build-brew-validator.mjs`，P5 B-12），产物 `vendor/brew-schema/validator.js` 里带着它的两个运行时小函数 | MIT |
 | esbuild 0.28.2 | 开发期把上面的校验器压缩打包成单个文件 | MIT |

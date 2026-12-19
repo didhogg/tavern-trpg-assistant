@@ -187,10 +187,15 @@ describe('内置图标并入「我的素材 › 地图图标」：18 个互斥�
     expect(placeIcon({ name: 'computer-tower', categories: ['technology & development'], tags: ['desktop', 'pc'] })).toBe('device')
     expect(placeIcon({ name: 'tree-palm', categories: ['nature'], tags: [] })).toBe('terrain')
     expect(placeIcon({ name: 'treehouse-fake', categories: [], tags: [] })).toBeNull() // 子串不算
-    // Phosphor 原分类整类映射；多分类的取组序最靠前的；没有任何依据的 = 未分类
-    expect(placeIcon({ name: 'acorn', categories: ['finances', 'nature'], tags: [] })).toBe('terrain')
-    expect(placeIcon({ name: 'coin-x', categories: ['finances'], tags: [] })).toBe('money')
+    // 优先级：名称 / 官方标签 → 包自带分类整类映射 → 未分类。食品、酒水的官方标签先于「商业」整类映射
+    expect(placeIcon({ name: 'acorn', categories: ['finances', 'nature'], tags: ['savings', 'food', 'groceries'] })).toBe('item')
+    expect(placeIcon({ name: 'beer-bottle', categories: ['maps & travel'], tags: ['drinks'] })).toBe('item')
+    expect(placeIcon({ name: 'chart-x', categories: ['finances'], tags: [] })).toBe('money')
+    expect(placeIcon({ name: 'bed', categories: ['maps & travel'], tags: [] })).toBeNull() // 混合类不整类硬塞
     expect(placeIcon({ name: 'zzz', categories: [], tags: [] })).toBeNull()
+    // 名字词序自由的包（Game-icons）：名字里任一个词算；名词在前的包（Phosphor）不这样判，shield-check 不会进武器
+    expect(placeIcon({ name: 'crossed-swords', categories: [], tags: [], naming: 'any' })).toBe('weapon')
+    expect(placeIcon({ name: 'shield-check', categories: ['system'], tags: [], naming: 'head' })).toBe('device')
   })
   it('内置虚拟卡：来源写明内置；排序默认「最近加的」我加的严格排在内置前；来源筛、搜索、名称排序', async () => {
     await withDb(async (db) => {
@@ -217,9 +222,9 @@ describe('内置图标并入「我的素材 › 地图图标」：18 个互斥�
       const g1 = defaultCategoryId('icon', 'settlement')
       const g2 = defaultCategoryId('icon', 'building')
       const catalog = new AssetCatalog({ store: center.store, systems: systemAssetSpecs(), builtinOverlay: async () => new Map([['builtin:phosphor:castle-turret', { name: '我的城堡', category: g2 }], ['builtin:phosphor:house', { deleted: true }]]) })
-      const inG1 = (await catalog.query({ scope: 'mine', use: 'icon' }, `u:icon/c:${g1}`, { limit: 500 })).items.map((i) => i.name)
-      expect(inG1).not.toContain('castle-turret')
-      expect(inG1).not.toContain('house')
+      const inG1 = (await catalog.query({ scope: 'mine', use: 'icon' }, `u:icon/c:${g1}`, { limit: 500 })).items.map((i) => i.key)
+      expect(inG1).not.toContain('builtin:phosphor:castle-turret')
+      expect(inG1).not.toContain('builtin:phosphor:house')
       const inG2 = (await catalog.query({ scope: 'mine', use: 'icon' }, `u:icon/c:${g2}`, { limit: 500 })).items.map((i) => i.name)
       expect(inG2).toContain('我的城堡')
     })

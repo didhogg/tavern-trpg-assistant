@@ -20,7 +20,8 @@
     "clean:profiles": "node tests/e2e/library/clean-clones.mjs",
     "e2e:base": "node tests/e2e/library/make-base.mjs",
     "assets:formats": "node tools/build-file-formats.mjs",
-    "assets:phosphor": "node tools/build-phosphor-catalog.mjs"
+    "assets:phosphor": "node tools/build-phosphor-catalog.mjs",
+    "assets:gameicons": "node tools/build-gameicons-catalog.mjs"
   },
   "dependencies": {
     "@codemirror/lang-json": "^6.0.1",

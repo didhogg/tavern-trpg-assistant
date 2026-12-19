@@ -7,16 +7,20 @@ import { formatOf, type FormatId } from './registry/formats'
 import { acceptCheck, defaultSettings, useDef, type UseId } from './registry/uses'
 import { normalizeCard, type AssetCard, type AssetCategory } from './records'
 import { descendantsOf, type CategoryNode } from './registry/categories'
+import { BuiltinDiffStore, type DiffUndo } from './builtin/diffs'
 
-export interface Undo { cards: AssetCard[]; /** 改之前的分类行；absent = 改之前没有这一行（撤销时删掉）。 */ categories: Array<AssetCategory | { id: string; absent: true }> }
+export interface Undo { cards: AssetCard[]; /** 内置图标的差别（改之前的样子）。 */ builtin?: DiffUndo; /** 改之前的分类行；absent = 改之前没有这一行（撤销时删掉）。 */ categories: Array<AssetCategory | { id: string; absent: true }> }
 export interface Skipped { id: string; name: string; why: string }
 export interface BatchResult { changed: number; skipped: Skipped[]; undo: Undo }
 
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 const labelOf = (id: FormatId): string => formatOf(id).label
+/** 内置图标虚拟卡（builtin:<包>:<名>）：不在 assetCards 里，改动记进差别。 */
+export const isBuiltinCardId = (id: string): boolean => id.startsWith('builtin:')
 
 export class AssetManager {
-  constructor(private readonly db: TrpgDatabase, private readonly now: () => number = Date.now, private readonly newId: () => string = () => crypto.randomUUID()) {}
+  readonly diffs: BuiltinDiffStore
+  constructor(private readonly db: TrpgDatabase, private readonly now: () => number = Date.now, private readonly newId: () => string = () => crypto.randomUUID(), diffs?: BuiltinDiffStore) { this.diffs = diffs ?? new BuiltinDiffStore(db) }
 
   /** 批量改用途：加上某用途（带分类）/ 去掉某些用途。不合格式的卡跳过并写原因。 */
   async changeUses(ids: readonly string[], change: { add?: { use: UseId; category: string | null }; remove?: readonly string[] }): Promise<BatchResult> {
@@ -44,12 +48,18 @@ export class AssetManager {
     return { changed, skipped, undo: { cards: before, categories: [] } }
   }
 
-  /** 批量移到某用途的某个分类（null = 未分类）；没有这个用途的卡跳过。 */
+  /** 批量移到某用途的某个分类（null = 未分类）；没有这个用途的卡跳过。内置图标（虚拟卡）记进差别，不建卡。 */
   async moveToCategory(ids: readonly string[], use: string, category: string | null): Promise<BatchResult> {
     const skipped: Skipped[] = []
     const before: AssetCard[] = []
+    const builtinIds = ids.filter(isBuiltinCardId)
+    let builtin: DiffUndo | undefined
+    if (builtinIds.length) {
+      if (use === 'icon') builtin = await this.diffs.move(builtinIds, category)
+      else for (const id of builtinIds) skipped.push({ id, name: '', why: `内置图标只能用作地图图标` })
+    }
     await this.db.transaction('rw', this.db.assetCards, async () => {
-      for (const id of ids) {
+      for (const id of ids.filter((x) => !isBuiltinCardId(x))) {
         const cur = await this.db.assetCards.get(id)
         if (!cur) continue
         if (!cur.uses.some((u) => u.use === use)) { skipped.push({ id, name: cur.name, why: `没有「${useDef(use)?.label ?? use}」这个用途` }); continue }
@@ -58,7 +68,7 @@ export class AssetManager {
         await this.db.assetCards.put(normalizeCard(plain({ ...cur, uses: cur.uses.map((u) => (u.use === use ? { ...u, category } : u)), updatedAt: this.now() })))
       }
     })
-    return { changed: before.length, skipped, undo: { cards: before, categories: [] } }
+    return { changed: before.length + builtinIds.length - skipped.filter((x) => isBuiltinCardId(x.id)).length, skipped, undo: { cards: before, categories: [], ...(builtin ? { builtin } : {}) } }
   }
 
   /** 撤销：卡片和分类行原样放回。 */
@@ -67,6 +77,7 @@ export class AssetManager {
       for (const c of u.cards) await this.db.assetCards.put(normalizeCard(plain(c)))
       for (const r of u.categories) { if ('absent' in r) await this.db.assetCategories.delete(r.id); else await this.db.assetCategories.put(plain(r)) }
     })
+    if (u.builtin) await this.diffs.undo(u.builtin)
   }
 
   // ───────── 分类（任意层嵌套；设计 §R6）─────────

@@ -77,7 +77,7 @@ export class AssetCatalog {
     // 内置图标虚拟卡：只在「全部」和地图图标等内置服务的用途里出现；只看「我加的」时不用读
     const wantBuiltin = (f.use === 'all' || BUILTIN_USES.includes(f.use)) && f.source !== 'mine'
     const pack = wantBuiltin ? await builtinPack(this.deps.builtinOverlay).catch((e: unknown) => { console.warn('[trpg-assets] 内置图标没读出来（按没有处理）', e); return null }) : null
-    const cards = pack ? [...mineCards, ...pack.cards] : mineCards
+    let cards = mineCards
     const system = this.resolveSystem(f.system)
     const codeSet = f.codeSet ?? (await this.deps.library?.defaultCodeSet().catch(() => null)) ?? null
     const dynamic = await this.dynamicFor(system, codeSet)
@@ -86,7 +86,13 @@ export class AssetCatalog {
       const used = new Set(cards.flatMap((c) => c.uses.filter((x) => x.use === u.id && x.category).map((x) => x.category!)))
       nodes[u.id] = categoryNodes({ use: u.id, system, allSystems: this.deps.systems, dynamic, rows: await this.deps.store.categoriesOf(u.id), used })
     }
-    return { cards, nodes, canon: (id) => this.canon(id), ...(this.deps.missing ? { missing: await this.deps.missing(mineCards) } : {}), ...(pack ? { builtin: { svgOf: pack.svgOf, tagsOf: pack.tagsOf } } : {}) }
+    if (pack) {
+      // 内置图标所在的分类被删（隐藏）/ 不在了：显示在最近的还在的上级里（没有 = 未分类）——不为几千个图标逐个改记录，恢复分类后自然回到原处
+      const byId = new Map((nodes.icon ?? []).map((n) => [n.id, n]))
+      const resolve = (c: string | null): string | null => { const seen = new Set<string>(); let cur = c; while (cur && !seen.has(cur)) { seen.add(cur); const n = byId.get(cur); if (!n) return null; if (!n.hidden) return cur; cur = n.parent } return null }
+      cards = [...mineCards, ...pack.cards.map((c) => ({ ...c, uses: c.uses.map((u) => ({ ...u, category: resolve(this.canon(u.category)) })) }))]
+    }
+    return { cards, nodes, canon: (id) => this.canon(id), ...(this.deps.missing ? { missing: await this.deps.missing(mineCards) } : {}), ...(pack ? { builtin: { svgOf: pack.svgOf, tagsOf: pack.tagsOf, authorOf: pack.authorOf } } : {}) }
   }
 
   /** 列某节点的下一层（null = 根）。 */

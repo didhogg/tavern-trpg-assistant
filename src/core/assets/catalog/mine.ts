@@ -1,6 +1,7 @@
 // 我的素材范围：本机全部卡片（我加的）+ 内置图标虚拟卡（只在地图图标用途下，见 builtin.ts），树 = 用途 → 分类（任意层）→ 子分类，另有「未定用途」。
 //   点哪一层就是这一层和全部后代里的卡（去重）；一张多用途的卡在根只出现一次，在各自用途分支里各能找到。
 //   数量 = 同一套过滤算出来的张数，所以树上的数字和右边「共 N 张」永远一致。
+import { builtinPackLabel } from '../builtin/packs'
 import { categoryPath, descendantsOf, type CategoryNode } from '../registry/categories'
 import { activeUses, useDef, type UseId } from '../registry/uses'
 import type { AssetCard } from '../records'
@@ -16,7 +17,7 @@ export interface MineData {
   canon: (id: string | null) => string | null
   missing?: ReadonlySet<string>
   /** 内置图标的画面与英文标签（搜索用）。 */
-  builtin?: { svgOf: (id: string) => string | null; tagsOf: (id: string) => readonly string[] }
+  builtin?: { svgOf: (id: string) => string | null; tagsOf: (id: string) => readonly string[]; authorOf?: (id: string) => { name: string; url?: string; license: string } | null }
   /** 内部缓存：某分类 + 全部后代的编号集合。 */
   under?: Map<string, Set<string>>
 }
@@ -49,7 +50,7 @@ export function inNode(d: MineData, c: AssetCard, id: string | null): boolean {
   return cat !== null && underOf(d, p.use, p.category).has(cat)
 }
 
-const sourceText = (c: AssetCard): string => (c.source.kind === 'local' ? '本机文件' : c.source.kind === 'online' ? '在线网址' : c.source.kind === 'library' ? `资料库 · ${c.source.title ?? c.name}` : `内置 · ${c.source.pack === 'phosphor' ? 'Phosphor' : c.source.pack}`)
+const sourceText = (c: AssetCard): string => (c.source.kind === 'local' ? '本机文件' : c.source.kind === 'online' ? '在线网址' : c.source.kind === 'library' ? `资料库 · ${c.source.title ?? c.name}` : `内置 · ${builtinPackLabel(c.source.pack)}`)
 
 export function mineChildren(d: MineData, f: CatalogFilter, id: string | null): ChildrenResult {
   const p = parseNode(id)
