@@ -36,8 +36,8 @@ describe('用户数据库第 3 版：旧格式退役（B2-9）', () => {
     await seedV2(name)
     const db = new TrpgDatabase(name)
     await db.open()
-    expect(db.verno).toBe(5)  // 第 2 版一路升到最新（第 4 版只加地图库表；第 5 版地图版本改成原始版本 + 覆盖层）
-    expect(db.tables.map((t) => t.name).sort()).toEqual(['blobs', 'mapBases', 'mapObjects', 'mapVersions', 'mapWork', 'meta', 'saves', 'workspaces'])
+    expect(db.verno).toBe(6)  // 第 2 版一路升到最新（第 4 版只加地图库表；第 5 版地图版本改成原始版本 + 覆盖层；第 6 版 P8-ASSET-1 加素材卡与分类两张表）
+    expect(db.tables.map((t) => t.name).sort()).toEqual(['assetCards', 'assetCategories', 'blobs', 'mapBases', 'mapObjects', 'mapVersions', 'mapWork', 'meta', 'saves', 'workspaces'])
     expect(await db.workspaces.count()).toBe(0)
     expect(await db.saves.count()).toBe(0)
     expect(await db.blobs.count()).toBe(0)
@@ -49,8 +49,8 @@ describe('用户数据库第 3 版：旧格式退役（B2-9）', () => {
   it('新装用户直接是最新版（第 4 版 P8-L0 加了地图库四张表；第 5 版 P8-L1 地图版本改覆盖层）', async () => {
     const db = new TrpgDatabase(`fresh-${uuid()}`)
     await db.open()
-    expect(db.verno).toBe(5)
-    expect(db.tables.map((t) => t.name).sort()).toEqual(['blobs', 'mapBases', 'mapObjects', 'mapVersions', 'mapWork', 'meta', 'saves', 'workspaces'])
+    expect(db.verno).toBe(6)
+    expect(db.tables.map((t) => t.name).sort()).toEqual(['assetCards', 'assetCategories', 'blobs', 'mapBases', 'mapObjects', 'mapVersions', 'mapWork', 'meta', 'saves', 'workspaces'])
     db.close()
     await db.delete()
   })

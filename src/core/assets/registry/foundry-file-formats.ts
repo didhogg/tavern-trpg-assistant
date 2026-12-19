@@ -1,0 +1,60 @@
+// 由 tools/build-file-formats.mjs 从 vendor/foundry/scripts/foundry.mjs 生成，不要手改（tests/unit/asset-formats.test.ts 会核对它和官方一致）。
+export const FOUNDRY_FILE_EXTENSIONS = {
+  IMAGE: {
+    apng: 'image/apng',
+    avif: 'image/avif',
+    bmp: 'image/bmp',
+    gif: 'image/gif',
+    jpeg: 'image/jpeg',
+    jpg: 'image/jpeg',
+    png: 'image/png',
+    svg: 'image/svg+xml',
+    tiff: 'image/tiff',
+    webp: 'image/webp',
+  },
+  VIDEO: {
+    m4v: 'video/mp4',
+    mp4: 'video/mp4',
+    ogv: 'video/ogg',
+    webm: 'video/webm',
+  },
+  AUDIO: {
+    aac: 'audio/aac',
+    flac: 'audio/flac',
+    m4a: 'audio/mp4',
+    mid: 'audio/midi',
+    mp3: 'audio/mpeg',
+    ogg: 'audio/ogg',
+    opus: 'audio/opus',
+    wav: 'audio/wav',
+    webm: 'audio/webm',
+  },
+  TEXT: {
+    csv: 'text/csv',
+    json: 'application/json',
+    md: 'text/markdown',
+    pdf: 'application/pdf',
+    tsv: 'text/tab-separated-values',
+    txt: 'text/plain',
+    xml: 'application/xml',
+    yml: 'application/yaml',
+    yaml: 'application/yaml',
+  },
+  FONT: {
+    otf: 'font/otf',
+    ttf: 'font/ttf',
+    woff: 'font/woff',
+    woff2: 'font/woff2',
+  },
+  GRAPHICS: {
+    fbx: 'application/octet-stream',
+    glb: 'model/gltf-binary',
+    gltf: 'model/gltf+json',
+    mtl: 'model/mtl',
+    obj: 'model/obj',
+    stl: 'model/stl',
+    usdz: 'model/vnd.usdz+zip',
+  },
+} as const
+
+export type FoundryFileCategory = keyof typeof FOUNDRY_FILE_EXTENSIONS

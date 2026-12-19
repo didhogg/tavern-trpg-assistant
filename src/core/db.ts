@@ -3,6 +3,7 @@ import type { SaveSlot, Workspace } from '../schemas/campaign'
 import type { MapBaseRecord, MapObjectRecord, MapVersionRecord, MapWorkRecord } from './map/library/records'
 import { refsChange } from './map/library/records'
 import { layerVersions } from './map/library/migrate-layers'
+import type { AssetCard, AssetCategory } from './assets/records'
 
 export interface BlobRecord {
   hash: string
@@ -34,6 +35,9 @@ export class TrpgDatabase extends Dexie {
   mapVersions!: Table<MapVersionRecord, string>
   mapBases!: Table<MapBaseRecord, string>
   mapWork!: Table<MapWorkRecord, string>
+  /** 我的素材（P8-ASSET-1）：素材卡与每个用途的分类。文件字节仍在 blobs，卡只写 trpg-asset 地址。 */
+  assetCards!: Table<AssetCard, string>
+  assetCategories!: Table<AssetCategory, string>
 
   constructor(name: string = DEFAULT_DB_NAME) {
     super(name)
@@ -79,6 +83,13 @@ export class TrpgDatabase extends Dexie {
     this.version(5)
       .stores({})
       .upgrade(async (tx) => { await layerVersions(tx.table('mapBases'), tx.table('mapVersions'), tx.table('mapObjects')) })
+    // 第 6 版（P8-ASSET-1，驾驶员批）：只新增两张表，旧表一个不动、不需要迁移函数。
+    //   useKeys 是从 uses 派生的多值索引，只能由 AssetStore 写入时生成（直接 put 一行 uses 不会自动出 useKeys）。
+    //   回装旧版本：旧代码能打开这个库、读写旧表，但不认识素材卡对文件的占用——所以文件保护（core/files/blob-refs.ts）和这两张表一起保留，回退只回退业务功能。
+    this.version(6).stores({
+      assetCards: 'id, usedAt, createdAt, *useKeys',
+      assetCategories: 'id, use',
+    })
     for (const [table, field] of [[this.workspaces, 'data'], [this.saves, 'snapshot']] as const) {
       ;(table as Table<Record<string, unknown>, string>).hook('creating', (_key, obj) => { obj.mapRefs = refsChange({ [field]: obj[field] }, {}, field) ?? [] })
       ;(table as Table<Record<string, unknown>, string>).hook('updating', (mods, _key, obj) => {

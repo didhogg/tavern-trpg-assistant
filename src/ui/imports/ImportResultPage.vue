@@ -17,6 +17,11 @@ const modal = useModalStore()
         <span v-for="e in result.library.errors" :key="e" class="trpg-field__err"><Icon name="warning" :size="12" />{{ e }}</span>
 </div>
     </div>
+    <div v-if="result.assets" class="trpg-checks" data-testid="import-assets">
+      <div>
+<b>我的素材</b><span>新增 {{ result.assets.added }} 个<template v-if="result.assets.identical"> · 本机已有一样的 {{ result.assets.identical }} 个</template><template v-if="result.assets.broken"> · 文件坏了没导入 {{ result.assets.broken }} 个</template></span>
+</div>
+    </div>
     <div class="trpg-checks">
       <div v-if="result.dependenciesUnchecked"><b>依赖未核对</b><span class="trpg-field__hint">这些存档用到的资料有没有装好，这次没有核对；读取时会再检查。</span></div>
       <div v-else-if="result.missing.length" data-testid="import-missing">

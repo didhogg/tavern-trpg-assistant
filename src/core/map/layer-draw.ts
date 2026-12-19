@@ -1,4 +1,5 @@
 // 画布 / 详情 / 清单共用（UNIT 3；从 layers.ts 原样挪出来，行数超限）：要素的键 = 「图层编号/要素编号」。
+import { readPointIcon, type PointIcon } from './point-icon'
 import type { MultiPolygon, Polygon, Position } from 'geojson'
 import { areaGeometry, mapArea } from './spatial'
 import { featureCategory, featureName, featureParent, nameValue, type MapFeature, type MapLayer } from './layers'
@@ -24,6 +25,8 @@ export const FILL_OPACITIES = [0, 0.15, 0.3, 0.5] as const
 export const BORDER_STYLES = ['solid', 'dashed', 'none'] as const
 export interface FeatureStyle {
   color?: string
+  /** 点的自定义图标（P8-ASSET-1，point-icon.ts）；线和面没有。 */
+  icon?: PointIcon
   pointSize?: (typeof POINT_SIZES)[number]
   strokeWidth?: (typeof STROKE_WIDTHS)[number]
   strokeStyle?: (typeof STROKE_STYLES)[number]
@@ -42,7 +45,18 @@ export function readFeatureStyle(v: unknown): FeatureStyle | undefined {
   const ss = oneOf(STROKE_STYLES, o.strokeStyle); if (ss) out.strokeStyle = ss
   const fo = oneOf(FILL_OPACITIES, o.fillOpacity); if (fo !== undefined) out.fillOpacity = fo
   const bs = oneOf(BORDER_STYLES, o.borderStyle); if (bs) out.borderStyle = bs
+  const ic = readPointIcon(o.icon); if (ic) out.icon = ic
   return Object.keys(out).length ? out : undefined
+}
+
+/**
+ * 改一个要素的外观（右栏 / 画图工作台 / 图标共用）：和原来的 _style 逐项合并，值为 undefined 的项去掉，合并后一项都没有 = 整个 _style 去掉（undefined）。
+ * 所以换颜色、换大小不会带走图标，清除图标也不会带走颜色和大小。原来 _style 里不认识的键（作者原数据碰巧同名的）原样留着不动。
+ */
+export function mergeFeatureStyle(existing: unknown, patch: Record<string, unknown>): Record<string, unknown> | undefined {
+  const merged: Record<string, unknown> = { ...(existing && typeof existing === 'object' && !Array.isArray(existing) ? existing as Record<string, unknown> : {}), ...patch }
+  for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k]
+  return Object.keys(merged).length ? merged : undefined
 }
 
 export interface DrawItems {

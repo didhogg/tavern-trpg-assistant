@@ -97,7 +97,8 @@ const toSettings = (): void => { const s = ids.value[0]; if (s && props.scope ==
       <p v-if="checking" class="lib-skel" data-testid="export-checking">正在检查…</p>
       <template v-else-if="report">
         <p v-if="nLinks" class="trpg-field__hint mn-form__hint" data-testid="export-offline"><Icon name="info" :size="14" />{{ nLinks }} 处是在线链接 / 服务：离线打开时看不到，联网后自动加载。</p>
-        <p v-else-if="ids.length" class="trpg-field__hint mn-form__hint" data-testid="export-ok"><Icon name="check-circle" :size="14" />没有发现问题，离线也能完整打开。</p>
+        <p v-else-if="ids.length && !report.iconLinks.length" class="trpg-field__hint mn-form__hint" data-testid="export-ok"><Icon name="check-circle" :size="14" />没有发现问题，离线也能完整打开。</p>
+        <p v-if="report.iconLinks.length" class="trpg-field__hint mn-form__hint" data-testid="export-icon-links"><Icon name="info" :size="14" />图标：已有的离线副本会一起带上；有 {{ report.iconLinks.length }} 个图标只有网址、没有离线副本，对方打开时要联网才能看到（{{ report.iconLinks.slice(0, 3).map((i) => i.label).join('、') }}{{ report.iconLinks.length > 3 ? ' 等' : '' }}）。</p>
         <div v-for="u in report.unsafe" :key="u.name" class="mn-exp__bad" role="alert" data-testid="export-unsafe"><Icon name="warning" :size="16" /><span>不能导出：「{{ u.name }}」的地址里带着访问密钥，导出会把密钥一起交出去。请先去掉密钥再导出。</span><button v-if="scope === 'campaign'" class="trpg-btn trpg-btn--small" type="button" data-testid="export-to-settings" @click="toSettings">去地图设置</button></div>
       </template>
       <p v-else-if="!ids.length" class="trpg-field__hint">先在上面勾选要导出的地图。</p>

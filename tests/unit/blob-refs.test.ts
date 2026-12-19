@@ -25,7 +25,7 @@ describe('scanBlobReferences / referencedAnywhere', () => {
       expect(byHash.get(D!)).toEqual(['recent-deleted-save'])
       expect(byHash.get(V!)).toEqual(['shelf-version'])
       expect(byHash.get(O!)).toEqual(['workspace'])
-      expect(r.unverified.length).toBeGreaterThan(0)
+      expect(r.unverified).toEqual([]) // 素材卡并进核查后，没有查不了的来源了
       // 导入放弃前的保险：问到的文件里，还有人用的一个都不能删
       expect([...(await referencedAnywhere(db, [W!, FREE!, D!]))].sort()).toEqual([W, D].sort())
       expect((await referencedAnywhere(db, [])).size).toBe(0)

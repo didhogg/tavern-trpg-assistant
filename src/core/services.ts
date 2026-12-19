@@ -4,6 +4,9 @@ import { CampaignService, type CampaignDeps } from './saves/campaign'
 import { backgroundSaves, type BackgroundSave } from './saves/background'
 import { WindowLock } from './windowLock'
 import { AssetUrls } from './files/asset-urls'
+import { AssetCenter } from './assets/center'
+import { AssetManager } from './assets/manage'
+import { AssetRecovery } from './assets/recover'
 import { SaveMissingPacks } from './saves/missing-packs'
 import { MapLibrary } from './map/library/service'
 import { MapContentService } from './map/content/service'
@@ -21,6 +24,11 @@ export interface Services {
   backgroundSave?: BackgroundSave
   /** 存档图片（头像）：图片表地址 ↔ 能显示的地址（files/asset-urls.ts）。 */
   assets: AssetUrls
+  /** 我的素材（P8-ASSET-1）：选 → 用、存到我的素材、最近用过。 */
+  assetCenter: AssetCenter
+  /** 我的素材的整理（批量、分类）与在线恢复（P8-ASSET-2）。 */
+  assetManager: AssetManager
+  assetRecovery: AssetRecovery
   /** 【库】、结算内核、内核存档：界面只从这里取。 */
   backend: Backend
   /** 存档缺包（存档页 ⚠，saves/missing-packs.ts）：读档前检查的结果按版本记住。 */
@@ -49,5 +57,19 @@ export function createServices(opts: {
   const missingPacks = new SaveMissingPacks({ db, checkSave: (id) => backend.kernelSave.checkSave(id), libraryVersion: async () => (await backend.library.currentView()).id })
   const mapContent = typeof Worker === 'undefined' ? undefined
     : new MapContentService({ dbName: db.name, worker: new URL('dist/map-reader-worker.js', opts.backend?.pluginRoot ?? new URL('../', import.meta.url)), hasAsset: async (hash) => (await db.blobs.where('hash').equals(hash).count()) > 0 })
-  return { db, rules, campaign, backgroundSave, assets: new AssetUrls(db, now), lock: new WindowLock(), now, backend, missingPacks, mapLibrary: new MapLibrary(db, now), ...(mapContent ? { mapContent } : {}) }
+  const assetCenter = new AssetCenter(db, { now, probe: probeImage })
+  return { db, rules, campaign, backgroundSave, assets: new AssetUrls(db, now), assetCenter, assetManager: new AssetManager(db, now), assetRecovery: new AssetRecovery(assetCenter, db), lock: new WindowLock(), now, backend, missingPacks, mapLibrary: new MapLibrary(db, now), ...(mapContent ? { mapContent } : {}) }
+}
+
+/** 图能不能显示（读不到字节时区分「只是不让读」和「真打不开」）：用 <img> 试一下，15 秒没动静算打不开。 */
+function probeImage(url: string): Promise<boolean> {
+  if (typeof Image === 'undefined') return Promise.resolve(false)
+  return new Promise((resolve) => {
+    const img = new Image()
+    const done = (ok: boolean): void => { clearTimeout(timer); img.onload = img.onerror = null; resolve(ok) }
+    const timer = setTimeout(() => done(false), 15_000)
+    img.onload = () => done(true)
+    img.onerror = () => done(false)
+    img.src = url
+  })
 }

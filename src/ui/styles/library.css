@@ -162,6 +162,8 @@
 .lib-img__open .lib-img__label { text-decoration: underline dotted; text-underline-offset: 4px; font-family: var(--font-serif); font-weight: var(--fw-semibold); }
 .lib-img__pic { display: block; max-width: 100%; height: auto; border-radius: var(--r-md); }
 .lib-img__err { margin: 0; display: flex; align-items: center; gap: var(--sp-2); }
+.lib-imggroup { margin-bottom: var(--sp-4); }
+.lib-imggroup__h { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text2); }
 .lib-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-3); }
 .lib-hr { border: 0; border-top: var(--border) solid var(--line); margin: var(--sp-3) 0; }
 
@@ -281,3 +283,11 @@
 /* 详情页内容放在滚动容器里面的一个普通块里：滚动容器自己不做网格，否则内容比窗口高时带 overflow 的几行（药丸栏、预览框）会被压扁、互相盖住 */
 .lib-mapdetail { display: grid; gap: var(--sp-3); align-content: start; padding: var(--sp-3) var(--sp-4); }
 .lib-mapdetail > * { min-width: 0; }
+
+/* ── 条目「图片」页一行：原来的「点开才取」+ 行尾 [⋯] / 已存（P8-ASSET-1） */
+.lib-gallery--rows { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+.lib-imgrow { display: flex; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
+.lib-imgrow__img { flex: 1; min-width: 0; }
+.lib-imgrow__acts { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.lib-imgrow__saved { min-height: 24px; padding: 0 var(--sp-2); border: var(--border) solid var(--success-text); border-radius: var(--r-pill); background: var(--success-bg); color: var(--success-text); font-size: var(--fs-xs); cursor: pointer; }
+@media (pointer: coarse) { .lib-imgrow__saved { min-height: 44px; min-width: 44px; } .lib-imgrow__acts .trpg-icon-btn { width: 44px; height: 44px; } }

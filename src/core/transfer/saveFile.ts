@@ -11,6 +11,7 @@ import { migrateRecord } from '../migrate'
 import { FORMAT_VERSION } from '../../schemas/common'
 import type { MapBundle } from '../map/library/service'
 import type { MapWorkRecord } from '../map/library/records'
+import { parseAssetFiles, type ParsedAssets } from '../assets/bundle'
 import { saveSlotSchema, settingsSchema, workspaceSchema, type SaveSlot, type Settings, type Workspace } from '../../schemas/campaign'
 
 export const saveFileManifestSchema = z.object({
@@ -38,6 +39,8 @@ export interface RecognizedSaveFile {
   /** 用到的地图底本版本（P8-L0）；完整备份还有地图库草稿。没有 = 旧文件或没带地图。 */
   maps?: MapBundle
   mapWork?: MapWorkRecord
+  /** 完整备份里的我的素材（卡片、分类、文件）；没有 = 旧备份或没素材。 */
+  assets?: ParsedAssets
 }
 
 function badContent(detail: string): TrpgError {
@@ -74,6 +77,7 @@ export function readSaveFile(bytes: Uint8Array): RecognizedSaveFile {
   }
   const head = raw as { format?: unknown; formatVersion?: unknown }
   if (head.format === 'trpg-map') throw new TrpgError('E_UNKNOWN_FORMAT','请在地图管理的「导入战役数据」中打开此文件')
+  if (head.format === 'trpg-assets') throw new TrpgError('E_UNKNOWN_FORMAT', '这是素材导出文件，请在【库】的「素材」页导入')
   if (head.format === 'trpg-pack') throw new TrpgError('E_UNKNOWN_FORMAT', '这是旧版的扩展包文件（.trpgpack），新版已不再使用；自制内容请用【库】导入作者格式的文件')
   if (head.format !== 'trpg-save' && head.format !== 'trpg-backup') throw new TrpgError('E_UNKNOWN_FORMAT', '无法识别：未知的文件类型')
   if (typeof head.formatVersion !== 'number' || head.formatVersion > FORMAT_VERSION) throw new TrpgError('E_NEWER_FORMAT', '这个文件由更新版本的扩展创建，请先更新扩展')
@@ -109,5 +113,6 @@ export function readSaveFile(bytes: Uint8Array): RecognizedSaveFile {
     if (!originals.has(hash)) assertImage(hash, content)
     blobs.set(hash, content)
   }
-  return { type: parsed.data.format === 'trpg-backup' ? 'backup' : 'save', manifest: parsed.data, saves, workspaces, settings, blobs, libraryFiles, ...(mapsRaw ? { maps: mapsRaw } : {}), ...(workRaw ? { mapWork: workRaw } : {}) }
+  const assets = parsed.data.format === 'trpg-backup' && files['assets/cards.json'] ? parseAssetFiles(files) : undefined
+  return { type: parsed.data.format === 'trpg-backup' ? 'backup' : 'save', manifest: parsed.data, saves, workspaces, settings, blobs, libraryFiles, ...(assets ? { assets } : {}), ...(mapsRaw ? { maps: mapsRaw } : {}), ...(workRaw ? { mapWork: workRaw } : {}) }
 }

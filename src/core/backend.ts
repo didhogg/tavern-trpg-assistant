@@ -31,6 +31,8 @@ import { reclaimLibrary, type ReclaimReport } from '../library/reclaim'
 import { impactOfEntries, impactOfRemoval, type RemovalImpact, type RemovalTarget } from './removal-impact'
 import { Counterparts } from '../library/counterpart'
 import { DocumentStore } from '../library/documents'
+import { bookImages, booksOf, imageProps, type BookImageItem, type BookImagesDeps } from '../library/book-images'
+import { describeEntryImages, type EntryImageList, type TokenInfo } from '../library/entry-images'
 import { imageUrls, type ImageHref } from '../library/images'
 import { EntryLinks } from '../library/entry-links'
 import { ScopedLibrary } from '../library/scoped'
@@ -85,7 +87,18 @@ export interface LibraryBackend {
   service: LibraryService
   scoped: ScopedLibrary
   /** 图片候选地址与头像（P5 B-03）：条目里只有相对路径，按数据源登记的图片根拼；界面点开才取、缓存在浏览器。 */
-  images: { urls: (sourceId: string, href: ImageHref) => string[]; token: (codeSet: string, prop: string, ent: unknown) => Promise<string | null> }
+  images: {
+    urls: (sourceId: string, href: ImageHref) => string[]
+    token: (codeSet: string, prop: string, ent: unknown) => Promise<string | null>
+    /** 棋子图三种情况（没有 / 声明有但算不出地址 / 有地址）。 */
+    tokenInfo: (codeSet: string, prop: string, ent: unknown) => Promise<TokenInfo>
+    /** 一个条目的作者图按角色分组（条目页和素材库读同一份；界面不判来源）。set = 条目所在数据源。 */
+    ofEntry: (input: { set: string; codeSet: string; prop: string; entry: string; item: unknown; fluff?: { entries?: unknown; images?: unknown } | null }) => Promise<EntryImageList>
+    /** 资料库图片区（素材选择器）：哪些类别有图 → 一个类别有哪几本 → 一本里的图。点开才读，不整库复制。 */
+    categories: (set: string, codeSet: string) => Promise<Array<{ prop: string; count: number }>>
+    books: (set: string, prop: string) => Promise<Array<{ source: string; count: number }>>
+    ofBook: (set: string, codeSet: string, prop: string, source: string, signal?: AbortSignal) => Promise<BookImageItem[]>
+  }
   /** 整套官方资料删除（释放空间，之后可在下载页重新下载）（P5 B-07）。 */
   uninstallOfficial: (setId: string | string[]) => Promise<UninstallReport>
   /** 已装自制包清单（来历、来源、作者、依赖、条数），下载页 / 书架 / 我的库共用（P5 B-11）。 */
@@ -315,9 +328,18 @@ export function createBackend(opts: BackendOptions): Backend {
     brewInstallSources: (id, sources, signal) => service.brewInstallSources(id, sources, signal),
     brewInstalledUrls: async (id) => new Set((await brewPacks.list(id)).flatMap((p) => (p.url ? [p.url] : []))),
   })
+  const bookDeps = (): BookImagesDeps => ({ service, tokenInfo: async (codeSet, prop, item) => (await service.frameOf(codeSet)).call('tokenInfo', prop, JSON.parse(JSON.stringify(item ?? {}))), tokenProps: async (codeSet) => (await service.frameOf(codeSet)).call('tokenProps') })
   const images: LibraryBackend['images'] = {
     urls: imageUrls,
     token: async (codeSet, prop, ent) => (await service.frameOf(codeSet)).call('tokenPath', prop, ent),
+    tokenInfo: async (codeSet, prop, ent) => (await service.frameOf(codeSet)).call('tokenInfo', prop, ent),
+    ofEntry: async ({ codeSet, ...rest }) => {
+      const token = await (await service.frameOf(codeSet)).call('tokenInfo', rest.prop, JSON.parse(JSON.stringify(rest.item ?? {}))).catch((e: unknown): TokenInfo => ({ state: 'failed', reason: `读取棋子图时出错（${e instanceof Error ? e.message : String(e)}）` }))
+      return describeEntryImages({ ...rest, token })
+    },
+    categories: (set, codeSet) => imageProps(bookDeps(), set, codeSet),
+    books: (set, prop) => booksOf(bookDeps(), set, prop),
+    ofBook: (set, codeSet, prop, source, signal) => bookImages(bookDeps(), set, codeSet, prop, source, signal),
   }
   const uninstall = (setId: string | string[]): Promise<UninstallReport> => uninstallOfficial({
     db, revisions, operations, tasks, afterDelete: async (_id, previous) => { if (previous) service.retire(previous); scoped.reset() },

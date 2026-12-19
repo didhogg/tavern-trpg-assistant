@@ -1,6 +1,6 @@
 {
   "name": "tavern-trpg-assistant",
-  "version": "0.6.82",
+  "version": "0.6.83",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -18,7 +18,9 @@
     "test:fast": "node tools/test-fast.mjs",
     "e2e": "npm run build && node tests/e2e/smoke.mjs",
     "clean:profiles": "node tests/e2e/library/clean-clones.mjs",
-    "e2e:base": "node tests/e2e/library/make-base.mjs"
+    "e2e:base": "node tests/e2e/library/make-base.mjs",
+    "assets:formats": "node tools/build-file-formats.mjs",
+    "assets:phosphor": "node tools/build-phosphor-catalog.mjs"
   },
   "dependencies": {
     "@codemirror/lang-json": "^6.0.1",
@@ -62,6 +64,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@phosphor-icons/core": "^2.1.1",
     "@techstark/opencv-js": "^5.0.0-release.1",
     "@types/geojson": "7946.0.16",
     "@types/leaflet": "^1.9.22",

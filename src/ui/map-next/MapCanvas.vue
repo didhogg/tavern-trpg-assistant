@@ -13,6 +13,8 @@ import { useMapNav } from './nav'
 import Icon from '../kit/Icon.vue'
 import { THIN_OVER, areaLook, colorMap, extentOf, lineLook, padExtent, pointLook, ringsOf, thin } from './vector'
 import { DotCanvas } from './dot-canvas'
+import { createIconImages, iconMarker } from './point-icons'
+import { iconPx } from '../../core/map/point-icon'
 import { openAddMap } from './add-map'
 import { openSettings } from './open-settings'
 import { attachToolCanvas, type ToolCanvas } from './tool-canvas'
@@ -117,6 +119,7 @@ function bindName(layer: L.Path, name: string): void {
   })
   layer.on('mouseout', () => { clearTimeout(hl); layer.setStyle({ weight: w }); clearTimeout(tipTimer); tip.remove() })
 }
+const iconImages = createIconImages((src) => app.svc().assets.url(src), () => drawDots())
 function drawDots(): void {
   if (!lf) return
   dots?.remove()
@@ -126,6 +129,16 @@ function drawDots(): void {
   dots = L.layerGroup().addTo(lf)
   for (const m of pts) {
     const c = colors.get(m.layerId) ?? '#8A3529'
+    // 自定义图标（P8-ASSET-1）：图读到了就画图标（屏幕大小固定），画布上留一个透明的点接鼠标（点选、悬停提示照旧）；读不到 / 还在取就画原来的圆点
+    const img = m.style?.icon ? iconImages.get(m.style.icon) : null
+    if (m.style?.icon && img) {
+      const px = iconPx(m.style)
+      const hit = L.circleMarker(toLL(m.x, m.y), { ...pointLook(c, m.style, m.opacity), radius: px / 2, opacity: 0, fillOpacity: 0, stroke: false })
+      bindName(hit, m.name)
+      dots.addLayer(hit)
+      dots.addLayer(iconMarker(toLL(m.x, m.y), m.style.icon, img, px, m.style.color ?? c, m.opacity))
+      continue
+    }
     const d = L.circleMarker(toLL(m.x, m.y), pointLook(c, m.style, m.opacity))
     bindName(d, m.name)
     dots.addLayer(d)

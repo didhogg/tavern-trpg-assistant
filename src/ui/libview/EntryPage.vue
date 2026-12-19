@@ -30,9 +30,11 @@ import { authorName, nameOf as itemName } from './pack-data'
 import { entryPageKey, useEntryLangStore } from '../../stores/entrylang'
 import EntryAssociations from './EntryAssociations.vue'
 import LegendaryCreatures from './LegendaryCreatures.vue'
-import ImageBlock from './ImageBlock.vue'
+import EntryImageRow from './EntryImageRow.vue'
+import { sourceKey, type AssetCard } from '../../core/assets/records'
+import { peopleProp } from '../../rules/kernel/card-types'
 import AuthorFragment from './author-fragment'
-import { imagesOf } from './entry-content'
+import { ROLE_LABEL, type EntryImage, type EntryImageList } from '../../library/entry-images'
 import CopyEntryPage from './CopyEntryPage.vue'
 import EntryOverridesPage from './EntryOverridesPage.vue'
 import { openMineById } from './mine-actions'
@@ -143,12 +145,20 @@ async function loadEntity(item: unknown): Promise<void> {
     entity.value = null
   }
 }
-/** 头像（作者各类的 getTokenUrl，后端 images.token，P5 B-03）：图片标签里和背景图放在一起。 */
-const token = ref<string | null>(null)
-async function loadToken(item: unknown): Promise<void> {
-  token.value = null
-  try { token.value = await app.svc().backend.library.images.token(codeSet.value, props.entryRef.prop, JSON.parse(JSON.stringify(item))) } catch (e) { console.warn('[trpg-assistant] 读取头像失败', e) }
+/** 条目的作者图按角色分组（后端 images.ofEntry：棋子图 = 作者的 getTokenUrl，三种情况分开；条目页和素材库读同一份，这里不判来源）。 */
+const imageList = ref<EntryImageList | null>(null)
+async function loadImages(d: { item: unknown; fluff?: unknown }): Promise<void> {
+  imageList.value = null
+  try { imageList.value = await app.svc().backend.library.images.ofEntry({ set: props.entryRef.set, codeSet: codeSet.value, prop: props.entryRef.prop, entry: props.entryRef.hash, item: d.item, fluff: d.fluff as { entries?: unknown; images?: unknown } | null }) } catch (e) { console.warn('[trpg-assistant] 整理条目图片失败', e) }
 }
+/** 已存过的卡（同一张图按来源身份判：资料库 = 来源身份 + 条目编号 + 作者给的图片路径），行尾小字「已存」。 */
+const savedCards = ref<AssetCard[]>([])
+async function refreshSaved(): Promise<void> { try { savedCards.value = (await app.svc().assetCenter.store.all()).filter((c) => c.source.kind === 'library') } catch (e) { console.warn('[trpg-assistant] 读取已存素材失败', e) } }
+const savedOf = (im: EntryImage): AssetCard[] => savedCards.value.filter((c) => c.source.kind === 'library' && sourceKey(c.source) === sourceKey({ kind: 'library', set: props.entryRef.set, prop: props.entryRef.prop, entry: props.entryRef.hash, href: (im.href ?? '') as never, role: im.role, candidates: [] }))
+/** 条目是怪物（棋子 / 头像默认分类预填「敌人」）及它的生物类型（作者数据里 type 的写法：字符串，或 { type }）。 */
+const isEnemy = computed(() => props.entryRef.prop === (lib.campaignLib ? peopleProp(lib.campaignLib.rule) : 'monster'))
+const creatureType = computed(() => { const t = (state.value.kind === 'ok' ? (state.value.d.item as { type?: unknown }).type : undefined); const v = typeof t === 'string' ? t : t && typeof t === 'object' && typeof (t as { type?: unknown }).type === 'string' ? (t as { type: string }).type : undefined; return v })
+onMounted(() => void refreshSaved())
 async function loadExtras(item: unknown): Promise<void> {
   const s = app.svc().backend.library
   subraces.value = []
@@ -196,7 +206,7 @@ async function load(): Promise<void> {
     if (d.pending) void s.backend.library.brewQueue.settled().then(() => { if (state.value.kind === 'ok' && state.value.d === d) void load() })
     void loadExtras(d.item)
     void loadEntity(d.item)
-    void loadToken(d.item)
+    void loadImages(d)
     void loadCounterpart(d)
     sourceLine.value = await sourceText(d.item, d.source)
     const name = await authorName(app.svc(), codeSet.value, props.entryRef.prop, d.item)
@@ -213,7 +223,7 @@ const plainEntries = computed(() => (detail.value?.item as { entries?: unknown }
 // 缺数据时这一条归哪个包（自制按包编号；从包列表点进来的按栈底的包），给【重新下载这个包】（P5-5 §11.2）
 const packOwner = computed(() => (props.selection && 'docIdLocal' in props.selection ? ownerByPack(props.selection.docIdLocal) : null) ?? ownerFromOpenPack(props.pageKey))
 const fluff = computed(() => detail.value?.fluff as { entries?: unknown[]; images?: unknown[] } | null)
-const images = computed(() => [...(token.value ? [{ type: 'image', href: /^https?:/.test(token.value) ? { type: 'external', url: token.value } : { type: 'internal', path: token.value }, title: '头像' }] : []), ...imagesOf([fluff.value?.images, fluff.value?.entries, detail.value?.item])])
+const hasImages = computed(() => !!imageList.value?.images.length)
 
 async function setEnabled(next: boolean): Promise<void> {
   const owner = campaign.owner?.ownerKey
@@ -278,7 +288,13 @@ async function setEnabled(next: boolean): Promise<void> {
         </TabsContent>
         <TabsContent value="images" class="lib-mscroll">
           <div class="lib-dbody">
-            <div v-if="images.length" class="lib-gallery"><ImageBlock v-for="(image, i) in images" :key="i" :block="image" :code-set="codeSet" /></div>
+            <p v-if="imageList?.token.state === 'failed'" class="lib-muted" data-testid="entry-token-failed">棋子图这次没读出来：{{ imageList.token.reason }}</p>
+            <template v-if="hasImages">
+              <section v-for="g in imageList!.groups" :key="g.role" class="lib-imggroup" :data-testid="`entry-images-${g.role}`">
+                <h4 class="lib-imggroup__h">{{ ROLE_LABEL[g.role] }}（{{ g.items.length }}）</h4>
+                <div class="lib-gallery lib-gallery--rows"><EntryImageRow v-for="im in g.items" :key="im.key" :im="im" :code-set="codeSet" :set="entryRef.set" :prop="entryRef.prop" :entry="entryRef.hash" :entry-name="itemName(state.d.item)" :saved="savedOf(im)" :read-only="campaign.readOnly" :enemy="isEnemy" :creature-type="creatureType" @changed="refreshSaved" /></div>
+              </section>
+            </template>
             <template v-else-if="state.d.fluffError"><ErrorBanner :text="`这次没能读取配图：${state.d.fluffError}`" what="读取配图" :actions="[{ label: '重试', run: load }]" /><p class="lib-muted">配图这次没读出来。</p></template>
             <p v-else class="lib-muted">这份资料没有配图。</p>
           </div>

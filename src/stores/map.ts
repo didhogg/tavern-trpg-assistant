@@ -9,7 +9,7 @@ import { assignBlocker, assignImpact, assignPlayerFromLevel as assignPlayer, swa
 import { addVersion, currentVersionOf, removeVersion, renameVersion, setCurrentVersion, setVersionPlayer, setVersionSrc, shownBackgroundOf, shownPlayerOf, versionNameFromFile, versionsOf } from '../core/map/versions'
 import { mergeBlocker, mergeImpact, mergeLevelAsVersion } from '../core/map/version-merge'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
-import { addFeatures, featureOrigin, FEATURE_STYLE_KEY, kindLabel, nameColumnTaken, nameValue, selectKindOf, type LayerKind } from '../core/map/layers'
+import { addFeatures, featureOrigin, FEATURE_STYLE_KEY, kindLabel, mergeFeatureStyle, nameColumnTaken, nameValue, selectKindOf, type LayerKind } from '../core/map/layers'
 import { anchorOf, drawItems, featureName, findFeature, layerGeoJson, layersOn, placeChain, projectLayer, putLayers, regionParents, scaleSceneLayers, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
 import { deleteFeatures, deleteLayer, editedProps, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, resetFeatureProp, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
 import { useMapSources } from './map-sources'
@@ -56,7 +56,8 @@ import { useMapShelf } from './map-shelf'
 import { useMapExport } from './map-export'
 import { MAP_LIBRARY_KEY } from '../core/map/library/service'
 import { composeMap, detachRefs, patchesOf, refsOf, splitMap } from '../core/map/overlay'
-import { referencedAnywhere } from '../core/files/blob-refs'
+import { deleteUnreferencedBlobs } from '../core/files/blob-refs'
+import { readPointIcon, type PointIcon } from '../core/map/point-icon'
 import { docId } from '../core/map/ids'
 import { DEFAULT_SCALE, gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
 import { OBJECT_KEYS, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
@@ -1338,14 +1339,22 @@ export const useMapStore = defineStore('map', () => {
       if (!field) throw new Error('这个图层没有类型字段')
       props[field] = category
     }
-    if (isObject(rest[FEATURE_STYLE_KEY])) {
-      const merged: Record<string, unknown> = { ...(isObject(hit.feature.properties[FEATURE_STYLE_KEY]) ? hit.feature.properties[FEATURE_STYLE_KEY] : {}), ...rest[FEATURE_STYLE_KEY] }
-      for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k]
-      props[FEATURE_STYLE_KEY] = Object.keys(merged).length ? merged : undefined
-    }
+    if (isObject(rest[FEATURE_STYLE_KEY])) props[FEATURE_STYLE_KEY] = mergeFeatureStyle(hit.feature.properties[FEATURE_STYLE_KEY], rest[FEATURE_STYLE_KEY])
     const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
     write((map) => setFeatureProps(map, hit.layer.id, [hit.feature.id], props))
     remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
+  }
+  /**
+   * 换 / 清除一个点的自定义图标（P8-ASSET-1）：走 editFeatureProps，所以手画和导入一视同仁、同一份撤销记录、颜色和大小原样保留。
+   * icon = null 清除（只去掉 icon）；线和面没有图标。
+   */
+  function setFeatureIcon(key: string, icon: PointIcon | null): void {
+    const hit = featureAt(key)
+    if (!hit || readOnly.value) return
+    const t = hit.feature.geometry?.type
+    if (t !== 'Point' && t !== 'MultiPoint') throw new Error('只有点可以换图标')
+    if (icon && !readPointIcon(icon)) throw new Error('这个图标的写法不对，没有换')
+    editFeatureProps(key, { [FEATURE_STYLE_KEY]: { icon: icon ?? undefined } })
   }
   // ───────── 数据表（P8-4 4B，设计 B2-2）：不依赖「当前图」的单元格写入，和右栏同一组写函数、同一份撤销记录 ─────────
   /** 数据表里改一个格子（和 editFeatureProps 同一个写函数 setFeatureProps、同一份撤销记录；表页开在哪张图都能用）。 */
@@ -1530,7 +1539,7 @@ export const useMapStore = defineStore('map', () => {
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原始文件「${f.path}」`); return b.bytes },
     byId, view, createAtlas, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, open,
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
-    discard: async (hashes) => { const db = app.svc().db; const used = await referencedAnywhere(db, hashes); const drop = hashes.filter((h) => !used.has(h)); if (drop.length) await db.blobs.bulkDelete(drop) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
+    discard: async (hashes) => { await deleteUnreferencedBlobs(app.svc().db, hashes) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
     library: libraryMapAccess({ lib: () => app.svc().backend.library.service, kernel: kernelSession }),
   })
   const fileApi = useMapFiles({
@@ -1637,7 +1646,7 @@ export const useMapStore = defineStore('map', () => {
   return {
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, editFeatureProps, editCell, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, editFeatureProps, setFeatureIcon, editCell, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

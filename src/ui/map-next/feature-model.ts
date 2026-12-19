@@ -1,7 +1,8 @@
 // 左栏「要素」的纯计算（设计 D17 + M4 第 5 条判定口径）：分组按「对象从哪来」判定，不看文件格式。
 //   上组「VTT 战术要素」= 地图自带的场景对象（队伍位置、网格），没有 layer 记录；下组 = 本图当前层级的全部数据图层。
 import { drawState, type MapBase } from '../../core/map/base'
-import { featureName, type MapLayer } from '../../core/map/layers'
+import { FEATURE_STYLE_KEY, featureName, readFeatureStyle, type MapLayer } from '../../core/map/layers'
+import type { PointIcon } from '../../core/map/point-icon'
 import { featureKey } from '../../core/map/layer-draw'
 
 export type Geom = 'point' | 'line' | 'area'
@@ -36,12 +37,15 @@ export function triOf(keys: readonly string[], hidden: ReadonlySet<string>): Tri
 }
 
 // ── 第 3 级：图层下面的具体要素行（无勾选框；图层行默认收起）
-export interface ItemRow { key: string; name: string }
+export interface ItemRow { key: string; name: string; /** 这个点的自定义图标（有就在行首代替小圆点）。 */ icon?: PointIcon; color?: string }
 /** 大数据层兜底：一层一次先摆这么多条，其余「还有 N 项」+ [加载更多]。 */
 export const ITEM_PAGE = 50
 const norm = (t: string): string => t.normalize('NFKC').trim().toLowerCase()
 /** 图层里的全部要素行（名称空 = 「未命名」；键 = 图层编号/要素编号，和画布、右栏同一个）。 */
-export const itemsOf = (l: MapLayer): ItemRow[] => l.features.map((f) => ({ key: featureKey(l.id, f.id), name: featureName(l, f) || '未命名' }))
+export const itemsOf = (l: MapLayer): ItemRow[] => l.features.map((f) => {
+  const st = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])
+  return { key: featureKey(l.id, f.id), name: featureName(l, f) || '未命名', ...(st?.icon ? { icon: st.icon } : {}), ...(st?.color ? { color: st.color } : {}) }
+})
 /** 搜索命中的要素行（空串 = 全部）。 */
 export const matchItems = (items: readonly ItemRow[], q: string): ItemRow[] => { const k = norm(q); return k ? items.filter((i) => norm(i.name).includes(k)) : [...items] }
 export const nameHit = (name: string, q: string): boolean => { const k = norm(q); return !k || norm(name).includes(k) }

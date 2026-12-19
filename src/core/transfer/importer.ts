@@ -1,6 +1,6 @@
 import type { TrpgDatabase } from '../db'
 import { uuid as defaultUuid } from '../ids'
-import { sniffImageMime } from '../files/images'
+import { blobMimeOf } from '../files/images'
 import type { CampaignService, Owner } from '../saves/campaign'
 import type { MapLibrary } from '../map/library/service'
 import { settingsSchema, type SaveSlot } from '../../schemas/campaign'
@@ -9,6 +9,7 @@ import type { BackupLibraryAdapter } from './exporter'
 import type { BlobRecord } from '../db'
 import { externalizeImages } from '../files/asset-ref'
 import { snapshotHash } from '../saves/helpers'
+import { importAssetBundle, type ImportOutcome } from '../assets/bundle'
 
 export interface ImportItem {
   save: SaveSlot
@@ -45,6 +46,8 @@ export interface ImportResult {
   dependenciesUnchecked: boolean
   /** 完整备份的【库】恢复结果；单个存档为 null。 */
   library: { brews: number; scopes: number; houseRules: number; errors: string[] } | null
+  /** 完整备份里的我的素材导入结果（同一张卡冲突默认两张都留）；备份里没有素材时没有这一项。 */
+  assets?: ImportOutcome
 }
 
 function importedName(name: string, taken: Set<string>): string {
@@ -102,6 +105,7 @@ export async function importSaves(deps: ImportDeps, rec: RecognizedSaveFile, opt
   if (rec.type === 'backup' && rec.mapWork && deps.mapLibrary && (opts.mode === 'overwrite' || (await deps.mapLibrary.work()).rev === 0)) {
     await db.mapWork.put({ ...rec.mapWork, key: 'library', rev: (await deps.mapLibrary.work()).rev + 1, updatedAt: deps.now() })
   }
+  const assets = rec.assets ? await importAssetBundle(db, { ...rec.assets, blobs: rec.blobs }, { fallback: 'both', now: deps.now, newId: makeId }) : undefined
   const checked = deps.checkRefs ? await deps.checkRefs(dependencies) : []
   const missing = checked.filter((row) => !row.ok).map((row) => ({ ref: row.ref, reason: row.reason ?? 'missing' }))
   const dependenciesUnchecked = !deps.checkRefs
@@ -110,7 +114,7 @@ export async function importSaves(deps: ImportDeps, rec: RecognizedSaveFile, opt
     const createdAt = deps.now()
     for (const [hash, bytes] of rec.blobs) {
       if (await db.blobs.get(hash)) continue
-      await db.blobs.put({ hash, bytes, mime: sniffImageMime(bytes) ?? 'application/octet-stream', size: bytes.length, createdAt })
+      await db.blobs.put({ hash, bytes, mime: blobMimeOf(bytes), size: bytes.length, createdAt })
     }
     for (const image of images) if (!(await db.blobs.get(image.hash))) await db.blobs.put(image)
     if (rec.type === 'save') {
@@ -121,7 +125,7 @@ export async function importSaves(deps: ImportDeps, rec: RecognizedSaveFile, opt
         await db.saves.put({ ...rest, id: makeId(), ownerKey: opts.owner.ownerKey, ownerLabel: opts.owner.ownerLabel, kind: 'manual', name: importedName(save.name, taken), createdAt: now, updatedAt: now })
         imported++
       }
-      return { imported, skipped: rec.saves.length - imported, dependencies: dependencies.length, missing, dependenciesUnchecked, library }
+      return { imported, skipped: rec.saves.length - imported, dependencies: dependencies.length, missing, dependenciesUnchecked, library, ...(assets ? { assets } : {}) }
     }
 
     const overwrite = opts.mode === 'overwrite'
@@ -147,6 +151,6 @@ export async function importSaves(deps: ImportDeps, rec: RecognizedSaveFile, opt
       const [ownerKey, ruleId] = pair.split('\u0000')
       await campaign.pruneAutoSaves(ownerKey, ruleId)
     }
-    return { imported, skipped: rec.saves.length - imported, dependencies: dependencies.length, missing, dependenciesUnchecked, library }
+    return { imported, skipped: rec.saves.length - imported, dependencies: dependencies.length, missing, dependenciesUnchecked, library, ...(assets ? { assets } : {}) }
   })
 }

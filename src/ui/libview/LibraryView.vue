@@ -13,6 +13,7 @@ import Segmented from '../kit/Segmented.vue'
 import { openSearch } from './open'
 import DownloadTab from './DownloadTab.vue'
 import MyLibTab from './MyLibTab.vue'
+import AssetLibTab from '../assets/AssetLibTab.vue'
 import ShelfTab from './ShelfTab.vue'
 import { useOnShow } from '../kit/use-on-show'
 
@@ -56,7 +57,7 @@ watch(() => dl.running.length, (n) => { if (n < active) reload(); active = n }, 
       <Segmented
         v-model="tab"
         label="库的分区"
-        :options="[{ value: 'shelf', label: '书架' }, { value: 'mine', label: '我的库' }, { value: 'download', label: '下载' }]"
+        :options="[{ value: 'shelf', label: '书架' }, { value: 'mine', label: '我的库' }, { value: 'download', label: '下载' }, { value: 'assets', label: '素材' }]"
       />
       <span class="lib-end">
         <button class="trpg-btn" type="button" data-testid="open-search" @click="openSearch()"><Icon name="magnifying-glass" :size="16" />全库数据搜索</button>
@@ -65,5 +66,6 @@ watch(() => dl.running.length, (n) => { if (n < active) reload(); active = n }, 
     <ShelfTab v-if="tab === 'shelf'" />
     <MyLibTab v-else-if="tab === 'mine'" />
     <DownloadTab v-else-if="tab === 'download'" />
+    <AssetLibTab v-else-if="tab === 'assets'" />
   </div>
 </template>

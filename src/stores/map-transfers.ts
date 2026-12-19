@@ -1,7 +1,7 @@
 // 地图包进出的两个底层动作（P8-3 M6 / M7）：原件进资产库、找回缺失的地图库原版。
 //   导出 / 导入的界面流程见 map-export.ts、map.ts readMapPackage / placeMapPackage（统一导出页与页签①）；旧的「合并进来 / 迁入书架 / 跨战役同步」整套已拆除。
 import { collectAssetHashes } from '../core/files/assets'
-import { sniffImageMime } from '../core/files/images'
+import { blobMimeOf } from '../core/files/images'
 import { unpackMaps } from '../core/map/library/transfer'
 import { refsOf, type Doc } from '../core/map/overlay'
 import { useAppStore } from './app'
@@ -24,7 +24,7 @@ export function useMapTransfers(d: Deps) {
     const db = app.svc().db
     for (const [hash, bytes] of images)
       if (!(await db.blobs.get(hash)))
-        await db.blobs.put({ hash, bytes, mime: sniffImageMime(bytes) ?? 'application/octet-stream', size: bytes.length, createdAt: app.svc().now() })
+        await db.blobs.put({ hash, bytes, mime: blobMimeOf(bytes), size: bytes.length, createdAt: app.svc().now() })
   }
   /** 找回（M7 找回模式）：从地图包里把本战役缺的地图原版补进地图库，本战役自己的修改不动；补上之后旧图按「静默转独立图」接上。 */
   async function recoverMapFile(file: File): Promise<boolean> {

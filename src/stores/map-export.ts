@@ -14,11 +14,11 @@ import { collectAssetHashes } from '../core/files/assets'
 import { isObject } from '../core/saves/state'
 import { patchesOf, refsOf, type Doc } from '../core/map/overlay'
 import { docsOfMap } from '../core/map/library/docs'
-import { linkOnlyOf, sliceForExport, trimmedBundle, type CampaignPick } from '../core/map/library/export'
+import { iconLinksOf, linkOnlyOf, sliceForExport, trimmedBundle, type CampaignPick } from '../core/map/library/export'
 import { packMaps, list, unsafeOriginals } from '../core/map/library/transfer'
 
 /** 导出前报告：只有链接的内容（linkOnlyOf）+ 自己写着密钥地址、不许带出去的原件。 */
-export type LinkReport = ReturnType<typeof linkOnlyOf> & { unsafe: Array<{ name: string; links: string[] }> }
+export type LinkReport = ReturnType<typeof linkOnlyOf> & { unsafe: Array<{ name: string; links: string[] }>; /** 只有网址、没有离线副本的点图标。 */ iconLinks: Array<{ url: string; label: string }> }
 import type { MapBundle } from '../core/map/library/service'
 import type { MapVersionRecord } from '../core/map/library/records'
 
@@ -152,7 +152,7 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string> }) {
   async function exportLinkReport(kind: 'campaign' | 'shelf', what: CampaignPick[] | string[], opts?: ShelfExportOpts): Promise<LinkReport> {
     const { block, bundle } = kind === 'campaign' ? await buildCampaign(what as CampaignPick[]) : await buildShelf(what as string[], opts!)
     // unsafe：原件自己写着带密钥的地址（不能带出去，导出会被拒绝；只给显示用的地址）
-    return { ...linkOnlyOf(block, bundle), unsafe: (await unsafeOriginals(app.svc().db, [block, bundle.objects])).map(({ name, links }) => ({ name, links })) }
+    return { ...linkOnlyOf(block, bundle), iconLinks: iconLinksOf(block, bundle.objects), unsafe: (await unsafeOriginals(app.svc().db, [block, bundle.objects])).map(({ name, links }) => ({ name, links })) }
   }
   return { featureCount, exportOriginals, exportEntryOriginals, campaignCounts, exportCampaign, exportShelf, estimate, exportLinkReport }
 }

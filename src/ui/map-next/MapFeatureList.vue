@@ -10,6 +10,7 @@ import { selectKindOf } from '../../core/map/layers'
 import { useMapStore } from '../../stores/map'
 import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
+import PointIconImg from '../assets/PointIconImg.vue'
 import IssuePopover from '../kit/IssuePopover.vue'
 import { withShown } from '../../core/map/visibility'
 import { GEOM_ICON, ITEM_PAGE, itemsOf, matchItems, nameHit, rowOf, triOf, type FeatureRow, type ItemRow } from './feature-model'
@@ -135,7 +136,7 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层展开着：这
             </div>
             <template v-if="v.open">
               <button v-for="it in v.shown" :key="it.key" class="mn-feat__item" :class="{ 'is-sel': selKey === it.key }" type="button" :data-feat-key="it.key" :data-testid="`map-feat-item-${it.key}`" @click="pick(it.key, v.row.id)" @mouseenter="hoverIn(it.key)" @mouseleave="hoverOut(it.key)" @focus="hoverIn(it.key)" @blur="hoverOut(it.key)">
-                <i class="mn-feat__dot" :style="{ background: v.row.color }" aria-hidden="true" /><span class="mn-feat__name" :title="it.name">{{ it.name }}</span>
+                <PointIconImg v-if="it.icon" :icon="it.icon" :color="it.color ?? v.row.color" :size="14" class="mn-feat__ico" /><i v-else class="mn-feat__dot" :style="{ background: v.row.color }" aria-hidden="true" /><span class="mn-feat__name" :title="it.name">{{ it.name }}</span>
               </button>
               <p v-if="!v.list.length" class="mn-feat__empty" :data-testid="`map-feat-empty-${v.row.id}`">这一层没有要素</p>
               <div v-if="v.more" class="mn-feat__more" :data-testid="`map-feat-more-${v.row.id}`">还有 {{ v.more }} 项，可输入上方关键词筛选 <button class="mn-link" type="button" :data-testid="`map-feat-more-btn-${v.row.id}`" @click="more(v.row.id)">加载更多</button></div>

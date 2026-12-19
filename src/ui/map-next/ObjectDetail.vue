@@ -9,6 +9,8 @@ import { openReader } from '../libview/open'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
+import AssetCell from '../assets/AssetCell.vue'
+import { useIconActions } from './icon-actions'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import SelectField from '../kit/SelectField.vue'
 import { useMapNav } from './nav'
@@ -26,6 +28,10 @@ const nav = useMapNav()
 const toast = useToastStore()
 
 const hit = computed(() => map.featureAt(props.featureKey))
+// 点的自定义图标（P8-ASSET-1，设计 §10.10）：右栏左上原来固定的 map-pin 换成素材格（紧凑款），点开出菜单；只有点有，线和面仍是原图标
+const icons = useIconActions()
+const isPoint = computed(() => { const t = hit.value?.feature.geometry?.type; return t === 'Point' || t === 'MultiPoint' })
+const icon = computed(() => (isPoint.value ? icons.iconAt(props.featureKey) : null))
 const name = computed(() => (hit.value ? featureName(hit.value.layer, hit.value.feature) || '未命名' : ''))
 const typeField = computed(() => !!hit.value?.layer.fields.category)
 const typeValue = computed(() => { const h = hit.value; const c = h ? featureCategory(h.layer, h.feature) : null; return h && c ? categoryName(h.layer, c) ?? c : '' })
@@ -119,7 +125,9 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
       <button v-if="!embedded" class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="close"><Icon name="x" :size="16" /></button>
     </div>
     <div class="mn-detail__head">
-      <Icon name="map-pin" :size="16" class="mn-detail__icon" />
+      <AssetCell v-if="isPoint" class="mn-detail__icon" :value="icon" use="icon" size="compact" :read-only="map.readOnly" :color="icons.colorAt(featureKey)" :saved="!!icon?.origin?.card" empty-icon="map-pin" choose-label="选择图标…" clear-label="清除自定义图标" testid="map-detail-icon"
+        @choose="icons.choose(featureKey)" @adjust="icons.adjust(featureKey)" @view="icons.view(featureKey)" @save="icons.save(featureKey)" @clear="icons.clear(featureKey)" />
+      <Icon v-else name="map-pin" :size="16" class="mn-detail__icon" />
       <textarea v-if="editing" ref="nameInput" v-model="draft" class="mn-detail__name-input" rows="1" maxlength="80" aria-label="名称" data-testid="map-detail-name-input" @input="fitName" @keydown="onNameKey" @blur="commitName" />
       <strong v-else class="mn-detail__name" :title="name" data-testid="map-detail-name">{{ name }}</strong>
     </div>

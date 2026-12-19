@@ -1,0 +1,103 @@
+// 地图点对象的自定义图标（P8-ASSET-1，设计 §10.10）：右栏对象详情左上的素材格点开菜单——选择图标… / 调整显示… / 看大图 / 存到我的素材… / 清除自定义图标。
+//   不用先点 [编辑]：换图标是一步完成、可撤销的动作（和人物页点头像出菜单一致）；改名、改类型仍走 [编辑]。
+//   手画点和导入点一视同仁（写入统一走 map.setFeatureIcon → editFeatureProps，进地图的 ↶↷ 撤销栈）；只有点有此入口。
+import { markRaw } from 'vue'
+import type { Picked } from '../../core/assets/center'
+import type { IncomingFile } from '../../core/assets/card-store'
+import type { AssetSource } from '../../core/assets/records'
+import { featureName, readFeatureStyle, FEATURE_STYLE_KEY } from '../../core/map/layers'
+import type { IconView, PointIcon } from '../../core/map/point-icon'
+import { useAppStore } from '../../stores/app'
+import { useMapStore } from '../../stores/map'
+import { useModalStore } from '../../stores/modal'
+import { useToastStore } from '../../stores/toast'
+import AssetCropPage from '../assets/AssetCropPage.vue'
+import AssetEditPage from '../assets/AssetEditPage.vue'
+import AssetPickerPage from '../assets/AssetPickerPage.vue'
+import AssetViewPage from '../assets/AssetViewPage.vue'
+import type { CampaignUse } from '../assets/use-picker'
+import { colorMap } from './vector'
+
+const isDefaultView = (v: IconView | undefined): boolean => !v || (v.scale === 1 && v.x === 0 && v.y === 0)
+
+/** 选好的素材 → 点的图标。内置图标都是单色，默认跟随配色；别的要用户在设置里开（只有单色 SVG 能开）。 */
+export function iconFromPicked(p: Picked): PointIcon {
+  const view = p.settings.view as IconView | undefined
+  const tint = p.origin.kind === 'builtin' ? !!p.monochrome : !!p.settings.tint && !!p.monochrome
+  return { src: p.src, ...(p.copy ? { copy: p.copy } : {}), origin: p.origin, ...(isDefaultView(view) ? {} : { view: view! }), ...(tint ? { tint: true } : {}) }
+}
+
+export function useIconActions() {
+  const map = useMapStore()
+  const app = useAppStore()
+  const modal = useModalStore()
+  const toast = useToastStore()
+  const hit = (key: string) => map.featureAt(key)
+  const iconAt = (key: string): PointIcon | null => { const h = hit(key); return h ? readFeatureStyle(h.feature.properties[FEATURE_STYLE_KEY])?.icon ?? null : null }
+  /** 这个点的颜色（跟随配色用）：自己的颜色，没有就是图层颜色。 */
+  const colorAt = (key: string): string => { const h = hit(key); return readFeatureStyle(h?.feature.properties[FEATURE_STYLE_KEY])?.color ?? colorMap(map.sceneLayers).get(h?.layer.id ?? '') ?? '#8A3529' }
+
+  /** 本战役在用：当前战役所有点图标，同一张只列一次。 */
+  function campaignIcons(): CampaignUse[] {
+    const seen = new Map<string, CampaignUse>()
+    for (const layer of map.allLayers) for (const f of layer.features) {
+      const ic = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])?.icon
+      if (ic && !seen.has(ic.src)) seen.set(ic.src, { src: ic.src, ...(ic.copy ? { copy: ic.copy } : {}), name: ic.origin?.label || featureName(layer, f) || '图标', origin: ic.origin ?? { kind: ic.src.startsWith('trpg-asset/') ? 'local' : 'online' } })
+    }
+    return [...seen.values()]
+  }
+
+  function set(key: string, next: PointIcon | null, say?: string): void {
+    const prev = iconAt(key)
+    map.setFeatureIcon(key, next)
+    if (say) toast.undoable(say, () => { try { map.setFeatureIcon(key, prev) } catch (e) { toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`) } })
+  }
+
+  function choose(key: string): void {
+    if (map.readOnly) return
+    modal.open({ key: 'asset-picker', title: '选择图标', component: markRaw(AssetPickerPage), variant: 'dialog', width: 840, height: 600, props: {
+      use: 'icon', inCampaign: campaignIcons, failPrefix: '图标没换成',
+      onPick: (picked: Picked) => set(key, iconFromPicked(picked), iconAt(key) ? '已换图标' : '已设置图标'),
+    } })
+  }
+  function adjust(key: string): void {
+    const ic = iconAt(key)
+    if (!ic || map.readOnly) return
+    modal.push({ key: 'asset-crop', title: '调整显示 · 作为地图图标', component: markRaw(AssetCropPage), variant: 'dialog', width: 520, props: {
+      source: { src: ic.src, ...(ic.copy ? { copy: ic.copy } : {}) }, shape: 'square', ...(ic.view ? { view: ic.view } : {}), tint: !!ic.tint, color: colorAt(key),
+      onApply: (view: IconView) => { try { set(key, { ...ic, ...(isDefaultView(view) ? {} : { view }) }, '已调整图标显示') } catch (e) { toast.error(`图标没调整成：${e instanceof Error ? e.message : String(e)}`) } },
+    } })
+  }
+  function view(key: string): void {
+    const ic = iconAt(key)
+    if (ic) modal.push({ key: 'asset-view', title: ic.origin?.label || '图标', component: markRaw(AssetViewPage), variant: 'dialog', width: 560, props: { source: { src: ic.src, ...(ic.copy ? { copy: ic.copy } : {}) }, name: ic.origin?.label || '图标' } })
+  }
+  function clear(key: string): void {
+    if (map.readOnly || !iconAt(key)) return
+    try { set(key, null, '已清除自定义图标') } catch (e) { toast.error(`没能清除：${e instanceof Error ? e.message : String(e)}`) }
+  }
+
+  /** 存到我的素材…：按图标的来源还原成素材卡的来源；本地 / 内置要把文件字节带上（同一个事务写入）。 */
+  async function save(key: string): Promise<void> {
+    const ic = iconAt(key)
+    if (!ic || map.readOnly) return
+    const o = ic.origin
+    let source: AssetSource, file: IncomingFile | undefined, format: string | undefined
+    const hash = /([0-9a-f]{64})/.exec(ic.src)?.[1]
+    if (o?.kind === 'library' && o.set && o.prop && o.entry) source = { kind: 'library', set: o.set, prop: o.prop, entry: o.entry, href: o.href ?? '', role: o.role ?? 'art', candidates: o.candidates ?? [], ...(o.label ? { title: o.label } : {}) }
+    else if (/^https?:/.test(ic.src)) source = { kind: 'online', url: ic.src }
+    else {
+      const rec = hash ? await app.svc().db.blobs.get(hash) : undefined
+      if (!rec) { toast.error('本机找不到这个文件，没法存'); return }
+      file = { bytes: rec.bytes, mime: rec.mime, name: o?.label ?? `${hash!.slice(0, 8)}.${/\.([a-z0-9]+)$/i.exec(ic.src)?.[1] ?? 'bin'}` }
+      source = o?.kind === 'builtin' && o.pack && o.id ? { kind: 'builtin', pack: o.pack, id: o.id } : { kind: 'local', ...(o?.label ? { fileName: o.label } : {}) }
+      format = 'image'
+    }
+    const h = hit(key)
+    modal.push({ key: 'asset-save', title: '存到我的素材', component: markRaw(AssetEditPage), variant: 'dialog', width: 560, props: {
+      draft: { name: o?.label || (h ? featureName(h.layer, h.feature) : '') || '图标', source, srcs: [ic.copy ?? ic.src], ...(format ? { format } : {}), sourceLabel: o?.label ?? '', uses: ['icon'], monochrome: !!ic.tint || /\.svg$/i.test(ic.src), ...(file ? { file } : {}) },
+      onSaved: (card: { id: string }) => { const cur = iconAt(key); if (cur) { try { map.setFeatureIcon(key, { ...cur, origin: { ...(cur.origin ?? { kind: 'local' as const }), card: card.id } }) } catch (e) { toast.error(`图标已存好，但没能记下来源：${e instanceof Error ? e.message : String(e)}`) } } },
+    } })
+  }
+  return { iconAt, colorAt, campaignIcons, choose, adjust, view, clear, save }
+}

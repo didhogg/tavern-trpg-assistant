@@ -15,7 +15,7 @@ export const useUiStore = defineStore('ui', () => {
   const rulesStarting = ref(false)
   const page = ref<PageId>('home')
   /** 从别处（例：地图页添加地图的「去下载」）要求库页打开哪一页；库页读到后清掉。 */
-  const libraryTabRequest = ref<'shelf' | 'mine' | 'download' | null>(null)
+  const libraryTabRequest = ref<'shelf' | 'mine' | 'download' | 'assets' | null>(null)
   const diceOpen = ref(false)
   /** 主窗口现在的宽度档（MainWindow 量出来写进来）：库页弹窗（编辑器左右 / 上下两栏）按它排。 */
   const layout = ref<'wide' | 'mid' | 'narrow'>('wide')

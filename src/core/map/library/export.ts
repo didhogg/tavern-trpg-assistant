@@ -122,3 +122,23 @@ export function linkOnlyOf(block: Doc, bundle: { objects: Array<{ data: unknown 
   const uniq = links.filter((x) => { const k = `${x.scene}|${x.level}|${x.kind}|${x.url}`; if (seen.has(k)) return false; seen.add(k); return true })
   return { links: uniq, services, offlineComplete: !uniq.length && !services.length }
 }
+
+/**
+ * 这次导出里，只有网址、没有离线副本的点图标（P8-ASSET-1，设计 §10.14 缺口 8）：收的那边要联网才能看到这些图标。
+ * 有离线副本（icon.copy 是 trpg-asset 地址）的会随包带走，本机文件图标一定带走，都不在这里。只读，不阻止导出。
+ */
+export function iconLinksOf(...roots: unknown[]): Array<{ url: string; label: string }> {
+  const out = new Map<string, string>()
+  const walk = (v: unknown, inStyle: boolean): void => {
+    if (Array.isArray(v)) { for (const x of v) walk(x, inStyle); return }
+    if (!isObject(v)) return
+    const icon = inStyle ? v.icon : undefined
+    if (isObject(icon) && typeof icon.src === 'string' && /^https?:/i.test(icon.src) && !(typeof icon.copy === 'string' && icon.copy)) {
+      const label = isObject(icon.origin) && typeof icon.origin.label === 'string' ? icon.origin.label : icon.src
+      out.set(icon.src, label)
+    }
+    for (const [k, x] of Object.entries(v)) walk(x, k === '_style')
+  }
+  walk(roots, false)
+  return [...out].map(([url, label]) => ({ url, label }))
+}

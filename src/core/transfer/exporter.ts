@@ -9,6 +9,7 @@ import { refsOf } from '../map/overlay'
 import type { MapBundle, MapLibrary } from '../map/library/service'
 import type { MapWorkRecord } from '../map/library/records'
 import { assertShareable } from '../map/library/transfer'
+import { assetFilesFor } from '../assets/bundle'
 
 export type ExportScope = { type: 'save'; saveId: string } | { type: 'backup' }
 
@@ -125,11 +126,14 @@ export async function exportSaves(deps: ExportDeps, scope: ExportScope): Promise
       for (const [name, text] of Object.entries(libraryFiles)) files[`library/${name}`] = text
     }
   }
+  // 完整备份带上「我的素材」（卡片 + 分类 + 本机文件）；在线素材只带网址，离线副本不带（P8-ASSET-2，驾驶员 12-19）
+  const assets = scope.type === 'backup' ? await assetFilesFor(deps.db, { range: { type: 'all' }, withCategories: true, withFiles: true }) : null
+  if (assets?.cards.length) Object.assign(files, assets.files)
   const maps = await mapFiles(deps, scope, saves, workspaces)
   if (maps.bundle) files['maps/bundle.json'] = JSON.stringify(maps.bundle)
   if (maps.work) files['maps/work.json'] = JSON.stringify(maps.work)
   // 底本里的图片（底图、参考图）也一起带上
-  const roots = [saves, workspaces, maps.bundle?.objects ?? [], maps.work ?? null]
+  const roots = [saves, workspaces, maps.bundle?.objects ?? [], maps.work ?? null, assets?.cards ?? []]
   // 和地图包同一道检查（P8-2）：地图内容里带密钥的地址、原件自己写着带密钥的地址，都不许带进存档文件
   const mapContent = [...saves.map((s) => (s.snapshot as { map?: unknown }).map), ...workspaces.map((w) => (w.data as { map?: unknown }).map), maps.bundle, maps.work]
   await assertShareable(deps.db, mapContent, roots, scope.type === 'backup' ? '完整备份' : '存档文件')
