@@ -30,18 +30,18 @@ const failed = computed(() => !props.tile.svg && visible.value && (display.state
 watch(failed, (f) => { if (f && idx.value < props.tile.srcs.length - 1) idx.value++ })
 const allFailed = computed(() => failed.value && idx.value >= props.tile.srcs.length - 1)
 const shape = computed(() => props.use.shape)
+// 来源不再画在图上：悬停灰色提示里写（名字 + 来源）；不能用时写原因
+const SRC: Record<string, string> = { link: '网址', library: '资料库', builtin: '内置' }
+const tip = computed(() => [props.tile.name, props.tile.badge ? SRC[props.tile.badge] : '', props.tile.disabled ? `不能用：${props.tile.disabled}` : ''].filter(Boolean).join('\n'))
 </script>
 
 <template>
-  <div ref="root" class="as-tile" :class="[`as-tile--${shape}`, { 'as-tile--sel': selected || checked, 'as-tile--off': !!tile.disabled, 'as-tile--multi': selectable }]" :title="tile.disabled || tile.name" :data-testid="`asset-tile`" :data-key="tile.key" :draggable="draggable ? 'true' : undefined" @dragstart="draggable && emit('dragstart', $event)">
+  <div ref="root" class="as-tile" :class="[`as-tile--${shape}`, { 'as-tile--sel': selected || checked, 'as-tile--off': !!tile.disabled, 'as-tile--multi': selectable }]" :title="tip" :data-source="tile.badge || undefined" :data-testid="`asset-tile`" :data-key="tile.key" :draggable="draggable ? 'true' : undefined" @dragstart="draggable && emit('dragstart', $event)">
     <button class="as-tile__btn" type="button" :aria-pressed="selected ? 'true' : 'false'" :aria-label="`${tile.name}${tile.sub ? `，${tile.sub}` : ''}${tile.disabled ? `（不能用：${tile.disabled}）` : ''}`" @click="emit('select', $event)" @dblclick="!tile.disabled && emit('use')">
       <span class="as-tile__img">
         <AssetPic v-if="url" :url="url" :shape="shape" :tint="tint && !!tile.svg" :alt="tile.name" />
         <span v-else-if="allFailed" class="as-tile__gone" aria-hidden="true"><Icon name="image" :size="18" /></span>
         <span v-else class="as-tile__skeleton" aria-hidden="true" />
-        <Icon v-if="tile.badge === 'link'" name="link" :size="10" class="as-tile__link" />
-        <small v-else-if="tile.badge === 'library'" class="as-tile__tag">资料库</small>
-        <small v-else-if="tile.badge === 'builtin'" class="as-tile__tag" data-testid="asset-tile-builtin">内置</small>
         <small v-if="tile.corner" class="as-tile__corner">{{ tile.corner }}</small>
         <small v-if="tile.saved" class="as-tile__saved" data-testid="asset-tile-saved">已存</small>
       </span>

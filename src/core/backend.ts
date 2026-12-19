@@ -360,8 +360,10 @@ export function createBackend(opts: BackendOptions): Backend {
       const names: Record<string, string> = {}
       const src = SOURCES.find((x) => x.id === set)
       if (src?.kind === 'brew') { for (const [k, v] of await brewPacks.sourceInfoMap(set)) names[k] = v.full ?? v.abbreviation ?? v.json } else {
-        const dir = await directory.peek(codeSet).catch(() => null)
-        for (const b of dir?.books ?? []) if (b?.source) names[String(b.source).toLowerCase()] = String(b.name ?? b.id ?? b.source)
+        const dir = (await directory.peek(codeSet).catch(() => null)) ?? await directory.get(codeSet).catch(() => null)
+        // 书和冒险都是「书」（CoS、DC 这类冒险的来源号也要翻成全名）；两处都没有的才回头显示来源号
+        for (const b of [...(dir?.books ?? []), ...(dir?.adventures ?? [])]) { const k = b?.source ? String(b.source).toLowerCase() : ''; if (k && !names[k]) names[k] = String(b.name ?? b.id ?? b.source) }
+        for (const [k, v] of Object.entries(dir?.sources ?? {})) if (v?.full && !names[k.toLowerCase()]) names[k.toLowerCase()] = v.full // 书目里没有的来源，用作者的来源全名函数
       }
       return names
     },

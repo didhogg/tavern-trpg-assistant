@@ -93,7 +93,7 @@ function onSelect(k: string): void {
     </button>
     <template v-else>
       <DropdownMenuRoot>
-        <DropdownMenuTrigger class="as-cell__box" :disabled="!items.length" :aria-label="`${title}：打开菜单`" data-testid="asset-cell-trigger">
+        <DropdownMenuTrigger class="as-cell__box" :disabled="!items.length" :aria-label="`${title}：打开菜单`" :title="badge ? `${title}\n${badge}` : title" data-testid="asset-cell-trigger">
           <span v-if="display.skeleton.value" class="as-cell__skeleton" aria-hidden="true" />
           <AssetPic v-else-if="display.url.value" :url="display.url.value" :shape="shape" :view="value?.view" :tint="value?.tint" :color="color" :alt="title" />
           <span v-else-if="display.state.value !== 'loading'" class="as-cell__gone" data-testid="asset-cell-gone"><Icon name="image" :size="size === 'compact' ? 14 : 20" /><span v-if="size !== 'compact'">{{ stateText }}</span></span>
@@ -114,7 +114,6 @@ function onSelect(k: string): void {
         <small class="as-cell__sub">{{ sub }}<template v-if="badge"> · {{ badge }}</template></small>
         <small v-if="stateText" class="as-cell__warn">{{ stateText }}</small>
       </span>
-      <small v-else-if="badge && size === 'large'" class="as-cell__badge">{{ badge }}</small>
     </template>
     <small v-if="hover === 'ok'" class="as-cell__hint" role="status">松开就换成这张</small>
     <small v-else-if="hover === 'bad'" class="as-cell__hint as-cell__hint--bad" role="alert">{{ why }}</small>
