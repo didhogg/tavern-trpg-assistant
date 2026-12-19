@@ -100,20 +100,3 @@ export function useTraitOptions(opts: { subtypes?: boolean } = {}) {
   void load()
   return { options, error }
 }
-
-/**
- * 当前规则体系的生物类型表（素材库的默认分类：「敌人」下面按它分子类，设计 §9.3.4）。和人物特征页同一份：本战役资料集里种族的格式表（作者格式表，中文名由格式表给）。
- * 没有当前战役 / 规则体系没有种族类别 = 空表（敌人下面就不分子类，不编）。
- */
-export async function loadCreatureTypes(): Promise<Choice[]> {
-  const app = useAppStore()
-  const key = useCampaignStore().owner?.ownerKey
-  if (!key) return []
-  const svc = app.svc().backend
-  const library = await svc.kernelSave.libraryOf(key)
-  const raceProp = addProp(library.rule, 'races')
-  if (!raceProp) return []
-  const race = await svc.library.custom.fields(library.codeSet, raceProp)
-  const shape = race?.fields.find((f) => f.name === 'creatureTypes')?.shape as Shape | undefined
-  return choices(firstList(shape))
-}

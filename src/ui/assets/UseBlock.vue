@@ -3,11 +3,10 @@
 //   设置 = 「下次用时带过去的默认值」；用出去后那一处自己改自己的，改素材不回改已用处（总规划 §3.2 规则 2）。
 import { computed } from 'vue'
 import type { CategoryNode } from '../../core/assets/registry/categories'
-import { categoryPath } from '../../core/assets/registry/categories'
 import { useDef, type FieldDef } from '../../core/assets/registry/uses'
 import Icon from '../kit/Icon.vue'
 import Segmented from '../kit/Segmented.vue'
-import SelectField from '../kit/SelectField.vue'
+import CategoryPicker from './CategoryPicker.vue'
 import Switch from '../kit/Switch.vue'
 import AssetPic from './AssetPic.vue'
 import type { IconView } from '../../core/map/point-icon'
@@ -21,12 +20,11 @@ const props = defineProps<{
   previewUrl?: string | null
   monochrome?: boolean
   readOnly?: boolean
+  /** 不能去掉这个用途（内置图标只能是地图图标）。 */
+  noRemove?: boolean
 }>()
-const emit = defineEmits<{ category: [id: string | null]; settings: [next: Record<string, unknown>]; adjust: []; remove: [] }>()
-/** 下拉里「未分类」的值（下拉项的值不能是空字符串）。 */
-const NONE = '__none'
+const emit = defineEmits<{ category: [id: string | null]; settings: [next: Record<string, unknown>]; adjust: []; remove: []; createCategory: [] }>()
 const def = computed(() => useDef(props.use))
-const catOptions = computed(() => [{ value: NONE, label: '未分类' }, ...props.categories.filter((c) => !c.hidden).map((c) => ({ value: c.id, label: c.parent ? `\u00a0\u00a0› ${c.name}` : c.name }))])
 const set = (patch: Record<string, unknown>): void => emit('settings', { ...props.settings, ...patch })
 const num = (k: string, d: number): number => (typeof props.settings[k] === 'number' ? (props.settings[k] as number) : d)
 const str = (k: string, d: string): string => (typeof props.settings[k] === 'string' ? (props.settings[k] as string) : d)
@@ -42,10 +40,8 @@ const step = (f: Extract<FieldDef, { kind: 'number-pair' }>, i: 0 | 1, dir: 1 | 
   <section class="as-use" :data-testid="`asset-use-${use}`">
     <header class="as-use__head">
       <strong>{{ def?.label ?? use }}</strong>
-      <label class="as-use__cat"><span>分类</span>
-        <SelectField :model-value="category ?? NONE" :selected-label="categoryPath(categories, category)" :options="catOptions" label="分类" :disabled="readOnly" @update:model-value="(v?: string) => emit('category', v && v !== NONE ? v : null)" />
-      </label>
-      <button v-if="!readOnly" class="trpg-icon-btn" type="button" :aria-label="`去掉用途「${def?.label ?? use}」`" data-testid="asset-use-remove" @click="emit('remove')"><Icon name="x" :size="14" /></button>
+      <label class="as-use__cat"><span>分类</span><CategoryPicker :model-value="category" :nodes="categories" :disabled="readOnly" :can-create="!readOnly" :testid="`asset-use-cat-${use}`" @update:model-value="(id: string | null) => emit('category', id)" @create="emit('createCategory')" /></label>
+      <button v-if="!readOnly && !noRemove" class="trpg-icon-btn" type="button" :aria-label="`去掉用途「${def?.label ?? use}」`" data-testid="asset-use-remove" @click="emit('remove')"><Icon name="x" :size="14" /></button>
     </header>
     <div v-if="def?.fields.length" class="as-use__fields">
       <template v-for="f in def.fields" :key="f.key">

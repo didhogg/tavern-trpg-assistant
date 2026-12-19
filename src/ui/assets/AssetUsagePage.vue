@@ -12,7 +12,7 @@ import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useUiStore } from '../../stores/ui'
 import { openLoadConfirm } from '../saves/actions'
-import AssetEditPage from './AssetEditPage.vue'
+import AssetDetailPage from './AssetDetailPage.vue'
 
 const props = defineProps<{ cardId: string; readOnly?: boolean }>()
 const app = useAppStore()
@@ -77,7 +77,7 @@ async function locate(o: { key: string; scene?: string }): Promise<void> {
   if (h) map.select(selectKindOf(h.layer), o.key)
   if (p) map.focusOn(p)
 }
-function openCard(id: string): void { modal.push({ key: `asset-edit:${id}`, title: '素材', component: markRaw(AssetEditPage), variant: 'dialog', width: 560, props: { cardId: id, readOnly: props.readOnly } }) }
+function openCard(id: string): void { modal.push({ key: `asset-edit:${id}`, title: '素材', component: markRaw(AssetDetailPage), variant: 'dialog', width: 560, height: 640, props: { id, readOnly: props.readOnly } }) }
 const title = computed(() => (report.value?.hash ? `这份文件用在 ${total.value} 处` : `这张图用在 ${total.value} 处`))
 </script>
 

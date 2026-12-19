@@ -8,7 +8,8 @@ import type { UseId } from '../../core/assets/registry/uses'
 import { ROLE_LABEL, type EntryImage } from '../../library/entry-images'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
-import AssetEditPage, { type NewDraft } from '../assets/AssetEditPage.vue'
+import AssetDetailPage from '../assets/AssetDetailPage.vue'
+import AssetSavePage from '../assets/AssetSavePage.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import ImageBlock from './ImageBlock.vue'
 
@@ -17,21 +18,26 @@ const emit = defineEmits<{ changed: [] }>()
 const modal = useModalStore()
 const toast = useToastStore()
 const block = (): Record<string, unknown> => ({ type: 'image', href: props.im.href, ...(props.im.title ? { title: props.im.title } : {}), ...(props.im.credit ? { credit: props.im.credit } : {}) })
-const USE_OF: Record<string, UseId> = { token: 'token', portrait: 'portrait', art: 'illustration' }
+/** 作者角色 → 用途：棋子图→棋子，肖像→头像，插图 = 不选用途（本阶段插图用途停用，存进「未定用途」）。 */
+const USE_OF: Record<string, UseId> = { token: 'token', portrait: 'portrait' }
 const items = (): MenuItem[] => [...(props.readOnly || props.im.role === 'map' ? [] : [{ key: 'save', label: '存到我的素材…' }]), { key: 'copy', label: '复制出处' }]
 const sourceText = (): string => [props.entryName, ROLE_LABEL[props.im.role], props.im.title, props.im.credit ? `署名：${props.im.credit}` : '', props.im.urls[0]].filter(Boolean).join(' · ')
 
 function openSave(): void {
   const im = props.im
-  const draft: NewDraft = {
-    name: props.entryName, sourceLabel: [props.entryName, ROLE_LABEL[im.role], im.title].filter(Boolean).join(' · '), srcs: im.urls, format: 'image', uses: [USE_OF[im.role] ?? 'illustration'],
-    source: { kind: 'library', set: props.set, prop: props.prop, entry: props.entry, href: (im.href ?? '') as never, role: im.role, candidates: im.urls, ...(im.title ? { title: im.title } : {}), ...(im.credit ? { credit: im.credit } : {}) },
-    ...(props.enemy ? { enemy: true } : {}), ...(props.creatureType ? { creatureType: props.creatureType } : {}),
-  }
-  modal.push({ key: `asset-save:${im.key}`, title: '存到我的素材', component: markRaw(AssetEditPage), variant: 'sheet', props: { draft, onChanged: () => emit('changed') }, onLeave: () => emit('changed') })
+  const sourceLabel = [props.entryName, ROLE_LABEL[im.role], im.title].filter(Boolean).join(' · ')
+  const hints = { prop: props.prop, ...(props.creatureType ? { creatureType: props.creatureType } : {}) }
+  modal.push({
+    key: `asset-save:${im.key}`, title: '存到我的素材', component: markRaw(AssetSavePage), variant: 'dialog', width: 560, height: 560,
+    props: {
+      items: [{ id: im.key, name: props.entryName, source: { kind: 'library', set: props.set, prop: props.prop, entry: props.entry, href: (im.href ?? '') as never, role: im.role, candidates: im.urls, title: sourceLabel, ...(im.credit ? { credit: im.credit } : {}) }, srcs: im.urls, hints, uses: USE_OF[im.role] ? [{ use: USE_OF[im.role]! }] : [] }],
+      ctx: { scope: 'library', use: 'all' }, onSaved: () => emit('changed'),
+    },
+    onLeave: () => emit('changed'),
+  })
 }
 function openCard(c: AssetCard): void {
-  modal.push({ key: `asset-edit:${c.id}`, title: c.name, component: markRaw(AssetEditPage), variant: 'sheet', props: { cardId: c.id, readOnly: props.readOnly, onChanged: () => emit('changed') }, onLeave: () => emit('changed') })
+  modal.push({ key: `asset-detail:${c.id}`, title: c.name, component: markRaw(AssetDetailPage), variant: 'dialog', width: 560, height: 640, props: { id: c.id, readOnly: props.readOnly, onChanged: () => emit('changed') }, onLeave: () => emit('changed') })
 }
 async function onMenu(k: string): Promise<void> {
   if (k === 'save') openSave()

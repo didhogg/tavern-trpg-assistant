@@ -167,6 +167,7 @@ export async function libraryQuery(deps: LibraryDeps, f: CatalogFilter, nodeIdIn
         items.push({
           key: `lib:${u.set}:${it.entry}:${im.key}`, name: it.name, sub: im.title || label, srcs: im.urls, role: im.role,
           input: { kind: 'library', set: u.set, prop: u.prop, entry: it.entry, href: src.href, role: im.role, candidates: im.urls, name: it.name, ...(im.title ? { title: im.title } : {}), ...(im.credit ? { credit: im.credit } : {}) },
+          book: it.source || u.source,
           hints: { prop: u.prop, ...(it.creatureType ? { creatureType: it.creatureType } : {}) },
           badge: 'library', ...(!ck.ok ? { disabled: ck.why } : {}),
           ...(saved.has(sourceKey(src) ?? '') ? { saved: true } : {}),

@@ -12,10 +12,10 @@ import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
 import AssetCropPage from '../assets/AssetCropPage.vue'
-import AssetEditPage from '../assets/AssetEditPage.vue'
+import AssetSavePage from '../assets/AssetSavePage.vue'
 import AssetPickerPage from '../assets/AssetPickerPage.vue'
 import AssetViewPage from '../assets/AssetViewPage.vue'
-import type { CampaignUse } from '../assets/use-picker'
+import type { CampaignUse } from '../../core/assets/catalog'
 import { colorMap } from './vector'
 
 const isDefaultView = (v: IconView | undefined): boolean => !v || (v.scale === 1 && v.x === 0 && v.y === 0)
@@ -94,9 +94,12 @@ export function useIconActions() {
       format = 'image'
     }
     const h = hit(key)
-    modal.push({ key: 'asset-save', title: '存到我的素材', component: markRaw(AssetEditPage), variant: 'dialog', width: 560, props: {
-      draft: { name: o?.label || (h ? featureName(h.layer, h.feature) : '') || '图标', source, srcs: [ic.copy ?? ic.src], ...(format ? { format } : {}), sourceLabel: o?.label ?? '', uses: ['icon'], monochrome: !!ic.tint || /\.svg$/i.test(ic.src), ...(file ? { file } : {}) },
-      onSaved: (card: { id: string }) => { const cur = iconAt(key); if (cur) { try { map.setFeatureIcon(key, { ...cur, origin: { ...(cur.origin ?? { kind: 'local' as const }), card: card.id } }) } catch (e) { toast.error(`图标已存好，但没能记下来源：${e instanceof Error ? e.message : String(e)}`) } } },
+    const name = o?.label || (h ? featureName(h.layer, h.feature) : '') || '图标'
+    const preview = file ? URL.createObjectURL(new Blob([file.bytes as BlobPart], { type: file.mime ?? 'image/svg+xml' })) : ic.copy ?? ic.src
+    modal.push({ key: 'asset-save', title: '存到我的素材', component: markRaw(AssetSavePage), variant: 'dialog', width: 560, height: 560, props: {
+      items: [{ id: 'icon', name, source, ...(format ? { format } : {}), uses: [{ use: 'icon' }], srcs: [ic.copy ?? ic.src], previewUrl: preview, monochrome: !!ic.tint || /\.svg$/i.test(ic.src), ...(file ? { file } : {}) }],
+      ctx: { scope: 'mine', use: 'icon' },
+      onSaved: (cards: Array<{ id: string }>) => { const card = cards[0]; const cur = iconAt(key); if (card && cur) { try { map.setFeatureIcon(key, { ...cur, origin: { ...(cur.origin ?? { kind: 'local' as const }), card: card.id } }) } catch (e) { toast.error(`图标已存好，但没能记下来源：${e instanceof Error ? e.message : String(e)}`) } } },
     } })
   }
   return { iconAt, colorAt, campaignIcons, choose, adjust, view, clear, save }

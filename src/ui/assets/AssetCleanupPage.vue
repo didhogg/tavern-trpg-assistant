@@ -8,7 +8,7 @@ import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useToastStore } from '../../stores/toast'
 import { askConfirm } from '../kit/confirm'
-import { kb } from './asset-lib'
+import { kb } from './format'
 
 const props = defineProps<{ onChanged?: () => void }>()
 const app = useAppStore()

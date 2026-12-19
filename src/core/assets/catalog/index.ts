@@ -8,9 +8,10 @@ import { canonicalCategoryId, categoryNodes, type CategoryNode, type SubCategory
 import { BUILTIN_USES, builtinPack, type BuiltinOverlay } from './builtin'
 import type { RecentEntry } from '../recent'
 import { viewItems, pageOfItems } from './views'
+import { cardItem } from './mine'
 import { libraryChildren, libraryQuery, libraryRoleFor, type LibraryDeps } from './library'
 import { mineChildren, mineQuery, type MineData } from './mine'
-import type { CatalogFilter, CatalogNode, ChildrenResult, QueryPage, QueryResult } from './types'
+import type { CatalogFilter, CatalogItem, CatalogNode, ChildrenResult, QueryPage, QueryResult } from './types'
 
 /** 树 / 上段张数的条件（范围固定是我的素材，scope 给不给都行）。 */
 export type TreeFilter = Omit<CatalogFilter, 'view' | 'q' | 'scope'> & { scope?: 'mine' }
@@ -115,6 +116,14 @@ export class AssetCatalog {
     }
     if (!this.deps.library) return { items: [], cursor: null, done: true, total: 0, errors: [], note: '资料库还没准备好' }
     return libraryQuery(this.deps.library, f, id, page)
+  }
+
+  /** 按编号取一张卡（我加的素材，或内置图标虚拟卡）+ 它的一格 + 单图作者（有才有）。找不到 = null。详情页用。 */
+  async get(id: string): Promise<{ card: AssetCard; item: CatalogItem; author: { name: string; url?: string; license: string } | null } | null> {
+    const d = await this.mineData({ scope: 'mine', use: id.startsWith('builtin:') ? 'icon' : 'all', source: id.startsWith('builtin:') ? 'builtin' : 'mine' })
+    const card = d.cards.find((c) => c.id === id)
+    if (!card) return null
+    return { card, item: cardItem(d, card, null), author: d.builtin?.authorOf?.(id) ?? null }
   }
 
   /**

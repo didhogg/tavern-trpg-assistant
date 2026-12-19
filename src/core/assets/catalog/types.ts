@@ -80,6 +80,8 @@ export interface CatalogItem {
   saved?: boolean
   /** 作者角色（资料库图）：token / portrait / art；界面据此标「棋子图 / 肖像 / 插图」。 */
   role?: string
+  /** 资料库图所在的书（来源编号）：界面按「本战役没开这本书」叠加灰禁。 */
+  book?: string
   /** 资料库图的分类建议依据（条目类别 + 生物类型）：交给 AssetTargets 做默认落点。 */
   hints?: { prop?: string; creatureType?: string }
   /** 来历（本战役在用的直接使用素材）：存到我的素材时带上来源。 */

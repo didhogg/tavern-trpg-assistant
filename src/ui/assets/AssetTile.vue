@@ -41,6 +41,7 @@ const shape = computed(() => props.use.shape)
         <span v-else class="as-tile__skeleton" aria-hidden="true" />
         <Icon v-if="tile.badge === 'link'" name="link" :size="10" class="as-tile__link" />
         <small v-else-if="tile.badge === 'library'" class="as-tile__tag">资料库</small>
+        <small v-else-if="tile.badge === 'builtin'" class="as-tile__tag" data-testid="asset-tile-builtin">内置</small>
         <small v-if="tile.corner" class="as-tile__corner">{{ tile.corner }}</small>
         <small v-if="tile.saved" class="as-tile__saved" data-testid="asset-tile-saved">已存</small>
       </span>

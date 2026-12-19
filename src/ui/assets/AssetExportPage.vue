@@ -10,7 +10,7 @@ import { APP_VERSION } from '../../core/services'
 import { downloadBytes } from '../download'
 import Checkbox from '../kit/Checkbox.vue'
 import Segmented from '../kit/Segmented.vue'
-import { kb } from './asset-lib'
+import { kb } from './format'
 
 const props = defineProps<{ useLabel?: string; use?: string; categoryLabel?: string; category?: string | null; ids?: string[]; initial?: 'all' | 'use' | 'category' | 'ids' }>()
 const app = useAppStore()

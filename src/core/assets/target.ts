@@ -36,8 +36,12 @@ export interface DraftItem {
   file?: IncomingFile
   format?: string
   /** 明确选定的用途与分类；没给的用途按默认落点解析。 */
-  uses?: Array<{ use: UseId; category?: string | null }>
+  uses?: Array<{ use: UseId; category?: string | null; /** 单张存入页里调过的设置（取景、占格…）；没给就用这个用途的默认设置。 */ settings?: Record<string, unknown> }>
   hints?: DraftHints
+  /** 界面显示用（存入页缩略图 / 取景）：预览地址候选、本机文件的临时地址、是否单色 SVG。后端不读。 */
+  srcs?: string[]
+  previewUrl?: string
+  monochrome?: boolean
 }
 export interface DraftIssue { kind: 'format' | 'target' | 'duplicate'; use?: string; why: string }
 export interface PreviewItem { id: string; name: string; targets: ResolvedTarget[]; issues: DraftIssue[]; duplicateOf?: string[] }
@@ -185,7 +189,7 @@ export class AssetTargets {
             if (!v.ok) { bad = `${useDef(use)?.label ?? use}：${v.why}`; break } // 明确选的分类失效：不悄悄换，让用户重选
           }
           const t = await this.resolve(use, ctx, { ...(ex && ex.category !== undefined ? { explicit: ex.category } : {}), ...(it.hints ? { hints: it.hints } : {}) })
-          uses.push({ use, category: t.category, settings: defaultSettings(use) })
+          uses.push({ use, category: t.category, settings: { ...defaultSettings(use), ...(ex?.settings ?? {}) } })
         }
         if (bad) { out.push({ id: it.id, status: 'invalid-target', why: bad }); continue }
         const hash = it.file ? bytesToHex(sha256(it.file.bytes)) : undefined

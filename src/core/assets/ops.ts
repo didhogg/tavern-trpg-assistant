@@ -47,5 +47,6 @@ export class AssetOps {
 
   /** 「恢复内置图标」：找回已删除的 / 把改过名、挪过位置的放回原处。 */
   restoreBuiltin(what: { deleted?: boolean; edits?: boolean }): Promise<DiffUndo> { return this.deps.diffs.restore(what) }
+  undoBuiltin(u: DiffUndo): Promise<void> { return this.deps.diffs.undo(u) }
   builtinSummary(): Promise<{ deleted: number; edited: number }> { return this.deps.diffs.summary() }
 }
