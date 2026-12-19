@@ -10,7 +10,11 @@ import type { RecentEntry } from '../recent'
 import { viewItems, pageOfItems } from './views'
 import { libraryChildren, libraryQuery, libraryRoleFor, type LibraryDeps } from './library'
 import { mineChildren, mineQuery, type MineData } from './mine'
-import type { CatalogFilter, ChildrenResult, QueryPage, QueryResult } from './types'
+import type { CatalogFilter, CatalogNode, ChildrenResult, QueryPage, QueryResult } from './types'
+
+/** 树 / 上段张数的条件（范围固定是我的素材，scope 给不给都行）。 */
+export type TreeFilter = Omit<CatalogFilter, 'view' | 'q' | 'scope'> & { scope?: 'mine' }
+export interface QuickCounts { all: number; recent: number; campaign: number; unreachable: number }
 
 export * from './types'
 export { parseNode, nodeId, parentOf } from './path'
@@ -113,17 +117,33 @@ export class AssetCatalog {
     return libraryQuery(this.deps.library, f, id, page)
   }
 
-  /** 左栏上段四行的张数（读不到的在线素材为 0 时界面隐藏；本战役在用 = 调用方给的条数）。 */
-  async quickCounts(f: Omit<CatalogFilter, 'view' | 'q'>): Promise<{ all: number; recent: number; campaign: number; unreachable: number }> {
-    const d = await this.mineData({ ...f, scope: 'mine' })
+  /**
+   * 左栏整棵分类树 + 上段四行张数（一次读出，数量全部来自同一份数据，不为每个节点各查一遍）。
+   * nodes 是先序平铺（带 parent / expandable / count），界面按展开状态画；全部页签的第一层是各用途 + 未定用途。
+   */
+  async tree(f: TreeFilter): Promise<{ nodes: CatalogNode[]; quick: QuickCounts }> {
+    const mf: CatalogFilter = { ...f, scope: 'mine' }
+    const d = await this.mineData(mf)
+    const nodes: CatalogNode[] = []
+    const walk = (id: string | null): void => { for (const n of mineChildren(d, mf, id).nodes) { nodes.push(n); if (n.expandable) walk(n.id) } }
+    walk(null)
+    return { nodes, quick: await this.quickOf(d, mf) }
+  }
+
+  private async quickOf(d: MineData, f: CatalogFilter): Promise<QuickCounts> {
     const vd = { recent: (u?: string) => this.deps.recent?.(u) ?? Promise.resolve([]), now: this.deps.now ?? Date.now }
     const use = f.use === 'all' ? null : f.use
-    const all = use ? d.cards.filter((c) => c.uses.some((u) => u.use === use)).length : d.cards.length
     return {
-      all,
-      recent: (await viewItems(d, { ...f, scope: 'mine', view: 'recent' }, vd)).length,
+      all: use ? d.cards.filter((c) => c.uses.some((u) => u.use === use)).length : d.cards.length,
+      recent: (await viewItems(d, { ...f, view: 'recent' }, vd)).length,
       campaign: f.campaign?.length ?? 0,
-      unreachable: (await viewItems(d, { ...f, scope: 'mine', view: 'unreachable' }, vd)).length,
+      unreachable: (await viewItems(d, { ...f, view: 'unreachable' }, vd)).length,
     }
+  }
+
+  /** 左栏上段四行的张数（读不到的在线素材为 0 时界面隐藏；本战役在用 = 调用方给的条数）。 */
+  async quickCounts(f: TreeFilter): Promise<QuickCounts> {
+    const mf: CatalogFilter = { ...f, scope: 'mine' }
+    return this.quickOf(await this.mineData(mf), mf)
   }
 }
