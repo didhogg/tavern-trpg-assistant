@@ -15,7 +15,9 @@ import { useToastStore } from '../../stores/toast'
 import Checkbox from '../kit/Checkbox.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import AssetCropPage from './AssetCropPage.vue'
+import { askChoice } from '../kit/choice'
 import AssetDetailPage from './AssetDetailPage.vue'
+import AssetNamePage from './AssetNamePage.vue'
 import AssetViewPage from './AssetViewPage.vue'
 import AssetBrowser from './browse/AssetBrowser.vue'
 import { useBrowse } from './browse/use-browse'
@@ -107,9 +109,7 @@ function onAdd(k: string): void {
   })()
 }
 async function askUrl(): Promise<string | null> {
-  const { askChoice } = await import('../kit/choice')
-  const NamePage = (await import('./AssetNamePage.vue')).default
-  return askChoice<string | null>({ key: `asset-url:${Date.now()}`, title: '从网址选', component: markRaw(NamePage), props: (answer) => ({ label: '图片网址', initial: '', hint: '只收公开网址；这次只用，不会存进我的素材（可勾下面的「同时存到我的素材」）。', maxlength: 2000, confirmLabel: '使用', onAnswer: answer }) }, null)
+  return askChoice<string | null>({ key: `asset-url:${Date.now()}`, title: '从网址选', component: markRaw(AssetNamePage), props: (answer) => ({ label: '图片网址', initial: '', hint: '只收公开网址；这次只用，不会存进我的素材（可勾下面的「同时存到我的素材」）。', maxlength: 2000, confirmLabel: '使用', onAnswer: answer }) }, null)
 }
 const sourceOf = (it: CatalogItem): string => (it.card ? (it.card.source.kind === 'builtin' ? '内置' : it.card.source.kind === 'local' ? '我加的' : it.card.source.kind === 'online' ? '网址' : '资料库') : it.badge === 'library' ? '资料库' : '')
 </script>

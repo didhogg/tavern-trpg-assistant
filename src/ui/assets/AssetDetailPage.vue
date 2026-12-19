@@ -21,6 +21,7 @@ import AssetExportPage from './AssetExportPage.vue'
 import AssetNamePage from './AssetNamePage.vue'
 import AssetPic from './AssetPic.vue'
 import AssetUsagePage from './AssetUsagePage.vue'
+import AssetViewPage from './AssetViewPage.vue'
 import CategoryFormPage from './CategoryFormPage.vue'
 import UseBlock from './UseBlock.vue'
 import { useAssetDisplay } from './display'
@@ -127,7 +128,7 @@ function adjust(u: AssetUse): void {
   modal.push({ key: `asset-crop:${u.use}`, title: `调整「${name.value || '素材'}」作为${d.label}的显示`, component: markRaw(AssetCropPage), variant: 'dialog', width: 520, props: { source, shape: d.shape, ...(view ? { view } : {}), tint: !!u.settings.tint, grid: u.use === 'token', onApply: (v: unknown) => void setSettings(u.use, { ...u.settings, view: v }) } })
 }
 function viewBig(): void {
-  void import('./AssetViewPage.vue').then((m) => modal.push({ key: 'asset-view', title: name.value || '素材', component: markRaw(m.default), variant: 'dialog', width: 560, props: { source: svg.value ? { src: svgUrl(svg.value) } : { src: src.value, ...(card.value?.copy ? { copy: card.value.copy.src } : {}) }, name: name.value } }))
+  modal.push({ key: 'asset-view', title: name.value || '素材', component: markRaw(AssetViewPage), variant: 'dialog', width: 560, props: { source: svg.value ? { src: svgUrl(svg.value) } : { src: src.value, ...(card.value?.copy ? { copy: card.value.copy.src } : {}) }, name: name.value } })
 }
 function openUsage(): void { modal.push({ key: `asset-usage:${props.id}`, title: `「${name.value}」用在哪`, component: markRaw(AssetUsagePage), variant: 'dialog', width: 560, props: { cardId: props.id, readOnly: props.readOnly } }) }
 

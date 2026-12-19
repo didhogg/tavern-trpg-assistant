@@ -15,6 +15,7 @@ import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
 import Segmented from '../kit/Segmented.vue'
 import AssetCropPage from './AssetCropPage.vue'
+import AssetDetailPage from './AssetDetailPage.vue'
 import AssetPic from './AssetPic.vue'
 import CategoryFormPage from './CategoryFormPage.vue'
 import CategoryPicker from './CategoryPicker.vue'
@@ -139,7 +140,7 @@ function openExisting(id: string): void {
   const pv = preview.value.find((p) => p.id === id)
   const cardId = pv?.duplicateOf?.[0]
   if (!cardId) return
-  void import('./AssetDetailPage.vue').then((m) => modal.push({ key: `asset-detail:${cardId}`, title: '素材', component: markRaw(m.default), variant: 'dialog', width: 560, height: 560, props: { id: cardId, readOnly: props.readOnly } }))
+  modal.push({ key: `asset-detail:${cardId}`, title: '素材', component: markRaw(AssetDetailPage), variant: 'dialog', width: 560, height: 560, props: { id: cardId, readOnly: props.readOnly } })
 }
 const monoOf = (r: DraftItem): boolean => !!r.monochrome
 </script>
