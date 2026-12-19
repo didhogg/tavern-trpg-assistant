@@ -7,8 +7,6 @@ export interface NodePath {
   prop?: string
   /** 资料库的书：数据源编号 + 来源编号。 */
   book?: { set: string; source: string }
-  group?: string
-  nativeCategory?: string
 }
 
 export function parseNode(id: string | null | undefined): NodePath {
@@ -20,8 +18,6 @@ export function parseNode(id: string | null | undefined): NodePath {
     else if (seg.startsWith('u:')) out.use = seg.slice(2)
     else if (seg.startsWith('c:')) out.category = seg.slice(2)
     else if (seg.startsWith('p:')) out.prop = seg.slice(2)
-    else if (seg.startsWith('g:')) out.group = seg.slice(2)
-    else if (seg.startsWith('k:')) out.nativeCategory = decodeURIComponent(seg.slice(2))
     else if (seg.startsWith('b:')) { const [set, ...rest] = seg.slice(2).split('|'); out.book = { set: set ?? '', source: rest.join('|') } }
   }
   return out
@@ -32,10 +28,9 @@ export const nodeId = {
   unset: 'unset',
   none: (use: string): string => `u:${use}/none`,
   category: (use: string, cat: string): string => `u:${use}/c:${cat}`,
-  prop: (use: string, prop: string): string => `u:${use}/p:${prop}`,
-  book: (use: string, prop: string, set: string, source: string): string => `u:${use}/p:${prop}/b:${set}|${source}`,
-  group: (use: string, g: string): string => `u:${use}/g:${g}`,
-  native: (use: string, k: string): string => `u:${use}/k:${encodeURIComponent(k)}`,
+  /** 资料库：条目类别 / 书（没有用途层）。 */
+  prop: (prop: string): string => `p:${prop}`,
+  book: (prop: string, set: string, source: string): string => `p:${prop}/b:${set}|${source}`,
 }
 
 /** 上一级的编号；根 = null。 */

@@ -55,59 +55,110 @@ describe('批量改用途与移分类', () => {
   })
 })
 
-describe('分类管理', () => {
-  it('新建、重名拦截、两层上限、改名、上移下移、隐藏', async () => {
+describe('分类管理（任意层嵌套）', () => {
+  const make = (db: Parameters<Parameters<typeof withDb>[0]>[0], pre = 'c') => new AssetManager(db, Date.now, (() => { let n = 0; return () => `${pre}${++n}` })())
+  const nodesOfUse = (db: Parameters<Parameters<typeof withDb>[0]>[0], use: string, cards: string[] = []) => () => db.assetCategories.toArray().then((rows) => nodesOf(use, rows, null, new Set(cards)))
+  it('新建、重名拦截（不分大小写）、可以一直往下建、改名、上移下移', async () => {
     await withDb(async (db) => {
-      const m = new AssetManager(db, Date.now, (() => { let n = 0; return () => `c${++n}` })())
-      const nodes = () => db.assetCategories.toArray().then((rows) => nodesOf('illustration', rows))
-      const a = await m.createCategory('illustration', null, '地点', await nodes())
-      const b = await m.createCategory('illustration', null, '危险', await nodes())
-      await expect(m.createCategory('illustration', null, '地点', await nodes())).rejects.toThrow(/已经有叫/)
-      const sub = await m.createCategory('illustration', a.id, '城镇', await nodes())
-      await expect(m.createCategory('illustration', sub.id, '街道', await nodes())).rejects.toThrow(/最多两层/)
-      expect((await nodes()).map((n) => n.name)).toEqual(['地点', '城镇', '危险'])
-      const dangerNode = (await nodes()).find((n) => n.id === b.id)!
-      await m.moveCategory('illustration', dangerNode, -1, await nodes())
+      const m = make(db)
+      const nodes = nodesOfUse(db, 'token')
+      const a = await m.createCategory('token', null, '地点', await nodes())
+      const b = await m.createCategory('token', null, '危险', await nodes())
+      await expect(m.createCategory('token', null, ' 地点 ', await nodes())).rejects.toThrow(/已经有「地点」/)
+      const sub = await m.createCategory('token', a.id, '城镇', await nodes())
+      const deep = await m.createCategory('token', sub.id, '街道', await nodes()) // 不再限两层
+      await m.createCategory('token', deep.id, '小巷', await nodes())
+      expect((await nodes()).map((n) => n.name)).toEqual(['地点', '城镇', '街道', '小巷', '危险'])
+      await m.moveCategory('token', (await nodes()).find((n) => n.id === b.id)!, -1, await nodes())
       expect((await nodes()).filter((n) => !n.parent).map((n) => n.name)).toEqual(['危险', '地点'])
-      await m.renameCategory('illustration', (await nodes()).find((n) => n.id === a.id)!, '去处', await nodes())
+      await m.renameCategory('token', (await nodes()).find((n) => n.id === a.id)!, '去处', await nodes())
       expect((await nodes()).find((n) => n.id === a.id)!.name).toBe('去处')
-      await m.setHidden('illustration', (await nodes()).find((n) => n.id === a.id)!, true)
-      expect((await nodes()).find((n) => n.id === a.id)!.hidden).toBe(true)
+      await expect(m.createCategory('token', null, '', await nodes())).rejects.toThrow(/要有名字/)
     })
   })
-  it('默认分类：能隐藏、能改名，不能删；改默认顺序只记差别', async () => {
+  it('放到指定位置 / 改上级：不能放进自己或后代；新位置同层重名不写；撤销回到原样', async () => {
     await withDb(async (db) => {
-      const m = new AssetManager(db)
-      const nodes = () => db.assetCategories.toArray().then((rows) => nodesOf('audio', rows))
-      const music = (await nodes()).find((n) => n.name === '音乐')!
-      await expect(m.deleteCategory('audio', music, await nodes())).rejects.toThrow(/默认分类/)
-      await m.setHidden('audio', music, true)
-      expect((await nodes()).find((n) => n.name === '音乐')!.hidden).toBe(true)
-      await m.moveCategory('audio', (await nodes()).find((n) => n.name === '音乐')!, 1, await nodes())
-      expect((await nodes()).filter((n) => !n.parent).map((n) => n.name).slice(0, 2)).toEqual(['环境音', '音乐'])
+      const m = make(db)
+      const nodes = nodesOfUse(db, 'token')
+      const a = await m.createCategory('token', null, 'A', await nodes())
+      const b = await m.createCategory('token', null, 'B', await nodes())
+      const c = await m.createCategory('token', a.id, 'C', await nodes())
+      const get = async (id: string) => (await nodes()).find((n) => n.id === id)!
+      await expect(m.placeCategory('token', await get(a.id), { parent: c.id }, await nodes())).rejects.toThrow(/不能放进自己/)
+      await expect(m.placeCategory('token', await get(a.id), { parent: a.id }, await nodes())).rejects.toThrow(/不能放进自己/)
+      const undo = (await m.placeCategory('token', await get(c.id), { parent: b.id }, await nodes()))!
+      expect((await get(c.id)).parent).toBe(b.id)
+      await m.undo(undo)
+      expect((await get(c.id)).parent).toBe(a.id)
+      // 提到顶层、放到最前
+      await m.placeCategory('token', await get(c.id), { parent: null, before: a.id }, await nodes())
+      expect((await nodes()).filter((n) => !n.parent).map((n) => n.name)).toEqual(['C', 'A', 'B'])
+      // 重名
+      await m.createCategory('token', b.id, 'C', await nodes())
+      await expect(m.placeCategory('token', await get(c.id), { parent: b.id }, await nodes())).rejects.toThrow(/已经有「C」/)
     })
   })
-  it('删分类：里面的素材（含子分类）移到上一级；撤销全部放回', async () => {
+  it('默认分类也能删：只记「已隐藏」，里面的素材和子分类上移一级；可恢复、可恢复原名', async () => {
     await withDb(async (db) => {
       const c = new AssetCenter(db)
-      const m = new AssetManager(db, Date.now, (() => { let n = 0; return () => `k${++n}` })())
-      const nodes = () => db.assetCategories.toArray().then((rows) => nodesOf('illustration', rows))
-      const main = await m.createCategory('illustration', null, '地点', await nodes())
-      const sub = await m.createCategory('illustration', main.id, '城镇', await nodes())
-      const a = await c.store.create({ ...mk('甲'), uses: [{ use: 'illustration', category: sub.id, settings: {} }] }, { file: { bytes: png(1) } })
-      const b = await c.store.create({ ...mk('乙'), uses: [{ use: 'illustration', category: main.id, settings: {} }] }, { file: { bytes: png(2) } })
-      // 删子分类 → 上移到主分类
-      const r1 = await m.deleteCategory('illustration', (await nodes()).find((n) => n.id === sub.id)!, await nodes())
-      expect(r1.moved).toBe(1)
-      expect((await c.store.get(a.id))!.uses[0]!.category).toBe(main.id)
-      // 删主分类 → 未分类
-      const r2 = await m.deleteCategory('illustration', (await nodes()).find((n) => n.id === main.id)!, await nodes())
-      expect(r2.moved).toBe(2)
+      const m = make(db, 'k')
+      const nodes = nodesOfUse(db, 'audio')
+      const music = (await nodes()).find((n) => n.name === '音乐')!
+      const sub = await m.createCategory('audio', music.id, '战斗曲', await nodes())
+      const card = await c.store.create({ ...mk('曲'), uses: [{ use: 'audio', category: music.id, settings: {} }] }, { file: { bytes: png(1) } })
+      const r = await m.deleteCategory('audio', (await nodes()).find((n) => n.id === music.id)!, await nodes())
+      expect(r).toMatchObject({ moved: 1, promoted: 1 })
+      expect((await c.store.get(card.id))!.uses[0]!.category).toBeNull() // 顶层分类被删 → 未分类
+      const after = await nodes()
+      expect(after.find((n) => n.id === music.id)!.hidden).toBe(true)
+      expect(after.find((n) => n.id === sub.id)!.parent).toBeNull() // 子分类上移成顶层
+      expect(m.restorable(after).map((x) => [x.name, x.reasons])).toEqual([['音乐', ['deleted']]])
+      // 改名 + 恢复原名
+      const amb = after.find((n) => n.name === '环境音')!
+      await m.renameCategory('audio', amb, '氛围', await nodes())
+      expect(m.restorable(await nodes()).find((x) => x.id === amb.id)!.reasons).toEqual(['renamed'])
+      await m.restoreName('audio', (await nodes()).find((n) => n.id === amb.id)!, await nodes())
+      expect((await nodes()).find((n) => n.id === amb.id)!.name).toBe('环境音')
+      // 撤销删除：卡回到分类，音乐回来
+      await m.undo(r.undo)
+      expect((await c.store.get(card.id))!.uses[0]!.category).toBe(music.id)
+      expect((await nodes()).find((n) => n.id === music.id)!.hidden).toBe(false)
+      // 再删再「恢复默认分类」：只恢复分类本身，素材不挪回去
+      const r2 = await m.deleteCategory('audio', (await nodes()).find((n) => n.id === music.id)!, await nodes())
+      await m.restoreDefaults([music.id])
+      expect((await nodes()).find((n) => n.id === music.id)!.hidden).toBe(false)
+      expect((await c.store.get(card.id))!.uses[0]!.category).toBeNull()
+      expect(r2.moved).toBe(1)
+    })
+  })
+  it('删用户自建的分类：里面素材和子分类上移一级（不是连子分类一起删）；撤销全部放回', async () => {
+    await withDb(async (db) => {
+      const c = new AssetCenter(db)
+      const m = make(db, 'k')
+      const nodes = nodesOfUse(db, 'token')
+      const main = await m.createCategory('token', null, '地点', await nodes())
+      const sub = await m.createCategory('token', main.id, '城镇', await nodes())
+      const a = await c.store.create({ ...mk('甲'), uses: [{ use: 'token', category: sub.id, settings: {} }] }, { file: { bytes: png(1) } })
+      const b = await c.store.create({ ...mk('乙'), uses: [{ use: 'token', category: main.id, settings: {} }] }, { file: { bytes: png(2) } })
+      const r2 = await m.deleteCategory('token', (await nodes()).find((n) => n.id === main.id)!, await nodes())
+      expect(r2).toMatchObject({ moved: 1, promoted: 1 })
       expect((await c.store.get(b.id))!.uses[0]!.category).toBeNull()
-      expect((await nodes()).length).toBe(0)
+      expect((await c.store.get(a.id))!.uses[0]!.category).toBe(sub.id) // 子分类里的素材原地不动
+      expect((await nodes()).map((n) => [n.name, n.parent])).toEqual([['城镇', null]])
       await m.undo(r2.undo)
       expect((await c.store.get(b.id))!.uses[0]!.category).toBe(main.id)
-      expect((await nodes()).map((n) => n.id)).toContain(main.id)
+      expect((await nodes()).map((n) => [n.id, n.parent])).toEqual([[main.id, null], [sub.id, main.id]])
+    })
+  })
+  it('46ae6a1f 时期「隐藏」过、里面还有素材的分类：照样看得见，素材不会消失', async () => {
+    await withDb(async (db) => {
+      const m = make(db)
+      const nodes = await db.assetCategories.toArray().then((rows) => nodesOf('audio', rows))
+      const music = nodes.find((n) => n.name === '音乐')!
+      await m.setHidden('audio', music, true)
+      const rows = await db.assetCategories.toArray()
+      expect(nodesOf('audio', rows).find((n) => n.name === '音乐')!.hidden).toBe(true)
+      expect(nodesOf('audio', rows, null, new Set([music.id])).find((n) => n.name === '音乐')!.hidden).toBe(false)
     })
   })
 })

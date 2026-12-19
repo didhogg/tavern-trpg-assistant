@@ -4,12 +4,12 @@
 //   批量先预览、可改，确认才写；取消 = 零写入；目标写入前再校验一次（分类中途被删 / 隐藏了）：失效的那项不写、保留草稿；重复和失败逐项报告，成功的项不重复存。
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import type { AssetCatalog } from './catalog'
+import type { AssetCatalog, CatalogItem } from './catalog'
 import { parseNode } from './catalog/path'
 import type { AssetCenter } from './center'
 import type { IncomingFile } from './card-store'
 import type { AssetManager, BatchResult } from './manage'
-import type { AssetCard, AssetSource, AssetUse } from './records'
+import type { AssetCard, AssetSource, AssetUse, AuthorHref } from './records'
 import { systemCategoryId } from './registry/categories'
 import { acceptCheck, defaultSettings, useDef, type UseId } from './registry/uses'
 import { formatOf } from './registry/formats'
@@ -105,10 +105,33 @@ export class AssetTargets {
 
   /** 当前入口要用的用途：点在某个用途节点里 = 这个用途；全部页的根或未定用途 = 没有（由界面让用户选）。 */
   usesFor(ctx: AddContext, wanted?: readonly UseId[]): UseId[] {
-    if (wanted?.length) return [...wanted]
+    if (wanted) return wanted.filter((u) => useDef(u)?.active) // 明确给了（哪怕是空 = 未定用途）就照给的；停用的用途不再接新素材
     const p = parseNode(ctx.nodeId)
     const u = p.use ?? (ctx.use && ctx.use !== 'all' ? ctx.use : null)
-    return u && useDef(u) ? [u as UseId] : []
+    return u && useDef(u)?.active ? [u as UseId] : []
+  }
+
+  /**
+   * 目录里的一格 → 存入草稿（资料库导入、本战役在用里直接使用的资料库图「存到我的素材…」共用）。
+   * 默认用途：从具体用途入口进 = 那个用途；从「全部」进 = 按作者角色（棋子图→棋子，肖像→头像，插图→未定用途，即不选用途）。
+   * 内置图标是虚拟卡不用存；没有可存来源的（本机文件、读不到来历的）交回 null。
+   */
+  draftFrom(item: CatalogItem, ctx: AddContext): DraftItem | null {
+    const o = item.origin
+    let source: AssetSource | null = null
+    let role: string | undefined
+    if (item.input.kind === 'library') {
+      const i = item.input
+      source = { kind: 'library', set: i.set, prop: i.prop, entry: i.entry, href: i.href, role: i.role, candidates: i.candidates, ...(i.title ? { title: i.title } : {}), ...(i.credit ? { credit: i.credit } : {}) }
+      role = i.role
+    } else if (o?.kind === 'library' && o.set && o.prop && o.entry) {
+      source = { kind: 'library', set: o.set, prop: o.prop, entry: o.entry, href: (o.href ?? '') as AuthorHref, role: o.role ?? 'art', candidates: o.candidates ?? [] }
+      role = o.role
+    }
+    if (!source) return null
+    const fromRole: UseId[] = role === 'token' ? ['token'] : role === 'portrait' ? ['portrait'] : []
+    const picked = this.usesFor(ctx)
+    return { id: item.key, name: item.name, source, ...(item.hints ? { hints: item.hints } : {}), uses: (picked.length ? picked : fromRole).map((use) => ({ use })) }
   }
 
   /** 批量预览：每一项的最终落点、格式、重复情况。不写任何东西。 */

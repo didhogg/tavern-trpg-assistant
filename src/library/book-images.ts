@@ -8,7 +8,18 @@
 import { describeEntryImages, imageBlocksOf, type EntryImage, type EntryImageList, type TokenInfo } from './entry-images'
 import type { LibraryService } from './service'
 
-export interface BookImageItem { entry: string; name: string; source: string; list: EntryImageList }
+export interface BookImageItem {
+  entry: string; name: string; source: string; list: EntryImageList
+  /** 怪物条目的生物类型（作者数据 type 字段原样的类型名，如 dragon）；不是怪物或没写 = 没有。存到我的素材时的分类建议用它（对得上才细分）。 */
+  creatureType?: string
+}
+/** 作者怪物数据的 type：字符串，或 { type: 字符串 | { choose: […] } }（多选的取不准，不猜）。 */
+function creatureTypeOf(item: unknown): string | undefined {
+  const t = (item as { type?: unknown }).type
+  if (typeof t === 'string') return t
+  const inner = (t as { type?: unknown } | undefined)?.type
+  return typeof inner === 'string' ? inner : undefined
+}
 /** 一套已装的数据源：官方资料或自制包；label 给人看。 */
 export interface LibSet { id: string; kind: 'official' | 'brew'; label: string }
 export interface BookImagesDeps {
@@ -109,7 +120,7 @@ export async function bookImages(d: BookImagesDeps, set: string, codeSet: string
     const list = describeEntryImages({ set, prop, entry: row.hash ?? '', item, fluff: fluff.get(keyOf(item.name, row.source)) ?? null, token })
     // 地图类不进素材；没有任何可用图的条目不出现（棋子图算不出的另说：失败也要让人看见原因）
     const usable = list.images.filter((i: EntryImage) => i.role !== 'map')
-    if (usable.length || list.token.state === 'failed') out.push({ entry: row.hash ?? '', name: String(item.name ?? row.hash), source: row.source ?? source, list })
+    if (usable.length || list.token.state === 'failed') { const ct = prop === 'monster' ? creatureTypeOf(item) : undefined; out.push({ entry: row.hash ?? '', name: String(item.name ?? row.hash), source: row.source ?? source, list, ...(ct ? { creatureType: ct } : {}) }) }
   }
   return out
 }

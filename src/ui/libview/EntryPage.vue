@@ -291,7 +291,7 @@ async function setEnabled(next: boolean): Promise<void> {
             <p v-if="imageList?.token.state === 'failed'" class="lib-muted" data-testid="entry-token-failed">棋子图这次没读出来：{{ imageList.token.reason }}</p>
             <template v-if="hasImages">
               <section v-for="g in imageList!.groups" :key="g.role" class="lib-imggroup" :data-testid="`entry-images-${g.role}`">
-                <h4 class="lib-imggroup__h">{{ ROLE_LABEL[g.role] }}（{{ g.items.length }}）</h4>
+                <h4 class="lib-imggroup__h">{{ ROLE_LABEL[g.role] }}</h4>
                 <div class="lib-gallery lib-gallery--rows"><EntryImageRow v-for="im in g.items" :key="im.key" :im="im" :code-set="codeSet" :set="entryRef.set" :prop="entryRef.prop" :entry="entryRef.hash" :entry-name="itemName(state.d.item)" :saved="savedOf(im)" :read-only="campaign.readOnly" :enemy="isEnemy" :creature-type="creatureType" @changed="refreshSaved" /></div>
               </section>
             </template>

@@ -86,6 +86,8 @@ export function createServices(opts: {
       savedKeys: async () => new Set((await assetCenter.store.all()).flatMap((c) => (c.source.kind === 'library' ? [sourceKey(c.source) ?? ''] : []))),
     },
     missing: (cards) => assetRecovery.missingFiles(cards),
+    recent: (use) => assetCenter.recent.list(use),
+    now,
   })
   return { db, rules, campaign, backgroundSave, assets: new AssetUrls(db, now), assetCenter, assetManager, assetRecovery, assetCatalog, assetTargets: new AssetTargets({ catalog: assetCatalog, center: assetCenter, manager: assetManager }), lock: new WindowLock(), now, backend, missingPacks, mapLibrary: new MapLibrary(db, now), ...(mapContent ? { mapContent } : {}) }
 }

@@ -1,12 +1,14 @@
 // 素材目录（返修 §0.3-2）：素材页、选择器、添加页、批量移动共用的「列某节点的子项 / 查某节点及后代」。
-//   服务只管结果和写入；展开 / 焦点 / 滚动归界面。范围三种：我的素材（本地过滤）、资料库（按书分批读）、内置（本地过滤）。
+//   服务只管结果和写入；展开 / 焦点 / 滚动归界面。范围两种：我的素材（本地过滤；内置图标作为虚拟卡并入「地图图标」）、资料库（按书分批读，专供「从资料库导入」）。
 //   这套临时查询不存成表；分类树 = 登记表（体系 + 通用）+ assetCategories 里用户的改动（registry/categories.ts）。
 import type { AssetCard } from '../records'
 import type { AssetStore } from '../card-store'
 import { activeUses } from '../registry/uses'
 import { canonicalCategoryId, categoryNodes, type CategoryNode, type SubCategory, type SystemAssets } from '../registry/categories'
-import { builtinChildren, builtinQuery } from './builtin'
-import { libraryChildren, libraryQuery, type LibraryDeps } from './library'
+import { BUILTIN_USES, builtinPack, type BuiltinOverlay } from './builtin'
+import type { RecentEntry } from '../recent'
+import { viewItems, pageOfItems } from './views'
+import { libraryChildren, libraryQuery, libraryRoleFor, type LibraryDeps } from './library'
 import { mineChildren, mineQuery, type MineData } from './mine'
 import type { CatalogFilter, ChildrenResult, QueryPage, QueryResult } from './types'
 
@@ -14,6 +16,9 @@ export * from './types'
 export { parseNode, nodeId, parentOf } from './path'
 export type { LibraryDeps, LibraryImages } from './library'
 export { inNode } from './mine'
+export { libraryRoleFor }
+export { BUILTIN_USES, builtinCardId, type BuiltinDiff, type BuiltinOverlay } from './builtin'
+export { RECENT_DAYS } from './views'
 
 /** 动态子分类的提供方（登记里写名字，这里接上读资料的实现；没有资料返回空表）。 */
 export type DynamicProvider = (ctx: { codeSet: string | null; system: SystemAssets }) => Promise<SubCategory[]>
@@ -25,6 +30,11 @@ export interface CatalogDeps {
   library?: LibraryDeps | null
   /** 本机找不到文件的卡（素材页灰显）。 */
   missing?: (cards: readonly AssetCard[]) => Promise<Set<string>>
+  /** 用户对内置图标的改动差别（B2 报批通过后接上；没有 = 内置图标原样）。 */
+  builtinOverlay?: BuiltinOverlay
+  /** 直接使用过的记录（最近用过）。 */
+  recent?: (use?: string) => Promise<RecentEntry[]>
+  now?: () => number
 }
 
 export class AssetCatalog {
@@ -63,7 +73,11 @@ export class AssetCatalog {
   canon(id: string | null): string | null { return canonicalCategoryId(id, this.deps.systems) }
 
   private async mineData(f: CatalogFilter): Promise<MineData> {
-    const cards = await this.deps.store.all()
+    const mineCards = await this.deps.store.all()
+    // 内置图标虚拟卡：只在「全部」和地图图标等内置服务的用途里出现；只看「我加的」时不用读
+    const wantBuiltin = (f.use === 'all' || BUILTIN_USES.includes(f.use)) && f.source !== 'mine'
+    const pack = wantBuiltin ? await builtinPack(this.deps.builtinOverlay).catch((e: unknown) => { console.warn('[trpg-assets] 内置图标没读出来（按没有处理）', e); return null }) : null
+    const cards = pack ? [...mineCards, ...pack.cards] : mineCards
     const system = this.resolveSystem(f.system)
     const codeSet = f.codeSet ?? (await this.deps.library?.defaultCodeSet().catch(() => null)) ?? null
     const dynamic = await this.dynamicFor(system, codeSet)
@@ -72,22 +86,38 @@ export class AssetCatalog {
       const used = new Set(cards.flatMap((c) => c.uses.filter((x) => x.use === u.id && x.category).map((x) => x.category!)))
       nodes[u.id] = categoryNodes({ use: u.id, system, allSystems: this.deps.systems, dynamic, rows: await this.deps.store.categoriesOf(u.id), used })
     }
-    return { cards, nodes, canon: (id) => this.canon(id), ...(this.deps.missing ? { missing: await this.deps.missing(cards) } : {}) }
+    return { cards, nodes, canon: (id) => this.canon(id), ...(this.deps.missing ? { missing: await this.deps.missing(mineCards) } : {}), ...(pack ? { builtin: { svgOf: pack.svgOf, tagsOf: pack.tagsOf } } : {}) }
   }
 
   /** 列某节点的下一层（null = 根）。 */
   async children(f: CatalogFilter, id: string | null = null): Promise<ChildrenResult> {
     if (f.scope === 'mine') return mineChildren(await this.mineData(f), f, id)
-    if (f.scope === 'builtin') return builtinChildren(f, id)
     if (!this.deps.library) return { nodes: [], errors: [], note: '资料库还没准备好' }
     return libraryChildren(this.deps.library, f, id)
   }
 
-  /** 查某节点及全部后代里符合条件的素材（null = 范围内全部）；分批，游标交回。 */
+  /** 查某节点及全部后代里符合条件的素材（null = 范围内全部）；分批，游标交回。f.view 不是 all 时查左栏上段的固定视图。 */
   async query(f: CatalogFilter, id: string | null = null, page: QueryPage = {}): Promise<QueryResult> {
-    if (f.scope === 'mine') return mineQuery(await this.mineData(f), f, id, page)
-    if (f.scope === 'builtin') return builtinQuery(f, id, page)
+    if (f.scope === 'mine') {
+      const d = await this.mineData(f)
+      if (f.view && f.view !== 'all') return pageOfItems(await viewItems(d, f, { recent: (u) => this.deps.recent?.(u) ?? Promise.resolve([]), now: this.deps.now ?? Date.now }), f, page)
+      return mineQuery(d, f, id, page)
+    }
     if (!this.deps.library) return { items: [], cursor: null, done: true, total: 0, errors: [], note: '资料库还没准备好' }
     return libraryQuery(this.deps.library, f, id, page)
+  }
+
+  /** 左栏上段四行的张数（读不到的在线素材为 0 时界面隐藏；本战役在用 = 调用方给的条数）。 */
+  async quickCounts(f: Omit<CatalogFilter, 'view' | 'q'>): Promise<{ all: number; recent: number; campaign: number; unreachable: number }> {
+    const d = await this.mineData({ ...f, scope: 'mine' })
+    const vd = { recent: (u?: string) => this.deps.recent?.(u) ?? Promise.resolve([]), now: this.deps.now ?? Date.now }
+    const use = f.use === 'all' ? null : f.use
+    const all = use ? d.cards.filter((c) => c.uses.some((u) => u.use === use)).length : d.cards.length
+    return {
+      all,
+      recent: (await viewItems(d, { ...f, scope: 'mine', view: 'recent' }, vd)).length,
+      campaign: f.campaign?.length ?? 0,
+      unreachable: (await viewItems(d, { ...f, scope: 'mine', view: 'unreachable' }, vd)).length,
+    }
   }
 }

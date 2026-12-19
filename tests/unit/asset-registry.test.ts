@@ -20,8 +20,9 @@ describe('用途登记', () => {
     expect(acceptCheck('icon', 'video', label)).toEqual({ ok: false, why: '地图图标只能用图片或动图' })
     expect(acceptCheck('attachment', 'model3d', label)).toEqual({ ok: true })
   })
-  it('本单元真有接入的用途只有头像、棋子、地图图标、插图；其余登记着但不出现', () => {
-    expect(activeUses().map((u) => u.id)).toEqual(['portrait', 'token', 'icon', 'illustration'])
+  it('本阶段真有接入的用途只有头像、棋子、地图图标；插图已停用（不出空页签），其余登记着但不出现', () => {
+    expect(activeUses().map((u) => u.id)).toEqual(['portrait', 'token', 'icon'])
+    expect(useDef('illustration')!.active).toBe(false)
     expect(useDef('audio')!.active).toBe(false)
   })
 })
@@ -44,16 +45,16 @@ describe('默认分类', () => {
     expect(t.map((n) => n.name)).toEqual(['生物', '类人生物', '巨人', '载具', '物件'])
     expect(categoryPath(t, giant)).toBe('生物 › 巨人')
     expect(categoryPath(t, null)).toBe('未分类')
-    const edited = categoryNodes({ use: 'token', system: dnd5e, allSystems: [dnd5e], dynamic: subs, rows: [{ id: giant, use: 'token', parent: null, name: '大块头', order: 9, hidden: true }] })
+    const edited = categoryNodes({ use: 'token', system: dnd5e, allSystems: [dnd5e], dynamic: subs, rows: [{ id: giant, use: 'token', parent: systemCategoryId('dnd5e', 'token', 'creature'), name: '大块头', order: 9, hidden: true }] })
     expect(edited.find((n) => n.id === giant)).toMatchObject({ name: '大块头', hidden: true, fromDefault: true, parent: systemCategoryId('dnd5e', 'token', 'creature'), ruleId: 'dnd5e' })
   })
   it('没有体系 / 没有资料：只有通用默认 + 自建；生物类型读不到就没有子类，不编', () => {
     expect(categoryNodes({ use: 'token', rows: [] })).toEqual([])
     expect(categoryNodes({ use: 'token', system: dnd5e, allSystems: [dnd5e], rows: [] }).map((n) => n.name)).toEqual(['生物', '载具', '物件'])
   })
-  it('音乐音效三分；地图图标按地图用途分组；别的用途 / 别的体系的行不串', () => {
+  it('音乐音效三分；地图图标 18 个互斥内容分类；别的用途 / 别的体系的行不串', () => {
     expect(categoryNodes({ use: 'audio', rows: [] }).map((n) => n.name)).toEqual(['音乐', '环境音', '音效'])
-    expect(categoryNodes({ use: 'icon', rows: [] }).map((n) => n.name)).toEqual(['城镇与聚落', '建筑与设施', '自然与地形', '道路与通行', '探索与冒险', '危险与事件', '人物与生物'])
+    expect(categoryNodes({ use: 'icon', rows: [] }).map((n) => n.name)).toEqual(['城镇与聚落', '建筑与设施', '自然与地形', '道路与通行', '探索与冒险', '危险与事件', '人物与生物', '武器与战斗', '魔法与符号', '物品与道具', '游戏与娱乐', '钱财与商业', '健康与医疗', '通讯与媒体', '文书与创作', '设备与技术', '箭头与方向', '品牌标志'])
     const mine = categoryNodes({ use: 'illustration', rows: [{ id: 'u1', use: 'illustration', parent: null, name: '城镇', order: 1 }, { id: 'u2', use: 'token', parent: null, name: '别的用途', order: 1 }, { id: 'u3', use: 'illustration', parent: null, name: '别的体系', order: 2, ruleId: 'coc7' }] , system: dnd5e })
     expect(mine.map((n) => n.name)).toEqual(['城镇'])
   })

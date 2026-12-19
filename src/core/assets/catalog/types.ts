@@ -1,17 +1,23 @@
 // 素材目录的统一查询（返修 §0.3-2）：素材页、选择器、添加页、批量移动都问这一套，不再各画各的树、各写各的筛选。
-//   范围（scope）= 我的素材 / 资料库 / 内置，互斥；用途（use）= 某一个用途或 all（全部是独立条件，不借用任何具体用途）。
+//   范围（scope）= 我的素材 / 资料库，互斥（内置图标并入我的素材 › 地图图标，用 source 筛来源）；用途（use）= 某一个用途或 all（全部是独立条件，不借用任何具体用途）。
 //   一个节点编号 = 一条路径（段用 / 连接）：
 //     我的素材  u:<用途>  /  u:<用途>/c:<分类编号>  /  u:<用途>/none（该用途的未分类）  /  unset（未定用途）
-//     资料库    u:<用途>/p:<条目类别>/b:<数据源>|<书>        （用途 = 作者角色对应的用途：棋子图→棋子，插图→插图，肖像→头像）
-//     内置      u:<用途>/g:<分组>  /  u:<用途>/k:<Phosphor 原分类>
+//     资料库    p:<条目类别>  /  p:<条目类别>/b:<数据源>|<书>      （只有两层：条目类别 → 书；官方与自制已合并，不分组；用哪个作者角色由 role 筛）
 //   不许把一部分同级内容收进「更多」（驾驶员 12-19）：树每层全部列出，内容多靠分批续读。
 //   点任意一层 = 查这个节点和它全部后代里符合条件的；根（null）= 范围内全部。
 import type { PickInput } from '../center'
+import type { IconOrigin } from '../../map/point-icon'
 import type { AssetCard } from '../records'
 import type { UseId } from '../registry/uses'
 
-export type ScopeId = 'mine' | 'library' | 'builtin'
+export type ScopeId = 'mine' | 'library'
 export type SortKey = 'used' | 'name' | 'added'
+/** 左栏上段的固定视图：全部 / 最近用过（30 天）/ 本战役在用 / 读不到的在线素材。 */
+export type ViewId = 'all' | 'recent' | 'campaign' | 'unreachable'
+/** 资料库图的作者角色筛：全部 / 棋子图 / 肖像 / 插图。 */
+export type RoleFilter = 'all' | 'token' | 'portrait' | 'art'
+/** 本战役里正在用的一张素材（由调用方——知道战役里放了什么的模块——提供）。 */
+export interface CampaignUse { src: string; copy?: string; name: string; origin: IconOrigin }
 
 export interface CatalogFilter {
   scope: ScopeId
@@ -21,8 +27,14 @@ export interface CatalogFilter {
   system?: string
   /** 资料库读哪套作者资料（cn / en）；不给 = 已装的那套（先 cn 后 en）。 */
   codeSet?: string
-  /** 兼容选图：主动看「不是这个用途的作者角色」的图（如给头像选插图）；原角色照实标出，不改调用意图。 */
-  compat?: boolean
+  /** 资料库：看哪个作者角色的图（不给 = 按 use 推导，见 libraryRoleFor；头像在资料没标明肖像时自动看全部）。 */
+  role?: RoleFilter
+  /** 我的素材：来源筛（我加的 / 内置）；不给 = 都要。 */
+  source?: 'all' | 'mine' | 'builtin'
+  /** 我的素材：左栏上段固定视图；不是 all 时忽略节点。 */
+  view?: ViewId
+  /** view = 'campaign' 时由调用方给出本战役在用的素材。 */
+  campaign?: readonly CampaignUse[]
   /** 搜索：整个节点范围内搜，不只是已加载的。 */
   q?: string
   format?: string
@@ -31,7 +43,7 @@ export interface CatalogFilter {
   withHidden?: boolean
 }
 
-export type NodeKind = 'use' | 'unset' | 'uncategorized' | 'category' | 'prop' | 'book' | 'group'
+export type NodeKind = 'use' | 'unset' | 'uncategorized' | 'category' | 'prop' | 'book'
 
 export interface CatalogNode {
   id: string
@@ -66,13 +78,23 @@ export interface CatalogItem {
   badge?: 'link' | 'library' | 'builtin'
   corner?: string
   saved?: boolean
-  /** 作者角色（资料库图）：token / portrait / art；兼容选图时界面据此标「原角色」。 */
+  /** 作者角色（资料库图）：token / portrait / art；界面据此标「棋子图 / 肖像 / 插图」。 */
   role?: string
+  /** 资料库图的分类建议依据（条目类别 + 生物类型）：交给 AssetTargets 做默认落点。 */
+  hints?: { prop?: string; creatureType?: string }
+  /** 来历（本战役在用的直接使用素材）：存到我的素材时带上来源。 */
+  origin?: IconOrigin
 }
 
-export interface CatalogError { where: string; why: string }
+export interface CatalogError { where: string; why: string; /** 失败的是哪个节点（资料库的书）：界面在那一行末尾画 [!]，点开重试。 */ node?: string }
 
-export interface ChildrenResult { nodes: CatalogNode[]; errors: CatalogError[]; /** 这一层本来就空的原因（如「资料没有标明哪些图是肖像」）。 */ note?: string }
+export interface ChildrenResult {
+  nodes: CatalogNode[]; errors: CatalogError[]
+  /** 这一层本来就空的原因（如「还没有装资料」）。 */
+  note?: string
+  /** 资料库专用：这套资料有没有单独标明肖像（没标明时头像入口直接看全部，界面顶部给一行轻提示）。 */
+  portraitDeclared?: boolean
+}
 
 export interface QueryPage { cursor?: string | null; limit?: number; signal?: AbortSignal }
 export interface QueryResult {
