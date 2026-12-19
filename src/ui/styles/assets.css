@@ -342,3 +342,12 @@
   .as-lib2 .trpg-btn, .as-res .trpg-icon-btn, .as-res__search { min-height: var(--hit-touch, 44px); }
   .as-mn-tree .mn-tree__row, .as-rail .mn-tree__row { min-height: 44px; }
 }
+
+/* 设置 › 关于 › 第三方资源与许可（views/ThirdPartyLicenses.vue） */
+.tpl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.tpl-row { display: grid; grid-template-columns: minmax(120px, 0.9fr) minmax(0, 2fr) minmax(90px, 0.8fr); gap: var(--sp-3); align-items: baseline; padding: var(--sp-2) 0; border-bottom: var(--border) solid var(--line); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.tpl-row b { font-weight: var(--fw-semibold); }
+.tpl-row span { color: var(--text2); }
+.tpl-row em { font-style: normal; color: var(--text2); }
+@container (max-width: 560px) { .tpl-row { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+@media (max-width: 560px) { .tpl-row { grid-template-columns: minmax(0, 1fr); gap: 2px; } }

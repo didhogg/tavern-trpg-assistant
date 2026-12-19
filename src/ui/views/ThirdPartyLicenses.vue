@@ -12,7 +12,7 @@ let cur: Section = { title: '', rows: [] }
 for (const line of notices.split('\n')) {
   if (line.startsWith('## ')) { cur = { title: line.slice(3).replace(/（.*$/, '').trim(), rows: [] }; parsed.push(cur) }
   else if (line.startsWith('|') && !/^\|[\s|-]+\|?$/.test(line) && !line.startsWith('| 组件')) {
-    const c = line.split('|').slice(1, -1).map((x) => x.trim())
+    const c = line.split('|').slice(1, -1).map((x) => x.trim().replace(/`/g, '').replace(/\*\*/g, ''))
     if (c.length >= 3) { if (!parsed.includes(cur)) parsed.push(cur); cur.rows.push({ name: c[0]!, use: c[1]!, license: c.slice(2).join(' | ') }) }
   }
 }
@@ -41,10 +41,3 @@ onMounted(async () => { try { authors.value = (await loadGameIcons()).authors } 
     </section>
   </div>
 </template>
-
-<style scoped>
-.tpl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.tpl-row { display: grid; grid-template-columns: minmax(120px, 0.9fr) minmax(0, 2fr) minmax(90px, 0.8fr); gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--trpg-border, rgba(128, 128, 128, 0.25)); font-size: 0.85rem; overflow-wrap: anywhere; }
-.tpl-row em { font-style: normal; opacity: 0.8; }
-@media (max-width: 560px) { .tpl-row { grid-template-columns: 1fr; gap: 2px; } }
-</style>
