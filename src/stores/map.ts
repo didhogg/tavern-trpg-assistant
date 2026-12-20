@@ -251,6 +251,14 @@ export const useMapStore = defineStore('map', () => {
     const lv = level.value?._id, limited = local.value?.sight === 'limited'
     return sceneTilesOf(s as never).filter((t) => t.kind === 'tile' && (!lv || tileOnLevel(t, lv)) && !(limited && t.hidden))
   })
+  /** 叠选卡（设计 §9.5 / D22 第 2 条）：同一位置有 ≥ 2 个点（或 ≥ 2 条线）时在点击处弹的小卡；at = 画布容器里的位置。界面态，不存。 */
+  const overlapCard = shallowRef<{ at: { x: number; y: number }; keys: string[] } | null>(null)
+  const closeOverlap = (): void => { overlapCard.value = null }
+  /** 这个位置命中的全部场景图块，上面的在前（图块很大：不参与叠选卡，只给 Alt 点击往下选用）。 */
+  function sceneTilesAtPoint(p: { x: number; y: number }): string[] {
+    if (hiddenKeys.value.has(`tiles:${current.value?._id ?? ''}`)) return []
+    return tilesAt(sceneTiles.value, p.x, p.y).map((t) => t.id)
+  }
   function pickSceneTile(p: { x: number; y: number }, below = false): { id: string } | null {
     const off = hiddenKeys.value.has(`tiles:${current.value?._id ?? ''}`) // 左栏「图块」整类取消勾选：不画也不选
     const list = off ? [] : tilesAt(sceneTiles.value, p.x, p.y)
@@ -1750,7 +1758,7 @@ export const useMapStore = defineStore('map', () => {
     atlasList, atlasListManual, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
-    ui, selected, select, clearSelection, sceneTiles, pickSceneTile, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
+    ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields,
     fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,

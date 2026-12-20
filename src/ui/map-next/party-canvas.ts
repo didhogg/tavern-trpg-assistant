@@ -16,7 +16,7 @@ import { useMapNav } from './nav'
 import { focusKey, hoverRow } from './party-hover'
 import { snapPlace } from './party-snap'
 import { focusLayers, softSelectLayers } from './point-select'
-import { hitFeature, hitMarker } from './tool-select'
+import { hitFeature, hitStack, overlapTier, hitMarker } from './tool-select'
 import { useMapTools } from './tools'
 import { iconPxOf } from '../../core/map/point-icon'
 import { colorMap, pointLook } from './vector'
@@ -190,11 +190,26 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
       try { map.placeParty(s.point, s.at) } catch (err) { toast.push('error', `没能放置：${err instanceof Error ? err.message : String(err)}`) }
       return
     }
-    const key = hitFeature(map.featureItems, p, k, touch(e))
-    if (key) { const h = map.featureAt(key); if (h) { map.select(selectKindOf(h.layer), key); return } }
-    // 没点中要素：看有没有点中场景图块（旋转后的实际矩形；Alt + 点击选下面一层）
-    const tile = map.pickSceneTile({ x: p.x, y: p.y }, e.originalEvent.altKey)
-    if (tile) { map.select('tile', tile.id); return }
+    map.closeOverlap()
+    // 这个位置命中的全部东西，上面的在前：点 > 线 > 面（小的在前）> 图块（上层在前）。叠选卡只在点（或线）这一档有 ≥ 2 个时弹；Alt（Option）+ 点击 = 选当前选中对象下面的那一个，连续点一路往下
+    const stack = hitStack(map.featureItems, p, k, touch(e))
+    const order: Array<{ key: string; tile: boolean }> = [...stack.markers, ...stack.lines, ...stack.regions].map((key) => ({ key, tile: false })).concat(map.sceneTilesAtPoint({ x: p.x, y: p.y }).map((key) => ({ key, tile: true })))
+    const choose = (it: { key: string; tile: boolean } | undefined): boolean => {
+      if (!it) return false
+      if (it.tile) { map.select('tile', it.key); return true }
+      const h = map.featureAt(it.key)
+      if (!h) return false
+      map.select(selectKindOf(h.layer), it.key)
+      return true
+    }
+    if (e.originalEvent.altKey) {
+      const cur = map.selected && map.selected.kind !== 'party' ? order.findIndex((o) => o.key === map.selected!.id) : -1
+      if (choose(order[cur >= 0 ? Math.min(order.length - 1, cur + 1) : 0])) return
+    } else {
+      const tier = overlapTier(stack)
+      if (tier) { map.overlapCard = { at: { x: e.containerPoint.x, y: e.containerPoint.y }, keys: tier }; return }
+      if (choose(order[0])) return
+    }
     if (map.selected) map.clearSelection()
   }
   function onDbl(e: L.LeafletMouseEvent): void {

@@ -1206,3 +1206,13 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-feat__note { margin-left: 6px; color: var(--text3); font-size: var(--fs-xs); white-space: nowrap; }
 .mn-feat__radio { flex: none; width: 16px; height: 16px; margin: 0 2px; accent-color: var(--primary); cursor: pointer; }
 .mn-feat__radio:disabled { cursor: not-allowed; }
+
+/* 叠选卡（同点 / 路口重叠的几个对象，点击处弹出） */
+.mn-overlap { position: absolute; z-index: 7; min-width: 180px; max-width: min(280px, calc(100% - 24px)); max-height: 220px; overflow-y: auto; padding: 4px; border: var(--border) solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 6px 20px rgb(var(--shadow-rgb) / 18%); }
+.mn-overlap__head { margin: 0; padding: 4px 8px; color: var(--text3); font-size: var(--fs-xs); }
+.mn-overlap__row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.mn-overlap__row:hover, .mn-overlap__row:focus-visible { background: var(--bg-hover); outline: none; }
+.mn-overlap__dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.mn-overlap__name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-overlap__layer { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text3); font-size: var(--fs-xs); }
+@media (max-width: 520px), (pointer: coarse) { .mn-overlap__row { min-height: 44px; } }

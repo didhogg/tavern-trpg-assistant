@@ -11,6 +11,7 @@ import { frameFromGeoref, lngLatToPixel } from '../../core/map/tile-frame'
 import { createOnlineLayer, type OnlineLayer } from './online-tile-layer'
 import { buildClusterIndex, type ClusterIndex } from '../../core/map/cluster'
 import { attachTileLayers, readTileInfo, type TileLayers } from './tile-layers'
+import OverlapCard from './OverlapCard.vue'
 import { tileFailureNote } from '../../core/map/content/tile-failure'
 import { levelTextureNote, sceneTilesOf, sceneRectOf, tileCorners } from '../../core/map/scene-frame'
 import { attachSceneTiles, type SceneTilesLayer } from './scene-tiles'
@@ -566,6 +567,7 @@ onBeforeUnmount(() => { token++; clusterLayer?.remove(); clusterLayer = null; dr
   <div ref="rootEl" class="mn-canvas" :class="{ 'is-data': !overlayOn }" :data-phase="phase" :data-scene="sceneId" :data-vector="hasVector ? 'true' : 'false'" data-testid="map-canvas">
     <div ref="host" class="mn-canvas__leaflet" />
     <div v-if="attribution" class="mn-canvas__attr" data-testid="map-canvas-attribution" :title="attribution">{{ attribution }}</div>
+    <OverlapCard />
     <div v-if="blurHint" class="mn-canvas__hint" role="status" data-testid="map-blur-hint">{{ blurHint }}</div>
     <div v-if="notice" class="mn-canvas__note" role="status" data-testid="map-canvas-note"><Icon name="info" :size="14" /><span>{{ notice }}</span><button type="button" aria-label="关闭这条说明" data-testid="map-canvas-note-close" @click="notice = ''"><Icon name="x" :size="12" /></button></div>
     <div v-if="videoUi" class="mn-vctl" :class="{ 'is-open': videoUi.expanded }" role="group" aria-label="视频底图控制" data-testid="map-video-ctl">

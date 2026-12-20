@@ -106,6 +106,31 @@ export function hitMarker(items: Pick<DrawItems, 'markers'>, p: Pt, scale: numbe
   return best ? { key: best.m.key, x: best.m.x, y: best.m.y } : null
 }
 
+
+/**
+ * 一个位置上命中的全部要素，按档位和先后排好（设计 §9.5 / D22 第 2 条）：点（离得近的在前）> 线（离得近的在前）> 面（小的在前，嵌套的区块先选里面的）。
+ * 叠选卡只在「点」这一档里有 ≥ 2 个、或「线」这一档里有 ≥ 2 条（路口）时弹；面本来就是层层嵌套，不弹，靠 Alt 点击选下一层。
+ */
+export interface HitStack { markers: string[]; lines: string[]; regions: string[] }
+export function hitStack(items: Pick<DrawItems, 'regions' | 'streets' | 'markers'>, p: Pt, scale: number, touch = false): HitStack {
+  const k = scale || 1
+  const rPoint = (touch ? 20 : 12) / k, rLine = (touch ? 14 : 8) / k
+  const markers = items.markers.flatMap((m) => { const d = Math.hypot(m.x - p.x, m.y - p.y); const r = m.icon ? Math.max(rPoint, (iconHitRadius(iconPxOf(m.style, m.iconLevel)) + 3) / k) : rPoint; return d <= r ? [{ key: m.key, d }] : [] }).sort((a, b) => a.d - b.d).map((x) => x.key)
+  const lineBest = new Map<string, number>()
+  for (const s of items.streets) for (let i = 1; i < s.points.length; i++) { const d = segDist(p, s.points[i - 1]!, s.points[i]!); if (d <= rLine && d < (lineBest.get(s.key) ?? Infinity)) lineBest.set(s.key, d) }
+  const lines = [...lineBest].sort((a, b) => a[1] - b[1]).map(([key]) => key)
+  const regions: Array<{ key: string; a: number }> = []
+  for (const r of items.regions) {
+    const rings = r.geometry.type === 'Polygon' ? r.geometry.coordinates : r.geometry.coordinates.flat()
+    if (!inRings(p, rings as Array<Array<[number, number]>>)) continue
+    regions.push({ key: r.key, a: Math.min(...r.polygons.map((o) => areaOf(o)).filter((x) => x > 0), Infinity) })
+  }
+  regions.sort((a, b) => a.a - b.a)
+  return { markers, lines, regions: regions.map((r) => r.key) }
+}
+/** 要弹叠选卡的那一档：这个位置有点就只看点（≥ 2 个才弹，点永远压过线和面）；没有点才看线（≥ 2 条才弹）；不用弹 = null。 */
+export const overlapTier = (h: HitStack): string[] | null => (h.markers.length ? (h.markers.length >= 2 ? h.markers : null) : h.lines.length >= 2 ? h.lines : null)
+
 export function hitFeature(items: Pick<DrawItems, 'regions' | 'streets' | 'markers'>, p: Pt, scale: number, touch = false): string | null {
   const k = scale || 1
   const rLine = (touch ? 14 : 8) / k

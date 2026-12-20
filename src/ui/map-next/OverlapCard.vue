@@ -1,0 +1,43 @@
+<script setup lang="ts">
+// 叠选卡（设计 §9.5 / D22 第 2 条）：同一位置有 ≥ 2 个点（或 ≥ 2 条线）时，点击处弹的一张小卡，列出全部重叠项。
+//   行首 = 这一层的图例（点 / 线的图标 + 层色），名称，所属图层；鼠标移过某行画布上立即高亮它（同左栏悬停的临时聚焦），点击 = 选中并进右栏详情。Esc / 点画布别处 / 选中别的 = 关。
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { featureName, selectKindOf } from '../../core/map/layers'
+import { useMapStore } from '../../stores/map'
+import Icon from '../kit/Icon.vue'
+import { GEOM_ICON, geomOfLayer } from './feature-model'
+import { hoverRow } from './party-hover'
+import { colorMap } from './vector'
+
+const map = useMapStore()
+const card = computed(() => map.overlapCard)
+const colors = computed(() => colorMap(map.sceneLayers))
+const rows = computed(() => (card.value?.keys ?? []).flatMap((key) => {
+  const h = map.featureAt(key)
+  if (!h) return []
+  const geom = geomOfLayer({ kind: h.layer.kind, features: [h.feature] })
+  return [{ key, name: featureName(h.layer, h.feature) || '未命名', layer: h.layer.name, color: colors.value.get(h.layer.id) ?? '', geom }]
+}))
+const style = computed(() => (card.value ? { left: `${card.value.at.x + 8}px`, top: `${card.value.at.y + 8}px` } : {}))
+function choose(key: string): void {
+  const h = map.featureAt(key)
+  hoverRow.key = null
+  map.closeOverlap()
+  if (h) map.select(selectKindOf(h.layer), key)
+}
+// 选中了别的 / 换图：卡收掉
+watch(() => [map.selected, map.current?._id], () => map.closeOverlap())
+const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape' && card.value) { e.preventDefault(); hoverRow.key = null; map.closeOverlap() } }
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); hoverRow.key = null })
+</script>
+
+<template>
+  <div v-if="card && rows.length" class="mn-overlap" :style="style" role="listbox" aria-label="这里重叠的对象" data-testid="map-overlap" @pointerleave="hoverRow.key = null">
+    <p class="mn-overlap__head">这里重叠了 {{ rows.length }} 个</p>
+    <button v-for="r in rows" :key="r.key" class="mn-overlap__row" type="button" role="option" :data-testid="`map-overlap-row`" :data-key="r.key" @pointerenter="hoverRow.key = r.key" @click="choose(r.key)">
+      <Icon v-if="r.geom" :name="GEOM_ICON[r.geom]" :size="14" :style="{ color: r.color }" /><i v-else class="mn-overlap__dot" :style="{ background: r.color }" aria-hidden="true" />
+      <span class="mn-overlap__name">{{ r.name }}</span><small class="mn-overlap__layer">{{ r.layer }}</small>
+    </button>
+  </div>
+</template>
