@@ -60,8 +60,24 @@ export class OriginalBytes {
 }
 
 /** 按原件表取回一个原件；资产库里没有 = 报错（说清缺哪个）。 */
+/** 后台线程从资产库整份读出原件的次数和字节（给取证用：资产库一条记录只能整份读）。 */
+export const fileReads = { count: 0, bytes: 0, hits: 0 }
+/**
+ * 同一批的认领和建缓存会各读一遍同一份原件（资产库一条记录只能整份读出来）：最近读的 2 份留在内存里，认领接着建缓存时不再读第二遍。
+ * 10 秒没人再要就放掉；留着的最多 2 份，不会越积越多。
+ */
+const recent = new Map<string, OriginalBytes>()
+let idle: ReturnType<typeof setTimeout> | undefined
+export const releaseLoaded = (): void => { clearTimeout(idle); recent.clear() }
 export async function loadFile(db: TrpgDatabase, f: OriginalFile): Promise<OriginalBytes> {
+  const hit = recent.get(f.hash)
+  if (hit) { recent.delete(f.hash); recent.set(f.hash, hit); fileReads.hits++; return hit }
   const rec = await db.blobs.get(f.hash)
   if (!rec) throw new Error(`资产库里找不到原件「${f.path}」（${f.hash.slice(0, 12)}…）`)
-  return new OriginalBytes(f.name, rec.mime, rec.bytes)
+  fileReads.count++; fileReads.bytes += rec.bytes.byteLength
+  const got = new OriginalBytes(f.name, rec.mime, rec.bytes)
+  recent.set(f.hash, got)
+  while (recent.size > 2) recent.delete(recent.keys().next().value as string)
+  clearTimeout(idle); idle = setTimeout(releaseLoaded, 10_000) // 10 秒没人再要就放掉
+  return got
 }

@@ -5,12 +5,13 @@ import L from 'leaflet'
 import { tileOnLevel, type SceneTile } from '../../core/map/scene-frame'
 
 export interface SceneTilesOpts { level: string; limited: boolean; pane: string; resolve: (src: string) => Promise<string | null> }
-export interface SceneTilesLayer { missing: string[]; count: number; /** 选中的图块画细外框（随旋转）和四角小点；null = 不选。 */ select(id: string | null): void; destroy(): void }
+export interface SceneTilesLayer { missing: string[]; /** 贴图读不到的图块个数（missing 是不同的贴图地址）。 */ missingTiles: number; count: number; /** 选中的图块画细外框（随旋转）和四角小点；null = 不选。 */ select(id: string | null): void; destroy(): void }
 
 export function attachSceneTiles(lf: L.Map, tiles: readonly SceneTile[], o: SceneTilesOpts): SceneTilesLayer {
   const shown = tiles.filter((t) => tileOnLevel(t, o.level) && !(o.limited && t.hidden))
   const root = lf.getPane(o.pane)!.appendChild(L.DomUtil.create('div', 'mn-scenetiles'))
   const missing: string[] = []
+  let missingTiles = 0
   const rows = shown.map((t, i) => {
     const el = L.DomUtil.create('div', 'mn-scenetile', root)
     el.style.zIndex = String(i)
@@ -22,7 +23,7 @@ export function attachSceneTiles(lf: L.Map, tiles: readonly SceneTile[], o: Scen
     img.style.objectFit = t.fit === 'fill' ? 'fill' : t.fit === 'cover' ? 'cover' : 'contain'
     if (t.mirrorX || t.mirrorY) img.style.transform = `scale(${t.mirrorX ? -1 : 1}, ${t.mirrorY ? -1 : 1})`
     img.draggable = false
-    const miss = (): void => { if (!missing.includes(t.src)) missing.push(t.src); el.classList.add('is-missing'); img.removeAttribute('src'); img.title = t.src || '没有贴图' }
+    const miss = (): void => { if (!el.classList.contains('is-missing')) missingTiles++; if (!missing.includes(t.src)) missing.push(t.src); el.classList.add('is-missing'); img.removeAttribute('src'); img.title = t.src || '没有贴图' }
     if (!t.src) miss()
     else void o.resolve(t.src).then((u) => { if (!u) miss(); else { img.onerror = miss; img.src = u } }).catch(miss)
     return { t, el }
@@ -40,5 +41,5 @@ export function attachSceneTiles(lf: L.Map, tiles: readonly SceneTile[], o: Scen
   lf.on('zoom viewreset move zoomend moveend resize', place)
   place()
   const select = (id: string | null): void => { for (const { t, el } of rows) el.classList.toggle('is-selected', t.id === id) }
-  return { missing, count: rows.length, select, destroy: () => { lf.off('zoom viewreset move zoomend moveend resize', place); root.remove() } }
+  return { missing, get missingTiles() { return missingTiles }, count: rows.length, select, destroy: () => { lf.off('zoom viewreset move zoomend moveend resize', place); root.remove() } }
 }

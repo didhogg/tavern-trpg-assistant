@@ -48,3 +48,10 @@
 5etools 条目本身不随插件带：Plutonium 读 5etools 数据时由玩家安装的【库】回答。
 
 数据内容的来源与许可见 `packs/DATA-NOTICE.md` 与各条目的 `credit`。
+| Atlas VTT 0.12.1（本地参考副本 atlas-vtt-main，上游版权归其作者，AGPL-3.0-only，与本插件同一许可证） | 搬入并适配 5 个文件，2026-12-20 前后（P8-5B1）：`src/core/map/video-open.ts`（来自 `src/app/pixi/mosaicCanvas/video/videoElement.ts`，改动：去掉 Atlas 的 DOM 宿主层，视频元素挂进 Leaflet videoOverlay）、`src/core/map/video-playback.ts`（来自 `mapVideoPlayback.ts`）、`tests/unit/map-video-playback.test.ts`（来自上游对应测试）、`tests/fixtures/video-map-fixture.ts`（来自 `tests/fixtures/videoMapFixture.ts`，原样，128×64、2 秒、VP8 WebM 样本）。每个文件头写明来源路径和改动。分发及网络使用时按 AGPL-3.0 提供对应源码 | AGPL-3.0-only |
+| pmtiles 4.5.0 | 本地 PMTiles 底图：读头与目录、Leaflet 栅格图层（`src/ui/map-next/tile-layers.ts`、`src/core/map/sources/pmtiles-read.ts`） | BSD-3-Clause |
+| proj4 2.23.0 | 坐标系换算：数据 / 配准的投影坐标 ↔ 经纬度（`src/core/map/crs.ts`） | MIT |
+| gdal3.js 2.8.1（GDAL 编译成 WebAssembly） | 地理栅格、GeoPackage、MBTiles、矢量数据的读取（`src/core/map/sources/readers/gdal.ts`） | LGPL-2.1-or-later |
+| supercluster 9.1.0 | 点聚合，只改显示不改对象（`src/core/map/cluster.ts`，P8-5B2） | ISC |
+| unzipit 2.1.1 | 普通压缩包展开（带条目数、字节数限额） | MIT |
+| sql.js 1.17.0 | GeoPackage 几何头读取所需的 SQLite（`src/core/map/vendor/loaders-geopackage/`） | MIT |

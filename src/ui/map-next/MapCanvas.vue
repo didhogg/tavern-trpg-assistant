@@ -11,7 +11,7 @@ import { frameFromGeoref, lngLatToPixel } from '../../core/map/tile-frame'
 import { createOnlineLayer, type OnlineLayer } from './online-tile-layer'
 import { buildClusterIndex, type ClusterIndex } from '../../core/map/cluster'
 import { attachTileLayers, readTileInfo, type TileLayers } from './tile-layers'
-import { sceneTilesOf, sceneRectOf, tileCorners } from '../../core/map/scene-frame'
+import { levelTextureNote, sceneTilesOf, sceneRectOf, tileCorners } from '../../core/map/scene-frame'
 import { attachSceneTiles, type SceneTilesLayer } from './scene-tiles'
 import { createRasterLayer, type RasterLayer } from './raster-layer'
 import { rasterModeOf } from '../../core/map/raster-style'
@@ -202,6 +202,8 @@ function syncSceneTiles(): void {
   if (!lf) return
   const limited = map.local?.sight === 'limited'
   const tiles = sceneTilesOf(props.scene as never)
+  const texNote = levelTextureNote(props.scene as never, props.level._id)
+  if (texNote && !notice.value) notice.value = texNote
   const sig = `${props.scene._id}|${props.level._id}|${limited}|${tiles.map((t) => `${t.id}:${t.src}`).join(',')}`
   if (sig === sceneTilesSig && sceneTilesNow) return
   dropSceneTiles(); sceneTilesSig = sig
@@ -209,7 +211,7 @@ function syncSceneTiles(): void {
   sceneTilesNow = attachSceneTiles(lf, tiles, { level: props.level._id, limited, pane: 'mn-scene', resolve: (src) => (/^(trpg-asset\/|https?:|data:|blob:)/.test(src) ? app.svc().assets.url(src) : Promise.resolve(null)) })
   const layer = sceneTilesNow
   layer.select(map.selected?.kind === 'tile' ? map.selected.id : null)
-  sceneNoteTimer = setTimeout(() => { if (sceneTilesNow === layer && layer.missing.length) notice.value = `这个场景有 ${layer.missing.length} 张图块贴图读不到，其余照常显示。` }, 1500)
+  sceneNoteTimer = setTimeout(() => { if (sceneTilesNow === layer && layer.missingTiles) notice.value = `这个场景有 ${layer.missingTiles} 个图块的贴图读不到（${layer.missing.length} 种），画成虚线框，其余照常显示。` }, 1500)
 }
 function dropSceneTiles(): void { clearTimeout(sceneNoteTimer); sceneTilesNow?.destroy(); sceneTilesNow = null; sceneTilesSig = '' }
 function drawVector(): void {

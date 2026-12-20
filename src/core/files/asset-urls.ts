@@ -34,6 +34,8 @@ export class AssetUrls {
     return hit
   }
 
+  /** 取证计数：界面线程从资产库整份读原件的次数、字节，和现在留在内存里的字节（峰值 = 留着的最多两份）。 */
+  readonly rawStats = { reads: 0, bytes: 0, held: 0, peakHeld: 0 }
   private readonly raw = new Map<string, Promise<Uint8Array | null>>()
   /**
    * 原件的字节（瓦片包等要按范围读的大文件）：最近用的 2 份留在内存里，再多就丢最旧的；离开地图时 releaseBytes() 全放掉。
@@ -44,13 +46,15 @@ export class AssetUrls {
     if (!hash) return Promise.resolve(null)
     let hit = this.raw.get(hash)
     if (hit) { this.raw.delete(hash); this.raw.set(hash, hit); return hit } // 最近用过：挪到最后
-    hit = this.db.blobs.get(hash).then((rec) => (rec ? rec.bytes : null))
+    const st = this.rawStats
+    hit = this.db.blobs.get(hash).then((rec) => { if (rec) { st.reads++; st.bytes += rec.bytes.byteLength; st.held += rec.bytes.byteLength; st.peakHeld = Math.max(st.peakHeld, st.held) } return rec ? rec.bytes : null })
     hit.catch(() => this.raw.delete(hash))
     this.raw.set(hash, hit)
-    while (this.raw.size > 2) this.raw.delete(this.raw.keys().next().value as string)
+    while (this.raw.size > 2) this.drop(this.raw.keys().next().value as string)
     return hit
   }
-  releaseBytes(): void { this.raw.clear() }
+  private drop(hash: string): void { const h = this.raw.get(hash); this.raw.delete(hash); void h?.then((b) => { if (b) this.rawStats.held = Math.max(0, this.rawStats.held - b.byteLength) }) }
+  releaseBytes(): void { for (const k of [...this.raw.keys()]) this.drop(k) }
 
   private readonly packs = new Map<string, Promise<Record<string, Uint8Array> | null>>()
   /** 原件包（KMZ）里的一个文件的原始字节（不转码）；包或文件不在 = null。一个包只解一次。 */

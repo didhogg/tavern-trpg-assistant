@@ -3,18 +3,9 @@
 //   自写的只有两件事（官方库没有）：① 场景坐标 → 真实瓦片 z/x/y 的换算（core/map/tile-frame.ts 的框架，Leaflet CRS.Simple + 自己加上 zRef（GridLayer 没有 zoomOffset））；② 几份叠放（layerStatesAt）。
 //   场景像素 1 个 = 最细一级瓦片的 1 个像素，所以 Leaflet 的瓦片级别 = 真实级别 − zRef（≤ 0）。
 import L from 'leaflet'
-import { PMTiles, leafletRasterLayer, TileType, type Header, type RangeResponse, type Source } from 'pmtiles'
+import { PMTiles, leafletRasterLayer, TileType, type Header } from 'pmtiles'
+import { BytesSource } from '../../core/map/sources/pmtiles-read'
 import { layerStatesAt, tileOrigin, type TileFrame } from '../../core/map/tile-frame'
-
-/** 字节在内存里的 PMTiles 来源（官方 Source 接口：按偏移取一段）。 */
-class BytesSource implements Source {
-  constructor(private readonly bytes: Uint8Array, private readonly key: string) {}
-  getKey(): string { return this.key }
-  async getBytes(offset: number, length: number): Promise<RangeResponse> {
-    const part = this.bytes.subarray(offset, offset + length)
-    return { data: part.buffer.slice(part.byteOffset, part.byteOffset + part.byteLength) as ArrayBuffer }
-  }
-}
 
 export interface TileBaseInput { id: string; name: string; bytes: Uint8Array; /** 用户设的顺序，0 = 最上面。 */ order: number }
 export interface TileBaseInfo { id: string; name: string; header: Header; raster: boolean }

@@ -88,3 +88,16 @@ export function tileCorners(t: Pick<SceneTile, 'x' | 'y' | 'width' | 'height' | 
 }
 /** 这个图块属于不属于这一层（官方 levels 空 = 每一层都有）。 */
 export const tileOnLevel = (t: Pick<SceneTile, 'levels'>, level: string): boolean => !t.levels.length || t.levels.includes(level)
+
+/**
+ * 这一层的底图在官方场景里有没有被作者挪过 / 缩放 / 旋转（v14 levels[].textures：offsetX / offsetY / scaleX / scaleY / rotation；fit 不是 fill）：
+ * 有 = 返回一句说明（画布仍按原图原位置画，没有套用这些变换，图块和图钉的位置可能对不上底图）；没有 = null。
+ */
+export function levelTextureNote(scene: { levels?: unknown }, levelId: string): string | null {
+  const l = (Array.isArray(scene.levels) ? scene.levels : []).find((x): x is Doc => isObject(x) && x._id === levelId)
+  const t = l && isObject(l.textures) ? l.textures : null
+  if (!t) return null
+  const moved = num(t.offsetX) !== 0 || num(t.offsetY) !== 0, scaled = num(t.scaleX, 1) !== 1 || num(t.scaleY, 1) !== 1, turned = num(t.rotation) !== 0, fitted = typeof t.fit === 'string' && t.fit !== 'fill'
+  if (!moved && !scaled && !turned && !fitted) return null
+  return `原场景里这一层的底图${[moved && '挪过位置', scaled && '缩放过', turned && '旋转过', fitted && `按「${String(t.fit)}」方式适配`].filter(Boolean).join('、')}，这里按原图原位置画，没有套用；图块、图钉的位置可能和底图对不上。`
+}

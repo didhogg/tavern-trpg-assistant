@@ -20,8 +20,10 @@ export interface ReaderClient {
   /** 栅格底图的一块：原图上的窗口缩放到 out 大小，每个波段一份数值（NaN = 无数据）。 */
   rasterTile(files: OriginalFile[], source: SourceRecord, win: { x: number; y: number; w: number; h: number }, out: { w: number; h: number }, bands: number[], nearest?: boolean): Promise<WindowData>
   /** 按需从原件取一个对象的原生几何（坐标原值；GeoJSON 缓存的坐标可能丢最后一位）。 */
+  pmtilesPage(files: OriginalFile[], source: SourceRecord, offset: number, limit: number): Promise<Array<{ id: string; tileId: number; offset: number; length: number }>>
+  pmtilesTile(files: OriginalFile[], source: SourceRecord, z: number, x: number, y: number): Promise<{ bytes: Uint8Array; tileType: number } | null>
   native(files: OriginalFile[], source: SourceRecord, item: string, id: string): Promise<{ encoding: string; bytes: Uint8Array; geometry: unknown } | { unsupported: string }>
-  stats(): Promise<{ gdalInits: number; builds: number }>
+  stats(): Promise<{ gdalInits: number; builds: number; fileReads: { count: number; bytes: number } }>
   /** 关掉后台线程（释放 GDAL 和它的内存）。 */
   close(): void
 }
@@ -67,6 +69,8 @@ export function readerClient(workerUrl: URL, dbName: string): ReaderClient {
     raster: (files, source, x, y, w, h, band) => send({ op: 'raster', dbName, files, source, x, y, w, h, band }),
     rasterInfo: (files, source) => send({ op: 'rasterInfo', dbName, files, source }),
     rasterTile: (files, source, win, out, bands, nearest) => send({ op: 'rasterTile', dbName, files, source, win, out, bands, ...(nearest ? { nearest } : {}) }),
+    pmtilesPage: (files, source, offset, limit) => send({ op: 'pmtilesPage', dbName, files, source, offset, limit }),
+    pmtilesTile: (files, source, z, x, y) => send({ op: 'pmtilesTile', dbName, files, source, z, x, y }),
     native: (files, source, item, id) => send({ op: 'native', dbName, files, source, item, objectId: id }),
     stats: () => send({ op: 'stats' }),
     close() {

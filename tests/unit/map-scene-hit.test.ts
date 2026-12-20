@@ -1,7 +1,7 @@
 // P8-5B2：场景图块的坐标和点选（core/map/scene-frame.ts、scene-hit.ts）。预期值按官方 Tile 的几何定义手算；
 // 位置语义（v14：x y 是贴图锚点在画布上的位置，旋转绕锚点）的预期来自作者数据里的独立控制点（门框图块 vs 同一处门的墙端点），不从被测函数反推。
 import { describe, expect, it } from 'vitest'
-import { sceneRectOf, sceneTilesOf, tileCorners, tileOnLevel } from '../../src/core/map/scene-frame'
+import { levelTextureNote, sceneRectOf, sceneTilesOf, tileCorners, tileOnLevel } from '../../src/core/map/scene-frame'
 import { tileContains, tilesAt } from '../../src/core/map/scene-hit'
 
 const tile = (o: Partial<Parameters<typeof tileContains>[0]> = {}) => ({ x: 100, y: 100, width: 300, height: 200, px: 250, py: 200, rotation: 0, ...o })
@@ -120,5 +120,18 @@ describe('场景前景图', () => {
     const t = sceneTilesOf(sc({ foreground: 'fg.png' }))
     expect(t).toHaveLength(1)
     expect(t[0]).toMatchObject({ src: 'fg.png', kind: 'foreground', levels: [] })
+  })
+})
+
+describe('层级底图被作者挪过 / 缩放过：说一句，不假装对得上', () => {
+  const sc = (textures: Record<string, unknown>) => ({ levels: [{ _id: 'L', name: 'a', textures }] })
+  it('默认值（不挪、不缩放、不旋转、fill）= 没有说明', () => {
+    expect(levelTextureNote(sc({ anchorX: 0.5, anchorY: 0.5, offsetX: 0, offsetY: 0, fit: 'fill', scaleX: 1, scaleY: 1, rotation: 0 }), 'L')).toBeNull()
+    expect(levelTextureNote({ levels: [{ _id: 'L', name: 'a' }] }, 'L')).toBeNull()
+  })
+  it('偏移 / 缩放 / 旋转 / 非 fill 都写进说明', () => {
+    expect(levelTextureNote(sc({ offsetX: 20 }), 'L')).toMatch(/挪过位置/)
+    expect(levelTextureNote(sc({ scaleX: 2 }), 'L')).toMatch(/缩放过/)
+    expect(levelTextureNote(sc({ rotation: 90, fit: 'cover' }), 'L')).toMatch(/旋转过、按「cover」/)
   })
 })

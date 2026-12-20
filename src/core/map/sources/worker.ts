@@ -6,7 +6,7 @@ import { closeDataset, gdalInits, lastTiming, nativeGeometry, openDataset, raste
 import { cacheKey } from './registry'
 import { claim } from './worker-claim'
 import { buildSource, Cancelled, type BuildCtx } from './worker-build'
-import { ingestFiles, loadFile, type OriginalBytes } from './worker-files'
+import { fileReads, ingestFiles, loadFile, type OriginalBytes } from './worker-files'
 import type { OriginalFile, SourceRecord } from './types'
 
 export type ReaderRequest =
@@ -17,6 +17,8 @@ export type ReaderRequest =
   | { op: 'rasterInfo'; dbName: string; files: OriginalFile[]; source: SourceRecord }
   | { op: 'rasterTile'; dbName: string; files: OriginalFile[]; source: SourceRecord; win: { x: number; y: number; w: number; h: number }; out: { w: number; h: number }; bands: number[]; nearest?: boolean }
   | { op: 'native'; dbName: string; files: OriginalFile[]; source: SourceRecord; item: string; objectId: string }
+  | { op: 'pmtilesPage'; dbName: string; files: OriginalFile[]; source: SourceRecord; offset: number; limit: number }
+  | { op: 'pmtilesTile'; dbName: string; files: OriginalFile[]; source: SourceRecord; z: number; x: number; y: number }
   | { op: 'cancel'; job: number }
   | { op: 'stats' }
 
@@ -88,8 +90,18 @@ async function handle(id: number, req: ReaderRequest): Promise<unknown> {
       if (!ds) throw new Error('GDAL 打不开原件')
       try { return await nativeGeometry(g, ds, String((b.catalog.root as { driver?: string })?.driver ?? ''), it.detail as never, req.objectId) } finally { await closeDataset(g, ds) }
     }
+    case 'pmtilesPage':
+    case 'pmtilesTile': {
+      // PMTiles 要查瓦片时才读目录（建缓存不再展开）：原件字节整份在内存，目录和瓦片按范围取片
+      const { db } = open(req.dbName)
+      const f = req.files.find((x) => x.path === req.source.entry)
+      if (!f) throw new Error('原件表里没有这个瓦片包')
+      const { openPmtiles, pageTiles, tileBytes } = await import('./pmtiles-read')
+      const h = await openPmtiles(new Uint8Array(await (await loadFile(db, f)).arrayBuffer()), req.source.entry)
+      return req.op === 'pmtilesPage' ? pageTiles(h, req.offset, req.limit) : tileBytes(h, req.z, req.x, req.y)
+    }
     case 'cancel': cancelled.add(req.job); return true
-    case 'stats': return { gdalInits: gdalInits(), builds }
+    case 'stats': return { gdalInits: gdalInits(), builds, fileReads: { ...fileReads } }
   }
 }
 

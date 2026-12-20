@@ -190,6 +190,14 @@ export class MapContentService {
   }
 
   /** 原生几何（坐标原值，按需从原件读；显示缓存不能代替它）。 */
+  /** PMTiles 瓦片包：按瓦片编号顺序列一页（读取缓存里只存头和数量，目录按需读原件）。 */
+  pmtilesPage(s: SourceDoc, all: readonly SourceDoc[], offset: number, limit: number): ReturnType<ReaderClient['pmtilesPage']> {
+    return this.reader().pmtilesPage(batchOf(all, s.batch).files, s, offset, limit)
+  }
+  /** PMTiles 瓦片包：按 z/x/y 取一块的原始字节（导出、查询用）；这一块不存在 = null。 */
+  pmtilesTile(s: SourceDoc, all: readonly SourceDoc[], z: number, x: number, y: number): ReturnType<ReaderClient['pmtilesTile']> {
+    return this.reader().pmtilesTile(batchOf(all, s.batch).files, s, z, x, y)
+  }
   native(s: SourceDoc, all: readonly SourceDoc[], item: string, id: string): ReturnType<ReaderClient['native']> {
     return this.reader().native(batchOf(all, s.batch).files, s, item, id)
   }
@@ -202,8 +210,8 @@ export class MapContentService {
   /** 栅格底图的一块（窗口缩放到 out 大小，每个波段一份数值）。 */
   rasterTile(s: SourceDoc, all: readonly SourceDoc[], win: { x: number; y: number; w: number; h: number }, out: { w: number; h: number }, bands: number[], nearest?: boolean): ReturnType<ReaderClient['rasterTile']> { return this.reader().rasterTile(batchOf(all, s.batch).files, s, win, out, bands, nearest) }
   /** 后台线程的计数（GDAL 初始化次数、建缓存次数）。没起过线程 = 不起，直接交 0。 */
-  async stats(): Promise<{ workerStarts: number; gdalInits: number; builds: number }> {
-    const s = this.client ? await this.client.stats() : { gdalInits: 0, builds: 0 }
+  async stats(): Promise<{ workerStarts: number; gdalInits: number; builds: number; fileReads: { count: number; bytes: number } }> {
+    const s = this.client ? await this.client.stats() : { gdalInits: 0, builds: 0, fileReads: { count: 0, bytes: 0 } }
     return { workerStarts: this.workerStarts, ...s }
   }
   /**
