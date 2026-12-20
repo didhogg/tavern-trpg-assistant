@@ -149,10 +149,10 @@ export function setLayerVisible(raw: unknown, layerIds: readonly string[], visib
 }
 
 /** 子层的空间计算、名称字段、坐标解释（可一次设多层）。旧数据记在图层自己身上（spatial / fields.name），新来源记在这张图的子层设置里。值 = undefined 回到默认。 */
-export type SpatialChange = Partial<Pick<LayerSetting, 'nearby' | 'chain' | 'name' | 'category' | 'icon' | 'coords'>>
+export type SpatialChange = Partial<Pick<LayerSetting, 'nearby' | 'chain' | 'name' | 'category' | 'icon' | 'coords' | 'xCol' | 'yCol' | 'coordType'>>
 export function setLayerSpatial(raw: unknown, layerIds: readonly string[], change: SpatialChange): Record<string, unknown> {
   const { sources, legacy } = split(layerIds)
-  if (legacy.size && 'coords' in change) throw new Error('旧图层的坐标在导入时已经定了，这里只改新来源的')
+  if (legacy.size && ('coords' in change || 'xCol' in change || 'yCol' in change || 'coordType' in change)) throw new Error('旧图层的坐标在导入时已经定了，这里只改新来源的')
   const next = sources.length ? setLayerSettings(raw, sources, change) : base(raw)
   return patchLegacy(next, legacy, (l) => {
     const spatial: Doc = isObject(l.spatial) ? { ...l.spatial } : {}

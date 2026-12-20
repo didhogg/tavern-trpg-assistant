@@ -95,6 +95,10 @@ export interface LayerSetting {
    *   'pixel' = 数据坐标就是这张图的场景像素（左上角原点、向下为正）。原件坐标不改。
    */
   coords?: 'data' | 'pixel'
+  /** 坐标表的坐标列（设计 §9.3，三项设置）：只有「表、没有几何」的层用。横列、纵列的列名 + 坐标类型（pixel 地图像素 / lnglat 先经度后纬度 / latlng 先纬度后经度）；三项齐了每行才换成点，没选 = 只能查表。 */
+  xCol?: string
+  yCol?: string
+  coordType?: 'pixel' | 'lnglat' | 'latlng'
 }
 
 /** 一次导入：原件表 + 由它生成的来源记录。 */

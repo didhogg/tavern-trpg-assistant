@@ -13,6 +13,7 @@ import Icon from '../kit/Icon.vue'
 import IssuePopover from '../kit/IssuePopover.vue'
 import SelectField from '../kit/SelectField.vue'
 import { openDataTable } from './open-b2'
+import { COORD_TYPES } from '../../core/map/content/table-coords'
 
 const props = defineProps<{ layerId: string; focus?: FieldRole | null }>()
 const emit = defineEmits<{ back: [] }>()
@@ -33,6 +34,33 @@ const roles = computed<RoleDef[]>(() => [
   ...(noPoints.value ? [] : [{ role: 'category' as const, title: '分类列', ...(drawn.value ? { fixed: '要素类型（手画，固定）' } : {}) }]),
   ...(noPoints.value ? [] : [{ role: 'icon' as const, title: '图标列', ...(drawn.value ? { fixed: '手画点的图标在画图时选，或在要素上单独设' } : {}) }]),
 ])
+
+// ───────── 坐标（设计 §9.3；只有「表、没有几何」的层才有）：横列、纵列、坐标类型三项，选了即生效 + 6 秒撤销 ─────────
+const isSourceTable = computed(() => layer.value?.origin?.type === 'source' && (noPoints.value || !!layer.value.meta?.coordSet))
+const coordSet = computed(() => layer.value?.meta?.coordSet ?? {})
+const coordStat = computed(() => layer.value?.meta?.coordStat ?? null)
+const coordFailure = ref('')
+const colOptions = computed(() => [{ value: '__none__', label: '不用' }, ...cands.value.map((c) => ({ value: c.name, label: `${c.name}\u3000${c.samples.slice(0, 2).join(' · ')}` }))])
+const typeOptions = computed(() => [{ value: '__none__', label: '还没选' }, ...COORD_TYPES])
+const colLabel = (v: string | undefined): string => v ?? '不用'
+const typeLabel = computed(() => COORD_TYPES.find((t) => t.value === coordSet.value.type)?.label ?? '还没选')
+function setCoord(key: 'xCol' | 'yCol' | 'coordType', picked: string | undefined): void {
+  const l = layer.value
+  if (!l || readOnly.value) return
+  const v = !picked || picked === '__none__' ? undefined : picked
+  coordFailure.value = ''
+  try {
+    map.setLayerCoords(l.id, { [key]: v } as never)
+    toast.undoable('已改坐标设置', () => { try { void map.undoDraw() } catch (e) { toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`) } })
+  } catch (e) { coordFailure.value = `没改成：${e instanceof Error ? e.message : String(e)}` }
+}
+const coordText = computed(() => {
+  const st = coordStat.value
+  if (!st) return coordSet.value.x || coordSet.value.y || coordSet.value.type ? '三项都选了才会上画布；现在只能查表' : '没选坐标列，这张表只能查表，不上画布'
+  const bad = st.rows - st.ok
+  return `已读 ${st.rows} 行：${st.ok} 行能放上去${bad ? ` · ${bad} 行不是数字` : ''}`
+})
+const badRows = computed(() => (coordStat.value?.bad ?? []).map((id) => ({ text: `第 ${id} 行` })))
 
 const NONE = '__none__'
 const AUTHOR = '__author__'
@@ -128,6 +156,24 @@ const table = (): void => { const l = layer.value; if (l) openDataTable(l.id, l.
       <p v-if="!layer" class="mn-left__none" data-testid="map-layer-settings-gone">这一层找不到了，可能已经被移除。</p>
       <template v-else>
         <p v-if="readOnly" class="mn-set__note" data-testid="map-layer-settings-ro">只读窗口不能改</p>
+        <template v-if="isSourceTable">
+          <h4 class="mn-set__sec">坐标</h4>
+          <section class="mn-set__row" data-role="coords" data-testid="map-layer-coords">
+            <label class="mn-set__label">横坐标列</label>
+            <p v-if="readOnly" class="mn-set__fixed">{{ colLabel(coordSet.x) }}</p>
+            <SelectField v-else :model-value="coordSet.x ?? '__none__'" class="mn-set__sel" label="横坐标列" :options="colOptions" :selected-label="colLabel(coordSet.x)" data-testid="map-layer-coord-x" @update:model-value="setCoord('xCol', $event)" />
+            <label class="mn-set__label">纵坐标列</label>
+            <p v-if="readOnly" class="mn-set__fixed">{{ colLabel(coordSet.y) }}</p>
+            <SelectField v-else :model-value="coordSet.y ?? '__none__'" class="mn-set__sel" label="纵坐标列" :options="colOptions" :selected-label="colLabel(coordSet.y)" data-testid="map-layer-coord-y" @update:model-value="setCoord('yCol', $event)" />
+            <label class="mn-set__label">坐标是</label>
+            <p v-if="readOnly" class="mn-set__fixed">{{ typeLabel }}</p>
+            <SelectField v-else :model-value="coordSet.type ?? '__none__'" class="mn-set__sel" label="坐标类型" :options="typeOptions" :selected-label="typeLabel" data-testid="map-layer-coord-type" @update:model-value="setCoord('coordType', $event)" />
+            <p class="mn-set__stat" data-testid="map-layer-coord-stat">{{ coordText }}
+              <IssuePopover v-if="badRows.length" title="不是数字的行" label="看是哪些" :issues="badRows" test-id="map-layer-coord-bad" :size="13" />
+            </p>
+            <p v-if="coordFailure" class="mn-set__err" role="alert">{{ coordFailure }}</p>
+          </section>
+        </template>
         <h4 class="mn-set__sec">字段</h4>
         <section v-for="r in roles" :key="r.role" class="mn-set__row" :data-role="r.role" :data-testid="`map-layer-field-${r.role}`">
           <label class="mn-set__label">{{ r.title }}</label>

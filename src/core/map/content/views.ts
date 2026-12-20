@@ -5,6 +5,7 @@
 //   空间计算只看设置（参与附近 / 参与位置链），几何类型只决定能不能算，不给数据定业务类型。
 import type { Geometry } from 'geojson'
 import { DOC_GEOMETRY } from './doc-geometry'
+import { rowPoint, tableCoordsOf, type TableCoords } from './table-coords'
 import { clone, isObject, mergeDiff } from '../../saves/state'
 import { collectAssetHashes } from '../../files/assets'
 import { readLayers, type IconSourceInfo, type LayerMeta, type LayerOrigin, type LayerSpatial, type MapFeature, type MapLayer } from '../layers'
@@ -155,8 +156,14 @@ function placed(g: Geometry | null, k: number, dx = 0, dy = 0): Geometry | null 
   const walk = (c: unknown): unknown => (Array.isArray(c) ? (typeof c[0] === 'number' ? [c[0] * k + dx, (c[1] as number) * k + dy, ...c.slice(2)] : c.map(walk)) : c)
   return 'coordinates' in g ? { ...g, coordinates: walk(g.coordinates) } as Geometry : g
 }
-function featureOf(o: SourceObject, item?: CatalogItem): { geometry: Geometry | null; properties: Doc } {
+function featureOf(o: SourceObject, item?: CatalogItem, tc?: TableCoords | null): { geometry: Geometry | null; properties: Doc } {
   const v = o.value
+  // 用户给表指定了坐标列：每行的横列、纵列换成点（表没有自己的几何）；不是数字的行 = 没有位置，不上画布
+  if (tc && isObject(v)) {
+    const feat = v.type === 'Feature' && isObject(v.properties)
+    const props = feat ? v.properties as Doc : v as Doc
+    if (!feat || !isObject(v.geometry)) return { geometry: rowPoint(props, tc), properties: props }
+  }
   const pt = item ? pointOf(v, item.detail.pointFields) : null
   if (pt) return { geometry: pt, properties: v as Doc }
   // 几何要从文档自己的写法算出来（FVTT Drawings）：按读取器登记的键查 doc-geometry.ts；文档里没写外观时，把文档自己的颜色 / 线宽 / 填充当这个要素的显示外观（原文档不改）
@@ -211,6 +218,9 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       const k = 'k' in proof ? proof.k : 1
       const dx = 'dx' in proof ? proof.dx ?? 0 : 0, dy = 'dy' in proof ? proof.dy ?? 0 : 0
       const drawProblems = 'problem' in proof ? [proof.problem] : []
+      const tc = tableCoordsOf(set)
+      let coordRows = 0, coordOk = 0
+      const coordBad: string[] = []
       const full = loaded.objects.get(item.key)
       const objs = full ?? loaded.pins?.get(item.key) ?? []
       const features: MapFeature[] = []
@@ -218,7 +228,8 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       for (const o of objs) {
         const e = edits[editKey(item.key, o.id)]
         if (e?.[DELETED]) continue
-        let f = featureOf(o, item)
+        let f = featureOf(o, item, tc)
+        if (tc) { coordRows++; if (f.geometry) coordOk++; else coordBad.push(o.id) }
         if (item.kind === 'mapRegions' && f.properties.name === undefined && typeof f.properties.area === 'string') f = { ...f, properties: { ...f.properties, name: f.properties.area } }
         // 原件坐标先换算成场景像素，再叠用户的修改：修改记的就是用户在地图上看到 / 拖出来的场景像素，读和写不再各换算一遍（1 倍 2 倍 4 倍的图都不会被重复缩放）
         f = { geometry: drawProblems.length ? null : placed(f.geometry, k, dx, dy), properties: f.properties }
@@ -242,7 +253,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         ...(use.level ? { level: use.level } : {}),
         name: label,
         // 坐标：默认 = 数据自己的坐标，经楼层配准换成像素；用户明确指定「就是像素」才按场景像素画（不按数值猜）
-        space: (set.coords ?? (item.detail.coords === 'pixel' ? 'pixel' : undefined)) === 'pixel' ? 'px' : 'lnglat',
+        space: tc ? (tc.type === 'pixel' ? 'px' : 'lnglat') : (set.coords ?? (item.detail.coords === 'pixel' ? 'pixel' : undefined)) === 'pixel' ? 'px' : 'lnglat',
         fields: { ...(name ? { name } : {}), ...(set.category ? { category: set.category } : {}), ...(set.icon !== undefined ? { icon: set.icon } : {}) },
         style: (set.style ?? {}) as MapLayer['style'],
         source: { kind: s.reader, key: `${s.id}/${item.key}`, label: s.name },
@@ -271,6 +282,8 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
           ...(iconInfo ? { icons: iconInfo } : {}),
           ...(set.name !== undefined || set.category !== undefined || set.icon !== undefined ? { fieldSet: { ...(set.name !== undefined ? { name: set.name } : {}), ...(set.category !== undefined ? { category: set.category } : {}), ...(set.icon !== undefined ? { icon: set.icon } : {}) } } : {}),
           ...(authorOf(item) ? { author: authorOf(item)! } : {}),
+          ...(set.xCol !== undefined || set.yCol !== undefined || set.coordType !== undefined ? { coordSet: { ...(set.xCol !== undefined ? { x: set.xCol } : {}), ...(set.yCol !== undefined ? { y: set.yCol } : {}), ...(set.coordType !== undefined ? { type: set.coordType } : {}) } } : {}),
+          ...(tc ? { coordStat: { rows: coordRows, ok: coordOk, bad: coordBad } } : {}),
         },
         ...(crs ? { crs } : {}),
       })
