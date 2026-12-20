@@ -113,7 +113,7 @@ const nameOfSource = (id: string): string => fileOf.value.get(id)?.name ?? id
 function openOrder(c: BaseCombo): void {
   const level = c.levels.find((l) => l.bases.length > 1)
   if (!level) return
-  modal.open({ key: 'import-base-order', title: '重叠时谁在上', component: markRaw(BaseOrderPage), props: { items: level.bases.map((s) => ({ source: s, name: nameOfSource(s), sub: baseSub(s) })), onDone: (order: string[]) => emit('edit', (_a, p) => reorderBases(p, level.key, order)) }, variant: 'dialog', width: 460, height: 420 })
+  modal.open({ key: 'import-base-order', title: '重叠时谁在上', component: markRaw(BaseOrderPage), props: { items: level.bases.map((s) => { const t = fileOf.value.get(s)?.fact?.tile; return { source: s, name: nameOfSource(s), sub: baseSub(s), ...(t ? { range: { min: t.min, max: t.max } } : {}) } }), onDone: (order: string[]) => emit('edit', (_a, p) => reorderBases(p, level.key, order)) }, variant: 'dialog', width: 460, height: 420 })
 }
 const comboMenu = (c: BaseCombo): MenuItem[] => (c.combined ? [{ key: 'order', label: '重叠时谁在上…' }] : [])
 

@@ -6,6 +6,8 @@ import { computed, ref } from 'vue'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
+import { bandResultText, bandsLine, rasterPixelAt } from '../../core/map/raster-read'
+import { openRasterRead } from './open-b2'
 import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 
@@ -47,6 +49,32 @@ async function read(): Promise<void> {
     out.value = /重新读取|缓存/.test(m) ? { kind: 'build' } : { kind: 'fail', note: m }
   } finally { busy.value = false }
 }
+// 在图上点选（设计 §8A.2，引导条规则 10 同款，只有 [完成]）：窗口收起，画布顶部出一条，点哪读哪；每次点击读出全部波段的原值
+function pickOnMap(): void {
+  const i = info.value, sc = map.current
+  if (!i || !sc) return
+  const bar = (text: string): void => {
+    map.guide = {
+      kind: 'read', text,
+      pick: (p) => { void readAt(p) },
+      done: { label: '完成', run: () => { map.guide = null; openRasterRead(props.sourceId, props.name, props.needsBuild) } },
+    }
+  }
+  const readAt = async (p: { x: number; y: number }): Promise<void> => {
+    const px = rasterPixelAt(p, { width: sc.width ?? 0, height: sc.height ?? 0 }, i)
+    if (!px) { bar(`点地图读数值 · ${props.name}　这里不在这张影像的范围内`); return }
+    try {
+      const results: string[] = []
+      for (let b = 1; b <= Math.max(1, i.bands.length); b++) {
+        const rows = await map.rasterWindow(props.sourceId, px.x, px.y, 1, 1, b)
+        results.push(bandResultText(rows[0]?.[0], i.bands[b - 1]))
+      }
+      bar(bandsLine(props.name, results))
+    } catch (e) { bar(`点地图读数值 · ${props.name}　没读出来：${e instanceof Error ? e.message : String(e)}（再点一次重试）`) }
+  }
+  modal.close(true)
+  bar(`点地图读数值 · ${props.name}　点影像上的位置`)
+}
 async function rebuild(): Promise<void> {
   try { await map.rebuildSource(props.sourceId); toast.push('success', '已重新读取'); out.value = null } catch (e) { out.value = { kind: 'fail', note: e instanceof Error ? e.message : String(e) } }
 }
@@ -71,6 +99,7 @@ async function rebuild(): Promise<void> {
       </section>
     </template>
     <div class="mn-form__actions">
+      <button class="trpg-btn" type="button" :disabled="!info || out?.kind === 'build'" data-testid="raster-pick" @click="pickOnMap">在图上点选</button>
       <button class="trpg-btn" type="button" data-testid="raster-close" @click="modal.done()">关闭</button>
       <button class="trpg-btn trpg-btn--primary" type="submit" :disabled="busy || out?.kind === 'build' || !info" data-testid="raster-go">读取</button>
     </div>

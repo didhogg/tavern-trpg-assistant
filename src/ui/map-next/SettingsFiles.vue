@@ -62,7 +62,7 @@ function fixAttention(a: CatalogAttention, op: 'place' | 'delete' | 'rebuild'): 
 // ───────── 底图组合的整理 ─────────
 function openOrder(level: string, members: CatalogEntry[]): void {
   const sources = map.basesOn(props.scene, level)
-  const items = sources.map((s) => ({ source: s.id, name: s.name, sub: tileText(members.find((m) => m.source?.id === s.id) ?? ({} as CatalogEntry)) }))
+  const items = sources.map((s) => { const e = members.find((m) => m.source?.id === s.id); return { source: s.id, name: s.name, sub: tileText(e ?? ({} as CatalogEntry)), ...(e?.tile ? { range: { min: e.tile.min, max: e.tile.max } } : {}) } })
   modal.open({ key: 'set-base-order', title: '重叠时谁在上', component: markRaw(BaseOrderPage), props: { items, onDone: (order: string[]) => map.reorderBases(props.scene, level, order) }, variant: 'dialog', width: 460, height: 420 })
 }
 /** 同一张图里别的层上有瓦片 / 视频底图的：可以并进来（设计 §4.4「和「X」组合成一张底图…」）。 */
@@ -93,7 +93,11 @@ function entryMenu(e: CatalogEntry): MenuItem[] {
     else if (e.ops.includes('table') && layers.length > 1) items.push({ key: `table@@${e.key}`, label: '查看数据表', icon: 'table', children: layers.map((l) => ({ key: `table@@${e.key}@@${l.id}`, label: l.name })) })
     if (e.ops.includes('raster') && e.source) items.push({ key: `raster@@${e.key}`, label: '读取数值…', icon: 'crosshair' })
     if (layers.length && e.source) items.push({ key: `align@@${e.key}`, label: '对齐位置…', icon: 'ruler', disabled: ro.value, reason: off })
-  } else items.push({ key: `preview@@${e.key}`, label: '预览', icon: 'eye' })
+  } else {
+    items.push({ key: `preview@@${e.key}`, label: '预览', icon: 'eye' })
+    // 地理栅格当底图时同样能读原值（设计 §8A.2）
+    if (e.ops.includes('raster') && e.source) items.push({ key: `raster@@${e.key}`, label: '读取数值…', icon: 'crosshair' })
+  }
   // 底图组合（同一层几份瓦片 / 视频底图）：改顺序、拆开成新的一层、和别的层的底图组合；旧数据里误挂成数据的瓦片：改当这一层的底图
   const here = atOf(e).level
   if (here && isTileBase(e) && !ro.value) {

@@ -1113,6 +1113,10 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-order__n { flex: none; width: 18px; text-align: center; color: var(--text2); }
 .mn-order__name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-order__sub { flex: none; color: var(--text3); font-size: var(--fs-xs); }
+.mn-order__track { position: relative; flex: none; width: 96px; height: 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--line) 60%, transparent); overflow: hidden; }
+.mn-order__bar { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); background: var(--accent); }
+.mn-order__scale { display: flex; justify-content: space-between; margin: var(--sp-1) 0 0; padding-right: 66px; color: var(--text3); font-size: var(--fs-xs); }
+.mn-order__overlap { margin: var(--sp-1) 0 0; color: var(--text2); font-size: var(--fs-sm); }
 .mn-order__btns { flex: none; display: flex; gap: 2px; }
 @media (max-width: 520px), (pointer: coarse) {
   /* 窄屏（设计 §2.2、§4.5）：树行去向灰字换到名字下一行，行高 ≥ 44；底部确认区吸底；排序小窗不拖，只用 ↑↓（按钮 44px） */
@@ -1124,7 +1128,8 @@ button.mm-caret:hover { background: var(--bg-hover); }
   .mn-opt__row { padding: 6px var(--sp-2); }
   .mn-opt__use { padding-left: 0; }
   .mn-order__grip { display: none; }
-  .mn-order__row { min-height: 52px; }
+  .mn-order__row { min-height: 52px; flex-wrap: wrap; }
+  .mn-order__track { order: 9; flex-basis: 100%; width: auto; margin-left: 26px; }
   .mn-order__btns .trpg-btn { min-width: 44px; min-height: 44px; }
   .mn-form__sum { text-align: left; }
 }
@@ -1164,6 +1169,7 @@ button.mm-caret:hover { background: var(--bg-hover); }
 
 /* 画布左上的轻条（P8-5B1：影像波段说明等；同一时间一条，可关） */
 .mn-canvas__note { position: absolute; z-index: 5; left: 12px; top: 52px; right: 56px; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; background: var(--trpg-surface, #fffaf0); border: 1px solid var(--trpg-border, rgba(60, 40, 20, .25)); box-shadow: 0 1px 4px rgba(0, 0, 0, .15); font-size: 12px; line-height: 1.4; }
+.mn-canvas__hint { position: absolute; z-index: 5; left: 12px; bottom: 52px; max-width: calc(100% - 80px); padding: 5px 10px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--text) 82%, transparent); color: var(--surface); font-size: var(--fs-sm); pointer-events: none; }
 .mn-canvas__note > span { flex: 1; min-width: 0; }
 .mn-canvas__note { pointer-events: none; }
 .mn-canvas__note button { pointer-events: auto; border: 0; background: transparent; cursor: pointer; padding: 2px; color: inherit; }

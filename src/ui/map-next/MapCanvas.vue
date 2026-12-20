@@ -63,6 +63,16 @@ let sceneTilesNow: SceneTilesLayer | null = null
 let sceneTilesSig = ''
 let sceneNoteTimer: ReturnType<typeof setTimeout> | undefined
 const notice = ref('')
+/** 第一次放大超过最清晰一级的轻提示（设计 §4.6.1，3 秒自动消失；同一张图本次打开只提示一次）。 */
+const blurHint = ref('')
+let blurShown = false, blurTimer: ReturnType<typeof setTimeout> | undefined, blurOff: (() => void) | undefined
+function watchBlur(nativeMax: number): void {
+  blurOff?.(); blurShown = false
+  if (!lf) return
+  const m = lf
+  const on = (): void => { if (blurShown || m.getZoom() <= nativeMax + 0.05) return; blurShown = true; blurHint.value = '已超过原图最清晰的一级，再放大会变模糊'; clearTimeout(blurTimer); blurTimer = setTimeout(() => { blurHint.value = '' }, 3000) }
+  m.on('zoomend', on); blurOff = () => { m.off('zoomend', on); blurOff = undefined }
+}
 let videoNow: { opened: OpenedVideo; overlay: L.VideoOverlay } | null = null
 /** 视频底图的控制条状态（设计 §8.1）：平时收起只露播放 / 暂停；循环、静音按图记在本机（不写存档）。 */
 const videoUi = ref<{ playing: boolean; blocked: boolean; loop: boolean; mute: boolean; expanded: boolean } | null>(null)
@@ -365,7 +375,7 @@ async function loadVideo(s: ReturnType<typeof videoBasesNow>[number], keep: bool
   }
 }
 const onOnlineBack = (): void => { onlineNow?.retry() }
-function dropTiles(): void { tileLayers?.destroy(); tileLayers = null; onlineNow?.destroy(); onlineNow = null; clearInterval(onlineTimer); window.removeEventListener('online', onOnlineBack); attribution.value = ''; app.svc().assets.releaseBytes() }
+function dropTiles(): void { blurOff?.(); clearTimeout(blurTimer); blurHint.value = ''; tileLayers?.destroy(); tileLayers = null; onlineNow?.destroy(); onlineNow = null; clearInterval(onlineTimer); window.removeEventListener('online', onOnlineBack); attribution.value = ''; app.svc().assets.releaseBytes() }
 /** 瓦片底图：读各份的头 → 按这一层保存的配准定框架 → 挂官方库的瓦片层（只取视野里的块）；框架读不出来（用户改过对齐、别的投影）= 不硬画，写明原因。 */
 /** 在线瓦片服务：框架同本地瓦片；取块走读取缓存（离线时缓存里有的照画）；署名随图显示；读不到的块不画、说一句。 */
 async function loadOnline(s: ReturnType<typeof tileBasesNow>[number], frame: ReturnType<typeof frameFromGeoref>, keep: boolean, mine: number): Promise<void> {
@@ -381,6 +391,7 @@ async function loadOnline(s: ReturnType<typeof tileBasesNow>[number], frame: Ret
   onlineNow = createOnlineLayer(lf!, { frame, minzoom: service.minzoom, maxzoom: service.maxzoom, pane: 'mn-base', bounds, fetchTile: (box, z, signal) => map.serviceTiles(s.id, box, z, { ...(signal ? { signal } : {}) }).then((r) => r.tiles.map((t) => ({ state: t.state, ...('bytes' in t && t.bytes ? { bytes: t.bytes } : {}), ...('reason' in t && t.reason ? { reason: t.reason } : {}) }))) })
   attribution.value = service.attribution ?? ''
   setHome(bounds, MARGIN, keep, (fz) => ({ min: fz, max: Math.max(fz, Math.min(service!.maxzoom, frame.zRef) - frame.zRef + 2) }))
+  watchBlur(Math.min(service.maxzoom, frame.zRef) - frame.zRef)
   let lastRetry = Date.now(), lastTileNote = ''
   onlineTimer = setInterval(() => {
     const st = onlineNow?.stats
@@ -426,6 +437,7 @@ async function loadTiles(bases: ReturnType<typeof tileBasesNow>, keep: boolean, 
     // 缩放：缩小最多到整张图刚好放进画布；放大最多比最清晰的一级再大 2 级（设计 §4.6.1，具体级数实测后记在登记里）
     const nativeMax = tileLayers.maxNative - frame.zRef
     setHome(bounds, MARGIN, keep, (fz) => ({ min: fz, max: Math.max(fz, nativeMax + 2) }))
+    watchBlur(nativeMax)
     refitSoon()
     tileLayers.refresh()
     const report = (): void => { const c = tileLayers?.counters(); const el = rootEl.value; if (c && el) { el.dataset.tilesShown = String(c.shown); el.dataset.tilesFailed = String(c.failed); el.dataset.tilesError = c.lastError } }
@@ -553,6 +565,7 @@ onBeforeUnmount(() => { token++; clusterLayer?.remove(); clusterLayer = null; dr
   <div ref="rootEl" class="mn-canvas" :class="{ 'is-data': !overlayOn }" :data-phase="phase" :data-scene="sceneId" :data-vector="hasVector ? 'true' : 'false'" data-testid="map-canvas">
     <div ref="host" class="mn-canvas__leaflet" />
     <div v-if="attribution" class="mn-canvas__attr" data-testid="map-canvas-attribution" :title="attribution">{{ attribution }}</div>
+    <div v-if="blurHint" class="mn-canvas__hint" role="status" data-testid="map-blur-hint">{{ blurHint }}</div>
     <div v-if="notice" class="mn-canvas__note" role="status" data-testid="map-canvas-note"><Icon name="info" :size="14" /><span>{{ notice }}</span><button type="button" aria-label="关闭这条说明" data-testid="map-canvas-note-close" @click="notice = ''"><Icon name="x" :size="12" /></button></div>
     <div v-if="videoUi" class="mn-vctl" :class="{ 'is-open': videoUi.expanded }" role="group" aria-label="视频底图控制" data-testid="map-video-ctl">
       <template v-if="videoUi.expanded">
