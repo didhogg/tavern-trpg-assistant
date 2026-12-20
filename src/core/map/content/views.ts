@@ -4,6 +4,7 @@
 //     删掉的不出；原件、原生几何另走 content/service.ts，不拿这里的要素当原值。
 //   空间计算只看设置（参与附近 / 参与位置链），几何类型只决定能不能算，不给数据定业务类型。
 import type { Geometry } from 'geojson'
+import { DOC_GEOMETRY } from './doc-geometry'
 import { clone, isObject, mergeDiff } from '../../saves/state'
 import { collectAssetHashes } from '../../files/assets'
 import { readLayers, type IconSourceInfo, type LayerMeta, type LayerOrigin, type LayerSpatial, type MapFeature, type MapLayer } from '../layers'
@@ -158,6 +159,12 @@ function featureOf(o: SourceObject, item?: CatalogItem): { geometry: Geometry | 
   const v = o.value
   const pt = item ? pointOf(v, item.detail.pointFields) : null
   if (pt) return { geometry: pt, properties: v as Doc }
+  // 几何要从文档自己的写法算出来（FVTT Drawings）：按读取器登记的键查 doc-geometry.ts；文档里没写外观时，把文档自己的颜色 / 线宽 / 填充当这个要素的显示外观（原文档不改）
+  const spec = item && typeof item.detail.geometryFrom === 'string' ? DOC_GEOMETRY[item.detail.geometryFrom] : undefined
+  if (spec) {
+    const style = spec.style?.(v)
+    return { geometry: spec.geometry(v), properties: style && isObject(v) && v._style === undefined ? { ...v, _style: style } as Doc : (v as Doc) }
+  }
   if (isObject(v) && v.type === 'Feature') {
     const g = isObject(v.geometry) && GEOMETRY_TYPES.has(String(v.geometry.type)) ? v.geometry as unknown as Geometry : null
     return { geometry: g, properties: isObject(v.properties) ? v.properties : {} }
@@ -191,8 +198,8 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
     const parents = new Set(items.map((x) => (typeof x.detail.parent === 'string' ? x.detail.parent : '')).filter(Boolean))
     for (const raw of items) {
       if (use.part && ((typeof raw.detail.parent === 'string' && raw.detail.parent !== use.part) || (raw.detail.parent === undefined && raw.kind === 'Scene'))) continue
-      const blind = !use.part && parents.size > 1 && (Array.isArray(raw.detail.pointFields))
-      const picked: CatalogItem = blind ? { ...raw, detail: Object.fromEntries(Object.entries(raw.detail).filter(([k]) => !['pointFields', 'geometryFields', 'coords'].includes(k))) } : raw
+      const blind = !use.part && parents.size > 1 && (Array.isArray(raw.detail.pointFields) || typeof raw.detail.geometryFrom === 'string')
+      const picked: CatalogItem = blind ? { ...raw, detail: Object.fromEntries(Object.entries(raw.detail).filter(([k]) => !['pointFields', 'geometryFrom', 'geometryFields', 'coords'].includes(k))) } : raw
       // 0.6.76 以前读出来的缓存里，作者区块的名字字段登记成 area（正文关联编号）：改名会盖掉编号。这里统一当成显示名 name 处理（缓存不用重建，用户不用重新导入）
       const item: CatalogItem = picked.kind === 'mapRegions' && isObject(picked.detail.naming) && picked.detail.naming.field === 'area' ? { ...picked, detail: { ...picked.detail, naming: { ...picked.detail.naming, field: 'name' } } } : picked
       const set = settingOf(s, item.key, uk)
@@ -200,7 +207,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       // 读取器写明坐标是「某张原图的像素」（作者区块）：按场景宽 ÷ 原图宽换算成场景像素再画，原件坐标不改；作者放大过的图（2 倍 4 倍）自动对上
       const frame = isObject(item.detail.pixelFrame) && typeof item.detail.pixelFrame.width === 'number' && typeof item.detail.pixelFrame.height === 'number' ? { width: item.detail.pixelFrame.width, height: item.detail.pixelFrame.height } : null
       const sceneNow = sceneOf(use.scene)
-      const proof: { k: number; dx?: number; dy?: number } | { problem: string } = frame ? pixelScale(frame, sceneNow) : item.detail.coords === 'pixel' && Array.isArray(item.detail.pointFields) ? ((): { k: number; dx?: number; dy?: number } | { problem: string } => { const o = sceneOrigin(sceneNow); return 'problem' in o ? o : { k: 1, dx: o.dx, dy: o.dy } })() : { k: 1 }
+      const proof: { k: number; dx?: number; dy?: number } | { problem: string } = frame ? pixelScale(frame, sceneNow) : item.detail.coords === 'pixel' && (Array.isArray(item.detail.pointFields) || typeof item.detail.geometryFrom === 'string') ? ((): { k: number; dx?: number; dy?: number } | { problem: string } => { const o = sceneOrigin(sceneNow); return 'problem' in o ? o : { k: 1, dx: o.dx, dy: o.dy } })() : { k: 1 }
       const k = 'k' in proof ? proof.k : 1
       const dx = 'dx' in proof ? proof.dx ?? 0 : 0, dy = 'dy' in proof ? proof.dy ?? 0 : 0
       const drawProblems = 'problem' in proof ? [proof.problem] : []
@@ -218,7 +225,8 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         if (e) { const c = clone(f) as unknown as Doc; mergeDiff(c, e); f = c as unknown as typeof f }
         if (f.geometry) geo = true
         const lv = typeof item.detail.levelField === 'string' && isObject(o.value) && Array.isArray(o.value[item.detail.levelField]) ? (o.value[item.detail.levelField] as unknown[]).filter((x): x is string => typeof x === 'string') : []
-        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), properties: f.properties, ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
+        const gm = typeof item.detail.hiddenField === 'string' && isObject(o.value) && o.value[item.detail.hiddenField] === true
+        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), ...(gm ? { gm: true as const } : {}), properties: f.properties, ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
       }
       const declared = declaredGeometry(item)
       const geometry: LayerMeta['geometry'] = declared === true || geo ? 'yes' : declared === false || (full && !geo) ? 'no' : 'unknown'

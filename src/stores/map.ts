@@ -798,7 +798,12 @@ export const useMapStore = defineStore('map', () => {
   const src = useMapSources({ app, raw, wanted, positions: computed(() => view.value.positions), scenes, write, readOnly })
   const { sources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource } = src
   /** 全部图层（所有图；新来源只含已打开目录的；没整层读的子层只有按编号取出的几个要素，count 是真实总数）。 */
-  const allLayers = computed(() => [...layerRead.value.layers, ...sourceLayerViews.value])
+  /** 限知（玩家视角）：作者标成隐藏的要素整个不出现（画布、搜索、附近、计数都读这一份）；没有隐藏要素的图层原样不复制。 */
+  const allLayers = computed(() => {
+    const all = [...layerRead.value.layers, ...sourceLayerViews.value]
+    if (local.value?.sight !== 'limited') return all
+    return all.map((l) => (l.features.some((f) => f.gm) ? { ...l, features: l.features.filter((f) => !f.gm) } : l))
+  })
   /** 当前图当前层上的图层。 */
   const sceneLayers = computed<MapLayer[]>(() => (current.value ? layersOn(allLayers.value, current.value._id, level.value?._id ?? null) : []))
   /** 当前层的底图。 */

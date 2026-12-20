@@ -101,6 +101,9 @@ const withIds = (v: unknown): v is Array<{ _id: string }> => Array.isArray(v) &&
 /** FVTT 内嵌集合里「位置是一个点」的：集合名 → 位置字段、名字字段。要加灯、棋子等，在这里加一行（各自的单元再开）。 */
 const FVTT_POINT_COLLECTIONS: Record<string, { fields: [string, string]; name: string }> = { notes: { fields: ['x', 'y'], name: 'text' } }
 
+/** FVTT 内嵌集合里「几何要从文档自己的写法算出来」的：集合名 → doc-geometry.ts 的键（图形、文字绘图 drawings）；坐标和图钉一样是官方画布坐标。 */
+const FVTT_DOC_COLLECTIONS: Record<string, { from: string; name: string }> = { drawings: { from: 'fvtt-drawing', name: 'text' } }
+
 function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], objects: JsonRead['objects']): void {
   for (const d of docs) {
     for (const [k, v] of Object.entries(d)) {
@@ -108,7 +111,8 @@ function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], ob
       const item = `${String(d._id)}/${k}`
       // 几何登记（FVTT 格式自己的）：图钉 notes 的位置在 x / y 两个字段里，坐标就是场景像素；和别的要素一样可以改名、移动、删除（改动记在这张图自己的来源修改里，原件不动）
       const geo = FVTT_POINT_COLLECTIONS[k]
-      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, family: 'data', count: v.length, detail: { parent: d._id, ...(geo ? { pointFields: geo.fields, geometryFields: [{ name: geo.fields.join(','), type: 'Point' }], coords: 'pixel', levelField: 'levels', naming: { field: geo.name, by: 'format' }, iconPath: ['texture', 'src'] } : {}) } })
+      const dg = FVTT_DOC_COLLECTIONS[k]
+      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, family: 'data', count: v.length, detail: { parent: d._id, ...(geo ? { pointFields: geo.fields, geometryFields: [{ name: geo.fields.join(','), type: 'Point' }], coords: 'pixel', levelField: 'levels', naming: { field: geo.name, by: 'format' }, iconPath: ['texture', 'src'] } : dg ? { geometryFrom: dg.from, geometryFields: [{ name: 'shape', type: 'Geometry' }], coords: 'pixel', levelField: 'levels', hiddenField: 'hidden', naming: { field: dg.name, by: 'format' } } : {}) } })
       objects.set(item, v.map((x) => ({ id: x._id, value: x })))
     }
   }

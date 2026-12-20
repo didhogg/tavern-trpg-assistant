@@ -150,6 +150,8 @@ export interface MapFeature {
   id: string; geometry: Geometry | null; properties: Record<string, unknown>
   /** 这个要素只属于这几个层级（FVTT 图钉的 levels）；没写 = 每层都有。 */
   levels?: string[]
+  /** 作者标成隐藏 / 只给导演看的（FVTT 绘图的 hidden）：限知（玩家视角）下整个不出现，不进画布、搜索、附近。 */
+  gm?: true
   /** 新来源的要素被改过（edits 里有它）：geometry = 改过形状（[恢复原位] 用）。 */
   edited?: { geometry: boolean }
 }
