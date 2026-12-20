@@ -16,6 +16,8 @@ import { createIconImages, iconMarker } from './point-icons'
 import { POINT_PX, areaLook, colorMap, lineLook, pointLook, pointScale } from './vector'
 import { useMapTools } from './tools'
 import { attachTileTool } from './tile-tool'
+import { boxHits, normRect, type MultiItem, type Rect } from '../../core/map/batch'
+import { handlePoints } from '../../core/map/tile-edit'
 import type { SceneTilesLayer } from './scene-tiles'
 
 const ll = (p: Pt): L.LatLngExpression => [-p.y, p.x]
@@ -156,7 +158,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement, getTiles: () => S
   let suppressClick = false
   const onClick = (e: L.LeafletMouseEvent): void => {
     // 画布顶部的引导条正在等一个点（对点校准选点 / 读数值点选，设计 B0 规则 10）：这一下点击只交给它，别的工具暂停
-    if (map.guide?.pick) { map.guide.pick(inScene(pt(e.latlng))); return }
+    if (map.guide?.pick) { const gp = inScene(pt(e.latlng)); map.guide.pick(map.copyFlow ? tools.snapped(gp, (e.originalEvent as MouseEvent).altKey) : gp); return }
     const t = tools.active
     if (!t || t === 'grid' || tools.spaceDown) return
     const oe = e.originalEvent as MouseEvent & { pointerType?: string }
@@ -192,6 +194,8 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement, getTiles: () => S
   let mv: { p: Pt; alt: boolean } | null = null
   let mraf = 0
   const onMove = (e: L.LeafletMouseEvent): void => {
+    const cf = map.copyFlow
+    if (cf && cf.stage === 'place' && !map.copyRelation?.same) { cf.hover = tools.snapped(inScene(pt(e.latlng)), (e.originalEvent as MouseEvent).altKey); return } // 复制预览：整组跟着光标走
     const t = tools.active
     if (t !== 'measure' && (t !== 'draw' || tools.dMode === 'select' || tools.dMode === 'tile')) return
     mv = { p: inScene(pt(e.latlng)), alt: (e.originalEvent as MouseEvent).altKey }
@@ -271,8 +275,52 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement, getTiles: () => S
     listen()
     return true
   }
+  // ───────── 框选 / 加选（设计 §4.2）：Shift + 拖 = 框选，Shift + 单击 = 加选 / 减选；触屏用工作台的 [框选] [加选] 开关 ─────────
+  type BDrag = { id: number; start: Pt; startScreen: L.Point; moved: boolean; box: boolean; add: boolean; layer: L.Rectangle | null }
+  let bdrag: BDrag | null = null
+  let swallowUntil = 0
+  const multiMode = (): boolean => !tools.active || (tools.active === 'draw' && tools.dMode === 'select')
+  const itemAt = (p: Pt, touch: boolean): MultiItem | null => {
+    const key = hitFeature(map.featureItems, p, 2 ** lf.getZoom(), touch)
+    if (key) return { kind: 'feature', id: key }
+    const tid = tile.pick(p)
+    return tid ? { kind: 'tile', id: tid } : null
+  }
+  const tileHits = (r: Rect): MultiItem[] => {
+    if (map.hiddenKeys.has(`tiles:${map.current?._id ?? ''}`)) return []
+    return map.sceneTiles.filter((t) => {
+      const c = Object.values(handlePoints(t, 0).scale)
+      const x0 = Math.min(...c.map((q) => q[0])), x1 = Math.max(...c.map((q) => q[0])), y0 = Math.min(...c.map((q) => q[1])), y1 = Math.max(...c.map((q) => q[1]))
+      return x1 >= r.x0 && x0 <= r.x1 && y1 >= r.y0 && y0 <= r.y1
+    }).map((t) => ({ kind: 'tile' as const, id: t.id }))
+  }
+  const finishBox = (e: PointerEvent | undefined): void => {
+    const d = bdrag
+    bdrag = null
+    if (!d) return
+    d.layer?.remove()
+    lf.dragging.enable()
+    swallowUntil = Date.now() + 120 // 紧跟着的那一下 click 不能再当成「单击选中一个」
+    if (d.moved && e) {
+      const r = normRect(d.start, pt(lf.containerPointToLatLng(rel(e))))
+      map.addMulti([...boxHits(map.featureItems, r).map((id) => ({ kind: 'feature' as const, id })), ...tileHits(r)])
+    } else if (!d.moved && d.add) {
+      const it = itemAt(d.start, e?.pointerType === 'touch')
+      if (it) map.toggleMulti(it)
+    }
+  }
+  // 抢在 Leaflet 之前吃掉 Shift + 单击 / 框选之后的那一下 click（点 / 线 / 面自己的 click 处理会把它当单击选中）
+  const swallowClick = (e: MouseEvent): void => { if (Date.now() < swallowUntil) { e.stopPropagation(); e.preventDefault() } }
   const onDown = (e: PointerEvent): void => {
     if (tools.spaceDown || e.button > 0) return
+    if (multiMode() && !map.guide && (e.shiftKey || tools.boxMode || tools.addMode)) {
+      const box = e.shiftKey || tools.boxMode, add = e.shiftKey || tools.addMode
+      e.stopPropagation(); e.preventDefault()
+      lf.dragging.disable()
+      bdrag = { id: e.pointerId, start: pt(lf.containerPointToLatLng(rel(e))), startScreen: rel(e), moved: false, box, add, layer: null }
+      listen()
+      return
+    }
     if (tools.active === 'draw' && tools.dMode === 'select') {
       if (tile.onDown(e, (p) => !!hitFeature(map.featureItems, p, 2 ** lf.getZoom(), e.pointerType === 'touch'))) return // 图块的手柄 / 已选中图块的身体
       onSelectDown(e); return
@@ -297,6 +345,15 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement, getTiles: () => S
     listen()
   }
   const onDragMove = (e: PointerEvent): void => {
+    if (bdrag) {
+      if (e.pointerId !== bdrag.id) return
+      const d = bdrag
+      if (!d.moved) { if (!d.box || dist(d.startScreen, rel(e)) < 4) return; d.moved = true }
+      const r = normRect(d.start, pt(lf.containerPointToLatLng(rel(e))))
+      const bounds = L.latLngBounds(ll({ x: r.x0, y: r.y0 }), ll({ x: r.x1, y: r.y1 }))
+      if (d.layer) d.layer.setBounds(bounds); else { d.layer = L.rectangle(bounds, { renderer: svg, interactive: false, className: 'mn-box' }); d.layer.addTo(lf) }
+      return
+    }
     if (mdrag) {
       if (e.pointerId !== mdrag.id) return
       const d = mdrag
@@ -344,6 +401,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement, getTiles: () => S
     bubble.value = { p, text: `${next.size} px` }
   }
   const onUp = (e?: PointerEvent): void => {
+    if (bdrag) { finishBox(e); window.removeEventListener('pointermove', onDragMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); return }
     if (mdrag?.moved && e) { tools.measureDragEnd(inScene(pt(lf.containerPointToLatLng(rel(e))))); suppressClick = true; setTimeout(() => { suppressClick = false }, 80) }
     mdrag = null
     if (sdrag?.moved && dragView.value) { tools.commitReshape(dragView.value.key, dragView.value.geometry); suppressClick = true; setTimeout(() => { suppressClick = false }, 80) }
@@ -363,6 +421,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement, getTiles: () => S
     host.dataset.cursor = !h ? '' : h.kind === 'anchor' ? 'move' : h.kind === 'hx' || h.kind === 'rx' ? 'ew' : 'ns'
   }
   container.addEventListener('pointerdown', onDown, true)
+  container.addEventListener('click', swallowClick, true)
   container.addEventListener('pointermove', onHoverBox)
 
   scope.run(() => {
@@ -394,6 +453,8 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement, getTiles: () => S
       if (t === 'measure') drawMeasure()
       else if (t === 'draw') { if (tools.dMode === 'select') drawSelection(); else drawStroke() }
       else if (t === 'grid') drawRuler()
+      drawMulti()
+      drawCopyPreview()
     })
   })
 
@@ -494,6 +555,43 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement, getTiles: () => S
     }
   }
 
+  /** 选了一批（≥2）：每一件各描一圈选中的样子（和单选同一套样式）。 */
+  function drawMulti(): void {
+    const list = map.multi
+    if (list.length < 2) return
+    for (const it of list) {
+      if (it.kind === 'tile') {
+        const t = map.sceneTiles.find((x) => x.id === it.id)
+        if (!t) continue
+        const c = handlePoints(t, 0).scale
+        group.addLayer(L.polygon([c.nw, c.ne, c.se, c.sw].map(([x, y]) => ll({ x, y })), { renderer: svg, interactive: false, className: 'mn-sel-area' }))
+        continue
+      }
+      const f = tools.selFrame(it.id)
+      if (!f) continue
+      const shape = pxShape(f.geometry, f.toPx)
+      if (shape.kind === 'area') group.addLayer(L.polygon(shape.parts.map((r) => r.map(ll)), { renderer: svg, interactive: false, className: 'mn-sel-area' }))
+      else if (shape.kind === 'line') for (const part of shape.parts) { group.addLayer(path(part, 'mn-sh mn-sh--draw')); group.addLayer(path(part, 'mn-sel-ln')) }
+      else {
+        const m = map.featureItems.markers.find((x) => x.key === it.id)
+        const color = pointLook(colorMap(map.sceneLayers).get(m?.layerId ?? '') ?? '#8A3529', m?.style, 1).fillColor
+        for (const part of shape.parts) for (const p of part) for (const l of softSelectLayers(ll(p), color, m?.style?.pointSize, lf.getZoom(), svg, undefined, m?.icon ? iconPxOf(m.style, m.iconLevel) : undefined)) group.addLayer(l)
+      }
+    }
+  }
+  /** 复制到其他地图的预览（60% 透明，跟着计划走：能对上固定在算好的位置，对不上跟着光标）。 */
+  function drawCopyPreview(): void {
+    const f = map.copyFlow
+    const plan = map.copyPreview
+    if (!f || f.stage !== 'place' || !plan) return
+    for (const p of plan.planned) {
+      const shape = pxShape(p.geometry, (x, y) => [x, y])
+      if (shape.kind === 'area') group.addLayer(L.polygon(shape.parts.map((r) => r.map(ll)), { renderer: svg, interactive: false, className: 'mn-copyprev mn-copyprev--area' }))
+      else if (shape.kind === 'line') for (const part of shape.parts) group.addLayer(path(part, 'mn-copyprev mn-copyprev--line'))
+      else for (const part of shape.parts) for (const q of part) group.addLayer(dot(q, 7, 'mn-copyprev mn-copyprev--point'))
+    }
+  }
+
   const svgIcon = (cls: string, inner: string, size: number): L.DivIcon => L.divIcon({ className: cls, html: `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`, iconSize: [size, size] })
   const ICON_X = '<path d="M4 10h9M10 6.5 13.5 10 10 13.5M16 5v10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
   const ICON_Y = '<path d="M10 4v9M6.5 10 10 13.5 13.5 10M5 16h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
@@ -536,6 +634,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement, getTiles: () => S
       scope.stop()
       lf.off('move zoom resize', bump).off('click', onClick).off('dblclick', onDbl).off('mousemove', onMove).off('mouseout', onOut)
       container.removeEventListener('pointerdown', onDown, true)
+      container.removeEventListener('click', swallowClick, true)
       tile.destroy()
       container.removeEventListener('pointermove', onHoverBox)
       onUp()

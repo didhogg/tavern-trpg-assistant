@@ -73,6 +73,13 @@ export class AssetCenter {
     return bytes ? { bytes, mime: '' } : null
   }
 
+  /** 本机文件地址（trpg-asset/…）对应的字节；不在本机 = null（存到我的素材时带上文件用）。 */
+  async blobOf(src: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+    const hash = assetHashOf(src)
+    const rec = hash ? await this.db.blobs.get(hash) : undefined
+    return rec ? { bytes: new Uint8Array(rec.bytes), mime: rec.mime } : null
+  }
+
   net(): AcquireOptions { const { now: _n, ...net } = this.opts; return net }
 
   /** 把字节放进图片表（已有同内容就不重复放），交回地址。 */
@@ -86,7 +93,7 @@ export class AssetCenter {
 
   /** 选一张用在某个用途上。成功会记「最近用过」；卡就记在卡上。 */
   async pick(use: UseId, input: PickInput, o: { allowUnreachable?: boolean } = {}): Promise<PickResult> {
-    const settings = defaultSettings(use)
+    let settings = defaultSettings(use)
     const fin = async (p: Omit<Picked, 'settings'>, remember: { card?: string; source?: AssetSource }): Promise<PickResult> => {
       const check = acceptCheck(use, p.format as never, (id) => formatOf(id).label)
       if (!check.ok) return { ok: false, state: 'blocked', why: check.why }
@@ -122,6 +129,8 @@ export class AssetCenter {
       case 'card': {
         const card = await this.store.get(input.id)
         if (!card) return { ok: false, state: 'missing', why: '这个素材刚被删除了' }
+        // 设置 = 下次用时带过去的默认值：卡上这个用途存过的设置盖在登记默认值上（如场景图块的默认大小）
+        settings = { ...settings, ...(card.uses.find((u) => u.use === use)?.settings ?? {}) }
         return this.pickCard(card, fin, o)
       }
       case 'url': {

@@ -7,6 +7,9 @@ import { tileCorners } from '../../core/map/scene-frame'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
+import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
+import { isOriginalPath } from '../../core/map/tile-usage'
+import { useTileAssets } from './tile-assets'
 import TilePositionPage from './TilePositionPage.vue'
 import { useTileTools } from './tile-tools'
 
@@ -14,6 +17,7 @@ const props = defineProps<{ tileId: string }>()
 const map = useMapStore()
 const app = useAppStore()
 const tt = useTileTools()
+const ta = useTileAssets()
 // 编辑态（画图 · 选择里选中了这件、窗口可写）：大小 / 旋转可改，多出复制 / 再用这张贴图；平时只看
 const editing = computed(() => tt.adjusting)
 const page = ref<'main' | 'pos'>('main')
@@ -54,6 +58,15 @@ const fileName = computed(() => (tile.value ? tt.labelOf(tile.value) : '没有�
 /** 一格多少像素（场景自带网格时写「几 × 几 格」；没有就只写像素，不猜）。 */
 const cell = computed(() => { const g = (map.current as unknown as { grid?: { size?: unknown } } | null)?.grid; return typeof g?.size === 'number' && g.size > 0 ? g.size : 0 })
 const sizeText = computed(() => { const t = tile.value; if (!t) return ''; const c = cell.value; return c ? `${+(t.width / c).toFixed(2)} × ${+(t.height / c).toFixed(2)} 格（${t.width} × ${t.height} 像素）` : `${t.width} × ${t.height} 像素` })
+/** 换贴图菜单：只换这一件 / 换掉这张图的全部 N 件 /（贴图读不到、且还留着官方原路径时）找回原贴图。 */
+const sameCount = computed(() => (tile.value ? ta.sameOnes(tile.value.src).length : 0))
+const canRecover = computed(() => !!tile.value && !readable.value && isOriginalPath(tile.value.src))
+const swapMenu = computed<MenuItem[]>(() => [
+  { key: 'one', label: '只换这一件…' },
+  { key: 'all', label: `换掉这张图的全部 ${sameCount.value} 件…`, ...(sameCount.value < 2 ? { disabled: true, reason: '这张地图里只有这一件用它' } : {}) },
+  ...(canRecover.value ? [{ key: 'recover', label: '找回原贴图…', sep: true }] : []),
+])
+const swap = (k: string): void => { if (k === 'one') ta.replaceOne(); else if (k === 'all') ta.replaceAll(); else if (k === 'recover') ta.recover() }
 const thumb = ref<string | null>(null)
 const readable = ref(true)
 watch(tile, async (t) => {
@@ -80,7 +93,8 @@ watch([tile, cell], resetFields, { immediate: true })
     </div>
     <dl class="mn-detail__rows">
       <div class="mn-detail__row"><dt>类型</dt><dd>场景图块</dd></div>
-      <div class="mn-detail__row"><dt>贴图</dt><dd data-testid="map-tile-src"><span v-if="readable">{{ fileName }}</span><span v-else class="mn-detail__muted">贴图读不到<br>{{ tile.src || '（图块没写贴图）' }}</span></dd></div>
+      <div class="mn-detail__row"><dt>贴图</dt><dd data-testid="map-tile-src"><span v-if="readable">{{ fileName }}</span><span v-else class="mn-detail__muted">贴图读不到<br>{{ tile.src || '（图块没写贴图）' }}<template v-if="!canRecover && tile.src"><br>这件图块的原贴图来源记录不全，只能换成别的图</template></span>
+        <MoreMenu v-if="editing" label="换贴图" text="换贴图" :items="swapMenu" testid="map-tile-swap" @select="swap" /></dd></div>
       <div v-if="editing" class="mn-detail__row"><dt>大小</dt><dd class="mn-pos__xy" data-testid="map-tile-size">
         <label>宽 <input v-model="w" class="trpg-input mn-pos__in mn-pos__in--sm" inputmode="decimal" aria-label="宽" data-testid="map-tile-w" @keydown="onKey($event, () => commitSize('w'))" @blur="commitSize('w')"></label>
         <label>高 <input v-model="h" class="trpg-input mn-pos__in mn-pos__in--sm" inputmode="decimal" aria-label="高" data-testid="map-tile-h" @keydown="onKey($event, () => commitSize('h'))" @blur="commitSize('h')"></label>
@@ -101,7 +115,9 @@ watch([tile, cell], resetFields, { immediate: true })
       <template v-if="editing">
         <button class="trpg-btn mn-small" type="button" :disabled="!tile.src" data-testid="map-tile-reuse" title="切到准备放置，贴图用这张（不带这一件的尺寸和旋转）" @click="tt.reuse()">再用这张贴图</button>
         <button class="trpg-btn mn-small" type="button" data-testid="map-tile-copy" @click="tt.copy()">复制</button>
+        <button class="trpg-btn mn-small" type="button" :disabled="!readable" data-testid="map-tile-save" title="把这张贴图存进我的素材（可记住当前大小）；不影响地图" @click="ta.saveToMine()">存到我的素材…</button>
       </template>
+      <button class="trpg-btn mn-small" type="button" :disabled="!tile.src" data-testid="map-tile-usage" @click="ta.whereUsed(tile.src)">用在哪…</button>
       <button class="trpg-btn mn-small" type="button" data-testid="map-tile-center" @click="center">居中</button>
     </div>
   </section>

@@ -13,6 +13,7 @@ import type { Browse } from './use-browse'
 defineProps<{
   b: Browse
   manage?: boolean
+  multi?: boolean
   readOnly?: boolean
   campaign?: boolean
   own?: boolean
@@ -51,7 +52,7 @@ onBeforeUnmount(up)
     <div v-if="drawer" class="as-browser__scrim" aria-hidden="true" @click="drawer = false" />
     <div class="as-browser__grip" role="separator" aria-orientation="vertical" aria-label="拖动调整左栏宽度" tabindex="0" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @keydown="key" />
     <BrowseResults
-:b="b" :manage="manage" :read-only="readOnly" :picked-key="pickedKey" :menu-of="menuOf" :missing="missing" :source-of="sourceOf"
+:b="b" :manage="manage" :multi="multi" :read-only="readOnly" :picked-key="pickedKey" :menu-of="menuOf" :missing="missing" :source-of="sourceOf"
       @open="(it: CatalogItem) => emit('open', it)" @use="(it: CatalogItem) => emit('use', it)" @menu="(k: string, it: CatalogItem) => emit('menu', k, it)" @open-rail="drawer = true" @add="emit('add')">
       <template #tools><slot name="tools" /></template>
       <template #multibar><slot name="multibar" /></template>

@@ -25,15 +25,22 @@ const centre = computed<{ x: number; y: number } | null>(() => {
   const xs = parts.map((p) => p.x), ys = parts.map((p) => p.y)
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
 })
-const cell = computed(() => map.cellPx)
-const unit = computed(() => (cell.value ? '格' : '像素'))
+/** 经纬度图层（设计 §7.2「经纬度图层写经纬度」）：位置按层自己的经度 / 纬度显示和输入，换算由图层的坐标换算负责，用户不手算。 */
+const geo = computed(() => map.featureAt(props.featureKey)?.layer.space === 'lnglat')
+const cell = computed(() => (geo.value ? null : map.cellPx))
+const unit = computed(() => (geo.value ? '经纬度' : cell.value ? '格' : '像素'))
 const k = computed(() => cell.value ?? 1)
 const isPoint = computed(() => { const t = frame.value?.geometry.type; return t === 'Point' })
 const fmt = (v: number): string => String(Math.round((v / k.value) * 100) / 100)
 const x = ref(''), y = ref('')
 const err = ref('')
-const reset = (): void => { x.value = centre.value ? fmt(centre.value.x) : ''; y.value = centre.value ? fmt(centre.value.y) : ''; err.value = '' }
-watch([centre, cell], reset, { immediate: true })
+/** 显示用：经纬度 = 把场景像素换回图层的经度 / 纬度（保留 6 位小数 ≈ 0.1 米）。 */
+const show = (c: { x: number; y: number }): [string, string] => {
+  if (geo.value && frame.value?.fromPx) { const [lng, lat] = frame.value.fromPx(c.x, c.y); return [String(Math.round(lng * 1e6) / 1e6), String(Math.round(lat * 1e6) / 1e6)] }
+  return [fmt(c.x), fmt(c.y)]
+}
+const reset = (): void => { const c = centre.value; [x.value, y.value] = c ? show(c) : ['', '']; err.value = '' }
+watch([centre, cell, geo], reset, { immediate: true })
 const blocked = computed(() => (map.readOnly ? '只读窗口不能修改' : !frame.value ? '这个对象现在找不到' : !frame.value.fromPx ? '坐标对不回原图，暂时不能移动' : ''))
 
 function commit(): void {
@@ -42,10 +49,12 @@ function commit(): void {
   const nx = Number(x.value), ny = Number(y.value)
   if (x.value.trim() === '' || y.value.trim() === '' || !Number.isFinite(nx) || !Number.isFinite(ny)) { err.value = '请填数字'; return }
   const w = map.current?.width ?? 0, h = map.current?.height ?? 0
-  const px = nx * k.value, py = ny * k.value
+  if (geo.value && (nx < -180 || nx > 180 || ny < -90 || ny > 90)) { err.value = '经度要在 -180 到 180，纬度要在 -90 到 90'; return }
+  const [px, py] = geo.value ? f.toPx(nx, ny) : [nx * k.value, ny * k.value]
+  if (!Number.isFinite(px) || !Number.isFinite(py)) { err.value = '这个经纬度换算不到这张图上'; return }
   // 目标不能跑到地图外面去；但对象本来就在地图外（作者把图例放在图的边上）时不拦，免得它永远挪不回来
   const inside = (a: number, b: number): boolean => a >= 0 && b >= 0 && a <= w && b <= h
-  if (w && h && inside(c.x, c.y) && !inside(px, py)) { err.value = `超出地图范围（0 到 ${fmt(w)} × 0 到 ${fmt(h)} ${unit.value}）`; return }
+  if (w && h && inside(c.x, c.y) && !inside(px, py)) { err.value = geo.value ? '这个经纬度落在这张图的范围外' : `超出地图范围（0 到 ${fmt(w)} × 0 到 ${fmt(h)} ${unit.value}）`; return }
   err.value = ''
   if (Math.abs(px - c.x) < 1e-6 && Math.abs(py - c.y) < 1e-6) return
   try {
@@ -68,7 +77,7 @@ function onKey(e: KeyboardEvent): void {
     </div>
     <p v-if="blocked" class="trpg-field__hint" data-testid="map-pos-blocked">{{ blocked }}</p>
     <dl class="mn-detail__rows">
-      <div class="mn-detail__row"><dt>单位</dt><dd>{{ cell ? '格（网格已校准）' : '像素' }}</dd></div>
+      <div class="mn-detail__row"><dt>单位</dt><dd data-testid="map-pos-unit">{{ geo ? '经纬度（经度 X、纬度 Y）' : cell ? '格（网格已校准）' : '像素' }}</dd></div>
       <div class="mn-detail__row">
 <dt>{{ isPoint ? '位置' : '中心' }}</dt><dd class="mn-pos__xy">
         <label>X <input v-model="x" class="trpg-input mn-pos__in" inputmode="decimal" :disabled="!!blocked" aria-label="X" data-testid="map-pos-x" @keydown="onKey" @blur="commit"></label>

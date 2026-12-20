@@ -138,6 +138,22 @@ export class AssetTargets {
     return { id: item.key, name: item.name, source, ...(item.hints ? { hints: item.hints } : {}), uses: (picked.length ? picked : fromRole).map((use) => ({ use })) }
   }
 
+  /**
+   * 「本战役在用 / 本图自带」里的一格 → 存入草稿（draftFrom 之外再认已在本机的文件和网址图：图块、图标这类直接用过、没建过卡的素材）。
+   * 本机文件要把字节带上（同一个事务写入）；读不到字节 = null，由界面如实说「本机找不到这个文件」。
+   */
+  async draftFromStored(item: CatalogItem, ctx: AddContext, settings?: Record<string, unknown>): Promise<DraftItem | null> {
+    const viaLib = this.draftFrom(item, ctx)
+    if (viaLib) return viaLib
+    if (item.input.kind !== 'stored') return null
+    const src = item.input.src
+    const uses = this.usesFor(ctx).map((use) => ({ use, ...(settings && use === ctx.use ? { settings } : {}) }))
+    if (/^https?:/.test(src)) return { id: item.key, name: item.name, source: { kind: 'online', url: src }, srcs: [src], uses }
+    const blob = await this.deps.center.blobOf(item.input.copy ?? src)
+    if (!blob) return null
+    return { id: item.key, name: item.name, source: { kind: 'local', fileName: item.name }, file: { bytes: blob.bytes, mime: blob.mime, name: item.name }, srcs: [item.input.copy ?? src], uses }
+  }
+
   /** 批量预览：每一项的最终落点、格式、重复情况。不写任何东西。 */
   async preview(items: readonly DraftItem[], ctx: AddContext): Promise<PreviewItem[]> {
     const out: PreviewItem[] = []

@@ -20,9 +20,12 @@ import { RO_DELETE, RO_EDIT, RO_MOVE_HERE } from './texts'
 import { kindOfGeometry } from './tool-draw'
 import { useMapTools } from './tools'
 import PositionPage from './PositionPage.vue'
+import PropsPage from './PropsPage.vue'
+import IconPage from './IconPage.vue'
 
 /** embedded = 放在数据表页里（同一个属性块，不管右栏的选中和返回）：不画返回 / 关闭 / 对象菜单和居中、移到这里、进子图。 */
 const props = defineProps<{ featureKey: string; embedded?: boolean }>()
+const embedded = computed(() => !!props.embedded)
 const emit = defineEmits<{ edited: [] }>()
 const map = useMapStore()
 const tools = useMapTools()
@@ -94,7 +97,7 @@ function openSource(): void {
 }
 
 // ── 单页：位置与尺寸（右栏原地换页，‹ 详情 返回；换选中对象 = 回详情）
-const page = ref<'detail' | 'pos'>('detail')
+const page = ref<'detail' | 'pos' | 'icon' | 'props'>('detail')
 watch(() => props.featureKey, () => { page.value = 'detail' })
 // ── 编辑态
 const manual = ref(false)
@@ -105,7 +108,11 @@ const nameInput = ref<HTMLTextAreaElement | null>(null)
 function fitName(): void { const el = nameInput.value; if (!el) return; el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px` }
 watch(() => props.featureKey, () => { manual.value = false; moreOpen.value = false; expanded.clear() })
 watch([editing, name], () => { draft.value = name.value }, { immediate: true })
-function startEdit(): void { if (map.readOnly) return; manual.value = true; void nextTick(() => nameInput.value?.focus()) }
+function startEdit(): void {
+  if (map.readOnly || embedded.value) { if (!map.readOnly) { manual.value = true; void nextTick(() => nameInput.value?.focus()) } return }
+  tools.editObject(props.featureKey) // 设计 §4.1：[编辑] = 切到「画图 · 选择」并选中这个对象（手柄、工作台、右栏字段一起出来）
+  if (!(tools.active === 'draw' && tools.dMode === 'select')) { manual.value = true; void nextTick(() => nameInput.value?.focus()) } // 被半成品检查拦下没进工具：至少名称能改
+}
 watch(editing, (on) => { if (on) void nextTick(fitName) })
 function commitName(): void {
   const next = draft.value.trim()
@@ -130,8 +137,16 @@ const canMove = computed(() => !map.readOnly && !tools.active && !map.placeBlock
 const sceneName = (id: string): string => map.scenes.find((s) => s._id === id)?.name ?? id
 const childItems = computed<MenuItem[]>(() => targets.value.map((id) => ({ key: id, label: sceneName(id) })))
 const enterChild = (id: string): void => { nav.go({ scene: id }, 'pin') }
-const menu = computed<MenuItem[]>(() => [{ key: 'delete', label: '删除此对象', danger: true, disabled: map.readOnly, reason: map.readOnly ? RO_DELETE : undefined }])
-function onMenu(k: string): void { if (k === 'delete') tools.deleteFeature(props.featureKey) }
+const menu = computed<MenuItem[]>(() => [
+  { key: 'copy', label: '复制', disabled: map.readOnly, reason: map.readOnly ? RO_EDIT : undefined },
+  { key: 'copy-to', label: '复制到其他地图…', disabled: map.readOnly, reason: map.readOnly ? RO_EDIT : undefined },
+  { key: 'delete', label: '删除此对象', danger: true, sep: true, disabled: map.readOnly, reason: map.readOnly ? RO_DELETE : undefined },
+])
+function onMenu(k: string): void {
+  if (k === 'delete') tools.deleteFeature(props.featureKey)
+  else if (k === 'copy') tools.duplicateFeatures([props.featureKey])
+  else if (k === 'copy-to') { try { map.openCopy([{ kind: 'feature', id: props.featureKey }]) } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) } }
+}
 // ── 「本战役改过」：导入对象改过哪几样，[恢复原样 ▾] 只恢复其中一样或全部（每次一步撤销）
 const parts = computed(() => (hit.value ? map.editedParts(props.featureKey) : []))
 const restoreItems = computed<MenuItem[]>(() => [
@@ -160,6 +175,8 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
 
 <template>
   <PositionPage v-if="hit && page === 'pos'" :feature-key="featureKey" @back="page = 'detail'" />
+  <IconPage v-else-if="hit && page === 'icon'" :feature-key="featureKey" @back="page = 'detail'" />
+  <PropsPage v-else-if="hit && page === 'props'" :feature-key="featureKey" @back="page = 'detail'" />
   <section v-else-if="hit" class="mn-detail" :data-editing="editing ? 'true' : undefined" data-testid="map-detail">
     <div class="mn-detail__bar">
       <button v-if="!embedded && map.detailHistory.length" class="mn-iconbtn" type="button" aria-label="返回上一个对象" data-testid="map-detail-back" @click="map.previousDetail()"><Icon name="arrow-left" :size="16" /></button>
@@ -172,7 +189,7 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
     <div class="mn-detail__head">
       <AssetCell
 v-if="isPoint" class="mn-detail__icon" :value="icon" :inherited-label="inheritedLabel" use="icon" size="compact" :read-only="map.readOnly" :color="icons.colorAt(featureKey)" :saved="!!icon?.origin?.card" empty-icon="map-pin" choose-label="选择图标…" clear-label="清除自定义图标" testid="map-detail-icon"
-        @choose="icons.choose(featureKey)" @adjust="icons.adjust(featureKey)" @view="icons.view(featureKey)" @save="icons.save(featureKey)" @clear="icons.clear(featureKey)" />
+        @choose="icons.choose(featureKey)" @adjust="page = 'icon'" @view="icons.view(featureKey)" @save="icons.save(featureKey)" @clear="icons.clear(featureKey)" />
       <Icon v-else name="map-pin" :size="16" class="mn-detail__icon" />
       <textarea v-if="editing" ref="nameInput" v-model="draft" class="mn-detail__name-input" rows="1" maxlength="80" aria-label="名称" data-testid="map-detail-name-input" @input="fitName" @keydown="onNameKey" @blur="commitName" />
       <strong v-else class="mn-detail__name" :title="name" data-testid="map-detail-name">{{ name }}</strong>
@@ -215,6 +232,8 @@ v-if="isPoint" class="mn-detail__icon" :value="icon" :inherited-label="inherited
     </div>
     <div v-if="!embedded" class="mn-right__acts mn-detail__acts">
       <button class="trpg-btn mn-small" type="button" :disabled="!hit.feature.geometry || map.readOnly" :title="map.readOnly ? RO_EDIT : '精确输入位置'" data-testid="map-detail-pos" @click="page = 'pos'">位置与尺寸…</button>
+      <button v-if="isPoint" class="trpg-btn mn-small" type="button" data-testid="map-detail-iconpage" @click="page = 'icon'">图标…</button>
+      <button class="trpg-btn mn-small" type="button" data-testid="map-detail-props" @click="page = 'props'">全部属性…</button>
       <button class="trpg-btn mn-small" type="button" :disabled="!point" data-testid="map-detail-center" @click="center">居中</button>
       <button class="trpg-btn mn-small" type="button" :disabled="!canMove" :title="moveTip" data-testid="map-detail-move" @click="moveHere">移到这里</button>
       <button v-if="targets.length === 1" class="trpg-btn mn-small" type="button" data-testid="map-detail-enter" @click="enterChild(targets[0]!)">进子图 ▸</button>

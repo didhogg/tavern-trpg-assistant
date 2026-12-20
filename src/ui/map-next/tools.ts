@@ -296,6 +296,9 @@ export const useMapTools = defineStore('map-tools', () => {
   const sel = ref<string | null>(null)
   /** 选中的顶点（引用 join 成字符串；null = 没选顶点）。换了选中对象就清掉。 */
   const selVertex = ref<string | null>(null)
+  /** 触屏：[框选]（单指拖 = 框选）/ [加选]（点 = 加选 / 减选）开关（设计 §4.2）；只在选择态的工作台出现，本机界面态。 */
+  const boxMode = ref(false)
+  const addMode = ref(false)
   watch(sel, () => { selVertex.value = null })
   const selInfo = computed(() => {
     const key = sel.value
@@ -370,6 +373,44 @@ export const useMapTools = defineStore('map-tools', () => {
     if (sel.value === key) sel.value = null
     dropDeleteToast()
     delToast = toast.push('undo', deletedText(name, hasNote), async () => { delToast = 0; await map.undoDraw() })
+  }
+  /** 删掉选中的一批：一次提交、一步撤销；写失败整批不动、红字写原因。 */
+  async function deleteMulti(): Promise<void> {
+    const n = map.multi.length
+    if (map.readOnly || n < 2) return
+    try { await map.batchDelete() } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
+    dropDeleteToast()
+    delToast = toast.push('undo', `已删除 ${n} 个`, async () => { delToast = 0; try { await map.undoDraw() } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) } })
+  }
+  /** 进入「画图 · 选择」并选中这个对象、居中到它（设计 §4.1：右栏 [编辑]、左栏 [⋯] → 编辑、画图里点中，同一个入口）。 */
+  function editObject(key: string): void {
+    const h = map.featureAt(key)
+    if (!h || map.readOnly) return
+    if (active.value !== 'draw') select('draw')
+    if (active.value !== 'draw') return // 没进去（被半成品检查拦下）：什么都不动
+    setDrawMode('select')
+    selectFeature(key)
+    const p = map.featurePoint(key)
+    if (p) map.focusOn(p)
+  }
+  /** 进入「画图 · 选择」并选中这件图块（左栏图块行 [⋯] → 编辑 / 再用 / 删除）。 */
+  function editTile(id: string): void {
+    if (map.readOnly) return
+    if (active.value !== 'draw') select('draw')
+    if (active.value !== 'draw') return
+    setDrawMode('select')
+    selectTile(id)
+  }
+  /** 同图复制选中的对象（[⋯] 复制、Ctrl/⌘+D）：一次写入、一步撤销；新对象被选中。 */
+  function duplicateFeatures(keys: readonly string[]): void {
+    if (map.readOnly) return
+    try {
+      const r = map.duplicate(keys.map((id) => ({ kind: 'feature' as const, id })))
+      for (const n of r.notes) toast.push('info', n)
+      const first = r.keys[0] ? map.featureAt(r.keys[0]) : null
+      if (r.keys.length === 1 && first) { if (active.value === 'draw' && dMode.value === 'select') selectFeature(r.keys[0]!); else map.select(selectKindOf(first.layer), r.keys[0]!) } else map.setMulti(r.keys.map((id) => ({ kind: 'feature' as const, id })))
+      toast.undoable(r.keys.length === 1 ? '已复制' : `已复制 ${r.keys.length} 个`, () => { void map.undoDraw().catch((e: unknown) => toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`)) })
+    } catch (e) { toast.push('error', `没能复制：${e instanceof Error ? e.message : String(e)}`) }
   }
   function deleteSelected(): void { if (sel.value) deleteFeature(sel.value) }
   /** 删选中的顶点：线 ≥2 点、面（含洞）≥3 点；不够就写灰字原因，不改。和拖动一样是一次写入、一步撤销。 */
@@ -561,6 +602,12 @@ export const useMapTools = defineStore('map-tools', () => {
     if (e.defaultPrevented || modal.isOpen || typing(e)) return false
     const k = e.key
     const mod = e.ctrlKey || e.metaKey
+    // 选了一批（≥2）：Esc 先取消选择，Delete / Backspace 一次删掉所选（一步撤销、6 秒提示条）
+    if (map.multi.length >= 2 && !mod && !e.altKey && (k === 'Escape' || k === 'Delete' || k === 'Backspace')) {
+      if (k === 'Escape') { map.clearMulti(); return true }
+      if (!map.readOnly) { void deleteMulti(); return true }
+      return false
+    }
     const t = active.value
     if (!mod && !e.altKey) {
       const low = k.length === 1 ? k.toLowerCase() : ''
@@ -575,6 +622,12 @@ export const useMapTools = defineStore('map-tools', () => {
     }
     if (!t) return dailyKey(e, k, mod)
     if (t === 'draw' && useTileTools().onKey(e)) return true // 图块：Delete、[ ]、Ctrl+D、方向键
+    if (t === 'draw' && dMode.value === 'select' && mod && !e.shiftKey && k.toLowerCase() === 'd') { // 复制选中的要素（一批也行）：原地偏移一格或 20 像素
+      e.preventDefault()
+      const keys = map.multi.length >= 2 ? map.multi.filter((x) => x.kind === 'feature').map((x) => x.id) : sel.value ? [sel.value] : []
+      if (keys.length) duplicateFeatures(keys)
+      return true
+    }
     if (e.code === 'Space' && !mod) { spaceDown.value = true; return true }
     if (k === 'Escape') { // 阶梯：自定义类型输入 → 落笔中取消本笔 / 取消选中 → 退出；T4 直接放弃预览退出
       if (customOpen.value) { customOpen.value = null; return true }
@@ -631,7 +684,7 @@ export const useMapTools = defineStore('map-tools', () => {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
     dMode, dKind, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, selTypeNames, setSelType, addSelType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
-    sel, selVertex, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing, lastOp,
+    sel, selVertex, boxMode, addMode, deleteMulti, editObject, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing, lastOp,
     calib, calib0, calibText, calibErrors, calibTouched, canApply, preview, previewStyle, lineColorId, moreOpen, img, filenameGrid, gridShown, setGridShown, setCalibField, setCalib, dragAnchor, setLineColor, cycleLineColor, toggleMore, resetCalib, applyFilenameGrid, applyCalib,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,
   }

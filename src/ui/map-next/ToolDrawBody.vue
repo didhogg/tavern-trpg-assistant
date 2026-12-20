@@ -14,11 +14,35 @@ import { useMapTools } from './tools'
 import PointIconImg from '../assets/PointIconImg.vue'
 import { useIconActions } from './icon-actions'
 import { useTileTools } from './tile-tools'
+import { useTileAssets } from './tile-assets'
+import { useMapStore } from '../../stores/map'
+import { useToastStore } from '../../stores/toast'
+import { FEATURE_STYLE_KEY, readFeatureStyle } from '../../core/map/layers'
+import { countsText } from '../../core/map/batch'
 
 const tools = useMapTools()
+const map = useMapStore()
+const toast = useToastStore()
 const tt = useTileTools()
+const ta = useTileAssets()
+// 选了一批（≥2）：工作台只列大家都有的外观项（颜色），再加复制 / 删除；每一下都是一次提交、一步撤销
+const multiSel = computed(() => tools.dMode === 'select' && map.multi.length >= 2)
+const multiFeatures = computed(() => map.multi.filter((x) => x.kind === 'feature').map((x) => x.id))
+const multiColors = computed(() => new Set(multiFeatures.value.map((k) => String(readFeatureStyle(map.featureAt(k)?.feature.properties[FEATURE_STYLE_KEY])?.color ?? '').toLowerCase())))
+const multiColor = computed(() => (multiColors.value.size === 1 ? [...multiColors.value][0]! : ''))
+function pickMulti(patch: Partial<FeatureStyle>): void {
+  try {
+    const r = map.batchStyle(patch)
+    if (r.status === 'ok') toast.undoable(`${multiFeatures.value.length} 个已改`, () => { void map.undoDraw().catch((e: unknown) => toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`)) })
+  } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) }
+}
+const multiDup = (): void => tools.duplicateFeatures(multiFeatures.value)
+/** 触屏没有 Shift：选择态多出 [框选] [加选] 两个开关（设计 §4.2）。 */
+const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 // 图块：准备放置 / 调整选中的图块
 const tileMode = computed(() => tools.dMode === 'tile')
+// 第一次用图块工具（还没选过贴图）：自动打开「选择场景图块」；取消就留在准备放置，工作台上有[选择贴图…]
+watch(tileMode, (on) => { if (on && tt.pen.state === 'none') ta.choosePen() })
 const tileSel = computed(() => (tools.dMode === 'select' ? tt.selTile : null))
 const pct = computed(() => Math.round((tt.alphaPreview?.alpha ?? tileSel.value?.alpha ?? 1) * 100))
 const onAlpha = (e: Event): void => { const t = tileSel.value; if (t) tt.alphaPreview = { id: t.id, alpha: Number((e.target as HTMLInputElement).value) / 100 } }
@@ -58,14 +82,30 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
 </script>
 
 <template>
+  <!-- 已选一批（设计 §3.2 / §11）：只列大家都有的外观项 -->
+  <template v-if="multiSel">
+    <div class="mn-bench__row" data-testid="map-bench-multi">
+      <b>颜色</b>
+      <ToolColors :palette="swatches('point')" :color="multiColor" @pick="pickMulti" />
+      <span v-if="multiColors.size > 1" class="mn-bench__hint" data-testid="map-bench-multi-mixed">多个值，点一个颜色统一改</span>
+      <span v-if="!multiFeatures.length" class="mn-bench__hint">选的都是图块，没有颜色可改</span>
+    </div>
+    <div class="mn-bench__row" data-testid="map-bench-multi-acts">
+      <span class="mn-bench__hint" data-testid="map-bench-multi-counts">{{ countsText(map.plan.counts) }}</span>
+      <button class="mn-pod mn-pod--tool" type="button" :disabled="!multiFeatures.length || map.readOnly" data-testid="map-bench-multi-copy" @click="multiDup">复制</button>
+      <button class="mn-pod mn-pod--tool" type="button" :disabled="map.readOnly" data-testid="map-bench-multi-delete" @click="tools.deleteMulti()">删除 {{ map.multi.length }} 个</button>
+      <ToolSnap />
+    </div>
+  </template>
   <!-- 图块 · 准备放置（设计 §9.1 / §9.6）：贴图、大小、旋转、连续放置、吸附 -->
-  <template v-if="tileMode">
+  <template v-else-if="tileMode">
     <div class="mn-bench__row" data-testid="map-bench-tile-pen">
       <b>贴图</b>
       <span v-if="tt.pen.state === 'ready'" class="mn-bench__follow mn-bench__follow--tile" data-testid="map-bench-tile-src" :title="tt.pen.src">{{ tt.pen.name }}<em class="mn-bench__sub">原图 {{ tt.pen.natW }} × {{ tt.pen.natH }}</em></span>
       <span v-else-if="tt.pen.state === 'loading'" class="mn-bench__hint" data-testid="map-bench-tile-state">正在读取贴图…</span>
       <span v-else-if="tt.pen.state === 'failed'" class="trpg-field__err" role="alert" data-testid="map-bench-tile-state">这张贴图读不出来：{{ tt.pen.why }}</span>
-      <span v-else class="mn-bench__hint" data-testid="map-bench-tile-state">还没选贴图：先选中地图上已有的图块，点右栏「再用这张贴图」</span>
+      <span v-else class="mn-bench__hint" data-testid="map-bench-tile-state">还没选贴图</span>
+      <button class="trpg-btn mn-small" type="button" data-testid="map-bench-tile-pick" @click="ta.choosePen()">{{ tt.pen.state === 'none' ? '选择贴图…' : '换一张…' }}</button>
     </div>
     <div class="mn-bench__row" data-testid="map-bench-tile-size">
       <b>大小</b>
@@ -76,6 +116,8 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
         <span class="mn-seg" role="group" aria-label="单位" data-testid="map-bench-tile-unit"><button class="mn-seg__b" :class="{ 'is-on': tt.pen.unit === 'grid' }" type="button" :disabled="!tt.cell" :title="tt.cell ? '' : '网格没校准，只能用像素'" data-testid="map-bench-tile-unit-grid" @click="tt.pen.unit = 'grid'">格</button><button class="mn-seg__b" :class="{ 'is-on': tt.pen.unit === 'px' || !tt.cell }" type="button" data-testid="map-bench-tile-unit-px" @click="tt.pen.unit = 'px'">像素</button></span>
       </template>
       <span v-if="tt.pen.state === 'ready' && !tt.penSize" class="trpg-field__err" role="alert" data-testid="map-bench-tile-size-err">大小要填大于 0 的数；按格要先校准网格</span>
+      <span v-if="tt.pen.note" class="mn-bench__hint" data-testid="map-bench-tile-note">{{ tt.pen.note }}</span>
+      <span v-else-if="tt.pen.cardSize && tt.pen.sizeMode === 'custom'" class="mn-bench__hint" data-testid="map-bench-tile-cardsize">素材记的默认大小 {{ tt.pen.cardSize.width }} × {{ tt.pen.cardSize.height }} {{ tt.pen.cardSize.unit === 'grid' ? '格' : '像素' }}，可改</span>
     </div>
     <div class="mn-bench__row" data-testid="map-bench-tile-opts">
       <b>旋转</b>
@@ -188,4 +230,9 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
       <button v-if="sel.moved" class="mn-pod mn-pod--tool" type="button" data-testid="map-bench-restore" @click="tools.restoreSelected()">恢复原位</button>
     </div>
   </template>
+  <div v-if="coarse && tools.dMode === 'select'" class="mn-bench__row" data-testid="map-bench-touch">
+    <b>多选</b>
+    <label class="mn-bench__chk"><input v-model="tools.boxMode" type="checkbox" data-testid="map-bench-boxmode"> 框选</label>
+    <label class="mn-bench__chk"><input v-model="tools.addMode" type="checkbox" data-testid="map-bench-addmode"> 加选</label>
+  </div>
 </template>

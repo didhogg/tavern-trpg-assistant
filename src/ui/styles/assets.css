@@ -122,8 +122,12 @@
 .as-use__cat { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: var(--fs-xs); color: var(--text2); }
 .as-use__fields { display: grid; gap: var(--sp-2); }
 .as-use__row { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: var(--sp-2); align-items: center; font-size: var(--fs-sm); }
-.as-use__pair, .as-use__color, .as-use__crop { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.as-use__pair, .as-use__color, .as-use__crop, .as-use__size { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .as-use__pair output { min-width: 2em; text-align: center; }
+.as-use__size { grid-column: 2; }
+.as-use__row[data-testid='asset-use-size'] > .as-use__why { grid-column: 2; }
+.as-use__num { width: 5em; }
+.as-use__num.is-bad { border-color: var(--danger-text); }
 .as-use__thumb { width: 36px; height: 36px; border-radius: var(--r-xs); background: var(--bg-sunk); }
 .as-use__why { display: block; color: var(--text2); font-size: var(--fs-xs); }
 @media (pointer: coarse) { .as-use .trpg-icon-btn { width: 44px; height: 44px; } }

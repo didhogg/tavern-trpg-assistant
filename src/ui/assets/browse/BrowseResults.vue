@@ -18,6 +18,8 @@ const props = defineProps<{
   /** 管理页：可多选、可拖、卡片有 [⋯]。 */
   manage?: boolean
   readOnly?: boolean
+  /** 选择器里的「选几张存起来」多选模式：能勾选，但不能拖动整理。 */
+  multi?: boolean
   /** 选择器：当前选中的一格。 */
   pickedKey?: string | null
   menuOf?: (it: CatalogItem) => MenuItem[]
@@ -42,7 +44,7 @@ const tintOf = (it: CatalogItem): boolean => !!it.svg
 const toggle = (it: CatalogItem): void => { if (b.checked.has(it.key)) b.checked.delete(it.key); else b.checked.add(it.key) }
 let lastKey: string | null = null
 function onSelect(it: CatalogItem, ev?: MouseEvent): void {
-  if (props.manage) {
+  if (props.manage || props.multi) {
     if (ev?.shiftKey && lastKey) {
       const keys = b.items.value.map((i) => i.key); const a = keys.indexOf(lastKey); const c = keys.indexOf(it.key)
       if (a >= 0 && c >= 0) { for (const k of keys.slice(Math.min(a, c), Math.max(a, c) + 1)) b.checked.add(k); return }
@@ -100,13 +102,13 @@ const crumbText = computed(() => b.crumbs.value.map((c) => c.label).join(' › '
     <div ref="scroller" class="as-res__scroll" data-testid="asset-scroll">
       <ul v-if="b.viewMode.value === 'list' && b.items.value.length" class="as-res__list" data-testid="asset-list">
         <li class="as-row as-row--head" aria-hidden="true"><span class="as-row__btn as-row__btn--head"><span /><span>名字</span><span>位置</span><span>格式</span><span>来源</span><span>大小</span><span>加入时间</span></span></li>
-        <AssetRow v-for="it in b.items.value" :key="it.key" :item="it" :source="sourceOf(it)" :missing="!!it.card && missing?.has(it.card.id)" :checked="b.checked.has(it.key)" :selected="pickedKey === it.key" :selectable="manage" :tint="tintOf(it)" @open="(ev?: MouseEvent) => onSelect(it, ev)" @toggle="onToggle(it)">
+        <AssetRow v-for="it in b.items.value" :key="it.key" :item="it" :source="sourceOf(it)" :missing="!!it.card && missing?.has(it.card.id)" :checked="b.checked.has(it.key)" :selected="pickedKey === it.key" :selectable="manage || multi" :tint="tintOf(it)" @open="(ev?: MouseEvent) => onSelect(it, ev)" @toggle="onToggle(it)">
           <template #menu><MoreMenu v-if="menuOf" :label="it.name" :items="menuOf(it)" testid="asset-tile-menu" @select="(k: string) => emit('menu', k, it)" /></template>
         </AssetRow>
       </ul>
       <div v-else-if="b.items.value.length" class="as-res__grid" :class="{ 'is-compact': compact }" data-testid="asset-grid">
         <AssetTile
-v-for="it in b.items.value" :key="it.key" :tile="it" :use="useOfItem(it)" :selected="pickedKey === it.key" :tint="tintOf(it)" :selectable="manage" :checked="b.checked.has(it.key)" :draggable="manage && !readOnly"
+v-for="it in b.items.value" :key="it.key" :tile="it" :use="useOfItem(it)" :selected="pickedKey === it.key" :tint="tintOf(it)" :selectable="manage || multi" :checked="b.checked.has(it.key)" :draggable="manage && !readOnly"
           @select="(ev?: MouseEvent) => onSelect(it, ev)" @use="emit('use', it)" @toggle="onToggle(it)" @dragstart="onDragStart(it, $event)" @dragend="endDrag">
           <template #menu><MoreMenu v-if="menuOf" :label="it.name" :items="menuOf(it)" testid="asset-tile-menu" @select="(k: string) => emit('menu', k, it)" /></template>
         </AssetTile>

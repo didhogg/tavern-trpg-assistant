@@ -5,6 +5,8 @@ import { computed, reactive, ref } from 'vue'
 import type { Pt } from '../../core/map/grid'
 import { docId } from '../../core/map/ids'
 import { sceneRectOf, type SceneTile } from '../../core/map/scene-frame'
+import type { Picked } from '../../core/assets/center'
+import { readDefaultSize, type DefaultSize } from '../../core/assets/registry/uses'
 import { copyTileDoc, geomPatch, newTileDoc, restack, setCenter, setRotation, setSize, type StackOp, type TileGeom } from '../../core/map/tile-edit'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
@@ -25,6 +27,8 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   const pen = reactive({
     src: '', name: '', natW: 0, natH: 0, state: 'none' as 'none' | 'loading' | 'ready' | 'failed', why: '',
     sizeMode: 'orig' as SizeMode, w: 140, h: 140, unit: 'px' as SizeUnit, rotation: 0, continuous: false, lock: true,
+    /** 选的贴图（素材卡）带的默认大小；没有 = null。放下后图块只记实际宽高，不追着它改。 */
+    cardSize: null as DefaultSize | null, note: '',
   })
   /** 刚放下的那一件（连续放置时右栏显示它、画布闪一下描边）。 */
   const justPlaced = ref<string | null>(null)
@@ -60,6 +64,17 @@ export const useTileTools = defineStore('map-tile-tools', () => {
       pen.state = 'failed'; pen.why = e instanceof Error ? e.message : String(e)
       return false
     }
+  }
+  /** 从素材选择器选好的贴图：存的是本机地址（有离线副本用副本）；素材卡记了默认大小就带过来（按格但没校准 = 退回原图大小并说明）。 */
+  async function applyPicked(p: Picked): Promise<boolean> {
+    const ok = await setTexture(p.copy ?? p.src, p.name)
+    const d = readDefaultSize(p.settings.defaultSize)
+    pen.cardSize = ok ? d : null; pen.note = ''
+    if (!ok) return false
+    if (!d) { pen.sizeMode = 'orig'; return true }
+    if (d.unit === 'grid' && !cell.value) { pen.sizeMode = 'orig'; pen.note = '网格没校准，按原图大小放'; return true }
+    pen.sizeMode = 'custom'; pen.unit = d.unit === 'grid' ? 'grid' : 'px'; pen.w = d.width; pen.h = d.height
+    return true
   }
   function measure(url: string, src: string): Promise<{ w: number; h: number }> {
     return new Promise((resolve, reject) => {
@@ -189,5 +204,5 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   /** 退出工具 / 换成别的模式时放掉没放下的预摆（画笔本身保留）。 */
   const clearPlaced = (): void => { justPlaced.value = null }
 
-  return { pen, alphaPreview, labelOf, penSize, penReady, placing, adjusting, selTile, cell, rect, justPlaced, setTexture, place, commitGeom, setRot, setSizeOf, setCentre, nudge, setAlpha, stack, canStack, copy, remove, reuse, clearPlaced, onKey }
+  return { pen, alphaPreview, labelOf, penSize, penReady, placing, adjusting, selTile, cell, rect, justPlaced, setTexture, applyPicked, measure, place, commitGeom, setRot, setSizeOf, setCentre, nudge, setAlpha, stack, canStack, copy, remove, reuse, clearPlaced, onKey }
 })

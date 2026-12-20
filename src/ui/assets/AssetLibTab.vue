@@ -16,6 +16,7 @@ import { askChoice } from '../kit/choice'
 import { askConfirm } from '../kit/confirm'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import { useIconActions } from '../map-next/icon-actions'
+import { useTileAssets } from '../map-next/tile-assets'
 import AssetBatchPage from './AssetBatchPage.vue'
 import AssetCleanupPage from './AssetCleanupPage.vue'
 import AssetDetailPage from './AssetDetailPage.vue'
@@ -40,11 +41,12 @@ const toast = useToastStore()
 const svc = app.svc()
 const add = useAdd()
 const icons = useIconActions()
+const tileAssets = useTileAssets()
 const TAB_KEY = 'trpg.assetlib.tab'
 const readTab = (): UseTab => { try { const t = localStorage.getItem(TAB_KEY); return t && (t === 'all' || activeUses().some((u) => u.id === t)) ? (t as UseTab) : 'all' } catch { return 'all' } }
 const tab = ref<UseTab>(readTab())
 watch(tab, (t) => { try { localStorage.setItem(TAB_KEY, t) } catch { /* 存不了本机偏好就算了 */ } })
-const b = useBrowse({ tab, scope: 'page', campaign: () => (campaign.hasCampaign ? icons.campaignIcons() : []) })
+const b = useBrowse({ tab, scope: 'page', campaign: () => (campaign.hasCampaign ? (tab.value === 'sceneTile' ? tileAssets.campaignTiles() : icons.campaignIcons()) : []) })
 const ro = computed(() => campaign.readOnly)
 const RO = '只读窗口不能改'
 const missing = ref<ReadonlySet<string>>(new Set())

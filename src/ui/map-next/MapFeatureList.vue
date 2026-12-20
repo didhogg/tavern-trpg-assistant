@@ -8,6 +8,13 @@ import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenu
 import { featureCategory, selectKindOf, type MapLayer } from '../../core/map/layers'
 import { missingIcons } from '../../core/map/icon-resolve'
 import { useMapStore } from '../../stores/map'
+import { useToastStore } from '../../stores/toast'
+import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
+import { useIconActions } from './icon-actions'
+import { useMapTools } from './tools'
+import { useRebuild } from './rebuild'
+import { useTileTools } from './tile-tools'
+import { RO_EDIT } from './texts'
 import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
 import PointIconImg from '../assets/PointIconImg.vue'
@@ -25,6 +32,14 @@ import { useTreeIssues } from './tree-issues'
 import { colorMap } from './vector'
 
 const map = useMapStore()
+const tools = useMapTools()
+const tt = useTileTools()
+const toast = useToastStore()
+const iconActs = useIconActions()
+const rb = useRebuild()
+/** 这一层所属的来源还没读取（缓存不在）：计数位写「待读取」，行前 [!] 小窗说明并给 [重新读取数据]（设计 §13B.1）。 */
+const sourceOf = (layerId: string): string | null => { const l = map.allLayers.find((x) => x.id === layerId); return l?.origin?.type === 'source' ? l.origin.source ?? null : null }
+const isPending = (layerId: string): boolean => { const s = sourceOf(layerId); return !!s && rb.pending.value.some((e) => e.id === s) }
 const issues = useTreeIssues()
 const query = ref('')
 const folded = ref(false)
@@ -94,7 +109,8 @@ function onGroupCheck(g: Extract<FlatRow, { kind: 'group' }>): void {
 }
 const toggleGroupOpen = (key: string): void => { if (closedGroups.has(key)) closedGroups.delete(key); else closedGroups.add(key) }
 const onTilesCheck = (on: boolean): void => map.setHidden(withShown(hidden.value, [tilesKey.value], on))
-function pickTile(id: string): void {
+function pickTile(id: string, e?: MouseEvent): void {
+  if (e && (e.ctrlKey || e.metaKey)) { map.toggleMulti({ kind: 'tile', id }); return }
   const t = map.sceneTiles.find((x) => x.id === id)
   map.select('tile', id)
   if (t) { const c = tileCorners(t); map.focusOn({ x: (c[0]![0] + c[2]![0]) / 2, y: (c[0]![1] + c[2]![1]) / 2 }) }
@@ -117,6 +133,8 @@ function toggleAll(): void {
 const layerIssues = (r: FeatureRow) => {
   const out = rowIssues(r)
   const l = layerOf(r.id)
+  const src = sourceOf(r.id)
+  if (src && rb.pending.value.some((e) => e.id === src)) out.push({ text: map.readOnly ? `这份数据还没读取，内容都在，不用重新导入。${rb.readOnlyWhy}。` : '这份数据还没读取，内容都在，不用重新导入。', actions: map.readOnly ? [] : [{ label: '重新读取数据', run: () => { void rb.go([src]) } }] })
   const miss = l?.meta?.icons ? missingFor(l) : 0
   if (l && miss) out.push({ text: `有 ${miss} 个点的图标文件找不到，这些点改画圆点`, actions: [{ label: '去图层设置', run: () => openSettings(l.id, 'icon') }] })
   return out
@@ -132,12 +150,88 @@ function rowIssues(r: FeatureRow) {
 function openSettings(id: string, focus: 'name' | 'category' | 'icon' | null = null): void { settingsId.value = id; settingsFocus.value = focus }
 function openTable(l: MapLayer): void { openDataTable(l.id, l.name, !!l.pending, l.origin?.type === 'source' ? l.origin.source ?? null : null) }
 /** 点要素行：画布选中 + 平滑居中 + 右栏切详情（和右栏「附近」同一条路）。 */
-function pick(key: string, layerId: string): void {
+function pick(key: string, layerId: string, e?: MouseEvent): void {
+  if (e && (e.ctrlKey || e.metaKey)) { map.toggleMulti({ kind: 'feature', id: key }); return } // Ctrl / ⌘ + 单击 = 加选 / 减选（设计 §4.2）
   const h = map.featureAt(key)
   const p = map.featurePoint(key)
   map.select(h ? selectKindOf(h.layer) : layerId, key)
   if (p) map.focusOn(p)
 }
+/** 行是不是在「已选一批」里（和单选的高亮同一个样子）。 */
+const inMulti = (kind: 'feature' | 'tile', id: string): boolean => map.multi.some((x) => x.kind === kind && x.id === id)
+const geomOfKey = (key: string): 'point' | 'line' | 'area' | null => { const g = map.featureAt(key)?.feature.geometry?.type; return g === 'Point' || g === 'MultiPoint' ? 'point' : g === 'LineString' || g === 'MultiLineString' ? 'line' : g === 'Polygon' || g === 'MultiPolygon' ? 'area' : null }
+/** 要素行 [⋯]（设计 §12）：编辑 → 图标 → 复制到其他地图 → 加入选择 → 删除；只读窗口只留 [加入选择]。 */
+function itemMenu(key: string): MenuItem[] {
+  const ro = map.readOnly, why = ro ? RO_EDIT : undefined
+  const g = geomOfKey(key)
+  const sel = inMulti('feature', key)
+  return [
+    { key: 'edit', label: '编辑', disabled: ro, reason: why },
+    ...(g === 'point' ? [{ key: 'icon', label: '调整图标…', disabled: ro, reason: why }, { key: 'clear-icon', label: '清除图标', disabled: ro, reason: why }] : []),
+    { key: 'copy-to', label: '复制到其他地图…', disabled: ro, reason: why },
+    { key: 'multi', label: sel ? '取消选择' : '加入选择' },
+    { key: 'delete', label: '删除', danger: true, sep: true, disabled: ro, reason: why },
+  ]
+}
+function onItemMenu(key: string, layerId: string, k: string): void {
+  try {
+    if (k === 'edit') tools.editObject(key)
+    else if (k === 'icon') { pick(key, layerId); iconActs.adjust(key) }
+    else if (k === 'clear-icon') iconActs.clear(key)
+    else if (k === 'copy-to') map.openCopy([{ kind: 'feature', id: key }])
+    else if (k === 'multi') map.toggleMulti({ kind: 'feature', id: key })
+    else if (k === 'delete') tools.deleteFeature(key)
+  } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) }
+}
+function tileMenu(id: string): MenuItem[] {
+  const ro = map.readOnly, why = ro ? RO_EDIT : undefined
+  return [
+    { key: 'edit', label: '编辑', disabled: ro, reason: why },
+    { key: 'reuse', label: '再用这张贴图', disabled: ro, reason: why },
+    { key: 'multi', label: inMulti('tile', id) ? '取消选择' : '加入选择' },
+    { key: 'delete', label: '删除', danger: true, sep: true, disabled: ro, reason: why },
+  ]
+}
+function onTileMenu(id: string, k: string): void {
+  try {
+    if (k === 'multi') { map.toggleMulti({ kind: 'tile', id }); return }
+    pickTile(id)
+    if (k === 'edit') tools.editTile(id)
+    else if (k === 'reuse') { tools.editTile(id); tt.reuse() }
+    else if (k === 'delete') { tools.editTile(id); void tt.remove() }
+  } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) }
+}
+/** 分类行 [⋯]（设计 §12）：这一类用图标… / 清除这一类的图标 / 选中这一类 / 只显示这一类（5A §8：一条规则管一类，不逐点摊写）。 */
+type CatRow = Extract<FlatRow, { kind: 'cat' }>
+const catHasIcon = (r: CatRow): boolean => !!r.cat.icon
+function catMenu(r: CatRow): MenuItem[] {
+  const ro = map.readOnly, why = ro ? RO_EDIT : undefined
+  const point = layerOf(r.layerId)?.features.some((f) => f.geometry?.type === 'Point' || f.geometry?.type === 'MultiPoint')
+  return [
+    ...(point ? [{ key: 'icon', label: '这一类用图标…', disabled: ro, reason: why }, { key: 'clear-icon', label: '清除这一类的图标', disabled: ro || !catHasIcon(r), reason: why }] : []),
+    { key: 'select', label: '选中这一类' },
+    { key: 'only', label: '只显示这一类' },
+  ]
+}
+function onCatMenu(r: CatRow, k: string): void {
+  const l = layerOf(r.layerId)
+  if (!l) return
+  const ruleDone = (msg: string): void => { toast.undoable(msg, () => { void map.undoDraw().catch((e: unknown) => toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`)) }) }
+  try {
+    if (k === 'icon') iconActs.choosePen((ic) => { try { map.setIconRule(l.id, r.cat.id, ic); ruleDone(`「${r.cat.name}」整类已换图标`) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) } })
+    else if (k === 'clear-icon') { map.setIconRule(l.id, r.cat.id, null); ruleDone(`已清除「${r.cat.name}」的图标`) }
+    else if (k === 'select') { const items = l.features.filter((f) => f.geometry && featureCategory(l, f) === r.cat.id).map((f) => ({ kind: 'feature' as const, id: `${l.id}/${f.id}` })); map.setMulti(items.length === 1 ? [] : items); if (items.length === 1) pick(items[0]!.id, l.id) }
+    else if (k === 'only') {
+      const mine = catHiddenKey(l.id, r.cat.id)
+      const others = catRowsOf(l).map((c) => catHiddenKey(l.id, c.id)).filter((x) => x !== mine)
+      map.setHidden(withShown(withShown(hidden.value, [l.id, mine], true), others, false))
+    }
+  } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) }
+}
+function pickDefaultIcon(layerId: string): void {
+  iconActs.choosePen((ic) => { try { map.setIconRule(layerId, null, ic); toast.undoable('图层默认图标已设置', () => { void map.undoDraw() }) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) } })
+}
+function clearDefaultIcon(layerId: string): void { try { map.setIconRule(layerId, null, null); toast.undoable('已清除图层默认图标', () => { void map.undoDraw() }) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) } }
 const hoverIn = (key: string): void => { hoverRow.key = key }
 const hoverOut = (key: string): void => { if (hoverRow.key === key) hoverRow.key = null }
 onBeforeUnmount(() => { hoverRow.key = null; ro?.disconnect() })
@@ -224,7 +318,10 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
                 <IssuePopover v-if="r.missing" title="图块" :issues="[{ text: `有 ${map.sceneMissing.tiles} 个图块的 ${r.missing} 张贴图读不到，画成虚线框，其余照常显示。读不到的贴图：${map.sceneMissing.srcs.join('、') || '（没有写路径）'}` }]" test-id="map-feat-tiles-issue" :size="13" />
                 <span class="mn-feat__count">{{ r.count }}</span>
               </div>
-              <button v-else-if="r.kind === 'tile'" class="mn-feat__item mn-feat__v" :class="{ 'is-sel': map.selected?.kind === 'tile' && map.selected.id === r.id }" type="button" :style="{ '--ind': r.ind }" :data-testid="`map-feat-tile-${r.id}`" @click="pickTile(r.id)"><Icon name="image" :size="14" class="mn-feat__ico" /><span class="mn-feat__name" :title="r.name">{{ r.name }}</span></button>
+              <div v-else-if="r.kind === 'tile'" class="mn-feat__ir mn-feat__v" :data-testid="`map-feat-tilerow-${r.id}`">
+                <button class="mn-feat__item mn-feat__v" :class="{ 'is-sel': (map.selected?.kind === 'tile' && map.selected.id === r.id && map.multi.length < 2) || inMulti('tile', r.id) }" type="button" :style="{ '--ind': r.ind }" :data-testid="`map-feat-tile-${r.id}`" @click="pickTile(r.id, $event)"><Icon name="image" :size="14" class="mn-feat__ico" /><span class="mn-feat__name" :title="r.name">{{ r.name }}</span></button>
+                <MoreMenu :label="`${r.name}：更多操作`" :items="tileMenu(r.id)" :testid="`map-feat-tile-menu-${r.id}`" @select="onTileMenu(r.id, $event)" />
+              </div>
               <!-- 图层行 -->
               <div v-else-if="r.kind === 'layer'" class="mn-feat__row mn-feat__v" :class="{ 'is-blocked': r.row.blocked, 'is-open': r.open }" :style="{ '--ind': r.ind }" :data-testid="`map-feat-row-${r.row.id}`">
                 <button class="mn-feat__fold" type="button" :aria-expanded="r.open" :aria-label="r.open ? `收起${r.row.name}` : `展开${r.row.name}`" :data-testid="`map-feat-fold-${r.row.id}`" @click="toggleOpen(r.row.id)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
@@ -235,6 +332,7 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
                   <Icon v-if="r.row.geom" :name="GEOM_ICON[r.row.geom]" :size="14" class="mn-feat__glyph" :style="{ color: r.row.color }" /><i v-else class="mn-feat__glyph" aria-hidden="true" /><span class="mn-feat__name">{{ r.row.name }}</span>
                 </button>
                 <span v-if="r.row.blocked" class="mn-feat__count">暂不画</span>
+                <span v-else-if="isPending(r.row.id)" class="mn-feat__count" :data-testid="`map-feat-pending-${r.row.id}`">{{ rb.run.busy ? '读取中…' : '待读取' }}</span>
                 <span v-else-if="r.row.count !== null" class="mn-feat__count">{{ r.row.count }}</span>
                 <DropdownMenuRoot>
                   <DropdownMenuTrigger class="mn-iconbtn mn-feat__more-btn" :aria-label="`${r.row.name}：更多操作`" :data-testid="`map-feat-menu-${r.row.id}`"><Icon name="dots-three" :size="14" /></DropdownMenuTrigger>
@@ -242,6 +340,8 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
                     <DropdownMenuContent class="trpg-dropdown" align="end" :side-offset="4" :collision-padding="8">
                       <DropdownMenuItem class="trpg-dropdown__item" :data-testid="`map-feat-settings-${r.row.id}`" @select="openSettings(r.row.id)"><span class="trpg-dropdown__label">图层设置…</span></DropdownMenuItem>
                       <DropdownMenuItem v-if="layerOf(r.row.id)" class="trpg-dropdown__item" :data-testid="`map-feat-table-${r.row.id}`" @select="openTable(layerOf(r.row.id)!)"><span class="trpg-dropdown__label">查看数据表…</span></DropdownMenuItem>
+                      <DropdownMenuItem v-if="r.row.geom === 'point'" class="trpg-dropdown__item" :disabled="map.readOnly" :data-testid="`map-feat-defaulticon-${r.row.id}`" @select="pickDefaultIcon(r.row.id)"><span class="trpg-dropdown__label">默认图标…</span></DropdownMenuItem>
+                      <DropdownMenuItem v-if="r.row.geom === 'point' && layerOf(r.row.id)?.style.defaultIcon" class="trpg-dropdown__item" :disabled="map.readOnly" :data-testid="`map-feat-defaulticon-clear-${r.row.id}`" @select="clearDefaultIcon(r.row.id)"><span class="trpg-dropdown__label">清除默认图标</span></DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenuPortal>
                 </DropdownMenuRoot>
@@ -254,11 +354,15 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
                   <PointIconImg v-if="r.cat.icon" :icon="r.cat.icon" :color="r.color" :size="14" class="mn-feat__ico" /><i v-else class="mn-feat__dot" :style="{ background: r.color }" aria-hidden="true" /><span class="mn-feat__name">{{ r.cat.name }}</span>
                 </button>
                 <span class="mn-feat__count">{{ r.cat.count }}</span>
+                <MoreMenu :label="`${r.cat.name}：更多操作`" :items="catMenu(r)" :testid="`map-feat-cat-menu-${r.key}`" @select="onCatMenu(r, $event)" />
               </div>
               <!-- 要素行 -->
-              <button v-else-if="r.kind === 'item'" class="mn-feat__item mn-feat__v" :class="{ 'is-sel': selKey === r.item.key, 'mn-feat__item--deep': r.depth === 3 }" :style="{ '--ind': r.ind }" type="button" :data-feat-key="r.item.key" :data-testid="`map-feat-item-${r.item.key}`" @click="pick(r.item.key, r.layerId)" @mouseenter="hoverIn(r.item.key)" @mouseleave="hoverOut(r.item.key)" @focus="hoverIn(r.item.key)" @blur="hoverOut(r.item.key)">
+              <div v-else-if="r.kind === 'item'" class="mn-feat__ir mn-feat__v">
+<button class="mn-feat__item mn-feat__v" :class="{ 'is-sel': (selKey === r.item.key && map.multi.length < 2) || inMulti('feature', r.item.key), 'mn-feat__item--deep': r.depth === 3 }" :style="{ '--ind': r.ind }" type="button" :data-feat-key="r.item.key" :data-testid="`map-feat-item-${r.item.key}`" @click="pick(r.item.key, r.layerId, $event)" @mouseenter="hoverIn(r.item.key)" @mouseleave="hoverOut(r.item.key)" @focus="hoverIn(r.item.key)" @blur="hoverOut(r.item.key)">
                 <PointIconImg v-if="r.item.icon" :icon="r.item.icon" :color="r.item.color ?? colors.get(r.layerId)" :size="14" class="mn-feat__ico" /><i v-else class="mn-feat__dot" :style="{ background: r.item.color ?? colors.get(r.layerId) }" aria-hidden="true" /><span class="mn-feat__name" :title="r.item.name">{{ r.item.name }}</span>
               </button>
+                <MoreMenu :label="`${r.item.name}：更多操作`" :items="itemMenu(r.item.key)" :testid="`map-feat-item-menu-${r.item.key}`" @select="onItemMenu(r.item.key, r.layerId, $event)" />
+              </div>
               <p v-else class="mn-feat__empty mn-feat__v" :data-testid="`map-feat-empty-${r.key}`">{{ r.text }}</p>
             </template>
           </div>

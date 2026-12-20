@@ -15,6 +15,7 @@ import { segmentLines } from './tool-measure'
 import { toolDef } from './tool-sets'
 import { useMapTools } from './tools'
 import { useTileTools } from './tile-tools'
+import { countsText } from '../../core/map/batch'
 
 const props = defineProps<{ float?: boolean; mainH: number }>()
 const map = useMapStore()
@@ -40,15 +41,17 @@ const title = computed(() => {
   if (tools.active === 'measure') return '测距参数'
   if (tools.active === 'grid') return '网格校准'
   if (tools.dMode === 'tile') return '图块 · 准备放置'
+  // 标题行写明作用范围（设计 §3.2）：接下来画 / 正在调整某某 / 已选 N 个，三者互不串写
+  if (tools.dMode === 'select' && map.multi.length >= 2) return `已选 ${map.multi.length} 个 · ${countsText(map.plan.counts)}`
   if (tools.dMode === 'select' && tt.selTile) return `正在调整 · 图块 ${tt.labelOf(tt.selTile)}`
-  if (tools.dMode === 'select') { const i = tools.selInfo; return i ? `调整${i.kind ? DRAW_KINDS.find((k) => k.kind === i.kind)!.label : '要素'} · ${i.name}${i.typeName ? `（${i.typeName}）` : ''}` : '选择与调整' }
-  return `画图 · ${kindText.value}`
+  if (tools.dMode === 'select') { const i = tools.selInfo; return i ? `正在调整 · ${i.name}${i.typeName ? `（${i.typeName}）` : ''}` : '选择与调整' }
+  return `${kindText.value} · 接下来画`
 })
 const icon = computed(() => (tools.active === 'draw' && tools.dMode === 'select' ? 'cursor' : tools.active === 'draw' && tools.dMode === 'tile' ? 'image' : def.value.icon))
 const summary = computed(() => {
   if (tools.active === 'measure') return tools.mPts.length >= 2 ? `${tools.mSegs} 段 · ${tools.mText}` : '点击地图设起点'
   if (tools.active === 'draw' && tools.dMode === 'tile') return tt.pen.state === 'ready' ? `图块 · ${tt.pen.name} · 吸附${tools.snapOn ? '开' : '关'}` : '图块 · 还没选贴图'
-  if (tools.active === 'draw') return tools.dMode === 'select' ? '选择' : `${kindText.value} · ${tools.dType[tools.dKind]} · 吸附${tools.snapOn ? '开' : '关'}`
+  if (tools.active === 'draw') return tools.dMode === 'select' ? (map.multi.length >= 2 ? `已选 ${map.multi.length} 个` : '选择') : `${kindText.value} · ${tools.dType[tools.dKind]} · 吸附${tools.snapOn ? '开' : '关'}`
   const c = tools.calib
   return c ? `${c.size} px/格` : ''
 })

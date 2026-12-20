@@ -205,9 +205,9 @@ onMounted(() => { void nextTick(() => document.querySelector(`[data-group-level=
         <li v-for="a in attention" :key="a.entry" class="mn-setf__attn-row" :data-testid="`set-attention-row`" :data-kind="a.kind">
           <span class="mn-setf__attn-name" :title="a.name">{{ a.name }}</span>
           <span class="mn-setf__attn-why">{{ a.reason }}</span>
-          <span v-if="!ro" class="mn-setf__attn-btns">
-            <button v-if="a.kind === 'needs-build' || a.kind === 'error'" class="trpg-btn trpg-btn--small" type="button" :disabled="busy" data-testid="set-attention-rebuild" @click="fixAttention(a, 'rebuild')">重新读取数据</button>
-            <template v-else>
+          <span class="mn-setf__attn-btns">
+            <button v-if="a.kind === 'needs-build' || a.kind === 'error'" class="trpg-btn trpg-btn--small" type="button" :disabled="busy || ro" :title="ro ? '只读窗口不能读取数据，请在主窗口操作' : ''" data-testid="set-attention-rebuild" @click="fixAttention(a, 'rebuild')">重新读取数据</button>
+            <template v-else-if="!ro">
               <button class="trpg-btn trpg-btn--small" type="button" :disabled="busy" data-testid="set-attention-place" @click="fixAttention(a, 'place')">放到…</button>
               <button class="trpg-btn trpg-btn--small" type="button" :disabled="busy" data-testid="set-attention-delete" @click="fixAttention(a, 'delete')">删除…</button>
             </template>

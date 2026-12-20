@@ -2,6 +2,8 @@
 // 右栏 / 极窄下栏里的内容（设计 D01、D20、§4.5）：队伍卡永远在最上面；它下面平时 = 附近区，点了画布上的对象 = 对象详情顶替附近区（点空白 / [×] 回来）。
 import { computed } from 'vue'
 import { useMapStore } from '../../stores/map'
+import BatchPage from './BatchPage.vue'
+import CopyToMapPage from './CopyToMapPage.vue'
 import NearbyPanel from './NearbyPanel.vue'
 import ObjectDetail from './ObjectDetail.vue'
 import PartyCard from './PartyCard.vue'
@@ -21,7 +23,9 @@ const svgId = computed(() => { const s = map.selected; return s && s.kind === 's
 <template>
   <div class="mn-right" data-testid="map-right">
     <PartyCard :mode="mode" />
-    <SvgEntityDetail v-if="svgId" :key="svgId" :entity-id="svgId" />
+    <CopyToMapPage v-if="map.copyFlow" />
+    <BatchPage v-else-if="map.multi.length >= 2" />
+    <SvgEntityDetail v-else-if="svgId" :key="svgId" :entity-id="svgId" />
     <SceneTileDetail v-else-if="tileId" :key="tileId" :tile-id="tileId" />
     <ObjectDetail v-else-if="detailKey" :key="detailKey" :feature-key="detailKey" />
     <NearbyPanel v-else :mode="mode" />

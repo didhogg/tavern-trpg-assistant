@@ -3,7 +3,7 @@
 //   「待某阶段加字段」的用途 fields 先空着，到时在那一行补。
 import type { FormatId } from './formats'
 
-export type UseId = 'portrait' | 'token' | 'marker' | 'icon' | 'reference' | 'illustration' | 'attachment' | 'audio' | 'model3d'
+export type UseId = 'portrait' | 'token' | 'marker' | 'icon' | 'sceneTile' | 'reference' | 'illustration' | 'attachment' | 'audio' | 'model3d'
 export type Shape = 'portrait' | 'round' | 'square' | 'original'
 
 /** 设置字段（A13 用途设置块的控件由它生成）。 */
@@ -13,6 +13,8 @@ export type FieldDef =
   | { key: string; label: string; kind: 'color-or-auto'; autoLabel: string; default: string | null }
   | { key: string; label: string; kind: 'toggle'; default: boolean; /** 只有单色 SVG 才能开（其他格式灰禁并写原因）。 */ needsMonochrome?: boolean; whyNot?: string }
   | { key: string; label: string; kind: 'crop'; default: { x: number; y: number; scale: number } }
+  /** 默认大小（场景图块）：单位格或像素 + 宽高；没设 = 沿用放置时的默认（原图大小），不回填旧卡。 */
+  | { key: string; label: string; kind: 'size'; default: null }
 
 export interface UseDef {
   id: UseId
@@ -44,6 +46,10 @@ export const USES: readonly UseDef[] = [
     { key: 'tint', label: '跟随配色', kind: 'toggle', default: false, needsMonochrome: true, whyNot: '这张图不是单色的，不能跟随配色' },
     crop(),
   ] },
+  // 场景图块（5D 步骤 4）：铺在地图上的贴图（桌子、地毯、门框、特效），保留原比例，不取景；默认大小可选，放下后图块只记实际宽高。
+  { id: 'sceneTile', label: '场景图块', accepts: ['image', 'animated', 'video'], shape: 'original', cropFirst: false, active: true, fields: [
+    { key: 'defaultSize', label: '默认大小', kind: 'size', default: null },
+  ] },
   { id: 'reference', label: '参考图', accepts: ['image'], shape: 'original', cropFirst: false, active: false, fields: [] },
   { id: 'illustration', label: '插图', accepts: ['image', 'animated'], shape: 'original', cropFirst: false, active: false, fields: [] }, // 本阶段停用（12-19）：不出空页签；旧插图卡在「未定用途」照常可见、记录不改；资料库导入里「插图」作为作者角色仍可浏览导入
   { id: 'attachment', label: '附件', accepts: 'all', shape: 'square', cropFirst: false, active: false, fields: [] },
@@ -67,7 +73,7 @@ export function acceptCheck(use: UseId, format: FormatId, formatLabels: (id: For
 export function defaultSettings(use: UseId): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const f of useDef(use)?.fields ?? []) {
-    if (f.kind === 'number-pair') { out[f.keys[0]] = f.default[0]; out[f.keys[1]] = f.default[1] } else out[f.key] = f.default
+    if (f.kind === 'number-pair') { out[f.keys[0]] = f.default[0]; out[f.keys[1]] = f.default[1] } else if (f.kind !== 'size') out[f.key] = f.default // size 没设就不写键（不回填旧卡）
   }
   return out
 }
@@ -78,3 +84,13 @@ export function defaultSettings(use: UseId): Record<string, unknown> {
  */
 export const ROLE_USE: Readonly<Record<string, UseId>> = { token: 'token', portrait: 'portrait', art: 'illustration' }
 export const rolesOfUse = (use: string): string[] => Object.entries(ROLE_USE).filter(([, u]) => u === use).map(([r]) => r)
+
+/** 场景图块的默认大小（读卡片用途设置时校验：两维有限正值、单位只有格或像素；不合格 = 当作没设，不报错、不改卡）。 */
+export interface DefaultSize { unit: 'grid' | 'px'; width: number; height: number }
+export function readDefaultSize(v: unknown): DefaultSize | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as Record<string, unknown>
+  const w = Number(o.width), h = Number(o.height)
+  if ((o.unit !== 'grid' && o.unit !== 'px') || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null
+  return { unit: o.unit, width: w, height: h }
+}

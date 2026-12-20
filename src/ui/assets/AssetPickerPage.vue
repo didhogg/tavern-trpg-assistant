@@ -23,6 +23,7 @@ import AssetBrowser from './browse/AssetBrowser.vue'
 import { useBrowse } from './browse/use-browse'
 import { svgUrl } from './tiles'
 import { useAdd } from './use-add'
+import TileUsagePage from '../map-next/TileUsagePage.vue'
 
 const props = defineProps<{ use: UseId; onPick: (picked: Picked) => void; inCampaign?: () => CampaignUse[]; /** 本图自带（当前地图原件带的图标；有才出现「本图自带」）。 */ inOwn?: () => OwnUse[]; readOnly?: boolean; /** 写入失败时红字的开头（图标没换成 / 没有用上）。 */ failPrefix?: string }>()
 const app = useAppStore()
@@ -47,9 +48,32 @@ const ctx = (): AddContext => ({ scope: 'mine', use: props.use, nodeId: b.sel.va
 
 function onEnter(e: KeyboardEvent): void { if ((e.target as HTMLElement | null)?.tagName !== 'INPUT' && canUse.value) void doUse() }
 function select(it: CatalogItem): void { selected.value = it; warn.value = null; msg.value = '' }
-function menuOf(it: CatalogItem): MenuItem[] { return [...(it.card && it.card.source.kind !== 'builtin' ? [{ key: 'detail', label: '详情…' }] : []), { key: 'big', label: '看大图' }] }
+/** 场景图块：卡片 [⋯] 多「用在哪…」和（还没存过的）「存到我的素材…」；本战役在用 / 本图自带里的格子没有素材卡，存了才有。 */
+const isTile = props.use === 'sceneTile'
+function menuOf(it: CatalogItem): MenuItem[] {
+  return [
+    ...(it.card && it.card.source.kind !== 'builtin' ? [{ key: 'detail', label: '详情…' }] : []),
+    { key: 'big', label: '看大图' },
+    ...(isTile && it.input.kind === 'stored' ? [{ key: 'where', label: '用在哪…' }, ...(!props.readOnly && !it.card ? [{ key: 'save', label: '存到我的素材…' }] : [])] : []),
+  ]
+}
+/** 多选存起来（设计 §10.3）：只在本图自带 / 本战役在用里出现；每张各自存、各自起名，不把第一张的大小套给全部。 */
+const multi = ref(false)
+const canMulti = computed(() => isTile && !props.readOnly && b.sel.value.kind === 'view' && (b.sel.value.view === 'own' || b.sel.value.view === 'campaign'))
+const checkedItems = computed(() => b.items.value.filter((i) => b.checked.has(i.key)))
+const savable = computed(() => checkedItems.value.filter((i) => !i.card && i.input.kind === 'stored'))
+function exitMulti(): void { multi.value = false; b.checked.clear() }
+async function saveItems(items: CatalogItem[]): Promise<void> {
+  const drafts = (await Promise.all(items.map((i) => svc.assetTargets.draftFromStored(i, ctx())))).filter((d): d is NonNullable<typeof d> => !!d)
+  if (!drafts.length) { msg.value = '本机找不到这些图的文件，没有可存的'; return }
+  const lost = items.length - drafts.length
+  if (lost) msg.value = `${lost} 张在本机找不到文件，没有放进存入清单`
+  add.openSave(drafts, ctx(), { onSaved: () => { exitMulti(); void b.refresh() } })
+}
 function onMenu(k: string, it: CatalogItem): void {
   if (k === 'big') modal.push({ key: 'asset-view', title: it.name, component: markRaw(AssetViewPage), variant: 'dialog', width: 560, props: { source: it.svg ? { src: svgUrl(it.svg) } : { src: it.srcs[0] ?? '', ...(it.copy ? { copy: it.copy } : {}) }, name: it.name } })
+  else if (k === 'where') modal.push({ key: 'tile-usage', title: '用在哪', component: markRaw(TileUsagePage), variant: 'dialog', width: 520, height: 520, props: { src: it.input.kind === 'stored' ? it.input.src : '', name: it.name } })
+  else if (k === 'save') void saveItems([it])
   else if (k === 'detail' && it.card) modal.push({ key: `asset-detail:${it.card.id}`, title: it.name, component: markRaw(AssetDetailPage), variant: 'dialog', width: 560, height: 640, props: { id: it.card.id, readOnly: true } })
 }
 async function doUse(it: CatalogItem | null = selected.value, allowUnreachable = false): Promise<void> {
@@ -116,7 +140,17 @@ const sourceOf = (it: CatalogItem): string => (it.card ? (it.card.source.kind ==
 
 <template>
   <div class="as-pick2" data-testid="asset-picker" @keydown.enter="onEnter">
-    <AssetBrowser :b="b" :picked-key="selected?.key ?? null" :campaign="!!inCampaign" :own="!!inOwn" :source-of="sourceOf" :menu-of="menuOf" @open="select" @use="(it: CatalogItem) => doUse(it)" @menu="onMenu" />
+    <AssetBrowser :b="b" :multi="multi" :picked-key="selected?.key ?? null" :campaign="!!inCampaign" :own="!!inOwn" :source-of="sourceOf" :menu-of="menuOf" @open="select" @use="(it: CatalogItem) => doUse(it)" @menu="onMenu">
+      <template #tools><button v-if="canMulti && !multi" class="trpg-btn trpg-btn--small" type="button" data-testid="asset-picker-multi" @click="multi = true">选几张存起来…</button></template>
+      <template #multibar>
+        <div v-if="multi" class="as-multibar" role="toolbar" aria-label="选几张存起来" data-testid="asset-picker-multibar">
+          <span>已选 {{ checkedItems.length }} 张<template v-if="checkedItems.length - savable.length">（{{ checkedItems.filter((i) => i.card).length }} 张已存过）</template></span>
+          <button class="trpg-btn trpg-btn--small" type="button" data-testid="asset-picker-checkall" @click="b.items.value.forEach((i) => b.checked.add(i.key))">全选当前范围</button>
+          <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="asset-picker-exitmulti" @click="exitMulti">退出多选</button>
+          <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="!savable.length" data-testid="asset-picker-savemulti" @click="saveItems(savable)">存到我的素材（{{ savable.length }}）</button>
+        </div>
+      </template>
+    </AssetBrowser>
     <div v-if="warn" class="as-pick__warn" role="alert" data-testid="asset-picker-warn">
       <p>这张图现在读不到：{{ warn }}</p>
       <span><button class="trpg-btn trpg-btn--small" type="button" data-testid="asset-picker-other" @click="warn = null; selected = null">换一张</button><button v-if="!def.cropFirst" class="trpg-btn trpg-btn--small" type="button" data-testid="asset-picker-force" @click="doUse(selected, true)">仍然使用</button></span>

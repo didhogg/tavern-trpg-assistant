@@ -81,6 +81,8 @@ onMounted(async () => {
   const given = first?.uses?.map((u) => u.use) ?? targets.usesFor(props.ctx)
   uses.value = [...new Set(given)]
   for (const u of uses.value) { catMode.value[u] = first?.uses?.find((x) => x.use === u)?.category !== undefined ? 'pick' : 'auto'; catPick.value[u] = first?.uses?.find((x) => x.use === u)?.category ?? null }
+  // 入口带来的设置（如图块「记住当前尺寸」）先填进去，用户能在这页看到并改
+  for (const r of rows.value) for (const x of r.uses ?? []) if (x.settings) settings.value[`${r.id}:${x.use}`] = { ...x.settings }
   await refresh()
   loaded.value = true
 })

@@ -23,11 +23,12 @@ function recentItem(e: RecentEntry): CatalogItem {
 const campaignItem = (u: CampaignUse, i: number): CatalogItem => ({
   key: `camp:${i}:${u.src}`, name: u.name, srcs: [u.copy ?? u.src], origin: u.origin,
   input: { kind: 'stored', src: u.src, ...(u.copy ? { copy: u.copy } : {}), name: u.name, origin: u.origin },
+  ...(u.count !== undefined ? { corner: `${u.count} 件` } : {}),
   ...(u.origin.kind === 'library' ? { badge: 'library' as const } : u.origin.kind === 'builtin' ? { badge: 'builtin' as const } : u.origin.kind === 'online' ? { badge: 'link' as const } : {}),
 })
 
 const ownItem = (u: OwnUse): CatalogItem => ({
-  key: `own:${u.src}`, name: u.name, sub: u.source, srcs: [u.src], origin: { kind: 'local', label: u.name }, badge: 'own',
+  key: `own:${u.src}`, name: u.name, sub: u.source, srcs: [u.src], ...(u.count !== undefined ? { corner: `${u.count} 件` } : {}), origin: { kind: 'local', label: u.name }, badge: 'own',
   input: { kind: 'stored', src: u.src, name: u.name, origin: { kind: 'local', label: u.name } },
 })
 

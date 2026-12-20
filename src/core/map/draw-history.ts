@@ -14,6 +14,10 @@ export type DrawTarget =
   | { type: 'split'; pairs: Array<[string, string]> }
   /** 一组：parts 按先后顺序是这一步里的各件事（撤销倒着换回、重做顺着换上）。 */
   | { type: 'group' }
+  /** 整层（复制到别的地图时为此新建的图层）：before = null（原来没有这层）/ after = 整层原样；撤销 = 把这层连同里面的东西去掉。 */
+  | { type: 'layer-doc'; id: string }
+  /** 图层的图标规则（分类图标 / 默认图标，5A B3）：before / after = { style } 整份图层样式；撤销换回改前的。 */
+  | { type: 'layer-style'; layer: string }
   /** 图层设置里的名称列 / 分类列 / 图标列（设计 §4A.6：和地图 ↶↷ 同一份历史）；keys = 这一步动过的那几项，撤销只换回这几项。 */
   | { type: 'layer-fields'; layer: string; keys: string[] }
 /** 一步：before = 改前原样（null = 原来没有），after = 改后原样（null = 删掉了）。 */
