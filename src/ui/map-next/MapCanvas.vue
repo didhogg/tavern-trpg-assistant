@@ -12,6 +12,8 @@ import { createOnlineLayer, type OnlineLayer } from './online-tile-layer'
 import { buildClusterIndex, type ClusterIndex } from '../../core/map/cluster'
 import { attachTileLayers, readTileInfo, type TileLayers } from './tile-layers'
 import OverlapCard from './OverlapCard.vue'
+import { attachLabels, type LabelLayer } from './label-layer'
+import { focusKey } from './party-hover'
 import { tileFailureNote } from '../../core/map/content/tile-failure'
 import { levelTextureNote, sceneTilesOf, sceneRectOf, tileCorners } from '../../core/map/scene-frame'
 import { attachSceneTiles, type SceneTilesLayer } from './scene-tiles'
@@ -60,6 +62,8 @@ let onlineNow: OnlineLayer | null = null
 let onlineTimer: ReturnType<typeof setInterval> | undefined
 const attribution = ref('')
 let rasterNow: RasterLayer | null = null
+let labelsNow: LabelLayer | null = null
+let drawnPoints: Readonly<typeof map.featureItems.markers> | null = null
 let sceneTilesNow: SceneTilesLayer | null = null
 let sceneTilesSig = ''
 let sceneNoteTimer: ReturnType<typeof setTimeout> | undefined
@@ -167,6 +171,14 @@ const CLUSTER_MIN = 30
 let clusterIdx: { src: unknown; idx: ClusterIndex } | null = null
 let clusterLayer: L.LayerGroup | null = null
 const iconImages = createIconImages((src) => app.svc().assets.url(src), () => drawDots())
+/** 文字标注（D22 / D23）：一块盖在画布上的 canvas，排队避让在 core/map/labels.ts；视野 / 数据 / 选中 / 悬停变了就重排。 */
+function ensureLabels(): void {
+  if (!lf) return
+  if (!labelsNow) labelsNow = attachLabels(lf, { pane: 'mn-tools', items: () => map.featureItems, points: () => drawnPoints, selected: () => (map.selected && map.selected.kind !== 'party' ? map.selected.id : null), hover: () => focusKey(), toLL, onDraw: (p) => { if (rootEl.value) rootEl.value.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y)])) } })
+  labelsNow.refresh()
+}
+function dropLabels(): void { labelsNow?.destroy(); labelsNow = null }
+watch(() => [map.selected, focusKey()], () => labelsNow?.refresh())
 function drawDots(): void {
   if (!lf) return
   dots?.remove()
@@ -191,6 +203,7 @@ function drawDots(): void {
       clusterLayer.addLayer(mk)
     }
   }
+  drawnPoints = pts
   dots = L.layerGroup().addTo(lf)
   for (const m of pts) {
     const c = colors.get(m.layerId) ?? '#8A3529'
@@ -249,6 +262,7 @@ function drawVector(): void {
     vec.addLayer(l)
   }
   drawDots()
+  ensureLabels()
 }
 
 /** 没有底图图片时（仅数据 / 暂不可绘的底图）：按数据范围居中，四周留 12%。 */
@@ -560,7 +574,7 @@ watch(() => nav.pendingFocus, takeFocus)
 watch(() => map.focus?.n, () => { const f = map.focus; if (lf && f) lf.panTo(toLL(f.x, f.y), { animate: true }) })
 onMounted(() => { nav.cameraGetter = readCamera })
 onBeforeUnmount(() => { if (nav.cameraGetter === readCamera) nav.cameraGetter = null })
-onBeforeUnmount(() => { token++; clusterLayer?.remove(); clusterLayer = null; dropTiles(); dropVideo(); dropRaster(); dropSceneTiles(); clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
+onBeforeUnmount(() => { token++; dropLabels(); clusterLayer?.remove(); clusterLayer = null; dropTiles(); dropVideo(); dropRaster(); dropSceneTiles(); clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
 </script>
 
 <template>

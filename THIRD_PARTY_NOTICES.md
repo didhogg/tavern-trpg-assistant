@@ -55,3 +55,5 @@
 | supercluster 9.1.0 | 点聚合，只改显示不改对象（`src/core/map/cluster.ts`，P8-5B2） | ISC |
 | unzipit 2.1.1 | 普通压缩包展开（带条目数、字节数限额） | MIT |
 | sql.js 1.17.0 | GeoPackage 几何头读取所需的 SQLite（`src/core/map/vendor/loaders-geopackage/`） | MIT |
+| rbush 4.0.1（及开发期类型 @types/rbush 4.0.0） | 文字标注避让：已放标注的碰撞检测（`src/core/map/labels.ts`） | MIT |
+| polylabel 2.1.0（Mapbox） | 面的标注位置 = 最大内切圆中心，凹形面也落在区域内部（`src/core/map/labels.ts`） | ISC |
