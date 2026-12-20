@@ -31,6 +31,8 @@ export interface MapViewState {
   levels: Record<string, string>
   /** 每张图上次的镜头（像素坐标 + Leaflet 缩放级）。 */
   cameras: Record<string, MapCamera>
+  /** 视频底图的循环、静音（按图记在本机，不写存档；设计 §8.1，驾驶员 12-20 第 4 项）。没记过 = 循环开、静音开。 */
+  video: Record<string, { loop: boolean; mute: boolean }>
   /** 全知 = 底图；限知 = 玩家版。 */
   sight: 'full' | 'limited'
   /** 左右栏：false = 用户自己收起的（程序不会再自己打开）；null = 按宽度默认（左栏宽档开、中 / 窄档收；右栏开）。只由用户点耳标改（P8-1 修订 §8-1）。 */
@@ -97,7 +99,7 @@ export interface NearbyView { radius?: number; off?: string[]; fold?: string[] }
 const STORAGE_KEY = 'trpg-assistant:map-view-v1'
 
 const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {}, hidden: {}, lenses: {}, lens: {}, batch: {}, nearby: {} })
-const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, posHistory: [], scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, sight: 'full', left: null, right: null, bottom: null, leftWidth: null, rightWidth: null, benchHeight: null, toolCollapsedWide: null, toolCollapsedNarrow: null, sheetState: null, sheetRatio: null, ui: blankUi(), space: 'campaign', skipNewer: {}, skipMigrate: false })
+const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, posHistory: [], scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, video: {}, sight: 'full', left: null, right: null, bottom: null, leftWidth: null, rightWidth: null, benchHeight: null, toolCollapsedWide: null, toolCollapsedNarrow: null, sheetState: null, sheetRatio: null, ui: blankUi(), space: 'campaign', skipNewer: {}, skipMigrate: false })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 function strings<T>(v: unknown, keep: (x: unknown) => x is T): Record<string, T> {
@@ -153,6 +155,7 @@ function sanitize(raw: unknown): MapViewState {
   if (raw.atlasOrder === 'name') out.atlasOrder = 'name'
   if (isObject(raw.levels)) for (const [k, v] of Object.entries(raw.levels)) if (typeof v === 'string') out.levels[k] = v
   if (isObject(raw.cameras)) for (const [k, v] of Object.entries(raw.cameras)) if (isObject(v) && [v.x, v.y, v.zoom].every((n) => typeof n === 'number' && Number.isFinite(n))) out.cameras[k] = { x: v.x as number, y: v.y as number, zoom: v.zoom as number }
+  if (isObject(raw.video)) for (const [k, v] of Object.entries(raw.video)) if (isObject(v) && typeof v.loop === 'boolean' && typeof v.mute === 'boolean') out.video[k] = { loop: v.loop, mute: v.mute }
   if (raw.sight === 'limited') out.sight = 'limited'
   if (typeof raw.left === 'boolean') out.left = raw.left
   if (typeof raw.right === 'boolean') out.right = raw.right

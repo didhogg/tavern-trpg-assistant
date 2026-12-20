@@ -28,7 +28,9 @@ export function sceneRowFacts(scene: SceneData, catalog: MapCatalog | null): Sce
   let whole = 0
   for (const g of groups) { if (g.level === null) whole = g.entries.length; else levels.set(g.level, g.entries.length) }
   const hasData = groups.some((g) => g.entries.some((e) => e.role === 'data'))
-  return { state: !isBlank(scene) ? 'base' : hasData ? 'data' : 'blank', whole, levels }
+  // 来源记录里挂在某一层上的底图（瓦片、视频：没有图片地址，不在 level.background 里）也算有底图
+  const sourceBase = groups.some((g) => g.level !== null && g.entries.some((e) => e.role === 'base' && !!e.source))
+  return { state: !isBlank(scene) || sourceBase ? 'base' : hasData ? 'data' : 'blank', whole, levels }
 }
 
 /** 树里搜图名：hits = 名字里有这几个字的图；keep = 命中的图和它们的全部上级（树只留这些、并展开）。空字 = null（不过滤）。 */

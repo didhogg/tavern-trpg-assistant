@@ -8,6 +8,7 @@ import type { LayerSpace, MapLayer } from './layers'
 import { lngLatToWorld, mercatorFrame, pixelToWorld, worldToLngLat, worldToPixel } from './mercator'
 import { geoToPx, pxToGeo, readGeoref, type Georef } from './georef'
 import { shownBackgroundOf } from './versions'
+import { isWebMercatorCrs, lngLatToMeters, metersToLngLat } from './tile-frame'
 
 export type MapBase =
   | { kind: 'none' }
@@ -70,7 +71,11 @@ export function drawState(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'> 
 export function toScenePx(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'>): ((x: number, y: number) => [number, number]) | null {
   if (drawState(base, layer).state !== 'ok') return null
   if (layer.space === 'px') return (x, y) => [x, y]
-  if ((base.kind === 'image' || base.kind === 'canvas') && base.georef) return geoToPx(base.georef)
+  if ((base.kind === 'image' || base.kind === 'canvas') && base.georef) {
+    // 配准写的是网墨卡托的米（瓦片底图层）：经纬度先换成米再算像素；别的配准（经纬度度数）原样
+    const toPx = geoToPx(base.georef)
+    return isWebMercatorCrs(base.georef.crs) ? (lng, lat) => toPx(...lngLatToMeters(lng, lat)) : toPx
+  }
   if (base.kind !== 'tiles') return null
   const f = mercatorFrame(base.tiles)
   return (lng, lat) => { const w = lngLatToWorld(lng, lat); const p = worldToPixel(f, w.wx, w.wy); return [p.x, p.y] }
@@ -80,7 +85,10 @@ export function toScenePx(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'>)
 export function fromScenePx(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'>): ((x: number, y: number) => [number, number]) | null {
   if (drawState(base, layer).state !== 'ok') return null
   if (layer.space === 'px') return (x, y) => [x, y]
-  if ((base.kind === 'image' || base.kind === 'canvas') && base.georef) return pxToGeo(base.georef)
+  if ((base.kind === 'image' || base.kind === 'canvas') && base.georef) {
+    const toGeo = pxToGeo(base.georef)
+    return isWebMercatorCrs(base.georef.crs) ? (x, y) => metersToLngLat(...toGeo(x, y)) : toGeo
+  }
   if (base.kind !== 'tiles') return null
   const f = mercatorFrame(base.tiles)
   return (x, y) => { const w = pixelToWorld(f, x, y); return worldToLngLat(w.wx, w.wy) }

@@ -249,8 +249,10 @@ export const useMapStore = defineStore('map', () => {
   const placeBlocker = computed<string | null>(() => {
     const s = current.value
     if (!s) return '先打开一张地图'
-    if (isBlank(s)) return '这张图还没有底图，导入底图后才能放位置'
-    if (!level.value || !levelHasBase(level.value)) return '这一层还没有底图，换一层或先放底图'
+    // 来源记录里挂在这一层的底图（瓦片、视频）也算有底图
+    const sourceBase = (lv: string): boolean => src.sources.value.some((x) => !x.parent && x.uses.some((u) => u.as === 'base' && u.scene === s._id && u.level === lv))
+    if (isBlank(s) && !levelsOf(s).some((l) => sourceBase(l._id))) return '这张图还没有底图，导入底图后才能放位置'
+    if (!level.value || !(levelHasBase(level.value) || sourceBase(level.value._id))) return '这一层还没有底图，换一层或先放底图'
     return null
   })
   /** 进入 / 退出「点地图放我的位置」（顶中引导条）。 */

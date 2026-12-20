@@ -34,6 +34,24 @@ export class AssetUrls {
     return hit
   }
 
+  private readonly raw = new Map<string, Promise<Uint8Array | null>>()
+  /**
+   * 原件的字节（瓦片包等要按范围读的大文件）：最近用的 2 份留在内存里，再多就丢最旧的；离开地图时 releaseBytes() 全放掉。
+   * 图片表（IndexedDB）读一份文件只能整份读出来，所以这里不重复读、也不无限留。
+   */
+  bytes(src: string | null | undefined): Promise<Uint8Array | null> {
+    const hash = src ? assetHashOf(src) : null
+    if (!hash) return Promise.resolve(null)
+    let hit = this.raw.get(hash)
+    if (hit) { this.raw.delete(hash); this.raw.set(hash, hit); return hit } // 最近用过：挪到最后
+    hit = this.db.blobs.get(hash).then((rec) => (rec ? rec.bytes : null))
+    hit.catch(() => this.raw.delete(hash))
+    this.raw.set(hash, hit)
+    while (this.raw.size > 2) this.raw.delete(this.raw.keys().next().value as string)
+    return hit
+  }
+  releaseBytes(): void { this.raw.clear() }
+
   private readonly packs = new Map<string, Promise<Record<string, Uint8Array> | null>>()
   /** 原件包（KMZ）里的一个文件的原始字节（不转码）；包或文件不在 = null。一个包只解一次。 */
   async packFile(src: string): Promise<{ bytes: Uint8Array; mime: string } | null> {

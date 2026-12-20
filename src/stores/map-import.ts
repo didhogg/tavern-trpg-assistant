@@ -22,6 +22,9 @@ import type { SceneDraft } from '../core/map/uvtt-scene'
 import type { OriginalFile } from '../core/map/sources/types'
 import type { Feature } from 'geojson'
 import { sourceUses, withResources } from '../core/map/content/plan-uses'
+import { tileLevelFrame } from '../core/map/content/tile-place'
+import { READERS } from '../core/map/sources/registry'
+import { videoMimeType, videoSize } from '../core/map/media-read'
 import { autoPlan, planView, validatePlan, type AutoTarget, type ImportPlan, type PlanLevel, type PlanMap, type Ref } from '../core/map/content/plan'
 export type { AutoTarget, ImportPlan, PlanView } from '../core/map/content/plan'
 
@@ -184,7 +187,19 @@ export function useMapImport(d: Deps) {
     const isImage = (id: string): boolean => p.levels.some((x) => x.source === id)
     /** 瓦片 / 视频底图的子层编号（用途的子层设置 order 记的是这一项）。 */
     const baseItem = (id: string): string => a.loaded[id]?.items.find((i) => i.family === 'base')?.key ?? 'tiles'
+    /** 这一层的视频底图的画面尺寸（读元数据）。没有视频 / 读不出 = null。 */
+    const videoOf = async (l: PlanLevel): Promise<{ width: number; height: number } | null> => {
+      for (const id of l.bases ?? []) {
+        const dc = doc(id)
+        if (READERS.find((r) => r.id === dc.reader)?.baseAs !== 'video') continue
+        const f = dc.files.find((x) => x.path === dc.entry) ?? dc.files[0]
+        if (!f) continue
+        try { return await videoSize(new Blob([(await d.bytes(f)) as BlobPart], { type: videoMimeType(dc.name) })) } catch (e) { res0.problems.push(`视频「${dc.name}」读不出画面尺寸（${e instanceof Error ? e.message : String(e)}），先用默认大小`) }
+      }
+      return null
+    }
     const levelsFor = (m: PlanMap): PlanLevel[] => plan.levels.filter((l) => isKey(l.map) && l.map.key === m.key)
+    const res0: PlaceResult = { first: null, maps: {}, levels: {}, atlases: {}, sources: [], dropped: [], problems: [] }
     // ── 准备（只读） ──
     progress.value = { step: '准备', done: 0, total: 1 }
     const uvtt = new Map<string, SceneDraft>()
@@ -218,7 +233,7 @@ export function useMapImport(d: Deps) {
     }
     // ── 写 ──
     const before = d.snapshot()
-    const res: PlaceResult = { first: null, maps: {}, levels: {}, atlases: {}, sources: [], dropped: [], problems: [] }
+    const res: PlaceResult = res0
     const atlasId = (r: Ref): string => (isKey(r) ? res.atlases[r.key]! : r.id)
     const mapId = (r: Ref): string => (isKey(r) ? res.maps[r.key]! : r.id)
     const levelId = (r: Ref): string => (isKey(r) ? res.levels[r.key]! : r.id)
@@ -246,6 +261,7 @@ export function useMapImport(d: Deps) {
       const order: PlanMap[] = []
       const visit = (m: PlanMap): void => { if (order.includes(m)) return; if (m.parent && isKey(m.parent)) visit(plan.maps.find((x) => x.key === (m.parent as { key: string }).key)!); order.push(m) }
       plan.maps.forEach(visit)
+      let tileFrames = new Map<string, NonNullable<ReturnType<typeof tileLevelFrame>>>()
       for (const [i, m] of order.entries()) {
         progress.value = { step: '建地图', done: i, total: order.length }
         const target = { atlas: atlasId(m.atlas), parent: m.parent ? mapId(m.parent) : null, name: m.name }
@@ -281,9 +297,18 @@ export function useMapImport(d: Deps) {
         } else {
           const [head, ...more] = mine
           const c = canvas.get(m.key)
-          id = await d.create({ name: m.name, parent: target.parent, atlas: target.atlas, image: head?.base ? imageOf(head.base) : null, ...(c ? { size: c.size } : {}) })
+          // 瓦片底图层：场景大小 = 各层瓦片范围里最大的（几层各自的配准都从场景左上角算起）
+          const tf = new Map(mine.flatMap((l) => { const f = tileLevelFrame(a, l); return f ? [[l.key, f] as const] : [] }))
+          // 视频底图：场景大小 = 视频的画面尺寸（读元数据，不播放；读不出来就用默认大小，原件照样保留）
+          const vs = new Map<string, { width: number; height: number }>()
+          for (const l of mine) { const v = l.base ? null : await videoOf(l); if (v) vs.set(l.key, v) }
+          const sizes = [...[...tf.values()].map((f) => ({ width: f.width, height: f.height })), ...vs.values()]
+          const tileSize = sizes.length && !head?.base ? { width: Math.max(...sizes.map((f) => f.width)), height: Math.max(...sizes.map((f) => f.height)) } : null
+          id = await d.create({ name: m.name, parent: target.parent, atlas: target.atlas, image: head?.base ? imageOf(head.base) : null, ...(c ? { size: c.size } : tileSize ? { size: tileSize } : {}) })
           const lv = levelsOf(d.byId.value.get(id)!)[0]!
           if (c) await d.setLevelGeoref(id, lv._id, c.georef)
+          else if (head && tf.has(head.key)) await d.setLevelGeoref(id, lv._id, tf.get(head.key)!.georef)
+          tileFrames = tf
           if (head) { res.levels[head.key] = lv._id; if (head.name.trim()) await d.renameLevel(id, lv._id, head.name.trim()) }
           rest = more
         }
@@ -292,6 +317,7 @@ export function useMapImport(d: Deps) {
         for (const l of rest) {
           const lv = await d.addLevel(id, l.base ? imageOf(l.base) : null)
           if (l.name.trim()) await d.renameLevel(id, lv, l.name.trim())
+          if (!l.base && tileFrames.has(l.key)) await d.setLevelGeoref(id, lv, tileFrames.get(l.key)!.georef)
           res.levels[l.key] = lv
         }
       }
@@ -301,6 +327,8 @@ export function useMapImport(d: Deps) {
         if (!d.byId.value.get(scene)) throw new Error('要放进的地图不在了')
         const lv = await d.addLevel(scene, l.base ? imageOf(l.base) : null)
         if (l.name.trim()) await d.renameLevel(scene, lv, l.name.trim())
+        const tf = l.base ? null : tileLevelFrame(a, l)
+        if (tf) await d.setLevelGeoref(scene, lv, tf.georef)
         res.levels[l.key] = lv
         res.first ??= scene
       }

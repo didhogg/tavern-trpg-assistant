@@ -5,6 +5,13 @@
 import L from 'leaflet'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { baseOf } from '../../core/map/base'
+import { pluginFlags } from '../../core/map/data'
+import { READERS } from '../../core/map/sources/registry'
+import { frameFromGeoref, lngLatToPixel } from '../../core/map/tile-frame'
+import { attachTileLayers, readTileInfo, type TileLayers } from './tile-layers'
+import { openVideoElement, type OpenedVideo } from '../../core/map/video-open'
+import { animateMapsOn, mapVideoMode } from '../../core/map/video-playback'
+import { videoMimeType } from '../../core/map/media-read'
 import { shownBackgroundOf, shownPlayerOf } from '../../core/map/versions'
 import type { LevelData, SceneData } from '../../core/map/data'
 import { useAppStore } from '../../stores/app'
@@ -40,6 +47,10 @@ let overlay: L.ImageOverlay | null = null
 let vec: L.LayerGroup | null = null
 let dots: L.LayerGroup | null = null
 let objectUrl: string | null = null
+let tileLayers: TileLayers | null = null
+let videoNow: { opened: OpenedVideo; overlay: L.VideoOverlay } | null = null
+/** 视频底图的控制条状态（设计 §8.1）：平时收起只露播放 / 暂停；循环、静音按图记在本机（不写存档）。 */
+const videoUi = ref<{ playing: boolean; blocked: boolean; loop: boolean; mute: boolean; expanded: boolean } | null>(null)
 let slowTimer: ReturnType<typeof setTimeout> | undefined
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 let tipTimer: ReturnType<typeof setTimeout> | undefined
@@ -86,13 +97,14 @@ function setPhase(p: Phase): void {
 }
 
 /** 定下「适应窗口」的范围、缩放上下限；第一次（或没有要保留的视角）时恢复上次镜头或适应窗口；切层 keep = 保持中心和缩放。 */
-function setHome(bounds: L.LatLngBounds, margin: number, keep: boolean): void {
+function setHome(bounds: L.LatLngBounds, margin: number, keep: boolean, range?: (fitZoom: number) => { min: number; max: number }): void {
   if (!lf) return
   lf.invalidateSize({ animate: false }) // 先让地图认到容器真实尺寸，再算适应窗口
   home = { bounds, margin }
   const fz = lf.getBoundsZoom(bounds, false, L.point(margin * 2, margin * 2))
-  lf.setMinZoom(fz - 3)
-  lf.setMaxZoom(fz + 7)
+  const r = range?.(fz)
+  lf.setMinZoom(r ? r.min : fz - 3)
+  lf.setMaxZoom(r ? r.max : fz + 7)
   lf.setMaxBounds(bounds.pad(1))
   if (!(keep && viewSet)) {
     const cam = map.local?.cameras[sceneId.value]
@@ -189,9 +201,119 @@ async function show(url: string, w: number, h: number, keep: boolean): Promise<v
   drawVector()
 }
 
+/** 这一层挂着的本地栅格 / 矢量瓦片底图（读取器登记 baseAs = tiles），按用户设的重叠顺序（最上面的在前）。 */
+const tileBasesNow = () => map.basesOn(sceneId.value, props.level._id).filter((s) => READERS.find((r) => r.id === s.reader)?.baseAs === 'tiles')
+const videoBasesNow = () => map.basesOn(sceneId.value, props.level._id).filter((s) => READERS.find((r) => r.id === s.reader)?.baseAs === 'video')
+function dropVideo(): void {
+  document.removeEventListener('visibilitychange', applyVideoMode)
+  if (videoNow) { videoNow.overlay.remove(); videoNow.opened.release(); videoNow = null }
+  videoUi.value = null
+}
+/** 谁看得见才播：Atlas 的 mapVideoMode（窗口不可见 / 减弱动效时停在当前帧）。 */
+function applyVideoMode(): void {
+  const v = videoNow?.opened.element
+  if (!v || !videoUi.value) return
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  const mode = mapVideoMode({ animate: animateMapsOn(null, reduced), loading: false, contextLost: false, viewShown: document.visibilityState === 'visible' && !!host.value?.isConnected, shownToPlayers: false })
+  if (mode === 'play') { void v.play().then(() => { if (videoUi.value) { videoUi.value.playing = true; videoUi.value.blocked = false } }).catch(() => { if (videoUi.value) { videoUi.value.playing = false; videoUi.value.blocked = true } }) }
+  else { v.pause(); if (videoUi.value) videoUi.value.playing = false }
+}
+function videoToggle(what: 'play' | 'loop' | 'mute' | 'open'): void {
+  const v = videoNow?.opened.element, u = videoUi.value
+  if (!v || !u) return
+  if (what === 'open') { u.expanded = !u.expanded; return }
+  if (what === 'play') { if (v.paused) void v.play().then(() => { u.playing = true; u.blocked = false }).catch(() => { u.blocked = true }); else { v.pause(); u.playing = false }; return }
+  if (what === 'loop') { u.loop = !u.loop; v.loop = u.loop } else { u.mute = !u.mute; v.muted = u.mute }
+  const local = map.local
+  if (local) local.video[sceneId.value] = { loop: u.loop, mute: u.mute }
+}
+/** 视频底图：Atlas 的 openVideoElement（解出第一帧才算打开，release 归还内存）+ Leaflet 的 videoOverlay；播不了 = 「这台设备播不了」。 */
+async function loadVideo(s: ReturnType<typeof videoBasesNow>[number], keep: boolean, mine: number): Promise<void> {
+  overlay?.remove(); overlay = null; overlayOn.value = false
+  setPhase('loading')
+  slowTimer = setTimeout(() => { if (mine === token) slow.value = true }, 300)
+  try {
+    const file = s.files.find((f) => f.path === s.entry) ?? s.files[0]
+    const bytes = file ? await app.svc().assets.bytes(file.asset) : null
+    if (mine !== token) return
+    clearTimeout(slowTimer); slow.value = false
+    if (!bytes) { reasons.value = [`「${s.name}」的原件读不到`]; setPhase('file-missing'); return }
+    let opened: OpenedVideo
+    try { opened = await openVideoElement(document, bytes as BlobPart, videoMimeType(s.name)) } catch (e) { if (mine !== token) return; reasons.value = [`这个视频这台设备播不了（${e instanceof Error ? e.message : String(e)}）`]; setPhase('unsupported'); return }
+    if (mine !== token) { opened.release(); return }
+    const w = opened.element.videoWidth, h = opened.element.videoHeight
+    const b = L.latLngBounds([-h, 0], [0, w])
+    const ov = L.videoOverlay(opened.element, b, { interactive: false, pane: 'mn-base', autoplay: false, loop: true, muted: true }).addTo(lf!)
+    videoNow = { opened, overlay: ov }
+    const pref = map.local?.video[sceneId.value] ?? { loop: true, mute: true }
+    opened.element.loop = pref.loop; opened.element.muted = pref.mute
+    videoUi.value = { playing: false, blocked: false, loop: pref.loop, mute: pref.mute, expanded: false }
+    document.addEventListener('visibilitychange', applyVideoMode)
+    overlayOn.value = true
+    setPhase('ready')
+    setHome(b, MARGIN, keep)
+    drawVector()
+    applyVideoMode()
+  } catch (e) {
+    if (mine !== token) return
+    clearTimeout(slowTimer); slow.value = false
+    reasons.value = [e instanceof Error ? e.message : String(e)]
+    setPhase('net-failed')
+  }
+}
+function dropTiles(): void { tileLayers?.destroy(); tileLayers = null; app.svc().assets.releaseBytes() }
+/** 瓦片底图：读各份的头 → 按这一层保存的配准定框架 → 挂官方库的瓦片层（只取视野里的块）；框架读不出来（用户改过对齐、别的投影）= 不硬画，写明原因。 */
+async function loadTiles(bases: ReturnType<typeof tileBasesNow>, keep: boolean, mine: number): Promise<void> {
+  overlay?.remove(); overlay = null; overlayOn.value = false
+  setPhase('loading')
+  slowTimer = setTimeout(() => { if (mine === token) slow.value = true }, 300)
+  try {
+    const frame = frameFromGeoref(pluginFlags(props.level).georef)
+    const loaded = await Promise.all(bases.map(async (s, order) => {
+      const file = s.files.find((f) => f.path === s.entry) ?? s.files[0]
+      const bytes = file ? await app.svc().assets.bytes(file.asset) : null
+      return bytes ? { s, order, info: await readTileInfo({ id: s.id, name: s.name, bytes, order }) } : { s, order, info: null }
+    }))
+    if (mine !== token) return
+    clearTimeout(slowTimer); slow.value = false
+    if (loaded.some((x) => !x.info)) { reasons.value = loaded.filter((x) => !x.info).map((x) => `「${x.s.name}」的原件读不到`); setPhase('file-missing'); return }
+    const infos = loaded.map((x) => ({ ...x.info!, order: x.order }))
+    if (!infos.some((i) => i.raster)) { reasons.value = ['这是矢量瓦片，这个版本还不画']; setPhase('unsupported'); return }
+    if (!frame) { reasons.value = ['这一层的位置设置和瓦片对不上（可能手动改过对齐），暂时不画']; setPhase('unsupported'); return }
+    // 范围：各份瓦片头里的经纬度范围换成场景像素的并集（没写范围 = 整个世界里框架那一块）
+    let b: L.LatLngBounds | null = null
+    for (const i of infos.filter((x) => x.raster)) {
+      const h = i.header
+      const nw = lngLatToPixel(frame, h.minLon, h.maxLat), se = lngLatToPixel(frame, h.maxLon, h.minLat)
+      const r = L.latLngBounds([-se[1], nw[0]], [-nw[1], se[0]])
+      b = b ? b.extend(r) : r
+    }
+    const bounds = b ?? L.latLngBounds([-size.value.h, 0], [0, size.value.w])
+    setPhase('ready')
+    tileLayers = attachTileLayers(lf!, frame, infos, { pane: 'mn-base', bounds })
+    // 缩放：缩小最多到整张图刚好放进画布；放大最多比最清晰的一级再大 2 级（设计 §4.6.1，具体级数实测后记在登记里）
+    const nativeMax = tileLayers.maxNative - frame.zRef
+    setHome(bounds, MARGIN, keep, (fz) => ({ min: fz, max: Math.max(fz, nativeMax + 2) }))
+    tileLayers.refresh()
+    const report = (): void => { const c = tileLayers?.counters(); const el = rootEl.value; if (c && el) { el.dataset.tilesShown = String(c.shown); el.dataset.tilesFailed = String(c.failed); el.dataset.tilesError = c.lastError } }
+    lf!.on('moveend', report); setTimeout(report, 1500)
+    drawVector()
+  } catch (e) {
+    if (mine !== token) return
+    clearTimeout(slowTimer); slow.value = false
+    reasons.value = [e instanceof Error ? e.message : String(e)]
+    setPhase('net-failed')
+  }
+}
+
 async function load(keep = false): Promise<void> {
   const mine = ++token
   clearTimeout(slowTimer); slow.value = false
+  dropTiles(); dropVideo()
+  const tb = tileBasesNow()
+  if (tb.length) { await loadTiles(tb, keep, mine); return }
+  const vb = videoBasesNow()
+  if (vb.length) { await loadVideo(vb[0]!, keep, mine); return }
   if (baseOf(props.level).kind !== 'image') { applyData(keep); return }
   setPhase('loading')
   slowTimer = setTimeout(() => { if (mine === token) slow.value = true }, 300)
@@ -261,10 +383,11 @@ onMounted(() => {
 // 换层、或这一层显示的底图换了（层级版本切换、换底图）：不重建画布，只换内容，保持中心与缩放
 // 限知 + 这一层（当前版本）设了玩家底图 = 画布显示玩家底图（设计 §4.3 限知轻提示）；没设就仍显示原底图，顶栏 [i] 如实说明
 const wantPlayer = (): boolean => map.local?.sight === 'limited' && !!shownPlayerOf(props.level)
-watch(() => `${props.level._id}|${wantPlayer() ? 'p:' + shownPlayerOf(props.level) : 'b:' + (shownBackgroundOf(props.level) ?? '')}`, () => { void load(true) })
+watch(() => `${props.level._id}|${tileBasesNow().map((x) => x.id).join(',')}|${videoBasesNow().map((x) => x.id).join(',')}|${wantPlayer() ? 'p:' + shownPlayerOf(props.level) : 'b:' + (shownBackgroundOf(props.level) ?? '')}`, () => { void load(true) })
 // 数据读出来 / 变了：重画矢量；还没定下视角（例如来源是后读完的）就按数据定
 watch(() => map.featureItems, () => {
   if (!lf) return
+  if (tileBasesNow().length || videoBasesNow().length) { if (viewSet && phase.value === 'ready') drawVector(); return } // 瓦片底图：视角由瓦片范围定，数据只负责重画
   const kind = baseOf(props.level).kind
   if (kind !== 'image' && (!viewSet || phase.value === 'unsupported')) { applyData(false); return }
   if (kind === 'image' && phase.value !== 'loading') drawVector()
@@ -284,12 +407,21 @@ watch(() => nav.pendingFocus, takeFocus)
 watch(() => map.focus?.n, () => { const f = map.focus; if (lf && f) lf.panTo(toLL(f.x, f.y), { animate: true }) })
 onMounted(() => { nav.cameraGetter = readCamera })
 onBeforeUnmount(() => { if (nav.cameraGetter === readCamera) nav.cameraGetter = null })
-onBeforeUnmount(() => { token++; clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
+onBeforeUnmount(() => { token++; dropTiles(); dropVideo(); clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
 </script>
 
 <template>
   <div ref="rootEl" class="mn-canvas" :class="{ 'is-data': !overlayOn }" :data-phase="phase" :data-scene="sceneId" :data-vector="hasVector ? 'true' : 'false'" data-testid="map-canvas">
     <div ref="host" class="mn-canvas__leaflet" />
+    <div v-if="videoUi" class="mn-vctl" :class="{ 'is-open': videoUi.expanded }" role="group" aria-label="视频底图控制" data-testid="map-video-ctl">
+      <template v-if="videoUi.expanded">
+        <button class="mn-vctl__btn mn-vctl__toggle" type="button" :aria-pressed="videoUi.loop" :title="videoUi.loop ? '循环播放：开' : '循环播放：关'" aria-label="循环播放" data-testid="map-video-loop" @click="videoToggle('loop')"><Icon name="repeat" :size="16" /><i class="mn-vctl__dot" aria-hidden="true" /></button>
+        <button class="mn-vctl__btn mn-vctl__toggle" type="button" :aria-pressed="!videoUi.mute" :title="videoUi.mute ? '声音：关' : '声音：开'" aria-label="声音" data-testid="map-video-mute" @click="videoToggle('mute')"><Icon :name="videoUi.mute ? 'speaker-slash' : 'speaker-high'" :size="16" /><i class="mn-vctl__dot" aria-hidden="true" /></button>
+        <span class="mn-vctl__sep" aria-hidden="true" />
+      </template>
+      <button class="mn-vctl__btn mn-vctl__play" :class="{ 'is-blocked': videoUi.blocked, 'is-sound': !videoUi.mute && videoUi.playing }" type="button" :title="videoUi.blocked ? '点一下开始播放' : videoUi.playing ? '暂停' : '播放'" :aria-label="videoUi.playing ? '暂停' : '播放'" data-testid="map-video-play" @click="videoToggle('play')"><Icon :name="videoUi.playing ? 'pause' : 'play'" :size="16" /></button>
+      <button class="mn-vctl__btn" type="button" :aria-label="videoUi.expanded ? '收起' : '展开'" :aria-expanded="videoUi.expanded" data-testid="map-video-open" @click="videoToggle('open')"><Icon :name="videoUi.expanded ? 'caret-right' : 'caret-left'" :size="14" /></button>
+    </div>
     <div v-if="phase === 'loading' && slow" class="mn-canvas__loading" role="status" data-testid="map-canvas-loading"><span class="mn-spin" aria-hidden="true" />正在加载地图底图…</div>
     <div v-if="phase === 'file-missing' || phase === 'net-failed'" class="mn-canvas__fail" data-testid="map-canvas-fail" :data-kind="phase">
       <div class="mn-card is-static">
