@@ -68,12 +68,25 @@ export async function factOf(svc: Pick<MapContentService, 'withItem'>, st: Sourc
 }
 
 /** 瓦片包的缩放范围、编码、范围框（来自读取目录里瓦片头的真实字段）；不是瓦片包 = undefined。 */
-/** 在线瓦片服务（TileJSON / XYZ / TMS）：缩放范围和范围框来自服务描述；场景框架最细一级不超过 18（再细的服务 18 以上放大着看）。 */
-const ONLINE_MAX_REF = 18
+/**
+ * 在线瓦片服务（TileJSON / XYZ / TMS）：缩放范围和范围框来自服务描述。
+ *   场景像素 = 最细一级瓦片像素，所以最细一级不能让场景边长大到失控：边长（范围占世界的比例 × 256 × 2^z）不超过 2^30 像素（约 10.7 亿，
+ *   整个世界到 z22；双精度和 Leaflet 的坐标都装得下，e2e 实测过 z22 世界范围）。范围小的服务（城市级）最细一级可以到服务写的最大值。
+ *   旧的「一律封顶 18」没有依据：它把 z19–22 的服务都按 18 级放大着看，细节白白糊掉。
+ */
+export const MAX_SCENE_SIDE = 2 ** 30
+export function finestUsableZoom(maxzoom: number, bounds: readonly [number, number, number, number] | undefined): number {
+  const [w, s, e, n] = bounds ?? [-180, -85.0511287798066, 180, 85.0511287798066]
+  const fx = Math.max(1e-9, Math.min(1, (e - w) / 360)), fy = Math.max(1e-9, Math.min(1, (n - s) / 170.1022575596))
+  const frac = Math.max(fx, fy)
+  let z = Math.min(Math.floor(maxzoom), 30)
+  while (z > 0 && frac * 256 * 2 ** z > MAX_SCENE_SIDE) z--
+  return z
+}
 function onlineTileFact(items: readonly CatalogItem[]): NonNullable<ImportFact['tile']> | undefined {
   const sv = items.find((i) => i.family === 'base' && isObject(i.detail.service))?.detail.service as { minzoom?: number; maxzoom?: number; bounds?: [number, number, number, number]; protocol?: string } | undefined
   if (!sv || typeof sv.minzoom !== 'number' || typeof sv.maxzoom !== 'number') return undefined
-  const max = Math.min(sv.maxzoom, ONLINE_MAX_REF)
+  const max = finestUsableZoom(sv.maxzoom, sv.bounds)
   return { min: Math.min(sv.minzoom, max), max, format: `在线 ${String(sv.protocol ?? '').toUpperCase()}`, ...(sv.bounds ? { bounds: sv.bounds } : {}) }
 }
 export function tileFactOf(items: readonly CatalogItem[]): NonNullable<ImportFact['tile']> | undefined {

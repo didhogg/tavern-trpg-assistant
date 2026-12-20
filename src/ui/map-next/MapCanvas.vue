@@ -11,6 +11,7 @@ import { frameFromGeoref, lngLatToPixel } from '../../core/map/tile-frame'
 import { createOnlineLayer, type OnlineLayer } from './online-tile-layer'
 import { buildClusterIndex, type ClusterIndex } from '../../core/map/cluster'
 import { attachTileLayers, readTileInfo, type TileLayers } from './tile-layers'
+import { tileFailureNote } from '../../core/map/content/tile-failure'
 import { levelTextureNote, sceneTilesOf, sceneRectOf, tileCorners } from '../../core/map/scene-frame'
 import { attachSceneTiles, type SceneTilesLayer } from './scene-tiles'
 import { createRasterLayer, type RasterLayer } from './raster-layer'
@@ -363,7 +364,8 @@ async function loadVideo(s: ReturnType<typeof videoBasesNow>[number], keep: bool
     setPhase('net-failed')
   }
 }
-function dropTiles(): void { tileLayers?.destroy(); tileLayers = null; onlineNow?.destroy(); onlineNow = null; clearInterval(onlineTimer); attribution.value = ''; app.svc().assets.releaseBytes() }
+const onOnlineBack = (): void => { onlineNow?.retry() }
+function dropTiles(): void { tileLayers?.destroy(); tileLayers = null; onlineNow?.destroy(); onlineNow = null; clearInterval(onlineTimer); window.removeEventListener('online', onOnlineBack); attribution.value = ''; app.svc().assets.releaseBytes() }
 /** 瓦片底图：读各份的头 → 按这一层保存的配准定框架 → 挂官方库的瓦片层（只取视野里的块）；框架读不出来（用户改过对齐、别的投影）= 不硬画，写明原因。 */
 /** 在线瓦片服务：框架同本地瓦片；取块走读取缓存（离线时缓存里有的照画）；署名随图显示；读不到的块不画、说一句。 */
 async function loadOnline(s: ReturnType<typeof tileBasesNow>[number], frame: ReturnType<typeof frameFromGeoref>, keep: boolean, mine: number): Promise<void> {
@@ -379,7 +381,16 @@ async function loadOnline(s: ReturnType<typeof tileBasesNow>[number], frame: Ret
   onlineNow = createOnlineLayer(lf!, { frame, minzoom: service.minzoom, maxzoom: service.maxzoom, pane: 'mn-base', bounds, fetchTile: (box, z, signal) => map.serviceTiles(s.id, box, z, { ...(signal ? { signal } : {}) }).then((r) => r.tiles.map((t) => ({ state: t.state, ...('bytes' in t && t.bytes ? { bytes: t.bytes } : {}), ...('reason' in t && t.reason ? { reason: t.reason } : {}) }))) })
   attribution.value = service.attribution ?? ''
   setHome(bounds, MARGIN, keep, (fz) => ({ min: fz, max: Math.max(fz, Math.min(service!.maxzoom, frame.zRef) - frame.zRef + 2) }))
-  onlineTimer = setInterval(() => { const st = onlineNow?.stats; if (st && st.failed >= 3) notice.value = `在线底图有一片读不到（${st.failed} 块），已画出的部分照常可用。` }, 3000)
+  let lastRetry = Date.now(), lastTileNote = ''
+  onlineTimer = setInterval(() => {
+    const st = onlineNow?.stats
+    if (!st) return
+    const note = tileFailureNote(st.kinds, st.shown)
+    if (note) { notice.value = note; lastTileNote = note } else if (lastTileNote && notice.value === lastTileNote) { notice.value = ''; lastTileNote = '' } // 重试成功了：不再挂着旧提示
+    // 限流 / 断网：隔 20 秒自动重取一次读不到的块（已缓存的不联网）；联网事件也触发
+    if ((st.kinds.limited || st.kinds.offline) && Date.now() - lastRetry > 20_000) { lastRetry = Date.now(); onlineNow?.retry() }
+  }, 3000)
+  window.addEventListener('online', onOnlineBack)
   drawVector()
 }
 async function loadTiles(bases: ReturnType<typeof tileBasesNow>, keep: boolean, mine: number): Promise<void> {
