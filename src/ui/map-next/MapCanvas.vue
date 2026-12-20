@@ -8,6 +8,8 @@ import { baseOf } from '../../core/map/base'
 import { pluginFlags } from '../../core/map/data'
 import { READERS, baseKindOf } from '../../core/map/sources/registry'
 import { frameFromGeoref, lngLatToPixel } from '../../core/map/tile-frame'
+import { createOnlineLayer, type OnlineLayer } from './online-tile-layer'
+import { buildClusterIndex, type ClusterIndex } from '../../core/map/cluster'
 import { attachTileLayers, readTileInfo, type TileLayers } from './tile-layers'
 import { sceneTilesOf, sceneRectOf } from '../../core/map/scene-frame'
 import { attachSceneTiles, type SceneTilesLayer } from './scene-tiles'
@@ -52,6 +54,9 @@ let vec: L.LayerGroup | null = null
 let dots: L.LayerGroup | null = null
 let objectUrl: string | null = null
 let tileLayers: TileLayers | null = null
+let onlineNow: OnlineLayer | null = null
+let onlineTimer: ReturnType<typeof setInterval> | undefined
+const attribution = ref('')
 let rasterNow: RasterLayer | null = null
 let sceneTilesNow: SceneTilesLayer | null = null
 let sceneTilesSig = ''
@@ -140,13 +145,35 @@ function bindName(layer: L.Path, name: string): void {
   })
   layer.on('mouseout', () => { clearTimeout(hl); layer.setStyle({ weight: w }); clearTimeout(tipTimer); tip.remove() })
 }
+/** 点多到这个数就聚合显示（挨得近的合成一个数字圆，放大拆开；只改显示，不改原对象）；再少的原样画。 */
+const CLUSTER_MIN = 30
+let clusterIdx: { src: unknown; idx: ClusterIndex } | null = null
+let clusterLayer: L.LayerGroup | null = null
 const iconImages = createIconImages((src) => app.svc().assets.url(src), () => drawDots())
 function drawDots(): void {
   if (!lf) return
   dots?.remove()
   const items = map.featureItems
   const colors = colorMap(map.sceneLayers)
-  const pts = thin(items.markers, 2 ** lf.getZoom())
+  clusterLayer?.remove(); clusterLayer = null
+  let pts: readonly (typeof items.markers)[number][]
+  let bubbles: Array<{ x: number; y: number; count: number; key: number; rep: string }> = []
+  if (items.markers.length >= CLUSTER_MIN) {
+    if (clusterIdx?.src !== items.markers) clusterIdx = { src: items.markers, idx: buildClusterIndex(items.markers.map((m, i) => ({ id: String(i), x: m.x, y: m.y, rank: m.icon ? 0 : 1 })), { width: size.value.w, height: size.value.h }) }
+    const got = clusterIdx.idx.at({ minX: -Infinity, minY: -Infinity, maxX: Infinity, maxY: Infinity }, lf.getZoom())
+    pts = got.flatMap((g) => (g.kind === 'point' ? [items.markers[Number(g.id)]!] : []))
+    bubbles = got.flatMap((g) => (g.kind === 'cluster' ? [{ x: g.x, y: g.y, count: g.count, key: g.key, rep: items.markers[Number(g.rep)]?.name ?? '' }] : []))
+  } else pts = thin(items.markers, 2 ** lf.getZoom())
+  if (bubbles.length) {
+    clusterLayer = L.layerGroup().addTo(lf)
+    const idx = clusterIdx!.idx
+    for (const b of bubbles) {
+      const d = Math.min(44, 22 + Math.log10(b.count) * 10)
+      const mk = L.marker(toLL(b.x, b.y), { icon: L.divIcon({ className: 'mn-cluster', html: `<span>${b.count}</span>`, iconSize: [d, d] }), keyboard: false, title: b.rep ? `${b.count} 个地点（含「${b.rep}」），点一下放大` : `${b.count} 个地点，点一下放大` })
+      mk.on('click', () => lf?.setView(toLL(b.x, b.y), Math.min(lf.getMaxZoom(), idx.expansionZoom(b.key) + 0.25), { animate: true }))
+      clusterLayer.addLayer(mk)
+    }
+  }
   dots = L.layerGroup().addTo(lf)
   for (const m of pts) {
     const c = colors.get(m.layerId) ?? '#8A3529'
@@ -176,6 +203,7 @@ function syncSceneTiles(): void {
   if (!tiles.length) return
   sceneTilesNow = attachSceneTiles(lf, tiles, { level: props.level._id, limited, pane: 'mn-scene', resolve: (src) => (/^(trpg-asset\/|https?:|data:|blob:)/.test(src) ? app.svc().assets.url(src) : Promise.resolve(null)) })
   const layer = sceneTilesNow
+  layer.select(map.selected?.kind === 'tile' ? map.selected.id : null)
   sceneNoteTimer = setTimeout(() => { if (sceneTilesNow === layer && layer.missing.length) notice.value = `这个场景有 ${layer.missing.length} 张图块贴图读不到，其余照常显示。` }, 1500)
 }
 function dropSceneTiles(): void { clearTimeout(sceneNoteTimer); sceneTilesNow?.destroy(); sceneTilesNow = null; sceneTilesSig = '' }
@@ -326,14 +354,33 @@ async function loadVideo(s: ReturnType<typeof videoBasesNow>[number], keep: bool
     setPhase('net-failed')
   }
 }
-function dropTiles(): void { tileLayers?.destroy(); tileLayers = null; app.svc().assets.releaseBytes() }
+function dropTiles(): void { tileLayers?.destroy(); tileLayers = null; onlineNow?.destroy(); onlineNow = null; clearInterval(onlineTimer); attribution.value = ''; app.svc().assets.releaseBytes() }
 /** 瓦片底图：读各份的头 → 按这一层保存的配准定框架 → 挂官方库的瓦片层（只取视野里的块）；框架读不出来（用户改过对齐、别的投影）= 不硬画，写明原因。 */
+/** 在线瓦片服务：框架同本地瓦片；取块走读取缓存（离线时缓存里有的照画）；署名随图显示；读不到的块不画、说一句。 */
+async function loadOnline(s: ReturnType<typeof tileBasesNow>[number], frame: ReturnType<typeof frameFromGeoref>, keep: boolean, mine: number): Promise<void> {
+  clearTimeout(slowTimer); slow.value = false
+  let service = (map.sourceItems(s.id)?.[0]?.detail as { service?: { minzoom: number; maxzoom: number; bounds: [number, number, number, number]; attribution: string | null } } | undefined)?.service
+  if (!service) { await map.ensureSources(sceneId.value); service = (map.sourceItems(s.id)?.[0]?.detail as { service?: typeof service } | undefined)?.service }
+  if (mine !== token) return
+  if (!service) { reasons.value = [`「${s.name}」的服务描述读不出来`]; setPhase('net-failed'); return }
+  if (!frame) { reasons.value = ['这一层的位置设置和瓦片对不上，暂时不画']; setPhase('unsupported'); return }
+  const nw = lngLatToPixel(frame, service.bounds[0], service.bounds[3]), se = lngLatToPixel(frame, service.bounds[2], service.bounds[1])
+  const bounds = L.latLngBounds([-se[1], nw[0]], [-nw[1], se[0]])
+  setPhase('ready')
+  onlineNow = createOnlineLayer(lf!, { frame, minzoom: service.minzoom, maxzoom: service.maxzoom, pane: 'mn-base', bounds, fetchTile: (box, z, signal) => map.serviceTiles(s.id, box, z, { ...(signal ? { signal } : {}) }).then((r) => r.tiles.map((t) => ({ state: t.state, ...('bytes' in t && t.bytes ? { bytes: t.bytes } : {}), ...('reason' in t && t.reason ? { reason: t.reason } : {}) }))) })
+  attribution.value = service.attribution ?? ''
+  setHome(bounds, MARGIN, keep, (fz) => ({ min: fz, max: Math.max(fz, Math.min(service!.maxzoom, frame.zRef) - frame.zRef + 2) }))
+  onlineTimer = setInterval(() => { const st = onlineNow?.stats; if (st && st.failed >= 3) notice.value = `在线底图有一片读不到（${st.failed} 块），已画出的部分照常可用。` }, 3000)
+  drawVector()
+}
 async function loadTiles(bases: ReturnType<typeof tileBasesNow>, keep: boolean, mine: number): Promise<void> {
   overlay?.remove(); overlay = null; overlayOn.value = false
   setPhase('loading')
   slowTimer = setTimeout(() => { if (mine === token) slow.value = true }, 300)
   try {
     const frame = frameFromGeoref(pluginFlags(props.level).georef)
+    const online = bases.find((s) => s.reader === 'tiles')
+    if (online) { await loadOnline(online, frame, keep, mine); return }
     const loaded = await Promise.all(bases.map(async (s, order) => {
       const file = s.files.find((f) => f.path === s.entry) ?? s.files[0]
       const bytes = file ? await app.svc().assets.bytes(file.asset) : null
@@ -440,7 +487,7 @@ onMounted(() => {
   partyCanvas = attachPartyCanvas(lf, rootEl.value ?? host.value)
   lf.on('zoom', report)
   // 连续缩放时每一帧都有 zoomend：疏点重画合并到「停手 120ms 后」一次，不在每帧重建几千个点
-  lf.on('zoomend', () => { if (map.featureItems.markers.length <= THIN_OVER) return; clearTimeout(dotsTimer); dotsTimer = setTimeout(drawDots, 120) })
+  lf.on('zoomend', () => { if (map.featureItems.markers.length <= THIN_OVER && map.featureItems.markers.length < CLUSTER_MIN) return; clearTimeout(dotsTimer); dotsTimer = setTimeout(drawDots, 120) })
   lf.on('moveend zoomend', () => { report(); saveCamera() })
   ro = new ResizeObserver(() => { lf?.invalidateSize({ animate: false }); report() })
   ro.observe(host.value)
@@ -460,6 +507,7 @@ watch(() => map.featureItems, () => {
   if (kind === 'image' && phase.value !== 'loading') drawVector()
   else if (kind !== 'image') drawVector()
 })
+watch(() => map.selected?.kind === 'tile' ? map.selected.id : null, (id) => sceneTilesNow?.select(id))
 watch(() => map.local?.sight, () => syncSceneTiles()) // 全知 / 限知切换：作者隐藏的图块立刻出现 / 消失（不闪现）
 // 历史：离开前读当前镜头；同一张图内后退 / 前进恢复镜头；顶栏搜索选中后居中
 const readCamera = (): { x: number; y: number; zoom: number } | null => { if (!lf || !viewSet) return null; const c = lf.getCenter(); return { x: Math.round(c.lng * 100) / 100, y: Math.round(-c.lat * 100) / 100, zoom: Math.round(lf.getZoom() * 1000) / 1000 } }
@@ -475,12 +523,13 @@ watch(() => nav.pendingFocus, takeFocus)
 watch(() => map.focus?.n, () => { const f = map.focus; if (lf && f) lf.panTo(toLL(f.x, f.y), { animate: true }) })
 onMounted(() => { nav.cameraGetter = readCamera })
 onBeforeUnmount(() => { if (nav.cameraGetter === readCamera) nav.cameraGetter = null })
-onBeforeUnmount(() => { token++; dropTiles(); dropVideo(); dropRaster(); dropSceneTiles(); clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
+onBeforeUnmount(() => { token++; clusterLayer?.remove(); clusterLayer = null; dropTiles(); dropVideo(); dropRaster(); dropSceneTiles(); clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
 </script>
 
 <template>
   <div ref="rootEl" class="mn-canvas" :class="{ 'is-data': !overlayOn }" :data-phase="phase" :data-scene="sceneId" :data-vector="hasVector ? 'true' : 'false'" data-testid="map-canvas">
     <div ref="host" class="mn-canvas__leaflet" />
+    <div v-if="attribution" class="mn-canvas__attr" data-testid="map-canvas-attribution" :title="attribution">{{ attribution }}</div>
     <div v-if="notice" class="mn-canvas__note" role="status" data-testid="map-canvas-note"><Icon name="info" :size="14" /><span>{{ notice }}</span><button type="button" aria-label="关闭这条说明" data-testid="map-canvas-note-close" @click="notice = ''"><Icon name="x" :size="12" /></button></div>
     <div v-if="videoUi" class="mn-vctl" :class="{ 'is-open': videoUi.expanded }" role="group" aria-label="视频底图控制" data-testid="map-video-ctl">
       <template v-if="videoUi.expanded">

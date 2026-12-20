@@ -8,6 +8,7 @@ import { checkAddress, checkLocation, secretsIn, shownLocation, shownUrl } from 
 import { READERS } from '../sources/registry'
 import type { SourceDoc } from '../sources/records'
 import type { SourceLocation } from '../sources/types'
+import { factOf } from './facts'
 import { analyzeImport, NO_READER, type ImportAnalysis, type ImportInput } from './import'
 import type { MapContentService } from './service'
 
@@ -107,7 +108,9 @@ export async function analyzeLocation(svc: MapContentService, loc: SourceLocatio
       ? { id: doc.id, name: doc.name, reader, saved: { ok: true, missing: [] }, read: { ok: false as const, reason: `还没有能读「${loc.protocol}」在线服务的读取器（位置已记下）` }, items: [], problems: [] }
       : await svc.state(doc, [doc], { build: true, ...(signal ? { signal } : {}) })
     const loaded = state.read.ok ? { [doc.id]: await svc.open(doc, [doc]) } : {}
-    return { batch, files: doc.files, docs: [doc], states: [state], loaded, vtt: {}, fresh, problems: [] }
+    // 预览 / 落地要的事实（缩放范围、范围框）：在线服务也要有，场景大小和配准靠它定
+    const facts = { [doc.id]: await factOf(svc, state, loaded[doc.id]) }
+    return { batch, files: doc.files, docs: [doc], states: [state], loaded, vtt: {}, facts, fresh, problems: [] }
   }
   const reached = await reach(loc, access, signal)
   let inputs = reached.inputs

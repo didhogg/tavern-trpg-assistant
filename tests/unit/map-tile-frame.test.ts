@@ -163,6 +163,8 @@ describe('坐标系换算（core/map/crs.ts，proj4）', () => {
     expect(crsConverter(undefined).kind).toBe('degrees')
     expect(crsConverter('GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]]').kind).toBe('degrees')
     expect(crsConverter('这不是坐标系').kind).toBe('unknown')
+    expect(crsConverter('GEOGCRS["Toril GCS",DATUM["Toril",ELLIPSOID["Toril",6410000,160.25]],CS[ellipsoidal,2]]').kind).toBe('degrees') // WKT2 的纯经纬度坐标系
+    expect(crsConverter('PROJCRS["Some local grid",BASEGEOGCRS["X"]]').kind).toBe('unknown') // 投影坐标系但认不出：不猜
   })
   it('UTM 10N（WKT）：经度 −123（中央经线）、纬度 0 → x = 500000、y = 0；逆换算回到原来的经纬度', async () => {
     const { crsConverter } = await import('../../src/core/map/crs')

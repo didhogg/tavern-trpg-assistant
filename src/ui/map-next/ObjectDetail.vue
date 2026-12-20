@@ -49,6 +49,17 @@ const expanded = reactive(new Set<string>())
 const moreOpen = ref(false)
 const targets = computed(() => (hit.value ? featureTo(hit.value.feature).filter((id) => map.scenes.some((s) => s._id === id)) : []))
 const point = computed(() => map.featurePoint(props.featureKey))
+// 多点（MultiPoint）：成员逐个定位，仍是一条记录（属性只有一份）；只有一个成员时这一行不出现（设计 §9.2）
+const members = computed(() => map.featureItems.markers.filter((m) => m.key === props.featureKey))
+const memberAt = ref(0)
+watch(() => props.featureKey, () => { memberAt.value = 0 })
+function stepMember(d: number): void {
+  const n = members.value.length
+  if (n < 2) return
+  memberAt.value = (memberAt.value + d + n) % n
+  const m = members.value[memberAt.value]!
+  map.focusOn({ x: m.x, y: m.y })
+}
 
 // ── 资料来源（设计 D16-E）：从【库】导入的冒险图钉，指回库里的区块；点 [在阅读器打开] 用阅读器看对应章节小标题，关闭后回到原画布
 const libRef = computed<FeatureLibRef | null>(() => featureLibRef(hit.value?.feature.properties, (map.current?.flags?.['trpg-assistant'] as { libraryMap?: { set?: string } } | undefined)?.libraryMap?.set))
@@ -133,6 +144,13 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
       <Icon v-else name="map-pin" :size="16" class="mn-detail__icon" />
       <textarea v-if="editing" ref="nameInput" v-model="draft" class="mn-detail__name-input" rows="1" maxlength="80" aria-label="名称" data-testid="map-detail-name-input" @input="fitName" @keydown="onNameKey" @blur="commitName" />
       <strong v-else class="mn-detail__name" :title="name" data-testid="map-detail-name">{{ name }}</strong>
+    </div>
+    <div v-if="members.length > 1" class="mn-detail__members" data-testid="map-detail-members">
+      <span>共 {{ members.length }} 处</span>
+      <button class="mn-iconbtn" type="button" aria-label="上一处" data-testid="map-member-prev" @click="stepMember(-1)"><Icon name="caret-left" :size="14" /></button>
+      <span data-testid="map-member-at">第 {{ memberAt + 1 }} 处</span>
+      <button class="mn-iconbtn" type="button" aria-label="下一处" data-testid="map-member-next" @click="stepMember(1)"><Icon name="caret-right" :size="14" /></button>
+      <button class="trpg-btn mn-small" type="button" data-testid="map-member-center" @click="stepMember(0)">居中这一处</button>
     </div>
     <dl class="mn-detail__rows">
       <div v-if="typeField" class="mn-detail__row">

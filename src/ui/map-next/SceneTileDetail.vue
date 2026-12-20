@@ -1,0 +1,55 @@
+<script setup lang="ts">
+// 右栏「场景图块」详情（P8-5B2，设计 §9.6）：只读。贴图、大小、旋转、叠放、透明度、状态、所在。
+//   图块的放置 / 移动 / 缩放 / 旋转归 5D：这里不放 [编辑]，也不放假按钮；[居中] 是现在真能做的。
+import { computed, ref, watch } from 'vue'
+import { levelsOf } from '../../core/map/data'
+import { useAppStore } from '../../stores/app'
+import { useMapStore } from '../../stores/map'
+import Icon from '../kit/Icon.vue'
+
+const props = defineProps<{ tileId: string }>()
+const map = useMapStore()
+const app = useAppStore()
+const tile = computed(() => map.sceneTiles.find((t) => t.id === props.tileId) ?? null)
+const order = computed(() => { const i = map.sceneTiles.findIndex((t) => t.id === props.tileId); return i < 0 ? 0 : i + 1 })
+const levelName = computed(() => levelsOf(map.current!).find((l) => l._id === map.level?._id)?.name ?? '')
+const fileName = computed(() => (tile.value?.src ?? '').split('/').pop() || '没有贴图')
+/** 一格多少像素（场景自带网格时写「几 × 几 格」；没有就只写像素，不猜）。 */
+const cell = computed(() => { const g = (map.current as unknown as { grid?: { size?: unknown } } | null)?.grid; return typeof g?.size === 'number' && g.size > 0 ? g.size : 0 })
+const sizeText = computed(() => { const t = tile.value; if (!t) return ''; const c = cell.value; return c ? `${+(t.width / c).toFixed(2)} × ${+(t.height / c).toFixed(2)} 格（${t.width} × ${t.height} 像素）` : `${t.width} × ${t.height} 像素` })
+const thumb = ref<string | null>(null)
+const readable = ref(true)
+watch(tile, async (t) => {
+  thumb.value = null; readable.value = true
+  if (!t?.src) { readable.value = false; return }
+  const u = /^(trpg-asset\/|https?:|data:|blob:)/.test(t.src) ? await app.svc().assets.url(t.src).catch(() => null) : null
+  if (!u) readable.value = false; else thumb.value = u
+}, { immediate: true })
+function center(): void { const t = tile.value; if (t) map.focusOn({ x: t.x + t.width / 2, y: t.y + t.height / 2 }) }
+</script>
+
+<template>
+  <section v-if="tile" class="mn-detail" data-testid="map-tile-detail">
+    <div class="mn-detail__bar">
+      <span class="mn-detail__gap" />
+      <button class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="map.clearSelection()"><Icon name="x" :size="16" /></button>
+    </div>
+    <div class="mn-detail__head">
+      <img v-if="thumb" class="mn-detail__icon mn-tiledetail__thumb" :src="thumb" alt="" />
+      <Icon v-else name="image" :size="16" class="mn-detail__icon" />
+      <strong class="mn-detail__name" :title="tile.src" data-testid="map-tile-name">{{ fileName }}</strong>
+    </div>
+    <dl class="mn-detail__rows">
+      <div class="mn-detail__row"><dt>类型</dt><dd>场景图块</dd></div>
+      <div class="mn-detail__row"><dt>贴图</dt><dd data-testid="map-tile-src"><span v-if="readable">{{ fileName }}</span><span v-else class="mn-detail__muted">贴图读不到<br>{{ tile.src || '（图块没写贴图）' }}</span></dd></div>
+      <div class="mn-detail__row"><dt>大小</dt><dd data-testid="map-tile-size">{{ sizeText }}</dd></div>
+      <div class="mn-detail__row"><dt>旋转</dt><dd data-testid="map-tile-rot">{{ tile.rotation }}°</dd></div>
+      <div class="mn-detail__row"><dt>叠放</dt><dd data-testid="map-tile-order">第 {{ order }} 个</dd></div>
+      <div class="mn-detail__row"><dt>透明度</dt><dd data-testid="map-tile-alpha">{{ Math.round(tile.alpha * 100) }}%</dd></div>
+      <div v-if="tile.hidden && map.local?.sight !== 'limited'" class="mn-detail__row"><dt>状态</dt><dd data-testid="map-tile-hidden">作者设为隐藏，玩家看不到</dd></div>
+      <div class="mn-detail__row"><dt>所在</dt><dd>{{ map.current?.name }}{{ levelName ? ` · ${levelName}` : '' }}</dd></div>
+      <div class="mn-detail__row"><dt>来源</dt><dd>场景「{{ map.current?.name }}」· 图块</dd></div>
+    </dl>
+    <div class="mn-detail__acts"><button class="trpg-btn mn-small" type="button" data-testid="map-tile-center" @click="center">居中</button></div>
+  </section>
+</template>

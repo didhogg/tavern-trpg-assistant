@@ -22,9 +22,14 @@ export function crsConverter(crs: string | undefined): CrsConverter {
 function build(crs: string): CrsConverter {
   if (isWebMercatorCrs(crs)) return { kind: 'projected', toCrs: lngLatToMeters, fromCrs: metersToLngLat }
   if (/^(EPSG:)?(4326|4269|4979|CRS:?84)$/i.test(crs.trim())) return { kind: 'degrees' }
+  // 纯经纬度坐标系的 WKT（GEOGCS / GEOGCRS，自定义星球的也算）：度数，不需要换算（WKT2 写法 proj4 不一定认得，但意思很清楚）
+  if (/^\s*(GEOGCS|GEOGCRS|GEODCRS|GEOGRAPHICCRS)\s*\[/i.test(crs)) return { kind: 'degrees' }
   try {
     const def = crs.trim()
-    if ((new proj4.Proj(def) as unknown as { projName?: string }).projName === 'longlat') return { kind: 'degrees' }
+    const name = (new proj4.Proj(def) as unknown as { projName?: string }).projName
+    // 写明是投影坐标系（PROJCS / PROJCRS）、proj4 却没读出投影（WKT2 写法它不一定认得）：不猜，当认不出
+    if (/^\s*(PROJCS|PROJCRS)\s*\[/i.test(def) && (!name || name === 'longlat')) return { kind: 'unknown' }
+    if (name === 'longlat') return { kind: 'degrees' }
     const conv = proj4('EPSG:4326', def)
     return { kind: 'projected', toCrs: (lng, lat) => conv.forward([lng, lat]) as [number, number], fromCrs: (x, y) => conv.inverse([x, y]) as [number, number] }
   } catch {

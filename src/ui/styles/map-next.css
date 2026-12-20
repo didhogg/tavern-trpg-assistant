@@ -1165,7 +1165,8 @@ button.mm-caret:hover { background: var(--bg-hover); }
 /* 画布左上的轻条（P8-5B1：影像波段说明等；同一时间一条，可关） */
 .mn-canvas__note { position: absolute; z-index: 5; left: 12px; top: 52px; right: 56px; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; background: var(--trpg-surface, #fffaf0); border: 1px solid var(--trpg-border, rgba(60, 40, 20, .25)); box-shadow: 0 1px 4px rgba(0, 0, 0, .15); font-size: 12px; line-height: 1.4; }
 .mn-canvas__note > span { flex: 1; min-width: 0; }
-.mn-canvas__note button { border: 0; background: transparent; cursor: pointer; padding: 2px; color: inherit; }
+.mn-canvas__note { pointer-events: none; }
+.mn-canvas__note button { pointer-events: auto; border: 0; background: transparent; cursor: pointer; padding: 2px; color: inherit; }
 
 /* 场景图块（P8-5B1 §8B）：绝对定位的小块，随缩放重新摆；贴图读不到 = 低对比虚线框 */
 .mn-scenetiles { position: absolute; left: 0; top: 0; pointer-events: none; }
@@ -1174,3 +1175,18 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-scenetile.is-missing { border: 1.5px dashed rgba(90, 70, 50, .45); background: rgba(90, 70, 50, .05); }
 .mn-scenetile.is-missing .mn-scenetile__img { display: none; }
 .mn-scenetile.is-hidden { outline: 1.5px dashed rgba(90, 70, 50, .6); outline-offset: -1px; }
+
+/* 在线瓦片署名（设计 §7）：画布右下角最底一行，小字半透明，不挡操作；窄屏只露一小段 */
+.mn-canvas__attr { position: absolute; z-index: 4; right: 8px; bottom: 2px; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.5; opacity: .7; pointer-events: none; }
+@media (max-width: 439px) { .mn-canvas__attr { max-width: 36%; } }
+
+/* 点聚合的数字圆（P8-5B2，设计 D22）：只是显示，点开放大后拆成原来的点 */
+.mn-cluster { display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--trpg-accent, #8a3529); color: #fff; border: 2px solid rgba(255, 250, 240, .9); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); font-size: 12px; font-weight: 600; cursor: pointer; }
+.mn-cluster span { pointer-events: none; }
+.mn-scenetile.is-selected { outline: 1.5px solid var(--trpg-accent, #8a3529); outline-offset: 0; }
+.mn-scenetile.is-selected::before, .mn-scenetile.is-selected::after { content: ''; position: absolute; width: 7px; height: 7px; background: var(--trpg-accent, #8a3529); border-radius: 1px; }
+.mn-scenetile.is-selected::before { left: -4px; top: -4px; }
+.mn-scenetile.is-selected::after { right: -4px; bottom: -4px; }
+.mn-scenetile.is-selected > .mn-scenetile__img { outline: 0; }
+.mn-tiledetail__thumb { width: 32px; height: 32px; object-fit: cover; border-radius: 4px; }
+.mn-detail__members { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0 8px; font-size: 13px; }

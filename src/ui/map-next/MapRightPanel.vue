@@ -5,17 +5,21 @@ import { useMapStore } from '../../stores/map'
 import NearbyPanel from './NearbyPanel.vue'
 import ObjectDetail from './ObjectDetail.vue'
 import PartyCard from './PartyCard.vue'
+import SceneTileDetail from './SceneTileDetail.vue'
 
 defineProps<{ mode: 'none' | 'blank' | 'base' }>()
 const map = useMapStore()
 /** 选中的是图上的要素（编号形如「图层/要素」）且还在这一层里，才切到详情。 */
 const detailKey = computed(() => { const s = map.selected; return s && s.kind !== 'party' && s.id.includes('/') && map.featureAt(s.id) ? s.id : null })
+/** 选中的是场景图块（官方 Tile）且还在这一层里。 */
+const tileId = computed(() => { const s = map.selected; return s && s.kind === 'tile' && map.sceneTiles.some((t) => t.id === s.id) ? s.id : null })
 </script>
 
 <template>
   <div class="mn-right" data-testid="map-right">
     <PartyCard :mode="mode" />
-    <ObjectDetail v-if="detailKey" :key="detailKey" :feature-key="detailKey" />
+    <SceneTileDetail v-if="tileId" :key="tileId" :tile-id="tileId" />
+    <ObjectDetail v-else-if="detailKey" :key="detailKey" :feature-key="detailKey" />
     <NearbyPanel v-else :mode="mode" />
   </div>
 </template>

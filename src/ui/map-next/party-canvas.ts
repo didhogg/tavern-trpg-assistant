@@ -192,6 +192,9 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
     }
     const key = hitFeature(map.featureItems, p, k, touch(e))
     if (key) { const h = map.featureAt(key); if (h) { map.select(selectKindOf(h.layer), key); return } }
+    // 没点中要素：看有没有点中场景图块（旋转后的实际矩形；Alt + 点击选下面一层）
+    const tile = map.pickSceneTile({ x: p.x, y: p.y }, e.originalEvent.altKey)
+    if (tile) { map.select('tile', tile.id); return }
     if (map.selected) map.clearSelection()
   }
   function onDbl(e: L.LeafletMouseEvent): void {

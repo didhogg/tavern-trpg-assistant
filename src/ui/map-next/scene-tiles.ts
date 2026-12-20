@@ -5,7 +5,7 @@ import L from 'leaflet'
 import { tileOnLevel, type SceneTile } from '../../core/map/scene-frame'
 
 export interface SceneTilesOpts { level: string; limited: boolean; pane: string; resolve: (src: string) => Promise<string | null> }
-export interface SceneTilesLayer { missing: string[]; count: number; destroy(): void }
+export interface SceneTilesLayer { missing: string[]; count: number; /** 选中的图块画细外框（随旋转）和四角小点；null = 不选。 */ select(id: string | null): void; destroy(): void }
 
 export function attachSceneTiles(lf: L.Map, tiles: readonly SceneTile[], o: SceneTilesOpts): SceneTilesLayer {
   const shown = tiles.filter((t) => tileOnLevel(t, o.level) && !(o.limited && t.hidden))
@@ -37,5 +37,6 @@ export function attachSceneTiles(lf: L.Map, tiles: readonly SceneTile[], o: Scen
   }
   lf.on('zoom viewreset move zoomend moveend resize', place)
   place()
-  return { missing, count: rows.length, destroy: () => { lf.off('zoom viewreset move zoomend moveend resize', place); root.remove() } }
+  const select = (id: string | null): void => { for (const { t, el } of rows) el.classList.toggle('is-selected', t.id === id) }
+  return { missing, count: rows.length, select, destroy: () => { lf.off('zoom viewreset move zoomend moveend resize', place); root.remove() } }
 }

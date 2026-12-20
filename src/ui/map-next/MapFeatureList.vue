@@ -13,6 +13,7 @@ import Icon from '../kit/Icon.vue'
 import PointIconImg from '../assets/PointIconImg.vue'
 import IssuePopover from '../kit/IssuePopover.vue'
 import { withShown } from '../../core/map/visibility'
+import { exclusiveSiblings } from '../../core/map/layer-groups'
 import { GEOM_ICON, ROW_PX, catHiddenKey, catRowsOf, flatRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
 import LayerSettingsPage from './LayerSettingsPage.vue'
 import { hoverRow } from './party-hover'
@@ -61,7 +62,13 @@ const keysOfLayers = (ids: readonly string[]): string[] => ids.flatMap((id) => {
 function showLayers(ids: readonly string[]): void { map.setHidden(withShown(hidden.value, keysOfLayers(ids), true)) }
 function hideLayers(ids: readonly string[]): void { map.setHidden(withShown(hidden.value, ids, false)) }
 const toggleGroup = (): void => (groupState.value === 'on' ? hideLayers(layerKeys.value) : showLayers(layerKeys.value))
-const onLayerCheck = (v: Extract<FlatRow, { kind: 'layer' }>): void => (v.tri === 'on' ? hideLayers([v.row.id]) : showLayers([v.row.id]))
+/** 开一个图层：作者设了互斥组的（QGIS 图层树「同组只开一个」），同组同名的别的图层一起关掉；关一个不影响别的。 */
+const onLayerCheck = (v: Extract<FlatRow, { kind: 'layer' }>): void => {
+  if (v.tri === 'on') { hideLayers([v.row.id]); return }
+  showLayers([v.row.id])
+  const others = exclusiveSiblings(map.sceneLayers, v.row.id)
+  if (others.length) hideLayers(others)
+}
 /** 分类勾选：层是整层隐藏的，勾一个分类 = 层显示出来、只显示这一类（别的分类取消勾）。 */
 function onCatCheck(r: Extract<FlatRow, { kind: 'cat' }>, on: boolean): void {
   const l = layerOf(r.layerId)

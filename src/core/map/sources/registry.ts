@@ -93,7 +93,7 @@ export const READERS: readonly ReaderSpec[] = [
   { id: 'mesh', lib: 'three（STL / OBJ / PLY 读取器）', version: '0.187.0', cacheVersion: 1, families: ['base'], label: '网格模型', fixedItems: ['meshes'], detect: { test: (p) => ascii(p.head, 0, 4) === 'ply\n' || ascii(p.head, 0, 5) === 'ply\r\n' || ext(p.name, 'stl', 'obj') } },
   { id: 'svg', lib: 'fast-xml-parser（整份 SVG 文档）', version: '5.12.1', cacheVersion: 1, families: ['base'], label: 'SVG', fixedItems: ['svg'], detect: { test: async (p) => SVG_ROOT.test(await p.text()) } },
   // 在线瓦片服务：不是文件，不参与认文件；按位置的协议找到它（content/locations.ts serviceReader）
-  { id: 'tiles', lib: 'XYZ / TMS 瓦片约定 + TileJSON 3.0.0 服务描述', version: '1', cacheVersion: 1, families: ['base'], label: '在线瓦片服务', fixedItems: ['tiles'], serves: ['xyz', 'tms', 'tilejson'] },
+  { id: 'tiles', lib: 'XYZ / TMS 瓦片约定 + TileJSON 3.0.0 服务描述', version: '1', cacheVersion: 1, families: ['base'], baseAs: 'tiles', label: '在线瓦片服务', fixedItems: ['tiles'], serves: ['xyz', 'tms', 'tilejson'] },
   /** 谁都不认得的原件：照样保存成一条来源（原件随存档带走），没有读取器、不建缓存。 */
   { id: 'none', lib: '（没有读取器）', version: '0', cacheVersion: 0, families: [], label: '没有读取器' },
   // 剩下的交 GDAL：每个都试，用到文件多的先认（例如 .shp 连 .dbf / .prj 一起认走，不让 .dbf 单独成表）

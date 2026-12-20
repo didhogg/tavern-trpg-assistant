@@ -57,10 +57,12 @@ describe('认领条件按格式自己的标志', () => {
 
 describe('绘制能力单独登记', () => {
   const item = (over: Partial<CatalogItem>): CatalogItem => ({ key: 'k', name: 'k', kind: 'x', family: 'base', count: null, detail: {}, ...over })
-  it('浏览器能显示的图片能当楼层底图，栅格 / PDF / 3D 读得出但现在不画', () => {
+  it('浏览器能显示的图片能当楼层底图；地理栅格（GDAL 按视野取块）能画但不是楼层底图图片；PDF / 3D 读得出但现在不画', () => {
     expect(drawerOf(item({ kind: 'image/png' }))?.levelBackground).toBe(true)
     expect(drawerOf(item({ kind: 'image/svg+xml' }))?.levelBackground).toBe(true)
-    for (const kind of ['raster', 'PDF 页', 'glTF mesh', '3DTiles']) expect(drawerOf(item({ kind }))).toBeNull()
+    expect(drawerOf(item({ kind: 'raster' }))?.id).toBe('raster-gdal')
+    expect(drawerOf(item({ kind: 'raster' }))?.levelBackground).toBeUndefined()
+    for (const kind of ['PDF 页', 'glTF mesh', '3DTiles']) expect(drawerOf(item({ kind }))).toBeNull()
   })
   it('数据层有几何才画，没有几何照样保留（只是不画）', () => {
     expect(drawerOf(item({ family: 'data', kind: 'FeatureCollection' }), true)?.id).toBe('vector')

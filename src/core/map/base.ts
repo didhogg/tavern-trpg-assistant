@@ -63,6 +63,7 @@ export function drawState(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'> 
   if (!k.spaces.includes(layer.space)) return { state: 'mismatch', reason: `数据是${SPACE_LABEL[layer.space]}，底图「${k.label}」画不了` }
   // 新来源带着自己的坐标系：和底图配准的坐标系都是坐标定义原文（WKT）且不一样 = 对不上（这次不做投影换算，如实报，不硬画）
   const g = base.kind === 'image' || base.kind === 'canvas' ? base.georef : undefined
+  if (layer.space === 'lnglat' && g?.crs && crsConverter(g.crs).kind === 'unknown') return { state: 'mismatch', reason: '这张底图带有坐标，但认不出用的是哪种投影，数据暂时不画（可手动对齐位置）' }
   if (layer.space === 'lnglat' && layer.crs && g?.crs && isWkt(layer.crs) && isWkt(g.crs) && squash(layer.crs) !== squash(g.crs)) return { state: 'mismatch', reason: '数据和底图的坐标系不同，这一阶段不做投影换算' }
   return { state: 'ok' }
 }

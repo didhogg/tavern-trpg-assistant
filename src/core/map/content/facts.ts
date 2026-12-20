@@ -68,7 +68,17 @@ export async function factOf(svc: Pick<MapContentService, 'withItem'>, st: Sourc
 }
 
 /** 瓦片包的缩放范围、编码、范围框（来自读取目录里瓦片头的真实字段）；不是瓦片包 = undefined。 */
+/** 在线瓦片服务（TileJSON / XYZ / TMS）：缩放范围和范围框来自服务描述；场景框架最细一级不超过 18（再细的服务 18 以上放大着看）。 */
+const ONLINE_MAX_REF = 18
+function onlineTileFact(items: readonly CatalogItem[]): NonNullable<ImportFact['tile']> | undefined {
+  const sv = items.find((i) => i.family === 'base' && isObject(i.detail.service))?.detail.service as { minzoom?: number; maxzoom?: number; bounds?: [number, number, number, number]; protocol?: string } | undefined
+  if (!sv || typeof sv.minzoom !== 'number' || typeof sv.maxzoom !== 'number') return undefined
+  const max = Math.min(sv.maxzoom, ONLINE_MAX_REF)
+  return { min: Math.min(sv.minzoom, max), max, format: `在线 ${String(sv.protocol ?? '').toUpperCase()}`, ...(sv.bounds ? { bounds: sv.bounds } : {}) }
+}
 export function tileFactOf(items: readonly CatalogItem[]): NonNullable<ImportFact['tile']> | undefined {
+  const online = onlineTileFact(items)
+  if (online) return online
   const it = items.find((i) => i.family === 'base' && isObject(i.detail.header) && typeof (i.detail.header as Record<string, unknown>).tileType === 'number')
   const h = it ? it.detail.header as { minZoom?: number; maxZoom?: number; tileType: number; minLon?: number; minLat?: number; maxLon?: number; maxLat?: number } : null
   if (!h || typeof h.minZoom !== 'number' || typeof h.maxZoom !== 'number') return undefined
