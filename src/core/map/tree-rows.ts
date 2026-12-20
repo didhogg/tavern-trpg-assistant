@@ -30,7 +30,9 @@ export function sceneRowFacts(scene: SceneData, catalog: MapCatalog | null): Sce
   const hasData = groups.some((g) => g.entries.some((e) => e.role === 'data'))
   // 来源记录里挂在某一层上的底图（瓦片、视频：没有图片地址，不在 level.background 里）也算有底图
   const sourceBase = groups.some((g) => g.level !== null && g.entries.some((e) => e.role === 'base' && !!e.source))
-  return { state: !isBlank(scene) || sourceBase ? 'base' : hasData ? 'data' : 'blank', whole, levels }
+  // 官方场景里有图块（纯图块场景，没有背景图）也不算空白图
+  const hasTiles = Array.isArray((scene as { tiles?: unknown }).tiles) && ((scene as { tiles?: unknown[] }).tiles?.length ?? 0) > 0
+  return { state: !isBlank(scene) || sourceBase || hasTiles ? 'base' : hasData ? 'data' : 'blank', whole, levels }
 }
 
 /** 树里搜图名：hits = 名字里有这几个字的图；keep = 命中的图和它们的全部上级（树只留这些、并展开）。空字 = null（不过滤）。 */

@@ -60,6 +60,8 @@ export function kmzMain(files: Record<string, Uint8Array>): string | null {
 }
 const SVG_ROOT = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>]/i
 
+/** 这条来源当底图时是哪一类（瓦片包、视频由读取器登记 baseAs；GDAL 读出的栅格影像 = raster）；不是底图 = null。 */
+export const baseKindOf = (reader: string): 'tiles' | 'video' | 'raster' | null => (READERS.find((r) => r.id === reader)?.baseAs ?? (reader === 'gdal' ? 'raster' : null))
 export const READERS: readonly ReaderSpec[] = [
   { id: 'qgis', lib: 'fast-xml-parser（工程结构）+ GDAL（数据与筛选）', version: '5.12.1', cacheVersion: 3, families: ['base', 'data'], label: 'QGIS 工程', detect: { test: (p) => ext(p.name, 'qgs', 'qgz') } },
   // FVTT 场景 / 冒险：场景自己写明的底图图片归它当依赖（排在图片前面认）

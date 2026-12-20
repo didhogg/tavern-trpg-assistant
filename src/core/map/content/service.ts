@@ -197,6 +197,10 @@ export class MapContentService {
   raster(s: SourceDoc, all: readonly SourceDoc[], x: number, y: number, w?: number, h?: number, band?: number): Promise<number[][]> {
     return this.reader().raster(batchOf(all, s.batch).files, s, x, y, w, h, band)
   }
+  /** 栅格底图：尺寸和波段说明（GDAL 报的）。 */
+  rasterInfo(s: SourceDoc, all: readonly SourceDoc[]): ReturnType<ReaderClient['rasterInfo']> { return this.reader().rasterInfo(batchOf(all, s.batch).files, s) }
+  /** 栅格底图的一块（窗口缩放到 out 大小，每个波段一份数值）。 */
+  rasterTile(s: SourceDoc, all: readonly SourceDoc[], win: { x: number; y: number; w: number; h: number }, out: { w: number; h: number }, bands: number[], nearest?: boolean): ReturnType<ReaderClient['rasterTile']> { return this.reader().rasterTile(batchOf(all, s.batch).files, s, win, out, bands, nearest) }
   /** 后台线程的计数（GDAL 初始化次数、建缓存次数）。没起过线程 = 不起，直接交 0。 */
   async stats(): Promise<{ workerStarts: number; gdalInits: number; builds: number }> {
     const s = this.client ? await this.client.stats() : { gdalInits: 0, builds: 0 }

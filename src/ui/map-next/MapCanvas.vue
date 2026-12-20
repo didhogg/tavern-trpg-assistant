@@ -6,9 +6,13 @@ import L from 'leaflet'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { baseOf } from '../../core/map/base'
 import { pluginFlags } from '../../core/map/data'
-import { READERS } from '../../core/map/sources/registry'
+import { READERS, baseKindOf } from '../../core/map/sources/registry'
 import { frameFromGeoref, lngLatToPixel } from '../../core/map/tile-frame'
 import { attachTileLayers, readTileInfo, type TileLayers } from './tile-layers'
+import { sceneTilesOf, sceneRectOf } from '../../core/map/scene-frame'
+import { attachSceneTiles, type SceneTilesLayer } from './scene-tiles'
+import { createRasterLayer, type RasterLayer } from './raster-layer'
+import { rasterModeOf } from '../../core/map/raster-style'
 import { openVideoElement, type OpenedVideo } from '../../core/map/video-open'
 import { animateMapsOn, mapVideoMode } from '../../core/map/video-playback'
 import { videoMimeType } from '../../core/map/media-read'
@@ -48,6 +52,11 @@ let vec: L.LayerGroup | null = null
 let dots: L.LayerGroup | null = null
 let objectUrl: string | null = null
 let tileLayers: TileLayers | null = null
+let rasterNow: RasterLayer | null = null
+let sceneTilesNow: SceneTilesLayer | null = null
+let sceneTilesSig = ''
+let sceneNoteTimer: ReturnType<typeof setTimeout> | undefined
+const notice = ref('')
 let videoNow: { opened: OpenedVideo; overlay: L.VideoOverlay } | null = null
 /** 视频底图的控制条状态（设计 §8.1）：平时收起只露播放 / 暂停；循环、静音按图记在本机（不写存档）。 */
 const videoUi = ref<{ playing: boolean; blocked: boolean; loop: boolean; mute: boolean; expanded: boolean } | null>(null)
@@ -156,8 +165,23 @@ function drawDots(): void {
     dots.addLayer(d)
   }
 }
+/** 场景图块（官方 Tile）：位置、大小、旋转、透明度照作者原值；贴图读不到画虚线框并在左上说一句；限知时作者隐藏的完全不画。签名没变就不重画。 */
+function syncSceneTiles(): void {
+  if (!lf) return
+  const limited = map.local?.sight === 'limited'
+  const tiles = sceneTilesOf(props.scene as never)
+  const sig = `${props.scene._id}|${props.level._id}|${limited}|${tiles.map((t) => `${t.id}:${t.src}`).join(',')}`
+  if (sig === sceneTilesSig && sceneTilesNow) return
+  dropSceneTiles(); sceneTilesSig = sig
+  if (!tiles.length) return
+  sceneTilesNow = attachSceneTiles(lf, tiles, { level: props.level._id, limited, pane: 'mn-scene', resolve: (src) => (/^(trpg-asset\/|https?:|data:|blob:)/.test(src) ? app.svc().assets.url(src) : Promise.resolve(null)) })
+  const layer = sceneTilesNow
+  sceneNoteTimer = setTimeout(() => { if (sceneTilesNow === layer && layer.missing.length) notice.value = `这个场景有 ${layer.missing.length} 张图块贴图读不到，其余照常显示。` }, 1500)
+}
+function dropSceneTiles(): void { clearTimeout(sceneNoteTimer); sceneTilesNow?.destroy(); sceneTilesNow = null; sceneTilesSig = '' }
 function drawVector(): void {
   if (!lf) return
+  syncSceneTiles()
   vec?.remove()
   const items = map.featureItems
   const colors = colorMap(map.sceneLayers)
@@ -184,6 +208,18 @@ function applyData(keep: boolean): void {
   const kind = baseOf(props.level).kind
   overlay?.remove(); overlay = null; overlayOn.value = false
   const ext = extentOf(map.featureItems)
+  // 只有图块、没有背景图的场景（纯图块场景，不算空图）：按场景尺寸，没有尺寸就按图块合起来的范围
+  const st = !ext ? sceneTilesOf(props.scene as never) : []
+  if (!ext && st.length) {
+    const r = sceneRectOf(props.scene as never)
+    let b = L.latLngBounds([-Math.max(r.height, 1), 0], [0, Math.max(r.width, 1)])
+    if (!(r.width > 0 && r.height > 0)) b = L.latLngBounds([0, 0], [0, 0])
+    for (const t of st) b.extend([[-t.y, t.x], [-(t.y + t.height), t.x + t.width]])
+    setPhase('ready')
+    setHome(b, MARGIN, keep)
+    drawVector()
+    return
+  }
   if (!ext) { if (kind === 'canvas') setPhase('ready'); else setPhase('unsupported'); return }
   const padded = padExtent(ext)
   setPhase('ready')
@@ -204,6 +240,35 @@ async function show(url: string, w: number, h: number, keep: boolean): Promise<v
 /** 这一层挂着的本地栅格 / 矢量瓦片底图（读取器登记 baseAs = tiles），按用户设的重叠顺序（最上面的在前）。 */
 const tileBasesNow = () => map.basesOn(sceneId.value, props.level._id).filter((s) => READERS.find((r) => r.id === s.reader)?.baseAs === 'tiles')
 const videoBasesNow = () => map.basesOn(sceneId.value, props.level._id).filter((s) => READERS.find((r) => r.id === s.reader)?.baseAs === 'video')
+/** 这一层显示的底图是不是 GDAL 才能读的栅格（GeoTIFF 等，浏览器放不了）：找原件对得上的来源。 */
+const rasterSourceNow = () => map.basesOn(sceneId.value, props.level._id).find((s) => baseKindOf(s.reader) === 'raster')
+function dropRaster(): void { rasterNow?.destroy(); rasterNow = null; notice.value = '' }
+async function loadRaster(s: NonNullable<ReturnType<typeof rasterSourceNow>>, keep: boolean, mine: number): Promise<void> {
+  overlay?.remove(); overlay = null; overlayOn.value = false
+  setPhase('loading')
+  slowTimer = setTimeout(() => { if (mine === token) slow.value = true }, 300)
+  try {
+    const info = await map.rasterBandInfo(s.id)
+    if (mine !== token) return
+    const mode = rasterModeOf(info.bands)
+    const [w, h] = info.size
+    clearTimeout(slowTimer); slow.value = false
+    if (!mode || !w || !h) { reasons.value = ['这张影像的波段读不出来']; setPhase('unsupported'); return }
+    const layer = await createRasterLayer(lf!, { width: w, height: h, mode, pane: 'mn-base', render: (win, out, bands, nearest) => map.rasterRenderTile(s.id, win, out, bands, nearest) })
+    if (mine !== token) { layer.destroy(); return }
+    rasterNow = layer
+    overlayOn.value = true
+    notice.value = mode.kind === 'gray' && mode.note ? mode.note : ''
+    setPhase('ready')
+    setHome(L.latLngBounds([-h, 0], [0, w]), MARGIN, keep)
+    drawVector()
+  } catch (e) {
+    if (mine !== token) return
+    clearTimeout(slowTimer); slow.value = false
+    reasons.value = [e instanceof Error ? e.message : String(e)]
+    setPhase('net-failed')
+  }
+}
 function dropVideo(): void {
   document.removeEventListener('visibilitychange', applyVideoMode)
   if (videoNow) { videoNow.overlay.remove(); videoNow.opened.release(); videoNow = null }
@@ -309,15 +374,17 @@ async function loadTiles(bases: ReturnType<typeof tileBasesNow>, keep: boolean, 
 async function load(keep = false): Promise<void> {
   const mine = ++token
   clearTimeout(slowTimer); slow.value = false
-  dropTiles(); dropVideo()
+  dropTiles(); dropVideo(); dropRaster(); dropSceneTiles()
   const tb = tileBasesNow()
   if (tb.length) { await loadTiles(tb, keep, mine); return }
   const vb = videoBasesNow()
   if (vb.length) { await loadVideo(vb[0]!, keep, mine); return }
+  const rs = rasterSourceNow()
+  if (rs) { await loadRaster(rs, keep, mine); return }
   if (baseOf(props.level).kind !== 'image') { applyData(keep); return }
   setPhase('loading')
   slowTimer = setTimeout(() => { if (mine === token) slow.value = true }, 300)
-  const failed = (p: Phase, why: string[] = []): void => { clearTimeout(slowTimer); slow.value = false; reasons.value = why; setPhase(p); if (hasVector.value) { const e = extentOf(map.featureItems); if (e) { const x = padExtent(e); setHome(L.latLngBounds([-x.maxY, x.minX], [-x.minY, x.maxX]), 0, keep); drawVector() } } }
+  const failed = (p: Phase, why: string[] = []): void => { clearTimeout(slowTimer); slow.value = false; reasons.value = why; setPhase(p); if (hasVector.value) { const e = extentOf(map.featureItems); if (e) { const x = padExtent(e); setHome(L.latLngBounds([-x.maxY, x.minX], [-x.minY, x.maxX]), 0, keep); drawVector() } } else { const st = sceneTilesOf(props.scene as never); if (st.length) { const r = sceneRectOf(props.scene as never); const b = L.latLngBounds([-Math.max(r.height, 1), 0], [0, Math.max(r.width, 1)]); for (const t of st) b.extend([[-t.y, t.x], [-(t.y + t.height), t.x + t.width]]); setHome(b, MARGIN, keep); drawVector() } } }
   try {
     const r = await map.levelImage(sceneId.value, props.level._id, { player: wantPlayer() })
     if (mine !== token) return
@@ -387,12 +454,13 @@ watch(() => `${props.level._id}|${tileBasesNow().map((x) => x.id).join(',')}|${v
 // 数据读出来 / 变了：重画矢量；还没定下视角（例如来源是后读完的）就按数据定
 watch(() => map.featureItems, () => {
   if (!lf) return
-  if (tileBasesNow().length || videoBasesNow().length) { if (viewSet && phase.value === 'ready') drawVector(); return } // 瓦片底图：视角由瓦片范围定，数据只负责重画
+  if (tileBasesNow().length || videoBasesNow().length || rasterSourceNow()) { if (viewSet && phase.value === 'ready') drawVector(); return } // 瓦片底图：视角由瓦片范围定，数据只负责重画
   const kind = baseOf(props.level).kind
   if (kind !== 'image' && (!viewSet || phase.value === 'unsupported')) { applyData(false); return }
   if (kind === 'image' && phase.value !== 'loading') drawVector()
   else if (kind !== 'image') drawVector()
 })
+watch(() => map.local?.sight, () => syncSceneTiles()) // 全知 / 限知切换：作者隐藏的图块立刻出现 / 消失（不闪现）
 // 历史：离开前读当前镜头；同一张图内后退 / 前进恢复镜头；顶栏搜索选中后居中
 const readCamera = (): { x: number; y: number; zoom: number } | null => { if (!lf || !viewSet) return null; const c = lf.getCenter(); return { x: Math.round(c.lng * 100) / 100, y: Math.round(-c.lat * 100) / 100, zoom: Math.round(lf.getZoom() * 1000) / 1000 } }
 watch(() => nav.cameraRequest?.n, () => { const r = nav.cameraRequest; if (lf && r && Number.isFinite(r.zoom)) lf.setView(toLL(r.x, r.y), clamp(r.zoom), { animate: false }) })
@@ -407,12 +475,13 @@ watch(() => nav.pendingFocus, takeFocus)
 watch(() => map.focus?.n, () => { const f = map.focus; if (lf && f) lf.panTo(toLL(f.x, f.y), { animate: true }) })
 onMounted(() => { nav.cameraGetter = readCamera })
 onBeforeUnmount(() => { if (nav.cameraGetter === readCamera) nav.cameraGetter = null })
-onBeforeUnmount(() => { token++; dropTiles(); dropVideo(); clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
+onBeforeUnmount(() => { token++; dropTiles(); dropVideo(); dropRaster(); dropSceneTiles(); clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
 </script>
 
 <template>
   <div ref="rootEl" class="mn-canvas" :class="{ 'is-data': !overlayOn }" :data-phase="phase" :data-scene="sceneId" :data-vector="hasVector ? 'true' : 'false'" data-testid="map-canvas">
     <div ref="host" class="mn-canvas__leaflet" />
+    <div v-if="notice" class="mn-canvas__note" role="status" data-testid="map-canvas-note"><Icon name="info" :size="14" /><span>{{ notice }}</span><button type="button" aria-label="关闭这条说明" data-testid="map-canvas-note-close" @click="notice = ''"><Icon name="x" :size="12" /></button></div>
     <div v-if="videoUi" class="mn-vctl" :class="{ 'is-open': videoUi.expanded }" role="group" aria-label="视频底图控制" data-testid="map-video-ctl">
       <template v-if="videoUi.expanded">
         <button class="mn-vctl__btn mn-vctl__toggle" type="button" :aria-pressed="videoUi.loop" :title="videoUi.loop ? '循环播放：开' : '循环播放：关'" aria-label="循环播放" data-testid="map-video-loop" @click="videoToggle('loop')"><Icon name="repeat" :size="16" /><i class="mn-vctl__dot" aria-hidden="true" /></button>

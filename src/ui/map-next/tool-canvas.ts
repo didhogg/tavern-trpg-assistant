@@ -112,6 +112,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
   const tools = useMapTools()
   const map = useMapStore()
   const scope = effectScope()
+  lf.createPane('mn-scene').style.zIndex = '310' // 场景图块（官方 Tile）：在底图之上、网格和要素之下
   lf.createPane('mn-base').style.zIndex = '300' // 底图图片（比 Leaflet 默认的 overlayPane 低，网格线才能夹在底图和要素之间）
   const gridPane = lf.createPane('mn-grid'); gridPane.style.zIndex = '350'; gridPane.style.pointerEvents = 'none'
   const toolPane = lf.createPane('mn-tools'); toolPane.style.zIndex = '450'; toolPane.style.pointerEvents = 'none'

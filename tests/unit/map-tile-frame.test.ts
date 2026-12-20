@@ -152,3 +152,28 @@ describe('经纬度数据落在瓦片层上（core/map/base.ts 的换算）', ()
     expect(q[0]).toBeCloseTo(1000, 6); expect(q[1]).toBeCloseTo(1000, 6)
   })
 })
+
+describe('坐标系换算（core/map/crs.ts，proj4）', () => {
+  it('EPSG:3857 / 3857 的 WKT：和手写公式一致；经纬度坐标系 = 度数；没写 = 度数；认不出 = unknown', async () => {
+    const { crsConverter } = await import('../../src/core/map/crs')
+    const m = crsConverter('EPSG:3857')
+    expect(m.kind).toBe('projected')
+    if (m.kind === 'projected') { const [x, y] = m.toCrs(10, 20); expect(x).toBeCloseTo(10 * (MERC_C / 360), 3); expect(y).toBeCloseTo(2273030.9269, 2) }
+    expect(crsConverter('EPSG:4326').kind).toBe('degrees')
+    expect(crsConverter(undefined).kind).toBe('degrees')
+    expect(crsConverter('GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]]').kind).toBe('degrees')
+    expect(crsConverter('这不是坐标系').kind).toBe('unknown')
+  })
+  it('UTM 10N（WKT）：经度 −123（中央经线）、纬度 0 → x = 500000、y = 0；逆换算回到原来的经纬度', async () => {
+    const { crsConverter } = await import('../../src/core/map/crs')
+    const wkt = 'PROJCS["WGS 84 / UTM zone 10N",GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",0],PARAMETER["central_meridian",-123],PARAMETER["scale_factor",0.9996],PARAMETER["false_easting",500000],PARAMETER["false_northing",0],UNIT["metre",1]]'
+    const c = crsConverter(wkt)
+    expect(c.kind).toBe('projected')
+    if (c.kind === 'projected') {
+      const [x, y] = c.toCrs(-123, 0)
+      expect(x).toBeCloseTo(500000, 1); expect(Math.abs(y)).toBeLessThan(0.01)
+      const [lng, lat] = c.fromCrs(...c.toCrs(-121.7, 37.2))
+      expect(lng).toBeCloseTo(-121.7, 7); expect(lat).toBeCloseTo(37.2, 7)
+    }
+  })
+})

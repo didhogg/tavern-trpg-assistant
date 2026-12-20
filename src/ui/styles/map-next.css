@@ -1161,3 +1161,16 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-vctl__play.is-sound::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--trpg-accent, #8a3529); }
 @media (max-width: 439px), (pointer: coarse) { .mn-vctl { right: 52px; bottom: 120px; } .mn-vctl__btn { width: 36px; height: 36px; } }
 @media (prefers-reduced-motion: no-preference) { .mn-vctl { transition: padding .16s ease; } }
+
+/* 画布左上的轻条（P8-5B1：影像波段说明等；同一时间一条，可关） */
+.mn-canvas__note { position: absolute; z-index: 5; left: 12px; top: 52px; right: 56px; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; background: var(--trpg-surface, #fffaf0); border: 1px solid var(--trpg-border, rgba(60, 40, 20, .25)); box-shadow: 0 1px 4px rgba(0, 0, 0, .15); font-size: 12px; line-height: 1.4; }
+.mn-canvas__note > span { flex: 1; min-width: 0; }
+.mn-canvas__note button { border: 0; background: transparent; cursor: pointer; padding: 2px; color: inherit; }
+
+/* 场景图块（P8-5B1 §8B）：绝对定位的小块，随缩放重新摆；贴图读不到 = 低对比虚线框 */
+.mn-scenetiles { position: absolute; left: 0; top: 0; pointer-events: none; }
+.mn-scenetile { position: absolute; left: 0; top: 0; box-sizing: border-box; will-change: transform; }
+.mn-scenetile__img { width: 100%; height: 100%; object-fit: fill; display: block; user-select: none; }
+.mn-scenetile.is-missing { border: 1.5px dashed rgba(90, 70, 50, .45); background: rgba(90, 70, 50, .05); }
+.mn-scenetile.is-missing .mn-scenetile__img { display: none; }
+.mn-scenetile.is-hidden { outline: 1.5px dashed rgba(90, 70, 50, .6); outline-offset: -1px; }

@@ -142,7 +142,7 @@ export interface Placement {
   /** 能当底图的图片（一份 = 一层，按文件名排；名字 = 文件名，只当可改的建议；高度不编）。 */
   levels: Array<{ source: string; name: string; image: ImageImport }>
   /** 本身就是二维底图、但不是一张图片的来源（瓦片包、视频；读取器登记 baseAs）：放成层级的底图用途，可多份合成一层。 */
-  bases: Array<{ source: string; name: string; kind: 'tiles' | 'video' }>
+  bases: Array<{ source: string; name: string; kind: 'tiles' | 'video' | 'raster' }>
   /** 挂到图上的数据来源。 */
   data: string[]
   /** VTT 场景（UVTT / FVTT 场景 / FVTT 冒险里的场景）：由 store 按官方场景导入。 */
@@ -211,14 +211,26 @@ export function placementOf(a: ImportAnalysis): Placement {
       if (spec.baseAs === 'video') media.add(d.id)
       continue
     }
+    // 地理栅格（GeoTIFF 等 GDAL 才读得了的影像）：当这一层的底图用途（和瓦片、视频同一类），画布按视野向 GDAL 要块；有尺寸才放得下
+    const ras = d.reader === 'gdal' ? l.items.find((x) => x.kind === 'raster' && drawerOf(x)) : undefined
+    if (ras) {
+      const gi = ras.detail as { size?: number[]; geoTransform?: unknown; coordinateSystem?: { wkt?: string } }
+      if (gi.size?.[0] && gi.size?.[1]) {
+        p.bases.push({ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), kind: 'raster' })
+        if (georefFromGdal(gi.geoTransform, gi.coordinateSystem?.wkt) || d.deps.length) georeferenced.add(d.id); else media.add(d.id)
+        continue
+      }
+    }
     const it = l.items.find((x) => drawerOf(x)?.levelBackground)
     if (it) {
       const det = (it.detail ?? {}) as { width?: number; height?: number; mime?: string; attrs?: unknown; gdal?: { size?: number[]; geoTransform?: unknown; coordinateSystem?: { wkt?: string } } }
       const svg = it.kind === 'image/svg+xml' ? svgSize(det.attrs) : null
-      const width = det.width ?? svg?.width ?? det.gdal?.size?.[0], height = det.height ?? svg?.height ?? det.gdal?.size?.[1]
+      // 地理栅格（GDAL 读取器）：这一项的 detail 本身就是 gdalinfo；图片读取器的 gdalinfo 在 detail.gdal 里
+      const gd = det.gdal
+      const width = det.width ?? svg?.width ?? gd?.size?.[0], height = det.height ?? svg?.height ?? gd?.size?.[1]
       const f = d.files.find((x) => x.path === d.entry)!
       if (!width || !height) { p.limited.push(d.id); if (isMedia(d.reader)) media.add(d.id); continue }
-      const georef = georefFromGdal(det.gdal?.geoTransform, det.gdal?.coordinateSystem?.wkt)
+      const georef = georefFromGdal(gd?.geoTransform, gd?.coordinateSystem?.wkt)
       p.levels.push({ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), image: { kind: 'image', name: d.name, width, height, src: f.asset, bytes: f.size, type: f.mime, ...(georef ? { georef } : {}) } })
       if (georef || d.deps.length) georeferenced.add(d.id)
       else media.add(d.id)

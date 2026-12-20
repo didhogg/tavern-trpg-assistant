@@ -307,7 +307,7 @@ export function useMapImport(d: Deps) {
           id = await d.create({ name: m.name, parent: target.parent, atlas: target.atlas, image: head?.base ? imageOf(head.base) : null, ...(c ? { size: c.size } : tileSize ? { size: tileSize } : {}) })
           const lv = levelsOf(d.byId.value.get(id)!)[0]!
           if (c) await d.setLevelGeoref(id, lv._id, c.georef)
-          else if (head && tf.has(head.key)) await d.setLevelGeoref(id, lv._id, tf.get(head.key)!.georef)
+          else if (head && tf.get(head.key)?.georef) await d.setLevelGeoref(id, lv._id, tf.get(head.key)!.georef!)
           tileFrames = tf
           if (head) { res.levels[head.key] = lv._id; if (head.name.trim()) await d.renameLevel(id, lv._id, head.name.trim()) }
           rest = more
@@ -317,7 +317,7 @@ export function useMapImport(d: Deps) {
         for (const l of rest) {
           const lv = await d.addLevel(id, l.base ? imageOf(l.base) : null)
           if (l.name.trim()) await d.renameLevel(id, lv, l.name.trim())
-          if (!l.base && tileFrames.has(l.key)) await d.setLevelGeoref(id, lv, tileFrames.get(l.key)!.georef)
+          if (!l.base && tileFrames.get(l.key)?.georef) await d.setLevelGeoref(id, lv, tileFrames.get(l.key)!.georef!)
           res.levels[l.key] = lv
         }
       }
@@ -328,7 +328,7 @@ export function useMapImport(d: Deps) {
         const lv = await d.addLevel(scene, l.base ? imageOf(l.base) : null)
         if (l.name.trim()) await d.renameLevel(scene, lv, l.name.trim())
         const tf = l.base ? null : tileLevelFrame(a, l)
-        if (tf) await d.setLevelGeoref(scene, lv, tf.georef)
+        if (tf?.georef) await d.setLevelGeoref(scene, lv, tf.georef)
         res.levels[l.key] = lv
         res.first ??= scene
       }

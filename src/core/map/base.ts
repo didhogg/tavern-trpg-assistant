@@ -8,7 +8,7 @@ import type { LayerSpace, MapLayer } from './layers'
 import { lngLatToWorld, mercatorFrame, pixelToWorld, worldToLngLat, worldToPixel } from './mercator'
 import { geoToPx, pxToGeo, readGeoref, type Georef } from './georef'
 import { shownBackgroundOf } from './versions'
-import { isWebMercatorCrs, lngLatToMeters, metersToLngLat } from './tile-frame'
+import { crsConverter } from './crs'
 
 export type MapBase =
   | { kind: 'none' }
@@ -72,9 +72,10 @@ export function toScenePx(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'>)
   if (drawState(base, layer).state !== 'ok') return null
   if (layer.space === 'px') return (x, y) => [x, y]
   if ((base.kind === 'image' || base.kind === 'canvas') && base.georef) {
-    // 配准写的是网墨卡托的米（瓦片底图层）：经纬度先换成米再算像素；别的配准（经纬度度数）原样
+    // 配准写的是投影坐标（网墨卡托的米、UTM…）：经纬度先换成那个坐标系再算像素；度数配准 / 没写坐标系原样；认不出的坐标系不硬画
     const toPx = geoToPx(base.georef)
-    return isWebMercatorCrs(base.georef.crs) ? (lng, lat) => toPx(...lngLatToMeters(lng, lat)) : toPx
+    const c = crsConverter(base.georef.crs)
+    return c.kind === 'projected' ? (lng, lat) => toPx(...c.toCrs(lng, lat)) : toPx
   }
   if (base.kind !== 'tiles') return null
   const f = mercatorFrame(base.tiles)
@@ -87,7 +88,8 @@ export function fromScenePx(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'
   if (layer.space === 'px') return (x, y) => [x, y]
   if ((base.kind === 'image' || base.kind === 'canvas') && base.georef) {
     const toGeo = pxToGeo(base.georef)
-    return isWebMercatorCrs(base.georef.crs) ? (x, y) => metersToLngLat(...toGeo(x, y)) : toGeo
+    const c = crsConverter(base.georef.crs)
+    return c.kind === 'projected' ? (x, y) => c.fromCrs(...toGeo(x, y)) : toGeo
   }
   if (base.kind !== 'tiles') return null
   const f = mercatorFrame(base.tiles)

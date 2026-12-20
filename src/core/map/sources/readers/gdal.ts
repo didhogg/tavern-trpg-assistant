@@ -133,6 +133,39 @@ export async function readWindow(g: Gdal, ds: Dataset, x: number, y: number, w =
   return rows.map((r) => r.trim().split(/\s+/).map(Number))
 }
 
+/** 一个栅格的波段说明（GDAL 自己报的：颜色含义、数值类型、无数据值、有没有调色板）。 */
+export interface RasterBand { band: number; interp: string; type: string; nodata: number | null; palette: boolean; /** 调色板（每项 红绿蓝透明，0–255；没有 = 空）。 */ colors: number[][] }
+export async function rasterBands(g: Gdal, ds: Dataset): Promise<{ size: [number, number]; bands: RasterBand[] }> {
+  const info = await g.gdalinfo(ds, []) as { size?: number[]; bands?: Array<{ band?: number; colorInterpretation?: string; type?: string; noDataValue?: unknown; colorTable?: { entries?: number[][] } }> }
+  const nd = (v: unknown): number | null => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : Number.NaN; return Number.isFinite(n) ? n : null }
+  return { size: [info.size?.[0] ?? 0, info.size?.[1] ?? 0], bands: (info.bands ?? []).map((b, i) => ({ band: b.band ?? i + 1, interp: String(b.colorInterpretation ?? ''), type: String(b.type ?? ''), nodata: nd(b.noDataValue), palette: !!b.colorTable, colors: b.colorTable?.entries ?? [] })) }
+}
+
+/** 一个窗口里每个波段的数值（缩放到 outW × outH；NaN = 无数据）。原值不换算，上色是画布的事。 */
+export interface WindowData { w: number; h: number; bands: Float32Array[] }
+export async function readWindowScaled(g: Gdal, ds: Dataset, win: { x: number; y: number; w: number; h: number }, out: { w: number; h: number }, bands: readonly number[], nearest = false): Promise<WindowData> {
+  const result: Float32Array[] = []
+  for (const b of bands) {
+    const o = await g.gdal_translate(ds, ['-of', 'AAIGrid', '-b', String(b), '-srcwin', String(win.x), String(win.y), String(win.w), String(win.h), '-outsize', String(out.w), String(out.h), '-r', nearest ? 'nearest' : 'average'], `t${++outSeq}`)
+    const text = new TextDecoder().decode(await take(g, o))
+    let nodata: number | null = null
+    const arr = new Float32Array(out.w * out.h).fill(Number.NaN)
+    let row = 0
+    for (const line of text.split(/\r?\n/)) {
+      const t = line.trim()
+      if (!t) continue
+      const head = /^([a-z_]+)\s+(\S+)$/i.exec(t)
+      if (head) { if (/^nodata_value$/i.test(head[1]!)) nodata = Number(head[2]); continue }
+      if (row >= out.h) break
+      const cells = t.split(/\s+/)
+      for (let c = 0; c < out.w && c < cells.length; c++) { const v = Number(cells[c]); arr[row * out.w + c] = nodata !== null && v === nodata ? Number.NaN : v }
+      row++
+    }
+    result.push(arr)
+  }
+  return { w: out.w, h: out.h, bands: result }
+}
+
 export type { Gdal, Dataset }
 
 /**

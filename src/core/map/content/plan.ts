@@ -257,8 +257,9 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
     if (kinds > 1) out.push(`层级「${l.name}」只能是一种：图片底图、瓦片 / 视频底图、UVTT、FVTT 场景自带层级`)
     if (l.bases) {
       if (new Set(l.bases).size !== l.bases.length) out.push(`层级「${l.name}」里同一份底图放了两次`)
-      for (const b of l.bases) if (topSource(b, `层级「${l.name}」`) && !tileBases.has(b)) out.push(`层级「${l.name}」：「${name(b)}」不是瓦片或视频底图`)
+      for (const b of l.bases) if (topSource(b, `层级「${l.name}」`) && !tileBases.has(b)) out.push(`层级「${l.name}」：「${name(b)}」不是瓦片、视频或地理栅格底图`)
       if (l.bases.some((b) => docs.get(b)?.reader === 'video') && l.bases.length > 1) out.push(`层级「${l.name}」：视频不能和别的底图叠在一层`)
+      if (l.bases.some((b) => docs.get(b)?.reader === 'gdal') && l.bases.length > 1) out.push(`层级「${l.name}」：地理栅格影像不能和别的底图叠在一层`)
       if (own.scene) { /* 往已有的图上加层：落地时只记底图用途 */ }
     }
     if (l.base !== undefined && topSource(l.base, `层级「${l.name}」`) && !images.has(l.base)) out.push(`层级「${l.name}」：「${name(l.base)}」不是能当底图的图片`)

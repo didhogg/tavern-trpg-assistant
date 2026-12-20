@@ -18,6 +18,8 @@ const BROWSER_IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/w
 
 export const DRAWERS: readonly DrawSpec[] = [
   { id: 'level-image', label: '楼层底图图片（浏览器显示）', family: 'base', levelBackground: true, draws: (it) => BROWSER_IMAGES.has(it.kind) },
+  // 地理栅格（GeoTIFF 等浏览器放不了的栅格）：画布按视野向 GDAL 要一块一块的像素再上色（ui/map-next/raster-layer.ts），原值不改
+  { id: 'raster-gdal', label: '地理栅格（GDAL 按视野取块）', family: 'base', draws: (it) => it.kind === 'raster' },
   { id: 'vector', label: '点线面要素（Leaflet 矢量）', family: 'data', draws: (_it, geometry) => geometry === true },
 ]
 

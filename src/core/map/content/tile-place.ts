@@ -2,7 +2,7 @@
 //   算法在 core/map/tile-frame.ts（纯函数）；这里只把导入分析里读到的瓦片事实（content/facts.ts）和计划里的层对上。
 import type { Georef } from '../georef'
 import { frameForRanges, type TileRange } from '../tile-frame'
-import type { ImportAnalysis } from './import'
+import { georefFromGdal, type ImportAnalysis } from './import'
 import type { PlanLevel } from './plan'
 
 /** 瓦片头没写范围时按整个网墨卡托世界算。 */
@@ -16,8 +16,18 @@ export function tileRangesOf(a: ImportAnalysis, l: Pick<PlanLevel, 'bases'>): Ti
   })
 }
 
-/** 这一层该有的场景大小和配准；这一层没有栅格瓦片底图、或范围不合理 = null。 */
-export function tileLevelFrame(a: ImportAnalysis, l: Pick<PlanLevel, 'bases'>): { width: number; height: number; georef: Georef } | null {
+/** 这一层该有的场景大小和配准：栅格瓦片按瓦片头算（tile-frame.ts）；地理栅格（GeoTIFF 等）按它自己的尺寸和 GDAL 报的地理变换（场景 = 原图像素）。都不是 / 范围不合理 = null。 */
+export function tileLevelFrame(a: ImportAnalysis, l: Pick<PlanLevel, 'bases'>): { width: number; height: number; georef: Georef | null } | null {
   const r = frameForRanges(tileRangesOf(a, l))
-  return r ? { width: r.width, height: r.height, georef: r.georef } : null
+  if (r) return { width: r.width, height: r.height, georef: r.georef }
+  for (const id of l.bases ?? []) {
+    const it = a.loaded[id]?.items.find((x) => x.kind === 'raster')
+    const gi = it?.detail as { size?: number[]; geoTransform?: unknown; coordinateSystem?: { wkt?: string } } | undefined
+    const [width, height] = [gi?.size?.[0], gi?.size?.[1]]
+    if (width && height) {
+      const georef = georefFromGdal(gi!.geoTransform, gi!.coordinateSystem?.wkt)
+      return { width, height, georef: georef ?? null }
+    }
+  }
+  return null
 }

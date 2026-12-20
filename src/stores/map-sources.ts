@@ -223,6 +223,13 @@ export function useMapSources(d: Deps) {
     if (!s) throw new Error('找不到这条来源')
     return svc()!.raster(s, sources.value, x, y, w, h, band)
   }
+  function rasterSource(sourceId: string): SourceDoc {
+    const s = sources.value.find((t) => t.id === sourceId)
+    if (!s) throw new Error('找不到这条来源')
+    return s
+  }
+  const rasterBandInfo = (sourceId: string) => svc()!.rasterInfo(rasterSource(sourceId), sources.value)
+  const rasterRenderTile = (sourceId: string, win: { x: number; y: number; w: number; h: number }, out: { w: number; h: number }, bands: number[], nearest?: boolean) => svc()!.rasterTile(rasterSource(sourceId), sources.value, win, out, bands, nearest)
   /** 在线瓦片服务按范围取瓦片（content/service.ts serviceTiles）：只取要的几块，已缓存的不联网；offline = 只看缓存。 */
   async function serviceTiles(sourceId: string, view: LngLatBox, z: number, opts: { offline?: boolean; signal?: AbortSignal } = {}) {
     const s = sources.value.find((t) => t.id === sourceId)
@@ -343,5 +350,5 @@ export function useMapSources(d: Deps) {
     return mapCatalog({ scene, scenes: [scene], layers: docs.layers, sources: readSources(docs).sources, loaded: (id) => versionLoaded.value.get(`${version}|${id}`), error: (id) => versionErrors.value.get(`${version}|${id}`), fixedOf })
   }
 
-  return { layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, serviceTiles, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
+  return { layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, serviceTiles, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
 }

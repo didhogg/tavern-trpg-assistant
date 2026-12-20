@@ -167,7 +167,7 @@ describe('同层多份底图与随附资源', () => {
     const base: ImportPlan = { atlases: [{ key: 'A', name: '集' }], maps: [{ key: 'M', name: '图', atlas: { key: 'A' }, parent: null }], levels: [], puts: [] }
     expect(validatePlan(a, { ...base, levels: [{ key: 'L', map: { key: 'M' }, name: '层', base: 'I1', bases: ['T1'] }] }, view).join('|')).toMatch(/只能是一种/)
     expect(validatePlan(a, { ...base, levels: [{ key: 'L', map: { key: 'M' }, name: '层', bases: ['T1', 'T1'] }] }, view).join('|')).toMatch(/放了两次/)
-    expect(validatePlan(a, { ...base, levels: [{ key: 'L', map: { key: 'M' }, name: '层', bases: ['D'] }] }, view).join('|')).toMatch(/不是瓦片或视频底图/)
+    expect(validatePlan(a, { ...base, levels: [{ key: 'L', map: { key: 'M' }, name: '层', bases: ['D'] }] }, view).join('|')).toMatch(/不是瓦片、视频或地理栅格底图/)
     expect(validatePlan(a, { ...base, puts: [{ source: 'T1', as: 'data', map: { key: 'M' }, level: null }] }, view).join('|')).toMatch(/不能当数据挂/)
   })
   it('随附资源：用户明确交给某份数据才跟着走；一份资源可以交给几份；取消随附回到可选；资源自己的去处另算', () => {

@@ -2,7 +2,7 @@
 //   构建时单独打包成 dist/map-reader-worker.js（vite.config.ts），GDAL 的 wasm / data 在 dist/gdal/。
 import { TrpgDatabase } from '../../db'
 import { MapCacheDatabase, cacheDbName } from './cache-db'
-import { closeDataset, gdalInits, lastTiming, nativeGeometry, openDataset, readWindow, startGdal } from './readers/gdal'
+import { closeDataset, gdalInits, lastTiming, nativeGeometry, openDataset, rasterBands, readWindow, readWindowScaled, startGdal, type Dataset, type Gdal, type RasterBand, type WindowData } from './readers/gdal'
 import { cacheKey } from './registry'
 import { claim } from './worker-claim'
 import { buildSource, Cancelled, type BuildCtx } from './worker-build'
@@ -14,6 +14,8 @@ export type ReaderRequest =
   | { op: 'claim'; dbName: string; files: OriginalFile[] }
   | { op: 'build'; dbName: string; files: OriginalFile[]; sources: SourceRecord[]; source: string; hints?: Record<string, Record<string, unknown>> }
   | { op: 'raster'; dbName: string; files: OriginalFile[]; source: SourceRecord; x: number; y: number; w?: number; h?: number; band?: number }
+  | { op: 'rasterInfo'; dbName: string; files: OriginalFile[]; source: SourceRecord }
+  | { op: 'rasterTile'; dbName: string; files: OriginalFile[]; source: SourceRecord; win: { x: number; y: number; w: number; h: number }; out: { w: number; h: number }; bands: number[]; nearest?: boolean }
   | { op: 'native'; dbName: string; files: OriginalFile[]; source: SourceRecord; item: string; objectId: string }
   | { op: 'cancel'; job: number }
   | { op: 'stats' }
@@ -27,6 +29,21 @@ const open = (name: string): { db: TrpgDatabase; cache: MapCacheDatabase } => {
   return d
 }
 const cancelled = new Set<number>()
+/** 栅格底图按块取数时同一个文件反复开：留最近一个数据集在内存里（换了文件 / 关线程时关掉）。 */
+let rasterOpen: { key: string; g: Gdal; ds: Dataset } | null = null
+async function rasterDataset(req: { dbName: string; files: OriginalFile[]; source: SourceRecord }): Promise<{ g: Gdal; ds: Dataset }> {
+  const f = req.files.find((x) => x.path === req.source.entry)
+  if (!f) throw new Error('原件表里没有这个栅格')
+  const key = `${req.dbName}|${f.hash}|${req.source.deps.join(',')}`
+  if (rasterOpen?.key === key) return rasterOpen
+  const g = await startGdal(gdalDir)
+  if (rasterOpen) { const old = rasterOpen; rasterOpen = null; await closeDataset(old.g, old.ds).catch(() => undefined) }
+  const db = open(req.dbName).db
+  const ds = await openDataset(g, { path: f.path, file: await loadFile(db, f) }, await Promise.all(req.source.deps.map(async (p) => ({ path: p, file: await loadFile(db, req.files.find((x) => x.path === p)!) }))))
+  if (!ds) throw new Error('GDAL 打不开这个栅格')
+  rasterOpen = { key, g, ds }
+  return rasterOpen
+}
 let builds = 0
 
 async function handle(id: number, req: ReaderRequest): Promise<unknown> {
@@ -57,6 +74,8 @@ async function handle(id: number, req: ReaderRequest): Promise<unknown> {
       if (!ds) throw new Error('GDAL 打不开这个栅格')
       try { return await readWindow(g, ds, req.x, req.y, req.w, req.h, req.band) } finally { await closeDataset(g, ds) }
     }
+    case 'rasterInfo': { const { g, ds } = await rasterDataset(req); return rasterBands(g, ds) satisfies Promise<{ size: [number, number]; bands: RasterBand[] }> }
+    case 'rasterTile': { const { g, ds } = await rasterDataset(req); return readWindowScaled(g, ds, req.win, req.out, req.bands, req.nearest) satisfies Promise<WindowData> }
     case 'native': {
       // 按需从原件取一个对象的原生几何（结构从已建好的缓存目录取：表名、几何列、编号列都是 GDAL 报的）
       const { db, cache } = open(req.dbName)

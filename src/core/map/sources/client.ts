@@ -2,6 +2,7 @@
 import type { ReaderRequest } from './worker'
 import type { ClaimResult } from './worker-claim'
 import type { OriginalFile, SourceRecord } from './types'
+import type { RasterBand, WindowData } from './readers/gdal'
 import type { UnreadFile } from './worker-files'
 
 type Progress = (p: { stage: string; done: number; total: number }) => void
@@ -14,6 +15,10 @@ export interface ReaderClient {
   build(files: OriginalFile[], sources: SourceRecord[], source: string, onProgress?: Progress, hints?: Record<string, Record<string, unknown>>): { job: number; done: Promise<{ key: string; ms: number }> }
   cancel(job: number): void
   raster(files: OriginalFile[], source: SourceRecord, x: number, y: number, w?: number, h?: number, band?: number): Promise<number[][]>
+  /** 栅格底图：尺寸和每个波段的说明（GDAL 自己报的）。 */
+  rasterInfo(files: OriginalFile[], source: SourceRecord): Promise<{ size: [number, number]; bands: RasterBand[] }>
+  /** 栅格底图的一块：原图上的窗口缩放到 out 大小，每个波段一份数值（NaN = 无数据）。 */
+  rasterTile(files: OriginalFile[], source: SourceRecord, win: { x: number; y: number; w: number; h: number }, out: { w: number; h: number }, bands: number[], nearest?: boolean): Promise<WindowData>
   /** 按需从原件取一个对象的原生几何（坐标原值；GeoJSON 缓存的坐标可能丢最后一位）。 */
   native(files: OriginalFile[], source: SourceRecord, item: string, id: string): Promise<{ encoding: string; bytes: Uint8Array; geometry: unknown } | { unsupported: string }>
   stats(): Promise<{ gdalInits: number; builds: number }>
@@ -60,6 +65,8 @@ export function readerClient(workerUrl: URL, dbName: string): ReaderClient {
     },
     cancel: (job) => { void send({ op: 'cancel', job }) },
     raster: (files, source, x, y, w, h, band) => send({ op: 'raster', dbName, files, source, x, y, w, h, band }),
+    rasterInfo: (files, source) => send({ op: 'rasterInfo', dbName, files, source }),
+    rasterTile: (files, source, win, out, bands, nearest) => send({ op: 'rasterTile', dbName, files, source, win, out, bands, ...(nearest ? { nearest } : {}) }),
     native: (files, source, item, id) => send({ op: 'native', dbName, files, source, item, objectId: id }),
     stats: () => send({ op: 'stats' }),
     close() {
