@@ -37,33 +37,44 @@ export function setBaseOrder(raw: unknown, scene: string, level: string, order: 
   return next
 }
 
-/** 把一份底图的用途换到另一层（拆开成新的一层 / 并进别的层）。from 这一层上那条底图用途改指 to；order 给了就写，不给就去掉（单独一份不需要顺序）。 */
+/**
+ * 把一份底图加进一层的顺序里：目标层现有的几份先按它们现在的先后（没写 order 的排在写了的后面、保持存档先后）排好，
+ * 新的一份插在第 at 位（0 = 最上面；超过就是最下面），然后整层按 0、1、2… 重写 order。
+ * 不这样做的话，目标层原来没写 order 的底图会被「写了 order 的新成员」排到下面（没写 = 排最后）。
+ */
+function insertInOrder(raw: unknown, source: string, to: { scene: string; level: string }, at: number, itemOf: (s: SourceDoc) => string): Doc {
+  const ids = orderedBases(listOf(raw), to.scene, to.level, itemOf).map((x) => x.id).filter((id) => id !== source)
+  ids.splice(Math.max(0, Math.min(at, ids.length)), 0, source)
+  return setBaseOrder(raw, to.scene, to.level, ids, itemOf)
+}
+
+/** 把一份底图的用途换到另一层（拆开成新的一层 / 并进别的层）。from 这一层上那条底图用途改指 to；order 给了 = 插在目标层的这一位（目标层原有的先规范成 0、1、2…），不给 = 去掉（单独一份不需要顺序）。 */
 export function moveBase(raw: unknown, source: string, from: { scene: string; level: string }, to: { scene: string; level: string }, itemOf: (s: SourceDoc) => string, order?: number): Doc {
-  return patchSource(raw, source, (s) => {
+  const moved = patchSource(raw, source, (s) => {
     const use = s.uses.find((u) => u.as === 'base' && u.scene === from.scene && u.level === from.level)
     if (!use) throw new Error(`「${s.name}」不在这一层上`)
     if (s.uses.some((u) => u !== use && u.as === 'base' && u.scene === to.scene && u.level === to.level)) throw new Error(`「${s.name}」已经在目标这一层上了`)
     const item = itemOf(s)
     const view = { ...(use.view ?? {}) }
     const own = { ...(view[item] ?? {}) }
-    if (order === undefined) delete own.order; else own.order = order
+    delete own.order
     if (Object.keys(own).length) view[item] = own; else delete view[item]
-    const moved: SourceUse = { as: 'base', scene: to.scene, level: to.level, ...(Object.keys(view).length ? { view } : {}) }
-    return { ...s, uses: s.uses.map((u) => (u === use ? moved : u)) }
+    const next: SourceUse = { as: 'base', scene: to.scene, level: to.level, ...(Object.keys(view).length ? { view } : {}) }
+    return { ...s, uses: s.uses.map((u) => (u === use ? next : u)) }
   })
+  return order === undefined ? moved : insertInOrder(moved, source, to, order, itemOf)
 }
 
-/** 旧数据里误挂成「数据」的底图来源（原用途能核实 = 读取器登记它能当底图）：这条数据用途改成同一层的底图用途。 */
+/** 旧数据里误挂成「数据」的底图来源（原用途能核实 = 读取器登记它能当底图）：这条数据用途改成同一层的底图用途。order 给了 = 插在这一层的这一位（原有的先规范顺序）。 */
 export function dataUseToBase(raw: unknown, source: string, at: { scene: string; level: string }, itemOf: (s: SourceDoc) => string, order?: number): Doc {
-  return patchSource(raw, source, (s) => {
+  const changed = patchSource(raw, source, (s) => {
     const use = s.uses.find((u) => u.as === 'data' && u.scene === at.scene && (u.level ?? null) === at.level)
     if (!use) throw new Error(`「${s.name}」不是挂在这一层上的数据`)
     if (s.uses.some((u) => u.as === 'base' && u.scene === at.scene && u.level === at.level)) throw new Error(`「${s.name}」已经是这一层的底图了`)
-    const item = itemOf(s)
     const { view: _drop, part: _part, ...rest } = use
-    const view = order === undefined ? undefined : { [item]: { order } }
-    return { ...s, uses: s.uses.map((u) => (u === use ? { ...rest, as: 'base' as const, scene: at.scene, level: at.level, ...(view ? { view } : {}) } : u)) }
+    return { ...s, uses: s.uses.map((u) => (u === use ? { ...rest, as: 'base' as const, scene: at.scene, level: at.level } : u)) }
   })
+  return order === undefined ? changed : insertInOrder(changed, source, at, order, itemOf)
 }
 
 /**

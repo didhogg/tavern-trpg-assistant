@@ -45,7 +45,7 @@ describe('同一层的几份底图', () => {
     const next = dataUseToBase(raw([old]), 'Z', at, item, 1) as { sources: SourceDoc[] }
     const z = next.sources[0]!
     expect(z.uses.map((u) => useKeyOf(u))).toEqual(['base:M:L1', 'data:OTHER:'])
-    expect(z.uses[0]!.view).toEqual({ tiles: { order: 1 } })
+    expect(z.uses[0]!.view).toEqual({ tiles: { order: 0 } }) // 这一层没有别的底图：顺序从 0 起，不留空档
     expect(z.edits).toEqual({ k: { a: 1 } })
     expect(z.files).toEqual(old.files)
     expect(() => dataUseToBase(raw([z]), 'Z', at, item)).toThrow(/不是挂在这一层上的数据/)
@@ -70,5 +70,29 @@ describe('并入后原层还能不能去掉（levelLeftovers）', () => {
     expect(levelLeftovers(rawOf(scene({}), { sources: [other] }), 'M', 'L2')).toEqual(['来源用途'])
     const note = src('N', [{ as: 'notes', scene: 'M', level: 'L2' }], { reader: 'markdown' })
     expect(levelLeftovers(rawOf(scene({}), { sources: [note] }), 'M', 'L2')).toEqual(['来源用途'])
+  })
+})
+
+describe('并入时目标层原来没写 order 的底图不能被新成员压到下面', () => {
+  const unordered = () => [src('B', [{ as: 'base', scene: 'M', level: 'L1' }]), src('C', [{ as: 'base', scene: 'M', level: 'L1' }]), src('A', [{ as: 'base', scene: 'M', level: 'L2' }])]
+  it('moveBase 排到最下面：原来的两份先规范成 0、1，新的是 2；顺序读出来仍是 B、C、A', () => {
+    const next = moveBase(raw(unordered()), 'A', { scene: 'M', level: 'L2' }, at, item, 2) as { sources: SourceDoc[] }
+    expect(orderedBases(next.sources, 'M', 'L1', item).map((x) => x.id)).toEqual(['B', 'C', 'A'])
+    expect(['B', 'C', 'A'].map((id) => next.sources.find((x) => x.id === id)!.uses[0]!.view)).toEqual([{ tiles: { order: 0 } }, { tiles: { order: 1 } }, { tiles: { order: 2 } }])
+  })
+  it('插在最上面（0）：原有的往后挪，不重叠', () => {
+    const next = moveBase(raw(unordered()), 'A', { scene: 'M', level: 'L2' }, at, item, 0) as { sources: SourceDoc[] }
+    expect(orderedBases(next.sources, 'M', 'L1', item).map((x) => x.id)).toEqual(['A', 'B', 'C'])
+  })
+  it('旧数据转底图同样：原来没写 order 的那份仍在上面', () => {
+    const list = [src('B', [{ as: 'base', scene: 'M', level: 'L1' }]), src('Z', [{ as: 'data', scene: 'M', level: 'L1' }])]
+    const next = dataUseToBase(raw(list), 'Z', at, item, 1) as { sources: SourceDoc[] }
+    expect(orderedBases(next.sources, 'M', 'L1', item).map((x) => x.id)).toEqual(['B', 'Z'])
+  })
+  it('拆开再并回，顺序和拆之前一样', () => {
+    const two = [src('A', [{ as: 'base', scene: 'M', level: 'L1', view: { tiles: { order: 0 } } }]), src('B', [{ as: 'base', scene: 'M', level: 'L1', view: { tiles: { order: 1 } } }])]
+    const split = moveBase(raw(two), 'A', at, { scene: 'M', level: 'L2' }, item) as { sources: SourceDoc[] }
+    const back = moveBase(split, 'A', { scene: 'M', level: 'L2' }, at, item, 0) as { sources: SourceDoc[] }
+    expect(orderedBases(back.sources, 'M', 'L1', item).map((x) => x.id)).toEqual(['A', 'B'])
   })
 })

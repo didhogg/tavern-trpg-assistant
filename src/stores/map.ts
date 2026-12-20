@@ -1020,19 +1020,29 @@ export const useMapStore = defineStore('map', () => {
    * 不会只成功一半再被重复导入。散文件那块自己的失败（placePlan）同样先退回、再由这里退到更早的状态。
    * 提交成功后清理多余原件失败只记在 place.cleanup 里（地图已经好了，不要重试导入）。
    */
-  async function placeAll(batch: { packages: ReadonlyArray<{ pkg: MapPackage; ids: readonly string[]; /** newAtlas = 新建一个地图集放进去（也在这个事务里，失败一起退回）；都不给 = 按包里原来的地图集。 */ target?: { atlas?: string; newAtlas?: string; parent?: string | null } }>; files?: { analysis: ImportAnalysis; plan: ImportPlan } }): Promise<{ maps: MapRef[]; place: PlaceResult | null }> {
+  async function placeAll(batch: { packages: ReadonlyArray<{ pkg: MapPackage; ids: readonly string[]; /** newAtlas = 新建一个地图集放进去（也在这个事务里，失败一起退回）；都不给 = 按包里原来的地图集。 */ target?: { atlas?: string; newAtlas?: string; parent?: string | null } }>; files?: { analysis: ImportAnalysis; plan: ImportPlan } }): Promise<{ maps: MapRef[]; place: PlaceResult | null; /** 这一次新存进资产库的地图包原件（导入到地图库时，取消 / 没存成要靠它清掉）。 */ fresh: string[]; /** 这一次新建的地图集（导入到地图库时，草稿里的这些集用完要去掉）。 */ atlases: string[]; /** 放进来的每张图原来所在的地图集名（地图包里的集名；没有集 = 空）：导入到地图库时按它放，不拿草稿里为避重名改过的名字。 */ origins: Record<string, string> }> {
     versionWritable('导入地图')
     const before = structuredClone(stored.value ?? {})
     const fresh: string[] = []
+    const folderIds = (): Set<string> => new Set(((stored.value as { folders?: Array<{ _id?: string; type?: string }> } | undefined)?.folders ?? []).filter((f) => f.type === 'Scene').map((f) => String(f._id)))
+    const had = folderIds()
+    const origins: Record<string, string> = {}
     try {
       const maps: MapRef[] = []
       for (const p of batch.packages) {
         const t = p.target ?? {}
         const atlas = t.newAtlas ? await createAtlas(t.newAtlas) : t.atlas
-        maps.push(...await placeMapPackage(p.pkg, p.ids, { ...(atlas ? { atlas } : {}), ...(t.parent !== undefined ? { parent: t.parent } : {}) }, fresh))
+        const got = await placeMapPackage(p.pkg, p.ids, { ...(atlas ? { atlas } : {}), ...(t.parent !== undefined ? { parent: t.parent } : {}) }, fresh)
+        maps.push(...got)
+        const folders = (Array.isArray(p.pkg.block.folders) ? p.pkg.block.folders : []) as Array<{ _id?: string; name?: string; type?: string }>
+        for (const r of got) {
+          const item = p.pkg.items.find((i) => i.id === r.from)
+          const fid = typeof item?.docs.scene.folder === 'string' ? item.docs.scene.folder : ''
+          origins[r.map] = folders.find((f) => f.type === 'Scene' && f._id === fid)?.name ?? ''
+        }
       }
       const place = batch.files ? await importApi.placePlan(batch.files.analysis, batch.files.plan, { open: false }) : null
-      return { maps, place }
+      return { maps, place, fresh, atlases: [...folderIds()].filter((id) => !had.has(id)), origins }
     } catch (e) {
       writeStored(() => before)
       const snap = structuredClone(stored.value ?? {})
@@ -1059,16 +1069,28 @@ export const useMapStore = defineStore('map', () => {
     writeStored(() => r.stored)
   }
 
+  /** 这批新存的原件没人引用了就清掉（导入到地图库：取消 / 全部跳过 / 没存成）。有人在用的（已存进地图库、战役、存档……）整个引用核查里认出来、一个都不删。 */
+  async function discardFresh(hashes: readonly string[]): Promise<void> {
+    if (!hashes.length) return
+    await lib.flush().catch(() => undefined) // 草稿里这批图刚去掉：先等写完，核查才不会还看到旧引用
+    await deleteUnreferencedBlobs(app.svc().db, hashes).catch((u: unknown) => console.warn('[trpg-assistant] 清理没用上的新存原件没成功', u))
+  }
+
   function beginShelfImport(): void {
     if (readOnly.value) throw new Error('插件在另一个窗口里已打开，这个窗口只能查看，不能导入')
     shelfImport.value = true
     if (!lib.work) void lib.loadWork().catch((e: unknown) => console.error('[trpg-assistant] 读地图库草稿失败', e))
   }
-  /** 导入到地图库结束：草稿里这次导入的图去掉（存好了的已在书架，取消的就丢掉），写入口切回战役。 */
-  function endShelfImport(discard: readonly string[] = []): void {
-    if (shelfImport.value && discard.length) {
+  /** 导入到地图库结束：草稿里这次导入的图（和这次新建的空地图集）去掉（存好了的已在书架，取消的就丢掉），写入口切回战役。 */
+  function endShelfImport(discard: readonly string[] = [], atlases: readonly string[] = []): void {
+    if (shelfImport.value && (discard.length || atlases.length)) {
       let next: Record<string, unknown> = (isObject(raw.value) ? raw.value : {}) as Record<string, unknown>
       for (const id of discard) if (next.scenes && Array.isArray(next.scenes) && (next.scenes as Array<{ _id?: string }>).some((x) => x._id === id)) next = deleteScene(next, id).map
+      // 草稿导入时这次新建的地图集：里面的图去掉以后就空了，一起去掉（不留一堆「名（3）」的空集在书架上）
+      if (atlases.length && Array.isArray(next.folders)) {
+        const scenes = (Array.isArray(next.scenes) ? next.scenes : []) as Array<{ folder?: unknown }>
+        next = { ...next, folders: (next.folders as Array<{ _id?: string }>).filter((f) => !(atlases.includes(String(f._id)) && !scenes.some((s) => s.folder === f._id))) }
+      }
       write(() => next)
     }
     shelfImport.value = false
@@ -1703,7 +1725,7 @@ export const useMapStore = defineStore('map', () => {
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasListManual, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
-    adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
+    adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields,

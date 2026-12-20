@@ -53,7 +53,7 @@ export interface SaveEntry { map: string; kind: 'new' | 'update'; from: string; 
  * 更新：整份换新编号、场景编号用被更新那张的，摆放（所属集、上级、排序）和书架里的名字保持书架现在的样子，只换内容。
  * newId 可以给确定的序列（删存档前留库：重试时同一批内容得到同一批编号，库里不会多出重复的）。
  */
-export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], shelf: readonly ShelfEntry[], atlas: string, newId: () => string): SaveEntry[] {
+export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], shelf: readonly ShelfEntry[], atlasOf: string | ((scene: string) => string), newId: () => string): SaveEntry[] {
   const by = new Map(items.map((i) => [i.scene, i]))
   const chosen = rows.filter((r) => r.decision.kind !== 'skip' && by.has(r.scene))
   // 战役图编号 → 它在书架上的编号（更新 = 被更新那张，新增 = 新编号），批里的子图靠它找上级
@@ -63,6 +63,7 @@ export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], 
   const key = (a: string | null, p: string | null): string => `${a ?? ''}|${p ?? ''}`
   const namesAt = (a: string | null, p: string | null, self: string): Set<string> => new Set([...shelf.filter((e) => e.map !== self && key(e.atlas, e.parent) === key(a, p)).map((e) => e.name.trim()), ...(inBatch.get(key(a, p)) ?? [])])
   return chosen.map((r) => {
+    const atlas = typeof atlasOf === 'function' ? atlasOf(r.scene) : atlasOf // 给函数 = 每张图各自的地图集（按包里原来的地图集放入）
     const it = by.get(r.scene)!
     const map = baseOf.get(r.scene)!
     const docs = instantiateDocs(clonePlain(it.docs) as BaseDocs, newId, { sceneId: map })

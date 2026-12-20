@@ -4,6 +4,7 @@
 //   界面只说「更新」，不出现「版本」二字（版本专指层级版本）；数据层每次追加一份、旧的不删。
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { atlasOfScene } from '../../core/map/atlas'
+import { collectAssetHashes, collectOriginalHashes } from '../../core/files/assets'
 import type { BaseDocs } from '../../core/map/overlay'
 import type { SaveCandidate, SaveDecision, SaveItem, SaveRow } from '../../core/map/library/save'
 import { useMapStore } from '../../stores/map'
@@ -15,11 +16,12 @@ import SelectField from '../kit/SelectField.vue'
 import { NAME_MAX, NEW_ATLAS } from './new-blank'
 import { READ_ONLY_TIP } from './texts'
 
-const props = defineProps<{ scenes: string[]; /** 整集存时：campaign 地图集名（新建书架地图集默认用它）。 */ atlasName?: string; /** 从「导入到地图库」来：这些图现在在地图库草稿里，页面关掉（存好 / 取消）就从草稿清掉，写入口切回战役。 */ fromImport?: boolean; /** 地图包导入到地图库：这些图不在本战役里，内容从这里取。 */ source?: (id: string) => BaseDocs | null }>()
+const props = defineProps<{ scenes: string[]; /** 整集存时：campaign 地图集名（新建书架地图集默认用它）。 */ atlasName?: string; /** 从「导入到地图库」来：这些图现在在地图库草稿里，页面关掉（存好 / 取消）就从草稿清掉，写入口切回战役。 */ fromImport?: boolean; /** 地图包导入到地图库：这些图不在本战役里，内容从这里取。 */ source?: (id: string) => BaseDocs | null ; /** 这些图原来所在的地图集名（地图包里的集 / 导入草稿里的集）：给了就多一个默认项「按包里原来的地图集」。 */ originals?: Record<string, string>; /** 地图包导入到地图库：确认保存时才把选中的图用到的原件存进资产库（取消 / 没存成不留孤件）。 */ stage?: { images: ReadonlyMap<string, Uint8Array> }; /** 草稿导入时这次新存进资产库的原件：关掉页面时没人用的清掉。 */ fresh?: string[]; /** 草稿导入时这次新建的地图集：关掉页面时一起去掉。 */ draftAtlases?: string[] }>()
 const map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()
 const NEW = NEW_ATLAS
+const ORIGINAL = '__original__'
 const loading = ref(true)
 const busy = ref(false)
 const failure = ref('')
@@ -28,14 +30,14 @@ const items = shallowRef<SaveItem[]>([])
 const rows = ref<SaveRow[]>([])
 const withFeatures = ref(true)
 const withNotes = ref(true)
-const atlasChoice = ref<string>(NEW)
+const atlasChoice = ref<string>(props.originals ? ORIGINAL : NEW)
 const newAtlasName = ref(props.atlasName ?? '')
 const nameOf = (id: string): string => (props.source ? String(props.source(id)?.scene.name ?? '') : map.scenes.find((s) => s._id === id)?.name ?? '')
-onBeforeUnmount(() => { if (props.fromImport) map.endShelfImport(props.scenes) })
+onBeforeUnmount(() => { if (props.fromImport) { map.endShelfImport(props.scenes, props.draftAtlases ?? []); void map.discardFresh(props.fresh ?? []) } })
 const firstName = computed(() => nameOf(props.scenes[0] ?? ''))
-const atlasOptions = computed(() => [...map.shelfAtlases.map((a) => ({ value: a._id, label: a.name })), { value: NEW, label: '＋ 新建地图集…' }])
+const atlasOptions = computed(() => [...(props.originals ? [{ value: ORIGINAL, label: '按包里原来的地图集（默认）' }] : []), ...map.shelfAtlases.map((a) => ({ value: a._id, label: a.name })), { value: NEW, label: '＋ 新建地图集…' }])
 const labelOf = (v: string, opts: Array<{ value: string; label: string }>): string => opts.find((o) => o.value === v)?.label ?? ''
-const atlasId = computed(() => (atlasChoice.value === NEW ? null : atlasChoice.value))
+const atlasId = computed(() => (atlasChoice.value === NEW || atlasChoice.value === ORIGINAL ? null : atlasChoice.value))
 const dateOf = (t: number): string => { const d = new Date(t); return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}` }
 
 /** 重新查重（目标集或勾选内容变了）：保留用户已选的做法（还有效的）。 */
@@ -54,7 +56,7 @@ onMounted(async () => {
   const s = props.source ? null : map.scenes.find((x) => x._id === props.scenes[0])
   const atlasNameNow = props.atlasName ?? (s ? map.atlasList.find((a) => a._id === atlasOfScene(map.mapView, s))?.name : '') ?? ''
   newAtlasName.value = atlasNameNow || '默认地图集'
-  atlasChoice.value = map.shelfAtlases.find((a) => a.name === atlasNameNow)?._id ?? NEW
+  atlasChoice.value = props.originals ? ORIGINAL : (map.shelfAtlases.find((a) => a.name === atlasNameNow)?._id ?? NEW)
   await replan()
 })
 watch([atlasChoice, withFeatures, withNotes], () => { void replan() })
@@ -83,8 +85,18 @@ async function go(): Promise<void> {
   if (!canGo.value) return
   busy.value = true; failure.value = ''
   try {
-    const target = atlasChoice.value === NEW ? { newAtlas: newAtlasName.value.trim() } : { atlas: atlasChoice.value }
-    const out = await map.shelfSave.apply(items.value, rows.value, target)
+    const target = atlasChoice.value === ORIGINAL ? { original: props.originals ?? {}, except: props.draftAtlases ?? [] } : atlasChoice.value === NEW ? { newAtlas: newAtlasName.value.trim() } : { atlas: atlasChoice.value }
+    // 地图包导入：确认时才存原件，只存要保存的那几张用到的；没存成（失败 / 全部跳过）就清掉这次新存的
+    let stored: string[] = []
+    if (props.stage) {
+      const chosen = new Set(rows.value.filter((r) => r.decision.kind !== 'skip').map((r) => r.scene))
+      const docs = items.value.filter((i) => chosen.has(i.scene)).map((i) => i.docs)
+      const need = collectOriginalHashes(docs, collectAssetHashes(docs))
+      stored = await map.storeImages(new Map([...props.stage.images].filter(([h]) => need.has(h))))
+    }
+    let out: Awaited<ReturnType<typeof map.shelfSave.apply>>
+    try { out = await map.shelfSave.apply(items.value, rows.value, target) } catch (e) { await map.discardFresh(stored); throw e }
+    if (!out.length) await map.discardFresh(stored)
     const upd = out.filter((e) => e.kind === 'update').length
     toast.success(`已存到地图库：${out.length - upd ? `新增 ${out.length - upd} 张` : ''}${out.length - upd && upd ? '，' : ''}${upd ? `更新 ${upd} 张` : ''}`)
     modal.done()
@@ -115,7 +127,7 @@ async function go(): Promise<void> {
       <!-- 单张：D12-A 单选 -->
       <div v-if="single" class="trpg-field" data-testid="map-save-single">
         <template v-if="rows[0]!.candidates.length">
-          <p class="trpg-field__hint mn-form__hint" data-testid="map-save-dup"><Icon name="warning" :size="14" />地图库「{{ atlasId ? labelOf(atlasChoice, atlasOptions) : newAtlasName }}」里检测到可更新的已有地图，不会替你直接更新：</p>
+          <p class="trpg-field__hint mn-form__hint" data-testid="map-save-dup"><Icon name="warning" :size="14" />地图库{{ atlasChoice === ORIGINAL ? '' : `「${atlasId ? labelOf(atlasChoice, atlasOptions) : newAtlasName}」` }}里检测到可更新的已有地图，不会替你直接更新：</p>
           <ul class="mn-pick" role="radiogroup" aria-label="怎么存">
             <li v-for="o in optionsOf(rows[0]!).filter((x) => x.value !== 'skip')" :key="o.value"><button type="button" class="mn-pick__row" role="radio" :aria-checked="choiceOf(rows[0]!) === o.value" :data-testid="`map-save-opt-${o.value.replace(':', '-')}`" @click="choose(rows[0]!, o.value)"><i class="mn-pick__dot" aria-hidden="true" /><span class="mn-pick__name">{{ o.label }}</span></button></li>
           </ul>

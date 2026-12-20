@@ -8,6 +8,7 @@ import { DEFAULT_ATLAS_NAME, parentOf, type FolderData, type SceneData } from '.
 import { docId } from '../core/map/ids'
 import { patchesOf, refsOf, type BaseDocs, type Doc } from '../core/map/overlay'
 import { docsOfMap, trimDocs, type PushInclude } from '../core/map/library/docs'
+import { uniqueName } from '../core/map/library/place'
 import { buildSave, planSave, sourceKeyOf, type SaveEntry, type SaveItem, type SaveRow, type ShelfEntry } from '../core/map/library/save'
 import { buildSavesToShelf, mapsOfSaves, type SaveMaps } from '../core/map/library/save-saves'
 import { checkLocation } from '../core/map/sources/records'
@@ -24,7 +25,8 @@ export interface ShelfSaveDeps {
   shelfRemoveAtlas: (id: string, moveTo: string | null) => Promise<void>
 }
 
-export type SaveTarget = { atlas: string } | { newAtlas: string }
+/** original = 每张图原来所在的地图集名（地图包里的集 / 导入草稿里的集）：每个原集在书架上新建同名集（重名叫「名（2）」，不并进已有的集）；没有集名的放默认地图集。 */
+export type SaveTarget = { atlas: string } | { newAtlas: string } | { original: Readonly<Record<string, string>>; /** 导入草稿里这次临时建的地图集（用完就去掉）：起名查重时不算数。 */ except?: readonly string[] }
 export const ALL_INCLUDE: PushInclude = { features: true, notes: true }
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -65,16 +67,54 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
   async function undoAtlas(id: string | null): Promise<void> {
     if (id) await deps.shelfRemoveAtlas(id, null).catch((e: unknown) => console.warn('[trpg-assistant] 撤销刚建的书架地图集没成功', e))
   }
-  async function resolveAtlas(target: SaveTarget): Promise<{ id: string; created: string | null }> {
+  async function resolveAtlas(target: { atlas: string } | { newAtlas: string }): Promise<{ id: string; created: string | null }> {
     if ('atlas' in target) return { id: target.atlas, created: null }
     const id = await deps.shelfCreateAtlas(target.newAtlas)
     return { id, created: id }
+  }
+  /** 按原集放入：每个有名字的原集新建一个书架地图集（重名加（2）、（3）…）；没有集名的放默认地图集（有就沿用，没有就建）。交回每张图的地图集和这次新建的集（失败时一起撤销）。 */
+  async function resolveOriginal(original: Readonly<Record<string, string>>, scenes: readonly string[], except: readonly string[] = []): Promise<{ of: Map<string, string>; created: string[] }> {
+    const taken = new Set(deps.shelfAtlases().filter((a) => !except.includes(a._id)).map((a) => a.name.trim()))
+    const byName = new Map<string, string>()
+    const created: string[] = []
+    const of = new Map<string, string>()
+    try {
+      const idFor = async (name: string): Promise<string> => {
+        const had = byName.get(name)
+        if (had) return had
+        let id: string
+        if (!name) {
+          const dflt = deps.shelfAtlases().find((a) => a.name === DEFAULT_ATLAS_NAME && !except.includes(a._id))
+          if (dflt) id = dflt._id
+          else { id = await deps.shelfCreateAtlas(DEFAULT_ATLAS_NAME); created.push(id) }
+        } else {
+          const unique = uniqueName(name, taken)
+          taken.add(unique)
+          id = await deps.shelfCreateAtlas(unique)
+          created.push(id)
+        }
+        byName.set(name, id)
+        return id
+      }
+      for (const sc of scenes) of.set(sc, await idFor((original[sc] ?? '').trim()))
+    } catch (e) { for (const id of created) await undoAtlas(id); throw e }
+    return { of, created }
   }
 
   /** D12 确认保存：整批原子；全部跳过 = 什么都不写。交回写进去的内容（含新编号 / 被更新的书架图编号）。 */
   async function apply(items: readonly SaveItem[], rows: readonly SaveRow[], target: SaveTarget): Promise<SaveEntry[]> {
     if (!rows.some((r) => r.decision.kind !== 'skip')) return []
     await loadShelf()
+    if ('original' in target) {
+      const scenes = rows.filter((r) => r.decision.kind !== 'skip').map((r) => r.scene)
+      const got = await resolveOriginal(target.original, scenes, target.except)
+      try {
+        const entries = buildSave(items, rows, shelfEntries(), (sc) => got.of.get(sc) ?? [...got.of.values()][0]!, docId)
+        await service().saveBatch(entries.map((e) => ({ map: e.map, docs: e.docs })))
+        await loadShelf()
+        return entries
+      } catch (e) { for (const id of got.created) await undoAtlas(id); throw e }
+    }
     const at = await resolveAtlas(target)
     try {
       const entries = buildSave(items, rows, shelfEntries(), at.id, docId)

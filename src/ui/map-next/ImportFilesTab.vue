@@ -283,11 +283,13 @@ async function confirm(): Promise<void> {
     const total = res.maps.length + Object.keys(res.place?.maps ?? {}).length
     const first = res.place?.first ?? res.maps[0]?.map ?? null
     if (toShelf) {
-      const ids = [...new Set(Object.values(res.place?.maps ?? {}))]
+      // 地图包放进草稿的图也要交过去（以前只交散文件那块的编号，几个地图包会整个丢掉）；各自原来所在的集名取草稿里的集，保存页默认按它们放
+      const ids = [...new Set([...res.maps.map((m) => m.map), ...Object.values(res.place?.maps ?? {})])]
+      const originals = Object.fromEntries(ids.map((id) => [id, res.origins[id] ?? '']))
       handedOff = true
       if (note.length) toast.push('info', note.join('；'))
       modal.pop()
-      openSaveToShelf(ids, '导入的地图', undefined, true)
+      openSaveToShelf(ids, '导入的地图', undefined, true, undefined, { originals, fresh: res.fresh, draftAtlases: res.atlases })
       return
     }
     toast.push(note.length ? 'info' : 'success', `已导入 ${total} 张地图${note.length ? `，${note.join('；')}` : ''}`)

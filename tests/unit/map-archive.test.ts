@@ -76,6 +76,31 @@ describe('展开普通压缩包', () => {
     expect(good.packages.map((x) => x.path)).toEqual(['top.zip/a-pkg.zip'])
     expect(good.inputs.map((x) => x.path)).toEqual(['top.zip/x.txt'])
   })
+  it('限额按整个外层包累计：每一层单独都没超，加起来超了照样拒收，零输出', async () => {
+    const lim = { ...ARCHIVE_LIMITS, totalBytes: 1000, entryBytes: 1000, ratioFloor: 1e9 }
+    const inner = zip({ 'b.txt': 'x'.repeat(700) })
+    const outer = zip({ 'a.txt': 'x'.repeat(700), 'inner.zip': inner })
+    expect((await inspectZip(blob(outer), lim)).ok).toBe(true) // 外层单看没超
+    expect((await inspectZip(blob(inner), lim)).ok).toBe(true) // 里层单看也没超
+    const r = await prepareInputs([{ path: 'top.zip', file: blob(outer) }], { limits: lim })
+    expect(r.refused.map((x) => x.code)).toEqual(['too-large'])
+    expect(r.inputs).toEqual([])
+    expect(r.packages).toEqual([])
+    expect(r.archives).toEqual([])
+    const few = { ...ARCHIVE_LIMITS, entries: 3 }
+    const r2 = await prepareInputs([{ path: 'top.zip', file: blob(zip({ 'a.txt': '1', 'inner.zip': zip({ 'x.txt': '1', 'y.txt': '2' }) })) }], { limits: few })
+    expect(r2.refused.map((x) => x.code)).toEqual(['too-many'])
+    expect(r2.inputs).toEqual([])
+    // 没超累计就照常展开
+    const ok = await prepareInputs([{ path: 'top.zip', file: blob(outer) }], { limits: { ...lim, totalBytes: 5000 } })
+    expect(ok.refused).toEqual([])
+    expect(ok.inputs.map((x) => x.path).sort()).toEqual(['top.zip/a.txt', 'top.zip/inner.zip/b.txt'])
+  })
+  it('压缩包里的 .trpgsave 和顶层同一条规则：进地图包清单，不进普通文件识别', async () => {
+    const r = await prepareInputs([{ path: 'top.zip', file: blob(zip({ 'maps/x.trpgsave': 'pkg', 'readme.txt': 'r', 'deep.zip': zip({ 'y.trpgsave': 'p2' }) })) }])
+    expect(r.packages.map((x) => x.path).sort()).toEqual(['top.zip/deep.zip/y.trpgsave', 'top.zip/maps/x.trpgsave'])
+    expect(r.inputs.map((x) => x.path)).toEqual(['top.zip/readme.txt'])
+  })
   it('地图包不展开：.trpgsave 一律、改名成 .zip 的看包里有没有 trpg-manifest.json；专用工程包（.kmz）原样留给读取器', async () => {
     const pkg = zip({ 'trpg-manifest.json': '{}', 'maps/work.json': '{}' })
     const out = await prepareInputs([

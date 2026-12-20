@@ -55,7 +55,7 @@ function optionsOf(role: FieldRole): Array<{ value: string; label: string }> {
   const a = authorText(role)
   if (a) out.push({ value: AUTHOR, label: a })
   out.push({ value: NONE, label: '不用' })
-  for (const c of cands.value) out.push({ value: c.name, label: `${c.name}　${c.samples.slice(0, 2).join(' · ')}　${c.filled}` })
+  for (const c of cands.value) out.push({ value: c.name, label: `${c.name}\u3000${c.samples.slice(0, 2).join(' · ')}\u3000${c.filled}` })
   const cur = userSet(role)
   if (cur && !cands.value.some((c) => c.name === cur)) out.push({ value: cur, label: `${cur}（这一列在当前文件里找不到了）` })
   return out

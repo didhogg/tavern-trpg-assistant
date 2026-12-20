@@ -94,6 +94,10 @@ export interface PreparedInputs {
   archives: Array<{ path: string; entries: number }>
 }
 const PACKAGE_MANIFEST = 'trpg-manifest.json'
+/** 地图包的扩展名（顶层和压缩包里面共用同一条判断）。 */
+const isPackageName = (name: string): boolean => /\.trpgsave$/i.test(name)
+/** 一个外层压缩包（连同里面套的）已经展开的条目数和字节：限额按整个外层包累计，不按每一层各算各的。 */
+interface Used { entries: number; bytes: number }
 
 export async function prepareInputs(list: readonly ImportInput[], opts: { limits?: ArchiveLimits; signal?: AbortSignal; onStep?: (path: string, done: number, total: number) => void } = {}): Promise<PreparedInputs> {
   const limits = opts.limits ?? ARCHIVE_LIMITS
@@ -101,29 +105,36 @@ export async function prepareInputs(list: readonly ImportInput[], opts: { limits
   for (const input of list) {
     opts.signal?.throwIfAborted()
     const name = input.path.split('/').pop() ?? input.path
-    if (/\.trpgsave$/i.test(name)) { out.packages.push(input); continue }
+    if (isPackageName(name)) { out.packages.push(input); continue }
     const blob = toBlob(input.file)
     if (!isPlainZipName(name) || !(await isZipBlob(blob))) { out.inputs.push(input); continue } // 扩展名是 .zip 但不是压缩包：当普通文件交给识别（会如实写不认识）
-    const r = await expandNested({ path: input.path, file: blob }, 1)
+    const r = await expandNested({ path: input.path, file: blob }, 1, { entries: 0, bytes: 0 })
     if (r === 'package') { out.packages.push(input); continue }
     if (r.ok) { out.inputs.push(...r.files); out.packages.push(...r.packages); out.archives.push({ path: input.path, entries: r.files.length }) } else out.refused.push({ path: input.path, reason: r.refusal.message, code: r.refusal.code })
   }
   return out
 
-  async function expandNested(input: { path: string; file: Blob }, depth: number): Promise<'package' | { ok: true; files: ImportInput[]; packages: ImportInput[] } | { ok: false; refusal: Refusal }> {
+  async function expandNested(input: { path: string; file: Blob }, depth: number, used: Used): Promise<'package' | { ok: true; files: ImportInput[]; packages: ImportInput[] } | { ok: false; refusal: Refusal }> {
     const seen = await inspectZip(input.file, limits)
     if (!seen.ok) return seen
     if (seen.listing.entries.some((x) => x.path === PACKAGE_MANIFEST)) return 'package'
+    // 累计：这一层的条目数和展开字节加上外层已经展开的，超了照样拒收（嵌套不能绕开总量）
+    if (used.entries + seen.listing.entries.length > limits.entries) return { ok: false, refusal: { code: 'too-many', message: `压缩包里文件太多（含里面套的共超过 ${limits.entries} 个），没有展开` } }
+    if (used.bytes + seen.listing.total > limits.totalBytes) return { ok: false, refusal: { code: 'too-large', message: `压缩包太大（含里面套的，展开后合计超过 ${sizeText(limits.totalBytes)}），没有展开` } }
+    used.entries += seen.listing.entries.length
+    used.bytes += seen.listing.total
     const got = await expandZip(input.file, `${input.path}/`, { limits, ...(opts.signal ? { signal: opts.signal } : {}), onProgress: (d, t) => opts.onStep?.(input.path, d, t) })
     if (!got.ok) return got
     // 里面的地图包先记在这一层的局部清单里：整个外层包成功才并入总清单；外层被拒收，里面的地图包不能留在候选里
     const files: ImportInput[] = []
     const packages: ImportInput[] = []
     for (const f of got.files) {
+      // 压缩包里的地图包（.trpgsave）：和顶层同一条规则，不展开、不进普通识别
+      if (isPackageName(f.path)) { packages.push({ path: f.path, file: f.blob }); continue }
       // 压缩包里再套一层普通压缩包：同样展开，层数有限
       if (isPlainZipName(f.path) && await isZipBlob(f.blob)) {
         if (depth + 1 > limits.depth) return { ok: false, refusal: { code: 'too-deep', message: '压缩包套得太深，整个包没有展开' } }
-        const inner = await expandNested({ path: f.path, file: f.blob }, depth + 1)
+        const inner = await expandNested({ path: f.path, file: f.blob }, depth + 1, used)
         if (inner === 'package') { packages.push({ path: f.path, file: f.blob }); continue }
         if (!inner.ok) return inner
         files.push(...inner.files)

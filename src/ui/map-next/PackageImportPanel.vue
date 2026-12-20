@@ -91,10 +91,11 @@ async function go(): Promise<void> {
   const ids = [...selected.value]
   try {
     if (props.toShelf) {
-      await map.storeImages(props.pkg.images)
+      // 原件不在这里存：存到地图库的页面点「确认保存」才存（取消就什么都没存），按每张图原来的地图集放入
       const docs = new Map(props.pkg.items.map((i) => [i.id, i.docs]))
+      const originals = Object.fromEntries(scenes.value.filter((s) => selected.value.has(s._id)).map((s) => [s._id, atlasNameOf(s)]))
       modal.pop()
-      openSaveToShelf(ids, '地图包', undefined, false, (id) => docs.get(id) ?? null)
+      openSaveToShelf(ids, '地图包', undefined, false, (id) => docs.get(id) ?? null, { originals, stage: { images: props.pkg.images } })
       return
     }
     // 地图集（新建的也算）和图在同一个事务里：失败整批退回，不留空地图集
