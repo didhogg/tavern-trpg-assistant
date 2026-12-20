@@ -126,6 +126,35 @@ export function missingIcons(layer: MapLayer): Array<{ id: string; href: string 
 /** 一个相对路径写法（href）在这份来源里的完整路径（来源目录 + 相对路径，处理 ./ ../ 和百分号编码）：图标文件要放在这个路径上才找得到。 */
 export const iconPathOf = (dir: string, href: string): string => norm(dir, decodeSafe(href))
 
+/**
+ * 把用户挑的文件对到缺口上（补上图标文件）：按「完整路径 → 路径结尾 → 唯一文件名」三级，一级一级放宽；
+ * 每一级里，一个缺口只有一个候选、一个候选也只对上一个缺口才算对上（对上不止一个 = 不猜，两边都不收，也不再往下一级放宽）。
+ * 上一级已经对上的缺口和文件不参加下一级，所以明确的完整路径不会被弱匹配盖掉；结果和挑文件的先后无关。
+ * 交回：候选下标 → 缺口下标。
+ */
+export function matchAttachments(gaps: readonly string[], picked: readonly string[]): Map<number, number> {
+  const low = (p: string): string => p.replace(/\\/g, '/').toLowerCase()
+  const name = (p: string): string => p.split('/').pop()!
+  const g = gaps.map(low), c = picked.map(low)
+  const tiers: Array<(gap: string, cand: string) => boolean> = [
+    (gap, cand) => gap === cand,
+    (gap, cand) => gap.endsWith(`/${cand}`) || cand.endsWith(`/${gap}`),
+    (gap, cand) => name(gap) === name(cand),
+  ]
+  const out = new Map<number, number>()
+  const doneGap = new Set<number>(), doneCand = new Set<number>()
+  for (const fits of tiers) {
+    const pairs: Array<[number, number]> = []
+    c.forEach((cand, ci) => { if (!doneCand.has(ci)) g.forEach((gap, gi) => { if (!doneGap.has(gi) && fits(gap, cand)) pairs.push([ci, gi]) }) })
+    const candCount = new Map<number, number>(), gapCount = new Map<number, number>()
+    for (const [ci, gi] of pairs) { candCount.set(ci, (candCount.get(ci) ?? 0) + 1); gapCount.set(gi, (gapCount.get(gi) ?? 0) + 1) }
+    for (const [ci, gi] of pairs) if (candCount.get(ci) === 1 && gapCount.get(gi) === 1) out.set(ci, gi)
+    for (const ci of candCount.keys()) doneCand.add(ci)
+    for (const gi of gapCount.keys()) doneGap.add(gi)
+  }
+  return out
+}
+
 /** 画图标的屏幕边长：地图自带的图标默认「中」20px（驾驶员 12-20 裁决，本插件显示规则，不改原件样式 scale），其余沿用点的大小档位。 */
 export const ORIGIN_DEFAULT_SIZE = 'md' as const
 

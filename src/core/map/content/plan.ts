@@ -287,7 +287,8 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView,
   }
   // 分配
   const baseOn = new Set<string>()
-  const tilePuts = new Map<string, BaseMember[]>()
+  // 每一层「这次写完之后」的底图：起点 = 现有的（图片底图 + 已挂的瓦片 / 视频），本批的图片、瓦片、视频按顺序往里放，所有入口共用 combineBlocker
+  const finalBases = new Map<string, BaseMember[]>()
   for (const l of plan.levels) if (l.base) baseOn.add(`key:${l.key}`)
   for (const put of plan.puts) {
     const what = `「${name(put.source)}」`
@@ -312,19 +313,24 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView,
       if (!images.has(d.id) && !tileBases.has(d.id)) { out.push(`${what}不是能当底图的图片、瓦片或视频`); continue }
       const s = scenes.get(put.map.id)
       if (!s || !levelsOf(s).some((x) => x._id === put.level.id)) { out.push(`${what}要当底图的层级不存在`); continue }
+      const lv = levelsOf(s).find((x) => x._id === put.level.id)!
+      const k = `id:${put.map.id}/${put.level.id}` // 层级编号只在自己的图里唯一（空白图的默认层编号都一样）
+      const now = finalBases.get(k) ?? [...(backgroundOf(lv) ? [{ name: '这一层的图片底图', reader: 'image' }] : []), ...(existing?.(put.map.id, put.level.id) ?? [])]
+      const me: BaseMember = { name: name(d.id), reader: tileBases.has(d.id) ? d.reader : 'image' }
       if (tileBases.has(d.id)) {
         // 瓦片 / 视频：只是多记一条这一层的底图用途，不换掉原来的图片底图——但画布一层只画一种，图片底图 / 视频 / 在线瓦片 / 栅格和别的叠在一起会被悄悄忽略，写入前就拒绝
-        const lv = levelsOf(s).find((x) => x._id === put.level.id)!
-        const k = `id:${put.map.id}/${put.level.id}`
-        const here: BaseMember[] = [...(backgroundOf(lv) ? [{ name: '这一层的图片底图', reader: 'image' }] : []), ...(existing?.(put.map.id, put.level.id) ?? []), ...(tilePuts.get(k) ?? [])]
-        const why = combineBlocker([...here, { name: name(d.id), reader: d.reader }])
+        const why = combineBlocker([...now, me])
         if (why) out.push(`${what}：${why}`)
-        tilePuts.set(k, [...(tilePuts.get(k) ?? []), { name: name(d.id), reader: d.reader }])
-        continue
+        finalBases.set(k, [...now, me])
+      } else {
+        // 图片：换掉这一层原来的图片底图（正常换图），但这一层已经有的瓦片 / 视频 / 本批先放的瓦片不会被换掉，要一起判断
+        if (baseOn.has(k)) out.push(`${what}：这一层已经安排了别的底图（同一层不能换两次）`)
+        baseOn.add(k)
+        const kept = now.filter((m) => m.reader !== 'image')
+        const why = combineBlocker([...kept, me])
+        if (why) out.push(`${what}：${why}`)
+        finalBases.set(k, [...kept, me])
       }
-      const k = `id:${put.map.id}/${put.level.id}` // 层级编号只在自己的图里唯一（空白图的默认层编号都一样）
-      if (baseOn.has(k)) out.push(`${what}：这一层已经安排了别的底图（同一层不能换两次）`)
-      baseOn.add(k)
       continue
     }
     // 底图又有数据项的来源（GeoPackage：栅格 + 矢量表）：底图用途之外，数据项可以另挂数据用途

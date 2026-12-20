@@ -19,7 +19,8 @@ const props = defineProps<{
   view: PlanView
   notes: Record<string, string>
   /** 读不了的文件（不会导入）：文件名 + 一句人话原因。 */
-  unreadable?: Array<{ name: string; reason: string }>
+  /** retry = 这份是「访问失败」（网络、权限、文件被挪走），重新读一遍可能就成了；格式不认识、文件不完整重读没用。由读取结果的结构决定，不看原因文字。 */
+  unreadable?: Array<{ name: string; reason: string; retry?: boolean }>
   /** 待建图 key → 同层几份并成版本后少掉的层数（2V）。 */
   merged?: Record<string, number>
   /** 展开了的普通压缩包（预览里写「压缩包 · 展开 N 份」）。 */
@@ -128,7 +129,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
 <template>
   <div class="mn-prev" data-testid="import-preview">
     <div v-if="unreadable?.length" class="mn-prev__unread" role="alert" data-testid="import-unreadable">
-      <p class="mn-prev__lead is-warn"><Icon name="warning" :size="14" />这 {{ unreadable.length }} 份读不了，不会导入：<button v-if="unreadable.some((u) => u.reason.startsWith('访问不了')) && !readOnly" class="trpg-btn trpg-btn--small" type="button" data-testid="import-unreadable-retry" @click="emit('retry')"><Icon name="arrow-clockwise" :size="14" />重试读取</button></p>
+      <p class="mn-prev__lead is-warn"><Icon name="warning" :size="14" />这 {{ unreadable.length }} 份读不了，不会导入：<button v-if="unreadable.some((u) => u.retry) && !readOnly" class="trpg-btn trpg-btn--small" type="button" data-testid="import-unreadable-retry" @click="emit('retry')"><Icon name="arrow-clockwise" :size="14" />重试读取</button></p>
       <ul><li v-for="u in unreadable" :key="u.name" class="mn-prev__row is-file" style="--d: 0"><Icon name="file" :size="14" /><span class="mn-prev__name" :title="u.name">{{ u.name }}</span><span class="mn-prev__note">{{ u.reason }}</span></li></ul>
     </div>
     <p v-for="z in archives" :key="z.path" class="mn-prev__lead" data-testid="import-archive"><Icon name="package" :size="14" />{{ z.path }}（压缩包 · 展开 {{ z.entries }} 份）</p>

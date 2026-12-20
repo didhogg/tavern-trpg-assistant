@@ -17,7 +17,7 @@ import type { Feature } from 'geojson'
 import type { MapLayer } from '../core/map/layers'
 import { tileFactOf } from '../core/map/content/facts'
 import { tileLevelFrame } from '../core/map/content/tile-place'
-import { iconPathOf } from '../core/map/icon-resolve'
+import { iconPathOf, matchAttachments } from '../core/map/icon-resolve'
 import { deleteUnreferencedBlobs } from '../core/files/blob-refs'
 import { useAppStore } from './app'
 import type { useMapImport, PlaceFileTarget } from './map-import'
@@ -496,18 +496,11 @@ export function useMapFiles(d: Deps) {
     const dir = s.entry.split('/').slice(0, -1).join('/')
     const want = [...new Set(hrefs)].map((href) => ({ href, path: iconPathOf(dir, href) }))
     const have = new Set(s.files.map((f) => f.path.toLowerCase()))
-    const base = (p: string): string => p.split('/').pop()!.toLowerCase()
     const take = new Map<string, { path: string; file: File }>()
-    for (const p of picked) {
-      const low = p.path.replace(/\\/g, '/').toLowerCase()
-      // 一层一层放宽，每一层都必须只对上一处缺口（对上两处 = 不猜，这个文件不收）
-      const tiers = [
-        want.filter((w) => w.path.toLowerCase() === low),
-        want.filter((w) => w.path.toLowerCase().endsWith(`/${low}`) || low.endsWith(`/${w.path.toLowerCase()}`)),
-        want.filter((w) => base(w.path) === base(low)),
-      ]
-      const hit = tiers.find((t) => t.length > 0)?.length === 1 ? tiers.find((t) => t.length > 0)![0] : undefined
-      if (hit && !have.has(hit.path.toLowerCase())) take.set(hit.path, { path: hit.path, file: p.file })
+    // 对法见 matchAttachments：三级各自验证缺口和候选都只对上一个，和挑文件的先后无关
+    for (const [pi, wi] of matchAttachments(want.map((w) => w.path), picked.map((p) => p.path))) {
+      const w = want[wi]
+      if (!have.has(w.path.toLowerCase())) take.set(w.path, { path: w.path, file: picked[pi].file })
     }
     const left = (): string[] => want.filter((w) => !have.has(w.path.toLowerCase()) && !take.has(w.path)).map((w) => w.href)
     if (!take.size) return { added: 0, stillMissing: left() }

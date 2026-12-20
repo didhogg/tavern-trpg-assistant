@@ -170,6 +170,45 @@ describe('同批新建的地图树和层级', () => {
   })
 })
 
+describe('同一层的底图按最终状态汇总：图片、瓦片、视频共用 combineBlocker，和放的先后无关', () => {
+  const tiles = (id: string, reader = 'pmtiles'): SourceDoc => doc(id, reader, `${id}.${reader === 'video' ? 'mp4' : 'pmtiles'}`)
+  const a2 = (): ImportAnalysis => {
+    const a = analysis()
+    const extra = [tiles('PM'), tiles('PN'), tiles('VD', 'video')]
+    const L: Record<string, LoadedSource> = { ...a.loaded }
+    for (const d of extra) L[d.id] = loaded([item('tiles', 'tiles', 'base')])
+    const st = (d: SourceDoc) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: { ok: true as const }, items: L[d.id]!.items.map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
+    return { ...a, docs: [...a.docs, ...extra], states: [...a.states, ...extra.map(st)], loaded: L, files: [...a.files, ...extra.flatMap((d) => d.files)] }
+  }
+  const put = (source: string) => ({ source, as: 'base' as const, map: { id: 'S0' }, level: { id: 'LV0' } })
+  const check = (ids: string[], existing?: Parameters<typeof validatePlan>[3], v = view) => validatePlan(a2(), { atlases: [], maps: [], levels: [], puts: ids.map(put) }, v, existing).join('；')
+  it('同批先放图片、再放 PMTiles：拒绝；先放 PMTiles、再放图片：也拒绝', () => {
+    expect(check(['IA', 'PM'])).toContain('一层只能放它一份')
+    expect(check(['PM', 'IA'])).toContain('一层只能放它一份')
+  })
+  it('同批的视频和 PMTiles、视频和图片也拒绝', () => {
+    expect(check(['VD', 'PM'])).toContain('一层只能放它一份')
+    expect(check(['PM', 'VD'])).toContain('一层只能放它一份')
+    expect(check(['IA', 'VD'])).toContain('一层只能放它一份')
+  })
+  it('合法：几份离线瓦片包叠在一层；单独一张图片；单独一份瓦片', () => {
+    expect(check(['PM', 'PN'])).toBe('')
+    expect(check(['IA'])).toBe('')
+    expect(check(['PM'])).toBe('')
+  })
+  it('已有底图：这一层已有图片底图时，加瓦片拒绝；换成另一张图片是正常换图', () => {
+    const withImage = readMap({ folders: [atlasFolder('AT1', '既有')], scenes: [{ _id: 'S0', name: '旧图', folder: 'AT1', levels: [{ _id: 'LV0', name: '一层', background: { src: 'old.png' } }], flags: {} }] }).view
+    expect(check(['PM'], undefined, withImage)).toContain('一层只能放它一份')
+    expect(check(['IA'], undefined, withImage)).toBe('')
+  })
+  it('已有瓦片包：再放图片拒绝（图片不会换掉瓦片），再放瓦片包可以', () => {
+    const existing = () => [{ name: '旧瓦片', reader: 'pmtiles' }]
+    expect(check(['IA'], existing)).toContain('一层只能放它一份')
+    expect(check(['PM'], existing)).toBe('')
+    expect(check(['VD'], existing)).toContain('一层只能放它一份')
+  })
+})
+
 import { putSources, readSources } from '../../src/core/map/sources/records'
 describe('来源的去处（12-15：日志原件进笔记库）', () => {
   it('只进笔记库的来源能存、能读回；一个去处都没有的不许存', () => {

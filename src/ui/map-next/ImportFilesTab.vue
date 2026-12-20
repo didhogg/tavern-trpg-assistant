@@ -221,9 +221,9 @@ function onMove(source: string, to: { kind: 'map'; map: Ref } | { kind: 'atlas' 
 
 /** 读不了的文件（不会导入）：读不到字节的、读取器读到一半失败的、拒收的压缩包 / 不能拆的存档备份；每份写一句人话原因，不写术语。原因文字只用来显示，能不能导入由读取结果的结构决定。 */
 const plain = (reason: string): string => (/不完整|截断|unexpected end|EOF|truncat/i.test(reason) ? '文件不完整，读到一半就结束了' : /密码|权限|permission|encrypt|denied/i.test(reason) ? '打不开：需要密码或权限' : /格式|format|no reader|不认识|unsupported/i.test(reason) ? '不认识的格式' : /网址|http|network|fetch|地址/i.test(reason) ? '访问不了，网址读不到' : '没能读出内容')
-const unreadable = computed(() => [
+const unreadable = computed((): Array<{ name: string; reason: string; retry?: boolean }> => [
   ...refused.value,
-  ...(analysis.value?.unreadable ?? []).map((u) => ({ name: u.path.split('/').pop() ?? u.path, reason: '访问不了：读不到这个文件' })),
+  ...(analysis.value?.unreadable ?? []).map((u) => ({ name: u.path.split('/').pop() ?? u.path, reason: '访问不了：读不到这个文件', retry: true })),
   ...(analysis.value ? placementOf(analysis.value).failed.map((u) => ({ name: analysis.value!.docs.find((d) => d.id === u.source)?.name ?? u.source, reason: plain(u.reason) })) : []),
 ])
 /** 放到…：进「放到哪」选择页；选好后改内存里的计划（非法落点把原因交回选择页红字显示）。 */
@@ -358,7 +358,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
 
     <template v-else>
       <div v-if="!analysis && unreadable.length" class="mn-prev__unread" role="alert" data-testid="import-unreadable">
-        <p class="mn-prev__lead is-warn"><Icon name="warning" :size="14" />这 {{ unreadable.length }} 份读不了，不会导入：<button v-if="unreadable.some((u) => u.reason.startsWith('访问不了')) && !map.readOnly && !busy" class="trpg-btn trpg-btn--small" type="button" data-testid="import-unreadable-retry" @click="retryRead"><Icon name="arrow-clockwise" :size="14" />重试读取</button></p>
+        <p class="mn-prev__lead is-warn"><Icon name="warning" :size="14" />这 {{ unreadable.length }} 份读不了，不会导入：<button v-if="unreadable.some((u) => u.retry) && !map.readOnly && !busy" class="trpg-btn trpg-btn--small" type="button" data-testid="import-unreadable-retry" @click="retryRead"><Icon name="arrow-clockwise" :size="14" />重试读取</button></p>
         <ul><li v-for="u in unreadable" :key="u.name" class="mn-prev__row is-file" style="--d: 0"><Icon name="file" :size="14" /><span class="mn-prev__name" :title="u.name">{{ u.name }}</span><span class="mn-prev__note">{{ u.reason }}</span></li></ul>
       </div>
       <section v-for="(b, i) in pkgs" :key="b.file.name + i" class="mn-blk" :class="{ 'is-framed': mixed || pkgs.length > 1 }" :data-testid="`import-block-pkg`">
