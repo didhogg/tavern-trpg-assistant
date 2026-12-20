@@ -73,6 +73,8 @@ let unbindWheel: (() => void) | null = null
 let ro: ResizeObserver | undefined
 let home: { bounds: L.LatLngBounds; margin: number } | null = null
 let viewSet = false
+/** 用户自己动过镜头（拖、滚轮、点放大缩小、跳转）：没动过时，容器大小变了（侧栏收放）就重新适应窗口，不然图会偏到一边。 */
+let userTouched = false
 /** 每次开始取图 +1；晚到的旧响应看到编号不对就丢弃（快切别的图时不能覆盖新图）。 */
 let token = 0
 const tip = L.tooltip({ className: 'mn-tip', direction: 'top', offset: [0, -8], opacity: 1 })
@@ -99,10 +101,12 @@ function saveCamera(): void {
   }, 250)
 }
 function fit(animate = true): void { if (lf && home) lf.fitBounds(home.bounds, { padding: [home.margin, home.margin], animate }) }
-function zoomIn(): void { lf?.zoomIn(0.5) }
-function zoomOut(): void { lf?.zoomOut(0.5) }
+function zoomIn(): void { userTouched = true; lf?.zoomIn(0.5) }
+function zoomOut(): void { userTouched = true; lf?.zoomOut(0.5) }
 defineExpose({ zoomIn, zoomOut, fit })
 
+/** 版面还在变（侧栏刚收放、弹窗刚关）时适应窗口会偏：没动过镜头的话，等一下再适应一次。 */
+function refitSoon(): void { for (const ms of [120, 600]) setTimeout(() => { if (lf && !userTouched && home) fit(false) }, ms) }
 function setPhase(p: Phase): void {
   phase.value = p; emit('phase', p)
   // 读底图失败的层记到导航里：左栏树的 [!] 小窗据此说明原因（只有看过的层才知道）
@@ -113,8 +117,9 @@ function setPhase(p: Phase): void {
 /** 定下「适应窗口」的范围、缩放上下限；第一次（或没有要保留的视角）时恢复上次镜头或适应窗口；切层 keep = 保持中心和缩放。 */
 function setHome(bounds: L.LatLngBounds, margin: number, keep: boolean, range?: (fitZoom: number) => { min: number; max: number }): void {
   if (!lf) return
-  lf.invalidateSize({ animate: false }) // 先让地图认到容器真实尺寸，再算适应窗口
+  lf.invalidateSize({ animate: false, pan: false }) // 先让地图认到容器真实尺寸，再算适应窗口
   home = { bounds, margin }
+  if (!(keep && viewSet)) userTouched = false
   const fz = lf.getBoundsZoom(bounds, false, L.point(margin * 2, margin * 2))
   const r = range?.(fz)
   lf.setMinZoom(r ? r.min : fz - 3)
@@ -122,7 +127,7 @@ function setHome(bounds: L.LatLngBounds, margin: number, keep: boolean, range?: 
   lf.setMaxBounds(bounds.pad(1))
   if (!(keep && viewSet)) {
     const cam = map.local?.cameras[sceneId.value]
-    if (cam && Number.isFinite(cam.zoom)) lf.setView(toLL(cam.x, cam.y), clamp(cam.zoom), { animate: false })
+    if (cam && Number.isFinite(cam.zoom)) { lf.setView(toLL(cam.x, cam.y), clamp(cam.zoom), { animate: false }); userTouched = true } // 恢复上次镜头：不再自动适应窗口
     else fit(false)
     viewSet = true
   }
@@ -289,6 +294,7 @@ async function loadRaster(s: NonNullable<ReturnType<typeof rasterSourceNow>>, ke
     notice.value = mode.kind === 'gray' && mode.note ? mode.note : ''
     setPhase('ready')
     setHome(L.latLngBounds([-h, 0], [0, w]), MARGIN, keep)
+    refitSoon()
     drawVector()
   } catch (e) {
     if (mine !== token) return
@@ -345,6 +351,7 @@ async function loadVideo(s: ReturnType<typeof videoBasesNow>[number], keep: bool
     overlayOn.value = true
     setPhase('ready')
     setHome(b, MARGIN, keep)
+    refitSoon()
     drawVector()
     applyVideoMode()
   } catch (e) {
@@ -406,6 +413,7 @@ async function loadTiles(bases: ReturnType<typeof tileBasesNow>, keep: boolean, 
     // 缩放：缩小最多到整张图刚好放进画布；放大最多比最清晰的一级再大 2 级（设计 §4.6.1，具体级数实测后记在登记里）
     const nativeMax = tileLayers.maxNative - frame.zRef
     setHome(bounds, MARGIN, keep, (fz) => ({ min: fz, max: Math.max(fz, nativeMax + 2) }))
+    refitSoon()
     tileLayers.refresh()
     const report = (): void => { const c = tileLayers?.counters(); const el = rootEl.value; if (c && el) { el.dataset.tilesShown = String(c.shown); el.dataset.tilesFailed = String(c.failed); el.dataset.tilesError = c.lastError } }
     lf!.on('moveend', report); setTimeout(report, 1500)
@@ -462,6 +470,7 @@ function bindWheel(m: L.Map, el: HTMLElement): void {
   let delta = 0, at: L.Point | null = null, frame = 0
   const onWheel = (e: WheelEvent): void => {
     e.preventDefault()
+    userTouched = true
     delta += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 10 : 1)
     at = m.mouseEventToContainerPoint(e)
     if (frame) return
@@ -488,8 +497,9 @@ onMounted(() => {
   lf.on('zoom', report)
   // 连续缩放时每一帧都有 zoomend：疏点重画合并到「停手 120ms 后」一次，不在每帧重建几千个点
   lf.on('zoomend', () => { if (map.featureItems.markers.length <= THIN_OVER && map.featureItems.markers.length < CLUSTER_MIN) return; clearTimeout(dotsTimer); dotsTimer = setTimeout(drawDots, 120) })
-  lf.on('moveend zoomend', () => { report(); saveCamera() })
-  ro = new ResizeObserver(() => { lf?.invalidateSize({ animate: false }); report() })
+  lf.on('moveend zoomend', () => { report(); saveCamera(); if (rootEl.value && lf) { const c = lf.getCenter(); rootEl.value.dataset.view = `${Math.round(c.lng * 10) / 10},${Math.round(-c.lat * 10) / 10},${Math.round(lf.getZoom() * 100) / 100}` } })
+  lf.on('dragstart', () => { userTouched = true })
+  ro = new ResizeObserver(() => { lf?.invalidateSize({ animate: false, pan: !!userTouched }); if (!userTouched && home && viewSet) fit(false); report() })
   ro.observe(host.value)
   void load()
 })
@@ -511,7 +521,7 @@ watch(() => map.selected?.kind === 'tile' ? map.selected.id : null, (id) => scen
 watch(() => map.local?.sight, () => syncSceneTiles()) // 全知 / 限知切换：作者隐藏的图块立刻出现 / 消失（不闪现）
 // 历史：离开前读当前镜头；同一张图内后退 / 前进恢复镜头；顶栏搜索选中后居中
 const readCamera = (): { x: number; y: number; zoom: number } | null => { if (!lf || !viewSet) return null; const c = lf.getCenter(); return { x: Math.round(c.lng * 100) / 100, y: Math.round(-c.lat * 100) / 100, zoom: Math.round(lf.getZoom() * 1000) / 1000 } }
-watch(() => nav.cameraRequest?.n, () => { const r = nav.cameraRequest; if (lf && r && Number.isFinite(r.zoom)) lf.setView(toLL(r.x, r.y), clamp(r.zoom), { animate: false }) })
+watch(() => nav.cameraRequest?.n, () => { const r = nav.cameraRequest; if (lf && r && Number.isFinite(r.zoom)) userTouched = true; if (lf && r && Number.isFinite(r.zoom)) lf.setView(toLL(r.x, r.y), clamp(r.zoom), { animate: false }) })
 watch(() => nav.retryN, () => { if (phase.value === 'net-failed') void load() })
 function takeFocus(): void {
   const f = nav.pendingFocus

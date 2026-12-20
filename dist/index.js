@@ -96248,6 +96248,11 @@ var t4e = (e) => /^ref:[^|]+\|[^|]+\|.+/.test(e), $L = (e) => t4e(e) || Tg(e), e
 		remove: i
 	};
 }), r4e = {
+	crosshair: "<path d=\"M232,120h-8.34A96.14,96.14,0,0,0,136,32.34V24a8,8,0,0,0-16,0v8.34A96.14,96.14,0,0,0,32.34,120H24a8,8,0,0,0,0,16h8.34A96.14,96.14,0,0,0,120,223.66V232a8,8,0,0,0,16,0v-8.34A96.14,96.14,0,0,0,223.66,136H232a8,8,0,0,0,0-16Zm-96,87.6V200a8,8,0,0,0-16,0v7.6A80.15,80.15,0,0,1,48.4,136H56a8,8,0,0,0,0-16H48.4A80.15,80.15,0,0,1,120,48.4V56a8,8,0,0,0,16,0V48.4A80.15,80.15,0,0,1,207.6,120H200a8,8,0,0,0,0,16h7.6A80.15,80.15,0,0,1,136,207.6ZM128,88a40,40,0,1,0,40,40A40,40,0,0,0,128,88Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,152Z\"/>",
+	pause: "<path d=\"M200,32H160a16,16,0,0,0-16,16V208a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm0,176H160V48h40ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Zm0,176H56V48H96Z\"/>",
+	repeat: "<path d=\"M24,128A72.08,72.08,0,0,1,96,56H204.69L194.34,45.66a8,8,0,0,1,11.32-11.32l24,24a8,8,0,0,1,0,11.32l-24,24a8,8,0,0,1-11.32-11.32L204.69,72H96a56.06,56.06,0,0,0-56,56,8,8,0,0,1-16,0Zm200-8a8,8,0,0,0-8,8,56.06,56.06,0,0,1-56,56H51.31l10.35-10.34a8,8,0,0,0-11.32-11.32l-24,24a8,8,0,0,0,0,11.32l24,24a8,8,0,0,0,11.32-11.32L51.31,200H160a72.08,72.08,0,0,0,72-72A8,8,0,0,0,224,120Z\"/>",
+	"speaker-high": "<path d=\"M155.51,24.81a8,8,0,0,0-8.42.88L77.25,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H77.25l69.84,54.31A8,8,0,0,0,160,224V32A8,8,0,0,0,155.51,24.81ZM32,96H72v64H32ZM144,207.64,88,164.09V91.91l56-43.55Zm54-106.08a40,40,0,0,1,0,52.88,8,8,0,0,1-12-10.58,24,24,0,0,0,0-31.72,8,8,0,0,1,12-10.58ZM248,128a79.9,79.9,0,0,1-20.37,53.34,8,8,0,0,1-11.92-10.67,64,64,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67A79.83,79.83,0,0,1,248,128Z\"/>",
+	"speaker-slash": "<path d=\"M53.92,34.62A8,8,0,1,0,42.08,45.38L73.55,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H77.25l69.84,54.31A8,8,0,0,0,160,224V175.09l42.08,46.29a8,8,0,1,0,11.84-10.76ZM32,96H72v64H32ZM144,207.64,88,164.09V95.89l56,61.6Zm42-63.77a24,24,0,0,0,0-31.72,8,8,0,1,1,12-10.57,40,40,0,0,1,0,52.88,8,8,0,0,1-12-10.59Zm-80.16-76a8,8,0,0,1,1.4-11.23l39.85-31A8,8,0,0,1,160,32v74.83a8,8,0,0,1-16,0V48.36l-26.94,21A8,8,0,0,1,105.84,67.91ZM248,128a79.9,79.9,0,0,1-20.37,53.34,8,8,0,0,1-11.92-10.67,64,64,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67A79.83,79.83,0,0,1,248,128Z\"/>",
 	cursor: "<path d=\"M168,132.69,214.08,115l.33-.13A16,16,0,0,0,213,85.07L52.92,32.8A15.95,15.95,0,0,0,32.8,52.92L85.07,213a15.82,15.82,0,0,0,14.41,11l.78,0a15.84,15.84,0,0,0,14.61-9.59l.13-.33L132.69,168,184,219.31a16,16,0,0,0,22.63,0l12.68-12.68a16,16,0,0,0,0-22.63ZM195.31,208,144,156.69a16,16,0,0,0-26,4.93c0,.11-.09.22-.13.32l-17.65,46L48,48l159.85,52.2-45.95,17.64-.32.13a16,16,0,0,0-4.93,26h0L208,195.31Z\"/>",
 	wrench: "<path d=\"M226.76,69a8,8,0,0,0-12.84-2.88l-40.3,37.19-17.23-3.7-3.7-17.23,37.19-40.3A8,8,0,0,0,187,29.24,72,72,0,0,0,88,96,72.34,72.34,0,0,0,94,124.94L33.79,177c-.15.12-.29.26-.43.39a32,32,0,0,0,45.26,45.26c.13-.13.27-.28.39-.42L131.06,162A72,72,0,0,0,232,96,71.56,71.56,0,0,0,226.76,69ZM160,152a56.14,56.14,0,0,1-27.07-7,8,8,0,0,0-9.92,1.77L67.11,211.51a16,16,0,0,1-22.62-22.62L109.18,133a8,8,0,0,0,1.77-9.93,56,56,0,0,1,58.36-82.31l-31.2,33.81a8,8,0,0,0-1.94,7.1L141.83,108a8,8,0,0,0,6.14,6.14l26.35,5.66a8,8,0,0,0,7.1-1.94l33.81-31.2A56.06,56.06,0,0,1,160,152Z\"/>",
 	"arrow-left": "<path d=\"M224,128a8,8,0,0,1-8,8H59.31l58.35,58.34a8,8,0,0,1-11.32,11.32l-72-72a8,8,0,0,1,0-11.32l72-72a8,8,0,0,1,11.32,11.32L59.31,120H216A8,8,0,0,1,224,128Z\"/>",
@@ -206166,88 +206171,96 @@ var OQn = [
 	},
 	emits: ["zoom", "phase"],
 	setup(e, { expose: t, emit: n }) {
-		let r = e, i = n, a = SX(), o = BT(), s = F5(), c = /* @__PURE__ */ z(null), l = /* @__PURE__ */ z(null), u = null, d = null, f = /* @__PURE__ */ z("loading"), p = /* @__PURE__ */ z(!1), m = /* @__PURE__ */ z(!1), h = /* @__PURE__ */ z([]), g = null, _ = null, v = null, y = null, b = null, x = null, S = null, C, w = /* @__PURE__ */ z(""), T = null, E = null, D = "", O, k = /* @__PURE__ */ z(""), A = null, j = /* @__PURE__ */ z(null), M, ee, te, N, ne = null, re, P = null, ie = !1, F = 0, ae = E7.default.tooltip({
+		let r = e, i = n, a = SX(), o = BT(), s = F5(), c = /* @__PURE__ */ z(null), l = /* @__PURE__ */ z(null), u = null, d = null, f = /* @__PURE__ */ z("loading"), p = /* @__PURE__ */ z(!1), m = /* @__PURE__ */ z(!1), h = /* @__PURE__ */ z([]), g = null, _ = null, v = null, y = null, b = null, x = null, S = null, C, w = /* @__PURE__ */ z(""), T = null, E = null, D = "", O, k = /* @__PURE__ */ z(""), A = null, j = /* @__PURE__ */ z(null), M, ee, te, N, ne = null, re, P = null, ie = !1, F = !1, ae = 0, oe = E7.default.tooltip({
 			className: "mn-tip",
 			direction: "top",
 			offset: [0, -8],
 			opacity: 1
-		}), oe = Q(() => r.scene._id), se = Q(() => ({
+		}), se = Q(() => r.scene._id), ce = Q(() => ({
 			w: r.scene.width ?? 0,
 			h: r.scene.height ?? 0
-		})), ce = Q(() => a.sceneLayers.reduce((e, t) => e + t.features.length, 0)), le = Q(() => {
+		})), le = Q(() => a.sceneLayers.reduce((e, t) => e + t.features.length, 0)), ue = Q(() => {
 			let e = a.featureItems;
 			return e.regions.length + e.streets.length + e.markers.length > 0;
-		}), ue = (e, t) => [-t, e], de = (e) => g ? Math.min(g.getMaxZoom(), Math.max(g.getMinZoom(), e)) : e;
-		function fe() {
+		}), de = (e, t) => [-t, e], fe = (e) => g ? Math.min(g.getMaxZoom(), Math.max(g.getMinZoom(), e)) : e;
+		function pe() {
 			g && i("zoom", {
 				factor: 2 ** g.getZoom(),
 				canIn: g.getZoom() < g.getMaxZoom() - 1e-6,
 				canOut: g.getZoom() > g.getMinZoom() + 1e-6
 			});
 		}
-		function pe() {
+		function me() {
 			g && ie && (clearTimeout(ee), ee = setTimeout(() => {
 				let e = g.getCenter(), t = a.local;
-				t && (t.cameras[oe.value] = {
+				t && (t.cameras[se.value] = {
 					x: Math.round(e.lng * 100) / 100,
 					y: Math.round(-e.lat * 100) / 100,
 					zoom: Math.round(g.getZoom() * 1e3) / 1e3
 				});
 			}, 250));
 		}
-		function me(e = !0) {
+		function he(e = !0) {
 			g && P && g.fitBounds(P.bounds, {
 				padding: [P.margin, P.margin],
 				animate: e
 			});
 		}
-		function he() {
-			g?.zoomIn(.5);
-		}
 		function ge() {
-			g?.zoomOut(.5);
+			F = !0, g?.zoomIn(.5);
+		}
+		function _e() {
+			F = !0, g?.zoomOut(.5);
 		}
 		t({
-			zoomIn: he,
-			zoomOut: ge,
-			fit: me
+			zoomIn: ge,
+			zoomOut: _e,
+			fit: he
 		});
-		function _e(e) {
+		function ve() {
+			for (let e of [120, 600]) setTimeout(() => {
+				g && !F && P && he(!1);
+			}, e);
+		}
+		function ye(e) {
 			f.value = e, i("phase", e), e === "file-missing" || e === "net-failed" ? s.setFailure(r.scene._id, r.level._id, e) : (e === "ready" || e === "unsupported") && s.setFailure(r.scene._id, r.level._id, null);
 		}
-		function ve(e, t, n, r) {
+		function be(e, t, n, r) {
 			if (!g) return;
-			g.invalidateSize({ animate: !1 }), P = {
+			g.invalidateSize({
+				animate: !1,
+				pan: !1
+			}), P = {
 				bounds: e,
 				margin: t
-			};
+			}, n && ie || (F = !1);
 			let i = g.getBoundsZoom(e, !1, E7.default.point(t * 2, t * 2)), o = r?.(i);
 			if (g.setMinZoom(o ? o.min : i - 3), g.setMaxZoom(o ? o.max : i + 7), g.setMaxBounds(e.pad(1)), !(n && ie)) {
-				let e = a.local?.cameras[oe.value];
-				e && Number.isFinite(e.zoom) ? g.setView(ue(e.x, e.y), de(e.zoom), { animate: !1 }) : me(!1), ie = !0;
+				let e = a.local?.cameras[se.value];
+				e && Number.isFinite(e.zoom) ? (g.setView(de(e.x, e.y), fe(e.zoom), { animate: !1 }), F = !0) : he(!1), ie = !0;
 			}
-			fe(), Ge();
+			pe(), qe();
 		}
-		function ye(e, t) {
+		function xe(e, t) {
 			let n = e.options.weight ?? 1, r;
 			e.on("mouseover", (i) => {
 				clearTimeout(r), r = setTimeout(() => e.setStyle({ weight: n + 1.5 }), 80), t && (clearTimeout(te), te = setTimeout(() => {
 					let e = document.createElement("span");
-					e.textContent = t, ae.setLatLng(i.latlng).setContent(e), g && ae.addTo(g);
+					e.textContent = t, oe.setLatLng(i.latlng).setContent(e), g && oe.addTo(g);
 				}, 180));
 			}), e.on("mouseout", () => {
-				clearTimeout(r), e.setStyle({ weight: n }), clearTimeout(te), ae.remove();
+				clearTimeout(r), e.setStyle({ weight: n }), clearTimeout(te), oe.remove();
 			});
 		}
-		let be = null, xe = null, Se = nQn((e) => o.svc().assets.url(e), () => Ce());
-		function Ce() {
+		let Se = null, Ce = null, we = nQn((e) => o.svc().assets.url(e), () => Te());
+		function Te() {
 			if (!g) return;
 			y?.remove();
 			let e = a.featureItems, t = x5(a.sceneLayers);
-			xe?.remove(), xe = null;
+			Ce?.remove(), Ce = null;
 			let n, r = [];
 			if (e.markers.length >= UQn) {
-				be?.src !== e.markers && (be = {
+				Se?.src !== e.markers && (Se = {
 					src: e.markers,
 					idx: bZn(e.markers.map((e, t) => ({
 						id: String(t),
@@ -206255,11 +206268,11 @@ var OQn = [
 						y: e.y,
 						rank: +!e.icon
 					})), {
-						width: se.value.w,
-						height: se.value.h
+						width: ce.value.w,
+						height: ce.value.h
 					})
 				});
-				let t = be.idx.at({
+				let t = Se.idx.at({
 					minX: -Infinity,
 					minY: -Infinity,
 					maxX: Infinity,
@@ -206274,10 +206287,10 @@ var OQn = [
 				}] : []);
 			} else n = iRn(e.markers, 2 ** g.getZoom());
 			if (r.length) {
-				xe = E7.default.layerGroup().addTo(g);
-				let e = be.idx;
+				Ce = E7.default.layerGroup().addTo(g);
+				let e = Se.idx;
 				for (let t of r) {
-					let n = Math.min(44, 22 + Math.log10(t.count) * 10), r = E7.default.marker(ue(t.x, t.y), {
+					let n = Math.min(44, 22 + Math.log10(t.count) * 10), r = E7.default.marker(de(t.x, t.y), {
 						icon: E7.default.divIcon({
 							className: "mn-cluster",
 							html: `<span>${t.count}</span>`,
@@ -206286,31 +206299,31 @@ var OQn = [
 						keyboard: !1,
 						title: t.rep ? `${t.count} 个地点（含「${t.rep}」），点一下放大` : `${t.count} 个地点，点一下放大`
 					});
-					r.on("click", () => g?.setView(ue(t.x, t.y), Math.min(g.getMaxZoom(), e.expansionZoom(t.key) + .25), { animate: !0 })), xe.addLayer(r);
+					r.on("click", () => g?.setView(de(t.x, t.y), Math.min(g.getMaxZoom(), e.expansionZoom(t.key) + .25), { animate: !0 })), Ce.addLayer(r);
 				}
 			}
 			y = E7.default.layerGroup().addTo(g);
 			for (let e of n) {
-				let n = t.get(e.layerId) ?? "#8A3529", r = e.icon ? Se.get(e.icon) : null;
+				let n = t.get(e.layerId) ?? "#8A3529", r = e.icon ? we.get(e.icon) : null;
 				if (e.icon && r) {
-					let t = Lw(e.style, e.iconLevel), i = E7.default.circleMarker(ue(e.x, e.y), {
+					let t = Lw(e.style, e.iconLevel), i = E7.default.circleMarker(de(e.x, e.y), {
 						...E5(n, e.style, e.opacity),
 						radius: Fje(t),
 						opacity: 0,
 						fillOpacity: 0,
 						stroke: !1
 					});
-					ye(i, e.name), y.addLayer(i), y.addLayer(rQn(ue(e.x, e.y), e.icon, r, t, e.style?.color ?? n, e.opacity));
+					xe(i, e.name), y.addLayer(i), y.addLayer(rQn(de(e.x, e.y), e.icon, r, t, e.style?.color ?? n, e.opacity));
 					continue;
 				}
-				let i = E7.default.circleMarker(ue(e.x, e.y), E5(n, e.style, e.opacity));
-				ye(i, e.name), y.addLayer(i);
+				let i = E7.default.circleMarker(de(e.x, e.y), E5(n, e.style, e.opacity));
+				xe(i, e.name), y.addLayer(i);
 			}
 		}
-		function we() {
+		function Ee() {
 			if (!g) return;
 			let e = a.local?.sight === "limited", t = fK(r.scene), n = `${r.scene._id}|${r.level._id}|${e}|${t.map((e) => `${e.id}:${e.src}`).join(",")}`;
-			if (n === D && E || (Te(), D = n, !t.length)) return;
+			if (n === D && E || (De(), D = n, !t.length)) return;
 			E = WZn(g, t, {
 				level: r.level._id,
 				limited: e,
@@ -206322,30 +206335,30 @@ var OQn = [
 				E === i && i.missing.length && (k.value = `这个场景有 ${i.missing.length} 张图块贴图读不到，其余照常显示。`);
 			}, 1500);
 		}
-		function Te() {
+		function De() {
 			clearTimeout(O), E?.destroy(), E = null, D = "";
 		}
-		function Ee() {
+		function Oe() {
 			if (!g) return;
-			we(), v?.remove();
+			Ee(), v?.remove();
 			let e = a.featureItems, t = x5(a.sceneLayers);
 			v = E7.default.layerGroup().addTo(g);
 			for (let n of e.regions) {
-				let e = t.get(n.layerId) ?? "#8A3529", r = aRn(n.geometry).map((e) => e.map((e) => e.map(([e, t]) => ue(e, t))));
+				let e = t.get(n.layerId) ?? "#8A3529", r = aRn(n.geometry).map((e) => e.map((e) => e.map(([e, t]) => de(e, t))));
 				if (!r.length) continue;
 				let i = E7.default.polygon(r, {
 					...cRn(e, n.style),
 					fillRule: "evenodd"
 				});
-				ye(i, n.name), v.addLayer(i);
+				xe(i, n.name), v.addLayer(i);
 			}
 			for (let n of e.streets) {
-				let e = t.get(n.layerId) ?? "#8A3529", r = E7.default.polyline(n.points.map(([e, t]) => ue(e, t)), sRn(e, n.style, n.opacity));
-				ye(r, n.name), v.addLayer(r);
+				let e = t.get(n.layerId) ?? "#8A3529", r = E7.default.polyline(n.points.map(([e, t]) => de(e, t)), sRn(e, n.style, n.opacity));
+				xe(r, n.name), v.addLayer(r);
 			}
-			Ce();
+			Te();
 		}
-		function De(e) {
+		function ke(e) {
 			let t = ob(r.level).kind;
 			_?.remove(), _ = null, m.value = !1;
 			let n = nRn(a.featureItems), i = n ? [] : fK(r.scene);
@@ -206353,39 +206366,39 @@ var OQn = [
 				let t = dK(r.scene), n = E7.default.latLngBounds([-Math.max(t.height, 1), 0], [0, Math.max(t.width, 1)]);
 				t.width > 0 && t.height > 0 || (n = E7.default.latLngBounds([0, 0], [0, 0]));
 				for (let e of i) n.extend([[-e.y, e.x], [-(e.y + e.height), e.x + e.width]]);
-				_e("ready"), ve(n, f9, e), Ee();
+				ye("ready"), be(n, f9, e), Oe();
 				return;
 			}
 			if (!n) {
-				_e(t === "canvas" ? "ready" : "unsupported");
+				ye(t === "canvas" ? "ready" : "unsupported");
 				return;
 			}
 			let o = rRn(n);
-			_e("ready"), ve(E7.default.latLngBounds([-o.maxY, o.minX], [-o.minY, o.maxX]), 0, e), Ee();
+			ye("ready"), be(E7.default.latLngBounds([-o.maxY, o.minX], [-o.minY, o.maxX]), 0, e), Oe();
 		}
-		async function Oe(e, t, n, r) {
+		async function Ae(e, t, n, r) {
 			if (!g) return;
 			_?.remove();
 			let i = E7.default.latLngBounds([-n, 0], [0, t]);
 			_ = E7.default.imageOverlay(e, i, {
 				interactive: !1,
 				pane: "mn-base"
-			}).addTo(g), m.value = !0, ve(i, f9, r), Ee();
+			}).addTo(g), m.value = !0, be(i, f9, r), Oe();
 		}
-		let ke = () => a.basesOn(oe.value, r.level._id).filter((e) => RS.find((t) => t.id === e.reader)?.baseAs === "tiles"), Ae = () => a.basesOn(oe.value, r.level._id).filter((e) => RS.find((t) => t.id === e.reader)?.baseAs === "video"), je = () => a.basesOn(oe.value, r.level._id).find((e) => Mke(e.reader) === "raster");
-		function Me() {
+		let je = () => a.basesOn(se.value, r.level._id).filter((e) => RS.find((t) => t.id === e.reader)?.baseAs === "tiles"), Me = () => a.basesOn(se.value, r.level._id).filter((e) => RS.find((t) => t.id === e.reader)?.baseAs === "video"), Ne = () => a.basesOn(se.value, r.level._id).find((e) => Mke(e.reader) === "raster");
+		function Pe() {
 			T?.destroy(), T = null, k.value = "";
 		}
-		async function Ne(e, t, n) {
-			_?.remove(), _ = null, m.value = !1, _e("loading"), M = setTimeout(() => {
-				n === F && (p.value = !0);
+		async function Fe(e, t, n) {
+			_?.remove(), _ = null, m.value = !1, ye("loading"), M = setTimeout(() => {
+				n === ae && (p.value = !0);
 			}, 300);
 			try {
 				let r = await a.rasterBandInfo(e.id);
-				if (n !== F) return;
+				if (n !== ae) return;
 				let i = GZn(r.bands), [o, s] = r.size;
 				if (clearTimeout(M), p.value = !1, !i || !o || !s) {
-					h.value = ["这张影像的波段读不出来"], _e("unsupported");
+					h.value = ["这张影像的波段读不出来"], ye("unsupported");
 					return;
 				}
 				let c = await YZn(g, {
@@ -206395,20 +206408,20 @@ var OQn = [
 					pane: "mn-base",
 					render: (t, n, r, i) => a.rasterRenderTile(e.id, t, n, r, i)
 				});
-				if (n !== F) {
+				if (n !== ae) {
 					c.destroy();
 					return;
 				}
-				T = c, m.value = !0, k.value = i.kind === "gray" && i.note ? i.note : "", _e("ready"), ve(E7.default.latLngBounds([-s, 0], [0, o]), f9, t), Ee();
+				T = c, m.value = !0, k.value = i.kind === "gray" && i.note ? i.note : "", ye("ready"), be(E7.default.latLngBounds([-s, 0], [0, o]), f9, t), ve(), Oe();
 			} catch (e) {
-				if (n !== F) return;
-				clearTimeout(M), p.value = !1, h.value = [e instanceof Error ? e.message : String(e)], _e("net-failed");
+				if (n !== ae) return;
+				clearTimeout(M), p.value = !1, h.value = [e instanceof Error ? e.message : String(e)], ye("net-failed");
 			}
 		}
-		function Pe() {
-			document.removeEventListener("visibilitychange", Fe), A &&= (A.overlay.remove(), A.opened.release(), null), j.value = null;
+		function Ie() {
+			document.removeEventListener("visibilitychange", Le), A &&= (A.overlay.remove(), A.opened.release(), null), j.value = null;
 		}
-		function Fe() {
+		function Le() {
 			let e = A?.opened.element;
 			e && j.value && (QZn({
 				animate: $Zn(null, typeof matchMedia == "function" && matchMedia("(prefers-reduced-motion: reduce)").matches),
@@ -206422,7 +206435,7 @@ var OQn = [
 				j.value && (j.value.playing = !1, j.value.blocked = !0);
 			}) : (e.pause(), j.value && (j.value.playing = !1)));
 		}
-		function Ie(e) {
+		function Re(e) {
 			let t = A?.opened.element, n = j.value;
 			if (!t || !n) return;
 			if (e === "open") {
@@ -206439,31 +206452,31 @@ var OQn = [
 			}
 			e === "loop" ? (n.loop = !n.loop, t.loop = n.loop) : (n.mute = !n.mute, t.muted = n.mute);
 			let r = a.local;
-			r && (r.video[oe.value] = {
+			r && (r.video[se.value] = {
 				loop: n.loop,
 				mute: n.mute
 			});
 		}
-		async function Le(e, t, n) {
-			_?.remove(), _ = null, m.value = !1, _e("loading"), M = setTimeout(() => {
-				n === F && (p.value = !0);
+		async function ze(e, t, n) {
+			_?.remove(), _ = null, m.value = !1, ye("loading"), M = setTimeout(() => {
+				n === ae && (p.value = !0);
 			}, 300);
 			try {
 				let r = e.files.find((t) => t.path === e.entry) ?? e.files[0], i = r ? await o.svc().assets.bytes(r.asset) : null;
-				if (n !== F) return;
+				if (n !== ae) return;
 				if (clearTimeout(M), p.value = !1, !i) {
-					h.value = [`「${e.name}」的原件读不到`], _e("file-missing");
+					h.value = [`「${e.name}」的原件读不到`], ye("file-missing");
 					return;
 				}
 				let s;
 				try {
 					s = await ZZn(document, i, XJ(e.name));
 				} catch (e) {
-					if (n !== F) return;
-					h.value = [`这个视频这台设备播不了（${e instanceof Error ? e.message : String(e)}）`], _e("unsupported");
+					if (n !== ae) return;
+					h.value = [`这个视频这台设备播不了（${e instanceof Error ? e.message : String(e)}）`], ye("unsupported");
 					return;
 				}
-				if (n !== F) {
+				if (n !== ae) {
 					s.release();
 					return;
 				}
@@ -206478,7 +206491,7 @@ var OQn = [
 					opened: s,
 					overlay: d
 				};
-				let f = a.local?.video[oe.value] ?? {
+				let f = a.local?.video[se.value] ?? {
 					loop: !0,
 					mute: !0
 				};
@@ -206488,29 +206501,29 @@ var OQn = [
 					loop: f.loop,
 					mute: f.mute,
 					expanded: !1
-				}, document.addEventListener("visibilitychange", Fe), m.value = !0, _e("ready"), ve(u, f9, t), Ee(), Fe();
+				}, document.addEventListener("visibilitychange", Le), m.value = !0, ye("ready"), be(u, f9, t), ve(), Oe(), Le();
 			} catch (e) {
-				if (n !== F) return;
-				clearTimeout(M), p.value = !1, h.value = [e instanceof Error ? e.message : String(e)], _e("net-failed");
+				if (n !== ae) return;
+				clearTimeout(M), p.value = !1, h.value = [e instanceof Error ? e.message : String(e)], ye("net-failed");
 			}
 		}
-		function Re() {
+		function Be() {
 			x?.destroy(), x = null, S?.destroy(), S = null, clearInterval(C), w.value = "", o.svc().assets.releaseBytes();
 		}
-		async function ze(e, t, n, r) {
+		async function Ve(e, t, n, r) {
 			clearTimeout(M), p.value = !1;
 			let i = a.sourceItems(e.id)?.[0]?.detail?.service;
-			if (i ||= (await a.ensureSources(oe.value), a.sourceItems(e.id)?.[0]?.detail?.service), r !== F) return;
+			if (i ||= (await a.ensureSources(se.value), a.sourceItems(e.id)?.[0]?.detail?.service), r !== ae) return;
 			if (!i) {
-				h.value = [`「${e.name}」的服务描述读不出来`], _e("net-failed");
+				h.value = [`「${e.name}」的服务描述读不出来`], ye("net-failed");
 				return;
 			}
 			if (!t) {
-				h.value = ["这一层的位置设置和瓦片对不上，暂时不画"], _e("unsupported");
+				h.value = ["这一层的位置设置和瓦片对不上，暂时不画"], ye("unsupported");
 				return;
 			}
 			let o = rb(t, i.bounds[0], i.bounds[3]), s = rb(t, i.bounds[2], i.bounds[1]), c = E7.default.latLngBounds([-s[1], o[0]], [-o[1], s[0]]);
-			_e("ready"), S = cZn(g, {
+			ye("ready"), S = cZn(g, {
 				frame: t,
 				minzoom: i.minzoom,
 				maxzoom: i.maxzoom,
@@ -206521,22 +206534,22 @@ var OQn = [
 					..."bytes" in e && e.bytes ? { bytes: e.bytes } : {},
 					..."reason" in e && e.reason ? { reason: e.reason } : {}
 				})))
-			}), w.value = i.attribution ?? "", ve(c, f9, n, (e) => ({
+			}), w.value = i.attribution ?? "", be(c, f9, n, (e) => ({
 				min: e,
 				max: Math.max(e, Math.min(i.maxzoom, t.zRef) - t.zRef + 2)
 			})), C = setInterval(() => {
 				let e = S?.stats;
 				e && e.failed >= 3 && (k.value = `在线底图有一片读不到（${e.failed} 块），已画出的部分照常可用。`);
-			}, 3e3), Ee();
+			}, 3e3), Oe();
 		}
-		async function Be(e, t, n) {
-			_?.remove(), _ = null, m.value = !1, _e("loading"), M = setTimeout(() => {
-				n === F && (p.value = !0);
+		async function He(e, t, n) {
+			_?.remove(), _ = null, m.value = !1, ye("loading"), M = setTimeout(() => {
+				n === ae && (p.value = !0);
 			}, 300);
 			try {
 				let i = DEe(Qd(r.level).georef), a = e.find((e) => e.reader === "tiles");
 				if (a) {
-					await ze(a, i, t, n);
+					await Ve(a, i, t, n);
 					return;
 				}
 				let s = await Promise.all(e.map(async (e, t) => {
@@ -206556,9 +206569,9 @@ var OQn = [
 						info: null
 					};
 				}));
-				if (n !== F) return;
+				if (n !== ae) return;
 				if (clearTimeout(M), p.value = !1, s.some((e) => !e.info)) {
-					h.value = s.filter((e) => !e.info).map((e) => `「${e.s.name}」的原件读不到`), _e("file-missing");
+					h.value = s.filter((e) => !e.info).map((e) => `「${e.s.name}」的原件读不到`), ye("file-missing");
 					return;
 				}
 				let c = s.map((e) => ({
@@ -206566,11 +206579,11 @@ var OQn = [
 					order: e.order
 				}));
 				if (!c.some((e) => e.raster)) {
-					h.value = ["这是矢量瓦片，这个版本还不画"], _e("unsupported");
+					h.value = ["这是矢量瓦片，这个版本还不画"], ye("unsupported");
 					return;
 				}
 				if (!i) {
-					h.value = ["这一层的位置设置和瓦片对不上（可能手动改过对齐），暂时不画"], _e("unsupported");
+					h.value = ["这一层的位置设置和瓦片对不上（可能手动改过对齐），暂时不画"], ye("unsupported");
 					return;
 				}
 				let u = null;
@@ -206578,70 +206591,70 @@ var OQn = [
 					let t = e.header, n = rb(i, t.minLon, t.maxLat), r = rb(i, t.maxLon, t.minLat), a = E7.default.latLngBounds([-r[1], n[0]], [-n[1], r[0]]);
 					u = u ? u.extend(a) : a;
 				}
-				let d = u ?? E7.default.latLngBounds([-se.value.h, 0], [0, se.value.w]);
-				_e("ready"), x = UZn(g, i, c, {
+				let d = u ?? E7.default.latLngBounds([-ce.value.h, 0], [0, ce.value.w]);
+				ye("ready"), x = UZn(g, i, c, {
 					pane: "mn-base",
 					bounds: d
 				});
 				let f = x.maxNative - i.zRef;
-				ve(d, f9, t, (e) => ({
+				be(d, f9, t, (e) => ({
 					min: e,
 					max: Math.max(e, f + 2)
-				})), x.refresh();
+				})), ve(), x.refresh();
 				let m = () => {
 					let e = x?.counters(), t = l.value;
 					e && t && (t.dataset.tilesShown = String(e.shown), t.dataset.tilesFailed = String(e.failed), t.dataset.tilesError = e.lastError);
 				};
-				g.on("moveend", m), setTimeout(m, 1500), Ee();
+				g.on("moveend", m), setTimeout(m, 1500), Oe();
 			} catch (e) {
-				if (n !== F) return;
-				clearTimeout(M), p.value = !1, h.value = [e instanceof Error ? e.message : String(e)], _e("net-failed");
+				if (n !== ae) return;
+				clearTimeout(M), p.value = !1, h.value = [e instanceof Error ? e.message : String(e)], ye("net-failed");
 			}
 		}
-		async function Ve(e = !1) {
-			let t = ++F;
-			clearTimeout(M), p.value = !1, Re(), Pe(), Me(), Te();
-			let n = ke();
+		async function Ue(e = !1) {
+			let t = ++ae;
+			clearTimeout(M), p.value = !1, Be(), Ie(), Pe(), De();
+			let n = je();
 			if (n.length) {
-				await Be(n, e, t);
+				await He(n, e, t);
 				return;
 			}
-			let i = Ae();
+			let i = Me();
 			if (i.length) {
-				await Le(i[0], e, t);
+				await ze(i[0], e, t);
 				return;
 			}
-			let s = je();
+			let s = Ne();
 			if (s) {
-				await Ne(s, e, t);
+				await Fe(s, e, t);
 				return;
 			}
 			if (ob(r.level).kind !== "image") {
-				De(e);
+				ke(e);
 				return;
 			}
-			_e("loading"), M = setTimeout(() => {
-				t === F && (p.value = !0);
+			ye("loading"), M = setTimeout(() => {
+				t === ae && (p.value = !0);
 			}, 300);
 			let c = (t, n = []) => {
-				if (clearTimeout(M), p.value = !1, h.value = n, _e(t), le.value) {
+				if (clearTimeout(M), p.value = !1, h.value = n, ye(t), ue.value) {
 					let t = nRn(a.featureItems);
 					if (t) {
 						let n = rRn(t);
-						ve(E7.default.latLngBounds([-n.maxY, n.minX], [-n.minY, n.maxX]), 0, e), Ee();
+						be(E7.default.latLngBounds([-n.maxY, n.minX], [-n.minY, n.maxX]), 0, e), Oe();
 					}
 				} else {
 					let t = fK(r.scene);
 					if (t.length) {
 						let n = dK(r.scene), i = E7.default.latLngBounds([-Math.max(n.height, 1), 0], [0, Math.max(n.width, 1)]);
 						for (let e of t) i.extend([[-e.y, e.x], [-(e.y + e.height), e.x + e.width]]);
-						ve(i, f9, e), Ee();
+						be(i, f9, e), Oe();
 					}
 				}
 			};
 			try {
-				let n = await a.levelImage(oe.value, r.level._id, { player: Ue() });
-				if (t !== F) return;
+				let n = await a.levelImage(se.value, r.level._id, { player: Ge() });
+				if (t !== ae) return;
 				let i = null;
 				if (n.state === "asset") i = await o.svc().assets.url(n.src);
 				else if (n.state === "cached" || n.state === "fetched") b && URL.revokeObjectURL(b), b = URL.createObjectURL(n.blob), i = b;
@@ -206649,30 +206662,30 @@ var OQn = [
 					c("net-failed", n.reasons);
 					return;
 				}
-				if (t !== F) return;
+				if (t !== ae) return;
 				if (!i) {
 					c("file-missing");
 					return;
 				}
-				let { w: s, h: l } = se.value;
+				let { w: s, h: l } = ce.value;
 				if (!s || !l) {
 					let e = new Image();
 					e.src = i, await e.decode().catch(() => void 0), s = e.naturalWidth, l = e.naturalHeight;
 				}
-				if (t !== F) return;
+				if (t !== ae) return;
 				if (!s || !l) {
 					c("file-missing");
 					return;
 				}
-				clearTimeout(M), p.value = !1, _e("ready"), await Oe(i, s, l, e);
+				clearTimeout(M), p.value = !1, ye("ready"), await Ae(i, s, l, e);
 			} catch (e) {
-				if (t !== F) return;
+				if (t !== ae) return;
 				c("net-failed", [e instanceof Error ? e.message : String(e)]);
 			}
 		}
-		function He(e, t) {
+		function We(e, t) {
 			let n = 0, r = null, i = 0, a = (t) => {
-				t.preventDefault(), n += t.deltaY * (t.deltaMode === 1 ? 16 : t.deltaMode === 2 ? 400 : 1) * (t.ctrlKey ? 10 : 1), r = e.mouseEventToContainerPoint(t), !i && (i = requestAnimationFrame(() => {
+				t.preventDefault(), F = !0, n += t.deltaY * (t.deltaMode === 1 ? 16 : t.deltaMode === 2 ? 400 : 1) * (t.ctrlKey ? 10 : 1), r = e.mouseEventToContainerPoint(t), !i && (i = requestAnimationFrame(() => {
 					if (i = 0, g !== e) return;
 					let t = Math.max(e.getMinZoom(), Math.min(e.getMaxZoom(), e.getZoom() - n * .0015 / Math.LN2));
 					n = 0, r && t !== e.getZoom() && e.setZoomAround(r, t, { animate: !1 });
@@ -206699,27 +206712,35 @@ var OQn = [
 					padding: .5,
 					tolerance: 12
 				})
-			}), g.setView([0, 0], 0), He(g, c.value), u = xQn(g, l.value ?? c.value), d = DQn(g, l.value ?? c.value), g.on("zoom", fe), g.on("zoomend", () => {
-				a.featureItems.markers.length <= 2e3 && a.featureItems.markers.length < UQn || (clearTimeout(N), N = setTimeout(Ce, 120));
+			}), g.setView([0, 0], 0), We(g, c.value), u = xQn(g, l.value ?? c.value), d = DQn(g, l.value ?? c.value), g.on("zoom", pe), g.on("zoomend", () => {
+				a.featureItems.markers.length <= 2e3 && a.featureItems.markers.length < UQn || (clearTimeout(N), N = setTimeout(Te, 120));
 			}), g.on("moveend zoomend", () => {
-				fe(), pe();
+				if (pe(), me(), l.value && g) {
+					let e = g.getCenter();
+					l.value.dataset.view = `${Math.round(e.lng * 10) / 10},${Math.round(-e.lat * 10) / 10},${Math.round(g.getZoom() * 100) / 100}`;
+				}
+			}), g.on("dragstart", () => {
+				F = !0;
 			}), re = new ResizeObserver(() => {
-				g?.invalidateSize({ animate: !1 }), fe();
-			}), re.observe(c.value), Ve());
+				g?.invalidateSize({
+					animate: !1,
+					pan: !!F
+				}), !F && P && ie && he(!1), pe();
+			}), re.observe(c.value), Ue());
 		});
-		let Ue = () => a.local?.sight === "limited" && !!o_(r.level);
-		aa(() => `${r.level._id}|${ke().map((e) => e.id).join(",")}|${Ae().map((e) => e.id).join(",")}|${Ue() ? "p:" + o_(r.level) : "b:" + (a_(r.level) ?? "")}`, () => {
-			Ve(!0);
+		let Ge = () => a.local?.sight === "limited" && !!o_(r.level);
+		aa(() => `${r.level._id}|${je().map((e) => e.id).join(",")}|${Me().map((e) => e.id).join(",")}|${Ge() ? "p:" + o_(r.level) : "b:" + (a_(r.level) ?? "")}`, () => {
+			Ue(!0);
 		}), aa(() => a.featureItems, () => {
 			if (!g) return;
-			if (ke().length || Ae().length || je()) {
-				ie && f.value === "ready" && Ee();
+			if (je().length || Me().length || Ne()) {
+				ie && f.value === "ready" && Oe();
 				return;
 			}
 			let e = ob(r.level).kind;
-			e !== "image" && (!ie || f.value === "unsupported") ? De(!1) : (e === "image" && f.value !== "loading" || e !== "image") && Ee();
-		}), aa(() => a.selected?.kind === "tile" ? a.selected.id : null, (e) => E?.select(e)), aa(() => a.local?.sight, () => we());
-		let We = () => {
+			e !== "image" && (!ie || f.value === "unsupported") ? ke(!1) : (e === "image" && f.value !== "loading" || e !== "image") && Oe();
+		}), aa(() => a.selected?.kind === "tile" ? a.selected.id : null, (e) => E?.select(e)), aa(() => a.local?.sight, () => Ee());
+		let Ke = () => {
 			if (!g || !ie) return null;
 			let e = g.getCenter();
 			return {
@@ -206730,30 +206751,30 @@ var OQn = [
 		};
 		aa(() => s.cameraRequest?.n, () => {
 			let e = s.cameraRequest;
-			g && e && Number.isFinite(e.zoom) && g.setView(ue(e.x, e.y), de(e.zoom), { animate: !1 });
+			g && e && Number.isFinite(e.zoom) && (F = !0), g && e && Number.isFinite(e.zoom) && g.setView(de(e.x, e.y), fe(e.zoom), { animate: !1 });
 		}), aa(() => s.retryN, () => {
-			f.value === "net-failed" && Ve();
+			f.value === "net-failed" && Ue();
 		});
-		function Ge() {
+		function qe() {
 			let e = s.pendingFocus;
-			g && ie && e && e.scene === oe.value && (s.pendingFocus = null, g.setView(ue(e.x, e.y), g.getZoom(), { animate: !0 }));
+			g && ie && e && e.scene === se.value && (s.pendingFocus = null, g.setView(de(e.x, e.y), g.getZoom(), { animate: !0 }));
 		}
-		return aa(() => s.pendingFocus, Ge), aa(() => a.focus?.n, () => {
+		return aa(() => s.pendingFocus, qe), aa(() => a.focus?.n, () => {
 			let e = a.focus;
-			g && e && g.panTo(ue(e.x, e.y), { animate: !0 });
+			g && e && g.panTo(de(e.x, e.y), { animate: !0 });
 		}), Ka(() => {
-			s.cameraGetter = We;
+			s.cameraGetter = Ke;
 		}), Ya(() => {
-			s.cameraGetter === We && (s.cameraGetter = null);
+			s.cameraGetter === Ke && (s.cameraGetter = null);
 		}), Ya(() => {
-			F++, xe?.remove(), xe = null, Re(), Pe(), Me(), Te(), clearTimeout(M), clearTimeout(ee), clearTimeout(te), clearTimeout(N), ne?.(), ne = null, re?.disconnect(), ae.remove(), d?.destroy(), d = null, u?.destroy(), u = null, g?.remove(), g = null, b && URL.revokeObjectURL(b);
+			ae++, Ce?.remove(), Ce = null, Be(), Ie(), Pe(), De(), clearTimeout(M), clearTimeout(ee), clearTimeout(te), clearTimeout(N), ne?.(), ne = null, re?.disconnect(), oe.remove(), d?.destroy(), d = null, u?.destroy(), u = null, g?.remove(), g = null, b && URL.revokeObjectURL(b);
 		}), (e, t) => (G(), K("div", {
 			ref_key: "rootEl",
 			ref: l,
 			class: Qt(["mn-canvas", { "is-data": !m.value }]),
 			"data-phase": f.value,
-			"data-scene": oe.value,
-			"data-vector": le.value ? "true" : "false",
+			"data-scene": se.value,
+			"data-vector": ue.value ? "true" : "false",
 			"data-testid": "map-canvas"
 		}, [
 			J("div", {
@@ -206798,7 +206819,7 @@ var OQn = [
 						title: j.value.loop ? "循环播放：开" : "循环播放：关",
 						"aria-label": "循环播放",
 						"data-testid": "map-video-loop",
-						onClick: t[1] ||= (e) => Ie("loop")
+						onClick: t[1] ||= (e) => Re("loop")
 					}, [Y($, {
 						name: "repeat",
 						size: 16
@@ -206813,7 +206834,7 @@ var OQn = [
 						title: j.value.mute ? "声音：关" : "声音：开",
 						"aria-label": "声音",
 						"data-testid": "map-video-mute",
-						onClick: t[2] ||= (e) => Ie("mute")
+						onClick: t[2] ||= (e) => Re("mute")
 					}, [Y($, {
 						name: j.value.mute ? "speaker-slash" : "speaker-high",
 						size: 16
@@ -206835,7 +206856,7 @@ var OQn = [
 					title: j.value.blocked ? "点一下开始播放" : j.value.playing ? "暂停" : "播放",
 					"aria-label": j.value.playing ? "暂停" : "播放",
 					"data-testid": "map-video-play",
-					onClick: t[3] ||= (e) => Ie("play")
+					onClick: t[3] ||= (e) => Re("play")
 				}, [Y($, {
 					name: j.value.playing ? "pause" : "play",
 					size: 16
@@ -206846,7 +206867,7 @@ var OQn = [
 					"aria-label": j.value.expanded ? "收起" : "展开",
 					"aria-expanded": j.value.expanded,
 					"data-testid": "map-video-open",
-					onClick: t[4] ||= (e) => Ie("open")
+					onClick: t[4] ||= (e) => Re("open")
 				}, [Y($, {
 					name: j.value.expanded ? "caret-right" : "caret-left",
 					size: 14
@@ -206867,13 +206888,13 @@ var OQn = [
 					size: 24
 				}),
 				J("strong", null, R(f.value === "file-missing" ? "底图文件找不到或已损坏" : "底图加载失败"), 1),
-				J("span", null, R(f.value === "net-failed" ? "网络已断开或地址暂不可访问" : "请检查文件是否仍在本机") + R(ce.value ? `（本图已存的 ${ce.value} 个地点与笔记完好）` : ""), 1),
+				J("span", null, R(f.value === "net-failed" ? "网络已断开或地址暂不可访问" : "请检查文件是否仍在本机") + R(le.value ? `（本图已存的 ${le.value} 个地点与笔记完好）` : ""), 1),
 				J("div", RQn, [f.value === "net-failed" ? (G(), K("button", {
 					key: 0,
 					class: "trpg-btn",
 					type: "button",
 					"data-testid": "map-canvas-retry",
-					onClick: t[5] ||= (e) => Ve()
+					onClick: t[5] ||= (e) => Ue()
 				}, "重试加载")) : Z("", !0), J("button", {
 					class: "trpg-btn",
 					type: "button",
