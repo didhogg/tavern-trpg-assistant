@@ -62,7 +62,7 @@ function pickOnMap(): void {
   }
   const readAt = async (p: { x: number; y: number }): Promise<void> => {
     const px = rasterPixelAt(p, { width: sc.width ?? 0, height: sc.height ?? 0 }, i)
-    if (!px) { bar(`点地图读数值 · ${props.name}　这里不在这张影像的范围内`); return }
+    if (!px) { bar(`点地图读数值 · ${props.name} · 这里不在这张影像的范围内`); return }
     try {
       const results: string[] = []
       for (let b = 1; b <= Math.max(1, i.bands.length); b++) {
@@ -70,10 +70,10 @@ function pickOnMap(): void {
         results.push(bandResultText(rows[0]?.[0], i.bands[b - 1]))
       }
       bar(bandsLine(props.name, results))
-    } catch (e) { bar(`点地图读数值 · ${props.name}　没读出来：${e instanceof Error ? e.message : String(e)}（再点一次重试）`) }
+    } catch (e) { bar(`点地图读数值 · ${props.name} · 没读出来：${e instanceof Error ? e.message : String(e)}（再点一次重试）`) }
   }
   modal.close(true)
-  bar(`点地图读数值 · ${props.name}　点影像上的位置`)
+  bar(`点地图读数值 · ${props.name} · 点影像上的位置`)
 }
 async function rebuild(): Promise<void> {
   try { await map.rebuildSource(props.sourceId); toast.push('success', '已重新读取'); out.value = null } catch (e) { out.value = { kind: 'fail', note: e instanceof Error ? e.message : String(e) } }

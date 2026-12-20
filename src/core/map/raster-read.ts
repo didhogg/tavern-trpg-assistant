@@ -17,4 +17,4 @@ export function rasterPixelAt(p: { x: number; y: number }, scene: { width: numbe
 }
 
 /** 引导条上的一行：每个波段「第 N 个波段：…」，全部列出（不收进「更多」）。 */
-export const bandsLine = (name: string, results: readonly string[]): string => `点地图读数值 · ${name}　${results.map((r, i) => `第 ${i + 1} 个波段：${r}`).join('　')}`
+export const bandsLine = (name: string, results: readonly string[]): string => `点地图读数值 · ${name} · ${results.map((r, i) => `第 ${i + 1} 个波段：${r}`).join(' · ')}`
