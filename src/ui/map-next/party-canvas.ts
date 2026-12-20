@@ -23,7 +23,7 @@ import { colorMap, pointLook } from './vector'
 
 const ll = (p: Pt): L.LatLngExpression => [-p.y, p.x]
 const pt = (l: L.LatLng): Pt => ({ x: l.lng, y: -l.lat })
-const PIN_W = 28, PIN_H = 36
+export const PIN_W = 28, PIN_H = 36
 
 /** 图钉：Phosphor map-pin Fill（水滴）+ 白色圆心 + 「队伍」小名牌；针尖对准落点（iconAnchor 底边中点）。 */
 function pinIcon(): L.DivIcon {
@@ -193,9 +193,12 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
     map.closeOverlap()
     // 这个位置命中的全部东西，上面的在前：点 > 线 > 面（小的在前）> 图块（上层在前）。叠选卡只在点（或线）这一档有 ≥ 2 个时弹；Alt（Option）+ 点击 = 选当前选中对象下面的那一个，连续点一路往下
     const stack = hitStack(map.featureItems, p, k, touch(e))
-    const order: Array<{ key: string; tile: boolean }> = [...stack.markers, ...stack.lines, ...stack.regions].map((key) => ({ key, tile: false })).concat(map.sceneTilesAtPoint({ x: p.x, y: p.y }).map((key) => ({ key, tile: true })))
-    const choose = (it: { key: string; tile: boolean } | undefined): boolean => {
+    // SVG 底图里的实体（有 id 的图形、文字）：排在数据要素之后、图块之前
+    const svgHit = map.svgIndex?.hit(p.x, p.y) ?? null
+    const order: Array<{ key: string; tile: boolean; svg?: boolean }> = [...stack.markers, ...stack.lines, ...stack.regions].map((key): { key: string; tile: boolean; svg?: boolean } => ({ key, tile: false })).concat(svgHit ? [{ key: svgHit.id, tile: false, svg: true }] : [], map.sceneTilesAtPoint({ x: p.x, y: p.y }).map((key) => ({ key, tile: true })))
+    const choose = (it: { key: string; tile: boolean; svg?: boolean } | undefined): boolean => {
       if (!it) return false
+      if (it.svg) { map.select('svg', it.key); return true }
       if (it.tile) { map.select('tile', it.key); return true }
       const h = map.featureAt(it.key)
       if (!h) return false

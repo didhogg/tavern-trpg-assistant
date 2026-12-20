@@ -15,6 +15,7 @@ import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import SelectField from '../kit/SelectField.vue'
 import { useMapNav } from './nav'
 import { detailProps } from './detail-props'
+import { drawingFacts } from '../../core/map/content/doc-geometry'
 import { RO_DELETE, RO_EDIT, RO_MOVE_HERE } from './texts'
 import { kindOfGeometry } from './tool-draw'
 import { useMapTools } from './tools'
@@ -44,6 +45,8 @@ const typeOptions = computed(() => {
   return typeValue.value && !names.includes(typeValue.value) ? [typeValue.value, ...names] : names
 })
 const where = computed(() => map.featureWhere(props.featureKey))
+/** FVTT 绘图的专属行（形状、线、填充、文字…）；别的对象没有。 */
+const drawing = computed(() => (hit.value ? drawingFacts(hit.value.feature.properties) : null))
 const attrs = computed(() => (hit.value ? detailProps(hit.value.layer, hit.value.feature) : []))
 const expanded = reactive(new Set<string>())
 const moreOpen = ref(false)
@@ -159,6 +162,9 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
         <span v-else data-testid="map-detail-type">{{ typeValue || '—' }}</span>
 </dd>
 </div>
+    </dl>
+    <dl v-if="drawing" class="mn-detail__rows" data-testid="map-detail-drawing">
+      <div v-for="r in drawing" :key="r.key" class="mn-detail__row"><dt>{{ r.label }}</dt><dd :data-testid="`map-drawing-${r.key}`">{{ r.text }}</dd></div>
     </dl>
     <dl v-if="libRef" class="mn-detail__rows" data-testid="map-detail-source">
       <div class="mn-detail__row"><dt>资料来源</dt><dd>{{ source.text }} <button class="trpg-btn mn-small" type="button" :disabled="!source.ok" data-testid="map-detail-open-source" @click="openSource">在阅读器打开 ▸</button><span v-if="source.note" class="mn-detail__muted" data-testid="map-detail-source-note"> {{ source.note }}</span></dd></div>

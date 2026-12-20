@@ -65,11 +65,18 @@ export function mergeFeatureStyle(existing: unknown, patch: Record<string, unkno
   return Object.keys(merged).length ? merged : undefined
 }
 
+export interface TextLook { size: number; color: string | null }
 export interface DrawItems {
   /** polygons = 每个面的外环（现有画法用）；geometry = 完整的面（含洞、多面，场景像素；空间计算用）。 */
-  regions: Array<{ key: string; layerId: string; id: string; name: string; /** 作者 / 用户给了名字；false = name 是「无名称#数字」，标注不画（没写 = 当有名字）。 */ named?: boolean; parentId?: string; polygons: Array<Array<[number, number]>>; geometry: Polygon | MultiPolygon; labelX?: number; labelY?: number; color: string; opacity: number; style?: FeatureStyle }>
-  streets: Array<{ key: string; layerId: string; id: string; name: string; type?: string; points: Array<[number, number]>; river: boolean; opacity: number; style?: FeatureStyle }>
-  markers: Array<{ key: string; layerId: string; id: string; name: string; named?: boolean; categoryId: string; x: number; y: number; custom?: boolean; opacity: number; style?: FeatureStyle; /** 统一有效图标（icon-resolve.ts）：画布只认它，不自己翻 _style。 */ icon?: PointIcon; iconLevel?: IconLevel }>
+  regions: Array<{ key: string; layerId: string; id: string; name: string; /** 作者 / 用户给了名字；false = name 是「无名称#数字」，标注不画（没写 = 当有名字）。 */ named?: boolean; parentId?: string; polygons: Array<Array<[number, number]>>; geometry: Polygon | MultiPolygon; labelX?: number; labelY?: number; color: string; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; }>
+  streets: Array<{ key: string; layerId: string; id: string; name: string; type?: string; points: Array<[number, number]>; river: boolean; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; }>
+  markers: Array<{ key: string; layerId: string; id: string; name: string; named?: boolean; categoryId: string; x: number; y: number; custom?: boolean; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; /** 统一有效图标（icon-resolve.ts）：画布只认它，不自己翻 _style。 */ icon?: PointIcon; iconLevel?: IconLevel }>
+}
+/** 属性里的 _text（读取器登记的文字外观，views.ts 写入）：{ size, color }；不合格 = 没有。 */
+export function textLookOf(v: unknown): TextLook | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as Record<string, unknown>
+  return typeof o.size === 'number' && o.size > 0 ? { size: o.size, color: typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : null } : null
 }
 /** 要画的东西（场景像素）：藏起来的层 / 分类不出；toPx = 这一层的坐标换算（画不了的层调用方不传进来）。 */
 export function drawItems(layers: ReadonlyArray<{ layer: MapLayer; toPx: (x: number, y: number) => [number, number] }>, hidden: ReadonlySet<string>): DrawItems {
@@ -88,21 +95,23 @@ export function drawItems(layers: ReadonlyArray<{ layer: MapLayer; toPx: (x: num
       const area = areaGeometry(g)
       const st = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])
       const style = st ? { style: st } : {}
+      const tl = textLookOf(f.properties._text)
+      const look = tl ? { text: tl } : {}
       if (area) {
         const polys = area.type === 'Polygon' ? [area.coordinates[0] ?? []] : area.coordinates.map((p) => p[0] ?? [])
         const lx = f.properties.labelX, ly = f.properties.labelY
         const label = typeof lx === 'number' && typeof ly === 'number' ? toPx(lx, ly) : null
         const parentId = featureParent(l, f)
-        out.regions.push({ key, layerId: l.id, id: f.id, name, named: nameValue(l, f) !== null, ...(parentId ? { parentId } : {}), polygons: polys.map((r) => r.map(pt)), geometry: mapArea(area, (p) => pt(p)), ...(label ? { labelX: label[0], labelY: label[1] } : {}), color, opacity, ...style })
+        out.regions.push({ key, layerId: l.id, id: f.id, name, named: nameValue(l, f) !== null, ...(parentId ? { parentId } : {}), polygons: polys.map((r) => r.map(pt)), geometry: mapArea(area, (p) => pt(p)), ...(label ? { labelX: label[0], labelY: label[1] } : {}), color, opacity, ...style, ...look })
       } else if (g.type === 'LineString' || g.type === 'MultiLineString') {
         const lines = g.type === 'LineString' ? [g.coordinates] : g.coordinates
         const type = featureCategory(l, f) ?? undefined
-        lines.forEach((line, i) => out.streets.push({ key, layerId: l.id, id: lines.length > 1 ? `${f.id}#${i}` : f.id, name: nameValue(l, f) ?? '', ...(type ? { type } : {}), points: line.map(pt), river: l.kind === 'river', opacity, ...style }))
+        lines.forEach((line, i) => out.streets.push({ key, layerId: l.id, id: lines.length > 1 ? `${f.id}#${i}` : f.id, name: nameValue(l, f) ?? '', ...(type ? { type } : {}), points: line.map(pt), river: l.kind === 'river', opacity, ...style, ...look }))
       } else if (g.type === 'Point' || g.type === 'MultiPoint') {
         const pts = g.type === 'Point' ? [g.coordinates] : g.coordinates
         const eff = effectiveIcon(l, f)
         const iconPart = eff ? { icon: eff.icon, iconLevel: eff.level } : {}
-        for (const p of pts) { const [x, y] = pt(p); out.markers.push({ key, layerId: l.id, id: f.id, name, named: nameValue(l, f) !== null, categoryId: featureCategory(l, f) ?? '', x, y, ...(f.properties.custom === true ? { custom: true } : {}), opacity, ...style, ...iconPart }) }
+        for (const p of pts) { const [x, y] = pt(p); out.markers.push({ key, layerId: l.id, id: f.id, name, named: nameValue(l, f) !== null, categoryId: featureCategory(l, f) ?? '', x, y, ...(f.properties.custom === true ? { custom: true } : {}), opacity, ...style, ...look, ...iconPart }) }
       }
     }
   }

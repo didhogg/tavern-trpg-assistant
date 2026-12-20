@@ -102,6 +102,10 @@ const withIds = (v: unknown): v is Array<{ _id: string }> => Array.isArray(v) &&
 const FVTT_POINT_COLLECTIONS: Record<string, { fields: [string, string]; name: string }> = { notes: { fields: ['x', 'y'], name: 'text' } }
 
 /** FVTT 内嵌集合里「几何要从文档自己的写法算出来」的：集合名 → doc-geometry.ts 的键（图形、文字绘图 drawings）；坐标和图钉一样是官方画布坐标。 */
+/** 场景里这些集合不当「数据图层」列：画布和左栏有专门的场景物件画法（图块 = 场景图块行，scene-frame.ts）；目录里原样保留，只是不再出一条暂不画的重复数据层。 */
+const SCENE_DRAWN: Record<string, string> = { tiles: 'scene-tiles' }
+/** 场景物件组里各类的显示名（左栏很窄时「Level 1-E · drawings」「Level 1-E · notes」会都被截成「Level 1-…」，分不清；组头已经是「场景物件」，行里只写类别）。 */
+const SCENE_OBJECT_NAMES: Record<string, string> = { drawings: '绘图', notes: '图钉' }
 const FVTT_DOC_COLLECTIONS: Record<string, { from: string; name: string }> = { drawings: { from: 'fvtt-drawing', name: 'text' } }
 
 function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], objects: JsonRead['objects']): void {
@@ -112,7 +116,7 @@ function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], ob
       // 几何登记（FVTT 格式自己的）：图钉 notes 的位置在 x / y 两个字段里，坐标就是场景像素；和别的要素一样可以改名、移动、删除（改动记在这张图自己的来源修改里，原件不动）
       const geo = FVTT_POINT_COLLECTIONS[k]
       const dg = FVTT_DOC_COLLECTIONS[k]
-      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, family: 'data', count: v.length, detail: { parent: d._id, ...(geo || dg ? { group: ['场景物件'] } : {}), ...(geo ? { pointFields: geo.fields, geometryFields: [{ name: geo.fields.join(','), type: 'Point' }], coords: 'pixel', levelField: 'levels', naming: { field: geo.name, by: 'format' }, iconPath: ['texture', 'src'] } : dg ? { geometryFrom: dg.from, geometryFields: [{ name: 'shape', type: 'Geometry' }], coords: 'pixel', levelField: 'levels', hiddenField: 'hidden', naming: { field: dg.name, by: 'format' } } : {}) } })
+      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, family: 'data', count: v.length, detail: { parent: d._id, ...(geo || dg ? { group: ['场景物件'] } : {}), ...(SCENE_DRAWN[k] ? { drawnBy: SCENE_DRAWN[k] } : {}), ...((geo || dg) && SCENE_OBJECT_NAMES[k] ? { display: SCENE_OBJECT_NAMES[k] } : {}), ...(geo ? { pointFields: geo.fields, geometryFields: [{ name: geo.fields.join(','), type: 'Point' }], coords: 'pixel', levelField: 'levels', naming: { field: geo.name, by: 'format' }, iconPath: ['texture', 'src'] } : dg ? { geometryFrom: dg.from, geometryFields: [{ name: 'shape', type: 'Geometry' }], coords: 'pixel', levelField: 'levels', hiddenField: 'hidden', naming: { field: dg.name, by: 'format' } } : {}) } })
       objects.set(item, v.map((x) => ({ id: x._id, value: x })))
     }
   }

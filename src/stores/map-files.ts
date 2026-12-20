@@ -15,6 +15,8 @@ import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
 import type { Feature } from 'geojson'
 import type { MapLayer } from '../core/map/layers'
+import { tileFactOf } from '../core/map/content/facts'
+import { tileLevelFrame } from '../core/map/content/tile-place'
 import type { useMapImport, PlaceFileTarget } from './map-import'
 import type { Feat } from './map-sources'
 import { useToastStore } from './toast'
@@ -33,6 +35,10 @@ interface Deps {
   removeLevel: (id: string, levelId: string) => Promise<void>
   sceneOrThrow: (id: string) => SceneData
   setLevelGeoref: (id: string, levelId: string, g: Georef | null) => Promise<void>
+  /** 场景大小 + 这一层的配准一次写入（位置修复用）。 */
+  setSceneFrame: (id: string, levelId: string, size: { width: number; height: number }, g: Georef) => Promise<void>
+  /** 队伍现在放在这张图（这一层）上吗。 */
+  partyOn: (scene: string, level: string) => boolean
   ensureSources: (id: string) => Promise<void>
   importApi: ReturnType<typeof useMapImport>
   svc: () => MapContentService | undefined
@@ -362,6 +368,54 @@ export function useMapFiles(d: Deps) {
     return { ...lv, flags: { ...flags, [MAP_FLAG]: mine } } as LevelData
   }
 
+
+  // ───────── 位置修复（执行规划 §2.3 C）：以前导入时被「数据范围」覆盖了底图位置的图，按底图自己的位置重新算 ─────────
+  //   只在能证明的情况下提：这一层的配准来源是 data-extent（插件按数据范围算的，不是作者 / 用户给的），而这一层有瓦片 / 栅格底图，底图头里有可靠范围。
+  //   用户手动对齐过的（来源是别的）不碰。有手画的像素对象 / 队伍放在这张图上时，位置没法随框架无损搬，保持现值、说明原因，不擅自挪。
+  //   先试算（repairPlan，不写），用户在确认窗里看到前后差别，确认后 applyRepair 一次写入、整块快照可撤销、失败整体退回；修好后来源变成 tiles，重复执行不会再平移。
+  interface RepairPlan {
+    scene: string; level: string; sceneName: string; levelName: string
+    before: { size: { width: number; height: number } | null; georef: Georef | null }
+    after: { size: { width: number; height: number }; georef: Georef }
+    /** 随坐标自动落到新位置的数据层数（经纬度 / 投影坐标的数据，原始坐标不改）。 */
+    dataLayers: number
+    /** 手画 / 像素坐标的层（位置没法无损随框架搬）。 */
+    pixelLayers: Array<{ id: string; name: string; count: number }>
+    partyHere: boolean
+    /** 不能修的原因；能 = null。 */
+    blocker: string | null
+  }
+  function repairPlan(scene: string, levelId: string): RepairPlan | null {
+    const sc = d.sceneOrThrow(scene)
+    const lv = levelsOf(sc).find((l) => l._id === levelId)
+    if (!lv) return null
+    const g = readGeoref(pluginFlags(lv).georef)
+    if (!g || g.source !== 'data-extent') return null
+    const bases = basesOn(scene, levelId)
+    if (!bases.length) return null
+    const loaded: Record<string, LoadedSource> = {}, facts: Record<string, unknown> = {}
+    for (const s of bases) { const l = d.loadedSources().get(s.id); if (!l) return null; loaded[s.id] = l; const tile = tileFactOf(l.items); if (tile) facts[s.id] = { tile } }
+    const f = tileLevelFrame({ loaded, facts } as unknown as ImportAnalysis, { bases: bases.map((s) => s.id) })
+    if (!f?.georef) return null
+    const cur = sc.width && sc.height ? { width: sc.width, height: sc.height } : null
+    const size = levelsOf(sc).length > 1 && cur ? { width: Math.max(f.width, cur.width), height: Math.max(f.height, cur.height) } : { width: f.width, height: f.height }
+    const mine = d.allLayers.value.filter((l) => l.scene === scene && (l.level === levelId || !l.level))
+    const pixelLayers = mine.filter((l) => l.space === 'px' && l.features.some((x) => x.geometry)).map((l) => ({ id: l.id, name: l.name, count: l.features.filter((x) => x.geometry).length }))
+    const partyHere = d.partyOn(scene, levelId)
+    const blocker = pixelLayers.length ? `这一层有 ${pixelLayers.length} 份按像素位置放的内容（${pixelLayers.map((x) => `「${x.name}」${x.count} 个`).join('、')}），改框架会让它们离开原来的地方，所以这次不自动修；位置保持现状` : partyHere ? '队伍现在放在这张图上，改框架会让队伍落到别的位置；请先把队伍清除再修复，位置保持现状' : null
+    return { scene, level: levelId, sceneName: sc.name, levelName: lv.name ?? '', before: { size: cur, georef: g }, after: { size, georef: f.georef }, dataLayers: mine.filter((l) => l.space !== 'px' && l.caps?.coords).length, pixelLayers, partyHere, blocker }
+  }
+  async function applyRepair(scene: string, levelId: string): Promise<void> {
+    writable('修复位置')
+    const plan = repairPlan(scene, levelId)
+    if (!plan) throw new Error('这一层现在不需要修复（位置依据已经变了），没有改动')
+    if (plan.blocker) throw new Error(plan.blocker)
+    const snapshot = snapshotOf()
+    try { await d.setSceneFrame(scene, levelId, plan.after.size, plan.after.georef) } catch (e) { d.write(() => snapshot); throw e }
+    void d.ensureSources(scene)
+    undo(`已按底图重新定位「${plan.levelName || plan.sceneName}」，${plan.dataLayers} 份数据跟着换到新位置`, snapshot)
+  }
+
   // ───────── 同一层的几份瓦片 / 视频底图（5B0，设计 §4.3 / §4.4）：重叠顺序、拆开、并入、旧数据改当底图。一次写入，6 秒可撤销（整块原样换回） ─────────
   /** 一份底图来源的子层编号（瓦片 / 视频包里那一项底图）；读不到目录时按瓦片约定。 */
   const itemOf = (s: SourceDoc): string => d.loadedSources().get(s.id)?.items.find((i) => i.family === 'base')?.key ?? 'tiles'
@@ -409,5 +463,5 @@ export function useMapFiles(d: Deps) {
     undo(`已把「${name}」改成这一层的底图`, snapshot)
   }
 
-  return { blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place, basesOn, reorderBases, splitBase, joinBase, adoptAsBase }
+  return { repairPlan, applyRepair, blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place, basesOn, reorderBases, splitBase, joinBase, adoptAsBase }
 }

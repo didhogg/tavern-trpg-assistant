@@ -207,7 +207,7 @@ export function placeText(f: PlanFile, where: 'base' | 'data' | 'scene' | 'playe
   if (where === 'scene') return '场景'
   if (f.category === 'limited') return '将保留原件'
   if (where === 'base' || f.category === 'bases' || f.category === 'levels') {
-    const kind = f.reader === 'video' ? '视频' : f.category === 'bases' ? '瓦片' : '图片'
+    const kind = f.reader === 'video' ? '视频' : f.category === 'bases' ? (x?.tile ? '瓦片' : '地理栅格') : '图片'
     return ['底图', kind, x?.tile ? `${zoomText(x.tile)} · ${x.tile.format}` : x?.size ? `${x.size.width}×${x.size.height}` : ''].filter(Boolean).join(' · ')
   }
   if (!x) return '数据'

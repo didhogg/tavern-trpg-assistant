@@ -21,13 +21,34 @@ export const buildGdal: Builder = async (ctx, key, src) => {
   const ds = await openDataset(g, entry, siblings, oo)
   if (!ds) throw new Error(`GDAL 打不开「${src.entry}」`)
   try {
-    if (ds.type === 'raster') {
+    // 好几张栅格表的 GeoPackage：GDAL 把直接打开的文件当成「只列子数据集」的容器（类型报 vector、尺寸是占位的 512），要按栅格读，每张表再各自打开
+    const container = ds.type !== 'raster' && (await g.gdalinfo(ds, []) as { driverShortName?: string; metadata?: Record<string, Record<string, string>> }) 
+    const subRasters = container && container.driverShortName === 'GPKG' && Object.keys(container.metadata?.SUBDATASETS ?? {}).some((k) => /_NAME$/.test(k))
+    if (ds.type === 'raster' || subRasters) {
       const r = await rasterCatalog(g, ds)
       const problems: string[] = []
       // 一份文件可以又有栅格又有矢量 / 表（GeoPackage）：栅格项之外，同一个数据集里的矢量图层和无几何表一并读出，不因为先认出栅格就丢掉其余
       const sub = (r.items[0]?.detail as { metadata?: Record<string, Record<string, string>> } | undefined)?.metadata?.SUBDATASETS
-      if (sub) { const n = Object.keys(sub).filter((k) => /_NAME$/.test(k)).length; if (n > 1) problems.push(`这个文件里有 ${n} 张栅格表，这次只读第一张`) }
       let items = r.items
+      if (sub) {
+        // 一个文件里有好几张栅格（GDAL 的 SUBDATASETS）：第一张照旧是 raster；其余每张也各列一项，内容完整可查、可管理（目录里有、原件在）。
+        // GeoPackage 的栅格表用 GDAL 自己的打开选项 TABLE=表名逐张打开；别的格式的子数据集 GDAL 没有统一的打开选项，只把名字列在说明里。
+        const names = Object.entries(sub).filter(([k]) => /_NAME$/.test(k)).map(([, v]) => v)
+        if (names.length > 1) {
+          const tables = r.driver === 'GPKG' ? names.map((n) => n.slice(n.lastIndexOf(':') + 1)).filter(Boolean) : []
+          if (tables.length === names.length) {
+            // 好几张栅格表时，GDAL 直接打开文件得到的是一个只列子数据集的空壳（没有尺寸、没有波段）：每张表都用 TABLE=表名 逐张打开，第一张仍用 raster 做键（画布取块沿用）
+            const all: typeof r.items = []
+            for (const [i, table] of tables.entries()) {
+              const d2 = await openDataset(g, entry, siblings, [...oo, `TABLE=${table}`])
+              if (!d2) { problems.push(`栅格表「${table}」GDAL 打不开`); continue }
+              try { const c = await rasterCatalog(g, d2); all.push({ ...c.items[0]!, key: i === 0 ? 'raster' : `raster:${table}`, name: table, kind: i === 0 ? 'raster' : 'raster-table', detail: { ...c.items[0]!.detail, openOptions: [...oo, `TABLE=${table}`] } }) } finally { await closeDataset(g, d2) }
+            }
+            if (all.length) items = all
+            problems.push(`这个文件里有 ${names.length} 张栅格表，已全部列入目录；画布这次只画第一张「${tables[0]}」，其余 ${names.length - 1} 张能查看信息、保留原件，还不能画`)
+          } else problems.push(`这个文件里有 ${names.length} 个子数据集（${names.join('、')}），这次只读第一个`)
+        }
+      }
       try {
         const v = await vectorCatalog(g, ds)
         if (v.items.length) {
@@ -37,7 +58,7 @@ export const buildGdal: Builder = async (ctx, key, src) => {
             if (it.count !== null && it.count >= 0 && objs.length !== it.count) throw new Error(`「${it.key}」GDAL 报 ${it.count} 个，输出 ${objs.length} 个`)
             await putObjects(ctx, key, it.key, objs)
           }
-          items = [...r.items, ...v.items]
+          items = [...items, ...v.items]
         }
       } catch (error) {
         // 纯栅格文件没有矢量部分是常态；只有「有图层却读不出」才算问题

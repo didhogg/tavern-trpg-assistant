@@ -25,7 +25,8 @@ import { sourceUses, withResources } from '../core/map/content/plan-uses'
 import { tileLevelFrame } from '../core/map/content/tile-place'
 import { READERS } from '../core/map/sources/registry'
 import { videoMimeType, videoSize } from '../core/map/media-read'
-import { autoPlan, planView, validatePlan, type AutoTarget, type ImportPlan, type PlanLevel, type PlanMap, type Ref } from '../core/map/content/plan'
+import { unionDataBoxes, type DataBox } from '../core/map/content/data-canvas'
+import { autoPlan, planLevelHasBase, planView, validatePlan, type AutoTarget, type ImportPlan, type PlanLevel, type PlanMap, type Ref } from '../core/map/content/plan'
 export type { AutoTarget, ImportPlan, PlanView } from '../core/map/content/plan'
 
 interface Deps {
@@ -227,7 +228,7 @@ export function useMapImport(d: Deps) {
     }
     const canvas = new Map<string, Awaited<ReturnType<typeof dataCanvas>>>()
     for (const m of plan.maps) {
-      if (m.fvtt || levelsFor(m).some((l) => l.base || l.uvtt)) continue
+      if (m.fvtt || levelsFor(m).some(planLevelHasBase)) continue // 有底图（图片 / UVTT / 瓦片 / 视频 / 地理栅格）的地图，空间框架由底图定，数据不能反过来改它
       const data = plan.puts.flatMap((x) => (x.as === 'data' && isKey(x.map) && x.map.key === m.key ? [x.source] : []))
       if (data.length) canvas.set(m.key, await dataCanvas(svc, a, data))
     }
@@ -443,8 +444,7 @@ const extentOf = (it: { detail: Record<string, unknown> }): Extent | null => {
  * 范围优先用读取器报的（GDAL 的图层外框；工程图层看它指向的依赖文件）；读取器报不出范围的子层才读这一层的对象算外框。
  */
 async function dataCanvas(svc: MapContentService, a: ImportAnalysis, data: readonly string[]): Promise<{ size: { width: number; height: number }; georef: Georef } | null> {
-  const boxes: Extent[] = []
-  let crs: string | undefined
+  const boxes: DataBox[] = []
   const want = new Set(data)
   for (const d of a.docs) if (d.parent && want.has(d.parent)) want.add(d.id)
   for (const id of want) {
@@ -452,16 +452,19 @@ async function dataCanvas(svc: MapContentService, a: ImportAnalysis, data: reado
     if (!l) continue
     for (const it of l.items) {
       if (it.family !== 'data' || it.detail.target) continue // 工程图层：范围在它指向的依赖文件里（依赖也在 want 里）
-      crs ??= crsOf(it)
+      const crs = crsOf(it)
       const e = extentOf(it)
-      if (e) { boxes.push(e); continue }
+      if (e) { boxes.push({ box: e, ...(crs ? { crs } : {}), name: it.name }); continue }
       if (Array.isArray(it.detail.geometryFields)) continue // GDAL 报了结构但没有范围 = 没有几何
       const b = boundsOf((await svc.withItem(l, it.key)).objects.get(it.key)!.map((o) => (o.value as { type?: string; geometry?: Feature['geometry'] })).filter((v) => v?.type === 'Feature').map((v) => ({ geometry: v.geometry ?? null })) as never)
-      if (b) boxes.push([b.minX, b.minY, b.maxX, b.maxY])
+      if (b) boxes.push({ box: [b.minX, b.minY, b.maxX, b.maxY], ...(crs ? { crs } : {}), name: it.name })
     }
   }
-  if (!boxes.length) return null
-  const b = { minX: Math.min(...boxes.map((x) => x[0])), minY: Math.min(...boxes.map((x) => x[1])), maxX: Math.max(...boxes.map((x) => x[2])), maxY: Math.max(...boxes.map((x) => x[3])) }
+  // 几份数据坐标系不同：先统一成经纬度再并（data-canvas.ts），不直接合并米和度
+  const u = unionDataBoxes(boxes)
+  if (!u) return null
+  const crs = u.crs
+  const b = { minX: u.box[0], minY: u.box[1], maxX: u.box[2], maxY: u.box[3] }
   const w = b.maxX - b.minX || 1, h = b.maxY - b.minY || 1
   const width = CANVAS, height = Math.max(1, Math.round(CANVAS * (h / w)))
   return { size: { width, height }, georef: { kind: 'affine', a: w / width, b: 0, c: b.minX, d: 0, e: -h / height, f: b.maxY, source: 'data-extent', ...(crs ? { crs } : {}) } }

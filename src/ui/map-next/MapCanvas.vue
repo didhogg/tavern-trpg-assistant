@@ -10,9 +10,11 @@ import { READERS, baseKindOf } from '../../core/map/sources/registry'
 import { frameFromGeoref, lngLatToPixel } from '../../core/map/tile-frame'
 import { createOnlineLayer, type OnlineLayer } from './online-tile-layer'
 import { buildClusterIndex, type ClusterIndex } from '../../core/map/cluster'
-import { attachTileLayers, readTileInfo, type TileLayers } from './tile-layers'
+import { attachTileLayers, readDirInfo, readTileInfo, type TileLayers } from './tile-layers'
 import OverlapCard from './OverlapCard.vue'
 import { attachLabels, type LabelLayer } from './label-layer'
+import { indexSvg } from '../../core/map/svg-entities'
+import { labelMode } from './label-mode'
 import { focusKey } from './party-hover'
 import { tileFailureNote } from '../../core/map/content/tile-failure'
 import { levelTextureNote, sceneTilesOf, sceneRectOf, tileCorners } from '../../core/map/scene-frame'
@@ -35,7 +37,7 @@ import { iconHitRadius, iconPxOf } from '../../core/map/point-icon'
 import { openAddMap } from './add-map'
 import { openSettings } from './open-settings'
 import { attachToolCanvas, type ToolCanvas } from './tool-canvas'
-import { attachPartyCanvas, type PartyCanvas } from './party-canvas'
+import { attachPartyCanvas, type PartyCanvas, PIN_H, PIN_W } from './party-canvas'
 
 const props = defineProps<{ scene: SceneData; level: LevelData }>()
 const emit = defineEmits<{ zoom: [state: { factor: number; canIn: boolean; canOut: boolean }]; phase: [p: Phase] }>()
@@ -170,21 +172,55 @@ function bindName(layer: L.Path, name: string): void {
 const CLUSTER_MIN = 30
 let clusterIdx: { src: unknown; idx: ClusterIndex } | null = null
 let clusterLayer: L.LayerGroup | null = null
+/** 当前画着的聚合圆（场景像素 + 直径）：标注避让要绕开它们。 */
+let clusterBoxes: Array<{ x: number; y: number; d: number }> = []
 const iconImages = createIconImages((src) => app.svc().assets.url(src), () => drawDots())
 /** 文字标注（D22 / D23）：一块盖在画布上的 canvas，排队避让在 core/map/labels.ts；视野 / 数据 / 选中 / 悬停变了就重排。 */
+/** 标注要绕开的屏幕外框：队伍图钉（图标锚点在底边中央）和聚合圆。 */
+function blockedBoxes(): Array<{ minX: number; minY: number; maxX: number; maxY: number }> {
+  if (!lf) return []
+  const out: Array<{ minX: number; minY: number; maxX: number; maxY: number }> = []
+  for (const c of clusterBoxes) { const p = lf.latLngToContainerPoint(toLL(c.x, c.y)); out.push({ minX: p.x - c.d / 2, minY: p.y - c.d / 2, maxX: p.x + c.d / 2, maxY: p.y + c.d / 2 }) }
+  const pm = map.partyMarker
+  if (pm) { const p = lf.latLngToContainerPoint(toLL(pm.x, pm.y)); out.push({ minX: p.x - PIN_W / 2, minY: p.y - PIN_H, maxX: p.x + PIN_W / 2, maxY: p.y }) }
+  return out
+}
 function ensureLabels(): void {
   if (!lf) return
-  if (!labelsNow) labelsNow = attachLabels(lf, { pane: 'mn-tools', items: () => map.featureItems, points: () => drawnPoints, selected: () => (map.selected && map.selected.kind !== 'party' ? map.selected.id : null), hover: () => focusKey(), toLL, onDraw: (p) => { if (rootEl.value) rootEl.value.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y)])) } })
+  if (!labelsNow) labelsNow = attachLabels(lf, { pane: 'mn-tools', mode: () => labelMode.value, blocked: blockedBoxes, items: () => map.featureItems, points: () => drawnPoints, selected: () => (map.selected && map.selected.kind !== 'party' ? map.selected.id : null), hover: () => focusKey(), toLL, onDraw: (p) => { if (rootEl.value) rootEl.value.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y), ...(x.px ? [x.px, x.color ?? ''] : [])])) } })
   labelsNow.refresh()
 }
+/** SVG 底图的实体索引（只用来点选和量外框；画面还是那张 <img>）。离开 / 换底图时放掉。 */
+let svgSel: L.Rectangle | null = null
+function dropSvg(): void { map.svgIndex?.dispose(); map.svgIndex = null; svgSel?.remove(); svgSel = null }
+async function buildSvg(src: string, w: number, h: number, mine: number): Promise<void> {
+  try {
+    if (!/\.svg(\?|#|$)/i.test(src)) return // 普通图片不为判断是不是 SVG 去读整份原件
+    const bytes = await app.svc().assets.bytes(src)
+    if (!bytes || mine !== token || !rootEl.value) return
+    const text = new TextDecoder().decode(bytes)
+    if (!/<svg[\s>]/i.test(text.slice(0, 4096))) return
+    const idx = indexSvg(text, { width: w, height: h }, rootEl.value)
+    if (mine !== token) { idx?.dispose(); return }
+    dropSvg()
+    if (idx && idx.entities.length) { map.svgIndex = idx; rootEl.value.dataset.svgEntities = String(idx.entities.length) } else { idx?.dispose(); rootEl.value.dataset.svgEntities = '0' }
+  } catch { /* 量不出来 = 只当底图，不影响显示 */ }
+}
+watch(() => (map.selected?.kind === 'svg' ? map.selected.id : null), (id) => {
+  svgSel?.remove(); svgSel = null
+  const e = id ? map.svgIndex?.entities.find((x) => x.id === id) : null
+  if (e && lf) svgSel = L.rectangle([[-e.box.y, e.box.x], [-(e.box.y + e.box.h), e.box.x + e.box.w]], { pane: 'mn-tools', interactive: false, color: '#E0A526', weight: 2, fillColor: '#E0A526', fillOpacity: 0.12, dashArray: '5 4' }).addTo(lf)
+})
 function dropLabels(): void { labelsNow?.destroy(); labelsNow = null }
 watch(() => [map.selected, focusKey()], () => labelsNow?.refresh())
+watch(() => map.partyMarker, () => labelsNow?.refresh())
+watch(labelMode, () => { ensureLabels(); labelsNow?.refresh() })
 function drawDots(): void {
   if (!lf) return
   dots?.remove()
   const items = map.featureItems
   const colors = colorMap(map.sceneLayers)
-  clusterLayer?.remove(); clusterLayer = null
+  clusterLayer?.remove(); clusterLayer = null; clusterBoxes = []
   let pts: readonly (typeof items.markers)[number][]
   let bubbles: Array<{ x: number; y: number; count: number; key: number; rep: string }> = []
   if (items.markers.length >= CLUSTER_MIN) {
@@ -198,12 +234,14 @@ function drawDots(): void {
     const idx = clusterIdx!.idx
     for (const b of bubbles) {
       const d = Math.min(44, 22 + Math.log10(b.count) * 10)
+      clusterBoxes.push({ x: b.x, y: b.y, d })
       const mk = L.marker(toLL(b.x, b.y), { icon: L.divIcon({ className: 'mn-cluster', html: `<span>${b.count}</span>`, iconSize: [d, d] }), keyboard: false, title: b.rep ? `${b.count} 个地点（含「${b.rep}」），点一下放大` : `${b.count} 个地点，点一下放大` })
       mk.on('click', () => lf?.setView(toLL(b.x, b.y), Math.min(lf.getMaxZoom(), idx.expansionZoom(b.key) + 0.25), { animate: true }))
       clusterLayer.addLayer(mk)
     }
   }
   drawnPoints = pts
+  labelsNow?.refresh()
   dots = L.layerGroup().addTo(lf)
   for (const m of pts) {
     const c = colors.get(m.layerId) ?? '#8A3529'
@@ -237,9 +275,9 @@ function syncSceneTiles(): void {
   sceneTilesNow = attachSceneTiles(lf, tiles, { level: props.level._id, limited, pane: 'mn-scene', resolve: (src) => (/^(trpg-asset\/|https?:|data:|blob:)/.test(src) ? app.svc().assets.url(src) : Promise.resolve(null)) })
   const layer = sceneTilesNow
   layer.select(map.selected?.kind === 'tile' ? map.selected.id : null)
-  sceneNoteTimer = setTimeout(() => { if (sceneTilesNow === layer && layer.missingTiles) notice.value = `这个场景有 ${layer.missingTiles} 个图块的贴图读不到（${layer.missing.length} 种），画成虚线框，其余照常显示。` }, 1500)
+  sceneNoteTimer = setTimeout(() => { if (sceneTilesNow === layer && layer.missingTiles) { map.sceneMissing = { tiles: layer.missingTiles, srcs: [...layer.missing] }; notice.value = `这个场景有 ${layer.missingTiles} 个图块的贴图读不到（${layer.missing.length} 种），画成虚线框，其余照常显示。` } }, 1500)
 }
-function dropSceneTiles(): void { clearTimeout(sceneNoteTimer); sceneTilesNow?.destroy(); sceneTilesNow = null; sceneTilesSig = '' }
+function dropSceneTiles(): void { clearTimeout(sceneNoteTimer); map.sceneMissing = { tiles: 0, srcs: [] }; sceneTilesNow?.destroy(); sceneTilesNow = null; sceneTilesSig = '' }
 function drawVector(): void {
   if (!lf) return
   syncSceneTiles()
@@ -429,6 +467,7 @@ async function loadTiles(bases: ReturnType<typeof tileBasesNow>, keep: boolean, 
     const online = bases.find((s) => s.reader === 'tiles')
     if (online) { await loadOnline(online, frame, keep, mine); return }
     const loaded = await Promise.all(bases.map(async (s, order) => {
+      if (s.reader === 'tiledir') return { s, order, info: await readDirInfo(s, (a) => app.svc().assets.bytes(a)) }
       const file = s.files.find((f) => f.path === s.entry) ?? s.files[0]
       const bytes = file ? await app.svc().assets.bytes(file.asset) : null
       return bytes ? { s, order, info: await readTileInfo({ id: s.id, name: s.name, bytes, order }) } : { s, order, info: null }
@@ -470,7 +509,7 @@ async function loadTiles(bases: ReturnType<typeof tileBasesNow>, keep: boolean, 
 async function load(keep = false): Promise<void> {
   const mine = ++token
   clearTimeout(slowTimer); slow.value = false
-  dropTiles(); dropVideo(); dropRaster(); dropSceneTiles()
+  dropTiles(); dropVideo(); dropRaster(); dropSceneTiles(); dropSvg()
   const tb = tileBasesNow()
   if (tb.length) { await loadTiles(tb, keep, mine); return }
   const vb = videoBasesNow()
@@ -497,6 +536,7 @@ async function load(keep = false): Promise<void> {
     clearTimeout(slowTimer); slow.value = false
     setPhase('ready')
     await show(url, w, h, keep)
+    if (r.state === 'asset') void buildSvg(r.src, w, h, mine)
   } catch (e) {
     if (mine !== token) return
     failed('net-failed', [e instanceof Error ? e.message : String(e)])
@@ -574,7 +614,7 @@ watch(() => nav.pendingFocus, takeFocus)
 watch(() => map.focus?.n, () => { const f = map.focus; if (lf && f) lf.panTo(toLL(f.x, f.y), { animate: true }) })
 onMounted(() => { nav.cameraGetter = readCamera })
 onBeforeUnmount(() => { if (nav.cameraGetter === readCamera) nav.cameraGetter = null })
-onBeforeUnmount(() => { token++; dropLabels(); clusterLayer?.remove(); clusterLayer = null; dropTiles(); dropVideo(); dropRaster(); dropSceneTiles(); clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
+onBeforeUnmount(() => { token++; dropSvg(); dropLabels(); clusterLayer?.remove(); clusterLayer = null; dropTiles(); dropVideo(); dropRaster(); dropSceneTiles(); clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
 </script>
 
 <template>

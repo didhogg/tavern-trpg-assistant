@@ -135,3 +135,22 @@ describe('层级底图被作者挪过 / 缩放过：说一句，不假装对得�
     expect(levelTextureNote(sc({ rotation: 90, fit: 'cover' }), 'L')).toMatch(/旋转过、按「cover」/)
   })
 })
+
+describe('场景留边和 shift 的独立核对（官方 v14 SceneData：shiftX / shiftY = 场景矩形在画布里的偏移，像素）', () => {
+  // 独立数据：40 份真实 tychmaps 场景（padding 0.25、格 100、shift 0）里，墙的外包框左上角都正好落在 ceil(宽×padding/格)×格 处，
+  // 例：Level1-E 宽 7300 → 墙从 x = 1900 到 9200 = 留边 + 宽。这里用同一份算式手算，不调被测函数来造预期。
+  const real = { width: 7300, height: 5800, padding: 0.25, grid: { size: 100 } }
+  it('零 shift：留边 = 手算值（1900, 1500）；墙最右 9200 减去它 = 7300 = 场景宽', () => {
+    const r = sceneRectOf(real)
+    expect([r.x, r.y]).toEqual([Math.ceil(7300 * 0.25 / 100) * 100, Math.ceil(5800 * 0.25 / 100) * 100])
+    expect([r.x, r.y]).toEqual([1900, 1500])
+    expect(9200 - r.x).toBe(7300)
+  })
+  it('有 shift（v14 根上的 shiftX / shiftY；v13 在 background.offsetX / offsetY）：背景位置 = 留边 + shift，画布上同一个点减去它', () => {
+    const r = sceneRectOf({ ...real, shiftX: 30, shiftY: -20 })
+    expect([r.x, r.y]).toEqual([1930, 1480])
+    expect(sceneRectOf({ ...real, background: { offsetX: 30, offsetY: -20 } })).toEqual(r)
+    // 画布上 (2230, 1780) 的物件 = 背景像素 (300, 300)
+    expect([2230 - r.x, 1780 - r.y]).toEqual([300, 300])
+  })
+})

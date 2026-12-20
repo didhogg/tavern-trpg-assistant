@@ -5,6 +5,7 @@
 //   读：坏的记录不进视图、列进 problems，原样留在存档里；写：只换按编号找到的那一条。
 import { z } from 'zod'
 import type { LayerSetting, OriginalFile, SourceLocation, SourceRecord, SourceUse } from './types'
+import { readerSpec } from './registry'
 
 export type Doc = Record<string, unknown>
 
@@ -83,7 +84,9 @@ export function sourceDoc(src: SourceRecord, all: readonly OriginalFile[], batch
   const want = new Set([src.entry, ...src.deps])
   const files = all.filter((f) => want.has(f.path))
   if (files.length !== want.size) throw new Error(`「${src.entry}」用到的原件不全`)
-  return { ...src, name: extra.name ?? src.entry.split('/').pop() ?? src.entry, batch, files, ...(extra.parent ? { parent: extra.parent } : {}) }
+  const parts = src.entry.split('/')
+  const own = readerSpec(src.reader).nameFrom === 'folder' && parts.length > 1 ? parts[parts.length - 2] : parts.pop()
+  return { ...src, name: extra.name ?? own ?? src.entry, batch, files, ...(extra.parent ? { parent: extra.parent } : {}) }
 }
 
 /** 挂在这张图（这一层）上的来源。level 没写的用途 = 每层都有。 */

@@ -7,10 +7,11 @@ import { buildGdal } from './gdal'
 import { buildKml } from './kml'
 import { buildCityJson, buildFiveToolsMaps, buildFvtt, buildGeoJson, buildTileset, buildTopoJson, buildUvtt } from './json'
 import { buildImage, buildPdf, buildSvg, buildVideo } from './media'
-import { buildFlatgeobuf, buildGltf, buildMesh, buildPmtiles } from './models'
+import { buildFlatgeobuf, buildGltf, buildMesh, buildPmtiles, buildTileDir } from './models'
 import { buildQgis } from './qgis'
 import { buildTiles } from './tiles'
 import { fvttFileRefs, refFileName, tilesetUris } from '../readers/json'
+import { tileGroups } from '../readers/tile-dir'
 import { planLayer, projectText, readProject } from '../readers/qgis'
 
 /** 找依赖时能用的：同批原件、某个原件的字节 / JSON。 */
@@ -39,6 +40,13 @@ export const READER_IMPLS: Record<string, ReaderImpl> = {
     return uris.map((u) => join(dirOf(f.path), decodeURIComponent(u))).filter(c.has)
   } },
   pmtiles: { build: buildPmtiles },
+  // 描述文件所在目录下的 {z}/{x}/{y}.ext 全是它的依赖（整个目录 = 一份底图来源，不是几千张图）；找不到瓦片 = 这个描述文件不算
+  tiledir: { build: buildTileDir, take: true, deps: async (c, f) => {
+    const root = dirOf(f.path)
+    const g = tileGroups(c.files.map((x) => x.path)).find((x) => x.root === root)
+    if (!g) throw new Error('描述文件旁没有 {z}/{x}/{y} 瓦片')
+    return g.tiles.map((t) => t.path)
+  } },
   flatgeobuf: { build: buildFlatgeobuf },
   pdf: { build: buildPdf },
   video: { build: buildVideo },

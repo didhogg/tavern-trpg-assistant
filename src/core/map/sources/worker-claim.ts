@@ -9,6 +9,7 @@ import { READER_IMPLS, type DepsCtx } from './builders'
 import type { OriginalFile, SourceRecord } from './types'
 import { loadFile, type OriginalBytes } from './worker-files'
 import { unzipSync } from 'fflate'
+import { tileGroups } from './readers/tile-dir'
 
 const newId = (): string => crypto.randomUUID()
 const source = (reader: string, entry: string, deps: string[] = []): SourceRecord => ({ id: newId(), reader, entry, deps, open: {}, uses: [], view: {} })
@@ -58,6 +59,9 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
   const wish: DepsCtx = { ...deps, has: () => true }
   const wanted: Record<string, string[]> = {}
 
+  // 瓦片目录里的瓦片：先收走，不让它们一块一块被当成图片 / GDAL 栅格各成一张地图；有方向声明的由瓦片目录读取器当依赖认领，没有的下面报原因
+  const tileGroupsNow = tileGroups(files.map((f) => f.path))
+  for (const g of tileGroupsNow) for (const t of g.tiles) taken.add(t.path)
   // 一、按登记的条件认（登记表顺序 = 认领顺序：先认的把自己的依赖拿走，后面的读取器看不到）
   const probes = new Map<string, Probe>()
   for (const spec of READERS.filter((r) => r.detect?.test)) {
@@ -109,6 +113,7 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
       for (const d of t.used) taken.add(d)
     }
   }
+  for (const g of tileGroupsNow) if (!sources.some((s) => s.reader === 'tiledir' && s.deps.includes(g.tiles[0]!.path))) problems.push(`「${g.root || '（根目录）'}」里有 ${g.tiles.length} 块 {z}/{x}/{y} 瓦片，但没有写明方向的描述文件（TMS 的 tilemapresource.xml，或带 scheme: "xyz" / "tms" 的 TileJSON 风格 JSON）：方向不能猜（猜错整张图上下颠倒），这个目录没有导入`)
   for (const s of sources.filter((x) => x.reader === 'qgis')) for (const d of s.deps) if (!sources.some((x) => x.entry === d || x.deps.includes(d))) problems.push(`工程依赖「${d}」没有读取器认得`)
   const unread = files.filter((x) => !taken.has(x.path) && !sources.some((s) => s.deps.includes(x.path))).map((x) => x.path)
   return { sources, unread, problems, ...(Object.keys(wanted).length ? { wanted } : {}) }

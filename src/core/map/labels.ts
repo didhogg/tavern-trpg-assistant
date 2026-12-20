@@ -67,11 +67,16 @@ const rotBox = (cx: number, cy: number, w: number, h: number, a: number): Box =>
  * 排队放标注：按优先级（同级按面积大的 / 输入先后）一个一个放，和已放的碰就换下一个方位；视口外的不放。
  * 选中的（PRIO.selected）永不因碰撞被丢：它先放，别人让它。blocked = 先占住的外框（队伍图钉、聚合圆等不能被文字盖住的东西）。
  */
-export function placeLabels(cands: readonly LabelCand[], view: Box, blocked: readonly Box[] = []): LabelPlaced[] {
+/** avoid = false：不避让（「全显」模式，每个名字都放在它的首选位置，允许叠）。 */
+export function placeLabels(cands: readonly LabelCand[], view: Box, blocked: readonly Box[] = [], avoid = true): LabelPlaced[] {
   const tree = new RBush<Box>()
   tree.load([...blocked])
+  // 队伍图钉、聚合圆这些「不是标注」的东西：谁都不能压在上面（选中的标注也一样；只有选中的标注可以压别的标注）
+  const wall = new RBush<Box>()
+  wall.load([...blocked])
+  const blockedHit = (b: Box): boolean => avoid && wall.collides({ minX: b.minX + 0.5, minY: b.minY + 0.5, maxX: b.maxX - 0.5, maxY: b.maxY - 0.5 })
   // 外框刚好挨着（边重合）不算碰：缩进 0.5 像素再查
-  const hit = (b: Box): boolean => tree.collides({ minX: b.minX + 0.5, minY: b.minY + 0.5, maxX: b.maxX - 0.5, maxY: b.maxY - 0.5 })
+  const hit = (b: Box): boolean => avoid && tree.collides({ minX: b.minX + 0.5, minY: b.minY + 0.5, maxX: b.maxX - 0.5, maxY: b.maxY - 0.5 })
   const inView = (b: Box): boolean => b.maxX >= view.minX && b.minX <= view.maxX && b.maxY >= view.minY && b.minY <= view.maxY
   const order = cands.map((c, i) => ({ c, i })).sort((a, b) => a.c.prio - b.c.prio || (b.c.area ?? 0) - (a.c.area ?? 0) || a.i - b.i)
   const out: LabelPlaced[] = []
@@ -79,7 +84,9 @@ export function placeLabels(cands: readonly LabelCand[], view: Box, blocked: rea
     let placed: LabelPlaced | null = null
     if (c.kind === 'point' && c.x !== undefined && c.y !== undefined) {
       const boxes = pointBoxes(c.x, c.y, c.r ?? 5, c.w, c.h)
-      for (let d = 0; d < boxes.length; d++) {
+      // 选中的标注：可以压别的标注，但不压队伍图钉 / 聚合圆；8 个方位全被它们占住才回到首选方位（宁可压住也要看得见）
+      const order = c.prio === PRIO.selected && boxes.some((bb) => !blockedHit(bb)) ? boxes.map((_, i) => i).filter((i) => !blockedHit(boxes[i]!)) : boxes.map((_, i) => i)
+      for (const d of order) {
         const b = boxes[d]!
         if (!inView(b)) continue
         if (hit(b) && c.prio !== PRIO.selected) continue

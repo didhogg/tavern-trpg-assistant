@@ -63,6 +63,12 @@ describe('绘制能力单独登记', () => {
     expect(drawerOf(item({ kind: 'raster' }))?.id).toBe('raster-gdal')
     expect(drawerOf(item({ kind: 'raster' }))?.levelBackground).toBeUndefined()
     for (const kind of ['PDF 页', 'glTF mesh', '3DTiles']) expect(drawerOf(item({ kind }))).toBeNull()
+    // 栅格瓦片（PMTiles / 瓦片目录 / 在线服务）和视频能画；矢量瓦片（MVT = 类型 1）不画
+    expect(drawerOf(item({ kind: 'PMTiles 瓦片类型 3', detail: { header: { tileType: 3 } } }))?.id).toBe('tile-layers')
+    expect(drawerOf(item({ kind: 'XYZ 瓦片目录', detail: { header: { tileType: 2 } } }))?.id).toBe('tile-layers')
+    expect(drawerOf(item({ kind: 'XYZ 在线瓦片', detail: { service: { minzoom: 0 } } }))?.id).toBe('tile-layers')
+    expect(drawerOf(item({ kind: 'PMTiles 瓦片类型 1', detail: { header: { tileType: 1 } } }))).toBeNull()
+    expect(drawerOf(item({ key: 'video', kind: 'video/webm' }))?.id).toBe('video-element')
   })
   it('数据层有几何才画，没有几何照样保留（只是不画）', () => {
     expect(drawerOf(item({ family: 'data', kind: 'FeatureCollection' }), true)?.id).toBe('vector')

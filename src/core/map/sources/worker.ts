@@ -41,8 +41,19 @@ async function rasterDataset(req: { dbName: string; files: OriginalFile[]; sourc
   const g = await startGdal(gdalDir)
   if (rasterOpen) { const old = rasterOpen; rasterOpen = null; await closeDataset(old.g, old.ds).catch(() => undefined) }
   const db = open(req.dbName).db
-  const ds = await openDataset(g, { path: f.path, file: await loadFile(db, f) }, await Promise.all(req.source.deps.map(async (p) => ({ path: p, file: await loadFile(db, req.files.find((x) => x.path === p)!) }))))
+  const entry = { path: f.path, file: await loadFile(db, f) }
+  const siblings = await Promise.all(req.source.deps.map(async (p) => ({ path: p, file: await loadFile(db, req.files.find((x) => x.path === p)!) })))
+  const oo = Array.isArray(req.source.open.openOptions) ? (req.source.open.openOptions as string[]) : []
+  let ds = await openDataset(g, entry, siblings, oo)
   if (!ds) throw new Error('GDAL 打不开这个栅格')
+  // 一个文件里有好几张栅格表（GeoPackage）：直接打开得到的是只列子数据集的空壳（没有尺寸），画第一张表要用 TABLE=表名 打开（GDAL GPKG 驱动的打开选项）
+  const info = await g.gdalinfo(ds, []) as { size?: number[]; bands?: unknown[]; driverShortName?: string; metadata?: Record<string, Record<string, string>> }
+  const first = info.metadata?.SUBDATASETS?.SUBDATASET_1_NAME
+  if (!(info.bands?.length) && info.driverShortName === 'GPKG' && first) {
+    await closeDataset(g, ds)
+    ds = await openDataset(g, entry, siblings, [...oo, `TABLE=${first.slice(first.lastIndexOf(':') + 1)}`])
+    if (!ds) throw new Error('GDAL 打不开这个栅格的第一张表')
+  }
   rasterOpen = { key, g, ds }
   return rasterOpen
 }

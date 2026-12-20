@@ -39,6 +39,14 @@ export function baseOf(level: LevelData | null, opts: { official?: boolean } = {
   const georef = readGeoref(pluginFlags(level).georef)
   return { kind: 'image', src, ...(georef ? { georef } : {}) }
 }
+/**
+ * 这一层实际的底图（把「底图在来源里」也算进去）：楼层本身没有底图图片、没有配准，但层上挂着瓦片 / 视频 / 栅格底图来源时，是一张像素平面（kind image、没有配准）；
+ * 有配准的瓦片 / 栅格层本来就是 canvas。显示、地图树的 [!]、横幅都用这一个，不各自再判断。
+ */
+export function effectiveBase(level: LevelData | null, hasSourceBases: boolean, opts: { official?: boolean } = {}): MapBase {
+  const b = baseOf(level, opts)
+  return b.kind === 'none' && hasSourceBases ? { kind: 'image', src: '' } : b
+}
 export const hasBase = (level: LevelData | null): boolean => baseOf(level).kind !== 'none'
 const kindOf = (b: MapBase): BaseKind | null => MAP_BASE_KINDS.find((k) => k.test(b)) ?? null
 
@@ -67,7 +75,11 @@ export function drawState(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'> 
   if (base.kind === 'none') return { state: 'no-base' }
   const k = kindOf(base)
   if (!k) return { state: 'mismatch', reason: `底图是「${baseLabel(base)}」，画不了数据` }
-  if (!k.spaces.includes(layer.space)) return { state: 'mismatch', reason: `数据是${SPACE_LABEL[layer.space]}，底图「${k.label}」画不了` }
+  if (!k.spaces.includes(layer.space)) {
+    // 缺定位：底图是一张没有位置信息的平面（没配准），而数据是经纬度——原因是「底图缺定位」，不是「画不了」
+    if (base.kind === 'image' && !base.georef && layer.space === 'lnglat') return { state: 'mismatch', reason: '这一层的底图没有位置信息（没配准），经纬度的数据落不上去：需要底图带配准，或手动对齐位置' }
+    return { state: 'mismatch', reason: `数据是${SPACE_LABEL[layer.space]}，底图「${k.label}」画不了` }
+  }
   // 新来源带着自己的坐标系：和底图配准的坐标系都是坐标定义原文（WKT）且不一样 = 对不上（这次不做投影换算，如实报，不硬画）
   const g = base.kind === 'image' || base.kind === 'canvas' ? base.georef : undefined
   if (layer.space === 'lnglat' && g?.crs && crsConverter(g.crs).kind === 'unknown') return { state: 'mismatch', reason: '这张底图带有坐标，但认不出用的是哪种投影，数据暂时不画（可手动对齐位置）' }

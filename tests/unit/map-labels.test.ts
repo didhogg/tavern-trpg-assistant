@@ -34,10 +34,10 @@ describe('优先级：选中 > 队伍 > 悬停 > 带图标 > 区域名 > 线名 
     expect(first).toMatchObject({ key: 'icon', anchor: 0 })
     expect(second).toMatchObject({ key: 'plain', anchor: 1 })
   })
-  it('选中的永不因碰撞被丢：就算别的先占了，选中的照样放在右边', () => {
-    const blocker = { minX: 100, minY: 90, maxX: 200, maxY: 110 }
-    const [p] = placeLabels([pt('sel', 100, 100, PRIO.selected)], view, [blocker])
-    expect(p).toMatchObject({ key: 'sel', anchor: 0 })
+  it('选中的永不因碰撞被丢：就算别的标注先占了右边，选中的照样放在右边（可以压别的标注）', () => {
+    const first = pt('first', 100, 100, PRIO.selected) // 先放的
+    const [a, b] = placeLabels([first, { ...pt('sel', 100, 100, PRIO.selected), prio: PRIO.selected }], view)
+    expect([a!.anchor, b!.anchor]).toEqual([0, 0]) // 同级的选中标注互相不让位
   })
   it('队伍图钉等先占住的外框（blocked）：普通标注绕开', () => {
     const [p] = placeLabels([pt('a', 100, 100)], view, [{ minX: 105, minY: 90, maxX: 150, maxY: 110 }])
@@ -95,5 +95,25 @@ describe('面标注：最大内切圆中心（凹形也落在区域里）', () =
     const big: LabelCand = { key: 'big', text: 'big', kind: 'region', prio: PRIO.region, area: 9000, w: 40, h: 12, at: [100, 100] }
     const small: LabelCand = { key: 'small', text: 'small', kind: 'region', prio: PRIO.region, area: 100, w: 40, h: 12, at: [110, 102] }
     expect(placeLabels([small, big], view).map((p) => p.key)).toEqual(['big'])
+  })
+})
+
+describe('全显模式（不避让）', () => {
+  it('同一处两个点：避让时第二个换方位，不避让时都在首选位置（右边）', () => {
+    const two = [pt('a', 100, 100), pt('b', 100, 100)]
+    expect(placeLabels(two, view).map((p) => p.anchor)).toEqual([0, 1])
+    expect(placeLabels(two, view, [], false).map((p) => p.anchor)).toEqual([0, 0])
+  })
+})
+
+describe('选中的标注不压队伍图钉 / 聚合圆', () => {
+  it('首选方位（右）被队伍图钉占住：选中的点标注换到别的方位；不选中的也一样；全被占住才回首选', () => {
+    const blockRight = [{ minX: 100, minY: 70, maxX: 140, maxY: 110 }]
+    const [sel] = placeLabels([pt('a', 100, 100, PRIO.selected)], view, blockRight)
+    expect(sel!.anchor).not.toBe(0)
+    const [plain] = placeLabels([pt('a', 100, 100)], view, blockRight)
+    expect(plain!.anchor).not.toBe(0)
+    const all = [{ minX: 40, minY: 40, maxX: 200, maxY: 160 }]
+    expect(placeLabels([pt('a', 100, 100, PRIO.selected)], view, all)[0]!.anchor).toBe(0)
   })
 })

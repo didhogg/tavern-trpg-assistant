@@ -169,8 +169,9 @@ function featureOf(o: SourceObject, item?: CatalogItem, tc?: TableCoords | null)
   // 几何要从文档自己的写法算出来（FVTT Drawings）：按读取器登记的键查 doc-geometry.ts；文档里没写外观时，把文档自己的颜色 / 线宽 / 填充当这个要素的显示外观（原文档不改）
   const spec = item && typeof item.detail.geometryFrom === 'string' ? DOC_GEOMETRY[item.detail.geometryFrom] : undefined
   if (spec) {
-    const style = spec.style?.(v)
-    return { geometry: spec.geometry(v), properties: style && isObject(v) && v._style === undefined ? { ...v, _style: style } as Doc : (v as Doc) }
+    const style = spec.style?.(v), text = spec.text?.(v)
+    const extra: Doc = { ...(style && isObject(v) && v._style === undefined ? { _style: style } : {}), ...(text && isObject(v) ? { _text: { size: text.size, color: text.color } } : {}) }
+    return { geometry: spec.geometry(v), properties: Object.keys(extra).length ? { ...(v as Doc), ...extra } : (v as Doc) }
   }
   if (isObject(v) && v.type === 'Feature') {
     const g = isObject(v.geometry) && GEOMETRY_TYPES.has(String(v.geometry.type)) ? v.geometry as unknown as Geometry : null
@@ -183,7 +184,7 @@ function featureOf(o: SourceObject, item?: CatalogItem, tc?: TableCoords | null)
 export function layerNameOf(s: SourceDoc, item: CatalogItem, fixed: readonly string[], use?: string): { name: string; fixedName: boolean } {
   const own = settingOf(s, item.key, use).label
   const fixedName = fixed.includes(item.key)
-  return { name: own ?? (fixedName ? s.name : item.name), fixedName }
+  return { name: own ?? (fixedName ? s.name : typeof item.detail.display === 'string' ? item.detail.display : item.name), fixedName }
 }
 export const editIdsOf = (s: SourceDoc, item: string): string[] => Object.keys(s.edits ?? {}).map(parseEditKey).filter((k): k is { item: string; id: string } => !!k && k.item === item).map((k) => k.id)
 
@@ -211,6 +212,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       const item: CatalogItem = picked.kind === 'mapRegions' && isObject(picked.detail.naming) && picked.detail.naming.field === 'area' ? { ...picked, detail: { ...picked.detail, naming: { ...picked.detail.naming, field: 'name' } } } : picked
       const set = settingOf(s, item.key, uk)
       if (set.removed) continue
+      if (typeof item.detail.drawnBy === 'string') continue // 有专门的场景物件画法（FVTT 图块）：目录里保留，不再出一条重复的数据层
       // 读取器写明坐标是「某张原图的像素」（作者区块）：按场景宽 ÷ 原图宽换算成场景像素再画，原件坐标不改；作者放大过的图（2 倍 4 倍）自动对上
       const frame = isObject(item.detail.pixelFrame) && typeof item.detail.pixelFrame.width === 'number' && typeof item.detail.pixelFrame.height === 'number' ? { width: item.detail.pixelFrame.width, height: item.detail.pixelFrame.height } : null
       const sceneNow = sceneOf(use.scene)

@@ -17,6 +17,7 @@ import { exclusiveSiblings } from '../../core/map/layer-groups'
 import { GEOM_ICON, ROW_PX, catHiddenKey, catRowsOf, flatRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
 import { tileCorners } from '../../core/map/scene-frame'
 import LayerSettingsPage from './LayerSettingsPage.vue'
+import FeatureDisplayPage from './FeatureDisplayPage.vue'
 import { hoverRow } from './party-hover'
 import { openDataTable } from './open-b2'
 import { NO_FEATURE_LAYERS } from './texts'
@@ -34,6 +35,8 @@ const open = reactive(new Set<string>())
 /** 正在看哪一层的图层设置页（原位换页；null = 要素列表）。 */
 const settingsId = ref<string | null>(null)
 const settingsFocus = ref<'name' | 'category' | 'icon' | null>(null)
+/** 正在看「要素显示设置」页（D24，本机观看偏好）。 */
+const displayOpen = ref(false)
 
 const hidden = computed(() => map.hiddenKeys)
 /** 收起着的作者分组（分组默认展开）。 */
@@ -45,7 +48,7 @@ const tilesCtx = computed(() => {
   if (!list.length) return undefined
   const seen = new Map<string, number>()
   const rows = list.map((t) => { const base = (t.src.split('/').pop() ?? '').trim() || '没有贴图'; const n = (seen.get(base) ?? 0) + 1; seen.set(base, n); return { id: t.id, name: n > 1 ? `${base} #${n}` : base } })
-  return { hiddenKey: tilesKey.value, rows, missing: 0 }
+  return { hiddenKey: tilesKey.value, rows, missing: map.sceneMissing.srcs.length }
 })
 const colors = computed(() => colorMap(map.sceneLayers))
 const searching = computed(() => !!query.value.trim())
@@ -183,9 +186,11 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
 
 <template>
   <LayerSettingsPage v-if="settingsId" :layer-id="settingsId" :focus="settingsFocus" @back="settingsId = null" />
-  <div v-show="!settingsId" class="mn-feat" data-testid="map-feat">
+  <FeatureDisplayPage v-else-if="displayOpen" @back="displayOpen = false" />
+  <div v-show="!settingsId && !displayOpen" class="mn-feat" data-testid="map-feat">
     <div class="mn-left__find">
       <label class="mn-search mn-search--tree"><Icon name="magnifying-glass" :size="14" /><input v-model="query" type="text" placeholder="筛图层、分类或要素…" aria-label="筛图层、分类或要素" data-testid="map-feat-search" autocomplete="off" /><button v-if="query" class="mn-iconbtn" type="button" aria-label="清除搜索" @click="query = ''"><Icon name="x" :size="14" /></button></label>
+      <button class="mn-iconbtn" type="button" aria-label="要素显示设置" title="要素显示设置" data-testid="map-feat-display" @click="displayOpen = true"><Icon name="gear" :size="16" /></button>
       <button class="mn-iconbtn" type="button" :aria-label="everyOpen ? '全部收起' : '全部展开'" :title="everyOpen ? '全部收起' : '全部展开'" data-testid="map-feat-toggle-all" @click="toggleAll"><Icon name="arrows-down-up" :size="16" /></button>
     </div>
     <div class="mn-feat__bar">
@@ -215,7 +220,8 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
               <div v-else-if="r.kind === 'tiles'" class="mn-feat__row mn-feat__v" :class="{ 'is-open': r.open }" :style="{ '--ind': r.ind }" data-testid="map-feat-tiles">
                 <button class="mn-feat__fold" type="button" :aria-expanded="r.open" :aria-label="r.open ? '收起图块' : '展开图块'" @click="toggleOpen(tilesKey)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
                 <Checkbox class="mn-feat__check" :model-value="r.on" label="图块" data-testid="map-feat-tiles-check" @update:model-value="onTilesCheck" />
-                <button class="mn-feat__lbl" type="button" title="图块" @click="toggleOpen(tilesKey)"><Icon name="image" :size="14" class="mn-feat__glyph" /><span class="mn-feat__name">图块</span></button>
+                <button class="mn-feat__lbl" type="button" title="图块" @click="toggleOpen(tilesKey)"><Icon name="image" :size="14" class="mn-feat__glyph" /><span class="mn-feat__name">图块<template v-if="r.missing">（{{ r.missing }} 张贴图读不到）</template></span></button>
+                <IssuePopover v-if="r.missing" title="图块" :issues="[{ text: `有 ${map.sceneMissing.tiles} 个图块的 ${r.missing} 张贴图读不到，画成虚线框，其余照常显示。读不到的贴图：${map.sceneMissing.srcs.join('、') || '（没有写路径）'}` }]" test-id="map-feat-tiles-issue" :size="13" />
                 <span class="mn-feat__count">{{ r.count }}</span>
               </div>
               <button v-else-if="r.kind === 'tile'" class="mn-feat__item mn-feat__v" :class="{ 'is-sel': map.selected?.kind === 'tile' && map.selected.id === r.id }" type="button" :style="{ '--ind': r.ind }" :data-testid="`map-feat-tile-${r.id}`" @click="pickTile(r.id)"><Icon name="image" :size="14" class="mn-feat__ico" /><span class="mn-feat__name" :title="r.name">{{ r.name }}</span></button>

@@ -82,3 +82,29 @@ function drawingText(raw: unknown): { text: string; size: number; color: string 
 export const DOC_GEOMETRY: Readonly<Record<string, DocGeometrySpec>> = {
   'fvtt-drawing': { geometry: drawingGeometry, style: drawingStyle, text: drawingText },
 }
+
+const SHAPE_NAMES: Record<string, string> = { r: '矩形', e: '椭圆', c: '圆', p: '多边形', f: '手绘线' }
+const FILL_NAMES: Record<number, string> = { 0: '无填充', 1: '纯色填充', 2: '图案填充' }
+const pct = (v: number): string => `${Math.round(v * 100)}%`
+/**
+ * 右栏详情要多出的行（设计 §9.6）：FVTT 绘图。不是绘图（没有 shape）= null。
+ * 形状、线（颜色 / 宽 / 不透明度）、填充；有文字再加文字内容、字号、颜色；叠放（作者写的 sort）、状态（作者设为隐藏）。
+ */
+export function drawingFacts(raw: unknown): Array<{ key: string; label: string; text: string }> | null {
+  if (!isObj(raw) || !isObj(raw.shape) || typeof raw.shape.type !== 'string') return null
+  const rows: Array<{ key: string; label: string; text: string }> = []
+  const text = drawingText(raw)
+  rows.push({ key: 'shape', label: '形状', text: text ? `文字框（${SHAPE_NAMES[raw.shape.type] ?? raw.shape.type}）` : SHAPE_NAMES[raw.shape.type] ?? `未知（${raw.shape.type}）` })
+  if (text) {
+    rows.push({ key: 'text', label: '文字', text: text.text })
+    rows.push({ key: 'font', label: '字号', text: `${text.size} 像素` })
+    if (text.color) rows.push({ key: 'color', label: '颜色', text: text.color })
+  }
+  const w = num(raw.strokeWidth, 8), sc = typeof raw.strokeColor === 'string' ? raw.strokeColor : null
+  rows.push({ key: 'stroke', label: '线', text: w <= 0 ? '无线' : `${sc ?? '默认色'} · ${w} 像素 · 不透明度 ${pct(num(raw.strokeAlpha, 1))}` })
+  const ft = num(raw.fillType)
+  rows.push({ key: 'fill', label: '填充', text: ft === 0 ? FILL_NAMES[0]! : `${FILL_NAMES[ft] ?? `类型 ${ft}`} · ${typeof raw.fillColor === 'string' ? raw.fillColor : '默认色'} · 不透明度 ${pct(num(raw.fillAlpha, 0.5))}` })
+  if (typeof raw.sort === 'number') rows.push({ key: 'sort', label: '叠放', text: `层序值 ${raw.sort}（越大越靠上）` })
+  if (raw.hidden === true) rows.push({ key: 'hidden', label: '状态', text: '作者设为隐藏，玩家看不到' })
+  return rows
+}

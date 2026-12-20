@@ -24,6 +24,9 @@ export interface PlanMap {
   /** 由 FVTT 来源里的一个场景建出（场景自己就是一整张图，带它自己的层级）。 */
   fvtt?: { source: string; scene: string }
 }
+/** 这一层有没有自己的底图（图片 / UVTT / FVTT 场景层 / 瓦片、视频、地理栅格）：导入、建框架、预览共用这一处判断，不要各处自己列字段。 */
+export const planLevelHasBase = (l: Pick<PlanLevel, 'base' | 'uvtt' | 'native' | 'bases'>): boolean => !!(l.base || l.uvtt || l.native || l.bases?.length)
+
 export interface PlanLevel {
   key: string
   /** 属于哪张图（已有的图上加层，或待建的图）。 */
@@ -340,7 +343,7 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
     }
   }
   for (const l of plan.levels) {
-    if (l.base || l.uvtt || l.native || l.bases?.length) continue
+    if (planLevelHasBase(l)) continue
     if (!plan.puts.some((x) => x.as === 'data' && x.level && isKey(x.level) && x.level.key === l.key)) out.push(`层级「${l.name}」是空的（没有底图和数据）`)
   }
   return out

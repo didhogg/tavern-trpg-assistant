@@ -83,7 +83,7 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     const copies = [...groups].flatMap(([atlas, group]) => placeCopies(group, { atlas, parent: target.parent ?? null }, existing, docId))
     const out: MapRef[] = copies.map((c) => ({ map: idOf(c.docs.scene), version: c.from.version, name: String(c.docs.scene.name ?? ''), from: c.from.map }))
     deps.write((m) => {
-      const b = m as Doc
+      const b = (isObject(m) ? m : {}) as Doc // 空战役还没有地图块时 m 是 undefined
       // 放进来的图在同级排最后（设计 B3）：落在目标上级名下的顶层图，按它们原来的先后接在现有同级后面；批里的子图保持原来的相对顺序
       const tail = new Map<string, number>()
       const placed = copies.map((c) => {

@@ -5,6 +5,7 @@
 import L from 'leaflet'
 import { PMTiles, leafletRasterLayer, TileType, type Header } from 'pmtiles'
 import { BytesSource } from '../../core/map/sources/pmtiles-read'
+import { TileDirSource, describeDir, dirHeader, tileGroups } from '../../core/map/sources/readers/tile-dir'
 import { layerStatesAt, tileOrigin, type TileFrame } from '../../core/map/tile-frame'
 
 export interface TileBaseInput { id: string; name: string; bytes: Uint8Array; /** 用户设的顺序，0 = 最上面。 */ order: number }
@@ -16,6 +17,24 @@ export async function readTileInfo(b: TileBaseInput): Promise<TileBaseInfo & { p
   const pm = new PMTiles(new BytesSource(b.bytes, b.id))
   const header = await pm.getHeader()
   return { id: b.id, name: b.name, header, raster: header.tileType !== TileType.Mvt && header.tileType !== TileType.Mlt, pm }
+}
+
+/** 读一份瓦片目录（描述文件 + 依赖里的瓦片）：头按目录里实际有的瓦片算，取块走 TileDirSource（和 PMTiles 类同样的 getHeader / getZxy，其余画法共用）。读不了 = null。 */
+export async function readDirInfo(s: { id: string; name: string; entry: string; files: ReadonlyArray<{ path: string; asset: string }> }, bytes: (asset: string) => Promise<Uint8Array | null>): Promise<(TileBaseInfo & { pm: PMTiles }) | null> {
+  const ef = s.files.find((f) => f.path === s.entry)
+  const eb = ef ? await bytes(ef.asset) : null
+  if (!eb) return null
+  const text = new TextDecoder().decode(eb)
+  let json: unknown
+  try { json = JSON.parse(text) } catch { json = undefined }
+  const d = describeDir(s.entry, text, json)
+  const root = s.entry.split('/').slice(0, -1).join('/')
+  const g = tileGroups(s.files.map((f) => f.path)).find((x) => x.root === root)
+  if (!d || 'problem' in d || !g) return null
+  const asset = new Map(s.files.map((f) => [f.path, f.asset]))
+  const src = new TileDirSource(g.tiles, d.ok.scheme, async (path) => { const a = asset.get(path); return a ? bytes(a) : null })
+  const header = dirHeader(g.tiles, d.ok.scheme) as unknown as Header
+  return { id: s.id, name: s.name, header, raster: true, pm: { getHeader: async () => header, getZxy: (z: number, x: number, y: number) => src.getZxy(z, x, y) } as unknown as PMTiles }
 }
 
 export interface TileLayers {

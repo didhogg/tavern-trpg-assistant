@@ -1,0 +1,143 @@
+// SVG 底图里的可识别实体（P8-5B2，设计 §5.1「SVG 对象」）：画布上 SVG 底图是一张图（<img>，脚本和外部资源进不来），点选要靠另外一份「只用来量」的内嵌副本——
+//   原 SVG 文本先过 DOMPurify（成熟的 HTML / SVG 净化库，脚本、事件属性、外部引用、foreignObject 全部去掉），再放进屏幕外的隐藏容器，用浏览器自己的几何接口量：
+//   getBBox / getCTM（每个实体的外框，换算到场景像素）、isPointInFill / isPointInStroke（点是不是真的落在形状里，不是只在外框里）。不自己解析 path。
+//   「实体」= 有身份的图形元素：有 id，并且作者给了「这是什么」的线索（title / aria-label / name / data-name / 任何 data-* 属性）；或者有文字内容的文字元素。
+//   只有 id 没有任何线索的（装饰路径、纯分层用的 <g>）不算——它们只是画图用的，不是地图对象。defs、clipPath、mask、filter 里的也不算（不显示的东西）。
+//   有身份的 <g>（分组）也算，但点选时最后才轮到它（先选里面画出来的东西）。没有任何实体 = 空（这类 SVG 只当底图，如实说）。原 SVG 字节一个字不改。
+import DOMPurify from 'dompurify'
+
+export interface SvgEntity {
+  /** 元素的 id；文字没有 id 的用「#text-序号」。 */
+  id: string
+  tag: string
+  /** 画布和详情里的名字：文字内容 → title / data-name / name → id。 */
+  label: string
+  /** 文字内容（文字元素才有）。 */
+  text?: string
+  /** 外层分组 id 路径（从外到里）。 */
+  group: string[]
+  /** 外框，场景像素。 */
+  box: { x: number; y: number; w: number; h: number }
+  /** class 和 data-* 属性（原值）。 */
+  attrs: Record<string, string>
+}
+export interface SvgIndex {
+  entities: SvgEntity[]
+  /** 场景像素 (x, y) 命中的实体，最上面（文档里靠后）的小实体优先；分组最后。 */
+  hit(x: number, y: number): SvgEntity | null
+  dispose(): void
+}
+
+const DRAWABLE = new Set(['path', 'use', 'circle', 'rect', 'polygon', 'polyline', 'line', 'ellipse', 'image', 'text', 'g'])
+/** 这些容器里的东西不直接画出来：不算实体。 */
+const NOT_RENDERED = new Set(['defs', 'clippath', 'mask', 'filter', 'symbol', 'marker', 'pattern', 'lineargradient', 'radialgradient', 'metadata', 'style', 'title', 'desc'])
+const GEOM = ['path', 'circle', 'rect', 'polygon', 'polyline', 'line', 'ellipse']
+
+/** 有 id 又有「这是什么」的线索（title 子元素 / aria-label / name / data-*）才算有身份；光有 id 是画图用的装饰。纯判断，不碰 DOM。 */
+export function hasIdentityOf(id: string | null, title: string | null | undefined, attrNames: readonly string[]): boolean {
+  if (!id) return false
+  if (title?.trim()) return true
+  return attrNames.some((n) => n === 'aria-label' || n === 'name' || n.startsWith('data-'))
+}
+const hasIdentity = (el: Element): boolean => hasIdentityOf(el.getAttribute('id'), el.querySelector(':scope > title')?.textContent, Array.from(el.attributes).map((a) => a.name))
+export const isEntityTag = (tag: string): boolean => DRAWABLE.has(tag.toLowerCase())
+export const insideNotRendered = (tags: readonly string[]): boolean => tags.some((t) => NOT_RENDERED.has(t.toLowerCase()))
+export function labelOf(id: string, text: string | undefined, attrs: Record<string, string | null | undefined>): string {
+  const t = text?.replace(/\s+/g, ' ').trim()
+  return t || attrs['data-name']?.trim() || attrs.name?.trim() || id
+}
+
+/** 把 SVG 文本净化后放进隐藏容器，量出所有实体；scene = 底图在场景里的大小（SVG 按这个大小铺满）。解析不了 / 没有根 svg = null。 */
+/** 净化器（自己的一份实例，不动全局）：DOMPurify 默认不放行 <use>（它能引用外部内容），但 Azgaar 之类的 SVG 地图把城镇图标全写成 <use>——放行，同时只留指向本文件内（#…）的引用，外部地址一律去掉。 */
+let purifier: ReturnType<typeof DOMPurify> | null = null
+function purify(): ReturnType<typeof DOMPurify> {
+  if (purifier) return purifier
+  purifier = DOMPurify(window)
+  purifier.addHook('afterSanitizeAttributes', (node) => {
+    if (node.nodeName.toLowerCase() !== 'use') return
+    for (const a of ['href', 'xlink:href']) { const v = node.getAttribute(a); if (v !== null && !v.startsWith('#')) node.removeAttribute(a) }
+  })
+  return purifier
+}
+
+/** viewBox → 场景像素的变换（SVG 规范 preserveAspectRatio：默认 xMidYMid meet = 等比缩放放进去、居中留白；slice = 等比铺满裁掉；none = 拉伸）。X = x·sx + tx，Y = y·sy + ty。 */
+export function viewTransform(vb: { x: number; y: number; width: number; height: number } | null, par: string | null, scene: { width: number; height: number }): { sx: number; sy: number; tx: number; ty: number } {
+  if (!vb || !(vb.width > 0) || !(vb.height > 0)) return { sx: 1, sy: 1, tx: 0, ty: 0 }
+  const [align = 'xMidYMid', mode = 'meet'] = (par ?? '').trim().replace(/^defer\s+/, '').split(/\s+/).filter(Boolean)
+  const fx = scene.width / vb.width, fy = scene.height / vb.height
+  if (align === 'none') return { sx: fx, sy: fy, tx: -vb.x * fx, ty: -vb.y * fy }
+  const s = mode === 'slice' ? Math.max(fx, fy) : Math.min(fx, fy)
+  const ax = /xMin/.test(align) ? 0 : /xMax/.test(align) ? 1 : 0.5, ay = /YMin/.test(align) ? 0 : /YMax/.test(align) ? 1 : 0.5
+  return { sx: s, sy: s, tx: -vb.x * s + (scene.width - vb.width * s) * ax, ty: -vb.y * s + (scene.height - vb.height * s) * ay }
+}
+
+export function indexSvg(svgText: string, scene: { width: number; height: number }, host: HTMLElement): SvgIndex | null {
+  const clean = purify().sanitize(svgText, { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ['use'], FORBID_TAGS: ['foreignObject', 'script', 'style'], ADD_ATTR: ['data-name'], RETURN_DOM: true })
+  const root = (clean as unknown as Element).querySelector?.('svg') ?? ((clean as Element).tagName?.toLowerCase() === 'svg' ? (clean as Element) : null)
+  if (!root) return null
+  const box = document.createElement('div')
+  box.setAttribute('aria-hidden', 'true')
+  box.style.cssText = `position:absolute;left:-200000px;top:0;width:${scene.width}px;height:${scene.height}px;visibility:hidden;pointer-events:none;overflow:hidden`
+  root.setAttribute('width', String(scene.width)); root.setAttribute('height', String(scene.height))
+  box.appendChild(root); host.appendChild(box)
+  const svg = root as unknown as SVGSVGElement
+  const vbb = svg.viewBox.baseVal
+  const vt = viewTransform(vbb && vbb.width ? { x: vbb.x, y: vbb.y, width: vbb.width, height: vbb.height } : null, root.getAttribute('preserveAspectRatio'), scene)
+  const entities: SvgEntity[] = []
+  const els = new Map<string, SVGGraphicsElement>()
+  let n = 0
+  const walk = (el: Element, path: string[], tags: string[]): void => {
+    const tag = el.tagName.toLowerCase()
+    if (NOT_RENDERED.has(tag)) return
+    const own = el.getAttribute('id') ?? ''
+    if (isEntityTag(tag) && tag !== 'svg' && (hasIdentity(el) || (tag === 'text' && (el.textContent ?? '').trim()))) {
+      const g = el as unknown as SVGGraphicsElement
+      let b: DOMRect | null
+      try { b = g.getBBox() } catch { b = null }
+      const m = g.getCTM(), rm = svg.getCTM()
+      if (b && m && rm && (b.width > 0 || b.height > 0 || tag === 'use')) {
+        // 元素局部坐标 → 根 svg 用户坐标 → 场景像素（根 svg 被设成场景大小，CTM 已含 viewBox 缩放；这里取元素相对根的矩阵）
+        const rel = rm.inverse().multiply(m)
+        const pts = [[b.x, b.y], [b.x + b.width, b.y], [b.x + b.width, b.y + b.height], [b.x, b.y + b.height]].map(([x, y]) => new DOMPoint(x, y).matrixTransform(rel))
+        const X = pts.map((p) => p.x * vt.sx + vt.tx), Y = pts.map((p) => p.y * vt.sy + vt.ty)
+        const text = tag === 'text' ? (el.textContent ?? '') : undefined
+        const id = own || `#text-${n}`
+        n++
+        const attrs: Record<string, string> = {}
+        for (const a of Array.from(el.attributes)) if (a.name === 'class' || a.name.startsWith('data-')) attrs[a.name] = a.value
+        const title = el.querySelector(':scope > title')?.textContent ?? undefined
+        entities.push({ id, tag, label: labelOf(id, text, { 'data-name': el.getAttribute('data-name'), name: title ?? el.getAttribute('aria-label') ?? el.getAttribute('name') }), ...(text ? { text } : {}), group: path, box: { x: Math.min(...X), y: Math.min(...Y), w: Math.max(...X) - Math.min(...X), h: Math.max(...Y) - Math.min(...Y) }, attrs })
+        els.set(id, g)
+      }
+    }
+    const nextPath = own && tag === 'g' ? [...path, own] : path
+    for (const c of Array.from(el.children)) walk(c, nextPath, [...tags, tag])
+  }
+  walk(svg, [], [])
+  const rm = svg.getCTM()
+  const hit = (x: number, y: number): SvgEntity | null => {
+    // 场景像素 → 根用户坐标
+    const ux = (x - vt.tx) / vt.sx, uy = (y - vt.ty) / vt.sy
+    let bestLeaf: { e: SvgEntity; a: number; i: number } | null = null, bestGroup: { e: SvgEntity; a: number } | null = null
+    entities.forEach((e, i) => {
+      if (x < e.box.x - 1 || x > e.box.x + e.box.w + 1 || y < e.box.y - 1 || y > e.box.y + e.box.h + 1) return
+      const el = els.get(e.id)!
+      const a = e.box.w * e.box.h
+      if (e.tag === 'g') { if (!bestGroup || a < bestGroup.a) bestGroup = { e, a }; return }
+      // 几何元素：点要真的落在形状里（填充或描边），不是只在外框里
+      if (GEOM.includes(e.tag) && rm) {
+        const m = el.getCTM()
+        if (m) {
+          const p = new DOMPoint(ux, uy).matrixTransform(m.inverse().multiply(rm))
+          const g = el as unknown as SVGGeometryElement
+          let inside: boolean
+          try { inside = g.isPointInFill(p) || g.isPointInStroke(p) } catch { inside = true }
+          if (!inside) return
+        }
+      }
+      if (!bestLeaf || a < bestLeaf.a || (a === bestLeaf.a && i > bestLeaf.i)) bestLeaf = { e, a, i }
+    })
+    return (bestLeaf as { e: SvgEntity } | null)?.e ?? (bestGroup as { e: SvgEntity } | null)?.e ?? null
+  }
+  return { entities, hit, dispose: () => box.remove() }
+}

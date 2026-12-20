@@ -70,6 +70,22 @@ export const buildPmtiles: Builder = async (ctx, key, src) => {
   return { items: [{ key: 'tiles', name: 'tiles', kind: `PMTiles 瓦片类型 ${h.header.tileType}`, family: 'base', count: h.header.numAddressedTiles, detail: { header: h.header, lazyTiles: true } }], problems: [], root: { metadata } }
 }
 
+/** 瓦片目录：只读描述文件和依赖路径（瓦片一块都不读）；数量、缩放级别、范围都按目录里实际有的瓦片算，和 PMTiles 头同形状（facts / 框架 / 画布共用）。 */
+export const buildTileDir: Builder = async (ctx, _key, src) => {
+  const { describeDir, dirHeader, tileGroups } = await import('../readers/tile-dir')
+  const bytes = await bytesOf(ctx, src.entry)
+  const text = new TextDecoder().decode(bytes)
+  let json: unknown
+  try { json = JSON.parse(text) } catch { json = undefined }
+  const d = describeDir(src.entry, text, json)
+  if (!d || 'problem' in d) throw new Error(d && 'problem' in d ? d.problem : '这个文件不是瓦片目录的描述文件')
+  const root = src.entry.split('/').slice(0, -1).join('/')
+  const g = tileGroups(src.deps).find((x) => x.root === root)
+  if (!g) throw new Error('描述文件旁没有 {z}/{x}/{y} 瓦片')
+  const header = dirHeader(g.tiles, d.ok.scheme)
+  return { items: [{ key: 'tiles', name: 'tiles', kind: `${d.ok.scheme.toUpperCase()} 瓦片目录`, family: 'base', count: g.tiles.length, detail: { header, directory: { scheme: d.ok.scheme, by: d.ok.by, root } } }], problems: [], root: {} }
+}
+
 export const buildFlatgeobuf: Builder = async (ctx, key, src) => {
   const { deserialize } = await import('flatgeobuf/geojson')
   const bytes = await bytesOf(ctx, src.entry)
