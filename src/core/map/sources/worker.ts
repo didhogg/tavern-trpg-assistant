@@ -36,14 +36,14 @@ let rasterOpen: { key: string; g: Gdal; ds: Dataset } | null = null
 async function rasterDataset(req: { dbName: string; files: OriginalFile[]; source: SourceRecord }): Promise<{ g: Gdal; ds: Dataset }> {
   const f = req.files.find((x) => x.path === req.source.entry)
   if (!f) throw new Error('原件表里没有这个栅格')
-  const key = `${req.dbName}|${f.hash}|${req.source.deps.join(',')}`
+  const oo = Array.isArray(req.source.open.openOptions) ? (req.source.open.openOptions as string[]) : []
+  const key = `${req.dbName}|${f.hash}|${req.source.deps.join(',')}|${oo.join(',')}` // 同一个文件里不同的栅格表（TABLE=…）是不同的数据集，缓存身份带上打开选项
   if (rasterOpen?.key === key) return rasterOpen
   const g = await startGdal(gdalDir)
   if (rasterOpen) { const old = rasterOpen; rasterOpen = null; await closeDataset(old.g, old.ds).catch(() => undefined) }
   const db = open(req.dbName).db
   const entry = { path: f.path, file: await loadFile(db, f) }
   const siblings = await Promise.all(req.source.deps.map(async (p) => ({ path: p, file: await loadFile(db, req.files.find((x) => x.path === p)!) })))
-  const oo = Array.isArray(req.source.open.openOptions) ? (req.source.open.openOptions as string[]) : []
   let ds = await openDataset(g, entry, siblings, oo)
   if (!ds) throw new Error('GDAL 打不开这个栅格')
   // 一个文件里有好几张栅格表（GeoPackage）：直接打开得到的是只列子数据集的空壳（没有尺寸），画第一张表要用 TABLE=表名 打开（GDAL GPKG 驱动的打开选项）
@@ -79,14 +79,7 @@ async function handle(id: number, req: ReaderRequest): Promise<unknown> {
       const key = await buildSource(ctx, src)
       return { key, ms: Math.round(performance.now() - t), timing: { ...ctx.timing, convert: Math.round(lastTiming.convert), parse: Math.round(lastTiming.parse) } }
     }
-    case 'raster': {
-      const g = await startGdal(gdalDir)
-      const f = req.files.find((x) => x.path === req.source.entry)
-      if (!f) throw new Error('原件表里没有这个栅格')
-      const ds = await openDataset(g, { path: f.path, file: await loadFile(open(req.dbName).db, f) }, await Promise.all(req.source.deps.map(async (p) => ({ path: p, file: await loadFile(open(req.dbName).db, req.files.find((x) => x.path === p)!) }))))
-      if (!ds) throw new Error('GDAL 打不开这个栅格')
-      try { return await readWindow(g, ds, req.x, req.y, req.w, req.h, req.band) } finally { await closeDataset(g, ds) }
-    }
+    case 'raster': { const { g, ds } = await rasterDataset(req); return readWindow(g, ds, req.x, req.y, req.w, req.h, req.band) } // 和取块、波段同一个打开方式（含多栅格表的 TABLE=）
     case 'rasterInfo': { const { g, ds } = await rasterDataset(req); return rasterBands(g, ds) satisfies Promise<{ size: [number, number]; bands: RasterBand[] }> }
     case 'rasterTile': { const { g, ds } = await rasterDataset(req); return readWindowScaled(g, ds, req.win, req.out, req.bands, req.nearest) satisfies Promise<WindowData> }
     case 'native': {

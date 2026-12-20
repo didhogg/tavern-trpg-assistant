@@ -4,7 +4,8 @@
 //   分配了才存：没被分配到任何地图 / 层级（或笔记库）的来源不写存档，它这一批新存的原件字节也清掉（stores/map-import.ts）。
 //   自动解析只按文件自己写明的关系（UVTT 一份一张图、FVTT 场景自己的层级与底图、配准旁件、工程依赖）和用户选的入口（新建 / 放进已有图）排，不按文件名、文件夹名猜。
 import { atlasesOf, atlasOfScene } from '../atlas'
-import { MAP_FLAG, levelHasBase, levelsOf, parentOf, type MapView, type SceneData } from '../data'
+import { MAP_FLAG, backgroundOf, levelHasBase, levelsOf, parentOf, type MapView, type SceneData } from '../data'
+import { combineBlocker, type BaseMember } from '../base-combo'
 import { versionBlocker } from '../versions'
 import { libraryFlagHas } from '../../../library/map-identity'
 import { treeOf, type TreeNode } from '../tree'
@@ -179,7 +180,10 @@ export function autoPlan(a: ImportAnalysis, target: AutoTarget, view: MapView): 
 // ───────── 校验 ─────────
 
 /** 计划有没有问题：交回全部问题（预览里照样能显示）；落地前有一条就不写。 */
-export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView): string[] {
+/**
+ * existing = 已有的某一层现在放着哪些底图来源（往已有层追加瓦片 / 视频 / 栅格底图时，和现有的一起按「实际能画几份」判断；不给 = 只判断这次计划里的）。
+ */
+export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView, existing?: (scene: string, level: string) => BaseMember[]): string[] {
   const out: string[] = []
   const docs = new Map(a.docs.map((d) => [d.id, d]))
   const p = placementOf(a)
@@ -261,8 +265,8 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
     if (l.bases) {
       if (new Set(l.bases).size !== l.bases.length) out.push(`层级「${l.name}」里同一份底图放了两次`)
       for (const b of l.bases) if (topSource(b, `层级「${l.name}」`) && !tileBases.has(b)) out.push(`层级「${l.name}」：「${name(b)}」不是瓦片、视频或地理栅格底图`)
-      if (l.bases.some((b) => docs.get(b)?.reader === 'video') && l.bases.length > 1) out.push(`层级「${l.name}」：视频不能和别的底图叠在一层`)
-      if (l.bases.some((b) => docs.get(b)?.reader === 'gdal') && l.bases.length > 1) out.push(`层级「${l.name}」：地理栅格影像不能和别的底图叠在一层`)
+      const why = combineBlocker(l.bases.map((b) => ({ name: name(b), reader: docs.get(b)?.reader ?? '' })))
+      if (why) out.push(`层级「${l.name}」：${why}`)
       if (own.scene) { /* 往已有的图上加层：落地时只记底图用途 */ }
     }
     if (l.base !== undefined && topSource(l.base, `层级「${l.name}」`) && !images.has(l.base)) out.push(`层级「${l.name}」：「${name(l.base)}」不是能当底图的图片`)
@@ -283,6 +287,7 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
   }
   // 分配
   const baseOn = new Set<string>()
+  const tilePuts = new Map<string, BaseMember[]>()
   for (const l of plan.levels) if (l.base) baseOn.add(`key:${l.key}`)
   for (const put of plan.puts) {
     const what = `「${name(put.source)}」`
@@ -307,7 +312,16 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
       if (!images.has(d.id) && !tileBases.has(d.id)) { out.push(`${what}不是能当底图的图片、瓦片或视频`); continue }
       const s = scenes.get(put.map.id)
       if (!s || !levelsOf(s).some((x) => x._id === put.level.id)) { out.push(`${what}要当底图的层级不存在`); continue }
-      if (tileBases.has(d.id)) continue // 瓦片 / 视频：只是多记一条这一层的底图用途，不换掉原来的图片底图
+      if (tileBases.has(d.id)) {
+        // 瓦片 / 视频：只是多记一条这一层的底图用途，不换掉原来的图片底图——但画布一层只画一种，图片底图 / 视频 / 在线瓦片 / 栅格和别的叠在一起会被悄悄忽略，写入前就拒绝
+        const lv = levelsOf(s).find((x) => x._id === put.level.id)!
+        const k = `id:${put.map.id}/${put.level.id}`
+        const here: BaseMember[] = [...(backgroundOf(lv) ? [{ name: '这一层的图片底图', reader: 'image' }] : []), ...(existing?.(put.map.id, put.level.id) ?? []), ...(tilePuts.get(k) ?? [])]
+        const why = combineBlocker([...here, { name: name(d.id), reader: d.reader }])
+        if (why) out.push(`${what}：${why}`)
+        tilePuts.set(k, [...(tilePuts.get(k) ?? []), { name: name(d.id), reader: d.reader }])
+        continue
+      }
       const k = `id:${put.map.id}/${put.level.id}` // 层级编号只在自己的图里唯一（空白图的默认层编号都一样）
       if (baseOn.has(k)) out.push(`${what}：这一层已经安排了别的底图（同一层不能换两次）`)
       baseOn.add(k)

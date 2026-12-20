@@ -3,7 +3,7 @@
 //   分配了才存（驾驶员 12-15）：计划里没分配到任何地图 / 层级 / 笔记库的来源不写存档，这一批新存的原件字节清掉。
 //   放到哪里沿用原来的归属规则：开着战役 = 只进当前战役；没开战役 = 地图库空间（进全局库要用户明确选，由外层入口决定 space）。
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
-import { levelsOf, type MapView, type SceneData } from '../core/map/data'
+import { backgroundOf, levelsOf, pluginFlags, type MapView, type SceneData } from '../core/map/data'
 import { analyzeLocation, type LocationAccess } from '../core/map/content/locations'
 import { browserNet, fetchBytes } from '../core/map/content/net'
 import { sniffImageMime } from '../core/files/images'
@@ -17,7 +17,7 @@ import { putSources, releaseBaseUse, secretLinksIn, shownUrl, swapLinks, type So
 import { crsOf } from '../core/map/content/views'
 import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
 import type { ImageImport } from '../core/map/image-file'
-import type { Georef } from '../core/map/georef'
+import { readGeoref, type Georef } from '../core/map/georef'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import type { OriginalFile } from '../core/map/sources/types'
 import type { Feature } from 'geojson'
@@ -33,6 +33,8 @@ interface Deps {
   svc: () => MapContentService | undefined
   bytes: (f: OriginalFile) => Promise<Uint8Array>
   byId: ComputedRef<Map<string, SceneData>>
+  /** 已有的某一层现在放着哪些底图来源（往已有层追加底图时按「实际能画几份」一起判断）。 */
+  existingBases?: (scene: string, level: string) => Array<{ name: string; reader: string }>
   /** 当前空间的地图段视图（地图集、图、层级）。 */
   view: ComputedRef<MapView>
   createAtlas: (name: string) => Promise<string>
@@ -169,7 +171,7 @@ export function useMapImport(d: Deps) {
 
   const auto = (a: ImportAnalysis, target: AutoTarget): ImportPlan => autoPlan(a, target, d.view.value)
   const preview = (a: ImportAnalysis, plan: ImportPlan) => planView(a, plan, d.view.value)
-  const check = (a: ImportAnalysis, plan: ImportPlan): string[] => validatePlan(a, plan, d.view.value)
+  const check = (a: ImportAnalysis, plan: ImportPlan): string[] => validatePlan(a, plan, d.view.value, d.existingBases)
 
   /**
    * 第二步：按计划落地（日志进笔记库也算一个去处：原件留成来源记录，用途 notes）。校验 → 准备（只读：UVTT / FVTT 场景草稿、日志、空白画布范围）→ 按顺序写：
@@ -334,7 +336,16 @@ export function useMapImport(d: Deps) {
         res.first ??= scene
       }
       // 已有层级换底图（图片）；瓦片 / 视频底图只是给这一层多记一条底图用途，不动原来的底图
-      for (const put of plan.puts) if (put.as === 'base') { if (isImage(put.source)) await d.setLevelImage(put.map.id, put.level.id, imageOf(put.source)); res.first ??= put.map.id }
+      for (const put of plan.puts) if (put.as === 'base') {
+        if (isImage(put.source)) await d.setLevelImage(put.map.id, put.level.id, imageOf(put.source))
+        else {
+          // 瓦片 / 栅格底图放进已有的层：这一层还没有位置依据（没配准、也没有图片底图）时，按这份底图自己的头补上，不然画布找不到它的位置
+          const lv = levelsOf(d.byId.value.get(put.map.id)!).find((x) => x._id === put.level.id)
+          const tf = tileLevelFrame(a, { bases: [put.source] })
+          if (lv && tf?.georef && !readGeoref(pluginFlags(lv).georef) && !backgroundOf(lv)) await d.setLevelGeoref(put.map.id, put.level.id, tf.georef)
+        }
+        res.first ??= put.map.id
+      }
       // 图片放到已有层级上当玩家版 / 新版本（B1-1）：只写那一层的玩家版字段 / 版本清单，图已在图片表里
       for (const put of plan.puts) if (put.as === 'extra') {
         if (put.kind === 'player') await d.setPlayerImage(put.map.id, put.level.id, imageOf(put.source).src)

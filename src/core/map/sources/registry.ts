@@ -106,7 +106,7 @@ export const READERS: readonly ReaderSpec[] = [
   /** 谁都不认得的原件：照样保存成一条来源（原件随存档带走），没有读取器、不建缓存。 */
   { id: 'none', lib: '（没有读取器）', version: '0', cacheVersion: 0, families: [], label: '没有读取器' },
   // 剩下的交 GDAL：每个都试，用到文件多的先认（例如 .shp 连 .dbf / .prj 一起认走，不让 .dbf 单独成表）
-  { id: 'gdal', lib: GDAL_LIB, version: GDAL_VERSION, cacheVersion: 3, families: ['base', 'data'], label: 'GDAL', detect: { gdal: 'open' } },
+  { id: 'gdal', lib: GDAL_LIB, version: GDAL_VERSION, cacheVersion: 4, families: ['base', 'data'], label: 'GDAL', detect: { gdal: 'open' } },
 ]
 
 export const readerSpec = (id: string): ReaderSpec => {

@@ -77,8 +77,10 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
         try { want = (await impl.deps(wish, f)).filter((p) => !has(p)) } catch (error) { problems.push(`「${f.path}」引用的文件列不出：${error instanceof Error ? error.message : String(error)}`) }
         if (want.length) wanted[f.path] = [...new Set(want)]
       }
-      sources.push(source(spec.id, f.path, found))
+      const attached = impl?.attached?.(deps, f) ?? [] // 工程自带的附件（QGIS 样式库等）：随这份来源保管，不当成地图数据各自成源
+      sources.push(source(spec.id, f.path, [...found, ...attached.filter((p) => !found.includes(p))]))
       taken.add(f.path)
+      for (const d of attached) taken.add(d)
       if (impl?.take) for (const d of found) taken.add(d)
     }
   }

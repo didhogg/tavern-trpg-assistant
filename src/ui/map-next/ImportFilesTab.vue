@@ -166,6 +166,8 @@ function onPick(e: Event, folder = false): void {
   if (folder && !files.length) { failure.value = '这个文件夹里没有读到文件'; return }
   void readInputs(files)
 }
+/** 「访问不了」的文件一时读不到（网络、权限）：同一批输入重新读一遍，预览原位刷新。 */
+function retryRead(): void { if (lastInputs.length) void readInputs(lastInputs) }
 /** 补上缺的配套文件：选到的加进这一批，整批重新分析（预览原位刷新）。 */
 function onAddFiles(_source: string): void { addInput.value?.click() }
 function onAdded(e: Event): void {
@@ -276,6 +278,7 @@ async function confirm(): Promise<void> {
   failure.value = ''
   try {
     const res = await map.placeAll({ packages: packs.value.map((b) => ({ pkg: b.pkg, ids: b.choice!.ids, target: b.choice!.target })), ...(files ? { files } : {}) })
+    if (a && !files) await dropAnalysis() // 地图包和散文件混选、散文件全被跳过：读它们时新存的原件没人用，当场清（共享的、别处引用着的不删）
     landed = true
     const note: string[] = []
     if (res.place?.problems.length) note.push(res.place.problems.join('；'))
@@ -289,7 +292,7 @@ async function confirm(): Promise<void> {
       handedOff = true
       if (note.length) toast.push('info', note.join('；'))
       modal.pop()
-      openSaveToShelf(ids, '导入的地图', undefined, true, undefined, { originals, fresh: res.fresh, draftAtlases: res.atlases })
+      openSaveToShelf(ids, '导入的地图', undefined, true, undefined, { originals, fresh: [...new Set([...res.fresh, ...(files ? a!.fresh : [])])], draftAtlases: res.atlases })
       return
     }
     toast.push(note.length ? 'info' : 'success', `已导入 ${total} 张地图${note.length ? `，${note.join('；')}` : ''}`)
@@ -355,7 +358,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
 
     <template v-else>
       <div v-if="!analysis && unreadable.length" class="mn-prev__unread" role="alert" data-testid="import-unreadable">
-        <p class="mn-prev__lead is-warn"><Icon name="warning" :size="14" />这 {{ unreadable.length }} 份读不了，不会导入：</p>
+        <p class="mn-prev__lead is-warn"><Icon name="warning" :size="14" />这 {{ unreadable.length }} 份读不了，不会导入：<button v-if="unreadable.some((u) => u.reason.startsWith('访问不了')) && !map.readOnly && !busy" class="trpg-btn trpg-btn--small" type="button" data-testid="import-unreadable-retry" @click="retryRead"><Icon name="arrow-clockwise" :size="14" />重试读取</button></p>
         <ul><li v-for="u in unreadable" :key="u.name" class="mn-prev__row is-file" style="--d: 0"><Icon name="file" :size="14" /><span class="mn-prev__name" :title="u.name">{{ u.name }}</span><span class="mn-prev__note">{{ u.reason }}</span></li></ul>
       </div>
       <section v-for="(b, i) in pkgs" :key="b.file.name + i" class="mn-blk" :class="{ 'is-framed': mixed || pkgs.length > 1 }" :data-testid="`import-block-pkg`">
@@ -388,7 +391,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
         </div>
         <p v-if="analysis?.problems.length" class="trpg-field__hint mn-form__hint" data-testid="import-problems"><Icon name="info" :size="14" />{{ analysis.problems.join('；') }}</p>
         <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
-        <ImportPreview v-if="view" :view="view" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
+        <ImportPreview v-if="view" :view="view" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @retry="retryRead" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
         <p v-if="nothing" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
       </section>
       <p v-else-if="!pkgs.length" class="trpg-field__hint mn-form__hint" data-testid="import-nothing"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>

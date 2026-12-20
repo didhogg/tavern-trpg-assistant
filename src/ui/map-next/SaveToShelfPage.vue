@@ -87,15 +87,17 @@ async function go(): Promise<void> {
   try {
     const target = atlasChoice.value === ORIGINAL ? { original: props.originals ?? {}, except: props.draftAtlases ?? [] } : atlasChoice.value === NEW ? { newAtlas: newAtlasName.value.trim() } : { atlas: atlasChoice.value }
     // 地图包导入：确认时才存原件，只存要保存的那几张用到的；没存成（失败 / 全部跳过）就清掉这次新存的
-    let stored: string[] = []
-    if (props.stage) {
-      const chosen = new Set(rows.value.filter((r) => r.decision.kind !== 'skip').map((r) => r.scene))
-      const docs = items.value.filter((i) => chosen.has(i.scene)).map((i) => i.docs)
-      const need = collectOriginalHashes(docs, collectAssetHashes(docs))
-      stored = await map.storeImages(new Map([...props.stage.images].filter(([h]) => need.has(h))))
-    }
+    const stored: string[] = []
     let out: Awaited<ReturnType<typeof map.shelfSave.apply>>
-    try { out = await map.shelfSave.apply(items.value, rows.value, target) } catch (e) { await map.discardFresh(stored); throw e }
+    try {
+      if (props.stage) {
+        const chosen = new Set(rows.value.filter((r) => r.decision.kind !== 'skip').map((r) => r.scene))
+        const docs = items.value.filter((i) => chosen.has(i.scene)).map((i) => i.docs)
+        const need = collectOriginalHashes(docs, collectAssetHashes(docs))
+        await map.storeImages(new Map([...props.stage.images].filter(([h]) => need.has(h))), stored) // 写到一半失败，已经存好的也在 stored 里
+      }
+      out = await map.shelfSave.apply(items.value, rows.value, target)
+    } catch (e) { await map.discardFresh(stored); throw e }
     if (!out.length) await map.discardFresh(stored)
     const upd = out.filter((e) => e.kind === 'update').length
     toast.success(`已存到地图库：${out.length - upd ? `新增 ${out.length - upd} 张` : ''}${out.length - upd && upd ? '，' : ''}${upd ? `更新 ${upd} 张` : ''}`)

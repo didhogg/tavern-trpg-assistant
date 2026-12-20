@@ -1,6 +1,6 @@
 {
   "name": "tavern-trpg-assistant",
-  "version": "0.6.91",
+  "version": "0.6.92",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -39,6 +39,7 @@
     "@xmldom/xmldom": "0.9.12",
     "buffer": "5.7.1",
     "codemirror": "^6.0.1",
+    "crc-32": "1.2.2",
     "dexie": "^4.4.7",
     "dompurify": "3.5.1",
     "fast-xml-parser": "5.12.1",

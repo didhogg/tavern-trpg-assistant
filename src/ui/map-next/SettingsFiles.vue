@@ -81,6 +81,14 @@ const kindOf = (e: CatalogEntry): RowKind => (e.role === 'player' ? 'player' : m
 const alignLevel = (e: CatalogEntry): string | null => atOf(e).level ?? props.focusLevel ?? levelsOf(map.scenes.find((s) => s._id === props.scene) ?? ({} as never))[0]?._id ?? null
 const layersOf = (e: CatalogEntry): Array<{ id: string; name: string }> => e.parts.flatMap((p) => (p.layer ? [{ id: p.layer, name: p.name }] : []))
 const LAYER_WHY = '这一层是在本图上画的（或旧版导入的），只能在这张图里换楼层'
+/** 一个文件里的栅格表（目录里每张栅格一项：键 = `来源编号/目录项键`；一张也算，好几张时菜单才分开）。 */
+const rasterTables = (e: CatalogEntry): Array<{ item: string; name: string }> => (e.source ? e.parts.filter((p) => p.kind === 'raster').map((p) => ({ item: p.key.slice(e.source!.id.length + 1), name: p.name })) : [])
+function pushRaster(items: MenuItem[], e: CatalogEntry): void {
+  if (!e.ops.includes('raster') || !e.source) return
+  const tables = rasterTables(e)
+  if (tables.length > 1) items.push({ key: `raster@@${e.key}`, label: '读取数值', icon: 'crosshair', children: tables.map((t) => ({ key: `raster@@${e.key}@@${t.item}`, label: t.name })) })
+  else items.push({ key: `raster@@${e.key}@@${tables[0]?.item ?? 'raster'}`, label: '读取数值…', icon: 'crosshair' })
+}
 function entryMenu(e: CatalogEntry): MenuItem[] {
   const kind = kindOf(e)
   const layers = layersOf(e)
@@ -91,12 +99,18 @@ function entryMenu(e: CatalogEntry): MenuItem[] {
   if (kind === 'data') {
     if (e.ops.includes('table') && layers.length === 1) items.push({ key: `table@@${e.key}@@${layers[0]!.id}`, label: '查看数据表…', icon: 'table' })
     else if (e.ops.includes('table') && layers.length > 1) items.push({ key: `table@@${e.key}`, label: '查看数据表', icon: 'table', children: layers.map((l) => ({ key: `table@@${e.key}@@${l.id}`, label: l.name })) })
-    if (e.ops.includes('raster') && e.source) items.push({ key: `raster@@${e.key}`, label: '读取数值…', icon: 'crosshair' })
+    pushRaster(items, e)
     if (layers.length && e.source) items.push({ key: `align@@${e.key}`, label: '对齐位置…', icon: 'ruler', disabled: ro.value, reason: off })
   } else {
     items.push({ key: `preview@@${e.key}`, label: '预览', icon: 'eye' })
     // 地理栅格当底图时同样能读原值（设计 §8A.2）
-    if (e.ops.includes('raster') && e.source) items.push({ key: `raster@@${e.key}`, label: '读取数值…', icon: 'crosshair' })
+    pushRaster(items, e)
+    // 一个文件里好几张栅格表：这一层画哪一张（选中的记在这一层的底图用途上，位置跟着换）
+    const tables = rasterTables(e)
+    if (kind === 'base' && e.source && tables.length > 1 && atOf(e).level) {
+      const cur = map.basesOn(props.scene, atOf(e).level!).find((s) => s.id === e.source!.id)?.uses.find((u) => u.as === 'base' && u.level === atOf(e).level)?.part ?? 'raster'
+      items.push({ key: `pick@@${e.key}`, label: '这一层画哪一张表', icon: 'image', disabled: ro.value, reason: ro.value ? off : undefined, children: tables.map((t) => ({ key: `pick@@${e.key}@@${t.item}`, label: `${t.item === cur ? '✓ ' : ''}${t.name}` })) })
+    }
   }
   // 底图组合（同一层几份瓦片 / 视频底图）：改顺序、拆开成新的一层、和别的层的底图组合；旧数据里误挂成数据的瓦片：改当这一层的底图
   const here = atOf(e).level
@@ -106,9 +120,15 @@ function entryMenu(e: CatalogEntry): MenuItem[] {
       items.push({ key: `order@@${e.key}`, label: '重叠时谁在上…', icon: 'arrows-down-up' })
       items.push({ key: `split@@${e.key}`, label: '拆开（放成这张图的新一层）' })
     }
-    for (const o of otherBaseLevels(e)) items.push({ key: `join@@${e.key}@@${o.level}`, label: `和「${o.name}」的底图组合成一张…` })
+    for (const o of otherBaseLevels(e)) {
+      const why = e.source ? map.combineWhy(props.scene, o.level, e.source.id) : null // 导入、拆开、并入共用一条组合规则：画布画不出的组合不给点
+      items.push({ key: `join@@${e.key}@@${o.level}`, label: `和「${o.name}」的底图组合成一张…`, ...(why ? { disabled: true, reason: why } : {}) })
+    }
   }
-  if (READ_AS_BASE(e) && atOf(e).level && !ro.value) items.push({ key: `adopt@@${e.key}`, label: '当这一层的底图用…', icon: 'image' })
+  if (READ_AS_BASE(e) && atOf(e).level && !ro.value) {
+    const why = e.source ? map.combineWhy(props.scene, atOf(e).level!, e.source.id) : null
+    items.push({ key: `adopt@@${e.key}`, label: '当这一层的底图用…', icon: 'image', ...(why ? { disabled: true, reason: why } : {}) })
+  }
   // 整理
   const sepNeeded = items.length > 0
   const isLayer = e.key.startsWith('layer:')
@@ -154,7 +174,8 @@ function onMenu(key: string): void {
   if (op === 'download') void run(async () => { downloadBytes(await map.exportEntryOriginals([{ name: e.name, source: e.source ? { id: e.source.id } : null, ...(e.refs ? { refs: e.refs } : {}) }]), `${e.name.replace(/\.[^.]+$/, '') || '原始文件'}.zip`) })
   else if (op === 'rebuild' && e.source) void run(async () => { await map.rebuildSource(e.source!.id); toast.push('success', '已重新读取') })
   else if (op === 'table' && layerId) openDataTable(layerId, layersOf(e).find((l) => l.id === layerId)?.name ?? e.name, e.state === 'needs-build', e.source?.id ?? null)
-  else if (op === 'raster' && e.source) openRasterRead(e.source.id, e.name, e.state === 'needs-build')
+  else if (op === 'raster' && e.source) { const t = rasterTables(e).find((x) => x.item === layerId); openRasterRead(map.rasterRefOf(e.source.id, layerId), t && rasterTables(e).length > 1 ? `${e.name} · ${t.name}` : e.name, e.state === 'needs-build') }
+  else if (op === 'pick' && e.source && at.level && layerId) { const t = rasterTables(e).find((x) => x.item === layerId); void run(async () => { await map.setBaseItem(props.scene, at.level!, e.source!.id, layerId, t?.name ?? layerId) }) }
   else if (op === 'align') { const lv = alignLevel(e); if (lv) openAlign(props.scene, lv, layersOf(e)[0]?.id, e.name) }
   else if (op === 'preview') openBasePreview(props.scene, false, at.level)
   else if (op === 'move' || op === 'also') {

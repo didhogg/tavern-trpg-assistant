@@ -11,7 +11,7 @@ import { openRasterRead } from './open-b2'
 import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 
-const props = defineProps<{ sourceId: string; name: string; needsBuild?: boolean }>()
+const props = defineProps<{ /** 栅格引用：来源编号，好几张栅格表的文件再加 `@@目录项键`（见 map.rasterRefOf）。 */ sourceId: string; name: string; needsBuild?: boolean }>()
 const map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()
@@ -76,7 +76,7 @@ function pickOnMap(): void {
   bar(`点地图读数值 · ${props.name} · 点影像上的位置`)
 }
 async function rebuild(): Promise<void> {
-  try { await map.rebuildSource(props.sourceId); toast.push('success', '已重新读取'); out.value = null } catch (e) { out.value = { kind: 'fail', note: e instanceof Error ? e.message : String(e) } }
+  try { await map.rebuildSource(props.sourceId.split('@@')[0]!); toast.push('success', '已重新读取'); out.value = null } catch (e) { out.value = { kind: 'fail', note: e instanceof Error ? e.message : String(e) } }
 }
 </script>
 

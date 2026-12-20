@@ -342,19 +342,22 @@ const tileBasesNow = () => map.basesOn(sceneId.value, props.level._id).filter((s
 const videoBasesNow = () => map.basesOn(sceneId.value, props.level._id).filter((s) => READERS.find((r) => r.id === s.reader)?.baseAs === 'video')
 /** 这一层显示的底图是不是 GDAL 才能读的栅格（GeoTIFF 等，浏览器放不了）：找原件对得上的来源。 */
 const rasterSourceNow = () => map.basesOn(sceneId.value, props.level._id).find((s) => baseKindOf(s.reader) === 'raster')
+/** 这一层画的是哪一张栅格：来源上这一层的底图用途记着选的目录项（part；好几张栅格表的 GeoPackage），没记 = 第一张。栅格引用贯穿取块、波段、点读。 */
+const rasterRefNow = (s: NonNullable<ReturnType<typeof rasterSourceNow>>): string => map.rasterRefOf(s.id, s.uses.find((u) => u.as === 'base' && u.scene === sceneId.value && u.level === props.level._id)?.part)
 function dropRaster(): void { rasterNow?.destroy(); rasterNow = null; notice.value = '' }
 async function loadRaster(s: NonNullable<ReturnType<typeof rasterSourceNow>>, keep: boolean, mine: number): Promise<void> {
   overlay?.remove(); overlay = null; overlayOn.value = false
   setPhase('loading')
   slowTimer = setTimeout(() => { if (mine === token) slow.value = true }, 300)
   try {
-    const info = await map.rasterBandInfo(s.id)
+    const ref = rasterRefNow(s)
+    const info = await map.rasterBandInfo(ref)
     if (mine !== token) return
     const mode = rasterModeOf(info.bands)
     const [w, h] = info.size
     clearTimeout(slowTimer); slow.value = false
     if (!mode || !w || !h) { reasons.value = ['这张影像的波段读不出来']; setPhase('unsupported'); return }
-    const layer = await createRasterLayer(lf!, { width: w, height: h, mode, pane: 'mn-base', render: (win, out, bands, nearest) => map.rasterRenderTile(s.id, win, out, bands, nearest) })
+    const layer = await createRasterLayer(lf!, { width: w, height: h, mode, pane: 'mn-base', render: (win, out, bands, nearest) => map.rasterRenderTile(ref, win, out, bands, nearest) })
     if (mine !== token) { layer.destroy(); return }
     rasterNow = layer
     overlayOn.value = true
@@ -588,7 +591,7 @@ onMounted(() => {
 // 换层、或这一层显示的底图换了（层级版本切换、换底图）：不重建画布，只换内容，保持中心与缩放
 // 限知 + 这一层（当前版本）设了玩家底图 = 画布显示玩家底图（设计 §4.3 限知轻提示）；没设就仍显示原底图，顶栏 [i] 如实说明
 const wantPlayer = (): boolean => map.local?.sight === 'limited' && !!shownPlayerOf(props.level)
-watch(() => `${props.level._id}|${tileBasesNow().map((x) => x.id).join(',')}|${videoBasesNow().map((x) => x.id).join(',')}|${wantPlayer() ? 'p:' + shownPlayerOf(props.level) : 'b:' + (shownBackgroundOf(props.level) ?? '')}`, () => { void load(true) })
+watch(() => `${props.level._id}|${tileBasesNow().map((x) => x.id).join(',')}|${(() => { const r = rasterSourceNow(); return r ? rasterRefNow(r) : '' })()}|${videoBasesNow().map((x) => x.id).join(',')}|${wantPlayer() ? 'p:' + shownPlayerOf(props.level) : 'b:' + (shownBackgroundOf(props.level) ?? '')}`, () => { void load(true) })
 // 数据读出来 / 变了：重画矢量；还没定下视角（例如来源是后读完的）就按数据定
 watch(() => map.featureItems, () => {
   if (!lf) return

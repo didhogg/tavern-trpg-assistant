@@ -123,6 +123,9 @@ export function missingIcons(layer: MapLayer): Array<{ id: string; href: string 
   return out
 }
 
+/** 一个相对路径写法（href）在这份来源里的完整路径（来源目录 + 相对路径，处理 ./ ../ 和百分号编码）：图标文件要放在这个路径上才找得到。 */
+export const iconPathOf = (dir: string, href: string): string => norm(dir, decodeSafe(href))
+
 /** 画图标的屏幕边长：地图自带的图标默认「中」20px（驾驶员 12-20 裁决，本插件显示规则，不改原件样式 scale），其余沿用点的大小档位。 */
 export const ORIGIN_DEFAULT_SIZE = 'md' as const
 

@@ -16,13 +16,29 @@ import { planLayer, projectText, readProject } from '../readers/qgis'
 
 /** 找依赖时能用的：同批原件、某个原件的字节 / JSON。 */
 export interface DepsCtx { files: OriginalFile[]; has: (path: string) => boolean; bytes: (f: OriginalFile) => Promise<Uint8Array>; json: (f: OriginalFile) => Promise<unknown> }
-export interface ReaderImpl { build: Builder; deps?: (c: DepsCtx, f: OriginalFile) => Promise<string[]>; take?: boolean }
+export interface ReaderImpl {
+  build: Builder
+  deps?: (c: DepsCtx, f: OriginalFile) => Promise<string[]>
+  take?: boolean
+  /** 随入口一起保存、但本身不是地图数据的附件（QGIS 工程的 `<工程名>_attachments.zip`：样式库、色彩配置）：归这份来源保管，不再各自当成一条来源。 */
+  attached?: (c: DepsCtx, f: OriginalFile) => string[]
+}
 
 const dirOf = (p: string): string => p.split('/').slice(0, -1).join('/')
 const join = (dir: string, rel: string): string => [...(dir ? dir.split('/') : []), ...rel.split('/')].reduce<string[]>((a, x) => (x === '..' ? a.slice(0, -1) : x === '.' || x === '' ? a : [...a, x]), []).join('/')
 
+/**
+ * QGIS 官方规则（qgsproject.cpp，QgsProject::read）：.qgs 工程旁边的 `<工程名>_attachments.zip` 是这份工程的附件包，工程里的 `attachment:///文件名`
+ * 都指向包里的文件；包里的东西（工程样式库 *_styles.db、色彩配置 ICC 等）属于工程本身，不是地图数据。普通压缩包展开后它们的路径是「…/<工程名>_attachments.zip/文件名」。
+ */
+export const qgisAttachments = (c: DepsCtx, f: OriginalFile): string[] => {
+  if (!/\.qgs$/i.test(f.name)) return []
+  const prefix = `${join(dirOf(f.path), `${f.name.replace(/\.qgs$/i, '')}_attachments.zip`)}/`
+  return c.files.filter((x) => x.path.startsWith(prefix)).map((x) => x.path)
+}
+
 export const READER_IMPLS: Record<string, ReaderImpl> = {
-  qgis: { build: buildQgis, deps: async (c, f) => { const p = readProject(projectText(f.name, await c.bytes(f)).text); return [...new Set(p.layers.map((l) => planLayer(f.path, l, c.has).file).filter((x): x is string => !!x))] } },
+  qgis: { build: buildQgis, attached: qgisAttachments, deps: async (c, f) => { const p = readProject(projectText(f.name, await c.bytes(f)).text); return [...new Set(p.layers.map((l) => planLayer(f.path, l, c.has).file).filter((x): x is string => !!x))] } },
   // 几份场景引用同一张图 = 各自都依赖它
   fvtt: { build: buildFvtt, take: true, deps: async (c, f) => { const want = new Set(fvttFileRefs(await c.json(f)).map((b) => refFileName(b.src))); return c.files.filter((x) => x.path !== f.path && want.has(refFileName(x.path))).map((x) => x.path) } },
   '5etools-maps': { build: buildFiveToolsMaps },

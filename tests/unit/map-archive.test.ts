@@ -125,3 +125,34 @@ describe('展开普通压缩包', () => {
     expect(await isZipBlob(blob(new Uint8Array([1, 2, 3, 4])))).toBe(false)
   })
 })
+
+describe('内容校验（CRC-32）：长度不变的损坏也要拒收', () => {
+  // 不改长度、不改压缩结构，只把存储（未压缩）条目里的一个字节改掉：unzipit 本身发现不了，坐标 12 会变成 52
+  const corruptByte = (z: Uint8Array, needle: string, from: string, to: string): Uint8Array => {
+    const out = z.slice()
+    const at = new TextDecoder('latin1').decode(out).indexOf(needle)
+    expect(at).toBeGreaterThan(-1)
+    out[at + needle.indexOf(from)] = to.charCodeAt(0)
+    return out
+  }
+  const geo = '{"type":"Point","coordinates":[12,34]}'
+  it('存储条目等长损坏：整个包拒收（corrupt），零输出', async () => {
+    const bad = corruptByte(zip({ 'a.geojson': geo }, 0), '[12,34]', '1', '5')
+    const r = await expandZip(blob(bad), 'p.zip/')
+    expect(r).toMatchObject({ ok: false, refusal: { code: 'corrupt' } })
+    const out = await prepareInputs([{ path: 'p.zip', file: blob(bad) }, { path: 'other.geojson', file: new Blob([geo]) }])
+    expect(out.inputs.map((x) => x.path)).toEqual(['other.geojson']) // 损坏的包零候选，别的独立输入不受影响
+    expect(out.refused).toMatchObject([{ path: 'p.zip', code: 'corrupt' }])
+  })
+  it('没损坏的存储条目和压缩条目都照常展开', async () => {
+    expect((await expandZip(blob(zip({ 'a.geojson': geo }, 0)), 'p.zip/')).ok).toBe(true)
+    expect((await expandZip(blob(zip({ 'a.geojson': geo.repeat(50) }, 6)), 'p.zip/')).ok).toBe(true)
+  })
+  it('套在里面的普通压缩包损坏：外层整个拒收', async () => {
+    const inner = corruptByte(zip({ 'a.geojson': geo }, 0), '[12,34]', '1', '5')
+    const outer = zip({ 'inner.zip': inner, 'ok.txt': 'x' }, 0)
+    const out = await prepareInputs([{ path: 'outer.zip', file: blob(outer) }])
+    expect(out.inputs).toEqual([])
+    expect(out.refused).toMatchObject([{ path: 'outer.zip', code: 'corrupt' }])
+  })
+})

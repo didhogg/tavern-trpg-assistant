@@ -78,3 +78,14 @@ describe('绘制能力单独登记', () => {
     for (const d of DRAWERS) expect(d.draws.toString()).not.toMatch(/reader/)
   })
 })
+
+describe('QGIS 工程附件包（官方 qgsproject.cpp：<工程名>_attachments.zip）', () => {
+  const file = (path: string) => ({ path, name: path.split('/').pop()! }) as never
+  const ctx = (paths: string[]) => ({ files: paths.map(file), has: (p: string) => paths.includes(p), bytes: async () => new Uint8Array(), json: async () => undefined }) as never
+  it('展开后的附件包成员（样式库等）归工程，不是地图数据；别的 zip 和别的工程名不算', async () => {
+    const { qgisAttachments } = await import('../../src/core/map/sources/builders')
+    const paths = ['t/toril.qgs', 't/toril_attachments.zip/A_styles.db', 't/toril_attachments.zip/B_styles.db', 't/other_attachments.zip/C.db', 't/toril.gpkg', 'x/toril_attachments.zip/D.db']
+    expect(qgisAttachments(ctx(paths), file('t/toril.qgs'))).toEqual(['t/toril_attachments.zip/A_styles.db', 't/toril_attachments.zip/B_styles.db'])
+    expect(qgisAttachments(ctx(paths), file('t/toril.gpkg'))).toEqual([])
+  })
+})

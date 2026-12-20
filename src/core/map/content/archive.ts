@@ -1,8 +1,10 @@
 // 普通压缩包展开（P8-5B0，设计 §2）：压缩包只是运输容器，展开成「带包内路径的输入」，再走和文件夹同一套识别。
 //   读目录、认加密、按条目解压、核对实际大小全部交 unzipit（成熟开源库，MIT，已随依赖安装；BlobReader 只读中央目录，不把整个压缩包读进内存，
-//   条目按需逐个解压，实际输出和声明的大小对不上就报错）。这里只做门卫：条目数 / 展开字节 / 嵌套 / 压缩比 / 路径安全 / 加密 / 损坏，拒收 = 整个包不展开、零写入，原因写成人话。
+//   条目按需逐个解压，实际输出和声明的大小对不上就报错）。unzipit 不核对内容校验值（CRC-32），所以每个条目解出来后再用 crc-32（成熟开源库，Apache-2.0）
+//   对一遍中央目录里声明的 CRC：等长的单字节损坏（长度不变、解压不报错）也能发现，整个包按「不完整」拒收。这里只做门卫：条目数 / 展开字节 / 嵌套 / 压缩比 / 路径安全 / 加密 / 损坏，拒收 = 整个包不展开、零写入，原因写成人话。
 //   专用工程包（KMZ、QGZ）和地图包（trpg-map）不在这里展开：它们各有自己的读取器 / 校验，原包字节完整保留。
 import { BlobReader, unzipRaw, type ZipEntry } from 'unzipit'
+import { buf as crc32Buf } from 'crc-32'
 import type { ImportInput } from './import'
 
 /**
@@ -60,6 +62,22 @@ export async function inspectZip(blob: Blob, limits: ArchiveLimits = ARCHIVE_LIM
   return r.ok ? { ok: true, listing: r.listing } : r
 }
 
+/** 压缩包中央目录里声明的 CRC-32（unzipit 没有公开字段，读它内部保存的原始条目；读不到 = 无法核对 = 当作损坏，宁可拒收不放行）。 */
+const declaredCrc = (e: ZipEntry): number | null => {
+  const v = (e as unknown as { _rawEntry?: { crc32?: unknown } })._rawEntry?.crc32
+  return typeof v === 'number' ? v >>> 0 : null
+}
+const CRC_CHUNK = 8 * 1024 * 1024
+/** 分块算一个 Blob 的 CRC-32（不把整份读成一块大内存）。 */
+export async function blobCrc32(b: Blob, signal?: AbortSignal): Promise<number> {
+  let crc = 0
+  for (let o = 0; o < b.size; o += CRC_CHUNK) {
+    signal?.throwIfAborted()
+    crc = crc32Buf(new Uint8Array(await b.slice(o, o + CRC_CHUNK).arrayBuffer()), crc)
+  }
+  return crc >>> 0
+}
+
 /** 展开出的一个文件：字节交给 Blob 保管（不在内存里再留一份），head = 开头几个字节（认格式用）。 */
 export interface ExpandedFile { path: string; blob: Blob; head: Uint8Array }
 
@@ -72,6 +90,7 @@ export async function expandZip(blob: Blob, prefix: string, opts: { limits?: Arc
     for (const e of got.files) {
       opts.signal?.throwIfAborted()
       const b = await e.blob()
+      if (declaredCrc(e) !== await blobCrc32(b, opts.signal)) return { ok: false, refusal: corrupt }
       files.push({ path: `${prefix}${e.name.replace(/\\/g, '/')}`, blob: b, head: new Uint8Array(await b.slice(0, 4).arrayBuffer()) })
       opts.onProgress?.(files.length, got.files.length)
     }

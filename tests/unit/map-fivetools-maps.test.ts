@@ -1,5 +1,6 @@
 // P8-3 2B 修：作者原样的地图数据（5etools 地图数据读取器，DND 5e 体系）——条目和区块多边形原样存、读出、证明对得上才画、挂到自己那张图上；
 // FVTT 图钉走格式登记，一批多图不串。
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { autoPlan } from '../../src/core/map/content/plan'
 import type { ImportAnalysis } from '../../src/core/map/content/import'
@@ -301,5 +302,40 @@ describe('旧缓存（0.6.76 读出来的）不用重建就能改', () => {
     const next = renameFeatureWrite({ sources: [s] }, l.id, '#0', l.fields.name, '新名') as unknown as { sources: SourceDoc[] }
     const f = sourceViews(next.sources[0]!, ld, [], () => facts({ width: 9600, height: 6400 })).find((x) => x.meta?.readerKind === 'mapRegions')!.features[0]!
     expect(f.properties).toMatchObject({ name: '新名', area: '126' })
+  })
+})
+
+// 真实样本（作者 5etools 的 gendata-maps.json，只读）：区块数量从原文件现算，不写死；样本不在就跳过。
+const REAL = `${process.env.TRPG_REFERENCE ?? '/Users/xxx/DND- reference（DO NO DELETE！）'}/5etools-src-main/data/generated/gendata-maps.json`
+describe.skipIf(!existsSync(REAL))('真实 5etools 区块：改形状、恢复、删除、撤销；原件字节一个都不变', () => {
+  const real = existsSync(REAL) ? JSON.parse(readFileSync(REAL, 'utf8')) as Record<string, { chapters?: Array<{ images?: Array<{ id?: string; mapRegions?: unknown[]; width?: number; height?: number }> }> }> : {}
+  const pick = Object.values(real).flatMap((b) => (b.chapters ?? []).flatMap((c) => c.images ?? [])).find((i) => (i.mapRegions?.length ?? 0) >= 3 && i.width && i.height)
+  const raw0 = JSON.stringify(real)
+  it('区块数 = 原文件里这张图的 mapRegions 数；移动一个后只有它变，恢复原位回到原样；删除再撤销回来', () => {
+    expect(pick).toBeTruthy()
+    const r = readFiveToolsMaps(real)
+    const key = [...r.objects.keys()].find((k) => k.endsWith('/mapRegions') && k.includes(`/${pick!.id}/`))!
+    expect(r.objects.get(key)!.length).toBe(pick!.mapRegions!.length)
+    const ld = { key: 'k', items: r.items, objects: new Map([...r.objects].map(([k, v]) => [k, v.map((o) => ({ item: k, ...o }))])), problems: [] } as unknown as LoadedSource
+    const doc: SourceDoc = { id: 'S1', reader: '5etools-maps', entry: 'gendata-maps.json', deps: [], open: {}, uses: [{ as: 'data', scene: 'SC1' }], view: {}, name: 'gendata-maps.json', batch: 'B', files: [] }
+    const f = facts({ width: pick!.width!, height: pick!.height! })
+    const lay = (raw: { sources: SourceDoc[] }) => sourceViews(raw.sources[0]!, ld, [], () => f).find((x) => x.meta?.readerKind === 'mapRegions' && x.id.includes(String(pick!.id)))!
+    const raw = { sources: [doc] }
+    const l = lay(raw)
+    expect(l.features.length).toBe(pick!.mapRegions!.length)
+    const first = l.features[0]!
+    const g = first.geometry as { type: 'Polygon'; coordinates: number[][][] }
+    const moved = { ...g, coordinates: g.coordinates.map((ring) => ring.map(([x, y]) => [x! + 5, y! + 5])) } as never
+    const after = setFeatureGeometry(raw, l.id, first.id, moved, true) as unknown as { sources: SourceDoc[] }
+    const lm = lay(after)
+    expect(lm.features.find((x) => x.id === first.id)!.edited).toEqual({ geometry: true })
+    expect(lm.features.filter((x) => x.id !== first.id).every((x) => !x.edited)).toBe(true) // 只有被改的那一个变
+    const back = restoreFeature(after, l.id, first.id) as unknown as { sources: SourceDoc[] }
+    expect(lay(back).features.find((x) => x.id === first.id)!.geometry).toEqual(g)
+    const before = rawFeature(raw, l.id, first.id)
+    const del = deleteFeatures(raw, l.id, [first.id]) as unknown as { sources: SourceDoc[] }
+    expect(lay(del).features.some((x) => x.id === first.id)).toBe(false)
+    expect(lay(putRawFeature(del, l.id, first.id, before) as unknown as { sources: SourceDoc[] }).features.some((x) => x.id === first.id)).toBe(true)
+    expect(JSON.stringify(real)).toBe(raw0) // 原件内容一字不改
   })
 })

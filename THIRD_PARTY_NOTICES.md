@@ -58,3 +58,4 @@
 | rbush 4.0.1（及开发期类型 @types/rbush 4.0.0） | 文字标注避让：已放标注的碰撞检测（`src/core/map/labels.ts`） | MIT |
 | polylabel 2.1.0（Mapbox） | 面的标注位置 = 最大内切圆中心，凹形面也落在区域内部（`src/core/map/labels.ts`） | ISC |
 | DOMPurify 3.5.1（Cure53） | SVG 底图实体选择：先净化 SVG（去脚本、事件属性、外部引用、foreignObject）再量外框（`src/core/map/svg-entities.ts`）；双许可（MPL-2.0 或 Apache-2.0），本项目按 Apache-2.0 使用 | MPL-2.0 OR Apache-2.0 |
+| crc-32 1.2.2（SheetJS） | 普通压缩包展开后核对每个条目的内容校验值（CRC-32），长度不变的损坏也能发现（`src/core/map/content/archive.ts`） | Apache-2.0 |

@@ -28,6 +28,8 @@ const props = defineProps<{
 }>()
 const mergedOf = (r: Extract<PreviewRow, { kind: 'map' }>): number => ('key' in r.ref ? props.merged?.[r.ref.key] ?? 0 : 0)
 const emit = defineEmits<{
+  /** 「访问不了」的文件（网络、权限等一时读不到）：按同一批输入重新读一遍。 */
+  retry: []
   rename: [key: string, name: string]
   reparent: [key: string, parent: Ref | null]
   moveFile: [source: string, to: { kind: 'map'; map: Ref } | { kind: 'atlas' }]
@@ -126,7 +128,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
 <template>
   <div class="mn-prev" data-testid="import-preview">
     <div v-if="unreadable?.length" class="mn-prev__unread" role="alert" data-testid="import-unreadable">
-      <p class="mn-prev__lead is-warn"><Icon name="warning" :size="14" />这 {{ unreadable.length }} 份读不了，不会导入：</p>
+      <p class="mn-prev__lead is-warn"><Icon name="warning" :size="14" />这 {{ unreadable.length }} 份读不了，不会导入：<button v-if="unreadable.some((u) => u.reason.startsWith('访问不了')) && !readOnly" class="trpg-btn trpg-btn--small" type="button" data-testid="import-unreadable-retry" @click="emit('retry')"><Icon name="arrow-clockwise" :size="14" />重试读取</button></p>
       <ul><li v-for="u in unreadable" :key="u.name" class="mn-prev__row is-file" style="--d: 0"><Icon name="file" :size="14" /><span class="mn-prev__name" :title="u.name">{{ u.name }}</span><span class="mn-prev__note">{{ u.reason }}</span></li></ul>
     </div>
     <p v-for="z in archives" :key="z.path" class="mn-prev__lead" data-testid="import-archive"><Icon name="package" :size="14" />{{ z.path }}（压缩包 · 展开 {{ z.entries }} 份）</p>

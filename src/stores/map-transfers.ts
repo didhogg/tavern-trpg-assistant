@@ -19,14 +19,18 @@ export function useMapTransfers(d: Deps) {
   const app = useAppStore(),
     lib = useMapLibraryStore(),
     camp = useCampaignStore()
-  /** 原件 / 图片按内容哈希进资产库（已有的不重复存）。交回这一次新存进去的哈希（整批失败要退回时，只清这些）。 */
-  async function storeImages(images: ReadonlyMap<string, Uint8Array>): Promise<string[]> {
+  /**
+   * 原件 / 图片按内容哈希进资产库（已有的不重复存）。交回这一次新存进去的哈希（整批失败要退回时，只清这些）。
+   * into 给了 = 每存好一份立刻记进这份名单：写到第二份失败时函数抛错、拿不到返回值，但调用方手里的名单已经有第一份，退回时找得到。
+   */
+  async function storeImages(images: ReadonlyMap<string, Uint8Array>, into: string[] = []): Promise<string[]> {
     const db = app.svc().db
     const fresh: string[] = []
     for (const [hash, bytes] of images)
       if (!(await db.blobs.get(hash))) {
         await db.blobs.put({ hash, bytes, mime: blobMimeOf(bytes), size: bytes.length, createdAt: app.svc().now() })
         fresh.push(hash)
+        into.push(hash)
       }
     return fresh
   }

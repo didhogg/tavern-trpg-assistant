@@ -31,7 +31,7 @@ export const buildGdal: Builder = async (ctx, key, src) => {
       const sub = (r.items[0]?.detail as { metadata?: Record<string, Record<string, string>> } | undefined)?.metadata?.SUBDATASETS
       let items = r.items
       if (sub) {
-        // 一个文件里有好几张栅格（GDAL 的 SUBDATASETS）：第一张照旧是 raster；其余每张也各列一项，内容完整可查、可管理（目录里有、原件在）。
+        // 一个文件里有好几张栅格（GDAL 的 SUBDATASETS）：第一张照旧是 raster；其余每张也各列一项（都是 kind raster，各自带自己的打开选项 detail.openOptions，画布、取块、点读按它打开）。
         // GeoPackage 的栅格表用 GDAL 自己的打开选项 TABLE=表名逐张打开；别的格式的子数据集 GDAL 没有统一的打开选项，只把名字列在说明里。
         const names = Object.entries(sub).filter(([k]) => /_NAME$/.test(k)).map(([, v]) => v)
         if (names.length > 1) {
@@ -42,10 +42,10 @@ export const buildGdal: Builder = async (ctx, key, src) => {
             for (const [i, table] of tables.entries()) {
               const d2 = await openDataset(g, entry, siblings, [...oo, `TABLE=${table}`])
               if (!d2) { problems.push(`栅格表「${table}」GDAL 打不开`); continue }
-              try { const c = await rasterCatalog(g, d2); all.push({ ...c.items[0]!, key: i === 0 ? 'raster' : `raster:${table}`, name: table, kind: i === 0 ? 'raster' : 'raster-table', detail: { ...c.items[0]!.detail, openOptions: [...oo, `TABLE=${table}`] } }) } finally { await closeDataset(g, d2) }
+              try { const c = await rasterCatalog(g, d2); all.push({ ...c.items[0]!, key: i === 0 ? 'raster' : `raster:${table}`, name: table, kind: 'raster', detail: { ...c.items[0]!.detail, openOptions: [...oo, `TABLE=${table}`] } }) } finally { await closeDataset(g, d2) }
             }
             if (all.length) items = all
-            problems.push(`这个文件里有 ${names.length} 张栅格表，已全部列入目录；画布这次只画第一张「${tables[0]}」，其余 ${names.length - 1} 张能查看信息、保留原件，还不能画`)
+            problems.push(`这个文件里有 ${names.length} 张栅格表（${tables.join('、')}），已全部列入目录；一层画一张，默认画第一张「${tables[0]}」，在文件管理里可以换这一层画哪一张`)
           } else problems.push(`这个文件里有 ${names.length} 个子数据集（${names.join('、')}），这次只读第一个`)
         }
       }

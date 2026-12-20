@@ -6,17 +6,20 @@ import { levelsOf, type LevelData, type SceneData } from '../core/map/data'
 import { fileFacts, fileRefOf, placeText, putBlocker, putFile, removeBlocker, removeFile, deleteFile, rowKindOf, versionIdOf, type RowKind, type FileFacts, type FileRef, type Place, type PutMode, type PutTarget } from '../core/map/file-ops'
 import { defaultDecisions, planReplace, replaceData, type Decisions, type NewItem, type OldItem, type ReplacePlan } from '../core/map/file-replace'
 import { georefFromPoints, georefFromRanges, readGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
-import { placementOf, type ImportAnalysis } from '../core/map/content/import'
-import { MAP_FLAG, pluginFlags } from '../core/map/data'
+import { georefFromGdal, placementOf, type ImportAnalysis } from '../core/map/content/import'
+import { MAP_FLAG, backgroundOf, pluginFlags } from '../core/map/data'
 import { nameFieldOf, parseSourceLayerId, type LoadedSource } from '../core/map/content/views'
-import { useKeyOf, type SourceDoc } from '../core/map/sources/records'
-import { baseUsesOn, dataUseToBase, levelLeftovers, moveBase, orderedBases, setBaseOrder } from '../core/map/base-combo'
+import { patchSource, useKeyOf, type SourceDoc } from '../core/map/sources/records'
+import { baseUsesOn, combineBlocker, dataUseToBase, levelLeftovers, moveBase, orderedBases, setBaseOrder, type BaseMember } from '../core/map/base-combo'
 import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
 import type { Feature } from 'geojson'
 import type { MapLayer } from '../core/map/layers'
 import { tileFactOf } from '../core/map/content/facts'
 import { tileLevelFrame } from '../core/map/content/tile-place'
+import { iconPathOf } from '../core/map/icon-resolve'
+import { deleteUnreferencedBlobs } from '../core/files/blob-refs'
+import { useAppStore } from './app'
 import type { useMapImport, PlaceFileTarget } from './map-import'
 import type { Feat } from './map-sources'
 import { useToastStore } from './toast'
@@ -385,6 +388,12 @@ export function useMapFiles(d: Deps) {
     /** 不能修的原因；能 = null。 */
     blocker: string | null
   }
+  /** 一组底图来源按各自头里的范围算出的场景大小和配准（和导入落地同一个算法；有来源还没读到 = null）。 */
+  function frameOfSources(ids: readonly string[]): ReturnType<typeof tileLevelFrame> {
+    const loaded: Record<string, LoadedSource> = {}, facts: Record<string, unknown> = {}
+    for (const id of ids) { const l = d.loadedSources().get(id); if (!l) return null; loaded[id] = l; const tile = tileFactOf(l.items); if (tile) facts[id] = { tile } }
+    return tileLevelFrame({ loaded, facts } as unknown as ImportAnalysis, { bases: [...ids] })
+  }
   function repairPlan(scene: string, levelId: string): RepairPlan | null {
     const sc = d.sceneOrThrow(scene)
     const lv = levelsOf(sc).find((l) => l._id === levelId)
@@ -393,9 +402,7 @@ export function useMapFiles(d: Deps) {
     if (!g || g.source !== 'data-extent') return null
     const bases = basesOn(scene, levelId)
     if (!bases.length) return null
-    const loaded: Record<string, LoadedSource> = {}, facts: Record<string, unknown> = {}
-    for (const s of bases) { const l = d.loadedSources().get(s.id); if (!l) return null; loaded[s.id] = l; const tile = tileFactOf(l.items); if (tile) facts[s.id] = { tile } }
-    const f = tileLevelFrame({ loaded, facts } as unknown as ImportAnalysis, { bases: bases.map((s) => s.id) })
+    const f = frameOfSources(bases.map((s) => s.id))
     if (!f?.georef) return null
     const cur = sc.width && sc.height ? { width: sc.width, height: sc.height } : null
     const size = levelsOf(sc).length > 1 && cur ? { width: Math.max(f.width, cur.width), height: Math.max(f.height, cur.height) } : { width: f.width, height: f.height }
@@ -427,16 +434,36 @@ export function useMapFiles(d: Deps) {
     d.write(() => setBaseOrder(snapshot, scene, level, order, itemOf) as Record<string, unknown>)
     undo('已调整底图顺序', snapshot)
   }
-  /** 拆开：这一份放到这张图的新一层（层名 = 文件名），原来那一层留下其余的。 */
+  const memberOf = (s: SourceDoc): BaseMember => ({ name: s.name, reader: s.reader })
+  /** 这一层现在已经放着的底图（图片底图也算一份），再加上 extra 之后能不能放在一起；能 = null。导入、拆开、并入、改当底图共用 combineBlocker。 */
+  function combineWhy(scene: string, level: string, sourceId: string): string | null {
+    const extra = d.sources().find((s) => s.id === sourceId)
+    if (!extra) return null
+    const lv = levelsOf(d.sceneOrThrow(scene)).find((l) => l._id === level)
+    return combineBlocker([...(lv && backgroundOf(lv) ? [{ name: '这一层的图片底图', reader: 'image' }] : []), ...basesOn(scene, level).filter((s) => s.id !== extra.id).map(memberOf), memberOf(extra)])
+  }
+  /** 把一层没有位置依据时按它的底图头补上：场景大小只增不减（不动别的层和内容）；已经有配准（含手调）的不碰，修复走位置修复预览。 */
+  async function settleFrame(scene: string, level: string): Promise<void> {
+    const sc = d.sceneOrThrow(scene)
+    const lv = levelsOf(sc).find((l) => l._id === level)
+    if (!lv || readGeoref(pluginFlags(lv).georef) || backgroundOf(lv)) return
+    const f = frameOfSources(basesOn(scene, level).map((s) => s.id))
+    if (!f?.georef) return
+    await d.setSceneFrame(scene, level, { width: Math.max(f.width, sc.width ?? 0), height: Math.max(f.height, sc.height ?? 0) }, f.georef)
+  }
+  /** 拆开：这一份放到这张图的新一层（层名 = 文件名），原来那一层留下其余的。新一层沿用原来那一层的位置依据（同一张图里各层位置对得上）；原来没有就按这一份自己的头算。 */
   async function splitBase(scene: string, level: string, source: string, name: string): Promise<string> {
     writable('拆开底图组合')
     const snapshot = snapshotOf()
     try {
+      const from = readGeoref(pluginFlags(levelsOf(d.sceneOrThrow(scene)).find((l) => l._id === level) ?? ({} as LevelData)).georef)
       const created = await d.addLevel(scene)
       const stem = name.replace(/\.[^.]+$/, '').trim()
       if (stem) await d.renameLevel(scene, created, stem)
       const next = moveBase(d.raw.value, source, { scene, level }, { scene, level: created }, itemOf)
       d.write(() => next as Record<string, unknown>)
+      if (from) await d.setLevelGeoref(scene, created, from)
+      else await settleFrame(scene, created)
       undo(`已拆开「${name}」，放成这张图的新一层`, snapshot)
       return created
     } catch (e) { d.write(() => snapshot); throw e }
@@ -444,6 +471,8 @@ export function useMapFiles(d: Deps) {
   /** 并入：这一份换到另一层（排在最下面），腾空的那一层去掉。 */
   async function joinBase(scene: string, from: string, to: string, source: string, name: string): Promise<void> {
     writable('组合底图')
+    const why = combineWhy(scene, to, source)
+    if (why) throw new Error(why)
     const snapshot = snapshotOf()
     try {
       const n = baseUsesOn(d.sources(), scene, to).length
@@ -454,14 +483,91 @@ export function useMapFiles(d: Deps) {
     } catch (e) { d.write(() => snapshot); throw e }
     undo(`已把「${name}」和这一层的底图组合`, snapshot)
   }
+  /**
+   * 补上图标文件（5A §4A 图标列统计「N 个找不到」→ [补上图标文件…]）：把用户挑的图片放进这份数据的原件表和依赖里，图标列写的相对路径就找得到了。
+   * 对应：先按完整路径（来源目录 + 相对路径）对，再按路径结尾对（选了整个文件夹），最后按文件名对（只在没有第二个同名的缺口时）；对不上的不收（不留孤件）。
+   * 一次写入，可撤销；写入失败 = 地图退回、这次新存的原件字节清掉。交回收进来几个、哪些写法还是找不到。
+   */
+  async function attachFiles(sourceId: string, picked: ReadonlyArray<{ path: string; file: File }>, hrefs: readonly string[]): Promise<{ added: number; stillMissing: string[] }> {
+    writable('补上图标文件')
+    const s = d.sources().find((x) => x.id === sourceId)
+    const svc = d.svc()
+    if (!s || !svc) throw new Error('找不到这份数据的来源')
+    const dir = s.entry.split('/').slice(0, -1).join('/')
+    const want = [...new Set(hrefs)].map((href) => ({ href, path: iconPathOf(dir, href) }))
+    const have = new Set(s.files.map((f) => f.path.toLowerCase()))
+    const base = (p: string): string => p.split('/').pop()!.toLowerCase()
+    const take = new Map<string, { path: string; file: File }>()
+    for (const p of picked) {
+      const low = p.path.replace(/\\/g, '/').toLowerCase()
+      // 一层一层放宽，每一层都必须只对上一处缺口（对上两处 = 不猜，这个文件不收）
+      const tiers = [
+        want.filter((w) => w.path.toLowerCase() === low),
+        want.filter((w) => w.path.toLowerCase().endsWith(`/${low}`) || low.endsWith(`/${w.path.toLowerCase()}`)),
+        want.filter((w) => base(w.path) === base(low)),
+      ]
+      const hit = tiers.find((t) => t.length > 0)?.length === 1 ? tiers.find((t) => t.length > 0)![0] : undefined
+      if (hit && !have.has(hit.path.toLowerCase())) take.set(hit.path, { path: hit.path, file: p.file })
+    }
+    const left = (): string[] => want.filter((w) => !have.has(w.path.toLowerCase()) && !take.has(w.path)).map((w) => w.href)
+    if (!take.size) return { added: 0, stillMissing: left() }
+    const snapshot = snapshotOf()
+    const { files, added } = await svc.reader().ingest([...take.values()])
+    try {
+      const next = patchSource(d.raw.value, sourceId, (x) => ({
+        ...x,
+        files: [...x.files, ...files.filter((f) => !x.files.some((y) => y.path === f.path))],
+        deps: [...x.deps, ...files.map((f) => f.path).filter((p) => p !== x.entry && !x.deps.includes(p))],
+      }))
+      d.write(() => next as Record<string, unknown>)
+    } catch (e) {
+      d.write(() => snapshot)
+      await deleteUnreferencedBlobs(useAppStore().svc().db, added).catch((u: unknown) => console.warn('[trpg-assistant] 补图标失败后清理新存的原件没成功', u))
+      throw e
+    }
+    undo(`已补上 ${files.length} 个图标文件`, snapshot)
+    return { added: files.length, stillMissing: left() }
+  }
+  /**
+   * 一个文件里有好几张栅格（GeoPackage 栅格表）时，这一层画哪一张：选中的目录项记在这一层的底图用途上（part；第一张 = 不记）。
+   * 位置跟着换：这一层的位置依据是自动来的（GDAL 读出的 / 瓦片头 / 数据范围）才按新表自己的尺寸和地理变换重算（场景大小只增不减）；用户手动对齐过的不碰。一次写入，可撤销。
+   */
+  async function setBaseItem(scene: string, level: string, source: string, item: string, name: string): Promise<void> {
+    writable('换这一层画的栅格')
+    const s = d.sources().find((x) => x.id === source)
+    const it = d.loadedSources().get(source)?.items.find((i) => i.key === item && i.kind === 'raster')
+    if (!s || !it) throw new Error('这个文件里没有这张栅格（可能还没读取，先打开一次文件）')
+    const cur = s.uses.find((u) => u.as === 'base' && u.scene === scene && u.level === level)
+    if (!cur) throw new Error(`「${s.name}」不是这一层的底图`)
+    if ((cur.part ?? 'raster') === item) return
+    const snapshot = snapshotOf()
+    try {
+      const next = patchSource(d.raw.value, source, (x) => ({ ...x, uses: x.uses.map((u) => { if (useKeyOf(u) !== useKeyOf(cur)) return u; const { part: _drop, ...rest } = u; return item === 'raster' ? rest : { ...rest, part: item } }) }))
+      d.write(() => next as Record<string, unknown>)
+      const gi = it.detail as { size?: number[]; geoTransform?: unknown; coordinateSystem?: { wkt?: string } }
+      const g = georefFromGdal(gi.geoTransform, gi.coordinateSystem?.wkt)
+      const sc = d.sceneOrThrow(scene)
+      const lv = levelsOf(sc).find((l) => l._id === level)
+      const old = lv ? readGeoref(pluginFlags(lv).georef) : null
+      const auto = !old || ['gdal', 'tiles', 'data-extent'].includes(String(old.source))
+      if (g && gi.size?.[0] && gi.size?.[1] && auto) await d.setSceneFrame(scene, level, { width: Math.max(gi.size[0], sc.width ?? 0), height: Math.max(gi.size[1], sc.height ?? 0) }, g)
+    } catch (e) { d.write(() => snapshot); throw e }
+    void d.ensureSources(scene)
+    undo(`这一层改画「${name}」`, snapshot)
+  }
   /** 旧数据里误挂成「数据 · 瓦片」的：就地改成这一层的底图用途（修改、引用、原件都不动），不用重导。 */
   async function adoptAsBase(source: string, at: { scene: string; level: string }, name: string): Promise<void> {
     writable('改当底图')
+    const why = combineWhy(at.scene, at.level, source)
+    if (why) throw new Error(why)
     const snapshot = snapshotOf()
     const n = baseUsesOn(d.sources(), at.scene, at.level).length
-    d.write(() => dataUseToBase(snapshot, source, at, itemOf, n > 0 ? n : undefined) as Record<string, unknown>)
+    try {
+      d.write(() => dataUseToBase(snapshot, source, at, itemOf, n > 0 ? n : undefined) as Record<string, unknown>)
+      await settleFrame(at.scene, at.level) // 这一层原来没有位置依据：按这份底图的头补上
+    } catch (e) { d.write(() => snapshot); throw e }
     undo(`已把「${name}」改成这一层的底图`, snapshot)
   }
 
-  return { repairPlan, applyRepair, blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place, basesOn, reorderBases, splitBase, joinBase, adoptAsBase }
+  return { attachFiles, setBaseItem, combineWhy, repairPlan, applyRepair, blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place, basesOn, reorderBases, splitBase, joinBase, adoptAsBase }
 }

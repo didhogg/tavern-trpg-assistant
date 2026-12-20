@@ -110,6 +110,23 @@ function statText(role: FieldRole): string {
   return `${st.usable ?? 0} 个能用 · ${st.empty} 个空 · ${st.missing?.length ?? 0} 个找不到`
 }
 const missingIssues = computed(() => (statOf('icon')?.missing ?? []).map((m) => ({ text: `${m.name}：${m.value}` })))
+// 补上图标文件（5A §4A）：把用户挑的图片放进这份数据的原件里，图标列写的相对路径就找得到
+const iconInput = ref<HTMLInputElement | null>(null)
+const iconDir = ref<HTMLInputElement | null>(null)
+const canAttach = computed(() => !readOnly.value && layer.value?.origin?.type === 'source' && !!layer.value.origin.source && missingIssues.value.length > 0)
+const attachNote = ref('')
+async function onIconFiles(e: Event): Promise<void> {
+  const el = e.target as HTMLInputElement
+  const picked = Array.from(el.files ?? []).map((file) => ({ path: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name, file }))
+  el.value = ''
+  const l = layer.value
+  if (!l || l.origin?.type !== 'source' || !l.origin.source || !picked.length) return
+  attachNote.value = ''
+  try {
+    const r = await map.attachFiles(l.origin.source, picked, (statOf('icon')?.missing ?? []).map((m) => String(m.value)))
+    attachNote.value = r.added ? `补上了 ${r.added} 个图标文件${r.stillMissing.length ? `，还有 ${r.stillMissing.length} 种写法没对上` : ''}` : '挑的文件里没有对得上缺口的（按路径或文件名对）'
+  } catch (err) { attachNote.value = `没补成功：${err instanceof Error ? err.message : String(err)}` }
+}
 
 function change(role: FieldRole, picked: string): void {
   const l = layer.value
@@ -186,6 +203,13 @@ const table = (): void => { const l = layer.value; if (l) openDataTable(l.id, l.
             <p class="mn-set__stat" :class="{ 'is-bad': gone(r.role) }" :data-testid="`map-layer-field-${r.role}-stat`">{{ statText(r.role) }}
               <IssuePopover v-if="r.role === 'icon' && missingIssues.length" title="找不到图标文件的点" label="看是哪些" :issues="missingIssues" test-id="map-layer-icon-missing" :size="13" />
             </p>
+            <template v-if="r.role === 'icon' && canAttach">
+              <button class="mn-ghost mn-small" type="button" data-testid="map-layer-icon-attach" @click="iconInput?.click()">补上图标文件…</button>
+              <button class="mn-ghost mn-small" type="button" data-testid="map-layer-icon-attach-dir" @click="iconDir?.click()">选图标文件夹…</button>
+              <input ref="iconInput" type="file" multiple accept="image/*" hidden data-testid="map-layer-icon-input" @change="onIconFiles" />
+              <input ref="iconDir" type="file" webkitdirectory hidden data-testid="map-layer-icon-dir-input" @change="onIconFiles" />
+            </template>
+            <p v-if="r.role === 'icon' && attachNote" class="mn-set__samples" role="status" data-testid="map-layer-icon-attach-note">{{ attachNote }}</p>
             <p v-if="failure[r.role]" class="mn-set__err" role="alert">{{ failure[r.role] }}</p>
             <button v-if="!readOnly && userSet(r.role) !== undefined && authorText(r.role)" class="mn-feat__reset mn-set__restore" type="button" :data-testid="`map-layer-field-${r.role}-restore`" @click="restore(r.role)"><Icon name="arrow-counter-clockwise" :size="13" />恢复作者设置</button>
           </template>

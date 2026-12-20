@@ -219,18 +219,23 @@ export function useMapSources(d: Deps) {
     return svc()!.native(dep ?? x.s, sources.value, target ? target.item : x.item, id)
   }
   /** 栅格像素原值（一个窗口；高度图、DEM 等按原值读，不经浏览器 8 位解码）。 */
-  async function rasterWindow(sourceId: string, x: number, y: number, w = 1, h = 1, band = 1) {
-    const s = sources.value.find((t) => t.id === sourceId)
-    if (!s) throw new Error('找不到这条来源')
-    return svc()!.raster(s, sources.value, x, y, w, h, band)
+  async function rasterWindow(ref: string, x: number, y: number, w = 1, h = 1, band = 1) {
+    return svc()!.raster(rasterSource(ref), sources.value, x, y, w, h, band)
   }
-  function rasterSource(sourceId: string): SourceDoc {
-    const s = sources.value.find((t) => t.id === sourceId)
+  /**
+   * 栅格引用：来源编号；一个文件里有好几张栅格（GeoPackage 栅格表）时再加 `@@目录项键`。画布取块、波段信息、点读、读数窗全走这一个写法：
+   * 选中的那一项（目录里 detail.openOptions，例如 TABLE=表名）在这里变成这次读取的打开选项，同一份来源记录和缓存都不用改，子数据集的身份只在这一处决定。
+   */
+  const rasterRefOf = (sourceId: string, item?: string | null): string => (item && item !== 'raster' ? `${sourceId}@@${item}` : sourceId)
+  function rasterSource(ref: string): SourceDoc {
+    const [id, item] = ref.split('@@')
+    const s = sources.value.find((t) => t.id === id)
     if (!s) throw new Error('找不到这条来源')
-    return s
+    const open = item ? (loadedSources.value.get(s.id)?.items.find((i) => i.key === item)?.detail as { openOptions?: string[] } | undefined)?.openOptions : undefined
+    return open ? { ...s, open: { ...s.open, openOptions: open } } : s
   }
-  const rasterBandInfo = (sourceId: string) => svc()!.rasterInfo(rasterSource(sourceId), sources.value)
-  const rasterRenderTile = (sourceId: string, win: { x: number; y: number; w: number; h: number }, out: { w: number; h: number }, bands: number[], nearest?: boolean) => svc()!.rasterTile(rasterSource(sourceId), sources.value, win, out, bands, nearest)
+  const rasterBandInfo = (ref: string) => svc()!.rasterInfo(rasterSource(ref), sources.value)
+  const rasterRenderTile = (ref: string, win: { x: number; y: number; w: number; h: number }, out: { w: number; h: number }, bands: number[], nearest?: boolean) => svc()!.rasterTile(rasterSource(ref), sources.value, win, out, bands, nearest)
   /** 在线瓦片服务按范围取瓦片（content/service.ts serviceTiles）：只取要的几块，已缓存的不联网；offline = 只看缓存。 */
   async function serviceTiles(sourceId: string, view: LngLatBox, z: number, opts: { offline?: boolean; signal?: AbortSignal } = {}) {
     const s = sources.value.find((t) => t.id === sourceId)
@@ -351,5 +356,5 @@ export function useMapSources(d: Deps) {
     return mapCatalog({ scene, scenes: [scene], layers: docs.layers, sources: readSources(docs).sources, loaded: (id) => versionLoaded.value.get(`${version}|${id}`), error: (id) => versionErrors.value.get(`${version}|${id}`), fixedOf })
   }
 
-  return { layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, serviceTiles, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
+  return { layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
 }
