@@ -36,10 +36,19 @@ describe('文件放在哪里：数据文件', () => {
     expect(JSON.stringify(m.scenes[1])).toContain(`${now}/1`)
     expect(JSON.stringify(m)).not.toContain(sourceLayerId(S, 'data:A:L1', 'towns'))
   })
-  it('同时放到其他位置：这里照旧、别处多一处，新的一处没有旧设置；改过的内容两处共用', () => {
+  it('同时放到其他位置（5D）：这里照旧；新的一处是独立的来源副本，没有旧设置，当前的修改带过去，之后各改各的；原件文件共享', () => {
     const m = putFile(block(), ref('data:A:L1'), { scene: 'A', level: 'L1' }, { scene: 'B', level: 'M2', as: 'data' }, 'also') as B
-    expect(m.sources[0]!.uses).toEqual([{ as: 'data', scene: 'A', level: 'L1', view: { towns: { visible: false } } }, { as: 'data', scene: 'B' }, { as: 'data', scene: 'B', level: 'M2' }])
-    expect(m.sources[0]!.edits).toBeTruthy()
+    expect(m.sources).toHaveLength(2)
+    expect(m.sources[0]!.uses).toEqual([{ as: 'data', scene: 'A', level: 'L1', view: { towns: { visible: false } } }, { as: 'data', scene: 'B' }])
+    const copy = m.sources[1]!
+    expect(copy.id).not.toBe(m.sources[0]!.id)
+    expect(copy.uses).toEqual([{ as: 'data', scene: 'B', level: 'M2' }])
+    expect(copy.edits).toEqual(m.sources[0]!.edits)
+    expect(copy.files).toEqual(m.sources[0]!.files)
+    // 之后在副本上改，原来的那一份不动
+    const after = setFeatureProps(m, sourceLayerId(copy.id, 'data:B:M2', 'towns'), ['1'], { name: '只改这一处' }) as B
+    expect(after.sources[0]!.edits).toEqual(m.sources[0]!.edits)
+    expect(after.sources[1]!.edits).not.toEqual(m.sources[0]!.edits)
   })
   it('拦截：放回原处、目标已经放着、地图 / 层不存在、数据放成底图', () => {
     const at = { scene: 'A', level: 'L1' }

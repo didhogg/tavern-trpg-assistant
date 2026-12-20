@@ -6,6 +6,7 @@ import { computed, markRaw, reactive, ref, shallowRef, watch } from 'vue'
 import { baseOf, fromScenePx, toScenePx } from '../../core/map/base'
 import { noteRefs } from '../../core/map/journal'
 import { readPointIcon, type PointIcon } from '../../core/map/point-icon'
+import type { WriteResult } from '../../core/map/write-result'
 import { FEATURE_STYLE_KEY, categoryName, featureCategory, featureName, readFeatureStyle, selectKindOf, type FeatureStyle, type LayerKind } from '../../core/map/layers'
 import { parseGridFromFilename, snapToGrid, type FilenameGrid, type Pt } from '../../core/map/grid'
 import { sourcesOn } from '../../core/map/sources/records'
@@ -14,11 +15,13 @@ import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
 import { clearGridChoice, gridChoice, setGridChoice, setToolPrefs, toolPrefs } from './local-prefs'
 import { DROP_GRID, DROP_STROKE, SNAP_NEED_GRID, TOOL_DATA_DRAW, TOOL_DATA_GRID, TOOL_HEX_GRID, TOOL_NO_BASE, TOOL_RO_DRAW, TOOL_RO_GRID, TOOL_UNSUPPORTED, deletedText } from './texts'
+import { withoutVertex } from './tool-select'
 import { DRAW_TYPES, canFinish, cleanTypeName, defaultName, defaultStyle, kindOfGeometry, layerOfType, nearStart, snapDraw, toGeometry, typePrefix, usedCustomTypes, type DrawKind, type DrawMode } from './tool-draw'
 import { colorMap, PALETTE } from './vector'
 import { REVEAL_PAD, calibRevealBox, initialCalib, lineColor, moveAnchor, nextLineColor, nudge, previewSpec, sameCalib, textOf, toPatch, validate, withField, withFilenameGrid, type Calib, type CalibText, type Img, type LineColor, type View } from './tool-calibrate'
 import { measureText } from './tool-measure'
 import { allSets, setById, toolDef, type ToolDef, type ToolId } from './tool-sets'
+import { useTileTools } from './tile-tools'
 
 export interface CanvasBridge {
   /** 视口中心（场景像素）。 */
@@ -170,7 +173,7 @@ export const useMapTools = defineStore('map-tools', () => {
   /** 「点」落笔态下鼠标正压在哪个已有的点上（有 = 不显示落笔预览、光标手型、该点轻微放大；点下去 = 选中它而不是再新建）。 */
   const hoverPointKey = ref<string | null>(null)
   const snapOn = computed(() => snapPref.value && snapAvail.value)
-  const strokeN = computed(() => (active.value === 'draw' && dMode.value !== 'select' && dKind.value !== 'point' ? dPts.value.length : 0))
+  const strokeN = computed(() => (active.value === 'draw' && dMode.value !== 'select' && dMode.value !== 'tile' && dKind.value !== 'point' ? dPts.value.length : 0))
   /** 本图手画图层里已有的要素（几何 + 类型名）：自建类型药丸的来源。 */
   const drawnFound = computed(() => {
     const s = map.current
@@ -195,7 +198,7 @@ export const useMapTools = defineStore('map-tools', () => {
     if (strokeN.value > 0) notice(DROP_STROKE)
     dPts.value = []; dRedo.value = []; sel.value = null; customOpen.value = null
     dMode.value = m
-    if (m !== 'select') dKind.value = m
+    if (m !== 'select' && m !== 'tile') dKind.value = m
   }
   const setType = (kind: DrawKind, name: string): void => { if (typeNames(kind).includes(name)) dType[kind] = name }
   const setStyle = (kind: DrawKind, patch: Partial<FeatureStyle>): void => { Object.assign(dStyle[kind], patch) }
@@ -222,7 +225,7 @@ export const useMapTools = defineStore('map-tools', () => {
   function snapped(p: Pt, alt: boolean): Pt { const r = snapDraw(gridOn.value, p, snapOn.value, alt); snapHit.value = r.snapped; return r.pt }
   /** 落点 / 落笔：raw = 场景像素；toFirst = 起点到指针的屏幕距离（面闭合环判断）；alt = 临时自由落点。 */
   function drawClick(raw: Pt, o: { alt: boolean; touch: boolean; toFirst: number | null }): void {
-    if (dMode.value === 'select') return
+    if (dMode.value === 'select' || dMode.value === 'tile') return
     const p = snapped(raw, o.alt)
     if (dKind.value === 'point') { finished(write('point', [p])); return }
     if (dKind.value === 'area' && dPts.value.length >= 3 && o.toFirst !== null && nearStart(o.toFirst, o.touch)) { finishStroke(); return }
@@ -242,7 +245,7 @@ export const useMapTools = defineStore('map-tools', () => {
   }
   function finishStroke(): void {
     const kind = dKind.value
-    if (kind === 'point' || dMode.value === 'select' || !canFinish(kind, dPts.value.length)) return
+    if (kind === 'point' || dMode.value === 'select' || dMode.value === 'tile' || !canFinish(kind, dPts.value.length)) return
     const key = write(kind, dPts.value)
     dPts.value = []; dRedo.value = []
     finished(key)
@@ -274,13 +277,26 @@ export const useMapTools = defineStore('map-tools', () => {
     if (s && s.kind !== 'party' && s.id.includes('/') && !map.featureAt(s.id)) map.clearSelection()
   }
   /** 落笔中 = 撤 / 重做刚落的顶点；空闲 = 撤 / 重做已完成的一笔、改类型 / 外观、删除、拖动（顶栏、下栏、轻提示、Ctrl+Z 四路同一套）。 */
-  async function undoStep(): Promise<void> { if (dPts.value.length) popPoint(); else { dRedo.value = []; await map.undoDraw(); dropStaleSelection() } }
-  async function redoStep(): Promise<void> { if (dRedo.value.length) redoPoint(); else if (!dPts.value.length) { await map.redoDraw(); dropStaleSelection() } }
+  /** 写入后：这个对象的键换了（独立落点被分离成副本）= 手里的选中键跟着换；有要告诉用户的话（分离了副本、位置可能对不上）就提示。 */
+  function follow(r: WriteResult): void {
+    const layerOf = (k: string): string => k.slice(0, Math.max(0, k.indexOf('/')))
+    const cur = sel.value
+    if (r.key && cur && layerOf(r.key) !== layerOf(cur) && r.key.slice(layerOf(r.key).length) === cur.slice(layerOf(cur).length)) sel.value = r.key
+    for (const n of r.notes) toast.push('info', n)
+  }
+  const rekeyed = (pairs: ReadonlyArray<[string, string]>): void => { if (sel.value && pairs.length) { let v = sel.value; for (const [a, b] of pairs) v = v.split(a).join(b); sel.value = v } }
+  async function undoDrawing(): Promise<void> { try { rekeyed((await map.undoDraw()).rekeyed) } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) } }
+  async function redoDrawing(): Promise<void> { try { rekeyed((await map.redoDraw()).rekeyed) } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) } }
+  async function undoStep(): Promise<void> { if (dPts.value.length) popPoint(); else { dRedo.value = []; await undoDrawing(); dropStaleSelection() } }
+  async function redoStep(): Promise<void> { if (dRedo.value.length) redoPoint(); else if (!dPts.value.length) { await redoDrawing(); dropStaleSelection() } }
   const canUndo = computed(() => dPts.value.length > 0 || map.drawHistory.past.length > 0)
   const canRedo = computed(() => dRedo.value.length > 0 || (dPts.value.length === 0 && map.drawHistory.future.length > 0))
 
   // ── T2 [选择]：点中已有要素，拖移 / 拖顶点 / 改类型与外观 / 恢复原位 / 删除
   const sel = ref<string | null>(null)
+  /** 选中的顶点（引用 join 成字符串；null = 没选顶点）。换了选中对象就清掉。 */
+  const selVertex = ref<string | null>(null)
+  watch(sel, () => { selVertex.value = null })
   const selInfo = computed(() => {
     const key = sel.value
     const h = key ? map.featureAt(key) : null
@@ -297,6 +313,8 @@ export const useMapTools = defineStore('map-tools', () => {
     }
   })
   watch(selInfo, (i) => { if (sel.value && !i) sel.value = null }) // 撤销 / 换图让它不在了
+  /** [选择] 态点中一个图块：和选中要素一样（右栏进编辑态、画布出手柄）。 */
+  const selectTile = (id: string): void => { if (active.value !== 'draw' || dMode.value !== 'select') return; sel.value = null; map.select('tile', id) }
   const selectFeature = (key: string | null): void => {
     if (active.value !== 'draw' || dMode.value !== 'select') return
     sel.value = key
@@ -319,7 +337,7 @@ export const useMapTools = defineStore('map-tools', () => {
   function setSelType(name: string): void {
     const k = sel.value
     if (!k || !selInfo.value?.typeEditable) return
-    try { map.editFeatureProps(k, { category: name }) } catch (e) { toast.push('error', `没能改类型：${e instanceof Error ? e.message : String(e)}`) }
+    try { follow(map.editFeatureProps(k, { category: name })) } catch (e) { toast.push('error', `没能改类型：${e instanceof Error ? e.message : String(e)}`) }
   }
   function addSelType(raw: string): void { const i = selInfo.value; if (i?.kind) { const n = createType(i.kind, raw); if (n) setSelType(n) } }
   /** 底栏现在该摆哪一种几何的参数：画点 / 线 / 面 = 当前几何；[选择] = 选中对象的几何，没选中 = null（只有吸附和提示）。 */
@@ -327,7 +345,7 @@ export const useMapTools = defineStore('map-tools', () => {
   function setSelStyle(patch: Partial<FeatureStyle>): void {
     const k = sel.value
     if (!k) return
-    try { map.editFeatureProps(k, { [FEATURE_STYLE_KEY]: patch }) } catch (e) { toast.push('error', `没能改外观：${e instanceof Error ? e.message : String(e)}`) }
+    try { follow(map.editFeatureProps(k, { [FEATURE_STYLE_KEY]: patch })) } catch (e) { toast.push('error', `没能改外观：${e instanceof Error ? e.message : String(e)}`) }
   }
   /** 选中的要素在图层自己的坐标 ↔ 场景像素的换算（拖动用）。 */
   function selFrame(key: string): { geometry: Geometry; toPx: (x: number, y: number) => [number, number]; fromPx: ((x: number, y: number) => [number, number]) | null } | null {
@@ -337,9 +355,9 @@ export const useMapTools = defineStore('map-tools', () => {
     return toPx ? { geometry: h.feature.geometry, toPx, fromPx: fromScenePx(b, h.layer) } : null
   }
   function commitReshape(key: string, geometry: Geometry): void {
-    try { map.reshapeFeature(key, geometry) } catch (e) { toast.push('error', `没能保存：${e instanceof Error ? e.message : String(e)}`) }
+    try { follow(map.reshapeFeature(key, geometry)) } catch (e) { toast.push('error', `没能保存：${e instanceof Error ? e.message : String(e)}`) }
   }
-  function restoreSelected(): void { const k = sel.value; if (k && selInfo.value?.moved) { try { map.restoreFeatureAt(k) } catch (e) { toast.push('error', `没能恢复：${e instanceof Error ? e.message : String(e)}`) } } }
+  function restoreSelected(): void { const k = sel.value; if (k && selInfo.value?.moved) { try { follow(map.restoreFeatureAt(k)) } catch (e) { toast.push('error', `没能恢复：${e instanceof Error ? e.message : String(e)}`) } } }
   let delToast = 0
   const dropDeleteToast = (): void => { if (delToast) { toast.dismiss(delToast); delToast = 0 } }
   /** 0 弹窗立即删，6 秒轻提示带 [撤销]；挂了笔记的，笔记留在笔记库。T2 选择态、右栏 [⋯]、平时按 Delete 三个入口同一规则（手画 / 导入一视同仁）。 */
@@ -351,9 +369,19 @@ export const useMapTools = defineStore('map-tools', () => {
     try { map.deleteFeatureAt(key) } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
     if (sel.value === key) sel.value = null
     dropDeleteToast()
-    delToast = toast.push('undo', deletedText(name, hasNote), () => { delToast = 0; return map.undoDraw() })
+    delToast = toast.push('undo', deletedText(name, hasNote), async () => { delToast = 0; await map.undoDraw() })
   }
   function deleteSelected(): void { if (sel.value) deleteFeature(sel.value) }
+  /** 删选中的顶点：线 ≥2 点、面（含洞）≥3 点；不够就写灰字原因，不改。和拖动一样是一次写入、一步撤销。 */
+  function deleteVertex(): void {
+    const key = sel.value, v = selVertex.value
+    const f = key ? selFrame(key) : null
+    if (!key || v === null || !f || !f.fromPx) return
+    const r = withoutVertex(f.geometry, v === '' ? [] : v.split(',').map(Number))
+    if ('refused' in r) { toast.push('info', r.refused); return }
+    selVertex.value = null
+    commitReshape(key, r.geometry)
+  }
 
   // ── T4 网格校准（零步骤：L 型标尺 + 精密导轨 + 预览网格 + 1 行底栏；设计 D03 T4 / D03-M3 第 5 条）
   const calib = ref<Calib | null>(null)
@@ -449,7 +477,6 @@ export const useMapTools = defineStore('map-tools', () => {
     clearAll()
     dropDeleteToast()
     active.value = null
-    map.clearDrawHistory()
     if (map.local) map.local.ui.tool = null
     map.toolGate = null
   }
@@ -467,7 +494,6 @@ export const useMapTools = defineStore('map-tools', () => {
     if (active.value === t || !availability(t).ok) return
     const k = pendingKind.value
     if (active.value) { clearAll(); dropDeleteToast(); active.value = null }
-    map.clearDrawHistory()
     enter(t)
     if (k === 'stroke') notice(DROP_STROKE); else if (k === 'grid') notice(DROP_GRID)
   }
@@ -521,13 +547,13 @@ export const useMapTools = defineStore('map-tools', () => {
       return true
     }
     if (mod && k.toLowerCase() === 'z') {
-      if (e.shiftKey) { if (map.drawHistory.future.length) { void map.redoDraw().then(dropStaleSelection); return true } return false }
+      if (e.shiftKey) { if (map.drawHistory.future.length) { void redoDrawing().then(dropStaleSelection); return true } return false }
       const draw = map.drawHistory.past.length > 0, party = (map.local?.posHistory.length ?? 0) > 0
       if (draw && (lastOp.value === 'draw' || !party)) { void map.undoDraw().then(dropStaleSelection); return true }
       if (party) { try { map.undoPosition() } catch { /* 只读等拒绝：不响应 */ } return true }
       return false
     }
-    if (mod && k.toLowerCase() === 'y' && map.drawHistory.future.length) { void map.redoDraw().then(dropStaleSelection); return true }
+    if (mod && k.toLowerCase() === 'y' && map.drawHistory.future.length) { void redoDrawing().then(dropStaleSelection); return true }
     return false
   }
   /** 返回 true = 我处理了（调用方不必再管）。 */
@@ -545,11 +571,15 @@ export const useMapTools = defineStore('map-tools', () => {
         return true
       }
       if (low === 'v' && t === 'draw') { setDrawMode('select'); return true }
+      if (low === 't' && t === 'draw' && !map.readOnly) { setDrawMode('tile'); return true }
     }
     if (!t) return dailyKey(e, k, mod)
+    if (t === 'draw' && useTileTools().onKey(e)) return true // 图块：Delete、[ ]、Ctrl+D、方向键
     if (e.code === 'Space' && !mod) { spaceDown.value = true; return true }
     if (k === 'Escape') { // 阶梯：自定义类型输入 → 落笔中取消本笔 / 取消选中 → 退出；T4 直接放弃预览退出
       if (customOpen.value) { customOpen.value = null; return true }
+      if (t === 'draw' && dMode.value === 'tile') { setDrawMode('select'); return true } // 取消预摆
+      if (t === 'draw' && dMode.value === 'select' && map.selected?.kind === 'tile') { map.clearSelection(); return true }
       if (t === 'draw' && strokeN.value) cancelStroke()
       else if (t === 'draw' && sel.value) { sel.value = null; map.clearSelection() }
       else if (t === 'measure' && mPts.value.length) clearMeasure() // 打点中 → 取消这条线；定格后 → 清掉；待测 → 退出工具
@@ -565,7 +595,7 @@ export const useMapTools = defineStore('map-tools', () => {
     if (k === 'Backspace' || k === 'Delete') {
       if (t === 'measure' && k === 'Backspace' && mPending.value) { measureUndo(); return true }
       if (t === 'draw' && strokeN.value && k === 'Backspace') { popPoint(); return true }
-      if (t === 'draw' && dMode.value === 'select' && sel.value) { deleteSelected(); return true }
+      if (t === 'draw' && dMode.value === 'select' && sel.value) { if (selVertex.value !== null) deleteVertex(); else deleteSelected(); return true }
       return k === 'Backspace' // 工具在用时 Backspace 归工具：没有可撤的点也吞掉（WebKit 里它会触发浏览器「后退」，把整个插件页卸掉）
     }
     if (mod && k.toLowerCase() === 'z') {
@@ -601,7 +631,7 @@ export const useMapTools = defineStore('map-tools', () => {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
     dMode, dKind, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, selTypeNames, setSelType, addSelType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
-    sel, selInfo, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing, lastOp,
+    sel, selVertex, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing, lastOp,
     calib, calib0, calibText, calibErrors, calibTouched, canApply, preview, previewStyle, lineColorId, moreOpen, img, filenameGrid, gridShown, setGridShown, setCalibField, setCalib, dragAnchor, setLineColor, cycleLineColor, toggleMore, resetCalib, applyFilenameGrid, applyCalib,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,
   }

@@ -19,6 +19,7 @@ import { drawingFacts } from '../../core/map/content/doc-geometry'
 import { RO_DELETE, RO_EDIT, RO_MOVE_HERE } from './texts'
 import { kindOfGeometry } from './tool-draw'
 import { useMapTools } from './tools'
+import PositionPage from './PositionPage.vue'
 
 /** embedded = 放在数据表页里（同一个属性块，不管右栏的选中和返回）：不画返回 / 关闭 / 对象菜单和居中、移到这里、进子图。 */
 const props = defineProps<{ featureKey: string; embedded?: boolean }>()
@@ -92,6 +93,9 @@ function openSource(): void {
   if (!s.section) toast.push('info', '当前资料版本中找不到该区块，已打开所在资料', { ms: 3000 })
 }
 
+// ── 单页：位置与尺寸（右栏原地换页，‹ 详情 返回；换选中对象 = 回详情）
+const page = ref<'detail' | 'pos'>('detail')
+watch(() => props.featureKey, () => { page.value = 'detail' })
 // ── 编辑态
 const manual = ref(false)
 const editing = computed(() => !map.readOnly && (manual.value || (tools.active === 'draw' && tools.dMode === 'select')))
@@ -128,11 +132,35 @@ const childItems = computed<MenuItem[]>(() => targets.value.map((id) => ({ key: 
 const enterChild = (id: string): void => { nav.go({ scene: id }, 'pin') }
 const menu = computed<MenuItem[]>(() => [{ key: 'delete', label: '删除此对象', danger: true, disabled: map.readOnly, reason: map.readOnly ? RO_DELETE : undefined }])
 function onMenu(k: string): void { if (k === 'delete') tools.deleteFeature(props.featureKey) }
+// ── 「本战役改过」：导入对象改过哪几样，[恢复原样 ▾] 只恢复其中一样或全部（每次一步撤销）
+const parts = computed(() => (hit.value ? map.editedParts(props.featureKey) : []))
+const restoreItems = computed<MenuItem[]>(() => [
+  ...parts.value.map((p) => ({ key: p.id, label: `只恢复${p.label}`, disabled: map.readOnly, reason: map.readOnly ? RO_EDIT : undefined })),
+  ...(parts.value.length > 1 ? [{ key: 'all', label: '全部恢复', sep: true, disabled: map.readOnly }] : []),
+])
+function onRestore(k: string): void {
+  try { const r = map.restoreParts(props.featureKey, k); for (const n of r.notes) toast.push('info', n); emit('edited') } catch (e) { toast.push('error', `没能恢复：${e instanceof Error ? e.message : String(e)}`) }
+}
+// ── 同一段正文还有别的对象（5etools 图钉和区块各是一个对象，指向同一段正文）：只列出来，一点切过去；两者互不带动
+const sibling = computed(() => {
+  const r = libRef.value, h = hit.value
+  if (!r || !h) return null
+  for (const l of map.allLayers) {
+    if (l.scene !== h.layer.scene) continue
+    for (const f of l.features) {
+      if (l.id === h.layer.id && f.id === h.feature.id) continue
+      const o = featureLibRef(f.properties, r.set)
+      if (o && o.corpus === r.corpus && o.prop === r.prop && o.area === r.area) return { key: `${l.id}/${f.id}`, name: featureName(l, f) || '未命名', kind: f.geometry?.type === 'Point' || f.geometry?.type === 'MultiPoint' ? '图钉' : '区块' }
+    }
+  }
+  return null
+})
 const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.layer.id))
 </script>
 
 <template>
-  <section v-if="hit" class="mn-detail" :data-editing="editing ? 'true' : undefined" data-testid="map-detail">
+  <PositionPage v-if="hit && page === 'pos'" :feature-key="featureKey" @back="page = 'detail'" />
+  <section v-else-if="hit" class="mn-detail" :data-editing="editing ? 'true' : undefined" data-testid="map-detail">
     <div class="mn-detail__bar">
       <button v-if="!embedded && map.detailHistory.length" class="mn-iconbtn" type="button" aria-label="返回上一个对象" data-testid="map-detail-back" @click="map.previousDetail()"><Icon name="arrow-left" :size="16" /></button>
       <span class="mn-detail__gap" />
@@ -142,7 +170,8 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
       <button v-if="!embedded" class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="close"><Icon name="x" :size="16" /></button>
     </div>
     <div class="mn-detail__head">
-      <AssetCell v-if="isPoint" class="mn-detail__icon" :value="icon" :inherited-label="inheritedLabel" use="icon" size="compact" :read-only="map.readOnly" :color="icons.colorAt(featureKey)" :saved="!!icon?.origin?.card" empty-icon="map-pin" choose-label="选择图标…" clear-label="清除自定义图标" testid="map-detail-icon"
+      <AssetCell
+v-if="isPoint" class="mn-detail__icon" :value="icon" :inherited-label="inheritedLabel" use="icon" size="compact" :read-only="map.readOnly" :color="icons.colorAt(featureKey)" :saved="!!icon?.origin?.card" empty-icon="map-pin" choose-label="选择图标…" clear-label="清除自定义图标" testid="map-detail-icon"
         @choose="icons.choose(featureKey)" @adjust="icons.adjust(featureKey)" @view="icons.view(featureKey)" @save="icons.save(featureKey)" @clear="icons.clear(featureKey)" />
       <Icon v-else name="map-pin" :size="16" class="mn-detail__icon" />
       <textarea v-if="editing" ref="nameInput" v-model="draft" class="mn-detail__name-input" rows="1" maxlength="80" aria-label="名称" data-testid="map-detail-name-input" @input="fitName" @keydown="onNameKey" @blur="commitName" />
@@ -169,6 +198,8 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
     <dl v-if="libRef" class="mn-detail__rows" data-testid="map-detail-source">
       <div class="mn-detail__row"><dt>资料来源</dt><dd>{{ source.text }} <button class="trpg-btn mn-small" type="button" :disabled="!source.ok" data-testid="map-detail-open-source" @click="openSource">在阅读器打开 ▸</button><span v-if="source.note" class="mn-detail__muted" data-testid="map-detail-source-note"> {{ source.note }}</span></dd></div>
     </dl>
+    <div v-if="sibling" class="mn-detail__edited" data-testid="map-detail-sibling"><span>同一段正文还有：{{ sibling.kind }}「{{ sibling.name }}」</span> <button class="trpg-btn mn-small" type="button" data-testid="map-detail-sibling-go" @click="map.goToFeature(sibling.key)">选中它</button></div>
+    <div v-if="parts.length" class="mn-detail__edited" data-testid="map-detail-edited"><span>本战役改过：<b data-testid="map-detail-edited-text">{{ parts.map((p) => p.label).join('、') }}</b></span> <MoreMenu label="恢复原样" text="恢复原样 ▾" :items="restoreItems" testid="map-detail-restore" @select="onRestore" /></div>
     <dl class="mn-detail__rows">
       <div class="mn-detail__row"><dt>图层</dt><dd>{{ hit.layer.name }}<span v-if="hiddenLayer" class="mn-detail__muted">（地图上已隐藏）</span></dd></div>
       <div v-if="where" class="mn-detail__row"><dt>所在</dt><dd data-testid="map-detail-where">{{ where }}</dd></div>
@@ -183,6 +214,7 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
       </dl>
     </div>
     <div v-if="!embedded" class="mn-right__acts mn-detail__acts">
+      <button class="trpg-btn mn-small" type="button" :disabled="!hit.feature.geometry || map.readOnly" :title="map.readOnly ? RO_EDIT : '精确输入位置'" data-testid="map-detail-pos" @click="page = 'pos'">位置与尺寸…</button>
       <button class="trpg-btn mn-small" type="button" :disabled="!point" data-testid="map-detail-center" @click="center">居中</button>
       <button class="trpg-btn mn-small" type="button" :disabled="!canMove" :title="moveTip" data-testid="map-detail-move" @click="moveHere">移到这里</button>
       <button v-if="targets.length === 1" class="trpg-btn mn-small" type="button" data-testid="map-detail-enter" @click="enterChild(targets[0]!)">进子图 ▸</button>

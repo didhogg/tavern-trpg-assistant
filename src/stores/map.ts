@@ -11,9 +11,9 @@ import { mergeBlocker, mergeImpact, mergeLevelAsVersion } from '../core/map/vers
 import { sceneTilesOf, tileOnLevel } from '../core/map/scene-frame'
 import { tilesAt } from '../core/map/scene-hit'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
-import { addFeatures, featureOrigin, FEATURE_STYLE_KEY, kindLabel, mergeFeatureStyle, nameColumnTaken, nameValue, selectKindOf, type LayerKind } from '../core/map/layers'
+import { addFeatures, carryZ, featureOrigin, FEATURE_STYLE_KEY, kindLabel, mergeFeatureStyle, nameColumnTaken, nameValue, selectKindOf, type LayerKind } from '../core/map/layers'
 import { anchorOf, drawItems, featureName, findFeature, layerGeoJson, layersOn, placeChain, projectLayer, putLayers, regionParents, scaleSceneLayers, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
-import { deleteFeatures, deleteLayer, editedProps, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, resetFeatureProp, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
+import { deleteFeatures, deleteLayer, editedProps, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, resetFeatureProp, restoreAllEdits, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
 import { useMapSources } from './map-sources'
 import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
@@ -67,8 +67,12 @@ import type { PlaceResult } from './map-import'
 import { readPointIcon, type PointIcon } from '../core/map/point-icon'
 import { docId } from '../core/map/ids'
 import { DEFAULT_SCALE, gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
-import { OBJECT_KEYS, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
-import { emptyHistory, pushStep, redoStep, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
+import { OBJECT_KEYS, embeddedIndex, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
+import { emptyHistory, groupOf, pushStep, redoStep, rewriteHistory, splitsOf, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
+import { applySplit, isolateLayer, scaleSceneSourceEdits } from '../core/map/content/source-split'
+import { WriteError, unchanged, written, type WriteResult } from '../core/map/write-result'
+import { TrpgError } from '../core/errors'
+import { rewrite as rewriteIds } from '../core/map/level-move'
 import type { Feature, Geometry } from 'geojson'
 import type { MapFolderOp, MapSceneOp } from '../rules/kernel/frame/commands-map'
 
@@ -974,7 +978,15 @@ export const useMapStore = defineStore('map', () => {
     remember({ type: 'layer-fields', layer: layerId, keys }, before, after)
   }
   function setSpatial(layerIds: readonly string[], change: SpatialChange): void { for (const id of layerIds) layerOrThrow(id); write((map) => setLayerSpatial(map, layerIds, change)) }
-  function rescaleLayers(sceneId: string, sx: number, sy: number): void { if (allLayers.value.some((l) => l.scene === sceneId)) write((map) => scaleSceneLayers(map, sceneId, sx, sy)) }
+  function rescaleLayers(sceneId: string, sx: number, sy: number): void {
+    if (!allLayers.value.some((l) => l.scene === sceneId)) return
+    // 按原图像素换算的来源数据：原件坐标自动跟着场景缩放，对它的位置修改（记的是场景像素）也要同比例缩放（共用同一格修改的先分离落点）
+    const framed = new Map<string, { parent?: string; kind?: string }>()
+    for (const [sid, l] of src.loadedSources.value) for (const it of l.items) if (isObject(it.detail.pixelFrame)) framed.set(`${sid}\u0000${it.key}`, { parent: typeof it.detail.parent === 'string' ? it.detail.parent : undefined, kind: it.kind })
+    let pairs: Array<[string, string]> = []
+    write((map) => { const r = scaleSceneSourceEdits(scaleSceneLayers(map, sceneId, sx, sy), sceneId, sx, sy, framed, docId); pairs = r.pairs; return r.map })
+    if (pairs.length) { drawHistory.value = rewriteHistory(drawHistory.value, pairs); rekeySelection(pairs) }
+  }
 
 
   /** 导入进度（包里瓦片多时一张张存）。 */
@@ -1418,10 +1430,72 @@ export const useMapStore = defineStore('map', () => {
   const walls = computed(() => (current.value ? wallsOf(current.value, level.value?._id) : []))
   const templates = computed(() => (current.value ? templatesOf(current.value) : []))
 
-  /** 画图撤销历史（本机内存，[完成] 清空；驾驶员 12-13 第 3 条）。 */
+  /** 画图撤销历史（本机内存；退出画图、切层、同战役切图都保留，最多 10 步；规划 12-21 裁决）。拖动一次、批量一次、跨图复制一次、「分离 + 这次修改」都是一步。 */
   const drawHistory = shallowRef<DrawHistory>(emptyHistory())
   function remember(target: DrawTarget, before: Record<string, unknown> | null, after: Record<string, unknown> | null, layerName?: DrawStep['layerName']): void {
     drawHistory.value = pushStep(drawHistory.value, { target, before, after, ...(layerName ? { layerName } : {}) })
+  }
+  function rememberStep(step: DrawStep | null): void { if (step) drawHistory.value = pushStep(drawHistory.value, step) }
+  /** 手里的键（图层编号/要素编号）里写着被分离的旧图层编号前缀 → 换成新的。 */
+  const rekey = (key: string, pairs: ReadonlyArray<[string, string]>): string => rewriteIds(key, pairs) as string
+  /** 选中的东西指着被分离的图层时，跟着换成新键（右栏、画布高亮不丢）。 */
+  function rekeySelection(pairs: ReadonlyArray<[string, string]>): void {
+    if (!pairs.length || !ui.value) return
+    const fix = <T extends { kind: string; id: string } | null>(v: T): T => (v ? { ...v, id: rekey(v.id, pairs) } : v)
+    ui.value.selected = fix(ui.value.selected) as typeof ui.value.selected
+    detailHistory.value = detailHistory.value.map((x) => fix(x))
+  }
+  const failMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+  /**
+   * 独立对象写入的唯一入口（5D 步骤1）：改名 / 属性 / 分类 / 图标 / 样式 / 位置 / 形状 / 删除 / 恢复都走这里。
+   *   1. 只读 → readOnly；图层不在 → notFound
+   *   2. 来源图层：这一处落点和别处共用同一项（同一份来源挂在几个落点上）→ 先分离成独立副本（分离 + 这次修改 = 一步历史，原件和文件按哈希共享）
+   *   3. 在临时结果上算好（算不出 = invalid，什么都没写）→ 一次提交（提交失败 = failed，原样不动）→ 一步历史
+   * ids 是同一图层里的几个对象（批量 = 一次提交、一步历史）。交回写完后第一个对象的键（落点分离后图层编号会换）。
+   */
+  function commitObject(layerId: string, ids: readonly string[], run: (map: unknown, layer: string) => Record<string, unknown>, opts: { layerName?: (layer: string) => DrawStep['layerName'] } = {}): WriteResult {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    const layer = allLayers.value.find((x) => x.id === layerId)
+    if (!layer) throw new WriteError('notFound', '这个对象已经不在图上了')
+    const at = parseSourceLayerId(layerId)
+    let map: unknown = raw.value
+    let target = layerId
+    const parts: DrawStep[] = []
+    const notes: string[] = []
+    let splitPairs: Array<[string, string]> = []
+    try {
+      if (at) {
+        const item = src.loadedSources.value.get(at.source)?.items.find((i) => i.key === at.item)
+        const iso = isolateLayer(map, layerId, at, { parent: typeof item?.detail.parent === 'string' ? item.detail.parent : undefined, kind: item?.kind }, docId)
+        if (iso.split) {
+          map = iso.map; target = iso.layerId; splitPairs = iso.split.pairs; parts.push(iso.split.step)
+          notes.push('这份数据在别的地方也放着，这一处已经成了独立的一份，改它不会动别处')
+          if (item?.detail.pixelFrame && Object.values(sourceEditsOf(map, iso.layerId)).some((e) => isObject(e) && 'geometry' in e)) notes.push('两处的底图大小可能不同：已改过的位置原样保留，如果和底图对不上，用「恢复原位」')
+        }
+      }
+      const before = ids.map((id) => rawFeature(map, target, id))
+      const next = run(map, target)
+      const after = ids.map((id) => rawFeature(next, target, id))
+      const same = before.every((b, i) => JSON.stringify(b) === JSON.stringify(after[i])) && !splitPairs.length
+      if (same) return unchanged(`${layerId}/${ids[0] ?? ''}`)
+      try { write(() => next) } catch (e) {
+        if (e instanceof TrpgError && e.code === 'E_READ_ONLY') throw new WriteError('readOnly', failMessage(e))
+        throw new WriteError('failed', `没写进去，原样没动：${failMessage(e)}`)
+      }
+      if (splitPairs.length) { drawHistory.value = rewriteHistory(drawHistory.value, splitPairs); rekeySelection(splitPairs) }
+      ids.forEach((id, i) => parts.push({ target: { type: 'feature', layer: target, id }, before: before[i]!, after: after[i]!, ...(opts.layerName?.(target) ? { layerName: opts.layerName(target)! } : {}) }))
+      rememberStep(groupOf(parts))
+      return written(`${target}/${ids[0] ?? ''}`, notes)
+    } catch (e) {
+      if (e instanceof WriteError) throw e
+      throw new WriteError('invalid', failMessage(e))
+    }
+  }
+  const sourceEditsOf = (map: unknown, layerId: string): Record<string, unknown> => {
+    const p = parseSourceLayerId(layerId)
+    const list = isObject(map) && Array.isArray(map.sources) ? map.sources : []
+    const s = p ? list.find((x) => isObject(x) && x.id === p.source) : undefined
+    return isObject(s) && isObject(s.edits) ? s.edits : {}
   }
   function clearDrawHistory(): void { drawHistory.value = emptyHistory() }
 
@@ -1454,57 +1528,45 @@ export const useMapStore = defineStore('map', () => {
    * 改一条要素的类型 / 外观（选择态的下拉与外观行）：和拖顶点、删除同走一套撤销栈。
    * patch.category = 类型名（换成这一层自己的类型字段；这层没有类型字段 = 报错，不替导入数据加字段）；patch._style = 外观（和原来的外观逐项合并，值为 undefined 的项去掉）。
    */
-  function editFeatureProps(key: string, patch: Record<string, unknown>): void {
+  function editFeatureProps(key: string, patch: Record<string, unknown>): WriteResult {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const hit = featureAt(key)
-    if (!hit || readOnly.value) return
+    if (!hit) throw new WriteError('notFound', '这个对象已经不在图上了')
     const { category, ...rest } = patch
     const props: Record<string, unknown> = { ...rest }
     if (category !== undefined) {
       const field = hit.layer.fields.category
-      if (!field) throw new Error('这个图层没有类型字段')
+      if (!field) throw new WriteError('invalid', '这个图层没有类型字段')
       props[field] = category
     }
     if (isObject(rest[FEATURE_STYLE_KEY])) props[FEATURE_STYLE_KEY] = mergeFeatureStyle(hit.feature.properties[FEATURE_STYLE_KEY], rest[FEATURE_STYLE_KEY])
-    const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
-    write((map) => setFeatureProps(map, hit.layer.id, [hit.feature.id], props))
-    remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
+    return commitObject(hit.layer.id, [hit.feature.id], (map, lid) => setFeatureProps(map, lid, [hit.feature.id], props))
   }
   /**
    * 换 / 清除一个点的自定义图标（P8-ASSET-1）：走 editFeatureProps，所以手画和导入一视同仁、同一份撤销记录、颜色和大小原样保留。
    * icon = null 清除（只去掉 icon）；线和面没有图标。
    */
-  function setFeatureIcon(key: string, icon: PointIcon | null): void {
+  function setFeatureIcon(key: string, icon: PointIcon | null): WriteResult {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const hit = featureAt(key)
-    if (!hit || readOnly.value) return
+    if (!hit) throw new WriteError('notFound', '这个对象已经不在图上了')
     const t = hit.feature.geometry?.type
-    if (t !== 'Point' && t !== 'MultiPoint') throw new Error('只有点可以换图标')
-    if (icon && !readPointIcon(icon)) throw new Error('这个图标的写法不对，没有换')
-    editFeatureProps(key, { [FEATURE_STYLE_KEY]: { icon: icon ?? undefined } })
+    if (t !== 'Point' && t !== 'MultiPoint') throw new WriteError('invalid', '只有点可以换图标')
+    if (icon && !readPointIcon(icon)) throw new WriteError('invalid', '这个图标的写法不对，没有换')
+    return editFeatureProps(key, { [FEATURE_STYLE_KEY]: { icon: icon ?? undefined } })
   }
   // ───────── 数据表（P8-4 4B，设计 B2-2）：不依赖「当前图」的单元格写入，和右栏同一组写函数、同一份撤销记录 ─────────
   /** 数据表里改一个格子（和 editFeatureProps 同一个写函数 setFeatureProps、同一份撤销记录；表页开在哪张图都能用）。 */
-  function editCell(layerId: string, id: string, patch: Record<string, unknown>): void {
-    if (readOnly.value) throw new Error('只读')
-    layerOrThrow(layerId)
-    const before = rawFeature(raw.value, layerId, id)
-    write((map) => setFeatureProps(map, layerId, [id], patch))
-    remember({ type: 'feature', layer: layerId, id }, before, rawFeature(raw.value, layerId, id))
+  function editCell(layerId: string, id: string, patch: Record<string, unknown>): WriteResult {
+    return commitObject(layerId, [id], (map, lid) => setFeatureProps(map, lid, [id], patch))
   }
   /** 一个格子回到原文件里的值（只去掉这一个格子的修改）。旧导入 / 手画没有原值，抛原因。 */
-  function resetCell(layerId: string, id: string, prop: string): void {
-    if (readOnly.value) throw new Error('只读')
-    layerOrThrow(layerId)
-    const before = rawFeature(raw.value, layerId, id)
-    write((map) => resetFeatureProp(map, layerId, id, prop))
-    remember({ type: 'feature', layer: layerId, id }, before, rawFeature(raw.value, layerId, id))
+  function resetCell(layerId: string, id: string, prop: string): WriteResult {
+    return commitObject(layerId, [id], (map, lid) => resetFeatureProp(map, lid, id, prop))
   }
   /** 数据表里删一条（同右栏「删除此对象」：删除是一格修改，可撤销）。 */
-  function deleteCell(layerId: string, id: string): void {
-    if (readOnly.value) throw new Error('只读')
-    layerOrThrow(layerId)
-    const before = rawFeature(raw.value, layerId, id)
-    write((map) => deleteFeatures(map, layerId, [id]))
-    remember({ type: 'feature', layer: layerId, id }, before, parseSourceLayerId(layerId) ? rawFeature(raw.value, layerId, id) : null)
+  function deleteCell(layerId: string, id: string): WriteResult {
+    return commitObject(layerId, [id], (map, lid) => deleteFeatures(map, lid, [id]))
   }
   /** 一个对象里被你改过的属性名（表里给改过的格子标 [↺ 重置]）。 */
   const editedCells = (layerId: string, id: string): string[] => editedProps(raw.value, layerId, id)
@@ -1522,45 +1584,80 @@ export const useMapStore = defineStore('map', () => {
    * 改一条要素的名字（M4 B1；手画 / 导入一视同仁）：图层有名称字段 = 写该字段；没有 = 同一步先把这层的名称字段设成 `name` 再写值，撤销时一起换回（仍是 1 步）。
    * 这层已有对象的属性里占着 `name` 却没被识别成名称列 = 报错停手（不猜别的列）。空名不保存。只读拦截。
    */
-  function renameFeature(key: string, name: string): void {
+  function renameFeature(key: string, name: string): WriteResult {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const hit = featureAt(key)
-    if (!hit) throw new Error('找不到这个对象')
-    if (readOnly.value) throw new Error('只读')
+    if (!hit) throw new WriteError('notFound', '找不到这个对象')
     const next = name.trim()
-    if (!next) throw new Error('名称不能为空')
+    if (!next) throw new WriteError('invalid', '名称不能为空')
     const field = hit.layer.fields.name
-    if (!field && nameColumnTaken(hit.layer)) throw new Error('这个图层已有叫 name 的属性，但没有被识别为名称列，没有改')
-    if (field && nameValue(hit.layer, hit.feature) === next) return
-    const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
-    write((map) => renameFeatureWrite(map, hit.layer.id, hit.feature.id, field, next))
-    remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id), field ? undefined : { layer: hit.layer.id, before: undefined, after: 'name' })
+    if (!field && nameColumnTaken(hit.layer)) throw new WriteError('invalid', '这个图层已有叫 name 的属性，但没有被识别为名称列，没有改')
+    if (field && nameValue(hit.layer, hit.feature) === next) return unchanged(key)
+    return commitObject(hit.layer.id, [hit.feature.id], (map, lid) => renameFeatureWrite(map, lid, hit.feature.id, field, next), { layerName: (lid) => (field ? undefined : { layer: lid, before: undefined, after: 'name' }) })
   }
   /** 改一条要素的形状（拖顶点、拖图钉）。导入的要素第一次改记下原形状。 */
-  function reshapeFeature(key: string, geometry: Geometry): void {
+  function reshapeFeature(key: string, geometry: Geometry): WriteResult {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const hit = featureAt(key)
-    if (!hit || readOnly.value) return
-    const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
-    write((map) => setFeatureGeometry(map, hit.layer.id, hit.feature.id, geometry, hit.layer.source?.kind !== 'drawn'))
-    remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
+    if (!hit) throw new WriteError('notFound', '这个对象已经不在图上了')
+    // 导入来源的修改记的是整条新形状：编辑器只给平面坐标，坐标第三位的高度从现在的形状带过去（手画 / 旧图层在 setFeatureGeometry 里自己带）
+    const next = parseSourceLayerId(hit.layer.id) && hit.feature.geometry ? carryZ(hit.feature.geometry, geometry) : geometry
+    return commitObject(hit.layer.id, [hit.feature.id], (map, lid) => setFeatureGeometry(map, lid, hit.feature.id, next, hit.layer.source?.kind !== 'drawn'))
   }
   /** 要素改过形状没有（[恢复原位] 出不出）。 */
   const movedOf = (f: MapFeature): boolean => !!featureOrigin(f) || !!f.edited?.geometry
   const featureMoved = (key: string): boolean => { const hit = featureAt(key); return !!hit && movedOf(hit.feature) }
-  function restoreFeatureAt(key: string): void {
+  function restoreFeatureAt(key: string): WriteResult {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const hit = featureAt(key)
-    if (!hit || readOnly.value || !movedOf(hit.feature)) return
-    const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
-    write((map) => restoreFeature(map, hit.layer.id, hit.feature.id))
-    remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, rawFeature(raw.value, hit.layer.id, hit.feature.id))
+    if (!hit) throw new WriteError('notFound', '这个对象已经不在图上了')
+    if (!movedOf(hit.feature)) return unchanged(key)
+    return commitObject(hit.layer.id, [hit.feature.id], (map, lid) => restoreFeature(map, lid, hit.feature.id))
   }
-  function deleteFeatureAt(key: string): void {
+  /**
+   * 一个导入对象「本战役改过」的哪几样（右栏 [恢复原样 ▾] 的菜单）：位置 / 形状、名称、类型、外观、其它属性。手画和旧导入没有原件，交空。
+   * id：geometry / name / category / style / other；label 是界面上的字。
+   */
+  function editedParts(key: string): Array<{ id: string; label: string }> {
     const hit = featureAt(key)
-    if (!hit || readOnly.value) return
-    const before = rawFeature(raw.value, hit.layer.id, hit.feature.id)
-    write((map) => deleteFeatures(map, hit.layer.id, [hit.feature.id]))
-    // 手画 / 旧图层：删掉后要素不在了（after = null）；导入来源：删除是一格「删除标记」的修改，重做要把这格原样放回去（放 null 会把标记清掉 = 重做变成恢复）
-    remember({ type: 'feature', layer: hit.layer.id, id: hit.feature.id }, before, parseSourceLayerId(hit.layer.id) ? rawFeature(raw.value, hit.layer.id, hit.feature.id) : null)
+    if (!hit || !parseSourceLayerId(hit.layer.id)) return []
+    const out: Array<{ id: string; label: string }> = []
+    const t = hit.feature.geometry?.type
+    if (hit.feature.edited?.geometry) out.push({ id: 'geometry', label: t === 'Point' || t === 'MultiPoint' ? '位置' : '形状' })
+    const props = editedProps(raw.value, hit.layer.id, hit.feature.id)
+    const f = hit.layer.fields
+    if (f.name && props.includes(f.name)) out.push({ id: 'name', label: '名称' })
+    if (f.category && props.includes(f.category)) out.push({ id: 'category', label: '类型' })
+    if (props.includes(FEATURE_STYLE_KEY)) out.push({ id: 'style', label: '外观' })
+    if (props.some((p) => p !== f.name && p !== f.category && p !== FEATURE_STYLE_KEY)) out.push({ id: 'other', label: '其他属性' })
+    return out
+  }
+  /** 只恢复其中一样（part 是 editedParts 的 id），或全部恢复（part = all）：每次都是一次写入、一步撤销；恢复位置只撤位置，名称、类型、外观不动。 */
+  function restoreParts(key: string, part: string): WriteResult {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    const hit = featureAt(key)
+    if (!hit) throw new WriteError('notFound', '这个对象已经不在图上了')
+    const known = editedParts(key)
+    if (!known.length) return unchanged(key)
+    if (part !== 'all' && !known.some((p) => p.id === part)) return unchanged(key)
+    const f = hit.layer.fields
+    const propsOf = (): string[] => {
+      const all = editedProps(raw.value, hit.layer.id, hit.feature.id)
+      return part === 'name' ? all.filter((p) => p === f.name) : part === 'category' ? all.filter((p) => p === f.category) : part === 'style' ? all.filter((p) => p === FEATURE_STYLE_KEY) : all.filter((p) => p !== f.name && p !== f.category && p !== FEATURE_STYLE_KEY)
+    }
+    return commitObject(hit.layer.id, [hit.feature.id], (map, lid) => {
+      if (part === 'all') return restoreAllEdits(map, lid, hit.feature.id)
+      if (part === 'geometry') return restoreFeature(map, lid, hit.feature.id)
+      return propsOf().reduce((m, p) => resetFeatureProp(m, lid, hit.feature.id, p), map as unknown) as Record<string, unknown>
+    })
+  }
+  function deleteFeatureAt(key: string): WriteResult {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    const hit = featureAt(key)
+    if (!hit) throw new WriteError('notFound', '这个对象已经不在图上了')
+    const r = commitObject(hit.layer.id, [hit.feature.id], (map, lid) => deleteFeatures(map, lid, [hit.feature.id]))
     clearSelection()
+    return r
   }
 
   /** 墙 / 门 / 暗门（官方 Wall；交官方 Scene 类洗）。 */
@@ -1574,12 +1671,12 @@ export const useMapStore = defineStore('map', () => {
     remember({ type: 'wall', scene: s._id, id }, null, embeddedOf(sceneOrThrow(s._id), 'walls', id))
     return id
   }
-  async function editWall(id: string, change: { c?: [number, number, number, number]; door?: DoorType; ds?: DoorState }): Promise<void> {
-    const s = current.value
-    const before = s ? embeddedOf(s, 'walls', id) : null
-    if (!s || !before || readOnly.value) return
-    await edit(s._id, (sc) => withEmbedded(sc, 'walls', id, { ...before, ...change, ...(change.c ? { c: change.c.map((n) => Math.round(n)) } : {}) }))
-    remember({ type: 'wall', scene: s._id, id }, before, embeddedOf(sceneOrThrow(s._id), 'walls', id))
+  async function editWall(id: string, change: { c?: [number, number, number, number]; door?: DoorType; ds?: DoorState }): Promise<WriteResult> {
+    const s = sceneForWrite()
+    const before = embeddedOf(s, 'walls', id)
+    if (!before) throw new WriteError('notFound', '这堵墙已经不在了')
+    await commitScene(s._id, (sc) => withEmbedded(sc, 'walls', id, { ...before, ...change, ...(change.c ? { c: change.c.map((n) => Math.round(n)) } : {}) }), [{ field: 'walls', type: 'wall', id }])
+    return written()
   }
   /** 范围模板（官方 Region + 插件模板标记）。 */
   async function addTemplate(shape: TemplateShape, name: string): Promise<string> {
@@ -1590,44 +1687,129 @@ export const useMapStore = defineStore('map', () => {
     remember({ type: 'template', scene: s._id, id }, null, embeddedOf(sceneOrThrow(s._id), 'regions', id))
     return id
   }
-  async function editTemplate(id: string, shape: TemplateShape): Promise<void> {
-    const s = current.value
-    const before = s ? embeddedOf(s, 'regions', id) : null
-    if (!s || !before || readOnly.value) return
-    await edit(s._id, (sc) => withEmbedded(sc, 'regions', id, { ...before, shapes: [{ ...(Array.isArray(before.shapes) && before.shapes[0] && typeof before.shapes[0] === 'object' ? before.shapes[0] as object : {}), ...shape }] }))
-    remember({ type: 'template', scene: s._id, id }, before, embeddedOf(sceneOrThrow(s._id), 'regions', id))
+  async function editTemplate(id: string, shape: TemplateShape): Promise<WriteResult> {
+    const s = sceneForWrite()
+    const before = embeddedOf(s, 'regions', id)
+    if (!before) throw new WriteError('notFound', '这个范围已经不在了')
+    await commitScene(s._id, (sc) => withEmbedded(sc, 'regions', id, { ...before, shapes: [{ ...(Array.isArray(before.shapes) && before.shapes[0] && typeof before.shapes[0] === 'object' ? before.shapes[0] as object : {}), ...shape }] }), [{ field: 'regions', type: 'template', id }])
+    return written()
   }
-  async function deleteObject(type: 'wall' | 'template', id: string): Promise<void> {
-    const s = current.value
+  async function deleteObject(type: 'wall' | 'template', id: string): Promise<WriteResult> {
+    const s = sceneForWrite()
     const field = type === 'wall' ? 'walls' : 'regions'
-    const before = s ? embeddedOf(s, field, id) : null
-    if (!s || !before || readOnly.value) return
-    await edit(s._id, (sc) => withEmbedded(sc, field, id, null))
-    remember({ type, scene: s._id, id }, before, null)
+    if (!embeddedOf(s, field, id)) throw new WriteError('notFound', '这个东西已经不在了')
+    await commitScene(s._id, (sc) => withEmbedded(sc, field, id, null), [{ field, type, id }])
     clearSelection()
+    return written()
   }
-  /** 把一步换回去（撤销用 before，重做用 after）。 */
-  async function applyStep(step: DrawStep, which: 'before' | 'after'): Promise<void> {
-    const value = step[which], t = step.target
-    if (t.type === 'layer-fields') { write((map) => setLayerSpatial(map, [t.layer], Object.fromEntries(t.keys.map((k) => [k, value?.[k] as string | undefined])))); return }
-    if (t.type === 'feature') {
-      const ln = step.layerName // 改名时同一步设过名称字段：一起换回（撤销 → 回到没设过，重做 → 再设上）
-      write((map) => { const m = putRawFeature(map, t.layer, t.id, value); return ln ? setLayerSpatial(m, [ln.layer], { name: ln[which] }) : m })
-      return
+
+  // ───────── 场景图块（scene.tiles；5D 步骤1 只接写入和历史，放置 / 变换手势在步骤 3） ─────────
+  /** 加一块图块（tile 要带 _id 与官方必需字段；放在集合最后 = 最上层）。 */
+  async function addTile(tile: Record<string, unknown>): Promise<WriteResult> {
+    const s = sceneForWrite()
+    const id = typeof tile._id === 'string' && tile._id ? tile._id : docId()
+    if (embeddedOf(s, 'tiles', id)) throw new WriteError('invalid', '已经有同编号的图块')
+    await commitScene(s._id, (sc) => withEmbedded(sc, 'tiles', id, { ...tile, _id: id }), [{ field: 'tiles', type: 'tile', id }])
+    return written(id)
+  }
+  /** 一次改好几块图块（拖动一块 = 1 项，批量 = 多项）：一次校验、一次提交、一步历史；patch = null 删除；任何一块不合格 = 全部不写。 */
+  async function editTiles(changes: ReadonlyArray<{ id: string; patch: Record<string, unknown> | null }>): Promise<WriteResult> {
+    if (!changes.length) return unchanged()
+    const s = sceneForWrite()
+    for (const c of changes) if (!embeddedOf(s, 'tiles', c.id)) throw new WriteError('notFound', '有图块已经不在图上了，这次没有改')
+    if (new Set(changes.map((c) => c.id)).size !== changes.length) throw new WriteError('invalid', '同一块图块在这次修改里出现了两次')
+    const apply = (sc: Record<string, unknown>): Record<string, unknown> => changes.reduce((acc, c) => withEmbedded(acc, 'tiles', c.id, c.patch === null ? null : { ...(embeddedOf(acc, 'tiles', c.id) as Record<string, unknown>), ...c.patch }), sc)
+    const same = changes.every((c) => c.patch !== null && Object.entries(c.patch).every(([k, v]) => JSON.stringify((embeddedOf(s, 'tiles', c.id) as Record<string, unknown>)[k]) === JSON.stringify(v)))
+    if (same) return unchanged()
+    await commitScene(s._id, apply, changes.map((c) => ({ field: 'tiles' as const, type: 'tile' as const, id: c.id })))
+    return written(changes[0]!.id)
+  }
+  const deleteTiles = (ids: readonly string[]): Promise<WriteResult> => editTiles(ids.map((id) => ({ id, patch: null })))
+  const tileOf = (id: string): Record<string, unknown> | null => (current.value ? embeddedOf(current.value, 'tiles', id) : null)
+
+  /** 写场景前的共同检查：只读 / 没打开图 = 报明白，不悄悄返回。 */
+  function sceneForWrite(): SceneData {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    const s = current.value
+    if (!s) throw new WriteError('notFound', '先打开一张地图')
+    return s
+  }
+  /**
+   * 改一张图里的内嵌物（墙 / 模板 / 图块）：fn 在场景原样的副本上改，交官方场景类洗（校验不过 = invalid，原样不动），洗过才一次写入；
+   * 每件事各记一份改前改后的原样，合成一步历史（删除记下原位置，撤销放回原位，不改遮挡关系）。
+   */
+  async function commitScene(sceneId: string, fn: (scene: Record<string, unknown>) => Record<string, unknown>, items: ReadonlyArray<{ field: 'walls' | 'regions' | 'tiles'; type: 'wall' | 'template' | 'tile'; id: string }>): Promise<void> {
+    const beforeScene = sceneOrThrow(sceneId)
+    const before = items.map((it) => ({ it, item: embeddedOf(beforeScene, it.field, it.id), index: embeddedIndex(beforeScene, it.field, it.id) }))
+    try { await edit(sceneId, fn) } catch (e) {
+      if (e instanceof WriteError) throw e
+      throw new WriteError(e instanceof TrpgError && e.code === 'E_READ_ONLY' ? 'readOnly' : 'invalid', `没改成，原样没动：${failMessage(e)}`)
     }
-    await edit(t.scene, (sc) => withEmbedded(sc, t.type === 'wall' ? 'walls' : 'regions', t.id, value))
+    const afterScene = sceneOrThrow(sceneId)
+    const parts = before.map(({ it, item, index }): DrawStep => ({ target: it.type === 'tile' ? { type: 'tile', scene: sceneId, id: it.id, ...(index >= 0 ? { index } : {}) } : { type: it.type, scene: sceneId, id: it.id }, before: item, after: embeddedOf(afterScene, it.field, it.id) }))
+    rememberStep(groupOf(parts))
   }
-  async function undoDraw(): Promise<void> {
+  /** 把一步换回去（撤销用 before，重做用 after）。一组：撤销倒着换回、重做顺着换上；同步的件一次写入（要么全换要么都不动），图块一次一张图。 */
+  async function applyStep(step: DrawStep, which: 'before' | 'after'): Promise<void> {
+    const flat = (st: DrawStep): DrawStep[] => (st.target.type === 'group' ? (st.parts ?? []).flatMap(flat) : [st])
+    const all = flat(step)
+    const ordered = which === 'before' ? [...all].reverse() : all
+    const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split')
+    const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'tile')
+    const snapshot = raw.value
+    try {
+      if (sync.length) {
+        write((map) => sync.reduce((acc, st) => {
+          const value = st[which], t = st.target
+          if (t.type === 'split') return applySplit(acc, st, which)
+          if (t.type === 'layer-fields') return setLayerSpatial(acc, [t.layer], Object.fromEntries(t.keys.map((k) => [k, value?.[k] as string | undefined])))
+          if (t.type !== 'feature') return acc as Record<string, unknown>
+          const ln = st.layerName // 改名时同一步设过名称字段：一起换回（撤销 → 回到没设过，重做 → 再设上）
+          const m = putRawFeature(acc, t.layer, t.id, value)
+          return ln ? setLayerSpatial(m, [ln.layer], { name: ln[which] }) : m
+        }, map as unknown) as Record<string, unknown>)
+      }
+      const scenes = new Set(embedded.map((x) => (x.target as { scene: string }).scene))
+      for (const sc of scenes) {
+        const mine = embedded.filter((x) => (x.target as { scene: string }).scene === sc)
+        await edit(sc, (scene) => mine.reduce((acc, st) => {
+          const t = st.target as { type: 'wall' | 'template' | 'tile'; id: string; index?: number }
+          const field = t.type === 'wall' ? 'walls' : t.type === 'template' ? 'regions' : 'tiles'
+          return withEmbedded(acc, field, t.id, st[which], t.type === 'tile' ? t.index : undefined)
+        }, scene))
+      }
+    } catch (e) {
+      if (sync.length) write(() => snapshot as Record<string, unknown>) // 同步的件已经换了：换回去，这一步整个没发生
+      throw e
+    }
+  }
+  /** 撤销 / 重做之后：这一步里分离过落点的话，历史和选中里写着的图层编号要跟着换（撤销换回旧的，重做换成新的）。 */
+  function afterStep(r: { step: DrawStep; history: DrawHistory }, forward: boolean): { rekeyed: Array<[string, string]> } {
+    const pairs = splitsOf(r.step).map(([a, b]) => (forward ? [a, b] : [b, a]) as [string, string])
+    // 这一步自己不换（它里面记着新旧两个前缀）；其余的步骤换
+    const own = forward ? r.history.past.at(-1)! : r.history.future.at(-1)!
+    const rest: DrawHistory = forward ? { past: r.history.past.slice(0, -1), future: r.history.future } : { past: r.history.past, future: r.history.future.slice(0, -1) }
+    const fixed = rewriteHistory(rest, pairs)
+    drawHistory.value = forward ? { past: [...fixed.past, own], future: fixed.future } : { past: fixed.past, future: [...fixed.future, own] }
+    rekeySelection(pairs)
+    return { rekeyed: pairs }
+  }
+  /** 撤销一步（没有可撤的 = 没变化）。失败 = 抛 WriteError，历史原样不动。交回被换掉的图层编号前缀（调用方手里的键要跟着换）。 */
+  async function undoDraw(): Promise<{ rekeyed: Array<[string, string]> }> {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const r = undoStep(drawHistory.value)
-    if (!r || readOnly.value) return
-    await applyStep(r.step, 'before')
+    if (!r) return { rekeyed: [] }
+    try { await applyStep(r.step, 'before') } catch (e) { throw new WriteError('failed', `没能撤销，原样没动：${failMessage(e)}`) }
     drawHistory.value = r.history
+    return afterStep(r, false)
   }
-  async function redoDraw(): Promise<void> {
+  async function redoDraw(): Promise<{ rekeyed: Array<[string, string]> }> {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const r = redoStep(drawHistory.value)
-    if (!r || readOnly.value) return
-    await applyStep(r.step, 'after')
+    if (!r) return { rekeyed: [] }
+    try { await applyStep(r.step, 'after') } catch (e) { throw new WriteError('failed', `没能重做，原样没动：${failMessage(e)}`) }
     drawHistory.value = r.history
+    return afterStep(r, true)
   }
   /** 有网格时把点吸到格心（队伍原地展开按格排，UNIT 1 留的接线）。 */
   const toCell = (p: { x: number; y: number }) => (gridOn.value ? snapToGrid(gridOn.value, p, 'center') : p)
@@ -1774,7 +1956,7 @@ export const useMapStore = defineStore('map', () => {
   return {
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, editFeatureProps, setFeatureIcon, editCell, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

@@ -14,10 +14,12 @@ import { UNITS, type CalibText } from './tool-calibrate'
 import { segmentLines } from './tool-measure'
 import { toolDef } from './tool-sets'
 import { useMapTools } from './tools'
+import { useTileTools } from './tile-tools'
 
 const props = defineProps<{ float?: boolean; mainH: number }>()
 const map = useMapStore()
 const tools = useMapTools()
+const tt = useTileTools()
 const def = computed(() => toolDef(tools.active!))
 const folded = computed(() => !tools.benchOpen)
 const max = computed(() => benchMax(props.mainH))
@@ -37,12 +39,15 @@ const MSNAPS = [{ v: 'center', label: '格心' }, { v: 'vertex', label: '格点'
 const title = computed(() => {
   if (tools.active === 'measure') return '测距参数'
   if (tools.active === 'grid') return '网格校准'
+  if (tools.dMode === 'tile') return '图块 · 准备放置'
+  if (tools.dMode === 'select' && tt.selTile) return `正在调整 · 图块 ${tt.labelOf(tt.selTile)}`
   if (tools.dMode === 'select') { const i = tools.selInfo; return i ? `调整${i.kind ? DRAW_KINDS.find((k) => k.kind === i.kind)!.label : '要素'} · ${i.name}${i.typeName ? `（${i.typeName}）` : ''}` : '选择与调整' }
   return `画图 · ${kindText.value}`
 })
-const icon = computed(() => (tools.active === 'draw' && tools.dMode === 'select' ? 'cursor' : def.value.icon))
+const icon = computed(() => (tools.active === 'draw' && tools.dMode === 'select' ? 'cursor' : tools.active === 'draw' && tools.dMode === 'tile' ? 'image' : def.value.icon))
 const summary = computed(() => {
   if (tools.active === 'measure') return tools.mPts.length >= 2 ? `${tools.mSegs} 段 · ${tools.mText}` : '点击地图设起点'
+  if (tools.active === 'draw' && tools.dMode === 'tile') return tt.pen.state === 'ready' ? `图块 · ${tt.pen.name} · 吸附${tools.snapOn ? '开' : '关'}` : '图块 · 还没选贴图'
   if (tools.active === 'draw') return tools.dMode === 'select' ? '选择' : `${kindText.value} · ${tools.dType[tools.dKind]} · 吸附${tools.snapOn ? '开' : '关'}`
   const c = tools.calib
   return c ? `${c.size} px/格` : ''
@@ -73,7 +78,7 @@ void BENCH_MIN
       <template v-if="tools.active === 'draw'">
         <!-- 选择态：删除放在撤销 / 重做左边，中间一条极细竖线隔开（第 1 行统一管「对象与面板操作」：删除 | 撤销 重做 | 收起） -->
         <template v-if="tools.dMode === 'select'">
-          <button class="mn-bench__del" type="button" :disabled="!tools.sel" :title="tools.sel ? '删除选中的对象 (Delete)' : '先选中一个对象'" aria-label="删除" data-testid="map-bench-delete" @click.stop="tools.deleteSelected()"><Icon name="trash" :size="14" /><span v-if="!float">删除</span></button>
+          <button class="mn-bench__del" type="button" :disabled="!tools.sel && !tt.selTile" :title="tools.sel || tt.selTile ? '删除选中的对象 (Delete)' : '先选中一个对象'" aria-label="删除" data-testid="map-bench-delete" @click.stop="tt.selTile ? tt.remove() : tools.deleteSelected()"><Icon name="trash" :size="14" /><span v-if="!float">删除</span></button>
           <i class="mn-bench__vsep" aria-hidden="true" />
         </template>
         <button class="mn-iconbtn" type="button" :disabled="!tools.canUndo" :title="tools.strokeN > 0 ? '撤销上一点 (Ctrl+Z)' : '撤销上一笔 (Ctrl+Z)'" aria-label="撤销" data-testid="map-bench-undo" @click.stop="tools.undoStep()"><Icon name="arrow-counter-clockwise" :size="14" /></button>

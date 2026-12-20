@@ -105,16 +105,24 @@ export function templateOutline(s: TemplateShape, steps = 48): Array<{ x: number
   return [rot(0, -hw, s.rotation), rot(s.length, -hw, s.rotation), rot(s.length, hw, s.rotation), rot(0, hw, s.rotation)]
 }
 
-/** 场景里按编号换掉 / 删掉 / 加上一件嵌入物（walls / regions；item = null 删）。 */
-export function withEmbedded(scene: Record<string, unknown>, field: 'walls' | 'regions', id: string, item: Record<string, unknown> | null): Record<string, unknown> {
+/** 场景里可由本插件写的内嵌集合：墙、范围区域（模板）、图块。绘图和图钉（notes）归来源修改，不在这里写。 */
+export type EmbeddedField = 'walls' | 'regions' | 'tiles'
+
+/** 场景里按编号换掉 / 删掉 / 加上一件嵌入物（item = null 删）。at = 新加（或删除后撤销放回）时放在第几位；不给 = 加在最后。换掉已有的永远原位，保住叠放次序。 */
+export function withEmbedded(scene: Record<string, unknown>, field: EmbeddedField, id: string, item: Record<string, unknown> | null, at?: number): Record<string, unknown> {
   const list = Array.isArray(scene[field]) ? [...(scene[field] as unknown[])] : []
   const i = list.findIndex((x) => isObject(x) && x._id === id)
-  if (item === null) { if (i >= 0) list.splice(i, 1) } else if (i >= 0) list[i] = item; else list.push(item)
+  if (item === null) { if (i >= 0) list.splice(i, 1) } else if (i >= 0) list[i] = item; else if (at !== undefined && at >= 0 && at < list.length) list.splice(at, 0, item); else list.push(item)
   return { ...scene, [field]: list }
 }
 /** 场景里一件嵌入物的原样（撤销用）。 */
-export function embeddedOf(scene: unknown, field: 'walls' | 'regions', id: string): Record<string, unknown> | null {
+export function embeddedOf(scene: unknown, field: EmbeddedField, id: string): Record<string, unknown> | null {
   if (!isObject(scene) || !Array.isArray(scene[field])) return null
   const hit = (scene[field] as unknown[]).find((x) => isObject(x) && x._id === id)
   return isObject(hit) ? structuredClone(hit) : null
+}
+/** 一件嵌入物在集合里的位置（删掉后撤销要放回原位；找不到 = -1）。 */
+export function embeddedIndex(scene: unknown, field: EmbeddedField, id: string): number {
+  if (!isObject(scene) || !Array.isArray(scene[field])) return -1
+  return (scene[field] as unknown[]).findIndex((x) => isObject(x) && x._id === id)
 }

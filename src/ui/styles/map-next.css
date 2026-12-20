@@ -388,6 +388,8 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-sel-ln { stroke: var(--accent); stroke-width: 3px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .mn-sel-ring { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 2px; }
 .mn-selvx { fill: var(--surface); stroke: var(--accent); stroke-width: 2px; }
+.mn-selvx.is-picked { fill: var(--accent); }
+.mn-selmid { fill: var(--accent); fill-opacity: 0.35; stroke: var(--accent); stroke-width: 1px; }
 .mn-ghostpin { fill-opacity: 1; opacity: 0.6; stroke: #F8F5EE; stroke-width: 1.5px; }
 .mn-ghostpin-shadow { fill: rgba(0, 0, 0, 0.34); stroke: none; opacity: 0.6; }
 /* 选中光晕：主题色提亮一档（深色底图上纯主题色几乎看不见），两层低不透明度叠出柔和渐隐 */
@@ -1216,3 +1218,30 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-overlap__name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-overlap__layer { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text3); font-size: var(--fs-xs); }
 @media (max-width: 520px), (pointer: coarse) { .mn-overlap__row { min-height: 44px; } }
+
+/* 位置与尺寸单页（5D §7.2）：两个数字框并排 */
+.mn-pos__xy { display: flex; gap: 8px; flex-wrap: wrap; }
+.mn-pos__xy label { display: inline-flex; align-items: center; gap: 4px; }
+.mn-pos__in { width: 64px; }
+
+/* 右栏「本战役改过：…  [恢复原样 ▾]」：220 宽放不下标签列，整行铺开、放不下就折行 */
+.mn-detail__edited { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 0; font-size: 13px; }
+
+/* ── 5D 步骤 3：图块的手柄、拖动标签、放置预览、工作台数字框 / 滑块（设计 §9） ── */
+.mn-tilehandles { position: absolute; inset: 0; pointer-events: none; z-index: 640; overflow: hidden; }
+.mn-tilehandles:not(.is-on) .mn-tilehandle, .mn-tilehandles:not(.is-on) .mn-tilehandle__stem { display: none; }
+.mn-tilehandle { position: absolute; left: 0; top: 0; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; box-sizing: border-box; pointer-events: auto; touch-action: none; background: var(--surface, #fffaf0); border: 2px solid var(--trpg-accent, #8a3529); border-radius: 2px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .7); }
+@media (pointer: coarse) { .mn-tilehandle::after { content: ''; position: absolute; inset: -9px; } } /* 触屏好按：命中范围比看到的大；鼠标不放大，窄长图块的手柄才不会互相盖住 */
+.mn-tilehandle--rot { border-radius: 50%; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; cursor: grab; background: var(--trpg-accent, #8a3529); }
+.mn-tilehandle__stem { position: absolute; left: 0; top: 0; height: 0; border-top: 1.5px solid var(--trpg-accent, #8a3529); transform-origin: 0 0; pointer-events: none; }
+.mn-tilehandles__tag { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: 3px; background: rgba(40, 28, 16, .88); color: #fff; font-size: var(--fs-xs); white-space: nowrap; pointer-events: none; }
+.mn-tileghost { position: absolute; left: 0; top: 0; opacity: .6; background-size: 100% 100%; background-repeat: no-repeat; outline: 1.5px dashed var(--trpg-accent, #8a3529); pointer-events: none; transform-origin: 50% 50%; }
+.mn-tileghost.is-blank { background: rgba(138, 53, 41, .12); }
+.mn-bench .trpg-input.mn-bench__num { flex: none; width: 60px; min-width: 0; }
+.mn-bench__follow--tile { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-pos__in--sm { width: 46px; }
+.mn-bench__row > b.mn-bench__sub { min-width: 0; }
+.mn-bench__range { width: 140px; accent-color: var(--trpg-accent, #8a3529); }
+.mn-bench__pct { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+.mn-bench__chk { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--text); }
+.mn-scenetile__video { background: transparent; }

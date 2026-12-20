@@ -1,11 +1,19 @@
 // 画图撤销 / 重做（P8 UNIT 4，驾驶员 12-13 第 3 条）：搬 tavern-map 区块编辑器 regionDraft.past / future 的做法，
-//   改成每一步 = 一件东西（一条要素 / 一道墙 / 一个模板）改之前、改之后的原样；最多 10 步（同 tavern-map MAX_PIN_HISTORY、UNIT 1 位置撤销）。
-//   只在本机内存里（不进存档）；画图工作台 [完成] 退出时清空。真正写回由 stores/map.ts 按 target 换回原样。
+//   每一步 = 一件东西（一条要素 / 一道墙 / 一个模板 / 一个图块）改之前、改之后的原样；也可以是「一组」（拖动一次、批量一次、跨图复制一次 = 一步；
+//   「分离独立落点 + 这次修改」也是一组）。最多 10 步（同 tavern-map MAX_PIN_HISTORY、UNIT 1 位置撤销）。
+//   只在本机内存里（不进存档）；退出画图、切层、同战役切图都保留（5D 裁决）。真正写回由 stores/map.ts 按 target 换回原样。
 import { MAX_PIN_HISTORY } from './positions'
+import { rewrite } from './level-move'
 
 export type DrawTarget =
   | { type: 'feature'; layer: string; id: string }
   | { type: 'wall' | 'template'; scene: string; id: string }
+  /** 场景图块（scene.tiles）；index = 删除前在集合里的位置（撤销删除放回原位，不改遮挡关系）。 */
+  | { type: 'tile'; scene: string; id: string; index?: number }
+  /** 一个来源的一处落点被分离成独立副本：pairs = 图层编号前缀 旧 → 新（地图块里写着旧编号的地方一起换）；before / after.sources = 涉及的来源记录原样。 */
+  | { type: 'split'; pairs: Array<[string, string]> }
+  /** 一组：parts 按先后顺序是这一步里的各件事（撤销倒着换回、重做顺着换上）。 */
+  | { type: 'group' }
   /** 图层设置里的名称列 / 分类列 / 图标列（设计 §4A.6：和地图 ↶↷ 同一份历史）；keys = 这一步动过的那几项，撤销只换回这几项。 */
   | { type: 'layer-fields'; layer: string; keys: string[] }
 /** 一步：before = 改前原样（null = 原来没有），after = 改后原样（null = 删掉了）。 */
@@ -13,6 +21,8 @@ export interface DrawStep {
   target: DrawTarget; before: Record<string, unknown> | null; after: Record<string, unknown> | null
   /** 这一步同时改了图层的名称字段（改名时导入层原来没有名称字段，M4 B1）：撤销 / 重做把它一起换回，仍是 1 步。 */
   layerName?: { layer: string; before: string | undefined; after: string | undefined }
+  /** type = group 时：这一步里的各件事。 */
+  parts?: DrawStep[]
 }
 export interface DrawHistory { past: DrawStep[]; future: DrawStep[] }
 
@@ -38,4 +48,21 @@ export function redoStep(h: DrawHistory, max = MAX_PIN_HISTORY): { step: DrawSte
   const past = [...h.past, step]
   while (past.length > max) past.shift()
   return { step, history: { past, future: h.future.slice(0, -1) } }
+}
+
+/** 一步（含组里的各件）里所有的「分离落点」：撤销 / 重做时历史里写着旧 / 新图层编号的地方要跟着换。 */
+export function splitsOf(step: DrawStep): Array<[string, string]> {
+  if (step.target.type === 'split') return step.target.pairs
+  return (step.parts ?? []).flatMap(splitsOf)
+}
+/** 把整段历史里的图层编号前缀换掉（分离后旧步骤指向新编号；撤销分离时换回去）。pairs = [旧前缀, 新前缀]。 */
+export function rewriteHistory(h: DrawHistory, pairs: ReadonlyArray<[string, string]>): DrawHistory {
+  if (!pairs.length) return h
+  return { past: rewrite(h.past, pairs) as DrawStep[], future: rewrite(h.future, pairs) as DrawStep[] }
+}
+/** 一组步骤合成一步（单件就原样交回；空 = null）。 */
+export function groupOf(parts: readonly DrawStep[]): DrawStep | null {
+  if (!parts.length) return null
+  if (parts.length === 1) return parts[0]!
+  return { target: { type: 'group' }, before: null, after: null, parts: [...parts] }
 }

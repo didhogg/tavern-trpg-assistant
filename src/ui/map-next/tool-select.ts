@@ -55,7 +55,8 @@ export function withVertex(g: Geometry, ref: Ref, native: Position): Geometry {
 
 /** 整体平移：dx、dy 是场景像素；每个坐标 → 像素 → 平移 → 换回图层坐标。 */
 export function shifted(g: Geometry, dx: number, dy: number, toPx: Conv, fromPx: Conv): Geometry {
-  if (g.type === 'GeometryCollection') return g
+  // 集合几何（几种形状拼在一条里）不出顶点手柄，只能整体移动：每个成员各自平移，结构一点不变
+  if (g.type === 'GeometryCollection') return { ...g, geometries: g.geometries.map((m) => shifted(m, dx, dy, toPx, fromPx)) }
   const out = clone(g)
   const root = out.coordinates as unknown
   const edits: Array<[Ref, Position]> = []
@@ -155,4 +156,71 @@ export function nearestVertex(vs: readonly Vtx[], p: Pt, scale: number, touch = 
   let best: { v: Vtx; d: number } | null = null
   for (const v of vs) { const d = Math.hypot(v.pt.x - p.x, v.pt.y - p.y); if (d <= r && (!best || d < best.d)) best = { v, d } }
   return best?.v ?? null
+}
+
+// ───────── 加点 / 删点（5D 步骤2，设计 §8.3）：全部按「图层自己的坐标」里的引用（ref）改，没动的顶点一个数字都不碰（高度 Z、第 4 位等额外维度原样在） ─────────
+/** 一串坐标（线 / 环）和它在几何里的路径；rings 才有首尾重合的收尾点。 */
+interface Run { path: Ref; pos: Position[]; ring: boolean }
+function runsOf(g: Geometry): Run[] {
+  if (g.type === 'GeometryCollection' || g.type === 'Point' || g.type === 'MultiPoint') return []
+  const out: Run[] = []
+  const rec = (node: unknown, path: Ref): void => {
+    if (!Array.isArray(node)) return
+    if (node.length && isPos(node[0])) { out.push({ path, pos: node as Position[], ring: ringy(g) }); return }
+    node.forEach((c, i) => rec(c, [...path, i]))
+  }
+  rec(g.coordinates, [])
+  return out
+}
+/** 边的中点手柄（场景像素）：ref = 这条边起点的引用，新顶点插在它后面。点没有边；面的最后一条边（回到起点）也有。 */
+export interface Mid { ref: Ref; pt: Pt }
+export function midList(g: Geometry, toPx: Conv): Mid[] {
+  const out: Mid[] = []
+  for (const r of runsOf(g)) for (let i = 0; i + 1 < r.pos.length; i++) {
+    const a = toPx(r.pos[i]![0]!, r.pos[i]![1]!), b = toPx(r.pos[i + 1]![0]!, r.pos[i + 1]![1]!)
+    out.push({ ref: [...r.path, i], pt: { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 } })
+  }
+  return out
+}
+/** 离某点最近的边中点（屏幕半径内）。 */
+export function nearestMid(ms: readonly Mid[], p: Pt, scale: number, touch = false): Mid | null {
+  const r = (touch ? 18 : 10) / (scale || 1)
+  let best: { m: Mid; d: number } | null = null
+  for (const m of ms) { const d = Math.hypot(m.pt.x - p.x, m.pt.y - p.y); if (d <= r && (!best || d < best.d)) best = { m, d } }
+  return best?.m ?? null
+}
+/** 在 ref 这个顶点后面插一个新顶点（native = 图层自己的坐标，只有 x y）；交回新几何和新顶点的引用。 */
+export function withInserted(g: Geometry, edgeStart: Ref, native: Position): { geometry: Geometry; ref: Ref } {
+  if (g.type === 'GeometryCollection' || !edgeStart.length) return { geometry: g, ref: edgeStart }
+  const out = clone(g)
+  const parent = at(out.coordinates as unknown, edgeStart.slice(0, -1)) as Position[]
+  const i = edgeStart[edgeStart.length - 1]! + 1
+  parent.splice(i, 0, [...native])
+  return { geometry: out, ref: [...edgeStart.slice(0, -1), i] }
+}
+/**
+ * 删一个顶点。线至少留 2 个点，面（每个环，含洞）至少留 3 个点；点本身不能删顶点；多点（成员）至少留 1 个。
+ * 删面的起点时，收尾点跟着换成新的起点，环仍然闭合。不够下限 = 交回原因（界面写灰字），不改。
+ */
+export function withoutVertex(g: Geometry, ref: Ref): { geometry: Geometry } | { refused: string } {
+  if (g.type === 'GeometryCollection') return { refused: '这个形状比较复杂，只能整体移动' }
+  if (g.type === 'Point') return { refused: '点没有顶点可删，要删整个点请用「删除」' }
+  const out = clone(g)
+  if (g.type === 'MultiPoint') {
+    const list = out.coordinates as Position[]
+    if (list.length < 2) return { refused: '多点至少要留 1 个，要删整个请用「删除」' }
+    list.splice(ref[0]!, 1)
+    return { geometry: out }
+  }
+  const arr = at(out.coordinates as unknown, ref.slice(0, -1)) as Position[]
+  const k = ref[ref.length - 1]!
+  if (ringy(g)) {
+    if (arr.length <= 4) return { refused: '面至少要 3 个点，不能再删了' }
+    arr.splice(k, 1)
+    if (k === 0) arr[arr.length - 1] = [...arr[0]!]
+  } else {
+    if (arr.length <= 2) return { refused: '线至少要 2 个点，不能再删了' }
+    arr.splice(k, 1)
+  }
+  return { geometry: out }
 }

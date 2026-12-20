@@ -6,7 +6,7 @@ import { effectScope, shallowRef, watchEffect } from 'vue'
 import type { Pt } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
 import { toolDef } from './tool-sets'
-import { hitFeature, hitMarker, nearestVertex, pxShape, shifted, vertexList, withVertex, type Ref } from './tool-select'
+import { hitFeature, hitMarker, midList, nearestMid, nearestVertex, pxShape, shifted, vertexList, withInserted, withVertex, type Mid, type Ref } from './tool-select'
 import { anchorPt, resizeByHandle, resizeByRail, spanCells, type Calib } from './tool-calibrate'
 import { segmentText } from './tool-measure'
 import { focusLayers, softSelectLayers } from './point-select'
@@ -15,6 +15,8 @@ import { useAppStore } from '../../stores/app'
 import { createIconImages, iconMarker } from './point-icons'
 import { POINT_PX, areaLook, colorMap, lineLook, pointLook, pointScale } from './vector'
 import { useMapTools } from './tools'
+import { attachTileTool } from './tile-tool'
+import type { SceneTilesLayer } from './scene-tiles'
 
 const ll = (p: Pt): L.LatLngExpression => [-p.y, p.x]
 const pt = (l: L.LatLng): Pt => ({ x: l.lng, y: -l.lat })
@@ -108,11 +110,12 @@ export interface ToolCanvas { destroy(): void }
 
 /** 画点预览用的图标图片：读到了就让画笔预览重画一次。 */
 const iconTick = shallowRef(0)
-export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
+export function attachToolCanvas(lf: L.Map, host: HTMLElement, getTiles: () => SceneTilesLayer | null = () => null): ToolCanvas {
   const tools = useMapTools()
   const map = useMapStore()
   const scope = effectScope()
   lf.createPane('mn-scene').style.zIndex = '310' // 场景图块（官方 Tile）：在底图之上、网格和要素之下
+  const tile = attachTileTool(lf, getTiles) // 图块的手柄、移动、放置预览（设计 §9）
   lf.createPane('mn-base').style.zIndex = '300' // 底图图片（比 Leaflet 默认的 overlayPane 低，网格线才能夹在底图和要素之间）
   const gridPane = lf.createPane('mn-grid'); gridPane.style.zIndex = '350'; gridPane.style.pointerEvents = 'none'
   const toolPane = lf.createPane('mn-tools'); toolPane.style.zIndex = '450'; toolPane.style.pointerEvents = 'none'
@@ -157,10 +160,15 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     const t = tools.active
     if (!t || t === 'grid' || tools.spaceDown) return
     const oe = e.originalEvent as MouseEvent & { pointerType?: string }
-    if (t === 'draw' && tools.dMode === 'select') { // 点中哪条选哪条；点空白取消选中（刚拖完的那下 click 不算）
-      if (!suppressClick) tools.selectFeature(hitFeature(map.featureItems, pt(e.latlng), 2 ** lf.getZoom(), oe.pointerType === 'touch'))
+    if (t === 'draw' && tools.dMode === 'select') { // 点中哪条选哪条（要素在图块之上）；都没点中取消选中（刚拖完的那下 click 不算）
+      if (!suppressClick && !tile.suppressed()) {
+        const hit = hitFeature(map.featureItems, pt(e.latlng), 2 ** lf.getZoom(), oe.pointerType === 'touch')
+        const tid = hit ? null : tile.pick(pt(e.latlng))
+        if (tid) tools.selectTile(tid); else tools.selectFeature(hit)
+      }
       return
     }
+    if (t === 'draw' && tools.dMode === 'tile') return // 图块放置由 tile-tool 接管
     if (suppressClick) return
     const now = Date.now()
     const dbl = !!last && now - last.t < 450 && dist(last, e.containerPoint) < 6
@@ -179,13 +187,13 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
   const onDbl = (): void => {
     if (tools.spaceDown) return
     if (tools.active === 'measure') tools.finishMeasure()
-    else if (tools.active === 'draw' && tools.dMode !== 'select') tools.finishStroke()
+    else if (tools.active === 'draw' && tools.dMode !== 'select' && tools.dMode !== 'tile') tools.finishStroke()
   }
   let mv: { p: Pt; alt: boolean } | null = null
   let mraf = 0
   const onMove = (e: L.LeafletMouseEvent): void => {
     const t = tools.active
-    if (t !== 'measure' && (t !== 'draw' || tools.dMode === 'select')) return
+    if (t !== 'measure' && (t !== 'draw' || tools.dMode === 'select' || tools.dMode === 'tile')) return
     mv = { p: inScene(pt(e.latlng)), alt: (e.originalEvent as MouseEvent).altKey }
     if (!mraf) mraf = requestAnimationFrame(() => {
       mraf = 0
@@ -234,7 +242,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
   let drag: { hit: Hit; c0: Calib; grab: Pt; eff: Pt; last: Pt; n: number; id: number } | null = null
   // T2 [选择]：拖顶点 / 拖整条；拖的过程只预览（dragView），松手才写一次 reshapeFeature（入撤销栈）
   type Frame = NonNullable<ReturnType<typeof tools.selFrame>>
-  type SelDrag = { id: number; key: string; frame: Frame; start: Pt; startScreen: L.Point; moved: boolean; vertex: Ref | null; anchor: Pt | null }
+  type SelDrag = { id: number; key: string; frame: Frame; start: Pt; startScreen: L.Point; moved: boolean; vertex: Ref | null; anchor: Pt | null; /** 按在边中点手柄上：拖起来才在这里加一个顶点（只点一下什么都不改）。 */ mid: Mid | null; /** 加点之后的几何（后面的拖动都在它上面改）。 */ base: Geometry | null }
   let sdrag: SelDrag | null = null
   const dragView = shallowRef<{ key: string; geometry: Geometry } | null>(null)
   // T1 测距：按住拖（鼠标 / 笔，超过 8px）松手直接定格成 1 段直线；只在「还没开始 / 已定格」时抢左键拖——打点中、触屏、按住 Space 时左键拖仍是平移
@@ -245,10 +253,13 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
   const onSelectDown = (e: PointerEvent): boolean => {
     const p = pt(lf.containerPointToLatLng(rel(e)))
     const scale = 2 ** lf.getZoom(), touch = e.pointerType === 'touch'
-    let key = tools.sel, vertex: Ref | null = null
+    let key = tools.sel, vertex: Ref | null = null, mid: Mid | null = null
     const cur = key ? tools.selFrame(key) : null
-    if (cur) { const v = nearestVertex(vertexList(cur.geometry, cur.toPx), p, scale, touch); if (v) vertex = v.ref }
-    if (!vertex) {
+    if (cur) {
+      const v = nearestVertex(vertexList(cur.geometry, cur.toPx), p, scale, touch); if (v) vertex = v.ref
+      else if (cur.fromPx) mid = nearestMid(midList(cur.geometry, cur.toPx), p, scale, touch)
+    }
+    if (!vertex && !mid) {
       key = hitFeature(map.featureItems, p, scale, touch)
       if (!key) return false
       if (key !== tools.sel) tools.selectFeature(key)
@@ -256,13 +267,16 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     const frame = key ? tools.selFrame(key) : null
     e.stopPropagation(); e.preventDefault()
     lf.dragging.disable()
-    sdrag = { id: e.pointerId, key: key!, frame: frame as Frame, start: p, startScreen: rel(e), moved: false, vertex, anchor: vertex && frame ? vertexList(frame.geometry, frame.toPx).find((v) => v.ref.join() === vertex!.join())?.pt ?? null : null }
+    sdrag = { id: e.pointerId, key: key!, frame: frame as Frame, start: p, startScreen: rel(e), moved: false, mid, base: null, vertex, anchor: vertex && frame ? vertexList(frame.geometry, frame.toPx).find((v) => v.ref.join() === vertex!.join())?.pt ?? null : null }
     listen()
     return true
   }
   const onDown = (e: PointerEvent): void => {
     if (tools.spaceDown || e.button > 0) return
-    if (tools.active === 'draw' && tools.dMode === 'select') { onSelectDown(e); return }
+    if (tools.active === 'draw' && tools.dMode === 'select') {
+      if (tile.onDown(e, (p) => !!hitFeature(map.featureItems, p, 2 ** lf.getZoom(), e.pointerType === 'touch'))) return // 图块的手柄 / 已选中图块的身体
+      onSelectDown(e); return
+    }
     if (tools.active === 'measure' && e.pointerType !== 'touch' && (!tools.mPts.length || tools.mDone)) {
       lf.dragging.disable() // 先不让地图抢走这次按下；没拖起来（只是点一下）就在 onUp 里还给它
       mdrag = { id: e.pointerId, start: pt(lf.containerPointToLatLng(rel(e))), startScreen: rel(e), moved: false }
@@ -298,11 +312,17 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
       const f = d.frame
       if (!f || !f.fromPx) return // 这一层坐标换不回去：只能选中，不能拖
       const p = pt(lf.containerPointToLatLng(rel(e)))
+      if (d.mid && !d.vertex) { // 第一次拖起来：在这条边上加一个顶点，接着把它当普通顶点拖（加点 + 拖到位 = 松手时一次写入、一步撤销）
+        const np0 = tools.snapped(inScene(p), e.altKey)
+        const [x0, y0] = f.fromPx(np0.x, np0.y)
+        const ins = withInserted(f.geometry, d.mid.ref, [x0, y0])
+        d.base = ins.geometry; d.vertex = ins.ref
+      }
       if (d.vertex) {
         const np = tools.snapped(inScene(p), e.altKey)
         tools.hover = np
         const [x, y] = f.fromPx(np.x, np.y)
-        dragView.value = { key: d.key, geometry: withVertex(f.geometry, d.vertex, [x, y]) }
+        dragView.value = { key: d.key, geometry: withVertex(d.base ?? f.geometry, d.vertex, [x, y]) }
         return
       }
       let dx = p.x - d.start.x, dy = p.y - d.start.y
@@ -327,6 +347,11 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
     if (mdrag?.moved && e) { tools.measureDragEnd(inScene(pt(lf.containerPointToLatLng(rel(e))))); suppressClick = true; setTimeout(() => { suppressClick = false }, 80) }
     mdrag = null
     if (sdrag?.moved && dragView.value) { tools.commitReshape(dragView.value.key, dragView.value.geometry); suppressClick = true; setTimeout(() => { suppressClick = false }, 80) }
+    else if (sdrag && !sdrag.moved && sdrag.key === tools.sel) {
+      tools.selVertex = sdrag.vertex ? sdrag.vertex.join() : null // 点一下顶点 = 选中它（可按 Delete / [删顶点] 删）；点别处 = 不选顶点
+      // 点在手柄上（顶点、边中点）：这一下 click 不能再当成「点中哪条选哪条」——手柄常常压在图形边线上，会被当成点空白而取消选中
+      if (sdrag.vertex || sdrag.mid) { suppressClick = true; setTimeout(() => { suppressClick = false }, 80) }
+    }
     sdrag = null; dragView.value = null; tools.hover = null
     drag = null; bubble.value = null; hot.value = null; lf.dragging.enable(); tools.snapHit = false
     window.removeEventListener('pointermove', onDragMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp)
@@ -463,7 +488,10 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
       const color = pointLook(colorMap(map.sceneLayers).get(m?.layerId ?? '') ?? '#8A3529', m?.style, 1).fillColor
       for (const part of shape.parts) for (const p of part) for (const l of softSelectLayers(ll(p), color, m?.style?.pointSize, lf.getZoom(), svg, undefined, m?.icon ? iconPxOf(m.style, m.iconLevel) : undefined)) group.addLayer(l)
     }
-    if (shape.kind !== 'point') for (const v of vertexList(g, f.toPx)) group.addLayer(dot(v.pt, 5, 'mn-selvx'))
+    if (shape.kind !== 'point') {
+      for (const m of midList(g, f.toPx)) group.addLayer(dot(m.pt, 3.5, 'mn-selmid'))
+      for (const v of vertexList(g, f.toPx)) group.addLayer(dot(v.pt, v.ref.join() === tools.selVertex ? 6.5 : 5, v.ref.join() === tools.selVertex ? 'mn-selvx is-picked' : 'mn-selvx'))
+    }
   }
 
   const svgIcon = (cls: string, inner: string, size: number): L.DivIcon => L.divIcon({ className: cls, html: `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`, iconSize: [size, size] })
@@ -508,6 +536,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement): ToolCanvas {
       scope.stop()
       lf.off('move zoom resize', bump).off('click', onClick).off('dblclick', onDbl).off('mousemove', onMove).off('mouseout', onOut)
       container.removeEventListener('pointerdown', onDown, true)
+      tile.destroy()
       container.removeEventListener('pointermove', onHoverBox)
       onUp()
       cancelAnimationFrame(raf); cancelAnimationFrame(mraf)

@@ -268,7 +268,7 @@ describe('T2 自由要素类型与外观（设计 c22835b4）', () => {
     expect(defaultStyle('line')).toEqual({ color: '#5B4B3E', strokeWidth: 'md', strokeStyle: 'solid' })
     expect(defaultStyle('area')).toEqual({ color: '#8A3529', fillOpacity: 0.3, borderStyle: 'solid' })
   })
-  it('T2 子操作最左固定是选择', () => { expect(DRAW_MODES.map((m) => m.mode)).toEqual(['select', 'point', 'line', 'area']) })
+  it('T2 子操作最左固定是选择，最后是图块（5D 设计 §3.1）', () => { expect(DRAW_MODES.map((m) => m.mode)).toEqual(['select', 'point', 'line', 'area', 'tile']) })
 })
 
 describe('单个要素外观 _style（读取与画布数值）', () => {

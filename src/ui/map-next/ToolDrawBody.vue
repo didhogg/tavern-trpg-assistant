@@ -13,8 +13,17 @@ import { STROKE_PX } from './vector'
 import { useMapTools } from './tools'
 import PointIconImg from '../assets/PointIconImg.vue'
 import { useIconActions } from './icon-actions'
+import { useTileTools } from './tile-tools'
 
 const tools = useMapTools()
+const tt = useTileTools()
+// 图块：准备放置 / 调整选中的图块
+const tileMode = computed(() => tools.dMode === 'tile')
+const tileSel = computed(() => (tools.dMode === 'select' ? tt.selTile : null))
+const pct = computed(() => Math.round((tt.alphaPreview?.alpha ?? tileSel.value?.alpha ?? 1) * 100))
+const onAlpha = (e: Event): void => { const t = tileSel.value; if (t) tt.alphaPreview = { id: t.id, alpha: Number((e.target as HTMLInputElement).value) / 100 } }
+async function commitAlpha(e: Event): Promise<void> { await tt.setAlpha(Number((e.target as HTMLInputElement).value) / 100); tt.alphaPreview = null }
+const STACKS = [{ op: 'top', label: '置顶' }, { op: 'up', label: '上移' }, { op: 'down', label: '下移' }, { op: 'bottom', label: '置底' }] as const
 const iconActions = useIconActions()
 /** 点「图标」：以前选过图就直接换回；没选过 = 打开选图标页，取消则外观仍是圆点。 */
 const lookIcon = (): void => { if (!tools.usePenIcon()) pickPen() }
@@ -49,8 +58,52 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
 </script>
 
 <template>
+  <!-- 图块 · 准备放置（设计 §9.1 / §9.6）：贴图、大小、旋转、连续放置、吸附 -->
+  <template v-if="tileMode">
+    <div class="mn-bench__row" data-testid="map-bench-tile-pen">
+      <b>贴图</b>
+      <span v-if="tt.pen.state === 'ready'" class="mn-bench__follow mn-bench__follow--tile" data-testid="map-bench-tile-src" :title="tt.pen.src">{{ tt.pen.name }}<em class="mn-bench__sub">原图 {{ tt.pen.natW }} × {{ tt.pen.natH }}</em></span>
+      <span v-else-if="tt.pen.state === 'loading'" class="mn-bench__hint" data-testid="map-bench-tile-state">正在读取贴图…</span>
+      <span v-else-if="tt.pen.state === 'failed'" class="trpg-field__err" role="alert" data-testid="map-bench-tile-state">这张贴图读不出来：{{ tt.pen.why }}</span>
+      <span v-else class="mn-bench__hint" data-testid="map-bench-tile-state">还没选贴图：先选中地图上已有的图块，点右栏「再用这张贴图」</span>
+    </div>
+    <div class="mn-bench__row" data-testid="map-bench-tile-size">
+      <b>大小</b>
+      <span class="mn-seg" role="group" aria-label="大小" data-testid="map-bench-tile-sizemode"><button class="mn-seg__b" :class="{ 'is-on': tt.pen.sizeMode === 'orig' }" type="button" :aria-pressed="tt.pen.sizeMode === 'orig'" data-testid="map-bench-tile-orig" @click="tt.pen.sizeMode = 'orig'">原图大小</button><button class="mn-seg__b" :class="{ 'is-on': tt.pen.sizeMode === 'custom' }" type="button" :aria-pressed="tt.pen.sizeMode === 'custom'" data-testid="map-bench-tile-custom" @click="tt.pen.sizeMode = 'custom'">自定</button></span>
+      <template v-if="tt.pen.sizeMode === 'custom'">
+        <input v-model.number="tt.pen.w" class="trpg-input mn-bench__num" inputmode="decimal" aria-label="宽" :aria-invalid="!(tt.pen.w > 0) ? 'true' : undefined" data-testid="map-bench-tile-w"><span>×</span>
+        <input v-model.number="tt.pen.h" class="trpg-input mn-bench__num" inputmode="decimal" aria-label="高" :aria-invalid="!(tt.pen.h > 0) ? 'true' : undefined" data-testid="map-bench-tile-h">
+        <span class="mn-seg" role="group" aria-label="单位" data-testid="map-bench-tile-unit"><button class="mn-seg__b" :class="{ 'is-on': tt.pen.unit === 'grid' }" type="button" :disabled="!tt.cell" :title="tt.cell ? '' : '网格没校准，只能用像素'" data-testid="map-bench-tile-unit-grid" @click="tt.pen.unit = 'grid'">格</button><button class="mn-seg__b" :class="{ 'is-on': tt.pen.unit === 'px' || !tt.cell }" type="button" data-testid="map-bench-tile-unit-px" @click="tt.pen.unit = 'px'">像素</button></span>
+      </template>
+      <span v-if="tt.pen.state === 'ready' && !tt.penSize" class="trpg-field__err" role="alert" data-testid="map-bench-tile-size-err">大小要填大于 0 的数；按格要先校准网格</span>
+    </div>
+    <div class="mn-bench__row" data-testid="map-bench-tile-opts">
+      <b>旋转</b>
+      <input v-model.number="tt.pen.rotation" class="trpg-input mn-bench__num" inputmode="decimal" aria-label="旋转角度" data-testid="map-bench-tile-rot"><span>°</span>
+      <label class="mn-bench__chk"><input v-model="tt.pen.continuous" type="checkbox" data-testid="map-bench-tile-continuous"> 连续放置</label>
+      <label class="mn-bench__chk" title="缩放手柄默认锁比例；拖动时按住 Shift 临时反过来"><input v-model="tt.pen.lock" type="checkbox" data-testid="map-bench-tile-lock"> 缩放锁比例</label>
+      <ToolSnap />
+    </div>
+  </template>
+  <!-- 图块 · 正在调整选中的这一件（设计 §9.2）：透明度、叠放、锁比例、吸附、复制（删除在标题行） -->
+  <template v-else-if="tileSel">
+    <div class="mn-bench__row" data-testid="map-bench-tile-adjust">
+      <b>透明度</b>
+      <input class="mn-bench__range" type="range" min="0" max="100" step="1" :value="pct" aria-label="透明度" data-testid="map-bench-tile-alpha" @input="onAlpha" @change="commitAlpha">
+      <span class="mn-bench__pct" data-testid="map-bench-tile-alpha-text">{{ pct }}%</span>
+    </div>
+    <div class="mn-bench__row" data-testid="map-bench-tile-stackrow">
+      <b>叠放</b>
+      <span class="mn-seg" role="group" aria-label="叠放" data-testid="map-bench-tile-stack"><button v-for="o in STACKS" :key="o.op" class="mn-seg__b" type="button" :disabled="!tt.canStack(o.op)" :data-testid="`map-bench-tile-${o.op}`" @click="tt.stack(o.op)">{{ o.label }}</button></span>
+      <button class="mn-pod mn-pod--tool" type="button" title="复制这个图块 (Ctrl+D)" data-testid="map-bench-tile-copy" @click="tt.copy()">复制</button>
+    </div>
+    <div class="mn-bench__row" data-testid="map-bench-tile-adjust2">
+      <label class="mn-bench__chk"><input v-model="tt.pen.lock" type="checkbox" data-testid="map-bench-tile-lock"> 锁定比例</label>
+      <ToolSnap />
+    </div>
+  </template>
   <!-- 画笔态（点 / 线 / 面）：第 1 行 类型 + 吸附，第 2 行 颜色（点再加大小），第 3 行 线宽线型 / 填充边线 -->
-  <template v-if="!sel">
+  <template v-else-if="!sel">
     <div v-if="kind" class="mn-bench__row" data-testid="map-bench-typerow">
       <b>要素类型</b>
       <span class="mn-seg mn-seg--wrap" role="group" aria-label="要素类型" data-testid="map-bench-types"><button v-for="n in names" :key="n" class="mn-seg__b" :class="{ 'is-on': typeName === n }" type="button" :aria-pressed="typeName === n" :data-testid="`map-bench-type-${n}`" @click="pickType(n)">{{ n }}</button><button v-if="!open" class="mn-seg__b mn-seg__b--add" type="button" data-testid="map-bench-custom-open" @click="tools.openCustom('draw')">＋ 自定义…</button></span>
@@ -63,7 +116,7 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
     </div>
     <div v-else class="mn-bench__row" data-testid="map-bench-nosel">
       <ToolSnap />
-      <span class="mn-bench__hint" data-testid="map-bench-selhint">单击画布上的点、线或面以移动、改外观、调顶点或删除</span>
+      <span class="mn-bench__hint" data-testid="map-bench-selhint">单击画布上的点、线、面或图块以移动、改外观、调顶点或删除</span>
     </div>
     <template v-if="kind">
       <div v-if="kind === 'point'" class="mn-bench__row" data-testid="map-bench-appearance">
@@ -131,6 +184,7 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
       </template>
       <ToolSnap />
       <span class="mn-bench__sp" />
+      <button v-if="tools.selVertex !== null" class="mn-pod mn-pod--tool" type="button" title="删除选中的顶点（Delete）" data-testid="map-bench-del-vertex" @click="tools.deleteVertex()">删顶点</button>
       <button v-if="sel.moved" class="mn-pod mn-pod--tool" type="button" data-testid="map-bench-restore" @click="tools.restoreSelected()">恢复原位</button>
     </div>
   </template>

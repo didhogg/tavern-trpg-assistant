@@ -4,6 +4,7 @@
 //     删掉的不出；原件、原生几何另走 content/service.ts，不拿这里的要素当原值。
 //   空间计算只看设置（参与附近 / 参与位置链），几何类型只决定能不能算，不给数据定业务类型。
 import type { Geometry } from 'geojson'
+import { usesShowItem } from './source-split'
 import { DOC_GEOMETRY } from './doc-geometry'
 import { rowPoint, tableCoordsOf, type TableCoords } from './table-coords'
 import { clone, isObject, mergeDiff } from '../../saves/state'
@@ -205,7 +206,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
     // 同一份 FVTT 来源挂到好几张图（一批导入多张）：各图只出自己场景名下的内嵌集合；没写 part（旧导入）= 照旧全出，但这时图钉不画（分不清是哪张图的）
     const parents = new Set(items.map((x) => (typeof x.detail.parent === 'string' ? x.detail.parent : '')).filter(Boolean))
     for (const raw of items) {
-      if (use.part && ((typeof raw.detail.parent === 'string' && raw.detail.parent !== use.part) || (raw.detail.parent === undefined && raw.kind === 'Scene'))) continue
+      if (!usesShowItem(use, { parent: raw.detail.parent as string | undefined, kind: raw.kind })) continue
       const blind = !use.part && parents.size > 1 && (Array.isArray(raw.detail.pointFields) || typeof raw.detail.geometryFrom === 'string')
       const picked: CatalogItem = blind ? { ...raw, detail: Object.fromEntries(Object.entries(raw.detail).filter(([k]) => !['pointFields', 'geometryFrom', 'geometryFields', 'coords'].includes(k))) } : raw
       // 0.6.76 以前读出来的缓存里，作者区块的名字字段登记成 area（正文关联编号）：改名会盖掉编号。这里统一当成显示名 name 处理（缓存不用重建，用户不用重新导入）

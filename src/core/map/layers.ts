@@ -451,16 +451,24 @@ export function layerGeoJson(raw: unknown, id: string): FeatureCollection | null
  * 改形状时保住坐标第三位高度（P8-F）：编辑器只给平面坐标。
  * 新顶点和旧顶点平面位置一样 → 用旧顶点的高度；结构（顶点数）没变 → 同位置序号的旧高度跟着走（拖动顶点）；新加的顶点没有高度。
  */
+/** 几何的结构：类型 + 每层嵌套里各部分的顶点数（带洞面、多块面各环各自一项）。 */
+function shapeKey(g: Geometry | null): string {
+  if (!g) return ''
+  const walk = (c: unknown): unknown => (Array.isArray(c) ? (typeof c[0] === 'number' ? 0 : c.map(walk)) : 0)
+  const shape = (x: Geometry): unknown => (x.type === 'GeometryCollection' ? x.geometries.map(shape) : [x.type, walk(x.coordinates)])
+  return JSON.stringify(shape(g))
+}
 export function carryZ(old: Geometry | null, next: Geometry): Geometry {
   const olds: Position[] = []
   eachPosition(old, (p) => olds.push(p))
   if (!olds.some((p) => p.length > 2)) return next
   const byXY = new Map(olds.filter((p) => p.length > 2).map((p) => [`${p[0]},${p[1]}`, p.slice(2)]))
-  const count = (() => { let n = 0; eachPosition(next, () => { n++ }); return n })()
+  // 按位置序号带高度，只在「结构完全一样」（每个环 / 每条线 / 每个部件的顶点数都没变）时才用：加了一个顶点又在别处删了一个，总数没变但结构变了，序号就对不上了
+  const sameShape = shapeKey(old) === shapeKey(next)
   let i = 0
   return mapGeometry(next, (p) => {
     const same = byXY.get(`${p[0]},${p[1]}`)
-    const byIndex = count === olds.length ? olds[i]?.slice(2) : undefined
+    const byIndex = sameShape ? olds[i]?.slice(2) : undefined
     i++
     const z = same ?? byIndex
     return z?.length ? [p[0]!, p[1]!, ...z] : [p[0]!, p[1]!]

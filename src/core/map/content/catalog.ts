@@ -216,6 +216,26 @@ function levelBases(scene: SceneData, lv: LevelData, inp: CatalogInput, used: Se
   return out
 }
 
+/**
+ * 场景里的地图笔记标记（Scene.notes，笔记反查读它）在来源里被删掉了吗（图钉的位置 / 名字 / 删除都记在来源修改里，场景里这份只剩日志链接）。
+ * 三样都对上才算同一个：来源的数据用途就挂在这张图上、用途的 part（原场景编号）和修改格的集合「<原场景>/notes」对得上、原始编号相同。
+ * 旧导入没写 part（说不清是哪个原场景的）= 不猜，不排除。绝不只按 _id 全局排除。
+ */
+export function deletedSceneNotes(sceneId: string, sources: readonly SourceDoc[]): Set<string> {
+  const out = new Set<string>()
+  for (const s of sources) {
+    if (s.parent) continue
+    const parts = s.uses.filter((u) => u.as === 'data' && u.scene === sceneId && u.part).map((u) => u.part!)
+    if (!parts.length) continue
+    for (const [k, e] of Object.entries(s.edits ?? {})) {
+      const at = parseEditKey(k)
+      if (!at || !e[DELETED] || !at.item.endsWith('/notes')) continue
+      if (parts.includes(at.item.slice(0, -'/notes'.length))) out.add(at.id)
+    }
+  }
+  return out
+}
+
 /** 这张图上指向笔记的地方（只看存档里的指向，不读笔记、不读整层对象）。 */
 function noteLinks(scene: SceneData, mine: readonly MapLayer[], sources: readonly SourceDoc[]): CatalogNote[] {
   const out: CatalogNote[] = []
@@ -237,7 +257,8 @@ function noteLinks(scene: SceneData, mine: readonly MapLayer[], sources: readonl
     }
   }
   const marks = (scene as unknown as { notes?: unknown }).notes
-  if (Array.isArray(marks)) for (const m of marks) if (isObject(m) && typeof m.entryId === 'string' && m.entryId) out.push({ note: m.entryId, on: 'object', kind: 'notes', id: String(m._id ?? '') })
+  const gone = deletedSceneNotes(scene._id, sources)
+  if (Array.isArray(marks)) for (const m of marks) if (isObject(m) && typeof m.entryId === 'string' && m.entryId && !gone.has(String(m._id ?? ''))) out.push({ note: m.entryId, on: 'object', kind: 'notes', id: String(m._id ?? '') })
   return out
 }
 

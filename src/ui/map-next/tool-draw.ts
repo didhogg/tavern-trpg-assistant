@@ -11,8 +11,8 @@ export const DRAW_KINDS: readonly { kind: DrawKind; label: string; icon: string 
   { kind: 'area', label: '面', icon: 'polygon' },
 ]
 /** T2 的子操作：最左固定是 [选择]（快捷键 V），后面才是点 / 线 / 面。 */
-export type DrawMode = 'select' | DrawKind
-export const DRAW_MODES: readonly { mode: DrawMode; label: string; icon: string }[] = [{ mode: 'select', label: '选择', icon: 'cursor' }, ...DRAW_KINDS.map((k) => ({ mode: k.kind as DrawMode, label: k.label, icon: k.icon }))]
+export type DrawMode = 'select' | 'tile' | DrawKind
+export const DRAW_MODES: readonly { mode: DrawMode; label: string; icon: string }[] = [{ mode: 'select', label: '选择', icon: 'cursor' }, ...DRAW_KINDS.map((k) => ({ mode: k.kind as DrawMode, label: k.label, icon: k.icon })), { mode: 'tile', label: '图块', icon: 'image' }]
 export const MIN_POINTS: Record<DrawKind, number> = { point: 1, line: 2, area: 3 }
 /**
  * 要素类型登记（设计 D03 T2「自由要素类型」，c22835b4）：每种几何 4 个预设 + 用户自建；类型名就是写进要素的真实中文类型名。

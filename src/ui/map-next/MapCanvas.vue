@@ -269,7 +269,7 @@ function syncSceneTiles(): void {
   const texNote = levelTextureNote(props.scene as never, props.level._id)
   if (texNote && !notice.value) notice.value = texNote
   const sig = `${props.scene._id}|${props.level._id}|${limited}|${classOff}|${tiles.map((t) => `${t.id}:${t.src}`).join(',')}`
-  if (sig === sceneTilesSig && sceneTilesNow) return
+  if (sig === sceneTilesSig && sceneTilesNow) { sceneTilesNow.update(tiles); return } // 图块和贴图都没变，只是位置 / 大小 / 旋转 / 透明度 / 叠放变了：就地更新，不重建图片（视频不从头播）
   dropSceneTiles(); sceneTilesSig = sig
   if (!tiles.length) return
   sceneTilesNow = attachSceneTiles(lf, tiles, { level: props.level._id, limited, pane: 'mn-scene', resolve: (src) => (/^(trpg-asset\/|https?:|data:|blob:)/.test(src) ? app.svc().assets.url(src) : Promise.resolve(null)) })
@@ -576,7 +576,7 @@ onMounted(() => {
     scrollWheelZoom: false, maxBoundsViscosity: 0.85, doubleClickZoom: true, preferCanvas: true, renderer: new DotCanvas({ padding: 0.5, tolerance: 12 }) })
   lf.setView([0, 0], 0)
   bindWheel(lf, host.value)
-  toolCanvas = attachToolCanvas(lf, rootEl.value ?? host.value)
+  toolCanvas = attachToolCanvas(lf, rootEl.value ?? host.value, () => sceneTilesNow)
   partyCanvas = attachPartyCanvas(lf, rootEl.value ?? host.value)
   lf.on('zoom', report)
   // 连续缩放时每一帧都有 zoomend：疏点重画合并到「停手 120ms 后」一次，不在每帧重建几千个点
@@ -602,6 +602,7 @@ watch(() => map.featureItems, () => {
   else if (kind !== 'image') drawVector()
 })
 watch(() => map.selected?.kind === 'tile' ? map.selected.id : null, (id) => sceneTilesNow?.select(id))
+watch(() => (props.scene as { tiles?: unknown }).tiles, () => syncSceneTiles()) // 图块被改了 / 放了 / 删了（撤销也走这里）
 watch(() => [map.local?.sight, map.hiddenKeys.has(`tiles:${props.scene._id}`)], () => syncSceneTiles()) // 全知 / 限知切换：作者隐藏的图块立刻出现 / 消失（不闪现）
 // 历史：离开前读当前镜头；同一张图内后退 / 前进恢复镜头；顶栏搜索选中后居中
 const readCamera = (): { x: number; y: number; zoom: number } | null => { if (!lf || !viewSet) return null; const c = lf.getCenter(); return { x: Math.round(c.lng * 100) / 100, y: Math.round(-c.lat * 100) / 100, zoom: Math.round(lf.getZoom() * 1000) / 1000 } }

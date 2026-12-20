@@ -16,7 +16,8 @@ import { backgroundOf, mapBlockOf, MAP_FLAG, pluginFlags, playerImageOf, type Le
 import { currentVersionOf, addVersion, removeVersion, versionBlocker, versionNameFromFile, versionsOf } from './versions'
 import { replaceScene } from './ops'
 import { layerPrefix, rewrite } from './level-move'
-import { patchSource, readSources, useKeyOf, type SourceDoc } from './sources/records'
+import { patchSource, putSources, readSources, useKeyOf, type SourceDoc } from './sources/records'
+import { docId } from './ids'
 import type { SourceUse } from './sources/types'
 import { deleteLayer } from './content/write'
 import { scaleGeoref, readGeoref } from './georef'
@@ -107,6 +108,10 @@ function reuse(raw: unknown, ref: { source: string; use: string }, to: Place, mo
   if (!s || !from) throw new Error('这份文件在这里已经没有了')
   const pairs: Array<[string, string]> = []
   let next = raw
+  // 再放一处（数据）= 独立的来源副本，不是同一份来源多挂一处：这样两处各改各的（修改记在来源上，共用就会互相改）；原件和文件按哈希共享，只多一条来源记录（5D 规划裁决）
+  const independent = mode === 'also' && from.as === 'data'
+  const copies: SourceDoc[] = []
+  const copyIds = new Map<string, string>()
   for (const rec of [s, ...childrenOf(raw, s.id)]) {
     const at = rec.uses.find((u) => useKeyOf(u) === ref.use)
     if (!at) continue
@@ -114,8 +119,15 @@ function reuse(raw: unknown, ref: { source: string; use: string }, to: Place, mo
     const mine: SourceUse = { ...(mode === 'move' ? at : { as: at.as, ...(at.part ? { part: at.part } : {}) }), scene: to.scene, ...(to.level ? { level: to.level } : {}) }
     if (!to.level) delete (mine as { level?: string }).level
     if (mode === 'move') pairs.push([layerPrefix(rec.id, at), layerPrefix(rec.id, mine)])
+    if (independent) {
+      const id = docId()
+      copyIds.set(rec.id, id)
+      copies.push({ ...structuredClone(rec), id, uses: [mine], ...(rec.parent && copyIds.has(rec.parent) ? { parent: copyIds.get(rec.parent)! } : {}) })
+      continue
+    }
     next = patchSource(next, rec.id, (x) => ({ ...x, uses: mode === 'move' ? x.uses.map((u) => (useKeyOf(u) === ref.use ? mine : u)) : [...x.uses, mine] }))
   }
+  if (copies.length) next = putSources(next, copies)
   return rewrite(next, pairs) as Doc
 }
 

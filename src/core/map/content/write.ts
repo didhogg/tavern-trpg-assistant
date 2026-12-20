@@ -72,6 +72,13 @@ export function restoreFeature(raw: unknown, layerId: string, id: string): Recor
   return editObjects(raw, src.source, src.item, [id], (cur) => { if (!cur) return null; const { geometry: _g, ...rest } = cur; return rest })
 }
 
+/** 一个导入对象所有「本战役改过」的内容一次恢复（位置、名称、类型、外观、其它属性）：整格修改去掉，回到原件的样子。手画 / 旧导入没有原件可回，不能用。 */
+export function restoreAllEdits(raw: unknown, layerId: string, id: string): Record<string, unknown> {
+  const src = parseSourceLayerId(layerId)
+  if (!src) throw new Error('这是手画或旧版导入的内容，没有原来的样子可以恢复')
+  return editObjects(raw, src.source, src.item, [id], () => null)
+}
+
 /** 一条要素的原样（撤销记录用）。新来源：这条修改本身（没改过 = { $edit: null }）。 */
 export function rawFeature(raw: unknown, layerId: string, id: string): Record<string, unknown> | null {
   const src = parseSourceLayerId(layerId)

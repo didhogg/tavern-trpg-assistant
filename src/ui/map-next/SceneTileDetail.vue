@@ -7,14 +7,50 @@ import { tileCorners } from '../../core/map/scene-frame'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
+import TilePositionPage from './TilePositionPage.vue'
+import { useTileTools } from './tile-tools'
 
 const props = defineProps<{ tileId: string }>()
 const map = useMapStore()
 const app = useAppStore()
+const tt = useTileTools()
+// 编辑态（画图 · 选择里选中了这件、窗口可写）：大小 / 旋转可改，多出复制 / 再用这张贴图；平时只看
+const editing = computed(() => tt.adjusting)
+const page = ref<'main' | 'pos'>('main')
+const k = computed(() => cell.value || 1)
+const unit = computed(() => (cell.value ? '格' : '像素'))
+const fmt = (v: number): string => String(Math.round((v / k.value) * 100) / 100)
+const w = ref(''), h = ref(''), rot = ref(''), err = ref('')
+const resetFields = (): void => { const t = tile.value; if (!t) return; w.value = fmt(t.width); h.value = fmt(t.height); rot.value = String(t.rotation); err.value = '' }
+/** 大小：锁定比例时改一边另一边跟着（和拖手柄同一个开关）。 */
+async function commitSize(which: 'w' | 'h'): Promise<void> {
+  const t = tile.value
+  if (!t) return
+  const n = Number(which === 'w' ? w.value : h.value)
+  if (!Number.isFinite(n) || n <= 0) { err.value = '大小要填大于 0 的数'; return }
+  err.value = ''
+  const nw = which === 'w' ? n * k.value : tt.pen.lock ? (n * k.value * t.width) / t.height : t.width
+  const nh = which === 'h' ? n * k.value : tt.pen.lock ? (n * k.value * t.height) / t.width : t.height
+  if (Math.abs(nw - t.width) > 1e-6 || Math.abs(nh - t.height) > 1e-6) await tt.setSizeOf(nw, nh)
+  resetFields()
+}
+async function commitRot(): Promise<void> {
+  const t = tile.value
+  const n = Number(rot.value)
+  if (!t) return
+  if (rot.value.trim() === '' || !Number.isFinite(n)) { err.value = '旋转请填数字'; return }
+  err.value = ''
+  if (Math.abs(n - t.rotation) > 1e-6) await tt.setRot(n)
+  resetFields()
+}
+function onKey(e: KeyboardEvent, f: () => Promise<void>): void {
+  if (e.key === 'Enter') { e.preventDefault(); void f(); (e.target as HTMLElement).blur() }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); resetFields(); (e.target as HTMLElement).blur() }
+}
 const tile = computed(() => map.sceneTiles.find((t) => t.id === props.tileId) ?? null)
 const order = computed(() => { const i = map.sceneTiles.findIndex((t) => t.id === props.tileId); return i < 0 ? 0 : i + 1 })
 const levelName = computed(() => levelsOf(map.current!).find((l) => l._id === map.level?._id)?.name ?? '')
-const fileName = computed(() => (tile.value?.src ?? '').split('/').pop() || '没有贴图')
+const fileName = computed(() => (tile.value ? tt.labelOf(tile.value) : '没有贴图'))
 /** 一格多少像素（场景自带网格时写「几 × 几 格」；没有就只写像素，不猜）。 */
 const cell = computed(() => { const g = (map.current as unknown as { grid?: { size?: unknown } } | null)?.grid; return typeof g?.size === 'number' && g.size > 0 ? g.size : 0 })
 const sizeText = computed(() => { const t = tile.value; if (!t) return ''; const c = cell.value; return c ? `${+(t.width / c).toFixed(2)} × ${+(t.height / c).toFixed(2)} 格（${t.width} × ${t.height} 像素）` : `${t.width} × ${t.height} 像素` })
@@ -27,10 +63,12 @@ watch(tile, async (t) => {
   if (!u) readable.value = false; else thumb.value = u
 }, { immediate: true })
 function center(): void { const t = tile.value; if (!t) return; const c = tileCorners(t); map.focusOn({ x: (c[0]![0] + c[2]![0]) / 2, y: (c[0]![1] + c[2]![1]) / 2 }) }
+watch([tile, cell], resetFields, { immediate: true })
 </script>
 
 <template>
-  <section v-if="tile" class="mn-detail" data-testid="map-tile-detail">
+  <TilePositionPage v-if="tile && editing && page === 'pos'" :tile-id="tile.id" @back="page = 'main'" />
+  <section v-else-if="tile" class="mn-detail" data-testid="map-tile-detail">
     <div class="mn-detail__bar">
       <span class="mn-detail__gap" />
       <button class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="map.clearSelection()"><Icon name="x" :size="16" /></button>
@@ -43,14 +81,28 @@ function center(): void { const t = tile.value; if (!t) return; const c = tileCo
     <dl class="mn-detail__rows">
       <div class="mn-detail__row"><dt>类型</dt><dd>场景图块</dd></div>
       <div class="mn-detail__row"><dt>贴图</dt><dd data-testid="map-tile-src"><span v-if="readable">{{ fileName }}</span><span v-else class="mn-detail__muted">贴图读不到<br>{{ tile.src || '（图块没写贴图）' }}</span></dd></div>
-      <div class="mn-detail__row"><dt>大小</dt><dd data-testid="map-tile-size">{{ sizeText }}</dd></div>
-      <div class="mn-detail__row"><dt>旋转</dt><dd data-testid="map-tile-rot">{{ tile.rotation }}°</dd></div>
+      <div v-if="editing" class="mn-detail__row"><dt>大小</dt><dd class="mn-pos__xy" data-testid="map-tile-size">
+        <label>宽 <input v-model="w" class="trpg-input mn-pos__in mn-pos__in--sm" inputmode="decimal" aria-label="宽" data-testid="map-tile-w" @keydown="onKey($event, () => commitSize('w'))" @blur="commitSize('w')"></label>
+        <label>高 <input v-model="h" class="trpg-input mn-pos__in mn-pos__in--sm" inputmode="decimal" aria-label="高" data-testid="map-tile-h" @keydown="onKey($event, () => commitSize('h'))" @blur="commitSize('h')"></label>
+        <small class="mn-detail__muted">{{ unit }}</small>
+      </dd></div>
+      <div v-else class="mn-detail__row"><dt>大小</dt><dd data-testid="map-tile-size">{{ sizeText }}</dd></div>
+      <div v-if="editing" class="mn-detail__row"><dt>旋转</dt><dd class="mn-pos__xy" data-testid="map-tile-rot"><label><input v-model="rot" class="trpg-input mn-pos__in" inputmode="decimal" aria-label="旋转角度" data-testid="map-tile-rot-in" @keydown="onKey($event, commitRot)" @blur="commitRot()"></label> °</dd></div>
+      <div v-else class="mn-detail__row"><dt>旋转</dt><dd data-testid="map-tile-rot">{{ tile.rotation }}°</dd></div>
+      <div v-if="editing" class="mn-detail__row"><dt>位置</dt><dd><button class="trpg-btn mn-small" type="button" data-testid="map-tile-pos-open" @click="page = 'pos'">位置与尺寸…</button></dd></div>
       <div class="mn-detail__row"><dt>叠放</dt><dd data-testid="map-tile-order">第 {{ order }} 个</dd></div>
       <div class="mn-detail__row"><dt>透明度</dt><dd data-testid="map-tile-alpha">{{ Math.round(tile.alpha * 100) }}%</dd></div>
       <div v-if="tile.hidden && map.local?.sight !== 'limited'" class="mn-detail__row"><dt>状态</dt><dd data-testid="map-tile-hidden">作者设为隐藏，玩家看不到</dd></div>
       <div class="mn-detail__row"><dt>所在</dt><dd>{{ map.current?.name }}{{ levelName ? ` · ${levelName}` : '' }}</dd></div>
       <div class="mn-detail__row"><dt>来源</dt><dd>场景「{{ map.current?.name }}」· 图块</dd></div>
     </dl>
-    <div class="mn-detail__acts"><button class="trpg-btn mn-small" type="button" data-testid="map-tile-center" @click="center">居中</button></div>
+    <p v-if="err" class="trpg-field__err" role="alert" data-testid="map-tile-err">{{ err }}</p>
+    <div class="mn-detail__acts">
+      <template v-if="editing">
+        <button class="trpg-btn mn-small" type="button" :disabled="!tile.src" data-testid="map-tile-reuse" title="切到准备放置，贴图用这张（不带这一件的尺寸和旋转）" @click="tt.reuse()">再用这张贴图</button>
+        <button class="trpg-btn mn-small" type="button" data-testid="map-tile-copy" @click="tt.copy()">复制</button>
+      </template>
+      <button class="trpg-btn mn-small" type="button" data-testid="map-tile-center" @click="center">居中</button>
+    </div>
   </section>
 </template>
