@@ -1,13 +1,12 @@
 // 场景图块的点选（P8-5B2，设计 §9.5）：命中范围 = 旋转后的实际矩形（外接框里、图块外的点不算）；同一位置几个图块时先选上面的（叠放顺序大的）。纯函数。
 import type { SceneTile } from './scene-frame'
 
-/** 点 (px, py)（场景像素）在不在这个图块旋转后的实际矩形里：把点绕图块中心反向转回去，再按没旋转的矩形判断。 */
-export function tileContains(t: Pick<SceneTile, 'x' | 'y' | 'width' | 'height' | 'rotation'>, px: number, py: number): boolean {
-  const cx = t.x + t.width / 2, cy = t.y + t.height / 2
+/** 点 (px, py)（场景像素）在不在这个图块旋转后的实际矩形里：把点绕图块的旋转中心（锚点）反向转回去，再按没旋转的矩形判断。 */
+export function tileContains(t: Pick<SceneTile, 'x' | 'y' | 'width' | 'height' | 'px' | 'py' | 'rotation'>, px: number, py: number): boolean {
   const a = (-t.rotation * Math.PI) / 180
-  const dx = px - cx, dy = py - cy
-  const x = dx * Math.cos(a) - dy * Math.sin(a), y = dx * Math.sin(a) + dy * Math.cos(a)
-  return Math.abs(x) <= t.width / 2 && Math.abs(y) <= t.height / 2
+  const dx = px - t.px, dy = py - t.py
+  const x = t.px + dx * Math.cos(a) - dy * Math.sin(a), y = t.py + dx * Math.sin(a) + dy * Math.cos(a)
+  return x >= t.x && x <= t.x + t.width && y >= t.y && y <= t.y + t.height
 }
 
 /**

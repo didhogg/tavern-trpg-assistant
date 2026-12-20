@@ -179,3 +179,27 @@ describe('坐标系换算（core/map/crs.ts，proj4）', () => {
     }
   })
 })
+
+describe('数据自己的坐标系（投影米）→ 场景像素：独立控制点按配准的仿射手算，不从被测函数反推', () => {
+  // 配准：EPSG:3857 的米，原点 (1000000, 5100000)，每像素 100 米（向下为负）；数据层同样写 EPSG:3857
+  const base = { kind: 'canvas' as const, georef: { kind: 'affine' as const, a: 100, b: 0, c: 1000000, d: 0, e: -100, f: 5100000, crs: 'EPSG:3857' } }
+  it('数据是同一个投影（GeoPackage 里 3857 的点）：米直接换像素，(1025600, 5087200) → (256, 128)', () => {
+    const p = toScenePx(base, { space: 'lnglat', crs: 'EPSG:3857' })!(1025600, 5087200)
+    expect(p[0]).toBeCloseTo(256, 6); expect(p[1]).toBeCloseTo(128, 6)
+    const q = fromScenePx(base, { space: 'lnglat', crs: 'EPSG:3857' })!(256, 128)
+    expect(q[0]).toBeCloseTo(1025600, 4); expect(q[1]).toBeCloseTo(5087200, 4)
+  })
+  it('数据是经纬度、底图是投影米：先换成米再算像素（和 OSM 公式一致）；数据写的是 WKT 的 3857 也一样', () => {
+    // 1025600 米 / 5087200 米 → 经纬度（Web 墨卡托逆公式，测试里独立写）
+    const R = 6378137, lng = (1025600 / R) * 180 / Math.PI, lat = (2 * Math.atan(Math.exp(5087200 / R)) - Math.PI / 2) * 180 / Math.PI
+    const p = toScenePx(base, { space: 'lnglat' })!(lng, lat)
+    expect(p[0]).toBeCloseTo(256, 4); expect(p[1]).toBeCloseTo(128, 4)
+    const wkt = 'PROJCRS["WGS 84 / Pseudo-Mercator",BASEGEOGCRS["WGS 84"],CONVERSION["Popular Visualisation Pseudo-Mercator"]]'
+    const w = toScenePx(base, { space: 'lnglat', crs: wkt })!(1025600, 5087200)
+    expect(w[0]).toBeCloseTo(256, 4); expect(w[1]).toBeCloseTo(128, 4)
+  })
+  it('数据写明是投影坐标系却认不出：不画并说原因（不把米当度数）', () => {
+    const bad = 'PROJCS["Weird",GEOGCS["x"],PROJECTION["Some_Unknown_Projection"]]'
+    expect(toScenePx(base, { space: 'lnglat', crs: bad })).toBeNull()
+  })
+})

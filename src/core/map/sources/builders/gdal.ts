@@ -21,7 +21,31 @@ export const buildGdal: Builder = async (ctx, key, src) => {
   const ds = await openDataset(g, entry, siblings, oo)
   if (!ds) throw new Error(`GDAL 打不开「${src.entry}」`)
   try {
-    if (ds.type === 'raster') { const r = await rasterCatalog(g, ds); return { items: r.items, problems: [], root: { driver: r.driver } } }
+    if (ds.type === 'raster') {
+      const r = await rasterCatalog(g, ds)
+      const problems: string[] = []
+      // 一份文件可以又有栅格又有矢量 / 表（GeoPackage）：栅格项之外，同一个数据集里的矢量图层和无几何表一并读出，不因为先认出栅格就丢掉其余
+      const sub = (r.items[0]?.detail as { metadata?: Record<string, Record<string, string>> } | undefined)?.metadata?.SUBDATASETS
+      if (sub) { const n = Object.keys(sub).filter((k) => /_NAME$/.test(k)).length; if (n > 1) problems.push(`这个文件里有 ${n} 张栅格表，这次只读第一张`) }
+      let items = r.items
+      try {
+        const v = await vectorCatalog(g, ds)
+        if (v.items.length) {
+          for (const it of v.items) {
+            const fc = await timed(ctx, 'gdal', () => toGeoJson(g, ds, [it.key]))
+            const objs = fc.features.map((f) => ({ id: f.id, value: f }))
+            if (it.count !== null && it.count >= 0 && objs.length !== it.count) throw new Error(`「${it.key}」GDAL 报 ${it.count} 个，输出 ${objs.length} 个`)
+            await putObjects(ctx, key, it.key, objs)
+          }
+          items = [...r.items, ...v.items]
+        }
+      } catch (error) {
+        // 纯栅格文件没有矢量部分是常态；只有「有图层却读不出」才算问题
+        const m = error instanceof Error ? error.message : String(error)
+        if (/GDAL 报/.test(m)) throw error
+      }
+      return { items, problems, root: { driver: r.driver } }
+    }
     const v = await vectorCatalog(g, ds)
     for (const it of v.items) {
       const fc = await timed(ctx, 'gdal', () => toGeoJson(g, ds, [it.key]))

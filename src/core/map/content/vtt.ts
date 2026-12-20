@@ -73,7 +73,7 @@ export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, bytes: Byte
       if (draft.files?.[r.src]) continue
       const f = fileOf(r.src)
       if (f) (draft.files ??= {})[r.src] = { bytes: await bytes(f), type: f.mime, name: f.name }
-      else missing.add(`${r.where === 'note' ? '图钉图标' : r.where === 'tile' ? '图块' : '棋子'} ${r.src}`)
+      else missing.add(`${r.where === 'note' ? '图钉图标' : r.where === 'tile' ? '图块' : r.where === 'foreground' ? '前景图' : '棋子'} ${r.src}`)
     }
     if (missing.size) draft.notes.push(`${[...missing].slice(0, 5).join('、')}${missing.size > 5 ? ` 等 ${missing.size} 个` : ''}是 FVTT 世界里的文件，没一起选进来（引用原样留着，显示为缺图）`)
     out.push(draft)

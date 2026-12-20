@@ -19,6 +19,8 @@ export function attachSceneTiles(lf: L.Map, tiles: readonly SceneTile[], o: Scen
     el.style.opacity = String(t.hidden ? t.alpha * 0.5 : t.alpha)
     const img = L.DomUtil.create('img', 'mn-scenetile__img', el)
     img.alt = ''
+    img.style.objectFit = t.fit === 'fill' ? 'fill' : t.fit === 'cover' ? 'cover' : 'contain'
+    if (t.mirrorX || t.mirrorY) img.style.transform = `scale(${t.mirrorX ? -1 : 1}, ${t.mirrorY ? -1 : 1})`
     img.draggable = false
     const miss = (): void => { if (!missing.includes(t.src)) missing.push(t.src); el.classList.add('is-missing'); img.removeAttribute('src'); img.title = t.src || '没有贴图' }
     if (!t.src) miss()
@@ -31,7 +33,7 @@ export function attachSceneTiles(lf: L.Map, tiles: readonly SceneTile[], o: Scen
       const p = lf.latLngToLayerPoint([-t.y, t.x]) // 左上角
       el.style.width = `${t.width * k}px`
       el.style.height = `${t.height * k}px`
-      el.style.transformOrigin = '50% 50%'
+      el.style.transformOrigin = `${(t.px - t.x) * k}px ${(t.py - t.y) * k}px`
       el.style.transform = `translate(${p.x}px, ${p.y}px) rotate(${t.rotation}deg)`
     }
   }

@@ -212,3 +212,22 @@ describe('玩家版（P8-2：作者 mapParent）', () => {
     expect(validatePlan(a, { ...base, puts: [...base.puts, { source: 'F', as: 'player', scene: 's2', map: { id: 'gone' } }] }, view).join()).toContain('玩家版要放的地图不存在')
   })
 })
+
+describe('一份来源同时有底图和数据（GeoPackage：栅格瓦片 + 矢量表 + 无几何表）', () => {
+  const mixed = (): ImportAnalysis => {
+    const d = doc('GP', 'gdal', 'mix.gpkg')
+    const items = [item('raster', 'raster', 'base', { size: [1024, 512], geoTransform: [1000000, 100, 0, 5100000, 0, -100], coordinateSystem: { wkt: 'PROJCS["WGS 84 / Pseudo-Mercator"]' } }), item('places', 'vector', 'data'), item('notes', 'attributes', 'data')]
+    const L = { GP: loaded(items) }
+    return { batch: 'B', files: d.files, docs: [d], states: [{ id: 'GP', name: d.name, reader: 'gdal', saved: { ok: true, missing: [] }, read: { ok: true as const }, items: items.map((i) => ({ key: i.key, family: i.family, count: 1, display: { ok: true }, problems: [] })) }] as never, loaded: L, problems: [], fresh: [], vtt: {} }
+  }
+  it('底图放底图用途，数据项另放数据用途，不因为先认出底图就丢掉其余', () => {
+    const a = mixed()
+    const p = placementOf(a)
+    expect(p.bases.map((b) => b.source)).toEqual(['GP'])
+    expect(p.data).toEqual(['GP'])
+    const plan = autoPlan(a, { mode: 'new', atlas: { name: '新集' }, parent: null, name: '' }, view)
+    expect(plan.levels.map((l) => l.bases)).toEqual([['GP']])
+    expect(plan.puts).toEqual([{ source: 'GP', as: 'data', map: { key: plan.maps[0]!.key }, level: null }])
+    expect(validatePlan(a, plan, view)).toEqual([])
+  })
+})

@@ -138,11 +138,16 @@ describe('FVTT 图钉：走格式登记（notes → 点，场景像素），一�
     expect(ids('LB1')).toEqual(['b1', 'b3'])
     expect(ids('LB2')).toEqual(['b2', 'b3'])
   })
-  it('场景有留白时图钉坐标原点对不上：不画并写原因', () => {
-    const ls = sourceViews(src([{ as: 'data', scene: 'M1', part: 'A' }]), fvtt(), [], () => facts({ padding: 0.25 }))
+  it('场景有留白 / 背景偏移时图钉坐标减去画布原点（留边 + 偏移）才是场景像素；原件坐标不改', () => {
+    const ls = sourceViews(src([{ as: 'data', scene: 'M1', part: 'A' }]), fvtt(), [], () => ({ ...facts({ padding: 0.25 }), origin: { x: 300, y: 200 } }))
+    const l = ls.find((x) => x.meta?.readerKind === 'notes')!
+    expect(l.features[0]!.geometry).toEqual({ type: 'Point', coordinates: [1 - 300, 5 - 200] })
+  })
+  it('找不到场景（没法确认原点）：不画并写原因', () => {
+    const ls = sourceViews(src([{ as: 'data', scene: 'M1', part: 'A' }]), fvtt(), [], () => null)
     const l = ls.find((x) => x.meta?.readerKind === 'notes')!
     expect(l.features.every((x) => x.geometry === null)).toBe(true)
-    expect(l.meta!.problems.join('')).toMatch(/留白/)
+    expect(l.meta!.problems.join('')).toMatch(/场景/)
   })
 })
 

@@ -206,9 +206,12 @@ export function placementOf(a: ImportAnalysis): Placement {
       continue
     }
     const spec = READER_OF.get(d.reader)
+    // 一份来源可以同时有底图和数据（GeoPackage：栅格瓦片 + 矢量表 + 无几何表）：底图放底图用途，数据项另放数据用途，不因为先认出底图就丢掉其余
+    const alsoData = (): void => { if (st.items.some((i) => i.family === 'data')) p.data.push(d.id) }
     if (spec?.baseAs) {
       p.bases.push({ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), kind: spec.baseAs })
       if (spec.baseAs === 'video') media.add(d.id)
+      alsoData()
       continue
     }
     // 地理栅格（GeoTIFF 等 GDAL 才读得了的影像）：当这一层的底图用途（和瓦片、视频同一类），画布按视野向 GDAL 要块；有尺寸才放得下
@@ -218,6 +221,7 @@ export function placementOf(a: ImportAnalysis): Placement {
       if (gi.size?.[0] && gi.size?.[1]) {
         p.bases.push({ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), kind: 'raster' })
         if (georefFromGdal(gi.geoTransform, gi.coordinateSystem?.wkt) || d.deps.length) georeferenced.add(d.id); else media.add(d.id)
+        alsoData()
         continue
       }
     }

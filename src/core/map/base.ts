@@ -53,8 +53,15 @@ const SPACE_LABEL: Record<LayerSpace, string> = { px: '像素坐标', lnglat: '�
 /** 一层数据在这个底图上：ok = 画；no-base = 没底图不画（左栏照列，不算错）；mismatch = 对不上（横幅 + 感叹号）。 */
 /** no-geometry：读取器明确说这一层没有几何（属性表等），本来就不画，也谈不上和底图对不上。 */
 export type DrawState = { state: 'ok' } | { state: 'no-base' } | { state: 'no-geometry' } | { state: 'mismatch'; reason: string }
-const isWkt = (s: string): boolean => /^[A-Z_]+\[/i.test(s.trim())
 const squash = (s: string): string => s.replace(/\s+/g, '')
+const isProjectedWkt = (s: string): boolean => /^\s*(PROJCS|PROJCRS|PROJECTEDCRS)\s*\[/i.test(s)
+/** 一层数据自己的坐标 → 经纬度（数据坐标系是投影坐标系时用 proj4 换回去；经纬度 / 没写 / 认不出但没写明是投影 = 原样当经纬度）。 */
+function dataToDegrees(crs: string | undefined): ((x: number, y: number) => [number, number]) | null {
+  if (!crs) return null
+  const c = crsConverter(crs)
+  return c.kind === 'projected' ? c.fromCrs : null
+}
+const degreesToData = (crs: string | undefined): ((lng: number, lat: number) => [number, number]) | null => { if (!crs) return null; const c = crsConverter(crs); return c.kind === 'projected' ? c.toCrs : null }
 export function drawState(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'> & { meta?: Pick<NonNullable<MapLayer['meta']>, 'geometry'> }): DrawState {
   if (layer.meta?.geometry === 'no') return { state: 'no-geometry' }
   if (base.kind === 'none') return { state: 'no-base' }
@@ -64,7 +71,7 @@ export function drawState(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'> 
   // 新来源带着自己的坐标系：和底图配准的坐标系都是坐标定义原文（WKT）且不一样 = 对不上（这次不做投影换算，如实报，不硬画）
   const g = base.kind === 'image' || base.kind === 'canvas' ? base.georef : undefined
   if (layer.space === 'lnglat' && g?.crs && crsConverter(g.crs).kind === 'unknown') return { state: 'mismatch', reason: '这张底图带有坐标，但认不出用的是哪种投影，数据暂时不画（可手动对齐位置）' }
-  if (layer.space === 'lnglat' && layer.crs && g?.crs && isWkt(layer.crs) && isWkt(g.crs) && squash(layer.crs) !== squash(g.crs)) return { state: 'mismatch', reason: '数据和底图的坐标系不同，这一阶段不做投影换算' }
+  if (layer.space === 'lnglat' && layer.crs && isProjectedWkt(layer.crs) && crsConverter(layer.crs).kind === 'unknown') return { state: 'mismatch', reason: '数据用的是一种认不出的投影坐标系，暂时不画（原件还在，可手动对齐位置）' }
   return { state: 'ok' }
 }
 
@@ -72,27 +79,36 @@ export function drawState(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'> 
 export function toScenePx(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'>): ((x: number, y: number) => [number, number]) | null {
   if (drawState(base, layer).state !== 'ok') return null
   if (layer.space === 'px') return (x, y) => [x, y]
+  const toDeg = dataToDegrees(layer.crs)
   if ((base.kind === 'image' || base.kind === 'canvas') && base.georef) {
     // 配准写的是投影坐标（网墨卡托的米、UTM…）：经纬度先换成那个坐标系再算像素；度数配准 / 没写坐标系原样；认不出的坐标系不硬画
     const toPx = geoToPx(base.georef)
     const c = crsConverter(base.georef.crs)
-    return c.kind === 'projected' ? (lng, lat) => toPx(...c.toCrs(lng, lat)) : toPx
+    // 数据和底图是同一个投影坐标系：不绕经纬度，原值直接算（没有往返误差）
+    if (toDeg && c.kind === 'projected' && layer.crs && squash(layer.crs) === squash(base.georef.crs ?? '')) return (x, y) => toPx(x, y)
+    const fromDeg = c.kind === 'projected' ? (lng: number, lat: number) => toPx(...c.toCrs(lng, lat)) : toPx
+    return toDeg ? (x, y) => fromDeg(...toDeg(x, y)) : fromDeg
   }
   if (base.kind !== 'tiles') return null
   const f = mercatorFrame(base.tiles)
-  return (lng, lat) => { const w = lngLatToWorld(lng, lat); const p = worldToPixel(f, w.wx, w.wy); return [p.x, p.y] }
+  const fromDeg = (lng: number, lat: number): [number, number] => { const w = lngLatToWorld(lng, lat); const p = worldToPixel(f, w.wx, w.wy); return [p.x, p.y] }
+  return toDeg ? (x, y) => fromDeg(...toDeg(x, y)) : fromDeg
 }
 
 /** 反过来：场景像素 → 这一层数据自己的坐标（画图编辑写回用）。画不了的 = null。 */
 export function fromScenePx(base: MapBase, layer: Pick<MapLayer, 'space' | 'crs'>): ((x: number, y: number) => [number, number]) | null {
   if (drawState(base, layer).state !== 'ok') return null
   if (layer.space === 'px') return (x, y) => [x, y]
+  const fromDeg = degreesToData(layer.crs)
   if ((base.kind === 'image' || base.kind === 'canvas') && base.georef) {
     const toGeo = pxToGeo(base.georef)
     const c = crsConverter(base.georef.crs)
-    return c.kind === 'projected' ? (x, y) => c.fromCrs(...toGeo(x, y)) : toGeo
+    if (fromDeg && c.kind === 'projected' && layer.crs && squash(layer.crs) === squash(base.georef.crs ?? '')) return (x, y) => toGeo(x, y)
+    const toDeg = c.kind === 'projected' ? (x: number, y: number) => c.fromCrs(...toGeo(x, y)) : toGeo
+    return fromDeg ? (x, y) => fromDeg(...toDeg(x, y)) : toDeg
   }
   if (base.kind !== 'tiles') return null
   const f = mercatorFrame(base.tiles)
-  return (x, y) => { const w = pixelToWorld(f, x, y); return worldToLngLat(w.wx, w.wy) }
+  const toDeg = (x: number, y: number): [number, number] => { const w = pixelToWorld(f, x, y); return worldToLngLat(w.wx, w.wy) }
+  return fromDeg ? (x, y) => fromDeg(...toDeg(x, y)) : toDeg
 }

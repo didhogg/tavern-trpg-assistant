@@ -1,9 +1,10 @@
-// P8-5B2：场景图块的坐标和点选（core/map/scene-frame.ts、scene-hit.ts）。预期值按官方 Tile 的几何定义手算（左上角 x y、宽高、绕中心顺时针转 rotation 度）。
+// P8-5B2：场景图块的坐标和点选（core/map/scene-frame.ts、scene-hit.ts）。预期值按官方 Tile 的几何定义手算；
+// 位置语义（v14：x y 是贴图锚点在画布上的位置，旋转绕锚点）的预期来自作者数据里的独立控制点（门框图块 vs 同一处门的墙端点），不从被测函数反推。
 import { describe, expect, it } from 'vitest'
-import { sceneRectOf, sceneTilesOf, tileOnLevel } from '../../src/core/map/scene-frame'
+import { sceneRectOf, sceneTilesOf, tileCorners, tileOnLevel } from '../../src/core/map/scene-frame'
 import { tileContains, tilesAt } from '../../src/core/map/scene-hit'
 
-const tile = (o: Partial<Parameters<typeof tileContains>[0]> = {}) => ({ x: 100, y: 100, width: 300, height: 200, rotation: 0, ...o })
+const tile = (o: Partial<Parameters<typeof tileContains>[0]> = {}) => ({ x: 100, y: 100, width: 300, height: 200, px: 250, py: 200, rotation: 0, ...o })
 
 describe('旋转图块的命中范围', () => {
   it('不旋转：矩形内算，边外不算', () => {
@@ -36,6 +37,42 @@ describe('场景坐标和图块读取', () => {
     expect(sceneRectOf(scene())).toEqual({ x: 0, y: 0, width: 1000, height: 800 })
     expect(sceneRectOf(scene({ padding: 0.25, grid: { size: 0 } })).x).toBe(0)
   })
+  it('背景偏移 shiftX / shiftY：背景图在画布里的位置 = 留边 + 偏移（官方 Offset Background：图相对网格向右 / 向下挪）；v13 的 background.offsetX 同样认', () => {
+    expect(sceneRectOf(scene({ padding: 0.25, grid: { size: 100 }, shiftX: 40, shiftY: -10 }))).toEqual({ x: 340, y: 190, width: 1000, height: 800 })
+    expect(sceneRectOf(scene({ padding: 0.25, grid: { size: 100 }, background: { offsetX: 7, offsetY: 3 } }))).toMatchObject({ x: 307, y: 203 })
+    expect(sceneRectOf(scene({ shiftX: 5 }))).toMatchObject({ x: 5, y: 0 })
+    // 偏移后：画布 (340+50, 190+20) = 背景图像素 (50, 20)
+    const t = sceneTilesOf(scene({ padding: 0.25, grid: { size: 100 }, shiftX: 40, shiftY: -10, tiles: [{ _id: 'a', x: 390, y: 210, width: 100, height: 40, texture: { src: 'a.png', anchorX: 0, anchorY: 0 } }] }))[0]!
+    expect([t.x, t.y]).toEqual([50, 20])
+  })
+  it('v14 图块：x y 是贴图锚点；独立控制点 = tychmaps Level 1-E 的门框图块对门那段墙的两个端点', () => {
+    // 场景 7300×5800、padding 0.25、格 100 → 留边 (1900, 1500)。门框图块：x=8200 y=3800 130×24 旋转 270 锚点 0.5；这处门的墙 c = [8200,3863, 8200,3738]（画布坐标）
+    const sc = scene({ width: 7300, height: 5800, padding: 0.25, grid: { size: 100 }, tiles: [
+      { _id: 'door', x: 8200, y: 3800, width: 130, height: 24, rotation: 270, texture: { src: 'd.png', anchorX: 0.5, anchorY: 0.5, scaleX: 1, scaleY: 1 } },
+      { _id: 'gm', x: 1900, y: 1500, width: 7300, height: 5800, rotation: 0, texture: { src: 'o.png', anchorX: 0, anchorY: 0, scaleX: 1, scaleY: 1 } },
+      { _id: 'sm', x: 1950, y: 6000, width: 200, height: 100, rotation: 90, texture: { src: 'w.svg', anchorX: 0.5, anchorY: 0.5, scaleX: 0.25, scaleY: 0.5 } },
+    ] })
+    const [door, gm, sm] = ['door', 'gm', 'sm'].map((id) => sceneTilesOf(sc).find((t) => t.id === id)!)
+    expect([door!.px, door!.py]).toEqual([6300, 2300])
+    // 门墙两端（画布 → 场景像素：减 (1900,1500)）都落在旋转后的门框里；相隔 125 像素，门框长 130
+    expect(tileContains(door!, 8200 - 1900, 3863 - 1500)).toBe(true)
+    expect(tileContains(door!, 8200 - 1900, 3738 - 1500)).toBe(true)
+    // 旋转后门框是竖的：x 方向只有 ±12，y 方向 ±65
+    expect(tileContains(door!, 6300 + 20, 2300)).toBe(false)
+    expect(tileContains(door!, 6300, 2300 + 70)).toBe(false)
+    // 锚点 0：整图叠层正好盖住背景（留边之后的原点 = 场景 (0,0)）
+    expect([gm!.x, gm!.y, gm!.width, gm!.height]).toEqual([0, 0, 7300, 5800])
+    // 缩放乘在外框上：200×100 × (0.25, 0.5) = 50×50，绕锚点（中心）旋转，中心 = (50, 4500)
+    expect([sm!.width, sm!.height, sm!.px, sm!.py]).toEqual([50, 50, 50, 4500])
+    const c = tileCorners(sm!)
+    expect(Math.max(...c.map((p) => p[0])) - Math.min(...c.map((p) => p[0]))).toBeCloseTo(50, 6)
+  })
+  it('旧版图块（贴图里没写锚点）：x y 是左上角、绕中心转', () => {
+    const t = sceneTilesOf(scene({ tiles: [{ _id: 'old', x: 100, y: 100, width: 200, height: 100, rotation: 90, texture: { src: 'o.png' } }] }))[0]!
+    expect([t.x, t.y, t.px, t.py]).toEqual([100, 100, 200, 150])
+    expect(tileContains(t, 200, 240)).toBe(true) // 转 90° 后竖着：y 方向 ±100
+    expect(tileContains(t, 280, 150)).toBe(false)
+  })
   it('图块的坐标减去留边偏移；按 elevation 再 sort 从下到上排；读不懂的（没有宽高）跳过', () => {
     const tiles = sceneTilesOf(scene({ padding: 0.25, grid: { size: 100 }, tiles: [
       { _id: 'a', x: 500, y: 400, width: 100, height: 50, elevation: 5, sort: 0, texture: { src: 'a.png' } },
@@ -66,5 +103,22 @@ describe('同一位置几个图块：先选上面的；限知看不到隐藏的'
   })
   it('限知：作者隐藏的完全不参与', () => {
     expect(tilesAt(tiles, 130, 130, { limited: true }).map((t) => t.id)).toEqual(['top', 'low'])
+  })
+})
+
+describe('场景前景图', () => {
+  const sc = (extra: Record<string, unknown>) => ({ _id: 'S', name: 's', width: 700, height: 500, padding: 0.25, grid: { size: 100 }, flags: {}, ...extra }) as never
+  it('v14：各层级自己的前景盖满场景（0,0 到场景宽高），在所有图块之上，不是可选中的图块', () => {
+    const t = sceneTilesOf(sc({ levels: [{ _id: 'L1', name: 'a', foreground: { src: 'fg1.png' } }, { _id: 'L2', name: 'b', foreground: { src: null } }], tiles: [{ _id: 't', x: 500, y: 400, width: 50, height: 50, elevation: 99, texture: { src: 't.png', anchorX: 0, anchorY: 0 } }] }))
+    expect(t.map((x) => x.id)).toEqual(['t', 'foreground:L1'])
+    const f = t[1]!
+    expect([f.x, f.y, f.width, f.height, f.kind, f.levels]).toEqual([0, 0, 700, 500, 'foreground', ['L1']])
+    expect(tileOnLevel(f, 'L1')).toBe(true)
+    expect(tileOnLevel(f, 'L2')).toBe(false)
+  })
+  it('v13 及以前：场景自己的 foreground 字符串，每一层都有', () => {
+    const t = sceneTilesOf(sc({ foreground: 'fg.png' }))
+    expect(t).toHaveLength(1)
+    expect(t[0]).toMatchObject({ src: 'fg.png', kind: 'foreground', levels: [] })
   })
 })

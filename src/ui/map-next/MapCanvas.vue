@@ -11,7 +11,7 @@ import { frameFromGeoref, lngLatToPixel } from '../../core/map/tile-frame'
 import { createOnlineLayer, type OnlineLayer } from './online-tile-layer'
 import { buildClusterIndex, type ClusterIndex } from '../../core/map/cluster'
 import { attachTileLayers, readTileInfo, type TileLayers } from './tile-layers'
-import { sceneTilesOf, sceneRectOf } from '../../core/map/scene-frame'
+import { sceneTilesOf, sceneRectOf, tileCorners } from '../../core/map/scene-frame'
 import { attachSceneTiles, type SceneTilesLayer } from './scene-tiles'
 import { createRasterLayer, type RasterLayer } from './raster-layer'
 import { rasterModeOf } from '../../core/map/raster-style'
@@ -247,7 +247,7 @@ function applyData(keep: boolean): void {
     const r = sceneRectOf(props.scene as never)
     let b = L.latLngBounds([-Math.max(r.height, 1), 0], [0, Math.max(r.width, 1)])
     if (!(r.width > 0 && r.height > 0)) b = L.latLngBounds([0, 0], [0, 0])
-    for (const t of st) b.extend([[-t.y, t.x], [-(t.y + t.height), t.x + t.width]])
+    for (const t of st) for (const [cx, cy] of tileCorners(t)) b.extend([-cy, cx])
     setPhase('ready')
     setHome(b, MARGIN, keep)
     drawVector()
@@ -439,7 +439,7 @@ async function load(keep = false): Promise<void> {
   if (baseOf(props.level).kind !== 'image') { applyData(keep); return }
   setPhase('loading')
   slowTimer = setTimeout(() => { if (mine === token) slow.value = true }, 300)
-  const failed = (p: Phase, why: string[] = []): void => { clearTimeout(slowTimer); slow.value = false; reasons.value = why; setPhase(p); if (hasVector.value) { const e = extentOf(map.featureItems); if (e) { const x = padExtent(e); setHome(L.latLngBounds([-x.maxY, x.minX], [-x.minY, x.maxX]), 0, keep); drawVector() } } else { const st = sceneTilesOf(props.scene as never); if (st.length) { const r = sceneRectOf(props.scene as never); const b = L.latLngBounds([-Math.max(r.height, 1), 0], [0, Math.max(r.width, 1)]); for (const t of st) b.extend([[-t.y, t.x], [-(t.y + t.height), t.x + t.width]]); setHome(b, MARGIN, keep); drawVector() } } }
+  const failed = (p: Phase, why: string[] = []): void => { clearTimeout(slowTimer); slow.value = false; reasons.value = why; setPhase(p); if (hasVector.value) { const e = extentOf(map.featureItems); if (e) { const x = padExtent(e); setHome(L.latLngBounds([-x.maxY, x.minX], [-x.minY, x.maxX]), 0, keep); drawVector() } } else { const st = sceneTilesOf(props.scene as never); if (st.length) { const r = sceneRectOf(props.scene as never); const b = L.latLngBounds([-Math.max(r.height, 1), 0], [0, Math.max(r.width, 1)]); for (const t of st) for (const [cx, cy] of tileCorners(t)) b.extend([-cy, cx]); setHome(b, MARGIN, keep); drawVector() } } }
   try {
     const r = await map.levelImage(sceneId.value, props.level._id, { player: wantPlayer() })
     if (mine !== token) return

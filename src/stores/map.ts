@@ -249,7 +249,7 @@ export const useMapStore = defineStore('map', () => {
     const s = current.value
     if (!s) return []
     const lv = level.value?._id, limited = local.value?.sight === 'limited'
-    return sceneTilesOf(s as never).filter((t) => (!lv || tileOnLevel(t, lv)) && !(limited && t.hidden))
+    return sceneTilesOf(s as never).filter((t) => t.kind === 'tile' && (!lv || tileOnLevel(t, lv)) && !(limited && t.hidden))
   })
   function pickSceneTile(p: { x: number; y: number }, below = false): { id: string } | null {
     const list = tilesAt(sceneTiles.value, p.x, p.y)

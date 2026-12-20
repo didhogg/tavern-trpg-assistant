@@ -9,6 +9,7 @@ import type { LngLatBox } from '../core/map/content/tiles'
 import { computed, shallowRef, watch, type ComputedRef } from 'vue'
 import type { useAppStore } from './app'
 import { boundsOf, featureName, type Bounds, type MapLayer } from '../core/map/layers'
+import { sceneRectOf } from '../core/map/scene-frame'
 import { editIdsOf, legacyViews, parseSourceLayerId, sourceViews, type LoadedSource, type SceneFacts } from '../core/map/content/views'
 import { NeedsBuild } from '../core/map/content/service'
 import { mapCatalog, mapCatalogs, type MapCatalog } from '../core/map/content/catalog'
@@ -47,7 +48,7 @@ export function useMapSources(d: Deps) {
   const sceneOf = (scene: string): SceneFacts | null => {
     const sc = d.scenes.value.find((x) => x._id === scene)
     if (!sc || typeof sc.width !== 'number' || typeof sc.height !== 'number') return null
-    return { width: sc.width, height: sc.height, padding: typeof (sc as { padding?: unknown }).padding === 'number' ? (sc as unknown as { padding: number }).padding : 0, levels: levelsOf(sc).map((l) => ({ id: l._id, ...(l.background && typeof l.background === 'object' ? { background: l.background as Record<string, unknown> } : {}) })) }
+    return { width: sc.width, height: sc.height, padding: typeof (sc as { padding?: unknown }).padding === 'number' ? (sc as unknown as { padding: number }).padding : 0, origin: ((r) => ({ x: r.x, y: r.y }))(sceneRectOf(sc as never)), levels: levelsOf(sc).map((l) => ({ id: l._id, ...(l.background && typeof l.background === 'object' ? { background: l.background as Record<string, unknown> } : {}) })) }
   }
   const viewsOf = (s: SourceDoc, l: LoadedSource) => sourceViews(s, l, fixedOf(s.reader), sceneOf)
   const sourceLayerViews = computed(() => sources.value.flatMap((s) => { const l = loadedSources.value.get(s.id); return l ? viewsOf(s, l) : [] }))

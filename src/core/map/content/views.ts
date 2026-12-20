@@ -126,7 +126,7 @@ function pointOf(v: unknown, fields: unknown): Geometry | null {
   return typeof x === 'number' && typeof y === 'number' ? { type: 'Point', coordinates: [x, y] } : null
 }
 /** 这张图的场景事实（换算坐标要先证明对得上）：尺寸、留白、各层级底图的变换。 */
-export interface SceneFacts { width: number; height: number; padding: number; levels: Array<{ id: string; background?: Record<string, unknown> }> }
+export interface SceneFacts { width: number; height: number; padding: number; /** 官方画布坐标的原点相对背景图左上角的位置（留边 + 背景偏移，scene-frame.ts sceneRectOf）；图钉、图块、绘图的坐标减去它。 */ origin?: { x: number; y: number }; levels: Array<{ id: string; background?: Record<string, unknown> }> }
 
 /**
  * 作者原图像素 → 场景像素：只有证明「等比例、没有偏移」才换算（原件坐标始终不改）。证明不了 = 不画，写明原因（不默认成 1 倍后声称位置对）。
@@ -145,13 +145,13 @@ export function pixelScale(frame: { width: number; height: number }, scene: Scen
   }
   return { k: kx }
 }
-/** 场景自己的坐标（图钉 notes 等）：有留白时原点对不上，没画。 */
-const sceneOriginOk = (scene: SceneFacts | null): string | null => (!scene ? '找不到这张图的场景，没法确认图钉坐标的原点，没画（原件还在）' : Math.abs(scene.padding) > 1e-9 ? `场景有留白（padding ${scene.padding}），图钉坐标的原点对不上，没画（原件还在）` : null)
+/** 场景自己的坐标（图钉 notes 等，官方画布坐标）：减去画布原点（留边 + 背景偏移）就是场景像素。找不到场景 = 不画。 */
+const sceneOrigin = (scene: SceneFacts | null): { dx: number; dy: number } | { problem: string } => (!scene ? { problem: '找不到这张图的场景，没法确认图钉坐标的原点，没画（原件还在）' } : { dx: -(scene.origin?.x ?? 0), dy: -(scene.origin?.y ?? 0) })
 
-/** 几何整体乘一个比例（作者原图像素 → 场景像素）。 */
-function scaled(g: Geometry | null, k: number): Geometry | null {
-  if (!g || k === 1) return g
-  const walk = (c: unknown): unknown => (Array.isArray(c) ? (typeof c[0] === 'number' ? c.map((n: number) => n * k) : c.map(walk)) : c)
+/** 几何整体乘一个比例再平移（作者原图像素 / 官方画布坐标 → 场景像素）。 */
+function placed(g: Geometry | null, k: number, dx = 0, dy = 0): Geometry | null {
+  if (!g || (k === 1 && !dx && !dy)) return g
+  const walk = (c: unknown): unknown => (Array.isArray(c) ? (typeof c[0] === 'number' ? [c[0] * k + dx, (c[1] as number) * k + dy, ...c.slice(2)] : c.map(walk)) : c)
   return 'coordinates' in g ? { ...g, coordinates: walk(g.coordinates) } as Geometry : g
 }
 function featureOf(o: SourceObject, item?: CatalogItem): { geometry: Geometry | null; properties: Doc } {
@@ -200,8 +200,9 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       // 读取器写明坐标是「某张原图的像素」（作者区块）：按场景宽 ÷ 原图宽换算成场景像素再画，原件坐标不改；作者放大过的图（2 倍 4 倍）自动对上
       const frame = isObject(item.detail.pixelFrame) && typeof item.detail.pixelFrame.width === 'number' && typeof item.detail.pixelFrame.height === 'number' ? { width: item.detail.pixelFrame.width, height: item.detail.pixelFrame.height } : null
       const sceneNow = sceneOf(use.scene)
-      const proof = frame ? pixelScale(frame, sceneNow) : item.detail.coords === 'pixel' && Array.isArray(item.detail.pointFields) ? ((): { k: number } | { problem: string } => { const p = sceneOriginOk(sceneNow); return p ? { problem: p } : { k: 1 } })() : { k: 1 }
+      const proof: { k: number; dx?: number; dy?: number } | { problem: string } = frame ? pixelScale(frame, sceneNow) : item.detail.coords === 'pixel' && Array.isArray(item.detail.pointFields) ? ((): { k: number; dx?: number; dy?: number } | { problem: string } => { const o = sceneOrigin(sceneNow); return 'problem' in o ? o : { k: 1, dx: o.dx, dy: o.dy } })() : { k: 1 }
       const k = 'k' in proof ? proof.k : 1
+      const dx = 'dx' in proof ? proof.dx ?? 0 : 0, dy = 'dy' in proof ? proof.dy ?? 0 : 0
       const drawProblems = 'problem' in proof ? [proof.problem] : []
       const full = loaded.objects.get(item.key)
       const objs = full ?? loaded.pins?.get(item.key) ?? []
@@ -213,7 +214,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         let f = featureOf(o, item)
         if (item.kind === 'mapRegions' && f.properties.name === undefined && typeof f.properties.area === 'string') f = { ...f, properties: { ...f.properties, name: f.properties.area } }
         // 原件坐标先换算成场景像素，再叠用户的修改：修改记的就是用户在地图上看到 / 拖出来的场景像素，读和写不再各换算一遍（1 倍 2 倍 4 倍的图都不会被重复缩放）
-        f = { geometry: drawProblems.length ? null : scaled(f.geometry, k), properties: f.properties }
+        f = { geometry: drawProblems.length ? null : placed(f.geometry, k, dx, dy), properties: f.properties }
         if (e) { const c = clone(f) as unknown as Doc; mergeDiff(c, e); f = c as unknown as typeof f }
         if (f.geometry) geo = true
         const lv = typeof item.detail.levelField === 'string' && isObject(o.value) && Array.isArray(o.value[item.detail.levelField]) ? (o.value[item.detail.levelField] as unknown[]).filter((x): x is string => typeof x === 'string') : []

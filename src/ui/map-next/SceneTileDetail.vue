@@ -3,6 +3,7 @@
 //   图块的放置 / 移动 / 缩放 / 旋转归 5D：这里不放 [编辑]，也不放假按钮；[居中] 是现在真能做的。
 import { computed, ref, watch } from 'vue'
 import { levelsOf } from '../../core/map/data'
+import { tileCorners } from '../../core/map/scene-frame'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
@@ -25,7 +26,7 @@ watch(tile, async (t) => {
   const u = /^(trpg-asset\/|https?:|data:|blob:)/.test(t.src) ? await app.svc().assets.url(t.src).catch(() => null) : null
   if (!u) readable.value = false; else thumb.value = u
 }, { immediate: true })
-function center(): void { const t = tile.value; if (t) map.focusOn({ x: t.x + t.width / 2, y: t.y + t.height / 2 }) }
+function center(): void { const t = tile.value; if (!t) return; const c = tileCorners(t); map.focusOn({ x: (c[0]![0] + c[2]![0]) / 2, y: (c[0]![1] + c[2]![1]) / 2 }) }
 </script>
 
 <template>

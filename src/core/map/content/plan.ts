@@ -310,7 +310,9 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
       baseOn.add(k)
       continue
     }
-    if (d.reader === 'fvtt' || d.reader === 'uvtt' || images.has(d.id) || tileBases.has(d.id)) { out.push(`${what}按格式要建成地图 / 层级，不能当数据挂`); continue }
+    // 底图又有数据项的来源（GeoPackage：栅格 + 矢量表）：底图用途之外，数据项可以另挂数据用途
+    const dataToo = (a.loaded[d.id]?.items ?? []).some((i) => i.family === 'data')
+    if (d.reader === 'fvtt' || d.reader === 'uvtt' || images.has(d.id) || (tileBases.has(d.id) && !dataToo)) { out.push(`${what}按格式要建成地图 / 层级，不能当数据挂`); continue }
     const m = isKey(put.map) ? pMaps.get(put.map.key) : scenes.get(put.map.id)
     if (!m) { out.push(`${what}要挂的地图不存在`); continue }
     if (!put.level) continue
