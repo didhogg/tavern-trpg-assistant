@@ -212,10 +212,11 @@ function drawDots(): void {
 function syncSceneTiles(): void {
   if (!lf) return
   const limited = map.local?.sight === 'limited'
-  const tiles = sceneTilesOf(props.scene as never)
+  const classOff = map.hiddenKeys.has(`tiles:${props.scene._id}`) // 左栏「图块」整类取消勾选
+  const tiles = classOff ? sceneTilesOf(props.scene as never).filter((t) => t.kind === 'foreground') : sceneTilesOf(props.scene as never)
   const texNote = levelTextureNote(props.scene as never, props.level._id)
   if (texNote && !notice.value) notice.value = texNote
-  const sig = `${props.scene._id}|${props.level._id}|${limited}|${tiles.map((t) => `${t.id}:${t.src}`).join(',')}`
+  const sig = `${props.scene._id}|${props.level._id}|${limited}|${classOff}|${tiles.map((t) => `${t.id}:${t.src}`).join(',')}`
   if (sig === sceneTilesSig && sceneTilesNow) return
   dropSceneTiles(); sceneTilesSig = sig
   if (!tiles.length) return
@@ -543,7 +544,7 @@ watch(() => map.featureItems, () => {
   else if (kind !== 'image') drawVector()
 })
 watch(() => map.selected?.kind === 'tile' ? map.selected.id : null, (id) => sceneTilesNow?.select(id))
-watch(() => map.local?.sight, () => syncSceneTiles()) // 全知 / 限知切换：作者隐藏的图块立刻出现 / 消失（不闪现）
+watch(() => [map.local?.sight, map.hiddenKeys.has(`tiles:${props.scene._id}`)], () => syncSceneTiles()) // 全知 / 限知切换：作者隐藏的图块立刻出现 / 消失（不闪现）
 // 历史：离开前读当前镜头；同一张图内后退 / 前进恢复镜头；顶栏搜索选中后居中
 const readCamera = (): { x: number; y: number; zoom: number } | null => { if (!lf || !viewSet) return null; const c = lf.getCenter(); return { x: Math.round(c.lng * 100) / 100, y: Math.round(-c.lat * 100) / 100, zoom: Math.round(lf.getZoom() * 1000) / 1000 } }
 watch(() => nav.cameraRequest?.n, () => { const r = nav.cameraRequest; if (lf && r && Number.isFinite(r.zoom)) userTouched = true; if (lf && r && Number.isFinite(r.zoom)) lf.setView(toLL(r.x, r.y), clamp(r.zoom), { animate: false }) })

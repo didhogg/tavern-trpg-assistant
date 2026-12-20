@@ -1196,3 +1196,13 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-scenetile.is-selected > .mn-scenetile__img { outline: 0; }
 .mn-tiledetail__thumb { width: 32px; height: 32px; object-fit: cover; border-radius: 4px; }
 .mn-detail__members { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0 8px; font-size: 13px; }
+
+/* 左栏：作者分组 / 场景物件组的缩进（--ind 级 × 16px）、互斥圆形单选、分组行的灰字说明 */
+.mn-feat__row { padding-left: calc(18px + var(--ind, 0) * 16px); }
+.mn-feat__cat { padding-left: calc(34px + var(--ind, 0) * 16px); }
+.mn-feat__item { padding-left: calc(56px + var(--ind, 0) * 16px); }
+.mn-feat__item--deep { padding-left: calc(84px + var(--ind, 0) * 16px); }
+.mn-feat__grp .mn-feat__name { font-weight: var(--fw-semibold); }
+.mn-feat__note { margin-left: 6px; color: var(--text3); font-size: var(--fs-xs); white-space: nowrap; }
+.mn-feat__radio { flex: none; width: 16px; height: 16px; margin: 0 2px; accent-color: var(--primary); cursor: pointer; }
+.mn-feat__radio:disabled { cursor: not-allowed; }

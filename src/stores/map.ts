@@ -252,7 +252,8 @@ export const useMapStore = defineStore('map', () => {
     return sceneTilesOf(s as never).filter((t) => t.kind === 'tile' && (!lv || tileOnLevel(t, lv)) && !(limited && t.hidden))
   })
   function pickSceneTile(p: { x: number; y: number }, below = false): { id: string } | null {
-    const list = tilesAt(sceneTiles.value, p.x, p.y)
+    const off = hiddenKeys.value.has(`tiles:${current.value?._id ?? ''}`) // 左栏「图块」整类取消勾选：不画也不选
+    const list = off ? [] : tilesAt(sceneTiles.value, p.x, p.y)
     if (!list.length) return null
     const cur = selected.value?.kind === 'tile' ? list.findIndex((t) => t.id === selected.value!.id) : -1
     return list[below && cur >= 0 ? Math.min(list.length - 1, cur + 1) : 0]!

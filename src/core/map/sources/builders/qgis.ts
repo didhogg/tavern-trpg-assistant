@@ -33,8 +33,10 @@ export const buildQgis: Builder = async (ctx, key, src) => {
       let count: number | null = null
       let target: { key: string; item: string } | undefined
       if (plan.file) {
-        const dep = ctx.sources.find((s) => s.reader === 'gdal' && (s.entry === plan.file || s.deps.includes(plan.file!)))
-        if (!dep) extra.push(`依赖「${plan.file}」没有 GDAL 来源`)
+        // 依赖文件由它自己的读取器读（GDAL 读的 gpkg / shp，也可以是 GeoJSON、FlatGeobuf 等别的读取器认走的）：同一个文件只会被一个读取器认走，工程指向那一份
+        const matches = ctx.sources.filter((s) => s.reader !== 'qgis' && s.reader !== 'none' && (s.entry === plan.file || s.deps.includes(plan.file!)))
+        const dep = matches.find((s) => s.reader === 'gdal') ?? matches[0]
+        if (!dep) extra.push(`依赖「${plan.file}」没有读取它的来源`)
         else {
           const depKey = await ctx.buildDep(dep)
           const depCat = (await ctx.cache.ready(depKey))!.catalog!

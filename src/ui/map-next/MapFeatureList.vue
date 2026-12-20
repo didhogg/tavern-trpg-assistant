@@ -15,6 +15,7 @@ import IssuePopover from '../kit/IssuePopover.vue'
 import { withShown } from '../../core/map/visibility'
 import { exclusiveSiblings } from '../../core/map/layer-groups'
 import { GEOM_ICON, ROW_PX, catHiddenKey, catRowsOf, flatRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
+import { tileCorners } from '../../core/map/scene-frame'
 import LayerSettingsPage from './LayerSettingsPage.vue'
 import { hoverRow } from './party-hover'
 import { openDataTable } from './open-b2'
@@ -35,9 +36,20 @@ const settingsId = ref<string | null>(null)
 const settingsFocus = ref<'name' | 'category' | 'icon' | null>(null)
 
 const hidden = computed(() => map.hiddenKeys)
+/** 收起着的作者分组（分组默认展开）。 */
+const closedGroups = reactive(new Set<string>())
+/** 场景物件里的图块（官方 Tile）：按贴图文件名列，同名加「#2」；整类显隐记在本机勾选里。 */
+const tilesKey = computed(() => `tiles:${map.current?._id ?? ''}`)
+const tilesCtx = computed(() => {
+  const list = map.sceneTiles
+  if (!list.length) return undefined
+  const seen = new Map<string, number>()
+  const rows = list.map((t) => { const base = (t.src.split('/').pop() ?? '').trim() || '没有贴图'; const n = (seen.get(base) ?? 0) + 1; seen.set(base, n); return { id: t.id, name: n > 1 ? `${base} #${n}` : base } })
+  return { hiddenKey: tilesKey.value, rows, missing: 0 }
+})
 const colors = computed(() => colorMap(map.sceneLayers))
 const searching = computed(() => !!query.value.trim())
-const rows = computed<FlatRow[]>(() => (map.base ? flatRows(map.sceneLayers, { q: query.value, open, hidden: hidden.value, colors: colors.value, base: map.base }) : []))
+const rows = computed<FlatRow[]>(() => (map.base ? flatRows(map.sceneLayers, { q: query.value, open, hidden: hidden.value, colors: colors.value, base: map.base, closedGroups, ...(tilesCtx.value ? { tiles: tilesCtx.value } : {}) }) : []))
 const layerRows = computed(() => rows.value.filter((r): r is Extract<FlatRow, { kind: 'layer' }> => r.kind === 'layer'))
 const levelTitle = computed(() => {
   const lv = map.level
@@ -68,6 +80,21 @@ const onLayerCheck = (v: Extract<FlatRow, { kind: 'layer' }>): void => {
   showLayers([v.row.id])
   const others = exclusiveSiblings(map.sceneLayers, v.row.id)
   if (others.length) hideLayers(others)
+}
+/** 分组框：整组开关。显示时互斥组里每个互斥名只开第一个（同组同名一次只显示一个）；隐藏 = 整组关。 */
+function onGroupCheck(g: Extract<FlatRow, { kind: 'group' }>): void {
+  if (g.scene) { const ids = g.layerIds; const on = g.tri === 'on'; map.setHidden(withShown(withShown(hidden.value, ids, !on), [tilesKey.value], !on && !!tilesCtx.value)); if (!on) showLayers(ids); return }
+  if (g.tri === 'on') { hideLayers(g.layerIds); return }
+  const firstOf = new Set<string>(), keep: string[] = [], off: string[] = []
+  for (const id of g.layerIds) { const ex = layerOf(id)?.meta?.exclusive; if (ex && firstOf.has(ex)) off.push(id); else { if (ex) firstOf.add(ex); keep.push(id) } }
+  showLayers(keep); if (off.length) hideLayers(off)
+}
+const toggleGroupOpen = (key: string): void => { if (closedGroups.has(key)) closedGroups.delete(key); else closedGroups.add(key) }
+const onTilesCheck = (on: boolean): void => map.setHidden(withShown(hidden.value, [tilesKey.value], on))
+function pickTile(id: string): void {
+  const t = map.sceneTiles.find((x) => x.id === id)
+  map.select('tile', id)
+  if (t) { const c = tileCorners(t); map.focusOn({ x: (c[0]![0] + c[2]![0]) / 2, y: (c[0]![1] + c[2]![1]) / 2 }) }
 }
 /** 分类勾选：层是整层隐藏的，勾一个分类 = 层显示出来、只显示这一类（别的分类取消勾）。 */
 function onCatCheck(r: Extract<FlatRow, { kind: 'cat' }>, on: boolean): void {
@@ -178,11 +205,26 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
         <div v-if="!folded" ref="listEl" class="mn-feat__list" :style="{ height: `${rows.length * ROW_PX}px` }" data-testid="map-feat-list">
           <div class="mn-feat__win" :style="{ transform: `translateY(${range.start * ROW_PX}px)` }">
             <template v-for="r in slice" :key="r.key">
+              <!-- 作者分组 / 场景物件组 -->
+              <div v-if="r.kind === 'group'" class="mn-feat__row mn-feat__grp mn-feat__v" :class="{ 'is-open': r.open }" :style="{ '--ind': r.ind }" :data-testid="`map-feat-group-${r.name}`">
+                <button class="mn-feat__fold" type="button" :aria-expanded="r.open" :aria-label="r.open ? `收起${r.name}` : `展开${r.name}`" @click="toggleGroupOpen(r.key)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
+                <Checkbox class="mn-feat__check" :model-value="r.tri === 'on'" :indeterminate="r.tri === 'mixed'" :label="`${r.name}整组显示`" :data-testid="`map-feat-group-check-${r.name}`" @update:model-value="onGroupCheck(r)" />
+                <button class="mn-feat__lbl" type="button" :title="r.name" @click="toggleGroupOpen(r.key)"><Icon :name="r.scene ? 'cube' : 'folder'" :size="14" class="mn-feat__glyph" /><span class="mn-feat__name">{{ r.name }}</span><small v-if="r.exclusive" class="mn-feat__note" data-testid="map-feat-exclusive-note">这组一次只显示一个</small></button>
+              </div>
+              <!-- 场景物件：图块一类 -->
+              <div v-else-if="r.kind === 'tiles'" class="mn-feat__row mn-feat__v" :class="{ 'is-open': r.open }" :style="{ '--ind': r.ind }" data-testid="map-feat-tiles">
+                <button class="mn-feat__fold" type="button" :aria-expanded="r.open" :aria-label="r.open ? '收起图块' : '展开图块'" @click="toggleOpen(tilesKey)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
+                <Checkbox class="mn-feat__check" :model-value="r.on" label="图块" data-testid="map-feat-tiles-check" @update:model-value="onTilesCheck" />
+                <button class="mn-feat__lbl" type="button" title="图块" @click="toggleOpen(tilesKey)"><Icon name="image" :size="14" class="mn-feat__glyph" /><span class="mn-feat__name">图块</span></button>
+                <span class="mn-feat__count">{{ r.count }}</span>
+              </div>
+              <button v-else-if="r.kind === 'tile'" class="mn-feat__item mn-feat__v" :class="{ 'is-sel': map.selected?.kind === 'tile' && map.selected.id === r.id }" type="button" :style="{ '--ind': r.ind }" :data-testid="`map-feat-tile-${r.id}`" @click="pickTile(r.id)"><Icon name="image" :size="14" class="mn-feat__ico" /><span class="mn-feat__name" :title="r.name">{{ r.name }}</span></button>
               <!-- 图层行 -->
-              <div v-if="r.kind === 'layer'" class="mn-feat__row mn-feat__v" :class="{ 'is-blocked': r.row.blocked, 'is-open': r.open }" :data-testid="`map-feat-row-${r.row.id}`">
+              <div v-else-if="r.kind === 'layer'" class="mn-feat__row mn-feat__v" :class="{ 'is-blocked': r.row.blocked, 'is-open': r.open }" :style="{ '--ind': r.ind }" :data-testid="`map-feat-row-${r.row.id}`">
                 <button class="mn-feat__fold" type="button" :aria-expanded="r.open" :aria-label="r.open ? `收起${r.row.name}` : `展开${r.row.name}`" :data-testid="`map-feat-fold-${r.row.id}`" @click="toggleOpen(r.row.id)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
                 <IssuePopover v-if="layerIssues(r.row).length" :title="r.row.name" :issues="layerIssues(r.row)" :test-id="`map-feat-issue-${r.row.id}`" :size="13" />
-                <Checkbox class="mn-feat__check" :model-value="r.tri === 'on' && !r.row.blocked" :indeterminate="r.tri === 'mixed'" :disabled="r.row.blocked" :label="r.row.name" :data-testid="`map-feat-check-${r.row.id}`" @update:model-value="onLayerCheck(r)" />
+                <input v-if="r.exclusive" class="mn-feat__radio" type="radio" :checked="r.tri === 'on' && !r.row.blocked" :disabled="r.row.blocked" :aria-label="`只显示${r.row.name}`" :data-testid="`map-feat-check-${r.row.id}`" @click.prevent="onLayerCheck(r)" />
+                <Checkbox v-else class="mn-feat__check" :model-value="r.tri === 'on' && !r.row.blocked" :indeterminate="r.tri === 'mixed'" :disabled="r.row.blocked" :label="r.row.name" :data-testid="`map-feat-check-${r.row.id}`" @update:model-value="onLayerCheck(r)" />
                 <button class="mn-feat__lbl" type="button" :title="r.row.name" :data-testid="`map-feat-label-${r.row.id}`" @click="toggleOpen(r.row.id)">
                   <Icon v-if="r.row.geom" :name="GEOM_ICON[r.row.geom]" :size="14" class="mn-feat__glyph" :style="{ color: r.row.color }" /><i v-else class="mn-feat__glyph" aria-hidden="true" /><span class="mn-feat__name">{{ r.row.name }}</span>
                 </button>
@@ -199,7 +241,7 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
                 </DropdownMenuRoot>
               </div>
               <!-- 分类行 -->
-              <div v-else-if="r.kind === 'cat'" class="mn-feat__cat mn-feat__v" :class="{ 'is-open': r.open }" :data-testid="`map-feat-cat-${r.key}`">
+              <div v-else-if="r.kind === 'cat'" class="mn-feat__cat mn-feat__v" :class="{ 'is-open': r.open }" :style="{ '--ind': r.ind }" :data-testid="`map-feat-cat-${r.key}`">
                 <button class="mn-feat__fold" type="button" :aria-expanded="r.open" :aria-label="r.open ? `收起${r.cat.name}` : `展开${r.cat.name}`" @click="toggleOpen(catHiddenKey(r.layerId, r.cat.id))"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
                 <Checkbox class="mn-feat__check" :model-value="r.on" :label="r.cat.name" @update:model-value="onCatCheck(r, $event)" />
                 <button class="mn-feat__lbl" type="button" :title="r.cat.name" @click="toggleOpen(catHiddenKey(r.layerId, r.cat.id))">
@@ -208,7 +250,7 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
                 <span class="mn-feat__count">{{ r.cat.count }}</span>
               </div>
               <!-- 要素行 -->
-              <button v-else-if="r.kind === 'item'" class="mn-feat__item mn-feat__v" :class="{ 'is-sel': selKey === r.item.key, 'mn-feat__item--deep': r.depth === 3 }" type="button" :data-feat-key="r.item.key" :data-testid="`map-feat-item-${r.item.key}`" @click="pick(r.item.key, r.layerId)" @mouseenter="hoverIn(r.item.key)" @mouseleave="hoverOut(r.item.key)" @focus="hoverIn(r.item.key)" @blur="hoverOut(r.item.key)">
+              <button v-else-if="r.kind === 'item'" class="mn-feat__item mn-feat__v" :class="{ 'is-sel': selKey === r.item.key, 'mn-feat__item--deep': r.depth === 3 }" :style="{ '--ind': r.ind }" type="button" :data-feat-key="r.item.key" :data-testid="`map-feat-item-${r.item.key}`" @click="pick(r.item.key, r.layerId)" @mouseenter="hoverIn(r.item.key)" @mouseleave="hoverOut(r.item.key)" @focus="hoverIn(r.item.key)" @blur="hoverOut(r.item.key)">
                 <PointIconImg v-if="r.item.icon" :icon="r.item.icon" :color="r.item.color ?? colors.get(r.layerId)" :size="14" class="mn-feat__ico" /><i v-else class="mn-feat__dot" :style="{ background: r.item.color ?? colors.get(r.layerId) }" aria-hidden="true" /><span class="mn-feat__name" :title="r.item.name">{{ r.item.name }}</span>
               </button>
               <p v-else class="mn-feat__empty mn-feat__v" :data-testid="`map-feat-empty-${r.key}`">{{ r.text }}</p>
