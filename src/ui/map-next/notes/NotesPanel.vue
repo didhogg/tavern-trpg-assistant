@@ -2,7 +2,7 @@
 // 左栏「笔记」页签（P8-5E 设计 E02）：全战役笔记的目录，没建地图也能用。和地图树同一套行语法和整理操作：文件夹 → 笔记 → 页，搜索、筛选、排序、全部展开、
 //   ⋮⋮ 拖动三分区（前 / 里 / 后）、⋯ 菜单（含「整理位置」，触屏用它代替拖动）；小动作松手即写，大动作（搬页、拆成独立笔记、并入）开确认窗；结构操作都有 6 秒 [撤销]。
 //   限知下只列看得见的笔记；只读窗口不拖、不调序、写入项灰禁并写原因。
-import { computed, markRaw, ref } from 'vue'
+import { computed, markRaw, ref, watch } from 'vue'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
 import { askConfirm } from '../../kit/confirm'
@@ -33,7 +33,10 @@ const root = ref<HTMLElement | null>(null)
 const mem = <T,>(key: string, def: T): T => { try { const v = localStorage.getItem(key); return v === null ? def : (JSON.parse(v) as T) } catch { return def } }
 const save = (key: string, v: unknown): void => { try { localStorage.setItem(key, JSON.stringify(v)) } catch { /* 记不住只影响下次默认 */ } }
 const sort = ref<SortMode>(mem('trpg:nt-sort', 'manual'))
-const filter = ref<string>(mem('trpg:nt-filter', 'all'))
+const filter = ref<string>(mem<string>('trpg:nt-filter', 'all') === 'spot' ? 'all' : mem<string>('trpg:nt-filter', 'all'))
+/** 「看笔记」带来的临时筛选：只列删了对象后留下的那几篇（不记在本机）。 */
+const spotIds = ref<Set<string>>(new Set())
+watch(() => map.spotlight?.n, () => { if (map.spotlight) { spotIds.value = new Set(map.spotlight.ids); filter.value = 'spot' } }, { immediate: true })
 const query = ref('')
 const closedFolders = ref<Set<string>>(new Set(mem<string[]>('trpg:nt-closed', [])))
 const openNotes = ref<Set<string>>(new Set())
@@ -45,7 +48,7 @@ const writable = computed(() => !map.readOnly)
 const fail = (what: string, e: unknown): void => { toast.push('error', `${what}：${e instanceof Error ? e.message : String(e)}`) }
 const flip = (s: ReadonlySet<string>, id: string): Set<string> => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n }
 function setSort(m: SortMode): void { sort.value = m; save('trpg:nt-sort', m) }
-function setFilter(f: string): void { filter.value = f; save('trpg:nt-filter', f) }
+function setFilter(f: string): void { filter.value = f; if (f !== 'spot') save('trpg:nt-filter', f) }
 const toggleFolder = (id: string): void => { closedFolders.value = flip(closedFolders.value, id); save('trpg:nt-closed', [...closedFolders.value]) }
 const toggleNote = (id: string): void => { openNotes.value = flip(openNotes.value, id) }
 function openFolder(id: string): void { if (closedFolders.value.has(id)) toggleFolder(id) }
@@ -75,6 +78,7 @@ const recent = computed(() => readRecent())
 const tags = computed(() => noteTags(map.visibleNotes))
 const keep = computed<((n: { id: string; pinned: boolean; tags: string[] }) => boolean) | undefined>(() => {
   const f = filter.value
+  if (f === 'spot') return (n) => spotIds.value.has(n.id)
   if (f === 'here') return (n) => hereIds.value.has(n.id)
   if (f === 'none') return (n) => !(attached.value.get(n.id) ?? 0)
   if (f === 'recent') return (n) => recent.value.includes(n.id)
@@ -83,7 +87,7 @@ const keep = computed<((n: { id: string; pinned: boolean; tags: string[] }) => b
   return undefined
 })
 const rows = computed<NoteRow[]>(() => noteRows(map.visibleNotes, map.noteFolders, { query: query.value, unattachedOnly: false, attached: attached.value, closedFolders: closedFolders.value, openNotes: openNotes.value, sort: sort.value, expandAll: expandAll.value, ...(keep.value ? { keep: keep.value as never } : {}) }))
-const filterTip = computed(() => (filter.value === 'all' ? '' : filter.value === 'here' ? '本图挂的' : filter.value === 'none' ? '没挂在任何地方' : filter.value === 'recent' ? '最近打开' : filter.value === 'pinned' ? '置顶的' : `标签「${filter.value.slice(4)}」`))
+const filterTip = computed(() => (filter.value === 'all' ? '' : filter.value === 'spot' ? '删掉的对象挂过的笔记' : filter.value === 'here' ? '本图挂的' : filter.value === 'none' ? '没挂在任何地方' : filter.value === 'recent' ? '最近打开' : filter.value === 'pinned' ? '置顶的' : `标签「${filter.value.slice(4)}」`))
 const filterMenu = computed<MenuItem[]>(() => [
   { key: 'all', label: '全部' }, { key: 'here', label: '本图挂的', ...(map.current ? {} : { disabled: true, reason: '先打开一张地图' }) }, { key: 'none', label: '没挂在任何地方' }, { key: 'recent', label: '最近打开' }, { key: 'pinned', label: '置顶的' },
   ...(tags.value.length ? [{ key: 'tags', label: '标签', sep: true, children: tags.value.map((t) => ({ key: `tag:${t.tag}`, label: `${t.tag}（${t.n} 篇）` })) }] : []),

@@ -29,7 +29,7 @@ import FeatureLevels from './FeatureLevels.vue'
 import { authorName, nameOf as itemName } from './pack-data'
 import { entryPageKey, useEntryLangStore } from '../../stores/entrylang'
 import EntryAssociations from './EntryAssociations.vue'
-import ObjectNotesTabs from '../map-next/notes/ObjectNotesTabs.vue'
+import ObjectNotesStrip from '../map-next/notes/ObjectNotesStrip.vue'
 import LegendaryCreatures from './LegendaryCreatures.vue'
 import EntryImageRow from './EntryImageRow.vue'
 import { sourceKey, type AssetCard } from '../../core/assets/records'
@@ -256,6 +256,8 @@ async function setEnabled(next: boolean): Promise<void> {
           <MoreMenu label="这一条" :items="[{ key: 'copy', label: '复制成我的' }, { key: 'manage', label: '版本管理' }, exportItem]" @select="onEntryMenu" />
         </span>
       </div>
+      <!-- 战役里对这一条资料的批注和关联（顶部一条，展开即「笔记」「相关」；只存在当前战役；缺书时按原身份保留，不按同名认领；原资料不改） -->
+      <ObjectNotesStrip v-if="!bodyOnly && state.kind === 'ok'" :holder="{ kind: 'entry', set: entryRef.set, prop: entryRef.prop, hash: entryRef.hash }" :title="itemName(state.d.item)" />
       <TabsRoot v-model="tab" class="lib-entrytabs">
         <TabsList v-if="!bodyOnly" class="lib-pills lib-entrytabs__list" aria-label="条目内容">
           <TabsTrigger v-for="[value, label] in tabs" :key="value" :value="value" class="trpg-pill">{{ label }}</TabsTrigger>
@@ -303,10 +305,6 @@ async function setEnabled(next: boolean): Promise<void> {
         <TabsContent value="related" class="lib-mscroll">
           <div class="lib-dbody">
             <EntryAssociations v-if="tab === 'related'" :detail="state.d" :code-set="codeSet" />
-            <!-- 战役里对这一条资料的批注和关联（只存在当前战役；缺书时按原身份保留，不按同名认领；不复制出人物卡） -->
-            <template v-if="tab === 'related' && !bodyOnly">
-              <ObjectNotesTabs :holder="{ kind: 'entry', set: entryRef.set, prop: entryRef.prop, hash: entryRef.hash }" :title="itemName(state.d.item)" />
-            </template>
           </div>
         </TabsContent>
         <TabsContent value="versions" class="lib-mscroll">

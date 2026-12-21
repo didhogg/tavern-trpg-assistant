@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 左栏「地图」（设计 D05，1B M2）：顶部 [地图●] 与 [＋]；搜地图名框 + [⇅] 全部展开 / 收起；下面是一棵可裁剪树（MapTree）。
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { LOOSE_ID, allOpen } from './tree-model'
 import { closedScene, openAtlas } from './tree-state'
 import { useMapStore } from '../../stores/map'
@@ -18,6 +18,7 @@ const emit = defineEmits<{ picked: [] }>()
 const map = useMapStore()
 const query = ref('')
 /** 左栏两个标签：地图（树）/ 要素（勾选列表）；记在本机界面态里。 */
+watch(() => map.spotlight?.n, () => { if (map.spotlight && map.local) map.local.ui.leftTab = 'notes' }) // 「看笔记」：切到笔记页签
 const tab = computed<'maps' | 'features' | 'notes'>({ get: () => (map.local?.ui.leftTab === 'features' ? 'features' : map.local?.ui.leftTab === 'notes' ? 'notes' : 'maps'), set: (v) => { if (map.local) map.local.ui.leftTab = v } })
 const hasAnything = computed(() => map.atlasList.length > 0 || map.loose.length > 0 || map.missingBases.length > 0)
 const atlasIds = computed(() => [...map.atlasList.map((a) => a._id), ...(map.loose.length ? [LOOSE_ID] : [])])

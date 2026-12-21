@@ -1,6 +1,6 @@
 // 地图 store 的笔记段（UNIT 7；整改时从 stores/map.ts 拆出来，执行文档 P8-U7_笔记关联 §1）：存放处 C = map.journal[]（官方 JournalEntry）+ 笔记文件夹，
 // 加上参考图（ref-images.ts：要素 properties.images / 地图 Scene flags / 没挂接的笔记自己）。只在 useMapStore 的 setup 里调用一次，交回的动作并进 map store。
-import { computed, type ComputedRef } from 'vue'
+import { computed, shallowRef, type ComputedRef } from 'vue'
 import { MAP_FLAG, emptyMapBlock, type SceneData } from '../core/map/data'
 import { featureName, findFeature, type MapLayer } from '../core/map/layers'
 import { setFeatureProps } from '../core/map/content/write'
@@ -56,6 +56,9 @@ export interface MapNotesDeps {
 export function useMapNotes(d: MapNotesDeps) {
   const rawMap = (): Row => (isObject(d.raw.value) ? d.raw.value : {})
   const rawJournal = computed(() => rawMap().journal)
+  /** 「看笔记」：删了对象后提示条上的按钮——让左栏切到「笔记」页签、只列涉及的这几篇（n 每次加一，界面据此响应）。 */
+  const spotlight = shallowRef<{ ids: string[]; n: number } | null>(null)
+  const spotNotes = (ids: string[]): void => { spotlight.value = { ids, n: (spotlight.value?.n ?? 0) + 1 } }
   /** 地图块原样（笔记树整理的纯函数直接读它）。 */
   const noteRaw = computed(() => rawMap())
   /** 全部笔记（所有图共用一份）。 */
@@ -539,7 +542,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, rawJournal, noteRaw, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, setNotePageHtml, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
+    notes, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, setNotePageHtml, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, deleteNoteFolder, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, ownAssets, addOwnAsset, removeOwnAsset, assetSummary,
   }

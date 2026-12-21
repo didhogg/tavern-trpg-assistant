@@ -369,11 +369,12 @@ export const useMapTools = defineStore('map-tools', () => {
     if (!h || map.readOnly) return
     const name = featureName(h.layer, h.feature) || '未命名'
     const hasNote = noteRefs(h.feature.properties.note).length > 0
+    const heldNotes = map.heldOf({ kind: 'feature', layer: h.layer.id, feature: String(h.feature.id) }).map((x) => x.note).filter((id) => map.visibleById.has(id))
     const mark = map.undoMark()
     try { map.deleteFeatureAt(key) } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
     if (sel.value === key) sel.value = null
     dropDeleteToast()
-    map.undoToast(deletedText(name, hasNote), mark)
+    map.undoToast(deletedText(name, hasNote), mark, heldNotes.length ? { actions: [{ label: '看笔记', run: () => map.spotNotes(heldNotes) }] } : {})
   }
   /** 删掉选中的一批：一次提交、一步撤销；写失败整批不动、红字写原因。 */
   async function deleteMulti(): Promise<void> {

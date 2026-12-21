@@ -315,6 +315,8 @@ const holders = computed(() => {
   })
 })
 const holdersOpen = ref(false)
+/** 被标成秘密的页的序号（全知才显示）。 */
+const secretPages = computed(() => (note.value && !draftOn.value ? note.value.pages.flatMap((p, i) => (p.secret ? [i + 1] : [])) : []))
 function detachFrom(key: string): void {
   const info = parseKey(key)
   if (!info || !note.value || !('kind' in info) || info.kind === 'page' || info.kind === 'note' || info.kind === 'ext') return
@@ -422,8 +424,12 @@ void refKey; void markRaw; void shallowRef
       <p v-else-if="editing && !canBody && current && !pageMissing" class="nt-dlg__hint" data-testid="note-body-hint">{{ whyBody }}</p>
       <p v-if="status === 'failed'" class="nt-dlg__fail" role="alert" data-testid="note-save-failed">没保存上：{{ failure }}。内容还在编辑框里，<button class="mn-link" type="button" data-testid="note-save-retry" @click="retry">重试</button> · <button class="mn-link" type="button" data-testid="note-save-discard" @click="discard">放弃本次修改</button></p>
       <div v-if="!draftOn" class="nt-dlg__meta">
-        <button class="mn-link" type="button" :aria-expanded="holdersOpen" data-testid="note-holders-toggle" @click="holdersOpen = !holdersOpen">挂在 {{ holders.length }} 处 <Icon name="caret-down" :size="11" /></button>
+        <button v-if="holders.length" class="mn-link" type="button" :aria-expanded="holdersOpen" data-testid="note-holders-toggle" @click="holdersOpen = !holdersOpen">挂在 {{ holders.length }} 处 <Icon name="caret-down" :size="11" /></button>
+        <span v-for="t in note?.tags ?? []" :key="t" class="nt-dlg__tag" data-testid="note-tag">{{ t }}</span>
+        <span v-if="secretPages.length && ui.full.value" class="nt-dlg__secretnote" data-testid="note-secret-pages"><Icon name="lock" :size="12" /> 第 {{ secretPages.join('、') }} 页仅全知</span>
+        <span v-if="!ui.full.value" class="nt-dlg__muted" data-testid="note-limited-tag">（限知）</span>
       </div>
+      <p v-if="editing && holders.length >= 2 && !draftOn" class="nt-dlg__hint" data-testid="note-shared-hint"><Icon name="info" :size="13" /> 这篇挂在 {{ holders.length }} 处，改动会同步到挂了本页的地方</p>
       <ul v-if="holdersOpen && !draftOn" class="nt-dlg__holders" data-testid="note-holders">
         <li v-for="h in holders" :key="h.key" data-testid="note-holder"><Icon :name="h.icon" :size="13" /><span class="nt-dlg__hname">{{ h.name }}</span><em class="nt-dlg__muted">{{ h.label }}<template v-if="h.scopeText"> · {{ h.scopeText }}</template></em><button class="mn-link" type="button" data-testid="note-holder-go" @click="openTarget(h.info, note ? { note: note.id, name: note.name } : undefined, h.name)">{{ h.info.kind === 'actor' || h.info.kind === 'item' || h.info.kind === 'entry' ? '打开' : '定位' }}</button><button v-if="canWrite" class="mn-link" type="button" data-testid="note-holder-detach" @click="detachFrom(h.key)">解除</button></li>
         <li v-if="!holders.length" class="nt-dlg__muted">还没有挂在任何地方</li>

@@ -151,3 +151,10 @@
 .nt-tabs__tab.is-on { color: var(--primary-text); border-bottom-color: var(--primary, #4a8cff); font-weight: 600; }
 .nt-tabs__panel { min-width: 0; }
 .nt-tabs .nt-sec { border-top: 0; padding-top: 0; }
+
+/* 【库】条目弹窗顶部的「本战役笔记 · 相关」条 */
+.nt-strip { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); padding: 2px 8px 6px; margin: 6px 0; }
+.nt-strip__bar { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; border: 0; background: transparent; color: inherit; cursor: pointer; text-align: left; }
+.nt-strip__go { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; color: var(--primary-text); font-size: var(--fs-xs); }
+.nt-dlg__tag { display: inline-block; padding: 0 8px; border-radius: 999px; background: var(--bg-sunk); font-size: var(--fs-xs); margin-left: 4px; }
+.nt-dlg__secretnote { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: var(--fs-xs); color: var(--text2); }

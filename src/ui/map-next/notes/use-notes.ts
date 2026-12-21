@@ -29,7 +29,8 @@ export function useNotesUi() {
   const noteName = (id: string): string | null => map.noteById.get(id)?.name ?? null
 
   function entryView(set: string, prop: string, hash: string): EntryView {
-    const key = `${set}|${prop}|${hash}`
+    // 资料库装 / 卸 / 换了（代数变了）：之前「未安装」「读取中」的结论作废，重装后药丸按原身份自动恢复，不按同名认领
+    const key = `${app.svc().backend.library.service.generation}|${set}|${prop}|${hash}`
     const hit = entryCache.get(key)
     if (hit) return hit
     entryCache.set(key, 'pending')

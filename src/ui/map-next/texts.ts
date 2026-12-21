@@ -35,7 +35,7 @@ export const TOOL_HEX_GRID = '当前是六边形网格，暂不支持在此校�
 export const SNAP_NEED_GRID = '当前地图未校准网格，无法开启吸附'
 export const DROP_STROKE = '已放弃未完成的绘制'
 export const DROP_GRID = '已放弃未应用的网格调整'
-export const deletedText = (name: string, withNotes: boolean): string => (withNotes ? `已删除「${name}」（关联笔记已保留在笔记库）` : `已删除「${name}」`)
+export const deletedText = (name: string, withNotes: boolean): string => (withNotes ? `已删除「${name}」· 它挂的笔记还在笔记目录里` : `已删除「${name}」`)
 
 /** T4 底栏出错文案前的字段名（「整图列数：请输入 1 到 500 之间的数字」）。 */
 export const ERR_LABEL = { cols: '整图列数', rows: '整图行数', size: '每格 px', shiftX: '偏移 X', shiftY: '偏移 Y', distance: '每格距离', units: '单位' } as const
