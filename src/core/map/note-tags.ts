@@ -67,3 +67,24 @@ export function mapLinks<T>(entries: T, fn: (t: TrpgTarget) => TrpgTarget | unde
   }
   return walk(entries) as T
 }
+
+// ───── 限知时把指向「看不见的笔记 / 页」的链接整个去掉（连显示字一起，不留名称、不留目标） ─────
+/** hide(目标) = true 的 {@link …|trpg:…} 整段去掉；其余原样；没有变化交回同一个对象。 */
+export function dropLinks<T>(entries: T, hide: (t: TrpgTarget) => boolean): T {
+  const text = (s: string): string => (s.includes('{@link ') ? s.replace(LINK, (all, _label: string, target: string) => { const t = parseTarget(target); return t && hide(t) ? '' : all }) : s)
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return text(v)
+    if (Array.isArray(v)) { let out: unknown[] | null = null; v.forEach((x, i) => { const n = walk(x); if (n !== x) (out ??= [...v])[i] = n }); return out ?? v }
+    if (isObject(v)) { let out: Row | null = null; for (const [k, x] of Object.entries(v)) { const n = walk(x); if (n !== x) (out ??= { ...v })[k] = n } return out ?? v }
+    return v
+  }
+  return walk(entries) as T
+}
+/** FVTT HTML 里指向日志（篇 / 页）的内容链接：@UUID[JournalEntry.篇(.JournalEntryPage.页)]{字}、@JournalEntry[篇]{字}、<a data-uuid="JournalEntry.…">字</a>。hide 返回 true 的整段去掉。 */
+export function dropHtmlNoteLinks(html: string, hide: (note: string, page?: string) => boolean): string {
+  const h = (note: string, page?: string): boolean => hide(note, page)
+  return html
+    .replace(/<a\b[^>]*\bdata-uuid\s*=\s*["']JournalEntry\.([A-Za-z0-9]+)(?:\.JournalEntryPage\.([A-Za-z0-9]+))?["'][^>]*>[\s\S]*?<\/a>/gi, (all, n: string, p?: string) => (h(n, p) ? '' : all))
+    .replace(/@UUID\[JournalEntry\.([A-Za-z0-9]+)(?:\.JournalEntryPage\.([A-Za-z0-9]+))?\](?:\{[^}]*\})?/g, (all, n: string, p?: string) => (h(n, p) ? '' : all))
+    .replace(/@JournalEntry\[([A-Za-z0-9]+)\](?:\{[^}]*\})?/g, (all, n: string) => (h(n) ? '' : all))
+}

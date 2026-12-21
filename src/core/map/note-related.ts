@@ -51,7 +51,7 @@ export function relatedOf(holder: string, ctx: RelCtx): RelItem[] {
     const n = parseKey(c.target)
     if (!n || n.kind !== 'note') continue
     // 直接挂接的整篇 / 指定页：只展开一层明确的引用；引用另一篇笔记只到那篇
-    const pages = n.page ? [pageKey(n.note, n.page)] : [...ctx.index.links.keys()].filter((k) => { const p = parseKey(k); return p?.kind === 'page' && p.note === n.note })
+    const pages = n.page ? [pageKey(n.note, n.page)] : ctx.index.pagesOf(n.note)
     for (const pk of pages) {
       const p = parseKey(pk)
       if (!p || p.kind !== 'page' || !ctx.pageVisible(p.note, p.page)) continue

@@ -34,6 +34,8 @@ export const noteKey = (note: string, page?: string): string => JSON.stringify([
 export class NoteIndex {
   readonly links = new Map<string, Connection[]>()
   readonly backlinks = new Map<string, Connection[]>()
+  /** 笔记 → 它有出边的页的来源键（不用每次翻全部来源去找一篇笔记的页）。 */
+  private readonly byNote = new Map<string, Set<string>>()
   /** 目标是否存在：由调用方给（场景 / 要素 / 笔记页 / 人物 / 条目各自知道）；不存在的目标 = 失联，不删边。 */
   constructor(private exists: (target: string) => boolean = () => true) {}
 
@@ -49,8 +51,11 @@ export class NoteIndex {
     for (const c of next) {
       const o = this.links.get(c.source); if (o) o.push(c); else this.links.set(c.source, [c])
       const a = this.backlinks.get(c.target); if (a) a.push(c); else this.backlinks.set(c.target, [c])
+      if (c.at) { const set = this.byNote.get(c.at.note) ?? new Set<string>(); set.add(c.source); this.byNote.set(c.at.note, set) }
     }
   }
+  /** 一篇笔记里有出边的页（页来源键）。 */
+  pagesOf(note: string): string[] { return [...(this.byNote.get(note) ?? [])] }
   /** 贡献没了：只撤它自己的边（按边对象本身认，不动同一来源的别份贡献）。 */
   remove(part: string): void {
     const old = this.parts.get(part)
@@ -60,7 +65,7 @@ export class NoteIndex {
       const rest = (this.backlinks.get(c.target) ?? []).filter((x) => !mine.has(x))
       if (rest.length) this.backlinks.set(c.target, rest); else this.backlinks.delete(c.target)
       const out = (this.links.get(c.source) ?? []).filter((x) => !mine.has(x))
-      if (out.length) this.links.set(c.source, out); else this.links.delete(c.source)
+      if (out.length) this.links.set(c.source, out); else { this.links.delete(c.source); if (c.at) { const set = this.byNote.get(c.at.note); set?.delete(c.source); if (set && !set.size) this.byNote.delete(c.at.note) } }
     }
     this.parts.delete(part)
   }
@@ -132,53 +137,86 @@ export function extensionConnections(block: Row): Map<string, Connection[]> {
 
 /**
  * 和存档同步：每份来源（页、要素、场景、来源对象、扩展持有者）和上一次同一个对象比，没换（引用相同）的不重算，
- * 换了的重新算出边并替换，没了的撤掉。parses = 实际重算的来源个数（测试用来证明改一页不会全量重扫）。
+ * 换了的重新算出边并替换，没了的撤掉。parses = 实际重算的来源个数；visits = 实际翻看过的叶子个数（页、要素、场景…）。
+ * 逐层记「容器」的引用（整个 journal 数组、每篇的页数组、整个 layers 数组、每层的要素数组、scenes 数组）：容器没换就整个跳过，不进去数。
+ * 测试用这两个数证明：改一页不会把全部要素和页重新翻一遍。
  */
 export class NoteIndexSync {
   readonly index: NoteIndex
   parses = 0
+  visits = 0
   private seen = new Map<string, unknown>()
+  private memo = new Map<string, { stamp: unknown; parts: string[]; kids: string[] }>()
   constructor(exists?: (target: string) => boolean) { this.index = new NoteIndex(exists) }
 
-  /** layers 给了就用它读要素的原生挂接（包含已读出的来源图层，带来源对象的修改）；不给 = 用 block.layers。 */
+  /** layers 给了就用它读来源图层（block.layers 里没有的图层，带来源对象的修改）；普通图层仍按存档里的引用逐层跳过。 */
   sync(block: Row, layers?: ReadonlyArray<{ id: string; features: ReadonlyArray<{ id: string; properties: Row }> }>): void {
-    const live = new Set<string>()
-    const upd = (source: string, stamp: unknown, make: () => Connection[]): void => {
+    const live = new Set<string>(), liveMemo = new Set<string>()
+    const upd = (source: string, stamp: unknown, make: () => Connection[]): string => {
       live.add(source)
-      if (this.seen.get(source) === stamp) return
-      this.seen.set(source, stamp)
-      this.parses++
-      this.index.set(source, make())
+      this.visits++
+      if (this.seen.get(source) !== stamp) { this.seen.set(source, stamp); this.parses++; this.index.set(source, make()) }
+      return source
+    }
+    const touch = (key: string): void => { liveMemo.add(key); this.memo.get(key)?.kids.forEach(touch) }
+    type Group = (key: string, stamp: unknown, walk: (kid: Group) => string[]) => string[]
+    const group: Group = (key, stamp, walk) => {
+      const hit = this.memo.get(key)
+      if (hit && hit.stamp === stamp) { touch(key); for (const p of hit.parts) live.add(p); return hit.parts }
+      liveMemo.add(key)
+      const kids: string[] = []
+      const kid: Group = (k, st, w) => { kids.push(k); return group(k, st, w) }
+      const parts = walk(kid)
+      this.memo.set(key, { stamp, parts, kids })
+      return parts
     }
     const arr = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(isObject) as Row[] : [])
-    for (const n of arr(block.journal)) {
+    const rawLayers = Array.isArray(block.layers) ? block.layers : []
+    group('journal', block.journal, (kid) => arr(block.journal).flatMap((n) => {
       const id = String(n._id ?? '')
-      for (const p of arr(n.pages)) {
+      return kid(`j|${id}`, n.pages, () => arr(n.pages).flatMap((p) => {
         const pid = String(p._id ?? '')
-        if (!id || !pid) continue
+        if (!id || !pid) return []
         const f = isObject(p.flags) && isObject(p.flags[MAP_FLAG]) ? p.flags[MAP_FLAG] as Row : {}
-        upd(`p|${pageKey(id, pid)}`, p, () => pageConnections(id, pid, f.entries))
+        return [upd(`p|${pageKey(id, pid)}`, p, () => pageConnections(id, pid, f.entries))]
+      }))
+    }))
+    group('layers', rawLayers, (kid) => arr(rawLayers).flatMap((l) => {
+      const layer = String(l.id ?? '')
+      const feats = isObject(l.data) ? l.data.features : undefined
+      return kid(`l|${layer}`, feats, () => arr(feats).flatMap((f) => {
+        const fid = String(f.id ?? '')
+        if (!layer || !fid) return []
+        const holder: HolderRef = { kind: 'feature', layer, feature: fid }
+        const props = (isObject(f.properties) ? f.properties : undefined) as Row | undefined
+        return [upd(`n|${refKey(holder)}`, props ?? f, () => nativeConnections(holder, props))]
+      }))
+    }))
+    if (layers) {
+      const ordinary = new Set(arr(rawLayers).map((l) => String(l.id ?? '')))
+      // 来源图层（存档里没有这个图层，来自来源记录）：带着对原对象的修改，只能从读出来的图层里取
+      for (const l of layers) {
+        if (ordinary.has(l.id)) continue
+        group(`s|${l.id}`, l.features, () => l.features.map((f) => { const holder: HolderRef = { kind: 'feature', layer: l.id, feature: f.id }; return upd(`n|${refKey(holder)}`, f.properties, () => nativeConnections(holder, f.properties as Row | undefined)) }))
       }
     }
-    const featureSets = layers
-      ? layers.map((l) => ({ layer: l.id, feats: l.features.map((f) => ({ id: f.id, props: f.properties as Row | undefined, stamp: f.properties as unknown })) }))
-      : arr(block.layers).map((l) => ({ layer: String(l.id ?? ''), feats: (isObject(l.data) ? arr(l.data.features) : []).map((f) => ({ id: String(f.id ?? ''), props: (isObject(f.properties) ? f.properties : undefined) as Row | undefined, stamp: (isObject(f.properties) ? f.properties : f) as unknown })) }))
-    for (const set of featureSets) {
-      for (const f of set.feats) {
-        if (!set.layer || !f.id) continue
-        const holder: HolderRef = { kind: 'feature', layer: set.layer, feature: f.id }
-        upd(`n|${refKey(holder)}`, f.stamp, () => nativeConnections(holder, f.props))
-      }
-    }
-    for (const s of arr(block.scenes)) {
+    group('scenes', block.scenes, () => arr(block.scenes).flatMap((s) => {
       const id = String(s._id ?? '')
-      if (!id) continue
+      if (!id) return []
       const flags = isObject(s.flags) && isObject(s.flags[MAP_FLAG]) ? s.flags[MAP_FLAG] as Row : {}
       const holder: HolderRef = { kind: 'scene', scene: id }
       const ref = typeof s.journal === 'string' && s.journal ? { note: s.journal, page: typeof s.journalEntryPage === 'string' && s.journalEntryPage ? s.journalEntryPage : undefined } : null
-      upd(`n|${refKey(holder)}`, s, () => nativeConnections(holder, flags, ref))
+      return [upd(`n|${refKey(holder)}`, s, () => nativeConnections(holder, flags, ref))]
+    }))
+    // 扩展挂接 / 手动关联：两个数组都没换就沿用上次分好的持有者分组
+    if (!this.extRef || this.extRef[0] !== block.noteLinks || this.extRef[1] !== block.relLinks) {
+      this.extRef = [block.noteLinks, block.relLinks]
+      this.extParts = [...extensionConnections(block)].map(([source, conns]) => ({ source, conns }))
     }
-    for (const [source, conns] of extensionConnections(block)) upd(`x|${source}`, JSON.stringify(conns), () => conns)
+    for (const { source, conns } of this.extParts) upd(`x|${source}`, JSON.stringify(conns), () => conns)
     for (const part of [...this.seen.keys()]) if (!live.has(part)) { this.seen.delete(part); this.index.remove(part) }
+    for (const k of [...this.memo.keys()]) if (!liveMemo.has(k)) this.memo.delete(k)
   }
+  private extRef: readonly [unknown, unknown] | null = null
+  private extParts: Array<{ source: string; conns: Connection[] }> = []
 }

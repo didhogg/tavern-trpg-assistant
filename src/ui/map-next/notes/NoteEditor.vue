@@ -16,6 +16,8 @@ const props = defineProps<{
   /** 阅读态也能勾清单（有写权才给；右栏预览、只读窗口不给）。 */
   canCheck?: boolean
   placeholder?: string
+  /** 这个编辑器是给哪一页开的（笔记编号 + 页编号）：写入时原样带回，不看写入那一刻界面停在哪一页。 */
+  scope?: string
   /** `@` 和斜杠菜单里的链接候选（按输入的字搜；父级已按视角过滤）。 */
   candidates?: (query: string) => LinkCandidate[]
   /** 斜杠菜单里额外的项（图片、附件、打开完整选择页…），由父级给。 */
@@ -25,7 +27,8 @@ const props = defineProps<{
   /** 正文里的图（trpg-asset/…）换成能显示的地址。 */
   resolveImage?: (src: string) => Promise<string | null>
 }>()
-const emit = defineEmits<{ 'update:modelValue': [entries: unknown[]]; pill: [raw: string]; busy: [saving: boolean] }>()
+const emit = defineEmits<{ 'update:modelValue': [entries: unknown[], scope: string]; pill: [raw: string]; busy: [saving: boolean] }>()
+const scopeAtMount = props.scope ?? ''
 
 const menu = ref<SuggestState | null>(null)
 const picker = ref<HTMLInputElement | null>(null)
@@ -80,7 +83,7 @@ function save(): void {
   const text = JSON.stringify(next)
   if (text === shown.value) return
   shown.value = text
-  emit('update:modelValue', next)
+  emit('update:modelValue', next, scopeAtMount)
 }
 function schedule(): void { clearTimeout(timer); emit('busy', true); timer = setTimeout(() => { if (composing) { schedule(); return } save(); emit('busy', false) }, 500) }
 /** 立即写（切页、跳转、关闭、搬页前）：把还没写的最后一次输入提交。 */

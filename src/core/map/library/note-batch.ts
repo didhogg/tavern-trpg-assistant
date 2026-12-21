@@ -37,14 +37,19 @@ function mergeable(copies: readonly Doc[], kind: 'note' | 'folder'): boolean {
 export function planNotes(items: readonly BaseDocs[], newId: () => string): NotePlan {
   const conflicts = new Set<string>()
   const presets = items.map(() => ({ notes: new Map<string, string>(), folders: new Map<string, string>() }))
+  // 同一张图在一批里放了几份 = 几份各自独立的副本：内容相同不代表是「同一份」，各份之间不共用笔记。
+  // 只有不同的图之间共用的笔记才合并；同一张图的第 k 份只和别的图的第 k 份合并（按「第几份」分开建表）。
+  const seen = new Map<string, number>()
+  const copyNo = items.map((d) => { const k = idOf(d.scene); const n = seen.get(k) ?? 0; seen.set(k, n + 1); return n })
   const run = (kind: 'note' | 'folder'): void => {
     const groups = new Map<string, Array<{ at: number; doc: Doc }>>()
-    items.forEach((d, at) => { for (const doc of kind === 'note' ? d.notes : d.nfolders) { const k = idOf(doc); if (k) groups.set(k, [...(groups.get(k) ?? []), { at, doc }]) } })
-    for (const [old, copies] of groups) {
+    items.forEach((d, at) => { for (const doc of kind === 'note' ? d.notes : d.nfolders) { const k = idOf(doc); if (k) { const g = `${copyNo[at]}|${k}`; groups.set(g, [...(groups.get(g) ?? []), { at, doc }]) } } })
+    for (const [gk, copies] of groups) {
+      const old = gk.slice(gk.indexOf('|') + 1)
       // 笔记的文件夹没能合并时，笔记也各留各的（文件夹不同 = 不是同一份快照）
-      const folderOk = kind === 'folder' || copies.every((c) => !c.doc.folder || folderMerged.get(String(c.doc.folder)) !== false)
+      const folderOk = kind === 'folder' || copies.every((c) => !c.doc.folder || folderMerged.get(`${copyNo[c.at]}|${String(c.doc.folder)}`) !== false)
       const ok = folderOk && mergeable(copies.map((c) => c.doc), kind)
-      if (kind === 'folder') folderMerged.set(old, ok)
+      if (kind === 'folder') folderMerged.set(gk, ok)
       if (!ok) conflicts.add(old)
       const shared = ok ? newId() : null
       for (const c of copies) (kind === 'note' ? presets[c.at]!.notes : presets[c.at]!.folders).set(old, shared ?? newId())

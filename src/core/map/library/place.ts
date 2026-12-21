@@ -5,7 +5,8 @@
 import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
-import { rekeyLayerRefs } from '../feature-keys'
+import { rekeyLayerRefs, rekeyRefs, type KeyPair } from '../feature-keys'
+import { readRelLinks, remapRelLinks } from '../note-links'
 import { clonePlain, finishInstance, instanceOf, type PrefixPair } from './docs'
 import { planNotes, type NotePlan } from './note-batch'
 
@@ -21,7 +22,12 @@ export function planFor(items: readonly PlaceItem[], newId: () => string): { pre
   return { presets: new Map(items.map((it, k) => [it, plan.presets[k]!])), conflicts: plan.conflicts }
 }
 export interface PlaceItem { map: string; version: string; docs: BaseDocs }
-export interface PlaceTarget { /** 本战役的地图集编号。 */ atlas: string; /** 落点上级地图（本战役编号）；null = 集顶层。 */ parent: string | null }
+export interface PlaceTarget {
+  /** 本战役的地图集编号。 */ atlas: string
+  /** 整批一起处理时，每一件各自落到哪个集（不给 = 都落 atlas）。跨集的关系在整批里一次换号，不再按集拆批各换各的。 */
+  atlasOf?: (it: PlaceItem) => string
+  /** 落点上级地图（本战役编号）；null = 集顶层。 */ parent: string | null
+}
 /** 落点同一集、同一上级下已有的图（查重名用）。 */
 export interface Sibling { name: string; atlas: string | null; parent: string | null }
 export interface Placed { from: { map: string; version: string }; docs: BaseDocs }
@@ -48,27 +54,39 @@ export function placeCopies(items: readonly PlaceItem[], target: PlaceTarget, ex
   // 同一张图在这一批里放了几份时，旧编号分不清指哪份，只按各自这份内部换）
   const owners = new Map<string, number[]>()
   made.forEach((c, n) => c.it.docs.layers.forEach((l) => owners.set(String(l.id), [...(owners.get(String(l.id)) ?? []), n])))
+  // 场景的新旧编号对照（整批；同一张图在一批里放了几份时分不清指哪份，不跨图换）
+  const sceneOwners = new Map<string, number[]>()
+  made.forEach((c, n) => { const k = String(c.it.docs.scene._id ?? c.it.map); sceneOwners.set(k, [...(sceneOwners.get(k) ?? []), n]) })
+  const scenes = new Map<string, string>()
+  made.forEach((c) => { const old = String(c.it.docs.scene._id ?? c.it.map); if (sceneOwners.get(old)!.length === 1) scenes.set(old, String(c.docs.scene._id)) })
+  const scenePairs: KeyPair[] = [...scenes].map(([a, b]) => [`scene:${a}`, `scene:${b}`])
   const copies = made.map((c, n) => {
     const ids = new Map<string, string>()
     const add = (k: number): void => made[k]!.it.docs.layers.forEach((l, i) => { const old = String(l.id), nid = String(made[k]!.docs.layers[i]?.id ?? ''); if (nid && nid !== old) ids.set(old, nid) })
     made.forEach((_m, k) => { if (k !== n && made[k]!.it.docs.layers.every((l) => owners.get(String(l.id))!.length === 1)) add(k) })
     add(n) // 这份自己的图层最后加，同编号时以自己的为准
-    return ids.size ? { it: c.it, docs: rekeyLayerRefs(c.docs, ids) as BaseDocs } : c
+    const keyed = rekeyRefs(ids.size ? rekeyLayerRefs(c.docs, ids) as BaseDocs : c.docs, scenePairs)
+    const rels = keyed.links?.rels.length ? { ...keyed, links: { notes: keyed.links.notes, rels: remapRelLinks(readRelLinks(keyed.links.rels), { scenes, layers: ids }) as unknown as Doc[] } } : keyed
+    return rels === c.docs ? c : { it: c.it, docs: rels as BaseDocs }
   })
   const renamed = new Map(copies.map((c) => [String(c.it.docs.scene._id ?? c.it.map), String(c.docs.scene._id)]))
   const taken = new Map<string, Set<string>>()
   const key = (atlas: string | null, parent: string | null): string => `${atlas ?? ''}|${parent ?? ''}`
   for (const s of existing) { const k = key(s.atlas, s.parent); taken.set(k, (taken.get(k) ?? new Set()).add(s.name.trim())) }
+  const atlasOf = (it: PlaceItem): string => target.atlasOf?.(it) ?? target.atlas
+  const atlasByOld = new Map(copies.map((c) => [String(c.it.docs.scene._id ?? c.it.map), atlasOf(c.it)]))
   return copies.map(({ it, docs }) => {
     const oldParent = flagsOf(it.docs.scene).parent
-    const parent = typeof oldParent === 'string' && renamed.has(oldParent) ? renamed.get(oldParent)! : target.parent
+    const atlas = atlasOf(it)
+    // 上级在这一批里、而且落在同一个集里才跟着换；上级落在别的集 = 放到落点上级（图和上级必须同集）
+    const parent = typeof oldParent === 'string' && renamed.has(oldParent) && atlasByOld.get(oldParent) === atlas ? renamed.get(oldParent)! : target.parent
     const { parent: _p, ...pf } = flagsOf(docs.scene)
-    const k = key(target.atlas, parent)
+    const k = key(atlas, parent)
     const set = taken.get(k) ?? new Set<string>()
     const name = uniqueName(String(docs.scene.name ?? '').trim() || '新地图', set)
     set.add(name); taken.set(k, set)
     const flags = isObject(docs.scene.flags) ? docs.scene.flags : {}
-    const scene = { ...docs.scene, name, folder: target.atlas, flags: { ...flags, [MAP_FLAG]: { ...pf, ...(parent ? { parent } : {}) } } }
+    const scene = { ...docs.scene, name, folder: atlas, flags: { ...flags, [MAP_FLAG]: { ...pf, ...(parent ? { parent } : {}) } } }
     return { from: { map: it.map, version: it.version }, docs: { ...docs, scene } }
   })
 }

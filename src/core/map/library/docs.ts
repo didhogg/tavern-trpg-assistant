@@ -62,7 +62,8 @@ export function docsOfMap(block: Doc, sceneId: string): BaseDocs | null {
   const notes: Doc[] = []
   for (const n of list(block, 'journal')) {
     const id = idOf(n)
-    const hold: Hold | undefined = layerIds.has(originLayer(n) ?? '') ? 'whole' : holds.get(id)
+    // 来源笔记（origin 指向这张图的图层）没有任何明确挂接时随图整篇走；已有明确挂接（主笔记槽 / 指定页 / 图钉 / 扩展挂接）就按挂接的范围，origin 不自动扩大
+    const hold: Hold | undefined = holds.get(id) ?? (layerIds.has(originLayer(n) ?? '') ? 'whole' : undefined)
     const cut = hold ? sliceNote(byId.get(id) ?? n, hold) : null
     if (cut) notes.push(cut)
   }

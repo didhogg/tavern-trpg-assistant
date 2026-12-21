@@ -87,7 +87,10 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     }
     // 笔记身份表在按地图集拆批之前对整批算一次：跨集共用的同一篇只会落成一份（规划 §4.1）
     const plan = planFor(picked, docId).presets
-    const placed0 = [...groups].flatMap(([atlas, group]) => placeCopies(group, { atlas, parent: target.parent ?? null }, existing, docId, plan))
+    // 整批一次处理（每件各自落到自己的集）：场景、普通图层、来源用途、对象身份的新旧对照在整批里建一次，跨集的关系才不会变成失联
+    const atlasFor = new Map<PlaceItem, string>()
+    for (const [atlas, group] of groups) for (const it of group) atlasFor.set(it, atlas)
+    const placed0 = placeCopies(picked, { atlas: '', atlasOf: (it) => atlasFor.get(it)!, parent: target.parent ?? null }, existing, docId, plan)
     // 指向这一批以外的裸旧编号不留（旧版本的包没有来源身份）：改成来源不明的 ext，永不碰巧认领本战役的对象
     const lands = externalizeLanded(placed0.map((c) => c.docs))
     const copies = placed0.map((c, i) => ({ ...c, docs: lands[i]! }))

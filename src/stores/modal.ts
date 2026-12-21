@@ -25,6 +25,8 @@ export interface ModalPage {
   guard?: () => boolean
   /** 页面离开栈（返回或关闭）时调用。 */
   onLeave?: () => void
+  /** 这一页要离开栈（‹ 返回、Esc、✕、遮罩、做完）之前问一下：返回 false = 还有没处理完的东西（例如这页没保存上），这次不离开。强制关闭（force）不问。 */
+  canLeave?: () => boolean
 }
 
 /**
@@ -97,6 +99,7 @@ export const useModalStore = defineStore('modal', () => {
 
   /** 返回上一页；已在第一页时关闭弹窗。 */
   function pop(): void {
+    if (stack.value[stack.value.length - 1]?.canLeave?.() === false) return
     if (stack.value.length <= 1) {
       clear()
       return
@@ -109,7 +112,7 @@ export const useModalStore = defineStore('modal', () => {
 
   /** 回到栈底页（保留第一页的状态）。 */
   function popToRoot(): void {
-    while (stack.value.length > 1) pop()
+    while (stack.value.length > 1) { const n = stack.value.length; pop(); if (stack.value.length === n) break } // 有页拦着不让走就停在那一页
   }
 
   /** 这一页做完了（保存 / 取消 / 选好）：是翻进来的页就回上一页，已是第一页就关掉弹窗。 */
@@ -122,6 +125,7 @@ export const useModalStore = defineStore('modal', () => {
   function close(force = false): boolean {
     if (!stack.value.length) return true
     if (!force && stack.value[0].guard && stack.value[0].guard() === false) return false
+    if (!force && stack.value.some((p) => p.canLeave?.() === false)) return false
     clear()
     return true
   }

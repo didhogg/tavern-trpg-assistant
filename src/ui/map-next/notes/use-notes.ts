@@ -48,7 +48,7 @@ export function useNotesUi() {
     index: map.noteIndex,
     pageVisible: (note, page) => !!map.visibleById.get(note)?.pages.some((p) => p.id === page),
     holderVisible: (key) => { const info = parseKey(key); return !!info && describe(info) !== null },
-    targetVisible: (key) => { const info = parseKey(key); if (!info) return false; if (info.kind === 'ext') return full.value || true; return describe(info) !== null || info.kind === 'entry' },
+    targetVisible: (key) => { const info = parseKey(key); if (!info) return false; if (info.kind === 'ext') return full.value; return describe(info) !== null || info.kind === 'entry' },
   }))
 
   /** @ / 斜杠菜单里的链接候选：笔记（和它的页）、地图、人物；都来自当前视角看得见的。 */

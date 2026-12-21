@@ -1,9 +1,9 @@
 // 搬页（P8-5E E3，规划 §1.4「搬页、拆分、并入」）：把一篇笔记的一页搬到另一篇里，所有指向这一页的东西按「原笔记编号 + 原页编号 → 新笔记编号 + 新页编号」一起改号，
 //   不按页号或名称猜：指定页挂接（map.noteLinks 的行）、地图的主笔记槽和地图笔记标记、各页正文里的 trpg:note 链接（按结构遍历，不改整份 JSON 文本）。
 //   整篇挂接留在原篇（不跟着页走）；目标篇上的整篇挂接从此包含这一页（确认窗要说明）。跨篇页编号撞了分配新页编号。
-//   原篇或原页本身受限 / 来源未明时，搬走的页带着「秘密」标记，不会因为搬进公开篇就自动公开。搬走最后一页：原篇留一页空白页。纯函数，一次提交。
+//   原页实际有效的访问受限（篇受限、页受限、来源未明）时，搬走的页带着「秘密」标记，不会因为搬进公开篇就自动公开。搬走最后一页：原篇留一页空白页。纯函数，一次提交。
 import { MAP_FLAG } from './data'
-import { entryAccess } from './note-visibility'
+import { pageAccess } from './note-visibility'
 import { mapLinks } from './note-tags'
 
 type Row = Record<string, unknown>
@@ -36,7 +36,8 @@ export function movePageIn(raw: Row, o: { from: string; page: string; to: string
   const taken = new Set(list(dst.pages).filter(isObject).map((p) => String((p as Row)._id ?? '')))
   let id = o.page
   while (taken.has(id)) id = o.newId()
-  const restricted = entryAccess(src) !== 'public'
+  // 实际有效的访问限制：篇、页（含导入原文件里页自己的无权 / 有限）取更严者；搬走后写成明确的秘密标记，不因搬进公开篇而公开
+  const restricted = pageAccess(src, mine) !== 'public'
   const sort = Math.max(0, ...list(dst.pages).map((p) => (isObject(p) ? Number(p.sort) || 0 : 0))) + 100
   const moved: Row = { ...(restricted ? withFlag(mine, { secret: true }) : mine), _id: id, sort }
   const left = pages.filter((p) => p !== mine)

@@ -4,7 +4,7 @@
 import { MAP_FLAG } from './data'
 import type { MapLayer } from './layers'
 import { readRefImages, type RefImage } from './ref-images'
-import { mapLinks } from './note-tags'
+import { mapLinks, dropLinks, dropHtmlNoteLinks } from './note-tags'
 import { entryAccess, pageAccess, visibleEntries, visibleHtml, type Sight } from './note-visibility'
 
 type Row = Record<string, unknown>
@@ -28,6 +28,8 @@ export interface NotePage {
   html: string | null
   /** 图片页的图（本机资产编号或网址）。 */
   src: string | null
+  /** 这一页现在读到的内容和存档里的原文完全一样（限知过滤没去掉任何东西 = 可以安全地单独改这一页；有去掉的就不能拿过滤后的内容覆盖原文）。 */
+  exact: boolean
 }
 export interface Note {
   id: string; name: string; folder: string | null; sort: number
@@ -65,7 +67,7 @@ function pageOf(p: unknown, i: number): NotePage | null {
   const entries = Array.isArray(f.entries) ? f.entries : null
   const text = object(p.text) ? p.text : null
   const html = text && typeof text.content === 'string' && text.content ? text.content : null
-  return { id: str(p._id) || `#${i}`, name: str(p.name), type: str(p.type) || 'text', entries, html, src: str(p.src) || null }
+  return { id: str(p._id) || `#${i}`, name: str(p.name), type: str(p.type) || 'text', entries, html, src: str(p.src) || null, exact: true }
 }
 
 /**
@@ -76,6 +78,24 @@ function pageOf(p: unknown, i: number): NotePage | null {
 export function readNotes(journal: unknown, opts: { sight?: Sight } = {}): Note[] {
   const limited = opts.sight === 'limited'
   const out: Note[] = []
+  // 限知：先算出「存在的篇 / 页」和「看得到的篇 / 页」，正文里指向存在却看不到的目标的链接整个去掉（不留名字、不留目标）
+  const seen = new Map<string, Set<string>>(), have = new Map<string, Set<string>>()
+  if (limited) {
+    for (const j of list(journal)) {
+      if (!object(j) || typeof j._id !== 'string' || !j._id) continue
+      const all = new Set<string>(), ok = new Set<string>()
+      list(j.pages).forEach((p, i) => { if (!object(p)) return; const id = str(p._id) || `#${i}`; all.add(id); if (pageAccess(j, p) === 'public') ok.add(id) })
+      have.set(j._id, all)
+      if (entryAccess(j) === 'public') seen.set(j._id, ok)
+    }
+  }
+  const hidden = (note: string, page?: string): boolean => {
+    const all = have.get(note)
+    if (!all) return false // 篇不存在（已删 / 在别处）：没有可泄露的名字，照旧显示成「找不到了」
+    const ok = seen.get(note)
+    if (!ok) return true
+    return page !== undefined && all.has(page) && !ok.has(page)
+  }
   for (const j of list(journal)) {
     if (!object(j) || typeof j._id !== 'string' || !j._id) continue
     if (limited && entryAccess(j) !== 'public') continue
@@ -84,7 +104,12 @@ export function readNotes(journal: unknown, opts: { sight?: Sight } = {}): Note[
     const ordered = rawPages.map((p, i) => ({ p, i, sort: Number((p as Row | undefined)?.sort) || 0 })).sort((a, b) => a.sort - b.sort || a.i - b.i)
       .filter((x) => !limited || (object(x.p) && pageAccess(j, x.p) === 'public'))
     const pages = ordered.map((x) => pageOf(x.p, x.i)).filter((p): p is NotePage => !!p)
-      .map((p) => (limited ? { ...p, entries: p.entries ? visibleEntries(p.entries) as unknown[] : null, html: p.html ? visibleHtml(p.html) : null } : p))
+      .map((p) => {
+        if (!limited) return p
+        const entries = p.entries ? dropLinks(visibleEntries(p.entries) as unknown[], (t) => t.kind === 'note' && hidden(t.note, t.page)) : null
+        const html = p.html ? dropHtmlNoteLinks(visibleHtml(p.html), hidden) : null
+        return { ...p, entries, html, exact: JSON.stringify(entries) === JSON.stringify(p.entries) && html === p.html }
+      })
     const first = ordered[0]?.p
     const links = new Map<string, { title: string; text?: string }>()
     if (object(first)) for (const l of list(flagsOf(first).links)) if (object(l) && typeof l.url === 'string' && /^https?:\/\//i.test(l.url)) links.set(l.url, { title: str(l.title) || l.url, ...(str(l.text) ? { text: str(l.text) } : {}) })
