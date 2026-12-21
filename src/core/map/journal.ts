@@ -141,9 +141,9 @@ export function readNoteFolders(folders: unknown): NoteFolder[] {
 }
 
 /** 一条新笔记的原样数据（官方字段 + 插件 flags；写进存档前交官方 JournalEntry 类洗）。 */
-export function newNoteData(id: string, pageId: string, name: string, opts: { folder?: string | null; entries?: unknown[]; flags?: Row } = {}): Row {
+export function newNoteData(id: string, pageId: string, name: string, opts: { folder?: string | null; entries?: unknown[]; flags?: Row; sort?: number } = {}): Row {
   return {
-    _id: id, name, folder: opts.folder ?? null,
+    _id: id, name, folder: opts.folder ?? null, ...(opts.sort !== undefined ? { sort: opts.sort } : {}),
     flags: { [MAP_FLAG]: { manual: true, ...(opts.flags ?? {}) } },
     pages: [{ _id: pageId, name, type: 'text', sort: 0, flags: { [MAP_FLAG]: { entries: opts.entries ?? [''] } } }],
   }

@@ -121,6 +121,7 @@ function settle(): boolean {
   toast.push('error', '这一页还没保存上：请先点「重试」，或「放弃本次修改」', { ms: 4000 })
   return false
 }
+function toggleEdit(): void { if (settle()) editing.value = !editing.value }
 async function goPage(id: string): Promise<void> { if (!settle()) return; wanted.value = ''; pinKey.value = null; pageId.value = id; await nextTick() }
 const root = ref<HTMLElement | null>(null)
 /** 「去原文」：滚到正文里写着这个目标的药丸并闪一下。 */
@@ -413,7 +414,7 @@ void refKey; void markRaw; void shallowRef
         <input v-if="editing && canWrite" v-model="nameDraft" class="nt-dlg__name" maxlength="80" aria-label="笔记名" data-testid="note-name-input" @blur="commitName" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()" />
         <strong v-else class="nt-dlg__title" :title="note.name" data-testid="note-title">{{ note.name }}</strong>
         <span class="nt-dlg__save" :data-state="status" role="status" data-testid="note-save-state">{{ status === 'failed' ? '没保存上' : status === 'busy' ? '保存中…' : '已保存' }}</span>
-        <button class="trpg-btn trpg-btn--small" :class="editing ? 'trpg-btn--primary' : ''" type="button" :disabled="!canWrite" :title="canWrite ? '' : whyNot" data-testid="note-edit-toggle" @click="if (settle()) editing = !editing">{{ editing ? '完成' : '编辑' }}</button>
+        <button class="trpg-btn trpg-btn--small" :class="editing ? 'trpg-btn--primary' : ''" type="button" :disabled="!canWrite" :title="canWrite ? '' : whyNot" data-testid="note-edit-toggle" @click="toggleEdit">{{ editing ? '完成' : '编辑' }}</button>
         <MoreMenu v-if="!draftOn" label="更多" :items="menu" testid="note-more" @select="onMenu" />
         <input ref="importEl" type="file" accept=".json,application/json" hidden data-testid="note-import-file" @change="onImportFile" />
       </div>

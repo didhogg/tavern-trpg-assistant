@@ -68,6 +68,7 @@ function onCloseAutoFocus(event: Event): void {
           :class="{ 'trpg-dropdown__item--danger': item.danger }"
           :disabled="item.disabled"
           :data-soon="item.tag ? 'true' : undefined"
+          :data-testid="testid ? `${testid}-${item.key}` : undefined"
           @select="$emit('select', item.key)"
         >
           <span class="trpg-dropdown__label"><Icon v-if="item.icon" :name="item.icon" :size="15" />{{ item.label }}</span>

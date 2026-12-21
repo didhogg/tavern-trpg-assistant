@@ -158,7 +158,9 @@ export function useMapNotes(d: MapNotesDeps) {
     // 官方 JournalEntry 要有名字：没给 = 地点名 / 「新笔记」（界面上全选好，直接打字就换掉）
     const name = input.name?.trim() || (hit ? featureName(hit.layer, hit.feature) : '新笔记')
     const at = d.context?.()
-    const entry = await d.kernelJournal(newNoteData(id, docId(), name, { folder: input.folder ?? null, ...(input.entries ? { entries: input.entries } : {}) }))
+    // 新笔记排在同一个文件夹的最后（手动顺序 = 建的先后）
+    const sort = Math.max(0, ...notes.value.filter((n) => (n.folder ?? null) === (input.folder ?? null)).map((n) => n.sort)) + 100
+    const entry = await d.kernelJournal(newNoteData(id, docId(), name, { folder: input.folder ?? null, sort, ...(input.entries ? { entries: input.entries } : {}) }))
     stillHere(at)
     guard()
     d.write((map) => {
@@ -326,7 +328,8 @@ export function useMapNotes(d: MapNotesDeps) {
     return () => {
       guard(); stillHere(where)
       const now = pickTouched()
-      if (TOUCHED.some((k) => now[k] !== after[k])) throw new Error('这之后又有别的改动，不能整体撤销了')
+      // 引用相同最快；组合层重算过（内容没变、引用换了）就按内容比：只有这几项真的又被改过才不撤销，不覆盖别处的改动
+      if (TOUCHED.some((k) => now[k] !== after[k] && JSON.stringify(now[k]) !== JSON.stringify(after[k]))) throw new Error('这之后又有别的改动，不能整体撤销了')
       d.write((map) => { const b = blockForWrite(map); const next: Row = { ...b }; for (const k of TOUCHED) if (before[k] === undefined) delete next[k]; else next[k] = before[k]; return next })
     }
   }

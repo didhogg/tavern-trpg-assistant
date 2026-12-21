@@ -16,6 +16,9 @@ export interface ScenePinsLayer {
   destroy(): void
 }
 
+/** 刚拖完图钉（松手后 400 毫秒内）：浏览器会补一个 click，画布不能把它当成「点了空白」去取消选中。 */
+let lastPinDrag = 0
+export const pinDragJustEnded = (): boolean => Date.now() - lastPinDrag < 400
 export function attachScenePins(lf: L.Map, pins: readonly ScenePin[], o: ScenePinsOpts): ScenePinsLayer {
   const group = L.layerGroup().addTo(lf)
   const marks = new Map<string, { m: L.Marker; pin: ScenePin }>()
@@ -31,13 +34,14 @@ export function attachScenePins(lf: L.Map, pins: readonly ScenePin[], o: ScenePi
       const m = L.marker([-p.y, p.x], { icon: icon(p, p.id === selected), draggable: false, keyboard: true, title: p.name, riseOnHover: true })
       m.on('click', (e) => { L.DomEvent.stopPropagation(e); o.onSelect(p.id) })
       m.on('dragend', async () => {
+        lastPinDrag = Date.now()
         const ll = m.getLatLng()
         const ok = await o.onMove(p.id, { x: Math.round(ll.lng), y: Math.round(-ll.lat) })
         if (ok === false) { const now = marks.get(p.id)?.pin; if (now) m.setLatLng([-now.y, now.x]) }
       })
       m.addTo(group)
       const el = m.getElement()
-      if (el) { el.dataset.pin = p.id; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `笔记图钉：${p.name}`) }
+      if (el) { el.dataset.pin = p.id; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `笔记图钉：${p.name}`); L.DomEvent.disableClickPropagation(el) } // 点图钉、拖图钉都不当成「点了画布空白」
       marks.set(p.id, { m, pin: p })
     }
     apply()

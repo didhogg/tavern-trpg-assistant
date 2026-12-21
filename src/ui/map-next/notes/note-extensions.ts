@@ -160,7 +160,7 @@ export interface SuggestHooks {
 function suggest(char: '/' | '@', name: string, hooks: SuggestHooks, editor: import('@tiptap/core').Editor): ReturnType<typeof Suggestion> {
   let state: SuggestState | null = null
   const opts: SuggestionOptions<SuggestItem> = {
-    editor, char, pluginKey: new PluginKey(name), startOfLine: char === '/', allowedPrefixes: char === '/' ? null : [' ', '\n'],
+    editor, char, pluginKey: new PluginKey(name), startOfLine: char === '/', allowedPrefixes: char === '/' ? null : [' ', '\n', '\u00a0'],
     // 中文输入法组词期间不抢回车和方向键（组词中 keydown 的 isComposing 为 true）
     items: ({ query }) => hooks.items(char, query, () => undefined),
     command: ({ editor: ed, range, props }) => { ed.chain().focus().deleteRange(range).run(); props.run() },

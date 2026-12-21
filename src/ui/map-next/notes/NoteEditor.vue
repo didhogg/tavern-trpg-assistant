@@ -111,7 +111,8 @@ function schedule(): void { clearTimeout(timer); emit('busy', true); timer = set
 function flush(): void { if (timer !== undefined) { save(); emit('busy', false) } }
 /** 在光标处放一个药丸 / 图片 / 一段字（插入菜单、链接选择页、素材选择器选好后调）。 */
 function insertPill(raw: string): void { editor.value?.chain().focus().insertContent({ type: 'tagPill', attrs: { raw } }).insertContent(' ').run() }
-function insertImage(src: string, title?: string): void { editor.value?.chain().focus().insertContent({ type: 'entryBlock', attrs: { data: imageEntry({ src, ...(title ? { title } : {}) }) } }).run() }
+/** 图片块后面跟一个空段落：光标落在新段落里，下一次插入不会把刚插的图片（被选中的块）换掉。 */
+function insertImage(src: string, title?: string): void { editor.value?.chain().focus().insertContent([{ type: 'entryBlock', attrs: { data: imageEntry({ src, ...(title ? { title } : {}) }) } }, { type: 'paragraph' }]).run() }
 function insertText(text: string): void { editor.value?.chain().focus().insertContent(text).run() }
 defineExpose({ flush, focus: () => editor.value?.commands.focus(), insertPill, insertImage, insertText })
 

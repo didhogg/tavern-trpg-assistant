@@ -112,7 +112,7 @@ function onAdd(k: string): void {
   if (k === 'lib') { add.fromLibrary(ctx(), { use: props.use, useAfter: true, inPicker: true, onSaved: (cards) => void useCards(cards) }); return }
   const input = document.createElement('input')
   if (k === 'file') {
-    input.type = 'file'; input.accept = 'image/*,video/*,.svg'
+    input.type = 'file'; if (def.accepts !== 'all') input.accept = 'image/*,video/*,.svg' // 附件用途收所有格式（PDF、文档、3D…）
     input.onchange = async () => {
       const f = input.files?.[0]
       if (!f) return

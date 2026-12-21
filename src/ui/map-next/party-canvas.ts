@@ -1,6 +1,7 @@
 // 画布上的「队伍与对象」层（设计 M4 第 2、3 条 + D26 1B 部分）：队伍图钉（可拖 / 放置磁吸）、附近半径参考圈、选中双环、右栏附近悬停脉冲、
 // 平时的单击选中 / 双击进子图 / 点空白取消选中。工具激活时只留图钉（半透明锁拖）和参考圈，输入全交给工具层。
 // 颜色、线宽全交给 CSS（类名 mn-*）；这里只管几何。坐标：场景像素 x 向右 y 向下；Leaflet 简单坐标系用 [-y, x]。
+import { pinDragJustEnded } from './scene-pins'
 import L from 'leaflet'
 import type { Geometry } from 'geojson'
 import { effectScope, watch, watchEffect } from 'vue'
@@ -182,6 +183,7 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
   // ───────── 输入：放置、单击选中、双击进子图 ─────────
   const touch = (e: L.LeafletMouseEvent): boolean => (e.originalEvent as PointerEvent).pointerType === 'touch'
   function onClick(e: L.LeafletMouseEvent): void {
+    if (pinDragJustEnded()) return // 刚拖完笔记图钉补出来的那下 click
     // 画布上有「点图放下」的引导（复制到其他地图的落点等）时，这一下只是落点，不当成选中对象 / 弹叠选卡
     if (tools.active || map.guide?.pick) return
     const p = pt(e.latlng), k = scale()
