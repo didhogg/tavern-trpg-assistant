@@ -164,6 +164,7 @@ function toggleSecret(which: 'note' | 'page'): void {
 function placePin(): void {
   const n = note.value, sc = map.current
   if (!n || !sc || !canWrite.value) return
+  if (map.placeBlocker) { toast.push('info', map.placeBlocker, { ms: 4000 }); return } // 放不了（还没有底图等）：说明原因，弹窗留着
   flush()
   const page = current.value && pageId.value !== REL ? current.value.id : null
   modal.close()
