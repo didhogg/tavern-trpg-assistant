@@ -1,0 +1,58 @@
+// 点药丸（P8-5E 设计 E04.3）：所有链接同一种药丸，点了去目标——笔记 / 页、人物、物品、地点、【库】条目、附件、网页、作者标签（{@creature …}）、骰式。
+//   目标没了 / 看不到 / 资料没装：说明一句，不报错、不乱跳；阅读态和编辑态同一套。
+import { useAppStore } from '../../../stores/app'
+import { useLibViewStore } from '../../../stores/libview'
+import { useLibraryDiceStore } from '../../../stores/library-dice'
+import { useMapStore } from '../../../stores/map'
+import { useToastStore } from '../../../stores/toast'
+import { splitInline } from '../../../library/inline-text'
+import { parseTarget } from '../../../core/map/note-tags'
+import { ASSET_PREFIX } from '../../../core/files/asset-ref'
+import { resolveTagOnce } from '../../libview/useTags'
+import { openEntry } from '../../libview/open'
+import { openTarget, parseAreaKey, type From } from './open-target'
+
+export function usePillClick(from: () => From | undefined) {
+  const toast = useToastStore()
+  return async function onPill(raw: string): Promise<void> {
+    const app = useAppStore(), map = useMapStore(), lib = useLibViewStore(), dice = useLibraryDiceStore()
+    const seg = splitInline(raw)[0]
+    if (!seg || seg.kind !== 'tag') return
+    const info = (m: string): void => void toast.push('info', m, { ms: 3500 })
+    if (seg.tag === 'link') {
+      const bar = seg.content.lastIndexOf('|')
+      const target = bar >= 0 ? seg.content.slice(bar + 1).trim() : ''
+      if (/^https?:\/\//i.test(target)) { window.open(target, '_blank', 'noopener,noreferrer'); return }
+      const t = parseTarget(target)
+      if (!t) { info('这个链接读不懂，原样保留着'); return }
+      if (t.kind === 'note') {
+        if (!map.visibleById.get(t.note)) { info('这篇笔记已经不在了，或者当前无法打开'); return }
+        openTarget({ kind: 'note', note: t.note, ...(t.page ? { page: t.page } : {}) }, from()); return
+      }
+      if (t.kind === 'person') { openTarget({ kind: 'actor', actor: t.person }, from()); return }
+      if (t.kind === 'item') { openTarget({ kind: 'item', actor: t.actor, item: t.item }, from()); return }
+      if (t.kind === 'entry') { openEntry({ set: t.set, prop: t.prop, hash: t.hash }, seg.content.slice(0, Math.max(0, bar))); return }
+      if (t.kind === 'file') {
+        const url = await app.svc().assets.url(`${ASSET_PREFIX}${t.file}`).catch(() => null)
+        if (url) window.open(url, '_blank', 'noopener,noreferrer'); else info('这个附件的文件读不到（可能没随包带来）')
+        return
+      }
+    }
+    if (seg.tag === 'area') {
+      const k = parseAreaKey(seg.content.split('|')[1] ?? '')
+      if (!k) { info('这个地点读不懂，原样保留着'); return }
+      openTarget(k, from()); return
+    }
+    // 作者标签（{@creature …}、{@dice …} 等）：问作者函数，认得是条目就打开、是骰式交给骰盘；认不出就只显示
+    const codeSet = lib.campaignLib?.codeSet
+    if (codeSet) {
+      try {
+        const r = await resolveTagOnce(app.svc(), codeSet, `@${seg.tag}`, seg.content)
+        if (r.kind === 'dice') { dice.open(r.entry, codeSet, {}); return }
+        if (r.kind === 'link' && r.target.located?.kind === 'entry') { openEntry({ set: r.target.located.set, prop: r.target.located.prop, hash: r.target.located.hash }, r.label); return }
+        if (r.kind === 'link') { info(`库里找不到「${r.label}」：可能它所在的书或包还没装`); return }
+      } catch (e) { console.warn('[trpg-assistant] 药丸解析失败', e) }
+    }
+    info('这个标签暂时只能显示，不能在这里打开')
+  }
+}

@@ -73,6 +73,8 @@ export type FlatRow =
   | { kind: 'item'; key: string; layerId: string; item: ItemRow; depth: 2 | 3; ind: number }
   | { kind: 'tiles'; key: string; open: boolean; on: boolean; count: number; missing: number; ind: number }
   | { kind: 'tile'; key: string; id: string; name: string; ind: number }
+  | { kind: 'pins'; key: string; open: boolean; count: number; ind: number }
+  | { kind: 'pin'; key: string; id: string; name: string; gone: boolean; ind: number }
   | { kind: 'empty'; key: string; text: string }
 export const ROW_PX = 30
 /** 分类的隐藏键（本机勾选记录里）：「图层编号|分类」；未分类用一个固定的内部名，不会和真实分类撞。 */
@@ -80,7 +82,9 @@ export const catHiddenKey = (layerId: string, cat: string | null): string => hid
 
 /** 场景物件里的图块（官方 Tile）：不是图层，没有 layer 记录；整类显隐记在本机勾选里（hiddenKey）。 */
 export interface TilesCtx { hiddenKey: string; rows: ReadonlyArray<{ id: string; name: string }>; missing: number }
-export interface FlatCtx { q: string; open: ReadonlySet<string>; hidden: ReadonlySet<string>; colors: ReadonlyMap<string, string>; base: MapBase; /** 收起着的分组（分组默认展开；键 = 'grp:' + 路径）。 */ closedGroups?: ReadonlySet<string>; tiles?: TilesCtx }
+/** 场景物件里的笔记图钉（官方 Scene.notes 里插件放的那一类）：每张图一类「笔记图钉」，不是图层；名字 = 指向的页名（可改）。限知看不到的调用方已筛掉。 */
+export interface PinsCtx { hiddenKey: string; rows: ReadonlyArray<{ id: string; name: string; gone: boolean }> }
+export interface FlatCtx { q: string; open: ReadonlySet<string>; hidden: ReadonlySet<string>; colors: ReadonlyMap<string, string>; base: MapBase; /** 收起着的分组（分组默认展开；键 = 'grp:' + 路径）。 */ closedGroups?: ReadonlySet<string>; tiles?: TilesCtx; pins?: PinsCtx }
 export const SCENE_GROUP = '场景物件', DATA_GROUP = '数据图层'
 export const groupKeyOf = (path: readonly string[]): string => `grp:${path.join('\u0000')}`
 /** 图层状态：整层藏 = off；整层显示但有分类被取消 = mixed（父框短横线）；否则 on。 */
@@ -136,7 +140,7 @@ export function flatRows(layers: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
     return !t.length || t.every((x) => x === 'on') ? 'on' : t.every((x) => x === 'off') ? 'off' : 'mixed'
   }
   const tree = groupTree(layers)
-  const sceneObjects = !!ctx.tiles && ctx.tiles.rows.length > 0
+  const sceneObjects = (!!ctx.tiles && ctx.tiles.rows.length > 0) || (!!ctx.pins && ctx.pins.rows.length > 0)
   const topGroups: GroupNode[] = [...tree.groups]
   let sceneNode = topGroups.find((g) => g.name === SCENE_GROUP && g.path.length === 1)
   if (sceneObjects && !sceneNode) { sceneNode = { name: SCENE_GROUP, path: [SCENE_GROUP], layers: [], children: [] }; topGroups.push(sceneNode) }
@@ -156,6 +160,17 @@ export function flatRows(layers: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
     if (open) for (const r of hits) rows.push({ kind: 'tile', key: `tile:${r.id}`, id: r.id, name: r.name, ind: ind + 1 })
     return rows
   }
+  const pinRows = (ind: number): FlatRow[] => {
+    const p = ctx.pins
+    if (!p || !p.rows.length) return []
+    const nameOk = (n: string) => nameHit(n, ctx.q)
+    const hits = p.rows.filter((r) => !searching || nameOk(r.name) || nameOk('笔记图钉'))
+    if (searching && !hits.length) return []
+    const open = ctx.open.has(p.hiddenKey) || (searching && !nameOk('笔记图钉') && hits.length > 0)
+    const rows: FlatRow[] = [{ kind: 'pins', key: `pins:${p.hiddenKey}`, open, count: p.rows.length, ind }]
+    if (open) for (const r of hits) rows.push({ kind: 'pin', key: `pin:${r.id}`, id: r.id, name: r.name, gone: r.gone, ind: ind + 1 })
+    return rows
+  }
   const emit = (n: GroupNode, ind: number): void => {
     const ids = allIds(n)
     const gHit = searching && nameHit(n.name, ctx.q)
@@ -164,7 +179,7 @@ export function flatRows(layers: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
     const saved = out.length
     for (const c of n.children) emit(c, ind + 1)
     kids.push(...out.splice(saved))
-    const tileRows = sceneNode === n && sceneObjects ? tilesRows(ind + 1) : []
+    const tileRows = sceneNode === n && sceneObjects ? [...(ctx.tiles && ctx.tiles.rows.length ? tilesRows(ind + 1) : []), ...pinRows(ind + 1)] : []
     if (searching && !gHit && !mine.length && !kids.length && !tileRows.length) return
     const key = groupKeyOf(n.path)
     const open = !ctx.closedGroups?.has(key) || (searching && !gHit)

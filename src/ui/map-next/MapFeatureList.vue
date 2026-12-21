@@ -65,9 +65,21 @@ const tilesCtx = computed(() => {
   const rows = list.map((t) => { const base = (t.src.split('/').pop() ?? '').trim() || '没有贴图'; const n = (seen.get(base) ?? 0) + 1; seen.set(base, n); return { id: t.id, name: n > 1 ? `${base} #${n}` : base } })
   return { hiddenKey: tilesKey.value, rows, missing: map.sceneMissing.srcs.length }
 })
+/** 场景物件里的笔记图钉：整类展开 / 收起记在本机；点一行 = 选中并居中。 */
+const pinsKey = computed(() => `pins:${map.current?._id ?? ''}`)
+const pinsCtx = computed(() => {
+  const sc = map.current
+  const rows = sc ? map.pinsOf(sc._id).map((p) => ({ id: p.id, name: p.name, gone: p.gone })) : []
+  return rows.length ? { hiddenKey: pinsKey.value, rows } : undefined
+})
+function pickPin(id: string): void {
+  const p = map.current ? map.pinsOf(map.current._id).find((x) => x.id === id) : null
+  map.select('pin', id)
+  if (p) map.focusOn({ x: p.x, y: p.y })
+}
 const colors = computed(() => colorMap(map.sceneLayers))
 const searching = computed(() => !!query.value.trim())
-const rows = computed<FlatRow[]>(() => (map.base ? flatRows(map.sceneLayers, { q: query.value, open, hidden: hidden.value, colors: colors.value, base: map.base, closedGroups, ...(tilesCtx.value ? { tiles: tilesCtx.value } : {}) }) : []))
+const rows = computed<FlatRow[]>(() => (map.base ? flatRows(map.sceneLayers, { q: query.value, open, hidden: hidden.value, colors: colors.value, base: map.base, closedGroups, ...(tilesCtx.value ? { tiles: tilesCtx.value } : {}), ...(pinsCtx.value ? { pins: pinsCtx.value } : {}) }) : []))
 const layerRows = computed(() => rows.value.filter((r): r is Extract<FlatRow, { kind: 'layer' }> => r.kind === 'layer'))
 const levelTitle = computed(() => {
   const lv = map.level
@@ -317,6 +329,14 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
                 <button class="mn-feat__lbl" type="button" title="图块" @click="toggleOpen(tilesKey)"><Icon name="image" :size="14" class="mn-feat__glyph" /><span class="mn-feat__name">图块<template v-if="r.missing">（{{ r.missing }} 张贴图读不到）</template></span></button>
                 <IssuePopover v-if="r.missing" title="图块" :issues="[{ text: `有 ${map.sceneMissing.tiles} 个图块的 ${r.missing} 张贴图读不到，画成虚线框，其余照常显示。读不到的贴图：${map.sceneMissing.srcs.join('、') || '（没有写路径）'}` }]" test-id="map-feat-tiles-issue" :size="13" />
                 <span class="mn-feat__count">{{ r.count }}</span>
+              </div>
+              <div v-else-if="r.kind === 'pins'" class="mn-feat__row mn-feat__v" :class="{ 'is-open': r.open }" :style="{ '--ind': r.ind }" data-testid="map-feat-pins">
+                <button class="mn-feat__fold" type="button" :aria-expanded="r.open" :aria-label="r.open ? '收起笔记图钉' : '展开笔记图钉'" @click="toggleOpen(pinsKey)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
+                <button class="mn-feat__lbl" type="button" title="笔记图钉" @click="toggleOpen(pinsKey)"><Icon name="push-pin-fill" :size="14" class="mn-feat__glyph" /><span class="mn-feat__name">笔记图钉</span></button>
+                <span class="mn-feat__count">{{ r.count }}</span>
+              </div>
+              <div v-else-if="r.kind === 'pin'" class="mn-feat__ir mn-feat__v" :data-testid="`map-feat-pinrow-${r.id}`">
+                <button class="mn-feat__item mn-feat__v" :class="{ 'is-sel': map.selected?.kind === 'pin' && map.selected.id === r.id }" type="button" :style="{ '--ind': r.ind }" :data-testid="`map-feat-pin-${r.id}`" @click="pickPin(r.id)"><Icon name="push-pin-fill" :size="14" class="mn-feat__ico" /><span class="mn-feat__name" :title="r.name">{{ r.name }}</span></button>
               </div>
               <div v-else-if="r.kind === 'tile'" class="mn-feat__ir mn-feat__v" :data-testid="`map-feat-tilerow-${r.id}`">
                 <button class="mn-feat__item mn-feat__v" :class="{ 'is-sel': (map.selected?.kind === 'tile' && map.selected.id === r.id && map.multi.length < 2) || inMulti('tile', r.id) }" type="button" :style="{ '--ind': r.ind }" :data-testid="`map-feat-tile-${r.id}`" @click="pickTile(r.id, $event)"><Icon name="image" :size="14" class="mn-feat__ico" /><span class="mn-feat__name" :title="r.name">{{ r.name }}</span></button>

@@ -88,3 +88,12 @@ describe('trpg: 链接族（含资料条目、附件）', () => {
     expect(parseTarget('trpg:file/not-a-hash.pdf')).toBeNull()
   })
 })
+
+import { actorItems } from '../../src/core/map/targets'
+describe('人物物品清单（选择页「物品」一类）', () => {
+  it('列出有完整数据的人物的全部物品，两件同名各带持有人；旧人物不猜', () => {
+    const got = actorItems(kernel)
+    expect(got.map((x) => [x.actorName, x.name, x.item])).toEqual([['艾莉丝', '治疗药水', 'I1'], ['艾莉丝', '治疗药水', 'I2']])
+    expect(actorItems(undefined)).toEqual([])
+  })
+})

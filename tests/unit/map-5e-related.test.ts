@@ -53,3 +53,20 @@ describe('相关', () => {
     void pageKey
   })
 })
+
+import { relatedOfNote } from '../../src/core/map/note-related'
+import { NoteIndexSync as Sync } from '../../src/core/map/note-index'
+import { linkTag as tag } from '../../src/core/map/note-tags'
+describe('笔记自己的相关（虚拟页）', () => {
+  it('这篇可见页里链接的对象按登记分组、带出处页；秘密页里的不出来；自己链自己不算', () => {
+    const F = 'trpg-assistant'
+    const block = { scenes: [], layers: [], journal: [{ _id: 'N', name: 'N', flags: { [F]: { manual: true } }, pages: [
+      { _id: 'a', name: 'a', flags: { [F]: { entries: [`见 ${tag('杜南', { kind: 'person', person: 'p1' })} 与 ${tag('我', { kind: 'note', note: 'N', page: 'a' })}`] } } },
+      { _id: 'b', name: 'b', flags: { [F]: { secret: true, entries: [tag('秘密人', { kind: 'person', person: 'p2' })] } } },
+    ] }] }
+    const s = new Sync(); s.sync(block as never)
+    const ctx = { index: s.index, pageVisible: (_n: string, p: string) => p === 'a', holderVisible: () => true, targetVisible: () => true }
+    const got = relatedOfNote('N', ['a', 'b'], ctx)
+    expect(got.map((i) => [i.group, i.info.kind, i.sources[0]!.at?.page])).toEqual([['person', 'actor', 'a']])
+  })
+})

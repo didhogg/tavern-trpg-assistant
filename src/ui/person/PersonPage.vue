@@ -12,8 +12,7 @@ import { CATEGORIES, categoryOf, useRosterStore, type CategoryId } from '../../s
 import Icon from '../kit/Icon.vue'
 import { openCurrentMissing } from '../saves/open-missing'
 import Segmented from '../kit/Segmented.vue'
-import NotesSection from '../map-next/notes/NotesSection.vue'
-import RelatedSection from '../map-next/notes/RelatedSection.vue'
+import ObjectNotesTabs from '../map-next/notes/ObjectNotesTabs.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
 import PersonSwitcher from './PersonSwitcher.vue'
 import PersonHeader from './PersonHeader.vue'
@@ -187,8 +186,7 @@ class="ps" data-testid="person-page" :data-party="party || undefined"
             </section>
           </template>
           <template v-else-if="sideTab === 'rel' && person.id">
-            <NotesSection :holder="{ kind: 'actor', actor: person.id }" :title="name" />
-            <RelatedSection :holder="{ kind: 'actor', actor: person.id }" />
+            <ObjectNotesTabs :holder="{ kind: 'actor', actor: person.id }" :title="name" />
           </template>
           <template v-else>
             <FavoritesList />

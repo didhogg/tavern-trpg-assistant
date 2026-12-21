@@ -94,3 +94,17 @@ export function viewOfTarget(info: KeyInfo, env: TargetEnv): TargetView {
     case 'ext': return out('另一个包里的对象（还没导入）', 'gone')
   }
 }
+
+/** 人物的全部物品（人物完整数据里的物品：编号、名字、持有人）；没有完整数据的旧人物列不出（不猜）。选择页「物品」一类、相关行都读这里。 */
+export function actorItems(kernel: unknown): Array<{ actor: string; actorName: string; item: string; name: string }> {
+  if (!object(kernel) || !Array.isArray(kernel.actors)) return []
+  const bases = object(kernel.bases) ? kernel.bases : {}
+  const out: Array<{ actor: string; actorName: string; item: string; name: string }> = []
+  for (const a of kernel.actors) {
+    if (!object(a) || typeof a.id !== 'string') continue
+    const doc = object(a.doc) ? a.doc : object(bases[a.id]) ? bases[a.id] as Row : null
+    if (!doc || !Array.isArray(doc.items)) continue
+    for (const it of doc.items) if (object(it) && typeof it._id === 'string' && str(it.name)) out.push({ actor: a.id, actorName: str(a.name), item: it._id, name: str(it.name) })
+  }
+  return out
+}

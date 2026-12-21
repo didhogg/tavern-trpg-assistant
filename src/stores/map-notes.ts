@@ -56,6 +56,8 @@ export interface MapNotesDeps {
 export function useMapNotes(d: MapNotesDeps) {
   const rawMap = (): Row => (isObject(d.raw.value) ? d.raw.value : {})
   const rawJournal = computed(() => rawMap().journal)
+  /** 地图块原样（笔记树整理的纯函数直接读它）。 */
+  const noteRaw = computed(() => rawMap())
   /** 全部笔记（所有图共用一份）。 */
   const notes = computed(() => readNotes(rawJournal.value))
   const noteById = computed(() => new Map(notes.value.map((n) => [n.id, n])))
@@ -389,6 +391,25 @@ export function useMapNotes(d: MapNotesDeps) {
     const undo = undoable(() => d.write((map) => { const r = duplicatePageIn(blockForWrite(map), { note, page, newId: docId }); id = r.page; return r.raw }))
     return { page: id, undo }
   }
+  /** 删之前的影响（确认窗列出来）：几处挂接、几个笔记图钉、几处正文链接会变成「找不到了」。来自索引全量（含限知看不到的来源），所以整篇删除只有全知能做。 */
+  function noteDeleteImpact(id: string, page?: string): { attaches: number; pins: number; links: number } {
+    const keys = page ? [noteKey(id, page)] : [noteKey(id), ...(noteOrThrow(id).pages.map((p) => noteKey(id, p.id)))]
+    const attach = new Set<string>(), mention = new Set<string>()
+    for (const k of keys) for (const c of noteIndex.value.incoming(k)) { if (c.reason === 'attach') attach.add(c.source); else if (c.reason === 'mention') mention.add(c.source) }
+    const pins = d.scenes.value.reduce((n, sc) => n + (Array.isArray(sc.notes) ? (sc.notes as Row[]).filter((p) => isObject(p) && p.entryId === id && (!page || p.pageId === page)).length : 0), 0)
+    return { attaches: attach.size, pins, links: mention.size }
+  }
+  const deleteFolderUndoable = (id: string): (() => void) => { guard(); return undoable(() => deleteNoteFolder(id)) }
+  const deletePageUndoable = (id: string, page: string): (() => void) => { guard(); return undoable(() => deleteNotePage(id, page)) }
+  /** 一个文件夹（含下级）里全部笔记的原样文字（和「导入笔记文件」同一格式）；限知下不给。 */
+  function exportFolderText(folderId: string): { text: string; count: number } {
+    if (limitedNow()) throw new Error('请切到全知后操作')
+    const ids = new Set<string>([folderId])
+    for (let grew = true; grew;) { grew = false; for (const f of noteFolders.value) if (f.parent && ids.has(f.parent) && !ids.has(f.id)) { ids.add(f.id); grew = true } }
+    const rows = (Array.isArray(rawJournal.value) ? rawJournal.value : []).filter((j) => isObject(j) && typeof j.folder === 'string' && ids.has(j.folder))
+    if (!rows.length) throw new Error('这个文件夹里还没有笔记')
+    return { text: JSON.stringify(rows, null, 1), count: rows.length }
+  }
   /** 删一页：摘掉指向这一页的挂接，不跳页、不扩大；最后一页不能删。 */
   function deleteNotePage(id: string, pageId: string): void { guard(); noteOrThrow(id); d.write((map) => deletePageIn(blockForWrite(map), id, pageId)) }
   function renameNoteAt(id: string, name: string): void { writeJournal((j) => renameNote(j, id, name)) }
@@ -515,7 +536,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, rawJournal, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, setNotePageHtml, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
+    notes, rawJournal, noteRaw, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, setNotePageHtml, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, deleteNoteFolder, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, ownAssets, addOwnAsset, removeOwnAsset, assetSummary,
   }

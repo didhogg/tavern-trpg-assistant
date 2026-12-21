@@ -30,6 +30,10 @@ export interface NotePage {
   src: string | null
   /** 这一页现在读到的内容和存档里的原文完全一样（限知过滤没去掉任何东西 = 可以安全地单独改这一页；有去掉的就不能拿过滤后的内容覆盖原文）。 */
   exact: boolean
+  /** 这一页被标了「秘密」（插件标记；限知下根本不会读到它）。 */
+  secret: boolean
+  /** 读得懂：有我们的正文 / 导入的 HTML / 图片文件；都没有 = 整页没读懂，原样保留（树里标 [!]）。 */
+  readable: boolean
 }
 export interface Note {
   id: string; name: string; folder: string | null; sort: number
@@ -67,7 +71,7 @@ function pageOf(p: unknown, i: number): NotePage | null {
   const entries = Array.isArray(f.entries) ? f.entries : null
   const text = object(p.text) ? p.text : null
   const html = text && typeof text.content === 'string' && text.content ? text.content : null
-  return { id: str(p._id) || `#${i}`, name: str(p.name), type: str(p.type) || 'text', entries, html, src: str(p.src) || null, exact: true }
+  return { id: str(p._id) || `#${i}`, name: str(p.name), type: str(p.type) || 'text', entries, html, src: str(p.src) || null, exact: true, secret: f.secret === true, readable: !!(entries || html || str(p.src) || (text && typeof text.content === 'string')) }
 }
 
 /**

@@ -1,0 +1,38 @@
+<script setup lang="ts">
+// 对象详情里的「笔记」「相关」两个页签（驾驶员 12-21：横线下面左右依次排开，不是竖着往下排）：同一块用在地图要素、图块、图钉、整张地图、人物、物品、资料条目。
+//   页签名后面带数量（笔记 = 挂着几篇；相关 = 关联的对象、图片附件、网页合计）；选中的页签本机记住（每种持有者各记各的）。
+import { computed, ref } from 'vue'
+import { useMapStore } from '../../../stores/map'
+import type { HolderRef } from '../../../core/map/refs'
+import NotesSection from './NotesSection.vue'
+import RelatedSection from './RelatedSection.vue'
+import { useRelated } from './use-related'
+
+const props = defineProps<{ holder: HolderRef; title?: string; readonly?: boolean }>()
+const map = useMapStore()
+const KEY = 'trpg:nt-tab'
+const read = (): 'notes' | 'related' => { try { return localStorage.getItem(`${KEY}:${props.holder.kind}`) === 'related' ? 'related' : 'notes' } catch { return 'notes' } }
+const tab = ref<'notes' | 'related'>(read())
+function pick(t: 'notes' | 'related'): void { tab.value = t; try { localStorage.setItem(`${KEY}:${props.holder.kind}`, t) } catch { /* 记不住只影响下次默认页签 */ } }
+const rel = useRelated(() => props.holder)
+const noteCount = computed(() => map.heldOf(props.holder).filter((h) => map.visibleById.has(h.note) || !(Array.isArray(map.rawJournal) ? map.rawJournal : []).some((j) => (j as { _id?: string })._id === h.note)).length)
+const order: Array<'notes' | 'related'> = ['notes', 'related']
+function onKey(e: KeyboardEvent): void {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+  e.preventDefault()
+  pick(order[(order.indexOf(tab.value) + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length]!)
+}
+</script>
+
+<template>
+  <div class="nt-tabs" data-testid="notes-tabs">
+    <div class="nt-tabs__bar" role="tablist" aria-label="笔记和相关" @keydown="onKey">
+      <button class="nt-tabs__tab" :class="{ 'is-on': tab === 'notes' }" type="button" role="tab" :aria-selected="tab === 'notes'" :tabindex="tab === 'notes' ? 0 : -1" data-testid="tab-notes" @click="pick('notes')">笔记<em v-if="noteCount">{{ noteCount }}</em></button>
+      <button class="nt-tabs__tab" :class="{ 'is-on': tab === 'related' }" type="button" role="tab" :aria-selected="tab === 'related'" :tabindex="tab === 'related' ? 0 : -1" data-testid="tab-related" @click="pick('related')">相关<em v-if="rel.count.value">{{ rel.count.value }}</em></button>
+    </div>
+    <div class="nt-tabs__panel" role="tabpanel">
+      <NotesSection v-if="tab === 'notes'" :holder="holder" :title="title" :readonly="readonly" bare />
+      <RelatedSection v-else :holder="holder" :readonly="readonly" bare />
+    </div>
+  </div>
+</template>

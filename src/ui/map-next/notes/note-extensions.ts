@@ -9,6 +9,7 @@ import Suggestion, { type SuggestionOptions } from '@tiptap/suggestion'
 import { PluginKey } from '@tiptap/pm/state'
 import { splitInline, tagLabel } from '../../../library/inline-text'
 import { imageOfEntry } from '../../../core/map/ref-images'
+import { iconSvg } from '../../kit/icon-svg'
 
 /** 药丸上显示的字：标签自己的显示字（{@link 邦妮|trpg:person/p1} → 邦妮；{@dice 1d20} → 1d20）。 */
 export function pillLabel(raw: string): string {
@@ -16,8 +17,16 @@ export function pillLabel(raw: string): string {
   return seg && seg.kind === 'tag' ? (tagLabel(seg.content, seg.tag) || seg.content || seg.tag) : raw
 }
 
-export interface PillHooks { click?: (raw: string) => void }
-/** 行内药丸：note-doc 的 tagPill（raw = 原样 {@…} 文字）。atom：整个删、整个选；可写时带 ×。 */
+/** 药丸现在的样子（目标改名跟着变、目标没了变灰）：由编辑器的使用方按目标现状给；label 不给 = 用标签自己的显示字。 */
+export interface PillState { icon: string; label?: string; gone?: boolean; note?: string }
+export interface PillHooks {
+  click?: (raw: string) => void
+  /** 这个药丸现在该怎么画。 */
+  state?: (raw: string) => PillState
+  /** 登记一个「重画」函数（目标现状变了时统一重画所有药丸）；返回注销。 */
+  watch?: (repaint: () => void) => () => void
+}
+/** 行内药丸：note-doc 的 tagPill（raw = 原样 {@…} 文字）。atom：整个删、整个选；可写时带 ×。浅底小药丸 + 种类小图标 + 目标名；目标没了变灰「（找不到了）」，× 照样能删。 */
 export const TagPill = (hooks: PillHooks = {}) => Node.create({
   name: 'tagPill', group: 'inline', inline: true, atom: true, selectable: true,
   addAttributes() { return { raw: { default: '' } } },
@@ -29,16 +38,27 @@ export const TagPill = (hooks: PillHooks = {}) => Node.create({
       dom.className = 'nt-pill'
       dom.contentEditable = 'false'
       const label = document.createElement('button')
-      label.type = 'button'; label.className = 'nt-pill__label'; label.textContent = pillLabel(String(node.attrs.raw)); label.title = String(node.attrs.raw)
-      label.addEventListener('click', (e) => { e.preventDefault(); hooks.click?.(String(node.attrs.raw)) })
+      label.type = 'button'; label.className = 'nt-pill__label'
+      const raw = String(node.attrs.raw)
+      dom.dataset.raw = raw
+      const paint = (): void => {
+        const st = hooks.state?.(raw)
+        label.innerHTML = st?.icon ? `<span class="nt-pill__ic">${iconSvg(st.icon, 12)}</span>` : ''
+        label.append(document.createTextNode(`${st?.label ?? pillLabel(raw)}${st?.note ?? ''}`))
+        label.title = st?.gone ? '找不到了：点开看说明（× 可以删掉这个链接）' : raw
+        dom.classList.toggle('is-gone', !!st?.gone)
+      }
+      paint()
+      label.addEventListener('click', (e) => { e.preventDefault(); hooks.click?.(raw) })
       dom.append(label)
       if (editor.isEditable) {
         const x = document.createElement('button')
-        x.type = 'button'; x.className = 'nt-pill__x'; x.textContent = '×'; x.setAttribute('aria-label', '删除这个链接')
+        x.type = 'button'; x.className = 'nt-pill__x'; x.innerHTML = iconSvg('x', 10); x.setAttribute('aria-label', '删除这个链接')
         x.addEventListener('click', (e) => { e.preventDefault(); const at = getPos(); if (typeof at === 'number') editor.chain().focus().deleteRange({ from: at, to: at + node.nodeSize }).run() })
         dom.append(x)
       }
-      return { dom }
+      const off = hooks.watch?.(paint)
+      return { dom, destroy: () => off?.() }
     }
   },
 })
@@ -91,7 +111,7 @@ export const HtmlRaw = Node.create({
     return ({ node }) => {
       const dom = document.createElement('div')
       dom.className = 'nt-raw'; dom.contentEditable = 'false'; dom.setAttribute('data-testid', 'note-html-raw')
-      const tag = document.createElement('b'); tag.textContent = '⧉ 导入的原样内容 · 可以移动或删除，不能改字'
+      const tag = document.createElement('b'); tag.innerHTML = `${iconSvg('file', 13)} `; tag.append(document.createTextNode('导入的原样内容 · 可以移动或删除，不能改字'))
       const body = document.createElement('span'); body.textContent = htmlText(String(node.attrs.html)).slice(0, 160) || '（没有文字）'
       dom.append(tag, body)
       return { dom }
@@ -109,10 +129,10 @@ export const HtmlInline = Node.create({
       const dom = document.createElement('span')
       dom.className = 'nt-rawi'; dom.contentEditable = 'false'; dom.title = '导入的原样片段：可以删，不能改字'
       const html = String(node.attrs.html)
-      dom.textContent = /^<br\b/i.test(html) ? '↵' : htmlText(html).slice(0, 40) || '⧉'
+      if (/^<br\b/i.test(html)) dom.innerHTML = iconSvg('arrow-elbow-down-right', 12); else dom.textContent = htmlText(html).slice(0, 40) || '原样片段'
       if (editor.isEditable) {
         const x = document.createElement('button')
-        x.type = 'button'; x.className = 'nt-pill__x'; x.textContent = '×'; x.setAttribute('aria-label', '删除这个原样片段')
+        x.type = 'button'; x.className = 'nt-pill__x'; x.innerHTML = iconSvg('x', 10); x.setAttribute('aria-label', '删除这个原样片段')
         x.addEventListener('click', (e) => { e.preventDefault(); const at = getPos(); if (typeof at === 'number') editor.chain().focus().deleteRange({ from: at, to: at + node.nodeSize }).run() })
         dom.append(x)
       }
@@ -129,7 +149,7 @@ export const KeepOrig = Extension.create({
 /** 表格：meta 放 caption / colStyles（5etools table 里除格子以外的东西），原样带回去。 */
 const NoteTable = Table.extend({ addAttributes() { return { ...this.parent?.(), meta: { default: {}, rendered: false } } } })
 
-export interface SuggestItem { key: string; label: string; hint?: string; run: () => void }
+export interface SuggestItem { key: string; label: string; hint?: string; /** 导入页（HTML 正文）里也能用。 */ html?: boolean; run: () => void }
 export interface SuggestState { char: string; items: SuggestItem[]; index: number; rect: DOMRect | null; query: string; /** 选中一项：先删掉触发字和已输入的搜索字，再执行它。 */ select: (i: SuggestItem) => void }
 export interface SuggestHooks {
   /** 某个触发字（/ 或 @）现在该列哪些项；不给 = 不触发。 */

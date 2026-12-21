@@ -14,7 +14,7 @@ const decode = (s: string): string => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,
   if (e[0] === '#') { const n = e[1]!.toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : all }
   return ENT[e.toLowerCase()] ?? all
 })
-const encode = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/ /g, '&nbsp;')
+const encode = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\u00a0/g, '&nbsp;')
 const encodeAttr = (s: string): string => encode(s).replace(/"/g, '&quot;')
 
 // ───── 切顶层 ─────
@@ -42,14 +42,15 @@ export function splitTopLevel(html: string): Piece[] {
     if (close) { push({ html: all, kind: 'raw' }); i += all.length; continue } // 游离的结束标签
     if (VOID.has(name) || attrs.trim().endsWith('/')) { push({ html: all, kind: 'el', name, attrs, inner: '' }); i += all.length; continue }
     // 配对：同名标签计深度（其余标签不管，容忍写得不规范的 HTML）
-    let depth = 1, k = i + all.length, endAt = -1, innerEnd = -1
+    let depth = 1, endAt = -1, innerEnd = -1
+    const k = i + all.length
     const re = new RegExp(`<(/?)${name}(?=[\\s>/])((?:"[^"]*"|'[^']*'|[^>"'])*)>`, 'gi')
     re.lastIndex = k
     for (let t = re.exec(html); t; t = re.exec(html)) {
       if (t[1]) depth--; else if (!t[2]!.trim().endsWith('/')) depth++
       if (depth === 0) { innerEnd = t.index; endAt = t.index + t[0].length; break }
     }
-    if (endAt < 0) { push({ html: html.slice(i), kind: 'raw' }); i = html.length; break } // 没闭合：剩下整段原样
+    if (endAt < 0) { push({ html: html.slice(i), kind: 'raw' }); break } // 没闭合：剩下整段原样
     push({ html: html.slice(i, endAt), kind: 'el', name, attrs, inner: html.slice(k, innerEnd) })
     i = endAt
   }

@@ -71,3 +71,20 @@ export function groupRelated(items: readonly RelItem[]): Array<{ group: RelGroup
   return REL_GROUPS.map((group) => ({ group, items: items.filter((i) => i.group === group.id) })).filter((g) => g.items.length)
 }
 export type { Connection }
+
+/** 一篇笔记自己的【相关】（弹窗目录最后一项虚拟页，设计 E08.5）：这篇正文（可见页）链接 / 提到的对象，按登记分组，每条带出处页；「挂在」不在这里（在元信息行）。 */
+export function relatedOfNote(note: string, pageIds: readonly string[], ctx: RelCtx): RelItem[] {
+  const out = new Map<string, RelItem>()
+  for (const pid of pageIds) {
+    if (!ctx.pageVisible(note, pid)) continue
+    for (const c of ctx.index.links.get(pageKey(note, pid)) ?? []) {
+      if (c.reason !== 'mention' || c.target === noteKey(note) || c.target.startsWith(`["note","${note}"`)) continue
+      const info = parseKey(c.target)
+      if (!info || !ctx.targetVisible(c.target)) continue
+      const e = out.get(c.target) ?? { target: c.target, info, group: groupOf(info), sources: [] }
+      if (!e.sources.some((s) => s.at?.page === pid)) e.sources.push({ reason: 'mention', at: { note, page: pid } })
+      out.set(c.target, e)
+    }
+  }
+  return [...out.values()]
+}

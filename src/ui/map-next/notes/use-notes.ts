@@ -1,45 +1,75 @@
-// 笔记界面共用的读取（P8-5E）：当前视角、对象怎么叫、能插进正文的链接候选、相关的上下文。界面不算数，只接 store。
-import { computed } from 'vue'
+// 笔记界面共用的读取（P8-5E）：当前视角、对象怎么叫、能插进正文的链接候选、相关的上下文。界面不算数，只接 store 和核心登记（core/map/targets.ts）。
+import { computed, shallowReactive } from 'vue'
+import { useAppStore } from '../../../stores/app'
 import { useCampaignStore } from '../../../stores/campaign'
+import { useLibViewStore } from '../../../stores/libview'
 import { useMapStore } from '../../../stores/map'
 import { sightOf } from '../../../stores/map-view'
-import { usePersonStore } from '../../../stores/person'
 import { useRosterStore } from '../../../stores/roster'
 import { linkTag } from '../../../core/map/note-tags'
 import { refKey, parseKey, type KeyInfo } from '../../../core/map/refs'
 import { noteKey } from '../../../core/map/note-index'
 import type { RelCtx } from '../../../core/map/note-related'
+import { viewOfTarget, type TargetEnv, type TargetView } from '../../../core/map/targets'
 import type { LinkCandidate } from './NoteEditor.vue'
+
+type EntryView = { name: string; category: string } | 'pending' | 'uninstalled'
+/** 资料条目名字缓存（异步查库；本机内存，按 数据集|类别|编号）。没查到 = 未安装。 */
+const entryCache = shallowReactive(new Map<string, EntryView>())
 
 export function useNotesUi() {
   const map = useMapStore()
   const campaign = useCampaignStore()
   const roster = useRosterStore()
-  const person = usePersonStore()
+  const app = useAppStore()
+  const lib = useLibViewStore()
   /** 这个战役现在的视角；还没读出来（没有战役）= null，当成限知，不预显。 */
   const sight = computed(() => sightOf(campaign.owner?.ownerKey ?? null))
   const full = computed(() => sight.value === 'full')
   const noteName = (id: string): string | null => map.noteById.get(id)?.name ?? null
 
-  /** 一个键（持有者 / 目标）的名字和种类；找不到（已删、没载入、看不到）= null。 */
+  function entryView(set: string, prop: string, hash: string): EntryView {
+    const key = `${set}|${prop}|${hash}`
+    const hit = entryCache.get(key)
+    if (hit) return hit
+    entryCache.set(key, 'pending')
+    const c = lib.campaignLib
+    if (!c) { entryCache.set(key, 'uninstalled'); return 'uninstalled' }
+    void app.svc().backend.library.scoped.detail(c, { set, prop, hash }, { browse: true }).then((d) => {
+      const item = d && 'item' in d ? (d.item as { name?: unknown } | null) : null
+      const name = item && typeof item.name === 'string' ? item.name : ''
+      entryCache.set(key, name ? { name, category: prop } : 'uninstalled')
+    }).catch(() => entryCache.set(key, 'uninstalled'))
+    return 'pending'
+  }
+
+  const env = computed<TargetEnv>(() => ({
+    scene: (id) => { const s = map.scenes.find((x) => x._id === id); return s ? { name: s.name } : null },
+    scenes: () => map.scenes as never,
+    feature: (layer, feature) => { const n = map.featureLabel(`${layer}/${feature}`); return n === null ? null : { name: n } },
+    actor: (id) => { const r = roster.rows.find((x) => x.id === id); return r ? { name: r.name } : null },
+    kernel: () => campaign.workspace?.data?.kernel,
+    note: (id, page) => {
+      const n = map.visibleById.get(id)
+      const rawJ = (Array.isArray(map.rawJournal) ? map.rawJournal : []) as Array<{ _id?: string; pages?: Array<{ _id?: string }> }>
+      if (!n) return rawJ.some((j) => j._id === id) ? 'hidden' : 'gone'
+      if (!page) return { name: n.name }
+      const p = n.pages.find((x) => x.id === page)
+      if (p) return { name: `${n.name} › ${p.name || '未命名页'}` }
+      return rawJ.find((j) => j._id === id)?.pages?.some((x) => x._id === page) ? 'hidden' : 'gone'
+    },
+    entry: (set, prop, hash) => entryView(set, prop, hash),
+    noteName: (id) => map.visibleById.get(id)?.name ?? null,
+  }))
+  /** 一个目标现在是什么样（名字、种类、还在不在）；限知看不到的笔记 = 空名字 + gone（调用方当没有）。 */
+  const view = (info: KeyInfo): TargetView => viewOfTarget(info, env.value)
+  const viewKey = (key: string): (TargetView & { info: KeyInfo }) | null => { const info = parseKey(key); return info ? { ...view(info), info } : null }
+  /** 兼容旧调用：看不到 / 已经没了 = null。 */
   function describe(info: KeyInfo): { name: string; exists: boolean } | null {
-    switch (info.kind) {
-      case 'scene': { const s = map.scenes.find((x) => x._id === info.scene); return s ? { name: s.name, exists: true } : null }
-      case 'feature': { const n = map.featureLabel(`${info.layer}/${info.feature}`); return n === null ? null : { name: n || '未命名', exists: true } }
-      case 'actor': { const r = roster.rows.find((x) => x.id === info.actor); return r ? { name: r.name, exists: true } : null }
-      case 'item': {
-        const r = roster.rows.find((x) => x.id === info.actor)
-        if (!r) return null
-        // 物品名只有这个人物当前打开着才读得到；别的人物的物品只说「某人的物品」，不猜名字
-        const it = person.id === info.actor ? ((person.sheet?.items ?? []) as Array<{ id: string; name: string }>).find((x) => x.id === info.item) : null
-        return { name: it ? it.name : `${r.name}的一件物品`, exists: person.id === info.actor ? !!it : true }
-      }
-      case 'embedded': return { name: ({ tiles: '图块', drawings: '手画', notes: '地图笔记标记', walls: '墙', regions: '区域' } as Record<string, string>)[info.field] ?? info.field, exists: true }
-      case 'entry': return { name: info.hash, exists: true }
-      case 'note': { const n = map.visibleById.get(info.note); if (!n) return null; const p = info.page ? n.pages.find((x) => x.id === info.page) : null; return info.page ? (p ? { name: `${n.name} › ${p.name || '未命名页'}`, exists: true } : null) : { name: n.name, exists: true } }
-      case 'page': { const n = map.visibleById.get(info.note); const p = n?.pages.find((x) => x.id === info.page); return n && p ? { name: `${n.name} › ${p.name || '未命名页'}`, exists: true } : null }
-      case 'ext': return { name: '另一个包里的对象（还没导入）', exists: false }
-    }
+    const v = view(info)
+    if ((info.kind === 'note' || info.kind === 'page') && !v.name) return null
+    if (v.state === 'gone' && info.kind !== 'ext') return null
+    return { name: v.name, exists: v.state === 'ok' || v.state === 'unknown' }
   }
   const describeKey = (key: string): { name: string; exists: boolean; info: KeyInfo } | null => { const info = parseKey(key); const d = info ? describe(info) : null; return info && d ? { ...d, info } : null }
 
@@ -48,21 +78,33 @@ export function useNotesUi() {
     index: map.noteIndex,
     pageVisible: (note, page) => !!map.visibleById.get(note)?.pages.some((p) => p.id === page),
     holderVisible: (key) => { const info = parseKey(key); return !!info && describe(info) !== null },
-    targetVisible: (key) => { const info = parseKey(key); if (!info) return false; if (info.kind === 'ext') return full.value; return describe(info) !== null || info.kind === 'entry' },
+    // 目标：看不见的笔记 / 页、包外（名字和来源没法核对可见性）限知下一律不出；已经没了的对象仍列出（灰色「找不到了」，可以移除）
+    targetVisible: (key) => {
+      const info = parseKey(key)
+      if (!info) return false
+      if (info.kind === 'ext') return full.value
+      if (info.kind === 'note' || info.kind === 'page') return !!view(info).name
+      return true
+    },
   }))
 
-  /** @ / 斜杠菜单里的链接候选：笔记（和它的页）、地图、人物；都来自当前视角看得见的。 */
+  /** @ / 斜杠菜单里的链接候选：人物、笔记（和它的页）、地图和地点；都来自当前视角看得见的，全部列出，不截断。资料条目、物品在完整选择页里搜。 */
   function candidates(query: string): LinkCandidate[] {
     const q = query.trim().toLowerCase()
     const hit = (s: string): boolean => !q || s.toLowerCase().includes(q)
     const out: LinkCandidate[] = []
+    for (const r of roster.rows) if (hit(r.name)) out.push({ key: `p:${r.id}`, label: r.name, hint: '人物', raw: linkTag(r.name, { kind: 'person', person: r.id }) })
     for (const n of map.visibleNotes) {
       if (hit(n.name)) out.push({ key: `n:${n.id}`, label: n.name, hint: '笔记', raw: linkTag(n.name, { kind: 'note', note: n.id }) })
       if (n.pages.length > 1) for (const p of n.pages) if (p.id && !p.id.startsWith('#') && (hit(p.name) || hit(n.name))) out.push({ key: `n:${n.id}/${p.id}`, label: `${n.name} › ${p.name || '未命名页'}`, hint: '笔记的一页', raw: linkTag(p.name || n.name, { kind: 'note', note: n.id, page: p.id }) })
     }
-    for (const r of roster.rows) if (hit(r.name)) out.push({ key: `p:${r.id}`, label: r.name, hint: '人物', raw: linkTag(r.name, { kind: 'person', person: r.id }) })
-    return out.slice(0, 40)
+    for (const s of map.scenes) if (hit(s.name)) out.push({ key: `s:${s._id}`, label: s.name, hint: '地图', raw: `{@area ${s.name.replace(/[|{}]/g, '')}|scene:${s._id}}` })
+    if (q) for (const l of map.allLayers) for (const f of l.features) {
+      const name = map.featureLabel(`${l.id}/${f.id}`) ?? ''
+      if (name && hit(name)) out.push({ key: `f:${l.id}/${f.id}`, label: name, hint: `地点 · ${l.name}`, raw: `{@area ${name.replace(/[|{}]/g, '')}|${l.id}/${f.id}}` })
+    }
+    return out
   }
   const holderKey = refKey
-  return { map, sight, full, noteName, describe, describeKey, relCtx, candidates, holderKey, noteKey }
+  return { map, sight, full, noteName, describe, describeKey, view, viewKey, entryView, relCtx, candidates, holderKey, noteKey, env }
 }

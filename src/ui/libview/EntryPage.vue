@@ -29,8 +29,7 @@ import FeatureLevels from './FeatureLevels.vue'
 import { authorName, nameOf as itemName } from './pack-data'
 import { entryPageKey, useEntryLangStore } from '../../stores/entrylang'
 import EntryAssociations from './EntryAssociations.vue'
-import NotesSection from '../map-next/notes/NotesSection.vue'
-import RelatedSection from '../map-next/notes/RelatedSection.vue'
+import ObjectNotesTabs from '../map-next/notes/ObjectNotesTabs.vue'
 import LegendaryCreatures from './LegendaryCreatures.vue'
 import EntryImageRow from './EntryImageRow.vue'
 import { sourceKey, type AssetCard } from '../../core/assets/records'
@@ -306,8 +305,7 @@ async function setEnabled(next: boolean): Promise<void> {
             <EntryAssociations v-if="tab === 'related'" :detail="state.d" :code-set="codeSet" />
             <!-- 战役里对这一条资料的批注和关联（只存在当前战役；缺书时按原身份保留，不按同名认领；不复制出人物卡） -->
             <template v-if="tab === 'related' && !bodyOnly">
-              <NotesSection :holder="{ kind: 'entry', set: entryRef.set, prop: entryRef.prop, hash: entryRef.hash }" :title="itemName(state.d.item)" />
-              <RelatedSection :holder="{ kind: 'entry', set: entryRef.set, prop: entryRef.prop, hash: entryRef.hash }" />
+              <ObjectNotesTabs :holder="{ kind: 'entry', set: entryRef.set, prop: entryRef.prop, hash: entryRef.hash }" :title="itemName(state.d.item)" />
             </template>
           </div>
         </TabsContent>

@@ -7,6 +7,7 @@ import CopyToMapPage from './CopyToMapPage.vue'
 import NearbyPanel from './NearbyPanel.vue'
 import ObjectDetail from './ObjectDetail.vue'
 import PartyCard from './PartyCard.vue'
+import PinDetail from './PinDetail.vue'
 import SceneTileDetail from './SceneTileDetail.vue'
 import SvgEntityDetail from './SvgEntityDetail.vue'
 
@@ -16,6 +17,8 @@ const map = useMapStore()
 const detailKey = computed(() => { const s = map.selected; return s && s.kind !== 'party' && s.id.includes('/') && map.featureAt(s.id) ? s.id : null })
 /** 选中的是场景图块（官方 Tile）且还在这一层里。 */
 const tileId = computed(() => { const s = map.selected; return s && s.kind === 'tile' && map.sceneTiles.some((t) => t.id === s.id) ? s.id : null })
+/** 选中的是笔记图钉且还在这张图上（限知看不到的不算）。 */
+const pinId = computed(() => { const s = map.selected; return s && s.kind === 'pin' && map.current && map.pinsOf(map.current._id).some((p) => p.id === s.id) ? s.id : null })
 /** 选中的是 SVG 底图里的实体且索引还在。 */
 const svgId = computed(() => { const s = map.selected; return s && s.kind === 'svg' && map.svgIndex?.entities.some((x) => x.id === s.id) ? s.id : null })
 </script>
@@ -26,6 +29,7 @@ const svgId = computed(() => { const s = map.selected; return s && s.kind === 's
     <CopyToMapPage v-if="map.copyFlow" />
     <BatchPage v-else-if="map.multi.length >= 2" />
     <SvgEntityDetail v-else-if="svgId" :key="svgId" :entity-id="svgId" />
+    <PinDetail v-else-if="pinId" :key="pinId" :pin-id="pinId" />
     <SceneTileDetail v-else-if="tileId" :key="tileId" :tile-id="tileId" />
     <ObjectDetail v-else-if="detailKey" :key="detailKey" :feature-key="detailKey" />
     <NearbyPanel v-else :mode="mode" />

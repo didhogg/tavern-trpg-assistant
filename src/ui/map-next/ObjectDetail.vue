@@ -21,8 +21,7 @@ import { kindOfGeometry } from './tool-draw'
 import { useMapTools } from './tools'
 import PositionPage from './PositionPage.vue'
 import PropsPage from './PropsPage.vue'
-import NotesSection from './notes/NotesSection.vue'
-import RelatedSection from './notes/RelatedSection.vue'
+import ObjectNotesTabs from './notes/ObjectNotesTabs.vue'
 import IconPage from './IconPage.vue'
 
 /** embedded = 放在数据表页里（同一个属性块，不管右栏的选中和返回）：不画返回 / 关闭 / 对象菜单和居中、移到这里、进子图。 */
@@ -233,8 +232,7 @@ v-if="isPoint" class="mn-detail__icon" :value="icon" :inherited-label="inherited
       </dl>
     </div>
     <template v-if="!embedded && hit">
-      <NotesSection :holder="{ kind: 'feature', layer: hit.layer.id, feature: String(hit.feature.id) }" :title="name" />
-      <RelatedSection :holder="{ kind: 'feature', layer: hit.layer.id, feature: String(hit.feature.id) }" />
+      <ObjectNotesTabs :holder="{ kind: 'feature', layer: hit.layer.id, feature: String(hit.feature.id) }" :title="name" />
     </template>
     <div v-if="!embedded" class="mn-right__acts mn-detail__acts">
       <button class="trpg-btn mn-small" type="button" :disabled="!hit.feature.geometry || map.readOnly" :title="map.readOnly ? RO_EDIT : '精确输入位置'" data-testid="map-detail-pos" @click="page = 'pos'">位置与尺寸…</button>

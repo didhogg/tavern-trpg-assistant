@@ -1,6 +1,7 @@
 // 画布上的笔记图钉（P8-5E R2，设计 E07.2）：官方 Scene.notes 里插件放的那一类（flags 里 pin），每个一个小图钉标记。
 //   位置归场景，指向归笔记；这里只负责画、点选、拖动搬位置（松手才写，一步可撤销，由调用方做）。限知看不到的（指向秘密笔记 / 页）调用方已经筛掉，这里不再判断。
 import L from 'leaflet'
+import { iconSvg } from '../kit/icon-svg'
 
 export interface ScenePin { id: string; x: number; y: number; name: string; /** 指向的笔记已经删了：灰色，只能看和删。 */ gone: boolean }
 export interface ScenePinsOpts {
@@ -22,7 +23,7 @@ export function attachScenePins(lf: L.Map, pins: readonly ScenePin[], o: ScenePi
   let movable = false
   const icon = (p: ScenePin, on: boolean): L.DivIcon => L.divIcon({
     className: `mn-pin${on ? ' is-selected' : ''}${p.gone ? ' is-gone' : ''}`,
-    html: `<span class="mn-pin__dot" aria-hidden="true">📌</span>`, iconSize: [28, 28], iconAnchor: [14, 26],
+    html: `<span class="mn-pin__dot" aria-hidden="true">${iconSvg('push-pin-fill', 24)}</span>`, iconSize: [28, 28], iconAnchor: [14, 26],
   })
   const build = (list: readonly ScenePin[]): void => {
     group.clearLayers(); marks.clear()

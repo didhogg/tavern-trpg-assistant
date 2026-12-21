@@ -1,49 +1,109 @@
 <script setup lang="ts">
-// 对象详情（地图要素、图块、人物、物品、资料条目）里的「笔记」节（P8-5E 设计 E06）：就地新建并挂上、挂上已有、整篇或指定页；右栏只读预览，改一律到弹窗。
-//   没内容的节只剩一行；解除挂接不删笔记。读 / 写都走统一入口（原生槽 + map.noteLinks 合并读取）。
-import { computed, markRaw, ref } from 'vue'
+// 对象详情（地图要素、图块、图钉、人物、物品、资料条目）里的「笔记」页签内容（P8-5E 设计 E06）：挂着的笔记做成卡片，可就地展开只读（药丸、骰式能点），改一律到弹窗；
+//   [＋ ▾]：新建笔记（挂在这里）/ 挂上已有笔记…；卡片 ⋯：打开 / 改挂整篇或其他页… / 复制成独立一份… / 看它挂在哪 / 解除挂接。
+//   写操作只看只读窗口（限知照常：改的都是看得见的部分）；挂的页没了、笔记没了都有明确说法，不乱跳页。
+import { computed, ref } from 'vue'
+import Icon from '../../kit/Icon.vue'
+import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
+import { askConfirm } from '../../kit/confirm'
 import { useMapStore } from '../../../stores/map'
-import { useModalStore } from '../../../stores/modal'
 import { useToastStore } from '../../../stores/toast'
-import { entriesText } from '../../../core/map/journal'
-import type { HolderRef } from '../../../core/map/refs'
-import NewNotePage from './NewNotePage.vue'
-import PickNotePage from './PickNotePage.vue'
-import { openNote } from './open'
+import { refKey, type HolderRef } from '../../../core/map/refs'
+import { noteKey } from '../../../core/map/note-index'
+import { openDraft, openLinkPicker, openNote } from './open'
+import NotePagePreview from './NotePagePreview.vue'
 import { useNotesUi } from './use-notes'
 
-const props = defineProps<{ holder: HolderRef; /** 对象的名字（新建笔记的默认名）。 */ title?: string; /** 只读窗口 / 预览位置：不出写操作。 */ readonly?: boolean }>()
+const props = defineProps<{ holder: HolderRef; /** 对象的名字（新建笔记的默认名）。 */ title?: string; /** 只读窗口 / 预览位置：不出写操作。 */ readonly?: boolean; /** 放在页签里时不画自己的标题行。 */ bare?: boolean }>()
 const ui = useNotesUi()
 const map = useMapStore()
-const modal = useModalStore()
 const toast = useToastStore()
-const open = ref<Set<string>>(new Set())
-const rows = computed(() => map.heldOf(props.holder).flatMap((h) => {
-  const n = map.visibleById.get(h.note)
-  if (!n) return []
-  const pages = h.scope === 'whole' ? n.pages : n.pages.filter((p) => h.scope.includes(p.id))
-  const preview = pages.map((p) => (p.entries ? entriesText(p.entries) : p.html ? p.html.replace(/<[^>]*>/g, ' ') : '')).join('\n').replace(/\s+/g, ' ').trim().slice(0, 240)
-  return [{ id: n.id, name: n.name, scope: h.scope, pages: pages.map((p) => p.id), scopeText: h.scope === 'whole' ? '整篇' : pages.map((p) => p.name || '未命名页').join('、'), preview }]
-}))
-const writable = computed(() => !props.readonly && !map.readOnly && ui.full.value)
-function toggle(id: string): void { const s = new Set(open.value); if (s.has(id)) s.delete(id); else s.add(id); open.value = s }
-function create(): void { modal.open({ key: 'note-new', title: '新建笔记', component: markRaw(NewNotePage), props: { holder: props.holder, name: props.title ?? '' }, variant: 'dialog', width: 460, height: 360 }) }
-function pick(): void { modal.open({ key: 'note-pick', title: '挂上已有的笔记', component: markRaw(PickNotePage), props: { holder: props.holder }, variant: 'dialog', width: 560, height: 560 }) }
-function detach(id: string): void {
-  try { const undo = map.detachUndoable(props.holder, id); if (undo) toast.push('undo', '已解除挂接', { undo: () => { try { undo() } catch (e) { toast.push('error', `没能恢复：${e instanceof Error ? e.message : String(e)}`) } } }) } catch (e) { toast.push('error', `没能解除：${e instanceof Error ? e.message : String(e)}`) } }
+const memKey = computed(() => `trpg:nt-open:${refKey(props.holder)}`)
+const readMem = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(memKey.value) ?? '[]') as string[]) } catch { return new Set() } }
+const open = ref<Set<string>>(readMem())
+function toggle(id: string): void {
+  const s = new Set(open.value); if (s.has(id)) s.delete(id); else s.add(id); open.value = s
+  try { localStorage.setItem(memKey.value, JSON.stringify([...s])) } catch { /* 记不住只影响下次展开状态 */ }
+}
+interface Card {
+  id: string; name: string; pinned: boolean; scope: 'whole' | string[]
+  /** 这一处挂的页里读得到的页（限知只含看得见的）。 */
+  pages: string[]; pageNames: string
+  state: 'ok' | 'page-gone' | 'note-gone'
+  others: string[]
+  preview: string
+}
+const cards = computed<Card[]>(() => {
+  const raw = (Array.isArray(map.rawJournal) ? map.rawJournal : []) as Array<{ _id?: string; pages?: Array<{ _id?: string }> }>
+  const out: Card[] = []
+  for (const h of map.heldOf(props.holder)) {
+    const rawNote = raw.find((j) => j._id === h.note)
+    if (!rawNote) { out.push({ id: h.note, name: '', pinned: false, scope: h.scope, pages: [], pageNames: '', state: 'note-gone', others: [], preview: '' }); continue }
+    const n = map.visibleById.get(h.note)
+    if (!n) continue // 限知看不到的篇：连存在性都不给
+    const rawIds = new Set((rawNote.pages ?? []).map((p) => String(p._id ?? '')))
+    const wantPages = h.scope === 'whole' ? n.pages.map((p) => p.id) : h.scope
+    const shown = n.pages.filter((p) => wantPages.includes(p.id))
+    if (h.scope !== 'whole' && h.scope.every((p) => !rawIds.has(p))) { out.push({ id: n.id, name: n.name, pinned: n.pinned, scope: h.scope, pages: [], pageNames: '', state: 'page-gone', others: [], preview: '' }); continue }
+    if (!shown.length) continue // 挂的页都被限知隐藏了
+    const others = [...new Set([...ui.map.noteIndex.incoming(noteKey(n.id)), ...n.pages.flatMap((p) => ui.map.noteIndex.incoming(noteKey(n.id, p.id)))].filter((c) => c.reason === 'attach' && c.source !== refKey(props.holder)).map((c) => ui.describeKey(c.source)?.name ?? '').filter(Boolean))]
+    out.push({ id: n.id, name: n.name, pinned: n.pinned, scope: h.scope, pages: shown.map((p) => p.id), pageNames: h.scope === 'whole' ? '整篇' : shown.map((p) => p.name || '未命名页').join('、'), state: 'ok', others, preview: shown.map((p) => (p.entries ? p.entries.map((e) => (typeof e === 'string' ? e : '')).join(' ') : p.html ? p.html.replace(/<[^>]*>/g, ' ') : '')).join(' ').replace(/\{@\w+ ([^|}]*)[^}]*\}/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 80) })
+  }
+  return out.sort((a, b) => Number(b.pinned) - Number(a.pinned))
+})
+const writable = computed(() => !props.readonly && !map.readOnly)
+const addMenu: MenuItem[] = [{ key: 'new', label: '新建笔记（挂在这里）' }, { key: 'pick', label: '挂上已有笔记…' }]
+function onAdd(k: string): void { if (k === 'new') openDraft({ holder: props.holder, name: props.title ?? '' }); else openLinkPicker('attach', props.holder) }
+function cardMenu(c: Card): MenuItem[] {
+  if (c.state !== 'ok') return [{ key: 'detach', label: c.state === 'note-gone' ? '清除' : '解除挂接', ...(writable.value ? {} : { disabled: true, reason: '只读，不能改' }) }]
+  const ro = writable.value ? {} : { disabled: true, reason: '只读，不能改' }
+  return [{ key: 'open', label: '打开' }, { key: 'rescope', label: '改挂整篇或其他页…', ...ro }, { key: 'dup', label: '复制成独立一份…', ...ro }, { key: 'where', label: '看它挂在哪' }, { key: 'detach', label: '解除挂接', sep: true, ...ro }]
+}
+const where = ref<string | null>(null)
+async function onCard(c: Card, k: string): Promise<void> {
+  try {
+    if (k === 'open') openNote({ note: c.id, ...(c.pages[0] && c.scope !== 'whole' ? { page: c.pages[0] } : {}) })
+    else if (k === 'rescope') openLinkPicker('attach', props.holder)
+    else if (k === 'where') where.value = where.value === c.id ? null : c.id
+    else if (k === 'dup') {
+      if (!(await askConfirm({ title: '复制成独立一份', message: `会复制出《${c.name}（副本）》，这里改挂副本，其他 ${c.others.length} 处仍挂原文。`, confirmLabel: '复制并改挂' }))) return
+      const r = map.duplicateNote(c.id, props.holder)
+      toast.push('undo', '已复制并改挂副本', { undo: () => { try { r.undo() } catch (e) { toast.push('error', `没能撤销：${e instanceof Error ? e.message : String(e)}`) } } })
+    } else if (k === 'detach') {
+      const undo = map.detachUndoable(props.holder, c.id)
+      toast.push('undo', c.state === 'note-gone' ? '已清除' : '已解除挂接', undo ? { undo: () => { try { undo() } catch (e) { toast.push('error', `没能恢复：${e instanceof Error ? e.message : String(e)}`) } } } : { ms: 2500 })
+    }
+  } catch (e) { toast.push('error', `没能完成：${e instanceof Error ? e.message : String(e)}`) }
+}
+function seeWhole(c: Card): void {
+  try { map.attachScope(props.holder, c.id, 'whole') } catch (e) { toast.push('error', `没能改成整篇：${e instanceof Error ? e.message : String(e)}`) }
+}
+defineExpose({ count: computed(() => cards.value.length) })
 </script>
 
 <template>
   <section class="nt-sec" data-testid="notes-section">
-    <header class="nt-sec__head"><h4>笔记<span v-if="rows.length"> · {{ rows.length }}</span></h4>
-      <span v-if="writable" class="nt-sec__acts"><button class="mn-link" type="button" data-testid="notes-new" @click="create">＋ 新建</button><button class="mn-link" type="button" data-testid="notes-pick" @click="pick">挂上已有…</button></span>
+    <header class="nt-sec__head"><h4 v-if="!bare">笔记<span v-if="cards.length"> · {{ cards.length }}</span></h4><span v-else class="nt-dlg__muted">{{ cards.length ? `${cards.length} 篇` : '' }}</span>
+      <MoreMenu v-if="writable" label="新建或挂上笔记" text="＋ 笔记" :items="addMenu" testid="notes-add" @select="onAdd" />
     </header>
-    <p v-if="!rows.length" class="nt-dlg__muted" data-testid="notes-empty">还没有笔记</p>
-    <ul v-else class="nt-sec__list">
-      <li v-for="r in rows" :key="r.id" :data-testid="`notes-row-${r.id}`">
-        <button class="nt-sec__name" type="button" :aria-expanded="open.has(r.id)" @click="toggle(r.id)">{{ r.name }} <em class="nt-dlg__muted">{{ r.scopeText }}</em></button>
-        <p v-if="open.has(r.id)" class="nt-sec__preview" data-testid="notes-preview">{{ r.preview || '（这一页还没有内容）' }}</p>
-        <span class="nt-sec__acts"><button class="mn-link" type="button" data-testid="notes-open" @click="openNote({ note: r.id, ...(r.pages[0] ? { page: r.pages[0] } : {}) })">打开</button><button v-if="writable" class="mn-link" type="button" data-testid="notes-detach" @click="detach(r.id)">解除</button></span>
+    <p v-if="!cards.length" class="nt-dlg__muted" data-testid="notes-empty">还没有笔记</p>
+    <ul v-else class="nt-sec__cards">
+      <li v-for="c in cards" :key="c.id" class="nt-card" :class="{ 'is-bad': c.state !== 'ok' }" :data-testid="`notes-row-${c.id}`">
+        <div class="nt-card__head">
+          <template v-if="c.state === 'ok'">
+            <button class="nt-card__title" type="button" :aria-expanded="open.has(c.id)" data-testid="notes-toggle" @click="toggle(c.id)"><Icon :name="open.has(c.id) ? 'caret-down' : 'caret-right'" :size="12" /><Icon name="file-text" :size="14" /><span>{{ c.name }}</span><Icon v-if="c.pinned" name="push-pin-fill" :size="12" /></button>
+            <button class="nt-card__open" type="button" aria-label="在弹窗里打开" title="在弹窗里打开" data-testid="notes-open" @click="openNote({ note: c.id, ...(c.pages[0] && c.scope !== 'whole' ? { page: c.pages[0] } : {}) })"><Icon name="corners-out" :size="14" /></button>
+          </template>
+          <span v-else class="nt-card__title"><Icon name="warning" :size="14" /><span>{{ c.state === 'note-gone' ? '这篇笔记已经不存在了' : `《${c.name}》挂的那一页已经不在了` }}</span></span>
+          <MoreMenu :label="c.name || '笔记'" :items="cardMenu(c)" :testid="`notes-menu-${c.id}`" @select="onCard(c, $event)" />
+        </div>
+        <template v-if="c.state === 'ok'">
+          <p class="nt-card__sub nt-dlg__muted">{{ c.pageNames }}<template v-if="c.others.length"> · 也挂在：{{ c.others.slice(0, 3).join('、') }}<template v-if="c.others.length > 3">…等 {{ c.others.length }} 处</template></template></p>
+          <p v-if="where === c.id" class="nt-card__sub" data-testid="notes-where">挂在：{{ [ui.describe({ kind: 'note', note: c.id })?.name && '这里', ...c.others].filter(Boolean).join('、') }}</p>
+          <p v-if="!open.has(c.id)" class="nt-card__peek" data-testid="notes-peek">{{ c.preview || '（还没有内容）' }}</p>
+          <NotePagePreview v-else :note="c.id" :pages="c.pages" />
+        </template>
+        <p v-else-if="c.state === 'page-gone'" class="nt-card__sub"><button class="mn-link" type="button" data-testid="notes-see-whole" @click="openNote({ note: c.id })">看整篇</button><template v-if="writable"> · <button class="mn-link" type="button" data-testid="notes-whole" @click="seeWhole(c)">改挂整篇</button></template></p>
       </li>
     </ul>
   </section>
