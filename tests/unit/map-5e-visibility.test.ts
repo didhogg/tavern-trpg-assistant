@@ -108,3 +108,18 @@ describe('稳定页编号和 trpg 链接', () => {
     expect(mapLinks(same, () => undefined)).toBe(same)
   })
 })
+
+import { setNoteFlags, setPageSecretIn } from '../../src/core/map/journal'
+describe('标秘密', () => {
+  it('整篇 / 一页标秘密后限知看不到、全知照常，取消后恢复；不改别的东西', () => {
+    let j: unknown[] = [mine('A', [page('p1', 'a'), page('p2', 'b')]), mine('B', [page('q', 'c')])]
+    j = setNoteFlags(j, 'B', { secret: true })
+    j = setPageSecretIn(j, 'A', 'p2', true)
+    expect(ids(j as Row[], 'limited')).toEqual(['A'])
+    expect(readNotes(j, { sight: 'limited' })[0]!.pages.map((p) => p.id)).toEqual(['p1'])
+    expect(readNotes(j)[1]!.secret).toBe(true)
+    j = setNoteFlags(j, 'B', { secret: false }); j = setPageSecretIn(j, 'A', 'p2', false)
+    expect(ids(j as Row[], 'limited')).toEqual(['A', 'B'])
+    expect(readNotes(j, { sight: 'limited' })[0]!.pages).toHaveLength(2)
+  })
+})

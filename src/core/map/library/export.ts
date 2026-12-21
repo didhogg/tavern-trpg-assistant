@@ -6,6 +6,7 @@ import { MAP_FLAG } from '../data'
 import { refsOf, splitMap, patchesOf, type BaseDocs, type BaseLookup, type Doc, type MapPatch } from '../overlay'
 import { snapshotHash } from '../../snapshot-hash'
 import { docsOfMap } from './docs'
+import { readNoteLinks } from '../note-links'
 import { externalize, readFrom, stampFrom, type ExtKind, type From, type Lineage } from '../lineage'
 import { installDocs, list } from './transfer'
 import type { MapBundle } from './service'
@@ -48,6 +49,18 @@ function fromOf(b: Doc): (kind: ExtKind, key: string) => From | null {
     const f = l ? readFrom(l.from) : null
     return f ? { ...f, id: `${f.id}/${key.slice(at + 1)}` } : null
   }
+}
+
+/**
+ * 带出去的笔记里，还挂在包外的对象（人物、物品、资料条目）上的有几处（导出页明说：这些挂接不随包带走，对方那边不会有；不按名字自动配对）。
+ * 只数这次真的带走的笔记（关掉「地图笔记」的图不算）。
+ */
+export function outsideAttachments(b: Doc, picks: readonly CampaignPick[]): { actor: number; item: number; entry: number } {
+  const carried = new Set<string>()
+  for (const p of picks) if (p.notes) for (const n of docsOfMap(b, p.id)?.notes ?? []) carried.add(uid(n))
+  const out = { actor: 0, item: 0, entry: 0 }
+  for (const l of readNoteLinks(b.noteLinks)) if (carried.has(l.note) && (l.holder.kind === 'actor' || l.holder.kind === 'item' || l.holder.kind === 'entry')) out[l.holder.kind]++
+  return out
 }
 
 /** 战役侧每张图的包含内容。base：引自书架的图带上地图库原图与底图（不带 = 只导纯改动，收的那边书架里要有这张图）。 */

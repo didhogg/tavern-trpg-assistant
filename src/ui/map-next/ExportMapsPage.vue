@@ -40,6 +40,7 @@ onMounted(async () => {
   selected.value = sel
 })
 const ids = computed(() => space.value.all.filter((s) => selected.value.has(s._id)).map((s) => s._id))
+const outside = computed(() => (props.scope === 'campaign' && withNotes.value ? map.outsideNotes(campaignPicks()) : { actor: 0, item: 0, entry: 0 }))
 const campaignPicks = (): Array<{ id: string; base: boolean; notes: boolean; state: boolean }> => ids.value.map((id) => ({ id, base: withBase.value, notes: withNotes.value, state: withState.value }))
 /** 打开 / 勾选 / 选项变了就重新检查（离线缺口、带密钥的地址）。 */
 async function check(): Promise<void> {
@@ -96,6 +97,7 @@ const toSettings = (): void => { const s = ids.value[0]; if (s && props.scope ==
       <span class="trpg-field__label">检查结果</span>
       <p v-if="checking" class="lib-skel" data-testid="export-checking">正在检查…</p>
       <template v-else-if="report">
+        <p v-if="outside.actor + outside.item + outside.entry" class="trpg-field__hint mn-form__hint" data-testid="export-outside"><Icon name="info" :size="14" />带走的笔记还挂在{{ [outside.actor && `${outside.actor} 处人物`, outside.item && `${outside.item} 处物品`, outside.entry && `${outside.entry} 处资料条目`].filter(Boolean).join('、') }}上：这些挂接不随包带走，对方那边需要自己重新挂（不会按名字自动配对）。</p>
         <p v-if="nLinks" class="trpg-field__hint mn-form__hint" data-testid="export-offline"><Icon name="info" :size="14" />{{ nLinks }} 处是在线链接 / 服务：离线打开时看不到，联网后自动加载。</p>
         <p v-else-if="ids.length && !report.iconLinks.length" class="trpg-field__hint mn-form__hint" data-testid="export-ok"><Icon name="check-circle" :size="14" />没有发现问题，离线也能完整打开。</p>
         <p v-if="report.iconLinks.length" class="trpg-field__hint mn-form__hint" data-testid="export-icon-links"><Icon name="info" :size="14" />图标：已有的离线副本会一起带上；有 {{ report.iconLinks.length }} 个图标只有网址、没有离线副本，对方打开时要联网才能看到（{{ report.iconLinks.slice(0, 3).map((i) => i.label).join('、') }}{{ report.iconLinks.length > 3 ? ' 等' : '' }}）。</p>

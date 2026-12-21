@@ -111,3 +111,16 @@ describe('删笔记 / 删页：摘掉可写挂接，不跳页、不扩大', () =
     expect(() => deletePageIn(r1, 'M', 'm1')).toThrow(/最后一页/)
   })
 })
+
+import { outsideAttachments } from '../../src/core/map/library/export'
+
+describe('导出页：包外挂接说明', () => {
+  it('只数带走的笔记上、挂在人物 / 物品 / 资料条目上的；关掉地图笔记的图不算', () => {
+    const b: Row = {
+      scenes: [{ _id: 'S', name: 'a', journal: 'N' }, { _id: 'T', name: 'b', journal: 'M' }], layers: [], journal: [note('N', [{ _id: 'p', name: 'p' }]), note('M', [{ _id: 'm', name: 'm' }])],
+      noteLinks: [{ holder: { kind: 'actor', actor: 'A' }, note: 'N' }, { holder: { kind: 'item', actor: 'A', item: 'i' }, note: 'N' }, { holder: { kind: 'entry', set: 's', prop: 'p', hash: 'h' }, note: 'M' }, { holder: { kind: 'scene', scene: 'S' }, note: 'N' }],
+    }
+    expect(outsideAttachments(b, [{ id: 'S', base: false, notes: true, state: false }])).toEqual({ actor: 1, item: 1, entry: 0 })
+    expect(outsideAttachments(b, [{ id: 'S', base: false, notes: false, state: false }, { id: 'T', base: false, notes: true, state: false }])).toEqual({ actor: 0, item: 0, entry: 1 })
+  })
+})

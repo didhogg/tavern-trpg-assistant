@@ -29,7 +29,9 @@ const writable = computed(() => !props.readonly && !map.readOnly && ui.full.valu
 function toggle(id: string): void { const s = new Set(open.value); if (s.has(id)) s.delete(id); else s.add(id); open.value = s }
 function create(): void { modal.open({ key: 'note-new', title: '新建笔记', component: markRaw(NewNotePage), props: { holder: props.holder, name: props.title ?? '' }, variant: 'dialog', width: 460, height: 360 }) }
 function pick(): void { modal.open({ key: 'note-pick', title: '挂上已有的笔记', component: markRaw(PickNotePage), props: { holder: props.holder }, variant: 'dialog', width: 560, height: 560 }) }
-function detach(id: string): void { try { map.attachScope(props.holder, id, null) } catch (e) { toast.push('error', `没能解除：${e instanceof Error ? e.message : String(e)}`) } }
+function detach(id: string): void {
+  const was = map.heldOf(props.holder).find((h) => h.note === id)?.scope ?? null
+  try { map.attachScope(props.holder, id, null); if (was) toast.push('undo', '已解除挂接', { undo: () => { try { map.attachScope(props.holder, id, was) } catch (e) { toast.push('error', `没能恢复：${e instanceof Error ? e.message : String(e)}`) } } }) } catch (e) { toast.push('error', `没能解除：${e instanceof Error ? e.message : String(e)}`) } }
 </script>
 
 <template>

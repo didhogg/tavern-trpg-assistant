@@ -74,7 +74,7 @@ async function onMenu(r: NoteRow, key: string): Promise<void> {
     else if (key === 'pin' && r.kind === 'note') map.setNotePinned(r.id, !r.pinned)
     else if (key.startsWith('move:') && r.kind === 'note') map.moveNoteTo(r.id, key.slice(5) || null)
     else if (key === 'del-folder' && r.kind === 'folder') { if (await askConfirm({ title: `删除文件夹「${r.name}」`, message: '里面的笔记和子文件夹会移到上一级，不会删笔记。', confirmLabel: '删除文件夹', danger: true })) map.deleteNoteFolder(r.id) }
-    else if (key === 'del-note' && r.kind === 'note') { if (await askConfirm({ title: `删除「${r.name}」`, message: `会同时摘掉它的所有挂接（${r.attached} 处）。正文里别处写着的链接保留成失效引用。`, confirmLabel: '删除', danger: true })) map.deleteNote(r.id) }
+    else if (key === 'del-note' && r.kind === 'note') { if (await askConfirm({ title: `删除「${r.name}」`, message: `会同时摘掉它的所有挂接（${r.attached} 处）。正文里别处写着的链接保留成失效引用。`, confirmLabel: '删除', danger: true })) { const undo = map.deleteNoteUndoable(r.id); toast.push('undo', `已删除「${r.name}」`, { undo: () => { try { undo() } catch (e) { fail('没能恢复', e) } } }) } }
   } catch (e) { fail('没能完成', e) }
 }
 const imp = ref<HTMLInputElement | null>(null)

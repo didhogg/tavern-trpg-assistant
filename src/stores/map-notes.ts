@@ -6,14 +6,18 @@ import { featureName, findFeature, type MapLayer } from '../core/map/layers'
 import { setFeatureProps } from '../core/map/content/write'
 import { addFolder, replaceFolder } from '../core/map/atlas'
 import { withSceneFlag } from '../core/map/ops'
+import { withEmbedded } from '../core/map/objects'
 import { docId } from '../core/map/ids'
 import {
-  NOTE_FOLDER_TYPE, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, deletePageIn, addPageIn, renamePageIn, fileNote, findFolderPath, moveNote, newFolderData, newNoteData, noteHolders, noteRefs,
+  NOTE_FOLDER_TYPE, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, deletePageIn, addPageIn, renamePageIn, setPageSecretIn, fileNote, findFolderPath, moveNote, newFolderData, newNoteData, noteHolders, noteRefs,
   readNoteFolders, readNotes, renameNote, setNoteFlags, setPageEntries, sourceFolderPlan, type SourceFolderRule,
 } from '../core/map/journal'
 import { rawOwnership } from '../core/map/note-visibility'
 import { imagesInEntries, mergeRefImages, readRefImages, removeRefImage, type RefImage } from '../core/map/ref-images'
 import { heldBy, setHolderScope, type Scope } from '../core/map/note-attach'
+import { movePageIn, moveImpact } from '../core/map/note-move'
+import { parseKey } from '../core/map/refs'
+import { noteKey } from '../core/map/note-index'
 import { readNoteLinks } from '../core/map/note-links'
 import { NoteIndexSync } from '../core/map/note-index'
 import type { Sight } from '../core/map/note-visibility'
@@ -43,6 +47,8 @@ export interface MapNotesDeps {
   storeBytes: (bytes: Uint8Array, type: string) => Promise<string | null>
   /** 这个战役现在的视角（按战役，不用地图库的临时视角）：null = 还没读出来，当成限知，不预显。 */
   sight?: () => Sight | null
+  /** 当前写入落点的标识（空间 + 战役 + 分支）：跨异步等待（官方洗数据）前后对一下，变了就不写，免得写进别的战役 / 书架草稿。不给 = 不查。 */
+  context?: () => string
 }
 
 export function useMapNotes(d: MapNotesDeps) {
@@ -64,6 +70,8 @@ export function useMapNotes(d: MapNotesDeps) {
   const holders = computed(() => noteHolders(d.allLayers.value, d.scenes.value as { _id: string; journal?: unknown }[]))
   const noteOrThrow = (id: string) => { const n = noteById.value.get(id); if (!n) throw new Error('笔记不存在'); return n }
   const guard = () => { if (d.readOnly.value) throw new Error('只读，不能改') }
+  /** 跨异步等待写入：开始时记下落点，等完再核对，变了（切了战役 / 分支 / 进了地图库）就不写、说明原因，草稿留在界面里。 */
+  const stillHere = (at: string | undefined): void => { if (d.context && d.context() !== at) throw new Error('这期间切换了战役或存档分支，这次没有写入') }
   const writeJournal = (fn: (journal: unknown[]) => unknown[]) => {
     guard()
     const j = rawJournal.value
@@ -119,7 +127,10 @@ export function useMapNotes(d: MapNotesDeps) {
     const id = docId()
     // 官方 JournalEntry 要有名字：没给 = 地点名 / 「新笔记」（界面上全选好，直接打字就换掉）
     const name = input.name?.trim() || (hit ? featureName(hit.layer, hit.feature) : '新笔记')
+    const at = d.context?.()
     const entry = await d.kernelJournal(newNoteData(id, docId(), name, { folder: input.folder ?? null, ...(input.entries ? { entries: input.entries } : {}) }))
+    stillHere(at)
+    guard()
     d.write((map) => {
       let base = blockForWrite(map)
       if (hit) base = setFeatureProps(base, hit.layer.id, [hit.feature.id], { note: [...noteRefs(hit.feature.properties.note), id] })
@@ -152,6 +163,59 @@ export function useMapNotes(d: MapNotesDeps) {
     const main = d.scenes.value.find((s) => s._id === sceneId)?.journal
     if (typeof main === 'string' && main) attachScope({ kind: 'scene', scene: sceneId }, main, null)
   }
+  /**
+   * 在地图上放一枚笔记图钉（官方 Scene.notes：entryId / pageId + 位置）：位置归场景对象，指向归笔记；删图钉不删笔记。
+   * 写入走场景的官方校验（edit），失败不留半个图钉。交回图钉编号。
+   */
+  async function addNotePin(sceneId: string, note: string, page: string | null, at: { x: number; y: number }): Promise<string> {
+    guard(); noteOrThrow(note)
+    if (page && !noteOrThrow(note).pages.some((p) => p.id === page)) throw new Error('这一页不在这篇笔记里了')
+    const id = docId()
+    stillHere(d.context?.())
+    await d.edit(sceneId, (sc) => withEmbedded(sc, 'notes', id, { _id: id, entryId: note, pageId: page, x: Math.round(at.x), y: Math.round(at.y), flags: { [MAP_FLAG]: { pin: true } } }))
+    return id
+  }
+  /** 把一篇笔记的原样 JournalEntry 导出成 FVTT 日志文件的文字（和「导入笔记文件」同一格式，多页、插件的标记、秘密都原样；限知下不给，免得导出过滤后的残缺副本）。 */
+  function exportNoteText(id: string): string {
+    if (d.sight?.() !== 'full') throw new Error('请切到全知后再导出（限知下看到的是过滤后的内容，不能当完整备份）')
+    const raw = (Array.isArray(rawJournal.value) ? rawJournal.value : []).find((j) => isObject(j) && j._id === id)
+    if (!raw) throw new Error('笔记不存在')
+    return JSON.stringify([raw], null, 1)
+  }
+  /** 搬页前的影响（确认窗用）。 */
+  const pageMoveImpact = (from: string, page: string, to: string) => moveImpact(rawMap(), from, page, to)
+  /** 把一页搬到另一篇：指向它的一切一次改号提交（指定页挂接、主槽 / 图钉、正文里的链接）；交回新页编号。 */
+  function movePage(from: string, page: string, to: string): string {
+    guard(); noteOrThrow(from); noteOrThrow(to)
+    let landed = ''
+    d.write((map) => { const r = movePageIn(blockForWrite(map), { from, page, to, newId: docId }); landed = r.page; return r.raw })
+    return landed
+  }
+  /**
+   * 删笔记，并交回「恢复」：只把这一次摘掉的东西放回去（笔记原文、各处挂接的范围、地图主槽 / 图钉的指向），别处同时发生的改动原样保留；
+   * 笔记编号已经又被占用 / 已经恢复过 = 抛错说明失效，不覆盖。不用整档快照回滚。
+   */
+  function deleteNoteUndoable(id: string): () => void {
+    guard(); noteOrThrow(id)
+    const entry = (Array.isArray(rawJournal.value) ? rawJournal.value : []).find((j) => isObject(j) && j._id === id)
+    if (!entry) throw new Error('笔记不存在')
+    const holders = new Map<string, HolderRef>()
+    const pageIds = [undefined, ...noteOrThrow(id).pages.map((p) => p.id)]
+    for (const pid of pageIds) for (const c of noteIndex.value.incoming(noteKey(id, pid))) if (c.reason === 'attach') { const info = parseKey(c.source); if (info && 'kind' in info && info.kind !== 'note' && info.kind !== 'page' && info.kind !== 'ext') holders.set(c.source, info) }
+    const attaches = [...holders.values()].map((h) => ({ holder: h, scope: heldOf(h).find((x) => x.note === id)?.scope ?? null }))
+    const pins = d.scenes.value.flatMap((s) => (Array.isArray(s.notes) ? (s.notes as Row[]).filter((p) => isObject(p) && p.entryId === id).map((p) => ({ scene: s._id, pin: String(p._id ?? ''), page: p.pageId ?? null })) : []))
+    deleteNote(id)
+    return () => {
+      guard()
+      if ((Array.isArray(rawJournal.value) ? rawJournal.value : []).some((j) => isObject(j) && j._id === id)) throw new Error('这篇笔记已经回来了，不用再恢复')
+      d.write((map) => {
+        let b: Row = { ...blockForWrite(map), journal: [...(Array.isArray(blockForWrite(map).journal) ? blockForWrite(map).journal as unknown[] : []), entry] }
+        for (const a of attaches) if (a.scope) { try { b = setHolderScope(b, a.holder, id, a.scope, { newId: docId, nativeNotes }) } catch { /* 持有者已经不在了：这一条不恢复，其余照常 */ } }
+        b = { ...b, scenes: (Array.isArray(b.scenes) ? b.scenes as unknown[] : []).map((s) => (isObject(s) && Array.isArray(s.notes) && pins.some((p) => p.scene === s._id) ? { ...s, notes: s.notes.map((p) => { const was = pins.find((x) => x.scene === s._id && isObject(p) && x.pin === String(p._id ?? '')); return was && isObject(p) && p.entryId === null ? { ...p, entryId: id, pageId: was.page } : p }) } : s)) }
+        return b
+      })
+    }
+  }
   /** 删一页：摘掉指向这一页的挂接，不跳页、不扩大；最后一页不能删。 */
   function deleteNotePage(id: string, pageId: string): void { guard(); noteOrThrow(id); d.write((map) => deletePageIn(blockForWrite(map), id, pageId)) }
   function renameNoteAt(id: string, name: string): void { writeJournal((j) => renameNote(j, id, name)) }
@@ -161,6 +225,9 @@ export function useMapNotes(d: MapNotesDeps) {
   }
   function setNoteTags(id: string, tags: string[]): void { writeJournal((j) => setNoteFlags(j, id, { tags })) }
   function setNotePinned(id: string, pinned: boolean): void { writeJournal((j) => setNoteFlags(j, id, { pinned })) }
+  /** 整篇 / 一页标成秘密（限知看不到；两处取更严者）。 */
+  function setNoteSecret(id: string, secret: boolean): void { writeJournal((j) => setNoteFlags(j, id, { secret })) }
+  function setPageSecret(id: string, pageId: string, secret: boolean): void { writeJournal((j) => setPageSecretIn(j, id, pageId, secret)) }
   function setNoteGroup(id: string, group: string | null): void { writeJournal((j) => setNoteFlags(j, id, { group })) }
   function setNotePage(id: string, pageId: string, entries: unknown[]): void { writeJournal((j) => setPageEntries(j, id, pageId, entries)) }
   /** 加一页空白可写页，交回新页编号。 */
@@ -238,6 +305,7 @@ export function useMapNotes(d: MapNotesDeps) {
     const entries = list.filter((j) => typeof j.name === 'string' && (Array.isArray(j.pages) || typeof j.content === 'string'))
     if (!entries.length) throw new Error('文件里没有 FVTT 日志（要有 name 和 pages）')
     const taken = new Set(notes.value.map((n) => n.id))
+    const at = d.context?.()
     const out: Row[] = []
     const ids: Record<string, string> = {}
     for (const j of entries) {
@@ -251,6 +319,7 @@ export function useMapNotes(d: MapNotesDeps) {
       void _c; void _f
       out.push(await d.kernelJournal({ ...rest, _id: id, folder: null, pages, flags: { ...flags, [MAP_FLAG]: { ...mine, source: 'FVTT 日志', ...(from ? { sourceDoc: from } : {}), ownershipRaw: rawOwnership({ ...j, pages: pages as unknown[] }) } } }))
     }
+    stillHere(at)
     writeJournal((jn) => [...jn, ...out])
     return { count: out.length, ids }
   }
@@ -264,7 +333,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, deleteNotePage, createNote, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteGroup, setNotePage, addNotePage, renameNotePage, deleteNote,
+    notes, rawJournal, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, deleteNotePage, createNote, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, deleteNoteUndoable, addNotePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, deleteNoteFolder, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, noteImages, collectNoteImage,
   }

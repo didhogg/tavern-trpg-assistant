@@ -105,8 +105,8 @@ export function templateOutline(s: TemplateShape, steps = 48): Array<{ x: number
   return [rot(0, -hw, s.rotation), rot(s.length, -hw, s.rotation), rot(s.length, hw, s.rotation), rot(0, hw, s.rotation)]
 }
 
-/** 场景里可由本插件写的内嵌集合：墙、范围区域（模板）、图块。绘图和图钉（notes）归来源修改，不在这里写。 */
-export type EmbeddedField = 'walls' | 'regions' | 'tiles'
+/** 场景里可由本插件写的内嵌集合：墙、范围区域（模板）、图块、笔记图钉（5E 新放的笔记锚点）。导入的绘图和已有图钉归来源修改，不在这里写。 */
+export type EmbeddedField = 'walls' | 'regions' | 'tiles' | 'notes'
 
 /** 场景里按编号换掉 / 删掉 / 加上一件嵌入物（item = null 删）。at = 新加（或删除后撤销放回）时放在第几位；不给 = 加在最后。换掉已有的永远原位，保住叠放次序。 */
 export function withEmbedded(scene: Record<string, unknown>, field: EmbeddedField, id: string, item: Record<string, unknown> | null, at?: number): Record<string, unknown> {

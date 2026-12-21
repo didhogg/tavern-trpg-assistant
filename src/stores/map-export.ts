@@ -14,7 +14,7 @@ import { collectAssetHashes } from '../core/files/assets'
 import { isObject } from '../core/saves/state'
 import { patchesOf, refsOf, type Doc } from '../core/map/overlay'
 import { docsOfMap } from '../core/map/library/docs'
-import { iconLinksOf, linkOnlyOf, sliceForExport, trimmedBundle, type CampaignPick } from '../core/map/library/export'
+import { iconLinksOf, linkOnlyOf, outsideAttachments, sliceForExport, trimmedBundle, type CampaignPick } from '../core/map/library/export'
 import { packMaps, list, unsafeOriginals } from '../core/map/library/transfer'
 
 /** 导出前报告：只有链接的内容（linkOnlyOf）+ 自己写着密钥地址、不许带出去的原件。 */
@@ -155,5 +155,7 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 
     // unsafe：原件自己写着带密钥的地址（不能带出去，导出会被拒绝；只给显示用的地址）
     return { ...linkOnlyOf(block, bundle), iconLinks: iconLinksOf(block, bundle.objects), unsafe: (await unsafeOriginals(app.svc().db, [block, bundle.objects])).map(({ name, links }) => ({ name, links })) }
   }
-  return { featureCount, exportOriginals, exportEntryOriginals, campaignCounts, exportCampaign, exportShelf, estimate, exportLinkReport }
+  /** 导出前说明：带走的笔记还挂在包外的人物 / 物品 / 资料条目上几处（不随包带走）。 */
+  const outsideNotes = (picks: CampaignPick[]) => outsideAttachments(raw(), picks)
+  return { outsideNotes, featureCount, exportOriginals, exportEntryOriginals, campaignCounts, exportCampaign, exportShelf, estimate, exportLinkReport }
 }

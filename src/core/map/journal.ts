@@ -32,6 +32,8 @@ export interface NotePage {
 export interface Note {
   id: string; name: string; folder: string | null; sort: number
   tags: string[]; pinned: boolean; group: string | null
+  /** 整篇标了秘密（插件标记；限知看不到）。 */
+  secret: boolean
   /** 来源角标（UNIT 3 导入时写的出处）。 */
   source: string
   /** 来源笔记从哪个要素来（UNIT 3 的 origin：JSON [图层, 要素]；手写 = null）。 */
@@ -91,7 +93,7 @@ export function readNotes(journal: unknown, opts: { sight?: Sight } = {}): Note[
     out.push({
       id: j._id, name, folder: str(j.folder) || null, sort: Number(j.sort) || 0,
       tags: list(f.tags).filter((t): t is string => typeof t === 'string' && !!t.trim()),
-      pinned: f.pinned === true, group: str(f.group) || null, source: str(f.source),
+      pinned: f.pinned === true, secret: f.secret === true, group: str(f.group) || null, source: str(f.source),
       origin: str(f.origin) || null, filed: f.filed === true, images: readRefImages(f.images),
       pages, links: [...links].map(([url, l]) => ({ url, ...l })), text,
     })
@@ -133,11 +135,12 @@ const edited = (j: Row): Row => withFlags(j, { edited: true })
 
 export const renameNote = (journal: unknown, id: string, name: string): unknown[] => patchNote(journal, id, (j) => edited({ ...j, name }))
 export const moveNote = (journal: unknown, id: string, folder: string | null): unknown[] => patchNote(journal, id, (j) => ({ ...j, folder }))
-export const setNoteFlags = (journal: unknown, id: string, patch: { tags?: string[]; pinned?: boolean; group?: string | null; images?: RefImage[] }): unknown[] =>
+export const setNoteFlags = (journal: unknown, id: string, patch: { tags?: string[]; pinned?: boolean; group?: string | null; images?: RefImage[]; secret?: boolean }): unknown[] =>
   patchNote(journal, id, (j) => withFlags(j, {
     ...(patch.images !== undefined ? { images: patch.images.length ? patch.images : undefined } : {}),
     ...(patch.tags !== undefined ? { tags: patch.tags.length ? [...new Set(patch.tags.map((t) => t.trim()).filter(Boolean))] : undefined } : {}),
     ...(patch.pinned !== undefined ? { pinned: patch.pinned || undefined } : {}),
+    ...(patch.secret !== undefined ? { secret: patch.secret || undefined } : {}),
     ...(patch.group !== undefined ? { group: patch.group?.trim() || undefined } : {}),
   }))
 
@@ -359,3 +362,6 @@ export function addPageIn(journal: unknown, id: string, pageId: string, name: st
 }
 /** 页改名（按页编号；用到临时 #序号的页要先补号）。 */
 export const renamePageIn = (journal: unknown, id: string, pageId: string, name: string): unknown[] => patchPage(journal, id, pageId, (p) => ({ ...p, name }))
+
+/** 一页标 / 取消「秘密」（插件标记 flags.secret；限知看不到，全知照常；原文不动）。 */
+export const setPageSecretIn = (journal: unknown, id: string, pageId: string, secret: boolean): unknown[] => patchPage(journal, id, pageId, (p) => withFlags(p, { secret: secret || undefined }))

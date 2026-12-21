@@ -8,6 +8,7 @@ import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
 import SelectField from '../../kit/SelectField.vue'
 import { askConfirm } from '../../kit/confirm'
+import { downloadBytes } from '../../download'
 import { useAppStore } from '../../../stores/app'
 import { useModalStore } from '../../../stores/modal'
 import { useToastStore } from '../../../stores/toast'
@@ -18,7 +19,7 @@ import { parseKey, refKey } from '../../../core/map/refs'
 import { parseTarget } from '../../../core/map/note-tags'
 import { splitInline } from '../../../library/inline-text'
 import NoteEditor from './NoteEditor.vue'
-import { openNote } from './open'
+import { askNote, openNote } from './open'
 import { useNotesUi } from './use-notes'
 import type { SuggestItem } from './note-extensions'
 
@@ -103,6 +104,16 @@ async function addPage(): Promise<void> {
   flush()
   try { const id = map.addNotePage(note.value.id); pageId.value = id; editing.value = true } catch (e) { toast.push('error', `没能加页：${e instanceof Error ? e.message : String(e)}`) }
 }
+async function movePageTo(id: string): Promise<void> {
+  if (!note.value || !canWrite.value) return
+  flush()
+  const to = await askNote(note.value.id)
+  if (!to) return
+  const imp = map.pageMoveImpact(note.value.id, id, to)
+  const ok = await askConfirm({ title: '把这一页搬到另一篇', message: `指向这一页的东西会一起改到新位置：指定页挂接 ${imp.links} 处，地图主笔记 / 图钉 ${imp.scenes} 处，别的笔记里的链接 ${imp.text} 处。整篇挂接留在原来这一篇；目标那一篇上的整篇挂接（${imp.intoWhole} 处）从此会包含这一页。`, confirmLabel: '搬过去' })
+  if (!ok) return
+  try { const np = map.movePage(note.value.id, id, to); openNote({ note: to, page: np }) } catch (e) { toast.push('error', `没能搬页：${e instanceof Error ? e.message : String(e)}`) }
+}
 async function removePage(id: string): Promise<void> {
   if (!note.value || !canWrite.value) return
   const held = ui.map.noteIndex.incoming(noteKey(note.value.id, id)).length
@@ -121,7 +132,8 @@ const holdersOpen = ref(false)
 function detachFrom(key: string): void {
   const info = parseKey(key)
   if (!info || !note.value || !('kind' in info) || info.kind === 'page' || info.kind === 'note' || info.kind === 'ext') return
-  try { map.attachScope(info, note.value.id, null) } catch (e) { toast.push('error', `没能解除：${e instanceof Error ? e.message : String(e)}`) }
+  const id = note.value.id, was = map.heldOf(info).find((h) => h.note === id)?.scope ?? null
+  try { map.attachScope(info, id, null); if (was) toast.push('undo', '已解除挂接', { undo: () => { try { map.attachScope(info, id, was) } catch (e) { toast.push('error', `没能恢复：${e instanceof Error ? e.message : String(e)}`) } } }) } catch (e) { toast.push('error', `没能解除：${e instanceof Error ? e.message : String(e)}`) }
 }
 async function removeNote(): Promise<void> {
   const n = note.value
@@ -129,13 +141,39 @@ async function removeNote(): Promise<void> {
   const rows = ui.map.noteIndex.incoming(noteKey(n.id)).length + n.pages.reduce((s, p) => s + ui.map.noteIndex.incoming(noteKey(n.id, p.id)).length, 0)
   const ok = await askConfirm({ title: `删除「${n.name}」`, message: `会同时摘掉所有挂接（${rows} 处）。正文里别处写着的链接保留成失效引用。没有「撤销」，请确认。`, confirmLabel: '删除', danger: true })
   if (!ok) return
-  try { flush(); map.deleteNote(n.id); modal.done() } catch (e) { toast.push('error', `没能删：${e instanceof Error ? e.message : String(e)}`) }
+  try { flush(); const undo = map.deleteNoteUndoable(n.id); modal.done(); toast.push('undo', `已删除「${n.name}」`, { undo: () => { try { undo() } catch (e) { toast.push('error', `没能恢复：${e instanceof Error ? e.message : String(e)}`) } } }) } catch (e) { toast.push('error', `没能删：${e instanceof Error ? e.message : String(e)}`) }
 }
 const menu = computed<MenuItem[]>(() => [
   { key: 'add-page', label: '加一页', disabled: !canWrite.value, ...(canWrite.value ? {} : { reason: whyNot.value }) },
+  { key: 'secret-note', label: note.value?.secret ? '取消秘密笔记' : '设为秘密笔记（限知看不到）', disabled: !canWrite.value, ...(canWrite.value ? {} : { reason: whyNot.value }) },
+  { key: 'secret-page', label: current.value && pageSecret.value ? '取消这一页的秘密' : '把这一页设为秘密（限知看不到）', disabled: !canWrite.value || !current.value || pageId.value === REL, ...(canWrite.value ? {} : { reason: whyNot.value }) },
+  { key: 'pin', label: '在地图上放图钉…', disabled: !canWrite.value || !map.current, ...(!map.current ? { reason: '先打开一张地图' } : canWrite.value ? {} : { reason: whyNot.value }) },
+  { key: 'export', label: '导出这篇笔记（.json）', disabled: !ui.full.value, ...(ui.full.value ? {} : { reason: '限知下不能导出（看到的是过滤后的内容）' }) },
   { key: 'delete', label: '删除这篇笔记', danger: true, sep: true, disabled: !canWrite.value, ...(canWrite.value ? {} : { reason: whyNot.value }) },
 ])
-function onMenu(key: string): void { if (key === 'add-page') void addPage(); else if (key === 'delete') void removeNote() }
+const pageSecret = computed(() => !!rawPageFlag('secret'))
+function rawPageFlag(flag: string): unknown {
+  const j = (Array.isArray(map.rawJournal) ? map.rawJournal : []).find((x) => (x as { _id?: string })._id === note.value?.id) as { pages?: Array<{ _id?: string; flags?: Record<string, Record<string, unknown>> }> } | undefined
+  return j?.pages?.find((p) => p._id === current.value?.id)?.flags?.['trpg-assistant']?.[flag]
+}
+function toggleSecret(which: 'note' | 'page'): void {
+  const n = note.value
+  if (!n || !canWrite.value) return
+  try { if (which === 'note') map.setNoteSecret(n.id, !n.secret); else if (current.value) map.setPageSecret(n.id, current.value.id, !pageSecret.value) } catch (e) { toast.push('error', `没能改：${e instanceof Error ? e.message : String(e)}`) }
+}
+function placePin(): void {
+  const n = note.value, sc = map.current
+  if (!n || !sc || !canWrite.value) return
+  flush()
+  const page = current.value && pageId.value !== REL ? current.value.id : null
+  modal.close()
+  map.startPicking({ hint: `点地图放「${n.name}」的图钉`, accept: (pt) => { void map.addNotePin(sc._id, n.id, page, pt).then(() => toast.push('success', '图钉放好了', { ms: 3000 })).catch((e: unknown) => toast.push('error', `没能放图钉：${e instanceof Error ? e.message : String(e)}`)); return true } })
+}
+function exportNote(): void {
+  if (!note.value) return
+  try { downloadBytes(new TextEncoder().encode(map.exportNoteText(note.value.id)), `${note.value.name || '笔记'}.json`) } catch (e) { toast.push('error', `没能导出：${e instanceof Error ? e.message : String(e)}`) }
+}
+function onMenu(key: string): void { if (key === 'add-page') void addPage(); else if (key === 'delete') void removeNote(); else if (key === 'pin') placePin(); else if (key === 'secret-note') toggleSecret('note'); else if (key === 'secret-page') toggleSecret('page'); else if (key === 'export') exportNote() }
 
 // ───── 笔记自己的「相关」页 ─────
 const rel = computed(() => (note.value ? groupRelated(relatedOf(noteKey(note.value.id), ui.relCtx.value)) : []))
@@ -171,6 +209,7 @@ void refKey; void markRaw; void shallowRef
             <li v-for="p in pages" :key="p.id" :class="{ 'is-on': current?.id === p.id && pageId !== REL }">
               <input v-if="renaming === p.id" v-model="draft" class="nt-dlg__pagename" maxlength="80" aria-label="页名" data-testid="note-page-rename" @blur="commitRename" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()" @keydown.esc.prevent="renaming = null" />
               <button v-else type="button" class="nt-dlg__page" :data-testid="`note-page-${p.id}`" @click="goPage(p.id)" @dblclick="canWrite && editing && startRename(p.id, p.name)">{{ p.name || '未命名页' }}</button>
+              <button v-if="editing && canWrite" class="nt-dlg__x" type="button" aria-label="搬到另一篇" title="搬到另一篇笔记" data-testid="note-page-move" @click="movePageTo(p.id)"><Icon name="arrow-right" :size="12" /></button>
               <button v-if="editing && canWrite && pages.length > 1" class="nt-dlg__x" type="button" aria-label="删除这一页" data-testid="note-page-delete" @click="removePage(p.id)"><Icon name="x" :size="12" /></button>
             </li>
             <li :class="{ 'is-on': pageId === REL }"><button type="button" class="nt-dlg__page" data-testid="note-page-related" @click="goPage(REL)">相关</button></li>

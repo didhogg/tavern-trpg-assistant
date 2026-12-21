@@ -1962,7 +1962,7 @@ export const useMapStore = defineStore('map', () => {
       .catch((e: unknown) => console.error('[trpg-assistant] 旧存档的书架引用转独立图没成功（图保持原样）', e))
       .finally(() => { detaching = false })
   }, { immediate: true })
-  const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t), sight: () => sightOf(campaign.owner?.ownerKey ?? null) })
+  const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t), sight: () => sightOf(campaign.owner?.ownerKey ?? null), context: () => `${space.value}|${campaign.owner?.ownerKey ?? ''}|${campaign.workspace?.currentSaveId ?? ''}` })
   const importApi = useMapImport({
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原始文件「${f.path}」`); return b.bytes },
     byId, view, createAtlas, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, open,

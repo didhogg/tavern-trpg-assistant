@@ -1,5 +1,5 @@
 /* 战役笔记（P8-5E）：笔记弹窗、编辑器、药丸、左栏笔记树的补充样式，只用已有令牌，不另起一套主题。类名前缀 nt-。 */
-.nt-dlg { display: grid; gap: var(--sp-2); min-height: 0; grid-template-rows: auto auto auto auto minmax(0, 1fr); color: var(--text); }
+.nt-dlg { container-type: inline-size; display: grid; gap: var(--sp-2); min-height: 0; grid-template-rows: auto auto auto auto minmax(0, 1fr); color: var(--text); }
 .nt-dlg__gone { padding: 24px 8px; color: var(--text2); }
 .nt-dlg__bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .nt-dlg__title, .nt-dlg__name { flex: 1 1 auto; min-width: 0; font-size: 1.05em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -24,7 +24,8 @@
 .nt-dlg__html, .nt-dlg__body h4, .nt-dlg__body h5 { overflow-wrap: anywhere; }
 .nt-dlg__body h4 { margin: 0 0 6px; } .nt-dlg__body h5 { margin: 10px 0 4px; color: var(--text2); }
 .nt-dlg__img { max-width: 100%; height: auto; }
-@media (max-width: 480px) {
+/* 窄：按弹窗自己的宽度判断（插件窗口可以比浏览器窗口窄得多，不能看整个浏览器视口） */
+@container (max-width: 480px) {
   .nt-dlg__main { grid-template-columns: minmax(0, 1fr); }
   .nt-dlg__pagelist { display: none; }
   .nt-dlg__pagesel { display: block; }
