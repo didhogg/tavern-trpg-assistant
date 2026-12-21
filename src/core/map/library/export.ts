@@ -26,7 +26,8 @@ function withoutNotes(d: BaseDocs): BaseDocs {
     layers: d.layers.map((l) => ({ ...l, data: { ...(isObject(l.data) ? l.data : {}), features: (isObject(l.data) && Array.isArray(l.data.features) ? (l.data.features as Doc[]) : []).map(strip) } })),
     notes: [],
     nfolders: [],
-    sources: d.sources,
+    // 来源对象上挂的笔记记在来源记录对原对象的修改里：同样清掉挂接（其余修改原样留着）
+    sources: d.sources.map((x) => (isObject(x.edits) ? { ...x, edits: Object.fromEntries(Object.entries(x.edits).map(([k, e]) => [k, isObject(e) && isObject(e.properties) && 'note' in e.properties ? { ...e, properties: { ...e.properties, note: [] } } : e])) } : x)),
   }
 }
 

@@ -125,9 +125,9 @@ describe('整层历史步骤：复制时为此新建的图层，撤销连同图�
   })
 })
 
-describe('一批写入：合成一步历史、失败整批退回', () => {
+describe('一批写入：合成一步历史、失败只补偿自己写的', () => {
   const step = (id: string): DrawStep => ({ target: { type: 'feature', layer: 'L', id }, before: null, after: { id } })
-  const env = () => { let data = 'A'; const hist: DrawStep[] = []; return { get data() { return data }, set data(v: string) { data = v }, hist, e: { snapshot: () => data, restore: (s: string) => { data = s }, push: (st: DrawStep) => { hist.push(st) }, same: (a: string, b: string) => a === b } } }
+  const env = () => { let data = 'A'; const hist: DrawStep[] = []; return { get data() { return data }, set data(v: string) { data = v }, hist, e: { push: (st: DrawStep) => { hist.push(st) }, compensate: async () => { data = 'A' } } } }
   it('成功：几次写入合成一步（不是几步）', async () => {
     const x = env(); const b = createBatch(x.e)
     await b.run(() => { x.data = 'B'; b.collect(step('1')); x.data = 'C'; b.collect(step('2')) })
@@ -136,7 +136,7 @@ describe('一批写入：合成一步历史、失败整批退回', () => {
     expect(x.hist[0]!.parts).toHaveLength(2)
     expect(x.data).toBe('C')
   })
-  it('中途失败：已经写进去的退回原样、历史一步都不加、错误原样抛出', async () => {
+  it('中途失败：已经写进去的补偿回去、历史一步都不加、错误原样抛出', async () => {
     const x = env(); const b = createBatch(x.e)
     await expect(b.run(() => { x.data = 'B'; b.collect(step('1')); throw new Error('图块写失败') })).rejects.toThrow('图块写失败')
     expect(x.data).toBe('A')

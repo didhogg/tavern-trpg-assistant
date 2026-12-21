@@ -99,12 +99,10 @@ export function planCopy(items: readonly CopyItem[], src: Frame, dst: Frame, o: 
  *   · 来源：副本记一笔「复制自」（图层名 + 原要素键）；插件自己记的原形状标记不带。
  */
 export function copiedFeature(item: CopyItem, geometry: Geometry, id: string, into: { name: string; category?: string }, drop: readonly string[], ctx: { rel?: ReadonlyMap<string, string>; /** false = 副本和来源在同一个图层里，图层 / 分类规则照样管它，不用烘进外观。 */ bake?: boolean } = {}): Feature {
-  const props: Record<string, unknown> = {}
   const wanted = [into.name, ...(into.category ? [into.category] : [])]
-  for (const [k, v] of Object.entries(item.props)) {
-    if (k === FEATURE_FLAG || drop.includes(k)) continue
-    props[wanted.includes(k) ? `${k}（来源）` : k] = plain(v)
-  }
+  const kept: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(item.props)) { if (k === FEATURE_FLAG || drop.includes(k)) continue; kept[k] = plain(v) }
+  const props = makeRoom(kept, wanted) // 目标的名称 / 类型列被无关属性占着的，那些属性改名留着（不覆盖）
   props[into.name] = item.name
   if (into.category && item.category) props[into.category] = item.category
   if (ctx.rel?.size && Array.isArray(props[REL_FIELDS.places])) props[REL_FIELDS.places] = readKeys(props[REL_FIELDS.places]).map((k) => ctx.rel!.get(k) ?? k)
@@ -117,19 +115,41 @@ export function copiedFeature(item: CopyItem, geometry: Geometry, id: string, in
   return { type: 'Feature', id, geometry: plain(geometry), properties: props }
 }
 
+/** 给「原名（来源）」找一个没被占用的名字：「名（来源）」，已有就「名（来源2）」「名（来源3）」…，不覆盖任何已有的属性。 */
+function freeName(stem: string, taken: ReadonlySet<string>): string {
+  const first = `${stem}（来源）`
+  if (!taken.has(first)) return first
+  for (let i = 2; ; i++) { const n = `${stem}（来源${i}）`; if (!taken.has(n)) return n }
+}
+/** props 里已经占着 targets（要写入的目标列）的无关属性：改名成不重名的「原名（来源）」留着，其余原样（值不丢、不覆盖）。 */
+function makeRoom(props: Record<string, unknown>, targets: readonly string[]): Record<string, unknown> {
+  if (!targets.some((t) => t in props)) return { ...props }
+  const taken = new Set([...Object.keys(props), ...targets])
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(props)) {
+    if (!targets.includes(k)) { out[k] = v; continue }
+    const nk = freeName(k, taken)
+    taken.add(nk)
+    out[nk] = v
+  }
+  return out
+}
+
 /**
- * 换图层时名称 / 类型列对齐：来源层和目标层用的列名不同（title → name），值挪到目标层的列上，来源自己的列去掉；
- * 目标列名恰好被另一个无关属性占着的，那个属性改名成「原名（来源）」留着，不覆盖。列名一样 / 目标没有这一列 = 原样不动。
+ * 换图层时名称 / 类型列对齐：来源层和目标层用的列名不同（title → name），值挪到目标层的列上，来源自己的列去掉。
+ * 先从原属性一次取出要搬的值，再统一落位：名称列和类型列交叉互换（a=名称、b=类型 → b=名称、a=类型）也各归各位；
+ * 目标列名恰好被另一个无关属性占着的，那个属性改名成不重名的「原名（来源）」留着，已有的「（来源）」备注也不覆盖。列名一样 / 目标没有这一列 = 原样不动。
  */
 export function alignColumns(props: Record<string, unknown>, from: { name?: string; category?: string }, to: { name?: string; category?: string }): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...props }
+  const moves: Array<{ from: string; to: string }> = []
   for (const k of ['name', 'category'] as const) {
     const a = from[k], b = to[k]
-    if (!a || !b || a === b || !(a in out)) continue
-    const value = out[a]
-    delete out[a]
-    if (b in out) { out[`${b}（来源）`] = out[b] }
-    out[b] = value
+    if (a && b && a !== b && a in props) moves.push({ from: a, to: b })
   }
+  if (!moves.length) return { ...props }
+  const leaving = new Set(moves.map((m) => m.from))
+  const rest = Object.fromEntries(Object.entries(props).filter(([k]) => !leaving.has(k)))
+  const out = makeRoom(rest, moves.map((m) => m.to))
+  for (const m of moves) out[m.to] = props[m.from]
   return out
 }

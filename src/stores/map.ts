@@ -1468,10 +1468,9 @@ export const useMapStore = defineStore('map', () => {
     drawHistory.value = pushStep(drawHistory.value, { target, before, after, ...(layerName ? { layerName } : {}) })
   }
   /** 批量里的几次写入共用一步历史、失败整批退回（core/map/batch-run.ts；P8-5D 步骤5）。 */
-  const batch = createBatch<unknown>({ snapshot: () => raw.value, restore: (s) => write(() => s as Record<string, unknown>), push: (step) => { drawHistory.value = pushStep(drawHistory.value, step) }, same: (a, b) => a === b })
+  const batch = createBatch({ push: (step) => { drawHistory.value = pushStep(drawHistory.value, step) }, compensate: (step) => applyStep(step, 'before') })
   function rememberStep(step: DrawStep | null): void { if (!step) return; if (batch.collect(step)) return; drawHistory.value = pushStep(drawHistory.value, step) }
   const batchStep = <T>(run: () => Promise<T> | T): Promise<T> => batch.run(run)
-  const batchWrote = (): void => batch.wrote()
   /** 手里的键（图层编号/要素编号）里写着被分离的旧图层编号前缀 → 换成新的。 */
   const rekey = (key: string, pairs: ReadonlyArray<[string, string]>): string => rewriteIds(key, pairs) as string
   /** 选中的东西指着被分离的图层时，跟着换成新键（右栏、画布高亮不丢）。 */
@@ -1862,22 +1861,21 @@ export const useMapStore = defineStore('map', () => {
     const ordered = which === 'before' ? [...all].reverse() : all
     const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey')
     const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'tile')
-    const snapshot = raw.value
+    // 同步的件换一遍（which 的方向）：只动这一步里记着的那几件，别处的数据原样
+    const swap = (map: unknown, parts: DrawStep[], dir: 'before' | 'after'): Record<string, unknown> => parts.reduce((acc, st) => {
+      const value = st[dir], t = st.target
+      if (t.type === 'split') return applySplit(acc, st, dir)
+      if (t.type === 'rekey') return rekeyRefs(acc as Record<string, unknown>, dir === 'before' ? inversePairs(t.pairs) : t.pairs)
+      if (t.type === 'layer-style') return patchLayer(acc, t.layer, { style: (isObject(value) && isObject(value.style) ? value.style : {}) as LayerStyle }) as Record<string, unknown>
+      if (t.type === 'layer-doc') return value ? putLayers(acc, [value as never]) : dropLayerDoc(acc, t.id)
+      if (t.type === 'layer-fields') return setLayerSpatial(acc, [t.layer], Object.fromEntries(t.keys.map((k) => [k, value?.[k] as string | undefined])))
+      if (t.type !== 'feature') return acc as Record<string, unknown>
+      const ln = st.layerName // 改名时同一步设过名称字段：一起换回（撤销 → 回到没设过，重做 → 再设上）
+      const m = putRawFeature(acc, t.layer, t.id, value)
+      return ln ? setLayerSpatial(m, [ln.layer], { name: ln[dir] }) : m
+    }, map as unknown) as Record<string, unknown>
     try {
-      if (sync.length) {
-        write((map) => sync.reduce((acc, st) => {
-          const value = st[which], t = st.target
-          if (t.type === 'split') return applySplit(acc, st, which)
-          if (t.type === 'rekey') return rekeyRefs(acc as Record<string, unknown>, which === 'before' ? inversePairs(t.pairs) : t.pairs)
-          if (t.type === 'layer-style') return patchLayer(acc, t.layer, { style: (isObject(value) && isObject(value.style) ? value.style : {}) as LayerStyle }) as Record<string, unknown>
-          if (t.type === 'layer-doc') return value ? putLayers(acc, [value as never]) : dropLayerDoc(acc, t.id)
-          if (t.type === 'layer-fields') return setLayerSpatial(acc, [t.layer], Object.fromEntries(t.keys.map((k) => [k, value?.[k] as string | undefined])))
-          if (t.type !== 'feature') return acc as Record<string, unknown>
-          const ln = st.layerName // 改名时同一步设过名称字段：一起换回（撤销 → 回到没设过，重做 → 再设上）
-          const m = putRawFeature(acc, t.layer, t.id, value)
-          return ln ? setLayerSpatial(m, [ln.layer], { name: ln[which] }) : m
-        }, map as unknown) as Record<string, unknown>)
-      }
+      if (sync.length) write((map) => swap(map, sync, which))
       const scenes = new Set(embedded.map((x) => (x.target as { scene: string }).scene))
       for (const sc of scenes) {
         const mine = embedded.filter((x) => (x.target as { scene: string }).scene === sc)
@@ -1888,7 +1886,8 @@ export const useMapStore = defineStore('map', () => {
         }, scene))
       }
     } catch (e) {
-      if (sync.length) write(() => snapshot as Record<string, unknown>) // 同步的件已经换了：换回去，这一步整个没发生
+      // 同步的件已经换了：按相反的方向把这一步里的这几件换回去（不整份覆盖，别处同时发生的修改不动），这一步整个没发生
+      if (sync.length) write((map) => swap(map, [...sync].reverse(), which === 'before' ? 'after' : 'before'))
       throw e
     }
   }
@@ -2064,8 +2063,8 @@ export const useMapStore = defineStore('map', () => {
 
   const tileOrigin = useMapTileOrigin({ sources, loaded: () => src.loadedSources.value, svc: () => app.svc().mapContent })
   const batchApi = useMapBatch({
-    readOnly, current, level, scenes, base, allLayers, featureItems, raw, featureAt, tileOf, deleteTiles, commitMany, batchStep, batchWrote, write, rememberStep, clearSelection, select, selected, open, openLevel, guide,
-    limited: () => local.value?.sight === 'limited', undoMark,
+    readOnly, current, level, scenes, base, allLayers, featureItems, raw, featureAt, tileOf, deleteTiles, commitMany, batchStep, write, rememberStep, clearSelection, select, selected, open, openLevel, guide,
+    limited: () => local.value?.sight === 'limited', undoMark, assetNameOf: tileOrigin.assetNameOf,
     setGuide: (g) => { guide.value = g },
     afterCopy: ({ keys, label, origin, count, mark: copyMark }) => {
       void nextTick(() => {

@@ -17,7 +17,11 @@ export function useMapTileOrigin(d: Deps) {
   const names = computed(() => namesByHash(d.sources.value))
   const assetNameOf = (src: string): string | null => { const h = assetHashOf(src); return h ? names.value.get(h) ?? null : null }
 
-  /** 这张图是哪些 FVTT 来源放进来的，以及各自里面作者原样的这张场景。一对一才算（来源里只有这一张场景，或场景编号就是这张图的编号）。 */
+  /**
+   * 这张图是哪些 FVTT 来源放进来的，以及各自里面作者原样的这张场景。认的是来源用途里记着的原场景身份（use.part，导入时写下的作者场景编号）：
+   *   · 写了 part：只取来源里编号 = part 的那一张（一份来源有几张场景、图块编号相同也不会串；放进地图库 / 导出地图包后场景编号换了照样对得上）；找不到 = 没有依据，不退回「取第一个」；
+   *   · 没写 part（旧导入）：来源里有编号 = 这张图编号的场景才算；没有时只在来源里只有一张场景的情况下认它，两张以上分不清 = 不猜。
+   */
   async function originalScenes(sceneId: string): Promise<{ list: Array<{ doc: SourceDoc; scene: Doc }>; why: string }> {
     const s0 = d.svc()
     const docs = d.sources.value.filter((x) => x.reader === 'fvtt' && !x.parent && x.uses.some((u) => u.scene === sceneId))
@@ -30,8 +34,11 @@ export function useMapTileOrigin(d: Deps) {
         const l0 = d.loaded().get(doc.id) ?? await s0.open(doc, d.sources.value)
         const l = await s0.withItem(l0, 'scenes')
         const all = (l.objects.get('scenes') ?? []).map((o) => o.value as Doc)
-        const hit = all.find((x) => x._id === sceneId) ?? (all.length === 1 ? all[0] : undefined)
-        if (hit) list.push({ doc, scene: hit })
+        const parts = [...new Set(doc.uses.filter((u) => u.scene === sceneId && u.as === 'data').map((u) => u.part).filter((x): x is string => !!x))]
+        const hits = parts.length
+          ? parts.map((p) => all.find((x) => x._id === p)).filter((x): x is Doc => !!x)
+          : [all.find((x) => x._id === sceneId) ?? (all.length === 1 ? all[0] : undefined)].filter((x): x is Doc => !!x)
+        for (const hit of hits) if (!list.some((x) => x.doc.id === doc.id && x.scene === hit)) list.push({ doc, scene: hit })
       } catch (e) { why = `来源「${doc.name}」读不出来：${e instanceof Error ? e.message : String(e)}` }
     }
     return { list, why }

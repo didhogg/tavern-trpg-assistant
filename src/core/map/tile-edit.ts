@@ -170,12 +170,16 @@ export function sizeInPx(d: { unit: 'grid' | 'px'; width: number; height: number
 }
 
 // ─── 上层 / 下层（设计 §9.2）：和现有渲染器、官方数据同一条依据 ───
-//   官方：场景 / 楼层的前景有一个高度（Scene.foregroundElevation，v14 在 levels[].foreground.elevation）；图块 elevation 不低于它 = 上层（盖在前景上面），低于它 = 下层。
-//   渲染器（scene-frame.ts）画前景用的就是这个高度，所以这里读同一个值；没写 = 这张图没有上层下层之分，不猜一个默认值。
+//   官方 v14（vendor/foundry/scripts/foundry.mjs）：前景图画在「这一层的顶部高度」Level.elevation.top（_configureLevelTextures：foreground 的 elevation = level.elevation.top；
+//   旧的 Scene.foregroundElevation 已弃用，迁移时就是写进 elevation.top；null = 无穷高）；图块 elevation 不低于它 = 上层（盖在前景上面），低于它 = 下层。
+//   渲染器（scene-frame.ts）画前景用的是同一个函数，所以这里读同一个值；官方写成无穷高（null）或根本没写 = 这张图没有上层下层之分，不猜一个默认值。
+//   没经过官方类整理的旧写法（levels[].foreground.elevation、场景自己的 foregroundElevation）只在新写法缺失时才认。
 const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-/** 这一层的前景高度（和渲染器读法一样：楼层前景自己的，没有就用场景的）；都没写 = null。 */
+/** 这一层的前景高度（官方：楼层的 elevation.top；新写法缺失时退回旧写法）；没写 / 无穷高 = null。 */
 export function foregroundElevation(scene: Doc, levelId: string | null | undefined): number | null {
   const lv = (Array.isArray(scene.levels) ? scene.levels : []).find((l): l is Doc => !!l && typeof l === 'object' && (l as Doc)._id === levelId)
+  const el = lv && typeof lv.elevation === 'object' && lv.elevation ? (lv.elevation as Doc) : null
+  if (el && 'top' in el && el.top !== undefined) return finite(el.top) // 官方写法：数字 = 前景高度；null = 无穷高，没有上层
   const fg = lv && typeof lv.foreground === 'object' && lv.foreground ? (lv.foreground as Doc) : null
   return finite(fg?.elevation) ?? finite(scene.foregroundElevation)
 }

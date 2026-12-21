@@ -34,11 +34,11 @@ interface Deps {
   tileOf(id: string): Record<string, unknown> | null
   /** 限知视角：作者隐藏的图块不在选择、批量范围里。 */
   limited(): boolean
+  /** 贴图的名字（图库里的哈希文件名对来源原件表）；没有 = 不给。 */
+  assetNameOf?(src: string): string | null
   deleteTiles(ids: readonly string[]): Promise<WriteResult>
   commitMany(groups: ReadonlyArray<{ layerId: string; ids: readonly string[]; run: (map: unknown, layer: string) => Record<string, unknown> }>, opts?: { rekey?: ReadonlyArray<KeyPair> }): WriteResult
   batchStep<T>(run: () => Promise<T> | T): Promise<T>
-  /** 批里写完一件事报一声（失败退回时用来判断这期间有没有别的修改）。 */
-  batchWrote(): void
   write(fn: (map: unknown) => Record<string, unknown>): void
   rememberStep(step: DrawStep | null): void
   clearSelection(): void
@@ -175,22 +175,20 @@ export function useMapBatch(d: Deps) {
     multi.value = multi.value.map((it) => (it.kind === 'feature' && to.has(it.id) ? { kind: 'feature' as const, id: to.get(it.id)! } : it))
     return r
   }
-  /** 删除所选（要素和图块一起：一次提交、一步撤销；图块那一步写失败 = 要素也退回）。 */
+  /** 删除所选（要素和图块一起：一次提交、一步撤销；图块写失败 = 要素还没写、整批没动；要素提交前核对不过 = 已写的图块换回）。 */
   async function batchDelete(): Promise<WriteResult> {
     gate()
     const feats = facts.value.filter((f) => f.geom !== 'tile')
     const tiles = facts.value.filter((f) => f.geom === 'tile').map((f) => f.item.id)
     const sceneId = d.current.value?._id
+    const groups = [...byLayer(feats)].map(([layerId, ids]) => ({ layerId, ids, run: (m: unknown, lid: string) => deleteFeatures(m, lid, ids) }))
+    // 先做会等待、也最可能失败的图块（官方场景类校验后一次写入），再做同步的要素；要素这一步提交前再核对一遍目标还对应，
+    // 不对应 = 抛错，已经写的图块只按「撤销」的办法换回（batchStep 补偿，只动这一批写过的图块，不整份覆盖别的修改）
     const r = await d.batchStep(async () => {
-      const groups = [...byLayer(feats)].map(([layerId, ids]) => ({ layerId, ids, run: (m: unknown, lid: string) => deleteFeatures(m, lid, ids) }))
-      const a = groups.length ? d.commitMany(groups) : unchanged()
-      d.batchWrote()
-      // 图块属于发起时那张地图：异步这一步开始时已经换了图 / 变成只读 = 整批退回，不去别的图上删
-      if (tiles.length) {
-        if (d.current.value?._id !== sceneId) throw new WriteError('invalid', '删除途中切换了地图，这次整批没有删')
-        await d.deleteTiles(tiles)
-      }
-      return a
+      const t = tiles.length ? await d.deleteTiles(tiles) : null
+      if (tiles.length && d.current.value?._id !== sceneId) throw new WriteError('invalid', '删除途中切换了地图，这次整批没有删')
+      for (const g of groups) for (const id of g.ids) if (!rawFeature(d.raw.value, g.layerId, id)) throw new WriteError('notFound', '有对象已经不在图上了，这次整批没有删')
+      return groups.length ? d.commitMany(groups) : t ?? unchanged()
     })
     clearMulti(); d.clearSelection()
     return r
@@ -228,9 +226,11 @@ export function useMapBatch(d: Deps) {
     if (typeof color === 'string' && color) out.color = color
     return Object.keys(out).length ? out : undefined
   }
+  /** 图块的名字（排除清单、提示里用）：图库里的贴图文件名是一长串哈希，用已有的贴图起名（来源原件表按文件内容对），对不上写「图库里的图」。 */
   const tileName = (t: Record<string, unknown> | null): string => {
     const src = typeof (t?.texture as { src?: unknown } | undefined)?.src === 'string' ? (t!.texture as { src: string }).src : ''
-    return (src.split('/').pop() ?? '').replace(/\.[a-z0-9]+$/i, '') || '图块'
+    const file = (src.split('/').pop() ?? '').replace(/\.[a-z0-9]+$/i, '')
+    return /^[0-9a-f]{32,}$/i.test(file) ? d.assetNameOf?.(src) ?? '图库里的图' : file || '图块'
   }
   /** 目标楼层：带不带楼层编号按场景有几层（和手画层同一规则：单层图不记楼层）。 */
   const levelKey = (scene: SceneData, level: string | null): string | null => (levelsOf(scene).length > 1 ? level : null)

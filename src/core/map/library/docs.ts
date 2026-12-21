@@ -4,6 +4,8 @@
 import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
+import { layerPrefix, rewrite } from '../level-move'
+import type { SourceUse } from '../sources/types'
 
 const idOf = (d: unknown): string => (isObject(d) ? String(d._id ?? d.id ?? '') : '')
 const list = (block: Doc, k: string): Doc[] => (Array.isArray(block[k]) ? (block[k] as unknown[]).filter(isObject) as Doc[] : [])
@@ -26,13 +28,15 @@ export function docsOfMap(block: Doc, sceneId: string): BaseDocs | null {
   const layerIds = new Set(layers.map(idOf))
   const held = new Set<string>(noteRefs(scene.journal))
   for (const l of layers) for (const f of featuresOf(l)) for (const id of noteRefs(isObject(f.properties) ? f.properties.note : undefined)) held.add(id)
+  // 来源记录（F3）：用途挂在这张图上的（一条来源同时挂几张图时，每张图的底本各带一份同编号的记录，合成时按编号只认一份）
+  const sources = list(block, 'sources').filter((s) => Array.isArray(s.uses) && (s.uses as unknown[]).some((u) => isObject(u) && u.scene === sceneId))
+  // 挂在来源对象上的笔记记在来源记录对原对象的修改里（edits[…].properties.note），不在图层要素上：一起带走
+  for (const s of sources) for (const e of Object.values(isObject(s.edits) ? s.edits : {})) for (const id of noteRefs(isObject(e) && isObject(e.properties) ? e.properties.note : undefined)) held.add(id)
   const notes = list(block, 'journal').filter((n) => held.has(idOf(n)) || layerIds.has(originLayer(n) ?? ''))
   const folders = list(block, 'folders').filter((f) => f.type === 'JournalEntry')
   const byId = new Map(folders.map((f) => [idOf(f), f]))
   const want = new Set<string>()
   for (const n of notes) for (let id = typeof n.folder === 'string' ? n.folder : null; id && !want.has(id); id = (byId.get(id)?.folder as string | null | undefined) ?? null) if (byId.has(id)) want.add(id)
-  // 来源记录（F3）：用途挂在这张图上的（一条来源同时挂几张图时，每张图的底本各带一份同编号的记录，合成时按编号只认一份）
-  const sources = list(block, 'sources').filter((s) => Array.isArray(s.uses) && (s.uses as unknown[]).some((u) => isObject(u) && u.scene === sceneId))
   return { scene, layers, notes, nfolders: folders.filter((f) => want.has(idOf(f))), sources }
 }
 
@@ -57,12 +61,14 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
   for (const n of d.notes) re(n._id)
   for (const f of d.nfolders) re(f._id)
   const mapNote = (v: unknown): unknown => (Array.isArray(v) ? v.map(mapNote) : typeof v === 'string' && ids.has(v) ? ids.get(v) : v)
+  /** 属性里挂的笔记编号换成新编号（要素属性、来源对象的修改同一条规则）；没挂笔记 = 原样（返回空对象，展开不改东西）。 */
+  const noted = (props: unknown): { properties?: Doc } => (isObject(props) && 'note' in props ? { properties: { ...props, note: mapNote(props.note) } } : {})
   for (const l of d.layers) re(l.id)
   const scene = { ...structuredClone(d.scene), _id: sceneId, ...(typeof d.scene.journal === 'string' ? { journal: mapNote(d.scene.journal) } : {}) }
   const layers = d.layers.map((l) => {
     const c = structuredClone(l) as Doc
     const data = isObject(c.data) ? c.data : {}
-    const feats = (Array.isArray(data.features) ? data.features : []).map((f) => (isObject(f) && isObject(f.properties) && 'note' in f.properties ? { ...f, properties: { ...f.properties, note: mapNote(f.properties.note) } } : f))
+    const feats = (Array.isArray(data.features) ? data.features : []).map((f) => (isObject(f) ? { ...f, ...noted(f.properties) } : f))
     return { ...c, id: re(l.id), scene: sceneId, data: { ...data, features: feats } }
   })
   const notes = d.notes.map((n) => {
@@ -82,7 +88,8 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
   const sources = d.sources.map((s) => {
     const c = structuredClone(s) as Doc
     const uses = (Array.isArray(c.uses) ? c.uses as Doc[] : []).filter((u) => u.scene === d.scene._id).map((u) => ({ ...u, scene: sceneId }))
-    return { ...c, id: ids.get(String(s.id))!, uses, ...(typeof c.parent === 'string' && ids.has(c.parent) ? { parent: ids.get(c.parent) } : {}) }
+    const edits = isObject(c.edits) ? { edits: Object.fromEntries(Object.entries(c.edits).map(([k, e]) => [k, isObject(e) ? { ...e, ...noted(e.properties) } : e])) } : {}
+    return { ...c, ...edits, id: ids.get(String(s.id))!, uses, ...(typeof c.parent === 'string' && ids.has(c.parent) ? { parent: ids.get(c.parent) } : {}) }
   })
   return { scene, layers, notes, nfolders, sources }
 }
@@ -100,27 +107,48 @@ export function trimDocs(d: BaseDocs, include: PushInclude): BaseDocs {
   }
 }
 
+export type PrefixPair = [from: string, to: string]
+/** 放入本战役的第一步：整份换新编号 + 算出「写着旧来源图层编号的地方」要换成什么（还没改）。 */
+export interface Instance {
+  out: BaseDocs
+  /** 来源图层键的前缀（src.<来源>.<用途键>.）旧 → 新：每一处用途一对。用途键里编码着场景编号，场景换了新编号，用途键也跟着变。 */
+  uses: PrefixPair[]
+  /** 来源编号前缀（src.<来源>.）旧 → 新：用途对不上的（旧数据）兜底，放在 uses 后面。 */
+  sources: PrefixPair[]
+  /** 凭来源编号写成的图层编号，换回改写后的原编号（reIdDocs 给的是随机编号）。 */
+  layers: PrefixPair[]
+}
+export function instanceOf(d: BaseDocs, newId: () => string, opts: { sceneId?: string } = {}): Instance {
+  const out = reIdDocs(d, newId, opts)
+  const uses: PrefixPair[] = [], sources: PrefixPair[] = []
+  d.sources.forEach((s, i) => {
+    const oldId = String(s.id ?? ''), newSrc = String(out.sources[i]?.id ?? oldId)
+    // reIdDocs 只留这张图上的用途、顺序不变：和新的一一对上
+    const oldUses = (Array.isArray(s.uses) ? s.uses : []).filter((u) => isObject(u) && u.scene === d.scene._id) as unknown as SourceUse[]
+    const newUses = (out.sources[i]?.uses ?? []) as unknown as SourceUse[]
+    oldUses.forEach((u, j) => { const a = layerPrefix(oldId, u), b = layerPrefix(newSrc, newUses[j]!); if (a !== b) uses.push([a, b]) })
+    if (oldId !== newSrc) sources.push([`src.${oldId}.`, `src.${newSrc}.`])
+  })
+  const layers: PrefixPair[] = []
+  d.layers.forEach((l, i) => {
+    const old = String(l.id ?? '')
+    const hit = [...uses, ...sources].find(([a]) => old.startsWith(a))
+    if (hit) layers.push([String(out.layers[i]?.id ?? ''), old.replace(hit[0], hit[1])])
+  })
+  return { out, uses, sources, layers }
+}
+/** 第二步：把整份里所有写着旧来源图层编号的地方换成新的（图层编号、笔记里的区块链接、手动关联、来源对象的修改……同一套前缀换写，level-move 搬层级用的同一个 rewrite）。extra = 同一批里别的图的用途前缀（跨图关联）。 */
+export function finishInstance(x: Instance, extra: readonly PrefixPair[] = []): BaseDocs {
+  const pairs = [...x.uses, ...extra, ...x.sources, ...x.layers]
+  return pairs.length ? rewrite(x.out, pairs) as BaseDocs : x.out
+}
+
 /**
  * 放入本战役 = 一份独立副本（P8-3 单元③ 3A，D11「放入本战役」）：整份换新编号，来源记录编号换了，
- * 图层 / 笔记里凭「src.<来源编号>.」写成的引用（来源图层编号、笔记里的区块链接）一并跟着换，所以同一张书架图放几次、几个战役各放一次，都互不串改。
+ * 图层 / 笔记里凭「src.<来源编号>.<用途键>.」写成的引用（来源图层编号、笔记里的区块链接、手动关联）一并跟着换，所以同一张书架图放几次、几个战役各放一次，都互不串改。
+ * 用途键里带着场景编号（data:<场景>:<层>），场景换了新编号，用途前缀也按每一处用途单独换，不只换来源编号。
  * 作者原编号（场景 flags 里的库图身份）、图片 / 原件哈希、条目内容原样保留；传进来的 docs 不被改动。
  */
 export function instantiateDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: string } = {}): BaseDocs {
-  const oldSources = d.sources.map((s) => String(s.id ?? ''))
-  const out = reIdDocs(d, newId, opts)
-  const pairs: Array<[string, string]> = oldSources.map((old, i) => [`src.${old}.`, `src.${String(out.sources[i]?.id ?? old)}.`] as [string, string]).filter(([a, b]) => a !== b)
-  // 凭来源编号推出来的图层编号（src.<来源>.…）不能换成随机编号，要保持「来源编号 + 后缀」的写法：把 reIdDocs 给的随机编号换回改写后的原编号
-  d.layers.forEach((l, i) => {
-    const old = String(l.id ?? '')
-    const hit = pairs.find(([a]) => old.startsWith(a))
-    if (hit) pairs.push([String(out.layers[i]?.id ?? ''), old.replace(hit[0], hit[1])])
-  })
-  if (!pairs.length) return out
-  const rewrite = (v: unknown): unknown => {
-    if (typeof v === 'string') { let s = v; for (const [a, b] of pairs) if (s.includes(a)) s = s.split(a).join(b); return s }
-    if (Array.isArray(v)) return v.map(rewrite)
-    if (isObject(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rewrite(x)]))
-    return v
-  }
-  return rewrite(out) as BaseDocs
+  return finishInstance(instanceOf(d, newId, opts))
 }

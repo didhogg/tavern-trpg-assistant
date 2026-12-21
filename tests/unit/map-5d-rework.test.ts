@@ -36,7 +36,7 @@ function harness(raw0: Doc) {
   const api = useMapBatch({
     readOnly: ref(false), current: ref({ _id: 'S' } as never), level: ref(null), scenes: ref([{ _id: 'S', name: 'S' }] as never), base: ref(null), allLayers: allLayers as never,
     featureItems: computed(() => ({ markers: [], streets: [], regions: [] })) as never, raw: raw as never, featureAt: featureAt as never, tileOf: () => null, limited: () => false, undoMark: () => null,
-    deleteTiles: async () => written(), batchStep: async (f) => f(), batchWrote: () => undefined, write: (fn) => { raw.value = fn(raw.value) }, rememberStep: (s) => { if (s) { steps.push(s); history.value = pushStep(history.value, s) } },
+    deleteTiles: async () => written(), batchStep: async (f) => f(), write: (fn) => { raw.value = fn(raw.value) }, rememberStep: (s) => { if (s) { steps.push(s); history.value = pushStep(history.value, s) } },
     clearSelection: () => undefined, select: () => undefined, selected: computed(() => null), open: () => undefined, openLevel: () => undefined, guide: ref(null), setGuide: () => undefined, afterCopy: () => undefined,
     commitMany: (groups, opts) => {
       let m: unknown = raw.value
@@ -261,25 +261,19 @@ describe('第三批：属性格子规则', () => {
   })
 })
 
-describe('第三批：批量失败不盖别人的修改', () => {
+describe('第三批：批量失败只补偿自己写的（第二次验收后的做法见 map-5d-final.test.ts）', () => {
   const mk = () => {
     let state: Doc = { v: 0 }
     const pushed: DrawStep[] = []
-    const b = createBatch<Doc>({ snapshot: () => state, restore: (s) => { state = s }, push: (s) => pushed.push(s), same: (a, c) => a === c })
+    const b = createBatch({ push: (s) => pushed.push(s), compensate: async () => { state = { ...state, v: 0 } } })
     return { b, pushed, get: () => state, set: (s: Doc) => { state = s } }
   }
-  it('没有别的修改：失败整批退回、历史不加', async () => {
-    const x = mk()
-    await expect(x.b.run(async () => { x.set({ v: 1 }); x.b.wrote(); throw new Error('后半失败') })).rejects.toThrow('后半失败')
-    expect(x.get()).toEqual({ v: 0 })
-    expect(x.pushed).toHaveLength(0)
-  })
-  it('这期间别处也改了：不整份退回去盖掉，已写入的部分记成一步历史让用户撤销，并如实说明', async () => {
+  it('失败：自己写的补偿回去，别处同时发生的修改不动，历史不加', async () => {
     const x = mk()
     const part: DrawStep = { target: { type: 'feature', layer: 'A', id: '1' }, before: null, after: { id: '1' } }
-    await expect(x.b.run(async () => { x.b.collect(part); x.set({ v: 1 }); x.b.wrote(); x.set({ v: 2, other: true }); throw new Error('后半失败') })).rejects.toThrow('没有自动退回')
-    expect(x.get()).toEqual({ v: 2, other: true })
-    expect(x.pushed).toHaveLength(1)
+    await expect(x.b.run(async () => { x.b.collect(part); x.set({ v: 1 }); x.set({ v: 1, other: true }); throw new Error('后半失败') })).rejects.toThrow('后半失败')
+    expect(x.get()).toEqual({ v: 0, other: true })
+    expect(x.pushed).toHaveLength(0)
   })
 })
 

@@ -6,7 +6,7 @@ import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
 import { rekeyLayerRefs } from '../feature-keys'
-import { clonePlain, instantiateDocs } from './docs'
+import { clonePlain, finishInstance, instanceOf, type PrefixPair } from './docs'
 
 /** 「名字（2）」：taken 里没有的第一个序号（全角括号，同设计稿）。 */
 export function uniqueName(name: string, taken: ReadonlySet<string>): string {
@@ -23,7 +23,16 @@ export interface Placed { from: { map: string; version: string }; docs: BaseDocs
 const flagsOf = (scene: Doc): Doc => (isObject(scene.flags) && isObject(scene.flags[MAP_FLAG]) ? scene.flags[MAP_FLAG] as Doc : {})
 
 export function placeCopies(items: readonly PlaceItem[], target: PlaceTarget, existing: readonly Sibling[], newId: () => string): Placed[] {
-  const made = items.map((it) => ({ it, docs: instantiateDocs(clonePlain(it.docs) as BaseDocs, newId) }))
+  const parts = items.map((it) => ({ it, x: instanceOf(clonePlain(it.docs) as BaseDocs, newId) }))
+  // 来源对象的用途前缀（src.<来源>.<用途键>.）：一份来源挂在同一批的几张图上时，每张图里各带一份记录、各自换成不同的新来源编号。
+  // 图 A 里写着指向图 B 的来源对象的关联，要换成 B 那份的新前缀：按「旧前缀只属于一张图」来认，分不清（同一张图放了几份）的不跨图换
+  const owned = new Map<string, number[]>()
+  parts.forEach((p, n) => p.x.uses.forEach(([a]) => owned.set(a, [...(owned.get(a) ?? []), n])))
+  const made = parts.map((p, n) => {
+    const foreign: PrefixPair[] = []
+    parts.forEach((q, k) => { if (k !== n) q.x.uses.forEach((pair) => { if (owned.get(pair[0])!.length === 1 && !p.x.uses.some(([a]) => a === pair[0])) foreign.push(pair) }) })
+    return { it: p.it, docs: finishInstance(p.x, foreign) }
+  })
   // 图层整份换了新编号：写着「旧图层编号/要素编号」的手动关联、笔记里的 {@area} 跟着换成新键（本图的和同一批里别的图的都对得上；
   // 同一张图在这一批里放了几份时，旧编号分不清指哪份，只按各自这份内部换）
   const owners = new Map<string, number[]>()

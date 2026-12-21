@@ -5,6 +5,7 @@
 //   背景图在画布里的位置 = 留边 + shift，所以场景物件减去的偏移 = 留边 + shift（插件网格原点 gridOrigin = −shift 同一个约定；
 //   v14 在场景根上写 shiftX / shiftY，v13 及以前写在 background.offsetX / offsetY，两种都认）。
 import type { SceneData } from './data'
+import { foregroundElevation } from './tile-edit'
 
 type Doc = Record<string, unknown>
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -71,12 +72,12 @@ export function sceneTilesOf(scene: SceneData & { levels?: unknown; padding?: un
       levels: Array.isArray(t.levels) ? t.levels.filter((x): x is string => typeof x === 'string') : [],
     })
   }
-  // 前景图（官方 Foreground Image）：盖满整个场景（官方会缩放到和背景一样大），在图块和棋子之上；v14 写在各层级 levels[].foreground，v13 及以前写在场景 foreground
+  // 前景图（官方 Foreground Image）：盖满整个场景（官方会缩放到和背景一样大），画在这一层的顶部高度（Level.elevation.top，tile-edit.ts foregroundElevation）；高度不低于它的图块盖在前景上面；v14 写在各层级 levels[].foreground，v13 及以前写在场景 foreground
   const fg = (src: unknown, levels: string[], elevation: unknown): void => {
     if (typeof src !== 'string' || !src || r.width <= 0 || r.height <= 0) return
     out.push({ id: `foreground:${levels[0] ?? ''}`, x: 0, y: 0, width: r.width, height: r.height, px: 0, py: 0, rotation: 0, alpha: 1, hidden: false, src, fit: 'fill', mirrorX: false, mirrorY: false, kind: 'foreground', order: [num(elevation, 1e9), -1], levels })
   }
-  for (const l of Array.isArray(scene.levels) ? scene.levels : []) if (isObject(l) && isObject(l.foreground) && typeof l._id === 'string') fg(l.foreground.src, [l._id], l.foreground.elevation ?? (scene as Doc).foregroundElevation)
+  for (const l of Array.isArray(scene.levels) ? scene.levels : []) if (isObject(l) && isObject(l.foreground) && typeof l._id === 'string') fg(l.foreground.src, [l._id], foregroundElevation(scene as Doc, l._id))
   if (typeof (scene as Doc).foreground === 'string') fg((scene as Doc).foreground, [], (scene as Doc).foregroundElevation)
   // 叠放：低的在下（官方按 elevation 再按 sort）
   return out.sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1])
