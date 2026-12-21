@@ -48,7 +48,7 @@ const otherSettings = computed(() => group('settings').filter((r) => !r.label.in
 function scanMap(hash: string | null): void {
   objects.value = []; tilePlaces.value = []
   if (!hash) return
-  try { tilePlaces.value = tileUsages(map.scenes as never).filter((u) => assetHashOf(u.src) === hash).flatMap((u) => u.places) } catch { tilePlaces.value = [] }
+  try { tilePlaces.value = tileUsages(map.scenes as never, { limited: map.local?.sight === 'limited' }).filter((u) => assetHashOf(u.src) === hash).flatMap((u) => u.places) } catch { tilePlaces.value = [] }
   try {
     for (const layer of map.allLayers) for (const f of layer.features) {
       // 用到这份文件的点 = 持有它的任何一级（单点 / 分类 / 地图自带 / 图层默认），不只是画面上显示的那一张

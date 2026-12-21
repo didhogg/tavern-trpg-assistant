@@ -37,7 +37,7 @@ const size = computed(() => style.value.pointSize ?? 'md')
 const SIZE_L: Record<string, string> = { sm: '小', md: '中', lg: '大' }
 const color = computed(() => icons.colorAt(props.featureKey))
 const doIt = (done: string, fn: () => unknown): void => {
-  try { fn(); if (done) toast.undoable(done, () => { void map.undoDraw().catch((e: unknown) => toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`)) }) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) }
+  try { const mark = map.undoMark(); fn(); if (done) map.undoToast(done, mark) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) }
 }
 const onSize = (v: string): void => doIt('', () => map.editFeatureProps(props.featureKey, { [FEATURE_STYLE_KEY]: { pointSize: v } }))
 const asDot = (): void => doIt('这个点改成只画圆点', () => map.editFeatureProps(props.featureKey, { [FEATURE_STYLE_KEY]: { icon: { none: true } } }))

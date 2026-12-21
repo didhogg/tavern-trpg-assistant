@@ -2,13 +2,16 @@
 //   这里只算：哪些能复制、不能的写原因、两张图能不能按原坐标放、对不上时整组怎么落点和缩放、复制出的要素长什么样。
 //   不碰界面和存储；写入走 stores/map.ts（一次提交、一步撤销、失败整批不写）。
 import type { Feature, Geometry, Position } from 'geojson'
-import { FEATURE_FLAG } from './layers'
+import { FEATURE_FLAG, FEATURE_STYLE_KEY } from './layers'
+import { REL_FIELDS, readKeys } from './relations'
 
 /** 纯数据副本（界面里读到的对象常是响应式代理，structuredClone 克隆不了；这里只有 JSON 能表达的数据）。 */
 export const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 export type CopyGeom = 'point' | 'line' | 'area'
 /** 要复制的一件：形状已经换成「场景像素」；换不出来（这一层的坐标对不回场景）= px 为 null。 */
-export interface CopyItem { key: string; geom: CopyGeom; name: string; category: string | null; props: Record<string, unknown>; px: Geometry | null; srcLayerName: string; srcLayerId: string }
+/** 来源这个对象「现在画成什么样」里，来自图层 / 分类 / 地图自带的那部分：复制到别的图层后这些规则不再跟着走，所以连同显示结果一起写进副本自己的外观。 */
+export interface CopyDisplay { icon?: unknown; pointSize?: string; color?: string }
+export interface CopyItem { key: string; geom: CopyGeom; name: string; category: string | null; props: Record<string, unknown>; px: Geometry | null; srcLayerName: string; srcLayerId: string; display?: CopyDisplay }
 /** 一张图的一个楼层：场景编号、楼层、场景像素宽高、一格多少像素（没校准 = null）。 */
 export interface Frame { scene: string; level: string | null; w: number; h: number; grid: number | null }
 export interface Pt { x: number; y: number }
@@ -88,11 +91,45 @@ export function planCopy(items: readonly CopyItem[], src: Frame, dst: Frame, o: 
   return { planned: bad ? [] : planned, skipped, blocked: bad, needsPoint: false, center, scale }
 }
 
-/** 复制出的新要素：形状换成算好的；名字、类型、外观和其余属性保留（目标层的名称 / 类型列名可能不同）；插件自己记的原形状标记不带。 */
-export function copiedFeature(item: CopyItem, geometry: Geometry, id: string, into: { name: string; category?: string }, drop: readonly string[]): Feature {
+/**
+ * 复制出的新要素：形状换成算好的；名字、类型、外观和其余属性保留。
+ *   · 目标层的名称 / 类型列名可能不同：来源自己的名称 / 类型列不再带；来源里另一个恰好和目标列同名的无关属性不覆盖，改名成「原名（来源）」留着；
+ *   · 关联：relatedPlaces 里指着「这次一起复制的对象」的换成它的副本（rel：旧键 → 新键），指着没复制的保持原样（仍指回原对象，可追溯）；
+ *   · 外观：来源图层 / 分类 / 地图自带带来的图标和颜色，烘进副本自己的外观（副本自己已有的优先），复制出去不丢图标；
+ *   · 来源：副本记一笔「复制自」（图层名 + 原要素键）；插件自己记的原形状标记不带。
+ */
+export function copiedFeature(item: CopyItem, geometry: Geometry, id: string, into: { name: string; category?: string }, drop: readonly string[], ctx: { rel?: ReadonlyMap<string, string>; /** false = 副本和来源在同一个图层里，图层 / 分类规则照样管它，不用烘进外观。 */ bake?: boolean } = {}): Feature {
   const props: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(item.props)) { if (k === FEATURE_FLAG || drop.includes(k)) continue; props[k] = plain(v) }
+  const wanted = [into.name, ...(into.category ? [into.category] : [])]
+  for (const [k, v] of Object.entries(item.props)) {
+    if (k === FEATURE_FLAG || drop.includes(k)) continue
+    props[wanted.includes(k) ? `${k}（来源）` : k] = plain(v)
+  }
   props[into.name] = item.name
   if (into.category && item.category) props[into.category] = item.category
+  if (ctx.rel?.size && Array.isArray(props[REL_FIELDS.places])) props[REL_FIELDS.places] = readKeys(props[REL_FIELDS.places]).map((k) => ctx.rel!.get(k) ?? k)
+  const own = (props[FEATURE_STYLE_KEY] && typeof props[FEATURE_STYLE_KEY] === 'object' ? props[FEATURE_STYLE_KEY] : {}) as Record<string, unknown>
+  const d = ctx.bake === false ? undefined : item.display
+  if (d && (d.icon !== undefined || d.color || d.pointSize)) {
+    props[FEATURE_STYLE_KEY] = { ...(d.icon !== undefined ? { icon: plain(d.icon) } : {}), ...(d.pointSize ? { pointSize: d.pointSize } : {}), ...(d.color ? { color: d.color } : {}), ...own }
+  }
+  props[FEATURE_FLAG] = { copiedFrom: { layer: item.srcLayerName, key: item.key } }
   return { type: 'Feature', id, geometry: plain(geometry), properties: props }
+}
+
+/**
+ * 换图层时名称 / 类型列对齐：来源层和目标层用的列名不同（title → name），值挪到目标层的列上，来源自己的列去掉；
+ * 目标列名恰好被另一个无关属性占着的，那个属性改名成「原名（来源）」留着，不覆盖。列名一样 / 目标没有这一列 = 原样不动。
+ */
+export function alignColumns(props: Record<string, unknown>, from: { name?: string; category?: string }, to: { name?: string; category?: string }): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...props }
+  for (const k of ['name', 'category'] as const) {
+    const a = from[k], b = to[k]
+    if (!a || !b || a === b || !(a in out)) continue
+    const value = out[a]
+    delete out[a]
+    if (b in out) { out[`${b}（来源）`] = out[b] }
+    out[b] = value
+  }
+  return out
 }

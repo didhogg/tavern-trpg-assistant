@@ -92,7 +92,8 @@ describe('复制到其他地图', () => {
     const it0 = point('桌子', 10, 10)
     const f = copiedFeature(it0, it0.px as Geometry, 'N1', { name: 'name', category: 'category' }, ['kind'])
     expect(f.properties).toMatchObject({ name: '桌子', category: '酒馆', _style: { color: '#ff0000' } })
-    expect(f.properties).not.toHaveProperty('trpg-assistant')
+    expect(f.properties).not.toHaveProperty(['trpg-assistant', 'origin'])
+    expect(f.properties!['trpg-assistant']).toEqual({ copiedFrom: { layer: it0.srcLayerName, key: it0.key } })
     expect(f.properties).not.toHaveProperty('kind')
     ;((f.properties as { _style: { color: string } })._style).color = '#000000'
     expect((it0.props._style as { color: string }).color).toBe('#ff0000')

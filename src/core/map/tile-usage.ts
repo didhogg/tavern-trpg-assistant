@@ -12,17 +12,21 @@ export interface TilePlace { scene: string; sceneName: string; /** 没分楼层�
 export interface TileUsage { src: string; count: number; places: TilePlace[] }
 
 const NO_LEVEL = ''
-const tilesOnly = (scene: TileScene): SceneTile[] => sceneTilesOf(scene as never).filter((t) => t.kind === 'tile')
+const tilesOnly = (scene: TileScene, limited = false): SceneTile[] => sceneTilesOf(scene as never).filter((t) => t.kind === 'tile' && !(limited && t.hidden))
 
 /** 贴图地址是不是官方原件路径（既不是本机图库地址也不是网址）：导入时没配上文件的图块就是这种，「找回原贴图」只认它。 */
 export const isOriginalPath = (src: string): boolean => !!src && !/^(trpg-asset\/|https?:|data:|blob:)/.test(src)
 
-/** 各场景用到的贴图（按地址去重；空地址不算）；件数 = 摆了几件，places = 在哪些场景、楼层。 */
-export function tileUsages(scenes: readonly TileScene[]): TileUsage[] {
+/**
+ * 各场景用到的贴图（按地址去重；空地址不算）；件数 = 摆了几件，places = 在哪些场景、楼层。
+ * limited = 限知视角：作者隐藏的图块不算（和画布、选择同一个范围，不会通过素材页的件数、用在哪、定位查到藏起来的东西）。
+ * 文件回收、引用保护、完整备份不走这里（要看全部实际数据），别传 limited。
+ */
+export function tileUsages(scenes: readonly TileScene[], opts: { limited?: boolean } = {}): TileUsage[] {
   const out = new Map<string, TileUsage>()
   for (const scene of scenes) {
     const lv = new Map(levelsOf(scene as never).map((l) => [l._id, l.name ?? ''] as const))
-    for (const t of tilesOnly(scene)) {
+    for (const t of tilesOnly(scene, opts.limited)) {
       if (!t.src) continue
       const u = out.get(t.src) ?? { src: t.src, count: 0, places: [] }
       u.count += 1
@@ -39,7 +43,7 @@ export function tileUsages(scenes: readonly TileScene[]): TileUsage[] {
 
 /** 一个场景里用某张贴图的全部图块（含各楼层）；`sight: 'limited'` 时看不到作者隐藏的图块，也不会被批量改到。 */
 export function sameTextureTiles(scene: TileScene, src: string, opts: { limited?: boolean } = {}): SceneTile[] {
-  return tilesOnly(scene).filter((t) => t.src === src && !(opts.limited && t.hidden))
+  return tilesOnly(scene, opts.limited).filter((t) => t.src === src)
 }
 
 export interface ReplaceImpact { count: number; byLevel: Array<{ level: string; levelName: string; count: number }> }
@@ -62,4 +66,13 @@ export function recoverCandidates(originalPath: string, files: ReadonlyArray<{ n
   const base = (p: string): string => decodeURIComponent(p.split(/[\\/]/).pop() ?? p).toLowerCase()
   const want = base(originalPath)
   return files.flatMap((f, i) => (base(f.name) === want ? [i] : []))
+}
+
+/** 选的文件带了所在文件夹路径、并且和作者原路径从尾巴起至少两段一样（文件夹 + 文件名）= 有路径佐证；只有文件名 = 没有。 */
+export function pathAgrees(originalPath: string, picked: string | undefined): boolean {
+  const seg = (p: string): string[] => p.split(/[\\/]/).filter(Boolean).map((x) => { try { return decodeURIComponent(x).toLowerCase() } catch { return x.toLowerCase() } })
+  const a = seg(originalPath), b = seg(picked ?? '')
+  let n = 0
+  while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++
+  return n >= 2
 }

@@ -3,9 +3,10 @@
 //   批量写入：改类型 / 外观 / 图标、换图层、删除，都是「一次校验、一次提交、一步撤销、失败整批退回」（commitMany / batchStep 在 map.ts）；
 //   复制到其他地图：点、线、面可以，图块只能在同一张图复制；复制出的是目标图里独立的一份，一次提交、一步撤销。
 import { computed, nextTick, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
-import type { Geometry } from 'geojson'
+import type { Feature, Geometry } from 'geojson'
 import { addItems, planBatch, toggleItem, type BatchPlan, type MultiItem, type SelFact } from '../core/map/batch'
-import { boundsOf, copiedFeature, mapPx, plain, planCopy, relationOf, type CopyGeom, type CopyItem, type CopyPlan, type Frame, type Pt, type Relation } from '../core/map/copy-plan'
+import { effectiveIcon, ORIGIN_DEFAULT_SIZE } from '../core/map/icon-resolve'
+import { alignColumns, boundsOf, copiedFeature, mapPx, plain, planCopy, relationOf, type CopyDisplay, type CopyGeom, type CopyItem, type CopyPlan, type Frame, type Pt, type Relation } from '../core/map/copy-plan'
 import { toScenePx, type MapBase } from '../core/map/base'
 import { gridOf } from '../core/map/grid'
 import { addFeatures, FEATURE_STYLE_KEY, mergeFeatureStyle, putLayers, type LayerKind, type MapLayer } from '../core/map/layers'
@@ -14,6 +15,7 @@ import { levelsOf, type LevelData, type SceneData } from '../core/map/data'
 import { deleteFeatures, rawFeature, setFeatureProps } from '../core/map/content/write'
 import { parseSourceLayerId } from '../core/map/content/views'
 import { docId } from '../core/map/ids'
+import { uniqueIds, type KeyPair } from '../core/map/feature-keys'
 import { groupOf, type DrawStep } from '../core/map/draw-history'
 import { WriteError, unchanged, written, type WriteResult } from '../core/map/write-result'
 import type { PointIcon } from '../core/map/point-icon'
@@ -30,9 +32,13 @@ interface Deps {
   raw: Ref<Record<string, unknown> | undefined>
   featureAt(key: string): { layer: MapLayer; feature: MapLayer['features'][number] } | null | undefined
   tileOf(id: string): Record<string, unknown> | null
+  /** 限知视角：作者隐藏的图块不在选择、批量范围里。 */
+  limited(): boolean
   deleteTiles(ids: readonly string[]): Promise<WriteResult>
-  commitMany(groups: ReadonlyArray<{ layerId: string; ids: readonly string[]; run: (map: unknown, layer: string) => Record<string, unknown> }>): WriteResult
+  commitMany(groups: ReadonlyArray<{ layerId: string; ids: readonly string[]; run: (map: unknown, layer: string) => Record<string, unknown> }>, opts?: { rekey?: ReadonlyArray<KeyPair> }): WriteResult
   batchStep<T>(run: () => Promise<T> | T): Promise<T>
+  /** 批里写完一件事报一声（失败退回时用来判断这期间有没有别的修改）。 */
+  batchWrote(): void
   write(fn: (map: unknown) => Record<string, unknown>): void
   rememberStep(step: DrawStep | null): void
   clearSelection(): void
@@ -43,7 +49,9 @@ interface Deps {
   guide: Ref<Guide | null>
   setGuide(g: Guide | null): void
   /** 复制成功后：切到目标图、选中新对象、出提示条（[撤销][回原图]）。 */
-  afterCopy(o: { keys: string[]; label: string; origin: { scene: string; level: string | null }; count: number }): void
+  afterCopy(o: { keys: string[]; label: string; origin: { scene: string; level: string | null }; count: number; mark: DrawStep | null }): void
+  /** 做之前的最近一步（撤销提示条只认自己那一步）。 */
+  undoMark(): DrawStep | null
 }
 
 const geomOf = (g: Geometry | null | undefined): CopyGeom | null => (!g ? null : g.type === 'Point' || g.type === 'MultiPoint' ? 'point' : g.type === 'LineString' || g.type === 'MultiLineString' ? 'line' : g.type === 'Polygon' || g.type === 'MultiPolygon' ? 'area' : null)
@@ -79,8 +87,9 @@ export function useMapBatch(d: Deps) {
   const inMulti = (kind: MultiItem['kind'], id: string): boolean => multi.value.some((x) => x.kind === kind && x.id === id)
 
   // ───────── 事实与计划 ─────────
+  const visibleTile = (id: string): Record<string, unknown> | null => { const t = d.tileOf(id); return t && !(d.limited() && t.hidden === true) ? t : null }
   const facts = computed<SelFact[]>(() => multi.value.flatMap((item): SelFact[] => {
-    if (item.kind === 'tile') return d.tileOf(item.id) ? [{ item, geom: 'tile', hasCategory: false, imported: false }] : []
+    if (item.kind === 'tile') return visibleTile(item.id) ? [{ item, geom: 'tile', hasCategory: false, imported: false }] : []
     const h = d.featureAt(item.id)
     const g = h ? geomOf(h.feature.geometry) : null
     return h && g ? [{ item, geom: g, layerId: h.layer.id, layerName: h.layer.name, hasCategory: !!h.layer.fields.category, imported: !!parseSourceLayerId(h.layer.id) }] : []
@@ -135,22 +144,35 @@ export function useMapBatch(d: Deps) {
     if (!groups.length) throw new WriteError('invalid', '选的东西里没有能改的')
     return d.commitMany(groups)
   }
-  /** 换图层（只有手画 / 旧导入的、同一种几何的能换；换过去的对象保留编号、外观和属性）。 */
+  /**
+   * 换图层（只有手画 / 旧导入的、同一种几何的能换）。换过去的对象保留外观和属性；编号：目标里已有的、或这一批里自己撞了的，
+   * 重新分配一个新编号（两个对象绝不共用一个身份）；存档里写着旧要素键的关联 / 笔记提及 / 队伍位置同一次提交里换成新键，撤销一起换回。
+   */
   function batchMoveToLayer(targetId: string): WriteResult {
     gate()
     if (!moveTargets.value.some((t) => t.id === targetId)) throw new WriteError('invalid', '这个图层不能放选中的对象')
     const items = facts.value.filter((f) => f.geom !== 'tile' && !f.imported && f.layerId !== targetId)
-    const feats: Record<string, unknown>[] = []
-    for (const [layerId, ids] of byLayer(items)) for (const id of ids) { const r = rawFeature(d.raw.value, layerId, id); if (r) { if (rawFeature(d.raw.value, targetId, id)) throw new WriteError('invalid', '目标图层里已经有同编号的对象，这次没有换'); feats.push(r) } }
-    if (!feats.length) throw new WriteError('invalid', '选的东西里没有能换图层的')
+    const rows: Array<{ from: string; id: string; raw: Record<string, unknown> }> = []
+    for (const [layerId, ids] of byLayer(items)) for (const id of ids) { const r = rawFeature(d.raw.value, layerId, id); if (r) rows.push({ from: layerId, id, raw: r }) }
+    if (!rows.length) throw new WriteError('invalid', '选的东西里没有能换图层的')
+    const target = d.allLayers.value.find((l) => l.id === targetId)
+    const taken = new Set((target?.features ?? []).map((f) => String(f.id)))
+    const nextIds = uniqueIds(rows.map((r) => r.id), taken, docId)
+    const toFields = { name: target?.fields.name ?? 'name', category: target?.fields.category }
+    const feats = rows.map((r, i) => {
+      const from = d.allLayers.value.find((l) => l.id === r.from)
+      const props = r.raw.properties && typeof r.raw.properties === 'object' ? alignColumns(r.raw.properties as Record<string, unknown>, { name: from?.fields.name ?? 'name', category: from?.fields.category }, toFields) : r.raw.properties
+      return { ...r.raw, id: nextIds[i]!, properties: props }
+    })
+    const pairs: KeyPair[] = rows.map((r, i) => [`${r.from}/${r.id}`, `${targetId}/${nextIds[i]!}`])
     const groups = [
       ...[...byLayer(items)].map(([layerId, ids]) => ({ layerId, ids, run: (m: unknown, lid: string) => deleteFeatures(m, lid, ids) })),
-      { layerId: targetId, ids: feats.map((f) => String(f.id)), run: (m: unknown, lid: string) => addFeatures(m, lid, feats as never) },
+      { layerId: targetId, ids: nextIds, run: (m: unknown, lid: string) => addFeatures(m, lid, feats as never) },
     ]
-    const r = d.commitMany(groups)
-    // 换了图层，对象的键（图层编号/对象编号）跟着变：选择跟过去，批量页不丢
-    const moved = new Set(items.map((f) => f.item.id))
-    multi.value = multi.value.map((it) => (it.kind === 'feature' && moved.has(it.id) ? { kind: 'feature' as const, id: `${targetId}/${it.id.slice(it.id.indexOf('/') + 1)}` } : it))
+    const r = d.commitMany(groups, { rekey: pairs })
+    // 换了图层，对象的键跟着变：选择跟过去，批量页不丢
+    const to = new Map(pairs)
+    multi.value = multi.value.map((it) => (it.kind === 'feature' && to.has(it.id) ? { kind: 'feature' as const, id: to.get(it.id)! } : it))
     return r
   }
   /** 删除所选（要素和图块一起：一次提交、一步撤销；图块那一步写失败 = 要素也退回）。 */
@@ -158,10 +180,16 @@ export function useMapBatch(d: Deps) {
     gate()
     const feats = facts.value.filter((f) => f.geom !== 'tile')
     const tiles = facts.value.filter((f) => f.geom === 'tile').map((f) => f.item.id)
+    const sceneId = d.current.value?._id
     const r = await d.batchStep(async () => {
       const groups = [...byLayer(feats)].map(([layerId, ids]) => ({ layerId, ids, run: (m: unknown, lid: string) => deleteFeatures(m, lid, ids) }))
       const a = groups.length ? d.commitMany(groups) : unchanged()
-      if (tiles.length) await d.deleteTiles(tiles)
+      d.batchWrote()
+      // 图块属于发起时那张地图：异步这一步开始时已经换了图 / 变成只读 = 整批退回，不去别的图上删
+      if (tiles.length) {
+        if (d.current.value?._id !== sceneId) throw new WriteError('invalid', '删除途中切换了地图，这次整批没有删')
+        await d.deleteTiles(tiles)
+      }
       return a
     })
     clearMulti(); d.clearSelection()
@@ -185,9 +213,20 @@ export function useMapBatch(d: Deps) {
       if (!h || !g || !h.feature.geometry || !d.base.value) { excluded.push({ name: item.id, why: '这个对象已经不在图上了。' }); continue }
       const to = toScenePx(d.base.value, h.layer)
       const cat = featureCategory(h.layer, h.feature)
-      snap.push({ key: item.id, geom: g, name: featureName(h.layer, h.feature) || '未命名', category: cat ? categoryName(h.layer, cat) ?? cat : null, props: plain(h.feature.properties), px: to ? mapGeom(h.feature.geometry, to) : null, srcLayerName: h.layer.name, srcLayerId: h.layer.id })
+      snap.push({ key: item.id, geom: g, name: featureName(h.layer, h.feature) || '未命名', category: cat ? categoryName(h.layer, cat) ?? cat : null, props: plain(h.feature.properties), px: to ? mapGeom(h.feature.geometry, to) : null, srcLayerName: h.layer.name, srcLayerId: h.layer.id, display: displayOf(h.layer, h.feature, g) })
     }
     return { snap, excluded }
+  }
+  /** 来源图层 / 分类 / 地图自带带来的图标和颜色（副本不再属于来源图层，这些规则不跟过去，所以写进副本自己的外观）。 */
+  function displayOf(layer: MapLayer, feature: MapLayer['features'][number], g: CopyGeom): CopyDisplay | undefined {
+    const out: CopyDisplay = {}
+    if (g === 'point') {
+      const eff = effectiveIcon(layer, feature)
+      if (eff && eff.level !== 'point') { out.icon = plain(eff.icon); if (eff.level === 'origin') out.pointSize = ORIGIN_DEFAULT_SIZE }
+    }
+    const color = (layer.style as { color?: unknown } | undefined)?.color
+    if (typeof color === 'string' && color) out.color = color
+    return Object.keys(out).length ? out : undefined
   }
   const tileName = (t: Record<string, unknown> | null): string => {
     const src = typeof (t?.texture as { src?: unknown } | undefined)?.src === 'string' ? (t!.texture as { src: string }).src : ''
@@ -304,12 +343,13 @@ export function useMapBatch(d: Deps) {
     try {
       const target = f.target
       if (!d.scenes.value.some((s) => s._id === target.scene)) throw new WriteError('notFound', '目标地图已经不在了，这次没有复制')
+      const mark = d.undoMark()
       const r = copyTo(target.scene, target.level, plan, f.layers)
       d.setGuide(null)
       const origin = f.origin, label = whereLabel()
       copyFlow.value = null
       copiedKeys.value = r.keys
-      d.afterCopy({ keys: r.keys, label, origin, count: r.keys.length })
+      d.afterCopy({ keys: r.keys, label, origin, count: r.keys.length, mark })
     } catch (e) {
       f.busy = false
       f.error = e instanceof Error ? e.message : String(e)
@@ -338,14 +378,32 @@ export function useMapBatch(d: Deps) {
     const keys: string[] = []
     let map: unknown = d.raw.value ?? {}
     try {
+      // 先给每一件定好新身份（图层 + 新编号），建旧键 → 新键的对应：这次一起复制的对象之间的关联，指向各自的副本
+      const where = new Map<string, { layer: string; fid: string }>()
+      const newIds = new Map<CopyGeom, string>()
+      const targetOf = (g: CopyGeom): string => { const pick = layers[g] ?? 'new'; if (pick !== 'new') return pick; if (!newIds.has(g)) newIds.set(g, docId()); return newIds.get(g)! }
+      for (const g of ['point', 'line', 'area'] as const) {
+        const list = plan.planned.filter((p) => p.item.geom === g)
+        if (!list.length) continue
+        const layer = targetOf(g)
+        const taken = new Set((d.allLayers.value.find((l) => l.id === layer)?.features ?? []).map((f) => String(f.id)))
+        const ids = uniqueIds(list.map(() => docId()), taken, docId)
+        list.forEach((p, i) => where.set(p.item.key, { layer, fid: ids[i]! }))
+      }
+      const rel = new Map([...where].map(([old, w]) => [old, `${w.layer}/${w.fid}`] as const))
       for (const g of ['point', 'line', 'area'] as const) {
         const list = plan.planned.filter((p) => p.item.geom === g)
         if (!list.length) continue
         const pick = layers[g] ?? 'new'
+        const build = (into: { name: string; category?: string }): Feature[] => list.map((p) => {
+          const w = where.get(p.item.key)!
+          keys.push(`${w.layer}/${w.fid}`)
+          return copiedFeature(p.item, p.geometry, w.fid, into, dropFields(p.item.srcLayerId), { rel, bake: p.item.srcLayerId !== w.layer })
+        })
         if (pick === 'new') {
-          const id = docId()
+          const id = targetOf(g)
           const kind = newLayerKind(g)
-          const features = list.map((p) => { const fid = docId(); keys.push(`${id}/${fid}`); return copiedFeature(p.item, p.geometry, fid, { name: 'name', category: catField(kind) }, dropFields(p.item.srcLayerId)) })
+          const features = build({ name: 'name', category: catField(kind) })
           const lv = levelKey(sc, level)
           map = putLayers(map, [{ id, scene: sceneId, ...(lv ? { level: lv } : {}), name: `复制 · ${list[0]!.item.srcLayerName}`, kind, space: 'px', fields: { name: 'name', category: catField(kind) }, data: { type: 'FeatureCollection', features }, source: { kind: 'drawn', key: `copy:${id}`, label: '复制' } }])
           const doc = ((map as { layers: Array<Record<string, unknown>> }).layers).find((l) => l.id === id)!
@@ -353,7 +411,7 @@ export function useMapBatch(d: Deps) {
         } else {
           const layer = d.allLayers.value.find((l) => l.id === pick)
           if (!layer || layer.scene !== sceneId) throw new WriteError('notFound', '选的图层已经不在目标地图里了，这次没有复制')
-          const features = list.map((p) => { const fid = docId(); keys.push(`${pick}/${fid}`); return copiedFeature(p.item, p.geometry, fid, { name: layer.fields.name ?? 'name', ...(layer.fields.category ? { category: layer.fields.category } : {}) }, dropFields(p.item.srcLayerId)) })
+          const features = build({ name: layer.fields.name ?? 'name', ...(layer.fields.category ? { category: layer.fields.category } : {}) })
           map = addFeatures(map, pick, features)
           for (const f of features) parts.push({ target: { type: 'feature', layer: pick, id: String(f.id) }, before: null, after: rawFeature(map, pick, String(f.id)) })
         }

@@ -5,6 +5,7 @@
 import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
+import { rekeyLayerRefs } from '../feature-keys'
 import { clonePlain, instantiateDocs } from './docs'
 
 /** 「名字（2）」：taken 里没有的第一个序号（全角括号，同设计稿）。 */
@@ -22,8 +23,18 @@ export interface Placed { from: { map: string; version: string }; docs: BaseDocs
 const flagsOf = (scene: Doc): Doc => (isObject(scene.flags) && isObject(scene.flags[MAP_FLAG]) ? scene.flags[MAP_FLAG] as Doc : {})
 
 export function placeCopies(items: readonly PlaceItem[], target: PlaceTarget, existing: readonly Sibling[], newId: () => string): Placed[] {
-  const copies = items.map((it) => ({ it, docs: instantiateDocs(clonePlain(it.docs) as BaseDocs, newId) }))
-  // 书架图编号（场景编号）→ 新编号：批里的子图指向批里的父图
+  const made = items.map((it) => ({ it, docs: instantiateDocs(clonePlain(it.docs) as BaseDocs, newId) }))
+  // 图层整份换了新编号：写着「旧图层编号/要素编号」的手动关联、笔记里的 {@area} 跟着换成新键（本图的和同一批里别的图的都对得上；
+  // 同一张图在这一批里放了几份时，旧编号分不清指哪份，只按各自这份内部换）
+  const owners = new Map<string, number[]>()
+  made.forEach((c, n) => c.it.docs.layers.forEach((l) => owners.set(String(l.id), [...(owners.get(String(l.id)) ?? []), n])))
+  const copies = made.map((c, n) => {
+    const ids = new Map<string, string>()
+    const add = (k: number): void => made[k]!.it.docs.layers.forEach((l, i) => { const old = String(l.id), nid = String(made[k]!.docs.layers[i]?.id ?? ''); if (nid && nid !== old) ids.set(old, nid) })
+    made.forEach((_m, k) => { if (k !== n && made[k]!.it.docs.layers.every((l) => owners.get(String(l.id))!.length === 1)) add(k) })
+    add(n) // 这份自己的图层最后加，同编号时以自己的为准
+    return ids.size ? { it: c.it, docs: rekeyLayerRefs(c.docs, ids) as BaseDocs } : c
+  })
   const renamed = new Map(copies.map((c) => [String(c.it.docs.scene._id ?? c.it.map), String(c.docs.scene._id)]))
   const taken = new Map<string, Set<string>>()
   const key = (atlas: string | null, parent: string | null): string => `${atlas ?? ''}|${parent ?? ''}`

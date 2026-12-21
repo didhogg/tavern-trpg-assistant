@@ -168,3 +168,18 @@ export function sizeInPx(d: { unit: 'grid' | 'px'; width: number; height: number
   if (d.unit === 'px') return { width: d.width, height: d.height }
   return gridSize && gridSize > 0 ? { width: d.width * gridSize, height: d.height * gridSize } : null
 }
+
+// ─── 上层 / 下层（设计 §9.2）：和现有渲染器、官方数据同一条依据 ───
+//   官方：场景 / 楼层的前景有一个高度（Scene.foregroundElevation，v14 在 levels[].foreground.elevation）；图块 elevation 不低于它 = 上层（盖在前景上面），低于它 = 下层。
+//   渲染器（scene-frame.ts）画前景用的就是这个高度，所以这里读同一个值；没写 = 这张图没有上层下层之分，不猜一个默认值。
+const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+/** 这一层的前景高度（和渲染器读法一样：楼层前景自己的，没有就用场景的）；都没写 = null。 */
+export function foregroundElevation(scene: Doc, levelId: string | null | undefined): number | null {
+  const lv = (Array.isArray(scene.levels) ? scene.levels : []).find((l): l is Doc => !!l && typeof l === 'object' && (l as Doc)._id === levelId)
+  const fg = lv && typeof lv.foreground === 'object' && lv.foreground ? (lv.foreground as Doc) : null
+  return finite(fg?.elevation) ?? finite(scene.foregroundElevation)
+}
+export type TileBand = 'lower' | 'upper'
+export const bandOf = (elevation: number, fg: number | null): TileBand | null => (fg === null ? null : elevation >= fg ? 'upper' : 'lower')
+/** 换到另一层要写的 elevation：上层 = 刚好到前景高度，下层 = 0（不低于前景高度的才需要挪）。 */
+export const bandElevation = (band: TileBand, fg: number): number => (band === 'upper' ? fg : Math.min(0, fg - 1))

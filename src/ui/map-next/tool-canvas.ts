@@ -458,8 +458,9 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement, getTiles: () => S
     })
   })
 
-  const path = (pts: Pt[], cls: string, extra: L.PolylineOptions = {}): L.Polyline => L.polyline(pts.map(ll), { renderer: svg, interactive: false, className: cls, ...extra })
-  const dot = (p: Pt, r: number, cls: string): L.CircleMarker => L.circleMarker(ll(p), { renderer: svg, interactive: false, radius: r, className: cls })
+  // function 声明（会提升）：复制预览在画布刚建好、这两个常量还没初始化时就可能先画一次
+  function path(pts: Pt[], cls: string, extra: L.PolylineOptions = {}): L.Polyline { return L.polyline(pts.map(ll), { renderer: svg, interactive: false, className: cls, ...extra }) }
+  function dot(p: Pt, r: number, cls: string): L.CircleMarker { return L.circleMarker(ll(p), { renderer: svg, interactive: false, radius: r, className: cls }) }
   const sizeNow = (): L.Point => lf.getSize()
   /** 点现在的屏幕半径（档位 × 低缩放缩小）。 */
   const pointR = (size: keyof typeof POINT_PX): number => POINT_PX[size] * pointScale(2 ** lf.getZoom())

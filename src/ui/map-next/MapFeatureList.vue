@@ -216,10 +216,10 @@ function catMenu(r: CatRow): MenuItem[] {
 function onCatMenu(r: CatRow, k: string): void {
   const l = layerOf(r.layerId)
   if (!l) return
-  const ruleDone = (msg: string): void => { toast.undoable(msg, () => { void map.undoDraw().catch((e: unknown) => toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`)) }) }
+  const ruleDone = (msg: string, mark: ReturnType<typeof map.undoMark>): void => { map.undoToast(msg, mark) }
   try {
-    if (k === 'icon') iconActs.choosePen((ic) => { try { map.setIconRule(l.id, r.cat.id, ic); ruleDone(`「${r.cat.name}」整类已换图标`) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) } })
-    else if (k === 'clear-icon') { map.setIconRule(l.id, r.cat.id, null); ruleDone(`已清除「${r.cat.name}」的图标`) }
+    if (k === 'icon') iconActs.choosePen((ic) => { try { const mark = map.undoMark(); map.setIconRule(l.id, r.cat.id, ic); ruleDone(`「${r.cat.name}」整类已换图标`, mark) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) } })
+    else if (k === 'clear-icon') { const mark = map.undoMark(); map.setIconRule(l.id, r.cat.id, null); ruleDone(`已清除「${r.cat.name}」的图标`, mark) }
     else if (k === 'select') { const items = l.features.filter((f) => f.geometry && featureCategory(l, f) === r.cat.id).map((f) => ({ kind: 'feature' as const, id: `${l.id}/${f.id}` })); map.setMulti(items.length === 1 ? [] : items); if (items.length === 1) pick(items[0]!.id, l.id) }
     else if (k === 'only') {
       const mine = catHiddenKey(l.id, r.cat.id)
@@ -229,9 +229,9 @@ function onCatMenu(r: CatRow, k: string): void {
   } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) }
 }
 function pickDefaultIcon(layerId: string): void {
-  iconActs.choosePen((ic) => { try { map.setIconRule(layerId, null, ic); toast.undoable('图层默认图标已设置', () => { void map.undoDraw() }) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) } })
+  iconActs.choosePen((ic) => { try { const mark = map.undoMark(); map.setIconRule(layerId, null, ic); map.undoToast('图层默认图标已设置', mark) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) } })
 }
-function clearDefaultIcon(layerId: string): void { try { map.setIconRule(layerId, null, null); toast.undoable('已清除图层默认图标', () => { void map.undoDraw() }) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) } }
+function clearDefaultIcon(layerId: string): void { try { const mark = map.undoMark(); map.setIconRule(layerId, null, null); map.undoToast('已清除图层默认图标', mark) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) } }
 const hoverIn = (key: string): void => { hoverRow.key = key }
 const hoverOut = (key: string): void => { if (hoverRow.key === key) hoverRow.key = null }
 onBeforeUnmount(() => { hoverRow.key = null; ro?.disconnect() })

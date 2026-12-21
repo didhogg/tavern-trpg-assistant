@@ -369,18 +369,20 @@ export const useMapTools = defineStore('map-tools', () => {
     if (!h || map.readOnly) return
     const name = featureName(h.layer, h.feature) || '未命名'
     const hasNote = noteRefs(h.feature.properties.note).length > 0
+    const mark = map.undoMark()
     try { map.deleteFeatureAt(key) } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
     if (sel.value === key) sel.value = null
     dropDeleteToast()
-    delToast = toast.push('undo', deletedText(name, hasNote), async () => { delToast = 0; await map.undoDraw() })
+    map.undoToast(deletedText(name, hasNote), mark)
   }
   /** 删掉选中的一批：一次提交、一步撤销；写失败整批不动、红字写原因。 */
   async function deleteMulti(): Promise<void> {
     const n = map.multi.length
     if (map.readOnly || n < 2) return
+    const mark = map.undoMark()
     try { await map.batchDelete() } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
     dropDeleteToast()
-    delToast = toast.push('undo', `已删除 ${n} 个`, async () => { delToast = 0; try { await map.undoDraw() } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) } })
+    map.undoToast(`已删除 ${n} 个`, mark)
   }
   /** 进入「画图 · 选择」并选中这个对象、居中到它（设计 §4.1：右栏 [编辑]、左栏 [⋯] → 编辑、画图里点中，同一个入口）。 */
   function editObject(key: string): void {
@@ -405,11 +407,12 @@ export const useMapTools = defineStore('map-tools', () => {
   function duplicateFeatures(keys: readonly string[]): void {
     if (map.readOnly) return
     try {
+      const mark = map.undoMark()
       const r = map.duplicate(keys.map((id) => ({ kind: 'feature' as const, id })))
       for (const n of r.notes) toast.push('info', n)
       const first = r.keys[0] ? map.featureAt(r.keys[0]) : null
       if (r.keys.length === 1 && first) { if (active.value === 'draw' && dMode.value === 'select') selectFeature(r.keys[0]!); else map.select(selectKindOf(first.layer), r.keys[0]!) } else map.setMulti(r.keys.map((id) => ({ kind: 'feature' as const, id })))
-      toast.undoable(r.keys.length === 1 ? '已复制' : `已复制 ${r.keys.length} 个`, () => { void map.undoDraw().catch((e: unknown) => toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`)) })
+      map.undoToast(r.keys.length === 1 ? '已复制' : `已复制 ${r.keys.length} 个`, mark)
     } catch (e) { toast.push('error', `没能复制：${e instanceof Error ? e.message : String(e)}`) }
   }
   function deleteSelected(): void { if (sel.value) deleteFeature(sel.value) }

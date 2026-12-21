@@ -12,7 +12,7 @@ const props = defineProps<{ src: string; name: string }>()
 const map = useMapStore()
 const modal = useModalStore()
 const ui = useUiStore()
-const usage = computed(() => tileUsages(map.scenes as never).find((u) => u.src === props.src) ?? null)
+const usage = computed(() => tileUsages(map.scenes as never, { limited: map.local?.sight === 'limited' }).find((u) => u.src === props.src) ?? null)
 async function locate(p: { scene: string; level: string; firstId: string }): Promise<void> {
   modal.close(true)
   ui.go('map')

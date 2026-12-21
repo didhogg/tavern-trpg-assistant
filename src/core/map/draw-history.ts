@@ -18,6 +18,8 @@ export type DrawTarget =
   | { type: 'layer-doc'; id: string }
   /** 图层的图标规则（分类图标 / 默认图标，5A B3）：before / after = { style } 整份图层样式；撤销换回改前的。 */
   | { type: 'layer-style'; layer: string }
+  /** 要素键换了（换图层 / 编号撞了重新分配）：pairs = 旧键 → 新键；存档里写着旧键的关联、笔记提及、队伍位置跟着换，撤销换回来（before / after 不用）。 */
+  | { type: 'rekey'; pairs: Array<[string, string]> }
   /** 图层设置里的名称列 / 分类列 / 图标列（设计 §4A.6：和地图 ↶↷ 同一份历史）；keys = 这一步动过的那几项，撤销只换回这几项。 */
   | { type: 'layer-fields'; layer: string; keys: string[] }
 /** 一步：before = 改前原样（null = 原来没有），after = 改后原样（null = 删掉了）。 */

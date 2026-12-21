@@ -17,6 +17,7 @@ import { anchorOf, drawItems, featureName, findFeature, layerGeoJson, layersOn, 
 import { deleteFeatures, deleteLayer, editedProps, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, resetFeatureProp, restoreAllEdits, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
 import { useMapSources } from './map-sources'
 import { useMapBatch } from './map-batch'
+import { useMapTileOrigin } from './map-tile-origin'
 import { createBatch } from '../core/map/batch-run'
 import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
@@ -44,7 +45,7 @@ import { clampRadius, maxRadius, radiusOf } from '../core/map/nearby-radius'
 import { effectiveHidden } from '../core/map/visibility'
 import { positionChain } from '../core/map/position-chain'
 import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
-import { useToastStore } from './toast'
+import { useToastStore, type ToastAction } from './toast'
 import { collectNotes, noteIndex } from '../core/map/feature-notes'
 import { useMapRelations } from './map-relations'
 import { useMapNotes } from './map-notes'
@@ -76,6 +77,8 @@ import { applySplit, isolateLayer, scaleSceneSourceEdits } from '../core/map/con
 import { WriteError, unchanged, written, type WriteResult } from '../core/map/write-result'
 import { TrpgError } from '../core/errors'
 import { rewrite as rewriteIds } from '../core/map/level-move'
+import { inversePairs, rekeyRefs, type KeyPair } from '../core/map/feature-keys'
+import { cellLocked } from '../core/map/cell-edit'
 import type { Feature, Geometry } from 'geojson'
 import type { MapFolderOp, MapSceneOp } from '../rules/kernel/frame/commands-map'
 
@@ -1468,6 +1471,7 @@ export const useMapStore = defineStore('map', () => {
   const batch = createBatch<unknown>({ snapshot: () => raw.value, restore: (s) => write(() => s as Record<string, unknown>), push: (step) => { drawHistory.value = pushStep(drawHistory.value, step) }, same: (a, b) => a === b })
   function rememberStep(step: DrawStep | null): void { if (!step) return; if (batch.collect(step)) return; drawHistory.value = pushStep(drawHistory.value, step) }
   const batchStep = <T>(run: () => Promise<T> | T): Promise<T> => batch.run(run)
+  const batchWrote = (): void => batch.wrote()
   /** 手里的键（图层编号/要素编号）里写着被分离的旧图层编号前缀 → 换成新的。 */
   const rekey = (key: string, pairs: ReadonlyArray<[string, string]>): string => rewriteIds(key, pairs) as string
   /** 选中的东西指着被分离的图层时，跟着换成新键（右栏、画布高亮不丢）。 */
@@ -1527,7 +1531,7 @@ export const useMapStore = defineStore('map', () => {
    * 一次改好几个图层里的对象（批量：改类型 / 外观 / 图标、删除、换图层；P8-5D 步骤5）：和 commitObject 同一套规则（独立落点先分离、
    * 在临时结果上算完、一次提交、一步历史），只是跨好几个图层。任何一个图层算不出 = 全部没写。
    */
-  function commitMany(groups: ReadonlyArray<{ layerId: string; ids: readonly string[]; run: (map: unknown, layer: string) => Record<string, unknown> }>): WriteResult {
+  function commitMany(groups: ReadonlyArray<{ layerId: string; ids: readonly string[]; run: (map: unknown, layer: string) => Record<string, unknown> }>, opts: { rekey?: ReadonlyArray<KeyPair> } = {}): WriteResult {
     if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     let map: unknown = raw.value
     const parts: DrawStep[] = []
@@ -1556,6 +1560,12 @@ export const useMapStore = defineStore('map', () => {
         if (!firstKey) firstKey = `${target}/${g.ids[0]}`
         g.ids.forEach((id, i) => { if (JSON.stringify(before[i]) !== JSON.stringify(after[i])) changed = true; parts.push({ target: { type: 'feature', layer: target, id }, before: before[i]!, after: after[i]! }) })
       }
+      // 换了图层 / 重新分配编号：存档里写着旧要素键的关联、笔记提及、队伍位置一起换成新键（同一次提交；撤销一起换回）
+      const rk = (opts.rekey ?? []).filter(([a, b]) => a !== b)
+      if (rk.length) {
+        const fixed = rekeyRefs(map, rk)
+        if (fixed !== map) { map = fixed; parts.push({ target: { type: 'rekey', pairs: rk.map(([a, b]) => [a, b] as [string, string]) }, before: null, after: null }) }
+      }
       if (!changed) return unchanged(firstKey)
       try { write(() => map as Record<string, unknown>) } catch (e) {
         if (e instanceof TrpgError && e.code === 'E_READ_ONLY') throw new WriteError('readOnly', failMessage(e))
@@ -1576,6 +1586,23 @@ export const useMapStore = defineStore('map', () => {
     return isObject(s) && isObject(s.edits) ? s.edits : {}
   }
   function clearDrawHistory(): void { drawHistory.value = emptyHistory() }
+  /**
+   * 撤销提示条只管「它自己那一步」（规划 §0.2 第 3 条：有后续命令时旧提示失效；无变化不入历史、不出提示）：
+   *   做之前 mark = undoMark()，做完 undoToast(话, mark)：这次没有新的一步（无变化 / 失败）就不出提示；
+   *   提示条上点 [撤销] 时，最近一步还是它那一步才撤；之后又有新操作了就说明白、不撤错的那一步。出新提示时旧的撤销提示撤掉。
+   */
+  const undoMark = (): DrawStep | null => drawHistory.value.past.at(-1) ?? null
+  function undoToast(message: string, mark: DrawStep | null, extra: { actions?: ToastAction[] } = {}): boolean {
+    const mine = drawHistory.value.past.at(-1)
+    if (!mine || mine === mark) return false
+    const toast = useToastStore()
+    for (const t of [...toast.toasts]) if (t.kind === 'undo') toast.dismiss(t.id)
+    toast.push('undo', message, { ...extra, undo: async () => {
+      if (drawHistory.value.past.at(-1) !== mine) { toast.info('这一步之后又有新的修改了，请用 ↶ 一步步撤销'); return }
+      try { await undoDraw() } catch (e) { toast.error(`没能撤销：${failMessage(e)}`) }
+    } })
+    return true
+  }
 
   /** 手画层里「类型名」存在哪个属性（道路 / 河流层叫 type，其余叫 category）；界面一律传 category，由这里换成层自己的字段。 */
   const drawnCategoryField = (kind: LayerKind): string => (kind === 'road' || kind === 'river' ? 'type' : 'category')
@@ -1636,6 +1663,7 @@ export const useMapStore = defineStore('map', () => {
   // ───────── 数据表（P8-4 4B，设计 B2-2）：不依赖「当前图」的单元格写入，和右栏同一组写函数、同一份撤销记录 ─────────
   /** 数据表里改一个格子（和 editFeatureProps 同一个写函数 setFeatureProps、同一份撤销记录；表页开在哪张图都能用）。 */
   function editCell(layerId: string, id: string, patch: Record<string, unknown>): WriteResult {
+    for (const k of Object.keys(patch)) { const why = cellLocked(k); if (why) throw new WriteError('invalid', `「${k}」不能在这里改：${why}`) }
     return commitObject(layerId, [id], (map, lid) => setFeatureProps(map, lid, [id], patch))
   }
   /** 一个格子回到原文件里的值（只去掉这一个格子的修改）。旧导入 / 手画没有原值，抛原因。 */
@@ -1832,7 +1860,7 @@ export const useMapStore = defineStore('map', () => {
     const flat = (st: DrawStep): DrawStep[] => (st.target.type === 'group' ? (st.parts ?? []).flatMap(flat) : [st])
     const all = flat(step)
     const ordered = which === 'before' ? [...all].reverse() : all
-    const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style')
+    const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey')
     const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'tile')
     const snapshot = raw.value
     try {
@@ -1840,6 +1868,7 @@ export const useMapStore = defineStore('map', () => {
         write((map) => sync.reduce((acc, st) => {
           const value = st[which], t = st.target
           if (t.type === 'split') return applySplit(acc, st, which)
+          if (t.type === 'rekey') return rekeyRefs(acc as Record<string, unknown>, which === 'before' ? inversePairs(t.pairs) : t.pairs)
           if (t.type === 'layer-style') return patchLayer(acc, t.layer, { style: (isObject(value) && isObject(value.style) ? value.style : {}) as LayerStyle }) as Record<string, unknown>
           if (t.type === 'layer-doc') return value ? putLayers(acc, [value as never]) : dropLayerDoc(acc, t.id)
           if (t.type === 'layer-fields') return setLayerSpatial(acc, [t.layer], Object.fromEntries(t.keys.map((k) => [k, value?.[k] as string | undefined])))
@@ -2033,26 +2062,27 @@ export const useMapStore = defineStore('map', () => {
     return src.searchFeatures(text, { scene: opts.scene ?? null, scenes: only, limit: opts.limit })
   }
 
+  const tileOrigin = useMapTileOrigin({ sources, loaded: () => src.loadedSources.value, svc: () => app.svc().mapContent })
   const batchApi = useMapBatch({
-    readOnly, current, level, scenes, base, allLayers, featureItems, raw, featureAt, tileOf, deleteTiles, commitMany, batchStep, write, rememberStep, clearSelection, select, selected, open, openLevel, guide,
+    readOnly, current, level, scenes, base, allLayers, featureItems, raw, featureAt, tileOf, deleteTiles, commitMany, batchStep, batchWrote, write, rememberStep, clearSelection, select, selected, open, openLevel, guide,
+    limited: () => local.value?.sight === 'limited', undoMark,
     setGuide: (g) => { guide.value = g },
-    afterCopy: ({ keys, label, origin, count }) => {
+    afterCopy: ({ keys, label, origin, count, mark: copyMark }) => {
       void nextTick(() => {
         const items = keys.map((id) => ({ kind: 'feature' as const, id }))
         if (keys.length === 1) { const h = featureAt(keys[0]!); if (h) select(selectKindOf(h.layer), keys[0]!) } else batchApi.setMulti(items)
       })
-      const toast = useToastStore()
-      toast.push('undo', `已复制 ${count} 个到${label}`, { undo: async () => { try { await undoDraw() } catch (e) { toast.error(`没能撤销：${failMessage(e)}`) } }, actions: [{ label: '回原图', run: () => { open(origin.scene); if (origin.level) openLevel(origin.level) } }] })
+      undoToast(`已复制 ${count} 个到${label}`, copyMark, { actions: [{ label: '回原图', run: () => { open(origin.scene); if (origin.level) openLevel(origin.level) } }] })
     },
   })
   // 复制到其他地图进行中：切图、点空白这类清选择的动作不动这一批（取消 / 完成时由复制自己放回或换成新对象）
   multiHook = () => { if (!batchApi.copyFlow.value) batchApi.clearMulti() }
 
   return {
-    ...batchApi,
+    ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, setIconRule, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

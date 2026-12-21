@@ -182,7 +182,8 @@ export function attachPartyCanvas(lf: L.Map, host: HTMLElement): PartyCanvas {
   // ───────── 输入：放置、单击选中、双击进子图 ─────────
   const touch = (e: L.LeafletMouseEvent): boolean => (e.originalEvent as PointerEvent).pointerType === 'touch'
   function onClick(e: L.LeafletMouseEvent): void {
-    if (tools.active) return
+    // 画布上有「点图放下」的引导（复制到其他地图的落点等）时，这一下只是落点，不当成选中对象 / 弹叠选卡
+    if (tools.active || map.guide?.pick) return
     const p = pt(e.latlng), k = scale()
     if (map.local?.ui.picking) {
       if (map.pickRequest) { map.acceptPick(p, 1 / k); return }

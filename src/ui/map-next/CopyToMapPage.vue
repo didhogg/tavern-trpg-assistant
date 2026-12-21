@@ -92,7 +92,7 @@ const canNext = computed(() => !!flow.value?.target && usable.value.length > 0)
         <b>大小</b>
         <span class="mn-seg" role="group" aria-label="大小"><button class="mn-seg__b" :class="{ 'is-on': flow.size === 'grid' }" type="button" :disabled="!place.sizes.includes('grid')" :title="place.sizes.includes('grid') ? '' : '两张图的网格都校准了才能按格'" data-testid="map-copyto-size-grid" @click="flow.size = 'grid'">按格</button><button class="mn-seg__b" :class="{ 'is-on': flow.size === 'px' }" type="button" data-testid="map-copyto-size-px" @click="flow.size = 'px'">按像素</button></span>
       </div>
-      <p class="mn-batch__hint" data-testid="map-copyto-info"><Icon name="info" :size="13" />复制后是目标图里独立的一份。<template v-if="noteCount">关联的 {{ noteCount }} 篇笔记在目标图也能打开（同一篇，不复制正文）。</template></p>
+      <p class="mn-batch__hint" data-testid="map-copyto-info"><Icon name="info" :size="13" />复制后是目标图里独立的一份：名字、类型、属性、图标和颜色都带着，另记一笔「复制自」。<template v-if="noteCount">关联的 {{ noteCount }} 篇笔记在目标图也能打开（同一篇，不复制正文）。</template></p>
     </template>
     <p v-if="overflow && flow.stage === 'place'" class="trpg-field__err" role="alert" data-testid="map-copyto-blocked">{{ overflow }}</p>
     <p v-if="flow.error" class="trpg-field__err" role="alert" data-testid="map-copyto-err">{{ flow.error }}</p>

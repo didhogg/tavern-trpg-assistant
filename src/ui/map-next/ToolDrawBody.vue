@@ -32,8 +32,9 @@ const multiColors = computed(() => new Set(multiFeatures.value.map((k) => String
 const multiColor = computed(() => (multiColors.value.size === 1 ? [...multiColors.value][0]! : ''))
 function pickMulti(patch: Partial<FeatureStyle>): void {
   try {
+    const mark = map.undoMark()
     const r = map.batchStyle(patch)
-    if (r.status === 'ok') toast.undoable(`${multiFeatures.value.length} 个已改`, () => { void map.undoDraw().catch((e: unknown) => toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`)) })
+    if (r.status === 'ok') map.undoToast(`${multiFeatures.value.length} 个已改`, mark)
   } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) }
 }
 const multiDup = (): void => tools.duplicateFeatures(multiFeatures.value)
@@ -47,6 +48,7 @@ const tileSel = computed(() => (tools.dMode === 'select' ? tt.selTile : null))
 const pct = computed(() => Math.round((tt.alphaPreview?.alpha ?? tileSel.value?.alpha ?? 1) * 100))
 const onAlpha = (e: Event): void => { const t = tileSel.value; if (t) tt.alphaPreview = { id: t.id, alpha: Number((e.target as HTMLInputElement).value) / 100 } }
 async function commitAlpha(e: Event): Promise<void> { await tt.setAlpha(Number((e.target as HTMLInputElement).value) / 100); tt.alphaPreview = null }
+const BANDS = [{ id: 'lower', label: '下层', hint: '画在前景下面' }, { id: 'upper', label: '上层', hint: '盖在前景上面' }] as const
 const STACKS = [{ op: 'top', label: '置顶' }, { op: 'up', label: '上移' }, { op: 'down', label: '下移' }, { op: 'bottom', label: '置底' }] as const
 const iconActions = useIconActions()
 /** 点「图标」：以前选过图就直接换回；没选过 = 打开选图标页，取消则外观仍是圆点。 */
@@ -138,6 +140,10 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
       <b>叠放</b>
       <span class="mn-seg" role="group" aria-label="叠放" data-testid="map-bench-tile-stack"><button v-for="o in STACKS" :key="o.op" class="mn-seg__b" type="button" :disabled="!tt.canStack(o.op)" :data-testid="`map-bench-tile-${o.op}`" @click="tt.stack(o.op)">{{ o.label }}</button></span>
       <button class="mn-pod mn-pod--tool" type="button" title="复制这个图块 (Ctrl+D)" data-testid="map-bench-tile-copy" @click="tt.copy()">复制</button>
+    </div>
+    <div class="mn-bench__row" data-testid="map-bench-tile-bandrow">
+      <b>层</b>
+      <span class="mn-seg" role="group" aria-label="上层下层" data-testid="map-bench-tile-band"><button v-for="o in BANDS" :key="o.id" class="mn-seg__b" :class="{ 'is-on': tt.band === o.id }" type="button" :aria-pressed="tt.band === o.id" :disabled="tt.fgElev === null" :title="tt.fgElev === null ? '这张图没有写前景高度，分不出上层和下层' : o.hint" :data-testid="`map-bench-tile-${o.id}`" @click="tt.setBand(o.id)">{{ o.label }}</button></span>
     </div>
     <div class="mn-bench__row" data-testid="map-bench-tile-adjust2">
       <label class="mn-bench__chk"><input v-model="tt.pen.lock" type="checkbox" data-testid="map-bench-tile-lock"> 锁定比例</label>

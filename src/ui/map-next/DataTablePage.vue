@@ -4,6 +4,7 @@
 //   改过的格子后面 [↺ 重置] 回到原始文件里的值；页头 [↶][↷] 撤销 / 重做这一页里做过的修改（含重置与删除）；行尾 [⋯]：详情 / 在地图上定位 / 删除这一条。
 //   作者编号等身份字段灰底不能改。只读（只读模式 / 地图库）不出输入框和写入入口。窄屏（<520）每条一张卡，分页栏吸底。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { cellEdit, cellLocked, cellStart } from '../../core/map/cell-edit'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
@@ -79,23 +80,24 @@ const undone = ref<number>(0)
 const cellText = (v: unknown): string => (v === null || v === undefined ? '（空）' : isPlain(v) ? String(v) : JSON.stringify(v))
 function begin(r: Row, col: string): void {
   if (ro.value) return
-  if (isIdent(col)) { identNote.value = '这是作者编号，不能改'; return }
+  const lock = cellLocked(col)
+  if (lock) { identNote.value = lock; return }
   const v = r.props[col]
   if (!isPlain(v) && v !== undefined) { identNote.value = '这一格里是一组内容，不能在表里直接改，请在右栏详情里改'; return }
   identNote.value = ''
   editing.value = { id: r.id, col }
-  draft.value = v === null || v === undefined ? '' : String(v)
+  draft.value = cellStart(v)
   void nextTick(() => { const el = root.value?.querySelector('[data-cell-input]') as HTMLInputElement | null; el?.focus(); el?.select() })
 }
-const parse = (old: unknown, text: string): unknown => (typeof old === 'number' && text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : typeof old === 'boolean' && /^(true|false)$/.test(text) ? text === 'true' : text)
 async function commit(r: Row, col: string): Promise<void> {
   const e = editing.value
   if (!e || e.id !== r.id || e.col !== col) return
   editing.value = null
   const old = r.props[col]
-  const next = parse(old, draft.value)
-  if (next === old || (old === undefined && draft.value === '')) return
-  try { map.editCell(props.layer, r.id, { [col]: next }); done.value++; undone.value = 0; await load() } catch (err) { toast.error(`没有改成功：${err instanceof Error ? err.message : String(err)}`) }
+  const ed = cellEdit(old, draft.value)
+  if (ed.kind === 'same') return
+  if (ed.kind === 'bad') { identNote.value = ed.why; return }
+  try { map.editCell(props.layer, r.id, { [col]: ed.value }); done.value++; undone.value = 0; await load() } catch (err) { toast.error(`没有改成功：${err instanceof Error ? err.message : String(err)}`) }
 }
 const cancelEdit = (): void => { editing.value = null }
 async function tab(r: Row, col: string, e: KeyboardEvent): Promise<void> {

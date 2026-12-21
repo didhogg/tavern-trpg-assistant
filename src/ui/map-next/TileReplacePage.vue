@@ -13,6 +13,8 @@ const props = defineProps<{
   newSrc: string; newName: string
   byLevel?: Array<{ levelName: string; count: number }>
   stretch?: boolean
+  /** 找回时只有文件名对得上（没有原始相对路径佐证）：提示用户自己确认。 */
+  nameOnly?: boolean
   ratio?: { from: { w: number; h: number }; to: { w: number; h: number } }
   onConfirm: () => Promise<void>
 }>()
@@ -49,6 +51,7 @@ async function go(): Promise<void> {
     </div>
     <p v-if="where" class="as-edit__hint" data-testid="tile-replace-where">{{ where }}。</p>
     <p class="as-edit__hint">位置、尺寸、旋转、叠放、透明度都不变{{ kind === 'recover' ? '，只是把缺的图接上' : '' }}。只改这张地图；其他地图、我的素材、原文件都不动。</p>
+    <p v-if="kind === 'recover' && nameOnly" class="as-edit__hint" data-testid="tile-replace-nameonly">只是文件名对得上，没有原始路径能证明它就是原来那张图；确认是原来的图再找回。</p>
     <p v-if="stretch" class="as-edit__hint" data-testid="tile-replace-stretch">新图长宽比不同（{{ ratioText }}），会按原尺寸拉伸显示。</p>
     <p v-if="err" class="as-edit__error" role="alert" data-testid="tile-replace-err">{{ err }}</p>
     <div class="trpg-confirm__actions">

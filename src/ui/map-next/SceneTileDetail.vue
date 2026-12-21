@@ -9,6 +9,8 @@ import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import { isOriginalPath } from '../../core/map/tile-usage'
+import { changedTileParts, restorePatch } from '../../core/map/tile-origin'
+import { useToastStore } from '../../stores/toast'
 import { useTileAssets } from './tile-assets'
 import TilePositionPage from './TilePositionPage.vue'
 import { useTileTools } from './tile-tools'
@@ -18,6 +20,7 @@ const map = useMapStore()
 const app = useAppStore()
 const tt = useTileTools()
 const ta = useTileAssets()
+const toast = useToastStore()
 // 编辑态（画图 · 选择里选中了这件、窗口可写）：大小 / 旋转可改，多出复制 / 再用这张贴图；平时只看
 const editing = computed(() => tt.adjusting)
 const page = ref<'main' | 'pos'>('main')
@@ -67,6 +70,23 @@ const swapMenu = computed<MenuItem[]>(() => [
   ...(canRecover.value ? [{ key: 'recover', label: '找回原贴图…', sep: true }] : []),
 ])
 const swap = (k: string): void => { if (k === 'one') ta.replaceOne(); else if (k === 'all') ta.replaceAll(); else if (k === 'recover') ta.recover() }
+/** 导入图块的「恢复原样」：作者原来的这一件（来源原件里的 Scene），对得上才有；对不上（手放的、旧档没依据）就没有这一行，不猜。 */
+const original = ref<Record<string, unknown> | null>(null)
+watch([() => props.tileId, () => map.current?._id], async ([id, scene]) => {
+  original.value = null
+  if (!id || !scene) return
+  try { const o = await map.originalTileOf(scene, id); if (props.tileId === id) original.value = o } catch { original.value = null }
+}, { immediate: true })
+const changed = computed(() => { const raw = map.tileOf(props.tileId); return original.value && raw ? changedTileParts(original.value, raw) : [] })
+async function restore(): Promise<void> {
+  const raw = map.tileOf(props.tileId), o = original.value
+  if (!raw || !o) return
+  try {
+    const mark = map.undoMark()
+    await map.editTiles([{ id: props.tileId, patch: restorePatch(o, raw) }])
+    map.undoToast('已恢复原样', mark)
+  } catch (e) { err.value = `没恢复成：${e instanceof Error ? e.message : String(e)}`; toast.error(err.value) }
+}
 const thumb = ref<string | null>(null)
 const readable = ref(true)
 watch(tile, async (t) => {
@@ -109,6 +129,7 @@ watch([tile, cell], resetFields, { immediate: true })
       <div v-if="tile.hidden && map.local?.sight !== 'limited'" class="mn-detail__row"><dt>状态</dt><dd data-testid="map-tile-hidden">作者设为隐藏，玩家看不到</dd></div>
       <div class="mn-detail__row"><dt>所在</dt><dd>{{ map.current?.name }}{{ levelName ? ` · ${levelName}` : '' }}</dd></div>
       <div class="mn-detail__row"><dt>来源</dt><dd>场景「{{ map.current?.name }}」· 图块</dd></div>
+      <div v-if="editing && changed.length" class="mn-detail__row" data-testid="map-tile-changed"><dt>本战役改过</dt><dd>{{ changed.join('、') }}<button class="trpg-btn mn-small" type="button" data-testid="map-tile-restore" @click="restore">恢复原样</button></dd></div>
     </dl>
     <p v-if="err" class="trpg-field__err" role="alert" data-testid="map-tile-err">{{ err }}</p>
     <div class="mn-detail__acts">

@@ -7,7 +7,7 @@ import { docId } from '../../core/map/ids'
 import { sceneRectOf, type SceneTile } from '../../core/map/scene-frame'
 import type { Picked } from '../../core/assets/center'
 import { readDefaultSize, type DefaultSize } from '../../core/assets/registry/uses'
-import { copyTileDoc, geomPatch, newTileDoc, restack, setCenter, setRotation, setSize, type StackOp, type TileGeom } from '../../core/map/tile-edit'
+import { bandElevation, bandOf, copyTileDoc, foregroundElevation, geomPatch, newTileDoc, restack, setCenter, setRotation, setSize, type StackOp, type TileGeom } from '../../core/map/tile-edit'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
@@ -40,7 +40,8 @@ export const useTileTools = defineStore('map-tile-tools', () => {
     const raw = map.tileOf(t.id), n = typeof raw?.name === 'string' ? raw.name.trim() : ''
     if (n) return n
     const f = t.src.split('/').pop() ?? ''
-    return !f ? '没有贴图' : /^[0-9a-f]{32,}(\.\w+)?$/i.test(f) ? '图库里的图' : f
+    // 存库后的文件名是哈希：先按来源原件表里的原文件名起名（按文件内容对），对不上才写通用名
+    return !f ? '没有贴图' : /^[0-9a-f]{32,}(\.\w+)?$/i.test(f) ? map.assetNameOf(t.src) ?? '图库里的图' : f
   }
   const placing = computed(() => tools.active === 'draw' && tools.dMode === 'tile')
   const selTile = computed<SceneTile | null>(() => { const s = map.selected; return s && s.kind === 'tile' ? map.sceneTiles.find((t) => t.id === s.id) ?? null : null })
@@ -156,6 +157,14 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   }
   /** 叠放四键：只在同一高度（elevation）、这一层看得见的图块里挪，只改必要的相邻排序值。 */
   const stackRows = computed(() => { const t = sel(); return t ? map.sceneTiles.filter((x) => x.order[0] === t.order[0] && (!x.levels.length || !map.level || x.levels.includes(map.level._id))).map((x) => ({ id: x.id, sort: x.order[1] })) : [] })
+  /** 上层 / 下层：依据前景高度（没写 = 不能分，按钮灰着写原因）。 */
+  const fgElev = computed(() => (map.current ? foregroundElevation(map.current as never, map.level?._id) : null))
+  const band = computed(() => { const t = sel(); return t ? bandOf(t.order[0], fgElev.value) : null })
+  async function setBand(b: 'lower' | 'upper'): Promise<boolean> {
+    const t = sel(), fg = fgElev.value
+    if (!t || fg === null || band.value === b) return false
+    try { await map.editTiles([{ id: t.id, patch: { elevation: bandElevation(b, fg) } }]); return true } catch (e) { toast.push('error', `没改成：${ok(e)}`); return false }
+  }
   const canStack = (op: StackOp): boolean => { const t = sel(); return !!t && restack(stackRows.value, t.id, op).length > 0 }
   async function stack(op: StackOp): Promise<boolean> {
     const t = sel()
@@ -204,5 +213,5 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   /** 退出工具 / 换成别的模式时放掉没放下的预摆（画笔本身保留）。 */
   const clearPlaced = (): void => { justPlaced.value = null }
 
-  return { pen, alphaPreview, labelOf, penSize, penReady, placing, adjusting, selTile, cell, rect, justPlaced, setTexture, applyPicked, measure, place, commitGeom, setRot, setSizeOf, setCentre, nudge, setAlpha, stack, canStack, copy, remove, reuse, clearPlaced, onKey }
+  return { pen, alphaPreview, labelOf, penSize, penReady, placing, adjusting, selTile, cell, rect, justPlaced, setTexture, applyPicked, measure, place, commitGeom, setRot, setSizeOf, setCentre, nudge, setAlpha, stack, canStack, band, fgElev, setBand, copy, remove, reuse, clearPlaced, onKey }
 })

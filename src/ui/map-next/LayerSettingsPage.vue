@@ -8,7 +8,6 @@ import { fieldCandidates, fieldStat, columnGone, type FieldRole } from '../../co
 import { featureName } from '../../core/map/layers'
 import { drawState } from '../../core/map/base'
 import { useMapStore } from '../../stores/map'
-import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
 import IssuePopover from '../kit/IssuePopover.vue'
 import SelectField from '../kit/SelectField.vue'
@@ -18,7 +17,6 @@ import { COORD_TYPES } from '../../core/map/content/table-coords'
 const props = defineProps<{ layerId: string; focus?: FieldRole | null }>()
 const emit = defineEmits<{ back: [] }>()
 const map = useMapStore()
-const toast = useToastStore()
 
 const layer = computed(() => map.sceneLayers.find((l) => l.id === props.layerId) ?? map.allLayers.find((l) => l.id === props.layerId) ?? null)
 const cands = computed(() => (layer.value ? fieldCandidates(layer.value) : []))
@@ -50,8 +48,9 @@ function setCoord(key: 'xCol' | 'yCol' | 'coordType', picked: string | undefined
   const v = !picked || picked === '__none__' ? undefined : picked
   coordFailure.value = ''
   try {
+    const mark = map.undoMark()
     map.setLayerCoords(l.id, { [key]: v } as never)
-    toast.undoable('已改坐标设置', () => { try { void map.undoDraw() } catch (e) { toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`) } })
+    map.undoToast('已改坐标设置', mark)
   } catch (e) { coordFailure.value = `没改成：${e instanceof Error ? e.message : String(e)}` }
 }
 const coordText = computed(() => {
@@ -135,9 +134,10 @@ function change(role: FieldRole, picked: string): void {
   if (next === userSet(role)) return
   failure.value = { ...failure.value, [role]: '' }
   try {
+    const mark = map.undoMark()
     map.setLayerFields(l.id, { [role]: next })
     const said = role === 'name' ? '已改名称列' : role === 'category' ? '已改分类列' : '已改图标列'
-    toast.undoable(said, () => { try { void map.undoDraw() } catch (e) { toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`) } })
+    map.undoToast(said, mark)
   } catch (e) { failure.value = { ...failure.value, [role]: `没改成：${e instanceof Error ? e.message : String(e)}` } }
 }
 const restore = (role: FieldRole): void => change(role, AUTHOR)

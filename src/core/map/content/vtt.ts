@@ -9,7 +9,8 @@ import type { OriginalFile } from '../sources/types'
 import type { SourceDoc } from '../sources/records'
 import type { LoadedSource } from './views'
 import { MAP_FLAG } from '../data'
-import { fvttFileRefs, refFileName as fileName } from '../sources/readers/json'
+import { fvttFileRefs } from '../sources/readers/json'
+import { fileResolver } from '../tile-origin'
 
 type Bytes = (f: OriginalFile) => Promise<Uint8Array>
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -37,11 +38,8 @@ export async function uvttDraft(docs: readonly SourceDoc[], bytes: Bytes): Promi
 export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, bytes: Bytes): Promise<SceneDraft[]> {
   // 场景引用的底图 = 认领时认成这条来源依赖的图片（json.ts fvttBackgrounds）
   const deps = d.files.filter((f) => f.path !== d.entry)
-  const images = new Map(deps.map((f) => [fileName(f.path), f]))
-  // 引用先按完整路径对，再按文件名对（同名不同路径的几份 = 按文件名分不清，不乱配）
-  const byPath = new Map(deps.map((f) => [f.path.replace(/^\/+/, '').toLowerCase(), f]))
-  const nameCount = new Map<string, number>(); for (const f of deps) nameCount.set(fileName(f.path), (nameCount.get(fileName(f.path)) ?? 0) + 1)
-  const fileOf = (src: string) => byPath.get(src.replace(/^\/+/, '').toLowerCase()) ?? (nameCount.get(fileName(src)) === 1 ? images.get(fileName(src)) : undefined)
+  // 引用先按完整路径对，再按文件名对（同名不同路径的几份 = 按文件名分不清，不乱配）：和图块「原件依据」（tile-origin.ts）同一条规则
+  const fileOf = fileResolver(deps)
   const out: SceneDraft[] = []
   for (const o of loaded.objects.get('scenes') ?? []) {
     const raw = structuredClone(o.value) as Record<string, unknown>

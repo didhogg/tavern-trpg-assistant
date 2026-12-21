@@ -27,18 +27,21 @@ const catOptions = computed(() => {
 const moveOptions = computed(() => map.moveTargets.map((t) => ({ value: t.id, label: t.name })))
 const catDraft = ref<string | undefined>(undefined)
 const moveDraft = ref<string | undefined>(undefined)
+/** 选完就换一个新的下拉（不记着上次选的）：再选同一项也有反应（说「没有变化」），不是点了没动静。 */
+const catKey = ref(0), moveKey = ref(0)
 
 /** 一次批量写入：成功 = 提示条「N 个已改」+ [撤销]；没变化 = 说一声；失败 = 红字写原因（选择保留）。 */
 async function run(done: string, fn: () => unknown): Promise<void> {
   err.value = ''
   try {
+    const mark = map.undoMark()
     const r = await fn() as { status?: string } | undefined
     if (r?.status === 'unchanged') { toast.info('没有变化，什么都没写'); return }
-    toast.undoable(done, () => { void map.undoDraw().catch((e: unknown) => toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`)) })
+    map.undoToast(done, mark)
   } catch (e) { err.value = `没改成：${e instanceof Error ? e.message : String(e)}`; toast.error(err.value) }
 }
-const onCategory = (v: string | undefined): void => { if (!v) return; catDraft.value = undefined; void run(`${plan.value.category.n} 个已改成「${v}」`, () => map.batchCategory(v)) }
-const onMove = (v: string | undefined): void => { if (!v) return; moveDraft.value = undefined; void run(`${plan.value.move.n} 个已换图层`, () => map.batchMoveToLayer(v)) }
+const onCategory = (v: string | undefined): void => { if (!v) return; catDraft.value = undefined; catKey.value++; void run(`${plan.value.category.n} 个已改成「${v}」`, () => map.batchCategory(v)) }
+const onMove = (v: string | undefined): void => { if (!v) return; moveDraft.value = undefined; moveKey.value++; void run(`${plan.value.move.n} 个已换图层`, () => map.batchMoveToLayer(v)) }
 const pickIcon = (): void => icons.choosePen((ic) => { void run(`${plan.value.icon.n} 个已换图标`, () => map.batchStyle({ icon: ic }, true)) })
 const clearIcon = (): void => { void run(`${plan.value.icon.n} 个已清除图标`, () => map.batchStyle({ icon: undefined }, true)) }
 const del = (): void => { void tools.deleteMulti() }
@@ -58,7 +61,7 @@ const note = (p: OpPlan): string => usageText(p)
     <template v-else>
       <div class="mn-batch__row" data-testid="map-batch-category-row">
         <b>改类型 / 分类</b>
-        <SelectField v-model="catDraft" label="改类型" placeholder="选一个类型…" :options="catOptions" :disabled="plan.category.n === 0" class="mn-batch__sel" data-testid="map-batch-category" @update:model-value="onCategory" />
+        <SelectField :key="catKey" v-model="catDraft" label="改类型" placeholder="选一个类型…" :options="catOptions" :disabled="plan.category.n === 0" class="mn-batch__sel" data-testid="map-batch-category" @update:model-value="onCategory" />
         <small class="mn-batch__use" data-testid="map-batch-category-use">{{ note(plan.category) }}</small>
       </div>
       <div class="mn-batch__row" data-testid="map-batch-icon-row">
@@ -68,7 +71,7 @@ const note = (p: OpPlan): string => usageText(p)
       </div>
       <div class="mn-batch__row" data-testid="map-batch-move-row">
         <b>移到图层</b>
-        <SelectField v-model="moveDraft" label="移到图层" placeholder="选一个图层…" :options="moveOptions" :disabled="plan.move.n === 0 || !moveOptions.length" class="mn-batch__sel" data-testid="map-batch-move" @update:model-value="onMove" />
+        <SelectField :key="moveKey" v-model="moveDraft" label="移到图层" placeholder="选一个图层…" :options="moveOptions" :disabled="plan.move.n === 0 || !moveOptions.length" class="mn-batch__sel" data-testid="map-batch-move" @update:model-value="onMove" />
         <small class="mn-batch__use" data-testid="map-batch-move-use">{{ note(plan.move) }}<template v-if="plan.move.n > 0 && !moveOptions.length">；这一层没有别的能放的图层</template></small>
       </div>
       <div class="mn-batch__row" data-testid="map-batch-copy-row">
