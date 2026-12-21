@@ -68,3 +68,18 @@ export function sceneOfHolder(h: HolderRef, sceneOfLayer: (layer: string) => str
     default: return null
   }
 }
+
+/** 索引里的键（refKey / noteKey / pageKey / ext 串）→ 读回种类；读不懂 = null。 */
+export type KeyInfo = TargetRef | { kind: 'note'; note: string; page?: string } | { kind: 'page'; note: string; page: string }
+export function parseKey(key: string): KeyInfo | null {
+  if (key.startsWith('ext:')) return { kind: 'ext', ext: key }
+  let v: unknown
+  try { v = JSON.parse(key) } catch { return null }
+  if (!Array.isArray(v) || typeof v[0] !== 'string') return null
+  const [kind, ...rest] = v as [string, ...unknown[]]
+  if (kind === 'note' && typeof rest[0] === 'string') return { kind: 'note', note: rest[0], ...(typeof rest[1] === 'string' ? { page: rest[1] } : {}) }
+  if (kind === 'page' && typeof rest[0] === 'string' && typeof rest[1] === 'string') return { kind: 'page', note: rest[0], page: rest[1] }
+  const fields = FIELDS[kind]
+  if (!fields || fields.length !== rest.length || rest.some((x) => typeof x !== 'string')) return null
+  return Object.fromEntries([['kind', kind], ...fields.map((f, i) => [f, rest[i]])]) as unknown as TargetRef
+}

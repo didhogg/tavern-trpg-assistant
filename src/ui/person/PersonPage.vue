@@ -12,6 +12,8 @@ import { CATEGORIES, categoryOf, useRosterStore, type CategoryId } from '../../s
 import Icon from '../kit/Icon.vue'
 import { openCurrentMissing } from '../saves/open-missing'
 import Segmented from '../kit/Segmented.vue'
+import NotesSection from '../map-next/notes/NotesSection.vue'
+import RelatedSection from '../map-next/notes/RelatedSection.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
 import PersonSwitcher from './PersonSwitcher.vue'
 import PersonHeader from './PersonHeader.vue'
@@ -176,13 +178,17 @@ class="ps" data-testid="person-page" :data-party="party || undefined"
       </div>
       <div ref="bodyEl" class="ps-body" :data-side="sideOpen || undefined">
         <aside v-if="sideOpen" class="ps-side" data-testid="ps-side">
-          <Segmented v-model="sideTab" label="侧栏" :options="[{ value: 'favs', label: '收藏' }, { value: 'skills', label: '技能' }]" />
+          <Segmented v-model="sideTab" label="侧栏" :options="[{ value: 'favs', label: '收藏' }, { value: 'skills', label: '技能' }, { value: 'rel', label: '相关' }]" />
           <template v-if="sideTab === 'skills'">
             <SkillsCard compact testid="ps-side-skills-card" list-testid="ps-side-skills" />
             <section v-if="toolRows.length" class="sk" data-compact data-testid="ps-side-tools">
               <header class="sk-head"><h3>工具熟练</h3></header>
               <SkillList :rows="toolRows" :passive="false" kind="tools" />
             </section>
+          </template>
+          <template v-else-if="sideTab === 'rel' && person.id">
+            <NotesSection :holder="{ kind: 'actor', actor: person.id }" :title="name" />
+            <RelatedSection :holder="{ kind: 'actor', actor: person.id }" />
           </template>
           <template v-else>
             <FavoritesList />

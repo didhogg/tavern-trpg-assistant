@@ -59,3 +59,5 @@
 | polylabel 2.1.0（Mapbox） | 面的标注位置 = 最大内切圆中心，凹形面也落在区域内部（`src/core/map/labels.ts`） | ISC |
 | DOMPurify 3.5.1（Cure53） | SVG 底图实体选择：先净化 SVG（去脚本、事件属性、外部引用、foreignObject）再量外框（`src/core/map/svg-entities.ts`）；双许可（MPL-2.0 或 Apache-2.0），本项目按 Apache-2.0 使用 | MPL-2.0 OR Apache-2.0 |
 | crc-32 1.2.2（SheetJS） | 普通压缩包展开后核对每个条目的内容校验值（CRC-32），长度不变的损坏也能发现（`src/core/map/content/archive.ts`） | Apache-2.0 |
+| Foam（foambubble/foam）`packages/foam-core/src/model/graph.ts` 的双向索引结构与增量更新协议（links / backlinks / placeholders 三张表、改一份先撤旧再连新、「增量等于重建」的测试写法），移植进 `src/core/map/note-index.ts`；版本 @foam/core 0.55.0，提交 3e2911e（2026-12-19）；改动：来源和目标换成稳定身份的键，去掉 Foam 按文件名 / 目录名解析和重名竞争的部分，边带依据与来源页返回位置，限知过滤放在输出层（P8-5E） | 笔记与对象的反向引用、失联目标保留 | MIT（Copyright 2020 - present Jani Eväkallio） |
+| @tiptap/core、@tiptap/pm、@tiptap/starter-kit、@tiptap/vue-3、@tiptap/extensions、@tiptap/extension-list、@tiptap/extension-table、@tiptap/suggestion 3.35.1 | 战役笔记编辑器（P8-5E） | MIT |

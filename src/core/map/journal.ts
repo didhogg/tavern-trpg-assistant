@@ -347,3 +347,15 @@ export function stabilizePages(journal: unknown, noteId: string, expect: readonl
   })
   return { journal: next, map }
 }
+
+// ───── 页的增、改名（P8-5E E3 笔记弹窗用） ─────
+/** 加一页（空白可写页）：放在最后，真页编号。重名不拦（页编号才是身份）。 */
+export function addPageIn(journal: unknown, id: string, pageId: string, name: string, entries: unknown[] = ['']): unknown[] {
+  return patchNote(journal, id, (j) => {
+    const pages = list(j.pages)
+    const sort = Math.max(0, ...pages.map((p) => (object(p) ? Number(p.sort) || 0 : 0))) + 100
+    return edited({ ...j, pages: [...pages, { _id: pageId, name: name.trim() || '新页', type: 'text', sort, flags: { [MAP_FLAG]: { entries } } }] })
+  })
+}
+/** 页改名（按页编号；用到临时 #序号的页要先补号）。 */
+export const renamePageIn = (journal: unknown, id: string, pageId: string, name: string): unknown[] => patchPage(journal, id, pageId, (p) => ({ ...p, name }))

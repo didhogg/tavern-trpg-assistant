@@ -140,7 +140,8 @@ export class NoteIndexSync {
   private seen = new Map<string, unknown>()
   constructor(exists?: (target: string) => boolean) { this.index = new NoteIndex(exists) }
 
-  sync(block: Row): void {
+  /** layers 给了就用它读要素的原生挂接（包含已读出的来源图层，带来源对象的修改）；不给 = 用 block.layers。 */
+  sync(block: Row, layers?: ReadonlyArray<{ id: string; features: ReadonlyArray<{ id: string; properties: Row }> }>): void {
     const live = new Set<string>()
     const upd = (source: string, stamp: unknown, make: () => Connection[]): void => {
       live.add(source)
@@ -159,15 +160,14 @@ export class NoteIndexSync {
         upd(`p|${pageKey(id, pid)}`, p, () => pageConnections(id, pid, f.entries))
       }
     }
-    for (const l of arr(block.layers)) {
-      const layer = String(l.id ?? '')
-      const feats = isObject(l.data) ? arr(l.data.features) : []
-      for (const f of feats) {
-        const fid = String(f.id ?? '')
-        if (!layer || !fid) continue
-        const props = isObject(f.properties) ? f.properties : undefined
-        const holder: HolderRef = { kind: 'feature', layer, feature: fid }
-        upd(`n|${refKey(holder)}`, props ?? f, () => nativeConnections(holder, props))
+    const featureSets = layers
+      ? layers.map((l) => ({ layer: l.id, feats: l.features.map((f) => ({ id: f.id, props: f.properties as Row | undefined, stamp: f.properties as unknown })) }))
+      : arr(block.layers).map((l) => ({ layer: String(l.id ?? ''), feats: (isObject(l.data) ? arr(l.data.features) : []).map((f) => ({ id: String(f.id ?? ''), props: (isObject(f.properties) ? f.properties : undefined) as Row | undefined, stamp: (isObject(f.properties) ? f.properties : f) as unknown })) }))
+    for (const set of featureSets) {
+      for (const f of set.feats) {
+        if (!set.layer || !f.id) continue
+        const holder: HolderRef = { kind: 'feature', layer: set.layer, feature: f.id }
+        upd(`n|${refKey(holder)}`, f.stamp, () => nativeConnections(holder, f.props))
       }
     }
     for (const s of arr(block.scenes)) {

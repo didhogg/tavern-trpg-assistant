@@ -14,6 +14,8 @@ import { useToastStore } from '../../stores/toast'
 import { useTileAssets } from './tile-assets'
 import TilePositionPage from './TilePositionPage.vue'
 import { useTileTools } from './tile-tools'
+import NotesSection from './notes/NotesSection.vue'
+import RelatedSection from './notes/RelatedSection.vue'
 
 const props = defineProps<{ tileId: string }>()
 const map = useMapStore()
@@ -141,5 +143,9 @@ watch([tile, cell], resetFields, { immediate: true })
       <button class="trpg-btn mn-small" type="button" :disabled="!tile.src" data-testid="map-tile-usage" @click="ta.whereUsed(tile.src)">用在哪…</button>
       <button class="trpg-btn mn-small" type="button" data-testid="map-tile-center" @click="center">居中</button>
     </div>
+    <template v-if="map.current">
+      <NotesSection :holder="{ kind: 'embedded', scene: map.current._id, field: 'tiles', id: tileId }" title="图块" />
+      <RelatedSection :holder="{ kind: 'embedded', scene: map.current._id, field: 'tiles', id: tileId }" />
+    </template>
   </section>
 </template>

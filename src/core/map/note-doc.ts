@@ -15,9 +15,13 @@ export type BlockNode =
   | { type: 'bulletList'; content: { type: 'listItem'; content: [{ type: 'paragraph'; content?: InlineNode[] }] }[] }
   /** 清单（插件自己的 list 样式，项带布尔 checked）：和作者的普通圆点列表分开存、分开认。 */
   | { type: 'taskList'; content: { type: 'taskItem'; attrs: { checked: boolean }; content: [{ type: 'paragraph'; content?: InlineNode[] }] }[] }
+  /** 简单表格（5etools table：colLabels + rows 都是只有字的格子）：第一行是表头。caption / colStyles 放 meta，原样带回去。 */
+  | { type: 'table'; attrs: { meta: { caption?: string; colStyles?: unknown } }; content: TableRow[] }
   /** 秘密段（trpgSecret）：里面是一组块，限知看不到。 */
   | { type: 'secret'; content: BlockNode[] }
   | { type: 'entryBlock'; attrs: { data: unknown } }
+export type TableCell = { type: 'tableHeader' | 'tableCell'; content: [{ type: 'paragraph'; content?: InlineNode[] }] }
+export type TableRow = { type: 'tableRow'; content: TableCell[] }
 export interface NoteDoc { type: 'doc'; content: BlockNode[] }
 
 const MARK_TAG: Record<string, Mark['type']> = { b: 'bold', i: 'italic' }
@@ -68,12 +72,21 @@ const isChecklist = (v: unknown): v is { type: 'list'; style: string; items: Arr
   && v.items.every((x) => object(x) && x.type === 'item' && typeof x.entry === 'string' && typeof x.checked === 'boolean' && keysOnly(x, ['type', 'entry', 'checked']))
 const isSecret = (v: unknown): v is { type: 'trpgSecret'; entries: unknown[] } => object(v) && v.type === 'trpgSecret' && Array.isArray(v.entries) && keysOnly(v, ['type', 'entries'])
 
+const isPlainTable = (v: unknown): v is { type: 'table'; caption?: string; colLabels: string[]; colStyles?: unknown; rows: string[][] } =>
+  object(v) && v.type === 'table' && keysOnly(v, ['type', 'caption', 'colLabels', 'colStyles', 'rows']) && (v.caption === undefined || typeof v.caption === 'string')
+  && Array.isArray(v.colLabels) && v.colLabels.length > 0 && v.colLabels.every((x) => typeof x === 'string')
+  && Array.isArray(v.rows) && v.rows.every((r) => Array.isArray(r) && r.length === (v.colLabels as unknown[]).length && r.every((x) => typeof x === 'string'))
+const cell = (type: TableCell['type'], s: string): TableCell => ({ type, content: [para(s) as { type: 'paragraph'; content?: InlineNode[] }] })
+
 function blockOf(v: unknown): BlockNode {
   if (typeof v === 'string') return inlineText(inlineOf(v)) === v ? para(v) : { type: 'entryBlock', attrs: { data: v } }
   if (isChecklist(v) && v.items.every((x) => inlineText(inlineOf(x.entry)) === x.entry)) {
     return { type: 'taskList', content: v.items.map((x) => ({ type: 'taskItem', attrs: { checked: x.checked }, content: [para(x.entry) as { type: 'paragraph'; content?: InlineNode[] }] })) }
   }
   if (isSecret(v)) return { type: 'secret', content: entriesToDoc(v.entries).content }
+  if (isPlainTable(v) && [...v.colLabels, ...v.rows.flat()].every((x) => inlineText(inlineOf(x)) === x)) {
+    return { type: 'table', attrs: { meta: { ...(v.caption !== undefined ? { caption: v.caption } : {}), ...(v.colStyles !== undefined ? { colStyles: structuredClone(v.colStyles) } : {}) } }, content: [{ type: 'tableRow', content: v.colLabels.map((x) => cell('tableHeader', x)) }, ...v.rows.map((r) => ({ type: 'tableRow' as const, content: r.map((x) => cell('tableCell', x)) }))] }
+  }
   if (isPlainList(v) && v.items.every((x) => inlineText(inlineOf(x)) === x)) {
     return { type: 'bulletList', content: v.items.map((x) => ({ type: 'listItem', content: [para(x) as { type: 'paragraph'; content?: InlineNode[] }] })) }
   }
@@ -103,6 +116,11 @@ export function docToEntries(doc: NoteDoc): unknown[] {
     } else if (n.type === 'paragraph') into().push(inlineText(n.content))
     else if (n.type === 'bulletList') into().push({ type: 'list', items: n.content.map((li) => inlineText(li.content[0]?.content)) })
     else if (n.type === 'taskList') into().push({ type: 'list', style: CHECKLIST_STYLE, items: n.content.map((li) => ({ type: 'item', entry: inlineText(li.content[0]?.content), checked: li.attrs.checked })) })
+    else if (n.type === 'table') {
+      const [head, ...body] = n.content
+      const text = (c: TableCell): string => inlineText(c.content[0]?.content)
+      into().push({ type: 'table', ...(n.attrs.meta.caption !== undefined ? { caption: n.attrs.meta.caption } : {}), colLabels: (head?.content ?? []).map(text), ...(n.attrs.meta.colStyles !== undefined ? { colStyles: structuredClone(n.attrs.meta.colStyles) } : {}), rows: body.map((r) => r.content.map(text)) })
+    }
     else if (n.type === 'secret') into().push({ type: 'trpgSecret', entries: docToEntries({ type: 'doc', content: n.content }) })
     else into().push(structuredClone(n.attrs.data))
   }

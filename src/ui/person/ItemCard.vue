@@ -15,6 +15,8 @@ import FieldEditor from './FieldEditor.vue'
 import ItemActivities from './ItemActivities.vue'
 import ItemDescription from './ItemDescription.vue'
 import ItemEffects from './ItemEffects.vue'
+import NotesSection from '../map-next/notes/NotesSection.vue'
+import RelatedSection from '../map-next/notes/RelatedSection.vue'
 import { HEAD_PATHS, KIND_COUNTER, KIND_NOUN, itemTabs, visibleSections, type HeadKey, type ItemTab } from './item-card-spec'
 
 const props = defineProps<{ itemId: string; startTab?: ItemTab }>()
@@ -133,6 +135,11 @@ async function save(): Promise<void> {
         <section v-if="tabs.includes('effects')" v-show="tab === 'effects'" role="tabpanel">
           <ItemEffects :item-id="itemId" />
         </section>
+        <!-- 这一件的笔记和相关（持有人 + 物品实例双键：两件同类物品各挂各的）；资料卡走【库】条目，不在这里 -->
+        <div v-if="person.id" class="ic-notes" data-testid="ic-notes">
+          <NotesSection :holder="{ kind: 'item', actor: person.id, item: itemId }" :title="shown" />
+          <RelatedSection :holder="{ kind: 'item', actor: person.id, item: itemId }" />
+        </div>
       </div>
     </div>
     <div v-if="!actEditing" class="pf-foot">
