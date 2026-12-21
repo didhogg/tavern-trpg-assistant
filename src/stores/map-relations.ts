@@ -7,12 +7,17 @@ import { setFeatureProps } from '../core/map/content/write'
 import { withSceneFlag } from '../core/map/ops'
 import type { Note, NoteHolder } from '../core/map/journal'
 import type { LayerLink } from '../core/map/tavern-map/layer-types'
+import { mergeRelLinks, readRelLinks, type RelLink } from '../core/map/note-links'
+import { refKey, type HolderRef, type TargetRef } from '../core/map/refs'
+import { emptyMapBlock } from '../core/map/data'
 import { REL_FIELDS, areaMentions, containingRegions, holderKey, readKeys, readLinks, relatedRows, type Holder, type RelRow } from '../core/map/relations'
 
 type Row = Record<string, unknown>
 const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
 
 export interface MapRelationsDeps {
+  /** 原样地图块（map.relLinks 在里面）。 */
+  raw: ComputedRef<unknown>
   readOnly: ComputedRef<boolean>
   allLayers: ComputedRef<MapLayer[]>
   scenes: ComputedRef<SceneData[]>
@@ -95,5 +100,43 @@ export function useMapRelations(d: MapRelationsDeps) {
   async function addLibRef(h: Holder, tag: string): Promise<void> { const now = libRefsOf(h); if (!now.includes(tag)) await setField(h, REL_FIELDS.lib, [...now, tag]) }
   const removeLibRef = (h: Holder, tag: string) => setField(h, REL_FIELDS.lib, libRefsOf(h).filter((t) => t !== tag))
 
-  return { relatedOf, addRelated, removeRelated, placeInfo, linksOf, noteLinksOf, addLink, removeLink, setLinkText, libRefsOf, addLibRef, removeLibRef }
+  // ───── 没有原生槽的持有者（图块、人物、物品、资料条目…）的手动关联：map.relLinks[]（实体 / 网址两类；已有的 relatedPlaces / links / libRefs 保持原存储，由上面的函数读写） ─────
+  const rel = computed(() => readRelLinks(isObject(d.raw.value) ? d.raw.value.relLinks : undefined))
+  const nativeHolder = (h: HolderRef): boolean => h.kind === 'feature' || h.kind === 'scene'
+  const keyOfTarget = (t: TargetRef): string | null => (t.kind === 'scene' ? `scene:${t.scene}` : t.kind === 'feature' ? `${t.layer}/${t.feature}` : t.kind === 'ext' ? t.ext : null)
+  const nativeOf = (h: HolderRef): Holder => (h.kind === 'scene' ? { kind: 'scene', id: h.scene } : { kind: 'feature', key: `${(h as { layer: string }).layer}/${(h as { feature: string }).feature}` })
+  const writeRel = (fn: (rows: RelLink[]) => RelLink[]): void => {
+    guard()
+    d.write((map) => {
+      const b = (isObject(map) ? map : emptyMapBlock()) as Row
+      return { ...b, relLinks: fn(readRelLinks(b.relLinks)) }
+    })
+  }
+  /** 一个持有者的手动关联目标（实体）：原生槽的和 relLinks 的合并，去重。 */
+  function entitiesOf(h: HolderRef): TargetRef[] {
+    const seen = new Set<string>(), out: TargetRef[] = []
+    const add = (t: TargetRef): void => { const k = refKey(t); if (!seen.has(k)) { seen.add(k); out.push(t) } }
+    if (nativeHolder(h)) for (const k of manualOf(nativeOf(h))) add(k.startsWith('scene:') ? { kind: 'scene', scene: k.slice(6) } : k.startsWith('ext:') ? { kind: 'ext', ext: k } : { kind: 'feature', layer: k.slice(0, k.indexOf('/')), feature: k.slice(k.indexOf('/') + 1) })
+    for (const r of rel.value) if (r.type === 'entity' && refKey(r.holder) === refKey(h)) add(r.to)
+    return out
+  }
+  /** 加一条手动关联（不能关联自己；原生槽的持有者写原生槽，其余写 relLinks；一条关系只写一处）。 */
+  async function addEntity(h: HolderRef, to: TargetRef): Promise<void> {
+    if (refKey(h) === refKey(to)) throw new Error('不能关联自己')
+    if (nativeHolder(h)) { const k = keyOfTarget(to); if (k) { await addRelated(nativeOf(h), k); return } }
+    writeRel((rows) => mergeRelLinks(rows, [{ holder: h, type: 'entity', to }]))
+  }
+  async function removeEntity(h: HolderRef, to: TargetRef): Promise<void> {
+    if (nativeHolder(h)) { const k = keyOfTarget(to); if (k) { await removeRelated(nativeOf(h), k); return } }
+    writeRel((rows) => rows.filter((r) => !(r.type === 'entity' && refKey(r.holder) === refKey(h) && refKey(r.to) === refKey(to))))
+  }
+  /** 没有原生槽的持有者的网页链接。 */
+  const urlsOf = (h: HolderRef): Array<{ id: string; url: string; title: string }> => rel.value.flatMap((r) => (r.type === 'url' && refKey(r.holder) === refKey(h) ? [{ id: r.id ?? r.url, url: r.url, title: r.title ?? r.url }] : []))
+  function addUrl(h: HolderRef, link: { title: string; url: string }): void {
+    const url = link.url.trim()
+    if (!/^https?:\/\//i.test(url)) throw new Error('网址要以 http:// 或 https:// 开头')
+    writeRel((rows) => mergeRelLinks(rows, [{ holder: h, type: 'url', url, ...(link.title.trim() ? { title: link.title.trim() } : {}) }]))
+  }
+  const removeUrl = (h: HolderRef, url: string): void => writeRel((rows) => rows.filter((r) => !(r.type === 'url' && refKey(r.holder) === refKey(h) && r.url === url)))
+  return { entitiesOf, addEntity, removeEntity, urlsOf, addUrl, removeUrl, relatedOf, addRelated, removeRelated, placeInfo, linksOf, noteLinksOf, addLink, removeLink, setLinkText, libRefsOf, addLibRef, removeLibRef }
 }

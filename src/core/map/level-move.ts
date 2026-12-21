@@ -10,8 +10,7 @@ import { REL_FIELDS } from './relations'
 import { descendantsOf, effectiveParents } from './tree'
 import { versionsOf } from './versions'
 import { docId } from './ids'
-import { useKeyOf, type SourceDoc } from './sources/records'
-import type { SourceUse } from './sources/types'
+import type { SourceDoc } from './sources/records'
 
 type Doc = Record<string, unknown>
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -20,8 +19,8 @@ const idOf = (v: unknown): string | null => (isObject(v) && typeof v._id === 'st
 /** 场景里的内嵌集合（墙、灯、声音、瓦片、笔记标记、区域、棋子…：带 _id 的对象数组；levels 不算）。 */
 const embeddedKeys = (s: Doc): string[] => Object.keys(s).filter((k) => k !== 'levels' && Array.isArray(s[k]) && (s[k] as unknown[]).length > 0 && (s[k] as unknown[]).every((x) => isObject(x) && typeof x._id === 'string'))
 
-/** 一个来源图层编号前缀（content/views.ts sourceLayerId 的写法：src.<来源>.<编码后的用途键>.<子层>）。 */
-export const layerPrefix = (source: string, use: SourceUse): string => `src.${source}.${encodeURIComponent(useKeyOf(use))}.`
+import { layerPrefix } from './layer-scene'
+export { layerPrefix }
 
 /** 把地图块里所有字符串中的旧前缀换成新前缀（来源编号是 uuid，前缀不会误中别的东西）。 */
 export function rewrite(v: unknown, pairs: ReadonlyArray<[string, string]>): unknown {

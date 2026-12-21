@@ -4,6 +4,9 @@
 import { dropSceneSources } from './sources/records'
 import { MAP_FLAG, mapBlockOf, readMap, type MapGroup, type MapBlock, type SceneData } from './data'
 import { effectiveParents } from './tree'
+import { layerSceneResolver } from './layer-scene'
+import { readNoteLinks, readRelLinks } from './note-links'
+import { sceneOfHolder } from './refs'
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const idOf = (v: unknown): string | null => (isObject(v) && typeof v._id === 'string' ? v._id : null)
@@ -58,8 +61,15 @@ export function deleteScene(raw: unknown, id: string): { map: Record<string, unk
   const positions = block.positions.filter((p) => !(isObject(p) && p.scene === id))
   // 这张图的要素图层一起删（UNIT 3；图层只属于一张图）
   const layers = block.layers.filter((l) => !(isObject(l) && l.scene === id))
+  // 扩展挂接 / 手动关联：持有者在这张图上的行跟着删（笔记本身留在 journal 里；用户撤销删图时整块恢复）。要在来源记录被去掉之前认图。
+  const sceneOf = layerSceneResolver(block as unknown as Record<string, unknown>)
+  const gone = (h: Parameters<typeof sceneOfHolder>[0]) => sceneOfHolder(h, sceneOf) === id
+  const links = {
+    ...(Array.isArray(block.noteLinks) ? { noteLinks: readNoteLinks(block.noteLinks).filter((l) => !gone(l.holder)) } : {}),
+    ...(Array.isArray(block.relLinks) ? { relLinks: readRelLinks(block.relLinks).filter((l) => !gone(l.holder)) } : {}),
+  }
   // 来源记录（F3）：只用在这张图上的一起删；还挂在别的图上的只去掉这张图的用途（原件在资产库，别处还在用的不受影响）
-  return { map: dropSceneSources(patch(raw, { scenes, positions, layers }), id), movedUp }
+  return { map: dropSceneSources(patch(raw, { scenes, positions, layers, ...links }), id), movedUp }
 }
 
 /** 一张图名下所有下级（孙图也算），不含它自己。 */

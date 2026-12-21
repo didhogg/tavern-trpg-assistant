@@ -20,6 +20,7 @@ import { packMaps, list, unsafeOriginals } from '../core/map/library/transfer'
 /** 导出前报告：只有链接的内容（linkOnlyOf）+ 自己写着密钥地址、不许带出去的原件。 */
 export type LinkReport = ReturnType<typeof linkOnlyOf> & { unsafe: Array<{ name: string; links: string[] }>; /** 只有网址、没有离线副本的点图标。 */ iconLinks: Array<{ url: string; label: string }> }
 import type { MapBundle } from '../core/map/library/service'
+import type { Lineage } from '../core/map/lineage'
 import type { MapVersionRecord } from '../core/map/library/records'
 
 export interface ShelfExportOpts { all: boolean; images: boolean; notes: boolean }
@@ -38,7 +39,7 @@ function assetName(refs: unknown, hash: string): string | undefined {
   return name && name !== hash ? decodeURIComponent(name) : undefined
 }
 
-export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string> }) {
+export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 导出时的来源上下文（战役空间：读到的存档线；读不出 = null；地图库空间 = undefined 不盖章）。只读，不写库。 */ lineage?: () => Promise<Lineage | null | undefined> }) {
   const app = useAppStore()
   const lib = useMapLibraryStore()
   const raw = () => (isObject(deps.raw.value) ? deps.raw.value : {}) as Doc
@@ -105,7 +106,7 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string> }) {
     }
   }
   async function buildCampaign(picks: CampaignPick[]) {
-    const { block, versions } = sliceForExport(raw(), picks, lib.lookup)
+    const { block, versions } = sliceForExport(raw(), picks, lib.lookup, await deps.lineage?.())
     const bundle = versions.length ? await app.svc().mapLibrary.bundle(versions) : { bases: [], versions: [], objects: [] }
     return { block, bundle }
   }

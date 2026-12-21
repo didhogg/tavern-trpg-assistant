@@ -1,0 +1,120 @@
+// 战役里的扩展挂接和手动关联（P8-5E E1，差额卡 2、3）：只存原生槽位表达不了的关系，一条关系只有一个写入位置。
+//   map.noteLinks[]  = { holder, note, page? }：整篇（没有 page）或指定页，同一持有者同一篇只允许整篇或一组指定页；
+//   map.relLinks[]   = { holder, type:'entity', to } | { holder, type:'url', url, title?, id? }：没有原生槽的持有者的手动关联。
+//   原生槽原样保留（Scene.journal / journalEntryPage、要素 properties.note、来源 edits 里的 note、relatedPlaces / links / libRefs），不在这里重复登记。
+//   纯函数：只读数组、交回新数组；读不懂的行原样跳过；自动提及 / 反链永不落盘。
+import { readHolder, readTarget, refKey, remapRef, sceneOfHolder, type HolderRef, type IdMaps, type TargetRef } from './refs'
+
+type Row = Record<string, unknown>
+const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
+const text = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+export interface NoteLink { holder: HolderRef; note: string; page?: string }
+export type RelLink = { holder: HolderRef; type: 'entity'; to: TargetRef } | { holder: HolderRef; type: 'url'; url: string; title?: string; id?: string }
+
+const noteKey = (l: NoteLink): string => JSON.stringify([refKey(l.holder), l.note, l.page ?? null])
+const relKey = (l: RelLink): string => JSON.stringify(l.type === 'entity' ? [refKey(l.holder), 'entity', refKey(l.to)] : [refKey(l.holder), 'url', l.url])
+
+/** 读 map.noteLinks（坏的行跳过；同一行只留一份；同一持有者同一篇整篇和指定页并存时，整篇在前、指定页被它盖住的情况原样保留以便界面提示，不在读里改）。 */
+export function readNoteLinks(v: unknown): NoteLink[] {
+  const seen = new Set<string>(), out: NoteLink[] = []
+  for (const x of Array.isArray(v) ? v : []) {
+    if (!isObject(x)) continue
+    const holder = readHolder(x.holder)
+    const note = text(x.note)
+    if (!holder || !note) continue
+    const page = text(x.page)
+    const row: NoteLink = { holder, note, ...(page ? { page } : {}) }
+    const k = noteKey(row)
+    if (!seen.has(k)) { seen.add(k); out.push(row) }
+  }
+  return out
+}
+export function readRelLinks(v: unknown): RelLink[] {
+  const seen = new Set<string>(), out: RelLink[] = []
+  for (const x of Array.isArray(v) ? v : []) {
+    if (!isObject(x)) continue
+    const holder = readHolder(x.holder)
+    if (!holder) continue
+    let row: RelLink | null = null
+    if (x.type === 'entity') { const to = readTarget(x.to); if (to) row = { holder, type: 'entity', to } }
+    else if (x.type === 'url') {
+      const url = text(x.url)
+      if (/^https?:\/\//i.test(url)) row = { holder, type: 'url', url, ...(text(x.title) ? { title: text(x.title) } : {}), ...(text(x.id) ? { id: text(x.id) } : {}) }
+    }
+    if (!row) continue
+    const k = relKey(row)
+    if (!seen.has(k)) { seen.add(k); out.push(row) }
+  }
+  return out
+}
+
+/** 一个持有者对一篇笔记现在的挂接范围：null = 没挂；'whole' = 整篇；数组 = 指定页（保持加入顺序）。 */
+export function scopeOf(links: readonly NoteLink[], holder: HolderRef, note: string): 'whole' | string[] | null {
+  const hk = refKey(holder)
+  const mine = links.filter((l) => l.note === note && refKey(l.holder) === hk)
+  if (!mine.length) return null
+  if (mine.some((l) => !l.page)) return 'whole'
+  return mine.map((l) => l.page!)
+}
+/**
+ * 设定挂接范围（幂等）：scope = 'whole' 整篇；string[] 指定页（空数组 = 解除）；null = 解除。
+ * 换范围是一次明确的替换：整篇换成指定页时整篇那行拿掉，指定页换整篇时所有页行拿掉，不会留下被盖住的旧行、解除后也不会复活。
+ */
+export function setScope(links: readonly NoteLink[], holder: HolderRef, note: string, scope: 'whole' | readonly string[] | null): NoteLink[] {
+  const hk = refKey(holder)
+  const rest = links.filter((l) => !(l.note === note && refKey(l.holder) === hk))
+  if (scope === null) return rest
+  if (scope === 'whole') return [...rest, { holder, note }]
+  const pages = [...new Set(scope.filter(Boolean))]
+  return [...rest, ...pages.map((page) => ({ holder, note, page }))]
+}
+/** 在原有指定页上再加一页（整篇已挂时不动，交回原样：要换范围必须走 setScope，明确替换）。 */
+export function addPage(links: readonly NoteLink[], holder: HolderRef, note: string, page: string): NoteLink[] {
+  const now = scopeOf(links, holder, note)
+  if (now === 'whole') return [...links]
+  return setScope(links, holder, note, [...(now ?? []), page])
+}
+
+/** 一篇笔记（或一页）被谁挂着。 */
+export const holdersOf = (links: readonly NoteLink[], note: string, page?: string): NoteLink[] => links.filter((l) => l.note === note && (page === undefined || !l.page || l.page === page))
+
+/** 删笔记 / 删页：拿掉指向它的行（页行只拿掉那一页）。 */
+export const dropNote = (links: readonly NoteLink[], note: string, page?: string): NoteLink[] => links.filter((l) => !(l.note === note && (page === undefined || l.page === page)))
+
+/** 拿掉持有者满足 pred 的行（删图、删对象时同一次提交清掉）。 */
+export function dropHolders<T extends { holder: HolderRef }>(rows: readonly T[], pred: (h: HolderRef) => boolean): T[] { return rows.filter((l) => !pred(l.holder)) }
+
+/** 这些行里属于 sceneId 这张图的（人物、物品、资料条目的行不属于任何图，不在里面）。 */
+export function rowsInScene<T extends { holder: HolderRef }>(rows: readonly T[], scene: string, sceneOfLayer: (layer: string) => string | null): T[] {
+  return rows.filter((l) => sceneOfHolder(l.holder, sceneOfLayer) === scene)
+}
+
+/** 编号换新（放入 / 复制整张图时）：持有者的图、图层、笔记编号按对照换，没写的原样。页编号不变（页只在笔记里唯一）。 */
+export function remapNoteLinks(links: readonly NoteLink[], m: IdMaps): NoteLink[] {
+  return links.map((l) => ({ ...l, holder: remapRef(l.holder, m), note: m.notes?.get(l.note) ?? l.note }))
+}
+export function remapRelLinks(links: readonly RelLink[], m: IdMaps): RelLink[] {
+  return links.map((l) => ({ ...l, holder: remapRef(l.holder, m), ...(l.type === 'entity' ? { to: remapRef(l.to, m) } : {}) }) as RelLink)
+}
+
+/** 两组行合并（同一行只留一份；同一持有者同一篇已有行的，按新来的范围替换会改掉用户的选择，所以合并只补缺：已有范围优先）。 */
+export function mergeNoteLinks(base: readonly NoteLink[], add: readonly NoteLink[]): NoteLink[] {
+  let out = [...base]
+  const done = new Set<string>()
+  for (const l of add) {
+    const k = JSON.stringify([refKey(l.holder), l.note])
+    if (done.has(k)) continue
+    done.add(k)
+    if (scopeOf(out, l.holder, l.note) !== null) continue
+    const sc = scopeOf(add, l.holder, l.note)
+    out = setScope(out, l.holder, l.note, sc === null ? null : sc)
+  }
+  return out
+}
+export function mergeRelLinks(base: readonly RelLink[], add: readonly RelLink[]): RelLink[] {
+  const seen = new Set(base.map(relKey))
+  const out = [...base]
+  for (const l of add) { const k = relKey(l); if (!seen.has(k)) { seen.add(k); out.push(l) } }
+  return out
+}

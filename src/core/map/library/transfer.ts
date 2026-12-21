@@ -11,6 +11,8 @@ import { isObject } from '../../saves/state'
 import { docsOfMap } from './docs'
 import type { MapBundle } from './service'
 import type { TrpgDatabase } from '../../db'
+import { mergeNotes } from './docs'
+import { mergeNoteLinks, mergeRelLinks, readNoteLinks, readRelLinks } from '../note-links'
 import { checkLocation, secretLinksIn, secretLinksInBytes, shownUrl } from '../sources/records'
 import type { SourceLocation } from '../sources/types'
 export const list = (d: Doc, k: string): Doc[] => (Array.isArray(d[k]) ? d[k].filter(isObject) : [])
@@ -22,9 +24,11 @@ export function installDocs(b: Doc, d: BaseDocs): Doc {
     ...b,
     scenes: unique([...list(b, 'scenes'), d.scene]),
     layers: unique([...list(b, 'layers').filter((l) => l.scene !== id), ...d.layers]),
-    journal: unique([...list(b, 'journal'), ...d.notes]),
+    journal: mergeNotes([...list(b, 'journal'), ...d.notes]),
     folders: unique([...list(b, 'folders'), ...d.nfolders]),
     sources: unique([...list(b, 'sources').filter((s) => !(Array.isArray(s.uses) && (s.uses as unknown[]).some((u) => isObject(u) && u.scene === id))), ...d.sources]),
+    ...(d.links?.notes.length || b.noteLinks ? { noteLinks: mergeNoteLinks(readNoteLinks(b.noteLinks), readNoteLinks(d.links?.notes)) } : {}),
+    ...(d.links?.rels.length || b.relLinks ? { relLinks: mergeRelLinks(readRelLinks(b.relLinks), readRelLinks(d.links?.rels)) } : {}),
   }
 }
 export function sliceMaps(b: Doc, ids: string[], state: boolean, lookup: BaseLookup) {

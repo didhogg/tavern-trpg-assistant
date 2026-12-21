@@ -13,6 +13,10 @@ export type BlockNode =
   | { type: 'paragraph'; content?: InlineNode[] }
   | { type: 'heading'; attrs: { level: 1 | 2 }; content?: InlineNode[] }
   | { type: 'bulletList'; content: { type: 'listItem'; content: [{ type: 'paragraph'; content?: InlineNode[] }] }[] }
+  /** 清单（插件自己的 list 样式，项带布尔 checked）：和作者的普通圆点列表分开存、分开认。 */
+  | { type: 'taskList'; content: { type: 'taskItem'; attrs: { checked: boolean }; content: [{ type: 'paragraph'; content?: InlineNode[] }] }[] }
+  /** 秘密段（trpgSecret）：里面是一组块，限知看不到。 */
+  | { type: 'secret'; content: BlockNode[] }
   | { type: 'entryBlock'; attrs: { data: unknown } }
 export interface NoteDoc { type: 'doc'; content: BlockNode[] }
 
@@ -57,8 +61,19 @@ const isSection = (v: unknown): v is { type: 'entries'; name: string; entries: u
 const isPlainList = (v: unknown): v is { type: 'list'; items: string[] } =>
   object(v) && v.type === 'list' && Array.isArray(v.items) && v.items.length > 0 && v.items.every((x) => typeof x === 'string') && keysOnly(v, ['type', 'items'])
 
+/** 插件清单：{type:'list', style:'trpgChecklist', items:[{type:'item', entry, checked}]}（checked 一定写出来，全未勾也和普通列表分得开）。 */
+export const CHECKLIST_STYLE = 'trpgChecklist'
+const isChecklist = (v: unknown): v is { type: 'list'; style: string; items: Array<{ type: 'item'; entry: string; checked: boolean }> } =>
+  object(v) && v.type === 'list' && v.style === CHECKLIST_STYLE && Array.isArray(v.items) && v.items.length > 0 && keysOnly(v, ['type', 'style', 'items'])
+  && v.items.every((x) => object(x) && x.type === 'item' && typeof x.entry === 'string' && typeof x.checked === 'boolean' && keysOnly(x, ['type', 'entry', 'checked']))
+const isSecret = (v: unknown): v is { type: 'trpgSecret'; entries: unknown[] } => object(v) && v.type === 'trpgSecret' && Array.isArray(v.entries) && keysOnly(v, ['type', 'entries'])
+
 function blockOf(v: unknown): BlockNode {
   if (typeof v === 'string') return inlineText(inlineOf(v)) === v ? para(v) : { type: 'entryBlock', attrs: { data: v } }
+  if (isChecklist(v) && v.items.every((x) => inlineText(inlineOf(x.entry)) === x.entry)) {
+    return { type: 'taskList', content: v.items.map((x) => ({ type: 'taskItem', attrs: { checked: x.checked }, content: [para(x.entry) as { type: 'paragraph'; content?: InlineNode[] }] })) }
+  }
+  if (isSecret(v)) return { type: 'secret', content: entriesToDoc(v.entries).content }
   if (isPlainList(v) && v.items.every((x) => inlineText(inlineOf(x)) === x)) {
     return { type: 'bulletList', content: v.items.map((x) => ({ type: 'listItem', content: [para(x) as { type: 'paragraph'; content?: InlineNode[] }] })) }
   }
@@ -87,6 +102,8 @@ export function docToEntries(doc: NoteDoc): unknown[] {
       if (n.attrs.level === 1) { h1 = sec; h2 = null; top.push(sec) } else { h2 = sec; (h1?.entries ?? top).push(sec) }
     } else if (n.type === 'paragraph') into().push(inlineText(n.content))
     else if (n.type === 'bulletList') into().push({ type: 'list', items: n.content.map((li) => inlineText(li.content[0]?.content)) })
+    else if (n.type === 'taskList') into().push({ type: 'list', style: CHECKLIST_STYLE, items: n.content.map((li) => ({ type: 'item', entry: inlineText(li.content[0]?.content), checked: li.attrs.checked })) })
+    else if (n.type === 'secret') into().push({ type: 'trpgSecret', entries: docToEntries({ type: 'doc', content: n.content }) })
     else into().push(structuredClone(n.attrs.data))
   }
   return top.length ? top : ['']

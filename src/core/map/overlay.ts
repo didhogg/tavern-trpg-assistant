@@ -10,7 +10,9 @@ export type Doc = Record<string, unknown>
 /** 用了哪张底本的哪个版本（name：缺底本时给界面显示用）。 */
 export interface MapRef { map: string; version: string; name?: string /** 只在「放入」的返回值里有（它原来在包 / 书架里的编号），不写进存档。 */; from?: string }
 /** 一个底本版本读出来的条目（场景 / 图层（含要素）/ 笔记 / 笔记文件夹），都已深冻结。 */
-export interface BaseDocs { scene: Doc; layers: Doc[]; notes: Doc[]; nfolders: Doc[]; sources: Doc[] }
+/** 这张图随包带的扩展关系（战役 map.noteLinks / map.relLinks 里持有者属于这张图的行；没有就不写这个键，旧版本的哈希不变）。 */
+export interface DocLinks { notes: Doc[]; rels: Doc[] }
+export interface BaseDocs { scene: Doc; layers: Doc[]; notes: Doc[]; nfolders: Doc[]; sources: Doc[]; links?: DocLinks }
 /** 一张底本图的修正。键：layer:编号 / feature:图层/要素 / note:编号 / nfolder:编号 / source:编号（来源记录，F3）。 */
 export interface MapPatch {
   /** 场景本身的差别。 */

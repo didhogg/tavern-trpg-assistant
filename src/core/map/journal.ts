@@ -4,6 +4,8 @@
 import { MAP_FLAG } from './data'
 import type { MapLayer } from './layers'
 import { readRefImages, type RefImage } from './ref-images'
+import { mapLinks } from './note-tags'
+import { entryAccess, pageAccess, visibleEntries, visibleHtml, type Sight } from './note-visibility'
 
 type Row = Record<string, unknown>
 const object = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -64,15 +66,24 @@ function pageOf(p: unknown, i: number): NotePage | null {
   return { id: str(p._id) || `#${i}`, name: str(p.name), type: str(p.type) || 'text', entries, html, src: str(p.src) || null }
 }
 
-/** 存档 journal[] → 笔记视图（读不懂的跳过，不改存档）。 */
-export function readNotes(journal: unknown): Note[] {
+/**
+ * 存档 journal[] → 笔记视图（读不懂的跳过，不改存档）。
+ * sight = 'limited'：只给限知看得见的——受限 / 来源未明的篇整篇不出现（连存在性都不返回），受限页、秘密段（trpgSecret、HTML 的 secret 区）去掉，
+ * 搜索文字、图片、网页链接都从过滤后的内容生成；原文不动。不给 = 全知。
+ */
+export function readNotes(journal: unknown, opts: { sight?: Sight } = {}): Note[] {
+  const limited = opts.sight === 'limited'
   const out: Note[] = []
   for (const j of list(journal)) {
     if (!object(j) || typeof j._id !== 'string' || !j._id) continue
+    if (limited && entryAccess(j) !== 'public') continue
     const f = flagsOf(j)
-    const pages = list(j.pages).map(pageOf).filter((p): p is NotePage => !!p)
-      .map((p, i) => ({ p, i, sort: Number((list(j.pages)[i] as Row | undefined)?.sort) || 0 })).sort((a, b) => a.sort - b.sort || a.i - b.i).map((x) => x.p)
-    const first = list(j.pages)[0]
+    const rawPages = list(j.pages)
+    const ordered = rawPages.map((p, i) => ({ p, i, sort: Number((p as Row | undefined)?.sort) || 0 })).sort((a, b) => a.sort - b.sort || a.i - b.i)
+      .filter((x) => !limited || (object(x.p) && pageAccess(j, x.p) === 'public'))
+    const pages = ordered.map((x) => pageOf(x.p, x.i)).filter((p): p is NotePage => !!p)
+      .map((p) => (limited ? { ...p, entries: p.entries ? visibleEntries(p.entries) as unknown[] : null, html: p.html ? visibleHtml(p.html) : null } : p))
+    const first = ordered[0]?.p
     const links = new Map<string, { title: string; text?: string }>()
     if (object(first)) for (const l of list(flagsOf(first).links)) if (object(l) && typeof l.url === 'string' && /^https?:\/\//i.test(l.url)) links.set(l.url, { title: str(l.title) || l.url, ...(str(l.text) ? { text: str(l.text) } : {}) })
     const name = str(j.name)
@@ -141,7 +152,36 @@ function patchPage(journal: unknown, id: string, pageId: string, fn: (p: Row) =>
 /** 换一页的 5etools 正文。 */
 export const setPageEntries = (journal: unknown, id: string, pageId: string, entries: unknown[]): unknown[] =>
   patchPage(journal, id, pageId, (p) => withFlags(p, { entries }))
-/** 删笔记：从目录拿掉，同时从所有要素的 note 和地图的 journal（②）上摘掉（挂接不留坏指向）。 */
+/** 来源记录里对原对象的修改（edits[…].properties.note）上摘掉这篇笔记（挂在来源对象上的整篇挂接记在这里）。 */
+function dropFromSourceEdits(sources: unknown, id: string): unknown {
+  if (!Array.isArray(sources)) return sources
+  return sources.map((s) => {
+    if (!object(s) || !object(s.edits)) return s
+    let changed = false
+    const edits = Object.fromEntries(Object.entries(s.edits).map(([k, e]) => {
+      if (!object(e) || !object(e.properties) || !noteRefs(e.properties.note).includes(id)) return [k, e]
+      changed = true
+      const rest = noteRefs(e.properties.note).filter((x) => x !== id)
+      const props: Row = { ...e.properties }
+      if (rest.length) props.note = rest; else delete props.note
+      return [k, { ...e, properties: props }]
+    }))
+    return changed ? { ...s, edits } : s
+  })
+}
+/** 地图上的官方主笔记槽和地图笔记标记：指向这篇（或这篇的这一页）的一律摘掉，指定页丢了不跳第一页、不扩大成整篇。page 不给 = 整篇。 */
+function dropFromScenes(scenes: unknown, id: string, page?: string): unknown {
+  return list(scenes).map((s) => {
+    if (!object(s)) return s
+    let out: Row = s
+    if (s.journal === id && (page === undefined || s.journalEntryPage === page)) out = { ...out, journal: null, journalEntryPage: null }
+    if (Array.isArray(s.notes) && s.notes.some((p) => object(p) && p.entryId === id && (page === undefined || p.pageId === page))) {
+      out = { ...out, notes: s.notes.map((p) => (object(p) && p.entryId === id && (page === undefined || p.pageId === page) ? { ...p, entryId: null, pageId: null } : p)) }
+    }
+    return out
+  })
+}
+/** 删笔记：从目录拿掉，同时从所有要素的 note、来源对象的修改、地图的主笔记槽和笔记标记、扩展挂接（map.noteLinks）上摘掉（挂接不留坏指向）。正文里别处的链接保留成失效引用，不改写。 */
 export function deleteNoteIn(raw: Row, id: string): Row {
   const journal = list(raw.journal).filter((j) => !object(j) || j._id !== id)
   const layers = list(raw.layers).map((l) => {
@@ -159,8 +199,21 @@ export function deleteNoteIn(raw: Row, id: string): Row {
     })
     return changed ? { ...l, data: { ...l.data, features } } : l
   })
-  const scenes = list(raw.scenes).map((s) => (object(s) && s.journal === id ? { ...s, journal: null, journalEntryPage: null } : s))
-  return { ...raw, journal, layers, scenes }
+  const out: Row = { ...raw, journal, layers, scenes: dropFromScenes(raw.scenes, id) }
+  if (Array.isArray(raw.sources)) out.sources = dropFromSourceEdits(raw.sources, id)
+  if (Array.isArray(raw.noteLinks)) out.noteLinks = raw.noteLinks.filter((l) => !(object(l) && l.note === id))
+  return out
+}
+/** 删一页：页从笔记里拿掉，指向这一页的指定页挂接、主笔记槽、笔记标记都摘掉（不跳到第一页，不自动扩大成整篇）；整篇挂接不受影响。最后一页不能删（交给「删笔记」）。 */
+export function deletePageIn(raw: Row, id: string, pageId: string): Row {
+  const note = list(raw.journal).find((j) => object(j) && j._id === id)
+  if (!object(note)) throw new Error('笔记不存在')
+  const pages = list(note.pages)
+  if (!pages.some((p) => object(p) && p._id === pageId)) throw new Error('这一页不存在')
+  if (pages.length <= 1) throw new Error('这是最后一页，要删就删整篇笔记')
+  const out: Row = { ...raw, journal: list(raw.journal).map((j) => (j === note ? { ...j, pages: pages.filter((p) => !(object(p) && p._id === pageId)) } : j)), scenes: dropFromScenes(raw.scenes, id, pageId) }
+  if (Array.isArray(raw.noteLinks)) out.noteLinks = raw.noteLinks.filter((l) => !(object(l) && l.note === id && l.page === pageId))
+  return out
 }
 
 /** 删文件夹：里面的笔记和子文件夹移到它的上一级（官方删文件夹不删内容的做法），挂接不断。 */
@@ -250,3 +303,47 @@ export function findFolderPath(folders: readonly NoteFolder[], path: readonly st
 }
 /** 归档：放进文件夹并记上「归过」。 */
 export const fileNote = (journal: unknown, id: string, folder: string): unknown[] => patchNote(journal, id, (j) => withFlags({ ...j, folder }, { filed: true }))
+
+// ───── 稳定页编号（P8-5E E1，差额卡 5） ─────
+/** 一篇笔记现在各页的编号（没有 _id 的页给临时的 #序号，只供显示和这一次对账）。 */
+export const pageIdsOf = (note: unknown): string[] => (object(note) ? list(note.pages).map((p, i) => (object(p) ? str(p._id) || `#${i}` : `#${i}`)) : [])
+/**
+ * 首次需要稳定身份（引用、挂接、放图钉、搬页）的那次写入，在同一次提交里给没有 _id 的页补真编号，并把别处写着旧临时编号的 trpg:note 链接换过来。
+ *   expect = 调用方当时看到的各页编号：和现在不一致 = 原页已经变了，拒绝（不覆盖）；同一篇里有重复的真编号 = 有歧义，拒绝（不批量改写）。
+ *   没有缺编号的页 = 原样交回同一个数组（幂等）。只读、打开、取消、导出都不走这里。
+ */
+export function stabilizePages(journal: unknown, noteId: string, expect: readonly string[], newId: () => string): { journal: unknown[]; map: Record<string, string> } {
+  const rows = list(journal)
+  const note = rows.find((j) => object(j) && j._id === noteId)
+  if (!object(note)) throw new Error('笔记不存在')
+  const now = pageIdsOf(note)
+  if (now.length !== expect.length || now.some((x, i) => x !== expect[i])) throw new Error('这篇笔记的页已经变了，请重新打开再试')
+  const real = now.filter((x) => !x.startsWith('#'))
+  if (new Set(real).size !== real.length) throw new Error('这篇笔记里有重复的页编号，不能自动补号')
+  if (real.length === now.length) return { journal: rows, map: {} }
+  const taken = new Set(real)
+  const map: Record<string, string> = {}
+  const pages = list(note.pages).map((p, i) => {
+    if (!object(p) || str(p._id)) return p
+    let id = newId()
+    while (taken.has(id)) id = newId()
+    taken.add(id)
+    map[`#${i}`] = id
+    return { ...p, _id: id }
+  })
+  const repoint = (v: unknown): unknown => mapLinks(v, (t) => (t.kind === 'note' && t.note === noteId && t.page && map[t.page] ? { ...t, page: map[t.page]! } : undefined))
+  const next = rows.map((j) => {
+    if (!object(j)) return j
+    const self = j === note
+    const pgs = self ? pages : list(j.pages)
+    const fixed = pgs.map((p) => {
+      if (!object(p)) return p
+      const f = flagsOf(p)
+      const entries = f.entries === undefined ? undefined : repoint(f.entries)
+      return entries === f.entries ? p : withFlags(p, { entries })
+    })
+    const changed = self || fixed.some((p, i) => p !== pgs[i])
+    return changed ? { ...j, pages: fixed } : j
+  })
+  return { journal: next, map }
+}

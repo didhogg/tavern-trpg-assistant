@@ -7,6 +7,7 @@ import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
 import { rekeyLayerRefs } from '../feature-keys'
 import { clonePlain, finishInstance, instanceOf, type PrefixPair } from './docs'
+import { planNotes, type NotePlan } from './note-batch'
 
 /** 「名字（2）」：taken 里没有的第一个序号（全角括号，同设计稿）。 */
 export function uniqueName(name: string, taken: ReadonlySet<string>): string {
@@ -14,6 +15,11 @@ export function uniqueName(name: string, taken: ReadonlySet<string>): string {
   for (let i = 2; ; i++) { const n = `${name}（${i}）`; if (!taken.has(n)) return n }
 }
 
+/** 整批算一次笔记身份表：交回每一件对应的编号对照 + 没能合并的编号。 */
+export function planFor(items: readonly PlaceItem[], newId: () => string): { presets: Map<PlaceItem, NotePlan['presets'][number]>; conflicts: string[] } {
+  const plan = planNotes(items.map((i) => i.docs), newId)
+  return { presets: new Map(items.map((it, k) => [it, plan.presets[k]!])), conflicts: plan.conflicts }
+}
 export interface PlaceItem { map: string; version: string; docs: BaseDocs }
 export interface PlaceTarget { /** 本战役的地图集编号。 */ atlas: string; /** 落点上级地图（本战役编号）；null = 集顶层。 */ parent: string | null }
 /** 落点同一集、同一上级下已有的图（查重名用）。 */
@@ -22,8 +28,13 @@ export interface Placed { from: { map: string; version: string }; docs: BaseDocs
 
 const flagsOf = (scene: Doc): Doc => (isObject(scene.flags) && isObject(scene.flags[MAP_FLAG]) ? scene.flags[MAP_FLAG] as Doc : {})
 
-export function placeCopies(items: readonly PlaceItem[], target: PlaceTarget, existing: readonly Sibling[], newId: () => string): Placed[] {
-  const parts = items.map((it) => ({ it, x: instanceOf(clonePlain(it.docs) as BaseDocs, newId) }))
+/**
+ * plan = 整批的笔记身份表（先于按地图集分组算好，addCopies 用）；不给 = 就按这一批自己算。
+ * 同一批里共用的笔记只落成一份，各图仍指各自挂的页；重复放入每次新建一份表。
+ */
+export function placeCopies(items: readonly PlaceItem[], target: PlaceTarget, existing: readonly Sibling[], newId: () => string, plan?: Map<PlaceItem, NotePlan['presets'][number]>): Placed[] {
+  const own = plan ?? planFor(items, newId).presets
+  const parts = items.map((it) => ({ it, x: instanceOf(clonePlain(it.docs) as BaseDocs, newId, { preset: own.get(it) }) }))
   // 来源对象的用途前缀（src.<来源>.<用途键>.）：一份来源挂在同一批的几张图上时，每张图里各带一份记录、各自换成不同的新来源编号。
   // 图 A 里写着指向图 B 的来源对象的关联，要换成 B 那份的新前缀：按「旧前缀只属于一张图」来认，分不清（同一张图放了几份）的不跨图换
   const owned = new Map<string, number[]>()

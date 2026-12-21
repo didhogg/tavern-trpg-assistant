@@ -1,6 +1,6 @@
 // 地图页的本机状态（P8-1；不进存档，数据合同 §3「不进存档」）：每个战役当前看哪张图、每张图看哪层、镜头、全知 / 限知、面板开关（「最近看过的地图」12-12 修订去掉）。
 // 存 localStorage；读写失败只提示，不影响使用（隐私窗口、存储满）。
-import { reactive, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { z } from 'zod'
 import { groupSchema, positionSchema } from '../core/map/data'
 import { MAX_PIN_HISTORY, type PositionChange } from '../core/map/positions'
@@ -174,15 +174,32 @@ function sanitize(raw: unknown): MapViewState {
   return out
 }
 
+/**
+ * 本机状态读得出来没有（P8-5E 可见性）：ok = 读到了；fresh = 第一次用 / 没有记录（按既有默认：全知）；
+ * failed = 本机存储读不出来（隐私窗口、被禁、内容损坏）。读不出来时不能把「没读到」当成「全知」：新建的状态按安全的限知起步，可以 retryViewLoad() 重读。
+ */
+export type ViewLoad = 'ok' | 'fresh' | 'failed'
+export const viewLoad = ref<ViewLoad>('ok')
 function loadAll(): Record<string, MapViewState> {
-  if (typeof localStorage === 'undefined') return {}
+  viewLoad.value = 'ok'
+  if (typeof localStorage === 'undefined') { viewLoad.value = 'failed'; return {} }
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as unknown
-    return isObject(raw) ? Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, sanitize(v)])) : {}
+    const text = localStorage.getItem(STORAGE_KEY)
+    if (text === null) { viewLoad.value = 'fresh'; return {} }
+    const raw = JSON.parse(text) as unknown
+    if (!isObject(raw)) { viewLoad.value = 'failed'; return {} }
+    return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, sanitize(v)]))
   } catch (err) {
     console.warn('[trpg-assistant] 读取地图本机状态失败', err)
+    viewLoad.value = 'failed'
     return {}
   }
+}
+/** 重读本机状态（读失败后可重试）：读成功就换上读到的，没读成功仍是限知。已经在内存里改过的当前战役状态不丢（以内存为准补上读到的其余战役）。 */
+export function retryViewLoad(): ViewLoad {
+  const fresh = loadAll()
+  for (const [k, v] of Object.entries(fresh)) if (!all[k]) all[k] = v
+  return viewLoad.value
 }
 
 const all = reactive<Record<string, MapViewState>>(loadAll())
@@ -199,6 +216,8 @@ watch(all, () => {
 export { sanitize as sanitizeMapView }
 
 export function mapViewOf(ownerKey: string): MapViewState {
-  if (!all[ownerKey]) all[ownerKey] = blank()
+  if (!all[ownerKey]) { const b = blank(); if (viewLoad.value === 'failed') b.sight = 'limited'; all[ownerKey] = b }
   return all[ownerKey]
 }
+/** 某个战役现在是全知还是限知（地图页以外的入口读这一个；按战役 ownerKey，不用地图库的临时视角代替）。没有战役 = null：调用方先等，不能把没有当全知。 */
+export const sightOf = (ownerKey: string | null): 'full' | 'limited' | null => (ownerKey ? mapViewOf(ownerKey).sight : null)

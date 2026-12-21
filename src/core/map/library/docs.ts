@@ -4,8 +4,10 @@
 import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
-import { layerPrefix, rewrite } from '../level-move'
+import { rewrite } from '../level-move'
+import { layerPrefix, layerSceneResolver } from '../layer-scene'
 import type { SourceUse } from '../sources/types'
+import { readNoteLinks, readRelLinks, remapNoteLinks, remapRelLinks, rowsInScene } from '../note-links'
 
 const idOf = (d: unknown): string => (isObject(d) ? String(d._id ?? d.id ?? '') : '')
 const list = (block: Doc, k: string): Doc[] => (Array.isArray(block[k]) ? (block[k] as unknown[]).filter(isObject) as Doc[] : [])
@@ -20,24 +22,75 @@ function originLayer(note: Doc): string | null {
   try { const v = JSON.parse(o) as unknown; return Array.isArray(v) && typeof v[0] === 'string' ? v[0] : null } catch { return null }
 }
 
-/** 地图块里一张图的全部条目（原样对象，不复制）。找不到这张图 = null。 */
+/** 一篇笔记被一张图要走的范围：整篇，或一组页（任一处显式带整篇就是整篇；多处各挂不同页取并集）。 */
+export type Hold = 'whole' | Set<string>
+export function addHold(m: Map<string, Hold>, note: unknown, page?: unknown): void {
+  const id = typeof note === 'string' ? note : ''
+  if (!id) return
+  const cur = m.get(id)
+  if (cur === 'whole') return
+  if (typeof page !== 'string' || !page) { m.set(id, 'whole'); return }
+  if (cur) cur.add(page); else m.set(id, new Set([page]))
+}
+/** 按范围裁出一篇笔记：指定页只留这几页（保持原页序）；一页都找不到 = null（挂接失效，不带空壳）。 */
+export function sliceNote(n: Doc, hold: Hold): Doc | null {
+  if (hold === 'whole') return n
+  const pages = (Array.isArray(n.pages) ? n.pages : []).filter((p) => isObject(p) && typeof p._id === 'string' && hold.has(p._id))
+  return pages.length ? { ...n, pages } : null
+}
+
+/** 地图块里一张图的全部条目（原样对象，不复制）。找不到这张图 = null。笔记按这张图挂接的范围裁定：指定页只带那几页。 */
 export function docsOfMap(block: Doc, sceneId: string): BaseDocs | null {
   const scene = list(block, 'scenes').find((s) => idOf(s) === sceneId)
   if (!scene) return null
   const layers = list(block, 'layers').filter((l) => l.scene === sceneId)
   const layerIds = new Set(layers.map(idOf))
-  const held = new Set<string>(noteRefs(scene.journal))
-  for (const l of layers) for (const f of featuresOf(l)) for (const id of noteRefs(isObject(f.properties) ? f.properties.note : undefined)) held.add(id)
+  const holds = new Map<string, Hold>()
+  for (const id of noteRefs(scene.journal)) addHold(holds, id, scene.journalEntryPage) // 官方是一个编号；旧夹具里出现过数组，一并认
+  for (const pin of Array.isArray(scene.notes) ? scene.notes : []) if (isObject(pin)) addHold(holds, pin.entryId, pin.pageId)
+  for (const l of layers) for (const f of featuresOf(l)) for (const id of noteRefs(isObject(f.properties) ? f.properties.note : undefined)) addHold(holds, id)
   // 来源记录（F3）：用途挂在这张图上的（一条来源同时挂几张图时，每张图的底本各带一份同编号的记录，合成时按编号只认一份）
   const sources = list(block, 'sources').filter((s) => Array.isArray(s.uses) && (s.uses as unknown[]).some((u) => isObject(u) && u.scene === sceneId))
   // 挂在来源对象上的笔记记在来源记录对原对象的修改里（edits[…].properties.note），不在图层要素上：一起带走
-  for (const s of sources) for (const e of Object.values(isObject(s.edits) ? s.edits : {})) for (const id of noteRefs(isObject(e) && isObject(e.properties) ? e.properties.note : undefined)) held.add(id)
-  const notes = list(block, 'journal').filter((n) => held.has(idOf(n)) || layerIds.has(originLayer(n) ?? ''))
+  for (const s of sources) for (const e of Object.values(isObject(s.edits) ? s.edits : {})) for (const id of noteRefs(isObject(e) && isObject(e.properties) ? e.properties.note : undefined)) addHold(holds, id)
+  // 战役扩展挂接（map.noteLinks）里持有者属于这张图的行
+  const sceneOf = layerSceneResolver(block)
+  const noteRows = rowsInScene(readNoteLinks(block.noteLinks), sceneId, sceneOf)
+  const relRows = rowsInScene(readRelLinks(block.relLinks), sceneId, sceneOf)
+  for (const r of noteRows) addHold(holds, r.note, r.page)
+  const byId = new Map(list(block, 'journal').map((n) => [idOf(n), n]))
+  const notes: Doc[] = []
+  for (const n of list(block, 'journal')) {
+    const id = idOf(n)
+    const hold: Hold | undefined = layerIds.has(originLayer(n) ?? '') ? 'whole' : holds.get(id)
+    const cut = hold ? sliceNote(byId.get(id) ?? n, hold) : null
+    if (cut) notes.push(cut)
+  }
+  const kept = new Set(notes.map(idOf))
   const folders = list(block, 'folders').filter((f) => f.type === 'JournalEntry')
-  const byId = new Map(folders.map((f) => [idOf(f), f]))
+  const folderById = new Map(folders.map((f) => [idOf(f), f]))
   const want = new Set<string>()
-  for (const n of notes) for (let id = typeof n.folder === 'string' ? n.folder : null; id && !want.has(id); id = (byId.get(id)?.folder as string | null | undefined) ?? null) if (byId.has(id)) want.add(id)
-  return { scene, layers, notes, nfolders: folders.filter((f) => want.has(idOf(f))), sources }
+  for (const n of notes) for (let id = typeof n.folder === 'string' ? n.folder : null; id && !want.has(id); id = (folderById.get(id)?.folder as string | null | undefined) ?? null) if (folderById.has(id)) want.add(id)
+  const links = {
+    notes: noteRows.filter((r) => kept.has(r.note)).map((r) => ({ holder: r.holder, note: r.note, ...(r.page ? { page: r.page } : {}) }) as Doc),
+    rels: relRows.map((r) => ({ ...r }) as unknown as Doc),
+  }
+  return { scene, layers, notes, nfolders: folders.filter((f) => want.has(idOf(f))), sources, ...(links.notes.length || links.rels.length ? { links } : {}) }
+}
+
+/** 同编号的笔记合成一篇：笔记本身取先到的，页按页编号取并集（同一页取先到的），原页序先到先排。 */
+export function mergeNotes(notes: readonly Doc[]): Doc[] {
+  const out = new Map<string, Doc>()
+  for (const n of notes) {
+    const id = idOf(n)
+    const have = out.get(id)
+    if (!have) { out.set(id, n); continue }
+    const pages = [...(Array.isArray(have.pages) ? have.pages : [])]
+    const seen = new Set(pages.map((p) => (isObject(p) ? String(p._id ?? '') : '')))
+    for (const p of Array.isArray(n.pages) ? n.pages : []) if (isObject(p) && !seen.has(String(p._id ?? ''))) { seen.add(String(p._id ?? '')); pages.push(p) }
+    out.set(id, { ...have, pages })
+  }
+  return [...out.values()]
 }
 
 /** 整份克隆一份纯数据。界面里的响应式代理 structuredClone 不认（抛 DataCloneError），退回 JSON 克隆：地图文档本来就是纯 JSON。 */
@@ -53,8 +106,11 @@ export function personRefs(doc: unknown): string[] {
 }
 
 /** 另存成新底本：整份换新编号（场景、图层、笔记、笔记文件夹），挂接和文件夹指向一并换过来；要素编号在新图层里不会撞，保留。 */
-export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: string } = {}): BaseDocs {
+export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: string; preset?: NotePreset } = {}): BaseDocs {
   const ids = new Map<string, string>()
+  // 同一批里别的图也带着的同一篇笔记 / 文件夹：编号由批次身份表先定好（note-batch.ts），这里不再各起各的
+  for (const [old, now] of opts.preset?.notes ?? []) ids.set(old, now)
+  for (const [old, now] of opts.preset?.folders ?? []) ids.set(old, now)
   const re = (id: unknown): string => { const k = String(id ?? ''); let v = ids.get(k); if (!v) { v = newId(); ids.set(k, v) } return v }
   const sceneId = opts.sceneId ?? re(d.scene._id)
   ids.set(String(d.scene._id ?? ''), sceneId)
@@ -64,7 +120,9 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
   /** 属性里挂的笔记编号换成新编号（要素属性、来源对象的修改同一条规则）；没挂笔记 = 原样（返回空对象，展开不改东西）。 */
   const noted = (props: unknown): { properties?: Doc } => (isObject(props) && 'note' in props ? { properties: { ...props, note: mapNote(props.note) } } : {})
   for (const l of d.layers) re(l.id)
-  const scene = { ...structuredClone(d.scene), _id: sceneId, ...(typeof d.scene.journal === 'string' ? { journal: mapNote(d.scene.journal) } : {}) }
+  // 场景里的官方地图笔记标记（Scene.notes 的 entryId / pageId）：entryId 跟着笔记换新，pageId 不变（页编号只在笔记里唯一）
+  const pins = Array.isArray(d.scene.notes) ? { notes: d.scene.notes.map((p) => (isObject(p) && typeof p.entryId === 'string' && ids.has(p.entryId) ? { ...p, entryId: ids.get(p.entryId) } : p)) } : {}
+  const scene = { ...structuredClone(d.scene), ...pins, _id: sceneId, ...(typeof d.scene.journal === 'string' ? { journal: mapNote(d.scene.journal) } : {}) }
   const layers = d.layers.map((l) => {
     const c = structuredClone(l) as Doc
     const data = isObject(c.data) ? c.data : {}
@@ -91,8 +149,16 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
     const edits = isObject(c.edits) ? { edits: Object.fromEntries(Object.entries(c.edits).map(([k, e]) => [k, isObject(e) ? { ...e, ...noted(e.properties) } : e])) } : {}
     return { ...c, ...edits, id: ids.get(String(s.id))!, uses, ...(typeof c.parent === 'string' && ids.has(c.parent) ? { parent: ids.get(c.parent) } : {}) }
   })
-  return { scene, layers, notes, nfolders, sources }
+  // 扩展关系：持有者的图 / 图层、笔记编号跟着换（来源图层的前缀换写交给 finishInstance 的 rewrite）
+  const links = d.links ? {
+    notes: remapNoteLinks(readNoteLinks(d.links.notes), { scenes: new Map([[String(d.scene._id), sceneId]]), layers: new Map(d.layers.map((l) => [String(l.id), ids.get(String(l.id))!])), notes: ids }) as unknown as Doc[],
+    rels: remapRelLinks(readRelLinks(d.links.rels), { scenes: new Map([[String(d.scene._id), sceneId]]), layers: new Map(d.layers.map((l) => [String(l.id), ids.get(String(l.id))!])) }) as unknown as Doc[],
+  } : undefined
+  return { scene, layers, notes, nfolders, sources, ...(links ? { links } : {}) }
 }
+
+/** 批次身份表给这一张图的笔记 / 笔记文件夹新编号（旧编号 → 新编号）。 */
+export interface NotePreset { notes: ReadonlyMap<string, string>; folders: ReadonlyMap<string, string> }
 
 /** 存回地图库时勾掉的部分（P8-L1 L-B，设计稿 §8.3.2）：不带要素 = 图层只留图层头；不带笔记 = 笔记和笔记文件夹都不带。场景（设置、底图、楼层）总是带。 */
 export interface PushInclude { features: boolean; notes: boolean }
@@ -104,6 +170,7 @@ export function trimDocs(d: BaseDocs, include: PushInclude): BaseDocs {
     nfolders: include.notes ? d.nfolders : [],
     // 不带要素 = 来源记录只留读法和原件，不带对原对象的修改（同图层只留图层头）
     sources: include.features ? d.sources : d.sources.map((s) => { const { edits: _e, ...rest } = s; return rest }),
+    ...(d.links ? (include.notes ? { links: d.links } : d.links.rels.length ? { links: { notes: [], rels: d.links.rels } } : {}) : {}),
   }
 }
 
@@ -118,7 +185,7 @@ export interface Instance {
   /** 凭来源编号写成的图层编号，换回改写后的原编号（reIdDocs 给的是随机编号）。 */
   layers: PrefixPair[]
 }
-export function instanceOf(d: BaseDocs, newId: () => string, opts: { sceneId?: string } = {}): Instance {
+export function instanceOf(d: BaseDocs, newId: () => string, opts: { sceneId?: string; preset?: NotePreset } = {}): Instance {
   const out = reIdDocs(d, newId, opts)
   const uses: PrefixPair[] = [], sources: PrefixPair[] = []
   d.sources.forEach((s, i) => {
@@ -149,6 +216,6 @@ export function finishInstance(x: Instance, extra: readonly PrefixPair[] = []): 
  * 用途键里带着场景编号（data:<场景>:<层>），场景换了新编号，用途前缀也按每一处用途单独换，不只换来源编号。
  * 作者原编号（场景 flags 里的库图身份）、图片 / 原件哈希、条目内容原样保留；传进来的 docs 不被改动。
  */
-export function instantiateDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: string } = {}): BaseDocs {
+export function instantiateDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: string; preset?: NotePreset } = {}): BaseDocs {
   return finishInstance(instanceOf(d, newId, opts))
 }

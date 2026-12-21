@@ -61,6 +61,9 @@ import { useMapMissing } from './map-missing'
 import { useMapShelfSave } from './map-shelf-save'
 import { useMapShelf } from './map-shelf'
 import { useMapExport } from './map-export'
+import { readLineage } from '../core/saves/lineage-read'
+import { readSave } from '../core/saves/helpers'
+import type { Lineage } from '../core/map/lineage'
 import { MAP_LIBRARY_KEY } from '../core/map/library/service'
 import { composeMap, detachRefs, patchesOf, refsOf, splitMap } from '../core/map/overlay'
 import { deleteUnreferencedBlobs } from '../core/files/blob-refs'
@@ -1933,7 +1936,15 @@ export const useMapStore = defineStore('map', () => {
     return await session.call('mapEnrich', html) as string
   }
   const transfers = useMapTransfers({ raw, write, space, readOnly })
-  const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {} })
+  // 当前战役的来源上下文（跨包身份：导出盖章 / 导入恢复）：只读数据库，不补编号、不写库
+  const lineage = shallowRef<Lineage | null>(null)
+  async function refreshLineage(): Promise<Lineage | null> {
+    const ws = campaign.workspace
+    try { lineage.value = readLineage((await app.svc().db.saves.toArray()).map(readSave), ws) } catch (e) { console.warn('[trpg-assistant] 读战役来源上下文失败，跨包身份不盖章、不恢复', e); lineage.value = null }
+    return lineage.value
+  }
+  watch(() => [campaign.workspace?.ownerKey, campaign.workspace?.currentSaveId, campaign.workspace?.campaignId] as const, () => { void refreshLineage() }, { immediate: true })
+  const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {}, lineage: () => lineage.value })
   const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value, order: () => libraryOrder.value })
   const shelfSave = useMapShelfSave({ raw: () => raw.value, shelfScenes: () => shelf.shelfView.value.scenes, shelfAtlases: () => shelf.shelfAtlases.value, shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), shelfRemoveAtlas: (id, moveTo) => shelf.shelfRemoveAtlas(id, moveTo) })
   const missingApi = useMapMissing({ composition, space, stored: () => stored.value ?? {}, patchCount: overlay.patchCount })
@@ -1969,7 +1980,7 @@ export const useMapStore = defineStore('map', () => {
     raw, readOnly, write, addCopies: overlay.addCopies, createAtlas: (name) => createAtlas(name),
     corpusState: async (set, prop, corpus) => (await corpusMaps(app.svc().backend.library.service, set, prop, corpus)).state,
   })
-  const relApi = useMapRelations({ readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
+  const relApi = useMapRelations({ raw, readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
   /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */
   function goToFeature(key: string): void {
     const h = noteApi.featureAnywhere(key)
@@ -2080,7 +2091,7 @@ export const useMapStore = defineStore('map', () => {
   return {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
-    ...transfers, ...useMapExport({ raw, space }), space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
+    ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)) }), space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
     grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,

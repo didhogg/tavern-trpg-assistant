@@ -8,7 +8,10 @@ import { parentOf, readMap } from '../core/map/data'
 import { docId } from '../core/map/ids'
 import { isObject } from '../core/saves/state'
 import { detachRefs, patchesOf, refsOf, type Composed, type Doc, type MapRef } from '../core/map/overlay'
-import { placeAtlases, placeCopies, type PlaceItem } from '../core/map/library/place'
+import { placeAtlases, placeCopies, planFor, type PlaceItem } from '../core/map/library/place'
+import { mergeNotes } from '../core/map/library/docs'
+import { externalizeLanded, restoreExt, type Lineage } from '../core/map/lineage'
+import { mergeNoteLinks, mergeRelLinks, readNoteLinks, readRelLinks } from '../core/map/note-links'
 import { atlasesOf } from '../core/map/atlas'
 import { endSort } from '../core/map/order'
 
@@ -19,6 +22,8 @@ export interface MapOverlayDeps {
   /** 直接改存的 map 段（refs / patches / 本分支数组），不经合成。 */
   writeStored: (fn: (stored: Doc) => Doc) => void
   stored: () => Doc
+  /** 当前战役的来源上下文（读不出 = null）：导入后把能证明的 ext 换回本地。 */
+  lineage?: () => Lineage | null
 }
 
 const plain = <T>(v: T): T => structuredClone(v)
@@ -80,7 +85,12 @@ export function useMapOverlay(deps: MapOverlayDeps) {
       const atlas = target.atlas ?? made.renamed.get(old) ?? old
       groups.set(atlas, [...(groups.get(atlas) ?? []), it])
     }
-    const copies = [...groups].flatMap(([atlas, group]) => placeCopies(group, { atlas, parent: target.parent ?? null }, existing, docId))
+    // 笔记身份表在按地图集拆批之前对整批算一次：跨集共用的同一篇只会落成一份（规划 §4.1）
+    const plan = planFor(picked, docId).presets
+    const placed0 = [...groups].flatMap(([atlas, group]) => placeCopies(group, { atlas, parent: target.parent ?? null }, existing, docId, plan))
+    // 指向这一批以外的裸旧编号不留（旧版本的包没有来源身份）：改成来源不明的 ext，永不碰巧认领本战役的对象
+    const lands = externalizeLanded(placed0.map((c) => c.docs))
+    const copies = placed0.map((c, i) => ({ ...c, docs: lands[i]! }))
     const out: MapRef[] = copies.map((c) => ({ map: idOf(c.docs.scene), version: c.from.version, name: String(c.docs.scene.name ?? ''), from: c.from.map }))
     deps.write((m) => {
       const b = (isObject(m) ? m : {}) as Doc // 空战役还没有地图块时 m 是 undefined
@@ -97,16 +107,20 @@ export function useMapOverlay(deps: MapOverlayDeps) {
         return { ...sc, sort: next }
       })
       const fids = new Set(arr(b, 'folders').map(idOf))
+      const here = deps.lineage?.() ?? null
       // 同一个地图集的几张图各带一份地图集文件夹：按编号只留一份
       const fresh = [...new Map(folders.filter((f) => !fids.has(idOf(f))).map((f) => [idOf(f), f])).values()]
-      return {
+      return restoreExt({
         ...b,
         scenes: [...arr(b, 'scenes'), ...placed],
         layers: [...arr(b, 'layers'), ...copies.flatMap((c) => c.docs.layers.map(plain))],
-        journal: [...arr(b, 'journal'), ...copies.flatMap((c) => c.docs.notes.map(plain))],
+        journal: mergeNotes([...arr(b, 'journal'), ...copies.flatMap((c) => c.docs.notes.map(plain))]),
         folders: [...arr(b, 'folders'), ...fresh.map(plain), ...copies.flatMap((c) => c.docs.nfolders.map(plain)).filter((f) => !fids.has(idOf(f)))],
         ...(copies.some((c) => c.docs.sources.length) || Array.isArray(b.sources) ? { sources: [...arr(b, 'sources'), ...copies.flatMap((c) => c.docs.sources.map(plain))] } : {}),
-      }
+        // 随图带来的扩展挂接 / 手动关联（持有者已跟着换成新编号）并进战役的 map.noteLinks / map.relLinks
+        ...(copies.some((c) => c.docs.links?.notes.length) ? { noteLinks: mergeNoteLinks(readNoteLinks(b.noteLinks), copies.flatMap((c) => readNoteLinks(c.docs.links?.notes))) } : {}),
+        ...(copies.some((c) => c.docs.links?.rels.length) ? { relLinks: mergeRelLinks(readRelLinks(b.relLinks), copies.flatMap((c) => readRelLinks(c.docs.links?.rels))) } : {}),
+      }, here)
     })
     return out
   }

@@ -6,6 +6,7 @@ import { MAP_FLAG } from '../data'
 import { refsOf, splitMap, patchesOf, type BaseDocs, type BaseLookup, type Doc, type MapPatch } from '../overlay'
 import { snapshotHash } from '../../snapshot-hash'
 import { docsOfMap } from './docs'
+import { externalize, readFrom, stampFrom, type ExtKind, type From, type Lineage } from '../lineage'
 import { installDocs, list } from './transfer'
 import type { MapBundle } from './service'
 import type { MapVersionRecord, MapObjectRecord, MapBaseRecord } from './records'
@@ -18,23 +19,41 @@ const withParent = (s: Doc, parent: string | null): Doc => {
   if (parent) mine.parent = parent; else delete mine.parent
   return { ...s, flags: { ...flags, [MAP_FLAG]: mine } }
 }
-/** 笔记不带：去掉这张图名下的笔记，并把场景 / 要素上指向它们的引用清掉（不留悬空引用）。 */
+/** 笔记不带：去掉这张图名下的笔记，并把场景 / 要素上指向它们的引用清掉（不留悬空引用）：官方主笔记和指定页、地图笔记标记（entryId / pageId）、扩展挂接。手动关联不是笔记，原样留着。 */
 function withoutNotes(d: BaseDocs): BaseDocs {
   const strip = (f: Doc): Doc => (isObject(f.properties) && 'note' in f.properties ? { ...f, properties: { ...f.properties, note: [] } } : f)
+  const { journal: _j, journalEntryPage: _p, notes: pins, ...scene } = d.scene
+  void _j; void _p
+  // 带笔记的图钉（entryId 有值）是笔记的专用锚点，一起不带；没指笔记的标记留着
+  const keptPins = Array.isArray(pins) ? pins.filter((p) => !(isObject(p) && p.entryId)) : null
   return {
-    scene: { ...d.scene, journal: null },
+    scene: { ...scene, journal: null, ...(keptPins ? { notes: keptPins } : {}) },
     layers: d.layers.map((l) => ({ ...l, data: { ...(isObject(l.data) ? l.data : {}), features: (isObject(l.data) && Array.isArray(l.data.features) ? (l.data.features as Doc[]) : []).map(strip) } })),
     notes: [],
     nfolders: [],
     // 来源对象上挂的笔记记在来源记录对原对象的修改里：同样清掉挂接（其余修改原样留着）
     sources: d.sources.map((x) => (isObject(x.edits) ? { ...x, edits: Object.fromEntries(Object.entries(x.edits).map(([k, e]) => [k, isObject(e) && isObject(e.properties) && 'note' in e.properties ? { ...e, properties: { ...e.properties, note: [] } } : e])) } : x)),
+    ...(d.links?.rels.length ? { links: { notes: [], rels: d.links.rels } } : {}),
+  }
+}
+
+/** 导出的战役里，包外目标自己的来源身份（它本来是别处导入的才有；本战役自己建的没有，用导出时的存档线 + 自己的编号）。 */
+function fromOf(b: Doc): (kind: ExtKind, key: string) => From | null {
+  const flags = (o: Doc): Doc => (isObject(o.flags) && isObject(o.flags[MAP_FLAG]) ? o.flags[MAP_FLAG] as Doc : {})
+  return (kind, key) => {
+    if (kind === 'scene') return readFrom(flags(list(b, 'scenes').find((s) => uid(s) === key) ?? {}).from)
+    if (kind === 'note') return readFrom(flags(list(b, 'journal').find((n) => uid(n) === key) ?? {}).from)
+    const at = key.indexOf('/')
+    const l = at > 0 ? list(b, 'layers').find((x) => uid(x) === key.slice(0, at)) : undefined
+    const f = l ? readFrom(l.from) : null
+    return f ? { ...f, id: `${f.id}/${key.slice(at + 1)}` } : null
   }
 }
 
 /** 战役侧每张图的包含内容。base：引自书架的图带上地图库原图与底图（不带 = 只导纯改动，收的那边书架里要有这张图）。 */
 export interface CampaignPick { id: string; base: boolean; notes: boolean; state: boolean }
 /** 战役侧：切出要导出的图（地图块 = 引用 + 修正 + 本分支新建 + 选了局面状态的位置），交回要带的地图库版本。 */
-export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup): { block: Doc; versions: string[] } {
+export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup, lineage?: Lineage | null): { block: Doc; versions: string[] } {
   if (!picks.length) throw Error('没有选择地图')
   const chosen = new Set(picks.map((p) => p.id))
   const scenes = new Map(list(b, 'scenes').map((s) => [uid(s), s]))
@@ -55,6 +74,11 @@ export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup
     block.positions = list(b, 'positions').filter((x) => withState.has(String(x.scene)))
     const who = new Set(list(block, 'positions').map((x) => x.who))
     block.groups = list(b, 'groups').filter((g) => who.has('group:' + uid(g)))
+  }
+  // 跨包身份（lineage 给了才做）：出包的场景 / 图层 / 笔记盖来源章，指向包外的目标改写成 ext（保留来源身份和失联原因，不留裸旧编号）
+  if (lineage !== undefined) {
+    if (lineage) block = stampFrom(block, lineage)
+    block = externalize(block, lineage, fromOf(b))
   }
   const split = splitMap(block, lookup)
   // 引自书架、又不带笔记的图：拆分会把书架原图里的笔记记成「删了」，导出不应该带这种删除

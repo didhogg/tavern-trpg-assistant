@@ -1,21 +1,31 @@
 // 地图 store 的笔记段（UNIT 7；整改时从 stores/map.ts 拆出来，执行文档 P8-U7_笔记关联 §1）：存放处 C = map.journal[]（官方 JournalEntry）+ 笔记文件夹，
 // 加上参考图（ref-images.ts：要素 properties.images / 地图 Scene flags / 没挂接的笔记自己）。只在 useMapStore 的 setup 里调用一次，交回的动作并进 map store。
 import { computed, type ComputedRef } from 'vue'
-import { MAP_FLAG, type SceneData } from '../core/map/data'
+import { MAP_FLAG, emptyMapBlock, type SceneData } from '../core/map/data'
 import { featureName, findFeature, type MapLayer } from '../core/map/layers'
 import { setFeatureProps } from '../core/map/content/write'
 import { addFolder, replaceFolder } from '../core/map/atlas'
 import { withSceneFlag } from '../core/map/ops'
 import { docId } from '../core/map/ids'
 import {
-  NOTE_FOLDER_TYPE, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, fileNote, findFolderPath, moveNote, newFolderData, newNoteData, noteHolders, noteRefs,
+  NOTE_FOLDER_TYPE, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, deletePageIn, fileNote, findFolderPath, moveNote, newFolderData, newNoteData, noteHolders, noteRefs,
   readNoteFolders, readNotes, renameNote, setNoteFlags, setPageEntries, sourceFolderPlan, type SourceFolderRule,
 } from '../core/map/journal'
+import { rawOwnership } from '../core/map/note-visibility'
 import { imagesInEntries, mergeRefImages, readRefImages, removeRefImage, type RefImage } from '../core/map/ref-images'
+import { heldBy, setHolderScope, type Scope } from '../core/map/note-attach'
+import { readNoteLinks } from '../core/map/note-links'
+import type { HolderRef } from '../core/map/refs'
 import type { MapFolderOp } from '../rules/kernel/frame/commands-map'
 
 type Row = Record<string, unknown>
 const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
+/** 写入时拿到的地图块：新战役还没有（undefined）= 在这次有效提交里才初始化成空块；已经有但不是对象 = 损坏，不覆盖、不写。 */
+function blockForWrite(map: unknown): Row {
+  if (map === undefined || map === null) return emptyMapBlock() as unknown as Row
+  if (!isObject(map)) throw new Error('地图数据损坏，没有写入')
+  return map
+}
 
 export interface MapNotesDeps {
   raw: ComputedRef<unknown>
@@ -47,7 +57,7 @@ export function useMapNotes(d: MapNotesDeps) {
     guard()
     const j = rawJournal.value
     if (j !== undefined && !Array.isArray(j)) throw new Error('笔记目录损坏')
-    d.write((map) => ({ ...(map as Row), journal: fn(Array.isArray(j) ? j : []) }))
+    d.write((map) => ({ ...blockForWrite(map), journal: fn(Array.isArray(j) ? j : []) }))
   }
   const featureAnywhere = (key: string) => findFeature(d.allLayers.value, key)
   const featureOrThrow = (key: string) => { const h = featureAnywhere(key); if (!h) throw new Error('这个东西已经不在图上了'); return h }
@@ -96,7 +106,7 @@ export function useMapNotes(d: MapNotesDeps) {
     const name = input.name?.trim() || (hit ? featureName(hit.layer, hit.feature) : '新笔记')
     const entry = await d.kernelJournal(newNoteData(id, docId(), name, { folder: input.folder ?? null }))
     d.write((map) => {
-      const m = map as Row
+      const m = blockForWrite(map)
       const base = hit ? setFeatureProps(m, hit.layer.id, [hit.feature.id], { note: [...noteRefs(hit.feature.properties.note), id] }) : m
       const j = base.journal
       if (j !== undefined && !Array.isArray(j)) throw new Error('笔记目录损坏')
@@ -104,33 +114,30 @@ export function useMapNotes(d: MapNotesDeps) {
     })
     return id
   }
-  /** 挂到要素上（③）：这条笔记的图一起收进那个要素的参考图。 */
-  function attachNote(featureKey: string, id: string): void {
+  // ───── 挂接（统一入口：整篇 / 指定页，持有者可以是要素、地图、图块、人物、物品、资料条目；一条关系只有一个写入位置，见 core/map/note-attach.ts） ─────
+  const noteLinks = computed(() => readNoteLinks(rawMap().noteLinks))
+  const nativeNotes = (h: { layer: string; feature: string }): string[] => noteRefs(featureAnywhere(`${h.layer}/${h.feature}`)?.feature.properties.note)
+  /** 一个持有者现在挂着哪些笔记（原生槽 + 扩展合并读取）。 */
+  const heldOf = (holder: HolderRef) => heldBy(rawMap(), holder, nativeNotes)
+  /** 挂上 / 换范围 / 解除（scope：'whole' 整篇；页编号数组 = 指定页；null = 解除）。一次提交；不复制正文，也不往对象上摊写图片。 */
+  function attachScope(holder: HolderRef, note: string, scope: Scope, expectPages?: readonly string[]): void {
     guard()
-    const imgs = noteImages(id)
-    const h = featureOrThrow(featureKey)
-    const refs = noteRefs(h.feature.properties.note)
-    const images = mergeRefImages(readRefImages(h.feature.properties.images), imgs)
-    d.write((map) => setFeatureProps(map, h.layer.id, [h.feature.id], { note: refs.includes(id) ? refs : [...refs, id], ...(images.length ? { images } : {}) }))
+    if (holder.kind === 'feature') featureOrThrow(`${holder.layer}/${holder.feature}`)
+    d.write((map) => setHolderScope(blockForWrite(map), holder, note, scope, { newId: docId, nativeNotes, ...(expectPages ? { expectPages } : {}) }))
   }
+  /** 旧入口（要素整篇挂接）：转到统一入口。 */
+  function attachNote(featureKey: string, id: string): void { const h = featureOrThrow(featureKey); attachScope({ kind: 'feature', layer: h.layer.id, feature: h.feature.id }, id, 'whole') }
   /** 取消挂接（不删笔记本身）。 */
-  function detachNote(featureKey: string, id: string): void {
-    guard()
-    const h = featureOrThrow(featureKey)
-    const rest = noteRefs(h.feature.properties.note).filter((x) => x !== id)
-    d.write((map) => setFeatureProps(map, h.layer.id, [h.feature.id], { note: rest.length ? rest : undefined }))
-  }
-  /** 地图的说明笔记（②，官方 Scene.journal 只放一条）：挂上时图一起收进地图的参考图。 */
+  function detachNote(featureKey: string, id: string): void { const h = featureOrThrow(featureKey); attachScope({ kind: 'feature', layer: h.layer.id, feature: h.feature.id }, id, null) }
+  /** 地图的说明笔记：转到统一入口（主槽空 / 同一篇写 Scene.journal，主槽被占 = 追加到扩展，不覆盖首篇）。id = null 清掉主笔记。 */
   async function setSceneNote(sceneId: string, id: string | null): Promise<void> {
     guard()
-    const imgs = id ? noteImages(id) : []
-    await d.edit(sceneId, (sc) => {
-      const f = isObject(sc.flags) ? sc.flags[MAP_FLAG] : null
-      const images = mergeRefImages(readRefImages(isObject(f) ? f.images : null), imgs)
-      const next = { ...sc, journal: id, journalEntryPage: null }
-      return images.length ? withSceneFlag(next, 'images', images) : next
-    })
+    if (id) { attachScope({ kind: 'scene', scene: sceneId }, id, 'whole'); return }
+    const main = d.scenes.value.find((s) => s._id === sceneId)?.journal
+    if (typeof main === 'string' && main) attachScope({ kind: 'scene', scene: sceneId }, main, null)
   }
+  /** 删一页：摘掉指向这一页的挂接，不跳页、不扩大；最后一页不能删。 */
+  function deleteNotePage(id: string, pageId: string): void { guard(); noteOrThrow(id); d.write((map) => deletePageIn(blockForWrite(map), id, pageId)) }
   function renameNoteAt(id: string, name: string): void { writeJournal((j) => renameNote(j, id, name)) }
   function moveNoteTo(id: string, folder: string | null): void {
     if (folder && !noteFolders.value.some((f) => f.id === folder)) throw new Error('文件夹不存在')
@@ -223,7 +230,7 @@ export function useMapNotes(d: MapNotesDeps) {
       const mine = isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as Row : {}
       const { content: _c, folder: _f, ...rest } = j
       void _c; void _f
-      out.push(await d.kernelJournal({ ...rest, _id: id, folder: null, pages, flags: { ...flags, [MAP_FLAG]: { ...mine, source: 'FVTT 日志', ...(from ? { sourceDoc: from } : {}) } } }))
+      out.push(await d.kernelJournal({ ...rest, _id: id, folder: null, pages, flags: { ...flags, [MAP_FLAG]: { ...mine, source: 'FVTT 日志', ...(from ? { sourceDoc: from } : {}), ownershipRaw: rawOwnership({ ...j, pages: pages as unknown[] }) } } }))
     }
     writeJournal((jn) => [...jn, ...out])
     return { count: out.length, ids }
@@ -238,7 +245,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, noteById, noteFolders, holders, createNote, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteGroup, setNotePage, deleteNote,
+    notes, noteById, noteFolders, holders, noteLinks, heldOf, attachScope, deleteNotePage, createNote, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteGroup, setNotePage, deleteNote,
     createNoteFolder, editNoteFolder, deleteNoteFolder, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, noteImages, collectNoteImage,
   }
