@@ -10,6 +10,10 @@ export type TrpgTarget =
   | { kind: 'note'; note: string; page?: string }
   | { kind: 'item'; actor: string; item: string }
   | { kind: 'person'; person: string }
+  /** 附件（素材库里存好的本机文件，trpg-asset/<哈希>.<扩展名>）：trpg:file/<哈希>.<扩展名>，不写前缀。 */
+  | { kind: 'file'; file: string }
+  /** 【库】资料条目：稳定身份 = 数据集 / 类别 / 作者编号（不按名字配）。 */
+  | { kind: 'entry'; set: string; prop: string; hash: string }
 const enc = encodeURIComponent
 const safeText = (s: string): string => s.replace(/\|/g, '｜').replace(/\{/g, '（').replace(/\}/g, '）')
 
@@ -18,13 +22,17 @@ export function targetString(t: TrpgTarget): string {
     case 'note': return `trpg:note/${enc(t.note)}${t.page ? `/${enc(t.page)}` : ''}`
     case 'item': return `trpg:item/${enc(t.actor)}/${enc(t.item)}`
     case 'person': return `trpg:person/${enc(t.person)}`
+    case 'file': return `trpg:file/${t.file}`
+    case 'entry': return `trpg:entry/${enc(t.set)}/${enc(t.prop)}/${enc(t.hash)}`
   }
 }
 export const linkTag = (text: string, t: TrpgTarget): string => `{@link ${safeText(text)}|${targetString(t)}}`
 
 /** 读 trpg: 目标；不是 / 读不懂（空段、解码失败、段数不对）= null，调用方原样保留。 */
 export function parseTarget(target: string): TrpgTarget | null {
-  const m = /^trpg:(note|item|person)\/(.+)$/.exec(target)
+  const f = /^trpg:file\/([0-9a-f]{64}\.[a-z0-9]+)$/i.exec(target)
+  if (f) return { kind: 'file', file: f[1]!.toLowerCase() }
+  const m = /^trpg:(note|item|person|entry)\/(.+)$/.exec(target)
   if (!m) return null
   let parts: string[]
   try { parts = m[2]!.split('/').map(decodeURIComponent) } catch { return null }
@@ -32,6 +40,7 @@ export function parseTarget(target: string): TrpgTarget | null {
   if (m[1] === 'note' && (parts.length === 1 || parts.length === 2)) return { kind: 'note', note: parts[0]!, ...(parts[1] ? { page: parts[1] } : {}) }
   if (m[1] === 'item' && parts.length === 2) return { kind: 'item', actor: parts[0]!, item: parts[1]! }
   if (m[1] === 'person' && parts.length === 1) return { kind: 'person', person: parts[0]! }
+  if (m[1] === 'entry' && parts.length === 3) return { kind: 'entry', set: parts[0]!, prop: parts[1]!, hash: parts[2]! }
   return null
 }
 

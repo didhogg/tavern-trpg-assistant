@@ -20,8 +20,8 @@ describe('用途登记', () => {
     expect(acceptCheck('icon', 'video', label)).toEqual({ ok: false, why: '地图图标只能用图片或动图' })
     expect(acceptCheck('attachment', 'model3d', label)).toEqual({ ok: true })
   })
-  it('本阶段真有接入的用途只有头像、棋子、地图图标、场景图块（5D 步骤 4 开放）；插图已停用（不出空页签），其余登记着但不出现', () => {
-    expect(activeUses().map((u) => u.id)).toEqual(['portrait', 'token', 'icon', 'sceneTile'])
+  it('本阶段真有接入的用途：头像、棋子、地图图标、场景图块（5D）、参考图、附件（5E 开放）；插图已停用（不出空页签），其余登记着但不出现', () => {
+    expect(activeUses().map((u) => u.id)).toEqual(['portrait', 'token', 'icon', 'sceneTile', 'reference', 'attachment'])
     expect(useDef('illustration')!.active).toBe(false)
     expect(useDef('audio')!.active).toBe(false)
   })

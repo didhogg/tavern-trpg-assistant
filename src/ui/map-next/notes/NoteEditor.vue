@@ -5,6 +5,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import { docToEntries, entriesToDoc } from '../../../core/map/note-doc'
+import { docToHtml, htmlToDoc, type HtmlDoc } from '../../../core/map/html-doc'
 import { imageEntry } from '../../../core/map/ref-images'
 import { noteExtensions, type SuggestItem, type SuggestState } from './note-extensions'
 
@@ -16,6 +17,9 @@ const props = defineProps<{
   /** 阅读态也能勾清单（有写权才给；右栏预览、只读窗口不给）。 */
   canCheck?: boolean
   placeholder?: string
+  /** 'html' = FVTT 导入页的 HTML 正文（html 给原文；认得的部分可改，认不出的原样带着，没改过的块一字不差写回）；默认 = 5etools 正文数组。 */
+  format?: 'entries' | 'html'
+  html?: string
   /** 这个编辑器是给哪一页开的（笔记编号 + 页编号）：写入时原样带回，不看写入那一刻界面停在哪一页。 */
   scope?: string
   /** `@` 和斜杠菜单里的链接候选（按输入的字搜；父级已按视角过滤）。 */
@@ -27,7 +31,7 @@ const props = defineProps<{
   /** 正文里的图（trpg-asset/…）换成能显示的地址。 */
   resolveImage?: (src: string) => Promise<string | null>
 }>()
-const emit = defineEmits<{ 'update:modelValue': [entries: unknown[], scope: string]; pill: [raw: string]; busy: [saving: boolean] }>()
+const emit = defineEmits<{ 'update:modelValue': [entries: unknown[], scope: string]; 'update:html': [html: string, scope: string]; pill: [raw: string]; busy: [saving: boolean] }>()
 const scopeAtMount = props.scope ?? ''
 
 const menu = ref<SuggestState | null>(null)
@@ -39,7 +43,7 @@ let composing = false
 
 const editor = useEditor({
   editable: props.editable,
-  content: entriesToDoc(props.modelValue as unknown[]) as never,
+  content: (props.format === 'html' ? htmlToDoc(props.html ?? '') : entriesToDoc(props.modelValue as unknown[])) as never,
   extensions: noteExtensions({
     pill: { click: (raw) => emit('pill', raw) },
     ...(props.resolveImage ? { image: props.resolveImage } : {}),
@@ -56,7 +60,7 @@ const editor = useEditor({
     },
   }),
   onUpdate: () => schedule(),
-  onCreate: ({ editor: e }) => { shown.value = JSON.stringify(docToEntries(e.getJSON() as never)) },
+  onCreate: ({ editor: e }) => { shown.value = props.format === 'html' ? docToHtml(e.getJSON() as HtmlDoc) : JSON.stringify(docToEntries(e.getJSON() as never)) },
   editorProps: { handleDOMEvents: { compositionstart: () => { composing = true; return false }, compositionend: () => { composing = false; schedule(); return false } } },
 })
 
@@ -79,6 +83,13 @@ function save(): void {
   clearTimeout(timer)
   const e = editor.value
   if (!e || !props.editable && !props.canCheck) return
+  if (props.format === 'html') {
+    const html = docToHtml(e.getJSON() as HtmlDoc)
+    if (html === shown.value) return
+    shown.value = html
+    emit('update:html', html, scopeAtMount)
+    return
+  }
   const next = docToEntries(e.getJSON() as never)
   const text = JSON.stringify(next)
   if (text === shown.value) return
@@ -91,9 +102,16 @@ function flush(): void { if (timer !== undefined) { save(); emit('busy', false) 
 defineExpose({ flush, focus: () => editor.value?.commands.focus() })
 
 // 父级换了内容（切页 / 别处改了同一页）：编辑器里的和新的不一样才换，换的时候不触发写入
+watch(() => props.html, (h) => {
+  const e = editor.value
+  if (!e || props.format !== 'html') return
+  if ((h ?? '') === shown.value) return
+  shown.value = h ?? ''
+  e.commands.setContent(htmlToDoc(h ?? '') as never, { emitUpdate: false })
+})
 watch(() => props.modelValue, (v) => {
   const e = editor.value
-  if (!e) return
+  if (!e || props.format === 'html') return
   const text = JSON.stringify(v)
   if (text === shown.value) return
   shown.value = text

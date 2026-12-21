@@ -1,0 +1,96 @@
+// 目标登记与解析（P8-5E R2，设计 E08.1）：【相关】分组、链接选择、药丸点开看到的东西，都从这里读「这是什么、叫什么、还在不在」。
+//   每种对象登记一次（名称、图标、顺序、能不能挂笔记、能不能被链接）；界面只读登记，不为某一种写分支。
+//   纯函数：现状由调用方的 env 给（地图块、人物内核数据、资料库查询结果），这里不读存档、不写存档。
+import type { KeyInfo } from './refs'
+
+type Row = Record<string, unknown>
+const object = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
+const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+/** 种类登记：名称、图标、能不能挂笔记（持有者）、能不能被正文链接。以后加种类 = 这里加一行。 */
+export interface TargetKindDef { kind: KeyInfo['kind']; label: string; icon: string; holder: boolean; linkable: boolean }
+export const TARGET_KINDS: readonly TargetKindDef[] = [
+  { kind: 'actor', label: '人物', icon: 'user', holder: true, linkable: true },
+  { kind: 'item', label: '物品', icon: 'flask', holder: true, linkable: true },
+  { kind: 'scene', label: '地图', icon: 'map-trifold', holder: true, linkable: true },
+  { kind: 'feature', label: '地点', icon: 'map-pin', holder: true, linkable: true },
+  { kind: 'embedded', label: '地图上的物件', icon: 'cube', holder: true, linkable: false },
+  { kind: 'entry', label: '资料', icon: 'book-open', holder: true, linkable: true },
+  { kind: 'note', label: '笔记', icon: 'note', holder: false, linkable: true },
+  { kind: 'page', label: '笔记的一页', icon: 'note', holder: false, linkable: true },
+  { kind: 'ext', label: '别的包里的对象', icon: 'link-break', holder: false, linkable: false },
+]
+export const kindDef = (kind: string): TargetKindDef | undefined => TARGET_KINDS.find((k) => k.kind === kind)
+
+const EMBEDDED_LABEL: Record<string, string> = { tiles: '图块', drawings: '手画', notes: '地图笔记标记', walls: '墙', regions: '区域' }
+export interface EmbeddedInfo { name: string; exists: boolean }
+
+/** 地图里一件嵌入物（图块、笔记图钉、墙、区域、手画）：在不在、叫什么。场景不在 / 这件已删 = exists:false（药丸变灰「找不到了」），不猜名字。 */
+export function embeddedInfo(scene: unknown, field: string, id: string, noteName?: (entryId: string) => string | null): EmbeddedInfo {
+  const base = EMBEDDED_LABEL[field] ?? field
+  if (!object(scene) || !Array.isArray(scene[field])) return { name: base, exists: false }
+  const hit = (scene[field] as unknown[]).find((x) => object(x) && x._id === id)
+  if (!object(hit)) return { name: base, exists: false }
+  if (field === 'notes') { const n = str(hit.entryId) ? noteName?.(str(hit.entryId)) : null; return { name: n ? `笔记图钉 · ${n}` : '笔记图钉', exists: true } }
+  if (field === 'regions') return { name: str(hit.name) || base, exists: true }
+  if (field === 'tiles') { const t = object(hit.texture) ? str(hit.texture.src) : ''; const file = t ? decodeURIComponent(t.split('/').pop() ?? '').replace(/\.[a-z0-9]+$/i, '') : ''; return { name: file && !/^[0-9a-f]{20,}$/i.test(file) ? `图块 · ${file}` : base, exists: true }
+  }
+  return { name: base, exists: true }
+}
+
+/** 人物里一件物品的名字：人物的完整数据（actor.doc / 战役层的 bases）里按物品编号找。没有完整数据（旧人物）= 'unknown'（人物在、物品读不出，不猜名字也不说没了）；人物不在 = null；有数据但没这件 = 'gone'。 */
+export function actorItemName(kernel: unknown, actorId: string, itemId: string): { name: string } | 'unknown' | 'gone' | null {
+  if (!object(kernel) || !Array.isArray(kernel.actors)) return null
+  const actor = kernel.actors.find((a) => object(a) && a.id === actorId)
+  if (!object(actor)) return null
+  const bases = object(kernel.bases) ? kernel.bases : {}
+  const doc = object(actor.doc) ? actor.doc : object(bases[actorId]) ? bases[actorId] as Row : null
+  if (!doc || !Array.isArray(doc.items)) return 'unknown'
+  const it = doc.items.find((x) => object(x) && x._id === itemId)
+  return object(it) ? { name: str(it.name) || '未命名物品' } : 'gone'
+}
+
+/** 药丸 / 相关行点开时给的「状态」：在、没了、读不出、还在查、没装。 */
+export type TargetState = 'ok' | 'gone' | 'unknown' | 'pending' | 'uninstalled'
+export interface TargetView { name: string; state: TargetState; kind: string; label: string; icon: string; /** 资料条目的类别（怪物、物品…，【库】登记的分类名）。 */ category?: string }
+
+export interface TargetEnv {
+  scene: (id: string) => { name: string } | null
+  scenes: () => Row[]
+  feature: (layer: string, feature: string) => { name: string; place?: string } | null
+  actor: (id: string) => { name: string } | null
+  /** 人物内核数据（actors + bases）；读不到 = null。 */
+  kernel: () => unknown
+  note: (note: string, page?: string) => { name: string; hidden?: boolean } | 'gone' | 'hidden'
+  /** 资料条目的名字和类别（异步查库；还没查到 = 'pending'，库里没有 / 没装 = 'uninstalled'）。 */
+  entry: (set: string, prop: string, hash: string) => { name: string; category: string } | 'pending' | 'uninstalled'
+  noteName: (id: string) => string | null
+}
+
+/** 一个键（持有者 / 目标）现在是什么样；看不见（限知）的由 env.note 返回 'hidden'，调用方不显示。 */
+export function viewOfTarget(info: KeyInfo, env: TargetEnv): TargetView {
+  const def = kindDef(info.kind)!
+  const out = (name: string, state: TargetState, category?: string): TargetView => ({ name, state, kind: info.kind, label: def.label, icon: def.icon, ...(category ? { category } : {}) })
+  switch (info.kind) {
+    case 'scene': { const s = env.scene(info.scene); return s ? out(s.name || '未命名地图', 'ok') : out('地图', 'gone') }
+    case 'feature': { const f = env.feature(info.layer, info.feature); return f ? out(f.name || '未命名', 'ok') : out('地点', 'gone') }
+    case 'embedded': { const s = env.scenes().find((x) => x._id === info.scene); const e = embeddedInfo(s, info.field, info.id, env.noteName); return out(e.name, e.exists ? 'ok' : 'gone') }
+    case 'actor': { const a = env.actor(info.actor); return a ? out(a.name || '未命名人物', 'ok') : out('人物', 'gone') }
+    case 'item': {
+      const a = env.actor(info.actor)
+      if (!a) return out('物品', 'gone')
+      const it = actorItemName(env.kernel(), info.actor, info.item)
+      if (it === 'gone') return out(`${a.name}的物品`, 'gone')
+      if (it === 'unknown' || it === null) return out(`${a.name}的一件物品`, 'unknown')
+      return out(`${it.name} · ${a.name}`, 'ok')
+    }
+    case 'entry': { const e = env.entry(info.set, info.prop, info.hash); return e === 'pending' ? out('资料（读取中…）', 'pending') : e === 'uninstalled' ? out('资料（未安装）', 'uninstalled') : out(e.name, 'ok', e.category) }
+    case 'note': case 'page': {
+      const n = env.note(info.note, 'page' in info && info.page ? info.page : undefined)
+      if (n === 'gone') return out('笔记', 'gone')
+      if (n === 'hidden') return out('', 'gone')
+      return out(n.name, 'ok')
+    }
+    case 'ext': return out('另一个包里的对象（还没导入）', 'gone')
+  }
+}

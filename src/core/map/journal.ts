@@ -388,5 +388,17 @@ export function addPageIn(journal: unknown, id: string, pageId: string, name: st
 /** 页改名（按页编号；用到临时 #序号的页要先补号）。 */
 export const renamePageIn = (journal: unknown, id: string, pageId: string, name: string): unknown[] => patchPage(journal, id, pageId, (p) => ({ ...p, name }))
 
+/**
+ * 换一页 FVTT 导入页的 HTML 正文（text.content）：其余字段（format、markdown…）原样；第一次改时把导入原文记进 flags.htmlOriginal（原件不丢）。
+ * 只认本来就是 HTML 的页（text.content 是字符串）。
+ */
+export const setPageHtmlIn = (journal: unknown, id: string, pageId: string, html: string): unknown[] =>
+  patchPage(journal, id, pageId, (p) => {
+    const text = object(p.text) ? p.text : null
+    if (!text || typeof text.content !== 'string') throw new Error('这一页不是导入的网页式正文，不能这样改')
+    const f = flagsOf(p)
+    return withFlags({ ...p, text: { ...text, content: html } }, { ...(typeof f.htmlOriginal === 'string' ? {} : { htmlOriginal: text.content }) })
+  })
+
 /** 一页标 / 取消「秘密」（插件标记 flags.secret；限知看不到，全知照常；原文不动）。 */
 export const setPageSecretIn = (journal: unknown, id: string, pageId: string, secret: boolean): unknown[] => patchPage(journal, id, pageId, (p) => withFlags(p, { secret: secret || undefined }))

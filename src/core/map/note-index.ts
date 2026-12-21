@@ -94,6 +94,8 @@ const noteTargetOfLink = (t: ReturnType<typeof linksIn>[number]['target']): stri
     case 'note': return noteKey(t.note, t.page)
     case 'item': return refKey({ kind: 'item', actor: t.actor, item: t.item })
     case 'person': return refKey({ kind: 'actor', actor: t.person })
+    case 'entry': return refKey({ kind: 'entry', set: t.set, prop: t.prop, hash: t.hash })
+    case 'file': return null // 附件不是「关联的对象」，在「图片与附件」组里显示
   }
 }
 

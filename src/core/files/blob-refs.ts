@@ -4,7 +4,7 @@
 //   对每一行数据整行遍历，不按字段名挑，所以人物头像、笔记里的图、地图底图、玩家版、来源原件、棋子图等用同一套写法的都算。
 import type { TrpgDatabase } from '../db'
 import { collectAssetHashes, collectOriginalHashes } from './assets'
-import { assetHashOf } from './asset-ref'
+import { assetHashOf, assetHashesInText } from './asset-ref'
 
 export type BlobHolderKind = 'workspace' | 'save' | 'recent-deleted-save' | 'shelf-version' | 'shelf-draft' | 'settings' | 'asset-card'
 /** 谁在用：kind + label 给人看；id / owner 给「用在哪」页定位（存档编号、当前数据所属人、素材卡编号）；count = 这一行里写了几处。 */
@@ -25,7 +25,7 @@ const hashesIn = (row: unknown): Set<string> => collectOriginalHashes(row, colle
 
 /** 一行数据里每个哈希写了几处（同一个文件写了三次 = 3）：「用在哪」要分「几张卡 / 几处 / 历史保留」。 */
 function countsIn(value: unknown, out: Map<string, number> = new Map()): Map<string, number> {
-  if (typeof value === 'string') { const h = assetHashOf(value); if (h) out.set(h, (out.get(h) ?? 0) + 1) }
+  if (typeof value === 'string') { const h = assetHashOf(value); if (h) out.set(h, (out.get(h) ?? 0) + 1); else for (const x of assetHashesInText(value)) out.set(x, (out.get(x) ?? 0) + 1) }
   else if (Array.isArray(value)) for (const x of value) countsIn(x, out)
   else if (value && typeof value === 'object') {
     const o = value as { $asset?: unknown; hash?: unknown; path?: unknown; asset?: unknown }

@@ -17,6 +17,17 @@ const EXTENSIONS: Record<string, string> = {
   'video/webm': 'webm', 'video/mp4': 'mp4', 'application/x-qgis-project': 'qgs', 'application/x-qgis-project-zip': 'qgz',
 }
 
+/**
+ * 一段较长的文字里写着的图片表地址（笔记正文里的 {@link 地契.pdf|trpg:file/<哈希>.pdf} 这类行内标签：地址不是整串）。
+ * 认两种写法：trpg-asset/<哈希>.<扩展名>（含被编码成 trpg-asset%2F… 的）、trpg:file/<哈希>.<扩展名>。交回哈希（可能多个）。
+ */
+export function assetHashesInText(text: string): string[] {
+  if (!text.includes('trpg-asset') && !text.includes('trpg:file/')) return []
+  const out: string[] = []
+  for (const m of text.matchAll(/(?:trpg-asset(?:\/|%2F)|trpg:file\/)([0-9a-f]{64})\.[a-z0-9]+/gi)) out.push(m[1]!.toLowerCase())
+  return out
+}
+
 /** 这行字是图片表地址就交回图片编号（sha256），否则 null。 */
 export function assetHashOf(value: unknown): string | null {
   return typeof value === 'string' ? PATH.exec(value)?.[1] ?? null : null

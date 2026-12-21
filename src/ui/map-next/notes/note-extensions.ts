@@ -80,6 +80,52 @@ export const SecretBlock = Node.create({
   renderHTML({ HTMLAttributes }) { return ['div', mergeAttributes(HTMLAttributes, { 'data-secret': '', class: 'nt-secret' }), 0] },
 })
 
+const htmlText = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+/** FVTT 导入页里认不出的块：原样带着（html = 原文）。灰框只显示文字预览（不把原文当 HTML 渲染），可以移动、可以删，不能改字。 */
+export const HtmlRaw = Node.create({
+  name: 'htmlRaw', group: 'block', atom: true, selectable: true, draggable: true,
+  addAttributes() { return { html: { default: '' } } },
+  parseHTML() { return [{ tag: 'div[data-html-raw]' }] },
+  renderHTML({ HTMLAttributes }) { return ['div', mergeAttributes(HTMLAttributes, { 'data-html-raw': '', class: 'nt-raw' })] },
+  addNodeView() {
+    return ({ node }) => {
+      const dom = document.createElement('div')
+      dom.className = 'nt-raw'; dom.contentEditable = 'false'; dom.setAttribute('data-testid', 'note-html-raw')
+      const tag = document.createElement('b'); tag.textContent = '⧉ 导入的原样内容 · 可以移动或删除，不能改字'
+      const body = document.createElement('span'); body.textContent = htmlText(String(node.attrs.html)).slice(0, 160) || '（没有文字）'
+      dom.append(tag, body)
+      return { dom }
+    }
+  },
+})
+/** 行内认不出的片段（换行、带样式的 span、带属性的链接…）：原样带着，灰色小块。 */
+export const HtmlInline = Node.create({
+  name: 'htmlInline', group: 'inline', inline: true, atom: true, selectable: true,
+  addAttributes() { return { html: { default: '' } } },
+  parseHTML() { return [{ tag: 'span[data-html-inline]' }] },
+  renderHTML({ HTMLAttributes }) { return ['span', mergeAttributes(HTMLAttributes, { 'data-html-inline': '', class: 'nt-rawi' })] },
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      const dom = document.createElement('span')
+      dom.className = 'nt-rawi'; dom.contentEditable = 'false'; dom.title = '导入的原样片段：可以删，不能改字'
+      const html = String(node.attrs.html)
+      dom.textContent = /^<br\b/i.test(html) ? '↵' : htmlText(html).slice(0, 40) || '⧉'
+      if (editor.isEditable) {
+        const x = document.createElement('button')
+        x.type = 'button'; x.className = 'nt-pill__x'; x.textContent = '×'; x.setAttribute('aria-label', '删除这个原样片段')
+        x.addEventListener('click', (e) => { e.preventDefault(); const at = getPos(); if (typeof at === 'number') editor.chain().focus().deleteRange({ from: at, to: at + node.nodeSize }).run() })
+        dom.append(x)
+      }
+      return { dom }
+    }
+  },
+})
+/** 导入页里认得的块带着「原来的整段 + 当时的内容签名」：没改过的块写回时一字不差（html-doc.ts）。 */
+export const KeepOrig = Extension.create({
+  name: 'keepOrig',
+  addGlobalAttributes() { return [{ types: ['paragraph', 'heading', 'bulletList', 'table', 'secret', 'entryBlock'], attributes: { orig: { default: null, rendered: false }, sig: { default: null, rendered: false } } }] },
+})
+
 /** 表格：meta 放 caption / colStyles（5etools table 里除格子以外的东西），原样带回去。 */
 const NoteTable = Table.extend({ addAttributes() { return { ...this.parent?.(), meta: { default: {}, rendered: false } } } })
 
@@ -127,7 +173,7 @@ export function noteExtensions(o: NoteExtOptions) {
     StarterKit.configure({ heading: { levels: [1, 2] }, blockquote: false, code: false, codeBlock: false, horizontalRule: false, strike: false, orderedList: false, hardBreak: false, link: false, underline: false }),
     TaskList, TaskItem.configure({ nested: false, onReadOnlyChecked: (_node, _checked) => o.checkInReadOnly() }),
     NoteTable.configure({ resizable: false }), TableRow, TableHeader, TableCell,
-    TagPill(o.pill), EntryBlock(o.image), SecretBlock,
+    TagPill(o.pill), EntryBlock(o.image), SecretBlock, HtmlRaw, HtmlInline, KeepOrig,
     Placeholder.configure({ placeholder: o.placeholder }),
     Suggestions(o.suggest),
   ]

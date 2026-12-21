@@ -10,10 +10,15 @@ const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Arra
 const text = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 export interface NoteLink { holder: HolderRef; note: string; page?: string }
-export type RelLink = { holder: HolderRef; type: 'entity'; to: TargetRef } | { holder: HolderRef; type: 'url'; url: string; title?: string; id?: string }
+/** 素材库里的文件（用途 reference / attachment）：src = trpg-asset/<哈希>.<扩展名>；没有原生参考图槽的持有者（人物、物品、资料条目、图块…）和所有附件都记在这里。 */
+export type AssetUse = 'reference' | 'attachment'
+export type RelLink =
+  | { holder: HolderRef; type: 'entity'; to: TargetRef }
+  | { holder: HolderRef; type: 'url'; url: string; title?: string; id?: string }
+  | { holder: HolderRef; type: 'asset'; src: string; use: AssetUse; name?: string; mime?: string }
 
 const noteKey = (l: NoteLink): string => JSON.stringify([refKey(l.holder), l.note, l.page ?? null])
-const relKey = (l: RelLink): string => JSON.stringify(l.type === 'entity' ? [refKey(l.holder), 'entity', refKey(l.to)] : [refKey(l.holder), 'url', l.url])
+const relKey = (l: RelLink): string => JSON.stringify(l.type === 'entity' ? [refKey(l.holder), 'entity', refKey(l.to)] : l.type === 'asset' ? [refKey(l.holder), 'asset', l.use, l.src] : [refKey(l.holder), 'url', l.url])
 
 /** 读 map.noteLinks（坏的行跳过；同一行只留一份；同一持有者同一篇整篇和指定页并存时，整篇在前、指定页被它盖住的情况原样保留以便界面提示，不在读里改）。 */
 export function readNoteLinks(v: unknown): NoteLink[] {
@@ -41,6 +46,10 @@ export function readRelLinks(v: unknown): RelLink[] {
     else if (x.type === 'url') {
       const url = text(x.url)
       if (/^https?:\/\//i.test(url)) row = { holder, type: 'url', url, ...(text(x.title) ? { title: text(x.title) } : {}), ...(text(x.id) ? { id: text(x.id) } : {}) }
+    }
+    else if (x.type === 'asset') {
+      const src = text(x.src)
+      if (/^trpg-asset\/[0-9a-f]{64}\.[a-z0-9]+$/.test(src) && (x.use === 'reference' || x.use === 'attachment')) row = { holder, type: 'asset', src, use: x.use, ...(text(x.name) ? { name: text(x.name) } : {}), ...(text(x.mime) ? { mime: text(x.mime) } : {}) }
     }
     if (!row) continue
     const k = relKey(row)

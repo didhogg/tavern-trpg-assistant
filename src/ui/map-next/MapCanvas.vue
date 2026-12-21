@@ -19,6 +19,8 @@ import { focusKey } from './party-hover'
 import { tileFailureNote } from '../../core/map/content/tile-failure'
 import { levelTextureNote, sceneTilesOf, sceneRectOf, tileCorners } from '../../core/map/scene-frame'
 import { attachSceneTiles, type SceneTilesLayer } from './scene-tiles'
+import { attachScenePins, type ScenePinsLayer } from './scene-pins'
+import { useToastStore } from '../../stores/toast'
 import { createRasterLayer, type RasterLayer } from './raster-layer'
 import { rasterModeOf } from '../../core/map/raster-style'
 import { openVideoElement, type OpenedVideo } from '../../core/map/video-open'
@@ -67,6 +69,7 @@ let rasterNow: RasterLayer | null = null
 let labelsNow: LabelLayer | null = null
 let drawnPoints: Readonly<typeof map.featureItems.markers> | null = null
 let sceneTilesNow: SceneTilesLayer | null = null
+let pinsNow: ScenePinsLayer | null = null
 let sceneTilesSig = ''
 let sceneNoteTimer: ReturnType<typeof setTimeout> | undefined
 const notice = ref('')
@@ -278,9 +281,30 @@ function syncSceneTiles(): void {
   sceneNoteTimer = setTimeout(() => { if (sceneTilesNow === layer && layer.missingTiles) { map.sceneMissing = { tiles: layer.missingTiles, srcs: [...layer.missing] }; notice.value = `这个场景有 ${layer.missingTiles} 个图块的贴图读不到（${layer.missing.length} 种），画成虚线框，其余照常显示。` } }, 1500)
 }
 function dropSceneTiles(): void { clearTimeout(sceneNoteTimer); map.sceneMissing = { tiles: 0, srcs: [] }; sceneTilesNow?.destroy(); sceneTilesNow = null; sceneTilesSig = '' }
+/** 笔记图钉：按视角过滤后的标记；点选 = 右栏出图钉详情；选中且可写时可以拖着搬位置（松手才写，提示条可撤销）。 */
+function syncPins(): void {
+  if (!lf) return
+  const list = map.pinsOf(props.scene._id).map((p) => ({ id: p.id, x: p.x, y: p.y, name: p.name, gone: p.gone }))
+  const selId = map.selected?.kind === 'pin' ? map.selected.id : null
+  if (!pinsNow) pinsNow = attachScenePins(lf, list, { onSelect: (id) => map.select('pin', id), onMove: (id, at) => movePinTo(id, at) })
+  else pinsNow.update(list)
+  pinsNow.select(selId, !map.readOnly)
+}
+/** 拖完松手：写新位置，提示条 [撤销] 搬回原位；写不成（只读、换了战役…）说明原因，标记弹回。 */
+async function movePinTo(id: string, at: { x: number; y: number }): Promise<boolean> {
+  const sceneId = props.scene._id
+  const was = map.pinsOf(sceneId).find((p) => p.id === id)
+  try {
+    await map.movePin(sceneId, id, at)
+    if (was) useToastStore().push('undo', '图钉已搬动', { undo: () => { void map.movePin(sceneId, id, { x: was.x, y: was.y }).catch((e: unknown) => useToastStore().push('error', `没能撤销：${e instanceof Error ? e.message : String(e)}`)) } })
+    return true
+  } catch (e) { useToastStore().push('error', `没能搬动图钉：${e instanceof Error ? e.message : String(e)}`); return false }
+}
+function dropPins(): void { pinsNow?.destroy(); pinsNow = null }
 function drawVector(): void {
   if (!lf) return
   syncSceneTiles()
+  syncPins()
   vec?.remove()
   const items = map.featureItems
   const colors = colorMap(map.sceneLayers)
@@ -512,7 +536,7 @@ async function loadTiles(bases: ReturnType<typeof tileBasesNow>, keep: boolean, 
 async function load(keep = false): Promise<void> {
   const mine = ++token
   clearTimeout(slowTimer); slow.value = false
-  dropTiles(); dropVideo(); dropRaster(); dropSceneTiles(); dropSvg()
+  dropTiles(); dropVideo(); dropRaster(); dropSceneTiles(); dropPins(); dropSvg()
   const tb = tileBasesNow()
   if (tb.length) { await loadTiles(tb, keep, mine); return }
   const vb = videoBasesNow()
@@ -602,6 +626,8 @@ watch(() => map.featureItems, () => {
   else if (kind !== 'image') drawVector()
 })
 watch(() => map.selected?.kind === 'tile' ? map.selected.id : null, (id) => sceneTilesNow?.select(id))
+// 图钉被放 / 搬 / 删（撤销也走这里）、选中变了、视角切了、笔记变了
+watch(() => [map.selected?.kind === 'pin' ? map.selected.id : null, map.readOnly, map.local?.sight, (props.scene as { notes?: unknown }).notes, map.visibleNotes], () => syncPins())
 watch(() => (props.scene as { tiles?: unknown }).tiles, () => syncSceneTiles()) // 图块被改了 / 放了 / 删了（撤销也走这里）
 watch(() => [map.local?.sight, map.hiddenKeys.has(`tiles:${props.scene._id}`)], () => syncSceneTiles()) // 全知 / 限知切换：作者隐藏的图块立刻出现 / 消失（不闪现）
 // 历史：离开前读当前镜头；同一张图内后退 / 前进恢复镜头；顶栏搜索选中后居中
@@ -618,7 +644,7 @@ watch(() => nav.pendingFocus, takeFocus)
 watch(() => map.focus?.n, () => { const f = map.focus; if (lf && f) lf.panTo(toLL(f.x, f.y), { animate: true }) })
 onMounted(() => { nav.cameraGetter = readCamera })
 onBeforeUnmount(() => { if (nav.cameraGetter === readCamera) nav.cameraGetter = null })
-onBeforeUnmount(() => { token++; dropSvg(); dropLabels(); clusterLayer?.remove(); clusterLayer = null; dropTiles(); dropVideo(); dropRaster(); dropSceneTiles(); clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
+onBeforeUnmount(() => { token++; dropPins(); dropSvg(); dropLabels(); clusterLayer?.remove(); clusterLayer = null; dropTiles(); dropVideo(); dropRaster(); dropSceneTiles(); clearTimeout(slowTimer); clearTimeout(saveTimer); clearTimeout(tipTimer); clearTimeout(dotsTimer); unbindWheel?.(); unbindWheel = null; ro?.disconnect(); tip.remove(); partyCanvas?.destroy(); partyCanvas = null; toolCanvas?.destroy(); toolCanvas = null; lf?.remove(); lf = null; if (objectUrl) URL.revokeObjectURL(objectUrl) })
 </script>
 
 <template>

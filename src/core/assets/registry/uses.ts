@@ -50,9 +50,10 @@ export const USES: readonly UseDef[] = [
   { id: 'sceneTile', label: '场景图块', accepts: ['image', 'animated', 'video'], shape: 'original', cropFirst: false, active: true, fields: [
     { key: 'defaultSize', label: '默认大小', kind: 'size', default: null },
   ] },
-  { id: 'reference', label: '参考图', accepts: ['image'], shape: 'original', cropFirst: false, active: false, fields: [] },
+  // 参考图 / 附件（P8-5E，设计 E10）：笔记正文里的图、对象的参考图、挂在笔记里的附件；选图走 A02，存卡走 A01
+  { id: 'reference', label: '参考图', accepts: ['image', 'animated'], shape: 'original', cropFirst: false, active: true, fields: [] },
   { id: 'illustration', label: '插图', accepts: ['image', 'animated'], shape: 'original', cropFirst: false, active: false, fields: [] }, // 本阶段停用（12-19）：不出空页签；旧插图卡在「未定用途」照常可见、记录不改；资料库导入里「插图」作为作者角色仍可浏览导入
-  { id: 'attachment', label: '附件', accepts: 'all', shape: 'square', cropFirst: false, active: false, fields: [] },
+  { id: 'attachment', label: '附件', accepts: 'all', shape: 'square', cropFirst: false, active: true, fields: [] },
   { id: 'audio', label: '音乐音效', accepts: ['audio'], shape: 'square', cropFirst: false, active: false, fields: [] }, // P8-7 加循环、音量
   { id: 'model3d', label: '3D 模型', accepts: ['model3d'], shape: 'square', cropFirst: false, active: false, fields: [] },
 ]

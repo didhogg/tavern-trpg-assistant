@@ -1,6 +1,7 @@
 // 参考图（UNIT 7 整改，驾驶员 12-13：从 7b 提前；骨架 §7.8.4-2）：场景氛围图等，以后「关联酒馆背景图」直接用。
 // 存在谁身上：图上的东西 = 要素 properties.images；地图 = 官方 Scene 的 flags["trpg-assistant"].images；
-//   还没挂到任何地方的笔记 = 笔记自己 flags["trpg-assistant"].images（挂到实体上后自动收进那个实体的参考图）。
+//   还没挂到任何地方的笔记 = 笔记自己 flags["trpg-assistant"].images。
+//   5E 起不再「挂接后自动收进参考图」：对象的「图片与附件」由 note-assets.ts 现算汇总并标来源（自己加的 / 挂着的笔记里的 / 资料主图），要留下才「加入参考图」。
 // 一张图 = { src, title? }：src 是存档图片库编号（trpg-asset/…）或网址。笔记正文里的图是 5etools image 块，引用同一个 src；正文删图不删参考图。
 
 type Row = Record<string, unknown>

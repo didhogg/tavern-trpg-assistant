@@ -56,12 +56,12 @@ const canBody = computed(() => canWrite.value && (ui.full.value || !!current.val
 const whyBody = computed(() => (map.readOnly ? '只读，不能改' : !canBody.value ? '这一页里有限知看不到的内容，现在改会弄坏原文；请切到全知（Alt+V）后再改' : ''))
 /** 整篇删除、完整导出：限知看到的是过滤后的，统一请切到全知。 */
 const canDestroy = computed(() => canWrite.value && ui.full.value)
-const editable = computed(() => editing.value && canBody.value && !!current.value?.entries)
+const editable = computed(() => editing.value && canBody.value && (!!current.value?.entries || !!current.value?.html))
 const editor = ref<InstanceType<typeof NoteEditor> | null>(null)
 const status = ref<'saved' | 'busy' | 'failed'>('saved')
 const failure = ref('')
 /** 没保存上的那一次输入：连同它是给哪一篇哪一页的一起留着，重试只写回它自己的那一页，不跟着界面现在停在哪一页走。 */
-let failed: { note: string; page: string; entries: unknown[] } | null = null
+let failed: { note: string; page: string; entries: unknown[]; html?: string } | null = null
 const editorGen = ref(0)
 
 /** scope = 编辑器打开时记下的「笔记\n页」；不用写入那一刻界面停在哪一页。 */
@@ -72,7 +72,15 @@ function save(entries: unknown[], scope: string): void {
   try { map.setNotePage(noteId, pid, entries); status.value = 'saved'; failure.value = ''; failed = null }
   catch (e) { status.value = 'failed'; failure.value = e instanceof Error ? e.message : String(e); failed = { note: noteId, page: pid, entries } }
 }
-function retry(): void { if (failed) save(failed.entries, `${failed.note}\n${failed.page}`) }
+/** 导入页（HTML 正文）的保存：同一套失败处理，重试写回它自己的那一页。 */
+function saveHtml(html: string, scope: string): void {
+  const at = scope.indexOf('\n')
+  const noteId = scope.slice(0, at), pid = scope.slice(at + 1)
+  if (!noteId || !pid) return
+  try { map.setNotePageHtml(noteId, pid, html); status.value = 'saved'; failure.value = ''; failed = null }
+  catch (e) { status.value = 'failed'; failure.value = e instanceof Error ? e.message : String(e); failed = { note: noteId, page: pid, entries: [], html } }
+}
+function retry(): void { if (!failed) return; if (failed.html !== undefined) saveHtml(failed.html, `${failed.note}\n${failed.page}`); else save(failed.entries, `${failed.note}\n${failed.page}`) }
 /** 放弃这次没保存上的修改：编辑框回到存档里现在的内容。 */
 function discard(): void { failed = null; status.value = 'saved'; failure.value = ''; editorGen.value++ }
 /** 切页、关闭、搬页前：把还没写的最后一次输入提交。 */
@@ -257,10 +265,12 @@ void refKey; void markRaw; void shallowRef
           <p v-else-if="pageMissing" class="nt-dlg__muted" role="status" data-testid="note-page-missing">{{ pageHidden ? '当前无法打开。' : '挂的那一页已经不在了。' }}<button v-if="!pageHidden" class="mn-link" type="button" data-testid="note-see-whole" @click="seeWhole">看整篇</button></p>
           <template v-else-if="current">
             <NoteEditor v-if="current.entries" ref="editor" :key="`${note.id}:${current.id}:${editorGen}`" :scope="`${note.id}\n${current.id}`" :model-value="entriesOfPage" :editable="editable" :can-check="canBody" :candidates="ui.candidates" :extra="extra" :store-image="map.storeImage" :resolve-image="resolveImage" @update:model-value="save" @pill="onPill" @busy="status = $event ? 'busy' : status" />
+            <NoteEditor v-else-if="current.html && editing" ref="editor" :key="`${note.id}:${current.id}:${editorGen}:html`" format="html" :html="current.html" :scope="`${note.id}\n${current.id}`" :model-value="[]" :editable="editable" :can-check="false" :resolve-image="resolveImage" @update:html="saveHtml" @busy="status = $event ? 'busy' : status" />
             <div v-else-if="current.html" class="nt-dlg__html" data-testid="note-html" v-html="html" />
+            <p v-else-if="(current.type === 'pdf' || current.type === 'video') && imgSrc" class="nt-dlg__muted" data-testid="note-file-page">📎 {{ current.name || '文件' }} <a class="mn-link" :href="imgSrc" target="_blank" rel="noopener" data-testid="note-file-open">打开</a></p>
             <img v-else-if="imgSrc" class="nt-dlg__img" :src="imgSrc" alt="" data-testid="note-image" />
             <p v-else class="nt-dlg__muted" data-testid="note-page-unknown">这一页是「{{ current.type }}」类型，暂时不能在这里显示；内容原样保留，没有改动。</p>
-            <p v-if="editing && canBody && !current.entries" class="nt-dlg__muted">这一页是导入的原样内容，不能在这里直接改；需要的话可以<button class="mn-link" type="button" data-testid="note-add-page-hint" @click="addPage">另加一页可写的</button>。</p>
+            <p v-if="editing && canBody && !current.entries && !current.html" class="nt-dlg__muted">这一页是导入的原样内容，不能在这里直接改；需要的话可以<button class="mn-link" type="button" data-testid="note-add-page-hint" @click="addPage">另加一页可写的</button>。</p>
           </template>
         </section>
       </div>

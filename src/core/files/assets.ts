@@ -1,4 +1,4 @@
-import { assetHashOf } from './asset-ref'
+import { assetHashOf, assetHashesInText } from './asset-ref'
 
 /**
  * 收集数据里引用到的图片，导出存档时把这些图片一起打包。两种写法都认：{ $asset: 哈希 }，
@@ -8,6 +8,7 @@ export function collectAssetHashes(value: unknown, out: Set<string> = new Set())
   if (typeof value === 'string') {
     const hash = assetHashOf(value)
     if (hash) out.add(hash)
+    else for (const h of assetHashesInText(value)) out.add(h) // 行内标签里的地址（笔记附件药丸）
   } else if (Array.isArray(value)) {
     for (const item of value) collectAssetHashes(item, out)
   } else if (value && typeof value === 'object') {
