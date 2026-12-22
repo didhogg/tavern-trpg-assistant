@@ -5,7 +5,8 @@ import Kinetic from 'ol/Kinetic.js'
 import OlMap from 'ol/Map.js'
 import Overlay from 'ol/Overlay.js'
 import View from 'ol/View.js'
-import { defaults, DragPan } from 'ol/interaction.js'
+import { noModifierKeys } from 'ol/events/condition.js'
+import { defaults, DragPan, KeyboardPan, KeyboardZoom } from 'ol/interaction.js'
 import Layer from 'ol/layer/Layer.js'
 import type MapBrowserEvent from 'ol/MapBrowserEvent.js'
 import Projection from 'ol/proj/Projection.js'
@@ -30,11 +31,14 @@ const viewOf = (o: { center?: number[]; resolution?: number; min?: number; max?:
 export type Pointer = MapBrowserEvent<PointerEvent>
 export type Stage = ReturnType<typeof createStage>
 
-export function createStage(host: HTMLElement) {
+/** keysFree：键盘现在归不归画布（方向键平移、加减号缩放）；有工具时归工具（方向键微调图块）。 */
+export function createStage(host: HTMLElement, keysFree: () => boolean) {
   host.tabIndex = 0
-  const map = new OlMap({ target: host, controls: [], view: viewOf({}), moveTolerance: 3, interactions: defaults({ altShiftDragRotate: false, pinchRotate: false, doubleClickZoom: false, mouseWheelZoom: false, shiftDragZoom: false, dragPan: false }) })
+  const map = new OlMap({ target: host, controls: [], view: viewOf({}), moveTolerance: 3, interactions: defaults({ altShiftDragRotate: false, pinchRotate: false, doubleClickZoom: false, mouseWheelZoom: false, shiftDragZoom: false, dragPan: false, keyboard: false }) })
   const pan = new DragPan({ kinetic: new Kinetic(-0.005, 0.05, 100) })
   map.addInteraction(pan)
+  map.addInteraction(new KeyboardPan({ condition: (e) => keysFree() && noModifierKeys(e) }))
+  map.addInteraction(new KeyboardZoom({ condition: (e) => keysFree() && !(e.originalEvent as KeyboardEvent).ctrlKey && !(e.originalEvent as KeyboardEvent).metaKey }))
   const moved = new Set<() => void>(), rested = new Set<() => void>()
   let min = -20, max = 20
   const view = (): View => map.getView()
@@ -48,9 +52,12 @@ export function createStage(host: HTMLElement) {
   /** 鼠标 / 手指事件 → 画布里的屏幕坐标。 */
   const rel = (e: { clientX: number; clientY: number }): Pt => { const r = host.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
 
-  let last = ''
-  map.on('postrender', () => { const c = view().getCenter(), s = map.getSize(); const key = `${c}|${view().getResolution()}|${s}`; if (key === last) return; last = key; for (const f of moved) f() })
-  map.on('moveend', () => { for (const f of rested) f() })
+  // 不用 OpenLayers 自己的 moveend：只画了一帧就停住时它不报（切回一张图正好是这样），镜头就没人记
+  let last = '', restedAt = ''
+  map.on('postrender', () => {
+    const c = view().getCenter(), s = map.getSize(); const key = `${c}|${view().getResolution()}|${s}`; if (key !== last) { last = key; for (const f of moved) f() }
+    if (key !== restedAt && !view().getAnimating() && !view().getInteracting()) { restedAt = key; for (const f of rested) f() }
+  })
 
   function moveTo(to: { center?: Pt; zoom?: number; anchor?: Pt }, animate = true): void {
     const v = view(), o = { ...(to.center ? { center: toMap(to.center) } : {}), ...(to.zoom !== undefined ? { resolution: 2 ** -clamp(to.zoom) } : {}), ...(to.anchor ? { anchor: toMap(to.anchor) } : {}) }

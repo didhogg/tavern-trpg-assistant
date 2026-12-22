@@ -1,0 +1,91 @@
+// 场景里的对象（规划 §4.9）：官方图块（位置、大小、旋转、透明度照作者原值）和笔记图钉。墙、门、灯的画法归 R3。
+//   图块贴图读不到 = 原位置画低对比虚线框；作者设为隐藏的，全知画成半透明 + 虚线外框，限知完全不画。
+import { tileOnLevel, type SceneTile } from '../../../core/map/scene-frame'
+import { isVideoSrc, type TileGeom } from '../../../core/map/tile-edit'
+import type { Pt } from '../../../core/map/grid'
+import { iconSvg } from '../../kit/icon-svg'
+import { domLayer, draggable, pinned, Z, type Stage } from './stage'
+
+type Over = Partial<TileGeom> & { alpha?: number }
+export interface SceneTilesLayer {
+  /** 读不到的贴图地址（去重）和受影响的图块个数。 */
+  missing(): { srcs: string[]; tiles: number }
+  select(id: string | null): void
+  /** 图块和贴图没变，只是位置、大小、旋转、透明度、叠放变了：就地更新（视频不从头播）。 */
+  update(tiles: readonly SceneTile[]): void
+  /** 拖动中的预览；null = 回到真实值。不写入。 */
+  preview(id: string, over: Over | null): void
+  destroy(): void
+}
+
+export function sceneTilesLayer(stage: Stage, tiles: readonly SceneTile[], o: { level: string; limited: boolean; resolve: (src: string) => Promise<string | null> }): SceneTilesLayer {
+  const root = document.createElement('div')
+  root.className = 'mn-scenetiles'
+  const srcs = new Set<string>()
+  let lost = 0
+  const rows = tiles.filter((t) => tileOnLevel(t, o.level) && !(o.limited && t.hidden)).map((t, i) => {
+    const el = document.createElement('div'), video = isVideoSrc(t.src), img = document.createElement(video ? 'video' : 'img')
+    el.className = `mn-scenetile${t.hidden ? ' is-hidden' : ''}`
+    el.dataset.tile = t.id; el.style.zIndex = String(i)
+    img.className = `mn-scenetile__img${video ? ' mn-scenetile__video' : ''}`
+    if (img instanceof HTMLVideoElement) Object.assign(img, { muted: true, loop: true, autoplay: true, playsInline: true, preload: 'auto' }); else { img.alt = ''; img.draggable = false }
+    img.style.objectFit = t.fit === 'fill' || t.fit === 'cover' ? t.fit : 'contain'
+    if (t.mirrorX || t.mirrorY) img.style.transform = `scale(${t.mirrorX ? -1 : 1}, ${t.mirrorY ? -1 : 1})`
+    el.append(img); root.append(el)
+    const miss = (): void => { if (el.classList.contains('is-missing')) return; lost++; srcs.add(t.src); el.classList.add('is-missing'); img.removeAttribute('src'); img.title = t.src || '没有贴图' }
+    if (!t.src) miss()
+    else void o.resolve(t.src).then((u) => { if (!u) { miss(); return } img.onerror = miss; img.src = u; if (img instanceof HTMLVideoElement) void img.play().catch(() => undefined) /* 系统不许自动播放：停在第一帧 */ }).catch(miss)
+    return { t, el, img, over: null as Over | null }
+  })
+  const layer = domLayer(root, Z.tiles, ({ k, ox, oy }) => {
+    for (const r of rows) {
+      const t = { ...r.t, ...r.over }, s = r.el.style
+      s.width = `${t.width * k}px`; s.height = `${t.height * k}px`
+      s.transformOrigin = `${(t.px - t.x) * k}px ${(t.py - t.y) * k}px`
+      s.transform = `translate(${ox + t.x * k}px, ${oy + t.y * k}px) rotate(${t.rotation}deg)`
+      s.opacity = String(t.hidden ? t.alpha * 0.5 : t.alpha)
+    }
+  })
+  stage.map.addLayer(layer)
+  return {
+    missing: () => ({ srcs: [...srcs], tiles: lost }),
+    select(id) { for (const { t, el } of rows) el.classList.toggle('is-selected', t.id === id) },
+    update(next) { next.forEach((t, i) => { const r = rows.find((x) => x.t.id === t.id); if (r) { r.t = t; r.el.style.zIndex = String(i) } }); layer.changed() },
+    preview(id, over) { const r = rows.find((x) => x.t.id === id); if (r) { r.over = over; layer.changed() } },
+    destroy() { stage.map.removeLayer(layer); for (const { img } of rows) if (img instanceof HTMLVideoElement) { img.pause(); img.removeAttribute('src'); img.load() } }, // 视频要放掉，不然切图后还在后台解码
+  }
+}
+
+/** gone = 指向的笔记已经删了：灰色，只能看和删。 */
+export interface ScenePin { id: string; x: number; y: number; name: string; gone: boolean }
+/** 笔记图钉：点一下选中；选中且可写时能拖着搬位置（松手才写；没写成弹回原位）。 */
+export function scenePins(stage: Stage, o: { onSelect: (id: string) => void; onMove: (id: string, at: Pt) => Promise<boolean> }): { update(pins: readonly ScenePin[], selected: string | null, movable: boolean): void; destroy(): void } {
+  let rows: Array<{ remove(): void }> = [], sig = '', selected: string | null = null, movable = false, els = new Map<string, HTMLElement>()
+  const clear = (): void => { for (const r of rows) r.remove(); rows = []; els = new Map() }
+  function build(pins: readonly ScenePin[]): void {
+    clear()
+    for (const p of pins) {
+      const el = document.createElement('div')
+      el.className = `mn-pin mn-pin--note${p.gone ? ' is-gone' : ''}`
+      el.dataset.pin = p.id; el.tabIndex = 0; el.title = p.name
+      el.setAttribute('role', 'button'); el.setAttribute('aria-label', `笔记图钉：${p.name}`)
+      el.innerHTML = `<span class="mn-pin__dot" aria-hidden="true">${iconSvg('push-pin-fill', 24)}</span>`
+      const at = pinned(stage, el, p, [-14, -26])
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') o.onSelect(p.id) })
+      draggable(stage, el, {
+        where: () => p, enabled: () => movable && selected === p.id, tap: () => o.onSelect(p.id), move: (q) => at.move(q),
+        end: (q, _e, cancelled) => { if (cancelled) at.move(p); else void o.onMove(p.id, { x: Math.round(q.x), y: Math.round(q.y) }).then((ok) => { if (!ok) at.move(p) }) },
+      })
+      rows.push(at); els.set(p.id, el)
+    }
+  }
+  return {
+    update(pins, id, canMove) {
+      const next = JSON.stringify(pins)
+      if (next !== sig) { sig = next; build(pins) }
+      selected = id; movable = canMove
+      for (const [k, el] of els) el.classList.toggle('is-selected', k === id)
+    },
+    destroy: clear,
+  }
+}

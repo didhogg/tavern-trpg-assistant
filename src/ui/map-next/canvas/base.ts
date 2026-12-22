@@ -143,6 +143,8 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
     if (mine !== token) return
     if (!w || !h) { failed('file-missing'); return }
     settle()
+    // 图还在解码时先摆上；最后打不开（文件不在、坏了）就撤掉并说明，不留一个破图标
+    img.onerror = () => { if (mine !== token || !layer) return; stage()?.map.removeLayer(layer); layer = null; pictureOn.value = false; failed('file-missing') }
     show(img, w, h, keep)
     if (r.state === 'asset') void buildSvg(r.src, w, h, mine)
   }
