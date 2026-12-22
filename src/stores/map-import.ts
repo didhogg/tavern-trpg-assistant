@@ -41,12 +41,12 @@ interface Deps {
   createAtlas: (name: string) => Promise<string>
   /** 建一个中间文件夹（parent = 地图集或上级文件夹的编号）。 */
   createFolder: (name: string, parent: string) => Promise<string>
-  create: (input: { name: string; parent: string | null; atlas?: string | null; folder?: string | null; image?: ImageImport | null; size?: { width: number; height: number } }) => Promise<string>
+  create: (input: { name: string; parent: string | null; atlas?: string | null; folder?: string | null; image?: ImageImport | null; size?: { width: number; height: number }; quiet?: boolean }) => Promise<string>
   addLevel: (id: string, image?: ImageImport | null) => Promise<string>
   setLevelImage: (id: string, levelId: string, image: ImageImport) => Promise<void>
   setLevelGeoref: (id: string, levelId: string, g: Georef | null) => Promise<void>
   renameLevel: (id: string, levelId: string, name: string) => Promise<void>
-  importScenes: (drafts: readonly SceneDraft[], target: { atlas: string | null; folder?: string | null; parent: string | null; name: string }) => Promise<string[]>
+  importScenes: (drafts: readonly SceneDraft[], target: { atlas: string | null; folder?: string | null; parent: string | null; name: string; quiet?: boolean }) => Promise<string[]>
   /** 日志进笔记库；from = 日志来自哪条来源（笔记上记下）。交回「原编号 → 落地编号」。 */
   importJournal: (text: string, from?: string) => Promise<{ count: number; ids: Record<string, string> }>
   write: (fn: (map: unknown) => Record<string, unknown>) => void
@@ -301,7 +301,8 @@ export function useMapImport(d: Deps) {
       let tileFrames = new Map<string, NonNullable<ReturnType<typeof tileLevelFrame>>>()
       for (const [i, m] of order.entries()) {
         progress.value = { step: '建地图', done: i, total: order.length }
-        const target = { atlas: atlasId(m.atlas), folder: m.folder ? await folderId(m.folder) : null, parent: m.parent ? mapId(m.parent) : null, name: m.name }
+        // 途中不切当前地图：每切一次画布就去取一次它的底图，整本书的网图会一起下，把真正要看的那张堵在后面
+        const target = { quiet: true, atlas: atlasId(m.atlas), folder: m.folder ? await folderId(m.folder) : null, parent: m.parent ? mapId(m.parent) : null, name: m.name }
         const mine = levelsFor(m)
         let rest = mine
         let id: string
@@ -341,7 +342,7 @@ export function useMapImport(d: Deps) {
           for (const l of mine) { const v = l.base ? null : await videoOf(l); if (v) vs.set(l.key, v) }
           const sizes = [...[...tf.values()].map((f) => ({ width: f.width, height: f.height })), ...vs.values()]
           const tileSize = sizes.length && !head?.base ? { width: Math.max(...sizes.map((f) => f.width)), height: Math.max(...sizes.map((f) => f.height)) } : null
-          id = await d.create({ name: m.name, parent: target.parent, atlas: target.atlas, folder: target.folder, image: head?.base ? imageOf(head.base) : null, ...(c ? { size: c.size } : tileSize ? { size: tileSize } : {}) })
+          id = await d.create({ quiet: true, name: m.name, parent: target.parent, atlas: target.atlas, folder: target.folder, image: head?.base ? imageOf(head.base) : null, ...(c ? { size: c.size } : tileSize ? { size: tileSize } : {}) })
           const lv = levelsOf(d.byId.value.get(id)!)[0]!
           if (head?.georef) await d.setLevelGeoref(id, lv._id, head.georef)
           else if (c) await d.setLevelGeoref(id, lv._id, c.georef)

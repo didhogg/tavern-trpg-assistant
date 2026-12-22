@@ -396,7 +396,7 @@ export const useMapStore = defineStore('map', () => {
   const flagsFor = (parent: string | null, source: string | null) => ({ [MAP_FLAG]: { ...(parent ? { parent } : {}), ...(source ? { source } : {}), ...(space.value === 'campaign' ? { born: 'campaign' } : {}) } })
 
   /** 新建一张图（空白或带底图），交回新编号；建好就切过去。atlas 不给 = 当前地图集（一个集都没有 → 自动建「默认地图集」）；folder = 放在这个地图集里的哪个文件夹（不给 = 直接在地图集下）。 */
-  async function create(input: { name: string; parent: string | null; atlas?: string | null; folder?: string | null; image?: ImageImport | null; size?: { width: number; height: number } }): Promise<string> {
+  async function create(input: { name: string; parent: string | null; atlas?: string | null; folder?: string | null; image?: ImageImport | null; size?: { width: number; height: number }; /** 建好不打开（整批导入用）。 */ quiet?: boolean }): Promise<string> {
     const atlas = input.atlas ?? atlasId.value ?? await createAtlas(DEFAULT_ATLAS_NAME)
     if (!atlasList.value.some((a) => a._id === atlas)) throw new Error('地图集不存在')
     const folder = folderIn(atlas, input.folder)
@@ -411,7 +411,7 @@ export const useMapStore = defineStore('map', () => {
     write((map) => addScene(map, scene))
     const lv = input.image?.georef ? levelsOf(scene as unknown as SceneData)[0] : undefined
     if (lv && input.image?.georef) await setLevelGeoref(_id, lv._id, input.image.georef)
-    open(_id)
+    if (!input.quiet) open(_id)
     return _id
   }
 
@@ -1051,7 +1051,7 @@ export const useMapStore = defineStore('map', () => {
    * 导入 VTT 场景（P8-F B1 / B2）：UVTT 拼好的 / FVTT 导出的官方场景，底图存进图片表后原样交官方 Scene 类洗（楼层高度、灯的范围在小窗里按官方每格距离算）。
    * 编号撞了换新编号（同 7b FVTT 日志）；放进选的地图集；一个场景时用填的名字。交回新建的地图编号。
    */
-  async function importScenes(drafts: readonly SceneDraft[], target: { atlas: string | null; folder?: string | null; parent: string | null; name: string }): Promise<string[]> {
+  async function importScenes(drafts: readonly SceneDraft[], target: { atlas: string | null; folder?: string | null; parent: string | null; name: string; /** 建好不打开（整批导入用）。 */ quiet?: boolean }): Promise<string[]> {
     const atlas = target.atlas ?? atlasId.value ?? await createAtlas(DEFAULT_ATLAS_NAME)
     const folder = folderIn(atlas, target.folder)
     const taken = new Set(scenes.value.map((s) => s._id))
@@ -1103,7 +1103,7 @@ export const useMapStore = defineStore('map', () => {
         out.push(_id)
       }
     } finally { importProgress.value = null }
-    if (out[0]) open(out[0])
+    if (out[0] && !target.quiet) open(out[0])
     return out
   }
 
