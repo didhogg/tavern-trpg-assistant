@@ -28,7 +28,7 @@ function readTree(n: Node): QgisTreeNode {
 
 export interface QgisProject {
   tree: Node[]
-  root: { attrs: Record<string, string>; title: string; projectCrs: Node | undefined; layerTree: QgisTreeNode | null; layerOrder: string[] }
+  root: { attrs: Record<string, string>; title: string; projectCrs: Node | undefined; /** 工程坐标系的 WKT；没写 = 空串。 */ projectWkt: string; layerTree: QgisTreeNode | null; layerOrder: string[] }
   layers: Array<{ id: string; name: string; type: string; provider: string; datasource: string; node: Node }>
 }
 
@@ -38,6 +38,8 @@ export function readProject(text: string): QgisProject {
   if (!qgis) throw new Error('不是 QGIS 工程（没有 <qgis> 根节点）')
   const top = child(qgis, 'layer-tree-group')
   const order = child(qgis, 'layerorder')
+  const srs = child(qgis, 'projectCrs')
+  const ref = srs ? child(srs, 'spatialrefsys') : undefined
   const layers = kidsOf(child(qgis, 'projectlayers') ?? { projectlayers: [] }).filter((k) => tagOf(k) === 'maplayer').map((m) => ({
     id: textOf(child(m, 'id')),
     name: textOf(child(m, 'layername')),
@@ -51,7 +53,8 @@ export function readProject(text: string): QgisProject {
     root: {
       attrs: attrsOf(qgis),
       title: textOf(child(qgis, 'title')),
-      projectCrs: child(qgis, 'projectCrs'),
+      projectCrs: srs,
+      projectWkt: ref ? textOf(child(ref, 'wkt')) : '',
       layerTree: top ? readTree(top) : null,
       layerOrder: order ? kidsOf(order).filter((k) => tagOf(k) === 'layer').map((k) => attrsOf(k).id ?? '') : [],
     },
@@ -123,6 +126,24 @@ export function treePlace(tree: QgisTreeNode | null, id: string): { group: strin
     return null
   }
   return tree ? walk(tree, [], null) : null
+}
+
+/**
+ * 图层属于哪一层楼：互斥组（mutually-exclusive="1"）的成员是「组」时，每个成员组 = 一层楼（取最外层的那个）。
+ *   成员是单个图层的互斥组只是开关，不是楼层；不在任何楼层里 = null（每层都显示）。
+ */
+export function floorOf(tree: QgisTreeNode | null, id: string): string | null {
+  const walk = (n: QgisTreeNode, path: string[], floor: string | null): { floor: string | null } | null => {
+    if (n.type === 'layer') return n.id === id ? { floor } : null
+    for (const c of n.children ?? []) {
+      const here = c.type === 'group' ? [...path, c.name] : path
+      const own = floor ?? (c.type === 'group' && n.attrs['mutually-exclusive'] === '1' ? here.join(' / ') : null)
+      const hit = walk(c, here, own)
+      if (hit) return hit
+    }
+    return null
+  }
+  return tree ? walk(tree, [], null)?.floor ?? null : null
 }
 
 /** 图层树里这一层默认显不显示（QGIS QgsLayerTreeNode：自己和每一级上级的 checked 都是 Qt::Checked 才显示）。树里没有 = null。 */

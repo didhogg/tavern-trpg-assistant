@@ -2,6 +2,7 @@
 //   读取器要用时按路径 → 哈希 → 字节取回成 File。存储空间不够直接报错，不改存别的东西。
 import type { TrpgDatabase } from '../../db'
 import { originalAssetPath, originalMime } from '../../files/asset-ref'
+import { sniffImageMime } from '../../files/images'
 import type { OriginalFile } from './types'
 
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
@@ -30,7 +31,9 @@ export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string;
     catch (error) { unreadable.push({ path, reason: error instanceof Error ? `${error.name}：${error.message}` : String(error) }); continue }
     const hash = await sha256Hex(bytes)
     const name = path.split('/').pop() ?? path
-    const mime = originalMime(name, file instanceof ArrayBuffer ? undefined : file.type || undefined)
+    const named = originalMime(name, file instanceof ArrayBuffer ? undefined : file.type || undefined)
+    // 浏览器没给类型（压缩包里的文件）、扩展名又没登记（.jpeg）：按内容认图片
+    const mime = named === 'application/octet-stream' ? sniffImageMime(bytes) ?? named : named
     try {
       if (!(await db.blobs.get(hash))) { await db.blobs.put({ hash, bytes, mime, size: bytes.length, createdAt: now }); added.add(hash) }
     } catch (error) {

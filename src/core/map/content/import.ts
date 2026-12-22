@@ -5,7 +5,7 @@
 import { docId } from '../ids'
 import { probeVideo } from '../sources/client'
 import { sourceDoc, type SourceDoc } from '../sources/records'
-import type { OriginalFile, SourceRecord } from '../sources/types'
+import type { OriginalFile, SourceLocation, SourceRecord } from '../sources/types'
 import type { Georef } from '../georef'
 import type { ImageImport } from '../image-file'
 import type { MapContentService, SourceState } from './service'
@@ -14,6 +14,8 @@ import { drawerOf } from './drawing'
 import { READERS } from '../sources/registry'
 import { skipReasonOf } from './skip-reasons'
 import { factOf, type ImportFact } from './facts'
+import { relationsOf } from './relate'
+import type { MapRelations } from './relations'
 
 export interface ImportInput { path: string; file: Blob | ArrayBuffer }
 
@@ -28,6 +30,10 @@ export interface ImportAnalysis {
   loaded: Record<string, LoadedSource>
   /** FVTT 来源里的场景（编号、名字、它自己的层级）和日志条数：放置计划按场景编号指它，不用整份文档。 */
   vtt: Record<string, VttContent>
+  /** 读取器交的关系清单（build-tree.ts 按它建地图树）；只在内存里。 */
+  relations?: MapRelations
+  /** 资料库那边写明的上下级地图（书的正文结构），交关系时用。 */
+  under?: LibraryUnder[]
   /** 这一批新存进资产库的原件哈希：确认导入后没分配到地图上的、或放弃导入时，只清这些。 */
   fresh: string[]
   /** 读不到字节的文件（访问失败：被移动 / 删除、浏览器不给读）：没保存、没认格式，和「没有读取器」分开列。 */
@@ -45,10 +51,15 @@ export interface ImportAnalysis {
 /** playerOf：玩家版的主图不在这一份里时，主图在库里的身份（set / prop / corpus / map = library/map-identity.ts 的身份），计划按它去找本空间里已有的那张主图。
  *  library：这个场景自己是库里哪张图（同一身份；玩家版落地时记到主图上，好反查用途）。 */
 export interface LibraryMapId { set: string; prop: string; corpus: string; map: string }
+/** map 这张图的正文写在 parent 那张图的一个区块里。 */
+export interface LibraryUnder { map: LibraryMapId; parent: LibraryMapId }
 export interface VttContent { scenes: Array<{ id: string; name: string; levels: Array<{ id: string; name: string }>; player?: string; playerOf?: LibraryMapId; library?: LibraryMapId }>; journal: number }
 
 /** 没有读取器的原件：照样保存，状态如实写。 */
 export const NO_READER = 'none'
+
+/** 这一批从哪里来：来源位置记到每份来源上；under = 资料库写明的上下级。认关系要用，所以分析开始时就给。 */
+export interface Origin { location?: SourceLocation; under?: LibraryUnder[] }
 
 /** 导入出错时写明停在哪一步（保存原件 / 认格式 / 读取），原因照原话；取消不改写。 */
 async function atStep<T>(step: string, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -61,15 +72,15 @@ async function atStep<T>(step: string, run: () => Promise<T>, signal?: AbortSign
 /**
  * 分析一批输入。出错或被取消时，这一步已经新存进资产库、却没人引用的原件交给 onFail 清掉（没有结果可交，调用方没法走 discardAnalysis）。
  */
-export async function analyzeImport(svc: MapContentService, inputs: readonly ImportInput[], onStep?: (step: string, done: number, total: number) => void, signal?: AbortSignal, onFail?: (added: string[]) => Promise<void>): Promise<ImportAnalysis> {
+export async function analyzeImport(svc: MapContentService, inputs: readonly ImportInput[], onStep?: (step: string, done: number, total: number) => void, signal?: AbortSignal, onFail?: (added: string[]) => Promise<void>, origin?: Origin): Promise<ImportAnalysis> {
   const seen = { added: [] as string[] }
-  try { return await analyzeCore(svc, inputs, onStep, signal, seen) } catch (error) {
+  try { return await analyzeCore(svc, inputs, onStep, signal, seen, origin) } catch (error) {
     if (seen.added.length) await onFail?.(seen.added).catch((e: unknown) => console.warn('[trpg-assistant] 清理没用上的原始文件没成功', e))
     throw error
   }
 }
 
-async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[], onStep: ((step: string, done: number, total: number) => void) | undefined, signal: AbortSignal | undefined, seen: { added: string[] }): Promise<ImportAnalysis> {
+async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[], onStep: ((step: string, done: number, total: number) => void) | undefined, signal: AbortSignal | undefined, seen: { added: string[] }, origin: Origin = {}): Promise<ImportAnalysis> {
   const batch = docId()
   onStep?.('保存原始文件', 0, inputs.length)
   const { files, added, unreadable } = await atStep('保存原始文件', () => svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file }))), signal)
@@ -84,7 +95,7 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   // 工程引用的文件：既当工程的依赖，也各自一条来源，指回工程（不单独挂到图上，图上只显示工程的图层）
   const parentOf = new Map<string, string>()
   for (const s of records) if (s.reader === 'qgis') for (const d of s.deps) for (const x of records) if (x !== s && x.entry === d) parentOf.set(x.id, s.id)
-  const docs = records.map((s) => sourceDoc(s, files, batch, parentOf.has(s.id) ? { parent: parentOf.get(s.id)! } : {}))
+  const docs = records.map((s) => sourceDoc(origin.location ? { ...s, location: origin.location } : s, files, batch, parentOf.has(s.id) ? { parent: parentOf.get(s.id)! } : {}))
   // 视频尺寸 / 时长只有界面线程的视频元素读得到：建缓存时随请求带过去
   const hints: Record<string, Record<string, unknown>> = {}
   for (const d of docs.filter((x) => x.reader === 'video')) {
@@ -134,7 +145,9 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   const facts: Record<string, ImportFact> = {}
   for (const st of states) if (!docs.find((x) => x.id === st.id)?.parent) facts[st.id] = await factOf(svc, st, loaded[st.id])
   signal?.throwIfAborted()
-  return { batch, files, docs, states, loaded, vtt, facts, fresh: added, ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
+  const out: ImportAnalysis = { batch, files, docs, states, loaded, vtt, facts, fresh: added, ...(origin.under?.length ? { under: origin.under } : {}), ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
+  out.relations = await atStep('认关系', () => relationsOf(out, async (source, item) => ((await svc.withItem(loaded[source]!, item)).objects.get(item) ?? []).map((o) => o.value)), signal)
+  return out
 }
 
 // ───────── 怎么放（纯函数） ─────────

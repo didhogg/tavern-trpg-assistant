@@ -3,7 +3,8 @@
 //   → 作者导出的场景（底图只存链接、图钉指回库里的区块编号）整份当一份 FVTT 场景文件，交给和本机文件同一个导入分析（认格式、计划、确认、回退都一样）。
 //   作者生成的图钉小圆图片随场景一起交进分析，当 FVTT 场景的依赖存下（不单成一层），图钉图标改指存下的那份。
 import type { LocationAccess } from '../core/map/content/locations'
-import type { ImportInput } from '../core/map/content/import'
+import type { ImportInput, LibraryUnder } from '../core/map/content/import'
+import { authorMapKey } from '../library/map-identity'
 import { authorMapsOf, corpusForImport, parseCorpusRef, splitAuthorMaps } from '../library/maps'
 import { imageUrls, type ImageHref } from '../library/images'
 import type { LibraryService } from '../library/service'
@@ -17,7 +18,7 @@ export interface LibraryMapDeps {
 
 /** 最近一次从库里导入时作者那边报的问题（图钉对不上区块、某张图作者导入失败…）：analyzeFrom 的 problems 里也有。 */
 export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess['library']> {
-  return async (pack: string, ref: string, signal?: AbortSignal): Promise<{ inputs: ImportInput[]; problems: string[] }> => {
+  return async (pack: string, ref: string, signal?: AbortSignal): Promise<{ inputs: ImportInput[]; problems: string[]; under: LibraryUnder[] }> => {
     const r = parseCorpusRef(ref)
     if (!r) throw new Error(`资料库引用「${ref}」看不懂（写法：adventure:编号 或 book:编号，可加 #图编号）`)
     const { head, data } = await corpusForImport(d.lib(), pack, r.prop, r.corpus)
@@ -47,6 +48,38 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     const keys = got.scenes.map((x) => x.map.key).filter((k): k is string => !!k)
     const whole = keys.length ? await authorMapsOf(d.lib(), pack, r.prop, String(head.id), keys) : null
     for (const [i, part] of (whole ? splitAuthorMaps(whole) : []).entries()) originals.push({ path: `${String(head.id)}.maps.${i + 1}.json`, file: new Blob([JSON.stringify(part.data)], { type: 'application/json' }) })
-    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing] }
+    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing], under: underOf(data, keys).map(([map, parent]) => ({ map: { set: pack, prop: r.prop, corpus: String(head.id), map }, parent: { set: pack, prop: r.prop, corpus: String(head.id), map: parent } })) }
   }
+}
+
+/**
+ * 书的正文结构里写明的上下级：一张图所在的小节（往外找，取最近的一层）正好是另一张图某个区块指的小节 → 它是那张图的下级。
+ *   同一层指向几张图 = 几条都交出去，建树按互相矛盾处理。
+ */
+export function underOf(chapters: readonly unknown[], want: readonly string[]): Array<[string, string]> {
+  type Img = { key: string; path: string[]; areas: string[] }
+  const images: Img[] = []
+  const walk = (v: unknown, path: string[]): void => {
+    if (Array.isArray(v)) { for (const x of v) walk(x, path); return }
+    if (!v || typeof v !== 'object') return
+    const o = v as { type?: unknown; id?: unknown; href?: unknown; imageType?: unknown; mapRegions?: unknown }
+    if (o.type === 'image' && o.imageType === 'map') {
+      const key = authorMapKey(o)
+      if (key) images.push({ key, path, areas: (Array.isArray(o.mapRegions) ? o.mapRegions : []).flatMap((r) => (typeof (r as { area?: unknown }).area === 'string' ? [(r as { area: string }).area] : [])) })
+      return
+    }
+    const next = typeof o.id === 'string' ? [...path, o.id] : path
+    for (const x of Object.values(o)) walk(x, next)
+  }
+  walk(chapters, [])
+  const owners = new Map<string, Set<string>>()
+  for (const i of images) for (const a of i.areas) owners.set(a, (owners.get(a) ?? new Set()).add(i.key))
+  const wanted = new Set(want)
+  return images.filter((i) => wanted.has(i.key)).flatMap((i) => {
+    for (const section of [...i.path].reverse()) {
+      const up = [...(owners.get(section) ?? [])].filter((k) => k !== i.key)
+      if (up.length) return up.filter((k) => wanted.has(k)).map((k): [string, string] => [i.key, k])
+    }
+    return []
+  })
 }

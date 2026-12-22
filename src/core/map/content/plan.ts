@@ -3,7 +3,7 @@
 //   指向谁一律用 Ref：已有的写真编号 { id }，这份计划里待建的写临时编号 { key }；确认时 store 按「先上级后下级」建出来，临时编号换成真编号，临时编号不落存档。
 //   分配了才存：没被分配到任何地图 / 层级（或笔记库）的来源不写存档，它这一批新存的原件字节也清掉（stores/map-import.ts）。
 //   自动解析只按文件自己写明的关系（UVTT 一份一张图、FVTT 场景自己的层级与底图、配准旁件、工程依赖）和用户选的入口（新建 / 放进已有图）排，不按文件名、文件夹名猜。
-import { atlasesOf, atlasOfScene } from '../atlas'
+import { atlasesOf, atlasOfFolder, atlasOfScene } from '../atlas'
 import { MAP_FLAG, backgroundOf, levelHasBase, levelsOf, parentOf, type MapView, type SceneData } from '../data'
 import { combineBlocker, type BaseMember } from '../base-combo'
 import { versionBlocker } from '../versions'
@@ -11,15 +11,20 @@ import { libraryFlagHas } from '../../../library/map-identity'
 import { treeOf, type TreeNode } from '../tree'
 import { placementOf, type ImportAnalysis } from './import'
 import type { ImportFact } from './facts'
+import type { RelEnd } from './relations'
 
 /** 指向一个地图集 / 地图 / 层级：已有的真编号，或本计划里待建的临时编号。 */
 export type Ref = { id: string } | { key: string }
 
 export interface PlanAtlas { key: string; name: string }
+/** 地图集里的中间文件夹（官方子 Folder）；parent = null：直接在地图集下。 */
+export interface PlanFolder { key: string; name: string; atlas: Ref; parent: Ref | null }
 export interface PlanMap {
   key: string
   name: string
   atlas: Ref
+  /** 所在的中间文件夹（在 atlas 里面）；不写 = 直接在地图集下。 */
+  folder?: Ref
   /** 上级地图（同一地图集里）；null = 顶层。 */
   parent: Ref | null
   /** 由 FVTT 来源里的一个场景建出（场景自己就是一整张图，带它自己的层级）。 */
@@ -47,7 +52,7 @@ export interface PlanLevel {
 }
 export type PlanPut =
   /** 数据（矢量、栅格、工程、只保存不画的原件…）挂到一张图（level = null：整张图都有）或某一层。 */
-  | { source: string; as: 'data'; map: Ref; level: Ref | null }
+  | { source: string; as: 'data'; map: Ref; level: Ref | null; /** 只出这一部分（按部分分楼层的来源，写进 uses[].part）。 */ part?: string }
   /** 图片当一张已有图的已有层级的底图（原来有底图 = 换掉）。 */
   | { source: string; as: 'base'; map: { id: string }; level: { id: string } }
   /** 图片放到一张已有图的已有层级上：当作玩家版 / 当作新版本（P8-4 B1-1；不另记来源用途，图只存进图片表，和换文件窗里的玩家版 / 版本同一种存法）。 */
@@ -61,8 +66,10 @@ export type PlanPut =
  * 随附资源（图标目录、样式、配套图片…）：用户明确把这些原件交给某一份来源当依赖（它们才进那份来源的原件表，文件按哈希仍只存一份）。
  *   没有「按引用关系自动认领」：GeoJSON 这类没有依赖写法的格式，不扫描属性去猜哪些文件属于它。to / resources 都是这批里的来源编号。
  */
+/** 一张表写成一篇笔记，挂到 map 上（to = 挂到哪份数据的对象上；等于整张图时 = 那张图）。和地图同一批写入。 */
+export interface PlanNote { source: string; item?: string; map: Ref; to: RelEnd }
 export interface PlanAttach { to: string; resources: string[] }
-export interface ImportPlan { atlases: PlanAtlas[]; maps: PlanMap[]; levels: PlanLevel[]; puts: PlanPut[]; attach?: PlanAttach[] }
+export interface ImportPlan { atlases: PlanAtlas[]; folders?: PlanFolder[]; maps: PlanMap[]; levels: PlanLevel[]; puts: PlanPut[]; attach?: PlanAttach[]; notes?: PlanNote[] }
 
 /** 几份文件名共同的开头（按 - _ 空格 . 分词）当地图名的建议；没有共同开头就用第一个。只是可改的默认名，不拿来判断它们是不是一套。 */
 export function commonName(names: readonly string[]): string {
@@ -240,6 +247,16 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView,
       cur = pMaps.get(cur.key)?.parent ?? null
     }
   }
+  // 中间文件夹：上级在、同一地图集、不成圈；地图指的文件夹要在它自己的地图集里
+  const pFolders = new Map((plan.folders ?? []).map((f) => [f.key, f]))
+  const folderAtlas = (r: Ref): string | null => (isKey(r) ? (pFolders.has(r.key) ? refStr(pFolders.get(r.key)!.atlas) : null) : (() => { const at = atlasOfFolder(view, r.id); return at ? `id:${at}` : null })())
+  for (const f of plan.folders ?? []) {
+    if (!atlasOfRef(f.atlas)) out.push(`文件夹「${f.name}」要放的地图集不存在`)
+    if (f.parent && folderAtlas(f.parent) !== refStr(f.atlas)) out.push(`文件夹「${f.name}」的上级文件夹不在同一个地图集`)
+    const seen = new Set([f.key])
+    for (let cur = f.parent; cur && isKey(cur); cur = pFolders.get(cur.key)?.parent ?? null) { if (seen.has(cur.key)) { out.push(`文件夹「${f.name}」绕成了一个圈`); break } seen.add(cur.key) }
+  }
+  for (const m of plan.maps) if (m.folder && folderAtlas(m.folder) !== refStr(m.atlas)) out.push(`地图「${m.name}」要放的文件夹不在它的地图集里`)
   // FVTT 场景出图
   const usedScenes = new Set<string>()
   for (const m of plan.maps) {
@@ -342,6 +359,7 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView,
     if (isKey(put.level)) { const l = pLevels.get(put.level.key); if (!l || refStr(l.map) !== refStr(put.map)) out.push(`${what}要挂的层级不属于那张图`) }
     else if (isKey(put.map) || !levelsOf(scenes.get(put.map.id)!).some((x) => x._id === (put.level as { id: string }).id)) out.push(`${what}要挂的层级不属于那张图`)
   }
+  for (const x of plan.notes ?? []) if (topSource(x.source, `「${name(x.source)}」`) && !(isKey(x.map) ? pMaps.has(x.map.key) : scenes.has(x.map.id))) out.push(`「${name(x.source)}」写成的笔记要挂的地图不存在`)
   // 待建的地图 / 层级不能是空的（导入不留空图、空层）
   for (const m of plan.maps) {
     const mine = plan.levels.filter((l) => isKey(l.map) && l.map.key === m.key)

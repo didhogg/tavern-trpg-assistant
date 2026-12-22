@@ -15,6 +15,16 @@ export interface JsonRead {
   problems: string[]
 }
 
+/** GeoJSON 自己写明的事实：有没有几何、写没写坐标系（crs）。没写 = 不知道：城市生成器、游戏地图的像素坐标也会落在经纬度的数值范围里，不拿数值大小猜。 */
+function geoFacts(value: unknown, geometries: unknown[]): { geometryFields?: []; frame?: string } {
+  const has = (g: unknown): boolean => isObj(g) && ((Array.isArray(g.coordinates) && g.coordinates.length > 0) || (Array.isArray(g.geometries) && g.geometries.some(has)))
+  if (!geometries.some(has)) return { geometryFields: [] }
+  const crs = (value as { crs?: { properties?: { name?: unknown } } }).crs?.properties?.name
+  if (typeof crs !== 'string') return {}
+  const epsg = /EPSG:[^:]*:?(\d+)$/i.exec(crs)
+  return { frame: /CRS:?84$/i.test(crs) ? 'EPSG:4326' : epsg ? `EPSG:${epsg[1]}` : crs }
+}
+
 export function readGeoJson(value: Record<string, unknown>): JsonRead {
   const features: unknown[] = value.type === 'FeatureCollection' ? (Array.isArray(value.features) ? value.features : [])
     : value.type === 'Feature' ? [value] : []
@@ -25,9 +35,9 @@ export function readGeoJson(value: Record<string, unknown>): JsonRead {
   const { features: _f, ...root } = value
   const items: CatalogItem[] = []
   if (value.type === 'FeatureCollection' || value.type === 'Feature') {
-    items.push({ key: 'features', name: 'features', kind: 'FeatureCollection', family: 'data', count: features.length, detail: { idSource: own ? 'id' : 'index', propertyKeys: [...keys] } })
+    items.push({ key: 'features', name: 'features', kind: 'FeatureCollection', family: 'data', count: features.length, detail: { idSource: own ? 'id' : 'index', propertyKeys: [...keys], ...geoFacts(value, features.map((f) => (f as { geometry?: unknown } | null)?.geometry)) } })
   } else {
-    items.push({ key: 'geometry', name: String(value.type), kind: String(value.type), family: 'data', count: 1, detail: {} })
+    items.push({ key: 'geometry', name: String(value.type), kind: String(value.type), family: 'data', count: 1, detail: geoFacts(value, [value]) })
   }
   const objects = new Map<string, Array<{ id: string | number; value: unknown }>>()
   objects.set(items[0]!.key, items[0]!.key === 'geometry' ? [{ id: '#0', value }] : features.map((f, i) => ({ id: own ? ids[i] as string | number : `#${i}`, value: f })))
@@ -219,6 +229,7 @@ export function tilesetUris(raw: Record<string, unknown>): string[] {
  *   作者的点串只在显示时补成闭合的面（GeoJSON 要求首尾相接），原件一个字不改；区块点数不够的不画、写进问题，但序号不顺延（不用过滤后的顺序改身份）。
  *   item.detail.pixelFrame = 这些坐标所在原图的宽高：画的时候要证明场景和原图是等比例、没有偏移，才换算（content/views.ts），证明不了就如实提示、不画。
  */
+const imageOf = (href: unknown): string | undefined => (isObj(href) ? [href.path, href.url].find((x): x is string => typeof x === 'string') : undefined)
 export function readFiveToolsMaps(raw: Record<string, unknown>): JsonRead {
   const items: CatalogItem[] = []
   const objects = new Map<string, Array<{ id: string | number; value: unknown }>>()
@@ -233,7 +244,7 @@ export function readFiveToolsMaps(raw: Record<string, unknown>): JsonRead {
         if (!isObj(img)) continue
         const key = authorMapKey(img as { id?: unknown; href?: unknown })
         if (!key) { problems.push(`第 ${String(chapter.ix)} 章第 ${n + 1} 张图既没有作者编号也没有图片引用，认不出是哪一张，没读`); continue }
-        const base = { libraryMap: key, corpus: String(entry.id), prop: entry.prop, source: entry.source, chapterIx: chapter.ix }
+        const base = { libraryMap: key, corpus: String(entry.id), corpusName: entry.name, prop: entry.prop, source: entry.source, chapterIx: chapter.ix, chapterName: chapter.name, image: imageOf(img.href) }
         const entryKey = `${String(entry.id)}/${key}/entry`
         items.push({ key: entryKey, name: String(img.title ?? key), kind: 'mapEntry', family: 'data', count: 1, detail: { ...base, imageType: img.imageType, visible: false, geometryFields: [] } })
         objects.set(entryKey, [{ id: '#entry', value: img }])

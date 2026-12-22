@@ -2,7 +2,7 @@
 //   依赖先由它自己的读取器（GDAL）建好缓存，工程图层指向它；筛选条件交 GDAL 执行，只取筛出的原编号（编号可靠才建关联）。
 import { breathe, checkedIds, entryFiles, fileOf, putObjects, type Builder } from '../build-core'
 import { closeDataset, openDataset, startGdal, toGeoJson, type Dataset } from '../readers/gdal'
-import { layerItem, planLayer, projectText, readProject } from '../readers/qgis'
+import { floorOf, layerItem, planLayer, projectText, readProject } from '../readers/qgis'
 import type { CatalogItem } from '../types'
 import { loadFile } from '../worker-files'
 
@@ -68,6 +68,8 @@ export const buildQgis: Builder = async (ctx, key, src) => {
         }
       }
       const item = layerItem(l, plan, count, extra, p.root.layerTree)
+      const floor = floorOf(p.root.layerTree, l.id)
+      if (floor) item.detail.parent = floor
       if (target) item.detail.target = target
       items.push(item)
       await breathe(ctx)
