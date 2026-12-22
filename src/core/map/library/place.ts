@@ -6,7 +6,7 @@ import { isObject } from '../../saves/state'
 import { foldersUsed } from '../atlas'
 import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
-import { rekeyLayerRefs, rekeyRefs, rekeySceneIds, type KeyPair } from '../feature-keys'
+import { notePairs, rekeyLayerRefs, rekeyRefs, rekeySceneIds, type KeyPair } from '../feature-keys'
 import { readRelLinks, remapRelLinks } from '../note-links'
 import { clonePlain, finishInstance, instanceOf, type PrefixPair } from './docs'
 import { planNotes, type NotePlan } from './note-batch'
@@ -68,7 +68,9 @@ export function placeCopies(items: readonly PlaceItem[], target: PlaceTarget, ex
     const add = (k: number): void => made[k]!.it.docs.layers.forEach((l, i) => { const old = String(l.id), nid = String(made[k]!.docs.layers[i]?.id ?? ''); if (nid && nid !== old) ids.set(old, nid) })
     made.forEach((_m, k) => { if (k !== n && made[k]!.it.docs.layers.every((l) => owners.get(String(l.id))!.length === 1)) add(k) })
     add(n) // 这份自己的图层最后加，同编号时以自己的为准
-    const keyed = rekeyRefs(ids.size ? rekeyLayerRefs(c.docs, ids) as BaseDocs : c.docs, scenePairs)
+    // 日志指日志的链接：同一篇在几张图里各成一份时，先认自己这份
+    const notes = [...made.filter((m) => m !== c), c].flatMap((m) => notePairs(m.it.docs, m.docs))
+    const keyed = rekeyRefs(ids.size ? rekeyLayerRefs(c.docs, ids) as BaseDocs : c.docs, [...scenePairs, ...notes])
     const rels = keyed.links?.rels.length ? { ...keyed, links: { notes: keyed.links.notes, rels: remapRelLinks(readRelLinks(keyed.links.rels), { scenes, layers: ids }) as unknown as Doc[] } } : keyed
     const scene = rekeySceneIds(rels.scene, scenes)
     return rels === c.docs && scene === rels.scene ? c : { it: c.it, docs: { ...rels, scene } as BaseDocs }

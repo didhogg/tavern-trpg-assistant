@@ -81,11 +81,16 @@ export function movedScenes(placed: ReadonlyArray<{ source: string; was: string;
   return new Map([...at].filter(([was, now]) => was !== now))
 }
 
+/** 正文里官方写法的链接：@UUID[Scene.编号…] 指地图，@UUID[JournalEntry.编号…] 指日志。只换这一批里有新编号的；指到包外的原文不动。 */
+const DOC_LINK = /@UUID\[(Scene|JournalEntry)\.([A-Za-z0-9]{16})(?=[.\]#])/g
+/** 一份内容整份换编号之后，日志旧编号 → 新编号（给正文里的日志链接用）。 */
+export const notePairs = (was: { notes: readonly Row[] }, now: { notes: readonly Row[] }): KeyPair[] => was.notes.map((n, i): KeyPair => [`note:${String(n._id)}`, `note:${String(now.notes[i]?._id)}`])
 /** 共用的遍历：fn(旧键) = 新键，不管的返回 undefined。 */
 function rekeyBy<T>(raw: T, fn: (key: string) => string | undefined): T {
   const re = (k: string): string => fn(k) ?? k
-  const str = (s: string): string => (s.includes('{@area ') ? s.replace(AREA_TAG, (all, text: string, key: string) => { const n = fn(key); return n === undefined ? all : `{@area ${text}|${n}}` }) : s)
+  const area = (s: string): string => (s.includes('{@area ') ? s.replace(AREA_TAG, (all, text: string, key: string) => { const n = fn(key); return n === undefined ? all : `{@area ${text}|${n}}` }) : s)
   const scene = (id: string): string => { const n = fn(`scene:${id}`); return n?.startsWith('scene:') ? n.slice(6) : id }
+  const str = (s: string): string => (s.includes('@UUID[') ? area(s).replace(DOC_LINK, (_all, kind: string, id: string) => `@UUID[${kind}.${kind === 'Scene' ? scene(id) : fn(`note:${id}`)?.replace(/^note:/, '') ?? id}`) : area(s))
   const region = (s: string): string => { const m = REGION_UUID.exec(s); return m ? `${m[1]}${scene(m[2]!)}${m[3]}` : s }
   const walk = (v: unknown, key?: string, up?: string): unknown => {
     if (typeof v === 'string') return key === 'destination' ? region(v) : str(v)

@@ -5,7 +5,7 @@
 import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
-import { rekeyRefs, rekeySceneIds, type KeyPair } from '../feature-keys'
+import { notePairs, rekeyRefs, rekeySceneIds, type KeyPair } from '../feature-keys'
 import { clonePlain, instantiateDocs } from './docs'
 import { uniqueName } from './place'
 
@@ -70,7 +70,8 @@ export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], 
     const atlas = typeof atlasOf === 'function' ? atlasOf(r.scene) : atlasOf // 给函数 = 每张图各自的地图集（按包里原来的地图集放入）
     const it = by.get(r.scene)!
     const map = baseOf.get(r.scene)!
-    const copy = rekeyRefs(instantiateDocs(clonePlain(it.docs) as BaseDocs, newId, { sceneId: map }), pairs)
+    const made = instantiateDocs(clonePlain(it.docs) as BaseDocs, newId, { sceneId: map })
+    const copy = rekeyRefs(made, [...pairs, ...notePairs(it.docs, made)])
     const docs = { ...copy, scene: rekeySceneIds(copy.scene, baseOf) }
     const { parent: _old, ...pf } = flagsOf(docs.scene)
     const flags = isObject(docs.scene.flags) ? docs.scene.flags : {}

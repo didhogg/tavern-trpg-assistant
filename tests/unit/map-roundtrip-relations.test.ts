@@ -100,6 +100,15 @@ describe('导出再导回', () => {
     expect(got.folders.map((f) => [f._id, f.name, f.folder])).toEqual([['g1', '第一层', 'shelfAtlas'], ['g2', '东翼', 'g1']])
     expect([...got.of]).toEqual([[A, 'g2'], [B, 'have2'], [C, 'have2']])
   })
+  it('日志正文里官方写法的地图链接跟着换；指到包外的原文不动', () => {
+    const src = block(), body = `<p>@UUID[Scene.${B}]{地窖} @UUID[Scene.${A}.Region.${id('r1')}]{门} @UUID[Scene.${id('outside')}]{别处} @UUID[JournalEntry.${id('note1')}.JournalEntryPage.${id('p1')}]{本页}</p>`
+    src.journal = [{ _id: id('note1'), name: '说明', pages: [{ _id: id('p1'), text: { content: body } }] }]
+    ;(src.scenes as Doc[])[0]!.notes = [{ _id: id('pin1'), entryId: id('note1'), pageId: id('p1') }]
+    land(sliceForExport(src, [A, B, C].map(pick), () => undefined, LIN).block, [A, B, C])
+    const note = (store as { journal: Array<{ _id: string; pages: Array<{ text: { content: string } }> }> }).journal[0]!, now = note.pages[0]!.text.content
+    expect(note._id).not.toBe(id('note1'))
+    expect(now).toBe(body.replace(B, String(named('地窖')._id)).replace(A, String(named('大厅')._id)).replace(id('note1'), note._id))
+  })
   it('同一张场景在两份文件里各有一份：各换各的编号，先放的那张自己的编号不动', () => {
     const placed = [{ source: 'one', was: A, now: A }, { source: 'all', was: A, now: C }, { source: 'all', was: B, now: B }]
     expect([...movedScenes(placed, 'one')]).toEqual([])
