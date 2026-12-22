@@ -88,8 +88,8 @@ const levelTitle = computed(() => {
   return map.levels.length > 1 ? `第 ${i + 1} 层 · ${lv.name}` : lv.name
 })
 const layerOf = (id: string): MapLayer | undefined => map.sceneLayers.find((l) => l.id === id)
-/** 搜索时 [全显][全隐][组头框] 只作用于筛出来的图层；灰禁（暂不画）的不算。 */
-const shownLayers = computed(() => layerRows.value.filter((v) => !v.row.blocked))
+/** 搜索时 [全显][全隐][组头框] 只作用于筛出来的图层。 */
+const shownLayers = layerRows
 const layerKeys = computed(() => shownLayers.value.map((v) => v.row.id))
 const groupState = computed<Tri>(() => {
   const t = shownLayers.value.map((v) => v.tri)
@@ -343,16 +343,15 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
                 <MoreMenu :label="`${r.name}：更多操作`" :items="tileMenu(r.id)" :testid="`map-feat-tile-menu-${r.id}`" @select="onTileMenu(r.id, $event)" />
               </div>
               <!-- 图层行 -->
-              <div v-else-if="r.kind === 'layer'" class="mn-feat__row mn-feat__v" :class="{ 'is-blocked': r.row.blocked, 'is-open': r.open }" :style="{ '--ind': r.ind }" :data-testid="`map-feat-row-${r.row.id}`">
+              <div v-else-if="r.kind === 'layer'" class="mn-feat__row mn-feat__v" :class="{ 'is-open': r.open }" :style="{ '--ind': r.ind }" :data-testid="`map-feat-row-${r.row.id}`">
                 <button class="mn-feat__fold" type="button" :aria-expanded="r.open" :aria-label="r.open ? `收起${r.row.name}` : `展开${r.row.name}`" :data-testid="`map-feat-fold-${r.row.id}`" @click="toggleOpen(r.row.id)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
                 <IssuePopover v-if="layerIssues(r.row).length" :title="r.row.name" :issues="layerIssues(r.row)" :test-id="`map-feat-issue-${r.row.id}`" :size="13" />
-                <input v-if="r.exclusive" class="mn-feat__radio" type="radio" :checked="r.tri === 'on' && !r.row.blocked" :disabled="r.row.blocked" :aria-label="`只显示${r.row.name}`" :data-testid="`map-feat-check-${r.row.id}`" @click.prevent="onLayerCheck(r)" />
-                <Checkbox v-else class="mn-feat__check" :model-value="r.tri === 'on' && !r.row.blocked" :indeterminate="r.tri === 'mixed'" :disabled="r.row.blocked" :label="r.row.name" :data-testid="`map-feat-check-${r.row.id}`" @update:model-value="onLayerCheck(r)" />
+                <input v-if="r.exclusive" class="mn-feat__radio" type="radio" :checked="r.tri === 'on'" :aria-label="`只显示${r.row.name}`" :data-testid="`map-feat-check-${r.row.id}`" @click.prevent="onLayerCheck(r)" />
+                <Checkbox v-else class="mn-feat__check" :model-value="r.tri === 'on'" :indeterminate="r.tri === 'mixed'" :label="r.row.name" :data-testid="`map-feat-check-${r.row.id}`" @update:model-value="onLayerCheck(r)" />
                 <button class="mn-feat__lbl" type="button" :title="r.row.name" :data-testid="`map-feat-label-${r.row.id}`" @click="toggleOpen(r.row.id)">
                   <Icon v-if="r.row.geom" :name="GEOM_ICON[r.row.geom]" :size="14" class="mn-feat__glyph" :style="{ color: r.row.color }" /><i v-else class="mn-feat__glyph" aria-hidden="true" /><span class="mn-feat__name">{{ r.row.name }}</span>
                 </button>
-                <span v-if="r.row.blocked" class="mn-feat__count">暂不画</span>
-                <span v-else-if="isPending(r.row.id)" class="mn-feat__count" :data-testid="`map-feat-pending-${r.row.id}`">{{ rb.run.busy ? '读取中…' : '待读取' }}</span>
+                <span v-if="isPending(r.row.id)" class="mn-feat__count" :data-testid="`map-feat-pending-${r.row.id}`">{{ rb.run.busy ? '读取中…' : '待读取' }}</span>
                 <span v-else-if="r.row.count !== null" class="mn-feat__count">{{ r.row.count }}</span>
                 <DropdownMenuRoot>
                   <DropdownMenuTrigger class="mn-iconbtn mn-feat__more-btn" :aria-label="`${r.row.name}：更多操作`" :data-testid="`map-feat-menu-${r.row.id}`"><Icon name="dots-three" :size="14" /></DropdownMenuTrigger>

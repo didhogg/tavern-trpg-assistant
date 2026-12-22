@@ -57,5 +57,5 @@ export const buildTiles: Builder = async (ctx, _key, src) => {
     raw = doc as Record<string, unknown>
   } else templates = expandSubdomains(loc.url, raw.subdomains)
   const { service, problems } = describeTiles(loc.protocol, raw, templates)
-  return { items: [{ key: 'tiles', name: 'tiles', kind: `${loc.protocol === 'tilejson' ? 'TileJSON' : service.scheme.toUpperCase()} 在线瓦片`, family: 'base', count: null, detail: { service } }], problems, root: loc.protocol === 'tilejson' ? raw : {} }
+  return { items: [{ key: 'tiles', name: 'tiles', kind: `${loc.protocol === 'tilejson' ? 'TileJSON' : service.scheme.toUpperCase()} 在线瓦片`, what: 'picture', count: null, detail: { service } }], problems, root: loc.protocol === 'tilejson' ? raw : {} }
 }

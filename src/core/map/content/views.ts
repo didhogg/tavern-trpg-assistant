@@ -6,6 +6,8 @@
 import type { Geometry } from 'geojson'
 import { usesShowItem } from './source-split'
 import { DOC_GEOMETRY } from './doc-geometry'
+import { declaredGeometry, homeOf } from './home'
+export { declaredGeometry } from './home'
 import { rowPoint, tableCoordsOf, type TableCoords } from './table-coords'
 import { clone, isObject, mergeDiff } from '../../saves/state'
 import { collectAssetHashes } from '../../files/assets'
@@ -67,13 +69,6 @@ function originalOf(l: MapLayer, scene: Doc | undefined): 'has' | 'none' | 'unkn
  * + 按编号单独取出的对象（pins：被修改过、挂了笔记 / 关联、被位置指着的；整层没读时也能找到、查到）。
  */
 export interface LoadedSource { key: string; items: CatalogItem[]; objects: ReadonlyMap<string, readonly SourceObject[]>; pins?: ReadonlyMap<string, readonly SourceObject[]>; root?: unknown; problems: string[] }
-
-/** 读取器报的结构里有没有几何：GDAL 报了几何字段 = 有 / 没有；别的读取器报不出 = null。 */
-export function declaredGeometry(it: CatalogItem): boolean | null {
-  if (Array.isArray(it.detail.geometryFields)) return it.detail.geometryFields.length > 0
-  if (it.kind === 'attributes') return false
-  return null
-}
 
 /** 名称字段：用户指定 → 原格式明确名称 → 作者显示字段 → 可靠的读取器建议；都没有 = 不定（显示原对象编号）。不改原属性和字段名。 */
 export function nameFieldOf(s: SourceDoc, item: CatalogItem, use?: string): string | undefined {
@@ -198,7 +193,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
   const out: MapLayer[] = []
   if (s.parent) return out // 工程引用的文件：图上只出工程自己的图层（指向这份文件的缓存），不重复出一份
   const edits = s.edits ?? {}
-  const items = [...loaded.items].filter((it) => it.family === 'data')
+  const items = [...loaded.items].filter((it) => it.what === 'thing' && homeOf(it))
     .map((it, i) => ({ it, i })).sort((a, b) => ((a.it.detail.treeOrder as number | undefined) ?? 1e9 + a.i) - ((b.it.detail.treeOrder as number | undefined) ?? 1e9 + b.i)).map((x) => x.it)
   for (const use of s.uses) {
     if (use.as !== 'data' || !use.scene) continue
@@ -236,11 +231,14 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         if (item.kind === 'mapRegions' && f.properties.name === undefined && typeof f.properties.area === 'string') f = { ...f, properties: { ...f.properties, name: f.properties.area } }
         // 原件坐标先换算成场景像素，再叠用户的修改：修改记的就是用户在地图上看到 / 拖出来的场景像素，读和写不再各换算一遍（1 倍 2 倍 4 倍的图都不会被重复缩放）
         f = { geometry: drawProblems.length ? null : placed(f.geometry, k, dx, dy), properties: f.properties }
+        // 作者自己的 note 字段是普通文字，插件的笔记挂接只认用户修改里的 note：两样分开放，不把作者的说明当笔记编号
+        const authorNote = f.properties.note
+        if (authorNote !== undefined) { const { note: _note, ...rest } = f.properties; f = { ...f, properties: rest } }
         if (e) { const c = clone(f) as unknown as Doc; mergeDiff(c, e); f = c as unknown as typeof f }
         if (f.geometry) geo = true
         const lv = typeof item.detail.levelField === 'string' && isObject(o.value) && Array.isArray(o.value[item.detail.levelField]) ? (o.value[item.detail.levelField] as unknown[]).filter((x): x is string => typeof x === 'string') : []
         const gm = typeof item.detail.hiddenField === 'string' && isObject(o.value) && o.value[item.detail.hiddenField] === true
-        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), ...(gm ? { gm: true as const } : {}), properties: f.properties, ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
+        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), ...(gm ? { gm: true as const } : {}), properties: f.properties, ...(authorNote !== undefined ? { authorNote } : {}), ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
       }
       const declared = declaredGeometry(item)
       const geometry: LayerMeta['geometry'] = declared === true || geo ? 'yes' : declared === false || (full && !geo) ? 'no' : 'unknown'

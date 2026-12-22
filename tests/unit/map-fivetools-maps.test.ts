@@ -160,7 +160,7 @@ describe('摆放：作者原样地图数据按完整身份（资料包 + 类型 
       batch: 'B', files: [], problems: [], fresh: [],
       states: [{ id: 'F', name: 'CoS.scenes.json', reader: 'fvtt', saved: { ok: true, missing: [] }, read: { ok: true }, items: [], problems: [] }, { id: 'M', name: 'CoS.maps.1.json', reader: '5etools-maps', saved: { ok: true, missing: [] }, read: { ok: true }, items: r.items, problems: [] }] as never,
       loaded: {
-        F: { key: 'k', items: [{ key: 'scenes', name: 'scenes', kind: 'Scene', family: 'data', count: maps.length, detail: {} }], objects: new Map(), problems: [] },
+        F: { key: 'k', items: [{ key: 'scenes', name: 'scenes', kind: 'Scene', what: 'structure', count: maps.length, detail: {} }], objects: new Map(), problems: [] },
         M: { key: 'k2', items: r.items, objects: new Map(), problems: [] },
       } as never,
       docs: [

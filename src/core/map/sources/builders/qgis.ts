@@ -2,8 +2,9 @@
 //   依赖先由它自己的读取器（GDAL）建好缓存，工程图层指向它；筛选条件交 GDAL 执行，只取筛出的原编号（编号可靠才建关联）。
 import { breathe, checkedIds, entryFiles, fileOf, putObjects, type Builder } from '../build-core'
 import { closeDataset, openDataset, startGdal, toGeoJson, type Dataset } from '../readers/gdal'
-import { floorOf, layerItem, planLayer, projectText, readProject } from '../readers/qgis'
+import { floorOf, TABLES_PART, layerItem, planLayer, projectText, readProject } from '../readers/qgis'
 import type { CatalogItem } from '../types'
+import { homeOf } from '../../content/home'
 import { loadFile } from '../worker-files'
 
 export const buildQgis: Builder = async (ctx, key, src) => {
@@ -24,6 +25,7 @@ export const buildQgis: Builder = async (ctx, key, src) => {
     }
     return opened.get(depId)!
   }
+  const floors = p.layers.some((l) => floorOf(p.root.layerTree, l.id))
   let n = 0
   try {
     for (const l of p.layers) {
@@ -68,8 +70,8 @@ export const buildQgis: Builder = async (ctx, key, src) => {
         }
       }
       const item = layerItem(l, plan, count, extra, p.root.layerTree)
-      const floor = floorOf(p.root.layerTree, l.id)
-      if (floor) item.detail.parent = floor
+      const part = homeOf(item) === 'table' ? (floors ? TABLES_PART : null) : floorOf(p.root.layerTree, l.id)
+      if (part) item.detail.parent = part
       if (target) item.detail.target = target
       items.push(item)
       await breathe(ctx)

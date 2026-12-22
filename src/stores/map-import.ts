@@ -189,7 +189,7 @@ export function useMapImport(d: Deps) {
     const imageOf = (id: string): ImageImport => p.levels.find((x) => x.source === id)!.image
     const isImage = (id: string): boolean => p.levels.some((x) => x.source === id)
     /** 瓦片 / 视频底图的子层编号（用途的子层设置 order 记的是这一项）。 */
-    const baseItem = (id: string): string => a.loaded[id]?.items.find((i) => i.family === 'base')?.key ?? 'tiles'
+    const baseItem = (id: string): string => a.loaded[id]?.items.find((i) => i.what === 'picture')?.key ?? 'tiles'
     /** 这一层的视频底图的画面尺寸（读元数据）。没有视频 / 读不出 = null。 */
     const videoOf = async (l: PlanLevel): Promise<{ width: number; height: number } | null> => {
       for (const id of l.bases ?? []) {
@@ -462,7 +462,7 @@ async function dataCanvas(svc: MapContentService, a: ImportAnalysis, data: reado
     const l = a.loaded[id]
     if (!l) continue
     for (const it of l.items) {
-      if (it.family !== 'data' || it.detail.target) continue // 工程图层：范围在它指向的依赖文件里（依赖也在 want 里）
+      if (it.what !== 'thing' || it.detail.target) continue // 工程图层：范围在它指向的依赖文件里（依赖也在 want 里）
       const crs = crsOf(it)
       const e = extentOf(it)
       if (e) { boxes.push({ box: e, ...(crs ? { crs } : {}), name: it.name }); continue }

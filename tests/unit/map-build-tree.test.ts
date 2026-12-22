@@ -70,12 +70,6 @@ describe('底图、数据、楼层', () => {
     const nodes = [data('a', { frame: 'x' }), data('b', { frame: 'x' }), data('c', { frame: 'y' }), data('d'), data('f')]
     expect(build(nodes, linkFrames(nodes)).maps.map((m) => m.name)).toEqual(['a', 'c', 'd', 'f'])
   })
-  it('写成笔记的表：不成图、不当数据，记下挂到哪张图', () => {
-    const p = build([base('图'), data('线'), data('表')], [rel('data', '线', '图', 'computed'), rel('note', '表', '线', 'computed')])
-    expect(p.maps).toHaveLength(1)
-    expect(p.puts.map((x) => x.source)).toEqual(['线'])
-    expect(p.notes).toEqual([{ source: '表', map: { key: p.maps[0]!.key }, to: e('线') }])
-  })
 })
 
 describe('读取器交的事实', () => {

@@ -20,7 +20,7 @@ import type { CatalogItem, OriginalFile } from '../../src/core/map/sources/types
 
 const H = (c: string) => c.repeat(64)
 const file = (path: string, c: string): OriginalFile => ({ hash: H(c), name: path.split('/').pop()!, path, size: 10, mime: 'application/octet-stream', asset: `trpg-asset/${H(c)}.${path.split('.').pop()}` })
-const item = (key: string, detail: Record<string, unknown> = {}, family: 'base' | 'data' = 'data'): CatalogItem => ({ key, name: key, kind: 'vector', family, count: 2, detail })
+const item = (key: string, detail: Record<string, unknown> = {}, what: CatalogItem['what'] = 'thing'): CatalogItem => ({ key, name: key, kind: 'vector', what, count: 2, detail })
 const feat = (id: string | number, props: Doc, coords: number[] = [10, 20]) => ({ type: 'Feature', id, geometry: { type: 'Point', coordinates: coords }, properties: props })
 function src(over: Partial<SourceDoc> = {}): SourceDoc {
   return { id: 'S-1', reader: 'gdal', entry: 'towns.gpkg', deps: [], open: {}, uses: [{ as: 'data', scene: 'SC1' }], view: {}, name: 'towns.gpkg', batch: 'B1', files: [file('towns.gpkg', 'a')], ...over }
@@ -344,7 +344,7 @@ describe('导入落地方案', () => {
       src({ id: 'N', reader: 'none', entry: 'z.xyz', files: [files[4]!], uses: [] }),
     ]
     const ok = (id: string, items: CatalogItem[]) => ({ id, name: id, reader: '', saved: { ok: true, missing: [] }, read: { ok: true as const }, items: items.map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
-    const img = loaded([{ ...item('image', { width: 100, height: 50 }, 'base'), kind: 'image/png' }], {})
+    const img = loaded([{ ...item('image', { width: 100, height: 50 }, 'picture'), kind: 'image/png' }], {})
     const a: ImportAnalysis = {
       batch: 'B1', files, docs, problems: [],
       states: [ok('IB', img.items), ok('IA', img.items), ok('Q', [item('lyr')]), ok('T', [item('t')]), { id: 'N', name: 'N', reader: 'none', saved: { ok: true, missing: [] }, read: { ok: false, reason: '没有读取器' }, items: [], problems: [] }],
@@ -364,7 +364,7 @@ describe('导入落地方案', () => {
     const d = { ...src({ id: 'S', reader: 'svg', entry: 'w.svg', files: [f], uses: [] }), name: 'w.svg' }
     const st = (items: CatalogItem[]) => ({ id: 'S', name: 'S', reader: 'svg', saved: { ok: true, missing: [] }, read: { ok: true as const }, items: items.map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
     const run = (attrs: Record<string, string>, gdal?: unknown) => {
-      const l = loaded([{ ...item('svg', { attrs, ...(gdal ? { gdal } : {}) }, 'base'), kind: 'image/svg+xml' }], {})
+      const l = loaded([{ ...item('svg', { attrs, ...(gdal ? { gdal } : {}) }, 'picture'), kind: 'image/svg+xml' }], {})
       return placementOf({ batch: 'B', files: [f], docs: [d], problems: [], states: [st(l.items)], loaded: { S: l }, vtt: {}, fresh: [] }).levels[0]!.image
     }
     const full = { width: '4000', height: '2000', 'data-map-west': '-180', 'data-map-south': '-90', 'data-map-east': '180', 'data-map-north': '90' }

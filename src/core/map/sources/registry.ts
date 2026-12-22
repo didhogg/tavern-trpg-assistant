@@ -30,7 +30,6 @@ export interface ReaderSpec {
   lib: string
   version: string
   cacheVersion: number
-  families: Array<'base' | 'data'>
   /** 在主线程能做的粗认（按文件名）；需要读内容才能认的交给后台线程（worker.ts claim）。 */
   label: string
   /**
@@ -70,47 +69,47 @@ const SVG_ROOT = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*
 /** 这条来源当底图时是哪一类（瓦片包、视频由读取器登记 baseAs；GDAL 读出的栅格影像 = raster）；不是底图 = null。 */
 export const baseKindOf = (reader: string): 'tiles' | 'video' | 'raster' | null => (READERS.find((r) => r.id === reader)?.baseAs ?? (reader === 'gdal' ? 'raster' : null))
 export const READERS: readonly ReaderSpec[] = [
-  { id: 'qgis', lib: 'fast-xml-parser（工程结构）+ GDAL（数据与筛选）', version: '5.12.1', cacheVersion: 4, families: ['base', 'data'], label: 'QGIS 工程', relate: 'project', detect: { test: (p) => ext(p.name, 'qgs', 'qgz') } },
+  { id: 'qgis', lib: 'fast-xml-parser（工程结构）+ GDAL（数据与筛选）', version: '5.12.1', cacheVersion: 5, label: 'QGIS 工程', relate: 'project', detect: { test: (p) => ext(p.name, 'qgs', 'qgz') } },
   // FVTT 场景 / 冒险：场景自己写明的底图图片归它当依赖（排在图片前面认）
-  { id: 'fvtt', lib: 'Foundry 文档原样 JSON（场景 / 日志 / 冒险）', version: '1', cacheVersion: 4, families: ['data'], label: 'FVTT 场景 / 日志 / 冒险', relate: 'scenes', detect: { test: async (p) => !isUvttName(p.name) && !!fvttKindOf(await p.json()) } },
+  { id: 'fvtt', lib: 'Foundry 文档原样 JSON（场景 / 日志 / 冒险）', version: '1', cacheVersion: 5, label: 'FVTT 场景 / 日志 / 冒险', relate: 'scenes', detect: { test: async (p) => !isUvttName(p.name) && !!fvttKindOf(await p.json()) } },
   // DND 5e 体系：作者 MapsUtil 的地图数据（区块多边形）。体系登记见 rules/system-modules.ts 的 dnd5e.mapSources.dataReaders
-  { id: '5etools-maps', lib: '作者 MapsUtil.getImageData 返回（gendata-maps.json 同格式，原样 JSON）', version: '1', cacheVersion: 2, families: ['data'], label: '5etools 地图数据', system: 'dnd5e', relate: 'entries', detect: { test: async (p) => isFiveToolsMaps(await p.json()) } },
-  { id: 'uvtt', lib: 'atlas-vtt（校验）', version: 'vendored', cacheVersion: 1, families: ['base', 'data'], label: 'Universal VTT', relate: 'document', detect: { test: (p) => isUvttName(p.name) } },
+  { id: '5etools-maps', lib: '作者 MapsUtil.getImageData 返回（gendata-maps.json 同格式，原样 JSON）', version: '1', cacheVersion: 3, label: '5etools 地图数据', system: 'dnd5e', relate: 'entries', detect: { test: async (p) => isFiveToolsMaps(await p.json()) } },
+  { id: 'uvtt', lib: 'atlas-vtt（校验）', version: 'vendored', cacheVersion: 2, label: 'Universal VTT', relate: 'document', detect: { test: (p) => isUvttName(p.name) } },
   // 瓦片目录：入口 = 目录自己的方向声明（tilemapresource.xml / 带 scheme 的 TileJSON 风格 JSON），整个 {z}/{x}/{y}.png 目录当它的依赖；没声明方向的目录不认（worker-claim 说明原因）
-  { id: 'tiledir', lib: 'XYZ / TMS 瓦片目录约定（TMS 规范 tilemapresource.xml、TileJSON 3.0.0 scheme）', version: '1', cacheVersion: 1, families: ['base'], baseAs: 'tiles', frame: 'earth', nameFrom: 'folder', label: '瓦片目录', fixedItems: ['tiles'], detect: { test: async (p) => {
+  { id: 'tiledir', lib: 'XYZ / TMS 瓦片目录约定（TMS 规范 tilemapresource.xml、TileJSON 3.0.0 scheme）', version: '1', cacheVersion: 2, baseAs: 'tiles', frame: 'earth', nameFrom: 'folder', label: '瓦片目录', fixedItems: ['tiles'], detect: { test: async (p) => {
     if (/\.xml$/i.test(p.name)) return !!describeDir(p.name, await p.text())
     if (!/\.json$/i.test(p.name)) return false
     return !!describeDir(p.name, '', await p.json())
   } } },
   // KML 与 KMZ 同一个读取核心（KMZ 是 zip，按 KMZ 规范找主文档）
-  { id: 'kml', lib: '@tmcw/togeojson 7.1.4（要素）+ @xmldom/xmldom 0.9.12 + 原 XML 树', version: '7.1.4', cacheVersion: 3, families: ['data'], label: 'KML / KMZ', frame: 'earth', fixedItems: ['placemarks'], detect: { test: async (p) => {
+  { id: 'kml', lib: '@tmcw/togeojson 7.1.4（要素）+ @xmldom/xmldom 0.9.12 + 原 XML 树', version: '7.1.4', cacheVersion: 4, label: 'KML / KMZ', frame: 'earth', fixedItems: ['placemarks'], detect: { test: async (p) => {
     if (ext(p.name, 'kml')) return /<kml[\s>]/.test(await p.text())
     if (!ext(p.name, 'kmz')) return false
     const z = await p.zip()
     const m = z ? kmzMain(z) : null
     return !!z && !!m && /<kml[\s>]/.test(new TextDecoder().decode(z[m]!.slice(0, 2048)))
   } } },
-  { id: 'geojson', lib: 'GeoJSON（RFC 7946，原样 JSON）', version: '1', cacheVersion: 2, families: ['data'], label: 'GeoJSON', fixedItems: ['features', 'geometry'], detect: { test: async (p) => isGeoJson(await p.json()) } },
-  { id: 'topojson', lib: 'TopoJSON（规范 1.0，原样 JSON；topojson-client 供显示时展开）', version: '1', cacheVersion: 1, families: ['data'], label: 'TopoJSON', detect: { test: async (p) => (await jsonOf(p))?.type === 'Topology' } },
-  { id: 'cityjson', lib: 'CityJSON（cityjson.org 规范，原样 JSON）', version: '1', cacheVersion: 1, families: ['base'], label: 'CityJSON', detect: { test: async (p) => (await jsonOf(p))?.type === 'CityJSON' } },
-  { id: 'tileset3d', lib: '3D Tiles（OGC 规范，tileset.json 原样）', version: '1', cacheVersion: 1, families: ['base'], label: '3D Tiles', fixedItems: ['tiles'], detect: { test: async (p) => { const r = await jsonOf(p); return hasAsset(r) && !!r?.root } } },
-  { id: 'gltf', lib: 'glTF-Transform', version: '4.5.1', cacheVersion: 1, families: ['base'], label: 'glTF / GLB', fixedItems: ['meshes', 'nodes'], detect: { test: async (p) => ascii(p.head, 0, 4) === 'glTF' || (ext(p.name, 'gltf') && hasAsset(await jsonOf(p))) } },
-  { id: 'pmtiles', lib: 'pmtiles', version: '4.5.0', cacheVersion: 2, families: ['base', 'data'], baseAs: 'tiles', frame: 'earth', label: 'PMTiles', fixedItems: ['tiles'], detect: { test: (p) => ascii(p.head, 0, 7) === 'PMTiles' } },
-  { id: 'flatgeobuf', lib: 'flatgeobuf', version: '4.6.1', cacheVersion: 1, families: ['data'], label: 'FlatGeobuf', fixedItems: ['features'], detect: { test: (p) => p.head[0] === 0x66 && p.head[1] === 0x67 && p.head[2] === 0x62 } },
-  { id: 'pdf', lib: 'pdf.js', version: '6.5.438', cacheVersion: 1, families: ['base'], label: 'PDF', fixedItems: ['pages', 'layers'], detect: { test: (p) => ascii(p.head, 0, 4) === '%PDF' } },
+  { id: 'geojson', lib: 'GeoJSON（RFC 7946，原样 JSON）', version: '1', cacheVersion: 3, label: 'GeoJSON', fixedItems: ['features', 'geometry'], detect: { test: async (p) => isGeoJson(await p.json()) } },
+  { id: 'topojson', lib: 'TopoJSON（规范 1.0，原样 JSON；topojson-client 供显示时展开）', version: '1', cacheVersion: 2, label: 'TopoJSON', detect: { test: async (p) => (await jsonOf(p))?.type === 'Topology' } },
+  { id: 'cityjson', lib: 'CityJSON（cityjson.org 规范，原样 JSON）', version: '1', cacheVersion: 2, label: 'CityJSON', detect: { test: async (p) => (await jsonOf(p))?.type === 'CityJSON' } },
+  { id: 'tileset3d', lib: '3D Tiles（OGC 规范，tileset.json 原样）', version: '1', cacheVersion: 2, label: '3D Tiles', fixedItems: ['tiles'], detect: { test: async (p) => { const r = await jsonOf(p); return hasAsset(r) && !!r?.root } } },
+  { id: 'gltf', lib: 'glTF-Transform', version: '4.5.1', cacheVersion: 2, label: 'glTF / GLB', fixedItems: ['meshes', 'nodes'], detect: { test: async (p) => ascii(p.head, 0, 4) === 'glTF' || (ext(p.name, 'gltf') && hasAsset(await jsonOf(p))) } },
+  { id: 'pmtiles', lib: 'pmtiles', version: '4.5.0', cacheVersion: 3, baseAs: 'tiles', frame: 'earth', label: 'PMTiles', fixedItems: ['tiles'], detect: { test: (p) => ascii(p.head, 0, 7) === 'PMTiles' } },
+  { id: 'flatgeobuf', lib: 'flatgeobuf', version: '4.6.1', cacheVersion: 2, label: 'FlatGeobuf', fixedItems: ['features'], detect: { test: (p) => p.head[0] === 0x66 && p.head[1] === 0x67 && p.head[2] === 0x62 } },
+  { id: 'pdf', lib: 'pdf.js', version: '6.5.438', cacheVersion: 2, label: 'PDF', fixedItems: ['pages', 'layers'], detect: { test: (p) => ascii(p.head, 0, 4) === '%PDF' } },
   // WebM / Matroska 的 EBML 头；MP4 / MOV 的 ftyp 盒
-  { id: 'video', lib: '浏览器视频元素', version: '1', cacheVersion: 1, families: ['base'], baseAs: 'video', label: '视频', fixedItems: ['video'], detect: { test: (p) => (p.head[0] === 0x1a && p.head[1] === 0x45 && p.head[2] === 0xdf && p.head[3] === 0xa3) || ascii(p.head, 4, 4) === 'ftyp' } },
+  { id: 'video', lib: '浏览器视频元素', version: '1', cacheVersion: 2, baseAs: 'video', label: '视频', fixedItems: ['video'], detect: { test: (p) => (p.head[0] === 0x1a && p.head[1] === 0x45 && p.head[2] === 0xdf && p.head[3] === 0xa3) || ascii(p.head, 4, 4) === 'ftyp' } },
   // 图片的配准旁件：图片连同同名主干的文件交 GDAL，GDAL 说用了哪些就是哪些
-  { id: 'image', lib: '浏览器图片解码 + GDAL（配准、像素原值）', version: '1', cacheVersion: 2, families: ['base'], label: '图片', fixedItems: ['image'], detect: { test: (p) => !!sniffImageMime(p.head), gdal: 'sidecars' } },
+  { id: 'image', lib: '浏览器图片解码 + GDAL（配准、像素原值）', version: '1', cacheVersion: 3, label: '图片', fixedItems: ['image'], detect: { test: (p) => !!sniffImageMime(p.head), gdal: 'sidecars' } },
   // PLY 有文件头；STL 二进制、OBJ 没有文件头标志，三维软件都按扩展名认
-  { id: 'mesh', lib: 'three（STL / OBJ / PLY 读取器）', version: '0.187.0', cacheVersion: 1, families: ['base'], label: '网格模型', fixedItems: ['meshes'], detect: { test: (p) => ascii(p.head, 0, 4) === 'ply\n' || ascii(p.head, 0, 5) === 'ply\r\n' || ext(p.name, 'stl', 'obj') } },
-  { id: 'svg', lib: 'fast-xml-parser（整份 SVG 文档）', version: '5.12.1', cacheVersion: 1, families: ['base'], label: 'SVG', fixedItems: ['svg'], detect: { test: async (p) => SVG_ROOT.test(await p.text()) } },
+  { id: 'mesh', lib: 'three（STL / OBJ / PLY 读取器）', version: '0.187.0', cacheVersion: 2, label: '网格模型', fixedItems: ['meshes'], detect: { test: (p) => ascii(p.head, 0, 4) === 'ply\n' || ascii(p.head, 0, 5) === 'ply\r\n' || ext(p.name, 'stl', 'obj') } },
+  { id: 'svg', lib: 'fast-xml-parser（整份 SVG 文档）', version: '5.12.1', cacheVersion: 2, label: 'SVG', fixedItems: ['svg'], detect: { test: async (p) => SVG_ROOT.test(await p.text()) } },
   // 在线瓦片服务：不是文件，不参与认文件；按位置的协议找到它（content/locations.ts serviceReader）
-  { id: 'tiles', lib: 'XYZ / TMS 瓦片约定 + TileJSON 3.0.0 服务描述', version: '1', cacheVersion: 1, families: ['base'], baseAs: 'tiles', frame: 'earth', label: '在线瓦片服务', fixedItems: ['tiles'], serves: ['xyz', 'tms', 'tilejson'] },
+  { id: 'tiles', lib: 'XYZ / TMS 瓦片约定 + TileJSON 3.0.0 服务描述', version: '1', cacheVersion: 2, baseAs: 'tiles', frame: 'earth', label: '在线瓦片服务', fixedItems: ['tiles'], serves: ['xyz', 'tms', 'tilejson'] },
   /** 谁都不认得的原件：照样保存成一条来源（原件随存档带走），没有读取器、不建缓存。 */
-  { id: 'none', lib: '（没有读取器）', version: '0', cacheVersion: 0, families: [], label: '没有读取器' },
+  { id: 'none', lib: '（没有读取器）', version: '0', cacheVersion: 0, label: '没有读取器' },
   // 剩下的交 GDAL：每个都试，用到文件多的先认（例如 .shp 连 .dbf / .prj 一起认走，不让 .dbf 单独成表）
-  { id: 'gdal', lib: GDAL_LIB, version: GDAL_VERSION, cacheVersion: 4, families: ['base', 'data'], label: 'GDAL', detect: { gdal: 'open' } },
+  { id: 'gdal', lib: GDAL_LIB, version: GDAL_VERSION, cacheVersion: 5, label: 'GDAL', detect: { gdal: 'open' } },
 ]
 
 export const readerSpec = (id: string): ReaderSpec => {

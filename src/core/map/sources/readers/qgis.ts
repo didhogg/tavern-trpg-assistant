@@ -128,6 +128,8 @@ export function treePlace(tree: QgisTreeNode | null, id: string): { group: strin
   return tree ? walk(tree, [], null) : null
 }
 
+/** 有楼层的工程里，没有几何的表自成一部分：跟着整张图走，不进任何一层楼。 */
+export const TABLES_PART = '属性表'
 /**
  * 图层属于哪一层楼：互斥组（mutually-exclusive="1"）的成员是「组」时，每个成员组 = 一层楼（取最外层的那个）。
  *   成员是单个图层的互斥组只是开关，不是楼层；不在任何楼层里 = null（每层都显示）。
@@ -162,13 +164,15 @@ export function layerItem(l: QgisProject['layers'][number], plan: LayerPlan, cou
   const field = authorNameField(l.node)
   const visible = treeVisible(tree, l.id)
   const place = treePlace(tree, l.id)
+  // 工程自己写明的几何类型：没有几何的 = 表
+  const geometry = attrsOf(l.node).geometry
   return {
     key: l.id,
     name: l.name,
     kind: `${l.type}:${l.provider}`,
-    family: l.type === 'raster' ? 'base' : 'data',
+    what: l.type === 'raster' ? 'picture' : 'thing',
     count,
-    detail: { type: l.type, provider: l.provider, datasource: l.datasource, file: plan.file, table: plan.table, filter: plan.filter, uri: plan.uri, raw: l.node, ...(field ? { naming: { field, by: 'author' } } : {}), ...(visible !== null ? { visible } : {}), ...(place ? { group: place.group, treeOrder: place.order, ...(place.exclusive !== null ? { exclusive: place.exclusive } : {}) } : {}) },
+    detail: { type: l.type, provider: l.provider, datasource: l.datasource, file: plan.file, table: plan.table, filter: plan.filter, uri: plan.uri, raw: l.node, ...(geometry === 'No geometry' ? { geometryFields: [] } : geometry && geometry !== 'Unknown geometry' ? { placed: true } : {}), ...(field ? { naming: { field, by: 'author' } } : {}), ...(visible !== null ? { visible } : {}), ...(place ? { group: place.group, treeOrder: place.order, ...(place.exclusive !== null ? { exclusive: place.exclusive } : {}) } : {}) },
     problems: [...plan.problems, ...extra],
   }
 }

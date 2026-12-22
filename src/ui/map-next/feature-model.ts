@@ -1,6 +1,6 @@
 // 左栏「要素」的纯计算（设计 D17 + M4 第 5 条判定口径）：分组按「对象从哪来」判定，不看文件格式。
 //   上组「VTT 战术要素」= 地图自带的场景对象（队伍位置、网格），没有 layer 记录；下组 = 本图当前层级的全部数据图层。
-import { drawState, type MapBase } from '../../core/map/base'
+import type { MapBase } from '../../core/map/base'
 import { FEATURE_STYLE_KEY, categoriesOf, featureCategory, featureName, readFeatureStyle, type MapLayer } from '../../core/map/layers'
 import { readPointIcon, type PointIcon } from '../../core/map/point-icon'
 import { effectiveIcon, type IconLevel } from '../../core/map/icon-resolve'
@@ -8,7 +8,7 @@ import { featureKey, hiddenKey, UNCATEGORIZED } from '../../core/map/layer-draw'
 import { groupTree, type GroupNode } from '../../core/map/layer-groups'
 
 export type Geom = 'point' | 'line' | 'area'
-export interface FeatureRow { id: string; name: string; geom: Geom | null; color: string; count: number | null; blocked: boolean }
+export interface FeatureRow { id: string; name: string; geom: Geom | null; color: string; count: number | null }
 
 const KIND_GEOM: Record<string, Geom> = { place: 'point', road: 'line', river: 'line', region: 'area', terrain: 'area' }
 /** 图层画出来是点 / 线 / 面：手画层按种类，其余看第一个有几何的对象。 */
@@ -23,9 +23,10 @@ export function geomOfLayer(l: Pick<MapLayer, 'kind' | 'features'>): Geom | null
   }
   return null
 }
-/** 一行：「暂不画」= 读取器说这层没有几何（栅格、纯属性表）。 */
-export function rowOf(l: MapLayer, color: string, base: MapBase): FeatureRow {
-  return { id: l.id, name: l.name, geom: geomOfLayer(l), color, count: l.count === undefined ? l.features.length : l.count, blocked: drawState(base, l).state === 'no-geometry' }
+/** 要素页只列点得到的：没有位置的表、画法还没做的（墙、灯…）在「文件与数据」里看，做好画法就自动出现。 */
+export const inFeatureList = (l: Pick<MapLayer, 'meta'>): boolean => l.meta?.geometry !== 'no'
+export function rowOf(l: MapLayer, color: string): FeatureRow {
+  return { id: l.id, name: l.name, geom: geomOfLayer(l), color, count: l.count === undefined ? l.features.length : l.count }
 }
 /** 要素行的图标：和工具栏 T2 点 / 线 / 面同一套图标（tool-draw 的 DRAW_KINDS）。 */
 export const GEOM_ICON: Record<Geom, string> = { point: 'map-pin', line: 'path', area: 'polygon' }
@@ -97,12 +98,13 @@ export function layerTri(l: Pick<MapLayer, 'id'>, cats: readonly CatRow[], hidde
  *   搜索：层名命中 = 留整层；分类名命中 = 留整类；要素名命中 = 自动展开所在层和分类。数据全量参与，不是只看渲染出来的。
  *   没有分类列的层直接列要素（两级）；有分类列的层，分类行下才是要素。
  */
-export function flatRows(layers: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
+export function flatRows(all: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
+  const layers = all.filter(inFeatureList)
   const searching = !!norm(ctx.q)
   const byId = new Map(layers.map((l) => [l.id, l]))
   /** 一层的行块（层行 + 展开的分类 / 要素）；搜索排除的层 = 空块。q 给空串 = 当没搜（分组名命中时留整组）。 */
   const block = (l: MapLayer, q: string, ind: number): FlatRow[] => {
-    const row = rowOf(l, ctx.colors.get(l.id) ?? '', ctx.base)
+    const row = rowOf(l, ctx.colors.get(l.id) ?? '')
     const cats = catRowsOf(l)
     const search = !!norm(q)
     const layerHit = nameHit(row.name, q)

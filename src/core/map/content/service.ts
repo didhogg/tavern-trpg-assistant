@@ -7,7 +7,7 @@ import { markRaw } from 'vue'
 import { readerClient, type ReaderClient } from '../sources/client'
 import { SourceAccess } from '../sources/access'
 import { batchOf, type SourceDoc } from '../sources/records'
-import type { CatalogItem, SourceObject } from '../sources/types'
+import type { CatalogItem, SourceObject, What } from '../sources/types'
 import { declaredGeometry, type LoadedSource } from './views'
 import { drawerOf } from './drawing'
 import { fetchBytes, type NetOptions } from './net'
@@ -40,7 +40,7 @@ export interface ItemState {
   key: string
   name: string
   kind: string
-  family: 'base' | 'data'
+  what: What
   count: number | null
   /** 已读取：读取器读出了这一项（目录里有）。 */
   read: boolean
@@ -182,7 +182,7 @@ export class MapContentService {
     try {
       const l = await this.open(s, all, opts)
       const items: ItemState[] = []
-      for (const it of l.items) items.push(itemState(it, it.family === 'data' && declaredGeometry(it) === null ? await this.page(l, it.key, 0, PEEK) : undefined))
+      for (const it of l.items) items.push(itemState(it, it.what === 'thing' && declaredGeometry(it) === null ? await this.page(l, it.key, 0, PEEK) : undefined))
       return { ...base, read: { ok: true }, items, problems: l.problems }
     } catch (error) {
       return { ...base, read: { ok: false, reason: error instanceof Error ? error.message : String(error) }, items: [], problems: [] }
@@ -290,7 +290,10 @@ const GEOMETRY_TYPES = new Set(['Point', 'MultiPoint', 'LineString', 'MultiLineS
 function itemState(it: CatalogItem, objects: readonly SourceObject[] | undefined): ItemState {
   const geo = declaredGeometry(it) ?? (objects ?? []).some((o) => { const v = o.value as { type?: unknown; geometry?: { type?: unknown } } | null; return v?.type === 'Feature' && GEOMETRY_TYPES.has(String(v.geometry?.type)) })
   const display: ItemState['display'] = drawerOf(it, geo) ? { ok: true }
-    : it.family === 'base' ? { ok: false, reason: '底图类内容：已保存、已读取，这一阶段的基础画法还不画它' }
+    : it.what === 'foreign' ? { ok: false, reason: '和地图无关，或者是三维模型、文档（现在只支持二维）' }
+    : it.what === 'article' ? { ok: false, reason: '文章，进笔记，不画在地图上' }
+    : it.what === 'structure' ? { ok: false, reason: '地图结构，看左栏地图' }
+    : it.what === 'picture' ? { ok: false, reason: '底图类内容：已保存、已读取，这一阶段的基础画法还不画它' }
     : { ok: false, reason: (it.count ?? objects?.length) ? '没有可画的几何（能查资料，不做空间计算）' : '没有对象' }
-  return { key: it.key, name: it.name, kind: it.kind, family: it.family, count: it.count, read: true, display, problems: it.problems ?? [] }
+  return { key: it.key, name: it.name, kind: it.kind, what: it.what, count: it.count, read: true, display, problems: it.problems ?? [] }
 }

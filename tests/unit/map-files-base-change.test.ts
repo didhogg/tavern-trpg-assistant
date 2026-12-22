@@ -14,7 +14,7 @@ import type { CatalogItem } from '../../src/core/map/sources/types'
 const f = (p: string) => ({ hash: p, name: p, path: p, size: 1, mime: 'x', asset: `a/${p}` })
 const src = (id: string, reader: string, level: string, as: 'base' | 'data' = 'base'): SourceDoc => ({ id, reader, entry: `${id}.x`, deps: [], open: {}, uses: [{ as, scene: 'M', level }], view: {}, name: `${id}.x`, batch: 'B', files: [f(id)] })
 const Z = (z: number, x0: number, x1: number, y0: number, y1: number) => { const a = tileBox({ z, x: x0, y: y0 }), b = tileBox({ z, x: x1, y: y1 }); return [a.west, b.south, b.east, a.north] as const }
-const pm = (min: number, max: number, b: readonly [number, number, number, number]): LoadedSource => ({ key: 'k', problems: [], objects: new Map(), items: [{ key: 'tiles', name: 'tiles', kind: 'PMTiles 瓦片类型 3', family: 'base', count: 1, detail: { header: { tileType: 3, minZoom: min, maxZoom: max, minLon: b[0], minLat: b[1], maxLon: b[2], maxLat: b[3] } } } as CatalogItem] })
+const pm = (min: number, max: number, b: readonly [number, number, number, number]): LoadedSource => ({ key: 'k', problems: [], objects: new Map(), items: [{ key: 'tiles', name: 'tiles', kind: 'PMTiles 瓦片类型 3', what: 'picture', count: 1, detail: { header: { tileType: 3, minZoom: min, maxZoom: max, minLon: b[0], minLat: b[1], maxLon: b[2], maxLat: b[3] } } } as CatalogItem] })
 const FLAGS = 'trpg-assistant'
 
 function setup(opts: { sources: SourceDoc[]; georef?: Record<string, unknown> | null; levels?: string[]; loaded?: Map<string, LoadedSource>; svc?: unknown }) {
@@ -91,7 +91,7 @@ describe('并入 / 改当底图：画布画不出的组合写入前拒绝，存�
 })
 
 // 一个 GeoPackage 里两张内容不同的栅格表：每一项带自己的尺寸、地理变换和打开选项（TABLE=表名）
-const rasterItem = (key: string, table: string, size: [number, number], gt: number[]): CatalogItem => ({ key, name: table, kind: 'raster', family: 'base', count: null, detail: { size, geoTransform: gt, coordinateSystem: { wkt: 'EPSG:3857' }, openOptions: [`TABLE=${table}`] } } as CatalogItem)
+const rasterItem = (key: string, table: string, size: [number, number], gt: number[]): CatalogItem => ({ key, name: table, kind: 'raster', what: 'picture', count: null, detail: { size, geoTransform: gt, coordinateSystem: { wkt: 'EPSG:3857' }, openOptions: [`TABLE=${table}`] } } as CatalogItem)
 const GPKG: LoadedSource = { key: 'g', problems: [], objects: new Map(), items: [rasterItem('raster', 'dem_a', [400, 300], [100, 10, 0, 500, 0, -10]), rasterItem('raster:dem_b', 'dem_b', [800, 200], [900, 5, 0, 700, 0, -5])] }
 const gpkgSource = (): SourceDoc => ({ ...src('G', 'gdal', 'L1'), name: 'toril.gpkg' })
 

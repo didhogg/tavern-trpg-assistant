@@ -56,7 +56,7 @@ describe('认领条件按格式自己的标志', () => {
 })
 
 describe('绘制能力单独登记', () => {
-  const item = (over: Partial<CatalogItem>): CatalogItem => ({ key: 'k', name: 'k', kind: 'x', family: 'base', count: null, detail: {}, ...over })
+  const item = (over: Partial<CatalogItem>): CatalogItem => ({ key: 'k', name: 'k', kind: 'x', what: 'picture', count: null, detail: {}, ...over })
   it('浏览器能显示的图片能当楼层底图；地理栅格（GDAL 按视野取块）能画但不是楼层底图图片；PDF / 3D 读得出但现在不画', () => {
     expect(drawerOf(item({ kind: 'image/png' }))?.levelBackground).toBe(true)
     expect(drawerOf(item({ kind: 'image/svg+xml' }))?.levelBackground).toBe(true)
@@ -71,8 +71,8 @@ describe('绘制能力单独登记', () => {
     expect(drawerOf(item({ key: 'video', kind: 'video/webm' }))?.id).toBe('video-element')
   })
   it('数据层有几何才画，没有几何照样保留（只是不画）', () => {
-    expect(drawerOf(item({ family: 'data', kind: 'FeatureCollection' }), true)?.id).toBe('vector')
-    expect(drawerOf(item({ family: 'data', kind: 'attributes' }), false)).toBeNull()
+    expect(drawerOf(item({ what: 'thing', kind: 'FeatureCollection' }), true)?.id).toBe('vector')
+    expect(drawerOf(item({ what: 'thing', kind: 'attributes' }), false)).toBeNull()
   })
   it('画法不引用读取器登记名', () => {
     for (const d of DRAWERS) expect(d.draws.toString()).not.toMatch(/reader/)

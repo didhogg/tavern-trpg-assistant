@@ -12,6 +12,7 @@ import { kindLabel, type MapLayer } from '../layers'
 import { legacyViews, sourceViews, sourceLayerId, type LoadedSource } from './views'
 import { DELETED, parseEditKey, settingOf, useKeyOf, type SourceDoc } from '../sources/records'
 import { noteRefs } from '../journal'
+import { homeOf } from './home'
 import { tileFactOf } from './facts'
 type SourceUse = SourceDoc['uses'][number]
 import { isObject } from '../../saves/state'
@@ -139,6 +140,9 @@ function sourceParts(s: SourceDoc, use: SourceUse, l: LoadedSource | undefined, 
     if (settingOf(s, it.key, uk).removed) continue
     const v = use.as === 'data' ? views.get(it.key) : undefined
     if (v) { out.push(partOfLayer(v)); continue }
+    // 结构在左栏地图、文章在笔记、无关的没有导入：不在「文件与数据」里再列一遍
+    const home = homeOf(it)
+    if (home !== 'canvas' && home !== 'feature' && home !== 'table') continue
     out.push({ key: `${s.id}/${it.key}`, name: it.name, layer: null, kind: it.kind, count: typeof it.count === 'number' ? it.count : null, loaded: l.objects.has(it.key) ? 'all' : l.pins?.get(it.key)?.length ? 'some' : 'none', geometry: 'unknown', problems: it.problems ?? [] })
   }
   return out
@@ -154,7 +158,7 @@ function sourceEntry(s: SourceDoc, use: SourceUse, inp: CatalogInput, base?: Cat
   if (s.files.length) ops.push('download')
   if (st.state === 'needs-build' || st.state === 'error') ops.push('rebuild')
   const tile = l ? tileFactOf(l.items) : undefined
-  const baseItem = l?.items.find((i) => i.family === 'base')?.key
+  const baseItem = l?.items.find((i) => i.what === 'picture')?.key
   const order = use.as === 'base' && baseItem ? settingOf(s, baseItem, useKeyOf(use)).order : undefined
   return {
     key: `source:${s.id}:${useKeyOf(use)}`, role: use.as === 'base' ? 'base' : 'data', name: s.name, format: s.reader,

@@ -35,7 +35,7 @@ const hasGeometry = (v: unknown): boolean => isObject(v) && isObject(v.geometry)
 /** 一份来源的事实（geometry 核对要读对象，所以是异步；只读目录能回答的不读）。 */
 export async function factOf(svc: Pick<MapContentService, 'withItem'>, st: SourceState, l: LoadedSource | undefined): Promise<ImportFact> {
   const items: CatalogItem[] = l?.items ?? []
-  const data = items.filter((i) => i.family === 'data')
+  const data = items.filter((i) => i.what === 'thing')
   const counts = data.map((i) => i.count)
   const count = data.length && counts.every((n): n is number => typeof n === 'number') ? counts.reduce((s, n) => s + n, 0) : null
   const declared = data.map(declaredGeometry)
@@ -84,7 +84,7 @@ export function finestUsableZoom(maxzoom: number, bounds: readonly [number, numb
   return z
 }
 function onlineTileFact(items: readonly CatalogItem[]): NonNullable<ImportFact['tile']> | undefined {
-  const sv = items.find((i) => i.family === 'base' && isObject(i.detail.service))?.detail.service as { minzoom?: number; maxzoom?: number; bounds?: [number, number, number, number]; protocol?: string } | undefined
+  const sv = items.find((i) => i.what === 'picture' && isObject(i.detail.service))?.detail.service as { minzoom?: number; maxzoom?: number; bounds?: [number, number, number, number]; protocol?: string } | undefined
   if (!sv || typeof sv.minzoom !== 'number' || typeof sv.maxzoom !== 'number') return undefined
   const max = finestUsableZoom(sv.maxzoom, sv.bounds)
   return { min: Math.min(sv.minzoom, max), max, format: `在线 ${String(sv.protocol ?? '').toUpperCase()}`, ...(sv.bounds ? { bounds: sv.bounds } : {}) }
@@ -92,7 +92,7 @@ function onlineTileFact(items: readonly CatalogItem[]): NonNullable<ImportFact['
 export function tileFactOf(items: readonly CatalogItem[]): NonNullable<ImportFact['tile']> | undefined {
   const online = onlineTileFact(items)
   if (online) return online
-  const it = items.find((i) => i.family === 'base' && isObject(i.detail.header) && typeof (i.detail.header as Record<string, unknown>).tileType === 'number')
+  const it = items.find((i) => i.what === 'picture' && isObject(i.detail.header) && typeof (i.detail.header as Record<string, unknown>).tileType === 'number')
   const h = it ? it.detail.header as { minZoom?: number; maxZoom?: number; tileType: number; minLon?: number; minLat?: number; maxLon?: number; maxLat?: number } : null
   if (!h || typeof h.minZoom !== 'number' || typeof h.maxZoom !== 'number') return undefined
   const box = [h.minLon, h.minLat, h.maxLon, h.maxLat].every((v) => typeof v === 'number') ? [h.minLon!, h.minLat!, h.maxLon!, h.maxLat!] as [number, number, number, number] : undefined

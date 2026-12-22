@@ -6,13 +6,11 @@ import { docId } from '../ids'
 import { probeVideo } from '../sources/client'
 import { sourceDoc, type SourceDoc } from '../sources/records'
 import type { OriginalFile, SourceLocation, SourceRecord } from '../sources/types'
-import type { Georef } from '../georef'
 import type { ImageImport } from '../image-file'
 import type { MapContentService, SourceState } from './service'
 import type { LoadedSource } from './views'
-import { drawerOf } from './drawing'
-import { READERS } from '../sources/registry'
-import { skipReasonOf } from './skip-reasons'
+import { sourceCan } from './home'
+export { georefFromGdal, svgSize } from './home'
 import { factOf, type ImportFact } from './facts'
 import { relationsOf } from './relate'
 import type { MapRelations } from './relations'
@@ -175,89 +173,26 @@ export interface Placement {
   failed: Array<{ source: string; reason: string }>
 }
 
-/** SVG 的尺寸（读取器把根元素属性原样记在 detail.attrs）：width / height 是数字或 px 就用；否则（百分比、没写）用 viewBox 的宽高；都没有 = 不知道尺寸。 */
-export function svgSize(attrs: unknown): { width: number; height: number } | null {
-  const a = (attrs && typeof attrs === 'object' ? attrs : {}) as Record<string, unknown>
-  const num = (v: unknown): number | undefined => { const m = typeof v === 'string' ? /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/.exec(v) : null; const n = m ? Number(m[1]) : typeof v === 'number' ? v : NaN; return Number.isFinite(n) && n > 0 ? n : undefined }
-  const vb = typeof a.viewBox === 'string' ? a.viewBox.trim().split(/[\s,]+/).map(Number) : []
-  const okVb = vb.length === 4 && vb.every(Number.isFinite) && vb[2]! > 0 && vb[3]! > 0
-  const width = num(a.width) ?? (okVb ? vb[2] : undefined), height = num(a.height) ?? (okVb ? vb[3] : undefined)
-  return width && height ? { width, height } : null
-}
-/** GDAL 的地理变换（[左上 x, 每像素 x, 旋转, 左上 y, 旋转, 每像素 y]，按像素格角）→ 插件的仿射配准（同 world file 写法）。 */
-export function georefFromGdal(gt: unknown, crs?: string): Georef | undefined {
-  if (!Array.isArray(gt) || gt.length !== 6 || !gt.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined
-  const [c, a, b, f, d, e] = gt as number[]
-  if (a === 1 && b === 0 && c === 0 && d === 0 && e === 1 && f === 0) return undefined // GDAL 没有配准时给的默认值
-  return { kind: 'affine', a: a!, b: b!, c: c!, d: d!, e: e!, f: f!, source: 'gdal', ...(crs ? { crs } : {}) }
-}
-
-const READER_OF = new Map(READERS.map((r) => [r.id, r]))
-/** 只有「底图」一族、又不是瓦片 / 视频底图的读取器 = 普通媒体（图片、SVG、PDF、模型…）：归属要看同批有没有明确的地图资料。 */
-const isMedia = (reader: string): boolean => { const r = READER_OF.get(reader); return !!r && r.families.length === 1 && r.families[0] === 'base' }
-
+/** 旧的分类（第 5a 步把调用处换成 home.ts 的 sourceCan 以后删）：只把 sourceCan 的结果排成几张清单。 */
 export function placementOf(a: ImportAnalysis): Placement {
   const p: Placement = { levels: [], bases: [], data: [], scenes: [], journal: [], limited: [], candidates: [], skipped: [], failed: [] }
-  const stateOf = new Map(a.states.map((s) => [s.id, s]))
-  const byName = [...a.docs].sort((x, y) => x.entry.localeCompare(y.entry, undefined, { numeric: true, sensitivity: 'base' }))
-  /** 带配准的图片：文件自己写明了它在地球上的位置（配准旁件 / 地理变换），算明确的地图资料，不算归属不明。 */
-  const georeferenced = new Set<string>()
-  const media = new Set<string>()
-  for (const d of byName) {
+  const media: string[] = []
+  let positioned = false
+  for (const d of [...a.docs].sort((x, y) => x.entry.localeCompare(y.entry, undefined, { numeric: true, sensitivity: 'base' }))) {
     if (d.parent) continue
-    const st = stateOf.get(d.id)
-    const l = a.loaded[d.id]
-    if (d.reader === NO_READER) { p.skipped.push({ source: d.id, reason: skipReasonOf(d.entry) }); continue }
-    if (!st?.read.ok || !l) { p.failed.push({ source: d.id, reason: st?.read.ok === false ? st.read.reason : '没有读出内容' }); continue }
-    // VTT 场景自带的地图图片随场景导入（场景按官方结构建图），不单独当一层底图
-    if (d.reader === 'uvtt') { p.scenes.push(d.id); continue }
-    if (d.reader === 'fvtt') {
-      const kinds = new Set(l.items.map((i) => i.kind))
-      if (kinds.has('Scene')) p.scenes.push(d.id)
-      if (kinds.has('JournalEntry')) p.journal.push(d.id)
-      if (!kinds.has('Scene') && !kinds.has('JournalEntry')) p.limited.push(d.id)
-      continue
-    }
-    const spec = READER_OF.get(d.reader)
-    // 一份来源可以同时有底图和数据（GeoPackage：栅格瓦片 + 矢量表 + 无几何表）：底图放底图用途，数据项另放数据用途，不因为先认出底图就丢掉其余
-    const alsoData = (): void => { if (st.items.some((i) => i.family === 'data')) p.data.push(d.id) }
-    if (spec?.baseAs) {
-      p.bases.push({ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), kind: spec.baseAs })
-      if (spec.baseAs === 'video') media.add(d.id)
-      alsoData()
-      continue
-    }
-    // 地理栅格（GeoTIFF 等 GDAL 才读得了的影像）：当这一层的底图用途（和瓦片、视频同一类），画布按视野向 GDAL 要块；有尺寸才放得下
-    const ras = d.reader === 'gdal' ? l.items.find((x) => x.kind === 'raster' && drawerOf(x)) : undefined
-    if (ras) {
-      const gi = ras.detail as { size?: number[]; geoTransform?: unknown; coordinateSystem?: { wkt?: string } }
-      if (gi.size?.[0] && gi.size?.[1]) {
-        p.bases.push({ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), kind: 'raster' })
-        if (georefFromGdal(gi.geoTransform, gi.coordinateSystem?.wkt) || d.deps.length) georeferenced.add(d.id); else media.add(d.id)
-        alsoData()
-        continue
-      }
-    }
-    const it = l.items.find((x) => drawerOf(x)?.levelBackground)
-    if (it) {
-      const det = (it.detail ?? {}) as { width?: number; height?: number; mime?: string; attrs?: unknown; gdal?: { size?: number[]; geoTransform?: unknown; coordinateSystem?: { wkt?: string } } }
-      const svg = it.kind === 'image/svg+xml' ? svgSize(det.attrs) : null
-      // 地理栅格（GDAL 读取器）：这一项的 detail 本身就是 gdalinfo；图片读取器的 gdalinfo 在 detail.gdal 里
-      const gd = det.gdal
-      const width = det.width ?? svg?.width ?? gd?.size?.[0], height = det.height ?? svg?.height ?? gd?.size?.[1]
-      const f = d.files.find((x) => x.path === d.entry)!
-      if (!width || !height) { p.limited.push(d.id); if (isMedia(d.reader)) media.add(d.id); continue }
-      const georef = georefFromGdal(gd?.geoTransform, gd?.coordinateSystem?.wkt)
-      p.levels.push({ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), image: { kind: 'image', name: d.name, width, height, src: f.asset, bytes: f.size, type: f.mime, ...(georef ? { georef } : {}) } })
-      if (georef || d.deps.length) georeferenced.add(d.id)
-      else media.add(d.id)
-      continue
-    }
-    if (st.items.some((i) => i.family === 'data')) p.data.push(d.id)
-    else { p.limited.push(d.id); if (isMedia(d.reader)) media.add(d.id) }
+    const can = sourceCan(a, d)
+    const name = d.name.replace(/\.[^.]+$/, '')
+    if (can.none?.as === 'skipped' || can.none?.as === 'failed') { p[can.none.as].push({ source: d.id, reason: can.none.reason }); continue }
+    if (can.none) p.limited.push(d.id)
+    if (can.scene) p.scenes.push(d.id)
+    if (can.article) p.journal.push(d.id)
+    if (can.image) p.levels.push({ source: d.id, name, image: can.image })
+    if (can.base) p.bases.push({ source: d.id, name, kind: can.base })
+    if (can.data) p.data.push(d.id)
+    if (can.media) media.push(d.id)
+    else if (can.image || can.base === 'raster') positioned = true
   }
   // 同批里有明确的地图资料 = 其余没有配准的普通媒体不知道属于哪张图 → 可选（默认不导入）。只有媒体、没有别的（直接选图片当底图）= 照旧一张一张放。
-  const anchored = p.data.length > 0 || p.scenes.length > 0 || p.bases.some((b) => b.kind === 'tiles') || georeferenced.size > 0
-  if (anchored) p.candidates = [...media]
+  if (p.data.length || p.scenes.length || p.bases.some((b) => b.kind === 'tiles') || positioned) p.candidates = media
   return p
 }

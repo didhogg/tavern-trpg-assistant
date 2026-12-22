@@ -23,9 +23,10 @@ interface Row { key: string; value: unknown; plain: boolean; ident: boolean; loc
 const rows = computed<Row[]>(() => {
   const h = hit.value
   if (!h) return []
-  return Object.entries(h.feature.properties)
+  const author = h.feature.authorNote
+  return Object.entries({ ...h.feature.properties, ...(author !== undefined ? { note: author } : {}) })
     .filter(([k]) => !k.startsWith('-=') && k !== FEATURE_STYLE_KEY && k !== FEATURE_FLAG && !(k.startsWith('_') && !IDENT.test(k)))
-    .map(([key, value]) => ({ key, value, plain: isPlain(value), ident: IDENT.test(key), locked: cellLocked(key), edited: edited.value.includes(key) }))
+    .map(([key, value]) => ({ key, value, plain: isPlain(value), ident: IDENT.test(key), locked: cellLocked(key), edited: edited.value.includes(key) && !(key === 'note' && author !== undefined) }))
 })
 const ro = computed(() => map.readOnly)
 const editing = ref<string | null>(null)

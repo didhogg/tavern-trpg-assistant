@@ -10,7 +10,7 @@ import { atlasFolder, readMap } from '../../src/core/map/data'
 
 const file = (path: string): OriginalFile => ({ hash: path, name: path, path, size: 1, mime: 'application/octet-stream', asset: `trpg-asset/${path}` })
 const doc = (id: string, reader: string, entry: string, over: Partial<SourceDoc> = {}): SourceDoc => ({ id, reader, entry, deps: [], open: {}, uses: [], view: {}, name: entry, batch: 'B', files: [file(entry)], ...over })
-const item = (key: string, kind: string, family: 'base' | 'data', detail: Record<string, unknown> = {}): CatalogItem => ({ key, name: key, kind, family, count: 1, detail })
+const item = (key: string, kind: string, what: CatalogItem['what'], detail: Record<string, unknown> = {}): CatalogItem => ({ key, name: key, kind, what, count: 1, detail })
 const loaded = (items: CatalogItem[]): LoadedSource => ({ key: 'k', items, objects: new Map(), problems: [] })
 
 function analysis(): ImportAnalysis {
@@ -20,10 +20,10 @@ function analysis(): ImportAnalysis {
     doc('Q', 'qgis', 'p.qgs', { deps: ['t.gpkg'] }), doc('T', 'gdal', 't.gpkg', { parent: 'Q' }), doc('N', 'none', 'z.xyz'),
     doc('U', 'uvtt', 'floor.dd2vtt'), doc('F', 'fvtt', 'adv.json'), doc('J', 'fvtt', 'notes.json'),
   ]
-  const img = loaded([item('image', 'image/png', 'base', { width: 100, height: 50 })])
+  const img = loaded([item('image', 'image/png', 'picture', { width: 100, height: 50 })])
   const L: Record<string, LoadedSource> = {
-    IA: img, IB: img, G: loaded([item('features', 'vector', 'data')]), Q: loaded([item('lyr', 'vector', 'data')]), T: loaded([item('t', 'vector', 'data')]),
-    U: loaded([item('image', 'image/png', 'base')]), F: loaded([item('scenes', 'Scene', 'data'), item('journal', 'JournalEntry', 'data')]), J: loaded([item('journal', 'JournalEntry', 'data')]),
+    IA: img, IB: img, G: loaded([item('features', 'vector', 'thing')]), Q: loaded([item('lyr', 'vector', 'thing')]), T: loaded([item('t', 'vector', 'thing')]),
+    U: loaded([item('image', 'image/png', 'picture')]), F: loaded([item('scenes', 'Scene', 'structure'), item('journal', 'JournalEntry', 'article')]), J: loaded([item('journal', 'JournalEntry', 'article')]),
   }
   const state = (d: SourceDoc) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: L[d.id] ? { ok: true as const } : { ok: false as const, reason: '没有读取器' }, items: (L[d.id]?.items ?? []).map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
   return {
@@ -126,8 +126,8 @@ describe('同层多份底图与随附资源', () => {
       doc('I1', 'image', 'sets/icons/a.png', n('a.png')), doc('I2', 'image', 'sets/icons/b.png', n('b.png')), doc('R', 'none', 'sets/说明.md', n('说明.md')),
     ]
     const L: Record<string, LoadedSource> = {
-      T1: loaded([item('tiles', 'PMTiles 瓦片类型 3', 'base')]), T2: loaded([item('tiles', 'PMTiles 瓦片类型 4', 'base')]), D: loaded([item('features', 'vector', 'data')]),
-      I1: loaded([item('image', 'image/png', 'base', { width: 20, height: 20 })]), I2: loaded([item('image', 'image/png', 'base', { width: 20, height: 20 })]),
+      T1: loaded([item('tiles', 'PMTiles 瓦片类型 3', 'picture')]), T2: loaded([item('tiles', 'PMTiles 瓦片类型 4', 'picture')]), D: loaded([item('features', 'vector', 'thing')]),
+      I1: loaded([item('image', 'image/png', 'picture', { width: 20, height: 20 })]), I2: loaded([item('image', 'image/png', 'picture', { width: 20, height: 20 })]),
     }
     const st = (d: SourceDoc) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: L[d.id] ? { ok: true as const } : { ok: false as const, reason: '没有读取器' }, items: (L[d.id]?.items ?? []).map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
     return { batch: 'B', files: docs.flatMap((d) => d.files), docs, states: docs.map(st), loaded: L, problems: [], fresh: [], vtt: {} }

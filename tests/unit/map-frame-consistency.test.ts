@@ -15,19 +15,19 @@ import { readMap } from '../../src/core/map/data'
 
 const file = (path: string): OriginalFile => ({ hash: path, name: path, path, size: 1, mime: 'application/octet-stream', asset: `trpg-asset/${path}` })
 const doc = (id: string, reader: string, entry: string): SourceDoc => ({ id, reader, entry, deps: [], open: {}, uses: [], view: {}, name: entry, batch: 'B', files: [file(entry)] })
-const item = (key: string, kind: string, family: 'base' | 'data', detail: Record<string, unknown> = {}): CatalogItem => ({ key, name: key, kind, family, count: 1, detail })
+const item = (key: string, kind: string, what: CatalogItem['what'], detail: Record<string, unknown> = {}): CatalogItem => ({ key, name: key, kind, what, count: 1, detail })
 const loaded = (items: CatalogItem[]): LoadedSource => ({ key: 'k', items, objects: new Map(), problems: [] })
 const Z = (z: number, x0: number, x1: number, y0: number, y1: number) => { const a = tileBox({ z, x: x0, y: y0 }), b = tileBox({ z, x: x1, y: y1 }); return [a.west, b.south, b.east, a.north] as [number, number, number, number] }
-const PM = (minZoom: number, maxZoom: number, bounds: [number, number, number, number]) => item('tiles', 'PMTiles 瓦片类型 3', 'base', { header: { tileType: 3, minZoom, maxZoom, minLon: bounds[0], minLat: bounds[1], maxLon: bounds[2], maxLat: bounds[3] } })
+const PM = (minZoom: number, maxZoom: number, bounds: [number, number, number, number]) => item('tiles', 'PMTiles 瓦片类型 3', 'picture', { header: { tileType: 3, minZoom, maxZoom, minLon: bounds[0], minLat: bounds[1], maxLon: bounds[2], maxLat: bounds[3] } })
 const PMS = { P1: PM(6, 10, Z(6, 32, 34, 30, 31)), P2: PM(11, 12, Z(12, 2048, 2187, 1932, 2047)) }
-const geo = (key: string) => item(key, 'vector', 'data', { geometryFields: [{ name: 'geometry', type: 'Point' }], extent: [0, 0, 12.3, 10.14], crs: 'EPSG:4326' })
+const geo = (key: string) => item(key, 'vector', 'thing', { geometryFields: [{ name: 'geometry', type: 'Point' }], extent: [0, 0, 12.3, 10.14], crs: 'EPSG:4326' })
 
 function analysis(withData: boolean): ImportAnalysis {
   const docs = [doc('P1', 'pmtiles', 'z6-10.pmtiles'), doc('P2', 'pmtiles', 'z11-12.pmtiles'), ...(withData ? ['places', 'streets', 'regions', 'groups', 'categories'].map((n) => doc(n, 'geojson', `${n}.geojson`)) : [])]
   const L: Record<string, LoadedSource> = { P1: loaded([PMS.P1]), P2: loaded([PMS.P2]), ...(withData ? Object.fromEntries(['places', 'streets', 'regions', 'groups', 'categories'].map((n) => [n, loaded([geo('features')])])) : {}) }
   const facts: Record<string, unknown> = {}
   for (const id of ['P1', 'P2']) { const h = (PMS[id as 'P1'].detail.header as { minZoom: number; maxZoom: number; minLon: number; minLat: number; maxLon: number; maxLat: number }); facts[id] = { count: null, drawn: null, geometry: 'unknown', draws: true, tile: { min: h.minZoom, max: h.maxZoom, format: 'JPEG', bounds: [h.minLon, h.minLat, h.maxLon, h.maxLat] }, missing: [], ...{} } }
-  const state = (d: SourceDoc) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: { ok: true as const }, items: (L[d.id]?.items ?? []).map((i) => ({ key: i.key, name: i.name, kind: i.kind, family: i.family, count: i.count, state: 'ready', problems: [], display: { ok: true } })) })
+  const state = (d: SourceDoc) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: { ok: true as const }, items: (L[d.id]?.items ?? []).map((i) => ({ key: i.key, name: i.name, kind: i.kind, what: i.what, count: i.count, state: 'ready', problems: [], display: { ok: true } })) })
   return { batch: 'B', files: docs.flatMap((d) => d.files), docs, states: docs.map(state), loaded: L, problems: [], fresh: [], facts, vtt: {} } as unknown as ImportAnalysis
 }
 const view = readMap({ folders: [], scenes: [] }).view

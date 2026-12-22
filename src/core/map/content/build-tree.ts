@@ -69,8 +69,6 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
   }
   const baseOwner = new Map<string, Ref>()
   const attached = new Set<string>()
-  /** 每一层最后放在哪张图上（写成笔记的表按它找地图）。 */
-  const where = new Map<string, Ref>()
   const newMap = (name: string, extra: Partial<PlanMap> = {}): Ref => {
     const k = key('map')
     plan.maps.push({ key: k, name, atlas: extra.atlas ?? atlasOf(), parent: target.mode === 'new' && target.parent ? { id: target.parent } : null, ...extra })
@@ -83,14 +81,15 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
   }
   /** 一层数据或底图放到一张图上。 */
   const place = (node: RelNode, map: Ref, level: Ref | null = null): void => {
-    attached.add(endKey(node.end)); where.set(endKey(node.end), map)
+    attached.add(endKey(node.end))
     if (node.seed?.level) {
       const lv = addLevel(node, map)
       if (node.seed.part) plan.puts.push({ source: node.end.source, as: 'data', map, level: lv, part: node.seed.part })
       return
     }
-    // 同一份来源的几项落在同一处 = 记一次
-    if (!plan.puts.some((p) => p.as === 'data' && p.source === node.end.source && !p.part && refKey(p.map) === refKey(map))) plan.puts.push({ source: node.end.source, as: 'data', map, level })
+    // 同一份来源的同一部分落在同一处 = 记一次
+    const part = node.seed?.part
+    if (!plan.puts.some((p) => p.as === 'data' && p.source === node.end.source && p.part === part && refKey(p.map) === refKey(map))) plan.puts.push({ source: node.end.source, as: 'data', map, level, ...(part ? { part } : {}) })
   }
   for (const node of nodes.filter((x) => x.role === 'map')) {
     const main = node.mainOf && node.seed?.player ? existing(node.mainOf) : null
@@ -122,10 +121,6 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
     }
   }
   for (const node of layers) if (node.seed?.notes) { attached.add(endKey(node.end)); plan.puts.push({ source: node.end.source, as: 'notes' }) }
-
-  // 写成笔记的表：不成图、不当数据，等地图都定了再挂
-  const written = sure.filter((x) => x.kind === 'note')
-  for (const x of written) attached.add(endKey(x.from))
 
   // ───── 剩下的：互相有关系的是一组 ─────
   const rest = layers.filter((x) => !attached.has(endKey(x.end)))
@@ -187,10 +182,6 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
     if (plan.maps.length === 1 && target.name.trim()) plan.maps[0]!.name = target.name.trim()
     // 一张图都不出（只有日志等）：不留空的新地图集
     if (!plan.maps.length) plan.atlases = []
-  }
-  for (const x of written) {
-    const map = mapOf.get(endKey(x.to)) ?? where.get(endKey(x.to)) ?? where.get(x.to.source)
-    if (map) (plan.notes ??= []).push({ source: x.from.source, ...(x.from.item !== undefined ? { item: x.from.item } : {}), map, to: x.to })
   }
   return plan
 }

@@ -1,7 +1,7 @@
 // 本身就是 JSON 的格式（P8-F F1）：GeoJSON（RFC 7946）、UVTT 一家（atlas-vtt 校验）。读法就是 JSON 本身，不另写解析。
 //   对象 = 原样的 JSON 片段；编号照格式自己的：GeoJSON 要素有 id 且不重复就用 id，否则用原顺序号「#序号」（原件不变，序号就稳）；
 //   UVTT 每个数组字段一项，对象编号 = 原数组下标。顶层其余字段原样进 root。
-import type { CatalogItem } from '../types'
+import type { CatalogItem, What } from '../types'
 import { parseUvtt } from '../../vendor/atlas-uvtt/parseUvtt'
 import { ADVENTURE_COLLECTIONS, fvttKindOf, isFvttScene, isObj } from '../formats'
 import { authorMapKey } from '../../../../library/map-identity'
@@ -35,14 +35,17 @@ export function readGeoJson(value: Record<string, unknown>): JsonRead {
   const { features: _f, ...root } = value
   const items: CatalogItem[] = []
   if (value.type === 'FeatureCollection' || value.type === 'Feature') {
-    items.push({ key: 'features', name: 'features', kind: 'FeatureCollection', family: 'data', count: features.length, detail: { idSource: own ? 'id' : 'index', propertyKeys: [...keys], ...geoFacts(value, features.map((f) => (f as { geometry?: unknown } | null)?.geometry)) } })
+    items.push({ key: 'features', name: 'features', kind: 'FeatureCollection', what: 'thing', count: features.length, detail: { idSource: own ? 'id' : 'index', propertyKeys: [...keys], ...geoFacts(value, features.map((f) => (f as { geometry?: unknown } | null)?.geometry)) } })
   } else {
-    items.push({ key: 'geometry', name: String(value.type), kind: String(value.type), family: 'data', count: 1, detail: geoFacts(value, [value]) })
+    items.push({ key: 'geometry', name: String(value.type), kind: String(value.type), what: 'thing', count: 1, detail: geoFacts(value, [value]) })
   }
   const objects = new Map<string, Array<{ id: string | number; value: unknown }>>()
   objects.set(items[0]!.key, items[0]!.key === 'geometry' ? [{ id: '#0', value }] : features.map((f, i) => ({ id: own ? ids[i] as string | number : `#${i}`, value: f })))
   return { items, objects, root: value.type === 'FeatureCollection' ? root : { type: value.type }, problems: [] }
 }
+
+/** UVTT 规范里带坐标的数组：墙线、物件墙线、门窗、灯。 */
+const UVTT_PLACED = new Set(['line_of_sight', 'objects_line_of_sight', 'portals', 'lights'])
 
 /** UVTT：顶层每个数组字段一项（line_of_sight、objects_line_of_sight、portals、lights…，有什么列什么）；内嵌图片 = 底图一项。 */
 export function readUvttJson(text: string): JsonRead {
@@ -55,10 +58,10 @@ export function readUvttJson(text: string): JsonRead {
   const root: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(value)) {
     if (k === 'image' && typeof v === 'string') {
-      items.push({ key: 'image', name: 'image', kind: checked.ok ? checked.map.image.type : 'image', family: 'base', count: null, detail: { base64Length: v.length, ...(checked.ok ? { origin: checked.map.origin, size: checked.map.size } : {}) } })
+      items.push({ key: 'image', name: 'image', kind: checked.ok ? checked.map.image.type : 'image', what: 'picture', count: null, detail: { base64Length: v.length, ...(checked.ok ? { origin: checked.map.origin, size: checked.map.size } : {}) } })
       root.image = '（内嵌图片，原件里原样保存）'
     } else if (Array.isArray(v)) {
-      items.push({ key: k, name: k, kind: 'array', family: 'data', count: v.length, detail: {} })
+      items.push({ key: k, name: k, kind: 'array', what: 'thing', count: v.length, detail: UVTT_PLACED.has(k) ? { placed: true } : {} })
       objects.set(k, v.map((x, i) => ({ id: String(i), value: x })))
     } else root[k] = v
   }
@@ -118,7 +121,13 @@ const SCENE_DRAWN: Record<string, string> = { tiles: 'scene-tiles' }
 const SCENE_OBJECT_NAMES: Record<string, string> = { drawings: '绘图', notes: '图钉' }
 const FVTT_DOC_COLLECTIONS: Record<string, { from: string; name: string }> = { drawings: { from: 'fvtt-drawing', name: 'text' } }
 
-function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], objects: JsonRead['objects']): void {
+/** 场景里带坐标的内嵌集合（官方 Scene 的 PlaceableObject 各类）；levels = 楼层；其余的和地图无关。 */
+const SCENE_THINGS = new Set(['notes', 'tiles', 'walls', 'lights', 'drawings', 'regions', 'tokens', 'sounds', 'templates'])
+const sceneWhat = (k: string): What => (SCENE_THINGS.has(k) ? 'thing' : k === 'levels' ? 'structure' : 'foreign')
+/** 冒险里的文档集合各是什么；没列的（角色、物品、宏、随机表…）和地图无关。 */
+const COLLECTION_WHAT: Record<string, What> = { scenes: 'structure', folders: 'structure', journal: 'article' }
+
+function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], objects: JsonRead['objects'], whatOf: (key: string) => What): void {
   for (const d of docs) {
     for (const [k, v] of Object.entries(d)) {
       if (!withIds(v) || !v.length) continue
@@ -126,7 +135,7 @@ function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], ob
       // 几何登记（FVTT 格式自己的）：图钉 notes 的位置在 x / y 两个字段里，坐标就是场景像素；和别的要素一样可以改名、移动、删除（改动记在这张图自己的来源修改里，原件不动）
       const geo = FVTT_POINT_COLLECTIONS[k]
       const dg = FVTT_DOC_COLLECTIONS[k]
-      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, family: 'data', count: v.length, detail: { parent: d._id, ...(geo || dg ? { group: ['场景物件'] } : {}), ...(SCENE_DRAWN[k] ? { drawnBy: SCENE_DRAWN[k] } : {}), ...((geo || dg) && SCENE_OBJECT_NAMES[k] ? { display: SCENE_OBJECT_NAMES[k] } : {}), ...(geo ? { pointFields: geo.fields, geometryFields: [{ name: geo.fields.join(','), type: 'Point' }], coords: 'pixel', levelField: 'levels', naming: { field: geo.name, by: 'format' }, iconPath: ['texture', 'src'] } : dg ? { geometryFrom: dg.from, geometryFields: [{ name: 'shape', type: 'Geometry' }], coords: 'pixel', levelField: 'levels', hiddenField: 'hidden', naming: { field: dg.name, by: 'format' } } : {}) } })
+      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, what: whatOf(k), count: v.length, detail: { parent: d._id, ...(whatOf(k) === 'thing' ? { placed: true } : {}), ...(geo || dg ? { group: ['场景物件'] } : {}), ...(SCENE_DRAWN[k] ? { drawnBy: SCENE_DRAWN[k] } : {}), ...((geo || dg) && SCENE_OBJECT_NAMES[k] ? { display: SCENE_OBJECT_NAMES[k] } : {}), ...(geo ? { pointFields: geo.fields, geometryFields: [{ name: geo.fields.join(','), type: 'Point' }], coords: 'pixel', levelField: 'levels', naming: { field: geo.name, by: 'format' }, iconPath: ['texture', 'src'] } : dg ? { geometryFrom: dg.from, geometryFields: [{ name: 'shape', type: 'Geometry' }], coords: 'pixel', levelField: 'levels', hiddenField: 'hidden', naming: { field: dg.name, by: 'format' } } : {}) } })
       objects.set(item, v.map((x) => ({ id: x._id, value: x })))
     }
   }
@@ -143,12 +152,12 @@ export function readFvtt(raw: unknown): JsonRead {
   const objects: JsonRead['objects'] = new Map()
   const naming = { field: 'name', by: 'format' }
   const collection = (key: string, docKind: string, docs: Array<Record<string, unknown>>): void => {
-    items.push({ key, name: key, kind: docKind, family: 'data', count: docs.length, detail: { naming } })
+    items.push({ key, name: key, kind: docKind, what: COLLECTION_WHAT[key] ?? 'foreign', count: docs.length, detail: { naming } })
     objects.set(key, docs.map((d) => ({ id: d._id as string, value: d })))
   }
   const list = (Array.isArray(raw) ? raw : [raw]) as Array<Record<string, unknown>>
-  if (kind === 'Scene') { collection('scenes', 'Scene', list); embedded(list, items, objects); return { items, objects, root: { documentName: 'Scene', ...(Array.isArray(raw) ? { list: true } : {}) }, problems: [] } }
-  if (kind === 'JournalEntry') { collection('journal', 'JournalEntry', list); embedded(list, items, objects); return { items, objects, root: { documentName: 'JournalEntry', ...(Array.isArray(raw) ? { list: true } : {}) }, problems: [] } }
+  if (kind === 'Scene') { collection('scenes', 'Scene', list); embedded(list, items, objects, sceneWhat); return { items, objects, root: { documentName: 'Scene', ...(Array.isArray(raw) ? { list: true } : {}) }, problems: [] } }
+  if (kind === 'JournalEntry') { collection('journal', 'JournalEntry', list); embedded(list, items, objects, () => 'article'); return { items, objects, root: { documentName: 'JournalEntry', ...(Array.isArray(raw) ? { list: true } : {}) }, problems: [] } }
   if (kind === 'Adventure') {
     const adv = raw as Record<string, unknown>
     const problems: string[] = []
@@ -158,7 +167,7 @@ export function readFvtt(raw: unknown): JsonRead {
         if (!withIds(v)) { problems.push(`冒险的「${k}」里有没 _id 的文档，这一项原样留在原件里、没有分项`); root[k] = { count: v.length }; continue }
         const docKind = { scenes: 'Scene', journal: 'JournalEntry', actors: 'Actor', items: 'Item', tables: 'RollTable', macros: 'Macro', cards: 'Cards', playlists: 'Playlist', combats: 'Combat', folders: 'Folder' }[k as (typeof ADVENTURE_COLLECTIONS)[number]]
         collection(k, docKind, v as Array<Record<string, unknown>>)
-        if (k === 'scenes' || k === 'journal') embedded(v as Array<Record<string, unknown>>, items, objects)
+        if (k === 'scenes' || k === 'journal') embedded(v as Array<Record<string, unknown>>, items, objects, k === 'scenes' ? sceneWhat : () => 'article')
       } else root[k] = v
     }
     return { items, objects, root, problems }
@@ -174,7 +183,7 @@ export function readTopoJson(raw: Record<string, unknown>): JsonRead {
     const geoms = obj.type === 'GeometryCollection' && Array.isArray(obj.geometries) ? obj.geometries as Array<Record<string, unknown>> : [obj]
     const ids = geoms.map((g) => g.id)
     const own = ids.every((id) => typeof id === 'string' || typeof id === 'number') && new Set(ids.map(String)).size === ids.length
-    items.push({ key: name, name, kind: String(obj.type), family: 'data', count: geoms.length, detail: { idSource: own ? 'id' : 'index' } })
+    items.push({ key: name, name, kind: String(obj.type), what: 'thing', count: geoms.length, detail: { idSource: own ? 'id' : 'index' } })
     objects.set(name, geoms.map((g, i) => ({ id: own ? g.id as string | number : `#${i}`, value: g })))
   }
   const { objects: _o, ...root } = raw
@@ -189,8 +198,8 @@ export function readCityJson(raw: Record<string, unknown>): JsonRead {
   objects.set('vertices', [{ id: 'all', value: vertices }])
   return {
     items: [
-      { key: 'CityObjects', name: 'CityObjects', kind: 'CityObjects', family: 'base', count: Object.keys(cos).length, detail: { types: [...new Set(Object.values(cos).map((c) => (c as { type?: string }).type))] } },
-      { key: 'vertices', name: 'vertices', kind: 'vertices', family: 'base', count: Array.isArray(vertices) ? vertices.length : null, detail: {} },
+      { key: 'CityObjects', name: 'CityObjects', kind: 'CityObjects', what: 'foreign', count: Object.keys(cos).length, detail: { types: [...new Set(Object.values(cos).map((c) => (c as { type?: string }).type))] } },
+      { key: 'vertices', name: 'vertices', kind: 'vertices', what: 'foreign', count: Array.isArray(vertices) ? vertices.length : null, detail: {} },
     ],
     objects, root: rest, problems: [],
   }
@@ -206,7 +215,7 @@ export function readTileset(raw: Record<string, unknown>): JsonRead {
   }
   if (isObj(raw.root)) walk(raw.root, '0')
   const { root: _r, ...rest } = raw
-  return { items: [{ key: 'tiles', name: 'tiles', kind: '3DTiles', family: 'base', count: tiles.length, detail: {} }], objects: new Map([['tiles', tiles]]), root: rest, problems: [] }
+  return { items: [{ key: 'tiles', name: 'tiles', kind: '3DTiles', what: 'foreign', count: tiles.length, detail: {} }], objects: new Map([['tiles', tiles]]), root: rest, problems: [] }
 }
 
 /** 3D Tiles 瓦片树里引用的内容地址（content.uri / contents[].uri，旧版 content.url），给认领时找依赖。 */
@@ -246,7 +255,7 @@ export function readFiveToolsMaps(raw: Record<string, unknown>): JsonRead {
         if (!key) { problems.push(`第 ${String(chapter.ix)} 章第 ${n + 1} 张图既没有作者编号也没有图片引用，认不出是哪一张，没读`); continue }
         const base = { libraryMap: key, corpus: String(entry.id), corpusName: entry.name, prop: entry.prop, source: entry.source, chapterIx: chapter.ix, chapterName: chapter.name, image: imageOf(img.href) }
         const entryKey = `${String(entry.id)}/${key}/entry`
-        items.push({ key: entryKey, name: String(img.title ?? key), kind: 'mapEntry', family: 'data', count: 1, detail: { ...base, imageType: img.imageType, visible: false, geometryFields: [] } })
+        items.push({ key: entryKey, name: String(img.title ?? key), kind: 'mapEntry', what: 'structure', count: 1, detail: { ...base, imageType: img.imageType, visible: false, geometryFields: [] } })
         objects.set(entryKey, [{ id: '#entry', value: img }])
         if (img.imageType !== 'map' || !Array.isArray(img.mapRegions) || !img.mapRegions.length) continue
         const regionKey = `${String(entry.id)}/${key}/mapRegions`
@@ -265,7 +274,7 @@ export function readFiveToolsMaps(raw: Record<string, unknown>): JsonRead {
         if (!feats.length) continue
         const width = typeof img.width === 'number' ? img.width : null, height = typeof img.height === 'number' ? img.height : null
         items.push({
-          key: regionKey, name: '区块', kind: 'mapRegions', family: 'data', count: feats.length,
+          key: regionKey, name: '区块', kind: 'mapRegions', what: 'thing', count: feats.length,
           detail: {
             ...base, idSource: 'index', geometryFields: [{ name: 'mapRegions', type: 'Polygon' }], naming: { field: 'name', by: 'format' }, coords: 'pixel',
             ...(width && height ? { pixelFrame: { width, height } } : {}), propertyKeys: ['area'],

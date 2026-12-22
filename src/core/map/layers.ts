@@ -151,6 +151,8 @@ export interface LayerOrigin {
 export interface LayerSpatial { nearby: boolean; chain: boolean; set?: { nearby?: boolean; chain?: boolean } }
 export interface MapFeature {
   id: string; geometry: Geometry | null; properties: Record<string, unknown>
+  /** 作者数据里自带的 note 字段原文（properties.note 是插件的笔记挂接，两回事）。 */
+  authorNote?: unknown
   /** 这个要素只属于这几个层级（FVTT 图钉的 levels）；没写 = 每层都有。 */
   levels?: string[]
   /** 作者标成隐藏 / 只给导演看的（FVTT 绘图的 hidden）：限知（玩家视角）下整个不出现，不进画布、搜索、附近。 */

@@ -146,6 +146,7 @@ export function useMapSources(d: Deps) {
     if (!e) return f
     const c = clone(f) as unknown as Record<string, unknown>
     mergeDiff(c, e)
+    if ('note' in f.properties) (c.properties as Record<string, unknown>).note = f.properties.note // 作者自己的 note 列照原文显示，不换成插件的笔记挂接
     return c as unknown as typeof f
   }
 

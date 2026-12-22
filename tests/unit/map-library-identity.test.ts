@@ -49,7 +49,7 @@ describe('只选玩家版：落点', () => {
   const analysis = (): ImportAnalysis => ({
     batch: 'B', files: [], problems: [], fresh: [],
     states: [{ id: 'F', name: 'HBTD.scenes.json', reader: 'fvtt', saved: { ok: true, missing: [] }, read: { ok: true }, items: [], problems: [] }],
-    loaded: { F: { key: 'k', items: [{ key: 'scenes', name: 'scenes', kind: 'Scene', family: 'data', count: 1, detail: {} }], objects: new Map(), problems: [] } },
+    loaded: { F: { key: 'k', items: [{ key: 'scenes', name: 'scenes', kind: 'Scene', what: 'structure', count: 1, detail: {} }], objects: new Map(), problems: [] } },
     docs: [{ id: 'F', reader: 'fvtt', entry: 'HBTD.scenes.json', deps: [], open: {}, uses: [], view: {}, name: 'HBTD.scenes.json', batch: 'B', files: [] }],
     vtt: { F: { scenes: [{ id: 'sp', name: 'Player Version', levels: [{ id: 'LP', name: '一层' }], playerOf: { set: 'S', prop: 'adventure', corpus: 'HBTD', map: '011' }, library: { set: 'S', prop: 'adventure', corpus: 'HBTD', map: 'href:p.webp' } }], journal: 0 } },
   })

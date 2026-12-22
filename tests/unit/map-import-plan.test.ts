@@ -9,7 +9,7 @@ import { atlasFolder, readMap } from '../../src/core/map/data'
 
 const file = (path: string): OriginalFile => ({ hash: path, name: path, path, size: 1, mime: 'application/octet-stream', asset: `trpg-asset/${path}` })
 const doc = (id: string, reader: string, entry: string, over: Partial<SourceDoc> = {}): SourceDoc => ({ id, reader, entry, deps: [], open: {}, uses: [], view: {}, name: entry, batch: 'B', files: [file(entry)], ...over })
-const item = (key: string, kind: string, family: 'base' | 'data', detail: Record<string, unknown> = {}): CatalogItem => ({ key, name: key, kind, family, count: 1, detail })
+const item = (key: string, kind: string, what: CatalogItem['what'], detail: Record<string, unknown> = {}): CatalogItem => ({ key, name: key, kind, what, count: 1, detail })
 const loaded = (items: CatalogItem[]): LoadedSource => ({ key: 'k', items, objects: new Map(), problems: [] })
 
 function analysis(): ImportAnalysis {
@@ -19,10 +19,10 @@ function analysis(): ImportAnalysis {
     doc('Q', 'qgis', 'p.qgs', { deps: ['t.gpkg'] }), doc('T', 'gdal', 't.gpkg', { parent: 'Q' }), doc('N', 'none', 'z.xyz'),
     doc('U', 'uvtt', 'floor.dd2vtt'), doc('F', 'fvtt', 'adv.json'), doc('J', 'fvtt', 'notes.json'),
   ]
-  const img = loaded([item('image', 'image/png', 'base', { width: 100, height: 50 })])
+  const img = loaded([item('image', 'image/png', 'picture', { width: 100, height: 50 })])
   const L: Record<string, LoadedSource> = {
-    IA: img, IB: img, G: loaded([item('features', 'vector', 'data')]), Q: loaded([item('lyr', 'vector', 'data')]), T: loaded([item('t', 'vector', 'data')]),
-    U: loaded([item('image', 'image/png', 'base')]), F: loaded([item('scenes', 'Scene', 'data'), item('journal', 'JournalEntry', 'data')]), J: loaded([item('journal', 'JournalEntry', 'data')]),
+    IA: img, IB: img, G: loaded([item('features', 'vector', 'thing')]), Q: loaded([item('lyr', 'vector', 'thing')]), T: loaded([item('t', 'vector', 'thing')]),
+    U: loaded([item('image', 'image/png', 'picture')]), F: loaded([item('scenes', 'Scene', 'structure'), item('journal', 'JournalEntry', 'article')]), J: loaded([item('journal', 'JournalEntry', 'article')]),
   }
   const state = (d: SourceDoc) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: L[d.id] ? { ok: true as const } : { ok: false as const, reason: '没有读取器' }, items: (L[d.id]?.items ?? []).map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
   return {
@@ -82,7 +82,7 @@ describe('准入：谁默认导入、谁默认不导入', () => {
     const a = analysis()
     // 没有配准的普通图片 + 一份视频 + 一份 PDF，和明确的地图资料（数据）放在同一批
     const docs = [...a.docs.filter((d) => ['G', 'N'].includes(d.id)), doc('P', 'image', 'preview.jpg'), doc('V', 'video', 'intro.mp4'), doc('PDF', 'pdf', 'handout.pdf'), ...extra]
-    const L = { ...a.loaded, P: loaded([item('image', 'image/jpeg', 'base', { width: 1200, height: 800 })]), V: loaded([item('video', 'video', 'base')]), PDF: loaded([item('pages', 'pdf', 'base')]) }
+    const L = { ...a.loaded, P: loaded([item('image', 'image/jpeg', 'picture', { width: 1200, height: 800 })]), V: loaded([item('video', 'video', 'picture')]), PDF: loaded([item('pages', 'pdf', 'foreign')]) }
     const st = (d: SourceDoc) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: L[d.id as keyof typeof L] ? { ok: true as const } : { ok: false as const, reason: '没有读取器' }, items: (L[d.id as keyof typeof L]?.items ?? []).map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
     return { ...a, docs, states: docs.map(st), loaded: L as ImportAnalysis['loaded'] }
   }
@@ -176,7 +176,7 @@ describe('同一层的底图按最终状态汇总：图片、瓦片、视频共�
     const a = analysis()
     const extra = [tiles('PM'), tiles('PN'), tiles('VD', 'video')]
     const L: Record<string, LoadedSource> = { ...a.loaded }
-    for (const d of extra) L[d.id] = loaded([item('tiles', 'tiles', 'base')])
+    for (const d of extra) L[d.id] = loaded([item('tiles', 'tiles', 'picture')])
     const st = (d: SourceDoc) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: { ok: true as const }, items: L[d.id]!.items.map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
     return { ...a, docs: [...a.docs, ...extra], states: [...a.states, ...extra.map(st)], loaded: L, files: [...a.files, ...extra.flatMap((d) => d.files)] }
   }
@@ -255,9 +255,9 @@ describe('玩家版（P8-2：作者 mapParent）', () => {
 describe('一份来源同时有底图和数据（GeoPackage：栅格瓦片 + 矢量表 + 无几何表）', () => {
   const mixed = (): ImportAnalysis => {
     const d = doc('GP', 'gdal', 'mix.gpkg')
-    const items = [item('raster', 'raster', 'base', { size: [1024, 512], geoTransform: [1000000, 100, 0, 5100000, 0, -100], coordinateSystem: { wkt: 'PROJCS["WGS 84 / Pseudo-Mercator"]' } }), item('places', 'vector', 'data'), item('notes', 'attributes', 'data')]
+    const items = [item('raster', 'raster', 'picture', { size: [1024, 512], geoTransform: [1000000, 100, 0, 5100000, 0, -100], coordinateSystem: { wkt: 'PROJCS["WGS 84 / Pseudo-Mercator"]' } }), item('places', 'vector', 'thing'), item('notes', 'attributes', 'thing')]
     const L = { GP: loaded(items) }
-    return { batch: 'B', files: d.files, docs: [d], states: [{ id: 'GP', name: d.name, reader: 'gdal', saved: { ok: true, missing: [] }, read: { ok: true as const }, items: items.map((i) => ({ key: i.key, family: i.family, count: 1, display: { ok: true }, problems: [] })) }] as never, loaded: L, problems: [], fresh: [], vtt: {} }
+    return { batch: 'B', files: d.files, docs: [d], states: [{ id: 'GP', name: d.name, reader: 'gdal', saved: { ok: true, missing: [] }, read: { ok: true as const }, items: items.map((i) => ({ key: i.key, what: i.what, count: 1, display: { ok: true }, problems: [] })) }] as never, loaded: L, problems: [], fresh: [], vtt: {} }
   }
   it('底图放底图用途，数据项另放数据用途，不因为先认出底图就丢掉其余', () => {
     const a = mixed()

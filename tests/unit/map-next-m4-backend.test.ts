@@ -231,12 +231,12 @@ describe('对象详情属性清单', () => {
     expect(rows.map((r) => r.key)).toEqual(['summary', 'pop', 'tags', 'x'])
     expect(rows.find((r) => r.key === 'tags')!.text).toBe('a、b')
   })
-  it('超过 120 字省略可展开；条数封顶 12', () => {
+  it('超过 120 字省略可展开；参数全部列出，不封顶', () => {
     const long = 'x'.repeat(130)
     const r = detailProps(layer, { properties: { desc: long } })[0]!
     expect(r.long).toBe(true); expect(r.short.length).toBe(121); expect(r.text).toBe(long)
     const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`k${i}`, i + 1]))
-    expect(detailProps(layer, { properties: many }).length).toBe(12)
+    expect(detailProps(layer, { properties: many }).length).toBe(20)
   })
 })
 

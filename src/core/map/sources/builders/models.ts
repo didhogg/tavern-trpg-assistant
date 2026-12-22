@@ -30,8 +30,8 @@ export const buildGltf: Builder = async (ctx, key, src) => {
   const asset = root.getAsset()
   return {
     items: [
-      { key: 'meshes', name: 'meshes', kind: 'glTF mesh', family: 'base', count: meshes.length, detail: {} },
-      { key: 'nodes', name: 'nodes', kind: 'glTF node', family: 'base', count: nodes.length, detail: {} },
+      { key: 'meshes', name: 'meshes', kind: 'glTF mesh', what: 'foreign', count: meshes.length, detail: {} },
+      { key: 'nodes', name: 'nodes', kind: 'glTF node', what: 'foreign', count: nodes.length, detail: {} },
     ],
     problems,
     root: { asset, scenes: root.listScenes().map((s) => ({ name: s.getName(), nodes: s.listChildren().map((c) => c.getName()) })), materials: root.listMaterials().map((m) => m.getName()), textures: root.listTextures().length, animations: root.listAnimations().length, extensionsUsed: root.listExtensionsUsed().map((e) => e.extensionName) },
@@ -56,7 +56,7 @@ export const buildMesh: Builder = async (ctx, key, src) => {
     return { id: i, value: { name: gr.name, attributes: Object.fromEntries(Object.entries(gr.geometry.attributes).map(([k, a]) => [k, { count: a.count, itemSize: a.itemSize }])), index: gr.geometry.index?.count ?? null, box: { min: b.min.toArray(), max: b.max.toArray() } } }
   })
   await putObjects(ctx, key, 'meshes', objs)
-  return { items: [{ key: 'meshes', name: 'meshes', kind: `${ext} mesh`, family: 'base', count: objs.length, detail: {} }], problems: [], root: {} }
+  return { items: [{ key: 'meshes', name: 'meshes', kind: `${ext} mesh`, what: 'foreign', count: objs.length, detail: {} }], problems: [], root: {} }
 }
 
 export const buildPmtiles: Builder = async (ctx, key, src) => {
@@ -67,7 +67,7 @@ export const buildPmtiles: Builder = async (ctx, key, src) => {
   const bytes = new Uint8Array(await entry.file.arrayBuffer())
   const h = await openPmtiles(bytes, src.entry)
   const metadata = await h.pm.getMetadata().catch((e: unknown) => ({ error: String(e) }))
-  return { items: [{ key: 'tiles', name: 'tiles', kind: `PMTiles 瓦片类型 ${h.header.tileType}`, family: 'base', count: h.header.numAddressedTiles, detail: { header: h.header, lazyTiles: true } }], problems: [], root: { metadata } }
+  return { items: [{ key: 'tiles', name: 'tiles', kind: `PMTiles 瓦片类型 ${h.header.tileType}`, what: 'picture', count: h.header.numAddressedTiles, detail: { header: h.header, lazyTiles: true } }], problems: [], root: { metadata } }
 }
 
 /** 瓦片目录：只读描述文件和依赖路径（瓦片一块都不读）；数量、缩放级别、范围都按目录里实际有的瓦片算，和 PMTiles 头同形状（facts / 框架 / 画布共用）。 */
@@ -83,7 +83,7 @@ export const buildTileDir: Builder = async (ctx, _key, src) => {
   const g = tileGroups(src.deps).find((x) => x.root === root)
   if (!g) throw new Error('描述文件旁没有 {z}/{x}/{y} 瓦片')
   const header = dirHeader(g.tiles, d.ok.scheme)
-  return { items: [{ key: 'tiles', name: 'tiles', kind: `${d.ok.scheme.toUpperCase()} 瓦片目录`, family: 'base', count: g.tiles.length, detail: { header, directory: { scheme: d.ok.scheme, by: d.ok.by, root } } }], problems: [], root: {} }
+  return { items: [{ key: 'tiles', name: 'tiles', kind: `${d.ok.scheme.toUpperCase()} 瓦片目录`, what: 'picture', count: g.tiles.length, detail: { header, directory: { scheme: d.ok.scheme, by: d.ok.by, root } } }], problems: [], root: {} }
 }
 
 export const buildFlatgeobuf: Builder = async (ctx, key, src) => {
@@ -94,5 +94,5 @@ export const buildFlatgeobuf: Builder = async (ctx, key, src) => {
   let i = 0
   for await (const f of deserialize(bytes, { headerMetaFn: (h: unknown) => { header = h } } as never)) feats.push({ id: `#${i++}`, value: f })
   await putObjects(ctx, key, 'features', feats)
-  return { items: [{ key: 'features', name: 'features', kind: 'FlatGeobuf', family: 'data', count: feats.length, detail: { header } }], problems: [], root: {} }
+  return { items: [{ key: 'features', name: 'features', kind: 'FlatGeobuf', what: 'thing', count: feats.length, detail: { header } }], problems: [], root: {} }
 }

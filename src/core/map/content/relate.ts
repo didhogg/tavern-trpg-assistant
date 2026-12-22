@@ -4,8 +4,9 @@ import { crsConverter } from '../crs'
 import { readerSpec } from '../sources/registry'
 import type { SourceDoc } from '../sources/records'
 import type { CatalogItem } from '../sources/types'
-import { crsOf, declaredGeometry } from './views'
-import { placementOf, type ImportAnalysis, type LibraryMapId, type Placement } from './import'
+import { crsOf } from './views'
+import { homeOf, sourceCan, type CanBe } from './home'
+import type { ImportAnalysis, LibraryMapId } from './import'
 import { linkFrames, type MapRelations, type Relation, type RelEnd, type RelNode } from './relations'
 
 type Doc = Record<string, unknown>
@@ -15,7 +16,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 /** 读一项的对象（分析时这一项可能还没读进来）。 */
 export type ReadItem = (source: string, item: string) => Promise<unknown[]>
-interface Ctx { a: ImportAnalysis; doc: SourceDoc; placed: Placement; items: CatalogItem[]; read: ReadItem; out: MapRelations }
+interface Ctx { a: ImportAnalysis; doc: SourceDoc; can: CanBe; items: CatalogItem[]; read: ReadItem; out: MapRelations }
 type Relater = (c: Ctx) => void | Promise<void>
 
 const stem = (name: string): string => name.replace(/\.[^.]+$/, '')
@@ -42,39 +43,25 @@ function frameOf(reader: string, items: readonly CatalogItem[]): string | undefi
 
 // ───────── 一份文件自己就是底图或数据 ─────────
 const fileRelater: Relater = (c) => {
-  const { doc, placed, items } = c
-  const id = doc.id
-  const extra = placed.candidates.includes(id)
-  let based = false
-  const level = placed.levels.find((l) => l.source === id)
-  if (level) {
-    based = true
-    const geo = level.image.georef
-    const positioned = !!geo || !!doc.deps.length
-    node(c, { end: { source: id }, role: 'layer', name: level.name, order: 0, seed: { level: { base: id } }, ...(geo?.crs ? { frame: frameOfCrs(geo.crs)! } : {}), alone: positioned ? 'own' : 'extra' })
+  const { doc, can, items } = c
+  const id = doc.id, name = stem(doc.name)
+  const layer = can.image ? { base: id } : can.base ? { bases: [id] } : null
+  if (layer) {
+    const frame = can.image ? frameOfCrs(can.image.georef?.crs) : can.base === 'video' ? undefined : frameOf(doc.reader, items.filter((i) => i.what === 'picture'))
+    node(c, { end: { source: id }, role: 'layer', name, order: can.image ? 0 : 1, seed: { level: layer }, ...(frame ? { frame } : {}), alone: can.media ? 'extra' : 'own' })
   }
-  const base = placed.bases.find((b) => b.source === id)
-  if (base) {
-    based = true
-    const frame = base.kind === 'video' ? undefined : frameOf(doc.reader, items.filter((i) => i.family === 'base'))
-    node(c, { end: { source: id }, role: 'layer', name: base.name, order: 1, seed: { level: { bases: [id] } }, ...(frame ? { frame } : {}), alone: base.kind === 'video' ? 'extra' : 'own' })
-  }
-  if (placed.data.includes(id)) {
-    const data = items.filter((i) => i.family === 'data')
-    const frame = frameOf(doc.reader, data)
-    // 一张表（没有位置的行）跟着唯一的那张图；有几何的自己能成图
-    const table = data.length > 0 && data.every((i) => declaredGeometry(i) === false)
-    const end: RelEnd = based ? { source: id, item: 'data' } : { source: id }
-    node(c, { end, role: 'layer', name: stem(doc.name), order: 2, ...(frame ? { frame } : {}), alone: table ? 'follow' : 'own' })
-    if (based) rel(c, 'data', end, { source: id }, '同一份文件里的底图和数据')
-  }
-  // 现在画不出的原件：不是媒体的跟着唯一的图；媒体只有在整批没有别的地图资料时才进
-  if (placed.limited.includes(id)) node(c, { end: { source: id }, role: 'layer', name: stem(doc.name), order: 3, ...(extra ? {} : { alone: 'follow' as const }) })
+  if (!can.data) return
+  const data = items.filter((i) => i.what === 'thing')
+  const frame = frameOf(doc.reader, data)
+  // 一张表（没有位置的行）跟着唯一的那张图；有几何的自己能成图
+  const end: RelEnd = layer ? { source: id, item: 'data' } : { source: id }
+  node(c, { end, role: 'layer', name, order: 2, ...(frame ? { frame } : {}), alone: data.every((i) => homeOf(i) === 'table') ? 'follow' : 'own' })
+  if (layer) rel(c, 'data', end, { source: id }, '同一份文件里的底图和数据')
 }
 
 // ───────── 一份文件一张图（图、墙、门、灯都在里面） ─────────
 const documentRelater: Relater = (c) => {
-  if (!c.placed.scenes.includes(c.doc.id)) return
+  if (!c.can.scene) return
   const id = c.doc.id
   const map: RelEnd = { source: id, item: 'map' }
   const base: RelEnd = { source: id, item: 'base' }
@@ -103,7 +90,7 @@ const libraryOf = (scene: Doc, map?: string): LibraryMapId | undefined => {
 const scenesRelater: Relater = async (c) => {
   const id = c.doc.id
   const vtt = c.a.vtt[id]
-  if (c.placed.journal.includes(id)) node(c, { end: { source: id, item: 'journal' }, role: 'layer', name: stem(c.doc.name), seed: { notes: true } })
+  if (c.can.article) node(c, { end: { source: id, item: 'journal' }, role: 'layer', name: stem(c.doc.name), seed: { notes: true } })
   if (!vtt?.scenes.length) return
   const raw = new Map(list(await c.read(id, 'scenes')).map((s) => [str(s._id), s]))
   const folders = c.items.some((i) => i.key === 'folders') ? list(await c.read(id, 'folders')).filter((f) => f.type === 'Scene') : []
@@ -144,9 +131,9 @@ const libraryKey = (l: LibraryMapId): string => `${l.set}|${l.prop}|${l.corpus.t
 
 const entriesRelater: Relater = (c) => {
   const id = c.doc.id
-  if (!c.placed.data.includes(id)) return
+  if (!c.can.data) return
   const pack = c.doc.location?.kind === 'library' ? c.doc.location.pack : null
-  const declared = c.items.filter((i) => i.family === 'data' && typeof i.detail.libraryMap === 'string')
+  const declared = c.items.filter((i) => typeof i.detail.libraryMap === 'string')
   // 整份只对着一张图（一张主图连它的玩家版）
   const mains = declared.filter((i) => i.detail.imageType !== 'mapPlayer')
   const keys = new Set((mains.length ? mains : declared).map((i) => (pack ? libraryKey({ set: pack, prop: str(i.detail.prop), corpus: str(i.detail.corpus), map: str(i.detail.libraryMap) }) : '')))
@@ -177,12 +164,13 @@ const entriesRelater: Relater = (c) => {
 // ───────── 工程（一个工程 = 一张图） ─────────
 const projectRelater: Relater = (c) => {
   const id = c.doc.id
-  if (!c.placed.data.includes(id)) return
+  if (!c.can.data) return
   const map: RelEnd = { source: id, item: 'map' }
   const root = (c.a.loaded[id]!.root ?? {}) as { title?: unknown; projectWkt?: unknown }
   const frame = frameOfCrs(str(root.projectWkt))
   node(c, { end: map, role: 'map', name: str(root.title).trim() || stem(c.doc.name), ...(frame ? { frame } : {}) })
-  const layers = c.items.filter((i) => Array.isArray(i.detail.group))
+  const tables = c.items.filter((i) => homeOf(i) === 'table')
+  const layers = c.items.filter((i) => Array.isArray(i.detail.group) && !tables.includes(i))
   // 楼层次序照工程图层树从上到下（不是图层在文件里的次序）
   const floors = [...new Set([...layers].sort((x, y) => Number(x.detail.treeOrder) - Number(y.detail.treeOrder)).map((i) => str(i.detail.parent)).filter(Boolean))]
   if (floors.length) {
@@ -193,6 +181,11 @@ const projectRelater: Relater = (c) => {
       rel(c, 'floor', end, map, '工程里互斥的分组')
     }
     for (const i of layers) if (!i.detail.parent) rel(c, 'shared', { source: id, item: i.key }, map, '在互斥分组外面，每层都显示')
+    // 没有几何的表：跟着整张图，不进楼层
+    for (const part of new Set(tables.map((i) => str(i.detail.parent)).filter(Boolean))) {
+      node(c, { end: { source: id, item: part }, role: 'layer', name: part, order: 2, seed: { part } })
+      rel(c, 'data', { source: id, item: part }, map, '工程里没有几何的表')
+    }
   } else {
     node(c, { end: { source: id }, role: 'layer', name: stem(c.doc.name), order: 2 })
     rel(c, 'data', { source: id }, map, '工程里的图层')
@@ -206,13 +199,13 @@ const LATE = new Set(['entries'])
 /** 整批的关系清单。 */
 export async function relationsOf(a: ImportAnalysis, read?: ReadItem): Promise<MapRelations> {
   const out: MapRelations = { nodes: [], relations: [] }
-  const placed = placementOf(a)
   const get: ReadItem = read ?? (async (source, item) => (a.loaded[source]?.objects.get(item) ?? []).map((o) => o.value))
   const kindOf = (d: SourceDoc): string => readerSpec(d.reader).relate ?? 'file'
   const byName = [...a.docs].filter((d) => !d.parent && a.loaded[d.id]).sort((x, y) => x.entry.localeCompare(y.entry, undefined, { numeric: true, sensitivity: 'base' }))
   for (const doc of [...byName.filter((d) => !LATE.has(kindOf(d))), ...byName.filter((d) => LATE.has(kindOf(d)))]) {
-    if (placed.failed.some((x) => x.source === doc.id) || placed.skipped.some((x) => x.source === doc.id)) continue
-    await RELATERS[kindOf(doc)]!({ a, doc, placed, items: a.loaded[doc.id]!.items, read: get, out })
+    const can = sourceCan(a, doc)
+    if (can.none) continue
+    await RELATERS[kindOf(doc)]!({ a, doc, can, items: a.loaded[doc.id]!.items, read: get, out })
   }
   // 书里写明的上下级（正文放在另一张图某个区块里）
   const maps = new Map(out.nodes.filter((n) => n.role === 'map' && n.library).map((n) => [libraryKey(n.library!), n]))

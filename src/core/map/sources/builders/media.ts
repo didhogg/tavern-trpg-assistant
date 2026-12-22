@@ -20,7 +20,7 @@ export const buildImage: Builder = async (ctx, _key, src) => {
   const ds = await openDataset(g, entry, siblings)
   if (ds) { try { detail.gdal = (await rasterCatalog(g, ds)).items[0]!.detail } finally { await closeDataset(g, ds) } }
   else problems.push('GDAL 打不开这张图，没有读到波段原值和配准')
-  return { items: [{ key: 'image', name: file.name, kind: file.type, family: 'base', count: null, detail }], problems, root: {} }
+  return { items: [{ key: 'image', name: file.name, kind: file.type, what: 'picture', count: null, detail }], problems, root: {} }
 }
 
 export const buildSvg: Builder = async (ctx, key, src) => {
@@ -28,7 +28,7 @@ export const buildSvg: Builder = async (ctx, key, src) => {
   const root = rootOf(tree)
   await putObjects(ctx, key, '#xml', [{ id: 'root', value: tree }])
   const attrs = root ? attrsOf(root) : {}
-  return { items: [{ key: 'svg', name: src.entry.split('/').pop() ?? 'svg', kind: 'image/svg+xml', family: 'base', count: null, detail: { attrs } }], problems: root ? [] : ['没有找到 SVG 根元素'], root: {} }
+  return { items: [{ key: 'svg', name: src.entry.split('/').pop() ?? 'svg', kind: 'image/svg+xml', what: 'picture', count: null, detail: { attrs } }], problems: root ? [] : ['没有找到 SVG 根元素'], root: {} }
 }
 
 export const buildPdf: Builder = async (ctx, key, src) => {
@@ -50,8 +50,8 @@ export const buildPdf: Builder = async (ctx, key, src) => {
     const meta = await doc.getMetadata().catch(() => null)
     return {
       items: [
-        { key: 'pages', name: 'pages', kind: 'PDF 页', family: 'base', count: doc.numPages, detail: {} },
-        ...(groups.length ? [{ key: 'layers', name: 'layers', kind: 'PDF 可选内容组', family: 'base' as const, count: groups.length, detail: {} }] : []),
+        { key: 'pages', name: 'pages', kind: 'PDF 页', what: 'foreign', count: doc.numPages, detail: {} },
+        ...(groups.length ? [{ key: 'layers', name: 'layers', kind: 'PDF 可选内容组', what: 'foreign' as const, count: groups.length, detail: {} }] : []),
       ],
       problems: ['PDF 里的地理配准（地理 PDF）这次读不出：gdal3.js 里的 GDAL PDF 驱动只能写不能读（isReadable = false），pdf.js 不解析配准'],
       root: { info: meta?.info ?? null },
@@ -63,7 +63,7 @@ export const buildVideo: Builder = async (ctx, _key, src) => {
   const f = fileOf(ctx, src.entry)
   const hint = ctx.hints?.[src.id]
   return {
-    items: [{ key: 'video', name: f.name, kind: f.mime, family: 'base', count: null, detail: { mime: f.mime, size: f.size, ...(hint ? { browser: hint } : {}) } }],
+    items: [{ key: 'video', name: f.name, kind: f.mime, what: 'picture', count: null, detail: { mime: f.mime, size: f.size, ...(hint ? { browser: hint } : {}) } }],
     problems: hint ? [] : ['尺寸 / 时长没读：要界面线程的浏览器视频元素读（这次请求没带）'],
     root: {},
   }

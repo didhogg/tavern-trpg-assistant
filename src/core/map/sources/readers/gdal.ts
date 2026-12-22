@@ -111,7 +111,7 @@ export async function vectorCatalog(g: Gdal, ds: Dataset): Promise<{ driver: str
     key: l.name,
     name: l.name,
     kind: l.geometryFields?.length ? 'vector' : 'attributes',
-    family: 'data',
+    what: 'thing',
     count: l.featureCount ?? null,
     detail: l as Record<string, unknown>,
   }))
@@ -122,7 +122,7 @@ export async function vectorCatalog(g: Gdal, ds: Dataset): Promise<{ driver: str
 /** 栅格数据集的目录：一项，gdalinfo 原样结构。 */
 export async function rasterCatalog(g: Gdal, ds: Dataset): Promise<{ driver: string; items: CatalogItem[] }> {
   const info = await g.gdalinfo(ds, []) as { driverShortName?: string; files?: string[] } & Record<string, unknown>
-  return { driver: info.driverShortName ?? '', items: [{ key: 'raster', name: ds.path.split('/').pop() ?? 'raster', kind: 'raster', family: 'base', count: null, detail: info }] }
+  return { driver: info.driverShortName ?? '', items: [{ key: 'raster', name: ds.path.split('/').pop() ?? 'raster', kind: 'raster', what: 'picture', count: null, detail: info }] }
 }
 
 /** 按窗口读栅格原值（gdal_translate 输出 ASCII 网格，原值不换算）。 */

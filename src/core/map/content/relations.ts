@@ -16,7 +16,6 @@ export type RelKind =
   | 'player'   // from 是 to 的玩家版
   | 'link'     // from 有通道去 to
   | 'depends'  // from 是 to 要用的图标、贴图、样式
-  | 'note'     // from 这张表写成笔记，挂到 to（对象或整张图）
   | 'shared'   // from 在 to 的每个楼层都显示
 export interface Relation {
   kind: RelKind; from: RelEnd; to: RelEnd

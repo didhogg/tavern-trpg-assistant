@@ -107,6 +107,12 @@ export interface SourceSet {
   sources: SourceRecord[]
 }
 
+/**
+ * 这一项是什么（只由读取器报，放到哪由 content/home.ts 定）：structure 地图结构（场景、文件夹、章节）；picture 画面；article 文章；
+ *   thing 东西（有没有位置另看）；foreign 和二维地图无关（角色、物品、宏、文档、三维模型）。
+ */
+export type What = 'structure' | 'picture' | 'article' | 'thing' | 'foreign'
+
 /** 读取器读出的一项内容（图层 / 表 / 栅格 / 场景物件组…），原样字段放 detail。 */
 export interface CatalogItem {
   /** 原子层编号（照格式自己的：gpkg 表名、QGIS 图层 id、UVTT 字段名…）。 */
@@ -114,7 +120,7 @@ export interface CatalogItem {
   name: string
   /** 读取器自己的种类说法（GDAL 的 vector / raster / attributes，QGIS 的图层类型…），不归并。 */
   kind: string
-  family: 'base' | 'data'
+  what: What
   /** 对象数；栅格等没有对象的为 null。 */
   count: number | null
   /** 读取器给出的原样结构（字段和类型、坐标系、地理变换、波段、原始节点…）。 */

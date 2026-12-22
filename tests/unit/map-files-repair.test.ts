@@ -13,7 +13,7 @@ import type { MapLayer } from '../../src/core/map/layers'
 const f = (p: string) => ({ hash: p, name: p, path: p, size: 1, mime: 'x', asset: `a/${p}` })
 const src = (id: string): SourceDoc => ({ id, reader: 'pmtiles', entry: `${id}.pmtiles`, deps: [], open: {}, uses: [{ as: 'base', scene: 'M', level: 'L1' }], view: {}, name: `${id}.pmtiles`, batch: 'B', files: [f(id)] })
 const Z = (z: number, x0: number, x1: number, y0: number, y1: number) => { const a = tileBox({ z, x: x0, y: y0 }), b = tileBox({ z, x: x1, y: y1 }); return [a.west, b.south, b.east, a.north] as const }
-const pm = (min: number, max: number, b: readonly [number, number, number, number]): LoadedSource => ({ key: 'k', problems: [], objects: new Map(), items: [{ key: 'tiles', name: 'tiles', kind: 'PMTiles 瓦片类型 3', family: 'base', count: 1, detail: { header: { tileType: 3, minZoom: min, maxZoom: max, minLon: b[0], minLat: b[1], maxLon: b[2], maxLat: b[3] } } } as CatalogItem] })
+const pm = (min: number, max: number, b: readonly [number, number, number, number]): LoadedSource => ({ key: 'k', problems: [], objects: new Map(), items: [{ key: 'tiles', name: 'tiles', kind: 'PMTiles 瓦片类型 3', what: 'picture', count: 1, detail: { header: { tileType: 3, minZoom: min, maxZoom: max, minLon: b[0], minLat: b[1], maxLon: b[2], maxLat: b[3] } } } as CatalogItem] })
 const BAD = { kind: 'affine', a: 0.003, b: 0, c: 0, d: 0, e: -0.003, f: 10.14, source: 'data-extent', crs: 'EPSG:4326' }
 
 function setup(opts: { georef?: Record<string, unknown>; layers?: Array<Partial<MapLayer>>; party?: boolean; failSet?: boolean } = {}) {

@@ -55,7 +55,7 @@ describe('整张图的内容目录', () => {
   const sOld: SourceDoc = { id: 'SO', reader: 'image', entry: 'old.png', deps: [], open: {}, uses: [{ as: 'base', scene: 'M', level: 'G' }], view: {}, name: 'old.png', batch: 'B0', files: [old] }
   const sData: SourceDoc = { id: 'SD', reader: 'geojson', entry: 'town.geojson', deps: [], open: {}, uses: [{ as: 'data', scene: 'M' }], view: {}, name: 'town.geojson', batch: 'B1', files: [gj] }
   const drawn = { id: 'D', scene: 'M', level: 'U', name: '我画的', kind: 'custom', data: pts(2), source: { kind: 'drawn', key: 'd' } }
-  const items: CatalogItem[] = [{ key: 'features', name: 'features', kind: 'vector', family: 'data', count: 5, detail: { geometryFields: [{}] } }]
+  const items: CatalogItem[] = [{ key: 'features', name: 'features', kind: 'vector', what: 'thing', count: 5, detail: { geometryFields: [{}] } }]
   const lsd: LoadedSource = { key: 'k', items, objects: new Map(), problems: [] }
 
   it('混合图：整张图共用的只列一次，每层只列挂在这层的；底图和它的来源记录合成一行；物件按场景实际集合计数', () => {

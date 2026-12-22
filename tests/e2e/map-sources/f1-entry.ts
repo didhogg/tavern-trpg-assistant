@@ -78,7 +78,7 @@ const api = {
     const acc = new SourceAccess(DB)
     const c = await acc.catalog(src, files)
     acc.close()
-    return c.ok ? { problems: c.value.catalog.problems, items: c.value.catalog.items.map((i) => ({ key: i.key, name: i.name, kind: i.kind, family: i.family, count: i.count, problems: i.problems, detail: reader === 'qgis' ? { ...i.detail, raw: undefined } : i.detail })), root: reader === 'qgis' ? undefined : c.value.catalog.root } : c
+    return c.ok ? { problems: c.value.catalog.problems, items: c.value.catalog.items.map((i) => ({ key: i.key, name: i.name, kind: i.kind, what: i.what, count: i.count, problems: i.problems, detail: reader === 'qgis' ? { ...i.detail, raw: undefined } : i.detail })), root: reader === 'qgis' ? undefined : c.value.catalog.root } : c
   },
   async raster(name: string, x: number, y: number, reader = 'gdal') {
     const { files, sources } = load<{ files: OriginalFile[]; sources: SourceRecord[] }>(name)

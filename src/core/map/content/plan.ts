@@ -11,7 +11,6 @@ import { libraryFlagHas } from '../../../library/map-identity'
 import { treeOf, type TreeNode } from '../tree'
 import { placementOf, type ImportAnalysis } from './import'
 import type { ImportFact } from './facts'
-import type { RelEnd } from './relations'
 
 /** 指向一个地图集 / 地图 / 层级：已有的真编号，或本计划里待建的临时编号。 */
 export type Ref = { id: string } | { key: string }
@@ -66,10 +65,8 @@ export type PlanPut =
  * 随附资源（图标目录、样式、配套图片…）：用户明确把这些原件交给某一份来源当依赖（它们才进那份来源的原件表，文件按哈希仍只存一份）。
  *   没有「按引用关系自动认领」：GeoJSON 这类没有依赖写法的格式，不扫描属性去猜哪些文件属于它。to / resources 都是这批里的来源编号。
  */
-/** 一张表写成一篇笔记，挂到 map 上（to = 挂到哪份数据的对象上；等于整张图时 = 那张图）。和地图同一批写入。 */
-export interface PlanNote { source: string; item?: string; map: Ref; to: RelEnd }
 export interface PlanAttach { to: string; resources: string[] }
-export interface ImportPlan { atlases: PlanAtlas[]; folders?: PlanFolder[]; maps: PlanMap[]; levels: PlanLevel[]; puts: PlanPut[]; attach?: PlanAttach[]; notes?: PlanNote[] }
+export interface ImportPlan { atlases: PlanAtlas[]; folders?: PlanFolder[]; maps: PlanMap[]; levels: PlanLevel[]; puts: PlanPut[]; attach?: PlanAttach[] }
 
 /** 几份文件名共同的开头（按 - _ 空格 . 分词）当地图名的建议；没有共同开头就用第一个。只是可改的默认名，不拿来判断它们是不是一套。 */
 export function commonName(names: readonly string[]): string {
@@ -142,7 +139,7 @@ export function autoPlan(a: ImportAnalysis, target: AutoTarget, view: MapView): 
   for (const id of p.data) {
     const doc = a.docs.find((x) => x.id === id)
     const pack = doc?.location?.kind === 'library' ? doc.location.pack : null
-    const items = (a.loaded[id]?.items ?? []).filter((i) => i.family === 'data')
+    const items = (a.loaded[id]?.items ?? []).filter((i) => i.what === 'thing' || i.what === 'structure')
     const declared = items.filter((i) => typeof i.detail.libraryMap === 'string')
     if (!declared.length) continue
     // 整份只对着一张图（一张主图连它的玩家版）：用资料包 + 类型 + 书编号 + 作者图身份对上这次新建的那张图（玩家版的身份指向主图：同一份条目里的主图）
@@ -351,7 +348,7 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView,
       continue
     }
     // 底图又有数据项的来源（GeoPackage：栅格 + 矢量表）：底图用途之外，数据项可以另挂数据用途
-    const dataToo = (a.loaded[d.id]?.items ?? []).some((i) => i.family === 'data')
+    const dataToo = (a.loaded[d.id]?.items ?? []).some((i) => i.what === 'thing')
     if (d.reader === 'fvtt' || d.reader === 'uvtt' || images.has(d.id) || (tileBases.has(d.id) && !dataToo)) { out.push(`${what}按格式要建成地图 / 层级，不能当数据挂`); continue }
     const m = isKey(put.map) ? pMaps.get(put.map.key) : scenes.get(put.map.id)
     if (!m) { out.push(`${what}要挂的地图不存在`); continue }
@@ -359,7 +356,6 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView,
     if (isKey(put.level)) { const l = pLevels.get(put.level.key); if (!l || refStr(l.map) !== refStr(put.map)) out.push(`${what}要挂的层级不属于那张图`) }
     else if (isKey(put.map) || !levelsOf(scenes.get(put.map.id)!).some((x) => x._id === (put.level as { id: string }).id)) out.push(`${what}要挂的层级不属于那张图`)
   }
-  for (const x of plan.notes ?? []) if (topSource(x.source, `「${name(x.source)}」`) && !(isKey(x.map) ? pMaps.has(x.map.key) : scenes.has(x.map.id))) out.push(`「${name(x.source)}」写成的笔记要挂的地图不存在`)
   // 待建的地图 / 层级不能是空的（导入不留空图、空层）
   for (const m of plan.maps) {
     const mine = plan.levels.filter((l) => isKey(l.map) && l.map.key === m.key)

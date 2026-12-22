@@ -6,7 +6,7 @@ import type { CatalogItem } from '../sources/types'
 export interface DrawSpec {
   id: string
   label: string
-  family: 'base' | 'data'
+  what: 'picture' | 'thing'
   /** 能不能当一层楼的底图（导入放置按这个把它放成层级）。 */
   levelBackground?: boolean
   /** geometry = 这一项有没有可画的几何（读取器报的结构 / 看过的对象；报不出 = null）。 */
@@ -17,17 +17,17 @@ export interface DrawSpec {
 const BROWSER_IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'])
 
 export const DRAWERS: readonly DrawSpec[] = [
-  { id: 'level-image', label: '楼层底图图片（浏览器显示）', family: 'base', levelBackground: true, draws: (it) => BROWSER_IMAGES.has(it.kind) },
+  { id: 'level-image', label: '楼层底图图片（浏览器显示）', what: 'picture', levelBackground: true, draws: (it) => BROWSER_IMAGES.has(it.kind) },
   // 地理栅格（GeoTIFF 等浏览器放不了的栅格）：画布按视野向 GDAL 要一块一块的像素再上色（ui/map-next/raster-layer.ts），原值不改
-  { id: 'raster-gdal', label: '地理栅格（GDAL 按视野取块）', family: 'base', draws: (it) => it.kind === 'raster' },
+  { id: 'raster-gdal', label: '地理栅格（GDAL 按视野取块）', what: 'picture', draws: (it) => it.kind === 'raster' },
   // 栅格瓦片（PMTiles / 瓦片目录 / 在线瓦片服务，画布 ui/map-next/tile-layers.ts、online-tile-layer.ts）：瓦片头写明是栅格编码（PNG / JPEG / WebP / AVIF）或是在线服务；矢量瓦片（MVT）还不画
-  { id: 'tile-layers', label: '栅格瓦片（按级别取块）', family: 'base', draws: (it) => { const h = it.detail.header as { tileType?: unknown } | undefined; return (typeof h?.tileType === 'number' && h.tileType >= 2 && h.tileType <= 5) || (!!it.detail.service && typeof it.detail.service === 'object') } },
+  { id: 'tile-layers', label: '栅格瓦片（按级别取块）', what: 'picture', draws: (it) => { const h = it.detail.header as { tileType?: unknown } | undefined; return (typeof h?.tileType === 'number' && h.tileType >= 2 && h.tileType <= 5) || (!!it.detail.service && typeof it.detail.service === 'object') } },
   // 视频底图（画布 ui/map-next 视频叠加）：浏览器自己能播的
-  { id: 'video-element', label: '视频底图（浏览器视频元素）', family: 'base', draws: (it) => it.key === 'video' && /^video\//.test(it.kind) },
-  { id: 'vector', label: '点线面要素（Leaflet 矢量）', family: 'data', draws: (_it, geometry) => geometry === true },
+  { id: 'video-element', label: '视频底图（浏览器视频元素）', what: 'picture', draws: (it) => it.key === 'video' && /^video\//.test(it.kind) },
+  { id: 'vector', label: '点线面要素（Leaflet 矢量）', what: 'thing', draws: (_it, geometry) => geometry === true },
 ]
 
 /** 这一项现在由哪种画法画；画不了 = null。 */
 export function drawerOf(item: CatalogItem, geometry: boolean | null = null): DrawSpec | null {
-  return DRAWERS.find((d) => d.family === item.family && d.draws(item, geometry)) ?? null
+  return DRAWERS.find((d) => d.what === item.what && d.draws(item, geometry)) ?? null
 }

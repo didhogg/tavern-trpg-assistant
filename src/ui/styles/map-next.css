@@ -498,7 +498,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-feat__item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .mn-feat__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; }
 .mn-feat__empty, .mn-feat__more { margin: 0; padding: 4px var(--sp-3) 6px 70px; font-size: var(--fs-xs); color: var(--text3); }
-.mn-feat__row.is-blocked .mn-feat__name { color: var(--text3); }
 .mn-feat__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-feat__glyph { flex: none; width: 14px; height: 14px; display: inline-block; }
 .mn-feat__count { flex: none; font-size: 11px; color: var(--text3); }

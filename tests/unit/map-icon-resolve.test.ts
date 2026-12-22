@@ -241,7 +241,7 @@ describe('图层设置：候选列、样例、统计；列设置写在这层的�
     const s = { ...doc, uses: [{ as: 'data' as const, scene: 'sc', view: { placemarks: { category: 'tychType', icon: '' } } }] }
     const loaded: LoadedSource = {
       key: 'k', problems: [], root: { pack: [{ name: 'icons/a.webp', size: 1 }, { name: 'doc.kml', size: 2 }] },
-      items: [{ key: 'placemarks', name: 'placemarks', kind: 'KML Placemark', family: 'data', count: 1, detail: { iconStyles: { a: { href: 'icons/a.webp', pack: 'icons/a.webp' } } } }],
+      items: [{ key: 'placemarks', name: 'placemarks', kind: 'KML Placemark', what: 'thing', count: 1, detail: { iconStyles: { a: { href: 'icons/a.webp', pack: 'icons/a.webp' } } } }],
       objects: new Map([['placemarks', [{ item: 'placemarks', id: '1', value: { type: 'Feature', geometry: { type: 'Point', coordinates: [1, 2] }, properties: { styleUrl: '#a', tychType: 'Tavern' } } }]]]),
     }
     const [v] = sourceViews({ ...s, entry: 'doc.kmz', files: [{ ...s.files[0]!, path: 'doc.kmz', asset: asset('7', 'kmz') }] }, loaded, ['placemarks'])

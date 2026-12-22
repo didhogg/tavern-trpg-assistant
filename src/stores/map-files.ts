@@ -224,7 +224,7 @@ export function useMapFiles(d: Deps) {
       const loaded = a.loaded[top[0]!.id]
       const newItems: NewItem[] = []
       const editedItems = new Set(Object.keys(old.edits ?? {}).map((k) => { try { return (JSON.parse(k) as string[])[0]! } catch { return '' } }))
-      for (const it of loaded?.items.filter((x) => x.family === 'data') ?? []) {
+      for (const it of loaded?.items.filter((x) => x.what === 'thing') ?? []) {
         let objects: Array<{ id: string; name: string }> = []
         if (editedItems.has(it.key) && loaded && d.svc()) {
           const l = await d.svc()!.withItem(loaded, it.key)
@@ -234,7 +234,7 @@ export function useMapFiles(d: Deps) {
         newItems.push({ key: it.key, kind: it.kind, size: editedItems.has(it.key) || it.kind === 'raster' ? await sizeSig(loaded, it) : null, objects })
       }
       const oldItems: OldItem[] = []
-      for (const it of (oldLoaded?.items ?? []).filter((x) => x.family === 'data')) oldItems.push({ key: it.key, kind: it.kind, size: editedItems.has(it.key) || it.kind === 'raster' ? await sizeSig(oldLoaded, it) : null })
+      for (const it of (oldLoaded?.items ?? []).filter((x) => x.what === 'thing')) oldItems.push({ key: it.key, kind: it.kind, size: editedItems.has(it.key) || it.kind === 'raster' ? await sizeSig(oldLoaded, it) : null })
       const names: Record<string, string> = {}
       for (const k of Object.keys(old.edits ?? {})) {
         try {
@@ -425,7 +425,7 @@ export function useMapFiles(d: Deps) {
 
   // ───────── 同一层的几份瓦片 / 视频底图（5B0，设计 §4.3 / §4.4）：重叠顺序、拆开、并入、旧数据改当底图。一次写入，6 秒可撤销（整块原样换回） ─────────
   /** 一份底图来源的子层编号（瓦片 / 视频包里那一项底图）；读不到目录时按瓦片约定。 */
-  const itemOf = (s: SourceDoc): string => d.loadedSources().get(s.id)?.items.find((i) => i.family === 'base')?.key ?? 'tiles'
+  const itemOf = (s: SourceDoc): string => d.loadedSources().get(s.id)?.items.find((i) => i.what === 'picture')?.key ?? 'tiles'
   /** 这一层现在的底图，按重叠顺序（最上面在前）。 */
   const basesOn = (scene: string, level: string): SourceDoc[] => orderedBases(d.sources(), scene, level, itemOf)
   async function reorderBases(scene: string, level: string, order: readonly string[]): Promise<void> {

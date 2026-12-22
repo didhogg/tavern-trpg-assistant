@@ -15,7 +15,7 @@ import type { Geometry } from 'geojson'
 const file = { hash: 'a'.repeat(64), name: 'm.json', path: 'm.json', size: 1, mime: 'application/json', asset: 'trpg-asset/a.json' }
 const doc = (over: Partial<SourceDoc> = {}): SourceDoc => ({ id: 'S', reader: 'json', entry: 'm.json', deps: [], open: {}, uses: [{ as: 'data', scene: 'A' }, { as: 'data', scene: 'B' }], view: {}, name: 'm', batch: 'b', files: [file], ...over })
 const ids = (): (() => string) => { let n = 0; return () => `N${++n}` }
-const item: CatalogItem = { key: 'pts', name: 'pts', kind: 'mapRegions', family: 'data', count: 2, detail: { pointFields: ['x', 'y'], coords: 'pixel', pixelFrame: { width: 1000, height: 1000 }, geometryFields: [{ name: 'x,y', type: 'Point' }] } }
+const item: CatalogItem = { key: 'pts', name: 'pts', kind: 'mapRegions', what: 'thing', count: 2, detail: { pointFields: ['x', 'y'], coords: 'pixel', pixelFrame: { width: 1000, height: 1000 }, geometryFields: [{ name: 'x,y', type: 'Point' }] } }
 const loaded = (): LoadedSource => ({ key: 'k', items: [item], problems: [], objects: new Map([['pts', [{ item: 'pts', id: 'a', value: { _id: 'a', x: 100, y: 100 } }, { item: 'pts', id: 'b', value: { _id: 'b', x: 200, y: 200 } }]]]) }) as LoadedSource
 const facts = (id: string) => ({ width: id === 'A' ? 1000 : 2000, height: id === 'A' ? 1000 : 2000, padding: 0, levels: [] })
 type Doc = Record<string, unknown>
