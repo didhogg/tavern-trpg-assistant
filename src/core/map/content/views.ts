@@ -4,6 +4,7 @@
 //     删掉的不出；原件、原生几何另走 content/service.ts，不拿这里的要素当原值。
 //   空间计算只看设置（参与附近 / 参与位置链），几何类型只决定能不能算，不给数据定业务类型。
 import type { Geometry } from 'geojson'
+import type { LevelPicture } from '../scene-frame'
 import { usesShowItem } from './source-split'
 import { DOC_GEOMETRY } from './doc-geometry'
 import { declaredGeometry, homeOf } from './home'
@@ -123,28 +124,24 @@ function pointOf(v: unknown, fields: unknown): Geometry | null {
   const x = v[String(fields[0])], y = v[String(fields[1])]
   return typeof x === 'number' && typeof y === 'number' ? { type: 'Point', coordinates: [x, y] } : null
 }
-/** 这张图的场景事实（换算坐标要先证明对得上）：尺寸、留白、各层级底图的变换。 */
-export interface SceneFacts { width: number; height: number; padding: number; /** 官方画布坐标的原点相对背景图左上角的位置（留边 + 背景偏移，scene-frame.ts sceneRectOf）；图钉、图块、绘图的坐标减去它。 */ origin?: { x: number; y: number }; levels: Array<{ id: string; background?: Record<string, unknown> }> }
+/** 这张图的场景事实（换算坐标用）。origin = 参照底图左上角在官方画布里的位置；picture = 参照底图在插件画布上怎么摆（没写变换 = 铺满场景）。都由 scene-frame.ts 算。 */
+export interface SceneFacts { width: number; height: number; origin?: { x: number; y: number }; picture?: LevelPicture }
 
-/**
- * 作者原图像素 → 场景像素：只有证明「等比例、没有偏移」才换算（原件坐标始终不改）。证明不了 = 不画，写明原因（不默认成 1 倍后声称位置对）。
- *   证明项：场景宽高 ÷ 原图宽高 x、y 一致；场景没有留白（padding，Foundry 的图钉坐标从留白后的原点算起）；底图在层级上没有挪位 / 缩放（offsetX / offsetY / scaleX / scaleY）。
- */
-export function pixelScale(frame: { width: number; height: number }, scene: SceneFacts | null): { k: number } | { problem: string } {
+/** 作者原图像素 → 画布：原图就是参照底图，左上角就是 (0, 0)，只要长宽等比、没有旋转镜像就能换（留边、偏移都不影响）。换不了 = 不画，写明原因。 */
+export function pixelScale(frame: { width: number; height: number }, scene: SceneFacts | null): { k: number; dx: number; dy: number } | { problem: string } {
   if (!scene) return { problem: '找不到这张图的场景尺寸，没法把作者原图像素换算到场景上，区块没画（原件还在）' }
-  const kx = scene.width / frame.width, ky = scene.height / frame.height
+  const p = scene.picture ?? { x: 0, y: 0, width: scene.width, height: scene.height, rotation: 0, mirrorX: false, mirrorY: false }
+  const kx = p.width / frame.width, ky = p.height / frame.height
   if (!Number.isFinite(kx) || !Number.isFinite(ky) || kx <= 0 || ky <= 0) return { problem: '场景或原图的尺寸不对，区块没画（原件还在）' }
-  if (Math.abs(kx - ky) / kx > 0.002) return { problem: `场景（${scene.width}×${scene.height}）和作者原图（${frame.width}×${frame.height}）不是等比例，区块没画（原件还在）` }
-  if (Math.abs(scene.padding) > 1e-9) return { problem: `场景有留白（padding ${scene.padding}），作者坐标的原点对不上，没画（原件还在）` }
-  for (const l of scene.levels) {
-    const b = l.background ?? {}
-    const moved = (['offsetX', 'offsetY'] as const).some((n) => typeof b[n] === 'number' && b[n] !== 0) || (['scaleX', 'scaleY'] as const).some((n) => typeof b[n] === 'number' && b[n] !== 1)
-    if (moved) return { problem: '底图在层级上有位移或缩放，作者坐标对不上，没画（原件还在）' }
-  }
-  return { k: kx }
+  if (Math.abs(kx - ky) / kx > 0.002) return { problem: `场景（${p.width}×${p.height}）和作者原图（${frame.width}×${frame.height}）不是等比例，区块没画（原件还在）` }
+  if (p.rotation || p.mirrorX || p.mirrorY) return { problem: '底图在层级上转过或镜像过，作者坐标对不上，没画（原件还在）' }
+  return { k: kx, dx: p.x, dy: p.y }
 }
-/** 场景自己的坐标（图钉 notes 等，官方画布坐标）：减去画布原点（留边 + 背景偏移）就是场景像素。找不到场景 = 不画。 */
-const sceneOrigin = (scene: SceneFacts | null): { dx: number; dy: number } | { problem: string } => (!scene ? { problem: '找不到这张图的场景，没法确认图钉坐标的原点，没画（原件还在）' } : { dx: -(scene.origin?.x ?? 0), dy: -(scene.origin?.y ?? 0) })
+/** 官方画布坐标（图钉、绘图…）→ 画布：减去参照底图左上角。原件自己带着那个场景的原点就用它的（用户之后重新校准网格不影响原件坐标）。 */
+const sceneOrigin = (own: unknown, scene: SceneFacts | null): { k: number; dx: number; dy: number } | { problem: string } => {
+  const o = !scene ? null : isObject(own) && typeof own.x === 'number' && typeof own.y === 'number' ? { x: own.x, y: own.y } : scene.origin ?? { x: 0, y: 0 }
+  return o ? { k: 1, dx: -o.x, dy: -o.y } : { problem: '找不到这张图的场景，没法确认图钉坐标的原点，没画（原件还在）' }
+}
 
 /** 几何整体乘一个比例再平移（作者原图像素 / 官方画布坐标 → 场景像素）。 */
 function placed(g: Geometry | null, k: number, dx = 0, dy = 0): Geometry | null {
@@ -189,7 +186,7 @@ export const editIdsOf = (s: SourceDoc, item: string): string[] => Object.keys(s
  * 没有几何的子层（表、FVTT 文档、UVTT 数组…）照样出，meta.geometry 写明，不在这里删。
  * fixed：读取器登记的格式定死容器名（registry.ts fixedItems）。
  */
-export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly string[] = [], sceneOf: (scene: string) => SceneFacts | null = () => null): MapLayer[] {
+export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly string[] = [], sceneOf: (scene: string) => SceneFacts | null = () => null, titleOf: (s: SourceDoc, ref: unknown) => string | undefined = () => undefined): MapLayer[] {
   const out: MapLayer[] = []
   if (s.parent) return out // 工程引用的文件：图上只出工程自己的图层（指向这份文件的缓存），不重复出一份
   const edits = s.edits ?? {}
@@ -212,7 +209,8 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       // 读取器写明坐标是「某张原图的像素」（作者区块）：按场景宽 ÷ 原图宽换算成场景像素再画，原件坐标不改；作者放大过的图（2 倍 4 倍）自动对上
       const frame = isObject(item.detail.pixelFrame) && typeof item.detail.pixelFrame.width === 'number' && typeof item.detail.pixelFrame.height === 'number' ? { width: item.detail.pixelFrame.width, height: item.detail.pixelFrame.height } : null
       const sceneNow = sceneOf(use.scene)
-      const proof: { k: number; dx?: number; dy?: number } | { problem: string } = frame ? pixelScale(frame, sceneNow) : item.detail.coords === 'pixel' && (Array.isArray(item.detail.pointFields) || typeof item.detail.geometryFrom === 'string') ? ((): { k: number; dx?: number; dy?: number } | { problem: string } => { const o = sceneOrigin(sceneNow); return 'problem' in o ? o : { k: 1, dx: o.dx, dy: o.dy } })() : { k: 1 }
+      const official = item.detail.coords === 'pixel' && (Array.isArray(item.detail.pointFields) || typeof item.detail.geometryFrom === 'string')
+      const proof: { k: number; dx?: number; dy?: number } | { problem: string } = frame ? pixelScale(frame, sceneNow) : official ? sceneOrigin(item.detail.origin, sceneNow) : { k: 1 }
       const k = 'k' in proof ? proof.k : 1
       const dx = 'dx' in proof ? proof.dx ?? 0 : 0, dy = 'dy' in proof ? proof.dy ?? 0 : 0
       const drawProblems = 'problem' in proof ? [proof.problem] : []
@@ -228,7 +226,8 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         if (e?.[DELETED]) continue
         let f = featureOf(o, item, tc)
         if (tc) { coordRows++; if (f.geometry) coordOk++; else coordBad.push(o.id) }
-        if (item.kind === 'mapRegions' && f.properties.name === undefined && typeof f.properties.area === 'string') f = { ...f, properties: { ...f.properties, name: f.properties.area } }
+        // 作者没给名字、写了对应正文的哪一节：用那一节的标题（资料库卸了、查不到 = 没有名字，不拿编号充数）
+        if (item.kind === 'mapRegions' && !f.properties.name) { const title = titleOf(s, f.properties.libRef); if (title) f = { ...f, properties: { ...f.properties, name: title } } }
         // 原件坐标先换算成场景像素，再叠用户的修改：修改记的就是用户在地图上看到 / 拖出来的场景像素，读和写不再各换算一遍（1 倍 2 倍 4 倍的图都不会被重复缩放）
         f = { geometry: drawProblems.length ? null : placed(f.geometry, k, dx, dy), properties: f.properties }
         // 作者自己的 note 字段是普通文字，插件的笔记挂接只认用户修改里的 note：两样分开放，不把作者的说明当笔记编号

@@ -9,7 +9,7 @@ import type { LngLatBox } from '../core/map/content/tiles'
 import { computed, shallowRef, watch, type ComputedRef } from 'vue'
 import type { useAppStore } from './app'
 import { boundsOf, featureName, type Bounds, type MapLayer } from '../core/map/layers'
-import { sceneRectOf } from '../core/map/scene-frame'
+import { levelPicture, sceneRectOf } from '../core/map/scene-frame'
 import { editIdsOf, legacyViews, parseSourceLayerId, sourceViews, type LoadedSource, type SceneFacts } from '../core/map/content/views'
 import { NeedsBuild } from '../core/map/content/service'
 import { mapCatalog, mapCatalogs, type MapCatalog } from '../core/map/content/catalog'
@@ -32,6 +32,8 @@ interface Deps {
   scenes: ComputedRef<readonly SceneData[]>
   write: (fn: (map: unknown) => Record<string, unknown>) => void
   readOnly: ComputedRef<boolean>
+  /** 查一本书里几个小节的标题（library/maps.ts areasInCorpus）。 */
+  areas: (pack: string, prop: string, corpus: string, areas: string[]) => Promise<{ state: 'ok'; found: Record<string, { name: string | null }> } | { state: string }>
 }
 
 export type Feat = { id: string; geometry: unknown; properties: Record<string, unknown> }
@@ -48,9 +50,31 @@ export function useMapSources(d: Deps) {
   const sceneOf = (scene: string): SceneFacts | null => {
     const sc = d.scenes.value.find((x) => x._id === scene)
     if (!sc || typeof sc.width !== 'number' || typeof sc.height !== 'number') return null
-    return { width: sc.width, height: sc.height, padding: typeof (sc as { padding?: unknown }).padding === 'number' ? (sc as unknown as { padding: number }).padding : 0, origin: ((r) => ({ x: r.x, y: r.y }))(sceneRectOf(sc as never)), levels: levelsOf(sc).map((l) => ({ id: l._id, ...(l.background && typeof l.background === 'object' ? { background: l.background as Record<string, unknown> } : {}) })) }
+    const r = sceneRectOf(sc as never), first = levelsOf(sc)[0]
+    return { width: sc.width, height: sc.height, origin: { x: r.x, y: r.y }, ...(first ? { picture: levelPicture(sc as never, first._id) } : {}) }
   }
-  const viewsOf = (s: SourceDoc, l: LoadedSource) => sourceViews(s, l, fixedOf(s.reader), sceneOf)
+  /** 作者区块对应的正文标题（资料库里那本书的小节名）：打开图时按书一次查齐，记在内存里；资料没装 = 没有。 */
+  const areaTitles = shallowRef(new Map<string, string>())
+  const areaKey = (pack: string, corpus: string, area: string): string => `${pack}|${corpus.toLowerCase()}|${area}`
+  const refOf = (s: SourceDoc, ref: unknown): { pack: string; prop: string; corpus: string; area: string } | null => (s.location?.kind === 'library' && isObject(ref) && typeof ref.corpus === 'string' && typeof ref.area === 'string' && ref.area && typeof ref.prop === 'string' ? { pack: s.location.pack, prop: ref.prop, corpus: ref.corpus, area: ref.area } : null)
+  const titleOf = (s: SourceDoc, ref: unknown): string | undefined => { const r = refOf(s, ref); return r ? areaTitles.value.get(areaKey(r.pack, r.corpus, r.area)) : undefined }
+  async function loadTitles(s: SourceDoc, l: LoadedSource): Promise<void> {
+    const want = new Map<string, { pack: string; prop: string; corpus: string; areas: Set<string> }>()
+    for (const it of l.items) if (it.kind === 'mapRegions') for (const o of l.objects.get(it.key) ?? []) {
+      const r = refOf(s, (o.value as { properties?: { libRef?: unknown } } | null)?.properties?.libRef)
+      if (!r || areaTitles.value.has(areaKey(r.pack, r.corpus, r.area))) continue
+      const k = `${r.pack}|${r.prop}|${r.corpus}`, w = want.get(k) ?? { pack: r.pack, prop: r.prop, corpus: r.corpus, areas: new Set<string>() }
+      w.areas.add(r.area); want.set(k, w)
+    }
+    for (const w of want.values()) {
+      const got = await d.areas(w.pack, w.prop, w.corpus, [...w.areas])
+      if (!('found' in got)) continue // 资料没装 / 没解析：没有标题可用，名字显示「未命名」，资料装回来再打开就有
+      const next = new Map(areaTitles.value)
+      for (const [area, x] of Object.entries(got.found)) if (x.name) next.set(areaKey(w.pack, w.corpus, area), x.name)
+      areaTitles.value = next
+    }
+  }
+  const viewsOf = (s: SourceDoc, l: LoadedSource) => sourceViews(s, l, fixedOf(s.reader), sceneOf, titleOf)
   const sourceLayerViews = computed(() => sources.value.flatMap((s) => { const l = loadedSources.value.get(s.id); return l ? viewsOf(s, l) : [] }))
   const setError = (id: string, e: { message: string; needsBuild: boolean } | null): void => {
     if (!e && !sourceErrors.value.has(id)) return
@@ -86,6 +110,7 @@ export function useMapSources(d: Deps) {
           if (v.visible || v.spatial?.chain || v.spatial?.nearby) l = await s0.withItem(l, item)
           else l = await s0.withObjects(l, item, [...editIdsOf(s, item), ...(positionKeys.value.get(v.id) ?? [])])
         }
+        await loadTitles(s, l)
         if (loadedSources.value.get(s.id) !== l) loadedSources.value = new Map(loadedSources.value).set(s.id, l)
         setError(s.id, null)
       } catch (error) {

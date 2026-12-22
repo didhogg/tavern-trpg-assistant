@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { autoPlan } from '../../src/core/map/content/plan'
 import type { ImportAnalysis } from '../../src/core/map/content/import'
 import { atlasFolder, readMap } from '../../src/core/map/data'
-import { layersOn } from '../../src/core/map/layers'
+import { featureName, layersOn } from '../../src/core/map/layers'
 import { deleteFeatures, putRawFeature, rawFeature, renameFeatureWrite, restoreFeature, setFeatureGeometry, setFeatureProps } from '../../src/core/map/content/write'
 import { pixelScale, sourceViews, type LoadedSource, type SceneFacts } from '../../src/core/map/content/views'
 import { isFiveToolsMaps } from '../../src/core/map/sources/formats'
@@ -13,6 +13,8 @@ import { readFiveToolsMaps, readFvtt } from '../../src/core/map/sources/readers/
 import type { SourceDoc } from '../../src/core/map/sources/records'
 import { authorMapsOf, splitAuthorMaps } from '../../src/library/maps'
 
+/** 官方 foundry.mjs 实跑的结果（怎么来的写在文件里）。 */
+const OFFICIAL = JSON.parse(readFileSync(new URL('../fixtures/map-official-scene.json', import.meta.url), 'utf8')) as { cases: Array<{ scene: Record<string, unknown>; official: { levels: Array<{ cx: number; cy: number; sx: number; sy: number; ax: number; ay: number }>; img: { width: number; height: number } } }> }
 const href = (path: string) => ({ type: 'internal', path })
 const author = () => ({
   CoS: {
@@ -24,7 +26,7 @@ const author = () => ({
     ] }],
   },
 })
-const facts = (over: Partial<SceneFacts> = {}): SceneFacts => ({ width: 4800, height: 3200, padding: 0, levels: [{ id: 'L1' }], ...over })
+const facts = (over: Partial<SceneFacts> = {}): SceneFacts => ({ width: 4800, height: 3200, ...over })
 
 describe('认格式：作者 MapsUtil 的返回（gendata-maps.json 同格式）', () => {
   it('认出作者结构；FVTT 场景、GeoJSON、别的 JSON 不认', () => {
@@ -95,8 +97,9 @@ describe('画：证明等比例、没有偏移才换算；证明不了就如实�
     expect(l.features[0]!.geometry).toEqual({ type: 'Polygon', coordinates: [[[20, 20], [220, 20], [220, 120], [20, 20]]] })
     expect(loaded().objects.get('CoS/6c7/mapRegions')![0]!.value).toMatchObject({ geometry: { coordinates: [[[10, 10], [110, 10], [110, 60], [10, 10]]] } })
   })
-  it('宽高比例不一致 / 场景有留白 / 底图被挪或缩放 / 找不到场景：不画，写明原因（不默认成 1 倍）', () => {
-    for (const f of [facts({ width: 9600, height: 6000 }), facts({ padding: 0.25 }), facts({ levels: [{ id: 'L1', background: { offsetX: 12 } }] }), facts({ levels: [{ id: 'L1', background: { scaleX: 2 } }] })]) {
+  it('宽高比例不一致 / 底图转过或镜像过 / 找不到场景：不画，写明原因（不默认成 1 倍）', () => {
+    const turned = { x: 0, y: 0, width: 4800, height: 3200, px: 2400, py: 1600, rotation: 90, mirrorX: false, mirrorY: false }
+    for (const f of [facts({ width: 9600, height: 6000 }), facts({ picture: turned }), facts({ picture: { ...turned, rotation: 0, mirrorX: true } })]) {
       const l = reg(sourceViews(doc(), loaded(), [], () => f))
       expect(l.features.every((x) => x.geometry === null)).toBe(true)
       expect(l.meta!.problems.length).toBeGreaterThan(0)
@@ -104,7 +107,11 @@ describe('画：证明等比例、没有偏移才换算；证明不了就如实�
     const none = reg(sourceViews(doc(), loaded()))
     expect(none.features.every((x) => x.geometry === null)).toBe(true)
     expect(none.meta!.problems[0]).toMatch(/找不到/)
-    expect(pixelScale({ width: 100, height: 50 }, facts({ width: 200, height: 100 }))).toEqual({ k: 2 })
+    expect(pixelScale({ width: 100, height: 50 }, facts({ width: 200, height: 100 }))).toEqual({ k: 2, dx: 0, dy: 0 })
+  })
+  it('场景有留边、底图挪过：区块跟的是原图自己的像素，照画（以前误当成对不上）', () => {
+    const l = reg(sourceViews(doc(), loaded(), [], () => facts({ origin: { x: 1938, y: 1506 } })))
+    expect(l.features[0]!.geometry).toMatchObject({ coordinates: [[[10, 10], [110, 10], [110, 60], [10, 10]]] })
   })
 })
 
@@ -116,7 +123,7 @@ describe('FVTT 图钉：走格式登记（notes → 点，场景像素），一�
   ]
   const fvtt = () => { const r = readFvtt(scenes as never); return { key: 'k', items: r.items, objects: new Map([...r.objects].map(([k, v]) => [k, v.map((o) => ({ item: k, ...o }))])), problems: [] } as unknown as LoadedSource }
   const src = (uses: SourceDoc['uses']): SourceDoc => ({ id: 'F', reader: 'fvtt', entry: 's.json', deps: [], open: {}, uses, view: {}, name: 's.json', batch: 'B', files: [] })
-  const f = () => facts({ width: 100, height: 100, levels: [{ id: 'LB1' }, { id: 'LB2' }] })
+  const f = () => facts({ width: 100, height: 100 })
   const pins = (ls: ReturnType<typeof sourceViews>, scene: string) => ls.filter((l) => l.scene === scene && l.meta?.readerKind === 'notes').flatMap((l) => l.features.map((x) => x.id))
   it('读出 notes：位置字段、像素坐标、名字字段、层级字段', () => {
     const it = readFvtt(scenes as never).items.find((x) => x.kind === 'notes')!
@@ -139,10 +146,17 @@ describe('FVTT 图钉：走格式登记（notes → 点，场景像素），一�
     expect(ids('LB1')).toEqual(['b1', 'b3'])
     expect(ids('LB2')).toEqual(['b2', 'b3'])
   })
-  it('场景有留白 / 背景偏移时图钉坐标减去画布原点（留边 + 偏移）才是场景像素；原件坐标不改', () => {
-    const ls = sourceViews(src([{ as: 'data', scene: 'M1', part: 'A' }]), fvtt(), [], () => ({ ...facts({ padding: 0.25 }), origin: { x: 300, y: 200 } }))
-    const l = ls.find((x) => x.meta?.readerKind === 'notes')!
-    expect(l.features[0]!.geometry).toEqual({ type: 'Point', coordinates: [1 - 300, 5 - 200] })
+  it('场景有留边、偏移：图钉减去参照底图左上角（官方算出来的位置）；用户之后重新校准网格，原件里的图钉不跟着跑', () => {
+    for (const { scene, official } of OFFICIAL.cases) {
+      const lv = official.levels[0]!, corner = [lv.cx - official.img.width * lv.sx * lv.ax, lv.cy - official.img.height * lv.sy * lv.ay]
+      const r = readFvtt([{ ...scene, _id: 'A', name: '图', notes: [note('a1', 700)] }] as never)
+      const ld = { key: 'k', items: r.items, objects: new Map([...r.objects].map(([k, v]) => [k, v.map((o) => ({ item: k, ...o }))])), problems: [] } as unknown as LoadedSource
+      for (const now of [facts(), facts({ origin: { x: 999, y: 999 } })]) {
+        const p = sourceViews(src([{ as: 'data', scene: 'M1', part: 'A' }]), ld, [], () => now).find((x) => x.meta?.readerKind === 'notes')!.features[0]!.geometry as { coordinates: number[] }
+        expect(p.coordinates[0]).toBeCloseTo(700 - corner[0]!, 6)
+        expect(p.coordinates[1]).toBeCloseTo(5 - corner[1]!, 6)
+      }
+    }
   })
   it('找不到场景（没法确认原点）：不画并写原因', () => {
     const ls = sourceViews(src([{ as: 'data', scene: 'M1', part: 'A' }]), fvtt(), [], () => null)
@@ -233,7 +247,7 @@ describe('导入来的图钉 / 区块可以改（和手画一视同仁）：改�
   it('区块改名只改显示名 name，作者的 area（正文关联编号）和 libRef 一个字不动', () => {
     const raw = raw0(); const l = view(raw)
     expect(l.fields.name).toBe('name')
-    expect(feat(l).properties.name).toBe('126')
+    expect(feat(l).properties.name).toBeUndefined() // 作者没给名字：126 是正文关联编号，不当名字
     const next = renameFeatureWrite(raw, l.id, '#0', l.fields.name, '铁匠铺') as unknown as { sources: SourceDoc[] }
     const f = feat(view(next))
     expect(f.properties).toMatchObject({ name: '铁匠铺', area: '126', libRef: { area: '126' } })
@@ -267,7 +281,7 @@ describe('导入来的图钉 / 区块可以改（和手画一视同仁）：改�
     const next = deleteFeatures(setFeatureProps(raw, l1.id, ['#0'], { name: '只改第一份' }), l1.id, ['#1']) as unknown as { sources: SourceDoc[] }
     expect(feat(view(next, 0)).properties.name).toBe('只改第一份')
     expect(view(next, 0).features.some((x) => x.id === '#1')).toBe(false)
-    expect(feat(view(next, 1)).properties.name).toBe('126')
+    expect(feat(view(next, 1)).properties.name).toBeUndefined()
     expect(view(next, 1).features.some((x) => x.id === '#1')).toBe(true)
     expect(l2.id).not.toBe(l1.id)
   })
@@ -289,6 +303,20 @@ describe('导入来的图钉 / 区块可以改（和手画一视同仁）：改�
   })
 })
 
+describe('区块名字 = 对应正文那一节的标题', () => {
+  it('作者没给名字用标题；用户改过名的以用户的为准；查不到标题就没有名字，不拿编号充数', () => {
+    const r = readFiveToolsMaps(author()), ld = { key: 'k', items: r.items, objects: new Map([...r.objects].map(([k, v]) => [k, v.map((o) => ({ item: k, ...o }))])), problems: [] } as unknown as LoadedSource
+    const s0: SourceDoc = { id: 'S1', reader: '5etools-maps', entry: 'x', deps: [], open: {}, uses: [{ as: 'data', scene: 'SC1' }], view: {}, name: 'x', batch: 'B', files: [] }
+    const view = (s: SourceDoc, title?: string) => sourceViews(s, ld, [], () => facts(), (_s, ref) => ((ref as { area: string }).area === '126' ? title : undefined)).find((x) => x.meta?.readerKind === 'mapRegions')!
+    const l = view(s0, 'E5. 教堂')
+    expect(featureName(l, l.features[0]!)).toBe('E5. 教堂')
+    const renamed = (renameFeatureWrite({ sources: [s0] }, l.id, '#0', 'name', '我的教堂') as unknown as { sources: SourceDoc[] }).sources[0]!
+    expect(featureName(l, view(renamed, 'E5. 教堂').features[0]!)).toBe('我的教堂')
+    const none = view(s0)
+    expect(featureName(none, none.features[0]!)).toBe('区域（未命名）')
+  })
+})
+
 describe('旧缓存（0.6.76 读出来的）不用重建就能改', () => {
   it('区块名字字段登记成 area、对象里没有 name：按显示名 name 处理，改名不碰 area', () => {
     const r = readFiveToolsMaps(author())
@@ -298,7 +326,7 @@ describe('旧缓存（0.6.76 读出来的）不用重建就能改', () => {
     const s: SourceDoc = { id: 'S1', reader: '5etools-maps', entry: 'x', deps: [], open: {}, uses: [{ as: 'data', scene: 'SC1' }], view: {}, name: 'x', batch: 'B', files: [] }
     const l = sourceViews(s, ld, [], () => facts({ width: 9600, height: 6400 })).find((x) => x.meta?.readerKind === 'mapRegions')!
     expect(l.fields.name).toBe('name')
-    expect(l.features[0]!.properties.name).toBe('126')
+    expect(l.features[0]!.properties.name).toBeUndefined()
     const next = renameFeatureWrite({ sources: [s] }, l.id, '#0', l.fields.name, '新名') as unknown as { sources: SourceDoc[] }
     const f = sourceViews(next.sources[0]!, ld, [], () => facts({ width: 9600, height: 6400 })).find((x) => x.meta?.readerKind === 'mapRegions')!.features[0]!
     expect(f.properties).toMatchObject({ name: '新名', area: '126' })

@@ -1,0 +1,2209 @@
+{
+ "note": "官方 foundry.mjs（v14）Scene#getDimensions 和 PrimarySpriteMesh#resize 在结算小窗里实跑的结果，由 work/p8-5-r/step3/run.mjs 生成；img = 假定的贴图大小",
+ "cases": [
+  {
+   "scene": {
+    "width": 7300,
+    "height": 5800,
+    "padding": 0.25,
+    "shiftX": 0,
+    "shiftY": 0,
+    "grid": {
+     "type": 0,
+     "size": 100
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 0,
+       "offsetY": 0
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "fill",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [],
+    "sceneX": 1900,
+    "sceneY": 1500,
+    "width": 11100,
+    "height": 8800,
+    "size": 100,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 5550,
+      "cy": 4400,
+      "sx": 11.40625,
+      "sy": 11.328125,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 5575,
+      "cy": 4360,
+      "sx": 12.546875000000002,
+      "sy": 10.1953125,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 1950,
+    "height": 2475,
+    "padding": 0.1,
+    "shiftX": 30,
+    "shiftY": -20,
+    "grid": {
+     "type": 0,
+     "size": 120
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 0,
+       "offsetY": 0
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "fill",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [],
+    "sceneX": 210,
+    "sceneY": 380,
+    "width": 2430,
+    "height": 3195,
+    "size": 120,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 1185,
+      "cy": 1617.5,
+      "sx": 3.046875,
+      "sy": 4.833984375,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 1210,
+      "cy": 1577.5,
+      "sx": 3.3515625000000004,
+      "sy": 4.3505859375,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 5025,
+    "height": 3225,
+    "padding": 0.2,
+    "shiftX": -9,
+    "shiftY": 4,
+    "grid": {
+     "type": 0,
+     "size": 69
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 38,
+       "offsetY": 6
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "fill",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [],
+    "sceneX": 1044,
+    "sceneY": 686,
+    "width": 7095,
+    "height": 4605,
+    "size": 69,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 3594.5,
+      "cy": 2304.5,
+      "sx": 7.8515625,
+      "sy": 6.298828125,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 3581.5,
+      "cy": 2258.5,
+      "sx": 8.63671875,
+      "sy": 5.6689453125,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 1000,
+    "height": 800,
+    "padding": 0,
+    "shiftX": 12,
+    "shiftY": -5,
+    "grid": {
+     "type": 0,
+     "size": 70
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": -17,
+       "offsetY": 9
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "fill",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [],
+    "sceneX": -12,
+    "sceneY": 5,
+    "width": 1000,
+    "height": 800,
+    "size": 70,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 471,
+      "cy": 414,
+      "sx": 1.5625,
+      "sy": 1.5625,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 513,
+      "cy": 365,
+      "sx": 1.7187500000000002,
+      "sy": 1.40625,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 7300,
+    "height": 5800,
+    "padding": 0.25,
+    "shiftX": 0,
+    "shiftY": 0,
+    "grid": {
+     "type": 1,
+     "size": 100
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 0,
+       "offsetY": 0
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "cover",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      50,
+      50
+     ],
+     [
+      50,
+      150
+     ],
+     [
+      150,
+      50
+     ],
+     [
+      250,
+      350
+     ],
+     [
+      550,
+      750
+     ],
+     [
+      1150,
+      1250
+     ]
+    ],
+    "sceneX": 1900,
+    "sceneY": 1500,
+    "width": 11100,
+    "height": 8800,
+    "size": 100,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 5550,
+      "cy": 4400,
+      "sx": 11.40625,
+      "sy": 11.328125,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 5575,
+      "cy": 4360,
+      "sx": 12.546875000000002,
+      "sy": 10.265625,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 1950,
+    "height": 2475,
+    "padding": 0.1,
+    "shiftX": 30,
+    "shiftY": -20,
+    "grid": {
+     "type": 1,
+     "size": 120
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 0,
+       "offsetY": 0
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "cover",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      60,
+      60
+     ],
+     [
+      60,
+      180
+     ],
+     [
+      180,
+      60
+     ],
+     [
+      300,
+      420
+     ],
+     [
+      660,
+      900
+     ],
+     [
+      1380,
+      1500
+     ]
+    ],
+    "sceneX": 210,
+    "sceneY": 380,
+    "width": 2430,
+    "height": 3195,
+    "size": 120,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 1185,
+      "cy": 1617.5,
+      "sx": 3.046875,
+      "sy": 4.833984375,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 1210,
+      "cy": 1577.5,
+      "sx": 5.3173828125,
+      "sy": 4.3505859375,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 5025,
+    "height": 3225,
+    "padding": 0.2,
+    "shiftX": -9,
+    "shiftY": 4,
+    "grid": {
+     "type": 1,
+     "size": 69
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 38,
+       "offsetY": 6
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "cover",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      34.5,
+      34.5
+     ],
+     [
+      34.5,
+      103.5
+     ],
+     [
+      103.5,
+      34.5
+     ],
+     [
+      172.5,
+      241.5
+     ],
+     [
+      379.5,
+      517.5
+     ],
+     [
+      793.5,
+      862.5
+     ]
+    ],
+    "sceneX": 1044,
+    "sceneY": 686,
+    "width": 7095,
+    "height": 4605,
+    "size": 69,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 3594.5,
+      "cy": 2304.5,
+      "sx": 7.8515625,
+      "sy": 6.298828125,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 3581.5,
+      "cy": 2258.5,
+      "sx": 8.63671875,
+      "sy": 7.06640625,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 1000,
+    "height": 800,
+    "padding": 0,
+    "shiftX": 12,
+    "shiftY": -5,
+    "grid": {
+     "type": 1,
+     "size": 70
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": -17,
+       "offsetY": 9
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "cover",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      35,
+      35
+     ],
+     [
+      35,
+      105
+     ],
+     [
+      105,
+      35
+     ],
+     [
+      175,
+      245
+     ],
+     [
+      385,
+      525
+     ],
+     [
+      805,
+      875
+     ]
+    ],
+    "sceneX": -12,
+    "sceneY": 5,
+    "width": 1000,
+    "height": 800,
+    "size": 70,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 471,
+      "cy": 414,
+      "sx": 1.5625,
+      "sy": 1.5625,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 513,
+      "cy": 365,
+      "sx": 1.7187500000000002,
+      "sy": 1.40625,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 7300,
+    "height": 5800,
+    "padding": 0.25,
+    "shiftX": 0,
+    "shiftY": 0,
+    "grid": {
+     "type": 2,
+     "size": 100
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 0,
+       "offsetY": 0
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "contain",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      0,
+      57.735026918962575
+     ],
+     [
+      50,
+      144.33756729740642
+     ],
+     [
+      100,
+      57.735026918962575
+     ],
+     [
+      250,
+      317.54264805429415
+     ],
+     [
+      550,
+      663.9528095680696
+     ],
+     [
+      1100,
+      1096.9655114602888
+     ]
+    ],
+    "sceneX": 1950,
+    "sceneY": 1472.2431864335458,
+    "width": 11200,
+    "height": 8775.724091682312,
+    "size": 100,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 5600,
+      "cy": 4372.243186433546,
+      "sx": 11.40625,
+      "sy": 11.328125,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 5625,
+      "cy": 4332.243186433546,
+      "sx": 12.460937500000002,
+      "sy": 10.1953125,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 1950,
+    "height": 2475,
+    "padding": 0.1,
+    "shiftX": 30,
+    "shiftY": -20,
+    "grid": {
+     "type": 2,
+     "size": 120
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 0,
+       "offsetY": 0
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "contain",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      0,
+      69.28203230275508
+     ],
+     [
+      60,
+      173.20508075688772
+     ],
+     [
+      120,
+      69.28203230275508
+     ],
+     [
+      300,
+      381.051177665153
+     ],
+     [
+      660,
+      796.7433714816835
+     ],
+     [
+      1320,
+      1316.3586137523466
+     ]
+    ],
+    "sceneX": 270,
+    "sceneY": 331.7691453623979,
+    "width": 2520,
+    "height": 3152.332469775357,
+    "size": 120,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 1245,
+      "cy": 1569.269145362398,
+      "sx": 3.046875,
+      "sy": 4.833984375,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 1270,
+      "cy": 1529.269145362398,
+      "sx": 3.3515625000000004,
+      "sy": 2.7421875,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 5025,
+    "height": 3225,
+    "padding": 0.2,
+    "shiftX": -9,
+    "shiftY": 4,
+    "grid": {
+     "type": 2,
+     "size": 69
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 38,
+       "offsetY": 6
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "contain",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      0,
+      39.837168574084174
+     ],
+     [
+      34.5,
+      99.59292143521044
+     ],
+     [
+      69,
+      39.837168574084174
+     ],
+     [
+      172.5,
+      219.10442715746296
+     ],
+     [
+      379.5,
+      458.12743860196804
+     ],
+     [
+      759,
+      756.9062029075993
+     ]
+    ],
+    "sceneX": 1078.5,
+    "sceneY": 653.313281472389,
+    "width": 7176,
+    "height": 4561.355801732639,
+    "size": 69,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 3629,
+      "cy": 2271.813281472389,
+      "sx": 7.8515625,
+      "sy": 6.298828125,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 3616,
+      "cy": 2225.813281472389,
+      "sx": 6.928710937500001,
+      "sy": 5.6689453125,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 1000,
+    "height": 800,
+    "padding": 0,
+    "shiftX": 12,
+    "shiftY": -5,
+    "grid": {
+     "type": 2,
+     "size": 70
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": -17,
+       "offsetY": 9
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "contain",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      0,
+      40.414518843273804
+     ],
+     [
+      35,
+      101.0362971081845
+     ],
+     [
+      70,
+      40.414518843273804
+     ],
+     [
+      175,
+      222.2798536380059
+     ],
+     [
+      385,
+      464.76696669764874
+     ],
+     [
+      770,
+      767.8758580222022
+     ]
+    ],
+    "sceneX": -12,
+    "sceneY": 5,
+    "width": 1000,
+    "height": 800,
+    "size": 70,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 471,
+      "cy": 414,
+      "sx": 1.5625,
+      "sy": 1.5625,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 513,
+      "cy": 365,
+      "sx": 1.7187500000000002,
+      "sy": 1.40625,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 7300,
+    "height": 5800,
+    "padding": 0.25,
+    "shiftX": 0,
+    "shiftY": 0,
+    "grid": {
+     "type": 3,
+     "size": 100
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 0,
+       "offsetY": 0
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "width",
+       "scaleX": -1.2,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      50,
+      57.735026918962575
+     ],
+     [
+      0,
+      144.33756729740642
+     ],
+     [
+      150,
+      57.735026918962575
+     ],
+     [
+      200,
+      317.54264805429415
+     ],
+     [
+      500,
+      663.9528095680696
+     ],
+     [
+      1150,
+      1096.9655114602888
+     ]
+    ],
+    "sceneX": 1950,
+    "sceneY": 1472.2431864335458,
+    "width": 11200,
+    "height": 8775.724091682312,
+    "size": 100,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 5600,
+      "cy": 4372.243186433546,
+      "sx": 11.40625,
+      "sy": 11.328125,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 5625,
+      "cy": 4332.243186433546,
+      "sx": -13.6875,
+      "sy": 10.265625,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 1950,
+    "height": 2475,
+    "padding": 0.1,
+    "shiftX": 30,
+    "shiftY": -20,
+    "grid": {
+     "type": 3,
+     "size": 120
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 0,
+       "offsetY": 0
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "width",
+       "scaleX": -1.2,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      60,
+      69.28203230275508
+     ],
+     [
+      0,
+      173.20508075688772
+     ],
+     [
+      180,
+      69.28203230275508
+     ],
+     [
+      240,
+      381.051177665153
+     ],
+     [
+      600,
+      796.7433714816835
+     ],
+     [
+      1380,
+      1316.3586137523466
+     ]
+    ],
+    "sceneX": 270,
+    "sceneY": 331.7691453623979,
+    "width": 2520,
+    "height": 3152.332469775357,
+    "size": 120,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 1245,
+      "cy": 1569.269145362398,
+      "sx": 3.046875,
+      "sy": 4.833984375,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 1270,
+      "cy": 1529.269145362398,
+      "sx": -3.65625,
+      "sy": 2.7421875,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 5025,
+    "height": 3225,
+    "padding": 0.2,
+    "shiftX": -9,
+    "shiftY": 4,
+    "grid": {
+     "type": 3,
+     "size": 69
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 38,
+       "offsetY": 6
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "width",
+       "scaleX": -1.2,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      34.5,
+      39.837168574084174
+     ],
+     [
+      0,
+      99.59292143521044
+     ],
+     [
+      103.5,
+      39.837168574084174
+     ],
+     [
+      138,
+      219.10442715746296
+     ],
+     [
+      345,
+      458.12743860196804
+     ],
+     [
+      793.5,
+      756.9062029075993
+     ]
+    ],
+    "sceneX": 1078.5,
+    "sceneY": 653.313281472389,
+    "width": 7176,
+    "height": 4561.355801732639,
+    "size": 69,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 3629,
+      "cy": 2271.813281472389,
+      "sx": 7.8515625,
+      "sy": 6.298828125,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 3616,
+      "cy": 2225.813281472389,
+      "sx": -9.421875,
+      "sy": 7.06640625,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 1000,
+    "height": 800,
+    "padding": 0,
+    "shiftX": 12,
+    "shiftY": -5,
+    "grid": {
+     "type": 3,
+     "size": 70
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": -17,
+       "offsetY": 9
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "width",
+       "scaleX": -1.2,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      35,
+      40.414518843273804
+     ],
+     [
+      0,
+      101.0362971081845
+     ],
+     [
+      105,
+      40.414518843273804
+     ],
+     [
+      140,
+      222.2798536380059
+     ],
+     [
+      350,
+      464.76696669764874
+     ],
+     [
+      805,
+      767.8758580222022
+     ]
+    ],
+    "sceneX": -12,
+    "sceneY": 5,
+    "width": 1000,
+    "height": 800,
+    "size": 70,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 471,
+      "cy": 414,
+      "sx": 1.5625,
+      "sy": 1.5625,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 513,
+      "cy": 365,
+      "sx": -1.875,
+      "sy": 1.40625,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 7300,
+    "height": 5800,
+    "padding": 0.25,
+    "shiftX": 0,
+    "shiftY": 0,
+    "grid": {
+     "type": 4,
+     "size": 100
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 0,
+       "offsetY": 0
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "height",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      57.735026918962575,
+      0
+     ],
+     [
+      57.735026918962575,
+      100
+     ],
+     [
+      144.33756729740642,
+      50
+     ],
+     [
+      230.9401076758503,
+      300
+     ],
+     [
+      490.74772881118184,
+      750
+     ],
+     [
+      1010.362971081845,
+      1250
+     ]
+    ],
+    "sceneX": 1905.2558883257652,
+    "sceneY": 1500,
+    "width": 11113.992681900298,
+    "height": 8800,
+    "size": 100,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 5555.255888325765,
+      "cy": 4400,
+      "sx": 11.40625,
+      "sy": 11.328125,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 5580.255888325765,
+      "cy": 4360,
+      "sx": 12.460937500000002,
+      "sy": 10.1953125,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 1950,
+    "height": 2475,
+    "padding": 0.1,
+    "shiftX": 30,
+    "shiftY": -20,
+    "grid": {
+     "type": 4,
+     "size": 120
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 0,
+       "offsetY": 0
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "height",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      69.28203230275508,
+      0
+     ],
+     [
+      69.28203230275508,
+      120
+     ],
+     [
+      173.20508075688772,
+      60
+     ],
+     [
+      277.12812921102034,
+      360
+     ],
+     [
+      588.8972745734183,
+      900
+     ],
+     [
+      1212.435565298214,
+      1500
+     ]
+    ],
+    "sceneX": 177.84609690826528,
+    "sceneY": 380,
+    "width": 2424.8711305964284,
+    "height": 3240,
+    "size": 120,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 1152.8460969082653,
+      "cy": 1617.5,
+      "sx": 3.046875,
+      "sy": 4.833984375,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 1177.8460969082653,
+      "cy": 1577.5,
+      "sx": 5.3173828125,
+      "sy": 4.3505859375,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 5025,
+    "height": 3225,
+    "padding": 0.2,
+    "shiftX": -9,
+    "shiftY": 4,
+    "grid": {
+     "type": 4,
+     "size": 69
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 38,
+       "offsetY": 6
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "height",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      39.837168574084174,
+      0
+     ],
+     [
+      39.837168574084174,
+      69
+     ],
+     [
+      99.59292143521044,
+      34.5
+     ],
+     [
+      159.3486742963367,
+      207
+     ],
+     [
+      338.6159328797155,
+      517.5
+     ],
+     [
+      697.1504500464731,
+      862.5
+     ]
+    ],
+    "sceneX": 1024.8477986391465,
+    "sceneY": 720.5,
+    "width": 7071.097421899942,
+    "height": 4692,
+    "size": 69,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 3575.3477986391463,
+      "cy": 2339,
+      "sx": 7.8515625,
+      "sy": 6.298828125,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 3562.3477986391463,
+      "cy": 2293,
+      "sx": 6.928710937500001,
+      "sy": 5.6689453125,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 1000,
+    "height": 800,
+    "padding": 0,
+    "shiftX": 12,
+    "shiftY": -5,
+    "grid": {
+     "type": 4,
+     "size": 70
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": -17,
+       "offsetY": 9
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "height",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      40.414518843273804,
+      0
+     ],
+     [
+      40.414518843273804,
+      70
+     ],
+     [
+      101.0362971081845,
+      35
+     ],
+     [
+      161.65807537309522,
+      210
+     ],
+     [
+      343.5234101678273,
+      525
+     ],
+     [
+      707.2540797572915,
+      875
+     ]
+    ],
+    "sceneX": -12,
+    "sceneY": 5,
+    "width": 1000,
+    "height": 800,
+    "size": 70,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 471,
+      "cy": 414,
+      "sx": 1.5625,
+      "sy": 1.5625,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 513,
+      "cy": 365,
+      "sx": 1.7187500000000002,
+      "sy": 1.40625,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 7300,
+    "height": 5800,
+    "padding": 0.25,
+    "shiftX": 0,
+    "shiftY": 0,
+    "grid": {
+     "type": 5,
+     "size": 100
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 0,
+       "offsetY": 0
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "fill",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      57.735026918962575,
+      50
+     ],
+     [
+      57.735026918962575,
+      150
+     ],
+     [
+      144.33756729740642,
+      0
+     ],
+     [
+      230.9401076758503,
+      350
+     ],
+     [
+      490.74772881118184,
+      700
+     ],
+     [
+      1010.362971081845,
+      1200
+     ]
+    ],
+    "sceneX": 1905.2558883257652,
+    "sceneY": 1500,
+    "width": 11113.992681900298,
+    "height": 8800,
+    "size": 100,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 5555.255888325765,
+      "cy": 4400,
+      "sx": 11.40625,
+      "sy": 11.328125,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 5580.255888325765,
+      "cy": 4360,
+      "sx": 12.546875000000002,
+      "sy": 10.1953125,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 1950,
+    "height": 2475,
+    "padding": 0.1,
+    "shiftX": 30,
+    "shiftY": -20,
+    "grid": {
+     "type": 5,
+     "size": 120
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 0,
+       "offsetY": 0
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "fill",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      69.28203230275508,
+      60
+     ],
+     [
+      69.28203230275508,
+      180
+     ],
+     [
+      173.20508075688772,
+      0
+     ],
+     [
+      277.12812921102034,
+      420
+     ],
+     [
+      588.8972745734183,
+      840
+     ],
+     [
+      1212.435565298214,
+      1440
+     ]
+    ],
+    "sceneX": 177.84609690826528,
+    "sceneY": 380,
+    "width": 2424.8711305964284,
+    "height": 3240,
+    "size": 120,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 1152.8460969082653,
+      "cy": 1617.5,
+      "sx": 3.046875,
+      "sy": 4.833984375,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 1177.8460969082653,
+      "cy": 1577.5,
+      "sx": 3.3515625000000004,
+      "sy": 4.3505859375,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 5025,
+    "height": 3225,
+    "padding": 0.2,
+    "shiftX": -9,
+    "shiftY": 4,
+    "grid": {
+     "type": 5,
+     "size": 69
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": 38,
+       "offsetY": 6
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "fill",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      39.837168574084174,
+      34.5
+     ],
+     [
+      39.837168574084174,
+      103.5
+     ],
+     [
+      99.59292143521044,
+      0
+     ],
+     [
+      159.3486742963367,
+      241.5
+     ],
+     [
+      338.6159328797155,
+      483
+     ],
+     [
+      697.1504500464731,
+      828
+     ]
+    ],
+    "sceneX": 1024.8477986391465,
+    "sceneY": 720.5,
+    "width": 7071.097421899942,
+    "height": 4692,
+    "size": 69,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 3575.3477986391463,
+      "cy": 2339,
+      "sx": 7.8515625,
+      "sy": 6.298828125,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 3562.3477986391463,
+      "cy": 2293,
+      "sx": 8.63671875,
+      "sy": 5.6689453125,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  },
+  {
+   "scene": {
+    "width": 1000,
+    "height": 800,
+    "padding": 0,
+    "shiftX": 12,
+    "shiftY": -5,
+    "grid": {
+     "type": 5,
+     "size": 70
+    },
+    "levels": [
+     {
+      "_id": "defaultLevel0000",
+      "name": "a",
+      "textures": {
+       "offsetX": -17,
+       "offsetY": 9
+      }
+     },
+     {
+      "_id": "secondLevel00000",
+      "name": "b",
+      "textures": {
+       "offsetX": 25,
+       "offsetY": -40,
+       "anchorX": 0.25,
+       "anchorY": 0.75,
+       "rotation": 30,
+       "fit": "fill",
+       "scaleX": 1.1,
+       "scaleY": 0.9
+      }
+     }
+    ]
+   },
+   "official": {
+    "centers": [
+     [
+      40.414518843273804,
+      35
+     ],
+     [
+      40.414518843273804,
+      105
+     ],
+     [
+      101.0362971081845,
+      0
+     ],
+     [
+      161.65807537309522,
+      245
+     ],
+     [
+      343.5234101678273,
+      490
+     ],
+     [
+      707.2540797572915,
+      840
+     ]
+    ],
+    "sceneX": -12,
+    "sceneY": 5,
+    "width": 1000,
+    "height": 800,
+    "size": 70,
+    "levels": [
+     {
+      "id": "defaultLevel0000",
+      "cx": 471,
+      "cy": 414,
+      "sx": 1.5625,
+      "sy": 1.5625,
+      "ax": 0.5,
+      "ay": 0.5,
+      "rot": 0
+     },
+     {
+      "id": "secondLevel00000",
+      "cx": 513,
+      "cy": 365,
+      "sx": 1.7187500000000002,
+      "sy": 1.40625,
+      "ax": 0.25,
+      "ay": 0.75,
+      "rot": 30
+     }
+    ],
+    "img": {
+     "width": 640,
+     "height": 512
+    }
+   }
+  }
+ ]
+}

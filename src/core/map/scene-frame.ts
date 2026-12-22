@@ -1,9 +1,8 @@
-// VTT 场景的坐标（P8-5B1 §8B）：官方场景里的墙、图块、绘图、图钉都用「整张画布」的坐标（含四周的留边 padding），
-//   背景图画在画布里的 (sceneX, sceneY) 处。插件画布把背景图的左上角当 (0, 0)，所以场景物件要减去这个偏移才对得上背景。
-//   留边：padding × 场景宽（高）向上取整到整格（官方 Scene.getDimensions 的做法：留边是格子大小的整数倍）。
-//   背景偏移 shiftX / shiftY（官方「Offset Background」：把背景图相对网格向右 / 向下挪几个像素，墙、图块、图钉等仍按画布坐标）：
-//   背景图在画布里的位置 = 留边 + shift，所以场景物件减去的偏移 = 留边 + shift（插件网格原点 gridOrigin = −shift 同一个约定；
-//   v14 在场景根上写 shiftX / shiftY，v13 及以前写在 background.offsetX / offsetY，两种都认）。
+// VTT 场景的坐标（P8-5-R 规划 §4.6，2026-12-22 重写）。官方场景里的墙、图块、绘图、图钉都用「整张画布」的坐标；插件画布以参照层（第一层）底图的左上角为 (0, 0)。
+//   照官方 v14：底图框左上角 = 留边 − shift（Scene#getDimensions，vendor/foundry/scripts/foundry.mjs:56884）；
+//   每层底图按自己的 textures 摆在底图框中心 + offset 处（PrimaryCanvasGroup 画每层底图那一段），所以参照层底图左上角 = 留边 − shift + O（O = 参照层的 textures.offsetX / Y）。
+//   官方坐标 − 这个角 = 插件画布坐标；格线原点 = shift − O（grid.ts gridOrigin）。5etools 冒险图的偏移写在 textures 里，不在 shift 里。
+//   shift：v14 写在场景根上 shiftX / shiftY，v13 及以前写在 background.offsetX / offsetY（官方迁移时原样搬过去），两种都认。
 import type { SceneData } from './data'
 import { foregroundElevation } from './tile-edit'
 
@@ -11,16 +10,48 @@ type Doc = Record<string, unknown>
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
 const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d)
 
+type Framed = { width?: unknown; height?: unknown; padding?: unknown; grid?: unknown; shiftX?: unknown; shiftY?: unknown; background?: unknown; levels?: unknown }
 export interface SceneRect { x: number; y: number; width: number; height: number }
-/** 背景图在整张画布里的位置（官方场景才有 padding / grid.size；没有的 = 0，物件坐标就是背景像素）。 */
-export function sceneRectOf(scene: Pick<SceneData, 'width' | 'height'> & { padding?: unknown; grid?: unknown; shiftX?: unknown; shiftY?: unknown; background?: unknown }): SceneRect {
-  const width = num(scene.width), height = num(scene.height)
-  const size = isObject(scene.grid) ? num(scene.grid.size) : 0
-  const padding = num(scene.padding)
+const levelsIn = (scene: { levels?: unknown }): Doc[] => (Array.isArray(scene.levels) ? scene.levels.filter(isObject) : [])
+const texturesOf = (l: Doc | undefined): Doc => (l && isObject(l.textures) ? l.textures : {})
+/** 场景的 shift（官方「背景偏移」）。 */
+export function shiftOfScene(scene: Framed): { x: number; y: number } {
   const bg = isObject(scene.background) ? scene.background : {}
-  const sx = num(scene.shiftX, num(bg.offsetX)), sy = num(scene.shiftY, num(bg.offsetY))
-  if (!(size > 0) || !(padding > 0)) return { x: sx, y: sy, width, height }
-  return { x: Math.ceil((width * padding) / size) * size + sx, y: Math.ceil((height * padding) / size) * size + sy, width, height }
+  return { x: num(scene.shiftX, num(bg.offsetX)), y: num(scene.shiftY, num(bg.offsetY)) }
+}
+/** 参照层底图自己的偏移 O。 */
+export const baseOffset = (scene: { levels?: unknown }): { x: number; y: number } => { const t = texturesOf(levelsIn(scene)[0]); return { x: num(t.offsetX), y: num(t.offsetY) } }
+/** 官方留边（SquareGrid / HexagonalGrid / GridlessGrid 的 calculateDimensions）：方格和无网格 = 向上取整到整格；六边形交错排，跨轴那边按 0.75 个长径算，奇数列时主轴再加半格。 */
+export function scenePadding(scene: Framed): { x: number; y: number } {
+  const g = isObject(scene.grid) ? scene.grid : {}
+  const size = num(g.size), type = num(g.type, 1), padding = num(scene.padding), w = num(scene.width), h = num(scene.height)
+  if (!(size > 0) || !(padding > 0)) return { x: 0, y: 0 }
+  const up = (length: number, stride: number): number => Math.ceil(padding * length * (1 / stride)) * stride
+  if (type < 2) return { x: up(w, size), y: up(h, size) }
+  const columns = type >= 4, long = (2 * size) / Math.sqrt(3)
+  const sx = columns ? 0.75 * long : size, sy = columns ? size : 0.75 * long
+  const x = up(w, sx), y = up(h, sy)
+  if (Math.round(columns ? x / sx : y / sy) % 2 === 0) return { x, y }
+  return columns ? { x, y: y + size / 2 } : { x: x + size / 2, y }
+}
+/** 参照层底图的左上角在官方画布里的位置（官方坐标减去它 = 插件画布坐标），和场景宽高。 */
+export function sceneRectOf(scene: Framed): SceneRect {
+  const pad = scenePadding(scene), shift = shiftOfScene(scene), o = baseOffset(scene)
+  return { x: pad.x - shift.x + o.x, y: pad.y - shift.y + o.y, width: num(scene.width), height: num(scene.height) }
+}
+
+/** 一层底图在插件画布上怎么摆（官方 PrimarySpriteMesh#resize + 锚点 + 偏移 + 旋转）。x y width height = 没旋转时的外框；绕 (px, py) 顺时针转 rotation 度。 */
+export interface LevelPicture { x: number; y: number; width: number; height: number; px: number; py: number; rotation: number; mirrorX: boolean; mirrorY: boolean }
+export function levelPicture(scene: Framed, levelId: string, image?: { width: number; height: number }): LevelPicture {
+  const t = texturesOf(levelsIn(scene).find((l) => l._id === levelId)), o = baseOffset(scene)
+  const W = num(scene.width), H = num(scene.height)
+  const w = image?.width || W, h = image?.height || H
+  const fx = W / w, fy = H / h, fit = String(t.fit ?? 'fill')
+  const both = fit === 'cover' ? Math.max(fx, fy) : fit === 'contain' ? Math.min(fx, fy) : fit === 'width' ? fx : fit === 'height' ? fy : null
+  const sx = (both ?? fx) * num(t.scaleX, 1), sy = (both ?? fy) * num(t.scaleY, 1)
+  const width = Math.abs(sx) * w, height = Math.abs(sy) * h, ax = num(t.anchorX, 0.5), ay = num(t.anchorY, 0.5)
+  const px = W / 2 + num(t.offsetX) - o.x, py = H / 2 + num(t.offsetY) - o.y
+  return { x: px - (sx < 0 ? 1 - ax : ax) * width, y: py - (sy < 0 ? 1 - ay : ay) * height, width, height, px, py, rotation: num(t.rotation), mirrorX: sx < 0, mirrorY: sy < 0 }
 }
 
 /**
@@ -45,7 +76,7 @@ export interface SceneTile {
 }
 const FITS = new Set(['fill', 'contain', 'cover', 'width', 'height'])
 export function sceneTilesOf(scene: SceneData & { levels?: unknown; padding?: unknown; grid?: unknown; tiles?: unknown; shiftX?: unknown; shiftY?: unknown; background?: unknown }): SceneTile[] {
-  const r = sceneRectOf(scene)
+  const r = sceneRectOf(scene as never)
   const list = Array.isArray(scene.tiles) ? scene.tiles : []
   const out: SceneTile[] = []
   for (const [i, t] of list.entries()) {
@@ -89,16 +120,3 @@ export function tileCorners(t: Pick<SceneTile, 'x' | 'y' | 'width' | 'height' | 
 }
 /** 这个图块属于不属于这一层（官方 levels 空 = 每一层都有）。 */
 export const tileOnLevel = (t: Pick<SceneTile, 'levels'>, level: string): boolean => !t.levels.length || t.levels.includes(level)
-
-/**
- * 这一层的底图在官方场景里有没有被作者挪过 / 缩放 / 旋转（v14 levels[].textures：offsetX / offsetY / scaleX / scaleY / rotation；fit 不是 fill）：
- * 有 = 返回一句说明（画布仍按原图原位置画，没有套用这些变换，图块和图钉的位置可能对不上底图）；没有 = null。
- */
-export function levelTextureNote(scene: { levels?: unknown }, levelId: string): string | null {
-  const l = (Array.isArray(scene.levels) ? scene.levels : []).find((x): x is Doc => isObject(x) && x._id === levelId)
-  const t = l && isObject(l.textures) ? l.textures : null
-  if (!t) return null
-  const moved = num(t.offsetX) !== 0 || num(t.offsetY) !== 0, scaled = num(t.scaleX, 1) !== 1 || num(t.scaleY, 1) !== 1, turned = num(t.rotation) !== 0, fitted = typeof t.fit === 'string' && t.fit !== 'fill'
-  if (!moved && !scaled && !turned && !fitted) return null
-  return `原场景里这一层的底图${[moved && '挪过位置', scaled && '缩放过', turned && '旋转过', fitted && `按「${String(t.fit)}」方式适配`].filter(Boolean).join('、')}，这里按原图原位置画，没有套用；图块、图钉的位置可能和底图对不上。`
-}

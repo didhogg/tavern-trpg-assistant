@@ -6,6 +6,7 @@
 //   筛选：GDAL 执行（-where = OGR_L_SetAttributeFilter，-sql = ExecuteSQL，同 QGIS ogr 数据接口）。
 import initGdalJs from 'gdal3.js'
 import type { CatalogItem } from '../types'
+import { guessedNaming } from './name-column'
 
 type Gdal = Awaited<ReturnType<typeof initGdalJs>> & { Module?: { FS?: { unlink(path: string): void; mkdir(path: string): void; writeFile(path: string, data: Uint8Array): void; rmdir(path: string): void } } }
 type Dataset = Awaited<ReturnType<Gdal['open']>>['datasets'][number]
@@ -155,7 +156,7 @@ export async function vectorCatalog(g: Gdal, ds: Dataset): Promise<{ driver: str
     kind: l.geometryFields?.length ? 'vector' : 'attributes',
     what: 'thing',
     count: l.featureCount ?? null,
-    detail: l as Record<string, unknown>,
+    detail: { ...guessedNaming(((l.fields ?? []) as Array<{ name?: unknown }>).flatMap((f) => (typeof f.name === 'string' ? [f.name] : []))), ...l } as Record<string, unknown>,
   }))
   const { layers: _layers, ...rest } = info
   return { driver: info.driverShortName ?? '', items, info: rest }

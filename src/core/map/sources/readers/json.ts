@@ -4,7 +4,9 @@
 import type { CatalogItem, What } from '../types'
 import { parseUvtt } from '../../vendor/atlas-uvtt/parseUvtt'
 import { ADVENTURE_COLLECTIONS, fvttKindOf, isFvttScene, isObj } from '../formats'
+import { sceneRectOf } from '../../scene-frame'
 import { inDegrees } from './degrees'
+import { guessedNaming } from './name-column'
 import { authorMapKey } from '../../../../library/map-identity'
 export { ADVENTURE_COLLECTIONS, fvttKindOf, fvttScenesOf, isGeoJson, isUvttName } from '../formats'
 
@@ -39,7 +41,7 @@ export function readGeoJson(value: Record<string, unknown>): JsonRead {
   const { features: _f, ...root } = value
   const items: CatalogItem[] = []
   if (value.type === 'FeatureCollection' || value.type === 'Feature') {
-    items.push({ key: 'features', name: 'features', kind: 'FeatureCollection', what: 'thing', count: features.length, detail: { idSource: own ? 'id' : 'index', propertyKeys: [...keys], ...geoFacts(value, features.map((f) => (f as { geometry?: unknown } | null)?.geometry)) } })
+    items.push({ key: 'features', name: 'features', kind: 'FeatureCollection', what: 'thing', count: features.length, detail: { idSource: own ? 'id' : 'index', propertyKeys: [...keys], ...guessedNaming([...keys]), ...geoFacts(value, features.map((f) => (f as { geometry?: unknown } | null)?.geometry)) } })
   } else {
     items.push({ key: 'geometry', name: String(value.type), kind: String(value.type), what: 'thing', count: 1, detail: geoFacts(value, [value]) })
   }
@@ -131,6 +133,8 @@ const sceneWhat = (k: string): What => (SCENE_THINGS.has(k) ? 'thing' : k === 'l
 /** 冒险里的文档集合各是什么；没列的（角色、物品、宏、随机表…）和地图无关。 */
 const COLLECTION_WHAT: Record<string, What> = { scenes: 'structure', folders: 'structure', journal: 'article' }
 
+/** 这份场景的参照底图左上角在它自己的画布坐标里的位置：原件里的坐标都减它。 */
+const originOf = (d: Record<string, unknown>): { x: number; y: number } => { const { x, y } = sceneRectOf(d); return { x, y } }
 function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], objects: JsonRead['objects'], whatOf: (key: string) => What): void {
   for (const d of docs) {
     for (const [k, v] of Object.entries(d)) {
@@ -139,7 +143,7 @@ function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], ob
       // 几何登记（FVTT 格式自己的）：图钉 notes 的位置在 x / y 两个字段里，坐标就是场景像素；和别的要素一样可以改名、移动、删除（改动记在这张图自己的来源修改里，原件不动）
       const geo = FVTT_POINT_COLLECTIONS[k]
       const dg = FVTT_DOC_COLLECTIONS[k]
-      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, what: whatOf(k), count: v.length, detail: { parent: d._id, ...(whatOf(k) === 'thing' ? { placed: true } : {}), ...(geo || dg ? { group: ['场景物件'] } : {}), ...(SCENE_DRAWN[k] ? { drawnBy: SCENE_DRAWN[k] } : {}), ...((geo || dg) && SCENE_OBJECT_NAMES[k] ? { display: SCENE_OBJECT_NAMES[k] } : {}), ...(geo ? { pointFields: geo.fields, geometryFields: [{ name: geo.fields.join(','), type: 'Point' }], coords: 'pixel', levelField: 'levels', naming: { field: geo.name, by: 'format' }, iconPath: ['texture', 'src'] } : dg ? { geometryFrom: dg.from, geometryFields: [{ name: 'shape', type: 'Geometry' }], coords: 'pixel', levelField: 'levels', hiddenField: 'hidden', naming: { field: dg.name, by: 'format' } } : {}) } })
+      items.push({ key: item, name: `${String(d.name)} · ${k}`, kind: k, what: whatOf(k), count: v.length, detail: { parent: d._id, ...(whatOf(k) === 'thing' ? { placed: true, origin: originOf(d) } : {}), ...(geo || dg ? { group: ['场景物件'] } : {}), ...(SCENE_DRAWN[k] ? { drawnBy: SCENE_DRAWN[k] } : {}), ...((geo || dg) && SCENE_OBJECT_NAMES[k] ? { display: SCENE_OBJECT_NAMES[k] } : {}), ...(geo ? { pointFields: geo.fields, geometryFields: [{ name: geo.fields.join(','), type: 'Point' }], coords: 'pixel', levelField: 'levels', naming: { field: geo.name, by: 'format' }, iconPath: ['texture', 'src'] } : dg ? { geometryFrom: dg.from, geometryFields: [{ name: 'shape', type: 'Geometry' }], coords: 'pixel', levelField: 'levels', hiddenField: 'hidden', naming: { field: dg.name, by: 'format' } } : {}) } })
       objects.set(item, v.map((x) => ({ id: x._id, value: x })))
     }
   }
@@ -272,8 +276,8 @@ export function readFiveToolsMaps(raw: Record<string, unknown>): JsonRead {
           const { points: _p, ...fields } = r
           const area = typeof r.area === 'string' ? r.area : ''
           const id = `#${i}`
-          // 显示名 name：区块自己没写名字就用 area 的文字；area 是作者给的正文关联编号，改名只改 name，绝不动 area
-          feats.push({ id, value: { type: 'Feature', id, geometry: { type: 'Polygon', coordinates: [ring] }, properties: { ...(typeof fields.name === 'string' && fields.name ? {} : { name: area }), ...fields, libRef: { prop: entry.prop, corpus: String(entry.id), source: String(entry.source ?? ''), area, anchor: '' } } } })
+          // 作者没给区块写名字就不写：area 是正文关联编号，不当名字（显示时用它查正文标题，content/views.ts）
+          feats.push({ id, value: { type: 'Feature', id, geometry: { type: 'Polygon', coordinates: [ring] }, properties: { ...fields, libRef: { prop: entry.prop, corpus: String(entry.id), source: String(entry.source ?? ''), area, anchor: '' } } } })
         }
         if (!feats.length) continue
         const width = typeof img.width === 'number' ? img.width : null, height = typeof img.height === 'number' ? img.height : null

@@ -17,7 +17,7 @@ import { indexSvg } from '../../core/map/svg-entities'
 import { labelMode } from './label-mode'
 import { focusKey } from './party-hover'
 import { tileFailureNote } from '../../core/map/content/tile-failure'
-import { levelTextureNote, sceneTilesOf, sceneRectOf, tileCorners } from '../../core/map/scene-frame'
+import { sceneTilesOf, sceneRectOf, tileCorners } from '../../core/map/scene-frame'
 import { attachSceneTiles, type SceneTilesLayer } from './scene-tiles'
 import { attachScenePins, type ScenePinsLayer } from './scene-pins'
 import { useToastStore } from '../../stores/toast'
@@ -269,8 +269,6 @@ function syncSceneTiles(): void {
   const limited = map.local?.sight === 'limited'
   const classOff = map.hiddenKeys.has(`tiles:${props.scene._id}`) // 左栏「图块」整类取消勾选
   const tiles = classOff ? sceneTilesOf(props.scene as never).filter((t) => t.kind === 'foreground') : sceneTilesOf(props.scene as never)
-  const texNote = levelTextureNote(props.scene as never, props.level._id)
-  if (texNote && !notice.value) notice.value = texNote
   const sig = `${props.scene._id}|${props.level._id}|${limited}|${classOff}|${tiles.map((t) => `${t.id}:${t.src}`).join(',')}`
   if (sig === sceneTilesSig && sceneTilesNow) { sceneTilesNow.update(tiles); return } // 图块和贴图都没变，只是位置 / 大小 / 旋转 / 透明度 / 叠放变了：就地更新，不重建图片（视频不从头播）
   dropSceneTiles(); sceneTilesSig = sig

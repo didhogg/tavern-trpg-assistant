@@ -1,10 +1,15 @@
 // P8-5B2：场景图块的坐标和点选（core/map/scene-frame.ts、scene-hit.ts）。预期值按官方 Tile 的几何定义手算；
 // 位置语义（v14：x y 是贴图锚点在画布上的位置，旋转绕锚点）的预期来自作者数据里的独立控制点（门框图块 vs 同一处门的墙端点），不从被测函数反推。
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { levelTextureNote, sceneRectOf, sceneTilesOf, tileCorners, tileOnLevel } from '../../src/core/map/scene-frame'
+import { cellAt, cellCenter, gridOf, gridOrigin, withGrid } from '../../src/core/map/grid'
+import { levelPicture, sceneRectOf, sceneTilesOf, shiftOfScene, tileCorners, tileOnLevel } from '../../src/core/map/scene-frame'
 import { tileContains, tilesAt } from '../../src/core/map/scene-hit'
 
 const tile = (o: Partial<Parameters<typeof tileContains>[0]> = {}) => ({ x: 100, y: 100, width: 300, height: 200, px: 250, py: 200, rotation: 0, ...o })
+
+/** 官方 foundry.mjs 实跑的结果（怎么来的写在文件里）。 */
+const OFFICIAL = JSON.parse(readFileSync(new URL('../fixtures/map-official-scene.json', import.meta.url), 'utf8')) as { cases: Array<{ scene: Record<string, unknown>; official: { size: number; centers: Array<[number, number]>; levels: Array<{ id: string; cx: number; cy: number; sx: number; sy: number; ax: number; ay: number; rot: number }>; img: { width: number; height: number } } }> }
 
 describe('旋转图块的命中范围', () => {
   it('不旋转：矩形内算，边外不算', () => {
@@ -37,13 +42,44 @@ describe('场景坐标和图块读取', () => {
     expect(sceneRectOf(scene())).toEqual({ x: 0, y: 0, width: 1000, height: 800 })
     expect(sceneRectOf(scene({ padding: 0.25, grid: { size: 0 } })).x).toBe(0)
   })
-  it('背景偏移 shiftX / shiftY：背景图在画布里的位置 = 留边 + 偏移（官方 Offset Background：图相对网格向右 / 向下挪）；v13 的 background.offsetX 同样认', () => {
-    expect(sceneRectOf(scene({ padding: 0.25, grid: { size: 100 }, shiftX: 40, shiftY: -10 }))).toEqual({ x: 340, y: 190, width: 1000, height: 800 })
-    expect(sceneRectOf(scene({ padding: 0.25, grid: { size: 100 }, background: { offsetX: 7, offsetY: 3 } }))).toMatchObject({ x: 307, y: 203 })
-    expect(sceneRectOf(scene({ shiftX: 5 }))).toMatchObject({ x: 5, y: 0 })
-    // 偏移后：画布 (340+50, 190+20) = 背景图像素 (50, 20)
-    const t = sceneTilesOf(scene({ padding: 0.25, grid: { size: 100 }, shiftX: 40, shiftY: -10, tiles: [{ _id: 'a', x: 390, y: 210, width: 100, height: 40, texture: { src: 'a.png', anchorX: 0, anchorY: 0 } }] }))[0]!
-    expect([t.x, t.y]).toEqual([50, 20])
+  it('参照底图左上角、每层底图怎么摆：和官方 foundry.mjs 实跑的结果一样（六种网格 × 留边、shift、贴图偏移、旋转、五种 fit、镜像）', () => {
+    for (const { scene: sc, official: o } of OFFICIAL.cases) {
+      const lv = o.levels[0]!, corner = { x: lv.cx - o.img.width * lv.sx * lv.ax, y: lv.cy - o.img.height * lv.sy * lv.ay }
+      const r = sceneRectOf(sc)
+      expect(r.x).toBeCloseTo(corner.x, 6); expect(r.y).toBeCloseTo(corner.y, 6)
+      for (const l of o.levels) {
+        const p = levelPicture(sc, l.id, o.img)
+        for (const [a, b] of [[p.px + corner.x, l.cx], [p.py + corner.y, l.cy], [p.width, Math.abs(o.img.width * l.sx)], [p.height, Math.abs(o.img.height * l.sy)], [p.rotation, l.rot]] as const) expect(a).toBeCloseTo(b, 6)
+        expect([p.mirrorX, p.mirrorY]).toEqual([l.sx < 0, l.sy < 0])
+      }
+    }
+  })
+  it('格线：官方画布的格线过原点，换到底图上 = −左上角（按格宽取余）', () => {
+    for (const { scene: sc, official: o } of OFFICIAL.cases.filter((c) => (c.scene.grid as { type: number }).type <= 1)) {
+      const lv = o.levels[0]!, at = gridOrigin(gridOf(sc)!), left = (v: number): number => { const m = ((v % o.size) + o.size) % o.size; return Math.min(m, o.size - m) }
+      expect(left(at.x + lv.cx - o.img.width * lv.sx * lv.ax)).toBeCloseTo(0, 6)
+      expect(left(at.y + lv.cy - o.img.height * lv.sy * lv.ay)).toBeCloseTo(0, 6)
+    }
+  })
+  it('格子中心（方格和四种六边形）：官方算的中心换到底图上，正好是我们那一格的中心', () => {
+    for (const { scene: sc, official: o } of OFFICIAL.cases) {
+      const r = sceneRectOf(sc), g = gridOf(sc)!
+      for (const [x, y] of o.centers) { const p = { x: x - r.x, y: y - r.y }, c = cellCenter(g, cellAt(g, p)); expect(c.x).toBeCloseTo(p.x, 6); expect(c.y).toBeCloseTo(p.y, 6) }
+    }
+  })
+  it('重新校准网格：底图不动，墙、图钉、图块、灯、区域跟着挪，还贴着底图；v13 的 background.offsetX 同样认', () => {
+    const old = { _id: 'S', width: 1000, height: 800, padding: 0.25, grid: { type: 1, size: 100 }, shiftX: 40, shiftY: -10, levels: [{ _id: 'L', textures: { offsetX: 38, offsetY: 6 } }],
+      walls: [{ _id: 'w', c: [500, 400, 600, 400] }], notes: [{ _id: 'n', x: 510, y: 420 }], tiles: [{ _id: 't', x: 390, y: 210, width: 10, height: 10 }], lights: [{ _id: 'l', x: 1, y: 2 }], regions: [{ _id: 'r', shapes: [{ type: 'polygon', points: [1, 2, 3, 4] }, { type: 'circle', x: 5, y: 6 }] }] }
+    const next = withGrid(old, { shiftX: 53, shiftY: 7 }) as typeof old
+    const on = (s: typeof old, x: number, y: number): number[] => { const r = sceneRectOf(s); return [x - r.x, y - r.y] }
+    expect(on(next, next.notes[0]!.x, next.notes[0]!.y)).toEqual(on(old, 510, 420))
+    expect(on(next, next.walls[0]!.c[0]!, next.walls[0]!.c[1]!)).toEqual(on(old, 500, 400))
+    expect(on(next, next.tiles[0]!.x, next.tiles[0]!.y)).toEqual(on(old, 390, 210))
+    expect(on(next, next.lights[0]!.x, next.lights[0]!.y)).toEqual(on(old, 1, 2))
+    const [poly, circle] = next.regions[0]!.shapes as unknown as [{ points: number[] }, { x: number; y: number }]
+    expect([...on(next, poly.points[2]!, poly.points[3]!), ...on(next, circle.x, circle.y)]).toEqual([...on(old, 3, 4), ...on(old, 5, 6)])
+    expect(gridOrigin(gridOf(next)!)).toEqual({ x: 53 - 38, y: 7 - 6 })
+    expect(shiftOfScene({ background: { offsetX: 7, offsetY: 3 } })).toEqual({ x: 7, y: 3 })
   })
   it('v14 图块：x y 是贴图锚点；独立控制点 = tychmaps Level 1-E 的门框图块对门那段墙的两个端点', () => {
     // 场景 7300×5800、padding 0.25、格 100 → 留边 (1900, 1500)。门框图块：x=8200 y=3800 130×24 旋转 270 锚点 0.5；这处门的墙 c = [8200,3863, 8200,3738]（画布坐标）
@@ -123,20 +159,7 @@ describe('场景前景图', () => {
   })
 })
 
-describe('层级底图被作者挪过 / 缩放过：说一句，不假装对得上', () => {
-  const sc = (textures: Record<string, unknown>) => ({ levels: [{ _id: 'L', name: 'a', textures }] })
-  it('默认值（不挪、不缩放、不旋转、fill）= 没有说明', () => {
-    expect(levelTextureNote(sc({ anchorX: 0.5, anchorY: 0.5, offsetX: 0, offsetY: 0, fit: 'fill', scaleX: 1, scaleY: 1, rotation: 0 }), 'L')).toBeNull()
-    expect(levelTextureNote({ levels: [{ _id: 'L', name: 'a' }] }, 'L')).toBeNull()
-  })
-  it('偏移 / 缩放 / 旋转 / 非 fill 都写进说明', () => {
-    expect(levelTextureNote(sc({ offsetX: 20 }), 'L')).toMatch(/挪过位置/)
-    expect(levelTextureNote(sc({ scaleX: 2 }), 'L')).toMatch(/缩放过/)
-    expect(levelTextureNote(sc({ rotation: 90, fit: 'cover' }), 'L')).toMatch(/旋转过、按「cover」/)
-  })
-})
-
-describe('场景留边和 shift 的独立核对（官方 v14 SceneData：shiftX / shiftY = 场景矩形在画布里的偏移，像素）', () => {
+describe('场景留边的独立核对', () => {
   // 独立数据：40 份真实 tychmaps 场景（padding 0.25、格 100、shift 0）里，墙的外包框左上角都正好落在 ceil(宽×padding/格)×格 处，
   // 例：Level1-E 宽 7300 → 墙从 x = 1900 到 9200 = 留边 + 宽。这里用同一份算式手算，不调被测函数来造预期。
   const real = { width: 7300, height: 5800, padding: 0.25, grid: { size: 100 } }
@@ -145,12 +168,5 @@ describe('场景留边和 shift 的独立核对（官方 v14 SceneData：shiftX 
     expect([r.x, r.y]).toEqual([Math.ceil(7300 * 0.25 / 100) * 100, Math.ceil(5800 * 0.25 / 100) * 100])
     expect([r.x, r.y]).toEqual([1900, 1500])
     expect(9200 - r.x).toBe(7300)
-  })
-  it('有 shift（v14 根上的 shiftX / shiftY；v13 在 background.offsetX / offsetY）：背景位置 = 留边 + shift，画布上同一个点减去它', () => {
-    const r = sceneRectOf({ ...real, shiftX: 30, shiftY: -20 })
-    expect([r.x, r.y]).toEqual([1930, 1480])
-    expect(sceneRectOf({ ...real, background: { offsetX: 30, offsetY: -20 } })).toEqual(r)
-    // 画布上 (2230, 1780) 的物件 = 背景像素 (300, 300)
-    expect([2230 - r.x, 1780 - r.y]).toEqual([300, 300])
   })
 })

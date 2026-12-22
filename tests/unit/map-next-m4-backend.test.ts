@@ -263,14 +263,12 @@ describe('半径最大值 = 整张图（12-17 修正）', () => {
   })
 })
 
-describe('没有名称的对象叫「无名称#数字」', () => {
-  const l = (ids: string[]) => readLayers({ layers: [{ id: 'L', name: 'L', kind: 'place', scene: 's', space: 'px', fields: {}, data: { type: 'FeatureCollection', features: ids.map((id) => ({ type: 'Feature', id, properties: {}, geometry: null })) } }] }).layers[0]!
-  it('纯数字编号用编号本身；很长的编号用本层里的序号', () => {
-    const layer = l(['0', '7', 'a1b2c3d4e5f60718', '#5'])
-    expect(featureName(layer, layer.features[0]!)).toBe('无名称#0')
-    expect(featureName(layer, layer.features[1]!)).toBe('无名称#7')
-    expect(featureName(layer, layer.features[2]!)).toBe('无名称#3')
-    expect(featureName(layer, layer.features[3]!)).toBe('无名称#5') // GeoJSON 导入的编号形如「#5」
+describe('没有名称的对象：类型加「未命名」，不拿编号、序号充数', () => {
+  it('有分类用分类名，没有就看是点、线还是面', () => {
+    const geo = (type: string, coordinates: unknown) => ({ type, coordinates })
+    const f = (id: string, geometry: unknown, properties = {}) => ({ type: 'Feature', id, properties, geometry })
+    const l = readLayers({ layers: [{ id: 'L', name: 'L', kind: 'place', scene: 's', space: 'px', fields: { category: 'kind' }, data: { type: 'FeatureCollection', features: [f('152', geo('Point', [0, 0])), f('7', geo('LineString', [[0, 0], [1, 1]])), f('8', geo('Polygon', [[[0, 0], [1, 0], [1, 1], [0, 0]]])), f('9', null, { kind: '商店' })] } }] }).layers[0]!
+    expect(l.features.map((x) => featureName(l, x))).toEqual(['地点（未命名）', '线（未命名）', '区域（未命名）', '商店（未命名）'])
   })
 })
 

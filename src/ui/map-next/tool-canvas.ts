@@ -3,7 +3,7 @@
 import L from 'leaflet'
 import type { Geometry } from 'geojson'
 import { effectScope, shallowRef, watchEffect } from 'vue'
-import type { Pt } from '../../core/map/grid'
+import { gridOrigin, type GridSpec, type Pt } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
 import { toolDef } from './tool-sets'
 import { hitFeature, hitMarker, midList, nearestMid, nearestVertex, pxShape, shifted, vertexList, withInserted, withVertex, type Mid, type Ref } from './tool-select'
@@ -20,6 +20,9 @@ import { boxHits, normRect, type MultiItem, type Rect } from '../../core/map/bat
 import { handlePoints } from '../../core/map/tile-edit'
 import type { SceneTilesLayer } from './scene-tiles'
 
+/** 画格线要的那几项。 */
+type Lattice = Pick<GridSpec, 'size' | 'shiftX' | 'shiftY' | 'baseX' | 'baseY'>
+
 const ll = (p: Pt): L.LatLngExpression => [-p.y, p.x]
 const pt = (l: L.LatLng): Pt => ({ x: l.lng, y: -l.lat })
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y)
@@ -27,11 +30,11 @@ const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number 
 /** 方格线图层：按视口只画看得见的线，格子太密（<3px）不画。 */
 class GridLines extends L.Layer {
   private canvas: HTMLCanvasElement | null = null
-  private spec: { size: number; shiftX: number; shiftY: number } | null = null
+  private spec: Lattice | null = null
   private bounds = { w: 0, h: 0 }
   private preview = false
   constructor(private paneName: string) { super() }
-  set(spec: { size: number; shiftX: number; shiftY: number } | null, bounds: { w: number; h: number }, preview: boolean, color?: string, alpha?: number): void {
+  set(spec: Lattice | null, bounds: { w: number; h: number }, preview: boolean, color?: string, alpha?: number): void {
     this.spec = spec; this.bounds = bounds; this.preview = preview; this.color = color; this.alpha = alpha
     this.draw()
   }
@@ -92,7 +95,7 @@ class GridLines extends L.Layer {
     ctx.lineWidth = 1
     const a = map.latLngToContainerPoint([0, 0]), b = map.latLngToContainerPoint([-h, w])
     ctx.beginPath()
-    const ox = -s.shiftX, oy = -s.shiftY
+    const { x: ox, y: oy } = gridOrigin(s)
     const first = (o: number): number => o + Math.ceil((0 - o) / s.size) * s.size
     for (let x = first(ox); x <= w; x += s.size) { const px = Math.round(a.x + x * k) + 0.5; ctx.moveTo(px, Math.max(0, a.y)); ctx.lineTo(px, Math.min(sz.y, b.y)) }
     for (let y = first(oy); y <= h; y += s.size) { const py = Math.round(a.y + y * k) + 0.5; ctx.moveTo(Math.max(0, a.x), py); ctx.lineTo(Math.min(sz.x, b.x), py) }

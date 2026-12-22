@@ -1,6 +1,7 @@
 // 地图 store 的笔记段（UNIT 7；整改时从 stores/map.ts 拆出来，执行文档 P8-U7_笔记关联 §1）：存放处 C = map.journal[]（官方 JournalEntry）+ 笔记文件夹，
 // 加上参考图（ref-images.ts：要素 properties.images / 地图 Scene flags / 没挂接的笔记自己）。只在 useMapStore 的 setup 里调用一次，交回的动作并进 map store。
 import { computed, shallowRef, type ComputedRef } from 'vue'
+import { sceneRectOf } from '../core/map/scene-frame'
 import { MAP_FLAG, emptyMapBlock, type SceneData } from '../core/map/data'
 import { featureName, findFeature, type MapLayer } from '../core/map/layers'
 import { setFeatureProps } from '../core/map/content/write'
@@ -213,6 +214,8 @@ export function useMapNotes(d: MapNotesDeps) {
     const main = d.scenes.value.find((s) => s._id === sceneId)?.journal
     if (typeof main === 'string' && main) attachScope({ kind: 'scene', scene: sceneId }, main, null)
   }
+  /** 画布上的点 → 官方画布坐标（图钉和墙、图块存同一种，校准网格时一起跟着底图走）。 */
+  const official = (sc: unknown, at: { x: number; y: number }): { x: number; y: number } => { const r = sceneRectOf(sc as never); return { x: Math.round(at.x + r.x), y: Math.round(at.y + r.y) } }
   /**
    * 在地图上放一枚笔记图钉（官方 Scene.notes：entryId / pageId + 位置）：位置归场景对象，指向归笔记；删图钉不删笔记。
    * 写入走场景的官方校验（edit），失败不留半个图钉。交回图钉编号。
@@ -222,13 +225,14 @@ export function useMapNotes(d: MapNotesDeps) {
     if (page && !noteOrThrow(note).pages.some((p) => p.id === page)) throw new Error('这一页不在这篇笔记里了')
     const id = docId()
     const where = d.context?.()
-    await d.edit(sceneId, (sc) => withEmbedded(sc, 'notes', id, { _id: id, entryId: note, pageId: page, x: Math.round(at.x), y: Math.round(at.y), flags: { [MAP_FLAG]: { pin: true } } }), () => stillHere(where))
+    await d.edit(sceneId, (sc) => withEmbedded(sc, 'notes', id, { _id: id, entryId: note, pageId: page, ...official(sc, at), flags: { [MAP_FLAG]: { pin: true } } }), () => stillHere(where))
     return id
   }
   /** 这张图上插件放的笔记图钉（按视角过滤：指向看不到的篇 / 页的不返回，名字也只从看得到的内容取；指向已删笔记的留着，标「已删」）。 */
   function pinsOf(sceneId: string): Array<{ id: string; note: string | null; page: string | null; x: number; y: number; name: string; gone: boolean }> {
     const sc = d.scenes.value.find((s) => s._id === sceneId) as Row | undefined
     const out: Array<{ id: string; note: string | null; page: string | null; x: number; y: number; name: string; gone: boolean }> = []
+    const at = sceneRectOf((sc ?? {}) as never)
     for (const p of Array.isArray(sc?.notes) ? sc!.notes as unknown[] : []) {
       if (!isObject(p)) continue
       const f = isObject(p.flags) && isObject(p.flags[MAP_FLAG]) ? p.flags[MAP_FLAG] as Row : {}
@@ -240,7 +244,7 @@ export function useMapNotes(d: MapNotesDeps) {
       if (note && rawHas && (!vis || (page && !vis.pages.some((x) => x.id === page)))) continue // 指向看不到的篇 / 页：不画、不能选
       const pg = vis && page ? vis.pages.find((x) => x.id === page) : undefined
       const label = typeof p.text === 'string' && p.text.trim() ? p.text.trim() : pg?.name || vis?.name || ''
-      out.push({ id: p._id, note: note && rawHas ? note : null, page, x: p.x, y: p.y, name: label || (note && rawHas ? '笔记图钉' : '笔记图钉（笔记已删）'), gone: !(note && rawHas) })
+      out.push({ id: p._id, note: note && rawHas ? note : null, page, x: p.x - at.x, y: p.y - at.y, name: label || (note && rawHas ? '笔记图钉' : '笔记图钉（笔记已删）'), gone: !(note && rawHas) })
     }
     return out
   }
@@ -251,7 +255,7 @@ export function useMapNotes(d: MapNotesDeps) {
     const p = pinRaw(sceneId, id)
     if (!p) throw new Error('这个图钉已经不在了')
     const where = d.context?.()
-    await d.edit(sceneId, (sc) => withEmbedded(sc, 'notes', id, { ...p, x: Math.round(at.x), y: Math.round(at.y) }), () => stillHere(where))
+    await d.edit(sceneId, (sc) => withEmbedded(sc, 'notes', id, { ...p, ...official(sc, at) }), () => stillHere(where))
   }
   async function renamePin(sceneId: string, id: string, name: string): Promise<void> {
     guard()

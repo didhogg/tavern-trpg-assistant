@@ -836,7 +836,7 @@ export const useMapStore = defineStore('map', () => {
     for (let s = party.value ? byId.value.get(party.value.scene) : undefined, n = 0; s && n < 32; s = byId.value.get(String((s.flags as Record<string, { parent?: string }> | undefined)?.[MAP_FLAG]?.parent ?? '')), n++) ids.add(s._id)
     return [...ids]
   })
-  const src = useMapSources({ app, raw, wanted, positions: computed(() => view.value.positions), scenes, write, readOnly })
+  const src = useMapSources({ app, raw, wanted, positions: computed(() => view.value.positions), scenes, write, readOnly, areas: (pack, prop, corpus, areas) => areasInCorpus(libSvc(), pack, prop as CorpusProp, corpus, areas) })
   const { sources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource } = src
   /** 全部图层（所有图；新来源只含已打开目录的；没整层读的子层只有按编号取出的几个要素，count 是真实总数）。 */
   /** 限知（玩家视角）：作者标成隐藏的要素整个不出现（画布、搜索、附近、计数都读这一份）；没有隐藏要素的图层原样不复制。 */

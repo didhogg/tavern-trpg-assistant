@@ -107,10 +107,10 @@ describe('统一视图', () => {
     expect(l!.crs).toBe('GEOGCRS["WGS 84"]')
     expect(l!.features.map((f) => f.id)).toEqual(['1', '2'])
   })
-  it('名称字段：没定就显示「无名称#编号」，不猜 name / label 之类的字段名；格式 / 作者定了照用；用户指定优先', () => {
+  it('名称字段：没定就显示类型加「未命名」，不猜 name / label 之类的字段名；格式 / 作者定了照用；用户指定优先', () => {
     const s = src()
     const [l] = sourceViews(s, towns())
-    expect(featureName(l!, l!.features[0]!)).toBe('无名称#1') // 没有名称字段 = 「无名称#编号」
+    expect(featureName(l!, l!.features[0]!)).toBe('地点（未命名）') // 没有名称字段：不拿编号充数
     const authored = loaded([item('towns', { naming: { field: 'label', by: 'author' } })], { towns: [{ id: '1', value: feat(1, { label: '深水城', alt: 'Waterdeep' }) }] })
     expect(nameFieldOf(s, authored.items[0]!)).toBe('label')
     const [l2] = sourceViews(s, authored)

@@ -1,10 +1,10 @@
 // T4 网格校准的纯计算（设计 D03 T4、D03-M3 第 5 条，9fd38d8e：零步骤 · L 型标尺 + 延伸精密导轨 + 极简 1 行底栏）。
 // 状态 = 锚点（标尺左上角那个格线交点）+ 格宽（官方 Scene.grid.size 要整数，实测小数会被取整）+ 每格距离 + 单位。
-// 网格线在 -shift + k·size；偏移不单独存，由锚点推出：shift = -round(锚点 mod 格宽)。
+// 网格线在 (shift − O) + k·size（O = 参照层底图自己的偏移，grid.ts gridOrigin）；偏移不单独存，由锚点推出：shift = round(锚点 mod 格宽 + O)。
 // 改格宽时锚点原地不动（角点不会被带偏）；锚点永远在网格交点上（anchorPt 是它落在印出来的格线上的那一点，和锚点差不到 0.5px）。
-import type { FilenameGrid, GridSpec, Pt } from '../../core/map/grid'
+import { gridOrigin, type FilenameGrid, type GridSpec, type Pt } from '../../core/map/grid'
 
-export interface Calib { size: number; ax: number; ay: number; distance: number; units: string }
+export interface Calib { size: number; ax: number; ay: number; distance: number; units: string; /** 参照层底图自己的偏移 O（没有 = 0）。 */ ox?: number; oy?: number }
 export interface Img { w: number; h: number }
 export interface CalibText { cols: string; rows: string; size: string; shiftX: string; shiftY: string; distance: string; units: string }
 export const SIZE_MIN = 10
@@ -40,16 +40,16 @@ export function spanCells(size: number, img: Img): number {
   return m >= SPAN_CELLS * size ? SPAN_CELLS : m >= 2 * size ? 2 : 1
 }
 
-/** 偏移（官方 shiftX / shiftY，整数）：线在 -shift + k·size，所以 shift = -(锚点 mod 格宽)。 */
-export const shiftOf = (c: Calib): { x: number; y: number } => ({ x: zero(-Math.round(mod(c.ax, c.size))), y: zero(-Math.round(mod(c.ay, c.size))) })
+/** 偏移（官方 shiftX / shiftY，整数）：线在 (shift − O) + k·size，所以 shift = (锚点 mod 格宽) + O。 */
+export const shiftOf = (c: Calib): { x: number; y: number } => ({ x: zero(Math.round(mod(c.ax, c.size) + (c.ox ?? 0))), y: zero(Math.round(mod(c.ay, c.size) + (c.oy ?? 0))) })
+/** 预览网格的参数（和 GridSpec 同形，只给画线用）。 */
+export const previewSpec = (c: Calib): Pick<GridSpec, 'size' | 'shiftX' | 'shiftY' | 'baseX' | 'baseY'> => { const s = shiftOf(c); return { size: c.size, shiftX: s.x, shiftY: s.y, ...(c.ox || c.oy ? { baseX: c.ox ?? 0, baseY: c.oy ?? 0 } : {}) } }
 /** 锚点落在印出来的格线交点上的那一点（标尺、手柄按它画，和预览网格严丝合缝）。 */
 export function anchorPt(c: Calib): Pt {
-  const s = shiftOf(c)
-  return { x: c.ax - mod(c.ax, c.size) - s.x, y: c.ay - mod(c.ay, c.size) - s.y }
+  const o = gridOrigin(previewSpec(c))
+  return { x: c.ax - mod(c.ax, c.size) + o.x, y: c.ay - mod(c.ay, c.size) + o.y }
 }
 export const toPatch = (c: Calib): Partial<GridSpec> => { const s = shiftOf(c); return { type: 1, size: c.size, shiftX: s.x, shiftY: s.y, distance: c.distance, units: c.units.trim() } }
-/** 预览网格的参数（和 GridSpec 同形，只给画线用）。 */
-export const previewSpec = (c: Calib): { size: number; shiftX: number; shiftY: number } => { const s = shiftOf(c); return { size: c.size, shiftX: s.x, shiftY: s.y } }
 
 /** 视野（场景像素）。 */
 export interface View { x0: number; y0: number; x1: number; y1: number }
@@ -63,8 +63,9 @@ export function initialCalib(img: Img, grid: GridSpec | null): Calib {
   const calibrated = !!grid && grid.calibrated && grid.type === 1
   const okSize = !!grid && grid.size >= 24 && grid.size <= Math.max(24, m / 4)
   const size = calibrated ? clampSize(grid!.size) : clampSize(okSize ? grid!.size : Math.min(120, Math.max(32, Math.round(m / 16))))
-  const o = calibrated ? { x: mod(-grid!.shiftX, size), y: mod(-grid!.shiftY, size) } : { x: 0, y: 0 }
-  return { size, distance: calibrated ? grid!.distance : 5, units: calibrated && grid!.units.trim() ? grid!.units.trim() : '尺', ax: o.x, ay: o.y }
+  const at = grid ? gridOrigin(grid) : { x: 0, y: 0 }
+  const o = calibrated ? { x: mod(at.x, size), y: mod(at.y, size) } : { x: 0, y: 0 }
+  return { size, distance: calibrated ? grid!.distance : 5, units: calibrated && grid!.units.trim() ? grid!.units.trim() : '尺', ax: o.x, ay: o.y, ...(grid?.baseX || grid?.baseY ? { ox: grid.baseX ?? 0, oy: grid.baseY ?? 0 } : {}) }
 }
 
 /** 进入网格工具时要保证看得见的那块（场景像素）：标尺的横竖两条 L 臂。 */
@@ -103,8 +104,9 @@ export function withField(c: Calib, key: keyof CalibText, raw: string, img: Img)
   if (key === 'size') return { ...c, size: clampSize(v) }
   if (key === 'cols') return { ...c, size: clampSize(img.w / v), ax: 0, ay: 0 }
   if (key === 'rows') return { ...c, size: clampSize(img.h / v), ax: 0, ay: 0 }
-  if (key === 'shiftX') { const k = Math.round((c.ax + v) / c.size); return { ...c, ax: -v + k * c.size } }
-  if (key === 'shiftY') { const k = Math.round((c.ay + v) / c.size); return { ...c, ay: -v + k * c.size } }
+  // 填的是官方 shift：格线位置 = shift − O，锚点落到离现在最近的那条格线上
+  if (key === 'shiftX') { const at = v - (c.ox ?? 0); return { ...c, ax: at + Math.round((c.ax - at) / c.size) * c.size } }
+  if (key === 'shiftY') { const at = v - (c.oy ?? 0); return { ...c, ay: at + Math.round((c.ay - at) / c.size) * c.size } }
   if (key === 'distance') return { ...c, distance: v }
   return { ...c, units: raw }
 }

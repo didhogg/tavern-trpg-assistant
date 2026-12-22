@@ -68,7 +68,7 @@ export function mergeFeatureStyle(existing: unknown, patch: Record<string, unkno
 export interface TextLook { size: number; color: string | null }
 export interface DrawItems {
   /** polygons = 每个面的外环（现有画法用）；geometry = 完整的面（含洞、多面，场景像素；空间计算用）。 */
-  regions: Array<{ key: string; layerId: string; id: string; name: string; /** 作者 / 用户给了名字；false = name 是「无名称#数字」，标注不画（没写 = 当有名字）。 */ named?: boolean; parentId?: string; polygons: Array<Array<[number, number]>>; geometry: Polygon | MultiPolygon; labelX?: number; labelY?: number; color: string; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; }>
+  regions: Array<{ key: string; layerId: string; id: string; name: string; /** 作者 / 用户给了名字；false = name 是「…（未命名）」，标注不画（没写 = 当有名字）。 */ named?: boolean; parentId?: string; polygons: Array<Array<[number, number]>>; geometry: Polygon | MultiPolygon; labelX?: number; labelY?: number; color: string; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; }>
   streets: Array<{ key: string; layerId: string; id: string; name: string; type?: string; points: Array<[number, number]>; river: boolean; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; }>
   markers: Array<{ key: string; layerId: string; id: string; name: string; named?: boolean; categoryId: string; x: number; y: number; custom?: boolean; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; /** 统一有效图标（icon-resolve.ts）：画布只认它，不自己翻 _style。 */ icon?: PointIcon; iconLevel?: IconLevel }>
 }

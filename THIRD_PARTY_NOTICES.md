@@ -54,6 +54,7 @@
 | gdal3.js 2.8.1（GDAL 编译成 WebAssembly） | 地理栅格、GeoPackage、MBTiles、矢量数据的读取（`src/core/map/sources/readers/gdal.ts`） | LGPL-2.1-or-later |
 | @techstark/opencv-js 5.0.0-release.1（OpenCV 编译成 WebAssembly，未修改；随插件放在 `dist/opencv/opencv.js`，用到才加载） | 底图和数据都没写位置时，拿线条对位置：ORB、BFMatcher、estimateAffine2D（`src/core/map/sources/align-match.ts`，P8-5-R，2026-12-22） | Apache-2.0 |
 | QGIS `src/providers/delimitedtext/qgsdelimitedtextsourceselect.cpp` 的 `trySetXYField`、kepler.gl `src/constants/src/default-settings.ts` 的 `TRIP_POINT_FIELDS` | 只取坐标列常用列名，合成一份清单（`src/core/map/sources/readers/gdal.ts` 的 `XY_NAMES`，P8-5-R，2026-12-22），没有搬代码 | GPL-2.0-or-later；MIT |
+| QGIS `src/core/vector/qgsvectorlayerutils.cpp` 的 `QgsVectorLayerUtils::guessFriendlyIdentifierField`（2026-12-22 取自 master） | 作者没写明名称列时猜哪一列是名称：候选词、排除词、先后次序照搬，改写成 TypeScript（`src/core/map/sources/readers/name-column.ts`，P8-5-R）；改动：只留「整名相同」「包含且不带排除词」两档 | GPL-2.0-or-later |
 | supercluster 9.1.0 | 点聚合，只改显示不改对象（`src/core/map/cluster.ts`，P8-5B2） | ISC |
 | unzipit 2.1.1 | 普通压缩包展开（带条目数、字节数限额） | MIT |
 | sql.js 1.17.0 | GeoPackage 几何头读取所需的 SQLite（`src/core/map/vendor/loaders-geopackage/`） | MIT |

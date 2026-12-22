@@ -91,9 +91,9 @@ describe('网格校准（锚点模型，整数格宽）', () => {
   })
   it('标尺落点：永远在地图左上角（未校准 0,0），不看当前视野；已校准 = 第一个落在图内的格线交点', () => {
     expect(initialCalib(IMG, grid({ calibrated: false, size: 70 }))).toMatchObject({ ax: 0, ay: 0 })
-    const c = initialCalib(IMG, grid({ calibrated: true, size: 70, shiftX: -12, shiftY: 0 }))
-    expect([c.ax, c.ay]).toEqual([12, 0]) // 线在 -shift + k·size = 12 + 70k
-    expect(initialCalib(IMG, grid({ calibrated: true, size: 70, shiftX: -12, shiftY: -30 }))).toMatchObject({ ax: 12, ay: 30 })
+    const c = initialCalib(IMG, grid({ calibrated: true, size: 70, shiftX: 12, shiftY: 0 }))
+    expect([c.ax, c.ay]).toEqual([12, 0]) // 线在 shift + k·size = 12 + 70k
+    expect(initialCalib(IMG, grid({ calibrated: true, size: 70, shiftX: 12, shiftY: 30 }))).toMatchObject({ ax: 12, ay: 30 })
   })
   it('进入时要看见的那块：以锚点为角的 L 臂（小图自动缩成 2 / 1 格）', () => {
     const c = initialCalib(IMG, grid({ calibrated: false, size: 70 }))
@@ -101,10 +101,10 @@ describe('网格校准（锚点模型，整数格宽）', () => {
     const small = { w: 150, h: 150 }
     expect(calibRevealBox({ ...c, size: 70 }, small)).toEqual({ x0: 0, y0: 0, x1: 140, y1: 140 }) // 150 放不下 4 格，缩成 2 格
   })
-  it('偏移由锚点推出：线在 -shift + k·size；锚点落在印出来的格线上', () => {
+  it('偏移由锚点推出：线在 shift + k·size；锚点落在印出来的格线上', () => {
     const c = cal({ ax: 152, ay: -20 })
-    expect(shiftOf(c)).toEqual({ x: -12, y: -50 }) // 152 mod 70 = 12；-20 mod 70 = 50
-    expect(toPatch(c)).toMatchObject({ type: 1, size: 70, shiftX: -12, shiftY: -50, distance: 5, units: '尺' })
+    expect(shiftOf(c)).toEqual({ x: 12, y: 50 }) // 152 mod 70 = 12；-20 mod 70 = 50
+    expect(toPatch(c)).toMatchObject({ type: 1, size: 70, shiftX: 12, shiftY: 50, distance: 5, units: '尺' })
     expect(anchorPt(c)).toEqual({ x: 152, y: -20 })
     expect(anchorPt(cal({ ax: 152.4, ay: 0 })).x).toBe(152) // 偏移取整，锚点跟印出的格线对齐
     expect(shiftOf(cal())).toEqual({ x: 0, y: 0 }) // 不出 -0
@@ -148,8 +148,8 @@ describe('网格校准（锚点模型，整数格宽）', () => {
   })
   it('偏移输入：移动锚点到最近的网格交点', () => {
     const c = cal({ ax: 152, ay: 0 })
-    const r = withField(c, 'shiftX', '-12', IMG)
-    expect(shiftOf(r).x).toBe(-12)
+    const r = withField(c, 'shiftX', '12', IMG)
+    expect(shiftOf(r).x).toBe(12)
   })
   it('校验文案：各项出错各一句，合法无错；格宽只收整数', () => {
     const ok = textOf(cal(), IMG)

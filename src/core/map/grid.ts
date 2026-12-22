@@ -3,11 +3,12 @@
 //   格大小照官方 HexagonalGrid：尖顶（行）宽 = size、高 = size·2/√3；平顶（列）高 = size、宽 = size·2/√3。
 //   官方的 (行 i, 列 j) 排法（HexagonalGrid#getTopLeftPoint）：尖顶时「奇」= 偶数行往左挪半格，「偶」= 奇数行往左挪半格；平顶同理按列往上挪。
 //   六角坐标计算用 Honeycomb（MIT，P8-0 §9.4；P8-1 第 0 步实测顶点误差 0），只在这里补「官方 (0,0) 格心」的平移。
-//   网格原点：FVTT 里 shiftX/Y 是「底图相对网格挪多少」；我们画布上底图不动、网格挪 (−shiftX, −shiftY)，相对关系一样。
+//   网格原点：插件画布上参照层底图不动、网格挪 (shift − O)，O = 参照层底图自己的偏移（scene-frame.ts 头上写了官方依据）。
 //   「退出后仍显示网格」= scene.flags["trpg-assistant"].gridVisible（官方没有这个开关）。
 //   「校准过」= scene.flags["trpg-assistant"].gridCalibrated：官方建场景时总会补一个默认网格（方格 100 像素、5 ft），那不算用户校准过；
 //   用户在网格工作台改过、或从带网格的包导入（tavern-map 包；以后 FVTT / 5etools 冒险导入同样标上）才算。没校准 = 附近半径、测距按 % 图宽，状态「比例未校准」。
 // 距离文字原样搬 tavern-map `layer-distance.ts`（roundAmount / formatCellDistance / distanceUnitText），格数改按官方 size 算。
+import { baseOffset, shiftOfScene } from './scene-frame'
 import { defineHex, Orientation, pointToCube, round, type HexOffset } from 'honeycomb-grid'
 import { MAP_FLAG } from './data'
 
@@ -24,6 +25,8 @@ export const GRID_TYPES: readonly { type: GridType; label: string }[] = [
 export interface GridSpec {
   type: GridType; size: number; distance: number; units: string
   shiftX: number; shiftY: number
+  /** 参照层底图自己的偏移 O（没有 = 0）；只读，不随网格一起改。 */
+  baseX?: number; baseY?: number
   color?: string; alpha?: number; thickness?: number
   /** 存档里网格自带的显示设置（导入的包带来的；P8-3 A2 起界面不再改它，只当本机还没开关过时的默认，见 stores/map.ts hiddenKeys）。 */
   visible: boolean
@@ -42,13 +45,15 @@ export function gridOf(scene: unknown): GridSpec | null {
   if (!isObject(scene) || !isObject(scene.grid)) return null
   const g = scene.grid
   const t = num(g.type, 1)
+  const shift = shiftOfScene(scene), o = baseOffset(scene)
   const flags = isObject(scene.flags) && isObject(scene.flags[MAP_FLAG]) ? scene.flags[MAP_FLAG] as Record<string, unknown> : {}
   return {
     type: (t >= 0 && t <= 5 ? Math.round(t) : 1) as GridType,
     size: Math.max(1, num(g.size, 100)),
     distance: num(g.distance, 5),
     units: typeof g.units === 'string' ? g.units : '',
-    shiftX: num(scene.shiftX, 0), shiftY: num(scene.shiftY, 0),
+    shiftX: shift.x, shiftY: shift.y,
+    ...(o.x || o.y ? { baseX: o.x, baseY: o.y } : {}),
     ...(typeof g.color === 'string' ? { color: g.color } : {}),
     ...(typeof g.alpha === 'number' ? { alpha: g.alpha } : {}),
     ...(typeof g.thickness === 'number' ? { thickness: g.thickness } : {}),
@@ -56,13 +61,29 @@ export function gridOf(scene: unknown): GridSpec | null {
     calibrated: flags.gridCalibrated === true,
   }
 }
+/** 场景里的官方对象整体平移（只交回变了的集合）。 */
+function moveObjects(scene: Record<string, unknown>, dx: number, dy: number): Record<string, unknown> {
+  if (!dx && !dy) return {}
+  const out: Record<string, unknown> = {}
+  const each = (key: string, move: (d: Record<string, unknown>) => Record<string, unknown>): void => { const v = scene[key]; if (Array.isArray(v) && v.length) out[key] = v.map((d) => (isObject(d) ? { ...d, ...move(d) } : d)) }
+  const at = (d: Record<string, unknown>): Record<string, unknown> => (typeof d.x === 'number' && typeof d.y === 'number' ? { x: d.x + dx, y: d.y + dy } : {})
+  const pairs = (v: unknown): unknown => (Array.isArray(v) ? v.map((n, i) => (typeof n === 'number' ? n + (i % 2 ? dy : dx) : n)) : v)
+  for (const key of ['tokens', 'lights', 'sounds', 'tiles', 'notes', 'drawings', 'templates']) each(key, at)
+  each('walls', (d) => ({ c: pairs(d.c) }))
+  each('regions', (d) => ({ shapes: Array.isArray(d.shapes) ? d.shapes.map((q) => (isObject(q) ? { ...q, ...at(q), ...(Array.isArray(q.points) ? { points: pairs(q.points) } : {}) } : q)) : d.shapes }))
+  return out
+}
 /** 改网格（只改给的键；别的官方字段原样）。交回新场景对象，调用方再交官方 Scene 类洗。 */
 export function withGrid(scene: Record<string, unknown>, patch: Partial<GridSpec>): Record<string, unknown> {
   const grid: Record<string, unknown> = { ...(isObject(scene.grid) ? scene.grid : {}) }
   for (const k of ['type', 'size', 'distance', 'units', 'color', 'alpha', 'thickness'] as const) if (patch[k] !== undefined) grid[k] = patch[k]
   const next: Record<string, unknown> = { ...scene, grid }
-  if (patch.shiftX !== undefined) next.shiftX = Math.round(patch.shiftX)
-  if (patch.shiftY !== undefined) next.shiftY = Math.round(patch.shiftY)
+  if (patch.shiftX !== undefined || patch.shiftY !== undefined) {
+    const old = shiftOfScene(scene)
+    next.shiftX = Math.round(patch.shiftX ?? old.x); next.shiftY = Math.round(patch.shiftY ?? old.y)
+    // 底图不动、网格挪：官方对象跟着挪同样多，才还贴着底图（官方 Scene##repositionObjects）
+    Object.assign(next, moveObjects(scene, old.x - (next.shiftX as number), old.y - (next.shiftY as number)))
+  }
   if (patch.visible !== undefined || patch.calibrated !== undefined) {
     const flags = isObject(scene.flags) ? { ...scene.flags } : {}
     flags[MAP_FLAG] = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as object : {}), ...(patch.visible !== undefined ? { gridVisible: patch.visible } : {}), ...(patch.calibrated !== undefined ? { gridCalibrated: patch.calibrated } : {}) }
@@ -81,7 +102,7 @@ export function cellBox(g: GridSpec): { w: number; h: number } {
   return isRows(g) ? { w: g.size, h: g.size * 2 * SQRT1_3 } : { w: g.size * 2 * SQRT1_3, h: g.size }
 }
 /** 网格原点（官方第 (0,0) 格外框左上角）在底图上的位置。 */
-export const gridOrigin = (g: GridSpec): Pt => ({ x: -g.shiftX, y: -g.shiftY })
+export const gridOrigin = (g: Pick<GridSpec, 'shiftX' | 'shiftY' | 'baseX' | 'baseY'>): Pt => ({ x: g.shiftX - (g.baseX ?? 0), y: g.shiftY - (g.baseY ?? 0) })
 
 /** 官方 HexagonalGrid#getTopLeftPoint 的排法（按行列给格子外框左上角；不含原点）。测试用它对照 Honeycomb。 */
 export function officialHexTopLeft(g: GridSpec, c: Cell): Pt {
@@ -247,7 +268,7 @@ export function gridFromTavernMap(grid: { originX: number; originY: number; cell
     type: 1, size: Math.max(1, Math.round(size * 100) / 100),
     distance: Number.isFinite(grid.unitValue) && grid.unitValue > 0 ? grid.unitValue : 1,
     units: grid.unitLabel?.trim() ?? '',
-    shiftX: -grid.originX * w, shiftY: -grid.originY * h,
+    shiftX: grid.originX * w, shiftY: grid.originY * h,
     visible: grid.visible === true,
     calibrated: true,
   }

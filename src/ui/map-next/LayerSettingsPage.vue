@@ -100,7 +100,7 @@ const samplesOf = (role: FieldRole): string[] => cands.value.find((c) => c.name 
 const statOf = (role: FieldRole) => (layer.value && !gone(role) ? fieldStat(layer.value, role, effective(role), (f) => featureName(layer.value!, f)) : null)
 function statText(role: FieldRole): string {
   const st = statOf(role)
-  if (!effective(role)) return role === 'name' ? '没选名称列，名字显示「无名称#编号」' : role === 'category' ? '没选分类列，左栏不分类' : '没选图标列，按「单点 › 分类 › 地图自带 › 图层默认」往下找'
+  if (!effective(role)) return role === 'name' ? '没选名称列，名字显示「未命名」' : role === 'category' ? '没选分类列，左栏不分类' : '没选图标列，按「单点 › 分类 › 地图自带 › 图层默认」往下找'
   if (gone(role)) return '这一列找不到了，效果按「不用」处理'
   if (!st) return ''
   const head = loaded.value ? `共 ${st.read} 条` : `已读 ${st.read} 条`

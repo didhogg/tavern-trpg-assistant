@@ -29,7 +29,7 @@ describe('六角排法 = 官方', () => {
       for (let i = -2; i <= 3; i++) for (let j = -2; j <= 3; j++) {
         const tl = officialHexTopLeft(g, { i, j })
         const c = cellCenter(g, { i, j })
-        close(c, { x: tl.x + w / 2 + 17, y: tl.y + h / 2 - 9 })
+        close(c, { x: tl.x + w / 2 - 17, y: tl.y + h / 2 + 9 })
         expect(cellAt(g, c)).toEqual({ i, j })
         expect(cellCorners(g, { i, j })).toHaveLength(6)
       }
@@ -49,7 +49,7 @@ describe('六角排法 = 官方', () => {
 
 describe('方格、吸附、范围', () => {
   it('方格格子、格心、格点', () => {
-    const g = spec(1, { shiftX: -10, shiftY: -20 })
+    const g = spec(1, { shiftX: 10, shiftY: 20 })
     expect(cellAt(g, { x: 115, y: 125 })).toEqual({ i: 1, j: 1 })
     expect(cellCenter(g, { i: 1, j: 1 })).toEqual({ x: 160, y: 170 })
     expect(snapToGrid(g, { x: 104, y: 128 }, 'vertex')).toEqual({ x: 110, y: 120 })
@@ -82,7 +82,7 @@ describe('距离文字（tavern-map 原样）', () => {
   })
   it('tavern-map 网格（0..1）→ 官方字段', () => {
     expect(gridFromTavernMap({ originX: 0.01, originY: 0.02, cellW: 0.05, cellH: 0.1, unitValue: 5, unitLabel: '米', visible: true }, 2000, 1000))
-      .toEqual({ type: 1, size: 100, distance: 5, units: '米', shiftX: -20, shiftY: -20, visible: true, calibrated: true })
+      .toEqual({ type: 1, size: 100, distance: 5, units: '米', shiftX: 20, shiftY: 20, visible: true, calibrated: true })
   })
 })
 
