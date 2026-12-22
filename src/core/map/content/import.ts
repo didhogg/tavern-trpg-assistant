@@ -12,6 +12,7 @@ import type { LoadedSource } from './views'
 import { sourceCan } from './home'
 export { georefFromGdal, svgSize } from './home'
 import { factOf, type ImportFact } from './facts'
+import { browserEyes } from './eyes'
 import { relationsOf } from './relate'
 import type { MapRelations } from './relations'
 
@@ -144,7 +145,9 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   for (const st of states) if (!docs.find((x) => x.id === st.id)?.parent) facts[st.id] = await factOf(svc, st, loaded[st.id])
   signal?.throwIfAborted()
   const out: ImportAnalysis = { batch, files, docs, states, loaded, vtt, facts, fresh: added, ...(origin.under?.length ? { under: origin.under } : {}), ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
-  out.relations = await atStep('认关系', () => relationsOf(out, async (source, item) => ((await svc.withItem(loaded[source]!, item)).objects.get(item) ?? []).map((o) => o.value)), signal)
+  onStep?.('对位置', 0, 1)
+  const eyes = typeof document === 'undefined' ? undefined : browserEyes(out, inputs, svc.reader(), signal)
+  out.relations = await atStep('对位置', () => relationsOf(out, async (source, item) => ((await svc.withItem(loaded[source]!, item)).objects.get(item) ?? []).map((o) => o.value), eyes), signal)
   return out
 }
 

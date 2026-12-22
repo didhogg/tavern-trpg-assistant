@@ -44,12 +44,54 @@ export async function openDataset(g: Gdal, entry: { path: string; file: Bytes },
     written.push(p)
   }
   try {
-    const r = await g.open(`${dir}/${entry.path}`, openOptions)
-    const ds = r.datasets[0] ?? null
+    const path = `${dir}/${entry.path}`
+    const ds = isDelimited(g, entry.path) ? await openTable(g, path, openOptions) : (await g.open(path, openOptions)).datasets[0] ?? null
     if (ds) { memDirs.set(ds, { dir, paths: written }); return ds }
   } catch { /* GDAL 认不得 */ }
   cleanDir(g, dir, written)
   return null
+}
+
+// ───────── 分隔文本（CSV / TSV / PSV）：GDAL 自己的驱动，按矢量打开 ─────────
+type Raw = { ccall(n: string, r: string, t: string[], a: unknown[]): number; _malloc(n: number): number; _free(p: number): void; stringToUTF8(s: string, p: number, n: number): void; lengthBytesUTF8(s: string): number; setValue(p: number, v: number, t: string): void }
+/** GDAL 官方头文件 gdal.h 的 GDAL_OF_VECTOR。 */
+const OF_VECTOR = 0x04
+/** 坐标列叫什么：QGIS trySetXYField（qgsdelimitedtextsourceselect.cpp，GPL-2.0-or-later）和 kepler.gl TRIP_POINT_FIELDS（default-settings.ts，MIT）两份列名合用；degrees = 列名就是经纬度。 */
+const XY_NAMES: ReadonlyArray<{ x: string; y: string; degrees?: true }> = [
+  { x: 'longitude', y: 'latitude', degrees: true }, { x: 'lon', y: 'lat', degrees: true }, { x: 'lng', y: 'lat', degrees: true }, { x: 'long', y: 'lat', degrees: true },
+  { x: 'east', y: 'north' }, { x: 'x', y: 'y' }, { x: 'e', y: 'n' },
+]
+/** 哪些扩展名走分隔文本：取 GDAL 的 CSV 驱动自己登记的。 */
+const isDelimited = (g: Gdal, path: string): boolean => {
+  const own = (g as unknown as { drivers?: { vector?: Record<string, { extensions?: string }> } }).drivers?.vector?.CSV?.extensions ?? ''
+  return own.split(' ').includes(path.split('.').pop()?.toLowerCase() ?? '')
+}
+/** gdal3.js 的 open 不分矢量栅格，带 x、y、z 列的 CSV 会被 XYZ 栅格驱动抢走报错；这里直接调官方 GDALOpenEx，只让矢量驱动来认。 */
+function openVector(g: Gdal, path: string, options: readonly string[]): Dataset | null {
+  const m = g.Module as unknown as Raw
+  const texts = options.map((o) => { const n = m.lengthBytesUTF8(o) + 1, p = m._malloc(n); m.stringToUTF8(o, p, n); return p })
+  const list = m._malloc((texts.length + 1) * 4)
+  ;[...texts, 0].forEach((p, i) => m.setValue(list + i * 4, p, 'i32'))
+  try {
+    const pointer = m.ccall('GDALOpenEx', 'number', ['string', 'number', 'number', 'number', 'number'], [path, OF_VECTOR, 0, list, 0])
+    return pointer ? { pointer, path, type: 'vector' } as unknown as Dataset : null
+  } finally { for (const p of texts) m._free(p); m._free(list) }
+}
+/** 有坐标列就把列名交给 GDAL 成点（两列都是数字才算；原来的列都留着），没有 = 一张没有几何的表。值照原文，不让 GDAL 猜类型。 */
+export const tableColumns = new WeakMap<object, { x: string; y: string; degrees: boolean }>()
+async function openTable(g: Gdal, path: string, options: readonly string[]): Promise<Dataset | null> {
+  if (options.some((o) => /^(X|Y|GEOM)_POSSIBLE_NAMES=/i.test(o))) return openVector(g, path, options)
+  const typed = openVector(g, path, [...options, 'AUTODETECT_TYPE=YES', 'AUTODETECT_SIZE_LIMIT=0'])
+  if (!typed) return null
+  let pair: { x: string; y: string; degrees: boolean } | null = null
+  try {
+    const fields = ((await g.ogrinfo(typed, ['-so', '-al'])) as { layers?: Array<{ fields?: Array<{ name: string; type: string }> }> }).layers?.[0]?.fields ?? []
+    const number = (name: string): string | undefined => fields.find((f) => f.name.toLowerCase() === name && /^(Integer|Integer64|Real)$/.test(f.type))?.name
+    for (const n of XY_NAMES) { const x = number(n.x), y = number(n.y); if (x && y) { pair = { x, y, degrees: !!n.degrees }; break } }
+  } finally { await g.close(typed) }
+  const ds = openVector(g, path, [...options, ...(pair ? [`X_POSSIBLE_NAMES=${pair.x}`, `Y_POSSIBLE_NAMES=${pair.y}`] : [])])
+  if (ds && pair) tableColumns.set(ds, pair)
+  return ds
 }
 
 function cleanDir(g: Gdal, dir: string, paths: string[]): void {

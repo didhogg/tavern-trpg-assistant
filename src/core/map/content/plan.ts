@@ -11,6 +11,7 @@ import { libraryFlagHas } from '../../../library/map-identity'
 import { treeOf, type TreeNode } from '../tree'
 import { placementOf, type ImportAnalysis } from './import'
 import type { ImportFact } from './facts'
+import type { Georef } from '../georef'
 
 /** 指向一个地图集 / 地图 / 层级：已有的真编号，或本计划里待建的临时编号。 */
 export type Ref = { id: string } | { key: string }
@@ -44,6 +45,8 @@ export interface PlanLevel {
    * 不需要新字段。≥2 份 = 用户选了「组合成一张底图」；顺序 = 重叠时谁在上（下标 0 在最上面），落地时记在各自用途的子层设置 order 上。
    */
   bases?: string[]
+  /** 底图没写位置、算出来的配准（图片像素 ↔ 数据坐标）。 */
+  georef?: Georef
   /** 这一层由一份 UVTT 建出（底图 + 墙门灯都在它里面；只能在待建的图上）。 */
   uvtt?: string
   /** FVTT 场景自己带的层级（场景层级编号）：不新建，只给它一个临时编号，好让数据指它。 */
@@ -51,7 +54,7 @@ export interface PlanLevel {
 }
 export type PlanPut =
   /** 数据（矢量、栅格、工程、只保存不画的原件…）挂到一张图（level = null：整张图都有）或某一层。 */
-  | { source: string; as: 'data'; map: Ref; level: Ref | null; /** 只出这一部分（按部分分楼层的来源，写进 uses[].part）。 */ part?: string }
+  | { source: string; as: 'data'; map: Ref; level: Ref | null; /** 只出这一部分（按部分分楼层的来源，写进 uses[].part）。 */ part?: string; /** 这份数据自己的位置（和这一层底图的不一样时才有）。 */ place?: Georef }
   /** 图片当一张已有图的已有层级的底图（原来有底图 = 换掉）。 */
   | { source: string; as: 'base'; map: { id: string }; level: { id: string } }
   /** 图片放到一张已有图的已有层级上：当作玩家版 / 当作新版本（P8-4 B1-1；不另记来源用途，图只存进图片表，和换文件窗里的玩家版 / 版本同一种存法）。 */

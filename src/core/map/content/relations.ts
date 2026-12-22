@@ -43,16 +43,31 @@ export interface RelNode {
   name: string
   order?: number
   seed?: Seed
-  /** 这份写明的坐标系（同一个值 = 能放在同一张图上）。没写 = 不知道。 */
+  /** 坐标系的标记（同一个值 = 能换算到一起）。没有 = 平面坐标或不知道。 */
   frame?: string
-  /** 没有任何关系认领时：own 自己成图；follow 整批只出一张图就跟着进；extra 有写明的地图时不进（可选）；不写 = 不自动进。 */
-  alone?: 'own' | 'follow' | 'extra'
+  /** 坐标系不是文件写明的，是格式规范的默认。 */
+  assumed?: true
+  /** 坐标系写法（换算用）。 */
+  crs?: string
+  /** 底图写明的范围（自己的坐标：左、下、右、上）。 */
+  box?: [number, number, number, number]
+  /** 图片底图的像素尺寸。 */
+  size?: { width: number; height: number }
+  /** 矢量图（放大不糊，能画成线稿）。 */
+  vector?: true
+  /** 按缩放级切成块的底图。 */
+  tiled?: true
+  /** 一张普通图片 / 视频：没写位置，也没写属于谁。 */
+  loose?: true
+  /** 一张没有位置的表。 */
+  table?: true
   /** 这张图在资料库里的身份。 */
   library?: LibraryMapId
   /** 玩家版的主图不在这批里时，主图的身份（到已有战役里找）。 */
   mainOf?: LibraryMapId
 }
-export interface MapRelations { nodes: RelNode[]; relations: Relation[] }
+/** left = 没有导入的（不成图、不自动放），和给用户看的原因。 */
+export interface MapRelations { nodes: RelNode[]; relations: Relation[]; left?: Array<{ end: RelEnd; why: string }> }
 
 export const endKey = (e: RelEnd): string => (e.item === undefined ? e.source : `${e.source}#${e.item}`)
 
@@ -73,18 +88,5 @@ export function settle(r: MapRelations): MapRelations {
       }
     }
   }
-  return bad.size ? { nodes: r.nodes, relations: r.relations.map((x) => (bad.has(x) ? { ...x, sure: 'hint' as const, why: `${x.why}（${bad.get(x)}）` } : x)) } : r
-}
-
-/** 写明了同一套坐标系的几份放在同一张图上。 */
-export function linkFrames(nodes: readonly RelNode[]): Relation[] {
-  const first = new Map<string, RelNode>()
-  const out: Relation[] = []
-  for (const n of nodes) {
-    if (n.role !== 'layer' || !n.frame) continue
-    const head = first.get(n.frame)
-    if (!head) first.set(n.frame, n)
-    else out.push({ kind: n.seed?.level ? 'base' : 'data', from: n.end, to: head.end, sure: 'stated', why: '两份都写明了同一套坐标系' })
-  }
-  return out
+  return bad.size ? { ...r, relations: r.relations.map((x) => (bad.has(x) ? { ...x, sure: 'hint' as const, why: `${x.why}（${bad.get(x)}）` } : x)) } : r
 }

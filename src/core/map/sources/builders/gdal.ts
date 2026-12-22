@@ -3,7 +3,8 @@
 //   矢量：每层一项，对象 = GDAL 按原坐标系给出的要素（FID 为编号）；栅格：gdalinfo 原样结构一项，像素按需从原件读。
 //   本身是 XML 的格式（KML）另把整棵原 XML 树存一份，GDAL 不读的样式等原始结构仍可取。
 import { bytesOf, entryFiles, putObjects, timed, type Builder } from '../build-core'
-import { closeDataset, openDataset, rasterCatalog, startGdal, toGeoJson, vectorCatalog } from '../readers/gdal'
+import { closeDataset, openDataset, rasterCatalog, startGdal, tableColumns, toGeoJson, vectorCatalog } from '../readers/gdal'
+import { inDegrees } from '../readers/degrees'
 import { parseXml } from '../readers/xml'
 import { unzipSync } from 'fflate'
 
@@ -68,12 +69,15 @@ export const buildGdal: Builder = async (ctx, key, src) => {
       return { items, problems, root: { driver: r.driver } }
     }
     const v = await vectorCatalog(g, ds)
+    const cols = tableColumns.get(ds)
     for (const it of v.items) {
       const fc = await timed(ctx, 'gdal', () => toGeoJson(g, ds, [it.key]))
       // 对象编号 = GDAL 的要素编号（FID），由统一写入入口核对（没编号 / 精度丢失 / 重号都不发布）
       const objs = fc.features.map((f) => ({ id: f.id, value: f }))
       if (it.count !== null && it.count >= 0 && objs.length !== it.count) throw new Error(`「${it.key}」GDAL 报 ${it.count} 个，输出 ${objs.length} 个`)
       await putObjects(ctx, key, it.key, objs)
+      // 坐标来自两列：记下是哪两列；列名就是经纬度、数值也都在范围里 = 经纬度
+      if (cols) it.detail = { ...it.detail, coordColumns: [cols.x, cols.y], ...(cols.degrees && inDegrees(fc.features.map((f) => f.geometry)) ? { frame: 'EPSG:4326', frameBy: 'default' } : {}) }
     }
     if (XML_DRIVERS.has(v.driver)) {
       const raw = await bytesOf(ctx, src.entry)

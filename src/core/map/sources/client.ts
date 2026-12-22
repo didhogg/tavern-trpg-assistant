@@ -1,9 +1,11 @@
 // 界面线程这边的读取入口（P8-F F1）：起后台线程、发请求、收进度、取消；读缓存（access）不经过后台线程。
-import type { ReaderRequest } from './worker'
+import type { ReaderRequest, TileRefSet } from './worker'
 import type { ClaimResult } from './worker-claim'
 import type { OriginalFile, SourceRecord } from './types'
 import type { RasterBand, WindowData } from './readers/gdal'
 import type { UnreadFile } from './worker-files'
+import type { LineMatch, Lines } from './align-match'
+import type { TilesSame } from './tiles-same'
 
 type Progress = (p: { stage: string; done: number; total: number }) => void
 
@@ -23,6 +25,10 @@ export interface ReaderClient {
   pmtilesPage(files: OriginalFile[], source: SourceRecord, offset: number, limit: number): Promise<Array<{ id: string; tileId: number; offset: number; length: number }>>
   pmtilesTile(files: OriginalFile[], source: SourceRecord, z: number, x: number, y: number): Promise<{ bytes: Uint8Array; tileType: number } | null>
   native(files: OriginalFile[], source: SourceRecord, item: string, id: string): Promise<{ encoding: string; bytes: Uint8Array; geometry: unknown } | { unsupported: string }>
+  /** 两份瓦片是不是同一张图（比内容）；缩放级接不上 = null。 */
+  sameTiles(files: OriginalFile[], pair: [TileRefSet, TileRefSet]): Promise<TilesSame | null>
+  /** 两张线稿对位置（OpenCV）；a = 同一份数据的几种朝向。配对太少 = null。 */
+  align(a: Lines[], b: Lines, n: number): Promise<LineMatch | null>
   stats(): Promise<{ gdalInits: number; builds: number; fileReads: { count: number; bytes: number } }>
   /** 关掉后台线程（释放 GDAL 和它的内存）。 */
   close(): void
@@ -72,6 +78,8 @@ export function readerClient(workerUrl: URL, dbName: string): ReaderClient {
     pmtilesPage: (files, source, offset, limit) => send({ op: 'pmtilesPage', dbName, files, source, offset, limit }),
     pmtilesTile: (files, source, z, x, y) => send({ op: 'pmtilesTile', dbName, files, source, z, x, y }),
     native: (files, source, item, id) => send({ op: 'native', dbName, files, source, item, objectId: id }),
+    sameTiles: (files, pair) => send({ op: 'sameTiles', dbName, files, pair }),
+    align: (a, b, n) => send({ op: 'align', a, b, n }),
     stats: () => send({ op: 'stats' }),
     close() {
       worker?.terminate()

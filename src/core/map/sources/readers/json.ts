@@ -4,6 +4,7 @@
 import type { CatalogItem, What } from '../types'
 import { parseUvtt } from '../../vendor/atlas-uvtt/parseUvtt'
 import { ADVENTURE_COLLECTIONS, fvttKindOf, isFvttScene, isObj } from '../formats'
+import { inDegrees } from './degrees'
 import { authorMapKey } from '../../../../library/map-identity'
 export { ADVENTURE_COLLECTIONS, fvttKindOf, fvttScenesOf, isGeoJson, isUvttName } from '../formats'
 
@@ -15,12 +16,15 @@ export interface JsonRead {
   problems: string[]
 }
 
-/** GeoJSON 自己写明的事实：有没有几何、写没写坐标系（crs）。没写 = 不知道：城市生成器、游戏地图的像素坐标也会落在经纬度的数值范围里，不拿数值大小猜。 */
-function geoFacts(value: unknown, geometries: unknown[]): { geometryFields?: []; frame?: string } {
+/**
+ * GeoJSON 自己写明的事实：有没有几何、按什么坐标系。没写 crs：规范（RFC 7946 §4）规定就是经纬度，但只要有一个数超出范围就说明没照规范，
+ *   当平面坐标（城市生成器、游戏地图的像素）。frameBy = 'default'：是规范默认，不是文件写明的。
+ */
+function geoFacts(value: unknown, geometries: unknown[]): { geometryFields?: []; frame?: string; frameBy?: 'default' } {
   const has = (g: unknown): boolean => isObj(g) && ((Array.isArray(g.coordinates) && g.coordinates.length > 0) || (Array.isArray(g.geometries) && g.geometries.some(has)))
   if (!geometries.some(has)) return { geometryFields: [] }
   const crs = (value as { crs?: { properties?: { name?: unknown } } }).crs?.properties?.name
-  if (typeof crs !== 'string') return {}
+  if (typeof crs !== 'string') return inDegrees(geometries) ? { frame: 'EPSG:4326', frameBy: 'default' } : {}
   const epsg = /EPSG:[^:]*:?(\d+)$/i.exec(crs)
   return { frame: /CRS:?84$/i.test(crs) ? 'EPSG:4326' : epsg ? `EPSG:${epsg[1]}` : crs }
 }

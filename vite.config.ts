@@ -44,6 +44,9 @@ export default defineConfig({
     writeBundle(options) {
       mkdirSync(`${options.dir!}/gdal`, { recursive: true })
       for (const f of ['gdal3WebAssembly.wasm', 'gdal3WebAssembly.data']) copyFileSync(fileURLToPath(new URL(`./node_modules/gdal3.js/dist/package/${f}`, import.meta.url)), `${options.dir!}/gdal/${f}`)
+      // 散件对位置用的 OpenCV（P8-5-R，约 13 MB 单文件）：同样放插件目录，后台线程用到才加载
+      mkdirSync(`${options.dir!}/opencv`, { recursive: true })
+      copyFileSync(fileURLToPath(new URL('./node_modules/@techstark/opencv-js/dist/opencv.js', import.meta.url)), `${options.dir!}/opencv/opencv.js`)
     },
   }],
   define: { 'process.env.NODE_ENV': JSON.stringify('production'), __APP_VERSION__: JSON.stringify(pkg.version) },

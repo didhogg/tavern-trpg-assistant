@@ -31,6 +31,7 @@
     "@loaders.gl/core": "4.5.5",
     "@loaders.gl/gis": "4.5.5",
     "@noble/hashes": "^2.4.0",
+    "@techstark/opencv-js": "5.0.0-release.1",
     "@tiptap/core": "3.35.1",
     "@tiptap/extension-list": "3.35.1",
     "@tiptap/extension-table": "3.35.1",
@@ -76,7 +77,6 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@phosphor-icons/core": "^2.1.1",
-    "@techstark/opencv-js": "^5.0.0-release.1",
     "@types/geojson": "7946.0.16",
     "@types/leaflet": "^1.9.22",
     "@types/node": "^26.6.5",

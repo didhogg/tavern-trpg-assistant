@@ -1,7 +1,7 @@
 // 关系清单 → 地图树（P8-5-R R1 第 1 步）。建树只看关系：这里用的来源没有任何格式信息。读取器交关系的部分用各格式的最小原件。
 import { describe, expect, it } from 'vitest'
 import { buildPlan } from '../../src/core/map/content/build-tree'
-import { linkFrames, settle, type MapRelations, type Relation, type RelNode } from '../../src/core/map/content/relations'
+import { settle, type Relation, type RelNode } from '../../src/core/map/content/relations'
 import { relationsOf } from '../../src/core/map/content/relate'
 import type { ImportAnalysis } from '../../src/core/map/content/import'
 import type { AutoTarget } from '../../src/core/map/content/plan'
@@ -18,8 +18,8 @@ const e = (source: string, item?: string) => (item === undefined ? { source } : 
 const rel = (kind: Relation['kind'], from: string, to: string, sure: Relation['sure'] = 'stated'): Relation => ({ kind, from: e(from), to: e(to), sure, why: '' })
 const map = (id: string, over: Partial<RelNode> = {}): RelNode => ({ end: e(id), role: 'map', name: id, ...over })
 const folder = (id: string): RelNode => ({ end: e(id), role: 'folder', name: id })
-const base = (id: string, over: Partial<RelNode> = {}): RelNode => ({ end: e(id), role: 'layer', name: id, seed: { level: { base: id } }, alone: 'extra', ...over })
-const data = (id: string, over: Partial<RelNode> = {}): RelNode => ({ end: e(id), role: 'layer', name: id, alone: 'own', ...over })
+const base = (id: string, over: Partial<RelNode> = {}): RelNode => ({ end: e(id), role: 'layer', name: id, seed: { level: { base: id } }, ...over })
+const data = (id: string, over: Partial<RelNode> = {}): RelNode => ({ end: e(id), role: 'layer', name: id, ...over })
 const build = (nodes: RelNode[], relations: Relation[] = [], target = fresh, view = empty) => buildPlan({ nodes, relations }, target, view)
 
 describe('文件夹和上下级', () => {
@@ -66,9 +66,13 @@ describe('底图、数据、楼层', () => {
     expect(p.levels.map((l) => l.name)).toEqual(['上', '下'])
     expect(p.puts.map((x) => x.as === 'data' && x.part)).toEqual(['上', '下'])
   })
-  it('坐标系写明了且相同才放一起；不同、没写都不放一起', () => {
-    const nodes = [data('a', { frame: 'x' }), data('b', { frame: 'x' }), data('c', { frame: 'y' }), data('d'), data('f')]
-    expect(build(nodes, linkFrames(nodes)).maps.map((m) => m.name)).toEqual(['a', 'c', 'd', 'f'])
+  it('几份底图放在一起 = 同一层里叠着，不是几层楼', () => {
+    const p = build([base('甲', { seed: { level: { bases: ['甲'] } } }), base('乙', { seed: { level: { bases: ['乙'] } } })], [rel('base', '乙', '甲', 'computed')])
+    expect(p.levels).toMatchObject([{ bases: ['甲', '乙'] }])
+  })
+  it('没有导入的：不成图、不进计划', () => {
+    const p = buildPlan({ nodes: [base('图'), base('碎片')], relations: [], left: [{ end: e('碎片'), why: '没有文件用到' }] }, fresh, empty)
+    expect(p.maps.map((m) => m.name)).toEqual(['图'])
   })
 })
 
@@ -78,18 +82,17 @@ describe('读取器交的事实', () => {
     const docs = items.map((_, i) => ({ id: `d${i}`, reader: 'geojson', entry: `${i}.geojson`, name: `${i}.geojson`, deps: [], open: {}, uses: [], view: {}, batch: 'B', files: [] }) as SourceDoc)
     return { batch: 'B', files: [], docs, states: docs.map((d, i) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: { ok: true }, items: items[i], problems: [] })) as unknown as ImportAnalysis['states'], loaded: Object.fromEntries(docs.map((d, i) => [d.id, { key: 'k', items: items[i]!, objects: new Map(), problems: [] }])), vtt: {}, fresh: [], problems: [] }
   }
-  it('没写坐标系 = 不知道：数值再像经纬度也不当经纬度，不和写明了的并在一起', async () => {
-    expect(point(10, 20).items[0]!.detail.frame).toBeUndefined()
-    const r: MapRelations = await relationsOf(batch([point(10, 20).items, point(11, 21).items, point(10, 20, 'urn:ogc:def:crs:OGC:1.3:CRS84').items, point(1e6, 2e6, 'urn:ogc:def:crs:EPSG::3857').items]))
-    expect(r.nodes.map((n) => n.frame)).toEqual([undefined, undefined, 'earth', 'earth'])
-    expect(buildPlan(r, fresh, empty).maps).toHaveLength(3)
+  it('没写坐标系：规范默认是经纬度（标成默认，不算写明）；有一个数超出范围就当平面坐标', async () => {
+    const frames = (await relationsOf(batch([point(10, 20).items, point(500, 20).items, point(10, 20, 'urn:ogc:def:crs:OGC:1.3:CRS84').items, point(1e6, 2e6, 'urn:ogc:def:crs:EPSG::3857').items]))).nodes.map((n) => [n.frame, !!n.assumed])
+    expect(frames).toEqual([['earth', true], [undefined, false], ['earth', false], ['earth', false]])
   })
   it('别的星球的经纬度和地球的不并在一起', async () => {
     const wkt = 'GEOGCRS["甲星",DATUM["甲星",ELLIPSOID["甲星",9000000,150]],PRIMEM["零",0],CS[ellipsoidal,2]]'
     const other: CatalogItem = { ...point(1, 2).items[0]!, detail: { crs: wkt } }
-    const frames = (await relationsOf(batch([[other], point(1, 2, 'urn:ogc:def:crs:OGC:1.3:CRS84').items]))).nodes.map((n) => n.frame)
-    expect(frames[1]).toBe('earth')
-    expect(frames[0]).not.toBe('earth')
+    const r = await relationsOf(batch([[other], point(1, 2, 'urn:ogc:def:crs:OGC:1.3:CRS84').items]))
+    expect(r.nodes[1]!.frame).toBe('earth')
+    expect(r.nodes[0]!.frame).not.toBe('earth')
+    expect(buildPlan(r, fresh, empty).maps).toHaveLength(2)
   })
   it('互斥组的成员是组 = 楼层；成员是单个图层 = 只是开关', () => {
     const layer = (id: string) => `<layer-tree-layer id="${id}" name="${id}"/>`

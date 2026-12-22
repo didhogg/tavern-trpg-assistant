@@ -5,9 +5,11 @@ import { readerSpec } from '../sources/registry'
 import type { SourceDoc } from '../sources/records'
 import type { CatalogItem } from '../sources/types'
 import { crsOf } from './views'
-import { homeOf, sourceCan, type CanBe } from './home'
+import { georefFromGdal, homeOf, sourceCan, type CanBe } from './home'
 import type { ImportAnalysis, LibraryMapId } from './import'
-import { linkFrames, type MapRelations, type Relation, type RelEnd, type RelNode } from './relations'
+import { tileFactOf } from './facts'
+import { boxOfGeoref, locate, type Eyes, type Shape } from './locate'
+import { type MapRelations, type Relation, type RelEnd, type RelNode } from './relations'
 
 type Doc = Record<string, unknown>
 const isObj = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -31,14 +33,15 @@ function frameOfCrs(crs: string | undefined): string | undefined {
   if (!Number.isFinite(radius) || (radius > 6_350_000 && radius < 6_385_000)) return 'earth'
   return `星球 ${radius} / ${/PRIMEM\["[^"]*",\s*([-\d.]+)/i.exec(crs)?.[1] ?? '0'}`
 }
-function frameOf(reader: string, items: readonly CatalogItem[]): string | undefined {
+function frameOf(reader: string, items: readonly CatalogItem[]): Pick<RelNode, 'frame' | 'crs' | 'assumed'> {
   const spec = readerSpec(reader).frame
-  if (spec) return spec
+  if (spec) return { frame: spec }
   for (const it of items) {
-    const own = frameOfCrs(typeof it.detail.frame === 'string' ? it.detail.frame : crsOf(it))
-    if (own) return own
+    const crs = typeof it.detail.frame === 'string' ? it.detail.frame : crsOf(it)
+    const frame = frameOfCrs(crs)
+    if (frame) return { frame, crs: crs!, ...(it.detail.frameBy === 'default' ? { assumed: true as const } : {}) }
   }
-  return undefined
+  return {}
 }
 
 // ───────── 一份文件自己就是底图或数据 ─────────
@@ -47,15 +50,21 @@ const fileRelater: Relater = (c) => {
   const id = doc.id, name = stem(doc.name)
   const layer = can.image ? { base: id } : can.base ? { bases: [id] } : null
   if (layer) {
-    const frame = can.image ? frameOfCrs(can.image.georef?.crs) : can.base === 'video' ? undefined : frameOf(doc.reader, items.filter((i) => i.what === 'picture'))
-    node(c, { end: { source: id }, role: 'layer', name, order: can.image ? 0 : 1, seed: { level: layer }, ...(frame ? { frame } : {}), alone: can.media ? 'extra' : 'own' })
+    const pictures = items.filter((i) => i.what === 'picture')
+    const img = can.image, raster = pictures.find((i) => i.kind === 'raster')?.detail as { size?: number[]; geoTransform?: unknown; coordinateSystem?: { wkt?: string } } | undefined
+    const size = img ? { width: img.width, height: img.height } : can.base === 'raster' ? { width: raster!.size![0]!, height: raster!.size![1]! } : undefined
+    const georef = img?.georef ?? (can.base === 'raster' ? georefFromGdal(raster!.geoTransform, raster!.coordinateSystem?.wkt) : undefined)
+    const frame = img || can.base === 'raster' ? (georef?.crs ? { frame: frameOfCrs(georef.crs)!, crs: georef.crs } : {}) : can.base === 'video' ? {} : frameOf(doc.reader, pictures)
+    const tile = can.base === 'tiles' ? tileFactOf(items) : undefined
+    const box = georef && size ? boxOfGeoref(georef, size) : tile?.bounds
+    node(c, { end: { source: id }, role: 'layer', name, order: img ? 0 : 1, seed: { level: layer }, ...frame, ...(size ? { size } : {}), ...(box ? { box } : {}),
+      ...(pictures.some((i) => i.kind === 'image/svg+xml') ? { vector: true as const } : {}), ...(can.base === 'tiles' ? { tiled: true as const } : {}), ...(can.media ? { loose: true as const } : {}) })
   }
   if (!can.data) return
   const data = items.filter((i) => i.what === 'thing')
-  const frame = frameOf(doc.reader, data)
-  // 一张表（没有位置的行）跟着唯一的那张图；有几何的自己能成图
+  const table = data.every((i) => homeOf(i) === 'table' || homeOf(i) === null)
   const end: RelEnd = layer ? { source: id, item: 'data' } : { source: id }
-  node(c, { end, role: 'layer', name, order: 2, ...(frame ? { frame } : {}), alone: data.every((i) => homeOf(i) === 'table') ? 'follow' : 'own' })
+  node(c, { end, role: 'layer', name, order: 2, ...frameOf(doc.reader, data), ...(table ? { table: true as const } : {}) })
   if (layer) rel(c, 'data', end, { source: id }, '同一份文件里的底图和数据')
 }
 
@@ -145,8 +154,9 @@ const entriesRelater: Relater = (c) => {
   const to = same && c.out.relations.find((r) => r.kind === 'data' && r.from.source === same.id)!.to
   const twin = to && c.out.nodes.find((n) => n.role === 'map' && n.end.source === to.source && n.end.item === to.item)
   const target = own ?? twin
-  // 写明了是哪张图、这次却没导那张：不当散数据乱挂，留给用户分配
-  node(c, { end: { source: id }, role: 'layer', name: stem(c.doc.name), order: 2, ...(declared.length ? {} : { alone: 'own' as const }) })
+  // 写明了是哪张图、这次却没导那张：不当散数据乱挂
+  if (!target && declared.length) { (c.out.left ??= []).push({ end: { source: id }, why: '它写明的那张图这次没有导入' }); return }
+  node(c, { end: { source: id }, role: 'layer', name: stem(c.doc.name), order: 2 })
   if (!target) return
   rel(c, 'data', { source: id }, target.end, own ? '作者数据写明是这张图的' : '和这张图是同一幅图片')
   if (!own) return
@@ -197,14 +207,14 @@ const RELATERS: Record<string, Relater> = { file: fileRelater, document: documen
 const LATE = new Set(['entries'])
 
 /** 整批的关系清单。 */
-export async function relationsOf(a: ImportAnalysis, read?: ReadItem): Promise<MapRelations> {
+export async function relationsOf(a: ImportAnalysis, read?: ReadItem, eyes?: Omit<Eyes, 'shapes'>): Promise<MapRelations> {
   const out: MapRelations = { nodes: [], relations: [] }
   const get: ReadItem = read ?? (async (source, item) => (a.loaded[source]?.objects.get(item) ?? []).map((o) => o.value))
   const kindOf = (d: SourceDoc): string => readerSpec(d.reader).relate ?? 'file'
-  const byName = [...a.docs].filter((d) => !d.parent && a.loaded[d.id]).sort((x, y) => x.entry.localeCompare(y.entry, undefined, { numeric: true, sensitivity: 'base' }))
+  const byName = [...a.docs].filter((d) => !d.parent).sort((x, y) => x.entry.localeCompare(y.entry, undefined, { numeric: true, sensitivity: 'base' }))
   for (const doc of [...byName.filter((d) => !LATE.has(kindOf(d))), ...byName.filter((d) => LATE.has(kindOf(d)))]) {
     const can = sourceCan(a, doc)
-    if (can.none) continue
+    if (can.none) { (out.left ??= []).push({ end: { source: doc.id }, why: can.none.reason }); continue }
     await RELATERS[kindOf(doc)]!({ a, doc, can, items: a.loaded[doc.id]!.items, read: get, out })
   }
   // 书里写明的上下级（正文放在另一张图某个区块里）
@@ -213,6 +223,12 @@ export async function relationsOf(a: ImportAnalysis, read?: ReadItem): Promise<M
     const child = maps.get(libraryKey(x.map)), parent = maps.get(libraryKey(x.parent))
     if (child && parent) out.relations.push({ kind: 'child', from: child.end, to: parent.end, sure: 'stated', why: '这张图的正文写在上级图的一个区块里' })
   }
-  out.relations.push(...linkFrames(out.nodes))
+  const doc = (id: string): SourceDoc => a.docs.find((d) => d.id === id)!
+  const shapes = async (id: string): Promise<Shape[]> => {
+    const all: Shape[] = []
+    for (const i of a.loaded[id]!.items) if (homeOf(i) === 'feature') for (const v of await get(id, i.key)) { const f = v as { type?: string; geometry?: Shape['geometry']; properties?: Doc }; if (f?.type === 'Feature') all.push({ geometry: f.geometry ?? null, properties: f.properties ?? {} }) }
+    return all
+  }
+  await locate({ rel: out, entryOf: (id) => doc(id).entry, nameOf: (id) => doc(id).name, eyes: { shapes, ...eyes } })
   return out
 }

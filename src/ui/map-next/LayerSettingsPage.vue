@@ -34,7 +34,7 @@ const roles = computed<RoleDef[]>(() => [
 ])
 
 // ───────── 坐标（设计 §9.3；只有「表、没有几何」的层才有）：横列、纵列、坐标类型三项，选了即生效 + 6 秒撤销 ─────────
-const isSourceTable = computed(() => layer.value?.origin?.type === 'source' && (noPoints.value || !!layer.value.meta?.coordSet))
+const isSourceTable = computed(() => layer.value?.origin?.type === 'source' && (noPoints.value || !!layer.value.meta?.coordSet || !!layer.value.meta?.coordColumns))
 const coordSet = computed(() => layer.value?.meta?.coordSet ?? {})
 const coordStat = computed(() => layer.value?.meta?.coordStat ?? null)
 const coordFailure = ref('')

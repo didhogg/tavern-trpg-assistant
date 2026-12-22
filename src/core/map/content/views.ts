@@ -158,7 +158,7 @@ function featureOf(o: SourceObject, item?: CatalogItem, tc?: TableCoords | null)
   if (tc && isObject(v)) {
     const feat = v.type === 'Feature' && isObject(v.properties)
     const props = feat ? v.properties as Doc : v as Doc
-    if (!feat || !isObject(v.geometry)) return { geometry: rowPoint(props, tc), properties: props }
+    if (!feat || !isObject(v.geometry) || Array.isArray(item?.detail.coordColumns)) return { geometry: rowPoint(props, tc), properties: props }
   }
   const pt = item ? pointOf(v, item.detail.pointFields) : null
   if (pt) return { geometry: pt, properties: v as Doc }
@@ -284,6 +284,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
           ...(set.name !== undefined || set.category !== undefined || set.icon !== undefined ? { fieldSet: { ...(set.name !== undefined ? { name: set.name } : {}), ...(set.category !== undefined ? { category: set.category } : {}), ...(set.icon !== undefined ? { icon: set.icon } : {}) } } : {}),
           ...(authorOf(item) ? { author: authorOf(item)! } : {}),
           ...(set.xCol !== undefined || set.yCol !== undefined || set.coordType !== undefined ? { coordSet: { ...(set.xCol !== undefined ? { x: set.xCol } : {}), ...(set.yCol !== undefined ? { y: set.yCol } : {}), ...(set.coordType !== undefined ? { type: set.coordType } : {}) } } : {}),
+          ...(Array.isArray(item.detail.coordColumns) ? { coordColumns: item.detail.coordColumns as [string, string] } : {}),
           ...(tc ? { coordStat: { rows: coordRows, ok: coordOk, bad: coordBad } } : {}),
         },
         ...(crs ? { crs } : {}),

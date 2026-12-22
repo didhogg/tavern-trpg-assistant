@@ -115,6 +115,8 @@ export interface LayerMeta {
   /** 用户在这张图上改过的列设置（名称列 / 分类列 / 图标列）；没改 = 没有这一项（图层设置页的「恢复作者设置」靠它）。 */
   fieldSet?: { name?: string; category?: string; icon?: string }
   /** 坐标表的坐标列设置（设计 §9.3；用户选的横列、纵列、类型）和统计：读了几行、几行能放上去、不是数字的行编号。没选 = 没有这一项。 */
+  /** 自动认出的坐标列（横列、纵列）。 */
+  coordColumns?: [string, string]
   coordSet?: { x?: string; y?: string; type?: 'pixel' | 'lnglat' | 'latlng' }
   coordStat?: { rows: number; ok: number; bad: string[] }
   /** 作者 / 读取器自己写明的设定：名称列（格式或作者指定）、图标（KML 图标样式 / 读取器写明的图标路径）。 */

@@ -2,6 +2,7 @@
 //   新格式 = 在读取器那边多交关系（relate.ts），这里不改。
 import { atlasesOf, atlasOfScene } from '../atlas'
 import { MAP_FLAG, type MapView } from '../data'
+import type { Georef } from '../georef'
 import { libraryFlagHas } from '../../../library/map-identity'
 import { endKey, settle, type MapRelations, type RelEnd, type Relation, type RelKind, type RelNode } from './relations'
 import { commonName, type AutoTarget, type ImportPlan, type PlanMap, type Ref } from './plan'
@@ -80,7 +81,7 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
     return { key: k }
   }
   /** 一层数据或底图放到一张图上。 */
-  const place = (node: RelNode, map: Ref, level: Ref | null = null): void => {
+  const place = (node: RelNode, map: Ref, level: Ref | null = null, at?: Georef): void => {
     attached.add(endKey(node.end))
     if (node.seed?.level) {
       const lv = addLevel(node, map)
@@ -89,7 +90,7 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
     }
     // 同一份来源的同一部分落在同一处 = 记一次
     const part = node.seed?.part
-    if (!plan.puts.some((p) => p.as === 'data' && p.source === node.end.source && p.part === part && refKey(p.map) === refKey(map))) plan.puts.push({ source: node.end.source, as: 'data', map, level, ...(part ? { part } : {}) })
+    if (!plan.puts.some((p) => p.as === 'data' && p.source === node.end.source && p.part === part && refKey(p.map) === refKey(map))) plan.puts.push({ source: node.end.source, as: 'data', map, level, ...(part ? { part } : {}), ...(at ? { place: at } : {}) })
   }
   for (const node of nodes.filter((x) => x.role === 'map')) {
     const main = node.mainOf && node.seed?.player ? existing(node.mainOf) : null
@@ -131,54 +132,37 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
   for (const x of rest) groups.set(head(endKey(x.end)), [...(groups.get(head(endKey(x.end))) ?? []), x])
   const rank = (g: readonly RelNode[]): number => Math.min(...g.map((x) => x.order ?? 9))
   const ordered = [...groups.values()].sort((a, b) => rank(a) - rank(b))
+  /** 一组放到一张图上：几份底图叠在同一层（楼层只来自写明的 floor），数据用算出来的位置。 */
+  const placeGroup = (g: readonly RelNode[], map: Ref, level: Ref | null): void => {
+    const own = new Set(g.map((x) => endKey(x.end)))
+    const located = new Map(sure.flatMap((r) => (r.place && own.has(endKey(r.from)) && own.has(endKey(r.to)) ? [[endKey(r.from), r.place] as const] : [])))
+    const bases = g.filter((x) => x.seed?.level), shared = [...located.values()][0]
+    if (bases.length) {
+      const all = bases.map((x) => x.seed!.level!), first = all.find((l) => l.base)?.base
+      const rest = [...all.flatMap((l) => (l.base && l.base !== first ? [l.base] : [])), ...all.flatMap((l) => l.bases ?? [])]
+      plan.levels.push({ key: key('level'), map, name: bases[0]!.name, ...(first ? { base: first } : {}), ...(rest.length ? { bases: rest } : {}), ...(shared ? { georef: shared } : {}) })
+      for (const x of bases) attached.add(endKey(x.end))
+    }
+    for (const x of g) if (!x.seed?.level) {
+      const mine = located.get(endKey(x.end))
+      place(x, map, level, mine && shared && !sameGeoref(mine, shared) ? mine : undefined)
+    }
+  }
   // 组里有人写明属于某张图：整组跟过去
   const open: RelNode[][] = []
   for (const g of ordered) {
     const map = g.flatMap((x) => toOf(x.end, 'base', 'data', 'floor')).map((e) => mapOf.get(endKey(e))).find(Boolean)
-    if (map) for (const x of g) place(x, map)
+    if (map) placeGroup(g, map, null)
     else open.push(g)
   }
-  if (target.mode === 'into') {
-    const scene = { id: target.scene }
-    const stated = plan.maps.length > 0
-    for (const x of open.flat()) {
-      if (!x.alone || (x.alone === 'extra' && stated)) continue
-      place(x, scene, !x.seed?.level && target.level ? { id: target.level } : null)
+  const gone = new Set((input.left ?? []).map((x) => endKey(x.end)))
+  const todo = open.map((g) => g.filter((x) => !gone.has(endKey(x.end)))).filter((g) => g.length)
+  if (target.mode === 'into') for (const g of todo) placeGroup(g, { id: target.scene }, target.level && !g.some((x) => x.seed?.level) ? { id: target.level } : null)
+  else {
+    for (const g of todo) {
+      const based = g.filter((x) => x.seed?.level)
+      placeGroup(g, newMap(commonName((based.length ? based : g).map((x) => x.name)) || g[0]!.name), null)
     }
-  } else {
-    const stated = plan.maps.length
-    /** 图 → 它写明的坐标系：写明了同一套的散件可以放上去。 */
-    const framed = new Map<string, string>(nodes.flatMap((x) => { const m = x.role === 'map' && x.frame ? mapOf.get(endKey(x.end)) : undefined; return m ? [[refKey(m), x.frame!] as const] : [] }))
-    const fits = (map: Ref | null, x: RelNode): map is Ref => !!map && !!x.frame && framed.get(refKey(map)) === x.frame
-    const sole = (): Ref | null => (plan.maps.length === 1 ? { key: plan.maps[0]!.key } : null)
-    const nameOf = (g: readonly RelNode[]): string => commonName(g.filter((x) => x.seed?.level).map((x) => x.name)) || g[0]!.name
-    const make = (g: readonly RelNode[]): void => {
-      const based = g.some((x) => x.seed?.level)
-      const map = newMap(based ? nameOf(g) : g[0]!.name)
-      const frame = g.find((x) => x.frame)?.frame
-      if (frame) framed.set(refKey(map), frame)
-      for (const x of g) place(x, map)
-    }
-    const based = open.filter((g) => g.some((x) => x.seed?.level))
-    const data = open.filter((g) => !g.some((x) => x.seed?.level))
-    for (const g of based) {
-      if (stated && g.every((x) => x.alone === 'extra')) continue
-      const one = sole()
-      if (g.some((x) => fits(one, x))) for (const x of g) place(x, one!)
-      else make(g)
-    }
-    // 有几何却没人认领的数据：和唯一那张图写明了同一套坐标系就放上去，否则按自己的范围单独成图
-    const one = sole()
-    for (const g of data) {
-      const mine = g.filter((x) => x.alone === 'own')
-      if (!mine.length) continue
-      if (mine.some((x) => fits(one, x))) for (const x of mine) place(x, one!)
-      else make(mine)
-    }
-    // 没有位置的表：整批只出一张图就跟着进
-    const follow = data.flat().filter((x) => x.alone === 'follow')
-    if (follow.length && !plan.maps.length) make(follow)
-    else for (const x of follow) { const map = sole(); if (map) place(x, map) }
     if (plan.maps.length === 1 && target.name.trim()) plan.maps[0]!.name = target.name.trim()
     // 一张图都不出（只有日志等）：不留空的新地图集
     if (!plan.maps.length) plan.atlases = []
@@ -186,4 +170,5 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
   return plan
 }
 
+const sameGeoref = (a: Georef, b: Georef): boolean => (['a', 'b', 'c', 'd', 'e', 'f'] as const).every((k) => a[k] === b[k])
 const refKey = (r: Ref): string => ('key' in r ? `key:${r.key}` : `id:${r.id}`)

@@ -1,0 +1,94 @@
+// 底图和数据都没写位置时，拿线条对位置（P8-5-R R1 第 2 步，规划 §4.5「散件配对」）。这里是界面线程这一半：
+//   两边都画成白底黑线的线稿（SVG 只有界面线程的图片元素画得了；原件不改），交后台线程用 OpenCV 配（sources/align-match.ts），
+//   配上的换成配准。数据正着、上下翻转各画一张：OpenCV 的 ORB 不认镜像，而数据的 y 轴常和图片相反。
+import type { Geometry, Position } from 'geojson'
+import { georefFromPoints, type Georef } from '../georef'
+import type { LineMatch, Lines } from '../sources/align-match'
+
+export const DRAW = 1600
+const STROKE = 1.5
+/** 线条太少（几个形状）配不出可靠结果，不试。 */
+const MIN_SHAPES = 8
+
+export interface Matched { georef: Georef; match: LineMatch }
+export type Matcher = (a: Lines[], b: Lines, n: number) => Promise<LineMatch | null>
+
+function sheet(): CanvasRenderingContext2D {
+  const c = document.createElement('canvas')
+  c.width = c.height = DRAW
+  const g = c.getContext('2d', { willReadFrequently: true })!
+  g.fillStyle = '#fff'; g.fillRect(0, 0, DRAW, DRAW)
+  return g
+}
+function grey(g: CanvasRenderingContext2D, w: number, h: number): Lines {
+  const d = g.getImageData(0, 0, DRAW, DRAW).data, px = new Uint8Array(DRAW * DRAW)
+  for (let i = 0; i < px.length; i++) px[i] = (d[i * 4]! * 77 + d[i * 4 + 1]! * 150 + d[i * 4 + 2]! * 29) >> 8
+  g.canvas.width = 0 // 立即还内存
+  return { px, w, h }
+}
+
+/** 给 SVG 写上确定的宽高（没写宽高的，浏览器只给很小一块）；style = 临时加的样式。原件不改。 */
+export function svgBlob(text: string, size: { width: number; height: number }, longest: number, style?: (unit: number) => string): Blob {
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml'), root = doc.documentElement
+  if (root.localName !== 'svg') throw new Error('这份 SVG 解析不了')
+  if (!root.getAttribute('viewBox')) root.setAttribute('viewBox', `0 0 ${size.width} ${size.height}`)
+  const k = longest / Math.max(size.width, size.height)
+  root.setAttribute('width', String(size.width * k)); root.setAttribute('height', String(size.height * k))
+  if (style) {
+    const box = root.getAttribute('viewBox')!.trim().split(/[\s,]+/).map(Number), el = doc.createElementNS('http://www.w3.org/2000/svg', 'style')
+    el.textContent = style(Math.max(box[2]!, box[3]!) / longest)
+    root.insertBefore(el, root.firstChild)
+  }
+  return new Blob([new XMLSerializer().serializeToString(doc)], { type: 'image/svg+xml' })
+}
+/** SVG → 线稿：不填色、统一黑色细线、藏掉文字和内嵌图片，由浏览器自己画（不解析路径）。 */
+export async function svgLines(text: string, size: { width: number; height: number }): Promise<Lines> {
+  const k = DRAW / Math.max(size.width, size.height), w = size.width * k, h = size.height * k
+  const url = URL.createObjectURL(svgBlob(text, size, DRAW, (unit) => `*{fill:none!important;stroke:#000!important;stroke-opacity:1!important;opacity:1!important;stroke-dasharray:none!important;filter:none!important;mask:none!important;stroke-width:${unit * STROKE}px!important}text,image,use,pattern{display:none!important}`))
+  try {
+    const img = new Image()
+    await new Promise<void>((ok, no) => { img.onload = () => ok(); img.onerror = () => no(new Error('浏览器画不了这份 SVG')); img.src = url })
+    const g = sheet()
+    g.drawImage(img, 0, 0, w, h)
+    return grey(g, w, h)
+  } finally { URL.revokeObjectURL(url) }
+}
+
+/** 几何里的线：线本身和面的每一圈。 */
+export function linesOf(list: ReadonlyArray<Geometry | null>): Position[][] {
+  const out: Position[][] = []
+  const walk = (g: Geometry | null): void => {
+    if (!g) return
+    if (g.type === 'LineString') out.push(g.coordinates)
+    else if (g.type === 'Polygon' || g.type === 'MultiLineString') out.push(...g.coordinates)
+    else if (g.type === 'MultiPolygon') out.push(...g.coordinates.flat())
+    else if (g.type === 'GeometryCollection') g.geometries.forEach(walk)
+  }
+  list.forEach(walk)
+  return out
+}
+
+/** 拿一张 SVG 和一份数据对位置；对不上 = null。交回的配准是「图片像素 ↔ 数据坐标」。 */
+export async function alignLines(match: Matcher, svg: Lines, size: { width: number; height: number }, geometries: ReadonlyArray<Geometry | null>): Promise<Matched | null> {
+  const lines = linesOf(geometries)
+  if (lines.length < MIN_SHAPES) return null
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const l of lines) for (const p of l) { x0 = Math.min(x0, p[0]!); x1 = Math.max(x1, p[0]!); y0 = Math.min(y0, p[1]!); y1 = Math.max(y1, p[1]!) }
+  if (!(x1 > x0) || !(y1 > y0)) return null
+  const k = DRAW / Math.max(x1 - x0, y1 - y0)
+  const at = [(p: readonly number[]): [number, number] => [(p[0]! - x0) * k, (p[1]! - y0) * k], (p: readonly number[]): [number, number] => [(p[0]! - x0) * k, (y1 - p[1]!) * k]]
+  const drawn = at.map((to) => {
+    const g = sheet()
+    g.strokeStyle = '#000'; g.lineWidth = STROKE
+    for (const l of lines) { g.beginPath(); l.forEach((p, i) => { const [x, y] = to(p); if (i) g.lineTo(x, y); else g.moveTo(x, y) }); g.stroke() }
+    return grey(g, (x1 - x0) * k, (y1 - y0) * k)
+  })
+  const r = await match(drawn, svg, DRAW)
+  if (!r?.ok) return null
+  const s = Math.max(size.width, size.height) / DRAW
+  const pairs = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map((p) => {
+    const [u, v] = at[r.pick]!(p)
+    return { px: { x: (r.m[0] * u + r.m[1] * v + r.m[2]) * s, y: (r.m[3] * u + r.m[4] * v + r.m[5]) * s }, data: { x: p[0]!, y: p[1]! } }
+  })
+  return { georef: { ...georefFromPoints(pairs).georef, source: 'computed' }, match: r }
+}

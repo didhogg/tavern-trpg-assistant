@@ -4,10 +4,15 @@ import { TrpgDatabase } from '../../db'
 import { MapCacheDatabase, cacheDbName } from './cache-db'
 import { closeDataset, gdalInits, lastTiming, nativeGeometry, openDataset, rasterBands, readWindow, readWindowScaled, startGdal, type Dataset, type Gdal, type RasterBand, type WindowData } from './readers/gdal'
 import { cacheKey } from './registry'
+import { loadCv, matchLines, type Lines } from './align-match'
+import { sameTiles, type TileSet } from './tiles-same'
 import { claim } from './worker-claim'
 import { buildSource, Cancelled, type BuildCtx } from './worker-build'
 import { fileReads, ingestFiles, loadFile, type OriginalBytes } from './worker-files'
 import type { OriginalFile, SourceRecord } from './types'
+
+/** 一份瓦片来源和它的缩放级、范围（目录里读出来的）。 */
+export interface TileRefSet { source: SourceRecord; min: number; max: number; bounds: [number, number, number, number]; /** 瓦片目录的写法（散瓦片）；瓦片包没有。 */ dir?: { root: string; scheme: string } }
 
 export type ReaderRequest =
   | { op: 'ingest'; dbName: string; files: Array<{ path: string; file: Blob | ArrayBuffer }> }
@@ -19,6 +24,8 @@ export type ReaderRequest =
   | { op: 'native'; dbName: string; files: OriginalFile[]; source: SourceRecord; item: string; objectId: string }
   | { op: 'pmtilesPage'; dbName: string; files: OriginalFile[]; source: SourceRecord; offset: number; limit: number }
   | { op: 'pmtilesTile'; dbName: string; files: OriginalFile[]; source: SourceRecord; z: number; x: number; y: number }
+  | { op: 'sameTiles'; dbName: string; files: OriginalFile[]; pair: [TileRefSet, TileRefSet] }
+  | { op: 'align'; a: Lines[]; b: Lines; n: number }
   | { op: 'cancel'; job: number }
   | { op: 'stats' }
 
@@ -104,6 +111,22 @@ async function handle(id: number, req: ReaderRequest): Promise<unknown> {
       const h = await openPmtiles(new Uint8Array(await (await loadFile(db, f)).arrayBuffer()), req.source.entry)
       return req.op === 'pmtilesPage' ? pageTiles(h, req.offset, req.limit) : tileBytes(h, req.z, req.x, req.y)
     }
+    case 'sameTiles': {
+      const { db } = open(req.dbName)
+      const byPath = new Map(req.files.map((f) => [f.path, f]))
+      const set = async (t: TileRefSet): Promise<TileSet> => {
+        const base = { min: t.min, max: t.max, bounds: t.bounds }
+        if (t.dir) {
+          const names = new Map(t.source.deps.map((p) => [p.replace(/\.[^./]+$/, ''), p]))
+          return { ...base, get: async (z, x, y) => { const p = names.get([...(t.dir!.root ? [t.dir!.root] : []), z, x, t.dir!.scheme === 'tms' ? 2 ** z - 1 - y : y].join('/')); return p ? (await loadFile(db, byPath.get(p)!)).blob() : null } }
+        }
+        const { openPmtiles, tileBytes } = await import('./pmtiles-read')
+        const h = await openPmtiles(new Uint8Array(await (await loadFile(db, byPath.get(t.source.entry)!)).arrayBuffer()), t.source.entry)
+        return { ...base, get: async (z, x, y) => { const b = await tileBytes(h, z, x, y); return b ? new Blob([b.bytes as BlobPart]) : null } }
+      }
+      return sameTiles(await set(req.pair[0]), await set(req.pair[1]))
+    }
+    case 'align': return matchLines(await loadCv(new URL('opencv/opencv.js', self.location.href)), req.a, req.b, req.n)
     case 'cancel': cancelled.add(req.job); return true
     case 'stats': return { gdalInits: gdalInits(), builds, fileReads: { ...fileReads } }
   }
