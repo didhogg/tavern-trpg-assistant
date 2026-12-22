@@ -4,6 +4,7 @@
 
 | 组件 | 用途 | 许可 |
 |---|---|---|
+| OpenLayers 10.11.0（`ol`） | 地图页画布：图片、瓦片、视频、点线面、镜头和手势（`src/ui/map-next/canvas/`，P8-5-R 第 4 步） | BSD-2-Clause |
 | Leaflet 1.9.4 | 地图页底座（P8-1：单张底图像素坐标显示、拖动、缩放；P8-0 定案 B） | BSD-2-Clause |
 | tavern-map `src/layer-image.ts` 的读图片尺寸（`src/core/map/image-read.ts`，整段搬入，注明改动） | 导入底图时读图片宽高 | 驾驶员自己的项目 |
 | tavern-map 0.16.21 要素层模块（`src/core/map/tavern-map/`：layer-types（类型部分）、layer-zip、layer-image、layer-import、mapgenie-icons、layer-source、layer-backup（读包部分）、overlay-formats、overlay-read（去掉 HOI4 一处）、overlay-detect、overlay-time、overlay-types（两个外部类型换占位）、layer-polyline、layer-regions、layer-roads；`src/ui/map/features/renderer.ts` 搬 layer-map 的画法几段并改到 Leaflet，文件头写明改动） | P8 UNIT 3：认包 / 读 GIS / 区块上级链 / 道路索引 / 画要素 | 驾驶员自己的项目 |

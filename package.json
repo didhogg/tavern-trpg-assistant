@@ -55,6 +55,7 @@
     "json-source-map": "^0.6.1",
     "jsts": "^2.12.1",
     "leaflet": "^1.9.4",
+    "ol": "10.11.0",
     "papaparse": "5.7.1",
     "pdfjs-dist": "6.5.438",
     "pinia": "^4.1.0",
