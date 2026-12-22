@@ -23,8 +23,7 @@ import palette from '../styles/palette.css?inline'
 import shell from '../styles/shell.css?inline'
 import tokens from '../styles/tokens.css?inline'
 import workflow from '../styles/workflow.css?inline'
-import leaflet from 'leaflet/dist/leaflet.css?inline'
-import geoman from '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css?inline'
+import ol from 'ol/ol.css?inline'
 import mapNext from '../styles/map-next.css?inline'
 import assets from '../styles/assets.css?inline'
 import notes from '../styles/notes.css?inline'
@@ -38,7 +37,7 @@ export function mountApp(ctx: StContext): Pinia | null {
   host.id = HOST_ID
   const shadow = host.attachShadow({ mode: 'open' })
   const style = document.createElement('style')
-  style.textContent = [tokens, palette, base, shell, kit, pages, library, roster, person, personHead, personForm, personTable, personDoc, personAsk, personAbility, edit, author, dice, diceFree, workflow, ai, leaflet, geoman, mapNext, assets, notes].join('\n')
+  style.textContent = [tokens, palette, base, shell, kit, pages, library, roster, person, personHead, personForm, personTable, personDoc, personAsk, personAbility, edit, author, dice, diceFree, workflow, ai, ol, mapNext, assets, notes].join('\n')
   const portal = document.createElement('div')
   portal.className = 'trpg-portal'
   const container = document.createElement('div')

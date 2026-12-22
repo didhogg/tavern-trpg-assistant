@@ -110,7 +110,7 @@ button.mn-card:disabled span { color: inherit; }
 
 /* 画布宿主（1B-①）：铺满画布区，压在药丸、缩放柱、比例胶囊之下 */
 .mn-canvas { position: absolute; inset: 0; z-index: 1; background: var(--bg-sunk); }
-.mn-canvas__leaflet { position: absolute; inset: 0; background: var(--bg-sunk); outline: none; }
+.mn-canvas__host { position: absolute; inset: 0; background: var(--bg-sunk); outline: none; }
 .mn-canvas__loading { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: var(--sp-3); color: var(--text2); font-size: var(--fs-sm); pointer-events: none; }
 .mn-canvas__fail { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; padding: var(--sp-4); }
 .mn-canvas__fail .mn-card { max-width: 340px; }
@@ -119,11 +119,9 @@ button.mn-card:disabled span { color: inherit; }
 @media (prefers-reduced-motion: reduce) { .mn-spin { animation-duration: 3s; } }
 
 /* 仅数据画布：低对比 48px 微参考格（--line 30%，1px），不代表比例 */
-.mn-canvas.is-data .mn-canvas__leaflet { background-image: linear-gradient(to right, color-mix(in srgb, var(--line) 30%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 30%, transparent) 1px, transparent 1px); background-size: 48px 48px; }
-.mn-canvas .leaflet-container { font: inherit; }
+.mn-canvas.is-data .mn-canvas__host { background-image: linear-gradient(to right, color-mix(in srgb, var(--line) 30%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 30%, transparent) 1px, transparent 1px); background-size: 48px 48px; }
 /* 悬停名牌：羊皮纸轻名牌，单行省略 */
-.leaflet-tooltip.mn-tip { max-width: 180px; padding: 3px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font-size: var(--fs-xs); box-shadow: var(--shadow-1); }
-.leaflet-tooltip.mn-tip::before { display: none; }
+.mn-tip { position: absolute; z-index: 5; transform: translate(-50%, -100%); pointer-events: none; max-width: 180px; padding: 3px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font-size: var(--fs-xs); box-shadow: var(--shadow-1); }
 
 /* 顶左轻条：在工具丸正下方 6px */
 .mn-notices { position: absolute; z-index: 4; top: 48px; left: 10px; max-width: calc(100% - 64px); display: grid; gap: 6px; justify-items: start; }
@@ -364,18 +362,18 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-scale.is-link:hover { background: var(--bg-hover); }
 
 /* 画布上的工具层：颜色全走语义令牌，明 / 暗底图都可读 */
-.mn-canvas[data-tool='measure'] .leaflet-container, .mn-canvas[data-tool='draw'] .leaflet-container { cursor: crosshair; }
-.mn-canvas[data-tool='draw'][data-mode='select'] .leaflet-container { cursor: default; }
-.mn-canvas[data-tool='draw'][data-cursor='pointer'] .leaflet-container, .mn-canvas[data-tool='draw'][data-cursor='pointer'] .leaflet-interactive { cursor: pointer !important; }
+.mn-canvas[data-tool='measure'] .mn-canvas__host, .mn-canvas[data-tool='draw'] .mn-canvas__host { cursor: crosshair; }
+.mn-canvas[data-tool='draw'][data-mode='select'] .mn-canvas__host { cursor: default; }
+.mn-canvas[data-tool='draw'][data-cursor='pointer'] .mn-canvas__host { cursor: pointer !important; }
 /* 点的「临时聚焦」（悬停画布 / 悬停列表 / 拖图钉吸中 / 画点命中已有点，同一套）：本体放大 1.2× + 贴身 2px 暖金边 + 加深投影，150ms 进入 */
 .mn-focus-shadow { fill: rgba(0, 0, 0, 0.5); stroke: none; translate: 0 2px; transform-box: fill-box; transform-origin: center; animation: mn-focus-in 150ms ease-out 1; }
 .mn-focus-body { transform-box: fill-box; transform-origin: center; animation: mn-focus-in 150ms ease-out 1; }
 @keyframes mn-focus-in { from { scale: 0.83; } to { scale: 1; } }
 @media (prefers-reduced-motion: reduce) { .mn-focus-shadow, .mn-focus-body { animation: none; } }
-.mn-canvas[data-space='true'] .leaflet-container { cursor: grab; }
-.mn-canvas[data-tool='grid'][data-cursor='move'] .leaflet-container { cursor: move; }
-.mn-canvas[data-tool='grid'][data-cursor='ew'] .leaflet-container { cursor: ew-resize; }
-.mn-canvas[data-tool='grid'][data-cursor='ns'] .leaflet-container { cursor: ns-resize; }
+.mn-canvas[data-space='true'] .mn-canvas__host { cursor: grab; }
+.mn-canvas[data-tool='grid'][data-cursor='move'] .mn-canvas__host { cursor: move; }
+.mn-canvas[data-tool='grid'][data-cursor='ew'] .mn-canvas__host { cursor: ew-resize; }
+.mn-canvas[data-tool='grid'][data-cursor='ns'] .mn-canvas__host { cursor: ns-resize; }
 .mn-sh { stroke: color-mix(in srgb, var(--surface) 88%, transparent); stroke-width: 5px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .mn-sh--draw { stroke: color-mix(in srgb, var(--surface) 85%, transparent); stroke-width: 4.5px; }
 .mn-ln { stroke: var(--primary); stroke-width: 2.5px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -396,6 +394,7 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 /* 选中光晕：主题色提亮一档（深色底图上纯主题色几乎看不见），两层低不透明度叠出柔和渐隐 */
 .mn-sel-glow { fill: color-mix(in srgb, color-mix(in srgb, var(--primary) 62%, #ffffff) 50%, transparent); stroke: none; }
 .mn-sel-glow--out { fill: color-mix(in srgb, color-mix(in srgb, var(--primary) 62%, #ffffff) 26%, transparent); }
+.mn-svgsel { fill: rgba(224, 165, 38, 0.12); stroke: #E0A526; stroke-width: 2px; stroke-dasharray: 5 4; }
 .mn-sel-body { fill-opacity: 1; stroke: #F8F5EE; stroke-width: 1.5px; }
 /* T4 顶栏：线色三点 */
 .mn-dots { display: inline-flex; align-items: center; height: 26px; padding: 0 3px; border-radius: var(--r-pill); background: var(--bg-sunk); }
@@ -455,8 +454,8 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 /* 画布上双击、连点不要选中周围的字 */
 .mn-stage { user-select: none; -webkit-user-select: none; }
 .mn-stage input { user-select: text; -webkit-user-select: text; }
-/* Leaflet 自己的图层 z-index 最高到 1000：关在画布自己的层叠上下文里，命名条等画布浮件才不会被盖住 */
-.mn-canvas__leaflet { isolation: isolate; }
+/* 画布里的层关在自己的层叠上下文里，命名条等画布浮件才不会被盖住 */
+.mn-canvas__host { isolation: isolate; }
 /* T2 画图底栏（点 / 线 / 面 / 选择四态，设计 D03 T2 c22835b4）：类型药丸可折行、色点、自选取色、[＋自定义…] 原地输入 */
 .mn-seg--wrap { flex-wrap: wrap; border-radius: 14px; }
 .mn-bench__sub { flex: none; margin-left: 4px; font-weight: var(--fw-semibold); color: var(--text2); }
@@ -592,16 +591,16 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-pin.is-lifted.is-snapped .mn-pin__shadow { opacity: 0; }
 .mn-right__where.is-live { color: var(--primary-text); font-weight: var(--fw-semibold); }
 .mn-pin.is-readonly { cursor: pointer; }
-.mn-canvas.is-placing .leaflet-container, .mn-canvas.is-placing .leaflet-interactive, .mn-canvas.is-placing-pick .leaflet-container { cursor: crosshair !important; }
-path.mn-ring { stroke: var(--mn-ruler); stroke-width: 1.5px; stroke-dasharray: 6 4; fill: none; }
-path.mn-ring.is-ref { stroke: var(--mn-rail); stroke-dasharray: none; transition: stroke var(--dur-slow) ease-out; }
-path.mn-ring-line { stroke: var(--mn-ruler); stroke-width: 1.5px; fill: none; }
-path.mn-selring { fill: none; stroke-linejoin: round; stroke-linecap: round; }
-path.mn-selring--outer { stroke: #fffaf2; stroke-width: 7px; opacity: 0.92; }
-path.mn-selring--inner { stroke: var(--primary); stroke-width: 3px; }
-path.mn-pulse { fill: none; stroke: color-mix(in srgb, var(--primary) 50%, transparent); stroke-width: 4px; stroke-linejoin: round; animation: mn-pulse var(--dur-ring) ease-out 1; }
+.mn-canvas.is-placing .mn-canvas__host, .mn-canvas.is-placing-pick .mn-canvas__host { cursor: crosshair !important; }
+.mn-ring { stroke: var(--mn-ruler); stroke-width: 1.5px; stroke-dasharray: 6 4; fill: none; }
+.mn-ring.is-ref { stroke: var(--mn-rail); stroke-dasharray: none; transition: stroke var(--dur-slow) ease-out; }
+.mn-ring-line { stroke: var(--mn-ruler); stroke-width: 1.5px; fill: none; }
+.mn-selring { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.mn-selring--outer { stroke: #fffaf2; stroke-width: 7px; opacity: 0.92; }
+.mn-selring--inner { stroke: var(--primary); stroke-width: 3px; }
+.mn-pulse { fill: none; stroke: color-mix(in srgb, var(--primary) 50%, transparent); stroke-width: 4px; stroke-linejoin: round; animation: mn-pulse var(--dur-ring) ease-out 1; }
 @keyframes mn-pulse { from { stroke-width: 12px; stroke-opacity: 0.2; } to { stroke-width: 4px; stroke-opacity: 0.5; } }
-@media (prefers-reduced-motion: reduce) { path.mn-pulse { animation: none; } .mn-pin { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mn-pulse { animation: none; } .mn-pin { transition: none; } }
 
 /* ───────── M4：放置条（药丸里，沿用工具激活条外观）与摘要条 ───────── */
 .mn-pill__pinico { flex: none; margin: 0 4px 0 2px; color: var(--primary); }
@@ -1305,3 +1304,4 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-pin__dot { display: inline-block; font-size: 22px; line-height: 28px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); cursor: pointer; }
 .mn-pin.is-selected .mn-pin__dot { transform: scale(1.25); filter: drop-shadow(0 0 4px var(--trpg-accent, #6aa9ff)); }
 .mn-pin.is-gone .mn-pin__dot { opacity: .45; filter: grayscale(1); }
+.mn-pin--note { height: 28px; }

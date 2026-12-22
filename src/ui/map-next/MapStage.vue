@@ -37,7 +37,7 @@ const hasVec = computed(() => { const i = map.featureItems; return i.regions.len
 /** 视口可缩放：底图就绪 / 仅数据矢量已居中 / 底图失败但画布仍有可画要素。 */
 /** 当前层有 ≥2 个层级版本：右下出版本胶囊（D08-V）。 */
 const hasVersions = computed(() => !!map.level && versionsOf(map.level).length >= 2)
-const viewportReady = computed(() => canvasOn.value && ((phase.value === 'ready' && (hasVec.value || (!!map.level && baseOf(map.level).kind === 'image'))) || ((phase.value === 'file-missing' || phase.value === 'net-failed') && hasVec.value)))
+const viewportReady = computed(() => canvasOn.value && ((phase.value === 'ready' && (hasVec.value || (!!map.level && (baseOf(map.level).kind === 'image' || map.basesOn(map.current!._id, map.level._id).length > 0 || map.sceneTiles.length > 0)))) || ((phase.value === 'file-missing' || phase.value === 'net-failed') && hasVec.value)))
 const noBase = computed(() => props.mode !== 'base')
 /** C5 整张图空白 / C6 多层图里这一层空白：C6 的标题写层级名，设计 D04。 */
 const multi = computed(() => map.levels.length >= 2 && !!map.level)
