@@ -71,6 +71,16 @@ export function rekeySceneIds<T>(scene: T, ids: ReadonlyMap<string, string>): T 
   return ids.size ? walk(scene) as T : scene
 }
 
+/**
+ * 一批里几份文件带着同编号的场景（同一张图在两份文件里各写了一份）：source 这份文件里写的旧编号，指自己文件里的那张；自己文件里没有才指别份文件的（先放的那张）。
+ * 交回要换的「旧编号 → 新编号」；没变的不在里面。
+ */
+export function movedScenes(placed: ReadonlyArray<{ source: string; was: string; now: string }>, source: string): Map<string, string> {
+  const at = new Map<string, string>()
+  for (const p of [...placed].sort((a, b) => Number(b.source === source) - Number(a.source === source))) if (!at.has(p.was)) at.set(p.was, p.now)
+  return new Map([...at].filter(([was, now]) => was !== now))
+}
+
 /** 共用的遍历：fn(旧键) = 新键，不管的返回 undefined。 */
 function rekeyBy<T>(raw: T, fn: (key: string) => string | undefined): T {
   const re = (k: string): string => fn(k) ?? k

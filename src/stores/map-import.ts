@@ -20,7 +20,7 @@ import { crsOf } from '../core/map/content/views'
 import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
 import type { ImageImport } from '../core/map/image-file'
 import { readGeoref, type Georef } from '../core/map/georef'
-import { rekeyRefs, rekeySceneIds, type KeyPair } from '../core/map/feature-keys'
+import { movedScenes, rekeyRefs, rekeySceneIds, type KeyPair } from '../core/map/feature-keys'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import type { OriginalFile } from '../core/map/sources/types'
 import type { Feature } from 'geojson'
@@ -365,11 +365,10 @@ export function useMapImport(d: Deps) {
         if (rest.length) { const first = levelsOf(d.byId.value.get(id)!)[0]; if (first) d.lookAt(id, first._id) }
       }
       // 场景编号被占用换了新编号（同一份再导一次）：这一批里图和图之间的传送点跟着换，不指回上一次导的那份
-      const ids = new Map(plan.maps.flatMap((m) => (m.fvtt && res.maps[m.key] !== m.fvtt.scene ? [[m.fvtt.scene, res.maps[m.key]!] as const] : [])))
-      if (ids.size) {
-        const moved: KeyPair[] = [...ids].map(([a, b]) => [`scene:${a}`, `scene:${b}`])
-        const fresh = new Set(Object.values(res.maps))
-        d.write((map) => { const m = map as Record<string, unknown>; return { ...m, scenes: (m.scenes as Array<Record<string, unknown>>).map((s) => (fresh.has(String(s._id)) ? rekeySceneIds(rekeyRefs(s, moved), ids) : s)) } })
+      const own = new Map(plan.maps.flatMap((m) => (m.fvtt ? [[res.maps[m.key]!, m.fvtt.source] as const] : [])))
+      if (plan.maps.some((m) => m.fvtt && res.maps[m.key] !== m.fvtt.scene)) {
+        const movedIn = new Map([...new Set(own.values())].map((src) => [src, movedScenes(plan.maps.flatMap((m) => (m.fvtt ? [{ source: m.fvtt.source, was: m.fvtt.scene, now: res.maps[m.key]! }] : [])), src)]))
+        d.write((map) => { const m = map as Record<string, unknown>; return { ...m, scenes: (m.scenes as Array<Record<string, unknown>>).map((s) => { const ids = movedIn.get(own.get(String(s._id)) ?? ''); return ids?.size ? rekeySceneIds(rekeyRefs(s, [...ids].map(([a, b]): KeyPair => [`scene:${a}`, `scene:${b}`])), ids) : s }) } })
       }
       // 已有的图上加层级
       for (const l of plan.levels.filter((x) => !isKey(x.map))) {

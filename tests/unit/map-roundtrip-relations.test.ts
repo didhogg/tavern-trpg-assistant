@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { sliceForExport } from '../../src/core/map/library/export'
 import { docsOfMap, docsOfMaps } from '../../src/core/map/library/docs'
 import { buildSave, planGroups } from '../../src/core/map/library/save'
+import { movedScenes } from '../../src/core/map/feature-keys'
 import type { Lineage } from '../../src/core/map/lineage'
 import { useMapOverlay } from '../../src/stores/map-overlay'
 import { factsDiff, mapFacts } from '../helpers/map-facts'
@@ -98,5 +99,11 @@ describe('导出再导回', () => {
     const got = planGroups(at, src.folders as Doc[], () => 'shelfAtlas', [{ _id: 'have2', name: '第二层', folder: 'shelfAtlas' }, { _id: 'other', name: '第一层', folder: 'another' }], () => `g${++n}`)
     expect(got.folders.map((f) => [f._id, f.name, f.folder])).toEqual([['g1', '第一层', 'shelfAtlas'], ['g2', '东翼', 'g1']])
     expect([...got.of]).toEqual([[A, 'g2'], [B, 'have2'], [C, 'have2']])
+  })
+  it('同一张场景在两份文件里各有一份：各换各的编号，先放的那张自己的编号不动', () => {
+    const placed = [{ source: 'one', was: A, now: A }, { source: 'all', was: A, now: C }, { source: 'all', was: B, now: B }]
+    expect([...movedScenes(placed, 'one')]).toEqual([])
+    expect([...movedScenes(placed, 'all')]).toEqual([[A, C]])
+    expect([...movedScenes([{ source: 'x', was: A, now: C }], 'y')]).toEqual([[A, C]])
   })
 })
