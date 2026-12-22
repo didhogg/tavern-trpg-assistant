@@ -124,7 +124,8 @@ export async function locate({ rel, entryOf, nameOf, eyes }: LocateInput): Promi
       // 底图没写是哪套坐标系、范围又在经纬度之内：可能就是经纬度，也按平面坐标的要求（要铺得开）核对
       const same = b.node.frame === d.node.frame, maybe = !b.node.frame && d.node.frame === 'earth' && inDeg(r)
       if (!same && !maybe) return false
-      const wide = (!!d.node.frame && !maybe) || ((mine[2] - mine[0]) / (r[2] - r[0]) >= SPREAD && (mine[3] - mine[1]) / (r[3] - r[1]) >= SPREAD)
+      // 平面坐标、猜的经纬度、不在同一个最外层文件夹的：都要铺得开，免得一张世界底图把别的世界全收进去
+      const wide = (!!d.node.frame && !maybe && b.top === d.top) || ((mine[2] - mine[0]) / (r[2] - r[0]) >= SPREAD && (mine[3] - mine[1]) / (r[3] - r[1]) >= SPREAD)
       return wide && share(v, within(r)) >= INSIDE
     })
     const near = hits.length > 1 ? hits.filter((b) => b.top === d.top) : hits

@@ -125,7 +125,7 @@ export function useSpaceMenus() {
     ]
   }
 
-  const scenesOfAtlas = (id: string, shelf: boolean): string[] => (shelf ? map.shelfView : map.mapView).scenes.filter((s) => (id === LOOSE_ID ? !s.folder : s.folder === id)).map((s) => s._id)
+  const scenesOfAtlas = (id: string, shelf: boolean): string[] => { const v = shelf ? map.shelfView : map.mapView; return scenesIn(v, id === LOOSE_ID ? null : id).map((s) => s._id) }
   const atlasNameOf = (id: string, shelf: boolean): string => (shelf ? map.shelfAtlases : map.atlasList).find((a) => a._id === id)?.name ?? ''
   const sceneNameOf = (id: string, shelf: boolean): string => (shelf ? map.shelfView : map.mapView).scenes.find((s) => s._id === id)?.name ?? ''
   /** 选中的图连同下级（放入 / 导出的预选）。 */
@@ -155,7 +155,7 @@ export function useSpaceMenus() {
     else if (op === 'import-in-atlas') openAddMap({ atlas: id === LOOSE_ID ? null : id })
     else if (op === 'import-in-scene') openAddMap({ scene: id })
     else if (op === 'new-in-atlas') openNewBlank({ atlas: id })
-    else if (op === 'new-child') openNewBlank({ atlas: (map.mapView.scenes.find((s) => s._id === id)?.folder as string | undefined) ?? map.atlasId, parent: id })
+    else if (op === 'new-child') { const s = map.mapView.scenes.find((x) => x._id === id); openNewBlank({ atlas: (s && atlasOfScene(map.mapView, s)) ?? map.atlasId, parent: id }) }
     else if (op === 'save-to-shelf') openSaveToShelf(withKids(id, false), sceneNameOf(id, false))
     else if (op === 'save-atlas-to-shelf') openSaveToShelf(scenesOfAtlas(id, false), atlasNameOf(id, false), atlasNameOf(id, false))
     else if (op === 'reparent') { if (!noParent(id, false)) openMoveParent(id) }

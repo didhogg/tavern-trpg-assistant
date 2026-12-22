@@ -1,11 +1,12 @@
 // 导入预览里用户调整放置计划（P8-F3 前端①，设计 P01 / M11）：拖文件到地图集 / 地图 / 层级、取消分配、建 / 改 / 删待建的地图集 / 地图 / 层级、
 //   待建图改上级 / 换集 / 合成多层。纯函数：只交回新的 ImportPlan（内存临时计划，确认导入时 placePlan 一次落地），不碰存档。
-//   放到哪里按格式定（placementOf 的类别），不猜：图片 → 层级底图；数据 / 只保存 → 挂整张图或某一层；FVTT 场景 → 每个场景一张图；
+//   放到哪里按格式定（home.ts sourceCan），不猜：图片 → 层级底图；数据 / 只保存 → 挂整张图或某一层；FVTT 场景 → 每个场景一张图；
 //   UVTT → 一张图或待建图的一层；日志 → 笔记库。非法落点抛中文原因（界面原样提示），最终仍以 validatePlan 为准。
 import { uniqueName } from '../library/place'
 import { atlasOfScene } from '../atlas'
 import type { MapView } from '../data'
-import { placementOf, type ImportAnalysis } from './import'
+import { sourceCan } from './home'
+import type { ImportAnalysis } from './import'
 import type { ImportPlan, PlanLevel, PlanMap, Ref } from './plan'
 
 export type DropTarget =
@@ -22,22 +23,23 @@ export type FileKind = 'image' | 'base' | 'data' | 'fvtt' | 'uvtt' | 'journal'
 
 const isKey = (r: Ref): r is { key: string } => 'key' in r
 const same = (a: Ref | null | undefined, b: Ref | null | undefined): boolean => !!a && !!b && (isKey(a) ? isKey(b) && a.key === b.key : !isKey(b) && a.id === b.id)
-const clone = (p: ImportPlan): ImportPlan => ({ atlases: [...p.atlases], maps: [...p.maps], levels: [...p.levels], puts: [...p.puts], ...(p.attach ? { attach: p.attach.map((x) => ({ to: x.to, resources: [...x.resources] })) } : {}) })
+const clone = (p: ImportPlan): ImportPlan => ({ atlases: [...p.atlases], maps: [...p.maps], levels: [...p.levels], puts: [...p.puts], ...(p.folders ? { folders: [...p.folders] } : {}), ...(p.attach ? { attach: p.attach.map((x) => ({ to: x.to, resources: [...x.resources] })) } : {}) })
 const docName = (a: ImportAnalysis, id: string): string => a.docs.find((d) => d.id === id)?.name.replace(/\.[^.]+$/, '') ?? id
 
 /** 下一个没用过的临时编号。 */
 function nextKey(p: ImportPlan, kind: string): string {
-  const used = new Set([...p.atlases, ...p.maps, ...p.levels].map((x) => x.key))
+  const used = new Set([...p.atlases, ...(p.folders ?? []), ...p.maps, ...p.levels].map((x) => x.key))
   for (let n = used.size + 1; ; n++) if (!used.has(`${kind}${n}`)) return `${kind}${n}`
 }
 
 /** 一份来源按格式算哪一类（拖到哪里能放由它定）。FVTT 冒险既有场景又有日志：场景另算，日志走笔记库开关。 */
 export function fileKind(a: ImportAnalysis, source: string): FileKind {
-  const p = placementOf(a)
-  if (p.levels.some((l) => l.source === source)) return 'image'
-  if (p.bases.some((b) => b.source === source)) return 'base'
-  if (p.scenes.includes(source)) return a.docs.find((d) => d.id === source)?.reader === 'fvtt' ? 'fvtt' : 'uvtt'
-  if (p.journal.includes(source)) return 'journal'
+  const d = a.docs.find((x) => x.id === source)
+  const can = d ? sourceCan(a, d) : {}
+  if (can.image) return 'image'
+  if (can.base) return 'base'
+  if (can.scene) return d!.reader === 'fvtt' ? 'fvtt' : 'uvtt'
+  if (can.article) return 'journal'
   return 'data'
 }
 
@@ -76,7 +78,17 @@ function removeMaps(p: ImportPlan, keys: Set<string>): ImportPlan {
   p.maps = p.maps.filter((m) => !keys.has(m.key)).map((m) => ({ ...m, parent: lift(m.parent) }))
   p.levels = p.levels.filter((l) => !levelKeys.has(l.key))
   p.puts = p.puts.filter((x) => x.as === 'notes' || !(isKey(x.map) && keys.has(x.map.key)))
+  return dropEmpty(p)
+}
+/** 没有图的待建地图集、待建文件夹去掉（文件夹里还有装着图的下级 = 留着）。 */
+function dropEmpty(p: ImportPlan): ImportPlan {
   p.atlases = p.atlases.filter((at) => p.maps.some((m) => isKey(m.atlas) && m.atlas.key === at.key))
+  if (p.folders) {
+    const used = new Set<string>()
+    for (const m of p.maps) for (let f: Ref | null | undefined = m.folder; f && isKey(f) && !used.has(f.key);) { const k: string = f.key; used.add(k); f = p.folders.find((x) => x.key === k)?.parent }
+    p.folders = p.folders.filter((f) => used.has(f.key))
+    if (!p.folders.length) delete p.folders
+  }
   return p
 }
 
@@ -102,7 +114,7 @@ export function assign(a: ImportAnalysis, plan: ImportPlan, view: MapView, sourc
     return setNotes(plan, source, true)
   }
   if (target.kind === 'notes') {
-    if (!placementOf(a).journal.includes(source)) throw new Error('这份文件里没有日志，不能放进笔记库')
+    if (!a.docs.some((d) => d.id === source && sourceCan(a, d).article)) throw new Error('这份文件里没有日志，不能放进笔记库')
     return setNotes(plan, source, true)
   }
   if ((target.kind === 'map' || target.kind === 'level') && (isKey(target.map) ? !plan.maps.some((m) => m.key === (target.map as { key: string }).key) : !view.scenes.some((x) => x._id === (target.map as { id: string }).id))) throw new Error('目标地图不存在')
@@ -153,7 +165,7 @@ export function assign(a: ImportAnalysis, plan: ImportPlan, view: MapView, sourc
     const lv = levelRef(target)
     if (isKey(lv)) {
       const l = p.levels.find((x) => x.key === lv.key)!
-      if (l.uvtt || l.base) throw new Error(`「${l.name}」已经有图片底图了，瓦片 / 视频底图请放成新的一层`)
+      if (l.uvtt) throw new Error(`「${l.name}」是 UVTT 建出的层，瓦片 / 视频底图请放成新的一层`)
       if (l.native) throw new Error('FVTT 场景自带层级的底图跟着场景来，不能换')
       p.levels = p.levels.map((x) => (x.key === lv.key ? { ...x, bases: [...(x.bases ?? []), source] } : x))
       return p
@@ -171,6 +183,7 @@ export function assign(a: ImportAnalysis, plan: ImportPlan, view: MapView, sourc
     const lv = levelRef(target)
     if (isKey(lv)) {
       const l = p.levels.find((x) => x.key === lv.key)!
+      if (target.as === 'player' || target.as === 'version') { p.puts.push({ source, as: 'extra', kind: target.as, map: target.map, level: { key: lv.key } }); return p }
       if (l.uvtt || l.base) throw new Error(`「${l.name}」已经有底图了，拖到地图上会加成新的一层`)
       if (l.native) throw new Error('FVTT 场景自带层级的底图跟着场景来，不能换')
       p.levels = p.levels.map((x) => (x.key === lv.key ? { ...x, base: source } : x))
@@ -246,6 +259,9 @@ export function moveLevelOrder(plan: ImportPlan, key: string, dir: -1 | 1): Impo
   return p
 }
 
+/** 换地图集：原来的文件夹不在新集里，去掉。 */
+function moveTo(m: PlanMap, atlas: Ref): PlanMap { if (same(m.atlas, atlas)) return m; const { folder: _f, ...rest } = m; return { ...rest, atlas } }
+
 /** 待建图的下级（含自己）。 */
 const subtreeKeys = (p: ImportPlan, key: string): Set<string> => {
   const out = new Set([key])
@@ -262,9 +278,8 @@ export function setPendingParent(plan: ImportPlan, view: MapView, key: string, p
   if (parent && isKey(parent) && sub.has(parent.key)) throw new Error('不能挂到自己或自己的下级下面')
   const to = parent ? atlasOfMap(p, view, parent) : atlas ?? m.atlas
   if (!to) throw new Error('目标地图不在任何地图集里')
-  p.maps = p.maps.map((x) => (x.key === key ? { ...x, parent, atlas: to } : sub.has(x.key) ? { ...x, atlas: to } : x))
-  p.atlases = p.atlases.filter((at) => p.maps.some((x) => isKey(x.atlas) && x.atlas.key === at.key))
-  return p
+  p.maps = p.maps.map((x) => (x.key === key ? { ...moveTo(x, to), parent } : sub.has(x.key) ? moveTo(x, to) : x))
+  return dropEmpty(p)
 }
 
 /** 待建图合进另一张图（已有或待建）当它的层级：图片层 / 空层照搬，数据跟着走，下级挂到目标图下。FVTT 场景、UVTT 层不能合。 */
@@ -285,20 +300,19 @@ export function mergePending(plan: ImportPlan, view: MapView, key: string, into:
   p.levels = p.levels.map((l) => (same(l.map, { key }) ? { ...l, map: into } : l))
   p.puts = p.puts.map((x) => (x.as === 'data' && same(x.map, { key }) ? { ...x, map: into, level: x.level ?? (mine.length === 1 ? { key: mine[0]!.key } : null) } : x))
   if (!mine.length && !whole.length) throw new Error('这张图是空的，没有可以合进去的层级')
-  p.maps = p.maps.filter((x) => x.key !== key).map((x) => (x.parent && same(x.parent, { key }) ? { ...x, parent: into, atlas: toAtlas } : x))
-  p.atlases = p.atlases.filter((at) => p.maps.some((x) => isKey(x.atlas) && x.atlas.key === at.key))
-  return p
+  p.maps = p.maps.filter((x) => x.key !== key).map((x) => (x.parent && same(x.parent, { key }) ? { ...moveTo(x, toAtlas), parent: into } : x))
+  return dropEmpty(p)
 }
 
 /**
  * 同一集同一上级下重名的图自动改名「名（2）」「名（3）」（设计 §5.4 M3，页签③④ 共用一条规则；页签②手动新建仍由界面拦重名）。
- * scenes = 本战役现有的图；批里先后落的同名图也互相算。纯函数，不改传进来的计划。
+ * view = 本战役现有的地图段（图在子文件夹里也按它所属的地图集算）；批里先后落的同名图也互相算。纯函数，不改传进来的计划。
  */
-export function uniqueMapNames(plan: ImportPlan, scenes: ReadonlyArray<{ name: string; folder?: unknown; flags?: unknown }>): ImportPlan {
+export function uniqueMapNames(plan: ImportPlan, view: MapView): ImportPlan {
   const refKey = (r: Ref | null): string => (r === null ? '' : 'key' in r ? `k:${r.key}` : `i:${r.id}`)
   const parentOfScene = (s: { flags?: unknown }): string | null => { const f = (s.flags as Record<string, { parent?: unknown }> | undefined)?.['trpg-assistant']; return typeof f?.parent === 'string' && f.parent ? f.parent : null }
   const taken = new Map<string, Set<string>>()
-  for (const s of scenes) { const k = `i:${String(s.folder ?? '')}|${parentOfScene(s) ? `i:${parentOfScene(s)}` : ''}`; taken.set(k, (taken.get(k) ?? new Set()).add(s.name.trim())) }
+  for (const s of view.scenes) { const k = `i:${atlasOfScene(view, s) ?? ''}|${parentOfScene(s) ? `i:${parentOfScene(s)}` : ''}`; taken.set(k, (taken.get(k) ?? new Set()).add(s.name.trim())) }
   const maps = plan.maps.map((m) => {
     const k = `${refKey(m.atlas)}|${refKey(m.parent)}`
     const set = taken.get(k) ?? new Set<string>()

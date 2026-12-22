@@ -6,7 +6,11 @@ import { entriesOf } from '../../src/core/map/library/merge'
 import { legacyViews, parseSourceLayerId, sourceLayerId, sourceViews, nameFieldOf, type LoadedSource } from '../../src/core/map/content/views'
 import { purgeLayer, restoreLayer, setLayerVisible, deleteFeatures, deleteLayer, patchLayer, putRawFeature, rawFeature, restoreFeature, renameFeatureWrite, setFeatureGeometry, setFeatureProps, setLayerSpatial } from '../../src/core/map/content/write'
 import { batchOf, dropSceneSources, readSources, sourceDoc, type SourceDoc } from '../../src/core/map/sources/records'
-import { georefFromGdal, placementOf, type ImportAnalysis } from '../../src/core/map/content/import'
+import { georefFromGdal, type ImportAnalysis } from '../../src/core/map/content/import'
+import { imagesOf, sourceCan } from '../../src/core/map/content/home'
+import { planView } from '../../src/core/map/content/plan'
+import { planOf } from './map-plan-of'
+import { readMap } from '../../src/core/map/data'
 import { fvttDrafts } from '../../src/core/map/content/vtt'
 import { gridOf } from '../../src/core/map/grid'
 import { readFvtt, fvttKindOf } from '../../src/core/map/sources/readers/json'
@@ -327,6 +331,10 @@ describe('QGIS 作者设置', () => {
     expect(treeVisible(p.root.layerTree, 'a')).toBe(false)
     expect(treeVisible(p.root.layerTree, 'b')).toBe(true)
   })
+  it('互斥的几个组 = 几层楼：没勾的那一层，里面勾着的图层照样显示（勾的意思是现在看哪层）；组里自己没勾的还是不显示', () => {
+    const t = readProject(`<qgis><layer-tree-group><layer-tree-group name="层" checked="Qt::Checked" mutually-exclusive="1"><layer-tree-group name="上" checked="Qt::Checked"><layer-tree-layer id="a" name="A" checked="Qt::Checked"/></layer-tree-group><layer-tree-group name="下" checked="Qt::Unchecked"><layer-tree-layer id="b" name="B" checked="Qt::Checked"/><layer-tree-layer id="c" name="C" checked="Qt::Unchecked"/></layer-tree-group></layer-tree-group></layer-tree-group><projectlayers/></qgis>`).root.layerTree
+    expect(['a', 'b', 'c'].map((id) => treeVisible(t, id))).toEqual([true, true, false])
+  })
 })
 
 describe('导入落地方案', () => {
@@ -334,7 +342,7 @@ describe('导入落地方案', () => {
     expect(georefFromGdal([-7.2, 0.036, 0, 7.2, 0, -0.036])).toMatchObject({ a: 0.036, b: 0, c: -7.2, d: 0, e: -0.036, f: 7.2 })
     expect(georefFromGdal([0, 1, 0, 0, 0, 1])).toBeUndefined()
   })
-  it('图片按文件名排成楼层；数据挂到图上；工程引用的文件也挂上（原件随图走）但不单独出图层；读不了的照样挂上保存', () => {
+  it('图片按文件名排成楼层；数据挂到图上；工程引用的文件也挂上（原件随图走）但不单独出图层；读不了的照样挂上保存', async () => {
     const files = [file('b.png', 'b'), file('a.png', 'a'), file('p.qgs', 'p'), file('t.gpkg', 't'), file('z.xyz', 'z')]
     const docs: SourceDoc[] = [
       { ...src({ id: 'IB', reader: 'image', entry: 'b.png', files: [files[0]!], uses: [] }), name: 'b.png' },
@@ -350,14 +358,15 @@ describe('导入落地方案', () => {
       states: [ok('IB', img.items), ok('IA', img.items), ok('Q', [item('lyr')]), ok('T', [item('t')]), { id: 'N', name: 'N', reader: 'none', saved: { ok: true, missing: [] }, read: { ok: false, reason: '没有读取器' }, items: [], problems: [] }],
       loaded: { IB: img, IA: img, Q: loaded([item('lyr')], {}), T: loaded([item('t')], {}) }, vtt: {}, fresh: [],
     }
-    const p = placementOf(a)
-    expect(p.levels.map((l) => l.source)).toEqual(['IA', 'IB'])
-    expect(p.levels[0]!.image).toMatchObject({ width: 100, height: 50, src: files[1]!.asset })
-    expect(p.data).toEqual(['Q'])
+    const images = imagesOf(a)
+    expect(images.map((l) => l.source)).toEqual(['IA', 'IB'])
+    expect(images[0]!.image).toMatchObject({ width: 100, height: 50, src: files[1]!.asset })
+    expect(a.docs.filter((d) => !d.parent && sourceCan(a, d).data).map((d) => d.id)).toEqual(['Q'])
     // 没有读取器的文件：不当数据落库，进「跳过」并写原因；同批已有明确的地图资料（数据）时，没有配准的普通图片归属不明 = 可选，默认不导入
-    expect(p.skipped.map((x) => x.source)).toEqual(['N'])
-    expect(p.skipped[0]!.reason).toBeTruthy()
-    expect(p.candidates.sort()).toEqual(['IA', 'IB'])
+    const view = readMap({}).view
+    const shown = planView(a, await planOf(a, { mode: 'new', atlas: { name: '集' }, parent: null, name: '' }, view), view).files
+    expect(shown.filter((f) => f.category === 'skipped').map((f) => [f.source, !!f.reason])).toEqual([['N', true]])
+    expect(shown.filter((f) => f.candidate).map((f) => f.source).sort()).toEqual(['IA', 'IB'])
   })
   it('SVG 根元素的 data-map-*（作者自定义）原样留着、不当配准；有 GDAL 明确配准的照用（驾驶员 12-15 裁决）', () => {
     const f = file('w.svg', 'w')
@@ -365,7 +374,7 @@ describe('导入落地方案', () => {
     const st = (items: CatalogItem[]) => ({ id: 'S', name: 'S', reader: 'svg', saved: { ok: true, missing: [] }, read: { ok: true as const }, items: items.map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
     const run = (attrs: Record<string, string>, gdal?: unknown) => {
       const l = loaded([{ ...item('svg', { attrs, ...(gdal ? { gdal } : {}) }, 'picture'), kind: 'image/svg+xml' }], {})
-      return placementOf({ batch: 'B', files: [f], docs: [d], problems: [], states: [st(l.items)], loaded: { S: l }, vtt: {}, fresh: [] }).levels[0]!.image
+      return imagesOf({ docs: [d], states: [st(l.items)], loaded: { S: l }, vtt: {} })[0]!.image
     }
     const full = { width: '4000', height: '2000', 'data-map-west': '-180', 'data-map-south': '-90', 'data-map-east': '180', 'data-map-north': '90' }
     expect(run({ width: '4000', height: '2000' }).georef).toBeUndefined()

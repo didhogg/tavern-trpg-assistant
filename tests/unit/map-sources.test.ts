@@ -47,7 +47,7 @@ describe('readPath（工程相对路径）', () => {
 describe('原件入库', () => {
   it('任何类型都收：扩展名照原名，类型认不出 = 通用二进制', async () => {
     const rows = new Map<string, unknown>()
-    const db = { blobs: { get: async (h: string) => rows.get(h), put: async (r: { hash: string }) => { rows.set(r.hash, r) } } } as unknown as TrpgDatabase
+    const db = { blobs: { where: () => ({ equals: (h: string) => ({ count: async () => (rows.has(h) ? 1 : 0) }) }), get: async (h: string) => rows.get(h), put: async (r: { hash: string }) => { rows.set(r.hash, r) } } } as unknown as TrpgDatabase
     const out = await ingestFiles(db, [{ path: 'x/toril.qgs', file: new Blob(['<qgis/>']) }, { path: 'a.weird', file: new Blob([new Uint8Array([1, 2, 3])]) }], 0)
     expect(out.files.map((f) => [f.path, f.mime, f.asset.split('.').pop()])).toEqual([['x/toril.qgs', 'application/x-qgis-project', 'qgs'], ['a.weird', 'application/octet-stream', 'weird']])
     expect(rows.size).toBe(2)
@@ -57,14 +57,14 @@ describe('原件入库', () => {
   })
   it('读不到字节的文件（浏览器报 NotFoundError 之类）：单独列成访问失败，其余照常入库，不拖垮整批', async () => {
     const rows = new Map<string, unknown>()
-    const db = { blobs: { get: async (h: string) => rows.get(h), put: async (r: { hash: string }) => { rows.set(r.hash, r) } } } as unknown as TrpgDatabase
+    const db = { blobs: { where: () => ({ equals: (h: string) => ({ count: async () => (rows.has(h) ? 1 : 0) }) }), get: async (h: string) => rows.get(h), put: async (r: { hash: string }) => { rows.set(r.hash, r) } } } as unknown as TrpgDatabase
     const gone = { arrayBuffer: async () => { throw Object.assign(new Error('The object can not be found here.'), { name: 'NotFoundError' }) } } as unknown as Blob
     const out = await ingestFiles(db, [{ path: 'dir/.DS_Store', file: gone }, { path: 'dir/map.png', file: new Blob([new Uint8Array([1])]) }], 0)
     expect(out.files.map((f) => f.path)).toEqual(['dir/map.png'])
     expect(out.unreadable).toEqual([{ path: 'dir/.DS_Store', reason: 'NotFoundError：The object can not be found here.' }])
   })
   it('空间不够：明确报错，不改存别的东西', async () => {
-    const db = { blobs: { get: async () => undefined, put: async () => { throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' }) } } } as unknown as TrpgDatabase
+    const db = { blobs: { where: () => ({ equals: () => ({ count: async () => 0 }) }), get: async () => undefined, put: async () => { throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' }) } } } as unknown as TrpgDatabase
     await expect(ingestFiles(db, [{ path: 'big.gpkg', file: new Blob([new Uint8Array(10)]) }], 0)).rejects.toBeInstanceOf(StorageFullError)
   })
 })

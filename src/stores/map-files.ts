@@ -6,11 +6,12 @@ import { levelsOf, type LevelData, type SceneData } from '../core/map/data'
 import { fileFacts, fileRefOf, placeText, putBlocker, putFile, removeBlocker, removeFile, deleteFile, rowKindOf, versionIdOf, type RowKind, type FileFacts, type FileRef, type Place, type PutMode, type PutTarget } from '../core/map/file-ops'
 import { defaultDecisions, planReplace, replaceData, type Decisions, type NewItem, type OldItem, type ReplacePlan } from '../core/map/file-replace'
 import { georefFromPoints, georefFromRanges, readGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
-import { georefFromGdal, placementOf, type ImportAnalysis } from '../core/map/content/import'
+import { georefFromGdal, type ImportAnalysis } from '../core/map/content/import'
+import { imagesOf, sourceCan } from '../core/map/content/home'
 import { MAP_FLAG, backgroundOf, pluginFlags } from '../core/map/data'
 import { nameFieldOf, parseSourceLayerId, type LoadedSource } from '../core/map/content/views'
 import { patchSource, useKeyOf, type SourceDoc } from '../core/map/sources/records'
-import { baseUsesOn, combineBlocker, dataUseToBase, levelLeftovers, moveBase, orderedBases, setBaseOrder, type BaseMember } from '../core/map/base-combo'
+import { baseUsesOn, dataUseToBase, levelLeftovers, moveBase, orderedBases, setBaseOrder } from '../core/map/base-combo'
 import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
 import type { Feature } from 'geojson'
@@ -208,7 +209,7 @@ export function useMapFiles(d: Deps) {
       if (ref.kind === 'layer') throw new Error('旧版导入或手画的数据不能换文件')
       const isImage = ref.kind !== 'source' || sourceUse(ref)?.as === 'base'
       if (isImage) {
-        const img = placementOf(a).levels[0]
+        const img = imagesOf(a)[0]
         if (!img) { const st = a.states[0]; throw new Error(st && !st.read.ok ? `「${file.name}」${st.read.reason}` : `「${file.name}」不是能当底图显示的图片`) }
         const sc = d.sceneOrThrow(at.scene)
         const draft: ReplaceDraft & { ref: FileRef; at: Place; items: string[] } = { id, kind: 'image', analysis: a, fileName: file.name, oldName, newName: file.name, plan: null, decisions: {}, size: { from: sc.width && sc.height ? { width: sc.width, height: sc.height } : null, to: { width: img.image.width, height: img.image.height } }, coordsChanged: false, ref, at, items: [] }
@@ -217,8 +218,8 @@ export function useMapFiles(d: Deps) {
       }
       const top = a.docs.filter((x) => !x.parent)
       if (top.length !== 1) throw new Error(`这次选的文件读出了 ${top.length} 份，一次只能换成一份文件`)
-      const p = placementOf(a)
-      if (p.levels.some((x) => x.source === top[0]!.id) || p.scenes.includes(top[0]!.id) || p.journal.includes(top[0]!.id)) throw new Error(`「${file.name}」是底图、场景或日志，不能换成数据文件`)
+      const can = sourceCan(a, top[0]!)
+      if (can.image || can.scene || can.article) throw new Error(`「${file.name}」是底图、场景或日志，不能换成数据文件`)
       const old = d.sources().find((s) => s.id === ref.source)!
       const oldLoaded = d.loadedSources().get(old.id)
       const loaded = a.loaded[top[0]!.id]
@@ -434,14 +435,6 @@ export function useMapFiles(d: Deps) {
     d.write(() => setBaseOrder(snapshot, scene, level, order, itemOf) as Record<string, unknown>)
     undo('已调整底图顺序', snapshot)
   }
-  const memberOf = (s: SourceDoc): BaseMember => ({ name: s.name, reader: s.reader })
-  /** 这一层现在已经放着的底图（图片底图也算一份），再加上 extra 之后能不能放在一起；能 = null。导入、拆开、并入、改当底图共用 combineBlocker。 */
-  function combineWhy(scene: string, level: string, sourceId: string): string | null {
-    const extra = d.sources().find((s) => s.id === sourceId)
-    if (!extra) return null
-    const lv = levelsOf(d.sceneOrThrow(scene)).find((l) => l._id === level)
-    return combineBlocker([...(lv && backgroundOf(lv) ? [{ name: '这一层的图片底图', reader: 'image' }] : []), ...basesOn(scene, level).filter((s) => s.id !== extra.id).map(memberOf), memberOf(extra)])
-  }
   /** 把一层没有位置依据时按它的底图头补上：场景大小只增不减（不动别的层和内容）；已经有配准（含手调）的不碰，修复走位置修复预览。 */
   async function settleFrame(scene: string, level: string): Promise<void> {
     const sc = d.sceneOrThrow(scene)
@@ -471,8 +464,6 @@ export function useMapFiles(d: Deps) {
   /** 并入：这一份换到另一层（排在最下面），腾空的那一层去掉。 */
   async function joinBase(scene: string, from: string, to: string, source: string, name: string): Promise<void> {
     writable('组合底图')
-    const why = combineWhy(scene, to, source)
-    if (why) throw new Error(why)
     const snapshot = snapshotOf()
     try {
       const n = baseUsesOn(d.sources(), scene, to).length
@@ -551,8 +542,6 @@ export function useMapFiles(d: Deps) {
   /** 旧数据里误挂成「数据 · 瓦片」的：就地改成这一层的底图用途（修改、引用、原件都不动），不用重导。 */
   async function adoptAsBase(source: string, at: { scene: string; level: string }, name: string): Promise<void> {
     writable('改当底图')
-    const why = combineWhy(at.scene, at.level, source)
-    if (why) throw new Error(why)
     const snapshot = snapshotOf()
     const n = baseUsesOn(d.sources(), at.scene, at.level).length
     try {
@@ -562,5 +551,5 @@ export function useMapFiles(d: Deps) {
     undo(`已把「${name}」改成这一层的底图`, snapshot)
   }
 
-  return { attachFiles, setBaseItem, combineWhy, repairPlan, applyRepair, blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place, basesOn, reorderBases, splitBase, joinBase, adoptAsBase }
+  return { attachFiles, setBaseItem, repairPlan, applyRepair, blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place, basesOn, reorderBases, splitBase, joinBase, adoptAsBase }
 }

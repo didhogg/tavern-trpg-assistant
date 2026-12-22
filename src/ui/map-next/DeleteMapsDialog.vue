@@ -5,7 +5,7 @@
 //   shelf-map     D14-A  删书架地图：只动书架，已放进战役的和历史存档不受影响，没有任何「引用 / 锁」提示。
 //   shelf-atlas   D14-B  删书架地图集：同 D13-C 的两种做法，只动书架。
 import { computed, ref } from 'vue'
-import { atlasesOf } from '../../core/map/atlas'
+import { atlasesOf, scenesIn } from '../../core/map/atlas'
 import { DEFAULT_ATLAS_NAME } from '../../core/map/data'
 import { descendantsOf } from '../../core/map/tree'
 import { useMapStore } from '../../stores/map'
@@ -32,7 +32,7 @@ const kids = computed(() => (props.kind === 'campaign-map' ? descendantsOf(map.s
 const withKids = ref(false)
 const saveFirst = ref(false)
 // 地图集
-const inAtlas = computed(() => (atlas.value ? view.value.scenes.filter((s) => s.folder === props.id).length : 0))
+const inAtlas = computed(() => (atlas.value ? scenesIn(view.value, props.id).length : 0))
 const isDefaultAtlas = computed(() => atlas.value?.name === DEFAULT_ATLAS_NAME)
 const inside = ref<'move' | 'delete'>(isDefaultAtlas.value ? 'delete' : 'move')
 const roReason = computed(() => (!shelf.value && map.readOnly ? READ_ONLY_TIP : ''))

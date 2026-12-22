@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // D09 页签①「从文件导入」（设计 D09-1，2A）：页签内两段 [本地文件与文件夹 | 在线地址与地图服务]，解析后进同一个导入预览，一次确认落地。
-//   管线固定：analyzeFiles / analyzeFrom → autoPlan → planView / validatePlan → placePlan（stores/map-import.ts）。
+//   管线固定：analyzeFiles / analyzeFrom → buildPlan → planView / validatePlan → placePlan（stores/map-import.ts）。
 //   取消 = 中断读取 + discardAnalysis，0 写入；失败整批退回，输入保留可重试；战役只读时整页灰禁。
 //   预览里用户的改动只改内存里的计划（plan-edit.ts 纯函数），落点表单一变就按新目标重新排一遍。
 import { computed, markRaw, onBeforeUnmount, ref, shallowRef } from 'vue'
@@ -11,7 +11,7 @@ import { assign, fileKind, rename, setPendingParent, unassign, type DropTarget }
 import type { ImportPlan, Ref } from '../../core/map/content/plan'
 import { levelsOf } from '../../core/map/data'
 import { parseGridFromFilename } from '../../core/map/grid'
-import { placementOf } from '../../core/map/content/import'
+import { imagesOf, sourceCan } from '../../core/map/content/home'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
@@ -90,13 +90,13 @@ function replan(): void {
   const a = analysis.value
   if (!a) return
   try {
-    let p = map.autoPlan(a, autoTargetOf(form.value, '默认地图集'))
+    let p = map.buildPlan(a, autoTargetOf(form.value))
     // 从空白层 / 指定层进来（设计 C5 / C6）：图片直接当那一层的底图，不再另加一层
     if (form.value.into !== NEW_MAP_CHOICE && form.value.level) {
-      // 归属不明的图片（同批还有数据等明确的地图资料）默认不导入；指定了层就只有一张图的时候才直接当这层的底图，好几张不猜
-      const pl = placementOf(a)
-      const maybe = new Set(pl.candidates)
-      const pick = pl.levels.filter((l) => !maybe.has(l.source) || pl.levels.filter((x) => maybe.has(x.source)).length === 1)
+      // 没有去处的图片默认不导入；指定了层、又只有这一张没去处的图时，直接当这层的底图，好几张不猜
+      const images = imagesOf(a)
+      const lost = new Set((a.relations?.left ?? []).map((x) => x.end.source))
+      const pick = images.filter((l) => !lost.has(l.source) || images.filter((x) => lost.has(x.source)).length === 1)
       for (const l of pick) {
         try { p = assign(a, p, map.mapView, l.source, { kind: 'level', map: { id: form.value.into }, level: { id: form.value.level } }) } catch {
           // 这一层已经有底图 / 已安排了别的图：这份保留自动排的新层
@@ -118,16 +118,18 @@ async function run(read: (signal: AbortSignal) => Promise<ImportAnalysis>): Prom
   await dropAnalysis()
   failure.value = ''
   phase.value = 'analyzing'
-  abort = new AbortController()
+  const ctl = (abort = new AbortController())
   try {
-    const a = await read(abort.signal)
+    const a = await read(ctl.signal)
+    if (abort !== ctl) { await map.discardAnalysis(a); return }
     analysis.value = a
     replan()
     phase.value = 'preview'
   } catch (e) {
+    if (abort !== ctl) return // 这一批已经作废：晚到的错误不显示
     phase.value = 'idle'
-    if (!abort?.signal.aborted) failure.value = `没能读取：${said(e)}`
-  } finally { abort = null }
+    if (!ctl.signal.aborted) failure.value = `没能读取：${said(e)}`
+  } finally { if (abort === ctl) abort = null }
 }
 /** 本地一批输入（文件、文件夹、压缩包、地图包混选）：普通压缩包展开、地图包不展开，其余走同一套识别，进同一个预览。 */
 async function readInputs(inputs: ImportInput[]): Promise<void> {
@@ -137,9 +139,10 @@ async function readInputs(inputs: ImportInput[]): Promise<void> {
   await dropAnalysis()
   pkgs.value = []; refused.value = []
   failure.value = ''; phase.value = 'analyzing'
-  abort = new AbortController()
+  const ctl = (abort = new AbortController())
   try {
-    const r = await map.analyzeBatch(inputs, abort.signal)
+    const r = await map.analyzeBatch(inputs, ctl.signal)
+    if (abort !== ctl) { if (r.analysis) await map.discardAnalysis(r.analysis); return }
     refused.value = r.refused.map((x) => ({ name: x.path.split('/').pop() ?? x.path, reason: x.reason }))
     const blocks: PkgBlock[] = []
     for (const pk of r.packages) {
@@ -155,9 +158,10 @@ async function readInputs(inputs: ImportInput[]): Promise<void> {
     if (r.analysis) replan()
     phase.value = 'preview'
   } catch (e) {
+    if (abort !== ctl) return // 这一批已经作废：晚到的错误不显示
     phase.value = 'idle'
-    if (!abort?.signal.aborted) failure.value = `没能读取：${said(e)}`
-  } finally { abort = null }
+    if (!ctl.signal.aborted) failure.value = `没能读取：${said(e)}`
+  } finally { if (abort === ctl) abort = null }
 }
 function onPick(e: Event, folder = false): void {
   const el = e.target as HTMLInputElement
@@ -224,7 +228,7 @@ const plain = (reason: string): string => (/不完整|截断|unexpected end|EOF|
 const unreadable = computed((): Array<{ name: string; reason: string; retry?: boolean }> => [
   ...refused.value,
   ...(analysis.value?.unreadable ?? []).map((u) => ({ name: u.path.split('/').pop() ?? u.path, reason: '访问不了：读不到这个文件', retry: true })),
-  ...(analysis.value ? placementOf(analysis.value).failed.map((u) => ({ name: analysis.value!.docs.find((d) => d.id === u.source)?.name ?? u.source, reason: plain(u.reason) })) : []),
+  ...(analysis.value?.docs.filter((d) => !d.parent).flatMap((d) => { const n = sourceCan(analysis.value!, d).none; return n?.as === 'failed' ? [{ name: d.name, reason: plain(n.reason) }] : [] }) ?? []),
 ])
 /** 放到…：进「放到哪」选择页；选好后改内存里的计划（非法落点把原因交回选择页红字显示）。 */
 function onPlace(source: string): void {
@@ -257,12 +261,12 @@ const notes = computed<Record<string, string>>(() => {
   const a = analysis.value
   if (!a) return {}
   const out: Record<string, string> = {}
-  for (const l of placementOf(a).levels) {
+  for (const l of imagesOf(a)) {
     const img = l.image
     const g = parseGridFromFilename(a.docs.find((d) => d.id === l.source)?.name ?? l.name, img.width, img.height)
     if (g) out[l.source] = `检测到文件名网格 ${g.via === 'ppi' ? `${Math.round(g.size)} ppi` : `${g.cols}×${g.rows}`}（约 ${Math.round(g.size)} px/格），导入后可在画布上一键套用`
   }
-  for (const s of placementOf(a).scenes) if (a.docs.find((d) => d.id === s)?.reader === 'uvtt') out[s] = '自带网格，导入后自动标为已校准'
+  for (const d of a.docs) if (d.reader === 'uvtt' && !d.parent) out[d.id] = '自带网格，导入后自动标为已校准'
   // 同一张图里同层号的几份 UVTT 会并成一层楼的几个版本（和落地同一个分法）
   for (const [id, text] of Object.entries(versionInfo.value.notes)) out[id] = out[id] ? `${out[id]}；${text}` : text
   return out
@@ -307,13 +311,13 @@ async function dropAnalysis(): Promise<void> {
 }
 async function cancel(): Promise<void> {
   if (phase.value === 'placing') return
-  abort?.abort()
+  abort?.abort(); abort = null
   await dropAnalysis()
   // 从地图设置里点「添加文件…」进来的：取消回到设置页（设计 D09：取消返回原位）；其余入口直接关闭
   if (modal.depth > 1) modal.pop(); else modal.close(true)
 }
 async function again(): Promise<void> { await dropAnalysis(); pkgs.value = []; refused.value = []; phase.value = 'idle'; failure.value = '' }
-onBeforeUnmount(() => { abort?.abort(); void dropAnalysis(); if (toShelf && !handedOff) map.endShelfImport() })
+onBeforeUnmount(() => { abort?.abort(); abort = null; void dropAnalysis(); if (toShelf && !handedOff) map.endShelfImport() })
 const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in document.createElement('input')
 </script>
 

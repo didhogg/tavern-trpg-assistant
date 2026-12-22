@@ -6,10 +6,8 @@ import { docId } from '../ids'
 import { probeVideo } from '../sources/client'
 import { sourceDoc, type SourceDoc } from '../sources/records'
 import type { OriginalFile, SourceLocation, SourceRecord } from '../sources/types'
-import type { ImageImport } from '../image-file'
 import type { MapContentService, SourceState } from './service'
 import type { LoadedSource } from './views'
-import { sourceCan } from './home'
 export { georefFromGdal, svgSize } from './home'
 import { factOf, type ImportFact } from './facts'
 import { browserEyes } from './eyes'
@@ -149,53 +147,4 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   const eyes = typeof document === 'undefined' ? undefined : browserEyes(out, inputs, svc.reader(), signal)
   out.relations = await atStep('对位置', () => relationsOf(out, async (source, item) => ((await svc.withItem(loaded[source]!, item)).objects.get(item) ?? []).map((o) => o.value), eyes), signal)
   return out
-}
-
-// ───────── 怎么放（纯函数） ─────────
-export interface Placement {
-  /** 能当底图的图片（一份 = 一层，按文件名排；名字 = 文件名，只当可改的建议；高度不编）。 */
-  levels: Array<{ source: string; name: string; image: ImageImport }>
-  /** 本身就是二维底图、但不是一张图片的来源（瓦片包、视频；读取器登记 baseAs）：放成层级的底图用途，可多份合成一层。 */
-  bases: Array<{ source: string; name: string; kind: 'tiles' | 'video' | 'raster' }>
-  /** 挂到图上的数据来源。 */
-  data: string[]
-  /** VTT 场景（UVTT / FVTT 场景 / FVTT 冒险里的场景）：由 store 按官方场景导入。 */
-  scenes: string[]
-  /** FVTT 日志（单独的日志 / 冒险里的日志）：进笔记库。 */
-  journal: string[]
-  /** 认得是地图资料（或普通媒体），但现在画不出 / 只能读出一部分：保留可管理的原件，不冒充成功解析。 */
-  limited: string[]
-  /**
-   * 归属不明、默认不导入的（可选区）：同一批里已经有明确的地图资料（数据、场景、瓦片底图、带配准的图片）时，
-   * 没有配准的普通图片、视频、PDF、模型等不知道属于哪张图。用户明确选了才接收。（levels / bases / limited 里仍然列出它们，好让用户选了以后放得下。）
-   */
-  candidates: string[]
-  /** 不是地图资料（没有读取器认的说明文档、系统文件…）：不导入，写一句原因。 */
-  skipped: Array<{ source: string; reason: string }>
-  /** 认得格式但读不出来（损坏、缺密码…）：不导入，原因照读取结果。 */
-  failed: Array<{ source: string; reason: string }>
-}
-
-/** 旧的分类（第 5a 步把调用处换成 home.ts 的 sourceCan 以后删）：只把 sourceCan 的结果排成几张清单。 */
-export function placementOf(a: ImportAnalysis): Placement {
-  const p: Placement = { levels: [], bases: [], data: [], scenes: [], journal: [], limited: [], candidates: [], skipped: [], failed: [] }
-  const media: string[] = []
-  let positioned = false
-  for (const d of [...a.docs].sort((x, y) => x.entry.localeCompare(y.entry, undefined, { numeric: true, sensitivity: 'base' }))) {
-    if (d.parent) continue
-    const can = sourceCan(a, d)
-    const name = d.name.replace(/\.[^.]+$/, '')
-    if (can.none?.as === 'skipped' || can.none?.as === 'failed') { p[can.none.as].push({ source: d.id, reason: can.none.reason }); continue }
-    if (can.none) p.limited.push(d.id)
-    if (can.scene) p.scenes.push(d.id)
-    if (can.article) p.journal.push(d.id)
-    if (can.image) p.levels.push({ source: d.id, name, image: can.image })
-    if (can.base) p.bases.push({ source: d.id, name, kind: can.base })
-    if (can.data) p.data.push(d.id)
-    if (can.media) media.push(d.id)
-    else if (can.image || can.base === 'raster') positioned = true
-  }
-  // 同批里有明确的地图资料 = 其余没有配准的普通媒体不知道属于哪张图 → 可选（默认不导入）。只有媒体、没有别的（直接选图片当底图）= 照旧一张一张放。
-  if (p.data.length || p.scenes.length || p.bases.some((b) => b.kind === 'tiles') || positioned) p.candidates = media
-  return p
 }

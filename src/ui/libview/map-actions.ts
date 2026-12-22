@@ -1,5 +1,5 @@
 // 【库】地图的读取与导入编排（P8-3 2B）：只调 map store 已有的库接口（libraryCorpusMaps / librarySetMaps / libraryMapUses / libraryLocation）
-//   和 2A 同一条导入管线（analyzeFrom → autoPlan → validatePlan → placePlan）。不取图、不新建数据格式；这里不画界面。
+//   和 2A 同一条导入管线（analyzeFrom → buildPlan → validatePlan → placePlan）。不取图、不新建数据格式；这里不画界面。
 import { listingOf, type CorpusOutcome, type MapListing, type MapRow } from '../../library/map-view'
 import type { LibraryMapRef } from '../../library/maps'
 import { uniqueMapNames } from '../../core/map/content/plan-edit'
@@ -66,7 +66,7 @@ export interface ImportOutcome {
 }
 
 /**
- * 导入：逐本走 libraryLocation → analyzeFrom → autoPlan → validatePlan → placePlan，一本一次落地（后端一次确认的同一条管线）。
+ * 导入：逐本走 libraryLocation → analyzeFrom → buildPlan → validatePlan → placePlan，一本一次落地（后端一次确认的同一条管线）。
  * 第一本新建地图集（名字由调用方给），之后的本落到这个集里，不重复建集。出错（读不到资料、计划不合法）= 这一本整批记为失败，不留半成品；
  * 已落地的本不回退，调用方按 failed 重试时只传没成功的。
  */
@@ -83,7 +83,7 @@ export async function importPicks(map: MapStore, picks: readonly MapPick[], targ
     }
     try {
       // 落点同一集同一上级下同名的自动改成「名（2）」（设计 §5.4 M3，和页签③ 同一条规则）
-      const plan = uniqueMapNames(map.autoPlan(a, { mode: 'new', atlas, parent: target.parent, name: '' }), map.scenes)
+      const plan = uniqueMapNames(map.buildPlan(a, { mode: 'new', atlas, parent: target.parent, name: '' }), map.mapView)
       const bad = map.validatePlan(a, plan)
       if (bad.length) throw new Error(bad.join('；'))
       const placed = await map.placePlan(a, plan, { open: false })

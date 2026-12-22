@@ -1,6 +1,7 @@
 // 导入预览里调整计划（P8-F3 前端①）：拖到地图集 / 图 / 层级按格式放；非法落点拒绝；取消分配腾空的待建层级 / 图一起去掉；合成多层、改上级。
 import { describe, expect, it } from 'vitest'
-import { autoPlan, planView, validatePlan, type ImportPlan } from '../../src/core/map/content/plan'
+import { planOf } from './map-plan-of'
+import { planView, validatePlan, type ImportPlan } from '../../src/core/map/content/plan'
 import { addMap, assign, attachResources, attachToMap, combineLevels, detachResource, mergePending, moveBase, nativeLevels, removePending, setNotes, setPendingParent, splitLevel, unassign } from '../../src/core/map/content/plan-edit'
 import type { ImportAnalysis } from '../../src/core/map/content/import'
 import type { SourceDoc } from '../../src/core/map/sources/records'
@@ -82,9 +83,9 @@ describe('调整放置计划', () => {
     expect(() => assign(a, p, view, 'G', { kind: 'notes' })).toThrow(/日志/)
     expect(validatePlan(a, p, view)).toEqual([])
   })
-  it('取消分配：它建出的图 / 层级、腾空的待建层级和图一起去掉；用户自己新建的空图留着；日志开关单独管', () => {
-    const a = analysis()
-    let p = autoPlan(a, { mode: 'new', atlas: { name: '新集' }, parent: null, name: '' }, view)
+  it('取消分配：它建出的图 / 层级、腾空的待建层级和图一起去掉；用户自己新建的空图留着；日志开关单独管', async () => {
+    const a = only(analysis(), ['IA', 'IB', 'U', 'F', 'J', 'N'])
+    let p = await planOf(a, { mode: 'new', atlas: { name: '新集' }, parent: null, name: '' }, view)
     p = unassign(p, 'IA')
     expect(p.maps.map((m) => m.name)).toEqual(['城', '城外', 'floor', 'b'])
     p = unassign(p, 'F')
@@ -96,9 +97,9 @@ describe('调整放置计划', () => {
     expect(unassign(made.plan, 'IB').maps.map((m) => m.name)).toEqual(['floor', '空图'])
     expect(validatePlan(a, made.plan, view)).toContain('地图「空图」是空的（没有底图、层级和数据）')
   })
-  it('两张图合成一张多层图；改上级不许成环；删待建地图集 = 里面的文件回到未分配', () => {
+  it('两张图合成一张多层图；改上级不许成环；删待建地图集 = 里面的文件回到未分配', async () => {
     const a = analysis()
-    let p = autoPlan(only(a, ['IA', 'IB', 'G']), { mode: 'new', atlas: { name: '新集' }, parent: null, name: '' }, view)
+    let p = await planOf(only(a, ['IA', 'IB', 'G']), { mode: 'new', atlas: { name: '新集' }, parent: null, name: '' }, view)
     expect(() => assign(a, p, view, 'G', { kind: 'map', map: { key: 'nope' } })).toThrow(/不存在/)
     p = assign(a, p, view, 'G', { kind: 'map', map: { key: 'map4' } })
     p = mergePending(p, view, 'map4', { key: 'map2' })
@@ -126,7 +127,7 @@ describe('同层多份底图与随附资源', () => {
       doc('I1', 'image', 'sets/icons/a.png', n('a.png')), doc('I2', 'image', 'sets/icons/b.png', n('b.png')), doc('R', 'none', 'sets/说明.md', n('说明.md')),
     ]
     const L: Record<string, LoadedSource> = {
-      T1: loaded([item('tiles', 'PMTiles 瓦片类型 3', 'picture')]), T2: loaded([item('tiles', 'PMTiles 瓦片类型 4', 'picture')]), D: loaded([item('features', 'vector', 'thing')]),
+      T1: loaded([item('tiles', 'PMTiles 瓦片类型 3', 'picture', { header: { tileType: 3, minZoom: 0, maxZoom: 2, minLon: 0, minLat: 0, maxLon: 20, maxLat: 20 } })]), T2: loaded([item('tiles', 'PMTiles 瓦片类型 4', 'picture', { header: { tileType: 4, minZoom: 3, maxZoom: 4, minLon: 0, minLat: 0, maxLon: 10, maxLat: 10 } })]), D: loaded([item('features', 'vector', 'thing', { crs: 'EPSG:4326' })]),
       I1: loaded([item('image', 'image/png', 'picture', { width: 20, height: 20 })]), I2: loaded([item('image', 'image/png', 'picture', { width: 20, height: 20 })]),
     }
     const st = (d: SourceDoc) => ({ id: d.id, name: d.name, reader: d.reader, saved: { ok: true, missing: [] }, read: L[d.id] ? { ok: true as const } : { ok: false as const, reason: '没有读取器' }, items: (L[d.id]?.items ?? []).map((i) => ({ ...i, read: true, display: { ok: true as const }, problems: [] })), problems: [] })
@@ -134,20 +135,21 @@ describe('同层多份底图与随附资源', () => {
   }
   const target = { mode: 'new', atlas: { name: '集' }, parent: null, name: '' } as const
 
-  it('默认分开：同一张图里每份底图各放一层，数据挂整张图；图标图片是可选；说明文档跳过；不凭名字 / 范围猜它们是一套', () => {
+  it('同一套坐标系的几份底图叠在同一层（楼层只来自文件写明的），数据挂整张图；图标图片是可选；说明文档跳过', async () => {
     const a = tiles()
-    const p = autoPlan(a, target, view)
+    const p = await planOf(a, target, view)
     expect(p.maps.map((m) => m.name)).toEqual(['part']) // 两份文件名共同的开头，只是可改的默认名
-    expect(p.levels.map((l) => l.bases)).toEqual([['T1'], ['T2']])
+    expect(p.levels.map((l) => l.bases)).toEqual([['T1', 'T2']])
     expect(p.puts).toEqual([{ source: 'D', as: 'data', map: { key: p.maps[0]!.key }, level: null }])
     const v = planView(a, p, view)
     expect(v.files.filter((f) => f.candidate).map((f) => f.source).sort()).toEqual(['I1', 'I2'])
     expect(v.files.find((f) => f.source === 'R')).toMatchObject({ category: 'skipped' })
     expect(validatePlan(a, p, view)).toEqual([])
   })
-  it('用户选「组合」：两份并进一层，顺序可调；拆开后各回一层；合成后挂在被并掉那层上的数据改挂合成的层', () => {
+  it('用户选「组合」：两份并进一层，顺序可调；拆开后各回一层；合成后挂在被并掉那层上的数据改挂合成的层', async () => {
     const a = tiles()
-    let p = autoPlan(a, target, view)
+    let p = await planOf(a, target, view)
+    p = splitLevel(a, p, p.levels[0]!.key)
     const mk = { key: p.maps[0]!.key }
     const lv = p.levels.map((l) => l.key)
     p = { ...p, puts: [{ source: 'D', as: 'data', map: mk, level: { key: lv[1]! } }] } // 数据原来挂在第二层上
@@ -162,17 +164,17 @@ describe('同层多份底图与随附资源', () => {
     const back = splitLevel(a, p, p.levels[0]!.key)
     expect(back.levels.map((l) => [l.name, l.bases])).toEqual([['part-2', ['T2']], ['part-1', ['T1']]])
   })
-  it('底图不是图片层：图片底图不能和瓦片同层；视频不能和别的底图叠；同一份不能在一层放两次', () => {
+  it('图片底图能和瓦片叠在同一层；同一份不能在一层放两次', () => {
     const a = tiles()
     const base: ImportPlan = { atlases: [{ key: 'A', name: '集' }], maps: [{ key: 'M', name: '图', atlas: { key: 'A' }, parent: null }], levels: [], puts: [] }
-    expect(validatePlan(a, { ...base, levels: [{ key: 'L', map: { key: 'M' }, name: '层', base: 'I1', bases: ['T1'] }] }, view).join('|')).toMatch(/只能是一种/)
+    expect(validatePlan(a, { ...base, levels: [{ key: 'L', map: { key: 'M' }, name: '层', base: 'I1', bases: ['T1'] }] }, view)).toEqual([])
     expect(validatePlan(a, { ...base, levels: [{ key: 'L', map: { key: 'M' }, name: '层', bases: ['T1', 'T1'] }] }, view).join('|')).toMatch(/放了两次/)
-    expect(validatePlan(a, { ...base, levels: [{ key: 'L', map: { key: 'M' }, name: '层', bases: ['D'] }] }, view).join('|')).toMatch(/不是瓦片、视频或地理栅格底图/)
+    expect(validatePlan(a, { ...base, levels: [{ key: 'L', map: { key: 'M' }, name: '层', bases: ['D'] }] }, view).join('|')).toMatch(/不是能当底图的/)
     expect(validatePlan(a, { ...base, puts: [{ source: 'T1', as: 'data', map: { key: 'M' }, level: null }] }, view).join('|')).toMatch(/不能当数据挂/)
   })
-  it('随附资源：用户明确交给某份数据才跟着走；一份资源可以交给几份；取消随附回到可选；资源自己的去处另算', () => {
+  it('随附资源：用户明确交给某份数据才跟着走；一份资源可以交给几份；取消随附回到可选；资源自己的去处另算', async () => {
     const a = tiles()
-    let p = autoPlan(a, target, view)
+    let p = await planOf(a, target, view)
     expect(planView(a, p, view).files.find((f) => f.source === 'I1')).toMatchObject({ candidate: true, attachedTo: [] })
     p = attachResources(p, 'D', ['I1', 'I2'])
     expect(validatePlan(a, p, view)).toEqual([])
@@ -185,22 +187,22 @@ describe('同层多份底图与随附资源', () => {
     p = detachResource(p, 'D', 'I1')
     expect(p.attach).toEqual([{ to: 'D', resources: ['I2'] }])
     expect(detachResource(p, 'D', 'I2').attach).toBeUndefined()
-    const fresh = autoPlan(a, target, view)
+    const fresh = await planOf(a, target, view)
     expect(attachToMap(fresh, { key: fresh.maps[0]!.key }, ['I1']).attach).toEqual([{ to: 'D', resources: ['I1'] }])
     expect(() => attachToMap({ atlases: [], maps: [], levels: [], puts: [] }, { key: 'x' }, ['I1'])).toThrow(/还没有放数据/)
   })
-  it('随附资源的校验：交给跳过的 / 自己 / 底图，或交的是数据、说明文档，都不行', () => {
+  it('随附资源的校验：交给跳过的 / 自己 / 底图，或交的是数据、说明文档，都不行', async () => {
     const a = tiles()
-    const p = autoPlan(a, target, view)
+    const p = await planOf(a, target, view)
     const bad = (attach: ImportPlan['attach']) => validatePlan(a, { ...p, attach }, view).join('|')
     expect(bad([{ to: 'D', resources: ['R'] }])).toMatch(/不能导入/)
     expect(bad([{ to: 'D', resources: ['D'] }])).toMatch(/不能随附给自己/)
     expect(bad([{ to: 'T1', resources: ['I1'] }])).toMatch(/没有「随附资源」这回事|没有放到任何地图上/)
     expect(bad([{ to: 'I1', resources: ['I2'] }])).toMatch(/没有放到任何地图上|不能导入|底图/)
   })
-  it('拿掉随附给别人的那份数据：它收的资源回到没有归属，计划里不留悬空的随附记录', () => {
+  it('拿掉随附给别人的那份数据：它收的资源回到没有归属，计划里不留悬空的随附记录', async () => {
     const a = tiles()
-    const p = attachResources(autoPlan(a, target, view), 'D', ['I1'])
+    const p = attachResources(await planOf(a, target, view), 'D', ['I1'])
     expect(unassign(p, 'D').attach).toBeUndefined()
     expect(unassign(p, 'I1').attach).toBeUndefined()
   })

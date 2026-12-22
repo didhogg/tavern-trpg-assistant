@@ -69,7 +69,7 @@ const SVG_ROOT = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*
 /** 这条来源当底图时是哪一类（瓦片包、视频由读取器登记 baseAs；GDAL 读出的栅格影像 = raster）；不是底图 = null。 */
 export const baseKindOf = (reader: string): 'tiles' | 'video' | 'raster' | null => (READERS.find((r) => r.id === reader)?.baseAs ?? (reader === 'gdal' ? 'raster' : null))
 export const READERS: readonly ReaderSpec[] = [
-  { id: 'qgis', lib: 'fast-xml-parser（工程结构）+ GDAL（数据与筛选）', version: '5.12.1', cacheVersion: 5, label: 'QGIS 工程', relate: 'project', detect: { test: (p) => ext(p.name, 'qgs', 'qgz') } },
+  { id: 'qgis', lib: 'fast-xml-parser（工程结构）+ GDAL（数据与筛选）', version: '5.12.1', cacheVersion: 6, label: 'QGIS 工程', relate: 'project', detect: { test: (p) => ext(p.name, 'qgs', 'qgz') } },
   // FVTT 场景 / 冒险：场景自己写明的底图图片归它当依赖（排在图片前面认）
   { id: 'fvtt', lib: 'Foundry 文档原样 JSON（场景 / 日志 / 冒险）', version: '1', cacheVersion: 6, label: 'FVTT 场景 / 日志 / 冒险', relate: 'scenes', detect: { test: async (p) => !isUvttName(p.name) && !!fvttKindOf(await p.json()) } },
   // DND 5e 体系：作者 MapsUtil 的地图数据（区块多边形）。体系登记见 rules/system-modules.ts 的 dnd5e.mapSources.dataReaders
@@ -89,7 +89,7 @@ export const READERS: readonly ReaderSpec[] = [
     const m = z ? kmzMain(z) : null
     return !!z && !!m && /<kml[\s>]/.test(new TextDecoder().decode(z[m]!.slice(0, 2048)))
   } } },
-  { id: 'geojson', lib: 'GeoJSON（RFC 7946，原样 JSON）', version: '1', cacheVersion: 4, label: 'GeoJSON', fixedItems: ['features', 'geometry'], detect: { test: async (p) => isGeoJson(await p.json()) } },
+  { id: 'geojson', lib: 'GeoJSON（RFC 7946，原样 JSON）', version: '1', cacheVersion: 5, label: 'GeoJSON', fixedItems: ['features', 'geometry'], detect: { test: async (p) => isGeoJson(await p.json()) } },
   { id: 'topojson', lib: 'TopoJSON（规范 1.0，原样 JSON；topojson-client 供显示时展开）', version: '1', cacheVersion: 2, label: 'TopoJSON', detect: { test: async (p) => (await jsonOf(p))?.type === 'Topology' } },
   { id: 'cityjson', lib: 'CityJSON（cityjson.org 规范，原样 JSON）', version: '1', cacheVersion: 2, label: 'CityJSON', detect: { test: async (p) => (await jsonOf(p))?.type === 'CityJSON' } },
   { id: 'tileset3d', lib: '3D Tiles（OGC 规范，tileset.json 原样）', version: '1', cacheVersion: 2, label: '3D Tiles', fixedItems: ['tiles'], detect: { test: async (p) => { const r = await jsonOf(p); return hasAsset(r) && !!r?.root } } },
@@ -109,7 +109,7 @@ export const READERS: readonly ReaderSpec[] = [
   /** 谁都不认得的原件：照样保存成一条来源（原件随存档带走），没有读取器、不建缓存。 */
   { id: 'none', lib: '（没有读取器）', version: '0', cacheVersion: 0, label: '没有读取器' },
   // 剩下的交 GDAL：每个都试，用到文件多的先认（例如 .shp 连 .dbf / .prj 一起认走，不让 .dbf 单独成表）
-  { id: 'gdal', lib: GDAL_LIB, version: GDAL_VERSION, cacheVersion: 6, label: 'GDAL', detect: { gdal: 'open' } },
+  { id: 'gdal', lib: GDAL_LIB, version: GDAL_VERSION, cacheVersion: 7, label: 'GDAL', detect: { gdal: 'open' } },
 ]
 
 export const readerSpec = (id: string): ReaderSpec => {

@@ -35,7 +35,8 @@ export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string;
     // 浏览器没给类型（压缩包里的文件）、扩展名又没登记（.jpeg）：按内容认图片
     const mime = named === 'application/octet-stream' ? sniffImageMime(bytes) ?? named : named
     try {
-      if (!(await db.blobs.get(hash))) { await db.blobs.put({ hash, bytes, mime, size: bytes.length, createdAt: now }); added.add(hash) }
+      // 只问有没有，不把整份读出来（大瓦片包重导一次就白占一份内存）
+      if (!(await db.blobs.where('hash').equals(hash).count())) { await db.blobs.put({ hash, bytes, mime, size: bytes.length, createdAt: now }); added.add(hash) }
     } catch (error) {
       if (error instanceof Error && /Quota/i.test(error.name + error.message)) throw new StorageFullError(`浏览器存储空间不够，「${path}」没存进去（${bytes.length} 字节）`)
       throw error

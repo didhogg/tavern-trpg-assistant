@@ -9,6 +9,7 @@ import type { LngLatBox } from '../core/map/content/tiles'
 import { computed, shallowRef, watch, type ComputedRef } from 'vue'
 import type { useAppStore } from './app'
 import { boundsOf, featureName, type Bounds, type MapLayer } from '../core/map/layers'
+import { withNestedName } from '../core/map/sources/readers/name-column'
 import { levelPicture, sceneRectOf } from '../core/map/scene-frame'
 import { editIdsOf, legacyViews, parseSourceLayerId, sourceViews, type LoadedSource, type SceneFacts } from '../core/map/content/views'
 import { NeedsBuild } from '../core/map/content/service'
@@ -168,6 +169,7 @@ export function useMapSources(d: Deps) {
     if (e?.[DELETED]) return null
     const v = o.value as { type?: string; geometry?: unknown; properties?: Record<string, unknown> } | null
     const f = v?.type === 'Feature' ? { id: o.id, geometry: v.geometry ?? null, properties: v.properties ?? {} } : { id: o.id, geometry: null, properties: (isObject(v) ? v : {}) as Record<string, unknown> }
+    f.properties = withNestedName(loadedSources.value.get(s.id)?.items.find((i) => i.key === item)?.detail.naming, f.properties)
     if (!e) return f
     const c = clone(f) as unknown as Record<string, unknown>
     mergeDiff(c, e)

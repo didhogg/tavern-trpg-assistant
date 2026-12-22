@@ -28,6 +28,11 @@ describe('数据落在底图写明的范围里', () => {
     const plane = pic({ box: [0, 0, 3000, 2000] })
     expect((await run([{ path: 'a/底.j', node: plane }, { path: 'a/点.g', at: grid(40, 100, 100, 2500, 1700) }])).maps).toHaveLength(1)
     expect((await run([{ path: 'a/底.j', node: plane }, { path: 'a/点.g', at: grid(40, 100, 100, 200, 100) }])).maps).toHaveLength(2)
+    // 同一套经纬度但不在同一个最外层文件夹：世界底图不把别处的一小块收进去，铺得开的才收
+    const world = { path: 'a/世界.t', node: tiles([-180, -85, 180, 85]) }
+    expect((await run([world, { path: 'b/点.g', node: earth, at: grid(40, 1, 1, 9, 8) }])).maps).toHaveLength(2)
+    expect((await run([world, { path: 'b/点.g', node: earth, at: grid(40, -100, -60, 200, 120) }])).maps).toHaveLength(1)
+    expect((await run([world, { path: 'a/点.g', node: earth, at: grid(40, 1, 1, 9, 8) }])).maps).toHaveLength(1)
     // 经纬度的小数字不许掉进平面坐标的大图
     expect((await run([{ path: 'a/底.j', node: plane }, { path: 'b/点.g', node: earth, at: grid(40, 1, 1, 9, 8) }])).maps).toHaveLength(2)
   })

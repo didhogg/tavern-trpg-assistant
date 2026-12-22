@@ -2,7 +2,8 @@
 // 输入取自真实天际样本：两份 PMTiles 的瓦片范围（z6–10 的 x 32–34、y 30–31；z11–12 的 x 1024–1093、y 966–1023，PMTiles 头里读出来的）和 places.geojson 的伪经纬度范围（lng 0..12.3、lat 0..10.14）。
 // 期望值从瓦片格数独立算：z6 的 3×2 格 × 每格 256 × 2^(12−6) = 49152 × 32768。
 import { describe, expect, it } from 'vitest'
-import { autoPlan, planLevelHasBase } from '../../src/core/map/content/plan'
+import { planOf } from './map-plan-of'
+import { planLevelHasBase } from '../../src/core/map/content/plan'
 import { tileLevelFrame } from '../../src/core/map/content/tile-place'
 import { unionDataBoxes } from '../../src/core/map/content/data-canvas'
 import { tileBox } from '../../src/core/map/content/tiles'
@@ -35,9 +36,9 @@ const view = readMap({ folders: [], scenes: [] }).view
 describe('同一底图，加不加数据，空间框架一样', () => {
   const cases = [false, true] as const
   for (const withData of cases) {
-    it(`${withData ? '两份瓦片 + 五份 GeoJSON' : '只有两份瓦片'}：每个有底图的地图的每一层都有底图（不会被当成纯数据图去建空白画布），瓦片框架 49152×32768 / EPSG:3857`, () => {
+    it(`${withData ? '两份瓦片 + 五份 GeoJSON' : '只有两份瓦片'}：每个有底图的地图的每一层都有底图（不会被当成纯数据图去建空白画布），瓦片框架 49152×32768 / EPSG:3857`, async () => {
       const a = analysis(withData)
-      const plan = autoPlan(a, { mode: 'new', atlas: { name: '天际' }, parent: null, name: '' }, view)
+      const plan = await planOf(a, { mode: 'new', atlas: { name: '天际' }, parent: null, name: '' }, view)
       const lv = plan.levels.filter((l) => l.bases?.length)
       expect(lv.length).toBeGreaterThan(0)
       for (const m of plan.maps) expect(plan.levels.filter((l) => (l.map as { key?: string }).key === m.key).some(planLevelHasBase)).toBe(true)

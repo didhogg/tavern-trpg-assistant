@@ -64,7 +64,6 @@ export class MapContentService {
   private client: ReaderClient | null = null
   private access: SourceAccess | null = null
   private loaded = new Map<string, Promise<LoadedSource>>()
-  private jobs = new Set<number>()
   private linking = new Map<string, Promise<LinkedImage>>()
   /** 起过几次后台线程（验收：关窗重开不重复起）。 */
   workerStarts = 0
@@ -99,13 +98,12 @@ export class MapContentService {
     let cat = await this.acc().catalog(s, files)
     if (!cat.ok) {
       if (!opts.build) throw new NeedsBuild(cat.message)
-      // 真实进度：后台线程每写一批对象报一次（阶段 = 子层名，done / total = 这一层的对象数）；建的过程中可以取消（cancelBuilds）
+      // 真实进度：后台线程每写一批对象报一次（阶段 = 子层名，done / total = 这一层的对象数）；建的过程中可以取消（signal）
       const job = this.reader().build(files, sources, s.id, opts.onProgress, opts.hints ? { [s.id]: opts.hints } : undefined)
       const cancel = () => this.reader().cancel(job.job)
       if (opts.signal?.aborted) cancel()
       opts.signal?.addEventListener('abort', cancel, { once: true })
-      this.jobs.add(job.job)
-      try { await job.done } finally { this.jobs.delete(job.job); opts.signal?.removeEventListener('abort', cancel) }
+      try { await job.done } finally { opts.signal?.removeEventListener('abort', cancel) }
       cat = await this.acc().catalog(s, files)
       if (!cat.ok) throw new Error(cat.message)
     }
@@ -154,8 +152,6 @@ export class MapContentService {
     }
     return out
   }
-  /** 取消正在建的读取缓存（导入分析时）：后台线程停下，缓存里不留半成品（F1 实测）。 */
-  cancelBuilds(): void { for (const j of this.jobs) this.reader().cancel(j); this.jobs.clear() }
 
   /** 一个子层的一页对象（列表、属性预览用：按页读，不读整层）。 */
   async page(l: LoadedSource, item: string, offset: number, limit: number): Promise<SourceObject[]> {

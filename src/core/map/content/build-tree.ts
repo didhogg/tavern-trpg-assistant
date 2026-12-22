@@ -151,7 +151,7 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
   // 组里有人写明属于某张图：整组跟过去
   const open: RelNode[][] = []
   for (const g of ordered) {
-    const map = g.flatMap((x) => toOf(x.end, 'base', 'data', 'floor')).map((e) => mapOf.get(endKey(e))).find(Boolean)
+    const map = g.flatMap((x) => toOf(x.end, 'base', 'data', 'floor', 'shared')).map((e) => mapOf.get(endKey(e))).find(Boolean)
     if (map) placeGroup(g, map, null)
     else open.push(g)
   }

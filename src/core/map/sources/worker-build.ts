@@ -8,9 +8,17 @@ import type { Catalog, SourceRecord } from './types'
 
 export { Cancelled, checkedIds, objectId, type BuildCtx } from './build-core'
 
+/** 正在建的缓存：两批导入选了同一份文件时排队，免得前一批取消时把后一批写了一半的删掉。 */
+const busy = new Map<string, Promise<string>>()
 /** 建一个来源的缓存（已有 ready 的直接复用），返回键。 */
 export async function buildSource(ctx: BuildCtx, src: SourceRecord): Promise<string> {
   const key = await cacheKey(src, ctx.files)
+  for (let other = busy.get(key); other; other = busy.get(key)) await other.catch(() => undefined) // 前一批成没成都不关这一批的事：下面重新看
+  const mine = buildNow(ctx, src, key)
+  busy.set(key, mine)
+  try { return await mine } finally { if (busy.get(key) === mine) busy.delete(key) }
+}
+async function buildNow(ctx: BuildCtx, src: SourceRecord, key: string): Promise<string> {
   if (await ctx.cache.ready(key)) return key
   const spec = readerSpec(src.reader)
   const build = BUILDERS[src.reader]

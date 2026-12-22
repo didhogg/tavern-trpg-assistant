@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { authorMapKey, libraryFlagHas } from '../../src/library/map-identity'
 import { corpusRef, mapsFromChapters, parseCorpusRef } from '../../src/library/maps'
 import { secretLinksIn, secretLinksInBytes, secretLinksInText, swapLinks } from '../../src/core/map/sources/records'
-import { autoPlan } from '../../src/core/map/content/plan'
+import { planOf } from './map-plan-of'
 import type { ImportAnalysis } from '../../src/core/map/content/import'
 import { atlasFolder, readMap } from '../../src/core/map/data'
 
@@ -54,17 +54,17 @@ describe('只选玩家版：落点', () => {
     vtt: { F: { scenes: [{ id: 'sp', name: 'Player Version', levels: [{ id: 'LP', name: '一层' }], playerOf: { set: 'S', prop: 'adventure', corpus: 'HBTD', map: '011' }, library: { set: 'S', prop: 'adventure', corpus: 'HBTD', map: 'href:p.webp' } }], journal: 0 } },
   })
   const target = { mode: 'new' as const, atlas: { name: '冒险' }, parent: null, name: '' }
-  it('本空间恰好有一张记着主图身份的图 = 并进它，不新建', () => {
+  it('本空间恰好有一张记着主图身份的图 = 并进它，不新建', async () => {
     const view = readMap({ folders: [atlasFolder('AT1', '既有')], scenes: [{ _id: 'M1', name: '011', folder: 'AT1', levels: [{ _id: 'LV', name: '一层' }], ...lib('011') }] }).view
-    const plan = autoPlan(analysis(), target, view)
+    const plan = await planOf(analysis(), target, view)
     expect(plan.maps).toEqual([])
     expect(plan.puts).toEqual([{ source: 'F', as: 'player', scene: 'sp', map: { id: 'M1' } }])
   })
-  it('没有主图 / 有两张都像 = 单独建一张（不猜；预览里可改落点）', () => {
+  it('没有主图 / 有两张都像 = 单独建一张（不猜；预览里可改落点）', async () => {
     const none = readMap({ folders: [atlasFolder('AT1', '既有')], scenes: [] }).view
-    expect(autoPlan(analysis(), target, none).maps.map((m) => m.fvtt?.scene)).toEqual(['sp'])
+    expect((await planOf(analysis(), target, none)).maps.map((m) => m.fvtt?.scene)).toEqual(['sp'])
     const two = readMap({ folders: [atlasFolder('AT1', '既有')], scenes: [{ _id: 'M1', name: 'a', folder: 'AT1', levels: [{ _id: 'L1', name: '一层' }], ...lib('011') }, { _id: 'M2', name: 'b', folder: 'AT1', levels: [{ _id: 'L2', name: '一层' }], ...lib('011') }] }).view
-    expect(autoPlan(analysis(), target, two).maps.map((m) => m.fvtt?.scene)).toEqual(['sp'])
+    expect((await planOf(analysis(), target, two)).maps.map((m) => m.fvtt?.scene)).toEqual(['sp'])
   })
 })
 

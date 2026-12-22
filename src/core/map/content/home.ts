@@ -96,3 +96,9 @@ export function georefFromGdal(gt: unknown, crs?: string): Georef | undefined {
   if (a === 1 && b === 0 && c === 0 && d === 0 && e === 1 && f === 0) return undefined // GDAL 没有配准时给的默认值
   return { kind: 'affine', a: a!, b: b!, c: c!, d: d!, e: e!, f: f!, source: 'gdal', ...(crs ? { crs } : {}) }
 }
+
+/** 这一批里能当一层底图的图片，按文件名自然排序。 */
+export function imagesOf(a: Pick<ImportAnalysis, 'docs' | 'states' | 'loaded' | 'vtt'>): Array<{ source: string; name: string; image: ImageImport }> {
+  return a.docs.filter((d) => !d.parent).flatMap((d) => { const image = sourceCan(a, d).image; return image ? [{ source: d.id, name: d.name.replace(/\.[^.]+$/, ''), entry: d.entry, image }] : [] })
+    .sort((x, y) => x.entry.localeCompare(y.entry, undefined, { numeric: true, sensitivity: 'base' })).map(({ source, name, image }) => ({ source, name, image }))
+}

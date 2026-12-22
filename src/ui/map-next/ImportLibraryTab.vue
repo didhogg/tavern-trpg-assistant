@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // D09 页签④「从资料库选取」（设计 D09-4，2B-04）：按资料（书 / 冒险）→ 章节选图，多选，主图自动带玩家版，落点与页签② 同构，页签内一步 [确认导入]。
-//   管线固定：libraryLocation → analyzeFrom → autoPlan → validatePlan → placePlan（libview/map-actions.ts importPicks，和 2A 同一条）；
+//   管线固定：libraryLocation → analyzeFrom → buildPlan → validatePlan → placePlan（libview/map-actions.ts importPicks，和 2A 同一条）；
 //   列目录不取图，没有缩略图；取消 = 中断读取，0 写入；出错整批退回，保留勾选与落点可重试。
 //   从【库】带预选进来（态 B）只显示预选那几张，[更改所选] 才展开完整选择。
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'

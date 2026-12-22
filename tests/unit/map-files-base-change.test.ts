@@ -66,23 +66,16 @@ describe('拆开：新一层要有位置依据', () => {
   })
 })
 
-describe('并入 / 改当底图：画布画不出的组合写入前拒绝，存档不变', () => {
-  it('视频 + 瓦片：并入被拒绝，原因写明哪一份是视频', async () => {
+describe('并入 / 改当底图：不同种类的底图能叠在一层（P8-5-R：「画布画不了」的限制取消）', () => {
+  it('视频并进瓦片那一层：两份都在，视频排在下面', async () => {
     const h = setup({ sources: [src('A', 'pmtiles', 'L1'), src('V', 'video', 'L2')], georef: TILES, levels: ['L1', 'L2'] })
-    const before = JSON.stringify(h.raw.value)
-    expect(h.files.combineWhy('M', 'L1', 'V')).toContain('视频')
-    await expect(h.files.joinBase('M', 'L2', 'L1', 'V', 'v.mp4')).rejects.toThrow(/视频.*不能和/)
-    expect(JSON.stringify(h.raw.value)).toBe(before)
+    await h.files.joinBase('M', 'L2', 'L1', 'V', 'v.mp4')
+    expect(h.files.basesOn('M', 'L1').map((s) => s.id)).toEqual(['A', 'V'])
   })
-  it('在线瓦片服务 + 离线瓦片包：拒绝；两份离线瓦片包：允许', async () => {
-    const online = setup({ sources: [src('A', 'pmtiles', 'L1'), src('S', 'tiles', 'L2')], georef: TILES, levels: ['L1', 'L2'] })
-    expect(online.files.combineWhy('M', 'L1', 'S')).toContain('在线瓦片服务')
-    const offline = setup({ sources: [src('A', 'pmtiles', 'L1'), src('B', 'pmtiles', 'L2')], georef: TILES, levels: ['L1', 'L2'] })
-    expect(offline.files.combineWhy('M', 'L1', 'B')).toBeNull()
-  })
-  it('旧数据里误挂成数据的瓦片改当底图：层上已有视频时拒绝；层上没有位置依据时按头补上', async () => {
+  it('旧数据里误挂成数据的瓦片改当底图：层上已有视频时叠上去；层上没有位置依据时按头补上', async () => {
     const withVideo = setup({ sources: [src('V', 'video', 'L1'), src('A', 'pmtiles', 'L1', 'data')], georef: TILES })
-    await expect(withVideo.files.adoptAsBase('A', { scene: 'M', level: 'L1' }, 'a.pmtiles')).rejects.toThrow(/视频/)
+    await withVideo.files.adoptAsBase('A', { scene: 'M', level: 'L1' }, 'a.pmtiles')
+    expect(withVideo.files.basesOn('M', 'L1').map((s) => s.id)).toEqual(['V', 'A'])
     const plain = setup({ sources: [src('A', 'pmtiles', 'L1', 'data')], georef: null })
     await plain.files.adoptAsBase('A', { scene: 'M', level: 'L1' }, 'a.pmtiles')
     expect(plain.georefOf('L1')).toMatchObject({ source: 'tiles' })

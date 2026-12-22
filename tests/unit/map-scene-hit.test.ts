@@ -67,6 +67,13 @@ describe('场景坐标和图块读取', () => {
       for (const [x, y] of o.centers) { const p = { x: x - r.x, y: y - r.y }, c = cellCenter(g, cellAt(g, p)); expect(c.x).toBeCloseTo(p.x, 6); expect(c.y).toBeCloseTo(p.y, 6) }
     }
   })
+  it('有留边的图改格子大小：墙和图钉跟着底图左上角走（留边按官方是整数格：1000×800、25% 留边，100 → 300/200，130 → 260/260）', () => {
+    const old = { width: 1000, height: 800, padding: 0.25, grid: { type: 1, size: 100 }, walls: [{ _id: 'w', c: [300, 200, 400, 200] }], notes: [{ _id: 'n', x: 350, y: 250 }] }
+    const next = withGrid(old, { size: 130 }) as unknown as typeof old
+    expect(next.walls[0]!.c).toEqual([260, 260, 360, 260])
+    expect([next.notes[0]!.x, next.notes[0]!.y]).toEqual([310, 310])
+    expect(next.grid.size).toBe(130)
+  })
   it('重新校准网格：底图不动，墙、图钉、图块、灯、区域跟着挪，还贴着底图；v13 的 background.offsetX 同样认', () => {
     const old = { _id: 'S', width: 1000, height: 800, padding: 0.25, grid: { type: 1, size: 100 }, shiftX: 40, shiftY: -10, levels: [{ _id: 'L', textures: { offsetX: 38, offsetY: 6 } }],
       walls: [{ _id: 'w', c: [500, 400, 600, 400] }], notes: [{ _id: 'n', x: 510, y: 420 }], tiles: [{ _id: 't', x: 390, y: 210, width: 10, height: 10 }], lights: [{ _id: 'l', x: 1, y: 2 }], regions: [{ _id: 'r', shapes: [{ type: 'polygon', points: [1, 2, 3, 4] }, { type: 'circle', x: 5, y: 6 }] }] }

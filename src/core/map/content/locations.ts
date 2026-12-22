@@ -10,6 +10,7 @@ import type { SourceDoc } from '../sources/records'
 import type { SourceLocation } from '../sources/types'
 import { factOf } from './facts'
 import { analyzeImport, NO_READER, type ImportAnalysis, type ImportInput, type LibraryUnder } from './import'
+import { relationsOf } from './relate'
 import type { MapContentService } from './service'
 
 type ServiceLocation = Extract<SourceLocation, { kind: 'service' }>
@@ -110,7 +111,8 @@ export async function analyzeLocation(svc: MapContentService, loc: SourceLocatio
     const loaded = state.read.ok ? { [doc.id]: await svc.open(doc, [doc]) } : {}
     // 预览 / 落地要的事实（缩放范围、范围框）：在线服务也要有，场景大小和配准靠它定
     const facts = { [doc.id]: await factOf(svc, state, loaded[doc.id]) }
-    return { batch, files: doc.files, docs: [doc], states: [state], loaded, vtt: {}, facts, fresh, problems: [] }
+    const a: ImportAnalysis = { batch, files: doc.files, docs: [doc], states: [state], loaded, vtt: {}, facts, fresh, problems: [] }
+    return { ...a, relations: await relationsOf(a) }
   }
   const reached = await reach(loc, access, signal)
   let inputs = reached.inputs

@@ -6,7 +6,7 @@ import { parseUvtt } from '../../vendor/atlas-uvtt/parseUvtt'
 import { ADVENTURE_COLLECTIONS, fvttKindOf, isFvttScene, isObj } from '../formats'
 import { sceneRectOf } from '../../scene-frame'
 import { inDegrees } from './degrees'
-import { guessedNaming } from './name-column'
+import { flattenFields, guessedNaming } from './name-column'
 import { authorMapKey } from '../../../../library/map-identity'
 export { ADVENTURE_COLLECTIONS, fvttKindOf, fvttScenesOf, isGeoJson, isUvttName } from '../formats'
 
@@ -39,9 +39,10 @@ export function readGeoJson(value: Record<string, unknown>): JsonRead {
   const keys = new Set<string>()
   for (const f of features) for (const k of Object.keys(((f as { properties?: object } | null)?.properties) ?? {})) keys.add(k)
   const { features: _f, ...root } = value
+  const flat = flattenFields(features.map((f) => (f as { properties?: unknown } | null)?.properties))
   const items: CatalogItem[] = []
   if (value.type === 'FeatureCollection' || value.type === 'Feature') {
-    items.push({ key: 'features', name: 'features', kind: 'FeatureCollection', what: 'thing', count: features.length, detail: { idSource: own ? 'id' : 'index', propertyKeys: [...keys], ...guessedNaming([...keys]), ...geoFacts(value, features.map((f) => (f as { geometry?: unknown } | null)?.geometry)) } })
+    items.push({ key: 'features', name: 'features', kind: 'FeatureCollection', what: 'thing', count: features.length, detail: { idSource: own ? 'id' : 'index', propertyKeys: [...keys], ...guessedNaming(flat.fields, flat.nested), ...geoFacts(value, features.map((f) => (f as { geometry?: unknown } | null)?.geometry)) } })
   } else {
     items.push({ key: 'geometry', name: String(value.type), kind: String(value.type), what: 'thing', count: 1, detail: geoFacts(value, [value]) })
   }

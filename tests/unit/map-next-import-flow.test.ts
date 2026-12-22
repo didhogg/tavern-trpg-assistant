@@ -23,14 +23,14 @@ describe('locationOf', () => {
 
 describe('autoTargetOf', () => {
   const base: TargetForm = { into: NEW_MAP_CHOICE, level: null, atlas: 'a1', newAtlasName: ' 新集 ', parent: TOP_PARENT, name: '' }
-  it('新建：已有集 / 默认集按名字 / 新集 trim', () => {
-    expect(autoTargetOf(base, '默认地图集')).toEqual({ mode: 'new', atlas: { id: 'a1' }, parent: null, name: '' })
-    expect(autoTargetOf({ ...base, atlas: '__default__' }, '默认地图集')).toMatchObject({ atlas: { name: '默认地图集' } })
-    expect(autoTargetOf({ ...base, atlas: NEW_ATLAS_CHOICE, parent: 'p1' }, '默认地图集')).toEqual({ mode: 'new', atlas: { name: '新集' }, parent: 'p1', name: '' })
+  it('新建：已有集 / 还没有地图集时名字留空（作者写明的文件夹各成一集） / 新集 trim', () => {
+    expect(autoTargetOf(base)).toEqual({ mode: 'new', atlas: { id: 'a1' }, parent: null, name: '' })
+    expect(autoTargetOf({ ...base, atlas: '__default__' })).toMatchObject({ atlas: { name: '' } })
+    expect(autoTargetOf({ ...base, atlas: NEW_ATLAS_CHOICE, parent: 'p1' })).toEqual({ mode: 'new', atlas: { name: '新集' }, parent: 'p1', name: '' })
   })
   it('放进已有图 / 某一层', () => {
-    expect(autoTargetOf({ ...base, into: 's1' }, 'x')).toEqual({ mode: 'into', scene: 's1', level: null })
-    expect(autoTargetOf({ ...base, into: 's1', level: 'l2' }, 'x')).toEqual({ mode: 'into', scene: 's1', level: 'l2' })
+    expect(autoTargetOf({ ...base, into: 's1' })).toEqual({ mode: 'into', scene: 's1', level: null })
+    expect(autoTargetOf({ ...base, into: 's1', level: 'l2' })).toEqual({ mode: 'into', scene: 's1', level: 'l2' })
   })
 })
 
@@ -50,11 +50,11 @@ describe('previewRows', () => {
       { source: 'f3', name: 'spare.txt', entry: 'spare.txt', reader: 'none', category: 'limited', candidate: false, attached: [], attachedTo: [], deps: [], placed: [] },
     ],
     atlases: [
-      { ref: { id: 'a1' }, name: '剑湾', pending: false, tree: [
-        { depth: 0, children: [], item: { id: 'id:s0', parent: null, name: '没碰到的图', ref: { id: 's0' }, pending: false, fvtt: null, levels: [{ ref: { id: 'l0' }, name: '一层', pending: false, base: null, bases: [], uvtt: null, native: null, data: [] }], data: [] } },
-        { depth: 0, children: [], item: { id: 'key:map1', parent: null, name: '地窖', ref: { key: 'map1' }, pending: true, fvtt: null, levels: [{ ref: { key: 'level1' }, name: '一层', pending: true, base: 'f1', bases: [], uvtt: null, native: null, data: ['f2'] }], data: [] } },
+      { ref: { id: 'a1' }, name: '剑湾', pending: false, folders: [], tree: [
+        { depth: 0, children: [], item: { id: 'id:s0', parent: null, name: '没碰到的图', ref: { id: 's0' }, pending: false, folder: null, fvtt: null, levels: [{ ref: { id: 'l0' }, name: '一层', pending: false, base: null, bases: [], uvtt: null, native: null, data: [] }], data: [] } },
+        { depth: 0, children: [], item: { id: 'key:map1', parent: null, name: '地窖', ref: { key: 'map1' }, pending: true, folder: null, fvtt: null, levels: [{ ref: { key: 'level1' }, name: '一层', pending: true, base: 'f1', bases: [], uvtt: null, native: null, data: ['f2'] }], data: [] } },
       ] },
-      { ref: { id: 'a2' }, name: '别的集', pending: false, tree: [] },
+      { ref: { id: 'a2' }, name: '别的集', pending: false, folders: [], tree: [] },
     ],
     unplaced: ['f3'],
     problems: [],
@@ -132,7 +132,7 @@ describe('可选区分组与「随附给谁」', () => {
 describe('同一张图里几份瓦片底图：分开 / 组合、提示、缺级', () => {
   const tile = (id: string, min: number, max: number, bounds = [0, 0, 1, 1] as [number, number, number, number]) => pf({ source: id, entry: `${id}.pmtiles`, reader: 'pmtiles', category: 'bases', fact: fact({ tile: { min, max, format: 'JPEG', bounds } }) })
   const lv = (key: string, bases: string[]) => ({ ref: { key }, name: key, pending: true, base: null, bases, uvtt: null, native: null, data: [] })
-  const v = (levels: ReturnType<typeof lv>[], files: PlanFile[]): PlanView => ({ files, atlases: [{ ref: { key: 'A' }, name: '集', pending: true, tree: [{ depth: 0, children: [], item: { id: 'key:m', parent: null, name: '图', ref: { key: 'm' }, pending: true, fvtt: null, levels, data: [] } }] }], unplaced: [], problems: [] })
+  const v = (levels: ReturnType<typeof lv>[], files: PlanFile[]): PlanView => ({ files, atlases: [{ ref: { key: 'A' }, name: '集', pending: true, folders: [], tree: [{ depth: 0, children: [], item: { id: 'key:m', parent: null, name: '图', ref: { key: 'm' }, pending: true, folder: null, fvtt: null, levels, data: [] } }] }], unplaced: [], problems: [] })
   it('默认分开：每份一层；范围相同且缩放接上只出提示，不自动组合；中间缺的级写出来', () => {
     const c = baseCombos(v([lv('l1', ['T1']), lv('l2', ['T2'])], [tile('T1', 6, 10), tile('T2', 11, 12)]))[0]!
     expect(c.combined).toBe(false)

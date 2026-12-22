@@ -128,8 +128,8 @@ export function treePlace(tree: QgisTreeNode | null, id: string): { group: strin
   return tree ? walk(tree, [], null) : null
 }
 
-/** 有楼层的工程里，没有几何的表自成一部分：跟着整张图走，不进任何一层楼。 */
-export const TABLES_PART = '属性表'
+/** 有楼层的工程里，不属于任何一层楼的图层和没有几何的表：自成一部分，挂在整张图上，每层都有，不在各层里重复。 */
+export const SHARED_PART = '每层共用'
 /**
  * 图层属于哪一层楼：互斥组（mutually-exclusive="1"）的成员是「组」时，每个成员组 = 一层楼（取最外层的那个）。
  *   成员是单个图层的互斥组只是开关，不是楼层；不在任何楼层里 = null（每层都显示）。
@@ -148,12 +148,13 @@ export function floorOf(tree: QgisTreeNode | null, id: string): string | null {
   return tree ? walk(tree, [], null)?.floor ?? null : null
 }
 
-/** 图层树里这一层默认显不显示（QGIS QgsLayerTreeNode：自己和每一级上级的 checked 都是 Qt::Checked 才显示）。树里没有 = null。 */
+/** 图层树里这一层默认显不显示（QGIS QgsLayerTreeNode：自己和每一级上级的 checked 都是 Qt::Checked 才显示）。树里没有 = null。
+ * 一层楼那个组自己的勾不算：互斥组同时只能勾一个，勾的意思是「现在看哪一层」，不是把别的楼层藏起来。 */
 export function treeVisible(tree: QgisTreeNode | null, id: string): boolean | null {
-  const walk = (n: QgisTreeNode, up: boolean): boolean | null => {
-    const on = up && n.attrs.checked !== 'Qt::Unchecked'
+  const walk = (n: QgisTreeNode, up: boolean, floor = false): boolean | null => {
+    const on = up && (floor || n.attrs.checked !== 'Qt::Unchecked')
     if (n.type === 'layer') return n.id === id ? on : null
-    for (const c of n.children ?? []) { const r = walk(c, on); if (r !== null) return r }
+    for (const c of n.children ?? []) { const r = walk(c, on, c.type === 'group' && n.attrs['mutually-exclusive'] === '1'); if (r !== null) return r }
     return null
   }
   return tree ? walk(tree, true) : null

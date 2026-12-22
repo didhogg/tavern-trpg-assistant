@@ -9,6 +9,8 @@ export const DRAW = 1600
 const STROKE = 1.5
 /** 线条太少（几个形状）配不出可靠结果，不试。 */
 const MIN_SHAPES = 8
+/** 数据放到图上以后，宽和高至少占图的多少（规划 §4.5 第 6 条）。 */
+const COVER = 0.25
 
 export interface Matched { georef: Georef; match: LineMatch }
 export type Matcher = (a: Lines[], b: Lines, n: number) => Promise<LineMatch | null>
@@ -90,5 +92,8 @@ export async function alignLines(match: Matcher, svg: Lines, size: { width: numb
     const [u, v] = at[r.pick]!(p)
     return { px: { x: (r.m[0] * u + r.m[1] * v + r.m[2]) * s, y: (r.m[3] * u + r.m[4] * v + r.m[5]) * s }, data: { x: p[0]!, y: p[1]! } }
   })
+  // 数据放到图上，宽和高都要占到图的 25%：整份数据缩成一个点也能骗过前面几项
+  const xs = pairs.map((p) => p.px.x), ys = pairs.map((p) => p.px.y)
+  if ((Math.max(...xs) - Math.min(...xs)) / size.width < COVER || (Math.max(...ys) - Math.min(...ys)) / size.height < COVER) return null
   return { georef: { ...georefFromPoints(pairs).georef, source: 'computed' }, match: r }
 }

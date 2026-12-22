@@ -121,13 +121,11 @@ function entryMenu(e: CatalogEntry): MenuItem[] {
       items.push({ key: `split@@${e.key}`, label: '拆开（放成这张图的新一层）' })
     }
     for (const o of otherBaseLevels(e)) {
-      const why = e.source ? map.combineWhy(props.scene, o.level, e.source.id) : null // 导入、拆开、并入共用一条组合规则：画布画不出的组合不给点
-      items.push({ key: `join@@${e.key}@@${o.level}`, label: `和「${o.name}」的底图组合成一张…`, ...(why ? { disabled: true, reason: why } : {}) })
+      items.push({ key: `join@@${e.key}@@${o.level}`, label: `和「${o.name}」的底图组合成一张…` })
     }
   }
   if (READ_AS_BASE(e) && atOf(e).level && !ro.value) {
-    const why = e.source ? map.combineWhy(props.scene, atOf(e).level!, e.source.id) : null
-    items.push({ key: `adopt@@${e.key}`, label: '当这一层的底图用…', icon: 'image', ...(why ? { disabled: true, reason: why } : {}) })
+    items.push({ key: `adopt@@${e.key}`, label: '当这一层的底图用…', icon: 'image' })
   }
   // 整理
   const sepNeeded = items.length > 0

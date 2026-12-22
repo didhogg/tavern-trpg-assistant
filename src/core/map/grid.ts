@@ -8,7 +8,7 @@
 //   「校准过」= scene.flags["trpg-assistant"].gridCalibrated：官方建场景时总会补一个默认网格（方格 100 像素、5 ft），那不算用户校准过；
 //   用户在网格工作台改过、或从带网格的包导入（tavern-map 包；以后 FVTT / 5etools 冒险导入同样标上）才算。没校准 = 附近半径、测距按 % 图宽，状态「比例未校准」。
 // 距离文字原样搬 tavern-map `layer-distance.ts`（roundAmount / formatCellDistance / distanceUnitText），格数改按官方 size 算。
-import { baseOffset, shiftOfScene } from './scene-frame'
+import { baseOffset, sceneRectOf, shiftOfScene } from './scene-frame'
 import { defineHex, Orientation, pointToCube, round, type HexOffset } from 'honeycomb-grid'
 import { MAP_FLAG } from './data'
 
@@ -81,9 +81,10 @@ export function withGrid(scene: Record<string, unknown>, patch: Partial<GridSpec
   if (patch.shiftX !== undefined || patch.shiftY !== undefined) {
     const old = shiftOfScene(scene)
     next.shiftX = Math.round(patch.shiftX ?? old.x); next.shiftY = Math.round(patch.shiftY ?? old.y)
-    // 底图不动、网格挪：官方对象跟着挪同样多，才还贴着底图（官方 Scene##repositionObjects）
-    Object.assign(next, moveObjects(scene, old.x - (next.shiftX as number), old.y - (next.shiftY as number)))
   }
+  // 底图不动、网格变：官方对象按底图左上角的新旧差一起挪，才还贴着底图（改偏移会挪，有留边时改格子大小、网格类型也会挪）
+  const was = sceneRectOf(scene), now = sceneRectOf(next)
+  Object.assign(next, moveObjects(scene, now.x - was.x, now.y - was.y))
   if (patch.visible !== undefined || patch.calibrated !== undefined) {
     const flags = isObject(scene.flags) ? { ...scene.flags } : {}
     flags[MAP_FLAG] = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as object : {}), ...(patch.visible !== undefined ? { gridVisible: patch.visible } : {}), ...(patch.calibrated !== undefined ? { gridCalibrated: patch.calibrated } : {}) }

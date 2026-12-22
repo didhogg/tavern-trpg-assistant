@@ -7,6 +7,7 @@ import type { Geometry } from 'geojson'
 import type { LevelPicture } from '../scene-frame'
 import { usesShowItem } from './source-split'
 import { DOC_GEOMETRY } from './doc-geometry'
+import { withNestedName } from '../sources/readers/name-column'
 import { declaredGeometry, homeOf } from './home'
 export { declaredGeometry } from './home'
 import { rowPoint, tableCoordsOf, type TableCoords } from './table-coords'
@@ -230,6 +231,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         if (item.kind === 'mapRegions' && !f.properties.name) { const title = titleOf(s, f.properties.libRef); if (title) f = { ...f, properties: { ...f.properties, name: title } } }
         // 原件坐标先换算成场景像素，再叠用户的修改：修改记的就是用户在地图上看到 / 拖出来的场景像素，读和写不再各换算一遍（1 倍 2 倍 4 倍的图都不会被重复缩放）
         f = { geometry: drawProblems.length ? null : placed(f.geometry, k, dx, dy), properties: f.properties }
+        f = { ...f, properties: withNestedName(item.detail.naming, f.properties) }
         // 作者自己的 note 字段是普通文字，插件的笔记挂接只认用户修改里的 note：两样分开放，不把作者的说明当笔记编号
         const authorNote = f.properties.note
         if (authorNote !== undefined) { const { note: _note, ...rest } = f.properties; f = { ...f, properties: rest } }

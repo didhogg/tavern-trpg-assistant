@@ -8,7 +8,9 @@ import { analyzeLocation, type LocationAccess } from '../core/map/content/locati
 import { browserNet, fetchBytes } from '../core/map/content/net'
 import { sniffImageMime } from '../core/files/images'
 import type { SourceLocation } from '../core/map/sources/types'
-import { analyzeImport, placementOf, type ImportAnalysis, type ImportInput, type LibraryMapId } from '../core/map/content/import'
+import { analyzeImport, type ImportAnalysis, type ImportInput, type LibraryMapId } from '../core/map/content/import'
+import { imagesOf, sourceCan } from '../core/map/content/home'
+import { buildPlan } from '../core/map/content/build-tree'
 import { prepareInputs } from '../core/map/content/archive'
 import { fvttDrafts, fvttJournal, uvttDraft } from '../core/map/content/vtt'
 import type { MapContentService } from '../core/map/content/service'
@@ -26,29 +28,31 @@ import { tileLevelFrame } from '../core/map/content/tile-place'
 import { READERS } from '../core/map/sources/registry'
 import { videoMimeType, videoSize } from '../core/map/media-read'
 import { unionDataBoxes, type DataBox } from '../core/map/content/data-canvas'
-import { autoPlan, planLevelHasBase, planView, validatePlan, type AutoTarget, type ImportPlan, type PlanLevel, type PlanMap, type Ref } from '../core/map/content/plan'
+import { planLevelHasBase, planView, validatePlan, type AutoTarget, type ImportPlan, type PlanLevel, type PlanMap, type Ref } from '../core/map/content/plan'
 export type { AutoTarget, ImportPlan, PlanView } from '../core/map/content/plan'
 
 interface Deps {
   svc: () => MapContentService | undefined
   bytes: (f: OriginalFile) => Promise<Uint8Array>
   byId: ComputedRef<Map<string, SceneData>>
-  /** 已有的某一层现在放着哪些底图来源（往已有层追加底图时按「实际能画几份」一起判断）。 */
-  existingBases?: (scene: string, level: string) => Array<{ name: string; reader: string }>
   /** 当前空间的地图段视图（地图集、图、层级）。 */
   view: ComputedRef<MapView>
   createAtlas: (name: string) => Promise<string>
-  create: (input: { name: string; parent: string | null; atlas?: string | null; image?: ImageImport | null; size?: { width: number; height: number } }) => Promise<string>
+  /** 建一个中间文件夹（parent = 地图集或上级文件夹的编号）。 */
+  createFolder: (name: string, parent: string) => Promise<string>
+  create: (input: { name: string; parent: string | null; atlas?: string | null; folder?: string | null; image?: ImageImport | null; size?: { width: number; height: number } }) => Promise<string>
   addLevel: (id: string, image?: ImageImport | null) => Promise<string>
   setLevelImage: (id: string, levelId: string, image: ImageImport) => Promise<void>
   setLevelGeoref: (id: string, levelId: string, g: Georef | null) => Promise<void>
   renameLevel: (id: string, levelId: string, name: string) => Promise<void>
-  importScenes: (drafts: readonly SceneDraft[], target: { atlas: string | null; parent: string | null; name: string }) => Promise<string[]>
+  importScenes: (drafts: readonly SceneDraft[], target: { atlas: string | null; folder?: string | null; parent: string | null; name: string }) => Promise<string[]>
   /** 日志进笔记库；from = 日志来自哪条来源（笔记上记下）。交回「原编号 → 落地编号」。 */
   importJournal: (text: string, from?: string) => Promise<{ count: number; ids: Record<string, string> }>
   write: (fn: (map: unknown) => Record<string, unknown>) => void
   ensureSources: (sceneId: string) => Promise<void>
   open: (id: string) => void
+  /** 这张图现在看哪一层（本机记，不进存档）。 */
+  lookAt: (id: string, levelId: string) => void
   /** 存档里地图段现在的样子（出错时整个退回去）。 */
   snapshot: () => unknown
   restore: (map: unknown) => void
@@ -80,14 +84,51 @@ export interface PlaceFileTarget { scene: string; level: string | null; as: 'bas
 export function useMapImport(d: Deps) {
   const progress: ShallowRef<{ step: string; done: number; total: number } | null> = shallowRef(null)
 
-  /** 第一步：分析。原件这一步进资产库（落地时没分配的、放弃导入时会清掉这一批新存的），存档还没写。 */
-  let active: AbortController | null = null
-  /** 分析中途出错 / 取消：这一批新存的原件里没人引用的清掉（和放弃导入同一规则）。 */
-  async function dropFresh(added: string[]): Promise<void> {
+  // ── 每批自带编号和取消信号（规划 §4.8）──
+  //   几批可以同时在读：关掉一批，马上能选下一批。旧批晚到的进度、结果、错误都不算数；
+  //   清原件等到没有批次在读时才做，而且避开还开着的批次正在用的（两批选了同一份文件时，新批拿到的是旧批刚存的那一份）。
+  let seq = 0
+  const running = new Map<number, AbortController>()
+  /** 分析完、还没落地也没放弃的批次用着的原件。 */
+  const open = new Map<string, Set<string>>()
+  /** 等着清的原件。 */
+  const orphans = new Set<string>()
+  let sweeping: Promise<unknown> = Promise.resolve()
+  /** 这些原件没用上：交回真正清掉的（别处引用着的、别的批次用着的不清）。 */
+  async function release(hashes: readonly string[]): Promise<string[]> {
+    hashes.forEach((h) => orphans.add(h))
+    if (running.size) return [] // 还有批次在读：等它读完一起清
     const snap = d.snapshot()
     const used = collectOriginalHashes(snap, collectAssetHashes(snap))
-    const drop = added.filter((h) => !used.has(h))
-    if (drop.length) await d.discard(drop)
+    for (const h of [...orphans]) if (used.has(h)) orphans.delete(h)
+    const drop = [...orphans].filter((h) => ![...open.values()].some((s) => s.has(h)))
+    if (!drop.length) return []
+    drop.forEach((h) => orphans.delete(h))
+    const work = d.discard(drop)
+    sweeping = work.catch(() => undefined)
+    try { await work } catch (e) { drop.forEach((h) => orphans.add(h)); throw e }
+    return drop
+  }
+  /** 跑一批分析。 */
+  async function batch(signal: AbortSignal | undefined, run: (svc: MapContentService, on: (step: string, done: number, total: number) => void, signal: AbortSignal, onFail: (added: string[]) => Promise<void>) => Promise<ImportAnalysis>): Promise<ImportAnalysis> {
+    const svc = d.svc()
+    if (!svc) throw new Error('这个环境没有地图读取后台线程')
+    const id = ++seq
+    const ctl = new AbortController()
+    running.set(id, ctl)
+    const unlink = linkAbort(ctl, signal)
+    const unused: string[] = []
+    try {
+      await sweeping // 正在清的先清完，免得刚存进去又被清掉
+      const a = await run(svc, (step, done, total) => { if (id === seq && !ctl.signal.aborted) progress.value = { step, done, total } }, ctl.signal, async (added) => { unused.push(...added) })
+      if (ctl.signal.aborted) { unused.push(...a.fresh); ctl.signal.throwIfAborted() }
+      open.set(a.batch, new Set(a.files.map((f) => f.hash)))
+      return a
+    } finally {
+      unlink(); running.delete(id)
+      if (id === seq) progress.value = null
+      if (unused.length || orphans.size) await release(unused).catch((e: unknown) => console.warn('[trpg-assistant] 清理没用上的原始文件没成功', e))
+    }
   }
   /** 外面给的取消信号 → 这次分析自己的取消（已经取消过的信号一进来就取消）。 */
   function linkAbort(ctl: AbortController, outer?: AbortSignal): () => void {
@@ -99,12 +140,7 @@ export function useMapImport(d: Deps) {
   }
   /** signal：2A 添加工作台的「取消」，分析中点取消 = 中断读取（原件已存的清理走 discardAnalysis，由调用方在拿到结果前不需要）。 */
   async function analyzeFiles(inputs: readonly ImportInput[], signal?: AbortSignal): Promise<ImportAnalysis> {
-    const svc = d.svc()
-    if (!svc) throw new Error('这个环境没有地图读取后台线程')
-    if (active) throw new Error('正在读取另一批原始文件')
-    const ctl = (active = new AbortController())
-    const unlink = linkAbort(ctl, signal)
-    try { return await analyzeImport(svc, inputs, (step, done, total) => { progress.value = { step, done, total } }, ctl.signal, dropFresh) } finally { unlink(); active = null; progress.value = null }
+    return batch(signal, (svc, on, sig, onFail) => analyzeImport(svc, inputs, on, sig, onFail))
   }
 
   /**
@@ -113,7 +149,8 @@ export function useMapImport(d: Deps) {
    * analysis = null：这批里没有任何要识别的散文件（只有地图包，或压缩包全被拒收）。
    */
   async function analyzeBatch(inputs: readonly ImportInput[], signal?: AbortSignal): Promise<{ analysis: ImportAnalysis | null; packages: ImportInput[]; refused: NonNullable<ImportAnalysis['refused']> }> {
-    const prepared = await prepareInputs(inputs, { ...(signal ? { signal } : {}), onStep: (path, done, total) => { progress.value = { step: `展开 ${path.split('/').pop()}`, done, total } } })
+    const prepared = await prepareInputs(inputs, { ...(signal ? { signal } : {}), onStep: (path, done, total) => { if (!signal?.aborted) progress.value = { step: `展开 ${path.split('/').pop()}`, done, total } } })
+    signal?.throwIfAborted()
     progress.value = null
     if (!prepared.inputs.length) return { analysis: null, packages: prepared.packages, refused: prepared.refused }
     const a = await analyzeFiles(prepared.inputs, signal)
@@ -126,26 +163,14 @@ export function useMapImport(d: Deps) {
    * 拿不到数据抛 AccessError，和「没有读取器」分开。
    */
   async function analyzeFrom(loc: SourceLocation, access?: LocationAccess, signal?: AbortSignal): Promise<ImportAnalysis> {
-    const svc = d.svc()
-    if (!svc) throw new Error('这个环境没有地图读取后台线程')
-    if (active) throw new Error('正在读取另一批原始文件')
-    const ctl = (active = new AbortController())
-    const unlink = linkAbort(ctl, signal)
     const via: LocationAccess = access ?? { ...browserNet(), ...(d.library ? { library: d.library } : {}) }
-    try { return await analyzeLocation(svc, loc, via, (step, done, total) => { progress.value = { step, done, total } }, ctl.signal, dropFresh) } finally { unlink(); active = null; progress.value = null }
+    return batch(signal, (svc, on, sig, onFail) => analyzeLocation(svc, loc, via, on, sig, onFail))
   }
 
-  /** 这批里新存、而地图段里没人引用的原件哈希（落地后 / 放弃时清掉它们）。 */
-  const unreferenced = (a: ImportAnalysis): string[] => {
-    const snap = d.snapshot()
-    const used = collectOriginalHashes(snap, collectAssetHashes(snap))
-    return a.fresh.filter((h) => !used.has(h))
-  }
   /** 放弃这次导入：这批新存的原件字节清掉（原来就有的、已经被别处用上的不动）。 */
   async function discardAnalysis(a: ImportAnalysis): Promise<number> {
-    const drop = unreferenced(a)
-    if (drop.length) await d.discard(drop)
-    return drop.length
+    open.delete(a.batch)
+    return (await release(a.fresh)).length
   }
 
   /** 带密钥的地址 → 本机原件地址（stored 收这次新存的图片哈希，失败时清）。 */
@@ -169,9 +194,9 @@ export function useMapImport(d: Deps) {
     return swap
   }
 
-  const auto = (a: ImportAnalysis, target: AutoTarget): ImportPlan => autoPlan(a, target, d.view.value)
+  const auto = (a: ImportAnalysis, target: AutoTarget): ImportPlan => buildPlan(a.relations ?? { nodes: [], relations: [] }, target, d.view.value)
   const preview = (a: ImportAnalysis, plan: ImportPlan) => planView(a, plan, d.view.value)
-  const check = (a: ImportAnalysis, plan: ImportPlan): string[] => validatePlan(a, plan, d.view.value, d.existingBases)
+  const check = (a: ImportAnalysis, plan: ImportPlan): string[] => validatePlan(a, plan, d.view.value)
 
   /**
    * 第二步：按计划落地（日志进笔记库也算一个去处：原件留成来源记录，用途 notes）。校验 → 准备（只读：UVTT / FVTT 场景草稿、日志、空白画布范围）→ 按顺序写：
@@ -185,9 +210,8 @@ export function useMapImport(d: Deps) {
     const problems = check(a, plan)
     if (problems.length) throw new Error(`导入计划有问题：${problems.join('；')}`)
     const doc = (id: string): SourceDoc => a.docs.find((x) => x.id === id)!
-    const p = placementOf(a)
-    const imageOf = (id: string): ImageImport => p.levels.find((x) => x.source === id)!.image
-    const isImage = (id: string): boolean => p.levels.some((x) => x.source === id)
+    const imageOf = (id: string): ImageImport => sourceCan(a, doc(id)).image!
+    const isImage = (id: string): boolean => !!sourceCan(a, doc(id)).image
     /** 瓦片 / 视频底图的子层编号（用途的子层设置 order 记的是这一项）。 */
     const baseItem = (id: string): string => a.loaded[id]?.items.find((i) => i.what === 'picture')?.key ?? 'tiles'
     /** 这一层的视频底图的画面尺寸（读元数据）。没有视频 / 读不出 = null。 */
@@ -260,6 +284,15 @@ export function useMapImport(d: Deps) {
         return next.some((n, i) => n !== notes[i]) ? { ...draft, data: { ...draft.data, notes: next } } : draft
       }
       for (const at of plan.atlases) res.atlases[at.key] = await d.createAtlas(at.name)
+      // 中间文件夹：先上级后下级
+      const folders = new Map<string, string>()
+      const folderId = async (r: Ref): Promise<string> => {
+        if (!isKey(r)) return r.id
+        const f = plan.folders!.find((x) => x.key === r.key)!
+        if (!folders.has(f.key)) folders.set(f.key, await d.createFolder(f.name, f.parent ? await folderId(f.parent) : atlasId(f.atlas)))
+        return folders.get(f.key)!
+      }
+      for (const f of plan.folders ?? []) await folderId({ key: f.key })
       // 先上级后下级
       const order: PlanMap[] = []
       const visit = (m: PlanMap): void => { if (order.includes(m)) return; if (m.parent && isKey(m.parent)) visit(plan.maps.find((x) => x.key === (m.parent as { key: string }).key)!); order.push(m) }
@@ -267,7 +300,7 @@ export function useMapImport(d: Deps) {
       let tileFrames = new Map<string, NonNullable<ReturnType<typeof tileLevelFrame>>>()
       for (const [i, m] of order.entries()) {
         progress.value = { step: '建地图', done: i, total: order.length }
-        const target = { atlas: atlasId(m.atlas), parent: m.parent ? mapId(m.parent) : null, name: m.name }
+        const target = { atlas: atlasId(m.atlas), folder: m.folder ? await folderId(m.folder) : null, parent: m.parent ? mapId(m.parent) : null, name: m.name }
         const mine = levelsFor(m)
         let rest = mine
         let id: string
@@ -307,9 +340,10 @@ export function useMapImport(d: Deps) {
           for (const l of mine) { const v = l.base ? null : await videoOf(l); if (v) vs.set(l.key, v) }
           const sizes = [...[...tf.values()].map((f) => ({ width: f.width, height: f.height })), ...vs.values()]
           const tileSize = sizes.length && !head?.base ? { width: Math.max(...sizes.map((f) => f.width)), height: Math.max(...sizes.map((f) => f.height)) } : null
-          id = await d.create({ name: m.name, parent: target.parent, atlas: target.atlas, image: head?.base ? imageOf(head.base) : null, ...(c ? { size: c.size } : tileSize ? { size: tileSize } : {}) })
+          id = await d.create({ name: m.name, parent: target.parent, atlas: target.atlas, folder: target.folder, image: head?.base ? imageOf(head.base) : null, ...(c ? { size: c.size } : tileSize ? { size: tileSize } : {}) })
           const lv = levelsOf(d.byId.value.get(id)!)[0]!
-          if (c) await d.setLevelGeoref(id, lv._id, c.georef)
+          if (head?.georef) await d.setLevelGeoref(id, lv._id, head.georef)
+          else if (c) await d.setLevelGeoref(id, lv._id, c.georef)
           else if (head && tf.get(head.key)?.georef) await d.setLevelGeoref(id, lv._id, tf.get(head.key)!.georef!)
           tileFrames = tf
           if (head) { res.levels[head.key] = lv._id; if (head.name.trim()) await d.renameLevel(id, lv._id, head.name.trim()) }
@@ -320,9 +354,13 @@ export function useMapImport(d: Deps) {
         for (const l of rest) {
           const lv = await d.addLevel(id, l.base ? imageOf(l.base) : null)
           if (l.name.trim()) await d.renameLevel(id, lv, l.name.trim())
-          if (!l.base && tileFrames.get(l.key)?.georef) await d.setLevelGeoref(id, lv, tileFrames.get(l.key)!.georef!)
+          if (l.georef) await d.setLevelGeoref(id, lv, l.georef)
+          else if (!l.base && tileFrames.get(l.key)?.georef) await d.setLevelGeoref(id, lv, tileFrames.get(l.key)!.georef!)
+          else if (!planLevelHasBase(l) && canvas.get(m.key)) await d.setLevelGeoref(id, lv, canvas.get(m.key)!.georef) // 没有底图的几层楼共用同一个数据画布
           res.levels[l.key] = lv
         }
+        // 加层会切到新加的那层：导入完停在第一层
+        if (rest.length) { const first = levelsOf(d.byId.value.get(id)!)[0]; if (first) d.lookAt(id, first._id) }
       }
       // 已有的图上加层级
       for (const l of plan.levels.filter((x) => !isKey(x.map))) {
@@ -331,7 +369,7 @@ export function useMapImport(d: Deps) {
         const lv = await d.addLevel(scene, l.base ? imageOf(l.base) : null)
         if (l.name.trim()) await d.renameLevel(scene, lv, l.name.trim())
         const tf = l.base ? null : tileLevelFrame(a, l)
-        if (tf?.georef) await d.setLevelGeoref(scene, lv, tf.georef)
+        if (l.georef ?? tf?.georef) await d.setLevelGeoref(scene, lv, (l.georef ?? tf?.georef)!)
         res.levels[l.key] = lv
         res.first ??= scene
       }
@@ -348,9 +386,10 @@ export function useMapImport(d: Deps) {
       }
       // 图片放到已有层级上当玩家版 / 新版本（B1-1）：只写那一层的玩家版字段 / 版本清单，图已在图片表里
       for (const put of plan.puts) if (put.as === 'extra') {
-        if (put.kind === 'player') await d.setPlayerImage(put.map.id, put.level.id, imageOf(put.source).src)
-        else await d.addLevelVersion(put.map.id, put.level.id, { src: imageOf(put.source).src, name: doc(put.source).name })
-        res.first ??= put.map.id
+        const scene = mapId(put.map), level = levelId(put.level)
+        if (put.kind === 'player') await d.setPlayerImage(scene, level, imageOf(put.source).src)
+        else await d.addLevelVersion(scene, level, { src: imageOf(put.source).src, name: doc(put.source).name })
+        res.first ??= scene
       }
       // 玩家版（作者 mapParent）：那个场景的底图写进主图第一层的玩家版字段（链接 / 已在图片表的原样写；只在 FVTT 世界里的文件写明没带上）
       for (const put of plan.puts) if (put.as === 'player') {
@@ -385,12 +424,10 @@ export function useMapImport(d: Deps) {
       progress.value = null
     }
     // 没分配的：不进存档，这一批新存的原件字节清掉。地图这时已经写好了：清理失败只照实写进结果，不抛错（抛了调用方会当成没导入、再导一次就重复）
-    const dropped = unreferenced(a)
-    if (dropped.length) {
-      try { await d.discard(dropped); res.dropped = dropped } catch (error) {
+    open.delete(a.batch)
+    try { res.dropped = await release(a.fresh) } catch (error) {
         res.cleanup = 'failed'
-        res.problems.push(`地图已经导入完成，但清理这批没用上的 ${dropped.length} 个原始文件没成功（不影响地图，不要重新导入）：${error instanceof Error ? error.message : String(error)}`)
-      }
+        res.problems.push(`地图已经导入完成，但清理这批没用上的原始文件没成功（不影响地图，不要重新导入）：${error instanceof Error ? error.message : String(error)}`)
     }
     for (const s of new Set(Object.values(res.maps).concat(plan.puts.flatMap((x) => (x.as === 'notes' ? [] : [mapId(x.map)]))))) void d.ensureSources(s)
     if (res.first && opts.open !== false) d.open(res.first)
@@ -410,7 +447,7 @@ export function useMapImport(d: Deps) {
 
   /** 已经分析好的图片落到目标层（换文件窗先分析、给用户看尺寸，确认后走这里；失败 = 这一批新存的原件清掉）。 */
   async function placeAnalyzedImage(a: ImportAnalysis, fileName: string, t: PlaceFileTarget): Promise<void> {
-    const img = placementOf(a).levels[0]
+    const img = imagesOf(a)[0]
     if (!img) {
       await discardAnalysis(a)
       const st = a.states[0]
@@ -438,8 +475,8 @@ export function useMapImport(d: Deps) {
   }
 
   return {
-    importStep: progress, analyzeFiles, analyzeBatch, analyzeFrom, autoPlan: auto, planView: preview, validatePlan: check, placePlan, placeFile, placeAnalyzedImage, discardAnalysis,
-    cancelImport: () => { active?.abort(new Error('已取消导入')); d.svc()?.cancelBuilds() },
+    importStep: progress, analyzeFiles, analyzeBatch, analyzeFrom, buildPlan: auto, planView: preview, validatePlan: check, placePlan, placeFile, placeAnalyzedImage, discardAnalysis,
+    cancelImport: () => { for (const c of running.values()) c.abort(new Error('已取消导入')) },
   }
 }
 

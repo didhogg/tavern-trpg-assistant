@@ -2,7 +2,7 @@
 // FVTT 图钉走格式登记，一批多图不串。
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { autoPlan } from '../../src/core/map/content/plan'
+import { planOf } from './map-plan-of'
 import type { ImportAnalysis } from '../../src/core/map/content/import'
 import { atlasFolder, readMap } from '../../src/core/map/data'
 import { featureName, layersOn } from '../../src/core/map/layers'
@@ -186,16 +186,16 @@ describe('摆放：作者原样地图数据按完整身份（资料包 + 类型 
   }
   const view = readMap({ folders: [atlasFolder('AT1', '既有')], scenes: [] }).view
   const target = { mode: 'new' as const, atlas: { name: '冒险' }, parent: null, name: '' }
-  it('这张图这次新建了 = 原样数据挂到它上面（整张图用）', () => {
-    const plan = autoPlan(analysis(['6c7', 'other']), target, view)
+  it('这张图这次新建了 = 原样数据挂到它上面（整张图用）', async () => {
+    const plan = await planOf(analysis(['6c7', 'other']), target, view)
     const put = plan.puts.find((p) => p.source === 'M')!
     expect(put).toMatchObject({ as: 'data', level: null })
     expect(plan.maps.find((m) => m.key === (put as { map: { key: string } }).map.key)?.fvtt?.scene).toBe('sc-6c7')
   })
-  it('身份对不上（这次没导这张图 / 资料包不同）= 不乱挂，也不当散数据挂到唯一的那张图上', () => {
-    expect(autoPlan(analysis(['other']), target, view).puts.find((p) => p.source === 'M')).toBeUndefined()
-    expect(autoPlan(analysis(['other']), target, view).maps).toHaveLength(1)
-    expect(autoPlan(analysis(['6c7'], 'OTHER-PACK', 'S'), target, view).puts.find((p) => p.source === 'M')).toBeUndefined()
+  it('身份对不上（这次没导这张图 / 资料包不同）= 不乱挂，也不当散数据挂到唯一的那张图上', async () => {
+    expect((await planOf(analysis(['other']), target, view)).puts.find((p) => p.source === 'M')).toBeUndefined()
+    expect((await planOf(analysis(['other']), target, view)).maps).toHaveLength(1)
+    expect((await planOf(analysis(['6c7'], 'OTHER-PACK', 'S'), target, view)).puts.find((p) => p.source === 'M')).toBeUndefined()
   })
 })
 

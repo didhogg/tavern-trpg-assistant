@@ -37,7 +37,7 @@ import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, wi
 import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
 import { atlasOrderWith, atlasStepOrder, endSort, placeScene as placeSceneOp, stepSlot, type Slot, type Step } from '../core/map/order'
 import { georefFromPoints, georefFromRanges, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
-import { addFolder, atlasDeleteImpactOf, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
+import { addFolder, atlasDeleteImpactOf, atlasOfFolder, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
 import type { ImageImport } from '../core/map/image-file'
 import { buildNearby, nearbyIndex, nearbyRadiusFraction, landing } from '../core/map/nearby'
@@ -50,7 +50,6 @@ import { collectNotes, noteIndex } from '../core/map/feature-notes'
 import { useMapRelations } from './map-relations'
 import { useMapNotes } from './map-notes'
 import { useMapLibraryStore } from './map-library'
-import { baseUsesOn } from '../core/map/base-combo'
 import { useMapTransfers } from './map-transfers'
 import { refsInPackage, unpackMaps } from '../core/map/library/transfer'
 import { docsOfMap } from '../core/map/library/docs'
@@ -396,17 +395,18 @@ export const useMapStore = defineStore('map', () => {
   /** born：在战役里新建 / 导入的图记一笔（P8-L1 §8.6.3：区分「旧版内嵌地图」——地图库出现之前就嵌在存档里的图——和后来按「默认只放当前战役」新建的图）。 */
   const flagsFor = (parent: string | null, source: string | null) => ({ [MAP_FLAG]: { ...(parent ? { parent } : {}), ...(source ? { source } : {}), ...(space.value === 'campaign' ? { born: 'campaign' } : {}) } })
 
-  /** 新建一张图（空白或带底图），交回新编号；建好就切过去。atlas 不给 = 当前地图集（一个集都没有 → 自动建「默认地图集」）。 */
-  async function create(input: { name: string; parent: string | null; atlas?: string | null; image?: ImageImport | null; size?: { width: number; height: number } }): Promise<string> {
-    const folder = input.atlas ?? atlasId.value ?? await createAtlas(DEFAULT_ATLAS_NAME)
-    if (!atlasList.value.some((a) => a._id === folder)) throw new Error('地图集不存在')
+  /** 新建一张图（空白或带底图），交回新编号；建好就切过去。atlas 不给 = 当前地图集（一个集都没有 → 自动建「默认地图集」）；folder = 放在这个地图集里的哪个文件夹（不给 = 直接在地图集下）。 */
+  async function create(input: { name: string; parent: string | null; atlas?: string | null; folder?: string | null; image?: ImageImport | null; size?: { width: number; height: number } }): Promise<string> {
+    const atlas = input.atlas ?? atlasId.value ?? await createAtlas(DEFAULT_ATLAS_NAME)
+    if (!atlasList.value.some((a) => a._id === atlas)) throw new Error('地图集不存在')
+    const folder = folderIn(atlas, input.folder)
     if (input.parent) {
       const p = byId.value.get(input.parent)
       if (!p) throw new Error('上级地图不存在')
-      if (atlasOf(p) !== folder) throw new Error('上级地图要在同一个地图集里')
+      if (atlasOf(p) !== atlas) throw new Error('上级地图要在同一个地图集里')
     }
     const _id = docId()
-    const data: Record<string, unknown> = { _id, name: input.name.trim() || '新地图', folder, sort: endSort(raw.value, folder, input.parent), flags: flagsFor(input.parent, input.image ? input.image.name : null), ...(input.image ? { width: input.image.width, height: input.image.height } : input.size ? { width: Math.round(input.size.width), height: Math.round(input.size.height) } : {}) }
+    const data: Record<string, unknown> = { _id, name: input.name.trim() || '新地图', folder, sort: endSort(raw.value, atlas, input.parent), flags: flagsFor(input.parent, input.image ? input.image.name : null), ...(input.image ? { width: input.image.width, height: input.image.height } : input.size ? { width: Math.round(input.size.width), height: Math.round(input.size.height) } : {}) }
     const scene = await kernel({ kind: 'create', data, background: input.image?.src ?? null })
     write((map) => addScene(map, scene))
     const lv = input.image?.georef ? levelsOf(scene as unknown as SceneData)[0] : undefined
@@ -466,6 +466,20 @@ export const useMapStore = defineStore('map', () => {
     const folder = await kernelFolder({ kind: 'clean', data: { ...atlasFolder(_id, n, top + 1), description } })
     write((map) => addFolder(map, folder))
     return _id
+  }
+  /** 地图集里的中间文件夹（官方子 Folder，和地图集同一种存法，只是有上级）。 */
+  async function createFolder(name: string, parent: string): Promise<string> {
+    if (!atlasOfFolder(view.value, parent)) throw new Error('上级文件夹不存在')
+    const top = Math.max(0, ...view.value.folders.filter((f) => f.folder === parent).map((f) => f.sort ?? 0))
+    const folder = await kernelFolder({ kind: 'clean', data: { ...atlasFolder(docId(), name.trim() || '文件夹', top + 1), folder: parent } })
+    write((map) => addFolder(map, folder))
+    return String(folder._id)
+  }
+  /** 场景的 folder 该写哪个：给了文件夹就要在这个地图集里，没给 = 地图集自己。 */
+  function folderIn(atlas: string, folder?: string | null): string {
+    if (!folder) return atlas
+    if (atlasOfFolder(view.value, folder) !== atlas) throw new Error('要放的文件夹不在这个地图集里')
+    return folder
   }
   const folderOrThrow = (id: string): Record<string, unknown> => { const f = (readMap(raw.value).view.folders.find((x) => x._id === id)); if (!f) throw new Error('找不到这个地图集'); return f as Record<string, unknown> }
   async function editAtlas(id: string, change: { name?: string; description?: string }): Promise<void> {
@@ -1037,8 +1051,9 @@ export const useMapStore = defineStore('map', () => {
    * 导入 VTT 场景（P8-F B1 / B2）：UVTT 拼好的 / FVTT 导出的官方场景，底图存进图片表后原样交官方 Scene 类洗（楼层高度、灯的范围在小窗里按官方每格距离算）。
    * 编号撞了换新编号（同 7b FVTT 日志）；放进选的地图集；一个场景时用填的名字。交回新建的地图编号。
    */
-  async function importScenes(drafts: readonly SceneDraft[], target: { atlas: string | null; parent: string | null; name: string }): Promise<string[]> {
-    const folder = target.atlas ?? atlasId.value ?? await createAtlas(DEFAULT_ATLAS_NAME)
+  async function importScenes(drafts: readonly SceneDraft[], target: { atlas: string | null; folder?: string | null; parent: string | null; name: string }): Promise<string[]> {
+    const atlas = target.atlas ?? atlasId.value ?? await createAtlas(DEFAULT_ATLAS_NAME)
+    const folder = folderIn(atlas, target.folder)
     const taken = new Set(scenes.value.map((s) => s._id))
     const out: string[] = []
     try {
@@ -1082,7 +1097,7 @@ export const useMapStore = defineStore('map', () => {
           return setCurrentVersion(next, versionsOf(next as unknown as LevelData)[0]!.id)
         }
         const levels = Array.isArray(raw.levels) ? (raw.levels as Record<string, unknown>[]).map((l) => withVersions(typeof l._id === 'string' && srcs[l._id] ? { ...l, background: { ...(isObject(l.background) ? l.background : {}), src: srcs[l._id] } } : l)) : undefined
-        const data = { ...raw, _id, folder, sort: endSort(stateRaw(), folder, target.parent), name: drafts.length === 1 && target.name.trim() ? target.name.trim() : d.name, flags: { ...flags, [MAP_FLAG]: { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] : {}), ...mine } }, ...(levels ? { levels } : {}) }
+        const data = { ...raw, _id, folder, sort: endSort(stateRaw(), atlas, target.parent), name: drafts.length === 1 && target.name.trim() ? target.name.trim() : d.name, flags: { ...flags, [MAP_FLAG]: { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] : {}), ...mine } }, ...(levels ? { levels } : {}) }
         const scene = await kernel({ kind: 'create', data, background: srcs[''] ?? null, ...(d.floors ? { floors: d.floors } : {}), ...(d.lightCells ? { lightCells: d.lightCells } : {}) })
         write((map) => addScene(map, scene))
         out.push(_id)
@@ -1971,8 +1986,8 @@ export const useMapStore = defineStore('map', () => {
   const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t), sight: () => sightOf(campaign.owner?.ownerKey ?? null), context: writeContext })
   const importApi = useMapImport({
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原始文件「${f.path}」`); return b.bytes },
-    byId, view, createAtlas, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, open,
-    existingBases: (scene, level) => baseUsesOn(src.sources.value, scene, level).map((x) => ({ name: x.source.name, reader: x.source.reader })),
+    byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, open,
+    lookAt: (id, levelId) => { if (local.value) local.value.levels[id] = levelId },
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
     discard: async (hashes) => { await deleteUnreferencedBlobs(app.svc().db, hashes) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
     library: libraryMapAccess({ lib: () => app.svc().backend.library.service, kernel: kernelSession }),
@@ -2108,7 +2123,7 @@ export const useMapStore = defineStore('map', () => {
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
-    attachFiles: fileApi.attachFiles, setBaseItem: fileApi.setBaseItem, combineWhy: fileApi.combineWhy, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
+    attachFiles: fileApi.attachFiles, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }

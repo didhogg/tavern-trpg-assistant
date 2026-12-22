@@ -19,19 +19,20 @@ export interface UseIds {
 
 export function sourceUses(a: ImportAnalysis, plan: ImportPlan, ids: UseIds): Map<string, SourceUse[]> {
   const uses = new Map<string, SourceUse[]>()
-  const use = (id: string, u: SourceUse): void => { const list = uses.get(id) ?? []; if (!list.some((x) => useKeyOf(x) === useKeyOf(u))) list.push(u); uses.set(id, list) }
+  const use = (id: string, u: SourceUse): void => { const list = uses.get(id) ?? []; if (!list.some((x) => useKeyOf(x) === useKeyOf(u) && x.part === u.part)) list.push(u); uses.set(id, list) }
   for (const m of plan.maps) if (m.fvtt) use(m.fvtt.source, { as: 'data', scene: ids.fvttMap(m.key), part: m.fvtt.scene })
   for (const l of plan.levels) {
     const scene = ids.map(l.map)
     const level = ids.level({ key: l.key })
     if (l.base) use(l.base, { as: 'base', scene, level })
-    for (const [i, b] of (l.bases ?? []).entries()) use(b, { as: 'base', scene, level, ...((l.bases?.length ?? 0) > 1 ? { view: { [ids.baseItem(b)]: { order: i } } } : {}) })
+    const several = (l.bases?.length ?? 0) + (l.base ? 1 : 0) > 1
+    for (const [i, b] of (l.bases ?? []).entries()) use(b, { as: 'base', scene, level, ...(several ? { view: { [ids.baseItem(b)]: { order: i } } } : {}) })
     if (l.uvtt) { use(l.uvtt, { as: 'base', scene, level }); use(l.uvtt, { as: 'data', scene }) }
   }
   for (const put of plan.puts) {
     if (put.as === 'notes') use(put.source, { as: 'notes' }) // 日志进笔记库：原件跟着这条来源留在本战役
     if (put.as === 'base') use(put.source, { as: 'base', scene: put.map.id, level: put.level.id })
-    if (put.as === 'data') use(put.source, { as: 'data', scene: ids.map(put.map), ...(put.level ? { level: ids.level(put.level) } : {}) })
+    if (put.as === 'data') use(put.source, { as: 'data', scene: ids.map(put.map), ...(put.level ? { level: ids.level(put.level) } : {}), ...(put.part ? { part: put.part } : {}), ...(put.place ? { place: put.place } : {}) })
   }
   for (const c of a.docs.filter((x) => x.parent)) for (const u of uses.get(c.parent!) ?? []) if (u.as === 'data') use(c.id, u)
   return uses

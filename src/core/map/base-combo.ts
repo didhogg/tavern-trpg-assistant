@@ -4,7 +4,6 @@
 import { levelsOf, mapBlockOf, pluginFlags, backgroundOf, playerImageOf } from './data'
 import { versionsOf } from './versions'
 import { patchSource, settingOf, useKeyOf, type SourceDoc } from './sources/records'
-import { baseKindOf } from './sources/registry'
 import type { SourceUse } from './sources/types'
 
 type Doc = Record<string, unknown>
@@ -19,22 +18,6 @@ export function baseUsesOn(sources: readonly SourceDoc[], scene: string, level: 
 export function orderedBases(sources: readonly SourceDoc[], scene: string, level: string, itemOf: (s: SourceDoc) => string): SourceDoc[] {
   const rows = baseUsesOn(sources, scene, level).map(({ source, use }, i) => ({ source, i, order: settingOf(source, itemOf(source), useKeyOf(use)).order }))
   return rows.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.i - b.i).map((r) => r.source)
-}
-
-/** 一层上的一份底图（reader = 来源的读取器登记名；图片底图写 'image'）。 */
-export interface BaseMember { name: string; reader: string }
-/**
- * 同一层的底图能不能放在一起：按画布「实际能画几份」判断（MapCanvas.load：瓦片包按重叠顺序全画；在线瓦片服务、视频、地理栅格影像、图片底图每层只画一份，
- * 同层再放别的 = 其中一份会被悄悄忽略）。导入预览、拆开 / 并入、旧数据改底图、往已有层追加底图共用这一条；不能放 = 交回原因，写入之前就拒绝。
- * 只有离线的瓦片包（PMTiles、瓦片目录）能几份叠在一层。
- */
-export function combineBlocker(members: readonly BaseMember[]): string | null {
-  if (members.length < 2) return null
-  const label = (m: BaseMember): string | null => (m.reader === 'image' ? '图片底图' : m.reader === 'video' ? '视频' : m.reader === 'tiles' ? '在线瓦片服务' : baseKindOf(m.reader) === 'raster' ? '地理栅格影像' : null)
-  const one = members.find((m) => label(m))
-  if (!one) return null
-  const others = members.filter((m) => m !== one)
-  return `「${one.name}」是${label(one)}，一层只能放它一份，不能和${others.map((o) => `「${o.name}」`).join('、')}叠在同一层（画布一次只画一份${label(one)}，另一份会被忽略）；请放成不同的层`
 }
 
 const listOf = (raw: unknown): SourceDoc[] => (isObject(raw) && Array.isArray(raw.sources) ? raw.sources as SourceDoc[] : [])

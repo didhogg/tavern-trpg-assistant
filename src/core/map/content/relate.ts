@@ -4,6 +4,7 @@ import { crsConverter } from '../crs'
 import { readerSpec } from '../sources/registry'
 import type { SourceDoc } from '../sources/records'
 import type { CatalogItem } from '../sources/types'
+import { SHARED_PART } from '../sources/readers/qgis'
 import { crsOf } from './views'
 import { georefFromGdal, homeOf, sourceCan, type CanBe } from './home'
 import type { ImportAnalysis, LibraryMapId } from './import'
@@ -179,22 +180,14 @@ const projectRelater: Relater = (c) => {
   const root = (c.a.loaded[id]!.root ?? {}) as { title?: unknown; projectWkt?: unknown }
   const frame = frameOfCrs(str(root.projectWkt))
   node(c, { end: map, role: 'map', name: str(root.title).trim() || stem(c.doc.name), ...(frame ? { frame } : {}) })
-  const tables = c.items.filter((i) => homeOf(i) === 'table')
-  const layers = c.items.filter((i) => Array.isArray(i.detail.group) && !tables.includes(i))
   // 楼层次序照工程图层树从上到下（不是图层在文件里的次序）
-  const floors = [...new Set([...layers].sort((x, y) => Number(x.detail.treeOrder) - Number(y.detail.treeOrder)).map((i) => str(i.detail.parent)).filter(Boolean))]
-  if (floors.length) {
-    // 互斥的几个分组 = 几层楼；组外的图层没写 parent，每层都显示
-    for (const f of floors) {
-      const end: RelEnd = { source: id, item: f }
-      node(c, { end, role: 'layer', name: f.split(' / ').pop()!, seed: { level: {}, part: f } })
-      rel(c, 'floor', end, map, '工程里互斥的分组')
-    }
-    for (const i of layers) if (!i.detail.parent) rel(c, 'shared', { source: id, item: i.key }, map, '在互斥分组外面，每层都显示')
-    // 没有几何的表：跟着整张图，不进楼层
-    for (const part of new Set(tables.map((i) => str(i.detail.parent)).filter(Boolean))) {
-      node(c, { end: { source: id, item: part }, role: 'layer', name: part, order: 2, seed: { part } })
-      rel(c, 'data', { source: id, item: part }, map, '工程里没有几何的表')
+  const parts = [...new Set([...c.items].sort((x, y) => Number(x.detail.treeOrder ?? 1e9) - Number(y.detail.treeOrder ?? 1e9)).map((i) => str(i.detail.parent)).filter(Boolean))]
+  if (parts.length) {
+    // 互斥的几个分组 = 几层楼；组外的图层和没有几何的表是一部分，每层都有
+    for (const part of parts) {
+      const end: RelEnd = { source: id, item: part }, shared = part === SHARED_PART
+      node(c, { end, role: 'layer', name: part.split(' / ').pop()!, order: shared ? 2 : 1, seed: { ...(shared ? {} : { level: {} }), part } })
+      rel(c, shared ? 'shared' : 'floor', end, map, shared ? '在互斥分组外面，每层都显示' : '工程里互斥的分组')
     }
   } else {
     node(c, { end: { source: id }, role: 'layer', name: stem(c.doc.name), order: 2 })

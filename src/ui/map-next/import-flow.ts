@@ -108,11 +108,11 @@ export interface TargetForm {
   name: string
 }
 
-/** 目标表单 → 后端的 autoPlan 目标。新建时地图集可选已有 / 默认集（后端按名字建）/ 新名字。 */
-export function autoTargetOf(f: TargetForm, defaultAtlasName: string): AutoTarget {
+/** 目标表单 → 后端的 buildPlan 目标。新建时地图集可选已有 / 新名字；还没有地图集 = 名字留空，作者写明的顶层文件夹各成一个地图集，没写的用默认名。 */
+export function autoTargetOf(f: TargetForm): AutoTarget {
   if (f.into !== NEW_MAP_CHOICE) return { mode: 'into', scene: f.into, level: f.level }
   const parent = f.parent === TOP_PARENT ? null : f.parent
-  const atlas = f.atlas === NEW_ATLAS_CHOICE ? { name: f.newAtlasName.trim() } : f.atlas === DEFAULT_ATLAS_CHOICE ? { name: defaultAtlasName } : { id: f.atlas }
+  const atlas = f.atlas === NEW_ATLAS_CHOICE ? { name: f.newAtlasName.trim() } : f.atlas === DEFAULT_ATLAS_CHOICE ? { name: '' } : { id: f.atlas }
   return { mode: 'new', atlas, parent, name: f.name }
 }
 
