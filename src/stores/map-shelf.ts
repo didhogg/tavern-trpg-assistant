@@ -107,7 +107,7 @@ export function useMapShelf(deps: MapShelfDeps) {
         const up = scenes.find((s) => s._id === p)
         if (!up) throw new Error('上级地图不存在')
         if (p === map || treeDescendants(scenes, map).has(p)) throw new Error('上级不能是它自己或它的下级')
-        if (up.folder !== me.folder) throw new Error('上级地图要在同一个地图集里')
+        if (atlasOfScene(shelfView.value, up) !== atlasOfScene(shelfView.value, me)) throw new Error('上级地图要在同一个地图集里')
       }
       next = withSceneFlag(next, 'parent', p ?? undefined)
     }

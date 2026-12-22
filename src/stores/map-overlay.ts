@@ -12,7 +12,7 @@ import { placeAtlases, placeCopies, planFor, type PlaceItem } from '../core/map/
 import { mergeNotes } from '../core/map/library/docs'
 import { externalizeLanded, restoreExt, type Lineage } from '../core/map/lineage'
 import { mergeNoteLinks, mergeRelLinks, readNoteLinks, readRelLinks } from '../core/map/note-links'
-import { atlasesOf } from '../core/map/atlas'
+import { atlasOfScene } from '../core/map/atlas'
 import { endSort } from '../core/map/order'
 
 export interface MapOverlayDeps {
@@ -75,22 +75,18 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     if (!picked.length) return []
     // 没指定地图集 = 按包里原来的地图集：每个原集在本战役新建一个同名集（重名「（2）」，编号一律换新，绝不并进已有的集）
     const view = readMap(block()).view
-    const existing = view.scenes.map((s) => ({ name: s.name, atlas: typeof s.folder === 'string' ? s.folder : null, parent: parentOf(s) }))
-    const made = target.atlas ? { folders: [] as Doc[], renamed: new Map<string, string>() } : placeAtlases(picked, from, atlasesOf(view), docId)
+    const existing = view.scenes.map((s) => ({ name: s.name, atlas: atlasOfScene(view, s), parent: parentOf(s) }))
+    // 指定了地图集：包里的集不新建，集下面的多级文件夹在它里面重建
+    const made = placeAtlases(picked, from, view.folders.filter((f) => f.type === 'Scene'), docId, target.atlas)
     const folders: Doc[] = made.folders
-    // 同一个原集的图一起落点，批里的父子关系才对得上
-    const groups = new Map<string, PlaceItem[]>()
-    for (const it of picked) {
-      const old = typeof it.docs.scene.folder === 'string' ? it.docs.scene.folder : ''
-      const atlas = target.atlas ?? made.renamed.get(old) ?? old
-      groups.set(atlas, [...(groups.get(atlas) ?? []), it])
-    }
+    const oldFolder = (it: PlaceItem): string => (typeof it.docs.scene.folder === 'string' ? it.docs.scene.folder : '')
+    const atlasFor = (it: PlaceItem): string => made.atlases.get(oldFolder(it)) ?? target.atlas ?? oldFolder(it)
+    const folderFor = (it: PlaceItem): string => made.renamed.get(oldFolder(it)) ?? atlasFor(it)
+    const atlasByFolder = new Map(picked.map((it) => [folderFor(it), atlasFor(it)]))
     // 笔记身份表在按地图集拆批之前对整批算一次：跨集共用的同一篇只会落成一份（规划 §4.1）
     const plan = planFor(picked, docId).presets
     // 整批一次处理（每件各自落到自己的集）：场景、普通图层、来源用途、对象身份的新旧对照在整批里建一次，跨集的关系才不会变成失联
-    const atlasFor = new Map<PlaceItem, string>()
-    for (const [atlas, group] of groups) for (const it of group) atlasFor.set(it, atlas)
-    const placed0 = placeCopies(picked, { atlas: '', atlasOf: (it) => atlasFor.get(it)!, parent: target.parent ?? null }, existing, docId, plan)
+    const placed0 = placeCopies(picked, { atlas: '', atlasOf: atlasFor, folderOf: folderFor, parent: target.parent ?? null }, existing, docId, plan)
     // 指向这一批以外的裸旧编号不留（旧版本的包没有来源身份）：改成来源不明的 ext，永不碰巧认领本战役的对象
     const lands = externalizeLanded(placed0.map((c) => c.docs))
     const copies = placed0.map((c, i) => ({ ...c, docs: lands[i]! }))
@@ -99,9 +95,11 @@ export function useMapOverlay(deps: MapOverlayDeps) {
       const b = (isObject(m) ? m : {}) as Doc // 空战役还没有地图块时 m 是 undefined
       // 放进来的图在同级排最后（设计 B3）：落在目标上级名下的顶层图，按它们原来的先后接在现有同级后面；批里的子图保持原来的相对顺序
       const tail = new Map<string, number>()
-      const placed = copies.map((c) => {
+      const rank = (c: typeof copies[number]): number => (typeof c.docs.scene.sort === 'number' ? c.docs.scene.sort : 0)
+      // 先后看原来的排序值，不看在包里的先后（手动排过的次序才留得住）
+      const placed = [...copies].sort((x, y) => rank(x) - rank(y)).map((c) => {
         const sc = plain(c.docs.scene)
-        const atlas = typeof sc.folder === 'string' ? sc.folder : null
+        const atlas = typeof sc.folder === 'string' ? atlasByFolder.get(sc.folder) ?? sc.folder : null
         const parent = parentOf(sc as never)
         if (parent !== (target.parent ?? null)) return sc
         const key = `${atlas ?? ''}\n${parent ?? ''}`

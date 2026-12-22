@@ -37,7 +37,7 @@ import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, wi
 import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
 import { atlasOrderWith, atlasStepOrder, endSort, placeScene as placeSceneOp, stepSlot, type Slot, type Step } from '../core/map/order'
 import { georefFromPoints, georefFromRanges, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
-import { addFolder, atlasDeleteImpactOf, atlasOfFolder, atlasOfScene, atlasesOf, deleteAtlas, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
+import { addFolder, atlasDeleteImpactOf, atlasOfFolder, atlasOfScene, atlasesOf, deleteAtlas, foldersUsed, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
 import type { ImageImport } from '../core/map/image-file'
 import { buildNearby, nearbyIndex, nearbyRadiusFraction, landing } from '../core/map/nearby'
@@ -1159,7 +1159,8 @@ export const useMapStore = defineStore('map', () => {
         for (const r of got) {
           const item = p.pkg.items.find((i) => i.id === r.from)
           const fid = typeof item?.docs.scene.folder === 'string' ? item.docs.scene.folder : ''
-          origins[r.map] = folders.find((f) => f.type === 'Scene' && f._id === fid)?.name ?? ''
+          const top = atlasOfFolder(readMap(p.pkg.block).view, fid)
+          origins[r.map] = folders.find((f) => f._id === top)?.name ?? ''
         }
       }
       const place = batch.files ? await importApi.placePlan(batch.files.analysis, batch.files.plan, { open: false }) : null
@@ -1210,7 +1211,8 @@ export const useMapStore = defineStore('map', () => {
       // 草稿导入时这次新建的地图集：里面的图去掉以后就空了，一起去掉（不留一堆「名（3）」的空集在书架上）
       if (atlases.length && Array.isArray(next.folders)) {
         const scenes = (Array.isArray(next.scenes) ? next.scenes : []) as Array<{ folder?: unknown }>
-        next = { ...next, folders: (next.folders as Array<{ _id?: string }>).filter((f) => !(atlases.includes(String(f._id)) && !scenes.some((s) => s.folder === f._id))) }
+        const kept = new Set(foldersUsed(next.folders as Record<string, unknown>[], scenes.map((s) => s.folder)))
+        next = { ...next, folders: (next.folders as Record<string, unknown>[]).filter((f) => !atlases.includes(String(f._id)) || kept.has(f)) }
       }
       write(() => next)
     }
@@ -1967,7 +1969,7 @@ export const useMapStore = defineStore('map', () => {
   watch(() => [campaign.workspace?.ownerKey, campaign.workspace?.currentSaveId, campaign.workspace?.campaignId] as const, () => { void refreshLineage() }, { immediate: true })
   const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {}, lineage: () => lineage.value })
   const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value, order: () => libraryOrder.value })
-  const shelfSave = useMapShelfSave({ raw: () => raw.value, shelfScenes: () => shelf.shelfView.value.scenes, shelfAtlases: () => shelf.shelfAtlases.value, shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), shelfRemoveAtlas: (id, moveTo) => shelf.shelfRemoveAtlas(id, moveTo) })
+  const shelfSave = useMapShelfSave({ raw: () => raw.value, shelfScenes: () => shelf.shelfView.value.scenes, shelfAtlasOf: shelf.shelfAtlasOf, shelfAtlases: () => shelf.shelfAtlases.value, shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), shelfRemoveAtlas: (id, moveTo) => shelf.shelfRemoveAtlas(id, moveTo) })
   const missingApi = useMapMissing({ composition, space, stored: () => stored.value ?? {}, patchCount: overlay.patchCount })
   /** 缺少原版的图在树里排在哪（P8-3 B1，驾驶员 12-16）：本战役改过它的集 / 上级就放回去；atlas = undefined = 不知道原来在哪个集。 */
   /** 这张图的 [新版] 要不要显示：有新版、且没点过「不再提醒这一版」。 */

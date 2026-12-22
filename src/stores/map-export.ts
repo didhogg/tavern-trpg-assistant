@@ -1,5 +1,6 @@
 // 统一地图导出的数据（P8-L1，设计稿 §8.5.3）：战役侧按每张图的包含内容切地图块；书架侧按版本（仅最新 / 全部）、底图与参考图、笔记打包。
 //   切法在 core/map/library/export.ts（纯函数），打包在 transfer.ts 的 packMaps（.trpgsave，format: 'trpg-map'）。
+import { foldersUsed } from '../core/map/atlas'
 import type { Ref } from 'vue'
 import { writeZip } from '../core/files/zip'
 import { readSources } from '../core/map/sources/records'
@@ -132,7 +133,7 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 
     const patches = Object.fromEntries(Object.entries(patchesOf(w)).filter(([k]) => maps.includes(k)))
     const usedFolders = new Set<unknown>()
     for (const b of bases) { const d = lib.lookup(b.versions.at(-1)!); const f = patches[b.map]?.scene?.folder ?? d?.scene.folder; usedFolders.add(f) }
-    const block: Doc = { refs: bases.map((b) => ({ map: b.map, version: latest.get(b.map)!, name: names.get(b.map) ?? '' })), folders: list(w, 'folders').filter((f) => usedFolders.has(f._id)), ...(Object.keys(patches).length ? { patches } : {}) }
+    const block: Doc = { refs: bases.map((b) => ({ map: b.map, version: latest.get(b.map)!, name: names.get(b.map) ?? '' })), folders: foldersUsed(list(w, 'folders'), usedFolders), ...(Object.keys(patches).length ? { patches } : {}) }
     return { block, bundle }
   }
   async function exportShelf(maps: string[], opts: ShelfExportOpts): Promise<Uint8Array> {

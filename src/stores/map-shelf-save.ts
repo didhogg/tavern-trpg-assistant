@@ -19,6 +19,8 @@ export interface ShelfSaveDeps {
   raw: () => unknown
   /** 书架整理后的全部图（map-shelf 的 shelfView）。 */
   shelfScenes: () => SceneData[]
+  /** 书架上这张图在哪个地图集（在子文件夹里的也算到最顶层）。 */
+  shelfAtlasOf: (map: string) => string | null
   shelfAtlases: () => FolderData[]
   shelfCreateAtlas: (name: string) => Promise<string>
   /** 删书架地图集：里面的图挪去 moveTo（null = 挪到未归类）。 */
@@ -48,7 +50,7 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
       const d = v ? lib.lookup(v) : undefined
       if (!d) return []
       const s = scenes.get(b.map)
-      return [{ map: b.map, name: s?.name ?? String(d.scene.name ?? b.name), atlas: typeof (s?.folder ?? d.scene.folder) === 'string' ? String(s?.folder ?? d.scene.folder) : null, parent: s ? parentOf(s) : null, sort: s?.sort ?? d.scene.sort, updatedAt: b.updatedAt, sourceKey: sourceKeyOf(d.scene as Doc) }]
+      return [{ map: b.map, name: s?.name ?? String(d.scene.name ?? b.name), atlas: s ? deps.shelfAtlasOf(b.map) : typeof d.scene.folder === 'string' ? d.scene.folder : null, ...(s?.folder ? { folder: s.folder } : {}), parent: s ? parentOf(s) : null, sort: s?.sort ?? d.scene.sort, updatedAt: b.updatedAt, sourceKey: sourceKeyOf(d.scene as Doc) }]
     })
   }
 

@@ -51,7 +51,7 @@ const picked = computed(() => space.value.all.filter((s) => selected.value.has(s
 const count = computed(() => picked.value.length)
 /** 选中的图来自哪个书架地图集（单一来源 = 它的名字，多个来源或没来源 = 空）。 */
 const sourceAtlas = computed(() => {
-  const names = new Set(picked.value.map((s) => space.value.atlases.find((a) => a.id === s.folder)?.name ?? ''))
+  const names = new Set(picked.value.map((s) => space.value.atlases.find((a) => space.value.scenes.get(a.id)?.some((x) => x._id === s._id))?.name ?? ''))
   return names.size === 1 ? [...names][0]! : ''
 })
 const wholeSet = computed(() => count.value > 1)

@@ -121,6 +121,7 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
   /** 属性里挂的笔记编号换成新编号（要素属性、来源对象的修改同一条规则）；没挂笔记 = 原样（返回空对象，展开不改东西）。 */
   const noted = (props: unknown): { properties?: Doc } => (isObject(props) && 'note' in props ? { properties: { ...props, note: mapNote(props.note) } } : {})
   for (const l of d.layers) re(l.id)
+  for (const s of d.sources) re(s.id)
   // 场景里的官方地图笔记标记（Scene.notes 的 entryId / pageId）：entryId 跟着笔记换新，pageId 不变（页编号只在笔记里唯一）
   const pins = Array.isArray(d.scene.notes) ? { notes: d.scene.notes.map((p) => (isObject(p) && typeof p.entryId === 'string' && ids.has(p.entryId) ? { ...p, entryId: ids.get(p.entryId) } : p)) } : {}
   const scene = { ...structuredClone(d.scene), ...pins, _id: sceneId, ...(typeof d.scene.journal === 'string' ? { journal: mapNote(d.scene.journal) } : {}) }
@@ -139,11 +140,13 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
       parts[0]=ids.get(src)
       flags.origin=JSON.stringify(parts)
     }
+    // 出自哪份原件（导入日志时记的来源编号）：跟着来源换
+    const own = pluginFlags(copy)
+    if (typeof own.sourceDoc === 'string' && ids.has(own.sourceDoc)) own.sourceDoc = ids.get(own.sourceDoc)
     return { ...copy, _id: ids.get(String(n._id))!, ...(typeof n.folder === 'string' && ids.has(n.folder) ? { folder: ids.get(n.folder) } : {}) }
   })
   const nfolders = d.nfolders.map((f) => ({ ...structuredClone(f), _id: ids.get(String(f._id))!, ...(typeof f.folder === 'string' && ids.has(f.folder) ? { folder: ids.get(f.folder) } : {}) }))
   // 来源记录：换新编号，用途改挂新场景（楼层编号随场景原样保留），工程指向一并换；原件表（哈希、原路径）和读法原样，读取缓存照样共用
-  for (const s of d.sources) re(s.id)
   const sources = d.sources.map((s) => {
     const c = structuredClone(s) as Doc
     const uses = (Array.isArray(c.uses) ? c.uses as Doc[] : []).filter((u) => u.scene === d.scene._id).map((u) => ({ ...u, scene: sceneId }))

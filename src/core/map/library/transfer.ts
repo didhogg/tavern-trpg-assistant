@@ -1,3 +1,4 @@
+import { foldersUsed } from '../atlas'
 import { applyLayer } from './layering'
 import { readMap } from '../data'
 import { readJson, readZip, writeZip } from '../../files/zip'
@@ -40,8 +41,7 @@ export function sliceMaps(b: Doc, ids: string[], state: boolean, lookup: BaseLoo
     if (!docs) throw Error('找不到地图 ' + id)
     block = installDocs(block, docs)
   }
-  const folders = new Set(list(block, 'scenes').map((s) => s.folder))
-  block.folders = unique([...list(block, 'folders'), ...list(b, 'folders').filter((f) => folders.has(uid(f)))])
+  block.folders = unique([...list(block, 'folders'), ...foldersUsed(list(b, 'folders'), list(block, 'scenes').map((s) => s.folder))])
   if (state) {
     block.positions = list(b, 'positions').filter((p) => selected.has(String(p.scene)))
     const who = new Set(list(block, 'positions').map((p) => p.who))

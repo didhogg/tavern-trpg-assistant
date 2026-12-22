@@ -3,9 +3,10 @@
 //   批里的父子关系跟着换成新编号；批外的上级（不在这批里）放到用户选的落点上级（没选 = 集顶层）；
 //   落点同一集、同一上级下已有同名图时自动改名「深水城（2）」「深水城（3）」…，不拦截（页签②手动新建仍由界面拦）。
 import { isObject } from '../../saves/state'
+import { foldersUsed } from '../atlas'
 import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
-import { rekeyLayerRefs, rekeyRefs, type KeyPair } from '../feature-keys'
+import { rekeyLayerRefs, rekeyRefs, rekeySceneIds, type KeyPair } from '../feature-keys'
 import { readRelLinks, remapRelLinks } from '../note-links'
 import { clonePlain, finishInstance, instanceOf, type PrefixPair } from './docs'
 import { planNotes, type NotePlan } from './note-batch'
@@ -26,6 +27,8 @@ export interface PlaceTarget {
   /** 本战役的地图集编号。 */ atlas: string
   /** 整批一起处理时，每一件各自落到哪个集（不给 = 都落 atlas）。跨集的关系在整批里一次换号，不再按集拆批各换各的。 */
   atlasOf?: (it: PlaceItem) => string
+  /** 每一件放在集里的哪个文件夹（不给 = 直接在集下）。 */
+  folderOf?: (it: PlaceItem) => string
   /** 落点上级地图（本战役编号）；null = 集顶层。 */ parent: string | null
 }
 /** 落点同一集、同一上级下已有的图（查重名用）。 */
@@ -67,7 +70,8 @@ export function placeCopies(items: readonly PlaceItem[], target: PlaceTarget, ex
     add(n) // 这份自己的图层最后加，同编号时以自己的为准
     const keyed = rekeyRefs(ids.size ? rekeyLayerRefs(c.docs, ids) as BaseDocs : c.docs, scenePairs)
     const rels = keyed.links?.rels.length ? { ...keyed, links: { notes: keyed.links.notes, rels: remapRelLinks(readRelLinks(keyed.links.rels), { scenes, layers: ids }) as unknown as Doc[] } } : keyed
-    return rels === c.docs ? c : { it: c.it, docs: rels as BaseDocs }
+    const scene = rekeySceneIds(rels.scene, scenes)
+    return rels === c.docs && scene === rels.scene ? c : { it: c.it, docs: { ...rels, scene } as BaseDocs }
   })
   const renamed = new Map(copies.map((c) => [String(c.it.docs.scene._id ?? c.it.map), String(c.docs.scene._id)]))
   const taken = new Map<string, Set<string>>()
@@ -86,32 +90,38 @@ export function placeCopies(items: readonly PlaceItem[], target: PlaceTarget, ex
     const name = uniqueName(String(docs.scene.name ?? '').trim() || '新地图', set)
     set.add(name); taken.set(k, set)
     const flags = isObject(docs.scene.flags) ? docs.scene.flags : {}
-    const scene = { ...docs.scene, name, folder: atlas, flags: { ...flags, [MAP_FLAG]: { ...pf, ...(parent ? { parent } : {}) } } }
+    const scene = { ...docs.scene, name, folder: target.folderOf?.(it) ?? atlas, flags: { ...flags, [MAP_FLAG]: { ...pf, ...(parent ? { parent } : {}) } } }
     return { from: { map: it.map, version: it.version }, docs: { ...docs, scene } }
   })
 }
 
 /**
- * 地图包默认「按包里原来的地图集」放入（P8-5B0，设计 §3）：包里用到的每个地图集在本战役里新建一个同名的集（重名 = 「名（2）」），
- *   图挂到新建的集上。绝不并进本战役已有的集 —— 哪怕编号相同（同一份包再导一次、从本战役导出又导回来）：编号一律换新，名字撞了换名。
- * picked = 要放入的图（带包里原来的场景）；from = 包里的地图块（folders 里有地图集文件夹）；existing = 本战役现有的地图集（名字查重用）。
- * 交回：新建的集文件夹（要写进存档）、包里原集编号 → 新集编号（没写明集 / 找不到集文件夹的图不在里面，仍放在「未归类」）。
+ * 地图包默认「按包里原来的地图集」放入（P8-5B0，设计 §3）：包里用到的每个地图集在本战役里新建一个同名的集（重名 = 「名（2）」），里面的多级文件夹照原样重建，图挂回原来那一级。
+ *   绝不并进本战役已有的集 —— 哪怕编号相同（同一份包再导一次、从本战役导出又导回来）：编号一律换新，名字撞了换名。
+ *   into 给了 = 用户指定放进这个已有的集：包里的集不新建，集下面的文件夹在它里面重建。
+ * picked = 要放入的图（带包里原来的场景）；from = 包里的地图块；existing = 本战役现有的场景文件夹（名字查重用）。
+ * 交回：新建的文件夹（要写进存档）、包里原文件夹编号 → 新编号、原文件夹编号 → 落在哪个集（没写明集 / 找不到集文件夹的图不在里面，仍放在「未归类」）。
  */
-export function placeAtlases(picked: readonly PlaceItem[], from: Doc, existing: ReadonlyArray<{ name: string }>, newId: () => string): { folders: Doc[]; renamed: Map<string, string> } {
-  const folderDocs = (Array.isArray(from.folders) ? from.folders : []).filter(isObject) as Doc[]
-  const byId = new Map(folderDocs.filter((f) => f.type === 'Scene').map((f) => [String(f._id ?? ''), f]))
-  const taken = new Set(existing.map((x) => x.name.trim()))
-  const renamed = new Map<string, string>()
+export function placeAtlases(picked: readonly PlaceItem[], from: Doc, existing: ReadonlyArray<{ name: string; folder?: string | null }>, newId: () => string, into?: string): { folders: Doc[]; renamed: Map<string, string>; atlases: Map<string, string> } {
+  const used = foldersUsed((Array.isArray(from.folders) ? from.folders : []).filter(isObject) as Doc[], picked.map((it) => it.docs.scene.folder))
+  const byId = new Map(used.map((f) => [String(f._id ?? ''), f]))
+  const taken = new Map<string, Set<string>>()
+  const namesIn = (up: string | null): Set<string> => { const k = up ?? ''; if (!taken.has(k)) taken.set(k, new Set(existing.filter((x) => (x.folder ?? null) === up).map((x) => x.name.trim()))); return taken.get(k)! }
+  const renamed = new Map<string, string>(), atlases = new Map<string, string>()
   const folders: Doc[] = []
-  for (const it of picked) {
-    const old = typeof it.docs.scene.folder === 'string' ? it.docs.scene.folder : ''
-    const src = old ? byId.get(old) : undefined
-    if (!src || renamed.has(old)) continue
-    const name = uniqueName(String(src.name ?? '').trim() || '地图集', taken)
-    taken.add(name)
+  const visit = (old: string, trail: readonly string[] = []): void => {
+    if (renamed.has(old)) return
+    const src = byId.get(old)!
+    const up = typeof src.folder === 'string' && byId.has(src.folder) && !trail.includes(src.folder) ? src.folder : null
+    if (up) visit(up, [...trail, old])
+    if (!up && into) { renamed.set(old, into); atlases.set(old, into); return }
+    const folder = up ? renamed.get(up)! : null
+    const name = uniqueName(String(src.name ?? '').trim() || '地图集', namesIn(folder))
+    namesIn(folder).add(name)
     const id = newId()
-    renamed.set(old, id)
-    folders.push({ ...clonePlain(src), _id: id, name, folder: null })
+    renamed.set(old, id); atlases.set(old, up ? atlases.get(up)! : id)
+    folders.push({ ...clonePlain(src), _id: id, name, folder })
   }
-  return { folders, renamed }
+  for (const f of used) visit(String(f._id ?? ''))
+  return { folders, renamed, atlases }
 }

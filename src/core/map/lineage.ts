@@ -9,6 +9,7 @@
 import { MAP_FLAG } from './data'
 import { mapLinks } from './note-tags'
 import { readNoteLinks, readRelLinks } from './note-links'
+import { REGION_UUID } from './feature-keys'
 import type { TargetRef } from './refs'
 import type { BaseDocs } from './overlay'
 
@@ -70,7 +71,7 @@ const keyOf = (kind: ExtKind, key: string): string => (kind === 'scene' ? `${SCE
 
 /**
  * 在地图块里「写着对象身份的地方」逐处换一遍（只走约定的字段，不碰整份 JSON 文本）：
- *   要素 properties（relatedPlaces[]、note）、场景（journal、flags.relatedPlaces、Scene.notes 的 entryId）、来源 edits、笔记正文里的 {@area} 和 trpg:note 链接、map.noteLinks、map.relLinks。
+ *   要素 properties（relatedPlaces[]、note、to[]）、传送区的目标、场景（journal、flags.relatedPlaces、Scene.notes 的 entryId）、来源 edits、笔记正文里的 {@area} 和 trpg:note 链接、map.noteLinks、map.relLinks。
  *   fn(种类, 键) 返回新键就换，undefined 不动。导出时 fn 把包外的换成 ext；导入时 fn 把能证明的 ext 换回本地。
  */
 export function retarget(block: Doc, fn: Key): Doc {
@@ -89,11 +90,44 @@ export function retarget(block: Doc, fn: Key): Doc {
     const r = fn('note', e ? e.key : k, e ? k : undefined)
     return r === undefined ? k : r
   }
+  const sceneId = (k: unknown): unknown => {
+    if (typeof k !== 'string' || !k) return k
+    const e = isExt(k) ? parseExt(k) : null
+    if (isExt(k) && (!e || e.kind !== 'scene')) return k
+    return fn('scene', e ? e.key : k, e ? k : undefined) ?? k
+  }
+  /** 传送区的目标：包外的不能把 ext 写进 system（官方类只收区块编号，会被洗掉），从 system 里拿出来、记在这个行为自己的 flags 里；找得回时写回去。 */
+  const behavior = (b: unknown): unknown => {
+    if (!isObject(b) || !isObject(b.system)) return b
+    const sys = b.system, many = Array.isArray(sys.destinations)
+    const lost: Doc[] = []
+    let changed = false
+    const move = (u: unknown): string[] => {
+      const m = typeof u === 'string' ? REGION_UUID.exec(u) : null
+      if (!m) return typeof u === 'string' ? [u] : []
+      const n = String(sceneId(m[2]))
+      if (n === m[2]) return [u as string]
+      changed = true
+      if (isExt(n)) { lost.push({ ext: n, region: m[3]! }); return [] }
+      return [`${m[1]}${n}${m[3]}`]
+    }
+    const kept = (many ? sys.destinations as unknown[] : [sys.destination]).flatMap(move)
+    for (const x of arr(flagsOf(b).lostDestinations).filter(isObject) as Doc[]) {
+      const n = sceneId(x.ext)
+      if (isExt(n)) { lost.push(n === x.ext ? x : { ...x, ext: n }); continue }
+      changed = true
+      kept.push(`Scene.${String(n)}${String(x.region)}`)
+    }
+    if (!changed) return b
+    const { lostDestinations: _old, ...mine } = flagsOf(b)
+    return { ...b, system: { ...sys, ...(many ? { destinations: kept } : { destination: kept[0] ?? null }) }, flags: { ...(isObject(b.flags) ? b.flags : {}), [MAP_FLAG]: { ...mine, ...(lost.length ? { lostDestinations: lost } : {}) } } }
+  }
   const props = (p: unknown): unknown => {
     if (!isObject(p)) return p
     let out = p
     const set = (k: string, v: unknown): void => { if (v !== p[k]) out = { ...out, [k]: v } }
     if (Array.isArray(p.relatedPlaces)) set('relatedPlaces', mapSame(p.relatedPlaces, place))
+    if (Array.isArray(p.to)) set('to', mapSame(p.to, sceneId))
     if (Array.isArray(p.note)) set('note', mapSame(p.note, noteId))
     else if (typeof p.note === 'string') set('note', noteId(p.note))
     return out
@@ -117,6 +151,7 @@ export function retarget(block: Doc, fn: Key): Doc {
     const f = flagsOf(s)
     if (Array.isArray(f.relatedPlaces)) { const n = mapSame(f.relatedPlaces, place); if (n !== f.relatedPlaces) out = { ...out, flags: { ...(isObject(out.flags) ? out.flags : {}), [MAP_FLAG]: { ...f, relatedPlaces: n } } } }
     if (Array.isArray(s.notes)) { const n = mapSame(s.notes, (p) => (isObject(p) && typeof p.entryId === 'string' && p.entryId ? (() => { const e = noteId(p.entryId); return e === p.entryId ? p : { ...p, entryId: e } })() : p)); if (n !== s.notes) out = { ...out, notes: n } }
+    if (Array.isArray(s.regions)) { const n = mapSame(s.regions, (r) => { if (!isObject(r) || !Array.isArray(r.behaviors)) return r; const b = mapSame(r.behaviors, behavior); return b === r.behaviors ? r : { ...r, behaviors: b } }); if (n !== s.regions) out = { ...out, regions: n } }
     return out
   })
   const sources = list(block.sources).map((s) => {

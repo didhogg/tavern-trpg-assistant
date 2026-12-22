@@ -48,6 +48,14 @@ function foldersUnder(view: MapView, atlas: string): Set<string> {
   return new Set(sceneFolders(view).filter((f) => atlasOfFolder(view, f._id) === atlas).map((f) => f._id))
 }
 
+/** 这些图用到的场景文件夹，连同一路往上的上级（多级分组整条带走），原来的先后不变。 */
+export function foldersUsed(folders: readonly Record<string, unknown>[], used: Iterable<unknown>): Record<string, unknown>[] {
+  const byId = new Map(folders.filter((f) => f.type === 'Scene').map((f) => [idOf(f), f]))
+  const keep = new Set<string>()
+  for (const id of used) for (let cur: unknown = id; typeof cur === 'string' && byId.has(cur) && !keep.has(cur); cur = byId.get(cur)!.folder) keep.add(cur)
+  return folders.filter((f) => keep.has(idOf(f) ?? ''))
+}
+
 /** 加一个文件夹（已洗过）。编号重复 = 报错。 */
 export function addFolder(raw: unknown, folder: Record<string, unknown>): Record<string, unknown> {
   const { block } = mapBlockOf(raw)

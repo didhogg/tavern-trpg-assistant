@@ -5,10 +5,10 @@
 //   默认落点 =「按包里原来的地图集」（5B0，设计 §3）：每个原集在本战役新建一个同名集，重名「名（2）」，绝不并进已有的集；选已有集 / 新建一个集时全部放进去、父子关系保留。
 //   embedded = 嵌在统一导入预览里（和散文件同一次确认、同一个事务）：这里只管勾选、落点和检查结果，把选择交给外层；确认按钮由外层给。
 import { computed, ref, watch } from 'vue'
-import { atlasesOf, scenesIn } from '../../core/map/atlas'
+import { atlasesOf, atlasOfScene, scenesIn } from '../../core/map/atlas'
 import { sourceKeyOf } from '../../core/map/library/save'
 import type { CopyCheck } from '../../core/map/library/campaign-copy'
-import { parentOf, type SceneData } from '../../core/map/data'
+import { parentOf, readMap, type SceneData } from '../../core/map/data'
 import { useMapStore, type MapPackage } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
@@ -37,12 +37,13 @@ const busy = ref(false)
 const failure = ref('')
 
 const scenes = computed(() => props.pkg.items.map((i) => i.docs.scene as unknown as SceneData))
-const folders = computed(() => (Array.isArray(props.pkg.block.folders) ? (props.pkg.block.folders as Array<{ _id: string; name: string; type?: string }>).filter((f) => f.type === 'Scene') : []))
+const pkgView = computed(() => readMap(props.pkg.block).view)
+const folders = computed(() => atlasesOf(pkgView.value))
 const space = computed<MapSpace>(() => {
   const by = new Map<string, SceneData[]>()
   for (const f of folders.value) by.set(f._id, [])
   by.set(LOOSE_ID, [])
-  for (const s of scenes.value) (by.get(String(s.folder)) ?? by.get(LOOSE_ID)!).push(s)
+  for (const s of scenes.value) (by.get(atlasOfScene(pkgView.value, s) ?? '') ?? by.get(LOOSE_ID)!).push(s)
   return { kind: 'package', atlases: folders.value.map((f) => ({ id: f._id, name: f.name })), scenes: by, all: scenes.value, order: 'name', catalogOf: (id) => { const it = props.pkg.items.find((x) => x.id === id); return it ? map.docsContent(id, it.docs) : null } }
 })
 const selected = ref<Set<string>>(new Set(props.recover ? [] : scenes.value.map((s) => s._id)))
@@ -73,7 +74,7 @@ watch(selected, (ids) => {
   if (!ids.size || props.recover) { check.value = null; return }
   void map.checkPackage(props.pkg, [...ids]).then((c) => { if (n === seq) check.value = c }).catch((e: unknown) => console.warn('[trpg-assistant] 地图包检查没算出来', e))
 }, { immediate: true, deep: true })
-const atlasNameOf = (s: SceneData): string => folders.value.find((f) => f._id === s.folder)?.name ?? ''
+const atlasNameOf = (s: SceneData): string => folders.value.find((f) => f._id === atlasOfScene(pkgView.value, s))?.name ?? ''
 /** 按原来的地图集放入时，本战役已有同名集的：会新建「名（2）」。 */
 const sameAtlas = computed(() => {
   if (atlasChoice.value !== ORIGINAL) return [] as string[]

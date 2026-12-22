@@ -4,8 +4,8 @@
 //   只读：不走读档（不写自动存档、不换当前数据）；取消 0 写入；失败整批退回、原地红字、再点 = 重试（只产生一份）；成功 6 秒提示条带 [撤销]（整批一步）。
 //   窄屏（容器宽 < 520）：检查结果折成一行，按钮吸底；点存档整页换到态 B（本来就是一窗下钻）。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { atlasesOf, scenesIn } from '../../core/map/atlas'
-import type { SceneData } from '../../core/map/data'
+import { atlasesOf, atlasOfScene, scenesIn } from '../../core/map/atlas'
+import { readMap, type SceneData } from '../../core/map/data'
 import { alreadyHere, hasAnyPick, type CopyCheck, type PickCampaign, type PickGroups, type PickSave, type SourceMaps } from '../../core/map/library/campaign-copy'
 import { sourceKeyOf } from '../../core/map/library/save'
 import type { MapRef } from '../../core/map/overlay'
@@ -76,12 +76,13 @@ const sourceShort = computed(() => (chosen.value ? `${chosen.value.campaign.name
 const search = ref('')
 const selected = ref<Set<string>>(new Set())
 const scenes = computed(() => (source.value ? source.value.items.map((i) => i.docs.scene as unknown as SceneData) : []))
-const folders = computed(() => (source.value && Array.isArray(source.value.block.folders) ? (source.value.block.folders as Array<{ _id: string; name: string; type?: string }>).filter((f) => f.type === 'Scene') : []))
+const fromView = computed(() => readMap(source.value?.block).view)
+const folders = computed(() => atlasesOf(fromView.value))
 const space = computed<MapSpace>(() => {
   const by = new Map<string, SceneData[]>()
   for (const f of folders.value) by.set(f._id, [])
   by.set(LOOSE_ID, [])
-  for (const s of scenes.value) (by.get(String((s as { folder?: unknown }).folder)) ?? by.get(LOOSE_ID)!).push(s)
+  for (const s of scenes.value) (by.get(atlasOfScene(fromView.value, s) ?? '') ?? by.get(LOOSE_ID)!).push(s)
   const sv = source.value
   return { kind: 'package', atlases: folders.value.map((f) => ({ id: f._id, name: f.name })), scenes: by, all: scenes.value, order: 'name', catalogOf: (id) => { const it = sv?.items.find((x) => x.id === id); return it && sv ? map.docsContent(`xc:${sv.saveId}:${id}`, it.docs) : null } }
 })
@@ -94,7 +95,7 @@ const atlasChoice = ref<string>(NEW)
 const newAtlasName = ref('')
 const parentChoice = ref(TOP)
 const touchedTarget = ref(false)
-const sourceAtlas = computed(() => { const names = new Set(scenes.value.filter((s) => selected.value.has(s._id)).map((s) => folders.value.find((f) => f._id === (s as { folder?: unknown }).folder)?.name ?? '')); return names.size === 1 ? [...names][0]! : '' })
+const sourceAtlas = computed(() => { const names = new Set(scenes.value.filter((s) => selected.value.has(s._id)).map((s) => folders.value.find((f) => f._id === atlasOfScene(fromView.value, s))?.name ?? '')); return names.size === 1 ? [...names][0]! : '' })
 const defaultName = computed(() => (sourceAtlas.value || chosen.value?.campaign.name || '其他战役的地图').slice(0, NAME_MAX))
 const sameNamed = computed(() => atlasesOf(map.mapView).find((a) => a.name === defaultName.value)?._id ?? null)
 const chosenAtlas = computed(() => touchedTarget.value ? atlasChoice.value : count.value > 1 ? sameNamed.value ?? NEW : map.atlasId ?? sameNamed.value ?? NEW)

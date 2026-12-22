@@ -4,6 +4,7 @@
 //     · rekeyRefs —— 把存档里所有「写着要素键」的地方（手动关联 relatedPlaces、笔记正文 {@area 字|键}、队伍位置 at）一起换成新键，整串相等才换；
 //     · inversePairs —— 撤销用（新→旧）。
 //   不碰界面和存储；写入走 stores/map.ts 的 commitMany（一次提交、一步撤销，撤销连同引用一起换回去）。
+import { MAP_FLAG } from './data'
 import { REL_FIELDS } from './relations'
 
 export type KeyPair = [from: string, to: string]
@@ -28,12 +29,15 @@ export function uniqueIds(wanted: readonly string[], taken: ReadonlySet<string>,
 }
 
 const AREA_TAG = /\{@area ([^|}]*)\|([^|}]+)\}/g
+/** 传送区的目标（官方区块编号）：写全的 Scene.<场景>.Region.<区块>，或相对的 ...<场景>.Region.<区块>；指本场景的 ..<区块> 不用换。 */
+export const REGION_UUID = /^(Scene\.|\.\.\.)([^.]+)(\.Region\..+)$/
 /** 不进的键：几何坐标很大、里面没有要素键。 */
 const SKIP = new Set(['coordinates', 'geometry'])
 
 /**
  * 把地图块里所有写着「旧要素键」的地方换成新键（整串相等才换，前缀相同的别的键不动）：
- *   relatedPlaces[]（要素 / 场景 / 来源修改里的手动关联）、笔记正文里的 {@area 显示字|要素键}、队伍位置 positions[].at。
+ *   relatedPlaces[]（要素 / 场景 / 来源修改里的手动关联）、笔记正文里的 {@area 显示字|要素键}、队伍位置 positions[].at；
+ *   键是「scene:<场景>」时还有要素的 properties.to（通往哪张图）和传送区的 destination / destinations。
  * 没有任何一处变化时原样交回同一个对象（调用方用 === 判断有没有动）。
  */
 export function rekeyRefs<T>(raw: T, pairs: ReadonlyArray<KeyPair>): T {
@@ -50,16 +54,35 @@ export function rekeyLayerRefs<T>(raw: T, layers: ReadonlyMap<string, string>): 
   return rekeyBy(raw, (k) => { const i = k.indexOf('/'); const to = i > 0 ? layers.get(k.slice(0, i)) : undefined; return to ? `${to}${k.slice(i)}` : undefined })
 }
 
+/** 官方文档编号（16 位随机字母数字）：整串相等不会是碰巧。 */
+const DOC_ID = /^[A-Za-z0-9]{16}$/
+/**
+ * 场景文档里别的软件或模块自己写的「去哪张图」（记在各种 flags 里，字段名各家不同）：不认字段名，整串等于这一批某张图旧编号的就换成新编号。
+ * 插件自己的 flags 不碰（来源身份、作者图身份记的就是旧编号，上级另有专门的换法）。
+ */
+export function rekeySceneIds<T>(scene: T, ids: ReadonlyMap<string, string>): T {
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return DOC_ID.test(v) ? ids.get(v) ?? v : v
+    if (!v || typeof v !== 'object') return v
+    const entries = Object.entries(v as Row).map(([k, x]) => [k, k === MAP_FLAG ? x : walk(x), x] as const)
+    if (entries.every(([, n, x]) => n === x)) return v
+    return Array.isArray(v) ? entries.map(([, n]) => n) : Object.fromEntries(entries.map(([k, n]) => [k, n]))
+  }
+  return ids.size ? walk(scene) as T : scene
+}
+
 /** 共用的遍历：fn(旧键) = 新键，不管的返回 undefined。 */
 function rekeyBy<T>(raw: T, fn: (key: string) => string | undefined): T {
   const re = (k: string): string => fn(k) ?? k
   const str = (s: string): string => (s.includes('{@area ') ? s.replace(AREA_TAG, (all, text: string, key: string) => { const n = fn(key); return n === undefined ? all : `{@area ${text}|${n}}` }) : s)
-  const walk = (v: unknown, key?: string): unknown => {
-    if (typeof v === 'string') return str(v)
+  const scene = (id: string): string => { const n = fn(`scene:${id}`); return n?.startsWith('scene:') ? n.slice(6) : id }
+  const region = (s: string): string => { const m = REGION_UUID.exec(s); return m ? `${m[1]}${scene(m[2]!)}${m[3]}` : s }
+  const walk = (v: unknown, key?: string, up?: string): unknown => {
+    if (typeof v === 'string') return key === 'destination' ? region(v) : str(v)
     if (Array.isArray(v)) {
       let out: unknown[] | null = null
       v.forEach((x, i) => {
-        const n = key === REL_FIELDS.places && typeof x === 'string' ? re(x) : walk(x)
+        const n = typeof x !== 'string' ? walk(x) : key === REL_FIELDS.places ? re(x) : key === 'to' && up === 'properties' ? scene(x) : key === 'destinations' ? region(x) : walk(x)
         if (n !== x) { out ??= v.slice(); out[i] = n }
       })
       return out ?? v
@@ -68,7 +91,7 @@ function rekeyBy<T>(raw: T, fn: (key: string) => string | undefined): T {
       let out: Row | null = null
       for (const [k, x] of Object.entries(v)) {
         if (SKIP.has(k)) continue
-        const n = walk(x, k)
+        const n = walk(x, k, key)
         if (n !== x) { out ??= { ...v }; out[k] = n }
       }
       return out ?? v

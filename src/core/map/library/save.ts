@@ -5,6 +5,7 @@
 import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
+import { rekeyRefs, rekeySceneIds, type KeyPair } from '../feature-keys'
 import { clonePlain, instantiateDocs } from './docs'
 import { uniqueName } from './place'
 
@@ -18,7 +19,7 @@ export function sourceKeyOf(scene: Doc): string | null {
 }
 
 /** 书架上一张图现在（最新一份）的样子，查重和更新时保持摆放用。 */
-export interface ShelfEntry { map: string; name: string; atlas: string | null; parent: string | null; sort: unknown; updatedAt: number; sourceKey: string | null }
+export interface ShelfEntry { map: string; name: string; atlas: string | null; /** 在集里的哪个文件夹（不给 = 直接在集下）。 */ folder?: string; parent: string | null; sort: unknown; updatedAt: number; sourceKey: string | null }
 export interface SaveCandidate { map: string; name: string; updatedAt: number; reason: 'source' | 'name' }
 
 /** 这张图在目标地图集里能更新哪些书架图：同来源的排前面（任何集里都算），再是目标集里同名的。按更新时间新的在前。 */
@@ -62,16 +63,19 @@ export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], 
   const inBatch = new Map<string, Set<string>>()
   const key = (a: string | null, p: string | null): string => `${a ?? ''}|${p ?? ''}`
   const namesAt = (a: string | null, p: string | null, self: string): Set<string> => new Set([...shelf.filter((e) => e.map !== self && key(e.atlas, e.parent) === key(a, p)).map((e) => e.name.trim()), ...(inBatch.get(key(a, p)) ?? [])])
+  // 图和图之间的入口、传送点、关联：这一批里的跟着换成书架编号
+  const pairs: KeyPair[] = [...baseOf].map(([a, b]) => [`scene:${a}`, `scene:${b}`])
   return chosen.map((r) => {
     const atlas = typeof atlasOf === 'function' ? atlasOf(r.scene) : atlasOf // 给函数 = 每张图各自的地图集（按包里原来的地图集放入）
     const it = by.get(r.scene)!
     const map = baseOf.get(r.scene)!
-    const docs = instantiateDocs(clonePlain(it.docs) as BaseDocs, newId, { sceneId: map })
+    const copy = rekeyRefs(instantiateDocs(clonePlain(it.docs) as BaseDocs, newId, { sceneId: map }), pairs)
+    const docs = { ...copy, scene: rekeySceneIds(copy.scene, baseOf) }
     const { parent: _old, ...pf } = flagsOf(docs.scene)
     const flags = isObject(docs.scene.flags) ? docs.scene.flags : {}
     if (r.decision.kind === 'update') {
       const was = shelf.find((e) => e.map === map)
-      const scene = { ...docs.scene, ...(was ? { name: was.name, folder: was.atlas, sort: was.sort } : {}), flags: { ...flags, [MAP_FLAG]: { ...pf, ...(was?.parent ? { parent: was.parent } : {}) } } }
+      const scene = { ...docs.scene, ...(was ? { name: was.name, folder: was.folder ?? was.atlas, sort: was.sort } : {}), flags: { ...flags, [MAP_FLAG]: { ...pf, ...(was?.parent ? { parent: was.parent } : {}) } } }
       return { map, kind: 'update' as const, from: r.scene, docs: { ...docs, scene } }
     }
     const oldParent = flagsOf(it.docs.scene).parent

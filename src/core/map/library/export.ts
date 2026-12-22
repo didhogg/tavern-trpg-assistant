@@ -1,6 +1,7 @@
 // 统一地图导出（P8-L1，设计稿 §8.5.3）：从哪点导出范围就是哪；每张图可单独设包含内容（地图库原图 / 笔记与参考图 / 局面状态）。
 //   输出仍是 .trpgsave 外壳（format: 'trpg-map'，transfer.ts 的 packMaps），保留地图集与父子层级：
 //   跳过了中间那层，导出的下级自动挂到最近一个被导出的上级（没有 = 顶层），不变成孤儿图。
+import { foldersUsed } from '../atlas'
 import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
 import { refsOf, splitMap, patchesOf, type BaseDocs, type BaseLookup, type Doc, type MapPatch } from '../overlay'
@@ -80,8 +81,7 @@ export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup
     docs = { ...docs, scene: withParent(docs.scene, ancestor(docs.scene)) }
     block = installDocs(block, docs)
   }
-  const folders = new Set(list(block, 'scenes').map((s) => s.folder))
-  block.folders = [...new Map([...list(block, 'folders'), ...list(b, 'folders').filter((f) => folders.has(uid(f)))].map((f) => [uid(f), f])).values()]
+  block.folders = [...new Map([...list(block, 'folders'), ...foldersUsed(list(b, 'folders'), list(block, 'scenes').map((s) => s.folder))].map((f) => [uid(f), f])).values()]
   const withState = new Set(picks.filter((p) => p.state).map((p) => p.id))
   if (withState.size) {
     block.positions = list(b, 'positions').filter((x) => withState.has(String(x.scene)))
