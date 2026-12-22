@@ -137,7 +137,7 @@ describe('R1-5 来源笔记 origin 不扩大导出页范围', () => {
   it('Scene.journalEntryPage 明确只挂 P，来源笔记 origin 指向导出图层：docsOfMap 与 sliceForExport 都只带 P', () => {
     const b: Doc = {
       folders: [{ _id: 'F1', name: '集', type: 'Scene', sort: 1 }],
-      scenes: [{ _id: 'S', name: '图', folder: 'F1', journal: 'N', journalEntryPage: 'P', flags: { [F]: {} } }],
+      scenes: [{ _id: 'S', name: '图', folder: 'F1', journal: 'N', journalEntryPage: 'P', flags: { [F]: {} } }, { _id: 'S2', name: '同集没导的图', folder: 'F1', flags: { [F]: {} } }], // 整个地图集一起导时带整篇（规划 §4.11）
       layers: [{ id: 'L', scene: 'S', name: 'l', data: { features: [] } }],
       journal: [note('N', [page('P', '甲页'), page('Q', '乙页')], { origin: JSON.stringify(['L', 'f1']) })],
       sources: [],

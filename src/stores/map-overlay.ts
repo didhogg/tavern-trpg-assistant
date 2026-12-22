@@ -62,7 +62,9 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     for (const it of items) {
       const docs = lib.lookup(it.version)
       if (!docs) throw new TrpgError('E_NOT_FOUND', '地图库里找不到这个版本')
-      picked.push({ map: it.map, version: it.version, docs })
+      // 书架上挪过集 / 分组的，按现在放的位置算
+      const at = patchesOf(lib.work!.map)[it.map]?.scene?.folder
+      picked.push({ map: it.map, version: it.version, docs: typeof at === 'string' ? { ...docs, scene: { ...docs.scene, folder: at } } : docs })
     }
     return addCopies(picked, target, lib.work!.map)
   }

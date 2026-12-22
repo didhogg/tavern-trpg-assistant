@@ -52,9 +52,10 @@ export interface SaveEntry { map: string; kind: 'new' | 'update'; from: string; 
 /**
  * 按选定的做法生成要写的内容。新增：整份换新编号放进目标集，批里的父子关系换成新书架编号（上级没存 = 放集顶层），同级同名自动「名（2）」；
  * 更新：整份换新编号、场景编号用被更新那张的，摆放（所属集、上级、排序）和书架里的名字保持书架现在的样子，只换内容。
+ * folderOf = 每张新增的图放在集里的哪个分组（不给 / 没有 = 直接在集下）。
  * newId 可以给确定的序列（删存档前留库：重试时同一批内容得到同一批编号，库里不会多出重复的）。
  */
-export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], shelf: readonly ShelfEntry[], atlasOf: string | ((scene: string) => string), newId: () => string): SaveEntry[] {
+export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], shelf: readonly ShelfEntry[], atlasOf: string | ((scene: string) => string), newId: () => string, folderOf?: (scene: string) => string | undefined): SaveEntry[] {
   const by = new Map(items.map((i) => [i.scene, i]))
   const chosen = rows.filter((r) => r.decision.kind !== 'skip' && by.has(r.scene))
   // 战役图编号 → 它在书架上的编号（更新 = 被更新那张，新增 = 新编号），批里的子图靠它找上级
@@ -82,9 +83,32 @@ export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], 
     const parent = typeof oldParent === 'string' && baseOf.has(oldParent) ? baseOf.get(oldParent)! : null
     const name = uniqueName(((r.decision.kind === 'new' ? r.decision.name : undefined) ?? String(docs.scene.name ?? '')).trim() || '新地图', namesAt(atlas, parent, map))
     inBatch.set(key(atlas, parent), (inBatch.get(key(atlas, parent)) ?? new Set<string>()).add(name))
-    const scene = { ...docs.scene, name, folder: atlas, flags: { ...flags, [MAP_FLAG]: { ...pf, ...(parent ? { parent } : {}) } } }
+    const scene = { ...docs.scene, name, folder: folderOf?.(r.scene) ?? atlas, flags: { ...flags, [MAP_FLAG]: { ...pf, ...(parent ? { parent } : {}) } } }
     return { map, kind: 'new' as const, from: r.scene, docs: { ...docs, scene } }
   })
+}
+
+/**
+ * 分组跟着存（规划 §4.11）：这几张图原来在地图集里的哪一级文件夹，书架的目标集里照样有一级；集里同一级已有同名的就沿用，不重复建。
+ * scenes = 要新增的图（带原来的 folder）；from = 原来的场景文件夹；shelf = 书架现有的场景文件夹。最顶层那个是地图集，由 atlasOf 定。
+ */
+export function planGroups(scenes: ReadonlyArray<{ scene: string; folder: unknown }>, from: readonly Doc[], atlasOf: (scene: string) => string, shelf: ReadonlyArray<{ _id: string; name: string; folder?: string | null }>, newId: () => string): { folders: Doc[]; of: Map<string, string> } {
+  const byId = new Map(from.filter((f) => f.type === 'Scene').map((f) => [String(f._id ?? ''), f]))
+  const made = new Map<string, string>(), folders: Doc[] = [], of = new Map<string, string>()
+  for (const s of scenes) {
+    const chain: Doc[] = []
+    for (let f = byId.get(String(s.folder ?? '')); f && typeof f.folder === 'string' && byId.has(f.folder) && !chain.includes(f); f = byId.get(f.folder)) chain.unshift(f)
+    let up = atlasOf(s.scene)
+    for (const f of chain) {
+      const key = `${up}|${String(f._id)}`, name = String(f.name ?? '').trim()
+      let id = made.get(key) ?? shelf.find((x) => (x.folder ?? null) === up && x.name.trim() === name)?._id
+      if (!id) { id = newId(); folders.push({ ...clonePlain(f), _id: id, folder: up }) }
+      made.set(key, id)
+      up = id
+    }
+    if (chain.length) of.set(s.scene, up)
+  }
+  return { folders, of }
 }
 
 /** 确定的编号序列（官方 16 位字母数字格式）：同一个种子 + 同样的调用顺序 = 同样的编号，重试时同一批内容得到同一批编号，库里不会多出重复的。 */

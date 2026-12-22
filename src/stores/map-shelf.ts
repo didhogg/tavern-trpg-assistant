@@ -54,6 +54,13 @@ export function useMapShelf(deps: MapShelfDeps) {
     await writeShelf((m) => addFolder(m, folder))
     return _id
   }
+  /** 地图集里的分组（子文件夹）：存到地图库时照原来的样子建；没存成就撤掉。 */
+  async function shelfAddFolders(folders: readonly Doc[]): Promise<void> {
+    const clean: Record<string, unknown>[] = []
+    for (const f of folders) clean.push(await deps.kernelFolder({ kind: 'clean', data: f }))
+    await writeShelf((m) => clean.reduce((acc, f) => addFolder(acc, f), m))
+  }
+  const shelfDropFolders = (ids: readonly string[]): Promise<void> => writeShelf((m) => ({ ...m, folders: (m.folders as Doc[]).filter((f) => !ids.includes(String(f._id))) }))
   async function shelfEditAtlas(id: string, change: { name?: string; description?: string }): Promise<void> {
     const before = shelfView.value.folders.find((f) => f._id === id)
     if (!before) throw new Error('找不到这个地图集')
@@ -166,5 +173,5 @@ export function useMapShelf(deps: MapShelfDeps) {
     await shelfOrder(order)
     return true
   }
-  return { shelfPlaceScene, shelfStepScene, shelfPlaceAtlas, shelfStepAtlas, shelfAtlasesManual, shelfMoveToNewAtlas, shelfEdit, shelfOrder, shelfView, shelfAtlases, shelfAtlasOf, shelfCreateAtlas, shelfEditAtlas, shelfMove, shelfRemoveAtlas }
+  return { shelfAddFolders, shelfDropFolders, shelfPlaceScene, shelfStepScene, shelfPlaceAtlas, shelfStepAtlas, shelfAtlasesManual, shelfMoveToNewAtlas, shelfEdit, shelfOrder, shelfView, shelfAtlases, shelfAtlasOf, shelfCreateAtlas, shelfEditAtlas, shelfMove, shelfRemoveAtlas }
 }

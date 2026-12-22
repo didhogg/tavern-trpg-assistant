@@ -3,8 +3,8 @@ import { computed } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { sliceForExport } from '../../src/core/map/library/export'
-import { docsOfMap } from '../../src/core/map/library/docs'
-import { buildSave } from '../../src/core/map/library/save'
+import { docsOfMap, docsOfMaps } from '../../src/core/map/library/docs'
+import { buildSave, planGroups } from '../../src/core/map/library/save'
 import type { Lineage } from '../../src/core/map/lineage'
 import { useMapOverlay } from '../../src/stores/map-overlay'
 import { factsDiff, mapFacts } from '../helpers/map-facts'
@@ -81,5 +81,22 @@ describe('导出再导回', () => {
     expect(a!.docs.layers[0]!.data).toMatchObject({ features: [{ properties: { to: [b!.map] } }] })
     expect(JSON.stringify(a!.docs.scene.regions)).toContain(`Scene.${b!.map}.Region.`)
     expect(JSON.stringify(a!.docs.scene.tiles)).toContain(b!.map)
+  })
+  it('图钉只指一页：整个地图集一起导出、导回带整篇；只导其中一张照旧只带那一页', () => {
+    const src = block(), pages = ['p1', 'p2', 'p3'].map((p) => ({ _id: id(p), name: p }))
+    src.journal = [{ _id: id('note1'), name: '地牢指南', pages }]
+    ;(src.scenes as Doc[])[0]!.notes = [{ _id: id('pin1'), entryId: id('note1'), pageId: id('p2') }]
+    const pagesOf = (b: unknown): unknown[] => (b as { journal: Array<{ pages: Doc[] }> }).journal[0]!.pages.map((p) => p.name)
+    const whole = sliceForExport(src, [A, B, C].map(pick), () => undefined, LIN).block
+    expect(pagesOf(whole)).toEqual(['p1', 'p2', 'p3'])
+    expect(pagesOf({ journal: docsOfMaps(whole, [A, B, C]).get(A)!.notes })).toEqual(['p1', 'p2', 'p3'])
+    expect(pagesOf(sliceForExport(src, [pick(A)], () => undefined, LIN).block)).toEqual(['p2'])
+  })
+  it('存到地图库：章节分组在书架的目标集里照样建一份；书架同一级已有同名分组就沿用', () => {
+    const src = block(), at = (src.scenes as Doc[]).map((s) => ({ scene: String(s._id), folder: s.folder }))
+    let n = 0
+    const got = planGroups(at, src.folders as Doc[], () => 'shelfAtlas', [{ _id: 'have2', name: '第二层', folder: 'shelfAtlas' }, { _id: 'other', name: '第一层', folder: 'another' }], () => `g${++n}`)
+    expect(got.folders.map((f) => [f._id, f.name, f.folder])).toEqual([['g1', '第一层', 'shelfAtlas'], ['g2', '东翼', 'g1']])
+    expect([...got.of]).toEqual([[A, 'g2'], [B, 'have2'], [C, 'have2']])
   })
 })

@@ -9,7 +9,7 @@ import LevelOpDialog from './LevelOpDialog.vue'
 import PlaceAtDialog from './PlaceAtDialog.vue'
 import PlayerFromLevelDialog from './PlayerFromLevelDialog.vue'
 import DeleteMapsDialog from './DeleteMapsDialog.vue'
-import type { BaseDocs } from '../../core/map/overlay'
+import type { BaseDocs, Doc } from '../../core/map/overlay'
 import SaveToShelfPage from './SaveToShelfPage.vue'
 import NewAtlasDialog from './NewAtlasDialog.vue'
 
@@ -30,7 +30,7 @@ const DELETE_TITLE: Record<DeleteKind, string> = { 'campaign-map': '删除地图
 export const openDelete = (kind: DeleteKind, id: string, name: string): void => useModalStore().open({ key: `map-delete-${kind}`, title: `${DELETE_TITLE[kind]} · ${name}`, component: markRaw(DeleteMapsDialog), props: { kind, id }, variant: 'dialog', width: 460, height: 460 })
 
 /** 存到地图库（D12）：单张 / 多张 / 整集同一页；整集给 atlasName，新建的书架地图集默认同名。 */
-export interface ShelfImportExtra { originals?: Record<string, string>; stage?: { images: ReadonlyMap<string, Uint8Array> }; fresh?: string[]; draftAtlases?: string[] }
-export const openSaveToShelf = (scenes: string[], title: string, atlasName?: string, fromImport = false, source?: (id: string) => BaseDocs | null, extra: ShelfImportExtra = {}): void => useModalStore().open({ key: 'map-save-shelf', title: `存到地图库 · ${title}`, component: markRaw(SaveToShelfPage), props: { scenes, ...(atlasName ? { atlasName } : {}), ...(fromImport ? { fromImport } : {}), ...(source ? { source } : {}), ...(extra.originals && Object.keys(extra.originals).length ? { originals: extra.originals } : {}), ...(extra.stage ? { stage: extra.stage } : {}), ...(extra.fresh?.length ? { fresh: extra.fresh } : {}), ...(extra.draftAtlases?.length ? { draftAtlases: extra.draftAtlases } : {}) }, variant: 'dialog', width: 560, height: 640 })
+export interface ShelfImportExtra { /** 地图包里的文件夹（分组跟着存）。 */ folders?: Doc[]; originals?: Record<string, string>; stage?: { images: ReadonlyMap<string, Uint8Array> }; fresh?: string[]; draftAtlases?: string[] }
+export const openSaveToShelf = (scenes: string[], title: string, atlasName?: string, fromImport = false, source?: (id: string) => BaseDocs | null, extra: ShelfImportExtra = {}): void => useModalStore().open({ key: 'map-save-shelf', title: `存到地图库 · ${title}`, component: markRaw(SaveToShelfPage), props: { scenes, ...(atlasName ? { atlasName } : {}), ...(fromImport ? { fromImport } : {}), ...(source ? { source } : {}), ...(extra.originals && Object.keys(extra.originals).length ? { originals: extra.originals } : {}), ...(extra.stage ? { stage: extra.stage } : {}), ...(extra.folders ? { folders: extra.folders } : {}), ...(extra.fresh?.length ? { fresh: extra.fresh } : {}), ...(extra.draftAtlases?.length ? { draftAtlases: extra.draftAtlases } : {}) }, variant: 'dialog', width: 560, height: 640 })
 
 export const openNewAtlas = (shelf = false): void => useModalStore().open({ key: 'map-new-atlas', title: '新建地图集', component: markRaw(NewAtlasDialog), props: { shelf }, variant: 'dialog', width: 440, height: 420 })

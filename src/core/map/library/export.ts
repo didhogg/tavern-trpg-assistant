@@ -6,7 +6,7 @@ import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
 import { refsOf, splitMap, patchesOf, type BaseDocs, type BaseLookup, type Doc, type MapPatch } from '../overlay'
 import { snapshotHash } from '../../snapshot-hash'
-import { docsOfMap } from './docs'
+import { docsOfMap, docsOfMaps } from './docs'
 import { readNoteLinks } from '../note-links'
 import { externalize, readFrom, stampFrom, type ExtKind, type From, type Lineage } from '../lineage'
 import { installDocs, list } from './transfer'
@@ -74,8 +74,9 @@ export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup
   const ancestor = (s: Doc): string | null => { let p = parentOf(s); const seen = new Set<string>(); while (p && !chosen.has(p) && !seen.has(p)) { seen.add(p); p = scenes.get(p) ? parentOf(scenes.get(p)!) : null } return p && chosen.has(p) ? p : null }
   const refs = refsOf(b).filter((r) => chosen.has(r.map))
   let block: Doc = { refs }
+  const all = docsOfMaps(b, chosen)
   for (const p of picks) {
-    let docs = docsOfMap(b, p.id)
+    let docs = all.get(p.id)
     if (!docs) throw Error('找不到地图 ' + p.id)
     if (!p.notes) docs = withoutNotes(docs)
     docs = { ...docs, scene: withParent(docs.scene, ancestor(docs.scene)) }

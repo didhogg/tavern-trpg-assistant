@@ -7,9 +7,9 @@ import { TrpgError } from '../core/errors'
 import { DEFAULT_ATLAS_NAME, parentOf, type FolderData, type SceneData } from '../core/map/data'
 import { docId } from '../core/map/ids'
 import { patchesOf, refsOf, type BaseDocs, type Doc } from '../core/map/overlay'
-import { docsOfMap, trimDocs, type PushInclude } from '../core/map/library/docs'
+import { docsOfMaps, trimDocs, type PushInclude } from '../core/map/library/docs'
 import { uniqueName } from '../core/map/library/place'
-import { buildSave, planSave, sourceKeyOf, type SaveEntry, type SaveItem, type SaveRow, type ShelfEntry } from '../core/map/library/save'
+import { buildSave, planGroups, planSave, sourceKeyOf, type SaveEntry, type SaveItem, type SaveRow, type ShelfEntry } from '../core/map/library/save'
 import { buildSavesToShelf, mapsOfSaves, type SaveMaps } from '../core/map/library/save-saves'
 import { checkLocation } from '../core/map/sources/records'
 import type { SourceLocation } from '../core/map/sources/types'
@@ -22,6 +22,11 @@ export interface ShelfSaveDeps {
   /** 书架上这张图在哪个地图集（在子文件夹里的也算到最顶层）。 */
   shelfAtlasOf: (map: string) => string | null
   shelfAtlases: () => FolderData[]
+  /** 书架上的全部场景文件夹（地图集和集里的分组）。 */
+  shelfFolders: () => FolderData[]
+  /** 在书架的地图集里建分组；没存成时用 shelfDropFolders 撤掉。 */
+  shelfAddFolders: (folders: Doc[]) => Promise<void>
+  shelfDropFolders: (ids: readonly string[]) => Promise<void>
   shelfCreateAtlas: (name: string) => Promise<string>
   /** 删书架地图集：里面的图挪去 moveTo（null = 挪到未归类）。 */
   shelfRemoveAtlas: (id: string, moveTo: string | null) => Promise<void>
@@ -37,6 +42,16 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
   const lib = useMapLibraryStore()
   const service = () => app.svc().mapLibrary
 
+  const rawBlock = (): Doc => { const r = deps.raw(); return isObject(r) ? r : {} }
+  const foldersIn = (b: Doc): Doc[] => (Array.isArray(b.folders) ? b.folders.filter(isObject) : [])
+  /** 先把用到的分组建在书架上，再写图；写图没成功就把刚建的分组撤掉。 */
+  async function withGroups<T>(folders: Doc[], write: () => Promise<T>): Promise<T> {
+    if (folders.length) await deps.shelfAddFolders(folders)
+    try { return await write() } catch (e) {
+      if (folders.length) await deps.shelfDropFolders(folders.map((f) => String(f._id))).catch((u: unknown) => console.warn('[trpg-assistant] 撤销刚建的书架分组没成功', u))
+      throw e
+    }
+  }
   /** 书架每张图最新一份读进内存（查重、更新要用场景名、来源身份）。 */
   async function loadShelf(): Promise<void> {
     await lib.refreshBases()
@@ -57,8 +72,9 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
   /** D12：这几张战役地图存到书架，每张有哪些可更新的候选、默认怎么存（目标集 = null 时只按来源认候选）。 */
   async function plan(sceneIds: readonly string[], atlas: string | null, include: PushInclude = ALL_INCLUDE, source?: (id: string) => BaseDocs | null): Promise<{ items: SaveItem[]; rows: SaveRow[] }> {
     await loadShelf()
+    const own = source ? null : docsOfMaps(rawBlock(), sceneIds)
     const items = sceneIds.map((id) => {
-      const d = source ? source(id) : docsOfMap(isObject(deps.raw()) ? deps.raw() as Doc : {}, id)
+      const d = own ? own.get(id) : source!(id)
       if (!d) throw new TrpgError('E_NOT_FOUND', `找不到地图：${id}`)
       return { scene: id, docs: trimDocs(d, include) }
     })
@@ -103,27 +119,25 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
     return { of, created }
   }
 
-  /** D12 确认保存：整批原子；全部跳过 = 什么都不写。交回写进去的内容（含新编号 / 被更新的书架图编号）。 */
-  async function apply(items: readonly SaveItem[], rows: readonly SaveRow[], target: SaveTarget): Promise<SaveEntry[]> {
+  /** D12 确认保存：整批原子；全部跳过 = 什么都不写。from = 这些图原来的文件夹（不给 = 当前地图块里的）。交回写进去的内容（含新编号 / 被更新的书架图编号）。 */
+  async function apply(items: readonly SaveItem[], rows: readonly SaveRow[], target: SaveTarget, from: readonly Doc[] = foldersIn(rawBlock())): Promise<SaveEntry[]> {
     if (!rows.some((r) => r.decision.kind !== 'skip')) return []
     await loadShelf()
+    const write = async (atlasOf: (scene: string) => string): Promise<SaveEntry[]> => {
+      const fresh = new Set(rows.filter((r) => r.decision.kind === 'new').map((r) => r.scene))
+      const groups = planGroups(items.filter((i) => fresh.has(i.scene)).map((i) => ({ scene: i.scene, folder: i.docs.scene.folder })), from, atlasOf, deps.shelfFolders(), docId)
+      const entries = buildSave(items, rows, shelfEntries(), atlasOf, docId, (sc) => groups.of.get(sc))
+      await withGroups(groups.folders, () => service().saveBatch(entries.map((e) => ({ map: e.map, docs: e.docs }))))
+      await loadShelf()
+      return entries
+    }
     if ('original' in target) {
       const scenes = rows.filter((r) => r.decision.kind !== 'skip').map((r) => r.scene)
       const got = await resolveOriginal(target.original, scenes, target.except)
-      try {
-        const entries = buildSave(items, rows, shelfEntries(), (sc) => got.of.get(sc) ?? [...got.of.values()][0]!, docId)
-        await service().saveBatch(entries.map((e) => ({ map: e.map, docs: e.docs })))
-        await loadShelf()
-        return entries
-      } catch (e) { for (const id of got.created) await undoAtlas(id); throw e }
+      try { return await write((sc) => got.of.get(sc) ?? [...got.of.values()][0]!) } catch (e) { for (const id of got.created) await undoAtlas(id); throw e }
     }
     const at = await resolveAtlas(target)
-    try {
-      const entries = buildSave(items, rows, shelfEntries(), at.id, docId)
-      await service().saveBatch(entries.map((e) => ({ map: e.map, docs: e.docs })))
-      await loadShelf()
-      return entries
-    } catch (e) { await undoAtlas(at.created); throw e }
+    try { return await write(() => at.id) } catch (e) { await undoAtlas(at.created); throw e }
   }
 
   /** 删战役地图前留库（D13-A 勾选）：同名书架地图集沿用，没有就新建；重复的一律另存，不更新书架里已有的。成功才交回，失败抛错（调用方不得再删）。 */
@@ -150,8 +164,10 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
       }
       // 哪个存档存不进去要说清楚：先逐个存档检查来源地址（带密钥的不能进书架），报错带上存档名
       for (const g of groups) for (const it of g.items) for (const src of it.docs.sources) { const loc = (src as { location?: SourceLocation }).location; if (loc && typeof loc === 'object') { try { checkLocation(loc) } catch (e) { throw new Error(`存档「${g.name}」里的地图「${String(it.docs.scene.name ?? '')}」：${e instanceof Error ? e.message : String(e)}`, { cause: e }) } } }
-      const entries = buildSavesToShelf(groups, (g) => atlasIds.get(g.id)!, shelfEntries())
-      await service().saveBatch(entries.map((e) => ({ map: e.map, docs: e.docs })))
+      const known = [...deps.shelfFolders()] as Array<{ _id: string; name: string; folder?: string | null }>, fresh: Doc[] = []
+      const inGroup = new Map(groups.map((g) => { const p = planGroups(g.items.map((i) => ({ scene: i.scene, folder: i.docs.scene.folder })), g.folders, () => atlasIds.get(g.id)!, known, docId); fresh.push(...p.folders); known.push(...p.folders as never[]); return [g.id, p.of] }))
+      const entries = buildSavesToShelf(groups, (g) => atlasIds.get(g.id)!, shelfEntries(), (g, sc) => inGroup.get(g.id)?.get(sc))
+      await withGroups(fresh, () => service().saveBatch(entries.map((e) => ({ map: e.map, docs: e.docs }))))
       await loadShelf()
       return entries
     } catch (e) { for (const id of created) await undoAtlas(id); throw e }

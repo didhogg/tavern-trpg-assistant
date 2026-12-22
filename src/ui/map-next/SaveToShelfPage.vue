@@ -5,7 +5,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { atlasOfScene } from '../../core/map/atlas'
 import { collectAssetHashes, collectOriginalHashes } from '../../core/files/assets'
-import type { BaseDocs } from '../../core/map/overlay'
+import type { BaseDocs, Doc } from '../../core/map/overlay'
 import type { SaveCandidate, SaveDecision, SaveItem, SaveRow } from '../../core/map/library/save'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
@@ -16,7 +16,7 @@ import SelectField from '../kit/SelectField.vue'
 import { NAME_MAX, NEW_ATLAS } from './new-blank'
 import { READ_ONLY_TIP } from './texts'
 
-const props = defineProps<{ scenes: string[]; /** 整集存时：campaign 地图集名（新建书架地图集默认用它）。 */ atlasName?: string; /** 从「导入到地图库」来：这些图现在在地图库草稿里，页面关掉（存好 / 取消）就从草稿清掉，写入口切回战役。 */ fromImport?: boolean; /** 地图包导入到地图库：这些图不在本战役里，内容从这里取。 */ source?: (id: string) => BaseDocs | null ; /** 这些图原来所在的地图集名（地图包里的集 / 导入草稿里的集）：给了就多一个默认项「按包里原来的地图集」。 */ originals?: Record<string, string>; /** 地图包导入到地图库：确认保存时才把选中的图用到的原件存进资产库（取消 / 没存成不留孤件）。 */ stage?: { images: ReadonlyMap<string, Uint8Array> }; /** 草稿导入时这次新存进资产库的原件：关掉页面时没人用的清掉。 */ fresh?: string[]; /** 草稿导入时这次新建的地图集：关掉页面时一起去掉。 */ draftAtlases?: string[] }>()
+const props = defineProps<{ scenes: string[]; /** 整集存时：campaign 地图集名（新建书架地图集默认用它）。 */ atlasName?: string; /** 从「导入到地图库」来：这些图现在在地图库草稿里，页面关掉（存好 / 取消）就从草稿清掉，写入口切回战役。 */ fromImport?: boolean; /** 地图包导入到地图库：这些图不在本战役里，内容从这里取。 */ source?: (id: string) => BaseDocs | null ; /** 这些图原来所在的地图集名（地图包里的集 / 导入草稿里的集）：给了就多一个默认项「按包里原来的地图集」。 */ originals?: Record<string, string>; /** 地图包导入到地图库：确认保存时才把选中的图用到的原件存进资产库（取消 / 没存成不留孤件）。 */ stage?: { images: ReadonlyMap<string, Uint8Array> }; /** 草稿导入时这次新存进资产库的原件：关掉页面时没人用的清掉。 */ fresh?: string[]; /** 草稿导入时这次新建的地图集：关掉页面时一起去掉。 */ draftAtlases?: string[]; /** 地图包里的文件夹：分组跟着存。 */ folders?: Doc[] }>()
 const map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()
@@ -96,7 +96,7 @@ async function go(): Promise<void> {
         const need = collectOriginalHashes(docs, collectAssetHashes(docs))
         await map.storeImages(new Map([...props.stage.images].filter(([h]) => need.has(h))), stored) // 写到一半失败，已经存好的也在 stored 里
       }
-      out = await map.shelfSave.apply(items.value, rows.value, target)
+      out = await map.shelfSave.apply(items.value, rows.value, target, props.folders)
     } catch (e) { await map.discardFresh(stored); throw e }
     if (!out.length) await map.discardFresh(stored)
     const upd = out.filter((e) => e.kind === 'update').length

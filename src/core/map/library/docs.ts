@@ -2,7 +2,8 @@
 //   场景本身；scene = 这张图的图层（含要素）；笔记 = 这张图上挂着的（要素属性 note、场景 journal）+ 来源笔记 origin 指向这张图的图层；
 //   笔记文件夹 = 这些笔记所在的文件夹和它们的上级。挂接关系本来就记在要素 / 场景身上，所以挂到别的图上 = 那张图的修正，各分支互不串。
 import { isObject } from '../../saves/state'
-import { MAP_FLAG } from '../data'
+import { MAP_FLAG, readMap } from '../data'
+import { atlasOfScene } from '../atlas'
 import type { BaseDocs, Doc } from '../overlay'
 import { rewrite } from '../level-move'
 import { layerPrefix, layerSceneResolver } from '../layer-scene'
@@ -39,8 +40,21 @@ export function sliceNote(n: Doc, hold: Hold): Doc | null {
   return pages.length ? { ...n, pages } : null
 }
 
-/** 地图块里一张图的全部条目（原样对象，不复制）。找不到这张图 = null。笔记按这张图挂接的范围裁定：指定页只带那几页。 */
-export function docsOfMap(block: Doc, sceneId: string): BaseDocs | null {
+/**
+ * 一批图各自的全部条目：一个地图集的图全在这批里 = 用到的笔记带整篇；只有一部分在 = 照旧只带用到的那几页（规划 §4.11）。
+ * 导出、导回、存到地图库都走这里，同一篇笔记不会带出去是整篇、放回来又被裁。
+ */
+export function docsOfMaps(block: Doc, ids: Iterable<string>): Map<string, BaseDocs> {
+  const chosen = new Set(ids), view = readMap(block).view
+  const partial = new Set(view.scenes.filter((s) => !chosen.has(s._id)).map((s) => atlasOfScene(view, s)))
+  const atlas = new Map(view.scenes.map((s) => [s._id, atlasOfScene(view, s)]))
+  const out = new Map<string, BaseDocs>()
+  for (const id of chosen) { const at = atlas.get(id); const d = docsOfMap(block, id, !!at && !partial.has(at)); if (d) out.set(id, d) }
+  return out
+}
+
+/** 地图块里一张图的全部条目（原样对象，不复制）。找不到这张图 = null。笔记按这张图挂接的范围裁定：指定页只带那几页；whole = 用到的都带整篇。 */
+export function docsOfMap(block: Doc, sceneId: string, whole = false): BaseDocs | null {
   const scene = list(block, 'scenes').find((s) => idOf(s) === sceneId)
   if (!scene) return null
   const layers = list(block, 'layers').filter((l) => l.scene === sceneId)
@@ -65,7 +79,7 @@ export function docsOfMap(block: Doc, sceneId: string): BaseDocs | null {
     // 来源笔记（origin 指向这张图的图层）没有任何明确挂接时随图整篇走；已有明确挂接（主笔记槽 / 指定页 / 图钉 / 扩展挂接）就按挂接的范围，origin 不自动扩大
     const hold: Hold | undefined = holds.get(id) ?? (layerIds.has(originLayer(n) ?? '') ? 'whole' : undefined)
     const cut = hold ? sliceNote(byId.get(id) ?? n, hold) : null
-    if (cut) notes.push(cut)
+    if (cut) notes.push(whole ? n : cut)
   }
   const kept = new Set(notes.map(idOf))
   const folders = list(block, 'folders').filter((f) => f.type === 'JournalEntry')
