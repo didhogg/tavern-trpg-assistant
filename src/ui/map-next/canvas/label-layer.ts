@@ -5,7 +5,7 @@ import type { DrawItems } from '../../../core/map/layer-draw'
 import { iconHitRadius, iconPxOf } from '../../../core/map/point-icon'
 import type { LabelMode } from '../label-mode'
 import { POINT_PX, pointScale } from '../vector'
-import { domLayer, Z, type Screen, type Stage } from './stage'
+import { paintLayer, Z, type Screen, type Stage } from './stage'
 
 export interface LabelOpts {
   mode: () => LabelMode
@@ -24,15 +24,8 @@ const FONT = { point: `12px ${SANS}`, region: `600 14px ${SERIF}`, line: `italic
 const MAX_CANDS = 1500
 
 export function labelLayer(stage: Stage, o: LabelOpts): { refresh(): void; destroy(): void } {
-  const cv = document.createElement('canvas'), ctx = cv.getContext('2d')!
-  cv.className = 'mn-labels'
-  cv.style.cssText = 'left:0;top:0;pointer-events:none'
-  const layer = domLayer(cv, Z.labels, draw)
-  function draw(s: Screen): void {
-    const dpr = window.devicePixelRatio || 1, cw = Math.round(s.w * dpr), ch = Math.round(s.h * dpr)
-    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; cv.style.width = `${s.w}px`; cv.style.height = `${s.h}px` }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, s.w, s.h)
+  const layer = paintLayer('mn-labels', Z.labels, draw)
+  function draw(ctx: CanvasRenderingContext2D, s: Screen): void {
     const items = o.items(), sel = o.selected(), hov = o.hover(), mode = o.mode()
     if (mode === 'off') { o.onDraw([]); return }
     const view = { minX: -20, minY: -20, maxX: s.w + 20, maxY: s.h + 20 }

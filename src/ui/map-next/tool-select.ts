@@ -97,7 +97,6 @@ const inRings = (p: Pt, rings: ReadonlyArray<ReadonlyArray<readonly [number, num
 }
 const areaOf = (r: ReadonlyArray<readonly [number, number]>): number => { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += (r[j]![0] + r[i]![0]) * (r[j]![1] - r[i]![1]); return Math.abs(s / 2) }
 
-/** 点中哪条要素：点标记 > 线 > 面（多个面取最小的）；scale = 屏幕像素 / 场景像素。 */
 /** 只找点（可见的点；「点」落笔态判断「点下去是选中它，不是新建」用）。 */
 export function hitMarker(items: Pick<DrawItems, 'markers'>, p: Pt, scale: number, touch = false): { key: string; x: number; y: number } | null {
   const rPoint = (touch ? 20 : 12) / (scale || 1)
@@ -110,45 +109,34 @@ export function hitMarker(items: Pick<DrawItems, 'markers'>, p: Pt, scale: numbe
 
 /**
  * 一个位置上命中的全部要素，按档位和先后排好（设计 §9.5 / D22 第 2 条）：点（离得近的在前）> 线（离得近的在前）> 面（小的在前，嵌套的区块先选里面的）。
- * 叠选卡只在「点」这一档里有 ≥ 2 个、或「线」这一档里有 ≥ 2 条（路口）时弹；面本来就是层层嵌套，不弹，靠 Alt 点击选下一层。
+ * 有名字的排在没名字的前面：点 > 有名字的线 > 有名字的面 > 没名字的线 > 没名字的面。不然点在一栋有名字的房子上，选中的会是旁边几条没名字的边界线。
+ * 叠选卡只在「点」这一档里有 ≥ 2 个、或排在最前的那一档线里有 ≥ 2 条（路口）时弹；面本来就是层层嵌套，不弹，靠 Alt 点击选下一层。
  */
-export interface HitStack { markers: string[]; lines: string[]; regions: string[] }
+export interface HitStack { markers: string[]; lines: string[]; regions: string[]; /** 从最该选的到最不该选的。 */ order: string[]; /** 排在最前的那一档线。 */ first: string[] }
 export function hitStack(items: Pick<DrawItems, 'regions' | 'streets' | 'markers'>, p: Pt, scale: number, touch = false): HitStack {
   const k = scale || 1
   const rPoint = (touch ? 20 : 12) / k, rLine = (touch ? 14 : 8) / k
   const markers = items.markers.flatMap((m) => { const d = Math.hypot(m.x - p.x, m.y - p.y); const r = m.icon ? Math.max(rPoint, (iconHitRadius(iconPxOf(m.style, m.iconLevel)) + 3) / k) : rPoint; return d <= r ? [{ key: m.key, d }] : [] }).sort((a, b) => a.d - b.d).map((x) => x.key)
-  const lineBest = new Map<string, number>()
-  for (const s of items.streets) for (let i = 1; i < s.points.length; i++) { const d = segDist(p, s.points[i - 1]!, s.points[i]!); if (d <= rLine && d < (lineBest.get(s.key) ?? Infinity)) lineBest.set(s.key, d) }
+  const lineBest = new Map<string, number>(), named = new Set<string>()
+  for (const s of items.streets) for (let i = 1; i < s.points.length; i++) { const d = segDist(p, s.points[i - 1]!, s.points[i]!); if (d <= rLine && d < (lineBest.get(s.key) ?? Infinity)) { lineBest.set(s.key, d); if (s.name.trim()) named.add(s.key) } }
   const lines = [...lineBest].sort((a, b) => a[1] - b[1]).map(([key]) => key)
   const regions: Array<{ key: string; a: number }> = []
   for (const r of items.regions) {
     const rings = r.geometry.type === 'Polygon' ? r.geometry.coordinates : r.geometry.coordinates.flat()
     if (!inRings(p, rings as Array<Array<[number, number]>>)) continue
+    if (r.named !== false) named.add(r.key)
     regions.push({ key: r.key, a: Math.min(...r.polygons.map((o) => areaOf(o)).filter((x) => x > 0), Infinity) })
   }
   regions.sort((a, b) => a.a - b.a)
-  return { markers, lines, regions: regions.map((r) => r.key) }
+  const areas = regions.map((r) => r.key), yes = (k: string): boolean => named.has(k), no = (k: string): boolean => !named.has(k)
+  const order = [...markers, ...lines.filter(yes), ...areas.filter(yes), ...lines.filter(no), ...areas.filter(no)]
+  return { markers, lines, regions: areas, order, first: lines.some(yes) ? lines.filter(yes) : areas.some(yes) ? [] : lines }
 }
 /** 要弹叠选卡的那一档：这个位置有点就只看点（≥ 2 个才弹，点永远压过线和面）；没有点才看线（≥ 2 条才弹）；不用弹 = null。 */
-export const overlapTier = (h: HitStack): string[] | null => (h.markers.length ? (h.markers.length >= 2 ? h.markers : null) : h.lines.length >= 2 ? h.lines : null)
+export const overlapTier = (h: HitStack): string[] | null => (h.markers.length ? (h.markers.length >= 2 ? h.markers : null) : h.first.length >= 2 ? h.first : null)
 
-export function hitFeature(items: Pick<DrawItems, 'regions' | 'streets' | 'markers'>, p: Pt, scale: number, touch = false): string | null {
-  const k = scale || 1
-  const rLine = (touch ? 14 : 8) / k
-  let best: { key: string; d: number } | null = null
-  const mk = hitMarker(items, p, scale, touch)
-  if (mk) return mk.key
-  for (const s of items.streets) for (let i = 1; i < s.points.length; i++) { const d = segDist(p, s.points[i - 1]!, s.points[i]!); if (d <= rLine && (!best || d < best.d)) best = { key: s.key, d } }
-  if (best) return best.key
-  let small: { key: string; a: number } | null = null
-  for (const r of items.regions) {
-    const rings = r.geometry.type === 'Polygon' ? r.geometry.coordinates : r.geometry.coordinates.flat()
-    if (!inRings(p, rings as Array<Array<[number, number]>>)) continue
-    const a = Math.min(...r.polygons.map((o) => areaOf(o)).filter((x) => x > 0), Infinity)
-    if (!small || a < small.a) small = { key: r.key, a }
-  }
-  return small?.key ?? null
-}
+/** 这个位置最该选的那一个（次序同 hitStack）；没有 = null。 */
+export const hitFeature = (items: Pick<DrawItems, 'regions' | 'streets' | 'markers'>, p: Pt, scale: number, touch = false): string | null => hitStack(items, p, scale, touch).order[0] ?? null
 
 /** 离某点最近的可拖顶点（屏幕半径内）。 */
 export function nearestVertex(vs: readonly Vtx[], p: Pt, scale: number, touch = false): Vtx | null {

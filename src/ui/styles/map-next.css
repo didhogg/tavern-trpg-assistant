@@ -1207,9 +1207,10 @@ button.mm-caret:hover { background: var(--bg-hover); }
 
 /* 左栏：作者分组 / 场景物件组的缩进（--ind 级 × 16px）、互斥圆形单选、分组行的灰字说明 */
 .mn-feat__row { padding-left: calc(18px + var(--ind, 0) * 16px); }
-.mn-feat__cat { padding-left: calc(34px + var(--ind, 0) * 16px); }
+/* 分类行、分类下面的要素：--ind 已经比图层多一级，底数不再另加一级（加了两遍，窄栏里分类名会被挤没） */
+.mn-feat__cat { padding-left: calc(18px + var(--ind, 0) * 16px); padding-right: var(--sp-1); }
 .mn-feat__item { padding-left: calc(56px + var(--ind, 0) * 16px); }
-.mn-feat__item--deep { padding-left: calc(84px + var(--ind, 0) * 16px); }
+.mn-feat__item--deep { padding-left: calc(68px + var(--ind, 0) * 16px); }
 .mn-feat__grp .mn-feat__name { font-weight: var(--fw-semibold); }
 .mn-feat__note { margin-left: 6px; color: var(--text3); font-size: var(--fs-xs); white-space: nowrap; }
 .mn-feat__radio { flex: none; width: 16px; height: 16px; margin: 0 2px; accent-color: var(--primary); cursor: pointer; }
@@ -1265,7 +1266,7 @@ button.mm-caret:hover { background: var(--bg-hover); }
 /* ───────── P8-5D 步骤5：批量页、复制到其他地图、框选、左栏行菜单 ───────── */
 .mn-feat__ir { display: flex; align-items: center; min-width: 0; }
 .mn-feat__ir > .mn-feat__check { flex: none; margin-left: calc(34px + var(--ind, 0) * 16px); }
-.mn-feat__ir.is-deep > .mn-feat__check { margin-left: calc(62px + var(--ind, 0) * 16px); }
+.mn-feat__ir.is-deep > .mn-feat__check { margin-left: calc(46px + var(--ind, 0) * 16px); }
 .mn-feat__ir > .mn-feat__check + .mn-feat__item { padding-left: 6px; }
 .mn-feat__ir > .mn-feat__item { flex: 1; min-width: 0; width: auto; }
 .mn-feat__ir > .mn-iconbtn, .mn-feat__ir .mn-iconbtn { flex: none; width: 24px; height: 24px; margin-right: 2px; }

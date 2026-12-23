@@ -15,22 +15,15 @@ import { ICON_PAD, type IconImages } from './icon-images'
 import { tag } from './party-layer'
 import { markFocused, markSelected } from './select-layer'
 import type { Sheet } from './sheet'
-import { domLayer, Z, type Stage } from './stage'
+import { paintLayer, Z, type Stage } from './stage'
 
 const dist = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y)
 type Lattice = Pick<GridSpec, 'size' | 'shiftX' | 'shiftY' | 'baseX' | 'baseY'>
 
 /** 方格线：只画看得见的线，格子太密（小于 3 像素）不画。 */
 export function gridLayer(stage: Stage): { set(spec: Lattice | null, box: { w: number; h: number }, preview: boolean, color?: string, alpha?: number): void; destroy(): void } {
-  const cv = document.createElement('canvas'), ctx = cv.getContext('2d')!
-  cv.className = 'mn-gridlines'
-  cv.style.cssText = 'left:0;top:0;pointer-events:none'
   let now: { spec: Lattice; w: number; h: number; color: string; alpha: number } | null = null
-  const layer = domLayer(cv, Z.grid, (s) => {
-    const dpr = window.devicePixelRatio || 1, cw = Math.round(s.w * dpr), ch = Math.round(s.h * dpr)
-    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; cv.style.width = `${s.w}px`; cv.style.height = `${s.h}px` }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, s.w, s.h)
+  const layer = paintLayer('mn-gridlines', Z.grid, (ctx, s) => {
     if (!now || now.spec.size * s.k < 3) return
     const { spec, w, h } = now, o = gridOrigin(spec), right = s.ox + w * s.k, bottom = s.oy + h * s.k
     ctx.strokeStyle = now.color; ctx.globalAlpha = now.alpha; ctx.lineWidth = 1

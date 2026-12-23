@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { hitFeature, hitStack, overlapTier } from '../../src/ui/map-next/tool-select'
 
 const m = (key: string, x: number, y: number) => ({ key, x, y, name: key, color: '#000', layerId: 'L', id: key })
-const street = (key: string, pts: Array<[number, number]>) => ({ key, points: pts })
+const street = (key: string, pts: Array<[number, number]>, name = '') => ({ key, name, points: pts })
 const region = (key: string, ring: Array<[number, number]>) => ({ key, polygons: [ring], geometry: { type: 'Polygon' as const, coordinates: [ring] } })
 const items = (o: Record<string, unknown>) => ({ markers: [], streets: [], regions: [], ...o }) as never
 const P = { x: 50, y: 50 }
@@ -32,6 +32,13 @@ describe('同点叠放', () => {
     expect(overlapTier(h)).toBeNull()
     const holey = { key: 'ring', polygons: [[[0, 0], [100, 0], [100, 100], [0, 100]]], geometry: { type: 'Polygon' as const, coordinates: [[[0, 0], [100, 0], [100, 100], [0, 100]], [[40, 40], [60, 40], [60, 60], [40, 60]]] } }
     expect(hitStack(items({ regions: [holey] }), P, 1).regions).toEqual([])
+  })
+  it('有名字的房子旁边有几条没名字的边界线：选中房子，不弹卡；线自己有名字就还是线在前；都没名字照旧线在前、路口弹卡', () => {
+    const box: Array<[number, number]> = [[46, 46], [60, 46], [60, 60], [46, 60]], edges = [street('e1', [[46, 0], [46, 100]]), street('e2', [[0, 46], [100, 46]])], house = region('house', box), yard = { ...region('yard', box), named: false }
+    const h = hitStack(items({ streets: edges, regions: [house] }), P, 1)
+    expect(h.order).toEqual(['house', 'e1', 'e2']); expect(overlapTier(h)).toBeNull(); expect(hitFeature(items({ streets: edges, regions: [house] }), P, 1)).toBe('house')
+    expect(hitStack(items({ streets: [street('road', [[46, 0], [46, 100]], '大街'), edges[1]], regions: [house] }), P, 1).order).toEqual(['road', 'house', 'e2'])
+    const bare = hitStack(items({ streets: edges, regions: [yard] }), P, 1); expect(bare.order).toEqual(['e1', 'e2', 'yard']); expect(overlapTier(bare)).toEqual(['e1', 'e2'])
   })
   it('hitFeature 仍然给最上面那一个（和原来一致）', () => {
     expect(hitFeature(items({ markers: [m('a', 52, 50), m('b', 50, 50)] }), P, 1)).toBe('b')

@@ -8,6 +8,7 @@ import type { LevelPicture } from '../scene-frame'
 import { usesShowItem } from './source-split'
 import { sameFile } from '../sources/readers/fandom'
 import { DOC_GEOMETRY } from './doc-geometry'
+import { guessCategoryColumn } from '../sources/readers/category-column'
 import { withNestedName } from '../sources/readers/name-column'
 import { declaredGeometry, homeOf } from './home'
 export { declaredGeometry } from './home'
@@ -108,6 +109,8 @@ function iconInfoOf(s: SourceDoc, item: CatalogItem, root?: unknown): IconSource
   }
 }
 
+/** 作者没给颜色的几类轮着用的颜色（和图层的默认色盘同一套羊皮纸协调色，次序错开，免得第一类和图层同色）。 */
+const CATEGORY_COLORS = ['#5B4B3E', '#8A3529', '#3E6B48', '#3A5A78', '#A6752B', '#6B4C7A'] as const
 /** 作者写的分类表（读取器放在 detail.category：哪一列是分类、每一类的名字、颜色、图标文件或图钉上的字）。图标文件跟着来源一起存了才用，没有就用颜色。 */
 function authorCategories(s: SourceDoc, item: CatalogItem): { field: string; list: NonNullable<MapLayer['style']['categories']>; icons: Record<string, unknown> } | null {
   const c = item.detail.category
@@ -271,7 +274,10 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       const iconInfo = iconInfoOf(s, item, loaded.root)
       const crs = crsOf(item)
       const { name: label, fixedName } = layerNameOf(s, item, fixed, uk)
-      const cats = authorCategories(s, item)
+      // 作者没写分类表、用户也没选过分类列：看数据里有没有像分类的一列。几类各给一个颜色，左栏和画布才分得清哪些是房子、哪些是边界；用户给整层定过颜色的就不另给
+      const guess = !authorCategories(s, item) && set.category === undefined && full ? guessCategoryColumn(features.map((f) => f.properties), name) : null
+      const kinds = guess ? [...new Set(features.map((f) => String(f.properties[guess])))] : []
+      const cats = authorCategories(s, item) ?? (guess ? { field: guess, icons: {}, list: kinds.map((id, order) => ({ id, name: id, color: set.style?.color ? '' : CATEGORY_COLORS[order % CATEGORY_COLORS.length]!, order })) } : null)
       const target = isObject(item.detail.target) ? item.detail : null
       const spatialSet = { ...(set.nearby !== undefined ? { nearby: set.nearby } : {}), ...(set.chain !== undefined ? { chain: set.chain } : {}) }
       out.push({

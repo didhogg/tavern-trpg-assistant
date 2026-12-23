@@ -81,10 +81,17 @@ export interface PathLook { color: string; weight: number; opacity: number; dash
 export function pointLook(color: string, st: FeatureStyle | undefined, opacity: number): { radius: number; color: string; weight: number; fillColor: string; fillOpacity: number; opacity: number } {
   return { radius: POINT_PX[st?.pointSize ?? FALLBACK.pointSize], color: POINT_EDGE, weight: 1.5, fillColor: st?.color ?? color, fillOpacity: 1, opacity: Math.max(0.3, opacity) }
 }
-export function lineLook(color: string, st: FeatureStyle | undefined, opacity: number): PathLook {
+/**
+ * 下面有作者的底图、作者和用户又都没给这个对象写线宽或填色时：只描一道细线、不填色，不把底图盖住。
+ * 填色留百分之一，看不出来，但鼠标指在面里面照样认得出是哪一个。屏幕上不到 TINY 像素的不描：缩小看整座城时几千栋房子会糊成一团，放大自然出来。
+ */
+export const QUIET = { weight: 1, opacity: 0.6, fill: 0.01 } as const
+export const TINY = 8
+export function lineLook(color: string, st: FeatureStyle | undefined, opacity: number, quiet = false): PathLook {
+  if (quiet && !st?.strokeWidth) return { color: st?.color ?? color, weight: QUIET.weight, opacity: Math.min(QUIET.opacity, Math.max(0.3, opacity)), ...(st?.strokeStyle === 'dashed' ? { dashArray: DASH } : {}) }
   return { color: st?.color ?? color, weight: STROKE_PX[st?.strokeWidth ?? FALLBACK.strokeWidth], opacity: Math.min(0.85, Math.max(0.3, opacity)), ...((st?.strokeStyle ?? FALLBACK.strokeStyle) === 'dashed' ? { dashArray: DASH } : {}) }
 }
-export function areaLook(color: string, st: FeatureStyle | undefined): PathLook {
-  const c = st?.color ?? color, border = st?.borderStyle ?? FALLBACK.borderStyle
-  return { color: c, weight: 1.5, opacity: 0.72, fillColor: c, fillOpacity: st?.fillOpacity ?? FALLBACK.fillOpacity, ...(border === 'dashed' ? { dashArray: DASH } : {}), ...(border === 'none' ? { stroke: false } : {}) }
+export function areaLook(color: string, st: FeatureStyle | undefined, quiet = false): PathLook {
+  const c = st?.color ?? color, border = st?.borderStyle ?? FALLBACK.borderStyle, calm = quiet && st?.fillOpacity === undefined
+  return { color: c, weight: calm ? QUIET.weight : 1.5, opacity: calm ? QUIET.opacity : 0.72, fillColor: c, fillOpacity: calm ? QUIET.fill : st?.fillOpacity ?? FALLBACK.fillOpacity, ...(border === 'dashed' ? { dashArray: DASH } : {}), ...(border === 'none' ? { stroke: false } : {}) }
 }

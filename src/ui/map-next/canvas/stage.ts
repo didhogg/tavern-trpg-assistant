@@ -116,14 +116,33 @@ export function createStage(host: HTMLElement, keysFree: () => boolean) {
   }
 }
 
-/** 一层网页元素（图片、图块、工具的线和手柄）：和要素、瓦片同一帧里摆位置，不会先后错开。 */
-export function domLayer(el: HTMLElement, zIndex: number, place: (s: Screen) => void): Layer {
+/**
+ * 一层网页元素（图片、图块、工具的线和手柄）：和要素、瓦片同一帧里摆位置，不会先后错开。
+ * 交出去的不能是画布本身：OpenLayers 画下一层矢量前会看上一层交回来的东西，是一块同样大小的画布就接着往上画（Layer.js useContainer），
+ * 连我们留在上面的缩放一起用——两倍屏上要素就全画到两倍远的地方。所以画布一律包一层盒子。
+ */
+export function domLayer(content: HTMLElement, zIndex: number, place: (s: Screen) => void): Layer {
+  let el = content
+  if (content instanceof HTMLCanvasElement) { el = document.createElement('div'); el.className = 'mn-paint'; el.style.cssText = 'inset:0;pointer-events:none'; content.style.position = 'absolute'; el.append(content) }
   el.style.position = 'absolute'
   return new Layer({ zIndex, render: (f) => {
     const [w, h] = f!.size as [number, number], k = 1 / f!.viewState.resolution, [cx, cy] = f!.viewState.center as [number, number]
     place({ k, ox: w / 2 - cx * k, oy: h / 2 + cy * k, w, h })
     return el
   } })
+}
+/** 一块自己画的画布：按屏幕倍率放大只在这里做一次，画完一定还原（中途不画了就返回的也是）；paint 里只用屏幕像素。 */
+export function paintLayer(className: string, zIndex: number, paint: (ctx: CanvasRenderingContext2D, s: Screen) => void): Layer {
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d')!
+  cv.className = className
+  cv.style.cssText = 'left:0;top:0;pointer-events:none'
+  return domLayer(cv, zIndex, (s) => {
+    const dpr = window.devicePixelRatio || 1, cw = Math.round(s.w * dpr), ch = Math.round(s.h * dpr)
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch }
+    cv.style.width = `${s.w}px`; cv.style.height = `${s.h}px`
+    ctx.save()
+    try { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, s.w, s.h); paint(ctx, s) } finally { ctx.restore() }
+  })
 }
 /** 画布里各层的上下次序。 */
 export const Z = { base: 0, tiles: 100, grid: 200, features: 300, ring: 400, select: 410, pulse: 420, labels: 430, tools: 440, handles: 450 } as const

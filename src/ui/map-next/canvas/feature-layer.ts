@@ -10,8 +10,9 @@ import { buildClusterIndex, type ClusterIndex } from '../../../core/map/cluster'
 import type { Pt } from '../../../core/map/grid'
 import type { DrawItems } from '../../../core/map/layer-draw'
 import { iconPxOf } from '../../../core/map/point-icon'
-import { areaLook, lineLook, pointLook, pointScale, ringsOf, type PathLook } from '../vector'
+import { areaLook, lineLook, pointLook, pointScale, ringsOf, TINY, type PathLook } from '../vector'
 import type { IconImages } from './icon-images'
+import { hitFeature } from '../tool-select'
 import { toMap, Z, type Stage } from './stage'
 
 type Marker = DrawItems['markers'][number]
@@ -25,7 +26,8 @@ const fade = (color: string, a: number): string => { const [r, g, b, own] = asAr
 
 export interface FeatureLayer {
   /** 数据、颜色或图标变了：重画。 */
-  draw(items: DrawItems, colors: ReadonlyMap<string, string>, scene: { w: number; h: number }): void
+  /** quiet = 下面有底图、线和面只轻轻描一下的图层（作者 / 用户写了外观的对象照写的画）。 */
+  draw(items: DrawItems, colors: ReadonlyMap<string, string>, scene: { w: number; h: number }, quiet?: ReadonlySet<string>): void
   /** 单独画出来的点（聚合进圆圈的不在里面）。 */
   points(): readonly Marker[]
   /** 聚合圆（场景像素 + 屏幕直径）：标签要绕开。 */
@@ -74,7 +76,18 @@ export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => vo
     image: new Circle({ radius: d / 2 - 1, fill: new Fill({ color: getComputedStyle(stage.host).getPropertyValue('--trpg-accent').trim() || FALLBACK }), stroke: new Stroke({ color: 'rgba(255, 250, 240, 0.9)', width: 2 }) }),
     text: new Text({ text: String(n), font: '600 12px -apple-system, "PingFang SC", system-ui, sans-serif', fill: new Fill({ color: '#fff' }) }),
   })
-  const shapeLayer = new VectorLayer({ source: shapes, zIndex: Z.features, renderBuffer: 60 })
+  /** 指着哪条线、哪个面：和点下去会选中的是同一个（先用 OpenLayers 的空间索引挑出附近的，再按点选的次序排）。 */
+  function shapeAt(p: Pt): Feature | undefined {
+    const k = 2 ** stage.zoom(), r = 8 / k, [x, y] = toMap(p) as [number, number], by = new Map<string, Feature>(), near: DrawItems = { regions: [], streets: [], markers: [] }
+    for (const f of shapes.getFeaturesInExtent([x - r, y - r, x + r, y + r])) { const i = f.get('item') as { region?: DrawItems['regions'][number]; street?: DrawItems['streets'][number] }; if (i.region) near.regions.push(i.region); else if (i.street) near.streets.push(i.street); by.set((i.region ?? i.street)!.key, f) }
+    const key = hitFeature(near, p, k)
+    return key ? by.get(key) : undefined
+  }
+  let bold: Feature | null = null
+  const shapeLayer = new VectorLayer({ source: shapes, zIndex: Z.features, renderBuffer: 60, style: (f, res) => {
+    const span = f.get('span') as number | undefined
+    return span !== undefined && span / res < TINY && f !== bold ? undefined : pathStyle(f.get('look') as PathLook, f === bold ? HOVER_EXTRA : 0)
+  } })
   const dotLayer = new VectorLayer({ source: dots, zIndex: Z.features + 1, renderBuffer: 60, style: (f, res) => dotStyle(f.get('marker') as Marker, f.get('color') as string, 1 / res) })
   stage.map.addLayer(shapeLayer); stage.map.addLayer(dotLayer)
 
@@ -98,20 +111,23 @@ export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => vo
   }
   let drawnAt = 0
   const offRest = stage.onRest(() => { if (index && Math.abs(stage.zoom() - drawnAt) > 1e-6) { drawnAt = stage.zoom(); drawPoints(); onPoints() } })
-  let bold: { f: Feature; was: Style } | null = null
   const emphasize = (f: Feature | null): void => {
-    if (bold?.f === f) return
-    bold?.f.setStyle(bold.was); bold = null
-    const look = f?.get('look') as PathLook | undefined
-    if (f && look) { bold = { f, was: f.getStyle() as Style }; f.setStyle(pathStyle(look, HOVER_EXTRA)) }
+    const next = f?.get('look') ? f : null, was = bold
+    if (next === was) return
+    bold = next
+    was?.changed(); next?.changed()
   }
   return {
-    draw(next, palette, scene) {
+    draw(next, palette, scene, quiet) {
       items = next; colors = palette; bold = null
       const out: Feature[] = []
-      const add = (geometry: MultiPolygon | LineString, look: PathLook, name: string): void => { const f = new Feature(geometry); f.set('look', look, true); f.set('name', name, true); f.setStyle(pathStyle(look)); out.push(f) }
-      for (const r of next.regions) { if (r.ghost) continue; const polys = ringsOf(r.geometry); if (polys.length) add(new MultiPolygon(polys.map((rings) => rings.map((ring) => ring.map(([x, y]) => [x, -y])))), areaLook(colors.get(r.layerId) ?? FALLBACK, r.style), r.name) }
-      for (const s of next.streets) if (!s.ghost) add(new LineString(s.points.map(([x, y]) => [x, -y])), lineLook(colors.get(s.layerId) ?? FALLBACK, s.style, s.opacity), s.name)
+      const add = (geometry: MultiPolygon | LineString, look: PathLook, name: string, calm: boolean, item: { region: DrawItems['regions'][number] } | { street: DrawItems['streets'][number] }): void => {
+        const f = new Feature(geometry); f.set('look', look, true); f.set('name', name, true); f.set('item', item, true)
+        if (calm) { const [a, b, c, d] = geometry.getExtent() as [number, number, number, number]; f.set('span', Math.max(c - a, d - b), true) }
+        out.push(f)
+      }
+      for (const r of next.regions) { if (r.ghost) continue; const polys = ringsOf(r.geometry); if (polys.length) add(new MultiPolygon(polys.map((rings) => rings.map((ring) => ring.map(([x, y]) => [x, -y])))), areaLook(colors.get(r.layerId) ?? FALLBACK, r.style, quiet?.has(r.layerId)), r.name, !!quiet?.has(r.layerId) && r.style?.fillOpacity === undefined, { region: r }) }
+      for (const s of next.streets) if (!s.ghost) add(new LineString(s.points.map(([x, y]) => [x, -y])), lineLook(colors.get(s.layerId) ?? FALLBACK, s.style, s.opacity, quiet?.has(s.layerId)), s.name, !!quiet?.has(s.layerId) && !s.style?.strokeWidth, { street: s })
       shapes.clear(true); shapes.addFeatures(out)
       const solid = next.markers.flatMap((m, i) => (m.ghost ? [] : [{ id: String(i), x: m.x, y: m.y, rank: m.icon ? 0 : 1 }]))
       index = solid.length >= CLUSTER_MIN ? buildClusterIndex(solid, { width: scene.w, height: scene.h }) : null
@@ -121,7 +137,8 @@ export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => vo
     points: () => single,
     bubbles: () => groups,
     at(px) {
-      const got = stage.map.forEachFeatureAtPixel([px.x, px.y], (f) => f as Feature, { hitTolerance: 6, layerFilter: (l) => l === shapeLayer || l === dotLayer })
+      const dot = stage.map.forEachFeatureAtPixel([px.x, px.y], (f) => f as Feature, { hitTolerance: 6, layerFilter: (l) => l === dotLayer })
+      const got = dot ?? shapeAt(stage.fromScreen(px))
       if (!got) return null
       const c = got.get('cluster') as { count: number; key: number; rep: string } | undefined
       return c ? { feature: got, name: c.rep ? `${c.count} 个地点（含「${c.rep}」），点一下放大` : `${c.count} 个地点，点一下放大`, cluster: c.key } : { feature: got, name: String(got.get('name') ?? '') }
