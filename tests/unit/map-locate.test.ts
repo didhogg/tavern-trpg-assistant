@@ -75,13 +75,50 @@ describe('底图没写位置', () => {
     expect(r.maps).toEqual([['a/图.s', 'a/河.g', 'a/点.g'].sort(), ['a/远.g']].sort())
     expect(r.plan.levels[0]!.georef?.source).toBe('computed')
   })
-  it('线条配不上：各自成图，不硬配；配上了写核对过几处', async () => {
+  const g = { kind: 'affine' as const, a: 1, b: 0, c: 0, d: 0, e: 1, f: 0 }, hit = (georef = g, aligned = 97) => ({ georef, match: { fit: { pieces: 100, aligned, regions: 9 } } as never })
+  /** 只有写在表里的「图 数据」才对得上线条。数据靠第一个点的 x 认。 */
+  const only = (...pairs: Array<[string, number]>): Omit<Eyes, 'shapes'> => ({ lines: async (picture, geo) => (pairs.some(([p, x]) => p === picture && (geo[0] as { coordinates: number[] }).coordinates[0] === x) ? hit() : null) })
+  it('线条配不上：各自成图，不硬配；配上了写明拿什么核对的', async () => {
     const things: Thing[] = [{ path: '图.s', node: pic({ vector: true }) }, { path: '面.g', at: grid(12, 0, 0, 500, 500) }]
     expect((await run(things, { lines: async () => null })).maps).toHaveLength(2)
-    const g = { kind: 'affine' as const, a: 1, b: 0, c: 0, d: 0, e: 1, f: 0 }
-    const r = await run(things, { lines: async () => ({ georef: g, match: { hits: 419 } as never }) })
-    expect([r.maps.length, r.rel.relations[0]!.why]).toEqual([1, '和底图的线条对上了，核对过 419 处'])
+    const r = await run(things, { lines: async () => hit() })
+    expect([r.maps.length, r.rel.relations[0]!.why]).toEqual([1, '和底图的线条对上了：没参与计算的 100 段线里有 97 段压在底图的线上，分布在图上 9 片'])
   })
+  it('两张图都对得上同一份数据：不自动选，两张都列成候选；换个先后结论一样', async () => {
+    const things: Thing[] = [{ path: '甲.s', node: pic({ vector: true }) }, { path: '乙.s', node: pic({ vector: true }) }, { path: '面.g', at: grid(12, 0, 0, 500, 500) }]
+    for (const list of [things, [...things].reverse()]) {
+      const r = await run(list, only(['甲.s', 0], ['乙.s', 0]))
+      expect(r.maps).toHaveLength(3); expect(r.rel.relations.map((x) => [x.sure, x.to.source]).sort()).toEqual([['hint', '乙.s'], ['hint', '甲.s']])
+    }
+  })
+  it('一个文件夹里两座城：各归各的底图；没对上的那份不因为落在别人图里就跟过去', async () => {
+    const things: Thing[] = [{ path: 'a/甲.s', node: pic({ vector: true }) }, { path: 'a/乙.s', node: pic({ vector: true }) }, { path: 'a/甲.g', at: grid(12, 0, 0, 500, 500) }, { path: 'a/乙.g', at: grid(12, 1, 1, 500, 500) }]
+    for (const list of [things, [...things].reverse()]) {
+      expect((await run(list, only(['a/甲.s', 0], ['a/乙.s', 1]))).maps).toEqual([['a/乙.g', 'a/乙.s'], ['a/甲.g', 'a/甲.s']])
+      const r = await run(list, only(['a/甲.s', 0]))
+      expect(r.maps).toEqual([['a/乙.g'], ['a/甲.g', 'a/甲.s']]); expect(r.left[0]![0]).toBe('a/乙.s'); expect(r.rel.relations.find((x) => x.from.source === 'a/乙.g')).toMatchObject({ sure: 'hint', why: '线条和这张图对不上' })
+    }
+  })
+  it('同一种坐标的其余几份：文件夹里还有一样大小、内容不同的另一张矢量原图，就不跟着放；只是图片（放大截的一块、索引图）不妨碍', async () => {
+    const r = await run([{ path: 'a/图.s', node: pic({ vector: true }) }, { path: 'a/另一张.s', node: { ...pic({ vector: true }), size: { width: 500, height: 400 } } }, { path: 'a/点.g', node: earth, at: lonLat, props: px }, { path: 'a/河.g', node: earth, at: grid(12, -20, -20, 60, 40) }], { alike: async () => 0.4 })
+    const zip = await run([{ path: 'a/图.s', node: pic({ vector: true }) }, { path: 'a/截图.p', node: pic() }, { path: 'a/包.zip/索引.p', node: pic() }, { path: 'a/点.g', node: earth, at: lonLat, props: px }, { path: 'a/河.g', node: earth, at: grid(12, -20, -20, 60, 40) }], { alike: async () => 0.4 })
+    expect(zip.maps).toEqual([['a/图.s', 'a/河.g', 'a/点.g'].sort()])
+    expect(r.maps).toContainEqual(['a/图.s', 'a/点.g'].sort()); expect(r.rel.relations.find((x) => x.from.source === 'a/河.g')!.sure).toBe('hint')
+  })
+})
+describe('整份对不上、作者分的层各自去对', () => {
+  const two = (at: (layer: string) => ReturnType<typeof Object> | null) => async () => {
+    const nodes: RelNode[] = [{ end: { source: '图.s' }, role: 'layer', name: '图', order: 0, ...pic({ vector: true }), seed: { level: { base: '图.s' } } }, { end: { source: '城.g' }, role: 'layer', name: '城', order: 2 }]
+    const rel: MapRelations = { nodes, relations: [] }, shapes = ['房', '田'].flatMap((layer, k) => grid(12, k, k, 500, 500).map((p) => ({ ...point(p), layer })))
+    await locate({ rel, entryOf: (s) => s, nameOf: (s) => s, eyes: { shapes: async () => shapes, lines: async (_p, geo) => (geo.length === 24 ? null : at((geo[0] as { coordinates: number[] }).coordinates[0] === 0 ? '房' : '田') as never) } })
+    return rel.relations
+  }
+  const fit = (c: number, aligned: number) => ({ georef: { kind: 'affine' as const, a: 1, b: 0, c, d: 0, e: 1, f: 0 }, match: { fit: { pieces: 100, aligned, regions: 9 } } })
+  it('一层对上就用它的位置；两层求出来是同一个位置，用对得最全的', async () => {
+    expect((await two((l) => (l === '田' ? fit(0, 95) : null))()).map((x) => x.sure)).toEqual(['computed'])
+    expect((await two((l) => (l === '田' ? fit(0, 95) : fit(1, 99)))())[0]!.place).toMatchObject({ c: 1 })
+  })
+  it('两层求出来的位置不一样：分不清，不合', async () => expect(await two((l) => (l === '田' ? fit(0, 95) : fit(200, 99)))()).toEqual([]))
 })
 
 describe('没人用的图片、表、另一版', () => {

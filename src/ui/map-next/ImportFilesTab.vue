@@ -187,12 +187,32 @@ async function onDrop(e: DragEvent): Promise<void> {
   if (!e.dataTransfer || busy.value || map.readOnly) return
   try { await readInputs(await inputsFromDrop(e.dataTransfer)) } catch (err) { failure.value = `没能读取拖进来的内容：${said(err)}` }
 }
+/** 「换成在线地址…」：读新地址、和原来那张比内容都算「正在读取」，读好直接到换文件的确认窗。这之前什么都没写，随时能取消。 */
+async function readSwap(loc: Parameters<typeof map.analyzeFrom>[0], to: NonNullable<AddIntent['replace']>): Promise<void> {
+  if (busy.value || map.readOnly) return
+  await dropAnalysis()
+  failure.value = ''
+  phase.value = 'analyzing'
+  const ctl = (abort = new AbortController())
+  try {
+    const a = await map.analyzeFrom(loc, undefined, ctl.signal)
+    if (abort !== ctl) { await map.discardAnalysis(a); return }
+    const draft = await map.prepareReplace(to.key, to.at, a, to.name)
+    if (abort !== ctl) { await map.cancelReplace(draft.id); return }
+    landed = true // 这一批交给换文件的窗管了（取消、失败由它清）
+    modal.pop()
+    openReplace(draft, map.fileFacts(to.key).others.length, map.placeText(to.at))
+  } catch (e) {
+    if (abort !== ctl) return
+    phase.value = 'idle'
+    if (!ctl.signal.aborted) failure.value = `没能读取：${said(e)}`
+  } finally { if (abort === ctl) abort = null }
+}
 async function onParse(): Promise<void> {
   const r = locationOf(address.value, serviceKind.value)
   if (!r.ok) { failure.value = r.error; return }
-  await run((signal) => map.analyzeFrom(r.loc, undefined, signal))
-  // 「换成在线地址…」：读好就去换文件的窗，不停在「新建哪几张图」的预览
-  if (props.intent.replace && phase.value === 'preview') await confirm()
+  if (props.intent.replace) await readSwap(r.loc, props.intent.replace)
+  else await run((signal) => map.analyzeFrom(r.loc, undefined, signal))
 }
 
 // ───────── 预览里的改动（只改内存计划） ─────────

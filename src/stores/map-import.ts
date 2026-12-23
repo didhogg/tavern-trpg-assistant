@@ -594,7 +594,8 @@ async function dataBoxes(svc: MapContentService, a: ImportAnalysis, data: readon
       let box: Extent | null = e
       if (!e) {
         if (Array.isArray(it.detail.geometryFields)) continue // 报了结构但没有范围 = 没有几何
-        const b = boundsOf((await svc.withItem(l, it.key)).objects.get(it.key)!.map((o) => (o.value as { type?: string; geometry?: Feature['geometry'] })).filter((v) => v?.type === 'Feature').map((v) => ({ geometry: v.geometry ?? null })) as never)
+        const seen = a.extents?.[`${id}\n${it.key}`]
+        const b = seen !== undefined ? seen : boundsOf((await svc.withItem(l, it.key)).objects.get(it.key)!.map((o) => (o.value as { type?: string; geometry?: Feature['geometry'] })).filter((v) => v?.type === 'Feature').map((v) => ({ geometry: v.geometry ?? null })) as never)
         box = b ? [b.minX, b.minY, b.maxX, b.maxY] : null
       }
       if (!box) continue

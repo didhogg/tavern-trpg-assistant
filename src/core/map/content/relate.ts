@@ -1,5 +1,6 @@
 // 各读取器交关系（P8-5-R R1，规划 §4.3）。用哪一支由读取器登记自己写明（sources/registry.ts 的 relate），这里只按那个词分派。
 //   不写 relate = 'file'：一份文件自己就是底图或数据。
+import { boundsOf } from '../layers'
 import { crsConverter } from '../crs'
 import { readerSpec } from '../sources/registry'
 import type { SourceDoc } from '../sources/records'
@@ -310,7 +311,8 @@ export async function relationsOf(a: ImportAnalysis, read?: ReadItem, eyes?: Omi
   const doc = (id: string): SourceDoc => a.docs.find((d) => d.id === id)!
   const shapes = async (id: string): Promise<Shape[]> => {
     const all: Shape[] = []
-    for (const i of a.loaded[id]!.items) if (homeOf(i) === 'feature') for (const v of await get(id, i.key)) { const f = v as { type?: string; geometry?: Shape['geometry']; properties?: Doc }; if (f?.type === 'Feature') all.push({ geometry: f.geometry ?? null, properties: f.properties ?? {}, layer: i.key }) }
+    for (const i of a.loaded[id]!.items) if (homeOf(i) === 'feature') { const from = all.length; for (const v of await get(id, i.key)) { const f = v as { type?: string; geometry?: Shape['geometry']; properties?: Doc }; if (f?.type === 'Feature') all.push({ geometry: f.geometry ?? null, properties: f.properties ?? {}, layer: i.key }) }
+      (a.extents ??= {})[`${id}\n${i.key}`] = boundsOf(all.slice(from)) }
     return all
   }
   await locate({ rel: out, entryOf: (id) => doc(id).entry, nameOf: (id) => doc(id).name, eyes: { shapes, ...eyes } })

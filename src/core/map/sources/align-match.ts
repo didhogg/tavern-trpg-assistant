@@ -1,39 +1,46 @@
-// 两张线稿对位置（P8-5-R R1 第 2 步，规划 §4.5「散件配对」）：在读取后台线程里跑。这里只有接线和判定，算法全部调 OpenCV：
-//   ORB 找特征 → BFMatcher.knnMatch 配对 → estimateAffine2D（RANSAC）求变换。六成配对求解，四成留着只核对。
-//   判定门槛见规划 §4.5 第 6 条，不为哪个样本调。
+// 两张线稿对位置（P8-5-R R1 第 2 步，规划 §4.5「散件配对」）：在读取后台线程里跑。求位置全部调 OpenCV：
+//   ORB 找特征 → BFMatcher.knnMatch 配对 → estimateAffine2D（RANSAC）先求个大概；
+//   按大概的位置把数据线稿摆正（warpAffine），和底图一样大小再配一遍，吻合的多得多、也铺得开，求出细的。吻合点只说明「可能在这里」，不决定放不放行；
+//   放不放行看 align-check.ts：用最后采用的这个变换，逐段核对没参与求解的线（离线远近用 OpenCV 的 distanceTransform）。
 import type CV from '@techstark/opencv-js'
+import { checkFit, type Affine, type Fit, type Spot, type Stroke } from './align-check'
 export type Cv = typeof CV
 
 /** 线稿：灰度，n × n，白底黑线；内容从左上角画起，占 w × h。 */
 export interface Lines { px: Uint8Array; w: number; h: number }
+/** 数据的线稿：多带一份线本身的坐标，核对时用。 */
+export interface Drawn extends Lines { strokes: Stroke[] }
 export interface LineMatch {
   /** 用的是 a 里的第几张（同一份数据的不同朝向）。 */
   pick: number
-  /** a 的像素 → b 的像素：x' = m0·x + m1·y + m2，y' = m3·x + m4·y + m5。 */
+  /** a 的像素 → b 的像素：x' = m0·x + m1·y + m2，y' = m3·x + m4·y + m5。核对的和交回去用的是同一个。 */
   m: [number, number, number, number, number, number]
   pairs: number
   hits: number
-  /** 留着核对的配对：总数和对上的数。 */
-  held: number
-  heldHits: number
-  /** 两个方向缩放之比（1 = 没压扁）。 */
-  squash: number
-  /** 吻合处落在数据自己范围的几个角（数据可能只占图片的一部分，按图片切会冤枉它；挤在一小块的仍然过不了）。 */
-  corners: number
-  /** 第二道核对：数据的线按这个位置放上去，有多少压在底图的线上；故意挪开几处时最多压上多少。 */
-  overlap?: { on: number; off: number }
+  fit: Fit
   ok: boolean
+  /** 两个朝向都核对得上、位置却不一样：分不清，ok = false。 */
+  rival?: true
 }
 
 const RATIO = 0.8, NEAR = 3, FEATURES = 6000
-export const GATE = { hits: 100, share: 0.25, squash: 0.05, corners: 3, perCorner: 5 }
-
 /**
- * 特征点太少（几百栋小房子这类重复的小形状，ORB 认不出多少）时的第二道核对，用的是没参与求解的全部线条：
- *   数据的线照求出来的位置放到底图上，几乎每一处都压在底图的线上（离线不超过 ON_PX 像素），而挪开几处就明显压不上。
+ * 最多抽几轮：重复的小房子多的图，真的吻合不到一成，一轮要三对全是真的才求得对。按 RANSAC 的公式 ln(1 − 0.999) / ln(1 − 0.08³) ≈ 13,500 轮才有 99.9% 的把握，
+ * OpenCV 默认的 2,000 轮要靠运气；吻合多的图它自己会提前停。
  */
-const OVERLAP = { tries: 8, on: 0.97, gap: 0.2, inside: 0.9 }, ON_PX = 2, SHIFTS = [[15, 0], [0, 15], [-20, 20], [30, 30], [-40, 10], [25, -35]] as const
-export function matchLines(cv: Cv, a: readonly Lines[], b: Lines, n: number): LineMatch | null {
+const ROUNDS = 20_000
+/** 够不够格去核对：点太少求出来的变换没有意义。 */
+const TRY = 8
+/** 摆正以后再配，同一处不会差出这么远（像素）。棋盘格一格多大：黑格里的吻合拿来求，白格里的线留着核对。 */
+const CLOSE = 12, TILE = 160
+type Pair = { p: [number, number]; q: [number, number]; r: number }
+
+/** 去掉求解带出来的一点点斜拉，只留整体放大、旋转、平移（吻合点的中心不动）：吻合都在图中间时，斜拉一点点到图角就偏出去很多。 */
+function unskewed(m: readonly number[], at: ReadonlyArray<readonly [number, number]>): number[] {
+  const c = (m[0]! + m[4]!) / 2, d = (m[3]! - m[1]!) / 2, x = at.reduce((s, p) => s + p[0], 0) / at.length, y = at.reduce((s, p) => s + p[1], 0) / at.length
+  return [c, -d, m[0]! * x + m[1]! * y + m[2]! - (c * x - d * y), d, c, m[3]! * x + m[4]! * y + m[5]! - (d * x + c * y)]
+}
+export function matchLines(cv: Cv, a: readonly Drawn[], b: Lines, n: number): LineMatch | null {
   const trash: Array<{ delete(): void }> = []
   const keep = <T extends { delete(): void }>(x: T): T => { trash.push(x); return x }
   const features = (px: Uint8Array) => {
@@ -41,16 +48,30 @@ export function matchLines(cv: Cv, a: readonly Lines[], b: Lines, n: number): Li
     orb.detectAndCompute(m, keep(new cv.Mat()), points, desc)
     return { points, desc }
   }
-  const solve = (p: number[], q: number[]): number[] | null => {
-    if (p.length < 16) return null
-    const rows = p.length / 2
-    const M = keep(cv.estimateAffine2D(keep(cv.matFromArray(rows, 1, cv.CV_32FC2, p)), keep(cv.matFromArray(rows, 1, cv.CV_32FC2, q)), keep(new cv.Mat()), cv.RANSAC, NEAR))
+  const solve = (list: readonly Pair[]): number[] | null => {
+    if (list.length < TRY) return null
+    const at = (v: number[]) => keep(cv.matFromArray(list.length, 1, cv.CV_32FC2, v))
+    const M = keep(cv.estimateAffine2D(at(list.flatMap((x) => x.p)), at(list.flatMap((x) => x.q)), keep(new cv.Mat()), cv.RANSAC, NEAR, ROUNDS, 0.999))
     return M.rows ? [...M.data64F] : null
   }
+  const match = (fa: ReturnType<typeof features>, fb: ReturnType<typeof features>): Pair[] => {
+    const found = keep(new cv.DMatchVectorVector())
+    keep(new cv.BFMatcher(cv.NORM_HAMMING, false)).knnMatch(fa.desc, fb.desc, found, 2)
+    const pairs: Pair[] = []
+    for (let i = 0; i < found.size(); i++) {
+      const two = found.get(i)
+      if (two.size() >= 2) {
+        const x = two.get(0), y = two.get(1)
+        if (x.distance < RATIO * y.distance) { const k = fa.points.get(x.queryIdx), l = fb.points.get(x.trainIdx); pairs.push({ p: [k.pt.x, k.pt.y], q: [l.pt.x, l.pt.y], r: Math.max(k.size, l.size) }) }
+      }
+      two.delete()
+    }
+    return pairs
+  }
+  const fits = (m: readonly number[]) => ({ p: [x, y], q: [u, v] }: Pair): boolean => Math.hypot(m[0]! * x + m[1]! * y + m[2]! - u, m[3]! * x + m[4]! * y + m[5]! - v) <= NEAR
   try {
-    const fb = features(b.px)
     let far: Float32Array | null = null
-    /** 底图上每个像素离最近的线有多远（OpenCV 距离变换），只在要用时算一次。 */
+    /** 底图上每个像素离最近的线有多远，用到才算一次。 */
     const distance = (): Float32Array => {
       if (far) return far
       const bin = keep(new cv.Mat()), out = keep(new cv.Mat())
@@ -58,55 +79,29 @@ export function matchLines(cv: Cv, a: readonly Lines[], b: Lines, n: number): Li
       cv.distanceTransform(bin, out, cv.DIST_L2, 3)
       return (far = new Float32Array(out.data32F))
     }
-    const overlapOf = (px: Uint8Array, m: readonly number[]): { on: number; off: number } | null => {
-      const near = distance(), ink: number[] = []
-      for (let i = 0; i < px.length; i += 3) if (px[i]! < 128) ink.push(i)
-      const share = (dx: number, dy: number): { hit: number; inside: number } => {
-        let hit = 0, inside = 0
-        for (const i of ink) {
-          const x = i % n, y = (i / n) | 0, u = Math.round(m[0]! * x + m[1]! * y + m[2]! + dx), v = Math.round(m[3]! * x + m[4]! * y + m[5]! + dy)
-          if (u < 0 || v < 0 || u >= n || v >= n) continue
-          inside++
-          if (near[v * n + u]! <= ON_PX) hit++
-        }
-        return { hit: hit / Math.max(1, inside), inside: inside / Math.max(1, ink.length) }
-      }
-      const at = share(0, 0)
-      return at.inside < OVERLAP.inside ? null : { on: at.hit, off: Math.max(...SHIFTS.map(([x, y]) => share(x, y).hit)) }
-    }
-    let best: LineMatch | null = null
+    const fb = features(b.px), all: LineMatch[] = []
     for (const [pick, one] of a.entries()) {
       const fa = features(one.px)
       if (!fa.desc.rows || !fb.desc.rows) continue
-      const found = keep(new cv.DMatchVectorVector())
-      keep(new cv.BFMatcher(cv.NORM_HAMMING, false)).knnMatch(fa.desc, fb.desc, found, 2)
-      const pairs: Array<[number, number, number, number]> = []
-      for (let i = 0; i < found.size(); i++) {
-        const two = found.get(i)
-        if (two.size() >= 2) {
-          const x = two.get(0), y = two.get(1)
-          if (x.distance < RATIO * y.distance) { const p = fa.points.get(x.queryIdx).pt, q = fb.points.get(x.trainIdx).pt; pairs.push([p.x, p.y, q.x, q.y]) }
-        }
-        two.delete()
-      }
-      const mine = pairs.filter((_, i) => i % 5 < 3), rest = pairs.filter((_, i) => i % 5 >= 3)
-      const m = solve(mine.flatMap((x) => [x[0], x[1]]), mine.flatMap((x) => [x[2], x[3]]))
-      if (!m) continue
-      const fits = (k: readonly number[]) => ([x, y, u, v]: [number, number, number, number]): boolean => Math.hypot(k[0]! * x + k[1]! * y + k[2]! - u, k[3]! * x + k[4]! * y + k[5]! - v) <= NEAR
-      const hits = pairs.filter(fits(m)), heldHits = rest.filter(fits(m)).length
-      const squash = Math.hypot(m[0]!, m[3]!) / Math.hypot(m[1]!, m[4]!)
-      const quarter = [0, 0, 0, 0]
-      for (const h of hits) quarter[(h[0] > one.w / 2 ? 1 : 0) + (h[1] > one.h / 2 ? 2 : 0)]!++
-      const corners = quarter.filter((x) => x >= GATE.perCorner).length
-      const first = hits.length >= GATE.hits && hits.length / pairs.length >= GATE.share && heldHits / Math.max(1, rest.length) >= GATE.share && Math.abs(squash - 1) <= GATE.squash && corners >= GATE.corners
-      const overlap = !first && hits.length >= OVERLAP.tries && Math.abs(squash - 1) <= GATE.squash ? overlapOf(one.px, m) : null
-      const ok = first || (!!overlap && overlap.on >= OVERLAP.on && overlap.on - overlap.off >= OVERLAP.gap)
-      if (best && (best.ok && !ok || (best.ok === ok && best.hits >= hits.length))) continue
-      // 核对过了，再用全部吻合的配对求一次，位置更细
-      const fine: number[] = ok ? solve(hits.flatMap((x) => [x[0], x[1]]), hits.flatMap((x) => [x[2], x[3]])) ?? m : m
-      best = { pick, m: fine as LineMatch['m'], pairs: pairs.length, hits: hits.length, held: rest.length, heldHits, squash, corners, ...(overlap ? { overlap } : {}), ok }
+      const pairs = match(fa, fb)
+      const rough = solve(pairs), near = rough ? pairs.filter(fits(rough)) : []
+      if (!rough || near.length < TRY) continue
+      // 摆正了再配一遍：只拿黑格里的吻合求这一小步的修正
+      const turned = keep(new cv.Mat())
+      cv.warpAffine(keep(cv.matFromArray(n, n, cv.CV_8UC1, one.px as never)), turned, keep(cv.matFromArray(2, 3, cv.CV_64F, rough)), new cv.Size(n, n), cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(255))
+      const again = features(new Uint8Array(turned.data)), black = again.desc.rows ? match(again, fb).filter(({ p, q }) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= CLOSE && (Math.floor(q[0] / TILE) + Math.floor(q[1] / TILE)) % 2 === 0) : []
+      const c = solve(black), hits = c ? black.filter(fits(c)) : near
+      const m = c && hits.length >= TRY ? [c[0]! * rough[0]! + c[1]! * rough[3]!, c[0]! * rough[1]! + c[1]! * rough[4]!, c[0]! * rough[2]! + c[1]! * rough[5]! + c[2]!, c[3]! * rough[0]! + c[4]! * rough[3]!, c[3]! * rough[1]! + c[4]! * rough[4]!, c[3]! * rough[2]! + c[4]! * rough[5]! + c[5]!] : rough
+      const scale = Math.sqrt(Math.abs(m[0]! * m[4]! - m[1]! * m[3]!))
+      // 两次里参与过求解的每一处，连同特征点看过的那一片（边长 = 特征点的 size，取外接圆），都不拿来核对
+      const spots = [...near.map((x) => ({ ...x, r: x.r * Math.max(1, scale) })), ...hits].map((x): Spot => ({ x: x.q[0], y: x.q[1], r: x.r * Math.SQRT1_2 }))
+      // 先按没有斜拉的核对；对不上（有的图横竖比例本来就差一点）再按原样求出来的核对。核对的是哪个，交回去用的就是哪个
+      const inv = 1 / (m[0]! * m[4]! - m[1]! * m[3]!), back = hits.map(({ q: [u, v] }): [number, number] => { const x = u - m[2]!, y = v - m[5]!; return [(m[4]! * x - m[1]! * y) * inv, (m[0]! * y - m[3]! * x) * inv] })
+      const tries = [unskewed(m, back), m].map((t) => ({ t, fit: checkFit(distance(), n, b, one.strokes, t as unknown as Affine, spots) })), use = tries.find((x) => x.fit.ok) ?? tries[1]!
+      all.push({ pick, m: use.t as LineMatch['m'], pairs: pairs.length, hits: hits.length, fit: use.fit, ok: use.fit.ok })
     }
-    return best
+    const good = all.filter((x) => x.ok).sort((x, y) => y.fit.aligned - x.fit.aligned), best = good[0] ?? all.sort((x, y) => y.hits - x.hits)[0] ?? null
+    return good.length > 1 ? { ...good[0]!, ok: false, rival: true } : best
   } finally { for (const x of trash.reverse()) x.delete() }
 }
 

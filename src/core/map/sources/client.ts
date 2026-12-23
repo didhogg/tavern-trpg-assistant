@@ -4,7 +4,7 @@ import type { ClaimResult } from './worker-claim'
 import type { OriginalFile, SourceRecord } from './types'
 import type { RasterBand, WindowData } from './readers/gdal'
 import type { UnreadFile } from './worker-files'
-import type { LineMatch, Lines } from './align-match'
+import type { Drawn, LineMatch, Lines } from './align-match'
 import type { TilesSame } from './tiles-same'
 
 type Progress = (p: { stage: string; done: number; total: number }) => void
@@ -28,7 +28,7 @@ export interface ReaderClient {
   /** 两份瓦片是不是同一张图（比内容）；缩放级接不上 = null。 */
   sameTiles(files: OriginalFile[], pair: [TileRefSet, TileRefSet]): Promise<TilesSame | null>
   /** 两张线稿对位置（OpenCV）；a = 同一份数据的几种朝向。配对太少 = null。 */
-  align(a: Lines[], b: Lines, n: number): Promise<LineMatch | null>
+  align(a: Drawn[], b: Lines, n: number): Promise<LineMatch | null>
   stats(): Promise<{ gdalInits: number; builds: number; fileReads: { count: number; bytes: number } }>
   /** 关掉后台线程（释放 GDAL 和它的内存）。 */
   close(): void

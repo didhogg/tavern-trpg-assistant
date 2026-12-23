@@ -2,6 +2,7 @@
 //   每条来源从原件建读取缓存 → 逐层写清 已保存 / 已读取 / 可显示 / 缺依赖 / 限制；然后由调用方（地图 store）按「放到哪里」落地。
 //   这里不建场景、不写存档：只交回分析结果和「怎么放」的方案（纯数据），落地时 store 用已有的建图 / 加层 / 换底图动作 + 写来源记录。
 //   谁都不认得的文件也照样保存成一条「没有读取器」的来源（原件随存档 / 地图包带走），不丢、不冒充读出来了。
+import type { Bounds } from '../layers'
 import { docId } from '../ids'
 import { pageHint, type PageHint } from './page-read'
 import { sourceDoc, type SourceDoc } from '../sources/records'
@@ -35,6 +36,8 @@ export interface ImportAnalysis {
   fresh: string[]
   /** 读不到字节的文件（访问失败：被移动 / 删除、浏览器不给读）：没保存、没认格式，和「没有读取器」分开列。 */
   unreadable?: Array<{ path: string; reason: string }>
+  /** 配对时整份读过的对象图层的范围（键 = 来源 + 换行 + 子层；null = 没有几何）：确认导入定地图空间时直接用，不再从缓存整份读一遍。 */
+  extents?: Record<string, Bounds | null>
   /** 每份来源这次实际读出了什么（预览的去向灰字用）。 */
   facts?: Record<string, ImportFact>
   /** 拒收的普通压缩包（太大、加密、路径不安全、损坏…）：整个包没有展开、没有任何原件落库；预览的「读不了」区里写原因。 */

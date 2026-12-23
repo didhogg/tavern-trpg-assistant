@@ -4,7 +4,7 @@ import { TrpgDatabase } from '../../db'
 import { MapCacheDatabase, cacheDbName } from './cache-db'
 import { closeDataset, gdalInits, lastTiming, nativeGeometry, openDataset, rasterBands, readWindow, readWindowScaled, startGdal, type Dataset, type Gdal, type RasterBand, type WindowData } from './readers/gdal'
 import { cacheKey } from './registry'
-import { loadCv, matchLines, type Lines } from './align-match'
+import { loadCv, matchLines, type Drawn, type Lines } from './align-match'
 import { sameTiles, type TileSet } from './tiles-same'
 import type { TileService } from './builders/tiles'
 import { tileUrl } from '../content/tiles'
@@ -28,7 +28,7 @@ export type ReaderRequest =
   | { op: 'pmtilesPage'; dbName: string; files: OriginalFile[]; source: SourceRecord; offset: number; limit: number }
   | { op: 'pmtilesTile'; dbName: string; files: OriginalFile[]; source: SourceRecord; z: number; x: number; y: number }
   | { op: 'sameTiles'; dbName: string; files: OriginalFile[]; pair: [TileRefSet, TileRefSet] }
-  | { op: 'align'; a: Lines[]; b: Lines; n: number }
+  | { op: 'align'; a: Drawn[]; b: Lines; n: number }
   | { op: 'cancel'; job: number }
   | { op: 'stats' }
 

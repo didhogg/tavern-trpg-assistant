@@ -22,6 +22,8 @@ export interface Eyes {
 
 const INSIDE = 0.95, SPREAD = 0.25, SAME = 0.9
 const EXACT_PX = 0.5, MIN_ROWS = 8, LINE_TRIES = 6
+/** 几层各自求出来的位置，数据四角相差不超过图的长边的这么多，算同一个位置（线稿长边 1,600 上的 4 像素）。 */
+const AGREE = 4 / 1600
 
 /** 一批里要找去处的一件东西。top = 最外层文件夹（零散文件算同一个），dir = 所在的文件夹。 */
 interface Piece { node: RelNode; id: string; top: string; dir: string; base: boolean; table: boolean }
@@ -65,6 +67,21 @@ export function fromColumns(shapes: readonly Shape[], size: Size): Georef | null
 
 /** 一层的形状有多复杂（顶点数）。 */
 const sizeOf = (list: readonly Shape[]): number => vertices(list).length
+
+/** 一份数据拿线条去对一张图。整份一起对不上时，作者分的层各自去对（有的层底图上没画，混在一起会搅乱）：对上的几层求出来的位置要一致，不一致 = 分不清。 */
+async function lineFit(eyes: Eyes, pic: Piece, d: { shapes: Shape[]; v: Position[] }): Promise<Matched | null> {
+  const whole = await eyes.lines!(pic.id, d.shapes.map((s) => s.geometry))
+  if (whole) return whole
+  const layers = [...new Set(d.shapes.map((s) => s.layer))]
+  if (layers.length < 2) return null
+  const got: Matched[] = []
+  for (const list of layers.map((k) => d.shapes.filter((s) => s.layer === k)).sort((a, b) => sizeOf(b) - sizeOf(a)).slice(0, LINE_TRIES)) { const m = await eyes.lines!(pic.id, list.map((s) => s.geometry)); if (m) got.push(m) }
+  const b = boxOf(d.v), limit = AGREE * Math.max(pic.node.size!.width, pic.node.size!.height)
+  const corners = (m: Matched) => { const px = geoToPx(m.georef); return [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].map((p) => px(p[0]!, p[1]!)) }
+  const first = got.length ? corners(got[0]!) : []
+  if (!got.every((m) => corners(m).every((p, i) => Math.hypot(p[0] - first[i]![0], p[1] - first[i]![1]) <= limit))) return null
+  return got.sort((x, y) => y.match.fit.aligned - x.match.fit.aligned)[0] ?? null
+}
 
 export interface LocateInput { rel: MapRelations; entryOf(source: string): string; nameOf(source: string): string; eyes?: Eyes }
 
@@ -141,38 +158,60 @@ export async function locate({ rel, entryOf, nameOf, eyes }: LocateInput): Promi
     else for (const b of near) add('data', d.node, b.node, 'hint', '好几张底图都装得下，分不清是哪一张')
   }
 
-  // 4. 底图没写范围：两列像素值，或者线条；对上一份，同一个文件夹里同一种坐标的其余几份跟着用，各自再核对
+  // 4. 底图没写范围：两列像素值，或者线条。同一个文件夹里每份数据和每张图都比完再定：正好一张对得上才合，几张都对得上 = 分不清，只列成候选；
+  //    和文件的先后没有关系。同一种坐标的其余几份跟着用那个位置，各自再核对。
   const pictures = bases.filter((b) => b.node.size && !b.node.box)
   const open = (top: string): Piece[] => data.filter((d) => d.top === top && !placed(d))
+  type Hit = { pic: Piece; place: Georef; why: string }
   for (const top of new Set(pictures.map((p) => p.top))) {
-    const mine = pictures.filter((p) => p.top === top).sort((a, b) => Number(!!b.node.vector) - Number(!!a.node.vector))
-    for (const pic of mine) {
-      const size = pic.node.size!
-      let found: { place: Georef; by: Piece } | null = null
-      const todo = open(top)
-      for (const d of todo) {
-        const g = fromColumns((await look(d)).shapes, size)
-        // 尺寸一样的几张图都装得下这两列数：矢量原图只有一张就用它，否则分不清
-        const rivals = mine.filter((p) => p !== pic && p.node.size!.width === size.width && p.node.size!.height === size.height && !!p.node.vector === !!pic.node.vector)
-        if (g && !rivals.length) { found = { place: g, by: d }; add('data', d.node, pic.node, 'computed', '数据里有两列就是这张图上的像素位置，留一半核对过', g); join(d.node, pic.node); break }
-        if (g) add('data', d.node, pic.node, 'hint', '数据里有两列像素位置，但有几张同样大小的图，分不清是哪一张')
+    const mine = pictures.filter((p) => p.top === top), fits = new Map<Piece, Hit[]>(), compared = new Set<Piece>()
+    for (const d of open(top)) {
+      const { shapes } = await look(d)
+      const hits = mine.flatMap((pic): Hit[] => { const place = fromColumns(shapes, pic.node.size!); return place ? [{ pic, place, why: '数据里有两列就是这张图上的像素位置，留一半核对过' }] : [] })
+      // 矢量原图和它导出的图片都装得下：用矢量的
+      const vector = hits.filter((h) => h.pic.node.vector)
+      if (hits.length) fits.set(d, vector.length ? vector : hits)
+    }
+    const taken = new Set([...fits.values()].flat().map((h) => h.pic)), drawings = mine.filter((p) => p.node.vector && !taken.has(p))
+    if (eyes?.lines && drawings.length) {
+      const todo = open(top).filter((d) => !fits.has(d))
+      for (const d of todo) await look(d)
+      const size = (d: Piece): number => memo.get(d.id)!.v.length
+      for (const d of todo.sort((a, b) => size(b) - size(a) || (entryOf(a.id) < entryOf(b.id) ? -1 : 1)).slice(0, LINE_TRIES)) {
+        const hits: Hit[] = []
+        compared.add(d)
+        for (const pic of drawings) {
+          const m = await lineFit(eyes, pic, memo.get(d.id)!)
+          if (m) hits.push({ pic, place: m.georef, why: `和底图的线条对上了：没参与计算的 ${m.match.fit.pieces} 段线里有 ${m.match.fit.aligned} 段压在底图的线上，分布在图上 ${m.match.fit.regions} 片` })
+        }
+        if (hits.length) fits.set(d, hits)
       }
-      if (!found && pic.node.vector && eyes?.lines) for (const d of [...todo].sort((a, b) => (memo.get(b.id)?.v.length ?? 0) - (memo.get(a.id)?.v.length ?? 0)).slice(0, LINE_TRIES)) {
-        const { shapes } = await look(d)
-        let m = await eyes.lines(pic.id, shapes.map((s) => s.geometry))
-        // 整份一起对不上：作者分的层一层一层试（有的层底图上没画，混在一起会搅乱）
-        const layers = [...new Set(shapes.map((s) => s.layer))]
-        if (!m && layers.length > 1) for (const [, list] of layers.map((k) => [k, shapes.filter((s) => s.layer === k)] as const).sort((a, b) => sizeOf(b[1]) - sizeOf(a[1])).slice(0, LINE_TRIES)) { m = await eyes.lines(pic.id, list.map((s) => s.geometry)); if (m) break }
-        if (m) { found = { place: m.georef, by: d }; add('data', d.node, pic.node, 'computed', m.match.overlap ? `和底图的线条对上了，${Math.round(m.match.overlap.on * 100)}% 的线压在底图的线上` : `和底图的线条对上了，核对过 ${m.match.hits} 处`, m.georef); join(d.node, pic.node); break }
+    }
+    const solved: Array<Hit & { by: Piece }> = []
+    for (const [d, hits] of fits) {
+      if (hits.length === 1) { const h = hits[0]!; add('data', d.node, h.pic.node, 'computed', h.why, h.place); join(d.node, h.pic.node); solved.push({ ...h, by: d }) }
+      else for (const h of hits) add('data', d.node, h.pic.node, 'hint', `有 ${hits.length} 张图都对得上，分不清是哪一张`)
+    }
+    if (!solved.length) continue
+    // 还有另一张长宽比一样、内容不同的矢量原图（同一个软件导出的另一张地图）：落在图里说明不了是哪一张。图片不算：常是同一张图放大后截的一块，大小一样、内容不一样
+    const twinless = async (pic: Piece): Promise<boolean> => {
+      const { width, height } = pic.node.size!
+      for (const p of mine) if (p !== pic && p.node.vector && Math.abs(width / height / (p.node.size!.width / p.node.size!.height) - 1) <= 0.01 && !((await eyes?.alike?.(pic.id, p.id) ?? 0) >= SAME)) return true
+      return false
+    }
+    for (const d of open(top)) {
+      if (fits.has(d)) continue
+      const near: Array<Hit & { by: Piece; s: number }> = []
+      for (const h of solved) {
+        if (d.node.frame !== h.by.node.frame || near.some((x) => x.pic === h.pic)) continue
+        const px = geoToPx(h.place), { width, height } = h.pic.node.size!
+        near.push({ ...h, s: share((await look(d)).v, (p) => { const [x, y] = px(p[0]!, p[1]!); return x >= -1 && x <= width + 1 && y >= -1 && y <= height + 1 }) })
       }
-      if (!found) continue
-      const px = geoToPx(found.place)
-      for (const d of open(top)) {
-        if (d.node.frame !== found.by.node.frame) continue
-        const s = share((await look(d)).v, (p) => { const [x, y] = px(p[0]!, p[1]!); return x >= -1 && x <= size.width + 1 && y >= -1 && y <= size.height + 1 })
-        if (s >= INSIDE) { add('data', d.node, pic.node, 'computed', `和「${nameOf(found.by.id)}」用同一个位置，${Math.round(s * 1000) / 10}% 的点落在图里`, found.place); join(d.node, pic.node) }
-        else add('data', d.node, pic.node, 'hint', `按「${nameOf(found.by.id)}」的位置放，只有 ${Math.round(s * 100)}% 的点落在图里`)
-      }
+      const inside = near.filter((h) => h.s >= INSIDE), only = inside.length === 1 ? inside[0]! : null
+      // 自己有线条、比过却对不上的：只是落在图里不算
+      const doubt = compared.has(d) ? '线条和这张图对不上' : only && await twinless(only.pic) ? '同一个文件夹里还有一样大小的另一张图' : ''
+      if (only && !doubt) { add('data', d.node, only.pic.node, 'computed', `和「${nameOf(only.by.id)}」用同一个位置，${Math.round(only.s * 1000) / 10}% 的点落在图里`, only.place); join(d.node, only.pic.node) }
+      else for (const h of inside.length ? inside : near) add('data', d.node, h.pic.node, 'hint', inside.length > 1 ? `有 ${inside.length} 张图都装得下，分不清是哪一张` : doubt || `按「${nameOf(h.by.id)}」的位置放，只有 ${Math.round(h.s * 100)}% 的点落在图里`)
     }
   }
 

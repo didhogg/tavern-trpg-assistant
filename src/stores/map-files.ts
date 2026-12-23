@@ -1,6 +1,7 @@
 // 文件放在哪里 + 对齐位置 + 数据表（P8-4 4B，store 一侧；规则和纯函数见 core/map/file-ops.ts、file-replace.ts、georef.ts）。
 //   每个会改存档的动作都是：写之前留一份地图块快照 → 纯函数算出新的地图块 → 逐张交官方类洗 → 一次写入 → 6 秒提示条带 [撤销]（整块原样换回）。
 //   失败什么都不写；换文件失败时这一批新存的原件字节清掉。
+import type { TileService } from '../core/map/sources/builders/tiles'
 import type { ComputedRef, ShallowRef } from 'vue'
 import { levelsOf, type LevelData, type SceneData } from '../core/map/data'
 import { fileFacts, fileRefOf, placeText, putBlocker, putFile, removeBlocker, removeFile, deleteFile, rowKindOf, versionIdOf, type RowKind, type FileFacts, type FileRef, type Place, type PutMode, type PutTarget } from '../core/map/file-ops'
@@ -17,7 +18,7 @@ import { georefFromGdal, type ImportAnalysis } from '../core/map/content/import'
 import { imagesOf, sourceCan } from '../core/map/content/home'
 import { MAP_FLAG, backgroundOf, pluginFlags } from '../core/map/data'
 import { nameFieldOf, type LoadedSource } from '../core/map/content/views'
-import { patchSource, useKeyOf, type SourceDoc } from '../core/map/sources/records'
+import { shownUrl, patchSource, useKeyOf, type SourceDoc } from '../core/map/sources/records'
 import { basePartsOn, baseUsesOn, dataUseToBase, dropBase, levelLeftovers, moveBase, orderedBases, patchBase, replaceBase, setBaseOrder, type BasePart } from '../core/map/base-combo'
 import type { MapContentService } from '../core/map/content/service'
 import type { MapLayer } from '../core/map/layers'
@@ -102,6 +103,8 @@ export interface ReplaceDraft {
   size: { from: { width: number; height: number } | null; to: { width: number; height: number } | null } | null
   /** 数据：新文件有哪些子层、新旧坐标范围是不是对得上（黄色提醒）。 */
   coordsChanged: boolean
+  /** 换底图：新的那份是什么（链接写地址，密钥遮住），原来那张会不会留作备用。 */
+  swap?: { to: string; online: boolean; kept: boolean }
   /** 给用户看的一句说明（底图：和原来那张比过内容没有、会不会留作备用；数据：附属资料带没带过去）。 */
   note?: string
 }
@@ -267,14 +270,14 @@ export function useMapFiles(d: Deps) {
             same = !!r?.ok
           }
           const note = !links || !local ? '' : same ? '和原来的链接比过内容，是同一张图：以后显示本地这份，链接留作备用（本地没有的地方、放大超过本地级别时再联网取）' : '没能证明和原来的链接是同一张图（对不上，或者现在取不到链接的内容）：直接换掉，链接不留'
-          const draft: Draft = { id, kind: 'image', analysis: a, fileName, oldName, newName: fileName, plan: null, decisions: {}, size: null, coordsChanged: false, ref, at, items: [], base: { part, item: it.key, same }, ...(note ? { note } : {}) }
+          const draft: Draft = { id, kind: 'image', analysis: a, fileName, oldName, newName: fileName, plan: null, decisions: {}, size: null, coordsChanged: false, ref, at, items: [], base: { part, item: it.key, same }, swap: { to: local ? fileName : shownUrl((it.detail.service as TileService).tiles[0] ?? fileName), online: !local, kept: same }, ...(note ? { note } : {}) }
           drafts.set(id, draft)
           return draft
         }
         const img = imagesOf(a)[0]
         if (!img) { const st = a.states[0]; throw new Error(st && !st.read.ok ? `「${fileName}」${st.read.reason}` : `「${fileName}」不是能当底图显示的图片或图片瓦片`) }
         const sc = d.sceneOrThrow(at.scene)
-        const draft: Draft = { id, kind: 'image', analysis: a, fileName, oldName, newName: fileName, plan: null, decisions: {}, size: { from: sc.width && sc.height ? { width: sc.width, height: sc.height } : null, to: { width: img.image.width, height: img.image.height } }, coordsChanged: false, ref, at, items: [] }
+        const draft: Draft = { swap: { to: fileName, online: false, kept: false }, id, kind: 'image', analysis: a, fileName, oldName, newName: fileName, plan: null, decisions: {}, size: { from: sc.width && sc.height ? { width: sc.width, height: sc.height } : null, to: { width: img.image.width, height: img.image.height } }, coordsChanged: false, ref, at, items: [] }
         drafts.set(id, draft)
         return draft
       }

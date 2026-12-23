@@ -3,7 +3,7 @@
 //   新来源 = map.sources[] 的子层：要素来自读取缓存（显示缓存，坐标可能丢末位——只给画和查用），叠上存档里对原对象的修改（edits），
 //     删掉的不出；原件、原生几何另走 content/service.ts，不拿这里的要素当原值。
 //   空间计算只看设置（参与附近 / 参与位置链），几何类型只决定能不能算，不给数据定业务类型。
-import type { Geometry } from 'geojson'
+import type { Geometry, Position } from 'geojson'
 import type { LevelPicture } from '../scene-frame'
 import { usesShowItem } from './source-split'
 import { sameFile } from '../sources/readers/fandom'
@@ -160,6 +160,16 @@ function placed(g: Geometry | null, k: number, dx = 0, dy = 0, ky = k): Geometry
   const walk = (c: unknown): unknown => (Array.isArray(c) ? (typeof c[0] === 'number' ? [c[0] * k + dx, (c[1] as number) * ky + dy, ...c.slice(2)] : c.map(walk)) : c)
   return 'coordinates' in g ? { ...g, coordinates: walk(g.coordinates) } as Geometry : g
 }
+/** 面的一圈首尾没接上的（有的软件不写最后那一点）：显示时补上首点；接好的原样交回，不另抄一份。只有三个点的三角形不补就会被当成坏形状丢掉。原件不动。 */
+export function closeRings(g: Geometry | null): Geometry | null {
+  if (!g) return g
+  const ring = (r: Position[]): Position[] => { const a = r[0], b = r[r.length - 1]; return r.length >= 3 && a && b && (a[0] !== b[0] || a[1] !== b[1]) ? [...r, a] : r }
+  const list = <T>(v: T[], fn: (x: T) => T): T[] => { const next = v.map(fn); return next.some((x, i) => x !== v[i]) ? next : v }
+  if (g.type === 'Polygon') { const c = list(g.coordinates, ring); return c === g.coordinates ? g : { ...g, coordinates: c } }
+  if (g.type === 'MultiPolygon') { const c = list(g.coordinates, (p) => list(p, ring)); return c === g.coordinates ? g : { ...g, coordinates: c } }
+  if (g.type === 'GeometryCollection') { const c = list(g.geometries, (x) => closeRings(x)!); return c === g.geometries ? g : { ...g, geometries: c } }
+  return g
+}
 function featureOf(o: SourceObject, item?: CatalogItem, tc?: TableCoords | null): { geometry: Geometry | null; properties: Doc } {
   const v = o.value
   // 用户给表指定了坐标列：每行的横列、纵列换成点（表没有自己的几何）；不是数字的行 = 没有位置，不上画布
@@ -241,7 +251,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         // 作者没给名字、写了对应正文的哪一节：用那一节的标题（资料库卸了、查不到 = 没有名字，不拿编号充数）
         if (item.kind === 'mapRegions' && !f.properties.name) { const title = titleOf(s, f.properties.libRef); if (title) f = { ...f, properties: { ...f.properties, name: title } } }
         // 原件坐标先换算成场景像素，再叠用户的修改：修改记的就是用户在地图上看到 / 拖出来的场景像素，读和写不再各换算一遍（1 倍 2 倍 4 倍的图都不会被重复缩放）
-        f = { geometry: drawProblems.length ? null : placed(f.geometry, k, dx, dy, ky), properties: f.properties }
+        f = { geometry: drawProblems.length ? null : closeRings(placed(f.geometry, k, dx, dy, ky)), properties: f.properties }
         f = { ...f, properties: withNestedName(item.detail.naming, f.properties) }
         // 作者自己的 note 字段是普通文字，插件的笔记挂接只认用户修改里的 note：两样分开放，不把作者的说明当笔记编号
         const authorNote = f.properties.note

@@ -6,6 +6,7 @@ import { readFandom, fandomFrame, sameFile } from '../../src/core/map/sources/re
 import { readUmap } from '../../src/core/map/sources/readers/umap'
 import { readGeoJson } from '../../src/core/map/sources/readers/json'
 import { guessedNaming } from '../../src/core/map/sources/readers/name-column'
+import { closeRings } from '../../src/core/map/content/views'
 import { openMbtiles, sqliteTables } from '../../src/core/map/sources/mbtiles-read'
 import { matchRecords, recordTables, scaleRows, type Figure, type Row } from '../../src/core/map/sources/match-records'
 import { recordFormOf } from '../../src/core/map/sources/formats'
@@ -68,6 +69,14 @@ it('省略外壳的 GeoJSON：features 里直接放图形，图层名和图形�
   const r = readGeoJson({ type: 'FeatureCollection', features: [{ type: 'GeometryCollection', id: 'roads', geometries: [{ type: 'LineString', coordinates: [[0, 0], [1, 1]], width: 8 }, { type: 'LineString', coordinates: [[2, 2], [3, 3]] }] }, { type: 'GeometryCollection', id: 'districts', geometries: [{ type: 'Polygon', name: '老城', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] }] }] })
   expect(r.items.map((i) => [i.name, i.count])).toEqual([['roads', 2], ['districts', 1]])
   expect(feat(r, 'districts')[0]!.value.properties.name).toBe('老城'); expect(feat(r, 'roads')[0]!.value.properties.width).toBe(8)
+})
+
+it('一圈首尾没接上的面：显示时补上首点，三角形不丢；接好的原样交回', () => {
+  const tri = [[0, 0], [4, 0], [0, 3]], done = [[0, 0], [4, 0], [0, 3], [0, 0]]
+  expect(closeRings({ type: 'Polygon', coordinates: [tri] })).toEqual({ type: 'Polygon', coordinates: [done] }); expect(tri).toHaveLength(3)
+  expect(closeRings({ type: 'GeometryCollection', geometries: [{ type: 'MultiPolygon', coordinates: [[done], [tri]] }] })).toEqual({ type: 'GeometryCollection', geometries: [{ type: 'MultiPolygon', coordinates: [[done], [done]] }] })
+  const whole = { type: 'Polygon' as const, coordinates: [done] }, line = { type: 'LineString' as const, coordinates: tri }
+  expect(closeRings(whole)).toBe(whole); expect(closeRings(line)).toBe(line)
 })
 
 describe('MBTiles', () => {

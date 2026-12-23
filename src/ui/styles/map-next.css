@@ -928,6 +928,10 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-replace__name { min-width: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .mn-replace__name em { font-style: normal; color: var(--text3); }
 .mn-replace__none { margin: 0 0 var(--sp-2); color: var(--text2); font-size: var(--fs-sm); }
+.mn-replace__swap { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; margin: 0 0 var(--sp-3); }
+.mn-replace__swap dt { color: var(--text2); font-size: var(--fs-sm); }
+.mn-replace__swap dd { margin: 0; overflow-wrap: anywhere; }
+.mn-replace__swap em { margin-left: 8px; color: var(--text2); font-style: normal; font-size: var(--fs-sm); }
 .mn-replace__link { border: 0; background: transparent; padding: 0; color: var(--primary); text-decoration: underline; cursor: pointer; font: inherit; }
 @container (max-width: 479px) { .mn-replace__item { grid-template-columns: 1fr; } }
 

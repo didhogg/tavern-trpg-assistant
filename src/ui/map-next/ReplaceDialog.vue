@@ -53,7 +53,12 @@ onBeforeUnmount(() => { if (!settled) void map.cancelReplace(props.draft.id) })
 <template>
   <form class="mn-form mn-replace" data-testid="replace-file" novalidate @submit.prevent="go">
     <p v-if="failure" class="trpg-field__err mn-form__fail" role="alert" data-testid="replace-failure"><Icon name="warning" :size="14" />没有换成功：{{ failure }}</p>
-    <p class="mn-form__lead" data-testid="replace-lead">{{ others > 0 ? `只换「${whereText}」这一处；别处仍用旧文件。` : `换完以后「${whereText}」用新文件，旧文件不再放在这里。` }}</p>
+    <dl v-if="draft.swap" class="mn-replace__swap" data-testid="replace-swap">
+      <dt>换哪里</dt><dd data-testid="replace-where">{{ whereText }}</dd>
+      <dt>新底图</dt><dd data-testid="replace-to">{{ draft.swap.to }}<em>{{ draft.swap.online ? '在线地址，要联网' : '本地文件' }}</em></dd>
+      <dt>原来的</dt><dd data-testid="replace-old">{{ draft.oldName }}<em>{{ draft.swap.kept ? '留作备用' : others > 0 ? '这里不再用，别处照旧' : '不再放在这里' }}</em></dd>
+    </dl>
+    <p v-else class="mn-form__lead" data-testid="replace-lead">{{ others > 0 ? `只换「${whereText}」这一处；别处仍用旧文件。` : `换完以后「${whereText}」用新文件，旧文件不再放在这里。` }}</p>
 
     <template v-if="draft.kind === 'data' && plan && !nothing">
       <section class="mn-replace__sec" data-testid="replace-auto">
