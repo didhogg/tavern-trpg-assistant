@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { createPinia, setActivePinia } from 'pinia'
+import { reactive, ref, shallowReactive } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createServices, type Services } from '../../src/core/services'
+import { useBannerStore } from '../../src/stores/banners'
 import { useCampaignStore } from '../../src/stores/campaign'
 import { OWNER } from '../helpers/harness'
 import { makeClock } from '../helpers/fixtures'
@@ -15,10 +17,11 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   services.lock.stop()
   services.db.close()
   await services.db.delete()
-  vi.useRealTimers()
 })
 
 describe('campaign store', () => {
@@ -86,6 +89,84 @@ describe('campaign store', () => {
     await expect(store.branch()).rejects.toThrow('这个窗口只能查看')
     await store.flush()
     expect((await services.campaign.getWorkspace(OWNER.ownerKey))?.data.x).toBeUndefined()
+  })
+})
+
+// 稿 §9.2 第 37 条：0.6.98 里关联了人物 / 物品以后，整份战役再也写不进磁盘，界面照样写「已保存」
+describe('存进磁盘', () => {
+  const onDisk = async (): Promise<Record<string, unknown>> => (await services.campaign.getWorkspace(OWNER.ownerKey))!.data as Record<string, unknown>
+  const begin = async (): Promise<ReturnType<typeof useCampaignStore>> => {
+    const store = useCampaignStore()
+    await store.init(services, OWNER)
+    await store.startNew({ ruleId: 'dnd5e2014', name: 'A' })
+    return store
+  }
+
+  it('界面的响应式对象混进来：照样写得进磁盘，内容一字不差，后面的改动也写得进', async () => {
+    const store = await begin()
+    const picked = ref({ target: { kind: 'actor', actor: 'a1' }, tags: ['x', { deep: [1, 2] }] })
+    store.updateData((d) => ({ ...d, map: { relLinks: [{ holder: { kind: 'actor', actor: 'a0' }, type: 'entity', to: picked.value.target }], other: { list: [picked.value.tags] } } }))
+    store.updateData((d) => ({ ...d, after: '关联以后写的' }))
+    await store.flush()
+    expect(await onDisk()).toMatchObject({ map: { relLinks: [{ holder: { kind: 'actor', actor: 'a0' }, type: 'entity', to: { kind: 'actor', actor: 'a1' } }], other: { list: [['x', { deep: [1, 2] }]] } }, after: '关联以后写的' })
+    expect(store.diskState).toBe('saved')
+  })
+
+  it('存进去以后和界面脱开：界面那个对象再变，存档不跟着变', async () => {
+    const store = await begin()
+    const form = reactive({ name: '旧名', items: [{ n: 1 }] })
+    store.updateData((d) => ({ ...d, form }))
+    form.name = '新名'; form.items[0]!.n = 2; form.items.push({ n: 3 })
+    expect(store.workspace?.data.form).toEqual({ name: '旧名', items: [{ n: 1 }] })
+  })
+
+  it('没有界面对象时一个引用都不换（大地图每次改一格，不整份重抄）', async () => {
+    const store = await begin()
+    const layer = { features: [{ id: 1 }, { id: 2 }] }, scene = Object.freeze({ _id: 's', flags: Object.freeze({ a: 1 }) })
+    store.updateData((d) => ({ ...d, map: { layers: [layer], scenes: [scene] } }))
+    const before = store.workspace!.data.map as { layers: unknown[]; scenes: unknown[] }
+    expect(before.layers[0]).toBe(layer)
+    expect(before.scenes[0]).toBe(scene)
+    store.updateData((d) => ({ ...d, map: { ...(d.map as object), layers: [shallowReactive({ features: layer.features }), layer] } }))
+    const after = store.workspace!.data.map as { layers: unknown[]; scenes: unknown[] }
+    expect(after.scenes).toBe(before.scenes)
+    expect(after.layers[1]).toBe(layer)
+    await store.flush()
+    expect(((await onDisk()).map as { layers: unknown[] }).layers).toEqual([layer, layer])
+  })
+
+  it('磁盘写不进：红条说出来、一直留着，内容还在；存得进以后红条自己走，改动都在磁盘上', async () => {
+    const store = await begin(), banners = useBannerStore(), real = services.campaign.putWorkspace.bind(services.campaign)
+    const put = vi.spyOn(services.campaign, 'putWorkspace').mockRejectedValue(Object.assign(new Error('The quota has been exceeded.'), { name: 'QuotaExceededError' }))
+    vi.useFakeTimers()
+    store.updateData((d) => ({ ...d, n: 1 }))
+    expect(store.diskState).toBe('pending')
+    await vi.advanceTimersByTimeAsync(600)
+    expect(store.diskState).toBe('failed')
+    expect(banners.banners.map((b) => b.text)).toEqual([expect.stringMatching(/^没存进磁盘.*存储空间不足/)])
+    await vi.advanceTimersByTimeAsync(60_000)
+    store.updateData((d) => ({ ...d, m: 2 }))
+    await vi.advanceTimersByTimeAsync(600)
+    expect(banners.banners).toHaveLength(1) // 再失败也只有一条，不越叠越多
+    expect(store.workspace?.data).toMatchObject({ n: 1, m: 2 })
+    put.mockImplementation(real)
+    await vi.advanceTimersByTimeAsync(30_000) // 不用再动什么，自己会再试
+    vi.useRealTimers()
+    await vi.waitFor(() => expect(store.diskState).toBe('saved'))
+    expect(banners.banners).toEqual([])
+    expect(await onDisk()).toMatchObject({ n: 1, m: 2 })
+  })
+
+  it('红条上的 [再试] 点了马上再存；浏览器存不了的内容不悄悄丢掉，原因照实说', async () => {
+    const store = await begin(), banners = useBannerStore()
+    store.updateData((d) => ({ ...d, bad: { run: () => 1 }, good: '还在' }))
+    await expect(store.flush()).rejects.toThrow()
+    expect(store.diskState).toBe('failed')
+    expect(banners.banners[0]!.text).toMatch(/^没存进磁盘/)
+    store.updateData((d) => { const rest = { ...d }; delete rest.bad; return rest })
+    banners.banners[0]!.actions.find((a) => a.label === '再试')!.run()
+    await vi.waitFor(() => expect(store.diskState).toBe('saved'))
+    expect(await onDisk()).toMatchObject({ good: '还在' })
   })
 })
 

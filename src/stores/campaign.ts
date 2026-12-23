@@ -1,12 +1,16 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
-import { TrpgError } from '../core/errors'
+import { isQuotaError, QUOTA_MESSAGE, TrpgError } from '../core/errors'
 import type { OwnerInfo } from '../core/ids'
 import type { Services } from '../core/services'
 import { isDirty } from '../core/saves/helpers'
 import type { SaveSlot, Workspace, WorkspaceData } from '../schemas/campaign'
+import { useBannerStore } from './banners'
+import { plainData } from './plain-data'
 
 const PERSIST_DELAY = 500
+/** 写不进磁盘时，隔多久自己再试一次。 */
+const RETRY_DELAY = 10_000
 
 /** 当前战役的状态入口：界面只读这里的状态、只调这里的 action（U2 §3）。 */
 export const useCampaignStore = defineStore('campaign', () => {
@@ -22,6 +26,14 @@ export const useCampaignStore = defineStore('campaign', () => {
   const ready = ref(false)
   const contextVersion = ref(0)
   const dirty = ref(false)
+  /**
+   * 改动写没写进磁盘（稿 §9.2 第 37 条）：saved = 都写进去了；pending = 刚改，还没写；failed = 写不进，只在内存里。
+   * 界面写「已保存」以前要看它：内存里有不算存上。
+   */
+  const diskState = ref<'saved' | 'pending' | 'failed'>('saved')
+  const banners = useBannerStore()
+  const diskBanner = banners.add()
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
 
   const hasCampaign = computed(() => workspace.value !== null)
   const currentSave = shallowRef<SaveSlot | null>(null)
@@ -55,7 +67,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     dirtyTimer = setTimeout(async () => {
       dirtyTimer = null
       try {
-        if (pendingData === ws && services?.backgroundSave) await flush()
+        if (pendingData === ws && services?.backgroundSave && !(await tryFlush())) return // 没写进去：核对磁盘上那份没有意义，红条已经在说
         if (workspace.value !== ws) return
         const confirmed = await services?.backgroundSave?.(ws.ownerKey, { kind: 'dirty' })
         if (workspace.value === ws) dirty.value = confirmed ?? isDirty(ws)
@@ -108,19 +120,44 @@ export const useCampaignStore = defineStore('campaign', () => {
     if (!snapshot || readOnly.value) return
     const pending = svc().campaign.putWorkspace(snapshot).then(() => {
       if (pendingData === snapshot) pendingData = null
-    })
+      onDisk()
+    }, (error: unknown) => { notOnDisk(error); throw error })
     pendingFlush = pending
     try { await pending } finally { if (pendingFlush === pending) pendingFlush = undefined }
   }
 
-  /** 修改游戏数据：先更新内存状态，再延迟写入存储。 */
+  /** 后台自己写的那几次用：失败由红条说（notOnDisk），交回写没写进去。 */
+  const tryFlush = (): Promise<boolean> => flush().then(() => true, () => false)
+
+  function onDisk(): void {
+    clearTimeout(retryTimer)
+    diskState.value = pendingData ? 'pending' : 'saved'
+    banners.remove(diskBanner)
+  }
+  /** 没写进磁盘：红条一直留到写进去为止；内容还在内存里，隔一会儿自己再试，下一次改动也会再试。 */
+  function notOnDisk(error: unknown): void {
+    console.error('[trpg-assistant] 写入工作副本失败', error)
+    diskState.value = 'failed'
+    const why = isQuotaError(error) ? QUOTA_MESSAGE : (error as { name?: string } | null)?.name === 'DataCloneError' ? '有一处内容浏览器存不了' : '浏览器没让写'
+    banners.set({
+      id: diskBanner, testid: 'disk-error-banner', what: '战役没存进磁盘',
+      text: `没存进磁盘，改的还在，先别刷新或关掉页面。${why}：${String(error)}`,
+      actions: [{ label: '再试', testid: 'disk-error-retry', run: () => { void tryFlush() } }],
+    })
+    clearTimeout(retryTimer)
+    retryTimer = setTimeout(() => { void tryFlush() }, RETRY_DELAY)
+  }
+
+  /** 修改游戏数据：先更新内存状态，再延迟写入存储。界面改存档只有这一个口子，存进去的一律先洗成普通数据（plain-data.ts）。 */
   function updateData(updater: (data: WorkspaceData) => WorkspaceData): void {
     guardWrite()
     if (!workspace.value) throw new TrpgError('E_NO_WORKSPACE', '还没有当前战役')
-    pendingData = { ...workspace.value, data: updater(workspace.value.data) }
+    const now = workspace.value.data
+    pendingData = { ...workspace.value, data: plainData(updater(now), now) }
+    if (diskState.value === 'saved') diskState.value = 'pending'
     adopt(pendingData)
     if (timer !== undefined) clearTimeout(timer)
-    timer = setTimeout(() => void flush().catch(error => console.error('[trpg-assistant] 写入工作副本失败', error)), PERSIST_DELAY)
+    timer = setTimeout(() => void tryFlush(), PERSIST_DELAY)
   }
 
   async function startNew(input: { ruleId: string; name: string; note?: string }): Promise<SaveSlot> {
@@ -214,5 +251,5 @@ export const useCampaignStore = defineStore('campaign', () => {
     return backendWrite(key => action(svc(), key))
   }
 
-  return { owner, workspace, contextVersion, readOnly, ready, dirty, hasCampaign, currentSave, mutate, backendWrite, inspect, init, switchOwner, refreshCurrentSave, flush, updateData, startNew, startWith, save, branch, load }
+  return { owner, workspace, contextVersion, readOnly, ready, dirty, diskState, hasCampaign, currentSave, mutate, backendWrite, inspect, init, switchOwner, refreshCurrentSave, flush, updateData, startNew, startWith, save, branch, load }
 })

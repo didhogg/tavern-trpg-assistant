@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
+import { plainData } from './plain-data'
 import { useToastStore } from './toast'
 import { TrpgError } from '../core/errors'
 import type { BaseDocs, Doc } from '../core/map/overlay'
@@ -108,10 +109,11 @@ export const useMapLibraryStore = defineStore('mapLibrary', () => {
   }
   function guard(): void { if (campaign.readOnly) throw new TrpgError('E_READ_ONLY', '插件在另一个窗口里已打开，这个窗口只能查看，不能新建或修改。') }
   /** 改草稿（地图库空间里的地图写入口）：先记撤销，再持久化（修订号防两个窗口互相覆盖，补充第 6 条）。 */
-  function setWork(map: Doc): void {
+  function setWork(next: Doc): void {
     guard()
     const prev = work.value
     if (!prev) throw new TrpgError('E_NO_WORKSPACE', '地图库还没读出来')
+    const map = plainData(next, prev.map) // 界面对象写不进磁盘，和战役同一个洗法（plain-data.ts）
     undoStack.value = [...undoStack.value, prev.map].slice(-UNDO_LIMIT)
     redoStack.value = []
     work.value = { ...prev, map, updatedAt: app.svc().now() }

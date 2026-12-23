@@ -34,7 +34,8 @@ export type Stage = ReturnType<typeof createStage>
 /** keysFree：键盘现在归不归画布（方向键平移、加减号缩放）；有工具时归工具（方向键微调图块）。 */
 export function createStage(host: HTMLElement, keysFree: () => boolean) {
   host.tabIndex = 0
-  const map = new OlMap({ target: host, controls: [], view: viewOf({}), moveTolerance: 3, interactions: defaults({ altShiftDragRotate: false, pinchRotate: false, doubleClickZoom: false, mouseWheelZoom: false, shiftDragZoom: false, dragPan: false, keyboard: false }) })
+  // 键盘只听画布自己：在影子根里 OpenLayers 默认挂到整个插件的最外层，任何能打字的地方按加号、减号都会被它当成缩放拦走（稿 §9.2 第 38 条）。点过地图以后焦点在画布上，方向键平移、加减号缩放照旧
+  const map = new OlMap({ target: host, keyboardEventTarget: host, controls: [], view: viewOf({}), moveTolerance: 3, interactions: defaults({ altShiftDragRotate: false, pinchRotate: false, doubleClickZoom: false, mouseWheelZoom: false, shiftDragZoom: false, dragPan: false, keyboard: false }) })
   const pan = new DragPan({ kinetic: new Kinetic(-0.005, 0.05, 100) })
   map.addInteraction(pan)
   map.addInteraction(new KeyboardPan({ condition: (e) => keysFree() && noModifierKeys(e) }))

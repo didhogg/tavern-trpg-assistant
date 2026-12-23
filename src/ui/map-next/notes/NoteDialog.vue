@@ -10,6 +10,7 @@ import SelectField from '../../kit/SelectField.vue'
 import { askConfirm } from '../../kit/confirm'
 import { downloadBytes } from '../../download'
 import { useAppStore } from '../../../stores/app'
+import { useCampaignStore } from '../../../stores/campaign'
 import { useModalStore } from '../../../stores/modal'
 import { useToastStore } from '../../../stores/toast'
 import { NOTE_TEMPLATES } from '../../../core/map/note-templates'
@@ -87,6 +88,9 @@ const canDestroy = computed(() => canWrite.value && ui.full.value)
 const editable = computed(() => editing.value && canBody.value && (!!current.value?.entries || !!current.value?.html))
 const editor = ref<InstanceType<typeof NoteEditor> | null>(null)
 const status = ref<'saved' | 'busy' | 'failed'>('saved')
+/** 写进内存不算存上：还没写进磁盘就不写「已保存」（稿 §9.2 第 37 条）。 */
+const campaign = useCampaignStore()
+const saveText = computed(() => (status.value === 'failed' ? '没保存上' : campaign.diskState === 'failed' ? '没存进磁盘' : status.value === 'busy' || campaign.diskState === 'pending' ? '保存中…' : '已保存'))
 const failure = ref('')
 /** 没保存上的那一次输入：连同它是给哪一篇哪一页的一起留着，重试只写回它自己的那一页，不跟着界面现在停在哪一页走。 */
 let failed: { note: string; page: string; entries: unknown[]; html?: string } | null = null
@@ -415,7 +419,7 @@ void refKey; void markRaw; void shallowRef
       <div class="nt-dlg__bar">
         <input v-if="editing && canWrite" v-model="nameDraft" class="nt-dlg__name" maxlength="80" aria-label="笔记名" data-testid="note-name-input" @blur="commitName" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()" />
         <strong v-else class="nt-dlg__title" :title="note.name" data-testid="note-title">{{ note.name }}</strong>
-        <span class="nt-dlg__save" :data-state="status" role="status" data-testid="note-save-state">{{ status === 'failed' ? '没保存上' : status === 'busy' ? '保存中…' : '已保存' }}</span>
+        <span class="nt-dlg__save" :data-state="campaign.diskState === 'failed' ? 'failed' : status" role="status" data-testid="note-save-state">{{ saveText }}</span>
         <button class="trpg-btn trpg-btn--small" :class="editing ? 'trpg-btn--primary' : ''" type="button" :disabled="!canWrite" :title="canWrite ? '' : whyNot" data-testid="note-edit-toggle" @click="toggleEdit">{{ editing ? '完成' : '编辑' }}</button>
         <MoreMenu v-if="!draftOn" label="更多" :items="menu" testid="note-more" @select="onMenu" />
         <input ref="importEl" type="file" accept=".json,application/json" hidden data-testid="note-import-file" @change="onImportFile" />
