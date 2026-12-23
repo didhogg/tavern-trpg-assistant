@@ -4,17 +4,22 @@
 import type { ComputedRef, ShallowRef } from 'vue'
 import { levelsOf, type LevelData, type SceneData } from '../core/map/data'
 import { fileFacts, fileRefOf, placeText, putBlocker, putFile, removeBlocker, removeFile, deleteFile, rowKindOf, versionIdOf, type RowKind, type FileFacts, type FileRef, type Place, type PutMode, type PutTarget } from '../core/map/file-ops'
-import { defaultDecisions, planReplace, replaceData, type Decisions, type NewItem, type OldItem, type ReplacePlan } from '../core/map/file-replace'
+import { carryOver, defaultDecisions, heldObjects, objectFact, planReplace, replaceData, type Decisions, type ItemFacts, type ObjectFact, type ReplacePlan } from '../core/map/file-replace'
+import type { KeyPair } from '../core/map/feature-keys'
+import { docId } from '../core/map/ids'
+import { baseItemOf, baseKey, basesIn } from '../core/map/content/bases'
+import { AUTO_GEOREFS } from '../core/map/content/map-space'
+import { tileRefOf } from '../core/map/content/eyes'
+import { readerSpec } from '../core/map/sources/registry'
+import { recordFormOf } from '../core/map/sources/formats'
 import { georefFromPoints, georefFromRanges, readGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
 import { georefFromGdal, type ImportAnalysis } from '../core/map/content/import'
 import { imagesOf, sourceCan } from '../core/map/content/home'
 import { MAP_FLAG, backgroundOf, pluginFlags } from '../core/map/data'
-import { nameFieldOf, parseSourceLayerId, type LoadedSource } from '../core/map/content/views'
+import { nameFieldOf, type LoadedSource } from '../core/map/content/views'
 import { patchSource, useKeyOf, type SourceDoc } from '../core/map/sources/records'
-import { baseUsesOn, dataUseToBase, levelLeftovers, moveBase, orderedBases, setBaseOrder } from '../core/map/base-combo'
+import { basePartsOn, baseUsesOn, dataUseToBase, dropBase, levelLeftovers, moveBase, orderedBases, patchBase, replaceBase, setBaseOrder, type BasePart } from '../core/map/base-combo'
 import type { MapContentService } from '../core/map/content/service'
-import { boundsOf } from '../core/map/layers'
-import type { Feature } from 'geojson'
 import type { MapLayer } from '../core/map/layers'
 import { tileFactOf } from '../core/map/content/facts'
 import { tileLevelFrame } from '../core/map/content/tile-place'
@@ -55,6 +60,9 @@ interface Deps {
   setSpatial: (layerIds: readonly string[], change: { coords?: 'data' | 'pixel' | undefined }) => void
   /** 对齐预览（不写存档）：当前层的配准暂时换成这一份，画布按它画；null = 没有预览。map.ts 的当前楼层读它。 */
   preview: ShallowRef<AlignPreview | null>
+  /** 换文件以后对象键、图层编号变了：本机记的显隐、撤销记录、当前选中跟着换（都不进存档）；back = 撤销时换回去。 */
+  rekeyLocal: (keys: ReadonlyArray<KeyPair>, layers: ReadonlyArray<KeyPair>) => void
+  assetBytes: (asset: string) => Promise<Uint8Array | null>
   guide: ShallowRef<Guide | null>
 }
 export interface AlignPreview { scene: string; level: string; georef: Georef | null }
@@ -94,6 +102,8 @@ export interface ReplaceDraft {
   size: { from: { width: number; height: number } | null; to: { width: number; height: number } | null } | null
   /** 数据：新文件有哪些子层、新旧坐标范围是不是对得上（黄色提醒）。 */
   coordsChanged: boolean
+  /** 给用户看的一句说明（底图：和原来那张比过内容没有、会不会留作备用；数据：附属资料带没带过去）。 */
+  note?: string
 }
 
 export function useMapFiles(d: Deps) {
@@ -145,13 +155,20 @@ export function useMapFiles(d: Deps) {
   const rowKindOfKey = (key: string, at: Place): RowKind => { const ref = fileRefOf(key); return ref ? rowKindOf(d.raw.value, ref, at) : 'data' }
   const removeBlockerOf = (key: string, at: Place): string | null => { const ref = fileRefOf(key); return ref ? removeBlocker(d.raw.value, ref, at) : '认不出这一行是什么文件' }
   const factsOf = (key: string): FileFacts => { const ref = fileRefOf(key); return ref ? fileFacts(d.raw.value, ref) : { others: [], everywhere: [], last: true, edited: 0 } }
+  /** 这一行是一张瓦片底图、而且这份文件还有别的用处：交回那一张。 */
+  const partOf = (ref: FileRef, at: Place): BasePart | null => {
+    if (ref.kind !== 'source' || !at.level || sourceUse(ref)?.as !== 'base') return null
+    const p = partsOn(at.scene, at.level).find((x) => x.source.id === ref.source && (ref.item === undefined || x.item === ref.item))
+    return p && (ref.item !== undefined || p.source.uses.length > 1) && basesIn(d.loadedSources().get(p.source.id)?.items ?? []).some((i) => i.key === p.item && (i.detail.service || i.detail.header)) ? p : null
+  }
   async function removeFrom(key: string, at: Place, name: string): Promise<void> {
     writable('移除文件')
     const ref = fileRefOf(key)
     if (!ref) throw new Error('认不出这一行是什么文件')
     const snapshot = snapshotOf()
     try {
-      const next = removeFile(d.raw.value, ref, at)
+      const one = partOf(ref, at)
+      const next = one ? dropBase(d.raw.value, one, itemsOf) : removeFile(d.raw.value, ref, at)
       const settled = await d.settle(next as Record<string, unknown>, [at.scene])
       d.write(() => settled)
     } catch (e) { d.write(() => snapshot); throw e }
@@ -166,7 +183,9 @@ export function useMapFiles(d: Deps) {
     const scenes = new Set<string>([at.scene])
     if (ref.kind === 'source') for (const p of fileFacts(d.raw.value, ref).everywhere) scenes.add(p.scene)
     try {
-      const next = deleteFile(d.raw.value, ref, at)
+      // 一份文件里好几张底图、或者这份文件还当着数据：删这一行只拿掉这一张，不动别的底图和地点
+      const one = partOf(ref, at)
+      const next = one ? dropBase(d.raw.value, one, itemsOf) : deleteFile(d.raw.value, ref, at)
       const settled = await d.settle(next as Record<string, unknown>, [...scenes])
       d.write(() => settled)
     } catch (e) { d.write(() => snapshot); throw e }
@@ -175,82 +194,111 @@ export function useMapFiles(d: Deps) {
 
   // ───────── 换成别的文件 ─────────
   let draftSeq = 0
-  const drafts = new Map<number, ReplaceDraft & { ref: FileRef; at: Place; source?: { old: SourceDoc; use: string }; items: string[] }>()
-
-  /** 子层的尺寸签名：栅格 = 宽×高；矢量 = 外框取整（读取器报了就用它的，没报就读这一层的对象自己算）；读不出 = null（读不出就证明不了一致，不自动接）。 */
-  async function sizeSig(l: LoadedSource | undefined, it: { key: string; kind: string; detail: Record<string, unknown> }): Promise<string | null> {
-    const size = it.detail.size
-    if (Array.isArray(size) && size.length >= 2 && size.every((n) => typeof n === 'number')) return `${size[0]}x${size[1]}`
-    const g = Array.isArray(it.detail.geometryFields) ? it.detail.geometryFields as Array<{ extent?: unknown }> : []
-    const e = g.map((x) => x.extent).find((x): x is number[] => Array.isArray(x) && x.length >= 4 && x.every((n) => typeof n === 'number'))
-    const round = (a: readonly number[]): string => a.slice(0, 4).map((n) => Math.round(n * 1000) / 1000).join(',')
-    if (e) return round(e)
-    if (!l || !d.svc() || it.kind === 'raster') return null
-    const full = await d.svc()!.withItem(l, it.key)
-    const b = boundsOf((full.objects.get(it.key) ?? []).map((o) => (o.value as { geometry?: Feature['geometry'] } | null)).filter((v): v is { geometry: Feature['geometry'] } => !!v?.geometry).map((v) => ({ geometry: v.geometry })) as never)
-    return b ? round([b.minX, b.minY, b.maxX, b.maxY]) : null
+  interface Draft extends ReplaceDraft {
+    ref: FileRef; at: Place; items: string[]
+    /** 换底图：旧的那一张、新的用哪一张、比过内容是不是同一张图。 */
+    base?: { part: BasePart | null; item: string; same: boolean }
+    /** 换数据：对号用的事实。 */
+    old?: ItemFacts[]; neu?: ItemFacts[]
+    /** 新文件带上旧资料以后的来源记录（对得上才带）。 */
+    docs?: SourceDoc[]
   }
-  const objectName = (f: { id: string; properties?: Record<string, unknown> }, field: string | undefined): string => {
-    const v = f.properties?.[field ?? 'name']
-    return typeof v === 'string' && v ? v : f.id
+  const drafts = new Map<number, Draft>()
+
+  const roundBox = (a: readonly number[]): string => a.slice(0, 4).map((n) => Math.round(n * 1000) / 1000).join(',')
+  /** 一份文件每个数据子层的对象事实（对号用，整层读出来比）。 */
+  async function factsOfItems(l: LoadedSource, reader: string, doc: SourceDoc): Promise<ItemFacts[]> {
+    const out: ItemFacts[] = [], stable = !!readerSpec(reader).stableIds
+    for (const it of l.items.filter((x) => x.what === 'thing')) {
+      const full = await d.svc()!.withItem(l, it.key), field = nameFieldOf(doc, it)
+      const objects = (full.objects.get(it.key) ?? []).map((o): ObjectFact => objectFact(o, field, stable))
+      const pts = objects.flatMap((o) => (o.at ? [o.at] : []))
+      out.push({ key: it.key, kind: it.kind, objects, size: pts.length ? roundBox([Math.min(...pts.map((x) => x[0])), Math.min(...pts.map((x) => x[1])), Math.max(...pts.map((x) => x[0])), Math.max(...pts.map((x) => x[1]))]) : null })
+    }
+    return out
+  }
+  /** 旧文件附带的附属资料对新文件重新核对：对得上的那几份带过去，对不上的说明，不硬挂。 */
+  async function carryRecords(old: SourceDoc, doc: SourceDoc, a: ImportAnalysis): Promise<{ doc: SourceDoc; loaded: LoadedSource; note?: string }> {
+    const loaded = a.loaded[doc.id]!, keep: SourceDoc['files'] = []
+    const names: string[] = [], lostNames: string[] = []
+    for (const f of old.files.filter((x) => x.path !== old.entry && /\.json$/i.test(x.path) && !doc.files.some((y) => y.path === x.path))) {
+      const bytes = await d.assetBytes(f.asset)
+      let raw: unknown
+      try { raw = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : null } catch { raw = null } // 不是 JSON：不是附属资料
+      if (recordFormOf(raw)) keep.push(f)
+    }
+    if (!keep.length) return { doc, loaded }
+    const next: SourceDoc = { ...doc, files: [...doc.files, ...keep], deps: [...doc.deps, ...keep.map((f) => f.path)] }
+    const got = await d.svc()!.open(next, [next], { build: true, ...(a.hints?.[doc.id] ? { hints: a.hints[doc.id]! } : {}) })
+    const used = new Set(got.items.flatMap((i) => (Array.isArray(i.detail.records) ? i.detail.records as string[] : [])).map((x) => x.split(' · ')[0]!))
+    for (const f of keep) (used.has(f.name) ? names : lostNames).push(f.name)
+    const note = [names.length ? `「${names.join('」「')}」里的资料也对得上，跟着带过来` : '', lostNames.length ? `「${lostNames.join('」「')}」和新文件对不上，没有带过来` : ''].filter(Boolean).join('；')
+    if (!lostNames.length) return { doc: next, loaded: got, note }
+    if (!names.length) return { doc, loaded, note }
+    const only: SourceDoc = { ...doc, files: [...doc.files, ...keep.filter((f) => used.has(f.name))], deps: [...doc.deps, ...keep.filter((f) => used.has(f.name)).map((f) => f.path)] }
+    return { doc: only, loaded: await d.svc()!.open(only, [only], { build: true, ...(a.hints?.[doc.id] ? { hints: a.hints[doc.id]! } : {}) }), note }
   }
 
   /**
-   * 换文件第一步：把新文件读进来（只读，不写存档），对号，交给确认窗。
-   * 数据文件：只认作者编号 + 尺寸都一致的自动接上；图片：只比尺寸。
+   * 换文件第一步：把新文件读进来（只读，不写存档），对号，交给确认窗。from = 选的文件，或者已经读好的一份（在线地址）。
+   *   数据文件：按对象身份对号（file-replace.ts）；底图：图片、瓦片包、链接都收，链接换成本地的先比内容，是同一张图才把链接留作备用。
    */
-  async function prepareReplace(key: string, at: Place, file: File, oldName: string): Promise<ReplaceDraft> {
+  async function prepareReplace(key: string, at: Place, from: File | ImportAnalysis, oldName: string): Promise<ReplaceDraft> {
     writable('换文件')
     const ref = fileRefOf(key)
     if (!ref) throw new Error('认不出这一行是什么文件')
-    const a = await d.importApi.analyzeFiles([{ path: file.name, file }])
-    const id = ++draftSeq
+    const a = from instanceof File ? await d.importApi.analyzeFiles([{ path: from.name, file: from }]) : from
+    const id = ++draftSeq, fileName = from instanceof File ? from.name : a.docs.find((x) => !x.parent)?.name ?? '新底图'
     try {
       if (ref.kind === 'layer') throw new Error('旧版导入或手画的数据不能换文件')
-      const isImage = ref.kind !== 'source' || sourceUse(ref)?.as === 'base'
-      if (isImage) {
+      if (ref.kind !== 'source' || sourceUse(ref)?.as === 'base') {
+        const part = ref.kind === 'source' && at.level ? basePartsOn(d.sources(), at.scene, at.level, itemsOf).find((p) => p.source.id === ref.source && (ref.item === undefined || p.item === ref.item)) ?? null : null
+        const top = a.docs.filter((x) => !x.parent), tiled = (ref.kind === 'source' || ref.kind === 'base') && at.level ? top.find((x) => sourceCan(a, x).base === 'tiles' && !sourceCan(a, x).data) : undefined
+        if (tiled) {
+          const it = basesIn(a.loaded[tiled.id]!.items)[0]!
+          if (!drawable(it)) throw new Error(`「${fileName}」里是矢量瓦片，这个版本还不能当底图画`)
+          // 只有「链接换成本地」要比：两份抽几块比内容，一致才留作备用；比不了或不一致就是单纯换掉
+          const was = part && baseItemOf(baseKey(part.source.id, part.item, d.loadedSources().get(part.source.id)?.items ?? []), d.loadedSources().get(part.source.id)?.items)
+          const links = !!was?.detail.service, local = !it.detail.service
+          let same = false
+          if (part && links && local) {
+            const p = tileRefOf(part.source, was!), q = tileRefOf(tiled, it)
+            const r = p && q ? await d.svc()!.reader().sameTiles(a.files, [p, q]).catch(() => null) : null
+            same = !!r?.ok
+          }
+          const note = !links || !local ? '' : same ? '和原来的链接比过内容，是同一张图：以后显示本地这份，链接留作备用（本地没有的地方、放大超过本地级别时再联网取）' : '没能证明和原来的链接是同一张图（对不上，或者现在取不到链接的内容）：直接换掉，链接不留'
+          const draft: Draft = { id, kind: 'image', analysis: a, fileName, oldName, newName: fileName, plan: null, decisions: {}, size: null, coordsChanged: false, ref, at, items: [], base: { part, item: it.key, same }, ...(note ? { note } : {}) }
+          drafts.set(id, draft)
+          return draft
+        }
         const img = imagesOf(a)[0]
-        if (!img) { const st = a.states[0]; throw new Error(st && !st.read.ok ? `「${file.name}」${st.read.reason}` : `「${file.name}」不是能当底图显示的图片`) }
+        if (!img) { const st = a.states[0]; throw new Error(st && !st.read.ok ? `「${fileName}」${st.read.reason}` : `「${fileName}」不是能当底图显示的图片或图片瓦片`) }
         const sc = d.sceneOrThrow(at.scene)
-        const draft: ReplaceDraft & { ref: FileRef; at: Place; items: string[] } = { id, kind: 'image', analysis: a, fileName: file.name, oldName, newName: file.name, plan: null, decisions: {}, size: { from: sc.width && sc.height ? { width: sc.width, height: sc.height } : null, to: { width: img.image.width, height: img.image.height } }, coordsChanged: false, ref, at, items: [] }
+        const draft: Draft = { id, kind: 'image', analysis: a, fileName, oldName, newName: fileName, plan: null, decisions: {}, size: { from: sc.width && sc.height ? { width: sc.width, height: sc.height } : null, to: { width: img.image.width, height: img.image.height } }, coordsChanged: false, ref, at, items: [] }
         drafts.set(id, draft)
         return draft
       }
       const top = a.docs.filter((x) => !x.parent)
       if (top.length !== 1) throw new Error(`这次选的文件读出了 ${top.length} 份，一次只能换成一份文件`)
       const can = sourceCan(a, top[0]!)
-      if (can.image || can.scene || can.article) throw new Error(`「${file.name}」是底图、场景或日志，不能换成数据文件`)
-      const old = d.sources().find((s) => s.id === ref.source)!
+      if ((can.image && !can.data) || can.scene || can.article || !can.data) throw new Error(`「${fileName}」是底图、场景或日志，不能换成数据文件`)
+      const old = d.sources().find((s) => s.id === ref.source)!, use = sourceUse(ref)!
+      const carried = await carryRecords(old, top[0]!, a)
+      const neu = await factsOfItems(carried.loaded, top[0]!.reader, top[0]!)
+      // 旧文件的内容读不出来（缓存没了、原件不在）：没有东西可比，一个都不自动接
+      let was: ItemFacts[] | null = null
       const oldLoaded = d.loadedSources().get(old.id)
-      const loaded = a.loaded[top[0]!.id]
-      const newItems: NewItem[] = []
-      const editedItems = new Set(Object.keys(old.edits ?? {}).map((k) => { try { return (JSON.parse(k) as string[])[0]! } catch { return '' } }))
-      for (const it of loaded?.items.filter((x) => x.what === 'thing') ?? []) {
-        let objects: Array<{ id: string; name: string }> = []
-        if (editedItems.has(it.key) && loaded && d.svc()) {
-          const l = await d.svc()!.withItem(loaded, it.key)
-          const field = nameFieldOf(top[0]!, it)
-          objects = (l.objects.get(it.key) ?? []).map((o) => { const v = o.value as { properties?: Record<string, unknown> } | null; return { id: o.id, name: objectName({ id: o.id, ...(v?.properties ? { properties: v.properties } : {}) }, field) } })
-        }
-        newItems.push({ key: it.key, kind: it.kind, size: editedItems.has(it.key) || it.kind === 'raster' ? await sizeSig(loaded, it) : null, objects })
-      }
-      const oldItems: OldItem[] = []
-      for (const it of (oldLoaded?.items ?? []).filter((x) => x.what === 'thing')) oldItems.push({ key: it.key, kind: it.kind, size: editedItems.has(it.key) || it.kind === 'raster' ? await sizeSig(oldLoaded, it) : null })
-      const names: Record<string, string> = {}
-      for (const k of Object.keys(old.edits ?? {})) {
-        try {
-          const [item, oid] = JSON.parse(k) as string[]
-          const layer = d.allLayers.value.find((l) => { const q = parseSourceLayerId(l.id); return q?.source === old.id && q.item === item && q.use === ref.use })
-          const f = layer ? (await d.sourcePage(layer.id, 0, 1e9)).find((x) => x.id === oid) : null
-          if (f) names[k] = objectName(f as never, layer?.fields.name)
-        } catch { /* 读不出名字就用编号 */ }
-      }
-      const plan = planReplace({ edits: old.edits, items: oldItems, names }, newItems)
-      const draft: ReplaceDraft & { ref: FileRef; at: Place; items: string[] } = { id, kind: 'data', analysis: a, fileName: file.name, oldName, newName: file.name, plan, decisions: defaultDecisions(plan), size: null, coordsChanged: plan.resized.length > 0, ref, at, items: newItems.map((x) => x.key) }
+      if (oldLoaded) { try { was = await factsOfItems(oldLoaded, old.reader, old) } catch (e) { console.warn('[trpg-assistant] 换文件：旧文件的内容读不出来，一个都不自动接', e) } }
+      const nameOfOld = (item: string, oid: string): string | undefined => was?.find((x) => x.key === item)?.objects.find((x) => x.id === oid)?.name
+      const held = heldObjects(d.raw.value, old, use, nameOfOld)
+      const hash = (s: SourceDoc): string | undefined => s.files.find((f) => f.path === s.entry)?.hash
+      const plan = planReplace(held, was, neu, !!hash(old) && hash(old) === hash(top[0]!) && old.reader === top[0]!.reader)
+      const draft: Draft = { id, kind: 'data', analysis: a, fileName, oldName, newName: fileName, plan, decisions: defaultDecisions(plan), size: null, coordsChanged: plan.resized.length > 0, ref, at, items: neu.map((x) => x.key), ...(was ? { old: was } : {}), neu, docs: a.docs.map((x) => (x.id === top[0]!.id ? carried.doc : x)), ...(carried.note ? { note: carried.note } : {}) }
       drafts.set(id, draft)
       return draft
     } catch (e) { await d.importApi.discardAnalysis(a).catch((err: unknown) => console.warn('[trpg-assistant] 清理没用上的文件没成功', err)); throw e }
   }
+  const drawable = (it: { detail: Record<string, unknown> }): boolean => !!it.detail.service || Number((it.detail.header as { tileType?: number } | undefined)?.tileType) >= 2
   const sourceUse = (ref: { source: string; use: string }) => d.sources().find((s) => s.id === ref.source)?.uses.find((u) => useKeyOf(u) === ref.use)
 
   /** 换文件第二步：写入（一次写入，一步撤销）。失败 = 地图退回、原件清掉、窗口不关（再点就是重试）。 */
@@ -260,8 +308,12 @@ export function useMapFiles(d: Deps) {
     if (!dr) throw new Error('这次换文件已经取消了')
     const snapshot = snapshotOf()
     const ref = dr.ref
+    let moved: { keys: KeyPair[]; layers: KeyPair[] } | null = null
+    // 两项接到同一个对象这类选择问题：还没动地图，说清楚让用户改，读好的新文件留着
+    const carried = dr.kind === 'data' ? carryOver(d.sources().find((s) => ref.kind === 'source' && s.id === ref.source) ?? {}, dr.plan!, decisions, (item) => new Set(dr.neu!.find((x) => x.key === item)?.objects.map((o) => o.id) ?? []), (item, oid) => dr.old?.find((x) => x.key === item)?.objects.find((o) => o.id === oid), () => `lost:${docId()}`) : null
     try {
-      if (dr.kind === 'image') {
+      if (dr.base) await commitBase(dr)
+      else if (dr.kind === 'image') {
         const vid = versionIdOf(d.raw.value, ref, dr.at)
         const t: PlaceFileTarget = ref.kind === 'player' ? { scene: dr.at.scene, level: dr.at.level, as: 'player', ...(ref.version ? { version: ref.version } : {}) }
           : vid ? { scene: dr.at.scene, level: dr.at.level, as: 'base', version: vid }
@@ -269,10 +321,11 @@ export function useMapFiles(d: Deps) {
         await d.importApi.placeAnalyzedImage(dr.analysis, dr.fileName, t)
       } else {
         if (ref.kind !== 'source') throw new Error('这一行不能换数据文件')
-        const a = dr.analysis
-        const docs = a.docs.map((x) => ({ ...x, uses: [] })) as SourceDoc[]
-        const next = replaceData(d.raw.value, ref, docs, dr.plan!, decisions, dr.items)
-        d.write(() => next)
+        const docs = (dr.docs ?? dr.analysis.docs).map((x) => ({ ...x, uses: [] })) as SourceDoc[]
+        const r = replaceData(d.raw.value, ref, docs, carried!, dr.items)
+        d.write(() => r.map)
+        moved = r
+        d.rekeyLocal(r.keys, r.layers)
       }
     } catch (e) {
       d.write(() => snapshot)
@@ -281,7 +334,30 @@ export function useMapFiles(d: Deps) {
     }
     drafts.delete(draftId)
     void d.ensureSources(dr.at.scene)
-    undo(`已把「${dr.oldName}」换成「${dr.newName}」（${place(dr.at)}）`, snapshot)
+    const back = (p: KeyPair[]): KeyPair[] => p.map(([a, b]): KeyPair => [b, a])
+    undo(`已把「${dr.oldName}」换成「${dr.newName}」（${place(dr.at)}）`, snapshot, moved ? () => d.rekeyLocal(back(moved!.keys), back(moved!.layers)) : undefined)
+  }
+  /** 换成一张瓦片底图（本地或链接）：地图空间不动；旧的那张按比对结果留作备用或拿掉，同一份文件里的别的底图、地点都不动。 */
+  async function commitBase(dr: Draft): Promise<void> {
+    const { part, item, same } = dr.base!, a = dr.analysis, src = a.docs.find((x) => !x.parent)!, level = dr.at.level!
+    const items = (s: SourceDoc): string | readonly string[] => (s.id === src.id ? basesIn(a.loaded[src.id]!.items).map((i) => i.key) : itemsOf(s))
+    if (part) {
+      // 换回来的正好是它原来的备用（同一条链接）：直接把那一张恢复成正常底图，不另加一份
+      const url = (l: LoadedSource | undefined, i: string): string => JSON.stringify(((l?.items.find((x) => x.key === i)?.detail.service as { tiles?: string[] } | undefined)?.tiles) ?? null)
+      const spare = basePartsOn(d.sources(), dr.at.scene, level, itemsOf).find((p) => p.backupOf === part.key && url(d.loadedSources().get(p.source.id), p.item) !== 'null' && url(d.loadedSources().get(p.source.id), p.item) === url(a.loaded[src.id], item))
+      if (spare) {
+        d.write((map) => replaceBase(map, part, { source: spare.source.id, item: spare.item }, false, itemsOf) as Record<string, unknown>)
+        await d.importApi.discardAnalysis(a)
+        return
+      }
+    } else {
+      // 原来是图片底图：先拿掉，再放瓦片（没有配准的按瓦片的范围放进现有尺寸里）
+      const next = removeFile(d.raw.value, dr.ref, dr.at)
+      const settled = await d.settle(next as Record<string, unknown>, [dr.at.scene])
+      d.write(() => settled)
+    }
+    await d.importApi.placePlan(a, { atlases: [], maps: [], levels: [], puts: [{ source: src.id, as: 'base', map: { id: dr.at.scene }, level: { id: level }, ...(basesIn(a.loaded[src.id]!.items).length > 1 ? { item } : {}) }] }, { open: false })
+    if (part) d.write((map) => replaceBase(map, part, { source: src.id, item }, same, items) as Record<string, unknown>)
   }
   /** 不换掉旧的：把新文件同时放到这一处（两份都留）。数据 = 再挂一份；图片 = 加成新版本（整图共用 = 新楼层）。 */
   async function commitAlso(draftId: number): Promise<void> {
@@ -390,10 +466,10 @@ export function useMapFiles(d: Deps) {
     blocker: string | null
   }
   /** 一组底图来源按各自头里的范围算出的场景大小和配准（和导入落地同一个算法；有来源还没读到 = null）。 */
-  function frameOfSources(ids: readonly string[]): ReturnType<typeof tileLevelFrame> {
+  function frameOfSources(ids: readonly string[], size?: { width: number; height: number }): ReturnType<typeof tileLevelFrame> {
     const loaded: Record<string, LoadedSource> = {}, facts: Record<string, unknown> = {}
     for (const id of ids) { const l = d.loadedSources().get(id); if (!l) return null; loaded[id] = l; const tile = tileFactOf(l.items); if (tile) facts[id] = { tile } }
-    return tileLevelFrame({ loaded, facts } as unknown as ImportAnalysis, { bases: [...ids] })
+    return tileLevelFrame({ loaded, facts } as unknown as ImportAnalysis, { bases: [...ids] }, size)
   }
   function repairPlan(scene: string, levelId: string): RepairPlan | null {
     const sc = d.sceneOrThrow(scene)
@@ -425,14 +501,33 @@ export function useMapFiles(d: Deps) {
   }
 
   // ───────── 同一层的几份瓦片 / 视频底图（5B0，设计 §4.3 / §4.4）：重叠顺序、拆开、并入、旧数据改当底图。一次写入，6 秒可撤销（整块原样换回） ─────────
-  /** 一份底图来源的子层编号（瓦片 / 视频包里那一项底图）；读不到目录时按瓦片约定。 */
-  const itemOf = (s: SourceDoc): string => d.loadedSources().get(s.id)?.items.find((i) => i.what === 'picture')?.key ?? 'tiles'
+  /** 一份来源有哪几个底图子层；目录还没读时看存档里记过的，都没有就按格式定死的名字。 */
+  function itemsOf(s: SourceDoc): string | readonly string[] {
+    const own = basesIn(d.loadedSources().get(s.id)?.items ?? []).map((i) => i.key)
+    if (own.length) return own
+    const noted = [...new Set(s.uses.flatMap((u) => (u.as === 'base' ? Object.keys(u.view ?? {}) : [])))]
+    return noted.length ? noted : readerSpec(s.reader).fixedItems?.[0] ?? 'tiles'
+  }
   /** 这一层现在的底图，按重叠顺序（最上面在前）。 */
-  const basesOn = (scene: string, level: string): SourceDoc[] => orderedBases(d.sources(), scene, level, itemOf)
+  const basesOn = (scene: string, level: string): SourceDoc[] => orderedBases(d.sources(), scene, level, itemsOf)
+  const partsOn = (scene: string, level: string): BasePart[] => basePartsOn(d.sources(), scene, level, itemsOf)
+  /** 一份服务说明里有好几张底图（WMTS、样式文件）、这一层只画其中一张：能换成哪几张。作者写好上下叠着的（uMap）不是几选一，不列。 */
+  function basePicks(scene: string, level: string, source: string): Array<{ item: string; name: string; on: boolean }> {
+    const all = basesIn(d.loadedSources().get(source)?.items ?? []), now = partsOn(scene, level).filter((p) => p.source.id === source)
+    return all.length < 2 || all.some((i) => typeof i.detail.baseOrder === 'number') ? [] : all.map((i) => ({ item: i.key, name: i.name, on: now.some((p) => p.item === i.key) }))
+  }
+  async function pickBase(scene: string, level: string, source: string, item: string): Promise<void> {
+    writable('换这一层画的底图')
+    const now = partsOn(scene, level).find((p) => p.source.id === source), name = d.loadedSources().get(source)?.items.find((i) => i.key === item)?.name ?? item
+    if (!now || now.item === item) return
+    const snapshot = snapshotOf(), hide = { removed: true, purged: true, order: undefined }
+    d.write((map) => patchBase(patchBase(map, { ...now, item }, { removed: undefined, purged: undefined, ...(now.order !== undefined ? { order: now.order } : {}) }), now, hide) as Record<string, unknown>)
+    undo(`这一层改画「${name}」`, snapshot)
+  }
   async function reorderBases(scene: string, level: string, order: readonly string[]): Promise<void> {
     writable('调整底图顺序')
     const snapshot = snapshotOf()
-    d.write(() => setBaseOrder(snapshot, scene, level, order, itemOf) as Record<string, unknown>)
+    d.write(() => setBaseOrder(snapshot, scene, level, order, itemsOf) as Record<string, unknown>)
     undo('已调整底图顺序', snapshot)
   }
   /** 把一层没有位置依据时按它的底图头补上：场景大小只增不减（不动别的层和内容）；已经有配准（含手调）的不碰，修复走位置修复预览。 */
@@ -440,9 +535,10 @@ export function useMapFiles(d: Deps) {
     const sc = d.sceneOrThrow(scene)
     const lv = levelsOf(sc).find((l) => l._id === level)
     if (!lv || readGeoref(pluginFlags(lv).georef) || backgroundOf(lv)) return
-    const f = frameOfSources(basesOn(scene, level).map((s) => s.id))
+    // 图已经有尺寸：不改，范围居中放进去
+    const f = frameOfSources(basesOn(scene, level).map((s) => s.id), sc.width && sc.height ? { width: sc.width, height: sc.height } : undefined)
     if (!f?.georef) return
-    await d.setSceneFrame(scene, level, { width: Math.max(f.width, sc.width ?? 0), height: Math.max(f.height, sc.height ?? 0) }, f.georef)
+    await d.setSceneFrame(scene, level, { width: f.width, height: f.height }, f.georef)
   }
   /** 拆开：这一份放到这张图的新一层（层名 = 文件名），原来那一层留下其余的。新一层沿用原来那一层的位置依据（同一张图里各层位置对得上）；原来没有就按这一份自己的头算。 */
   async function splitBase(scene: string, level: string, source: string, name: string): Promise<string> {
@@ -453,7 +549,7 @@ export function useMapFiles(d: Deps) {
       const created = await d.addLevel(scene)
       const stem = name.replace(/\.[^.]+$/, '').trim()
       if (stem) await d.renameLevel(scene, created, stem)
-      const next = moveBase(d.raw.value, source, { scene, level }, { scene, level: created }, itemOf)
+      const next = moveBase(d.raw.value, source, { scene, level }, { scene, level: created }, itemsOf)
       d.write(() => next as Record<string, unknown>)
       if (from) await d.setLevelGeoref(scene, created, from)
       else await settleFrame(scene, created)
@@ -466,8 +562,8 @@ export function useMapFiles(d: Deps) {
     writable('组合底图')
     const snapshot = snapshotOf()
     try {
-      const n = baseUsesOn(d.sources(), scene, to).length
-      const next = moveBase(d.raw.value, source, { scene, level: from }, { scene, level: to }, itemOf, n)
+      const n = partsOn(scene, to).filter((p) => !p.backupOf).length
+      const next = moveBase(d.raw.value, source, { scene, level: from }, { scene, level: to }, itemsOf, n)
       d.write(() => next as Record<string, unknown>)
       // 原来那一层腾空了（没有底图、没有数据）就去掉；还有别的内容就留着
       if (!levelLeftovers(d.raw.value, scene, from).length) await d.removeLevel(scene, from)
@@ -533,7 +629,7 @@ export function useMapFiles(d: Deps) {
       const sc = d.sceneOrThrow(scene)
       const lv = levelsOf(sc).find((l) => l._id === level)
       const old = lv ? readGeoref(pluginFlags(lv).georef) : null
-      const auto = !old || ['gdal', 'tiles', 'data-extent'].includes(String(old.source))
+      const auto = !old || AUTO_GEOREFS.includes(String(old.source))
       if (g && gi.size?.[0] && gi.size?.[1] && auto) await d.setSceneFrame(scene, level, { width: Math.max(gi.size[0], sc.width ?? 0), height: Math.max(gi.size[1], sc.height ?? 0) }, g)
     } catch (e) { d.write(() => snapshot); throw e }
     void d.ensureSources(scene)
@@ -545,11 +641,11 @@ export function useMapFiles(d: Deps) {
     const snapshot = snapshotOf()
     const n = baseUsesOn(d.sources(), at.scene, at.level).length
     try {
-      d.write(() => dataUseToBase(snapshot, source, at, itemOf, n > 0 ? n : undefined) as Record<string, unknown>)
+      d.write(() => dataUseToBase(snapshot, source, at, itemsOf, n > 0 ? n : undefined) as Record<string, unknown>)
       await settleFrame(at.scene, at.level) // 这一层原来没有位置依据：按这份底图的头补上
     } catch (e) { d.write(() => snapshot); throw e }
     undo(`已把「${name}」改成这一层的底图`, snapshot)
   }
 
-  return { attachFiles, setBaseItem, repairPlan, applyRepair, blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place, basesOn, reorderBases, splitBase, joinBase, adoptAsBase }
+  return { attachFiles, setBaseItem, repairPlan, applyRepair, blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place, basesOn, basePartsOn: partsOn, basePicks, pickBase, reorderBases, splitBase, joinBase, adoptAsBase }
 }

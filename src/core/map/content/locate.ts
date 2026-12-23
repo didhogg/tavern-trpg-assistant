@@ -9,7 +9,7 @@ import { endKey, type MapRelations, type Relation, type RelNode } from './relati
 
 type Box = [number, number, number, number]
 type Size = { width: number; height: number }
-export interface Shape { geometry: Geometry | null; properties: Record<string, unknown> }
+export interface Shape { geometry: Geometry | null; properties: Record<string, unknown>; /** 作者分的哪一层。 */ layer?: string }
 /** 要看内容时用的几双「眼睛」（浏览器里才有；没有 = 跳过那一步）。 */
 export interface Eyes {
   shapes(source: string): Promise<Shape[]>
@@ -63,6 +63,9 @@ export function fromColumns(shapes: readonly Shape[], size: Size): Georef | null
   try { return { ...georefFromPoints(rows.filter((_, i) => i % 2 === 0).map((r) => ({ px: { x: r.v[xs[0]!] as number, y: r.v[ys[0]!] as number }, data: { x: r.p[0]!, y: r.p[1]! } }))).georef, source: 'computed' } } catch { return null } // 点全在一条线上：解不出
 }
 
+/** 一层的形状有多复杂（顶点数）。 */
+const sizeOf = (list: readonly Shape[]): number => vertices(list).length
+
 export interface LocateInput { rel: MapRelations; entryOf(source: string): string; nameOf(source: string): string; eyes?: Eyes }
 
 export async function locate({ rel, entryOf, nameOf, eyes }: LocateInput): Promise<void> {
@@ -95,20 +98,23 @@ export async function locate({ rel, entryOf, nameOf, eyes }: LocateInput): Promi
   // 几份瓦片：范围相同只是线索，比过内容才合
   const range = (p: Piece): Box | undefined => p.node.box && degrees(p.node.box, p.node.crs)
   const sameRange = (a: Box, b: Box): boolean => a.every((n, i) => Math.abs(n - b[i]!) <= 0.01 * Math.max(a[2] - a[0], a[3] - a[1]))
-  const undecided = new Set<string>()
   const tiles = bases.filter((p) => p.node.tiled && p.node.box)
   for (const [i, a] of tiles.entries()) for (const b of tiles.slice(i + 1)) {
     if (a.top !== b.top || a.node.frame !== b.node.frame || !sameRange(range(a)!, range(b)!) || together(a.node, b.node)) continue
     const r = eyes?.sameTiles ? await eyes.sameTiles(a.id, b.id) : null
-    if (r?.ok) { add('base', b.node, a.node, 'computed', `内容核对过 ${r.n} 处，是同一张图的远景和近景`); join(b.node, a.node) }
-    else { add('base', b.node, a.node, 'hint', r ? '范围相同，但内容对不上' : '范围相同，内容没法核对'); undecided.add(`${key(a.node)}|${key(b.node)}`) }
+    // 一份本地、一份链接，内容一样 = 同一张底图的两份：本地的显示，链接的留作备用
+    if (r?.ok && !!a.node.online !== !!b.node.online) { const [link, local] = a.node.online ? [a, b] : [b, a]; add('backup', link.node, local.node, 'computed', `内容核对过 ${r.n} 处，和本地那份是同一张图，没网时用本地的`); join(link.node, local.node) }
+    else if (r?.ok) { add('base', b.node, a.node, 'computed', `内容核对过 ${r.n} 处，是同一张图的远景和近景`); join(b.node, a.node) }
+    else { add('base', b.node, a.node, 'hint', r ? '范围相同，但内容对不上' : '范围相同，内容没法核对') }
   }
 
-  // 1. 同一个最外层文件夹里、都写明同一套坐标系
-  const stated = [...maps.filter((m) => m.frame).map((node) => ({ node, top: topOf(entryOf(node.end.source)) })), ...[...bases, ...data].filter((p) => p.node.frame && !p.node.assumed)]
+  // 1. 同一个最外层文件夹里的几份散数据，写明同一套坐标系、范围也重叠。只管散数据：能换算到同一套坐标不等于是同一张图，底图按第 2、3 条核对范围，独立的地图不参加
+  const stated = data.filter((p) => p.node.frame && !p.node.assumed)
   for (const [i, a] of stated.entries()) for (const b of stated.slice(i + 1)) {
-    if (a.top !== b.top || a.node.frame !== b.node.frame || together(a.node, b.node) || undecided.has(`${key(a.node)}|${key(b.node)}`) || b.node.role === 'map') continue
-    add(b.node.seed?.level ? 'base' : 'data', b.node, a.node, 'stated', '两份都写明了同一套坐标系'); join(b.node, a.node)
+    if (a.top !== b.top || a.node.frame !== b.node.frame || together(a.node, b.node)) continue
+    const va = (await look(a)).v, vb = (await look(b)).v
+    if (!va.length || !vb.length || !overlap(boxOf(va), boxOf(vb))) continue
+    add('data', b.node, a.node, 'computed', '写明了同一套坐标系，范围也重叠'); join(b.node, a.node)
   }
 
   // 2、3. 底图写明了自己盖住的范围：数据至少 95% 的点落在里面
@@ -152,8 +158,12 @@ export async function locate({ rel, entryOf, nameOf, eyes }: LocateInput): Promi
         if (g) add('data', d.node, pic.node, 'hint', '数据里有两列像素位置，但有几张同样大小的图，分不清是哪一张')
       }
       if (!found && pic.node.vector && eyes?.lines) for (const d of [...todo].sort((a, b) => (memo.get(b.id)?.v.length ?? 0) - (memo.get(a.id)?.v.length ?? 0)).slice(0, LINE_TRIES)) {
-        const m = await eyes.lines(pic.id, (await look(d)).shapes.map((s) => s.geometry))
-        if (m) { found = { place: m.georef, by: d }; add('data', d.node, pic.node, 'computed', `和底图的线条对上了，核对过 ${m.match.hits} 处`, m.georef); join(d.node, pic.node); break }
+        const { shapes } = await look(d)
+        let m = await eyes.lines(pic.id, shapes.map((s) => s.geometry))
+        // 整份一起对不上：作者分的层一层一层试（有的层底图上没画，混在一起会搅乱）
+        const layers = [...new Set(shapes.map((s) => s.layer))]
+        if (!m && layers.length > 1) for (const [, list] of layers.map((k) => [k, shapes.filter((s) => s.layer === k)] as const).sort((a, b) => sizeOf(b[1]) - sizeOf(a[1])).slice(0, LINE_TRIES)) { m = await eyes.lines(pic.id, list.map((s) => s.geometry)); if (m) break }
+        if (m) { found = { place: m.georef, by: d }; add('data', d.node, pic.node, 'computed', m.match.overlap ? `和底图的线条对上了，${Math.round(m.match.overlap.on * 100)}% 的线压在底图的线上` : `和底图的线条对上了，核对过 ${m.match.hits} 处`, m.georef); join(d.node, pic.node); break }
       }
       if (!found) continue
       const px = geoToPx(found.place)
@@ -174,16 +184,24 @@ export async function locate({ rel, entryOf, nameOf, eyes }: LocateInput): Promi
     if (va.length && vb.length && overlap(boxOf(va), boxOf(vb))) { add('data', b.node, a.node, 'computed', '都是经纬度，范围互相重叠'); join(b.node, a.node) }
   }
 
+  // 同一张图的几种图片（SVG 和它导出的 PNG、JPG）：比过内容一致的只建一张，用矢量的那份当底图（放大不糊）
+  const twins = new Set<Piece>()
+  if (eyes?.alike) for (const v of bases.filter((p) => p.node.vector && p.node.size)) for (const p of bases) {
+    if (p === v || p.node.vector || !p.node.loose || !p.node.size || p.dir !== v.dir || twins.has(p) || pieces.some((o) => o !== p && together(o.node, p.node))) continue
+    if (Math.abs(v.node.size!.width / v.node.size!.height / (p.node.size.width / p.node.size.height) - 1) > 0.01) continue
+    if ((await eyes.alike(v.id, p.id) ?? 0) >= SAME) { twins.add(p); left.push({ end: p.node.end, why: `和「${nameOf(v.id)}」是同一张` }) }
+  }
+
   // 没有文件用到的图片：同一个文件夹（含子文件夹、压缩包）里已经有一张底图和数据对上的图、或者工程写明的图
   const anchors: Array<{ dir: string; top: string; base?: Piece }> = [
     ...maps.map((m) => { const p = entryOf(m.end.source); return { dir: dirOf(p), top: topOf(p) } }),
     ...bases.filter((b) => data.some((d) => together(d.node, b.node))).map((b) => ({ dir: b.dir, top: b.top, base: b })),
   ]
   const covers = (a: { dir: string; top: string }, p: Piece): boolean => (a.dir ? p.dir === a.dir || p.dir.startsWith(`${a.dir}/`) : p.top === '')
-  const out = new Set<string>()
+  const out = new Set<string>([...twins].map((p) => key(p.node)))
   const drop = (n: RelNode, why: string): void => { out.add(key(n)); left.push({ end: n.end, why }) }
   for (const p of bases) {
-    if (!p.node.loose || pieces.some((o) => o !== p && together(o.node, p.node)) || maps.some((m) => together(m, p.node))) continue
+    if (twins.has(p) || !p.node.loose || pieces.some((o) => o !== p && together(o.node, p.node)) || maps.some((m) => together(m, p.node))) continue
     const near = anchors.filter((a) => a.base !== p && covers(a, p))
     if (!near.length) continue
     let why = '没有文件用到'

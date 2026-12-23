@@ -147,6 +147,8 @@ export async function toGeoJson(g: Gdal, ds: Dataset, args: string[]): Promise<{
 
 interface OgrLayer { name: string; featureCount?: number; geometryFields?: unknown[]; fields?: unknown[]; [k: string]: unknown }
 
+/** 打开这份文件用的是哪个驱动（矢量）；报不出 = 空。 */
+export async function driverOf(g: Gdal, ds: Dataset): Promise<string> { try { return ((await g.ogrinfo(ds, ['-so'])) as { driverShortName?: string }).driverShortName ?? '' } catch { return '' } } // 不是矢量文件：没有矢量驱动名
 /** 矢量数据集的目录：每个图层 / 表一项，原样结构放 detail。 */
 export async function vectorCatalog(g: Gdal, ds: Dataset): Promise<{ driver: string; items: CatalogItem[]; info: Record<string, unknown> }> {
   const info = await g.ogrinfo(ds, ['-so', '-al']) as { driverShortName?: string; layers?: OgrLayer[] } & Record<string, unknown>

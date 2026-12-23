@@ -2,7 +2,8 @@
 //   同一层的几份瓦片 / 视频底图 = 几条「挂在这一层的底图用途」（SourceUse as = base），不新增字段；
 //   组合时重叠顺序（0 = 最上面）记在各自用途的子层设置 order 上（LayerSetting.order，用途级设置）。改文件名、换位置都不影响这些关系（按来源编号、图和层级编号存）。
 import { useKeyOf, type SourceDoc } from '../sources/records'
-import type { SourceUse } from '../sources/types'
+import type { LayerSetting, SourceUse } from '../sources/types'
+import { baseSource } from './bases'
 import type { ImportAnalysis } from './import'
 import type { ImportPlan, Ref } from './plan'
 
@@ -13,26 +14,39 @@ export interface UseIds {
   level: (r: Ref) => string
   /** 计划里待建的 FVTT 图（临时编号）→ 真编号。 */
   fvttMap: (key: string) => string
-  /** 瓦片 / 视频底图的子层编号（用途的子层设置按它记）。 */
-  baseItem: (source: string) => string
+  /** 这张底图（计划里的写法）的子层编号；和它同一份来源里的全部底图子层。 */
+  baseItem: (key: string) => string
+  basesOf?: (source: string) => readonly string[]
 }
 
 export function sourceUses(a: ImportAnalysis, plan: ImportPlan, ids: UseIds): Map<string, SourceUse[]> {
   const uses = new Map<string, SourceUse[]>()
-  const use = (id: string, u: SourceUse): void => { const list = uses.get(id) ?? []; if (!list.some((x) => useKeyOf(x) === useKeyOf(u) && x.part === u.part)) list.push(u); uses.set(id, list) }
+  // 同一处用途来第二次（同一份文件的第二张底图）：设置合到一起，不丢
+  const use = (id: string, u: SourceUse): void => {
+    const list = uses.get(id) ?? [], at = list.findIndex((x) => useKeyOf(x) === useKeyOf(u) && x.part === u.part)
+    if (at < 0) list.push(u)
+    else if (u.view) { const view = { ...(list[at]!.view ?? {}) }; for (const [k, v] of Object.entries(u.view)) view[k] = { ...(view[k] ?? {}), ...v }; list[at] = { ...list[at]!, view } }
+    uses.set(id, list)
+  }
+  /** 一份来源里好几张底图、只用其中几张：没用到的记「去掉」，免得一起画出来。 */
+  const unused = (keys: readonly string[], source: string): Record<string, LayerSetting> => { const chosen = new Set(keys.filter((k) => baseSource(k) === source).map(ids.baseItem)); return Object.fromEntries((ids.basesOf?.(source) ?? []).filter((i) => !chosen.has(i)).map((i) => [i, { removed: true, purged: true }])) }
   for (const m of plan.maps) if (m.fvtt) use(m.fvtt.source, { as: 'data', scene: ids.fvttMap(m.key), part: m.fvtt.scene })
   for (const l of plan.levels) {
     const scene = ids.map(l.map)
     const level = ids.level({ key: l.key })
     if (l.base) use(l.base, { as: 'base', scene, level })
     const several = (l.bases?.length ?? 0) + (l.base ? 1 : 0) > 1
-    for (const [i, b] of (l.bases ?? []).entries()) use(b, { as: 'base', scene, level, ...(several ? { view: { [ids.baseItem(b)]: { order: i } } } : {}) })
+    for (const [i, b] of (l.bases ?? []).entries()) {
+      const of = l.backups?.find((x) => x.base === b)?.of
+      const view = { ...unused(l.bases!, baseSource(b)), ...(several ? { [ids.baseItem(b)]: { order: i, ...(of ? { backupOf: { source: baseSource(of), item: ids.baseItem(of) } } : {}) } } : {}) }
+      use(baseSource(b), { as: 'base', scene, level, ...(Object.keys(view).length ? { view } : {}) })
+    }
     if (l.uvtt) { use(l.uvtt, { as: 'base', scene, level }); use(l.uvtt, { as: 'data', scene }) }
   }
   for (const put of plan.puts) {
     if (put.as === 'notes') use(put.source, { as: 'notes' }) // 日志进笔记库：原件跟着这条来源留在本战役
-    if (put.as === 'base') use(put.source, { as: 'base', scene: put.map.id, level: put.level.id })
-    if (put.as === 'data') use(put.source, { as: 'data', scene: ids.map(put.map), ...(put.level ? { level: ids.level(put.level) } : {}), ...(put.part ? { part: put.part } : {}), ...(put.place ? { place: put.place } : {}) })
+    if (put.as === 'base') { const key = put.item === undefined ? put.source : `${put.source}#${put.item}`, mates = plan.puts.flatMap((x) => (x.as === 'base' && x.source === put.source && x.map.id === put.map.id && x.level.id === put.level.id ? [x.item === undefined ? x.source : `${x.source}#${x.item}`] : [])); const view = { ...unused(mates, put.source), ...(put.order !== undefined ? { [ids.baseItem(key)]: { order: put.order } } : {}) }; use(put.source, { as: 'base', scene: put.map.id, level: put.level.id, ...(Object.keys(view).length ? { view } : {}) }) }
+    if (put.as === 'data') use(put.source, { as: 'data', scene: ids.map(put.map), ...(put.level ? { level: ids.level(put.level) } : {}), ...(put.part ? { part: put.part } : {}), ...(put.place ? { place: put.place } : {}), ...(put.hide?.length ? { view: Object.fromEntries(put.hide.map((k) => [k, { removed: true, purged: true }])) } : {}) })
   }
   for (const c of a.docs.filter((x) => x.parent)) for (const u of uses.get(c.parent!) ?? []) if (u.as === 'data') use(c.id, u)
   return uses

@@ -15,7 +15,8 @@ export type RelKind =
   | 'version'  // from 是 to 的另一版底图
   | 'player'   // from 是 to 的玩家版
   | 'link'     // from 有通道去 to
-  | 'depends'  // from 是 to 要用的图标、贴图、样式
+  | 'depends'  // from 是 to 要用的图标、贴图、样式，或者说同一批东西的附属资料
+  | 'backup'   // from 是 to 这张底图的备用（内容比对过是同一张，不叠上去）
   | 'shared'   // from 在 to 的每个楼层都显示
 export interface Relation {
   kind: RelKind; from: RelEnd; to: RelEnd
@@ -36,6 +37,8 @@ export interface Seed {
   notes?: true
   /** 这是一张图的玩家版（值 = 来源里的场景编号）。 */
   player?: string
+  /** 这份数据里不用单独列出来的子层（内容已经挂到同一张图的对象上了）。 */
+  hide?: string[]
 }
 export interface RelNode {
   end: RelEnd
@@ -57,6 +60,8 @@ export interface RelNode {
   vector?: true
   /** 按缩放级切成块的底图。 */
   tiled?: true
+  /** 内容在网上（链接底图）。 */
+  online?: true
   /** 一张普通图片 / 视频：没写位置，也没写属于谁。 */
   loose?: true
   /** 一张没有位置的表。 */
@@ -67,9 +72,11 @@ export interface RelNode {
   mainOf?: LibraryMapId
 }
 /** left = 没有导入的（不成图、不自动放），和给用户看的原因。 */
-export interface MapRelations { nodes: RelNode[]; relations: Relation[]; left?: Array<{ end: RelEnd; why: string }> }
+export interface MapRelations { nodes: RelNode[]; relations: Relation[]; left?: Array<{ end: RelEnd; why: string }>; /** 写明了底图、那张图却不在这批里的地图。 */ missing?: Array<{ end: RelEnd; name: string }> }
 
 export const endKey = (e: RelEnd): string => (e.item === undefined ? e.source : `${e.source}#${e.item}`)
+/** endKey 的反写法：计划里的一张底图 = 哪份文件（的哪个子层）。 */
+export const endOf = (key: string): RelEnd => { const i = key.indexOf('#'); return i < 0 ? { source: key } : { source: key.slice(0, i), item: key.slice(i + 1) } }
 
 /** 只能有一个去处的关系（文件夹、上级、玩家版）：几条写法互相矛盾或绕成圈 = 全部降成「只是像」，不擅自选。 */
 export function settle(r: MapRelations): MapRelations {

@@ -3,7 +3,7 @@
 //   这里不建场景、不写存档：只交回分析结果和「怎么放」的方案（纯数据），落地时 store 用已有的建图 / 加层 / 换底图动作 + 写来源记录。
 //   谁都不认得的文件也照样保存成一条「没有读取器」的来源（原件随存档 / 地图包带走），不丢、不冒充读出来了。
 import { docId } from '../ids'
-import { probeVideo } from '../sources/client'
+import { pageHint, type PageHint } from './page-read'
 import { sourceDoc, type SourceDoc } from '../sources/records'
 import type { OriginalFile, SourceLocation, SourceRecord } from '../sources/types'
 import type { MapContentService, SourceState } from './service'
@@ -41,6 +41,8 @@ export interface ImportAnalysis {
   refused?: Array<{ path: string; reason: string; code: string }>
   /** 展开了的普通压缩包：预览里写「压缩包 · 展开 N 份」，条目路径 = 压缩包路径 + 包内路径。 */
   archives?: Array<{ path: string; entries: number }>
+  /** 界面线程读到的东西（SVG 形状、视频尺寸、WMTS 说明），按来源编号：确认导入时带着新依赖再建一次缓存要用。 */
+  hints?: Record<string, PageHint>
   problems: string[]
 }
 
@@ -93,11 +95,12 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   const parentOf = new Map<string, string>()
   for (const s of records) if (s.reader === 'qgis') for (const d of s.deps) for (const x of records) if (x !== s && x.entry === d) parentOf.set(x.id, s.id)
   const docs = records.map((s) => sourceDoc(origin.location ? { ...s, location: origin.location } : s, files, batch, parentOf.has(s.id) ? { parent: parentOf.get(s.id)! } : {}))
-  // 视频尺寸 / 时长只有界面线程的视频元素读得到：建缓存时随请求带过去
-  const hints: Record<string, Record<string, unknown>> = {}
-  for (const d of docs.filter((x) => x.reader === 'video')) {
-    const input = inputs.find((x) => x.path === d.entry)
-    if (input) hints[d.id] = await probeVideo(input.file instanceof Blob ? input.file : new Blob([input.file]))
+  // 只有界面线程读得到的（视频尺寸、SVG 形状、WMTS 说明）：建缓存时随请求带过去
+  const hints: Record<string, PageHint> = {}
+  for (const d of docs) {
+    signal?.throwIfAborted()
+    const got = await pageHint(d, async (path) => { const f = inputs.find((x) => x.path === path)?.file; return f ? (f instanceof Blob ? f : new Blob([f])) : null })
+    if (got) hints[d.id] = got
   }
   const states: SourceState[] = []
   const loaded: Record<string, LoadedSource> = {}
@@ -142,7 +145,7 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   const facts: Record<string, ImportFact> = {}
   for (const st of states) if (!docs.find((x) => x.id === st.id)?.parent) facts[st.id] = await factOf(svc, st, loaded[st.id])
   signal?.throwIfAborted()
-  const out: ImportAnalysis = { batch, files, docs, states, loaded, vtt, facts, fresh: added, ...(origin.under?.length ? { under: origin.under } : {}), ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
+  const out: ImportAnalysis = { batch, files, docs, states, loaded, vtt, facts, hints, fresh: added, ...(origin.under?.length ? { under: origin.under } : {}), ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
   onStep?.('对位置', 0, 1)
   const eyes = typeof document === 'undefined' ? undefined : browserEyes(out, inputs, svc.reader(), signal)
   out.relations = await atStep('对位置', () => relationsOf(out, async (source, item) => ((await svc.withItem(loaded[source]!, item)).objects.get(item) ?? []).map((o) => o.value), eyes), signal)

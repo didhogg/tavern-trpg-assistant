@@ -9,6 +9,7 @@ import { versionBlocker } from '../versions'
 import { treeOf, type TreeNode } from '../tree'
 import type { ImportAnalysis } from './import'
 import { sourceCan, type CanBe } from './home'
+import { baseItemOf, baseSource } from './bases'
 import type { ImportFact } from './facts'
 import type { Georef } from '../georef'
 
@@ -28,6 +29,8 @@ export interface PlanMap {
   parent: Ref | null
   /** 由 FVTT 来源里的一个场景建出（场景自己就是一整张图，带它自己的层级）。 */
   fvtt?: { source: string; scene: string }
+  /** 作者写明的底图不在这批里：缺哪一张（预览里写出来；地图照样建）。 */
+  missing?: string
 }
 /** 这一层有没有自己的底图（图片 / UVTT / FVTT 场景层 / 瓦片、视频、地理栅格）：导入、建框架、预览共用这一处判断，不要各处自己列字段。 */
 export const planLevelHasBase = (l: Pick<PlanLevel, 'base' | 'uvtt' | 'native' | 'bases'>): boolean => !!(l.base || l.uvtt || l.native || l.bases?.length)
@@ -41,9 +44,11 @@ export interface PlanLevel {
   base?: string
   /**
    * 这一层的底图是几份不是图片的二维底图（瓦片包、视频；读取器登记 baseAs）：写进存档就是几条「挂在这一层的底图用途」（SourceUse as = base），
-   * 不需要新字段。≥2 份 = 用户选了「组合成一张底图」；顺序 = 重叠时谁在上（下标 0 在最上面），落地时记在各自用途的子层设置 order 上。
+   * 不需要新字段。写法 = 来源编号；一份来源里有好几张底图的写「来源#子层」（content/bases.ts）。≥2 份 = 用户选了「组合成一张底图」；顺序 = 重叠时谁在上（下标 0 在最上面），落地时记在各自用途的子层设置 order 上。
    */
   bases?: string[]
+  /** 同一张底图的另一份：base 是 of 的备用，不叠上去（内容比对过才写）。都是 bases 里的写法。 */
+  backups?: Array<{ base: string; of: string }>
   /** 底图没写位置、算出来的配准（图片像素 ↔ 数据坐标）。 */
   georef?: Georef
   /** 这一层由一份 UVTT 建出（底图 + 墙门灯都在它里面；只能在待建的图上）。 */
@@ -53,9 +58,9 @@ export interface PlanLevel {
 }
 export type PlanPut =
   /** 数据（矢量、栅格、工程、只保存不画的原件…）挂到一张图（level = null：整张图都有）或某一层。 */
-  | { source: string; as: 'data'; map: Ref; level: Ref | null; /** 只出这一部分（按部分分楼层的来源，写进 uses[].part）。 */ part?: string; /** 这份数据自己的位置（和这一层底图的不一样时才有）。 */ place?: Georef }
+  | { source: string; as: 'data'; map: Ref; level: Ref | null; /** 只出这一部分（按部分分楼层的来源，写进 uses[].part）。 */ part?: string; /** 这份数据自己的位置（和这一层底图的不一样时才有）。 */ place?: Georef; /** 不单独列出来的子层（内容已经挂到别的对象上）。 */ hide?: string[] }
   /** 图片当一张已有图的已有层级的底图（原来有底图 = 换掉）。 */
-  | { source: string; as: 'base'; map: { id: string }; level: { id: string } }
+  | { source: string; as: 'base'; map: { id: string }; level: { id: string }; /** 用这份来源里的哪一张底图（只有一张 = 不写）。 */ item?: string; /** 一起放上去的几张里谁在上（0 = 最上面；只放一张 = 不写）。 */ order?: number }
   /** 图片放到一层上（已有的或这份计划里待建的）：当作玩家版 / 当作新版本（P8-4 B1-1；不另记来源用途，图只存进图片表，和换文件窗里的玩家版 / 版本同一种存法）。 */
   | { source: string; as: 'extra'; kind: 'player' | 'version'; map: Ref; level: Ref }
   /** FVTT 日志进笔记库。 */
@@ -191,7 +196,7 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
     if (kinds > 1) out.push(`层级「${l.name}」只能是一种：自己的底图（一份或几份叠放）、UVTT、FVTT 场景自带层级`)
     if (l.bases) {
       if (new Set([...l.bases, ...(l.base ? [l.base] : [])]).size !== l.bases.length + (l.base ? 1 : 0)) out.push(`层级「${l.name}」里同一份底图放了两次`)
-      for (const b of l.bases) if (topSource(b, `层级「${l.name}」`) && !isBase(b) && !isImage(b)) out.push(`层级「${l.name}」：「${name(b)}」不是能当底图的图片、瓦片、视频或地理栅格`)
+      for (const b of l.bases) if (topSource(baseSource(b), `层级「${l.name}」`) && ((!isBase(baseSource(b)) && !isImage(baseSource(b))) || (b.includes('#') && !baseItemOf(b, a.loaded[baseSource(b)]?.items)))) out.push(`层级「${l.name}」：「${name(baseSource(b))}」不是能当底图的图片、瓦片、视频或地理栅格`)
     }
     if (l.base !== undefined && topSource(l.base, `层级「${l.name}」`) && !isImage(l.base)) out.push(`层级「${l.name}」：「${name(l.base)}」不是能当底图的图片`)
     if (l.uvtt !== undefined && topSource(l.uvtt, `层级「${l.name}」`)) {
@@ -250,7 +255,7 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
     }
     // 底图又有数据项的来源（GeoPackage：栅格 + 矢量表）：底图用途之外，数据项可以另挂数据用途
     const dataToo = (a.loaded[d.id]?.items ?? []).some((i) => i.what === 'thing')
-    if (d.reader === 'fvtt' || d.reader === 'uvtt' || isImage(d.id) || (isBase(d.id) && !dataToo)) { out.push(`${what}按格式要建成地图 / 层级，不能当数据挂`); continue }
+    if (d.reader === 'fvtt' || d.reader === 'uvtt' || ((isImage(d.id) || isBase(d.id)) && !dataToo)) { out.push(`${what}按格式要建成地图 / 层级，不能当数据挂`); continue }
     const m = isKey(put.map) ? pMaps.get(put.map.key) : scenes.get(put.map.id)
     if (!m) { out.push(`${what}要挂的地图不存在`); continue }
     if (!put.level) continue
@@ -264,17 +269,20 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
     if (!m.fvtt && !mine.length && !data) out.push(`地图「${m.name}」是空的（没有底图、层级和数据）`)
   }
   // 随附资源：交给谁、交什么都要合格；资源只能是普通媒体 / 认得但现在画不出的原件，不能是数据、场景
+  // 资料只有登记过、而且和这份地图文件核对上了的才能随附（关系清单里写明）；底图也只收这一种
+  const records = new Set((a.relations?.relations ?? []).filter((r) => r.kind === 'depends' && r.sure !== 'hint').map((r) => `${r.from.source}|${r.to.source}`))
+  const recordOk = (r: string, to: string): boolean => !!can(r).records && records.has(`${r}|${to}`)
   const resourceOk = (id: string): boolean => { const c = can(id); return !!c.image || !!c.base || c.none?.as === 'outside' }
   for (const at of plan.attach ?? []) {
     const host = docs.get(at.to)
     if (!host) { out.push(`随附资源：这批里没有要交给的来源 ${at.to}`); continue }
     if (!topSource(at.to, `随附资源要交给「${host.name}」`)) continue
-    if (isImage(at.to) || isBase(at.to) || can(at.to).scene) out.push(`随附资源：「${host.name}」是底图 / 场景，没有「随附资源」这回事`)
-    if (!plan.puts.some((x) => x.source === at.to && x.as === 'data')) out.push(`随附资源：「${host.name}」自己没有放到任何地图上，资源没地方放`)
+    if ((isImage(at.to) || isBase(at.to) || can(at.to).scene) && !at.resources.every((r) => recordOk(r, at.to))) out.push(`随附资源：「${host.name}」是底图 / 场景，没有「随附资源」这回事`)
+    if (!plan.puts.some((x) => x.source === at.to && x.as === 'data') && !plan.levels.some((l) => l.base === at.to || l.bases?.some((b) => baseSource(b) === at.to))) out.push(`随附资源：「${host.name}」自己没有放到任何地图上，资源没地方放`)
     for (const r of at.resources) {
       if (r === at.to) { out.push(`随附资源：「${host.name}」不能随附给自己`); continue }
       if (!topSource(r, `随附给「${host.name}」`)) continue
-      if (!resourceOk(r)) out.push(`随附给「${host.name}」：「${name(r)}」不是能随附的资源`)
+      if (!resourceOk(r) && !recordOk(r, at.to)) out.push(`随附给「${host.name}」：「${name(r)}」不是能随附的资源`)
     }
   }
   for (const l of plan.levels) {
@@ -306,6 +314,8 @@ export interface PlanFile {
   fact?: ImportFact
   /** 按内容分的类别（home.ts sourceCan）：底图图片 / 瓦片与视频底图 / 数据 / 场景 / 日志 / 暂不能画（保留原件）/ 跳过 / 读不了。 */
   category: 'levels' | 'bases' | 'data' | 'scenes' | 'journal' | 'limited' | 'skipped' | 'failed'
+  /** 这份底图是同层另一份的备用（内容比对过）。 */
+  backup?: true
   /** 归属不明、默认不导入（可选区）。 */
   candidate: boolean
   /** 跳过 / 读不了 / 这次没有放进来的原因。 */
@@ -319,7 +329,7 @@ export interface PlanFile {
 }
 export interface PlanLevelView { ref: Ref; name: string; pending: boolean; base: string | null; /** 瓦片 / 视频底图（≥2 份 = 合成一层，下标 0 在最上面）。 */ bases: string[]; uvtt: string | null; native: string | null; data: string[] }
 /** folder = 所在的中间文件夹（没有 = 直接在地图集下）。 */
-export interface PlanMapView { id: string; parent: string | null; name: string; ref: Ref; pending: boolean; folder: Ref | null; fvtt: PlanMap['fvtt'] | null; levels: PlanLevelView[]; data: string[] }
+export interface PlanMapView { id: string; parent: string | null; name: string; ref: Ref; pending: boolean; folder: Ref | null; fvtt: PlanMap['fvtt'] | null; /** 缺哪张底图。 */ missing?: string; levels: PlanLevelView[]; data: string[] }
 export interface PlanFolderView { ref: Ref; name: string; pending: boolean; parent: Ref | null }
 /** folders = 这个地图集里的中间文件夹（已有的 + 待建的），上级排在下级前面。 */
 export interface PlanAtlasView { ref: Ref; name: string; pending: boolean; folders: PlanFolderView[]; tree: TreeNode<PlanMapView>[] }
@@ -334,13 +344,13 @@ export function planView(a: ImportAnalysis, plan: ImportPlan, view: MapView): Pl
   const placedOf = new Map<string, Placed[]>()
   const add = (id: string, x: Placed): void => { placedOf.set(id, [...(placedOf.get(id) ?? []), x]) }
   for (const m of plan.maps) if (m.fvtt) add(m.fvtt.source, { as: 'map', map: { key: m.key } })
-  for (const l of plan.levels) for (const id of [l.base ?? l.uvtt, ...(l.bases ?? [])]) if (id) add(id, { as: 'level', map: l.map, level: { key: l.key } })
+  for (const l of plan.levels) for (const id of new Set([l.base ?? l.uvtt, ...(l.bases ?? []).map(baseSource)])) if (id) add(id, { as: 'level', map: l.map, level: { key: l.key } })
   for (const at of plan.attach ?? []) for (const r of at.resources) add(r, { as: 'resource', to: at.to })
   for (const put of plan.puts) add(put.source, put.as === 'notes' ? { as: 'notes' } : put.as === 'extra' ? { as: 'base', map: put.map, level: put.level } : put.as === 'player' ? { as: 'map', map: put.map } : put.as === 'base' ? { as: 'base', map: put.map, level: put.level } : { as: 'data', map: put.map, level: put.level })
   const top = a.docs.filter((d) => !d.parent)
   const reasonOf = (id: string): { reason?: string } => { const why = can(id).none?.reason ?? (placedOf.has(id) ? undefined : leftWhy.get(id)); return why ? { reason: why } : {} }
   const files: PlanFile[] = top.map((d) => ({
-    source: d.id, name: d.name, entry: d.entry, reader: d.reader, ...(a.facts?.[d.id] ? { fact: a.facts[d.id]! } : {}), category: cat(d.id), candidate: !!can(d.id).media && leftWhy.has(d.id), ...reasonOf(d.id),
+    source: d.id, name: d.name, entry: d.entry, reader: d.reader, ...(a.facts?.[d.id] ? { fact: a.facts[d.id]! } : {}), category: cat(d.id), candidate: !!can(d.id).media && leftWhy.has(d.id), ...(plan.levels.some((l) => l.backups?.some((x) => baseSource(x.base) === d.id)) ? { backup: true as const } : {}), ...reasonOf(d.id),
     attached: (plan.attach ?? []).filter((x) => x.to === d.id).flatMap((x) => x.resources), attachedTo: (plan.attach ?? []).filter((x) => x.resources.includes(d.id)).map((x) => x.to),
     deps: [...d.deps, ...a.docs.filter((x) => x.parent === d.id).map((x) => x.entry)], placed: placedOf.get(d.id) ?? [],
   }))
@@ -354,7 +364,7 @@ export function planView(a: ImportAnalysis, plan: ImportPlan, view: MapView): Pl
   }
   const pending = (m: PlanMap): PlanMapView => {
     const ref = { key: m.key }
-    return { id: refStr(ref), parent: m.parent ? refStr(m.parent) : null, name: m.name, ref, pending: true, folder: m.folder ?? null, fvtt: m.fvtt ?? null, levels: plan.levels.filter((l) => isKey(l.map) && l.map.key === m.key).map(levelView(ref)), data: dataOn(ref, null) }
+    return { id: refStr(ref), parent: m.parent ? refStr(m.parent) : null, name: m.name, ref, pending: true, folder: m.folder ?? null, fvtt: m.fvtt ?? null, ...(m.missing ? { missing: m.missing } : {}), levels: plan.levels.filter((l) => isKey(l.map) && l.map.key === m.key).map(levelView(ref)), data: dataOn(ref, null) }
   }
   const atlases: PlanAtlasView[] = [
     ...atlasesOf(view).map((at) => ({ ref: { id: at._id } as Ref, name: at.name, pending: false })),

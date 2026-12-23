@@ -1,5 +1,5 @@
 // P8-5B 位置修复（stores/map-files.ts repairPlan / applyRepair，执行规划 §2.3 C）：先试算、能证明才提、有手画像素对象 / 队伍不擅自挪、失败整体退回、修好后重复执行不再平移。
-// 底图范围取真实天际 PMTiles 头里的瓦片范围（z6–10 的 x 32–34、y 30–31；z11–12 的 x 1024–1093、y 966–1023 → 场景 49152 × 32768）。
+// 底图范围取真实天际 PMTiles 头里的瓦片范围（z6–10 的 x 32–34、y 30–31；z11–12 的 x 1024–1093、y 966–1023 ）；地图空间长边 4096，不跟着瓦片级别走。
 import { beforeEach, describe, expect, it } from 'vitest'
 import { computed, ref, shallowRef } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
@@ -33,7 +33,7 @@ function setup(opts: { georef?: Record<string, unknown>; layers?: Array<Partial<
     partyOn: () => !!opts.party, ensureSources: async () => undefined,
     importApi: undefined as never, svc: () => undefined, loadedSources: () => loaded, sources: () => raw.value.sources as SourceDoc[],
     allLayers: computed(() => (opts.layers ?? []) as MapLayer[]), sourcePage: async () => [], openCatalog: async () => undefined, dataExtent: async () => null, setSpatial: () => undefined,
-    preview: ref(null) as never, guide: ref(null) as never,
+    preview: ref(null) as never, guide: ref(null) as never, rekeyLocal: () => undefined, assetBytes: async () => null,
   })
   const georef = () => ((sc().levels as Array<{ flags: { 'trpg-assistant': { georef: Record<string, unknown> } } }>)[0]!.flags['trpg-assistant'].georef)
   return { files, raw, sc, georef }
@@ -42,11 +42,11 @@ const dataLayer = { id: 'D', scene: 'M', name: 'places', space: 'lnglat', featur
 
 describe('位置修复', () => {
   beforeEach(() => setActivePinia(createPinia()))
-  it('配准来源是数据范围、层上有瓦片底图：算出按底图的位置（49152 × 32768、EPSG:3857），不写存档', () => {
+  it('配准来源是数据范围、层上有瓦片底图：算出按底图的位置（长边 4096、EPSG:3857），不写存档', () => {
     const { files, sc } = setup({ layers: [dataLayer] })
     const p = files.repairPlan('M', 'L1')!
-    expect(p.after.size).toEqual({ width: 49152, height: 32768 })
-    expect(p.after.georef).toMatchObject({ crs: 'EPSG:3857', source: 'tiles' })
+    expect(p.after.size).toEqual({ width: 4096, height: 2731 })
+    expect(p.after.georef).toMatchObject({ crs: 'EPSG:3857', source: 'map-space' })
     expect(p.before.georef).toMatchObject({ source: 'data-extent' })
     expect(p.dataLayers).toBe(1); expect(p.blocker).toBeNull()
     expect(sc().width).toBe(4096) // 试算不写
@@ -54,7 +54,7 @@ describe('位置修复', () => {
   it('确认后一次写入；修好后配准来源变成 tiles，再算一次没有可修的（不会重复平移）', async () => {
     const { files, sc, georef } = setup({ layers: [dataLayer] })
     await files.applyRepair('M', 'L1')
-    expect([sc().width, sc().height]).toEqual([49152, 32768]); expect(georef()).toMatchObject({ crs: 'EPSG:3857' })
+    expect([sc().width, sc().height]).toEqual([4096, 2731]); expect(georef()).toMatchObject({ crs: 'EPSG:3857' })
     expect(files.repairPlan('M', 'L1')).toBeNull()
     await expect(files.applyRepair('M', 'L1')).rejects.toThrow(/不需要修复/)
   })

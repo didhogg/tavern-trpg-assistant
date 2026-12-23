@@ -7,7 +7,6 @@
 | OpenLayers 10.11.0（`ol`） | 地图页画布：图片、瓦片、视频、点线面、镜头和手势（`src/ui/map-next/canvas/`，P8-5-R 第 4 步） | BSD-2-Clause |
 | Leaflet 1.9.4 | 地图页底座（P8-1：单张底图像素坐标显示、拖动、缩放；P8-0 定案 B） | BSD-2-Clause |
 | tavern-map `src/layer-image.ts` 的读图片尺寸（`src/core/map/image-read.ts`，整段搬入，注明改动） | 导入底图时读图片宽高 | 驾驶员自己的项目 |
-| tavern-map 0.16.21 要素层模块（`src/core/map/tavern-map/`：layer-types（类型部分）、layer-zip、layer-image、layer-import、mapgenie-icons、layer-source、layer-backup（读包部分）、overlay-formats、overlay-read（去掉 HOI4 一处）、overlay-detect、overlay-time、overlay-types（两个外部类型换占位）、layer-polyline、layer-regions、layer-roads；`src/ui/map/features/renderer.ts` 搬 layer-map 的画法几段并改到 Leaflet，文件头写明改动） | P8 UNIT 3：认包 / 读 GIS / 区块上级链 / 道路索引 / 画要素 | 驾驶员自己的项目 |
 | Leaflet-Geoman 免费版 2.20.8（@geoman-io/leaflet-geoman-free） | 地图画图：打点 / 折线 / 多边形 / 矩形 / 圆、拖顶点、吸附已有点和边（UNIT 4；构建时给它注入插件自己的 Leaflet，不挂全局） | MIT |
 | honeycomb-grid 4.1.5 | 六角网格坐标：点在哪一格、格心、格角（UNIT 4，`src/core/map/grid.ts`） | MIT |
 | tavern-map 网格校准与距离文字（`layer-map.ts` drawGrid / 网格拉手 / Alt+滚轮、`layer-distance.ts` roundAmount / formatCellDistance，搬进 `src/core/map/grid.ts`、`src/ui/map/draw/`，注明改动） | 网格画法与校准手感、距离显示（UNIT 4） | 驾驶员自己的项目 |
@@ -58,7 +57,7 @@
 | QGIS `src/core/vector/qgsvectorlayerutils.cpp` 的 `QgsVectorLayerUtils::guessFriendlyIdentifierField`（2026-12-22 取自 master） | 作者没写明名称列时猜哪一列是名称：候选词、排除词、先后次序照搬，改写成 TypeScript（`src/core/map/sources/readers/name-column.ts`，P8-5-R）；改动：只留「整名相同」「包含且不带排除词」两档 | GPL-2.0-or-later |
 | supercluster 9.1.0 | 点聚合，只改显示不改对象（`src/core/map/cluster.ts`，P8-5B2） | ISC |
 | unzipit 2.1.1 | 普通压缩包展开（带条目数、字节数限额） | MIT |
-| sql.js 1.17.0 | GeoPackage 几何头读取所需的 SQLite（`src/core/map/vendor/loaders-geopackage/`） | MIT |
+| sql.js 1.17.0 | 读 MBTiles 瓦片包（`src/core/map/sources/mbtiles-read.ts`）；GeoPackage 几何头读取所需的 SQLite（`src/core/map/vendor/loaders-geopackage/`） | MIT |
 | rbush 4.0.1（及开发期类型 @types/rbush 4.0.0） | 文字标注避让：已放标注的碰撞检测（`src/core/map/labels.ts`） | MIT |
 | polylabel 2.1.0（Mapbox） | 面的标注位置 = 最大内切圆中心，凹形面也落在区域内部（`src/core/map/labels.ts`） | ISC |
 | DOMPurify 3.5.1（Cure53） | SVG 底图实体选择：先净化 SVG（去脚本、事件属性、外部引用、foreignObject）再量外框（`src/core/map/svg-entities.ts`）；双许可（MPL-2.0 或 Apache-2.0），本项目按 Apache-2.0 使用 | MPL-2.0 OR Apache-2.0 |

@@ -15,6 +15,7 @@ import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import SelectField from '../kit/SelectField.vue'
 import { useMapNav } from './nav'
 import { detailProps } from './detail-props'
+import { extraBlocks } from './extra-rows'
 import { drawingFacts } from '../../core/map/content/doc-geometry'
 import { RO_DELETE, RO_EDIT, RO_MOVE_HERE } from './texts'
 import { kindOfGeometry } from './tool-draw'
@@ -53,6 +54,7 @@ const where = computed(() => map.featureWhere(props.featureKey))
 /** FVTT 绘图的专属行（形状、线、填充、文字…）；别的对象没有。 */
 const drawing = computed(() => (hit.value ? drawingFacts(hit.value.feature.properties) : null))
 const attrs = computed(() => (hit.value ? detailProps(hit.value.layer, hit.value.feature) : []))
+const extras = computed(() => (hit.value ? extraBlocks(hit.value.feature) : []))
 const expanded = reactive(new Set<string>())
 const moreOpen = ref(false)
 const targets = computed(() => (hit.value ? featureTo(hit.value.feature).filter((id) => map.scenes.some((s) => s._id === id)) : []))
@@ -114,6 +116,8 @@ function startEdit(): void {
   tools.editObject(props.featureKey) // 设计 §4.1：[编辑] = 切到「画图 · 选择」并选中这个对象（手柄、工作台、右栏字段一起出来）
   if (!(tools.active === 'draw' && tools.dMode === 'select')) { manual.value = true; void nextTick(() => nameInput.value?.focus()) } // 被半成品检查拦下没进工具：至少名称能改
 }
+/** [完成]：名称先记下，「画图 · 选择」是 [编辑] 带出来的，一起退出（有没画完的由工具自己问）。 */
+function endEdit(): void { commitName(); manual.value = false; if (tools.active === 'draw' && tools.dMode === 'select') tools.exit() }
 watch(editing, (on) => { if (on) void nextTick(fitName) })
 function commitName(): void {
   const next = draft.value.trim()
@@ -182,7 +186,7 @@ const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.l
     <div class="mn-detail__bar">
       <button v-if="!embedded && map.detailHistory.length" class="mn-iconbtn" type="button" aria-label="返回上一个对象" data-testid="map-detail-back" @click="map.previousDetail()"><Icon name="arrow-left" :size="16" /></button>
       <span class="mn-detail__gap" />
-      <button v-if="editing" class="trpg-btn trpg-btn--primary mn-small" type="button" data-testid="map-detail-done" @click="manual = false">完成</button>
+      <button v-if="editing" class="trpg-btn trpg-btn--primary mn-small" type="button" data-testid="map-detail-done" @click="endEdit">完成</button>
       <button v-else class="trpg-btn mn-small" type="button" :disabled="map.readOnly" :title="map.readOnly ? RO_EDIT : '编辑名称与类型'" data-testid="map-detail-edit" @click="startEdit">编辑</button>
       <MoreMenu v-if="!embedded" label="对象菜单" :items="menu" testid="map-detail-menu" @select="onMenu" />
       <button v-if="!embedded" class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="close"><Icon name="x" :size="16" /></button>
@@ -222,6 +226,10 @@ v-if="isPoint" class="mn-detail__icon" :value="icon" :inherited-label="inherited
       <div class="mn-detail__row"><dt>图层</dt><dd>{{ hit.layer.name }}<span v-if="hiddenLayer" class="mn-detail__muted">（地图上已隐藏）</span></dd></div>
       <div v-if="where" class="mn-detail__row"><dt>所在</dt><dd data-testid="map-detail-where">{{ where }}</dd></div>
     </dl>
+    <div v-for="b in extras" :key="b.title" class="mn-detail__extra" data-testid="map-detail-extra">
+      <p class="mn-detail__extra-t">{{ b.title }}</p>
+      <dl class="mn-detail__rows"><div v-for="r in b.rows" :key="r.key" class="mn-detail__row"><dt :title="r.key">{{ r.key }}</dt><dd :data-testid="`map-extra-${r.key}`">{{ r.text }}<span v-if="r.differs" class="mn-detail__muted">（和地图文件里写的不一样）</span></dd></div></dl>
+    </div>
     <div v-if="attrs.length" class="mn-detail__more" data-testid="map-detail-more">
       <button class="mn-detail__more-btn" type="button" :aria-expanded="moreOpen" data-testid="map-detail-more-toggle" @click="moreOpen = !moreOpen"><span class="mn-detail__caret" :data-open="moreOpen ? 'true' : undefined" aria-hidden="true">▸</span> 更多参数</button>
       <dl v-if="moreOpen" class="mn-detail__rows" data-testid="map-detail-more-rows">

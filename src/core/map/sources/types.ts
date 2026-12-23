@@ -91,6 +91,8 @@ export interface LayerSetting {
   style?: Record<string, unknown>
   /** 用户从这张图上删掉了这个子层（原件、其余子层、对原对象的修改、笔记挂接都不动，去掉这个标记 = 还原）。 */
   removed?: boolean
+  /** 底图子层：这张是哪一张底图的备用（同一张图的另一份，不叠上去；本地缺块、级别不够时用）。指的那张不在这一层了 = 当没写。 */
+  backupOf?: { source: string; item: string }
   /** 从回收站彻底删除（驾驶员 12-15 批准）：这张图上不再显示、不进回收站、不能还原。原件、同来源的其余子层、别的图、共用的修改、笔记都不动。 */
   purged?: boolean
   /**
@@ -148,4 +150,7 @@ export interface SourceObject {
   item: string
   id: string
   value: unknown
+  /** 附属资料里说同一个东西的那几行（来自哪份文件、哪个列表、原样内容）。原属性不动，两边都给。 */
+  extra?: RecordExtra[]
 }
+export interface RecordExtra { file: string; list: string; value: Record<string, unknown> }

@@ -5,7 +5,8 @@ import type { AutoTarget, ImportPlan } from '../../src/core/map/content/plan'
 import { relationsOf } from '../../src/core/map/content/relate'
 import type { MapView } from '../../src/core/map/data'
 
-export async function planOf(a: ImportAnalysis, target: AutoTarget, view: MapView): Promise<ImportPlan> {
-  a.relations = await relationsOf(a)
+/** eyes：看内容的几双眼睛（瓦片比对等）；不给 = 没有浏览器，跳过那一步。 */
+export async function planOf(a: ImportAnalysis, target: AutoTarget, view: MapView, eyes?: Parameters<typeof relationsOf>[2]): Promise<ImportPlan> {
+  a.relations = await relationsOf(a, undefined, eyes)
   return buildPlan(a.relations, target, view)
 }

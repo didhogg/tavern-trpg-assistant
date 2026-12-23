@@ -25,6 +25,8 @@ import { mergeRelLinks, readNoteLinks, readRelLinks, type AssetUse, type RelLink
 import { NoteIndexSync } from '../core/map/note-index'
 import type { Sight } from '../core/map/note-visibility'
 import type { HolderRef } from '../core/map/refs'
+import { parseSourceLayerId } from '../core/map/content/views'
+import { editKey, readSources } from '../core/map/sources/records'
 import type { MapFolderOp } from '../rules/kernel/frame/commands-map'
 
 type Row = Record<string, unknown>
@@ -91,7 +93,13 @@ export function useMapNotes(d: MapNotesDeps) {
   }
   const featureAnywhere = (key: string) => findFeature(d.allLayers.value, key)
   const featureOrThrow = (key: string) => { const h = featureAnywhere(key); if (!h) throw new Error('这个东西已经不在图上了'); return h }
-  const featureLabel = (key: string): string | null => { const h = featureAnywhere(key); return h ? featureName(h.layer, h.feature) : null }
+  const featureLabel = (key: string): string | null => { const h = featureAnywhere(key); return h ? featureName(h.layer, h.feature) : lostName(key) }
+  /** 换文件以后没接上的对象：图上没有它了，名字记在来源的 lost 表里（只看在不在表里，不看编号怎么写）。 */
+  function lostName(key: string): string | null {
+    const i = key.indexOf('/'), at = i > 0 ? parseSourceLayerId(key.slice(0, i)) : null
+    const l = at ? readSources(rawMap()).sources.find((s) => s.id === at.source)?.lost?.[editKey(at.item, key.slice(i + 1))] : undefined
+    return l ? `${l.name}（新文件里没有）` : null
+  }
 
   // ───── 参考图 ─────
   const featureImages = (key: string): RefImage[] => readRefImages(featureAnywhere(key)?.feature.properties.images)

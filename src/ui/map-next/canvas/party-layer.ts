@@ -96,7 +96,10 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     }
     map.closeOverlap()
     // 这个位置命中的全部东西，上面的在前：点 > 线 > 面（小的在前）> SVG 实体 > 图块。叠选卡只在点（或线）这一档有 ≥ 2 个时弹；Alt + 点击 = 选当前选中对象下面的那一个
-    const stack = hitStack(map.featureItems, p, k, touch(e)), svg = map.svgIndex?.hit(p.x, p.y)
+    const stack = hitStack(map.featureItems, p, k, touch(e)), svgHit = map.svgIndex?.hit(p.x, p.y), mine = svgHit ? map.svgObjectOf(svgHit.id) : null
+    // 这个图形是左栏里的一个地点（或它的港口、名字标签）：当那个对象选；不是才当普通图形
+    if (mine && !stack.markers.includes(mine) && !stack.lines.includes(mine) && !stack.regions.includes(mine)) stack.markers.push(mine)
+    const svg = mine ? null : svgHit
     const order: Array<{ kind: 'feature' | 'svg' | 'tile'; id: string }> = [
       ...[...stack.markers, ...stack.lines, ...stack.regions].map((id) => ({ kind: 'feature' as const, id })), ...(svg ? [{ kind: 'svg' as const, id: svg.id }] : []), ...map.sceneTilesAtPoint(p).map((id) => ({ kind: 'tile' as const, id }))]
     const tier = e.originalEvent.altKey ? null : overlapTier(stack)

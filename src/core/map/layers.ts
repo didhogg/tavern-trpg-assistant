@@ -1,11 +1,11 @@
 // 要素图层（P8 UNIT 3；数据合同 P8-0 §3 layers[]，执行文档 P8-U3_要素层 §2）：存档 map.layers[] 每层一份 GeoJSON。
 //   { id, scene, level?, name, kind, data: FeatureCollection（属性原样）, space?, fields, style?, source? }
-//   要素编号 = feature.id（tavern-map 的地点 / 区块 / 道路编号原样）；④ 通往 = properties.to（地图编号列表）。
+//   要素编号 = feature.id；④ 通往 = properties.to（地图编号列表）。
 // 读：坏层不进视图、编号列进 problems，原样留在存档里；写：只改按编号找到的那一层，别的原样。
 // 计算（所在链、上级推断、附近）直接按要素原样几何算（spatial.ts，JSTS，含洞、多面）；regionsOf / streetsOf 只给现有画法用。
 import { z } from 'zod'
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
-import type { LayerCategory, LayerCategoryGroup, LayerRegion, LayerStreet } from './tavern-map/layer-types'
+import type { LayerCategory, LayerCategoryGroup, LayerRegion, LayerStreet } from './layer-types'
 import { areaChain, areaIndex, areasAt, type AreaInput } from './spatial'
 
 export type LayerKind = 'region' | 'road' | 'river' | 'terrain' | 'place' | 'custom'
@@ -121,6 +121,10 @@ export interface LayerMeta {
   coordStat?: { rows: number; ok: number; bad: string[] }
   /** 作者 / 读取器自己写明的设定：名称列（格式或作者指定）、图标（KML 图标样式 / 读取器写明的图标路径）。 */
   author?: { name?: string; icon?: 'kml' | 'path' }
+  /** 这一层的图形底图上已经画着（SVG 里标出的地点）：画布不再叠一层，只管点选、高亮、名字和显隐。 */
+  paintedByBase?: true
+  /** 挂上了哪几份附属资料（文件 · 列表）。 */
+  records?: string[]
 }
 /** 一个来源怎么找到自己带的图标文件（都来自读取器真实声明，不猜列名）。 */
 export interface IconSourceInfo {
@@ -140,6 +144,8 @@ export interface IconSourceInfo {
   inline?: Record<string, { href: string; scale?: number; pack?: string }>
   /** 读取器写明「图标路径在要素属性的哪个位置」（FVTT 图钉：texture.src）。 */
   path?: string[]
+  /** 作者的图标是一块底色上的白色图案（uMap）：图案后面要垫上作者写的颜色才看得见。 */
+  plate?: true
 }
 export interface LayerOrigin {
   type: 'legacy' | 'drawn' | 'source'
@@ -153,6 +159,8 @@ export interface LayerOrigin {
 export interface LayerSpatial { nearby: boolean; chain: boolean; set?: { nearby?: boolean; chain?: boolean } }
 export interface MapFeature {
   id: string; geometry: Geometry | null; properties: Record<string, unknown>
+  /** 附属资料里说同一个东西的内容（来自哪份文件、哪个列表、原样内容）。 */
+  extra?: Array<{ file: string; list: string; value: Record<string, unknown> }>
   /** 作者数据里自带的 note 字段原文（properties.note 是插件的笔记挂接，两回事）。 */
   authorNote?: unknown
   /** 这个要素只属于这几个层级（FVTT 图钉的 levels）；没写 = 每层都有。 */
@@ -273,7 +281,7 @@ export function mapGeometry(g: Geometry | null, fn: (p: Position) => Position): 
   }
 }
 
-// ───────── 交给 tavern-map 计算的形状（只在内存） ─────────
+// ───────── 「附近」和位置链用的形状（只在内存） ─────────
 const rings = (g: Geometry | null): Array<Array<[number, number]>> => {
   if (!g) return []
   const toRing = (r: Position[]) => r.map((p) => [p[0]!, p[1]!] as [number, number])
@@ -281,7 +289,7 @@ const rings = (g: Geometry | null): Array<Array<[number, number]>> => {
   if (g.type === 'MultiPolygon') return g.coordinates.map((p) => toRing(p[0] ?? []))
   return []
 }
-/** 区块层 → tavern-map LayerRegion（场景像素；只取外环，同 tavern-map 原数据）。 */
+/** 区块层 → LayerRegion（场景像素；只取外环）。 */
 export function regionsOf(l: MapLayer): LayerRegion[] {
   return l.features.flatMap((f) => {
     const polygons = rings(f.geometry)
@@ -290,7 +298,7 @@ export function regionsOf(l: MapLayer): LayerRegion[] {
     return [{ id: f.id, name: featureName(l, f), ...(parentId ? { parentId } : {}), polygons }]
   })
 }
-/** 线状层 → tavern-map LayerStreet。 */
+/** 线状层 → LayerStreet。 */
 export function streetsOf(l: MapLayer): LayerStreet[] {
   return l.features.flatMap((f) => {
     const g = f.geometry
@@ -496,3 +504,6 @@ export const collection = (features: Feature[]): FeatureCollection => ({ type: '
 
 // 画布 / 详情 / 清单共用的部分（要素键、找要素、藏起来的键、要画的东西）在 layer-draw.ts，这里原样转出（调用方不用改）
 export { featureKey, findFeature, hiddenKey, isFeatureHidden, drawItems, readFeatureStyle, mergeFeatureStyle, FEATURE_STYLE_KEY, POINT_SIZES, STROKE_WIDTHS, STROKE_STYLES, FILL_OPACITIES, BORDER_STYLES, type DrawItems, type FeatureStyle } from './layer-draw'
+
+/** 一层待写的数据（编号、所属图由落地时给）。 */
+export type LayerDraft = Omit<LayerInput, 'id' | 'scene'>

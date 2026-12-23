@@ -20,7 +20,7 @@ function setup(l2: Record<string, unknown>, extra: Record<string, unknown> = {})
     sceneOrThrow: () => (raw.value.scenes as never[])[0]!, setLevelGeoref: async () => undefined, setSceneFrame: async () => undefined, partyOn: () => false, ensureSources: async () => undefined,
     importApi: undefined as never, svc: () => undefined, loadedSources: () => new Map(), sources: () => raw.value.sources as SourceDoc[],
     allLayers: computed(() => []), sourcePage: async () => [], openCatalog: async () => undefined, dataExtent: async () => null, setSpatial: () => undefined,
-    preview: ref(null) as never, guide: ref(null) as never,
+    preview: ref(null) as never, guide: ref(null) as never, rekeyLocal: () => undefined, assetBytes: async () => null,
   })
   return { files, removed, raw }
 }

@@ -137,6 +137,8 @@ function onCatCheck(r: Extract<FlatRow, { kind: 'cat' }>, on: boolean): void {
     map.setHidden(withShown(withShown(hidden.value, [l.id, mine], true), others, false))
   } else map.setHidden(withShown(hidden.value, [mine], on))
 }
+/** 单个对象开关：只管它自己，不影响同类别的。 */
+const onItemCheck = (key: string, on: boolean): void => map.setHidden(withShown(hidden.value, [key], on))
 const toggleOpen = (id: string): void => { if (open.has(id)) open.delete(id); else open.add(id) }
 function toggleAll(): void {
   if (everyOpen.value) open.clear()
@@ -376,7 +378,8 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
                 <MoreMenu :label="`${r.cat.name}：更多操作`" :items="catMenu(r)" :testid="`map-feat-cat-menu-${r.key}`" @select="onCatMenu(r, $event)" />
               </div>
               <!-- 要素行 -->
-              <div v-else-if="r.kind === 'item'" class="mn-feat__ir mn-feat__v">
+              <div v-else-if="r.kind === 'item'" class="mn-feat__ir mn-feat__v" :class="{ 'is-deep': r.depth === 3 }" :style="{ '--ind': r.ind }">
+                <Checkbox class="mn-feat__check" :model-value="r.on" :disabled="!r.can" :label="r.can ? r.item.name : '所在的图层或分类关着，先打开它'" :data-testid="`map-feat-item-check-${r.item.key}`" @update:model-value="onItemCheck(r.item.key, $event)" />
 <button class="mn-feat__item mn-feat__v" :class="{ 'is-sel': (selKey === r.item.key && map.multi.length < 2) || inMulti('feature', r.item.key), 'mn-feat__item--deep': r.depth === 3 }" :style="{ '--ind': r.ind }" type="button" :data-feat-key="r.item.key" :data-testid="`map-feat-item-${r.item.key}`" @click="pick(r.item.key, r.layerId, $event)" @mouseenter="hoverIn(r.item.key)" @mouseleave="hoverOut(r.item.key)" @focus="hoverIn(r.item.key)" @blur="hoverOut(r.item.key)">
                 <PointIconImg v-if="r.item.icon" :icon="r.item.icon" :color="r.item.color ?? colors.get(r.layerId)" :size="14" class="mn-feat__ico" /><i v-else class="mn-feat__dot" :style="{ background: r.item.color ?? colors.get(r.layerId) }" aria-hidden="true" /><span class="mn-feat__name" :title="r.item.name">{{ r.item.name }}</span>
               </button>

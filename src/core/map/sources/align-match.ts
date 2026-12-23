@@ -20,12 +20,19 @@ export interface LineMatch {
   squash: number
   /** 吻合处落在数据自己范围的几个角（数据可能只占图片的一部分，按图片切会冤枉它；挤在一小块的仍然过不了）。 */
   corners: number
+  /** 第二道核对：数据的线按这个位置放上去，有多少压在底图的线上；故意挪开几处时最多压上多少。 */
+  overlap?: { on: number; off: number }
   ok: boolean
 }
 
 const RATIO = 0.8, NEAR = 3, FEATURES = 6000
 export const GATE = { hits: 100, share: 0.25, squash: 0.05, corners: 3, perCorner: 5 }
 
+/**
+ * 特征点太少（几百栋小房子这类重复的小形状，ORB 认不出多少）时的第二道核对，用的是没参与求解的全部线条：
+ *   数据的线照求出来的位置放到底图上，几乎每一处都压在底图的线上（离线不超过 ON_PX 像素），而挪开几处就明显压不上。
+ */
+const OVERLAP = { tries: 8, on: 0.97, gap: 0.2, inside: 0.9 }, ON_PX = 2, SHIFTS = [[15, 0], [0, 15], [-20, 20], [30, 30], [-40, 10], [25, -35]] as const
 export function matchLines(cv: Cv, a: readonly Lines[], b: Lines, n: number): LineMatch | null {
   const trash: Array<{ delete(): void }> = []
   const keep = <T extends { delete(): void }>(x: T): T => { trash.push(x); return x }
@@ -42,6 +49,31 @@ export function matchLines(cv: Cv, a: readonly Lines[], b: Lines, n: number): Li
   }
   try {
     const fb = features(b.px)
+    let far: Float32Array | null = null
+    /** 底图上每个像素离最近的线有多远（OpenCV 距离变换），只在要用时算一次。 */
+    const distance = (): Float32Array => {
+      if (far) return far
+      const bin = keep(new cv.Mat()), out = keep(new cv.Mat())
+      cv.threshold(keep(cv.matFromArray(n, n, cv.CV_8UC1, b.px as never)), bin, 160, 255, cv.THRESH_BINARY)
+      cv.distanceTransform(bin, out, cv.DIST_L2, 3)
+      return (far = new Float32Array(out.data32F))
+    }
+    const overlapOf = (px: Uint8Array, m: readonly number[]): { on: number; off: number } | null => {
+      const near = distance(), ink: number[] = []
+      for (let i = 0; i < px.length; i += 3) if (px[i]! < 128) ink.push(i)
+      const share = (dx: number, dy: number): { hit: number; inside: number } => {
+        let hit = 0, inside = 0
+        for (const i of ink) {
+          const x = i % n, y = (i / n) | 0, u = Math.round(m[0]! * x + m[1]! * y + m[2]! + dx), v = Math.round(m[3]! * x + m[4]! * y + m[5]! + dy)
+          if (u < 0 || v < 0 || u >= n || v >= n) continue
+          inside++
+          if (near[v * n + u]! <= ON_PX) hit++
+        }
+        return { hit: hit / Math.max(1, inside), inside: inside / Math.max(1, ink.length) }
+      }
+      const at = share(0, 0)
+      return at.inside < OVERLAP.inside ? null : { on: at.hit, off: Math.max(...SHIFTS.map(([x, y]) => share(x, y).hit)) }
+    }
     let best: LineMatch | null = null
     for (const [pick, one] of a.entries()) {
       const fa = features(one.px)
@@ -66,11 +98,13 @@ export function matchLines(cv: Cv, a: readonly Lines[], b: Lines, n: number): Li
       const quarter = [0, 0, 0, 0]
       for (const h of hits) quarter[(h[0] > one.w / 2 ? 1 : 0) + (h[1] > one.h / 2 ? 2 : 0)]!++
       const corners = quarter.filter((x) => x >= GATE.perCorner).length
-      const ok = hits.length >= GATE.hits && hits.length / pairs.length >= GATE.share && heldHits / Math.max(1, rest.length) >= GATE.share && Math.abs(squash - 1) <= GATE.squash && corners >= GATE.corners
+      const first = hits.length >= GATE.hits && hits.length / pairs.length >= GATE.share && heldHits / Math.max(1, rest.length) >= GATE.share && Math.abs(squash - 1) <= GATE.squash && corners >= GATE.corners
+      const overlap = !first && hits.length >= OVERLAP.tries && Math.abs(squash - 1) <= GATE.squash ? overlapOf(one.px, m) : null
+      const ok = first || (!!overlap && overlap.on >= OVERLAP.on && overlap.on - overlap.off >= OVERLAP.gap)
       if (best && (best.ok && !ok || (best.ok === ok && best.hits >= hits.length))) continue
       // 核对过了，再用全部吻合的配对求一次，位置更细
       const fine: number[] = ok ? solve(hits.flatMap((x) => [x[0], x[1]]), hits.flatMap((x) => [x[2], x[3]])) ?? m : m
-      best = { pick, m: fine as LineMatch['m'], pairs: pairs.length, hits: hits.length, held: rest.length, heldHits, squash, corners, ok }
+      best = { pick, m: fine as LineMatch['m'], pairs: pairs.length, hits: hits.length, held: rest.length, heldHits, squash, corners, ...(overlap ? { overlap } : {}), ok }
     }
     return best
   } finally { for (const x of trash.reverse()) x.delete() }

@@ -25,7 +25,7 @@ export function markSelected(sheet: Sheet, p: Pt, m: Marker | undefined, k: numb
 /** 临时聚焦的点（悬停画布 / 悬停列表 / 拖图钉吸中 / 画点命中已有点）。 */
 export function markFocused(sheet: Sheet, p: Pt, m: Marker | undefined, k: number): void {
   const icon = iconOf(m)
-  if (icon) { sheet.dot(p, icon / 2 + 3, 'mn-focus-shadow'); return }
+  if (icon) { sheet.dot(p, icon / 2 + 3, 'mn-focus-ring'); return } // 图标在下面一层：只在外面描一圈，不盖住它
   const r = radiusOf(m, k, 1.2)
   sheet.dot(p, r + 1, 'mn-focus-shadow'); sheet.dot(p, Math.max(1, r - 1), 'mn-focus-body', { stroke: '#FFD36B', 'stroke-width': '2px', fill: colorOf(m) })
 }

@@ -9,6 +9,7 @@ import { SourceAccess } from '../sources/access'
 import { batchOf, type SourceDoc } from '../sources/records'
 import type { CatalogItem, SourceObject, What } from '../sources/types'
 import { declaredGeometry, type LoadedSource } from './views'
+import { baseItemOf } from './bases'
 import { drawerOf } from './drawing'
 import { fetchBytes, type NetOptions } from './net'
 import { shownUrl } from '../sources/records'
@@ -70,6 +71,8 @@ export class MapContentService {
 
   constructor(private readonly opts: { dbName: string; worker: URL; hasAsset: (hash: string) => Promise<boolean> }) {}
 
+  /** 插件目录里随包带的文件（和后台线程放在一起，例如 sql.js 的 wasm）。 */
+  fileUrl(path: string): URL { return new URL(path, this.opts.worker) }
   reader(): ReaderClient {
     if (!this.client) { this.workerStarts++; this.client = readerClient(this.opts.worker, this.opts.dbName) }
     return this.client
@@ -215,33 +218,48 @@ export class MapContentService {
    * offline = 只看缓存（离线可用的部分）；其余联网取，取到存进读取缓存（缓存库，不进存档、不进导出包）。缺的块列出原因，不拿别的块冒充。
    * 报告里的地址只用 shownUrl（模板可能带没登记的密钥参数）。
    */
-  async serviceTiles(s: SourceDoc, all: readonly SourceDoc[], view: LngLatBox, z: number, opts: { offline?: boolean; signal?: AbortSignal; net?: NetOptions } = {}): Promise<TilesRead> {
+  async serviceTiles(s: SourceDoc, all: readonly SourceDoc[], view: LngLatBox, z: number, opts: { item?: string; offline?: boolean; signal?: AbortSignal; net?: NetOptions } = {}): Promise<TilesRead> {
     const l = await this.open(s, all)
-    const it = l.items.find((x) => x.key === 'tiles')
+    const it = baseItemOf(opts.item === undefined ? s.id : `${s.id}#${opts.item}`, l.items)
     const service = it?.detail.service as TileService | undefined
     if (!service) throw new Error(`「${s.name}」不是在线瓦片服务`)
     const { tiles, problems } = tilesIn(service, view, z)
+    const out: TileResult[] = []
+    for (const t of tiles) out.push(await this.oneTile(s, l.key, it!.key, service, t, opts))
+    return { service, attribution: service.attribution, tiles: out, problems: [...(it?.problems ?? []), ...problems] }
+  }
+  /** 链接底图的一块（画布按瓦片号要）：先看读取缓存，没有再联网取、存下来。item = 这份来源里的哪一张底图。 */
+  async serviceTile(s: SourceDoc, all: readonly SourceDoc[], item: string, t: TileId, opts: { offline?: boolean; signal?: AbortSignal; net?: NetOptions } = {}): Promise<TileResult> {
+    const l = await this.open(s, all), service = l.items.find((x) => x.key === item)?.detail.service as TileService | undefined
+    if (!service) throw new Error(`「${s.name}」里没有这张链接底图`)
+    return this.oneTile(s, l.key, item, service, t, opts)
+  }
+  /** http 的地址先换成 https 试（页面是 https 时浏览器不让取 http 的）；哪种能取记在这里，不每块都试两遍。 */
+  private plainHttp = new Set<string>()
+  private async oneTile(s: SourceDoc, key: string, item: string, service: TileService, t: TileId, opts: { offline?: boolean; signal?: AbortSignal; net?: NetOptions }): Promise<TileResult> {
     const auth = s.location?.kind === 'service' ? s.location.auth : undefined
     const cache = this.acc().cache
-    const out: TileResult[] = []
-    for (const t of tiles) {
+    {
       opts.signal?.throwIfAborted()
       const id = tileKey(t), url = tileUrl(service, t)
-      const hit = await cache.objects.get([l.key, 'tiles', id])
+      const hit = await cache.objects.get([key, item, id])
       // 存成字节 + 类型（各浏览器内核的数据库都能存），读出来再包成 Blob
       const v = hit?.value as { data?: ArrayBuffer; type?: string } | undefined
-      if (v?.data) { out.push({ id, tile: t, state: 'cached', bytes: new Blob([v.data], { type: v.type ?? '' }), url: shownUrl(url) }); continue }
-      if (opts.offline) { out.push({ id, tile: t, state: 'missing', reason: '离线，读取缓存里没有这一块', url: shownUrl(url) }); continue }
+      if (v?.data) return { id, tile: t, state: 'cached', bytes: new Blob([v.data], { type: v.type ?? '' }), url: shownUrl(url) }
+      if (opts.offline) return { id, tile: t, state: 'missing', reason: '离线，读取缓存里没有这一块', url: shownUrl(url) }
       try {
-        const bytes = await fetchBytes(url, { ...(opts.net ?? {}), ...(auth ? { auth } : {}), ...(opts.signal ? { signal: opts.signal } : {}) })
-        await cache.objects.put({ key: l.key, item: 'tiles', id, seq: Date.now(), value: { data: await bytes.arrayBuffer(), type: bytes.type, at: Date.now() } })
-        out.push({ id, tile: t, state: 'fetched', bytes, url: shownUrl(url) })
+        const host = `${key}|${item}`, get = (u: string): Promise<Blob> => fetchBytes(u, { ...(opts.net ?? {}), ...(auth ? { auth } : {}), ...(opts.signal ? { signal: opts.signal } : {}) })
+        let bytes: Blob
+        if (/^http:/i.test(url) && !this.plainHttp.has(host)) {
+          try { bytes = await get(url.replace(/^http:/i, 'https:')) } catch (e) { if (opts.signal?.aborted) throw e; bytes = await get(url); this.plainHttp.add(host) }
+        } else bytes = await get(url)
+        await cache.objects.put({ key, item, id, seq: Date.now(), value: { data: await bytes.arrayBuffer(), type: bytes.type, at: Date.now() } })
+        return { id, tile: t, state: 'fetched', bytes, url: shownUrl(url) }
       } catch (error) {
         if (opts.signal?.aborted) throw error
-        out.push({ id, tile: t, state: 'missing', reason: error instanceof Error ? error.message : String(error), url: shownUrl(url) })
+        return { id, tile: t, state: 'missing', reason: error instanceof Error ? error.message : String(error), url: shownUrl(url) }
       }
     }
-    return { service, attribution: service.attribution, tiles: out, problems: [...(it?.problems ?? []), ...problems] }
   }
   /**
    * 链接底图（P8-2，驾驶员 12-15：底图可以只是链接，用的时候联网取、缓存到本地）：urls = 一张图的候选地址（第一个 = 存档里记的那个）。

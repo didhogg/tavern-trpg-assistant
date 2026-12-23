@@ -2,7 +2,7 @@
 //   各格式的读取在 builders/ 里，只用这里的入口写缓存，不各自写库。
 import type { TrpgDatabase } from '../../db'
 import type { MapCacheDatabase, ObjectRecord } from './cache-db'
-import type { Catalog, OriginalFile, SourceRecord } from './types'
+import type { Catalog, OriginalFile, RecordExtra, SourceRecord } from './types'
 import { loadFile, type OriginalBytes } from './worker-files'
 
 export class Cancelled extends Error { constructor() { super('已取消') } }
@@ -14,6 +14,8 @@ export interface BuildCtx {
   gdalDir: URL
   /** pdf.js 后台文件地址（dist/pdf.worker.min.mjs）。 */
   pdfWorker: URL
+  /** sql.js 的 wasm（dist/sql/sql-wasm-browser.wasm）；没给 = 库自己找（单元测试）。 */
+  sqlWasm?: URL
   cancelled: () => boolean
   progress: (stage: string, done: number, total: number) => void
   /** 本次导入的全部来源（工程引用的文件各自也是一条）。 */
@@ -77,11 +79,11 @@ export function checkedIds(raws: unknown[], where: string): string[] {
 }
 
 /** 统一写入入口：编号核对 + 查重 → 分批写 → 写完数一遍实际行数，对不上就失败。 */
-export async function putObjects(ctx: BuildCtx, key: string, item: string, objs: Array<{ id: unknown; value: unknown }>): Promise<void> {
+export async function putObjects(ctx: BuildCtx, key: string, item: string, objs: Array<{ id: unknown; value: unknown; extra?: RecordExtra[] }>): Promise<void> {
   const ids = checkedIds(objs.map((o) => o.id), item)
   const BATCH = 500
   for (let i = 0; i < objs.length; i += BATCH) {
-    const rows: ObjectRecord[] = objs.slice(i, i + BATCH).map((o, j) => ({ key, item, id: ids[i + j]!, seq: i + j, value: o.value }))
+    const rows: ObjectRecord[] = objs.slice(i, i + BATCH).map((o, j) => ({ key, item, id: ids[i + j]!, seq: i + j, value: o.value, ...(o.extra?.length ? { extra: o.extra } : {}) }))
     await timed(ctx, 'write', () => ctx.cache.objects.bulkPut(rows))
     ctx.progress(item, Math.min(i + BATCH, objs.length), objs.length)
     await breathe(ctx)

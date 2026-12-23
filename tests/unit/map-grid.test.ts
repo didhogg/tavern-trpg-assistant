@@ -1,6 +1,6 @@
-// UNIT 4 网格（core/map/grid.ts）：官方字段读写、六角排法对照官方 getTopLeftPoint、吸附、距离文字、tavern-map 网格换算。
+// UNIT 4 网格（core/map/grid.ts）：官方字段读写、六角排法对照官方 getTopLeftPoint、吸附、距离文字。
 import { describe, expect, it } from 'vitest'
-import { cellAt, cellBox, cellCenter, cellCorners, formatCellDistance, gridFromTavernMap, DEFAULT_SCALE, gridOf, hexCellsIn, parseGridFromFilename, officialHexTopLeft, pathCells, scaleShort, snapToGrid, withGrid, type GridSpec, type GridType } from '../../src/core/map/grid'
+import { cellAt, cellBox, cellCenter, cellCorners, formatCellDistance, DEFAULT_SCALE, gridOf, hexCellsIn, parseGridFromFilename, officialHexTopLeft, pathCells, scaleShort, snapToGrid, withGrid, type GridSpec, type GridType } from '../../src/core/map/grid'
 
 const spec = (type: GridType, extra: Partial<GridSpec> = {}): GridSpec => ({ type, size: 100, distance: 5, units: '尺', shiftX: 0, shiftY: 0, visible: false, calibrated: true, ...extra })
 const close = (a: { x: number; y: number }, b: { x: number; y: number }) => { expect(a.x).toBeCloseTo(b.x, 6); expect(a.y).toBeCloseTo(b.y, 6) }
@@ -69,7 +69,7 @@ describe('方格、吸附、范围', () => {
   })
 })
 
-describe('距离文字（tavern-map 原样）', () => {
+describe('距离文字', () => {
   it('格 × 每格距离；规则算好的距离优先', () => {
     const g = spec(1)
     expect(pathCells(g, [{ x: 0, y: 0 }, { x: 300, y: 0 }, { x: 300, y: 400 }])).toBe(7)
@@ -79,10 +79,6 @@ describe('距离文字（tavern-map 原样）', () => {
     expect(scaleShort(g)).toBe('5尺/格')
     expect(scaleShort(spec(0))).toBeNull()
     expect(scaleShort(spec(1, { calibrated: false }))).toBeNull()
-  })
-  it('tavern-map 网格（0..1）→ 官方字段', () => {
-    expect(gridFromTavernMap({ originX: 0.01, originY: 0.02, cellW: 0.05, cellH: 0.1, unitValue: 5, unitLabel: '米', visible: true }, 2000, 1000))
-      .toEqual({ type: 1, size: 100, distance: 5, units: '米', shiftX: 20, shiftY: 20, visible: true, calibrated: true })
   })
 })
 

@@ -37,6 +37,7 @@ const SKIP = new Set(['coordinates', 'geometry'])
 /**
  * 把地图块里所有写着「旧要素键」的地方换成新键（整串相等才换，前缀相同的别的键不动）：
  *   relatedPlaces[]（要素 / 场景 / 来源修改里的手动关联）、笔记正文里的 {@area 显示字|要素键}、队伍位置 positions[].at；
+ *   笔记挂接和手动关联的持有者、目标（{ kind: 'feature', layer, feature }，图层和对象分两格存）；
  *   键是「scene:<场景>」时还有要素的 properties.to（通往哪张图）和传送区的 destination / destinations。
  * 没有任何一处变化时原样交回同一个对象（调用方用 === 判断有没有动）。
  */
@@ -85,6 +86,26 @@ export function movedScenes(placed: ReadonlyArray<{ source: string; was: string;
 const DOC_LINK = /@UUID\[(Scene|JournalEntry)\.([A-Za-z0-9]{16})(?=[.\]#])/g
 /** 一份内容整份换编号之后，日志旧编号 → 新编号（给正文里的日志链接用）。 */
 export const notePairs = (was: { notes: readonly Row[] }, now: { notes: readonly Row[] }): KeyPair[] => was.notes.map((n, i): KeyPair => [`note:${String(n._id)}`, `note:${String(now.notes[i]?._id)}`])
+/** 整串等于旧编号的字符串换成新编号（图层编号单独写着的地方）；不进几何坐标。 */
+export function swapWhole<T>(raw: T, pairs: ReadonlyArray<KeyPair>): T {
+  const map = new Map(pairs.filter(([a, b]) => a !== b))
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return map.get(v) ?? v
+    if (Array.isArray(v)) { let out: unknown[] | null = null; v.forEach((x, i) => { const n = walk(x); if (n !== x) (out ??= [...v])[i] = n }); return out ?? v }
+    if (isObject(v)) { let out: Row | null = null; for (const [k, x] of Object.entries(v)) { if (SKIP.has(k)) continue; const n = walk(x); if (n !== x) (out ??= { ...v })[k] = n } return out ?? v }
+    return v
+  }
+  return map.size ? walk(raw) as T : raw
+}
+/** 地图块里每一处写着对象键的地方（换编号用的同一套遍历，只看不改）。修改（edits）的键、没接上的表不在里面，由调用方从来源记录里取。 */
+export function refCollector(raw: unknown): Array<{ key: string; where: 'note' | 'relation' | 'party' | 'text' }> {
+  const out: Array<{ key: string; where: 'note' | 'relation' | 'party' | 'text' }> = []
+  const see = (where: 'note' | 'relation' | 'party' | 'text') => (key: string): undefined => { out.push({ key, where }); return undefined }
+  if (!isObject(raw)) return out
+  const { noteLinks, relLinks, positions, ...rest } = raw
+  rekeyBy({ noteLinks }, see('note')); rekeyBy({ relLinks }, see('relation')); rekeyBy({ positions }, see('party')); rekeyBy(rest, see('text'))
+  return out
+}
 /** 共用的遍历：fn(旧键) = 新键，不管的返回 undefined。 */
 function rekeyBy<T>(raw: T, fn: (key: string) => string | undefined): T {
   const re = (k: string): string => fn(k) ?? k
@@ -101,6 +122,11 @@ function rekeyBy<T>(raw: T, fn: (key: string) => string | undefined): T {
         if (n !== x) { out ??= v.slice(); out[i] = n }
       })
       return out ?? v
+    }
+    // 笔记挂接、手动关联里图层和对象分两格存（refs.ts）：合起来当一个键查，换了再拆回两格
+    if (isObject(v) && v.kind === 'feature' && typeof v.layer === 'string' && typeof v.feature === 'string') {
+      const n = fn(`${v.layer}/${v.feature}`), i = n?.indexOf('/') ?? -1
+      return n && i > 0 ? { ...v, layer: n.slice(0, i), feature: n.slice(i + 1) } : v
     }
     if (isObject(v)) {
       let out: Row | null = null

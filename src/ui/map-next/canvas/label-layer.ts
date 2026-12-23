@@ -48,23 +48,24 @@ export function labelLayer(stage: Stage, o: LabelOpts): { refresh(): void; destr
     }
     const forced = (key: string): number | null => (key === sel ? PRIO.selected : key === hov ? PRIO.hover : null)
     /** 这一条要不要标：没有自己名字的、「仅悬停」模式下没被指着的，都不标。 */
-    const wants = (key: string, named: boolean): { prio: number | null } | null => { const f = forced(key); return f === null && (!named || mode === 'hover') ? null : { prio: f } }
+    const wants = (key: string, named: boolean, drawn = false): { prio: number | null } | null => { if (drawn && key !== sel && key !== hov) return null // 名字底图上已经画着，不再写一遍
+      const f = forced(key); return f === null && (!named || mode === 'hover') ? null : { prio: f } }
     const cands: LabelCand[] = []
     for (const m of o.points()) {
-      const f = wants(m.key, m.named !== false), [x, y] = scr(m.x, m.y)
+      const f = wants(m.key, m.named !== false, m.drawnName), [x, y] = scr(m.x, m.y)
       if (!f || !inView(x, y)) continue
       const r = m.icon ? iconHitRadius(iconPxOf(m.style, m.iconLevel)) : POINT_PX[m.style?.pointSize ?? 'sm'] * pointScale(s.k)
       cands.push({ key: m.key, text: m.name, kind: 'point', prio: f.prio ?? (m.icon || m.custom ? PRIO.icon : PRIO.plain), x, y, r, ...measure(m.key, 'point', m.name, m.text) })
       if (cands.length > MAX_CANDS) break
     }
     for (const l of items.streets) {
-      const f = wants(l.key, !!l.name)
+      const f = wants(l.key, !!l.name, l.drawnName)
       if (!f) continue
       const text = l.name || '未命名'
       cands.push({ key: l.key, text, kind: 'line', prio: f.prio ?? PRIO.line, line: l.points.map(([x, y]) => scr(x, y)), ...measure(l.key, 'line', text, l.text) })
     }
     for (const r of items.regions) {
-      const f = wants(r.key, r.named !== false)
+      const f = wants(r.key, r.named !== false, r.drawnName)
       if (!f) continue
       const rings = (r.geometry.type === 'Polygon' ? r.geometry.coordinates : r.geometry.coordinates.flat()).map((ring) => (ring as number[][]).map(([x, y]) => scr(x!, y!)))
       const outer = rings[0] ?? []

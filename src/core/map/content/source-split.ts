@@ -4,7 +4,7 @@
 //   做法全是现成的：编号前缀换写（level-move.ts 的 rewrite，搬层级、搬用途用的同一套），来源记录整条克隆（library/docs.ts 放入本战役用的同一种做法）。
 //   纯函数：交回新的地图块和「一步历史」的原样；分离和紧跟着的那次修改合成一步（stores/map.ts 组成 group），撤销换回原来的用途、去掉副本、编号换回去。
 import { layerPrefix, rewrite } from '../level-move'
-import { useKeyOf, type SourceDoc } from '../sources/records'
+import { remapBackup, useKeyOf, type SourceDoc } from '../sources/records'
 import type { SourceUse } from '../sources/types'
 import type { DrawStep } from '../draw-history'
 import { mapGeometry } from '../layers'
@@ -72,7 +72,7 @@ export function splitUse(raw: unknown, ref: { source: string; use: string }, new
     const at = r.uses.find((u) => useKeyOf(u) === ref.use)!
     const id = ids.get(r.id)!
     pairs.push([layerPrefix(r.id, at), layerPrefix(id, at)])
-    clones.push({ ...clone(r), id, uses: [clone(at)], ...(typeof r.parent === 'string' && ids.has(r.parent) ? { parent: ids.get(r.parent)! } : {}) })
+    clones.push({ ...clone(r), id, uses: [remapBackup(clone(at), (x) => ids.get(x))], ...(typeof r.parent === 'string' && ids.has(r.parent) ? { parent: ids.get(r.parent)! } : {}) })
     usesBefore[r.id] = clone(r.uses)
     usesAfter[r.id] = r.uses.filter((u) => useKeyOf(u) !== ref.use)
   }

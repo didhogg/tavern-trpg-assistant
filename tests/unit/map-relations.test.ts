@@ -1,7 +1,6 @@
 // UNIT 7b [关联]：相关地点现算（来源合并去重）、{@area} 提及、所属区域、网页链接读法；维基接口地址；要素自己的链接不再被挪进来源笔记；tavern-map 个人笔记。
 import { describe, expect, it } from 'vitest'
 import { areaMentions, containingRegions, readLinks, relatedRows, type RelInput } from '../../src/core/map/relations'
-import { mediaWikiApiUrl } from '../../src/core/map/tavern-map/link-text'
 import { collectNotes } from '../../src/core/map/feature-notes'
 import { readNotes } from '../../src/core/map/journal'
 import type { MapLayer } from '../../src/core/map/layers'
@@ -52,14 +51,9 @@ describe('相关地点', () => {
 })
 
 describe('网页链接', () => {
-  it('读 tavern-map LayerLink：坏的跳过，没标题用网址', () => {
+  it('读网页链接：坏的跳过，没标题用网址', () => {
     expect(readLinks([{ url: 'https://a.org' }, { title: 'x' }, 'bad', { id: 'l1', kind: 'wikipedia', title: '维基', url: 'https://b.org', text: '正文' }]))
       .toEqual([{ id: 'link:0', kind: 'custom', title: 'https://a.org', url: 'https://a.org' }, { id: 'l1', kind: 'wikipedia', title: '维基', url: 'https://b.org', text: '正文' }])
-  })
-  it('维基百科走 /w/api.php，Fandom 走 /api.php（tavern-map 原写法对维基百科是错的）', () => {
-    expect(mediaWikiApiUrl('https://zh.wikipedia.org/wiki/%E6%B7%B1%E6%B0%B4%E5%9F%8E')).toMatch(/^https:\/\/zh\.wikipedia\.org\/w\/api\.php\?.*page=%E6%B7%B1%E6%B0%B4%E5%9F%8E/)
-    expect(mediaWikiApiUrl('https://forgottenrealms.fandom.com/wiki/Yawning_Portal')).toMatch(/^https:\/\/forgottenrealms\.fandom\.com\/api\.php\?.*page=Yawning\+Portal/)
-    expect(mediaWikiApiUrl('https://example.org/page')).toBeUndefined()
   })
   it('要素自己的 links 留在要素上（[关联 → 网页链接]），只有导入来源进来源笔记；来源链接抓过的正文留着', () => {
     const r = collectNotes([{ id: 'l', data: { features: [{ id: 'x', properties: { name: '客栈', links: [{ title: '我的', url: 'https://mine.org' }], sourceText: '原文', sourceLinks: [{ title: '维基', url: 'https://w.org', text: '抓到的' }] } }] } }], [])

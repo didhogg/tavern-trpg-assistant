@@ -2,6 +2,8 @@
 //   待建图改上级 / 换集 / 合成多层。纯函数：只交回新的 ImportPlan（内存临时计划，确认导入时 placePlan 一次落地），不碰存档。
 //   放到哪里按格式定（home.ts sourceCan），不猜：图片 → 层级底图；数据 / 只保存 → 挂整张图或某一层；FVTT 场景 → 每个场景一张图；
 //   UVTT → 一张图或待建图的一层；日志 → 笔记库。非法落点抛中文原因（界面原样提示），最终仍以 validatePlan 为准。
+import { baseKey, baseSource, basesIn } from './bases'
+import { endOf } from './relations'
 import { uniqueName } from '../library/place'
 import { atlasOfScene } from '../atlas'
 import type { MapView } from '../data'
@@ -60,9 +62,10 @@ export function unassign(plan: ImportPlan, source: string, keepNotes = true): Im
   const gone = new Set(p.maps.filter((m) => m.fvtt?.source === source).map((m) => m.key))
   const touched = new Set<string>()
   for (const put of p.puts) if (put.source === source && put.as === 'data') { if (put.level && isKey(put.level)) touched.add(`L${put.level.key}`); if (isKey(put.map)) touched.add(`M${put.map.key}`) }
-  for (const l of p.levels) if (l.base === source || l.uvtt === source || l.bases?.includes(source)) { touched.add(`L${l.key}`); if (isKey(l.map)) touched.add(`M${l.map.key}`) }
+  const has = (l: PlanLevel): boolean => !!l.bases?.some((b) => baseSource(b) === source)
+  for (const l of p.levels) if (l.base === source || l.uvtt === source || has(l)) { touched.add(`L${l.key}`); if (isKey(l.map)) touched.add(`M${l.map.key}`) }
   p.puts = p.puts.filter((x) => x.source !== source || (keepNotes && x.as === 'notes'))
-  p.levels = p.levels.map((l) => (l.base === source ? { ...l, base: undefined } : l.bases?.includes(source) ? withBases(l, l.bases.filter((x) => x !== source)) : l)).filter((l) => l.uvtt !== source)
+  p.levels = p.levels.map((l) => (l.base === source ? { ...l, base: undefined } : has(l) ? withBases(l, l.bases!.filter((x) => baseSource(x) !== source)) : l)).filter((l) => l.uvtt !== source)
   // 它自己被拿掉：交给它的资源回到「没有归属」；它自己是被随附的资源：从那份来源里去掉
   if (p.attach) p.attach = p.attach.filter((x) => x.to !== source).map((x) => ({ ...x, resources: x.resources.filter((r) => r !== source) })).filter((x) => x.resources.length)
   if (!p.attach?.length) delete p.attach
@@ -156,22 +159,23 @@ export function assign(a: ImportAnalysis, plan: ImportPlan, view: MapView, sourc
     throw new Error('UVTT 只能新建成一张图，或作为新建地图的一层（不能并进已有的图或某一层）')
   }
   if (kind === 'base') {
+    const first = baseKey(source, basesIn(a.loaded[source]?.items ?? [])[0]?.key, a.loaded[source]?.items ?? [])
     // 瓦片 / 视频底图：放到地图集 = 新建一张图；放到图 = 加一层；放到一层 = 加进这一层的底图（≥2 份 = 合成一层）
-    if (target.kind === 'atlas') { const m = newMap(target.atlas, null, name); newLevel(m, name, { bases: [source] }); return p }
+    if (target.kind === 'atlas') { const m = newMap(target.atlas, null, name); newLevel(m, name, { bases: [first] }); return p }
     if (target.kind === 'map') {
       if (isKey(target.map) && p.maps.find((m) => m.key === (target.map as { key: string }).key)?.fvtt) throw new Error('FVTT 场景的层级是它自己带的，不能再加底图层')
-      newLevel(target.map, name, { bases: [source] }); return p
+      newLevel(target.map, name, { bases: [first] }); return p
     }
     const lv = levelRef(target)
     if (isKey(lv)) {
       const l = p.levels.find((x) => x.key === lv.key)!
       if (l.uvtt) throw new Error(`「${l.name}」是 UVTT 建出的层，瓦片 / 视频底图请放成新的一层`)
       if (l.native) throw new Error('FVTT 场景自带层级的底图跟着场景来，不能换')
-      p.levels = p.levels.map((x) => (x.key === lv.key ? { ...x, bases: [...(x.bases ?? []), source] } : x))
+      p.levels = p.levels.map((x) => (x.key === lv.key ? { ...x, bases: [...(x.bases ?? []), first] } : x))
       return p
     }
     if (isKey(target.map)) throw new Error('目标层级不在这张图上')
-    p.puts.push({ source, as: 'base', map: target.map, level: { id: lv.id } })
+    p.puts.push({ source, as: 'base', map: target.map, level: { id: lv.id }, ...(endOf(first).item !== undefined ? { item: endOf(first).item! } : {}) })
     return p
   }
   if (kind === 'image') {
@@ -350,10 +354,10 @@ export function splitLevel(a: ImportAnalysis, plan: ImportPlan, key: string): Im
   const [first, ...rest] = l.bases
   const at = p.levels.indexOf(l)
   const added: PlanLevel[] = []
-  for (const src of rest) { const k = nextKey({ ...p, levels: [...p.levels, ...added] }, 'level'); added.push({ key: k, map: l.map, name: docName(a, src), bases: [src] }) }
+  for (const src of rest) { const k = nextKey({ ...p, levels: [...p.levels, ...added] }, 'level'); added.push({ key: k, map: l.map, name: docName(a, baseSource(src)), bases: [src] }) }
   // 层名还是文件名（没改过）= 跟着留下的那份改回它自己的名字；用户改过的名字不动
-  const auto = l.bases.some((b) => docName(a, b) === l.name)
-  p.levels.splice(at, 1, { ...l, ...(auto ? { name: docName(a, first!) } : {}), bases: [first!] }, ...added)
+  const auto = l.bases.some((b) => docName(a, baseSource(b)) === l.name)
+  p.levels.splice(at, 1, { ...l, ...(auto ? { name: docName(a, baseSource(first!)) } : {}), bases: [first!] }, ...added)
   return p
 }
 
@@ -401,4 +405,17 @@ export function reorderBases(plan: ImportPlan, key: string, order: readonly stri
   const p = clone(plan)
   p.levels = p.levels.map((x) => (x.key === key ? { ...x, bases: [...order] } : x))
   return p
+}
+
+/**
+ * 放进已有图的某一层：那一层还没有底图（empty）时，这批里新建层上的瓦片 / 链接底图直接放到那一层，不另加一层。
+ * 好几个新层都有底图 = 分不清，照旧各加一层。挂在被并掉那层上的数据改挂到那一层。
+ */
+export function basesInto(plan: ImportPlan, scene: string, level: string, empty: boolean): ImportPlan {
+  const mine = plan.levels.filter((l) => !isKey(l.map) && l.map.id === scene && l.bases?.length && !l.base && !l.uvtt)
+  if (!empty || mine.length !== 1 || plan.puts.some((x) => x.as === 'base' && x.level.id === level)) return plan
+  const l = mine[0]!, several = l.bases!.length > 1
+  if (l.backups?.length) return plan
+  const puts = l.bases!.map((b, i) => ({ source: baseSource(b), as: 'base' as const, map: { id: scene }, level: { id: level }, ...(endOf(b).item !== undefined ? { item: endOf(b).item! } : {}), ...(several ? { order: i } : {}) }))
+  return { ...plan, levels: plan.levels.filter((x) => x !== l), puts: [...puts, ...plan.puts.map((x) => (x.as === 'data' && x.level && isKey(x.level) && x.level.key === l.key ? { ...x, level: { id: level } } : x))] }
 }

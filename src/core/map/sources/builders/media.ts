@@ -8,6 +8,7 @@ import { closeDataset, openDataset, rasterCatalog, startGdal } from '../readers/
 import { attrsOf, parseXml, rootOf } from '../readers/xml'
 import { loadFile } from '../worker-files'
 import { fileOf } from '../build-core'
+import { svgPlaces } from './svg-places'
 
 export const buildImage: Builder = async (ctx, _key, src) => {
   const file = await loadFile(ctx.db, fileOf(ctx, src.entry))
@@ -28,7 +29,9 @@ export const buildSvg: Builder = async (ctx, key, src) => {
   const root = rootOf(tree)
   await putObjects(ctx, key, '#xml', [{ id: 'root', value: tree }])
   const attrs = root ? attrsOf(root) : {}
-  return { items: [{ key: 'svg', name: src.entry.split('/').pop() ?? 'svg', kind: 'image/svg+xml', what: 'picture', count: null, detail: { attrs } }], problems: root ? [] : ['没有找到 SVG 根元素'], root: {} }
+  const places = await svgPlaces(ctx, src)
+  for (const [item, objs] of places.objects) await putObjects(ctx, key, item, objs)
+  return { items: [{ key: 'svg', name: src.entry.split('/').pop() ?? 'svg', kind: 'image/svg+xml', what: 'picture', count: null, detail: { attrs } }, ...places.items], problems: [...(root ? [] : ['没有找到 SVG 根元素']), ...places.problems], root: {} }
 }
 
 export const buildPdf: Builder = async (ctx, key, src) => {

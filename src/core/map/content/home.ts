@@ -39,6 +39,8 @@ export interface CanBe {
   /** 自己就是一张或几张完整的地图。 */
   scene?: true
   article?: true
+  /** 登记过的附属资料（说同一批东西的另一份文件）。 */
+  records?: true
   /** 只是普通媒体（图片、视频、文档、模型），文件里没写位置：属于哪张图要看同批的别的文件。 */
   media?: true
   /** 用不了：skipped 没有读取器、failed 读不出来、outside 和二维地图无关。 */
@@ -59,7 +61,8 @@ export function sourceCan(a: Pick<ImportAnalysis, 'states' | 'loaded' | 'vtt'>, 
     return scene || article ? { ...(scene ? { scene: true as const } : {}), ...(article ? { article: true as const } : {}) } : outside()
   }
   const data = items.some((i) => i.what === 'thing' || i.what === 'structure') ? { data: true as const } : {}
-  if (spec.baseAs) return { base: spec.baseAs, ...data, ...(spec.baseAs === 'video' ? { media: true as const } : {}) }
+  if (spec.relate === 'records') return items.length ? { ...data, records: true } : outside('里面没有能用的列表')
+  if (spec.baseAs && items.some((i) => i.what === 'picture')) return { base: spec.baseAs, ...data, ...(spec.baseAs === 'video' ? { media: true as const } : {}) }
   const pictures = items.filter((i) => i.what === 'picture')
   const raster = pictures.find((i) => i.kind === 'raster' && drawerOf(i))
   if (raster) {
@@ -74,7 +77,7 @@ export function sourceCan(a: Pick<ImportAnalysis, 'states' | 'loaded' | 'vtt'>, 
     if (!width || !height) return { media: true, ...outside('读不出这张图的尺寸') }
     const f = d.files.find((x) => x.path === d.entry)!
     const georef = georefFromGdal(det.gdal?.geoTransform, det.gdal?.coordinateSystem?.wkt)
-    return { image: { kind: 'image', name: d.name, width, height, src: f.asset, bytes: f.size, type: f.mime, ...(georef ? { georef } : {}) }, ...(georef || d.deps.length ? {} : { media: true as const }) }
+    return { ...data, image: { kind: 'image', name: d.name, width, height, src: f.asset, bytes: f.size, type: f.mime, ...(georef ? { georef } : {}) }, ...(georef || d.deps.length ? {} : { media: true as const }) }
   }
   if (data.data) return data
   return { ...(items.every((i) => i.what === 'picture' || i.what === 'foreign') ? { media: true as const } : {}), ...outside() }

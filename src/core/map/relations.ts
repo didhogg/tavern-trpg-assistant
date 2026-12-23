@@ -1,8 +1,8 @@
 // [关联]（骨架 §0.5、§7.3.3，驾驶员 12-14）：不建关系表——自身轻字段 + 笔记正文里的链接 + 现算反查。
 //   轻字段（与参考图 images[] 同级）：要素 properties / 地图 Scene flags 上的 relatedPlaces[]（手动相关地点，只存发起方）、
-//   links[]（网页链接，tavern-map LayerLink 原形状）、libRefs[]（绑定库内容 = 作者原样的库标签 / 人物链接）。
+//   links[]（网页链接，layer-types.ts LayerLink）、libRefs[]（绑定库内容 = 作者原样的库标签 / 人物链接）。
 //   「相关地点」一行 = 一个目标，来源合并去重：手动关联 / 所属区域 / 笔记提及（{@area}）/ 被提及 / 被关联 / 父图入口（④ 反查）。
-import type { LayerLink, LayerLinkKind } from './tavern-map/layer-types'
+import type { LayerLink, LayerLinkKind } from './layer-types'
 import { areasOfLayers, featureTo, type MapLayer } from './layers'
 import { areaChain, areasAt } from './spatial'
 import { noteRefs, type NoteHolder } from './journal'
@@ -22,7 +22,7 @@ export const REL_FIELDS = { places: 'relatedPlaces', links: 'links', lib: 'libRe
 
 export const readKeys = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x))] : [])
 const LINK_KINDS = new Set<LayerLinkKind>(['wikipedia', 'official', 'review', 'source', 'custom'])
-/** 网页链接（tavern-map LayerLink）：坏的条目跳过。 */
+/** 网页链接：坏的条目跳过。 */
 export function readLinks(v: unknown): LayerLink[] {
   if (!Array.isArray(v)) return []
   return v.flatMap((x, i) => {

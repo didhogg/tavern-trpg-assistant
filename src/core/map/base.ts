@@ -1,9 +1,9 @@
 // 底图种类登记表 + 底图和数据对不对得上（P8 UNIT 3，执行文档 §2；驾驶员 12-12：对不上的数据不画、横幅报错、地图树感叹号）。
-// 一层楼的底图：官方 level.background.src = 图片；level.flags["trpg-assistant"].tiles = 瓦片（tavern-map LayerTileConfig 原样）。
+// 一层楼的底图：官方 level.background.src = 图片；level.flags["trpg-assistant"].tiles = 瓦片（旧存档）。
 // 每种底图登记它能画哪种坐标；认不出的底图（例：视频、3D、以后的新格式）什么都不画。
 import type { LevelData } from './data'
 import { backgroundOf, pluginFlags } from './data'
-import type { LayerTileConfig } from './tavern-map/layer-types'
+import type { LevelTiles } from './layer-types'
 import type { LayerSpace, MapLayer } from './layers'
 import { lngLatToWorld, mercatorFrame, pixelToWorld, worldToLngLat, worldToPixel } from './mercator'
 import { geoToPx, pxToGeo, readGeoref, type Georef } from './georef'
@@ -13,7 +13,7 @@ import { crsConverter } from './crs'
 export type MapBase =
   | { kind: 'none' }
   | { kind: 'image'; src: string; georef?: Georef }
-  | { kind: 'tiles'; tiles: LayerTileConfig }
+  | { kind: 'tiles'; tiles: LevelTiles }
   /** 没有底图图片、但楼层有地理配准（F3：只有数据的导入）：空白画布按数据坐标画。 */
   | { kind: 'canvas'; georef: Georef }
   | { kind: 'unknown'; label: string }
@@ -32,7 +32,7 @@ const VIDEO = /\.(webm|mp4|m4v|ogv|mov)(\?|#|$)/i
 export function baseOf(level: LevelData | null, opts: { official?: boolean } = {}): MapBase {
   if (!level) return { kind: 'none' }
   const tiles = pluginFlags(level).tiles
-  if (tiles && typeof tiles === 'object') return { kind: 'tiles', tiles: tiles as LayerTileConfig }
+  if (tiles && typeof tiles === 'object') return { kind: 'tiles', tiles: tiles as LevelTiles }
   const src = opts.official ? backgroundOf(level) : shownBackgroundOf(level) // 有层级版本 = 当前版本的底图（versions.ts）
   if (!src) { const g = readGeoref(pluginFlags(level).georef); return g ? { kind: 'canvas', georef: g } : { kind: 'none' } }
   if (VIDEO.test(src)) return { kind: 'unknown', label: '视频底图' }

@@ -34,6 +34,12 @@ export class AccessError extends Error {
 const fileNameOf = (url: string): string => { try { const n = decodeURIComponent(new URL(url).pathname.split('/').pop() ?? ''); return n || 'download' } catch { return 'download' } }
 const said = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
+/** 瓦片地址的名字：结尾是 {y}.png 这种占位的没有意义，用网站名。 */
+export function serviceName(url: string): string {
+  const file = fileNameOf(url)
+  if (!/[{}]|%7B/i.test(file)) return file
+  return url.replace(/^[a-z]+:\/\//i, '').split('/')[0]!.replace(/^(\{[^}]*\}|www)\./, '') || file
+}
 /** 文件型位置 → 导入输入（拿不到 = AccessError，写明是哪个位置、原因原话）。在线文件这里只取入口一份，依赖由 analyzeLocation 按入口写明的引用再取。 */
 export async function reachFiles(loc: Exclude<SourceLocation, ServiceLocation>, access: LocationAccess, signal?: AbortSignal): Promise<ImportInput[]> {
   return (await reach(loc, access, signal)).inputs
@@ -96,7 +102,7 @@ export async function analyzeLocation(svc: MapContentService, loc: SourceLocatio
     checkLocation(loc)
     const reader = serviceReader(loc.protocol)
     const batch = docId()
-    let doc: SourceDoc = { id: crypto.randomUUID(), location: loc, reader, entry: loc.url, deps: [], open: {}, uses: [], view: {}, name: fileNameOf(loc.url), batch, files: [] }
+    let doc: SourceDoc = { id: crypto.randomUUID(), location: loc, reader, entry: loc.url, deps: [], open: {}, uses: [], view: {}, name: serviceName(loc.url), batch, files: [] }
     let fresh: string[] = []
     // 服务自己的描述文档（TileJSON）：导入时取一次、按原件保存，之后从原件读，重开不联网
     if (reader !== NO_READER && loc.protocol === 'tilejson') {

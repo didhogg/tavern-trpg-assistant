@@ -33,7 +33,7 @@ export type PutAs = 'data' | 'base' | 'player' | 'version' | 'level'
 export interface PutTarget extends Place { as: PutAs }
 
 export type FileRef =
-  | { kind: 'source'; source: string; use: string }
+  | { kind: 'source'; source: string; use: string; /** 这份文件里的哪一张底图（只有一张 = 没有）。 */ item?: string }
   | { kind: 'layer'; layer: string }
   | { kind: 'base'; level: string }
   | { kind: 'version'; level: string; version: string }
@@ -42,7 +42,7 @@ export type FileRef =
 /** 目录里一行的键 → 这行指的文件（认不出 = null）。 */
 export function fileRefOf(key: string): FileRef | null {
   const part = key.split(':')
-  if (part[0] === 'source' && part.length >= 3) return { kind: 'source', source: part[1]!, use: part.slice(2).join(':') }
+  if (part[0] === 'source' && part.length >= 3) { const rest = part.slice(2).join(':'), i = rest.indexOf('#'); return { kind: 'source', source: part[1]!, use: i < 0 ? rest : rest.slice(0, i), ...(i < 0 ? {} : { item: rest.slice(i + 1) }) } }
   if (part[0] === 'layer' && part.length >= 2) return { kind: 'layer', layer: part.slice(1).join(':') }
   if (part[0] === 'base' && part.length === 2) return { kind: 'base', level: part[1]! }
   if (part[0] === 'version' && part.length === 3) return { kind: 'version', level: part[1]!, version: part[2]! }
@@ -116,7 +116,7 @@ function reuse(raw: unknown, ref: { source: string; use: string }, to: Place, mo
     const at = rec.uses.find((u) => useKeyOf(u) === ref.use)
     if (!at) continue
     // 移：用途自己的设置（显示、样式…）带过去；加：新的一处从头开始，只带「用这份来源的哪一部分」
-    const mine: SourceUse = { ...(mode === 'move' ? at : { as: at.as, ...(at.part ? { part: at.part } : {}) }), scene: to.scene, ...(to.level ? { level: to.level } : {}) }
+    const mine: SourceUse = { ...(mode === 'move' ? at : { as: at.as, ...(at.part ? { part: at.part } : {}), ...(at.as === 'base' && at.view ? { view: structuredClone(at.view) } : {}) }), scene: to.scene, ...(to.level ? { level: to.level } : {}) }
     if (!to.level) delete (mine as { level?: string }).level
     if (mode === 'move') pairs.push([layerPrefix(rec.id, at), layerPrefix(rec.id, mine)])
     if (independent) {

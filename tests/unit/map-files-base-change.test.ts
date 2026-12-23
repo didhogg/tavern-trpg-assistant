@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { computed, ref, shallowRef } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { useMapFiles } from '../../src/stores/map-files'
-import { frameForRanges, frameFromGeoref } from '../../src/core/map/tile-frame'
+import { frameForRanges } from '../../src/core/map/tile-frame'
+import { tileSpaceOf } from '../../src/ui/map-next/canvas/tile-layer'
 import type { SourceDoc } from '../../src/core/map/sources/records'
 import { tileBox } from '../../src/core/map/content/tiles'
 import type { LoadedSource } from '../../src/core/map/content/views'
@@ -37,7 +38,7 @@ function setup(opts: { sources: SourceDoc[]; georef?: Record<string, unknown> | 
     partyOn: () => false, ensureSources: async () => undefined,
     importApi: undefined as never, svc: () => opts.svc as never, loadedSources: () => loaded, sources: () => structuredClone(raw.value.sources) as SourceDoc[], // 真实仓库交回的是读出来的副本，不是存档里的同一个对象
     allLayers: computed(() => []), sourcePage: async () => [], openCatalog: async () => undefined, dataExtent: async () => null, setSpatial: () => undefined,
-    preview: ref(null) as never, guide: ref(null) as never,
+    preview: ref(null) as never, guide: ref(null) as never, rekeyLocal: () => undefined, assetBytes: async () => null,
   })
   const georefOf = (lv: string) => levels().find((l) => l._id === lv)?.flags[FLAGS]?.georef
   return { files, raw, sc, georefOf }
@@ -53,15 +54,15 @@ describe('拆开：新一层要有位置依据', () => {
     const created = await h.files.splitBase('M', 'L1', 'B', 'b.pmtiles')
     expect(created).toBe('N')
     expect(h.georefOf('N')).toEqual(TILES)
-    expect(frameFromGeoref(h.georefOf('N'))).not.toBeNull()
+    expect(tileSpaceOf(h.georefOf('N'))).not.toBeNull()
     expect(h.files.basesOn('M', 'N').map((s) => s.id)).toEqual(['B'])
     expect(h.files.basesOn('M', 'L1').map((s) => s.id)).toEqual(['A'])
   })
   it('原来那一层没有配准：新层按这份底图自己的头算出来（场景只增不减），不是空着', async () => {
     const h = setup({ sources: [src('A', 'pmtiles', 'L1'), src('B', 'pmtiles', 'L1')], georef: null })
     await h.files.splitBase('M', 'L1', 'B', 'b.pmtiles')
-    expect(h.georefOf('N')).toMatchObject({ source: 'tiles', crs: 'EPSG:3857' })
-    expect(frameFromGeoref(h.georefOf('N'))).not.toBeNull()
+    expect(h.georefOf('N')).toMatchObject({ source: 'map-space', crs: 'EPSG:3857' })
+    expect(tileSpaceOf(h.georefOf('N'))).not.toBeNull()
     expect(h.sc().width as number).toBeGreaterThanOrEqual(4096)
   })
 })
@@ -78,7 +79,7 @@ describe('并入 / 改当底图：不同种类的底图能叠在一层（P8-5-R�
     expect(withVideo.files.basesOn('M', 'L1').map((s) => s.id)).toEqual(['V', 'A'])
     const plain = setup({ sources: [src('A', 'pmtiles', 'L1', 'data')], georef: null })
     await plain.files.adoptAsBase('A', { scene: 'M', level: 'L1' }, 'a.pmtiles')
-    expect(plain.georefOf('L1')).toMatchObject({ source: 'tiles' })
+    expect(plain.georefOf('L1')).toMatchObject({ source: 'map-space' })
     expect(plain.files.basesOn('M', 'L1').map((s) => s.id)).toEqual(['A'])
   })
 })

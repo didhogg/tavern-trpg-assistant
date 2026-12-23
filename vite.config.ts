@@ -44,6 +44,9 @@ export default defineConfig({
     writeBundle(options) {
       mkdirSync(`${options.dir!}/gdal`, { recursive: true })
       for (const f of ['gdal3WebAssembly.wasm', 'gdal3WebAssembly.data']) copyFileSync(fileURLToPath(new URL(`./node_modules/gdal3.js/dist/package/${f}`, import.meta.url)), `${options.dir!}/gdal/${f}`)
+      // MBTiles 瓦片包（SQLite）：sql.js 的 wasm，界面线程和后台线程按地址加载
+      mkdirSync(`${options.dir!}/sql`, { recursive: true })
+      copyFileSync(fileURLToPath(new URL('./node_modules/sql.js/dist/sql-wasm-browser.wasm', import.meta.url)), `${options.dir!}/sql/sql-wasm-browser.wasm`)
       // 散件对位置用的 OpenCV（P8-5-R，约 13 MB 单文件）：同样放插件目录，后台线程用到才加载
       mkdirSync(`${options.dir!}/opencv`, { recursive: true })
       copyFileSync(fileURLToPath(new URL('./node_modules/@techstark/opencv-js/dist/opencv.js', import.meta.url)), `${options.dir!}/opencv/opencv.js`)

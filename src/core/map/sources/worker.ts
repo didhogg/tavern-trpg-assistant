@@ -6,13 +6,16 @@ import { closeDataset, gdalInits, lastTiming, nativeGeometry, openDataset, raste
 import { cacheKey } from './registry'
 import { loadCv, matchLines, type Lines } from './align-match'
 import { sameTiles, type TileSet } from './tiles-same'
+import type { TileService } from './builders/tiles'
+import { tileUrl } from '../content/tiles'
+import { openMbtiles } from './mbtiles-read'
 import { claim } from './worker-claim'
 import { buildSource, Cancelled, type BuildCtx } from './worker-build'
 import { fileReads, ingestFiles, loadFile, type OriginalBytes } from './worker-files'
 import type { OriginalFile, SourceRecord } from './types'
 
 /** 一份瓦片来源和它的缩放级、范围（目录里读出来的）。 */
-export interface TileRefSet { source: SourceRecord; min: number; max: number; bounds: [number, number, number, number]; /** 瓦片目录的写法（散瓦片）；瓦片包没有。 */ dir?: { root: string; scheme: string } }
+export interface TileRefSet { source: SourceRecord; min: number; max: number; bounds: [number, number, number, number]; /** 瓦片目录的写法（散瓦片）；瓦片包没有。 */ dir?: { root: string; scheme: string }; /** 链接底图：按地址取。 */ service?: TileService }
 
 export type ReaderRequest =
   | { op: 'ingest'; dbName: string; files: Array<{ path: string; file: Blob | ArrayBuffer }> }
@@ -31,6 +34,7 @@ export type ReaderRequest =
 
 const gdalDir = new URL('gdal/', self.location.href)
 const pdfWorker = new URL('pdf.worker.min.mjs', self.location.href)
+const sqlWasm = new URL('sql/sql-wasm-browser.wasm', self.location.href)
 const dbs = new Map<string, { db: TrpgDatabase; cache: MapCacheDatabase }>()
 const open = (name: string): { db: TrpgDatabase; cache: MapCacheDatabase } => {
   let d = dbs.get(name)
@@ -69,13 +73,13 @@ let builds = 0
 async function handle(id: number, req: ReaderRequest): Promise<unknown> {
   switch (req.op) {
     case 'ingest': return ingestFiles(open(req.dbName).db, req.files, Date.now())
-    case 'claim': return claim(open(req.dbName).db, req.files, gdalDir)
+    case 'claim': return claim(open(req.dbName).db, req.files, gdalDir, sqlWasm)
     case 'build': {
       const { db, cache } = open(req.dbName)
       const src = req.sources.find((s) => s.id === req.source)
       if (!src) throw new Error('来源记录里没有这一条')
       const ctx: BuildCtx = {
-        db, cache, files: req.files, gdalDir, pdfWorker, sources: req.sources, hints: req.hints, timing: {},
+        db, cache, files: req.files, gdalDir, pdfWorker, sqlWasm, sources: req.sources, hints: req.hints, timing: {},
         cancelled: () => cancelled.has(id),
         progress: (stage, done, total) => self.postMessage({ id, progress: { stage, done, total } }),
         buildDep: (dep) => buildSource(ctx, dep),
@@ -113,18 +117,27 @@ async function handle(id: number, req: ReaderRequest): Promise<unknown> {
     }
     case 'sameTiles': {
       const { db } = open(req.dbName)
-      const byPath = new Map(req.files.map((f) => [f.path, f]))
+      const byPath = new Map(req.files.map((f) => [f.path, f])), closing: Array<() => void> = []
       const set = async (t: TileRefSet): Promise<TileSet> => {
         const base = { min: t.min, max: t.max, bounds: t.bounds }
         if (t.dir) {
           const names = new Map(t.source.deps.map((p) => [p.replace(/\.[^./]+$/, ''), p]))
           return { ...base, get: async (z, x, y) => { const p = names.get([...(t.dir!.root ? [t.dir!.root] : []), z, x, t.dir!.scheme === 'tms' ? 2 ** z - 1 - y : y].join('/')); return p ? (await loadFile(db, byPath.get(p)!)).blob() : null } }
         }
+        if (t.service) {
+          const sv = t.service, grab = async (u: string): Promise<Blob | null> => { const r = await fetch(u, { credentials: 'omit' }); return r.ok ? r.blob() : null }
+          return { ...base, get: async (z, x, y) => { const u = tileUrl(sv, { z, x, y }); try { return await grab(u.replace(/^http:/i, 'https:')) } catch { try { return u.startsWith('http:') ? await grab(u) : null } catch { return null } } } } // 取不到 = 这一块没法比
+        }
+        if (t.source.reader === 'mbtiles') {
+          const m = await openMbtiles(new Uint8Array(await (await loadFile(db, byPath.get(t.source.entry)!)).arrayBuffer()), sqlWasm)
+          closing.push(() => m.close())
+          return { ...base, get: async (z, x, y) => { const b = m.get(z, x, y); return b ? new Blob([b as BlobPart]) : null } }
+        }
         const { openPmtiles, tileBytes } = await import('./pmtiles-read')
         const h = await openPmtiles(new Uint8Array(await (await loadFile(db, byPath.get(t.source.entry)!)).arrayBuffer()), t.source.entry)
         return { ...base, get: async (z, x, y) => { const b = await tileBytes(h, z, x, y); return b ? new Blob([b.bytes as BlobPart]) : null } }
       }
-      return sameTiles(await set(req.pair[0]), await set(req.pair[1]))
+      try { return await sameTiles(await set(req.pair[0]), await set(req.pair[1])) } finally { closing.forEach((f) => f()) }
     }
     case 'align': return matchLines(await loadCv(new URL('opencv/opencv.js', self.location.href)), req.a, req.b, req.n)
     case 'cancel': cancelled.add(req.job); return true

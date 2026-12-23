@@ -1,29 +1,54 @@
-// 换成别的文件：你的修改怎么接过去（P8-4 4B，设计 B1-4，驾驶员 12-19 批；执行规划 §2 第 2 项）。纯函数，不碰存档、不读文件。
-//   一份数据文件换成另一份时，你对原对象做的修改（改名、改位置、笔记、删除…）是记在「来源 + 子层 + 作者编号」上的（sources/records.ts edits）。
-//   对号只认能证明是同一个东西的：子层一样、作者编号一样、尺寸（图片 / 栅格的宽高，矢量的外框）一样。不按顺序、标题、重复区块号配对。
-//   分三组：
-//     自动接上      编号和尺寸都一致：修改、笔记、链接照旧
-//     需要你选      旧对象在新文件里找不到同编号的（或尺寸对不上）：逐项选「接到哪个新对象」，默认「先不接，保留原样」
-//     新文件里没有   新文件里连可以接的对象都没有：默认保留（标记「新文件里没有」），也可以选「去掉」
-//   每一项都有安全的默认，没有「未决定」。
-import { parseEditKey, DELETED, editKey, putSources, readSources, useKeyOf, type Doc, type SourceDoc } from './sources/records'
+// 换成别的文件：原来挂在对象上的东西怎么接过去（P8-rendering 单元 1，规划 §3「对象身份和换文件」）。纯函数，不碰存档、不读文件。
+//   先定好谁对应谁（一份对应表），再用这一份表一次搬完：修改、笔记、关联、正文链接、队伍位置。
+//   定对应的次序，前一条定了就不看后一条：
+//     1 文件一个字节都没变      编号照旧
+//     2 格式规范里写明是身份的编号（GeoJSON 外层 id、KML 的 id…），新旧两边都只出现一次
+//     3 属性里的 id（或「种类加 id」）两边都只出现一次，并且形状一致，或者名字一致而且这个名字两边都只有一个
+//     4 种类相同、形状一模一样，两边都只有一个
+//     5 其余都不自动接：次序相同、名字相同只排到候选的最前面
+//   第 3 条和第 4 条指向不同的对象时，也不自动接。旧文件的内容读不出来：一个都不自动接。
+//   没接上的变成 lost 编号，原样留着（名字、种类、位置记在来源的 lost 表里），以后再换文件时还能指回去。
+import { DELETED, editKey, parseEditKey, putSources, readSources, useKeyOf, type Doc, type LostObject, type SourceDoc } from './sources/records'
 import { dropUse } from './file-ops'
-import { layerPrefix, rewrite } from './level-move'
+import { layerPrefix } from './layer-scene'
+import { refCollector, rekeyRefs, swapWhole, uniqueIds, type KeyPair } from './feature-keys'
 import type { SourceUse } from './sources/types'
 
-/** 新文件里一个子层的事实（调用方读新文件的目录和对象得到）。 */
-export interface NewItem {
-  key: string
-  kind: string
-  /** 尺寸签名：栅格 = 宽×高；矢量 = 外框（取整后的四个数）；读不出 = null（读不出就证明不了一致，不自动接）。 */
-  size: string | null
-  /** 新文件这个子层里的对象（只列编号和名字，不带内容）。 */
-  objects: Array<{ id: string; name: string }>
+/** 一个对象能拿来认身份的事实（调用方读文件的目录和对象得到，objectFact 算）。 */
+export interface ObjectFact {
+  id: string
+  name: string
+  /** 名字是文件里写的（不是拿编号充数）。 */
+  named: boolean
+  /** 几何类型 + 作者写的种类。 */
+  type: string
+  /** 格式规范里写明是身份的编号。 */
+  outer?: string
+  /** 属性里的 id。 */
+  inner?: string
+  /** 形状的指纹（坐标原样）；没有形状 = 没有。 */
+  shape?: string
+  at?: [number, number]
 }
-/** 旧文件一个子层的事实。 */
-export interface OldItem { key: string; kind: string; size: string | null }
+export interface ItemFacts { key: string; kind: string; objects: readonly ObjectFact[]; /** 外框，两份范围差很多时提醒用。 */ size: string | null }
 
-/** 一个有修改的旧对象。 */
+const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
+const idText = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : typeof v === 'number' ? String(v) : undefined)
+/** 一个缓存对象 → 事实。stable = 这个格式的外层编号是身份（读取器登记）。 */
+export function objectFact(o: { id: string; value: unknown }, nameField: string | undefined, stable: boolean): ObjectFact {
+  const v = isObject(o.value) ? o.value : {}, p = isObject(v.properties) ? v.properties : v, g = isObject(v.geometry) ? v.geometry : null
+  const raw = nameField ? p[nameField] : undefined, name = typeof raw === 'string' && raw.trim() ? raw.trim() : typeof raw === 'number' ? String(raw) : ''
+  const outer = stable ? idText(v.id) ?? idText(v._id) ?? (o.id.startsWith('#') ? undefined : o.id) : undefined
+  const inner = idText(p.id), kind = ['type', 'kind', 'category', 'group'].map((k) => p[k]).find((x) => typeof x === 'string') as string | undefined
+  let box: [number, number, number, number] | null = null
+  const walk = (c: unknown): void => { if (!Array.isArray(c)) return; if (typeof c[0] === 'number' && typeof c[1] === 'number') { const [x, y] = c as [number, number]; box = box ? [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)] : [x, y, x, y] } else c.forEach(walk) }
+  const all = (x: unknown): void => { if (isObject(x)) { walk(x.coordinates); if (Array.isArray(x.geometries)) x.geometries.forEach(all) } }
+  all(g)
+  const b = box as [number, number, number, number] | null
+  return { id: o.id, name: name || o.id, named: !!name, type: `${g ? String(g.type) : ''}|${kind ?? ''}`, ...(outer ? { outer } : {}), ...(inner ? { inner } : {}), ...(b ? { shape: JSON.stringify([g!.type, g!.coordinates ?? g!.geometries]), at: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] as [number, number] } : {}) }
+}
+
+/** 一个挂了东西的旧对象。 */
 export interface OldEdit {
   /** editKey(子层, 编号)。 */
   key: string
@@ -33,73 +58,100 @@ export interface OldEdit {
   name: string
   /** 带了几条笔记。 */
   notes: number
-  /** 这条修改里有什么：改名 / 改位置 / 笔记 / 删除。 */
+  /** 挂着什么：改名 / 改位置 / 笔记 / 关联 / 队伍 / 正文提到。 */
   what: string[]
   deleted: boolean
+  /** 上一次换文件就没接上的。 */
+  lost?: true
 }
-
 export interface ChooseItem extends OldEdit {
-  /** 候选：新文件同一子层里还没被自动接走的对象；同编号的排在最前。 */
+  /** 候选：新文件同一子层里还没被接走的对象；最像的排在最前。 */
   candidates: Array<{ id: string; name: string }>
 }
 export interface ReplacePlan {
   auto: OldEdit[]
+  /** 自动接上的：旧对象（editKey）→ 新文件同一子层里的编号。 */
+  matched: Record<string, string>
   choose: ChooseItem[]
   missing: OldEdit[]
-  /** 新旧尺寸对不上的子层（给黄色提醒用）。 */
+  /** 新旧范围对不上的子层（给黄色提醒用）。 */
   resized: Array<{ item: string; from: string | null; to: string | null }>
 }
-
-/** 一项的处理：to = 接到新文件的哪个对象；keep = 先不接，保留原样；drop = 去掉这条修改。 */
+/** 一项的处理：to = 接到新文件的哪个对象；keep = 先不接，保留原样；drop = 去掉对它的修改（挂着的笔记、关联仍留着）。 */
 export type Decision = { to: { item: string; id: string } } | 'keep' | 'drop'
 export type Decisions = Record<string, Decision>
 
-const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
-
-/** 一条修改的人话说明（给确认窗里写「改过名、有 1 条笔记」）。 */
-function describe(key: string, edit: Doc, names: Readonly<Record<string, string>>): OldEdit | null {
-  const at = parseEditKey(key)
-  if (!at) return null
-  const props = isObject(edit.properties) ? edit.properties : {}
-  const note = props.note
-  const notes = Array.isArray(note) ? note.length : typeof note === 'string' && note ? 1 : 0
-  const what: string[] = []
-  if (edit[DELETED]) what.push('删除了')
-  if (edit.geometry) what.push('改过位置')
-  const keys = Object.keys(props).filter((k) => k !== 'note' && !k.startsWith('-='))
-  if (keys.some((k) => /^(name|label|title)$/i.test(k))) what.push('改过名')
-  if (keys.some((k) => !/^(name|label|title)$/i.test(k))) what.push('改过属性')
-  if (notes) what.push(`有 ${notes} 条笔记`)
-  return { key, item: at.item, id: at.id, name: names[key] ?? (typeof props.name === 'string' && props.name ? props.name : at.id), notes, what, deleted: !!edit[DELETED] }
+/** 这份文件（这一处用途）里挂了东西的全部对象：改过的、挂了笔记 / 关联的、队伍站着的、正文和别处提到的、上一次没接上的。列出来的和搬走的是同一套遍历，不会漏。 */
+export function heldObjects(raw: unknown, s: SourceDoc, use: SourceUse, names: (item: string, id: string) => string | undefined = () => undefined): OldEdit[] {
+  const prefix = layerPrefix(s.id, use), out = new Map<string, OldEdit>()
+  const row = (item: string, id: string): OldEdit => {
+    const key = editKey(item, id)
+    if (!out.has(key)) { const l = s.lost?.[key]; out.set(key, { key, item, id, name: l?.name ?? names(item, id) ?? id, notes: 0, what: [], deleted: false, ...(l ? { lost: true as const } : {}) }) }
+    return out.get(key)!
+  }
+  const say = (r: OldEdit, t: string): void => { if (!r.what.includes(t)) r.what.push(t) }
+  for (const [k, e] of Object.entries(s.edits ?? {})) {
+    const at = parseEditKey(k)
+    if (!at) continue
+    const r = row(at.item, at.id), props = isObject(e.properties) ? e.properties : {}, note = props.note
+    if (typeof props.name === 'string' && props.name) r.name = props.name
+    if (e[DELETED]) { r.deleted = true; say(r, '删除了') }
+    if (e.geometry) say(r, '改过位置')
+    const keys = Object.keys(props).filter((x) => x !== 'note' && !x.startsWith('-='))
+    if (keys.some((x) => /^(name|label|title|_label)$/i.test(x))) say(r, '改过名')
+    if (keys.some((x) => !/^(name|label|title|_label)$/i.test(x))) say(r, '改过属性')
+    r.notes += Array.isArray(note) ? note.length : typeof note === 'string' && note ? 1 : 0
+  }
+  for (const k of Object.keys(s.lost ?? {})) { const at = parseEditKey(k); if (at) row(at.item, at.id) }
+  const mine = (key: string): OldEdit | null => {
+    if (!key.startsWith(prefix)) return null
+    const i = key.indexOf('/')
+    if (i < 0) return null
+    try { return row(decodeURIComponent(key.slice(prefix.length, i)), key.slice(i + 1)) } catch { return null } // 编号写坏了的：认不出是哪个对象
+  }
+  const seen = refCollector(raw)
+  for (const { key, where } of seen) { const r = mine(key); if (!r) continue; if (where === 'note') r.notes++; else say(r, where === 'relation' ? '有关联' : where === 'party' ? '队伍在这里' : '别处提到它') }
+  for (const r of out.values()) if (r.notes) say(r, `有 ${r.notes} 条笔记`)
+  return [...out.values()]
 }
 
-/**
- * 对号：旧文件的修改 → 三组。
- * names = 旧对象的显示名（key = editKey；读不到的用修改里的名字或编号）。
- */
-export function planReplace(old: { edits: Record<string, Doc> | undefined; items: readonly OldItem[]; names?: Readonly<Record<string, string>> }, neu: readonly NewItem[]): ReplacePlan {
-  const names = old.names ?? {}
-  const oldItem = new Map(old.items.map((i) => [i.key, i]))
-  const newItem = new Map(neu.map((i) => [i.key, i]))
-  const plan: ReplacePlan = { auto: [], choose: [], missing: [], resized: [] }
-  for (const o of old.items) {
-    const n = newItem.get(o.key)
-    if (n && o.size !== n.size) plan.resized.push({ item: o.key, from: o.size, to: n.size })
+const once = <T>(list: readonly T[], keyOf: (x: T) => string | undefined): Map<string, T | null> => { const m = new Map<string, T | null>(); for (const x of list) { const k = keyOf(x); if (k !== undefined) m.set(k, m.has(k) ? null : x) } return m }
+
+/** 对号。old = null：旧文件的内容读不出来，没有东西可比。sameFile：原件一个字节都没变。 */
+export function planReplace(held: readonly OldEdit[], old: readonly ItemFacts[] | null, neu: readonly ItemFacts[], sameFile = false): ReplacePlan {
+  const plan: ReplacePlan = { auto: [], matched: {}, choose: [], missing: [], resized: [] }
+  const newItem = new Map(neu.map((i) => [i.key, i])), oldItem = new Map((old ?? []).map((i) => [i.key, i]))
+  for (const o of old ?? []) { const n = newItem.get(o.key); if (n && o.size !== n.size) plan.resized.push({ item: o.key, from: o.size, to: n.size }) }
+  const left: OldEdit[] = [], taken = new Set<string>()
+  const index = new Map<string, ReturnType<typeof indexOf>>()
+  const indexOf = (o: readonly ObjectFact[], n: readonly ObjectFact[]) => {
+    const pair = (k: (x: ObjectFact) => string | undefined): [Map<string, ObjectFact | null>, Map<string, ObjectFact | null>] => [once(o, k), once(n, k)]
+    return { outer: pair((x) => x.outer), inner: pair((x) => x.inner), kinded: pair((x) => (x.inner ? `${x.type}\n${x.inner}` : undefined)), shape: pair((x) => (x.shape ? `${x.type}\n${x.shape}` : undefined)), name: pair((x) => (x.named ? x.name : undefined)), byId: new Map(o.map((x) => [x.id, x])) }
   }
-  const edits = Object.entries(old.edits ?? {}).map(([k, e]) => describe(k, e, names)).filter((x): x is OldEdit => !!x)
-  const taken = new Set<string>()
-  // 先走自动接上：同子层、同类型、同编号、尺寸都读得出且一致
-  const rest: OldEdit[] = []
-  for (const e of edits) {
+  const both = ([a, b]: [Map<string, ObjectFact | null>, Map<string, ObjectFact | null>], k: string | undefined): ObjectFact | null => (k !== undefined && a.get(k) ? b.get(k) ?? null : null)
+  const find = (e: OldEdit): string | null => {
     const o = oldItem.get(e.item), n = newItem.get(e.item)
-    const same = !!o && !!n && o.kind === n.kind && o.size !== null && o.size === n.size && n.objects.some((x) => x.id === e.id)
-    if (same) { plan.auto.push(e); taken.add(`${e.item}\n${e.id}`) } else rest.push(e)
+    if (e.lost || !n) return null
+    if (sameFile) return n.objects.some((x) => x.id === e.id) ? e.id : null
+    if (!o || o.kind !== n.kind) return null
+    if (!index.has(e.item)) index.set(e.item, indexOf(o.objects, n.objects))
+    const ix = index.get(e.item)!, me = ix.byId.get(e.id)
+    if (!me) return null
+    const byOuter = both(ix.outer, me.outer)
+    if (byOuter) return byOuter.id
+    const cand = both(ix.inner, me.inner) ?? both(ix.kinded, me.inner ? `${me.type}\n${me.inner}` : undefined)
+    const three = cand && ((!!me.shape && cand.shape === me.shape && cand.type === me.type) || (me.named && cand.name === me.name && both(ix.name, me.name) === cand)) ? cand : null
+    const four = both(ix.shape, me.shape ? `${me.type}\n${me.shape}` : undefined)
+    if (three && four && three !== four) return null
+    return (three ?? four)?.id ?? null
   }
-  for (const e of rest) {
-    const n = newItem.get(e.item)
-    const pool = (n?.objects ?? []).filter((x) => !taken.has(`${e.item}\n${x.id}`))
+  for (const e of held) { const to = find(e), k = `${e.item}\n${to}`; if (to !== null && !taken.has(k)) { taken.add(k); plan.matched[e.key] = to; plan.auto.push(e) } else left.push(e) }
+  for (const e of left) {
+    const pool = (newItem.get(e.item)?.objects ?? []).filter((x) => !taken.has(`${e.item}\n${x.id}`))
     if (!pool.length) { plan.missing.push(e); continue }
-    plan.choose.push({ ...e, candidates: [...pool.filter((x) => x.id === e.id), ...pool.filter((x) => x.id !== e.id)] })
+    const was = oldItem.get(e.item)?.objects.find((x) => x.id === e.id), id = e.lost ? e.id.replace(/^lost:/, '') : e.id
+    const score = (x: ObjectFact): number => (was?.shape && x.shape === was.shape ? 8 : 0) + (x.named && x.name === (was?.name ?? e.name) ? 4 : 0) + (x.id === id ? 2 : 0) + (was && x.type === was.type ? 1 : 0)
+    plan.choose.push({ ...e, candidates: pool.map((x, i) => ({ x, i, s: score(x) })).sort((a, b) => b.s - a.s || a.i - b.i).map(({ x }) => ({ id: x.id, name: x.name })) })
   }
   return plan
 }
@@ -110,42 +162,62 @@ export function defaultDecisions(plan: ReplacePlan): Decisions {
   for (const e of [...plan.choose, ...plan.missing]) out[e.key] = 'keep'
   return out
 }
-
-/**
- * 换完之后新来源上的修改：
- *   自动接上 / 保留 = 原样带过去（保留的在新文件里找不到对象，就静静躺着，不显示也不丢）；
- *   接到别的对象 = 换成那个对象的键；去掉 = 不带。
- * 返回新来源的 edits，以及「旧要素键 → 新要素键」的改写对（相关地点、笔记里的链接指着旧键的跟着换）。
- */
-export function carryEdits(old: Record<string, Doc> | undefined, plan: ReplacePlan, decisions: Decisions): { edits: Record<string, Doc>; moved: Array<[string, string]> } {
-  const edits: Record<string, Doc> = {}
-  const moved: Array<[string, string]> = []
-  const put = (k: string, e: Doc): void => { edits[k] = { ...e } }
-  for (const e of plan.auto) put(e.key, old![e.key]!)
-  for (const e of [...plan.choose, ...plan.missing]) {
-    const d = decisions[e.key] ?? 'keep'
-    if (d === 'drop') continue
-    if (d === 'keep') { put(e.key, old![e.key]!); continue }
-    const ok = plan.choose.find((x) => x.key === e.key)?.candidates.some((c) => c.id === d.to.id && e.item === d.to.item)
-    if (!ok) throw new Error(`「${e.name}」要接到的对象不在新文件里`)
-    put(editKey(d.to.item, d.to.id), old![e.key]!)
-    moved.push([`${e.item}/${e.id}`, `${d.to.item}/${d.to.id}`])
-  }
-  return { edits, moved }
-}
-
-/** 换文件窗是不是只能写「尺寸提醒」（没有任何修改可对接）。 */
+/** 换文件窗是不是只能写「尺寸提醒」（没有任何东西可对接）。 */
 export const hasNothingToCarry = (plan: ReplacePlan): boolean => !plan.auto.length && !plan.choose.length && !plan.missing.length
 
-/** 新来源记录带上换过来的修改。 */
-export const withEdits = (s: SourceDoc, edits: Record<string, Doc>): SourceDoc => { const { edits: _e, ...rest } = s; return Object.keys(edits).length ? { ...rest, edits } : rest }
-
+export interface Carried { edits: Record<string, Doc>; lost: Record<string, LostObject>; /** 对应表：旧对象 → 新编号（没接上的 = lost 编号）。 */ table: Array<{ item: string; from: string; to: { item: string; id: string } }> }
 /**
- * 换成别的文件（数据文件，只换这一处）：新文件的来源记录接管这一处用途（这一处的显示设置按子层带过去），你的修改按对号结果带过去，
- * 地图块里指着旧图层 / 旧对象编号的地方（相关地点、笔记里的链接）一起改指新的；旧文件在别处还用着就原样留在别处，是最后一处就整条去掉。
- * newDocs = 新文件分析出来的来源记录（含依赖文件的记录，用途先空着）；newItems = 新文件的子层键（带过去设置用）。
+ * 按对号结果算出新来源上的修改、没接上的表和对应表。
+ * newIds = 新文件每个子层的全部真实编号：起 lost 编号要避开它们，和以前留下的 lost 编号。以前留下的撞上新文件的真实编号时，给以前留下的换号。
  */
-export function replaceData(raw: unknown, ref: { source: string; use: string }, newDocs: readonly SourceDoc[], plan: ReplacePlan, decisions: Decisions, newItems: readonly string[]): Doc {
+export function carryOver(old: Pick<SourceDoc, 'edits' | 'lost'>, plan: ReplacePlan, decisions: Decisions, newIds: (item: string) => ReadonlySet<string>, oldFact: (item: string, id: string) => ObjectFact | undefined, fresh: () => string): Carried {
+  const out: Carried = { edits: {}, lost: {}, table: [] }
+  const used = new Map<string, string>(), stay: OldEdit[] = []
+  const land = (e: OldEdit, item: string, id: string): void => {
+    const k = `${item}\n${id}`, other = used.get(k)
+    if (other !== undefined) throw new Error(`「${other}」和「${e.name}」接到了同一个对象，请给其中一个换一个，或者先不接`)
+    used.set(k, e.name)
+    out.table.push({ item: e.item, from: e.id, to: { item, id } })
+    if (old.edits?.[e.key]) out.edits[editKey(item, id)] = { ...old.edits[e.key]! }
+  }
+  for (const e of plan.auto) land(e, e.item, plan.matched[e.key]!)
+  for (const e of [...plan.choose, ...plan.missing]) {
+    const d = decisions[e.key] ?? 'keep'
+    if (d === 'keep' || d === 'drop') { stay.push(e); continue }
+    if (d.to.item !== e.item || !newIds(d.to.item).has(d.to.id)) throw new Error(`「${e.name}」要接到的对象不在新文件里`)
+    land(e, d.to.item, d.to.id)
+  }
+  for (const item of new Set(stay.map((e) => e.item))) {
+    const mine = stay.filter((e) => e.item === item), before = mine.filter((e) => e.lost), now = mine.filter((e) => !e.lost), real = newIds(item)
+    // 以前留下的先占住自己的编号（和新文件的真实编号撞了的换号），这次新丢的再避开它们
+    const kept = uniqueIds(before.map((e) => e.id), real, fresh)
+    const added = uniqueIds(now.map((e) => `lost:${e.id}`), new Set([...real, ...kept, ...before.map((e) => e.id)]), fresh)
+    for (const [e, id] of [...before.map((e, i) => [e, kept[i]!] as const), ...now.map((e, i) => [e, added[i]!] as const)]) {
+      const dropped = decisions[e.key] === 'drop', attached = e.what.some((w) => !/^(改过|删除了)/.test(w))
+      if (dropped && !attached) continue
+      const f = oldFact(item, e.id), was = old.lost?.[e.key], kind = f?.type.split('|')[1]
+      out.lost[editKey(item, id)] = was ?? { name: e.name, ...(kind ? { type: kind } : {}), ...(f?.at ? { at: f.at } : {}) }
+      out.table.push({ item, from: e.id, to: { item, id } })
+      const edit = old.edits?.[e.key]
+      if (!edit) continue
+      if (!dropped) { out.edits[editKey(item, id)] = { ...edit }; continue }
+      // 去掉修改，但笔记挂在修改里的留着
+      const note = isObject(edit.properties) ? edit.properties.note : undefined
+      if (note !== undefined) out.edits[editKey(item, id)] = { properties: { note } }
+    }
+  }
+  return out
+}
+
+/** 新来源记录带上换过来的东西。 */
+const withCarried = (s: SourceDoc, c: Carried): SourceDoc => { const { edits: _e, lost: _l, ...rest } = s; return { ...rest, ...(Object.keys(c.edits).length ? { edits: c.edits } : {}), ...(Object.keys(c.lost).length ? { lost: c.lost } : {}) } }
+
+export interface Replaced { map: Doc; /** 对象键 旧 → 新，和图层编号 旧 → 新：本机记的显隐、撤销记录跟着换。 */ keys: KeyPair[]; layers: KeyPair[] }
+/**
+ * 换成别的文件（数据文件，只换这一处）：新文件的来源记录接管这一处用途（这一处的显示设置按子层带过去），挂在对象上的东西按同一份对应表一次搬完。
+ * 旧文件在别处还用着就原样留在别处，是最后一处就整条去掉。newItems = 新文件的子层键（带过去设置、换图层编号用）。
+ */
+export function replaceData(raw: unknown, ref: { source: string; use: string }, newDocs: readonly SourceDoc[], carried: Carried, newItems: readonly string[]): Replaced {
   const old = readSources(raw).sources.find((s) => s.id === ref.source)
   const here = old?.uses.find((u) => useKeyOf(u) === ref.use)
   if (!old || !here || here.as !== 'data') throw new Error('这份文件在这里已经没有了')
@@ -154,16 +226,12 @@ export function replaceData(raw: unknown, ref: { source: string; use: string }, 
   const keep = new Set(newItems)
   const view = Object.fromEntries(Object.entries(here.view ?? {}).filter(([k]) => keep.has(k)))
   const use: SourceUse = { as: 'data', ...(here.scene ? { scene: here.scene } : {}), ...(here.level ? { level: here.level } : {}), ...(here.part ? { part: here.part } : {}), ...(Object.keys(view).length ? { view } : {}) }
-  const carried = carryEdits(old.edits, plan, decisions)
-  const placed = newDocs.map((d) => (d.parent ? { ...d, uses: [{ ...use, view: undefined }].map(({ view: _v, ...u }) => u) as SourceUse[] } : withEdits({ ...d, uses: [use] }, carried.edits)))
-  const t = top[0]!
-  const mine = placed.find((d) => d.id === t.id)!
-  const enc = encodeURIComponent
-  const oldPrefix = layerPrefix(old.id, here), newPrefix = layerPrefix(t.id, mine.uses[0]!)
-  const pairs: Array<[string, string]> = [
-    ...carried.moved.map(([a, b]) => [`${oldPrefix}${enc(a.split('/')[0]!)}/${a.split('/').slice(1).join('/')}`, `${newPrefix}${enc(b.split('/')[0]!)}/${b.split('/').slice(1).join('/')}`] as [string, string]),
-    ...newItems.map((k) => [`${oldPrefix}${enc(k)}`, `${newPrefix}${enc(k)}`] as [string, string]),
-  ]
-  const next = putSources(raw, placed)
-  return rewrite(dropUse(next, ref), pairs) as Doc
+  const { view: _v, ...bare } = use
+  const placed = newDocs.map((d) => (d.parent ? { ...d, uses: [bare] as SourceUse[] } : withCarried({ ...d, uses: [use] }, carried)))
+  const enc = encodeURIComponent, oldPrefix = layerPrefix(old.id, here), newPrefix = layerPrefix(top[0]!.id, use)
+  const keys = carried.table.map((t): KeyPair => [`${oldPrefix}${enc(t.item)}/${t.from}`, `${newPrefix}${enc(t.to.item)}/${t.to.id}`])
+  const items = new Set([...newItems, ...carried.table.map((t) => t.item)])
+  const layers = [...items].map((k): KeyPair => [`${oldPrefix}${enc(k)}`, `${newPrefix}${enc(k)}`])
+  // 一次换完：对象键和图层编号都是整串相等才换，不会连环替换
+  return { map: swapWhole(rekeyRefs(dropUse(putSources(raw, placed), ref), keys), layers), keys, layers }
 }

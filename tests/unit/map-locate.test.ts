@@ -42,9 +42,18 @@ describe('数据落在底图写明的范围里', () => {
     const r = await run([{ path: 'a/底.t', node: tiles([0, 0, 12, 10]) }, { path: 'c/底.t', node: tiles([0, 0, 12, 10]) }, d])
     expect([r.maps.length, r.rel.relations.filter((x) => x.sure === 'hint')]).toEqual([3, []])
   })
-  it('两个文件夹写明同一套坐标系：不叠成一张', async () => {
-    const stated = { frame: 'earth' }
-    expect((await run([{ path: 'a/1.s', node: stated }, { path: 'a/2.s', node: stated }, { path: 'b/1.s', node: stated }])).maps).toEqual([['a/1.s', 'a/2.s'], ['b/1.s']])
+  it('散数据写明同一套坐标系：同一个文件夹、范围重叠才合；不重叠、别的文件夹、底图、独立的地图都不合', async () => {
+    const stated = { frame: 'earth' }, at = grid(9, 0, 0, 5, 5)
+    expect((await run([{ path: 'a/1.s', node: stated, at }, { path: 'a/2.s', node: stated, at: grid(9, 3, 3, 5, 5) }, { path: 'a/3.s', node: stated, at: grid(9, 60, 60, 5, 5) }, { path: 'b/1.s', node: stated, at }])).maps).toEqual([['a/1.s', 'a/2.s'], ['a/3.s'], ['b/1.s']])
+    // 西班牙的瓦片和巴黎的瓦片放在一个文件夹：两张图
+    expect((await run([{ path: 'a/甲.t', node: tiles([-4, 40, -3, 41]) }, { path: 'a/乙.t', node: tiles([2, 48, 3, 49]) }])).maps).toHaveLength(2)
+    const r = await run([{ path: 'a/图.u', node: { role: 'map', frame: 'earth' } }, { path: 'a/1.s', node: stated, at }])
+    expect(r.maps).toHaveLength(2)
+  })
+  it('一份本地、一份链接，内容一样：链接的留作备用，不叠成两张', async () => {
+    const r = await run([{ path: 'a/本地.t', node: tiles([0, 0, 12, 10]) }, { path: 'a/链接.t', node: { ...tiles([0, 0, 12, 10]), online: true } }], { sameTiles: async () => ({ n: 40, same: 0.97, off: 0.3, ok: true }) })
+    expect(r.maps).toHaveLength(1)
+    expect(r.plan.levels[0]!.backups).toEqual([{ base: 'a/链接.t', of: 'a/本地.t' }])
   })
   it('都没有底图：同一个文件夹里范围重叠的经纬度合成一张；平面坐标范围一样也不合', async () => {
     expect((await run([{ path: 'a/1.g', node: earth, at: grid(9, 0, 0, 5, 5) }, { path: 'a/2.g', node: earth, at: grid(9, 3, 3, 5, 5) }, { path: 'a/3.g', node: earth, at: grid(9, 60, 60, 5, 5) }])).maps).toEqual([['a/1.g', 'a/2.g'], ['a/3.g']])

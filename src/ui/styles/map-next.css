@@ -367,6 +367,7 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 .mn-canvas[data-tool='draw'][data-cursor='pointer'] .mn-canvas__host { cursor: pointer !important; }
 /* 点的「临时聚焦」（悬停画布 / 悬停列表 / 拖图钉吸中 / 画点命中已有点，同一套）：本体放大 1.2× + 贴身 2px 暖金边 + 加深投影，150ms 进入 */
 .mn-focus-shadow { fill: rgba(0, 0, 0, 0.5); stroke: none; translate: 0 2px; transform-box: fill-box; transform-origin: center; animation: mn-focus-in 150ms ease-out 1; }
+.mn-focus-ring { fill: none; stroke: #FFD36B; stroke-width: 2.5px; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55)); transform-box: fill-box; transform-origin: center; animation: mn-focus-in 150ms ease-out 1; }
 .mn-focus-body { transform-box: fill-box; transform-origin: center; animation: mn-focus-in 150ms ease-out 1; }
 @keyframes mn-focus-in { from { scale: 0.83; } to { scale: 1; } }
 @media (prefers-reduced-motion: reduce) { .mn-focus-shadow, .mn-focus-body { animation: none; } }
@@ -492,6 +493,8 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-feat__check { flex: none; }
 .mn-feat__lbl { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .mn-feat__item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0 var(--sp-3) 0 56px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.mn-detail__extra { margin-top: var(--sp-2); }
+.mn-detail__extra-t { margin: 0 0 4px; color: var(--text-muted, var(--text)); font-size: var(--fs-sm, 12px); }
 .mn-feat__item:hover { background: var(--bg-hover); }
 .mn-feat__item.is-sel { background: var(--primary-tint); font-weight: var(--fw-semibold); }
 .mn-feat__item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
@@ -1257,6 +1260,9 @@ button.mm-caret:hover { background: var(--bg-hover); }
 
 /* ───────── P8-5D 步骤5：批量页、复制到其他地图、框选、左栏行菜单 ───────── */
 .mn-feat__ir { display: flex; align-items: center; min-width: 0; }
+.mn-feat__ir > .mn-feat__check { flex: none; margin-left: calc(34px + var(--ind, 0) * 16px); }
+.mn-feat__ir.is-deep > .mn-feat__check { margin-left: calc(62px + var(--ind, 0) * 16px); }
+.mn-feat__ir > .mn-feat__check + .mn-feat__item { padding-left: 6px; }
 .mn-feat__ir > .mn-feat__item { flex: 1; min-width: 0; width: auto; }
 .mn-feat__ir > .mn-iconbtn, .mn-feat__ir .mn-iconbtn { flex: none; width: 24px; height: 24px; margin-right: 2px; }
 .mn-batch__title { font-size: var(--fs-md); }

@@ -5,10 +5,22 @@ import { tileFactOf } from './facts'
 import { sourceCan } from './home'
 import type { Eyes } from './locate'
 import type { ReaderClient } from '../sources/client'
+import type { SourceDoc } from '../sources/records'
+import type { CatalogItem } from '../sources/types'
+import type { TileService } from '../sources/builders/tiles'
+import { baseItemOf } from './bases'
 import { alike, THUMB } from '../sources/tiles-same'
 import type { TileRefSet } from '../sources/worker'
 import type { Lines } from '../sources/align-match'
 
+/** 一张瓦片底图 → 后台线程比内容要的说法；不是瓦片 = null。 */
+export function tileRefOf(d: SourceDoc, it: CatalogItem | undefined): TileRefSet | null {
+  const f = it ? tileFactOf([it]) : undefined, service = it?.detail.service as TileService | undefined
+  if (!it || !f || (!d.files.length && !service)) return null
+  const dir = it.detail.directory as { root: string; scheme: string } | undefined
+  const { id, reader, entry, deps, open } = d
+  return { source: { id, reader, entry, deps: [...deps], open: { ...open }, uses: [], view: {} }, min: f.min, max: service ? service.maxzoom : f.max, bounds: f.bounds ?? [-180, -85.0511287798066, 180, 85.0511287798066], ...(dir ? { dir: { root: dir.root, scheme: dir.scheme } } : {}), ...(service ? { service: { ...service } } : {}) }
+}
 export function browserEyes(a: ImportAnalysis, inputs: readonly ImportInput[], reader: ReaderClient, signal?: AbortSignal): Omit<Eyes, 'shapes'> {
   const doc = (id: string) => a.docs.find((d) => d.id === id)!
   const blob = (id: string): Blob | null => { const f = inputs.find((x) => x.path === doc(id).entry)?.file; return f ? (f instanceof Blob ? f : new Blob([f])) : null }
@@ -51,11 +63,8 @@ export function browserEyes(a: ImportAnalysis, inputs: readonly ImportInput[], r
     async sameTiles(x, y) {
       signal?.throwIfAborted()
       const set = (id: string): TileRefSet | null => {
-        const d = doc(id), items = a.loaded[id]?.items ?? [], f = tileFactOf(items)
-        const dir = items.find((i) => i.detail.directory)?.detail.directory as { root: string; scheme: string } | undefined
-        if (!f?.bounds || !d.files.length) return null
-        const { id: sid, reader: rd, entry, deps, open, uses, view } = d
-        return { source: { id: sid, reader: rd, entry, deps: [...deps], open, uses: [...uses], view }, min: f.min, max: f.max, bounds: f.bounds, ...(dir ? { dir: { root: dir.root, scheme: dir.scheme } } : {}) }
+        const d = doc(id)
+        return tileRefOf(d, baseItemOf(id, a.loaded[id]?.items))
       }
       const p = set(x), q = set(y)
       return p && q ? reader.sameTiles(a.files, [p, q]) : null

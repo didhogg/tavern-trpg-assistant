@@ -1,5 +1,6 @@
 // D09 页签① 「从文件导入」的纯逻辑（设计 D09-1，2A）：把选文件 / 拖放 / 地址输入变成后端要的输入，把入口意图变成放置目标，把预览树压成可画的行。
 //   界面只显示这里的结果；联网、读取、落地全在 stores/map-import.ts，这里不碰存档。
+import { baseSource } from '../../core/map/content/bases'
 import type { ImportInput } from '../../core/map/content/import'
 import type { AutoTarget, Ref } from '../../core/map/content/plan'
 import type { PlanFile, PlanLevelView, PlanMapView, PlanView } from '../../core/map/content/plan'
@@ -46,7 +47,7 @@ export async function inputsFromDrop(dt: DataTransfer): Promise<ImportInput[]> {
 // ───────── 在线地址与地图服务 ─────────
 
 export type ServiceKind = 'auto' | 'xyz' | 'tms' | 'tilejson'
-/** 进阶选项里的服务类型（后端读取器登记过的协议；WMTS 等没有登记的由后端如实写「没有读取器」，这里不假装支持）。 */
+/** 进阶选项里的服务类型（后端读取器登记过的协议；WMTS 是一份说明文件，走文件导入）。 */
 export const SERVICE_OPTIONS: ReadonlyArray<{ value: ServiceKind; label: string }> = [
   { value: 'auto', label: '自动识别' },
   { value: 'xyz', label: 'XYZ 瓦片' },
@@ -90,6 +91,8 @@ export interface AddIntent {
   parent?: string | null
   scene?: string | null
   level?: string | null
+  /** 用这次贴的网址换掉这一张底图（目录里的那一行、在哪、叫什么）。 */
+  replace?: { key: string; at: { scene: string; level: string | null }; name: string }
 }
 
 export const NEW_ATLAS_CHOICE = '__new__'
@@ -120,7 +123,7 @@ export function autoTargetOf(f: TargetForm): AutoTarget {
 
 export type PreviewRow =
   | { kind: 'atlas'; key: string; depth: 0; name: string; pending: boolean; ref: Ref }
-  | { kind: 'map'; key: string; depth: number; name: string; pending: boolean; ref: Ref; levels: number; files: number }
+  | { kind: 'map'; /** 作者写明的底图这次没带来：缺哪一张。 */ missing?: string; key: string; depth: number; name: string; pending: boolean; ref: Ref; levels: number; files: number }
   | { kind: 'level'; key: string; depth: number; name: string; pending: boolean; ref: Ref; map: Ref }
   | { kind: 'file'; key: string; depth: number; name: string; source: string; where: 'base' | 'data' | 'scene' | 'player'; map: Ref; level: Ref | null }
 
@@ -140,7 +143,7 @@ export function previewRows(view: PlanView): { rows: PreviewRow[]; unplaced: Pla
       const mine = l.pending || !!l.base || l.bases.length > 0 || l.data.length > 0
       if (!mine && !m.pending) continue
       rows.push({ kind: 'level', key: `level:${refKey(l.ref)}`, depth, name: l.name || '（未命名层）', pending: l.pending, ref: l.ref, map: m.ref })
-      for (const src of [l.uvtt, l.base, ...l.bases].filter((x): x is string => !!x)) rows.push(fileRow(src, depth + 1, 'base', m.ref, l.ref))
+      for (const src of new Set([l.uvtt, l.base, ...l.bases.map(baseSource)].filter((x): x is string => !!x))) rows.push(fileRow(src, depth + 1, 'base', m.ref, l.ref))
       for (const src of l.data) rows.push(fileRow(src, depth + 1, 'data', m.ref, l.ref))
     }
     for (const src of m.data) rows.push(fileRow(src, depth, 'data', m.ref, null))
@@ -151,7 +154,7 @@ export function previewRows(view: PlanView): { rows: PreviewRow[]; unplaced: Pla
       if (!touched(n)) continue
       const m: PlanMapView = n.item
       const files = m.data.length + m.levels.reduce((s: number, l: PlanLevelView) => s + l.data.length + (l.base ? 1 : 0) + l.bases.length + (l.uvtt ? 1 : 0), 0) + (m.fvtt ? 1 : 0)
-      rows.push({ kind: 'map', key: `map:${refKey(m.ref)}`, depth, name: m.name, pending: m.pending, ref: m.ref, levels: m.levels.length, files })
+      rows.push({ kind: 'map', key: `map:${refKey(m.ref)}`, depth, name: m.name, pending: m.pending, ref: m.ref, levels: m.levels.length, files, ...(m.missing ? { missing: m.missing } : {}) })
       levelRows(m, depth + 1)
       walk(n.children, depth + 1)
     }
@@ -206,13 +209,13 @@ export function placeText(f: PlanFile, where: 'base' | 'data' | 'scene' | 'playe
   const x = f.fact
   if (where === 'scene') return '场景'
   if (f.category === 'limited') return '将保留原件'
-  if (where === 'base' || f.category === 'bases' || f.category === 'levels') {
+  if (where === 'base' || (where !== 'data' && (f.category === 'bases' || f.category === 'levels'))) {
     const kind = f.reader === 'video' ? '视频' : f.category === 'bases' ? (x?.tile ? '瓦片' : '地理栅格') : '图片'
-    return ['底图', kind, x?.tile ? `${zoomText(x.tile)} · ${x.tile.format}` : x?.size ? `${x.size.width}×${x.size.height}` : ''].filter(Boolean).join(' · ')
+    return ['底图', x?.baseNames?.length ? (x.baseNames.length > 1 && !x.stacked ? `${x.baseNames[0]}（文件里另有 ${x.baseNames.length - 1} 张：${x.baseNames.slice(1).join('、')}；导入后在「文件与数据」里换）` : x.baseNames.join('、')) : '', kind, x?.tile ? `${zoomText(x.tile)} · ${x.tile.format}` : x?.size ? `${x.size.width}×${x.size.height}` : '', x?.online ? '链接，要联网' : '', f.backup ? '和本地那份是同一张图，留作备用' : ''].filter(Boolean).join(' · ')
   }
   if (!x) return '数据'
   if (x.geometry === 'no') return `表 · ${x.count == null ? '读不出行数' : `${n(x.count)} 行`} · 没有位置，只能查表`
-  const total = x.count == null ? '读不出数量' : `将导入 ${n(x.count)} 项`
+  const total = [x.layers && x.layers > 1 ? `${n(x.layers)} 个图层` : '', x.categories ? `${n(x.categories)} 类` : '', x.count == null ? '读不出数量' : `将导入 ${n(x.count)} 项`].filter(Boolean).join(' · ')
   return `数据 · ${total}${x.drawn != null && x.count != null && x.drawn !== x.count ? ` · 能画 ${n(x.drawn)}` : ''}`
 }
 
@@ -297,8 +300,9 @@ export function baseCombos(view: PlanView): BaseCombo[] {
       const m = nd.item
       const levels = m.levels.filter((l) => l.bases.length > 0).map((l) => ({ key: 'key' in l.ref ? l.ref.key : '', name: l.name, bases: l.bases }))
       const sources = levels.flatMap((l) => l.bases)
+      if (new Set(sources.map(baseSource)).size < 2) { walk(nd.children); continue } // 同一份文件里写好的几张底图：作者已经定了怎么叠
       if (m.pending && sources.length >= 2 && levels.every((l) => !!l.key)) {
-        const tiles = sources.map((s) => fileOf.get(s)?.fact?.tile).filter((t): t is NonNullable<typeof t> => !!t)
+        const tiles = sources.map((s) => fileOf.get(baseSource(s))?.fact?.tile).filter((t): t is NonNullable<typeof t> => !!t)
         const ordered = [...tiles].sort((a, b) => a.min - b.min)
         const adjacent = ordered.length === sources.length && ordered.every((t, i) => i === 0 || t.min === ordered[i - 1]!.max + 1)
         const same = ordered.length === sources.length && ordered.every((t) => sameBox(t.bounds, ordered[0]!.bounds))

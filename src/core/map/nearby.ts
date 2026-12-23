@@ -1,9 +1,8 @@
-// 附近（原 tavern-map 0.16.21 layer-map.ts buildNearby 的排法）。drawItems 已换成等比例场景像素并剔除隐藏项，两个轴的单位相同。
-//   面（区块）的计算走 spatial.ts（JSTS，含洞、多面）；道路用通用折线索引（layer-roads，按线段算距离，多线已拆成各段）。
+// 附近。drawItems 已换成等比例场景像素并剔除隐藏项，两个轴的单位相同。
+//   面（区块，含洞、多面）和道路（按线段算距离，多线已拆成各段）的计算都走 spatial.ts（JSTS）。
 import type { DrawItems } from './layers'
 import type { Point } from './positions'
-import { buildRoadIndex, roadsNearPoint, nearestSegment } from './tavern-map/layer-roads'
-import { areaChain, areaIndex, areaNeighborhood, areasAt, nearestOnBoundary } from './spatial'
+import { areaChain, areaIndex, areaNeighborhood, areasAt, lineIndex, linesNear, nearestOnBoundary } from './spatial'
 
 /** 半径是占图宽的比例；上限放开到 3（够盖住很扁的图的整张对角线），真正的「整张图」上限由界面按图的尺寸算（nearby-radius.ts）。 */
 export const nearbyRadiusFraction = (radius = 0.08) => Math.min(3, Math.max(0.001, radius))
@@ -15,7 +14,7 @@ export function directionFor(dx: number, dy: number) {
 
 export function nearbyIndex(items: DrawItems) {
   const areas = areaIndex(items.regions.map(r => ({ key: r.key, name: r.name, ...(r.parentId ? { parent: r.layerId + '/' + r.parentId } : {}), geometry: r.geometry })))
-  return { ...items, areas, roads: buildRoadIndex(items.streets) }
+  return { ...items, areas, roads: lineIndex(items.streets) }
 }
 type Index = ReturnType<typeof nearbyIndex>
 export interface NearbyRow {
@@ -45,8 +44,8 @@ export function buildNearby(index: Index, anchor: Point, width: number, radius?:
     if (Math.hypot(marker.x - anchor.x, marker.y - anchor.y) > range) continue
     rows.push({ key: marker.key, name: marker.name, kind: 'place', layerId: marker.layerId, ...metrics(marker), areas: poiAreaNames(index, marker, sceneName) })
   }
-  for (const hit of roadsNearPoint(index.roads, anchor.x, anchor.y, range)) {
-    const road = index.streets[hit.streetIndex]
+  for (const hit of linesNear(index.roads, anchor.x, anchor.y, range)) {
+    const road = index.streets[hit.index]
     rows.push({ key: road.key, name: road.name, kind: 'road', layerId: road.layerId, location: { x: hit.x, y: hit.y }, ...metrics(hit) })
   }
   const { adjacent, nearby } = areaNeighborhood(index.areas, anchor.x, anchor.y, range)
@@ -70,6 +69,6 @@ export function landing(items: DrawItems, key: string, p: Point, tolerance: numb
   const area = items.regions.find(r => r.key === key)
   if (area) return areasAt(areaIndex([{ key: area.key, name: area.name, geometry: area.geometry }]), p.x, p.y).length ? p : null
   const roads = items.streets.filter(s => s.key === key)
-  const hit = nearestSegment(buildRoadIndex(roads), p.x, p.y, tolerance)
+  const hit = linesNear(lineIndex(roads), p.x, p.y, tolerance)[0]
   return hit ? { x: hit.x, y: hit.y } : null
 }

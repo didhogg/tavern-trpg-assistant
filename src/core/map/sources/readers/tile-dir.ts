@@ -44,16 +44,27 @@ export function describeDir(name: string, text: string, json?: unknown): DirDesc
 }
 
 export const TILE_TYPE: Record<string, number> = { png: 2, jpg: 3, webp: 4 }
-/** 目录里实际有的瓦片 → 和 PMTiles 头同形状的字段（facts / 框架 / 画布共用，不另造一套）。y 按声明的方向换成 XYZ 再算范围。 */
+/**
+ * 目录里实际有的瓦片 → 和 PMTiles 头同形状的字段（facts / 框架 / 画布共用，不另造一套）。y 按声明的方向换成 XYZ 再算范围。
+ * 范围用最细一级的行列算：粗一级的一块盖得远比图大，照它算图会缩在中间。最细一级没铺满的（只有城区有细的）：粗一级去掉四周各一块以后还超出的部分一定有内容，补上。
+ */
 export function dirHeader(tiles: readonly DirTile[], scheme: 'xyz' | 'tms'): { minZoom: number; maxZoom: number; tileType: number; minLon: number; minLat: number; maxLon: number; maxLat: number; numAddressedTiles: number } {
-  let minZoom = Infinity, maxZoom = -Infinity, west = Infinity, south = Infinity, east = -Infinity, north = -Infinity
+  let minZoom = Infinity, maxZoom = -Infinity
+  const levels = new Map<number, { x0: number; y0: number; x1: number; y1: number }>()
   const exts = new Map<string, number>()
   for (const t of tiles) {
     minZoom = Math.min(minZoom, t.z); maxZoom = Math.max(maxZoom, t.z)
     exts.set(t.ext, (exts.get(t.ext) ?? 0) + 1)
     const y = scheme === 'tms' ? 2 ** t.z - 1 - t.y : t.y
-    const b = tileBox({ z: t.z, x: t.x, y })
-    west = Math.min(west, b.west); east = Math.max(east, b.east); south = Math.min(south, b.south); north = Math.max(north, b.north)
+    const l = levels.get(t.z)
+    levels.set(t.z, l ? { x0: Math.min(l.x0, t.x), y0: Math.min(l.y0, y), x1: Math.max(l.x1, t.x), y1: Math.max(l.y1, y) } : { x0: t.x, y0: y, x1: t.x, y1: y })
+  }
+  let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity
+  for (const [z, l] of levels) {
+    const cut = z === maxZoom ? 0 : 1
+    if (l.x1 - l.x0 < 2 * cut || l.y1 - l.y0 < 2 * cut) continue
+    const a = tileBox({ z, x: l.x0 + cut, y: l.y0 + cut }), b = tileBox({ z, x: l.x1 - cut, y: l.y1 - cut })
+    west = Math.min(west, a.west); north = Math.max(north, a.north); east = Math.max(east, b.east); south = Math.min(south, b.south)
   }
   const main = [...exts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'png'
   return { minZoom, maxZoom, tileType: TILE_TYPE[main] ?? 0, minLon: west, minLat: south, maxLon: east, maxLat: north, numAddressedTiles: tiles.length }

@@ -2,7 +2,7 @@
 //   单独一个数据库（不进用户数据库、不进存档、不进导出包）；同一原件 + 同样读法 + 同一读取器版本 = 同一个键，各战役共享。
 //   写法：先按键写成 building，全部核对完才改成 ready；读只认 ready；失败 / 取消把这个键的半成品全删掉。
 import Dexie, { type Table } from 'dexie'
-import type { Catalog } from './types'
+import type { Catalog, RecordExtra } from './types'
 
 export interface BuildRecord {
   key: string
@@ -23,6 +23,8 @@ export interface ObjectRecord {
   /** 原顺序（分批读取按它排）。 */
   seq: number
   value: unknown
+  /** 附属资料里对得上的内容（types.ts RecordExtra）。 */
+  extra?: RecordExtra[]
 }
 
 /** 一组原编号（例如 QGIS 图层按工程筛选条件筛出的要素编号），指向另一个键里的对象，不复制内容。 */

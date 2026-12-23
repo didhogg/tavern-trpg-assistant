@@ -1,9 +1,9 @@
 // 本身就是 JSON 的格式（P8-F F1）：GeoJSON（RFC 7946）、UVTT 一家（atlas-vtt 校验）。读法就是 JSON 本身，不另写解析。
 //   对象 = 原样的 JSON 片段；编号照格式自己的：GeoJSON 要素有 id 且不重复就用 id，否则用原顺序号「#序号」（原件不变，序号就稳）；
 //   UVTT 每个数组字段一项，对象编号 = 原数组下标。顶层其余字段原样进 root。
-import type { CatalogItem, What } from '../types'
+import type { CatalogItem, RecordExtra, What } from '../types'
 import { parseUvtt } from '../../vendor/atlas-uvtt/parseUvtt'
-import { ADVENTURE_COLLECTIONS, fvttKindOf, isFvttScene, isObj } from '../formats'
+import { ADVENTURE_COLLECTIONS, fvttKindOf, isBareGeometry, isFvttScene, isObj } from '../formats'
 import { sceneRectOf } from '../../scene-frame'
 import { inDegrees } from './degrees'
 import { flattenFields, guessedNaming } from './name-column'
@@ -13,7 +13,7 @@ export { ADVENTURE_COLLECTIONS, fvttKindOf, fvttScenesOf, isGeoJson, isUvttName 
 
 export interface JsonRead {
   items: CatalogItem[]
-  objects: Map<string, Array<{ id: string | number; value: unknown }>>
+  objects: Map<string, Array<{ id: string | number; value: unknown; extra?: RecordExtra[] }>>
   root: Record<string, unknown>
   problems: string[]
 }
@@ -31,24 +31,50 @@ function geoFacts(value: unknown, geometries: unknown[]): { geometryFields?: [];
   return { frame: /CRS:?84$/i.test(crs) ? 'EPSG:4326' : epsg ? `EPSG:${epsg[1]}` : crs }
 }
 
-export function readGeoJson(value: Record<string, unknown>): JsonRead {
-  const features: unknown[] = value.type === 'FeatureCollection' ? (Array.isArray(value.features) ? value.features : [])
-    : value.type === 'Feature' ? [value] : []
+type Objs = Array<{ id: string | number; value: unknown; extra?: RecordExtra[] }>
+const isEmptyGeometry = (g: Record<string, unknown>): boolean => !(Array.isArray(g.coordinates) ? g.coordinates : Array.isArray(g.geometries) ? g.geometries : []).length
+/** 几何自己当要素写的 → 标准要素：几何以外的成员（id、name、width…）就是它的属性，原样留着。 */
+function featureOfBare(g: Record<string, unknown>): Record<string, unknown> {
+  const { type, coordinates, geometries, ...rest } = g
+  return { type: 'Feature', ...(rest.id !== undefined ? { id: rest.id } : {}), properties: rest, geometry: geometries !== undefined ? { type, geometries } : { type, coordinates } }
+}
+/** 一组要素 → 一个子层（GeoJSON 文件自己，或工程文件里嵌的一份 GeoJSON 共用）。 */
+export function featureLayer(key: string, name: string, features: unknown[], holder: unknown, extra: Record<string, unknown> = {}): { item: CatalogItem; objects: Objs } {
   const ids = features.map((f) => (f && typeof f === 'object' ? (f as { id?: unknown }).id : undefined))
-  const own = ids.every((id) => typeof id === 'string' || typeof id === 'number') && new Set(ids.map(String)).size === ids.length
+  const own = ids.every((id) => (typeof id === 'string' && id !== '') || typeof id === 'number') && new Set(ids.map(String)).size === ids.length
   const keys = new Set<string>()
   for (const f of features) for (const k of Object.keys(((f as { properties?: object } | null)?.properties) ?? {})) keys.add(k)
-  const { features: _f, ...root } = value
-  const flat = flattenFields(features.map((f) => (f as { properties?: unknown } | null)?.properties))
-  const items: CatalogItem[] = []
-  if (value.type === 'FeatureCollection' || value.type === 'Feature') {
-    items.push({ key: 'features', name: 'features', kind: 'FeatureCollection', what: 'thing', count: features.length, detail: { idSource: own ? 'id' : 'index', propertyKeys: [...keys], ...guessedNaming(flat.fields, flat.nested), ...geoFacts(value, features.map((f) => (f as { geometry?: unknown } | null)?.geometry)) } })
-  } else {
-    items.push({ key: 'geometry', name: String(value.type), kind: String(value.type), what: 'thing', count: 1, detail: geoFacts(value, [value]) })
+  const props = features.map((f) => (f as { properties?: unknown } | null)?.properties)
+  const flat = flattenFields(props)
+  return {
+    item: { key, name, kind: 'FeatureCollection', what: 'thing', count: features.length, detail: { idSource: own ? 'id' : 'index', propertyKeys: [...keys], ...guessedNaming(flat.fields, flat.nested, props), ...geoFacts(holder, features.map((f) => (f as { geometry?: unknown } | null)?.geometry)), ...extra } },
+    objects: features.map((f, i) => ({ id: own ? ids[i] as string | number : `#${i}`, value: f })),
   }
-  const objects = new Map<string, Array<{ id: string | number; value: unknown }>>()
-  objects.set(items[0]!.key, items[0]!.key === 'geometry' ? [{ id: '#0', value }] : features.map((f, i) => ({ id: own ? ids[i] as string | number : `#${i}`, value: f })))
-  return { items, objects, root: value.type === 'FeatureCollection' ? root : { type: value.type }, problems: [] }
+}
+
+export function readGeoJson(value: Record<string, unknown>): JsonRead {
+  if (value.type !== 'FeatureCollection' && value.type !== 'Feature') {
+    return { items: [{ key: 'geometry', name: String(value.type), kind: String(value.type), what: 'thing', count: 1, detail: geoFacts(value, [value]) }], objects: new Map([['geometry', [{ id: '#0', value: featureOfBare(value) }]]]), root: { type: value.type }, problems: [] }
+  }
+  const all: unknown[] = value.type === 'Feature' ? [value] : Array.isArray(value.features) ? value.features : []
+  const { features: _f, ...root } = value
+  const top: Record<string, unknown> = value.type === 'FeatureCollection' ? root : { type: value.type }
+  const bare = all.filter(isBareGeometry)
+  if (!bare.length) { const l = featureLayer('features', 'features', all, value); return { items: [l.item], objects: new Map([['features', l.objects]]), root: top, problems: [] } }
+  // 省略外壳：一条带 id 的几何 = 作者的一层，id 就是层名；一层里的集合，成员里有写了名字、宽度这类内容的就各算一个对象（写的内容才看得到），一个都没写的整条是一个对象
+  const items: CatalogItem[] = [], objects = new Map<string, Objs>(), rest: unknown[] = []
+  const names = bare.map((g) => (typeof g.id === 'string' || typeof g.id === 'number' ? String(g.id) : '')), layered = names.every(Boolean) && new Set(names).size === names.length
+  if (layered) for (const [i, g] of bare.entries()) {
+    const kids = g.type === 'GeometryCollection' && Array.isArray(g.geometries) ? g.geometries.filter(isObj) : []
+    const each = kids.some((k) => Object.keys(k).some((x) => !['type', 'coordinates', 'geometries', 'bbox'].includes(x)))
+    const { type: _t, coordinates: _c, geometries: _g, id: _i, ...more } = g
+    const l = featureLayer(names[i]!, names[i]!, each ? kids.map((k) => { const f = featureOfBare(k); return Object.keys(more).length ? { ...f, properties: { ...more, ...f.properties as object } } : f }) : isEmptyGeometry(g) ? [] : [featureOfBare(g)], value, each ? {} : { naming: { field: 'id', by: 'format' } })
+    items.push(l.item); objects.set(l.item.key, l.objects)
+  } else rest.push(...bare.map(featureOfBare))
+  // 没有形状的条目是作者写的参数，不是地点：原样放进顶层结构
+  for (const f of all) if (!isBareGeometry(f)) { if (isObj(f) && f.type === 'Feature' && !isObj(f.geometry) && layered) { const { type: _t, id, ...p } = f; top[typeof id === 'string' && id ? id : `#${all.indexOf(f)}`] = p } else rest.push(f) }
+  if (rest.length) { const l = featureLayer('features', 'features', rest, value); items.push(l.item); objects.set('features', l.objects) }
+  return { items, objects, root: top, problems: [] }
 }
 
 /** UVTT 规范里带坐标的数组：墙线、物件墙线、门窗、灯。 */

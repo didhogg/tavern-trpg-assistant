@@ -26,7 +26,7 @@ export class SourceAccess {
       if (list) {
         const ids = list.ids.slice(offset, offset + limit)
         const rows = await this.cache.objects.bulkGet(ids.map((id) => [t.key, t.item, id] as [string, string, string]))
-        return rows.map((r, i) => ({ item: item.key, id: ids[i]!, value: r?.value }))
+        return rows.map((r, i) => ({ item: item.key, id: ids[i]!, value: r?.value, ...(r?.extra ? { extra: r.extra } : {}) }))
       }
       if (item.detail.filter) return [] // 有筛选条件但没筛出结果（GDAL 执行不了）：不拿整表冒充
       return this.page(t.key, t.item, offset, limit, item.key)
@@ -36,7 +36,7 @@ export class SourceAccess {
 
   private async page(key: string, item: string, offset: number, limit: number, as: string): Promise<SourceObject[]> {
     const rows = await this.cache.objects.where('[key+item+seq]').between([key, item, offset], [key, item, offset + limit], true, false).toArray()
-    return rows.map((r) => ({ item: as, id: r.id, value: r.value }))
+    return rows.map((r) => ({ item: as, id: r.id, value: r.value, ...(r.extra ? { extra: r.extra } : {}) }))
   }
 
   /** 按原编号取一个对象。 */
@@ -47,10 +47,10 @@ export class SourceAccess {
       if (list && !list.ids.includes(id)) return null
       if (!list && item.detail.filter) return null
       const r = await this.cache.objects.get([t.key, t.item, id])
-      return r ? { item: item.key, id, value: r.value } : null
+      return r ? { item: item.key, id, value: r.value, ...(r.extra ? { extra: r.extra } : {}) } : null
     }
     const r = await this.cache.objects.get([key, item.key, id])
-    return r ? { item: item.key, id, value: r.value } : null
+    return r ? { item: item.key, id, value: r.value, ...(r.extra ? { extra: r.extra } : {}) } : null
   }
 
   /** 原样结构里的一块（例如 QGIS 整棵工程 XML 树）。 */

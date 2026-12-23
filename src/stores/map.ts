@@ -10,11 +10,11 @@ import { addVersion, currentVersionOf, removeVersion, renameVersion, setCurrentV
 import { mergeBlocker, mergeImpact, mergeLevelAsVersion } from '../core/map/version-merge'
 import { sceneTilesOf, tileOnLevel } from '../core/map/scene-frame'
 import { tilesAt } from '../core/map/scene-hit'
-import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
+import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, pluginFlags, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
 import { addFeatures, carryZ, featureOrigin, FEATURE_STYLE_KEY, kindLabel, mergeFeatureStyle, nameColumnTaken, nameValue, selectKindOf, type LayerKind } from '../core/map/layers'
 import { deleteLayer as dropLayerDoc } from '../core/map/layers'
-import { anchorOf, drawItems, featureName, findFeature, layerGeoJson, layersOn, placeChain, projectLayer, putLayers, regionParents, scaleSceneLayers, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
-import { deleteFeatures, deleteLayer, editedProps, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, resetFeatureProp, restoreAllEdits, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
+import { anchorOf, drawItems, isFeatureHidden, featureName, findFeature, layerGeoJson, layersOn, placeChain, projectLayer, putLayers, regionParents, scaleSceneLayers, type LayerDraft, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
+import { ATTACHED, deleteFeatures, deleteLayer, editedProps, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, resetFeatureProp, restoreAllEdits, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
 import { useMapSources } from './map-sources'
 import { useMapBatch } from './map-batch'
 import { useMapTileOrigin } from './map-tile-origin'
@@ -29,14 +29,13 @@ import { libraryFlagHas } from '../library/map-identity'
 import type { LibraryMapId } from '../core/map/content/import'
 import { areasInCorpus, chapterMaps, corpusMaps, corpusRef, setMaps, type CorpusProp, type LibraryMap } from '../library/maps'
 import { drawState, effectiveBase, toScenePx } from '../core/map/base'
-import type { LayerDraft } from '../core/map/feature-import'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, descendantsOf as treeDescendants, effectiveParents, flattenTree, searchMaps, subtreeOf, type SortMode } from '../core/map/tree'
 import { sceneRowFacts, siblingParentOf, treeMatches } from '../core/map/tree-rows'
 import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withSceneFlag } from '../core/map/ops'
 import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
 import { atlasOrderWith, atlasStepOrder, endSort, placeScene as placeSceneOp, stepSlot, type Slot, type Step } from '../core/map/order'
-import { georefFromPoints, georefFromRanges, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
+import { georefFromPoints, georefFromRanges, readGeoref, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
 import { addFolder, atlasDeleteImpactOf, atlasOfFolder, atlasOfScene, atlasesOf, deleteAtlas, foldersUsed, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
 import type { ImageImport } from '../core/map/image-file'
@@ -291,15 +290,15 @@ export const useMapStore = defineStore('map', () => {
     detailHistory.value = []
     if (ui.value) ui.value.selected = null
   }
+  /** 这一层存不存得下位置：有底图（楼层自己的，或来源记录里的瓦片、视频），或者没有底图但地图空间已经定了（作者写了图幅、数据有经纬度）。 */
+  const holdsPlaces = (s: SceneData, l: LevelData): boolean => levelHasBase(l) || (!!s.width && !!s.height && effectiveBase(l, false).kind === 'canvas')
+    || src.sources.value.some((x) => !x.parent && x.uses.some((u) => u.as === 'base' && u.scene === s._id && u.level === l._id))
   /** 当前这层能不能放我的位置（不能 = 原因）。 */
   const placeBlocker = computed<string | null>(() => {
     const s = current.value
     if (!s) return '先打开一张地图'
-    // 来源记录里挂在这一层的底图（瓦片、视频）也算有底图
-    const sourceBase = (lv: string): boolean => src.sources.value.some((x) => !x.parent && x.uses.some((u) => u.as === 'base' && u.scene === s._id && u.level === lv))
-    if (isBlank(s) && !levelsOf(s).some((l) => sourceBase(l._id))) return '这张图还没有底图，导入底图后才能放位置'
-    if (!level.value || !(levelHasBase(level.value) || sourceBase(level.value._id))) return '这一层还没有底图，换一层或先放底图'
-    return null
+    if (level.value && holdsPlaces(s, level.value)) return null
+    return levelsOf(s).some((l) => holdsPlaces(s, l)) ? '这一层还没有底图，换一层或先放底图' : '这张图还没有底图，导入底图后才能放位置'
   })
   /** 进入 / 退出「点地图放我的位置」（顶中引导条）。 */
   const request = shallowRef<PickRequest | null>(null)
@@ -574,11 +573,14 @@ export const useMapStore = defineStore('map', () => {
   /** 换某层底图；空白图第一次放底图时顺带把场景尺寸设成图片尺寸。 */
   async function setLevelImage(id: string, levelId: string, image: ImageImport): Promise<void> {
     const before = sceneOrThrow(id)
-    const wasBlank = isBlank(before)
+    // 空间已经定了的图（数据按图幅、经纬度定过，或这一层有配准）：尺寸和配准都不动，图铺满，地点一个像素都不挪。用户自己建的、什么都没有的空白图照旧用图片的尺寸
+    const had = readGeoref(pluginFlags(levelsOf(before).find((l) => l._id === levelId) ?? ({} as LevelData)).georef)
+    const fixed = isBlank(before) && !!before.width && !!before.height && (!!had || src.sources.value.some((x) => x.uses.some((u) => u.as === 'data' && u.scene === id)))
+    const wasBlank = isBlank(before) && !fixed
     await edit(id, (s) => ({
       ...s,
       ...(wasBlank ? { width: image.width, height: image.height } : {}),
-      levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? withSceneFlag(withSceneFlag({ ...l, background: { ...(isObject(l.background) ? l.background : {}), src: image.src } }, 'tiles', undefined), 'georef', georefFor(wasBlank ? null : before, image)) : l)),
+      levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? withSceneFlag(withSceneFlag({ ...l, background: { ...(isObject(l.background) ? l.background : {}), src: image.src } }, 'tiles', undefined), 'georef', (fixed && had?.crs ? had : null) ?? georefFor(wasBlank ? null : before, image)) : l)),
     }))
     // 空白图第一次放底图：场景尺寸变成图片尺寸，像素坐标的数据按整张图的范围跟着缩放（UNIT 3）
     if (wasBlank && before.width && before.height) rescaleLayers(id, image.width / before.width, image.height / before.height)
@@ -928,6 +930,11 @@ export const useMapStore = defineStore('map', () => {
   /** 能画的图层 + 各自的坐标换算（没底图、对不上的不在里面）。 */
   const drawable = computed(() => sceneLayers.value.flatMap((layer) => { const toPx = toScenePx(base.value, layer); return toPx ? [{ layer, toPx }] : [] }))
   /** 画布要画的东西（场景像素）。 */
+  /** SVG 图形编号 → 左栏里的对象键（一个地点可能有图标、港口、名字好几个图形）；关着的不算。 */
+  const svgObjects = computed(() => { const m = new Map<string, string>(); for (const { layer: l } of drawable.value) if (l.meta?.paintedByBase && !hiddenKeys.value.has(l.id)) for (const f of l.features) if (!isFeatureHidden(hiddenKeys.value, l, f)) for (const p of Array.isArray(f.properties._parts) ? f.properties._parts as string[] : [f.id]) m.set(p, `${l.id}/${f.id}`); return m })
+  const svgObjectOf = (id: string): string | null => svgObjects.value.get(id) ?? null
+  /** 关掉了的 SVG 地点（图形编号）：画面上也要藏。 */
+  const svgHidden = computed(() => drawable.value.flatMap(({ layer: l }) => (l.meta?.paintedByBase ? l.features.filter((f) => isFeatureHidden(hiddenKeys.value, l, f)).flatMap((f) => (Array.isArray(f.properties._parts) ? f.properties._parts as string[] : [f.id])) : [])))
   const featureItems = computed(() => drawItems(drawable.value, hiddenKeys.value))
   /** 这张图上的区块层，统一换成场景像素（经纬度的层也算所在 / 附近；P8-F）。 */
   const regionLayersPx = computed(() => drawable.value.filter((d) => d.layer.spatial?.chain).map((d) => projectLayer(d.layer, d.toPx)))
@@ -944,7 +951,7 @@ export const useMapStore = defineStore('map', () => {
     const [x, y] = toPx(a.x, a.y)
     return { x, y }
   }
-  /** 要素「所在」：点在哪些区块里（区块自己 = 它的上级链），用 tavern-map regionChain；拼成「码头区 · 深水城」。 */
+  /** 要素「所在」：点在哪些区块里（区块自己 = 它的上级链），拼成「码头区 · 深水城」。 */
   function featureWhere(key: string): string | null {
     const hit = featureAt(key)
     const at = featurePoint(key)
@@ -1296,7 +1303,7 @@ export const useMapStore = defineStore('map', () => {
       const floor = p.level ? levelsOf(scene).find(l => l._id === p.level) : initialLevelOf(scene)
       if (p.level && !floor) throw new Error('原楼层已删除')
       if (!p.point) continue
-      if (!floor || !levelHasBase(floor)) throw new Error('请先导入底图')
+      if (!floor || !holdsPlaces(scene, floor)) throw new Error('请先导入底图')
       const { x, y } = p.point
       if (!(x >= 0 && y >= 0 && x <= (scene.width ?? 0) && y <= (scene.height ?? 0))) throw new Error('要点在地图里面')
     }
@@ -1504,6 +1511,25 @@ export const useMapStore = defineStore('map', () => {
     const fix = <T extends { kind: string; id: string } | null>(v: T): T => (v ? { ...v, id: rekey(v.id, pairs) } : v)
     ui.value.selected = fix(ui.value.selected) as typeof ui.value.selected
     detailHistory.value = detailHistory.value.map((x) => fix(x))
+  }
+  /** 换文件以后对象键、图层编号变了：本机记的显隐、撤销记录、当前选中跟着换（都不进存档）。整串相等才换。 */
+  function rekeyLocal(keys: ReadonlyArray<KeyPair>, layers: ReadonlyArray<KeyPair>): void {
+    const byKey = new Map(keys), byLayer = new Map(layers)
+    const fix = (k: string): string => { const hit = byKey.get(k) ?? byLayer.get(k); if (hit) return hit; const i = k.search(/[/|]/); const l = i > 0 ? byLayer.get(k.slice(0, i)) : undefined; return l ? `${l}${k.slice(i)}` : k }
+    const u = ui.value
+    if (u) {
+      for (const [scene, list] of Object.entries(u.hidden)) u.hidden[scene] = list.map(fix)
+      for (const list of Object.values(u.lenses)) for (const l of list) l.hidden = l.hidden.map(fix)
+      if (u.selected && 'id' in u.selected) u.selected = { ...u.selected, id: fix(u.selected.id) } as typeof u.selected
+    }
+    detailHistory.value = detailHistory.value.map((x) => (x ? { ...x, id: fix(x.id) } : x))
+    const step = (s: DrawStep): DrawStep => {
+      const t = s.target
+      const target: DrawStep['target'] = t.type === 'feature' ? (() => { const n = fix(`${t.layer}/${t.id}`), i = n.indexOf('/'); return { ...t, layer: n.slice(0, i), id: n.slice(i + 1) } })()
+        : t.type === 'layer-style' || t.type === 'layer-fields' ? { ...t, layer: fix(t.layer) } : t.type === 'rekey' ? { ...t, pairs: t.pairs.map(([a, b]) => [fix(a), fix(b)] as [string, string]) } : t
+      return { ...s, target, ...(s.layerName ? { layerName: { ...s.layerName, layer: fix(s.layerName.layer) } } : {}), ...(s.parts ? { parts: s.parts.map(step) } : {}) }
+    }
+    drawHistory.value = { past: drawHistory.value.past.map(step), future: drawHistory.value.future.map(step) }
   }
   const failMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e))
   /**
@@ -1759,7 +1785,7 @@ export const useMapStore = defineStore('map', () => {
     if (f.name && props.includes(f.name)) out.push({ id: 'name', label: '名称' })
     if (f.category && props.includes(f.category)) out.push({ id: 'category', label: '类型' })
     if (props.includes(FEATURE_STYLE_KEY)) out.push({ id: 'style', label: '外观' })
-    if (props.some((p) => p !== f.name && p !== f.category && p !== FEATURE_STYLE_KEY)) out.push({ id: 'other', label: '其他属性' })
+    if (props.some((p) => p !== f.name && p !== f.category && p !== FEATURE_STYLE_KEY && !ATTACHED.has(p))) out.push({ id: 'other', label: '其他属性' })
     return out
   }
   /** 只恢复其中一样（part 是 editedParts 的 id），或全部恢复（part = all）：每次都是一次写入、一步撤销；恢复位置只撤位置，名称、类型、外观不动。 */
@@ -1773,7 +1799,7 @@ export const useMapStore = defineStore('map', () => {
     const f = hit.layer.fields
     const propsOf = (): string[] => {
       const all = editedProps(raw.value, hit.layer.id, hit.feature.id)
-      return part === 'name' ? all.filter((p) => p === f.name) : part === 'category' ? all.filter((p) => p === f.category) : part === 'style' ? all.filter((p) => p === FEATURE_STYLE_KEY) : all.filter((p) => p !== f.name && p !== f.category && p !== FEATURE_STYLE_KEY)
+      return part === 'name' ? all.filter((p) => p === f.name) : part === 'category' ? all.filter((p) => p === f.category) : part === 'style' ? all.filter((p) => p === FEATURE_STYLE_KEY) : all.filter((p) => p !== f.name && p !== f.category && p !== FEATURE_STYLE_KEY && !ATTACHED.has(p))
     }
     return commitObject(hit.layer.id, [hit.feature.id], (map, lid) => {
       if (part === 'all') return restoreAllEdits(map, lid, hit.feature.id)
@@ -1988,6 +2014,7 @@ export const useMapStore = defineStore('map', () => {
   const importApi = useMapImport({
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原始文件「${f.path}」`); return b.bytes },
     byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, open,
+    recordsOn: (scene) => src.sources.value.filter((s) => s.reader === 'records' && s.uses.some((u) => u.scene === scene)).flatMap((s) => { const l = src.loadedSources.value.get(s.id); return l ? [l] : [] }),
     lookAt: (id, levelId) => { if (local.value) local.value.levels[id] = levelId },
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
     discard: async (hashes) => { await deleteUnreferencedBlobs(app.svc().db, hashes) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
@@ -1997,6 +2024,7 @@ export const useMapStore = defineStore('map', () => {
     raw, readOnly, write, settle: settleScenes, addLevel: (id) => addLevel(id), renameLevel, removeLevel, sceneOrThrow, setLevelGeoref, setSceneFrame, partyOn: (scene, level) => { const p = party.value; return !!p?.point && p.scene === scene && (!p.level || p.level === level) }, ensureSources, importApi,
     svc: () => app.svc().mapContent, loadedSources: () => src.loadedSources.value, sources: () => src.sources.value, allLayers, sourcePage: src.sourcePage, openCatalog: src.openCatalog, dataExtent: src.dataExtent,
     setSpatial: (ids, change) => setSpatial(ids, change), preview: alignPreview, guide,
+    rekeyLocal, assetBytes: (asset) => app.svc().assets.bytes(asset),
   })
   const crossApi = useMapCross({
     raw, readOnly, write, addCopies: overlay.addCopies, createAtlas: (name) => createAtlas(name),
@@ -2124,7 +2152,7 @@ export const useMapStore = defineStore('map', () => {
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, goToFeature, enrichNoteHtml, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
-    attachFiles: fileApi.attachFiles, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
+    attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }

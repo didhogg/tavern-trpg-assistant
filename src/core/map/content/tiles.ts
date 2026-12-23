@@ -43,6 +43,8 @@ export function tilesIn(s: TileService, view: LngLatBox, z: number, max = MAX_TI
 
 /** 瓦片地址：按 x + y 轮换子域名模板；TMS 的 y 翻过来。 */
 export function tileUrl(s: TileService, t: TileId): string {
+  const m = s.matrix?.[t.z]
+  if (m) return s.tiles[(t.x + t.y) % s.tiles.length]!.replaceAll('{TileMatrix}', encodeURIComponent(m.id)).replaceAll('{TileCol}', String(t.x)).replaceAll('{TileRow}', String(t.y))
   const tpl = s.tiles[(t.x + t.y) % s.tiles.length]!
   const flipped = 2 ** t.z - 1 - t.y
   const y = s.scheme === 'tms' ? flipped : t.y

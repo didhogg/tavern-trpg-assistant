@@ -2,6 +2,7 @@
 // D09 页签① 的「导入预览」（设计 D09-1）：同一棵树的缩小版，只画这次会碰到的地图集 / 地图 / 层级 / 文件。
 //   [改落点▾]：待建图改名、改上级；文件移到别的图 / 单独成图 / 不导入。真正的修改都在 plan-edit.ts（纯函数），这里只发出意图。
 //   图片文件名里认出的网格规格只做提示（导入后由画布上的一键套用轻条接手）；不按文件名猜父子结构。
+import { baseSource } from '../../core/map/content/bases'
 import { computed, markRaw, ref } from 'vue'
 import type { ImportAnalysis } from '../../core/map/content/import'
 import type { ImportPlan, PlanFile, PlanView, Ref } from '../../core/map/content/plan'
@@ -105,18 +106,18 @@ function chooseCombo(c: BaseCombo, combine: boolean): void {
     // 组合：高缩放级的放在上面（同一地点放大时细的盖住粗的）；缩放范围报不出的保持原来的先后
     const next = combineLevels(p, c.levels.map((l) => l.key))
     const head = next.levels.find((l) => l.key === c.levels[0]!.key)
-    const top = (id: string): number => fileOf.value.get(id)?.fact?.tile?.max ?? -1
+    const top = (id: string): number => fileOf.value.get(baseSource(id))?.fact?.tile?.max ?? -1
     const ordered = head?.bases ? reorderBases(next, head.key, [...head.bases].sort((x, y) => top(y) - top(x))) : next
     // 合成一层后层名不再是某一份的文件名：用几份文件名共同的开头（只是可改的默认名）
     return head ? rename(ordered, head.key, commonName(c.sources.map((x) => nameOfSource(x).replace(/\.[^.]+$/, '')))) : ordered
   })
 }
-const baseSub = (id: string): string => { const f = fileOf.value.get(id); return f ? placeText(f, 'base').replace(/^底图 · /, '') : '' }
-const nameOfSource = (id: string): string => fileOf.value.get(id)?.name ?? id
+const baseSub = (id: string): string => { const f = fileOf.value.get(baseSource(id)); return f ? placeText(f, 'base').replace(/^底图 · /, '') : '' }
+const nameOfSource = (id: string): string => fileOf.value.get(baseSource(id))?.name ?? id
 function openOrder(c: BaseCombo): void {
   const level = c.levels.find((l) => l.bases.length > 1)
   if (!level) return
-  modal.open({ key: 'import-base-order', title: '重叠时谁在上', component: markRaw(BaseOrderPage), props: { items: level.bases.map((s) => { const t = fileOf.value.get(s)?.fact?.tile; return { source: s, name: nameOfSource(s), sub: baseSub(s), ...(t ? { range: { min: t.min, max: t.max } } : {}) } }), onDone: (order: string[]) => emit('edit', (_a, p) => reorderBases(p, level.key, order)) }, variant: 'dialog', width: 460, height: 420 })
+  modal.open({ key: 'import-base-order', title: '重叠时谁在上', component: markRaw(BaseOrderPage), props: { items: level.bases.map((s) => { const t = fileOf.value.get(baseSource(s))?.fact?.tile; return { source: s, name: nameOfSource(s), sub: baseSub(s), ...(t ? { range: { min: t.min, max: t.max } } : {}) } }), onDone: (order: string[]) => emit('edit', (_a, p) => reorderBases(p, level.key, order)) }, variant: 'dialog', width: 460, height: 420 })
 }
 const comboMenu = (c: BaseCombo): MenuItem[] => (c.combined ? [{ key: 'order', label: '重叠时谁在上…' }] : [])
 
@@ -145,6 +146,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
             <span v-if="r.kind === 'file'" class="mn-prev__tag" :data-testid="`import-where-${r.source}`">{{ whereText(r) }}</span>
             <span v-else-if="'pending' in r && r.pending" class="mn-prev__tag is-new">新建</span>
             <span v-if="r.kind === 'map'" class="mn-prev__meta">{{ r.levels - mergedOf(r) }} 层{{ mergedOf(r) ? `（另有 ${mergedOf(r)} 份并成版本）` : '' }} · {{ r.files }} 份文件</span>
+            <span v-if="r.kind === 'map' && r.missing" class="mn-prev__limit is-missing" data-testid="import-missing-base">缺底图：{{ r.missing }}（地点照样能看，底图以后从「添加底图…」补）</span>
             <span v-if="r.kind === 'file' && notes[r.source]" class="mn-prev__note" :data-testid="`import-note-${r.source}`"><Icon name="info" :size="12" />{{ notes[r.source] }}</span>
             <span v-if="r.kind === 'file' && limitFor(r)" class="mn-prev__limit" :class="`is-${limitFor(r)!.kind}`" :data-testid="`import-limit-${r.source}`">
               <IssuePopover v-if="limitFor(r)!.kind !== 'undrawable'" :title="limitFor(r)!.kind === 'missing' ? '缺的配套文件' : '没能读出的部分'" :issues="limitFor(r)!.detail.map((t) => ({ text: t }))" :size="13" label="看缺什么" :test-id="`import-limit-pop-${r.source}`" />
@@ -183,7 +185,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
       <p class="mn-prev__lead"><Icon name="info" :size="14" />这些文件还没有安排去处，确认导入时不会写入：</p>
       <ul>
         <li v-for="f in unplaced.filter((x) => !x.candidate)" :key="f.source" class="mn-prev__row is-file" style="--d: 0">
-          <Icon name="file" :size="14" /><span class="mn-prev__name" :title="f.name">{{ f.name }}</span>
+          <Icon name="file" :size="14" /><span class="mn-prev__name" :title="f.name">{{ f.name }}</span><span v-if="f.reason" class="mn-prev__note">{{ f.reason }}</span>
           <MoreMenu v-if="!readOnly" :label="`安排：${f.name}`" :items="unplacedMenu(f)" text="安排去处" :testid="`import-place-${f.source}`" @select="onMenu" />
         </li>
       </ul>

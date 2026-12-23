@@ -9,6 +9,7 @@ import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
 import { openDataTable } from './open-b2'
+import { extraBlocks } from './extra-rows'
 
 const props = defineProps<{ featureKey: string }>()
 const emit = defineEmits<{ back: [] }>()
@@ -28,6 +29,7 @@ const rows = computed<Row[]>(() => {
     .filter(([k]) => !k.startsWith('-=') && k !== FEATURE_STYLE_KEY && k !== FEATURE_FLAG && !(k.startsWith('_') && !IDENT.test(k)))
     .map(([key, value]) => ({ key, value, plain: isPlain(value), ident: IDENT.test(key), locked: cellLocked(key), edited: edited.value.includes(key) && !(key === 'note' && author !== undefined) }))
 })
+const extras = computed(() => (hit.value ? extraBlocks(hit.value.feature) : []))
 const ro = computed(() => map.readOnly)
 const editing = ref<string | null>(null)
 const draft = ref('')
@@ -71,6 +73,10 @@ function openTable(): void { const l = hit.value?.layer; if (l) openDataTable(l.
         </dd>
       </div>
     </dl>
+    <div v-for="b in extras" :key="b.title" class="mn-detail__extra" data-testid="map-props-extra">
+      <p class="mn-detail__extra-t">{{ b.title }}</p>
+      <dl class="mn-detail__rows"><div v-for="r in b.rows" :key="r.key" class="mn-detail__row"><dt :title="r.key">{{ r.key }}</dt><dd :data-testid="`map-extra-${r.key}`">{{ r.text }}<span v-if="r.differs" class="mn-detail__muted">（和地图文件里写的不一样）</span></dd></div></dl>
+    </div>
     <p class="trpg-field__hint">✎ = 本战役改过。原始文件不会被改，点「重置」回到原来的值。作者编号不能改。</p>
     <p><button class="trpg-btn mn-small" type="button" data-testid="map-props-table" @click="openTable">在数据表里看整层…</button></p>
   </section>

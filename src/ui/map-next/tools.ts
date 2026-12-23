@@ -3,7 +3,7 @@
 import type { Geometry } from 'geojson'
 import { defineStore } from 'pinia'
 import { computed, markRaw, reactive, ref, shallowRef, watch } from 'vue'
-import { baseOf, fromScenePx, toScenePx } from '../../core/map/base'
+import { fromScenePx, toScenePx } from '../../core/map/base'
 import { noteRefs } from '../../core/map/journal'
 import { readPointIcon, type PointIcon } from '../../core/map/point-icon'
 import type { WriteResult } from '../../core/map/write-result'
@@ -45,7 +45,8 @@ export const useMapTools = defineStore('map-tools', () => {
   const env = reactive({ mode: 'none' as 'none' | 'blank' | 'base', phase: 'loading' as string, viewportReady: false, hasVector: false, canvasW: 0, narrow: false })
   const bridge = shallowRef<CanvasBridge | null>(null)
   const sceneW = computed(() => map.current?.width ?? 0)
-  const imageReady = computed(() => env.mode === 'base' && env.phase === 'ready' && !!map.level && baseOf(map.level).kind === 'image')
+  /** 画图、网格要有定好大小的地图：图片底图，或者空间已经定了的（瓦片、视频底图，作者写了图幅、数据有经纬度）。 */
+  const imageReady = computed(() => { const k = map.base.kind; return env.mode === 'base' && env.phase === 'ready' && ((k === 'image' || k === 'canvas') && !!map.current?.width && !!map.current.height) })
   const hexGrid = computed(() => (map.grid?.type ?? 0) >= 2)
   function availability(t: ToolId): Avail {
     const no = (reason: string): Avail => ({ ok: false, reason })

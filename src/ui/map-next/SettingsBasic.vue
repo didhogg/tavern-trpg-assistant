@@ -14,6 +14,7 @@ import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import SelectField from '../kit/SelectField.vue'
+import { formatName } from './entry-text'
 import { DUP_MESSAGE, NAME_MAX } from './new-blank'
 import PlayerPair from './PlayerPair.vue'
 import { openMergeVersion, openPlayerFromLevel } from './tree-dialogs'
@@ -66,8 +67,9 @@ const busyLevel = ref<string | null>(null)
 /** 底图写原文件名（目录里这一层底图那一行的名字）；目录里没有（存档里直接存的旧图）只写种类，不露哈希路径。 */
 const baseText = (l: LevelData): string => {
   const b = baseOf(l)
-  if (b.kind === 'none') return '没有底图'
   const entry = map.mapContent(props.scene)?.groups.find((g) => g.level === l._id)?.entries.find((e) => e.role === 'base')
+  if (entry?.source) return `${formatName(entry)} · ${entry.name}` // 瓦片、视频、影像：底图在来源记录里，楼层自己那一格是空的
+  if (b.kind === 'none') return '没有底图'
   return entry?.name ? `${baseLabel(b)} · ${entry.name}` : baseLabel(b)
 }
 // ───────── 玩家底图（12-18 定案）：未设 = 单行 [玩家版：未设 ▾]（点开 2 项轻菜单，不直接弹文件框）；已设 = 两行双槽 ─────────

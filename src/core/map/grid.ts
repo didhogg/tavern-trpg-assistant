@@ -7,7 +7,7 @@
 //   「退出后仍显示网格」= scene.flags["trpg-assistant"].gridVisible（官方没有这个开关）。
 //   「校准过」= scene.flags["trpg-assistant"].gridCalibrated：官方建场景时总会补一个默认网格（方格 100 像素、5 ft），那不算用户校准过；
 //   用户在网格工作台改过、或从带网格的包导入（tavern-map 包；以后 FVTT / 5etools 冒险导入同样标上）才算。没校准 = 附近半径、测距按 % 图宽，状态「比例未校准」。
-// 距离文字原样搬 tavern-map `layer-distance.ts`（roundAmount / formatCellDistance / distanceUnitText），格数改按官方 size 算。
+// 距离文字：格数改按官方 size 算。
 import { baseOffset, sceneRectOf, shiftOfScene } from './scene-frame'
 import { defineHex, Orientation, pointToCube, round, type HexOffset } from 'honeycomb-grid'
 import { MAP_FLAG } from './data'
@@ -197,7 +197,7 @@ export function pathCells(g: GridSpec, pts: readonly Pt[]): number {
   return n
 }
 
-// ───── 以下文字照搬 tavern-map layer-distance.ts（换成官方 distance / units） ─────
+// ───── 距离文字（官方 distance / units） ─────
 export function roundAmount(value: number): string {
   const size = Math.abs(value)
   if (size >= 100) return String(Math.round(value))
@@ -260,17 +260,4 @@ export function parseGridFromFilename(fileName: string, imgW: number, imgH: numb
     return build(imgW / w, 'cells')
   }
   return null
-}
-
-/** tavern-map 地图包的网格（LayerGridConfig：0..1 坐标）→ 官方字段（场景宽高 w × h 像素）。 */
-export function gridFromTavernMap(grid: { originX: number; originY: number; cellW: number; cellH: number; unitValue: number; unitLabel: string; visible?: boolean }, w: number, h: number): Partial<GridSpec> {
-  const size = grid.cellW * w
-  return {
-    type: 1, size: Math.max(1, Math.round(size * 100) / 100),
-    distance: Number.isFinite(grid.unitValue) && grid.unitValue > 0 ? grid.unitValue : 1,
-    units: grid.unitLabel?.trim() ?? '',
-    shiftX: grid.originX * w, shiftY: grid.originY * h,
-    visible: grid.visible === true,
-    calibrated: true,
-  }
 }

@@ -4,18 +4,22 @@
 import type { Builder } from '../build-core'
 import type { OriginalFile } from '../types'
 import { buildGdal } from './gdal'
+import { buildFandom, buildUmap } from './web-maps'
+import { buildMbtiles } from './mbtiles'
+import { buildRecords } from './records'
+import { fandomRefs, sameFile } from '../readers/fandom'
 import { buildKml } from './kml'
 import { buildCityJson, buildFiveToolsMaps, buildFvtt, buildGeoJson, buildTileset, buildTopoJson, buildUvtt } from './json'
 import { buildImage, buildPdf, buildSvg, buildVideo } from './media'
 import { buildFlatgeobuf, buildGltf, buildMesh, buildPmtiles, buildTileDir } from './models'
 import { buildQgis } from './qgis'
-import { buildTiles } from './tiles'
+import { buildTiles, buildWmts } from './tiles'
 import { fvttFileRefs, refFileName, tilesetUris } from '../readers/json'
 import { tileGroups } from '../readers/tile-dir'
 import { planLayer, projectText, readProject } from '../readers/qgis'
 
 /** 找依赖时能用的：同批原件、某个原件的字节 / JSON。 */
-export interface DepsCtx { files: OriginalFile[]; has: (path: string) => boolean; bytes: (f: OriginalFile) => Promise<Uint8Array>; json: (f: OriginalFile) => Promise<unknown> }
+export interface DepsCtx { files: OriginalFile[]; has: (path: string) => boolean; bytes: (f: OriginalFile) => Promise<Uint8Array>; json: (f: OriginalFile) => Promise<unknown>; /** 地图文件写明要用的图标、图片（认入口时记下，收附件时用）。 */ fandom?: Map<string, string[]> }
 export interface ReaderImpl {
   build: Builder
   deps?: (c: DepsCtx, f: OriginalFile) => Promise<string[]>
@@ -70,6 +74,12 @@ export const READER_IMPLS: Record<string, ReaderImpl> = {
   mesh: { build: buildMesh },
   svg: { build: buildSvg },
   tiles: { build: buildTiles },
+  wmts: { build: buildWmts },
+  mbtiles: { build: buildMbtiles },
+  umap: { build: buildUmap },
+  // 底图照样自己成一条来源（谁的底图由关系说）；图标和标记图片归它当附件
+  fandom: { build: buildFandom, attached: (c, f) => c.fandom?.get(f.path) ?? [], deps: async (c, f) => { const r = fandomRefs(await c.json(f) as Record<string, unknown>); (c.fandom ??= new Map()).set(f.path, c.files.filter((x) => x.path !== f.path && !sameFile(x.name, r.base) && r.others.some((n) => sameFile(x.name, n))).map((x) => x.path)); return [] } },
+  records: { build: buildRecords },
   gdal: { build: buildGdal },
 }
 

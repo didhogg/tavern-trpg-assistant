@@ -7,9 +7,9 @@ import { computed, markRaw, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { openSaveToShelf } from './tree-dialogs'
 import { atlasesOf, scenesIn } from '../../core/map/atlas'
 import type { ImportAnalysis } from '../../core/map/content/import'
-import { assign, fileKind, rename, setPendingParent, unassign, type DropTarget } from '../../core/map/content/plan-edit'
+import { assign, basesInto, fileKind, rename, setPendingParent, unassign, type DropTarget } from '../../core/map/content/plan-edit'
 import type { ImportPlan, Ref } from '../../core/map/content/plan'
-import { levelsOf } from '../../core/map/data'
+import { levelHasBase, levelsOf } from '../../core/map/data'
 import { parseGridFromFilename } from '../../core/map/grid'
 import { imagesOf, sourceCan } from '../../core/map/content/home'
 import { useMapStore } from '../../stores/map'
@@ -19,7 +19,7 @@ import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 import Segmented from '../kit/Segmented.vue'
 import ImportPreview from './ImportPreview.vue'
-import { openPlace, type PlaceChoice } from './open-files'
+import { openPlace, openReplace, type PlaceChoice } from './open-files'
 import PackageImportPanel, { type PackageChoice } from './PackageImportPanel.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
 import type { MapPackage } from '../../stores/map'
@@ -35,7 +35,7 @@ const map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()
 
-const mode = ref<'local' | 'online'>('local')
+const mode = ref<'local' | 'online'>(props.intent.replace ? 'online' : 'local')
 const address = ref('')
 const serviceKind = ref<ServiceKind>('auto')
 const advanced = ref(false)
@@ -103,6 +103,8 @@ function replan(): void {
         }
       }
     }
+    // 从「添加底图…」进来、那一层还没有底图：瓦片包、链接直接当那一层的底图，不另加一层
+    if (form.value.into !== NEW_MAP_CHOICE && form.value.level) p = basesInto(p, form.value.into, form.value.level, !!intoLevel.value && !levelHasBase(intoLevel.value) && !map.basesOn(form.value.into, form.value.level).length)
     plan.value = p
     failure.value = ''
   } catch (e) { failure.value = said(e) }
@@ -189,6 +191,8 @@ async function onParse(): Promise<void> {
   const r = locationOf(address.value, serviceKind.value)
   if (!r.ok) { failure.value = r.error; return }
   await run((signal) => map.analyzeFrom(r.loc, undefined, signal))
+  // 「换成在线地址…」：读好就去换文件的窗，不停在「新建哪几张图」的预览
+  if (props.intent.replace && phase.value === 'preview') await confirm()
 }
 
 // ───────── 预览里的改动（只改内存计划） ─────────
@@ -281,6 +285,14 @@ async function confirm(): Promise<void> {
   phase.value = 'placing'
   failure.value = ''
   try {
+    // 「换成在线地址…」：读好的这份链接换掉那一张底图，不另加
+    if (props.intent.replace && a) {
+      const { key, at, name } = props.intent.replace, draft = await map.prepareReplace(key, at, a, name)
+      landed = true // 这一批交给换文件的窗管了（取消、失败由它清）
+      modal.pop()
+      openReplace(draft, 0, map.placeText(at))
+      return
+    }
     const res = await map.placeAll({ packages: packs.value.map((b) => ({ pkg: b.pkg, ids: b.choice!.ids, target: b.choice!.target })), ...(files ? { files } : {}) })
     if (a && !files) await dropAnalysis() // 地图包和散文件混选、散文件全被跳过：读它们时新存的原件没人用，当场清（共享的、别处引用着的不删）
     landed = true

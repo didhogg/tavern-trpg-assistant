@@ -3,7 +3,7 @@
 //   分配了才存（驾驶员 12-15）：计划里没分配到任何地图 / 层级 / 笔记库的来源不写存档，这一批新存的原件字节清掉。
 //   放到哪里沿用原来的归属规则：开着战役 = 只进当前战役；没开战役 = 地图库空间（进全局库要用户明确选，由外层入口决定 space）。
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
-import { backgroundOf, levelsOf, pluginFlags, type MapView, type SceneData } from '../core/map/data'
+import { mapBlockOf, backgroundOf, levelsOf, pluginFlags, type MapView, type SceneData } from '../core/map/data'
 import { analyzeLocation, type LocationAccess } from '../core/map/content/locations'
 import { browserNet, fetchBytes } from '../core/map/content/net'
 import { sniffImageMime } from '../core/files/images'
@@ -15,7 +15,7 @@ import { prepareInputs } from '../core/map/content/archive'
 import { fvttDrafts, fvttJournal, uvttDraft } from '../core/map/content/vtt'
 import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
-import { putSources, releaseBaseUse, secretLinksIn, shownUrl, swapLinks, type SourceDoc } from '../core/map/sources/records'
+import { readSources, putSources, releaseBaseUse, secretLinksIn, shownUrl, swapLinks, type SourceDoc } from '../core/map/sources/records'
 import { crsOf } from '../core/map/content/views'
 import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
 import type { ImageImport } from '../core/map/image-file'
@@ -25,11 +25,18 @@ import type { SceneDraft } from '../core/map/uvtt-scene'
 import type { OriginalFile } from '../core/map/sources/types'
 import type { Feature } from 'geojson'
 import { sourceUses, withResources } from '../core/map/content/plan-uses'
-import { tileLevelFrame } from '../core/map/content/tile-place'
-import { READERS } from '../core/map/sources/registry'
+import { tileLevelFrame, tileRangesOf } from '../core/map/content/tile-place'
+import { spaceOfFrame, spaceOfRange, mercatorFits, unionRange, OPEN_SPACE, SPACE_SOURCE, type LngLatRange, type MapSpace } from '../core/map/content/map-space'
+import { baseItemOf, baseSource, basesIn } from '../core/map/content/bases'
+import { crsConverter } from '../core/map/crs'
+import { matchRecords, scaleRows } from '../core/map/sources/match-records'
+import { svgFigures } from '../core/map/sources/figures'
+import type { SvgHintPlace } from '../core/map/content/page-read'
+import type { LoadedSource } from '../core/map/content/views'
+import { READERS, readerSpec } from '../core/map/sources/registry'
 import { videoMimeType, videoSize } from '../core/map/media-read'
 import { unionDataBoxes, type DataBox } from '../core/map/content/data-canvas'
-import { planLevelHasBase, planView, validatePlan, type AutoTarget, type ImportPlan, type PlanLevel, type PlanMap, type Ref } from '../core/map/content/plan'
+import { planView, validatePlan, type AutoTarget, type ImportPlan, type PlanLevel, type PlanMap, type Ref } from '../core/map/content/plan'
 export type { AutoTarget, ImportPlan, PlanView } from '../core/map/content/plan'
 
 interface Deps {
@@ -63,6 +70,8 @@ interface Deps {
   setPlayerImage: (id: string, levelId: string, src: string | null, from?: LibraryMapId) => Promise<void>
   addLevelVersion: (id: string, levelId: string, image: { src: string; name: string }, name?: string) => Promise<string>
   setLevelVersionImage: (id: string, levelId: string, versionId: string, image: ImageImport) => Promise<void>
+  /** 这张图上已经有的附属资料（读好的内容）。 */
+  recordsOn: (scene: string) => LoadedSource[]
   setLevelVersionPlayer: (id: string, levelId: string, versionId: string, src: string | null) => Promise<void>
   /** 资料库引用怎么取已安装资料里的文件（没有 = 这个环境接不了资料库）。 */
   library?: LocationAccess['library']
@@ -214,11 +223,12 @@ export function useMapImport(d: Deps) {
     const imageOf = (id: string): ImageImport => sourceCan(a, doc(id)).image!
     const isImage = (id: string): boolean => !!sourceCan(a, doc(id)).image
     /** 瓦片 / 视频底图的子层编号（用途的子层设置 order 记的是这一项）。 */
-    const baseItem = (id: string): string => a.loaded[id]?.items.find((i) => i.what === 'picture')?.key ?? 'tiles'
+    const baseItem = (key: string): string => baseItemOf(key, a.loaded[baseSource(key)]?.items)?.key ?? 'tiles'
+    const basesOf = (id: string): string[] => basesIn(a.loaded[id]?.items ?? []).map((i) => i.key)
     /** 这一层的视频底图的画面尺寸（读元数据）。没有视频 / 读不出 = null。 */
     const videoOf = async (l: PlanLevel): Promise<{ width: number; height: number } | null> => {
       for (const id of l.bases ?? []) {
-        const dc = doc(id)
+        const dc = doc(baseSource(id))
         if (READERS.find((r) => r.id === dc.reader)?.baseAs !== 'video') continue
         const f = dc.files.find((x) => x.path === dc.entry) ?? dc.files[0]
         if (!f) continue
@@ -253,11 +263,19 @@ export function useMapImport(d: Deps) {
       progress.value = null
       throw error
     }
-    const canvas = new Map<string, Awaited<ReturnType<typeof dataCanvas>>>()
+    // 随附了附属资料、图标的来源：依赖变了，读取缓存要按新的依赖当场建好（写存档之前；建不成就整批不写），不留到打开地图才说「要重新读取」
+    for (const to of new Set((plan.attach ?? []).map((x) => x.to))) {
+      const x = withResources(a, plan, doc(to))
+      if (x.deps.length === doc(to).deps.length) continue
+      const st = await svc.state(x, [x, ...a.docs.filter((o) => o.id !== x.id)], { build: true, ...(a.hints?.[to] ? { hints: a.hints[to] } : {}) })
+      if (!st.read.ok) { progress.value = null; throw new Error(`「${x.name}」连同附属资料没读成：${st.read.reason}`) }
+    }
+    // 地图空间：建图时定一次，以后换底图、补底图都不变（content/map-space.ts）。有图片、UVTT、FVTT 底图的 = 那张图的尺寸，不在这里
+    const space = new Map<string, MapSpace>()
     for (const m of plan.maps) {
-      if (m.fvtt || levelsFor(m).some(planLevelHasBase)) continue // 有底图（图片 / UVTT / 瓦片 / 视频 / 地理栅格）的地图，空间框架由底图定，数据不能反过来改它
-      const data = plan.puts.flatMap((x) => (x.as === 'data' && isKey(x.map) && x.map.key === m.key ? [x.source] : []))
-      if (data.length) canvas.set(m.key, await dataCanvas(svc, a, data))
+      if (m.fvtt || levelsFor(m).some((l) => l.base || l.uvtt || l.native)) continue
+      const s = await spaceOf(svc, a, levelsFor(m), plan.puts.flatMap((x) => (x.as === 'data' && isKey(x.map) && x.map.key === m.key ? [x.source] : [])))
+      if (s) space.set(m.key, s)
     }
     // ── 写 ──
     const before = d.snapshot()
@@ -334,18 +352,18 @@ export function useMapImport(d: Deps) {
           rest = mine.filter((x) => !x.uvtt)
         } else {
           const [head, ...more] = mine
-          const c = canvas.get(m.key)
-          // 瓦片底图层：场景大小 = 各层瓦片范围里最大的（几层各自的配准都从场景左上角算起）
-          const tf = new Map(mine.flatMap((l) => { const f = tileLevelFrame(a, l); return f ? [[l.key, f] as const] : [] }))
+          const sp = space.get(m.key)
+          // 地理栅格（GeoTIFF 等）：场景 = 原图像素，各层各自的配准
+          const tf = new Map(sp ? [] : mine.flatMap((l) => { const f = tileLevelFrame(a, l); return f ? [[l.key, f] as const] : [] }))
           // 视频底图：场景大小 = 视频的画面尺寸（读元数据，不播放；读不出来就用默认大小，原件照样保留）
           const vs = new Map<string, { width: number; height: number }>()
           for (const l of mine) { const v = l.base ? null : await videoOf(l); if (v) vs.set(l.key, v) }
           const sizes = [...[...tf.values()].map((f) => ({ width: f.width, height: f.height })), ...vs.values()]
           const tileSize = sizes.length && !head?.base ? { width: Math.max(...sizes.map((f) => f.width)), height: Math.max(...sizes.map((f) => f.height)) } : null
-          id = await d.create({ quiet: true, name: m.name, parent: target.parent, atlas: target.atlas, folder: target.folder, image: head?.base ? imageOf(head.base) : null, ...(c ? { size: c.size } : tileSize ? { size: tileSize } : {}) })
+          id = await d.create({ quiet: true, name: m.name, parent: target.parent, atlas: target.atlas, folder: target.folder, image: head?.base ? imageOf(head.base) : null, ...(sp ? { size: { width: sp.width, height: sp.height } } : tileSize ? { size: tileSize } : {}) })
           const lv = levelsOf(d.byId.value.get(id)!)[0]!
           if (head?.georef) await d.setLevelGeoref(id, lv._id, head.georef)
-          else if (c) await d.setLevelGeoref(id, lv._id, c.georef)
+          else if (sp?.georef) await d.setLevelGeoref(id, lv._id, sp.georef)
           else if (head && tf.get(head.key)?.georef) await d.setLevelGeoref(id, lv._id, tf.get(head.key)!.georef!)
           tileFrames = tf
           if (head) { res.levels[head.key] = lv._id; if (head.name.trim()) await d.renameLevel(id, lv._id, head.name.trim()) }
@@ -357,8 +375,8 @@ export function useMapImport(d: Deps) {
           const lv = await d.addLevel(id, l.base ? imageOf(l.base) : null)
           if (l.name.trim()) await d.renameLevel(id, lv, l.name.trim())
           if (l.georef) await d.setLevelGeoref(id, lv, l.georef)
+          else if (!l.base && space.get(m.key)?.georef) await d.setLevelGeoref(id, lv, space.get(m.key)!.georef!) // 几层楼共用同一个地图空间
           else if (!l.base && tileFrames.get(l.key)?.georef) await d.setLevelGeoref(id, lv, tileFrames.get(l.key)!.georef!)
-          else if (!planLevelHasBase(l) && canvas.get(m.key)) await d.setLevelGeoref(id, lv, canvas.get(m.key)!.georef) // 没有底图的几层楼共用同一个数据画布
           res.levels[l.key] = lv
         }
         // 加层会切到新加的那层：导入完停在第一层
@@ -387,10 +405,19 @@ export function useMapImport(d: Deps) {
         else {
           // 瓦片 / 栅格底图放进已有的层：这一层还没有位置依据（没配准、也没有图片底图）时，按这份底图自己的头补上，不然画布找不到它的位置
           const lv = levelsOf(d.byId.value.get(put.map.id)!).find((x) => x._id === put.level.id)
-          const tf = tileLevelFrame(a, { bases: [put.source] })
+          const sc = d.byId.value.get(put.map.id)!, at = { bases: [put.item === undefined ? put.source : `${put.source}#${put.item}`] }
+          const range = unionRange(tileRangesOf(a, at).map((r) => r.bounds))
+          const tf = range && sc.width && sc.height ? spaceOfRange(range, { size: { width: sc.width, height: sc.height } }) : tileLevelFrame(a, at)
           if (lv && tf?.georef && !readGeoref(pluginFlags(lv).georef) && !backgroundOf(lv)) await d.setLevelGeoref(put.map.id, put.level.id, tf.georef)
         }
         res.first ??= put.map.id
+      }
+      // 只贴过一份没写范围的链接底图、图上还什么都没摆：第一份带经纬度的数据进来时按它定空间，和两样一起导入的结果一样
+      for (const scene of new Set(plan.puts.flatMap((x) => (x.as === 'data' && !isKey(x.map) ? [x.map.id] : [])))) {
+        const sc = d.byId.value.get(scene), open = sc ? levelsOf(sc).filter((l) => readGeoref(pluginFlags(l).georef)?.source === OPEN_SPACE) : []
+        if (!sc?.width || !sc.height || !open.length || !untouched(d.snapshot(), sc)) continue
+        const s = await spaceOf(svc, a, [], plan.puts.flatMap((x) => (x.as === 'data' && !isKey(x.map) && x.map.id === scene ? [x.source] : [])), { width: sc.width, height: sc.height })
+        if (s?.georef?.crs) for (const l of open) await d.setLevelGeoref(scene, l._id, s.georef)
       }
       // 图片放到已有层级上当玩家版 / 新版本（B1-1）：只写那一层的玩家版字段 / 版本清单，图已在图片表里
       for (const put of plan.puts) if (put.as === 'extra') {
@@ -412,7 +439,7 @@ export function useMapImport(d: Deps) {
         res.first ??= id
       }
       // 来源记录：每条来源的用途 = 它被分配到的地方；工程的依赖跟着工程的数据用途走；一处都没分配 = 不写
-      const uses = sourceUses(a, plan, { map: mapId, level: levelId, fvttMap: (k) => res.maps[k]!, baseItem })
+      const uses = sourceUses(a, plan, { map: mapId, level: levelId, fvttMap: (k) => res.maps[k]!, baseItem, basesOf })
       // 随附资源：交给某份来源的文件进它的原件表和依赖；资源自己没有别的去处就不单独成来源（不写存档）
       const placed = a.docs.filter((x) => uses.has(x.id)).map((x) => ({ ...withResources(a, plan, x), uses: uses.get(x.id)! }))
       // 写之前核对：每个地图用途都指着真实存在的图和层级（临时编号不落存档）；进笔记库的用途不挂图
@@ -453,6 +480,22 @@ export function useMapImport(d: Deps) {
     await placeAnalyzedImage(a, file.name, t)
   }
 
+  /** 补上的 SVG 底图自己标了地点：一起放进左栏；已有的附属资料说的就是这一批（先导了资料、后补图）时只补画面，不再列第二份。 */
+  async function ownPlaces(a: ImportAnalysis, source: string, scene: string): Promise<boolean> {
+    const hint = a.hints?.[source] as { places?: SvgHintPlace[]; size?: { width: number; height: number } } | undefined
+    if (!a.loaded[source]?.items.some((i) => i.what === 'thing' && i.count) || !hint?.places) return false
+    const figures = svgFigures(hint.places)
+    for (const l of d.recordsOn(scene)) {
+      const frame = (l.root as { frame?: { width: number; height: number } | null } | undefined)?.frame ?? null
+      for (const it of l.items.filter((i) => i.detail.coords === 'pixel')) {
+        const objs = (await d.svc()!.withItem(l, it.key)).objects.get(it.key) ?? []
+        const rows = objs.map((o) => { const v = o.value as { properties: Record<string, unknown>; geometry: { coordinates: [number, number] } | null }; return { id: o.id, names: [String(v.properties._label ?? '')], ...(v.geometry ? { at: v.geometry.coordinates } : {}), value: v.properties } })
+        if (figures.some((b) => matchRecords(b.figures, scaleRows(rows, frame, hint.size ?? null)).ok)) return false
+      }
+    }
+    return true
+  }
+
   /** 已经分析好的图片落到目标层（换文件窗先分析、给用户看尺寸，确认后走这里；失败 = 这一批新存的原件清掉）。 */
   async function placeAnalyzedImage(a: ImportAnalysis, fileName: string, t: PlaceFileTarget): Promise<void> {
     const img = imagesOf(a)[0]
@@ -477,7 +520,7 @@ export function useMapImport(d: Deps) {
       return
     }
     const plan: ImportPlan = t.as === 'base'
-      ? { atlases: [], maps: [], levels: [], puts: [{ source: img.source, as: 'base', map: { id: t.scene }, level: { id: t.level! } }] }
+      ? { atlases: [], maps: [], levels: [], puts: [{ source: img.source, as: 'base', map: { id: t.scene }, level: { id: t.level! } }, ...(await ownPlaces(a, img.source, t.scene) ? [{ source: img.source, as: 'data' as const, map: { id: t.scene }, level: { id: t.level! } }] : [])] }
       : { atlases: [], maps: [], levels: [{ key: 'L1', map: { id: t.scene }, name: img.name, base: img.source }], puts: [] }
     await placePlan(a, plan, { open: false })
   }
@@ -495,33 +538,71 @@ const extentOf = (it: { detail: Record<string, unknown> }): Extent | null => {
   return e ?? null
 }
 
+/** 这张图上还没摆过任何带位置的东西（队伍、手绘、数据、图钉、图块、墙……）。 */
+function untouched(raw: unknown, sc: SceneData): boolean {
+  const { block } = mapBlockOf(raw), on = (list: readonly unknown[]): boolean => list.some((x) => (x as { scene?: unknown }).scene === sc._id)
+  const some = (k: string): boolean => { const x = (sc as unknown as Record<string, unknown>)[k]; return Array.isArray(x) && x.length > 0 }
+  return !on(block.positions) && !on(block.layers) && !readSources(raw).sources.some((s) => on(s.uses.filter((u) => u.as === 'data')))
+    && !['notes', 'tiles', 'walls', 'drawings', 'regions', 'templates', 'lights', 'sounds', 'tokens'].some(some)
+}
 /**
- * 只有数据时的空白画布：按数据范围定场景大小和楼层配准（画布像素 ↔ 数据坐标，仿射、无旋转）。
- * 范围优先用读取器报的（GDAL 的图层外框；工程图层看它指向的依赖文件）；读取器报不出范围的子层才读这一层的对象算外框。
+ * 没有图片底图的地图，空间怎么定（规划 §3「地图空间」）：
+ *   作者写了图幅 → 按图幅；用经纬度的 → EPSG:3857，范围先看作者写明的，没有就用地点的范围四周留一圈，再没有用底图写的；
+ *   平面坐标的数据（没有底图）→ 按数据范围铺满画布（仿射、无旋转）。地理栅格、视频不在这里定（返回 null）。
  */
-async function dataCanvas(svc: MapContentService, a: ImportAnalysis, data: readonly string[]): Promise<{ size: { width: number; height: number }; georef: Georef } | null> {
+async function spaceOf(svc: MapContentService, a: ImportAnalysis, levels: readonly PlanLevel[], data: readonly string[], size?: { width: number; height: number }): Promise<MapSpace | null> {
+  const ranges = levels.flatMap((l) => tileRangesOf(a, l).map((r) => r.bounds)), based = levels.some((l) => l.bases?.length)
+  if (based && !ranges.length) return null
+  const roots = [...data, ...levels.flatMap((l) => (l.bases ?? []).map(baseSource))].map((id) => a.loaded[id]?.root as { frame?: { width?: unknown; height?: unknown } | null; range?: unknown } | undefined)
+  const frame = roots.map((r) => r?.frame).find((f): f is { width: number; height: number } => !!f && Number(f.width) > 0 && Number(f.height) > 0)
+  if (frame && !based) return spaceOfFrame(frame)
+  const stated = roots.map((r) => r?.range).find((r): r is LngLatRange => Array.isArray(r) && r.length === 4 && r.every((n) => typeof n === 'number'))
+  if (stated && mercatorFits(stated)) return spaceOfRange(stated, { ...(size ? { size } : {}) })
+  const u = data.length ? await dataBoxes(svc, a, data) : null
+  if (u) {
+    const c = u.geographic ? crsConverter(u.crs) : null
+    const pts = c?.kind === 'projected' ? [c.fromCrs(u.box[0], u.box[1]), c.fromCrs(u.box[2], u.box[3])] : null
+    const box: LngLatRange | null = !c ? null : pts ? [pts[0]![0]!, pts[0]![1]!, pts[1]![0]!, pts[1]![1]!] : c.kind === 'degrees' ? u.box : null
+    if (box && mercatorFits(box)) { const s = spaceOfRange(box, { margin: true, ...(size ? { size } : {}) }); if (s) return s }
+  }
+  if (ranges.length) {
+    const s = spaceOfRange(unionRange(ranges)!), pics = levels.flatMap((l) => (l.bases ?? []).map((k) => baseItemOf(k, a.loaded[baseSource(k)]?.items)))
+    return s?.georef && pics.every((it) => (it?.detail.service as { open?: true } | undefined)?.open) ? { ...s, georef: { ...s.georef, source: OPEN_SPACE } } : s
+  }
+  if (!u) return null
+  const w = u.box[2] - u.box[0] || 1, h = u.box[3] - u.box[1] || 1
+  const width = CANVAS, height = Math.max(1, Math.round(CANVAS * (h / w)))
+  return { width, height, georef: { kind: 'affine', a: w / width, b: 0, c: u.box[0], d: 0, e: -h / height, f: u.box[3], source: SPACE_SOURCE, ...(u.crs ? { crs: u.crs } : {}) } }
+}
+/**
+ * 几份数据合起来的范围。优先用读取器报的（GDAL 的图层外框；工程图层看它指向的依赖文件）；报不出的才读这一层的对象算外框。
+ * geographic = 每一份都写明（或按格式规范）是地球坐标；有一份是平面坐标就不算。
+ */
+async function dataBoxes(svc: MapContentService, a: ImportAnalysis, data: readonly string[]): Promise<{ box: Extent; crs?: string; geographic: boolean } | null> {
   const boxes: DataBox[] = []
   const want = new Set(data)
+  let geographic = true
   for (const d of a.docs) if (d.parent && want.has(d.parent)) want.add(d.id)
   for (const id of want) {
     const l = a.loaded[id]
     if (!l) continue
+    const earth = readerSpec(a.docs.find((d) => d.id === id)?.reader ?? 'none').frame === 'earth'
     for (const it of l.items) {
       if (it.what !== 'thing' || it.detail.target) continue // 工程图层：范围在它指向的依赖文件里（依赖也在 want 里）
-      const crs = crsOf(it)
+      const crs = crsOf(it) ?? (typeof it.detail.frame === 'string' ? it.detail.frame : undefined)
       const e = extentOf(it)
-      if (e) { boxes.push({ box: e, ...(crs ? { crs } : {}), name: it.name }); continue }
-      if (Array.isArray(it.detail.geometryFields)) continue // GDAL 报了结构但没有范围 = 没有几何
-      const b = boundsOf((await svc.withItem(l, it.key)).objects.get(it.key)!.map((o) => (o.value as { type?: string; geometry?: Feature['geometry'] })).filter((v) => v?.type === 'Feature').map((v) => ({ geometry: v.geometry ?? null })) as never)
-      if (b) boxes.push({ box: [b.minX, b.minY, b.maxX, b.maxY], ...(crs ? { crs } : {}), name: it.name })
+      let box: Extent | null = e
+      if (!e) {
+        if (Array.isArray(it.detail.geometryFields)) continue // 报了结构但没有范围 = 没有几何
+        const b = boundsOf((await svc.withItem(l, it.key)).objects.get(it.key)!.map((o) => (o.value as { type?: string; geometry?: Feature['geometry'] })).filter((v) => v?.type === 'Feature').map((v) => ({ geometry: v.geometry ?? null })) as never)
+        box = b ? [b.minX, b.minY, b.maxX, b.maxY] : null
+      }
+      if (!box) continue
+      if (!earth && !crs) geographic = false
+      boxes.push({ box, ...(crs ? { crs } : {}), name: it.name })
     }
   }
   // 几份数据坐标系不同：先统一成经纬度再并（data-canvas.ts），不直接合并米和度
   const u = unionDataBoxes(boxes)
-  if (!u) return null
-  const crs = u.crs
-  const b = { minX: u.box[0], minY: u.box[1], maxX: u.box[2], maxY: u.box[3] }
-  const w = b.maxX - b.minX || 1, h = b.maxY - b.minY || 1
-  const width = CANVAS, height = Math.max(1, Math.round(CANVAS * (h / w)))
-  return { size: { width, height }, georef: { kind: 'affine', a: w / width, b: 0, c: b.minX, d: 0, e: -h / height, f: b.maxY, source: 'data-extent', ...(crs ? { crs } : {}) } }
+  return u ? { box: u.box, ...(u.crs ? { crs: u.crs } : {}), geographic } : null
 }

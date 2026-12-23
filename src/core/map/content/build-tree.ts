@@ -81,6 +81,7 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
     return { key: k }
   }
   /** 一层数据或底图放到一张图上。 */
+  const wants = new Map((input.missing ?? []).map((x) => [endKey(x.end), x.name]))
   const place = (node: RelNode, map: Ref, level: Ref | null = null, at?: Georef): void => {
     attached.add(endKey(node.end))
     if (node.seed?.level) {
@@ -90,7 +91,7 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
     }
     // 同一份来源的同一部分落在同一处 = 记一次
     const part = node.seed?.part
-    if (!plan.puts.some((p) => p.as === 'data' && p.source === node.end.source && p.part === part && refKey(p.map) === refKey(map))) plan.puts.push({ source: node.end.source, as: 'data', map, level, ...(part ? { part } : {}), ...(at ? { place: at } : {}) })
+    if (!plan.puts.some((p) => p.as === 'data' && p.source === node.end.source && p.part === part && refKey(p.map) === refKey(map))) plan.puts.push({ source: node.end.source, as: 'data', map, level, ...(part ? { part } : {}), ...(at ? { place: at } : {}), ...(node.seed?.hide?.length ? { hide: [...node.seed.hide] } : {}) })
   }
   for (const node of nodes.filter((x) => x.role === 'map')) {
     const main = node.mainOf && node.seed?.player ? existing(node.mainOf) : null
@@ -100,7 +101,7 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
     const shared = mine.map((l) => baseOwner.get(endKey(l.end))).find(Boolean)
     const home = toOf(node.end, 'folder').map((e) => folders.get(endKey(e))).find(Boolean)
     const folder = folderRef(home)
-    const ref = shared ?? newMap(node.name, { atlas: atlasOf(home), ...(folder ? { folder } : {}), ...node.seed?.map })
+    const ref = shared ?? newMap(node.name, { atlas: atlasOf(home), ...(folder ? { folder } : {}), ...(wants.has(endKey(node.end)) ? { missing: wants.get(endKey(node.end))! } : {}), ...node.seed?.map })
     mapOf.set(endKey(node.end), ref)
     for (const l of mine) if (!baseOwner.has(endKey(l.end))) { baseOwner.set(endKey(l.end), ref); place(l, ref) }
   }
@@ -127,7 +128,7 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
   const rest = layers.filter((x) => !attached.has(endKey(x.end)))
   const group = new Map<string, string>(rest.map((x) => [endKey(x.end), endKey(x.end)]))
   const head = (k: string): string => { let c = k; while (group.get(c) !== c) c = group.get(c)!; return c }
-  for (const r of sure) if ((r.kind === 'base' || r.kind === 'data') && group.has(endKey(r.from)) && group.has(endKey(r.to))) group.set(head(endKey(r.from)), head(endKey(r.to)))
+  for (const r of sure) if ((r.kind === 'base' || r.kind === 'data' || r.kind === 'backup') && group.has(endKey(r.from)) && group.has(endKey(r.to))) group.set(head(endKey(r.from)), head(endKey(r.to)))
   const groups = new Map<string, RelNode[]>()
   for (const x of rest) groups.set(head(endKey(x.end)), [...(groups.get(head(endKey(x.end))) ?? []), x])
   const rank = (g: readonly RelNode[]): number => Math.min(...g.map((x) => x.order ?? 9))
@@ -140,7 +141,8 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
     if (bases.length) {
       const all = bases.map((x) => x.seed!.level!), first = all.find((l) => l.base)?.base
       const rest = [...all.flatMap((l) => (l.base && l.base !== first ? [l.base] : [])), ...all.flatMap((l) => l.bases ?? [])]
-      plan.levels.push({ key: key('level'), map, name: bases[0]!.name, ...(first ? { base: first } : {}), ...(rest.length ? { bases: rest } : {}), ...(shared ? { georef: shared } : {}) })
+      const backups = sure.filter((r) => r.kind === 'backup' && own.has(endKey(r.from)) && own.has(endKey(r.to))).flatMap((r) => { const at = (e: RelEnd): string | undefined => bases.find((x) => endKey(x.end) === endKey(e))?.seed?.level?.bases?.[0]; const from = at(r.from), to = at(r.to); return from && to ? [{ base: from, of: to }] : [] })
+      plan.levels.push({ key: key('level'), map, name: bases[0]!.name, ...(first ? { base: first } : {}), ...(rest.length ? { bases: rest } : {}), ...(backups.length ? { backups } : {}), ...(shared ? { georef: shared } : {}) })
       for (const x of bases) attached.add(endKey(x.end))
     }
     for (const x of g) if (!x.seed?.level) {
@@ -148,6 +150,8 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
       place(x, map, level, mine && shared && !sameGeoref(mine, shared) ? mine : undefined)
     }
   }
+  // 附属资料随它说的那份地图文件一起存（对得上的内容挂在同一个对象上）
+  for (const r of sure) if (r.kind === 'depends') { const at = (plan.attach ??= []).find((x) => x.to === r.to.source); if (at) at.resources.push(r.from.source); else plan.attach.push({ to: r.to.source, resources: [r.from.source] }) }
   // 组里有人写明属于某张图：整组跟过去
   const open: RelNode[][] = []
   for (const g of ordered) {

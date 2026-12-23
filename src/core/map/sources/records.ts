@@ -20,7 +20,11 @@ export interface SourceDoc extends SourceRecord {
   parent?: string
   /** 对原对象的修改：键 = editKey(子层, 原编号)。 */
   edits?: Record<string, Doc>
+  /** 换文件以后没接上的对象：键 = editKey(子层, 没接上的编号)。是不是没接上只看在不在这张表里，不看编号怎么写。 */
+  lost?: Record<string, LostObject>
 }
+/** 没接上的对象原来是什么：名字、种类、位置（那份数据自己的坐标）。 */
+export interface LostObject { name: string; type?: string; at?: [number, number] }
 
 /** 删掉原对象的标记（底本 / 原件里还在，可还原）。 */
 export const DELETED = '$deleted'
@@ -50,6 +54,7 @@ const sourceSchema = z.looseObject({
   files: z.array(fileSchema),
   parent: z.string().optional(),
   edits: z.record(z.string(), z.looseObject({})).optional(),
+  lost: z.record(z.string(), z.looseObject({ name: z.string() })).optional(),
 })
 
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -96,6 +101,11 @@ export const sourcesOn = (sources: readonly SourceDoc[], scene: string, level: s
 /** 一个用途的键（同一来源在同一张图上既当底图又当数据 = 两个用途）。 */
 export const useKeyOf = (u: SourceUse): string => `${u.as}:${u.scene ?? ''}:${u.level ?? ''}`
 export const useOf = (s: SourceDoc, useKey: string): SourceUse | undefined => s.uses.find((u) => useKeyOf(u) === useKey)
+/** 来源换了编号：底图子层里「是谁的备用」跟着换（对照里没有的不动）。 */
+export function remapBackup(u: SourceUse, to: (id: string) => string | undefined): SourceUse {
+  if (!u.view || !Object.values(u.view).some((v) => v.backupOf && to(v.backupOf.source))) return u
+  return { ...u, view: Object.fromEntries(Object.entries(u.view).map(([k, v]) => [k, v.backupOf && to(v.backupOf.source) ? { ...v, backupOf: { ...v.backupOf, source: to(v.backupOf.source)! } } : v])) }
+}
 /** 一个子层在某个用途（某张图）上的设置：这张图自己的 → 来源级的（更早写的，当默认）→ 空。 */
 export function settingOf(s: SourceDoc, item: string, useKey?: string): LayerSetting {
   const own = useKey ? useOf(s, useKey)?.view?.[item] : undefined

@@ -10,9 +10,18 @@ export function guessNameColumn(fields: readonly string[]): string | null {
   }
   return null
 }
-/** 目录项 detail 里的写法；猜不中 = 空。nested = 展平后的列名 → 原来的层层键名（只有嵌套字段才有）。 */
-export function guessedNaming(fields: readonly string[], nested: ReadonlyMap<string, readonly string[]> = new Map()): { naming?: { field: string; by: 'reader'; path?: string[] } } {
-  const field = guessNameColumn(fields)
+const URL_LIKE = /^(https?:)?\/\/\S/i
+/** 乱码式的编号（UUID、长串十六进制）：不是给人看的名字。 */
+const CODE_LIKE = /^(\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?|[0-9a-f]{16,}|\d+)$/i
+/**
+ * 目录项 detail 里的写法；猜不中 = 空。nested = 展平后的列名 → 原来的层层键名（只有嵌套字段才有）。
+ * rows 给了 = 再看一眼内容（QGIS 的猜法只看列名，这两条是本插件加的）：一整列全是网址的不当名字列；猜不出来时，全是文字、大多不重复的 id 列就是名字（真地名也会重名，不要求一个都不重）。
+ */
+export function guessedNaming(fields: readonly string[], nested: ReadonlyMap<string, readonly string[]> = new Map(), rows?: readonly unknown[]): { naming?: { field: string; by: 'reader'; path?: string[] } } {
+  const valuesOf = (field: string): unknown[] => (rows ?? []).map((r) => withNestedName({ field, path: nested.get(field) }, (r && typeof r === 'object' ? r : {}) as Record<string, unknown>)[field]).filter((v) => v !== undefined && v !== null && v !== '')
+  const links = (field: string): boolean => { const v = valuesOf(field); return v.length > 0 && v.every((x) => typeof x === 'string' && URL_LIKE.test(x.trim())) }
+  const readable = (field: string): boolean => { const v = valuesOf(field); return v.length === (rows?.length ?? -1) && v.length > 0 && v.every((x) => typeof x === 'string' && !CODE_LIKE.test(x.trim()) && !URL_LIKE.test(x.trim())) && new Set(v).size > v.length / 2 }
+  const field = guessNameColumn(rows ? fields.filter((f) => !links(f)) : fields) ?? (rows ? fields.find((f) => f.toLowerCase() === 'id' && readable(f)) : undefined)
   if (!field) return {}
   const path = nested.get(field)
   return { naming: { field, by: 'reader', ...(path ? { path: [...path] } : {}) } }

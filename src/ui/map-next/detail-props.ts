@@ -7,13 +7,15 @@ export const FIRST = ['category', 'type', 'description', 'summary']
 export const LONG = 120
 export interface DetailProp { key: string; text: string; short: string; long: boolean }
 
+/** 插件自己记的（显示名、属于哪几个图形、作者外观的档位）：不是作者的属性。 */
+const INNER = /^_(label|parts|drawnName|iconUrl|style|text)$/
 const isEmpty = (v: unknown): boolean => v === null || v === undefined || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0)
 const isNested = (v: unknown): boolean => (!!v && typeof v === 'object' && !Array.isArray(v)) || (Array.isArray(v) && v.some((x) => !!x && typeof x === 'object'))
 const show = (v: unknown): string => (Array.isArray(v) ? v.map(String).join('、') : String(v))
 
 export function detailProps(layer: Pick<MapLayer, 'fields'>, feature: Pick<MapFeature, 'properties' | 'authorNote'>): DetailProp[] {
   const skip = new Set([...RESERVED, ...[layer.fields.name, layer.fields.category].filter((x): x is string => !!x)])
-  const rows = Object.entries(feature.properties).filter(([k, v]) => !skip.has(k) && !k.startsWith('-=') && !isEmpty(v) && !isNested(v))
+  const rows = Object.entries(feature.properties).filter(([k, v]) => !skip.has(k) && !k.startsWith('-=') && !INNER.test(k) && !isEmpty(v) && !isNested(v))
   if (!isEmpty(feature.authorNote) && !isNested(feature.authorNote)) rows.push(['note', feature.authorNote])
   rows.sort((a, b) => { const ia = FIRST.indexOf(a[0]), ib = FIRST.indexOf(b[0]); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) })
   return rows.map(([key, v]) => { const text = show(v); return { key, text, short: text.length > LONG ? `${text.slice(0, LONG)}…` : text, long: text.length > LONG } })

@@ -6,6 +6,7 @@
 import type { Geometry } from 'geojson'
 import type { LevelPicture } from '../scene-frame'
 import { usesShowItem } from './source-split'
+import { sameFile } from '../sources/readers/fandom'
 import { DOC_GEOMETRY } from './doc-geometry'
 import { withNestedName } from '../sources/readers/name-column'
 import { declaredGeometry, homeOf } from './home'
@@ -103,10 +104,18 @@ function iconInfoOf(s: SourceDoc, item: CatalogItem, root?: unknown): IconSource
   return {
     dir: s.entry.split('/').slice(0, -1).join('/'),
     files: s.files.map((f) => ({ path: f.path, asset: f.asset })),
-    ...(kmz ? { pack: kmz, ...(typeof d.iconPackDir === 'string' ? { packDir: d.iconPackDir } : {}), ...(packNames ? { packNames } : {}) } : {}), ...(styles ? { styles } : {}), ...(inline ? { inline } : {}), ...(path?.length ? { path } : {}),
+    ...(kmz ? { pack: kmz, ...(typeof d.iconPackDir === 'string' ? { packDir: d.iconPackDir } : {}), ...(packNames ? { packNames } : {}) } : {}), ...(styles ? { styles } : {}), ...(inline ? { inline } : {}), ...(path?.length ? { path } : {}), ...(d.iconPlate === true ? { plate: true as const } : {}),
   }
 }
 
+/** 作者写的分类表（读取器放在 detail.category：哪一列是分类、每一类的名字、颜色、图标文件或图钉上的字）。图标文件跟着来源一起存了才用，没有就用颜色。 */
+function authorCategories(s: SourceDoc, item: CatalogItem): { field: string; list: NonNullable<MapLayer['style']['categories']>; icons: Record<string, unknown> } | null {
+  const c = item.detail.category
+  if (!isObject(c) || typeof c.field !== 'string' || !Array.isArray(c.list)) return null
+  const rows = c.list.filter(isObject), icons: Record<string, unknown> = {}
+  for (const r of rows) if (typeof r.icon === 'string' && r.icon) { const f = s.files.find((x) => sameFile(x.name, r.icon as string)); if (f) icons[String(r.id)] = { src: f.asset, name: String(r.name ?? '') } }
+  return { field: c.field, icons, list: rows.map((r, i) => ({ id: String(r.id), name: String(r.name ?? r.id), color: typeof r.color === 'string' ? r.color : '', order: typeof r.order === 'number' ? r.order : i, ...(typeof r.symbol === 'string' && r.symbol ? { symbol: r.symbol, ...(typeof r.symbolColor === 'string' ? { symbolColor: r.symbolColor } : {}) } : {}) })) }
+}
 /** 作者 / 读取器写明的设定（不含用户改的）：名称列、图标写法。 */
 function authorOf(item: CatalogItem): LayerMeta['author'] | null {
   const n = isObject(item.detail.naming) ? item.detail.naming : null
@@ -129,14 +138,15 @@ function pointOf(v: unknown, fields: unknown): Geometry | null {
 export interface SceneFacts { width: number; height: number; origin?: { x: number; y: number }; picture?: LevelPicture }
 
 /** 作者原图像素 → 画布：原图就是参照底图，左上角就是 (0, 0)，只要长宽等比、没有旋转镜像就能换（留边、偏移都不影响）。换不了 = 不画，写明原因。 */
-export function pixelScale(frame: { width: number; height: number }, scene: SceneFacts | null): { k: number; dx: number; dy: number } | { problem: string } {
+export function pixelScale(frame: { width: number; height: number }, scene: SceneFacts | null, fill = false): { k: number; ky?: number; dx: number; dy: number } | { problem: string } {
   if (!scene) return { problem: '找不到这张图的场景尺寸，没法把作者原图像素换算到场景上，区块没画（原件还在）' }
   const p = scene.picture ?? { x: 0, y: 0, width: scene.width, height: scene.height, rotation: 0, mirrorX: false, mirrorY: false }
   const kx = p.width / frame.width, ky = p.height / frame.height
   if (!Number.isFinite(kx) || !Number.isFinite(ky) || kx <= 0 || ky <= 0) return { problem: '场景或原图的尺寸不对，区块没画（原件还在）' }
-  if (Math.abs(kx - ky) / kx > 0.002) return { problem: `场景（${p.width}×${p.height}）和作者原图（${frame.width}×${frame.height}）不是等比例，区块没画（原件还在）` }
+  // 作者写的是图幅（不是像素尺寸）：图幅铺满底图，横竖各算各的
+  if (Math.abs(kx - ky) / kx > 0.002 && !fill) return { problem: `场景（${p.width}×${p.height}）和作者原图（${frame.width}×${frame.height}）不是等比例，区块没画（原件还在）` }
   if (p.rotation || p.mirrorX || p.mirrorY) return { problem: '底图在层级上转过或镜像过，作者坐标对不上，没画（原件还在）' }
-  return { k: kx, dx: p.x, dy: p.y }
+  return { k: kx, ...(fill && ky !== kx ? { ky } : {}), dx: p.x, dy: p.y }
 }
 /** 官方画布坐标（图钉、绘图…）→ 画布：减去参照底图左上角。原件自己带着那个场景的原点就用它的（用户之后重新校准网格不影响原件坐标）。 */
 const sceneOrigin = (own: unknown, scene: SceneFacts | null): { k: number; dx: number; dy: number } | { problem: string } => {
@@ -145,9 +155,9 @@ const sceneOrigin = (own: unknown, scene: SceneFacts | null): { k: number; dx: n
 }
 
 /** 几何整体乘一个比例再平移（作者原图像素 / 官方画布坐标 → 场景像素）。 */
-function placed(g: Geometry | null, k: number, dx = 0, dy = 0): Geometry | null {
-  if (!g || (k === 1 && !dx && !dy)) return g
-  const walk = (c: unknown): unknown => (Array.isArray(c) ? (typeof c[0] === 'number' ? [c[0] * k + dx, (c[1] as number) * k + dy, ...c.slice(2)] : c.map(walk)) : c)
+function placed(g: Geometry | null, k: number, dx = 0, dy = 0, ky = k): Geometry | null {
+  if (!g || (k === 1 && ky === 1 && !dx && !dy)) return g
+  const walk = (c: unknown): unknown => (Array.isArray(c) ? (typeof c[0] === 'number' ? [c[0] * k + dx, (c[1] as number) * ky + dy, ...c.slice(2)] : c.map(walk)) : c)
   return 'coordinates' in g ? { ...g, coordinates: walk(g.coordinates) } as Geometry : g
 }
 function featureOf(o: SourceObject, item?: CatalogItem, tc?: TableCoords | null): { geometry: Geometry | null; properties: Doc } {
@@ -211,9 +221,10 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       const frame = isObject(item.detail.pixelFrame) && typeof item.detail.pixelFrame.width === 'number' && typeof item.detail.pixelFrame.height === 'number' ? { width: item.detail.pixelFrame.width, height: item.detail.pixelFrame.height } : null
       const sceneNow = sceneOf(use.scene)
       const official = item.detail.coords === 'pixel' && (Array.isArray(item.detail.pointFields) || typeof item.detail.geometryFrom === 'string')
-      const proof: { k: number; dx?: number; dy?: number } | { problem: string } = frame ? pixelScale(frame, sceneNow) : official ? sceneOrigin(item.detail.origin, sceneNow) : { k: 1 }
+      const proof: { k: number; ky?: number; dx?: number; dy?: number } | { problem: string } = frame ? pixelScale(frame, sceneNow, item.detail.frameFill === true) : official ? sceneOrigin(item.detail.origin, sceneNow) : { k: 1 }
       const k = 'k' in proof ? proof.k : 1
       const dx = 'dx' in proof ? proof.dx ?? 0 : 0, dy = 'dy' in proof ? proof.dy ?? 0 : 0
+      const ky = 'ky' in proof ? proof.ky ?? k : k
       const drawProblems = 'problem' in proof ? [proof.problem] : []
       const tc = tableCoordsOf(set)
       let coordRows = 0, coordOk = 0
@@ -230,16 +241,19 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         // 作者没给名字、写了对应正文的哪一节：用那一节的标题（资料库卸了、查不到 = 没有名字，不拿编号充数）
         if (item.kind === 'mapRegions' && !f.properties.name) { const title = titleOf(s, f.properties.libRef); if (title) f = { ...f, properties: { ...f.properties, name: title } } }
         // 原件坐标先换算成场景像素，再叠用户的修改：修改记的就是用户在地图上看到 / 拖出来的场景像素，读和写不再各换算一遍（1 倍 2 倍 4 倍的图都不会被重复缩放）
-        f = { geometry: drawProblems.length ? null : placed(f.geometry, k, dx, dy), properties: f.properties }
+        f = { geometry: drawProblems.length ? null : placed(f.geometry, k, dx, dy, ky), properties: f.properties }
         f = { ...f, properties: withNestedName(item.detail.naming, f.properties) }
         // 作者自己的 note 字段是普通文字，插件的笔记挂接只认用户修改里的 note：两样分开放，不把作者的说明当笔记编号
         const authorNote = f.properties.note
         if (authorNote !== undefined) { const { note: _note, ...rest } = f.properties; f = { ...f, properties: rest } }
         if (e) { const c = clone(f) as unknown as Doc; mergeDiff(c, e); f = c as unknown as typeof f }
+        // 0.6.93 挂笔记时把作者的说明也当编号写了进去：读到就去掉，不显示成「笔记不存在」
+        const held = f.properties.note
+        if (typeof authorNote === 'string' && Array.isArray(held) && held.includes(authorNote)) f = { ...f, properties: { ...f.properties, note: held.filter((x) => x !== authorNote) } }
         if (f.geometry) geo = true
         const lv = typeof item.detail.levelField === 'string' && isObject(o.value) && Array.isArray(o.value[item.detail.levelField]) ? (o.value[item.detail.levelField] as unknown[]).filter((x): x is string => typeof x === 'string') : []
         const gm = typeof item.detail.hiddenField === 'string' && isObject(o.value) && o.value[item.detail.hiddenField] === true
-        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), ...(gm ? { gm: true as const } : {}), properties: f.properties, ...(authorNote !== undefined ? { authorNote } : {}), ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
+        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), ...(gm ? { gm: true as const } : {}), properties: f.properties, ...(o.extra?.length ? { extra: o.extra } : {}), ...(authorNote !== undefined ? { authorNote } : {}), ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
       }
       const declared = declaredGeometry(item)
       const geometry: LayerMeta['geometry'] = declared === true || geo ? 'yes' : declared === false || (full && !geo) ? 'no' : 'unknown'
@@ -247,6 +261,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       const iconInfo = iconInfoOf(s, item, loaded.root)
       const crs = crsOf(item)
       const { name: label, fixedName } = layerNameOf(s, item, fixed, uk)
+      const cats = authorCategories(s, item)
       const target = isObject(item.detail.target) ? item.detail : null
       const spatialSet = { ...(set.nearby !== undefined ? { nearby: set.nearby } : {}), ...(set.chain !== undefined ? { chain: set.chain } : {}) }
       out.push({
@@ -256,8 +271,9 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         name: label,
         // 坐标：默认 = 数据自己的坐标，经楼层配准换成像素；用户明确指定「就是像素」才按场景像素画（不按数值猜）
         space: tc ? (tc.type === 'pixel' ? 'px' : 'lnglat') : (set.coords ?? (item.detail.coords === 'pixel' ? 'pixel' : undefined)) === 'pixel' ? 'px' : 'lnglat',
-        fields: { ...(name ? { name } : {}), ...(set.category ? { category: set.category } : {}), ...(set.icon !== undefined ? { icon: set.icon } : {}) },
-        style: (set.style ?? {}) as MapLayer['style'],
+        fields: { ...(name ? { name } : {}), ...((set.category ?? cats?.field) ? { category: (set.category ?? cats?.field)! } : {}), ...(set.icon !== undefined ? { icon: set.icon } : {}) },
+        // 作者写的分类（名字、颜色、图标）打底，用户改过的盖上去；用户另选了分类列就不用作者那张表
+        style: { ...(cats && (set.category ?? cats.field) === cats.field ? { categories: cats.list, ...(Object.keys(cats.icons).length ? { categoryIcons: cats.icons } : {}) } : {}), ...(set.style ?? {}) } as MapLayer['style'],
         source: { kind: s.reader, key: `${s.id}/${item.key}`, label: s.name },
         features,
         ...(full ? {} : { pending: true }),
@@ -280,6 +296,8 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
           ...(item.detail.fields !== undefined ? { fields: item.detail.fields } : item.detail.propertyKeys !== undefined ? { fields: item.detail.propertyKeys } : {}),
           deps: target && typeof target.file === 'string' ? [target.file] : [s.entry, ...s.deps],
           geometry,
+          ...(item.detail.paintedByBase === true ? { paintedByBase: true as const } : {}),
+          ...(Array.isArray(item.detail.records) ? { records: item.detail.records as string[] } : {}),
           problems: [...(item.problems ?? []), ...drawProblems],
           ...(iconInfo ? { icons: iconInfo } : {}),
           ...(set.name !== undefined || set.category !== undefined || set.icon !== undefined ? { fieldSet: { ...(set.name !== undefined ? { name: set.name } : {}), ...(set.category !== undefined ? { category: set.category } : {}), ...(set.icon !== undefined ? { icon: set.icon } : {}) } } : {}),

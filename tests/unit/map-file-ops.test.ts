@@ -1,8 +1,7 @@
 // 文件放在哪里（P8-4 4B）：移到其他位置 / 同时放到其他位置 / 从这一层移除，换文件的对号，数据表的重置格子，新建地图排最后。
 import { describe, expect, it } from 'vitest'
 import { deleteFile, fileFacts, fileRefOf, putBlocker, putFile, removeBlocker, removeFile, type FileRef } from '../../src/core/map/file-ops'
-import { carryEdits, defaultDecisions, planReplace, replaceData } from '../../src/core/map/file-replace'
-import { editedProps, resetFeatureProp, setFeatureProps } from '../../src/core/map/content/write'
+import { editedProps, resetFeatureProp, restoreAllEdits, setFeatureProps } from '../../src/core/map/content/write'
 import { sourceLayerId } from '../../src/core/map/content/views'
 import { editKey } from '../../src/core/map/sources/records'
 import { endSort } from '../../src/core/map/order'
@@ -157,64 +156,6 @@ describe('文件放在哪里：层级自己存的图片', () => {
   })
 })
 
-describe('换成别的文件：修改怎么接过去', () => {
-  const edits = {
-    [editKey('towns', 'a')]: { properties: { name: '改名', note: 'n1' } },
-    [editKey('towns', 'b')]: { geometry: { type: 'Point', coordinates: [1, 2] } },
-    [editKey('towns', 'z')]: { $deleted: true },
-    [editKey('roads', 'r1')]: { properties: { name: '路' } },
-  }
-  const old = { edits, items: [{ key: 'towns', kind: 'vector', size: '0,0,10,10' }, { key: 'roads', kind: 'vector', size: '0,0,5,5' }] }
-  it('编号和尺寸都一致才自动接上；尺寸变了或编号不在的要你选；连候选都没有的是新文件里没有', () => {
-    const neu = [{ key: 'towns', kind: 'vector', size: '0,0,10,10', objects: [{ id: 'a', name: 'A' }, { id: 'x', name: 'X' }] }]
-    const p = planReplace(old, neu)
-    expect(p.auto.map((e) => e.id)).toEqual(['a'])
-    expect(p.choose.map((e) => [e.id, e.candidates.map((c) => c.id)])).toEqual([['b', ['x']], ['z', ['x']]])
-    expect(p.missing.map((e) => e.item)).toEqual(['roads'])
-    expect(p.auto[0]).toMatchObject({ notes: 1, what: ['改过名', '有 1 条笔记'] })
-  })
-  it('尺寸读不出 / 不一致 = 不自动接，写进提醒；默认每项都是保留原样', () => {
-    const neu = [{ key: 'towns', kind: 'vector', size: '0,0,20,20', objects: [{ id: 'a', name: 'A' }] }]
-    const p = planReplace(old, neu)
-    expect(p.auto).toEqual([])
-    expect(p.resized).toEqual([{ item: 'towns', from: '0,0,10,10', to: '0,0,20,20' }])
-    expect(p.choose.find((e) => e.id === 'a')!.candidates[0]).toEqual({ id: 'a', name: 'A' }) // 同编号的排最前
-    const d = defaultDecisions(p)
-    expect(Object.values(d).every((x) => x === 'keep')).toBe(true)
-    const c = carryEdits(edits, p, d)
-    expect(Object.keys(c.edits).sort()).toEqual(Object.keys(edits).sort())
-  })
-  it('接到别的对象 = 键换成新对象；去掉 = 不带；接到不在候选里的报错', () => {
-    const neu = [{ key: 'towns', kind: 'vector', size: '0,0,10,10', objects: [{ id: 'a', name: 'A' }, { id: 'x', name: 'X' }] }]
-    const p = planReplace(old, neu)
-    const bKey = editKey('towns', 'b'), zKey = editKey('towns', 'z'), rKey = editKey('roads', 'r1')
-    const c = carryEdits(edits, p, { [bKey]: { to: { item: 'towns', id: 'x' } }, [zKey]: 'drop', [rKey]: 'keep' })
-    expect(Object.keys(c.edits).sort()).toEqual([editKey('roads', 'r1'), editKey('towns', 'a'), editKey('towns', 'x')].sort())
-    expect(c.moved).toEqual([['towns/b', 'towns/x']])
-    expect(() => carryEdits(edits, p, { [bKey]: { to: { item: 'towns', id: 'nope' } } })).toThrow(/不在新文件里/)
-  })
-})
-
-describe('换成别的文件：落到存档', () => {
-  const N = 'aaaaaaaa-2222-3333-4444-555555555555'
-  const neu = () => [{ ...source(N, [], { entry: 'v2.json', name: 'v2.json', files: [file('v2.json')] }), uses: [] as unknown[] }]
-  it('新文件接管这一处：设置带过去、修改按对号结果带过去、图层编号和链接改指新的；别处仍用旧文件', () => {
-    const plan = planReplace({ edits: block().sources[0]!.edits as never, items: [{ key: 'towns', kind: 'vector', size: 'x' }] }, [{ key: 'towns', kind: 'vector', size: 'x', objects: [{ id: '1', name: '甲' }] }])
-    expect(plan.auto.map((e) => e.id)).toEqual(['1'])
-    const m = replaceData(block(), ref('data:A:L1'), neu() as never, plan, {}, ['towns']) as B
-    const oldS = m.sources.find((s) => s.id === S)!, newS = m.sources.find((s) => s.id === N)!
-    expect(oldS.uses).toEqual([{ as: 'data', scene: 'B' }])
-    expect(newS.uses).toEqual([{ as: 'data', scene: 'A', level: 'L1', view: { towns: { visible: false } } }])
-    expect(newS.edits).toEqual({ [editKey('towns', '1')]: { properties: { name: '新名', note: 'n1' } } })
-    expect(JSON.stringify(m.journal)).toContain(`${sourceLayerId(N, 'data:A:L1', 'towns')}/1`)
-    expect(JSON.stringify(m.journal)).not.toContain(sourceLayerId(S, 'data:A:L1', 'towns'))
-  })
-  it('一次只能换成一份文件', () => {
-    const two = [...neu(), { ...neu()[0]!, id: 'bbbbbbbb-2222-3333-4444-555555555555' }]
-    expect(() => replaceData(block(), ref('data:A:L1'), two as never, planReplace({ edits: {}, items: [] }, []), {}, [])).toThrow(/一次只能换成一份文件/)
-  })
-})
-
 describe('数据表：哪些格子改过、回到原值', () => {
   const lid = sourceLayerId(S, 'data:A:L1', 'towns')
   it('改过的属性能列出来；重置只去掉这一个格子，别的修改留着；去光了整条去掉', () => {
@@ -225,6 +166,10 @@ describe('数据表：哪些格子改过、回到原值', () => {
     m = resetFeatureProp(resetFeatureProp(m, lid, '1', 'name'), lid, '1', 'note') as B
     expect(m.sources[0]!.edits).toBeUndefined()
     expect(editedProps(m, lid, '1')).toEqual([])
+  })
+  it('恢复原样只恢复作者的内容：挂着的笔记、关联留着', () => {
+    const m = setFeatureProps(block(), lid, ['1'], { population: 300, relatedPlaces: ['x/1'] }) as B
+    expect(editedProps(restoreAllEdits(m, lid, '1'), lid, '1').sort()).toEqual(['note', 'relatedPlaces'])
   })
   it('旧导入 / 手画没有原值，不能重置', () => {
     expect(() => resetFeatureProp(block(), 'old', '1', 'name')).toThrow(/不能重置/)

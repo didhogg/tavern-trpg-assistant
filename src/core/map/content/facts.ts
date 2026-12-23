@@ -19,6 +19,14 @@ export interface ImportFact {
   tile?: { min: number; max: number; format: string; /** 瓦片头里的范围（经纬度，西南东北）；头里没写 = 没有。 */ bounds?: [number, number, number, number] }
   /** 图片 / SVG 底图的尺寸。 */
   size?: { width: number; height: number }
+  /** 数据分几个图层；作者写了几个分类。 */
+  layers?: number
+  categories?: number
+  /** 底图子层的名字（作者写了名字的）；内容在网上。 */
+  baseNames?: string[]
+  /** 这几张底图是作者写好上下叠着的（不是几选一）。 */
+  stacked?: true
+  online?: true
   /** 缺的配套文件（原件没存全）。 */
   missing: string[]
   /** 只读出一部分：子层里有读不全的（read = 读得完整的子层数，total = 全部子层数）。 */
@@ -54,6 +62,8 @@ export async function factOf(svc: Pick<MapContentService, 'withItem'>, st: Sourc
   const shown = st.items.filter((i) => i.display.ok)
   const firstWhy = st.items.map((i) => (i.display.ok ? '' : i.display.reason)).find(Boolean)
   const tile = tileFactOf(items)
+  const pics = items.filter((i) => i.what === 'picture'), names = pics.filter((i) => i.detail.service && i.name !== i.key).map((i) => i.name)
+  const cats = data.reduce((sum, i) => { const c = i.detail.category as { list?: unknown[] } | undefined; return sum + (c?.list?.length ?? 0) }, 0)
   const img = items.find((i) => typeof i.detail.width === 'number' && typeof i.detail.height === 'number')
   const bad = st.items.filter((i) => i.problems.length)
   return {
@@ -61,6 +71,8 @@ export async function factOf(svc: Pick<MapContentService, 'withItem'>, st: Sourc
     draws: shown.length > 0,
     ...(!shown.length && firstWhy ? { why: firstWhy } : {}),
     ...(tile ? { tile } : {}),
+    ...(data.length ? { layers: data.filter((i) => i.count !== 0).length } : {}), ...(cats ? { categories: cats } : {}),
+    ...(names.length ? { baseNames: names } : {}), ...(pics.some((i) => typeof i.detail.baseOrder === 'number') ? { stacked: true as const } : {}), ...(pics.some((i) => i.detail.service) ? { online: true as const } : {}),
     ...(img ? { size: { width: img.detail.width as number, height: img.detail.height as number } } : {}),
     missing: st.saved.missing,
     ...(bad.length ? { partial: { read: st.items.length - bad.length, total: st.items.length, problems: bad.flatMap((i) => i.problems) } } : {}),

@@ -1,7 +1,7 @@
 // 基础空间查询（P8-1 架构 §3 第 10 条）：直接拿要素原样的 GeoJSON 几何算（平面坐标：场景像素 / 数据自己的坐标，不换投影），
 //   用 JSTS（JTS 拓扑套件的 JavaScript 版，平面几何的成熟实现）判断点在面内、面包面、边界相接和距离——
 //   多边形的内环（洞）、多面、几何集合里的面都照原含义算：湖心的点不在环湖的城区里，面积扣掉洞。
-//   不先转换成 tavern-map 的区块结构。用途：位置链（所在范围）、附近、所属区域、落点。
+//   用途：位置链（所在范围）、附近、所属区域、道路最近点、落点。
 import GeoJSONReader from 'jsts/org/locationtech/jts/io/GeoJSONReader.js'
 import GeometryFactory from 'jsts/org/locationtech/jts/geom/GeometryFactory.js'
 import DistanceOp from 'jsts/org/locationtech/jts/operation/distance/DistanceOp.js'
@@ -25,6 +25,25 @@ const im = (a: JGeom, b: JGeom): { isCovers(): boolean; matches(p: string): bool
 const covers = (a: JGeom, b: JGeom): boolean => im(a, b).isCovers()
 const distance = (a: JGeom, b: JGeom): number => DistanceOp.distance(a, b) as number
 const pointOf = (x: number, y: number): JGeom => read({ type: 'Point', coordinates: [x, y] })
+
+// ───────── 线（道路）：离一个点多远、最近的那一点 ─────────
+export interface LineIndex { lines: Array<{ g: JGeom; env: ReturnType<JGeom['getEnvelopeInternal']> } | null> }
+/** 位置 index = 交进来的第几条；两点以下的不是线，占位不参与。 */
+export function lineIndex(lines: ReadonlyArray<{ points: ReadonlyArray<readonly [number, number]> }>): LineIndex {
+  return { lines: lines.map((l) => { if (l.points.length < 2) return null; const g = readCached(l.points, { type: 'LineString', coordinates: l.points as unknown as Position[] }); return { g, env: g.getEnvelopeInternal() } }) }
+}
+/** 半径内的线，各带自己离得最近的那一点，近的在前（一样近按交进来的次序）。 */
+export function linesNear(ix: LineIndex, x: number, y: number, radius: number): Array<{ index: number; x: number; y: number; distance: number }> {
+  if (!(radius > 0)) return []
+  const p = pointOf(x, y), out: Array<{ index: number; x: number; y: number; distance: number }> = []
+  ix.lines.forEach((l, index) => {
+    // 先用外框筛：外框都够不着的不用细算
+    if (!l || Math.hypot(Math.max(l.env.getMinX() - x, 0, x - l.env.getMaxX()), Math.max(l.env.getMinY() - y, 0, y - l.env.getMaxY())) > radius) return
+    const [c] = DistanceOp.nearestPoints(l.g, p) as Array<{ x: number; y: number }>, distance = c ? Math.hypot(c.x - x, c.y - y) : Infinity
+    if (distance <= radius) out.push({ index, x: c!.x, y: c!.y, distance })
+  })
+  return out.sort((a, b) => a.distance - b.distance)
+}
 
 /** 一个面要素：key = 要素键；parent = 数据里写明的上级（要素键）。 */
 export interface AreaInput { key: string; name: string; parent?: string; geometry: Geometry | null }

@@ -42,11 +42,12 @@ export function triOf(keys: readonly string[], hidden: ReadonlySet<string>): Tri
 // ── 第 3 级及以下：分类、具体要素行（P8-5A：图层 → 分类 → 要素；没有分类列的层保持两级）
 export interface ItemRow { key: string; name: string; /** 统一有效图标（icon-resolve.ts）：有就在行首代替小圆点。 */ icon?: PointIcon; /** 图标来自哪一级（地图自带的默认 20px 画法在画布；这里行首都是 14px）。 */ iconLevel?: IconLevel; color?: string; /** 分类值；没有 = 未分类。 */ category?: string | null }
 const norm = (t: string): string => t.normalize('NFKC').trim().toLowerCase()
+const colorOfCat = (l: MapLayer, f: MapLayer['features'][number]): string | undefined => { const c = featureCategory(l, f); return (c && l.style.categories?.find((x) => x.id === c)?.color) || undefined }
 /** 图层里的全部要素行（名称空 = 「未命名」；键 = 图层编号/要素编号，和画布、右栏同一个）。图标一律走统一有效图标。 */
 export const itemsOf = (l: MapLayer): ItemRow[] => l.features.map((f) => {
   const st = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])
   const eff = effectiveIcon(l, f)
-  return { key: featureKey(l.id, f.id), name: featureName(l, f) || '未命名', ...(eff ? { icon: eff.icon, iconLevel: eff.level } : {}), ...(st?.color ? { color: st.color } : {}), ...(l.fields.category ? { category: featureCategory(l, f) } : {}) }
+  return { key: featureKey(l.id, f.id), name: featureName(l, f) || '未命名', ...(eff ? { icon: eff.icon, iconLevel: eff.level } : {}), ...((st?.color ?? colorOfCat(l, f)) ? { color: (st?.color ?? colorOfCat(l, f))! } : {}), ...(l.fields.category ? { category: featureCategory(l, f) } : {}) }
 })
 /** 搜索命中的要素行（空串 = 全部）。 */
 export const matchItems = (items: readonly ItemRow[], q: string): ItemRow[] => { const k = norm(q); return k ? items.filter((i) => norm(i.name).includes(k)) : [...items] }
@@ -71,7 +72,7 @@ export type FlatRow =
   | { kind: 'group'; key: string; name: string; path: string[]; ind: number; open: boolean; tri: Tri; layerIds: string[]; /** 这组是互斥组：说明一行灰字。 */ exclusive: boolean; /** 场景物件组。 */ scene: boolean }
   | { kind: 'layer'; key: string; row: FeatureRow; open: boolean; tri: Tri; hasCats: boolean; ind: number; /** 互斥组里的成员：框画成圆形单选。 */ exclusive: boolean }
   | { kind: 'cat'; key: string; layerId: string; cat: CatRow; open: boolean; on: boolean; color: string; ind: number }
-  | { kind: 'item'; key: string; layerId: string; item: ItemRow; depth: 2 | 3; ind: number }
+  | { kind: 'item'; key: string; layerId: string; item: ItemRow; depth: 2 | 3; ind: number; /** 现在画着没有；can = 所在的图层、分类开着，能单独开关。 */ on: boolean; can: boolean }
   | { kind: 'tiles'; key: string; open: boolean; on: boolean; count: number; missing: number; ind: number }
   | { kind: 'tile'; key: string; id: string; name: string; ind: number }
   | { kind: 'pins'; key: string; open: boolean; count: number; ind: number }
@@ -91,6 +92,8 @@ export const groupKeyOf = (path: readonly string[]): string => `grp:${path.join(
 /** 图层状态：整层藏 = off；整层显示但有分类被取消 = mixed（父框短横线）；否则 on。 */
 export function layerTri(l: Pick<MapLayer, 'id'>, cats: readonly CatRow[], hidden: ReadonlySet<string>): Tri {
   if (hidden.has(l.id)) return 'off'
+  const own = `${l.id}/`
+  for (const k of hidden) if (k.startsWith(own)) return 'mixed'
   return cats.some((c) => hidden.has(catHiddenKey(l.id, c.id))) ? 'mixed' : 'on'
 }
 /**
@@ -111,6 +114,7 @@ export function flatRows(all: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
     const manual = ctx.open.has(l.id)
     const all = manual || search ? itemsOf(l) : []
     const body: FlatRow[] = []
+    const shown = (key: string, cat: boolean): { on: boolean; can: boolean } => { const can = cat && !ctx.hidden.has(l.id); return { can, on: can && !ctx.hidden.has(key) } }
     let anyHit = false
     if (cats.length) {
       for (const c of cats) {
@@ -122,13 +126,13 @@ export function flatRows(all: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
         if (hits.length || catHit || layerHit) anyHit = true
         const openCat = ctx.open.has(ck) || (search && !layerHit && !catHit && hits.length > 0)
         body.push({ kind: 'cat', key: `cat:${ck}`, layerId: l.id, cat: c, open: openCat, on: !ctx.hidden.has(l.id) && !ctx.hidden.has(ck), color: c.color ?? ctx.colors.get(l.id) ?? '', ind: ind + 1 })
-        if (openCat) for (const it of hits) body.push({ kind: 'item', key: it.key, layerId: l.id, item: it, depth: 3, ind: ind + 1 })
+        if (openCat) for (const it of hits) body.push({ kind: 'item', key: it.key, layerId: l.id, item: it, depth: 3, ind: ind + 1, ...shown(it.key, !ctx.hidden.has(ck)) })
         if (openCat && !hits.length) body.push({ kind: 'empty', key: `empty:${ck}`, text: '这一类没有要素' })
       }
     } else {
       const hits = layerHit ? all : matchItems(all, q)
       if (hits.length) anyHit = true
-      if (manual || (search && !layerHit)) for (const it of hits) body.push({ kind: 'item', key: it.key, layerId: l.id, item: it, depth: 2, ind: ind + 1 })
+      if (manual || (search && !layerHit)) for (const it of hits) body.push({ kind: 'item', key: it.key, layerId: l.id, item: it, depth: 2, ind: ind + 1, ...shown(it.key, true) })
       if (manual && !hits.length) body.push({ kind: 'empty', key: `empty:${l.id}`, text: '这一层没有要素' })
     }
     if (search && !layerHit && !anyHit) return []

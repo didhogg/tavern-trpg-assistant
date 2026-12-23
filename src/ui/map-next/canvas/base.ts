@@ -1,16 +1,17 @@
 // 底图控制器（规划 §4.9）：这一层现在该画哪种底图（瓦片、视频、栅格、图片、只有数据），读出来、挂上去、定下适应窗口的范围；读不出来写明原因。
 //   快切别的图时旧的晚到就丢（token）；换层只换内容，镜头不动。
 import type Layer from 'ol/layer/Layer.js'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { baseOf } from '../../../core/map/base'
 import { tileFailureNote } from '../../../core/map/content/tile-failure'
 import { pluginFlags, type LevelData, type SceneData } from '../../../core/map/data'
 import { videoMimeType } from '../../../core/map/media-read'
+import { readGeoref } from '../../../core/map/georef'
+import { isMapSpace, OPEN_SPACE } from '../../../core/map/content/map-space'
 import { rasterModeOf } from '../../../core/map/raster-style'
 import { sceneRectOf, sceneTilesOf, tileCorners } from '../../../core/map/scene-frame'
 import { READERS, baseKindOf } from '../../../core/map/sources/registry'
-import { indexSvg } from '../../../core/map/svg-entities'
-import { frameFromGeoref, lngLatToPixel, type TileFrame } from '../../../core/map/tile-frame'
+import { indexSvg, svgWithout } from '../../../core/map/svg-entities'
 import { shownBackgroundOf, shownPlayerOf } from '../../../core/map/versions'
 import { openVideoElement, type OpenedVideo } from '../../../core/map/video-open'
 import { animateMapsOn, mapVideoMode } from '../../../core/map/video-playback'
@@ -19,7 +20,12 @@ import { useMapStore } from '../../../stores/map'
 import { extentOf, padExtent, type Extent } from '../vector'
 import { pictureLayer } from './picture-layer'
 import { Z, type Stage } from './stage'
-import { localTiles, onlineTiles, rasterTiles, readTiles, type TileBase } from './tile-layer'
+import { boxInSpace, openLocal, openOnline, rasterTiles, tileLayers, tileSpaceOf, withBackup, type TileBase, type TileInput, type TileRow, type TileSpace } from './tile-layer'
+import type { BasePart } from '../../../core/map/base-combo'
+import type { TileService } from '../../../core/map/sources/builders/tiles'
+
+/** 署名里常写着网页代码（链接、&copy;）：只留看得见的字。 */
+const plainText = (html: string): string => new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() || html
 
 export type Phase = 'loading' | 'ready' | 'file-missing' | 'net-failed' | 'unsupported'
 export interface BaseDeps {
@@ -35,7 +41,6 @@ export interface BaseDeps {
 }
 const MARGIN = 24
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-type Service = { minzoom: number; maxzoom: number; bounds: [number, number, number, number]; attribution: string | null }
 
 export function useBase(stage: () => Stage | null, d: BaseDeps) {
   const map = useMapStore(), app = useAppStore()
@@ -53,7 +58,7 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
   /** 限知、而且这一层（当前版本）设了玩家底图 = 画玩家底图。 */
   const player = (): boolean => map.local?.sight === 'limited' && !!shownPlayerOf(d.level())
   /** 现在该画的底图是哪一份：变了才重新读。 */
-  const signature = computed(() => { const r = rasterSource(); return [lid(), bases('tiles').map((x) => x.id), r ? rasterRef(r) : '', bases('video').map((x) => x.id), player() ? `p:${shownPlayerOf(d.level())}` : `b:${shownBackgroundOf(d.level()) ?? ''}`].join('|') })
+  const signature = computed(() => { const r = rasterSource(); return [lid(), map.basePartsOn(sid(), lid()).map((x) => `${x.key}>${x.backupOf ?? ''}>${JSON.stringify(x.use.view?.[x.item]?.style ?? null)}`), JSON.stringify(pluginFlags(d.level()).georef ?? null), r ? rasterRef(r) : '', bases('video').map((x) => x.id), player() ? `p:${shownPlayerOf(d.level())}` : `b:${shownBackgroundOf(d.level()) ?? ''}`].join('|') })
   /** 底图自己定范围的（瓦片、视频、栅格）：数据变了只重画，不动范围。 */
   const ownsExtent = (): boolean => !!(bases('tiles').length || bases('video').length || rasterSource())
 
@@ -96,7 +101,9 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
   }
   /** keep = 换层，镜头不动。交回画了没有。 */
   function applyData(keep: boolean): boolean {
-    const c = contentBox()
+    const sc = d.scene(), found = contentBox()
+    // 没有底图、地图空间已经定了：看整张图，不是只看有点的那一块
+    const c = found && sc.width && sc.height && isMapSpace(readGeoref(pluginFlags(d.level()).georef)?.source) ? { box: { minX: 0, minY: 0, maxX: sc.width, maxY: sc.height }, margin: MARGIN } : found
     d.setPhase(c || baseOf(d.level()).kind === 'canvas' ? 'ready' : 'unsupported')
     if (c) { d.setHome(c.box, c.margin, keep); d.draw() }
     return !!c
@@ -125,6 +132,28 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
       root.dataset.svgEntities = String(idx?.entities.length ?? 0)
     } catch (e) { console.warn('[trpg-assistant] 量不出这张 SVG 里的图形，只当底图显示', e) }
   }
+  /** 左栏关掉的 SVG 地点，画面上也藏掉：在内存里的那份 SVG 上藏，原件不动。 */
+  function hideSvg(src: string, img: HTMLImageElement, mine: number): void {
+    if (!/\.svg(\?|#|$)/i.test(src)) return
+    const first = img.src
+    let text: string | null = null, url: string | null = null, last = ''
+    const apply = async (hidden: readonly string[]): Promise<void> => {
+      const key = [...hidden].sort().join('\n')
+      if (key === last) return
+      last = key
+      if (hidden.length && text === null) { const b = await app.svc().assets.bytes(src); text = b ? new TextDecoder().decode(b) : '' }
+      if (mine !== token || key !== last) return
+      const old = url
+      url = hidden.length && text ? URL.createObjectURL(new Blob([svgWithout(text, hidden)], { type: 'image/svg+xml' })) : null
+      // 先解好再换：画面不闪
+      const next = new Image(); next.src = url ?? first
+      await next.decode().catch(() => undefined)
+      if (mine === token) img.src = url ?? first
+      if (old) URL.revokeObjectURL(old)
+    }
+    const stop = watch(() => map.svgHidden, (v) => void apply(v), { immediate: true })
+    cleanups.push(stop, () => { if (url) URL.revokeObjectURL(url) })
+  }
   async function loadImage(keep: boolean, mine: number): Promise<void> {
     begin(mine)
     const failed = (p: Phase, why: string[] = []): void => { fail(p, why); const c = contentBox(); if (c) { d.setHome(c.box, c.margin, keep); d.draw() } }
@@ -146,7 +175,7 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
     // 图还在解码时先摆上；最后打不开（文件不在、坏了）就撤掉并说明，不留一个破图标
     img.onerror = () => { if (mine !== token || !layer) return; stage()?.map.removeLayer(layer); layer = null; pictureOn.value = false; failed('file-missing') }
     show(img, w, h, keep)
-    if (r.state === 'asset') void buildSvg(r.src, w, h, mine)
+    if (r.state === 'asset') { void buildSvg(r.src, w, h, mine); hideSvg(r.src, img, mine) }
   }
   async function loadVideo(s: ReturnType<typeof bases>[number], keep: boolean, mine: number): Promise<void> {
     begin(mine)
@@ -186,52 +215,81 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
     if (map.local) map.local.video[sid()] = { loop: u.loop, mute: u.mute }
   }
 
-  // ───────── 瓦片、在线瓦片、GDAL 栅格 ─────────
-  const boxOf = (f: TileFrame, west: number, south: number, east: number, north: number): Extent => { const a = lngLatToPixel(f, west, north), b = lngLatToPixel(f, east, south); return { minX: a[0], minY: a[1], maxX: b[0], maxY: b[1] } }
-  /** 瓦片底图：缩小最多到整张图放进画布，放大最多比最清晰的一级再大 2 级。 */
-  function showTiles(box: Extent, keep: boolean): void {
-    const native = tiles!.native
-    d.setPhase('ready')
-    d.setHome(box, MARGIN, keep, (fit) => ({ min: fit, max: Math.max(fit, native + 2) }))
-    watchBlur(native); reportTiles(); d.refitSoon(); d.draw()
+  // ───────── 瓦片（本地、链接、备用、叠加都在这一处决定）、GDAL 栅格 ─────────
+  /** 打开以后先看整张地图（地图空间）；底图比它大的那一圈拖过去照样看得到。旧图的空间就是底图的范围，不受影响。 */
+  function homeBox(space: TileSpace, bounds: readonly (readonly [number, number, number, number])[]): Extent {
+    const sc = d.scene()
+    if (sc.width && sc.height) return { minX: 0, minY: 0, maxX: sc.width, maxY: sc.height }
+    const all = bounds.map((b) => boxInSpace(space, b))
+    return { minX: Math.min(...all.map((b) => b.minX)), minY: Math.min(...all.map((b) => b.minY)), maxX: Math.max(...all.map((b) => b.maxX)), maxY: Math.max(...all.map((b) => b.maxY)) }
   }
-  async function loadTiles(list: ReturnType<typeof bases>, keep: boolean, mine: number): Promise<void> {
+  async function loadTiles(keep: boolean, mine: number): Promise<void> {
     begin(mine)
-    const frame = frameFromGeoref(pluginFlags(d.level()).georef), online = list.find((s) => s.reader === 'tiles')
-    if (online) { await loadOnline(online, frame, keep, mine); return }
-    const got = await Promise.all(list.map((s, order) => readTiles(s, order, (a) => app.svc().assets.bytes(a))))
-    if (mine !== token) return
+    const space = tileSpaceOf(pluginFlags(d.level()).georef)
+    let parts = map.basePartsOn(sid(), lid())
+    if (parts.some((p) => !map.sourceItems(p.source.id))) { await map.ensureSources(sid()); if (mine !== token) return; parts = map.basePartsOn(sid(), lid()) }
+    const itemOf = (p: BasePart) => map.sourceItems(p.source.id)?.find((i) => i.key === p.item)
+    const said1: string[] = [], opened: TileInput[] = []
+    const open = async (p: BasePart): Promise<TileInput | 'vector' | null> => {
+      const it = itemOf(p), service = it?.detail.service as TileService | undefined, name = it && it.name !== it.key ? it.name : p.source.name
+      if (service) return openOnline(p.key, name, service, (z, x, y, signal) => map.serviceTile(p.source.id, p.item, { z, x, y }, { signal, offline: navigator.onLine === false }))
+      return openLocal({ ...p.source, name }, (a) => app.svc().assets.bytes(a), app.svc().mapContent?.fileUrl('sql/sql-wasm-browser.wasm'))
+    }
+    const rows: TileRow[] = [], shown = parts.filter((p) => !p.backupOf), credits: string[] = []
+    let vector = false
+    try {
+      for (const p of shown) {
+        const spare = parts.find((x) => x.backupOf === p.key)
+        const [a, b] = await Promise.all([open(p), spare ? open(spare) : null])
+        for (const x of [a, b]) if (x && x !== 'vector') opened.push(x)
+        if (mine !== token) { opened.forEach((x) => x.close?.()); return }
+        if (a === 'vector') { vector = true; continue }
+        const back = b && b !== 'vector' ? b : null
+        if (!a) said1.push(back ? `本地底图「${p.source.name}」的原件不见了，先用链接的那份` : `底图「${p.source.name}」的原件读不到`)
+        const input = a ? (back ? withBackup(a, back) : a) : back
+        if (!input) continue
+        const it = itemOf(p), set = p.use.view?.[p.item]?.style?.opacity, credit = (it?.detail.service as TileService | undefined)?.attribution ?? (it?.detail.attribution as string | undefined)
+        if (credit) credits.push(plainText(credit))
+        rows.push({ input, order: rows.length, opacity: typeof set === 'number' ? set : typeof it?.detail.opacity === 'number' ? it.detail.opacity : 1 })
+      }
+    } catch (e) { opened.forEach((x) => x.close?.()); throw e }
     settle()
-    const gone = list.filter((_, i) => !got[i])
-    if (gone.length) { fail('file-missing', gone.map((s) => `「${s.name}」的原件读不到`)); return }
-    const infos = got.map((x) => x!), raster = infos.filter((i) => i.raster)
-    if (!raster.length) { fail('unsupported', ['这是矢量瓦片，这个版本还不画']); return }
-    if (!frame) { fail('unsupported', ['这一层的位置设置和瓦片对不上（可能手动改过对齐），暂时不画']); return }
-    const box = raster.map(({ header: h }) => boxOf(frame, h.minLon, h.minLat, h.maxLon, h.maxLat)).reduce((a, b) => ({ minX: Math.min(a.minX, b.minX), minY: Math.min(a.minY, b.minY), maxX: Math.max(a.maxX, b.maxX), maxY: Math.max(a.maxY, b.maxY) }))
-    tiles = localTiles(stage()!, frame, raster, box)
-    showTiles(box, keep)
-  }
-  async function loadOnline(s: ReturnType<typeof bases>[number], frame: TileFrame | null, keep: boolean, mine: number): Promise<void> {
-    const find = (): Service | undefined => (map.sourceItems(s.id)?.[0]?.detail as { service?: Service } | undefined)?.service
-    if (!find()) await map.ensureSources(sid())
+    if (!rows.length) { fail(vector ? 'unsupported' : 'file-missing', vector ? ['这是矢量瓦片，这个版本还不画'] : said1); const c = contentBox(); if (c) { d.setHome(c.box, c.margin, keep); d.draw() } return }
+    if (!space) { opened.forEach((x) => x.close?.()); fail('unsupported', ['这一层的位置设置和瓦片对不上（可能手动改过对齐），暂时不画']); return }
+    // 同一份文件里写好上下次序的、有半透明的，照次序叠；几份各自独立的瓦片按「哪一级谁有真瓦片谁在上面」
+    const strict = rows.some((r) => r.opacity < 1) || new Set(shown.map((p) => p.source.id)).size < shown.length
+    // 链接没写自己在世界的哪一块：按整个世界开的，图可能小得看不见
+    const adrift = readGeoref(pluginFlags(d.level()).georef)?.source === OPEN_SPACE
+    const now = tiles = tileLayers(stage()!, space, rows, strict, adrift)
+    attribution.value = [...new Set(credits)].join(' · ')
+    notice.value = said1.join('；')
+    // 这一层还有图片底图：垫在瓦片下面
+    if (baseOf(d.level()).kind === 'image') await underlay(mine)
     if (mine !== token) return
-    settle()
-    const service = find()
-    if (!service) { fail('net-failed', [`「${s.name}」的服务描述读不出来`]); return }
-    if (!frame) { fail('unsupported', ['这一层的位置设置和瓦片对不上，暂时不画']); return }
-    const box = boxOf(frame, ...service.bounds)
-    const now = tiles = onlineTiles(stage()!, frame, { minzoom: service.minzoom, maxzoom: service.maxzoom, box, fetchTile: (b, z, signal) => map.serviceTiles(s.id, b, z, { signal }).then((r) => r.tiles.map((t) => ({ state: t.state, ...('bytes' in t && t.bytes ? { bytes: t.bytes } : {}), ...('reason' in t && t.reason ? { reason: t.reason } : {}) }))) })
-    attribution.value = service.attribution ?? ''
-    showTiles(box, keep)
+    const box = homeBox(space, rows.map((r) => r.input.bounds)), native = now.native
+    d.setPhase('ready')
+    d.setHome(box, MARGIN, keep, (fit) => ({ min: Math.min(fit, native), max: Math.max(fit, native + 2) }))
+    watchBlur(native); reportTiles(); d.refitSoon(); d.draw()
+    if (!parts.some((p) => itemOf(p)?.detail.service)) return
+    // 取不到时说一次是哪张底图、为什么；限流 / 断网隔 20 秒自动重取一次（缓存里有的不联网），连上网马上补齐
+    const online = parts.filter((p) => itemOf(p)?.detail.service).map((p) => { const it = itemOf(p)!; return it.name !== it.key ? it.name : p.source.name }).join('、')
     let tried = Date.now(), note = ''
     const timer = setInterval(() => {
-      const next = tileFailureNote(now.stats.kinds, now.stats.shown)
-      if (next) notice.value = note = next; else if (note && notice.value === note) notice.value = note = '' // 重试成功了：不再挂着旧提示
-      // 限流 / 断网：隔 20 秒自动重取一次读不到的块（缓存里有的不联网）
+      const why = tileFailureNote(now.stats.kinds, now.stats.shown), next = why ? `「${online}」${why}` : adrift && now.stats.shown > 0 && now.stats.ink === false ? `「${online}」没写自己在哪里，现在按整个世界打开，图太小看不见；把带经纬度的地点数据导入到这张图，会自动对到那里` : ''
+      if (next) { if (next !== note) notice.value = note = next } else if (note && notice.value === note) notice.value = note = '' // 重试成功了：不再挂着旧提示
       if ((now.stats.kinds.limited || now.stats.kinds.offline) && Date.now() - tried > 20_000) { tried = Date.now(); now.retry() }
-    }, 3000)
+    }, 1000)
     window.addEventListener('online', now.retry)
     cleanups.push(() => clearInterval(timer), () => window.removeEventListener('online', now.retry))
+  }
+  /** 瓦片下面垫着的图片底图；取不到就不垫，瓦片照画。 */
+  async function underlay(mine: number): Promise<void> {
+    const r = await map.levelImage(sid(), lid(), { player: player() }), sc = d.scene()
+    const url = r.state === 'asset' ? await app.svc().assets.url(r.src) : r.state === 'cached' || r.state === 'fetched' ? (objectUrl = URL.createObjectURL(r.blob)) : null
+    if (mine !== token || !url || !sc.width || !sc.height) return
+    const img = new Image(); img.alt = ''; img.draggable = false; img.src = url
+    layer = pictureLayer(img, { w: sc.width, h: sc.height }, Z.base - 1)
+    stage()!.map.addLayer(layer)
   }
   async function loadRaster(s: NonNullable<ReturnType<typeof rasterSource>>, keep: boolean, mine: number): Promise<void> {
     begin(mine)
@@ -254,7 +312,7 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
     drop()
     try {
       const t = bases('tiles'), v = bases('video'), r = rasterSource()
-      if (t.length) await loadTiles(t, keep, mine)
+      if (t.length) await loadTiles(keep, mine)
       else if (v.length) await loadVideo(v[0]!, keep, mine)
       else if (r) await loadRaster(r, keep, mine)
       else if (baseOf(d.level()).kind === 'image') await loadImage(keep, mine)

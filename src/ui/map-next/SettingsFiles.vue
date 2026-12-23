@@ -60,9 +60,11 @@ function fixAttention(a: CatalogAttention, op: 'place' | 'delete' | 'rebuild'): 
   else if (op === 'delete') openDeleteFile({ entryKey: e.key, name: e.name, role: 'data', at, count: e.parts.reduce((s, p) => s + (p.count ?? 0), 0) || null })
 }
 // ───────── 底图组合的整理 ─────────
+/** 这一行底图在这一层里的短写（base-combo.ts BasePart.key）：一份文件好几张底图的带子层。 */
+const partKey = (e: CatalogEntry): string => { const i = e.key.indexOf('#'); return i < 0 ? e.source?.id ?? '' : `${e.source!.id}#${e.key.slice(i + 1)}` }
 function openOrder(level: string, members: CatalogEntry[]): void {
-  const sources = map.basesOn(props.scene, level)
-  const items = sources.map((s) => { const e = members.find((m) => m.source?.id === s.id); return { source: s.id, name: s.name, sub: tileText(e ?? ({} as CatalogEntry)), ...(e?.tile ? { range: { min: e.tile.min, max: e.tile.max } } : {}) } })
+  const parts = map.basePartsOn(props.scene, level).filter((p) => !p.backupOf)
+  const items = parts.map((s) => { const e = members.find((m) => partKey(m) === s.key); return { source: s.key, name: e?.name ?? s.source.name, sub: tileText(e ?? ({} as CatalogEntry)), ...(e?.tile ? { range: { min: e.tile.min, max: e.tile.max } } : {}) } })
   modal.open({ key: 'set-base-order', title: '重叠时谁在上', component: markRaw(BaseOrderPage), props: { items, onDone: (order: string[]) => map.reorderBases(props.scene, level, order) }, variant: 'dialog', width: 460, height: 420 })
 }
 /** 同一张图里别的层上有瓦片 / 视频底图的：可以并进来（设计 §4.4「和「X」组合成一张底图…」）。 */
@@ -112,6 +114,8 @@ function entryMenu(e: CatalogEntry): MenuItem[] {
       items.push({ key: `pick@@${e.key}`, label: '这一层画哪一张表', icon: 'image', disabled: ro.value, reason: ro.value ? off : undefined, children: tables.map((t) => ({ key: `pick@@${e.key}@@${t.item}`, label: `${t.item === cur ? '✓ ' : ''}${t.name}` })) })
     }
   }
+  const picks = kind === 'base' && e.source && atOf(e).level ? map.basePicks(props.scene, atOf(e).level!, e.source.id) : []
+  if (picks.length > 1) items.push({ key: `pickbase@@${e.key}`, label: '这一层画哪一张底图', icon: 'image', disabled: ro.value, reason: off, children: picks.map((t) => ({ key: `pickbase@@${e.key}@@${t.item}`, label: `${t.on ? '✓ ' : ''}${t.name}` })) })
   // 底图组合（同一层几份瓦片 / 视频底图）：改顺序、拆开成新的一层、和别的层的底图组合；旧数据里误挂成数据的瓦片：改当这一层的底图
   const here = atOf(e).level
   if (here && isTileBase(e) && !ro.value) {
@@ -135,6 +139,7 @@ function entryMenu(e: CatalogEntry): MenuItem[] {
     items.push({ key: `also@@${e.key}`, label: '同时放到其他位置…', icon: 'copy', disabled: ro.value || isLayer, reason: ro.value ? off : isLayer ? LAYER_WHY : undefined })
   }
   items.push({ key: `replace@@${e.key}`, label: '换成别的文件…', icon: 'swap', disabled: ro.value || isLayer, reason: ro.value ? off : isLayer ? LAYER_WHY : undefined, sep: kind === 'player' || kind === 'version' ? sepNeeded : false })
+  if (kind === 'base' && atOf(e).level) items.push({ key: `relink@@${e.key}`, label: '换成在线地址…', icon: 'swap', disabled: ro.value, reason: off })
   // 导出
   items.push({ key: `download@@${e.key}`, label: '下载原始文件', icon: 'download-simple', disabled: !e.ops.includes('download'), reason: e.ops.includes('download') ? undefined : '这份文件没有保存原始文件（可能是在线链接）', sep: true })
   // 删除 / 只从这一层移除（同一份数据还放在别处才有后者）
@@ -143,6 +148,8 @@ function entryMenu(e: CatalogEntry): MenuItem[] {
   items.push({ key: `delete@@${e.key}`, label: '删除…', danger: true, disabled: ro.value, reason: off, sep: !shared })
   return items
 }
+/** 同一份文件里作者写好上下次序的几张底图（uMap 的叠加层）：不是按缩放换着看。 */
+const stackedByAuthor = (list: CatalogEntry[]): boolean => new Set(comboOf(list).map((e) => e.source?.id)).size < comboOf(list).length
 const entryOf = (key: string): CatalogEntry | undefined => cat.value?.groups.flatMap((g) => g.entries).find((e) => e.key === key)
 async function run(fn: () => Promise<void>): Promise<void> {
   if (busy.value) return
@@ -174,6 +181,7 @@ function onMenu(key: string): void {
   else if (op === 'table' && layerId) openDataTable(layerId, layersOf(e).find((l) => l.id === layerId)?.name ?? e.name, e.state === 'needs-build', e.source?.id ?? null)
   else if (op === 'raster' && e.source) { const t = rasterTables(e).find((x) => x.item === layerId); openRasterRead(map.rasterRefOf(e.source.id, layerId), t && rasterTables(e).length > 1 ? `${e.name} · ${t.name}` : e.name, e.state === 'needs-build') }
   else if (op === 'pick' && e.source && at.level && layerId) { const t = rasterTables(e).find((x) => x.item === layerId); void run(async () => { await map.setBaseItem(props.scene, at.level!, e.source!.id, layerId, t?.name ?? layerId) }) }
+  else if (op === 'pickbase' && e.source && at.level && layerId) void run(async () => { await map.pickBase(props.scene, at.level!, e.source!.id, layerId) })
   else if (op === 'align') { const lv = alignLevel(e); if (lv) openAlign(props.scene, lv, layersOf(e)[0]?.id, e.name) }
   else if (op === 'preview') openBasePreview(props.scene, false, at.level)
   else if (op === 'move' || op === 'also') {
@@ -181,10 +189,11 @@ function onMenu(key: string): void {
     openPlace({ fileName: e.name, kind: kind === 'data' ? 'data' : 'image', live: { mode, key: e.key, at }, onPick: async (c) => { await map.putFileTo(e.key, at, { scene: 'id' in c.map ? c.map.id : '', level: c.level && 'id' in c.level ? c.level.id : null, as: c.as }, mode, e.name) } })
   }
   else if (op === 'order' && at.level) openOrder(at.level, comboOf(cat.value?.groups.find((g) => g.level === at.level)?.entries ?? []))
-  else if (op === 'split' && at.level && e.source) void run(async () => { await map.splitBase(props.scene, at.level!, e.source!.id, e.name) })
-  else if (op === 'join' && at.level && e.source && layerId) void run(async () => { await map.joinBase(props.scene, at.level!, layerId, e.source!.id, e.name) })
+  else if (op === 'split' && at.level && e.source) void run(async () => { await map.splitBase(props.scene, at.level!, partKey(e), e.name) })
+  else if (op === 'join' && at.level && e.source && layerId) void run(async () => { await map.joinBase(props.scene, at.level!, layerId, partKey(e), e.name) })
   else if (op === 'adopt' && at.level && e.source) void run(async () => { await map.adoptAsBase(e.source!.id, { scene: props.scene, level: at.level! }, e.name) })
   else if (op === 'replace') { replaceFor = e; picker.value?.click() }
+  else if (op === 'relink') openAddMap({ scene: props.scene, level: at.level, replace: { key: e.key, at, name: e.name } })
   else if (op === 'remove') openRemoveFile({ entryKey: e.key, name: e.name, at })
   else if (op === 'delete') openDeleteFile({ entryKey: e.key, name: e.name, role: kind, at, count: e.parts.reduce((s, p) => s + (p.count ?? 0), 0) || null })
 }
@@ -230,7 +239,7 @@ onMounted(() => { void nextTick(() => document.querySelector(`[data-group-level=
         </button>
         <ul v-if="isOpen(g.id)" class="mn-setf__rows">
           <li v-if="comboOf(g.entries).length" class="mn-setf__combo" data-testid="set-combo">
-            <p class="mn-setf__combo-head"><Icon name="stack" :size="14" /><strong>底图组合 · 按缩放切换 {{ zoomRange(comboOf(g.entries)) }}</strong></p>
+            <p class="mn-setf__combo-head"><Icon name="stack" :size="14" /><strong>{{ stackedByAuthor(g.entries) ? '几张底图上下叠着' : `底图组合 · 按缩放切换 ${zoomRange(comboOf(g.entries))}` }}</strong></p>
             <ul class="mn-setf__rows">
               <li v-for="e in comboOf(g.entries)" :key="e.key" class="mn-setf__row" :data-testid="`set-file-${e.key}`">
                 <b class="mn-setf__n">{{ e.baseOrder! + 1 }}</b><span class="mn-setf__name" :title="e.name">{{ e.name }}</span>

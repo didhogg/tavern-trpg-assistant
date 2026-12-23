@@ -5,7 +5,8 @@
 //     其余子层只按编号取几个：被修改过的、挂了笔记 / 关联的（都记在 edits 里）、被位置指着的——
 //     所以笔记、关联、跨图跳转、位置所在地点不受「这层恰好读没读」影响；搜索按页扫缓存，也不受影响。
 //   数量：目录里的真实数量；读取器报不出 = null（未知），不显示成 0。
-import type { LngLatBox } from '../core/map/content/tiles'
+import type { LngLatBox, TileId } from '../core/map/content/tiles'
+import { pageHint, type PageHint } from '../core/map/content/page-read'
 import { computed, shallowRef, watch, type ComputedRef } from 'vue'
 import type { useAppStore } from './app'
 import { boundsOf, featureName, type Bounds, type MapLayer } from '../core/map/layers'
@@ -37,7 +38,7 @@ interface Deps {
   areas: (pack: string, prop: string, corpus: string, areas: string[]) => Promise<{ state: 'ok'; found: Record<string, { name: string | null }> } | { state: string }>
 }
 
-export type Feat = { id: string; geometry: unknown; properties: Record<string, unknown> }
+export type Feat = { id: string; geometry: unknown; properties: Record<string, unknown>; /** 附属资料里说同一个东西的内容。 */ extra?: SourceObject['extra'] }
 
 export interface FeatureHit { key: string; label: string; layer: string; layerName: string; scene: string }
 
@@ -93,18 +94,18 @@ export function useMapSources(d: Deps) {
   /** 打开一张图上挂着的来源：目录 → 要整层用的子层整层读 → 其余子层按编号取被修改 / 挂接 / 被位置指着的对象。 */
   // 一份来源挂在好几张图上时（一批导入多张图），每张图各读各的子层；几处同时读会互相覆盖已读好的内容，所以排队一个一个读
   let ensureChain: Promise<void> = Promise.resolve()
-  function ensureSources(sceneId: string, opts: { build?: boolean } = {}): Promise<void> {
+  function ensureSources(sceneId: string, opts: { build?: boolean; hints?: Record<string, PageHint> } = {}): Promise<void> {
     const run = (): Promise<void> => ensureSourcesNow(sceneId, opts)
     ensureChain = ensureChain.then(run, run)
     return ensureChain
   }
-  async function ensureSourcesNow(sceneId: string, opts: { build?: boolean } = {}): Promise<void> {
+  async function ensureSourcesNow(sceneId: string, opts: { build?: boolean; hints?: Record<string, PageHint> } = {}): Promise<void> {
     const s0 = svc()
     if (!s0) return
     const all = sources.value
     for (const s of all.filter((x) => x.uses.some((u) => u.scene === sceneId) && !x.parent)) {
       try {
-        let l = loadedSources.value.get(s.id) ?? await s0.open(s, all, opts)
+        let l = loadedSources.value.get(s.id) ?? await s0.open(s, all, { ...(opts.build ? { build: true } : {}), ...(opts.hints?.[s.id] ? { hints: opts.hints[s.id]! } : {}) })
         for (const v of viewsOf(s, l)) {
           if (v.scene !== sceneId || !v.pending) continue
           const item = v.origin!.item!
@@ -138,7 +139,9 @@ export function useMapSources(d: Deps) {
   async function rebuildSource(id: string): Promise<void> {
     const s = sources.value.find((x) => x.id === id)
     if (!s) throw new Error('找不到这条来源')
-    for (const sc of new Set(s.uses.map((u) => u.scene).filter((x): x is string => !!x))) await ensureSources(sc, { build: true })
+    // SVG 形状、视频尺寸、WMTS 说明只有界面线程读得到：重读也要先读好带过去，不然读完就少了
+    const hint = await pageHint(s, async (path) => { const f = s.files.find((x) => x.path === path), b = f ? await d.app.svc().assets.bytes(f.asset) : null; return b ? new Blob([b as BlobPart], { type: f!.mime }) : null })
+    for (const sc of new Set(s.uses.map((u) => u.scene).filter((x): x is string => !!x))) await ensureSources(sc, { build: true, ...(hint ? { hints: { [id]: hint } } : {}) })
   }
   // 要读的图有来源就打开；显示 / 附近 / 位置链 / 修改 / 位置一变，要用的对象就补读
   watch(() => {
@@ -169,6 +172,7 @@ export function useMapSources(d: Deps) {
     if (e?.[DELETED]) return null
     const v = o.value as { type?: string; geometry?: unknown; properties?: Record<string, unknown> } | null
     const f = v?.type === 'Feature' ? { id: o.id, geometry: v.geometry ?? null, properties: v.properties ?? {} } : { id: o.id, geometry: null, properties: (isObject(v) ? v : {}) as Record<string, unknown> }
+    if (o.extra) (f as Feat).extra = o.extra
     f.properties = withNestedName(loadedSources.value.get(s.id)?.items.find((i) => i.key === item)?.detail.naming, f.properties)
     if (!e) return f
     const c = clone(f) as unknown as Record<string, unknown>
@@ -265,10 +269,16 @@ export function useMapSources(d: Deps) {
   const rasterBandInfo = (ref: string) => svc()!.rasterInfo(rasterSource(ref), sources.value)
   const rasterRenderTile = (ref: string, win: { x: number; y: number; w: number; h: number }, out: { w: number; h: number }, bands: number[], nearest?: boolean) => svc()!.rasterTile(rasterSource(ref), sources.value, win, out, bands, nearest)
   /** 在线瓦片服务按范围取瓦片（content/service.ts serviceTiles）：只取要的几块，已缓存的不联网；offline = 只看缓存。 */
-  async function serviceTiles(sourceId: string, view: LngLatBox, z: number, opts: { offline?: boolean; signal?: AbortSignal } = {}) {
+  async function serviceTiles(sourceId: string, view: LngLatBox, z: number, opts: { item?: string; offline?: boolean; signal?: AbortSignal } = {}) {
     const s = sources.value.find((t) => t.id === sourceId)
     if (!s) throw new Error('找不到这条来源')
     return svc()!.serviceTiles(s, sources.value, view, z, opts)
+  }
+  /** 链接底图的一块（画布按瓦片号要）。 */
+  async function serviceTile(sourceId: string, item: string, t: TileId, opts: { offline?: boolean; signal?: AbortSignal } = {}) {
+    const s = sources.value.find((x) => x.id === sourceId)
+    if (!s) throw new Error('找不到这条来源')
+    return svc()!.serviceTile(s, sources.value, item, t, opts)
   }
 
   /**
@@ -384,5 +394,5 @@ export function useMapSources(d: Deps) {
     return mapCatalog({ scene, scenes: [scene], layers: docs.layers, sources: readSources(docs).sources, loaded: (id) => versionLoaded.value.get(`${version}|${id}`), error: (id) => versionErrors.value.get(`${version}|${id}`), fixedOf })
   }
 
-  return { layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
+  return { layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, serviceTile, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
 }

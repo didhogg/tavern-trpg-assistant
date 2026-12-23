@@ -44,7 +44,9 @@ const only = (a: ImportAnalysis, ids: string[]): ImportAnalysis => ({ ...a, docs
 const located = (a: ImportAnalysis): ImportAnalysis => {
   const wkt = 'EPSG:4326'
   const fix = (l: LoadedSource): LoadedSource => ({ ...l, root: { projectWkt: wkt }, items: l.items.map((i) => (i.what === 'thing' ? { ...i, detail: { ...i.detail, crs: wkt } } : i.kind === 'image/png' ? { ...i, detail: { ...i.detail, gdal: { size: [100, 50], geoTransform: [0, 0.1, 0, 5, 0, -0.1], coordinateSystem: { wkt } } } } : i)) })
-  return { ...a, loaded: Object.fromEntries(Object.entries(a.loaded).map(([k, l]) => [k, k === 'P' ? l : fix(l)])) }
+  // 数据的点真的落在 IA 的范围里（0–10 度 × 0–5 度）
+  const points = new Map([['features', [[1, 1], [9, 4], [5, 2]].map((c, i) => ({ item: 'features', id: `#${i}`, value: { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: c } } }))]])
+  return { ...a, loaded: Object.fromEntries(Object.entries(a.loaded).map(([k, l]) => [k, k === 'P' ? l : k === 'G' ? { ...fix(l), objects: points } : fix(l)])) }
 }
 
 describe('自动解析', () => {
@@ -64,10 +66,10 @@ describe('自动解析', () => {
   })
   it('只出一张图：数据挂到它上面；一张都不出：建一张只有数据的图（用入口给的名字）', async () => {
     const a = analysis()
-    const one = located(only(a, ['IA', 'G', 'Q']))
+    const one = located(only(a, ['IA', 'G']))
     const p1 = await planOf(one, { mode: 'new', atlas: { id: 'AT1' }, parent: 'S0', name: '港口' }, view)
     expect(p1.maps).toEqual([{ key: 'map1', name: '港口', atlas: { id: 'AT1' }, parent: { id: 'S0' } }])
-    expect(p1.puts.map((x) => x.source).sort()).toEqual(['G', 'Q'])
+    expect(p1.puts.map((x) => x.source)).toEqual(['G'])
     expect(validatePlan(one, p1, view)).toEqual([])
     const data = only(a, ['G', 'N'])
     const p2 = await planOf(data, { mode: 'new', atlas: { id: 'AT1' }, parent: null, name: '' }, view)

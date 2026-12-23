@@ -18,6 +18,8 @@ type Marker = DrawItems['markers'][number]
 /** 点多到这个数就聚合显示；再少的原样画。 */
 const CLUSTER_MIN = 30
 const HOVER_EXTRA = 1.5
+/** 写着字的图钉的半径（屏幕像素）。 */
+const SYMBOL_PX = 8
 const FALLBACK = '#8A3529'
 const fade = (color: string, a: number): string => { const [r, g, b, own] = asArray(color); return `rgba(${r}, ${g}, ${b}, ${(own ?? 1) * a})` }
 
@@ -51,7 +53,15 @@ export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => vo
     const look = pointLook(color, m.style, m.opacity), s = Math.round(pointScale(k) * 20) / 20
     if (m.icon) {
       const px = iconPxOf(m.style, m.iconLevel), own = m.style?.color ?? color, img = icons.canvas(m.icon, px, own)
-      if (img) return memo(`i|${m.icon.copy ?? ''}|${m.icon.src}|${JSON.stringify(m.icon.view ?? null)}|${!!m.icon.tint}|${px}|${own}|${look.opacity}`, () => [new Style({ image: new Icon({ img, scale: (px + 4) / img.width, opacity: look.opacity }) })])
+      if (img) return memo(`i|${m.icon.copy ?? ''}|${m.icon.src}|${JSON.stringify(m.icon.view ?? null)}|${!!m.icon.tint}|${px}|${own}|${look.opacity}|${!!m.plate}`, () => [...(m.plate ? [new Style({ image: new Circle({ radius: px / 2 + 3, fill: new Fill({ color: fade(own, look.opacity) }), stroke: new Stroke({ color: fade(look.color, look.opacity), width: 1.5 }) }) })] : []), new Style({ image: new Icon({ img, scale: (px + 4) / img.width, opacity: look.opacity }) })])
+    }
+    // 作者在图钉上写了一个字：圆大一点，字写在里面；没写字的颜色就按底色深浅取黑或白
+    if (m.symbol) {
+      const [r, g, b] = asArray(look.fillColor), ink = m.symbol.color || (r! * 0.299 + g! * 0.587 + b! * 0.114 > 150 ? '#1f1a17' : '#ffffff'), size = SYMBOL_PX * s
+      return memo(`s|${look.fillColor}|${m.symbol.text}|${ink}|${look.opacity}|${s}`, () => [new Style({
+        image: new Circle({ radius: size, fill: new Fill({ color: fade(look.fillColor, look.opacity) }), stroke: new Stroke({ color: fade(look.color, look.opacity), width: look.weight }) }),
+        text: new Text({ text: m.symbol!.text, offsetY: 0.5, font: `600 ${Math.round(size * 1.25)}px -apple-system, "PingFang SC", system-ui, sans-serif`, fill: new Fill({ color: ink }) }),
+      })])
     }
     return memo(`d|${look.fillColor}|${look.radius}|${look.opacity}|${s}`, () => [
       new Style({ image: new Circle({ radius: look.radius * s + 0.5, displacement: [0, -1.5], fill: new Fill({ color: `rgba(0, 0, 0, ${0.34 * look.opacity})` }) }) }),
@@ -81,8 +91,9 @@ export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => vo
       f.setStyle(bubbleStyle(g.count, d, groups.length))
       groups.push({ x: g.x, y: g.y, d }); out.push(f)
     }
-    single = index ? alone : items.markers
-    for (const m of single) { const f = new Feature(new Point(toMap(m))); f.set('marker', m, true); f.set('color', colors.get(m.layerId) ?? FALLBACK, true); f.set('name', m.name, true); out.push(f) }
+    const ghosts = items.markers.filter((m) => m.ghost)
+    single = [...(index ? alone : items.markers.filter((m) => !m.ghost)), ...ghosts] // 标签要认全部的点；底图上已经画着的不再画点
+    for (const m of single) { if (m.ghost) continue; const f = new Feature(new Point(toMap(m))); f.set('marker', m, true); f.set('color', colors.get(m.layerId) ?? FALLBACK, true); f.set('name', m.name, true); out.push(f) }
     dots.addFeatures(out)
   }
   let drawnAt = 0
@@ -99,10 +110,11 @@ export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => vo
       items = next; colors = palette; bold = null
       const out: Feature[] = []
       const add = (geometry: MultiPolygon | LineString, look: PathLook, name: string): void => { const f = new Feature(geometry); f.set('look', look, true); f.set('name', name, true); f.setStyle(pathStyle(look)); out.push(f) }
-      for (const r of next.regions) { const polys = ringsOf(r.geometry); if (polys.length) add(new MultiPolygon(polys.map((rings) => rings.map((ring) => ring.map(([x, y]) => [x, -y])))), areaLook(colors.get(r.layerId) ?? FALLBACK, r.style), r.name) }
-      for (const s of next.streets) add(new LineString(s.points.map(([x, y]) => [x, -y])), lineLook(colors.get(s.layerId) ?? FALLBACK, s.style, s.opacity), s.name)
+      for (const r of next.regions) { if (r.ghost) continue; const polys = ringsOf(r.geometry); if (polys.length) add(new MultiPolygon(polys.map((rings) => rings.map((ring) => ring.map(([x, y]) => [x, -y])))), areaLook(colors.get(r.layerId) ?? FALLBACK, r.style), r.name) }
+      for (const s of next.streets) if (!s.ghost) add(new LineString(s.points.map(([x, y]) => [x, -y])), lineLook(colors.get(s.layerId) ?? FALLBACK, s.style, s.opacity), s.name)
       shapes.clear(true); shapes.addFeatures(out)
-      index = next.markers.length >= CLUSTER_MIN ? buildClusterIndex(next.markers.map((m, i) => ({ id: String(i), x: m.x, y: m.y, rank: m.icon ? 0 : 1 })), { width: scene.w, height: scene.h }) : null
+      const solid = next.markers.flatMap((m, i) => (m.ghost ? [] : [{ id: String(i), x: m.x, y: m.y, rank: m.icon ? 0 : 1 }]))
+      index = solid.length >= CLUSTER_MIN ? buildClusterIndex(solid, { width: scene.w, height: scene.h }) : null
       drawnAt = stage.zoom()
       drawPoints()
     },

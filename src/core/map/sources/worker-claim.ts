@@ -3,12 +3,14 @@
 //   GDAL 报它用到了哪些文件（GDALGetFileList），那些文件归它当依赖。谁都不认得的照样保存，列出来。
 //   工程引用到的文件既当工程的依赖，也各自单独成一条来源（v2 §7）。
 import type { TrpgDatabase } from '../../db'
-import { closeDataset, fileList, openDataset, startGdal, type Gdal } from './readers/gdal'
+import { closeDataset, driverOf, fileList, openDataset, startGdal, type Gdal } from './readers/gdal'
 import { READERS, type Probe, type ReaderSpec } from './registry'
 import { READER_IMPLS, type DepsCtx } from './builders'
 import type { OriginalFile, SourceRecord } from './types'
 import { loadFile, type OriginalBytes } from './worker-files'
 import { unzipSync } from 'fflate'
+import { isGeoJson, isSqlite } from './formats'
+import { sqliteTables } from './mbtiles-read'
 import { tileGroups } from './readers/tile-dir'
 
 const newId = (): string => crypto.randomUUID()
@@ -24,7 +26,7 @@ const dirOf = (p: string): string => p.split('/').slice(0, -1).join('/')
 /** 同一目录、同一文件名主干（第一个点之前）的文件：给 GDAL 当候选旁件，实际用了哪些由 GDAL 自己报。 */
 const stemOf = (p: string): string => `${dirOf(p)}/${(p.split('/').pop() ?? '').split('.')[0]}`
 
-export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: URL): Promise<ClaimResult> {
+export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: URL, sqlWasm?: URL): Promise<ClaimResult> {
   const sources: SourceRecord[] = []
   const problems: string[] = []
   const taken = new Set<string>()
@@ -54,6 +56,7 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
       if (!zips.has(f.path)) { let z: Record<string, Uint8Array> | null; try { z = unzipSync(await bytesOf(f)) } catch { z = null } zips.set(f.path, z) } // 不是 zip：留给后面的读取器
       return zips.get(f.path)!
     },
+    tables: async () => { const b = await bytesOf(f); return isSqlite(b) ? sqliteTables(b, sqlWasm) : new Set() },
   })
   const deps: DepsCtx = { files, has, bytes: bytesOf, json: jsonOf }
   const wish: DepsCtx = { ...deps, has: () => true }
@@ -64,6 +67,8 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
   for (const g of tileGroupsNow) for (const t of g.tiles) taken.add(t.path)
   // 一、按登记的条件认（登记表顺序 = 认领顺序：先认的把自己的依赖拿走，后面的读取器看不到）
   const probes = new Map<string, Probe>()
+  // 一种格式认得但读不成、后面别的格式接走了的：不报错（TileJSON 也像瓦片目录的描述文件）
+  const stumbled: Array<{ path: string; why: string }> = []
   for (const spec of READERS.filter((r) => r.detect?.test)) {
     for (const f of free()) {
       const p = probes.get(f.path) ?? await probeOf(f)
@@ -71,7 +76,7 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
       if (!(await spec.detect!.test!(p))) continue
       const impl = READER_IMPLS[spec.id]
       let found: string[]
-      try { found = (await impl?.deps?.(deps, f)) ?? [] } catch (error) { problems.push(`「${f.path}」当${spec.label}读不出：${error instanceof Error ? error.message : String(error)}`); continue }
+      try { found = (await impl?.deps?.(deps, f)) ?? [] } catch (error) { stumbled.push({ path: f.path, why: `「${f.path}」当${spec.label}读不出：${error instanceof Error ? error.message : String(error)}` }); continue }
       if (impl?.deps) {
         let want: string[] = []
         try { want = (await impl.deps(wish, f)).filter((p) => !has(p)) } catch (error) { problems.push(`「${f.path}」引用的文件列不出：${error instanceof Error ? error.message : String(error)}`) }
@@ -84,6 +89,8 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
       if (impl?.take) for (const d of found) taken.add(d)
     }
   }
+
+  problems.push(...stumbled.filter((x) => !taken.has(x.path)).map((x) => x.why))
 
   // 二、交 GDAL 判断的
   const viaGdal = (mode: 'open' | 'sidecars'): ReaderSpec[] => READERS.filter((r) => r.detect?.gdal === mode)
@@ -106,6 +113,8 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
       const cand = free().filter((x) => x.path !== f.path && stemOf(x.path) === stemOf(f.path))
       const ds = await openDataset(g, { path: f.path, file: await fileOf(f) }, await Promise.all(cand.map(async (c) => ({ path: c.path, file: await fileOf(c) }))))
       if (!ds) continue
+      // GDAL 会把随便一份带坐标的 JSON 当 GeoJSON 打开（只读出一两个点，其余全丢）：我们自己判断过不是 GeoJSON 的，它用 GeoJSON 驱动打开不算数
+      if (await jsonOf(f) !== undefined && !isGeoJson(await jsonOf(f)) && await driverOf(g, ds) === 'GeoJSON') { await closeDataset(g, ds); continue }
       tries.push({ f, used: fileList(g, ds).filter(has) })
       await closeDataset(g, ds)
     }

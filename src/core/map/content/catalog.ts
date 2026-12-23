@@ -3,6 +3,8 @@
 //   内容从实际场景出发找：每层的底图（官方 Level.background）、瓦片、玩家版；存档 layers 里的图层（旧导入、手画）；
 //   来源记录（map.sources）在这张图上的用途；场景里的官方物件（墙、门、灯、棋子…，按场景文档里实际有的集合数）。
 //   同一用途只出一行：来源记录的底图用途和这一层实际的底图指同一份原件时合成一行。调用方只认这一个目录，不再自己猜数据存在哪。
+import { basesIn } from './bases'
+import type { CatalogItem } from '../sources/types'
 import { collectAssetHashes } from '../../files/assets'
 import { baseLabel, baseOf } from '../base'
 import { levelsOf, playerImageOf, type LevelData, type SceneData } from '../data'
@@ -43,7 +45,7 @@ export interface CatalogEntry {
   label?: string
   /** 来源记录（没有 = 这份内容是存档里直接存的：旧导入、手画、层级上的底图）。 */
   source: { id: string; name: string; entry: string; deps: string[]; files: Array<{ path: string; size: number; hash: string }> } | null
-  /** 原件：资产库里存着导入时的原文件 = has；明确没有 = none；判断不了 = unknown。 */
+  /** 原件：资产库里存着导入时的原文件 = has；本来该有却没有 = none；判断不了、或本来就没有原件（在线链接、手画的）= unknown。 */
   original: 'has' | 'none' | 'unknown'
   /** 读取状态：open = 目录已读；closed = 还没打开；needs-build = 读取缓存不在，要用户点重新读取；error = 打开失败；no-reader = 没有读取器（原件已保存）。 */
   state: 'open' | 'closed' | 'needs-build' | 'error' | 'no-reader'
@@ -57,6 +59,8 @@ export interface CatalogEntry {
   refs?: unknown
   /** 同一层几份瓦片 / 视频底图时，这份在重叠顺序里排第几（0 = 最上面）；只有一份 / 没记 = 没有。 */
   baseOrder?: number
+  /** 这张底图是同层另一张的备用（同一张图的链接版），不单独显示。 */
+  backup?: true
   /** 瓦片包的缩放范围和编码（读取目录里的真实字段）。 */
   tile?: { min: number; max: number; format: string }
   /** 这一行现在能做的操作（由真实数据和读取能力决定）。 */
@@ -148,8 +152,8 @@ function sourceParts(s: SourceDoc, use: SourceUse, l: LoadedSource | undefined, 
   return out
 }
 
-function sourceEntry(s: SourceDoc, use: SourceUse, inp: CatalogInput, base?: CatalogEntry['base']): CatalogEntry {
-  const l = inp.loaded(s.id)
+function sourceEntry(s: SourceDoc, use: SourceUse, inp: CatalogInput, base?: CatalogEntry['base'], one?: CatalogItem): CatalogEntry {
+  const all = inp.loaded(s.id), l = all && one ? { ...all, items: [one] } : all
   const st = sourceState(s, l, inp.error(s.id))
   const parts = sourceParts(s, use, l, inp.fixedOf(s.reader))
   const ops: CatalogEntry['ops'] = []
@@ -158,16 +162,24 @@ function sourceEntry(s: SourceDoc, use: SourceUse, inp: CatalogInput, base?: Cat
   if (s.files.length) ops.push('download')
   if (st.state === 'needs-build' || st.state === 'error') ops.push('rebuild')
   const tile = l ? tileFactOf(l.items) : undefined
-  const baseItem = l?.items.find((i) => i.what === 'picture')?.key
-  const order = use.as === 'base' && baseItem ? settingOf(s, baseItem, useKeyOf(use)).order : undefined
+  const baseItem = l?.items.find((i) => i.what === 'picture')?.key, set = use.as === 'base' && baseItem ? settingOf(s, baseItem, useKeyOf(use)) : undefined
+  const order = set?.order
   return {
-    key: `source:${s.id}:${useKeyOf(use)}`, role: use.as === 'base' ? 'base' : 'data', name: s.name, format: s.reader,
-    ...(typeof order === 'number' ? { baseOrder: order } : {}), ...(tile ? { tile: { min: tile.min, max: tile.max, format: tile.format } } : {}),
+    key: `source:${s.id}:${useKeyOf(use)}${one ? `#${one.key}` : ''}`, role: use.as === 'base' ? 'base' : 'data', name: one && one.name !== one.key ? one.name : s.name, format: s.reader,
+    ...(set?.backupOf ? { backup: true as const } : {}),
+    ...(typeof order === 'number' ? { baseOrder: order } : {}), ...(tile && use.as === 'base' ? { tile: { min: tile.min, max: tile.max, format: tile.format } } : {}),
     source: { id: s.id, name: s.name, entry: s.entry, deps: s.deps, files: s.files.map((f) => ({ path: f.path, size: f.size, hash: f.hash })) },
-    original: s.files.length ? 'has' : 'none', ...st, ...(base ? { base } : {}), parts, ops,
+    original: s.files.length ? 'has' : s.location?.kind === 'service' ? 'unknown' : 'none', ...st, ...(base ? { base } : {}), parts, ops,
   }
 }
 
+/** 一份来源在一层上的底图：好几张的一张一行（uMap 的底图和叠加层、WMTS），去掉了的不列；同一份文件里的地点不在底图行里。 */
+function baseEntries(s: SourceDoc, use: SourceUse, inp: CatalogInput, base: CatalogEntry['base']): CatalogEntry[] {
+  const items = inp.loaded(s.id)?.items ?? [], pics = basesIn(items)
+  if (pics.length < 2 && !(pics.length && items.some((i) => i.what === 'thing'))) return [sourceEntry(s, use, inp, base)]
+  const uk = useKeyOf(use), rows = pics.filter((i) => !settingOf(s, i.key, uk).removed && (!use.part || use.part === i.key))
+  return rows.map((i) => (pics.length < 2 ? { ...sourceEntry(s, use, inp, base, i), key: `source:${s.id}:${uk}` } : sourceEntry(s, use, inp, base, i)))
+}
 /** 一层的底图 / 玩家版：有来源记录的底图用途、且指同一份原件 = 合成一行（带来源）；否则是存档里直接存的底图。 */
 function levelBases(scene: SceneData, lv: LevelData, inp: CatalogInput, used: Set<string>): CatalogEntry[] {
   const out: CatalogEntry[] = []
@@ -207,7 +219,7 @@ function levelBases(scene: SceneData, lv: LevelData, inp: CatalogInput, used: Se
     out.push({ key: `version:${lv._id}:${v.id}`, role: 'base', name: `${lv.name || scene.name} · ${v.name}`, format: extOf(v.src!) || 'image', source: null, original: h.size ? 'has' : 'none', state: 'open', error: null, version: tag, base: { kind: 'image', label: '图片', src: v.src!, active: tag.active }, parts: [], refs: v.src, ops: h.size ? ['download'] : [] })
   }
   // 其余挂在这一层的底图用途（原件在、但不是这一层现在显示的底图）：如实列出，标「不在显示」
-  for (const { s, u } of uses) if (!claimed.has(useKeyOf(u) + s.id) && !(match && match.s === s && match.u === u)) { used.add(useKeyOf(u) + s.id); out.push(sourceEntry(s, u, inp, { kind: s.reader, active: false })) }
+  for (const { s, u } of uses) if (!claimed.has(useKeyOf(u) + s.id) && !(match && match.s === s && match.u === u)) { used.add(useKeyOf(u) + s.id); out.push(...baseEntries(s, u, inp, { kind: s.reader, active: false })) }
   const player = playerImageOf(lv)
   if (player) {
     const h = collectAssetHashes(player)
@@ -291,7 +303,7 @@ function catalogOne(inp: CatalogInput, legacy: ReturnType<typeof legacyViews>): 
   const dataEntries = (level: string | null): CatalogEntry[] => {
     const out: CatalogEntry[] = []
     for (const l of mine.filter((x) => (x.level ?? null) === level)) {
-      const original = l.origin?.type === 'legacy' ? l.origin.original ?? 'unknown' : 'none'
+      const original = l.origin?.type === 'legacy' ? l.origin.original ?? 'unknown' : l.origin?.type === 'drawn' ? 'unknown' : 'none'
       out.push({ key: `layer:${l.id}`, role: 'data', name: l.name, format: l.origin?.type === 'drawn' ? 'drawn' : l.source?.kind ?? 'layer', ...(l.kind ? { label: kindLabel(l.kind) } : {}), source: null, original, state: 'open', error: null, parts: [partOfLayer(l)], refs: [l.source, l.source?.kind === 'qgis' ? (scene.flags as Record<string, Record<string, unknown>> | undefined)?.['trpg-assistant']?.source : undefined], ops: ['table', ...(original === 'has' ? ['download' as const] : [])] })
     }
     for (const s of inp.sources) {
@@ -317,7 +329,7 @@ function catalogOne(inp: CatalogInput, legacy: ReturnType<typeof legacyViews>): 
     else if (e.state === 'error') attention.push({ entry: e.key, kind: 'error', name: e.name, reason: e.error ?? '读取出错' })
   }
   const parents = effectiveParents(inp.scenes)
-  const removedSrc = inp.sources.flatMap((s) => s.uses.filter((u) => u.scene === scene._id).flatMap((u) => Object.entries({ ...s.view, ...(u.view ?? {}) }).filter(([, v]) => v.removed && !v.purged).map(([item]) => sourceLayerId(s.id, useKeyOf(u), item))))
+  const removedSrc = inp.sources.flatMap((s) => s.uses.filter((u) => u.scene === scene._id && u.as === 'data').flatMap((u) => Object.entries({ ...s.view, ...(u.view ?? {}) }).filter(([, v]) => v.removed && !v.purged).map(([item]) => sourceLayerId(s.id, useKeyOf(u), item))))
   return {
     scene: { id: scene._id, name: scene.name },
     groups,

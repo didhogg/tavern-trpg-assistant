@@ -8,6 +8,7 @@ import type { BaseDocs, Doc } from '../overlay'
 import { rewrite } from '../level-move'
 import { layerPrefix, layerSceneResolver } from '../layer-scene'
 import type { SourceUse } from '../sources/types'
+import { remapBackup } from '../sources/records'
 import { readNoteLinks, readRelLinks, remapNoteLinks, remapRelLinks, rowsInScene } from '../note-links'
 
 const idOf = (d: unknown): string => (isObject(d) ? String(d._id ?? d.id ?? '') : '')
@@ -163,7 +164,7 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
   // 来源记录：换新编号，用途改挂新场景（楼层编号随场景原样保留），工程指向一并换；原件表（哈希、原路径）和读法原样，读取缓存照样共用
   const sources = d.sources.map((s) => {
     const c = structuredClone(s) as Doc
-    const uses = (Array.isArray(c.uses) ? c.uses as Doc[] : []).filter((u) => u.scene === d.scene._id).map((u) => ({ ...u, scene: sceneId }))
+    const uses = (Array.isArray(c.uses) ? c.uses as Doc[] : []).filter((u) => u.scene === d.scene._id).map((u) => remapBackup({ ...u, scene: sceneId } as unknown as SourceUse, (id) => ids.get(id)) as unknown as Doc)
     const edits = isObject(c.edits) ? { edits: Object.fromEntries(Object.entries(c.edits).map(([k, e]) => [k, isObject(e) ? { ...e, ...noted(e.properties) } : e])) } : {}
     return { ...c, ...edits, id: ids.get(String(s.id))!, uses, ...(typeof c.parent === 'string' && ids.has(c.parent) ? { parent: ids.get(c.parent) } : {}) }
   })
@@ -187,7 +188,7 @@ export function trimDocs(d: BaseDocs, include: PushInclude): BaseDocs {
     notes: include.notes ? d.notes : [],
     nfolders: include.notes ? d.nfolders : [],
     // 不带要素 = 来源记录只留读法和原件，不带对原对象的修改（同图层只留图层头）
-    sources: include.features ? d.sources : d.sources.map((s) => { const { edits: _e, ...rest } = s; return rest }),
+    sources: include.features ? d.sources : d.sources.map((s) => { const { edits: _e, lost: _l, ...rest } = s; return rest }),
     ...(d.links ? (include.notes ? { links: d.links } : d.links.rels.length ? { links: { notes: [], rels: d.links.rels } } : {}) : {}),
   }
 }
