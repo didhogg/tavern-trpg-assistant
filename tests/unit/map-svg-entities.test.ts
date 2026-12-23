@@ -1,6 +1,6 @@
 // P8-5B2：SVG 实体的纯判断部分（core/map/svg-entities.ts）：哪些元素算实体、名字怎么取。量外框和命中要浏览器的几何接口，在 e2e（真实 SVG）里验。
 import { describe, expect, it } from 'vitest'
-import { viewTransform, hasIdentityOf, insideNotRendered, isEntityTag, labelOf } from '../../src/core/map/svg-entities'
+import { viewTransform, hasIdentityOf, insideNotRendered, isEntityTag, isLayerGroup, labelOf } from '../../src/core/map/svg-entities'
 
 describe('哪些元素算实体', () => {
   it('图形元素和文字、分组算；defs / clipPath / mask / filter / symbol 里的不算', () => {
@@ -8,6 +8,14 @@ describe('哪些元素算实体', () => {
     for (const t of ['defs', 'clipPath', 'filter', 'title', 'linearGradient', 'script', 'foreignObject']) expect(isEntityTag(t)).toBe(false)
     expect(insideNotRendered(['svg', 'defs', 'g'])).toBe(true)
     expect(insideNotRendered(['svg', 'g'])).toBe(false)
+  })
+})
+describe('作者的图层不是图上的东西', () => {
+  const attrs = (a: Record<string, string>) => (k: string): string | null => a[k] ?? null
+  it('只认 Inkscape 自己的图层写法，不看名字；普通分组写了名字照样算', () => {
+    expect(isLayerGroup('g', attrs({ 'inkscape:groupmode': 'layer', 'inkscape:label': '随便什么名字' }))).toBe(true)
+    expect(isLayerGroup('g', attrs({ 'inkscape:label': 'Layer 1' }))).toBe(false)
+    expect(isLayerGroup('path', attrs({ 'inkscape:groupmode': 'layer' }))).toBe(false)
   })
 })
 describe('名字', () => {

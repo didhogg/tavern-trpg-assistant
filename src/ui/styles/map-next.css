@@ -486,7 +486,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-feat__reset:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
 .mn-feat__reset:disabled { color: var(--text3); cursor: default; }
 .mn-feat__group { padding-top: var(--sp-1); }
-.mn-feat__head { display: flex; align-items: center; gap: 2px; padding: 4px var(--sp-2) 2px var(--sp-2); font-weight: var(--fw-semibold); }
+.mn-feat__head { display: flex; align-items: center; gap: 2px; padding: 4px var(--sp-2) 2px 4px; font-weight: var(--fw-semibold); }
 .mn-feat__fold { flex: none; width: 20px; height: 24px; display: grid; place-items: center; border: 0; background: transparent; color: var(--text2); border-radius: var(--r-sm); }
 .mn-feat__fold:hover { background: var(--bg-hover); }
 .mn-feat__row { display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 var(--sp-3) 0 18px; }
@@ -1204,10 +1204,10 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-tiledetail__thumb { width: 32px; height: 32px; object-fit: cover; border-radius: 4px; }
 .mn-detail__members { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0 8px; font-size: 13px; }
 
-/* 左栏的缩进：作者的分类有几层就往里几级（--ind）。栏窄，每级只让 6px；有勾的要素行最多让到 18px，默认栏宽 208 下名字才露得出 96px */
-.mn-feat__row { padding-left: calc(2px + var(--ind, 0) * 6px); }
-.mn-feat__cat { padding-left: calc(2px + var(--ind, 0) * 6px); padding-right: var(--sp-1); }
-.mn-feat__item { padding-left: calc(56px + var(--ind, 0) * 6px); }
+/* 左栏的缩进：作者的分类有几层就往里几级（--ind），每级 9px，每一级都比上一级靠右。要素行没有箭头，把箭头那 24px 空出来，勾和同一级文件夹的勾对齐。默认栏宽 264 下，四层深的名字也露得出 96px */
+.mn-feat__row { padding-left: calc(8px + var(--ind, 0) * 9px); }
+.mn-feat__cat { padding-left: calc(8px + var(--ind, 0) * 9px); padding-right: var(--sp-1); }
+.mn-feat__item { padding-left: calc(56px + var(--ind, 0) * 9px); }
 .mn-feat__grp .mn-feat__name { font-weight: var(--fw-semibold); }
 .mn-feat__note { margin-left: 6px; color: var(--text3); font-size: var(--fs-xs); white-space: nowrap; }
 .mn-feat__radio { flex: none; width: 16px; height: 16px; margin: 0 2px; accent-color: var(--primary); cursor: pointer; }
@@ -1262,7 +1262,7 @@ button.mm-caret:hover { background: var(--bg-hover); }
 
 /* ───────── P8-5D 步骤5：批量页、复制到其他地图、框选、左栏行菜单 ───────── */
 .mn-feat__ir { display: flex; align-items: center; min-width: 0; }
-.mn-feat__ir > .mn-feat__check { flex: none; margin-left: min(18px, var(--ind, 0) * 6px); }
+.mn-feat__ir > .mn-feat__check { flex: none; margin-left: calc(32px + var(--ind, 0) * 9px); }
 .mn-feat__ir > .mn-feat__check + .mn-feat__item { padding-left: 6px; }
 .mn-feat__ir > .mn-feat__item { flex: 1; min-width: 0; width: auto; }
 .mn-feat__ir > .mn-iconbtn, .mn-feat__ir .mn-iconbtn { flex: none; width: 24px; height: 24px; margin-right: 2px; }

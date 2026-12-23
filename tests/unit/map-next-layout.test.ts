@@ -7,9 +7,12 @@ describe('地图页三档', () => {
   it('断点按设计 720 / 440', () => {
     expect([tierOf(758), tierOf(720), tierOf(719), tierOf(558), tierOf(440), tierOf(439), tierOf(360)]).toEqual(['wide', 'wide', 'mid', 'mid', 'mid', 'narrow', 'narrow'])
   })
-  it('默认 758 宽：208 / 220，画布 330', () => {
+  it('默认左栏 264、右栏 220；放不下时先让右栏再让左栏，画布保住 300', () => {
+    const wide = sideLayout({ w: 1000, ...base })
+    expect([wide.leftW, wide.rightW, wide.canvasW]).toEqual([LEFT_DEFAULT, RIGHT_DEFAULT, 516])
+    expect(LEFT_DEFAULT).toBe(264)
     const s = sideLayout({ w: 758, ...base })
-    expect([s.leftW, s.rightW, s.canvasW]).toEqual([LEFT_DEFAULT, RIGHT_DEFAULT, 330])
+    expect([s.leftW, s.rightW, s.canvasW]).toEqual([258, 200, 300])
   })
   it('用户收起的栏不自己弹出；宽度被记忆', () => {
     const s = sideLayout({ w: 900, left: false, right: null, leftWidth: 300, rightWidth: 260 })

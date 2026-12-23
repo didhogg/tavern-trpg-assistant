@@ -3,6 +3,7 @@
 //   getBBox / getCTM（每个实体的外框，换算到场景像素）、isPointInFill / isPointInStroke（点是不是真的落在形状里，不是只在外框里）。不自己解析 path。
 //   「实体」= 有身份的图形元素：有 id，并且作者给了「这是什么」的线索（title / aria-label / name / data-name / 任何 data-* 属性）；或者有文字内容的文字元素。
 //   写了名字（title / data-name / aria-label / inkscape:label）的没有 id 也算，给它一个次序编号；只写了实体编号（data-id）的也算，编号就用「上级:data-id」。
+//   作者的图层（Inkscape 给图层写的 inkscape:groupmode="layer"）不算：它的名字只当里面那些东西的分组名。
 //   只有 id 没有任何线索的（装饰路径、纯分层用的 <g>）不算——它们只是画图用的，不是地图对象。defs、clipPath、mask、filter 里的也不算（不显示的东西）。
 //   有身份的 <g>（分组）也算，但点选时最后才轮到它（先选里面画出来的东西）。没有任何实体 = 空（这类 SVG 只当底图，如实说）。原 SVG 字节一个字不改。
 import type { Geometry, Position } from 'geojson'
@@ -64,6 +65,8 @@ const hasIdentity = (el: Element): boolean => hasIdentityOf(el.getAttribute('id'
 /** 作者明确写的名字（没有 id 也算有身份）。name 属性在滤镜、旧写法里另有用处，要连着 id 才算。 */
 const NAME_ATTRS = ['data-name', 'aria-label', 'inkscape:label'] as const
 const LAYER_ONLY = new Set(['data-layer', 'data-group', 'data-icon'])
+/** 作者的图层，不是图上的东西：Inkscape 的图层就是标了 groupmode="layer" 的分组（子图层也一样）。纯判断。 */
+export const isLayerGroup = (tag: string, attr: (k: string) => string | null): boolean => tag.toLowerCase() === 'g' && attr('inkscape:groupmode') === 'layer'
 /** 名字和说明：title 有好几行时第一行当名字，其余当说明，原文不丢。纯判断。 */
 export function namesOf(title: string | null | undefined, desc: string | null | undefined, attr: (k: string) => string | null, id: string | null): { name: string; description: string } {
   const lines = (title ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)
@@ -163,7 +166,7 @@ function shapeOf(el: SVGGraphicsElement, svg: SVGSVGElement, vt: ReturnType<type
 }
 
 export function indexSvg(svgText: string, scene: { width: number; height: number }, host: HTMLElement): SvgIndex | null {
-  const clean = purify().sanitize(svgText, { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ['use'], FORBID_TAGS: ['foreignObject', 'script', 'style'], ADD_ATTR: ['data-name', 'inkscape:label'], RETURN_DOM: true })
+  const clean = purify().sanitize(svgText, { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ['use'], FORBID_TAGS: ['foreignObject', 'script', 'style'], ADD_ATTR: ['data-name', 'inkscape:label', 'inkscape:groupmode'], RETURN_DOM: true })
   const root = (clean as unknown as Element).querySelector?.('svg') ?? ((clean as Element).tagName?.toLowerCase() === 'svg' ? (clean as Element) : null)
   if (!root) return null
   markNamed(root)
@@ -186,7 +189,7 @@ export function indexSvg(svgText: string, scene: { width: number; height: number
     const tag = el.tagName.toLowerCase()
     if (NOT_RENDERED.has(tag)) return
     const own = el.getAttribute('id') ?? ''
-    const says = isEntityTag(tag) && tag !== 'svg' ? namesOf(el.querySelector(':scope > title')?.textContent, el.querySelector(':scope > desc')?.textContent, (k) => el.getAttribute(k), own || null) : null
+    const says = isEntityTag(tag) && tag !== 'svg' && !isLayerGroup(tag, (k) => el.getAttribute(k)) ? namesOf(el.querySelector(':scope > title')?.textContent, el.querySelector(':scope > desc')?.textContent, (k) => el.getAttribute(k), own || null) : null
     let isPlace = false
     if (says && (hasIdentity(el) || says.name || el.hasAttribute(MARK) || (tag === 'text' && (el.textContent ?? '').trim()))) {
       const g = el as unknown as SVGGraphicsElement

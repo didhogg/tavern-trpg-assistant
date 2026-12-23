@@ -15,7 +15,7 @@ export const tierOf = (w: number): Tier => (w >= BREAK_WIDE ? 'wide' : w >= BREA
 export const TOPBAR_H = 40
 
 /** 左右栏默认宽与可拖范围；中央画布宽档保底 300。§4.1、§4.2 */
-export const LEFT_DEFAULT = 208
+export const LEFT_DEFAULT = 264
 export const RIGHT_DEFAULT = 220
 export const LEFT_RANGE = { min: 180, max: 340 } as const
 export const RIGHT_RANGE = { min: 200, max: 360 } as const
