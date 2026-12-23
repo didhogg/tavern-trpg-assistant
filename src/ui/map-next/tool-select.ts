@@ -109,6 +109,7 @@ export function hitMarker(items: Pick<DrawItems, 'markers'>, p: Pt, scale: numbe
 
 /**
  * 一个位置上命中的全部要素，按档位和先后排好（设计 §9.5 / D22 第 2 条）：点（离得近的在前）> 线（离得近的在前）> 面（小的在前，嵌套的区块先选里面的）。
+ * 面的大小看点中的那一块：一片森林分好多块，其中一小块比村庄还小，不能因此排到森林里的村庄前面。
  * 有名字的排在没名字的前面：点 > 有名字的线 > 有名字的面 > 没名字的线 > 没名字的面。不然点在一栋有名字的房子上，选中的会是旁边几条没名字的边界线。
  * 叠选卡只在「点」这一档里有 ≥ 2 个、或排在最前的那一档线里有 ≥ 2 条（路口）时弹；面本来就是层层嵌套，不弹，靠 Alt 点击选下一层。
  */
@@ -125,7 +126,8 @@ export function hitStack(items: Pick<DrawItems, 'regions' | 'streets' | 'markers
     const rings = r.geometry.type === 'Polygon' ? r.geometry.coordinates : r.geometry.coordinates.flat()
     if (!inRings(p, rings as Array<Array<[number, number]>>)) continue
     if (r.named !== false) named.add(r.key)
-    regions.push({ key: r.key, a: Math.min(...r.polygons.map((o) => areaOf(o)).filter((x) => x > 0), Infinity) })
+    const sizes = r.polygons.filter((o) => inRings(p, [o])).map(areaOf).filter((x) => x > 0)
+    regions.push({ key: r.key, a: Math.min(...(sizes.length ? sizes : r.polygons.map(areaOf).filter((x) => x > 0)), Infinity) })
   }
   regions.sort((a, b) => a.a - b.a)
   const areas = regions.map((r) => r.key), yes = (k: string): boolean => named.has(k), no = (k: string): boolean => !named.has(k)

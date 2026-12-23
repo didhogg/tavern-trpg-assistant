@@ -8,8 +8,11 @@ import type { LevelPicture } from '../scene-frame'
 import { usesShowItem } from './source-split'
 import { sameFile } from '../sources/readers/fandom'
 import { DOC_GEOMETRY } from './doc-geometry'
-import { guessCategoryColumn } from '../sources/readers/category-column'
 import { withNestedName } from '../sources/readers/name-column'
+import { commonDepth } from '../folders'
+import { folderSource } from './folder-source'
+import { authorGroups, svgGroups } from './author-groups'
+import { hasOwnContent } from './own-content'
 import { declaredGeometry, homeOf } from './home'
 export { declaredGeometry } from './home'
 import { rowPoint, tableCoordsOf, type TableCoords } from './table-coords'
@@ -119,12 +122,12 @@ function authorCategories(s: SourceDoc, item: CatalogItem): { field: string; lis
   for (const r of rows) if (typeof r.icon === 'string' && r.icon) { const f = s.files.find((x) => sameFile(x.name, r.icon as string)); if (f) icons[String(r.id)] = { src: f.asset, name: String(r.name ?? '') } }
   return { field: c.field, icons, list: rows.map((r, i) => ({ id: String(r.id), name: String(r.name ?? r.id), color: typeof r.color === 'string' ? r.color : '', order: typeof r.order === 'number' ? r.order : i, ...(typeof r.symbol === 'string' && r.symbol ? { symbol: r.symbol, ...(typeof r.symbolColor === 'string' ? { symbolColor: r.symbolColor } : {}) } : {}) })) }
 }
-/** 作者 / 读取器写明的设定（不含用户改的）：名称列、图标写法。 */
-function authorOf(item: CatalogItem): LayerMeta['author'] | null {
+/** 作者 / 读取器写明的设定（不含用户改的）：名称列、图标写法、分类从哪来。 */
+function authorOf(item: CatalogItem, category?: string): LayerMeta['author'] | null {
   const n = isObject(item.detail.naming) ? item.detail.naming : null
   const name = n && typeof n.field === 'string' && ['format', 'author', 'reader'].includes(String(n.by)) ? n.field : undefined
   const icon = isObject(item.detail.iconStyles) || isObject(item.detail.iconInline) ? 'kml' as const : Array.isArray(item.detail.iconPath) ? 'path' as const : undefined
-  return name || icon ? { ...(name ? { name } : {}), ...(icon ? { icon } : {}) } : null
+  return name || icon || category ? { ...(name ? { name } : {}), ...(icon ? { icon } : {}), ...(category ? { category } : {}) } : null
 }
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i
@@ -197,10 +200,12 @@ function featureOf(o: SourceObject, item?: CatalogItem, tc?: TableCoords | null)
   return { geometry: null, properties: isObject(v) ? v : {} }
 }
 
-/** 子层显示名：用户起的 → 作者的原名 → 格式定死的容器名（features、placemarks…）时用文件名。 */
-export function layerNameOf(s: SourceDoc, item: CatalogItem, fixed: readonly string[], use?: string): { name: string; fixedName: boolean } {
+/** 子层显示名：用户起的 → 作者的原名 → 格式定死的容器名（features、placemarks…）时用文件名。SVG 里标出的地点：大家共同的那个分组叫什么就叫什么，没有共同的就用文件名（以前读好的也照这个来）。 */
+export function layerNameOf(s: SourceDoc, item: CatalogItem, fixed: readonly string[], use?: string, objs: readonly SourceObject[] = []): { name: string; fixedName: boolean } {
   const own = settingOf(s, item.key, use).label
   const fixedName = fixed.includes(item.key)
+  const chains = item.detail.paintedByBase === true && objs.length ? svgGroups(objs) : null
+  if (chains) return { name: own ?? chains[0]![commonDepth(chains) - 1] ?? s.name, fixedName }
   return { name: own ?? (fixedName ? s.name : typeof item.detail.display === 'string' ? item.detail.display : item.name), fixedName }
 }
 export const editIdsOf = (s: SourceDoc, item: string): string[] => Object.keys(s.edits ?? {}).map(parseEditKey).filter((k): k is { item: string; id: string } => !!k && k.item === item).map((k) => k.id)
@@ -245,10 +250,14 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       const full = loaded.objects.get(item.key)
       const objs = full ?? loaded.pins?.get(item.key) ?? []
       const features: MapFeature[] = []
+      const name = nameFieldOf(s, item, uk)
+      /** 原件里的属性（没叠用户的修改）：分类列看它定，改了某一个对象不会让整层换一种分法。 */
+      const own: Doc[] = []
+      /** 文件夹怎么来（folder-source.ts）：作者的分组、作者写的分类表；用户另选了列就不用分组。 */
+      const table = authorCategories(s, item), groups = full ? authorGroups(item, loaded.root, objs) : null, grouped = !!groups && (set.category === undefined || set.category === table?.field)
       let geo = false
-      for (const o of objs) {
+      for (const [nth, o] of objs.entries()) {
         const e = edits[editKey(item.key, o.id)]
-        if (e?.[DELETED]) continue
         let f = featureOf(o, item, tc)
         if (tc) { coordRows++; if (f.geometry) coordOk++; else coordBad.push(o.id) }
         // 作者没给名字、写了对应正文的哪一节：用那一节的标题（资料库卸了、查不到 = 没有名字，不拿编号充数）
@@ -259,6 +268,9 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         // 作者自己的 note 字段是普通文字，插件的笔记挂接只认用户修改里的 note：两样分开放，不把作者的说明当笔记编号
         const authorNote = f.properties.note
         if (authorNote !== undefined) { const { note: _note, ...rest } = f.properties; f = { ...f, properties: rest } }
+        own.push(f.properties)
+        if (e?.[DELETED]) continue
+        const title = name ? f.properties[name] : null, bare = !hasOwnContent({ name: (typeof title === 'string' && title.trim()) || typeof title === 'number' ? String(title) : null, layer: item.name, properties: f.properties, note: authorNote, extra: o.extra })
         if (e) { const c = clone(f) as unknown as Doc; mergeDiff(c, e); f = c as unknown as typeof f }
         // 0.6.93 挂笔记时把作者的说明也当编号写了进去：读到就去掉，不显示成「笔记不存在」
         const held = f.properties.note
@@ -266,18 +278,18 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         if (f.geometry) geo = true
         const lv = typeof item.detail.levelField === 'string' && isObject(o.value) && Array.isArray(o.value[item.detail.levelField]) ? (o.value[item.detail.levelField] as unknown[]).filter((x): x is string => typeof x === 'string') : []
         const gm = typeof item.detail.hiddenField === 'string' && isObject(o.value) && o.value[item.detail.hiddenField] === true
-        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), ...(gm ? { gm: true as const } : {}), properties: f.properties, ...(o.extra?.length ? { extra: o.extra } : {}), ...(authorNote !== undefined ? { authorNote } : {}), ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
+        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), ...(gm ? { gm: true as const } : {}), ...(bare ? { bare: true as const } : {}), ...(grouped ? { folder: groups![nth]! } : {}), properties: f.properties, ...(o.extra?.length ? { extra: o.extra } : {}), ...(authorNote !== undefined ? { authorNote } : {}), ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
       }
       const declared = declaredGeometry(item)
       const geometry: LayerMeta['geometry'] = declared === true || geo ? 'yes' : declared === false || (full && !geo) ? 'no' : 'unknown'
-      const name = nameFieldOf(s, item, uk)
       const iconInfo = iconInfoOf(s, item, loaded.root)
       const crs = crsOf(item)
-      const { name: label, fixedName } = layerNameOf(s, item, fixed, uk)
-      // 作者没写分类表、用户也没选过分类列：看数据里有没有像分类的一列。几类各给一个颜色，左栏和画布才分得清哪些是房子、哪些是边界；用户给整层定过颜色的就不另给
-      const guess = !authorCategories(s, item) && set.category === undefined && full ? guessCategoryColumn(features.map((f) => f.properties), name) : null
-      const kinds = guess ? [...new Set(features.map((f) => String(f.properties[guess])))] : []
-      const cats = authorCategories(s, item) ?? (guess ? { field: guess, icons: {}, list: kinds.map((id, order) => ({ id, name: id, color: set.style?.color ? '' : CATEGORY_COLORS[order % CATEGORY_COLORS.length]!, order })) } : null)
+      const { name: label, fixedName } = layerNameOf(s, item, fixed, uk, objs)
+      const from = folderSource({ own: full ? own : [], name, chosen: set.category, groups, table: table?.field })
+      // 几类各给一个颜色，左栏和画布才分得清哪些是房子、哪些是边界；用户给整层定过颜色的、画面由底图自己出的不另给。用户自己选的列不给
+      const plain = !!set.style?.color || item.detail.paintedByBase === true
+      const cats = grouped || !table ? (from.kinds.length && (grouped || set.category === undefined) ? { icons: {}, list: from.kinds.map((c, order) => ({ ...c, color: plain ? '' : CATEGORY_COLORS[order % CATEGORY_COLORS.length]!, order })) } : null) : from.column === table.field ? table : null
+      const author = authorOf(item, from.auto)
       const target = isObject(item.detail.target) ? item.detail : null
       const spatialSet = { ...(set.nearby !== undefined ? { nearby: set.nearby } : {}), ...(set.chain !== undefined ? { chain: set.chain } : {}) }
       out.push({
@@ -287,9 +299,9 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         name: label,
         // 坐标：默认 = 数据自己的坐标，经楼层配准换成像素；用户明确指定「就是像素」才按场景像素画（不按数值猜）
         space: tc ? (tc.type === 'pixel' ? 'px' : 'lnglat') : (set.coords ?? (item.detail.coords === 'pixel' ? 'pixel' : undefined)) === 'pixel' ? 'px' : 'lnglat',
-        fields: { ...(name ? { name } : {}), ...((set.category ?? cats?.field) ? { category: (set.category ?? cats?.field)! } : {}), ...(set.icon !== undefined ? { icon: set.icon } : {}) },
+        fields: { ...(name ? { name } : {}), ...(from.column ? { category: from.column } : {}), ...(set.icon !== undefined ? { icon: set.icon } : {}) },
         // 作者写的分类（名字、颜色、图标）打底，用户改过的盖上去；用户另选了分类列就不用作者那张表
-        style: { ...(cats && (set.category ?? cats.field) === cats.field ? { categories: cats.list, ...(Object.keys(cats.icons).length ? { categoryIcons: cats.icons } : {}) } : {}), ...(set.style ?? {}) } as MapLayer['style'],
+        style: { ...(cats ? { categories: cats.list, ...(Object.keys(cats.icons).length ? { categoryIcons: cats.icons } : {}) } : {}), ...(set.style ?? {}) } as MapLayer['style'],
         source: { kind: s.reader, key: `${s.id}/${item.key}`, label: s.name },
         features,
         ...(full ? {} : { pending: true }),
@@ -317,7 +329,8 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
           problems: [...(item.problems ?? []), ...drawProblems],
           ...(iconInfo ? { icons: iconInfo } : {}),
           ...(set.name !== undefined || set.category !== undefined || set.icon !== undefined ? { fieldSet: { ...(set.name !== undefined ? { name: set.name } : {}), ...(set.category !== undefined ? { category: set.category } : {}), ...(set.icon !== undefined ? { icon: set.icon } : {}) } } : {}),
-          ...(authorOf(item) ? { author: authorOf(item)! } : {}),
+          ...(from.plan ? { folders: from.plan } : {}),
+          ...(author ? { author } : {}),
           ...(set.xCol !== undefined || set.yCol !== undefined || set.coordType !== undefined ? { coordSet: { ...(set.xCol !== undefined ? { x: set.xCol } : {}), ...(set.yCol !== undefined ? { y: set.yCol } : {}), ...(set.coordType !== undefined ? { type: set.coordType } : {}) } } : {}),
           ...(Array.isArray(item.detail.coordColumns) ? { coordColumns: item.detail.coordColumns as [string, string] } : {}),
           ...(tc ? { coordStat: { rows: coordRows, ok: coordOk, bad: coordBad } } : {}),

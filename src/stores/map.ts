@@ -1,7 +1,7 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
 import { defineStore } from 'pinia'
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { mapViewOf, sightOf } from './map-view'
@@ -28,7 +28,7 @@ import { secretLinksIn, shownUrl } from '../core/map/sources/records'
 import { libraryFlagHas } from '../library/map-identity'
 import type { LibraryMapId } from '../core/map/content/import'
 import { areasInCorpus, chapterMaps, corpusMaps, corpusRef, setMaps, type CorpusProp, type LibraryMap } from '../library/maps'
-import { drawState, effectiveBase, toScenePx } from '../core/map/base'
+import { baseOf, drawState, effectiveBase, toScenePx } from '../core/map/base'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, descendantsOf as treeDescendants, effectiveParents, flattenTree, searchMaps, subtreeOf, type SortMode } from '../core/map/tree'
 import { sceneRowFacts, siblingParentOf, treeMatches } from '../core/map/tree-rows'
@@ -41,7 +41,7 @@ import { searchItemsOf } from '../core/map/search-registry'
 import type { ImageImport } from '../core/map/image-file'
 import { buildNearby, nearbyIndex, nearbyRadiusFraction, landing } from '../core/map/nearby'
 import { clampRadius, maxRadius, radiusOf } from '../core/map/nearby-radius'
-import { effectiveHidden } from '../core/map/visibility'
+import { defaultHidden, effectiveHidden } from '../core/map/visibility'
 import { positionChain } from '../core/map/position-chain'
 import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
 import { useToastStore, type ToastAction } from './toast'
@@ -895,23 +895,54 @@ export const useMapStore = defineStore('map', () => {
   const viewBounds = ref<{ minX: number; minY: number; maxX: number; maxY: number } | null>(null)
   /**
    * 当前图藏起来的图层 / 分类 / 对象（M4 B2：只存本机，按图各记各的，绝不写战役存档）。
-   * 本机有这张图的记录 = 完全按记录；没有 = 按数据原样（文件里 visible:false 的层藏着、网格自带的显示设置）。只管画布画不画，附近、位置链不看它。
+   * 本机有这张图的记录 = 完全按记录；没有 = 默认（文件里 visible:false 的层藏着、画图用的底子不勾、网格自带的显示设置）。没勾的不画、点不到、不列在附近；位置链不看它。
    */
   const hiddenKeys = computed(() => {
     const s = current.value
     if (!s) return new Set<string>()
-    return effectiveHidden(allLayers.value.filter((l) => l.scene === s._id), ui.value?.hidden[s._id], gridOf(s)?.visible === false)
+    return effectiveHidden(ui.value?.hidden[s._id], () => defaultsOf(s))
   })
+  const defaultsOf = (s: SceneData): Set<string> => {
+    const has = new Map(levelsOf(s).map((lv) => [lv._id, fileApi.basesOn(s._id, lv._id).length > 0 || ['image', 'tiles', 'unknown'].includes(baseOf(lv).kind)]))
+    const here = s._id === current.value?._id ? level.value?._id : levelsOf(s)[0]?._id
+    return defaultHidden(allLayers.value.filter((l) => l.scene === s._id), gridOf(s)?.visible === false, (l) => !!has.get(l.level ?? here ?? ''))
+  }
+  /**
+   * 动过勾选的图（有本机记录）又加了文件：新文件里默认不勾的也记进去，不然新来的底子会全冒出来。文件读完才知道有什么，所以先记下来源，读完再补。
+   * 还没读完就动了勾选的（刚打开图、数据还在读）也走这里。
+   */
+  const unjudged = shallowReactive(new Map<string, Set<string>>())
+  function judgeLater(sceneId: string, sourceIds: Iterable<string>): void {
+    if (!ui.value?.hidden[sceneId]) return
+    unjudged.set(sceneId, new Set([...(unjudged.get(sceneId) ?? []), ...sourceIds]))
+    judgeNow()
+  }
+  function judgeNow(): void {
+    const u = ui.value
+    for (const [sceneId, ids] of unjudged) {
+      const s = byId.value.get(sceneId), record = u?.hidden[sceneId]
+      if (!s || !record) { unjudged.delete(sceneId); continue }
+      const mine = allLayers.value.filter((l) => l.scene === sceneId && l.origin?.source), ready = [...ids].filter((id) => { const ls = mine.filter((l) => l.origin!.source === id); return ls.length > 0 && ls.every((l) => !l.pending || l.visible === false) })
+      if (!ready.length) continue
+      const heads = mine.filter((l) => ready.includes(l.origin!.source!)).map((l) => l.id), more = [...defaultsOf(s)].filter((k) => heads.some((id) => k === id || k.startsWith(`${id}|`) || k.startsWith(`${id}/`)))
+      if (more.length) u!.hidden[sceneId] = [...new Set([...record, ...more])]
+      for (const id of ready) ids.delete(id)
+      if (!ids.size) unjudged.delete(sceneId)
+    }
+  }
+  watch(() => (unjudged.size ? allLayers.value : null), (now) => { if (now) judgeNow() })
   /** 改藏起来的键（整组换，本机）；不写存档，不触发「未保存修改」，只读窗也能改。 */
   function setHidden(keys: string[]): void {
     const u = ui.value, s = current.value
     if (!u || !s) return
+    const first = !u.hidden[s._id]
     u.hidden[s._id] = [...new Set(keys)]
+    if (first) judgeLater(s._id, allLayers.value.flatMap((l) => (l.scene === s._id && l.pending && l.visible !== false && l.origin?.source ? [l.origin.source] : [])))
   }
   /** 回到数据原样的勾选（清掉这张图的本机记录）。 */
   function resetHidden(): void {
     const u = ui.value, s = current.value
-    if (u && s) delete u.hidden[s._id]
+    if (u && s) { delete u.hidden[s._id]; unjudged.delete(s._id) }
   }
   /** 导入时照作者工程设一张图的开局显示（P8-F B4：QGIS 没勾的层藏着、互斥组 = 镜片）；镜片同名的换成新的。本机界面态，不进存档。 */
   function setSceneView(sceneId: string, hidden: string[], lenses: Array<{ name: string; hidden: string[] }>): void {
@@ -1271,8 +1302,10 @@ export const useMapStore = defineStore('map', () => {
   // 附近只看「参与附近」，不看显示开关（显示、附近、位置链各管各的：藏着但参与附近的照样算）
   const index = computed(() => nearbyIndex(drawItems(drawable.value.filter((d) => d.layer.spatial?.nearby !== false), new Set())))
   const nearby = computed(() => partyMarker.value ? buildNearby(index.value, partyMarker.value, current.value!.width ?? 0, radiusSaved.value, current.value!.name) : [])
-  /** 右栏附近实际列出的行：左栏已藏起来的图层不列（12-17 驾驶员定；后端 nearby 原样保留，供以后送 AI）。 */
-  const nearbyVisible = computed(() => nearby.value.filter((r) => !hiddenKeys.value.has(r.layerId)))
+  /** 现在画在画布上的对象（键）。 */
+  const drawnKeys = computed(() => new Set([...featureItems.value.regions, ...featureItems.value.streets, ...featureItems.value.markers].map((x) => x.key)))
+  /** 右栏附近实际列出的行：左栏没勾的（整层、文件夹、单个对象）不列，和画布同一个结果（12-17、12-23 驾驶员定；后端 nearby 原样保留，供以后送 AI）。每一行都叫得出名字：没名字的写它的分类。 */
+  const nearbyVisible = computed(() => nearby.value.filter((r) => drawnKeys.value.has(r.key)).map((r) => { const h = r.name.trim() ? null : featureAt(r.key); return h ? { ...r, name: featureName(h.layer, h.feature) } : r }))
   function chainFor(p?: PositionData) {
     const s = p && byId.value.get(p.scene)
     return s ? positionChain(scenesIn(view.value, atlasOf(s)), allLayers.value, p!) : []
@@ -2013,7 +2046,7 @@ export const useMapStore = defineStore('map', () => {
   const noteApi = useMapNotes({ raw, readOnly, allLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t), sight: () => sightOf(campaign.owner?.ownerKey ?? null), context: writeContext })
   const importApi = useMapImport({
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原始文件「${f.path}」`); return b.bytes },
-    byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, open,
+    byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from) => noteApi.importJournal(t, from), write, ensureSources, judgeLater, open,
     recordsOn: (scene) => src.sources.value.filter((s) => s.reader === 'records' && s.uses.some((u) => u.scene === scene)).flatMap((s) => { const l = src.loadedSources.value.get(s.id); return l ? [l] : [] }),
     lookAt: (id, levelId) => { if (local.value) local.value.levels[id] = levelId },
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),

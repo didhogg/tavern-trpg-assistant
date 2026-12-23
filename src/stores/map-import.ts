@@ -58,6 +58,8 @@ interface Deps {
   importJournal: (text: string, from?: string) => Promise<{ count: number; ids: Record<string, string> }>
   write: (fn: (map: unknown) => Record<string, unknown>) => void
   ensureSources: (sceneId: string) => Promise<void>
+  /** 动过勾选的图加了新来源：里面默认不勾的，读完补记进这张图的勾选（stores/map.ts）。 */
+  judgeLater: (sceneId: string, sourceIds: readonly string[]) => void
   open: (id: string) => void
   /** 这张图现在看哪一层（本机记，不进存档）。 */
   lookAt: (id: string, levelId: string) => void
@@ -464,7 +466,7 @@ export function useMapImport(d: Deps) {
         res.cleanup = 'failed'
         res.problems.push(`地图已经导入完成，但清理这批没用上的原始文件没成功（不影响地图，不要重新导入）：${error instanceof Error ? error.message : String(error)}`)
     }
-    for (const s of new Set(Object.values(res.maps).concat(plan.puts.flatMap((x) => (x.as === 'notes' ? [] : [mapId(x.map)]))))) void d.ensureSources(s)
+    for (const s of new Set(Object.values(res.maps).concat(plan.puts.flatMap((x) => (x.as === 'notes' ? [] : [mapId(x.map)]))))) { void d.ensureSources(s); d.judgeLater(s, res.sources) }
     if (res.first && opts.open !== false) d.open(res.first)
     return res
   }

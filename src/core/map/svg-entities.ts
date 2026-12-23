@@ -2,7 +2,7 @@
 //   原 SVG 文本先过 DOMPurify（成熟的 HTML / SVG 净化库，脚本、事件属性、外部引用、foreignObject 全部去掉），再放进屏幕外的隐藏容器，用浏览器自己的几何接口量：
 //   getBBox / getCTM（每个实体的外框，换算到场景像素）、isPointInFill / isPointInStroke（点是不是真的落在形状里，不是只在外框里）。不自己解析 path。
 //   「实体」= 有身份的图形元素：有 id，并且作者给了「这是什么」的线索（title / aria-label / name / data-name / 任何 data-* 属性）；或者有文字内容的文字元素。
-//   写了名字（title / data-name / aria-label / inkscape:label）的没有 id 也算，给它一个次序编号。
+//   写了名字（title / data-name / aria-label / inkscape:label）的没有 id 也算，给它一个次序编号；只写了实体编号（data-id）的也算，编号就用「上级:data-id」。
 //   只有 id 没有任何线索的（装饰路径、纯分层用的 <g>）不算——它们只是画图用的，不是地图对象。defs、clipPath、mask、filter 里的也不算（不显示的东西）。
 //   有身份的 <g>（分组）也算，但点选时最后才轮到它（先选里面画出来的东西）。没有任何实体 = 空（这类 SVG 只当底图，如实说）。原 SVG 字节一个字不改。
 import type { Geometry, Position } from 'geojson'
@@ -44,8 +44,8 @@ export interface SvgPlace {
 }
 export interface SvgIndex {
   entities: SvgEntity[]
-  /** 场景像素 (x, y) 命中的实体，最上面（文档里靠后）的小实体优先；分组最后。 */
-  hit(x: number, y: number): SvgEntity | null
+  /** ok = 只在这些里面找（左栏没勾的点不到）。场景像素 (x, y) 命中的实体，最上面（文档里靠后）的小实体优先；分组最后。 */
+  hit(x: number, y: number, ok?: (e: SvgEntity) => boolean): SvgEntity | null
   dispose(): void
 }
 
@@ -70,15 +70,24 @@ export function namesOf(title: string | null | undefined, desc: string | null | 
   const name = lines[0] ?? NAME_ATTRS.map((k) => attr(k)?.trim()).find(Boolean) ?? (id ? attr('name')?.trim() : '') ?? ''
   return { name: name || '', description: [...lines.slice(1), ...(desc?.trim() ? [desc.trim()] : [])].join('\n') }
 }
-/** 没有 id、但写了名字的图形：按文档次序给一个编号（记在 data-trpg-id 上，只写在内存里的副本）。量形状的和画画面的两份用同一套次序，对得上。 */
+/**
+ * 没有 id、但写了名字或实体编号的图形：给一个编号（记在 data-trpg-id 上，只写在内存里的副本）。量形状的和画画面的两份用同一套，对得上。
+ *   写了名字的按文档次序；只写了 data-id 的用「上级:data-id」，不占次序，不影响写了名字的那些原来的编号。
+ */
 export const MARK = 'data-trpg-id'
 export function markNamed(root: Element): void {
   let n = 0
+  const used = new Set<string>()
   const walk = (el: Element): void => {
     const tag = el.tagName.toLowerCase()
     if (NOT_RENDERED.has(tag)) return
     const id = el.getAttribute('id')
     if (!id && el !== root && DRAWABLE.has(tag) && namesOf(Array.from(el.children).find((c) => c.tagName.toLowerCase() === 'title')?.textContent, null, (k) => el.getAttribute(k), null).name) el.setAttribute(MARK, `#${tag}-${n++}`)
+    else if (!id && el !== root && DRAWABLE.has(tag) && el.getAttribute('data-id')?.trim()) {
+      const up = el.parentElement, base = `#${up?.getAttribute('id') || up?.getAttribute('data-group') || up?.getAttribute('data-layer') || tag}:${el.getAttribute('data-id')!.trim()}`
+      let key = base; for (let k = 2; used.has(key); k++) key = `${base}~${k}`
+      used.add(key); el.setAttribute(MARK, key)
+    }
     for (const c of Array.from(el.children)) walk(c)
   }
   walk(root)
@@ -100,7 +109,7 @@ export function labelOf(id: string, text: string | undefined, attrs: Record<stri
 }
 
 /** 把 SVG 文本净化后放进隐藏容器，量出所有实体；scene = 底图在场景里的大小（SVG 按这个大小铺满）。解析不了 / 没有根 svg = null。 */
-/** 净化器（自己的一份实例，不动全局）：DOMPurify 默认不放行 <use>（它能引用外部内容），但 Azgaar 之类的 SVG 地图把城镇图标全写成 <use>——放行，同时只留指向本文件内（#…）的引用，外部地址一律去掉。 */
+/** 净化器（自己的一份实例，不动全局）：DOMPurify 默认不放行 <use>（它能引用外部内容），但有的世界地图把城镇图标全写成 <use>——放行，同时只留指向本文件内（#…）的引用，外部地址一律去掉。 */
 let purifier: ReturnType<typeof DOMPurify> | null = null
 function purify(): ReturnType<typeof DOMPurify> {
   if (purifier) return purifier
@@ -179,7 +188,7 @@ export function indexSvg(svgText: string, scene: { width: number; height: number
     const own = el.getAttribute('id') ?? ''
     const says = isEntityTag(tag) && tag !== 'svg' ? namesOf(el.querySelector(':scope > title')?.textContent, el.querySelector(':scope > desc')?.textContent, (k) => el.getAttribute(k), own || null) : null
     let isPlace = false
-    if (says && (hasIdentity(el) || says.name || (tag === 'text' && (el.textContent ?? '').trim()))) {
+    if (says && (hasIdentity(el) || says.name || el.hasAttribute(MARK) || (tag === 'text' && (el.textContent ?? '').trim()))) {
       const g = el as unknown as SVGGraphicsElement
       let b: DOMRect | null
       try { b = g.getBBox() } catch { b = null }
@@ -213,26 +222,34 @@ export function indexSvg(svgText: string, scene: { width: number; height: number
   }
   walk(svg, [], [])
   const rm = svg.getCTM()
-  const hit = (x: number, y: number): SvgEntity | null => {
+  const hit = (x: number, y: number, ok?: (e: SvgEntity) => boolean): SvgEntity | null => {
     // 场景像素 → 根用户坐标
     const ux = (x - vt.tx) / vt.sx, uy = (y - vt.ty) / vt.sy
+    /** 点是不是真的落在这个图形里（填充或描边），不是只在外框里。 */
+    const inShape = (el: SVGGraphicsElement): boolean => {
+      const m = rm ? el.getCTM() : null
+      if (!rm || !m) return true
+      const p = new DOMPoint(ux, uy).matrixTransform(m.inverse().multiply(rm)), g = el as unknown as SVGGeometryElement
+      try { return g.isPointInFill(p) || g.isPointInStroke(p) } catch { return true }
+    }
+    /** 文字、图标、图片：点在它自己的外框里。 */
+    const inBox = (el: SVGGraphicsElement): boolean => {
+      const m = rm ? el.getCTM() : null
+      if (!rm || !m) return false
+      const p = new DOMPoint(ux, uy).matrixTransform(m.inverse().multiply(rm))
+      try { const b = el.getBBox(); return p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height } catch { return false }
+    }
     let bestLeaf: { e: SvgEntity; a: number; i: number } | null = null, bestGroup: { e: SvgEntity; a: number } | null = null
     entities.forEach((e, i) => {
-      if (x < e.box.x - 1 || x > e.box.x + e.box.w + 1 || y < e.box.y - 1 || y > e.box.y + e.box.h + 1) return
+      if (x < e.box.x - 1 || x > e.box.x + e.box.w + 1 || y < e.box.y - 1 || y > e.box.y + e.box.h + 1 || (ok && !ok(e))) return
       const el = els.get(e.id)!
       const a = e.box.w * e.box.h
-      if (e.tag === 'g') { if (!bestGroup || a < bestGroup.a) bestGroup = { e, a }; return }
-      // 几何元素：点要真的落在形状里（填充或描边），不是只在外框里
-      if (GEOM.includes(e.tag) && rm) {
-        const m = el.getCTM()
-        if (m) {
-          const p = new DOMPoint(ux, uy).matrixTransform(m.inverse().multiply(rm))
-          const g = el as unknown as SVGGeometryElement
-          let inside: boolean
-          try { inside = g.isPointInFill(p) || g.isPointInStroke(p) } catch { inside = true }
-          if (!inside) return
-        }
+      if (e.tag === 'g') {
+        // 分组：要真点在里面的图形、文字、图标上；只落在外框里的不算（外框里大半是空地，还会互相压着）
+        if ((!bestGroup || a < bestGroup.a) && (Array.from(el.querySelectorAll<SVGGraphicsElement>(GEOM.join(','))).some(inShape) || Array.from(el.querySelectorAll<SVGGraphicsElement>('text, use, image')).some(inBox))) bestGroup = { e, a }
+        return
       }
+      if (GEOM.includes(e.tag) && !inShape(el)) return
       if (!bestLeaf || a < bestLeaf.a || (a === bestLeaf.a && i > bestLeaf.i)) bestLeaf = { e, a, i }
     })
     return (bestLeaf as { e: SvgEntity } | null)?.e ?? (bestGroup as { e: SvgEntity } | null)?.e ?? null

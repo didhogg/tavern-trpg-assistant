@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// 左栏「要素」（设计 D17 + M4 + P8-5A §4 / §4A / §12）：图层 → 分类 → 要素，只做显示、勾选、搜索（图层 [⋯] 只有「图层设置…」「查看数据表…」）。
+// 左栏「要素」（设计 D17 + M4 + P8-5A §4 / §4A / §12）：图层 → 文件夹（作者的分类，几层都行）→ 要素，只做显示、勾选、搜索（图层 [⋯] 只有「图层设置…」「查看数据表…」）。
 //   第 1 行 [搜 筛图层、分类或要素…][⇅ 全部展开/收起（含分类级）]，第 2 行 [全显][全隐] … [↺ 恢复默认]；下面是摊平后的固定行高列表，连续滚动、只画看得见的那一段（没有 [加载更多]，不藏内容）。
-//   没有分类列的层保持两级；有分类列的层，分类行下才是要素；有点没分类才有「未分类」。行首图标一律是统一有效图标（icon-resolve.ts），和画布永远一致。
+//   作者没分类的层直接列要素；分了几层就套几层（core/map/folders.ts）；有要素没分类才有「未分类」。行首图标一律是统一有效图标（icon-resolve.ts），和画布永远一致。
 //   单击要素行 = 画布选中并居中 + 右栏详情；悬停 = 画布上轻脉冲；勾选只存本机（按图），不写存档，只读窗也能勾。
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { featureCategory, selectKindOf, type MapLayer } from '../../core/map/layers'
+import { featuresIn, folderOf, folderPath, foldersOf, type Folder } from '../../core/map/folders'
+import { featureKey } from '../../core/map/layer-draw'
+import { selectKindOf, type MapLayer } from '../../core/map/layers'
 import { missingIcons } from '../../core/map/icon-resolve'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
@@ -19,9 +21,9 @@ import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
 import PointIconImg from '../assets/PointIconImg.vue'
 import IssuePopover from '../kit/IssuePopover.vue'
-import { withShown } from '../../core/map/visibility'
+import { hideNode, onlyNode, showNode, withShown } from '../../core/map/visibility'
 import { exclusiveSiblings } from '../../core/map/layer-groups'
-import { GEOM_ICON, ROW_PX, catHiddenKey, catRowsOf, flatRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
+import { GEOM_ICON, ROW_PX, catHiddenKey, flatRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
 import { tileCorners } from '../../core/map/scene-frame'
 import LayerSettingsPage from './LayerSettingsPage.vue'
 import FeatureDisplayPage from './FeatureDisplayPage.vue'
@@ -45,7 +47,7 @@ const query = ref('')
 const folded = ref(false)
 const scroller = ref<HTMLElement | null>(null)
 const listEl = ref<HTMLElement | null>(null)
-/** 展开着的图层和分类（图层编号 / 「图层编号|分类」；默认全收起；本机界面态，不记）。 */
+/** 展开着的图层和文件夹（图层编号 / 「图层编号|文件夹编号」；默认全收起；本机界面态，不记）。 */
 const open = reactive(new Set<string>())
 /** 正在看哪一层的图层设置页（原位换页；null = 要素列表）。 */
 const settingsId = ref<string | null>(null)
@@ -95,13 +97,12 @@ const groupState = computed<Tri>(() => {
   const t = shownLayers.value.map((v) => v.tri)
   return !t.length || t.every((x) => x === 'on') ? 'on' : t.every((x) => x === 'off') ? 'off' : 'mixed'
 })
-const allOpenKeys = computed(() => { const k: string[] = []; for (const v of layerRows.value) { k.push(v.row.id); const l = layerOf(v.row.id); if (l) for (const c of catRowsOf(l)) k.push(catHiddenKey(l.id, c.id)) } return k })
+const allOpenKeys = computed(() => { const k: string[] = []; for (const v of layerRows.value) { k.push(v.row.id); const l = layerOf(v.row.id); if (l) for (const f of foldersOf(l).all) k.push(catHiddenKey(l.id, f.id)) } return k })
 const everyOpen = computed(() => allOpenKeys.value.length > 0 && allOpenKeys.value.every((k) => open.has(k)))
 const changed = computed(() => { const id = map.current?._id; return !!id && !!map.ui && map.ui.hidden[id] !== undefined })
 
-/** 这一批图层的全部隐藏键（整层 + 各分类）：显示 = 全去掉，隐藏 = 只加整层键。 */
-const keysOfLayers = (ids: readonly string[]): string[] => ids.flatMap((id) => { const l = layerOf(id); return l ? [id, ...catRowsOf(l).map((c) => catHiddenKey(id, c.id))] : [id] })
-function showLayers(ids: readonly string[]): void { map.setHidden(withShown(hidden.value, keysOfLayers(ids), true)) }
+/** 打开一批图层：层里的文件夹、单个对象跟着全打开；关 = 只记整层。 */
+function showLayers(ids: readonly string[]): void { map.setHidden(ids.reduce<string[]>((h, id) => { const l = layerOf(id); return l ? showNode(l, null, h) : withShown(h, [id], true) }, [...hidden.value])) }
 function hideLayers(ids: readonly string[]): void { map.setHidden(withShown(hidden.value, ids, false)) }
 const toggleGroup = (): void => (groupState.value === 'on' ? hideLayers(layerKeys.value) : showLayers(layerKeys.value))
 /** 开一个图层：作者设了互斥组的（QGIS 图层树「同组只开一个」），同组同名的别的图层一起关掉；关一个不影响别的。 */
@@ -127,16 +128,12 @@ function pickTile(id: string, e?: MouseEvent): void {
   map.select('tile', id)
   if (t) { const c = tileCorners(t); map.focusOn({ x: (c[0]![0] + c[2]![0]) / 2, y: (c[0]![1] + c[2]![1]) / 2 }) }
 }
-/** 分类勾选：层是整层隐藏的，勾一个分类 = 层显示出来、只显示这一类（别的分类取消勾）。 */
-function onCatCheck(r: Extract<FlatRow, { kind: 'cat' }>, on: boolean): void {
-  const l = layerOf(r.layerId)
-  if (!l) return
-  const mine = catHiddenKey(l.id, r.cat.id)
-  if (on && hidden.value.has(l.id)) {
-    const others = catRowsOf(l).map((c) => catHiddenKey(l.id, c.id)).filter((k) => k !== mine)
-    map.setHidden(withShown(withShown(hidden.value, [l.id, mine], true), others, false))
-  } else map.setHidden(withShown(hidden.value, [mine], on))
+/** 文件夹勾选：它下面的全跟着变；上级是整个关着的，勾一个 = 打开上级、只显示这一个。 */
+function onCatCheck(r: Extract<FlatRow, { kind: 'cat' }>): void {
+  const l = layerOf(r.layerId), f = folderAt(r)
+  if (l && f) map.setHidden(r.tri === 'on' ? hideNode(l, f, hidden.value) : showNode(l, f, hidden.value))
 }
+const folderAt = (r: Extract<FlatRow, { kind: 'cat' }>): Folder | undefined => { const l = layerOf(r.layerId); return l ? foldersOf(l).all.find((f) => `cat:${catHiddenKey(l.id, f.id)}` === r.key) : undefined }
 /** 单个对象开关：只管它自己，不影响同类别的。 */
 const onItemCheck = (key: string, on: boolean): void => map.setHidden(withShown(hidden.value, [key], on))
 const toggleOpen = (id: string): void => { if (open.has(id)) open.delete(id); else open.add(id) }
@@ -215,12 +212,12 @@ function onTileMenu(id: string, k: string): void {
     else if (k === 'delete') { tools.editTile(id); void tt.remove() }
   } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) }
 }
-/** 分类行 [⋯]（设计 §12）：这一类用图标… / 清除这一类的图标 / 选中这一类 / 只显示这一类（5A §8：一条规则管一类，不逐点摊写）。 */
+/** 文件夹行 [⋯]（设计 §12）：这一类用图标… / 清除这一类的图标 / 选中这一类 / 只显示这一类（5A §8：一条规则管一类，不逐点摊写）。 */
 type CatRow = Extract<FlatRow, { kind: 'cat' }>
 const catHasIcon = (r: CatRow): boolean => !!r.cat.icon
 function catMenu(r: CatRow): MenuItem[] {
   const ro = map.readOnly, why = ro ? RO_EDIT : undefined
-  const point = layerOf(r.layerId)?.features.some((f) => f.geometry?.type === 'Point' || f.geometry?.type === 'MultiPoint')
+  const folder = folderAt(r), point = !!folder && featuresIn(folder).some((f) => f.geometry?.type === 'Point' || f.geometry?.type === 'MultiPoint')
   return [
     ...(point ? [{ key: 'icon', label: '这一类用图标…', disabled: ro, reason: why }, { key: 'clear-icon', label: '清除这一类的图标', disabled: ro || !catHasIcon(r), reason: why }] : []),
     { key: 'select', label: '选中这一类' },
@@ -228,18 +225,14 @@ function catMenu(r: CatRow): MenuItem[] {
   ]
 }
 function onCatMenu(r: CatRow, k: string): void {
-  const l = layerOf(r.layerId)
-  if (!l) return
+  const l = layerOf(r.layerId), folder = folderAt(r)
+  if (!l || !folder) return
   const ruleDone = (msg: string, mark: ReturnType<typeof map.undoMark>): void => { map.undoToast(msg, mark) }
   try {
     if (k === 'icon') iconActs.choosePen((ic) => { try { const mark = map.undoMark(); map.setIconRule(l.id, r.cat.id, ic); ruleDone(`「${r.cat.name}」整类已换图标`, mark) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) } })
     else if (k === 'clear-icon') { const mark = map.undoMark(); map.setIconRule(l.id, r.cat.id, null); ruleDone(`已清除「${r.cat.name}」的图标`, mark) }
-    else if (k === 'select') { const items = l.features.filter((f) => f.geometry && featureCategory(l, f) === r.cat.id).map((f) => ({ kind: 'feature' as const, id: `${l.id}/${f.id}` })); map.setMulti(items.length === 1 ? [] : items); if (items.length === 1) pick(items[0]!.id, l.id) }
-    else if (k === 'only') {
-      const mine = catHiddenKey(l.id, r.cat.id)
-      const others = catRowsOf(l).map((c) => catHiddenKey(l.id, c.id)).filter((x) => x !== mine)
-      map.setHidden(withShown(withShown(hidden.value, [l.id, mine], true), others, false))
-    }
+    else if (k === 'select') { const items = featuresIn(folder).filter((f) => f.geometry).map((f) => ({ kind: 'feature' as const, id: featureKey(l.id, f.id) })); map.setMulti(items.length === 1 ? [] : items); if (items.length === 1) pick(items[0]!.id, l.id) }
+    else if (k === 'only') map.setHidden(onlyNode(l, folder, hidden.value))
   } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) }
 }
 function pickDefaultIcon(layerId: string): void {
@@ -277,10 +270,10 @@ const slice = computed(() => rows.value.slice(range.value.start, range.value.end
 watch([() => rows.value.length, folded], async () => { await nextTick(); measure() })
 
 const selKey = computed(() => { const s = map.selected; return s && s.kind !== 'party' ? s.id : null })
-watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）展开着：这一行滚进视野
+watch(selKey, async (k) => { // 画布上选了要素，所在层展开着：各级文件夹打开，这一行滚进视野
   if (!k) return
   const h = map.featureAt(k)
-  if (h && open.has(h.layer.id) && h.layer.fields.category) open.add(catHiddenKey(h.layer.id, featureCategory(h.layer, h.feature)))
+  if (h && open.has(h.layer.id)) for (const f of folderPath(folderOf(h.layer, h.feature))) open.add(catHiddenKey(h.layer.id, f.id))
   await nextTick()
   const i = rows.value.findIndex((r) => r.kind === 'item' && r.key === k)
   const sc = scroller.value
@@ -367,10 +360,10 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
                   </DropdownMenuPortal>
                 </DropdownMenuRoot>
               </div>
-              <!-- 分类行 -->
+              <!-- 文件夹行（作者的分类，几层都是同一种行） -->
               <div v-else-if="r.kind === 'cat'" class="mn-feat__cat mn-feat__v" :class="{ 'is-open': r.open }" :style="{ '--ind': r.ind }" :data-testid="`map-feat-cat-${r.key}`">
                 <button class="mn-feat__fold" type="button" :aria-expanded="r.open" :aria-label="r.open ? `收起${r.cat.name}` : `展开${r.cat.name}`" @click="toggleOpen(catHiddenKey(r.layerId, r.cat.id))"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button>
-                <Checkbox class="mn-feat__check" :model-value="r.on" :label="r.cat.name" @update:model-value="onCatCheck(r, $event)" />
+                <Checkbox class="mn-feat__check" :model-value="r.tri === 'on'" :indeterminate="r.tri === 'mixed'" :label="r.cat.name" :data-testid="`map-feat-cat-check-${r.key}`" @update:model-value="onCatCheck(r)" />
                 <button class="mn-feat__lbl" type="button" :title="r.cat.name" @click="toggleOpen(catHiddenKey(r.layerId, r.cat.id))">
                   <PointIconImg v-if="r.cat.icon" :icon="r.cat.icon" :color="r.color" :size="14" class="mn-feat__ico" /><i v-else class="mn-feat__dot" :style="{ background: r.color }" aria-hidden="true" /><span class="mn-feat__name">{{ r.cat.name }}</span>
                 </button>
@@ -378,9 +371,9 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层（和分类）
                 <MoreMenu :label="`${r.cat.name}：更多操作`" :items="catMenu(r)" :testid="`map-feat-cat-menu-${r.key}`" @select="onCatMenu(r, $event)" />
               </div>
               <!-- 要素行 -->
-              <div v-else-if="r.kind === 'item'" class="mn-feat__ir mn-feat__v" :class="{ 'is-deep': r.depth === 3 }" :style="{ '--ind': r.ind }">
-                <Checkbox class="mn-feat__check" :model-value="r.on" :disabled="!r.can" :label="r.can ? r.item.name : '所在的图层或分类关着，先打开它'" :data-testid="`map-feat-item-check-${r.item.key}`" @update:model-value="onItemCheck(r.item.key, $event)" />
-<button class="mn-feat__item mn-feat__v" :class="{ 'is-sel': (selKey === r.item.key && map.multi.length < 2) || inMulti('feature', r.item.key), 'mn-feat__item--deep': r.depth === 3 }" :style="{ '--ind': r.ind }" type="button" :data-feat-key="r.item.key" :data-testid="`map-feat-item-${r.item.key}`" @click="pick(r.item.key, r.layerId, $event)" @mouseenter="hoverIn(r.item.key)" @mouseleave="hoverOut(r.item.key)" @focus="hoverIn(r.item.key)" @blur="hoverOut(r.item.key)">
+              <div v-else-if="r.kind === 'item'" class="mn-feat__ir mn-feat__v" :style="{ '--ind': r.ind }">
+                <Checkbox class="mn-feat__check" :model-value="r.on" :disabled="!r.can" :label="r.can ? r.item.name : '所在的图层或文件夹关着，先打开它'" :data-testid="`map-feat-item-check-${r.item.key}`" @update:model-value="onItemCheck(r.item.key, $event)" />
+<button class="mn-feat__item mn-feat__v" :class="{ 'is-sel': (selKey === r.item.key && map.multi.length < 2) || inMulti('feature', r.item.key) }" :style="{ '--ind': r.ind }" type="button" :data-feat-key="r.item.key" :data-testid="`map-feat-item-${r.item.key}`" @click="pick(r.item.key, r.layerId, $event)" @mouseenter="hoverIn(r.item.key)" @mouseleave="hoverOut(r.item.key)" @focus="hoverIn(r.item.key)" @blur="hoverOut(r.item.key)">
                 <PointIconImg v-if="r.item.icon" :icon="r.item.icon" :color="r.item.color ?? colors.get(r.layerId)" :size="14" class="mn-feat__ico" /><i v-else class="mn-feat__dot" :style="{ background: r.item.color ?? colors.get(r.layerId) }" aria-hidden="true" /><span class="mn-feat__name" :title="r.item.name">{{ r.item.name }}</span>
               </button>
                 <MoreMenu :label="`${r.item.name}：更多操作`" :items="itemMenu(r.item.key)" :testid="`map-feat-item-menu-${r.item.key}`" @select="onItemMenu(r.item.key, r.layerId, $event)" />

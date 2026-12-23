@@ -2,6 +2,7 @@
 // 叠选卡（设计 §9.5 / D22 第 2 条）：同一位置有 ≥ 2 个点（或 ≥ 2 条线）时，点击处弹的一张小卡，列出全部重叠项。
 //   行首 = 这一层的图例（点 / 线的图标 + 层色），名称，所属图层；鼠标移过某行画布上立即高亮它（同左栏悬停的临时聚焦），点击 = 选中并进右栏详情。Esc / 点画布别处 / 选中别的 = 关。
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { folderOf } from '../../core/map/folders'
 import { featureName, selectKindOf } from '../../core/map/layers'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
@@ -16,7 +17,7 @@ const rows = computed(() => (card.value?.keys ?? []).flatMap((key) => {
   const h = map.featureAt(key)
   if (!h) return []
   const geom = geomOfLayer({ kind: h.layer.kind, features: [h.feature] })
-  return [{ key, name: featureName(h.layer, h.feature) || '未命名', layer: h.layer.name, color: colors.value.get(h.layer.id) ?? '', geom }]
+  return [{ key, name: featureName(h.layer, h.feature) || '未命名', layer: h.layer.name, color: folderOf(h.layer, h.feature)?.color ?? colors.value.get(h.layer.id) ?? '', geom }]
 }))
 const style = computed(() => (card.value ? { left: `${card.value.at.x + 8}px`, top: `${card.value.at.y + 8}px` } : {}))
 function choose(key: string): void {

@@ -3,7 +3,8 @@
 //   手画 / 导入一视同仁：能不能改只看图层有没有名称 / 类型字段。编辑没有保存按钮：名称 Enter / 失焦即存、Esc 撤回，类型选中即存，都是 1 步撤销。
 //   T2 [选择] 态选中对象直接进编辑态；平时单击对象是查看态。
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { categoryName, featureCategory, featureName, featureTo } from '../../core/map/layers'
+import { categoryName, featureCategory, featureName, featureTo, featureType } from '../../core/map/layers'
+import { isFeatureHidden } from '../../core/map/layer-draw'
 import { featureLibRef, stateText, type FeatureLibRef } from '../../library/map-view'
 import { openReader } from '../libview/open'
 import { useMapStore } from '../../stores/map'
@@ -20,6 +21,7 @@ import { drawingFacts } from '../../core/map/content/doc-geometry'
 import { RO_DELETE, RO_EDIT, RO_MOVE_HERE } from './texts'
 import { kindOfGeometry } from './tool-draw'
 import { useMapTools } from './tools'
+import FieldName from './FieldName.vue'
 import PositionPage from './PositionPage.vue'
 import PropsPage from './PropsPage.vue'
 import ObjectNotesTabs from './notes/ObjectNotesTabs.vue'
@@ -43,7 +45,10 @@ const eff = computed(() => (isPoint.value ? icons.effectiveAt(props.featureKey) 
 const icon = computed(() => eff.value?.icon ?? null)
 const inheritedLabel = computed(() => (eff.value && eff.value.level !== 'point' ? ({ category: `来自「${eff.value.category ?? ''}」分类`, origin: '地图自带', layer: '图层默认' } as const)[eff.value.level] : undefined))
 const name = computed(() => (hit.value ? featureName(hit.value.layer, hit.value.feature) || '未命名' : ''))
-const typeField = computed(() => !!hit.value?.layer.fields.category)
+/** 分类从外到里写全（外层 › 里层），和左栏的文件夹是同一份；改类型改的是第一层那一列。 */
+const typeText = computed(() => (hit.value ? featureType(hit.value.layer, hit.value.feature) : ''))
+const typeField = computed(() => !!hit.value?.layer.fields.category || !!typeText.value)
+const typeEditable = computed(() => !!hit.value?.layer.fields.category && !hit.value.layer.meta?.paintedByBase)
 const typeValue = computed(() => { const h = hit.value; const c = h ? featureCategory(h.layer, h.feature) : null; return h && c ? categoryName(h.layer, c) ?? c : '' })
 const typeOptions = computed(() => {
   const k = kindOfGeometry(hit.value?.feature.geometry ?? null)
@@ -175,7 +180,7 @@ const sibling = computed(() => {
   }
   return null
 })
-const hiddenLayer = computed(() => !!hit.value && map.hiddenKeys.has(hit.value.layer.id))
+const hiddenNow = computed(() => !!hit.value && isFeatureHidden(map.hiddenKeys, hit.value.layer, hit.value.feature))
 </script>
 
 <template>
@@ -209,8 +214,8 @@ v-if="isPoint" class="mn-detail__icon" :value="icon" :inherited-label="inherited
     <dl class="mn-detail__rows">
       <div v-if="typeField" class="mn-detail__row">
 <dt>类型</dt><dd>
-        <SelectField v-if="editing" :model-value="typeValue" label="类型" :options="typeOptions" class="mn-detail__sel" data-testid="map-detail-type-sel" @update:model-value="setType" />
-        <span v-else data-testid="map-detail-type">{{ typeValue || '—' }}</span>
+        <SelectField v-if="editing && typeEditable" :model-value="typeValue" label="类型" :options="typeOptions" class="mn-detail__sel" data-testid="map-detail-type-sel" @update:model-value="setType" />
+        <span v-else data-testid="map-detail-type">{{ typeText || '—' }}</span>
 </dd>
 </div>
     </dl>
@@ -223,18 +228,18 @@ v-if="isPoint" class="mn-detail__icon" :value="icon" :inherited-label="inherited
     <div v-if="sibling" class="mn-detail__edited" data-testid="map-detail-sibling"><span>同一段正文还有：{{ sibling.kind }}「{{ sibling.name }}」</span> <button class="trpg-btn mn-small" type="button" data-testid="map-detail-sibling-go" @click="map.goToFeature(sibling.key)">选中它</button></div>
     <div v-if="parts.length" class="mn-detail__edited" data-testid="map-detail-edited"><span>本战役改过：<b data-testid="map-detail-edited-text">{{ parts.map((p) => p.label).join('、') }}</b></span> <MoreMenu label="恢复原样" text="恢复原样 ▾" :items="restoreItems" testid="map-detail-restore" @select="onRestore" /></div>
     <dl class="mn-detail__rows">
-      <div class="mn-detail__row"><dt>图层</dt><dd>{{ hit.layer.name }}<span v-if="hiddenLayer" class="mn-detail__muted">（地图上已隐藏）</span></dd></div>
+      <div class="mn-detail__row"><dt>图层</dt><dd>{{ hit.layer.name }}<span v-if="hiddenNow" class="mn-detail__muted">（地图上已隐藏）</span></dd></div>
       <div v-if="where" class="mn-detail__row"><dt>所在</dt><dd data-testid="map-detail-where">{{ where }}</dd></div>
     </dl>
     <div v-for="b in extras" :key="b.title" class="mn-detail__extra" data-testid="map-detail-extra">
       <p class="mn-detail__extra-t">{{ b.title }}</p>
-      <dl class="mn-detail__rows"><div v-for="r in b.rows" :key="r.key" class="mn-detail__row"><dt :title="r.key">{{ r.key }}</dt><dd :data-testid="`map-extra-${r.key}`">{{ r.text }}<span v-if="r.differs" class="mn-detail__muted">（和地图文件里写的不一样）</span></dd></div></dl>
+      <dl class="mn-detail__rows"><div v-for="r in b.rows" :key="r.key" class="mn-detail__row"><dt :title="r.key"><FieldName :name="r.key" /></dt><dd :data-testid="`map-extra-${r.key}`">{{ r.text }}<span v-if="r.differs" class="mn-detail__muted">（和地图文件里写的不一样）</span></dd></div></dl>
     </div>
     <div v-if="attrs.length" class="mn-detail__more" data-testid="map-detail-more">
       <button class="mn-detail__more-btn" type="button" :aria-expanded="moreOpen" data-testid="map-detail-more-toggle" @click="moreOpen = !moreOpen"><span class="mn-detail__caret" :data-open="moreOpen ? 'true' : undefined" aria-hidden="true">▸</span> 更多参数</button>
       <dl v-if="moreOpen" class="mn-detail__rows" data-testid="map-detail-more-rows">
       <div v-for="a in attrs" :key="a.key" class="mn-detail__row">
-<dt :title="a.key">{{ a.key }}</dt>
+<dt :title="a.key"><FieldName :name="a.key" /></dt>
         <dd><template v-if="a.long && !expanded.has(a.key)">{{ a.short }}<button class="mn-link" type="button" @click="expanded.add(a.key)">展开</button></template><template v-else>{{ a.text }}</template></dd>
 </div>
       </dl>

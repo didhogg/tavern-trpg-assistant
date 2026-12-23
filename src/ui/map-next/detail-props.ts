@@ -8,7 +8,7 @@ export const LONG = 120
 export interface DetailProp { key: string; text: string; short: string; long: boolean }
 
 /** 插件自己记的（显示名、属于哪几个图形、作者外观的档位）：不是作者的属性。 */
-const INNER = /^_(label|parts|drawnName|iconUrl|style|text)$/
+const INNER = /^_(label|parts|path|drawnName|iconUrl|style|text)$/
 const isEmpty = (v: unknown): boolean => v === null || v === undefined || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0)
 const isNested = (v: unknown): boolean => (!!v && typeof v === 'object' && !Array.isArray(v)) || (Array.isArray(v) && v.some((x) => !!x && typeof x === 'object'))
 const show = (v: unknown): string => (Array.isArray(v) ? v.map(String).join('、') : String(v))

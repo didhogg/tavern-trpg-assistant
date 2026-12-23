@@ -1,12 +1,13 @@
 // 统一「这个点画哪个图标」（P8-5A B2，设计 §2 唯一口径）。画布、左栏、右栏、附近、搜索、导出 / 复制 / 存回的引用收集都只问这里：
 //   ① 单点自己选的（_style.icon）；单点「明确不用」（_style.icon = { none: true }，B8）→ 只画圆点，不再往下找
-//   ② 所属分类的（layer.style.categoryIcons[分类值]，B3）
+//   ② 所在文件夹的（layer.style.categoryIcons[文件夹编号]，B3；里面那层没定就看外面一层）
 //   ③ 导入地图自带的（B1：KML 样式 / 用户指定的图标列 / 读取器写明的图标路径）
 //   ④ 图层默认（layer.style.defaultIcon，B3，只补空）
 //   ⑤ 没有 = 圆点
 // 只作用于点几何（Point、MultiPoint）。②④ 只记一条规则，不摊写进每个点。原件一个字节不改，这里只读。
 import { readFeatureStyle, FEATURE_STYLE_KEY } from './layer-draw'
-import { featureCategory, type IconSourceInfo, type MapFeature, type MapLayer } from './layers'
+import { folderLabel, folderOf } from './folders'
+import type { IconSourceInfo, MapFeature, MapLayer } from './layers'
 import { packSrc, parsePackSrc } from '../files/asset-ref'
 import { readPointIcon, type PointIcon } from './point-icon'
 
@@ -68,12 +69,11 @@ export function originIcon(layer: Pick<MapLayer, 'fields' | 'meta'>, f: MapFeatu
   return null
 }
 
-/** 分类值 → 分类图标（读不合格 = 没有）。 */
-const categoryIcon = (layer: MapLayer, f: MapFeature): { icon: PointIcon; category: string } | null => {
-  const c = featureCategory(layer, f)
-  const raw = c ? layer.style.categoryIcons?.[c] : undefined
-  const ic = readPointIcon(raw)
-  return c && ic ? { icon: ic, category: c } : null
+/** 所在的各级文件夹定的图标，最里面的在前（读不合格 = 没有）。 */
+const categoryIcons = (layer: MapLayer, f: MapFeature): Array<{ icon: PointIcon; category: string }> => {
+  const rules = layer.style.categoryIcons, out: Array<{ icon: PointIcon; category: string }> = []
+  if (rules) for (let x = folderOf(layer, f); x; x = x.parent) { const ic = readPointIcon(rules[x.id]); if (ic) out.push({ icon: ic, category: folderLabel(x) }) }
+  return out
 }
 
 /** 这个点现在画哪个图标 + 来自哪一级；null = 画圆点（线、面永远是 null）。 */
@@ -82,7 +82,7 @@ export function effectiveIcon(layer: MapLayer, f: MapFeature): EffectiveIcon | n
   const st = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])
   if (st?.noIcon) return null
   if (st?.icon) return { icon: st.icon, level: 'point' }
-  const cat = categoryIcon(layer, f)
+  const cat = categoryIcons(layer, f)[0]
   if (cat) return { icon: cat.icon, level: 'category', category: cat.category }
   const own = originIcon(layer, f)
   if (own?.ok) return { icon: own.icon, level: 'origin' }
@@ -99,7 +99,7 @@ export function iconDependencies(layer: MapLayer, f: MapFeature): PointIcon[] {
   const out: PointIcon[] = []
   const st = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])
   if (st?.icon) out.push(st.icon)
-  const cat = categoryIcon(layer, f); if (cat) out.push(cat.icon)
+  out.push(...categoryIcons(layer, f).map((c) => c.icon))
   const own = originIcon(layer, f); if (own?.ok) out.push(own.icon)
   const def = readPointIcon(layer.style.defaultIcon); if (def) out.push(def)
   return out

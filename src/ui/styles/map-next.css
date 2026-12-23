@@ -566,7 +566,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-detail__name-input:focus, .mn-detail__name-input:focus-visible { outline: none; box-shadow: none; border-bottom-color: var(--primary); }
 .mn-detail__rows { margin: 0; display: grid; gap: 4px; }
 .mn-detail__row { display: grid; grid-template-columns: 56px 1fr; gap: var(--sp-2); align-items: baseline; }
-.mn-detail__row dt { color: var(--text2); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-detail__row dt { min-width: 0; color: var(--text2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .mn-detail__row dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .mn-detail__muted { color: var(--text3); font-size: var(--fs-xs); }
 .mn-detail__sel { height: 28px; max-width: 100%; }
@@ -1048,7 +1048,6 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-feat__win { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
 .mn-feat__v { box-sizing: border-box; height: 30px; min-height: 30px; }
 .mn-feat__cat { display: flex; align-items: center; gap: 4px; padding: 0 var(--sp-3) 0 34px; }
-.mn-feat__item--deep { padding-left: 84px; }
 .mn-feat__count { flex: none; margin-left: auto; padding-left: 6px; font-size: var(--fs-xs); color: var(--text3); font-variant-numeric: tabular-nums; }
 .mn-feat__more-btn { flex: none; width: 24px; height: 24px; }
 .mn-feat__empty.mn-feat__v { display: flex; align-items: center; padding-top: 0; padding-bottom: 0; }
@@ -1205,12 +1204,10 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-tiledetail__thumb { width: 32px; height: 32px; object-fit: cover; border-radius: 4px; }
 .mn-detail__members { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0 8px; font-size: 13px; }
 
-/* 左栏：作者分组 / 场景物件组的缩进（--ind 级 × 16px）、互斥圆形单选、分组行的灰字说明 */
-.mn-feat__row { padding-left: calc(18px + var(--ind, 0) * 16px); }
-/* 分类行、分类下面的要素：--ind 已经比图层多一级，底数不再另加一级（加了两遍，窄栏里分类名会被挤没） */
-.mn-feat__cat { padding-left: calc(18px + var(--ind, 0) * 16px); padding-right: var(--sp-1); }
-.mn-feat__item { padding-left: calc(56px + var(--ind, 0) * 16px); }
-.mn-feat__item--deep { padding-left: calc(68px + var(--ind, 0) * 16px); }
+/* 左栏的缩进：作者的分类有几层就往里几级（--ind）。栏窄，每级只让 6px；有勾的要素行最多让到 18px，默认栏宽 208 下名字才露得出 96px */
+.mn-feat__row { padding-left: calc(2px + var(--ind, 0) * 6px); }
+.mn-feat__cat { padding-left: calc(2px + var(--ind, 0) * 6px); padding-right: var(--sp-1); }
+.mn-feat__item { padding-left: calc(56px + var(--ind, 0) * 6px); }
 .mn-feat__grp .mn-feat__name { font-weight: var(--fw-semibold); }
 .mn-feat__note { margin-left: 6px; color: var(--text3); font-size: var(--fs-xs); white-space: nowrap; }
 .mn-feat__radio { flex: none; width: 16px; height: 16px; margin: 0 2px; accent-color: var(--primary); cursor: pointer; }
@@ -1265,8 +1262,7 @@ button.mm-caret:hover { background: var(--bg-hover); }
 
 /* ───────── P8-5D 步骤5：批量页、复制到其他地图、框选、左栏行菜单 ───────── */
 .mn-feat__ir { display: flex; align-items: center; min-width: 0; }
-.mn-feat__ir > .mn-feat__check { flex: none; margin-left: calc(34px + var(--ind, 0) * 16px); }
-.mn-feat__ir.is-deep > .mn-feat__check { margin-left: calc(46px + var(--ind, 0) * 16px); }
+.mn-feat__ir > .mn-feat__check { flex: none; margin-left: min(18px, var(--ind, 0) * 6px); }
 .mn-feat__ir > .mn-feat__check + .mn-feat__item { padding-left: 6px; }
 .mn-feat__ir > .mn-feat__item { flex: 1; min-width: 0; width: auto; }
 .mn-feat__ir > .mn-iconbtn, .mn-feat__ir .mn-iconbtn { flex: none; width: 24px; height: 24px; margin-right: 2px; }

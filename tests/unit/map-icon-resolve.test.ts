@@ -158,7 +158,8 @@ describe('GeoJSON 随批图标：只认「已随附」的文件，不扫描属�
 
 // ───────── 左栏：图层 → 分类 → 要素、连续滚动、分类勾选、列设置 ─────────
 import { UNCATEGORIZED, hiddenKey, isFeatureHidden } from '../../src/core/map/layer-draw'
-import { ROW_PX, catHiddenKey, catRowsOf, flatRows, layerTri } from '../../src/ui/map-next/feature-model'
+import { ROW_PX, catHiddenKey, flatRows } from '../../src/ui/map-next/feature-model'
+import { triOfLayer } from '../../src/core/map/visibility'
 import { fieldCandidates, fieldStat } from '../../src/core/map/layer-fields'
 import { setLayerSpatial } from '../../src/core/map/content/write'
 import { sourceViews, sourceLayerId, type LoadedSource } from '../../src/core/map/content/views'
@@ -199,8 +200,8 @@ describe('左栏摊平：分类一级、搜索、全量不截断', () => {
   it('分类勾选：取消一类 = 父框短横线；画布过滤同一份；未分类也能单独取消', () => {
     const l = mk(9)
     const hidden = new Set([catHiddenKey('P', 'temple'), catHiddenKey('P', null)])
-    expect(layerTri(l, catRowsOf(l), hidden)).toBe('mixed')
-    expect(layerTri(l, catRowsOf(l), new Set(['P']))).toBe('off')
+    expect(triOfLayer(l, hidden).layer).toBe('mixed')
+    expect(triOfLayer(l, new Set(['P'])).layer).toBe('off')
     const temple = l.features.find((f) => f.properties.cat === 'temple')!, none = l.features.find((f) => !f.properties.cat)!, tav = l.features.find((f) => f.properties.cat === 'tavern')!
     expect(isFeatureHidden(hidden, l, temple)).toBe(true)
     expect(isFeatureHidden(hidden, l, none)).toBe(true)

@@ -19,10 +19,12 @@ const READ: Record<string, (blob: Blob) => Promise<PageHint>> = {
     const root = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement
     const size = svgSize(Object.fromEntries(Array.from(root.attributes).map((a) => [a.name, a.value])))
     if (!size) return { places: [] }
+    // 图上写着的全部文字（一个字母一段的也有）连起来、去掉空格：地点的名字在里面 = 图上已经写过，不再写一遍
+    const words = Array.from(root.querySelectorAll('text')).map((t) => t.textContent ?? '').join('').replace(/\s+/g, '')
     const idx = indexSvg(text, size, document.body)
     try {
       const places = (idx?.entities ?? []).flatMap((e): SvgHintPlace[] => (e.place ? [{ id: e.id, tag: e.tag, name: e.place.name, description: e.place.description, number: e.place.number, batch: e.place.batch, path: e.place.path, drawnText: e.place.drawnText, geometry: e.place.geometry, reach: Math.hypot(e.box.w, e.box.h) / 2, at: [e.box.x + e.box.w / 2, e.box.y + e.box.h / 2], attrs: e.attrs }] : []))
-      return { places, size }
+      return { places, size, words }
     } finally { idx?.dispose() }
   },
   wmts: async (blob) => readWmts(await blob.text()),

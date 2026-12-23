@@ -5,6 +5,7 @@ import { markRaw } from 'vue'
 import type { Picked } from '../../core/assets/center'
 import type { IncomingFile } from '../../core/assets/card-store'
 import type { AssetSource } from '../../core/assets/records'
+import { folderOf } from '../../core/map/folders'
 import { featureName, readFeatureStyle, FEATURE_STYLE_KEY } from '../../core/map/layers'
 import { effectiveIcon, iconDependencies, layerRuleIcons, ownIcons } from '../../core/map/icon-resolve'
 import type { IconView, PointIcon } from '../../core/map/point-icon'
@@ -35,8 +36,8 @@ export function useIconActions() {
   const toast = useToastStore()
   const hit = (key: string) => map.featureAt(key)
   const iconAt = (key: string): PointIcon | null => { const h = hit(key); return h ? readFeatureStyle(h.feature.properties[FEATURE_STYLE_KEY])?.icon ?? null : null }
-  /** 这个点的颜色（跟随配色用）：自己的颜色，没有就是图层颜色。 */
-  const colorAt = (key: string): string => { const h = hit(key); return readFeatureStyle(h?.feature.properties[FEATURE_STYLE_KEY])?.color ?? colorMap(map.sceneLayers).get(h?.layer.id ?? '') ?? '#8A3529' }
+  /** 这个点的颜色（跟随配色用）：自己的 → 所在文件夹的 → 图层的。 */
+  const colorAt = (key: string): string => { const h = hit(key); return readFeatureStyle(h?.feature.properties[FEATURE_STYLE_KEY])?.color ?? (h ? folderOf(h.layer, h.feature)?.color : undefined) ?? colorMap(map.sceneLayers).get(h?.layer.id ?? '') ?? '#8A3529' }
 
   /** 这个点现在显示的图标 + 来自哪一级（统一有效图标；右栏、左栏、画布同一个结果）。 */
   const effectiveAt = (key: string) => { const h = hit(key); return h ? effectiveIcon(h.layer, h.feature) : null }

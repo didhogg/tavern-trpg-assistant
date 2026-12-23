@@ -8,6 +8,7 @@ import { FEATURE_FLAG, FEATURE_STYLE_KEY } from '../../core/map/layers'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
+import FieldName from './FieldName.vue'
 import { openDataTable } from './open-b2'
 import { extraBlocks } from './extra-rows'
 
@@ -65,7 +66,7 @@ function openTable(): void { const l = hit.value?.layer; if (l) openDataTable(l.
     <p v-if="err" class="trpg-field__err" role="alert" data-testid="map-props-err">{{ err }}</p>
     <dl class="mn-detail__rows">
       <div v-for="r in rows" :key="r.key" class="mn-detail__row mn-props__row" :class="{ 'is-ident': r.ident, 'is-edited': r.edited }" :data-testid="`map-props-row-${r.key}`">
-        <dt :title="r.key">{{ r.key }}<span v-if="r.edited" class="mn-table__pen" title="本战役改过">✎</span></dt>
+        <dt :title="r.key"><FieldName :name="r.key" /><span v-if="r.edited" class="mn-table__pen" title="本战役改过">✎</span></dt>
         <dd>
           <input v-if="editing === r.key" v-model="draft" class="trpg-input mn-props__in" :aria-label="r.key" :data-testid="`map-props-input-${r.key}`" @keydown.enter.prevent="commit(r)" @keydown.esc.stop.prevent="editing = null" @blur="commit(r)">
           <button v-else type="button" class="mn-props__cell" :title="r.locked ? r.locked : ro ? undefined : r.plain ? '单击修改' : '这一项里是一组内容，不能在这里直接改'" :data-testid="`map-props-cell-${r.key}`" @click="begin(r)">{{ show(r.value) }}</button>
@@ -75,7 +76,7 @@ function openTable(): void { const l = hit.value?.layer; if (l) openDataTable(l.
     </dl>
     <div v-for="b in extras" :key="b.title" class="mn-detail__extra" data-testid="map-props-extra">
       <p class="mn-detail__extra-t">{{ b.title }}</p>
-      <dl class="mn-detail__rows"><div v-for="r in b.rows" :key="r.key" class="mn-detail__row"><dt :title="r.key">{{ r.key }}</dt><dd :data-testid="`map-extra-${r.key}`">{{ r.text }}<span v-if="r.differs" class="mn-detail__muted">（和地图文件里写的不一样）</span></dd></div></dl>
+      <dl class="mn-detail__rows"><div v-for="r in b.rows" :key="r.key" class="mn-detail__row"><dt :title="r.key"><FieldName :name="r.key" /></dt><dd :data-testid="`map-extra-${r.key}`">{{ r.text }}<span v-if="r.differs" class="mn-detail__muted">（和地图文件里写的不一样）</span></dd></div></dl>
     </div>
     <p class="trpg-field__hint">✎ = 本战役改过。原始文件不会被改，点「重置」回到原来的值。作者编号不能改。</p>
     <p><button class="trpg-btn mn-small" type="button" data-testid="map-props-table" @click="openTable">在数据表里看整层…</button></p>

@@ -1,6 +1,7 @@
 // P8 UNIT 3 要素层（执行文档 P8-U3_要素层 §7）：图层读写清洗、底图 / 数据对不对得上、区块上级链。
 import { describe, expect, it } from 'vitest'
-import { categoriesOf, deleteFeatures, deleteLayer, featureName, featureTo, layersOn, placeChain, putLayers, readLayers, regionParents, setFeatureProps, type LayerInput } from '../../src/core/map/layers'
+import { foldersOf } from '../../src/core/map/folders'
+import { deleteFeatures, deleteLayer, featureName, featureTo, layersOn, placeChain, putLayers, readLayers, regionParents, setFeatureProps, type LayerInput } from '../../src/core/map/layers'
 import { baseOf, drawState } from '../../src/core/map/base'
 import { deleteScene } from '../../src/core/map/ops'
 import { MAP_FLAG, type LevelData } from '../../src/core/map/data'
@@ -47,7 +48,7 @@ describe('图层读写', () => {
   })
   it('分类表：样式里登记的照顺序在前，数据里多出来的补后面，带个数', () => {
     const l = readLayers({ layers: [layer('a', { style: { categories: [{ id: 'shop', name: '商店', color: '#111', order: 1 }, { id: 'temple', name: '神庙', color: '#222', order: 0 }] } })] }).layers[0]!
-    expect(categoriesOf(l).map((c) => [c.name, c.count])).toEqual([['神庙', 0], ['商店', 1], ['inn', 1]])
+    expect(foldersOf(l).top.map((c) => [c.name, c.count])).toEqual([['神庙', 0], ['商店', 1], ['inn', 1]])
     expect(featureName(l, l.features[0]!)).toBe('酒馆甲')
   })
   it('删地图连它的图层一起删', () => {

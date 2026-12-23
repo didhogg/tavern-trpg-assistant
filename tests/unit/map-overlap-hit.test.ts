@@ -40,6 +40,11 @@ describe('同点叠放', () => {
     expect(hitStack(items({ streets: [street('road', [[46, 0], [46, 100]], '大街'), edges[1]], regions: [house] }), P, 1).order).toEqual(['road', 'house', 'e2'])
     const bare = hitStack(items({ streets: edges, regions: [yard] }), P, 1); expect(bare.order).toEqual(['e1', 'e2', 'yard']); expect(overlapTier(bare)).toEqual(['e1', 'e2'])
   })
+  it('一片区域分好多块，其中一小块比村庄还小：点村庄仍然先选村庄（比的是点中的那一块）', () => {
+    const sq = (x: number, y: number, s: number): Array<[number, number]> => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]], parts = [sq(0, 0, 100), sq(200, 200, 2)]
+    const forest = { key: 'forest', polygons: parts, geometry: { type: 'MultiPolygon' as const, coordinates: parts.map((r) => [r]) } }, village = region('village', sq(45, 45, 10))
+    expect(hitStack(items({ regions: [forest, village] }), P, 1).order).toEqual(['village', 'forest'])
+  })
   it('hitFeature 仍然给最上面那一个（和原来一致）', () => {
     expect(hitFeature(items({ markers: [m('a', 52, 50), m('b', 50, 50)] }), P, 1)).toBe('b')
   })

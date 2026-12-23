@@ -3,7 +3,9 @@ import { readPointIcon, type PointIcon } from './point-icon'
 import type { Geometry, MultiPolygon, Polygon, Position } from 'geojson'
 import { areaGeometry, mapArea } from './spatial'
 import { effectiveIcon, type IconLevel } from './icon-resolve'
+import { LOOSE, folderOf, type Folder } from './folders'
 import { featureCategory, featureName, featureParent, nameValue, type MapFeature, type MapLayer } from './layers'
+export { UNCATEGORIZED } from './folders'
 export const featureKey = (layerId: string, featureId: string): string => `${layerId}/${featureId}`
 /** 按键找要素（找不到 = null）。 */
 export function findFeature(layers: readonly MapLayer[], key: string): { layer: MapLayer; feature: MapFeature } | null {
@@ -13,11 +15,20 @@ export function findFeature(layers: readonly MapLayer[], key: string): { layer: 
   const feature = layer?.features.find((f) => f.id === key.slice(i + 1))
   return layer && feature ? { layer, feature } : null
 }
-/** 藏起来的键：整层 = 图层编号；某分类 = 「图层编号|分类」；单个对象 = 对象键「图层编号/对象编号」。 */
-export const hiddenKey = (layerId: string, category?: string | null): string => (category ? `${layerId}|${category}` : layerId)
-/** 「未分类」在本机勾选记录里的内部分类名（有分类列的层里没有分类值的点；不会和真实分类撞）。 */
-export const UNCATEGORIZED = '\u0001未分类'
-export const isFeatureHidden = (hidden: ReadonlySet<string>, l: MapLayer, f: MapFeature): boolean => hidden.has(l.id) || hidden.has(featureKey(l.id, f.id)) || (!!l.fields.category && hidden.has(hiddenKey(l.id, featureCategory(l, f) ?? UNCATEGORIZED)))
+/** 藏起来的键：整层 = 图层编号；一个文件夹 = 「图层编号|文件夹编号」；直接挂着的那一批 = 「图层编号|（文件夹编号）直接」；单个对象 = 对象键「图层编号/对象编号」。 */
+export const hiddenKey = (layerId: string, folder?: string | null): string => (folder ? `${layerId}|${folder}` : layerId)
+export const looseKey = (layerId: string, folder: Folder | null): string => hiddenKey(layerId, `${folder?.id ?? ''}${LOOSE}`)
+/** 它的上级藏没藏：所在的每一级文件夹、整层，有一个藏着就算。 */
+export function isPlaceHidden(hidden: ReadonlySet<string>, l: MapLayer, f: MapFeature): boolean {
+  if (!hidden.size) return false
+  if (hidden.has(l.id)) return true
+  const at = folderOf(l, f)
+  if (hidden.has(looseKey(l.id, at))) return true
+  for (let x = at; x; x = x.parent) if (hidden.has(hiddenKey(l.id, x.id))) return true
+  return false
+}
+/** 这个对象画不画：自己或上级藏着就不画。画布、点选、附近、左栏都用这一个判断。 */
+export const isFeatureHidden = (hidden: ReadonlySet<string>, l: MapLayer, f: MapFeature): boolean => hidden.size > 0 && (hidden.has(featureKey(l.id, f.id)) || isPlaceHidden(hidden, l, f))
 
 /** 单个手画要素的基础外观（设计 D03 T2，c22835b4）：放在要素属性 _style 里；没有 = 回退图层默认色与默认粗细。 */
 export const FEATURE_STYLE_KEY = '_style'
@@ -68,7 +79,7 @@ export function mergeFeatureStyle(existing: unknown, patch: Record<string, unkno
 export interface TextLook { size: number; color: string | null }
 export interface DrawItems {
   /** polygons = 每个面的外环（现有画法用）；geometry = 完整的面（含洞、多面，场景像素；空间计算用）。 */
-  /** ghost = 底图上已经画着（SVG 里标出的地点）：不再画一层，点选、高亮、名字照常；drawnName = 名字也已经画着。 */
+  /** ghost = 底图上已经画着（SVG 里标出的地点）：不再画一层，点选、高亮、名字照常；drawnName = 名字也已经画着，或者作者没起名字、只有我们拼的编号：图上不写。 */
   regions: Array<{ ghost?: true; drawnName?: true; key: string; layerId: string; id: string; name: string; /** 作者 / 用户给了名字；false = name 是「…（未命名）」，标注不画（没写 = 当有名字）。 */ named?: boolean; parentId?: string; polygons: Array<Array<[number, number]>>; geometry: Polygon | MultiPolygon; labelX?: number; labelY?: number; color: string; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; }>
   streets: Array<{ ghost?: true; drawnName?: true; key: string; layerId: string; id: string; name: string; type?: string; points: Array<[number, number]>; river: boolean; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; }>
   markers: Array<{ /** 图标后面垫一块自己颜色的底。 */ plate?: true; /** 图钉上写的一个字（作者给这一类写的），和字的颜色（空 = 自动）。 */ symbol?: { text: string; color: string }; ghost?: true; drawnName?: true; key: string; layerId: string; id: string; name: string; named?: boolean; categoryId: string; x: number; y: number; custom?: boolean; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; /** 统一有效图标（icon-resolve.ts）：画布只认它，不自己翻 _style。 */ icon?: PointIcon; iconLevel?: IconLevel }>
@@ -89,15 +100,15 @@ export function drawItems(layers: ReadonlyArray<{ layer: MapLayer; toPx: (x: num
     const opacity = typeof l.style.opacity === 'number' ? Math.min(1, Math.max(0.05, l.style.opacity)) : 1
     const color = typeof l.style.color === 'string' ? l.style.color : ''
     const pt = (p: Position): [number, number] => toPx(p[0]!, p[1]!)
-    const cats = l.fields.category && l.style.categories?.length ? new Map(l.style.categories.map((c) => [c.id, c])) : null, ghost = !!l.meta?.paintedByBase
+    const ghost = !!l.meta?.paintedByBase
     for (const f of l.features) {
       if (isFeatureHidden(hidden, l, f)) continue
       if (!f.geometry) continue
       const key = featureKey(l.id, f.id)
       const name = featureName(l, f)
       const own = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])
-      // 颜色：对象自己的 → 作者 / 用户给分类定的 → 图层的
-      const cat = cats?.get(featureCategory(l, f) ?? ''), st = !own?.color && cat?.color ? { ...own, color: cat.color } : own
+      // 颜色：对象自己的 → 所在文件夹的（作者 / 用户给分类定的）→ 图层的
+      const cat = folderOf(l, f), st = !own?.color && cat?.color ? { ...own, color: cat.color } : own
       const style = { ...(st ? { style: st } : {}), ...(ghost ? { ghost: true as const, ...(f.properties._drawnName === true ? { drawnName: true as const } : {}) } : {}) }
       for (const g of partsOf(f.geometry)) {
       const area = areaGeometry(g)

@@ -2,7 +2,8 @@
 // 「图标」单页（设计 §7.1，右栏原地换页；取代 5A 的三页签弹窗）：现在显示谁、顺序是怎么来的、这个点自己怎么改、整类怎么改。
 //   这里改了只影响这个点；整类用同一个图标走 [改这一类的图标…]（一条规则，不逐点摊写）。取消选择页什么都不变。
 import { computed } from 'vue'
-import { FEATURE_STYLE_KEY, POINT_SIZES, categoryName, featureCategory, readFeatureStyle } from '../../core/map/layers'
+import { folderLabel, folderOf, isUncategorized } from '../../core/map/folders'
+import { FEATURE_STYLE_KEY, POINT_SIZES, readFeatureStyle } from '../../core/map/layers'
 import type { PointIcon } from '../../core/map/point-icon'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
@@ -20,7 +21,8 @@ const name = computed(() => (hit.value ? String(hit.value.feature.properties[hit
 const eff = computed(() => icons.effectiveAt(props.featureKey))
 const style = computed(() => readFeatureStyle(hit.value?.feature.properties[FEATURE_STYLE_KEY]) ?? {})
 const noIcon = computed(() => !!style.value.noIcon)
-const cat = computed(() => { const h = hit.value; const c = h ? featureCategory(h.layer, h.feature) : null; return c ? { id: c, name: h ? categoryName(h.layer, c) ?? c : c } : null })
+/** 所在的最里面那个文件夹（作者的分类）。 */
+const cat = computed(() => { const h = hit.value, f = h ? folderOf(h.layer, h.feature) : null; return f && !isUncategorized(f) ? { id: f.id, name: folderLabel(f) } : null })
 type Level = 'point' | 'category' | 'origin' | 'layer' | 'dot'
 const level = computed<Level>(() => (noIcon.value ? 'dot' : eff.value?.level ?? 'dot'))
 const CHAIN: Array<{ id: Level; label: () => string }> = [

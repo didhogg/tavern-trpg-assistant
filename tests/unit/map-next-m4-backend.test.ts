@@ -9,7 +9,7 @@ import { drawItems, featureName, nameColumnTaken, readLayers, type MapLayer } fr
 import { ICONS } from '../../src/ui/kit/icons'
 import { sanitizeUi } from '../../src/stores/map-view'
 import { categoryLabel, distanceOnly, distanceText, nearbyGroups, parseUnitValue, radiusUnit, unitValueText, type NearbyCtx } from '../../src/ui/map-next/nearby-view'
-import { geomOfLayer, itemsOf, matchItems, matchRows, nameHit, triOf } from '../../src/ui/map-next/feature-model'
+import { geomOfLayer, itemOf, matchRows, nameHit } from '../../src/ui/map-next/feature-model'
 import { SNAP_PX, snapPlace, snapPx } from '../../src/ui/map-next/party-snap'
 import { detailProps } from '../../src/ui/map-next/detail-props'
 import type { NearbyRow } from '../../src/core/map/nearby'
@@ -20,11 +20,11 @@ describe('B2 要素显示：只存本机', () => {
   it('没有本机记录 = 数据原样：文件里 visible:false 的层藏着，网格自带隐藏也算', () => {
     expect([...defaultHidden(layers, false)]).toEqual(['b'])
     expect([...defaultHidden(layers, true)].sort()).toEqual([OBJECT_KEYS.grid, 'b'].sort())
-    expect([...effectiveHidden(layers, undefined, false)]).toEqual(['b'])
+    expect([...effectiveHidden(undefined, () => defaultHidden(layers, false))]).toEqual(['b'])
   })
   it('有本机记录 = 完全按记录（不再看数据里的 visible）', () => {
-    expect([...effectiveHidden(layers, ['a'], false)]).toEqual(['a'])
-    expect([...effectiveHidden(layers, [], false)]).toEqual([]) // 全部显示也是一种记录
+    expect([...effectiveHidden(['a'], () => defaultHidden(layers, false))]).toEqual(['a'])
+    expect([...effectiveHidden([], () => defaultHidden(layers, false))]).toEqual([]) // 全部显示也是一种记录
   })
   it('勾选一批键：显出来 / 藏起来，不重复', () => {
     const h = new Set(['a', 'b'])
@@ -166,22 +166,17 @@ describe('左栏要素：几何、搜索、组头三态', () => {
     expect(geomOfLayer({ features: [{ id: '1', geometry: null, properties: {} }, { id: '2', geometry: { type: 'MultiLineString', coordinates: [] }, properties: {} }] })).toBe('line')
     expect(geomOfLayer({ features: [] })).toBeNull()
   })
-  it('搜索按层名；组头三态数灰禁以外的键', () => {
+  it('搜索按层名', () => {
     const rows = [{ id: 'a', name: '酒馆与旅店', geom: null, color: '', count: 1, blocked: false }, { id: 'b', name: '道路', geom: null, color: '', count: 1, blocked: false }]
     expect(matchRows(rows, '旅').map((r) => r.id)).toEqual(['a'])
     expect(matchRows(rows, '  ').length).toBe(2)
-    expect(triOf(['a', 'b'], new Set())).toBe('on')
-    expect(triOf(['a', 'b'], new Set(['a', 'b']))).toBe('off')
-    expect(triOf(['a', 'b'], new Set(['a']))).toBe('mixed')
   })
-  it('图层下面的要素行：键 = 图层/要素编号，空名字叫「未命名」，按名字搜', () => {
-    const layer = { id: 'L1', name: '手画 · 地点', kind: 'place', fields: { name: 'name' }, features: [{ id: 'f1', geometry: null, properties: { name: '呵欠门旅店' } }, { id: 'f2', geometry: null, properties: {} }, { id: 'f3', geometry: null, properties: { name: '黑杖塔' } }] } as unknown as Parameters<typeof itemsOf>[0]
-    const items = itemsOf(layer)
+  it('图层下面的要素行：键 = 图层/要素编号，空名字叫「未命名」', () => {
+    const layer = { id: 'L1', name: '手画 · 地点', kind: 'place', fields: { name: 'name' }, features: [{ id: 'f1', geometry: null, properties: { name: '呵欠门旅店' } }, { id: 'f2', geometry: null, properties: {} }, { id: 'f3', geometry: null, properties: { name: '黑杖塔' } }] } as unknown as MapLayer
+    const items = layer.features.map((f) => itemOf(layer, f))
     expect(items.map((i) => i.key)).toEqual(['L1/f1', 'L1/f2', 'L1/f3'])
     expect(items[0]!.name).toBe('呵欠门旅店')
     expect(items[1]!.name.length).toBeGreaterThan(0)
-    expect(matchItems(items, '塔').map((i) => i.key)).toEqual(['L1/f3'])
-    expect(matchItems(items, '  ').length).toBe(3)
     expect(nameHit('酒馆与旅店', '旅')).toBe(true)
     expect(nameHit('道路', '旅')).toBe(false)
   })

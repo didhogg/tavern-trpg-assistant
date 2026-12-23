@@ -6,6 +6,7 @@
 import { z } from 'zod'
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 import type { LayerCategory, LayerCategoryGroup, LayerRegion, LayerStreet } from './layer-types'
+import { folderLabel, folderOf, folderPath, isUncategorized, type FolderPlan } from './folders'
 import { areaChain, areaIndex, areasAt, type AreaInput } from './spatial'
 
 export type LayerKind = 'region' | 'road' | 'river' | 'terrain' | 'place' | 'custom'
@@ -119,10 +120,12 @@ export interface LayerMeta {
   coordColumns?: [string, string]
   coordSet?: { x?: string; y?: string; type?: 'pixel' | 'lnglat' | 'latlng' }
   coordStat?: { rows: number; ok: number; bad: string[] }
-  /** 作者 / 读取器自己写明的设定：名称列（格式或作者指定）、图标（KML 图标样式 / 读取器写明的图标路径）。 */
-  author?: { name?: string; icon?: 'kml' | 'path' }
+  /** 作者 / 读取器自己写明的设定：名称列（格式或作者指定）、图标（KML 图标样式 / 读取器写明的图标路径）、分类从哪来（作者的分组、分类表，或自动选的那一列）。 */
+  author?: { name?: string; icon?: 'kml' | 'path'; category?: string }
   /** 这一层的图形底图上已经画着（SVG 里标出的地点）：画布不再叠一层，只管点选、高亮、名字和显隐。 */
   paintedByBase?: true
+  /** 左栏的文件夹怎么来（folders.ts）：作者的分组，或哪一类下面再按哪一列分。没有 = 只按分类列分一层。 */
+  folders?: FolderPlan
   /** 挂上了哪几份附属资料（文件 · 列表）。 */
   records?: string[]
 }
@@ -163,6 +166,10 @@ export interface MapFeature {
   extra?: Array<{ file: string; list: string; value: Record<string, unknown> }>
   /** 作者数据里自带的 note 字段原文（properties.note 是插件的笔记挂接，两回事）。 */
   authorNote?: unknown
+  /** 作者的分组从外到里（SVG 的分组、KML 的文件夹）；按分类列分的没有。 */
+  folder?: string[]
+  /** 作者只给了形状：没写名字、说明、样式，也没挂资料、没指到正文（只看原件，用户改的不算）。 */
+  bare?: true
   /** 这个要素只属于这几个层级（FVTT 图钉的 levels）；没写 = 每层都有。 */
   levels?: string[]
   /** 作者标成隐藏 / 只给导演看的（FVTT 绘图的 hidden）：限知（玩家视角）下整个不出现，不进画布、搜索、附近。 */
@@ -210,9 +217,11 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? 
 /** 这层没有名称字段、却有对象的属性里已经占着 `name`（没被识别成名称列）：改名时不能替它定，要停手上报（M4 B1）。 */
 export const nameColumnTaken = (l: MapLayer): boolean => !l.fields.name && l.features.some((f) => Object.prototype.hasOwnProperty.call(f.properties, 'name'))
 export const nameValue = (l: MapLayer, f: MapFeature): string | null => (l.origin?.type === 'source' ? (l.fields.name ? str(f.properties[l.fields.name]) : null) : str(f.properties[l.fields.name ?? 'name']) ?? str(f.properties.name))
-/** 没有名称的对象：类型加「未命名」，不拿编号、序号充数。类型 = 分类名，没有就看它是点、线还是面。 */
+/** 没有名称的对象：类型加「未命名」，不拿编号、序号充数。类型 = 它所在的文件夹（最里面有名字的那个），没有就看它是点、线还是面。 */
 const SHAPES: Record<string, string> = { Point: '地点', MultiPoint: '地点', LineString: '线', MultiLineString: '线', Polygon: '区域', MultiPolygon: '区域' }
-const unnamed = (l: MapLayer, f: MapFeature): string => `${categoryName(l, featureCategory(l, f)) ?? SHAPES[f.geometry?.type ?? ''] ?? '对象'}（未命名）`
+const unnamed = (l: MapLayer, f: MapFeature): string => `${folderPath(folderOf(l, f)).filter((x) => !isUncategorized(x)).at(-1)?.name ?? SHAPES[f.geometry?.type ?? ''] ?? '对象'}（未命名）`
+/** 这个对象的分类，写全（外层 › 里层）；没分类 = 空。右栏、图标页都用它。 */
+export const featureType = (l: MapLayer, f: MapFeature): string => folderLabel(folderOf(l, f))
 /** 显示名：名称字段的值；没有名称 = 类型加「未命名」。 */
 export const featureName = (l: MapLayer, f: MapFeature): string => nameValue(l, f) ?? unnamed(l, f)
 export const featureParent = (l: MapLayer, f: MapFeature): string | null => (l.fields.parent ? str(f.properties[l.fields.parent]) : null)
@@ -224,22 +233,6 @@ export function categoryName(l: MapLayer, id: string | null): string | null {
   if (!id) return null
   return l.style.categories?.find((c) => c.id === id)?.name ?? id
 }
-/** 一层的分类表：样式里登记的在前（照顺序），数据里出现但没登记的补在后面；带每类要素数。 */
-export function categoriesOf(l: MapLayer): { id: string; name: string; color?: string; groupId?: string; count: number }[] {
-  if (!l.fields.category) return []
-  const counts = new Map<string, number>()
-  for (const f of l.features) { const c = featureCategory(l, f); if (c) counts.set(c, (counts.get(c) ?? 0) + 1) }
-  const out: { id: string; name: string; color?: string; groupId?: string; count: number }[] = []
-  const seen = new Set<string>()
-  for (const c of [...(l.style.categories ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
-    if (seen.has(c.id)) continue
-    seen.add(c.id)
-    out.push({ id: c.id, name: c.name, color: c.color, ...(c.groupId ? { groupId: c.groupId } : {}), count: counts.get(c.id) ?? 0 })
-  }
-  for (const [id, count] of counts) if (!seen.has(id)) out.push({ id, name: id, count })
-  return out
-}
-
 // ───────── 几何小工具 ─────────
 /** 一个要素的代表点（点 = 自己；线 = 中间那个顶点；面 = 外框中心；区块有 labelX/labelY 用它）。 */
 export function anchorOf(f: MapFeature): { x: number; y: number } | null {

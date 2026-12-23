@@ -1,11 +1,14 @@
 // 左栏「要素」的纯计算（设计 D17 + M4 第 5 条判定口径）：分组按「对象从哪来」判定，不看文件格式。
 //   上组「VTT 战术要素」= 地图自带的场景对象（队伍位置、网格），没有 layer 记录；下组 = 本图当前层级的全部数据图层。
 import type { MapBase } from '../../core/map/base'
-import { FEATURE_STYLE_KEY, categoriesOf, featureCategory, featureName, readFeatureStyle, type MapLayer } from '../../core/map/layers'
+import { FEATURE_STYLE_KEY, featureName, readFeatureStyle, type MapFeature, type MapLayer } from '../../core/map/layers'
 import { readPointIcon, type PointIcon } from '../../core/map/point-icon'
 import { effectiveIcon, type IconLevel } from '../../core/map/icon-resolve'
-import { featureKey, hiddenKey, UNCATEGORIZED } from '../../core/map/layer-draw'
+import { featureKey, hiddenKey } from '../../core/map/layer-draw'
+import { folderOf, foldersOf, isUncategorized, UNCATEGORIZED, type Folder } from '../../core/map/folders'
+import { itemShown, triOfLayer, type Tri } from '../../core/map/visibility'
 import { groupTree, type GroupNode } from '../../core/map/layer-groups'
+export type { Tri } from '../../core/map/visibility'
 
 export type Geom = 'point' | 'line' | 'area'
 export interface FeatureRow { id: string; name: string; geom: Geom | null; color: string; count: number | null }
@@ -32,54 +35,38 @@ export function rowOf(l: MapLayer, color: string): FeatureRow {
 export const GEOM_ICON: Record<Geom, string> = { point: 'map-pin', line: 'path', area: 'polygon' }
 /** 搜索：层名包含即留（空串全留）。 */
 export const matchRows = (rows: readonly FeatureRow[], q: string): FeatureRow[] => { const k = q.normalize('NFKC').trim().toLowerCase(); return k ? rows.filter((r) => r.name.normalize('NFKC').toLowerCase().includes(k)) : [...rows] }
-export type Tri = 'on' | 'off' | 'mixed'
-/** 组头框的状态：全显 / 全隐 / 部分（灰禁不可勾的不算）。 */
-export function triOf(keys: readonly string[], hidden: ReadonlySet<string>): Tri {
-  const n = keys.filter((k) => !hidden.has(k)).length
-  return keys.length === 0 || n === keys.length ? 'on' : n === 0 ? 'off' : 'mixed'
-}
 
-// ── 第 3 级及以下：分类、具体要素行（P8-5A：图层 → 分类 → 要素；没有分类列的层保持两级）
-export interface ItemRow { key: string; name: string; /** 统一有效图标（icon-resolve.ts）：有就在行首代替小圆点。 */ icon?: PointIcon; /** 图标来自哪一级（地图自带的默认 20px 画法在画布；这里行首都是 14px）。 */ iconLevel?: IconLevel; color?: string; /** 分类值；没有 = 未分类。 */ category?: string | null }
+// ── 图层下面：文件夹（作者的分类，几层都行，core/map/folders.ts）、具体要素行；作者没分类的层直接列要素
+export interface ItemRow { key: string; name: string; /** 统一有效图标（icon-resolve.ts）：有就在行首代替小圆点。 */ icon?: PointIcon; /** 图标来自哪一级（地图自带的默认 20px 画法在画布；这里行首都是 14px）。 */ iconLevel?: IconLevel; color?: string }
 const norm = (t: string): string => t.normalize('NFKC').trim().toLowerCase()
-const colorOfCat = (l: MapLayer, f: MapLayer['features'][number]): string | undefined => { const c = featureCategory(l, f); return (c && l.style.categories?.find((x) => x.id === c)?.color) || undefined }
-/** 图层里的全部要素行（名称空 = 「未命名」；键 = 图层编号/要素编号，和画布、右栏同一个）。图标一律走统一有效图标。 */
-export const itemsOf = (l: MapLayer): ItemRow[] => l.features.map((f) => {
-  const st = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])
-  const eff = effectiveIcon(l, f)
-  return { key: featureKey(l.id, f.id), name: featureName(l, f) || '未命名', ...(eff ? { icon: eff.icon, iconLevel: eff.level } : {}), ...((st?.color ?? colorOfCat(l, f)) ? { color: (st?.color ?? colorOfCat(l, f))! } : {}), ...(l.fields.category ? { category: featureCategory(l, f) } : {}) }
-})
-/** 搜索命中的要素行（空串 = 全部）。 */
-export const matchItems = (items: readonly ItemRow[], q: string): ItemRow[] => { const k = norm(q); return k ? items.filter((i) => norm(i.name).includes(k)) : [...items] }
+const nameOf = (l: MapLayer, f: MapFeature): string => featureName(l, f) || '未命名'
+/** 一个要素行（键 = 图层编号/要素编号，和画布、右栏同一个）。图标一律走统一有效图标；颜色 = 自己的 → 所在文件夹的。 */
+export function itemOf(l: MapLayer, f: MapFeature): ItemRow {
+  const eff = effectiveIcon(l, f), color = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])?.color ?? folderOf(l, f)?.color
+  return { key: featureKey(l.id, f.id), name: nameOf(l, f), ...(eff ? { icon: eff.icon, iconLevel: eff.level } : {}), ...(color ? { color } : {}) }
+}
 export const nameHit = (name: string, q: string): boolean => { const k = norm(q); return !k || norm(name).includes(k) }
 
-/** 一个分类行：id = null 是「未分类」。图标 = 这一类的分类图标（没有就是色标）。 */
+/** 一个文件夹行：id = null 是图层最外面的「未分类」。图标 = 这个文件夹定的图标（没有就是色标）。 */
 export interface CatRow { id: string | null; name: string; count: number; icon?: PointIcon; color?: string }
-/** 一层的分类表：登记在前、数据里出现但没登记的在后（categoriesOf），「未分类」只在有点没分类时出现、放最后。 */
-export function catRowsOf(l: MapLayer): CatRow[] {
-  if (!l.fields.category) return []
-  const out: CatRow[] = categoriesOf(l).filter((c) => c.count > 0 || l.style.categories?.some((x) => x.id === c.id)).map((c) => {
-    const icon = readPointIcon(l.style.categoryIcons?.[c.id])
-    return { id: c.id, name: c.name, count: c.count, ...(icon ? { icon } : {}), ...(c.color ? { color: c.color } : {}) }
-  })
-  const none = l.features.filter((f) => !featureCategory(l, f)).length
-  if (none) out.push({ id: null, name: '未分类', count: none })
-  return out
+export function catRowOf(l: MapLayer, f: Folder): CatRow {
+  const icon = readPointIcon(l.style.categoryIcons?.[f.id])
+  return { id: f.id === UNCATEGORIZED ? null : f.id, name: f.name, count: f.count, ...(icon ? { icon } : {}), ...(f.color && !isUncategorized(f) ? { color: f.color } : {}) }
 }
 
 /** 左栏摊平后的一行（固定行高，连续滚动 / 虚拟列表用）。ind = 缩进级（作者分组、场景物件组下面的行往里缩）。 */
 export type FlatRow =
   | { kind: 'group'; key: string; name: string; path: string[]; ind: number; open: boolean; tri: Tri; layerIds: string[]; /** 这组是互斥组：说明一行灰字。 */ exclusive: boolean; /** 场景物件组。 */ scene: boolean }
   | { kind: 'layer'; key: string; row: FeatureRow; open: boolean; tri: Tri; hasCats: boolean; ind: number; /** 互斥组里的成员：框画成圆形单选。 */ exclusive: boolean }
-  | { kind: 'cat'; key: string; layerId: string; cat: CatRow; open: boolean; on: boolean; color: string; ind: number }
-  | { kind: 'item'; key: string; layerId: string; item: ItemRow; depth: 2 | 3; ind: number; /** 现在画着没有；can = 所在的图层、分类开着，能单独开关。 */ on: boolean; can: boolean }
+  | { kind: 'cat'; key: string; layerId: string; cat: CatRow; open: boolean; tri: Tri; color: string; ind: number }
+  | { kind: 'item'; key: string; layerId: string; item: ItemRow; ind: number; /** 现在画着没有；can = 所在的图层、文件夹开着，能单独开关。 */ on: boolean; can: boolean }
   | { kind: 'tiles'; key: string; open: boolean; on: boolean; count: number; missing: number; ind: number }
   | { kind: 'tile'; key: string; id: string; name: string; ind: number }
   | { kind: 'pins'; key: string; open: boolean; count: number; ind: number }
   | { kind: 'pin'; key: string; id: string; name: string; gone: boolean; ind: number }
   | { kind: 'empty'; key: string; text: string }
 export const ROW_PX = 30
-/** 分类的隐藏键（本机勾选记录里）：「图层编号|分类」；未分类用一个固定的内部名，不会和真实分类撞。 */
+/** 文件夹的隐藏键，也是它展开没展开的键：「图层编号|文件夹编号」；未分类用一个固定的内部名，不会和真实分类撞。 */
 export const catHiddenKey = (layerId: string, cat: string | null): string => hiddenKey(layerId, cat ?? UNCATEGORIZED)
 
 /** 场景物件里的图块（官方 Tile）：不是图层，没有 layer 记录；整类显隐记在本机勾选里（hiddenKey）。 */
@@ -89,60 +76,38 @@ export interface PinsCtx { hiddenKey: string; rows: ReadonlyArray<{ id: string; 
 export interface FlatCtx { q: string; open: ReadonlySet<string>; hidden: ReadonlySet<string>; colors: ReadonlyMap<string, string>; base: MapBase; /** 收起着的分组（分组默认展开；键 = 'grp:' + 路径）。 */ closedGroups?: ReadonlySet<string>; tiles?: TilesCtx; pins?: PinsCtx }
 export const SCENE_GROUP = '场景物件', DATA_GROUP = '数据图层'
 export const groupKeyOf = (path: readonly string[]): string => `grp:${path.join('\u0000')}`
-/** 图层状态：整层藏 = off；整层显示但有分类被取消 = mixed（父框短横线）；否则 on。 */
-export function layerTri(l: Pick<MapLayer, 'id'>, cats: readonly CatRow[], hidden: ReadonlySet<string>): Tri {
-  if (hidden.has(l.id)) return 'off'
-  const own = `${l.id}/`
-  for (const k of hidden) if (k.startsWith(own)) return 'mixed'
-  return cats.some((c) => hidden.has(catHiddenKey(l.id, c.id))) ? 'mixed' : 'on'
-}
 /**
- * 把「图层 → 分类 → 要素」整棵树按展开状态和搜索摊平成一列固定行高的行。
- *   搜索：层名命中 = 留整层；分类名命中 = 留整类；要素名命中 = 自动展开所在层和分类。数据全量参与，不是只看渲染出来的。
- *   没有分类列的层直接列要素（两级）；有分类列的层，分类行下才是要素。
+ * 把「图层 → 文件夹（一层层往下）→ 要素」整棵树按展开状态和搜索摊平成一列固定行高的行。
+ *   搜索：层名命中 = 留整层；文件夹名命中 = 留整个文件夹；要素名命中 = 自动展开所在的层和各级文件夹。数据全量参与，不是只看渲染出来的。
  */
 export function flatRows(all: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
   const layers = all.filter(inFeatureList)
   const searching = !!norm(ctx.q)
   const byId = new Map(layers.map((l) => [l.id, l]))
-  /** 一层的行块（层行 + 展开的分类 / 要素）；搜索排除的层 = 空块。q 给空串 = 当没搜（分组名命中时留整组）。 */
+  const tris = new Map<MapLayer, ReturnType<typeof triOfLayer>>()
+  const triOf = (l: MapLayer): ReturnType<typeof triOfLayer> => { let t = tris.get(l); if (!t) { t = triOfLayer(l, ctx.hidden); tris.set(l, t) } return t }
+  /** 一层的行块（层行 + 展开的文件夹 / 要素）；搜索排除的层 = 空块。q 给空串 = 当没搜（分组名命中时留整组）。 */
   const block = (l: MapLayer, q: string, ind: number): FlatRow[] => {
-    const row = rowOf(l, ctx.colors.get(l.id) ?? '')
-    const cats = catRowsOf(l)
-    const search = !!norm(q)
-    const layerHit = nameHit(row.name, q)
-    const manual = ctx.open.has(l.id)
-    const all = manual || search ? itemsOf(l) : []
-    const body: FlatRow[] = []
-    const shown = (key: string, cat: boolean): { on: boolean; can: boolean } => { const can = cat && !ctx.hidden.has(l.id); return { can, on: can && !ctx.hidden.has(key) } }
-    let anyHit = false
-    if (cats.length) {
-      for (const c of cats) {
-        const ck = catHiddenKey(l.id, c.id)
-        const catHit = nameHit(c.name, q)
-        const mine = all.filter((i) => (i.category ?? null) === c.id)
-        const hits = layerHit || catHit ? mine : matchItems(mine, q)
-        if (search && !layerHit && !catHit && !hits.length) continue
-        if (hits.length || catHit || layerHit) anyHit = true
-        const openCat = ctx.open.has(ck) || (search && !layerHit && !catHit && hits.length > 0)
-        body.push({ kind: 'cat', key: `cat:${ck}`, layerId: l.id, cat: c, open: openCat, on: !ctx.hidden.has(l.id) && !ctx.hidden.has(ck), color: c.color ?? ctx.colors.get(l.id) ?? '', ind: ind + 1 })
-        if (openCat) for (const it of hits) body.push({ kind: 'item', key: it.key, layerId: l.id, item: it, depth: 3, ind: ind + 1, ...shown(it.key, !ctx.hidden.has(ck)) })
-        if (openCat && !hits.length) body.push({ kind: 'empty', key: `empty:${ck}`, text: '这一类没有要素' })
-      }
-    } else {
-      const hits = layerHit ? all : matchItems(all, q)
-      if (hits.length) anyHit = true
-      if (manual || (search && !layerHit)) for (const it of hits) body.push({ kind: 'item', key: it.key, layerId: l.id, item: it, depth: 2, ind: ind + 1, ...shown(it.key, true) })
-      if (manual && !hits.length) body.push({ kind: 'empty', key: `empty:${l.id}`, text: '这一层没有要素' })
+    const row = rowOf(l, ctx.colors.get(l.id) ?? ''), tree = foldersOf(l), tri = triOf(l), search = !!norm(q)
+    const items = (list: readonly MapFeature[], every: boolean, at: number): FlatRow[] => list.filter((f) => every || nameHit(nameOf(l, f), q)).map((f) => { const item = itemOf(l, f); return { kind: 'item', key: item.key, layerId: l.id, item, ind: at, ...itemShown(l, f, ctx.hidden) } })
+    /** every = 上级的名字已经命中，下面整个留着。 */
+    const folder = (f: Folder, every: boolean, at: number): FlatRow[] => {
+      const key = catHiddenKey(l.id, f.id), hit = every || nameHit(f.name, q), manual = ctx.open.has(key)
+      const body = manual || (search && !hit) ? [...f.children.flatMap((c) => folder(c, hit, at + 1)), ...items(f.own, hit, at + 1)] : []
+      if (search && !hit && !body.length) return []
+      const open = manual || body.length > 0
+      if (open && !body.length) body.push({ kind: 'empty', key: `empty:${key}`, text: '这一类没有要素' })
+      return [{ kind: 'cat', key: `cat:${key}`, layerId: l.id, cat: catRowOf(l, f), open, tri: tri.of(f), color: f.color ?? ctx.colors.get(l.id) ?? '', ind: at }, ...body]
     }
-    if (search && !layerHit && !anyHit) return []
-    // 层名命中的层只在手动展开时列内容；要素 / 分类名命中的层自动展开
-    const open = manual || (search && !layerHit)
-    const head: FlatRow = { kind: 'layer', key: `layer:${l.id}`, row, open, tri: layerTri(l, cats, ctx.hidden), hasCats: cats.length > 0, ind, exclusive: !!l.meta?.exclusive }
-    return open ? [head, ...body] : [head]
+    const hit = nameHit(row.name, q), manual = ctx.open.has(l.id)
+    const body = manual || (search && !hit) ? [...tree.top.flatMap((f) => folder(f, hit, ind + 1)), ...items(tree.loose, hit, ind + 1)] : []
+    if (search && !hit && !body.length) return []
+    if (manual && !body.length) body.push({ kind: 'empty', key: `empty:${l.id}`, text: '这一层没有要素' })
+    // 层名命中的层只在手动展开时列内容；要素 / 文件夹名命中的层自动展开
+    return [{ kind: 'layer', key: `layer:${l.id}`, row, open: manual || (search && !hit), tri: tri.layer, hasCats: tree.top.length > 0, ind, exclusive: !!l.meta?.exclusive }, ...body]
   }
   const triOfLayers = (ids: readonly string[]): Tri => {
-    const t = ids.map((id) => { const l = byId.get(id)!; return layerTri(l, catRowsOf(l), ctx.hidden) })
+    const t = ids.map((id) => triOf(byId.get(id)!).layer)
     return !t.length || t.every((x) => x === 'on') ? 'on' : t.every((x) => x === 'off') ? 'off' : 'mixed'
   }
   const tree = groupTree(layers)

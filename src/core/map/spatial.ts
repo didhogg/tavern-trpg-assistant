@@ -20,9 +20,10 @@ const read = (g: Geometry): JGeom => reader.read(g) as unknown as JGeom
 /** 同一份几何只交给 JSTS 读一次（要素几何是冻结的原对象）。 */
 const parsed = new WeakMap<object, JGeom>()
 const readCached = (key: object, g: Geometry): JGeom => { let j = parsed.get(key); if (!j) { j = read(g); parsed.set(key, j) } return j }
-const im = (a: JGeom, b: JGeom): { isCovers(): boolean; matches(p: string): boolean } => RelateOp.relate(a, b)
+/** 两个形状的关系；作者的面自己压着自己、JSTS 算不了的 = null，这一对当没关系，别的照算。 */
+const im = (a: JGeom, b: JGeom): { isCovers(): boolean; matches(p: string): boolean } | null => { try { return RelateOp.relate(a, b) } catch { return null } }
 /** a 盖住 b（b 没有一点在 a 外面；边界上算盖住）。 */
-const covers = (a: JGeom, b: JGeom): boolean => im(a, b).isCovers()
+const covers = (a: JGeom, b: JGeom): boolean => im(a, b)?.isCovers() ?? false
 const distance = (a: JGeom, b: JGeom): number => DistanceOp.distance(a, b) as number
 const pointOf = (x: number, y: number): JGeom => read({ type: 'Point', coordinates: [x, y] })
 
@@ -145,7 +146,7 @@ const enclosing = (ix: AreaIndex, key: string): string[] => {
   return out
 }
 /** 两个面共用一段边界、内部不重叠（DE-9IM：内部不相交，边界相交成线）。 */
-const sharesBorder = (a: JGeom, b: JGeom): boolean => im(a, b).matches('F***1****')
+const sharesBorder = (a: JGeom, b: JGeom): boolean => im(a, b)?.matches('F***1****') ?? false
 
 /** 到面的距离（在面里 = 0）；到面边界的最近点和距离（洞的边界也算边界）。 */
 export function distanceTo(ix: AreaIndex, key: string, x: number, y: number): number {

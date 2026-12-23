@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { placeChain, regionParents, readLayers, drawItems, type MapLayer } from '../../src/core/map/layers'
 import { containingRegions } from '../../src/core/map/relations'
 import { buildNearby, landing, nearbyIndex } from '../../src/core/map/nearby'
-import { areaIndex, areasAt } from '../../src/core/map/spatial'
+import { areaIndex, areaNeighborhood, areasAt } from '../../src/core/map/spatial'
 
 const ring = (x: number, y: number, w: number, h = w) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]
 const f = (id: string, geometry: unknown, extra: Record<string, unknown> = {}) => ({ type: 'Feature', id, properties: { name: id, ...extra }, geometry })
@@ -47,6 +47,14 @@ describe('洞、多面、几何集合', () => {
 })
 
 describe('附近与落点', () => {
+  it('有一个面自己压着自己、算不了关系：只跳过它，别的照算，不让整张附近空掉', () => {
+    // 8 字形：两瓣交叉，JSTS 算「盖没盖住」会抛错
+    const bow = { type: 'MultiPolygon' as const, coordinates: [[[[0, 0], [10, 10], [10, 0], [0, 10], [0, 0]]], [[[2, 2], [12, 2], [12, 12], [2, 12], [2, 2]]]] }
+    const town = { type: 'Polygon' as const, coordinates: [[[-20, -20], [40, -20], [40, 40], [-20, 40], [-20, -20]]] }
+    const ix = areaIndex([{ key: 'bow', name: '坏', geometry: bow }, { key: 'town', name: '城', geometry: town }])
+    expect(() => areaNeighborhood(ix, 5, 5, 50)).not.toThrow()
+    expect(areasAt(ix, 30, 30).map((a) => a.name)).toEqual(['城'])
+  })
   const regions = layersOf([city, isle])
   const roads = layersOf([f('环线', { type: 'MultiLineString', coordinates: [[[0, 120], [100, 120]], [[0, 140], [100, 140]]] })], 'road')
   const items = drawItems([...regions, ...roads].map((layer) => ({ layer, toPx: (x: number, y: number) => [x, y] as [number, number] })), new Set())
