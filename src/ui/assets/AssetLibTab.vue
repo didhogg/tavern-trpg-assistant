@@ -232,15 +232,15 @@ async function builtinIn(use: UseId, nodeId: string): Promise<string[]> {
   return out
 }
 async function deleteCategory(use: UseId, node: CategoryNode, all: CategoryNode[], n: CatalogNode): Promise<void> {
-  const up = node.parent ? all.find((x) => x.id === node.parent)?.name : null, kids = all.filter((x) => x.parent === node.id && !x.hidden).length, cards = n.count ?? 0
+  const up = node.parent ? all.find((x) => x.id === node.parent)?.name : null, kids = all.filter((x) => x.parent === node.id && !x.hidden).length, cards = n.count ?? 0, own = kids || cards ? await builtinIn(use, n.id) : []
   const how = !kids && !cards ? 'keep' : await askDeleteGroup({
     title: `删除分类「${node.name}」？`, lead: `里面有 ${[cards ? `${cards} 张素材` : '', kids ? `${kids} 个子分类` : ''].filter(Boolean).join('、')}，怎么办？`, keep: up ? `留着，移到「${up}」` : kids && cards ? '留着，素材移到「未分类」，子分类放到最外层' : kids ? '留着，放到最外层' : '留着，移到「未分类」',
-    notes: ['已经用在人物、地图上的图不受影响。', ...(node.fromDefault ? ['这是默认分类，可以用「恢复默认分类」找回。'] : [])], go: '删除分类',
+    notes: ['已经用在人物、地图上的图不受影响。', ...(node.fromDefault ? ['这是默认分类，可以用「恢复默认分类」找回。'] : []), ...(own.length ? ['连里面的一起删时，内置图标要用「恢复内置图标」找回。'] : [])], go: '删除分类',
   })
   if (!how) return
   const sel = b.sel.value
   if (sel.kind === 'node' && (sel.id === n.id || descendantsOf(all, node.id).some((x) => nodeIdOf(use, x) === sel.id))) b.selectView('all')
-  await tidy('没有删除成功', `已删除分类「${node.name}」`, async () => (await svc.assetManager.deleteCategory(use, node, all, how === 'all' ? { withContents: true, builtin: await builtinIn(use, n.id) } : {})).undo)
+  await tidy('没有删除成功', `已删除分类「${node.name}」`, async () => (await svc.assetManager.deleteCategory(use, node, all, how === 'all' ? { withContents: true, builtin: own } : {})).undo)
 }
 async function onDropCategory(src: string, target: string, zone: 'before' | 'into' | 'after'): Promise<void> {
   const use = parseNode(src).use, all = use ? await nodesFor(use) : [], s = all.find((x) => x.id === parseNode(src).category), t = all.find((x) => x.id === parseNode(target).category)

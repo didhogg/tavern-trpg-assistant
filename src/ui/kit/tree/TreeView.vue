@@ -204,6 +204,7 @@ const pad = (r: TreeRow): string => `calc(var(--tv-gut) + ${4 + indentOf(r) * ST
         </span>
         <!-- 正在改名：后面的数字、⋯ 让开，格子用满这一行 -->
         <template v-if="edit?.key !== r.key">
+          <span v-if="r.state" class="tv-state">{{ r.state }}</span>
           <span v-if="r.count !== undefined" class="tv-count" :title="r.countTip">{{ r.count }}</span>
           <slot name="after" :row="r" />
         </template>
