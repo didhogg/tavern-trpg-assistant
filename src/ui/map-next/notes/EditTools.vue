@@ -22,7 +22,7 @@ import Pop from './Pop.vue'
 import { insertItems, type InsertHooks, type InsertItem, type PillId, type ToolHooks } from './insert-items'
 import type { Ask } from './suggest'
 
-const props = defineProps<{ editor: Editor; snap: Snap; root: HTMLElement; ask: Ask | null; hooks: InsertHooks; touch?: boolean; spec: SystemNotesSpec | null; /** 一颗名字药丸指着什么。 */ about: (raw: string, text: string | null) => { name: string; kind: string; icon: string; why?: string } | null; /** 新建一篇叫这个名字的笔记，交回它的标签。 */ newNote: (name: string) => Promise<string> }>()
+const props = defineProps<{ editor: Editor; snap: Snap; root: HTMLElement; ask: Ask | null; hooks: InsertHooks; touch?: boolean; /** 笔记窗口在最上面：上面又开了别的页时，浮着的几条都收起来。 */ front: boolean; spec: SystemNotesSpec | null; /** 一颗名字药丸指着什么。 */ about: (raw: string, text: string | null) => { name: string; kind: string; icon: string; why?: string } | null; /** 新建一篇叫这个名字的笔记，交回它的标签。 */ newNote: (name: string) => Promise<string> }>()
 const emit = defineEmits<{ /** 小窗里点 [掷]、[打开]：等于查看时点它。 */ go: [raw: string, text: string | null, e: MouseEvent, pos: number]; /** 点卡片上的 [打开]。 */ card: [raw: string]; fail: [why: string] }>()
 const items = computed(() => insertItems(props.spec))
 
@@ -103,15 +103,25 @@ async function nameToCard(look: 'card' | 'full'): Promise<void> {
     if (!tr.doc.resolve(at + 1).nodeAfter) tr.insert(at + 1, state.schema.nodes.paragraph!.create())
     view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(at + 1)))); view.focus()
     await nextTick() // 里面画好了再选中它：空着的时候浏览器会把选区挪走
-    view.dispatch(props.editor.state.tr.setSelection(NodeSelection.create(props.editor.state.doc, at)).scrollIntoView())
+    view.dispatch(props.editor.state.tr.setSelection(NodeSelection.create(props.editor.state.doc, at)))
+    reveal(at)
   } catch (e) { bad(e) }
+}
+/** 换了样子以后下半截在窗口外面：滚到让它的顶上露出来。资料要等一会儿才画好，这几秒里长高了再对一次；人自己滚了就不管。 */
+function reveal(pos: number): void {
+  const dom = props.editor.view.nodeDOM(pos) as HTMLElement | null, box = props.root.closest<HTMLElement>('.nw-scroll')
+  if (!dom || !box) return
+  const fit = (): void => { const r = dom.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.bottom > b.bottom - 8 || r.top < b.top + 44) box.scrollTop += r.top - b.top - 48 }
+  const ro = new ResizeObserver(fit), stop = (): void => { ro.disconnect(); clearTimeout(timer); for (const k of ['wheel', 'pointerdown', 'keydown']) window.removeEventListener(k, stop, true) }, timer = setTimeout(stop, 4000)
+  ro.observe(dom)
+  for (const k of ['wheel', 'pointerdown', 'keydown']) window.addEventListener(k, stop, true)
 }
 const card = computed(() => { void props.snap; const s = props.editor.state.selection; return s instanceof NodeSelection && s.node.type.name === 'card' && !held.value ? { pos: s.from, data: s.node.attrs.data as Record<string, unknown> } : null })
 async function setLook(l: 'name' | 'card' | 'full'): Promise<void> {
   const c = card.value
   if (!c) return
   try {
-    if (l !== 'name') { const tr = closeHistory(props.editor.state.tr.setNodeAttribute(c.pos, 'data', withLook(c.data, l))); props.editor.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, c.pos))); return }
+    if (l !== 'name') { const tr = closeHistory(props.editor.state.tr.setNodeAttribute(c.pos, 'data', withLook(c.data, l))); props.editor.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, c.pos))); reveal(c.pos); return }
     const a = await toName(c.data), { state, view } = props.editor
     if (state.doc.nodeAt(c.pos)?.type.name !== 'card') return
     const tr = closeHistory(state.tr.replaceWith(c.pos, c.pos + 1, state.schema.nodes.paragraph!.create(null, state.schema.nodes.pill!.create(a))))
@@ -159,6 +169,9 @@ function rect(): DOMRect | null {
 function caret(): DOMRect | null { const c = cite.value; if (!c) return null; const v = props.editor.view, a = v.coordsAtPos(c.from), b = v.coordsAtPos(c.to, -1); return new DOMRect(a.left, a.top, Math.abs(a.top - b.top) < 4 ? Math.max(1, b.left - a.left) : 1, b.bottom - a.top) }
 /** 点中的一张图。 */
 const image = computed(() => { void props.snap; const s = props.editor.state.selection; return s instanceof NodeSelection && s.node.type.name === 'image' && !held.value ? { pos: s.from, data: s.node.attrs.data as Record<string, unknown> } : null })
+const nodeEl = (pos: number) => (): HTMLElement | null => props.editor.view.nodeDOM(pos) as HTMLElement | null
+/** 看得见的那一块正文。 */
+const shown = (): DOMRect | null => (props.root.closest('.nw-scroll') ?? props.root).getBoundingClientRect()
 const nodeRect = (pos: number) => (): DOMRect | null => (props.editor.view.nodeDOM(pos) as HTMLElement | null)?.getBoundingClientRect?.() ?? null
 const down = (): void => { held.value = true }, up = (): void => { held.value = false }
 const onFocus = (): void => { focused.value = true }, onBlur = (): void => { focused.value = false }
@@ -168,11 +181,13 @@ onBeforeUnmount(() => { if (form.value) shut(false); props.root.removeEventListe
 
 <template>
   <BlockHandle v-if="!touch" :editor="editor" :snap="snap" :root="root" @add="opened = $event" />
-  <Pop v-if="opened || slash" label="加东西" :at="opened ?? slash!.at" @close="opened = null"><InsertMenu ref="menu" :editor="editor" :items="items" :query="opened ? '' : slash!.query" @pick="pick" @none="none = slash?.query ?? null" /></Pop>
-  <Pop v-if="image" :key="image.pos" label="这张图" role="toolbar" side="above" loose :at="nodeRect(image.pos)" :within="() => root.getBoundingClientRect()"><ImageBar :editor="editor" :pos="image.pos" :data="image.data" @view="hooks.viewImage" @keep="hooks.keepImage" @swap="(p) => hooks.pickImage(p)" /></Pop>
-  <Pop v-if="card" :key="`c${card.pos}`" label="这张卡片" role="toolbar" side="above" loose :at="nodeRect(card.pos)" :within="() => root.getBoundingClientRect()"><CardBar :look="lookOfCard(card.data)" data-testid="note-card-bar" @look="setLook" @open="openCard" @drop="dropCard" /></Pop>
-  <Pop v-if="bubble" label="选中的字" role="toolbar" side="above" align="center" loose :at="rect" :within="() => root.getBoundingClientRect()"><div class="nw-bubble" data-testid="note-bubble"><MarkBar :editor="editor" :snap="snap" short @cite="openCite" /></div></Pop>
-  <Pop v-if="at" label="连到" :at="at.at"><CiteMenu ref="citeMenu" :query="at.query" @pick="(raw) => put(raw, at)" @create="(n) => putNew(n, at)" /></Pop>
-  <Pop v-if="cite" label="连到" role="dialog" :at="caret" @close="cite = null"><CiteMenu @pick="(raw) => put(raw, null)" @create="(n) => putNew(n, null)" /></Pop>
-  <Pop v-if="form && formOf" :key="form.pos" label="这颗药丸" role="dialog" :at="nodeRect(form.pos)" :within="() => root.getBoundingClientRect()" @close="shut()"><PillPopover :raw="formOf.raw" :text="formOf.text" :blank="form.blank" :spec="spec" :about="about(formOf.raw, formOf.text)" :looks="cardable(formOf.raw)" @look="nameToCard" @change="change" @go="go" @drop="drop" @done="shut()" /></Pop>
+  <template v-if="front">
+    <Pop v-if="opened || slash" label="加东西" :at="opened ?? slash!.at" @close="opened = null"><InsertMenu ref="menu" :editor="editor" :items="items" :query="opened ? '' : slash!.query" @pick="pick" @none="none = slash?.query ?? null" /></Pop>
+    <Pop v-if="image" :key="image.pos" label="这张图" role="toolbar" side="above" loose :at="nodeRect(image.pos)" :follow="nodeEl(image.pos)" :within="shown"><ImageBar :editor="editor" :pos="image.pos" :data="image.data" @view="hooks.viewImage" @keep="hooks.keepImage" @swap="(p) => hooks.pickImage(p)" /></Pop>
+    <Pop v-if="card" :key="`c${card.pos}`" label="这张卡片" role="toolbar" side="above" loose :at="nodeRect(card.pos)" :follow="nodeEl(card.pos)" :within="shown"><CardBar :look="lookOfCard(card.data)" data-testid="note-card-bar" @look="setLook" @open="openCard" @drop="dropCard" /></Pop>
+    <Pop v-if="bubble" label="选中的字" role="toolbar" side="above" align="center" loose :at="rect" :within="shown"><div class="nw-bubble" data-testid="note-bubble"><MarkBar :editor="editor" :snap="snap" short @cite="openCite" /></div></Pop>
+    <Pop v-if="at" label="连到" :at="at.at"><CiteMenu ref="citeMenu" :query="at.query" @pick="(raw) => put(raw, at)" @create="(n) => putNew(n, at)" /></Pop>
+    <Pop v-if="cite" label="连到" role="dialog" :at="caret" @close="cite = null"><CiteMenu @pick="(raw) => put(raw, null)" @create="(n) => putNew(n, null)" /></Pop>
+    <Pop v-if="form && formOf" :key="form.pos" label="这颗药丸" role="dialog" :at="nodeRect(form.pos)" :within="shown" @close="shut()"><PillPopover :raw="formOf.raw" :text="formOf.text" :blank="form.blank" :spec="spec" :about="about(formOf.raw, formOf.text)" :looks="cardable(formOf.raw)" @look="nameToCard" @change="change" @go="go" @drop="drop" @done="shut()" /></Pop>
+  </template>
 </template>

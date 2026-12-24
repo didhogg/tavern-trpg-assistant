@@ -8,6 +8,7 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import { Placeholder } from '@tiptap/extensions'
 import { docToEntries, entriesToDoc, readsBack, type NoteDoc } from '../../../core/map/note-doc'
 import { kindAt, secretAt, type Kind } from './commands'
+import { NoteCaret } from './caret'
 import { findAll, NotePills, type PillHooks } from './autopill'
 import { NoteFind } from './find'
 import { NoteKeys } from './keys'
@@ -71,7 +72,7 @@ const pills: PillHooks = { spec: () => props.spec, html: (h) => props.html?.(h) 
 const docOf = (entries: readonly unknown[]): object => entriesToDoc(entries as unknown[])
 const editor = new Editor({
   editable: props.editable, injectCSS: false, content: docOf(opened) as never, extensions: [
-    ...noteViews(hooks), NoteKeys, NotePills(pills), NoteFind, NoteAsk({ show: (a) => { ask.value = a }, key: (e) => props.askKey?.(e) ?? false }),
+    ...noteViews(hooks), NoteCaret, NoteKeys, NotePills(pills), NoteFind, NoteAsk({ show: (a) => { ask.value = a }, key: (e) => props.askKey?.(e) ?? false }),
     Placeholder.configure({ showOnlyCurrent: true, includeChildren: false, placeholder: ({ editor: e, node }) => (node.type.name !== 'paragraph' ? '' : e.state.doc.childCount === 1 ? props.hint ?? '写点什么，打 / 加东西，打 @ 连人物、地点、资料' : '打 / 加东西，打 @ 连人物、地点、资料') }),
   ],
   editorProps: { attributes: { class: 'nw-pm', role: 'textbox', 'aria-multiline': 'true', 'aria-label': '正文', spellcheck: 'false' }, handleDOMEvents: { mousedown: edgeClick },
@@ -163,7 +164,8 @@ function replace(v: readonly unknown[]): void {
   editor.view.updateState(EditorState.create({ doc, plugins: editor.state.plugins }))
   refresh()
 }
-watch(() => props.editable, (on) => { editor.setEditable(on, false); if (!on) { clearTimeout(timer); void flush(); editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(editor.state.selection.to)))) } })
+watch(() => props.editable, (on) => { editor.setEditable(on, false); if (on) editor.view.dispatch(editor.state.tr) // 让最后那行空的补上
+  if (!on) { clearTimeout(timer); void flush(); editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(editor.state.selection.to)))) } })
 
 // ───── 点在块外面的空白 ─────
 /** 最上面、最下面是一整块（框、表格、图片）时，点它外面也点得出一行空的；没写字就不存。 */

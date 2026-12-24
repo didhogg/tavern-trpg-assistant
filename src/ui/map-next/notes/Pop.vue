@@ -5,7 +5,7 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue
 import { useUiStore } from '../../../stores/ui'
 import { pushLayer } from './layers'
 
-const props = withDefaults(defineProps<{ /** 贴着谁（屏幕上的位置）。每次重排都重新问。 */ at: () => DOMRect | null; side?: 'below' | 'above'; align?: 'start' | 'center'; label: string; role?: 'menu' | 'dialog' | 'toolbar'; /** 不当成一层（选字浮条：Esc 先取消选中，不先收它）。 */ loose?: boolean; /** 左右不出这一块（浮条不伸到窗口外面）。 */ within?: () => DOMRect | null }>(), { side: 'below', align: 'start', role: 'menu' })
+const props = withDefaults(defineProps<{ /** 贴着谁（屏幕上的位置）。每次重排都重新问。 */ at: () => DOMRect | null; side?: 'below' | 'above'; align?: 'start' | 'center'; label: string; role?: 'menu' | 'dialog' | 'toolbar'; /** 不当成一层（选字浮条：Esc 先取消选中，不先收它）。 */ loose?: boolean; /** 不出这一块（浮条不伸到窗口外面，也不盖住工具条）。 */ within?: () => DOMRect | null; /** 贴着的那一块自己会变大变小时（资料画好了、图读进来了），给它本身，好跟着重新摆。 */ follow?: () => HTMLElement | null }>(), { side: 'below', align: 'start', role: 'menu' })
 const emit = defineEmits<{ close: [] }>()
 const phone = computed(() => useUiStore().layout === 'narrow')
 const portal = inject<HTMLElement | undefined>('portalTarget', undefined)
@@ -18,12 +18,15 @@ function place(): void {
   const r = props.at(), me = el.value
   if (!r || !me) { if (!r) emit('close'); return }
   const vv = window.visualViewport, W = vv?.width ?? innerWidth, H = vv?.height ?? innerHeight, X = vv?.offsetLeft ?? 0, Y = vv?.offsetTop ?? 0
-  const w = me.offsetWidth, h = me.scrollHeight + 2, below = Y + H - r.bottom - GAP - EDGE, above = r.top - Y - GAP - EDGE
-  const up = props.side === 'above' ? above >= h || above > below : h > below && above > below
-  const box = props.within?.(), min = Math.max(X, box?.left ?? 0) + EDGE, max = Math.min(X + W, box?.right ?? Infinity) - w - EDGE
+  const box = props.within?.(), roof = Math.max(Y, box?.top ?? Y), floor = Math.min(Y + H, box ? Math.max(box.bottom, box.top + 60) : Y + H)
+  const w = me.offsetWidth, h = me.scrollHeight + 2, below = (props.side === 'above' ? floor : Y + H) - r.bottom - GAP - EDGE, above = r.top - (props.side === 'above' ? roof : Y) - GAP - (props.side === 'above' ? 0 : EDGE)
+  const up = props.side === 'above' ? above >= h || below < h : h > below && above > below
+  const min = Math.max(X, box?.left ?? 0) + EDGE, max = Math.min(X + W, box?.right ?? Infinity) - w - EDGE
   const left = Math.max(X + EDGE, Math.min(Math.max(min, props.align === 'center' ? r.left + r.width / 2 - w / 2 : r.left), max))
   const room = Math.max(120, up ? above : below)
-  style.value = { left: `${Math.round(left)}px`, top: `${Math.round(up ? r.top - GAP - Math.min(h, room) : r.bottom + GAP)}px`, maxHeight: `${Math.round(room)}px` }
+  // 贴着的那一块比看得见的地方还高：浮条停在看得见的上沿
+  const top = props.side === 'above' ? Math.max(roof + GAP, up ? r.top - GAP - h : r.bottom + GAP) : up ? r.top - GAP - Math.min(h, room) : r.bottom + GAP
+  style.value = { left: `${Math.round(left)}px`, top: `${Math.round(top)}px`, maxHeight: `${Math.round(room)}px` }
 }
 defineExpose({ place, el })
 let off: (() => void) | undefined, watcher: ResizeObserver | undefined, root: Node | undefined
@@ -38,7 +41,7 @@ onMounted(() => {
   root?.addEventListener('scroll', scrolled, true)
   window.addEventListener('resize', place)
   window.visualViewport?.addEventListener('resize', place)
-  if (el.value) { watcher = new ResizeObserver(place); watcher.observe(el.value) }
+  if (el.value) { watcher = new ResizeObserver(place); watcher.observe(el.value); const f = props.follow?.(); if (f) watcher.observe(f) }
   void nextTick(place)
 })
 /** 点到插件外面（酒馆的页面上）。 */

@@ -163,7 +163,7 @@
 .trpg-modal__page:has(> .nw) { padding: 0; overflow: hidden; }
 .nw-body { --nw-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Zm-68-56a12,12,0,1,1-12-12A12,12,0,0,1,140,152Z'/%3E%3C/svg%3E"); }
 .nw { display: flex; flex-direction: column; height: 100%; min-height: 0; color: var(--text); outline: none; }
-.nw button { font: inherit; }
+.nw button:not(.nw-card__full *) { font: inherit; }
 .nw-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); height: 44px; padding: 0 var(--sp-2) 0 44px; }
 .nw-head:has(> .nw-ic:first-child) { padding-left: var(--sp-2); }
 .nw-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); line-height: 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -206,22 +206,23 @@
 .nw-body > div:first-child { flex: 1 1 auto; display: flex; flex-direction: column; }
 .nw-pm { flex: 1 1 auto; padding: var(--sp-3) var(--sp-6) 40px 44px; font-size: var(--fs-md); line-height: 1.7; outline: none; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; font-variant-ligatures: none; }
 .nw-pm > *, .nw-in > * { margin: 0 0 8px; } .nw-pm > :last-child, .nw-in > :last-child { margin-bottom: 0; }
-.nw-pm h1, .nw-pm h2 { margin: 16px 0 6px; font-weight: var(--fw-semibold); line-height: 1.4; } .nw-pm > h1:first-child, .nw-pm > h2:first-child { margin-top: 0; }
-.nw-pm h1 { font-size: 18px; } .nw-pm h2 { font-size: 15px; }
-.nw-pm strong { font-weight: var(--fw-bold); }
-.nw-pm ul, .nw-pm ol { padding: 0 0 0 22px; } .nw-pm ul { list-style: disc; } .nw-pm ul ul { list-style: circle; } .nw-pm ol { list-style: decimal; }
-.nw-pm li > p { margin: 0 0 2px; } .nw-pm li > ul, .nw-pm li > ol { margin: 0 0 2px; } .nw-pm li::marker { color: var(--text2); }
-.nw-pm ul[data-type='taskList'] { padding: 0; list-style: none; }
-.nw-pm ul[data-type='taskList'] ul[data-type='taskList'] { padding-left: 4px; }
-.nw-pm ul[data-type='taskList'] > li { display: flex; gap: 8px; align-items: flex-start; }
-.nw-pm ul[data-type='taskList'] > li > label { flex: none; display: grid; place-items: center; height: 1.7em; }
-.nw-pm ul[data-type='taskList'] > li > div > p { margin: 0 0 2px; }
-.nw-pm ul[data-type='taskList'] > li > label > span { display: none; }
-.nw-pm ul[data-type='taskList'] > li > div { flex: 1 1 auto; min-width: 0; }
-.nw-pm ul[data-type='taskList'] input { appearance: none; width: 16px; height: 16px; margin: 0; border: var(--border-strong) solid var(--line-ctrl); border-radius: var(--r-xs); background: var(--surface); cursor: pointer; }
-.nw-pm ul[data-type='taskList'] input:checked { border-color: var(--primary); background: var(--primary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.6 8.4l2.8 2.8 6-6.4'/%3E%3C/svg%3E") center / 100% no-repeat; }
-.nw-pm ul[data-type='taskList'] > li[data-checked='true'] > div > p { color: var(--text3); }
-.nw-pm hr { height: 1px; margin: 16px 0; border: 0; background: var(--line); } .nw-pm hr.ProseMirror-selectednode { box-shadow: 0 0 0 2px var(--focus); }
+/* 下面这些只管正文自己的块。:not(.nw-card__full *)：资料库的整张放在正文里，是它自己的样子，一条都不吃 */
+.nw-pm h1:not(.nw-card__full *), .nw-pm h2:not(.nw-card__full *) { margin: 16px 0 6px; font-weight: var(--fw-semibold); line-height: 1.4; } .nw-pm > h1:first-child:not(.nw-card__full *), .nw-pm > h2:first-child:not(.nw-card__full *) { margin-top: 0; }
+.nw-pm h1:not(.nw-card__full *) { font-size: 18px; } .nw-pm h2:not(.nw-card__full *) { font-size: 15px; }
+.nw-pm strong:not(.nw-card__full *) { font-weight: var(--fw-bold); }
+.nw-pm ul:not(.nw-card__full *), .nw-pm ol:not(.nw-card__full *) { padding: 0 0 0 22px; } .nw-pm ul:not(.nw-card__full *) { list-style: disc; } .nw-pm ul ul:not(.nw-card__full *) { list-style: circle; } .nw-pm ol:not(.nw-card__full *) { list-style: decimal; }
+.nw-pm li > p:not(.nw-card__full *) { margin: 0 0 2px; } .nw-pm li > ul:not(.nw-card__full *), .nw-pm li > ol:not(.nw-card__full *) { margin: 0 0 2px; } .nw-pm li:not(.nw-card__full *)::marker { color: var(--text2); }
+.nw-pm ul[data-type='taskList']:not(.nw-card__full *) { padding: 0; list-style: none; }
+.nw-pm ul[data-type='taskList'] ul[data-type='taskList']:not(.nw-card__full *) { padding-left: 4px; }
+.nw-pm ul[data-type='taskList'] > li:not(.nw-card__full *) { display: flex; gap: 8px; align-items: flex-start; }
+.nw-pm ul[data-type='taskList'] > li > label:not(.nw-card__full *) { flex: none; display: grid; place-items: center; height: 1.7em; }
+.nw-pm ul[data-type='taskList'] > li > div > p:not(.nw-card__full *) { margin: 0 0 2px; }
+.nw-pm ul[data-type='taskList'] > li > label > span:not(.nw-card__full *) { display: none; }
+.nw-pm ul[data-type='taskList'] > li > div:not(.nw-card__full *) { flex: 1 1 auto; min-width: 0; }
+.nw-pm ul[data-type='taskList'] input:not(.nw-card__full *) { appearance: none; width: 16px; height: 16px; margin: 0; border: var(--border-strong) solid var(--line-ctrl); border-radius: var(--r-xs); background: var(--surface); cursor: pointer; }
+.nw-pm ul[data-type='taskList'] input:checked:not(.nw-card__full *) { border-color: var(--primary); background: var(--primary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.6 8.4l2.8 2.8 6-6.4'/%3E%3C/svg%3E") center / 100% no-repeat; }
+.nw-pm ul[data-type='taskList'] > li[data-checked='true'] > div > p:not(.nw-card__full *) { color: var(--text3); }
+.nw-pm hr:not(.nw-card__full *) { height: 1px; margin: 16px 0; border: 0; background: var(--line); } .nw-pm hr.ProseMirror-selectednode:not(.nw-card__full *) { box-shadow: 0 0 0 2px var(--focus); }
 /* 空着的时候的灰字 */
 .nw-body[data-mode='edit'] .nw-pm p.is-empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--text3); pointer-events: none; }
 .nw-starts { position: absolute; left: 44px; top: calc(var(--sp-3) + 1.7em + 18px); margin: 0; font-size: var(--fs-sm); color: var(--text2); } .nw-starts .nw-name { margin-right: var(--sp-3); }
@@ -264,7 +265,7 @@
 .nw[data-phone='true'] .nw-img { max-width: 100%; }
 .nw-raw { display: grid; gap: 2px; padding: 8px 12px; border: var(--border) dashed var(--line-ctrl); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text2); font-size: var(--fs-sm); white-space: normal; } .nw-raw b { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text3); }
 /* 表格（抓手、加号条另见表格那一节） */
-.nw-pm table { width: 100%; border-collapse: collapse; table-layout: fixed; } .nw-pm th, .nw-pm td { position: relative; min-width: 40px; padding: 6px 10px; border: var(--border) solid var(--line); vertical-align: top; text-align: left; font-weight: inherit; } .nw-pm th { background: var(--bg-sunk); font-weight: var(--fw-semibold); } .nw-pm td > p, .nw-pm th > p { margin: 0; }
+.nw-pm table:not(.nw-card__full *) { width: 100%; border-collapse: collapse; table-layout: fixed; } .nw-pm th:not(.nw-card__full *), .nw-pm td:not(.nw-card__full *) { position: relative; min-width: 40px; padding: 6px 10px; border: var(--border) solid var(--line); vertical-align: top; text-align: left; font-weight: inherit; } .nw-pm th:not(.nw-card__full *) { background: var(--bg-sunk); font-weight: var(--fw-semibold); } .nw-pm td > p:not(.nw-card__full *), .nw-pm th > p:not(.nw-card__full *) { margin: 0; }
 /* 编辑器自己要的几样 */
 .nw-pm .ProseMirror-separator { display: inline !important; width: 0 !important; height: 0 !important; margin: 0 !important; border: 0 !important; } .nw-pm .ProseMirror-trailingBreak { display: inline; }
 .nw-pm.ProseMirror-hideselection *::selection { background: transparent; } .nw-pm.ProseMirror-hideselection { caret-color: transparent; }
@@ -306,7 +307,7 @@
 .nw-find { display: flex; align-items: center; gap: 6px; padding: 5px 24px 5px 44px; border-bottom: var(--border) solid var(--line); } .nw-find .nw-field { flex: 0 1 220px; } .nw-find__n { min-width: 56px; color: var(--text3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .nw-hit { border-radius: 2px; box-shadow: 0 0 0 1px var(--focus); } .nw-hit.is-now { background: var(--primary-tint); box-shadow: 0 0 0 2px var(--focus); }
 /* 引用成卡片、整张 */
-.nw-card { margin: 0 0 8px; } .nw-card.ProseMirror-selectednode .nw-card__in { box-shadow: 0 0 0 2px var(--focus); } .nw-card__in { padding: 8px 12px; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); }
+.nw-card { margin: 0 0 8px; white-space: normal; font-variant-ligatures: normal; } .nw-card.ProseMirror-selectednode .nw-card__in { box-shadow: 0 0 0 2px var(--focus); } .nw-card__in { padding: 8px 12px; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); }
 .nw-card__head { display: flex; align-items: center; gap: 8px; min-height: 24px; color: var(--text3); } .nw-card__head .nw-name { min-width: 0; font-weight: var(--fw-semibold); overflow-wrap: anywhere; text-align: left; } .nw-card__head small { margin-left: auto; flex: none; max-width: 50%; color: var(--text3); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nw-card__face { flex: none; width: 32px; height: 32px; border-radius: var(--r-xs); object-fit: cover; }
 .nw-card__rows { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 4px 0 0; font-size: var(--fs-sm); } .nw-card__rows > div { display: flex; gap: 6px; } .nw-card__rows dt { color: var(--text3); } .nw-card__rows dd { margin: 0; overflow-wrap: anywhere; }
 .nw-card__line, .nw-card__say { margin: 4px 0 0; color: var(--text2); font-size: var(--fs-sm); line-height: 1.6; } .nw-card__line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nw-card__full, .nw-card__in > .nw-body { margin-top: 8px; padding-top: 8px; border-top: var(--border) solid var(--line); } .nw-card__in .nw-pm { padding: 0; min-height: 0; }

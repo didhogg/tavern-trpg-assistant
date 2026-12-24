@@ -361,7 +361,7 @@ async function onMenu(k: string): Promise<void> {
       <FindBar v-if="finding && body" :editor="body.editor" @close="stopFind" />
       <div ref="scroll" class="nw-scroll" @dragover="(e) => { if (!editing && e.dataTransfer?.types.includes('Files')) e.preventDefault() }" @drop="(e) => { if (!editing && body?.dropAt(e)) e.preventDefault() }">
         <NoteBody v-if="noteId ? page?.entries : true" ref="body" :key="gen" :entries="entries" :editable="editing" :write="write" :ask-key="(e) => tools?.key(e) ?? false" checkable :look="look" :image="image" :spec="spec" :html="fromWeb" @state="onState" @pill="onPill" @form="(p) => tools?.openPill(p)" @card="(raw) => go(raw, null, undefined, 0)" @image="onImage" @files="dropFiles" @dblclick="dbl">
-          <EditTools v-if="editing && body?.root" ref="tools" :editor="body.editor" :snap="body.snap" :root="body.root" :ask="body.ask" :hooks="inserts" :touch="phone" :spec="spec" :about="about" :new-note="newNote" @go="go" @card="(raw) => go(raw, null, undefined, 0)" @fail="(w) => toast.push('error', w)" />
+          <EditTools v-if="editing && body?.root" ref="tools" :editor="body.editor" :snap="body.snap" :root="body.root" :ask="body.ask" :hooks="inserts" :touch="phone" :front="modal.top?.key === winKey" :spec="spec" :about="about" :new-note="newNote" @go="go" @card="(raw) => go(raw, null, undefined, 0)" @fail="(w) => toast.push('error', w)" />
           <p v-if="starts.length" class="nw-starts" data-testid="note-starts">从架子开始：<button v-for="i in starts" :key="i.id" class="nw-name" type="button" :title="i.hint" @click="tools?.run(i)">{{ i.label }}</button></p>
         </NoteBody>
         <img v-else-if="page?.src" class="nw-pic" :src="page.src" alt="">
