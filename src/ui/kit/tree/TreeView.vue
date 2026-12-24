@@ -89,7 +89,15 @@ function show(i: number): void {
 const walk = ref(''), focused = ref(false)
 const walkAt = computed(() => at.value.get(walk.value) ?? -1)
 function step(i: number): void { const r = props.rows[i]; if (r) { walk.value = r.key; show(i) } }
-function onFocus(): void { focused.value = true; if (walkAt.value < 0) { const i = props.rows.findIndex((r) => r.current); step(i < 0 ? 0 : i) } }
+/** 焦点是鼠标、手指点来的：不滚。按下时列表自己一动，松手底下就换了一行，这一下点击就丢了。 */
+let pointed = false
+function byMouse(): void { pointed = true; setTimeout(() => { pointed = false }) }
+function onFocus(): void {
+  focused.value = true
+  if (walkAt.value >= 0) return
+  const i = Math.max(0, props.rows.findIndex((r) => r.current))
+  if (pointed) walk.value = props.rows[i]?.key ?? ''; else step(i)
+}
 // 正走到的那一行没了（删了、收起来了）：走到原来那个位置上的那一行
 watch(() => props.rows, (now, old) => { if (!walk.value || at.value.has(walk.value) || !old) return; const i = old.findIndex((r) => r.key === walk.value); walk.value = now[Math.min(Math.max(0, i), now.length - 1)]?.key ?? '' })
 function onKeys(e: KeyboardEvent): void {
@@ -184,7 +192,7 @@ const pad = (r: TreeRow): string => `calc(var(--tv-gut) + ${4 + indentOf(r) * ST
 </script>
 
 <template>
-  <div ref="root" class="tv" :class="{ 'is-dragging': drag?.live, 'is-bad': bad, 'is-touch': touch, 'is-still': still }" role="tree" tabindex="0" :aria-label="label" :aria-activedescendant="focused && walkAt >= 0 ? `${uid}-${walkAt}` : undefined" :data-testid="testid" @keydown="onKeys" @focus="onFocus" @blur="focused = false" @contextmenu="onContext">
+  <div ref="root" class="tv" :class="{ 'is-dragging': drag?.live, 'is-bad': bad, 'is-touch': touch, 'is-still': still }" role="tree" tabindex="0" @mousedown.capture="byMouse" :aria-label="label" :aria-activedescendant="focused && walkAt >= 0 ? `${uid}-${walkAt}` : undefined" :data-testid="testid" @keydown="onKeys" @focus="onFocus" @blur="focused = false" @contextmenu="onContext">
     <div v-if="above" aria-hidden="true" :style="{ height: `${above}px` }" />
     <template v-for="(r, n) in shown" :key="r.key">
       <div v-if="draftAt === win.start + n" class="tv-row tv-new" :style="{ paddingLeft: pad({ ...r, depth: draft!.depth, leaf: false }) }"><span class="tv-tog" /><Icon :name="draft!.icon" :size="16" /><span class="tv-typing"><input :ref="takeField" class="tv-in" :value="edit?.name ?? ''" :placeholder="draft!.hint" :aria-label="draft!.hint" data-testid="tv-new" @input="typed" @blur="commit(false)" @keydown="fieldKey" /><small v-if="edit?.why" class="tv-why" role="alert">{{ edit.why }}</small></span></div>
