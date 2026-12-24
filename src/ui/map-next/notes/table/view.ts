@@ -24,7 +24,7 @@ export const tableView = (h: TableHooks) => ({ node, editor, getPos }: { node: P
     widths.forEach((w, i) => { const s = !i && roll && all && share * room < 84 ? '84px' : w === null ? '' : `${(w / 12) * 100}%`, c = cols.children[i] as HTMLElement | undefined; if (c && c.style.width !== s) c.style.width = s })
     table.style.minWidth = `${least}px`
   }
-  const ro = new ResizeObserver(() => fit())
+  const ro = new ResizeObserver(() => requestAnimationFrame(() => { if (dom.isConnected) fit() })) // 等这一帧排完再改，不然浏览器报「没排完」
   const paint = (): void => {
     const widths = stylesOf(cur).map(widthOf), c = typeof cur.attrs.caption === 'string' ? cur.attrs.caption : null
     while (cols.childElementCount > widths.length) cols.lastElementChild!.remove()

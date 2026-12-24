@@ -69,8 +69,11 @@ describe('秘密', () => {
   it('光标在黄底中间点一下：取消这一整片；在普通字里点一下：接着打的是黄底', () => {
     const s = open(['a{@trpgSecret bcd}e'], 'cd')
     expect(entries(run(s, C.toggleSecret))).toEqual(['abcde'])
-    const t = run(open(['ab'], 'b'), C.toggleSecret)
-    expect(entries(t.apply(t.tr.insertText('X')))).toEqual(['a{@trpgSecret X}b'])
+    const t = run(open(['ab'], 'b'), C.toggleSecret), x = t.apply(t.tr.insertText('X'))
+    expect(entries(x)).toEqual(['a{@trpgSecret X}b'])
+    // 写完停在末尾再点一次：写好的还是秘密，接着打的是普通字；再点一次又是黄底
+    const done = run(x, C.toggleSecret); expect(entries(done.apply(done.tr.insertText('Y')))).toEqual(['a{@trpgSecret X}Yb'])
+    const again = run(done, C.toggleSecret); expect(entries(again.apply(again.tr.insertText('Z')))).toEqual(['a{@trpgSecret XZ}b'])
   })
   it('选中几段：整块；里面原来的秘密并成一层；取消以后一段不少。框里的几段也行', () => {
     const s = run(open(['甲', '乙', { type: 'hr' }, '丙'], '甲', '丙'), C.toggleSecret)

@@ -209,7 +209,8 @@ export function toggleSecret(state: EditorState, dispatch: Dispatch): boolean {
   }
   if (selection.empty) {
     const { $from } = selection
-    if (now === 'text' && !state.storedMarks) { const r = markRange($from, (n) => !!mark.isInSet(n.marks)); if (r) { dispatch?.(state.tr.removeMark(r.from, r.to, mark).removeStoredMark(mark)); return true } }
+    // 停在黄底中间：取消这一整片。停在末尾：写完了，接着打的是普通字，写好的不动（不然秘密就变成公开的了）
+    if (now === 'text' && !state.storedMarks) { const r = markRange($from, (n) => !!mark.isInSet(n.marks)); if (r && r.to === $from.pos) { dispatch?.(state.tr.removeStoredMark(mark)); return true } if (r) { dispatch?.(state.tr.removeMark(r.from, r.to, mark).removeStoredMark(mark)); return true } }
     dispatch?.(now === 'text' ? state.tr.removeStoredMark(mark) : state.tr.addStoredMark(mark.create()))
     return true
   }
