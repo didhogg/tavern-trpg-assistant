@@ -8,12 +8,14 @@ import { baseOf } from '../../core/map/base'
 import { versionsOf } from '../../core/map/versions'
 import { gridOf } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
+import { usePickStore } from '../../stores/pick'
 import Icon from '../kit/Icon.vue'
 import MapCanvas from './MapCanvas.vue'
 import MapCard from './MapCard.vue'
 import MapFloorStrip from './MapFloorStrip.vue'
 import MapNotices from './MapNotices.vue'
 import AlignGuideBar from './AlignGuideBar.vue'
+import PickMapBar from './PickMapBar.vue'
 import { useMapNav } from './nav'
 import MapToolPill from './MapToolPill.vue'
 import VersionMenu from './VersionMenu.vue'
@@ -26,7 +28,7 @@ import { ADD_BASE, ADD_BASE_SUB, ADD_MAP, ADD_MAP_SUB, LOCATE_TIP, NO_BASE_TIP, 
 
 const props = defineProps<{ tier: Tier; width: number; mode: 'none' | 'blank' | 'base'; toolCollapsed: boolean }>()
 defineEmits<{ toggleTools: [] }>()
-const map = useMapStore()
+const map = useMapStore(), pick = usePickStore()
 const nav = useMapNav()
 const tools = useMapTools()
 const canvasOn = computed(() => props.mode === 'base' && !!map.current && !!map.level)
@@ -81,6 +83,7 @@ const zoomBtns = computed(() => [
     <MapToolPill :collapsed="toolCollapsed" :narrow="tier === 'narrow'" @toggle="$emit('toggleTools')" />
     <MapNotices v-if="canvasOn" />
     <AlignGuideBar />
+    <PickMapBar v-if="pick.onMap" />
     <div class="mn-zoom" data-testid="map-zoom">
       <button v-for="z in zoomBtns" :key="z.label" class="mn-zoom__btn" type="button" :disabled="!z.on" :title="noBase ? NO_BASE_TIP : z.label" :aria-label="z.label" :data-testid="`map-zoom-${z.icon}`" @click="z.run()"><Icon :name="z.icon" :size="16" /></button>
     </div>

@@ -7,10 +7,11 @@ import { featureName, selectKindOf } from '../../core/map/layers'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import { GEOM_ICON, geomOfLayer } from './feature-model'
+import { usePickOnMap } from './map-pick'
 import { hoverRow } from './party-hover'
 import { colorMap } from './vector'
 
-const map = useMapStore()
+const map = useMapStore(), picks = usePickOnMap()
 const card = computed(() => map.overlapCard)
 const colors = computed(() => colorMap(map.sceneLayers))
 const rows = computed(() => (card.value?.keys ?? []).flatMap((key) => {
@@ -24,6 +25,7 @@ function choose(key: string): void {
   const h = map.featureAt(key)
   hoverRow.key = null
   map.closeOverlap()
+  if (picks.on.value) { if (h) picks.feature(key); return } // 正在挑：点了哪个就选哪个
   if (h) map.select(selectKindOf(h.layer), key)
 }
 // 选中了别的 / 换图：卡收掉

@@ -2,12 +2,15 @@
 //   没有正在挑的时候 job 是 null，各处界面和平时一模一样。
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, toRef, watch, type Ref } from 'vue'
+import type { HolderRef } from '../core/map/refs'
 import type { RelTo } from '../core/map/rel-edit'
 import { useCampaignStore } from './campaign'
 import { useUiStore } from './ui'
 
 export interface Picked { key: string; name: string; to: RelTo }
 export interface PickJob {
+  /** 给谁挑：在地图页上挑时右栏停在它上面。 */
+  who?: { holder: HolderRef; name: string }
   /** 给「黑龙酒馆」加关联 */
   title: string
   /** 收尾按钮：加上、放到这里、插进正文…… */
@@ -34,10 +37,12 @@ export const askOne = (start: (job: PickJob) => void, o: Pick<PickJob, 'title' |
 
 export function createPick(d: { /** 战役、存档一换就变。 */ version: Ref<number>; page: Ref<string> }) {
   const job = shallowRef<PickJob | null>(null), picked = shallowRef<readonly Picked[]>([]), busy = ref(false), error = ref(''), note = ref('')
+  /** 在哪挑：开一页去挑，还是就在地图页上。 */
+  const onMap = ref(false)
   let close: (() => void) | null = null
-  function reset(): void { const j = job.value; job.value = null; picked.value = []; busy.value = false; error.value = ''; note.value = ''; close = null; j?.ended?.() }
+  function reset(): void { const j = job.value; job.value = null; picked.value = []; busy.value = false; error.value = ''; note.value = ''; close = null; onMap.value = false; j?.ended?.() }
   /** shut = 收尾、作废时把挑的那一页关掉。 */
-  function start(j: PickJob, shut: () => void): void { cancel(); job.value = j; close = shut }
+  function start(j: PickJob, shut: () => void, where: 'page' | 'map' = 'page'): void { cancel(); job.value = j; close = shut; onMap.value = where === 'map' }
   /** 什么都不写，回原处。 */
   function cancel(): void { const shut = close; reset(); shut?.() }
   /** 那一页自己关了（✕、Esc、‹）：等于取消。 */
@@ -67,6 +72,6 @@ export function createPick(d: { /** 战役、存档一换就变。 */ version: R
   watch([d.version, d.page], () => { if (job.value) cancel() }, { flush: 'sync' })
   // 勾着的被删了：从已勾里去掉，写一句
   watch(() => (job.value?.has ? picked.value.filter((p) => !job.value!.has!(p.key)) : []), (gone) => { if (!gone.length) return; const k = new Set(gone.map((p) => p.key)); picked.value = picked.value.filter((p) => !k.has(p.key)); note.value = `${gone.map((p) => `「${p.name}」`).join('')}已经不在了，去掉了` })
-  return { job, picked, keys, busy, error, note, lost, ready, start, cancel, left, why, toggle, only, drop, finish }
+  return { job, onMap, picked, keys, busy, error, note, lost, ready, start, cancel, left, why, toggle, only, drop, finish }
 }
 export const usePickStore = defineStore('pick', () => createPick({ version: toRef(useCampaignStore(), 'contextVersion'), page: toRef(useUiStore(), 'page') }))

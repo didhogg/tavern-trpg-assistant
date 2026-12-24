@@ -120,3 +120,22 @@ describe('弹窗页面栈', () => {
     expect(modal.stack.map((p) => p.key)).toEqual(['a'])
   })
 })
+
+describe('收在一边（去地图页上挑，稿 §5.5.6、§5.5.8）', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+  const both = async () => ({ modal: useModalStore(), ui: (await import('../../src/stores/ui')).useUiStore() })
+
+  it('收下去的那层原样回来；收着的时候开关别的窗口，动的都是上面那层', async () => {
+    const { modal, ui } = await both(), left = vi.fn(); ui.page = 'people'
+    modal.open(page('note', { onLeave: left })); modal.push(page('card')); modal.shelve(); ui.go('map')
+    expect(modal.isOpen).toBe(false); expect(modal.kept).toBe('people'); expect(modal.layers).toHaveLength(2)
+    modal.open(page('settings')); expect(modal.stack.map((p) => p.key)).toEqual(['settings']); modal.close(true); expect(left).not.toHaveBeenCalled()
+    modal.unshelve(); expect(modal.stack.map((p) => p.key)).toEqual(['note', 'card']); expect(ui.page).toBe('people'); expect(modal.visible).toBe(true); expect(modal.kept).toBeNull()
+  })
+  it('上面还开着的窗口一起关；自己去了别的页的不拉回来，收着的还在它原来那一页', async () => {
+    const { modal, ui } = await both(), left = vi.fn(); ui.page = 'people'
+    modal.open(page('note')); modal.shelve(); ui.go('map'); modal.open(page('settings', { onLeave: left })); ui.go('library'); modal.unshelve(false)
+    expect(left).toHaveBeenCalledOnce(); expect(ui.page).toBe('library'); expect(modal.visible).toBe(false); ui.go('people'); expect(modal.visible).toBe(true); expect(modal.top?.key).toBe('note')
+  })
+  it('没收过就叫回来：什么都不动', async () => { const { modal } = await both(); modal.open(page('a')); modal.unshelve(); expect(modal.top?.key).toBe('a') })
+})

@@ -25,6 +25,8 @@ import PointIconImg from '../assets/PointIconImg.vue'
 import IssuePopover from '../kit/IssuePopover.vue'
 import { hideNode, onlyNode, showNode, withShown } from '../../core/map/visibility'
 import { exclusiveSiblings } from '../../core/map/layer-groups'
+import { featureHolder } from '../../core/map/note-places'
+import { usePickOnMap } from './map-pick'
 import { GEOM_ICON, behindOf, catHiddenKey, flatRows, tileRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
 import { tileCorners } from '../../core/map/scene-frame'
 import LayerSettingsPage from './LayerSettingsPage.vue'
@@ -36,6 +38,7 @@ import { useTreeIssues } from './tree-issues'
 import { colorMap } from './vector'
 
 const map = useMapStore()
+const picks = usePickOnMap()
 const tools = useMapTools()
 const tt = useTileTools()
 const toast = useToastStore()
@@ -77,8 +80,8 @@ const pinsCtx = computed(() => {
   return rows.length ? { hiddenKey: pinsKey.value, rows } : undefined
 })
 function pickPin(id: string): void {
+  if (picks.on.value) picks.pin(id); else map.select('pin', id)
   const p = map.current ? map.pinsOf(map.current._id).find((x) => x.id === id) : null
-  map.select('pin', id)
   if (p) map.focusOn({ x: p.x, y: p.y })
 }
 const colors = computed(() => colorMap(map.sceneLayers))
@@ -125,9 +128,9 @@ function onGroupCheck(g: Extract<FlatRow, { kind: 'group' }>): void {
 }
 const onTilesCheck = (on: boolean): void => map.setHidden(withShown(hidden.value, [tilesKey.value], on))
 function pickTile(id: string, e?: MouseEvent): void {
-  if (e && (e.ctrlKey || e.metaKey)) { map.toggleMulti({ kind: 'tile', id }); return }
+  if (!picks.on.value && e && (e.ctrlKey || e.metaKey)) { map.toggleMulti({ kind: 'tile', id }); return }
   const t = map.sceneTiles.find((x) => x.id === id)
-  map.select('tile', id)
+  if (picks.on.value) picks.tile(id); else map.select('tile', id)
   if (t) { const c = tileCorners(t); map.focusOn({ x: (c[0]![0] + c[2]![0]) / 2, y: (c[0]![1] + c[2]![1]) / 2 }) }
 }
 /** 文件夹勾选：它下面的全跟着变；上级是整个关着的，勾一个 = 打开上级、只显示这一个。 */
@@ -166,10 +169,10 @@ function openSettings(id: string, focus: 'name' | 'category' | 'icon' | null = n
 function openTable(l: MapLayer): void { openDataTable(l.id, l.name, !!l.pending, l.origin?.type === 'source' ? l.origin.source ?? null : null) }
 /** 点要素行：画布选中 + 平滑居中 + 右栏切详情（和右栏「附近」同一条路）。 */
 function pick(key: string, layerId: string, e?: MouseEvent): void {
-  if (e && (e.ctrlKey || e.metaKey)) { map.toggleMulti({ kind: 'feature', id: key }); return } // Ctrl / ⌘ + 单击 = 加选 / 减选（设计 §4.2）
+  if (!picks.on.value && e && (e.ctrlKey || e.metaKey)) { map.toggleMulti({ kind: 'feature', id: key }); return } // Ctrl / ⌘ + 单击 = 加选 / 减选（设计 §4.2）
   const h = map.featureAt(key)
   const p = map.featurePoint(key)
-  map.select(h ? selectKindOf(h.layer) : layerId, key)
+  if (picks.on.value) picks.feature(key); else map.select(h ? selectKindOf(h.layer) : layerId, key)
   if (p) map.focusOn(p)
 }
 /** 行是不是在「已选一批」里（和单选的高亮同一个样子）。 */
@@ -296,6 +299,8 @@ function look(r: FlatRow): Omit<Row, 'key' | 'kind' | 'depth' | 'path' | 'flat'>
     case 'empty': return { name: r.text }
   }
 }
+/** 正在挑：这一行选了没有。 */
+const chosen = (r: FlatRow): boolean => (r.kind === 'item' ? picks.has(featureHolder(r.item.key)) : r.kind === 'tile' ? picks.has(picks.embedded('tiles', r.id)) : r.kind === 'pin' && picks.has(picks.embedded('notes', r.id)))
 const rows = computed((): Row[] => {
   const q = query.value.trim(), out: Row[] = [{ key: HEAD, kind: 'head', depth: 0, name: levelTitle.value, path: levelTitle.value, open: headOpen.value, tri: groupState.value, flat: null }]
   if (!headOpen.value) return out
@@ -305,7 +310,7 @@ const rows = computed((): Row[] => {
     const depth = r.kind === 'empty' ? last + 1 : r.ind + 1, x = look(r), hits = q && r.kind !== 'empty' ? hitRanges(x.name, q) : []
     if (r.kind !== 'empty') last = depth
     above.length = depth; above[depth] = x.name
-    out.push({ key: r.key, kind: r.kind, depth, path: above.join(' › '), flat: r, ...x, ...(hits.length ? { hits } : q && x.open ? { dim: true } : {}) })
+    out.push({ key: r.key, kind: r.kind, depth, path: above.join(' › '), flat: r, ...x, ...(picks.on.value ? { current: chosen(r) } : {}), ...(hits.length ? { hits } : q && x.open ? { dim: true } : {}) })
   }
   return out
 })

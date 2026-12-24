@@ -3,7 +3,10 @@
 import { effectScope, watch } from 'vue'
 import type { Pt } from '../../../core/map/grid'
 import { iconPxOf } from '../../../core/map/point-icon'
+import { tileCorners } from '../../../core/map/scene-frame'
 import { useMapStore } from '../../../stores/map'
+import { usePickStore } from '../../../stores/pick'
+import { ICONS } from '../../kit/icons'
 import { focusKey, hoverRow } from '../party-hover'
 import { pxShape } from '../tool-select'
 import { useMapTools } from '../tools'
@@ -32,7 +35,7 @@ export function markFocused(sheet: Sheet, p: Pt, m: Marker | undefined, k: numbe
 
 export function selectLayer(stage: Stage): { destroy(): void } {
   const map = useMapStore(), tools = useMapTools(), scope = effectScope()
-  const sel = createSheet(stage, Z.select), pulse = createSheet(stage, Z.pulse)
+  const sel = createSheet(stage, Z.select), pulse = createSheet(stage, Z.pulse), chosen = createSheet(stage, Z.pulse), pick = usePickStore()
   const markerOf = (key: string): Marker | undefined => map.featureItems.markers.find((x) => x.key === key)
   function outline(sheet: Sheet, key: string, classes: readonly string[]): void {
     const h = map.featureAt(key), d = h && map.drawable.find((x) => x.layer.id === h.layer.id)
@@ -52,6 +55,18 @@ export function selectLayer(stage: Stage): { destroy(): void } {
     const m = markerOf(s.id)
     if (m) markSelected(sel, m, m, 2 ** stage.zoom()); else outline(sel, s.id, ['mn-selring mn-selring--outer', 'mn-selring mn-selring--inner'])
   }
+  /** 正在挑：选了的画一个勾（点上面、线和面描边、图块描框）。 */
+  function drawPicked(): void {
+    chosen.clear()
+    const scene = map.current?._id
+    if (!pick.onMap || !scene) return
+    const tick = (p: Pt): void => { const el = document.createElement('span'); el.className = 'mn-picked'; el.innerHTML = ICONS.check ? `<svg viewBox="0 0 256 256" width="12" height="12" aria-hidden="true">${ICONS.check}</svg>` : ''; chosen.mark(p, el, true) }
+    for (const { to } of pick.picked) {
+      if (to.kind === 'feature') { const key = `${to.layer}/${to.feature}` as const, m = markerOf(key), p = map.featureAt(key) ? map.featurePoint(key) : null; if (!m) outline(chosen, key, ['mn-selring mn-selring--outer', 'mn-selring mn-selring--inner']); if (p) tick(p) }
+      else if (to.kind === 'embedded' && to.scene === scene && to.field === 'tiles') { const t = map.sceneTiles.find((x) => x.id === to.id); if (t) { const c = tileCorners(t).map(([x, y]) => ({ x, y })); chosen.area([c], 'mn-selring mn-selring--inner'); tick({ x: (c[0]!.x + c[2]!.x) / 2, y: (c[0]!.y + c[2]!.y) / 2 }) } }
+      else if (to.kind === 'embedded' && to.scene === scene && to.field === 'notes') { const p = map.pinsOf(scene).find((x) => x.id === to.id); if (p) tick(p) }
+    }
+  }
   function drawPulse(): void {
     pulse.clear()
     const key = focusKey(), m = key ? markerOf(key) : undefined
@@ -61,7 +76,8 @@ export function selectLayer(stage: Stage): { destroy(): void } {
   const off = stage.onRest(() => { if (z === stage.zoom()) return; z = stage.zoom(); drawSelected(); drawPulse() }) // 点的大小跟着缩放档走
   scope.run(() => {
     watch(() => [map.selected, map.featureItems, map.hiddenKeys, tools.active, tools.dMode, map.sceneLayers, map.svgIndex], drawSelected, { immediate: true, flush: 'post' })
+    watch(() => [pick.onMap, pick.picked, map.featureItems, map.current?._id, map.level?._id, map.sceneTiles], drawPicked, { immediate: true, flush: 'post' })
     watch(() => [hoverRow.key, hoverRow.cv, hoverRow.snap, map.featureItems], drawPulse, { immediate: true, flush: 'post' })
   })
-  return { destroy() { scope.stop(); off(); sel.destroy(); pulse.destroy() } }
+  return { destroy() { scope.stop(); off(); sel.destroy(); pulse.destroy(); chosen.destroy() } }
 }

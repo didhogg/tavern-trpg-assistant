@@ -13,6 +13,7 @@ import { dimPins } from '../lit-pins'
 import { hoverRow } from '../party-hover'
 import { snapPlace } from '../party-snap'
 import { hitFeature, hitMarker, overlapTier } from '../tool-select'
+import { usePickOnMap } from '../map-pick'
 import { hitsAt } from './hits'
 import { useMapTools } from '../tools'
 import { createSheet } from './sheet'
@@ -37,7 +38,7 @@ function pinElement(): HTMLElement {
 }
 
 export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void } {
-  const map = useMapStore(), tools = useMapTools(), nav = useMapNav(), toast = useToastStore(), scope = effectScope()
+  const map = useMapStore(), tools = useMapTools(), nav = useMapNav(), toast = useToastStore(), picks = usePickOnMap(), scope = effectScope()
   const ring = createSheet(stage, Z.ring)
   const scale = (): number => 2 ** stage.zoom()
 
@@ -61,8 +62,8 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       const el = pinElement(), at = pinned(stage, el, p, [-PIN_W / 2, -PIN_H])
       pin = { el, ...at }
       draggable(stage, el, {
-        where: () => place() ?? p, enabled: () => !map.readOnly && !tools.placing,
-        tap: () => { map.clearSelection(); map.select('party', map.focused.who) },
+        where: () => place() ?? p, enabled: () => !map.readOnly && !tools.placing && !picks.on.value,
+        tap: () => { if (picks.on.value) return; map.clearSelection(); map.select('party', map.focused.who) },
         start: () => { dragging = true; el.classList.add('is-lifted') },
         move: (q, e) => { const s = candidate(q, e.altKey); at.move(s.at ? s.point : q); map.dragPreview = { point: s.point, ...(s.at ? { at: s.at } : {}) }; showSnap(s.at) },
         end: (q, e, cancelled) => { const s = candidate(q, e.altKey); dragging = false; showSnap(); map.dragPreview = null; el.classList.remove('is-lifted'); if (!cancelled) settle(s.point, s.at, '移动队伍'); syncPin() }, // 成功 = 已是新位置；失败 = 弹回原处
@@ -88,6 +89,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   // ───────── 输入 ─────────
   const touch = (e: Pointer): boolean => e.originalEvent.pointerType === 'touch'
   function onClick(e: Pointer): void {
+    if (picks.on.value) { picks.click(stage.pointOf(e), scale(), touch(e), e.pixel); return }
     if (tools.active || map.guide?.pick) return // 工具和「点图放下」的引导自己接管
     const p = stage.pointOf(e), k = scale()
     if (map.local?.ui.picking) {
@@ -108,7 +110,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     else if (map.selected) map.clearSelection()
   }
   function onDouble(e: Pointer): void {
-    if (tools.active === 'measure' || tools.active === 'draw' || map.local?.ui.picking) return
+    if (tools.active === 'measure' || tools.active === 'draw' || map.local?.ui.picking || picks.on.value) return
     const p = stage.pointOf(e), key = tools.active ? null : hitFeature(map.pickItems, p, scale(), touch(e)), h = key ? map.featureAt(key) : null
     if (h) {
       const targets = featureTo(h.feature).filter((id) => map.scenes.some((s) => s._id === id))

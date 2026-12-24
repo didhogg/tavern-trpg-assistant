@@ -12,6 +12,7 @@ import { parseGridFromFilename, snapToGrid, type FilenameGrid, type Pt } from '.
 import { sourcesOn } from '../../core/map/sources/records'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
+import { usePickStore } from '../../stores/pick'
 import { useToastStore } from '../../stores/toast'
 import { clearGridChoice, gridChoice, setGridChoice, setToolPrefs, toolPrefs } from './local-prefs'
 import { DROP_GRID, DROP_STROKE, SNAP_NEED_GRID, TOOL_DATA_DRAW, TOOL_DATA_GRID, TOOL_HEX_GRID, TOOL_NO_BASE, TOOL_RO_DRAW, TOOL_RO_GRID, TOOL_UNSUPPORTED, deletedText } from './texts'
@@ -41,7 +42,7 @@ type Avail = { ok: boolean; reason: string }
 type GateKind = 'scene' | 'level' | 'atlas' | 'pick'
 
 export const useMapTools = defineStore('map-tools', () => {
-  const map = useMapStore()
+  const map = useMapStore(), pick = usePickStore()
   const modal = useModalStore()
   const toast = useToastStore()
 
@@ -54,6 +55,7 @@ export const useMapTools = defineStore('map-tools', () => {
   const hexGrid = computed(() => (map.grid?.type ?? 0) >= 2)
   function availability(t: ToolId): Avail {
     const no = (reason: string): Avail => ({ ok: false, reason })
+    if (pick.onMap) return no('正在挑东西，先收尾或取消')
     if (env.mode !== 'base') return no(TOOL_NO_BASE)
     if (env.phase === 'unsupported' && !env.hasVector) return no(TOOL_UNSUPPORTED)
     if (t === 'measure') return env.viewportReady ? { ok: true, reason: '' } : no(TOOL_NO_BASE)

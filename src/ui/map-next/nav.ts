@@ -91,6 +91,9 @@ export const useMapNav = defineStore('map-nav', () => {
     return true
   }
 
+  /** 去地图上挑之前记下在哪；挑完回来（图、层、镜头、选中）。不进后退历史。 */
+  const mark = (): NavEntry | null => snapshot()
+  function backTo(e: NavEntry): void { token.value += 1; if (sceneExists(e.scene)) restore(e) }
   function restore(e: NavEntry): void {
     const local = map.local
     const sameScene = map.current?._id === e.scene
@@ -131,5 +134,5 @@ export const useMapNav = defineStore('map-nav', () => {
   function setFailure(scene: string, level: string, f: CanvasFailure | null): void { if (f) failures.set(failKey(scene, level), f); else failures.delete(failKey(scene, level)) }
   const failureOf = (scene: string, level: string): CanvasFailure | null => failures.get(failKey(scene, level)) ?? null
 
-  return { goAtlas, goFeature, pendingFocus, retryN, retry, history, token, cameraGetter, cameraRequest, failures, go, back, forward, hasBack, hasForward, backName, forwardName, setFailure, failureOf, sync }
+  return { mark, backTo, goAtlas, goFeature, pendingFocus, retryN, retry, history, token, cameraGetter, cameraRequest, failures, go, back, forward, hasBack, hasForward, backName, forwardName, setFailure, failureOf, sync }
 })

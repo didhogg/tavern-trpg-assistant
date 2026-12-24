@@ -26,11 +26,13 @@ import { openSettings } from './open-settings'
 import OverlapCard from './OverlapCard.vue'
 import { focusKey } from './party-hover'
 import { useMapTools } from './tools'
+import { usePickOnMap } from './map-pick'
 import { colorMap, type Extent } from './vector'
 
 const props = defineProps<{ scene: SceneData; level: LevelData }>()
 const emit = defineEmits<{ zoom: [state: { factor: number; canIn: boolean; canOut: boolean }]; phase: [p: Phase] }>()
 const map = useMapStore(), app = useAppStore(), nav = useMapNav(), tools = useMapTools(), toast = useToastStore()
+const picks = usePickOnMap()
 const host = ref<HTMLElement | null>(null), rootEl = ref<HTMLElement | null>(null), tip = ref<{ x: number; y: number; text: string } | null>(null)
 const phase = ref<Phase>('loading'), iconTick = ref(0)
 let stage: Stage | null = null, feats: FeatureLayer | null = null, labels: { refresh(): void } | null = null, tiles: SceneTilesLayer | null = null, pins: ReturnType<typeof scenePins> | null = null
@@ -105,7 +107,7 @@ function syncTiles(): void {
   mine.select(map.selected?.kind === 'tile' ? map.selected.id : null)
   missTimer = setTimeout(() => { const m = mine.missing(); if (tiles !== mine || !m.tiles) return; map.sceneMissing = m; notice.value = `这个场景有 ${m.tiles} 个图块的贴图读不到（${m.srcs.length} 种），画成虚线框，其余照常显示。` }, 1500)
 }
-function syncPins(): void { pins?.update(map.pinsOf(sceneId.value).map((p) => ({ id: p.id, x: p.x, y: p.y, name: p.name, gone: p.gone })), map.selected?.kind === 'pin' ? map.selected.id : null, !map.readOnly, litPins.value?.scene === sceneId.value ? litPins.value.ids : undefined) }
+function syncPins(): void { pins?.update(map.pinsOf(sceneId.value).map((p) => ({ id: p.id, x: p.x, y: p.y, name: p.name, gone: p.gone })), map.selected?.kind === 'pin' ? map.selected.id : null, !map.readOnly && !picks.on.value, litPins.value?.scene === sceneId.value ? litPins.value.ids : undefined) }
 /** 从笔记来看它的几个图钉：画面挪到把它们都放得下，只挪一次。 */
 function takeLit(): void {
   const l = litPins.value
@@ -153,7 +155,7 @@ onMounted(() => {
   s.onClick((e) => { if (tools.active || map.local?.ui.picking) return false; const [x, y] = e.pixel as [number, number], c = f.at({ x, y }); if (c?.cluster === undefined) return false; f.expand(c.cluster, s.pointOf(e)); return true }) // 数字圆：点一下放大拆开；正在放队伍、测距、画图时不拦，这一下是给它们的
   const l = labels = labelLayer(s, { mode: () => labelMode.value, items: () => map.featureItems, points: f.points, blocked, hover: focusKey, selected: () => (map.selected && map.selected.kind !== 'party' ? map.selected.id : null),
     onDraw: (p) => { root.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y), ...(x.px ? [x.px, x.color ?? ''] : [])])) } })
-  const p = pins = scenePins(s, { onSelect: (id) => map.select('pin', id), onMove: movePin })
+  const p = pins = scenePins(s, { onSelect: (id) => { if (picks.on.value) picks.pin(id); else map.select('pin', id) }, onMove: movePin })
   parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value), partyLayer(s, root), selectLayer(s), l, p, f)
   s.onMove(report); s.onMove(() => { tip.value = null }); s.onRest(onRest); s.onWheel(() => { touched = true })
   s.map.on('pointerdrag', () => { touched = true })
@@ -174,7 +176,7 @@ watch(() => map.featureItems, () => {
 })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
 watch(() => (map.selected?.kind === 'tile' ? map.selected.id : null), (id) => tiles?.select(id))
-watch(() => [map.selected?.kind === 'pin' ? map.selected.id : null, map.readOnly, map.local?.sight, (props.scene as { notes?: unknown }).notes, map.visibleNotes], syncPins)
+watch(() => [map.selected?.kind === 'pin' ? map.selected.id : null, map.readOnly, map.local?.sight, (props.scene as { notes?: unknown }).notes, map.visibleNotes, picks.on.value], syncPins)
 watch(() => [(props.scene as { tiles?: unknown }).tiles, map.local?.sight, map.hiddenKeys.has(`tiles:${sceneId.value}`)], () => { if (viewSet) syncTiles() })
 // 历史前进后退恢复镜头；搜索选中、居中队伍、看某个对象
 watch(() => nav.cameraRequest?.n, () => { const r = nav.cameraRequest; if (stage && r && Number.isFinite(r.zoom)) { touched = true; stage.moveTo({ center: r, zoom: r.zoom }, false) } })

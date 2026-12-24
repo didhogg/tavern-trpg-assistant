@@ -1,11 +1,23 @@
 <script setup lang="ts">
 import { hush } from './hush-keys'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useModalStore } from '../../stores/modal'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useModalStore, type ModalLayer } from '../../stores/modal'
 import Icon from './Icon.vue'
 
 const emit = defineEmits<{ drag: [event: PointerEvent] }>()
-const modal = useModalStore()
+const props = defineProps<{ layer: ModalLayer }>()
+const store = useModalStore()
+/** 收在一边的那层：只留着，不收键盘和焦点。 */
+const under = computed(() => store.layers[store.layers.length - 1]?.id !== props.layer.id)
+const stack = computed(() => props.layer.stack)
+/** 这一层自己的样子；动作仍归 store（它只管最上面那层，收着的那层点不到）。 */
+const modal = reactive({
+  stack, depth: computed(() => stack.value.length), top: computed(() => stack.value[stack.value.length - 1]), isOpen: computed(() => stack.value.length > 0), variant: computed(() => stack.value[0]?.variant ?? 'dialog'),
+  visible: computed(() => under.value || (stack.value.length > 0 && store.visible)), pop: () => store.pop(), escape: () => store.escape(), requestClose: () => store.requestClose(),
+})
+/** 收下去时记住光标在谁身上，回来还给它。 */
+let held: HTMLElement | null = null
+watch(under, async (v) => { if (v) { held = deepActive(); return } await nextTick(); if (held?.isConnected) held.focus({ preventScroll: true }); held = null }, { flush: 'sync' })
 const rootEl = ref<HTMLElement | null>(null)
 const cardEl = ref<HTMLElement | null>(null)
 const titleId = `trpg-modal-title-${Math.random().toString(36).slice(2, 8)}`
@@ -138,7 +150,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 <template>
   <div ref="rootEl" class="trpg-modal-root">
-    <div v-if="modal.isOpen" v-show="modal.visible" class="trpg-modal" :data-variant="modal.variant" @pointerdown.self="emit('drag', $event)" data-hush @keydown.capture="hush" @keydown.stop="onKeydown" @keyup.stop @keypress.stop>
+    <div v-if="modal.isOpen" v-show="modal.visible" class="trpg-modal" :inert="under" :style="under ? { visibility: 'hidden' } : undefined" :data-variant="modal.variant" @pointerdown.self="emit('drag', $event)" data-hush @keydown.capture="hush" @keydown.stop="onKeydown" @keyup.stop @keypress.stop>
       <section
         ref="cardEl"
         class="trpg-modal__card"

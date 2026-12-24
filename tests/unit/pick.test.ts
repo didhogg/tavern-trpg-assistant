@@ -28,6 +28,7 @@ describe('收尾、退出', () => {
     for (const end of [(s: ReturnType<typeof setup>) => s.pick.cancel(), (s: ReturnType<typeof setup>) => s.pick.left(s.job), (s: ReturnType<typeof setup>) => { s.version.value++ }, (s: ReturnType<typeof setup>) => { s.page.value = 'home' }]) { const s = setup(); s.pick.toggle(p('甲')); end(s); expect(s.pick.job.value).toBeNull(); expect(s.pick.picked.value).toEqual([]); expect(s.wrote).toEqual([]) }
   })
   it('写到一半换了战役：不关别人的页，勾的不留', async () => { let go = (): void => {}; const { pick, version, closed } = setup({ finish: () => new Promise<void>((r) => { go = r }) }); pick.toggle(p('甲')); const w = pick.finish(); version.value++; go(); await w; expect(pick.job.value).toBeNull(); expect(closed()).toBe(1) })
+  it('在地图页上挑：结束以后各处马上当没在挑', () => { const s = setup(); expect(s.pick.onMap.value).toBe(false); s.pick.start(s.job, () => {}, 'map'); expect(s.pick.onMap.value).toBe(true); s.pick.cancel(); expect(s.pick.onMap.value).toBe(false) })
   it('只挑一个就交回来：再勾换成它，按收尾才算；取消、关掉、换战役都是没挑', async () => {
     const o = { title: '换成…', done: '换成它', state: () => null, lost: () => null }
     const ask = (end: (s: { pick: ReturnType<typeof createPick>; version: { value: number }; job: PickJob }) => unknown): Promise<Picked | null> => { const version = ref(1), pick = createPick({ version, page: ref('map') }); let job!: PickJob; const r = askOne((j) => { job = j; pick.start(j, () => {}) }, o); pick.toggle(p('甲')); pick.toggle(p('乙')); void end({ pick, version, job }); return r }

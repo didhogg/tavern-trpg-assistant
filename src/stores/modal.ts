@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef, type Component } from 'vue'
+import { computed, shallowRef, type Component } from 'vue'
 import { useUiStore, type PageId } from './ui'
 
 /** sheet = 库页的包 / 书 / 搜索弹窗：宽屏居中浮在整个窗口上，窄屏从底部上拉（P5）。 */
@@ -29,6 +29,9 @@ export interface ModalPage {
   canLeave?: () => boolean
 }
 
+/** 一层窗口。平时只有一层；去地图页上挑的时候，原来那层收在下面。 */
+export interface ModalLayer { id: number; stack: ModalPage[]; owner: PageId | null }
+
 /**
  * 全局弹窗宿主的状态：一个页面栈。
  * 同一时间只有一个弹窗；弹窗内的前进、确认、详情都是入栈，「‹」与 Esc 出栈，不叠加第二个弹窗（开发规范 §5.3）。
@@ -36,11 +39,29 @@ export interface ModalPage {
  * 弹窗开着时再打开任何页 = 在这个弹窗里前进一页（左上返回、右上关闭）；只有整个助手共用的窗口（存档、开局向导）用 openApp 另起。
  */
 export const useModalStore = defineStore('modal', () => {
-  const stack = shallowRef<ModalPage[]>([])
+  const layers = shallowRef<readonly ModalLayer[]>([{ id: 0, stack: [], owner: null }])
+  let made = 0
+  const now = (): ModalLayer => layers.value[layers.value.length - 1]!
+  const change = (more: Partial<ModalLayer>): void => { layers.value = [...layers.value.slice(0, -1), { ...now(), ...more }] }
+  /** 下面所有方法只管最上面那层。 */
+  const stack = computed<ModalPage[]>({ get: () => now().stack, set: (v) => change({ stack: v }) })
   const direction = shallowRef<'forward' | 'back'>('forward')
   const ui = useUiStore()
   /** 弹窗属于哪一页（切到别的页时藏起来）；null = 整个助手共用（存档、开局向导），哪一页都显示。 */
-  const owner = ref<PageId | null>(null)
+  const owner = computed<PageId | null>({ get: () => now().owner, set: (v) => change({ owner: v }) })
+  /** 收在一边的那一页：换到地图页以后不拆它，滚到哪、没存完的字都还在。 */
+  const kept = shallowRef<PageId | null>(null)
+  /** 把现在这一页和它的窗口收在一边，上面放一层空的（去地图页上挑）。 */
+  function shelve(): void { kept.value = ui.page; layers.value = [...layers.value, { id: ++made, stack: [], owner: null }] }
+  /** 去掉上面那层，下面那层原样回来。back = 回原来那一页；自己去了别的页的不拉回来。 */
+  function unshelve(back = true): void {
+    if (layers.value.length < 2) return
+    clear()
+    layers.value = layers.value.slice(0, -1)
+    const page = kept.value
+    if (back && page) ui.go(page)
+    kept.value = null
+  }
 
   const isOpen = computed(() => stack.value.length > 0)
   const top = computed(() => stack.value[stack.value.length - 1])
@@ -155,5 +176,5 @@ export const useModalStore = defineStore('modal', () => {
     stack.value = [...stack.value.slice(0, -1), { ...page, height }]
   }
 
-  return { stack, direction, isOpen, visible, top, depth, variant, open, openApp, push, replace, pop, popToRoot, done, close, requestClose, escape, setTitle, setTopHeight }
+  return { layers, kept, shelve, unshelve, stack, direction, isOpen, visible, top, depth, variant, open, openApp, push, replace, pop, popToRoot, done, close, requestClose, escape, setTitle, setTopHeight }
 })

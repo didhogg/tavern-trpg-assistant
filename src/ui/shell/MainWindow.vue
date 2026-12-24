@@ -39,7 +39,10 @@ const NAV = computed<NavItem[]>(() => [
   { id: 'library', label: '库', icon: 'books', bottom: true },
   { id: 'settings', label: '设置', icon: 'gear', bottom: true },
 ])
-const activeView = computed(() => (ui.page === 'people' ? activePeopleView.value : ui.page === 'map' ? MapPage : VIEWS[ui.page as Exclude<PageId, 'people' | 'map'>]))
+const viewOf = (p: PageId) => (p === 'people' ? activePeopleView.value : p === 'map' ? MapPage : VIEWS[p as Exclude<PageId, 'people' | 'map'>])
+/** 现在这一页，加上收在一边的那一页（去地图页上挑的时候）。 */
+const pages = computed<PageId[]>(() => (modal.kept && modal.kept !== ui.page ? [modal.kept, ui.page] : [ui.page]))
+const FLUSH: readonly PageId[] = ['settings', 'library', 'people', 'map']
 const VIEWS = { home: HomeView, settings: SettingsView, library: LibraryView }
 
 const vw = ref(window.innerWidth)
@@ -138,6 +141,12 @@ function onKey(event: KeyboardEvent): void {
 }
 
 watch(layout, (v) => { ui.layout = v }, { immediate: true })
+/** 收在一边时记住页面里光标在谁身上，回来还给它（窗口里的由窗口自己还）。 */
+let held: HTMLElement | null = null
+watch(() => modal.layers.length, async (n, was) => {
+  if (n > was) { const el = (winEl.value?.getRootNode() as ShadowRoot | undefined)?.activeElement; held = el instanceof HTMLElement && el.closest('.trpg-content') ? el : null; return }
+  await nextTick(); if (held?.isConnected) held.focus({ preventScroll: true }); held = null
+}, { flush: 'sync' })
 // 切到未启用人物模块的规则体系或没有战役时，人物页同步关闭：回首页
 watch(hasPeople, (enabled) => { if (!enabled && ui.page === 'people') ui.go('home') })
 let observer: ResizeObserver | undefined
@@ -191,10 +200,11 @@ onBeforeUnmount(() => {
           </button>
         </header>
         <div class="trpg-body">
-          <main class="trpg-content" :inert="modalShown" :data-flush="ui.page === 'settings' || ui.page === 'library' || ui.page === 'people' || ui.page === 'map' ? 'true' : undefined" tabindex="-1">
-            <component :is="activeView" v-if="activeView" />
+          <!-- 收着的那一页用 visibility 盖住，不用 display:none：滚动位置才留得住 -->
+          <main v-for="p in pages" :key="p" class="trpg-content" :inert="p !== ui.page || modalShown" :style="p !== ui.page ? { visibility: 'hidden', position: 'absolute', inset: '0' } : undefined" :data-flush="FLUSH.includes(p) ? 'true' : undefined" tabindex="-1">
+            <component :is="viewOf(p)" v-if="viewOf(p)" />
           </main>
-          <ModalHost @drag="startDrag" />
+          <ModalHost v-for="l in modal.layers" :key="l.id" :layer="l" @drag="startDrag" />
         </div>
         <nav v-if="layout === 'narrow'" class="trpg-tabs" aria-label="主导航">
           <template v-for="n in NAV" :key="n.id">
