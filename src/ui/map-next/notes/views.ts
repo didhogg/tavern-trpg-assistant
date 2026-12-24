@@ -67,7 +67,8 @@ const boxed = (kind: 'callout' | 'quote'): Maker => ({ node, editor, getPos }) =
   const dom = kind === 'callout' ? el('aside', 'nw-callout') : el('blockquote', 'nw-quote'), inner = el('div', 'nw-in')
   const cap = caption(kind === 'callout' ? { attr: 'name', cls: 'nw-cap--name', hint: '名字，可以不写', editor, getPos } : { attr: 'by', cls: 'nw-cap--by', hint: '谁说的，可以不写', editor, getPos })
   cap.set(node.attrs[kind === 'callout' ? 'name' : 'by'])
-  if (kind === 'callout') dom.append(cap.box, inner); else dom.append(inner, cap.box)
+  // 正文排在前、名字排在后（样式让它显示在上面）：名字排在最前时，正文第一块是提示框、按全选，Chrome 会把光标归进那个输入框，选区就建不起来
+  dom.append(inner, cap.box)
   return {
     dom, contentDOM: inner,
     update(next) { if (next.type !== node.type) return false; cap.set(next.attrs[kind === 'callout' ? 'name' : 'by']); return true },

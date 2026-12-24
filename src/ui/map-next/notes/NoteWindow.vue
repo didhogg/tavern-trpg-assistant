@@ -16,6 +16,7 @@ import { useUiStore } from '../../../stores/ui'
 import { entriesText } from '../../../core/map/journal'
 import { visibleEntries } from '../../../core/map/note-visibility'
 import { imageEntry } from '../../../core/map/ref-images'
+import { docId } from '../../../core/map/ids'
 import { linkTag } from '../../../core/map/note-tags'
 import { noteKey } from '../../../core/map/note-index'
 import { refKey, type HolderRef, type KeyInfo } from '../../../core/map/refs'
@@ -93,20 +94,21 @@ const status = computed(() => (state.value === 'failed' ? '没存上' : campaign
 const touched = ref(false)
 function onState(s: 'saved' | 'busy' | 'failed', reason: string): void { state.value = s; why.value = reason; touched.value = true }
 let creating: Promise<void> | null = null, made = false
+/** 编号先定好：页面要关时当场建的，和还在路上的那次是同一篇，不会建出两篇。 */
+const bornId = docId()
+const born = (l: unknown[]): Parameters<typeof map.createNote>[0] => ({ id: bornId, name: typed.value.trim() || autoName(l) || '没有名字的笔记', folder: props.draft?.folder ?? null, entries: l, ...(props.draft?.holder ? { holder: props.draft.holder } : {}) })
+function createNow(l: unknown[]): undefined { noteId.value = map.createNoteNow(born(l)!); made = true; pageId.value = ''; return undefined }
 /** 第一次真写了才有这一篇（并放到打开它的那个东西上）。 */
 async function create(l: unknown[]): Promise<void> {
   if (creating) { await creating; if (noteId.value && l !== entries.value) map.setNotePage(noteId.value, page.value!.id, l); return }
-  creating = (async () => {
-    const d = props.draft ?? {}, id = await map.createNote({ name: typed.value.trim() || autoName(l) || '没有名字的笔记', folder: d.folder ?? null, entries: l, ...(d.holder ? { holder: d.holder } : {}) })
-    made = true; noteId.value = id; pageId.value = ''
-  })()
+  creating = (async () => { const id = await map.createNote(born(l)); made = true; noteId.value = id; pageId.value = '' })()
   try { await creating } finally { creating = null }
 }
 /** 写到哪一篇哪一页，在交给正文的那一刻就定死：换了页，旧正文最后那一下也只写回它自己那一页。 */
 const write = computed(() => {
   if (whyNot.value) return undefined
   const id = noteId.value, pid = page.value?.id ?? ''
-  if (!id) return (l: unknown[]): Promise<void> | undefined => (l.every((x) => x === '') && !typed.value.trim() ? undefined : create(l))
+  if (!id) return (l: unknown[], now?: boolean): Promise<void> | undefined => (l.every((x) => x === '') && !typed.value.trim() ? undefined : now ? createNow(l) : create(l))
   return (l: unknown[]): undefined => {
     map.setNotePage(id, pid, l)
     if (!named.value && !many.value && !titleOn.value) rename(autoName(l) || '没有名字的笔记')

@@ -7,6 +7,7 @@ import { isDirty } from '../core/saves/helpers'
 import type { SaveSlot, Workspace, WorkspaceData } from '../schemas/campaign'
 import { useBannerStore } from './banners'
 import { plainData } from './plain-data'
+import { dropLastWords, keepLastWords, recoverLastWords } from '../core/saves/last-words'
 
 const PERSIST_DELAY = 500
 /** 写不进磁盘时，隔多久自己再试一次。 */
@@ -57,6 +58,7 @@ export const useCampaignStore = defineStore('campaign', () => {
    */
   let dirtyTimer: ReturnType<typeof setTimeout> | null = null
   function adopt(ws: Workspace | null, knownDirty?: boolean): void {
+    if (ws !== pendingData) disk = ws // 不是刚改的那份，就是从磁盘上读出来（或后端刚写进去）的
     const prev = workspace.value
     workspace.value = ws
     if (dirtyTimer) { clearTimeout(dirtyTimer); dirtyTimer = null }
@@ -96,7 +98,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     })
     s.lock.start()
     readOnly.value = s.lock.readOnly
-    adopt(who ? await s.campaign.getWorkspace(who.ownerKey) : null)
+    adoptDisk(who ? await s.campaign.getWorkspace(who.ownerKey) : null)
     ready.value = true
   }
 
@@ -108,7 +110,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     const next = who && services ? await services.campaign.getWorkspace(who.ownerKey) : null
     if (seq !== ownerSeq) return
     owner.value = who
-    adopt(next)
+    adoptDisk(next)
     contextVersion.value++
   }
 
@@ -120,12 +122,44 @@ export const useCampaignStore = defineStore('campaign', () => {
     while (pendingFlush) await pendingFlush
     const snapshot = pendingData
     if (!snapshot || readOnly.value) return
-    const pending = svc().campaign.putWorkspace(snapshot).then(() => {
+    const pending = put(snapshot).then(() => {
       if (pendingData === snapshot) pendingData = null
       onDisk()
     }, (error: unknown) => { notOnDisk(error); throw error })
     pendingFlush = pending
     try { await pending } finally { if (pendingFlush === pending) pendingFlush = undefined }
+  }
+
+  /** 页面被藏起来或者要关了（手机切到别的应用、锁屏，系统随时会收掉它）：不等那半秒，当场写；这期间再改的也当场写。 */
+  let away = false
+  function setAway(on: boolean): void { away = on; if (on) writeNow() }
+  /** 先把和磁盘上差在哪当场记下来（发给数据库的写入，页面走了多半写不成），再照样发一次写入：没关成的话它会写完，记的那份就删掉。 */
+  function writeNow(): void {
+    if (timer !== undefined) { clearTimeout(timer); timer = undefined }
+    const snapshot = pendingData
+    if (!snapshot || readOnly.value) return
+    if (disk) kept = keepLastWords(snapshot, [disk, ...flying]) || kept
+    // 不等前一次写完：同一张表里后发的一定后写，留下的是最新的
+    void put(snapshot).then(() => { if (pendingData === snapshot) pendingData = null; onDisk() }, notOnDisk)
+  }
+  /** 磁盘上现在是哪一份，和已经发出去还没写完的几份（各带着自己写进去的时间）。 */
+  let disk: Workspace | null = null
+  let flying: Workspace[] = []
+  let stamp = 0
+  let kept = false
+  async function put(snapshot: Workspace): Promise<void> {
+    const ws: Workspace = { ...snapshot, updatedAt: stamp = Math.max(Date.now(), stamp + 1) }
+    flying = [...flying, ws]
+    try { await svc().campaign.putWorkspace(ws, ws.updatedAt); disk = ws } finally { flying = flying.filter((x) => x !== ws) }
+  }
+  /** 从磁盘打开一份：上次关页面时没写完的几处先补上，再写进磁盘。 */
+  function adoptDisk(ws: Workspace | null): void {
+    const full = ws && !readOnly.value ? recoverLastWords(ws) : null
+    adopt(ws)
+    if (!full) return
+    kept = true; pendingData = full; diskState.value = 'pending'
+    adopt(full)
+    timer = setTimeout(() => void tryFlush(), 0)
   }
 
   /** 后台自己写的那几次用：失败由红条说（notOnDisk），交回写没写进去。 */
@@ -134,6 +168,7 @@ export const useCampaignStore = defineStore('campaign', () => {
   function onDisk(): void {
     clearTimeout(retryTimer)
     diskState.value = pendingData ? 'pending' : 'saved'
+    if (kept && !pendingData && owner.value) { dropLastWords(owner.value.ownerKey); kept = false }
     bannerHidden = false
     banners.remove(diskBanner)
   }
@@ -162,6 +197,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     if (diskState.value === 'saved') diskState.value = 'pending'
     bannerHidden = false
     adopt(pendingData)
+    if (away) { writeNow(); return }
     if (timer !== undefined) clearTimeout(timer)
     timer = setTimeout(() => void tryFlush(), PERSIST_DELAY)
   }
@@ -258,5 +294,5 @@ export const useCampaignStore = defineStore('campaign', () => {
     return backendWrite(key => action(svc(), key))
   }
 
-  return { owner, workspace, contextVersion, readOnly, ready, dirty, diskState, hasCampaign, currentSave, mutate, backendWrite, inspect, init, switchOwner, refreshCurrentSave, flush, updateData, startNew, startWith, save, branch, load }
+  return { owner, workspace, contextVersion, readOnly, ready, dirty, diskState, hasCampaign, currentSave, mutate, setAway, backendWrite, inspect, init, switchOwner, refreshCurrentSave, flush, updateData, startNew, startWith, save, branch, load }
 })

@@ -161,14 +161,16 @@
 
 /* ═════ 笔记窗口和正文（稿 §5.4，开发指令 §3 的尺寸）。类名前缀 nw-；上面 nt- 开头的是旧窗口和右栏的，拆完就没了 ═════ */
 .trpg-modal__page:has(> .nw) { padding: 0; overflow: hidden; }
+.nw-body { --nw-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Zm-68-56a12,12,0,1,1-12-12A12,12,0,0,1,140,152Z'/%3E%3C/svg%3E"); }
 .nw { display: flex; flex-direction: column; height: 100%; min-height: 0; color: var(--text); outline: none; }
 .nw button { font: inherit; }
 .nw-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); height: 44px; padding: 0 var(--sp-2) 0 44px; }
 .nw-head:has(> .nw-ic:first-child) { padding-left: var(--sp-2); }
 .nw-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); line-height: 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nw-title--in { height: 30px; margin-left: -9px; padding: 0 8px; border: var(--border) solid transparent; border-radius: var(--r-xs); background: transparent; color: inherit; font-family: inherit; text-overflow: clip; }
-.nw-title--in:hover, .nw-title--in:focus { border-color: var(--line-ctrl); background: var(--surface); }
-.nw-title--in:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
+/* 标题：不画框，点进去只在底下出一条细线 */
+.nw-title--in { height: 30px; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-family: inherit; text-overflow: clip; box-shadow: inset 0 -1px 0 transparent; transition: box-shadow var(--dur-fast) var(--ease-std); }
+.nw-title--in:hover { box-shadow: inset 0 -1px 0 var(--line-ctrl); }
+.nw .nw-title--in:focus, .nw .nw-title--in:focus-visible { outline: none; border-radius: 0; box-shadow: inset 0 -1px 0 var(--focus); }
 .nw-title--in::placeholder { color: var(--text3); font-weight: var(--fw-regular); }
 .nw-state { flex: none; min-width: 36px; font-size: var(--fs-xs); color: var(--text3); text-align: right; white-space: nowrap; }
 .nw-state[data-state='failed'] { color: var(--danger-text); font-weight: var(--fw-semibold); }
@@ -213,6 +215,7 @@
 .nw-pm ul[data-type='taskList'] ul[data-type='taskList'] { padding-left: 4px; }
 .nw-pm ul[data-type='taskList'] > li { display: flex; gap: 8px; align-items: flex-start; }
 .nw-pm ul[data-type='taskList'] > li > label { flex: none; display: grid; place-items: center; height: 1.7em; }
+.nw-pm ul[data-type='taskList'] > li > div > p { margin: 0 0 2px; }
 .nw-pm ul[data-type='taskList'] > li > label > span { display: none; }
 .nw-pm ul[data-type='taskList'] > li > div { flex: 1 1 auto; min-width: 0; }
 .nw-pm ul[data-type='taskList'] input { appearance: none; width: 16px; height: 16px; margin: 0; border: var(--border-strong) solid var(--line-ctrl); border-radius: var(--r-xs); background: var(--surface); cursor: pointer; }
@@ -224,6 +227,7 @@
 .nw-starts { position: absolute; left: 44px; top: calc(var(--sp-3) + 1.7em + 18px); margin: 0; font-size: var(--fs-sm); color: var(--text2); } .nw-starts .nw-name { margin-right: var(--sp-3); }
 /* 引文：备忘录里的一段摘录。提示框：框起来的一块 */
 .nw-quote { padding: 8px 14px; border-left: 3px solid var(--line-ctrl); border-radius: 0 var(--r-xs) var(--r-xs) 0; background: var(--bg-sunk); }
+.nw-callout, .nw-quote { display: flex; flex-direction: column; } .nw-callout > .nw-cap { order: -1; }
 .nw-callout { padding: 10px 14px; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--bg-sunk); }
 .nw-cap--name { margin: 0 0 4px; font-weight: var(--fw-semibold); } .nw-cap--by { margin: 4px 0 0; color: var(--text2); font-size: var(--fs-sm); text-align: right; }
 .nw-cap__in { width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: 1.7; text-align: inherit; outline: none; } .nw-cap__in::placeholder { color: var(--text3); font-weight: var(--fw-regular); }
@@ -231,9 +235,11 @@
 .nw-cap--by .nw-cap__t::before { content: '—— '; }
 /* 秘密：淡黄底，前面一把小锁 */
 .nw-secret { padding: 1px 0; border-radius: 2px; background: var(--secret-bg); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+/* 几个字的秘密前面也有一把小锁：画在样式里，选不中也复制不出来 */
+.nw-secret::before { content: ''; display: inline-block; width: 12px; height: 12px; margin: 0 2px 0 3px; vertical-align: -1px; background: var(--text2); -webkit-mask: var(--nw-lock) center / 12px no-repeat; mask: var(--nw-lock) center / 12px no-repeat; }
 .nw-secretblock { position: relative; padding: 6px 12px 6px 28px; border-radius: var(--r-sm); background: var(--secret-bg); }
 .nw-lock { position: absolute; left: 9px; top: 12px; display: grid; color: var(--text2); }
-.nw-secretblock .nw-secret { background: none; }
+.nw-secretblock .nw-secret { background: none; } .nw-secretblock .nw-secret::before { display: none; }
 /* 药丸：编辑时细边带 ×；查看时名字是下划线字，骰子留浅底。22 高，不把行撑高 */
 .nw-pill { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 22px; margin: 0 1px; padding: 0 6px; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface); color: var(--text); line-height: 20px; vertical-align: -5px; box-sizing: border-box; cursor: pointer; white-space: nowrap; }
 .nw-pill:hover { background: var(--bg-hover); }

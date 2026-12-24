@@ -96,6 +96,9 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
   const offline = (): void => {
     app.svc().backend.library.tasks.stopDownloads(new DOMException('网络已断开，已丢弃这次未完成的下载', 'NetworkError'))
   }
+  // 页面藏起来、要关了：战役马上写盘。挂在最外层、最先收到，正文里最后那几个字随后交过来时也当场写
+  const leaving = (): void => campaign.setAway(true), returned = (): void => campaign.setAway(false), seen = (): void => campaign.setAway(document.visibilityState === 'hidden')
+  window.addEventListener('pagehide', leaving, true); window.addEventListener('pageshow', returned, true); window.addEventListener('visibilitychange', seen, true)
   window.addEventListener('pagehide', cancelPageDownloads)
   window.addEventListener('offline', offline)
   // 只在切换战役、读档或窗口权限变更时重新准备人物，普通写入不会重跑。
@@ -140,6 +143,7 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     { immediate: true },
   )
   return () => {
+    window.removeEventListener('pagehide', leaving, true); window.removeEventListener('pageshow', returned, true); window.removeEventListener('visibilitychange', seen, true)
     window.removeEventListener('pagehide', cancelPageDownloads)
     window.removeEventListener('offline', offline)
     cancelPageDownloads()

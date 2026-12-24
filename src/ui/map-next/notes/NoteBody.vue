@@ -17,7 +17,7 @@ const props = withDefaults(defineProps<{
   entries: readonly unknown[]
   editable?: boolean
   /** 写进存档；写不进去抛错。不给 = 只能看。 */
-  write?: (entries: unknown[]) => void | Promise<void>
+  write?: (entries: unknown[], /** 页面要关了，不能等。 */ now?: boolean) => void | Promise<void>
   /** 查看时也能勾清单（有地方写才行）。 */
   checkable?: boolean
   look: (raw: string, text: string | null) => PillLook
@@ -121,21 +121,22 @@ async function flush(): Promise<boolean> {
   return ok
 }
 /** 关窗、页面要没了：当场写，不等。交回写好了没有（写进存档是一口气的，只有第一次建笔记要等一下）。 */
-function flushNow(): boolean {
+function flushNow(gone = false): boolean {
   clearTimeout(timer)
   if (!props.write) return true
   try {
     const next = pending()
     if (!next) return true
     dirty = false
-    const later = props.write(next)
+    const later = props.write(next, gone)
     if (later) void later.catch((e: unknown) => { dirty = true; emit('state', 'failed', e instanceof Error ? e.message : String(e)) })
     stored = JSON.stringify(next)
     emit('state', 'saved', '')
     return true
   } catch (e) { dirty = true; emit('state', 'failed', e instanceof Error ? e.message : String(e)); return false }
 }
-function hidden(): void { if (document.visibilityState === 'hidden') flushNow() }
+const leaving = (): void => { flushNow(true) }
+function hidden(): void { if (document.visibilityState === 'hidden') flushNow(true) }
 
 /** 别处改了同一篇（勾了清单、撤销了整个战役的一步）：换成新的；这边正写着没存的不盖。 */
 watch(() => props.entries, (v) => {
@@ -188,9 +189,9 @@ function reveal(needle: string): boolean {
 }
 const pickedNode = (): { pos: number; node: PMNode } | null => { const s = editor.state.selection; return s instanceof NodeSelection ? { pos: s.from, node: s.node } : null }
 
-onMounted(() => { document.addEventListener('visibilitychange', hidden); window.addEventListener('pagehide', flushNow) })
+onMounted(() => { document.addEventListener('visibilitychange', hidden); window.addEventListener('pagehide', leaving) })
 onBeforeUnmount(() => {
-  document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', flushNow)
+  document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', leaving)
   clearTimeout(timer); if (frame) cancelAnimationFrame(frame)
   flushNow(); editor.destroy()
 })

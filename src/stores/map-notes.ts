@@ -164,29 +164,39 @@ export function useMapNotes(d: MapNotesDeps) {
    * 新建一条笔记，交回编号。attach = 同时挂到这个要素上（旧入口）；holder = 同时挂到这个持有者上（整篇，统一入口）；entries = 第一页的起稿内容。
    * 新建和挂接是同一次提交：失败不留下空笔记，也不留下孤立挂接。
    */
-  async function createNote(input: { name?: string; folder?: string | null; attach?: string; holder?: HolderRef; entries?: unknown[] } = {}): Promise<string> {
+  interface NewNote { name?: string; folder?: string | null; attach?: string; holder?: HolderRef; entries?: unknown[]; /** 自己先定好的编号（同一篇可能先后从两条路写进来，后到的不重复建）。 */ id?: string }
+  async function createNote(input: NewNote = {}): Promise<string> {
+    const at = d.context?.(), made = newNote(input), entry = await d.kernelJournal(made.data)
+    stillHere(at)
+    return made.write(entry)
+  }
+  /** 页面要关了，等不及官方那一遍整理：当场写进去（内容一样，少的只是官方补的默认格子）。 */
+  function createNoteNow(input: NewNote): string { const made = newNote(input); return made.write(made.data) }
+  function newNote(input: NewNote): { data: Record<string, unknown>; write: (entry: unknown) => string } {
     guard()
     if (input.folder && !noteFolders.value.some((f) => f.id === input.folder)) throw new Error('文件夹不存在')
     const hit = input.attach ? featureOrThrow(input.attach) : null
     if (input.holder?.kind === 'feature') featureOrThrow(`${input.holder.layer}/${input.holder.feature}`)
-    const id = docId()
+    const id = input.id ?? docId()
     // 官方 JournalEntry 要有名字：没给 = 地点名 / 「新笔记」（界面上全选好，直接打字就换掉）
     const name = input.name?.trim() || (hit ? featureName(hit.layer, hit.feature) : '新笔记')
-    const at = d.context?.()
     // 新笔记排在同一个文件夹的最后（手动顺序 = 建的先后）
     const sort = Math.max(0, ...notes.value.filter((n) => (n.folder ?? null) === (input.folder ?? null)).map((n) => n.sort)) + 100
-    const entry = await d.kernelJournal(newNoteData(id, docId(), name, { folder: input.folder ?? null, sort, ...(input.entries ? { entries: input.entries } : {}) }))
-    stillHere(at)
-    guard()
-    d.write((map) => {
-      let base = blockForWrite(map)
-      if (hit) base = setFeatureProps(base, hit.layer.id, [hit.feature.id], { note: [...noteRefs(hit.feature.properties.note), id] })
-      const j = base.journal
-      if (j !== undefined && !Array.isArray(j)) throw new Error('笔记目录损坏')
-      base = { ...base, journal: [...(Array.isArray(j) ? j : []), entry] }
-      return input.holder ? setHolderScope(base, input.holder, id, 'whole', { newId: docId, nativeNotes }) : base
-    })
-    return id
+    const data = newNoteData(id, docId(), name, { folder: input.folder ?? null, sort, ...(input.entries ? { entries: input.entries } : {}) }) as Record<string, unknown>
+    const write = (entry: unknown): string => {
+      guard()
+      d.write((map) => {
+        let base = blockForWrite(map)
+        if (Array.isArray(base.journal) && base.journal.some((x) => isObject(x) && x._id === id)) return map as Row
+        if (hit) base = setFeatureProps(base, hit.layer.id, [hit.feature.id], { note: [...noteRefs(hit.feature.properties.note), id] })
+        const j = base.journal
+        if (j !== undefined && !Array.isArray(j)) throw new Error('笔记目录损坏')
+        base = { ...base, journal: [...(Array.isArray(j) ? j : []), entry] }
+        return input.holder ? setHolderScope(base, input.holder, id, 'whole', { newId: docId, nativeNotes }) : base
+      })
+      return id
+    }
+    return { data, write }
   }
   // ───── 挂接（统一入口：整篇 / 指定页，持有者可以是要素、地图、图块、人物、物品、资料条目；一条关系只有一个写入位置，见 core/map/note-attach.ts） ─────
   const noteLinks = computed(() => readNoteLinks(rawMap().noteLinks))
@@ -552,7 +562,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
+    notes, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, deleteNoteFolder, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, ownAssets, addOwnAsset, removeOwnAsset, assetSummary,
   }
