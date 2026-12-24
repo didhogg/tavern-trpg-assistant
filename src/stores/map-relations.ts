@@ -8,8 +8,7 @@ import { withSceneFlag } from '../core/map/ops'
 import type { Note, NoteHolder } from '../core/map/journal'
 import type { LayerLink } from '../core/map/layer-types'
 import { readRelLink, readRelLinks, type RelLink } from '../core/map/note-links'
-import type { NoteIndex } from '../core/map/note-index'
-import { parseKey, refKey, type HolderRef, type TargetRef } from '../core/map/refs'
+import { refKey, type HolderRef, type TargetRef } from '../core/map/refs'
 import { addRelsTo, dropRelTo, relsIn, setRelTo, undoRel, type Rel, type RelEnv, type RelPatch, type RelTo } from '../core/map/rel-edit'
 import { emptyMapBlock } from '../core/map/data'
 import { REL_FIELDS, areaMentions, containingRegions, holderKey, readKeys, readLinks, relatedRows, type Holder, type RelRow } from '../core/map/relations'
@@ -33,18 +32,6 @@ export interface MapRelationsDeps {
   env: RelEnv
   /** 现在写到哪（战役、分支、空间）：撤销前核对没换。 */
   context?: () => string
-}
-
-/** 关联要用到的两样：地点、地图自己的那几格；谁自己的格子里写着它（从笔记索引反查）。 */
-export function relEnvOf(d: { allLayers: ComputedRef<MapLayer[]>; scenes: ComputedRef<SceneData[]>; index: ComputedRef<NoteIndex> }): RelEnv {
-  return {
-    props: (h) => {
-      if (h.kind === 'feature') return findFeature(d.allLayers.value, `${h.layer}/${h.feature}`)?.feature.properties ?? null
-      const f = h.kind === 'scene' ? (d.scenes.value.find((s) => s._id === h.scene) as Row | undefined)?.flags : null
-      return isObject(f) && isObject(f[MAP_FLAG]) ? f[MAP_FLAG] as Row : null
-    },
-    from: (t) => d.index.value.incoming(t.kind === 'ext' ? t.ext : refKey(t)).flatMap((c) => { const h = c.reason === 'manual' ? parseKey(c.source) : null; return h && (h.kind === 'feature' || h.kind === 'scene') ? [h as HolderRef] : [] }),
-  }
 }
 
 export function useMapRelations(d: MapRelationsDeps) {

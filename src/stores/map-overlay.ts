@@ -11,6 +11,7 @@ import { detachRefs, patchesOf, refsOf, type Composed, type Doc, type MapRef } f
 import { placeAtlases, placeCopies, planFor, type PlaceItem } from '../core/map/library/place'
 import { mergeNotes } from '../core/map/library/docs'
 import { externalizeLanded, restoreExt, type Lineage } from '../core/map/lineage'
+import { arriving } from '../core/map/library/person-links'
 import { mergeNoteLinks, mergeRelLinks, readNoteLinks, readRelLinks } from '../core/map/note-links'
 import { atlasOfScene } from '../core/map/atlas'
 import { endSort } from '../core/map/order'
@@ -24,6 +25,8 @@ export interface MapOverlayDeps {
   stored: () => Doc
   /** 当前战役的来源上下文（读不出 = null）：导入后把能证明的 ext 换回本地。 */
   lineage?: () => Lineage | null
+  /** 重新读一遍来源上下文（刚换战役时手里那份可能还是上一个战役的）。 */
+  freshLineage?: () => Promise<Lineage | null>
 }
 
 const plain = <T>(v: T): T => structuredClone(v)
@@ -56,7 +59,7 @@ export function useMapOverlay(deps: MapOverlayDeps) {
    * 批里的父子关系保留；落点同一集同一上级下同名时自动改名「名（2）」。交回每张新图的 { map: 新图编号, version: 来自书架哪个版本 }。
    */
   async function addFromLibrary(items: { map: string; version: string }[], target: { atlas?: string; parent?: string | null } = {}): Promise<MapRef[]> {
-    await lib.ensure(items.map((i) => i.version))
+    await Promise.all([lib.ensure(items.map((i) => i.version)), deps.freshLineage?.()])
     if (!lib.work) await lib.loadWork()
     const picked: PlaceItem[] = []
     for (const it of items) {
@@ -73,8 +76,10 @@ export function useMapOverlay(deps: MapOverlayDeps) {
    * 一批地图条目放进本战役 = 各自独立的一份（书架来的、地图包来的同一条路）：整份换新编号、父子关系保留、同名自动（2）。
    * from = 带着地图集文件夹的那份地图块（书架整理记录 / 地图包的地图块）：没给 target.atlas 时，按原来的地图集各新建一个同名集（编号换新、重名「（2）」，不并进已有的集）。
    */
-  function addCopies(picked: PlaceItem[], target: { atlas?: string; parent?: string | null }, from: Doc): MapRef[] {
-    if (!picked.length) return []
+  function addCopies(given: PlaceItem[], target: { atlas?: string; parent?: string | null }, from: Doc): MapRef[] {
+    if (!given.length) return []
+    // 指着人物、物品的：来源章和这条存档线对得上才留，不然同编号的是另一个人
+    const home = deps.lineage?.() ?? null, picked = given.map((it) => ({ ...it, docs: arriving(it.docs, home) }))
     // 没指定地图集 = 按包里原来的地图集：每个原集在本战役新建一个同名集（重名「（2）」，编号一律换新，绝不并进已有的集）
     const view = readMap(block()).view
     const existing = view.scenes.map((s) => ({ name: s.name, atlas: atlasOfScene(view, s), parent: parentOf(s) }))

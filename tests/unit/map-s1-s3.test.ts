@@ -84,7 +84,7 @@ describe('S1 战役直删', () => {
       const bad = structuredClone(c)
       ;(bad.map.sources as Doc[])[0]!.location = { kind: 'url', url: 'https://x.example/a.png?token=abc123secret' }
       let raw: Doc = bad.map
-      const api = useMapShelfSave({
+      const api = useMapShelfSave({ lineage: async () => null,
         raw: () => raw, shelfScenes: () => [], shelfAtlasOf: () => null, shelfFolders: () => [], shelfAddFolders: async () => undefined, shelfDropFolders: async () => undefined, shelfAtlases: () => atlases as never,
         shelfCreateAtlas: async (name) => { const _id = docId(); atlases.push({ _id, name }); return _id },
         shelfRemoveAtlas: async (id) => { atlases.splice(atlases.findIndex((a) => a._id === id), 1) },
@@ -151,7 +151,7 @@ describe('S2 书架移除', () => {
       await db.workspaces.put({ ownerKey: 'A', ownerLabel: '卡A', ruleId: 'x', data: { map: A.map } } as never)
       const before = json(A.map)
       const removed: string[] = []
-      const api = useMapShelfSave({ raw: () => ({}), shelfScenes: () => [], shelfAtlasOf: () => null, shelfFolders: () => [], shelfAddFolders: async () => undefined, shelfDropFolders: async () => undefined, shelfAtlases: () => [], shelfCreateAtlas: async () => 'x', shelfRemoveAtlas: async (id) => { removed.push(id) } })
+      const api = useMapShelfSave({ lineage: async () => null, raw: () => ({}), shelfScenes: () => [], shelfAtlasOf: () => null, shelfFolders: () => [], shelfAddFolders: async () => undefined, shelfDropFolders: async () => undefined, shelfAtlases: () => [], shelfCreateAtlas: async () => 'x', shelfRemoveAtlas: async (id) => { removed.push(id) } })
       await api.removeShelfAtlas('SHELFA', 'delete')
       expect(await db.mapBases.count()).toBe(0)
       expect(removed).toEqual(['SHELFA'])
@@ -168,7 +168,7 @@ describe('S2 删书架地图集（move）', () => {
       const calls: Array<[string, string | null]> = []
       const created: string[] = []
       const atlases: Array<{ _id: string; name: string }> = []
-      const api = useMapShelfSave({ raw: () => ({}), shelfScenes: () => [], shelfAtlasOf: () => null, shelfFolders: () => [], shelfAddFolders: async () => undefined, shelfDropFolders: async () => undefined, shelfAtlases: () => atlases as never, shelfCreateAtlas: async (n) => { created.push(n); const _id = `new-${n}`; atlases.push({ _id, name: n }); return _id }, shelfRemoveAtlas: async (id, to) => { calls.push([id, to]) } })
+      const api = useMapShelfSave({ lineage: async () => null, raw: () => ({}), shelfScenes: () => [], shelfAtlasOf: () => null, shelfFolders: () => [], shelfAddFolders: async () => undefined, shelfDropFolders: async () => undefined, shelfAtlases: () => atlases as never, shelfCreateAtlas: async (n) => { created.push(n); const _id = `new-${n}`; atlases.push({ _id, name: n }); return _id }, shelfRemoveAtlas: async (id, to) => { calls.push([id, to]) } })
       await api.removeShelfAtlas('A1', 'move')
       expect(created).toEqual(['默认地图集'])
       expect(calls).toEqual([['A1', 'new-默认地图集']])
@@ -188,7 +188,7 @@ describe('S3 删存档前留库', () => {
       const lib = new MapLibrary(db)
       app.setServices({ db, mapLibrary: lib, now: () => 1 } as never)
       const atlases: Array<{ _id: string; name: string }> = []
-      const api = useMapShelfSave({
+      const api = useMapShelfSave({ lineage: async () => null,
         raw: () => ({}), shelfScenes: () => [], shelfAtlasOf: () => null, shelfFolders: () => [], shelfAddFolders: async () => undefined, shelfDropFolders: async () => undefined, shelfAtlases: () => atlases as never,
         shelfCreateAtlas: async (name) => { const _id = docId(); atlases.push({ _id, name }); return _id },
         shelfRemoveAtlas: async (id) => { atlases.splice(atlases.findIndex((a) => a._id === id), 1) },
@@ -223,7 +223,7 @@ describe('S3 删存档前留库', () => {
       const lib = new MapLibrary(db)
       app.setServices({ db, mapLibrary: lib, now: () => 1 } as never)
       const [v1] = await lib.saveBatch([{ map: 'MAPM', docs: shelfDocs() }])
-      const api = useMapShelfSave({ raw: () => ({}), shelfScenes: () => [], shelfAtlasOf: () => null, shelfFolders: () => [], shelfAddFolders: async () => undefined, shelfDropFolders: async () => undefined, shelfAtlases: () => [], shelfCreateAtlas: async () => 'ATLAS', shelfRemoveAtlas: async () => undefined })
+      const api = useMapShelfSave({ lineage: async () => null, raw: () => ({}), shelfScenes: () => [], shelfAtlasOf: () => null, shelfFolders: () => [], shelfAddFolders: async () => undefined, shelfDropFolders: async () => undefined, shelfAtlases: () => [], shelfCreateAtlas: async () => 'ATLAS', shelfRemoveAtlas: async () => undefined })
       const legacy = { id: 'old', name: '旧档', snapshot: { map: { refs: [{ map: 'MAPM', version: v1!.id, name: '深水城' }], scenes: [], layers: [], journal: [], folders: [] } } }
       const empty = { id: 'none', name: '没图', snapshot: { map: { scenes: [], layers: [], journal: [], folders: [] } } }
       const out = await api.saveSavesBeforePurge([legacy, empty])

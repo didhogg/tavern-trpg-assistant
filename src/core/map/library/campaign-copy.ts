@@ -173,21 +173,3 @@ export function alreadyHere(src: SourceMaps, ids: readonly string[], here: reado
   const keys = new Set(here.map((s) => sourceKeyOf(s as unknown as Doc)).filter((k): k is string => !!k))
   return src.items.filter((i) => ids.includes(i.id) && keys.has(sourceKeyOf(i.docs.scene) ?? '\0')).map((i) => i.id)
 }
-
-const PERSON_LINK = /\{@link ([^|}]+)\|trpg:person\/[^}|"\\]+\}/g
-/**
- * 复制过来的笔记里，指向那边战役人物的链接换成纯名字（本战役里同编号的人不是同一个人，绝不连过去）。
- * 返回新的条目（原条目不改）。
- */
-export function withoutPersonLinks(docs: BaseDocs): BaseDocs {
-  const walk = (v: unknown): unknown => {
-    if (typeof v === 'string') return v.includes('trpg:person/') ? v.replace(PERSON_LINK, '$1') : v
-    if (Array.isArray(v)) return v.map(walk)
-    if (isObject(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
-    return v
-  }
-  const out = walk(docs) as BaseDocs
-  // 手动关联也一样：指着那边人物、物品的不带过来，免得连到这边同编号的另一个人
-  const rels = out.links?.rels.filter((r) => !(isObject(r.to) && (r.to.kind === 'actor' || r.to.kind === 'item')))
-  return out.links && rels!.length !== out.links.rels.length ? { ...out, links: { ...out.links, rels: rels! } } : out
-}

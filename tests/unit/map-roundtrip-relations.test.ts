@@ -117,7 +117,7 @@ describe('导出再导回', () => {
       store = undefined; land(out, [A, B, C], {}, here)
       const a = String(named('大厅')._id), b = String(named('地窖')._id), layer = String((store as { layers: Doc[] }).layers[0]!.id), g1 = { ...f1, layer }, rows = (store as { relLinks: Doc[] }).relLinks
       expect([a, b]).not.toEqual([A, B])
-      const want = [{ holder: g1, type: 'entity', to: entry, say: '看这一节' }, { holder: g1, type: 'entity', to: { kind: 'scene', scene: b, level: id('level1') }, secret: true }, { holder: { kind: 'scene', scene: a }, type: 'url', url: 'https://a.b', title: '百科', say: '来历', secret: true }, { holder: { kind: 'scene', scene: b }, type: 'entity', to: { kind: 'embedded', scene: a, field: 'tiles', id: id('tile1') } }]
+      const want = [{ holder: g1, type: 'entity', to: entry, say: '看这一节' }, { holder: g1, type: 'entity', to: { kind: 'scene', scene: b, level: id('level1') }, secret: true }, { holder: { kind: 'scene', scene: a }, type: 'url', url: 'https://a.b', title: '百科', say: '来历', secret: true }, { holder: { kind: 'embedded', scene: a, field: 'tiles', id: id('tile1') }, type: 'entity', to: { kind: 'scene', scene: b } }] // 两头都在包里：先放的那张图记着，还是一条
       expect(rows).toHaveLength(4); for (const w of want) expect(rows).toContainEqual(w)
     }
   })

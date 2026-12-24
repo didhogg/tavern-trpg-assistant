@@ -80,7 +80,7 @@ export function remapRef<T extends TargetRef>(r: T, m: IdMaps): T {
 }
 
 /** 持有者属于哪张图（不属于任何图 = null：人物、物品、资料条目）。layerScene：图层编号 → 图；来源图层由调用方的 sceneOfLayer 解析。 */
-export function sceneOfHolder(h: HolderRef, sceneOfLayer: (layer: string) => string | null): string | null {
+export function sceneOfHolder(h: TargetRef, sceneOfLayer: (layer: string) => string | null): string | null {
   switch (h.kind) {
     case 'scene': return h.scene
     case 'embedded': return h.scene

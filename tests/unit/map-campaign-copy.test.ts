@@ -1,6 +1,7 @@
 // 从其他战役复制地图（P8-4 4C）：能选哪些存档、只读取出地图、检查结果、复制出来互不串改。
 import { describe, expect, it } from 'vitest'
-import { checkCopy, hasAnyPick, pickGroupsOf, readSourceMaps, withoutPersonLinks, type SourceMaps } from '../../src/core/map/library/campaign-copy'
+import { checkCopy, hasAnyPick, pickGroupsOf, readSourceMaps, type SourceMaps } from '../../src/core/map/library/campaign-copy'
+import { withoutPersonLinks } from '../../src/core/map/library/person-links'
 import { instantiateDocs } from '../../src/core/map/library/docs'
 import type { SaveSlot } from '../../src/schemas/campaign'
 

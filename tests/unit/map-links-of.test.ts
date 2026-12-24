@@ -10,9 +10,9 @@ import { linkTag } from '../../src/core/map/note-tags'
 import { visibleEntries } from '../../src/core/map/note-visibility'
 import { deleteScene } from '../../src/core/map/ops'
 import { mergeRelLinks, readRelLinks } from '../../src/core/map/note-links'
-import { parseKey, readHolder, readTarget, refKey, type HolderRef, type TargetRef } from '../../src/core/map/refs'
+import { parseKey, readHolder, readTarget, refKey, type HolderRef } from '../../src/core/map/refs'
 import { deleteFeatures } from '../../src/core/map/content/write'
-import { addRelsTo, afterDelete, dropRelTo, lostFeatures, putBackRows, relToKey, relsIn, rowsForCopies, setRelTo, undoRel, type RelEnv } from '../../src/core/map/rel-edit'
+import { addRelsTo, afterDelete, dropRelTo, lostFeatures, putBackRows, relEnvOf, relToKey, relsIn, rowsForCopies, setRelTo, undoRel, type RelEnv } from '../../src/core/map/rel-edit'
 import { nameFromHash } from '../../src/library/hash-source'
 import { useMapRelations } from '../../src/stores/map-relations'
 
@@ -20,16 +20,8 @@ type Row = Record<string, unknown>
 const F = 'trpg-assistant'
 const old = (): Row => JSON.parse(readFileSync('tests/fixtures/map-relations-0.6.98.json', 'utf8')) as Row
 const text = (v: unknown): string => JSON.stringify(v)
-/** 测试自己的底座：地点的格子 = 手画图层的 properties，或来源记录里的修改；地图的格子 = 插件 flags。反查 = 整个翻一遍。 */
-function envOf(get: () => Row): RelEnv {
-  const all = (): Array<{ h: HolderRef; p: Row }> => [
-    ...((get().scenes ?? []) as Row[]).flatMap((s) => { const f = (s.flags as Row | undefined)?.[F]; return f ? [{ h: { kind: 'scene', scene: String(s._id) } as HolderRef, p: f as Row }] : [] }),
-    ...((get().layers ?? []) as Row[]).flatMap((l) => ((l.data as Row).features as Row[]).map((f) => ({ h: { kind: 'feature', layer: String(l.id), feature: String(f.id) } as HolderRef, p: (f.properties ?? {}) as Row }))),
-    ...((get().sources ?? []) as Row[]).flatMap((s) => (s.uses as Row[]).filter((u) => u.as === 'data').flatMap((u) => Object.entries((s.edits ?? {}) as Record<string, Row>).map(([k, e]) => { const [item, id] = JSON.parse(k) as [string, string]; return { h: { kind: 'feature', layer: `src.${s.id}.data%3A${u.scene}%3A.${item}`, feature: id } as HolderRef, p: (e.properties ?? {}) as Row } }))),
-  ]
-  const word = (t: TargetRef): string => (t.kind === 'scene' ? `scene:${t.scene}` : t.kind === 'feature' ? `${t.layer}/${t.feature}` : '')
-  return { props: (h) => all().find((x) => refKey(x.h) === refKey(h))?.p ?? null, from: (t) => all().filter((x) => ((x.p.relatedPlaces ?? []) as string[]).includes(word(t))).map((x) => x.h) }
-}
+/** 就用产品里那个：从存档原样读，不靠画布上打开了哪些图层。 */
+const envOf = (get: () => Row): RelEnv => relEnvOf(get)
 const LAYER = 'src.8e3fb99a-ace0-40e3-a005-7c95285a89e2.data%3ACNyBtaPkOx7kn4pm%3A.places'
 const place = (feature: string): HolderRef => ({ kind: 'feature', layer: LAYER, feature })
 const SCENE: HolderRef = { kind: 'scene', scene: 'CNyBtaPkOx7kn4pm' }, WHO: HolderRef = { kind: 'actor', actor: 'kernel0000000005' }
@@ -118,6 +110,15 @@ describe('加、改、去掉', () => {
   })
 })
 
+describe('地点自己的格子从存档原样读', () => {
+  it('没变就不重翻，变了马上跟上；一份来源放在两张图上，两张都算', () => {
+    let m = old(); const env = relEnvOf(() => m), first = env.props(place('#circle-0')); expect(first).toMatchObject({ libRefs: ['{@creature goblin|MM}'] }); m = { ...m, journal: [1] }; expect(env.props(place('#circle-0'))).toBe(first)
+    const p = dropRelTo(m, env, place('#circle-0'), place('#circle-1')); m = p.map; expect(env.from(place('#circle-1'))).toEqual([])
+    m = old(); const s = (m.sources as Row[])[0]!; m = { ...m, sources: [{ ...s, uses: [...s.uses as Row[], { as: 'data', scene: 'other00000000000' }] }] }; const two = { ...place('#circle-0'), layer: LAYER.replace('CNyBtaPkOx7kn4pm', 'other00000000000') } as HolderRef
+    expect(env.props(two)).toEqual(env.props(place('#circle-0'))); expect(env.props(two)).not.toBeNull()
+  })
+})
+
 describe('删掉、复制、搬走', () => {
   it('删一张图：还在的那头都留着一行，说明还在；两头都没了的去掉；指着某一层的还记得是哪一层', () => {
     const w = world(); w.relLinks = [...w.relLinks as Row[], { holder: f('a2'), type: 'entity', to: WHO, say: '老板' }, { holder: f('a2'), type: 'entity', to: f('a3') }, { holder: f('a2'), type: 'url', url: 'https://gone.x' }]
@@ -178,6 +179,11 @@ describe('一个东西一行', () => {
   it('去掉你加的，笔记还提到就还在；从资料那头也查得到提到它的笔记', () => {
     const b = block(); b.relLinks = []; const i = by(links(true, ME, b).items, DUNAN)!; expect(i.added).toBeUndefined(); expect(i.mentions).toHaveLength(2)
     expect(links(true, { ...BUBBLE, prop: 'monster', hash: 'bandit_mm' }).items.map((x) => x.key)).toEqual([noteKey('H')])
+  })
+  it('旧存档：以前绑在地点上的资料是一行，只能看；没打开过那张图也在', () => {
+    const m = old(), env = envOf(() => m), goblin = refKey({ kind: 'entry', set: 'en', prop: 'monster', hash: 'goblin_mm' })
+    const items = linksOf(place('#circle-0'), { full: true, rels: (h) => relsIn(m, env, h), bound: (h) => (env.props(h)?.libRefs ?? []) as string[], held: () => [], pages: () => [], entries: () => null, mentioners: () => [], entryOf: (t) => (t === 'creature|goblin|MM' ? goblin : null), visible: () => true })
+    expect(by(items, goblin)).toEqual({ key: goblin, bound: true, mentions: [] }); expect(items).toHaveLength(5)
   })
   it('还没认过的标签交出去认，认不出的不列；只把字打出来的不算', () => { const b = block(); b.journal = [{ _id: 'H', name: '店', pages: [page('h', ['{@spell 火球|PHB}，杜南、强盗。'])] }]; b.relLinks = []; const { items, asked } = links(true, ME, b); expect(asked).toEqual(['spell|火球|PHB']); expect(items.every((i) => !i.mentions.length)).toBe(true) })
   it('原句：按句号换行断，保底块拆成几截的合起来，卡片写它的名字', () => {

@@ -9,7 +9,7 @@ import { rewrite } from '../level-move'
 import { layerPrefix, layerSceneResolver } from '../layer-scene'
 import type { SourceUse } from '../sources/types'
 import { remapBackup } from '../sources/records'
-import { readNoteLinks, readRelLinks, remapNoteLinks, remapRelLinks, rowsInScene } from '../note-links'
+import { readNoteLinks, readRelLinks, remapNoteLinks, remapRelLinks, rowsInScene, relRowsOn } from '../note-links'
 
 const idOf = (d: unknown): string => (isObject(d) ? String(d._id ?? d.id ?? '') : '')
 const list = (block: Doc, k: string): Doc[] => (Array.isArray(block[k]) ? (block[k] as unknown[]).filter(isObject) as Doc[] : [])
@@ -71,7 +71,7 @@ export function docsOfMap(block: Doc, sceneId: string, whole = false): BaseDocs 
   // 战役扩展挂接（map.noteLinks）里持有者属于这张图的行
   const sceneOf = layerSceneResolver(block)
   const noteRows = rowsInScene(readNoteLinks(block.noteLinks), sceneId, sceneOf)
-  const relRows = rowsInScene(readRelLinks(block.relLinks), sceneId, sceneOf)
+  const relRows = relRowsOn(readRelLinks(block.relLinks), sceneId, sceneOf)
   for (const r of noteRows) addHold(holds, r.note, r.page)
   const byId = new Map(list(block, 'journal').map((n) => [idOf(n), n]))
   const notes: Doc[] = []

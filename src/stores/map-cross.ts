@@ -2,7 +2,8 @@
 //   只读：列存档、读一次保存里的地图块，不走 loadSave（不写自动存档、不换当前数据）；
 //   写：一次写入（落点地图集 + 地图），整批失败原样退回；重复点击只产生一份；成功 6 秒提示条带 [撤销]（整批一步）。
 import type { ComputedRef } from 'vue'
-import { pickGroupsOf, readSourceMaps, checkCopy, withoutPersonLinks, type CopyCheck, type PickGroups, type SourceMaps, type SourceRead } from '../core/map/library/campaign-copy'
+import { pickGroupsOf, readSourceMaps, checkCopy, type CopyCheck, type PickGroups, type SourceMaps, type SourceRead } from '../core/map/library/campaign-copy'
+import { withoutPersonLinks } from '../core/map/library/person-links'
 import { readSave } from '../core/saves/helpers'
 import type { MapRef } from '../core/map/overlay'
 import { useAppStore } from './app'

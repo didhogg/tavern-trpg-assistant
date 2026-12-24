@@ -25,7 +25,7 @@ import { useMapFiles, type AlignPreview, type Guide } from './map-files'
 import { useMapCross } from './map-cross'
 import { libraryMapAccess } from './map-corpus-source'
 import { secretLinksIn, shownUrl } from '../core/map/sources/records'
-import { afterDelete, aliveIn, lostFeatures, putBackRows, withRows } from '../core/map/rel-edit'
+import { afterDelete, aliveIn, lostFeatures, putBackRows, relEnvOf, withRows } from '../core/map/rel-edit'
 import type { TargetRef } from '../core/map/refs'
 import { libraryFlagHas } from '../library/map-identity'
 import type { LibraryMapId } from '../core/map/content/import'
@@ -49,7 +49,7 @@ import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTO
 import { useToastStore, type ToastAction } from './toast'
 import { collectNotes, noteIndex } from '../core/map/feature-notes'
 import { useMapPlaces } from './map-places'
-import { relEnvOf, useMapRelations } from './map-relations'
+import { useMapRelations } from './map-relations'
 import { useMapNotes } from './map-notes'
 import { useMapLibraryStore } from './map-library'
 import { useMapTransfers } from './map-transfers'
@@ -1231,6 +1231,7 @@ export const useMapStore = defineStore('map', () => {
     const docs = picked.map((i) => i.docs)
     const need = collectOriginalHashes(docs, collectAssetHashes(docs))
     await transfers.storeImages(new Map([...pkg.images].filter(([hash]) => need.has(hash))), fresh ?? [])
+    await refreshLineage()
     return overlay.addCopies(picked, target, pkg.block)
   }
   /**
@@ -2087,9 +2088,9 @@ export const useMapStore = defineStore('map', () => {
     return lineage.value
   }
   watch(() => [campaign.workspace?.ownerKey, campaign.workspace?.currentSaveId, campaign.workspace?.campaignId] as const, () => { void refreshLineage() }, { immediate: true })
-  const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {}, lineage: () => lineage.value })
+  const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {}, lineage: () => lineage.value, freshLineage: refreshLineage })
   const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value, order: () => libraryOrder.value })
-  const shelfSave = useMapShelfSave({ raw: () => raw.value, shelfScenes: () => shelf.shelfView.value.scenes, shelfAtlasOf: shelf.shelfAtlasOf, shelfAtlases: () => shelf.shelfAtlases.value, shelfFolders: () => shelf.shelfView.value.folders.filter((f) => f.type === 'Scene'), shelfAddFolders: (f) => shelf.shelfAddFolders(f), shelfDropFolders: (ids) => shelf.shelfDropFolders(ids), shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), shelfRemoveAtlas: (id, moveTo) => shelf.shelfRemoveAtlas(id, moveTo) })
+  const shelfSave = useMapShelfSave({ raw: () => raw.value, lineage: refreshLineage, shelfScenes: () => shelf.shelfView.value.scenes, shelfAtlasOf: shelf.shelfAtlasOf, shelfAtlases: () => shelf.shelfAtlases.value, shelfFolders: () => shelf.shelfView.value.folders.filter((f) => f.type === 'Scene'), shelfAddFolders: (f) => shelf.shelfAddFolders(f), shelfDropFolders: (ids) => shelf.shelfDropFolders(ids), shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), shelfRemoveAtlas: (id, moveTo) => shelf.shelfRemoveAtlas(id, moveTo) })
   const missingApi = useMapMissing({ composition, space, stored: () => stored.value ?? {}, patchCount: overlay.patchCount })
   /** 缺少原版的图在树里排在哪（P8-3 B1，驾驶员 12-16）：本战役改过它的集 / 上级就放回去；atlas = undefined = 不知道原来在哪个集。 */
   /** 这张图的 [新版] 要不要显示：有新版、且没点过「不再提醒这一版」。 */
@@ -2125,7 +2126,7 @@ export const useMapStore = defineStore('map', () => {
     raw, readOnly, write, addCopies: overlay.addCopies, createAtlas: (name) => createAtlas(name),
     corpusState: async (set, prop, corpus) => (await corpusMaps(app.svc().backend.library.service, set, prop, corpus)).state,
   })
-  const relEnv = relEnvOf({ allLayers, scenes, index: noteApi.noteIndex })
+  const relEnv = relEnvOf(() => raw.value)
   const relApi = useMapRelations({ raw, readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit, env: relEnv, context: writeContext })
   const placeApi = useMapPlaces({ byId, featureAt: (k) => featureAt(k), pointOn, regionsOn, ensureSources })
   watch(ownerKey, () => placeApi.dropAreas())

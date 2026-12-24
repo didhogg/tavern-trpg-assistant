@@ -4,7 +4,7 @@
 //   新加的关联一律写这里；地点和地图自己的格子里那几条，写了说明或设了秘密也搬到这里。
 //   原生槽原样保留（Scene.journal / journalEntryPage、要素 properties.note、来源 edits 里的 note、relatedPlaces / links / libRefs），不在这里重复登记。
 //   纯函数：只读数组、交回新数组；读不懂的行原样跳过；自动提及 / 反链永不落盘。
-import { readHolder, readTarget, refKey, remapRef, sceneOfHolder, type HolderRef, type IdMaps, type TargetRef } from './refs'
+import { readHolder, readTarget, refKey, remapRef, sceneOfHolder, spotOf, type HolderRef, type IdMaps, type TargetRef } from './refs'
 
 type Row = Record<string, unknown>
 const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -111,6 +111,18 @@ export function rowsInScene<T extends { holder: HolderRef }>(rows: readonly T[],
   return rows.filter((l) => sceneOfHolder(l.holder, sceneOfLayer) === scene)
 }
 
+/**
+ * 跟着这张图走的关联：两头任一头在图上都算。记在图外那头的翻过来，让图上这头记着；
+ * 对方是资料的不翻（资料在哪个战役都是同一条），指着这张图某一层楼的也不翻（持有者记不下是哪一层）。
+ */
+export function relRowsOn(rows: readonly RelLink[], scene: string, sceneOfLayer: (layer: string) => string | null): RelLink[] {
+  return rows.flatMap((l): RelLink[] => {
+    if (sceneOfHolder(l.holder, sceneOfLayer) === scene) return [l]
+    if (l.type !== 'entity' || l.to.kind === 'ext' || sceneOfHolder(l.to, sceneOfLayer) !== scene) return []
+    return [l.holder.kind === 'entry' || spotOf(l.to) ? l : { ...l, holder: l.to as HolderRef, to: l.holder }]
+  })
+}
+
 /** 编号换新（放入 / 复制整张图时）：持有者的图、图层、笔记编号按对照换，没写的原样。页编号不变（页只在笔记里唯一）。 */
 export function remapNoteLinks(links: readonly NoteLink[], m: IdMaps): NoteLink[] {
   return links.map((l) => ({ ...l, holder: remapRef(l.holder, m), note: m.notes?.get(l.note) ?? l.note }))
@@ -133,11 +145,12 @@ export function mergeNoteLinks(base: readonly NoteLink[], add: readonly NoteLink
   }
   return out
 }
-/** 撞上同一条：说明、秘密原来没有的用新来的补，有的不动。 */
+const pairKey = (l: RelLink): string => (l.type === 'entity' ? JSON.stringify([refKey(l.holder), refKey(l.to)].sort()) : relKey(l))
+/** 撞上同一条（两头反过来的也是同一条）：说明、秘密原来没有的用新来的补，有的不动。 */
 export function mergeRelLinks(base: readonly RelLink[], add: readonly RelLink[]): RelLink[] {
-  const out = [...base], at = new Map(base.map((l, i) => [relKey(l), i]))
+  const out = [...base], at = new Map(base.map((l, i) => [pairKey(l), i]))
   for (const l of add) {
-    const k = relKey(l), i = at.get(k)
+    const k = pairKey(l), i = at.get(k)
     if (i === undefined) { at.set(k, out.length); out.push(l); continue }
     const was = out[i]!
     if ((!was.say && l.say) || (!was.secret && l.secret)) out[i] = { ...was, ...(was.say ? {} : l.say ? { say: l.say } : {}), ...(l.secret ? { secret: true as const } : {}) }

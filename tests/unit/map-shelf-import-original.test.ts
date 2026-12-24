@@ -33,7 +33,7 @@ describe('存到地图库：按原来的地图集', () => {
     const app = useAppStore()
     app.setServices({ db, mapLibrary: new MapLibrary(db), now: () => 1 } as never)
     const atlases: Array<{ _id: string; name: string }> = existing.map((name) => ({ _id: docId(), name }))
-    const api = useMapShelfSave({
+    const api = useMapShelfSave({ lineage: async () => null,
       raw: () => ({}), shelfScenes: () => [], shelfAtlasOf: () => null, shelfFolders: () => [], shelfAddFolders: async () => undefined, shelfDropFolders: async () => undefined, shelfAtlases: () => atlases as never,
       shelfCreateAtlas: async (name) => { const _id = docId(); atlases.push({ _id, name }); return _id },
       shelfRemoveAtlas: async (id) => { atlases.splice(atlases.findIndex((a) => a._id === id), 1) },

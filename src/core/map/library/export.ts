@@ -9,6 +9,7 @@ import { snapshotHash } from '../../snapshot-hash'
 import { docsOfMap, docsOfMaps } from './docs'
 import { readNoteLinks } from '../note-links'
 import { externalize, readFrom, stampFrom, type ExtKind, type From, type Lineage } from '../lineage'
+import { leaving } from './person-links'
 import { installDocs, list } from './transfer'
 import type { MapBundle } from './service'
 import type { MapVersionRecord, MapObjectRecord, MapBaseRecord } from './records'
@@ -78,6 +79,7 @@ export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup
   for (const p of picks) {
     let docs = all.get(p.id)
     if (!docs) throw Error('找不到地图 ' + p.id)
+    if (lineage !== undefined) docs = leaving(docs, lineage)
     if (!p.notes) docs = withoutNotes(docs)
     docs = { ...docs, scene: withParent(docs.scene, ancestor(docs.scene)) }
     block = installDocs(block, docs)

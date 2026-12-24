@@ -40,6 +40,7 @@ const pairOf = (a: HolderRef, to: RelTo): string => JSON.stringify([refKey(a), r
 
 // ───── relatedPlaces 里的写法（图层/要素、scene:地图、ext:…） ─────
 const placeRef = (k: string): TargetRef | null => { const i = k.indexOf('/'); return k.startsWith('scene:') ? { kind: 'scene', scene: k.slice(6) } : k.startsWith('ext:') ? { kind: 'ext', ext: k } : i > 0 ? { kind: 'feature', layer: k.slice(0, i), feature: k.slice(i + 1) } : null }
+const wordOf = (t: TargetRef): string => (t.kind === 'scene' ? `scene:${t.scene}` : t.kind === 'feature' ? `${t.layer}/${t.feature}` : t.kind === 'ext' ? t.ext : '')
 const isNative = (h: TargetRef): boolean => h.kind === 'feature' || h.kind === 'scene'
 type Field = 'relatedPlaces' | 'links' | 'images'
 /** 原生格子里的一件 → 搬到 relLinks 时的那一行（多出来的格子原样带着）。 */
@@ -77,6 +78,37 @@ export function relsIn(map: Row, env: RelEnv, h: HolderRef): Rel[] {
     if (rel.secret) was.secret = true
   }
   return [...out.values()]
+}
+
+// ───── 地点、地图自己的格子：从存档原样读 ─────
+//   不看画布上打开了哪些图层：没打开过的地图、限知下设成秘密的地点也要算，看不看得见由 linksOf 的 visible 管。
+interface NativeRow { holder: HolderRef; scene: string; props: Row }
+interface Native { rows: NativeRow[]; byKey: Map<string, NativeRow>; back: Map<string, HolderRef[]> }
+const wordsOf = (v: unknown): string[] => list(v).filter((k): k is string => typeof k === 'string' && !!k)
+const OWN = ['relatedPlaces', 'links', 'images', 'libRefs'] as const
+const filled = (p: unknown): p is Row => isObject(p) && OWN.some((k) => list(p[k]).length > 0)
+function readNative(map: Row): Native {
+  const rows: NativeRow[] = []
+  for (const s of list(map.scenes)) if (isObject(s) && isObject(s.flags) && filled(s.flags[MAP_FLAG])) rows.push({ holder: { kind: 'scene', scene: String(s._id) }, scene: String(s._id), props: s.flags[MAP_FLAG] as Row })
+  for (const l of list(map.layers)) if (isObject(l) && isObject(l.data)) for (const f of list(l.data.features)) if (isObject(f) && filled(f.properties)) rows.push({ holder: { kind: 'feature', layer: String(l.id), feature: String(f.id) }, scene: String(l.scene), props: f.properties })
+  // 来源里的对象：用户加的都记在这份来源的修改里；同一份来源放在几张图上，每张图上的都算
+  for (const s of list(map.sources)) if (isObject(s) && isObject(s.edits)) for (const [k, e] of Object.entries(s.edits)) {
+    const at = isObject(e) && !e[DELETED] && filled(e.properties) ? parseEditKey(k) : null
+    if (at) for (const u of list(s.uses)) if (isObject(u) && u.as === 'data' && typeof u.scene === 'string') rows.push({ holder: { kind: 'feature', layer: sourceLayerId(String(s.id), useKeyOf(u as never), at.item), feature: at.id }, scene: u.scene, props: (e as Row).properties as Row })
+  }
+  const byKey = new Map(rows.map((r) => [refKey(r.holder), r])), back = new Map<string, HolderRef[]>()
+  for (const r of rows) for (const w of new Set(wordsOf(r.props.relatedPlaces))) { const l = back.get(w); if (l) l.push(r.holder); else back.set(w, [r.holder]) }
+  return { rows, byKey, back }
+}
+let last: { scenes: unknown; layers: unknown; sources: unknown; made: Native } | null = null
+/** scenes、layers、sources 三个都还是上次那个对象就不重翻。 */
+function nativeOf(map: Row): Native {
+  if (!last || last.scenes !== map.scenes || last.layers !== map.layers || last.sources !== map.sources) last = { scenes: map.scenes, layers: map.layers, sources: map.sources, made: readNative(map) }
+  return last.made
+}
+export function relEnvOf(map: () => unknown): RelEnv {
+  const now = (): Native => { const m = map(); return nativeOf(isObject(m) ? m : {}) }
+  return { props: (h) => now().byKey.get(refKey(h))?.props ?? null, from: (t) => now().back.get(wordOf(t)) ?? [] }
 }
 
 // ───── 改 ─────
@@ -230,18 +262,7 @@ export function flipGone(rows: unknown, gone: (r: TargetRef) => boolean, alive: 
 }
 
 /** 一张图上每样东西自己的格子里手动关联着谁（删图时翻过来用）：图自己、手画的、来源里改过的。 */
-export function placesOnScene(map: Row, scene: string): Array<{ holder: HolderRef; keys: string[] }> {
-  const out: Array<{ holder: HolderRef; keys: string[] }> = []
-  const add = (holder: HolderRef, v: unknown): void => { const keys = list(v).filter((k): k is string => typeof k === 'string'); if (keys.length) out.push({ holder, keys }) }
-  const flags = sceneOf(map, scene)?.flags, own = isObject(flags) ? flags[MAP_FLAG] : null
-  if (isObject(own)) add({ kind: 'scene', scene }, own.relatedPlaces)
-  for (const l of list(map.layers)) if (isObject(l) && l.scene === scene && isObject(l.data)) for (const f of list(l.data.features)) if (isObject(f) && isObject(f.properties)) add({ kind: 'feature', layer: String(l.id), feature: String(f.id) }, f.properties.relatedPlaces)
-  for (const s of list(map.sources)) if (isObject(s)) for (const u of list(s.uses)) if (isObject(u) && u.as === 'data' && u.scene === scene) for (const [k, e] of Object.entries(isObject(s.edits) ? s.edits : {})) {
-    const at = parseEditKey(k)
-    if (at && isObject(e) && !e[DELETED] && isObject(e.properties)) add({ kind: 'feature', layer: sourceLayerId(String(s.id), useKeyOf(u as never), at.item), feature: at.id }, e.properties.relatedPlaces)
-  }
-  return out
-}
+export const placesOnScene = (map: Row, scene: string): Array<{ holder: HolderRef; keys: string[] }> => nativeOf(map).rows.filter((r) => r.scene === scene).flatMap((r) => { const keys = wordsOf(r.props.relatedPlaces); return keys.length ? [{ holder: r.holder, keys }] : [] })
 /** relLinks 换成 rows（没有这一格 = undefined）。 */
 export const withRows = (map: Row, rows: unknown): Row => (rows === map.relLinks ? map : putRows(map, rows))
 
