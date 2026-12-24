@@ -8,7 +8,7 @@ import { entriesText } from '../../../core/map/journal'
 import { visibleEntries } from '../../../core/map/note-visibility'
 import { useAppStore } from '../../../stores/app'
 import { useLibViewStore } from '../../../stores/libview'
-import { useRosterStore } from '../../../stores/roster'
+import { CATEGORIES, useRosterStore } from '../../../stores/roster'
 import type { SystemNotesSpec } from '../../../rules/system-modules'
 import EmbeddedEntity from '../../libview/EmbeddedEntity.vue'
 import { useCategoryNames } from '../../libview/useCategoryNames'
@@ -60,7 +60,7 @@ const where = computed(() => (feature.value ? `${scene.value?.name ?? ''} › ${
 
 const gone = computed(() => (isEntry.value ? entry.value === 'gone' : !view.value || view.value.state === 'gone'))
 const name = computed(() => String(props.data.displayName ?? (got.value ? got.value.item.name : view.value?.state === 'ok' ? view.value.name : null) ?? props.data.name ?? '没有名字'))
-const side = computed(() => (isEntry.value ? [got.value ? catName(got.value.ref.prop) : '', String(props.data.source ?? '')] : [view.value?.label ?? '', where.value]).filter(Boolean).join(' · '))
+const side = computed(() => (isEntry.value ? [got.value ? catName(got.value.ref.prop) : '', String(props.data.source ?? '')] : [view.value?.label ?? '', full.value && person.value ? CATEGORIES.find((c) => c.id === person.value!.category)?.label ?? '' : '', where.value]).filter(Boolean).join(' · '))
 const rows = computed(() => {
   if (got.value) return cardRows(got.value.item, props.spec?.cardFields[got.value.ref.prop])
   const p = person.value

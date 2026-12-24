@@ -12,7 +12,7 @@ import { markRaw as raw } from 'vue'
 import UrlPage from './UrlPage.vue'
 
 export function pickAsset(use: 'reference' | 'attachment', onPick: (p: Picked) => void): void {
-  useModalStore().open({ key: 'asset-picker', title: use === 'reference' ? '选择图片' : '选择文件', component: markRaw(AssetPickerPage), variant: 'dialog', width: 840, height: 600, props: { use, failPrefix: use === 'reference' ? '图片没用上' : '附件没用上', onPick } })
+  useModalStore().open({ key: 'asset-picker', title: use === 'reference' ? '选择图片' : '选择文件', component: markRaw(AssetPickerPage), variant: 'dialog', width: 840, height: 600, props: { use, failPrefix: use === 'reference' ? '图片没用上' : '文件没用上', onPick } })
 }
 /** 选好的素材 → 笔记里存的地址：本机文件优先（离线副本），其次网址。 */
 export const srcOf = (p: Picked): string => p.copy ?? p.src
