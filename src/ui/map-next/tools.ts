@@ -613,6 +613,12 @@ export const useMapTools = defineStore('map-tools', () => {
   function onKey(e: KeyboardEvent): boolean {
     if (e.defaultPrevented || modal.isOpen || typing(e)) return false
     const k = e.key
+    // 正在挑东西：图上原来选中的还在，键盘不能再管它（Delete 会把给它挑的那个删掉）。只认 Esc：先关叠选卡，再取消挑
+    if (pick.onMap) {
+      if (k !== 'Escape' || e.isComposing || e.keyCode === 229) return false
+      if (map.overlapCard) map.closeOverlap(); else pick.cancel()
+      return true
+    }
     const mod = e.ctrlKey || e.metaKey
     // 选了一批（≥2）：Esc 先取消选择，Delete / Backspace 一次删掉所选（一步撤销、6 秒提示条）
     if (map.multi.length >= 2 && !mod && !e.altKey && (k === 'Escape' || k === 'Delete' || k === 'Backspace')) {

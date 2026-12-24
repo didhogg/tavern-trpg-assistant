@@ -36,7 +36,7 @@ button.rl-say:hover { background: var(--bg-sunk); }
 .tv.is-touch .rl-edit { font-size: 16px; }
 /* 正在读：超过 0.3 秒才出 */
 .rl-wait { animation: rl-late 0s linear 0.3s both; }
-@keyframes rl-late { from { visibility: hidden; } to { visibility: visible; } }
+@keyframes rl-late { from { opacity: 0; } to { opacity: 1; } }
 .rl-by, .rl-to, .rl-note, .rl-quote { border: 0; padding: 0; background: transparent; font: inherit; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
 .rl-by { display: inline-flex; align-items: center; gap: 2px; margin-top: 1px; font-size: var(--fs-xs); color: var(--text2); }
 .rl-to, .rl-note { color: var(--primary-text); text-decoration: underline; text-underline-offset: 3px; }
