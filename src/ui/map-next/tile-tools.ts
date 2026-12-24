@@ -11,6 +11,7 @@ import { bandElevation, bandOf, copyTileDoc, foregroundElevation, geomPatch, new
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
+import { tileLabel } from './feature-model'
 import { useMapTools } from './tools'
 
 export type SizeMode = 'orig' | 'custom'
@@ -35,15 +36,8 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   /** 透明度滑块拖动中的预览（只改画面不写入；松手才写）。 */
   const alphaPreview = ref<{ id: string; alpha: number } | null>(null)
 
-  /** 图块给人看的名字：官方图块写了名字用名字；否则用贴图文件名；文件名是存库后的哈希就写「图库里的图」（不把一长串哈希摆给人看）。 */
-  function labelOf(t: { id: string; src: string }): string {
-    const raw = map.tileOf(t.id), n = typeof raw?.name === 'string' ? raw.name.trim() : ''
-    if (n) return n
-    if (/^(data|blob):/.test(t.src)) return '内嵌的图片'
-    const f = t.src.split('/').pop() ?? ''
-    // 存库后的文件名是哈希：先按来源原件表里的原文件名起名（按文件内容对），对不上才写通用名
-    return !f ? '没有贴图' : /^[0-9a-f]{32,}(\.\w+)?$/i.test(f) ? map.assetNameOf(t.src) ?? '图库里的图' : f
-  }
+  /** 图块给人看的名字（和左栏、【关联】同一个说法，feature-model.ts tileLabel）。 */
+  function labelOf(t: { id: string; src: string }): string { const n = map.tileOf(t.id)?.name; return tileLabel({ src: t.src, ...(typeof n === 'string' && n.trim() ? { name: n.trim() } : {}) }, map.assetNameOf) }
   const placing = computed(() => tools.active === 'draw' && tools.dMode === 'tile')
   const selTile = computed<SceneTile | null>(() => { const s = map.selected; return s && s.kind === 'tile' ? map.sceneTiles.find((t) => t.id === s.id) ?? null : null })
   const adjusting = computed(() => tools.active === 'draw' && tools.dMode === 'select' && !!selTile.value && !map.readOnly)

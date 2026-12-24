@@ -65,12 +65,12 @@ const displayOpen = ref(false)
 const hidden = computed(() => map.hiddenKeys)
 /** 收起着的作者分组（分组默认展开）。 */
 const closedGroups = reactive(new Set<string>())
-/** 场景物件里的图块（官方 Tile）：按贴图文件名列，同名加「#2」；整类显隐记在本机勾选里。 */
+/** 场景物件里的图块（官方 Tile）：写了名字用名字，没写用贴图文件名，同名加「#2」；整类显隐记在本机勾选里。 */
 const tilesKey = computed(() => `tiles:${map.current?._id ?? ''}`)
 const tilesCtx = computed(() => {
   const list = map.sceneTiles
   if (!list.length) return undefined
-  const rows = tileRows(list)
+  const rows = tileRows(list, map.assetNameOf)
   return { hiddenKey: tilesKey.value, rows, missing: map.sceneMissing.srcs.length }
 })
 /** 场景物件里的笔记图钉：整类展开 / 收起记在本机；点一行 = 选中并居中。 */

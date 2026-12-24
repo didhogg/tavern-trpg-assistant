@@ -46,7 +46,7 @@ export function usePickOnMap() {
   }
   const sceneName = (id: string): string => map.scenes.find((s) => s._id === id)?.name ?? '地图'
   const feature = (key: string): void => flip(featureHolder(key), map.featureLabel(key) || '未命名')
-  const tile = (id: string): void => flip(embedded('tiles', id), tileRows(map.sceneTiles).find((t) => t.id === id)?.name ?? '图块')
+  const tile = (id: string): void => flip(embedded('tiles', id), tileRows(map.sceneTiles, map.assetNameOf).find((t) => t.id === id)?.name ?? '图块')
   const pin = (id: string): void => flip(embedded('notes', id), (map.current ? map.pinsOf(map.current._id).find((p) => p.id === id)?.name : '') || '笔记图钉')
   const scene = (id: string): void => flip({ kind: 'scene', scene: id }, sceneName(id))
   const level = (id: string, lv: string, name: string): void => flip({ kind: 'scene', scene: id, level: lv }, `${sceneName(id)} › ${name}`)

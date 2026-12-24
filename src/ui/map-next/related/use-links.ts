@@ -59,7 +59,7 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     for (const s of map.scenes) {
       const raw = s as unknown as Record<string, unknown>, put = (field: string, id: string, name: string, levels: unknown): void => void out.set(`${s._id}|${field}|${id}`, { name, levels: Array.isArray(levels) ? levels.map(String) : [] })
       const tiles = sceneTilesOf(s as never).filter((t) => t.kind === 'tile' && (ui.full.value || !t.hidden))
-      const named = tileRows(tiles)
+      const named = tileRows(tiles, map.assetNameOf)
       tiles.forEach((t, i) => put('tiles', t.id, named[i]!.name, t.levels))
       const docs = new Map((Array.isArray(raw.notes) ? raw.notes as Array<Record<string, unknown>> : []).map((n) => [String(n._id), n]))
       for (const p of map.pinsOf(s._id)) put('notes', p.id, p.name, docs.get(p.id)?.levels)

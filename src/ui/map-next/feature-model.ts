@@ -73,10 +73,17 @@ export interface TilesCtx { hiddenKey: string; rows: ReadonlyArray<{ id: string;
 /** 场景物件里的笔记图钉（官方 Scene.notes 里插件放的那一类）：每张图一类「笔记图钉」，不是图层；名字 = 指向的页名（可改）。限知看不到的调用方已筛掉。 */
 export interface PinsCtx { hiddenKey: string; rows: ReadonlyArray<{ id: string; name: string; gone: boolean }> }
 export interface FlatCtx { q: string; open: ReadonlySet<string>; hidden: ReadonlySet<string>; colors: ReadonlyMap<string, string>; base: MapBase; /** 收起着的分组（分组默认展开；键 = 'grp:' + 路径）。 */ closedGroups?: ReadonlySet<string>; /** 搜索时用户自己开过、收过的（清空就不算了）。 */ found?: ReadonlyMap<string, boolean>; tiles?: TilesCtx; pins?: PinsCtx }
-/** 图块行叫什么：贴图的文件名，同名的后面加 #2、#3。 */
-export function tileRows(list: ReadonlyArray<{ id: string; src: string }>): Array<{ id: string; name: string }> {
+/** 图块行叫什么（tileLabel），同名的后面加 #2、#3。 */
+export function tileRows(list: ReadonlyArray<{ id: string; src: string; name?: string }>, assetName: (src: string) => string | null): Array<{ id: string; name: string }> {
   const seen = new Map<string, number>()
-  return list.map((t) => { const base = (t.src.split('/').pop() ?? '').trim() || '没有贴图', n = (seen.get(base) ?? 0) + 1; seen.set(base, n); return { id: t.id, name: n > 1 ? `${base} #${n}` : base } })
+  return list.map((t) => { const base = tileLabel(t, assetName), n = (seen.get(base) ?? 0) + 1; seen.set(base, n); return { id: t.id, name: n > 1 ? `${base} #${n}` : base } })
+}
+/** 图块给人看的名字，全插件只有这一处：写了名字用名字；否则用贴图文件名。存进图库的文件名是一长串编号，先查它原来叫什么（assetName），查不到写通用名。 */
+export function tileLabel(t: { src: string; name?: string }, assetName: (src: string) => string | null): string {
+  if (t.name) return t.name
+  if (/^(data|blob):/.test(t.src)) return '内嵌的图片'
+  const f = (t.src.split('/').pop() ?? '').trim()
+  return !f ? '没有贴图' : /^[0-9a-f]{32,}(\.\w+)?$/i.test(f) ? assetName(t.src) ?? '图库里的图' : f
 }
 export const SCENE_GROUP = '场景物件', DATA_GROUP = '数据图层'
 export const groupKeyOf = (path: readonly string[]): string => `grp:${path.join('\u0000')}`

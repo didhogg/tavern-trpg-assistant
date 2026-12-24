@@ -67,6 +67,8 @@ export interface SceneTile {
   /** 旋转中心（锚点）在场景像素里的位置。 */
   px: number; py: number
   rotation: number; alpha: number; hidden: boolean; src: string
+  /** 图块自己写的名字；没写 = 没有这一格。 */
+  name?: string
   /** 贴图在外框里怎么摆：fill 拉伸、contain / cover 等比、width / height 按一边等比。 */
   fit: 'fill' | 'contain' | 'cover' | 'width' | 'height'
   mirrorX: boolean; mirrorY: boolean
@@ -96,7 +98,7 @@ export function sceneTilesOf(scene: SceneData & { levels?: unknown; padding?: un
       id: typeof t._id === 'string' ? t._id : `#${i}`,
       x: px - ax * width, y: py - ay * height, width, height, px, py,
       rotation: num(t.rotation), alpha: Math.min(1, Math.max(0, num(t.alpha, 1))), hidden: t.hidden === true,
-      src: typeof tex.src === 'string' ? tex.src : '',
+      src: typeof tex.src === 'string' ? tex.src : '', ...(typeof t.name === 'string' && t.name.trim() ? { name: t.name.trim() } : {}),
       fit: FITS.has(String(tex.fit)) ? tex.fit as SceneTile['fit'] : 'fill',
       mirrorX: sx < 0, mirrorY: sy < 0, kind: 'tile',
       order: [num(t.elevation), num(t.sort, i)],
