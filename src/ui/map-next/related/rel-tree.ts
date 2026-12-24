@@ -21,6 +21,8 @@ export interface RelNode {
   state?: 'pending' | 'failed' | 'book'
   /** 对方不在了：写为什么。 */
   gone?: string
+  /** 对方不在这个战役（不是删了）：能换成别的。 */
+  away?: true
   /** 右边写下面有几个。 */
   counted?: true
   /** 类别行：按哪几列排（资料才有）。 */
@@ -62,3 +64,9 @@ export const byAdded = (a: LinkItem, b: LinkItem): number => (a.added?.at ?? Inf
 export const byName = (a: { name: string }, b: { name: string }): number => a.name.localeCompare(b.name, 'zh')
 /** 最后一组：已经不在了的。 */
 export const goneGroup = (block: string, kids: RelNode[]): RelNode[] => (kids.length ? [{ key: `${block}:gone`, name: '已经不在了', kids, counted: true }] : [])
+/** “不在这个战役”那一组，排在“已经不在了”前面。 */
+export function withAway(block: string, nodes: RelNode[], away: RelNode[]): RelNode[] {
+  if (!away.length) return nodes
+  const at = nodes.findIndex((x) => x.key === `${block}:gone`), i = at < 0 ? nodes.length : at
+  return [...nodes.slice(0, i), { key: `${block}:away`, name: '不在这个战役', kids: away, counted: true }, ...nodes.slice(i)]
+}

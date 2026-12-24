@@ -64,7 +64,8 @@ import { useMapShelf } from './map-shelf'
 import { useMapExport } from './map-export'
 import { readLineage } from '../core/saves/lineage-read'
 import { readSave } from '../core/saves/helpers'
-import type { Lineage } from '../core/map/lineage'
+import { extWhy, localIndex, type Lineage } from '../core/map/lineage'
+import { peopleNames } from '../core/map/lineage-names'
 import { MAP_LIBRARY_KEY } from '../core/map/library/service'
 import { composeMap, detachRefs, patchesOf, refsOf, splitMap } from '../core/map/overlay'
 import { deleteUnreferencedBlobs } from '../core/files/blob-refs'
@@ -2089,9 +2090,12 @@ export const useMapStore = defineStore('map', () => {
     return lineage.value
   }
   watch(() => [campaign.workspace?.ownerKey, campaign.workspace?.currentSaveId, campaign.workspace?.campaignId] as const, () => { void refreshLineage() }, { immediate: true })
-  const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {}, lineage: () => lineage.value, freshLineage: refreshLineage })
+  const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {}, lineage: () => lineage.value, freshLineage: refreshLineage, names: () => peopleNames(campaign.workspace?.data?.kernel) })
+  /** 断链为什么连不上（关联、正文、提示条同一句）。 */
+  const findExt = computed(() => localIndex((isObject(raw.value) ? raw.value : {}) as Record<string, unknown>, lineage.value, peopleNames(campaign.workspace?.data?.kernel)))
+  const whyAway = (ext: string): string => extWhy(ext, findExt.value, lineage.value)
   const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value, order: () => libraryOrder.value })
-  const shelfSave = useMapShelfSave({ raw: () => raw.value, lineage: refreshLineage, shelfScenes: () => shelf.shelfView.value.scenes, shelfAtlasOf: shelf.shelfAtlasOf, shelfAtlases: () => shelf.shelfAtlases.value, shelfFolders: () => shelf.shelfView.value.folders.filter((f) => f.type === 'Scene'), shelfAddFolders: (f) => shelf.shelfAddFolders(f), shelfDropFolders: (ids) => shelf.shelfDropFolders(ids), shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), shelfRemoveAtlas: (id, moveTo) => shelf.shelfRemoveAtlas(id, moveTo) })
+  const shelfSave = useMapShelfSave({ raw: () => raw.value, lineage: refreshLineage, kernel: () => campaign.workspace?.data?.kernel, shelfScenes: () => shelf.shelfView.value.scenes, shelfAtlasOf: shelf.shelfAtlasOf, shelfAtlases: () => shelf.shelfAtlases.value, shelfFolders: () => shelf.shelfView.value.folders.filter((f) => f.type === 'Scene'), shelfAddFolders: (f) => shelf.shelfAddFolders(f), shelfDropFolders: (ids) => shelf.shelfDropFolders(ids), shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), shelfRemoveAtlas: (id, moveTo) => shelf.shelfRemoveAtlas(id, moveTo) })
   const missingApi = useMapMissing({ composition, space, stored: () => stored.value ?? {}, patchCount: overlay.patchCount })
   /** 缺少原版的图在树里排在哪（P8-3 B1，驾驶员 12-16）：本战役改过它的集 / 上级就放回去；atlas = undefined = 不知道原来在哪个集。 */
   /** 这张图的 [新版] 要不要显示：有新版、且没点过「不再提醒这一版」。 */
@@ -2124,7 +2128,7 @@ export const useMapStore = defineStore('map', () => {
     rekeyLocal, assetBytes: (asset) => app.svc().assets.bytes(asset),
   })
   const crossApi = useMapCross({
-    raw, readOnly, write, addCopies: overlay.addCopies, createAtlas: (name) => createAtlas(name),
+    raw, readOnly, write, addCopies: overlay.addCopies, awaySaid: overlay.awaySaid, createAtlas: (name) => createAtlas(name),
     corpusState: async (set, prop, corpus) => (await corpusMaps(app.svc().backend.library.service, set, prop, corpus)).state,
   })
   const relEnv = relEnvOf(() => raw.value)
@@ -2241,7 +2245,7 @@ export const useMapStore = defineStore('map', () => {
   return {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
-    ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)) }), space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
+    ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
     grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,

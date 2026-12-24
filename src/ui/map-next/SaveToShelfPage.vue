@@ -30,6 +30,8 @@ const items = shallowRef<SaveItem[]>([])
 const rows = ref<SaveRow[]>([])
 const withFeatures = ref(true)
 const withNotes = ref(true)
+/** 连着人物、物品的有几处；从别处存进来的（不是本战役的图）不数。 */
+const people = computed(() => (props.source ? 0 : map.peopleOn(props.scenes.map((id) => ({ id, notes: withNotes.value })))))
 const atlasChoice = ref<string>(props.originals ? ORIGINAL : NEW)
 const newAtlasName = ref(props.atlasName ?? '')
 const nameOf = (id: string): string => (props.source ? String(props.source(id)?.scene.name ?? '') : map.scenes.find((s) => s._id === id)?.name ?? '')
@@ -123,6 +125,7 @@ async function go(): Promise<void> {
         <Checkbox v-model="withNotes" data-testid="map-save-inc-notes">地图笔记</Checkbox>
       </div>
       <p class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />队伍位置、棋子状态、跑团记录、当前视野不会存入地图库。</p>
+      <p v-if="people" class="trpg-field__hint mn-form__hint" data-testid="map-save-people"><Icon name="info" :size="14" />{{ people }} 处连着人物、物品：放进别的战役会连不上，带回来自动接上。</p>
     </div>
     <p v-if="loading" class="mn-save__loading lib-skel" data-testid="map-save-loading">正在检查地图库里有没有可更新的地图…</p>
     <template v-else>

@@ -86,7 +86,7 @@ async function go(): Promise<void> {
     const placed = await map.addFromLibrary(items, { atlas, parent: parentOk.value && parentChoice.value !== TOP ? parentChoice.value : null })
     const first = placed[0]?.map
     modal.close(true)
-    toast.push('success', `已放入 ${placed.length} 张地图（本战役独立的一份，修改不影响地图库）`, first ? { actions: [{ label: '去看地图', run: () => { ui.go('map'); void map.open(first) } }], ms: 6000 } : undefined)
+    toast.push('success', `已放入 ${placed.length} 张地图（本战役独立的一份，修改不影响地图库）${map.awaySaid(placed)}`, first ? { actions: [{ label: '去看地图', run: () => { ui.go('map'); void map.open(first) } }], ms: 6000 } : undefined)
     if (first) void map.open(first)
   } catch (e) {
     if (created) await map.removeAtlas(created, null).catch((u: unknown) => console.warn('[trpg-assistant] 撤销刚建的地图集没成功', u))

@@ -11,8 +11,8 @@ import { docsOfMaps, trimDocs, type PushInclude } from '../core/map/library/docs
 import { uniqueName } from '../core/map/library/place'
 import { buildSave, planGroups, planSave, sourceKeyOf, type SaveEntry, type SaveItem, type SaveRow, type ShelfEntry } from '../core/map/library/save'
 import { buildSavesToShelf, mapsOfSaves, type SaveMaps } from '../core/map/library/save-saves'
-import { forShelf } from '../core/map/library/person-links'
-import type { Lineage } from '../core/map/lineage'
+import { peopleOut, type Lineage } from '../core/map/lineage'
+import { peopleNames } from '../core/map/lineage-names'
 import { readSave } from '../core/saves/helpers'
 import { readLineage } from '../core/saves/lineage-read'
 import { checkLocation } from '../core/map/sources/records'
@@ -21,8 +21,10 @@ import type { SourceLocation } from '../core/map/sources/types'
 export interface ShelfSaveDeps {
   /** 本战役地图块（合成后）。 */
   raw: () => unknown
-  /** 本战役现在的存档线（盖来源章用）；读不出 = null。 */
+  /** 本战役现在的存档线（人物、物品换成断链用）；读不出 = null。 */
   lineage: () => Promise<Lineage | null>
+  /** 本战役的人物数据：断链里要写名字。 */
+  kernel?: () => unknown
   /** 书架整理后的全部图（map-shelf 的 shelfView）。 */
   shelfScenes: () => SceneData[]
   /** 书架上这张图在哪个地图集（在子文件夹里的也算到最顶层）。 */
@@ -79,11 +81,11 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
   async function plan(sceneIds: readonly string[], atlas: string | null, include: PushInclude = ALL_INCLUDE, source?: (id: string) => BaseDocs | null): Promise<{ items: SaveItem[]; rows: SaveRow[] }> {
     await loadShelf()
     const here = source ? null : await deps.lineage()
-    const own = source ? null : docsOfMaps(rawBlock(), sceneIds)
+    const own = source ? null : docsOfMaps(rawBlock(), sceneIds), names = peopleNames(deps.kernel?.())
     const items = sceneIds.map((id) => {
       const d = own ? own.get(id) : source!(id)
       if (!d) throw new TrpgError('E_NOT_FOUND', `找不到地图：${id}`)
-      return { scene: id, docs: trimDocs(source ? d : forShelf(d, here), include) }
+      return { scene: id, docs: trimDocs(source ? d : peopleOut(d, here, names), include) }
     })
     return { items, rows: planSave(items, shelfEntries(), atlas) }
   }
@@ -157,9 +159,9 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
   /** M5：这些存档（彻底删除前）的地图各存成新地图，每个存档一个以存档名命名的书架地图集（同名沿用）；整批原子，任一失败整批不写。 */
   async function saveSavesBeforePurge(saves: ReadonlyArray<{ id: string; name: string; snapshot: unknown }>): Promise<SaveEntry[]> {
     await lib.ensure(saves.flatMap((s) => (isObject(s.snapshot) ? refsOf(s.snapshot.map).map((r) => r.version) : [])))
-    // 每份存档按自己那条存档线盖章
+    // 每份存档的人物、物品按自己那条存档线、那时候的名字换成断链
     const all = (await app.svc().db.saves.toArray()).map(readSave)
-    const groups: SaveMaps[] = mapsOfSaves(saves, lib.lookup).map((g) => { const here = readLineage(all, { currentSaveId: g.id }); return { ...g, items: g.items.map((i) => ({ ...i, docs: forShelf(i.docs, here) })) } })
+    const groups: SaveMaps[] = mapsOfSaves(saves, lib.lookup).map((g) => { const here = readLineage(all, { currentSaveId: g.id }), snap = saves.find((s) => s.id === g.id)?.snapshot, names = peopleNames(isObject(snap) ? snap.kernel : null); return { ...g, items: g.items.map((i) => ({ ...i, docs: peopleOut(i.docs, here, names) })) } })
     if (!groups.length) return []
     await loadShelf()
     const atlasIds = new Map<string, string>()

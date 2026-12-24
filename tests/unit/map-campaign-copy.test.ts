@@ -1,7 +1,6 @@
 // 从其他战役复制地图（P8-4 4C）：能选哪些存档、只读取出地图、检查结果、复制出来互不串改。
 import { describe, expect, it } from 'vitest'
 import { checkCopy, hasAnyPick, pickGroupsOf, readSourceMaps, type SourceMaps } from '../../src/core/map/library/campaign-copy'
-import { withoutPersonLinks } from '../../src/core/map/library/person-links'
 import { instantiateDocs } from '../../src/core/map/library/docs'
 import type { SaveSlot } from '../../src/schemas/campaign'
 
@@ -81,24 +80,6 @@ describe('从其他战役复制：检查结果', () => {
     const c = checkCopy(src(), ['S1', 'S2'], env([hashA], 'coc7'))
     expect(c.missingFiles).toEqual([{ scene: 'S1', name: '十镇全图', count: 1 }])
     expect(c.otherRule).toBe('dnd5e')
-  })
-})
-
-describe('从其他战役复制：人物链接', () => {
-  it('笔记里指向那边人物的链接只留名字，不再带编号', () => {
-    const r = readSourceMaps(slot('s', { map: mapBlock() }), 'x'); if (r.state !== 'ok') throw new Error('x')
-    const out = withoutPersonLinks(r.source.items[0]!.docs)
-    expect(JSON.stringify(out.notes)).toContain('邦妮')
-    expect(JSON.stringify(out.notes)).not.toContain('trpg:person')
-    expect(JSON.stringify(r.source.items[0]!.docs.notes)).toContain('trpg:person/p1')
-  })
-})
-
-describe('从其他战役复制：手动关联', () => {
-  it('说明、秘密跟着走；指着那边人物、物品的不带，免得连到这边同编号的人', () => {
-    const f1 = { kind: 'feature', layer: 'draw', feature: 'f1' }, keep = [{ holder: f1, type: 'entity', to: { kind: 'entry', set: 'cn', prop: 'item', hash: 'x_dmg' }, say: '柜台下', secret: true }, { holder: f1, type: 'url', url: 'https://a.b', say: '来历' }]
-    const r = readSourceMaps(slot('s', { map: { ...mapBlock(), relLinks: [...keep, { holder: f1, type: 'entity', to: { kind: 'actor', actor: 'p1' }, say: '老板' }, { holder: f1, type: 'entity', to: { kind: 'item', actor: 'p1', item: 'i' } }] } }), 'x'); if (r.state !== 'ok') throw new Error('x')
-    expect(withoutPersonLinks(r.source.items[0]!.docs).links!.rels).toEqual(keep)
   })
 })
 

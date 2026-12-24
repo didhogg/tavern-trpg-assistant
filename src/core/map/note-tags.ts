@@ -9,6 +9,7 @@ const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Arra
 
 export type TrpgTarget =
   | { kind: 'note'; note: string; page?: string }
+  /** 不在这个战役里的：人物把整个 ext 写法放在 person；物品放在 actor，item 空着。 */
   | { kind: 'item'; actor: string; item: string }
   | { kind: 'person'; person: string }
   /** 附件（素材库里存好的本机文件，trpg-asset/<哈希>.<扩展名>）：trpg:file/<哈希>.<扩展名>，不写前缀。 */
@@ -31,7 +32,7 @@ export const isNameOf = (label: string, name: string): boolean => label === name
 export function targetString(t: TrpgTarget): string {
   switch (t.kind) {
     case 'note': return `trpg:note/${enc(t.note)}${t.page ? `/${enc(t.page)}` : ''}`
-    case 'item': return `trpg:item/${enc(t.actor)}/${enc(t.item)}`
+    case 'item': return `trpg:item/${enc(t.actor)}${t.item ? `/${enc(t.item)}` : ''}`
     case 'person': return `trpg:person/${enc(t.person)}`
     case 'file': return `trpg:file/${t.file}`
     case 'entry': return `trpg:entry/${enc(t.set)}/${enc(t.prop)}/${enc(t.hash)}`
@@ -54,6 +55,7 @@ export function parseTarget(target: string): TrpgTarget | null {
   if (parts.some((p) => !p)) return null
   if (m[1] === 'note' && (parts.length === 1 || parts.length === 2)) return { kind: 'note', note: parts[0]!, ...(parts[1] ? { page: parts[1] } : {}) }
   if (m[1] === 'item' && parts.length === 2) return { kind: 'item', actor: parts[0]!, item: parts[1]! }
+  if (m[1] === 'item' && parts.length === 1 && parts[0]!.startsWith('ext:')) return { kind: 'item', actor: parts[0]!, item: '' }
   if (m[1] === 'person' && parts.length === 1) return { kind: 'person', person: parts[0]! }
   if (m[1] === 'entry' && parts.length === 3) return { kind: 'entry', set: parts[0]!, prop: parts[1]!, hash: parts[2]! }
   if (m[1] === 'embedded' && parts.length === 3) return { kind: 'embedded', scene: parts[0]!, field: parts[1]!, id: parts[2]! }

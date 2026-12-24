@@ -6,6 +6,7 @@ import { layersOn } from '../../../core/map/layers'
 import { linksOf, mentionersOf, tagsOf, type LinkItem, type LinksCtx } from '../../../core/map/links-of'
 import { sceneSecondary } from '../../../core/map/row-info'
 import { MAP_FLAG } from '../../../core/map/data'
+import { extName, isPeople, parseExt, type ExtKind } from '../../../core/map/lineage'
 import { parseKey, refKey, type HolderRef, type KeyInfo } from '../../../core/map/refs'
 import { sceneTilesOf } from '../../../core/map/scene-frame'
 import { parseSourceLayerId } from '../../../core/map/content/views'
@@ -24,7 +25,7 @@ import { tileRows } from '../feature-model'
 import { useCampaignSpace } from '../manage-space'
 import { useNotesUi } from '../notes/use-notes'
 import { mapModel } from '../tree-model'
-import { byAdded, byName, everyRel, relFilter, relFolds, relRows, tallyOf, type RelNode, type RelSort } from './rel-tree'
+import { byAdded, byName, everyRel, relFilter, relFolds, relRows, tallyOf, withAway, type RelNode, type RelSort } from './rel-tree'
 import { cellLine, entryNodes, isMapPart, type EntryFact } from './rows-entry'
 import { mapNodes, type MapLink } from './rows-map'
 import { otherNodes, type OtherFact } from './rows-other'
@@ -35,6 +36,7 @@ export const BLOCKS: ReadonlyArray<{ id: BlockId; label: string; sorts: readonly
   { id: 'entry', label: '资料', sorts: ['加的先后', '按名称'] }, { id: 'person', label: '人物', sorts: ['手动', '名字'] }, { id: 'map', label: '地图', sorts: ['手动顺序', '按名称'] }, { id: 'other', label: '其他', sorts: ['加的先后', '按名称'] },
 ]
 type EntryKey = Extract<KeyInfo, { kind: 'entry' }>
+const AWAY_ICON: Record<ExtKind, string> = { actor: 'user', item: 'flask', scene: 'map-trifold', feature: 'map-pin', note: 'file-text' }
 
 // ───── 记在本机的：停在哪块、每块按什么排、某一类按哪列排 ─────
 const read = <T>(key: string, or: T): T => { try { const v = localStorage.getItem(`trpg:rel-${key}`); return v ? JSON.parse(v) as T : or } catch { return or } }
@@ -106,12 +108,14 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     return linksOf(h, ctx.value)
   })
   const parted = computed(() => {
-    const out: Record<BlockId, Array<{ item: LinkItem; info: KeyInfo | null }>> = { entry: [], person: [], map: [], other: [] }
+    const out: Record<BlockId, Array<{ item: LinkItem; info: KeyInfo | null }>> = { entry: [], person: [], map: [], other: [] }, away: Partial<Record<BlockId, RelNode[]>> = {}
     for (const item of items.value) {
       const info = item.key.startsWith('[') || item.key.startsWith('ext:') ? parseKey(item.key) : null, k = info?.kind
+      const far = info?.kind === 'ext' ? parseExt(info.ext) : null
+      if (info?.kind === 'ext') { const b: BlockId = !far || far.kind === 'note' ? 'other' : isPeople(far.kind) ? 'person' : 'map'; (away[b] ??= []).push({ key: item.key, name: extName(far), kids: [], item, icon: far ? AWAY_ICON[far.kind] : 'link-break', gone: map.whyAway(info.ext), away: true }); continue }
       out[k === 'entry' ? 'entry' : k === 'actor' || k === 'item' ? 'person' : k === 'scene' || k === 'feature' || k === 'embedded' ? 'map' : 'other'].push({ item, info })
     }
-    return out
+    return { ...out, away }
   })
   const sortOf = (b: BlockId): RelSort => sorts[b] ?? (b === 'map' ? map.campaignOrder : 'manual')
 
@@ -185,11 +189,11 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     if (to?.kind === 'asset') return { item, kind: 'asset', name: to.name || '图片', ...(to.use === 'attachment' ? {} : { thumb: to.src }) }
     if (item.key.startsWith('url:')) return { item, kind: 'url', name: item.key.slice(4) }
     if (item.key.startsWith('asset:')) return { item, kind: 'asset', name: '文件' }
-    if (info?.kind === 'ext' || !info) return { item, kind: 'note', name: '别的包里的东西', gone: '那个包还没导入到这个战役' }
+    if (!info) return { item, kind: 'note', name: '笔记', gone: '它被删掉了' }
     const v = ui.view(info)
     return { item, kind: 'note', name: v.name, ...(v.state === 'gone' ? { gone: '它被删掉了' } : {}) }
   }), sortOf('other')))
-  const trees = computed<Record<BlockId, RelNode[]>>(() => ({ entry: entry.value, person: person.value, map: mapped.value.nodes, other: other.value }))
+  const trees = computed<Record<BlockId, RelNode[]>>(() => { const a = parted.value.away; return { entry: entry.value, person: withAway('p', person.value, a.person ?? []), map: withAway('m', mapped.value.nodes, a.map ?? []), other: withAway('o', other.value, a.other ?? []) } })
   const counts = computed(() => Object.fromEntries(BLOCKS.map((b) => [b.id, tallyOf(trees.value[b.id])])) as Record<BlockId, number>)
   /** 一共几个东西（页签上的数）。 */
   const count: ComputedRef<number> = computed(() => BLOCKS.reduce((n, b) => n + counts.value[b.id], 0))

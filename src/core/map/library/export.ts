@@ -8,8 +8,8 @@ import { refsOf, splitMap, patchesOf, type BaseDocs, type BaseLookup, type Doc, 
 import { snapshotHash } from '../../snapshot-hash'
 import { docsOfMap, docsOfMaps } from './docs'
 import { readNoteLinks } from '../note-links'
-import { externalize, readFrom, stampFrom, type ExtKind, type From, type Lineage } from '../lineage'
-import { leaving } from './person-links'
+import { countPeople, externalize, readFrom, stampFrom, type ExtKind, type From, type Lineage } from '../lineage'
+import { namesOf } from '../lineage-names'
 import { installDocs, list } from './transfer'
 import type { MapBundle } from './service'
 import type { MapVersionRecord, MapObjectRecord, MapBaseRecord } from './records'
@@ -65,10 +65,16 @@ export function outsideAttachments(b: Doc, picks: readonly CampaignPick[]): { ac
   return out
 }
 
+/** 带走的图连着人物、物品的有几处（关联一条算一处，正文里一个引用算一处；关掉「地图笔记」的只数关联）。 */
+export function peopleLinks(b: Doc, picks: ReadonlyArray<Pick<CampaignPick, 'id' | 'notes'>>): number {
+  const all = docsOfMaps(b, picks.map((p) => p.id))
+  return countPeople(picks.flatMap((p) => { const d = all.get(p.id); return d ? [p.notes ? d : withoutNotes(d)] : [] }))
+}
+
 /** 战役侧每张图的包含内容。base：引自书架的图带上地图库原图与底图（不带 = 只导纯改动，收的那边书架里要有这张图）。 */
 export interface CampaignPick { id: string; base: boolean; notes: boolean; state: boolean }
 /** 战役侧：切出要导出的图（地图块 = 引用 + 修正 + 本分支新建 + 选了局面状态的位置），交回要带的地图库版本。 */
-export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup, lineage?: Lineage | null): { block: Doc; versions: string[] } {
+export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup, lineage?: Lineage | null, kernel?: unknown): { block: Doc; versions: string[] } {
   if (!picks.length) throw Error('没有选择地图')
   const chosen = new Set(picks.map((p) => p.id))
   const scenes = new Map(list(b, 'scenes').map((s) => [uid(s), s]))
@@ -79,7 +85,6 @@ export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup
   for (const p of picks) {
     let docs = all.get(p.id)
     if (!docs) throw Error('找不到地图 ' + p.id)
-    if (lineage !== undefined) docs = leaving(docs, lineage)
     if (!p.notes) docs = withoutNotes(docs)
     docs = { ...docs, scene: withParent(docs.scene, ancestor(docs.scene)) }
     block = installDocs(block, docs)
@@ -94,7 +99,7 @@ export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup
   // 跨包身份（lineage 给了才做）：出包的场景 / 图层 / 笔记盖来源章，指向包外的目标改写成 ext（保留来源身份和失联原因，不留裸旧编号）
   if (lineage !== undefined) {
     if (lineage) block = stampFrom(block, lineage)
-    block = externalize(block, lineage, fromOf(b))
+    block = externalize(block, lineage, fromOf(b), namesOf(b, kernel))
   }
   const split = splitMap(block, lookup)
   // 引自书架、又不带笔记的图：拆分会把书架原图里的笔记记成「删了」，导出不应该带这种删除

@@ -9,9 +9,9 @@ import { docId } from '../core/map/ids'
 import { isObject } from '../core/saves/state'
 import { detachRefs, patchesOf, refsOf, type Composed, type Doc, type MapRef } from '../core/map/overlay'
 import { placeAtlases, placeCopies, planFor, type PlaceItem } from '../core/map/library/place'
-import { mergeNotes } from '../core/map/library/docs'
-import { externalizeLanded, restoreExt, type Lineage } from '../core/map/lineage'
-import { arriving } from '../core/map/library/person-links'
+import { docsOfMaps, mergeNotes } from '../core/map/library/docs'
+import { countPeople, externalizeLanded, restoreExt, type Lineage } from '../core/map/lineage'
+import type { NameOf } from '../core/map/lineage-names'
 import { mergeNoteLinks, mergeRelLinks, readNoteLinks, readRelLinks } from '../core/map/note-links'
 import { atlasOfScene } from '../core/map/atlas'
 import { endSort } from '../core/map/order'
@@ -27,6 +27,8 @@ export interface MapOverlayDeps {
   lineage?: () => Lineage | null
   /** 重新读一遍来源上下文（刚换战役时手里那份可能还是上一个战役的）。 */
   freshLineage?: () => Promise<Lineage | null>
+  /** 人物、物品现在叫什么：断链认回来要名字也一样。 */
+  names?: () => NameOf
 }
 
 const plain = <T>(v: T): T => structuredClone(v)
@@ -72,14 +74,16 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     return addCopies(picked, target, lib.work!.map)
   }
 
+  /** 刚放进来的图里，人物、物品是别的战役的有几处：接在完成提示后面；没有 = 空。 */
+  const awaySaid = (placed: readonly MapRef[]): string => { const n = countPeople([...docsOfMaps(block(), placed.map((p) => p.map)).values()], true); return n ? `，有 ${n} 处是别的战役的人物、物品，先留着` : '' }
+
   /**
    * 一批地图条目放进本战役 = 各自独立的一份（书架来的、地图包来的同一条路）：整份换新编号、父子关系保留、同名自动（2）。
    * from = 带着地图集文件夹的那份地图块（书架整理记录 / 地图包的地图块）：没给 target.atlas 时，按原来的地图集各新建一个同名集（编号换新、重名「（2）」，不并进已有的集）。
    */
   function addCopies(given: PlaceItem[], target: { atlas?: string; parent?: string | null }, from: Doc): MapRef[] {
     if (!given.length) return []
-    // 指着人物、物品的：来源章和这条存档线对得上才留，不然同编号的是另一个人
-    const home = deps.lineage?.() ?? null, picked = given.map((it) => ({ ...it, docs: arriving(it.docs, home) }))
+    const picked = given
     // 没指定地图集 = 按包里原来的地图集：每个原集在本战役新建一个同名集（重名「（2）」，编号一律换新，绝不并进已有的集）
     const view = readMap(block()).view
     const existing = view.scenes.map((s) => ({ name: s.name, atlas: atlasOfScene(view, s), parent: parentOf(s) }))
@@ -128,7 +132,7 @@ export function useMapOverlay(deps: MapOverlayDeps) {
         // 随图带来的扩展挂接 / 手动关联（持有者已跟着换成新编号）并进战役的 map.noteLinks / map.relLinks
         ...(copies.some((c) => c.docs.links?.notes.length) ? { noteLinks: mergeNoteLinks(readNoteLinks(b.noteLinks), copies.flatMap((c) => readNoteLinks(c.docs.links?.notes))) } : {}),
         ...(copies.some((c) => c.docs.links?.rels.length) ? { relLinks: mergeRelLinks(readRelLinks(b.relLinks), copies.flatMap((c) => readRelLinks(c.docs.links?.rels))) } : {}),
-      }, here)
+      }, here, deps.names?.())
     })
     return out
   }
@@ -146,5 +150,5 @@ export function useMapOverlay(deps: MapOverlayDeps) {
     return { detached: r.detached, missing: r.missing }
   }
 
-  return { missing, patchCount, addFromLibrary, addCopies, detachFromShelf }
+  return { missing, patchCount, addFromLibrary, addCopies, awaySaid, detachFromShelf }
 }

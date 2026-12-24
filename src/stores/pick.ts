@@ -30,7 +30,7 @@ export interface PickJob {
 }
 
 /** 只挑一个就交回来（换成别的…）：start 去开那一页。取消、关掉、作废 = null。 */
-export const askOne = (start: (job: PickJob) => void, o: Pick<PickJob, 'title' | 'done' | 'state' | 'lost' | 'has'>): Promise<Picked | null> => new Promise((resolve) => {
+export const askOne = (start: (job: PickJob) => void, o: Pick<PickJob, 'who' | 'title' | 'done' | 'state' | 'lost' | 'has'>): Promise<Picked | null> => new Promise((resolve) => {
   let got: Picked | null = null
   start({ ...o, many: false, finish: (l) => { got = l[0] ?? null }, ended: () => resolve(got) })
 })

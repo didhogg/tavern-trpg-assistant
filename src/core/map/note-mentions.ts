@@ -11,7 +11,14 @@ export const pageKey = (note: string, page: string): string => JSON.stringify(['
 export const noteKey = (note: string, page?: string): string => JSON.stringify(['note', note, page ?? null])
 
 /** 链接的去处 → 键；附件不是「有关的东西」，没有键。 */
+/** 不在这个战役里的：整个 ext 写法；在的 = null。 */
+export function extOf(t: TrpgTarget): string | null {
+  const v = t.kind === 'note' || t.kind === 'heading' ? t.note : t.kind === 'person' ? t.person : t.kind === 'item' ? t.actor : t.kind === 'feature' ? t.layer : t.kind === 'scene' ? t.scene : ''
+  return v.startsWith('ext:') ? v : null
+}
 export function targetKey(t: TrpgTarget): string | null {
+  const away = extOf(t)
+  if (away) return away // 关联里那一条也是这个写法，才并得成一行
   switch (t.kind) {
     case 'note': case 'heading': return noteKey(t.note, t.page)
     case 'person': return refKey({ kind: 'actor', actor: t.person })

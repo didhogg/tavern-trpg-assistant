@@ -9,7 +9,7 @@ import type { Note, NoteHolder } from '../core/map/journal'
 import type { LayerLink } from '../core/map/layer-types'
 import { readRelLink, readRelLinks, type RelLink } from '../core/map/note-links'
 import { refKey, type HolderRef, type TargetRef } from '../core/map/refs'
-import { addRelsTo, dropRelTo, relsIn, setRelTo, undoRel, type Rel, type RelEnv, type RelPatch, type RelTo } from '../core/map/rel-edit'
+import { addRelsTo, dropRelTo, relsIn, setRelTo, swapRelTo, undoRel, type Rel, type RelEnv, type RelPatch, type RelTo } from '../core/map/rel-edit'
 import { emptyMapBlock } from '../core/map/data'
 import { REL_FIELDS, areaMentions, containingRegions, holderKey, readKeys, readLinks, relatedRows, type Holder, type RelRow } from '../core/map/relations'
 
@@ -164,5 +164,6 @@ export function useMapRelations(d: MapRelationsDeps) {
   const addRels = (h: HolderRef, targets: readonly RelTo[]): (() => void) => change((m) => addRelsTo(m, d.env, h, targets))
   const setRel = (h: HolderRef, to: RelTo, said: { say?: string; secret?: boolean }): (() => void) => change((m) => setRelTo(m, d.env, h, to, said))
   const dropRel = (h: HolderRef, to: RelTo, tags: readonly string[] = []): (() => void) => change((m) => dropRelTo(m, d.env, h, to, tags))
-  return { relsOf, addRels, setRel, dropRel, entitiesOf, addEntity, removeEntity, urlsOf, addUrl, removeUrl, relatedOf, addRelated, removeRelated, placeInfo, linksOf, noteLinksOf, addLink, removeLink, setLinkText, libRefsOf, addLibRef, removeLibRef }
+  const swapRel = (h: HolderRef, from: RelTo, to: RelTo): (() => void) => change((m) => swapRelTo(m, d.env, h, from, to))
+  return { relsOf, addRels, setRel, dropRel, swapRel, entitiesOf, addEntity, removeEntity, urlsOf, addUrl, removeUrl, relatedOf, addRelated, removeRelated, placeInfo, linksOf, noteLinksOf, addLink, removeLink, setLinkText, libRefsOf, addLibRef, removeLibRef }
 }

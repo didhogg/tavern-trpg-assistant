@@ -7,7 +7,7 @@ import { layerSceneResolver } from './layer-scene'
 import { putRawFeature, rawFeature, setFeatureProps } from './content/write'
 import { withSceneFlag } from './scene-flag'
 import { readRelLink, type AssetUse, type RelLink, type RelSaid } from './note-links'
-import { refKey, spotOf, wholeOf, type HolderRef, type TargetRef } from './refs'
+import { refKey, spotOf, wholeOf, type ExtRef, type HolderRef, type TargetRef } from './refs'
 import { DELETED, parseEditKey, useKeyOf } from './sources/records'
 import { parseSourceLayerId, sourceLayerId } from './content/views'
 
@@ -19,7 +19,7 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 export type RelTo = TargetRef | { kind: 'url'; url: string; title?: string } | { kind: 'asset'; src: string; use?: AssetUse; name?: string; mime?: string }
 export interface Rel extends RelSaid {
   /** 存着的样子：谁记的、记的是谁。 */
-  a: HolderRef; to: RelTo
+  a: HolderRef | ExtRef; to: RelTo
   /** 从问的这一头看过去，对方是谁。 */
   other: RelTo
   /** 对方指着这里的哪一层楼、哪一处；整个 = null。 */
@@ -36,7 +36,7 @@ export interface RelEnv {
 
 /** 对方的键：东西 = refKey，网址 = url:…，图片和文件 = asset:…。 */
 export const relToKey = (t: RelTo): string => (t.kind === 'url' ? `url:${t.url}` : t.kind === 'asset' ? `asset:${t.src}` : t.kind === 'ext' ? t.ext : refKey(t))
-const pairOf = (a: HolderRef, to: RelTo): string => JSON.stringify([refKey(a), relToKey(to)].sort())
+const pairOf = (a: HolderRef | ExtRef, to: RelTo): string => JSON.stringify([refKey(a), relToKey(to)].sort())
 
 // ───── relatedPlaces 里的写法（图层/要素、scene:地图、ext:…） ─────
 const placeRef = (k: string): TargetRef | null => { const i = k.indexOf('/'); return k.startsWith('scene:') ? { kind: 'scene', scene: k.slice(6) } : k.startsWith('ext:') ? { kind: 'ext', ext: k } : i > 0 ? { kind: 'feature', layer: k.slice(0, i), feature: k.slice(i + 1) } : null }
@@ -173,6 +173,18 @@ export function setRelTo(map: Row, env: RelEnv, h: HolderRef, to: RelTo, change:
     for (const x of mine) if (x !== keep) { if ('index' in x.where) cut.add(x.where.index); else drop.push(x) }
   }
   return apply(map, env, drop, touched ? rows.filter((_, i) => !cut.has(i)) : null)
+}
+/** 换成别的：说明、秘密跟过去；新的那条本来就有，并成一条（说明缺的补上，有一份是秘密就是秘密）。一次写入。 */
+export function swapRelTo(map: Row, env: RelEnv, h: HolderRef, from: RelTo, to: RelTo): RelPatch {
+  const hits = against(map, env, h, from)
+  if (!hits.length) throw new Error('这一条关联已经不在了')
+  if (relToKey(from) === relToKey(to)) return { map, rel: null, cells: [] }
+  const said = { say: hits.find((x) => x.row.say)?.row.say ?? '', secret: hits.some((x) => x.row.secret) }
+  const cut = dropRelTo(map, env, h, from), inCut = relEnvOf(() => cut.map), had = against(cut.map, inCut, h, to), added = addRelsTo(cut.map, inCut, h, [to])
+  const has = { say: had.find((x) => x.row.say)?.row.say ?? '', secret: had.some((x) => x.row.secret) }
+  const out = said.say || said.secret ? setRelTo(added.map, relEnvOf(() => added.map), h, to, { say: has.say || said.say, secret: has.secret || said.secret }) : added
+  // 三步合成一次：行按最前最后算，格子各记各的
+  return { map: out.map, rel: map.relLinks === out.map.relLinks ? null : { before: map.relLinks, after: out.map.relLinks }, cells: [...out.cells, ...cut.cells] } // 撤销先还后动的
 }
 /** 去掉：存在哪头、存了几份都一起去掉。tags = 以前绑在 h 上、指着同一条资料的标签，一起删。 */
 export function dropRelTo(map: Row, env: RelEnv, h: HolderRef, to: RelTo, tags: readonly string[] = []): RelPatch {

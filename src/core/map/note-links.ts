@@ -4,7 +4,7 @@
 //   新加的关联一律写这里；地点和地图自己的格子里那几条，写了说明或设了秘密也搬到这里。
 //   原生槽原样保留（Scene.journal / journalEntryPage、要素 properties.note、来源 edits 里的 note、relatedPlaces / links / libRefs），不在这里重复登记。
 //   纯函数：只读数组、交回新数组；读不懂的行原样跳过；自动提及 / 反链永不落盘。
-import { readHolder, readTarget, refKey, remapRef, sceneOfHolder, spotOf, type HolderRef, type IdMaps, type TargetRef } from './refs'
+import { readHolder, readTarget, refKey, remapRef, sceneOfHolder, spotOf, type ExtRef, type HolderRef, type IdMaps, type TargetRef } from './refs'
 
 type Row = Record<string, unknown>
 const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -16,7 +16,8 @@ export type AssetUse = 'reference' | 'attachment'
 /** 用户写的一句说明、设成的秘密：都可以不写，三种行都能带。 */
 export interface RelSaid { say?: string; secret?: true }
 export type RelLink = RelSaid & (
-  | { holder: HolderRef; type: 'entity'; to: TargetRef }
+  /** 持有者平时在这个战役里；对方指着这里的某一层楼、自己又不在这个战役时，才是 ext（翻过来会丢掉是哪一层）。 */
+  | { holder: HolderRef | ExtRef; type: 'entity'; to: TargetRef }
   /** more = 从地点、地图自己的网址格子里搬过来时带着的（抄下来的正文、抓取时间…），原样留着。 */
   | { holder: HolderRef; type: 'url'; url: string; title?: string; id?: string; kind?: string; text?: string; fetchedAt?: number; status?: string }
   | { holder: HolderRef; type: 'asset'; src: string; use: AssetUse; name?: string; mime?: string })
@@ -45,7 +46,10 @@ const copied = (x: Row): Pick<Extract<RelLink, { type: 'url' }>, 'kind' | 'text'
 export function readRelLink(x: unknown): RelLink | null {
   if (!isObject(x)) return null
   const holder = readHolder(x.holder)
-  if (!holder) return null
+  if (!holder) {
+    const from = x.type === 'entity' ? readTarget(x.holder) : null, to = from?.kind === 'ext' ? readTarget(x.to) : null
+    return from?.kind === 'ext' && to && to.kind !== 'ext' ? { holder: from, type: 'entity', to, ...said(x) } : null
+  }
   let row: RelLink | null = null
   if (x.type === 'entity') { const to = readTarget(x.to); if (to) row = { holder, type: 'entity', to, ...said(x) } }
   else if (x.type === 'url') {

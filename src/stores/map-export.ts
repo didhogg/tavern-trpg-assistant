@@ -15,7 +15,7 @@ import { collectAssetHashes } from '../core/files/assets'
 import { isObject } from '../core/saves/state'
 import { patchesOf, refsOf, type Doc } from '../core/map/overlay'
 import { docsOfMap } from '../core/map/library/docs'
-import { iconLinksOf, linkOnlyOf, outsideAttachments, sliceForExport, trimmedBundle, type CampaignPick } from '../core/map/library/export'
+import { iconLinksOf, linkOnlyOf, outsideAttachments, peopleLinks, sliceForExport, trimmedBundle, type CampaignPick } from '../core/map/library/export'
 import { packMaps, list, unsafeOriginals } from '../core/map/library/transfer'
 
 /** 导出前报告：只有链接的内容（linkOnlyOf）+ 自己写着密钥地址、不许带出去的原件。 */
@@ -40,7 +40,7 @@ function assetName(refs: unknown, hash: string): string | undefined {
   return name && name !== hash ? decodeURIComponent(name) : undefined
 }
 
-export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 导出时的来源上下文（战役空间：读到的存档线；读不出 = null；地图库空间 = undefined 不盖章）。只读，不写库。 */ lineage?: () => Promise<Lineage | null | undefined> }) {
+export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 导出时的来源上下文（战役空间：读到的存档线；读不出 = null；地图库空间 = undefined 不盖章）。只读，不写库。 */ lineage?: () => Promise<Lineage | null | undefined>; /** 本战役的人物数据：断链里要写名字。 */ kernel?: () => unknown }) {
   const app = useAppStore()
   const lib = useMapLibraryStore()
   const raw = () => (isObject(deps.raw.value) ? deps.raw.value : {}) as Doc
@@ -107,7 +107,7 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 
     }
   }
   async function buildCampaign(picks: CampaignPick[]) {
-    const { block, versions } = sliceForExport(raw(), picks, lib.lookup, await deps.lineage?.())
+    const { block, versions } = sliceForExport(raw(), picks, lib.lookup, await deps.lineage?.(), deps.kernel?.())
     const bundle = versions.length ? await app.svc().mapLibrary.bundle(versions) : { bases: [], versions: [], objects: [] }
     return { block, bundle }
   }
@@ -158,5 +158,7 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 
   }
   /** 导出前说明：带走的笔记还挂在包外的人物 / 物品 / 资料条目上几处（不随包带走）。 */
   const outsideNotes = (picks: CampaignPick[]) => outsideAttachments(raw(), picks)
-  return { outsideNotes, featureCount, exportOriginals, exportEntryOriginals, campaignCounts, exportCampaign, exportShelf, estimate, exportLinkReport }
+  /** 导出、存到地图库之前说明：连着人物、物品的有几处（放进别的战役会连不上）。 */
+  const peopleOn = (picks: ReadonlyArray<Pick<CampaignPick, 'id' | 'notes'>>): number => peopleLinks(raw(), picks)
+  return { outsideNotes, peopleOn, featureCount, exportOriginals, exportEntryOriginals, campaignCounts, exportCampaign, exportShelf, estimate, exportLinkReport }
 }

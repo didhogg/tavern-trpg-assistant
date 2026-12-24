@@ -3,6 +3,7 @@
 //   有哪些、分到哪、怎么排都在 use-links.ts；行怎么画、点、键盘在 kit/tree。这里只画一条里面的字，和点了去哪。
 import { computed, onBeforeUnmount, onMounted, nextTick, ref, watch } from 'vue'
 import { hitRanges } from '../../../core/map/journal'
+import { parseExt } from '../../../core/map/lineage'
 import type { LinkItem } from '../../../core/map/links-of'
 import { refKey, type HolderRef } from '../../../core/map/refs'
 import { useModalStore } from '../../../stores/modal'
@@ -107,7 +108,7 @@ watch(landed, (x) => {
   const b = l.blockOf(x.keys[0]!)
   if (!b) return
   query.value = ''; l.go(b); l.unfold(b, x.keys)
-  if (x.keys.length === 1) editing.value = x.keys[0]!
+  if (x.keys.length === 1 && !x.quiet) editing.value = x.keys[0]!
   void nextTick(() => tree.value?.reveal(x.keys[0]!))
 }, { immediate: true })
 const hitBlocks = computed(() => BLOCKS.filter((b) => lit.value.has(b.id)))
@@ -156,7 +157,7 @@ const scrolls = new Map<string, number>()
           <p v-if="row.node.state === 'pending'" class="rl-line rl-wait">正在读…</p>
           <p v-else-if="row.node.state === 'failed'" class="rl-line">没读出来 <button class="rl-to" type="button" data-testid="rel-retry" @click.stop="l.retry(row.node.item!.key)">再试</button></p>
           <p v-else-if="row.node.state === 'book'" class="rl-line">没装这本书 <button class="rl-to" type="button" data-testid="rel-download" @click.stop="goDownload">去下载</button></p>
-          <p v-if="row.node.gone" class="rl-line">{{ row.node.gone }} <button v-if="row.node.item?.added && writable" class="rl-to" type="button" data-testid="rel-drop" @click.stop="run('delete', row.node.item)">去掉</button></p>
+          <p v-if="row.node.gone" class="rl-line">{{ row.node.gone }} <button v-if="row.node.away && row.node.item?.added && writable" class="rl-to" type="button" data-testid="rel-swap" @click.stop="add.swap(row.node.item.added.to, parseExt(row.key)?.kind ?? 'feature', row.name)">换成别的…</button> <button v-if="row.node.item?.added && writable" class="rl-to" type="button" data-testid="rel-drop" @click.stop="run('delete', row.node.item)">去掉</button></p>
           <template v-if="row.node.item?.mentions.length">
             <template v-if="isNote(row)"><button v-for="(m, i) in row.node.item.mentions.filter((x) => x.quote)" :key="i" class="rl-quote" type="button" @click.stop="read(m.note, m.page, m.quote)">“{{ m.quote }}”</button></template>
             <template v-else>

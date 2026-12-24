@@ -8,9 +8,10 @@
 //   重复导入（同一来源出现两份）、异源同号、跨分支无法证明、来源缺失：一律保持失联，用户用现有选择器明确重指。读取 / 恢复都是纯函数，不写库。
 import { MAP_FLAG } from './data'
 import { areaKey, areaTarget, mapLinks } from './note-tags'
-import { readNoteLinks, readRelLinks } from './note-links'
+import { readNoteLinks, readRelLinks, type RelLink } from './note-links'
 import { REGION_UUID } from './feature-keys'
-import type { TargetRef } from './refs'
+import { spotOf, type HolderRef, type TargetRef } from './refs'
+import type { NameOf } from './lineage-names'
 import type { BaseDocs } from './overlay'
 
 type Doc = Record<string, unknown>
@@ -20,8 +21,11 @@ const list = (v: unknown): Doc[] => arr(v).filter(isObject) as Doc[]
 
 export interface Lineage { campaign: string; saves: string[] }
 export interface From extends Lineage { id: string }
-export type ExtKind = 'scene' | 'feature' | 'note'
-export interface Ext extends Lineage { kind: ExtKind; key: string }
+export type ExtKind = 'scene' | 'feature' | 'note' | 'actor' | 'item'
+const EXT_KINDS: readonly string[] = ['scene', 'feature', 'note', 'actor', 'item'] satisfies ExtKind[]
+/** name = 离开时叫什么；以前的没有这一格。物品的 key 是“人物编号/物品编号”。 */
+export interface Ext extends Lineage { kind: ExtKind; key: string; name?: string }
+export const isPeople = (kind: ExtKind): boolean => kind === 'actor' || kind === 'item'
 
 /** 两个来源上下文能不能算同一条线：同一战役，且一方当时所在的存档是另一方的祖先或自己。 */
 export function compatible(a: Lineage, b: Lineage): boolean {
@@ -30,13 +34,13 @@ export function compatible(a: Lineage, b: Lineage): boolean {
 }
 
 export const isExt = (v: unknown): boolean => typeof v === 'string' && v.startsWith('ext:')
-export const extString = (l: Lineage | null, kind: ExtKind, key: string): string => `ext:${encodeURIComponent(JSON.stringify([l?.campaign ?? '', l?.saves ?? [], kind, key]))}`
+export const extString = (l: Lineage | null, kind: ExtKind, key: string, name?: string | null): string => `ext:${encodeURIComponent(JSON.stringify([l?.campaign ?? '', l?.saves ?? [], kind, key, ...(name ? [name] : [])]))}`
 export function parseExt(s: string): Ext | null {
   if (!isExt(s)) return null
   try {
     const v = JSON.parse(decodeURIComponent(s.slice(4))) as unknown
-    if (!Array.isArray(v) || v.length !== 4 || typeof v[0] !== 'string' || !Array.isArray(v[1]) || !v[1].every((x) => typeof x === 'string') || !['scene', 'feature', 'note'].includes(String(v[2])) || typeof v[3] !== 'string' || !v[3]) return null
-    return { campaign: v[0], saves: v[1] as string[], kind: v[2] as ExtKind, key: v[3] }
+    if (!Array.isArray(v) || (v.length !== 4 && v.length !== 5) || typeof v[0] !== 'string' || !Array.isArray(v[1]) || !v[1].every((x) => typeof x === 'string') || !EXT_KINDS.includes(String(v[2])) || typeof v[3] !== 'string' || !v[3] || (v.length === 5 && typeof v[4] !== 'string')) return null
+    return { campaign: v[0], saves: v[1] as string[], kind: v[2] as ExtKind, key: v[3], ...(v[4] ? { name: v[4] as string } : {}) }
   } catch { return null }
 }
 
@@ -67,6 +71,7 @@ type Key = (kind: ExtKind, key: string, ext?: string) => string | undefined
 const SCENE_PREFIX = 'scene:'
 /** 要素键 / scene:编号 → 种类和键。 */
 const kindOfKey = (k: string): { kind: ExtKind; key: string } => (k.startsWith(SCENE_PREFIX) ? { kind: 'scene', key: k.slice(SCENE_PREFIX.length) } : { kind: 'feature', key: k })
+const itemOf = (key: string): { actor: string; item: string } => { const i = key.indexOf('/'); return { actor: key.slice(0, i), item: key.slice(i + 1) } }
 const keyOf = (kind: ExtKind, key: string): string => (kind === 'scene' ? `${SCENE_PREFIX}${key}` : key)
 
 /**
@@ -79,6 +84,7 @@ export function retarget(block: Doc, fn: Key): Doc {
     if (typeof k !== 'string' || !k) return k
     const e = isExt(k) ? parseExt(k) : null
     if (isExt(k) && !e) return k
+    if (e && e.kind !== 'scene' && e.kind !== 'feature') return k // 这一格只放地点、地图
     const kk = e ? { kind: e.kind, key: e.key } : kindOfKey(k)
     const r = fn(kk.kind, kk.key, e ? k : undefined)
     return r === undefined ? k : isExt(r) ? r : keyOf(kk.kind, r)
@@ -140,7 +146,16 @@ export function retarget(block: Doc, fn: Key): Doc {
     if (isObject(v)) { let out: Doc | null = null; for (const [k, x] of Object.entries(v)) { const n = areasIn(x); if (n !== x) (out ??= { ...v })[k] = n } return out ?? v }
     return v
   }
+  /** 人物、物品：本地编号 ⇄ ext。交回 undefined = 不动。 */
+  const people = (kind: 'actor' | 'item', key: string): string | undefined => {
+    const e = isExt(key) ? parseExt(key) : null
+    if (isExt(key) && e?.kind !== kind) return undefined
+    const r = fn(kind, e ? e.key : key, e ? key : undefined)
+    return r === key ? undefined : r
+  }
   const textOf = (v: unknown): unknown => mapLinks(areasIn(v), (t) => {
+    if (t.kind === 'person') { const n = people('actor', t.person); return n === undefined ? undefined : { kind: 'person', person: n } }
+    if (t.kind === 'item') { const n = people('item', t.item ? `${t.actor}/${t.item}` : t.actor); return n === undefined ? undefined : isExt(n) ? { kind: 'item', actor: n, item: '' } : { kind: 'item', ...itemOf(n) } }
     if (t.kind === 'note' || t.kind === 'heading') { const n = noteId(t.note); return n === t.note ? undefined : { ...t, note: String(n) } }
     if (t.kind === 'embedded') { const n = sceneId(t.scene); return n === t.scene ? undefined : { ...t, scene: String(n) } }
     const key = areaKey(t), n = key === null ? null : place(key)
@@ -178,38 +193,49 @@ export function retarget(block: Doc, fn: Key): Doc {
     return changed ? { ...n, pages } : n
   })
   const refTo = (r: TargetRef): TargetRef => {
-    const k = r.kind === 'scene' ? keyOf('scene', r.scene) : r.kind === 'feature' ? `${r.layer}/${r.feature}` : r.kind === 'ext' ? r.ext : null
-    if (k === null) return r
-    const n = place(k)
-    if (n === k || typeof n !== 'string') return r
-    if (isExt(n)) return { kind: 'ext', ext: n }
-    if (n.startsWith(SCENE_PREFIX)) return { ...r, kind: 'scene', scene: n.slice(SCENE_PREFIX.length) } as TargetRef // 指着哪一层楼的那一格留着
-    const at = n.indexOf('/')
-    return at > 0 ? { kind: 'feature', layer: n.slice(0, at), feature: n.slice(at + 1) } : r
+    const e = r.kind === 'ext' ? parseExt(r.ext) : null
+    const at = e ? { kind: e.kind, key: e.key } : r.kind === 'scene' ? { kind: 'scene' as const, key: r.scene } : r.kind === 'feature' ? { kind: 'feature' as const, key: `${r.layer}/${r.feature}` } : r.kind === 'actor' ? { kind: 'actor' as const, key: r.actor } : r.kind === 'item' ? { kind: 'item' as const, key: `${r.actor}/${r.item}` } : null
+    const n = at ? fn(at.kind, at.key, r.kind === 'ext' ? r.ext : undefined) : undefined
+    if (!at || n === undefined) return r
+    if (isExt(n)) return r.kind === 'ext' && r.ext === n ? r : { kind: 'ext', ext: n }
+    if (at.kind === 'scene') return { ...(r.kind === 'scene' ? r : {}), kind: 'scene', scene: n } // 指着哪一层楼的那一格留着
+    if (at.kind === 'actor') return { kind: 'actor', actor: n }
+    if (at.kind === 'item') return { kind: 'item', ...itemOf(n) }
+    const k = n.indexOf('/')
+    return at.kind === 'feature' && k > 0 ? { kind: 'feature', layer: n.slice(0, k), feature: n.slice(k + 1) } : r
+  }
+  /** 两头都换。持有者出了这个战役的翻过来记；指着某一层楼的不翻，翻了就不知道是哪一层。 */
+  const relOf = (l: RelLink): RelLink => {
+    if (l.type !== 'entity') return l
+    const holder = refTo(l.holder), to = refTo(l.to)
+    if (holder === l.holder && to === l.to) return l
+    return holder.kind === 'ext' && to.kind !== 'ext' && !spotOf(to) ? { ...l, holder: to as HolderRef, to: holder } : { ...l, holder: holder as HolderRef, to }
   }
   const out: Doc = { ...block, layers, scenes, sources, journal }
   if (Array.isArray(block.noteLinks)) out.noteLinks = readNoteLinks(block.noteLinks).map((l) => ({ ...l, note: String(noteId(l.note)) }))
-  if (Array.isArray(block.relLinks)) out.relLinks = readRelLinks(block.relLinks).map((l) => (l.type === 'entity' ? { ...l, to: refTo(l.to) } : l))
+  if (Array.isArray(block.relLinks)) out.relLinks = readRelLinks(block.relLinks).map(relOf)
   return out
 }
 
 /** 导出：把包外的目标改写成 ext。lin = 导出时所在的存档线（读不出 = null：改写成永不恢复的 ext）；targetFrom = 包外目标自己的来源身份（导出的战役里查得到才有，经第三库再导出时保持原始来源）。 */
-export function externalize(block: Doc, lin: Lineage | null, targetFrom?: (kind: ExtKind, key: string) => From | null): Doc {
+export function externalize(block: Doc, lin: Lineage | null, targetFrom?: (kind: ExtKind, key: string) => From | null, nameOf?: NameOf): Doc {
   const scenes = new Set(list(block.scenes).map(idOf)), notes = new Set(list(block.journal).map(idOf)), layers = new Set(list(block.layers).map(idOf))
   const sources = list(block.sources).map((s) => `src.${String(s.id ?? '')}.`)
   return retarget(block, (kind, key, ext) => {
     if (ext) return undefined // 已经是 ext 的（上一次出包时就在包外）保持原样，来源身份不被覆盖
     const layer = key.slice(0, Math.max(0, key.indexOf('/')))
-    const inside = kind === 'scene' ? scenes.has(key) : kind === 'note' ? notes.has(key) : layers.has(layer) || sources.some((p) => key.startsWith(p))
+    // 人物、物品从来不跟着地图走
+    const inside = !isPeople(kind) && (kind === 'scene' ? scenes.has(key) : kind === 'note' ? notes.has(key) : layers.has(layer) || sources.some((p) => key.startsWith(p)))
     if (inside) return undefined
-    const f = targetFrom?.(kind, key)
-    if (f) return extString(f, kind, f.id)
-    return extString(lin, kind, key)
+    const f = targetFrom?.(kind, key), name = nameOf?.(kind, key)
+    if (f) return extString(f, kind, f.id, name)
+    return extString(lin, kind, key, name)
   })
 }
 
-/** 本战役里的对象按「来源身份」建的索引：自己盖过章的用 from，没盖过的（本战役自己建的）用当前存档线和自己的编号。交回：唯一的本地键 / null（没有）/ 'many'（不止一个）。 */
-export function localIndex(block: Doc, here: Lineage | null): (e: Ext) => string | null | 'many' {
+/** 本战役里的对象按「来源身份」建的索引：自己盖过章的用 from，没盖过的（本战役自己建的）用当前存档线和自己的编号。交回：唯一的本地键 / null（没有）/ 'many'（不止一个）。
+ *  人物、物品另要名字也一样：人物编号是存档里最大的号加一，读回旧存档再建人，同一个号会发给另一个人，那时存档线也算对得上。没有名字的不接，宁可不接不接错。 */
+export function localIndex(block: Doc, here: Lineage | null, nameOf?: NameOf): (e: Ext) => string | null | 'many' {
   const own = (f: From | null, id: string): From | null => f ?? (here ? { campaign: here.campaign, saves: here.saves, id } : null)
   const scenes = list(block.scenes).map((s) => ({ from: own(sceneFrom(s), idOf(s)), id: idOf(s) }))
   const notes = list(block.journal).map((n) => ({ from: own(noteFrom(n), idOf(n)), id: idOf(n) }))
@@ -217,6 +243,7 @@ export function localIndex(block: Doc, here: Lineage | null): (e: Ext) => string
   const pick = (ids: string[]): string | null | 'many' => (ids.length === 1 ? ids[0]! : ids.length ? 'many' : null)
   return (e) => {
     if (!e.campaign) return null
+    if (isPeople(e.kind)) return here && e.name && compatible(e, here) && nameOf?.(e.kind, e.key) === e.name ? e.key : null
     const ok = (f: From | null, want: string): boolean => !!f && f.id === want && compatible(e, f)
     if (e.kind === 'scene') return pick(scenes.filter((s) => ok(s.from, e.key)).map((s) => s.id))
     if (e.kind === 'note') return pick(notes.filter((n) => ok(n.from, e.key)).map((n) => n.id))
@@ -228,8 +255,8 @@ export function localIndex(block: Doc, here: Lineage | null): (e: Ext) => string
 }
 
 /** 导入之后：块里每个还没恢复的 ext，本战役里恰好有一个兼容的目标才换回本地编号；0 个或多于 1 个原样不动（失联，等明确重指）。 */
-export function restoreExt(block: Doc, here: Lineage | null): Doc {
-  const find = localIndex(block, here)
+export function restoreExt(block: Doc, here: Lineage | null, nameOf?: NameOf): Doc {
+  const find = localIndex(block, here, nameOf)
   return retarget(block, (_kind, _key, ext) => {
     const e = ext ? parseExt(ext) : null
     if (!e) return undefined
@@ -242,6 +269,39 @@ export function extReason(e: Ext | null, find: (e: Ext) => string | null | 'many
   if (!e || !e.campaign) return 'unknown-source'
   const r = find(e)
   return r === 'many' ? 'ambiguous' : r === null ? 'missing' : 'ok'
+}
+
+/** 为什么连不上（稿 §5.9.14“对方不在这个战役”那张表）：关联、正文、提示条都写这一句。 */
+export function extWhy(ext: string, find: (e: Ext) => string | null | 'many', here: Lineage | null): string {
+  const e = parseExt(ext)
+  if (!e || !e.campaign) return '不知道来自哪个战役'
+  if (isPeople(e.kind)) {
+    const what = e.kind === 'actor' ? '人物' : '物品'
+    if (e.campaign !== here?.campaign) return `别的战役的${what}`
+    return compatible(e, here) ? '没接上：改过名，或者已经删了' : `另一条存档里的${what}`
+  }
+  if (find(e) === 'many') return '有好几份，不知道是哪一份'
+  return e.kind === 'note' ? '那篇笔记还没导入' : '那张地图还没导入'
+}
+/** 它叫什么；没记名字的写是什么。 */
+const EXT_LABEL: Record<ExtKind, string> = { scene: '地图', feature: '地点', note: '笔记', actor: '人物', item: '物品' }
+export const extName = (e: Ext | null): string => e?.name || (e ? EXT_LABEL[e.kind] : '别的包里的东西')
+
+/** 一批图当成一整块换一遍，再各归各的。 */
+function overDocs(all: readonly BaseDocs[], fn: Key): BaseDocs[] {
+  return all.map((d) => {
+    const block = retarget({ scenes: [d.scene], layers: d.layers, journal: d.notes, sources: d.sources, ...(d.links ? { noteLinks: d.links.notes, relLinks: d.links.rels } : {}) }, fn)
+    const links = d.links ? { notes: arr(block.noteLinks) as Doc[], rels: arr(block.relLinks) as Doc[] } : undefined
+    return { ...d, scene: list(block.scenes)[0]!, layers: list(block.layers), notes: list(block.journal), sources: list(block.sources), ...(links ? { links } : {}) }
+  })
+}
+/** 只把人物、物品换成断链（存到地图库、从别的战役复制）：地点、地图留着原来的编号，一起放进战役时要靠它接上。 */
+export const peopleOut = (docs: BaseDocs, lin: Lineage | null, nameOf?: NameOf): BaseDocs => overDocs([docs], (kind, key, ext) => (ext || !isPeople(kind) ? undefined : extString(lin, kind, key, nameOf?.(kind, key))))[0]!
+/** 连着人物、物品的有几处：关联一条算一处，正文里一个引用算一处。away = 只数已经断开的。 */
+export function countPeople(all: readonly BaseDocs[], away = false): number {
+  let n = 0
+  overDocs(all, (kind, _key, ext) => { if (isPeople(kind) && (!away || ext)) n++; return undefined })
+  return n
 }
 
 /**
@@ -257,12 +317,8 @@ export function externalizeLanded(landed: readonly BaseDocs[]): BaseDocs[] {
   const fn: Key = (kind, key, ext) => {
     if (ext) return undefined
     const layer = key.slice(0, Math.max(0, key.indexOf('/')))
-    const inside = kind === 'scene' ? scenes.has(key) : kind === 'note' ? notes.has(key) : layers.has(layer) || srcPrefixes.some((p) => key.startsWith(p))
+    const inside = !isPeople(kind) && (kind === 'scene' ? scenes.has(key) : kind === 'note' ? notes.has(key) : layers.has(layer) || srcPrefixes.some((p) => key.startsWith(p)))
     return inside ? undefined : extString(null, kind, key)
   }
-  return landed.map((d) => {
-    const block = retarget({ scenes: [d.scene], layers: d.layers, journal: d.notes, sources: d.sources, ...(d.links ? { noteLinks: d.links.notes, relLinks: d.links.rels } : {}) }, fn)
-    const links = d.links ? { notes: arr(block.noteLinks) as Doc[], rels: arr(block.relLinks) as Doc[] } : undefined
-    return { ...d, scene: list(block.scenes)[0]!, layers: list(block.layers), notes: list(block.journal), sources: list(block.sources), ...(links ? { links } : {}) }
-  })
+  return overDocs(landed, fn)
 }

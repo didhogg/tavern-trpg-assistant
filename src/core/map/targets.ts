@@ -2,6 +2,7 @@
 //   每种对象登记一次（名称、图标、顺序、能不能挂笔记、能不能被链接）；界面只读登记，不为某一种写分支。
 //   纯函数：现状由调用方的 env 给（地图块、人物内核数据、资料库查询结果），这里不读存档、不写存档。
 import { nameFromHash } from '../../library/hash-source'
+import { extName, parseExt } from './lineage'
 import type { KeyInfo } from './refs'
 
 type Row = Record<string, unknown>
@@ -19,7 +20,7 @@ export const TARGET_KINDS: readonly TargetKindDef[] = [
   { kind: 'entry', label: '资料', icon: 'book-open', holder: true, linkable: true },
   { kind: 'note', label: '笔记', icon: 'note', holder: false, linkable: true },
   { kind: 'page', label: '笔记的一页', icon: 'note', holder: false, linkable: true },
-  { kind: 'ext', label: '别的包里的对象', icon: 'link-break', holder: false, linkable: false },
+  { kind: 'ext', label: '不在这个战役', icon: 'link-break', holder: false, linkable: false },
 ]
 export const kindDef = (kind: string): TargetKindDef | undefined => TARGET_KINDS.find((k) => k.kind === kind)
 
@@ -101,7 +102,7 @@ export function viewOfTarget(info: KeyInfo, env: TargetEnv): TargetView {
       if (n === 'hidden') return out('', 'gone')
       return out(n.name, 'ok')
     }
-    case 'ext': return out('另一个包里的对象（还没导入）', 'gone')
+    case 'ext': return out(extName(parseExt(info.ext)), 'gone')
   }
 }
 

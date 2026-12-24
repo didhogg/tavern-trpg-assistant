@@ -21,6 +21,9 @@ export type TargetRef =
   | { kind: 'entry'; set: string; prop: string; hash: string; part?: string }
   | { kind: 'ext'; ext: string }
 
+/** 不在这个战役里的那一头。 */
+export type ExtRef = Extract<TargetRef, { kind: 'ext' }>
+
 export const HOLDER_KINDS = ['scene', 'feature', 'embedded', 'actor', 'item', 'entry'] as const
 
 const FIELDS: Record<string, readonly string[]> = {
@@ -57,6 +60,7 @@ export function wholeOf<T extends TargetRef>(r: T): T {
 
 /** 一个引用的规范键（去重、比较用；字段顺序固定）。 */
 export function refKey(r: TargetRef): string {
+  if (r.kind === 'ext') return r.ext // 只有这一种写法，两头排序拼钥匙才对得上
   const spot = spotOf(r)
   return JSON.stringify([r.kind, ...(FIELDS[r.kind] ?? []).map((f) => (r as unknown as Row)[f]), ...(spot ? [spot] : [])])
 }

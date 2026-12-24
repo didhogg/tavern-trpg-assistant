@@ -11,6 +11,7 @@ import { ASSET_PREFIX } from '../../../core/files/asset-ref'
 import { resolveTagOnce } from '../../libview/useTags'
 import { openEntry } from '../../libview/open'
 import { openNote } from './open'
+import { extOf } from '../../../core/map/note-mentions'
 import { infoOfPill, openTarget, parseAreaKey, type From } from './open-target'
 
 export function useOpenLink(from: () => From | undefined) {
@@ -26,6 +27,8 @@ export function useOpenLink(from: () => From | undefined) {
       if (/^https?:\/\//i.test(target)) { window.open(target, '_blank', 'noopener,noreferrer'); return }
       const t = parseTarget(target)
       if (!t) { info('这个链接读不懂，原样保留着'); return }
+      const away = extOf(t)
+      if (away) { info(map.whyAway(away)); return }
       if (t.kind === 'heading' && map.visibleById.get(t.note)) { openNote({ note: t.note, page: t.page, focus: `#${t.heading}` }); return } // 没有这个标题了就停在这一页开头
       if (t.kind === 'note' || t.kind === 'heading') {
         if (!map.visibleById.get(t.note)) { info('这篇笔记已经不在了，或者当前无法打开'); return }

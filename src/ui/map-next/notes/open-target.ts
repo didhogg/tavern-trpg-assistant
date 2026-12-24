@@ -12,6 +12,7 @@ import { parseKey, refKey, type HolderRef, type KeyInfo } from '../../../core/ma
 import type { LinkItem } from '../../../core/map/links-of'
 import { splitInline } from '../../../library/inline-text'
 import { areaKey, parseTarget } from '../../../core/map/note-tags'
+import { extOf } from '../../../core/map/note-mentions'
 import PersonSummaryPage from './PersonSummaryPage.vue'
 import PlaceSummaryPage from './PlaceSummaryPage.vue'
 import { openNote, viewImage } from './open'
@@ -109,7 +110,7 @@ export function openTarget(info: KeyInfo, from?: From, entryName = ''): boolean 
     case 'item': void openItem(info.actor, info.item); return true
     case 'entry': openLibrary(info, entryName); return true
     case 'embedded': return goToObject(info)
-    case 'ext': toast.push('info', '这个对象来自另一个包，还没导入到这个战役', { ms: 3500 }); return false
+    case 'ext': toast.push('info', useMapStore().whyAway(info.ext), { ms: 3500 }); return false
   }
 }
 /** 去看「出现在」里的一处（笔记窗口顶上、左栏的菜单同一个）。一张图上有好几个图钉的：打开那张图，这几个一起亮着、画面放得下。 */
@@ -142,6 +143,8 @@ export function infoOfPill(raw: string): KeyInfo | null {
   if (seg.tag !== 'link') return null
   const t = parseTarget(seg.content.slice(seg.content.lastIndexOf('|') + 1).trim())
   if (!t) return null
+  const away = extOf(t)
+  if (away) return { kind: 'ext', ext: away }
   switch (t.kind) {
     case 'note': return { kind: 'note', note: t.note, ...(t.page ? { page: t.page } : {}) }
     case 'person': return { kind: 'actor', actor: t.person }

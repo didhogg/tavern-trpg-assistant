@@ -3,7 +3,9 @@
 //   写：一次写入（落点地图集 + 地图），整批失败原样退回；重复点击只产生一份；成功 6 秒提示条带 [撤销]（整批一步）。
 import type { ComputedRef } from 'vue'
 import { pickGroupsOf, readSourceMaps, checkCopy, type CopyCheck, type PickGroups, type SourceMaps, type SourceRead } from '../core/map/library/campaign-copy'
-import { withoutPersonLinks } from '../core/map/library/person-links'
+import { peopleOut } from '../core/map/lineage'
+import { peopleNames } from '../core/map/lineage-names'
+import { readLineage } from '../core/saves/lineage-read'
 import { readSave } from '../core/saves/helpers'
 import type { MapRef } from '../core/map/overlay'
 import { useAppStore } from './app'
@@ -17,6 +19,8 @@ interface Deps {
   write: (fn: (map: unknown) => Record<string, unknown>) => void
   addCopies: (picked: Array<{ map: string; version: string; docs: SourceMaps['items'][number]['docs'] }>, target: { atlas?: string; parent?: string | null }, from: Doc) => MapRef[]
   createAtlas: (name: string) => Promise<string>
+  /** 放进来以后有几处人物、物品是别的战役的：完成提示里说一句。 */
+  awaySaid: (placed: readonly MapRef[]) => string
   /** 本战役里某本书 / 冒险装没装（'ok' / 'no-maps' = 装了）。 */
   corpusState: (set: string, prop: 'adventure' | 'book', corpus: string) => Promise<string>
 }
@@ -40,8 +44,11 @@ export function useMapCross(d: Deps) {
   /** 只读取出一次保存里的地图（不写任何东西）。 */
   async function read(saveId: string, campaignName: string): Promise<SourceRead> {
     try {
-      const row = await app.svc().db.saves.get(saveId)
-      return readSourceMaps(row ? readSave(row) : null, campaignName)
+      const row = await app.svc().db.saves.get(saveId), save = row ? readSave(row) : null, got = readSourceMaps(save, campaignName)
+      if (got.state !== 'ok' || !save) return got
+      // 指着那边人物、物品的，按那份存档自己的存档线、那时候的名字换成断链：带回那个战役接得上
+      const here = readLineage((await app.svc().db.saves.toArray()).map(readSave), { currentSaveId: save.id }), snap = save.snapshot as Doc | null, names = peopleNames(snap && typeof snap === 'object' ? snap.kernel : null)
+      return { ...got, source: { ...got.source, items: got.source.items.map((i) => ({ ...i, docs: peopleOut(i.docs, here, names) })) } }
     } catch (e) { return { state: 'failed', why: e instanceof Error ? e.message : String(e) } }
   }
 
@@ -68,12 +75,12 @@ export function useMapCross(d: Deps) {
       const snapshot = structuredClone(d.raw.value) as Doc
       let touched = false
       try {
-        const picked = src.items.filter((i) => ids.includes(i.id)).map((i) => ({ map: i.id, version: 'campaign', docs: withoutPersonLinks(i.docs) }))
+        const picked = src.items.filter((i) => ids.includes(i.id)).map((i) => ({ map: i.id, version: 'campaign', docs: i.docs }))
         if (!picked.length) throw new Error('还没有选要复制的地图')
         touched = true
         const atlas = target.atlas === 'new' ? await d.createAtlas(target.newName.trim() || src.campaignName) : target.atlas
         const placed = d.addCopies(picked, { atlas, parent: target.atlas === 'new' ? null : target.parent }, src.block)
-        toast.undoable(`已复制 ${placed.length} 张地图`, () => { if (d.readOnly.value) return; try { d.write(() => snapshot) } catch (e) { toast.error(`撤销没成功：${e instanceof Error ? e.message : String(e)}`) } })
+        toast.undoable(`已复制 ${placed.length} 张地图${d.awaySaid(placed)}`, () => { if (d.readOnly.value) return; try { d.write(() => snapshot) } catch (e) { toast.error(`撤销没成功：${e instanceof Error ? e.message : String(e)}`) } })
         return placed
       } catch (e) {
         if (touched) d.write(() => snapshot)
