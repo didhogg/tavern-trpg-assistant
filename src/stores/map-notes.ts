@@ -79,7 +79,7 @@ export function useMapNotes(d: MapNotesDeps) {
   const visibleById = computed(() => new Map(visibleNotes.value.map((n) => [n.id, n])))
   /** 笔记与对象的双向索引（内存里派生，可重建，不落盘）。 */
   const indexSync = new NoteIndexSync()
-  const noteIndex = computed(() => { indexSync.sync(rawMap(), d.allLayers.value, bodyEnv.value); return indexSync.index })
+  const noteIndex = computed(() => indexSync.sync(rawMap(), d.allLayers.value, bodyEnv.value))
   /** 笔记文件夹（官方 type = JournalEntry）。 */
   const noteFolders = computed(() => readNoteFolders(rawMap().folders))
   /** 每条笔记挂在哪（反链，现算）。 */

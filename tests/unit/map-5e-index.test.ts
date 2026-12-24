@@ -1,4 +1,5 @@
 // P8-5E 双向索引（移植自 Foam graph.ts 的更新协议，测试写法照 graph-incremental.test.ts：增量结果必须等于从头重建）。
+import { computed, shallowRef } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { linkTag } from '../../src/core/map/note-tags'
 import { NoteIndex, NoteIndexSync, noteKey, pageKey, type Connection } from '../../src/core/map/note-index'
@@ -74,5 +75,23 @@ describe('双向索引：增量更新等于从头重建', () => {
     s.sync(blockOf(j2))
     expect(s.parses).toBe(31)
     expect(s.index.backlinksOf(noteKey('Z')).map((x) => x.source)).toEqual([pageKey('A', 'p7')])
+  })
+})
+
+describe('边变了，用到它的地方当场知道（Vue 的 computed 交回同一个对象就当没变）', () => {
+  const block = shallowRef<Record<string, unknown>>({ journal: [{ _id: 'N', name: '甲', pages: [{ _id: 'p', name: '一', flags: { 'trpg-assistant': { entries: ['字'] } } }] }], layers: [{ id: 'L', data: { features: [{ id: 'f', properties: { name: '旧塔' } }] } }], scenes: [{ _id: 'S', name: '图' }] })
+  const sync = new NoteIndexSync()
+  const index = computed(() => sync.sync(block.value))
+  let runs = 0
+  const attached = computed(() => { runs++; return index.value.incoming(noteKey('N')).filter((c) => c.reason === 'attach').length })
+  const props = (p: Record<string, unknown>): void => { block.value = { ...block.value, layers: [{ id: 'L', data: { features: [{ id: 'f', properties: p }] } }] } }
+  it('放一篇到地点上：依赖它的 computed 变了；拿掉也变', () => {
+    expect(attached.value).toBe(0); props({ name: '旧塔', note: ['N'] }); expect(attached.value).toBe(1); props({ name: '旧塔' }); expect(attached.value).toBe(0)
+  })
+  it('只改名字、只改正文里和链接无关的字：还是同一个壳，后面的不重算', () => {
+    const shell = index.value, n = runs
+    props({ name: '新塔' }); expect(attached.value).toBe(0)
+    block.value = { ...block.value, journal: [{ _id: 'N', name: '甲', pages: [{ _id: 'p', name: '一', flags: { 'trpg-assistant': { entries: ['改了字'] } } }] }] }; expect(attached.value).toBe(0)
+    expect(index.value).toBe(shell); expect(runs).toBe(n)
   })
 })

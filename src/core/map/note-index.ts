@@ -44,23 +44,26 @@ export class NoteIndex {
 
   /** 每份「贡献」（一页正文、一个持有者的原生挂接、一个持有者的扩展挂接…）现在的全部出边；同一个来源可以有几份贡献，互不覆盖。 */
   private readonly parts = new Map<string, readonly Connection[]>()
-  /** 这份贡献现在的全部出边（先撤旧的、再连新的）。 */
-  set(part: string, next: readonly Connection[]): void {
+  /** 这份贡献现在的全部出边（先撤旧的、再连新的）。交回边是不是真的变了：重算出来一模一样的不动。 */
+  set(part: string, next: readonly Connection[]): boolean {
+    const old = this.parts.get(part)
+    if (JSON.stringify(old ?? []) === JSON.stringify(next)) return false
     this.remove(part)
-    if (!next.length) return
+    if (!next.length) return true
     this.parts.set(part, next)
     for (const c of next) {
       const o = this.links.get(c.source); if (o) o.push(c); else this.links.set(c.source, [c])
       const a = this.backlinks.get(c.target); if (a) a.push(c); else this.backlinks.set(c.target, [c])
       if (c.at) { const set = this.byNote.get(c.at.note) ?? new Set<string>(); set.add(c.source); this.byNote.set(c.at.note, set) }
     }
+    return true
   }
   /** 一篇笔记里有出边的页（页来源键）。 */
   pagesOf(note: string): string[] { return [...(this.byNote.get(note) ?? [])] }
   /** 贡献没了：只撤它自己的边（按边对象本身认，不动同一来源的别份贡献）。 */
-  remove(part: string): void {
+  remove(part: string): boolean {
     const old = this.parts.get(part)
-    if (!old) return
+    if (!old) return false
     const mine = new Set(old)
     for (const c of old) {
       const rest = (this.backlinks.get(c.target) ?? []).filter((x) => !mine.has(x))
@@ -69,6 +72,7 @@ export class NoteIndex {
       if (out.length) this.links.set(c.source, out); else { this.links.delete(c.source); if (c.at) { const set = this.byNote.get(c.at.note); set?.delete(c.source); if (set && !set.size) this.byNote.delete(c.at.note) } }
     }
     this.parts.delete(part)
+    return true
   }
   /** 指向 target 的全部入边（全量，含隐藏来源；对外用 backlinksOf 过滤）。 */
   incoming(target: string): Connection[] { return this.backlinks.get(target) ?? [] }
@@ -154,17 +158,20 @@ export class NoteIndexSync {
   private seen = new Map<string, unknown>()
   private env: BodyEnv | null = null
   private memo = new Map<string, { stamp: unknown; parts: string[]; kids: string[] }>()
-  constructor(exists?: (target: string) => boolean) { this.index = new NoteIndex(exists) }
+  /** 交给界面的壳：读的都是 index 那一份。边真的变过才换新的壳，Vue 的 computed 交回同一个对象会当没变，后面的就不重算。 */
+  private shell: NoteIndex
+  constructor(exists?: (target: string) => boolean) { this.index = new NoteIndex(exists); this.shell = Object.create(this.index) as NoteIndex }
 
   /** layers 给了就用它读来源图层（block.layers 里没有的图层，带来源对象的修改）；普通图层仍按存档里的引用逐层跳过。 */
-  sync(block: Row, layers?: ReadonlyArray<{ id: string; features: ReadonlyArray<{ id: string; properties: Row }> }>, env: BodyEnv = bodyEnvOf(block)): void {
+  sync(block: Row, layers?: ReadonlyArray<{ id: string; features: ReadonlyArray<{ id: string; properties: Row }> }>, env: BodyEnv = bodyEnvOf(block)): NoteIndex {
+    let changed = false
     // 日志、页的编号变了：导入的页里那些链接的去处可能跟着变，逐页重看（正文没变的那几页仍然不重算）
     if (this.env !== env) { this.env = env; for (const k of [...this.memo.keys()]) if (k === 'journal' || k.startsWith('j|')) this.memo.delete(k) }
     const live = new Set<string>(), liveMemo = new Set<string>()
     const upd = (source: string, stamp: unknown, make: () => Connection[]): string => {
       live.add(source)
       this.visits++
-      if (this.seen.get(source) !== stamp) { this.seen.set(source, stamp); this.parses++; this.index.set(source, make()) }
+      if (this.seen.get(source) !== stamp) { this.seen.set(source, stamp); this.parses++; if (this.index.set(source, make())) changed = true }
       return source
     }
     const touch = (key: string): void => { liveMemo.add(key); this.memo.get(key)?.kids.forEach(touch) }
@@ -223,8 +230,10 @@ export class NoteIndexSync {
       this.extParts = [...extensionConnections(block)].map(([source, conns]) => ({ source, conns }))
     }
     for (const { source, conns } of this.extParts) upd(`x|${source}`, JSON.stringify(conns), () => conns)
-    for (const part of [...this.seen.keys()]) if (!live.has(part)) { this.seen.delete(part); this.index.remove(part) }
+    for (const part of [...this.seen.keys()]) if (!live.has(part)) { this.seen.delete(part); if (this.index.remove(part)) changed = true }
     for (const k of [...this.memo.keys()]) if (!liveMemo.has(k)) this.memo.delete(k)
+    if (changed) this.shell = Object.create(this.index) as NoteIndex
+    return this.shell
   }
   private extRef: readonly [unknown, unknown] | null = null
   private extParts: Array<{ source: string; conns: Connection[] }> = []
